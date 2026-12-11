@@ -82,21 +82,21 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 			midi, ok := sidregs.MIDIOf(kn, k.Octave)
 			r := image.Rect(i*keyW, y+1, (i+1)*keyW-2, y+2*rh-1)
 			black := i%12 == 1 || i%12 == 3 || i%12 == 6 || i%12 == 8 || i%12 == 10
-			bg := colBar
+			bg := tok().Chrome
 			if black {
-				bg = colBg
+				bg = tok().Base
 			}
 			if ok && held[midi] {
-				bg = colSel
+				bg = tok().Selection
 			}
 			p.fill(r, bg)
-			p.frame(r, colSel)
+			p.frame(r, tok().Selection)
 			label := ""
 			if ok {
 				label = sidregs.MIDIName(midi)
 			}
-			p.text(r.Min.X+cw/2, y, keyW, kn, colAccent)
-			p.text(r.Min.X+cw/2, y+rh, keyW, label, colDim)
+			p.text(r.Min.X+cw/2, y, keyW, kn, tok().Accent)
+			p.text(r.Min.X+cw/2, y+rh, keyW, label, tok().TextSecondary)
 			if ok {
 				kn := kn
 				u.ctls = append(u.ctls, sidCtl{id: "pk:" + kn, r: r, act: func() { k.NoteOn(kn, p.gtx.Now) }})
@@ -107,10 +107,10 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 	// Octave, clock and chip.
 	y := 7 * rh
 	x := 0
-	p.text(x, y, 8*cw, s.tr.T("sid_kbd_octave"), colDim)
+	p.text(x, y, 8*cw, s.tr.T("sid_kbd_octave"), tok().TextSecondary)
 	x = 8 * cw
 	x = p.button("oct-", x, y, "-", false, func() { k.SetOctave(k.Octave - 1) })
-	p.text(x, y, 3*cw, fmt.Sprint(k.Octave), colText)
+	p.text(x, y, 3*cw, fmt.Sprint(k.Octave), tok().Text)
 	x += 3 * cw
 	x = p.button("oct+", x, y, "+", false, func() { k.SetOctave(k.Octave + 1) })
 	x += cw
@@ -127,7 +127,7 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 	}
 	y = 8 * rh
 	x = 0
-	p.text(x, y, 8*cw, s.tr.T("sid_kbd_wave"), colDim)
+	p.text(x, y, 8*cw, s.tr.T("sid_kbd_wave"), tok().TextSecondary)
 	x = 8 * cw
 	for _, w := range []struct {
 		id, label string
@@ -190,10 +190,10 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 	case k.Active():
 		status = s.tr.T("sid_kbd_paused")
 	}
-	p.text(0, 0, 70*cw, status+"   "+strings.Join(names, " "), colText)
+	p.text(0, 0, 70*cw, status+"   "+strings.Join(names, " "), tok().Text)
 	for i, l := range wrapText(s.tr.T("sid_kbd_help"), 68) {
 		if i < 2 {
-			p.text(0, (15+i)*rh, 72*cw, l, colDim)
+			p.text(0, (15+i)*rh, 72*cw, l, tok().TextSecondary)
 		}
 	}
 
@@ -213,7 +213,7 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 		model = sid.CSG8580
 	}
 	s.sidDrawRegs(p, rx, 0, regs, osc3, env3, 0xD400, 0, []sid.Model{model}, k.PAL(), nil)
-	p.text(rx, 13*rh, area.Dx()-rx, s.tr.T("sid_kbd_written"), colDim)
+	p.text(rx, 13*rh, area.Dx()-rx, s.tr.T("sid_kbd_written"), tok().TextSecondary)
 	w := k.Writes()
 	if len(w) > 12 {
 		w = w[len(w)-12:]
@@ -226,7 +226,7 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 		if i >= 3 {
 			break
 		}
-		p.text(rx, (14+i)*rh, area.Dx()-rx, l, colText)
+		p.text(rx, (14+i)*rh, area.Dx()-rx, l, tok().Text)
 	}
 }
 

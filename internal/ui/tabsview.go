@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"pagezero/internal/symidx"
+	"pagezero/internal/ui/icons"
 
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -58,7 +59,7 @@ func (s *state) layoutGrid(gtx layout.Context) layout.Dimensions {
 			x += ws[c]
 			if c == 0 && len(row) == 2 {
 				bar := image.Rect(x, y, x+sw, y+h)
-				fill(gtx, bar, colBorder)
+				fill(gtx, bar, tok().Border)
 				if d, ended := g.vbar[r].drag(gtx, bar, true, s.tr.T("a11y_splitter")); d != 0 || ended {
 					g.colRatio[r] = clampRatio(g.colRatio[r] + float64(d)/float64(size.X-sw))
 					if ended {
@@ -71,7 +72,7 @@ func (s *state) layoutGrid(gtx layout.Context) layout.Dimensions {
 		y += h
 		if r == 0 && nrows == 2 {
 			bar := image.Rect(0, y, size.X, y+sw)
-			fill(gtx, bar, colBorder)
+			fill(gtx, bar, tok().Border)
 			if d, ended := g.hbar.drag(gtx, bar, false, s.tr.T("a11y_splitter")); d != 0 || ended {
 				g.rowRatio = clampRatio(g.rowRatio + float64(d)/float64(size.Y-sw))
 				if ended {
@@ -92,7 +93,7 @@ func (s *state) layoutGroup(gtx layout.Context, g *group, focused bool, org imag
 	size := gtx.Constraints.Max
 	bh := gtx.Dp(tabBarDp)
 	g.orgPx, g.bodyDy, g.sizePx = org, bh, size
-	fill(gtx, image.Rectangle{Max: size}, colBg)
+	fill(gtx, image.Rectangle{Max: size}, tok().Base)
 	s.layoutTabStrip(gtx, g, size.X, bh, focused, org)
 
 	func() {
@@ -133,7 +134,7 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 	default:
 		od := t.od
 		if t.ed != od.ed {
-			t.ed.Exec = od.ed.Exec
+			t.ed.CopyExec(od.ed)
 			t.ed.Clamp()
 		}
 		if t.ed.InfoTip == nil {
@@ -192,8 +193,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 // layoutTabStrip draws the tabs of a group and handles clicks, middle clicks
 // and dragging to reorder.
 func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused bool, org image.Point) {
-	fill(gtx, image.Rect(0, 0, w, h), colBar)
-	fill(gtx, image.Rect(0, h-1, w, h), colBorder)
+	fill(gtx, image.Rect(0, 0, w, h), tok().Chrome)
+	fill(gtx, image.Rect(0, h-1, w, h), tok().Border)
 	n := len(g.tabs)
 	for len(g.hits) < n {
 		g.hits = append(g.hits, new(hit))
@@ -339,36 +340,37 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 			continue
 		}
 		active := i == g.active
-		bg := colTabIdle
+		bg := tok().Raised
 		switch {
 		case active:
-			bg = colBg
+			bg = tok().Base
 		case i == hover:
-			bg = colHover
+			bg = tok().Hover
 		}
 		fill(gtx, r, bg)
 		if active {
-			c := colBorder
+			c := tok().Border
 			if focused {
-				c = colFocus
+				c = tok().Focus
 			}
 			fill(gtx, image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+gtx.Dp(2)), c)
 		}
-		fg := colDim
+		fg := tok().TextSecondary
 		if active || i == hover {
-			fg = colText
+			fg = tok().Text
 		}
 		ty := s.vcenter(gtx, tabTextSp, h)
 		s.drawText(gtx, image.Pt(r.Min.X+pad, ty), s.tabTitle(t), tabTextSp, fg, r.Dx()-pad-closeW)
 		cx := r.Max.X - closeW + gtx.Dp(4)
 		switch {
 		case t.modified() && i != hover:
-			s.drawText(gtx, image.Pt(cx+gtx.Dp(2), ty), "•", tabTextSp, colChanged, 0)
+			s.drawText(gtx, image.Pt(cx+gtx.Dp(2), ty), "•", tabTextSp, tok().Changed, 0)
 		case active || i == hover:
-			s.drawText(gtx, image.Pt(cx, ty), "×", tabTextSp, colDim, 0)
+			ic := gtx.Dp(12)
+			icons.Draw(gtx.Ops, icons.X, image.Rect(cx, (h-ic)/2, cx+ic, (h-ic)/2+ic), tok().TextSecondary)
 		}
 		if g.dragging && g.drag.moved && g.drag.to == i && g.drag.tab != i {
-			fill(gtx, image.Rect(r.Min.X, 0, r.Min.X+gtx.Dp(2), h), colFocus)
+			fill(gtx, image.Rect(r.Min.X, 0, r.Min.X+gtx.Dp(2), h), tok().Focus)
 		}
 	}
 	tabs.Pop()
@@ -397,11 +399,11 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 					scrollBy(int(d))
 				}
 			}
-			c := colDim
+			c := tok().TextSecondary
 			if a.on {
-				c = colText
+				c = tok().Text
 			}
-			fill(gtx, a.r, colBar)
+			fill(gtx, a.r, tok().Chrome)
 			s.drawText(gtx, image.Pt(a.r.Min.X+gtx.Dp(5), s.vcenter(gtx, tabTextSp, h)), a.label, tabTextSp, c, 0)
 		}
 	}

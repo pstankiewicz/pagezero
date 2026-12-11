@@ -15,6 +15,8 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 	"golang.org/x/image/math/fixed"
+
+	"pagezero/internal/editor/view"
 )
 
 // The drawing helpers of the IDE shell. Everything is drawn by hand with
@@ -23,16 +25,6 @@ import (
 
 // hit is the tag of a pointer area.
 type hit struct{ _ byte }
-
-var (
-	colHover   = color.NRGBA{R: 0x2c, G: 0x31, B: 0x3b, A: 0xff}
-	colPopup   = color.NRGBA{R: 0x21, G: 0x25, B: 0x2b, A: 0xff}
-	colBorder  = color.NRGBA{R: 0x3a, G: 0x3f, B: 0x4b, A: 0xff}
-	colScrim   = color.NRGBA{A: 0x70}
-	colTabIdle = color.NRGBA{R: 0x23, G: 0x27, B: 0x2e, A: 0xff}
-	colFocus   = color.NRGBA{R: 0x61, G: 0xaf, B: 0xef, A: 0xff}
-	colAccentB = color.NRGBA{R: 0x3d, G: 0x6a, B: 0xb8, A: 0xff}
-)
 
 // area registers a pointer area at r (window coordinates of the current
 // transform) for the tag and returns the events of the kinds asked for.
@@ -101,12 +93,13 @@ type textKey struct {
 	s    string
 	size unit.Sp
 	ppsp float32
+	mono bool
 }
 
 // textW measures a text on one line, in pixels. Results are cached: a menu
 // bar and a tree measure the same strings every frame.
 func (s *state) textW(gtx layout.Context, txt string, size unit.Sp) int {
-	k := textKey{txt, size, gtx.Metric.PxPerSp}
+	k := textKey{txt, size, gtx.Metric.PxPerSp, false}
 	if w, ok := s.wcache[k]; ok {
 		return w
 	}
@@ -118,14 +111,36 @@ func (s *state) textW(gtx layout.Context, txt string, size unit.Sp) int {
 	return w
 }
 
+// monoW measures a text on one line in the editor's monospaced font, in
+// pixels (the dock's font). Its glyphs are not exactly a whole number of
+// pixels wide, so a long text is wider than its length times the dock's
+// character width.
+func (s *state) monoW(gtx layout.Context, txt string, size unit.Sp) int {
+	k := textKey{txt, size, gtx.Metric.PxPerSp, true}
+	if w, ok := s.wcache[k]; ok {
+		return w
+	}
+	if s.wcache == nil || len(s.wcache) > 4000 {
+		s.wcache = map[textKey]int{}
+	}
+	w := measureLineFont(gtx, s.th, view.MonoFont, txt, size)
+	s.wcache[k] = w
+	return w
+}
+
 // measureLine returns the width material.Label gives txt on one line
 // (MaxLines 1, no width limit): the logical bounds of its glyphs. It only
 // shapes the text; laying out a label would also build the outline of every
 // glyph, which measuring does not need.
 func measureLine(gtx layout.Context, th *material.Theme, txt string, size unit.Sp) int {
+	return measureLineFont(gtx, th, font.Font{Typeface: th.Face}, txt, size)
+}
+
+// measureLineFont is measureLine in the font f.
+func measureLineFont(gtx layout.Context, th *material.Theme, f font.Font, txt string, size unit.Sp) int {
 	sh := th.Shaper
 	sh.LayoutString(text.Parameters{
-		Font:     font.Font{Typeface: th.Face},
+		Font:     f,
 		PxPerEm:  fixed.I(gtx.Sp(size)),
 		MaxLines: 1,
 		MaxWidth: 1 << 20,
@@ -155,11 +170,18 @@ func measureLine(gtx layout.Context, th *material.Theme, txt string, size unit.S
 // drawText and the dock and SID painters.
 var textSpy func(string)
 
+// textPosSpy, when set (tests only), sees every text drawText draws with
+// its position (in the transform of the caller).
+var textPosSpy func(string, image.Point)
+
 // drawText draws one line of text with its top left at p, clipped to maxW
 // pixels wide (the whole text when maxW <= 0). It returns the width drawn.
 func (s *state) drawText(gtx layout.Context, p image.Point, txt string, size unit.Sp, c color.NRGBA, maxW int) int {
 	if txt == "" {
 		return 0
+	}
+	if textPosSpy != nil {
+		textPosSpy(txt, p)
 	}
 	if textSpy != nil {
 		textSpy(txt)

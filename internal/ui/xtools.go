@@ -496,7 +496,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 		return
 	}
 	win := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: win}, colScrim)
+	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &x.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 	if x.focus {
 		x.focus = false
@@ -567,14 +567,14 @@ func (s *state) layoutTools(gtx layout.Context) {
 	top := max((win.Y-boxH)/6, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &x.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("xt_title")))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	fill(gtx, box, tok().Overlay)
+	outline(gtx, box, tok().Border)
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	title := s.tr.T("xt_title")
 	if x.pending > 0 {
 		title += "  " + s.tr.T("xt_checking")
 	}
-	s.drawText(gtx, image.Pt(x0, y), title, titleSp, colText, innerW)
+	s.drawText(gtx, image.Pt(x0, y), title, titleSp, tok().Text, innerW)
 	y += s.textH(gtx, titleSp) + gap
 
 	// The list.
@@ -604,23 +604,23 @@ func (s *state) layoutTools(gtx layout.Context) {
 		tl := x.tools[i]
 		rr := image.Rect(listR.Min.X, y, listR.Max.X, y+rowH)
 		if i == x.sel {
-			fill(gtx, rr, colSel)
+			fill(gtx, rr, tok().Selection)
 		}
 		ty := y + s.vcenter(gtx, bodySp, rowH)
-		s.drawText(gtx, image.Pt(x0, ty), tl.Name, bodySp, colText, nameW)
+		s.drawText(gtx, image.Pt(x0, ty), tl.Name, bodySp, tok().Text, nameW)
 		txt, good := s.xtStateText(tl)
-		col := colDim
+		col := tok().TextSecondary
 		if good {
-			col = colAccent
+			col = tok().Accent
 		} else if st, ok := x.states[tl.ID]; ok && (st.Status == extools.Broken || st.Status == extools.Old) {
-			col = colError
+			col = tok().Error
 		}
 		s.drawText(gtx, image.Pt(x0+nameW+gap, ty), txt, bodySp, col, innerW-nameW-gap)
 		y += rowH
 	}
 	y += gap
 	for _, l := range details {
-		s.drawText(gtx, image.Pt(x0, y), l, bodySp, colText, innerW)
+		s.drawText(gtx, image.Pt(x0, y), l, bodySp, tok().Text, innerW)
 		y += lineH
 	}
 	y += gap
@@ -635,21 +635,21 @@ func (s *state) layoutTools(gtx layout.Context) {
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		}
-		fill(gtx, r, colHover)
-		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(12), r.Min.Y+s.vcenter(gtx, bodySp, btnH)), p.b.label, bodySp, colText, 0)
+		fill(gtx, r, tok().Hover)
+		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(12), r.Min.Y+s.vcenter(gtx, bodySp, btnH)), p.b.label, bodySp, tok().Text, 0)
 	}
 	y += (brow + 1) * (btnH + gap)
 	if x.note != "" {
-		s.drawText(gtx, image.Pt(x0, y), x.note, bodySp, colDim, innerW)
+		s.drawText(gtx, image.Pt(x0, y), x.note, bodySp, tok().TextSecondary, innerW)
 	}
 	y += lineH + gap
 	if len(logLines) > 0 {
 		lr := image.Rect(x0, y, box.Max.X-pad, y+logShown*lineH)
-		fill(gtx, lr, colBg)
+		fill(gtx, lr, tok().Base)
 		semOnly(gtx, lr, sem{label: s.tr.T("xt_log"), desc: strings.Join(logLines[max(len(logLines)-logShown, 0):], "\n")})
 		ly := y
 		for _, l := range logLines[max(len(logLines)-logShown, 0):] {
-			s.drawText(gtx, image.Pt(lr.Min.X+gtx.Dp(4), ly), l, bodySp, colDim, lr.Dx()-gtx.Dp(8))
+			s.drawText(gtx, image.Pt(lr.Min.X+gtx.Dp(4), ly), l, bodySp, tok().TextSecondary, lr.Dx()-gtx.Dp(8))
 			ly += lineH
 		}
 	}
@@ -675,7 +675,7 @@ func (s *state) xtMissingLink(gtx layout.Context, size image.Point) int {
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
-	fill(gtx, r, colAccentB)
-	s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(8), s.vcenter(gtx, shellTextSp, size.Y)), label, shellTextSp, colText, 0)
+	fill(gtx, r, tok().AccentFill)
+	s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(8), s.vcenter(gtx, shellTextSp, size.Y)), label, shellTextSp, tok().Text, 0)
 	return w
 }

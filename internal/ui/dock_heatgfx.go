@@ -163,13 +163,13 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 			if c.InExactWrites {
 				at += s.tr.TF("dbg_heat_at_xw", map[string]any{"N": c.ExactWrite})
 			}
-			pp.cols(side, 4, 2, at, colText)
+			pp.cols(side, 4, 2, at, tok().Text)
 		}
 	}
 	x := side/d.cw + 2
 	mode := s.heatModeName(g.heatMode)
 	line := func(row int, text string, act func()) {
-		pp.cols(0, row, x, text, colAccent)
+		pp.cols(0, row, x, text, tok().Accent)
 		pp.zone(image.Rect(x*d.cw, row*d.rowH, (x+len([]rune(text)))*d.cw, (row+1)*d.rowH), act)
 	}
 	line(0, s.tr.TF("dbg_heat_mode", map[string]any{"Mode": mode}), func() { g.heatMode = (g.heatMode + 1) % heat.NumModes; s.refreshDebug() })
@@ -188,7 +188,7 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	case heat.ModeExactWrites:
 		totalText = s.tr.TF("dbg_heat_total_exactw", map[string]any{"N": snap.HeatTotal, "Range": g.xwRangeText(s)})
 	}
-	pp.cols(0, 3, x, totalText, colDim)
+	pp.cols(0, 3, x, totalText, tok().TextSecondary)
 	xw := s.tr.T("dbg_off")
 	if g.xwOn {
 		xw = s.tr.T("dbg_on")
@@ -196,16 +196,16 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	line(5, s.tr.TF("dbg_heat_xw", map[string]any{"State": xw}), func() { s.toggleExactWrites() })
 	line(6, s.tr.TF("dbg_heat_xw_range", map[string]any{"Range": g.xwRangeText(s)}), func() { s.askExactRange(false) })
 	if msg, ok := snap.Errs[ide.WantHeat]; ok {
-		pp.cols(0, 7, x, s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), colError)
+		pp.cols(0, 7, x, s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), tok().Error)
 	} else if g.xwErr != "" {
-		pp.cols(0, 7, x, g.xwErr, colError)
+		pp.cols(0, 7, x, g.xwErr, tok().Error)
 	}
-	pp.cols(0, 8, x, s.tr.T("dbg_heat_help1"), colDim)
-	pp.cols(0, 9, x, s.tr.T("dbg_heat_help2"), colDim)
-	pp.cols(0, 10, x, s.tr.T("dbg_heat_help3"), colDim)
-	pp.cols(0, 11, x, s.tr.T("dbg_heat_help4"), colDim)
-	pp.cols(0, 12, x, s.tr.T("dbg_heat_xw_help1"), colDim)
-	pp.cols(0, 13, x, s.tr.T("dbg_heat_xw_help2"), colDim)
+	pp.cols(0, 8, x, s.tr.T("dbg_heat_help1"), tok().TextSecondary)
+	pp.cols(0, 9, x, s.tr.T("dbg_heat_help2"), tok().TextSecondary)
+	pp.cols(0, 10, x, s.tr.T("dbg_heat_help3"), tok().TextSecondary)
+	pp.cols(0, 11, x, s.tr.T("dbg_heat_help4"), tok().TextSecondary)
+	pp.cols(0, 12, x, s.tr.T("dbg_heat_xw_help1"), tok().TextSecondary)
+	pp.cols(0, 13, x, s.tr.T("dbg_heat_xw_help2"), tok().TextSecondary)
 }
 
 // xwRangeText shows the exact write range, or that none is set.
@@ -319,7 +319,7 @@ func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 	x := side/d.cw + 2
 	o := &g.gfx.Opts
 	line := func(row int, text string, act func()) {
-		pp.cols(0, row, x, text, colAccent)
+		pp.cols(0, row, x, text, tok().Accent)
 		pp.zone(image.Rect(x*d.cw, row*d.rowH, (x+len([]rune(text)))*d.cw, (row+1)*d.rowH), act)
 	}
 	line(0, s.tr.TF("dbg_gfx_mode", map[string]any{"Mode": s.memGfxModeName(o.Mode)}), func() {
@@ -380,8 +380,8 @@ func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 			})
 		})
 	}
-	pp.cols(0, 8, x, s.tr.T("dbg_gfx_help1"), colDim)
-	pp.cols(0, 9, x, s.tr.T("dbg_gfx_help2"), colDim)
+	pp.cols(0, 8, x, s.tr.T("dbg_gfx_help1"), tok().TextSecondary)
+	pp.cols(0, 9, x, s.tr.T("dbg_gfx_help2"), tok().TextSecondary)
 }
 
 // scrollGfx moves the address by whole picture rows.

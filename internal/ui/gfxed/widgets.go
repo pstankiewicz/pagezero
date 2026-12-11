@@ -3,6 +3,8 @@ package gfxed
 import (
 	"image"
 	"image/color"
+	"pagezero/internal/theme"
+	"pagezero/internal/ui/kit"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -16,12 +18,17 @@ import (
 )
 
 // Colours of the editor chrome.
+// The chrome follows the active theme (package theme); the marks drawn
+// over the C64 pixels keep their own colours, which read on any picture.
+func colPanel() color.NRGBA  { return theme.Active().Raised }
+func colButton() color.NRGBA { return theme.Active().Hover }
+func colOn() color.NRGBA     { return theme.Active().AccentFill }
+func colText() color.NRGBA   { return theme.Active().Text }
+func colDim() color.NRGBA    { return theme.Active().TextSecondary }
+func colBase() color.NRGBA   { return theme.Active().Base }
+func colSunken() color.NRGBA { return theme.Active().Chrome }
+
 var (
-	colPanel   = color.NRGBA{R: 0x28, G: 0x2c, B: 0x34, A: 0xff}
-	colButton  = color.NRGBA{R: 0x3a, G: 0x3f, B: 0x4b, A: 0xff}
-	colOn      = color.NRGBA{R: 0x3d, G: 0x6a, B: 0xb8, A: 0xff}
-	colText    = color.NRGBA{R: 0xd7, G: 0xda, B: 0xe0, A: 0xff}
-	colDim     = color.NRGBA{R: 0x7f, G: 0x84, B: 0x8e, A: 0xff}
 	colGrid    = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x30}
 	colCell    = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x70}
 	colSelect  = color.NRGBA{R: 0xff, G: 0xff, B: 0x00, A: 0xff}
@@ -44,7 +51,7 @@ func (e *Editor) area(gtx layout.Context, id string, size image.Point, scroll bo
 		h = new(hit)
 		e.hits[id] = h
 	}
-	f := pointer.Filter{Target: h, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Move}
+	f := pointer.Filter{Target: h, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Move | pointer.Enter | pointer.Leave | pointer.Cancel}
 	if scroll {
 		f.Kinds |= pointer.Scroll
 		f.ScrollY = pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}
@@ -133,7 +140,16 @@ func (e *Editor) drawItem(gtx layout.Context, th *material.Theme, r image.Rectan
 	st := op.Offset(r.Min).Push(gtx.Ops)
 	evs := e.area(gtx, it.id, r.Size(), false)
 	st.Pop()
+	if e.btnHover == nil {
+		e.btnHover = map[string]bool{}
+	}
 	for _, ev := range evs {
+		switch ev.Kind {
+		case pointer.Enter, pointer.Move:
+			e.btnHover[it.id] = true
+		case pointer.Leave, pointer.Cancel:
+			delete(e.btnHover, it.id)
+		}
 		if ev.Kind != pointer.Press {
 			continue
 		}
@@ -157,12 +173,12 @@ func (e *Editor) drawItem(gtx layout.Context, th *material.Theme, r image.Rectan
 		}
 		return
 	}
-	bg := colButton
+	l := kit.Look{Variant: kit.Secondary, Size: kit.Small, On: it.on, Hover: e.btnHover[it.id]}
 	if it.on {
-		bg = colOn
+		l.Variant = kit.Toggle
 	}
-	fill(gtx, r, bg)
-	text(gtx, th, it.label, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+(r.Dy()-gtx.Dp(14))/2), colText, 12)
+	fg := kit.PaintButton(gtx.Ops, gtx, r, l)
+	text(gtx, th, it.label, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+(r.Dy()-gtx.Dp(14))/2), fg, 12)
 }
 
 // affine scales the image space of a drawing by (sx, sy) and moves it to p.

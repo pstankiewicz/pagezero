@@ -1,0 +1,163 @@
+package theme
+
+import (
+	"fmt"
+	"image/color"
+	"reflect"
+	"testing"
+
+	"pagezero/internal/syntax"
+)
+
+// colours walks every colour field of v (structs and arrays included) and
+// calls f with its path.
+func colours(path string, v reflect.Value, f func(string, color.NRGBA)) {
+	if v.Type() == reflect.TypeOf(color.NRGBA{}) {
+		f(path, v.Interface().(color.NRGBA))
+		return
+	}
+	switch v.Kind() {
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			colours(path+"."+v.Type().Field(i).Name, v.Field(i), f)
+		}
+	case reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			colours(fmt.Sprintf("%s[%d]", path, i), v.Index(i), f)
+		}
+	}
+}
+
+func TestEveryTokenIsSet(t *testing.T) {
+	ids := map[string]bool{}
+	for _, th := range All() {
+		if th.ID == "" || th.NameKey == "" || ids[th.ID] {
+			t.Fatalf("theme %+q: bad or duplicate ID or name key", th.ID)
+		}
+		ids[th.ID] = true
+		colours(th.ID, reflect.ValueOf(*th), func(p string, c color.NRGBA) {
+			if c.A == 0 {
+				t.Errorf("%s is not set", p)
+			}
+		})
+	}
+	for _, want := range []string{"pagezero-dark", "pagezero-light", "solarized-dark", "solarized-light", "gruvbox-dark", "nord", "c64"} {
+		if !ids[want] {
+			t.Errorf("no theme %q", want)
+		}
+	}
+	if Default().ID != "pagezero-dark" {
+		t.Fatalf("default is %q", Default().ID)
+	}
+}
+
+// TestContrast checks WCAG AA for the text of every theme: body and
+// secondary text on every surface it is drawn on, accent and semantic
+// colours on the surfaces, every syntax colour on the editor's background
+// and current line, text on primary buttons and on selected rows, and 3:1
+// for the focus ring and the gutter's line numbers.
+func TestContrast(t *testing.T) {
+	type pair struct {
+		name   string
+		fg, bg color.NRGBA
+		min    float64
+	}
+	for _, th := range All() {
+		var ps []pair
+		surf := map[string]color.NRGBA{"Base": th.Base, "Chrome": th.Chrome, "Raised": th.Raised, "Overlay": th.Overlay}
+		rows := map[string]color.NRGBA{"Hover": th.Hover, "Selection": th.Selection}
+		for sn, bg := range surf {
+			rows[sn] = bg
+			for fn, fg := range map[string]color.NRGBA{
+				"Accent": th.Accent, "Error": th.Error, "Warning": th.Warning, "OK": th.OK, "Info": th.Info,
+				"Changed": th.Changed, "Symbol": th.Symbol,
+			} {
+				ps = append(ps, pair{fn + "/" + sn, fg, bg, AABody})
+			}
+			ps = append(ps, pair{"Focus/" + sn, th.Focus, bg, AAUI})
+			v := reflect.ValueOf(th.Hue)
+			for i := 0; i < v.NumField(); i++ {
+				ps = append(ps, pair{"Hue." + v.Type().Field(i).Name + "/" + sn, v.Field(i).Interface().(color.NRGBA), bg, AABody})
+			}
+		}
+		for rn, bg := range rows {
+			ps = append(ps, pair{"Text/" + rn, th.Text, bg, AABody})
+			if rn != "Selection" {
+				ps = append(ps, pair{"TextSecondary/" + rn, th.TextSecondary, bg, AABody})
+			}
+		}
+		ps = append(ps, pair{"TextSecondary/Selection", th.TextSecondary, th.Selection, AAUI})
+		ps = append(ps, pair{"OnAccent/AccentFill", th.OnAccent, th.AccentFill, AABody})
+		e := th.Editor
+		for k := syntax.Kind(0); k < syntax.NumKinds; k++ {
+			ps = append(ps,
+				pair{fmt.Sprintf("Kind%d/Background", k), e.Kinds[k], e.Background, AABody},
+				pair{fmt.Sprintf("Kind%d/CurrentLine", k), e.Kinds[k], e.CurrentLine, AABody})
+		}
+		ps = append(ps,
+			pair{"Plain/Selection", e.Kinds[syntax.Plain], e.Selection, AABody},
+			pair{"GutterText/Gutter", e.GutterText, e.Gutter, AAUI},
+			pair{"Caret/Background", e.Caret, e.Background, AAUI})
+		for _, p := range ps {
+			if r := Contrast(p.fg, p.bg); r < p.min {
+				t.Errorf("%s: %s contrast %.2f < %.1f", th.ID, p.name, r, p.min)
+			}
+		}
+	}
+}
+
+func TestContrastMath(t *testing.T) {
+	black, white := color.NRGBA{A: 0xff}, color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	if r := Contrast(black, white); r < 20.99 || r > 21.01 {
+		t.Fatalf("black/white %.3f", r)
+	}
+	if r := Contrast(white, white); r != 1 {
+		t.Fatalf("white/white %.3f", r)
+	}
+	// #777 on white is the textbook 4.48.
+	grey := color.NRGBA{R: 0x77, G: 0x77, B: 0x77, A: 0xff}
+	if r := Contrast(grey, white); r < 4.47 || r > 4.49 {
+		t.Fatalf("#777/white %.3f", r)
+	}
+	if c := ensure(grey, AABody, false, white); Contrast(c, white) < AABody {
+		t.Fatalf("ensure gave %v", c)
+	}
+	if c := ensure(black, AABody, true, white); c != black {
+		t.Fatalf("ensure changed a colour that was good enough: %v", c)
+	}
+}
+
+func TestUseAndResolve(t *testing.T) {
+	defer Use(nil)
+	if Active() != Default() {
+		t.Fatal("the default is not active")
+	}
+	n := ByID("nord")
+	if !Use(n) || Active() != n || Use(n) {
+		t.Fatal("Use did not switch exactly once")
+	}
+	if Resolve("") != Default() || Resolve("no-such") != Default() || Resolve("c64").ID != "c64" {
+		t.Fatal("Resolve")
+	}
+	if !Use(nil) || Active() != Default() {
+		t.Fatal("Use(nil) is not the default")
+	}
+}
+
+// TestAdjustments lists the colours build moved to reach AA (go test -v).
+func TestAdjustments(t *testing.T) {
+	for _, s := range specs {
+		th := build(s)
+		for name, pair := range map[string][2]uint32{
+			"text": {s.text, pack(th.Text)}, "text2": {s.text2, pack(th.TextSecondary)},
+			"accent": {s.accent, pack(th.Accent)}, "accentFill": {s.accentFill, pack(th.AccentFill)},
+			"comment": {s.comment, pack(th.Editor.Kinds[syntax.Comment])}, "purple": {s.purple, pack(th.Editor.Kinds[syntax.Keyword])},
+		} {
+			if pair[0] != pair[1] {
+				t.Logf("%s: %s %06x -> %06x", s.id, name, pair[0], pair[1])
+			}
+		}
+	}
+}
+
+func pack(c color.NRGBA) uint32 { return uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B) }

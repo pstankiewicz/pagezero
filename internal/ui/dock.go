@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"pagezero/internal/ui/kit"
 	"strings"
 	"sync"
 	"time"
@@ -21,7 +22,6 @@ import (
 
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
-	"pagezero/internal/syntax"
 	"pagezero/internal/vicline"
 )
 
@@ -84,7 +84,9 @@ type debugUI struct {
 	again  bool // another is wanted when it ends
 
 	zones []zone
-	tag   struct{}
+	// btnRects are the buttons drawn in the last frame (dock coordinates).
+	btnRects []image.Rectangle
+	tag      struct{}
 
 	top     [numTabs]int // first row shown per tab
 	histSeq uint64       // the stop the history tab was scrolled for
@@ -172,18 +174,6 @@ func (d *debugUI) take() *ide.Snapshot {
 	return s
 }
 
-var (
-	colText    = view.DefaultStyle.Kinds[syntax.Plain]
-	colDim     = view.DefaultStyle.GutterText
-	colChanged = view.DefaultStyle.Kinds[syntax.Directive]
-	colAccent  = view.DefaultStyle.Kinds[syntax.Opcode]
-	colError   = view.DefaultStyle.Kinds[syntax.Error]
-	colLabel   = view.DefaultStyle.Kinds[syntax.Label]
-	colSel     = view.DefaultStyle.Selection
-	colBg      = view.DefaultStyle.Background
-	colBar     = view.DefaultStyle.Gutter
-)
-
 // dockPainter draws text on the dock's grid.
 type dockPainter struct {
 	gtx  layout.Context
@@ -221,6 +211,17 @@ func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 // cols draws s at character column col of row y.
 func (p *dockPainter) cols(x0, row, col int, s string, c color.NRGBA) {
 	p.text(x0+col*p.d.cw, row*p.d.rowH, (len([]rune(s))+2)*p.d.cw, s, c)
+}
+
+// check draws a check box in the three character columns from col of a
+// row; it lights up under the pointer.
+func (p *dockPainter) check(row, col int, on bool) {
+	d := p.d
+	cell := image.Rect(col*d.cw, row*d.rowH, (col+3)*d.cw, (row+1)*d.rowH).Add(p.org)
+	side := min(d.rowH-max(p.gtx.Dp(4), 2), p.gtx.Dp(kit.CheckSize))
+	x := cell.Min.X + (cell.Dx()-side)/2
+	y := cell.Min.Y + (cell.Dy()-side)/2
+	kit.PaintCheck(p.gtx.Ops, p.gtx, image.Rect(x, y, x+side, y+side), kit.CheckLook{Checked: on, Hover: d.mouse.In(cell)})
 }
 
 // zone makes the rectangle clickable.
@@ -374,18 +375,19 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	d.hjkl = s.vimHJKL()
 	d.handle(gtx)
 	d.zones = d.zones[:0]
+	d.btnRects = d.btnRects[:0]
 
 	h := d.dockHeight()
 	dims := image.Pt(gtx.Constraints.Max.X, h)
 	defer clip.Rect{Max: dims}.Push(gtx.Ops).Pop()
 	pp := &dockPainter{gtx: gtx, th: th, d: d, size: size}
-	pp.fill(image.Rectangle{Max: dims}, colBg)
+	pp.fill(image.Rectangle{Max: dims}, tok().Base)
 	sem{label: s.tr.T("a11y_dock"), desc: s.tr.T("a11y_panel")}.add(gtx.Ops)
 	event.Op(gtx.Ops, &d.tag)
 
 	// The tab strip on top.
 	stripH := d.rowH + gtx.Dp(2)
-	pp.fill(image.Rect(0, 0, dims.X, stripH), colBar)
+	pp.fill(image.Rect(0, 0, dims.X, stripH), tok().Chrome)
 	s.layoutDockTabs(pp, gtx, dims.X, stripH)
 
 	// The registers at the left, the active tab at the right.
@@ -405,7 +407,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 		bodyH = d.rowH
 	}
 	if regW > 0 {
-		pp.fill(image.Rect(regW, top, regW+1, top+bodyH), colBar)
+		pp.fill(image.Rect(regW, top, regW+1, top+bodyH), tok().Chrome)
 		func() {
 			left := image.Rect(0, top, regW, top+bodyH)
 			defer clip.Rect(left).Push(gtx.Ops).Pop()
@@ -420,7 +422,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 
 	// The prompt row.
 	py := dims.Y - d.rowH
-	pp.fill(image.Rect(0, py, dims.X, dims.Y), colBar)
+	pp.fill(image.Rect(0, py, dims.X, dims.Y), tok().Chrome)
 	s.layoutPrompt(pp, gtx, py, dims.X)
 	if s.liveOn() {
 		// The next live read: no frames are asked for otherwise.
@@ -436,7 +438,7 @@ func (s *state) layoutPrompt(pp *dockPainter, gtx layout.Context, y, width int) 
 	p := &d.prompt
 	if !p.active {
 		if msg := s.dbgMessage(); msg != "" {
-			pp.text(gtx.Dp(8), y, width-gtx.Dp(16), msg, colDim)
+			pp.text(gtx.Dp(8), y, width-gtx.Dp(16), msg, tok().TextSecondary)
 		}
 		return
 	}
@@ -471,14 +473,14 @@ func (s *state) layoutPrompt(pp *dockPainter, gtx layout.Context, y, width int) 
 		gtx.Execute(key.FocusCmd{Tag: &p.ed})
 	}
 	lw := (len([]rune(p.label)) + 1) * d.cw
-	pp.text(gtx.Dp(8), y, lw, p.label, colAccent)
+	pp.text(gtx.Dp(8), y, lw, p.label, tok().Accent)
 	g := gtx
 	g.Constraints = layout.Exact(image.Pt(max(width-lw-gtx.Dp(16), 10), d.rowH))
 	defer op.Offset(image.Pt(gtx.Dp(8)+lw, y)).Push(gtx.Ops).Pop()
 	ed := material.Editor(s.th, &p.ed, "")
 	ed.TextSize = 12
 	ed.Font = view.MonoFont
-	ed.Color = colText
+	ed.Color = tok().Text
 	ed.Layout(g)
 }
 
@@ -537,12 +539,12 @@ func (s *state) layoutDockTabs(pp *dockPainter, gtx layout.Context, width, strip
 		d.tabScroll = min(max(d.tabScroll, 0), maxScroll)
 		step := 8 * d.cw
 		left, right := image.Rect(0, 0, aw, stripH), image.Rect(width-aw, 0, width, stripH)
-		lc, rc := colDim, colDim
+		lc, rc := tok().TextSecondary, tok().TextSecondary
 		if d.tabScroll > 0 {
-			lc = colText
+			lc = tok().Text
 		}
 		if d.tabScroll < maxScroll {
-			rc = colText
+			rc = tok().Text
 		}
 		pp.text(left.Min.X+d.cw/2, 1, aw, "<", lc)
 		pp.zoneS(left, func() { d.tabScroll = max(d.tabScroll-step, 0) }, sem{role: roleButton, label: s.tr.T("a11y_tabs_prev"), disabled: d.tabScroll == 0})
@@ -558,10 +560,10 @@ func (s *state) layoutDockTabs(pp *dockPainter, gtx layout.Context, width, strip
 			tab := sl.tab
 			x := sl.x - d.tabScroll
 			r := image.Rect(x, 0, x+sl.w, stripH)
-			c := colDim
+			c := tok().TextSecondary
 			if tab == d.tab {
-				pp.fill(r, colSel)
-				c = colText
+				pp.fill(r, tok().Selection)
+				c = tok().Text
 			}
 			pp.text(x+d.cw, 1, sl.w, sl.name, c)
 			if vis := r.Intersect(area); !vis.Empty() {

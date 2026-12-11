@@ -186,6 +186,7 @@ func (s *Session) republish(ctx context.Context) error {
 	st := *last
 	st.Space, st.HasDrive, st.Drive, st.DriveChanged = binmon.MemMain, false, Registers{}, RegChanged{}
 	st.File, st.Line, st.HasLine = "", 0, false
+	st.HostFile, st.HostLine, st.HasHostLine = "", 0, false
 	if l := s.srcLines(); l != nil {
 		if f, n, ok := l.LineAt(st.Registers.PC); ok {
 			st.File, st.Line, st.HasLine = f, n, true
@@ -230,6 +231,7 @@ func (s *Session) addDrive(ctx context.Context, _ *binding, st *Stop) {
 	if prev != nil {
 		st.DriveChanged = diffRegs(*prev, regs)
 	}
+	st.HostFile, st.HostLine, st.HasHostLine = st.File, st.Line, st.HasLine
 	st.File, st.Line, st.HasLine = "", 0, false
 	if l := s.driveLines(); l != nil {
 		if f, n, ok := l.LineAt(regs.PC); ok {

@@ -313,7 +313,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		sw := gtx.Dp(splitBarDp)
 		bar := image.Rect(sbw, menuH, sbw+sw, menuH+bodyH)
 		func() {
-			fill(gtx, bar, colBorder)
+			fill(gtx, bar, tok().Border)
 			if d, ended := s.exp.bar.drag(gtx, bar, true, s.tr.T("a11y_splitter")); d != 0 || ended {
 				w := s.exp.width + int(float32(d)/gtx.Metric.PxPerDp)
 				s.exp.width = min(max(w, expMinW), int(float32(win.X/2)/gtx.Metric.PxPerDp))
@@ -356,6 +356,9 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		if s.fb.open {
 			children = append(children, layout.Rigid(s.layoutFindBar))
+		}
+		if s.debugBarShown() {
+			children = append(children, layout.Rigid(s.layoutDebugBar))
 		}
 		if s.dbg != nil && !s.dbg.hidden {
 			children = append(children, layout.Rigid(s.layoutDock))
@@ -720,7 +723,7 @@ func (s *state) resetTabs() {
 	s.closeLinks()
 	s.gfx.tabs, s.gfx.imp = nil, nil
 	s.disk.models, s.disk.cur = nil, nil
-	s.docs, s.execDoc, s.cur = nil, nil, nil
+	s.docs, s.execDoc, s.execHostDoc, s.cur = nil, nil, nil, nil
 	s.grid = newGrid()
 	od := s.add(document.New())
 	s.grid.rows[0][0].tabs = []*tab{{od: od, ed: od.ed}}

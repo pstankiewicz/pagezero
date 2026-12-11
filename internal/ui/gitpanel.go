@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,7 +68,11 @@ type gitRow struct {
 }
 
 type gitPanel struct {
-	visible  bool
+	visible bool
+	// mouse is where the pointer is over the panel (mouseIn), for the
+	// hover look of its buttons.
+	mouse    image.Point
+	mouseIn  bool
 	focusReq bool
 	closeReq bool
 	tab      gitTab

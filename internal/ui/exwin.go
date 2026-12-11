@@ -179,11 +179,11 @@ func (s *state) exShot(gtx layout.Context, e examples.Example, p image.Point, ma
 	pic := s.exw.exPicture(e.ID)
 	if !pic.ok {
 		r := image.Rect(p.X, p.Y, p.X+min(maxW, slotH*4/3), p.Y+slotH)
-		fill(gtx, r, colHover)
-		outline(gtx, r, colBorder)
+		fill(gtx, r, tok().Hover)
+		outline(gtx, r, tok().Border)
 		txt := s.tr.TF("examples_no_preview", map[string]any{"Machine": s.exMachineName(e.Machine)})
 		sp := unit.Sp(12)
-		s.drawText(gtx, image.Pt(r.Min.X+(r.Dx()-min(s.textW(gtx, txt, sp), r.Dx()))/2, r.Min.Y+s.vcenter(gtx, sp, r.Dy())), txt, sp, colDim, r.Dx())
+		s.drawText(gtx, image.Pt(r.Min.X+(r.Dx()-min(s.textW(gtx, txt, sp), r.Dx()))/2, r.Min.Y+s.vcenter(gtx, sp, r.Dy())), txt, sp, tok().TextSecondary, r.Dx())
 		return slotH
 	}
 	// The largest whole-or-fractional scale that fits the slot.
@@ -198,7 +198,7 @@ func (s *state) exShot(gtx layout.Context, e examples.Example, p image.Point, ma
 	tr.Pop()
 	off.Pop()
 	st.Pop()
-	outline(gtx, r, colBorder)
+	outline(gtx, r, tok().Border)
 	return h
 }
 
@@ -267,19 +267,7 @@ func (s *state) exRun() {
 }
 
 func (s *state) exButton(gtx layout.Context, h *hit, r image.Rectangle, label string, sp unit.Sp, def bool, act func()) {
-	for _, pe := range areaS(gtx, h, r, pointer.Press, pointer.CursorPointer, btnSem(label)) {
-		if pe.Kind == pointer.Press {
-			act()
-			gtx.Execute(op.InvalidateCmd{})
-		}
-	}
-	if def {
-		fill(gtx, r, colAccentB)
-		outline(gtx, r, colFocus)
-	} else {
-		fill(gtx, r, colHover)
-	}
-	s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(10), r.Min.Y+s.vcenter(gtx, sp, r.Dy())), label, sp, colText, r.Dx()-gtx.Dp(12))
+	s.dialogBtn(gtx, h, r, label, sp, def, act)
 }
 
 func cycle(i, n int) int { return (i + 1) % n }
@@ -290,7 +278,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		return
 	}
 	win := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: win}, colScrim)
+	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &w.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 	if w.focus {
 		w.focus = false
@@ -337,11 +325,11 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	boxH := min(gtx.Dp(620), win.Y-2*gtx.Dp(16))
 	box := image.Rect((win.X-boxW)/2, (win.Y-boxH)/2, (win.X+boxW)/2, (win.Y+boxH)/2)
 	_ = areaS(gtx, &w.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("examples_title")))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	fill(gtx, box, tok().Overlay)
+	outline(gtx, box, tok().Border)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("examples_title"), titleSp, colText, boxW)
+	s.drawText(gtx, image.Pt(x0, y), s.tr.T("examples_title"), titleSp, tok().Text, boxW)
 	y += s.textH(gtx, titleSp) + gap
 
 	// Search and filters.
@@ -379,7 +367,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	listW := boxW * 2 / 5
 	bottom := box.Max.Y - pad - btnH - gap
 	lr := image.Rect(x0, y, x0+listW-pad, bottom)
-	outline(gtx, lr, colBorder)
+	outline(gtx, lr, tok().Border)
 	top := 0
 	if per := lr.Dy() / rowH; w.sel >= per && per > 0 {
 		top = w.sel - per + 1
@@ -396,13 +384,13 @@ func (s *state) layoutExamples(gtx layout.Context) {
 			}
 		}
 		if i == w.sel {
-			fill(gtx, r, colSel)
+			fill(gtx, r, tok().Selection)
 		}
-		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+s.vcenter(gtx, bodySp, rowH)), title, bodySp, colText, r.Dx()-gtx.Dp(8))
+		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+s.vcenter(gtx, bodySp, rowH)), title, bodySp, tok().Text, r.Dx()-gtx.Dp(8))
 		ry += rowH
 	}
 	if len(w.shown) == 0 {
-		s.drawText(gtx, image.Pt(lr.Min.X+gtx.Dp(6), lr.Min.Y+gtx.Dp(6)), s.tr.T("examples_none"), bodySp, colDim, lr.Dx())
+		s.drawText(gtx, image.Pt(lr.Min.X+gtx.Dp(6), lr.Min.Y+gtx.Dp(6)), s.tr.T("examples_none"), bodySp, tok().TextSecondary, lr.Dx())
 	}
 
 	px := x0 + listW
@@ -410,18 +398,18 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	py := y
 	if w.sel < len(w.shown) {
 		e := w.shown[w.sel]
-		s.drawText(gtx, image.Pt(px, py), e.Title(lang)+"  ("+e.Machine+", "+e.Language+")", bodySp, colText, pw)
+		s.drawText(gtx, image.Pt(px, py), e.Title(lang)+"  ("+e.Machine+", "+e.Language+")", bodySp, tok().Text, pw)
 		py += s.textH(gtx, bodySp) + 2
 		d := e.Desc(lang)
 		if e.Needs != "" {
 			d += " " + s.tr.TF("examples_needs", map[string]any{"Tool": e.Needs})
 		}
-		py += s.drawText(gtx, image.Pt(px, py), d, smallSp, colDim, pw) + gap
+		py += s.drawText(gtx, image.Pt(px, py), d, smallSp, tok().TextSecondary, pw) + gap
 		py += s.exShot(gtx, e, image.Pt(px, py), pw, min(gtx.Dp(exShotH), (bottom-py)/2)) + gap
 		lines := s.exPreviewLines()
 		lh := s.textH(gtx, smallSp)
 		for i := 0; i < len(lines) && i < exPreviewLines && py+lh <= bottom; i++ {
-			s.drawText(gtx, image.Pt(px, py), lines[i], smallSp, colText, pw)
+			s.drawText(gtx, image.Pt(px, py), lines[i], smallSp, tok().Text, pw)
 			py += lh
 		}
 	}

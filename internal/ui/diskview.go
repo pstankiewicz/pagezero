@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"pagezero/internal/theme"
 	"time"
 
 	"gioui.org/io/event"
@@ -28,17 +29,14 @@ const (
 )
 
 // owner colours of the BAM view, picked by the index of the file.
-var diskPalette = []color.NRGBA{
-	{R: 0x61, G: 0xaf, B: 0xef, A: 0xff}, {R: 0x98, G: 0xc3, B: 0x79, A: 0xff}, {R: 0xe5, G: 0xc0, B: 0x7b, A: 0xff},
-	{R: 0xc6, G: 0x78, B: 0xdd, A: 0xff}, {R: 0xe0, G: 0x6c, B: 0x75, A: 0xff}, {R: 0x56, G: 0xb6, B: 0xc2, A: 0xff},
-	{R: 0xd1, G: 0x9a, B: 0x66, A: 0xff},
+func diskPalette() [7]color.NRGBA {
+	h := &tok().Hue
+	return [7]color.NRGBA{h.Blue, h.Green, h.Yellow, h.Purple, h.Red, h.Cyan, h.Orange}
 }
 
-var (
-	colBamFree   = color.NRGBA{R: 0x2a, G: 0x2e, B: 0x36, A: 0xff}
-	colBamSystem = color.NRGBA{R: 0x7f, G: 0x84, B: 0x8e, A: 0xff}
-	colBamOrphan = color.NRGBA{R: 0xff, G: 0x55, B: 0x55, A: 0xff}
-)
+func colBamFree() color.NRGBA   { return theme.Mix(tok().Base, tok().Border, 0.5) }
+func colBamSystem() color.NRGBA { return tok().Hue.Grey }
+func colBamOrphan() color.NRGBA { return tok().Hue.Red }
 
 // diskBtn is a button of the toolbar.
 type diskBtn struct {
@@ -66,7 +64,7 @@ func (t *diskTab) rowHit(i int) *hit {
 // layoutDiskTab draws the shown disk tab and handles its input.
 func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layout.Dimensions {
 	size := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: size}, colBg)
+	fill(gtx, image.Rectangle{Max: size}, tok().Base)
 	if focused && s.disk.focusReq {
 		s.disk.focusReq = false
 		gtx.Execute(key.FocusCmd{Tag: &t.keyTag})
@@ -77,7 +75,7 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	pad := gtx.Dp(8)
 
 	// Header.
-	fill(gtx, image.Rect(0, 0, size.X, headH), colBar)
+	fill(gtx, image.Rect(0, 0, size.X, headH), tok().Chrome)
 	im := t.image()
 	title := string(disk.ASCII(t.view.Title()))
 	sub := ""
@@ -89,8 +87,8 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	default:
 		sub = s.tr.T("disk_summary_t64")
 	}
-	s.drawText(gtx, image.Pt(pad, gtx.Dp(3)), "\""+title+"\"", shellTextSp, colText, size.X-2*pad)
-	s.drawText(gtx, image.Pt(pad, gtx.Dp(3)+s.textH(gtx, shellTextSp)), sub, shellTextSp, colDim, size.X-2*pad)
+	s.drawText(gtx, image.Pt(pad, gtx.Dp(3)), "\""+title+"\"", shellTextSp, tok().Text, size.X-2*pad)
+	s.drawText(gtx, image.Pt(pad, gtx.Dp(3)+s.textH(gtx, shellTextSp)), sub, shellTextSp, tok().TextSecondary, size.X-2*pad)
 	switch {
 	case len(t.trail) > 0 && !t.writable():
 		s.drawRight(gtx, size.X-pad, gtx.Dp(3), s.tr.T("disk_ro_partition"))
@@ -100,8 +98,8 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 
 	// Toolbar.
 	bar := image.Rect(0, headH, size.X, headH+barH)
-	fill(gtx, bar, colTabIdle)
-	fill(gtx, image.Rect(0, bar.Max.Y-1, size.X, bar.Max.Y), colBorder)
+	fill(gtx, bar, tok().Raised)
+	fill(gtx, image.Rect(0, bar.Max.Y-1, size.X, bar.Max.Y), tok().Border)
 	w := t.writable()
 	wi := t.imgWritable()
 	has := t.sel >= 0 && t.sel < len(t.ents)
@@ -150,9 +148,9 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 				clicked = b.act
 			}
 		}
-		bg, fg := colAccentB, colText
+		bg, fg := tok().AccentFill, tok().Text
 		if !b.on {
-			bg, fg = colHover, colDim
+			bg, fg = tok().Hover, tok().TextSecondary
 		}
 		fill(gtx, r, bg)
 		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Min.Y+s.vcenter(gtx, shellTextSp, r.Dy())), b.label, shellTextSp, fg, bw-pad)
@@ -178,7 +176,7 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 // drawRight draws text ending at x.
 func (s *state) drawRight(gtx layout.Context, x, y int, txt string) {
 	w := s.textW(gtx, txt, shellTextSp)
-	s.drawText(gtx, image.Pt(x-w, y), txt, shellTextSp, colDim, 0)
+	s.drawText(gtx, image.Pt(x-w, y), txt, shellTextSp, tok().TextSecondary, 0)
 }
 
 // diskTypeLabel is the type column: "prg", with "*" for a file that was not
@@ -236,7 +234,7 @@ func (s *state) layoutDiskList(gtx layout.Context, t *diskTab, r image.Rectangle
 		if t.entErr != nil {
 			msg = s.tr.TF("disk_damaged", map[string]any{"Err": t.entErr})
 		}
-		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Min.Y+pad), msg, shellTextSp, colDim, r.Dx()-2*pad)
+		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Min.Y+pad), msg, shellTextSp, tok().TextSecondary, r.Dx()-2*pad)
 		return
 	}
 	blocksW := s.textW(gtx, "00000", shellTextSp)
@@ -248,25 +246,25 @@ func (s *state) layoutDiskList(gtx layout.Context, t *diskTab, r image.Rectangle
 		y := r.Min.Y + (i-t.scroll)*rowH
 		row := image.Rect(r.Min.X, y, r.Max.X, y+rowH)
 		if i == t.sel {
-			c := colHover
+			c := tok().Hover
 			if focused {
-				c = colSel
+				c = tok().Selection
 			}
 			fill(gtx, row, c)
 		}
 		ty := y + s.vcenter(gtx, shellTextSp, rowH)
-		fg := colText
+		fg := tok().Text
 		switch {
 		case e.Note != "":
-			fg = colDim
+			fg = tok().TextSecondary
 		case e.Damaged:
-			fg = colError
+			fg = tok().Error
 		}
 		blocks := fmt.Sprint(e.Blocks)
-		s.drawText(gtx, image.Pt(r.Min.X+pad+blocksW-s.textW(gtx, blocks, shellTextSp), ty), blocks, shellTextSp, colDim, 0)
+		s.drawText(gtx, image.Pt(r.Min.X+pad+blocksW-s.textW(gtx, blocks, shellTextSp), ty), blocks, shellTextSp, tok().TextSecondary, 0)
 		name := "\"" + disk.Display(e.Name) + "\""
 		if e.IsSeparator() {
-			fg = colDim
+			fg = tok().TextSecondary
 		}
 		s.drawText(gtx, image.Pt(nameX, ty), name, shellTextSp, fg, nameW)
 		label := diskTypeLabel(e)
@@ -275,7 +273,7 @@ func (s *state) layoutDiskList(gtx layout.Context, t *diskTab, r image.Rectangle
 		} else if e.Damaged {
 			label += " !"
 		}
-		s.drawText(gtx, image.Pt(nameX+nameW+pad, ty), label, shellTextSp, colDim, typeW)
+		s.drawText(gtx, image.Pt(nameX+nameW+pad, ty), label, shellTextSp, tok().TextSecondary, typeW)
 	}
 }
 
@@ -287,7 +285,7 @@ func (s *state) layoutBAM(gtx layout.Context, t *diskTab, r image.Rectangle, pad
 		return
 	}
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
-	fill(gtx, image.Rect(r.Min.X, r.Min.Y, r.Min.X+1, r.Max.Y), colBorder)
+	fill(gtx, image.Rect(r.Min.X, r.Min.Y, r.Min.X+1, r.Max.Y), tok().Border)
 	if t.bam == nil {
 		t.bam, t.usage = im.BAM(), im.Usage()
 	}
@@ -330,19 +328,19 @@ func (s *state) layoutBAM(gtx layout.Context, t *diskTab, r image.Rectangle, pad
 		if cs >= gtx.Dp(9) || tr.Track%5 == 0 || tr.Track == 1 {
 			lbl := fmt.Sprint(tr.Track)
 			if y+s.textH(gtx, shellTextSp) <= r.Max.Y {
-				s.drawText(gtx, image.Pt(r.Min.X+pad, y+max((cs-s.textH(gtx, shellTextSp))/2, 0)), lbl, shellTextSp, colDim, labelW)
+				s.drawText(gtx, image.Pt(r.Min.X+pad, y+max((cs-s.textH(gtx, shellTextSp))/2, 0)), lbl, shellTextSp, tok().TextSecondary, labelW)
 			}
 		}
 		for sc := range tr.Used {
 			o := t.usage[i][sc]
-			c := colBamFree
+			c := colBamFree()
 			switch {
 			case o == disk.OwnerSystem:
-				c = colBamSystem
+				c = colBamSystem()
 			case o == disk.OwnerOrphan:
-				c = colBamOrphan
+				c = colBamOrphan()
 			case o > 0:
-				c = diskPalette[(o-1)%len(diskPalette)]
+				c = diskPalette()[(o-1)%len(diskPalette())]
 				if o == selOwner {
 					c = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 				}
@@ -350,7 +348,7 @@ func (s *state) layoutBAM(gtx layout.Context, t *diskTab, r image.Rectangle, pad
 			cell := image.Rect(ox+sc*cs, y, ox+(sc+1)*cs-1, y+cs-1)
 			fill(gtx, cell, c)
 			if i == hoverT && sc == hoverS {
-				outline(gtx, image.Rect(cell.Min.X-1, cell.Min.Y-1, cell.Max.X+1, cell.Max.Y+1), colFocus)
+				outline(gtx, image.Rect(cell.Min.X-1, cell.Min.Y-1, cell.Max.X+1, cell.Max.Y+1), tok().Focus)
 			}
 		}
 	}
@@ -369,7 +367,7 @@ func (s *state) layoutBAM(gtx layout.Context, t *diskTab, r image.Rectangle, pad
 			what = "\"" + disk.ASCII(t.ents[o-1].Name) + "\""
 		}
 		txt := s.tr.TF("disk_bam_hover", map[string]any{"Track": t.bam[hoverT].Track, "Sector": hoverS, "Owner": what})
-		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Max.Y-infoH+pad/2), txt, shellTextSp, colDim, r.Dx()-2*pad)
+		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Max.Y-infoH+pad/2), txt, shellTextSp, tok().TextSecondary, r.Dx()-2*pad)
 	}
 }
 

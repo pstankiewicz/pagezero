@@ -429,24 +429,24 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 	}
 	switch h.state {
 	case hvscNoPath, hvscIdle:
-		p.at(0, 0, 0, s.tr.T("sid_hv_no_path"), colText)
+		p.at(0, 0, 0, s.tr.T("sid_hv_no_path"), tok().Text)
 		for i, l := range wrapText(s.tr.T("sid_hv_no_path_help"), max(W/cw-6, 20)) {
-			p.at(0, 2+i, 0, l, colDim)
+			p.at(0, 2+i, 0, l, tok().TextSecondary)
 		}
 		p.button("choose", 0, 7*rh, s.tr.T("sid_hv_choose"), false, s.hvscChoose)
 		return
 	case hvscFailed:
-		p.at(0, 0, 0, s.tr.TF("sid_hv_failed", map[string]any{"Err": h.err}), colError)
+		p.at(0, 0, 0, s.tr.TF("sid_hv_failed", map[string]any{"Err": h.err}), tok().Error)
 		p.button("choose", 0, 2*rh, s.tr.T("sid_hv_choose"), false, s.hvscChoose)
 		return
 	case hvscBuilding:
-		p.at(0, 0, 0, s.tr.TF("sid_hv_indexing", map[string]any{"N": h.progress.Load()}), colText)
-		p.at(0, 2, 0, s.tr.T("sid_hv_indexing_help"), colDim)
+		p.at(0, 0, 0, s.tr.TF("sid_hv_indexing", map[string]any{"N": h.progress.Load()}), tok().Text)
+		p.at(0, 2, 0, s.tr.T("sid_hv_indexing_help"), tok().TextSecondary)
 		return
 	}
 
 	// The search field.
-	p.at(0, 0, 0, s.tr.T("sid_hv_search"), colDim)
+	p.at(0, 0, 0, s.tr.T("sid_hv_search"), tok().TextSecondary)
 	ex := 9 * cw
 	ew := min(44*cw, W/2)
 	s.hvscEditor(p, image.Rect(ex, 0, ex+ew, rh))
@@ -457,23 +457,23 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 	if h.ix.Truncated {
 		count += " " + s.tr.T("sid_hv_truncated")
 	}
-	p.text(ex+ew+cw, 0, W-ex-ew-cw, count, colDim)
+	p.text(ex+ew+cw, 0, W-ex-ew-cw, count, tok().TextSecondary)
 	p.button("choose", W-(utf8.RuneCountInString(s.tr.T("sid_hv_choose"))+2)*cw, 0, s.tr.T("sid_hv_choose"), false, s.hvscChoose)
 
 	// The list.
 	listW := W * 3 / 5
 	list := image.Rect(0, rh+2, listW, rh+2+hvscListRows*rh)
-	p.fill(list, colBar)
+	p.fill(list, tok().Chrome)
 	h.top = min(max(h.top, 0), max(len(h.results)-hvscListRows, 0))
 	for r := 0; r < hvscListRows && h.top+r < len(h.results); r++ {
 		idx := h.top + r
 		e := h.ix.At(h.results[idx])
 		y := list.Min.Y + r*rh
 		row := image.Rect(list.Min.X, y, list.Max.X, y+rh)
-		c := colText
+		c := tok().Text
 		if idx == h.sel {
-			p.fill(row, colSel)
-			c = colAccent
+			p.fill(row, tok().Selection)
+			c = tok().Accent
 		}
 		who := e.Author
 		if who == "" {
@@ -495,11 +495,11 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 		}})
 	}
 	if len(h.results) == 0 {
-		p.text(list.Min.X+cw, list.Min.Y, list.Dx(), s.tr.T("sid_hv_none"), colDim)
+		p.text(list.Min.X+cw, list.Min.Y, list.Dx(), s.tr.T("sid_hv_none"), tok().TextSecondary)
 	}
 	u.ctls = append(u.ctls, sidCtl{id: "list", r: list, act: s.hvscPlay})
 	if u.hasFocus && u.focusID == "list" {
-		p.frame(list, colAccent)
+		p.frame(list, tok().Accent)
 	}
 
 	// The detail.
@@ -509,20 +509,20 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 		if i >= hvscListRows+1 {
 			break
 		}
-		c := colText
+		c := tok().Text
 		if i == 0 {
-			c = colAccent
+			c = tok().Accent
 		} else if i >= 2 {
-			c = colDim
+			c = tok().TextSecondary
 		}
 		p.text(dx, rh+2+i*rh, W-dx, l, c)
 	}
 	if h.docsDone && (h.stil == nil || h.lens == nil) {
-		p.at(0, 15, 0, s.tr.T("sid_hv_docs_missing"), colDim)
+		p.at(0, 15, 0, s.tr.T("sid_hv_docs_missing"), tok().TextSecondary)
 	}
-	p.at(0, 16, 0, s.tr.T("sid_hv_hint"), colDim)
+	p.at(0, 16, 0, s.tr.T("sid_hv_hint"), tok().TextSecondary)
 	if h.cached {
-		p.text(W-18*cw, 16*rh, 18*cw, s.tr.T("sid_hv_cached"), colDim)
+		p.text(W-18*cw, 16*rh, 18*cw, s.tr.T("sid_hv_cached"), tok().TextSecondary)
 	}
 }
 
@@ -563,11 +563,11 @@ func (s *state) hvscEditor(p *sidPainter, r image.Rectangle) {
 		h.focusSearch = false
 		gtx.Execute(key.FocusCmd{Tag: &h.search})
 	}
-	p.fill(r, colBar)
-	p.frame(r, colSel)
+	p.fill(r, tok().Chrome)
+	p.frame(r, tok().Selection)
 	u.ctls = append(u.ctls, sidCtl{id: "search", r: r, act: func() { h.focusSearch = true }})
 	if u.hasFocus && u.focusID == "search" {
-		p.frame(r.Inset(-1), colAccent)
+		p.frame(r.Inset(-1), tok().Accent)
 		h.focusSearch = true
 		u.focusID = ""
 	}
@@ -579,7 +579,7 @@ func (s *state) hvscEditor(p *sidPainter, r image.Rectangle) {
 		ed := material.Editor(s.th, &h.search, s.tr.T("sid_hv_search_hint"))
 		ed.TextSize = 12
 		ed.Font = view.MonoFont
-		ed.Color = colText
+		ed.Color = tok().Text
 		ed.Layout(g)
 	}()
 }

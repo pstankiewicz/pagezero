@@ -26,6 +26,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Colour themes: PageZero Dark (the default), PageZero Light, Solarized
+  Dark, Solarized Light, Gruvbox Dark, Nord and C64, in `View > Theme`, the
+  command palette and the settings dialog. A theme covers the window, the
+  editor's syntax colours and the panels; it applies at once and is saved as
+  `[ui] theme`. Body text meets WCAG AA in every theme (a test checks it).
+- Icons from Lucide (only the ones used, drawn at any size): the debug
+  toolbar, close buttons, menu check marks.
+- Tooltips on buttons with the command's key from the active keymap.
 - Debugging MEGA65 programs in Xemu's xmega65 through its serial monitor
   (`-uartmon`): registers with Z, B and the 16-bit SP, 45GS02 disassembly,
   memory (CPU view and 28-bit), source lines, Step Into, Step Over,
@@ -367,6 +375,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   letters of strings and comments swapped to PETSCII case, so a string shows
   as it was written. The "COMAL 80: multiplication tables" example works with
   the real cartridge (it clears the screen and prints with `;`).
+- The buttons of the VIC lines tab (Capture, Cancel, Clear, Only writes,
+  Copy) no longer run into each other: the dock's buttons are drawn as boxes
+  as wide as their labels really are (the monospaced glyphs are not a whole
+  number of pixels wide, so placing them by character columns drifted), and
+  in a narrow dock the row wraps.
+- The status bar of a stop in drive code showed the computer's PC next to
+  the drive's source line; it now names the drive and shows its PC.
 - MEGA65: programs at `$0801` did not start in a fresh Xemu with the
   Open-ROMs: the MEGA65's onboarding utility waited for a key. They now
   start in about 1 s (see Added). The Open-ROMs had always reached READY;
@@ -403,6 +418,29 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The manual's project example lists every machine and its section.
 
 ### Changed
+
+- One button look everywhere (find bar, debug toolbar, dock, SID panel, Git
+  panel, settings, dialogs, examples, encyclopedia, graphics editors):
+  rounded, with hover, pressed, focused and disabled states. Dialogs and
+  menus are rounded cards.
+- Menu check marks are a check in a column of their own, so titles do not
+  move; close buttons are an x icon that lights up under the pointer; the
+  dock's and the tutorial's `[x]` boxes are real check boxes.
+- Secondary text and comments are brighter in the dark theme, for contrast.
+- Debug toolbar: while a debug session is active a row between the editor
+  and the dock has Continue/Pause, Stop, Step Into, Step Over, Step Out, Run
+  to Cursor, the reverse group (Step Back, Step Back Over, Run Back) when
+  rewind is on, the target (Computer / Drive 8) when drive debugging is
+  possible, the state and a button for the dock. Tooltips name each command
+  with its key; buttons that cannot act are dimmed; a narrow window shows
+  only the icons.
+- Drive debugging follows the program: a stop in drive code opens the drive
+  line, the registers are titled "Drive 8 — 1541 CPU", and the editor marks
+  both positions (the drive's line in teal, the computer's with a hollow
+  arrow). The target buttons moved from the Registers panel to the toolbar,
+  and a switch moves the source highlight at once.
+- The dock's buttons (profiler, timeline, coverage, VIC lines) are boxes in
+  the style of the other buttons instead of `[bracketed]` text.
 
 - Hot Reload is replaced by Apply Changes to Running Program, on the same
   key (Alt+F5); Hot Reload and Jump is now Apply Changes and Jump, in the

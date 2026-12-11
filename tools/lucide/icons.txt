@@ -1,0 +1,80 @@
+# The Lucide icons PageZero embeds (go run ./tools/lucide). Only these are
+# in the binary. Keep the list sorted by group.
+
+# Debugger
+play
+pause
+square
+arrow-down-to-line
+arrow-up-from-line
+redo-dot
+undo-dot
+step-back
+rewind
+arrow-right-to-line
+panel-bottom
+cpu
+hard-drive
+
+# Common controls
+chevron-right
+chevron-down
+chevron-left
+chevron-up
+x
+check
+plus
+minus
+search
+settings
+ellipsis
+eye
+refresh-cw
+rotate-ccw
+rotate-cw
+save
+copy
+trash-2
+external-link
+list
+layers
+keyboard
+
+# Files and projects
+folder
+folder-open
+file
+file-text
+image
+music
+archive
+
+# Git
+git-branch
+git-commit-horizontal
+git-merge
+tag
+upload
+download
+
+# Build and run
+bug
+hammer
+
+# Messages
+info
+triangle-alert
+circle-alert
+circle-check
+circle-x
+circle-help
+
+# Graphics editors
+pencil
+eraser
+paint-bucket
+zoom-in
+zoom-out
+grid-3x3
+flip-horizontal-2
+flip-vertical-2

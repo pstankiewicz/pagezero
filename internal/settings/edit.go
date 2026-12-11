@@ -29,6 +29,17 @@ func SetUILanguage(path, tag string) error {
 	})
 }
 
+// SetUITheme writes "theme" in the [ui] table of the settings file at path,
+// touching only that line.
+func SetUITheme(path, id string) error {
+	if err := checkThemeID(id); err != nil {
+		return err
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "ui", "theme", tomlString(id)), nil
+	})
+}
+
 // SetEditorAsmInfo writes "asm_info = on" in the [editor] table, like
 // SetEditorMinimap does for the minimap.
 func SetEditorAsmInfo(path string, on bool) error {

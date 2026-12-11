@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/ui/kit"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -77,7 +78,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 		return
 	}
 	win := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: win}, colScrim)
+	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &m.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 
 	if m.focus {
@@ -126,7 +127,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 
 	// The message wraps: measure its height.
 	msg := material.Label(s.th, bodySp, m.msg)
-	msg.Color = colText
+	msg.Color = tok().Text
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(innerW, 1<<16)}
 	rec := op.Record(gtx.Ops)
@@ -138,10 +139,9 @@ func (s *state) layoutModal(gtx layout.Context) {
 	boxH := pad + titleH + gap + md.Size.Y + gap*2 + btnH + pad
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/3, 0), (win.X+boxW)/2, max((win.Y-boxH)/3, 0)+boxH)
 	_ = areaS(gtx, &m.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(m.title)) // also takes the key focus
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	kit.Card(gtx.Ops, gtx, box)
 
-	s.drawText(gtx, image.Pt(box.Min.X+pad, box.Min.Y+pad), m.title, titleSp, colText, innerW)
+	s.drawText(gtx, image.Pt(box.Min.X+pad, box.Min.Y+pad), m.title, titleSp, tok().Text, innerW)
 	func() {
 		defer op.Offset(image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap)).Push(gtx.Ops).Pop()
 		msg.Layout(g)
@@ -168,15 +168,12 @@ func (s *state) layoutModal(gtx layout.Context) {
 				return
 			}
 		}
-		bg := colHover
+		spec := btnSpec{label: b.label, textSp: bodySp}
 		if m.sel == i {
-			bg = colAccentB
+			// The choice Enter takes: primary, with the focus ring.
+			spec.variant, spec.focused = kit.Primary, true
 		}
-		fill(gtx, r, bg)
-		if m.sel == i {
-			outline(gtx, r, colFocus)
-		}
-		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(14), r.Min.Y+s.vcenter(gtx, bodySp, btnH)), b.label, bodySp, colText, 0)
+		s.paintBtn(gtx, r, spec, false, false)
 		x += bw[i] + gtx.Dp(8)
 	}
 }

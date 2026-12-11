@@ -576,12 +576,10 @@ func (s *state) sfxFreeName(base string) string {
 
 // ---- drawing ----
 
-var (
-	colGraphFreq  = color.NRGBA{R: 0x61, G: 0xaf, B: 0xef, A: 0xff}
-	colGraphPulse = color.NRGBA{R: 0x98, G: 0xc3, B: 0x79, A: 0xff}
-	colGraphCut   = color.NRGBA{R: 0xe5, G: 0xc0, B: 0x7b, A: 0xff}
-	colGraphGate  = color.NRGBA{R: 0x56, G: 0x5c, B: 0x6b, A: 0xff}
-)
+func colGraphFreq() color.NRGBA  { return tok().Hue.Blue }
+func colGraphPulse() color.NRGBA { return tok().Hue.Green }
+func colGraphCut() color.NRGBA   { return tok().Hue.Yellow }
+func colGraphGate() color.NRGBA  { return tok().Border }
 
 func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point) {
 	m := &s.mus
@@ -602,11 +600,11 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		y := (i - f.top) * rh
 		row := rows[i]
 		rr := image.Rect(0, y, leftW, y+rh)
-		c := colText
+		c := tok().Text
 		if i == f.row {
-			m.box(gtx, rr, colSel)
+			m.box(gtx, rr, tok().Selection)
 		}
-		m.text(gtx, s.th, pad, y, 22*m.cw, row.label, colDim)
+		m.text(gtx, s.th, pad, y, 22*m.cw, row.label, tok().TextSecondary)
 		m.text(gtx, s.th, pad+22*m.cw, y, leftW-22*m.cw-pad, row.value, c)
 		idx := i
 		m.zones = append(m.zones, zone{rr.Add(org), func() {
@@ -627,7 +625,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 	if f.dirty {
 		title += " *"
 	}
-	m.text(gtx, s.th, x, 0, gw, title, colDim)
+	m.text(gtx, s.th, x, 0, gw, title, tok().TextSecondary)
 	cx := rx
 	for i, e := range f.bank.Effects {
 		w := (len(e.Name) + 2) * m.cw
@@ -635,10 +633,10 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 			break
 		}
 		rr := image.Rect(cx, rh, cx+w, 2*rh)
-		c := colDim
+		c := tok().TextSecondary
 		if i == f.sel {
-			m.box(gtx, rr, colSel)
-			c = colText
+			m.box(gtx, rr, tok().Selection)
+			c = tok().Text
 		}
 		m.text(gtx, s.th, cx+m.cw, rh, w, e.Name, c)
 		idx := i
@@ -646,7 +644,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		cx += w + m.cw/2
 	}
 	if f.problem != "" {
-		m.text(gtx, s.th, rx, 2*rh, gw, f.problem, colError)
+		m.text(gtx, s.th, rx, 2*rh, gw, f.problem, tok().Error)
 	}
 	// The graphs: frequency, pulse width and cutoff, one strip each, a column
 	// per frame; the gate is shaded behind them. A line below marks the frame
@@ -666,16 +664,16 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		name string
 	}
 	graphs := []series{
-		{colGraphFreq, func(fr sfx.Frame) int { return fr.Freq }, 0, s.tr.T("sfx_g_freq")},
-		{colGraphPulse, func(fr sfx.Frame) int { return fr.Pulse }, 4095, s.tr.T("sfx_g_pulse")},
-		{colGraphCut, func(fr sfx.Frame) int { return fr.Cutoff }, 2047, s.tr.T("sfx_g_cutoff")},
+		{colGraphFreq(), func(fr sfx.Frame) int { return fr.Freq }, 0, s.tr.T("sfx_g_freq")},
+		{colGraphPulse(), func(fr sfx.Frame) int { return fr.Pulse }, 4095, s.tr.T("sfx_g_pulse")},
+		{colGraphCut(), func(fr sfx.Frame) int { return fr.Cutoff }, 2047, s.tr.T("sfx_g_cutoff")},
 	}
 	for gi, g := range graphs {
 		top := gy + gi*(gh+2)
 		area := image.Rect(rx, top, rx+n*colW, top+gh)
-		m.box(gtx, area, colBar)
+		m.box(gtx, area, tok().Chrome)
 		for k := 0; k < n && e != nil && k < e.Gate; k++ {
-			m.box(gtx, image.Rect(rx+k*colW, top+gh-2, rx+(k+1)*colW, top+gh), colGraphGate)
+			m.box(gtx, image.Rect(rx+k*colW, top+gh-2, rx+(k+1)*colW, top+gh), colGraphGate())
 		}
 		hi := g.max
 		if hi == 0 {
@@ -685,20 +683,20 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 			hi = max(hi, 1)
 		}
 		if gi == 2 && (e == nil || !e.Filter.On) {
-			m.text(gtx, s.th, rx+m.cw, top, gw, g.name+": "+s.tr.T("sfx_off"), colDim)
+			m.text(gtx, s.th, rx+m.cw, top, gw, g.name+": "+s.tr.T("sfx_off"), tok().TextSecondary)
 			continue
 		}
 		for k, fr := range f.frames {
 			h := max(g.v(fr)*(gh-2)/hi, 1)
 			m.box(gtx, image.Rect(rx+k*colW, top+gh-2-h, rx+(k+1)*colW-min(colW/4, 1), top+gh-2), g.c)
 		}
-		m.text(gtx, s.th, rx+m.cw, top, gw, g.name, colDim)
+		m.text(gtx, s.th, rx+m.cw, top, gw, g.name, tok().TextSecondary)
 	}
 	if f.play != nil {
 		k := min(f.play.Frame(), n-1)
 		py := gy + 3*(gh+2)
-		m.box(gtx, image.Rect(rx+k*colW, py, rx+(k+1)*colW, py+3), colAccent)
+		m.box(gtx, image.Rect(rx+k*colW, py, rx+(k+1)*colW, py+3), tok().Accent)
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(30 * time.Millisecond)})
 	}
-	m.text(gtx, s.th, rx, gy+3*(gh+2)+4, gw, s.tr.TF("sfx_frames", map[string]any{"N": n, "Gate": e.Gate}), colDim)
+	m.text(gtx, s.th, rx, gy+3*(gh+2)+4, gw, s.tr.TF("sfx_frames", map[string]any{"N": n, "Gate": e.Gate}), tok().TextSecondary)
 }

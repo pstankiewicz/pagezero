@@ -580,18 +580,7 @@ func (s *state) encRunStep(step string) {
 // ---- drawing ----
 
 func (s *state) encButton(gtx layout.Context, h *hit, r image.Rectangle, label string, sp unit.Sp, def bool, act func()) {
-	for _, pe := range areaS(gtx, h, r, pointer.Press, pointer.CursorPointer, btnSem(label)) {
-		if pe.Kind == pointer.Press {
-			act()
-			gtx.Execute(op.InvalidateCmd{})
-		}
-	}
-	if def {
-		fill(gtx, r, colAccentB)
-	} else {
-		fill(gtx, r, colHover)
-	}
-	s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(8), r.Min.Y+s.vcenter(gtx, sp, r.Dy())), label, sp, colText, r.Dx()-gtx.Dp(10))
+	s.dialogBtn(gtx, h, r, label, sp, def, act)
 }
 
 func (s *state) layoutEncyclopedia(gtx layout.Context) {
@@ -600,7 +589,7 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) {
 		return
 	}
 	win := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: win}, colScrim)
+	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &w.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 	if w.focus {
 		w.focus = false
@@ -654,11 +643,11 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) {
 	boxH := min(gtx.Dp(720), win.Y-2*gtx.Dp(16))
 	box := image.Rect((win.X-boxW)/2, (win.Y-boxH)/2, (win.X+boxW)/2, (win.Y+boxH)/2)
 	_ = areaS(gtx, &w.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("enc_title")))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	fill(gtx, box, tok().Overlay)
+	outline(gtx, box, tok().Border)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("enc_title"), titleSp, colText, boxW/2)
+	s.drawText(gtx, image.Pt(x0, y), s.tr.T("enc_title"), titleSp, tok().Text, boxW/2)
 	// Back and Close on the right of the title.
 	bx := box.Max.X - pad
 	for _, b := range []struct {
@@ -699,7 +688,7 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) {
 	})
 	y2 += btnH + gap
 	lr := image.Rect(x0, y2, x0+listW-gap, box.Max.Y-pad)
-	outline(gtx, lr, colBorder)
+	outline(gtx, lr, tok().Border)
 	first := 0
 	if per := lr.Dy() / rowH; w.sel >= per && per > 0 {
 		first = w.sel - per + 1
@@ -716,13 +705,13 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) {
 			}
 		}
 		if e.ID == w.cur {
-			fill(gtx, r, colSel)
+			fill(gtx, r, tok().Selection)
 		}
-		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+s.vcenter(gtx, bodySp, rowH)), t, bodySp, colText, r.Dx()-gtx.Dp(8))
+		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+s.vcenter(gtx, bodySp, rowH)), t, bodySp, tok().Text, r.Dx()-gtx.Dp(8))
 		ry += rowH
 	}
 	if len(w.shown) == 0 {
-		s.drawText(gtx, image.Pt(lr.Min.X+gtx.Dp(6), lr.Min.Y+gtx.Dp(6)), s.tr.T("enc_none"), bodySp, colDim, lr.Dx())
+		s.drawText(gtx, image.Pt(lr.Min.X+gtx.Dp(6), lr.Min.Y+gtx.Dp(6)), s.tr.T("enc_none"), bodySp, tok().TextSecondary, lr.Dx())
 	}
 
 	// The entry.
@@ -736,7 +725,7 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 	h := &s.help
 	h.measure(gtx, s.th)
 	e := w.entry()
-	fill(gtx, r, colBg)
+	fill(gtx, r, tok().Base)
 	for _, pe := range areaS(gtx, &w.view, r, pointer.Scroll, pointer.CursorDefault, sem{}) {
 		if pe.Kind == pointer.Scroll {
 			switch {
@@ -771,7 +760,7 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 		row := w.rows[i]
 		switch row.kind {
 		case encCode:
-			fill(gtx, image.Rect(inner.Min.X, y, inner.Max.X, y+h.rowH), colHover)
+			fill(gtx, image.Rect(inner.Min.X, y, inner.Max.X, y+h.rowH), tok().Hover)
 		case encShot:
 			if row.off == 0 || i == w.top {
 				if im := w.imgs[row.img]; im != nil {
@@ -789,16 +778,16 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 			s.encBar(gtx, image.Rect(inner.Min.X, y, inner.Max.X, y+h.rowH), row.step, row.file, btnSp, &nh)
 		}
 		for _, sg := range row.segs {
-			c := colText
+			c := tok().Text
 			switch {
 			case sg.link != "":
-				c = colAccent
+				c = tok().Accent
 			case sg.code && row.kind != encCode:
-				c = colFocus
+				c = tok().Focus
 			case row.kind == encHead:
-				c = colAccent
+				c = tok().Accent
 			case row.kind == encCaption:
-				c = colDim
+				c = tok().TextSecondary
 			}
 			x := inner.Min.X + sg.col*h.cw
 			sw := utf8.RuneCountInString(sg.text) * h.cw
@@ -806,7 +795,7 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 			if sg.link != "" {
 				link := sg.link
 				lr := image.Rect(x, y, x+sw, y+h.rowH)
-				fill(gtx, image.Rect(lr.Min.X, lr.Max.Y-gtx.Dp(2), lr.Max.X, lr.Max.Y-gtx.Dp(1)), colAccent)
+				fill(gtx, image.Rect(lr.Min.X, lr.Max.Y-gtx.Dp(2), lr.Max.X, lr.Max.Y-gtx.Dp(1)), tok().Accent)
 				for _, pe := range areaS(gtx, w.hit(nh), lr, pointer.Press, pointer.CursorPointer, btnSem(sg.text)) {
 					if pe.Kind == pointer.Press {
 						w.follow(link)
@@ -822,7 +811,7 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 		track := r.Dy()
 		bar := max(track*w.page/len(w.rows), gtx.Dp(8))
 		by := r.Min.Y + (track-bar)*w.top/max(len(w.rows)-w.page, 1)
-		fill(gtx, image.Rect(r.Max.X-gtx.Dp(3), by, r.Max.X, by+bar), colDim)
+		fill(gtx, image.Rect(r.Max.X-gtx.Dp(3), by, r.Max.X, by+bar), tok().TextSecondary)
 	}
 }
 
@@ -833,7 +822,7 @@ func (s *state) encBar(gtx layout.Context, r image.Rectangle, step, file string,
 		file = encyclopedia.MainFile
 	}
 	label := s.tr.TF("enc_step_label", map[string]any{"Step": step, "File": file})
-	s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(4), r.Min.Y+s.vcenter(gtx, sp, r.Dy())), label, sp, colDim, r.Dx()/3)
+	s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(4), r.Min.Y+s.vcenter(gtx, sp, r.Dy())), label, sp, tok().TextSecondary, r.Dx()/3)
 	x := r.Max.X
 	for _, b := range []struct {
 		label string

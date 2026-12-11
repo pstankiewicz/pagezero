@@ -6,7 +6,6 @@ package ui
 
 import (
 	"image"
-	"image/color"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -199,6 +198,7 @@ type state struct {
 
 	// The debugger. dbg exists only while a debug session does.
 	dbg       *debugUI
+	dbar      debugBarUI // the debug toolbar (debugbar.go)
 	dbgStatus ide.DebugStatus
 	// keep is the last profile and timeline, which outlive the session;
 	// sessionN counts the debug sessions of this window.
@@ -206,9 +206,11 @@ type state struct {
 	sessionN  int
 	wasActive bool
 	execDoc   *openDoc // the document showing the stop line
-	marks     map[int]ide.Breakpoint
-	markFile  string
-	markSeq   uint64
+	// execHostDoc shows the computer's line while a drive is the target.
+	execHostDoc *openDoc
+	marks       map[int]ide.Breakpoint
+	markFile    string
+	markSeq     uint64
 
 	// The graphics editors; a few nil fields until one is opened.
 	gfx  gfxState
@@ -241,7 +243,8 @@ type state struct {
 	prgp         prgProjectState
 	version      string
 	wcache       map[textKey]int
-	mainOrg      image.Point // window position of the editor area
+	btnByHit     map[*hit]*btnState // see btnFor
+	mainOrg      image.Point        // window position of the editor area
 	// edQueue holds editor commands asked for outside a frame (the editor
 	// needs a layout context); the next frame runs them.
 	edQueue []func()
@@ -288,8 +291,6 @@ func newState(opts Options, wake func()) *state {
 	th := material.NewTheme()
 	// Embedded fonts only: scanning system fonts costs startup time.
 	th.Shaper = text.NewShaper(text.NoSystemFonts(), text.WithCollection(textFaces()))
-	th.Palette.Bg = view.DefaultStyle.Gutter
-	th.Palette.Fg = color.NRGBA{R: 0x9d, G: 0xa5, B: 0xb4, A: 0xff}
 	th.TextSize = 13
 
 	deps := ide.DefaultDeps()
@@ -314,6 +315,7 @@ func newState(opts Options, wake func()) *state {
 	s.gd.on = settings.Default().Guide.Enabled
 	s.inlay = settings.Default().Editor.InlayHints
 	s.git = gitdiff.New(wake, s.gitProgram)
+	themeID := ""
 	if deps.LoadSettings != nil {
 		if set, err := deps.LoadSettings(); err == nil {
 			s.minimap = set.Editor.Minimap
@@ -323,8 +325,10 @@ func newState(opts Options, wake func()) *state {
 			s.loadLook(set)
 			s.gd.on = set.Guide.Enabled
 			s.inlay = set.Editor.InlayHints
+			themeID = set.UI.Theme
 		}
 	}
+	s.applyTheme(themeID, false)
 	s.lsp.load = deps.LoadSettings
 	s.keymap = ide.DefaultKeymap()
 	if s.cfg != nil {
@@ -364,6 +368,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerShellCommands()
 	s.registerFindCommands()
 	s.registerScriptCommands()
+	s.registerThemeCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
 	s.argExplicit = arg != ""

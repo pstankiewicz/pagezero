@@ -2,6 +2,9 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/theme"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"runtime"
 
@@ -26,10 +29,15 @@ import (
 // available.
 
 const (
-	menuBarDp  = 24
-	menuRowDp  = 24
-	menuSepDp  = 9
-	menuTextSp = shellTextSp
+	menuBarDp = 24
+	menuRowDp = 24
+	menuSepDp = 9
+	// menuCheckDp is the column left of the titles where a check mark
+	// shows: every row has it, so a title never moves when its setting is
+	// switched on.
+	menuCheckDp = 24
+	menuCheckIc = 14
+	menuTextSp  = shellTextSp
 )
 
 // menuItem is one row of a menu.
@@ -329,7 +337,8 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
 				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
-				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
+				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl),
+				[]menuItem{{label: s.tr.T("menu_theme"), sub: s.themeItems}}, sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard)
 				}}}, sepItem,
@@ -754,6 +763,9 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.inlay
 	case ide.CmdViewCoverage:
 		return !s.keep.covHide
+	case ide.CmdThemePageZeroDark, ide.CmdThemePageZeroLight, ide.CmdThemeSolarizedDark, ide.CmdThemeSolarizedLight,
+		ide.CmdThemeGruvboxDark, ide.CmdThemeNord, ide.CmdThemeC64:
+		return themeOf(it.cmd) == tok()
 	case ide.CmdViewLanguageEn:
 		return s.langIs("en")
 	case ide.CmdViewLanguagePl:
@@ -791,7 +803,7 @@ func (s *state) itemChecked(it menuItem) bool {
 // scrollArrow paints a strip of a menu with a small triangle pointing up or
 // down: there are more rows that way.
 func scrollArrow(gtx layout.Context, r image.Rectangle, up bool) {
-	fill(gtx, r, colPopup)
+	fill(gtx, r, tok().Overlay)
 	cx, cy := float32(r.Min.X+r.Dx()/2), float32(r.Min.Y+r.Dy()/2)
 	u := float32(gtx.Dp(4))
 	var p clip.Path
@@ -806,7 +818,7 @@ func scrollArrow(gtx layout.Context, r image.Rectangle, up bool) {
 		p.LineTo(f32.Pt(cx, cy+u/2))
 	}
 	p.Close()
-	paint.FillShape(gtx.Ops, colDim, clip.Outline{Path: p.End()}.Op())
+	paint.FillShape(gtx.Ops, tok().TextSecondary, clip.Outline{Path: p.End()}.Op())
 }
 
 // layoutMenuBar draws the bar and returns its height.
@@ -817,8 +829,8 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	}
 	w := gtx.Constraints.Max.X
 	h := gtx.Dp(menuBarDp)
-	fill(gtx, image.Rect(0, 0, w, h), colBar)
-	fill(gtx, image.Rect(0, h-1, w, h), colBorder)
+	fill(gtx, image.Rect(0, 0, w, h), tok().Chrome)
+	fill(gtx, image.Rect(0, h-1, w, h), tok().Border)
 	pad := gtx.Dp(10)
 	x := gtx.Dp(4)
 	for i, title := range m.titles {
@@ -859,13 +871,13 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	for i, title := range m.titles {
 		r := m.rects[i]
 		areaOpS(gtx, m.hits[i], r, pointer.CursorDefault, sem{role: roleButton, label: title, desc: s.tr.T("a11y_menu"), selected: m.open == i})
-		bg := colBar
+		bg := tok().Chrome
 		if m.open == i || m.hot == i {
-			bg = colSel
+			bg = tok().Selection
 			m.litTitles = append(m.litTitles, i)
 		}
 		fill(gtx, r, bg)
-		s.drawText(gtx, image.Pt(r.Min.X+pad, s.vcenter(gtx, menuTextSp, h)), title, menuTextSp, colText, 0)
+		s.drawText(gtx, image.Pt(r.Min.X+pad, s.vcenter(gtx, menuTextSp, h)), title, menuTextSp, tok().Text, 0)
 	}
 	return h
 }
@@ -942,7 +954,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		}
 		w = max(w, tw)
 	}
-	w += 2 * pad
+	w += gtx.Dp(menuCheckDp) + pad + gtx.Dp(9)
 	w = min(max(w, gtx.Dp(160)), max(win.X-gtx.Dp(8), gtx.Dp(160)))
 	// Keep it inside the window, below top (the bar of a dropdown).
 	if p.at.X+w > win.X {
@@ -1048,8 +1060,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 	// The frame takes the clicks between rows, so the scrim does not close
 	// the menu, and the wheel.
 	areaOpS(gtx, p.hits[len(p.items)], box, pointer.CursorDefault, panelSem(s.tr.T("a11y_menu"), s.tr.T("a11y_panel")))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	kit.Card(gtx.Ops, gtx, box)
 	defer clip.Rect(box.Inset(1)).Push(gtx.Ops).Pop()
 	p.lit = p.lit[:0]
 	for i, it := range p.items {
@@ -1058,30 +1069,29 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 			continue
 		}
 		if it.sep {
-			fill(gtx, image.Rect(box.Min.X+pad/2, r.Min.Y+sepH/2, box.Max.X-pad/2, r.Min.Y+sepH/2+1), colBorder)
+			fill(gtx, image.Rect(box.Min.X+pad/2, r.Min.Y+sepH/2, box.Max.X-pad/2, r.Min.Y+sepH/2+1), tok().Border)
 			continue
 		}
 		enabled := s.enabledItem(it)
 		areaOpS(gtx, p.hits[i], r, pointer.CursorDefault, s.itemSem(it, enabled))
 		if p.sel == i && enabled {
-			fill(gtx, r, colSel)
+			kit.FillRRect(gtx.Ops, r, gtx.Dp(theme.RadiusSmall)+1, tok().Selection)
 			p.lit = append(p.lit, i)
 		}
-		c := colText
+		c := tok().Text
 		if !enabled {
-			c = colDim
+			c = tok().TextDisabled
 		}
 		ty := r.Min.Y + s.vcenter(gtx, menuTextSp, rowH)
 		if s.itemChecked(it) {
-			// A check box, drawn: the embedded fonts have no check mark glyph.
-			sz := gtx.Dp(6)
-			fill(gtx, image.Rect(r.Min.X+gtx.Dp(3), r.Min.Y+(rowH-sz)/2, r.Min.X+gtx.Dp(3)+sz, r.Min.Y+(rowH+sz)/2), c)
+			icons.Draw(gtx.Ops, icons.Check, menuCheckBox(gtx, r), c)
 		}
-		s.drawText(gtx, image.Pt(r.Min.X+pad-gtx.Dp(3), ty), s.itemTitle(it), menuTextSp, c, r.Dx()-pad)
+		tx := r.Min.X + gtx.Dp(menuCheckDp)
+		s.drawText(gtx, image.Pt(tx, ty), s.itemTitle(it), menuTextSp, c, r.Max.X-tx-pad+gtx.Dp(3))
 		if it.cmd != "" {
 			if sc := s.shortcut(it.cmd); sc != "" {
 				sw := s.textW(gtx, sc, menuTextSp)
-				s.drawText(gtx, image.Pt(r.Max.X-pad+gtx.Dp(3)-sw, ty), sc, menuTextSp, colDim, 0)
+				s.drawText(gtx, image.Pt(r.Max.X-pad+gtx.Dp(3)-sw, ty), sc, menuTextSp, tok().TextSecondary, 0)
 			}
 		}
 		if it.sub != nil {
@@ -1105,4 +1115,13 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 func pathLabel(p string) string {
 	d, f := filepath.Split(filepath.Clean(p))
 	return filepath.Join(filepath.Base(filepath.Clean(d)), f)
+}
+
+// menuCheckBox is where the check mark of a menu row r is drawn: centred in
+// the check column.
+func menuCheckBox(gtx layout.Context, r image.Rectangle) image.Rectangle {
+	ic, col := gtx.Dp(menuCheckIc), gtx.Dp(menuCheckDp)
+	x := r.Min.X + (col-ic)/2
+	y := r.Min.Y + (r.Dy()-ic)/2
+	return image.Rect(x, y, x+ic, y+ic)
 }

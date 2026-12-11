@@ -164,14 +164,14 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	col := s.button(pp, 0, 0, s.tr.T("cov_btn_start"), live && !cs.Busy && s.dbgStatus.Profile.Mode != ide.ProfileSampling, func() { s.coverageStart(dbg) })
 	col = s.button(pp, 0, col, s.tr.T("cov_btn_stop"), live && running && !cs.Busy, func() { dbg.CoverageStop() })
 	col = s.button(pp, 0, col, s.tr.T("cov_btn_clear"), rep != nil || running, s.coverageClear)
-	status, c := "", colDim
+	status, c := "", tok().TextSecondary
 	switch {
 	case cs.Err != "":
-		status, c = s.tr.TF("cov_error", map[string]any{"Err": cs.Err}), colError
+		status, c = s.tr.TF("cov_error", map[string]any{"Err": cs.Err}), tok().Error
 	case cs.Busy:
 		status = s.tr.T("prof_busy")
 	case running:
-		status, c = s.tr.T("cov_running"), colChanged
+		status, c = s.tr.T("cov_running"), tok().Changed
 	case rep != nil:
 		code, ran := rep.Total()
 		status = s.tr.T("cov_nocode")
@@ -180,7 +180,7 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 		}
 		switch {
 		case s.keep.covStale:
-			status, c = status+" "+s.tr.T("cov_stale"), colError
+			status, c = status+" "+s.tr.T("cov_stale"), tok().Error
 		case s.fromEarlier(s.keep.covSess):
 			status += " " + s.tr.T("prof_prior")
 		}
@@ -190,12 +190,12 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	}
 	pp.cols(0, 0, col+1, status, c)
 	if rep == nil {
-		pp.text(0, d.rowH, r.Dx(), s.tr.T("cov_none"), colDim)
+		pp.text(0, d.rowH, r.Dx(), s.tr.T("cov_none"), tok().TextSecondary)
 		return
 	}
-	pp.cols(0, 1, 0, s.tr.T("cov_head_file"), colAccent)
-	pp.cols(0, 1, 50, s.tr.T("cov_head_pct"), colAccent)
-	pp.cols(0, 1, 59, s.tr.T("cov_head_lines"), colAccent)
+	pp.cols(0, 1, 0, s.tr.T("cov_head_file"), tok().Accent)
+	pp.cols(0, 1, 50, s.tr.T("cov_head_pct"), tok().Accent)
+	pp.cols(0, 1, 59, s.tr.T("cov_head_lines"), tok().Accent)
 	visible := dockRows - 2
 	top := min(d.top[tabCoverage], max(len(rep.Files)-visible, 0))
 	d.top[tabCoverage] = top
@@ -203,9 +203,9 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 		f := &rep.Files[top+i]
 		row := i + 2
 		pc := strconv.FormatFloat(f.Percent(), 'f', 1, 64) + "%"
-		pp.cols(0, row, 0, clipRunes(f.Path, 48), colText)
+		pp.cols(0, row, 0, clipRunes(f.Path, 48), tok().Text)
 		pp.cols(0, row, 57-len(pc), pc, covColor(f.Percent()))
-		pp.cols(0, row, 59, strconv.Itoa(f.Executed)+"/"+strconv.Itoa(len(f.Lines)), colDim)
+		pp.cols(0, row, 59, strconv.Itoa(f.Executed)+"/"+strconv.Itoa(len(f.Lines)), tok().TextSecondary)
 		path := f.Path
 		first := 1
 		for _, l := range f.Lines {
@@ -222,9 +222,9 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 func covColor(p float64) color.NRGBA {
 	switch {
 	case p >= 99.95:
-		return colChanged
+		return tok().Changed
 	case p < 50:
-		return colError
+		return tok().Error
 	}
-	return colText
+	return tok().Text
 }

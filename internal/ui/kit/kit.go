@@ -1,0 +1,277 @@
+// Package kit paints the controls of the window from the design tokens of
+// the active theme (package theme): the boxes of buttons in all their
+// variants and states, check boxes, segmented controls and rounded
+// surfaces. It holds no state and draws no text, so the shell (package ui)
+// and the graphics editors (package gfxed) share one look while each draws
+// labels in its own font.
+//
+// Nothing here animates: a hover or a press changes the look on the frame
+// the pointer event brings, and an idle window draws nothing.
+package kit
+
+import (
+	"image"
+	"image/color"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+
+	"pagezero/internal/theme"
+	"pagezero/internal/ui/icons"
+)
+
+// Variant is the kind of a button.
+type Variant uint8
+
+const (
+	// Secondary is a raised box with a border: most buttons.
+	Secondary Variant = iota
+	// Primary is the main action of a group: the accent fill.
+	Primary
+	// Ghost has no box until the pointer is over it: toolbars, close
+	// buttons, icon buttons in rows.
+	Ghost
+	// Toggle is Secondary while off and the accent fill while on.
+	Toggle
+)
+
+// Size is the size of a button.
+type Size uint8
+
+const (
+	// Regular buttons are 28 dp high: dialogs, bars.
+	Regular Size = iota
+	// Small buttons are 22 dp high: docks, panels, toolbars.
+	Small
+)
+
+// Heights and paddings of the sizes, in dp.
+const (
+	RegularH  unit.Dp = 28
+	SmallH    unit.Dp = 22
+	RegularPx unit.Dp = 12 // the space left and right of a label
+	SmallPx   unit.Dp = 8
+	IconGap   unit.Dp = 6 // between an icon and its label
+	RegularIc unit.Dp = 16
+	SmallIc   unit.Dp = 14
+)
+
+// Height is the height of a button of the size, in pixels.
+func Height(gtx layout.Context, s Size) int {
+	if s == Small {
+		return gtx.Dp(SmallH)
+	}
+	return gtx.Dp(RegularH)
+}
+
+// PadX is the space left and right of a label, in pixels.
+func PadX(gtx layout.Context, s Size) int {
+	if s == Small {
+		return gtx.Dp(SmallPx)
+	}
+	return gtx.Dp(RegularPx)
+}
+
+// IconSize is the size of the icon of a button, in pixels.
+func IconSize(gtx layout.Context, s Size) int {
+	if s == Small {
+		return gtx.Dp(SmallIc)
+	}
+	return gtx.Dp(RegularIc)
+}
+
+// Radius is the corner radius of a button of the size, in pixels.
+func Radius(gtx layout.Context, s Size) int {
+	if s == Small {
+		return gtx.Dp(theme.RadiusButton - 2)
+	}
+	return gtx.Dp(theme.RadiusButton)
+}
+
+// Look is everything that decides how a button's box looks.
+type Look struct {
+	Variant  Variant
+	Size     Size
+	On       bool // a Toggle that is on
+	Disabled bool
+	Hover    bool // the pointer is over it
+	Pressed  bool // held down
+	Focused  bool // has the keyboard: drawn with the focus ring
+}
+
+// Colors returns the fill, the colour of the label and icon, and the
+// border of a button (a zero alpha: none).
+func Colors(l Look) (bg, fg, border color.NRGBA) {
+	t := theme.Active()
+	primary := l.Variant == Primary || l.Variant == Toggle && l.On
+	switch {
+	case l.Disabled && primary:
+		return theme.Mix(t.Raised, t.AccentFill, 0.35), t.TextDisabled, color.NRGBA{}
+	case l.Disabled && l.Variant == Ghost:
+		return color.NRGBA{}, t.TextDisabled, color.NRGBA{}
+	case l.Disabled:
+		return t.Raised, t.TextDisabled, t.Border
+	case primary:
+		// Hover and press move the fill away from the label's colour, so
+		// the label only gets easier to read.
+		bg = t.AccentFill
+		if l.Pressed {
+			bg = theme.Mix(t.AccentFill, awayFrom(t.OnAccent), 0.24)
+		} else if l.Hover {
+			bg = theme.Mix(t.AccentFill, awayFrom(t.OnAccent), 0.12)
+		}
+		return bg, t.OnAccent, color.NRGBA{}
+	case l.Variant == Ghost:
+		switch {
+		case l.Pressed:
+			bg = t.Pressed
+		case l.Hover:
+			bg = t.Hover
+		}
+		return bg, t.Text, color.NRGBA{}
+	}
+	bg = t.Raised
+	switch {
+	case l.Pressed:
+		bg = t.Pressed
+	case l.Hover:
+		bg = t.Hover
+	}
+	return bg, t.Text, t.Border
+}
+
+// PaintButton draws the box of a button at r (current transform) and
+// returns the colour of its label and icon.
+func PaintButton(ops *op.Ops, gtx layout.Context, r image.Rectangle, l Look) color.NRGBA {
+	bg, fg, border := Colors(l)
+	rad := Radius(gtx, l.Size)
+	if border.A != 0 {
+		FillRRect(ops, r, rad, border)
+		if bg.A != 0 {
+			FillRRect(ops, r.Inset(1), max(rad-1, 0), bg)
+		}
+	} else if bg.A != 0 {
+		FillRRect(ops, r, rad, bg)
+	}
+	if l.Focused {
+		FocusRing(ops, gtx, r, rad)
+	}
+	return fg
+}
+
+// FocusRing draws the ring of the control that has the keyboard around r.
+func FocusRing(ops *op.Ops, gtx layout.Context, r image.Rectangle, rad int) {
+	w := max(gtx.Dp(theme.FocusRing), 1)
+	Ring(ops, r.Inset(-w/2-1), rad+w/2+1, float32(w), theme.Active().Focus)
+}
+
+// FillRRect fills r with rounded corners of radius rad.
+func FillRRect(ops *op.Ops, r image.Rectangle, rad int, c color.NRGBA) {
+	if r.Empty() || c.A == 0 {
+		return
+	}
+	rad = min(rad, r.Dx()/2, r.Dy()/2)
+	paint.FillShape(ops, c, clip.UniformRRect(r, rad).Op(ops))
+}
+
+// Ring strokes the outline of r with rounded corners.
+func Ring(ops *op.Ops, r image.Rectangle, rad int, width float32, c color.NRGBA) {
+	if r.Empty() || c.A == 0 {
+		return
+	}
+	rad = min(rad, r.Dx()/2, r.Dy()/2)
+	paint.FillShape(ops, c, clip.Stroke{Path: clip.UniformRRect(r, rad).Path(ops), Width: width}.Op())
+}
+
+// Card draws a floating surface (a menu, a dialog, a tooltip): the Overlay
+// fill with a border and rounded corners.
+func Card(ops *op.Ops, gtx layout.Context, r image.Rectangle) {
+	t := theme.Active()
+	rad := gtx.Dp(theme.RadiusCard)
+	FillRRect(ops, r, rad, t.Border)
+	FillRRect(ops, r.Inset(1), max(rad-1, 0), t.Overlay)
+}
+
+// CheckLook is the state of a check box.
+type CheckLook struct {
+	Checked, Disabled, Hover, Focused bool
+}
+
+// CheckSize is the side of a check box, in dp.
+const CheckSize unit.Dp = 14
+
+// PaintCheck draws a check box in the square r: a rounded box, filled with
+// the accent and a check mark when checked.
+func PaintCheck(ops *op.Ops, gtx layout.Context, r image.Rectangle, l CheckLook) {
+	t := theme.Active()
+	rad := gtx.Dp(theme.RadiusSmall)
+	switch {
+	case l.Checked:
+		fill := t.AccentFill
+		if l.Disabled {
+			fill = theme.Mix(t.Raised, t.AccentFill, 0.35)
+		} else if l.Hover {
+			fill = theme.Mix(t.AccentFill, awayFrom(t.OnAccent), 0.12)
+		}
+		FillRRect(ops, r, rad, fill)
+		mark := t.OnAccent
+		if l.Disabled {
+			mark = t.TextDisabled
+		}
+		icons.DrawStroke(ops, icons.Check, r.Inset(max(r.Dx()/8, 1)), mark, max(float32(r.Dx())/7, 1.2))
+	default:
+		edge := t.TextSecondary
+		if l.Disabled {
+			edge = t.TextDisabled
+		} else if l.Hover {
+			edge = t.Focus
+		}
+		FillRRect(ops, r, rad, edge)
+		FillRRect(ops, r.Inset(max(gtx.Dp(1), 1)), max(rad-1, 0), t.Base)
+	}
+	if l.Focused {
+		FocusRing(ops, gtx, r, rad)
+	}
+}
+
+// Segment is the look of one part of a segmented control.
+type Segment struct {
+	Selected, Hover, Disabled bool
+}
+
+// PaintSegments draws the frame of a segmented control at r and the fills
+// of its parts, whose rectangles are given; it returns the colour of each
+// part's label.
+func PaintSegments(ops *op.Ops, gtx layout.Context, r image.Rectangle, parts []image.Rectangle, looks []Segment, dst []color.NRGBA) []color.NRGBA {
+	t := theme.Active()
+	rad := gtx.Dp(theme.RadiusButton)
+	FillRRect(ops, r, rad, t.Border)
+	FillRRect(ops, r.Inset(1), max(rad-1, 0), t.Raised)
+	in := max(gtx.Dp(2), 1)
+	for i, p := range parts {
+		l := looks[i]
+		fg := t.Text
+		switch {
+		case l.Disabled:
+			fg = t.TextDisabled
+		case l.Selected:
+			FillRRect(ops, p.Inset(in), max(rad-in, 0), t.AccentFill)
+			fg = t.OnAccent
+		case l.Hover:
+			FillRRect(ops, p.Inset(in), max(rad-in, 0), t.Hover)
+		}
+		dst = append(dst, fg)
+	}
+	return dst
+}
+
+// awayFrom is black for a light colour and white for a dark one.
+func awayFrom(c color.NRGBA) color.NRGBA {
+	if theme.Luminance(c) > 0.4 {
+		return color.NRGBA{A: 0xff}
+	}
+	return color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+}

@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"io/fs"
 	"os"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -72,11 +73,12 @@ type tutUI struct {
 	fileSize int64
 	fileTime time.Time
 
-	rows               []hit
-	btnBack, btnNext   hit
-	btnIns, btnList    hit
-	btnClose, scrollAr hit
-	msgAfter           string
+	rows             []hit
+	btnBack, btnNext hit
+	btnIns, btnList  hit
+	scrollAr         hit
+	btnClose         btnState
+	msgAfter         string
 }
 
 // openTutorials shows the panel: the running tutorial, or the list.
@@ -405,28 +407,26 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 	cw, rowH := s.help.cw, s.help.rowH
 	pad := gtx.Dp(8)
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
-	paint.FillShape(gtx.Ops, colBg, clip.Rect{Max: size}.Op())
-	fill(gtx, image.Rect(0, 0, 1, size.Y), colBorder)
+	paint.FillShape(gtx.Ops, tok().Base, clip.Rect{Max: size}.Op())
+	fill(gtx, image.Rect(0, 0, 1, size.Y), tok().Border)
 
 	text := func(x, y int, txt string, bold bool, c color.NRGBA) {
 		s.help.drawMono(gtx, s, x, y, size.X-x-pad, txt, bold, c)
 	}
 	headH := rowH + gtx.Dp(4)
-	fill(gtx, image.Rect(0, 0, size.X, headH), colBar)
-	text(pad, 0, s.tr.T("tut_title"), true, colText)
+	fill(gtx, image.Rect(0, 0, size.X, headH), tok().Chrome)
+	text(pad, 0, s.tr.T("tut_title"), true, tok().Text)
 	cl := image.Rect(size.X-gtx.Dp(28), 0, size.X, headH)
-	for _, ev := range areaS(gtx, &t.btnClose, cl, pointer.Press, pointer.CursorPointer, btnSem(s.tr.T("btn_close"))) {
-		if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
-			t.visible = false
-			s.focus = true
-		}
+	side := min(headH, gtx.Dp(22))
+	if s.closeBtn(gtx, &t.btnClose, image.Rect(cl.Max.X-side-gtx.Dp(3), (headH-side)/2, cl.Max.X-gtx.Dp(3), (headH-side)/2+side), s.tr.T("btn_close")) {
+		t.visible = false
+		s.focus = true
 	}
-	text(cl.Min.X+gtx.Dp(8), 0, "x", false, colDim)
 
 	cols := max(s.help.colsIn(size.X-2*pad), 16)
 	y := headH + pad
 	if t.run == nil {
-		text(pad, y, s.tr.T("tut_choose"), true, colText)
+		text(pad, y, s.tr.T("tut_choose"), true, tok().Text)
 		y += rowH + pad
 		for i, in := range t.list {
 			lines := langedit.Hover{Markdown: in.Summary}.WrappedLines(cols, 6)
@@ -437,40 +437,42 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 					s.chooseTutorial(in)
 				}
 			}
-			text(pad, y, in.Title, true, colAccent)
+			text(pad, y, in.Title, true, tok().Accent)
 			for k, l := range lines {
-				text(pad, y+(k+1)*rowH, l.Text, false, colText)
+				text(pad, y+(k+1)*rowH, l.Text, false, tok().Text)
 			}
 			y += h + pad
 		}
-		text(pad, size.Y-rowH-pad/2, s.tr.T("tut_safe"), false, colDim)
+		text(pad, size.Y-rowH-pad/2, s.tr.T("tut_safe"), false, tok().TextSecondary)
 		return layout.Dimensions{Size: size}
 	}
 
 	r := t.run
 	f := s.tutFacts()
 	if r.Done() {
-		text(pad, y, s.tr.T("tut_done_title"), true, colAccent)
+		text(pad, y, s.tr.T("tut_done_title"), true, tok().Accent)
 		for k, l := range (langedit.Hover{Markdown: s.tr.T("tut_done")}).WrappedLines(cols, 12) {
-			text(pad, y+(k+2)*rowH, l.Text, false, colText)
+			text(pad, y+(k+2)*rowH, l.Text, false, tok().Text)
 		}
 		s.tutButtons(gtx, size, cw, rowH, pad, r, f)
 		return layout.Dimensions{Size: size}
 	}
 	st := r.Cur()
 	if st.Chapter != "" {
-		text(pad, y, st.Chapter, true, colAccent)
+		text(pad, y, st.Chapter, true, tok().Accent)
 		y += rowH
 	}
-	text(pad, y, s.tr.TF("tut_step", map[string]any{"N": r.Step + 1, "Max": len(r.T.Steps)})+"  "+s.tutKeys(st.Title), true, colText)
+	text(pad, y, s.tr.TF("tut_step", map[string]any{"N": r.Step + 1, "Max": len(r.T.Steps)})+"  "+s.tutKeys(st.Title), true, tok().Text)
 	y += rowH + pad/2
 
 	// Buttons first: they decide the room for the text.
 	btnTop := size.Y - rowH*2 - pad
-	goal := "[ ] "
-	gc := colDim
-	if r.Met(f) {
-		goal, gc = "[x] ", colAccent
+	// The goal's first line starts with room for its check box.
+	goal := "    "
+	met := r.Met(f)
+	gc := tok().TextSecondary
+	if met {
+		gc = tok().Accent
 	}
 	goalText := s.tutKeys(st.Goal.Text)
 	if st.Goal.Line {
@@ -495,13 +497,19 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	for i := 0; i < room && t.top+i < len(lines); i++ {
-		text(pad, y+i*rowH, lines[t.top+i].Text, lines[t.top+i].Bold, colText)
+		text(pad, y+i*rowH, lines[t.top+i].Text, lines[t.top+i].Bold, tok().Text)
 	}
 	if len(lines) > room {
 		track := goalTop - y
 		bar := max(track*room/len(lines), gtx.Dp(8))
 		by := y + (track-bar)*t.top/max(len(lines)-room, 1)
-		paint.FillShape(gtx.Ops, colDim, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), by), Max: image.Pt(size.X, by+bar)}.Op())
+		paint.FillShape(gtx.Ops, tok().TextSecondary, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), by), Max: image.Pt(size.X, by+bar)}.Op())
+	}
+	if cw := s.help.cw; cw > 0 {
+		side := min(rowH-max(gtx.Dp(4), 2), gtx.Dp(kit.CheckSize))
+		bx := pad + (3*cw-side)/2
+		by := goalTop + rowH/2 + (rowH-side)/2
+		kit.PaintCheck(gtx.Ops, gtx, image.Rect(bx, by, bx+side, by+side), kit.CheckLook{Checked: met})
 	}
 	for i, l := range goalLines {
 		text(pad, goalTop+rowH/2+i*rowH, l.Text, false, gc)
@@ -518,14 +526,14 @@ func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad i
 	btn := func(tag *hit, label string, act func()) {
 		w := (len([]rune(label)) + 2) * cw
 		rect := image.Rect(x, y, x+w, y+rowH+gtx.Dp(2))
-		fill(gtx, rect, colHover)
+		fill(gtx, rect, tok().Hover)
 		for _, ev := range areaS(gtx, tag, rect, pointer.Press, pointer.CursorPointer, btnSem(label)) {
 			if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
 				act()
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		}
-		s.help.drawMono(gtx, s, x+cw, y, w, label, false, colAccent)
+		s.help.drawMono(gtx, s, x+cw, y, w, label, false, tok().Accent)
 		x += w + pad/2
 	}
 	if r.Step > 0 {

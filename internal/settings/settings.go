@@ -39,6 +39,11 @@ type UI struct {
 	// Language is a BCP 47 tag overriding the system language; empty means
 	// "use the system language".
 	Language string `toml:"language"`
+	// Theme is the ID of the colour theme ("pagezero-dark",
+	// "pagezero-light", "solarized-dark", "solarized-light",
+	// "gruvbox-dark", "nord", "c64"); empty or unknown means the default,
+	// PageZero Dark.
+	Theme string `toml:"theme"`
 }
 
 // Tools holds the external program locations. An empty value means "look the
@@ -532,6 +537,9 @@ func (s Settings) Validate() error {
 			}
 		}
 	}
+	if err := checkThemeID(s.UI.Theme); err != nil {
+		return err
+	}
 	switch strings.ToLower(s.Emulator.Video) {
 	case "", "pal", "ntsc":
 	default:
@@ -690,6 +698,24 @@ func (s Settings) Save(path string) error {
 	if err := os.Rename(name, path); err != nil {
 		_ = os.Remove(name)
 		return fmt.Errorf("settings: %w", err)
+	}
+	return nil
+}
+
+// MaxThemeIDLength bounds ui.theme.
+const MaxThemeIDLength = 40
+
+// checkThemeID accepts an empty theme or an ID of lower case letters,
+// digits and dashes. An ID no theme has is not an error: the window falls
+// back to the default, so a file written by a newer PageZero still loads.
+func checkThemeID(id string) error {
+	if len(id) > MaxThemeIDLength {
+		return errors.New("settings: ui.theme is too long")
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+			return fmt.Errorf("settings: ui.theme %q is not a theme name", id)
+		}
 	}
 	return nil
 }

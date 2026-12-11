@@ -266,7 +266,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		return
 	}
 	win := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: win}, colScrim)
+	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &np.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 
 	if np.focus {
@@ -337,14 +337,14 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		fieldH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/4, 0), (win.X+boxW)/2, max((win.Y-boxH)/4, 0)+boxH)
 	_ = areaS(gtx, &np.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("newproj_title")))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	fill(gtx, box, tok().Overlay)
+	outline(gtx, box, tok().Border)
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_title"), titleSp, colText, innerW)
+	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_title"), titleSp, tok().Text, innerW)
 	y += titleH + gap
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_template"), bodySp, colDim, innerW)
+	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_template"), bodySp, tok().TextSecondary, innerW)
 	y += s.textH(gtx, bodySp) + gap/2
 
 	for i, t := range np.list {
@@ -356,9 +356,9 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			}
 		}
 		if i == np.sel {
-			fill(gtx, r, colSel)
+			fill(gtx, r, tok().Selection)
 		}
-		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, colText, innerW)
+		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, tok().Text, innerW)
 		y += rowH
 	}
 	y += gap
@@ -371,7 +371,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			desc += " " + s.tr.TF("newproj_needs", map[string]any{"Tool": t.Needs})
 		}
 		lb := material.Label(s.th, descSp, desc)
-		lb.Color, lb.MaxLines = colDim, 2
+		lb.Color, lb.MaxLines = tok().TextSecondary, 2
 		g := gtx
 		g.Constraints = layout.Constraints{Max: image.Pt(innerW, descH)}
 		func() {
@@ -384,7 +384,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	// The RAM expansion: a button that steps through them.
 	if len(exps) > 0 {
 		np.exp = min(max(np.exp, 0), len(exps)-1)
-		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_expansion"), bodySp, colDim, labelW)
+		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_expansion"), bodySp, tok().TextSecondary, labelW)
 		label := s.expansionText(exps[np.exp])
 		er := image.Rect(x0+labelW, y, x0+labelW+s.textW(gtx, label, bodySp)+2*gtx.Dp(14), y+fieldH)
 		for _, pe := range area(gtx, &np.expBtn, er, pointer.Press, pointer.CursorPointer) {
@@ -393,29 +393,29 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		}
-		fill(gtx, er, colHover)
-		s.drawText(gtx, image.Pt(er.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, fieldH)), label, bodySp, colText, 0)
+		fill(gtx, er, tok().Hover)
+		s.drawText(gtx, image.Pt(er.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, fieldH)), label, bodySp, tok().Text, 0)
 		y += expH
 	}
 
 	// The name.
-	s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_name"), bodySp, colDim, labelW)
+	s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_name"), bodySp, tok().TextSecondary, labelW)
 	in := image.Rect(x0+labelW, y, box.Max.X-pad, y+fieldH)
-	fill(gtx, in, colBg)
-	outline(gtx, in, colFocus)
+	fill(gtx, in, tok().Base)
+	outline(gtx, in, tok().Focus)
 	func() {
 		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 		g := gtx
 		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
 		np.ed.SemanticLabel = s.tr.T("newproj_name")
 		m := material.Editor(s.th, &np.ed, "")
-		m.TextSize, m.Color = bodySp, colText
+		m.TextSize, m.Color = bodySp, tok().Text
 		m.Layout(g)
 	}()
 	y += fieldH + gap
 
 	// The folder, and the button that picks it.
-	s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_folder"), bodySp, colDim, labelW)
+	s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_folder"), bodySp, tok().TextSecondary, labelW)
 	bl := s.tr.T("newproj_browse")
 	bw := s.textW(gtx, bl, bodySp) + 2*gtx.Dp(14)
 	br := image.Rect(box.Max.X-pad-bw, y, box.Max.X-pad, y+fieldH)
@@ -425,15 +425,15 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
-	fill(gtx, br, colHover)
-	s.drawText(gtx, image.Pt(br.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, fieldH)), bl, bodySp, colText, 0)
+	fill(gtx, br, tok().Hover)
+	s.drawText(gtx, image.Pt(br.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, fieldH)), bl, bodySp, tok().Text, 0)
 	pr := image.Rect(x0+labelW, y, br.Min.X-gap, y+fieldH)
-	s.drawText(gtx, image.Pt(pr.Min.X, y+s.vcenter(gtx, bodySp, fieldH)), np.parent, bodySp, colText, pr.Dx())
+	s.drawText(gtx, image.Pt(pr.Min.X, y+s.vcenter(gtx, bodySp, fieldH)), np.parent, bodySp, tok().Text, pr.Dx())
 	y += fieldH + gap
 
 	// The mistake, if any.
 	if np.err != "" {
-		s.drawText(gtx, image.Pt(x0, y), np.err, bodySp, colError, innerW)
+		s.drawText(gtx, image.Pt(x0, y), np.err, bodySp, tok().Error, innerW)
 	}
 	y += s.textH(gtx, bodySp) + gap
 
@@ -459,9 +459,9 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			return
 		}
 	}
-	fill(gtx, cr, colAccentB)
-	outline(gtx, cr, colFocus)
-	s.drawText(gtx, image.Pt(cr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), cl, bodySp, colText, 0)
-	fill(gtx, kr, colHover)
-	s.drawText(gtx, image.Pt(kr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), kl, bodySp, colText, 0)
+	fill(gtx, cr, tok().AccentFill)
+	outline(gtx, cr, tok().Focus)
+	s.drawText(gtx, image.Pt(cr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), cl, bodySp, tok().Text, 0)
+	fill(gtx, kr, tok().Hover)
+	s.drawText(gtx, image.Pt(kr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), kl, bodySp, tok().Text, 0)
 }

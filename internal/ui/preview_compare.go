@@ -8,7 +8,6 @@ import (
 
 	"gioui.org/layout"
 
-	"pagezero/internal/editor/view"
 	"pagezero/internal/preview"
 	"pagezero/internal/syntax"
 	"pagezero/internal/toolchain"
@@ -26,7 +25,7 @@ const (
 // compilers and are not a timing.
 func (s *state) layoutCompare(gtx layout.Context, size image.Point, text func(x, y, w int, txt string, c color.NRGBA, mono bool)) {
 	p := &s.prev
-	st := view.DefaultStyle
+	st := tok().Editor
 	dim, plain, errc := st.GutterText, st.Kinds[syntax.Plain], st.Kinds[syntax.Error]
 	pad := gtx.Dp(8)
 	col := func(c int) int { return pad + c*p.cw }

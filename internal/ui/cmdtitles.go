@@ -98,6 +98,11 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_asmInfo")
 	case ide.CmdViewGitMarkers:
 		return s.tr.T("cmd_view_gitMarkers")
+	case ide.CmdThemePageZeroDark, ide.CmdThemePageZeroLight, ide.CmdThemeSolarizedDark, ide.CmdThemeSolarizedLight,
+		ide.CmdThemeGruvboxDark, ide.CmdThemeNord, ide.CmdThemeC64:
+		if t := themeOf(c); t != nil {
+			return s.tr.TF("cmd_theme", map[string]any{"Name": s.themeName(t)})
+		}
 	case ide.CmdViewLanguageEn:
 		return s.tr.T("cmd_view_languageEn")
 	case ide.CmdViewLanguagePl:

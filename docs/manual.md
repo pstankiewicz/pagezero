@@ -29,6 +29,7 @@ Contents:
 5. [VICE and the ROMs](#5-vice-and-the-roms)
 6. [Settings](#6-settings)
     - 6.1 [The settings dialog (`File > Settings`)](#61-the-settings-dialog-file--settings)
+    - 6.2 [Themes](#62-themes)
 7. [Languages and tools](#7-languages-and-tools)
     - 7.1 [Assemblers](#71-assemblers)
     - 7.2 [C](#72-c)
@@ -463,6 +464,7 @@ Full list of keys:
 ```toml
 [ui]
 language = ""                 # "en" or "pl"; empty means the system language (section 20)
+theme = ""                    # the colour theme (section 6.2); empty means "pagezero-dark"
 
 [vice]
 c64 = "/path/to/x64sc"        # the emulator for the machine "c64"
@@ -577,7 +579,8 @@ mode ("Vim mode" in [section 9](#9-the-window-and-the-editor)).
 
 On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
-The dialog lists the language, the VICE video standard (PAL or NTSC), "warp
+The dialog lists the language, the colour theme (a click goes to the next
+one, see 6.2), the VICE video standard (PAL or NTSC), "warp
 at start", "Help on run errors" (whether the help panel opens when a program
 stops with a run time error, on by default) and the program paths: VICE (`x64sc`, `xvic` for the VIC-20, `xplus4` for the Plus/4 and `x128` for the C128), Java, `KickAss.jar`, ACME,
 64tass, ca65, ld65, cl65, cc65, DASM, oscar64, llvm-mos, prog8c, exomizer,
@@ -588,6 +591,36 @@ folders) and, if it finds it, saves the path and says which. A row of
 language, video, warp or help changes with a click. Every change writes one line of
 the user settings file and leaves the rest of the file (comments too) as it
 was. A project never gets any of this.
+
+### 6.2 Themes
+
+The colour theme covers the whole window: the menus, bars, panels and
+dialogs, the editor's syntax colours, and the debugger, SID scope and memory
+views. There are seven:
+
+- **PageZero Dark** (the default),
+- **PageZero Light**,
+- **Solarized Dark** and **Solarized Light**,
+- **Gruvbox Dark**,
+- **Nord**,
+- **C64**: the C64's blue screen with its light blue, and the rest of its
+  palette lightened so it reads on the blue.
+
+Pick one in `View > Theme`, in the command palette (type "theme"), or with
+the Theme row of the settings dialog. The window changes at once, without a
+restart, and the choice is saved as `theme` in the `[ui]` table of the
+settings file (`pagezero-dark`, `pagezero-light`, `solarized-dark`,
+`solarized-light`, `gruvbox-dark`, `nord`, `c64`). An edit of that line made
+by hand is taken when the window gets the focus again; an unknown name means
+the default. Every theme keeps the text readable: body text has at least the
+WCAG AA contrast (4.5:1) against every surface it is drawn on, so the
+Solarized and Nord comments and secondary texts are a little brighter (or,
+in Solarized Light, darker) than in the original palettes. The pictures in
+the graphics editors keep the C64's own colours in every theme.
+
+Buttons show a tooltip with their name and key (in the active keymap, with
+the Mac's ⌘ ⌥ ⇧ ⌃ signs on a Mac) when the pointer rests on them for a
+moment. Nothing animates: an idle window draws nothing.
 
 ## 7. Languages and tools
 
@@ -3049,6 +3082,23 @@ and add watchpoints (read, write or execute on an address, a range, address
 plus length or a label), each with a condition and an ignore count and a hit
 counter.
 
+**The debug toolbar.** While a debug session is active a toolbar sits
+between the editor and the debug panels (it stays when you hide the panels):
+
+- Continue (Pause while the program runs) and Stop;
+- Step Into, Step Over, Step Out and Run to Cursor;
+- Step Back, Step Back Over and Run Back, when the session records a timeline
+  for reverse debugging;
+- Computer / Drive 8, when the program can be debugged in the drive (see
+  "Debugging drive code");
+- at the right the state (running, or where it stopped) and a button that
+  shows or hides the debug panels.
+
+Hover a button for its command and its key in your keymap. A button that
+cannot act now (a step while the program runs) is dimmed. In a narrow window
+the buttons show only their icons. The buttons run the same commands as the
+menu and the keys below.
+
 **Stepping:** Step Over F10, Step Into F11, Step Out Shift+F11, Run to Cursor
 Ctrl+F10. On a Mac: Cmd+Alt+O, Cmd+Alt+I, Cmd+Alt+U and Cmd+F10 (the F-keys
 work too where macOS leaves them; F11 is Show Desktop there). In C and Prog8 files the steps work by source line when the debug
@@ -3258,10 +3308,20 @@ the computer's. A breakpoint on such a line is a drive breakpoint: a square
 in the gutter and `[8]` in the Breakpoints panel. Breakpoints are saved with
 their drive.
 
-**Switch the target.** `Debug: Switch Target` (palette, Debug menu, or the
-`[Computer]` button at the top of the Registers panel) goes round Computer,
-Drive 8 and Drive 9 (when attached). When a drive breakpoint stops the
-program, the target becomes that drive by itself. While a drive is the
+**The debugger follows the program.** When a drive breakpoint stops the
+program (or a step of the drive ends), the target becomes that drive by
+itself: the editor opens the drive code on the drive's line, the Registers
+panel is titled "Drive 8 — 1541 CPU", the toolbar's Drive 8 button is
+selected, and the status bar says "Debugging drive 8 (1541 CPU)" with the
+drive's PC. Both CPUs' positions are marked in the editor: the drive's line
+has a teal band and a filled teal arrow, the computer's line (when its file
+is open, for example in a split) a hollow yellow arrow. A stop of the
+computer makes the computer the target again.
+
+**Switch the target.** The Computer and Drive 8 buttons of the debug toolbar,
+or `Debug: Switch Target` (palette, Debug menu; it goes round Computer,
+Drive 8 and Drive 9 when attached), show the other CPU while the program is
+stopped; the editor jumps to that CPU's line at once. While a drive is the
 target:
 
 - the Registers panel shows the drive's CPU (read only);
@@ -3312,7 +3372,8 @@ lists every line (or, with **Only writes**, every write) with the registers at
 the end of the line, the flags (bad line, interrupt line, sprites on the line)
 and the write: cycle, register, value, routine and source line. Click a row to
 open that code (the disassembly when the code has no source line). **Copy**
-puts the table on the clipboard as text.
+puts the table on the clipboard as text. In a narrow dock the buttons and the
+capture summary wrap onto a second row and the table moves down.
 
 Limits: the interrupt line is known only where the program writes $D012 during
 the frame; a write by a read-modify-write instruction is read back from the

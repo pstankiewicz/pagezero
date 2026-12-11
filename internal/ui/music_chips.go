@@ -40,7 +40,7 @@ func (s *state) chipErrText(err error) string {
 func (s *state) musicChipsRow() (string, color.NRGBA) {
 	p := s.ws.Project
 	if p == nil || s.ws.Implicit {
-		return "", colDim
+		return "", tok().TextSecondary
 	}
 	var infos []*music.Info
 	for _, t := range s.mus.tunes {
@@ -50,12 +50,12 @@ func (s *state) musicChipsRow() (string, color.NRGBA) {
 	}
 	chips, err := music.ExtraChips(p.SIDChipAddrs(), infos)
 	if err != nil {
-		return s.chipErrText(err), colError
+		return s.chipErrText(err), tok().Error
 	}
 	if len(chips) == 0 {
-		return s.tr.T("music_chips_none"), colDim
+		return s.tr.T("music_chips_none"), tok().TextSecondary
 	}
-	return s.tr.TF("music_chips_line", map[string]any{"List": formatChips(chips)}), colDim
+	return s.tr.TF("music_chips_line", map[string]any{"List": formatChips(chips)}), tok().TextSecondary
 }
 
 // musicSIDChips asks for the project's list of extra SID chips.

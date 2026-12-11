@@ -797,6 +797,8 @@ preset = "vscode"
 # view.palette, view.splitRight, view.splitDown, view.closeGroup,
 # view.menu, view.fold, view.unfold, view.foldAll, view.unfoldAll, view.minimap, view.wordWrap,
 # view.asmInfo, view.gitMarkers, view.languageEn, view.languagePl,
+# theme.pagezeroDark, theme.pagezeroLight, theme.solarizedDark,
+# theme.solarizedLight, theme.gruvboxDark, theme.nord, theme.c64,
 # view.pixelFont, view.petsciiGlyphs,
 # edit.petsciiKeys, edit.petsciiPicker, edit.format, edit.vim, git.compare,
 # edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,

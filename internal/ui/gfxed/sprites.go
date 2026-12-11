@@ -95,7 +95,7 @@ func (e *Editor) playSprite(now time.Time) int {
 // layoutSpriteSide draws the preview (with the expand flags applied) and the
 // list of sprites.
 func (e *Editor) layoutSpriteSide(gtx layout.Context, th *material.Theme, r image.Rectangle) {
-	fill(gtx, r, colPanel)
+	fill(gtx, r, colPanel())
 	// Preview.
 	show := e.playSprite(gtx.Now)
 	pv := e.expandedPreview(show)
@@ -103,7 +103,7 @@ func (e *Editor) layoutSpriteSide(gtx layout.Context, th *material.Theme, r imag
 	box := image.Rect(r.Min.X+4, r.Min.Y+4, r.Max.X-4, r.Min.Y+4+42*pz+4)
 	fill(gtx, box, e.rgb(0))
 	drawImage(gtx, pv, box.Min.Add(image.Pt(2, 2)), float32(pz), float32(pz))
-	text(gtx, th, e.tr.T("gfx_preview")+" "+itoa(show), image.Pt(box.Max.X-gtx.Dp(110), box.Min.Y+2), colDim, 11)
+	text(gtx, th, e.tr.T("gfx_preview")+" "+itoa(show), image.Pt(box.Max.X-gtx.Dp(110), box.Min.Y+2), colDim(), 11)
 
 	// List.
 	cw, chh := 24*2+6, 21*2+6
@@ -144,12 +144,12 @@ func (e *Editor) layoutSpriteSide(gtx layout.Context, th *material.Theme, r imag
 			}
 			cell := image.Rect(lr.Min.X+col*cw, lr.Min.Y+row*chh, lr.Min.X+(col+1)*cw-2, lr.Min.Y+(row+1)*chh-2)
 			if i == e.curSprite {
-				fill(gtx, cell, colOn)
+				fill(gtx, cell, colOn())
 			} else {
-				fill(gtx, cell, colButton)
+				fill(gtx, cell, colButton())
 			}
 			drawImage(gtx, e.thumb(i), cell.Min.Add(image.Pt(2, 2)), 2, 2)
-			text(gtx, th, itoa(i), cell.Min.Add(image.Pt(3, 1)), colText, 10)
+			text(gtx, th, itoa(i), cell.Min.Add(image.Pt(3, 1)), colText(), 10)
 		}
 	}
 }
@@ -157,7 +157,7 @@ func (e *Editor) layoutSpriteSide(gtx layout.Context, th *material.Theme, r imag
 // layoutTimeline draws the animation timeline: the animation, its speed and
 // frames, and the play button.
 func (e *Editor) layoutTimeline(gtx layout.Context, th *material.Theme, r image.Rectangle) {
-	fill(gtx, r, colPanel)
+	fill(gtx, r, colPanel())
 	rowH := e.layout.rowH
 	y := r.Min.Y + 2
 	tr := e.tr
@@ -253,12 +253,12 @@ func (e *Editor) layoutTimeline(gtx layout.Context, th *material.Theme, r image.
 				break
 			}
 			if i == e.anim.frame {
-				fill(gtx, cell, colOn)
+				fill(gtx, cell, colOn())
 			} else {
-				fill(gtx, cell, colButton)
+				fill(gtx, cell, colButton())
 			}
 			drawImage(gtx, e.thumb(f), cell.Min.Add(image.Pt(2, 2)), 2, 2)
-			text(gtx, th, itoa(f), cell.Min.Add(image.Pt(3, 1)), colText, 10)
+			text(gtx, th, itoa(f), cell.Min.Add(image.Pt(3, 1)), colText(), 10)
 		}
 	}
 
