@@ -306,6 +306,8 @@ func (s *state) layoutShell(gtx layout.Context) {
 			g.Constraints = layout.Exact(image.Pt(win.X, gtx.Dp(toolbarDp)))
 			menuH += s.layoutToolbar(g, image.Pt(0, menuH))
 		}()
+	} else {
+		clear(s.tbar.rects)
 	}
 	statusH := gtx.Dp(statusBarDp)
 	bodyH := max(win.Y-menuH-statusH, 0)

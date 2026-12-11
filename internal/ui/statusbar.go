@@ -326,11 +326,7 @@ func (s *state) segW(gtx layout.Context, g sbSeg) int {
 // statusBar draws the bar at org (window coordinates).
 func (s *state) statusBar(gtx layout.Context, org image.Point) layout.Dimensions {
 	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(statusBarDp))
-	bg := tok().Chrome
-	if s.dbgStatus.Active {
-		bg = tok().StatusDebug
-	}
-	fill(gtx, image.Rectangle{Max: size}, bg)
+	fill(gtx, image.Rectangle{Max: size}, s.statusFill())
 	fill(gtx, image.Rect(0, 0, size.X, 1), tok().Border)
 	u := &s.sbar
 	if u.rects == nil {
@@ -414,6 +410,14 @@ func (s *state) statusBar(gtx layout.Context, org image.Point) layout.Dimensions
 		}()
 	}
 	return layout.Dimensions{Size: size}
+}
+
+// statusFill is the bar's colour: StatusDebug in a debug session.
+func (s *state) statusFill() color.NRGBA {
+	if s.dbgStatus.Active {
+		return tok().StatusDebug
+	}
+	return tok().Chrome
 }
 
 // drawSeg draws a part at r and handles its pointer.
