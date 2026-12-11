@@ -890,3 +890,10 @@ func LoadKeymap(path string) (*Keymap, []string, error) {
 	}
 	return ParseKeymap(data)
 }
+
+// Format is the text of a key in this keymap's platform (Cmd on macOS,
+// Ctrl elsewhere for key.ModShortcut), for keys that belong to no command,
+// such as the graphics editors' own.
+func (k *Keymap) Format(name key.Name, mods key.Modifiers) string {
+	return FormatKey(name, mods, k.mac)
+}

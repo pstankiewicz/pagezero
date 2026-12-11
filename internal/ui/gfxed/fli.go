@@ -199,24 +199,6 @@ func (e *Editor) conflictRect(c *gfx.Conflict) image.Rectangle {
 	return r
 }
 
-func (e *Editor) fliItems() []item {
-	tr := e.tr
-	if e.Kind == KindNUFLI {
-		return []item{{id: "nufli", label: tr.T("gfx_nufli_info"), w: 330}}
-	}
-	items := []item{{id: "fmode", label: fliModeText(tr, e.fl.Mode()), w: 200}}
-	if e.fl.Mode() == gfx.IFLI {
-		items = append(items,
-			item{id: "fva", label: tr.T("gfx_fli_frame_a"), on: e.fli.view == FLIFrameA, act: func() { e.SetFLIPreview(FLIFrameA) }},
-			item{id: "fvb", label: tr.T("gfx_fli_frame_b"), on: e.fli.view == FLIFrameB, act: func() { e.SetFLIPreview(FLIFrameB) }},
-			item{id: "fvm", label: tr.T("gfx_fli_blend"), on: e.fli.view == FLIBlend, act: func() { e.SetFLIPreview(FLIBlend) }},
-			item{id: "fvf", label: tr.T("gfx_fli_flicker"), on: e.fli.view == FLIFlicker, act: func() { e.SetFLIPreview(FLIFlicker) }})
-	}
-	items = append(items, item{id: "fedv", label: tr.T("gfx_fli_editor_view"), on: e.fli.editorView, act: func() { e.SetEditorView(!e.fli.editorView) }})
-	items = append(items, item{id: "fbug", label: tr.T("gfx_fli_bug"), on: !e.fli.hideBug, act: func() { e.fli.hideBug = !e.fli.hideBug; e.rev++ }})
-	return items
-}
-
 func fliModeText(tr Translator, m gfx.FLIMode) string {
 	switch m {
 	case gfx.AFLI:

@@ -18,6 +18,7 @@ import (
 
 	"pagezero/internal/c64/screen"
 	"pagezero/internal/gfx"
+	"pagezero/internal/ui/icons"
 )
 
 // layoutInfo is where things were drawn in the last frame (relative to the

@@ -152,6 +152,7 @@ func (s *state) wireGfx(t *gfxTab) {
 		return int(a), err
 	}
 	ed.FontsFn = s.fonts
+	ed.KeyText = func(n key.Name, m key.Modifiers) string { return s.keymap.Format(n, m) }
 	if ed.Kind == gfxed.KindTiles {
 		// The character set of a project that has a [[tiles]] entry is the
 		// label the generated include file gives it, as the last build knows it.
