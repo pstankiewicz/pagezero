@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -336,8 +337,7 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	}
 	box := image.Rect((win.X-boxW)/2, gtx.Dp(40), (win.X+boxW)/2, gtx.Dp(40)+boxH)
 	_ = areaS(gtx, &p.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("a11y_palette")))
-	fill(gtx, box, tok().Overlay)
-	outline(gtx, box, tok().Border)
+	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 
 	// The input.
 	in := image.Rect(box.Min.X+pad, box.Min.Y+gtx.Dp(4), box.Max.X-pad, box.Min.Y+inputH-gtx.Dp(4))

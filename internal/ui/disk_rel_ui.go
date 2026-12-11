@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"pagezero/internal/ui/kit"
 	"strconv"
 	"strings"
 
@@ -297,8 +298,7 @@ func (s *state) layoutRecords(gtx layout.Context) {
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &r.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("disk_rec_title")))
-	fill(gtx, box, tok().Overlay)
-	outline(gtx, box, tok().Border)
+	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("disk_rec_title"), titleSp, tok().Text, innerW)

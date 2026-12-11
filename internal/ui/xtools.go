@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -572,8 +573,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 	top := max((win.Y-boxH)/6, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &x.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("xt_title")))
-	fill(gtx, box, tok().Overlay)
-	outline(gtx, box, tok().Border)
+	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	title := s.tr.T("xt_title")
 	if x.pending > 0 {

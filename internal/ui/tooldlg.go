@@ -26,6 +26,7 @@ import (
 	"pagezero/internal/tools"
 	"pagezero/internal/ui/gfxed"
 	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 )
 
 // The tool dialogs: a small form (text fields and choices), a preview of the
@@ -531,7 +532,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 	innerW := boxW - 2*pad
 	labelW := gtx.Dp(190)
 	titleH, lineH, btnH := s.textH(gtx, titleSp), s.textH(gtx, monoSp), gtx.Dp(28)
-	fixed := 2*pad + titleH + gap + len(td.fields)*(rowH+gtx.Dp(2)) + gap + lineH + gap + btnH
+	fixed := 2*pad + titleH + gap + len(td.fields)*(rowH+gtx.Dp(2)) + gap + lineH + gap + gap + btnH
 	if len(td.swatch) > 0 {
 		fixed += gtx.Dp(24) + gap
 	}
@@ -543,11 +544,12 @@ func (s *state) layoutTool(gtx layout.Context) {
 	y0 := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, y0, (win.X+boxW)/2, y0+boxH)
 	_ = areaS(gtx, &td.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(td.title))
-	fill(gtx, box, tok().Overlay)
-	outline(gtx, box, tok().Border)
+	kit.Card(gtx.Ops, gtx, box)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
-	s.drawText(gtx, image.Pt(x0, y), td.title, titleSp, tok().Text, innerW)
+	// The title is the menu's command without its "…".
+	title := strings.TrimSuffix(strings.TrimSuffix(td.title, "…"), "...")
+	s.drawText(gtx, image.Pt(x0, y), title, titleSp, tok().Text, innerW)
 	y += titleH + gap
 	for i, f := range td.fields {
 		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
