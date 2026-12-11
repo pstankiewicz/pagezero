@@ -263,15 +263,22 @@ func (s *state) layoutDebugBar(gtx layout.Context) layout.Dimensions {
 		return x + w
 	}
 
+	right := width - pad - s.dbgItemW(gtx, dock, false)
 	x := pad
 	for _, it := range items {
+		sw := 0
+		if it.sep {
+			sw = sepW
+		}
+		if x+sw+s.dbgItemW(gtx, it, labels) > right-gap {
+			break // a very narrow window: the dock button stays reachable
+		}
 		if it.sep {
 			fill(gtx, image.Rect(x+sepW/2-gap, y+gtx.Dp(3), x+sepW/2-gap+1, y+bh-gtx.Dp(3)), colBorder)
 			x += sepW
 		}
 		x = button(x, it, labels) + gap
 	}
-	right := width - pad - s.dbgItemW(gtx, dock, false)
 	button(right, dock, false)
 	if showState {
 		s.drawText(gtx, image.Pt(right-pad-stateW, s.vcenter(gtx, shellTextSp, h)), state, shellTextSp, colDim, 0)
