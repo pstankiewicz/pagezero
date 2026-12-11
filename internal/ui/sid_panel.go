@@ -50,7 +50,7 @@ const (
 
 const (
 	// sidBodyRows is the number of text rows of the panel's body.
-	sidBodyRows = 17
+	sidBodyRows = 19
 	// sidFrameEvery is the frame interval while the panel shows a playing
 	// song (about 30 frames a second).
 	sidFrameEvery = 33 * time.Millisecond
@@ -119,6 +119,13 @@ type sidUI struct {
 
 	hv hvscUI
 	kb kbdUI
+
+	// Kept for the segmented controls, and the tooltip being waited for.
+	segR     []image.Rectangle
+	segL     []kit.Segment
+	segF     []color.NRGBA
+	tipID    string
+	tipSince time.Time
 }
 
 // ---- commands ----
@@ -400,6 +407,10 @@ type sidPainter struct {
 	gtx layout.Context
 	th  *material.Theme
 	u   *sidUI
+	s   *state
+	// off is where the body being drawn is in the panel: the pointer is
+	// in the panel's coordinates.
+	off image.Point
 }
 
 func (p *sidPainter) text(x, y, w int, s string, c color.NRGBA) {
@@ -449,7 +460,7 @@ func (p *sidPainter) button(id string, x, y int, label string, on bool, act func
 	r := image.Rect(x, y+1, x+w, y+p.u.rowH-1)
 	l := kit.Look{
 		Variant: kit.Secondary, Size: kit.Small, On: on,
-		Hover: p.u.mouseIn && p.u.mouse.In(r), Pressed: p.u.grab == id,
+		Hover: p.hoverAt(r), Pressed: p.u.grab == id,
 		Focused: p.u.hasFocus && p.u.focusID == id,
 	}
 	if on {
@@ -515,7 +526,7 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 	size := image.Pt(gtx.Constraints.Max.X, h)
 	u.size = size
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
-	p := &sidPainter{gtx: gtx, th: s.th, u: u}
+	p := &sidPainter{gtx: gtx, th: s.th, u: u, s: s}
 	p.fill(image.Rectangle{Max: size}, tok().Base)
 	panelSem(s.tr.T("a11y_panel_sid"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &u.tag)
@@ -571,6 +582,8 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 	func() {
 		defer clip.Rect(body).Push(gtx.Ops).Pop()
 		defer op.Offset(body.Min).Push(gtx.Ops).Pop()
+		p.off = body.Min
+		defer func() { p.off = image.Point{} }()
 		// Controls are collected in body coordinates: shift them to the panel's.
 		n := len(u.ctls)
 		area := image.Rectangle{Max: body.Size()}
