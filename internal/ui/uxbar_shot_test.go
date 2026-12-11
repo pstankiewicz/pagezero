@@ -158,6 +158,22 @@ func uxBarShots(t *testing.T, dir, th, lang string) {
 	r.settle(3)
 	r.shot(t, dir, name("built"))
 
+	// Tooltips of the toolbar and the status bar, and the selector's menu.
+	s.dbar.hover = "debug"
+	r.settle(2)
+	r.shot(t, dir, name("tip-debug"))
+	s.dbar.hover, s.dbar.stateFor("debug").hover = "", false
+	s.sbar.hover = "mem"
+	r.settle(2)
+	r.shot(t, dir, name("tip-mem"))
+	s.sbar.hover, s.sbar.stateFor("mem").hover = "", false
+	sel := s.tbar.rects["sel"]
+	s.openTargetSelector(image.Pt(sel.Min.X, sel.Max.Y+2))
+	r.settle(2)
+	r.shot(t, dir, name("selector"))
+	s.closeMenus()
+	r.settle(2)
+
 	// A build with errors.
 	r.fail = true
 	s.disp.Do(ide.CmdBuild)
