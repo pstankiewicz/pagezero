@@ -10,6 +10,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- Help > Examples shows a screenshot of the running example at the top of the
+  right side (made from the examples' own code with
+  `go run ./tools/encshots -examples`, 23 small palettized PNGs, 10.5 KB
+  embedded). An example without one shows a placeholder with the machine name
+  and "no preview" instead of an empty slot.
+
 - TRSE builds no longer need TRSE to have been started as a window: PageZero
   passes its own minimal `trse.ini` (`settings=`, OrgAsm assembler). Checked
   against the real TRSE nightly: errors are no longer shown twice or with the

@@ -1,22 +1,28 @@
 package ui
 
 import (
+	"bytes"
 	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"gioui.org/f32"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"pagezero/internal/examples"
 	"pagezero/internal/ide"
+	"pagezero/internal/machine"
 )
 
 // The Examples window (Help > Examples): a list of small projects with a
@@ -26,6 +32,17 @@ import (
 // it from a temporary folder. The content is package examples.
 
 const exPreviewLines = 22
+
+// exShotH is the height of the screenshot slot in dp; the slot is there for
+// every example, with a placeholder when an example has no picture.
+const exShotH = 150
+
+// exPic is a decoded screenshot; a nil op means the example has none.
+type exPic struct {
+	op   paint.ImageOp
+	size image.Point
+	ok   bool
+}
 
 type exWin struct {
 	open    bool
@@ -40,6 +57,7 @@ type exWin struct {
 	preview []string // wrapped lines of the preview
 	prevKey string
 	focus   bool
+	pics    map[string]*exPic
 
 	machines, langs, topics []string
 
@@ -127,6 +145,69 @@ func (s *state) exPreviewLines() []string {
 		}
 	}
 	return w.preview
+}
+
+// exPicture returns the screenshot of an example, decoded once. ok is false
+// for an example without one (or with a damaged or oversized file).
+func (w *exWin) exPicture(id string) *exPic {
+	if p, ok := w.pics[id]; ok {
+		return p
+	}
+	if w.pics == nil {
+		w.pics = map[string]*exPic{}
+	}
+	p := &exPic{}
+	w.pics[id] = p
+	b, ok := examples.Shot(id)
+	if !ok {
+		return p
+	}
+	img, err := png.Decode(bytes.NewReader(b))
+	if err != nil || img.Bounds().Dx() > 1024 || img.Bounds().Dy() > 1024 || img.Bounds().Empty() {
+		return p
+	}
+	p.op = paint.NewImageOp(img)
+	p.op.Filter = paint.FilterNearest
+	p.size, p.ok = img.Bounds().Size(), true
+	return p
+}
+
+// exShot draws the screenshot slot of e in a box of at most maxW by slotH
+// pixels at p and returns the height taken. Without a picture the slot holds
+// the name of the machine and "no preview".
+func (s *state) exShot(gtx layout.Context, e examples.Example, p image.Point, maxW, slotH int) int {
+	pic := s.exw.exPicture(e.ID)
+	if !pic.ok {
+		r := image.Rect(p.X, p.Y, p.X+min(maxW, slotH*4/3), p.Y+slotH)
+		fill(gtx, r, colHover)
+		outline(gtx, r, colBorder)
+		txt := s.tr.TF("examples_no_preview", map[string]any{"Machine": s.exMachineName(e.Machine)})
+		sp := unit.Sp(12)
+		s.drawText(gtx, image.Pt(r.Min.X+(r.Dx()-min(s.textW(gtx, txt, sp), r.Dx()))/2, r.Min.Y+s.vcenter(gtx, sp, r.Dy())), txt, sp, colDim, r.Dx())
+		return slotH
+	}
+	// The largest whole-or-fractional scale that fits the slot.
+	sc := min(float32(maxW)/float32(pic.size.X), float32(slotH)/float32(pic.size.Y))
+	w, h := int(float32(pic.size.X)*sc), int(float32(pic.size.Y)*sc)
+	r := image.Rect(p.X, p.Y, p.X+w, p.Y+h)
+	st := clip.Rect(r).Push(gtx.Ops)
+	off := op.Offset(p).Push(gtx.Ops)
+	tr := op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(sc, sc))).Push(gtx.Ops)
+	pic.op.Add(gtx.Ops)
+	paint.PaintOp{}.Add(gtx.Ops)
+	tr.Pop()
+	off.Pop()
+	st.Pop()
+	outline(gtx, r, colBorder)
+	return h
+}
+
+// exMachineName is the display name of a machine ID of the catalogue.
+func (s *state) exMachineName(id string) string {
+	if m, ok := machine.Get(id); ok {
+		return m.ShortName
+	}
+	return strings.ToUpper(id)
 }
 
 func (s *state) exLang() string { return s.tr.Language().String() }
@@ -336,6 +417,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 			d += " " + s.tr.TF("examples_needs", map[string]any{"Tool": e.Needs})
 		}
 		py += s.drawText(gtx, image.Pt(px, py), d, smallSp, colDim, pw) + gap
+		py += s.exShot(gtx, e, image.Pt(px, py), pw, min(gtx.Dp(exShotH), (bottom-py)/2)) + gap
 		lines := s.exPreviewLines()
 		lh := s.textH(gtx, smallSp)
 		for i := 0; i < len(lines) && i < exPreviewLines && py+lh <= bottom; i++ {
