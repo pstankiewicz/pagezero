@@ -20,6 +20,8 @@ What it teaches:
 - a procedure with a parameter
 - that the build numbers the lines, so the source has none
 - `//` comments
+- `PAGE` clears the screen; `;` in `PRINT` joins the items (a number is
+  printed with a blank on each side), a `,` joins them with nothing between
 
 Things to try:
 - print the table for one number typed with `INPUT`
@@ -28,15 +30,16 @@ Things to try:
 === src/main.cml
 // COMAL: multiplication tables and a procedure with a parameter.
 // No line numbers are needed: the build numbers the lines for ENTER.
+PAGE
 PROC table(n)
-  PRINT "table of", n
-  FOR i:=1 TO 10 DO
-    PRINT i, "x", n, "=", i*n
+  PRINT "Table of";n
+  FOR i:=1 TO 5 DO
+    PRINT i;"x";n;"=";i*n
   ENDFOR i
 ENDPROC table
 //
-FOR t:=2 TO 4 DO
+FOR t:=2 TO 3 DO
   table(t)
   PRINT
 ENDFOR t
-PRINT "done"
+PRINT "Done"

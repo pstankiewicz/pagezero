@@ -345,6 +345,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- COMAL 80: lower-case names were garbled by the cartridge (`count` arrived
+  as `runnt` and the next use was an ILLEGAL CHARACTER). The build now writes
+  the source as the cartridge keeps it: names and keywords in capitals, the
+  letters of strings and comments swapped to PETSCII case, so a string shows
+  as it was written. The "COMAL 80: multiplication tables" example works with
+  the real cartridge (it clears the screen and prints with `;`).
 - MEGA65: programs at `$0801` did not start in a fresh Xemu with the
   Open-ROMs: the MEGA65's onboarding utility waited for a key. They now
   start in about 1 s (see Added). The Open-ROMs had always reached READY;

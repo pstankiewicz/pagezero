@@ -141,7 +141,6 @@ func shootExample(e examples.Example, wait time.Duration, name string) error {
 
 // noShot lists the examples that get no picture, with the reason.
 var noShot = map[string]string{
-	"comal-tables":   "COMAL 2.01 answers ILLEGAL CHARACTER at the PRINT line of the example: the screen shows an error, not the program",
 	"x16-vera-text":  "x16emu has no screenshot option; its GIF shows the ROM banner and logo around the program's line",
 	"basic-sound":    "a sound program: the screen stays empty",
 	"random-numbers": "the SID noise does not run under the dummy sound device, the screen stays empty",

@@ -69,7 +69,22 @@ func TestBuildDisk(t *testing.T) {
 	if err != nil || len(d.Entries) != 1 || d.Entries[0].Type != disk.SEQ {
 		t.Fatalf("%v %+v", err, d)
 	}
-	if got := string(Decode(d.Entries[0].Data)); got != "0010 PRINT 1\n" {
+	if got := string(Decode(d.Entries[0].Data)); got != "0010 print 1\n" {
 		t.Fatalf("%q", got)
+	}
+}
+
+// Names and keywords go to the cartridge in ASCII capitals (a lower-case
+// name is garbled by ENTER); the letters of strings and comments swap case
+// (PETSCII), so that they show as they were written.
+func TestEncodePETSCII(t *testing.T) {
+	in := "0010 count:=1e3 // Keep\n0020 print \"Hello, ok\";count\n"
+	got, bad := Encode([]byte(in))
+	want := "0010 COUNT:=1E3 // \xcbEEP\r0020 PRINT \"\xc8ELLO, OK\";COUNT\r"
+	if bad != 0 || string(got) != want {
+		t.Fatalf("%q (%d bad), want %q", got, bad, want)
+	}
+	if back := string(Decode(got)); back != "0010 count:=1e3 // Keep\n0020 print \"Hello, ok\";count\n" {
+		t.Fatalf("decoded %q", back)
 	}
 }
