@@ -180,7 +180,7 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 
 	// Playback.
 	top = y
-	y = p.card(image.Rect(0, top, left-cw, top+p.gtx.Dp(3)+6*rh+cpad), s.tr.T("sid_sec_playback"))
+	y = p.card(image.Rect(0, top, left-cw, top+p.gtx.Dp(3)+7*rh+cpad), s.tr.T("sid_sec_playback"))
 	x := ix
 	playIc, playTip := icons.Play, s.tr.T("sid_play")
 	if st == sid.Playing {
