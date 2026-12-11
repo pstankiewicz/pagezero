@@ -778,6 +778,7 @@ func (s *state) workspaceRoot(ws ide.Workspace, arg string) string {
 func (s *state) onFocus() {
 	s.trustRecheck()
 	s.languageRecheck()
+	s.motionSync() // the system's Reduce motion may have changed
 	s.expRefresh()
 	s.gitOnFocus()
 	s.sbar.branchDirty = true // the branch may have changed outside

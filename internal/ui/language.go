@@ -109,6 +109,7 @@ func (s *state) languageRecheck() {
 		return
 	}
 	s.applyTheme(set.UI.Theme, false) // "[ui] theme" edited by hand
+	s.applyMotion(set.UI.Motion(), false)
 	if s.langPinned {
 		return
 	}

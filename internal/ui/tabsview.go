@@ -281,8 +281,8 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 			case pointer.Enter:
 				g.hover = i + 1
 			case pointer.Leave:
-				if g.hover == i {
-					g.hover = -1
+				if g.hover == i+1 {
+					g.hover = 0
 				}
 			case pointer.Press:
 				switch {
@@ -348,13 +348,6 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 			bg = tok().Hover
 		}
 		fill(gtx, r, bg)
-		if active {
-			c := tok().Border
-			if focused {
-				c = tok().Focus
-			}
-			fill(gtx, image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+gtx.Dp(2)), c)
-		}
 		fg := tok().TextSecondary
 		if active || i == hover {
 			fg = tok().Text
@@ -373,19 +366,31 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 			fill(gtx, image.Rect(r.Min.X, 0, r.Min.X+gtx.Dp(2), h), tok().Focus)
 		}
 	}
+	// The mark of the shown tab, on top: it slides to a newly shown tab.
+	if g.active >= 0 && g.active < n {
+		r := rects[g.active]
+		x0, x1 := g.ind.At(gtx, g.active, r.Min.X, r.Max.X)
+		c := tok().Border
+		if focused {
+			c = tok().Focus
+		}
+		fill(gtx, image.Rect(x0, r.Min.Y, x1, r.Min.Y+gtx.Dp(2)), c)
+	} else {
+		g.ind.Reset()
+	}
 	tabs.Pop()
 	if scrolls {
 		step := gtx.Dp(120)
 		for _, a := range []struct {
 			r     image.Rectangle
 			tag   *hit
-			label string
+			icon  icons.Icon
 			name  string // the accessible label
 			d     int
 			on    bool
 		}{
-			{image.Rect(0, 0, arrowW, h-1), &g.arrowL, "<", s.tr.T("a11y_tabs_prev"), -step, g.scroll > 0},
-			{image.Rect(w-arrowW, 0, w, h-1), &g.arrowR, ">", s.tr.T("a11y_tabs_next"), step, g.scroll < maxScroll},
+			{image.Rect(0, 0, arrowW, h-1), &g.arrowL, icons.ChevronLeft, s.tr.T("a11y_tabs_prev"), -step, g.scroll > 0},
+			{image.Rect(w-arrowW, 0, w, h-1), &g.arrowR, icons.ChevronRight, s.tr.T("a11y_tabs_next"), step, g.scroll < maxScroll},
 		} {
 			for _, pe := range areaXS(gtx, a.tag, a.r, pointer.Press|pointer.Scroll, pointer.CursorPointer, sem{role: roleButton, label: a.name, disabled: !a.on}) {
 				switch pe.Kind {
@@ -399,12 +404,13 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 					scrollBy(int(d))
 				}
 			}
-			c := tok().TextSecondary
+			c := tok().TextDisabled
 			if a.on {
 				c = tok().Text
 			}
 			fill(gtx, a.r, tok().Chrome)
-			s.drawText(gtx, image.Pt(a.r.Min.X+gtx.Dp(5), s.vcenter(gtx, tabTextSp, h)), a.label, tabTextSp, c, 0)
+			ic := min(gtx.Dp(14), a.r.Dx())
+			icons.Draw(gtx.Ops, a.icon, image.Rect(a.r.Min.X+(a.r.Dx()-ic)/2, (h-ic)/2, a.r.Min.X+(a.r.Dx()-ic)/2+ic, (h-ic)/2+ic), c)
 		}
 	}
 	if closeIdx >= 0 {

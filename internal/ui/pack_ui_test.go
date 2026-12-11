@@ -155,7 +155,7 @@ func TestSettingsDialogDetectAndSave(t *testing.T) {
 	if got := s.userSettings().Tools.Java; got != "/opt/java/bin/java" {
 		t.Errorf("java %q", got)
 	}
-	s.settingsToggle(2) // video
+	s.settingsToggle(3) // video (after language, theme and Reduce motion)
 	if !s.userSettings().Emulator.NTSC() {
 		t.Error("video not switched")
 	}

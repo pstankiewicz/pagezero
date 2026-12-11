@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"gioui.org/layout"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 
 	"pagezero/internal/debugger"
@@ -502,7 +503,8 @@ func (s *state) layoutGroupRow(pp *dockPainter, width, h int) {
 		}
 		if sel {
 			icc = t.Accent
-			pp.fill(image.Rect(r.Min.X+gtx.Dp(4), h-1-gtx.Dp(2), r.Max.X-gtx.Dp(4), h-1), t.Accent)
+			x0, x1 := d.groupInd.At(gtx, int(g), r.Min.X+gtx.Dp(4), r.Max.X-gtx.Dp(4))
+			pp.fill(image.Rect(x0, h-1-gtx.Dp(2), x1, h-1), t.Accent)
 		}
 		cy := (r.Min.Y + r.Max.Y) / 2
 		cx := x + groupPad(gtx, fit)
@@ -670,6 +672,19 @@ func (s *state) layoutPanelRow(pp *dockPainter, width, y0, h int) {
 	single := len(d.rowTabs) == 1
 	cy := y0 + (h-1)/2
 	th := kit.Height(gtx, kit.Small)
+	// The mark of the shown panel goes under the names and slides to a
+	// newly shown one.
+	if px := pad; sel >= 0 && !single && d.tabShow[sel] {
+		for i := 0; i < sel; i++ {
+			if d.tabShow[i] {
+				px += d.tabW[i] + gap
+			}
+		}
+		x0, x1 := d.panelInd.At(gtx, int(d.tab), px, px+d.tabW[sel])
+		kit.FillRRect(gtx.Ops, image.Rect(x0, cy-th/2, x1, cy-th/2+th), gtx.Dp(theme.RadiusButton-2), t.Selection)
+	} else {
+		d.panelInd.Reset()
+	}
 	x := pad
 	for i, p := range d.rowTabs {
 		d.panelRects[p] = image.Rectangle{}
@@ -686,7 +701,6 @@ func (s *state) layoutPanelRow(pp *dockPainter, width, y0, h int) {
 		case single:
 			fg = t.Text
 		case on:
-			kit.FillRRect(gtx.Ops, r, gtx.Dp(theme.RadiusButton-2), t.Selection)
 			fg = t.Text
 		case hover:
 			kit.FillRRect(gtx.Ops, r, gtx.Dp(theme.RadiusButton-2), t.Hover)
@@ -779,6 +793,7 @@ type moreItem struct {
 func (s *state) layoutMoreMenu(pp *dockPainter, width, height int) {
 	d := s.dbg
 	if !d.moreOpen || d.moreRect.Empty() {
+		d.moreFade.Snap(false)
 		return
 	}
 	gtx := pp.gtx
@@ -824,6 +839,9 @@ func (s *state) layoutMoreMenu(pp *dockPainter, width, height int) {
 	h = min(h, max(height-y-pad, rowH+2*pad))
 	box := image.Rect(x, y, x+w, y+h)
 	d.menuRect = box
+	if v := d.moreFade.Animate(gtx, true); v < 1 {
+		defer paint.PushOpacity(gtx.Ops, v).Pop()
+	}
 	kit.Card(gtx.Ops, gtx, box)
 	// The card takes the clicks under it (a click between rows does nothing).
 	pp.zoneK(box, zMoreBox, 0, sem{})

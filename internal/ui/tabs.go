@@ -11,6 +11,7 @@ import (
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/ui/gfxed"
+	"pagezero/internal/ui/motion"
 )
 
 // The editor area is a grid of at most 2×2 groups. Every group has its own
@@ -106,6 +107,8 @@ type group struct {
 	bodyTag        hit
 	hover          int  // 1-based index of the tab under the pointer; 0 for none
 	dragging       bool // a tab is being dragged
+	// ind is the mark of the shown tab, which slides to the next one.
+	ind motion.Span
 	// A tab being dragged to a new place.
 	drag struct {
 		tab, to int
