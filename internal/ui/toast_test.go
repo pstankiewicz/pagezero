@@ -364,6 +364,14 @@ func TestConfirmDialogKeysAndStyles(t *testing.T) {
 	if d := modalDefault(btns); d != 1 {
 		t.Fatalf("default %d, want the cancel button", d)
 	}
+	// A danger button marked enter is the default and keeps the Error look.
+	forced := []modalBtn{{label: "Replace", danger: true, def: true, enter: true}, {label: "Cancel", cancel: true}}
+	if d := modalDefault(forced); d != 0 {
+		t.Fatalf("enter-marked danger default %d, want 0", d)
+	}
+	if v := modalVariant(forced, 0, 0); v != kit.Danger {
+		t.Fatalf("enter-marked danger variant %v", v)
+	}
 	if v := modalVariant(btns, 0, 1); v != kit.Danger {
 		t.Fatalf("danger variant %v", v)
 	}
