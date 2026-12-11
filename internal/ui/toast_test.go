@@ -1,0 +1,420 @@
+package ui
+
+import (
+	"context"
+	"image"
+	"strings"
+	"testing"
+	"time"
+
+	"gioui.org/f32"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/unit"
+
+	"pagezero/internal/ide"
+	"pagezero/internal/theme"
+	"pagezero/internal/ui/kit"
+)
+
+// frameAt draws a frame whose clock reads now.
+func (h *harness) frameAt(now time.Time) {
+	h.ops.Reset()
+	gtx := layout.Context{Ops: &h.ops, Constraints: layout.Exact(h.size),
+		Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Now: now, Source: h.router.Source()}
+	h.s.layout(gtx)
+	h.router.Frame(&h.ops)
+}
+
+func quietHarness(t *testing.T) *harness {
+	t.Helper()
+	h := newHarness(t, "", nil)
+	h.size = image.Pt(1000, 700)
+	h.s.setGuide(false, false)
+	h.frame()
+	h.frame()
+	return h
+}
+
+// An info toast closes after its lifetime; the window asks for one frame
+// at the deadline and none after it. An error stays and asks for none.
+func TestToastDeadlinesWithoutIdleFrames(t *testing.T) {
+	h := quietHarness(t)
+	t0 := time.Now()
+	h.s.notify(notice{kind: toastInfo, text: "Exported title.png"})
+	h.frameAt(t0)
+	at, ok := h.router.WakeupTime()
+	if !ok || !at.Equal(t0.Add(toastLifeInfo)) {
+		t.Fatalf("wakeup %v %v, want %v", at, ok, t0.Add(toastLifeInfo))
+	}
+	h.frameAt(t0.Add(time.Second)) // a frame for another reason keeps the deadline
+	if at2, _ := h.router.WakeupTime(); !at2.Equal(at) {
+		t.Fatalf("deadline moved to %v", at2)
+	}
+	h.frameAt(t0.Add(toastLifeInfo))
+	if len(h.s.toasts.list) != 0 {
+		t.Fatal("the info toast did not close")
+	}
+	if _, ok := h.router.WakeupTime(); ok {
+		t.Fatal("a frame is due after the toast closed")
+	}
+
+	h.s.notify(notice{kind: toastError, text: "Build failed"})
+	h.frameAt(t0)
+	h.frameAt(t0.Add(time.Hour))
+	if len(h.s.toasts.list) != 1 {
+		t.Fatal("the error toast closed by itself")
+	}
+	if _, ok := h.router.WakeupTime(); ok {
+		t.Fatal("an error toast asks for frames")
+	}
+}
+
+// The clocks hold while the pointer is over the stack and resume with at
+// least toastResume left when it leaves.
+func TestToastPauseOnHover(t *testing.T) {
+	var u toastUI
+	u.list = []*toast{{notice: notice{text: "a"}, life: 5 * time.Second}}
+	t0 := time.Now()
+	if next := u.tick(t0, false); !next.Equal(t0.Add(5 * time.Second)) {
+		t.Fatalf("next %v", next)
+	}
+	if next := u.tick(t0.Add(4800*time.Millisecond), true); !next.IsZero() {
+		t.Fatalf("paused but next %v", next)
+	}
+	if u.tick(t0.Add(time.Hour), true); len(u.list) != 1 {
+		t.Fatal("closed while paused")
+	}
+	t1 := t0.Add(time.Hour)
+	if next := u.tick(t1, false); !next.Equal(t1.Add(toastResume)) {
+		t.Fatalf("resumed with next %v, want %v", next, t1.Add(toastResume))
+	}
+	u.tick(t1.Add(toastResume), false)
+	if len(u.list) != 0 {
+		t.Fatal("did not close after resuming")
+	}
+}
+
+// The pointer over a drawn toast pauses it in the window.
+func TestToastHoverInWindow(t *testing.T) {
+	h := quietHarness(t)
+	t0 := time.Now()
+	ts := h.s.notify(notice{kind: toastSuccess, text: "Pushed"})
+	h.frameAt(t0)
+	c := ts.rect.Min.Add(image.Pt(30, ts.rect.Dy()/2))
+	h.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(float32(c.X), float32(c.Y))})
+	h.router.WakeupTime() // takes the deadline asked for before the pointer came
+	h.frameAt(t0.Add(time.Second))
+	h.frameAt(t0.Add(time.Minute))
+	if !h.s.toasts.hover || len(h.s.toasts.list) != 1 {
+		t.Fatalf("hover %v, toasts %d", h.s.toasts.hover, len(h.s.toasts.list))
+	}
+	if _, ok := h.router.WakeupTime(); ok {
+		at, _ := h.router.WakeupTime()
+		t.Fatalf("a paused toast asks for frames at %v (t0 %v)", at, t0)
+	}
+}
+
+// At most toastMaxShown toasts show, newest first; the others wait with
+// their clocks stopped. A toast with the same key replaces the old one.
+func TestToastMaxVisibleAndKeys(t *testing.T) {
+	h := quietHarness(t)
+	for i := 0; i < 5; i++ {
+		h.s.notify(notice{kind: toastInfo, text: "n" + itoa(i)})
+	}
+	sh := h.s.toasts.shown()
+	if len(sh) != toastMaxShown || sh[0].text != "n4" || sh[2].text != "n2" {
+		t.Fatalf("shown %v", textsOf(sh))
+	}
+	t0 := time.Now()
+	h.frameAt(t0)
+	if !h.s.toasts.list[0].due.IsZero() {
+		t.Fatal("a waiting toast's clock runs")
+	}
+	if sh[0].rect.Min.Y >= sh[1].rect.Min.Y {
+		t.Fatalf("newest at %v, older at %v: the newest is not on top", sh[0].rect, sh[1].rect)
+	}
+	h.s.notify(notice{kind: toastError, key: "build", text: "first"})
+	h.s.notify(notice{kind: toastError, key: "build", text: "second"})
+	n := 0
+	for _, ts := range h.s.toasts.list {
+		if ts.key == "build" {
+			n++
+		}
+	}
+	if n != 1 || h.s.toastByKey("build").text != "second" {
+		t.Fatalf("%d toasts with the key", n)
+	}
+	for i := 0; i < 20; i++ {
+		h.s.notify(notice{text: "x"})
+	}
+	if len(h.s.toasts.list) > toastMaxKept {
+		t.Fatalf("%d toasts kept", len(h.s.toasts.list))
+	}
+}
+
+func textsOf(ts []*toast) []string {
+	var out []string
+	for _, t := range ts {
+		out = append(out, t.text)
+	}
+	return out
+}
+
+// A click on an action closes the toast and runs the action; the close
+// button runs onClose.
+func TestToastActionsRun(t *testing.T) {
+	h := quietHarness(t)
+	ran, closed := 0, 0
+	ts := h.s.notify(notice{kind: toastError, text: "Build failed", acts: []toastAct{{label: "Show Problems", act: func() { ran++ }, primary: true}},
+		onClose: func() { closed++ }})
+	h.frame()
+	b := h.s.toasts.buttons()
+	if len(b) != 2 || b[0].act != 0 || b[1].act != -1 {
+		t.Fatalf("buttons %v", b)
+	}
+	// Click the action: it is on the toast's last row, left.
+	p := image.Pt(ts.rect.Min.X+12+16+8+5, ts.rect.Max.Y-12-5)
+	h.click(p.X, p.Y)
+	if ran != 1 || len(h.s.toasts.list) != 0 || closed != 0 {
+		t.Fatalf("ran %d, toasts %d, closed %d", ran, len(h.s.toasts.list), closed)
+	}
+	ts = h.s.notify(notice{kind: toastError, text: "again", onClose: func() { closed++ }})
+	h.frame()
+	h.click(ts.rect.Max.X-12, ts.rect.Min.Y+12)
+	if closed != 1 || len(h.s.toasts.list) != 0 {
+		t.Fatalf("close: closed %d, toasts %d", closed, len(h.s.toasts.list))
+	}
+}
+
+// The keyboard reaches the toasts: Focus Notifications, Tab, Enter and
+// Escape; Dismiss Notifications closes them all.
+func TestToastKeyboard(t *testing.T) {
+	h := quietHarness(t)
+	ran := 0
+	h.s.notify(notice{kind: toastError, text: "older"})
+	h.s.notify(notice{kind: toastError, text: "newer", acts: []toastAct{{label: "Retry", act: func() { ran++ }}}})
+	h.frame()
+	h.s.disp.Do(ide.CmdNotifyFocus)
+	h.frame()
+	h.frame()
+	if !h.s.toasts.focused {
+		t.Fatal("the stack did not get the keyboard")
+	}
+	h.press(key.NameReturn, 0) // Retry of the newest
+	if ran != 1 || len(h.s.toasts.list) != 1 {
+		t.Fatalf("ran %d, toasts %d", ran, len(h.s.toasts.list))
+	}
+	h.press(key.NameEscape, 0)
+	if len(h.s.toasts.list) != 0 || h.s.toasts.focused {
+		t.Fatalf("toasts %d, focused %v", len(h.s.toasts.list), h.s.toasts.focused)
+	}
+	h.s.notify(notice{text: "a"})
+	h.s.notify(notice{text: "b"})
+	h.s.disp.Do(ide.CmdNotifyDismiss)
+	if len(h.s.toasts.list) != 0 {
+		t.Fatal("Dismiss Notifications left toasts")
+	}
+	h.s.disp.Do(ide.CmdNotifyFocus)
+	if h.s.status != h.s.tr.T("toast_none") {
+		t.Fatalf("status %q", h.s.status)
+	}
+}
+
+// The status bar leaves out a message a visible toast says.
+func TestStatusBarLeavesOutToastText(t *testing.T) {
+	h := quietHarness(t)
+	h.s.status = "Exported title.png"
+	if h.s.toastSays(h.s.status) {
+		t.Fatal("no toast yet")
+	}
+	h.s.notifyWritten("/tmp/title.png", false)
+	if !h.s.toastSays(h.s.status) {
+		t.Fatal("the toast does not cover the message")
+	}
+	ts := h.s.toasts.list[0]
+	if ts.kind != toastSuccess || len(ts.acts) != 1 || ts.acts[0].label != h.s.tr.T("toast_open_folder") {
+		t.Fatalf("toast %+v", ts.notice)
+	}
+	h.s.notifyWritten("/tmp/test.gametest.toml", true)
+	if a := h.s.toasts.list[1].acts; len(a) != 2 || a[0].label != h.s.tr.T("toast_open_file") || !a[0].primary {
+		t.Fatalf("acts %+v", a)
+	}
+}
+
+// The hint of the next step is a toast with "Don't show again"; closing it
+// skips the hint.
+func TestHintIsAToast(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.frame()
+	h.frame()
+	id, ok := h.s.guideInit().Current()
+	if !ok {
+		t.Skip("no hint in an empty window")
+	}
+	ts := h.s.toastByKey("hint")
+	if ts == nil || ts.hint != id || ts.life != 0 {
+		t.Fatalf("hint toast %+v", ts)
+	}
+	if len(ts.acts) != 1 || ts.acts[0].label != h.s.tr.T("guide_never") {
+		t.Fatalf("acts %+v", ts.acts)
+	}
+	h.s.closeToast(ts, true)
+	h.frame()
+	if next, ok := h.s.guideInit().Current(); ok && next == id {
+		t.Fatal("the closed hint shows again")
+	}
+	h.s.setGuide(false, false)
+	h.frame()
+	if h.s.toastByKey("hint") != nil {
+		t.Fatal("the hint toast stays with hints off")
+	}
+}
+
+// A build with errors gives an error toast with Show Problems; the next
+// good build closes it.
+func TestBuildFailedToast(t *testing.T) {
+	r := newUXBarRig(t, "en")
+	s := r.s
+	s.setGuide(false, false)
+	r.fail = true
+	s.disp.Do(ide.CmdBuild)
+	r.waitFor("failed", func() bool { return s.ctl.Status().Kind == ide.KindBuildFailed && !s.ctl.Status().Busy })
+	r.settle(2)
+	ts := s.toastByKey("build")
+	if ts == nil || ts.kind != toastError || len(ts.acts) != 1 || ts.acts[0].label != s.tr.T("toast_show_problems") {
+		t.Fatalf("toast %+v", ts)
+	}
+	if s.panel.visible {
+		s.toggleProblems()
+	}
+	ts.acts[0].act()
+	if !s.panel.visible {
+		t.Fatal("Show Problems did not open the panel")
+	}
+	r.fail = false
+	s.disp.Do(ide.CmdBuild)
+	r.waitFor("built", func() bool { return s.ctl.Status().Kind == ide.KindBuilt && !s.ctl.Status().Busy })
+	r.settle(2)
+	if s.toastByKey("build") != nil {
+		t.Fatal("the error toast stays after a good build")
+	}
+}
+
+// Work that runs longer than taskToastAfter gets a progress toast with
+// Cancel; the status bar shows the work; both go when it ends.
+func TestProgressToastAndCancel(t *testing.T) {
+	r := newUXBarRig(t, "en")
+	s := r.s
+	s.setGuide(false, false)
+	old := taskToastAfter
+	taskToastAfter = 50 * time.Millisecond
+	defer func() { taskToastAfter = old }()
+	r.hold = make(chan struct{})
+	defer func() {
+		if r.hold != nil {
+			close(r.hold)
+		}
+	}()
+	s.disp.Do(ide.CmdBuild)
+	r.waitFor("building", func() bool { return s.ctl.Status().Kind == ide.KindBuilding })
+	if ts := s.tasks(); len(ts) != 1 || ts[0].id != "ctl" || ts[0].frac >= 0 || ts[0].cancel == nil {
+		t.Fatalf("tasks %+v", ts)
+	}
+	r.waitFor("progress toast", func() bool { return s.toastByKey("task:ctl") != nil })
+	ts := s.toastByKey("task:ctl")
+	if len(ts.acts) != 1 || ts.acts[0].label != s.tr.T("btn_cancel") || ts.life != 0 {
+		t.Fatalf("toast %+v", ts.notice)
+	}
+	s.pressToast(toastBtnRef{ts, 0})
+	r.waitFor("cancelled", func() bool { return !s.ctl.Status().Busy })
+	r.settle(2)
+	if s.toastByKey("task:ctl") != nil || len(s.prog.since) != 0 {
+		t.Fatal("the progress toast stays after the work ended")
+	}
+}
+
+// A download reports its fraction; the status bar part shows the percent.
+func TestDeterminateProgress(t *testing.T) {
+	h := quietHarness(t)
+	x := h.s.xtInit()
+	x.busy, x.note = true, "Installing dasm"
+	_, cancel := context.WithCancel(context.Background())
+	x.cancel = cancel
+	x.log.ReportBytes(512, 2048)
+	ts := h.s.tasks()
+	if len(ts) != 1 || ts[0].id != "tools" || ts[0].frac != 0.25 || ts[0].cancel == nil {
+		t.Fatalf("tasks %+v", ts)
+	}
+	g, ok := h.s.taskSeg(ts)
+	if !ok || !g.spin || !strings.HasSuffix(g.text, "25 %") || g.act == nil {
+		t.Fatalf("segment %+v", g)
+	}
+	x.busy = false
+	if len(h.s.tasks()) != 0 {
+		t.Fatal("tasks after the work")
+	}
+}
+
+// Confirmations: a danger button has the Error look and is never the
+// default; Enter takes the safe choice, Escape cancels.
+func TestConfirmDialogKeysAndStyles(t *testing.T) {
+	btns := []modalBtn{{label: "Delete", danger: true, def: true}, {label: "Cancel", cancel: true}}
+	if d := modalDefault(btns); d != 1 {
+		t.Fatalf("default %d, want the cancel button", d)
+	}
+	if v := modalVariant(btns, 0, 1); v != kit.Danger {
+		t.Fatalf("danger variant %v", v)
+	}
+	if v := modalVariant(btns, 1, 1); v != kit.Primary {
+		t.Fatalf("default variant %v", v)
+	}
+	if v := modalVariant([]modalBtn{{label: "Save", def: true}, {label: "Later"}}, 1, 0); v != kit.Secondary {
+		t.Fatalf("other variant %v", v)
+	}
+
+	h := quietHarness(t)
+	deleted, saved := 0, 0
+	h.s.showModal("Delete", "Delete main.asm for good?",
+		modalBtn{label: "Delete", danger: true, act: func() { deleted++ }},
+		modalBtn{label: "Cancel", def: true, cancel: true})
+	h.frame()
+	h.press(key.NameReturn, 0)
+	if deleted != 0 || h.s.modal != nil {
+		t.Fatalf("Enter: deleted %d, modal %v", deleted, h.s.modal != nil)
+	}
+	h.s.showModal("Unsaved", "Save the changes?",
+		modalBtn{label: "Save", def: true, act: func() { saved++ }},
+		modalBtn{label: "Don't Save", danger: true, act: func() { deleted++ }},
+		modalBtn{label: "Cancel", cancel: true})
+	h.frame()
+	h.press(key.NameEscape, 0)
+	if saved != 0 || deleted != 0 || h.s.modal != nil {
+		t.Fatalf("Escape: saved %d deleted %d", saved, deleted)
+	}
+	h.s.showModal("Unsaved", "Save the changes?",
+		modalBtn{label: "Save", def: true, act: func() { saved++ }},
+		modalBtn{label: "Don't Save", danger: true, act: func() { deleted++ }},
+		modalBtn{label: "Cancel", cancel: true})
+	h.frame()
+	h.press(key.NameTab, 0)
+	h.press(key.NameReturn, 0) // Tab moved to Don't Save: Enter presses the focused button
+	if deleted != 1 || saved != 0 {
+		t.Fatalf("Tab, Enter: saved %d deleted %d", saved, deleted)
+	}
+}
+
+// The danger fill keeps its label readable in every theme.
+func TestDangerButtonContrast(t *testing.T) {
+	defer theme.Use(nil)
+	for _, th := range theme.All() {
+		theme.Use(th)
+		for _, l := range []kit.Look{{Variant: kit.Danger}, {Variant: kit.Danger, Hover: true}, {Variant: kit.Danger, Pressed: true}} {
+			bg, fg, _ := kit.Colors(l)
+			if c := theme.Contrast(bg, fg); c < 4.5 {
+				t.Errorf("%s %+v: contrast %.2f", th.ID, l, c)
+			}
+		}
+	}
+}
