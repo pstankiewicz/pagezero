@@ -105,8 +105,6 @@ func (s *state) iconButton(pp *dockPainter, row, col int, icon icons.Icon, tip s
 	return (r.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
 }
 
-
-
 // button draws a button at a character column of a row and returns the
 // first free column after it.
 func (s *state) button(pp *dockPainter, row, col int, label string, enabled bool, act func()) int {

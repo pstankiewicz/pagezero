@@ -144,24 +144,24 @@ type debugUI struct {
 	moreFade           motion.Value
 	// tipRect is the dock button whose tooltip waits or shows, since
 	// tipSince.
-	tipRect  image.Rectangle
-	tipSince time.Time
-	panelRects         [numTabs]image.Rectangle
-	grpSem             [numGroups]semCache
-	panelSem           [numTabs]semCache
-	rowTabs            []dockTab
-	tabW, actW         []int
-	tabShow            []bool
-	actShow            []bool
-	acts               []dockAct
-	actRects           []image.Rectangle
-	moreOpen           bool
-	moreRect           image.Rectangle
-	menuRect           image.Rectangle
-	menu               []moreItem
-	regsShown          bool // the registers column was drawn
-	regs               regCache
-	emptyCache         [numTabs]emptyText
+	tipRect    image.Rectangle
+	tipSince   time.Time
+	panelRects [numTabs]image.Rectangle
+	grpSem     [numGroups]semCache
+	panelSem   [numTabs]semCache
+	rowTabs    []dockTab
+	tabW, actW []int
+	tabShow    []bool
+	actShow    []bool
+	acts       []dockAct
+	actRects   []image.Rectangle
+	moreOpen   bool
+	moreRect   image.Rectangle
+	menuRect   image.Rectangle
+	menu       []moreItem
+	regsShown  bool // the registers column was drawn
+	regs       regCache
+	emptyCache [numTabs]emptyText
 
 	screenImg *image.NRGBA
 	screenOp  paint.ImageOp
