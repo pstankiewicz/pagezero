@@ -294,32 +294,41 @@ func wrapSpans(spans []encyclopedia.Span, width, indent int, prefix string, meas
 	}
 	x := start
 	add := func(t encToken, text string, w int) {
-		if n := len(line); n > 0 && line[n-1].link == t.link && line[n-1].code == t.code && line[n-1].end == x {
+		n := len(line)
+		if n > 0 && line[n-1].link == t.link && line[n-1].code == t.code && line[n-1].end == x {
 			line[n-1].text += text
 			line[n-1].end = x + w
-		} else {
-			line = append(line, encSeg{col: x, text: text, link: t.link, code: t.code, end: x + w})
+			x += w
+			return
 		}
+		if n > 0 {
+			// A run ends: measure it whole. The sum of its words' widths
+			// runs ahead of the drawn text (each width is rounded up), which
+			// would leave a gap before the next run.
+			p := &line[n-1]
+			if e := p.col + measure(p.text, p.code); e != p.end && x == p.end {
+				x, p.end = e, e
+			}
+		}
+		line = append(line, encSeg{col: x, text: text, link: t.link, code: t.code, end: x + w})
 		x += w
 	}
 	for _, t := range toks {
 		w := measure(t.text, t.code)
-		sp := 0
+		// The space between two runs of different kinds is plain text: a
+		// code span's background and a link's line do not cover it.
+		sp, st := 0, encToken{}
 		if t.space && x > start {
-			sp = spaceW(t.code)
+			if n := len(line); n > 0 && line[n-1].link == t.link && line[n-1].code == t.code {
+				st = t
+			}
+			sp = spaceW(st.code)
 		}
 		if x > start && x+sp+w > width {
 			lines = append(lines, line)
 			line, x, sp = nil, start, 0
 		}
 		if sp > 0 {
-			// The space between two runs of different kinds is plain
-			// text: a code span's background and a link's line do not
-			// cover it.
-			st := encToken{}
-			if n := len(line); n > 0 && line[n-1].link == t.link && line[n-1].code == t.code {
-				st = t
-			}
 			add(st, " ", sp)
 		}
 		text := t.text
