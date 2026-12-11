@@ -242,6 +242,7 @@ func (s *state) binExport(t *binTab) {
 					return
 				}
 				s.status = s.tr.TF("disasm_exported", map[string]any{"Name": filepath.Base(p)})
+				s.notifyWritten(filepath.Clean(p), true)
 				s.expReloadFor(p)
 			})
 		}})

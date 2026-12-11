@@ -450,10 +450,17 @@ func (s *state) gitJob(name, ok string, net bool, fn func(ctx context.Context, c
 		}
 		if err != nil {
 			s.gitNote(s.gitErrText(err), !gitrepo.IsKind(err, gitrepo.KindCanceled))
+			if net && !gitrepo.IsKind(err, gitrepo.KindCanceled) {
+				s.notify(notice{kind: toastError, key: "git", text: s.status,
+					acts: []toastAct{{label: s.tr.T("toast_open_git"), act: s.openGitPanel, primary: true}}})
+			}
 			return
 		}
 		if ok != "" {
 			s.gitNote(ok, false)
+			if net {
+				s.notify(notice{kind: toastSuccess, key: "git", text: s.status})
+			}
 		}
 		if after != nil {
 			after(v)

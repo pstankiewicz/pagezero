@@ -83,6 +83,7 @@ func (s *state) exportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, out 
 	}
 	s.reloadProject()
 	s.status = s.tr.TF("gfx_tiles_exported", map[string]any{"Count": len(files), "Name": filepath.Base(files[0])})
+	s.notifyWritten(files[0], false)
 }
 
 // tilesExportDefaults returns the entry the dialog starts with: the project's

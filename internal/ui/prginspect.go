@@ -215,6 +215,7 @@ func (s *state) prgExportSource() {
 func (s *state) afterExport(first string, n int) {
 	s.expRefresh()
 	s.status = s.tr.TF("prg_export_done", map[string]any{"Name": filepath.Base(first), "N": n})
+	s.notifyWritten(first, false)
 	if od, err := s.openFile(first); err == nil {
 		s.show(od)
 	}

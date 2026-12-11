@@ -348,8 +348,10 @@ func (s *state) layoutShell(gtx layout.Context) {
 		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 		g := gtx
 		tw := 0 // the tutorials panel, to the right of the column
+		s.toasts.rightW = 0
 		if s.tut.visible {
 			tw = min(gtx.Dp(tutWidthDp), size.X/2)
+			s.toasts.rightW = tw // the toasts keep clear of its buttons
 			func() {
 				defer op.Offset(image.Pt(size.X-tw, 0)).Push(gtx.Ops).Pop()
 				tg := gtx

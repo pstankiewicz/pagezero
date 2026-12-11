@@ -12,6 +12,7 @@ import (
 // users use as they are, and texts made of placeholders only. Any other
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
+	"task_git": true,
 	"prgp_trace_n": true, "fth_group": true, "lgo_group": true, "template_comal_hello_title": true, "template_pascal_hello_title": true, "template_durexforth_title": true,
 	"template_rascal_title": true,
 	"newproj_group_c64":     true, "newproj_group_vic20": true, "newproj_group_plus4": true, "newproj_group_c128": true, "newproj_group_x16": true, "newproj_group_mega65": true,

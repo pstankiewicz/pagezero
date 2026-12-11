@@ -672,6 +672,8 @@ func (s *state) layout(gtx layout.Context) {
 	// The menu keys go first: the bar, drawn next, shows what they did.
 	s.menuKeys(gtx)
 	s.layoutShell(gtx)
+	// Toasts float over the shell, under the menus, windows and dialogs.
+	s.layoutToasts(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
 	s.layoutPetPicker(gtx)
@@ -682,7 +684,6 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutTools(gtx)
 	s.layoutRecords(gtx)
 	s.layoutTool(gtx)
-	s.layoutToasts(gtx)
 	s.layoutModal(gtx)
 	if s.ed.Buf.Version() != version && s.status != "" {
 		s.status = ""

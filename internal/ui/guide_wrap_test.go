@@ -61,26 +61,28 @@ func TestWrapWBreaksLikeMeasuringEachLine(t *testing.T) {
 	}
 }
 
-// TestHintLinesCached checks that a frame with the same hint and width does
-// not wrap (or allocate for) the text again.
-func TestHintLinesCached(t *testing.T) {
+// TestToastLinesCached checks that a frame with the same toast and width
+// does not wrap (or allocate for) the text again.
+func TestToastLinesCached(t *testing.T) {
 	h := memProject(t, "en", map[string]string{"main.bas": "10 print 1\n"}, "main.bas")
 	var ops op.Ops
 	gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(800, 100)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
-	first := h.s.hintLines(gtx, guide.NextBuild, 400)
+	ts := h.s.notify(notice{text: h.s.guideText(guide.NextBuild), sticky: true})
+	first, _ := h.s.toastLines(gtx, ts, 400)
 	allocs := testing.AllocsPerRun(20, func() {
-		h.s.hintLines(gtx, guide.NextBuild, 400)
+		h.s.toastLines(gtx, ts, 400)
 	})
 	if allocs != 0 {
 		t.Errorf("%v allocations per frame, want 0", allocs)
 	}
-	if got := h.s.hintLines(gtx, guide.NextBuild, 400); !slices.Equal(got, first) {
+	if got, _ := h.s.toastLines(gtx, ts, 400); !slices.Equal(got, first) {
 		t.Errorf("cached lines %q, want %q", got, first)
 	}
-	if narrow := h.s.hintLines(gtx, guide.NextBuild, 120); len(narrow) <= len(first) {
-		t.Errorf("narrower strip: %q, wider: %q", narrow, first)
+	if narrow, _ := h.s.toastLines(gtx, ts, 200); len(narrow) <= len(first) {
+		t.Errorf("narrower toast: %q, wider: %q", narrow, first)
 	}
-	if other := h.s.hintLines(gtx, guide.BuildError, 400); slices.Equal(other, first) {
-		t.Errorf("another hint gives the same lines %q", other)
+	ts.text = h.s.guideText(guide.BuildError)
+	if other, _ := h.s.toastLines(gtx, ts, 400); slices.Equal(other, first) {
+		t.Errorf("another text gives the same lines %q", other)
 	}
 }

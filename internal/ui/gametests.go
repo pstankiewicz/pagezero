@@ -365,6 +365,7 @@ func (s *state) startRecording() {
 			default:
 				s.status = s.tr.TF("gt_recorded", map[string]any{"Path": rel, "Frames": t.Frames})
 				s.openPath(filepath.Join(root, filepath.FromSlash(rel)))
+				s.notifyWritten(filepath.Join(root, filepath.FromSlash(rel)), true)
 			}
 		}
 	})

@@ -415,10 +415,15 @@ func (s *state) xtInstalled(t extools.Tool, r extools.Recipe, bin, dest string, 
 		x.note = s.tr.TF("xt_install_failed", map[string]any{"Err": firstLine(err)})
 		if errors.Is(err, context.Canceled) {
 			x.note = s.tr.T("xt_install_cancelled")
+			return
 		}
+		id := t.ID
+		s.notify(notice{kind: toastError, key: "tools", text: x.note,
+			acts: []toastAct{{label: s.tr.T("toast_show_log"), act: func() { s.openTools(id) }, primary: true}}})
 		return
 	}
 	x.note = s.tr.TF("xt_installed", map[string]any{"Name": t.Name})
+	s.notify(notice{kind: toastSuccess, key: "tools", text: x.note})
 	if bin != "" {
 		s.xtSetPath(t, bin)
 		if extools.HasQuarantine && dest != "" && t.Kind == extools.KindProgram {

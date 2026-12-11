@@ -109,6 +109,7 @@ func (s *state) poll() {
 		s.applyAsk = false // only the outcome of the command asks
 	}
 	s.xtNoteStatus(st)
+	s.buildToast(st)
 	s.runtimePoll(st)
 	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
 		s.askTrustToBuild(errors.Is(st.Err, pzbuild.ErrNeedsTrustTRSE))

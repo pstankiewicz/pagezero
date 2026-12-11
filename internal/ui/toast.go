@@ -124,6 +124,9 @@ type toastUI struct {
 	focusReq bool
 	fsel     int
 	rect     image.Rectangle // the stack in the last frame
+	// rightW is the width of the panel at the right edge of the window
+	// (the tutorial), which the stack keeps clear of.
+	rightW int
 }
 
 // notify shows a toast and returns it.
@@ -424,7 +427,8 @@ func (s *state) layoutToasts(gtx layout.Context) {
 	}
 	win := gtx.Constraints.Max
 	margin := gtx.Dp(theme.Space3)
-	w := min(gtx.Dp(toastW), win.X-2*margin)
+	right := win.X - margin - u.rightW
+	w := min(gtx.Dp(toastW), right-margin)
 	if w < gtx.Dp(160) {
 		return
 	}
@@ -440,7 +444,7 @@ func (s *state) layoutToasts(gtx layout.Context) {
 	total += gap * (len(shown) - 1)
 	bottom := win.Y - gtx.Dp(statusBarDp) - margin
 	top := max(bottom-total, margin)
-	u.rect = image.Rect(win.X-margin-w, top, win.X-margin, bottom)
+	u.rect = image.Rect(right-w, top, right, bottom)
 
 	// The stack is one pointer area holding the cards' buttons, so the
 	// pointer over any part of it pauses the clocks.
@@ -557,7 +561,7 @@ func (s *state) drawToast(gtx layout.Context, t *toast, r image.Rectangle, pad i
 	}
 	side := gtx.Dp(22)
 	cr := image.Rect(r.Max.X-pad/2-side, r.Min.Y+pad/2, r.Max.X-pad/2, r.Min.Y+pad/2+side)
-	spec := btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("toast_close"), focused: *bi == fsel, tipAbove: true}
+	spec := btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("btn_close"), focused: *bi == fsel, tipAbove: true}
 	if s.btn(gtx, &t.cls, cr, spec) && !changed {
 		s.closeToast(t, true)
 		changed = true
