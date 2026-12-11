@@ -114,6 +114,11 @@ type toast struct {
 type toastUI struct {
 	list   []*toast // oldest first
 	nextID uint64
+	// inFrame is set while a frame builds toasts (toastFrame): the frame
+	// that is running shows them, so no new frame is asked for. A wake from
+	// the first frame made the window draw an extra frame at start-up and
+	// raised its peak memory by about 10 MB.
+	inFrame bool
 	area   hit
 	hover  bool // the pointer is over the stack
 	// The keyboard: focused says the stack has it, fsel the button in the
@@ -157,7 +162,7 @@ func (s *state) notify(n notice) *toast {
 	if over := len(u.list) - toastMaxKept; over > 0 {
 		u.list = append(u.list[:0], u.list[over:]...)
 	}
-	if s.wake != nil {
+	if s.wake != nil && !u.inFrame {
 		s.wake()
 	}
 	return t

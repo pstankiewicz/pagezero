@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -354,6 +355,40 @@ func TestDeterminateProgress(t *testing.T) {
 	x.busy = false
 	if len(h.s.tasks()) != 0 {
 		t.Fatal("tasks after the work")
+	}
+}
+
+// A toast made while a frame builds (the hint, a progress toast) is shown by
+// that frame: it must not ask for another one, which cost start-up memory.
+func TestToastFrameDoesNotWake(t *testing.T) {
+	h := quietHarness(t)
+	wakes := 0
+	h.s.wake = func() { wakes++ }
+	h.s.setGuide(true, false)
+	h.frame()
+	if h.s.toastByKey("hint") == nil {
+		t.Skip("no hint to show")
+	}
+	if wakes != 0 {
+		t.Fatalf("the frame that made the hint asked for %d new frames", wakes)
+	}
+	h.s.notify(notice{kind: toastInfo, text: "from outside a frame"})
+	if wakes != 1 {
+		t.Fatalf("a toast from outside a frame asked for %d frames, want 1", wakes)
+	}
+}
+
+// The UI font collection has Go Bold, so titles and headings are bold.
+func TestTextFacesHaveBold(t *testing.T) {
+	bold := 0
+	for _, f := range textFaces() {
+		// Go Bold reports itself as SemiBold; a Bold request resolves to it.
+		if f.Font.Weight > font.Normal && f.Font.Typeface == "Go" {
+			bold++
+		}
+	}
+	if bold != 1 {
+		t.Fatalf("%d Go Bold faces in the collection, want 1", bold)
 	}
 }
 
