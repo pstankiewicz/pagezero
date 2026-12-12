@@ -1,4 +1,4 @@
-//go:build !windows && !(darwin && !ios && cgo)
+//go:build !windows && !linux && !(darwin && !ios && cgo)
 
 package motion
 

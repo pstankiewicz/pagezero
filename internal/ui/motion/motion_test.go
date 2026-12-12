@@ -1,6 +1,7 @@
 package motion
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -120,5 +121,40 @@ func TestSpanSlides(t *testing.T) {
 	s.Reset()
 	if frame(t0.Add(Duration), func(gtx layout.Context) { a, b = s.At(gtx, 2, 5, 6) }) || a != 5 {
 		t.Fatal("after Reset it slides")
+	}
+}
+
+func TestParseGSettingsBool(t *testing.T) {
+	for _, c := range []struct {
+		in      string
+		val, ok bool
+	}{
+		{"true\n", true, true}, {" false \r\n", false, true}, {"", false, false},
+		{"'true'", false, false}, {"uint32 1", false, false}, {"TRUE", false, false},
+		{strings.Repeat("true ", 100), false, false},
+	} {
+		if v, ok := parseGSettingsBool(c.in); v != c.val || ok != c.ok {
+			t.Errorf("parseGSettingsBool(%q) = %v, %v; want %v, %v", c.in, v, ok, c.val, c.ok)
+		}
+	}
+}
+
+func TestIniAnimations(t *testing.T) {
+	for _, c := range []struct {
+		in     string
+		en, ok bool
+	}{
+		{"[Settings]\ngtk-enable-animations=false\n", false, true},
+		{"[Settings]\r\ngtk-enable-animations = true\r\n", true, true},
+		{"[Settings]\n# gtk-enable-animations=false\n", false, false},
+		{"[Settings]\ngtk-enable-animations=0\n", false, true},
+		{"[Settings]\ngtk-enable-animations=maybe\n", false, false},
+		{"[Settings]\ngtk-enable-animations=false\ngtk-enable-animations=true", true, true},
+		{"gtk-theme-name=Adwaita\n", false, false},
+		{"", false, false},
+	} {
+		if en, ok := iniAnimations([]byte(c.in)); en != c.en || ok != c.ok {
+			t.Errorf("iniAnimations(%q) = %v, %v; want %v, %v", c.in, en, ok, c.en, c.ok)
+		}
 	}
 }
