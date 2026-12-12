@@ -142,6 +142,8 @@ var sameInPolish = map[string]bool{
 	"git_tag_kind":                true,
 	"git_stash_kind":              true,
 	"git_btn_rebase":              true,
+	"git_btn_pull_merge":          true,
+	"git_btn_pull_rebase":         true,
 	"git_mod_ok":                  true,
 	"git_rebase_title":            true,
 	"git_rebase_yes":              true,
