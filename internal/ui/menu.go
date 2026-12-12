@@ -125,6 +125,8 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return false
 	}
 	switch c {
+	case ide.CmdFileNewDisk:
+		return hasProject
 	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate:
 		return hasProject || s.folderWithoutProject() // the latter offers to make pagezero.toml
 	case ide.CmdPrgExportListing:
@@ -325,7 +327,7 @@ func (s *state) initMenu() {
 	m.gen++
 	m.tops = []menuTop{
 		{s.tr.T("menu_file"), func() []menuItem {
-			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileOpen, ide.CmdFileOpenFolder, ide.CmdFilePrgToProject, ide.CmdFileCloseFolder),
+			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder, ide.CmdFilePrgToProject, ide.CmdFileCloseFolder),
 				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}}, sepItem,
 				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
 				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem,

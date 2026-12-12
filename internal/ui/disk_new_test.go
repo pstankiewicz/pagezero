@@ -1,0 +1,114 @@
+package ui
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"pagezero/internal/disk"
+	"pagezero/internal/ide"
+)
+
+const tomlOne = "[[targets]]\nsources = [\"main.asm\"]\nassembler = \"acme\"\n"
+
+func TestNewDiskImageCommand(t *testing.T) {
+	root := writeProject(t, map[string]string{"main.asm": "nop\n", "pagezero.toml": tomlOne})
+	h := newHarness(t, filepath.Join(root, "main.asm"), nil)
+	h.waitFor("file", func() bool { return h.s.doc.Path != "" })
+
+	// Enter makes a .d64; the name and the ID are asked after the path.
+	h.s.runCommand(ide.CmdFileNewDisk)
+	a := h.s.gfx.ask
+	if a == nil || len(a.buttons) != 3 {
+		t.Fatalf("no format question: %+v", a)
+	}
+	a.submit("disks/game")
+	h.s.gfx.ask.submit("MY GAME")
+	h.s.gfx.ask.submit("zx")
+	p := filepath.Join(root, "disks", "game.d64")
+	data, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := disk.Load(p, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := disk.ASCII(v.Title()); got != "MY GAME" {
+		t.Fatalf("disk name %q", got)
+	}
+	if d, _, _ := h.s.findDiskTab(p); d == nil {
+		t.Fatalf("not opened in the Disk tab; status %q", h.s.status)
+	}
+
+	// A taken name gets a number, and another format has its extension.
+	h.s.runCommand(ide.CmdFileNewDisk)
+	h.s.gfx.ask.ed.SetText("disks/game")
+	answer(t, h, "d81")
+	h.s.gfx.ask.submit("DISK")
+	h.s.gfx.ask.submit("01")
+	if _, err := os.Stat(filepath.Join(root, "disks", "game.d81")); err != nil {
+		t.Fatal(err)
+	}
+	h.s.runCommand(ide.CmdFileNewDisk)
+	h.s.gfx.ask.submit("disks/game.d64")
+	h.s.gfx.ask.submit("X")
+	h.s.gfx.ask.submit("00")
+	if _, err := os.Stat(filepath.Join(root, "disks", "game-2.d64")); err != nil {
+		t.Fatal(err)
+	}
+
+	// A bad name is refused and nothing is written.
+	h.s.runCommand(ide.CmdFileNewDisk)
+	h.s.gfx.ask.submit("disks/bad")
+	h.s.gfx.ask.submit(`A"B`)
+	if _, err := os.Stat(filepath.Join(root, "disks", "bad.d64")); err == nil {
+		t.Fatal("image written for a bad name")
+	}
+
+	// A path outside the project is refused.
+	h.s.runCommand(ide.CmdFileNewDisk)
+	h.s.gfx.ask.submit("../outside")
+	if _, err := os.Stat(filepath.Join(filepath.Dir(root), "outside.d64")); err == nil {
+		t.Fatal("image escaped the project")
+	}
+}
+
+func TestDiskRunEntryExtractsPRG(t *testing.T) {
+	root, files := diskFixture(t)
+	if err := os.WriteFile(filepath.Join(root, "pagezero.toml"), []byte(tomlOne), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, filepath.Join(root, "main.asm"), nil)
+	h.waitFor("file", func() bool { return h.s.doc.Path != "" })
+	if !h.s.openPath(filepath.Join(root, "game.d64")) {
+		t.Fatalf("not opened: %s", h.s.status)
+	}
+	d := h.s.disk.cur
+	d.sel = 1 // beta
+	h.s.diskRunEntry(d)
+	if h.s.disk.runDir == "" {
+		t.Fatalf("nothing extracted; status %q", h.s.status)
+	}
+	got, err := os.ReadFile(filepath.Join(h.s.disk.runDir, "run.prg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, files["beta"]) {
+		t.Fatalf("extracted %v", got)
+	}
+	first := h.s.disk.runDir
+	h.s.diskRunEntry(d)
+	if _, err := os.Stat(first); err == nil && first != h.s.disk.runDir {
+		t.Fatal("the folder of the previous run is left")
+	}
+	h.s.cleanRunDir()
+
+	// Nothing selected: a message, no extraction.
+	d.sel = -1
+	h.s.diskRunEntry(d)
+	if h.s.disk.runDir != "" || h.s.status != h.s.tr.T("disk_run_no_prg") {
+		t.Fatalf("status %q", h.s.status)
+	}
+}

@@ -27,6 +27,7 @@ func (s *state) registerShellCommands() {
 	d := &s.disp
 	d.On(ide.CmdFileNew, s.newUntitled)
 	d.On(ide.CmdFileNewProject, s.openNewProject)
+	d.On(ide.CmdFileNewDisk, s.askNewDisk)
 	d.On(ide.CmdFileOpen, s.dlgOpenFile)
 	d.On(ide.CmdFileOpenFolder, s.dlgOpenFolder)
 	d.On(ide.CmdFilePrgToProject, s.prgProjectStart)
