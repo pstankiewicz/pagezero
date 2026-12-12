@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
@@ -65,7 +66,7 @@ func packStep(ctx context.Context, p *project.Project, t *project.Target, lang p
 		return fmt.Errorf("build: %w", err)
 	}
 	dir := filepath.Dir(output)
-	tmp, err := os.CreateTemp(dir, ".pagezero-pack-*.prg")
+	tmp, err := fsutil.CreateTemp(dir, ".pagezero-pack-*.prg", output)
 	if err != nil {
 		return fmt.Errorf("build: %w", err)
 	}

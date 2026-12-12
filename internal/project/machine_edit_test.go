@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -144,5 +145,26 @@ func TestSetMachineRefuses(t *testing.T) {
 	}
 	if got := readToml(t, root); got != src {
 		t.Errorf("file changed: %q", got)
+	}
+}
+
+func TestSetMachineKeepsFileMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no permission bits")
+	}
+	root := writeToml(t, "name = \"g\"\nmachine = \"c64\"\n"+edTargets)
+	name := filepath.Join(root, FileName)
+	if err := os.Chmod(name, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetMachine(root, "vic20", ""); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o640 {
+		t.Fatalf("mode %v, want 0640", st.Mode().Perm())
 	}
 }
