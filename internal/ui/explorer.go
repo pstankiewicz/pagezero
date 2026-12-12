@@ -99,7 +99,6 @@ type projectTree struct {
 
 	tag      hit
 	focusReq bool
-	hasFocus bool // the tree had the keyboard at the last frame (F2 renames the file there)
 	bar      splitter
 	openBtn  hit
 
@@ -712,7 +711,6 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		key.Filter{Focus: &e.tag, Name: key.NameDeleteBackward, Required: key.ModShortcut},
 		key.FocusFilter{Target: &e.tag})
 	focused := gtx.Source.Focused(&e.tag)
-	e.hasFocus = focused
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {

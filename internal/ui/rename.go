@@ -29,9 +29,6 @@ type renameResult struct {
 // asks for the new name in the strip below the editor, shows how many uses in
 // how many files change, and applies the rename after a confirmation.
 func (s *state) askRename() {
-	if s.exp.hasFocus {
-		return // F2 in the tree renames the file
-	}
 	t := s.fgroup().cur()
 	if t == nil || t.od == nil {
 		return
@@ -209,28 +206,28 @@ func renameBuffer(ed *view.Editor, p *ide.RenamePlan, file string) int {
 
 // renameRefusal is the message for a refused rename.
 func (s *state) renameRefusal(err error, j *renameJob) string {
-	key := "rename_err_failed"
+	a := map[string]any{"Name": j.old, "New": j.newName, "Max": ide.MaxWordRefs}
 	switch {
 	case errors.Is(err, ide.ErrRenameLang):
-		key = "rename_err_lang"
+		return s.tr.T("rename_err_lang")
 	case errors.Is(err, ide.ErrRenameLocal):
-		key = "rename_err_local"
+		return s.tr.TF("rename_err_local", a)
 	case errors.Is(err, ide.ErrRenameScope):
-		key = "rename_err_scope"
+		return s.tr.TF("rename_err_scope", a)
 	case errors.Is(err, ide.ErrRenameUnknown):
-		key = "rename_err_unknown"
+		return s.tr.TF("rename_err_unknown", a)
 	case errors.Is(err, ide.ErrRenameAmbiguous):
-		key = "rename_err_ambiguous"
+		return s.tr.TF("rename_err_ambiguous", a)
 	case errors.Is(err, ide.ErrRenameBadName):
-		key = "rename_err_badname"
+		return s.tr.TF("rename_err_badname", a)
 	case errors.Is(err, ide.ErrRenameExists):
-		key = "rename_err_exists"
+		return s.tr.TF("rename_err_exists", a)
 	case errors.Is(err, ide.ErrRenameSame):
-		key = "rename_err_same"
+		return s.tr.T("rename_err_same")
 	case errors.Is(err, ide.ErrRenameTooMany):
-		key = "rename_err_toomany"
+		return s.tr.TF("rename_err_toomany", a)
 	case errors.Is(err, ide.ErrRenameQualified):
-		key = "rename_err_qualified"
+		return s.tr.TF("rename_err_qualified", a)
 	}
-	return s.tr.TF(key, map[string]any{"Name": j.old, "New": j.newName, "Max": ide.MaxWordRefs})
+	return s.tr.T("rename_err_failed")
 }

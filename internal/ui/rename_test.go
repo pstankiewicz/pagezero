@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/layout"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,12 +79,22 @@ func TestRenameSymbolRefusals(t *testing.T) {
 	}
 }
 
-func TestRenameInExplorerKeepsFileRename(t *testing.T) {
+func TestRenameKeyIsOnlyLiveInTheEditor(t *testing.T) {
 	h := renameUI(t)
-	h.at("util")
-	h.s.exp.hasFocus = true
-	h.s.askRename()
-	if h.s.renJob != nil || h.s.gfx.ask != nil {
-		t.Error("F2 in the tree started a symbol rename")
+	has := func(fs []event.Filter) bool {
+		for _, f := range fs {
+			if kf, ok := f.(key.Filter); ok && kf.Name == key.NameF2 && kf.Required == 0 {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(h.s.filters) || has(h.s.filtersNoRename) {
+		t.Fatalf("F2 in the filters: with %v, without %v", has(h.s.filters), has(h.s.filtersNoRename))
+	}
+	h.s.exp.focusReq = true
+	h.frame()
+	if h.s.renameKeyLive(layout.Context{Source: h.router.Source()}) {
+		t.Error("F2 belongs to the window while the tree has the keyboard")
 	}
 }

@@ -163,7 +163,9 @@ type state struct {
 
 	wake    func() // asks for a new frame; safe from any goroutine
 	filters []event.Filter
-	disp    ide.Dispatcher
+	// filtersNoRename is filters without the keys of Rename Symbol.
+	filtersNoRename []event.Filter
+	disp            ide.Dispatcher
 
 	// The project. wsCh delivers the result of ide.Discover, which runs off
 	// the UI goroutine; until then wsLoaded is false.
@@ -372,7 +374,7 @@ func newState(opts Options, wake func()) *state {
 			s.sess = sess
 		}
 	}
-	s.filters = s.keymap.Filters()
+	s.setFilters()
 	s.exp.init()
 	if w := s.sess.SidebarWidth; w > 0 {
 		s.exp.width = w
