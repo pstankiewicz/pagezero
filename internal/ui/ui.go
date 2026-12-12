@@ -456,6 +456,7 @@ func Run(w *app.Window, opts Options) error {
 		case app.DestroyEvent:
 			s.saveSession()
 			s.cleanRunDir()
+			s.cleanEncRunDir()
 			if smoke != nil {
 				r := s.smokeReport()
 				r.Closing = true

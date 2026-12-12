@@ -5,6 +5,7 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"os"
+	"pagezero/internal/ide"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -96,5 +97,42 @@ func TestRenameKeyIsOnlyLiveInTheEditor(t *testing.T) {
 	h.frame()
 	if h.s.renameKeyLive(layout.Context{Source: h.router.Source()}) {
 		t.Error("F2 belongs to the window while the tree has the keyboard")
+	}
+}
+
+// The confirmation lists the uses, with the name marked, and caps the list.
+func TestRenameConfirmListsUses(t *testing.T) {
+	h := renameUI(t)
+	h.at("util")
+	h.rename("helper")
+	m := h.s.modal
+	if m == nil || len(m.rows) != 2 {
+		t.Fatalf("modal %+v", m)
+	}
+	r := m.rows[0]
+	if r.prefix != "main.asm:2  " || r.text[r.hl[0]:r.hl[1]] != "util" {
+		t.Errorf("row %+v", r)
+	}
+	h.frame() // the list draws
+	m.top = 99
+	h.frame()
+	if m.top != 0 {
+		t.Errorf("top %d", m.top)
+	}
+	h.s.cancelModal()
+}
+
+func TestRenameRowsCapped(t *testing.T) {
+	h := renameUI(t)
+	p := &ide.RenamePlan{Old: "a", New: "b"}
+	for i := 0; i < 250; i++ {
+		p.Refs = append(p.Refs, ide.WordRef{File: "x.asm", Line: i, Text: "lda a"})
+	}
+	rows := h.s.renameRows(p)
+	if len(rows) != renamePreviewMax+1 || !strings.Contains(rows[renamePreviewMax].text, "50 more") {
+		t.Fatalf("%d rows, last %+v", len(rows), rows[len(rows)-1])
+	}
+	if wordIndex("lda alpha,a", "a") != 10 || wordIndex("xa", "a") != -1 {
+		t.Error("wordIndex")
 	}
 }

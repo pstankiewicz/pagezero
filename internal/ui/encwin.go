@@ -138,7 +138,16 @@ func (s *state) openEncyclopedia(query string) {
 
 func (s *state) closeEncyclopedia() {
 	s.enc.open = false
+	s.cleanEncRunDir()
 	s.refocus()
+}
+
+// cleanEncRunDir removes the temporary folder of the last Run step.
+func (s *state) cleanEncRunDir() {
+	if d := s.enc.runDir; d != "" {
+		_ = os.RemoveAll(d)
+		s.enc.runDir = ""
+	}
 }
 
 // refilter makes the list from the search text and the tag.

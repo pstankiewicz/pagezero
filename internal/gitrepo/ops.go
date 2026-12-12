@@ -223,7 +223,7 @@ func markDiverged(err error) error {
 func (c *Client) Push(ctx context.Context, branch string, hasUpstream bool) error {
 	if hasUpstream {
 		_, err := c.Run(ctx, RunOpts{Timeout: NetworkTimeout}, "push")
-		return err
+		return markPushBehind(err)
 	}
 	if branch == "" {
 		return &Error{Op: "push", Kind: KindUsage, Code: -1, Reason: "detached", Msg: "HEAD is not on a branch"}
@@ -245,6 +245,24 @@ func (c *Client) Push(ctx context.Context, branch string, hasUpstream bool) erro
 		}
 	}
 	_, err = c.Run(ctx, RunOpts{Timeout: NetworkTimeout}, "push", "--set-upstream", remote, branch)
+	return markPushBehind(err)
+}
+
+// markPushBehind tags a push the remote refused because it has commits the
+// branch lacks (non-fast-forward) with the reason "behind", so the window can
+// offer a pull. Other errors pass unchanged. A push is never forced.
+func markPushBehind(err error) error {
+	var ge *Error
+	if !errors.As(err, &ge) || ge.Kind != KindOther {
+		return err
+	}
+	m := strings.ToLower(ge.Msg)
+	if strings.Contains(m, "non-fast-forward") || strings.Contains(m, "fetch first") ||
+		strings.Contains(m, "tip of your current branch is behind") {
+		d := *ge
+		d.Reason = "behind"
+		return &d
+	}
 	return err
 }
 

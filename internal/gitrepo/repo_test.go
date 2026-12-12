@@ -771,5 +771,11 @@ func TestStageTrackedAndDivergedPull(t *testing.T) {
 	if !errors.As(err, &ge) || ge.Reason != "diverged" {
 		t.Fatalf("ff-only on diverged branches: %#v", err)
 	}
+	// A push of the diverged branch is refused with the reason "behind".
+	err = b.Push(ctx, "main", true)
+	if !errors.As(err, &ge) || ge.Reason != "behind" {
+		t.Fatalf("push of a branch that is behind: %#v", err)
+	}
 	must(t, b.Pull(ctx, PullMerge))
+	must(t, b.Push(ctx, "main", true))
 }

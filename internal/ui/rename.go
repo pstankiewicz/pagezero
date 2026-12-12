@@ -3,6 +3,8 @@ package ui
 import (
 	"errors"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
@@ -141,10 +143,54 @@ func (s *state) confirmRename(p *ide.RenamePlan) {
 			closed++
 		}
 	}
-	s.showModal(s.tr.T("rename_confirm_title"),
+	s.showModalList(s.tr.T("rename_confirm_title"),
 		s.tr.TF("rename_confirm", map[string]any{"Old": p.Old, "New": p.New, "Count": len(p.Refs), "Files": len(p.Files), "Closed": closed}),
+		s.renameRows(p),
 		modalBtn{label: s.tr.T("rename_btn"), act: func() { s.applyRename(p) }, def: true},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
+}
+
+// renamePreviewMax is how many uses the confirmation lists; the rest is
+// summed up in one line.
+const renamePreviewMax = 200
+
+// renameRows lists the uses a rename changes: file:line, then the line with
+// the old name marked. At most renamePreviewMax rows, then "and K more".
+func (s *state) renameRows(p *ide.RenamePlan) []modalRow {
+	n := min(len(p.Refs), renamePreviewMax)
+	rows := make([]modalRow, 0, n+1)
+	for _, r := range p.Refs[:n] {
+		row := modalRow{prefix: r.File + ":" + strconv.Itoa(r.Line+1) + "  ", text: r.Text}
+		if i := wordIndex(r.Text, p.Old); i >= 0 {
+			row.hl = [2]int{i, i + len(p.Old)}
+		}
+		rows = append(rows, row)
+	}
+	if more := len(p.Refs) - n; more > 0 {
+		rows = append(rows, modalRow{text: s.tr.TF("rename_more", map[string]any{"Count": more})})
+	}
+	return rows
+}
+
+// wordIndex is the byte index of the first whole-word use of name in line
+// (ASCII case folded: BASIC names ignore case), or -1. It is linear.
+func wordIndex(line, name string) int {
+	isw := func(c byte) bool {
+		return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	}
+	if name == "" {
+		return -1
+	}
+	for i := 0; i+len(name) <= len(line); i++ {
+		if !strings.EqualFold(line[i:i+len(name)], name) {
+			continue
+		}
+		if i > 0 && isw(line[i-1]) || i+len(name) < len(line) && isw(line[i+len(name)]) {
+			continue
+		}
+		return i
+	}
+	return -1
 }
 
 func (s *state) renameAbs(rel string) string {

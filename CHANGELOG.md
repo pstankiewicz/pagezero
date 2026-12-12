@@ -94,6 +94,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Tutorials show a `Choose folder...` link next to each title; it picks the
+  project folder with the folder window. Starting by a click on the row still
+  goes to `PageZero Projects` with no question.
+- Rename Symbol lists the uses before it applies (file, line and the text with
+  the name marked, scrollable, the first 200 and "and K more").
+- A push the remote refuses because the branch is behind says so and offers
+  `Merge` and `Rebase` (panel and toast); then push again. Never forced.
 - The command palette shows the category of each command in front of its title,
   dimmed (`View: Split Right`), and the category takes part in the search. A
   title that starts with its category already (`SID: Stop`) is not doubled.

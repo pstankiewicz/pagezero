@@ -98,3 +98,18 @@ func TestTutorialStartsInDefaultFolder(t *testing.T) {
 		t.Fatalf("second dir %q", s.tut.dir)
 	}
 }
+
+// The "Choose folder..." link asks for the folder even when a default exists.
+func TestTutorialChooseFolderUsesPicker(t *testing.T) {
+	fakeHome(t)
+	h := newHarness(t, "", nil)
+	s := h.s
+	in := firstTutorial(t, h)
+	dest := filepath.Join(t.TempDir(), "mine")
+	s.dlg.chooseFolder = func() (string, error) { return dest, nil }
+	s.chooseTutorialFolder(in)
+	h.waitFor("tutorial", func() bool { return s.tut.run != nil })
+	if s.tut.dir != dest {
+		t.Fatalf("dir %q, want %q", s.tut.dir, dest)
+	}
+}
