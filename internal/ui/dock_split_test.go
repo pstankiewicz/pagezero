@@ -1,0 +1,159 @@
+package ui
+
+import (
+	"image"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"gioui.org/f32"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+
+	"pagezero/internal/ide"
+)
+
+// barY is the y of the middle of the dock's splitter in the window.
+func (r *debugRig) barY() int {
+	return r.s.mainOrg.Y + r.size.Y - r.s.mainOrg.Y - 24 - r.s.dbg.dockHeight() - 2
+}
+
+func (r *debugRig) mouse(k pointer.Kind, x, y int) {
+	r.router.Queue(pointer.Event{Kind: k, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(float32(x), float32(y))})
+	r.frame()
+	r.frame()
+}
+
+func TestDockSplitterDragKeyboardAndReset(t *testing.T) {
+	r := newDockRig(t, image.Pt(1400, 900))
+	s, d := r.s, r.s.dbg
+	h0, rows0 := d.dockHeight(), d.rows()
+	if s.dockHeightDp != 0 || rows0 != dockRowsDefault {
+		t.Fatalf("default: %d dp, %d rows", s.dockHeightDp, rows0)
+	}
+	x, y := s.mainOrg.X+300, r.barY()
+	r.mouse(pointer.Move, x, y)
+	r.mouse(pointer.Press, x, y)
+	r.mouse(pointer.Move, x, y-60)
+	r.mouse(pointer.Move, x, y-60) // the bar has moved: the pointer is on it again
+	r.mouse(pointer.Release, x, y-60)
+	if got := d.dockHeight(); got < h0+40 || got > h0+80 {
+		t.Fatalf("dock %d px after a drag of 60 px, was %d", got, h0)
+	}
+	if d.rows() <= rows0 || s.dockHeightDp == 0 {
+		t.Errorf("rows %d (was %d), %d dp", d.rows(), rows0, s.dockHeightDp)
+	}
+
+	// It is remembered in the session.
+	s.sess = ide.NewSession()
+	s.cfg = &ide.UserConfig{Dir: filepath.Join(t.TempDir(), "cfg")}
+	s.saveSession()
+	if saved, err := ide.LoadSession(s.cfg.SessionPath()); err != nil || saved.DockHeight != s.dockHeightDp {
+		t.Fatalf("session %+v %v", saved, err)
+	}
+
+	// The keyboard: Up grows by a row, Down shrinks.
+	r.router.Queue(key.FocusEvent{Focus: true})
+	d.barFocus = true
+	h1 := d.dockHeight()
+	r.router.Source().Execute(key.FocusCmd{Tag: &d.barKey})
+	r.frame()
+	r.press(key.NameUpArrow, 0)
+	if got := d.dockHeight() - h1; got < d.rowH-2 || got > d.rowH+2 {
+		t.Errorf("Up changed the height by %d, a row is %d", got, d.rowH)
+	}
+
+	// The limits.
+	s.dockHeightDp = 100000
+	r.frame()
+	if got := d.dockHeight(); got > (r.size.Y-r.s.mainOrg.Y)*3/5+1 {
+		t.Errorf("dock %d px in a window of %d", got, r.size.Y)
+	}
+	s.dockHeightDp = 1
+	r.frame()
+	if d.rows() < minDockRows {
+		t.Errorf("%d rows", d.rows())
+	}
+
+	// A double click gives the default back.
+	s.dockHeightDp = 300
+	r.frame()
+	r.frame()
+	y = r.barY()
+	r.mouse(pointer.Press, x, y)
+	r.mouse(pointer.Release, x, y)
+	r.mouse(pointer.Press, x, y)
+	r.mouse(pointer.Release, x, y)
+	if s.dockHeightDp != 0 || d.dockHeight() != h0 {
+		t.Errorf("after a double click: %d dp, %d px (default %d)", s.dockHeightDp, d.dockHeight(), h0)
+	}
+}
+
+// A drag of the splitter ends in a quiet window: no frames are asked for.
+func TestDockSplitterNoIdleFramesAfterDrag(t *testing.T) {
+	r := newDockRig(t, image.Pt(1400, 900))
+	s := r.s
+	x, y := s.mainOrg.X+300, r.barY()
+	r.mouse(pointer.Move, x, y)
+	r.mouse(pointer.Press, x, y)
+	r.mouse(pointer.Move, x, y-40)
+	r.mouse(pointer.Release, x, y-40)
+	time.Sleep(10 * time.Millisecond)
+	for i := 0; i < 3; i++ {
+		r.frame()
+	}
+	if s.dockHeightDp == 0 {
+		t.Fatal("the drag did nothing")
+	}
+	if _, ok := r.router.WakeupTime(); ok && !s.liveOn() {
+		t.Fatal("a frame is due after the drag")
+	}
+}
+
+// The registers column collapses to a strip and comes back; the choice is
+// in the session.
+func TestDockRegistersColumnCollapses(t *testing.T) {
+	r := newDockRig(t, image.Pt(1600, 900))
+	s, d := r.s, r.s.dbg
+	if !d.regsShown {
+		t.Fatal("no registers column at 1600 px")
+	}
+	s.toggleRegsColumn()
+	r.frame()
+	r.frame()
+	if d.regsShown || !s.dockRegsHide {
+		t.Fatal("the column did not collapse")
+	}
+	// The strip brings it back.
+	var strip *zone
+	for i, z := range d.zones {
+		if z.r.Min.X == 0 && z.r.Dx() < 40 && z.r.Min.Y > d.groupH+d.panelH-1 {
+			strip = &d.zones[i]
+		}
+	}
+	if strip == nil {
+		t.Fatal("no strip to bring the column back")
+	}
+	s.cfg = &ide.UserConfig{Dir: filepath.Join(t.TempDir(), "cfg")}
+	s.sess = ide.NewSession()
+	s.saveSession()
+	if saved, err := ide.LoadSession(s.cfg.SessionPath()); err != nil || !saved.DockRegsHidden {
+		t.Fatalf("session %+v %v", saved, err)
+	}
+	strip.act()
+	r.frame()
+	r.frame()
+	if !d.regsShown || s.dockRegsHide {
+		t.Fatal("the column did not come back")
+	}
+	// A panel with no room for the column shows no strip either.
+	s.toggleRegsColumn()
+	s.selectTab(tabProfile)
+	r.frame()
+	r.frame()
+	for _, z := range d.zones {
+		if z.r.Min.X == 0 && z.r.Dx() < 40 && z.r.Min.Y > d.groupH+d.panelH-1 {
+			t.Error("a strip for the column on a wide panel")
+		}
+	}
+}
