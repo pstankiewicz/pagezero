@@ -207,3 +207,30 @@ func TestGitPanelDivergedPullConflictsSayWhatToDo(t *testing.T) {
 		h.gitReady(func() bool { return gp.st != nil && gp.st.Operation == "" && h.gitIdle() }, "the abort")
 	}
 }
+
+func TestGitPanelRejectedPushOffersMergeAndRebase(t *testing.T) {
+	for _, rebase := range []bool{false, true} {
+		prog := gitEnvUI(t)
+		root := divergedRepo(t, prog, false)
+		h, cfg := gitWindow(t, root)
+		s := h.s
+		h.showGit(cfg, root)
+		gp := &s.gp
+		s.gitPush()
+		h.gitReady(func() bool { return gp.noteBad && gp.st != nil && gp.st.Behind == 1 && h.gitIdle() }, "the refusal")
+		if !gp.diverged || !gp.showDiverged() || gp.note != s.tr.T("git_err_push_behind") {
+			t.Fatalf("diverged %v behind %v note %q", gp.diverged, gp.st != nil && gp.st.Behind > 0, gp.note)
+		}
+		if rebase {
+			s.gitPullRebase()
+		} else {
+			s.gitPullMerge()
+		}
+		h.gitReady(func() bool { return gp.st != nil && gp.st.Behind == 0 && gp.st.Ahead >= 1 && h.gitIdle() }, "the pull")
+		s.gitPush()
+		h.gitReady(func() bool { return gp.st != nil && gp.st.Ahead == 0 && h.gitIdle() }, "the push")
+		if gp.diverged || gp.noteBad {
+			t.Fatalf("diverged %v note %q", gp.diverged, gp.note)
+		}
+	}
+}

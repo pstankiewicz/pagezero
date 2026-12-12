@@ -391,6 +391,9 @@ func (s *state) gitErrText(err error) string {
 	if ge.Reason == "diverged" {
 		return s.tr.T("git_err_diverged")
 	}
+	if ge.Reason == "behind" {
+		return s.tr.T("git_err_push_behind")
+	}
 	if ge.Reason == "conflicts" {
 		return s.tr.TF("git_err_pull_conflicts", map[string]any{"Count": ge.Msg})
 	}
@@ -459,8 +462,13 @@ func (s *state) gitJob(name, ok string, net bool, fn func(ctx context.Context, c
 		if gen == gp.gen {
 			gp.dirty = true
 		}
-		if name == "pull" {
+		switch name {
+		case "pull":
 			gp.diverged = gitReason(err) == "diverged"
+		case "push":
+			// A push the remote refused as behind offers the same Merge and
+			// Rebase; the user then pushes again. Never forced.
+			gp.diverged = gitReason(err) == "behind"
 		}
 		if err != nil {
 			s.gitNote(s.gitErrText(err), !gitrepo.IsKind(err, gitrepo.KindCanceled))
@@ -812,7 +820,12 @@ func (s *state) gitPush() {
 	}
 	branch, up := st.Branch, st.Upstream != ""
 	s.gitJob("push", s.tr.T("git_ok_push"), true, func(ctx context.Context, c *gitrepo.Client) (any, error) {
-		return noValue(c.Push(ctx, branch, up))
+		err := c.Push(ctx, branch, up)
+		if gitReason(err) == "behind" {
+			// Learn how far behind the branch is, for the banner.
+			_ = c.Fetch(ctx)
+		}
+		return noValue(err)
 	}, nil)
 }
 

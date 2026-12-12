@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"image/color"
 	"pagezero/internal/ui/kit"
 
 	"gioui.org/font"
@@ -39,14 +40,34 @@ type modalState struct {
 	focus      bool
 	tag, scrim hit
 	hits       []*hit
+	// rows is an optional scrollable list under the message (the uses a
+	// rename changes); top is its first visible row.
+	rows   []modalRow
+	top    int
+	listAr hit
 }
+
+// modalRow is one line of a modal's list: a muted prefix, the text, and the
+// byte range of text to mark (hl[1] <= hl[0]: none).
+type modalRow struct {
+	prefix, text string
+	hl           [2]int
+}
+
+// modalListRows is how many rows of the list show at once.
+const modalListRows = 10
 
 // showModal opens a question. The box closes before a button's action runs,
 // so the action may open another.
 func (s *state) showModal(title, msg string, btns ...modalBtn) {
+	s.showModalList(title, msg, nil, btns...)
+}
+
+// showModalList is showModal with a scrollable list of rows under the message.
+func (s *state) showModalList(title, msg string, rows []modalRow, btns ...modalBtn) {
 	s.closeMenus()
 	s.pal.open = false
-	m := &modalState{title: title, msg: msg, btns: btns, focus: true, hover: -1}
+	m := &modalState{title: title, msg: msg, rows: rows, btns: btns, focus: true, hover: -1}
 	m.sel = modalDefault(btns)
 	for range btns {
 		m.hits = append(m.hits, new(hit))
@@ -162,7 +183,11 @@ func (s *state) layoutModal(gtx layout.Context) {
 	}
 
 	pad := gtx.Dp(16)
-	boxW := min(gtx.Dp(460), win.X-2*gtx.Dp(20))
+	wantW := unit.Dp(460)
+	if len(m.rows) > 0 {
+		wantW = 640
+	}
+	boxW := min(gtx.Dp(wantW), win.X-2*gtx.Dp(20))
 	innerW := boxW - 2*pad
 	titleSp, bodySp := unit.Sp(14), unit.Sp(13)
 
@@ -177,7 +202,13 @@ func (s *state) layoutModal(gtx layout.Context) {
 
 	titleH := s.textH(gtx, titleSp)
 	btnH, gap := gtx.Dp(28), gtx.Dp(12)
-	boxH := pad + titleH + gap + md.Size.Y + gap*2 + btnH + pad
+	rowH := s.textH(gtx, bodySp) + gtx.Dp(2)
+	listN := min(len(m.rows), modalListRows)
+	listH := 0
+	if listN > 0 {
+		listH = listN*rowH + gap
+	}
+	boxH := pad + titleH + gap + md.Size.Y + listH + gap*2 + btnH + pad
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/3, 0), (win.X+boxW)/2, max((win.Y-boxH)/3, 0)+boxH)
 	_ = areaS(gtx, &m.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(m.title)) // also takes the key focus
 	kit.Card(gtx.Ops, gtx, box)
@@ -187,6 +218,55 @@ func (s *state) layoutModal(gtx layout.Context) {
 		defer op.Offset(image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap)).Push(gtx.Ops).Pop()
 		msg.Layout(g)
 	}()
+
+	if listN > 0 {
+		m.top = min(max(m.top, 0), len(m.rows)-listN)
+		lr := image.Rect(box.Min.X+pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap, box.Max.X-pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap+listN*rowH)
+		fill(gtx, lr, tok().Base)
+		for _, ev := range area(gtx, &m.listAr, lr, pointer.Scroll, pointer.CursorDefault) {
+			if ev.Kind == pointer.Scroll {
+				switch {
+				case ev.Scroll.Y > 0:
+					m.top += 3
+				case ev.Scroll.Y < 0:
+					m.top -= 3
+				}
+			}
+		}
+		m.top = min(max(m.top, 0), len(m.rows)-listN)
+		for i := 0; i < listN; i++ {
+			r := m.rows[m.top+i]
+			x, y := lr.Min.X+gtx.Dp(4), lr.Min.Y+i*rowH
+			maxW := lr.Max.X - gtx.Dp(8) - x
+			seg := func(t string, c color.NRGBA, bold bool) {
+				if t == "" || maxW <= 0 {
+					return
+				}
+				w := s.textW(gtx, t, bodySp)
+				f := font.Font{Typeface: s.th.Face}
+				if bold {
+					f.Weight = font.Bold
+				}
+				s.drawRunFont(gtx, image.Pt(x, y), t, bodySp, c, maxW, f)
+				x += w
+				maxW -= w
+			}
+			seg(r.prefix, tok().TextSecondary, false)
+			if r.hl[1] > r.hl[0] && r.hl[1] <= len(r.text) {
+				seg(r.text[:r.hl[0]], tok().Text, false)
+				seg(r.text[r.hl[0]:r.hl[1]], tok().Accent, true)
+				seg(r.text[r.hl[1]:], tok().Text, false)
+			} else {
+				seg(r.text, tok().Text, false)
+			}
+		}
+		if len(m.rows) > listN {
+			track := lr.Dy()
+			bar := max(track*listN/len(m.rows), gtx.Dp(8))
+			by := lr.Min.Y + (track-bar)*m.top/max(len(m.rows)-listN, 1)
+			fill(gtx, image.Rect(lr.Max.X-gtx.Dp(3), by, lr.Max.X, by+bar), tok().TextSecondary)
+		}
+	}
 
 	// Buttons, right-aligned.
 	bw := make([]int, len(m.btns))

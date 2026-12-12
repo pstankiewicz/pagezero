@@ -1051,7 +1051,9 @@ off. Choosing
 one starts it at once, with no question: it makes a small project in the new
 subfolder `pagezero-tutorial-<id>` (with `-2`, `-3`, ... when that exists) of
 `PageZero Projects` in your home folder, opens it, and the status line shows
-the final path. Where the home folder is not known, the folder window (or a
+the final path. The small `Choose folder...` link at the right of each title in the list
+asks for another place with the folder window instead (an empty folder is used
+as it is, otherwise the subfolder is made in it). Where the home folder is not known, the folder window (or a
 text field, with a temporary folder suggested) asks where the project goes; an
 empty folder is then used as it is and in a folder that has files the tutorial
 makes the subfolder. It never writes into a folder that has files and never
@@ -2472,7 +2474,9 @@ The one exception is the menu bar on a Mac, which is the system's.
     and edit the name in the strip below the editor. PageZero checks the new name
     (letters, digits and underscores; not a mnemonic, register or keyword) and
     refuses a name that is already used in the program. It then says how many uses
-    in how many files change and asks to confirm. Files open in the editor change
+    in how many files change and asks to confirm, with a scrollable list of the
+    uses (file, line, and the line with the name marked; the first 200, then
+    "and K more"). Files open in the editor change
     as one undo step each and stay unsaved; the other files are written to disk
     (they cannot be undone, so use Git). A file that changed since the search is
     skipped and counted in the message. Names whose scope the index cannot tell
@@ -2949,7 +2953,10 @@ failure toast has them too); they run `git pull --no-rebase` and `git pull
 conflict, the Conflicts group lists them, and `Continue` or `Abort` finish
 the merge or rebase after you resolved the files and staged them. Push sends the
 current branch; a branch without an upstream is pushed to `origin` (or the
-only remote) and set to track it. A running network operation shows a
+only remote) and set to track it. When the remote refuses a push because it has
+commits your branch lacks, the message says so and the same `Merge` and
+`Rebase` buttons (and toast actions) appear; join the branches, then push
+again. PageZero never forces a push. A running network operation shows a
 `Cancel` button and stops by itself after two minutes.
 
 **Branches.** The list shows local branches, then remote ones. Enter or
