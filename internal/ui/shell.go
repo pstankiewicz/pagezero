@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -108,6 +109,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoBasicLine, s.askGoToBasicLine)
 	d.On(ide.CmdGoDefinition, s.langDefinition)
 	d.On(ide.CmdGoReferences, s.langReferences)
+	d.On(ide.CmdEditRename, s.askRename)
 	d.On(ide.CmdTabNext, func() { s.stepTab(1) })
 	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
 	d.On(ide.CmdHelpSymbol, s.helpSymbol)
@@ -216,7 +218,8 @@ func (s *state) openKeymapFile() {
 // reloadKeymap reads keymap.toml again (after it was saved).
 func (s *state) reloadKeymap() {
 	km, warn, err := ide.LoadKeymap(s.cfg.KeymapPath())
-	s.keymap, s.filters = km, km.Filters()
+	s.keymap = km
+	s.setFilters()
 	switch {
 	case err != nil:
 		s.status = s.tr.TF("keymap_error", map[string]any{"Err": err})
@@ -229,9 +232,43 @@ func (s *state) reloadKeymap() {
 
 // ---- keys ----
 
+// setFilters builds the key filters of the keymap, with and without the
+// keys of Rename Symbol.
+func (s *state) setFilters() {
+	s.filters = s.keymap.Filters()
+	s.filtersNoRename = s.filters
+	keys := s.keymap.Keys(ide.CmdEditRename)
+	if len(keys) == 0 {
+		return
+	}
+	out := make([]event.Filter, 0, len(s.filters))
+	for _, f := range s.filters {
+		kf, ok := f.(key.Filter)
+		skip := false
+		for _, b := range keys {
+			skip = skip || ok && kf.Name == b.Name && kf.Required == b.Modifiers
+		}
+		if !skip {
+			out = append(out, f)
+		}
+	}
+	s.filtersNoRename = out
+}
+
+// renameKeyLive says the keys of Rename Symbol (F2) are the window's: a code
+// editor has the keyboard. In the file tree, the hex and disk views and the
+// graphics editors the same key is their own (rename the file, the picture).
+func (s *state) renameKeyLive(gtx layout.Context) bool {
+	t := s.fgroup().cur()
+	return t != nil && t.od != nil && t.ed != nil && gtx.Source.Focused(t.ed)
+}
+
 // handleKeys runs the commands bound to keys, whoever has the focus.
 func (s *state) handleKeys(gtx layout.Context) {
 	fs := s.filters
+	if !s.renameKeyLive(gtx) {
+		fs = s.filtersNoRename
+	}
 	if runtime.GOOS != "darwin" {
 		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})

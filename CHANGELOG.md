@@ -17,6 +17,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   colours, `1` to `8` select a colour slot, `G` and `Shift+G` the grids, `+`,
   `-` and `0` zoom, `[` and `]` the previous and next sprite or character. The
   tooltips show the keys.
+- Rename Symbol (F2 in the editor, Shift+F6 in the JetBrains keymap; also in the
+  context menu, the Edit menu and the palette) renames a label, constant, macro
+  or function of assembly and C files across the whole program, skipping
+  comments and strings. It asks for the name in the strip below the editor,
+  refuses an invalid or already used name, shows how many uses in how many files
+  change, and applies open files as one undo step each. Local labels, names in
+  inner scopes and names defined more than once are refused with a reason.
 - The debug dock has a splitter: drag it to change the dock's height, double-click
   for the default, or focus it and use Up and Down. The panels use the rows they
   get. The height is remembered with the session.

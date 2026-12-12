@@ -247,7 +247,7 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.groupCount() >= 4
 	case ide.CmdTabNext, ide.CmdTabPrev:
 		return len(s.fgroup().tabs) > 1
-	case ide.CmdGoLine, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdHelpSymbol, ide.CmdEditContextMenu, ide.CmdQuickFix:
+	case ide.CmdGoLine, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdHelpSymbol, ide.CmdEditContextMenu, ide.CmdQuickFix, ide.CmdEditRename:
 		return code
 	case ide.CmdNextProblem, ide.CmdPrevProblem:
 		return s.probs.Len() > 0
@@ -340,7 +340,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev, ide.CmdEditFindInSelection,
 					ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindPreserveCase), sepItem,
 				cmds(ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles), sepItem,
-				cmds(ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditAutoNumber, ide.CmdEditVim), sepItem,
+				cmds(ide.CmdEditRename, ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditAutoNumber, ide.CmdEditVim), sepItem,
 				cmds(ide.CmdEditContextMenu, ide.CmdQuickFix))
 		}},
 		{s.tr.T("menu_selection"), func() []menuItem {

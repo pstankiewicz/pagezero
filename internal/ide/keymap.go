@@ -143,6 +143,7 @@ func vscodeBindings(mac bool) []Binding {
 		Binding{CmdTabNext, key.NameTab, ctrl, false},
 		Binding{CmdTabPrev, key.NameTab, ctrl | shift, false},
 		Binding{CmdEditFormat, "F", alt | shift, false},
+		Binding{CmdEditRename, key.NameF2, 0, false},
 		Binding{CmdEditFind, "F", mod, false},
 		Binding{CmdEditFindNext, key.NameF3, 0, false},
 		Binding{CmdEditFindPrev, key.NameF3, shift, false},
@@ -362,6 +363,7 @@ func jetbrainsBindings(mac bool) []Binding {
 		// Ctrl+Shift+Alt+L is AltGr+Shift+L (a capital L with a stroke), so
 		// Windows and Linux use VS Code's Alt+Shift+F.
 		{CmdEditFormat, formatKey(mac), formatMods(mac), false},
+		{CmdEditRename, key.NameF6, shift, false},
 		{CmdEditFind, "F", mod, false},
 		{CmdEditFindNext, key.NameF3, 0, false},
 		{CmdEditFindPrev, key.NameF3, shift, false},
