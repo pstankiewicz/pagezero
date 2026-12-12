@@ -15,6 +15,7 @@ import (
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
+	"pagezero/internal/ui/motion"
 )
 
 // The chrome of the editors: the bar of controls on top, the palette of
@@ -22,8 +23,9 @@ import (
 // the animation bar of the sprites. Controls are data (ctl) collected into
 // slices the editor keeps from frame to frame, their actions are plain
 // functions with an argument, and the numbers they show come from tables, so
-// laying the chrome out allocates nothing per frame. Nothing animates: a
-// hover redraws once, a tooltip asks for one frame when its wait ends.
+// laying the chrome out allocates nothing per frame. The hover fades in and
+// out (package motion, off with Reduce motion) and asks for frames only
+// while it runs; a tooltip asks for one frame when its wait ends.
 
 // ctlKind is the kind of a control.
 type ctlKind uint8
@@ -247,6 +249,23 @@ func (e *Editor) hovered(gtx layout.Context, id string, evs []pointer.Event) boo
 	return e.btnHover[id]
 }
 
+// fade is how far (0 to 1) the hover of the control with the id has faded in.
+// A control that was never hovered has no state and costs a map lookup.
+func (e *Editor) fade(gtx layout.Context, id string, hover bool) float32 {
+	v := e.hoverV[id]
+	if v == nil {
+		if !hover {
+			return 0
+		}
+		if e.hoverV == nil {
+			e.hoverV = map[string]*motion.Value{}
+		}
+		v = new(motion.Value)
+		e.hoverV[id] = v
+	}
+	return v.Animate(gtx, hover)
+}
+
 // press runs a control's action for the presses among the events.
 func (e *Editor) press(gtx layout.Context, c *ctl, evs []pointer.Event, arg int) {
 	for _, ev := range evs {
@@ -309,16 +328,17 @@ func (e *Editor) drawCtl(gtx layout.Context, th *material.Theme, r image.Rectang
 	}
 	evs, hover := e.hitArea(gtx, c.id, r)
 	e.press(gtx, c, evs, c.arg)
+	ht := e.fade(gtx, c.id, hover && !c.off)
 	switch c.kind {
 	case cSwatch:
-		e.drawSwatch(gtx, r, c, hover)
+		e.drawSwatch(gtx, r, c, ht)
 		e.tipFor(c.id, r, c)
 		return
 	case cSlot:
-		e.drawSlot(gtx, th, r, c, hover)
+		e.drawSlot(gtx, th, r, c, ht)
 		return
 	}
-	l := kit.Look{Variant: kit.Secondary, Size: kit.Small, Hover: hover, Disabled: c.off}
+	l := kit.Look{Variant: kit.Secondary, Size: kit.Small, Hover: hover, Disabled: c.off, Eased: true, HoverT: ht}
 	switch {
 	case c.tog:
 		l.Variant, l.On = kit.Toggle, c.on
@@ -364,7 +384,7 @@ func (e *Editor) drawIcon(gtx layout.Context, c *ctl, r image.Rectangle, col col
 // drawSwatch draws a C64 colour swatch: the colour itself (it never follows
 // the theme), a ring for the colour of the selected slot and a thin one for
 // the paper of a bitmap.
-func (e *Editor) drawSwatch(gtx layout.Context, r image.Rectangle, c *ctl, hover bool) {
+func (e *Editor) drawSwatch(gtx layout.Context, r image.Rectangle, c *ctl, ht float32) {
 	t := theme.Active()
 	rad := gtx.Dp(3)
 	kit.FillRRect(gtx.Ops, r, rad, t.Border)
@@ -375,15 +395,15 @@ func (e *Editor) drawSwatch(gtx layout.Context, r image.Rectangle, c *ctl, hover
 		kit.Ring(gtx.Ops, r.Inset(2), max(rad-2, 0), 1, kit.OnFill(e.rgb(c.colour)))
 	case c.ring == 2:
 		kit.Ring(gtx.Ops, r.Inset(2), max(rad-2, 0), 1, kit.OnFill(e.rgb(c.colour)))
-	case hover:
-		kit.Ring(gtx.Ops, r, rad, 1, t.TextSecondary)
+	case ht > 0:
+		kit.Ring(gtx.Ops, r, rad, 1, kit.Lerp(color.NRGBA{}, t.TextSecondary, ht))
 	}
 }
 
 // drawSlot draws a colour slot: a swatch of its colour, its name and, under
 // it, the colour's name and number. The selected slot is filled with the
 // selection colour.
-func (e *Editor) drawSlot(gtx layout.Context, th *material.Theme, r image.Rectangle, c *ctl, hover bool) {
+func (e *Editor) drawSlot(gtx layout.Context, th *material.Theme, r image.Rectangle, c *ctl, ht float32) {
 	t := theme.Active()
 	rad := gtx.Dp(theme.RadiusButton - 2)
 	switch {
@@ -391,8 +411,8 @@ func (e *Editor) drawSlot(gtx layout.Context, th *material.Theme, r image.Rectan
 		kit.FillRRect(gtx.Ops, r, rad, t.Border)
 		kit.FillRRect(gtx.Ops, r.Inset(1), max(rad-1, 0), t.Selection)
 		kit.FillRRect(gtx.Ops, image.Rect(r.Min.X, r.Min.Y+gtx.Dp(4), r.Min.X+gtx.Dp(3), r.Max.Y-gtx.Dp(4)), 1, t.Accent)
-	case hover:
-		kit.FillRRect(gtx.Ops, r, rad, t.Hover)
+	case ht > 0:
+		kit.FillRRect(gtx.Ops, r, rad, kit.Lerp(color.NRGBA{}, t.Hover, ht))
 	}
 	s := gtx.Dp(18)
 	sw := image.Rect(r.Min.X+gtx.Dp(8), r.Min.Y+(r.Dy()-s)/2, r.Min.X+gtx.Dp(8)+s, r.Min.Y+(r.Dy()-s)/2+s)
@@ -428,7 +448,8 @@ func (e *Editor) drawStep(gtx layout.Context, th *material.Theme, r image.Rectan
 		}
 		evs, hover := e.hitArea(gtx, id, p)
 		e.press(gtx, c, evs, d)
-		fg := kit.PaintButton(gtx.Ops, gtx, p.Inset(1), kit.Look{Variant: kit.Ghost, Size: kit.Small, Hover: hover, Disabled: c.off})
+		fg := kit.PaintButton(gtx.Ops, gtx, p.Inset(1), kit.Look{Variant: kit.Ghost, Size: kit.Small, Hover: hover, Disabled: c.off,
+			Eased: true, HoverT: e.fade(gtx, id, hover && !c.off)})
 		e.drawIcon(gtx, &ctl{icon: ic}, p, fg)
 	}
 	// The value: the wheel steps it.
@@ -479,7 +500,8 @@ func (e *Editor) drawSegs(gtx layout.Context, th *material.Theme, r image.Rectan
 		evs, hover := e.hitArea(gtx, cs[k].id, p)
 		e.press(gtx, &cs[k], evs, cs[k].arg)
 		e.segParts = append(e.segParts, p)
-		e.segLooks = append(e.segLooks, kit.Segment{Selected: cs[k].on, Hover: hover, Disabled: cs[k].off})
+		e.segLooks = append(e.segLooks, kit.Segment{Selected: cs[k].on, Hover: hover, Disabled: cs[k].off,
+			Eased: true, HoverT: e.fade(gtx, cs[k].id, hover && !cs[k].off)})
 	}
 	e.segFg = kit.PaintSegments(gtx.Ops, gtx, r, e.segParts, e.segLooks, e.segFg)
 	for k := i; k < j; k++ {
