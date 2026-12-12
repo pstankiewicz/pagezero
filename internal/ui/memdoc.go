@@ -423,7 +423,7 @@ func (s *state) memMenuItems(c *menuCtx) []menuItem {
 }
 
 func (s *state) navMenuItems(*menuCtx) []menuItem {
-	return cmds(ide.CmdGoDefinition, ide.CmdGoReferences)
+	return cmds(ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdEditRename)
 }
 
 func (s *state) editMenuItems(*menuCtx) []menuItem {

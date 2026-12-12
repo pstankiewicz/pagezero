@@ -307,6 +307,9 @@ const (
 	CmdEditPetsciiKeys   Command = "edit.petsciiKeys"
 	CmdEditPetsciiPicker Command = "edit.petsciiPicker"
 	CmdEditFormat        Command = "edit.format"
+	// CmdEditRename renames the symbol at the caret in all the files of the
+	// program (assembly and C).
+	CmdEditRename Command = "edit.rename"
 	// CmdEditVim turns the Vim mode on or off (the [editor] vim setting).
 	CmdEditVim Command = "edit.vim"
 	// CmdEditAutoNumber turns the automatic BASIC line numbers on or off
@@ -380,7 +383,7 @@ var AllCommands = []Command{
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl,
 	CmdThemeSystem, CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
-	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
+	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard, CmdSIDAddToProject,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
