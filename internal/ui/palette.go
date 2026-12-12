@@ -36,6 +36,7 @@ const (
 type palItem struct {
 	cmd      ide.Command
 	title    string // the command's title, or the file's path
+	cat      string // the dimmed category in front of a command's title
 	shortcut string
 	enabled  bool
 	line     int // a reference: the 0-based line and column it goes to
@@ -59,6 +60,8 @@ type palette struct {
 	hits   [palRows]*hit
 	idx    *ide.FileIndex
 	titles []string      // translated titles of the commands in cmds
+	cats   []string      // their categories shown in front ("" for none)
+	match  []string      // what the fuzzy search reads: category and title
 	cmds   []ide.Command // AllCommands and the commands of scripts
 	query  string        // the whole text
 	body   string        // the text after the prefix
@@ -428,7 +431,12 @@ func (s *state) layoutPalette(gtx layout.Context) {
 			nw := s.drawText(gtx, image.Pt(r.Min.X+pad, ty), name, palTextSp, c, r.Dx()-2*pad)
 			s.drawText(gtx, image.Pt(r.Min.X+pad+nw+gtx.Dp(8), ty), dir, tabTextSp, tok().TextSecondary, r.Dx()-2*pad-nw-gtx.Dp(8))
 		} else {
-			s.drawText(gtx, image.Pt(r.Min.X+pad, ty), it.title, palTextSp, c, r.Dx()-2*pad-sw-gtx.Dp(12))
+			tx, room := r.Min.X+pad, r.Dx()-2*pad-sw-gtx.Dp(12)
+			if it.cat != "" {
+				cw := s.drawText(gtx, image.Pt(tx, ty), it.cat+": ", palTextSp, tok().TextSecondary, room)
+				tx, room = tx+cw, room-cw
+			}
+			s.drawText(gtx, image.Pt(tx, ty), it.title, palTextSp, c, room)
 		}
 		y += rowH
 	}

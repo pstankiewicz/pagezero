@@ -85,14 +85,23 @@ func (s *state) palLoadCommands() {
 		return
 	}
 	p.cmdsReady = true
-	p.titles, p.cmds = p.titles[:0], p.cmds[:0]
-	for _, c := range ide.AllCommands {
-		p.titles = append(p.titles, s.cmdTitle(c))
+	p.titles, p.cmds, p.cats, p.match = p.titles[:0], p.cmds[:0], p.cats[:0], p.match[:0]
+	add := func(c ide.Command) {
+		title := s.cmdTitle(c)
+		cat := palCategory(s.cmdCategory(c), title)
+		p.titles = append(p.titles, title)
 		p.cmds = append(p.cmds, c)
+		p.cats = append(p.cats, cat)
+		if cat != "" {
+			title = cat + " " + title
+		}
+		p.match = append(p.match, title)
+	}
+	for _, c := range ide.AllCommands {
+		add(c)
 	}
 	for _, c := range s.scr.order {
-		p.titles = append(p.titles, s.cmdTitle(c))
-		p.cmds = append(p.cmds, c)
+		add(c)
 	}
 }
 
@@ -127,14 +136,14 @@ func (s *state) refilterCommands() {
 	s.palLoadCommands()
 	add := func(i int) {
 		c := p.cmds[i]
-		it := palItem{cmd: c, title: p.titles[i], shortcut: s.shortcut(c), enabled: s.cmdEnabled(c)}
-		if !it.enabled {
-			it.reason = s.cmdDisabledReason(c)
+		it := palItem{cmd: c, title: p.titles[i], cat: p.cats[i], shortcut: s.shortcut(c), enabled: true}
+		if on, _ := s.cmdState(c); !on {
+			it.enabled, it.reason = false, s.cmdDisabledReason(c)
 		}
 		p.items = append(p.items, it)
 	}
 	if p.body != "" {
-		for _, r := range ide.RankFuzzy(p.body, p.titles, palMax) {
+		for _, r := range ide.RankFuzzy(p.body, p.match, palMax) {
 			add(r.Index)
 		}
 		return
@@ -249,50 +258,26 @@ func (s *state) refilterAddr() {
 	p.items = append(p.items, palItem{title: s.tr.TF("palette_addr_row", map[string]any{"Text": cutText(text, 40)}), enabled: true, arg: text})
 }
 
-// cmdDisabledReason says why a command the menus grey out cannot run now. It
-// mirrors cmdEnabled by group; a command in no group gets the generic reason.
+// cmdDisabledReason says why a command cannot run now, from the one decision
+// cmdState makes. It is empty for a command that can run.
 func (s *state) cmdDisabledReason(c ide.Command) string {
-	why := func(k string) string {
-		switch k {
-		case "project":
-			return s.tr.T("palette_why_project")
-		case "session":
-			return s.tr.T("palette_why_session")
-		case "file":
-			return s.tr.T("palette_why_file")
-		case "gfx":
-			return s.tr.T("palette_why_gfx")
-		case "c64":
-			return s.tr.T("palette_why_c64")
-		}
-		return s.tr.T("palette_why_generic")
+	on, why := s.cmdState(c)
+	if on {
+		return ""
 	}
-	if c64OnlyCommand(c) && !s.machineProfile().IsC64() {
-		return why("c64")
+	switch why {
+	case whyProject:
+		return s.tr.T("palette_why_project")
+	case whySession:
+		return s.tr.T("palette_why_session")
+	case whyFile:
+		return s.tr.T("palette_why_file")
+	case whyGfx:
+		return s.tr.T("palette_why_gfx")
+	case whyC64:
+		return s.tr.T("palette_why_c64")
 	}
-	switch c {
-	case ide.CmdFileNewDisk, ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate, ide.CmdRestartProgram,
-		ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles, ide.CmdFileCloseFolder, ide.CmdProjectExport, ide.CmdProjectPortability, ide.CmdGoSymbol:
-		return why("project")
-	case ide.CmdStop, ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
-		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdDebugSwitchTarget, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI,
-		ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset, ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot,
-		ide.CmdCoverageStart, ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame,
-		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList, ide.CmdApplyChanges, ide.CmdApplyChangesJump,
-		ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdToggleDebugDock, ide.CmdVICClear, ide.CmdVICCopy, ide.CmdCoverageStop:
-		return why("session")
-	case ide.CmdToggleBreakpoint, ide.CmdToolLint, ide.CmdAsmTestRun,
-		ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll,
-		ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove, ide.CmdEditAddCaretBelow,
-		ide.CmdEditCollapseCarets, ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev,
-		ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewWordWrap,
-		ide.CmdGoLine, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdHelpSymbol, ide.CmdEditContextMenu, ide.CmdQuickFix,
-		ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileClose, ide.CmdFileCloseAll:
-		return why("file")
-	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG, ide.CmdGfxExportPointers, ide.CmdGfxExportC, ide.CmdGfxConvertFLI, ide.CmdGfxExportBins:
-		return why("gfx")
-	}
-	return why("generic")
+	return s.tr.T("palette_why_generic")
 }
 
 func isHexDigits(t string) bool {

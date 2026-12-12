@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"gioui.org/io/key"
@@ -183,7 +184,7 @@ func TestPaletteDisabledCommandsKeepAReason(t *testing.T) {
 	if r := s.cmdDisabledReason(ide.CmdBuild); r != s.tr.T("palette_why_project") {
 		t.Errorf("Build: %q", r)
 	}
-	if r := s.cmdDisabledReason(ide.CmdViewSplitRight); r != s.tr.T("palette_why_generic") {
+	if r := s.cmdDisabledReason(ide.CmdViewCloseGroup); r != s.tr.T("palette_why_generic") {
 		t.Errorf("generic: %q", r)
 	}
 	for _, it := range s.pal.items {
@@ -245,5 +246,63 @@ func TestPaletteFuzzyResultsCapped(t *testing.T) {
 	s.refilter()
 	if len(s.pal.items) > palMax {
 		t.Fatalf("%d results", len(s.pal.items))
+	}
+}
+
+func TestCmdStateAgreesWithEnabledAndGivesReasons(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	specific := map[ide.Command]string{
+		ide.CmdBuild: whyProject, ide.CmdStepOver: whySession, ide.CmdFileSave: whyFile,
+		ide.CmdGfxExportPNG: whyGfx, ide.CmdEditFind: whyFile, ide.CmdStop: whySession,
+	}
+	for _, c := range ide.AllCommands {
+		on, why := s.cmdState(c)
+		if on != s.cmdEnabled(c) {
+			t.Errorf("%s: cmdState %v, cmdEnabled %v", c, on, s.cmdEnabled(c))
+		}
+		r := s.cmdDisabledReason(c)
+		switch {
+		case on && (why != "" || r != ""):
+			t.Errorf("%s: enabled with reason %q / %q", c, why, r)
+		case !on && (why == "" || r == ""):
+			t.Errorf("%s: disabled without a reason", c)
+		}
+		if want, ok := specific[c]; ok && !on && why != want {
+			t.Errorf("%s: reason %q, want %q", c, why, want)
+		}
+	}
+}
+
+func TestPaletteShowsAndMatchesCategory(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	if got := s.cmdCategory(ide.CmdViewSplitRight); got != s.tr.T("menu_view") {
+		t.Fatalf("category: %q", got)
+	}
+	if palCategory("SID", "SID: Stop") != "" || palCategory("Debug", "Debug Panel: Memory") != "" {
+		t.Error("a category doubled")
+	}
+	if palCategory("View", "Split Right") != "View" {
+		t.Error("category dropped")
+	}
+	s.disp.Do(ide.CmdViewPalette)
+	s.pal.ed.SetText(">")
+	s.refilter()
+	s.pal.ed.SetText(">view split")
+	s.refilter()
+	var got palItem
+	for _, it := range s.pal.items {
+		if it.cmd == ide.CmdViewSplitRight {
+			got = it
+		}
+	}
+	if got.cmd == "" || got.cat != s.tr.T("menu_view") {
+		t.Fatalf("View Split Right not found by its category: %+v", s.pal.items)
+	}
+	for i, c := range s.pal.cmds {
+		if cat := s.pal.cats[i]; cat != "" && strings.EqualFold(s.pal.titles[i][:min(len(cat), len(s.pal.titles[i]))], cat) {
+			t.Errorf("%s: category %q doubles the title %q", c, cat, s.pal.titles[i])
+		}
 	}
 }

@@ -94,6 +94,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- The command palette shows the category of each command in front of its title,
+  dimmed (`View: Split Right`), and the category takes part in the search. A
+  title that starts with its category already (`SID: Stop`) is not doubled.
+  Menu texts do not change.
+- The reason a greyed command gives in the palette comes from the same
+  decision that greys it in the menus, so the two cannot drift apart.
 - Settings no longer lists the external programs a second time: one row opens
   the Tools window (only cl65, which the Tools window lacks, keeps its row).
 
