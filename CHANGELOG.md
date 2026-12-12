@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- `File > New Disk Image...` makes an empty formatted `.d64`, `.d71` or
+  `.d81` (name and ID asked) in the project and opens it in the Disk tab.
+- The Disk tab has `Run` (the selected PRG in VICE) and `Run disk` (autostart
+  the whole image), also in the entry context menu.
 - SID player and HVSC browser: `Add to project` copies the tune into `music/`,
   lists it and inserts the include and the player code at the caret in one
   step.

@@ -4560,6 +4560,13 @@ files = [{ path = "data/level1.prg", name = "level1" }]
 Every image is checked when it is read: links out of range, loops and
 cross-linked chains are reported as errors and never hang the program.
 
+**New disk image.** `File > New Disk Image...` (also in the command palette)
+makes an empty formatted image in the project and opens it in the disk tab.
+Type the path without an extension (`disks/game`; a taken name gets a number,
+the path stays inside the project) and press Enter for a `.d64`, or click
+`D64`, `D71` or `D81`. Then type the disk name (up to 16 characters) and the
+two-character disk ID. Tapes cannot be created this way.
+
 **Disk tab.** Opening a `.d64`, `.d71`, `.d81`, `.t64` or `.tap` (explorer,
 File > Open, quick open) shows it in a disk tab: the directory on the left,
 the BAM on the right (every sector coloured by the file that owns it; red is a
@@ -4574,6 +4581,11 @@ block used by no file; click a sector to select its file), and a toolbar.
   directory; Separator adds a line made of a closed `DEL` entry without blocks
   (dashes, a graphic line or a name of your own); Delete frees the blocks.
 - Disk name and ID change the header.
+- Run starts the selected closed PRG in VICE: the program is taken off the
+  image into a temporary folder and started like an exported program, so the
+  other files of the disk are not available to it. Run disk (also in the
+  context menu) autostarts the whole image, which loads its first program;
+  unsaved changes are saved first. Both need an open C64 project.
 - Every change is made in memory, can be undone and redone (Ctrl+Z,
   Ctrl+Shift+Z or the buttons), and is written by Save (Ctrl+S, Save All)
   through a temporary file and a rename. Closing a changed image asks first.
