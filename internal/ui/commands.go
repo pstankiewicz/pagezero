@@ -101,6 +101,9 @@ func (s *state) poll() {
 		if st.Errors > 0 && !s.panel.visible {
 			s.panel.visible = true
 		}
+		if st.Kind == ide.KindBuildFailed && st.Errors > 0 {
+			s.stepProblem(true) // the caret goes to the first error
+		}
 	}
 	s.status = s.describe(st)
 	s.statusPoll(st)

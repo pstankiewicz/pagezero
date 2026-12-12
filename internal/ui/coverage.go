@@ -192,6 +192,7 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	pp.cols(0, 0, col+1, status, c)
 	if rep == nil {
 		pp.text(0, d.rowH, r.Dx(), s.tr.T("cov_none"), tok().TextSecondary)
+		pp.text(0, 2*d.rowH, r.Dx(), s.tr.T("cov_resets"), tok().Changed)
 		return
 	}
 	pp.cols(0, 1, 0, s.tr.T("cov_head_file"), tok().Accent)

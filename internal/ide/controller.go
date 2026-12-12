@@ -474,10 +474,11 @@ type live struct {
 
 	// What was started, for Apply Changes and snapshots; the fields below are
 	// guarded by the controller's mutex.
-	job Job
-	res *build.Result
-	img *prgImage    // the program in memory; nil when it cannot be reloaded into
-	why ReloadReason // then why
+	job    Job
+	res    *build.Result
+	img    *prgImage    // the program in memory; nil when it cannot be reloaded into
+	why    ReloadReason // then why
+	inject bool         // the program is injected after a loader (Restart under the debugger)
 
 	// sig says how the emulator was started (see launchSig); a run reuses
 	// the emulator only when its own signature is the same. machine is the
@@ -1128,6 +1129,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	c.mu.Lock()
 	l.watch, l.job, l.res, l.img, l.why = watch, job, res, img, why
+	l.inject = loader != ""
 	c.mu.Unlock()
 	if job.Debug {
 		dbg, err := c.startDebug(ctx, sess, res, set, mach)

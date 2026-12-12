@@ -85,8 +85,10 @@ func (s *state) restartProgram() {
 		s.poll()
 	case errors.Is(err, ide.ErrBusy):
 		s.status = s.tr.T("status_build_busy")
-	default:
+	case errors.Is(err, ide.ErrNoSession):
 		s.startJob(jobRun)
+	default:
+		s.status = s.errText(err)
 	}
 }
 

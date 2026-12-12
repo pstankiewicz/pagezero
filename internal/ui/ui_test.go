@@ -152,14 +152,18 @@ func TestOpenProjectFolderBuildsAndShowsProblems(t *testing.T) {
 		t.Fatalf("panel visible=%v, %d problems", h.s.panel.visible, h.s.probs.Len())
 	}
 
-	// F8 goes to the first problem, Shift+F8 wraps to the last.
-	h.press(key.NameF8, 0)
+	// The failed build put the caret on the first problem; F8 goes on to the
+	// next one, Shift+F8 back (wrapping round).
 	if line, _ := h.s.ed.Caret(); line != 2 {
-		t.Fatalf("F8: caret on line %d, want 2 (0-based)", line)
+		t.Fatalf("after the build: caret on line %d, want 2 (0-based)", line)
+	}
+	h.press(key.NameF8, 0)
+	if line, _ := h.s.ed.Caret(); line != 3 {
+		t.Fatalf("F8: caret on line %d, want 3", line)
 	}
 	h.press(key.NameF8, key.ModShift)
-	if line, _ := h.s.ed.Caret(); line != 3 {
-		t.Fatalf("Shift+F8: caret on line %d, want 3", line)
+	if line, _ := h.s.ed.Caret(); line != 2 {
+		t.Fatalf("Shift+F8: caret on line %d, want 2", line)
 	}
 
 	// Ctrl+Shift+M hides and shows the panel.

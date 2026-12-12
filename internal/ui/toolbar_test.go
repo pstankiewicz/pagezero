@@ -439,7 +439,7 @@ func TestDebugMessageWithoutKeys(t *testing.T) {
 	r.startDebugging()
 	r.stopAt(1)
 	msg := r.s.describeDebug(r.s.dbgStatus)
-	if strings.Contains(msg, "continues") || strings.Contains(msg, "steps") || !strings.HasPrefix(msg, "Debugging: stopped (breakpoint) at $A7D8") {
+	if strings.Contains(msg, "continues") || strings.Contains(msg, "steps") || !strings.HasPrefix(msg, "Reason: breakpoint") {
 		t.Fatalf("message %q", msg)
 	}
 	if r.s.msgCovered(msg) {

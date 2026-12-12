@@ -423,8 +423,9 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
   VICE and saves the choice as `[emulator] sound` (default `true`), which
   is also what the next VICE starts with.
 - Build > Restart Program (also in the palette, no default key) resets the
-  machine and starts the last built program again, without a build. Without a
-  running VICE it does a normal Run.
+  machine and starts the last built program again, without a build. Under the
+  debugger the same debug session goes on (breakpoints and watches stay).
+  Without a running VICE it does a normal Run.
 - Build > Apply Changes to Running Program (Alt+F5, also in the palette)
   writes your edits into the program that runs, without a reset; see
   [Apply Changes to Running Program](#11-debugger) in the debugger section.
@@ -2207,7 +2208,9 @@ The one exception is the menu bar on a Mac, which is the system's.
     test. Next to it the counts of errors and warnings; a click opens the
     Problems panel (so does a click on Build failed).
   - In the middle the latest message (what was saved, why something was
-    refused, why the debugger stopped), unless the left part says the same.
+    refused, why the debugger stopped: "Reason: breakpoint src/main.asm:2",
+    with no address, which the left part has), unless the left part says the
+    same.
   - At the right the caret's line and column (a click opens Go to Line),
     the line endings, the language (and the Vim mode), the memory the last
     build fills (`$0801–$08A0 · 160 B`; a click shows the memory map) and the
@@ -2224,8 +2227,10 @@ The one exception is the menu bar on a Mac, which is the system's.
   icon by kind (information, success, warning, error), one line (wrapped when
   long), sometimes a detail, up to two buttons and a close button (x). What
   becomes a notification:
-  - a build with errors (**Show Problems**); it closes when a build succeeds.
-    A build that took longer than two seconds says it is done;
+  - a build with errors but no Problems panel to show them (**Show Problems**;
+    a failed build normally opens the panel and puts the caret on the first
+    error, and then no notification repeats it); it closes when a build
+    succeeds. A build that took longer than two seconds says it is done;
   - the emulator stopping unexpectedly, and a build that could not run
     (**Install or Locate...** when a tool is missing);
   - files an action wrote: graphics and tile exports, files exported from a
@@ -3336,7 +3341,7 @@ with what it is:
   every executed instruction, so the numbers are exact and cost the emulation
   nothing measurable (0.1% in a measurement on the development machine). It is
   started with the debug session, so the counts cover the whole run, until a
-  restart (`Reset counts` here, `Restart` in the Profiler tab: one shared
+  reset (`Reset counts` here, `Reset` in the Profiler tab: one shared
   profiler run). If the profiler was stopped, this layer starts it again when
   shown. Reads and writes cannot be counted exactly:
   VICE's `memmapshow` only keeps "ever accessed" flags, and Homebrew's x64sc
@@ -3538,13 +3543,14 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 
 - **Profiler:** VICE's profiler is started with the debug session (it costs
   the emulation nothing measurable), so let the program run, then `Stop Profiler
-  and Show Result` (or `Show Profile So Far`). `Start Profiler` while it counts
-  is a restart: it clears the counts, and the Heat map's exact layer with them
+  and Show Result` (or `Show Profile So Far`). `Start or Reset Profiler` (the
+  `Reset` button of the tab) while it counts is a reset: it clears the counts, and the Heat map's exact layer with them
   (one profiler run per session, read by both; the Heat map's `Reset counts`
   is the same action). VICE's own profiler counts every CPU
   cycle, so the result is exact (VICE 3.8 and later). The editor gutter gets a
   heat map, and the tab lists the hottest routines (click a heading to sort, a
-  row to open the source). `Copy Profile as CSV` copies the table. On a VICE
+  row to open the source). A colour scale (cold to hot) at the right of the
+  table's header shows what the editor's heat colours mean. `Copy Profile as CSV` copies the table. On a VICE
   without `prof` the profile is sampled from the CPU history and says
   "Sampled". Cycles that the VIC steals are not in the counts.
 - **Raster timeline:** `Capture Raster Timeline` stops the program briefly
@@ -3561,7 +3567,7 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 
 Which source lines ran during a debug session. `Debug > Start Code Coverage`
 restarts VICE's profiler (so the Profiler tab's counts and the Heat map's exact
-layer start again with it), let the program run through what you want to test,
+layer start again with it; the Coverage tab says so before you start), let the program run through what you want to test,
 then `Stop Code Coverage` reads every instruction that ran. The commands are
 also in the palette and the Coverage tab (buttons Start, Stop, Clear); they
 have no default key.

@@ -145,7 +145,7 @@ func TestDebugStopShowsLineAndPanelsReadOnlyWhenVisible(t *testing.T) {
 	if r.s.execDoc == nil || r.s.execDoc.ed.Exec != 2 {
 		t.Fatal("the stop line is not marked")
 	}
-	if !strings.Contains(r.s.status, "stopped (breakpoint) at $A7D8 a.bas:2") {
+	if !strings.Contains(r.s.status, "Reason: breakpoint a.bas:2") {
 		t.Fatalf("status %q", r.s.status)
 	}
 	// The call stack tab is the first: the stack is read, memory is not.
