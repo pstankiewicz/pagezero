@@ -183,7 +183,7 @@ func TestTargetSelectorPerProject(t *testing.T) {
 		}
 		return strings.Join(out, "|")
 	}
-	if got := labels(s.targetMenuItems()); got != "Run on|*VICE|Ultimate (network)|-|tools.window" {
+	if got := labels(s.targetMenuItems()); got != "Machine|-|Run on|*VICE|Ultimate (network)|-|tools.window" {
 		t.Fatalf("C64 menu %s", got)
 	}
 	for _, it := range s.targetMenuItems() {
@@ -201,7 +201,7 @@ func TestTargetSelectorPerProject(t *testing.T) {
 		"a.bas":         "10 print 1\n", "b.bas": "10 print 2\n",
 	}, "a.bas")
 	s = two.s
-	if got := labels(s.targetMenuItems()); !strings.HasPrefix(got, "Build target|*Automatic (from the open file)|game|intro|-|Run on|") {
+	if got := labels(s.targetMenuItems()); !strings.HasPrefix(got, "Build target|*Automatic (from the open file)|game|intro|-|Machine|-|Run on|") {
 		t.Fatalf("two targets: %s", got)
 	}
 	if s.buildTarget() != "game" {
@@ -216,19 +216,14 @@ func TestTargetSelectorPerProject(t *testing.T) {
 		t.Fatalf("chosen target %q", s.buildTarget())
 	}
 
-	// A VIC-20 project with one target has nothing to choose: the selector
-	// opens the Tools window.
+	// A VIC-20 project offers the machine and its expansion.
 	vic := projectWindow(t, map[string]string{"pagezero.toml": "machine = \"vic20\"\nexpansion = \"8k\"\n[[targets]]\nsources = [\"a.bas\"]\n", "a.bas": "10 print 1\n"}, "a.bas")
 	s = vic.s
 	if got := s.selectorText(selFull); got != "VIC-20 +8K · VICE" {
 		t.Fatalf("VIC-20 selector %q", got)
 	}
-	if s.targetMenuItems() != nil {
-		t.Fatal("a VIC-20 menu")
-	}
-	s.openTargetSelector(image.Pt(10, 10))
-	if !s.xt.open || s.menu.pop != nil {
-		t.Fatalf("the selector did not open the Tools window (menu %v)", s.menu.pop != nil)
+	if got := labels(s.targetMenuItems()); got != "Machine|RAM expansion|-|tools.window" {
+		t.Fatalf("VIC-20 menu %s", got)
 	}
 
 	x16 := projectWindow(t, map[string]string{"pagezero.toml": "machine = \"x16\"\n[[targets]]\nsources = [\"a.bas\"]\n", "a.bas": "10 print 1\n"}, "a.bas")
@@ -457,5 +452,95 @@ func TestStatusDebugToken(t *testing.T) {
 		if !theme.StatusDebugReadable(th, th.StatusDebug) {
 			t.Errorf("%s: text is not readable on the debug status bar", th.ID)
 		}
+	}
+}
+
+// The selector's machine menu: it shows the current machine and expansion,
+// writes a change into pagezero.toml (comments kept), reloads the project
+// and says which target Run builds.
+func TestSelectorChangesMachine(t *testing.T) {
+	const src = "# my project\nname = \"g\" # the name\nmachine = \"vic20\"\nexpansion = \"8k\"\n\n[[targets]]\nname = \"main\"\nsources = [\"a.bas\"]\n"
+	h := projectWindow(t, map[string]string{"pagezero.toml": src, "a.bas": "10 print 1\n"}, "a.bas")
+	s := h.s
+	sub := func(label string) []menuItem {
+		for _, it := range s.targetMenuItems() {
+			if it.label == label && it.sub != nil {
+				return it.sub()
+			}
+		}
+		t.Fatalf("no %q submenu", label)
+		return nil
+	}
+	checked := func(items []menuItem) string {
+		for _, it := range items {
+			if it.checked {
+				return it.label
+			}
+		}
+		return ""
+	}
+	if got := checked(sub("Machine")); got != "Commodore VIC-20" {
+		t.Fatalf("machine %q", got)
+	}
+	var ids []string
+	for _, it := range sub("Machine") {
+		ids = append(ids, it.label)
+	}
+	if len(ids) < 6 {
+		t.Fatalf("machines %v", ids)
+	}
+	if got := checked(sub("RAM expansion")); got != "+8k" {
+		t.Fatalf("expansion %q", got)
+	}
+	if tip, _ := s.selectorTip(); !strings.Contains(tip, "Run builds: main") {
+		t.Fatalf("tip %q", tip)
+	}
+	root := s.ws.Project.Root
+	read := func() string {
+		b, err := os.ReadFile(filepath.Join(root, "pagezero.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	for _, it := range sub("RAM expansion") {
+		if it.label == "+16k" {
+			it.act()
+		}
+	}
+	if got := read(); got != strings.Replace(src, `"8k"`, `"16k"`, 1) {
+		t.Fatalf("file:\n%s", got)
+	}
+	if s.ws.Project.Expansion != "16k" || s.selectorText(selFull) != "VIC-20 +16K · VICE" {
+		t.Fatalf("not reloaded: %q %q", s.ws.Project.Expansion, s.selectorText(selFull))
+	}
+
+	for _, it := range sub("Machine") {
+		if it.label == "Commodore 128" || strings.Contains(it.label, "128") {
+			it.act()
+		}
+	}
+	want := strings.Replace(strings.Replace(src, `"vic20"`, `"c128"`, 1), "expansion = \"8k\"\n", "", 1)
+	if got := read(); got != want {
+		t.Fatalf("file:\n%s\nwant:\n%s", got, want)
+	}
+	if s.ws.Project.Machine != "c128" || !strings.Contains(s.status, "next Run builds again") {
+		t.Fatalf("machine %q status %q", s.ws.Project.Machine, s.status)
+	}
+	for _, it := range s.targetMenuItems() {
+		if it.label == "RAM expansion" {
+			t.Fatal("expansion menu on a C128")
+		}
+	}
+
+	// Refused: a form the edit does not handle leaves the file alone.
+	bad := "machine = \"\"\"c128\"\"\"\n[[targets]]\nname = \"main\"\nsources = [\"a.bas\"]\n"
+	if err := os.WriteFile(filepath.Join(root, "pagezero.toml"), []byte(bad), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.setMachine("plus4", "")
+	if read() != bad || !strings.Contains(s.status, "by hand") {
+		t.Fatalf("refusal: %q", s.status)
 	}
 }
