@@ -59,23 +59,27 @@ func newDriveRig(t *testing.T, lang string) *driveRig {
 // stopComputer stops the computer on a line of src/main.asm.
 func (r *driveRig) stopComputer(line int) {
 	r.t.Helper()
+	gen := r.s.dbgStatus.Gen
 	r.drive.StopAt(0x0801+uint16(line), debugger.ReasonBreakpoint, "src/main.asm", line)
-	r.waitStopped()
+	r.waitStopped(gen)
 }
 
 // stopDrive stops drive 8 on a line of src/drive.asm while the computer is
 // on hostLine of src/main.asm.
 func (r *driveRig) stopDrive(line, hostLine int) {
 	r.t.Helper()
+	gen := r.s.dbgStatus.Gen
 	r.drive.StopInDrive(8, debugger.ReasonBreakpoint, debugger.Registers{PC: 0x0500 + uint16(line), A: 0x12, X: 3, SP: 0x45},
 		"src/drive.asm", line, 0x0801+uint16(hostLine), "src/main.asm", hostLine)
-	r.waitStopped()
+	r.waitStopped(gen)
 }
 
-func (r *driveRig) waitStopped() {
+// waitStopped waits for the stop that follows gen, the status generation
+// before it was provoked: the state of the previous stop must not satisfy it.
+func (r *driveRig) waitStopped(gen uint64) {
 	r.t.Helper()
 	r.waitFor("stop", func() bool {
-		return r.s.dbgStatus.Stopped() && r.s.dbg != nil && r.s.dbg.have && r.s.dbg.snap.Gen == r.s.dbgStatus.Gen
+		return r.s.dbgStatus.Gen > gen && r.s.dbgStatus.Stopped() && r.s.dbg != nil && r.s.dbg.have && r.s.dbg.snap.Gen == r.s.dbgStatus.Gen
 	})
 	r.frame()
 	r.frame()

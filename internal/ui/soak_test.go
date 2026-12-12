@@ -184,6 +184,7 @@ type soak struct {
 	*harness
 	cfg   *ide.UserConfig
 	idleG int
+	skip  int // warm-up cycles left out of the trend; 0: the default
 }
 
 // soakWindow opens a window with its own settings (the trusted folders are
@@ -271,7 +272,11 @@ func (w *soak) run(cycles int, what string, cycle func(i int)) {
 		}
 	}
 	w.t.Logf("%d cycles in %v", cycles, time.Since(start).Round(time.Millisecond))
-	series.Check(w.t, soakLimits(what))
+	lim := soakLimits(what)
+	if w.skip > 0 {
+		lim.SkipCycles = w.skip
+	}
+	series.Check(w.t, lim)
 }
 
 // gitInit makes a folder a git repository with one commit, when git is
@@ -353,6 +358,10 @@ func TestSoakProjectOpenEditClose(t *testing.T) {
 	gitInit(t, root)
 	empty := t.TempDir()
 	w := soakWindow(t)
+	// A 50-file project fills the caches (shaping, images, the git markers)
+	// in steps over the first five cycles or so, at moments that depend on
+	// timing; the trend and the growth are taken after them.
+	w.skip = 5
 	w.run(cycles, "project cycles", func(int) { w.projectCycle(root, empty, files) })
 }
 

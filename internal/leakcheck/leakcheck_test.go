@@ -93,3 +93,48 @@ func TestChildrenCountsAProcess(t *testing.T) {
 		t.Fatalf("%d children before any was started", n)
 	}
 }
+
+func TestTheilSen(t *testing.T) {
+	if got := TheilSen([]float64{0, 100, 200, 300, 400}); math.Abs(got-100) > 1e-9 {
+		t.Errorf("steady growth: %v", got)
+	}
+	// One outlier does not move it.
+	if got := TheilSen([]float64{0, 100, 5000, 300, 400}); math.Abs(got-100) > 1e-9 {
+		t.Errorf("outlier: %v", got)
+	}
+	if got := TheilSen([]float64{1}); got != 0 {
+		t.Errorf("one point: %v", got)
+	}
+}
+
+// A cache step early in the window is not a leak; a steady leak is, also when
+// it starts after the step.
+func TestSeriesCheckStepAndLeak(t *testing.T) {
+	lim := Limits{HeapGrowth: 1 << 20, HeapSlope: 50, SkipCycles: 2}
+	var step Series
+	for i := 0; i < 20; i++ {
+		h := uint64(10000)
+		if i >= 5 {
+			h += 3000
+		}
+		step = append(step, Sample{Heap: h})
+	}
+	f := &fakeTB{}
+	step.Check(f, lim)
+	if len(f.errs) != 0 {
+		t.Errorf("a settled step failed: %v", f.errs)
+	}
+	var leak Series
+	for i := 0; i < 20; i++ {
+		h := uint64(10000)
+		if i >= 5 {
+			h += uint64(i-5) * 100
+		}
+		leak = append(leak, Sample{Heap: h})
+	}
+	f = &fakeTB{}
+	leak.Check(f, lim)
+	if len(f.errs) == 0 {
+		t.Error("a leak of 100 B per cycle after a step passed")
+	}
+}

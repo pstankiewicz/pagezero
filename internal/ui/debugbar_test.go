@@ -199,7 +199,9 @@ func TestDriveStopFollowsTheProgram(t *testing.T) {
 	it, _ = barItem(r.s, "target10")
 	gen = r.s.dbgStatus.Gen
 	it.act()
-	r.waitFor("the switch back", func() bool { return r.s.dbgStatus.Gen != gen })
+	r.waitFor("the switch back", func() bool {
+		return r.s.dbgStatus.Gen != gen && r.s.dbg.have && r.s.dbg.snap.Gen == r.s.dbgStatus.Gen
+	})
 	r.frame()
 	if rel := r.s.relPath(r.s.cur); rel != "src/drive.asm" || r.s.cur.ed.Exec != 1 || main.ed.ExecHost != 4 {
 		t.Fatalf("after the switch back: %q %d host %d", rel, r.s.cur.ed.Exec, main.ed.ExecHost)

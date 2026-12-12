@@ -119,13 +119,16 @@ func TestAssembleSpeed(t *testing.T) {
 }
 
 // TestLinear checks that doubling the source does not more than about
-// double the time (no quadratic algorithm).
+// double the time (no quadratic algorithm). A loaded machine can stretch one
+// measurement, so each size takes the best of many runs and a failed ratio is
+// measured again: a quadratic algorithm fails every attempt (about 16x for 4x
+// the lines), a noisy neighbour does not.
 func TestLinear(t *testing.T) {
 	measure := func(d Dialect, n int) time.Duration {
 		src, _ := benchSource(t, d, n)
 		opt := Options{Dialect: d, Entry: "main.asm", Files: MapSource{"main.asm": src}}
 		best := time.Hour
-		for i := 0; i < 5; i++ {
+		for i := 0; i < 9; i++ {
 			start := time.Now()
 			if r := Assemble(opt); !r.OK() {
 				t.Fatal(diagText(r))
@@ -137,11 +140,18 @@ func TestLinear(t *testing.T) {
 		return best
 	}
 	for _, d := range []Dialect{ACME, Tass64} {
-		small, big := measure(d, 2000), measure(d, 8000)
-		t.Logf("%s: 2000 lines %v, 8000 lines %v", d, small, big)
-		// 4 times the lines: linear is 4x; allow 10x for noise
-		if big > 10*small+5*time.Millisecond*speedFactor {
-			t.Errorf("%s: 8000 lines take %v against %v for 2000: not linear", d, big, small)
+		const attempts = 4
+		for try := 1; ; try++ {
+			small, big := measure(d, 2000), measure(d, 8000)
+			t.Logf("%s: 2000 lines %v, 8000 lines %v (attempt %d)", d, small, big, try)
+			// 4 times the lines: linear is 4x; allow 10x for noise
+			if big <= 10*small+5*time.Millisecond*speedFactor {
+				break
+			}
+			if try == attempts {
+				t.Errorf("%s: 8000 lines take %v against %v for 2000: not linear", d, big, small)
+				break
+			}
 		}
 	}
 }

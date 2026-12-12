@@ -243,6 +243,26 @@ func Slope(ys []float64) float64 {
 	return (n*sxy - sx*sy) / d
 }
 
+// TheilSen is the median of the slopes between every pair of points of ys: a
+// trend that a few outliers or one step cannot move far. A steady growth of g
+// per cycle gives g.
+func TheilSen(ys []float64) float64 {
+	var sl []float64
+	for i := range ys {
+		for j := i + 1; j < len(ys); j++ {
+			sl = append(sl, (ys[j]-ys[i])/float64(j-i))
+		}
+	}
+	if len(sl) == 0 {
+		return 0
+	}
+	slices.Sort(sl)
+	if n := len(sl); n%2 == 0 {
+		return (sl[n/2-1] + sl[n/2]) / 2
+	}
+	return sl[len(sl)/2]
+}
+
 // Limits are the tolerances of a soak test.
 type Limits struct {
 	HeapGrowth  uint64  // the last cycle's heap may exceed the baseline by this much
@@ -258,8 +278,9 @@ type Limits struct {
 // baseline.
 type Series []Sample
 
-// Check fails t when the samples show a leak: the last cycle above the
-// baseline by more than the limits, or a growing trend.
+// Check fails t when the samples show a leak: the last cycle above the first
+// cycle after the warm-up (SkipCycles) by more than the limits, or a growing
+// trend over the later cycles.
 func (s Series) Check(t testing.TB, lim Limits) {
 	t.Helper()
 	if len(s) < 3 {
@@ -272,10 +293,20 @@ func (s Series) Check(t testing.TB, lim Limits) {
 		gor = append(gor, float64(x.Goroutines))
 		fds = append(fds, float64(x.FDs))
 	}
-	slope := Slope(heaps)
+	// The heap trend looks at the later half only and takes the median of
+	// the pairwise slopes: a cache that fills in cycle 4 of 20 (a step, not
+	// a leak) or one noisy sample on a loaded machine must not move it, while
+	// a steady leak shows the same slope in any window.
+	slope := TheilSen(heaps[len(heaps)/2:])
+	if len(heaps)-len(heaps)/2 < 3 {
+		slope = TheilSen(heaps[max(len(heaps)-3, 0):])
+	}
 	t.Logf("%s: baseline %v; last %v; heap trend %+.0f B/cycle; goroutine trend %+.2f/cycle; heap per cycle %s", lim.Description, base, last, slope, Slope(gor), heapList(s))
-	if last.Heap > base.Heap+lim.HeapGrowth {
-		t.Errorf("heap grew from %d to %d bytes over %d cycles (limit +%d)", base.Heap, last.Heap, len(s)-1, lim.HeapGrowth)
+	// Caches fill in the warm-up cycles, by a step that depends on timing:
+	// the growth is measured from the first cycle after them.
+	ref := min(lim.SkipCycles, len(s)-2)
+	if last.Heap > s[ref].Heap+lim.HeapGrowth {
+		t.Errorf("heap grew from %d to %d bytes over %d cycles (limit +%d)", s[ref].Heap, last.Heap, len(s)-1-ref, lim.HeapGrowth)
 	}
 	if slope > lim.HeapSlope {
 		t.Errorf("heap grows by %.0f bytes per cycle (limit %.0f): %v", slope, lim.HeapSlope, heapList(s))
