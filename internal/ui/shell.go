@@ -311,6 +311,14 @@ func (s *state) layoutShell(gtx layout.Context) {
 	} else {
 		clear(s.tbar.rects)
 	}
+	if s.viceBarShown() {
+		func() {
+			defer op.Offset(image.Pt(0, menuH)).Push(gtx.Ops).Pop()
+			g := gtx
+			g.Constraints = layout.Exact(image.Pt(win.X, gtx.Dp(toolbarDp)))
+			menuH += s.layoutViceBar(g)
+		}()
+	}
 	statusH := gtx.Dp(statusBarDp)
 	bodyH := max(win.Y-menuH-statusH, 0)
 

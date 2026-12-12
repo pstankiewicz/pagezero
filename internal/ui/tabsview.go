@@ -122,6 +122,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 	t := g.cur()
 	switch {
 	case t == nil:
+	case s.startScreenOn():
+		s.layoutStart(gtx)
 	case focused && s.gfx.imp != nil:
 		s.layoutImport(gtx)
 	case t.dt != nil:

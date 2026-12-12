@@ -126,7 +126,7 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	}
 	switch c {
 	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate:
-		return hasProject
+		return hasProject || s.folderWithoutProject() // the latter offers to make pagezero.toml
 	case ide.CmdPrgExportListing:
 		v := s.currentPRG()
 		return v != nil && len(v.info.Listings) > 0

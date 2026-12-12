@@ -16,6 +16,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   have "Follow system" (PageZero Light or Dark by the system's look; macOS,
   Windows and Linux/GNOME), and it is the default. A theme you chose stays.
 - The New Project dialog remembers the last template and folder.
+- A start screen replaces the empty editor when nothing is open: New
+  Project, Open Folder, Try an Example, Tutorial and the recent folders
+  (keyboard: Up, Down, Enter).
+- A missing VICE is found at start: a bar offers Install or Locate, and a
+  Run that waited for VICE starts again once it is set up.
+- Build and Run in a folder without `pagezero.toml` offer to create it
+  (one target for the main source file) instead of "Nothing to build".
 
 ### Changed
 
