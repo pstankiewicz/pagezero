@@ -15,7 +15,7 @@ import (
 )
 
 // Every row of the settings dialog has a translated label: a raw message ID
-// or tool ID such as vice_vic20 is never shown for the VICE rows.
+// is never shown.
 func TestSettingsRowLabelsTranslated(t *testing.T) {
 	for _, lang := range []string{"en", "pl"} {
 		tr, err := i18n.New(lang)
@@ -27,33 +27,15 @@ func TestSettingsRowLabelsTranslated(t *testing.T) {
 		for _, r := range s.setd.rows {
 			got := s.settingsLabel(r)
 			if got == "" || strings.HasPrefix(got, "settings_") || strings.HasPrefix(got, "vice_") || got == "vice" {
-				t.Errorf("%s: row %d/%q shows %q", lang, r.kind, r.id, got)
-			}
-		}
-		// Rows that name a program keep its own name, the VICE rows name the
-		// machine; the X16 and MEGA65 rows name x16emu and xmega65, which
-		// are not VICE.
-		for _, k := range settings.ToolKeys {
-			if k.ID == "vice_x16" || k.ID == "vice_mega65" {
-				if got := s.settingsLabel(setRow{kind: setTool, id: k.ID}); !strings.HasPrefix(got, "x16emu (") && !strings.HasPrefix(got, "xmega65 (") {
-					t.Errorf("%s: %s label %q", lang, k.ID, got)
-				}
-				continue
-			}
-			if strings.HasPrefix(k.ID, "vice") {
-				got := s.settingsLabel(setRow{kind: setTool, id: k.ID})
-				if !strings.HasPrefix(got, "VICE (") {
-					t.Errorf("%s: %s label %q", lang, k.ID, got)
-				}
+				t.Errorf("%s: row %d shows %q", lang, r.kind, got)
 			}
 		}
 	}
 }
 
 // The Tools window has the rows of the external programs; the settings
-// dialog lists none of them twice. It keeps a row that opens the window and
-// the one program the window has no row for, so every setting stays
-// reachable.
+// dialog lists none of them: it has only the row that opens the window, so
+// every program setting is reachable there.
 func TestSettingsToolRowsLiveInTheToolsWindow(t *testing.T) {
 	tr, err := i18n.New("en")
 	if err != nil {
@@ -66,9 +48,6 @@ func TestSettingsToolRowsLiveInTheToolsWindow(t *testing.T) {
 		if r.kind == setToolsLink {
 			link = i
 		}
-		if r.kind == setTool && !settingsOwnsTool(r.id) {
-			t.Errorf("row %q is also in the Tools window", r.id)
-		}
 	}
 	if link < 0 {
 		t.Fatal("no row opens the Tools window")
@@ -76,7 +55,7 @@ func TestSettingsToolRowsLiveInTheToolsWindow(t *testing.T) {
 	if len(s.setd.rows) > setVisible {
 		t.Errorf("%d rows: the dialog needs to scroll", len(s.setd.rows))
 	}
-	// Every program of the list is in the Tools window or has a row here.
+	// Every program of the list is in the Tools window (cl65 included).
 	inWindow := map[string]bool{}
 	for _, tl := range extools.All() {
 		inWindow[string(tl.Setting)] = true
@@ -91,8 +70,8 @@ func TestSettingsToolRowsLiveInTheToolsWindow(t *testing.T) {
 		case k.ID == "kickass_jar":
 			key = "tools.kickass_jar"
 		}
-		if !inWindow[key] && !settingsOwnsTool(k.ID) {
-			t.Errorf("%s (%s) is neither in the Tools window nor in the settings", k.ID, key)
+		if !inWindow[key] {
+			t.Errorf("%s (%s) has no row in the Tools window", k.ID, key)
 		}
 	}
 	// Choosing the row (or Enter on it) closes the dialog and opens the window.
@@ -110,9 +89,8 @@ func TestSettingsDialogWheelScrolls(t *testing.T) {
 	s := h.s
 	s.openSettings()
 	for i := 0; i < 10; i++ {
-		s.setd.rows = append(s.setd.rows, setRow{kind: setTool, id: "cl65"})
+		s.setd.rows = append(s.setd.rows, setRow{kind: setToolsLink})
 		s.setd.hits = append(s.setd.hits, new(hit))
-		s.setd.detect = append(s.setd.detect, new(hit))
 	}
 	h.frame()
 	h.frame()
