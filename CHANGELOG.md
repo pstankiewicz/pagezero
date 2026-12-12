@@ -20,7 +20,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   opening, and notifications sliding in and fading out. An idle window still
   draws no frames.
 - Settings > Reduce motion (`[ui] reduce_motion`: like the system, yes, no)
-  turns the transitions off; "like the system" follows macOS and Windows.
+  turns the transitions off; "like the system" follows macOS, Windows and
+  Linux (GNOME, GTK).
 - The graphics editors' buttons, tools, segmented controls, colour slots and
   swatches fade on hover too (off with Reduce motion; no frames when idle).
 - Debugger dock rows in the monospaced font end in an ellipsis at the panel
