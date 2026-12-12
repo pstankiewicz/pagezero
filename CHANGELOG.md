@@ -12,6 +12,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Graphics editors have keys without modifiers: `B L R O F S` pick the tools
+  (`Shift+R` and `Shift+O` the filled shapes), `H` and `V` flip, `X` swaps the
+  colours, `1` to `8` select a colour slot, `G` and `Shift+G` the grids, `+`,
+  `-` and `0` zoom, `[` and `]` the previous and next sprite or character. The
+  tooltips show the keys.
 - The debug dock has a splitter: drag it to change the dock's height, double-click
   for the default, or focus it and use Up and Down. The panels use the rows they
   get. The height is remembered with the session.

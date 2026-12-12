@@ -80,7 +80,7 @@ func (e *Editor) filters() []event.Filter {
 			fs = append(fs, key.Filter{Focus: e, Name: n, Optional: opt})
 		}
 	}
-	return fs
+	return e.plainFilters(fs)
 }
 
 // moveHJKL is h, j, k or l of the Vim mode: the character of the sheet, the
@@ -126,6 +126,10 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 		}
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
+			continue
+		}
+		if e.plainKey(ke) {
+			gtx.Execute(op.InvalidateCmd{})
 			continue
 		}
 		switch ke.Name {
