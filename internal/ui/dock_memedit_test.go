@@ -1,0 +1,169 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"gioui.org/io/key"
+
+	"pagezero/internal/debugger"
+)
+
+// memRig is a stopped session with the Memory tab showing $0800.
+func memRig(t *testing.T) *debugRig {
+	t.Helper()
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	r.s.dbg.memAddr = 0x0800
+	r.s.selectTab(tabMemory)
+	r.waitFor("memory", func() bool { return r.s.dbg.have && len(r.s.dbg.snap.Mem.Data) > 0 })
+	return r
+}
+
+func TestMemEditTwoNibblesWriteAndAdvance(t *testing.T) {
+	r := memRig(t)
+	r.s.memClick(0x0802, false)
+	r.frame() // takes the keyboard focus
+	r.typeText("e")
+	if r.fake.Count("WriteMemory") != 0 || !r.s.dbg.me.half {
+		t.Fatal("one nibble must wait for the second")
+	}
+	r.typeText("A")
+	waitFake(t, "WriteMemory", func() bool { return r.fake.Count("WriteMemory cpu 0802 ea") == 1 })
+	if r.s.dbg.me.addr != 0x0803 || r.s.dbg.me.half {
+		t.Fatalf("cursor %04x half %v", r.s.dbg.me.addr, r.s.dbg.me.half)
+	}
+	// Non-hex input does nothing and raises no error.
+	r.typeText("zq")
+	if r.s.dbg.me.half || r.s.dbg.note != "" || r.s.dbg.me.addr != 0x0803 {
+		t.Fatalf("invalid input changed the state: %+v note %q", r.s.dbg.me, r.s.dbg.note)
+	}
+	r.typeText("60")
+	waitFake(t, "second byte", func() bool { return r.fake.Count("WriteMemory cpu 0803 60") == 1 })
+}
+
+func TestMemEditEscapeRevertsHalfByteThenLeaves(t *testing.T) {
+	r := memRig(t)
+	r.s.memClick(0x0802, false)
+	r.frame()
+	r.typeText("9")
+	r.press(key.NameEscape, 0)
+	if !r.s.dbg.me.on || r.s.dbg.me.half {
+		t.Fatalf("first Escape: %+v", r.s.dbg.me)
+	}
+	r.typeText("1") // starts afresh: still one nibble, nothing written
+	r.press(key.NameEscape, 0)
+	r.press(key.NameEscape, 0)
+	if r.s.dbg.me.on {
+		t.Fatal("second Escape did not leave the editing")
+	}
+	if r.fake.Count("WriteMemory") != 0 {
+		t.Fatal("a reverted byte was written")
+	}
+}
+
+func TestMemEditEnterWritesHalfByteAndLeaves(t *testing.T) {
+	r := memRig(t)
+	r.s.memClick(0x0804, false)
+	r.frame()
+	r.typeText("5")
+	r.press(key.NameReturn, 0)
+	waitFake(t, "write", func() bool { return r.fake.Count("WriteMemory cpu 0804 05") == 1 })
+	if r.s.dbg.me.on {
+		t.Fatal("Enter did not leave")
+	}
+}
+
+func TestMemEditArrowsAndTab(t *testing.T) {
+	r := memRig(t)
+	r.s.memClick(0x0800, false)
+	r.frame()
+	r.press(key.NameDownArrow, 0)
+	r.press(key.NameRightArrow, 0)
+	if r.s.dbg.me.addr != 0x0811 {
+		t.Fatalf("addr %04x", r.s.dbg.me.addr)
+	}
+	r.press(key.NameTab, 0)
+	if !r.s.dbg.me.ascii {
+		t.Fatal("Tab did not switch to the PETSCII column")
+	}
+	// Moving past the end of the view scrolls it.
+	r.s.memMove(0x0800 + r.s.dbg.rows()*16)
+	if r.s.dbg.memAddr == 0x0800 {
+		t.Fatal("the view did not follow the cursor")
+	}
+	r.s.memMove(-5)
+	if r.s.dbg.me.addr != 0 {
+		t.Fatalf("addr %04x", r.s.dbg.me.addr)
+	}
+	r.s.memMove(0x20000)
+	if r.s.dbg.me.addr != 0xFFFF {
+		t.Fatalf("addr %04x", r.s.dbg.me.addr)
+	}
+}
+
+func TestMemEditPetsciiColumn(t *testing.T) {
+	r := memRig(t)
+	r.s.memClick(0x0810, true)
+	r.frame()
+	r.typeText("A")
+	waitFake(t, "write", func() bool { return r.fake.Count("WriteMemory cpu 0810 41") == 1 })
+	r.typeText("b") // the column draws capitals
+	waitFake(t, "write", func() bool { return r.fake.Count("WriteMemory cpu 0811 42") == 1 })
+	r.typeText("\x01") // not a character the column can show
+	if r.fake.Count("WriteMemory") != 2 || r.s.dbg.me.addr != 0x0812 {
+		t.Fatalf("writes %d addr %04x", r.fake.Count("WriteMemory"), r.s.dbg.me.addr)
+	}
+	if b, ok := petsciiFor('.'); !ok || b != 0x2E {
+		t.Fatalf("'.' is %02x %v", b, ok)
+	}
+}
+
+func TestMemEditReadOnlyWhileRunning(t *testing.T) {
+	r := memRig(t)
+	r.s.memClick(0x0802, false)
+	r.frame()
+	if err := r.fake.Continue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.waitFor("running", func() bool { return r.s.dbgStatus.State == debugger.Running })
+	r.typeText("ea")
+	if r.fake.Count("WriteMemory") != 0 {
+		t.Fatal("wrote while running")
+	}
+	if r.s.dbg.me.on || r.s.dbg.note != r.s.tr.T("dbg_mem_ro_running") {
+		t.Fatalf("on %v note %q", r.s.dbg.me.on, r.s.dbg.note)
+	}
+	r.s.memClick(0x0802, false)
+	if r.s.dbg.me.on || r.s.dbg.note != r.s.tr.T("dbg_mem_ro_running") {
+		t.Fatal("a click while running must only explain")
+	}
+}
+
+func TestMemEditFailedWriteIsReported(t *testing.T) {
+	r := memRig(t)
+	r.fake.Fail = errors.New("monitor gone")
+	r.s.memClick(0x0802, false)
+	r.frame()
+	r.typeText("ea")
+	r.waitFor("error shown", func() bool { return r.s.dbgStatus.Err != "" })
+	if got := r.s.dbgStatus.Err; got != "write $0802: monitor gone" {
+		t.Fatalf("status %q", got)
+	}
+	if r.s.dbgMessage() != r.s.dbgStatus.Err {
+		t.Fatal("the dock does not show the error")
+	}
+}
+
+func TestMemEditByteActionKeepsThePrompt(t *testing.T) {
+	r := memRig(t)
+	r.s.memClick(0x0802, false)
+	r.s.runDockAct(actMemBytes)
+	if !r.s.dbg.prompt.active {
+		t.Fatal("no prompt")
+	}
+	r.s.dbg.prompt.commit("ea 60")
+	waitFake(t, "write", func() bool { return r.fake.Count("WriteMemory cpu 0802 ea 60") == 1 })
+}

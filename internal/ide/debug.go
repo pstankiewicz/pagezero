@@ -497,13 +497,14 @@ func (d *Debug) SetRegister(name string, value uint16) {
 func (d *Debug) WriteMemory(addr uint16, data []byte) {
 	data = append([]byte(nil), data...)
 	d.do(func(ctx context.Context) error {
-		if err := d.sess.WriteMemory(ctx, debugger.BankCPU, addr, data); err != nil {
-			return err
-		}
+		err := d.sess.WriteMemory(ctx, debugger.BankCPU, addr, data)
 		d.mu.Lock()
-		d.gen++ // the panels read again
+		d.gen++ // the panels read again, also after a failure: they show what is there
 		d.mu.Unlock()
 		d.notify()
+		if err != nil {
+			return fmt.Errorf("write $%04X: %w", addr, err)
+		}
 		return nil
 	})
 }

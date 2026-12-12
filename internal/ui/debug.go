@@ -298,7 +298,15 @@ func (s *state) pollDebug() {
 		if ds.Stopped() {
 			d.note = ""
 			d.disAt = false // the disassembly follows PC again
-			s.showStop(ds.Stop)
+			if d.me.on && ds.Stop != nil && ds.Stop.Seq == d.stopSeq {
+				// The memory was edited in place at this stop: the editor
+				// keeps its place and the keyboard.
+			} else {
+				s.showStop(ds.Stop)
+				if ds.Stop != nil {
+					d.stopSeq = ds.Stop.Seq
+				}
+			}
 			s.refreshDebug()
 		} else {
 			d.have = d.have && d.liveSnap && s.liveTab()
