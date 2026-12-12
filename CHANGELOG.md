@@ -109,7 +109,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The reason a greyed command gives in the palette comes from the same
   decision that greys it in the menus, so the two cannot drift apart.
 - Settings no longer lists the external programs a second time: one row opens
-  the Tools window (only cl65, which the Tools window lacks, keeps its row).
+  the Tools window.
 
 - View > Appearance groups the theme, the language and the C64-style fonts.
 - New projects go into `PageZero Projects` in the home folder by default
