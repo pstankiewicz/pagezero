@@ -95,3 +95,15 @@ func wrapLines(text string, cols int) []string {
 	}
 	return out
 }
+
+// PrependHover puts lines before the help that shows for the same text; with
+// no help showing it shows them alone.
+func (e *Editor) PrependHover(h HoverInfo) {
+	cur := e.hov.info
+	if cur == nil || e.hov.ver != e.Buf.Version() || cur.End <= h.Start || h.End <= cur.Start || len(h.Lines) == 0 {
+		e.ShowHover(h)
+		return
+	}
+	lines := append(append([]HoverLine{}, h.Lines...), cur.Lines...)
+	e.ShowHover(HoverInfo{Start: min(h.Start, cur.Start), End: max(h.End, cur.End), Lines: lines})
+}

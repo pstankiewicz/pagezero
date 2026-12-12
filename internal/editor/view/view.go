@@ -190,6 +190,9 @@ type Editor struct {
 	// drawn dimmed after the end of the line ("" for none). It runs for the
 	// visible lines on every frame, so it must be cheap and must not block.
 	Inlay func(line int) string
+	// ExecNote is a short text drawn dimmed after the end of the Exec line
+	// (the registers at a stop), in place of its inlay hint; "" for none.
+	ExecNote string
 
 	// Squiggles, when set, appends the wavy underlines of a 0-based line to
 	// dst (diagnostics from a language server) and returns it.
@@ -898,8 +901,14 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			if len(e.sq) > 0 {
 				e.drawSquiggles(gtx, lo, hi, g.last, y, textW)
 			}
-			if g.last && e.Inlay != nil && !folded {
-				if hint := e.Inlay(ln); hint != "" {
+			if g.last && (e.Inlay != nil || e.ExecNote != "") && !folded {
+				hint := ""
+				if e.ExecNote != "" && ln+1 == e.Exec {
+					hint = e.ExecNote
+				} else if e.Inlay != nil {
+					hint = e.Inlay(ln)
+				}
+				if hint != "" {
 					x := float32(e.gutterW) + e.colX(e.colOf[len(e.line)]) + 2*float32(e.advance)/64
 					e.drawText(tgtx, label, hint, x, y, gutterMat)
 				}

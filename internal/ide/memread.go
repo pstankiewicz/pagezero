@@ -48,3 +48,31 @@ func (c *Controller) ReadMemory(addr uint16) (byte, error) {
 	}
 	return b[0], nil
 }
+
+// ReadBytes reads up to n bytes (at most 16) of the CPU's view of memory from
+// the stopped program of the debug session, for the values the editor shows
+// on hover. It blocks for one monitor call (callTimeout at most): call it
+// from a worker. A drive as the target, a running program and an address
+// past the end of memory are errors.
+func (d *Debug) ReadBytes(addr uint16, n int) ([]byte, error) {
+	n = min(n, 16, 0x10000-int(addr))
+	if n < 1 {
+		return nil, errors.New("ide: nothing to read")
+	}
+	if !d.Status().Stopped() {
+		return nil, ErrNoSession
+	}
+	if d.TargetUnit() != 0 {
+		return nil, ErrNoDriveDebug
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, addr, n)
+	if err != nil {
+		return nil, err
+	}
+	if len(mv.Data) < n {
+		return nil, errors.New("ide: short memory read")
+	}
+	return mv.Data[:n], nil
+}

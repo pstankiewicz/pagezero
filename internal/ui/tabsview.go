@@ -169,6 +169,10 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				s.openEditorMenu(g, od, t.ed, ev)
 			case view.GutterClick:
 				s.toggleBreakpoint(od, ev.Line+1)
+			case view.GutterContext:
+				if items := s.gutterMenu(od, ev.Line); len(items) > 0 {
+					s.openContext(items, g.orgPx.Add(image.Pt(0, g.bodyDy)).Add(ev.At))
+				}
 			case view.BulbClick:
 				s.openQuickFix(g, od, t.ed, ev.Line, -1, ev.At)
 			case view.EscapeEvent:
