@@ -386,7 +386,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 			children = append(children, layout.Rigid(s.layoutFindBar))
 		}
 		if s.dbg != nil && !s.dbg.hidden {
-			children = append(children, layout.Rigid(s.layoutDock))
+			children = append(children, layout.Rigid(s.layoutDockBar), layout.Rigid(s.layoutDock))
 		}
 		if s.sid.visible && !s.sid.zoom {
 			children = append(children, layout.Rigid(s.layoutSID))
@@ -527,6 +527,7 @@ func (s *state) saveSession() {
 	s.sess.SidebarHidden = !s.exp.visible
 	s.sess.ToolbarHidden = !s.tbar.visible
 	s.sess.SIDPanelHeight = s.sid.heightDp
+	s.sess.DockHeight, s.sess.DockRegsHidden = s.dockHeightDp, s.dockRegsHide
 	if root := s.exp.rootPath(); root != "" && s.wsLoaded {
 		s.sess.Last = root
 		s.sess.SetWorkspace(root, s.snapshot())

@@ -36,7 +36,7 @@ func (s *state) layoutHistory(pp *dockPainter, r image.Rectangle, snap *ide.Snap
 		d.top[tabHistory] = 0
 	}
 	pp.cols(0, 0, 0, s.tr.TF("dbg_history_head", map[string]any{"N": len(rows)}), tok().Accent)
-	visible := dockRows - 1
+	visible := d.rows() - 1
 	top := min(d.top[tabHistory], max(len(rows)-visible, 0))
 	d.top[tabHistory] = top
 	for i := 0; i < visible && top+i < len(rows); i++ {

@@ -1,6 +1,12 @@
 package ui
 
 import (
+	"image"
+
+	"gioui.org/f32"
+	"gioui.org/io/pointer"
+
+	"pagezero/internal/extools"
 	"strings"
 	"testing"
 
@@ -41,5 +47,81 @@ func TestSettingsRowLabelsTranslated(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The Tools window has the rows of the external programs; the settings
+// dialog lists none of them twice. It keeps a row that opens the window and
+// the one program the window has no row for, so every setting stays
+// reachable.
+func TestSettingsToolRowsLiveInTheToolsWindow(t *testing.T) {
+	tr, err := i18n.New("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newState(Options{Tr: tr}, func() {})
+	s.openSettings()
+	link := -1
+	for i, r := range s.setd.rows {
+		if r.kind == setToolsLink {
+			link = i
+		}
+		if r.kind == setTool && !settingsOwnsTool(r.id) {
+			t.Errorf("row %q is also in the Tools window", r.id)
+		}
+	}
+	if link < 0 {
+		t.Fatal("no row opens the Tools window")
+	}
+	if len(s.setd.rows) > setVisible {
+		t.Errorf("%d rows: the dialog needs to scroll", len(s.setd.rows))
+	}
+	// Every program of the list is in the Tools window or has a row here.
+	inWindow := map[string]bool{}
+	for _, tl := range extools.All() {
+		inWindow[string(tl.Setting)] = true
+	}
+	for _, k := range settings.ToolKeys {
+		key := "tools." + k.ID
+		switch {
+		case strings.HasPrefix(k.ID, "vice_"):
+			key = "vice." + strings.TrimPrefix(k.ID, "vice_")
+		case k.ID == "vice":
+			key = "vice.c64"
+		case k.ID == "kickass_jar":
+			key = "tools.kickass_jar"
+		}
+		if !inWindow[key] && !settingsOwnsTool(k.ID) {
+			t.Errorf("%s (%s) is neither in the Tools window nor in the settings", k.ID, key)
+		}
+	}
+	// Choosing the row (or Enter on it) closes the dialog and opens the window.
+	s.settingsSelect(link)
+	s.settingsSave()
+	if s.setd.open || !s.xt.open {
+		t.Errorf("settings open %v, tools open %v", s.setd.open, s.xt.open)
+	}
+}
+
+// The wheel scrolls the rows of the dialog when there are more than fit.
+func TestSettingsDialogWheelScrolls(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.size = image.Pt(1000, 700)
+	s := h.s
+	s.openSettings()
+	for i := 0; i < 10; i++ {
+		s.setd.rows = append(s.setd.rows, setRow{kind: setTool, id: "cl65"})
+		s.setd.hits = append(s.setd.hits, new(hit))
+		s.setd.detect = append(s.setd.detect, new(hit))
+	}
+	h.frame()
+	h.frame()
+	h.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(500, 150)})
+	h.frame()
+	h.router.Queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, Position: f32.Pt(500, 150), Scroll: f32.Pt(0, 80)})
+	h.frame()
+	h.frame()
+	if s.setd.top == 0 {
+		t.Fatal("the wheel did not scroll the settings")
 	}
 }

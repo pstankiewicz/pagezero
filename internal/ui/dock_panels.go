@@ -74,11 +74,11 @@ func (s *state) request() ide.Request {
 		r.Want |= ide.WantStack
 	case tabDisasm:
 		r.Want |= ide.WantDisasm
-		r.DisasmRows = dockRows
+		r.DisasmRows = d.rows()
 		r.DisasmAt, r.DisasmFrom = d.disAt, d.disAddr
 	case tabMemory:
 		r.Want |= ide.WantMemory
-		r.MemAddr, r.MemLen = d.memAddr, dockRows*16
+		r.MemAddr, r.MemLen = d.memAddr, d.rows()*16
 	case tabIO:
 		r.Want |= ide.WantIO
 	case tabScreen:
@@ -173,7 +173,7 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 	}
 	switch d.tab {
 	case tabRegs:
-		s.layoutRegisters(pp, r)
+		s.layoutRegisters(pp, r, false)
 	case tabStack:
 		s.layoutStack(pp, r, snap)
 	case tabDisasm:
@@ -254,9 +254,9 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		s.layoutEmpty(pp, r, icons.Layers, s.tr.T("dbg_stack_empty"), emptyBtn{})
 		return
 	}
-	top := min(d.top[tabStack], max(len(snap.Stack)-dockRows, 0))
+	top := min(d.top[tabStack], max(len(snap.Stack)-d.rows(), 0))
 	d.top[tabStack] = top
-	for i := 0; i < dockRows && top+i < len(snap.Stack); i++ {
+	for i := 0; i < d.rows() && top+i < len(snap.Stack); i++ {
 		row := snap.Stack[top+i]
 		f := row.Frame
 		txt := fmt.Sprintf("#%-2d $%04X", top+i, f.PC)
@@ -320,7 +320,7 @@ func (s *state) gotoDisasm(addr uint16) {
 func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
 	d := s.dbg
 	for i, in := range snap.Disasm {
-		if i >= dockRows {
+		if i >= d.rows() {
 			break
 		}
 		y := i * d.rowH
@@ -367,7 +367,7 @@ func (s *state) layoutMemory(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	if len(m.Data) == 0 {
 		return
 	}
-	for row := 0; row < dockRows && row*16 < len(m.Data); row++ {
+	for row := 0; row < d.rows() && row*16 < len(m.Data); row++ {
 		base := m.Addr + uint16(row*16)
 		y := row * d.rowH
 		hdr := fmt.Sprintf("$%04X", base)

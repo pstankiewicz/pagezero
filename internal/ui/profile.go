@@ -295,7 +295,7 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	}
 	s.profileLegend(pp, r.Dx())
 	rows := sortedHot(a.Hot, d.profSort, d.profDesc)
-	visible := dockRows - 2
+	visible := d.rows() - 2
 	top := min(d.top[tabProfile], max(len(rows)-visible, 0))
 	d.top[tabProfile] = top
 	for i := 0; i < visible && top+i < len(rows); i++ {
@@ -500,7 +500,7 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	} else {
 		pp.cols(0, 6, 0, s.tr.T("tl_head"), tok().Accent)
 	}
-	visible := dockRows - 7
+	visible := d.rows() - 7
 	top := min(d.top[tabTimeline], max(len(v.stats)-visible, 0))
 	d.top[tabTimeline] = top
 	for i := 0; i < visible && top+i < len(v.stats); i++ {

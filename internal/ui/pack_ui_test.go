@@ -121,10 +121,7 @@ func TestSettingsDialogDetectAndSave(t *testing.T) {
 	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
 	s := h.s
 	bin := t.TempDir()
-	exe := filepath.Join(bin, "acme")
-	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	exe := filepath.Join(bin, "cl65")
 	t.Setenv("PATH", bin)
 	defer settings.SetExtraDirs(func() []string { return nil })()
 	s.runCommand(ide.CmdSettingsOpen)
@@ -141,19 +138,22 @@ func TestSettingsDialogDetectAndSave(t *testing.T) {
 		t.Fatal(id)
 		return -1
 	}
-	s.settingsDetect(find("acme"))
-	if got := s.userSettings().Tools.Acme; got != exe {
-		t.Fatalf("detected %q, note %q", got, s.setd.note)
-	}
-	s.settingsDetect(find("dasm"))
+	s.settingsDetect(find("cl65"))
 	if !strings.Contains(s.setd.note, "not found") {
 		t.Errorf("note %q", s.setd.note)
 	}
-	s.settingsSelect(find("java"))
-	s.setd.ed.SetText("/opt/java/bin/java")
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.settingsDetect(find("cl65"))
+	if got := s.userSettings().Tools.Cl65; got != exe {
+		t.Fatalf("detected %q, note %q", got, s.setd.note)
+	}
+	s.settingsSelect(find("cl65"))
+	s.setd.ed.SetText("/opt/cc65/bin/cl65")
 	s.settingsSave()
-	if got := s.userSettings().Tools.Java; got != "/opt/java/bin/java" {
-		t.Errorf("java %q", got)
+	if got := s.userSettings().Tools.Cl65; got != "/opt/cc65/bin/cl65" {
+		t.Errorf("cl65 %q", got)
 	}
 	s.settingsToggle(3) // video (after language, theme and Reduce motion)
 	if !s.userSettings().Emulator.NTSC() {

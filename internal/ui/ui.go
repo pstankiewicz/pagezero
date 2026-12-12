@@ -134,9 +134,14 @@ type state struct {
 	tr *i18n.Localizer
 	// dockLast is the panel each group of the debug dock showed last; it
 	// outlives the docks and is kept in the session.
-	dockLast   [numGroups]dockTab
-	langPinned bool
-	langSig    fileSig // the settings file as last read for the language
+	dockLast [numGroups]dockTab
+	// dockHeightDp is the height the user gave the debug dock (0: the
+	// default); dockRegsHide says they collapsed its registers column. Both
+	// outlive the docks and are kept in the session.
+	dockHeightDp int
+	dockRegsHide bool
+	langPinned   bool
+	langSig      fileSig // the settings file as last read for the language
 	// motionMode is the Reduce motion setting (settings.MotionSystem,
 	// MotionReduce or MotionFull).
 	motionMode string
@@ -374,6 +379,7 @@ func newState(opts Options, wake func()) *state {
 	s.exp.visible = !s.sess.SidebarHidden
 	s.tbar.visible = !s.sess.ToolbarHidden
 	s.sid.heightDp = s.sess.SIDPanelHeight
+	s.dockHeightDp, s.dockRegsHide = s.sess.DockHeight, s.sess.DockRegsHidden
 	s.dlg.init()
 	s.pal.init()
 	s.initMenu()

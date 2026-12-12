@@ -198,7 +198,7 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	pp.cols(0, 1, 0, s.tr.T("cov_head_file"), tok().Accent)
 	pp.cols(0, 1, 50, s.tr.T("cov_head_pct"), tok().Accent)
 	pp.cols(0, 1, 59, s.tr.T("cov_head_lines"), tok().Accent)
-	visible := dockRows - 2
+	visible := d.rows() - 2
 	top := min(d.top[tabCoverage], max(len(rep.Files)-visible, 0))
 	d.top[tabCoverage] = top
 	for i := 0; i < visible && top+i < len(rep.Files); i++ {
