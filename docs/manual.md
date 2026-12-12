@@ -2336,7 +2336,10 @@ The one exception is the menu bar on a Mac, which is the system's.
   first) and imports one picture; the status bar names what was skipped.
 - **Palette:** one box with modes, picked by the first character you type.
   Nothing: project files (Ctrl/Cmd+P, `name:40` also goes to a line). `>`:
-  commands with their shortcuts (Ctrl/Cmd+Shift+P). `@`: symbols of the project
+  commands with their shortcuts (Ctrl/Cmd+Shift+P). Each command has its
+  category in front, dimmed (`View: Split Right`, `Debug: Step Over`), so
+  similar commands can be told apart; the category takes part in the search,
+  so `view split` finds it. A greyed command says why it cannot run. `@`: symbols of the project
   (Ctrl/Cmd+T; empty lists the symbols of the shown file, `@@` before the text
   keeps to that file). `:`: go to a line of the shown file (Go to Line key).
   `$`: go to an address (Go to Address key; bare digits are hex, `0xC000`,
