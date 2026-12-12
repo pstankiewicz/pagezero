@@ -45,6 +45,11 @@ func TestRealDiskEntryAutostart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A separator line first: VICE lists it like any entry.
+	sepName, _ := disk.FileName("----")
+	if _, err := im.AddSeparator(sepName); err != nil {
+		t.Fatal(err)
+	}
 	for i, n := range []string{"one", "two", "three"} {
 		name, _ := disk.FileName(n)
 		if _, err := im.AddFile(name, disk.PRG, markerPRG(11*(i+1))); err != nil {
@@ -73,7 +78,7 @@ func TestRealDiskEntryAutostart(t *testing.T) {
 	r.ctl = ctl
 	defer ctl.Shutdown()
 
-	for entry, want := range map[uint16]byte{0: 11, 1: 11, 2: 22, 3: 33} {
+	for entry, want := range map[uint16]byte{0: 11, 2: 11, 3: 22, 4: 33} {
 		if err := ctl.Start(Job{Project: r.proj, Target: "main", Program: img, ProgramEntry: entry}); err != nil {
 			t.Fatal(err)
 		}

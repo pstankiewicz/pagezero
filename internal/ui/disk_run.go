@@ -3,14 +3,17 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"pagezero/internal/disk"
 )
 
-// Run in the Disk tab. Both actions go through runProgram, the path that runs
-// an exported PRG: the whole image is autostarted by VICE (its first
-// program), the selected PRG is taken off the image into a temporary folder
-// and run alone.
+// Run in the Disk tab. Both actions go through runProgramEntry, the path that
+// runs a program: the whole image is autostarted by VICE (its first program),
+// and so is the image for the selected PRG, with that file chosen, so the
+// program can load the other files of the disk. Only a view VICE cannot start
+// a file of (a partition of a 1581, a tape image) falls back to taking the PRG
+// off the image into a temporary folder and running it alone.
 
 // diskRunDisk runs the image: unsaved changes are saved first, so the
 // emulator sees what the tab shows.
@@ -37,6 +40,14 @@ func (s *state) diskRunEntry(t *diskTab) {
 		s.status = s.tr.T("disk_run_no_prg")
 		return
 	}
+	if autostartable(t) {
+		if t.modified() && !s.saveDiskTab(t) {
+			return
+		}
+		// VICE numbers the directory entries from 1, separators included.
+		s.runProgramEntry(t.path, uint16(t.sel+1))
+		return
+	}
 	_, data, err := t.exportEntry(t.sel)
 	if err != nil {
 		s.diskFail(err)
@@ -55,6 +66,19 @@ func (s *state) diskRunEntry(t *diskTab) {
 		return
 	}
 	s.runProgram(p)
+}
+
+// autostartable says whether VICE can start a chosen file of the tab's image:
+// a disk image shown from its root, whose directory is what VICE counts.
+func autostartable(t *diskTab) bool {
+	if len(t.trail) > 0 {
+		return false
+	}
+	switch strings.ToLower(filepath.Ext(t.path)) {
+	case ".d64", ".d71", ".d81":
+		return true
+	}
+	return false
 }
 
 // diskRunnable says whether VICE can be started from here; the status bar

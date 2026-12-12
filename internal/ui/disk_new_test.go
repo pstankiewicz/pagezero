@@ -2,8 +2,10 @@ package ui
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"pagezero/internal/disk"
@@ -75,6 +77,8 @@ func TestNewDiskImageCommand(t *testing.T) {
 	}
 }
 
+// A view VICE cannot start a file of (here a partition is pretended) runs the
+// PRG alone, taken off the image.
 func TestDiskRunEntryExtractsPRG(t *testing.T) {
 	root, files := diskFixture(t)
 	if err := os.WriteFile(filepath.Join(root, "pagezero.toml"), []byte(tomlOne), 0o644); err != nil {
@@ -87,6 +91,7 @@ func TestDiskRunEntryExtractsPRG(t *testing.T) {
 	}
 	d := h.s.disk.cur
 	d.sel = 1 // beta
+	d.trail = []int{0}
 	h.s.diskRunEntry(d)
 	if h.s.disk.runDir == "" {
 		t.Fatalf("nothing extracted; status %q", h.s.status)
@@ -110,5 +115,44 @@ func TestDiskRunEntryExtractsPRG(t *testing.T) {
 	h.s.diskRunEntry(d)
 	if h.s.disk.runDir != "" || h.s.status != h.s.tr.T("disk_run_no_prg") {
 		t.Fatalf("status %q", h.s.status)
+	}
+}
+
+// Run on a PRG autostarts the image with that file chosen (VICE counts the
+// directory from 1), so the program can load the others; the image is
+// saved first.
+func TestDiskRunEntryAutostartsImageWithIndex(t *testing.T) {
+	root, _ := diskFixture(t)
+	if err := os.WriteFile(filepath.Join(root, "pagezero.toml"), []byte(tomlOne), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	deps, _ := fakeDeps(t, true)
+	type start struct {
+		path  string
+		entry uint16
+	}
+	var mu sync.Mutex
+	var got []start
+	deps.StartEntry = func(_ context.Context, _ ide.Session, path string, entry uint16) error {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, start{path, entry})
+		return nil
+	}
+	h := newHarness(t, filepath.Join(root, "main.asm"), deps)
+	h.waitFor("file", func() bool { return h.s.doc.Path != "" })
+	img := filepath.Join(root, "game.d64")
+	if !h.s.openPath(img) {
+		t.Fatalf("not opened: %s", h.s.status)
+	}
+	d := h.s.disk.cur
+	d.sel = 2 // gamma, the third file
+	h.s.diskRunEntry(d)
+	h.waitFor("autostart", func() bool { mu.Lock(); defer mu.Unlock(); return len(got) == 1 })
+	if got[0].path != img || got[0].entry != 3 {
+		t.Fatalf("autostart %+v", got[0])
+	}
+	if h.s.disk.runDir != "" {
+		t.Fatal("a PRG was extracted although VICE can start the image")
 	}
 }
