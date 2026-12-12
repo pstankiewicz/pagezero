@@ -604,11 +604,8 @@ at start", "Help on run errors" (whether the help panel opens when a program
 stops with a run time error, on by default) and a **Tools and emulators** row. That row (click it or press Enter) closes
 the dialog and opens the Tools window (`Tools > Tools and Emulators…`), where
 every external program is found, checked, installed or located; the dialog no
-longer lists them twice. The one program the Tools window has no row for,
-cl65, keeps its row here: select it, type the path in the field and press
-Enter or Save, or press **Detect**: PageZero looks for the program the way a
-build does (in PATH and in the usual install folders) and, if it finds it,
-saves the path and says which. The mouse wheel scrolls the rows when there are
+longer lists them twice. cl65 has its row in the Tools window too (Detect, Locate and
+install there, like the other cc65 programs). The mouse wheel scrolls the rows when there are
 more than fit. A row of
 language, video, warp or help changes with a click. Every change writes one line of
 the user settings file and leaves the rest of the file (comments too) as it
@@ -4696,11 +4693,13 @@ block used by no file; click a sector to select its file), and a toolbar.
   directory; Separator adds a line made of a closed `DEL` entry without blocks
   (dashes, a graphic line or a name of your own); Delete frees the blocks.
 - Disk name and ID change the header.
-- Run starts the selected closed PRG in VICE: the program is taken off the
-  image into a temporary folder and started like an exported program, so the
-  other files of the disk are not available to it. Run disk (also in the
-  context menu) autostarts the whole image, which loads its first program;
-  unsaved changes are saved first. Both need an open C64 project.
+- Run starts the selected closed PRG in VICE: the whole image is autostarted
+  with that file chosen, so the program can load the other files of the disk.
+  Run disk (also in the context menu) autostarts the image, which loads its
+  first program. Unsaved changes are saved first. Both need an open C64
+  project. Only where VICE cannot choose a file (a 1581 partition, a tape
+  image) is the PRG taken off the image into a temporary folder and run
+  alone, without the other files.
 - Every change is made in memory, can be undone and redone (Ctrl+Z,
   Ctrl+Shift+Z or the buttons), and is written by Save (Ctrl+S, Save All)
   through a temporary file and a rename. Closing a changed image asks first.

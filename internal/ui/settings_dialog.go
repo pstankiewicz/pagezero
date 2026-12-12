@@ -4,7 +4,6 @@ import (
 	"image"
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/kit"
-	"strings"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -19,15 +18,12 @@ import (
 )
 
 // The settings dialog (File > Settings): the language, the theme, the VICE
-// options and a row that opens the Tools window, where the external programs
-// are set up. It writes the user's settings file, one line at a time
-// (package settings), never a project. The one program the Tools window has
-// no row for (cl65) keeps its row here, with a Detect button that runs the
-// same search as a build does.
+// options and a row that opens the Tools window, where every external program
+// is set up (cl65 included). It writes the user's settings file, one line at
+// a time (package settings), never a project.
 
 const (
-	setTool = iota
-	setLang
+	setLang = iota
 	setTheme
 	setMotion
 	setVideo
@@ -39,7 +35,6 @@ const (
 
 type setRow struct {
 	kind int
-	id   string // the tool ID (settings.ToolKeys)
 }
 
 type settingsUI struct {
@@ -55,15 +50,9 @@ type settingsUI struct {
 	save     hit
 	close    hit
 	hits     []*hit // the rows
-	detect   []*hit // the Detect buttons
 }
 
 const setVisible = 12
-
-// settingsOwnsTool says whether the program has a row in the settings dialog:
-// the Tools window has the others (it finds, checks, installs and locates
-// them), so they are not listed twice.
-func settingsOwnsTool(id string) bool { return id == "cl65" }
 
 func (s *state) openSettings() {
 	st := &s.setd
@@ -72,14 +61,8 @@ func (s *state) openSettings() {
 	st.rows = nil
 	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setMotion}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp})
 	st.rows = append(st.rows, setRow{kind: setToolsLink})
-	for _, k := range settings.ToolKeys {
-		if settingsOwnsTool(k.ID) {
-			st.rows = append(st.rows, setRow{kind: setTool, id: k.ID})
-		}
-	}
 	for len(st.hits) < len(st.rows) {
 		st.hits = append(st.hits, new(hit))
-		st.detect = append(st.detect, new(hit))
 	}
 	st.ed.SingleLine, st.ed.Submit = true, true
 	st.open, st.focus, st.note = true, true, ""
@@ -98,9 +81,6 @@ func (s *state) settingsReload() {
 	st := &s.setd
 	st.set = s.userSettings()
 	st.ed.SetText("")
-	if st.sel < len(st.rows) && st.rows[st.sel].kind == setTool {
-		st.ed.SetText(st.set.Tool(st.rows[st.sel].id))
-	}
 }
 
 func (s *state) settingsSelect(i int) {
@@ -126,45 +106,13 @@ func (s *state) settingsErr(err error) {
 	s.setd.note = s.tr.TF("settings_failed", map[string]any{"Err": err})
 }
 
-// settingsSave writes the text of the field to the selected program row.
+// settingsSave acts on the selected row: Enter or Save on the link opens the
+// Tools window.
 func (s *state) settingsSave() {
 	st := &s.setd
 	if st.sel < len(st.rows) && st.rows[st.sel].kind == setToolsLink {
 		s.settingsOpenTools()
-		return
 	}
-	if s.cfg == nil || st.sel >= len(st.rows) || st.rows[st.sel].kind != setTool {
-		return
-	}
-	id := st.rows[st.sel].id
-	if err := settings.SetTool(s.cfg.SettingsPath(), id, strings.TrimSpace(st.ed.Text())); err != nil {
-		s.settingsErr(err)
-		return
-	}
-	st.note = s.tr.T("settings_saved")
-	st.set = s.userSettings()
-	s.reloadTrust()
-}
-
-// settingsDetect looks for the program of row i and, when found, saves it.
-func (s *state) settingsDetect(i int) {
-	st := &s.setd
-	if s.cfg == nil || i >= len(st.rows) || st.rows[i].kind != setTool {
-		return
-	}
-	st.sel = i
-	id := st.rows[i].id
-	p, err := settings.Detect(id)
-	if err != nil {
-		st.note = s.tr.TF("settings_not_found", map[string]any{"Name": id})
-		return
-	}
-	if err := settings.SetTool(s.cfg.SettingsPath(), id, p); err != nil {
-		s.settingsErr(err)
-		return
-	}
-	s.settingsReload()
-	st.note = s.tr.TF("settings_found", map[string]any{"Path": p})
 }
 
 // settingsToggle flips the language, the video standard or the warp option.
@@ -245,25 +193,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_error_help")
 	case setToolsLink:
 		return s.tr.T("settings_tools")
-	case setTool:
-		switch r.id {
-		case "vice":
-			return s.tr.T("settings_vice_c64")
-		case "vice_vic20":
-			return s.tr.T("settings_vice_vic20")
-		case "vice_plus4":
-			return s.tr.T("settings_vice_plus4")
-		case "vice_c128":
-			return s.tr.T("settings_vice_c128")
-		case "vice_x16":
-			return s.tr.T("settings_vice_x16")
-		case "vice_mega65":
-			return s.tr.T("settings_vice_mega65")
-		case "cl65":
-			return s.tr.T("settings_cl65")
-		}
 	}
-	return r.id
+	return ""
 }
 
 func (s *state) settingsValue(r setRow) string {
@@ -311,10 +242,7 @@ func (s *state) settingsValue(r setRow) string {
 	case setToolsLink:
 		return s.tr.T("settings_tools_value")
 	}
-	if v := st.set.Tool(r.id); v != "" {
-		return v
-	}
-	return s.tr.T("settings_from_path")
+	return ""
 }
 
 func (s *state) layoutSettings(gtx layout.Context) {
@@ -398,8 +326,6 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		labelW = max(labelW, s.textW(gtx, s.settingsLabel(r), bodySp)+gtx.Dp(4))
 	}
 	labelW = min(labelW, innerW*2/5)
-	detLabel := s.tr.T("settings_detect")
-	detW := s.textW(gtx, detLabel, bodySp) + 2*gtx.Dp(10)
 	for n := 0; n < rows; n++ {
 		i := st.top + n
 		if i >= len(st.rows) {
@@ -411,13 +337,6 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			kit.FillRRect(gtx.Ops, rr, gtx.Dp(4), tok().Selection)
 		}
 		right := box.Max.X - pad
-		if r.kind == setTool {
-			dr := image.Rect(right-detW, y+1, right, y+rowH-1)
-			if s.btn(gtx, s.btnFor(st.detect[i]), dr, btnSpec{label: detLabel, size: kit.Small, textSp: bodySp, tip: detLabel + " " + s.settingsLabel(r)}) {
-				s.settingsDetect(i)
-			}
-			right = dr.Min.X - gap
-		}
 		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press|pointer.Scroll, pointer.CursorPointer,
 			sem{role: roleButton, label: s.settingsLabel(r), desc: s.settingsValue(r), selected: i == st.sel}) {
 			if pe.Kind == pointer.Scroll {
@@ -425,9 +344,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			}
 			if pe.Kind == pointer.Press {
 				s.settingsSelect(i)
-				if r.kind != setTool {
-					s.settingsToggle(i)
-				}
+				s.settingsToggle(i)
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		}

@@ -101,6 +101,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   the name marked, scrollable, the first 200 and "and K more").
 - A push the remote refuses because the branch is behind says so and offers
   `Merge` and `Rebase` (panel and toast); then push again. Never forced.
+- Run on a PRG in the Disk tab autostarts the disk image with that file chosen
+  (the file number of VICE's monitor autostart, counted from 1), so the
+  program can load the other files of the disk. Only a 1581 partition or a
+  tape image still runs the extracted PRG alone.
+- cl65 has its row in the Tools window (Detect, Locate, install), so the
+  Settings dialog no longer has a program row: only the Tools and emulators
+  entry is left.
+
 - The command palette shows the category of each command in front of its title,
   dimmed (`View: Split Right`), and the category takes part in the search. A
   title that starts with its category already (`SID: Stop`) is not doubled.
@@ -108,7 +116,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The reason a greyed command gives in the palette comes from the same
   decision that greys it in the menus, so the two cannot drift apart.
 - Settings no longer lists the external programs a second time: one row opens
-  the Tools window (only cl65, which the Tools window lacks, keeps its row).
+  the Tools window.
 
 - View > Appearance groups the theme, the language and the C64-style fonts.
 - New projects go into `PageZero Projects` in the home folder by default

@@ -458,3 +458,23 @@ func TestErrIsSetWhenEventsClose(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestAutostartEntryOnTheWire(t *testing.T) {
+	got := make(chan request, 1)
+	addr := fakeServer(t, func(conn net.Conn) {
+		req, err := readRequest(conn)
+		if err != nil {
+			return
+		}
+		got <- req
+		conn.Write(response(uint8(req.cmd), 0, req.id, nil))
+	})
+	c := dial(t, addr)
+	if err := c.AutostartEntry(ctxTimeout(t, 5*time.Second), "g.d64", true, 0x0203); err != nil {
+		t.Fatal(err)
+	}
+	req := <-got
+	if req.cmd != CmdAutostart || string(req.body[4:]) != "g.d64" || req.body[0] != 1 || req.body[1] != 0x03 || req.body[2] != 0x02 {
+		t.Fatalf("body %q", req.body)
+	}
+}

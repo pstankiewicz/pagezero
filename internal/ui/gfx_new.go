@@ -134,7 +134,11 @@ func (s *state) gfxBinaryAction(path string) (toastAct, bool) {
 }
 
 // runProgram starts a finished PRG in the emulator.
-func (s *state) runProgram(prg string) {
+func (s *state) runProgram(prg string) { s.runProgramEntry(prg, 0) }
+
+// runProgramEntry is runProgram for a disk image with the number of the file
+// to start (VICE counts from 1; 0 starts the first file).
+func (s *state) runProgramEntry(prg string, entry uint16) {
 	p := s.ws.Project
 	if p == nil {
 		return
@@ -143,7 +147,7 @@ func (s *state) runProgram(prg string) {
 		s.status = s.tr.T("status_loading_project")
 		return
 	}
-	if err := s.ctl.Start(ide.Job{Project: p, Target: s.buildTarget(), Program: prg}); err != nil {
+	if err := s.ctl.Start(ide.Job{Project: p, Target: s.buildTarget(), Program: prg, ProgramEntry: entry}); err != nil {
 		if err == ide.ErrBusy {
 			s.status = s.tr.T("status_build_busy")
 		} else {

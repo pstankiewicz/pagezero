@@ -14,7 +14,6 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/portable"
 	"pagezero/internal/pzpack"
-	"pagezero/internal/settings"
 )
 
 func packRig(t *testing.T, files map[string]string) *harness {
@@ -120,40 +119,10 @@ func TestSettingsDialogDetectAndSave(t *testing.T) {
 	}
 	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
 	s := h.s
-	bin := t.TempDir()
-	exe := filepath.Join(bin, "cl65")
-	t.Setenv("PATH", bin)
-	defer settings.SetExtraDirs(func() []string { return nil })()
 	s.runCommand(ide.CmdSettingsOpen)
 	h.frame()
 	if !s.setd.open {
 		t.Fatal("not open")
-	}
-	find := func(id string) int {
-		for i, r := range s.setd.rows {
-			if r.id == id {
-				return i
-			}
-		}
-		t.Fatal(id)
-		return -1
-	}
-	s.settingsDetect(find("cl65"))
-	if !strings.Contains(s.setd.note, "not found") {
-		t.Errorf("note %q", s.setd.note)
-	}
-	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	s.settingsDetect(find("cl65"))
-	if got := s.userSettings().Tools.Cl65; got != exe {
-		t.Fatalf("detected %q, note %q", got, s.setd.note)
-	}
-	s.settingsSelect(find("cl65"))
-	s.setd.ed.SetText("/opt/cc65/bin/cl65")
-	s.settingsSave()
-	if got := s.userSettings().Tools.Cl65; got != "/opt/cc65/bin/cl65" {
-		t.Errorf("cl65 %q", got)
 	}
 	s.settingsToggle(3) // video (after language, theme and Reduce motion)
 	if !s.userSettings().Emulator.NTSC() {
