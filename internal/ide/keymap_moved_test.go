@@ -23,3 +23,24 @@ func TestDesktopKeysMoved(t *testing.T) {
 		t.Errorf("mac format %+v", ks)
 	}
 }
+
+func TestGitCommitStageAllPushHaveKeys(t *testing.T) {
+	want := map[Command]key.Name{CmdGitCommit: "C", CmdGitStageAll: "A", CmdGitPush: "P"}
+	for _, pc := range presetCases() {
+		wantMods := alt | shift
+		if pc.mac {
+			wantMods = cmd | alt
+		}
+		for c, k := range want {
+			found := false
+			for _, b := range pc.binds {
+				if b.Command == c && b.Name == k && b.Modifiers == wantMods {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("%s: %s has no %s", pc.name, c, FormatKey(k, wantMods, pc.mac))
+			}
+		}
+	}
+}

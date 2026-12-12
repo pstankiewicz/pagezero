@@ -12,6 +12,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Git: with nothing staged, `Commit` becomes `Commit All` and stages the
+  changes of the tracked files first. Unsaved open files of the repository are
+  saved before a commit, after one question (`Save and Commit` is the
+  default). `Git > Commit...`, `Stage All Changes` and `Push` have keys
+  (Alt+Shift+C, A, P; Cmd+Alt+C, A, P on a Mac).
+- Git: when a pull is refused because the branches diverged, the panel and the
+  toast offer `Merge` and `Rebase` (`git pull --no-rebase` and `--rebase`); a
+  stop on conflicts says so and points to `Continue` and `Abort`.
+
 - SID player and HVSC browser: `Add to project` copies the tune into `music/`,
   lists it and inserts the include and the player code at the caret in one
   step.
