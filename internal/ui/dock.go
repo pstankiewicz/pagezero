@@ -213,6 +213,7 @@ type dockPainter struct {
 	d    *debugUI
 	size unit.Sp
 	org  image.Point // the origin of the area being drawn, in dock coordinates
+	maxW int         // the width of the area being drawn; 0 means no limit
 }
 
 // at returns a painter for a sub-area of the dock whose top left is org.
@@ -222,8 +223,28 @@ func (p *dockPainter) at(org image.Point) *dockPainter {
 	return &q
 }
 
-// text draws s in the cell at (x, y) of width w pixels, clipped.
+// within returns a painter whose text stops at the right edge of an area w
+// pixels wide.
+func (p *dockPainter) within(w int) *dockPainter {
+	q := *p
+	q.maxW = w
+	return &q
+}
+
+// cellW is the width a cell at x of width w may use in an area maxW wide
+// (0 for no limit): text that does not fit ends in an ellipsis instead of
+// being cut off.
+func cellW(x, w, maxW int) int {
+	if maxW > 0 && x+w > maxW {
+		return maxW - x
+	}
+	return w
+}
+
+// text draws s in the cell at (x, y) of width w pixels, clipped; a text wider
+// than the cell, or than the area, ends in an ellipsis.
 func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
+	w = cellW(x, w, p.maxW)
 	if w <= 0 || s == "" {
 		return
 	}
@@ -233,6 +254,7 @@ func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 	lb := material.Label(p.th, p.size, s)
 	lb.Color, lb.MaxLines = c, 1
 	lb.Font = view.MonoFont
+	lb.Truncator = "…"
 	g := p.gtx
 	g.Constraints = layout.Exact(image.Pt(w, p.d.rowH))
 	defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x+p.org.X), float32(y+p.org.Y)))).Push(p.gtx.Ops).Pop()
@@ -447,13 +469,13 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 		func() {
 			left := image.Rect(0, top, regW, top+bodyH)
 			defer clip.Rect(left).Push(gtx.Ops).Pop()
-			s.layoutRegisters(pp.at(left.Min), image.Rectangle{Max: left.Size()})
+			s.layoutRegisters(pp.at(left.Min).within(left.Dx()), image.Rectangle{Max: left.Size()})
 		}()
 	}
 	right := image.Rect(max(regW+gtx.Dp(6), gtx.Dp(8)), top+gtx.Dp(2), dims.X, top+bodyH)
 	func() {
 		defer clip.Rect(right).Push(gtx.Ops).Pop()
-		s.layoutTab(pp.at(right.Min), image.Rectangle{Max: right.Size()})
+		s.layoutTab(pp.at(right.Min).within(right.Dx()), image.Rectangle{Max: right.Size()})
 	}()
 
 	// The prompt row.
