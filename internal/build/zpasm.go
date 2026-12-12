@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/m6502"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
@@ -156,7 +157,7 @@ func buildZPAsm(ctx context.Context, p *project.Project, kind toolchain.Kind, t 
 
 // writeFileAtomic writes through a temporary file in the same folder.
 func writeFileAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".pagezero-*")
+	tmp, err := fsutil.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".pagezero-*", path)
 	if err != nil {
 		return err
 	}

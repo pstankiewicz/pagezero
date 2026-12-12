@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/settings"
 )
 
@@ -257,7 +258,7 @@ func editFile(root string, fn func(text string, p *Project) (string, error)) err
 	if bytes.Equal([]byte(out), data) {
 		return nil
 	}
-	tmp, err := os.CreateTemp(abs, ".pagezero-*.tmp")
+	tmp, err := fsutil.CreateTemp(abs, ".pagezero-*.tmp", name)
 	if err != nil {
 		return err
 	}

@@ -20,7 +20,7 @@ type diskState struct {
 	origin image.Point
 	rel    relUI // the record editor (disk_rel_ui.go)
 	// runDir is the folder the PRG of the last Run in the Disk tab was
-	// extracted to; the next run removes it.
+	// extracted to; the next run, closing the last image and quitting remove it.
 	runDir string
 }
 
@@ -148,6 +148,9 @@ func (s *state) dropDisk(d *diskTab) {
 			s.disk.models = append(s.disk.models[:i:i], s.disk.models[i+1:]...)
 			break
 		}
+	}
+	if len(s.disk.models) == 0 {
+		s.cleanRunDir()
 	}
 	s.expDiskGone(d.path)
 }

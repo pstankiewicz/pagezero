@@ -136,6 +136,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The Coverage tab warns that Start discards the result and resets the
   profiler also when a result is shown (a note in the header row and the Start
   button's tooltip).
+- Editing `pagezero.toml` from the IDE (machine selector, adding music) keeps the
+  file's permissions instead of resetting them to owner-only; the other atomic
+  writes of project files (builtin and zpasm outputs, packed PRGs, SFX banks,
+  exported projects) do the same through one shared helper.
+- The PRG that Run in the Disk tab extracts is removed when the last disk tab
+  closes and when the app quits, not only on the next Run.
 - Restart Program during a debug session no longer drops the session into a
   plain run: it starts the program again in the same debug session, with its
   breakpoints and watches.
