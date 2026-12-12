@@ -15,7 +15,7 @@ func TestSetToolKeepsTheRestOfTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	win := `C:\Tools\KickAss.jar`
-	for id, v := range map[string]string{"java": "/new/java", "kickass_jar": win, "vice": "/v/x64sc", "vice_vic20": `C:\VICE\bin\xvic.exe`, "exomizer": "/e/exomizer", "sidreloc": ""} {
+	for id, v := range map[string]string{"java": "/new/java", "kickass_jar": win, "vice": "/v/x64sc", "vice_vic20": `C:\VICE\bin\xvic.exe`, "vice_plus4": "/v/xplus4", "vice_c128": `D:\x128.exe`, "exomizer": "/e/exomizer", "sidreloc": ""} {
 		if err := SetTool(p, id, v); err != nil {
 			t.Fatal(id, err)
 		}
@@ -34,7 +34,8 @@ func TestSetToolKeepsTheRestOfTheFile(t *testing.T) {
 	if err != nil || len(unknown) != 0 {
 		t.Fatalf("%v %v\n%s", err, unknown, b)
 	}
-	if s.Tool("vice_vic20") != `C:\VICE\bin\xvic.exe` || s.Vice["vic20"] != s.Tool("vice_vic20") || s.Vice["c64"] != "/v/x64sc" {
+	if s.Tool("vice_vic20") != `C:\VICE\bin\xvic.exe` || s.Vice["vic20"] != s.Tool("vice_vic20") || s.Vice["c64"] != "/v/x64sc" ||
+		s.Vice["plus4"] != "/v/xplus4" || s.Vice["c128"] != `D:\x128.exe` || s.Tool("vice_c128") != s.Vice["c128"] {
 		t.Errorf("vice: %+v", s.Vice)
 	}
 	if s.Tool("java") != "/new/java" || s.Tool("kickass_jar") != win || s.Tool("vice") != "/v/x64sc" || s.Tool("exomizer") != "/e/exomizer" || s.Tool("acme") != "/x/acme" {

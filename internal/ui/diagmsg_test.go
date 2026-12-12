@@ -53,6 +53,25 @@ func TestBuildDiagnosticsAreTranslated(t *testing.T) {
 	}
 }
 
+// TestEveryStructuredMessageIsTranslated checks every message key of the
+// structured BASIC compiler, with placeholder arguments, in both languages.
+func TestEveryStructuredMessageIsTranslated(t *testing.T) {
+	args := []string{"A1", "A2", "A3"}
+	for _, tag := range []string{"en", "pl"} {
+		tr, err := i18n.New(tag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &state{tr: tr}
+		for _, key := range sbasic.MessageKeys() {
+			got, ok := s.diagMessage(key, args)
+			if !ok || got == key || strings.Contains(got, "{{") || strings.Contains(got, "<no value>") {
+				t.Errorf("%s: %s gives %q", tag, key, got)
+			}
+		}
+	}
+}
+
 func tokDiags(src string) []basic.Diagnostic {
 	_, _, d := basic.Tokenize([]byte(src), basic.Options{LoadAddress: 0x801})
 	return d

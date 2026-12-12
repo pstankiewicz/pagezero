@@ -1,0 +1,309 @@
+package ui
+
+import (
+	"image"
+	"image/color"
+	"io"
+	"strconv"
+	"strings"
+
+	"gioui.org/io/clipboard"
+
+	"pagezero/internal/ide"
+	"pagezero/internal/vicline"
+)
+
+// The VIC lines tab of the debug dock: what the VIC-II is told on every
+// raster line of one frame, and which code told it. The capture is package
+// vicline's and runs in package ide; this file draws the result. Nothing
+// runs until the user asks, and drawing reads nothing from VICE.
+
+func (s *state) registerVICCommands() {
+	s.disp.On(ide.CmdCaptureVICFrame, s.vicCapture)
+	s.disp.On(ide.CmdVICClear, s.vicClear)
+	s.disp.On(ide.CmdVICCopy, s.vicCopy)
+}
+
+// vicCapture records a frame and shows the tab; it refuses without a debug
+// session and on a machine whose video chip is not a VIC-II.
+func (s *state) vicCapture() {
+	dbg := s.ctl.Debug()
+	if dbg == nil {
+		s.status = s.tutKeys(s.tr.T("status_vic_no_session"))
+		return
+	}
+	m := s.machineProfile()
+	if !ide.HasVICII(m) {
+		s.status = s.tr.TF("status_vic_unsupported", map[string]any{"Machine": m.ShortName})
+		return
+	}
+	if err := dbg.CaptureVICFrame(); err != nil {
+		s.status = s.tr.T("status_vic_unsupported")
+		return
+	}
+	if s.dbg != nil && !s.dbg.hidden && !s.dbg.retained {
+		s.selectTab(tabVIC)
+	}
+}
+
+func (s *state) vicClear() {
+	if d := s.ctl.Debug(); d != nil {
+		d.ClearVIC()
+	}
+}
+
+// vicCopy puts the table on the clipboard as text, as the tab shows it: all
+// lines, or only the lines with a write.
+func (s *state) vicCopy() {
+	c := s.dbgStatus.VIC.Capture
+	if c == nil {
+		s.status = s.tr.T("status_vic_none")
+		return
+	}
+	if s.gtx.Ops == nil {
+		return
+	}
+	only := s.dbg != nil && s.dbg.vicOnly
+	s.gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(c.Text(only)))})
+	s.status = s.tr.T("status_vic_copied")
+}
+
+// vicRow is one row of the table: a raster line and the write it shows (the
+// first of the line, or each one when only the lines with writes are listed).
+type vicRow struct {
+	line int
+	w    *vicline.Write
+}
+
+// vicRows lists the rows of the table.
+func vicRows(c *vicline.Capture, writesOnly bool) []vicRow {
+	var out []vicRow
+	for line := range c.Rows {
+		ws := c.Rows[line].Writes
+		switch {
+		case len(ws) == 0 && !writesOnly:
+			out = append(out, vicRow{line: line})
+		case writesOnly:
+			for i := range ws {
+				out = append(out, vicRow{line, &ws[i]})
+			}
+		default:
+			out = append(out, vicRow{line, &ws[0]})
+		}
+	}
+	return out
+}
+
+// vicRowsFor caches the rows for the capture and the filter shown.
+func (d *debugUI) vicRowsFor(c *vicline.Capture) []vicRow {
+	if d.vicC != c || d.vicRowsOnly != d.vicOnly || d.vicRowList == nil {
+		d.vicC, d.vicRowsOnly = c, d.vicOnly
+		d.vicRowList = vicRows(c, d.vicOnly)
+		if d.vicRowList == nil {
+			d.vicRowList = []vicRow{}
+		}
+	}
+	return d.vicRowList
+}
+
+// vicWriteText is "c24 $D020=$02 label file:line".
+func vicWriteText(w *vicline.Write) string {
+	t := "c" + strconv.Itoa(w.Cycle) + " $" + hex4(0xD000+uint16(w.Reg)) + "=$" + hex2(w.Value)
+	if w.Label != "" {
+		t += " " + w.Label
+	}
+	if w.HasSrc {
+		t += " " + w.File + ":" + strconv.Itoa(w.SrcLine)
+	} else {
+		t += " $" + hex4(w.PC)
+	}
+	return t
+}
+
+func hex2(v uint8) string {
+	const digits = "0123456789ABCDEF"
+	return string([]byte{digits[v>>4], digits[v&15]})
+}
+
+// vicJump goes to the code of a write: its source line, else its address in
+// the disassembly.
+func (s *state) vicJump(w *vicline.Write) {
+	switch {
+	case w == nil:
+		s.status = s.tr.T("status_vic_no_write")
+	case w.HasSrc:
+		s.showSource(w.File, w.SrcLine)
+	default:
+		s.gotoDisasm(w.PC)
+	}
+}
+
+// vicFlags names what is special about a line.
+func (s *state) vicFlags(c *vicline.Capture, line int) string {
+	r := &c.Rows[line]
+	var f []string
+	if r.Bad {
+		f = append(f, s.tr.T("vic_flag_bad"))
+	}
+	if r.IRQ {
+		f = append(f, s.tr.T("vic_flag_irq"))
+	}
+	n := 0
+	for _, sp := range r.Sprites(line) {
+		if sp.OnLine {
+			n++
+		}
+	}
+	if n > 0 {
+		f = append(f, s.tr.T("vic_flag_spr")+strconv.Itoa(n))
+	}
+	return strings.Join(f, " ")
+}
+
+// vicHoverText describes one raster line.
+func (s *state) vicHoverText(c *vicline.Capture, line int) string {
+	r := &c.Rows[line]
+	flags := s.vicFlags(c, line)
+	if flags != "" {
+		flags = "  " + flags
+	}
+	return s.tr.TF("vic_hover", map[string]any{
+		"Line": line, "D011": hex2(r.Regs[vicline.RegCtrl1]), "D016": hex2(r.Regs[vicline.RegCtrl2]), "D018": hex2(r.Regs[vicline.RegMem]),
+		"Border": r.Regs[vicline.RegBorder] & 15, "Bg": r.Regs[vicline.RegBg0] & 15, "Flags": flags, "Writes": len(r.Writes),
+	})
+}
+
+func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
+	d := s.dbg
+	dbg := s.ctl.Debug()
+	vs := s.dbgStatus.VIC
+	c := vs.Capture
+	live := dbg != nil
+	filter := s.tr.T("vic_btn_writes")
+	if d.vicOnly {
+		filter = s.tr.T("vic_btn_all")
+	}
+	btns := []dockBtn{
+		{label: s.tr.T("vic_btn_capture"), enabled: live && !vs.Busy, act: s.vicCapture},
+		{label: s.tr.T("tl_btn_cancel"), enabled: live && vs.Busy, act: func() { dbg.CancelVIC() }},
+		{label: s.tr.T("prof_btn_clear"), enabled: c != nil, act: s.vicClear},
+		{label: filter, enabled: c != nil, on: d.vicOnly, act: func() { d.vicOnly = !d.vicOnly; d.top[tabVIC] = 0 }},
+		{label: s.tr.T("vic_btn_copy"), enabled: c != nil, act: s.vicCopy},
+	}
+	info, ic := "", tok().TextSecondary
+	switch {
+	case vs.Err != "":
+		info, ic = s.tr.TF("vic_error", map[string]any{"Err": vs.Err}), tok().Error
+	case vs.Busy:
+		info, ic = s.tr.T("vic_busy"), tok().Changed
+	case c != nil:
+		info = s.tr.TF("vic_info", map[string]any{"Writes": len(c.Writes), "Ms": c.Elapsed.Milliseconds(), "Stops": c.Stops})
+		if c.Truncated {
+			info += "  " + s.tr.T("vic_truncated")
+		}
+	}
+	// In a narrow dock the buttons take more than one row: the rest of the
+	// tab moves down and the table shows fewer rows.
+	extra := s.buttonRow(pp, r.Dx(), btns, info, ic) - 1
+	if c == nil {
+		pp.text(0, (1+extra)*d.rowH, r.Dx(), s.tr.T("vic_none"), tok().TextSecondary)
+		return
+	}
+	pp = pp.at(image.Pt(0, extra*d.rowH))
+
+	// The frame strip: one column of pixels per raster line. The top band is
+	// the border colour, the middle one the background colour, the bottom one
+	// marks the lines with writes (white) and the raster interrupt lines (red).
+	pal := s.palette()
+	lines := len(c.Rows)
+	x0 := d.cw
+	w := max(r.Dx()-2*d.cw, lines)
+	chart := image.Rect(x0, d.rowH+2, x0+w, 4*d.rowH-2)
+	pp.fill(chart, tok().Chrome)
+	px := func(line int) int { return x0 + line*w/lines }
+	third := chart.Dy() / 3
+	for line := 0; line < lines; line++ {
+		row := &c.Rows[line]
+		xa, xb := px(line), max(px(line+1), px(line)+1)
+		pp.fill(image.Rect(xa, chart.Min.Y, xb, chart.Min.Y+third), pal[row.Regs[vicline.RegBorder]&15])
+		pp.fill(image.Rect(xa, chart.Min.Y+third, xb, chart.Min.Y+2*third), pal[row.Regs[vicline.RegBg0]&15])
+		mark := color.NRGBA{}
+		switch {
+		case row.IRQ:
+			mark = tok().Error
+		case len(row.Writes) > 0:
+			mark = tok().Text
+		}
+		if mark.A != 0 {
+			pp.fill(image.Rect(xa, chart.Min.Y+2*third, xb, chart.Max.Y), mark)
+		}
+	}
+	for l := 0; l < lines; l += 50 {
+		pp.fill(image.Rect(px(l), chart.Max.Y, px(l)+1, chart.Max.Y+d.rowH/4), tok().TextSecondary)
+		pp.cols(0, 4, px(l)/d.cw, strconv.Itoa(l), tok().TextSecondary)
+	}
+
+	// The line under the pointer: on the strip or on a row of the table.
+	d.vicHover = -1
+	abs := chart.Add(pp.org)
+	if d.mouse.In(abs) {
+		d.vicHover = min((d.mouse.X-abs.Min.X)*lines/w, lines-1)
+		pp.fill(image.Rect(px(d.vicHover), chart.Min.Y, px(d.vicHover)+1, chart.Max.Y), tok().Text)
+	}
+	pp.zone(chart, func() {
+		if l := d.vicHover; l >= 0 {
+			if ws := c.Rows[l].Writes; len(ws) > 0 {
+				s.vicJump(&ws[0])
+			} else {
+				s.status = s.tr.T("status_vic_no_write")
+			}
+		}
+	})
+
+	// The table.
+	head := s.tr.T("vic_head")
+	pp.cols(0, 6, 0, head, tok().Accent)
+	rows := d.vicRowsFor(c)
+	visible := max(dockRows-7-extra, 1)
+	top := min(d.top[tabVIC], max(len(rows)-visible, 0))
+	d.top[tabVIC] = top
+	if len(rows) == 0 {
+		pp.cols(0, 7, 0, s.tr.T("vic_no_writes"), tok().TextSecondary)
+	}
+	for i := 0; i < visible && top+i < len(rows); i++ {
+		vr := rows[top+i]
+		row := 7 + i
+		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
+		if d.mouse.In(rr.Add(pp.org)) {
+			d.vicHover = vr.line
+		}
+		if d.vicHover == vr.line {
+			pp.fill(rr, tok().Chrome)
+		}
+		cr := &c.Rows[vr.line]
+		tc := tok().Text
+		if vr.w == nil {
+			tc = tok().TextSecondary
+		}
+		pp.cols(0, row, 0, strconv.Itoa(vr.line), tc)
+		pp.fill(image.Rect(5*d.cw, row*d.rowH+3, 7*d.cw-2, (row+1)*d.rowH-3), pal[cr.Regs[vicline.RegBorder]&15])
+		pp.fill(image.Rect(8*d.cw, row*d.rowH+3, 10*d.cw-2, (row+1)*d.rowH-3), pal[cr.Regs[vicline.RegBg0]&15])
+		pp.cols(0, row, 11, hex2(cr.Regs[vicline.RegCtrl1]), tc)
+		pp.cols(0, row, 16, hex2(cr.Regs[vicline.RegCtrl2]), tc)
+		pp.cols(0, row, 21, hex2(cr.Regs[vicline.RegMem]), tc)
+		pp.cols(0, row, 26, hex2(cr.Regs[vicline.RegSprEn]), tc)
+		pp.cols(0, row, 31, s.vicFlags(c, vr.line), tok().Changed)
+		if vr.w != nil {
+			pp.cols(0, row, 41, vicWriteText(vr.w), tc)
+		}
+		w := vr.w
+		pp.zone(rr, func() { s.vicJump(w) })
+	}
+	// The hover line.
+	hover := s.tr.T("vic_hover_idle")
+	hc := tok().TextSecondary
+	if d.vicHover >= 0 {
+		hover, hc = s.vicHoverText(c, d.vicHover), tok().Text
+	}
+	pp.text(x0, 5*d.rowH, r.Dx()-x0, hover, hc)
+}

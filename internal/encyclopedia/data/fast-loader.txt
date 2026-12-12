@@ -1,0 +1,716 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: fast-loader
+order: 71
+title.en: How fast loaders work
+title.pl: Jak działają szybkie loadery
+summary.en: Why the KERNAL loads from a 1541 at a few hundred bytes a second, and a fast loader that runs its own code in the drive and sends two bits at a time on CLK and DATA, with cycle-counted timing on both sides. Both are timed in VICE; the drive code can be debugged at source level.
+summary.pl: Dlaczego KERNAL wczytuje ze stacji 1541 z prędkością kilkuset bajtów na sekundę, i szybki loader, który wykonuje własny kod w stacji i wysyła po dwa bity naraz na CLK i DATA, z czasem liczonym w cyklach po obu stronach. Oba są zmierzone w VICE; kod stacji można debugować na poziomie źródła.
+tags: disk, kernal, files, i/o, timing, 1541
+machine: c64
+addresses: $dd00, $dd02, $dc08-$dc0b, $dc0e-$dc0f, $ffbd, $ffba, $ffd5, $ffc0, $ffc9
+mnemonics: lda, ora, lsr, bit
+related: kernal-load-save, cia-input
+
+== idea.en
+The C64 talks to the 1541 over a serial bus with three lines that matter here: ATN, CLK and DATA, on port A of CIA 2 (`$dd00`). The lines are open collector: either side can pull a line low, and it is high only when both leave it free. The KERNAL's protocol sends one bit at a time, and the two computers acknowledge each other through the lines around every byte, with generous waits so that any device on the bus keeps up. The result is a few hundred bytes a second; step 1 measures it.
+
+A fast loader changes the protocol while staying on the same wires:
+
+- It first sends its own small program into the drive's 2 KB of RAM with the drive's memory-write command `M-W` on the command channel (the channel used for "s0:" in [[kernal-load-save]]) and starts it with `M-E`, so both ends run code written for speed.
+- After one handshake per byte, the drive puts two bits at a time on CLK and DATA, and the C64 reads them at fixed cycle distances: four reads of `$dd00` make a byte. Neither side waits for the other inside the byte; both count cycles.
+- The C64 has to stay on time while it reads, so the byte loop runs with interrupts off and without bad lines (the screen is blanked).
+
+Once the transfer is fast, the disk becomes the limit: the drive can only read a sector when it passes under the head. Loaders that reach five to ten times the KERNAL's speed also read the sectors of a track in the order they pass, or decode the disk's GCR data themselves. The price of all of it is compatibility: the drive code is written for one drive model, and anything else on the serial bus can disturb it.
+
+== idea.pl
+C64 rozmawia ze stacją 1541 przez magistralę szeregową z trzema liniami, które tu mają znaczenie: ATN, CLK i DATA, na porcie A układu CIA 2 (`$dd00`). Linie są typu otwarty kolektor: każda strona może ściągnąć linię w dół, a stan wysoki jest tylko wtedy, gdy obie ją zostawiają. Protokół KERNAL-a wysyła jeden bit naraz, a oba komputery potwierdzają się nawzajem przez linie wokół każdego bajtu, z obszernymi oczekiwaniami, żeby nadążyło każde urządzenie na magistrali. Wynik to kilkaset bajtów na sekundę; krok 1 to mierzy.
+
+Szybki loader zmienia protokół, zostając przy tych samych przewodach:
+
+- Najpierw wysyła własny mały program do 2 KB RAM-u stacji poleceniem zapisu pamięci `M-W` na kanale poleceń (tym używanym dla „s0:” w [[kernal-load-save]]) i uruchamia go przez `M-E`, więc oba końce wykonują kod pisany pod szybkość.
+- Po jednym potwierdzeniu na bajt stacja wystawia po dwa bity na CLK i DATA, a C64 czyta je w stałych odstępach cykli: cztery odczyty `$dd00` składają bajt. Wewnątrz bajtu żadna strona nie czeka na drugą; obie liczą cykle.
+- C64 musi przy czytaniu trzymać czas, więc pętla bajtów działa z wyłączonymi przerwaniami i bez bad lines (ekran jest wygaszony).
+
+Gdy przesyłanie jest szybkie, ograniczeniem staje się dysk: stacja może przeczytać sektor tylko wtedy, gdy przechodzi pod głowicą. Loadery, które osiągają pięć do dziesięciu razy więcej niż KERNAL, czytają też sektory ścieżki w kolejności, w jakiej przechodzą, albo same dekodują dane GCR dysku. Ceną tego wszystkiego jest zgodność: kod stacji jest pisany pod jeden model stacji, a cokolwiek innego na magistrali szeregowej może mu przeszkodzić.
+
+== steps.en
+### 1. Timing the KERNAL
+The step's disk has the program and a 2,000-byte file `data` (a second assembler target, 2,000 bytes of `!fill`). The program starts the time-of-day clock of CIA 1 at 0 (50 Hz on PAL; writing the tenths starts it), loads `data` with the KERNAL as in [[kernal-load-save]], reads the seconds and tenths and prints them. In VICE, with true drive emulation (the drive emulated cycle by cycle) and no warp, the load takes between 5 and 6 seconds (5.4 to 5.7 in our runs; it varies a little from run to run): roughly 360 bytes a second.
+
+@code 01
+
+@shot 01
+
+### 2. Two bits at a time
+The drive part, `src/drive.asm`, is assembled for the drive's `$0500` with `!pseudopc` inside `main.asm`, which sends it in pieces of 32 bytes with `M-W` and starts it with `M-E`. In the drive it reads the directory with the DOS's job queue (job code `$80` for buffer 0 at `$0300`), finds `data`, follows the file's chain of sectors and sends each sector as a count and that many bytes. A byte goes like this:
+
+- The C64 holds CLK low: it is waiting. The drive holds DATA low while it is busy and frees it when a byte is ready.
+- The C64 frees CLK. That moment is cycle 0 for both sides: the drive sees it within 7 cycles and from then on writes a bit pair to its port every 12 cycles; the C64 reads `$dd00` at cycles 20, 32, 44 and 56 and holds CLK low again. In VICE the reads give the right bytes when the first one falls on cycle 18 to 22; the step takes the middle.
+- To keep the drive's work small, each pair is two bits that are two places apart in the byte (bits 3 and 1, for example), taken with one mask and a shift. The C64 puts the bits back in their places with a 256-byte table that the assembler generates.
+
+@code 02
+
+@code 02 src/drive.asm
+
+The C64 bits 0-1 of `$dd00` select the VIC bank; the loader writes them as 0 so that they read 0 under the bit pairs. The screen is off during the load, so the bank does not matter, and it goes back to 0 at the end.
+
+In VICE the same 2,000 bytes load in about 2.2 seconds after an upload of 0.4 seconds: about 900 bytes a second, two and a half times the KERNAL. A sector's 254 bytes take 40 ms to send (155 cycles a byte, over 6,000 bytes a second); the rest is the disk. The file's sectors are 10 apart (the interleave the DOS writes, chosen for the KERNAL), and the drive asks for the next one about 10 to 12 sectors after the last one passed, so it catches it only every other time and otherwise waits a whole turn of the disk.
+
+@shot 02
+
+The drive code can be debugged like the C64 code: the step's `pagezero.toml` lists `src/drive.asm` under `[debug] drive_code`, so its lines map to drive 8's addresses. A breakpoint on a line of `drive.asm` is a drive breakpoint; when it stops, the debugger switches to the drive's CPU and memory (`Debug: Switch Target` switches back), and the memory view explains the 1541's VIAs and job queue. It needs true drive emulation; PageZero offers to turn it on for the session. Stepping in the drive stops the whole machine, so a stop inside the timed part of `send` breaks that byte; set breakpoints in `read` or the directory search instead.
+
+== steps.pl
+### 1. Mierzenie KERNAL-a
+Dysk kroku ma program i 2000-bajtowy plik `data` (drugi cel asemblera, 2000 bajtów `!fill`). Program ustawia zegar czasu dnia układu CIA 1 na 0 (50 Hz na PAL; zapis dziesiątych go uruchamia), wczytuje `data` przez KERNAL jak w [[kernal-load-save]], czyta sekundy i dziesiąte i je wypisuje. W VICE, z prawdziwą emulacją stacji (true drive emulation, stacja emulowana cykl po cyklu) i bez przyspieszenia, wczytywanie trwa od 5 do 6 sekund (5,4 do 5,7 w naszych przebiegach; zmienia się trochę między uruchomieniami): mniej więcej 360 bajtów na sekundę.
+
+@code 01
+
+@shot 01
+
+### 2. Dwa bity naraz
+Część stacji, `src/drive.asm`, jest asemblowana pod adres stacji `$0500` przez `!pseudopc` wewnątrz `main.asm`, który wysyła ją kawałkami po 32 bajty przez `M-W` i uruchamia przez `M-E`. W stacji czyta katalog przez kolejkę zadań DOS-u (kod zadania `$80` dla bufora 0 pod `$0300`), znajduje `data`, idzie łańcuchem sektorów pliku i wysyła każdy sektor jako licznik i tyle bajtów. Bajt idzie tak:
+
+- C64 trzyma CLK nisko: czeka. Stacja trzyma DATA nisko, gdy jest zajęta, i zwalnia je, gdy bajt jest gotowy.
+- C64 zwalnia CLK. Ta chwila to cykl 0 dla obu stron: stacja widzi ją w ciągu 7 cykli i odtąd co 12 cykli wystawia na port parę bitów; C64 czyta `$dd00` w cyklach 20, 32, 44 i 56 i znów trzyma CLK nisko. W VICE odczyty dają dobre bajty, gdy pierwszy wypada w cyklu od 18 do 22; krok bierze środek.
+- Żeby stacja miała mało pracy, każda para to dwa bity odległe o dwa miejsca w bajcie (na przykład bity 3 i 1), brane jedną maską i przesunięciem. C64 odkłada bity na ich miejsca tablicą 256 bajtów, którą generuje asembler.
+
+@code 02
+
+@code 02 src/drive.asm
+
+Bity 0-1 `$dd00` po stronie C64 wybierają bank VIC-a; loader zapisuje je jako 0, żeby pod parami bitów czytały się jako 0. Ekran jest podczas wczytywania wyłączony, więc bank nie ma znaczenia, a na końcu wraca na 0.
+
+W VICE te same 2000 bajtów wczytuje się w około 2,2 sekundy po wysłaniu kodu stacji w 0,4 sekundy: około 900 bajtów na sekundę, dwa i pół raza więcej niż KERNAL. Wysłanie 254 bajtów sektora zajmuje 40 ms (155 cykli na bajt, ponad 6000 bajtów na sekundę); reszta to dysk. Sektory pliku leżą co 10 (przeplot, który zapisuje DOS, dobrany pod KERNAL), a stacja prosi o następny około 10 do 12 sektorów po tym, jak minął poprzedni, więc trafia go tylko co drugi raz, a w pozostałych czeka cały obrót dysku.
+
+@shot 02
+
+Kod stacji można debugować jak kod C64: `pagezero.toml` kroku wymienia `src/drive.asm` w `[debug] drive_code`, więc jego linie odpowiadają adresom stacji 8. Breakpoint na linii `drive.asm` to breakpoint stacji; gdy się zatrzyma, debugger przełącza się na procesor i pamięć stacji (`Debug: Switch Target` przełącza z powrotem), a widok pamięci objaśnia układy VIA i kolejkę zadań 1541. Potrzebna jest prawdziwa emulacja stacji; PageZero proponuje jej włączenie na czas sesji. Krok w stacji zatrzymuje całą maszynę, więc zatrzymanie w liczonej części `send` psuje ten bajt; breakpointy stawiaj raczej w `read` albo w szukaniu w katalogu.
+
+== pitfalls.en
+- The two sides must agree on the cycle: the C64's reads sit in windows a few cycles wide, so a bad line, an interrupt or a sprite on the C64 during a byte breaks it. Blank the screen (or wait for the border) and turn interrupts off.
+- The drive must not see ATN move: the 1541 answers ATN in hardware by pulling DATA low, and its interrupt handler starts serving the bus. Fast loaders leave ATN alone.
+- `M-W` takes at most 35 bytes of data per command; longer drive code goes in pieces, and the address must carry into its high byte between them.
+- Reading the time-of-day clock latches it when the hours are read and releases it when the tenths are read; read in that order.
+- VICE can emulate the drive at the level of the disk controller (true drive emulation) or skip it; only the first shows real loading times and runs drive code at all.
+
+== pitfalls.pl
+- Obie strony muszą zgadzać się co do cyklu: odczyty C64 leżą w oknach szerokich na kilka cykli, więc bad line, przerwanie albo sprite po stronie C64 w trakcie bajtu go psuje. Wygaś ekran (albo czekaj na ramkę) i wyłącz przerwania.
+- Stacja nie może zobaczyć ruchu ATN: 1541 odpowiada na ATN sprzętowo, ściągając DATA w dół, a jej procedura przerwania zaczyna obsługiwać magistralę. Szybkie loadery nie ruszają ATN.
+- `M-W` przyjmuje najwyżej 35 bajtów danych na polecenie; dłuższy kod stacji idzie kawałkami, a adres musi przenosić się do starszego bajtu między nimi.
+- Odczyt zegara czasu dnia zatrzaskuje go przy odczycie godzin i zwalnia przy odczycie dziesiątych; czytaj w tej kolejności.
+- VICE może emulować stację na poziomie kontrolera dysku (true drive emulation) albo ją pomijać; tylko pierwsze pokazuje prawdziwe czasy wczytywania i w ogóle wykonuje kod stacji.
+
+== evolution
+evo: 01 bps=360
+en: KERNAL LOAD, measured in VICE
+pl: LOAD z KERNAL-a, zmierzone w VICE
+evo: 02 test=get cycles=86 size=52 bps=900
+en: Two bits at a time, drive code from M-W (cycles: one byte on the C64)
+pl: Dwa bity naraz, kod stacji z M-W (cykle: jeden bajt po stronie C64)
+
+== refs
+- Commodore 1541 User's Guide: the command channel, the memory-write and memory-execute commands
+- MOS 6522 VIA data sheet: port B of the 1541's VIA 1 at $1800 and the serial bus lines
+- MOS 6526 CIA data sheet: the time-of-day clock and its latch; port A of CIA 2 and the serial bus lines
+- Commodore 64 Programmer's Reference Guide, chapter 6: the serial bus
+
+=== steps/01/pagezero.toml
+name = "fast-loader-step-01"
+machine = "c64"
+
+# The first target is what Run builds and starts: a disk image with the
+# program and the 2,000-byte file it loads.
+[[targets]]
+name = "disk"
+output = "build/timing.d64"
+disk_name = "kernal timing"
+disk_id = "01"
+programs = [{ target = "main", name = "timing" }, { target = "data", name = "data" }]
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+
+[[targets]]
+name = "data"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/data.asm"]
+
+=== steps/01/src/data.asm
+; The file "data": 2,000 bytes loaded to $c000.
+
+        * = $c000
+        !fill 2000, $55
+
+=== steps/01/src/main.asm
+; Fast loaders, step 01: timing the KERNAL
+;
+; Loads 2,000 bytes with the KERNAL and prints the time it took. $fb holds
+; the seconds, $fc the tenths, $fd the KERNAL error (0 = loaded).
+;
+; Built-in assembler, ACME syntax.
+
+SETNAM  = $ffbd
+SETLFS  = $ffba
+LOAD    = $ffd5
+CHROUT  = $ffd2
+LINPRT  = $bdcd             ; BASIC ROM: prints the number in A (high), X (low)
+secs    = $fb
+tenths  = $fc
+error   = $fd
+tmp     = $fe
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #0
+        sta error
+        lda $dc0e
+        ora #%10000000      ; the clock counts 50 Hz mains (PAL)
+        sta $dc0e
+        lda $dc0f
+        and #%01111111      ; writes set the time, not the alarm
+        sta $dc0f
+        lda #0
+        sta $dc0b           ; hours: stops the clock ...
+        sta $dc0a
+        sta $dc09
+        sta $dc08           ; ... tenths: starts it at 0:00:00.0
+
+        lda #name_end - name
+        ldx #<name
+        ldy #>name
+        jsr SETNAM
+        lda #1
+        ldx #8
+        ldy #1              ; secondary address 1: to the file's own address
+        jsr SETLFS
+        lda #0
+        jsr LOAD
+        bcc +
+        sta error
++
+        lda $dc0b           ; hours first: latches the time ...
+        lda $dc09           ; ... seconds in BCD
+        pha
+        lda $dc08           ; ... tenths last: releases the latch
+        and #$0f
+        sta tenths
+        pla
+        pha
+        lsr                 ; the tens of the seconds
+        lsr
+        lsr
+        lsr
+        tax
+        lda #0
+-       cpx #0
+        beq +
+        clc
+        adc #10
+        dex
+        jmp -
++       sta tmp
+        pla
+        and #$0f
+        clc
+        adc tmp
+        sta secs
+
+        ldx #0
+-       lda text,x          ; "2000 bytes in "
+        beq +
+        jsr CHROUT
+        inx
+        bne -
++       lda #0
+        ldx secs
+        jsr LINPRT
+        lda #"."
+        jsr CHROUT
+        lda tenths
+        ora #"0"
+        jsr CHROUT
+        lda #$53            ; "s" in PETSCII
+        jsr CHROUT
+        lda #13
+        jsr CHROUT
+finish  jmp finish
+
+name    !pet "data"
+name_end
+text    !pet 13, "kernal load of 2000 bytes: ", 0
+
+=== steps/02/pagezero.toml
+name = "fast-loader-step-02"
+machine = "c64"
+
+# The first target is what Run builds and starts: a disk image with the
+# program and the 2,000-byte file it loads.
+[[targets]]
+name = "disk"
+output = "build/fastload.d64"
+disk_name = "fast loader"
+disk_id = "02"
+programs = [{ target = "main", name = "fastload" }, { target = "data", name = "data" }]
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+
+[[targets]]
+name = "data"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/data.asm"]
+
+# src/drive.asm runs in the 1541: its lines take drive breakpoints, and
+# the debugger can step it (Debug: Switch Target).
+[debug]
+drive_code = ["src/drive.asm"]
+
+=== steps/02/src/data.asm
+; The file "data": 2,000 bytes loaded to $c000, all different from their
+; neighbours, so that a bit pair read at the wrong moment shows.
+
+        * = $c000
+!for i, 0, 1999 {
+        !byte (i * 7 + (i >> 8)) & $ff
+}
+
+=== steps/02/src/drive.asm
+; Fast loader, step 02: the drive's part
+;
+; Runs in the 1541 at $0500: main.asm assembles it there with !pseudopc and
+; uploads it with M-W. It finds "data" in the directory, reads the file's
+; sectors with the DOS job queue and sends each one as a count and that
+; many bytes, two bits at a time on CLK and DATA. A count of 0 ends the
+; file; $ff means the file was not found or a sector could not be read.
+;
+; Built-in assembler, ACME syntax.
+
+VIA1    = $1800             ; serial bus: bit 1 DATA out, bit 3 CLK out,
+                            ; bit 2 CLK in (1 = low)
+JOB0    = $00               ; the job code of buffer 0 ($0300)
+TRACK0  = $06               ; ... and its track and sector
+SECTOR0 = $07
+BUF     = $0300
+
+dstart  lda #$02
+        sta VIA1            ; DATA low: busy
+        lda #18             ; the directory starts at track 18, sector 1
+        ldx #1
+dirsec  jsr read
+        bcs fail
+        ldy #2              ; Y = entry + 2: type, track, sector, name
+entry   lda BUF,y           ; the file type; 0 is an empty entry
+        beq skip
+        sty ent
+        ldx #0
+-       lda BUF+3,y         ; the name
+        cmp fname,x
+        bne nomatch
+        iny
+        inx
+        cpx #5              ; "data" and the first $a0 of the padding
+        bne -
+        ldy ent
+        ldx BUF+2,y         ; the file's first sector ...
+        lda BUF+1,y         ; ... and track
+        jmp sector
+nomatch ldy ent
+skip    tya
+        clc
+        adc #32             ; the next entry; after the eighth, Y wraps
+        tay
+        bcc entry
+        ldx BUF+1           ; the next directory sector, if any
+        lda BUF
+        bne dirsec
+fail    lda #$ff            ; not found, or a read error
+        bne end             ; always
+
+sector  jsr read            ; A = track, X = sector
+        bcs fail
+        lda #$ff            ; bytes 2-255 when another sector follows ...
+        ldx BUF
+        bne +
+        lda BUF+1           ; ... else 2 up to the index of the last one
++       sta last
+        sec
+        sbc #1              ; the count
+        jsr send
+        ldy #1
+-       iny
+        lda BUF,y
+        jsr send
+        cpy last
+        bne -
+        ldx BUF+1           ; the next sector of the file
+        lda BUF
+        bne sector
+end     jsr send            ; A = 0: the end; $ff: an error
+        lda #$00
+        sta VIA1            ; both lines free
+        cli
+        rts                 ; back to the DOS
+
+; Reads track A, sector X into $0300 with the DOS's job queue.
+read    sta TRACK0
+        stx SECTOR0
+        lda #$80            ; the job "read a sector"
+        sta JOB0
+        cli                 ; the DOS runs the jobs in its interrupt
+-       lda JOB0
+        bmi -
+        sei                 ; no interrupt may delay a byte
+        cmp #2              ; 1 = done; carry set on an error
+        rts
+
+; Sends A. Keeps Y.
+;
+; The four values for VIA1 come from masks and shifts, the cheapest way:
+; each takes two bits that are two places apart, b3 and b1 for example,
+; with the higher one on CLK (bit 3) and the lower one on DATA (bit 1).
+; The bits arrive on the C64 in the order 4 6 5 7 0 2 1 3 (from bit 7
+; down); main.asm sorts them with a table.
+send    eor #$ff            ; a line the drive pulls low reads 0 on the C64
+        tax
+        and #$0a            ; b3 and b1
+        sta out
+        txa
+        asl
+        and #$0a            ; b2 and b0
+        sta out+1
+        txa
+        lsr
+        lsr
+        lsr
+        tax
+        lsr
+        and #$0a            ; b7 and b5
+        sta out+2
+        txa
+        and #$0a            ; b6 and b4
+        sta out+3
+        lda #$04
+-       bit VIA1            ; until the C64 holds CLK low ...
+        beq -
+        lda #$00
+        sta VIA1            ; ... then free DATA: the byte is ready
+        lda #$04
+-       bit VIA1            ; until the C64 frees CLK: it takes the byte
+        bne -
+        lda out             ; from here on every cycle counts:
+        sta VIA1            ; a pair every 12 cycles
+        nop
+        nop
+        lda out+1
+        sta VIA1
+        nop
+        nop
+        lda out+2
+        sta VIA1
+        nop
+        nop
+        lda out+3
+        sta VIA1
+        nop
+        nop
+        nop
+        lda #$02
+        sta VIA1            ; DATA low: busy again
+        rts
+
+fname   !pet "data", $a0
+ent     !byte 0
+last    !byte 0
+out     !byte 0, 0, 0, 0
+
+=== steps/02/src/main.asm
+; Fast loader, step 02: two bits at a time
+;
+; Sends drive.asm into the 1541 with M-W, starts it with M-E and receives
+; "data" from it two bits at a time. The time-of-day clock times the
+; upload and the load apart: $f9 and $fa hold the upload's seconds and
+; tenths, $fb and $fc the load's, $fd an error (0 = loaded).
+;
+; Built-in assembler, ACME syntax.
+
+SETNAM  = $ffbd
+SETLFS  = $ffba
+OPEN    = $ffc0
+CLOSE   = $ffc3
+CHKOUT  = $ffc9
+CLRCHN  = $ffcc
+CHROUT  = $ffd2
+LINPRT  = $bdcd             ; BASIC ROM: prints the number in A (high), X (low)
+DRIVE   = $0500             ; where the drive code runs
+PIECES  = (drvend - drvcode + 31) / 32  ; M-W sends 32 bytes at a time
+upsecs  = $f9
+uptenth = $fa
+secs    = $fb
+tenths  = $fc
+error   = $fd
+tmp     = $fe
+ptr     = $f7               ; and $f8
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #0
+        sta error
+        jsr zero            ; the clock at 0
+
+        lda #0              ; OPEN 15,8,15: the command channel
+        jsr SETNAM
+        lda #15
+        ldx #8
+        ldy #15
+        jsr SETLFS
+        jsr OPEN
+        lda #<drvcode
+        sta ptr
+        lda #>drvcode
+        sta ptr+1
+        lda #PIECES
+        sta count
+upload  ldx #15
+        jsr CHKOUT
+        ldy #0
+-       lda mw,y            ; "M-W", the drive address, 32
+        jsr CHROUT
+        iny
+        cpy #6
+        bne -
+        ldy #0
+-       lda (ptr),y         ; 32 bytes of the drive code
+        jsr CHROUT
+        iny
+        cpy #32
+        bne -
+        jsr CLRCHN          ; the drive stores them
+        lda ptr
+        clc
+        adc #32
+        sta ptr
+        bcc +
+        inc ptr+1
++       lda mw+3            ; the next drive address
+        clc
+        adc #32
+        sta mw+3
+        bcc +
+        inc mw+4
++       dec count
+        bne upload
+        ldx #15
+        jsr CHKOUT
+        ldy #0
+-       lda me,y            ; "M-E" and the address: the drive code starts
+        jsr CHROUT
+        iny
+        cpy #5
+        bne -
+        jsr CLRCHN
+        jsr clock
+        sta upsecs
+        stx uptenth
+        jsr zero
+
+        sei                 ; no interrupt may delay a byte
+        lda #251
+-       cmp $d012           ; in the lower border ...
+        bne -
+        lda $d011
+        and #%11101111      ; ... the screen off: no bad lines from the
+        sta $d011           ; next frame on
+        lda #$3f
+        sta $dd02           ; bits 0-5 of $dd00 are outputs
+-       bit $dd00           ; until the drive code holds DATA low
+        bmi -
+        lda #$10            ; CLK low: the C64 waits for a byte. Bits 0-1
+        sta $dd00           ; (the VIC bank) 0 too, so that they read 0
+        jsr get             ; the count of the first sector
+        cmp #$ff
+        beq lderr
+        sta count
+        jsr get             ; the load address
+        sta ptr
+        jsr get
+        sta ptr+1
+        dec count
+        dec count
+        ldy #0
+block   lda count
+        beq next
+-       jsr get
+        sta (ptr),y
+        inc ptr
+        bne +
+        inc ptr+1
++       dec count
+        bne -
+next    jsr get             ; the next count: 0 is the end
+        cmp #$ff
+        beq lderr
+        cmp #0
+        beq loaded
+        sta count
+        jmp block
+lderr   inc error
+loaded  jsr clock
+        sta secs
+        stx tenths
+        lda #$07
+        sta $dd00           ; the lines free, the VIC bank back to 0
+        lda $d011
+        ora #%00010000      ; the screen on
+        sta $d011
+        cli
+        lda #15
+        jsr CLOSE
+
+        ldx #<text1         ; "upload "
+        ldy #>text1
+        jsr print
+        lda upsecs
+        ldx uptenth
+        jsr time
+        ldx #<text2         ; ", load of 2000 bytes "
+        ldy #>text2
+        jsr print
+        lda secs
+        ldx tenths
+        jsr time
+        lda #13
+        jsr CHROUT
+finish  jmp finish
+
+; Receives a byte into A, two bits at a time. Uses X. (The test runs with
+; $dd00 as plain memory: DATA is free at once and the reads give 0.)
+; @test "get" call get mem[$dd00]=$80 expect a=0 cycles=86
+; [routine]
+get
+-       bit $dd00           ; until DATA is free: the drive has a byte
+        bpl -
+        ldx #$00
+        stx $dd00           ; CLK free: the drive starts (cycle 0)
+; The wait: 16 cycles, the middle of the waits that work in VICE (14-18).
+; [wait]
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+; [/wait]
+        lda $dd00           ; cycle 20: the first pair in bits 7-6
+        lsr
+        lsr
+        nop
+        nop
+        ora $dd00           ; cycle 32: the second
+        lsr
+        lsr
+        nop
+        nop
+        ora $dd00           ; cycle 44: the third
+        lsr
+        lsr
+        nop
+        nop
+        ora $dd00           ; cycle 56: the fourth
+        ldx #$10
+        stx $dd00           ; CLK low again: the byte is taken
+        tax
+        lda order,x         ; the bits in their places
+        rts
+; [/routine]
+
+; The time-of-day clock at 0:00:00.0, counting 50 Hz (PAL).
+zero    lda $dc0e
+        ora #%10000000
+        sta $dc0e
+        lda $dc0f
+        and #%01111111      ; writes set the time, not the alarm
+        sta $dc0f
+        lda #0
+        sta $dc0b           ; hours: stops the clock ...
+        sta $dc0a
+        sta $dc09
+        sta $dc08           ; ... tenths: starts it
+        rts
+
+; Reads the clock: seconds in A, tenths in X.
+clock   lda $dc0b           ; hours first: latches the time ...
+        lda $dc09           ; ... seconds in BCD
+        pha
+        ldx $dc08           ; ... tenths last: releases the latch
+        and #$f0
+        lsr                 ; tens * 8 ...
+        sta tmp
+        lsr
+        lsr                 ; ... + tens * 2
+        clc
+        adc tmp
+        sta tmp
+        pla
+        and #$0f
+        clc
+        adc tmp
+        rts
+
+; Prints the text at X (low), Y (high), ending with 0.
+print   stx ptr
+        sty ptr+1
+        ldy #0
+-       lda (ptr),y
+        beq +
+        jsr CHROUT
+        iny
+        bne -
++       rts
+
+; Prints A seconds and X tenths as "5.4s".
+time    stx tmp
+        tax
+        lda #0
+        jsr LINPRT
+        lda #"."
+        jsr CHROUT
+        lda tmp
+        ora #"0"
+        jsr CHROUT
+        lda #$53            ; "s" in PETSCII
+        jmp CHROUT
+
+count   !byte 0
+mw      !text "M-W"
+        !byte <DRIVE, >DRIVE, 32
+me      !text "M-E"
+        !byte <DRIVE, >DRIVE
+text1   !pet 13, "upload ", 0
+text2   !pet ", load of 2000 bytes ", 0
+
+; The drive sends bit 3 where the C64 expects bit 0, bit 7 where it
+; expects bit 4, and the other way round: the table swaps them back.
+        !align 255, 0
+order
+!for r, 0, 255 {
+        !byte (r & $66) | ((r & $01) << 3) | ((r & $08) >> 3) | ((r & $10) << 3) | ((r & $80) >> 3)
+}
+
+drvcode
+!pseudopc DRIVE {
+!source "drive.asm"
+}
+drvend

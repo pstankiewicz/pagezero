@@ -23,6 +23,9 @@ const (
 	MaxFunctions = 128 // functions whose instructions are read
 	flatRows     = 1000
 	coverage     = 0.9999 // stop reading functions once this share of the cycles is covered
+	// MaxCoverageFunctions is the limit of [CollectAll], which reads every
+	// function that ran (code coverage needs the rarely run ones too).
+	MaxCoverageFunctions = 2048
 )
 
 // InstrStat is the time spent in one instruction.
@@ -68,6 +71,19 @@ func (p *Profile) Covered() uint64 {
 // Collect reads the profile from the text monitor of a stopped emulator after
 // "prof on" ran for a while. It does not stop or restart the profiler.
 func Collect(ctx context.Context, r Runner) (*Profile, error) {
+	return collect(ctx, r, MaxFunctions, coverage)
+}
+
+// CollectAll is [Collect] without the cut-off at the hottest routines: it
+// reads every function that ran, up to [MaxCoverageFunctions], so that the
+// instructions of the result are all that executed (Truncated says when the
+// limit was hit). It is for code coverage and costs one monitor command per
+// function.
+func CollectAll(ctx context.Context, r Runner) (*Profile, error) {
+	return collect(ctx, r, MaxCoverageFunctions, 2)
+}
+
+func collect(ctx context.Context, r Runner, maxFuncs int, cover float64) (*Profile, error) {
 	text, err := r.Run(ctx, fmt.Sprintf("prof flat %d", flatRows))
 	if err != nil {
 		return nil, err
@@ -101,11 +117,11 @@ func Collect(ctx context.Context, r Runner) (*Profile, error) {
 	by := map[uint16]*InstrStat{}
 	var read uint64
 	for i, f := range funcs {
-		if i >= MaxFunctions {
+		if i >= maxFuncs {
 			p.Truncated = true
 			break
 		}
-		if p.Total > 0 && float64(read) >= coverage*float64(p.Total) {
+		if p.Total > 0 && float64(read) >= cover*float64(p.Total) {
 			break
 		}
 		if err := ctx.Err(); err != nil {

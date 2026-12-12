@@ -1,0 +1,99 @@
+=== pagezero.toml
+name = "keyboard-kernal"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# Keyboard through the KERNAL
+
+Prints the PETSCII code of every key pressed.
+
+What it teaches:
+- `GETIN` ($ffe4): the next key from the KERNAL's buffer, 0 for none
+- a polling loop, and why the KERNAL interrupt must keep running
+- a routine that prints text given its address in A and Y
+- printing a byte as two hex characters
+
+Try SHIFT, the cursor keys, the function keys and the Commodore key:
+the codes are PETSCII, which is not ASCII (see the memory documentation of
+`$ffe4`). RUN/STOP quits.
+
+Things to try:
+- show the code in decimal as well
+- ignore keys that are not letters
+- compare with the example "keyboard-cia", which reads the matrix itself
+=== src/main.asm
+; Reading the keyboard with the KERNAL
+;
+; The KERNAL scans the keyboard 60 times a second in its interrupt and keeps
+; the keys in a buffer of ten bytes. GETIN ($ffe4) takes one key out of the
+; buffer: the PETSCII code in A, or 0 when there is none. Nothing waits, so
+; a program loops until a key comes.
+;
+; This program prints the code of every key you press. RUN/STOP (code 3)
+; leaves it.
+;
+; Built-in assembler, ACME syntax.
+
+CHROUT      = $ffd2     ; print the character in A
+GETIN       = $ffe4     ; A = the next key from the buffer, or 0
+
+ptr         = $fb       ; two free zero page bytes
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #$93        ; clear the screen
+        jsr CHROUT
+        lda #<title
+        ldy #>title
+        jsr print
+
+wait    jsr GETIN
+        beq wait        ; 0: no key yet
+        cmp #3
+        beq quit        ; RUN/STOP
+        pha             ; keep the code: print destroys A
+        lda #<label
+        ldy #>label
+        jsr print
+        pla
+        jsr print_hex
+        lda #13
+        jsr CHROUT
+        jmp wait
+quit    rts
+
+; Print the text at A (low) / Y (high), up to the 0 byte.
+print   sta ptr
+        sty ptr+1
+        ldy #0
+next    lda (ptr),y
+        beq done
+        jsr CHROUT
+        iny
+        bne next
+done    rts
+
+; Print A as two hex symbols.
+print_hex
+        pha
+        lsr
+        lsr
+        lsr
+        lsr
+        jsr nibble
+        pla
+        and #$0f
+nibble  cmp #$0a
+        bcc number
+        adc #$06        ; the carry is set here: +7, from "9" to "A"
+number  adc #$30        ; the character "0" plus the value
+        jmp CHROUT
+
+title   !text "PRESS KEYS, RUN/STOP QUITS", 13, 13, 0
+label   !text "KEY CODE $", 0

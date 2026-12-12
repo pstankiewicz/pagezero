@@ -1,0 +1,71 @@
+package ui
+
+import (
+	"errors"
+
+	pzbuild "pagezero/internal/build"
+	"pagezero/internal/ide"
+)
+
+// Which messages become toasts. Results of long actions and failures of
+// outside programs are toasts (they keep the status bar's text too, which
+// the bar leaves out while the toast shows); everything short and
+// transient stays in the status bar only:
+//
+//   - a build with errors: error toast "Show Problems" (closes when a build
+//     succeeds); a build that took longer than taskToastAfter: success toast
+//   - the emulator stopped unexpectedly, a build that could not run: error
+//     toast (with "Install or Locate" when a tool is missing)
+//   - files an action wrote (graphics, tile and disk exports, a project
+//     pack, a listing or disassembly, a game test recording, the coverage
+//     file): success toast with "Open Folder" and, for text files, "Open
+//     File"
+//   - Git network jobs (fetch, pull, push, clone): success or error toast,
+//     errors with "Open Git Panel"
+//   - tool installs: success toast, or error toast with "Show Log"
+
+// buildToast follows the controller's status (poll calls it on a new one).
+func (s *state) buildToast(st ide.Status) {
+	if st.Busy {
+		return
+	}
+	switch st.Kind {
+	case ide.KindBuildFailed:
+		s.notify(notice{kind: toastError, key: "build", text: s.status,
+			acts: []toastAct{{label: s.tr.T("toast_show_problems"), act: s.openProblems, primary: true}}})
+	case ide.KindBuilt:
+		s.dropToastKey("build")
+		if r := st.Result; r != nil && !r.Skipped && r.Duration >= taskToastAfter {
+			s.notify(notice{kind: toastSuccess, key: "build", text: s.status})
+		}
+	case ide.KindCrashed:
+		s.notify(notice{kind: toastError, key: "build", text: s.status})
+	case ide.KindError:
+		if errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
+			return // a dialog asks
+		}
+		n := notice{kind: toastError, key: "build", text: s.status}
+		if id := s.xt.missing; id != "" {
+			n.acts = []toastAct{{label: s.tr.T("xt_missing_link"), act: func() { s.openTools(id) }, primary: true}}
+		}
+		s.notify(n)
+	}
+}
+
+// notifyWritten shows that an action wrote a file: the toast's text is the
+// status message, its actions open the folder and, when text is set, the
+// file in the editor.
+func (s *state) notifyWritten(path string, text bool) {
+	if path == "" {
+		return
+	}
+	acts := []toastAct{{label: s.tr.T("toast_open_folder"), act: func() {
+		if err := ide.Reveal(path); err != nil {
+			s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+		}
+	}}}
+	if text {
+		acts = append([]toastAct{{label: s.tr.T("toast_open_file"), act: func() { s.openPath(path) }, primary: true}}, acts...)
+	}
+	s.notify(notice{kind: toastSuccess, text: s.status, acts: acts})
+}

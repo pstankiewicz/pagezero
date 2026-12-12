@@ -25,6 +25,7 @@ func (s *Session) resumeWith(ctx context.Context, op *operation, send func(ctx c
 	}
 	c := s.b.c
 	last := s.last
+	s.rwBeforeRun()
 	s.state, s.cpuHalted, s.op = Running, false, op
 	s.cache.invalidate()
 	// Queued under the lock, like the stop event, to keep the order.
@@ -55,6 +56,11 @@ func (s *Session) resumeWith(ctx context.Context, op *operation, send func(ctx c
 // beforeRun does what has to be done while the CPU is still stopped: delete
 // leftovers of an earlier operation and re-read the interrupt vectors.
 func (s *Session) beforeRun(ctx context.Context, c *binmon.Client) {
+	// A drive checkpoint may have made a drive VICE's default device: the
+	// steps and conditions of this operation are the computer's.
+	if err := s.syncDevice(ctx, binmon.MemMain); err != nil {
+		s.report(err)
+	}
 	s.cleanupTemps(ctx, c, nil)
 	s.refreshInterrupts(ctx, c)
 }
@@ -107,6 +113,7 @@ func (s *Session) Pause(ctx context.Context) error {
 		return err
 	}
 	stop := s.buildStop(cctx, b, regs, decision{reason: ReasonPause})
+	s.rwRecord(cctx, b.c, b, RewindStop, stop, regs, false)
 	s.mu.Lock()
 	if s.state != Running || !s.cpuHalted || b != s.b {
 		s.mu.Unlock()
@@ -406,6 +413,7 @@ func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptio
 		}
 	}
 	cctx, cancel := s.callCtx(ctx)
+	s.rwClear(cctx, c)
 	_, err = c.Call(cctx, binmon.CmdAutostart, body)
 	cancel()
 	if err != nil {
@@ -432,6 +440,7 @@ func (s *Session) startInjected(ctx context.Context, path string) error {
 		return err
 	}
 	cctx, cancel := s.callCtx(ctx)
+	s.rwClear(cctx, c)
 	err = basicload.Inject(cctx, c, prg)
 	if err == nil {
 		err = c.Resume(cctx)
@@ -477,6 +486,7 @@ func (s *Session) Reset(ctx context.Context, hard bool) error {
 	}
 	cctx, cancel := s.callCtx(ctx)
 	defer cancel()
+	s.rwClear(cctx, c)
 	if err := c.Reset(cctx, kind); err != nil {
 		release()
 		return err
@@ -496,7 +506,11 @@ func (s *Session) KeyboardFeed(ctx context.Context, text string) error {
 	}
 	cctx, cancel := s.callCtx(ctx)
 	defer cancel()
-	return c.KeyboardFeed(cctx, text)
+	if err := c.KeyboardFeed(cctx, text); err != nil {
+		return err
+	}
+	s.rwModified(cctx, c)
+	return nil
 }
 
 // Screen grabs the VIC's picture as palette indices.
@@ -539,6 +553,7 @@ func (s *Session) LoadSnapshot(ctx context.Context, path string) error {
 		return err
 	}
 	cctx, cancel := s.callCtx(ctx)
+	s.rwClear(cctx, c) // the newest history item before the restore is the marker
 	err = c.Undump(cctx, path)
 	if err == nil {
 		err = c.Resume(cctx)
@@ -576,6 +591,8 @@ func (s *Session) Rebind(ctx context.Context, c *binmon.Client) error {
 	s.mu.Lock()
 	s.b = nb
 	s.state, s.cpuHalted, s.wantHold, s.op = Running, false, false, nil
+	s.target, s.vmSpace, s.prevDrive = binmon.MemMain, binmon.MemMain, nil
+	s.driveCPs = map[uint32]bool{}
 	s.cache = memCache{pages: map[cacheKey][]byte{}}
 	s.exitErr = nil
 	s.staleTemps = nil
@@ -593,6 +610,7 @@ func (s *Session) Rebind(ctx context.Context, c *binmon.Client) error {
 	cctx, cancel := context.WithTimeout(ctx, 4*s.opt.CallTimeout)
 	defer cancel()
 	s.reinstallAll(cctx, c)
+	s.rwClear(cctx, c)
 	release()
 	return nil
 }

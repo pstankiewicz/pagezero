@@ -46,8 +46,11 @@ type Point struct {
 	Ignore    int    // hits to skip before stopping (counted by the session)
 	Log       string // logpoint template: print and go on, see FormatLog
 	Enabled   bool
-	Hits      int    // hits so far (those VICE reported)
-	Err       string // why the point is not set in VICE (empty when it is, or waiting)
+	// Space is the CPU a breakpoint is for: the computer, or a drive's
+	// (binmon.MemDrive8 ...), whose addresses are the drive's.
+	Space binmon.MemSpace
+	Hits  int    // hits so far (those VICE reported)
+	Err   string // why the point is not set in VICE (empty when it is, or waiting)
 }
 
 // IsLog reports whether the point prints instead of stopping.
@@ -71,6 +74,10 @@ type BreakpointSpec struct {
 	// a logpoint in a hot loop slows the program down a lot.
 	Log      string
 	Disabled bool
+	// Space puts the breakpoint on a drive's CPU (binmon.MemDrive8 ...):
+	// Addr is the drive's address, and File and Line are looked up in
+	// Options.DriveLines. Not with Basic.
+	Space binmon.MemSpace
 }
 
 // WatchSpec describes a watchpoint.
@@ -145,8 +152,21 @@ func (s *Session) AddBreakpoint(ctx context.Context, spec BreakpointSpec) (Point
 			return Point{}, err
 		}
 	}
-	p := &point{Point: Point{Kind: PointBreak, Condition: cond, Ignore: spec.Ignore, Log: spec.Log, Enabled: !spec.Disabled}}
+	if spec.Space != binmon.MemMain && (!IsDrive(spec.Space) || spec.Basic) {
+		return Point{}, fmt.Errorf("debugger: a breakpoint cannot be in memory space %d", spec.Space)
+	}
+	p := &point{Point: Point{Kind: PointBreak, Condition: cond, Ignore: spec.Ignore, Log: spec.Log, Enabled: !spec.Disabled, Space: spec.Space}}
 	switch {
+	case spec.File != "" && IsDrive(spec.Space):
+		l := s.driveLines()
+		if l == nil {
+			return Point{}, ErrNoLines
+		}
+		addrs := dedupe(l.AddrsOf(spec.File, spec.Line))
+		if len(addrs) == 0 {
+			return Point{}, ErrNoCode
+		}
+		p.Addrs, p.File, p.Line = addrs, spec.File, spec.Line
 	case spec.File != "" && spec.Basic:
 		if s.basicSrcLines() == nil {
 			return Point{}, ErrNoLines
@@ -238,6 +258,14 @@ func (s *Session) addPoint(ctx context.Context, p *point) (Point, error) {
 		if err != nil {
 			return Point{}, err
 		}
+		if IsDrive(p.Space) {
+			cctx, cancel := s.callCtx(ctx)
+			err := checkDrive(cctx, c, p.Space)
+			cancel()
+			if err != nil {
+				return Point{}, err
+			}
+		}
 		if err := s.install(ctx, c, p); err != nil {
 			return Point{}, err
 		}
@@ -289,12 +317,22 @@ func (s *Session) install(ctx context.Context, c *binmon.Client, p *point) error
 		return err
 	}
 	set := func(start, end uint16, op binmon.CPUOp, cond string) error {
-		cp, err := c.CheckpointSet(cctx, binmon.CheckpointSpec{Start: start, End: end, Op: op, Stop: true, Enabled: p.Enabled})
+		cp, err := c.CheckpointSet(cctx, binmon.CheckpointSpec{Start: start, End: end, Op: op, Stop: true, Enabled: p.Enabled, Space: p.Space})
 		if err != nil {
 			return err
 		}
 		created = append(created, cp.Number)
+		if IsDrive(p.Space) {
+			s.mu.Lock()
+			s.driveCPs[cp.Number] = true
+			s.mu.Unlock()
+		}
 		if cond != "" {
+			// VICE reads the register names of a condition as the default
+			// device's registers.
+			if err := s.syncDevice(cctx, p.Space); err != nil {
+				return err
+			}
 			if err := c.ConditionSet(cctx, cp.Number, cond); err != nil {
 				return fmt.Errorf("VICE did not accept the condition %q: %w", cond, err)
 			}

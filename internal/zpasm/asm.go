@@ -114,6 +114,7 @@ type asm struct {
 	initmem  bool
 	cheap    string // last non-local label, scope of local labels
 	enc      int    // text encoding of 64tass strings (0 none, 1 screen)
+	cpu      m6502.Variant
 
 	frame  *frame
 	exp    *expansion
@@ -231,7 +232,7 @@ func (a *asm) load(path string) (*srcFile, error) {
 	if len(text) >= 3 && text[:3] == "\xef\xbb\xbf" {
 		text = text[3:]
 	}
-	f := parseFile(path, text, a.dialect)
+	f := parseFile(path, text, a.dialect, a.opt.CPU != m6502.NMOS6502 || mentions65C02(text))
 	a.itemHint += f.emitting
 	a.files[path] = f
 	a.order = append(a.order, path)
@@ -293,6 +294,7 @@ func (a *asm) beginPass(n int32) {
 	a.diags = a.diags[:0]
 	a.fillByte, a.initmem = 0, false
 	a.enc = 0
+	a.cpu = a.opt.CPU
 	a.frame, a.exp, a.cur = nil, nil, nil
 	a.macros = map[string]*macroDef{}
 	a.incl = a.incl[:0]
@@ -656,6 +658,12 @@ func (a *asm) symbolValue(t *Token) Value {
 // current scope.
 func (a *asm) defineSymbol(t *Token, v Value, isAddr, isVar bool) {
 	name := t.Text
+	if a.dialect == Tass64 {
+		if _, ok := a.constant(name); ok {
+			a.errTok(t, "'"+name+"' is a reserved word and cannot be a symbol name")
+			return
+		}
+	}
 	var tab *scope
 	key := name
 	if a.dialect == ACME {

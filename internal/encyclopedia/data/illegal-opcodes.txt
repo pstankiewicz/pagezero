@@ -1,0 +1,184 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: illegal-opcodes
+order: 50
+title.en: Illegal opcodes: LAX, SAX, DCP
+title.pl: Nielegalne opkody: LAX, SAX, DCP
+summary.en: Three undocumented 6510 instructions that are stable and save cycles in tight loops, and when not to use them.
+summary.pl: Trzy nieudokumentowane instrukcje 6510, które są stabilne i oszczędzają cykle w ciasnych pętlach, oraz kiedy ich nie używać.
+tags: opcodes, illegal, optimisation
+machine: c64
+addresses: $fb-$fe
+mnemonics: lax, sax, dcp
+related: zero-page-smc, screen-clear
+
+== idea.en
+Of the 256 opcode bytes, the NMOS 6502 documents 151. Many of the rest do something useful, because the chip decodes instructions in groups and an undocumented byte switches on several parts at once. Three of them behave the same on every C64:
+
+- `LAX` loads A and X with the same byte (LDA and LDX in one).
+- `SAX` stores A AND X, without changing A, X or the flags.
+- `DCP` decrements memory and compares A with the result (DEC then CMP).
+
+They are not part of the official instruction set: the built-in assembler, ACME (with `!cpu 6510`) and 64tass accept them, and PageZero's 6502 tests run them.
+
+== idea.pl
+Z 256 bajtów opkodów NMOS 6502 dokumentuje 151. Wiele pozostałych robi coś przydatnego, bo układ dekoduje instrukcje grupami, a nieudokumentowany bajt włącza kilka części naraz. Trzy z nich działają tak samo na każdym C64:
+
+- `LAX` ładuje A i X tym samym bajtem (LDA i LDX w jednym).
+- `SAX` zapisuje A AND X, bez zmiany A, X i flag.
+- `DCP` zmniejsza komórkę i porównuje A z wynikiem (DEC, potem CMP).
+
+Nie należą do oficjalnej listy instrukcji: asembler wbudowany, ACME (z `!cpu 6510`) i 64tass je przyjmują, a testy 6502 w PageZero je wykonują.
+
+== steps.en
+### 1. Documented instructions
+A table lookup: every byte of `input` is an index into `lookup`, and the result goes to `output`. The value has to be in A for the store and in X for the index, so it is loaded and copied with `TAX`.
+
+@code 01
+
+### 2. LAX
+`LAX input,Y` puts the byte in A and X at once. Two cycles and one byte less in every pass.
+
+@code 02
+
+### 3. DCP as a loop counter
+A counter in memory that counts down to a limit other than zero usually needs `DEC`, `LDA`, `CMP`. With the limit in A, `DCP count` does the decrement and the compare in one instruction.
+
+@code 03
+
+== steps.pl
+### 1. Instrukcje udokumentowane
+Odczyt z tablicy: każdy bajt `input` jest indeksem w `lookup`, a wynik trafia do `output`. Wartość musi być w A do zapisu i w X jako indeks, więc jest ładowana i kopiowana przez `TAX`.
+
+@code 01
+
+### 2. LAX
+`LAX input,Y` wkłada bajt do A i X naraz. Dwa cykle i jeden bajt mniej w każdym obiegu.
+
+@code 02
+
+### 3. DCP jako licznik pętli
+Licznik w pamięci, który odlicza do granicy innej niż zero, zwykle potrzebuje `DEC`, `LDA`, `CMP`. Z granicą w A `DCP count` robi zmniejszenie i porównanie jedną instrukcją.
+
+@code 03
+
+== pitfalls.en
+- Only use the stable ones. `ANE` (XAA) and `LXA` depend on the chip and its temperature; `SHA`, `SHX`, `SHY` and `TAS` misbehave when a page is crossed.
+- The 65C02 (Commander X16) and the C128's 8502 in some modes treat these bytes differently: code with illegal opcodes is C64 only.
+- Some cartridges with "freezers" and some emulators of the past did not run them; today's VICE does.
+- Keep a comment with the documented equivalent next to each one.
+
+== pitfalls.pl
+- Używaj tylko stabilnych. `ANE` (XAA) i `LXA` zależą od egzemplarza układu i jego temperatury; `SHA`, `SHX`, `SHY` i `TAS` źle się zachowują przy przejściu strony.
+- 65C02 (Commander X16) traktuje te bajty inaczej: kod z nielegalnymi opkodami jest tylko dla C64.
+- Niektóre kartridże typu „freezer” i dawne emulatory ich nie wykonywały; dzisiejszy VICE tak.
+- Przy każdym zostaw komentarz z udokumentowanym odpowiednikiem.
+
+== evolution
+evo: 01 test=map cycles=327 loop=19 size=16
+en: LDA, TAX, LDA, STA
+pl: LDA, TAX, LDA, STA
+evo: 02 test=map cycles=295 loop=17 size=15
+en: LAX, LDA, STA
+pl: LAX, LDA, STA
+
+== refs
+- MOS 6510 data sheet: the documented instruction set
+- The NMOS 6502 opcode matrix and the behaviour of the undocumented opcodes, as measured on real chips and modelled in VICE
+- PageZero's F1 help on LAX, SAX and DCP: modes, bytes and cycles from the built-in opcode table
+
+=== steps/01/src/main.asm
+; Illegal opcodes, step 01: the documented way
+;
+; Maps 16 bytes of input through a 256-byte table. The output is shown
+; in the top row of the screen.
+;
+; Built-in assembler, ACME syntax.
+
+output  = $0400             ; the top row of the screen
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jmp map             ; its RTS returns to BASIC
+
+; @test "map" call map expect mem[$0400]=$08,$05,$0c,$0c,$0f cycles=327
+; [routine]
+map     ldy #15
+; [loop]
+-       lda input,y
+        tax
+        lda lookup,x
+        sta output,y
+        dey
+        bpl -
+; [/loop]
+        rts
+; [/routine]
+
+input   !byte 0, 1, 2, 2, 3, 4, 5, 3, 6, 2, 7, 8, 9, 9, 9, 9
+; screen codes of "HELLO WORLD!" and dots, picked by the input
+lookup  !byte $08, $05, $0c, $0f, $20, $17, $12, $04, $21, $2e
+        !fill 246, $2e
+
+=== steps/02/src/main.asm
+; Illegal opcodes, step 02: LAX loads A and X at once
+;
+; The same mapping as step 01. The output is shown in the top row.
+;
+; Built-in assembler, ACME syntax.
+
+        !cpu 6510           ; ACME accepts the undocumented opcodes
+output  = $0400
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jmp map             ; its RTS returns to BASIC
+
+; @test "map" call map expect mem[$0400]=$08,$05,$0c,$0c,$0f cycles=295
+; [routine]
+map     ldy #15
+; [loop]
+-       lax input,y         ; = LDA input,Y : TAX
+        lda lookup,x
+        sta output,y
+        dey
+        bpl -
+; [/loop]
+        rts
+; [/routine]
+
+input   !byte 0, 1, 2, 2, 3, 4, 5, 3, 6, 2, 7, 8, 9, 9, 9, 9
+lookup  !byte $08, $05, $0c, $0f, $20, $17, $12, $04, $21, $2e
+        !fill 246, $2e
+
+=== steps/03/src/main.asm
+; Illegal opcodes, step 03: DCP counts down to a limit
+;
+; Counts count down from 20 to 5, writing a mark on the screen each time;
+; SAX makes the mark as A AND X.
+;
+; Built-in assembler, ACME syntax.
+
+        !cpu 6510
+count   = $fb
+mark    = $fc
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jmp loop            ; its RTS returns to BASIC
+
+; @test "countdown" call loop expect mem[$fb]=5 mem[$0414]=$01 mem[$0406]=$01 cycles=402
+loop    lda #20
+        sta count
+        ldx #$01            ; the mark: screen code 1, "A"
+-       ldy count
+        lda #$ff
+        sax mark            ; mark = A AND X = 1; flags untouched
+        lda mark
+        sta $0400,y
+        lda #5              ; the limit
+        dcp count           ; = DEC count : CMP count
+        bne -
+        rts

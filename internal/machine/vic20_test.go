@@ -89,8 +89,8 @@ func TestVIC20Expansions(t *testing.T) {
 	if p, ok := TargetFor("c64", ""); !ok || !p.IsC64() {
 		t.Error("TargetFor c64")
 	}
-	if _, ok := TargetFor("plus4", ""); ok {
-		t.Error("a syntax profile is a target")
+	if _, ok := TargetFor("plus4", "3k"); ok {
+		t.Error("the Plus/4 takes a VIC-20 expansion")
 	}
 	if e := Expansions("vic20"); len(e) != 6 || e[0] != "none" || e[5] != "32k" {
 		t.Errorf("Expansions = %v", e)

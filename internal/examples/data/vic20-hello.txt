@@ -1,0 +1,71 @@
+=== pagezero.toml
+name = "vic20-hello"
+machine = "vic20"
+# The RAM expansion: none, 3k, 8k, 16k, 24k or 32k. It moves BASIC and the
+# screen, so the addresses in src/main.asm must follow it.
+expansion = "none"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# VIC-20 hello
+
+A message with a different colour for each letter, on the unexpanded VIC-20.
+
+What it teaches:
+- the VIC-20 memory layout without expansion: BASIC `$1001`, screen `$1e00`,
+  colour RAM `$9600`
+- the colour register `$900f`: background and border in one byte
+- colour RAM: one nibble per character, colours 0 to 7
+- the `expansion` key of `pagezero.toml`: with a RAM expansion the screen and
+  BASIC move, and the program has to follow
+
+Run needs VICE's `xvic`; the build works without it.
+
+Things to try:
+- change `$08` in `VICCRF` to see other background and border colours
+- move the message to the middle of the screen with cursor codes
+- read the VIC-20 template (File > New Project) which handles every expansion
+=== src/main.asm
+; VIC-20 hello, with colours (ACME syntax). For the unexpanded machine: BASIC
+; starts at $1001, the screen is at $1e00 and the colour RAM at $9600.
+;
+; The VIC-20 has a 22 by 23 text screen. Every character has one colour
+; nibble in the colour RAM (colours 0 to 7 for the characters). Register
+; $900f sets the background colour (bits 4-7) and the border (bits 0-2).
+; The program prints a message and gives each letter its own colour.
+
+SCREEN  = $1e00
+COLOR   = $9600
+VICCRF  = $900f
+CHROUT  = $ffd2
+
+        * = $1001
+        !byte <next, >next, $0a, $00, $9e, $34, $31, $30, $39, $00     ; 10 SYS 4109
+next    !byte $00, $00
+
+start   lda #$93        ; clear the screen
+        jsr CHROUT
+        lda #$08        ; black background and border
+        sta VICCRF
+        ldx #0
+print   lda message,x
+        beq colours
+        jsr CHROUT
+        inx
+        bne print
+colours ldx #message_end - message - 2  ; the last letter
+        ldy #0
+paint   tya
+        and #$07        ; colours 0-7: one for each letter, round and round
+        sta COLOR,x
+        iny
+        dex
+        bpl paint
+        rts
+
+message !text "HELLO, VIC-20!", 0
+message_end

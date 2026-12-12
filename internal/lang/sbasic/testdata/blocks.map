@@ -1,0 +1,31 @@
+10 <- testdata/blocks.sbas:2[0,3) testdata/blocks.sbas:3[4,16) testdata/blocks.sbas:4[17,34)
+20 <- testdata/blocks.sbas:5[0,10) testdata/blocks.sbas:6[11,18)
+30 <- testdata/blocks.sbas:6[0,17)
+40 <- testdata/blocks.sbas:7[0,10) testdata/blocks.sbas:8[11,18)
+50 <- testdata/blocks.sbas:8[0,17)
+60 <- testdata/blocks.sbas:9[0,12) testdata/blocks.sbas:10[13,20)
+70 <- testdata/blocks.sbas:11[0,12)
+80 <- testdata/blocks.sbas:13[0,19)
+90 <- testdata/blocks.sbas:14[0,5) testdata/blocks.sbas:15[6,26)
+100 <- testdata/blocks.sbas:16[0,7)
+110 <- testdata/blocks.sbas:17[0,18)
+120 <- testdata/blocks.sbas:18[0,5) testdata/blocks.sbas:19[6,24)
+130 <- testdata/blocks.sbas:20[0,8)
+140 <- testdata/blocks.sbas:22[0,8)
+150 <- testdata/blocks.sbas:24[0,5) testdata/blocks.sbas:25[6,27)
+160 <- testdata/blocks.sbas:26[0,19)
+170 <- testdata/blocks.sbas:28[0,5) testdata/blocks.sbas:29[6,21)
+180 <- testdata/blocks.sbas:30[0,6) testdata/blocks.sbas:31[7,34) testdata/blocks.sbas:32[35,38)
+190 <- testdata/blocks.sbas:34[0,12) testdata/blocks.sbas:35[13,25) testdata/blocks.sbas:36[26,48)
+200 <- testdata/blocks.sbas:37[0,5) testdata/blocks.sbas:38[6,12)
+210 <- testdata/blocks.sbas:39[0,6) testdata/blocks.sbas:40[7,27)
+220 <- testdata/blocks.sbas:41[0,12)
+230 <- testdata/blocks.sbas:43[0,7)
+name a = a
+name b = b
+name i = i
+name j = j
+name k = k
+name n = n
+label done = 230
+label outer = 190

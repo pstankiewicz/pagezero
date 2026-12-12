@@ -1,0 +1,366 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: music-player
+order: 61
+title.en: A music player in the raster interrupt
+title.pl: Odtwarzacz muzyki w przerwaniu rastra
+summary.en: Playing a tune from the raster interrupt, once a frame: a data format of note and length, a tempo in frames per tick, a note table made by the assembler, the gate turned off a tick early; then three voices with one routine.
+summary.pl: Granie melodii z przerwania rastra, raz na ramkę: format danych nuta i długość, tempo w ramkach na takt, tablica nut zrobiona przez asembler, gate wyłączany takt wcześniej; potem trzy głosy jedną procedurą.
+tags: sid, sound, music, irq, tables
+machine: c64
+addresses: $d400-$d418, $d012, $d019-$d01a, $0314-$0315
+mnemonics: dec, lda, sta
+related: sid-basics, raster-irq
+
+== idea.en
+A game's music runs beside the game: the main program never waits for it. The usual place is the raster interrupt, which comes exactly once a frame, 50 times a second on PAL. Each call does a little work: count down, and when a note is over, read the next one from the data and write it to the SID.
+
+The data here is pairs of bytes: a note number (0 is C1, 12 is C2, and so on) and a length in ticks; `$ff` jumps back to the start. A tick is a number of frames, the speed, so the same data plays faster or slower by changing one value. The note numbers index two tables of SID frequency values that the assembler computes: 32.703 Hz for C1 times 17.0284 (PAL), times the twelfth root of two for each semitone.
+
+== idea.pl
+Muzyka w grze działa obok gry: program główny nigdy na nią nie czeka. Zwykłe miejsce to przerwanie rastra, które przychodzi dokładnie raz na ramkę, 50 razy na sekundę na PAL. Każde wywołanie robi trochę pracy: odlicza, a gdy nuta się kończy, czyta następną z danych i zapisuje ją do SID-a.
+
+Dane to tutaj pary bajtów: numer nuty (0 to C1, 12 to C2 i tak dalej) i długość w taktach; `$ff` skacze z powrotem na początek. Takt to liczba ramek, prędkość, więc te same dane grają szybciej albo wolniej po zmianie jednej wartości. Numery nut są indeksami do dwóch tablic wartości częstotliwości SID-a, które liczy asembler: 32,703 Hz dla C1 razy 17,0284 (PAL), razy pierwiastek dwunastego stopnia z dwóch na każdy półton.
+
+== steps.en
+### 1. One voice
+`play` is called from the raster interrupt at line 250. Every SPEED frames (6, about 8 ticks a second) it counts the note's ticks down; one tick before the end it clears the gate so the release starts and the next attack is clean (see [[sid-basics]]), and at the end it reads the next pair. The tune is the start of Beethoven's "Ode to Joy". The main program is free: it only loops.
+
+@code 01
+
+### 2. Three voices
+The same routine plays each voice with the voice number in X: the voice's registers are at `$d400` plus 0, 7 or 14, and its position, ticks and data pointer are in small arrays indexed by X. Voice 1 plays the melody on a pulse wave, voice 2 a bass on a sawtooth, voice 3 a held note on a triangle. A tick where all three start a note is the most expensive call of the player: 385 cycles, about six raster lines, against 77 for the single voice of step 1.
+
+@code 02
+
+== steps.pl
+### 1. Jeden głos
+`play` jest wołane z przerwania rastra w linii 250. Co SPEED ramek (6, około 8 taktów na sekundę) odlicza takty nuty; takt przed końcem zeruje gate, żeby zaczęło się wybrzmiewanie, a następny atak był czysty (zob. [[sid-basics]]), a na końcu czyta następną parę. Melodia to początek „Ody do radości” Beethovena. Program główny jest wolny: tylko się zapętla.
+
+@code 01
+
+### 2. Trzy głosy
+Ta sama procedura gra każdy głos z numerem głosu w X: rejestry głosu są pod `$d400` plus 0, 7 albo 14, a jego pozycja, takty i wskaźnik danych są w małych tablicach indeksowanych przez X. Głos 1 gra melodię na fali prostokątnej, głos 2 bas na pile, głos 3 trzymaną nutę na trójkącie. Takt, w którym wszystkie trzy zaczynają nutę, to najdroższe wywołanie odtwarzacza: 385 cykli, około sześciu linii rastra, wobec 77 dla jednego głosu z kroku 1.
+
+@code 02
+
+== pitfalls.en
+- The player must take the same, small part of every frame; a tick that does much more work than the others shows as a jump in the raster time of the game.
+- A tempo in whole frames gives only 50 / n ticks a second; finer tempos alternate speeds, for example 6 and 7 frames.
+- Players from music editors have their own data formats and are called the same way: `init` once with the tune number in A, then `play` once a frame.
+- The interrupt must keep its line: if the game moves the raster interrupt around, call the player from the one that comes once a frame at a fixed place.
+
+== pitfalls.pl
+- Odtwarzacz musi zajmować w każdej ramce tę samą, małą część; takt, który robi dużo więcej pracy niż inne, widać jako skok w czasie rastra gry.
+- Tempo w całych ramkach daje tylko 50 / n taktów na sekundę; dokładniejsze tempa przeplatają prędkości, na przykład 6 i 7 ramek.
+- Odtwarzacze z edytorów muzyki mają własne formaty danych i woła się je tak samo: `init` raz z numerem utworu w A, potem `play` raz na ramkę.
+- Przerwanie musi trzymać swoją linię: jeśli gra przesuwa przerwanie rastra, wołaj odtwarzacz z tego, które przychodzi raz na ramkę w stałym miejscu.
+
+== evolution
+evo: 01 test=note cycles=77
+en: One voice, a new note
+pl: Jeden głos, nowa nuta
+evo: 02 test=note cycles=385
+en: Three voices, a new note on each
+pl: Trzy głosy, nowa nuta w każdym
+
+== refs
+- MOS 6581 SID data sheet: the frequency formula and envelope timing
+- Commodore 64 Programmer's Reference Guide, chapter 4: the table of note values
+
+=== steps/01/src/main.asm
+; Music player, step 01: one voice
+;
+; Plays a tune from the raster interrupt, forever. Reset the machine to
+; stop it.
+;
+; Built-in assembler, ACME syntax.
+
+SPEED   = 6                 ; frames per tick
+C1      = 0                 ; note numbers: C1 = 0, C2 = 12 ...
+C3      = 24
+D3      = 26
+E3      = 28
+F3      = 29
+G3      = 31
+A3      = 33
+B3      = 35
+C4      = 36
+D4      = 38
+E4      = 40
+F4      = 41
+G4      = 43
+END     = $ff
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda #$7f
+        sta $dc0d           ; no CIA interrupts
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        jsr init
+        lda #250
+        sta $d012
+        lda $d011
+        and #$7f
+        sta $d011
+        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+        jmp *
+
+irq     jsr play
+        lda #1
+        sta $d019
+        jmp $ea81
+
+pos     = $fb               ; the next pair in the tune
+ticks   = $fc               ; ticks left of the current note
+frames  = $fd               ; frames left of the current tick
+
+init    ldx #$18
+        lda #0
+-       sta $d400,x
+        dex
+        bpl -
+        lda #15
+        sta $d418
+        lda #$09            ; attack 2 ms, decay 750 ms
+        sta $d405
+        lda #$a4            ; sustain 10, release 114 ms
+        sta $d406
+        lda #0
+        sta pos
+        lda #1              ; the first call starts the first note
+        sta ticks
+        sta frames
+        rts
+
+; Once a frame.
+; @test "note" call play mem[$fb]=2 mem[$fc]=1 mem[$fd]=1 expect mem[$fb]=4 mem[$fc]=2 mem[$d404]=$21 cycles=77
+; @test "release" call play mem[$fb]=2 mem[$fc]=2 mem[$fd]=1 expect mem[$fc]=1 mem[$d404]=$20
+; @test "loop" call play mem[$fb]=60 mem[$fc]=1 mem[$fd]=1 expect mem[$fb]=2 mem[$fc]=2
+play    dec frames
+        bne done
+        lda #SPEED
+        sta frames
+        dec ticks
+        beq next
+        lda ticks
+        cmp #1              ; one tick left: gate off, the release starts
+        bne done
+        lda #$20            ; sawtooth, gate off
+        sta $d404
+done    rts
+next    ldy pos
+        lda tune,y
+        cmp #END
+        bne +
+        ldy #0              ; the end: from the start
+        lda tune
++       tax
+        lda freqlo,x
+        sta $d400
+        lda freqhi,x
+        sta $d401
+        lda tune+1,y        ; the length in ticks
+        sta ticks
+        lda #$21            ; sawtooth, gate on
+        sta $d404
+        iny
+        iny
+        sty pos
+        rts
+
+; Pairs of note and length in ticks; END starts again.
+tune
+        !byte E4, 2, E4, 2, F4, 2, G4, 2, G4, 2, F4, 2, E4, 2, D4, 2
+        !byte C4, 2, C4, 2, D4, 2, E4, 2, E4, 3, D4, 1, D4, 4
+        !byte E4, 2, E4, 2, F4, 2, G4, 2, G4, 2, F4, 2, E4, 2, D4, 2
+        !byte C4, 2, C4, 2, D4, 2, E4, 2, D4, 3, C4, 1, C4, 4
+        !byte END
+
+; SID frequency values for C1 ... B6 on PAL: 32.703 Hz * 17.0284 for C1,
+; times the twelfth root of two per semitone.
+freqlo
+!for n, 0, 71 {
+        !byte <int(32.703 * 17.0284 * 1.0594630943 ^ n + 0.5)
+}
+freqhi
+!for n, 0, 71 {
+        !byte >int(32.703 * 17.0284 * 1.0594630943 ^ n + 0.5)
+}
+
+=== steps/02/src/main.asm
+; Music player, step 02: three voices
+;
+; Melody, bass and a held note from the raster interrupt. Reset the
+; machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+SPEED   = 6                 ; frames per tick
+C1      = 0                 ; note numbers: C1 = 0, C2 = 12 ...
+C3      = 24
+D3      = 26
+E3      = 28
+F3      = 29
+G3      = 31
+A3      = 33
+B3      = 35
+C4      = 36
+D4      = 38
+E4      = 40
+F4      = 41
+G4      = 43
+END     = $ff
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda #$7f
+        sta $dc0d           ; no CIA interrupts
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        jsr init
+        lda #250
+        sta $d012
+        lda $d011
+        and #$7f
+        sta $d011
+        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+        jmp *
+
+irq     jsr play
+        lda #1
+        sta $d019
+        jmp $ea81
+
+frames  = $fb               ; frames left of the current tick
+ptr     = $fc               ; and $fd: the data of the voice being read
+pos     = $02               ; $02-$04: the next pair of each voice
+ticks   = $05               ; $05-$07: ticks left of each voice's note
+
+init    ldx #$18
+        lda #0
+-       sta $d400,x
+        dex
+        bpl -
+        lda #15
+        sta $d418
+        lda #$08            ; pulse width $0800 for voice 1
+        sta $d403
+        ldx #2
+-       ldy regs,x
+        lda ad,x
+        sta $d405,y
+        lda sr,x
+        sta $d406,y
+        lda #0
+        sta pos,x
+        lda #1
+        sta ticks,x
+        dex
+        bpl -
+        lda #1
+        sta frames
+        rts
+
+; Once a frame.
+; @test "note" call play mem[$fb]=1 mem[$02]=0,0,0,1,1,1 expect mem[$02]=2,2,2 mem[$d404]=$41 mem[$d40b]=$21 mem[$d412]=$11 cycles=385
+play    dec frames
+        bne +
+        lda #SPEED
+        sta frames
+        ldx #2
+-       jsr voice
+        dex
+        bpl -
++       rts
+
+; One tick of voice X (0-2).
+voice   dec ticks,x
+        beq vnext
+        lda ticks,x
+        cmp #1              ; one tick left: gate off
+        bne +
+        ldy regs,x
+        lda wave,x
+        sta $d404,y
++       rts
+vnext   lda datalo,x
+        sta ptr
+        lda datahi,x
+        sta ptr+1
+        ldy pos,x
+        lda (ptr),y         ; the note
+        cmp #END
+        bne +
+        ldy #0              ; the end: from the start
+        lda (ptr),y
++       pha
+        iny
+        lda (ptr),y         ; its length
+        sta ticks,x
+        iny
+        tya
+        sta pos,x
+        pla
+        tay
+        lda freqlo,y
+        pha
+        lda freqhi,y
+        ldy regs,x          ; the voice's registers: $d400 + 0, 7, 14
+        sta $d401,y
+        pla
+        sta $d400,y
+        lda wave,x
+        ora #1              ; gate on
+        sta $d404,y
+        rts
+
+regs    !byte 0, 7, 14
+wave    !byte $40, $20, $10     ; pulse, sawtooth, triangle
+ad      !byte $09, $08, $88
+sr      !byte $a4, $84, $a8
+datalo  !byte <melody, <bass, <held
+datahi  !byte >melody, >bass, >held
+
+melody
+        !byte E4, 2, E4, 2, F4, 2, G4, 2, G4, 2, F4, 2, E4, 2, D4, 2
+        !byte C4, 2, C4, 2, D4, 2, E4, 2, E4, 3, D4, 1, D4, 4
+        !byte E4, 2, E4, 2, F4, 2, G4, 2, G4, 2, F4, 2, E4, 2, D4, 2
+        !byte C4, 2, C4, 2, D4, 2, E4, 2, D4, 3, C4, 1, C4, 4
+        !byte END
+bass    !byte C3, 4, G3, 4, C3, 4, G3, 4, C3, 4, G3, 4, C3, 4, G3, 4
+        !byte C3, 4, G3, 4, C3, 4, G3, 4, F3, 4, G3, 4, C3, 4, C3, 4
+        !byte END
+held    !byte C3 - 12, 32, G3 - 12, 32
+        !byte END
+
+; SID frequency values for C1 ... B6 on PAL: 32.703 Hz * 17.0284 for C1,
+; times the twelfth root of two per semitone.
+freqlo
+!for n, 0, 71 {
+        !byte <int(32.703 * 17.0284 * 1.0594630943 ^ n + 0.5)
+}
+freqhi
+!for n, 0, 71 {
+        !byte >int(32.703 * 17.0284 * 1.0594630943 ^ n + 0.5)
+}

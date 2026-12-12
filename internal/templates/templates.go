@@ -74,10 +74,23 @@ var all = []Template{
 	{ID: "c-oscar64", dir: "c", Needs: "oscar64", vars: map[string]string{"@COMPILER@": "oscar64"}},
 	{ID: "c-llvm-mos", dir: "c", Needs: "llvm-mos", vars: map[string]string{"@COMPILER@": "llvm-mos"}},
 	{ID: "prog8", dir: "prog8", Needs: "prog8c"},
+	{ID: "durexforth", dir: "durexforth", Needs: "the durexForth cartridge"},
+	{ID: "logo", dir: "logo", Needs: "the C64 Logo Language Disk"},
+	{ID: "comal-hello", dir: "comal-hello", Needs: "the COMAL 80 cartridge"},
+	{ID: "pascal-hello", dir: "pascal-hello", Needs: "the Oxford Pascal disk"},
+	{ID: "rascal", dir: "rascal", Needs: "trse"},
 	{ID: "intro", dir: "intro"},
 	{ID: "cart-8k", dir: "cart-8k"},
 	{ID: "cart-easyflash", dir: "cart-easyflash"},
 	{ID: "vic20-asm", dir: "vic20-asm", Machine: machine.VIC20ID},
+	{ID: "plus4-basic", dir: "plus4-basic", Machine: machine.Plus4ID},
+	{ID: "plus4-asm", dir: "plus4-asm", Machine: machine.Plus4ID},
+	{ID: "c128-basic", dir: "c128-basic", Machine: machine.C128ID},
+	{ID: "c128-asm", dir: "c128-asm", Machine: machine.C128ID},
+	{ID: "x16-basic", dir: "x16-basic", Machine: machine.X16ID},
+	{ID: "x16-asm", dir: "x16-asm", Machine: machine.X16ID},
+	{ID: "mega65-basic", dir: "mega65-basic", Machine: machine.MEGA65ID},
+	{ID: "mega65-asm", dir: "mega65-asm", Machine: machine.MEGA65ID},
 }
 
 // All lists the templates in the order the dialog shows them.

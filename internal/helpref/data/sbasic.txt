@@ -1,0 +1,81 @@
+# Words of structured BASIC (.sbas) that BASIC V2 does not have.
+= proc, end proc, exit proc
+syn: PROC name(param, param$) … END PROC
+en: A procedure with its own parameters and locals. Call it as name(1, "x") or CALL name(1, "x"); the arguments are copied into the parameters and the body runs as a GOSUB. EXIT PROC or RETURN leaves it. Recursion works: the caller's locals are saved on a stack.
+pl: Procedura z własnymi parametrami i zmiennymi lokalnymi. Wywołuje się ją jako nazwa(1, "x") albo CALL nazwa(1, "x"); argumenty są kopiowane do parametrów, a ciało działa jak GOSUB. EXIT PROC albo RETURN z niej wychodzi. Rekurencja działa: zmienne lokalne wywołującego trafiają na stos.
+err.en: A PROC has no value: use a FUNCTION in expressions. x(…) inside a PROC is always the global array x. The C64 allows only about 20 nested calls (?OUT OF MEMORY ERROR beyond).
+err.pl: PROC nie ma wartości: w wyrażeniach użyj FUNCTION. x(…) wewnątrz PROC to zawsze globalna tablica x. C64 pozwala na około 20 zagnieżdżonych wywołań (dalej ?OUT OF MEMORY ERROR).
+ex:
+  proc box(x, y)
+    poke 1024 + y * 40 + x, 160
+  end proc
+  box(5, 3)
+= function, end function, exit function
+syn: FUNCTION name(param) … RETURN value … END FUNCTION
+en: A function usable in expressions: y = twice(x) + 1. RETURN value sets the result and returns; running off the end gives 0 or "". A name with $ returns a string. Calls in a statement run before it, left to right, arguments first.
+pl: Funkcja do użycia w wyrażeniach: y = twice(x) + 1. RETURN wartość ustawia wynik i wraca; dojście do końca daje 0 albo "". Nazwa z $ zwraca tekst. Wywołania w instrukcji wykonują się przed nią, od lewej, najpierw argumenty.
+err.en: RETURN without a value is an error in a FUNCTION. DEF FN cannot call a FUNCTION. A call after THEN of a one-line IF runs only when the condition holds.
+err.pl: RETURN bez wartości to błąd w FUNCTION. DEF FN nie może wywołać FUNCTION. Wywołanie po THEN jednoliniowego IF wykonuje się tylko, gdy warunek jest spełniony.
+ex:
+  function fib(n)
+    if n < 2 then return n
+    return fib(n - 1) + fib(n - 2)
+  end function
+  print fib(10)
+= local
+syn: LOCAL name [= value], name$ …
+en: Declares variables that belong to the PROC or FUNCTION: each gets its own two-letter BASIC name. LOCAL sets them to their value (0 or "" without one) where it stands.
+pl: Deklaruje zmienne należące do PROC albo FUNCTION: każda dostaje własną dwuliterową nazwę w BASIC. LOCAL nadaje im wartość (0 albo "", gdy jej nie podano) w miejscu, w którym stoi.
+err.en: Only inside a PROC or FUNCTION; a local cannot share its name with a label or a const.
+err.pl: Tylko wewnątrz PROC albo FUNCTION; zmienna lokalna nie może nazywać się jak etykieta albo stała.
+ex:
+  proc count(n)
+    local i, total = 0
+    for i = 1 to n : total = total + i : next i
+    print total
+  end proc
+= select, select case, case, case else, end select
+syn: SELECT CASE value / CASE a, b / CASE 1 TO 5 / CASE IS > 9 / CASE ELSE / END SELECT
+en: Chooses one branch by a value computed once. The cases are tested in order; the first that matches runs and nothing falls through. CASE ELSE runs when none matched.
+pl: Wybiera jedną gałąź według wartości obliczonej raz. Przypadki są sprawdzane po kolei; wykonuje się pierwszy pasujący i nic nie „przecieka” dalej. CASE ELSE działa, gdy nic nie pasowało.
+err.en: Nothing may stand between SELECT CASE and the first CASE; CASE ELSE must be the last one.
+err.pl: Między SELECT CASE a pierwszym CASE nie może nic stać; CASE ELSE musi być ostatni.
+ex:
+  get k$
+  select case k$
+    case "a", "d"
+      print "move"
+    case else
+      print "?"
+  end select
+= repeat, until, exit repeat
+syn: REPEAT … UNTIL condition
+en: A loop that runs at least once and ends when the condition is true. EXIT (or EXIT REPEAT) leaves it.
+pl: Pętla, która wykonuje się co najmniej raz i kończy, gdy warunek jest prawdziwy. EXIT (albo EXIT REPEAT) z niej wychodzi.
+err.en: UNTIL needs a condition; an UNTIL without REPEAT is an error.
+err.pl: UNTIL potrzebuje warunku; UNTIL bez REPEAT to błąd.
+ex:
+  repeat
+    get k$
+  until k$ <> ""
+= exit
+syn: EXIT [DO | WHILE | REPEAT | FOR | SUB | PROC | FUNCTION]
+en: Leaves the innermost loop, or the named block. EXIT PROC and EXIT SUB return; EXIT FUNCTION returns 0 or "".
+pl: Wychodzi z najbardziej wewnętrznej pętli albo z nazwanego bloku. EXIT PROC i EXIT SUB wracają; EXIT FUNCTION zwraca 0 albo "".
+err.en: EXIT outside a loop or the named block is an error.
+err.pl: EXIT poza pętlą albo nazwanym blokiem to błąd.
+ex:
+  do
+    get k$
+    if k$ = "q" then exit
+  loop
+= while, wend, end while
+syn: WHILE condition … WEND (or END WHILE)
+en: A loop that tests its condition first and runs while it is true.
+pl: Pętla, która najpierw sprawdza warunek i działa, dopóki jest prawdziwy.
+err.en: WHILE ends with WEND or END WHILE, DO with LOOP.
+err.pl: WHILE kończy się WEND albo END WHILE, DO kończy LOOP.
+ex:
+  while n < 10
+    n = n + 1
+  end while

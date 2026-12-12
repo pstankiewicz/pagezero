@@ -279,9 +279,11 @@ func (s *state) saveDoc(od *openDoc) bool {
 	s.status = s.tr.T("status_saved")
 	s.gitSaved(od)
 	s.csCheckOnSave(od)
+	s.rascalCheckOnSave(od)
 	s.symSaved(od)
 	s.scriptSaved(od)
 	s.previewSaved()
+	s.applySaved(od)
 	return true
 }
 

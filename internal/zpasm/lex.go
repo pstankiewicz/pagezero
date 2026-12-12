@@ -82,6 +82,7 @@ type lexer struct {
 	lineBeg int
 	prev    tokKind // kind of the previous token on this line, tEOL at the start
 	prevTok *Token
+	cmos    bool // the 65C02's mnemonics are mnemonics
 	first   bool
 	nTok    int
 	space   bool
@@ -150,8 +151,11 @@ func estimateTokens(src string) int {
 
 // lex tokenizes src. It never fails: bad input becomes tBad tokens plus
 // entries in the error list.
-func lex(src string, d Dialect) ([]Token, []lexErr) {
-	lx := &lexer{src: src, dialect: d, line: 1, first: true}
+func lex(src string, d Dialect) ([]Token, []lexErr) { return lexCPU(src, d, false) }
+
+// lexCPU is lex for a file that may hold 65C02 mnemonics (cmos).
+func lexCPU(src string, d Dialect, cmos bool) ([]Token, []lexErr) {
+	lx := &lexer{src: src, dialect: d, line: 1, first: true, cmos: cmos}
 	lx.toks = make([]Token, 0, estimateTokens(src))
 	lx.run()
 	return lx.toks, lx.errs
@@ -194,7 +198,10 @@ func (lx *lexer) valueEnd() bool {
 	case tIdent:
 		// a directive or a mnemonic is followed by an operand, not an operator
 		t := lx.prevTok.Text
-		if len(t) > 1 && (lx.dialect == ACME && t[0] == '!' || lx.dialect == Tass64 && t[0] == '.' && isDirectiveName(t)) || isMnemonic(t) {
+		if len(t) > 1 && (lx.dialect == ACME && t[0] == '!' || lx.dialect == Tass64 && t[0] == '.' && isDirectiveName(t)) {
+			return false
+		}
+		if isMnemonicCPU(t, lx.cmos) && lx.instrPosition() {
 			return false
 		}
 		return true
@@ -205,6 +212,21 @@ func (lx *lexer) valueEnd() bool {
 		return t == ")" || t == "]"
 	}
 	return false
+}
+
+// instrPosition reports whether the last token, a mnemonic, stands where an
+// instruction starts: first on the line, after ':', '{' or '}', or after a
+// label. Anywhere else it is a symbol named like a mnemonic ("lda top %2").
+func (lx *lexer) instrPosition() bool {
+	if lx.nTok < 2 {
+		return true
+	}
+	pp := &lx.toks[len(lx.toks)-2]
+	if pp.is(":") || pp.is("{") || pp.is("}") {
+		return true
+	}
+	return lx.nTok == 2 && pp.Kind == tIdent && pp.bol() && !isMnemonicCPU(pp.Text, lx.cmos) &&
+		!(len(pp.Text) > 1 && (lx.dialect == ACME && pp.Text[0] == '!' || lx.dialect == Tass64 && pp.Text[0] == '.'))
 }
 
 func (lx *lexer) run() {

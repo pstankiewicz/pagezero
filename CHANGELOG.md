@@ -10,6 +10,581 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-12
+
+### Added
+
+- Motion: short transitions (at most 120 ms, slowing at the end) for the
+  fill of buttons under the pointer and pressed, the mark of the shown tab
+  (editor tabs, the debugger's groups and panels), menus and drop-downs
+  opening, and notifications sliding in and fading out. An idle window still
+  draws no frames.
+- Settings > Reduce motion (`[ui] reduce_motion`: like the system, yes, no)
+  turns the transitions off; "like the system" follows macOS, Windows and
+  Linux (GNOME, GTK).
+- The graphics editors' buttons, tools, segmented controls, colour slots and
+  swatches fade on hover too (off with Reduce motion; no frames when idle).
+- Debugger dock rows in the monospaced font end in an ellipsis at the panel
+  edge instead of being cut off.
+- The SID panel's buttons and tabs use the shared button.
+
+- Notifications (toasts) at the bottom right: results of long actions (a
+  build with errors with Show Problems, exports with Open Folder or Open
+  File, a recorded game test, Git fetch, pull, push and clone) and failures of
+  outside tools (Show Log), with icons by kind, up to two actions, a close
+  button, auto-dismiss for information and success (paused under the
+  pointer), and View > Focus Notifications and Dismiss Notifications. The
+  hint of the next step is a notification with "Don't show again".
+- Progress: Git network jobs, tool installs and the HVSC index show in the
+  status bar (with the percentage of a download); work longer than two
+  seconds gets a notification with a progress bar and Cancel.
+
+- A main toolbar under the menu bar (`View > Show Toolbar`): Run, Debug,
+  Build, and Stop while something runs; during a debug session the debug
+  buttons take their place, so the separate debug toolbar above the dock is
+  gone. At the right a machine selector shows the project's machine and
+  emulator with a status dot and lets you choose the build target of a
+  project with several targets and, for a C64, Run in VICE or on the
+  Ultimate; otherwise it opens Tools and Emulators.
+- A status bar in three parts: the build or session state with an icon (a
+  spinner that turns only while work runs, the build time, the debugger's
+  state) and the problem counts (a click opens Problems); the latest
+  message; the line and column, line endings, language, the memory the last
+  build fills (`$0801–$08A0 · 160 B`) and the Git branch (a click opens the
+  Git panel). It is tinted in a debug session (a new theme token,
+  `StatusDebug`, with AA contrast in every theme).
+- Colour themes: PageZero Dark (the default), PageZero Light, Solarized
+  Dark, Solarized Light, Gruvbox Dark, Nord and C64, in `View > Theme`, the
+  command palette and the settings dialog. A theme covers the window, the
+  editor's syntax colours and the panels; it applies at once and is saved as
+  `[ui] theme`. Body text meets WCAG AA in every theme (a test checks it).
+- Icons from Lucide (only the ones used, drawn at any size): the debug
+  toolbar, close buttons, menu check marks.
+- Tooltips on buttons with the command's key from the active keymap.
+- Debugging MEGA65 programs in Xemu's xmega65 through its serial monitor
+  (`-uartmon`): registers with Z, B and the 16-bit SP, 45GS02 disassembly,
+  memory (CPU view and 28-bit), source lines, Step Into, Step Over,
+  Continue, Pause, Run to Cursor and one breakpoint (Xemu has one; a second
+  one, conditions and logpoints are refused with a message). Stops are
+  exact: a `BRA` is put on the breakpoint's first byte while the program
+  runs, only where memory holds the program's byte, and taken out at every
+  stop and at the end. On macOS and Linux the monitor is a UNIX socket in a
+  private folder; on Windows Xemu can only open it as a TCP port on every
+  network interface, so every Debug start warns about it and asks first
+  (owner-approved exception). A fresh Xemu waiting in the MEGA65's
+  onboarding utility gets a hint in the status bar; a lost monitor closes
+  Xemu. Design: `docs/mega65-debug.md`.
+
+- MEGA65 runs without a ROM file: when `images.mega65_rom` is empty,
+  PageZero runs Xemu's built-in init ROM (`-useinitrom`), the free
+  Open-ROMs ("Open-ROMs 210824"), in a Xemu profile of its own
+  (`pagezero/xemu-openroms` in the user's cache folder, `XEMU_PREF_DIR`)
+  with a virtual SD card and the MEGA65's onboarding skipped by PageZero's
+  own replacement utility (`-extonboard`), so Run and Debug need no setup
+  and the user's Xemu settings and SD card are never touched. Deleting the
+  folder resets it. Open-ROMs run C64 mode only: a BASIC 65 program (or any
+  program at `$2001`) is refused with a message that the real MEGA65 ROM
+  is needed; programs at `$0801` run. `images.mega65_rom` is locate only,
+  for the real ROM, which keeps the user's own Xemu profile.
+
+- Debugging drive code: `[debug] drive_code = ["src/drive.asm"]` in
+  `pagezero.toml` marks sources assembled for the 1541's CPU (`!pseudopc`,
+  `.logical`); breakpoints on their lines are drive 8 breakpoints (squares in
+  the gutter, `[8]` in the Breakpoints panel, saved with the unit).
+  `debug.switchTarget` (palette, Debug menu, the Registers panel's button)
+  switches between Computer, Drive 8 and Drive 9; the drive's registers,
+  disassembly with source lines, memory, steps and Continue go to the drive
+  through VICE's text monitor. Hover and F1 explain the drive's memory with
+  new 1541 documentation (VIAs with every bit, job codes, DOS zero page,
+  buffers; EN and PL). Needs true drive emulation, which PageZero offers to
+  turn on for the session. ACME's report is now read at the logical
+  addresses of `!pseudopc` blocks.
+
+- Recorded-input game tests: `Build > Record Game Test` records a play session
+  (joystick and typed keys, frame by frame) in VICE into
+  `tests/*.gametest.toml`; Run 6502 Tests replays these files
+  deterministically and checks memory, screen text, registers and the PC at
+  given frames, with the frame and the difference of a failure in the Problems
+  panel. Joystick input is written through CIA 1 (VICE has no monitor command
+  for it). Caps in `[gametest]` of the settings. See `docs/game-tests.md`.
+
+- Import from C64 Studio and CBM prg Studio: command `file.importProject`
+  (File menu and palette) reads a C64 Studio solution (`.s64`) or project
+  (`.c64`) or a CBM prg Studio project (`.cbmprj`) and writes a PageZero
+  project into a new folder: `pagezero.toml` (target, assembler, sources,
+  configurations as debug and release profiles with their defines), the
+  sources, BASIC files with the `{CLR}`, `{RVS ON}`, `{3 DOWN}` macros turned
+  into PageZero escapes, C64 Studio charset and sprite projects as raw
+  `.bin` files, and `IMPORT.md` listing what was mapped, converted, copied
+  as it is, skipped and warned about. The originals are not changed and
+  paths that leave the project folder are refused.
+
+- Example library: `Help > Examples...` opens a window with 27 small,
+  commented, runnable projects (C64 assembly techniques such as a raster bar,
+  stable raster, sprite multiplexer, smooth scroller, bitmap plotting, SID
+  effects and a music player; BASIC V2, structured BASIC, C with cc65, and X16,
+  Plus/4, VIC-20, Turbo Rascal, durexForth, COMAL and Logo). Search, filters by
+  machine, language and topic, a README and source preview, "Open as Project"
+  (into a new subfolder when the chosen one is not empty) and "Run" (from a
+  temporary folder). English and Polish titles. Embedded deflated: about 38 KB
+  in the binary (24.44 MB to 24.52 MB with the window).
+
+- **Encyclopedia** (Help > Encyclopedia, palette, F1): a built-in C64
+  encyclopedia in English and Polish with search (words, tags, addresses,
+  mnemonics; Polish letters without diacritics), a tag filter, links and
+  Back. Every code block is a runnable step project: Insert at cursor, Open
+  step as project, Run step (temporary folder, VICE; the open project stays).
+  Screenshots from the steps running in VICE; evolution tables with cycle
+  counts checked against the code by the tests. First nine entries: fast
+  screen clear, 8-bit multiplication, 16-bit division, random numbers, zero
+  page and self-modifying code, raster interrupts, sprites, character sets,
+  illegal opcodes; then stable raster (double interrupt), raster bars and a
+  sprite multiplexer with a sorting evolution, smooth scrolling with double
+  buffering, bitmap plotting, SID basics, KERNAL load and save (from a disk
+  image the step builds), opening the top and bottom border and the side
+  borders, joystick and keyboard matrix, split screen, multicolour bitmap
+  with colour assignment per cell, FLI, a music player in the interrupt,
+  decrunching (RLE, then LZ with a window), a sine scroller, how fast
+  loaders work (the KERNAL's load timed by the CIA clock, then a two-bit
+  fast loader with its own drive code, debuggable as drive code).
+  Evolution rows can give a rate measured in VICE (`bps=`), and `@code`
+  can show any file of a step. F1 on a memory cell or mnemonic lists related entries.
+  `tools/encshots` makes the screenshots; format in `docs/encyclopedia.md`.
+- The binary and package size budget is 40 MB (was 25 MB).
+
+- VIC lines: a dock tab and command `debug.captureVICFrame` (Debug menu and
+  palette) that run a VICE C64 or C128 session for one frame and show, per
+  raster line, the VIC-II registers, bad lines, interrupt lines and every
+  register write with its cycle and the source line that made it. Strip view,
+  click to open the code, hover, only-writes filter, copy as text. Capped at
+  2000 writes and 20 s.
+
+- File > Open .prg as Project: turns a program file into an editable project
+  that builds back to the same bytes (built-in assembler, ACME or 64tass; a
+  pure BASIC program becomes a `.bas` project). The code is found from the
+  SYS targets and the interrupt vectors the code installs, labels and the
+  names of the memory documentation (`CHROUT`, `EXTCOL`) are added, the rest
+  is data, and the project is built and compared with the original. An
+  optional trace in VICE (profiler) marks the instructions that ran as
+  code. The machine is guessed (C64, VIC-20, Plus/4, C128, X16) or chosen.
+
+- Reverse debugging in VICE debug sessions: Step Back (one instruction, or
+  one BASIC line), Step Back Over (over a subroutine or interrupt that just
+  returned), Run Back to Cursor or Breakpoint, and the Rewind tab with the
+  recorded points. A VICE snapshot is recorded at every stop and every
+  second of running (files in a private temporary folder, `[debug]
+  rewind_memory_mb`, default 64); points in between are reached by a
+  deterministic replay, checked against the recorded registers and cycle.
+  Run Back finds breakpoints in the CPU history of a replay that does not
+  stop (it stops at every hit only for load and store watchpoints,
+  conditions and BASIC line breakpoints).
+  `[debug] rewind = false` turns it off. See `docs/reverse-debugging.md`.
+- MEGA65 projects (`machine = "mega65"`), run in Xemu's xmega65 (`[vice]
+  mega65`; the Tools window installs the pinned Xemu build 20261205130457
+  for Windows and macOS). The MEGA65 ROM is the user's own
+  (`images.mega65_rom`, locate only; Run is refused without it). BASIC 65
+  tokenizer (checked against petcat -w65) and F1 pages for its main words;
+  the 45GS02 in the built-in assembler (every opcode, also `[zp],Z` and the
+  32-bit quad instructions, compared with ACME 0.97), ACME `--cpu m65` and
+  64tass `--m45gs02`, cycles, hover, disassembly and F1 pages; templates;
+  memory documentation (VIC-IV, four SIDs, DMAgic, math unit) in English
+  and Polish. Run only: PageZero's debugger, C and ca65 are refused for the
+  MEGA65.
+
+- Fast boot of guest languages (Logo, COMAL 80, durexForth, Oxford Pascal):
+  VICE runs at a 10000 percent speed limit while the interpreter boots and
+  reads your program, and the limit goes back to 100 percent before the
+  program starts (for Logo: before the `start` line); the boot is muted and
+  the sound comes back with the speed unless `sound` is off. Setting
+  `[emulator] fast_guest_boot` (default on; also in the settings dialog).
+  Measured with real disks: Logo banner after 1 min 45 s without it, 11 s
+  with it; COMAL 80 4.0 s against 2.0 s.
+- Pascal for the C64 (`.pas`; target `language = "pascal"`, `dialect =
+  "oxford"` (default) or `"pascal64"`; C64 only). Oxford Pascal (Limbic
+  Systems, 1984) runs inside the emulator as a guest language: the disk you
+  own (`images.oxford_pascal`, read only on unit 8) is started with
+  `LOAD"*",8` and `RUN`, and the source is typed into its line editor (first
+  line numbered, blank line, `r`); one source file, at most 80 characters per
+  line, no `{ } | ~` characters. Pascal 64 (Data Becker / Abacus) is editor
+  only because its compiler is driven by questions and disk swaps; Build
+  reports the checks and that there is nothing to run. Editor: colouring
+  (`{ }` and `(* *)` comments over lines, `$` hex, line numbers), folding,
+  outline, completion, hover, F1 pages (English and Polish) for standard
+  Pascal and both dialects, light checks (unclosed `BEGIN`, `CASE`, `RECORD`,
+  `REPEAT`, `END`/`UNTIL` without opener, comments and strings never closed,
+  no `PROGRAM` line as an Info), the template "Pascal hello". Unverified
+  against a real Oxford Pascal disk (none can be downloaded): the sign-on
+  text matched, the case swap of the typed letters and the editor's line
+  limit are from the manual and reasoning; the test `TestRealVICEPascal`
+  (`PAGEZERO_VICE_TESTS=1`, `PAGEZERO_PASCAL`) checks them with your disk.
+- Commodore 64 Logo as a guest language (`.lgo`, `.logo`; target
+  `language = "logo"`, optional `start`; C64 only). The interpreter is the
+  Language Disk you own (`images.logo`, read only on unit 8). The build writes
+  your sources as the PRG files `NAME.LOGO` that Logo's own SAVE writes
+  (`$00 $20`, PETSCII capitals, `$0D` per line); Run types `LOAD"LOGO",8` and
+  `RUN`, waits for "WELCOME TO LOGO!", then `SETDISK 9`, `READ "NAME` and the
+  start line, so a `STARTUP` variable runs too. Editor: colouring, folding of
+  `TO ... END`, outline, completion, hover, F1 pages (English and Polish),
+  light checks, the template "Logo square and spiral". The guest pattern
+  gained multi-step typing, a per-spec timeout and a read-only interpreter
+  disk on unit 8 with a workspace disk on unit 9. Verified with a real
+  Language Disk; `PAGEZERO_LOGO` enables the real-VICE test.
+- durexForth, the first language whose interpreter runs inside the emulator
+  (`.fs`, `.fth`, `.4th`; target `language = "forth"`, optional `start`
+  word; C64 only). The build writes a `.d64` with the sources as PRG files
+  in the PETSCII text durexForth reads; Run starts VICE with the durexForth
+  cartridge of `images.durexforth` (or the "Install or Locate…" message),
+  attaches the disk and types `include` into the keyboard buffer once the
+  banner shows. Editor: colouring, folding, outline, completion, hover, F1
+  pages (English and Polish), light checks (unbalanced `: ;`, `if`,
+  `do`, `begin`, `case`, unclosed comments and strings, undefined words as
+  warnings), the template "durexForth hello". Errors printed by durexForth
+  are not parsed. The pattern (`internal/guest`) is meant for COMAL 80,
+  Logo and Pascal.
+- COMAL 80, the second language that runs inside the emulator (`.cml`;
+  target `language = "comal"`; C64 only; the cartridge is commercial and is
+  located with `images.comal80`). Sources are written without line numbers
+  and the build numbers them (10, 20, ...) for the interpreter's `ENTER`,
+  keeping a map back to the source lines; numbered sources are accepted.
+  Run types `enter "MAIN"` and `run`. Editor: colouring, folding of all block
+  pairs, outline of `PROC` and `FUNC`, completion, hover, F1 pages (English
+  and Polish), light checks (unbalanced blocks, stray `ELSE`/`WHEN`, `EXIT`
+  and `RETURN` placement, unclosed strings, line numbers), the template
+  "COMAL hello". COMAL 0.14 (disk, copyrighted) is not supported.
+- Commander X16 projects use the 65C02 opcode data everywhere, not only in
+  the assembler: gutter and tip cycle counts, hover tables, completion
+  (`stz`, `bra`, `phx`, ... in an X16 project only), Tools > Check 6502
+  Performance, the disassembly of binary files and PRGs (with the CPU line in
+  the exported source), and F1 pages for `STZ`, `BRA`, `PHX`, `PHY`, `PLX`,
+  `PLY`, `TRB` and `TSB` in English and Polish.
+- `x16emu` in the Tools and Emulators window (settings key `vice.x16`,
+  BSD-2-Clause): version read with `-version`, a pinned download of release
+  r49 for Windows, and "emulator not found" in an X16 project offers
+  Install or Locate.
+
+- Turbo Rascal (`.ras` programs and `.tru` units, the language of TRSE) as
+  an editor language: colouring, folding, symbol list and go to symbol,
+  completion of keywords, `@directives` and C64 built-in methods, F1 pages
+  (English and Polish), and a light syntax check on save (unclosed strings and
+  comments, `begin`/`case`/`record` without `end`, a missing `;`, unknown
+  directives; checked on the 1044 example files of the TRSE repository with
+  no findings). `language = "trse"` builds with the TRSE command line
+  (`tools.trse` or PATH; trusted folders only, since TRSE can run programs a
+  source names), maps its errors to Problems, runs the `.prg` in VICE and
+  reads the `.sym` labels. The Tools window lists TRSE (locate only), and
+  New Project has a Turbo Rascal hello template. PageZero has no Rascal
+  compiler of its own.
+- Tools and Emulators window (`Tools > Tools and Emulators…`, also in the
+  palette, English and Polish): every external program and data file
+  PageZero supports, with its state (found with version and path, missing,
+  too old, not working), licence and homepage. Free tools install with
+  Homebrew or winget after a confirmation that shows the exact command (the
+  output streams into the window), apt, dnf and Scoop commands are shown and
+  copied, and DASM, durexForth, the Prog8 and MOSpeed jars, oscar64 and VICE
+  for Windows can be downloaded (with the system curl) from their official
+  https release, checked against a pinned SHA-256 before they are unpacked into PageZero's own tools
+  folder. Commercial software (Simons' BASIC, TSB, COMAL 80, C64 Logo, Oxford
+  Pascal, Pascal 64) is located, never installed. Locate writes the path to
+  the settings file. On macOS downloads are marked as quarantined and
+  PageZero asks before removing the mark. A "not found" message for VICE, an
+  assembler, a compiler, Java, prog8c, MOSpeed, exomizer or a BASIC extension
+  image gets an Install or Locate… button. New settings table `[images]` for
+  the images of languages planned later.
+
+- Commander X16 projects (`machine = "x16"`), run in x16emu (`[vice] x16`
+  in the settings, `x16emu (Commander X16)` in `File > Settings`): X16 BASIC
+  (V2 plus the X16 ROM's `$CE` words) with colouring, completion and help in
+  English and Polish; the 65C02 in the built-in assembler (opcodes, cycles,
+  disassembly, `!cpu 65c02` / `.cpu "65c02"` for any machine) and the CPU
+  options of ACME, 64tass and ca65 (`cx16` target); C with cc65's `cx16`
+  target; BASIC and VERA machine code templates; memory documentation, the
+  memory map and the I/O panel with the X16's banked RAM and ROM, VIAs,
+  VERA and YM2151. x16emu has no remote interface: `Debug` starts its own
+  debugger at the first breakpoint, and PageZero's debugger stays off. What
+  only a C64 does is refused, as on the VIC-20.
+- Code coverage (`Debug > Start Code Coverage`, `Stop Code Coverage`, `Clear
+  Code Coverage`, the Coverage dock tab, `View > Show Code Coverage`): VICE's
+  profiler counts every executed instruction, so the set of lines that ran is
+  exact (VICE 3.8 or later). The gutter gets a green bar for lines that ran
+  and a red one for code that never ran; the tab lists the percentage per file
+  and in total, and a stop writes `build/coverage.info` (LCOV) for CI. Works
+  for every toolchain with debug information and on all four machines. BASIC
+  lines are not followed (the interpreter runs, not the program).
+- Apply Changes to Running Program (Build menu, Alt+F5, palette):
+  rebuild and write only the changed bytes into the program running in VICE,
+  without a reset, in a plain run and while debugging (stopped or running).
+  The CPU is held once for the check and the write; close ranges are merged;
+  breakpoints follow their lines. It refuses with a reason and offers Restart
+  Program when the build is not a plain unpacked PRG, the layout or a label
+  moved, the PC is in the changed code or in a changed interrupt handler, or
+  the change is in data the program writes to (that one can be forced). The
+  status bar and the Problems panel say what was written. Apply Changes and
+  Jump continues at an address or label. Optional `[run] hot_reload_on_save`.
+
+- Writing tapes. A `.t64` is edited in the disk tab like a disk (import PRG
+  files, rename, move, delete, undo, save, drag and drop in the explorer). A
+  disk target whose output ends in `.t64` or `.tap` builds a tape from
+  `programs` and `files`; a `.tap` is the standard KERNAL tape format (header
+  and data blocks recorded twice, PAL or `tape_ntsc`), which the reader
+  decodes byte for byte and a real x64sc loads and runs. Run attaches the
+  tape and autostarts it. Turbo tape formats are not written.
+- The Plus/4 and the C128 (C128 mode) are real targets (`machine = "plus4"`,
+  `machine = "c128"`): projects build BASIC 3.5 at `$1001` or BASIC 7.0 at
+  `$1C01` by default and run in VICE's `xplus4` or `x128` (`+go64`) with the
+  debugger; four new templates (BASIC and machine code for each); memory
+  documentation of every cell in English and Polish (zero page, memory map,
+  ROM jump tables, TED, VIC-IIe extras, MMU, VDC ports, SID, CIAs) for F1,
+  hover, the I/O panel and register completion; settings `vice_plus4` and
+  `vice_c128`. What only a C64 has is off in these projects, as on the
+  VIC-20.
+- Seven new tutorials (ten in all, listed from the easiest): Every memory
+  cell explained, Cycles and the raster budget, Characters and a screen, 6502
+  unit tests, Ship it (disk image, `.prg` inspector, package), Debugger
+  detective and Profiler and raster timeline. They teach the IDE (memory
+  cell help, live gutter, 6502 panel, memory map, debugger tabs, heat map,
+  profiler, disk and `.prg` viewers), in English and Polish, and need only
+  VICE. New step goals: a view shown, the help panel on a memory cell, a
+  6502 test run that passes or fails, a profiler result, a raster timeline;
+  the dock tabs Watch, Heat map, Graphics and others can be waited for.
+  `docs/competition.md` compares PageZero with other C64 tools.
+- Structured BASIC (`.sbas`) procedures and functions: `proc name(a, b$)` …
+  `end proc` and `function name(x)` … `return value` … `end function`, with
+  parameters and `local` variables that get their own two-letter BASIC names,
+  calls as `name(…)` or `call name(…)`, functions inside expressions (calls
+  run before the statement, left to right) and recursion (the caller's
+  locals are saved on a software stack only for calls that can come back).
+  New blocks `repeat` … `until`, `select case` / `case a, b` / `case 1 to 5`
+  / `case is > 9` / `case else` / `end select`, `end while`, `exit repeat`,
+  `exit proc`, `exit function`. An `include` outside the project folder is a
+  clear error. Hover, inlay hints, completion, formatter, folding, go to
+  symbol and F1 pages (EN, PL) know the new words; the structured BASIC
+  template has an example `src/procs.sbas`. Every 1.x program compiles to the
+  same listing.
+- VICE comfort: closing the VICE window no longer asks for confirmation
+  (`[emulator] confirm_on_exit`); Run reuses a running VICE with the same
+  options instead of starting another (`reuse`); the VICE window position and
+  size are remembered in `vice-window.json` (`remember_window`); commands
+  Toggle VICE Sound (`[emulator] sound`) and Restart Program (reset and run
+  the last built program again without a build), in the Build menu and the
+  palette, with no default keys.
+- Automatic BASIC line numbers: Enter at the end of a numbered BASIC line
+  starts the next line with the next number (step 10 by default), takes a
+  number that stands alone away, and picks a number inside the gap when the
+  next line is close. Works in Vim insert mode, `o` and `O` too. Settings
+  `[editor] auto_number` (on by default) and `auto_number_step` (1 to 1000);
+  command `edit.autoNumber` (Edit > Auto Line Numbers (BASIC), palette).
+- `File > Close Folder` (`file.closeFolder`, also in the command palette and in
+  the context menu of the explorer root): closes the open folder and the
+  session no longer reopens it on the next start. The folder stays in Open
+  Recent and nothing is deleted on disk.
+
+### Changed
+
+- UX polish: the SID panel's register card wraps its lines in a narrow
+  window instead of cutting them; the sprite editor's toggles keep two to a
+  row at 900 px (also in Polish); the programmer's tools show their choices
+  with chevrons instead of `< 16 >` and drop the menu's "…" from their
+  title; the raster timeline's frame buttons and the editor tab strip's
+  scroll arrows are icons with names; the 6502 preview's `[Refresh]`-style
+  labels are buttons; the palette, New Project, Examples, the encyclopedia,
+  Tools and Emulators and the other floating windows use the rounded card.
+- Contrast: every colour pair the window draws text and icons with is
+  checked in every theme (text 4.5:1; icons, focus rings and marks 3:1).
+  Pressed buttons, the focus ring on hovered and pressed fills, the dock's
+  count badges and the changed register values were adjusted where they
+  fell short (Solarized, Gruvbox, Nord and C64 most).
+- The documentation images show the new interface.
+
+- Graphics editors: a tool palette with Lucide icons at the left of the
+  canvas (drawing tools, flip, rotate, shift; the map tools of a tile/map
+  project), a compact bar on top (undo, redo, clipboard, grids, zoom,
+  palette) and a properties panel at the right with clearly named colour
+  slots (swatch, name and colour), the 16 C64 colours as swatches, the
+  options of the kind, the character sheet or sprite list and preview, and
+  Live in VICE as its own section. Tooltips name each tool and show its key.
+  Steppers (minus, value, plus) for the animation speed, the tile editor's
+  characters, tiles, map size, zooms, tag and material; segmented controls
+  for modes and views. The animation bar has previous and next frame.
+  Every former button is still there; the chrome follows the theme, the C64
+  colours never do, and laying the controls out allocates nothing per frame.
+- Import dialog: labelled rows (Convert to, Palette, Dither, Fit,
+  Background) that wrap in a narrow window, exact C64 swatches, and only the
+  file's name in the title.
+- SID panel: Tune info, Playback, Voices and Registers in cards; clock, SID
+  model and panning as segmented controls; play and pause, stop and the song
+  buttons as icons with tooltips; "Length unknown" says why.
+
+- The tutorial and help panels, encyclopedia articles and example
+  descriptions use the window's proportional font with comfortable line
+  height and wrap by their measured width; code, tables and inline code spans
+  stay monospaced, inline code on a subtle background.
+- Confirmation dialogs share one look: destructive buttons (Don't Save,
+  Delete, Discard) are red and never the default, so Enter takes the safe
+  choice. The exception is Replace in Files: its red Replace button is the
+  default, so Enter replaces and Esc cancels.
+
+- The buttons of the New Project wizard, Tools and Emulators, the tool
+  windows, the record editor of disk images, the tutorial panel, the picture
+  import and the Help panel use the shared button component: the main action
+  of a dialog is the blue primary button, the others are secondary.
+- Messages that name a key (the debug-session hints, "Run on Ultimate does not
+  stop", snapshots, Quick Fix, F1 help, the hex view's Export) show the key of
+  the keymap in use on this OS instead of a fixed "F5" or "Ctrl+.". A test
+  keeps literal key names out of the EN and PL texts.
+- The toolbar's pinned build target and the Run on VICE or Ultimate choice are
+  remembered per project and come back when it is reopened.
+- A menu bar wider than the window (600 px in Polish) moves the titles that do
+  not fit into a "More menus" button (`...`) at its right end instead of
+  cutting them off.
+- The debug dock groups its panels: CPU (with Breakpoints), Memory, Chips,
+  Profiling and Time travel, with Lucide icons and count badges (breakpoints
+  and watchpoints, watch expressions, snapshots). The selected group's panels and
+  the shown panel's actions are the second row; what does not fit goes into
+  a "more" menu instead of scroll arrows. A group remembers its last panel
+  across sessions. New commands `Debug Panel: <name>` (Debug > Panels, the
+  palette) show any panel.
+- The registers are cards: hex and decimal, flags as cells, the raster
+  position in its own card, values changed since the last stop tinted with
+  the theme's Changed colour. In a narrow dock they are the CPU group's
+  Registers panel.
+- Dock actions are buttons, not bracketed text (`[Go to]`, `[PC]`,
+  `[Reset counts]`, `[+ Watch expression]` and so on), and empty panels say
+  what to do with the real keys of the keymap (the Snapshots panel named
+  Alt+F6 and Alt+F7 whatever the keymap).
+
+- Status bar messages no longer spell out keys ("Shift+F5 stops it",
+  "… continues, … steps over"): the toolbar's tooltips and the menus show the keys of
+  the keymap in use, also on a Mac.
+- The cold-start budget is 400 ms (was 300 ms): the IDE has grown since 1.0
+  and cold starts on the reference Mac now measure 320-350 ms.
+- Help > Examples shows a screenshot of the running example at the top of the
+  right side (made from the examples' own code with
+  `go run ./tools/encshots -examples`, 23 small palettized PNGs, 10.5 KB
+  embedded). An example without one shows a placeholder with the machine name
+  and "no preview" instead of an empty slot.
+
+- TRSE builds no longer need TRSE to have been started as a window: PageZero
+  passes its own minimal `trse.ini` (`settings=`, OrgAsm assembler). Checked
+  against the real TRSE nightly: errors are no longer shown twice or with the
+  "Parse time" text, and an error inside a `.tru` unit points to the unit.
+  The real X16 templates were checked in x16emu r49.
+
+- One button look everywhere (find bar, debug toolbar, dock, SID panel, Git
+  panel, settings, dialogs, examples, encyclopedia, graphics editors):
+  rounded, with hover, pressed, focused and disabled states. Dialogs and
+  menus are rounded cards.
+- Menu check marks are a check in a column of their own, so titles do not
+  move; close buttons are an x icon that lights up under the pointer; the
+  dock's and the tutorial's `[x]` boxes are real check boxes.
+- Secondary text and comments are brighter in the dark theme, for contrast.
+- Debug toolbar: while a debug session is active a row between the editor
+  and the dock has Continue/Pause, Stop, Step Into, Step Over, Step Out, Run
+  to Cursor, the reverse group (Step Back, Step Back Over, Run Back) when
+  rewind is on, the target (Computer / Drive 8) when drive debugging is
+  possible, the state and a button for the dock. Tooltips name each command
+  with its key; buttons that cannot act are dimmed; a narrow window shows
+  only the icons.
+- Drive debugging follows the program: a stop in drive code opens the drive
+  line, the registers are titled "Drive 8 — 1541 CPU", and the editor marks
+  both positions (the drive's line in teal, the computer's with a hollow
+  arrow). The target buttons moved from the Registers panel to the toolbar,
+  and a switch moves the source highlight at once.
+- The dock's buttons (profiler, timeline, coverage, VIC lines) are boxes in
+  the style of the other buttons instead of `[bracketed]` text.
+
+- Hot Reload is replaced by Apply Changes to Running Program, on the same
+  key (Alt+F5); Hot Reload and Jump is now Apply Changes and Jump, in the
+  Build menu. An unsafe change is no longer restarted by itself: it is
+  refused with the reason and Restart Program is offered. The old command IDs
+  (`debug.hotReload`, `debug.hotReloadJump`) still work in `keymap.toml`, the
+  Vim configuration and tutorials. A packed PRG is no longer patched (the
+  bytes in memory are the unpacked program).
+
+- Help > Tutorials: a step that asks for typed code waits for all of the
+  solution and for Enter at the end of its last line, instead of passing on
+  its first words. The goal line says so.
+- Help > Tutorials: the folder for the tutorial project is picked in the
+  native folder window instead of typed. An empty folder is used as it is; a
+  folder with files gets the subfolder `pagezero-tutorial-<id>`. Without a
+  native window the text prompt stays.
+
+- Every GitHub release's notes now end with an "Installing" section: how to
+  start the unsigned macOS app (Open Anyway, `xattr`), the Windows SmartScreen
+  steps, Linux `.deb` and `.tar.gz` commands and how to check `SHA256SUMS`.
+  The macOS text is shared with the README in the disk image. New release
+  tool flag `-update-notes` rewrites the notes of a published release.
+
+### Fixed
+
+- Reduce motion "like the system" now follows the Linux setting too: GNOME's
+  `enable-animations` (asked once, in the background, never delaying the
+  start) or `gtk-enable-animations` in GTK's `settings.ini`.
+- SID panel: text that does not fit its cell or the panel ends in an
+  ellipsis instead of being cut off.
+- Game tests: `Build > Record Game Test` on a project that had not been built
+  did nothing visible; it now builds the project first, as Run does, and
+  starts recording when the build succeeded (a failed build, a project that
+  is not a C64 one or one without a PRG output say so in the status bar). A
+  running emulator of the IDE is stopped for the recording.
+- Game tests: the VICE window of a recording stayed black for about ten
+  seconds and the game then ran at about 13 frames a second. VICE ran with
+  the sound on, and every monitor stop (one or two a frame) suspended and
+  resumed the sound device, about 38 ms each on macOS. Game tests now always
+  run VICE without sound; the boot runs in warp and the recording is paced to
+  the machine's real speed (50 Hz PAL, 60 Hz NTSC).
+- The "Random numbers from the SID" example showed one dot under VICE with
+  the dummy sound device: VICE calculates the SID only when it plays its
+  sound, so `$d41b` stayed at one value. The example now mixes the noise with
+  CIA 1's timer A (`eor $dc04`), which works there and on real hardware; the
+  README says why. It has a screenshot again.
+- COMAL 80: lower-case names were garbled by the cartridge (`count` arrived
+  as `runnt` and the next use was an ILLEGAL CHARACTER). The build now writes
+  the source as the cartridge keeps it: names and keywords in capitals, the
+  letters of strings and comments swapped to PETSCII case, so a string shows
+  as it was written. The "COMAL 80: multiplication tables" example works with
+  the real cartridge (it clears the screen and prints with `;`).
+- The buttons of the VIC lines tab (Capture, Cancel, Clear, Only writes,
+  Copy) no longer run into each other: the dock's buttons are drawn as boxes
+  as wide as their labels really are (the monospaced glyphs are not a whole
+  number of pixels wide, so placing them by character columns drifted), and
+  in a narrow dock the row wraps.
+- The status bar of a stop in drive code showed the computer's PC next to
+  the drive's source line; it now names the drive and shows its PC.
+- MEGA65: programs at `$0801` did not start in a fresh Xemu with the
+  Open-ROMs: the MEGA65's onboarding utility waited for a key. They now
+  start in about 1 s (see Added). The Open-ROMs had always reached READY;
+  the earlier hang at `$5670` was their editor waiting for a key.
+- MEGA65 debugger: a breakpoint set before the program was loaded counted
+  any code at the program's start address (the onboarding utility runs at
+  `$080D`) as the program, and then stopped one instruction late without
+  its patch; it now waits until memory holds the program. A breakpoint on
+  the instruction right after the start was skipped on the first pass; it
+  now stops there, before the instruction runs.
+
+- zpasm: `top = $10` and a `top:` label gave "syntax error" because a column-0
+  mnemonic was always an instruction. Any mnemonic can now be assigned
+  (`top = $10`, `and = 1`), and one with no operand-less form (`top`, `lda`)
+  alone on a line is a label. Mnemonics that need no operand (`rts`, `inx`)
+  in column 0 stay instructions. In 64tass mode `pi`, `true` and `false` are
+  built-in constants, and defining them now says "'X' is a reserved word and
+  cannot be a symbol name" instead of being silently ignored.
+- Help > Tutorials: pressing Next on the last step closed the app (a nil
+  pointer in the button row of the panel). The panel now finishes normally.
+- A crash leaves its Go stack in `crash.log` in the PageZero folder (it is
+  removed at a normal exit when empty), since an app started from the Finder
+  has no stderr.
+- VIC-20 projects: F1, the hover and the context menu "Memory cell" now use
+  the VIC-20's own documentation (zero page, page 2 and 3, the VIC, both
+  VIAs, the colour RAM, the KERNAL jump table; English and Polish) instead of
+  the C64's, and the BASIC scan knows the VIC-20's program area.
+- The hover of a number names the colour in the palette of the project's
+  machine: the VIC-20's 16 colours (8 usable for characters), the Plus/4's
+  TED hue and luminance, the C64's names for the C64 and the C128, in
+  English and Polish.
+- The settings dialog showed `vice_vic20`, `vice_plus4` and `vice_c128`; the
+  rows now read "VICE (VIC-20)" and so on.
+- The manual's project example lists every machine and its section.
+
 ## [1.2.0] - 2026-12-08
 
 Second update after 1.0.0. It adds tile/map projects (live edit in VICE,

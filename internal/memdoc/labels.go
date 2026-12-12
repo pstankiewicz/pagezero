@@ -12,10 +12,34 @@ func (l Labels) layerLabel(x Layer) string {
 		return l.T("memdoc_layer_char")
 	case LayerIO:
 		return l.T("memdoc_layer_io")
+	case LayerColor:
+		return l.T("memdoc_layer_color")
+	case LayerExpIO:
+		return l.T("memdoc_layer_expio")
 	case LayerCart:
 		return l.T("memdoc_layer_cart")
+	case LayerROMBank:
+		return l.T("memdoc_layer_rombank")
+	case LayerDOS:
+		return l.T("memdoc_layer_dos")
 	}
 	return l.T("memdoc_layer_ram")
+}
+
+// bankingNote is the translated banking note of a machine (Source.Banking).
+// Every ID is written out so that the locale check sees it is used.
+func (l Labels) bankingNote(id string, data map[string]any) string {
+	switch id {
+	case "memdoc_banking_plus4":
+		return l.TF("memdoc_banking_plus4", data)
+	case "memdoc_banking_c128":
+		return l.TF("memdoc_banking_c128", data)
+	case "memdoc_banking_x16":
+		return l.TF("memdoc_banking_x16", data)
+	case "memdoc_banking_mega65":
+		return l.TF("memdoc_banking_mega65", data)
+	}
+	return ""
 }
 
 // kindLabel is the translated name of a kind of cell; "" for an unknown one.

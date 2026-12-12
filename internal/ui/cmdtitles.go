@@ -14,6 +14,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_file_open")
 	case ide.CmdFileOpenFolder:
 		return s.tr.T("cmd_file_openFolder")
+	case ide.CmdFilePrgToProject:
+		return s.tr.T("cmd_file_prgToProject")
+	case ide.CmdFileCloseFolder:
+		return s.tr.T("cmd_file_closeFolder")
 	case ide.CmdFileSave:
 		return s.tr.T("cmd_file_save")
 	case ide.CmdFileSaveAs:
@@ -94,6 +98,11 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_asmInfo")
 	case ide.CmdViewGitMarkers:
 		return s.tr.T("cmd_view_gitMarkers")
+	case ide.CmdThemePageZeroDark, ide.CmdThemePageZeroLight, ide.CmdThemeSolarizedDark, ide.CmdThemeSolarizedLight,
+		ide.CmdThemeGruvboxDark, ide.CmdThemeNord, ide.CmdThemeC64:
+		if t := themeOf(c); t != nil {
+			return s.tr.TF("cmd_theme", map[string]any{"Name": s.themeName(t)})
+		}
 	case ide.CmdViewLanguageEn:
 		return s.tr.T("cmd_view_languageEn")
 	case ide.CmdViewLanguagePl:
@@ -110,6 +119,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_format")
 	case ide.CmdEditVim:
 		return s.tr.T("cmd_edit_vim")
+	case ide.CmdEditAutoNumber:
+		return s.tr.T("cmd_edit_autoNumber")
 	case ide.CmdGitCompare:
 		return s.tr.T("cmd_git_compare")
 	case ide.CmdViewExplorer:
@@ -130,6 +141,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_group3")
 	case ide.CmdViewGroup4:
 		return s.tr.T("cmd_view_group4")
+	case ide.CmdViewToolbar:
+		return s.tr.T("cmd_view_toolbar")
 	case ide.CmdViewMenu:
 		return s.tr.T("cmd_view_menu")
 	case ide.CmdTogglePreview:
@@ -206,16 +219,70 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_stepInto")
 	case ide.CmdStepOut:
 		return s.tr.T("cmd_stepOut")
+	case ide.CmdStepBack:
+		return s.tr.T("cmd_debug_stepBack")
+	case ide.CmdStepBackOver:
+		return s.tr.T("cmd_debug_stepBackOver")
+	case ide.CmdRunBack:
+		return s.tr.T("cmd_debug_runBack")
+	case ide.CmdRewindList:
+		return s.tr.T("cmd_debug_rewind")
+	case ide.CmdPanelRegs:
+		return s.tr.T("cmd_debug_panel_regs")
+	case ide.CmdPanelStack:
+		return s.tr.T("cmd_debug_panel_stack")
+	case ide.CmdPanelDisasm:
+		return s.tr.T("cmd_debug_panel_disasm")
+	case ide.CmdPanelLocals:
+		return s.tr.T("cmd_debug_panel_locals")
+	case ide.CmdPanelVars:
+		return s.tr.T("cmd_debug_panel_vars")
+	case ide.CmdPanelWatch:
+		return s.tr.T("cmd_debug_panel_watch")
+	case ide.CmdPanelMemory:
+		return s.tr.T("cmd_debug_panel_memory")
+	case ide.CmdPanelScreen:
+		return s.tr.T("cmd_debug_panel_screen")
+	case ide.CmdPanelGfx:
+		return s.tr.T("cmd_debug_panel_gfx")
+	case ide.CmdPanelHeat:
+		return s.tr.T("cmd_debug_panel_heat")
+	case ide.CmdPanelIO:
+		return s.tr.T("cmd_debug_panel_io")
+	case ide.CmdPanelSID:
+		return s.tr.T("cmd_debug_panel_sid")
+	case ide.CmdPanelVIC:
+		return s.tr.T("cmd_debug_panel_vic")
+	case ide.CmdPanelProfile:
+		return s.tr.T("cmd_debug_panel_profile")
+	case ide.CmdPanelTimeline:
+		return s.tr.T("cmd_debug_panel_timeline")
+	case ide.CmdPanelCoverage:
+		return s.tr.T("cmd_debug_panel_coverage")
+	case ide.CmdPanelHistory:
+		return s.tr.T("cmd_debug_panel_history")
+	case ide.CmdPanelRewind:
+		return s.tr.T("cmd_debug_panel_rewind")
+	case ide.CmdPanelSnapshots:
+		return s.tr.T("cmd_debug_panel_snapshots")
+	case ide.CmdPanelPoints:
+		return s.tr.T("cmd_debug_panel_points")
 	case ide.CmdRunToCursor:
 		return s.tr.T("cmd_runToCursor")
 	case ide.CmdStepFrame:
 		return s.tr.T("cmd_step_frame")
+	case ide.CmdDebugSwitchTarget:
+		return s.tr.T("cmd_debug_switch_target")
 	case ide.CmdRunToRaster:
 		return s.tr.T("cmd_run_to_raster")
-	case ide.CmdHotReload:
-		return s.tr.T("cmd_hot_reload")
-	case ide.CmdHotReloadJump:
-		return s.tr.T("cmd_hot_reload_jump")
+	case ide.CmdRestartProgram:
+		return s.tr.T("cmd_restart_program")
+	case ide.CmdToggleViceSound:
+		return s.tr.T("cmd_toggle_vice_sound")
+	case ide.CmdApplyChanges:
+		return s.tr.T("cmd_apply_changes")
+	case ide.CmdApplyChangesJump:
+		return s.tr.T("cmd_apply_changes_jump")
 	case ide.CmdSnapshotSave:
 		return s.tr.T("cmd_snapshot_save")
 	case ide.CmdSnapshotRestore:
@@ -246,10 +313,24 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_profile_clear")
 	case ide.CmdProfileCopyCSV:
 		return s.tr.T("cmd_profile_copyCSV")
+	case ide.CmdCoverageStart:
+		return s.tr.T("cmd_coverage_start")
+	case ide.CmdCoverageStop:
+		return s.tr.T("cmd_coverage_stop")
+	case ide.CmdCoverageClear:
+		return s.tr.T("cmd_coverage_clear")
+	case ide.CmdViewCoverage:
+		return s.tr.T("cmd_view_coverage")
 	case ide.CmdTimelineCapture:
 		return s.tr.T("cmd_timeline_capture")
 	case ide.CmdTimelineClear:
 		return s.tr.T("cmd_timeline_clear")
+	case ide.CmdCaptureVICFrame:
+		return s.tr.T("cmd_vic_capture")
+	case ide.CmdVICClear:
+		return s.tr.T("cmd_vic_clear")
+	case ide.CmdVICCopy:
+		return s.tr.T("cmd_vic_copy")
 	case ide.CmdTimelineCancel:
 		return s.tr.T("cmd_timeline_cancel")
 	case ide.CmdGfxEditAtCaret:
@@ -276,6 +357,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_test_run")
 	case ide.CmdAsmTestClear:
 		return s.tr.T("cmd_test_clear")
+	case ide.CmdGameTestRecord:
+		return s.tr.T("cmd_test_recordGame")
+	case ide.CmdGameTestStop:
+		return s.tr.T("cmd_test_stopRecording")
+	case ide.CmdGameTestAddAssert:
+		return s.tr.T("cmd_test_addAssertion")
 	case ide.CmdGfxImport:
 		return s.tr.T("cmd_gfx_import")
 	case ide.CmdGfxOpen:
@@ -308,12 +395,20 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_help_guidance")
 	case ide.CmdHelpResetHints:
 		return s.tr.T("cmd_help_resetHints")
+	case ide.CmdHelpExamples:
+		return s.tr.T("cmd_help_examples")
+	case ide.CmdHelpEncyclopedia:
+		return s.tr.T("cmd_help_encyclopedia")
 	case ide.CmdHelpTutorials:
 		return s.tr.T("cmd_help_tutorials")
 	case ide.CmdHelpInsertExample:
 		return s.tr.T("cmd_help_insertExample")
 	case ide.CmdToggleHelp:
 		return s.tr.T("cmd_help_toggle")
+	case ide.CmdNotifyFocus:
+		return s.tr.T("cmd_view_notifyFocus")
+	case ide.CmdNotifyDismiss:
+		return s.tr.T("cmd_view_notifyDismiss")
 	case ide.CmdEditContextMenu:
 		return s.tr.T("cmd_edit_contextMenu")
 	case ide.CmdQuickFix:

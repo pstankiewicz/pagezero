@@ -18,7 +18,7 @@ func TestUltimateMessages(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := &state{tr: tr}
+		s := &state{tr: tr, keymap: ide.DefaultKeymap()}
 		sts := []ide.Status{
 			{Kind: ide.KindSending},
 			{Kind: ide.KindSent, Sent: ultimate.KindPRG},

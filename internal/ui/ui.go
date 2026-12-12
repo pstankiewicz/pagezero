@@ -6,25 +6,24 @@ package ui
 
 import (
 	"image"
-	"image/color"
 	"os"
-	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"gioui.org/app"
 	"gioui.org/font"
 	"gioui.org/font/gofont"
+	"gioui.org/font/opentype"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
+	"golang.org/x/image/font/gofont/gobold"
 
 	"pagezero/internal/addrref"
 	"pagezero/internal/asmshare"
@@ -32,7 +31,6 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
-	"pagezero/internal/editor/vim"
 	"pagezero/internal/gitdiff"
 	"pagezero/internal/gutter"
 	"pagezero/internal/i18n"
@@ -133,9 +131,15 @@ type state struct {
 	view  *ide.DebugViewState // the Heat map and Graphics settings, saved with the workspace
 	cDirs map[string]cDirInfo // cached "has C sources" per folder (langprov.go)
 
-	tr         *i18n.Localizer
+	tr *i18n.Localizer
+	// dockLast is the panel each group of the debug dock showed last; it
+	// outlives the docks and is kept in the session.
+	dockLast   [numGroups]dockTab
 	langPinned bool
 	langSig    fileSig // the settings file as last read for the language
+	// motionMode is the Reduce motion setting (settings.MotionSystem,
+	// MotionReduce or MotionFull).
+	motionMode string
 	th         *material.Theme
 
 	// docs are the open documents; cur is the one being edited (the shown
@@ -159,19 +163,24 @@ type state struct {
 	wsLoaded bool
 	wsCh     chan ide.Workspace
 
-	ctl     *ide.Controller
-	seq     uint64 // last controller status seen
-	diagSeq uint64
-	probs   *problems.List
-	panel   problemsPanel
-	prev    previewPanel
-	trust   trustState
-	lastJob jobKind  // the kind of the last build, run or debug asked for
-	mm      memmapUI // the memory map panel
-	mus     musicUI  // the music panel (music.go)
-	setd    settingsUI
-	dropTag struct{ _ byte } // receives dropped files (filedrop.go)
-	dropq   dropQueue        // files dropped from the OS (nativedrop.go)
+	ctl *ide.Controller
+	seq uint64 // last controller status seen
+	// applyAsk: the outcome of Apply Changes (the command) offers what to do
+	// about a refusal; applyPending: a saved file waits to be applied.
+	applyAsk, applyPending bool
+	applyOpt               ide.ReloadOptions // of the last Apply Changes, for "apply anyway"
+	diagSeq                uint64
+	probs                  *problems.List
+	panel                  problemsPanel
+	prev                   previewPanel
+	trust                  trustState
+	lastJob                jobKind  // the kind of the last build, run or debug asked for
+	mm                     memmapUI // the memory map panel
+	mus                    musicUI  // the music panel (music.go)
+	setd                   settingsUI
+	xt                     xtUI             // the Tools and Emulators window
+	dropTag                struct{ _ byte } // receives dropped files (filedrop.go)
+	dropq                  dropQueue        // files dropped from the OS (nativedrop.go)
 	// afterLoad runs once the project being discovered is loaded (the files
 	// of a drop that also opened a folder).
 	afterLoad func()
@@ -181,8 +190,10 @@ type state struct {
 	pk      packState // project package and portability check (project_pack.go)
 
 	help helpUI  // the help panel
-	gd   guideUI // the hint strip
+	gd   guideUI // the hints (shown as a toast)
 	tut  tutUI   // the tutorials panel
+	exw  exWin   // the examples window
+	enc  encWin  // the encyclopedia window
 	sid  sidUI   // the SID panel: player, HVSC browser, keyboard
 
 	// The C language server (clangd), see lsp.go.
@@ -192,6 +203,11 @@ type state struct {
 
 	// The debugger. dbg exists only while a debug session does.
 	dbg       *debugUI
+	dbar      debugBarUI // the debug group of the toolbar (debugbar.go)
+	tbar      toolbarUI  // the main toolbar (toolbar.go)
+	sbar      statusUI   // the status bar (statusbar.go)
+	toasts    toastUI    // the notifications (toast.go)
+	prog      progUI     // the progress of long work (progress.go)
 	dbgStatus ide.DebugStatus
 	// keep is the last profile and timeline, which outlive the session;
 	// sessionN counts the debug sessions of this window.
@@ -199,9 +215,11 @@ type state struct {
 	sessionN  int
 	wasActive bool
 	execDoc   *openDoc // the document showing the stop line
-	marks     map[int]ide.Breakpoint
-	markFile  string
-	markSeq   uint64
+	// execHostDoc shows the computer's line while a drive is the target.
+	execHostDoc *openDoc
+	marks       map[int]ide.Breakpoint
+	markFile    string
+	markSeq     uint64
 
 	// The graphics editors; a few nil fields until one is opened.
 	gfx  gfxState
@@ -221,6 +239,7 @@ type state struct {
 	td     *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
 	lint   []problems.Problem // findings of the 6502 performance lint
 	asmt   asmTestState       // the 6502 unit tests
+	gt     gameTestState      // the recorded-input game tests
 	sym    symState
 	refJob *refJob
 	// infoOverride replaces the build's address map in tests.
@@ -230,9 +249,11 @@ type state struct {
 	modal        *modalState
 	np           newProject
 	dlg          dialogs
+	prgp         prgProjectState
 	version      string
 	wcache       map[textKey]int
-	mainOrg      image.Point // window position of the editor area
+	btnByHit     map[*hit]*btnState // see btnFor
+	mainOrg      image.Point        // window position of the editor area
 	// edQueue holds editor commands asked for outside a frame (the editor
 	// needs a layout context); the next frame runs them.
 	edQueue []func()
@@ -279,8 +300,6 @@ func newState(opts Options, wake func()) *state {
 	th := material.NewTheme()
 	// Embedded fonts only: scanning system fonts costs startup time.
 	th.Shaper = text.NewShaper(text.NoSystemFonts(), text.WithCollection(textFaces()))
-	th.Palette.Bg = view.DefaultStyle.Gutter
-	th.Palette.Fg = color.NRGBA{R: 0x9d, G: 0xa5, B: 0xb4, A: 0xff}
 	th.TextSize = 13
 
 	deps := ide.DefaultDeps()
@@ -305,6 +324,7 @@ func newState(opts Options, wake func()) *state {
 	s.gd.on = settings.Default().Guide.Enabled
 	s.inlay = settings.Default().Editor.InlayHints
 	s.git = gitdiff.New(wake, s.gitProgram)
+	themeID, motionMode := "", settings.MotionSystem
 	if deps.LoadSettings != nil {
 		if set, err := deps.LoadSettings(); err == nil {
 			s.minimap = set.Editor.Minimap
@@ -314,8 +334,12 @@ func newState(opts Options, wake func()) *state {
 			s.loadLook(set)
 			s.gd.on = set.Guide.Enabled
 			s.inlay = set.Editor.InlayHints
+			themeID = set.UI.Theme
+			motionMode = set.UI.Motion()
 		}
 	}
+	s.applyTheme(themeID, false)
+	s.applyMotion(motionMode, false)
 	s.lsp.load = deps.LoadSettings
 	s.keymap = ide.DefaultKeymap()
 	if s.cfg != nil {
@@ -337,6 +361,7 @@ func newState(opts Options, wake func()) *state {
 		s.exp.width = w
 	}
 	s.exp.visible = !s.sess.SidebarHidden
+	s.tbar.visible = !s.sess.ToolbarHidden
 	s.sid.heightDp = s.sess.SIDPanelHeight
 	s.dlg.init()
 	s.pal.init()
@@ -355,6 +380,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerShellCommands()
 	s.registerFindCommands()
 	s.registerScriptCommands()
+	s.registerThemeCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
 	s.argExplicit = arg != ""
@@ -505,6 +531,7 @@ func (s *state) add(d *document.Document) *openDoc {
 func (s *state) newEditor(od *openDoc) *view.Editor {
 	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
 	e.Heat = func(line int) float32 { return s.heatAt(od, line) }
+	e.Coverage = func(line int) view.CoverMark { return s.coverAt(od, line) }
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
 	e.SetWrap(s.wrapDefault(od.doc.Lang.ID))
@@ -622,6 +649,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.csPoll()
 	s.expPoll()
 	s.pollDialogs()
+	s.pollPRGProject()
 	s.sidFrame(gtx)
 	s.handleKeys(gtx)
 	s.dropFrame()
@@ -652,11 +680,16 @@ func (s *state) layout(gtx layout.Context) {
 	// The menu keys go first: the bar, drawn next, shows what they did.
 	s.menuKeys(gtx)
 	s.layoutShell(gtx)
+	// Toasts float over the shell, under the menus, windows and dialogs.
+	s.layoutToasts(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
 	s.layoutPetPicker(gtx)
 	s.layoutNewProject(gtx)
+	s.layoutExamples(gtx)
+	s.layoutEncyclopedia(gtx)
 	s.layoutSettings(gtx)
+	s.layoutTools(gtx)
 	s.layoutRecords(gtx)
 	s.layoutTool(gtx)
 	s.layoutModal(gtx)
@@ -673,80 +706,28 @@ func (s *state) layout(gtx layout.Context) {
 // save saves the document being edited.
 func (s *state) save() { s.saveDoc(s.cur) }
 
-func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
-	h := gtx.Dp(24)
-	size := image.Pt(gtx.Constraints.Max.X, h)
-	paint.FillShape(gtx.Ops, s.th.Palette.Bg, clip.Rect{Max: size}.Op())
-
-	var right []string
-	var vm *vim.Machine // the Vim mode of the editor, nil when it is off
-	msg := s.status
-	if t := s.disk.cur; t != nil {
-		right = []string{t.kindLabel()}
-		switch {
-		case !t.writable():
-			right = append(right, s.tr.T("status_read_only"))
-		case t.modified():
-			right = append(right, s.tr.T("status_modified"))
-		}
-	} else if t := s.curGfx(); t != nil && s.gfx.imp == nil {
-		// The editor's own message (why an edit was refused) wins.
-		if m := s.curView().Status(); m != "" {
-			msg = m
-		} else if m := t.ed.Status(); m != "" {
-			msg = m
-		}
-		right = s.gfxStatus(t)
-	} else {
-		line, col := s.ed.Caret()
-		if vm = s.ed.Vim(); vm != nil {
-			right = append(right, s.vimModeText(vm))
-		}
-		right = append(right, s.tr.TF("status_position", map[string]any{"Line": line + 1, "Col": col + 1}))
-		right = append(right, s.doc.Buf.EOL().String())
-		if name := s.doc.Lang.Name; name != "" {
-			right = append(right, name)
-		} else {
-			right = append(right, s.tr.T("lang_plain_text"))
-		}
-		if s.doc.Buf.Modified() {
-			right = append(right, s.tr.T("status_modified"))
-		}
-		if t := s.lspStatusText(); t != "" {
-			right = append(right, t)
-		}
-		if s.docTrusted(s.cur) {
-			right = append(right, s.tr.T("status_trust_badge"))
-		}
-	}
-
-	gtx.Constraints = layout.Exact(size)
-	semOnly(gtx, image.Rectangle{Max: size}, sem{label: s.tr.T("a11y_status"), desc: strings.TrimSpace(msg + "   " + strings.Join(right, "   "))})
-	layout.UniformInset(unit.Dp(4)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		// The shell's one text size (see shellTextSp): every size is a set of
-		// glyph outlines the GPU code keeps.
-		left := material.Label(s.th, shellTextSp, strings.ReplaceAll(msg, "\n", " "))
-		left.MaxLines = 1
-		leftW := left.Layout
-		if vm != nil {
-			leftW = func(gtx layout.Context) layout.Dimensions {
-				if d, ok := s.vimStatusLeft(gtx, vm); ok {
-					return d
-				}
-				return left.Layout(gtx)
-			}
-		}
-		return layout.Flex{Spacing: layout.SpaceBetween}.Layout(gtx,
-			layout.Flexed(1, leftW),
-			layout.Rigid(material.Label(s.th, shellTextSp, strings.Join(right, "   ")).Layout),
-		)
-	})
-	return layout.Dimensions{Size: size}
-}
-
 // textFaces is the font collection of the UI: the Go fonts, the editor's mono
 // font, and last the symbol font, which the shaper uses only for runes the
 // others lack (the macOS key glyphs in the menus).
 func textFaces() []font.FontFace {
-	return append(append(gofont.Regular(), view.MonoFaces()...), fontglyph.Faces()...)
+	faces := append([]font.FontFace{}, gofont.Regular()...)
+	faces = append(faces, boldFaces()...)
+	return append(append(faces, view.MonoFaces()...), fontglyph.Faces()...)
+}
+
+var (
+	boldOnce sync.Once
+	bold     []font.FontFace
+)
+
+// boldFaces is Go Bold, for dialog titles, headings and **bold** spans. Its
+// data is already in the binary (gofont links it); parsing keeps a reference
+// to it, so the cost is the parsed tables only.
+func boldFaces() []font.FontFace {
+	boldOnce.Do(func() {
+		if f, err := opentype.ParseCollection(gobold.TTF); err == nil {
+			bold = f
+		}
+	})
+	return bold
 }

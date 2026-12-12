@@ -74,6 +74,15 @@ type AsmOptions struct {
 	// ROM says the code is the image of a cartridge: it sits in the ROM
 	// areas on purpose, so the segment checks are off.
 	ROM bool
+	// NotC64 says the program is for another machine (the VIC-20, Plus/4
+	// or C128): the checks that know the C64's memory map and chips (writes
+	// under its ROMs and to its unused registers, the acknowledge of its
+	// interrupt sources, segments over its ROM and I/O areas) are off.
+	NotC64 bool
+	// CPU is the processor of the program: the 65C02 of an X16 project
+	// knows STZ, BRA, PHX and the others, with their sizes. The zero value
+	// is the NMOS 6502.
+	CPU m6502.Variant
 }
 
 // MaxSniffLines bounds the lines Detect reads.
@@ -255,7 +264,7 @@ func newUnit(src []byte, opt AsmOptions) *unit {
 	u := &unit{src: src, opt: opt, defs: map[string][]int{}}
 	text := string(src)
 	u.rows = asm.SplitLines(text)
-	u.prog = asm.ParseRows(u.rows)
+	u.prog = asm.ParseRowsCPU(opt.CPU, u.rows)
 	u.lines = make([]sline, len(u.rows))
 	off := 0
 	for i, row := range u.rows {
@@ -528,7 +537,7 @@ func (u *unit) kindAndSize(s *sline, dir, dirArgs string) {
 	switch {
 	case s.mn != "":
 		s.kind = kInstr
-		s.lo = instrMin(s, u.prog.Symbols)
+		s.lo = instrMin(u.opt.CPU, s, u.prog.Symbols)
 	case dir == "pc" || dir == "org" || dir == "rorg" || l.Directive != nil && l.Directive.Text == "*=" ||
 		dir == "pseudopc" || dir == "logical" || dir == "here" || dir == "realpc" || dir == "reloc":
 		s.kind = kOrigin
@@ -557,8 +566,8 @@ func (u *unit) kindAndSize(s *sline, dir, dirArgs string) {
 
 // instrMin is the least size of an instruction line: an operand whose value
 // is not known may still end up on the zero page.
-func instrMin(s *sline, syms map[string]int) int {
-	in, ok := asm.Lookup(s.mn)
+func instrMin(cpu m6502.Variant, s *sline, syms map[string]int) int {
+	in, ok := asm.LookupCPU(cpu, s.mn)
 	if !ok {
 		if o, found := opcodeSize(s.mn); found {
 			return o
@@ -571,7 +580,7 @@ func instrMin(s *sline, syms map[string]int) int {
 	switch s.l.Mode {
 	case m6502.Implied, m6502.Accumulator:
 		return 1
-	case m6502.Immediate, m6502.ZeroPage, m6502.ZeroPageX, m6502.ZeroPageY, m6502.IndirectX, m6502.IndirectY, m6502.Relative:
+	case m6502.Immediate, m6502.ZeroPage, m6502.ZeroPageX, m6502.ZeroPageY, m6502.IndirectX, m6502.IndirectY, m6502.Relative, m6502.IndirectZP:
 		if !s.l.HasMode {
 			return 0
 		}
@@ -593,7 +602,7 @@ func instrMin(s *sline, syms map[string]int) int {
 			}
 		}
 		return 3
-	case m6502.Indirect:
+	case m6502.Indirect, m6502.IndirectAbsX, m6502.ZeroPageRelative:
 		return 3
 	}
 	return 0

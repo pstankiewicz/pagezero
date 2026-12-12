@@ -48,14 +48,18 @@ func MonoFaces() []font.FontFace {
 type Style struct {
 	Background, Gutter, GutterText, CurrentLine, Selection, Caret color.NRGBA
 	// Breakpoint is the colour of breakpoint marks, Exec of the line the
-	// debugger stopped on.
-	Breakpoint, Exec color.NRGBA
+	// debugger stopped on. ExecDrive is that line's colour when it is a
+	// disk drive's position, and DriveArrow the colour of its arrow.
+	Breakpoint, Exec, ExecDrive, DriveArrow color.NRGBA
 	// ChangeAdded, ChangeModified and ChangeDeleted are the colours of the
 	// change markers of the gutter.
 	ChangeAdded, ChangeModified, ChangeDeleted color.NRGBA
 	// HeatCold and HeatHot are the ends of the colour scale of the profiler's
 	// heat map.
 	HeatCold, HeatHot color.NRGBA
+	// CoverHit and CoverMiss are the colours of the code coverage markers: a
+	// line that ran, and code that never ran.
+	CoverHit, CoverMiss color.NRGBA
 	// FindMatch is the background of the matches of find (see SetFind); it is
 	// translucent, so the selection and the current line show through.
 	FindMatch color.NRGBA
@@ -76,11 +80,15 @@ var DefaultStyle = func() Style {
 		Bulb:           rgb(0xf2c94c),
 		Breakpoint:     rgb(0xe06c75),
 		Exec:           rgb(0x3b4a2e),
+		ExecDrive:      rgb(0x1f4249),
+		DriveArrow:     rgb(0x56b6c2),
 		ChangeAdded:    rgb(0x98c379),
 		ChangeModified: rgb(0x61afef),
 		ChangeDeleted:  rgb(0xe06c75),
 		HeatCold:       rgb(0xe5c07b),
 		HeatHot:        rgb(0xe06c75),
+		CoverHit:       rgb(0x4caf50),
+		CoverMiss:      rgb(0xd9534f),
 		FindMatch:      color.NRGBA{R: 0xe5, G: 0xc0, B: 0x7b, A: 0x55},
 	}
 	s.Kinds = [syntax.NumKinds]color.NRGBA{
@@ -107,6 +115,7 @@ func rgb(c uint32) color.NRGBA {
 
 // Editor is the state of one editor view on a buffer.
 type Editor struct {
+	autoNum autoNum // automatic BASIC line numbers (SetAutoNumber)
 	// SemanticLabel is the accessible name of the text area (the file's
 	// name); the owner sets it.
 	SemanticLabel string
@@ -140,6 +149,14 @@ type Editor struct {
 	Marks func(line int) Mark
 	// Exec is the 1-based line the debugger stopped on; 0 for none.
 	Exec int
+	// ExecDrive says that Exec is the position of a disk drive's CPU (a
+	// drive is the debugger's target): its band and arrow have the drive's
+	// colour.
+	ExecDrive bool
+	// ExecHost is the 1-based line where the computer's CPU is while a
+	// drive is the debugger's target: a hollow arrow and a faint band; 0
+	// for none.
+	ExecHost int
 	// Band is a 1-based line lit by the owner (the line a row of the 6502
 	// panel under the pointer came from); 0 for none.
 	Band int
@@ -158,6 +175,11 @@ type Editor struct {
 	// line number and a tint over the line. It runs for the visible lines on
 	// every frame, so it must be cheap and must not block.
 	Heat func(line int) float32
+	// Coverage, when set, says for a 0-based line whether it ran (CoverHit),
+	// is code that never ran (CoverMiss) or has no code (0, the usual case):
+	// a thin bar next to the line number. It runs for the visible lines on
+	// every frame, so it must be cheap and must not block.
+	Coverage func(line int) CoverMark
 
 	// Bulb, when set, adds a column to the gutter, after the breakpoint
 	// column, and says whether a 0-based line has quick fixes: such a line
@@ -739,6 +761,10 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		if e.Heat != nil {
 			heat = e.Heat(ln)
 		}
+		var cover CoverMark
+		if e.Coverage != nil {
+			cover = e.Coverage(ln)
+		}
 		e.sq = e.sq[:0]
 		if e.Squiggles != nil {
 			e.sq = e.Squiggles(ln, e.sq)
@@ -760,7 +786,15 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 				return clip.Rect{Min: image.Pt(min(max(x0, e.gutterW), textW), y), Max: image.Pt(min(max(x1, e.gutterW), textW), y+e.lineH)}
 			}
 			if ln+1 == e.Exec {
-				paint.FillShape(gtx.Ops, e.Style.Exec, clip.Rect{Min: image.Pt(e.markW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
+				c := e.Style.Exec
+				if e.ExecDrive {
+					c = e.Style.ExecDrive
+				}
+				paint.FillShape(gtx.Ops, c, clip.Rect{Min: image.Pt(e.markW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
+			} else if ln+1 == e.ExecHost {
+				c := e.Style.Exec
+				c.A = 0x70
+				paint.FillShape(gtx.Ops, c, clip.Rect{Min: image.Pt(e.markW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
 			}
 			if ln+1 == e.Band {
 				c := e.Style.Selection
@@ -768,7 +802,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 				paint.FillShape(gtx.Ops, c, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
 			}
 			if k == 0 && e.Marks != nil {
-				e.drawMark(gtx, mark, ln+1 == e.Exec, y)
+				e.drawMark(gtx, mark, e.execArrow(ln+1), y)
 			}
 			if k == 0 && e.Bulb != nil && e.Bulb(ln) {
 				e.drawBulb(gtx, y)
@@ -785,6 +819,9 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			}
 			if e.Heat != nil {
 				e.drawHeat(gtx, heat, y, textW)
+			}
+			if k == 0 && cover != CoverNone {
+				e.drawCoverage(gtx, cover, y)
 			}
 			if curLine && ln+1 != e.Exec {
 				paint.FillShape(gtx.Ops, e.Style.CurrentLine, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())

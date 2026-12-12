@@ -20,7 +20,16 @@ type DebugViewState struct {
 	Addr       int  `json:"addr,omitempty"`
 	ScreenAt   bool `json:"screen_at,omitempty"`
 	ScreenAddr int  `json:"screen_addr,omitempty"`
+	// Panels is the panel each group of the dock showed last, by the
+	// panel's stable name, in the order of the groups ("" for none).
+	Panels []string `json:"panels,omitempty"`
 }
+
+// The limits of the saved panel names.
+const (
+	maxViewPanels    = 16
+	maxViewPanelName = 32
+)
 
 // cleanDebugView clamps a saved view to valid values (a damaged file never
 // gives an out-of-range mode, colour or address). nil stays nil.
@@ -38,5 +47,15 @@ func cleanDebugView(v *DebugViewState) *DebugViewState {
 	}
 	c.Addr = min(max(c.Addr, 0), 0xFFFF)
 	c.ScreenAddr = min(max(c.ScreenAddr, 0), 0xFFFF)
+	// A damaged file never gives many or long names.
+	if len(c.Panels) > maxViewPanels {
+		c.Panels = c.Panels[:maxViewPanels]
+	}
+	c.Panels = append([]string(nil), c.Panels...)
+	for i, n := range c.Panels {
+		if len(n) > maxViewPanelName {
+			c.Panels[i] = ""
+		}
+	}
 	return &c
 }

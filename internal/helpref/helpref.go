@@ -36,13 +36,22 @@ const (
 	DASM   = "dasm"
 	Oscar  = "oscar64"
 	Prog8  = "prog8"
+	Forth  = "forth"
+	Logo   = "logo"
+	Rascal = "rascal"
+	Comal  = "comal"
+	Pascal = "pascal"
 	lblSrc = "labels"
 	basSrc = "basic"
 	opSrc  = "opcodes"
+	op45   = "opcodes45"
 
-	simonsSrc = "simons"
-	tsbSrc    = "tsb"
-	cbmSrc    = "cbm"
+	simonsSrc  = "simons"
+	tsbSrc     = "tsb"
+	cbmSrc     = "cbm"
+	x16Src     = "x16"
+	basic65Src = "basic65"
+	sbasSrc    = "sbasic"
 )
 
 // Dialects lists the assemblers that have directive pages.
@@ -219,9 +228,37 @@ func BASICDialect(lang, dialect, word string) (Doc, bool) {
 	return Doc{}, false
 }
 
-// machinePage is the page of a word of BASIC 3.5 or 7.0.
+// Structured returns the page of a word of structured BASIC (.sbas) that
+// BASIC V2 does not have: "proc", "end function", "select case", "until" ...
+func Structured(lang, word string) (Doc, bool) {
+	lang = Lang(lang)
+	w := strings.ToLower(strings.Join(strings.Fields(word), " "))
+	f, lbl := load(sbasSrc), load(lblSrc)
+	e := f.index[w]
+	if e == nil {
+		return Doc{}, false
+	}
+	head := "**" + strings.ToUpper(e.keys[0]) + "** · structured BASIC"
+	ex := exampleOf(e, "")
+	return Doc{Title: strings.ToUpper(e.keys[0]), Markdown: markdown(f, lbl, lang, head, e, ex), Example: ex}, true
+}
+
+// machineSrc is the data file of a machine's BASIC: the X16's words have
+// pages of their own (COLOR, CHAR, JOY ... mean other things there), and so
+// have BASIC 65's (only the main ones; the others have no page).
+func machineSrc(d *basic.Dialect) string {
+	switch d {
+	case basic.X16:
+		return x16Src
+	case basic.BASIC65:
+		return basic65Src
+	}
+	return cbmSrc
+}
+
+// machinePage is the page of a word of BASIC 3.5, 7.0 or the X16's BASIC.
 func machinePage(lang string, d *basic.Dialect, w string) (Doc, bool) {
-	f, lbl := load(cbmSrc), load(lblSrc)
+	f, lbl := load(machineSrc(d)), load(lblSrc)
 	e := f.index[w]
 	x, own := d.Lookup(w)
 	if e == nil || !own {
@@ -251,7 +288,7 @@ func Summary(lang string, d *basic.Dialect, word string) string {
 	if _, ok := d.Lookup(word); !ok {
 		return ""
 	}
-	e := load(cbmSrc).index[word]
+	e := load(machineSrc(d)).index[word]
 	if e == nil {
 		return ""
 	}
@@ -285,10 +322,26 @@ func Abbreviation(keyword string) string {
 // the page's own. The table of modes, bytes, cycles and flags is built from
 // the opcode matrix.
 func Opcode(lang, dialect, word string, titleOf func(mnemonic string) string) (Doc, bool) {
+	return OpcodeCPU(m6502.NMOS6502, lang, dialect, word, titleOf)
+}
+
+// OpcodeCPU is Opcode for a CPU variant. On the 65C02 (Commander X16) the
+// table is the 65C02's, and the pages of STZ, BRA, PHX and the others exist;
+// on the 6502 those mnemonics have no page. On the 45GS02 (MEGA65) the table
+// adds the prefixed opcodes, and its own words have pages.
+func OpcodeCPU(cpu m6502.Variant, lang, dialect, word string, titleOf func(mnemonic string) string) (Doc, bool) {
 	lang = Lang(lang)
 	f, lbl := load(opSrc), load(lblSrc)
-	e := f.index[strings.ToLower(strings.TrimSpace(word))]
-	if e == nil {
+	w := strings.ToLower(strings.TrimSpace(word))
+	e := f.index[w]
+	// The 45GS02's own words (and its STZ, which stores Z) have pages of
+	// their own, with their own titles; on another CPU they have none.
+	if cpu == m6502.M45GS02 {
+		if f45 := load(op45); f45.index[w] != nil {
+			f, e, titleOf = f45, f45.index[w], nil
+		}
+	}
+	if e == nil || cpu == m6502.NMOS6502 && IsCMOSPage(e.keys[0]) {
 		return Doc{}, false
 	}
 	main := strings.ToUpper(e.keys[0])
@@ -312,7 +365,7 @@ func Opcode(lang, dialect, word string, titleOf func(mnemonic string) string) (D
 	ex := opcodeExample(e, dialect)
 	md := markdown(f, lbl, lang, head, e, ex)
 	// The table goes after the head, before the prose.
-	tbl, flags, illegal := opcodeTable(main, lbl, lang)
+	tbl, flags, illegal := opcodeTable(cpu, main, lbl, lang)
 	var b strings.Builder
 	b.WriteString(head + "\n\n")
 	if flags != "" {
@@ -329,18 +382,19 @@ func Opcode(lang, dialect, word string, titleOf func(mnemonic string) string) (D
 }
 
 // opcodeTable lists the opcodes of a mnemonic from the matrix.
-func opcodeTable(main string, lbl *file, lang string) (table, flags string, illegal bool) {
+func opcodeTable(cpu m6502.Variant, main string, lbl *file, lang string) (table, flags string, illegal bool) {
+	matrix := m6502.TableFor(cpu)
 	var b strings.Builder
 	b.WriteString("| " + lbl.label("mode", lang) + " | " + lbl.label("syntax", lang) + " | " + lbl.label("opcode", lang) +
 		" | " + lbl.label("bytes", lang) + " | " + lbl.label("cycles", lang) + " |\n|---|---|---|---|---|\n")
 	var fl m6502.Flags
 	haveFlags := false
 	for code := 0; code < 256; code++ {
-		o := m6502.Opcodes[code]
-		if o.Mnemonic != main {
+		o := matrix[code]
+		if o.Mnemonic != main || cpu != m6502.NMOS6502 && !cpu.Available(&o) {
 			continue
 		}
-		if !haveFlags || !o.Illegal && !illegalFirst(main) {
+		if !haveFlags || !o.Illegal && !illegalFirst(matrix, main) {
 			fl, haveFlags = o.Flags, true
 		}
 		mark := ""
@@ -358,6 +412,25 @@ func opcodeTable(main string, lbl *file, lang string) (table, flags string, ille
 		syn := strings.TrimSpace(main + " " + o.Mode.Syntax())
 		b.WriteString("| " + asm.ModeName(o.Mode) + " | `" + syn + "` | $" + hex2(code) + mark + " | " + strconv.Itoa(int(o.Size)) + " | " + cyc + " |\n")
 	}
+	if cpu == m6502.M45GS02 {
+		// The prefixed forms: [zp],Z after $EA, the Q instructions after
+		// $42 $42.
+		for i := range m6502.Prefixed45GS02 {
+			o := &m6502.Prefixed45GS02[i]
+			if o.Mnemonic != main {
+				continue
+			}
+			if !haveFlags {
+				fl, haveFlags = o.Flags, true
+			}
+			code := ""
+			for _, p := range m6502.PrefixBytes(o.Prefix) {
+				code += "$" + hex2(int(p)) + " "
+			}
+			syn := strings.TrimSpace(main + " " + o.Mode.Syntax())
+			b.WriteString("| " + asm.ModeName(o.Mode) + " | `" + syn + "` | " + code + "$" + hex2(int(o.Code)) + " | " + strconv.Itoa(int(o.Size)) + " | " + m6502.CyclesString(int(o.Cycles)) + " |\n")
+		}
+	}
 	if haveFlags {
 		flags = strings.Join(strings.Split(fl.String(), ""), " ")
 		if flags == "" {
@@ -369,9 +442,9 @@ func opcodeTable(main string, lbl *file, lang string) (table, flags string, ille
 
 // illegalFirst reports whether the mnemonic exists only as undocumented
 // opcodes (so their flags are the ones to show).
-func illegalFirst(main string) bool {
+func illegalFirst(matrix *[256]m6502.Opcode, main string) bool {
 	for code := 0; code < 256; code++ {
-		if o := m6502.Opcodes[code]; o.Mnemonic == main && !o.Illegal {
+		if o := matrix[code]; o.Mnemonic == main && !o.Illegal {
 			return false
 		}
 	}
@@ -402,6 +475,16 @@ func dialectLabel(d string) string {
 		return "oscar64"
 	case Prog8:
 		return "Prog8"
+	case Forth:
+		return "durexForth"
+	case Logo:
+		return "C64 Logo"
+	case Rascal:
+		return "Turbo Rascal"
+	case Comal:
+		return "COMAL 80"
+	case Pascal:
+		return "Pascal"
 	}
 	return d
 }
@@ -411,6 +494,33 @@ func C(lang, word string) (Doc, bool) { return lookup(lang, Oscar, word, "oscar6
 
 // Prog8Word returns the page of a Prog8 statement or library routine.
 func Prog8Word(lang, word string) (Doc, bool) { return lookup(lang, Prog8, word, "Prog8") }
+
+// ForthWord returns the page of a durexForth word. An assembler mnemonic is
+// found by its name without the comma and the mode ("lda,#" gives "lda").
+func ForthWord(lang, word string) (Doc, bool) {
+	if d, ok := lookup(lang, Forth, word, "durexForth"); ok {
+		return d, true
+	}
+	if i := strings.IndexByte(word, ','); i > 0 {
+		return lookup(lang, Forth, word[:i], "durexForth")
+	}
+	return Doc{}, false
+}
+
+// ComalWord returns the page of a COMAL 80 keyword or package procedure.
+func ComalWord(lang, word string) (Doc, bool) { return lookup(lang, Comal, word, "COMAL 80") }
+
+// LogoWord returns the page of a Commodore 64 Logo primitive (long name or
+// abbreviation, any case).
+func LogoWord(lang, word string) (Doc, bool) { return lookup(lang, Logo, word, "C64 Logo") }
+
+// PascalWord returns the page of a Pascal word (standard, Oxford Pascal or
+// Pascal 64).
+func PascalWord(lang, word string) (Doc, bool) { return lookup(lang, Pascal, word, "Pascal") }
+
+// RascalWord returns the page of a Turbo Rascal statement, directive or
+// built-in method.
+func RascalWord(lang, word string) (Doc, bool) { return lookup(lang, Rascal, word, "Turbo Rascal") }
 
 func lookup(lang, source, word, what string) (Doc, bool) {
 	lang = Lang(lang)
@@ -508,3 +618,7 @@ func wordText(d string) string {
 	}
 	return ".word"
 }
+
+// IsCMOSPage reports whether a page of the opcode reference is of an
+// instruction that only the 65C02 has (STZ, BRA, ...).
+func IsCMOSPage(main string) bool { return m6502.IsCMOSMnemonicFold([]byte(main)) }

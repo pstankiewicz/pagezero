@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/profiler"
+	"pagezero/internal/vicline"
 )
 
 // Session implements ide.DebugSession without a VICE.
@@ -49,6 +51,10 @@ type Session struct {
 	ProfErr    error
 	Capture    debugger.HistoryCapture
 	CaptureErr error
+	// VIC is what CaptureVICFrame returns (its Initial, Writes and Timing
+	// are used) and VICErr what it fails with.
+	VIC    *vicline.Capture
+	VICErr error
 	// The exact write count: WCErr is what StartWriteCount fails with,
 	// WCCounts what the watchpoints counted (the test sets it), WCActive and
 	// WCRange the watchpoints that are set.
@@ -60,6 +66,9 @@ type Session struct {
 	// LineStep makes CanStepLine true: the program is on a line of a language
 	// with a line map.
 	LineStep bool
+	// HaltPC is the PC WithHalted reports while the program runs (a stopped
+	// program reports the PC of its stop).
+	HaltPC uint16
 }
 
 // New returns a running session.
@@ -233,6 +242,15 @@ func (s *Session) RunToLine(_ context.Context, file string, line int) error {
 	return s.cmd(fmt.Sprintf("RunToLine %s:%d", file, line), true)
 }
 func (s *Session) Autostart(_ context.Context, path string, _ debugger.AutostartOptions) error {
+	// A PRG is put into Mem at its load address, as VICE injects it.
+	if strings.EqualFold(filepath.Ext(path), ".prg") {
+		if data, err := os.ReadFile(path); err == nil && len(data) > 2 {
+			load := int(data[0]) | int(data[1])<<8
+			s.mu.Lock()
+			copy(s.Mem[load:], data[2:])
+			s.mu.Unlock()
+		}
+	}
 	return s.cmd("Autostart", false)
 }
 func (s *Session) Reset(_ context.Context, hard bool) error {
@@ -283,6 +301,36 @@ func (s *Session) WriteMemory(_ context.Context, bank string, addr uint16, data 
 	copy(s.Mem[addr:], data)
 	s.mu.Unlock()
 	return nil
+}
+
+// WithHalted implements ide.DebugSession: the job reads and writes Mem; its
+// writes are recorded like WriteMemory's.
+func (s *Session) WithHalted(_ context.Context, f func(debugger.Halted) error) error {
+	s.record("WithHalted")
+	if s.Fail != nil {
+		return s.Fail
+	}
+	return f(held{s})
+}
+
+type held struct{ s *Session }
+
+func (h held) PC() (uint16, error) {
+	h.s.mu.Lock()
+	defer h.s.mu.Unlock()
+	if h.s.state == debugger.Stopped && h.s.last != nil {
+		return h.s.last.PC, nil
+	}
+	return h.s.HaltPC, nil
+}
+
+func (h held) Read(bank string, addr uint16, n int) ([]byte, error) {
+	v, err := h.s.ReadMemory(context.Background(), bank, addr, n)
+	return v.Data, err
+}
+
+func (h held) Write(bank string, addr uint16, data []byte) error {
+	return h.s.WriteMemory(context.Background(), bank, addr, data)
 }
 
 // SetDebugInfo implements ide.DebugSession.
@@ -448,6 +496,15 @@ func (s *Session) ProfileCollect(_ context.Context, stop bool) (*profiler.Profil
 	return s.Prof, nil
 }
 
+// CoverageCollect implements ide.DebugSession.
+func (s *Session) CoverageCollect(context.Context) (*profiler.Profile, error) {
+	s.record("CoverageCollect")
+	if s.ProfErr != nil {
+		return nil, s.ProfErr
+	}
+	return s.Prof, nil
+}
+
 // PrepareHistory implements ide.DebugSession.
 func (s *Session) PrepareHistory(_ context.Context, want int) (int, error) {
 	s.record("PrepareHistory %d", want)
@@ -463,9 +520,28 @@ func (s *Session) CaptureHistory(_ context.Context, n int) (debugger.HistoryCapt
 	return s.Capture, nil
 }
 
+// CaptureVICFrame implements ide.DebugSession: it serves VIC (a copy, as the
+// IDE annotates what it gets), or VICErr.
+func (s *Session) CaptureVICFrame(_ context.Context, opt vicline.Options) (*vicline.Capture, error) {
+	s.record("CaptureVICFrame %dx%d", opt.Timing.Lines, opt.Timing.CyclesPerLine)
+	if s.VICErr != nil {
+		return nil, s.VICErr
+	}
+	if s.VIC == nil {
+		return nil, nil
+	}
+	c := *s.VIC
+	c.Writes = append([]vicline.Write(nil), s.VIC.Writes...)
+	vicline.Build(&c)
+	return &c, nil
+}
+
 // AddBreakpoint implements ide.DebugSession.
 func (s *Session) AddBreakpoint(_ context.Context, spec debugger.BreakpointSpec) (debugger.Point, error) {
 	s.record("AddBreakpoint %s:%d basic=%v cond=%q ignore=%d log=%q off=%v addr=$%04X", spec.File, spec.Line, spec.Basic, spec.Condition, spec.Ignore, spec.Log, spec.Disabled, spec.Addr)
+	if spec.Space != 0 {
+		s.record("AddBreakpoint space=%d", spec.Space)
+	}
 	if s.Fail != nil {
 		return debugger.Point{}, s.Fail
 	}

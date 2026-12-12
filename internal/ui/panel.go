@@ -16,7 +16,6 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
-	"pagezero/internal/editor/view"
 	"pagezero/internal/problems"
 	"pagezero/internal/syntax"
 	"pagezero/internal/toolchain"
@@ -44,6 +43,9 @@ func (s *state) problemMessage(d problems.Problem) string {
 	if txt, ok := s.asmTestMessage(d); ok {
 		return txt
 	}
+	if txt, ok := s.gameTestMessage(d); ok {
+		return txt
+	}
 	if txt, ok := s.diagMessage(d.Key, d.ArgList()); ok {
 		if d.Where != "" {
 			return s.tr.TF("diag_in_file", map[string]any{"File": d.Where, "Text": txt})
@@ -67,6 +69,8 @@ func (s *state) keyedMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prog8_bad_java", args), true
 	case "prog8_no_prog8c":
 		return s.tr.T("prog8_no_prog8c"), true
+	case "trse_no_program":
+		return s.tr.T("trse_no_program"), true
 	case "prog8_no_64tass":
 		return s.tr.T("prog8_no_64tass"), true
 	case "prog8_bad_jar":
@@ -226,7 +230,7 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	p.top = min(max(p.top, 0), max(l.Len()-panelRows, 0))
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
-	st := view.DefaultStyle
+	st := tok().Editor
 	paint.FillShape(gtx.Ops, st.Background, clip.Rect{Max: size}.Op())
 	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Max: image.Pt(size.X, p.headerH)}.Op())
 	panelSem(tx.Title, tx.Panel).add(gtx.Ops)

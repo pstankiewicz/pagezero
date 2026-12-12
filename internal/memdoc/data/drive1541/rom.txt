@@ -1,0 +1,18 @@
+# Commodore 1541 disk drive: the DOS ROM, $C000-$FFFF (layer dos). The ROM
+# itself comes from the user's VICE; this is only the documentation.
+
+@ dos C000-FFF9 - code
+en The 1541's DOS 2.6 ROM (16 KiB): the command interpreter of channel 15, the file system, the serial bus routines and, from about $F000, the disk controller that runs the job queue in the VIA 2 timer interrupt.
+pl ROM DOS-u 2.6 napędu 1541 (16 KiB): interpreter poleceń kanału 15, system plików, obsługa magistrali szeregowej i, od około $F000, sterownik dysku wykonujący kolejkę zadań w przerwaniu zegara VIA 2.
+
+@ dos FFFA-FFFB NMIVEC vec
+en NMI vector of the drive CPU.
+pl Wektor NMI procesora napędu.
+
+@ dos FFFC-FFFD RESVEC vec
+en Reset vector of the drive CPU: the DOS's start-up code.
+pl Wektor resetu procesora napędu: kod startowy DOS-u.
+
+@ dos FFFE-FFFF IRQVEC vec
+en IRQ vector of the drive CPU: the interrupt handler that serves ATN (VIA 1) and the disk controller (VIA 2 timer 1).
+pl Wektor IRQ procesora napędu: obsługa przerwań, która obsługuje ATN (VIA 1) i sterownik dysku (zegar 1 układu VIA 2).

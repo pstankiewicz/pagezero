@@ -1,0 +1,115 @@
+id = "cycles"
+kind = "asm"
+order = 5
+title = "Cykle i budżet rastra"
+summary = "Zobacz, ile kosztuje każdy wiersz asemblera, zanim zbudujesz program: żywy margines, panel 6502, sumy zaznaczenia i budżet jednej linii rastra z przełącznikiem badline. Na końcu pętla opóźniająca, która mieści się w jednej linii rastra."
+
+[[step]]
+chapter = "1. Koszt bez budowania"
+title = "Procedura opóźniająca"
+text = """Linia rastra PAL trwa 63 cykle procesora 6510. Wpisz procedurę, która chwilę czeka, i pętlę główną, która ją woła:
+
+start   jsr delay
+        inc $d020
+        jmp start
+delay   ldx #$0b
+wait    dex
+        bne wait
+        rts"""
+solution = """start   jsr delay
+        inc $d020
+        jmp start
+delay   ldx #$0b
+wait    dex
+        bne wait
+        rts
+"""
+[step.goal]
+kind = "text"
+text = "Pętla główna i procedura opóźniająca są w programie"
+
+[[step]]
+title = "Żywy margines"
+text = "Spójrz na margines po lewej stronie kodu. Każdy wiersz pokazuje swój adres, cykle i bajty, a wartości nadążają za pisaniem około 150 ms po ostatnim znaku. Nic nie zostało zbudowane. DEX pokazuje 2 cykle, BNE 3 (2, gdy nie skacze), RTS 6. Najechanie na instrukcję też pokazuje jej bajty i cykle."
+[step.goal]
+kind = "read"
+text = "Wybierz Dalej, gdy przeczytasz margines"
+
+[[step]]
+title = "Panel 6502"
+text = "Otwórz panel z kodem maszynowym pliku: Widok > Pokaż lub ukryj podgląd 6502. Każdy wiersz źródła ma w nim swój wiersz z bajtami i cyklami; kliknięcie wiersza przenosi kursor do linii i odwrotnie. (Jeśli jest już otwarty, zamknij go i otwórz jeszcze raz.)"
+[step.goal]
+kind = "view"
+match = "preview"
+text = "Panel 6502 jest pokazany"
+
+[[step]]
+title = "Suma zaznaczenia"
+text = "Zaznacz w edytorze wiersze od delay do rts (albo wiersze w panelu). Panel pokazuje sumę cykli i bajtów zaznaczenia. Pętla utrudnia rachunek: DEX i BNE wykonują się jedenaście razy, a ostatnie BNE kosztuje 2 zamiast 3. Procedura trwa 2 + 11 * 2 + 10 * 3 + 2 + 6 = 62 cykle i panel pokazuje to samo, bez Twojego liczenia."
+[step.goal]
+kind = "read"
+text = "Wybierz Dalej, gdy zobaczysz sumę zaznaczenia"
+
+[[step]]
+title = "Budżet rastra"
+text = "Zaznacz samą pętlę (dex i bne). Panel porównuje cykle jednego obiegu pętli i liczbę obiegów z liniami rastra ramki PAL lub NTSC. Ma też przełącznik badline: w badline VIC zabiera sobie około 40 z 63 cykli i budżet kurczy się do tego, co zostaje. Włącz go i wyłącz, i obserwuj liczby."
+[step.goal]
+kind = "read"
+text = "Wybierz Dalej, gdy wypróbujesz przełącznik badline"
+
+[[step]]
+chapter = "2. Procedura, która się mieści"
+title = "O jeden krok za długo"
+text = """Procedura z $0b trwa 62 cykle: mieści się w jednej linii rastra, która ma 63 cykle, i jest to najdłuższy licznik, który się mieści. Wydłuż go o jeden i zobacz, co powie suma. Zastąp program tym:
+
+start   jsr delay
+        inc $d020
+        jmp start
+delay   ldx #$0c
+wait    dex
+        bne wait
+        rts"""
+replace = true
+solution = """start   jsr delay
+        inc $d020
+        jmp start
+delay   ldx #$0c
+wait    dex
+        bne wait
+        rts
+"""
+[step.goal]
+kind = "text"
+text = "Opóźnienie używa LDX #$0C"
+
+[[step]]
+title = "Z powrotem w budżecie"
+text = """Procedura trwa teraz 67 cykli: więcej niż jedna linia rastra, jak pokazuje suma. Procedurę, która ma się zmieścić w linii, trzeba zmierzyć, a nie zgadywać. Wróć do $0b:
+
+start   jsr delay
+        inc $d020
+        jmp start
+delay   ldx #$0b
+wait    dex
+        bne wait
+        rts"""
+replace = true
+solution = """start   jsr delay
+        inc $d020
+        jmp start
+delay   ldx #$0b
+wait    dex
+        bne wait
+        rts
+"""
+[step.goal]
+kind = "text"
+text = "Opóźnienie to znów LDX #$0B, 62 cykle"
+
+[[step]]
+title = "Uruchom"
+text = "Uruchom program ({key:run}). Kolor ramki zmienia się za szybko, żeby go zobaczyć, więc PageZero czyta $D020 z działającego VICE i czeka na zmianę."
+[step.goal]
+kind = "memchange"
+addr = 53280
+text = "Pamięć $D020 zmienia się w działającej maszynie"

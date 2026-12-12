@@ -1,0 +1,180 @@
+=== pagezero.toml
+name = "sprite-joystick"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# Sprite and joystick
+
+A sprite that follows the joystick in port 2. The fire button changes its
+colour.
+
+What it teaches:
+- where sprite data goes: a 64 byte block, pointed to by `$07f8`
+- sprite position registers, and the ninth X bit in `$d010`
+- reading the joystick (`$dc00`: a pressed direction reads as 0)
+- moving once per frame by waiting for a raster line
+- keeping the sprite inside the visible area
+
+Things to try:
+- change `STEP` for a faster ship, or draw another shape (a sprite is
+  21 rows of three bytes)
+- turn on multicolour with `$d01c` and the colours `$d025` and `$d026`
+- double the size with `$d017` and `$d01d`; the limits then need changing
+=== src/main.asm
+; Sprite moved with the joystick
+;
+; Sprite 0 is a small ship. Joystick port 2 moves it (in VICE the numeric
+; keypad with Num Lock off, or the arrow keys when joystick emulation is on)
+; and the fire button changes its colour.
+;
+; The sprite position has nine bits for X: eight in $d000 and the ninth in
+; bit 0 of $d010, so the program keeps X as a 16 bit number.
+;
+; Built-in assembler, ACME syntax.
+
+SPRITE_DATA = $0340     ; 63 bytes here are block 13 (13 * 64 = $0340)
+SPRITE_PTR  = $07f8     ; sprite pointers follow the screen: $07f8 is sprite 0
+SPR_ENABLE  = $d015
+SPR0_X      = $d000
+SPR0_Y      = $d001
+SPR_XMSB    = $d010
+SPR0_COLOUR = $d027
+VIC_RASTER  = $d012
+JOY2        = $dc00     ; bits 0-3: up, down, left, right; bit 4: fire; 0 = pressed
+
+MIN_X = 24              ; the left edge of the screen
+MAX_X = 320             ; the right edge: x = 320 is $140
+MIN_Y = 50              ; the top edge
+MAX_Y = 229             ; the bottom edge
+STEP  = 2
+
+xlo     = $fb           ; two free zero page bytes
+xhi     = $fc
+ypos    = $fd
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   ldx #62         ; copy the shape to the sprite block
+copy    lda shape,x
+        sta SPRITE_DATA,x
+        dex
+        bpl copy
+        lda #SPRITE_DATA / 64
+        sta SPRITE_PTR
+        lda #1
+        sta SPR_ENABLE
+        sta SPR0_COLOUR
+        lda #<172
+        sta xlo
+        lda #>172
+        sta xhi
+        lda #140
+        sta ypos
+
+frame   lda VIC_RASTER  ; wait for the bottom of the screen: once per frame
+        cmp #$f8
+        bne frame
+        jsr move
+        jsr show
+still   lda VIC_RASTER  ; leave the line, or the sprite would move twice
+        cmp #$f8
+        beq still
+        jmp frame
+
+; Read the joystick and change the position.
+move    lda JOY2
+        and #$01        ; up
+        bne not_up
+        lda ypos
+        cmp #MIN_Y + STEP
+        bcc not_up
+        sec
+        sbc #STEP
+        sta ypos
+not_up  lda JOY2
+        and #$02        ; down
+        bne not_down
+        lda ypos
+        cmp #MAX_Y - STEP
+        bcs not_down
+        clc
+        adc #STEP
+        sta ypos
+not_down
+        lda JOY2
+        and #$04        ; left
+        bne not_left
+        lda xhi         ; x > MIN_X + STEP ?
+        bne go_left
+        lda xlo
+        cmp #MIN_X + STEP
+        bcc not_left
+go_left sec
+        lda xlo
+        sbc #STEP
+        sta xlo
+        lda xhi
+        sbc #0
+        sta xhi
+not_left
+        lda JOY2
+        and #$08        ; right
+        bne not_right
+        lda xhi         ; x < MAX_X - STEP ?
+        beq go_right
+        lda xlo
+        cmp #<(MAX_X - STEP)
+        bcs not_right
+go_right
+        clc
+        lda xlo
+        adc #STEP
+        sta xlo
+        lda xhi
+        adc #0
+        sta xhi
+not_right
+        lda JOY2
+        and #$10        ; fire
+        bne no_fire
+        inc SPR0_COLOUR
+no_fire rts
+
+; Put the position in the VIC-II registers.
+show    lda xlo
+        sta SPR0_X
+        lda xhi
+        sta SPR_XMSB    ; only sprite 0 is on: bit 0 is all there is
+        lda ypos
+        sta SPR0_Y
+        rts
+
+; 24 by 21 pixels, three bytes a row, drawn with bits.
+shape
+        !byte $00, $18, $00
+        !byte $00, $18, $00
+        !byte $00, $3c, $00
+        !byte $00, $3c, $00
+        !byte $00, $7e, $00
+        !byte $00, $7e, $00
+        !byte $00, $ff, $00
+        !byte $00, $ff, $00
+        !byte $01, $ff, $80
+        !byte $03, $ff, $c0
+        !byte $07, $ff, $e0
+        !byte $0f, $ff, $f0
+        !byte $1f, $bd, $f8
+        !byte $3f, $bd, $fc
+        !byte $7f, $99, $fe
+        !byte $ff, $c3, $ff
+        !byte $e0, $c3, $07
+        !byte $c0, $42, $03
+        !byte $00, $00, $00
+        !byte $00, $00, $00
+        !byte $00, $00, $00

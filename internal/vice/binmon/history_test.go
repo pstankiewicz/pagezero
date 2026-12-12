@@ -191,3 +191,37 @@ func TestParseResourceString(t *testing.T) {
 		}
 	}
 }
+
+func TestParseCPUHistoryLoose(t *testing.T) {
+	a := histItem(0x0841, 500, 0xCA, 0, 0, 0)
+	b := histItem(0x0842, 100, 0xD0, 0xFD, 0, 0) // the clock goes back: a restore
+	z := histItem(0x0000, 0, 0xEA, 0, 0, 0)      // an empty item of a resized history
+	got, err := ParseCPUHistoryLoose(histBody(a, b, z), 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[0].Clock != 500 || got[1].Clock != 100 || got[0].Blank || got[1].Blank || !got[2].Blank {
+		t.Fatalf("%+v", got)
+	}
+	for name, body := range map[string][]byte{
+		"empty":           nil,
+		"more than asked": histBody(a, b, a),
+		"trailing":        append(histBody(a), 0),
+		"cut short":       histBody(a)[:10],
+		"item size lies":  histBody(flip(a, 0, 0x7F)),
+	} {
+		if _, err := ParseCPUHistoryLoose(body, 2); !errors.Is(err, ErrMalformed) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func FuzzParseCPUHistoryLoose(f *testing.F) {
+	f.Add(histBody(histItem(0x0841, 500, 0xCA, 0, 0, 0), histItem(1, 0, 0xEA)))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		got, err := ParseCPUHistoryLoose(b, 64)
+		if err == nil && len(got) > 64 {
+			t.Fatalf("%d items", len(got))
+		}
+	})
+}

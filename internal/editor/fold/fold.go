@@ -6,6 +6,8 @@
 // !macro / .macro … .endm, .if … .endif), braces at the end and start of
 // lines ({ … }, also !if cond { … }) and the structured BASIC blocks
 // (if … end if, do … loop, while … wend, for … next, sub … end sub,
+// proc … end proc, function … end function, repeat … until,
+// select case … end select,
 // asm … end asm).
 //
 // Everything is linear in the number of lines looked at and uses no regular
@@ -29,13 +31,18 @@ type Text interface {
 type Region struct{ Start, End int }
 
 // Rules selects the sources of regions.
-type Rules uint8
+type Rules uint16
 
 const (
 	Indent Rules = 1 << iota // deeper indentation
 	Braces                   // "{" at the end of a line, "}" at the start of one
 	Asm                      // assembler block directives
 	SBasic                   // structured BASIC blocks
+	Forth                    // : ... ; and code ... end-code
+	Rascal                   // Turbo Rascal: procedure, begin, case, record ... end
+	Logo                     // TO ... END
+	Pascal                   // Pascal: as Rascal, with { } and (* *) comments and BASIC line numbers
+	Comal                    // COMAL 80: PROC, FUNC, IF, FOR, WHILE, REPEAT, LOOP, CASE, TRAP blocks
 )
 
 // RulesFor returns the rules for a language ID of package lang. Unknown
@@ -47,10 +54,20 @@ func RulesFor(langID string) Rules {
 		return Indent | Braces | Asm
 	case "sbasic":
 		return Indent | SBasic
+	case "rascal":
+		return Rascal
 	case "basic":
 		return 0 // numbered lines have no structure to fold
 	case "text":
 		return Indent
+	case "forth":
+		return Forth
+	case "logo":
+		return Logo
+	case "comal":
+		return Comal
+	case "pascal":
+		return Pascal
 	}
 	return Indent | Braces | Asm
 }
@@ -74,6 +91,10 @@ const (
 	kFor
 	kSub
 	kAsm
+	kSelect
+	kPasProc  // Rascal procedure or function
+	kPasBlock // Rascal begin, case, record
+	kPasEnd   // Rascal end (closes the innermost block)
 )
 
 // lineInfo is what one line says about regions.
@@ -85,6 +106,8 @@ type lineInfo struct {
 	// reopen is set when the line both ends a block and starts another of
 	// the same kind (else, "} else {").
 	reopen bool
+	// beginSame is set on a Rascal procedure line that holds its begin.
+	beginSame bool
 }
 
 const tabStop = 8
@@ -92,6 +115,12 @@ const tabStop = 8
 // classify reads the structure of a line.
 func classify(line []byte, r Rules) lineInfo {
 	var li lineInfo
+	if r&Rascal != 0 {
+		return classifyPas(line, stripRascalComment)
+	}
+	if r&Pascal != 0 {
+		return classifyPas(line, stripPascalComment)
+	}
 	i, ind := 0, 0
 	for ; i < len(line); i++ {
 		if line[i] == ' ' {
@@ -104,6 +133,26 @@ func classify(line []byte, r Rules) lineInfo {
 	}
 	li.indent = ind
 	body := line[i:]
+	if r&Comal != 0 {
+		comalHints(body, &li)
+		return li
+	}
+	if r&Logo != 0 {
+		if len(body) == 0 || body[0] == ';' {
+			li.blank = true
+			return li
+		}
+		logoHints(body, &li)
+		return li
+	}
+	if r&Forth != 0 {
+		if len(body) == 0 || body[0] == '\\' && (len(body) == 1 || body[1] == ' ') {
+			li.blank = true
+			return li
+		}
+		forthHints(body, &li)
+		return li
+	}
 	if len(body) == 0 || body[0] == ';' || bytes.HasPrefix(body, []byte("//")) || r&SBasic != 0 && body[0] == '\'' {
 		li.blank = true
 		return li
@@ -251,6 +300,20 @@ func basicHints(body []byte, li *lineInfo) {
 		li.close = kFor
 	case "sub":
 		li.open = kSub
+	case "proc", "function": // only with a name: "proc = 1" is a variable
+		if len(w2) > 0 && (w2[0] >= 'a' && w2[0] <= 'z' || w2[0] == '_') {
+			li.open = kSub
+		}
+	case "repeat":
+		if len(w2) == 0 {
+			li.open = kRepeat
+		}
+	case "until":
+		li.close = kRepeat
+	case "select":
+		if string(w2) == "case" {
+			li.open = kSelect
+		}
 	case "asm":
 		li.open = kAsm
 	case "end":
@@ -259,8 +322,12 @@ func basicHints(body []byte, li *lineInfo) {
 			li.close = kIf
 		case "for":
 			li.close = kFor
-		case "sub":
+		case "sub", "proc", "function":
 			li.close = kSub
+		case "select":
+			li.close = kSelect
+		case "while":
+			li.close = kWhile
 		case "asm":
 			li.close = kAsm
 		}
@@ -300,18 +367,20 @@ type indentEntry struct{ start, indent int }
 type hintEntry struct {
 	start int
 	kind  kind
+	begun bool // a Rascal procedure whose begin was seen
 }
 
 // machine turns lines into regions in one pass.
 type machine struct {
-	rules   Rules
-	indents []indentEntry
-	hints   []hintEntry
-	pending bool // line pstart may start an indentation region
-	pstart  int
-	pindent int
-	lastNB  int // last line that is not blank
-	out     []Region
+	rules    Rules
+	indents  []indentEntry
+	hints    []hintEntry
+	pasState byte // Pascal: 0 code, 1 inside { }, 2 inside (* *)
+	pending  bool // line pstart may start an indentation region
+	pstart   int
+	pindent  int
+	lastNB   int // last line that is not blank
+	out      []Region
 
 	target int // find only the region starting here; -1 for all
 	found  bool
@@ -333,6 +402,9 @@ func (m *machine) emit(start, end int) {
 
 // feed processes line i.
 func (m *machine) feed(i int, line []byte) {
+	if m.rules&Pascal != 0 {
+		line = m.maskPascal(line)
+	}
 	li := classify(line, m.rules)
 	if li.blank {
 		if i == m.target {
@@ -355,14 +427,21 @@ func (m *machine) feed(i int, line []byte) {
 			m.emit(e.start, m.lastNB)
 		}
 	}
-	if li.close != kNone {
+	if li.close == kPasEnd {
+		m.closePas(i)
+	} else if li.close != kNone {
 		m.closeHint(li.close, i)
 	}
-	if li.open != kNone {
+	if li.open == kPasBlock && m.beginOfProc() {
+		// "procedure ... begin": the procedure region holds the begin
+	} else if li.open != kNone {
+		if li.open == kPasProc {
+			m.dropForward()
+		}
 		if li.open == kZone {
 			m.closeZone()
 		}
-		m.hints = append(m.hints, hintEntry{i, li.open})
+		m.hints = append(m.hints, hintEntry{i, li.open, li.beginSame})
 	} else if m.rules&Indent != 0 {
 		m.pending, m.pstart, m.pindent = true, i, li.indent
 	}

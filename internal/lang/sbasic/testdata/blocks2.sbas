@@ -1,0 +1,46 @@
+' Blocks of version 2: repeat, select case, end while, exits, nested.
+function score(k$)
+  select case k$
+    case "a", "e", "i", "o", "u"
+      return 1
+    case "q", "z"
+      return 10
+    case else
+      return 2
+  end select
+end function
+
+n = 0
+repeat
+  n = n + 1
+  select case n * 2
+    case 2
+      print "two"
+    case 3 to 6
+      print "three to six"
+      if n = 3 then exit repeat
+    case is > 10
+      print "big"
+    case else
+      select case n
+        case 1
+          print "one"
+      end select
+  end select
+until n >= 8 or score("q") > 20
+i = 0
+while i < 3
+  i = i + 1
+  repeat
+    i = i + 1
+    if i > 2 then exit
+  until i > 9
+  if i = 2 then
+    print "two"
+  else if i = 3 then
+    print "three"
+  else
+    exit while
+  end if
+end while
+print score("a") + score("x")

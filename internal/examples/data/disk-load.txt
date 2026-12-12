@@ -1,0 +1,139 @@
+=== README.md
+# Loading from disk
+
+A program that loads a second file from the disk it started from.
+
+What it teaches:
+- `SETNAM`, `SETLFS`, `LOAD`: the three KERNAL calls, and their parameters
+- a disk target in `pagezero.toml` that puts two programs on a `.d64`
+- the secondary address: 1 loads a file to the address saved in it
+- the error path: the carry flag and the error number in A
+
+Run starts the disk target. Run the `loader` target alone (without the
+disk) to see the error message: the file is not found.
+
+Things to try:
+- load a larger file, for instance a SID tune or a picture, with
+  `files = [...]` in the disk target
+- read a SEQ text file byte by byte: `OPEN`, `CHKIN` and `CHRIN`
+- check the drive status with the command channel (file 15)
+=== pagezero.toml
+name = "disk-load"
+machine = "c64"
+
+# The disk comes first: Run starts the first target. It holds the program
+# "loader" (first, so it is the one that starts) and the data file "text".
+# Names are typed in lower case: the writer stores them as the PETSCII capitals that a
+# program asks for with !text "TEXT".
+[[targets]]
+name = "disk"
+language = "disk"
+output = "build/disk-load.d64"
+disk_name = "disk load"
+programs = [{ target = "loader", name = "loader" }, { target = "text", name = "text" }]
+
+[[targets]]
+name = "loader"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+
+[[targets]]
+name = "text"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/text.asm"]
+=== src/main.asm
+; Loading a file from disk with the KERNAL
+;
+; Three KERNAL calls load a file:
+;
+;   SETNAM  ($ffbd)  the file name: A = length, X/Y = address of the name
+;   SETLFS  ($ffba)  A = logical file number, X = device (8 = the first disk
+;                    drive), Y = secondary address: 1 loads the file to the
+;                    address saved in it, 0 to the address in X/Y of LOAD
+;   LOAD    ($ffd5)  A = 0 to load; carry set on return = an error, with the
+;                    error number in A
+;
+; The file "TEXT" (built from text.asm) goes to $c000 and is printed. If the
+; load fails the program says so: run it without the disk to see that.
+;
+; Built-in assembler, ACME syntax.
+
+SETNAM      = $ffbd
+SETLFS      = $ffba
+LOAD        = $ffd5
+CHROUT      = $ffd2
+LOADED_AT   = $c000     ; the address that text.asm loads to
+
+ptr         = $fb
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #$93
+        jsr CHROUT
+        lda #name_end - name
+        ldx #<name
+        ldy #>name
+        jsr SETNAM
+        lda #1          ; logical file number (any free one)
+        ldx #8          ; device 8: the disk drive
+        ldy #1          ; secondary 1: load to the address stored in the file
+        jsr SETLFS
+        lda #0          ; 0 = load (1 = verify)
+        jsr LOAD
+        bcs failed
+        lda #<LOADED_AT
+        ldy #>LOADED_AT
+        jsr print
+        rts
+
+failed  pha             ; the KERNAL error number: 4 = file not found,
+        lda #<message   ; 5 = device not present, 8 = missing file name
+        ldy #>message
+        jsr print
+        pla
+        jsr print_hex
+        lda #13
+        jsr CHROUT
+        rts
+
+; Print the text at A (low) / Y (high), up to the 0 byte.
+print   sta ptr
+        sty ptr+1
+        ldy #0
+next    lda (ptr),y
+        beq done
+        jsr CHROUT
+        iny
+        bne next
+done    rts
+
+; Print A as two hex characters.
+print_hex
+        pha
+        lsr
+        lsr
+        lsr
+        lsr
+        jsr nibble
+        pla
+        and #$0f
+nibble  cmp #$0a
+        bcc number
+        adc #$06
+number  adc #$30
+        jmp CHROUT
+
+name    !text "TEXT"
+name_end
+message !text "LOAD ERROR $", 0
+=== src/text.asm
+; The data file of the example: a PRG that loads to $c000. The loader
+; program prints what it finds there.
+
+        * = $c000
+        !text "THIS TEXT CAME FROM A FILE", 13
+        !text "ON THE DISK. THE LOADER READ IT", 13
+        !text "WITH THE KERNAL LOAD ROUTINE.", 13, 0

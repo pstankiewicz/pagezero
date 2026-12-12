@@ -2,6 +2,9 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/theme"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"runtime"
 
@@ -17,6 +20,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/sid"
 	"pagezero/internal/ui/gfxed"
+	"pagezero/internal/ui/motion"
 )
 
 // The menu bar and the pop-up menus (the menus of the bar, and the context
@@ -26,10 +30,15 @@ import (
 // available.
 
 const (
-	menuBarDp  = 24
-	menuRowDp  = 24
-	menuSepDp  = 9
-	menuTextSp = shellTextSp
+	menuBarDp = 24
+	menuRowDp = 24
+	menuSepDp = 9
+	// menuCheckDp is the column left of the titles where a check mark
+	// shows: every row has it, so a title never moves when its setting is
+	// switched on.
+	menuCheckDp = 24
+	menuCheckIc = 14
+	menuTextSp  = shellTextSp
 )
 
 // menuItem is one row of a menu.
@@ -40,6 +49,7 @@ type menuItem struct {
 	sub      func() []menuItem // a submenu, built when it opens
 	sep      bool
 	disabled bool // for items without a command
+	checked  bool // an item without a command that shows a check mark
 }
 
 // menuTop is a title in the bar with its items.
@@ -64,7 +74,8 @@ type popup struct {
 	// skipHover keeps the keyboard's row when the rows moved under a pointer
 	// that did not move (the keyboard scrolled the menu).
 	skipHover bool
-	lit       []int // the rows the last frame painted highlighted (for tests)
+	lit       []int        // the rows the last frame painted highlighted (for tests)
+	fade      motion.Value // fades the menu in when it opens
 }
 
 func newPopup(items []menuItem, at image.Point) *popup {
@@ -73,10 +84,14 @@ func newPopup(items []menuItem, at image.Point) *popup {
 
 // menuState is the menu bar's state.
 type menuState struct {
-	tops    []menuTop
-	titles  []string
-	hits    []*hit
-	rects   []image.Rectangle
+	tops   []menuTop
+	titles []string
+	hits   []*hit
+	rects  []image.Rectangle // of the titles; empty for a title in the overflow menu
+	// more is the button of the overflow menu, when the bar is too narrow
+	// for every title; it opens the hidden titles as submenus.
+	more    image.Rectangle
+	moreBtn btnState
 	open    int    // the top menu with a dropdown, -1 for none
 	hot     int    // the highlighted title while the bar has the keyboard, -1
 	pop     *popup // the open dropdown or context menu
@@ -121,20 +136,35 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	case ide.CmdStop:
 		return s.ctl.Status().Busy || s.ctl.SessionRunning()
 	case ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
-		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
-		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot,
-		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdHotReloadJump, ide.CmdSnapshotList:
+		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdDebugSwitchTarget, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
+		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdCoverageStart,
+		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame,
+		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList:
 		return session
-	case ide.CmdHotReload, ide.CmdSnapshotSave, ide.CmdSnapshotRestore:
+	case ide.CmdRestartProgram:
+		return hasProject
+	case ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdSnapshotSave, ide.CmdSnapshotRestore:
 		return s.ctl.SessionRunning()
 	case ide.CmdProfileClear, ide.CmdProfileCopyCSV:
 		return s.keep.a != nil
 	case ide.CmdTimelineClear:
 		return s.keep.tl != nil
+	case ide.CmdVICClear, ide.CmdVICCopy:
+		return session && s.dbgStatus.VIC.Capture != nil
+	case ide.CmdCoverageStop:
+		return session && s.dbgStatus.Coverage.Mode == ide.CoverageRunning && !s.dbgStatus.Coverage.Busy
+	case ide.CmdCoverageClear:
+		return s.keep.cov != nil || s.dbgStatus.Coverage.Mode == ide.CoverageRunning
 	case ide.CmdToggleBreakpoint, ide.CmdGfxEditAtCaret:
 		return code && s.gfx.imp == nil
 	case ide.CmdToggleDebugDock:
 		return session
+	case ide.CmdPanelRegs, ide.CmdPanelStack, ide.CmdPanelDisasm, ide.CmdPanelLocals, ide.CmdPanelVars, ide.CmdPanelWatch,
+		ide.CmdPanelMemory, ide.CmdPanelScreen, ide.CmdPanelGfx, ide.CmdPanelHeat, ide.CmdPanelIO, ide.CmdPanelSID, ide.CmdPanelVIC,
+		ide.CmdPanelProfile, ide.CmdPanelTimeline, ide.CmdPanelCoverage, ide.CmdPanelHistory, ide.CmdPanelRewind,
+		ide.CmdPanelSnapshots, ide.CmdPanelPoints:
+		on, _ := s.panelCmdEnabled(c)
+		return on
 	case ide.CmdPreviewOptimize:
 		return s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur))
 	case ide.CmdToolTable, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc, ide.CmdToolGradient:
@@ -146,7 +176,12 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	case ide.CmdAsmTestRun:
 		return code && !s.asmt.running
 	case ide.CmdAsmTestClear:
-		return len(s.asmt.probs) > 0 || s.asmt.running
+		return len(s.asmt.probs) > 0 || s.asmt.running || len(s.gt.probs) > 0 || s.gt.running
+	case ide.CmdGameTestRecord:
+		// Always: recordGame says why it cannot record.
+		return true
+	case ide.CmdGameTestStop, ide.CmdGameTestAddAssert:
+		return s.gt.rec != nil
 	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG:
 		return gfxTab
 	case ide.CmdGfxExportPointers:
@@ -181,6 +216,8 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.exp.rootPath() != ""
 	case ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileClose, ide.CmdFileCloseAll:
 		return s.fgroup().cur() != nil
+	case ide.CmdFileCloseFolder:
+		return s.exp.rootPath() != ""
 	case ide.CmdTrustFolder:
 		d := s.trustTarget()
 		return d != "" && s.trustedBy(d) == ""
@@ -288,12 +325,12 @@ func (s *state) initMenu() {
 	m.gen++
 	m.tops = []menuTop{
 		{s.tr.T("menu_file"), func() []menuItem {
-			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileOpen, ide.CmdFileOpenFolder),
+			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileOpen, ide.CmdFileOpenFolder, ide.CmdFilePrgToProject, ide.CmdFileCloseFolder),
 				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}}, sepItem,
 				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
 				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem,
 				cmds(ide.CmdTrustFolder, ide.CmdUntrustFolder), sepItem,
-				cmds(ide.CmdProjectExport, ide.CmdProjectImport, ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
+				cmds(ide.CmdProjectExport, ide.CmdProjectImport, ide.CmdFileImportProject, ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
 				cmds(ide.CmdSettingsOpen), sepItem, cmds(ide.CmdFileExit))
 		}},
 		{s.tr.T("menu_edit"), func() []menuItem {
@@ -301,7 +338,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev, ide.CmdEditFindInSelection,
 					ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindPreserveCase), sepItem,
 				cmds(ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles), sepItem,
-				cmds(ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditVim), sepItem,
+				cmds(ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditAutoNumber, ide.CmdEditVim), sepItem,
 				cmds(ide.CmdEditContextMenu, ide.CmdQuickFix))
 		}},
 		{s.tr.T("menu_selection"), func() []menuItem {
@@ -310,10 +347,12 @@ func (s *state) initMenu() {
 					ide.CmdEditAddCaretBelow, ide.CmdEditCollapseCarets))
 		}},
 		{s.tr.T("menu_view"), func() []menuItem {
-			return join(cmds(ide.CmdViewPalette, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
+			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
+				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
-				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
-				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
+				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
+				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl),
+				[]menuItem{{label: s.tr.T("menu_theme"), sub: s.themeItems}}, sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard)
 				}}}, sepItem,
@@ -326,20 +365,23 @@ func (s *state) initMenu() {
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
-			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate), sepItem,
-				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear), sepItem,
+			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate), sepItem,
+				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear, ide.CmdGameTestRecord, ide.CmdGameTestStop, ide.CmdGameTestAddAssert), sepItem,
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {
 			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause), sepItem,
-				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster), sepItem,
+				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget), sepItem,
+				cmds(ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList), sepItem,
 				cmds(ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI), sepItem,
 				cmds(ide.CmdToggleBreakpoint), sepItem,
-				cmds(ide.CmdHotReload, ide.CmdHotReloadJump), sepItem,
 				cmds(ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList), sepItem,
 				cmds(ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel), sepItem,
 				cmds(ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV), sepItem,
-				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear))
+				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear), sepItem,
+				cmds(ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear), sepItem,
+				cmds(ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear), sepItem,
+				[]menuItem{{label: s.tr.T("menu_debug_panels"), sub: s.panelMenuItems}})
 		}},
 		{s.tr.T("menu_git"), func() []menuItem {
 			return join(cmds(ide.CmdGitToggle, ide.CmdGitRefresh), sepItem,
@@ -355,7 +397,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdGitInit, ide.CmdGitClone))
 		}},
 		{s.tr.T("menu_tools"), func() []menuItem {
-			return join(cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc), sepItem,
+			return join(cmds(ide.CmdToolsWindow), sepItem, cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc), sepItem,
 				cmds(ide.CmdToolHex, ide.CmdToolDisasm), sepItem,
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
 				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,
@@ -368,7 +410,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdMusicTracker, ide.CmdMusicExport, ide.CmdMusicSIDChips), sepItem, cmds(ide.CmdSFXExport))
 		}},
 		{s.tr.T("menu_help"), func() []menuItem {
-			return cmds(ide.CmdHelpSymbol, ide.CmdHelpInsertExample, ide.CmdHelpTutorials, ide.CmdHelpGuidance, ide.CmdHelpResetHints, ide.CmdHelpKeymap, ide.CmdHelpAbout)
+			return cmds(ide.CmdHelpSymbol, ide.CmdHelpInsertExample, ide.CmdHelpTutorials, ide.CmdHelpExamples, ide.CmdHelpEncyclopedia, ide.CmdHelpGuidance, ide.CmdHelpResetHints, ide.CmdHelpKeymap, ide.CmdHelpAbout)
 		}},
 	}
 	m.titles = make([]string, len(m.tops))
@@ -415,6 +457,16 @@ func (s *state) openTopMenu(i int, kbd bool) {
 		m.hot = i
 	}
 	r := m.rects[i]
+	if r.Empty() && !m.more.Empty() {
+		// A hidden title: its menu drops from the overflow button.
+		m.pop = newPopup(m.tops[i].items(), image.Pt(m.more.Min.X, m.more.Max.Y))
+		if kbd {
+			m.pop.sel = firstEnabled(s, m.pop.items, 0, 1)
+			m.pop.reveal = true
+		}
+		m.focus = true
+		return
+	}
 	m.pop = newPopup(m.tops[i].items(), image.Pt(r.Min.X, r.Max.Y))
 	if kbd {
 		m.pop.sel = firstEnabled(s, m.pop.items, 0, 1)
@@ -716,6 +768,9 @@ func (s *state) hoverRow(p *popup, i int) {
 
 // itemChecked tells whether a row shows a check box: a setting that is on.
 func (s *state) itemChecked(it menuItem) bool {
+	if it.checked {
+		return true
+	}
 	switch it.cmd {
 	case ide.CmdStopOnBRK:
 		return s.dbgStatus.Stops.BRK
@@ -723,6 +778,8 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.dbgStatus.Stops.IRQ
 	case ide.CmdStopOnNMI:
 		return s.dbgStatus.Stops.NMI
+	case ide.CmdViewToolbar:
+		return s.tbar.visible
 	case ide.CmdViewMinimap:
 		return s.minimap
 	case ide.CmdViewWordWrap:
@@ -734,6 +791,11 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.gitMarks
 	case ide.CmdViewInlayHints:
 		return s.inlay
+	case ide.CmdViewCoverage:
+		return !s.keep.covHide
+	case ide.CmdThemePageZeroDark, ide.CmdThemePageZeroLight, ide.CmdThemeSolarizedDark, ide.CmdThemeSolarizedLight,
+		ide.CmdThemeGruvboxDark, ide.CmdThemeNord, ide.CmdThemeC64:
+		return themeOf(it.cmd) == tok()
 	case ide.CmdViewLanguageEn:
 		return s.langIs("en")
 	case ide.CmdViewLanguagePl:
@@ -742,6 +804,8 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.look.pixelFont
 	case ide.CmdViewPetsciiGlyphs:
 		return s.look.petsciiGlyphs
+	case ide.CmdEditAutoNumber:
+		return s.look.autoNumber
 	case ide.CmdEditPetsciiKeys:
 		return s.look.petsciiKeys
 	case ide.CmdEditVim:
@@ -769,7 +833,7 @@ func (s *state) itemChecked(it menuItem) bool {
 // scrollArrow paints a strip of a menu with a small triangle pointing up or
 // down: there are more rows that way.
 func scrollArrow(gtx layout.Context, r image.Rectangle, up bool) {
-	fill(gtx, r, colPopup)
+	fill(gtx, r, tok().Overlay)
 	cx, cy := float32(r.Min.X+r.Dx()/2), float32(r.Min.Y+r.Dy()/2)
 	u := float32(gtx.Dp(4))
 	var p clip.Path
@@ -784,7 +848,7 @@ func scrollArrow(gtx layout.Context, r image.Rectangle, up bool) {
 		p.LineTo(f32.Pt(cx, cy+u/2))
 	}
 	p.Close()
-	paint.FillShape(gtx.Ops, colDim, clip.Outline{Path: p.End()}.Op())
+	paint.FillShape(gtx.Ops, tok().TextSecondary, clip.Outline{Path: p.End()}.Op())
 }
 
 // layoutMenuBar draws the bar and returns its height.
@@ -795,13 +859,30 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	}
 	w := gtx.Constraints.Max.X
 	h := gtx.Dp(menuBarDp)
-	fill(gtx, image.Rect(0, 0, w, h), colBar)
-	fill(gtx, image.Rect(0, h-1, w, h), colBorder)
+	fill(gtx, image.Rect(0, 0, w, h), tok().Chrome)
+	fill(gtx, image.Rect(0, h-1, w, h), tok().Border)
 	pad := gtx.Dp(10)
 	x := gtx.Dp(4)
+	total := x
+	tws := make([]int, len(m.titles))
 	for i, title := range m.titles {
-		tw := s.textW(gtx, title, menuTextSp)
-		m.rects[i] = image.Rect(x, 0, x+tw+2*pad, h)
+		tws[i] = s.textW(gtx, title, menuTextSp) + 2*pad
+		total += tws[i]
+	}
+	// Titles that do not fit move into the overflow menu, from the last.
+	limit := w
+	m.more = image.Rectangle{}
+	if total > w {
+		moreW := h + gtx.Dp(4)
+		limit = w - moreW
+		m.more = image.Rect(w-moreW, 0, w, h)
+	}
+	for i := range m.titles {
+		if x+tws[i] > limit {
+			m.rects[i] = image.Rectangle{}
+			continue
+		}
+		m.rects[i] = image.Rect(x, 0, x+tws[i], h)
 		x = m.rects[i].Max.X
 	}
 	// The events of every title first.
@@ -810,6 +891,10 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	}
 	hover, pressed := -1, -1
 	for i := range m.titles {
+		if m.rects[i].Empty() {
+			m.in[i] = false
+			continue
+		}
 		evs := areaEvents(gtx, m.hits[i], menuRowKinds, false)
 		m.in[i] = hoverIn(m.in[i], evs)
 		if m.in[i] {
@@ -836,16 +921,62 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	m.litTitles = m.litTitles[:0]
 	for i, title := range m.titles {
 		r := m.rects[i]
+		if r.Empty() {
+			continue
+		}
 		areaOpS(gtx, m.hits[i], r, pointer.CursorDefault, sem{role: roleButton, label: title, desc: s.tr.T("a11y_menu"), selected: m.open == i})
-		bg := colBar
+		bg := tok().Chrome
 		if m.open == i || m.hot == i {
-			bg = colSel
+			bg = tok().Selection
 			m.litTitles = append(m.litTitles, i)
 		}
 		fill(gtx, r, bg)
-		s.drawText(gtx, image.Pt(r.Min.X+pad, s.vcenter(gtx, menuTextSp, h)), title, menuTextSp, colText, 0)
+		s.drawText(gtx, image.Pt(r.Min.X+pad, s.vcenter(gtx, menuTextSp, h)), title, menuTextSp, tok().Text, 0)
+	}
+	if !m.more.Empty() {
+		lit := m.open >= 0 && m.rects[m.open].Empty() || m.hot >= 0 && m.rects[m.hot].Empty()
+		if s.btn(gtx, &m.moreBtn, m.more.Inset(gtx.Dp(1)), btnSpec{icon: icons.Ellipsis, variant: kit.Ghost, size: kit.Small, on: lit, tip: s.tr.T("menu_more")}) {
+			if m.pop != nil && !m.ctx && m.open >= 0 && m.rects[m.open].Empty() {
+				s.closeMenus()
+			} else {
+				s.openMoreMenu(false)
+			}
+		}
 	}
 	return h
+}
+
+// hiddenTitles are the titles that are in the overflow menu.
+func (s *state) hiddenTitles() []int {
+	var out []int
+	for i, r := range s.menu.rects {
+		if r.Empty() {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// openMoreMenu opens the overflow menu: each hidden title is a submenu.
+func (s *state) openMoreMenu(kbd bool) {
+	m := &s.menu
+	var items []menuItem
+	for _, i := range s.hiddenTitles() {
+		items = append(items, menuItem{label: m.titles[i], sub: m.tops[i].items})
+	}
+	if len(items) == 0 {
+		return
+	}
+	m.open, m.ctx = -1, false
+	if kbd {
+		m.hot = s.hiddenTitles()[0]
+	}
+	m.pop = newPopup(items, image.Pt(m.more.Min.X, m.more.Max.Y))
+	if kbd {
+		m.pop.sel = 0
+		m.pop.reveal = true
+	}
+	m.focus = true
 }
 
 // layoutMenuOverlay draws the open menu above everything and handles its
@@ -920,7 +1051,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		}
 		w = max(w, tw)
 	}
-	w += 2 * pad
+	w += gtx.Dp(menuCheckDp) + pad + gtx.Dp(9)
 	w = min(max(w, gtx.Dp(160)), max(win.X-gtx.Dp(8), gtx.Dp(160)))
 	// Keep it inside the window, below top (the bar of a dropdown).
 	if p.at.X+w > win.X {
@@ -1026,8 +1157,10 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 	// The frame takes the clicks between rows, so the scrim does not close
 	// the menu, and the wheel.
 	areaOpS(gtx, p.hits[len(p.items)], box, pointer.CursorDefault, panelSem(s.tr.T("a11y_menu"), s.tr.T("a11y_panel")))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	if v := p.fade.Animate(gtx, true); v < 1 {
+		defer paint.PushOpacity(gtx.Ops, v).Pop()
+	}
+	kit.Card(gtx.Ops, gtx, box)
 	defer clip.Rect(box.Inset(1)).Push(gtx.Ops).Pop()
 	p.lit = p.lit[:0]
 	for i, it := range p.items {
@@ -1036,30 +1169,29 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 			continue
 		}
 		if it.sep {
-			fill(gtx, image.Rect(box.Min.X+pad/2, r.Min.Y+sepH/2, box.Max.X-pad/2, r.Min.Y+sepH/2+1), colBorder)
+			fill(gtx, image.Rect(box.Min.X+pad/2, r.Min.Y+sepH/2, box.Max.X-pad/2, r.Min.Y+sepH/2+1), tok().Border)
 			continue
 		}
 		enabled := s.enabledItem(it)
 		areaOpS(gtx, p.hits[i], r, pointer.CursorDefault, s.itemSem(it, enabled))
 		if p.sel == i && enabled {
-			fill(gtx, r, colSel)
+			kit.FillRRect(gtx.Ops, r, gtx.Dp(theme.RadiusSmall)+1, tok().Selection)
 			p.lit = append(p.lit, i)
 		}
-		c := colText
+		c := tok().Text
 		if !enabled {
-			c = colDim
+			c = tok().TextDisabled
 		}
 		ty := r.Min.Y + s.vcenter(gtx, menuTextSp, rowH)
 		if s.itemChecked(it) {
-			// A check box, drawn: the embedded fonts have no check mark glyph.
-			sz := gtx.Dp(6)
-			fill(gtx, image.Rect(r.Min.X+gtx.Dp(3), r.Min.Y+(rowH-sz)/2, r.Min.X+gtx.Dp(3)+sz, r.Min.Y+(rowH+sz)/2), c)
+			icons.Draw(gtx.Ops, icons.Check, menuCheckBox(gtx, r), c)
 		}
-		s.drawText(gtx, image.Pt(r.Min.X+pad-gtx.Dp(3), ty), s.itemTitle(it), menuTextSp, c, r.Dx()-pad)
+		tx := r.Min.X + gtx.Dp(menuCheckDp)
+		s.drawText(gtx, image.Pt(tx, ty), s.itemTitle(it), menuTextSp, c, r.Max.X-tx-pad+gtx.Dp(3))
 		if it.cmd != "" {
 			if sc := s.shortcut(it.cmd); sc != "" {
 				sw := s.textW(gtx, sc, menuTextSp)
-				s.drawText(gtx, image.Pt(r.Max.X-pad+gtx.Dp(3)-sw, ty), sc, menuTextSp, colDim, 0)
+				s.drawText(gtx, image.Pt(r.Max.X-pad+gtx.Dp(3)-sw, ty), sc, menuTextSp, tok().TextSecondary, 0)
 			}
 		}
 		if it.sub != nil {
@@ -1083,4 +1215,13 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 func pathLabel(p string) string {
 	d, f := filepath.Split(filepath.Clean(p))
 	return filepath.Join(filepath.Base(filepath.Clean(d)), f)
+}
+
+// menuCheckBox is where the check mark of a menu row r is drawn: centred in
+// the check column.
+func menuCheckBox(gtx layout.Context, r image.Rectangle) image.Rectangle {
+	ic, col := gtx.Dp(menuCheckIc), gtx.Dp(menuCheckDp)
+	x := r.Min.X + (col-ic)/2
+	y := r.Min.Y + (r.Dy()-ic)/2
+	return image.Rect(x, y, x+ic, y+ic)
 }

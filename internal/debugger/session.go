@@ -98,6 +98,14 @@ type Options struct {
 	// Halted says the monitor holds the CPU already when the session is
 	// attached; the session starts Stopped.
 	Halted bool
+	// DriveLines maps the source lines of drive code (code assembled for a
+	// disk drive's CPU) to the drive's addresses and back; Lines must not
+	// have those lines. Optional.
+	DriveLines Lines
+	// Drive reads and runs a drive's CPU without the binary monitor (see
+	// drive.go); optional, normally the same [TextMonitor] as History.
+	// Without it the target is always the computer.
+	Drive DriveMonitor
 	// BasicByCurLin finds BASIC lines and errors without the addresses of the
 	// BASIC V2 ROM, for a program in a BASIC dialect (Simons' BASIC, TSB):
 	// the extension's cartridge can hide the ROM at $A000 and replace the
@@ -106,13 +114,16 @@ type Options struct {
 	// routine in the KERNAL ROM ($E38B). With the BASIC V2 ROM visible the
 	// default hooks are used, which are exact (see basicLineHook).
 	BasicByCurLin bool
+	// Rewind records the timeline that the reverse commands (StepBack,
+	// StepBackOver, RunBack, RewindTo) go back in; off by default.
+	Rewind RewindOptions
 }
 
 // Session is a debugging session on one VICE instance.
 type Session struct {
 	opt Options
 	// dset is the source information: Options.Lines, BasicLines and
-	// LineTable at first, replaced by SetDebugInfo after a hot reload.
+	// LineTable at first, replaced by SetDebugInfo after Apply Changes.
 	dset atomic.Pointer[debugSet]
 
 	opMu sync.Mutex // serialises operations that talk to VICE
@@ -147,6 +158,16 @@ type Session struct {
 	wc         *writeCount // the exact write count, or nil
 	cache      memCache
 	exitErr    error
+	// Drive debugging (drive.go): the CPU the user debugs, the one VICE's
+	// monitor has as its default device, the target drive's registers at
+	// the stop before, and the checkpoints in a drive's memory space.
+	target    binmon.MemSpace
+	vmSpace   binmon.MemSpace
+	prevDrive *Registers
+	driveCPs  map[uint32]bool
+
+	rw     *rwState                   // the rewind timeline; nil when off
+	replay atomic.Pointer[replayWait] // set while a rewind drives the CPU
 
 	events *pump
 	done   chan struct{}
@@ -165,6 +186,7 @@ type binding struct {
 	// owned by the event loop
 	pendingHits []binmon.Checkpoint
 	pendingRegs []binmon.RegisterValue
+	inStop      bool // a stopped event came and no resumed one since
 }
 
 // Attach starts a session on a connected monitor. The emulator is assumed to
@@ -184,6 +206,7 @@ func Attach(ctx context.Context, c *binmon.Client, opt Options) (*Session, error
 		opt:      opt,
 		points:   map[int]*point{},
 		cps:      map[uint32]cpOwner{},
+		driveCPs: map[uint32]bool{},
 		haltWake: make(chan struct{}),
 		changed:  make(chan struct{}),
 		done:     make(chan struct{}),
@@ -191,8 +214,14 @@ func Attach(ctx context.Context, c *binmon.Client, opt Options) (*Session, error
 		nextID:   1,
 		cache:    memCache{pages: map[cacheKey][]byte{}},
 	}
-	s.dset.Store(&debugSet{lines: opt.Lines, basic: opt.BasicLines, table: opt.LineTable})
+	s.dset.Store(&debugSet{lines: opt.Lines, basic: opt.BasicLines, table: opt.LineTable, drive: opt.DriveLines})
+	if opt.Rewind.Enabled {
+		s.rw = newRWState(opt.Rewind)
+	}
 	b, err := s.bind(ctx, c, opt.Halted)
+	if b != nil {
+		b.inStop = opt.Halted
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -205,6 +234,15 @@ func Attach(ctx context.Context, c *binmon.Client, opt Options) (*Session, error
 		}
 	}
 	go s.loop(b)
+	if s.rw != nil {
+		every := opt.Rewind.Every
+		if every == 0 {
+			every = DefaultRewindEvery
+		}
+		if every > 0 {
+			go s.rwTicker(every)
+		}
+	}
 	return s, nil
 }
 
@@ -319,6 +357,7 @@ func (s *Session) Close() {
 	b.detach.Store(true)
 	s.finish()
 	s.events.abort()
+	s.rwClose()
 	if s.opt.History != nil {
 		closeSource(s.opt.History)
 	}
@@ -517,8 +556,17 @@ func (s *Session) loop(b *binding) {
 			s.report(err)
 			continue
 		}
+		if s.routeReplay(b, ev) {
+			continue // a rewind drives the CPU: its stops are its own
+		}
 		switch e := ev.(type) {
 		case binmon.CheckpointHit:
+			if e.Checkpoint.Hit && IsDrive(e.Checkpoint.MemSpace) && b.inStop {
+				// A drive catching up while the monitor is open passes its
+				// checkpoints without stopping (see drive.go): no hit. A
+				// real hit comes between a resume and its stop.
+				continue
+			}
 			if e.Checkpoint.Hit {
 				b.pendingHits = append(b.pendingHits, e.Checkpoint)
 				if len(b.pendingHits) > 1024 {
@@ -528,10 +576,13 @@ func (s *Session) loop(b *binding) {
 		case binmon.RegistersEvent:
 			b.pendingRegs = e.Registers
 		case binmon.Jam:
+			b.inStop = true
 			s.onStopped(b, e.PC, true)
 		case binmon.Stopped:
+			b.inStop = true
 			s.onStopped(b, e.PC, false)
 		case binmon.Resumed:
+			b.inStop = false
 			s.onResumed(b)
 		}
 	}
@@ -570,6 +621,7 @@ func (s *Session) onResumed(b *binding) {
 	s.cpuHalted = false
 	external := s.state == Stopped
 	if external { // something outside the session resumed the CPU
+		s.rwBeforeRun()
 		s.state = Running
 		s.cache.invalidate()
 		s.op = nil
@@ -654,6 +706,7 @@ func (p *pump) run() {
 type debugSet struct {
 	lines, basic Lines
 	table        *LineTable
+	drive        Lines // drive code, see Options.DriveLines
 }
 
 func (s *Session) srcLines() Lines       { return s.dset.Load().lines }
@@ -662,8 +715,8 @@ func (s *Session) lineTable() *LineTable { return s.dset.Load().table }
 
 // SetDebugInfo replaces the source information (see Options.Lines,
 // Options.BasicLines and Options.LineTable) after the program in memory was
-// replaced by a hot reload. Points keep the addresses they have: the caller
+// replaced by Apply Changes. Points keep the addresses they have: the caller
 // removes and adds again the ones whose line moved.
 func (s *Session) SetDebugInfo(lines, basic Lines, table *LineTable) {
-	s.dset.Store(&debugSet{lines: lines, basic: basic, table: table})
+	s.dset.Store(&debugSet{lines: lines, basic: basic, table: table, drive: s.dset.Load().drive})
 }

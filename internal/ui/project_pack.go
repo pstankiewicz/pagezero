@@ -60,9 +60,11 @@ func (s *state) registerProjectCommands() {
 	d := &s.disp
 	d.On(ide.CmdProjectExport, s.projectExport)
 	d.On(ide.CmdProjectImport, s.projectImport)
+	d.On(ide.CmdFileImportProject, s.importForeignProject)
 	d.On(ide.CmdProjectPortability, func() { s.portCheck(nil) })
 	d.On(ide.CmdProjectPortFix, s.portFixAll)
 	d.On(ide.CmdSettingsOpen, s.openSettings)
+	d.On(ide.CmdToolsWindow, func() { s.openTools("") })
 }
 
 func (s *state) projectCmdTitle(c ide.Command) (string, bool) {
@@ -71,12 +73,16 @@ func (s *state) projectCmdTitle(c ide.Command) (string, bool) {
 		return s.tr.T("cmd_project_export"), true
 	case ide.CmdProjectImport:
 		return s.tr.T("cmd_project_import"), true
+	case ide.CmdFileImportProject:
+		return s.tr.T("cmd_file_importProject"), true
 	case ide.CmdProjectPortability:
 		return s.tr.T("cmd_project_portability"), true
 	case ide.CmdProjectPortFix:
 		return s.tr.T("cmd_project_portabilityFix"), true
 	case ide.CmdSettingsOpen:
 		return s.tr.T("cmd_settings_open"), true
+	case ide.CmdToolsWindow:
+		return s.tr.T("cmd_tools_window"), true
 	}
 	return "", false
 }
@@ -139,7 +145,7 @@ func (s *state) portCheck(then func([]portable.Issue)) {
 			if len(is) == 0 {
 				s.status = s.tr.T("status_port_clean")
 			} else {
-				s.status = s.tr.TF("status_port_found", map[string]any{"N": len(is), "Fix": fix})
+				s.status = s.tutKeys(s.tr.TF("status_port_found", map[string]any{"N": len(is), "Fix": fix}))
 			}
 			if then != nil {
 				then(is)
@@ -245,6 +251,7 @@ func (s *state) doExport(root, out, name string) {
 			}
 			s.tut.exports++
 			s.status = s.tr.TF("status_pack_exported", map[string]any{"File": filepath.Base(out), "Files": len(res.Manifest.Files), "Skipped": len(res.Skipped)})
+			s.notifyWritten(out, false)
 			s.recordRecent(out, false)
 		}
 	})

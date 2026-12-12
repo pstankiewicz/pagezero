@@ -132,7 +132,7 @@ func (s *state) drawPreviewTip(gtx layout.Context, size image.Point, l *preview.
 		y = max(rowY-h, 0)
 	}
 	x := min(max(int(p.hoverPos.X), pad), max(size.X-w, 0))
-	st := view.DefaultStyle
+	st := tok().Editor
 	paint.FillShape(gtx.Ops, st.GutterText, clip.Rect{Min: image.Pt(x-1, y-1), Max: image.Pt(x+w+1, y+h+1)}.Op())
 	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Min: image.Pt(x, y), Max: image.Pt(x+w, y+h)}.Op())
 	for k, t := range tip {

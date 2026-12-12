@@ -1,5 +1,6 @@
 id = "asm"
 kind = "asm"
+order = 3
 title = "Assembler: border flash, raster bar, sprite, debugger"
 summary = "Four chapters in 6502 assembler with the built-in assembler: flash the border, draw a raster bar with an interrupt, move a sprite, and use the debugger."
 
@@ -17,7 +18,6 @@ solution = """loop    inc $d020
 """
 [step.goal]
 kind = "text"
-match = "inc$d020*jmp"
 text = "A loop with INC $D020 and JMP is in the program"
 
 [[step]]
@@ -52,7 +52,6 @@ wait    dex
 """
 [step.goal]
 kind = "text"
-match = "dex*bne*jmp"
 text = "A DEX and BNE delay loop is before the JMP"
 
 [[step]]
@@ -103,7 +102,6 @@ forever jmp forever
 """
 [step.goal]
 kind = "text"
-match = "sei*$d011*$d01a*$d012*cli"
 text = "The set-up with SEI, $D011, $D01A, $D012 and CLI is in the program"
 
 [[step]]
@@ -159,7 +157,6 @@ irq2    lda #$01
 """
 [step.goal]
 kind = "text"
-match = "irq1*sta$d019*jmp$ea81*irq2*sta$d019*jmp$ea81"
 text = "Both handlers acknowledge $D019 and leave through $EA81"
 
 [[step]]
@@ -220,7 +217,6 @@ loop    lda $d012
 """
 [step.goal]
 kind = "text"
-match = "$d015*$d012*inc$d000*jmp"
 text = "The program enables sprite 0 and moves it with INC $D000"
 
 [[step]]
@@ -256,7 +252,6 @@ loop    inx
 """
 [step.goal]
 kind = "text"
-match = "inx*stx$d020*jmp"
 text = "The counter loop is in the program"
 
 [[step]]

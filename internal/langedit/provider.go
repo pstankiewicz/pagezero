@@ -145,6 +145,16 @@ func For(lang string, env Env) Provider {
 		return newBasic(env, true)
 	case "asm":
 		return newAsm(env)
+	case "forth":
+		return newForth(env)
+	case "logo":
+		return newLogo(env)
+	case "comal":
+		return newComal(env)
+	case "pascal":
+		return newPascal(env)
+	case "rascal":
+		return newRascal(env)
 	}
 	return nil
 }

@@ -1,0 +1,217 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: random
+order: 22
+title.en: Random numbers
+title.pl: Liczby losowe
+summary.en: Three sources of random bytes: the noise of the SID's third voice, an 8-bit and a 16-bit linear feedback shift register, ending in the famous diagonal maze.
+summary.pl: Trzy źródła losowych bajtów: szum trzeciego głosu SID-a, 8- i 16-bitowy rejestr przesuwny ze sprzężeniem zwrotnym, a na końcu słynny ukośny labirynt.
+tags: maths, random, sid, lfsr
+machine: c64
+addresses: $d40e-$d412, $d41b, $fb-$fc
+mnemonics: asl, rol, eor
+related: multiply, screen-clear
+
+== idea.en
+A computer has no dice. Games use pseudo-random numbers: a sequence that looks random but comes from a simple rule and a seed. On the C64 there is also a hardware source: the SID's third voice can produce noise, and its oscillator output is readable at `$d41b`.
+
+A linear feedback shift register (LFSR) is the cheapest rule: shift the value left; if a 1 fell out, XOR a fixed pattern (the "taps") into it. With the right taps the sequence visits every non-zero value before it repeats: 255 values for 8 bits, 65535 for 16 bits.
+
+== idea.pl
+Komputer nie ma kości do gry. Gry używają liczb pseudolosowych: ciągu, który wygląda na losowy, ale powstaje z prostej reguły i ziarna. C64 ma też źródło sprzętowe: trzeci głos SID-a potrafi wytwarzać szum, a wyjście jego oscylatora można czytać pod `$d41b`.
+
+Rejestr przesuwny z liniowym sprzężeniem zwrotnym (LFSR) to najtańsza reguła: przesuń wartość w lewo; jeśli wypadła jedynka, zrób XOR ze stałym wzorem („odczepami”). Przy dobrych odczepach ciąg odwiedza każdą niezerową wartość, zanim się powtórzy: 255 wartości dla 8 bitów, 65535 dla 16.
+
+== steps.en
+### 1. SID noise
+Voice 3 is set to the highest frequency and the noise waveform. No gate and no volume are needed: the oscillator runs silently, and `$d41b` reads its top eight bits. Each read is 4 cycles, but two reads close together can give related values, because the noise changes only when the oscillator steps.
+
+@code 01
+
+### 2. An 8-bit LFSR
+`ASL` shifts the seed left; when carry is set, `EOR #$1d` applies the taps of the polynomial x⁸+x⁴+x³+x²+1. Fast and tiny, but the sequence repeats after 255 numbers, and consecutive values are clearly related (each is about double the last).
+
+@code 02
+
+### 3. A 16-bit LFSR and the maze
+The same idea over two bytes with the taps `$002d` (x¹⁶+x⁵+x³+x²+1) repeats only after 65535 values. The program draws the classic maze: for each of the 1000 cells it picks one of the two diagonal characters by the low bit of a random number.
+
+@code 03
+
+@shot 03
+
+== steps.pl
+### 1. Szum SID-a
+Głos 3 dostaje najwyższą częstotliwość i przebieg szumu. Nie trzeba bramki ani głośności: oscylator pracuje bezgłośnie, a `$d41b` czyta jego osiem górnych bitów. Każdy odczyt to 4 cykle, ale dwa odczyty blisko siebie mogą dać powiązane wartości, bo szum zmienia się tylko, gdy oscylator zrobi krok.
+
+@code 01
+
+### 2. 8-bitowy LFSR
+`ASL` przesuwa ziarno w lewo; gdy przeniesienie jest ustawione, `EOR #$1d` nakłada odczepy wielomianu x⁸+x⁴+x³+x²+1. Szybki i malutki, ale ciąg powtarza się po 255 liczbach, a kolejne wartości są wyraźnie powiązane (każda to mniej więcej podwojona poprzednia).
+
+@code 02
+
+### 3. 16-bitowy LFSR i labirynt
+Ten sam pomysł na dwóch bajtach z odczepami `$002d` (x¹⁶+x⁵+x³+x²+1) powtarza się dopiero po 65535 wartościach. Program rysuje klasyczny labirynt: dla każdej z 1000 komórek wybiera jeden z dwóch znaków ukośnych według najmłodszego bitu liczby losowej.
+
+@code 03
+
+@shot 03
+
+== pitfalls.en
+- A seed of 0 is a fixed point of an LFSR: it stays 0 forever. Never start from 0.
+- The same seed gives the same sequence after every reset. Mix in something the player does (the frame count when a key is pressed) or a SID noise read.
+- Use the high bits of an 8-bit LFSR for small ranges, or better a 16-bit one; the low bit of an 8-bit LFSR follows the taps closely.
+- The SID's noise is shared with sound: a tune that uses voice 3 changes its frequency and waveform.
+
+== pitfalls.pl
+- Ziarno 0 to punkt stały LFSR: zostaje zerem na zawsze. Nigdy nie zaczynaj od 0.
+- To samo ziarno daje ten sam ciąg po każdym resecie. Domieszaj coś, co robi gracz (licznik ramek w chwili naciśnięcia klawisza), albo odczyt szumu SID-a.
+- Do małych zakresów używaj starszych bitów 8-bitowego LFSR, a lepiej 16-bitowego; najmłodszy bit 8-bitowego LFSR ściśle podąża za odczepami.
+- Szum SID-a jest wspólny z dźwiękiem: muzyka, która używa głosu 3, zmienia jego częstotliwość i przebieg.
+
+== evolution
+evo: 01 test=rnd cycles=10 size=4
+en: Read the SID noise
+pl: Odczyt szumu SID-a
+evo: 02 test=rnd cycles=17 size=10
+en: 8-bit LFSR, period 255
+pl: 8-bitowy LFSR, okres 255
+evo: 03 test=rnd cycles=22 size=15
+en: 16-bit LFSR, period 65535
+pl: 16-bitowy LFSR, okres 65535
+
+== refs
+- Commodore 64 Programmer's Reference Guide, chapter 4 and appendix O: SID registers, voice 3 oscillator output at $D41B
+- MOS 6581 SID data sheet: the noise waveform and the OSC3 register
+- Primitive polynomials over GF(2) for maximal-length shift registers, as tabulated in texts on coding theory
+
+=== steps/01/src/main.asm
+; Random numbers, step 01: the SID's noise
+;
+; Voice 3 runs the noise waveform at the highest frequency; $d41b reads its
+; oscillator. After RUN, PRINT PEEK(251) shows the random byte read.
+;
+; Built-in assembler, ACME syntax.
+
+SID_V3FREQ  = $d40e         ; voice 3 frequency, low and high byte
+SID_V3CTRL  = $d412         ; voice 3 control: waveform and gate
+SID_OSC3    = $d41b         ; voice 3 oscillator output (read only)
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr init
+        jsr rnd
+        sta $fb
+        rts
+
+init    lda #$ff
+        sta SID_V3FREQ
+        sta SID_V3FREQ+1
+        lda #$80            ; noise, gate off: silent
+        sta SID_V3CTRL
+        rts
+
+; @test "rnd" call rnd mem[$d41b]=$5a expect a=$5a cycles=10
+; [routine]
+rnd     lda SID_OSC3
+        rts
+; [/routine]
+
+=== steps/02/src/main.asm
+; Random numbers, step 02: an 8-bit linear feedback shift register
+;
+; Period 255; the seed must not be 0. After RUN, PRINT PEEK(251) shows the
+; next value.
+;
+; Built-in assembler, ACME syntax.
+
+seed    = $fb
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda seed
+        bne +
+        inc seed            ; never 0
++       jmp rnd             ; its RTS returns to BASIC
+
+; @test "rnd" call rnd mem[$fb]=$01 expect a=$02 mem[$fb]=$02 cycles=17
+; @test "taps" call rnd mem[$fb]=$80 expect a=$1d
+; [routine]
+rnd     lda seed
+        asl
+        bcc +
+        eor #$1d            ; x^8 + x^4 + x^3 + x^2 + 1
++       sta seed
+        rts
+; [/routine]
+
+=== steps/03/src/main.asm
+; Random numbers, step 03: a 16-bit LFSR draws the diagonal maze
+;
+; Period 65535. Each screen cell gets one of the two diagonal characters,
+; chosen by the low bit of a random number. Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+SCREEN  = $0400
+COLOURS = $d800
+seed    = $fb               ; two bytes, never both 0
+ptr     = $fd
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #$e1            ; any non-zero seed
+        sta seed
+        lda #$ac
+        sta seed+1
+        lda #6              ; blue background and border
+        sta $d020
+        sta $d021
+        lda #<SCREEN
+        sta ptr
+        lda #>SCREEN
+        sta ptr+1
+        ldx #0
+-       lda #14             ; light blue characters
+        sta COLOURS,x
+        sta COLOURS+250,x
+        sta COLOURS+500,x
+        sta COLOURS+750,x
+        inx
+        cpx #250
+        bne -
+        ldx #4              ; 4 x 250 cells
+cell    ldy #0
+-       jsr rnd
+        and #1
+        clc
+        adc #$4d            ; screen code $4d or $4e: the two diagonals
+        sta (ptr),y
+        iny
+        cpy #250
+        bne -
+        lda ptr
+        clc
+        adc #250
+        sta ptr
+        bcc +
+        inc ptr+1
++       dex
+        bne cell
+        jmp *
+
+; @test "rnd" call rnd mem[$fb]=$01,$00 expect a=$02 mem[$fb]=$02,$00 cycles=22
+; @test "taps" call rnd mem[$fb]=$00,$80 expect a=$2d mem[$fb]=$2d,$00
+; [routine]
+rnd     asl seed
+        rol seed+1
+        bcc +
+        lda seed
+        eor #$2d            ; x^16 + x^5 + x^3 + x^2 + 1
+        sta seed
++       lda seed
+        rts
+; [/routine]

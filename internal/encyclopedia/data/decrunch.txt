@@ -1,0 +1,250 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: decrunch
+order: 24
+title.en: Decrunching: RLE and LZ
+title.pl: Rozpakowywanie: RLE i LZ
+summary.en: Two small unpackers and their formats: run-length encoding for runs of one byte, then LZ with a 255-byte window, which also copies repeated words from what is already unpacked. Size and cycles per byte compared on the same text.
+summary.pl: Dwa małe rozpakowywacze i ich formaty: kodowanie długości serii dla powtórzeń jednego bajtu, potem LZ z oknem 255 bajtów, które kopiuje też powtórzone słowa z tego, co już rozpakowano. Rozmiar i cykle na bajt porównane na tym samym tekście.
+tags: compression, memory, algorithms
+machine: c64
+addresses: $0400-$07e7
+mnemonics: lda, sta, inc, sbc
+related: screen-clear, zero-page-smc
+
+== idea.en
+Packed data saves disk space and loading time; the program unpacks it into place. The two classic families differ in what they find:
+
+- RLE (run-length encoding) only sees runs of one byte: "40 times `*`" becomes two bytes. Everything else is copied as literals, with a count in front.
+- LZ (after Lempel and Ziv) sees any repetition: a match says "copy N bytes from D bytes back in what is already unpacked". Repeated words cost two bytes each time, and a run of one byte is a match with distance 1 that overlaps itself.
+
+The formats here are the simplest of each kind, one control byte per piece: 0 ends; 1-127 is that many literal bytes; with bit 7 set, RLE repeats the next byte (control & 127) + 2 times, and LZ copies (control & 127) + 2 bytes from the distance in the next byte. A packer on the PC (or a script) writes the data; the C64 side is only the unpacker.
+
+== idea.pl
+Spakowane dane oszczędzają miejsce na dysku i czas wczytywania; program rozpakowuje je na miejsce. Dwie klasyczne rodziny różnią się tym, co znajdują:
+
+- RLE (kodowanie długości serii) widzi tylko serie jednego bajtu: „40 razy `*`” to dwa bajty. Cała reszta jest kopiowana jako literały z licznikiem na początku.
+- LZ (od Lempela i Ziva) widzi każde powtórzenie: dopasowanie mówi „skopiuj N bajtów z odległości D wstecz w tym, co już rozpakowano”. Powtórzone słowa kosztują za każdym razem dwa bajty, a seria jednego bajtu to dopasowanie z odległością 1, które nachodzi samo na siebie.
+
+Formaty są tu najprostsze w każdej rodzinie, jeden bajt sterujący na kawałek: 0 kończy; 1-127 to tyle bajtów literalnych; z ustawionym bitem 7 RLE powtarza następny bajt (sterujący & 127) + 2 razy, a LZ kopiuje (sterujący & 127) + 2 bajtów z odległości z następnego bajtu. Pakowacz na PC (albo skrypt) zapisuje dane; po stronie C64 jest tylko rozpakowywacz.
+
+== steps.en
+### 1. RLE
+`unrle` reads from `src` and writes to `dst` (pointers in the zero page), with Y kept at 0 and the pointers counted up byte by byte. The sample is 9 lines of a text screen in a frame of `*`: 360 bytes, 166 packed. The demo unpacks it to the screen.
+
+@code 01
+
+@shot 01
+
+### 2. LZ with a window
+`unlz` adds the match: `from` = `dst` minus the distance, then a copy of the length, forward byte by byte, so a distance shorter than the length repeats what it has just written. The same 360 bytes pack to 103: the repeated words and the second border line become matches. A match reads every byte through `from` and moves two pointers per byte, where an RLE run stores one value and moves one, so a byte costs more than in RLE.
+
+@code 02
+
+Unpacking the 360 bytes takes 9,305 cycles with RLE, about 26 a byte, and 12,512 with LZ, about 35 a byte (the evolution table also has the size of each unpacker): LZ trades a third more time for 38 % less data. Real crunchers (Exomizer, ByteBoozer and others) use variable-length codes for lengths and distances and pack much tighter, at more cycles per byte.
+
+== steps.pl
+### 1. RLE
+`unrle` czyta z `src` i pisze do `dst` (wskaźniki na stronie zerowej), z Y trzymanym na 0 i wskaźnikami zwiększanymi bajt po bajcie. Próbka to 9 linii ekranu tekstowego w ramce z `*`: 360 bajtów, po spakowaniu 166. Demo rozpakowuje ją na ekran.
+
+@code 01
+
+@shot 01
+
+### 2. LZ z oknem
+`unlz` dodaje dopasowanie: `from` = `dst` minus odległość, potem kopia długości, do przodu bajt po bajcie, więc odległość krótsza niż długość powtarza to, co przed chwilą zapisało. Te same 360 bajtów pakuje się do 103: powtórzone słowa i druga linia ramki stają się dopasowaniami. Dopasowanie czyta każdy bajt przez `from` i przesuwa dwa wskaźniki na bajt, a seria RLE zapisuje jedną wartość i przesuwa jeden, więc bajt kosztuje więcej niż w RLE.
+
+@code 02
+
+Rozpakowanie 360 bajtów zajmuje 9305 cykli z RLE, około 26 na bajt, i 12 512 z LZ, około 35 na bajt (tabela ewolucji ma też rozmiar każdego rozpakowywacza): LZ wymienia o jedną trzecią więcej czasu na 38 % mniej danych. Prawdziwe crunchery (Exomizer, ByteBoozer i inne) używają kodów zmiennej długości dla długości i odległości i pakują dużo ciaśniej, za cenę większej liczby cykli na bajt.
+
+== pitfalls.en
+- Unpacking over the packed data works only if the packed data sits at the end of the target area and the write never overtakes the read; otherwise unpack into a separate buffer.
+- An LZ distance can only reach back as far as the window: 255 bytes here. Longer windows need two distance bytes.
+- The packer and the unpacker must agree on every detail of the format (the +2 on lengths, the end byte); a test that unpacks and compares, as the `@test` lines here do, catches a mismatch at once.
+- Overlapping copies must go forward byte by byte; a fast block copy that runs backwards breaks the runs.
+
+== pitfalls.pl
+- Rozpakowywanie na miejsce spakowanych danych działa tylko wtedy, gdy spakowane dane leżą na końcu obszaru docelowego, a zapis nigdy nie wyprzedza odczytu; inaczej rozpakowuj do osobnego bufora.
+- Odległość LZ sięga wstecz tylko tak daleko jak okno: tutaj 255 bajtów. Dłuższe okna potrzebują dwóch bajtów odległości.
+- Pakowacz i rozpakowywacz muszą się zgadzać co do każdego szczegółu formatu (+2 przy długościach, bajt końca); test, który rozpakowuje i porównuje, jak tutejsze wiersze `@test`, od razu wyłapuje niezgodność.
+- Nachodzące na siebie kopie muszą iść do przodu bajt po bajcie; szybka kopia bloku idąca wstecz psuje serie.
+
+== evolution
+evo: 01 test=unpack cycles=9305 size=64
+en: RLE, 166 bytes packed
+pl: RLE, 166 bajtów po spakowaniu
+evo: 02 test=unpack cycles=12512 size=83
+en: LZ with a 255-byte window, 103 bytes packed
+pl: LZ z oknem 255 bajtów, 103 bajty po spakowaniu
+
+== refs
+- J. Ziv, A. Lempel, A Universal Algorithm for Sequential Data Compression, IEEE Transactions on Information Theory, 1977
+- Commodore 64 Programmer's Reference Guide: indirect indexed addressing
+
+=== steps/01/src/main.asm
+; Decrunching, step 01: RLE
+;
+; Unpacks 9 lines of text to the screen.
+;
+; Built-in assembler, ACME syntax.
+
+src     = $fb               ; and $fc: the next packed byte
+dst     = $fd               ; and $fe: the next unpacked byte
+TARGET  = $0400 + 8 * 40    ; screen row 8
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544           ; clear the screen
+        jsr unpack
+finish  jmp finish
+
+; @test "unpack" call unpack expect mem[$0540]=$2a,$2a,$2a mem[$05b8]=$2a,$20,$20 mem[$0630]=$2a,$20,$20,$20,$05,$0e mem[$06a7]=$2a,0 cycles=9305
+unpack  lda #<packed
+        sta src
+        lda #>packed
+        sta src+1
+        lda #<TARGET
+        sta dst
+        lda #>TARGET
+        sta dst+1
+; [routine]
+unrle   ldy #0
+token   lda (src),y         ; the control byte
+        beq done            ; 0: the end
+        inc src
+        bne +
+        inc src+1
++       tax
+        bmi run
+-       lda (src),y         ; 1-127: that many literal bytes
+        sta (dst),y
+        inc src
+        bne +
+        inc src+1
++       inc dst
+        bne +
+        inc dst+1
++       dex
+        bne -
+        beq token           ; always
+run     and #$7f            ; bit 7: a run of (control & 127) + 2 ...
+        clc
+        adc #2
+        tax
+        lda (src),y         ; ... of the next byte
+        inc src
+        bne +
+        inc src+1
++
+-       sta (dst),y
+        inc dst
+        bne +
+        inc dst+1
++       dex
+        bne -
+        beq token           ; always
+done    rts
+; [/routine]
+
+; 360 bytes packed to 166.
+packed
+        !byte $a7, $2a, $a4, $20, $02, $2a, $2a, $81, $20, $17, $04, $05, $03, $12, $15, $0e
+        !byte $03, $08, $09, $0e, $07, $3a, $20, $12, $0c, $05, $20, $01, $0e, $04, $20, $0c
+        !byte $1a, $8a, $20, $02, $2a, $2a, $a4, $20, $02, $2a, $2a, $81, $20, $1f, $14, $08
+        !byte $05, $20, $13, $01, $0d, $05, $20, $17, $0f, $12, $04, $13, $20, $01, $07, $01
+        !byte $09, $0e, $20, $01, $0e, $04, $20, $01, $07, $01, $09, $0e, $3a, $82, $20, $02
+        !byte $2a, $2a, $81, $20, $1f, $10, $01, $07, $05, $1a, $05, $12, $0f, $20, $05, $0e
+        !byte $03, $19, $03, $0c, $0f, $10, $05, $04, $09, $01, $2c, $20, $10, $01, $07, $05
+        !byte $1a, $05, $12, $0f, $82, $20, $02, $2a, $2a, $81, $20, $25, $05, $0e, $03, $19
+        !byte $03, $0c, $0f, $10, $05, $04, $09, $01, $2c, $20, $10, $01, $07, $05, $1a, $05
+        !byte $12, $0f, $20, $05, $0e, $03, $19, $03, $0c, $0f, $10, $05, $04, $09, $01, $2a
+        !byte $2a, $a4, $20, $a7, $2a, $00
+
+=== steps/02/src/main.asm
+; Decrunching, step 02: LZ with a window
+;
+; Unpacks the same 9 lines from 103 bytes.
+;
+; Built-in assembler, ACME syntax.
+
+src     = $fb               ; and $fc: the next packed byte
+dst     = $fd               ; and $fe: the next unpacked byte
+TARGET  = $0400 + 8 * 40    ; screen row 8
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544           ; clear the screen
+        jsr unpack
+finish  jmp finish
+
+from    = $22               ; and $23: where a match copies from
+
+; @test "unpack" call unpack expect mem[$0540]=$2a,$2a,$2a mem[$05b8]=$2a,$20,$20 mem[$0630]=$2a,$20,$20,$20,$05,$0e mem[$06a7]=$2a,0 cycles=12512
+unpack  lda #<packed
+        sta src
+        lda #>packed
+        sta src+1
+        lda #<TARGET
+        sta dst
+        lda #>TARGET
+        sta dst+1
+; [routine]
+unlz    ldy #0
+token   lda (src),y         ; the control byte
+        beq done            ; 0: the end
+        inc src
+        bne +
+        inc src+1
++       tax
+        bmi match
+-       lda (src),y         ; 1-127: that many literal bytes
+        sta (dst),y
+        inc src
+        bne +
+        inc src+1
++       inc dst
+        bne +
+        inc dst+1
++       dex
+        bne -
+        beq token           ; always
+match   and #$7f            ; bit 7: copy (control & 127) + 2 bytes ...
+        clc
+        adc #2
+        tax
+        lda dst             ; ... from the distance in the next byte back
+        sec
+        sbc (src),y
+        sta from
+        lda dst+1
+        sbc #0
+        sta from+1
+        inc src
+        bne +
+        inc src+1
++
+-       lda (from),y        ; forward, byte by byte: overlaps repeat
+        sta (dst),y
+        inc from
+        bne +
+        inc from+1
++       inc dst
+        bne +
+        inc dst+1
++       dex
+        bne -
+        beq token           ; always
+done    rts
+; [/routine]
+
+; 360 bytes packed to 103.
+packed
+        !byte $01, $2a, $a6, $01, $01, $20, $a3, $01, $83, $28, $17, $04, $05, $03, $12, $15
+        !byte $0e, $03, $08, $09, $0e, $07, $3a, $20, $12, $0c, $05, $20, $01, $0e, $04, $20
+        !byte $0c, $1a, $8f, $28, $a6, $50, $14, $14, $08, $05, $20, $13, $01, $0d, $05, $20
+        !byte $17, $0f, $12, $04, $13, $20, $01, $07, $01, $09, $0e, $83, $54, $83, $0a, $01
+        !byte $3a, $87, $78, $16, $10, $01, $07, $05, $1a, $05, $12, $0f, $20, $05, $0e, $03
+        !byte $19, $03, $0c, $0f, $10, $05, $04, $09, $01, $2c, $88, $17, $86, $a0, $95, $1f
+        !byte $8a, $36, $a8, $f0, $a5, $02, $00

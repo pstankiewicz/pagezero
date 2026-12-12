@@ -205,7 +205,7 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 	f := &s.fb.ff
 	rowH := gtx.Dp(findFileRowDp)
 	size := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: size}, colBg)
+	fill(gtx, image.Rectangle{Max: size}, tok().Base)
 	b := &s.fb
 
 	fs := []event.Filter{
@@ -276,7 +276,7 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 		if f.run != nil && f.st.Done {
 			msg = s.tr.T("findfiles_none")
 		}
-		s.drawText(gtx, image.Pt(gtx.Dp(8), s.vcenter(gtx, findBtnSp, rowH)), msg, findBtnSp, colDim, size.X-gtx.Dp(16))
+		s.drawText(gtx, image.Pt(gtx.Dp(8), s.vcenter(gtx, findBtnSp, rowH)), msg, findBtnSp, tok().TextSecondary, size.X-gtx.Dp(16))
 		return
 	}
 	pad := gtx.Dp(8)
@@ -286,25 +286,25 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 		y := i * rowH
 		row := image.Rect(0, y, size.X, y+rowH)
 		if idx == f.sel {
-			fill(gtx, row, colSel)
+			fill(gtx, row, tok().Selection)
 		}
 		ty := y + s.vcenter(gtx, findBtnSp, rowH)
 		fr := f.files[r.file]
 		if r.hit < 0 {
 			name := s.tr.TF("findfiles_file", map[string]any{"Name": fr.Rel, "N": fr.Total})
-			s.drawText(gtx, image.Pt(pad, ty), name, findBtnSp, colLabel, size.X-2*pad)
+			s.drawText(gtx, image.Pt(pad, ty), name, findBtnSp, tok().Symbol, size.X-2*pad)
 			continue
 		}
 		h := fr.Hits[r.hit]
 		x := pad + gtx.Dp(14)
 		pos := itoa(h.Line) + ":" + itoa(h.Col)
-		x += s.drawText(gtx, image.Pt(x, ty), pos, findBtnSp, colDim, 0) + gtx.Dp(10)
-		x += s.drawText(gtx, image.Pt(x, ty), h.Text[:h.Lo], findBtnSp, colText, size.X-x-pad)
-		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Lo:h.Hi], findBtnSp, colAccent, size.X-x-pad)
-		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Hi:], findBtnSp, colText, size.X-x-pad)
+		x += s.drawText(gtx, image.Pt(x, ty), pos, findBtnSp, tok().TextSecondary, 0) + gtx.Dp(10)
+		x += s.drawText(gtx, image.Pt(x, ty), h.Text[:h.Lo], findBtnSp, tok().Text, size.X-x-pad)
+		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Lo:h.Hi], findBtnSp, tok().Accent, size.X-x-pad)
+		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Hi:], findBtnSp, tok().Text, size.X-x-pad)
 		if h.Preview != "" && x < size.X-pad {
 			x += gtx.Dp(8)
-			s.drawText(gtx, image.Pt(x, ty), "→ "+h.Preview, findBtnSp, colChanged, size.X-x-pad)
+			s.drawText(gtx, image.Pt(x, ty), "→ "+h.Preview, findBtnSp, tok().Changed, size.X-x-pad)
 		}
 	}
 }
@@ -330,7 +330,7 @@ func (s *state) askReplaceInFiles() {
 	}
 	s.showModal(s.tr.T("findfiles_confirm_title"),
 		s.tr.TF("findfiles_confirm", map[string]any{"Matches": f.st.Matches, "Files": len(f.files), "Open": open}),
-		modalBtn{label: s.tr.T("findfiles_btn_replace_ok"), act: s.replaceInFiles, def: true},
+		modalBtn{label: s.tr.T("findfiles_btn_replace_ok"), act: s.replaceInFiles, danger: true, def: true, enter: true},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
 }
 

@@ -33,9 +33,12 @@ func (s *state) registerDebugCommands() {
 	s.disp.On(ide.CmdStopOnNMI, func() { s.toggleStopOn(ide.InterruptNMI) })
 	s.disp.On(ide.CmdToggleBreakpoint, s.toggleBreakpointAtCaret)
 	s.disp.On(ide.CmdToggleDebugDock, s.toggleDock)
+	s.disp.On(ide.CmdDebugSwitchTarget, s.switchDebugTarget)
 	s.registerViceCommands()
 	s.registerMeasureCommands()
 	s.registerProfileCommands()
+	s.registerRewindCommands()
+	s.registerPanelCommands()
 }
 
 // toggleStopOn turns the stop at BRK, IRQ or NMI on or off.
@@ -194,15 +197,19 @@ func (s *state) markFor(od *openDoc, line int) view.Mark {
 		return view.MarkNone
 	}
 	hollow := bp.Disabled || !bp.Resolved
+	var drive view.Mark
+	if bp.Unit != 0 {
+		drive = view.MarkDrive // a breakpoint in a drive's CPU: square
+	}
 	switch {
 	case bp.Conditional() && hollow:
-		return view.MarkCondOff
+		return view.MarkCondOff | drive
 	case bp.Conditional():
-		return view.MarkCond
+		return view.MarkCond | drive
 	case hollow:
-		return view.MarkBreakOff
+		return view.MarkBreakOff | drive
 	}
-	return view.MarkBreak
+	return view.MarkBreak | drive
 }
 
 // ---- the debug session in the window ----
@@ -232,7 +239,7 @@ func (s *state) pollDebug() {
 			} else if !s.dbg.retained {
 				// The profiler results stay in a dock of their own.
 				s.dbg.retained = true
-				if s.dbg.tab != tabProfile && s.dbg.tab != tabTimeline {
+				if s.dbg.tab != tabProfile && s.dbg.tab != tabTimeline && s.dbg.tab != tabCoverage {
 					s.dbg.tab = tabProfile
 				}
 			}
@@ -241,6 +248,7 @@ func (s *state) pollDebug() {
 	}
 	if s.dbg == nil {
 		s.dbg = newDebugUI()
+		s.dbg.tab = s.groupPanel(grpCPU)
 		s.dbg.gen = ds.Gen
 		s.dbg.liveHz = s.userSettings().Debug.LiveHz()
 		if s.view != nil {
@@ -255,6 +263,7 @@ func (s *state) pollDebug() {
 			// A read of the running program: the memory and screen tabs only.
 			if ds.State == debugger.Running && !ds.Measure.Running {
 				d.snap, d.have, d.liveSnap = *snap, true, true
+				d.regs.invalidate()
 				if snap.Screen != nil && snap.Screen != d.screenImg {
 					d.screenImg = snap.Screen
 					d.screenOp = paint.NewImageOp(snap.Screen)
@@ -263,6 +272,7 @@ func (s *state) pollDebug() {
 		} else if snap.Gen == ds.Gen && ds.Stopped() {
 			d.liveSnap = false
 			d.snap, d.have = *snap, true
+			d.regs.invalidate()
 			d.takeHeatGfx(snap)
 			if snap.Screen != nil && snap.Screen != d.screenImg {
 				d.screenImg = snap.Screen
@@ -348,18 +358,23 @@ func (s *state) liveTick() {
 }
 
 // showStop opens the file and marks the line the program stopped on. Without
-// a source line the disassembly is shown at PC.
+// a source line the disassembly is shown at PC. A stop shown for a disk drive
+// marks the drive's line in the drive's colour and, in a file that is open,
+// the computer's line with a hollow arrow.
 func (s *state) showStop(st *debugger.Stop) {
 	if st == nil {
 		return
 	}
 	if st.HasLine && s.showSource(st.File, st.Line) {
-		s.setExec(st.File, st.Line)
-		return
+		s.setExec(st.File, st.Line, st.HasDrive)
+	} else {
+		s.clearExec()
+		s.dbg.tab = tabDisasm
+		s.dbg.hidden = false
 	}
-	s.clearExec()
-	s.dbg.tab = tabDisasm
-	s.dbg.hidden = false
+	if st.HasDrive && st.HasHostLine {
+		s.setExecHost(st.HostFile, st.HostLine)
+	}
 }
 
 // showSource opens a project file at a 1-based line. It reports whether the
@@ -371,8 +386,9 @@ func (s *state) showSource(file string, line int) bool {
 	return s.jump(problems.Problem{File: file, Line: line})
 }
 
-// setExec marks the stop line in the document of file.
-func (s *state) setExec(file string, line int) {
+// setExec marks the stop line in the document of file; drive says that it is
+// a disk drive's position.
+func (s *state) setExec(file string, line int, drive bool) {
 	s.clearExec()
 	if s.ws.Project == nil {
 		return
@@ -385,7 +401,7 @@ func (s *state) setExec(file string, line int) {
 	if err != nil {
 		return
 	}
-	od.ed.Exec = line
+	od.ed.Exec, od.ed.ExecDrive = line, drive
 	s.execDoc = od
 	// A view of the file with the stop line inside a fold opens the fold.
 	od.ed.RevealLine(line - 1)
@@ -398,10 +414,26 @@ func (s *state) setExec(file string, line int) {
 	}
 }
 
+// setExecHost marks the computer's line while a drive is the target, when
+// its file is open; no file is opened for it.
+func (s *state) setExecHost(file string, line int) {
+	for _, od := range s.docs {
+		if s.relPath(od) == file {
+			od.ed.ExecHost = line
+			s.execHostDoc = od
+			return
+		}
+	}
+}
+
 func (s *state) clearExec() {
 	if s.execDoc != nil {
-		s.execDoc.ed.Exec = 0
+		s.execDoc.ed.Exec, s.execDoc.ed.ExecDrive = 0, false
 		s.execDoc = nil
+	}
+	if s.execHostDoc != nil {
+		s.execHostDoc.ed.ExecHost = 0
+		s.execHostDoc = nil
 	}
 }
 
@@ -452,6 +484,8 @@ func (s *state) reasonText(r debugger.Reason) string {
 		return s.tr.T("dbg_reason_start")
 	case debugger.ReasonBasicVar:
 		return s.tr.T("dbg_reason_basicvar")
+	case debugger.ReasonRewind:
+		return s.tr.T("dbg_reason_rewind")
 	}
 	return s.tr.T("dbg_reason_other")
 }
@@ -467,7 +501,7 @@ func (s *state) describeDebug(ds ide.DebugStatus) string {
 	case debugger.Stopped:
 		st := ds.Stop
 		if st == nil {
-			return s.tr.TF("status_debug_stopped_plain", s.stepKeys())
+			return s.tr.T("status_debug_stopped_plain")
 		}
 		where := ""
 		if st.HasLine {
@@ -476,8 +510,14 @@ func (s *state) describeDebug(ds ide.DebugStatus) string {
 		if st.Reason == debugger.ReasonBasicError {
 			return s.tr.TF("status_debug_basic_error", map[string]any{"Text": st.BasicText, "Line": st.BasicLine})
 		}
-		m := s.stepKeys()
-		m["Reason"], m["PC"], m["Where"] = s.reasonText(st.Reason), hex4(st.PC), where+s.deltaText(ds)
+		// The keys of Continue and the steps are in the toolbar's tooltips
+		// and the Debug menu, not in this message.
+		m := map[string]any{"Reason": s.reasonText(st.Reason), "PC": hex4(st.PC), "Where": where + s.deltaText(ds)}
+		if st.HasDrive {
+			// The line is the drive's, and so is the PC shown with it.
+			m["PC"], m["Unit"] = hex4(st.Drive.PC), debugger.DriveUnit(st.Space)
+			return s.tr.TF("status_debug_stopped_drive", m)
+		}
 		return s.tr.TF("status_debug_stopped", m)
 	}
 	return s.tr.T("status_vice_exited")
@@ -495,14 +535,12 @@ func (s *state) captureView() {
 		v := s.dbg.hg.export()
 		s.view = &v
 	}
-}
-
-// stepKeys are the keys of Continue, Step Over and Step Into for a message,
-// from the active keymap: they differ between the presets and the OSes.
-func (s *state) stepKeys() map[string]any {
-	cont := ide.CmdContinue
-	if s.keymap.Shortcut(cont) == "" {
-		cont = ide.CmdDebug // Start Debugging / Continue
+	if p := s.exportPanels(); p != nil {
+		v := ide.DebugViewState{}
+		if s.view != nil {
+			v = *s.view
+		}
+		v.Panels = p
+		s.view = &v
 	}
-	return map[string]any{"Continue": s.keyOrTitle(cont), "Over": s.keyOrTitle(ide.CmdStepOver), "Into": s.keyOrTitle(ide.CmdStepInto)}
 }

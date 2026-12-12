@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"pagezero/internal/guest"
 	"path/filepath"
 	"strings"
 	"time"
@@ -92,6 +93,8 @@ type Options struct {
 	Programs *toolchain.Programs
 	// Prog8Tools overrides the programs of a Prog8 build (for tests).
 	Prog8Tools *toolchain.Prog8Tools
+	// TrseTools overrides the program of a TRSE build (for tests).
+	TrseTools *toolchain.TrseTools
 	// MoSpeedTools overrides the programs of a MOSpeed build (for tests).
 	MoSpeedTools *toolchain.MoSpeedTools
 	// Incremental skips a target whose inputs did not change since its last
@@ -130,8 +133,11 @@ type Result struct {
 	Files      int
 	BlocksFree int
 	// Banks and Cart describe a cartridge target's image.
-	Banks       int
-	Cart        *CartResult
+	Banks int
+	Cart  *CartResult
+	// Guest is set by a build of a language that runs inside the emulator
+	// (durexForth): what the IDE does after the build to run the disk.
+	Guest       *guest.Run
 	OK          bool
 	Tool        string // assembler or compiler used
 	Diagnostics []toolchain.Diagnostic
@@ -242,12 +248,46 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	if err := rejectMoSpeed(t, lang); err != nil {
 		return nil, err
 	}
-	if !mach.IsC64() && (lang == project.LangC || lang == project.LangProg8 || lang == project.LangCart) {
+	// C builds for the X16 too, with cc65's cx16 target (see buildC).
+	cOK := lang == project.LangC && mach.ID == "x16"
+	if !mach.IsC64() && !cOK && (lang == project.LangC || lang == project.LangProg8 || lang == project.LangCart || lang == project.LangForth || lang == project.LangLogo || lang == project.LangComal || lang == project.LangPascal) {
 		return nil, toolchain.NewKeyed("bld_c64_only", string(lang), "build: language %q builds for the C64 only, not for the %s", lang, mach.Name)
 	}
 	debug := prof == project.ProfileDebug
 	if lang == project.LangDisk {
 		if err := buildDisk(ctx, p, t, output, opts, res); err != nil {
+			return nil, err
+		}
+		res.Duration = time.Since(start)
+		return res, nil
+	}
+
+	if lang == project.LangLogo {
+		if err := buildLogo(ctx, p, t, sources, output, res); err != nil {
+			return nil, err
+		}
+		res.Duration = time.Since(start)
+		return res, nil
+	}
+
+	if lang == project.LangForth {
+		if err := buildForth(ctx, p, t, sources, output, res); err != nil {
+			return nil, err
+		}
+		res.Duration = time.Since(start)
+		return res, nil
+	}
+
+	if lang == project.LangPascal {
+		if err := buildPascal(ctx, p, t, sources, output, res); err != nil {
+			return nil, err
+		}
+		res.Duration = time.Since(start)
+		return res, nil
+	}
+
+	if lang == project.LangComal {
+		if err := buildComal(ctx, p, t, sources, output, res); err != nil {
 			return nil, err
 		}
 		res.Duration = time.Since(start)
@@ -321,6 +361,10 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 		if err := buildProg8(ctx, p, t, sources, output, opts, res); err != nil {
 			return nil, err
 		}
+	case project.LangTrse:
+		if err := buildTrse(ctx, p, t, sources, output, opts, res); err != nil {
+			return nil, err
+		}
 	default:
 		if err := buildAsm(ctx, p, t, sources, output, profile.Defines, debug, opts, res); err != nil {
 			return nil, err
@@ -352,6 +396,8 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 func attachDebug(p *project.Project, lang project.Language, sources []string, output string, debug bool, res *Result) {
 	if res.OK && lang == project.LangProg8 {
 		res.Debug = prog8DebugInfo(p, res.Artifacts, filepath.Dir(sources[0]))
+	} else if res.OK && lang == project.LangTrse {
+		res.Debug = trseDebugInfo(p, res.Artifacts, filepath.Dir(sources[0]))
 	} else if res.OK && res.Debug == nil && lang != project.LangBASIC && lang != project.LangSBASIC {
 		dir := filepath.Dir(sources[0])
 		if toolchain.Kind(res.Tool) == toolchain.ZPAsm {
@@ -374,6 +420,16 @@ func languageOf(path string) project.Language {
 		return project.LangC
 	case ".p8":
 		return project.LangProg8
+	case ".fs", ".fth", ".4th":
+		return project.LangForth
+	case ".lgo", ".logo":
+		return project.LangLogo
+	case ".cml":
+		return project.LangComal
+	case ".pas":
+		return project.LangPascal
+	case ".ras":
+		return project.LangTrse
 	}
 	return project.LangASM
 }
@@ -431,6 +487,12 @@ func buildAsm(ctx context.Context, p *project.Project, t *project.Target, source
 	if kind == toolchain.KickAss && !opts.Trusted {
 		return ErrNeedsTrust
 	}
+	// ca65 links with cc65's C64 or X16 layout ($0801); no MEGA65 layout
+	// was checked, so a MEGA65 target is refused rather than built at the
+	// wrong address.
+	if kind == toolchain.CA65 && MachineCPU(p) == toolchain.CPU45GS02 {
+		return toolchain.NewKeyed("bld_c64_only", "ca65", "build: ca65 is not set up for the MEGA65 (its layouts load at $0801)")
+	}
 	if kind.IsBuiltin() {
 		return buildZPAsm(ctx, p, kind, t, sources, output, defines, res)
 	}
@@ -440,7 +502,7 @@ func buildAsm(ctx context.Context, p *project.Project, t *project.Target, source
 	}
 	req := toolchain.Request{
 		Root: p.Root, Sources: sources, Output: output, Defines: defines,
-		DebugInfo: debug, FoldCase: project.FoldCase(),
+		DebugInfo: debug, FoldCase: project.FoldCase(), CPU: MachineCPU(p),
 	}
 	plan, err := adapter.Plan(req, *programs)
 	if err != nil {

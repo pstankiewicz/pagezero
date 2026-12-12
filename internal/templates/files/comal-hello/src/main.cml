@@ -1,0 +1,17 @@
+// COMAL hello: draws polygons with the turtle. No line numbers are needed:
+// the build numbers the lines (10, 20, ...) for the ENTER command.
+USE turtle
+splitscreen
+PROC polygon(sides, length)
+  FOR i:=1 TO sides DO
+    forward(length)
+    right(360/sides)
+  ENDFOR i
+ENDPROC polygon
+//
+FOR n:=3 TO 8 DO
+  clearscreen
+  polygon(n, 60)
+  FOR wait:=1 TO 300 DO NULL
+ENDFOR n
+PRINT "done"

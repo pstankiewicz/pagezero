@@ -63,9 +63,27 @@ type Config struct {
 	// plugin does.
 	WarpUntilStart bool
 
+	// Warp starts the emulator at FastSpeed percent (-speed); the guest
+	// boot of the IDE sets the limit back to 100 % through the monitor (see
+	// SetWarp) once the program starts.
+	Warp bool
+
 	// SoundDevice is passed as -sounddev when not empty. Tests use "dummy";
 	// VICE can hang in audio initialisation on machines without a device.
 	SoundDevice string
+
+	// ConfirmOnExit keeps VICE's own question when its window is closed.
+	// False (the zero value) passes +confirmonexit, so closing the window
+	// quits at once.
+	ConfirmOnExit bool
+
+	// Mute starts VICE with its sound off (+sound). A running VICE is
+	// muted through the monitor instead, see [SetSound].
+	Mute bool
+
+	// Window is where VICE's first window opens; an invalid (zero) Window
+	// leaves the placement to VICE.
+	Window Geometry
 
 	// WorkDir is VICE's working directory, an absolute path: where VICE
 	// saves what the user saves from its own menus under a relative or
@@ -98,6 +116,19 @@ type Config struct {
 	// Cartridge is an extension image attached at start (Simons' BASIC, TSB).
 	Cartridge Cartridge
 
+	// Disk8 is a disk image attached to unit 8 at start without autostart
+	// (-8): for a language that runs inside the emulator, whose interpreter
+	// (the Cartridge) loads the files itself. An absolute path of an existing
+	// file; empty attaches nothing.
+	Disk8 string
+
+	// Disk8RO attaches Disk8 read only (-attach8ro): the disk of an
+	// interpreter that the program must not write to.
+	Disk8RO bool
+
+	// Disk9 is a disk image attached to unit 9 at start (-9), read write.
+	Disk9 string
+
 	// TextMonitor also starts VICE's text monitor (-remotemonitor) on a
 	// second free loopback port; [Session.TextAddr] is its address. Only the
 	// debugger wants it (for the CPU history, which the binary monitor
@@ -113,6 +144,24 @@ type Config struct {
 	StopTimeout time.Duration
 }
 
+// Geometry is the position and size of VICE's window in pixels, as VICE's
+// resources Window0Xpos, Window0Ypos, Window0Width and Window0Height hold
+// them. The zero value means "not known".
+type Geometry struct{ X, Y, W, H int }
+
+// Limits of a window geometry that is taken from a file.
+const (
+	minWindowSize = 64
+	maxWindowSize = 16384
+	maxWindowPos  = 65536
+)
+
+// Valid reports whether g is a size and position worth passing to VICE.
+func (g Geometry) Valid() bool {
+	return g.W >= minWindowSize && g.W <= maxWindowSize && g.H >= minWindowSize && g.H <= maxWindowSize &&
+		g.X >= -maxWindowPos && g.X <= maxWindowPos && g.Y >= -maxWindowPos && g.Y <= maxWindowPos
+}
+
 // Kind of a program file.
 type Kind int
 
@@ -126,12 +175,15 @@ const (
 	// KindCart is attached as a cartridge image (-cartcrt); the machine
 	// starts it by itself.
 	KindCart
+	// KindTape is attached as a tape image (.t64, .tap) and loaded from the
+	// emulated datasette (VICE autostart presses play).
+	KindTape
 )
 
 // Program is what to run. An empty Path starts the emulator with no program,
 // which is what the debugger wants when it sets breakpoints first.
 type Program struct {
-	Path string // .prg, .d64, .d71 or .d81
+	Path string // .prg, .d64, .d71, .d81, .t64 or .tap
 	Kind Kind
 }
 
@@ -189,6 +241,17 @@ func (c *Config) validate() error {
 	if _, err := SIDArgs(c.SIDChips); err != nil {
 		return err
 	}
+	for _, d := range []string{c.Disk8, c.Disk9} {
+		if d == "" {
+			continue
+		}
+		if !filepath.IsAbs(d) || strings.ContainsAny(d, "\x00\r\n") {
+			return fmt.Errorf("vice: disk path %q is not an absolute path", d)
+		}
+		if st, err := os.Stat(d); err != nil || !st.Mode().IsRegular() {
+			return fmt.Errorf("vice: disk %q is not a file", d)
+		}
+	}
 	for _, a := range c.ExtraArgs {
 		if strings.ContainsRune(a, 0) {
 			return errors.New("vice: NUL in an extra argument")
@@ -239,10 +302,12 @@ func (p Program) resolve() (Program, error) {
 			p.Kind = KindPRG
 		case ".d64", ".d71", ".d81":
 			p.Kind = KindDisk
+		case ".t64", ".tap":
+			p.Kind = KindTape
 		case ".crt":
 			p.Kind = KindCart
 		default:
-			return p, fmt.Errorf("vice: cannot run %q: expected .prg, .d64, .d71, .d81 or .crt", filepath.Base(abs))
+			return p, fmt.Errorf("vice: cannot run %q: expected .prg, .d64, .d71, .d81, .t64, .tap or .crt", filepath.Base(abs))
 		}
 	}
 	return p, nil
@@ -269,6 +334,11 @@ func (p Program) resolve() (Program, error) {
 //	-cartcrt FILE          the BASIC dialect extension, when the program needs one
 //	                       (-cartsimon FILE for a raw Simons' BASIC image)
 //	-sounddev NAME         only when asked (tests: dummy)
+//	+confirmonexit         closing the window quits without a question
+//	                       (unless Config.ConfirmOnExit)
+//	+sound                 start muted (Config.Mute)
+//	-windowxpos/-windowypos/-windowwidth/-windowheight
+//	                       the remembered window (Config.Window)
 //	-cartcrt FILE          a cartridge image, instead of -autostart
 //	-autostart FILE        the program
 func (c Config) args(port, textPort int, p Program) []string {
@@ -281,12 +351,28 @@ func (c Config) args(port, textPort int, p Program) []string {
 	if c.SoundDevice != "" {
 		a = append(a, "-sounddev", c.SoundDevice)
 	}
+	if !c.ConfirmOnExit {
+		a = append(a, "+confirmonexit")
+	}
+	if c.Mute {
+		a = append(a, "+sound")
+	}
+	if c.Window.Valid() {
+		a = append(a, "-windowxpos", strconv.Itoa(c.Window.X), "-windowypos", strconv.Itoa(c.Window.Y),
+			"-windowwidth", strconv.Itoa(c.Window.W), "-windowheight", strconv.Itoa(c.Window.H))
+	}
 	// The default machine's model for the video standard (x64sc: c64, ntsc).
 	model := machine.Default().ViceModelFor(c.Video == NTSC)
 	if c.Model != "" {
 		model = c.Model
 	}
 	a = append(a, "-model", model, "+warp", "-raminitrandomchance", "0")
+	if c.Warp {
+		// VICE 3.10 has no resource to turn warp on or off while it runs;
+		// the speed limit does the same (measured: 0 is refused, 10000
+		// percent runs 13 times faster than real time on a laptop).
+		a = append(a, "-speed", strconv.Itoa(FastSpeed))
+	}
 	if c.Memory != "" && ValidMemory(c.Memory) {
 		a = append(a, "-memory", c.Memory)
 	}
@@ -300,6 +386,18 @@ func (c Config) args(port, textPort int, p Program) []string {
 	}
 	if cart, err := c.Cartridge.args(); err == nil {
 		a = append(a, cart...)
+	}
+	if c.Disk8 != "" {
+		if c.Disk8RO {
+			// -attach8ro takes no value: it makes the next -8 read only
+			// (measured with VICE 3.10).
+			a = append(a, "-attach8ro")
+		}
+		a = append(a, "-8", c.Disk8)
+	}
+	if c.Disk9 != "" {
+		// VICE takes -9 only when the drive exists (measured with VICE 3.10).
+		a = append(a, "-drive9type", "1541", "-9", c.Disk9)
 	}
 	if sid, err := SIDArgs(c.SIDChips); err == nil {
 		a = append(a, sid...)

@@ -2,7 +2,9 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/ui/kit"
 
+	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -13,19 +15,27 @@ import (
 )
 
 // A modal is a small question over the window: "Save changes?", "Delete?",
-// the About box. It blocks the rest of the window until answered.
+// the About box. It blocks the rest of the window until answered. Every
+// confirmation has the same parts: a title, a sentence, and buttons at the
+// right. The default button is primary (accent fill) and has the focus
+// ring; a button that loses work or data (danger) has the theme's Error
+// colour and is never the default, so Enter always takes the safe choice.
+// Escape cancels; Tab, Shift+Tab and the arrows move the focus.
 
 type modalBtn struct {
 	label  string
 	act    func() // nil: only closes the box
 	def    bool   // Enter presses it
 	cancel bool   // Escape presses it
+	danger bool   // loses work or data: Error colour, never the default
+	enter  bool   // a danger button that is the default anyway (Replace in Files)
 }
 
 type modalState struct {
 	title, msg string
 	btns       []modalBtn
 	sel        int
+	hover      int // the button under the pointer, -1 for none
 	focus      bool
 	tag, scrim hit
 	hits       []*hit
@@ -36,14 +46,46 @@ type modalState struct {
 func (s *state) showModal(title, msg string, btns ...modalBtn) {
 	s.closeMenus()
 	s.pal.open = false
-	m := &modalState{title: title, msg: msg, btns: btns, focus: true}
-	for i, b := range btns {
-		if b.def {
-			m.sel = i
-		}
+	m := &modalState{title: title, msg: msg, btns: btns, focus: true, hover: -1}
+	m.sel = modalDefault(btns)
+	for range btns {
 		m.hits = append(m.hits, new(hit))
 	}
 	s.modal = m
+}
+
+// modalDefault is the button Enter presses first: the one marked def,
+// unless it is a danger button; then the cancel button, else the first
+// button that is not a danger.
+func modalDefault(btns []modalBtn) int {
+	for i, b := range btns {
+		if b.def && (!b.danger || b.enter) {
+			return i
+		}
+	}
+	for i, b := range btns {
+		if b.cancel && !b.danger {
+			return i
+		}
+	}
+	for i, b := range btns {
+		if !b.danger {
+			return i
+		}
+	}
+	return 0
+}
+
+// modalVariant is the look of a button of the box: danger buttons in the
+// Error colour, the default button primary, the others secondary.
+func modalVariant(btns []modalBtn, i, def int) kit.Variant {
+	switch {
+	case btns[i].danger:
+		return kit.Danger
+	case i == def:
+		return kit.Primary
+	}
+	return kit.Secondary
 }
 
 func (s *state) answerModal(i int) {
@@ -77,7 +119,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 		return
 	}
 	win := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: win}, colScrim)
+	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &m.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 
 	if m.focus {
@@ -126,7 +168,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 
 	// The message wraps: measure its height.
 	msg := material.Label(s.th, bodySp, m.msg)
-	msg.Color = colText
+	msg.Color = tok().Text
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(innerW, 1<<16)}
 	rec := op.Record(gtx.Ops)
@@ -138,10 +180,9 @@ func (s *state) layoutModal(gtx layout.Context) {
 	boxH := pad + titleH + gap + md.Size.Y + gap*2 + btnH + pad
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/3, 0), (win.X+boxW)/2, max((win.Y-boxH)/3, 0)+boxH)
 	_ = areaS(gtx, &m.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(m.title)) // also takes the key focus
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	kit.Card(gtx.Ops, gtx, box)
 
-	s.drawText(gtx, image.Pt(box.Min.X+pad, box.Min.Y+pad), m.title, titleSp, colText, innerW)
+	s.drawRunFont(gtx, image.Pt(box.Min.X+pad, box.Min.Y+pad), m.title, titleSp, tok().Text, innerW, font.Font{Typeface: s.th.Face, Weight: font.Bold})
 	func() {
 		defer op.Offset(image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap)).Push(gtx.Ops).Pop()
 		msg.Layout(g)
@@ -158,25 +199,26 @@ func (s *state) layoutModal(gtx layout.Context) {
 	y := box.Max.Y - pad - btnH
 	for i, b := range m.btns {
 		r := image.Rect(x, y, x+bw[i], y+btnH)
-		for _, pe := range areaS(gtx, m.hits[i], r, pointer.Press|pointer.Enter, pointer.CursorPointer, sem{role: roleButton, label: b.label, selected: m.sel == i}) {
+		for _, pe := range areaS(gtx, m.hits[i], r, pointer.Press|pointer.Enter|pointer.Leave|pointer.Cancel, pointer.CursorPointer, sem{role: roleButton, label: b.label, selected: m.sel == i}) {
 			switch pe.Kind {
 			case pointer.Enter:
-				m.sel = i
+				m.hover = i
+			case pointer.Leave, pointer.Cancel:
+				if m.hover == i {
+					m.hover = -1
+				}
 			case pointer.Press:
 				s.answerModal(i)
 				gtx.Execute(op.InvalidateCmd{})
 				return
 			}
 		}
-		bg := colHover
-		if m.sel == i {
-			bg = colAccentB
-		}
-		fill(gtx, r, bg)
-		if m.sel == i {
-			outline(gtx, r, colFocus)
-		}
-		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(14), r.Min.Y+s.vcenter(gtx, bodySp, btnH)), b.label, bodySp, colText, 0)
+		// The choice Enter takes has the focus ring.
+		spec := btnSpec{label: b.label, textSp: bodySp, variant: modalVariant(m.btns, i, m.def()), focused: m.sel == i}
+		s.paintBtn(gtx, r, spec, m.hover == i, false)
 		x += bw[i] + gtx.Dp(8)
 	}
 }
+
+// def is the box's default button.
+func (m *modalState) def() int { return modalDefault(m.btns) }

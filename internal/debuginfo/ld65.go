@@ -17,6 +17,7 @@ type ldSpan struct{ seg, start, size int64 }
 type ldSeg struct {
 	name        string
 	start, size int64
+	writable    bool // type=rw, bss or zp
 }
 
 type ldLine struct {
@@ -217,7 +218,7 @@ func (b *Builder) ParseLd65DbgFile(data []byte) {
 			}
 		case "seg":
 			if start >= 0 && room(len(segs)) {
-				segs[id] = ldSeg{name, start, max(size, 0)}
+				segs[id] = ldSeg{name, start, max(size, 0), typ != "" && typ != "ro"}
 			}
 		case "line":
 			if file >= 0 && line >= 0 && len(spanList) > 0 && room(len(lines)) {
@@ -304,7 +305,7 @@ func (b *Builder) ParseLd65DbgFile(data []byte) {
 
 	for _, sg := range segs {
 		if sg.name != "" {
-			b.AddSegment(Segment{Name: sg.name, Start: uint32(min(sg.start, 0x10000)), Size: uint32(min(sg.size, 0x10000))})
+			b.AddSegment(Segment{Name: sg.name, Start: uint32(min(sg.start, 0x10000)), Size: uint32(min(sg.size, 0x10000)), Writable: sg.writable})
 		}
 	}
 	// segments come from a map: order them so that equal input gives equal output

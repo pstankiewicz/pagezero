@@ -1,0 +1,45 @@
+10 <- testdata/recursion.sbas:2[0,18) testdata/recursion.sbas:2[19,26)
+20 <- testdata/recursion.sbas:3[0,25)
+30 <- testdata/recursion.sbas:4[0,9) testdata/recursion.sbas:4[10,17) testdata/recursion.sbas:4[18,25) testdata/recursion.sbas:4[26,34) testdata/recursion.sbas:4[35,42) testdata/recursion.sbas:4[43,52) testdata/recursion.sbas:4[53,58) testdata/recursion.sbas:4[59,68)
+40 <- testdata/recursion.sbas:4[0,11) testdata/recursion.sbas:4[12,19) testdata/recursion.sbas:4[20,27) testdata/recursion.sbas:4[28,36) testdata/recursion.sbas:4[37,44) testdata/recursion.sbas:4[45,54) testdata/recursion.sbas:4[55,66)
+50 <- testdata/recursion.sbas:4[0,15)
+60 <- testdata/recursion.sbas:7[0,7)
+70 <- testdata/recursion.sbas:8[0,24)
+80 <- testdata/recursion.sbas:9[0,9) testdata/recursion.sbas:9[10,17) testdata/recursion.sbas:9[18,25) testdata/recursion.sbas:9[26,35) testdata/recursion.sbas:9[36,43) testdata/recursion.sbas:9[44,53) testdata/recursion.sbas:9[54,66)
+90 <- testdata/recursion.sbas:12[0,8)
+100 <- testdata/recursion.sbas:13[0,24)
+110 <- testdata/recursion.sbas:14[0,9) testdata/recursion.sbas:14[10,17) testdata/recursion.sbas:14[18,25) testdata/recursion.sbas:14[26,34) testdata/recursion.sbas:14[35,42) testdata/recursion.sbas:14[43,52) testdata/recursion.sbas:14[53,65)
+120 <- testdata/recursion.sbas:17[0,8)
+130 <- testdata/recursion.sbas:18[0,6) testdata/recursion.sbas:19[7,40)
+140 <- testdata/recursion.sbas:20[0,16) testdata/recursion.sbas:21[17,28) testdata/recursion.sbas:21[29,42) testdata/recursion.sbas:21[43,50) testdata/recursion.sbas:21[51,66)
+150 <- testdata/recursion.sbas:21[0,9) testdata/recursion.sbas:21[10,17) testdata/recursion.sbas:21[18,29) testdata/recursion.sbas:21[30,43) testdata/recursion.sbas:21[44,62)
+160 <- testdata/recursion.sbas:24[0,8)
+170 <- testdata/recursion.sbas:25[0,19)
+180 <- testdata/recursion.sbas:26[0,9) testdata/recursion.sbas:27[10,19) testdata/recursion.sbas:27[20,27) testdata/recursion.sbas:27[28,35) testdata/recursion.sbas:27[36,45) testdata/recursion.sbas:27[46,53) testdata/recursion.sbas:27[54,63) testdata/recursion.sbas:28[64,70)
+190 <- testdata/recursion.sbas:30[0,8)
+200 <- testdata/recursion.sbas:31[0,11) testdata/recursion.sbas:32[12,18)
+210 <- testdata/recursion.sbas:34[0,5) testdata/recursion.sbas:34[6,14) testdata/recursion.sbas:34[15,23) testdata/recursion.sbas:35[24,28) testdata/recursion.sbas:35[29,37) testdata/recursion.sbas:35[38,43) testdata/recursion.sbas:35[44,58)
+220 <- testdata/recursion.sbas:35[0,9) testdata/recursion.sbas:35[10,22) testdata/recursion.sbas:36[23,27) testdata/recursion.sbas:36[28,37) testdata/recursion.sbas:37[38,42) testdata/recursion.sbas:37[43,51) testdata/recursion.sbas:37[52,57) testdata/recursion.sbas:37[58,62)
+230 <- testdata/recursion.sbas:37[0,8) testdata/recursion.sbas:37[9,14) testdata/recursion.sbas:37[15,20) testdata/recursion.sbas:37[21,30)
+name #1 = aa
+name #sp = sp
+name #stack = sa
+name count_down.n = co
+name fib#1 = f1
+name fib.n = fi
+name fib.return = fb
+name is_even.n = is
+name is_even.return = ie
+name is_odd.n = io
+name is_odd.return = id
+name rev$.first = re
+name rev$.return = rr
+name rev$.s = rv
+name twice.a = tw
+name twice.b = tc
+label count_down = 170
+label fib = 20
+label is_even = 70
+label is_odd = 100
+label rev$ = 130
+label twice = 200

@@ -1,0 +1,273 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: kernal-load-save
+order: 70
+title.en: Loading and saving files with the KERNAL
+title.pl: Wczytywanie i zapisywanie plików przez KERNAL
+summary.en: SETNAM, SETLFS, LOAD and SAVE: loading a file from the disk to any address, finding out that it failed, saving a block of memory, and sending a command to the drive. The steps build their own disk image.
+summary.pl: SETNAM, SETLFS, LOAD i SAVE: wczytanie pliku z dysku pod dowolny adres, rozpoznanie, że się nie udało, zapisanie bloku pamięci i wysłanie polecenia do stacji. Kroki budują własny obraz dysku.
+tags: kernal, disk, files, i/o
+machine: c64
+addresses: $ffbd, $ffba, $ffd5, $ffd8, $ffc0, $ffc3, $0400-$07e7, $d020
+mnemonics: jsr, bcs
+related: screen-clear
+
+== idea.en
+The KERNAL's file routines take their parameters in two calls before the real one. SETNAM (`$ffbd`) gets the length of the name in A and its address in X (low) and Y (high). SETLFS (`$ffba`) gets a logical file number in A, the device in X (8 is the first disk drive) and the secondary address in Y. Then:
+
+- LOAD (`$ffd5`) with A = 0 loads the file. With secondary address 0 it goes to the address in X/Y; with 1 to the address stored in the file's first two bytes. On return, X/Y is the end of what was loaded.
+- SAVE (`$ffd8`) writes the memory from the address in the two zero page bytes that A points to, up to the address in X/Y (not included).
+
+Both return with the carry set on an error, and A holds the error number: 4 is "file not found", 5 "device not present".
+
+== idea.pl
+Procedury plikowe KERNAL-a dostają parametry w dwóch wywołaniach przed właściwym. SETNAM (`$ffbd`) bierze długość nazwy w A i jej adres w X (młodszy bajt) i Y (starszy). SETLFS (`$ffba`) bierze numer pliku logicznego w A, urządzenie w X (8 to pierwsza stacja dysków) i adres wtórny w Y. Potem:
+
+- LOAD (`$ffd5`) z A = 0 wczytuje plik. Z adresem wtórnym 0 trafia pod adres z X/Y; z 1 pod adres zapisany w pierwszych dwóch bajtach pliku. Po powrocie X/Y to koniec wczytanych danych.
+- SAVE (`$ffd8`) zapisuje pamięć od adresu w dwóch bajtach strony zerowej, na które wskazuje A, do adresu w X/Y (bez niego).
+
+Obie wracają z ustawionym przeniesieniem przy błędzie, a A trzyma numer błędu: 4 to „file not found”, 5 „device not present”.
+
+== steps.en
+### 1. Loading a file to an address
+The step's `pagezero.toml` has three targets: the program, a second assembler target `message` (40 screen codes), and the disk image as the first target, which builds both and writes them as `demo` and `message`. Run step autostarts the disk. The program loads `message` with secondary address 0 to row 10 of the screen, then tries a file that is not there and keeps the error number. The border turns green when both went as expected.
+
+@code 01
+
+@shot 01
+
+### 2. Saving and a drive command
+The program writes a line on row 10, saves those 40 bytes as `line` and loads the file back to row 12: two equal lines mean the save worked. Before the save it sends `s0:line` (scratch, that is delete) on the command channel, secondary address 15: the drive refuses to save over an existing file, and the KERNAL does not report that as an error, so a second run would otherwise load the old file.
+
+@code 02
+
+@shot 02
+
+== steps.pl
+### 1. Wczytanie pliku pod adres
+`pagezero.toml` kroku ma trzy cele: program, drugi cel asemblera `message` (40 kodów ekranowych) i jako pierwszy cel obraz dysku, który buduje oba i zapisuje je jako `demo` i `message`. Uruchom krok autostartuje dysk. Program wczytuje `message` z adresem wtórnym 0 do wiersza 10 ekranu, potem próbuje pliku, którego nie ma, i zapamiętuje numer błędu. Ramka robi się zielona, gdy oba poszły zgodnie z oczekiwaniem.
+
+@code 01
+
+@shot 01
+
+### 2. Zapis i polecenie dla stacji
+Program pisze linię w wierszu 10, zapisuje te 40 bajtów jako `line` i wczytuje plik z powrotem do wiersza 12: dwie jednakowe linie znaczą, że zapis się udał. Przed zapisem wysyła `s0:line` (scratch, czyli usuń) kanałem poleceń, adres wtórny 15: stacja nie zapisze na istniejący plik, a KERNAL nie zgłasza tego jako błędu, więc drugie uruchomienie wczytałoby inaczej stary plik.
+
+@code 02
+
+@shot 02
+
+== pitfalls.en
+- The carry only reports what the KERNAL sees (no device, file not found, break). Errors inside the drive, such as "file exists" or "disk full", have to be read from the command channel 15.
+- File names are PETSCII: `!pet` in the source, upper case on the screen.
+- LOAD over the program that calls it, or over the zero page and stack the KERNAL uses, crashes; with secondary address 1 the file decides where it goes.
+- The KERNAL's serial routines run with interrupts off for whole bytes and take the CIA timers; raster effects stop while loading. Games use their own fast loaders.
+
+== pitfalls.pl
+- Przeniesienie zgłasza tylko to, co widzi KERNAL (brak urządzenia, brak pliku, przerwanie). Błędy wewnątrz stacji, jak „file exists” czy „disk full”, trzeba odczytać z kanału poleceń 15.
+- Nazwy plików są w PETSCII: `!pet` w źródle, wielkie litery na ekranie.
+- LOAD na wywołujący go program albo na stronę zerową i stos, których używa KERNAL, kończy się awarią; z adresem wtórnym 1 o miejscu decyduje plik.
+- Szeregowe procedury KERNAL-a działają z wyłączonymi przerwaniami przez całe bajty i zajmują timery CIA; efekty rastra stają podczas wczytywania. Gry używają własnych szybkich loaderów.
+
+== refs
+- Commodore 64 Programmer's Reference Guide, chapter 5: the KERNAL jump table, SETNAM, SETLFS, LOAD, SAVE, OPEN, CLOSE, error codes
+- Commodore 1541 User's Guide: the command channel and the SCRATCH command
+
+=== steps/01/pagezero.toml
+name = "kernal-load-save-step-01"
+machine = "c64"
+
+# The first target is what Run builds and starts: a disk image with the
+# program and the file it loads.
+[[targets]]
+name = "disk"
+output = "build/kernal.d64"
+disk_name = "kernal demo"
+disk_id = "01"
+programs = [{ target = "main", name = "demo" }, { target = "message", name = "message" }]
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+
+[[targets]]
+name = "message"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/message.asm"]
+
+=== steps/01/src/message.asm
+; The file "message": 40 screen codes. The load address in front of them is
+; not used: the program loads the file with secondary address 0.
+
+        * = $c000
+        !scr "  loaded from disk: setnam setlfs load  "
+
+=== steps/01/src/main.asm
+; KERNAL files, step 01: loading a file to an address
+;
+; Loads "message" to row 10 of the screen, then tries a missing file.
+; Green border: both as expected. $fb holds the first result (0 = loaded),
+; $fc the second (4 = file not found).
+;
+; Built-in assembler, ACME syntax.
+
+SETNAM  = $ffbd
+SETLFS  = $ffba
+LOAD    = $ffd5
+ROW10   = $0400 + 10 * 40
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544           ; clear the screen
+        lda #name1_end - name1
+        ldx #<name1
+        ldy #>name1
+        jsr SETNAM
+        lda #1              ; logical file 1
+        ldx #8              ; device 8
+        ldy #0              ; secondary address 0: load to X/Y
+        jsr SETLFS
+        lda #0              ; 0 = load (1 = verify)
+        ldx #<ROW10
+        ldy #>ROW10
+        jsr LOAD
+        bcs +               ; carry set: A is the error number
+        lda #0
++       sta $fb
+
+        lda #name2_end - name2
+        ldx #<name2
+        ldy #>name2
+        jsr SETNAM
+        lda #1
+        ldx #8
+        ldy #0
+        jsr SETLFS
+        lda #0
+        ldx #<ROW10
+        ldy #>ROW10
+        jsr LOAD
+        bcs +
+        lda #0
++       sta $fc
+
+        lda #2              ; red ...
+        ldx $fb
+        bne finish
+        ldx $fc
+        cpx #4
+        bne finish
+        lda #5              ; ... or green
+finish  sta $d020
+        jmp finish
+
+name1   !pet "message"
+name1_end
+name2   !pet "missing"
+name2_end
+
+=== steps/02/pagezero.toml
+name = "kernal-load-save-step-02"
+machine = "c64"
+
+# The first target is what Run builds and starts: a disk image with the
+# program on it.
+[[targets]]
+name = "disk"
+output = "build/kernal.d64"
+disk_name = "kernal demo"
+disk_id = "02"
+programs = [{ target = "main", name = "demo" }]
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+
+=== steps/02/src/main.asm
+; KERNAL files, step 02: saving and a drive command
+;
+; Writes a line on row 10, deletes "line" on the disk, saves row 10 as
+; "line" and loads it back to row 12. Green border: both worked; $fb holds
+; the result (0 = fine, else the KERNAL error number).
+;
+; Built-in assembler, ACME syntax.
+
+SETNAM  = $ffbd
+SETLFS  = $ffba
+OPEN    = $ffc0
+CLOSE   = $ffc3
+LOAD    = $ffd5
+SAVE    = $ffd8
+ROW10   = $0400 + 10 * 40
+ROW12   = $0400 + 12 * 40
+ptr     = $fd               ; the start address for SAVE
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544
+        ldx #39
+-       lda text,x
+        sta ROW10,x
+        dex
+        bpl -
+
+        lda #cmd_end - cmd  ; "s0:line" on the command channel
+        ldx #<cmd
+        ldy #>cmd
+        jsr SETNAM
+        lda #15
+        ldx #8
+        ldy #15
+        jsr SETLFS
+        jsr OPEN
+        lda #15
+        jsr CLOSE
+
+        jsr name
+        lda #<ROW10         ; save ROW10 up to ROW10 + 40
+        sta ptr
+        lda #>ROW10
+        sta ptr+1
+        lda #ptr
+        ldx #<(ROW10 + 40)
+        ldy #>(ROW10 + 40)
+        jsr SAVE
+        bcs error
+
+        jsr name
+        lda #0              ; and load it to row 12
+        ldx #<ROW12
+        ldy #>ROW12
+        jsr LOAD
+        bcs error
+        lda #0
+error   sta $fb
+        ldx #5              ; green ...
+        cmp #0
+        beq finish
+        ldx #2              ; ... or red
+finish  stx $d020
+        jmp finish
+
+; SETNAM and SETLFS for the file "line": file 1, device 8, secondary 0.
+name    lda #fname_end - fname
+        ldx #<fname
+        ldy #>fname
+        jsr SETNAM
+        lda #1
+        ldx #8
+        ldy #0
+        jmp SETLFS
+
+cmd     !pet "s0:line"
+cmd_end
+fname   !pet "line"
+fname_end
+text    !scr "   saved with the kernal, loaded back   "

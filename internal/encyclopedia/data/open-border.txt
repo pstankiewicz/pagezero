@@ -1,0 +1,282 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: open-border
+order: 35
+title.en: Opening the top and bottom border
+title.pl: Otwieranie górnej i dolnej ramki
+summary.en: Switching to 24 rows on lines 248-250 makes the VIC-II miss the line where the bottom border starts, so it stays open through the top border of the next frame, and sprites can be shown there.
+summary.pl: Przełączenie na 24 wiersze w liniach 248-250 sprawia, że VIC-II przegapia linię, w której zaczyna się dolna ramka, więc zostaje ona otwarta aż przez górną ramkę następnej ramki obrazu i można w niej pokazać sprite'y.
+tags: raster, irq, vic-ii, border, sprites, demo effects
+machine: c64
+addresses: $d011, $d012, $d019-$d01a, $3fff, $0314-$0315
+mnemonics: and, ora
+related: raster-irq, sprite-basics, stable-raster, side-border
+
+== idea.en
+The VIC-II draws the upper and lower border with a flip-flop: it turns the border on when the raster reaches the last line of the text area and off when it reaches the first. Which lines those are depends on bit 3 of `$d011`: with 25 rows the border starts at line 251, with 24 rows at line 247. The VIC-II only compares; it does not remember that a line has passed.
+
+So the program waits until line 247 has gone by in 25-row mode, then switches to 24 rows before line 251. On line 251 the 24-row compare does not match, and line 247 is already over: the border never turns on. It stays off through the lower border, the vertical blank and the upper border, until the text area starts again. Bit 3 goes back to 25 rows some time later, ready for the next frame.
+
+== idea.pl
+VIC-II rysuje górną i dolną ramkę przerzutnikiem: włącza ramkę, gdy raster dochodzi do ostatniej linii pola tekstu, i wyłącza, gdy dochodzi do pierwszej. To, które linie to są, zależy od bitu 3 `$d011`: przy 25 wierszach ramka zaczyna się w linii 251, przy 24 w linii 247. VIC-II tylko porównuje; nie pamięta, że linia minęła.
+
+Program czeka więc, aż w trybie 25 wierszy minie linia 247, a potem przełącza na 24 wiersze przed linią 251. W linii 251 porównanie dla 24 wierszy się nie zgadza, a linia 247 już minęła: ramka nigdy się nie włącza. Zostaje wyłączona przez dolną ramkę, wygaszanie pionowe i górną ramkę, aż znów zacznie się pole tekstu. Bit 3 wraca później na 25 wierszy, gotowy na następną ramkę.
+
+== steps.en
+### 1. One interrupt
+The interrupt comes at line 249, clears bit 3, waits for line 252 and sets the bit again. Eight sprites at Y = 252 sit below the text area; with the border closed they would be hidden behind it. `$3fff` is cleared first: in the open border the VIC-II has no text to show and draws the last byte of its bank, in black, on every line.
+
+@code 01
+
+@shot 01
+
+### 2. Two interrupts and sprites crossing the edge
+Waiting for line 252 wastes three lines of CPU time a frame. The second step uses two interrupts: line 249 switches to 24 rows, line 20 of the next frame switches back and moves the sprites, which now swing up and down across the place where the border would start.
+
+@code 02
+
+The smoke test stops at the label `opened` in 20 frames and checks that the write to `$d011` has happened on line 249 or 250 every time.
+
+== steps.pl
+### 1. Jedno przerwanie
+Przerwanie przychodzi w linii 249, zeruje bit 3, czeka na linię 252 i ustawia bit z powrotem. Osiem sprite'ów w Y = 252 stoi pod polem tekstu; przy zamkniętej ramce byłyby za nią schowane. Najpierw zerowany jest `$3fff`: w otwartej ramce VIC-II nie ma tekstu do pokazania i rysuje w każdej linii ostatni bajt swojego banku, na czarno.
+
+@code 01
+
+@shot 01
+
+### 2. Dwa przerwania i sprite'y przez krawędź
+Czekanie na linię 252 marnuje trzy linie czasu procesora na ramkę. Drugi krok używa dwóch przerwań: linia 249 przełącza na 24 wiersze, linia 20 następnej ramki przełącza z powrotem i przesuwa sprite'y, które teraz kołyszą się w górę i w dół przez miejsce, gdzie zaczynałaby się ramka.
+
+@code 02
+
+Test dymny zatrzymuje się przy etykiecie `opened` w 20 ramkach i sprawdza, że zapis do `$d011` za każdym razem nastąpił w linii 249 lub 250.
+
+== pitfalls.en
+- The switch must land on lines 248-250: earlier and the 24-row compare at 247 closes the screen four lines early, later and the border is already on.
+- Bit 3 must go back to 25 rows every frame, before line 247 of the next one; a program that leaves 24 rows on gets a normal border at 247.
+- In the open border only sprites and the idle byte (`$3fff`, or `$39ff` in extended colour mode) appear; there is no text and no bitmap.
+- Opening the side borders is a different trick: switching to 38 columns at an exact cycle of every line, which needs a stable raster and care with bad lines and sprites.
+
+== pitfalls.pl
+- Przełączenie musi trafić w linie 248-250: wcześniej porównanie dla 24 wierszy w linii 247 zamknie ekran cztery linie za wcześnie, później ramka już się włączyła.
+- Bit 3 musi wracać na 25 wierszy w każdej ramce, przed linią 247 następnej; program, który zostawi 24 wiersze, dostanie zwykłą ramkę od linii 247.
+- W otwartej ramce pojawiają się tylko sprite'y i bajt jałowy (`$3fff`, albo `$39ff` w trybie rozszerzonego koloru); nie ma tekstu ani bitmapy.
+- Otwieranie bocznych ramek to inna sztuczka: przełączanie na 38 kolumn w dokładnym cyklu każdej linii, co wymaga stabilnego rastra i uwagi na bad lines i sprite'y.
+
+== refs
+- MOS 6567/6569 VIC-II data sheet: RSEL (24/25 rows) and the display window
+- C. Bauer, The MOS 6567/6569 video controller (VIC-II) and its application in the Commodore 64: the border flip-flops and idle state
+
+=== steps/01/src/main.asm
+; Open border, step 01: one interrupt
+;
+; Eight sprites in the lower border. Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544           ; clear the screen
+        sei
+        lda #$7f
+        sta $dc0d           ; no CIA interrupts
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        lda #0
+        sta $3fff           ; the idle byte: nothing drawn in the open border
+        jsr sprites
+        lda $d011
+        and #$7f            ; interrupt lines below 256
+        sta $d011
+        lda #249
+        sta $d012
+        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+        jmp *
+
+irq     lda $d011
+        and #%11110111      ; 24 rows: line 251 no longer starts the border
+opened  sta $d011
+        lda #252
+-       cmp $d012           ; past line 251 ...
+        bne -
+        lda $d011
+        ora #%00001000      ; ... 25 rows again for the next frame
+        sta $d011
+        lda #1
+        sta $d019
+        jmp $ea81
+
+; Eight balls at Y = 252, below the text area.
+sprites ldx #62
+-       lda ball,x
+        sta $0340,x         ; the shape in block 13
+        dex
+        bpl -
+        ldx #7
+-       lda #13
+        sta $07f8,x
+        lda colours,x
+        sta $d027,x
+        txa
+        asl
+        tay
+        lda xs,x
+        sta $d000,y
+        lda #252
+        sta $d001,y
+        dex
+        bpl -
+        lda #0
+        sta $d010
+        lda #$ff
+        sta $d015
+        rts
+
+xs      !byte 40, 68, 96, 124, 152, 180, 208, 236
+colours !byte 1, 7, 13, 3, 15, 10, 5, 14
+ball    !byte $00, $3c, $00, $01, $ff, $80, $03, $ff, $c0
+        !byte $0f, $ff, $f0, $0f, $ff, $f0, $1f, $ff, $f8
+        !byte $1f, $ff, $f8, $3f, $ff, $fc, $3f, $ff, $fc
+        !byte $3f, $ff, $fc, $3f, $ff, $fc, $3f, $ff, $fc
+        !byte $3f, $ff, $fc, $3f, $ff, $fc, $1f, $ff, $f8
+        !byte $1f, $ff, $f8, $0f, $ff, $f0, $0f, $ff, $f0
+        !byte $03, $ff, $c0, $01, $ff, $80, $00, $3c, $00
+
+=== steps/02/src/main.asm
+; Open border, step 02: two interrupts and sprites crossing the edge
+;
+; Eight sprites swing across the bottom edge of the text area. Reset the
+; machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+phase   = $fb
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544           ; clear the screen
+        sei
+        lda #$7f
+        sta $dc0d
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        lda #0
+        sta $3fff
+        sta phase
+        jsr sprites
+        lda $d011
+        and #$7f
+        sta $d011
+        lda #249
+        sta $d012
+        lda #<open
+        sta $0314
+        lda #>open
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+        jmp *
+
+; Line 249: 24 rows, and the next interrupt at line 20.
+open    lda $d011
+        and #%11110111
+opened  sta $d011
+        lda #20
+        sta $d012
+        lda #<close
+        sta $0314
+        lda #>close
+        sta $0315
+        lda #1
+        sta $d019
+        jmp $ea81
+
+; Line 20 of the next frame: 25 rows again, move the sprites.
+close   lda $d011
+        ora #%00001000
+        sta $d011
+        jsr move
+        lda #249
+        sta $d012
+        lda #<open
+        sta $0314
+        lda #>open
+        sta $0315
+        lda #1
+        sta $d019
+        jmp $ea81
+
+; Each ball swings between Y = 218 and 254 (Y has 8 bits).
+move    ldx #7
+-       txa
+        asl
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc phase
+        tay
+        lda sine,y
+        pha
+        txa
+        asl
+        tay
+        pla
+        sta $d001,y
+        dex
+        bpl -
+        inc phase
+        inc phase
+        rts
+
+sprites ldx #62
+-       lda ball,x
+        sta $0340,x
+        dex
+        bpl -
+        ldx #7
+-       lda #13
+        sta $07f8,x
+        lda colours,x
+        sta $d027,x
+        txa
+        asl
+        tay
+        lda xs,x
+        sta $d000,y
+        dex
+        bpl -
+        lda #0
+        sta $d010
+        lda #$ff
+        sta $d015
+        rts
+
+xs      !byte 40, 68, 96, 124, 152, 180, 208, 236
+colours !byte 1, 7, 13, 3, 15, 10, 5, 14
+ball    !byte $00, $3c, $00, $01, $ff, $80, $03, $ff, $c0
+        !byte $0f, $ff, $f0, $0f, $ff, $f0, $1f, $ff, $f8
+        !byte $1f, $ff, $f8, $3f, $ff, $fc, $3f, $ff, $fc
+        !byte $3f, $ff, $fc, $3f, $ff, $fc, $3f, $ff, $fc
+        !byte $3f, $ff, $fc, $3f, $ff, $fc, $1f, $ff, $f8
+        !byte $1f, $ff, $f8, $0f, $ff, $f0, $0f, $ff, $f0
+        !byte $03, $ff, $c0, $01, $ff, $80, $00, $3c, $00
+        !align 255, 0
+sine
+!for i, 0, 255 {
+        !byte 236 + int(18 * sin(float(i) * 3.14159265 / 128))
+}

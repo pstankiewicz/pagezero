@@ -15,8 +15,9 @@ and `THIRD_PARTY_NOTICES.md`, and rerun the tests in `internal/sid` and
 | --- | --- | --- | --- | --- |
 | libresidfp (reSIDfp) | 1.3.0 (tag `v1.3.0`, 2026-11-13) | GPL-2.0-or-later | https://github.com/libsidplayfp/libresidfp/archive/refs/tags/v1.3.0.tar.gz | `f59718432089240dd05aae0db8de9ee583e4992a3ed83ea9c78c4f296a530112` |
 | miniaudio | 0.11.26 (tag `0.11.26`, 2026-10-31) | public domain (Unlicense) or MIT-0, at your choice | https://github.com/mackron/miniaudio/archive/refs/tags/0.11.26.tar.gz | `838ba55a21c9142adf7b76bdc4351e5cd8b7ae128f46b25ec25f94ae9969c600` |
+| Lucide icons (`lucide-static`) | 1.89.0 (npm) | ISC | https://registry.npmjs.org/lucide-static/-/lucide-static-1.89.0.tgz | `48d3567cd108d28ce6ac71d088d68e5e9aa672eb46443d66c62d736db620b606` |
 
-The tarball is the one GitHub makes for the tag. The `libsidplayfp` player
+The tarball is the one GitHub makes for the tag (for Lucide, the npm package). The `libsidplayfp` player
 (GPL-2.0-or-later) is not vendored: since libsidplayfp 3.0 the reSIDfp engine
 is a separate library, `libresidfp`, and PageZero has its own player.
 
@@ -80,3 +81,13 @@ PageZero needs (WASAPI, Core Audio, PulseAudio, ALSA and the null backend) and
 without the decoders, encoders, engine and node graph. The audio libraries of
 the system are loaded with `dlopen` (Linux) or `LoadLibrary` (Windows) when a
 device is opened, so the binary has no link-time dependency on them.
+
+## Lucide
+
+`third_party/lucide/` holds `LICENSE` and, in `icons/`, only the SVG files of
+the icons PageZero uses, unchanged from the `package/icons/` folder of the
+npm tarball (each keeps its `@license` comment). They are not compiled as
+they are: `go run ./tools/lucide` turns the icons named in
+`tools/lucide/icons.txt` into path data in `internal/ui/icons/lucide.go`. To
+add an icon, name it in `icons.txt` and run `go run ./tools/lucide -from
+<unpacked tarball>/package/icons`.

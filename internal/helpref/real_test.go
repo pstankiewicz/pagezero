@@ -125,6 +125,9 @@ func TestRealToolsAssemblers(t *testing.T) {
 			}
 		}
 		for _, e := range load(opSrc).entries {
+			if IsCMOSPage(e.keys[0]) {
+				continue // written for the 65C02; the real assemblers run without its CPU option here
+			}
 			check("opcode "+e.keys[0], opcodeExample(e, tl.dialect), true)
 		}
 		for _, e := range load(tl.dialect).entries {

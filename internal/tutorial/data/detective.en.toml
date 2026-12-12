@@ -1,0 +1,103 @@
+id = "detective"
+kind = "asm"
+order = 9
+title = "Debugger detective"
+summary = "A small program has a bug. Find it with breakpoints, stepping, a watch, the memory view, the exact write heat map and data marks, fix it, and let PageZero check the byte in the running machine."
+
+[[file]]
+path = "src/main.asm"
+text = """; Debugger detective. This program should copy the 8 bytes of "table"
+; to $C100, so that $C100 holds the first byte of the table: $2A.
+; It does not. Find out why.
+* = $0801
+!byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00
+
+start   ldx #$08
+copy    lda table,x
+        sta $c100,x
+        dex
+        bne copy
+done    jmp done
+
+table   !byte $2a, $11, $22, $33, $44, $55, $66, $77
+"""
+
+[[step]]
+chapter = "1. The crime scene"
+title = "Run the program"
+text = "This tutorial made a program with a bug: src/main.asm should copy the 8 bytes of table to $C100, so that $C100 holds $2A. Run it ({key:run}). Nothing on the screen says whether it worked. You will find out with the debugger."
+[step.goal]
+kind = "run"
+text = "The program was run"
+
+[[step]]
+title = "A breakpoint in the loop"
+text = "Stop the program ({key:stop}). Put a breakpoint on the line lda table,x: click in the gutter next to it, or press {key:breakpoint.toggle} with the caret on it."
+[step.goal]
+kind = "breakpoints"
+text = "A breakpoint is set"
+
+[[step]]
+chapter = "2. Investigation"
+title = "Stop at the breakpoint"
+text = "Start the debugger ({key:debug}). The program runs to the breakpoint and stops there. The dock shows the registers: X is 8 on the first stop."
+[step.goal]
+kind = "breakpoint"
+text = "The program stopped at your breakpoint"
+
+[[step]]
+title = "Step"
+text = "Step over ({key:stepOver}) a few times and watch X in the registers (the ones that changed are highlighted). The loop counts X down. Stop when X reaches 1 and look at the next lines."
+[step.goal]
+kind = "step"
+text = "The debugger stepped"
+
+[[step]]
+title = "The memory view"
+text = "Open the Memory tab of the dock and go to address $C100. Bytes that changed since the last stop are highlighted: you see the table going in one byte at a time. Look at the first byte, at $C100: what is in it?"
+[step.goal]
+kind = "panel"
+match = "memory"
+text = "The Memory tab is shown"
+
+[[step]]
+title = "A watch"
+text = "Open the Watch tab and add two expressions with [+ Watch expression]: b($c100) (the byte at $C100) and x. They are evaluated at every stop and saved with the project. Continue ({key:debug}) a few times: the value at $C100 never changes."
+[step.goal]
+kind = "panel"
+match = "watch"
+text = "The Watch tab is shown"
+
+[[step]]
+title = "The exact write heat map"
+text = """Open the Heat map tab. Click [Exact range: ...] and type $c100-$c108, then switch [Exact writes (watchpoints)] on and let the program run on. This layer counts every single store to the range, none sampled. Hover over the bytes: $C100 has 0 writes and $C108, one byte past the end of the copy, has one. The loop writes the wrong bytes: it never writes the first one and goes one too far.
+
+Switch the layer off afterwards, it slows the emulation."""
+[step.goal]
+kind = "panel"
+match = "heat"
+text = "The Heat map tab is shown"
+
+[[step]]
+title = "Mark the data"
+text = "Open the Disassembly tab. The bytes of table are shown as instructions, which hides what they are. Click the address of table and type data +8: the range is marked as data and shown as .byte lines (saved with the project)."
+[step.goal]
+kind = "panel"
+match = "disasm"
+text = "The Disassembly tab is shown"
+
+[[step]]
+chapter = "3. The fix"
+title = "Fix the bug and prove it"
+text = """The index runs from 8 down to 1: it skips table[0] and reads table[8], past the table. It must run from 7 down to 0. Stop the session ({key:stop}) and change two lines:
+
+start   ldx #$07
+        ...
+        bpl copy
+
+(LDX #$07 instead of #$08, and BPL instead of BNE, so that X = 0 is copied too.) Remove the breakpoint if you like, then run ({key:run}). PageZero reads $C100 from the running VICE and waits for $2A."""
+[step.goal]
+kind = "mem"
+addr = 49408
+value = 42
+text = "Memory $C100 holds $2A in the running machine"

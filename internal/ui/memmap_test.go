@@ -86,6 +86,7 @@ func TestMemmapDragRefusals(t *testing.T) {
 
 func TestMemmapPanelHoverAndDrag(t *testing.T) {
 	h := mmRig(t, mmSrc)
+	h.s.setGuide(false, false) // the hint toast floats over the panel's right end
 	h.s.mm.visible = true
 	h.frame()
 	mm := &h.s.mm

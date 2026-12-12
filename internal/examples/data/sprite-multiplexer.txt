@@ -1,0 +1,198 @@
+=== pagezero.toml
+name = "sprite-multiplexer"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# Sprite multiplexer
+
+16 sprites on screen with 8 hardware sprites.
+
+What it teaches:
+- a sprite is free as soon as the beam has drawn it
+- one raster interrupt per band of sprites, each placing the 8 sprites
+- an interrupt line before the band starts, and enough space between
+  the bands (a sprite is 21 lines high)
+- one routine (`place`) called with its arguments in zero page
+
+Things to try:
+- add a third band: another interrupt, `BAND3_Y` and a new line
+- give every ball its own Y (this is where real multiplexers need a sort by
+  Y; this example avoids it by keeping the bands in rows)
+- move the interrupt lines and watch what happens when the bands come
+  closer than 21 lines
+=== src/main.asm
+; Sprite multiplexer (the simple kind)
+;
+; The VIC-II has eight sprites. Once the beam has drawn a sprite it is free,
+; so a raster interrupt can move it further down the screen and use it a
+; second time. Two interrupts, one for each band of sprites, show 16 balls
+; with 8 sprites. The balls of the two bands wobble against each other.
+;
+; Rules of thumb: change a sprite only after the beam has left it, and
+; leave enough lines between the bands (a sprite is 21 lines high).
+;
+; Built-in assembler, ACME syntax.
+
+SPRITE_DATA = $0340
+SPRITE_PTR  = $07f8     ; the eight sprite pointers: $07f8-$07ff
+SPR_X       = $d000     ; X of sprite n is $d000 + 2n, Y is $d001 + 2n
+SPR_Y       = $d001
+SPR_XMSB    = $d010
+SPR_ENABLE  = $d015
+SPR_COLOUR  = $d027     ; colour of sprite n is $d027 + n
+VIC_D011    = $d011
+VIC_RASTER  = $d012
+VIC_IRQ     = $d019
+VIC_IRQMASK = $d01a
+CIA1_ICR    = $dc0d
+CIA2_ICR    = $dd0d
+IRQ_VECTOR  = $0314
+KERNAL_EXIT = $ea81
+
+BAND1_Y     = 80        ; where the first band of balls is drawn
+BAND2_Y     = 160       ; the second band
+LINE1       = 30        ; the interrupt that sets up band 1 (before line 80)
+LINE2       = 110       ; the interrupt for band 2 (after band 1 is drawn)
+
+by      = $fb           ; arguments of "place": Y, X offset, colour offset
+bo      = $fc
+bc      = $fd
+phase   = $fe
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda #$7f
+        sta CIA1_ICR
+        sta CIA2_ICR
+        lda CIA1_ICR
+        lda CIA2_ICR
+        ldx #62
+copy    lda shape,x
+        sta SPRITE_DATA,x
+        dex
+        bpl copy
+        ldx #7
+pointer lda #SPRITE_DATA / 64
+        sta SPRITE_PTR,x
+        dex
+        bpl pointer
+        lda #$ff
+        sta SPR_ENABLE
+        lda #0
+        sta SPR_XMSB    ; all X positions are below 256
+        sta phase
+        lda #<irq1
+        sta IRQ_VECTOR
+        lda #>irq1
+        sta IRQ_VECTOR+1
+        lda #$1b
+        sta VIC_D011
+        lda #LINE1
+        sta VIC_RASTER
+        lda #$01
+        sta VIC_IRQMASK
+        lda #$ff
+        sta VIC_IRQ
+        cli
+main    jmp main
+
+; Interrupt 1: above the first band. Start the wobble and place band 1.
+irq1    lda #$ff
+        sta VIC_IRQ
+        inc phase
+        lda phase
+        and #$1f
+        tax
+        lda wobble,x
+        sta bo
+        lda #BAND1_Y
+        sta by
+        lda #0
+        sta bc          ; colours 0-7
+        jsr place
+        lda #<irq2
+        sta IRQ_VECTOR
+        lda #>irq2
+        sta IRQ_VECTOR+1
+        lda #LINE2
+        sta VIC_RASTER
+        jmp KERNAL_EXIT
+
+; Interrupt 2: band 1 is drawn. Use the same sprites again further down.
+irq2    lda #$ff
+        sta VIC_IRQ
+        lda phase
+        clc
+        adc #16         ; half a turn on: the other way
+        and #$1f
+        tax
+        lda wobble,x
+        sta bo
+        lda #BAND2_Y
+        sta by
+        lda #8
+        sta bc          ; colours 8-15
+        jsr place
+        lda #<irq1
+        sta IRQ_VECTOR
+        lda #>irq1
+        sta IRQ_VECTOR+1
+        lda #LINE1
+        sta VIC_RASTER
+        jmp KERNAL_EXIT
+
+; Put the eight sprites in a row: X from xbase plus the offset in bo, Y in
+; by, colour = sprite number plus bc.
+place   ldx #7
+next    txa
+        asl
+        tay             ; Y = 2 * sprite number: the offset of its X and Y
+        lda xbase,x
+        clc
+        adc bo
+        sta SPR_X,y
+        lda by
+        sta SPR_Y,y
+        txa
+        clc
+        adc bc
+        and #$0f
+        sta SPR_COLOUR,x
+        dex
+        bpl next
+        rts
+
+xbase   !byte 30, 58, 86, 114, 142, 170, 198, 226
+wobble  !byte $0c, $0e, $10, $12, $14, $15, $17, $17, $18, $17, $17, $15, $14, $12, $10, $0e
+        !byte $0c, $09, $07, $05, $03, $02, $00, $00, $00, $00, $00, $02, $03, $05, $07, $09
+
+; A ball: 24 by 21 pixels.
+shape
+        !byte $00, $3c, $00
+        !byte $01, $ff, $80
+        !byte $07, $ff, $e0
+        !byte $0f, $ff, $f0
+        !byte $1c, $1f, $f8
+        !byte $3c, $1f, $fc
+        !byte $7c, $1f, $fe
+        !byte $7c, $1f, $fe
+        !byte $7c, $1f, $fe
+        !byte $7f, $ff, $fe
+        !byte $ff, $ff, $ff
+        !byte $7f, $ff, $fe
+        !byte $7f, $ff, $fe
+        !byte $7f, $ff, $fe
+        !byte $7f, $ff, $fe
+        !byte $3f, $ff, $fc
+        !byte $1f, $ff, $f8
+        !byte $0f, $ff, $f0
+        !byte $07, $ff, $e0
+        !byte $01, $ff, $80
+        !byte $00, $3c, $00

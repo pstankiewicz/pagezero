@@ -8,8 +8,13 @@ import (
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/lang/comal"
+	"pagezero/internal/lang/forth"
+	"pagezero/internal/lang/logo"
 	"pagezero/internal/lang/mcassist"
+	"pagezero/internal/lang/pascal"
 	"pagezero/internal/langedit"
+	"pagezero/internal/m6502"
 	"pagezero/internal/project"
 )
 
@@ -27,6 +32,14 @@ func mcKind(od *openDoc) string {
 		return "asm"
 	case "c":
 		return "c"
+	case "forth":
+		return "forth"
+	case "logo":
+		return "logo"
+	case "comal":
+		return "comal"
+	case "pascal":
+		return "pascal"
 	}
 	return ""
 }
@@ -41,6 +54,18 @@ func (s *state) mcCheck(od *openDoc, kind string, src []byte) []basic.Finding {
 func mcRun(kind string, p *project.Project, path string, src []byte, fs pzbuild.Files, scope *pzbuild.MachineScope) []basic.Finding {
 	if kind == "c" {
 		return mcassist.C(src)
+	}
+	if kind == "forth" {
+		return forth.Check(src)
+	}
+	if kind == "logo" {
+		return logo.Check(src)
+	}
+	if kind == "comal" {
+		return comal.Check(src)
+	}
+	if kind == "pascal" {
+		return pascal.Check(src)
 	}
 	return mcassist.Asm(src, asmOptionsFor(p, path, src, fs, scope))
 }
@@ -62,10 +87,13 @@ func asmOptionsFor(p *project.Project, path string, src []byte, fs pzbuild.Files
 		}
 		return opt
 	}
+	cpu, _ := m6502.ParseCPU(pzbuild.MachineCPU(p)) // the 65C02 of an X16 project
 	if opt, ok := scope.AsmOptions(p, path, src, fs); ok {
+		opt.NotC64 = !p.IsC64()
+		opt.CPU = cpu
 		return opt
 	}
-	opt := mcassist.AsmOptions{Dialect: mcassist.Detect(src)}
+	opt := mcassist.AsmOptions{Dialect: mcassist.Detect(src), NotC64: !p.IsC64(), CPU: cpu}
 	for i := range p.Targets {
 		if d := mcassist.DialectOf(p.Targets[i].Assembler); d != mcassist.Generic && opt.Dialect == mcassist.Generic {
 			opt.Dialect = d
@@ -120,6 +148,12 @@ var mcGroups = map[string]string{
 // mcGroupTag is the tag of a machine code finding in the Problems panel, ""
 // for a key that is not one of them.
 func (s *state) mcGroupTag(key string) string {
+	if strings.HasPrefix(key, "fth_") {
+		return s.tr.T("fth_group")
+	}
+	if strings.HasPrefix(key, "lgo_") {
+		return s.tr.T("lgo_group")
+	}
 	if strings.HasPrefix(key, "mcrt_") {
 		return s.tr.T("assist_group_run")
 	}
@@ -144,7 +178,7 @@ func (s *state) mcGroupTag(key string) string {
 
 // isMCKey reports a message key of the machine code assistant.
 func isMCKey(key string) bool {
-	return strings.HasPrefix(key, "mc_") || strings.HasPrefix(key, "mcrt_")
+	return strings.HasPrefix(key, "mc_") || strings.HasPrefix(key, "mcrt_") || strings.HasPrefix(key, "fth_")
 }
 
 // explainMachine explains an error of a machine code program: the finding

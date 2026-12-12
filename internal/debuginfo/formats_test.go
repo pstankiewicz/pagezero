@@ -296,6 +296,13 @@ func TestLd65Small(t *testing.T) {
 	if _, ok := in.LineAt(0x900); ok { // exact: no looking back into the code
 		t.Error("900 has a line")
 	}
+	// ld65's segment types: ro is read-only, rw (and bss, zp) the program
+	// writes to (Apply Changes refuses to patch those).
+	for _, sg := range in.Segments() {
+		if want := sg.Name != "CODE"; sg.Writable != want {
+			t.Errorf("segment %s writable %v", sg.Name, sg.Writable)
+		}
+	}
 	wantF := []Function{{"f", 0x810, 0x819, 0}, {"main", 0x819, 0x82C, 0}} // main: no span, the label's size
 	if !reflect.DeepEqual(in.Functions, wantF) {
 		t.Errorf("functions %v", in.Functions)
@@ -549,4 +556,52 @@ func TestSBasicLines(t *testing.T) {
 		t.Errorf("the first source line owns the address, got %d", l.Line)
 	}
 	b2.AddSBasic(nil, nil) // no result: nothing happens
+}
+
+// ACME 0.97 reports the real addresses of a !pseudopc block; the lines are
+// recorded at the block's logical addresses (drive code at $0500), nested
+// plain blocks and comments do not disturb it, and the code after the block
+// is back at real addresses.
+func TestACMEReportPseudoPC(t *testing.T) {
+	text := "; ******** Source: main.asm\n" +
+		"     1                                  * = $0801\n" +
+		"     2  0801 ea                         nop\n" +
+		"     3                          !pseudopc $0500 { ; to the drive }\n" +
+		"\n" +
+		"; ******** Source: drive.asm\n" +
+		"     1  0802 a900               dl      lda #0\n" +
+		"     2                          !if 1 {\n" +
+		"     3  0804 e8                         inx\n" +
+		"     4                          }\n" +
+		"     5  0805 4c0005                     jmp dl\n" +
+		"\n" +
+		"; ******** Source: main.asm\n" +
+		"     5                          }\n" +
+		"     6  0808 60                         rts\n" +
+		"     7                          !pseudopc base {\n" +
+		"     8  0809 60                         rts\n" +
+		"     9                          }\n"
+	in := parse(t, proj(), ACMEReport, text)
+	want := "0500-0502 drive.asm:1\n0502-0503 drive.asm:3\n0503-0506 drive.asm:5\n0801-0802 main.asm:2\n0808-0809 main.asm:6\n0809-080A main.asm:8\n"
+	if got := dump(in); got != want {
+		t.Errorf("got\n%swant\n%s", got, want)
+	}
+}
+
+// With a .logical block 64tass adds a PC column (empty outside the block);
+// the lines inside are recorded at their logical addresses (64tass 1.60).
+func TestTass64ListingLogical(t *testing.T) {
+	text := "; 64tass Turbo Assembler Macro V1.60.3243 listing file\n" +
+		";Line\t;Offset\t;PC\t;Hex\t\t;Monitor\t;Source\n" +
+		":1\t;******  Processing input file: t.asm\n" +
+		"2\t.0801\t\tea\t\tnop\t\t        nop\n" +
+		"4\t.0802\t0500\ta9 00\t\tlda #$00\tdl      lda #0\n" +
+		"5\t.0804\t0502\te8\t\tinx\t\t        inx\n" +
+		"6\t.0805\t0503\t4c 00 05\tjmp $0500\t        jmp dl\n" +
+		"8\t.0808\t\t60\t\trts\t\t        rts\n"
+	in := parse(t, proj(), Tass64Listing, text)
+	want := "0500-0502 t.asm:4\n0502-0503 t.asm:5\n0503-0506 t.asm:6\n0801-0802 t.asm:2\n0808-0809 t.asm:8\n"
+	if got := dump(in); got != want {
+		t.Errorf("got\n%swant\n%s", got, want)
+	}
 }

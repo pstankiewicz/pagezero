@@ -6,6 +6,7 @@ import (
 
 	"pagezero/internal/helpref"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/lang/sbasic"
 	"pagezero/internal/m6502"
 	"pagezero/internal/toolchain"
 )
@@ -31,7 +32,7 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 	switch od.doc.Lang.ID {
 	case "basic":
 		head := od.doc.Buf.Slice(0, min(od.doc.Buf.Len(), 2000), nil)
-		d := basic.ResolveDialect(head, basic.DialectForPath(od.doc.Path))
+		d := basic.ResolveDialect(head, basic.DialectForMachine(od.doc.Path, s.machineProfile()))
 		l := basic.CrunchDialect(text, d)
 		pc, ok := l.PieceAt(col)
 		if !ok || pc.Kind != basic.PieceKeyword {
@@ -61,6 +62,8 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 			return helpref.Doc{}, false
 		}
 		return helpref.BASIC(lang, basic.Keywords[pc.Value-0x80].Text)
+	case "sbasic":
+		return sbasicHelpAt(lang, string(text), col)
 	case "asm":
 		if originAt(text, col) {
 			return helpref.Directive(lang, s.asmDialect(od), "*=")
@@ -71,14 +74,56 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 			return helpref.Doc{}, false
 		}
 		dial := s.asmDialect(od)
-		if m6502.IsMnemonic(strings.ToLower(w)) {
-			return helpref.Opcode(lang, dial, w, s.opcodeTitle)
+		cpu := s.cpuVariant()
+		if m6502.IsMnemonic(strings.ToLower(w)) || cpu != m6502.NMOS6502 && m6502.IsCMOSMnemonicFold([]byte(w)) ||
+			cpu == m6502.M45GS02 && m6502.Is45GS02MnemonicFold([]byte(w)) {
+			return helpref.OpcodeCPU(cpu, lang, dial, w, s.opcodeTitle)
 		}
 		return helpref.Directive(lang, dial, w)
 	case "c":
 		return helpref.C(lang, refWordAt(text, col, "_#"))
 	case "prog8":
 		return helpref.Prog8Word(lang, refWordAt(text, col, "_.%"))
+	case "forth":
+		return helpref.ForthWord(lang, forthWordAtCol(text, col))
+	case "pascal":
+		return helpref.PascalWord(lang, refWordAt(text, col, "_"))
+	case "comal":
+		return helpref.ComalWord(lang, refWordAt(text, col, "'$"))
+	case "logo":
+		return helpref.LogoWord(lang, refWordAt(text, col, "?."))
+	case "rascal":
+		return helpref.RascalWord(lang, refWordAt(text, col, "_@"))
+	}
+	return helpref.Doc{}, false
+}
+
+// sbasicHelpAt finds the page for the word at col of a structured BASIC
+// line: a word of structured BASIC (two-word forms such as END PROC and
+// SELECT CASE included), else a BASIC V2 keyword.
+func sbasicHelpAt(lang, text string, col int) (helpref.Doc, bool) {
+	toks := sbasic.ScanLine(text)
+	for i, tk := range toks {
+		if col < tk.Col || col > tk.End {
+			continue
+		}
+		switch tk.Kind {
+		case sbasic.TokWord:
+			if i > 0 && (toks[i-1].Text == "end" || toks[i-1].Text == "exit" || toks[i-1].Text == "select") {
+				if doc, ok := helpref.Structured(lang, toks[i-1].Text+" "+tk.Text); ok {
+					return doc, true
+				}
+			}
+			return helpref.Structured(lang, tk.Text)
+		case sbasic.TokKeyword:
+			if i+1 < len(toks) && toks[i+1].Kind == sbasic.TokWord {
+				if doc, ok := helpref.Structured(lang, tk.Text+" "+toks[i+1].Text); ok {
+					return doc, true
+				}
+			}
+			return helpref.BASIC(lang, tk.Text)
+		}
+		return helpref.Doc{}, false
 	}
 	return helpref.Doc{}, false
 }

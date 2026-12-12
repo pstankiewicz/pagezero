@@ -27,12 +27,18 @@ const (
 	IndirectX
 	IndirectY
 	Relative // branches
+	// The 65C02's modes.
+	IndirectZP       // (zp)
+	IndirectAbsX     // JMP (nnnn,X)
+	ZeroPageRelative // BBR0 zp,label
 )
 
 var modeSize = [...]uint8{
 	Implied: 1, Accumulator: 1, Immediate: 2, ZeroPage: 2, ZeroPageX: 2,
 	ZeroPageY: 2, Absolute: 3, AbsoluteX: 3, AbsoluteY: 3, Indirect: 3,
 	IndirectX: 2, IndirectY: 2, Relative: 2,
+	IndirectZP: 2, IndirectAbsX: 3, ZeroPageRelative: 3,
+	IndirectZPZ: 2, StackIndirectY: 2, RelativeWord: 3, ImmediateWord: 3, FlatIndirectZ: 2, FlatIndirect: 2,
 }
 
 var modeSyntax = [...]string{
@@ -40,6 +46,9 @@ var modeSyntax = [...]string{
 	ZeroPageX: "nn,X", ZeroPageY: "nn,Y", Absolute: "nnnn", AbsoluteX: "nnnn,X",
 	AbsoluteY: "nnnn,Y", Indirect: "(nnnn)", IndirectX: "(nn,X)",
 	IndirectY: "(nn),Y", Relative: "label",
+	IndirectZP: "(nn)", IndirectAbsX: "(nnnn,X)", ZeroPageRelative: "nn,label",
+	IndirectZPZ: "(nn),Z", StackIndirectY: "(nn,SP),Y", RelativeWord: "label", ImmediateWord: "#nnnn",
+	FlatIndirectZ: "[nn],Z", FlatIndirect: "[nn]",
 }
 
 // Size is the instruction length in bytes (1 to 3), opcode included.
@@ -110,16 +119,36 @@ type Opcode struct {
 	Flags    Flags // flags the instruction changes
 	Illegal  bool  // undocumented
 	Jam      bool  // halts the CPU (KIL / JAM)
+	// WDC marks the 65C02 instructions of the WDC and Rockwell parts only:
+	// RMB, SMB, BBR, BBS, WAI and STP (Opcodes65C02).
+	WDC bool
+	// Prefix is the prefix of a 45GS02 instruction (PrefixFlat, PrefixQuad,
+	// PrefixQuadFlat; see Prefixed45GS02); Size counts its bytes.
+	Prefix uint8
 }
 
 // CyclesText is the cycles as the gutter shows them: "4", "4+" or "2+".
 func (o Opcode) CyclesText() string {
-	s := string(rune('0' + o.Cycles))
+	s := CyclesString(int(o.Cycles))
 	if o.Extra != ExtraNone {
 		s += "+"
 	}
 	return s
 }
+
+// CyclesString writes a cycle count of 0 to 99 (the 45GS02's quad
+// instructions take up to 14) without allocating for one digit.
+func CyclesString(n int) string {
+	if n >= 0 && n < 10 {
+		return digits[n : n+1]
+	}
+	if n >= 10 && n < 100 {
+		return string([]byte{byte('0' + n/10), byte('0' + n%10)})
+	}
+	return "?"
+}
+
+const digits = "0123456789"
 
 // Opcodes is the matrix, indexed by opcode byte.
 var Opcodes [256]Opcode
@@ -254,6 +283,8 @@ func init() {
 		Opcodes[code] = o
 	}
 	buildDecodeTable()
+	buildCMOS()
+	build45()
 }
 
 // splitSpec splits a matrix entry on single spaces.

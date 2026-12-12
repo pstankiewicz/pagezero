@@ -31,7 +31,7 @@ func TestC64(t *testing.T) {
 	if _, ok := Get("nope"); ok {
 		t.Fatal("unknown machine found")
 	}
-	if ids := IDs(); len(ids) != 2 || ids[0] != "c64" || ids[1] != "vic20" {
+	if ids := IDs(); len(ids) != 6 || ids[0] != "c128" || ids[1] != "c64" || ids[2] != "mega65" || ids[3] != "plus4" || ids[4] != "vic20" || ids[5] != "x16" {
 		t.Fatalf("IDs = %v", ids)
 	}
 	if d := Default(); d.ID != "c64" {
@@ -79,50 +79,89 @@ func TestC64OwnsTheC64Data(t *testing.T) {
 	}
 }
 
-func TestSyntaxProfiles(t *testing.T) {
+// The Plus/4 and the C128 are targets with their own BASIC, memory model,
+// I/O chips and memory map; none of it is the C64's.
+func TestPlus4AndC128Profiles(t *testing.T) {
 	for _, c := range []struct {
 		id, vice, dialect string
 		start, end        uint16
 		line              int
+		reg               uint16 // a register of the machine
+		regName           string
+		screen            uint32
 	}{
-		{"plus4", "xplus4", "basic35", 0x1001, 0xFD00, 88},
-		{"c128", "x128", "basic7", 0x1C01, 0xFF00, 160},
+		{"plus4", "xplus4", "basic35", 0x1001, 0xFD00, 88, 0xFF19, "EXTCOL", 0x0C00},
+		{"c128", "x128", "basic7", 0x1C01, 0xFF00, 160, 0xD500, "CR", 0x0400},
 	} {
-		p, ok := Get(c.id)
+		p, ok := Target(c.id)
 		if !ok {
-			t.Fatalf("%s missing", c.id)
+			t.Fatalf("%s is no target", c.id)
 		}
-		if p.Runs || p.ViceBinary != c.vice || p.ViceModel != c.id || p.BasicDialect != c.dialect ||
-			p.BasicStart != c.start || p.BasicEnd != c.end || p.ScreenLineChars != c.line {
+		if !p.Runs || p.IsC64() || p.ViceBinary != c.vice || p.ViceModel != c.id || p.BasicDialect != c.dialect ||
+			p.BasicStart != c.start || p.BasicEnd != c.end || p.ScreenLineChars != c.line || p.Memory.ScreenDefault != c.screen {
 			t.Errorf("bad %s profile: %+v", c.id, p)
 		}
-		if _, ok := Target(c.id); ok {
-			t.Errorf("%s is a target", c.id)
+		if p2, ok := TargetFor(c.id, ""); !ok || p2.ID != c.id {
+			t.Errorf("TargetFor %s", c.id)
 		}
-		// A syntax profile models no memory, I/O, memory map or graphics.
-		if len(p.IO) != 0 || p.Describe != nil || len(p.GfxModes) != 0 || p.Memory.Size != 0 {
-			t.Errorf("%s models more than its BASIC", c.id)
+		if _, ok := TargetFor(c.id, "8k"); ok {
+			t.Errorf("%s takes an expansion", c.id)
 		}
-		if n, d := p.DescribeAddr(0xD020); n != "" || d != "" {
-			t.Errorf("%s describes $D020", c.id)
+		if _, r := p.IOAt(c.reg); r == nil || r.Name != c.regName {
+			t.Errorf("%s: register at $%04X = %+v", c.id, c.reg, r)
 		}
-		if ch, _ := p.IOAt(0xD020); ch != nil {
-			t.Errorf("%s has a chip at $D020", c.id)
+		if n, _ := p.DescribeAddr(c.reg); n != c.regName {
+			t.Errorf("%s describes $%04X as %q", c.id, c.reg, n)
+		}
+		if n, _ := p.DescribeAddr(0xFFD2); n != "CHROUT" {
+			t.Errorf("%s:  is %q", c.id, n)
+		}
+		// No graphics modes of the C64's VIC-II in the Graphics tab, no
+		// processor port banking in the memory map.
+		if len(p.GfxModes) != 0 || p.Memory.PortMask != 0 || p.Memory.Size != 0x10000 {
+			t.Errorf("%s: modes %v port mask %d", c.id, p.GfxModes, p.Memory.PortMask)
 		}
 		if got := p.NextGfxMode(memgfx.Sprites); got != memgfx.Sprites {
 			t.Errorf("%s cycles a graphics mode", c.id)
 		}
 	}
+	// The Plus/4 has no VIC-II:  is in its KERNAL ROM's character set.
+	if ch, _ := Plus4.IOAt(0xD020); ch != nil {
+		t.Errorf("plus4 has a chip at : %s", ch.Name)
+	}
+	if n, _ := Plus4.DescribeAddr(0xD020); n != "character ROM" {
+		t.Errorf("plus4  = %q", n)
+	}
+	// The C128's VIC-IIe has the VIC-II's registers and two more; its SID
+	// stops repeating at , where the MMU begins.
+	if ch, r := C128.IOAt(0xD020); ch == nil || r.Name != "EXTCOL" {
+		t.Error("c128 ")
+	}
+	if _, r := C128.IOAt(0xD030); r == nil || r.Name != "CLKRATE" {
+		t.Error("c128 ")
+	}
+	if ch, _ := C128.IOAt(0xD500); ch == nil || ch.Name != "MMU" {
+		t.Error("c128  is not the MMU")
+	}
+	if _, r := C128.IOAt(0xD601); r == nil || r.Name != "VDCDAT" {
+		t.Error("c128 ")
+	}
+	if _, r := C128.IOAt(0xFF00); r == nil || r.Name != "CR" {
+		t.Error("c128 ")
+	}
+	if len(C128.ViceArgs) != 1 || C128.ViceArgs[0] != "+go64" || len(Plus4.ViceArgs) != 0 {
+		t.Errorf("vice args %v %v", C128.ViceArgs, Plus4.ViceArgs)
+	}
 	if p, ok := Target("c64"); !ok || p.ID != "c64" {
 		t.Fatal("c64 is no target")
 	}
-	if all := All(); len(all) != 4 || all[0].ID != "c128" || all[1].ID != "c64" || all[2].ID != "plus4" || all[3].ID != "vic20" {
+	if all := All(); len(all) != 6 || all[0].ID != "c128" || all[1].ID != "c64" || all[2].ID != "mega65" || all[3].ID != "plus4" || all[4].ID != "vic20" || all[5].ID != "x16" {
 		t.Fatalf("All = %v", all)
 	}
 }
 
 func TestForBasicStart(t *testing.T) {
-	for addr, want := range map[uint16]string{0x1001: "plus4", 0x1C01: "c128", 0x4001: "c128", 0x0801: "", 0x2001: "", 0: ""} {
+	for addr, want := range map[uint16]string{0x1001: "plus4", 0x1C01: "c128", 0x4001: "c128", 0x0801: "", 0x2001: "mega65", 0: ""} {
 		p, ok := ForBasicStart(addr)
 		if ok != (want != "") || p.ID != want {
 			t.Errorf("ForBasicStart($%04X) = %q %v, want %q", addr, p.ID, ok, want)

@@ -1,15 +1,18 @@
 package ui
 
 import (
+	"fmt"
 	"image"
 	"strings"
 
 	"pagezero/internal/addrref"
 	"pagezero/internal/cheaders"
 	"pagezero/internal/editor/view"
+	"pagezero/internal/encyclopedia"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/langedit"
+	"pagezero/internal/m6502"
 	"pagezero/internal/memdoc"
 )
 
@@ -43,6 +46,12 @@ func memLang(od *openDoc) string {
 
 // memSet is the documentation of the project's machine.
 func (s *state) memSet() *memdoc.Set {
+	if d := s.ctl.Debug(); d != nil && d.TargetUnit() != 0 {
+		// The debugger shows a drive: addresses are the 1541's.
+		if set, ok := memdoc.For(memdoc.Drive1541ID); ok {
+			return set
+		}
+	}
 	set, ok := memdoc.For(s.machineProfile().ID)
 	if !ok {
 		return memdoc.Default()
@@ -59,12 +68,13 @@ func (s *state) memScan(od *openDoc) (*addrref.Doc, *basic.Dialect) {
 	var dia *basic.Dialect
 	if lang == addrref.LangBasic {
 		head := od.doc.Buf.Slice(0, min(od.doc.Buf.Len(), 2000), nil)
-		dia = basic.ResolveDialect(head, basic.DialectForPath(od.doc.Path))
+		dia = basic.ResolveDialect(head, basic.DialectForMachine(od.doc.Path, s.machineProfile()))
 	}
 	if od.memDoc != nil && od.memDoc.Version() == od.doc.Buf.Version() && od.memLang == lang {
 		return od.memDoc, dia
 	}
-	od.memDoc, od.memLang = addrref.Scan(lang, dia, od.doc.Buf), lang
+	prof := s.machineProfile()
+	od.memDoc, od.memLang = addrref.ScanFor(lang, dia, &prof, od.doc.Buf), lang
 	return od.memDoc, dia
 }
 
@@ -128,12 +138,11 @@ func (s *state) memRefs(od *openDoc, off int) []addrref.Ref {
 	if doc == nil {
 		return nil
 	}
-	if dia.IsMachine() {
-		// BASIC 3.5 and 7.0 address the memory of a Plus/4 or a C128, which
-		// the project machine's documentation does not describe.
-		if _, ok := memdoc.For(dia.Machine().ID); !ok {
-			return nil
-		}
+	if dia.IsMachine() && dia.Machine().ID != s.machineProfile().ID {
+		// BASIC 3.5 and 7.0 address the memory of a Plus/4 or a C128; in a
+		// project for another machine the documentation at hand is not
+		// theirs.
+		return nil
 	}
 	return doc.Resolve(od.doc.Buf, off, s.memEnv(), dia)
 }
@@ -308,6 +317,10 @@ func (s *state) showMemRef(od *openDoc, r addrref.Ref) {
 		title = s.tr.TF("mem_menu_cell", map[string]any{"What": s.memWhat(r)})
 	}
 	s.showHelp(title, s.memMarkdown(od, r, false))
+	if r.Known {
+		s.help.cell = r.Addr + 1
+		s.encRelated(encyclopedia.RelatedToAddress(r.Addr), fmt.Sprintf("$%04x", r.Addr))
+	}
 }
 
 // helpSymbol is F1: the memory cell at the caret in the help panel; failing
@@ -328,6 +341,11 @@ func (s *state) helpSymbol() {
 	}
 	if d, ok := s.helpRefAt(od, off); ok {
 		s.showDoc(d)
+		if od.doc.Lang.ID == "asm" {
+			if m := strings.ToLower(d.Title); m6502.IsMnemonic(m) {
+				s.encRelated(encyclopedia.RelatedToMnemonic(m), m)
+			}
+		}
 		return
 	}
 	if p := s.langProvider(od); p != nil {

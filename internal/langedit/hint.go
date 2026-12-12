@@ -38,7 +38,7 @@ func (p *basicProv) Hint(t Text, line int) string {
 		b = b[:n-1]
 	}
 	if p.sbas {
-		return p.hintSBasic(t, b)
+		return p.hintSBasic(t, line, b)
 	}
 	d := p.dialectOf(t)
 	l := basic.CrunchDialect(b, d)
@@ -139,7 +139,7 @@ func (p *basicProv) pokeHint(b []byte, ps []basic.Piece, i int) string {
 // hintSBasic shows the BASIC names the compiler gave the long names of a
 // structured line. It uses the result of the last compile and compiles again
 // (at most every sbasicHintRefresh) when the text changed.
-func (p *basicProv) hintSBasic(t Text, b []byte) string {
+func (p *basicProv) hintSBasic(t Text, line int, b []byte) string {
 	if t.Len() > MaxLiveChars/4 {
 		return ""
 	}
@@ -162,6 +162,9 @@ func (p *basicProv) hintSBasic(t Text, b []byte) string {
 			stem, suffix = stem[:n-1], stem[n-1:]
 		}
 		key := strings.ToLower(stem)
+		if owner := sbasLocalOwner(p.res, line+1, tk.Text); owner != "" {
+			key = owner + "." + key // a parameter or local has its own name
+		}
 		short, ok := p.res.Names[key]
 		if !ok || short == key || seen[key] {
 			continue

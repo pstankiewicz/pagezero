@@ -9,6 +9,7 @@ require (
 	github.com/nicksnyder/go-i18n/v2 v2.7.0
 	github.com/yuin/gopher-lua v1.1.1
 	golang.org/x/image v0.26.0
+	golang.org/x/sys v0.39.0
 	golang.org/x/text v0.44.0
 )
 
@@ -20,7 +21,6 @@ require (
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	golang.org/x/exp/shiny v0.0.0-20250408133849-7e4ce0ab07d0 // indirect
 	golang.org/x/net v0.48.0 // indirect
-	golang.org/x/sys v0.39.0 // indirect
 )
 
 // Gio with a fix for drag and drop on wlroots compositors, see third_party/gioui.org/PAGEZERO.md.

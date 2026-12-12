@@ -1,0 +1,280 @@
+# Commodore 128 (C128 mode): RAM of bank 0, $0000-$FFFF (layer ram). Generated
+# once, then edited by hand. Zero page cells and vectors were checked against
+# the KERNAL of VICE (318020-05) and a running x128.
+
+@ ram 0000 D8502 var
+en Data direction register of the 8502's built-in port at $01: a 1 bit makes that line an output.
+pl Rejestr kierunku wbudowanego portu procesora 8502 pod $01: bit 1 ustawia daną linię jako wyjście.
+
+@ ram 0001 R8502 var
+en The 8502's port: the cassette lines (bits 3-5) and the CAPS LOCK key (bit 6, 0 = down). Bits 0-2 bank the memory only in C64 mode; in C128 mode the MMU does that ($D500, $FF00).
+pl Port procesora 8502: linie magnetofonu (bity 3-5) i klawisz CAPS LOCK (bit 6, 0 = wciśnięty). Bity 0-2 przełączają pamięć tylko w trybie C64; w trybie C128 robi to MMU ($D500, $FF00).
+
+@ ram 0002 BANK var
+en JSRFAR and JMPFAR: the bank (0-15) of the routine to call.
+pl JSRFAR i JMPFAR: bank (0-15) wywoływanej procedury.
+
+@ ram 0003 PC_HI var
+en JSRFAR and JMPFAR: the address of the routine, high byte.
+pl JSRFAR i JMPFAR: adres procedury, starszy bajt.
+
+@ ram 0004 PC_LO var
+en JSRFAR and JMPFAR: the address of the routine, low byte.
+pl JSRFAR i JMPFAR: adres procedury, młodszy bajt.
+
+@ ram 0005 S_REG var
+en JSRFAR and JMPFAR: the status register passed in and out.
+pl JSRFAR i JMPFAR: rejestr stanu przekazywany i zwracany.
+
+@ ram 0006 A_REG var
+en JSRFAR and JMPFAR: the accumulator passed in and out.
+pl JSRFAR i JMPFAR: akumulator przekazywany i zwracany.
+
+@ ram 0007 X_REG var
+en JSRFAR and JMPFAR: the X register passed in and out.
+pl JSRFAR i JMPFAR: rejestr X przekazywany i zwracany.
+
+@ ram 0008 Y_REG var
+en JSRFAR and JMPFAR: the Y register passed in and out.
+pl JSRFAR i JMPFAR: rejestr Y przekazywany i zwracany.
+
+@ ram 0009 STKPTR var
+en JSRFAR and JMPFAR: the stack pointer after the call.
+pl JSRFAR i JMPFAR: wskaźnik stosu po wywołaniu.
+
+@ ram 000A-002C - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 002D-002E TXTTAB ptr
+en Pointer to the start of the BASIC program text in bank 0: $1C01 after a reset, $4001 after GRAPHIC reserved the bitmap.
+pl Wskaźnik początku tekstu programu w BASIC-u w banku 0: $1C01 po resecie, $4001 po zarezerwowaniu bitmapy przez GRAPHIC.
+
+@ ram 002F-0030 VARTAB ptr
+en Pointer to the start of the simple variables, in bank 1 ($0400 after NEW).
+pl Wskaźnik początku zmiennych prostych, w banku 1 ($0400 po NEW).
+
+@ ram 0031-0032 ARYTAB ptr
+en Pointer to the start of the arrays (bank 1).
+pl Wskaźnik początku tablic (bank 1).
+
+@ ram 0033-0034 STREND ptr
+en Pointer to the end of the arrays (bank 1).
+pl Wskaźnik końca tablic (bank 1).
+
+@ ram 0035-0036 FRETOP ptr
+en Pointer to the bottom of string storage (bank 1); strings grow down from $FF00.
+pl Wskaźnik dołu obszaru łańcuchów (bank 1); łańcuchy rosną w dół od $FF00.
+
+@ ram 0037-0038 - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 0039-003A MAX_MEM_1 ptr
+en Pointer to the top of BASIC memory in bank 1: $FF00.
+pl Wskaźnik końca pamięci BASIC-a w banku 1: $FF00.
+
+@ ram 003B-008F - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 0090 STATUS var
+en KERNAL I/O status word, the ST of BASIC.
+pl Słowo stanu we/wy KERNAL-a, czyli ST w BASIC-u.
+
+@ ram 0091 STKEY var
+en STOP key flag, set by the keyboard scan.
+pl Znacznik klawisza STOP, ustawiany przez skanowanie klawiatury.
+
+@ ram 0092-009F - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 00A0-00A2 TIME var
+en Jiffy clock, the TI of BASIC: three bytes, high byte first ($A2 is the low byte), counted up by the IRQ.
+pl Zegar systemowy, czyli TI w BASIC-u: trzy bajty, najpierw starszy ($A2 to najmłodszy), zwiększany przez IRQ.
+
+@ ram 00A3-00B6 - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 00B7 FNLEN var
+en Length of the current file name (SETNAM).
+pl Długość bieżącej nazwy pliku (SETNAM).
+
+@ ram 00B8 LA var
+en Current logical file number (SETLFS).
+pl Bieżący numer pliku logicznego (SETLFS).
+
+@ ram 00B9 SA var
+en Current secondary address (SETLFS).
+pl Bieżący adres wtórny (SETLFS).
+
+@ ram 00BA FA var
+en Current device number (SETLFS): 8 is the first disk drive.
+pl Bieżący numer urządzenia (SETLFS): 8 to pierwsza stacja dysków.
+
+@ ram 00BB-00BC FNADR ptr
+en Pointer to the current file name (SETNAM); its bank is FNBANK ($C7).
+pl Wskaźnik bieżącej nazwy pliku (SETNAM); jej bank to FNBANK ($C7).
+
+@ ram 00BD-00C5 - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 00C6 BA var
+en Bank of LOAD, SAVE and VERIFY, set by SETBNK.
+pl Bank dla LOAD, SAVE i VERIFY, ustawiany przez SETBNK.
+
+@ ram 00C7 FNBANK var
+en Bank of the file name, set by SETBNK.
+pl Bank nazwy pliku, ustawiany przez SETBNK.
+
+@ ram 00C8-00CF - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 00D0 NDX var
+en Number of keys waiting in the keyboard queue at $034A.
+pl Liczba klawiszy czekających w kolejce klawiatury pod $034A.
+
+@ ram 00D1-00D6 - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 00D7 MODE var
+en Active screen of the editor: $00 the 40-column VIC-IIe screen, $80 the 80-column VDC screen. ESC X and SWAPPER switch it.
+pl Aktywny ekran edytora: $00 ekran 40-kolumnowy VIC-IIe, $80 ekran 80-kolumnowy VDC. Przełączają go ESC X i SWAPPER.
+
+@ ram 00D8-00FF - var
+en Screen editor work area of the active screen (cursor, window, colours); PageZero has no documentation of each byte here yet.
+pl Obszar roboczy edytora ekranowego aktywnego ekranu (kursor, okno, kolory); PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 0100-01FF STACK stack
+en The CPU stack: return addresses of JSR and interrupts, and what PHA pushes. It grows down from $01FF. The MMU can move it (P1L, P1H).
+pl Stos procesora: adresy powrotu JSR i przerwań oraz to, co odkłada PHA. Rośnie w dół od $01FF. MMU może go przenieść (P1L, P1H).
+
+@ ram 0200-0313 - sys
+en System area: the BASIC input buffer, routines copied to RAM for calls across banks (JSRFAR at $02CD) and KERNAL work bytes.
+pl Obszar systemowy: bufor wejściowy BASIC-a, procedury skopiowane do RAM-u do wywołań między bankami (JSRFAR pod $02CD) i bajty robocze KERNAL-a.
+
+@ ram 0314-0315 CINV vec
+en Vector of the IRQ handler.
+pl Wektor obsługi IRQ.
+
+@ ram 0316-0317 CBINV vec
+en Vector of the BRK handler (the monitor by default).
+pl Wektor obsługi BRK (domyślnie monitor).
+
+@ ram 0318-0319 NMINV vec
+en Vector of the NMI handler.
+pl Wektor obsługi NMI.
+
+@ ram 031A-031B IOPEN vec
+en Vector of the KERNAL routine OPEN.
+pl Wektor procedury OPEN KERNAL-a.
+
+@ ram 031C-031D ICLOSE vec
+en Vector of the KERNAL routine CLOSE.
+pl Wektor procedury CLOSE KERNAL-a.
+
+@ ram 031E-031F ICHKIN vec
+en Vector of the KERNAL routine CHKIN.
+pl Wektor procedury CHKIN KERNAL-a.
+
+@ ram 0320-0321 ICKOUT vec
+en Vector of the KERNAL routine CHKOUT.
+pl Wektor procedury CHKOUT KERNAL-a.
+
+@ ram 0322-0323 ICLRCH vec
+en Vector of the KERNAL routine CLRCHN.
+pl Wektor procedury CLRCHN KERNAL-a.
+
+@ ram 0324-0325 IBASIN vec
+en Vector of the KERNAL routine CHRIN.
+pl Wektor procedury CHRIN KERNAL-a.
+
+@ ram 0326-0327 IBSOUT vec
+en Vector of the KERNAL routine CHROUT.
+pl Wektor procedury CHROUT KERNAL-a.
+
+@ ram 0328-0329 ISTOP vec
+en Vector of the KERNAL routine STOP.
+pl Wektor procedury STOP KERNAL-a.
+
+@ ram 032A-032B IGETIN vec
+en Vector of the KERNAL routine GETIN.
+pl Wektor procedury GETIN KERNAL-a.
+
+@ ram 032C-032D ICLALL vec
+en Vector of the KERNAL routine CLALL.
+pl Wektor procedury CLALL KERNAL-a.
+
+@ ram 032E-0349 - sys
+en System area: more vectors and KERNAL work bytes.
+pl Obszar systemowy: kolejne wektory i bajty robocze KERNAL-a.
+
+@ ram 034A-0353 KEYD buf
+en Keyboard queue: up to 10 keys typed but not yet read; NDX ($D0) counts them.
+pl Kolejka klawiatury: do 10 wciśniętych, jeszcze nieodczytanych klawiszy; liczy je NDX ($D0).
+
+@ ram 0354-03FF - sys
+en System area: screen editor and BASIC work bytes.
+pl Obszar systemowy: bajty robocze edytora ekranowego i BASIC-a.
+
+@ ram 0400-07E7 VICSCN screen
+en Screen memory of the 40-column VIC-IIe screen: 1000 screen codes, 40 x 25. Its colours are in the colour RAM at $D800.
+pl Pamięć ekranu 40-kolumnowego VIC-IIe: 1000 kodów ekranowych, 40 x 25. Kolory są w pamięci kolorów pod $D800.
+
+@ ram 07E8-07F7 - unused
+en Unused tail of the screen memory.
+pl Nieużywana końcówka pamięci ekranu.
+
+@ ram 07F8-07FF SPRPTR sprptr
+en Sprite pointers of the 40-column screen: the data block of each of the 8 sprites, in 64-byte steps of the VIC-IIe bank.
+pl Wskaźniki duszków ekranu 40-kolumnowego: blok danych każdego z 8 duszków, w krokach po 64 bajty banku VIC-IIe.
+
+@ ram 0800-09FF - sys
+en BASIC run-time stack: FOR, GOSUB and DO frames.
+pl Stos wykonania BASIC-a: ramki FOR, GOSUB i DO.
+
+@ ram 0A00-0DFF - sys
+en System area: KERNAL and editor variables, the cassette and disk boot buffer, the RS-232 buffers.
+pl Obszar systemowy: zmienne KERNAL-a i edytora, bufor magnetofonu i startu z dysku, bufory RS-232.
+
+@ ram 0E00-0FFF - buf
+en Sprite shapes of BASIC 7.0 (SPRDEF, SPRSAV): 8 sprites of 64 bytes.
+pl Kształty duszków BASIC-a 7.0 (SPRDEF, SPRSAV): 8 duszków po 64 bajty.
+
+@ ram 1000-10FF - buf
+en Function key definitions (KEY).
+pl Definicje klawiszy funkcyjnych (KEY).
+
+@ ram 1100-12FF - sys
+en BASIC 7.0 and DOS work area (graphics, sound, the text top at $1210).
+pl Obszar roboczy BASIC-a 7.0 i DOS (grafika, dźwięk, koniec tekstu pod $1210).
+
+@ ram 1300-1BFF - free
+en Free RAM for machine code (2.25 KiB) that BASIC leaves alone.
+pl Wolny RAM na kod maszynowy (2,25 KiB), którego BASIC nie rusza.
+
+@ ram 1C00 - sys
+en The byte before the BASIC program: it must be 0. With GRAPHIC on, $1C00-$1FFF is the colour of the bitmap.
+pl Bajt przed programem w BASIC-u: musi być 0. Po włączeniu GRAPHIC obszar $1C00-$1FFF to kolory bitmapy.
+
+@ ram 1C01-3FFF - basic
+en BASIC program text in bank 0, from $1C01. GRAPHIC takes $1C00-$3FFF for the bitmap and moves the text to $4001.
+pl Tekst programu w BASIC-u w banku 0, od $1C01. GRAPHIC zajmuje $1C00-$3FFF na bitmapę i przenosi tekst na $4001.
+
+@ ram 4000-FEFF - basic
+en RAM of bank 0 under the ROMs and the I/O: BASIC 7.0 keeps its program text here up to $FF00 and reads it through the MMU. Machine code sees it in a configuration with RAM there (bank 0, or $FF00 = $3F).
+pl RAM banku 0 pod ROM-ami i we/wy: BASIC 7.0 trzyma tu tekst programu aż do $FF00 i czyta go przez MMU. Kod maszynowy widzi go w konfiguracji z RAM-em w tym miejscu (bank 0, czyli $FF00 = $3F).
+
+@ ram FF00-FF04 - unused
+en RAM under the MMU registers: the MMU answers here in every configuration.
+pl RAM pod rejestrami MMU: MMU odpowiada tu w każdej konfiguracji.
+
+@ ram FF05-FFFF - sys
+en RAM under the top of the KERNAL ROM: the C128 keeps copies of the interrupt entry and the hardware vectors here, so interrupts work in every bank.
+pl RAM pod końcem ROM-u KERNAL-a: C128 trzyma tu kopie wejścia przerwań i wektorów sprzętowych, żeby przerwania działały w każdym banku.
+

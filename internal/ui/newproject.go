@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -39,6 +41,16 @@ type newProject struct {
 	create hit
 	cancel hit
 	rows   []*hit
+	// top is how far the template list is scrolled, in pixels; reveal asks
+	// for the chosen row to be scrolled into view; listAr takes the wheel.
+	top    int
+	reveal bool
+	listAr hit
+	// listH and rowH are the list's height and a row's, from the last frame.
+	listH, rowH int
+	// boxR, createR and cancelR are where the dialog and its buttons were
+	// drawn (for tests).
+	boxR, createR, cancelR image.Rectangle
 	// exp is the chosen RAM expansion (an index into the template's
 	// Expansions) of a template for a machine that has them; expBtn
 	// cycles it.
@@ -63,6 +75,7 @@ func (s *state) openNewProject() {
 		np.ed.SingleLine, np.ed.Submit = true, true
 	}
 	np.open, np.focus, np.err = true, true, ""
+	np.reveal, np.top = true, 0
 	np.ed.SetText("")
 	np.parent = np.last
 	if np.parent == "" {
@@ -164,6 +177,16 @@ func (s *state) templateTitle(id string) string {
 		return s.tr.T("template_c_llvm_mos_title")
 	case "prog8":
 		return s.tr.T("template_prog8_title")
+	case "durexforth":
+		return s.tr.T("template_durexforth_title")
+	case "comal-hello":
+		return s.tr.T("template_comal_hello_title")
+	case "pascal-hello":
+		return s.tr.T("template_pascal_hello_title")
+	case "logo":
+		return s.tr.T("template_logo_title")
+	case "rascal":
+		return s.tr.T("template_rascal_title")
 	case "intro":
 		return s.tr.T("template_intro_title")
 	case "cart-8k":
@@ -172,6 +195,22 @@ func (s *state) templateTitle(id string) string {
 		return s.tr.T("template_cart_easyflash_title")
 	case "vic20-asm":
 		return s.tr.T("template_vic20_asm_title")
+	case "plus4-basic":
+		return s.tr.T("template_plus4_basic_title")
+	case "plus4-asm":
+		return s.tr.T("template_plus4_asm_title")
+	case "c128-basic":
+		return s.tr.T("template_c128_basic_title")
+	case "c128-asm":
+		return s.tr.T("template_c128_asm_title")
+	case "x16-basic":
+		return s.tr.T("template_x16_basic_title")
+	case "x16-asm":
+		return s.tr.T("template_x16_asm_title")
+	case "mega65-basic":
+		return s.tr.T("template_mega65_basic_title")
+	case "mega65-asm":
+		return s.tr.T("template_mega65_asm_title")
 	}
 	return id
 }
@@ -196,6 +235,16 @@ func (s *state) templateDesc(id string) string {
 		return s.tr.T("template_c_llvm_mos_desc")
 	case "prog8":
 		return s.tr.T("template_prog8_desc")
+	case "durexforth":
+		return s.tr.T("template_durexforth_desc")
+	case "comal-hello":
+		return s.tr.T("template_comal_hello_desc")
+	case "pascal-hello":
+		return s.tr.T("template_pascal_hello_desc")
+	case "logo":
+		return s.tr.T("template_logo_desc")
+	case "rascal":
+		return s.tr.T("template_rascal_desc")
 	case "intro":
 		return s.tr.T("template_intro_desc")
 	case "cart-8k":
@@ -204,6 +253,22 @@ func (s *state) templateDesc(id string) string {
 		return s.tr.T("template_cart_easyflash_desc")
 	case "vic20-asm":
 		return s.tr.T("template_vic20_asm_desc")
+	case "plus4-basic":
+		return s.tr.T("template_plus4_basic_desc")
+	case "plus4-asm":
+		return s.tr.T("template_plus4_asm_desc")
+	case "c128-basic":
+		return s.tr.T("template_c128_basic_desc")
+	case "c128-asm":
+		return s.tr.T("template_c128_asm_desc")
+	case "x16-basic":
+		return s.tr.T("template_x16_basic_desc")
+	case "x16-asm":
+		return s.tr.T("template_x16_asm_desc")
+	case "mega65-basic":
+		return s.tr.T("template_mega65_basic_desc")
+	case "mega65-asm":
+		return s.tr.T("template_mega65_asm_desc")
 	}
 	return ""
 }
@@ -214,7 +279,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		return
 	}
 	win := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: win}, colScrim)
+	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &np.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 
 	if np.focus {
@@ -223,9 +288,12 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	}
 	// My keys first: the editor would take Up and Down for itself.
 	var fs []event.Filter
-	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameTab} {
+	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameTab, key.NamePageUp, key.NamePageDown} {
 		fs = append(fs, key.Filter{Focus: &np.ed, Name: n})
 	}
+	// Home and End stay with the name; with the shortcut key they move in the list.
+	fs = append(fs, key.Filter{Focus: &np.ed, Name: key.NameHome, Required: key.ModShortcut},
+		key.Filter{Focus: &np.ed, Name: key.NameEnd, Required: key.ModShortcut})
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -240,9 +308,17 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			s.closeNewProject()
 			return
 		case key.NameUpArrow:
-			np.sel = max(np.sel-1, 0)
+			np.sel, np.reveal = max(np.sel-1, 0), true
 		case key.NameDownArrow:
-			np.sel = min(np.sel+1, len(np.list)-1)
+			np.sel, np.reveal = min(np.sel+1, len(np.list)-1), true
+		case key.NamePageUp:
+			np.sel, np.reveal = max(np.sel-np.page(), 0), true
+		case key.NamePageDown:
+			np.sel, np.reveal = min(np.sel+np.page(), len(np.list)-1), true
+		case key.NameHome:
+			np.sel, np.reveal = 0, true
+		case key.NameEnd:
+			np.sel, np.reveal = len(np.list)-1, true
 		case key.NameTab:
 			s.browseNewProject()
 		}
@@ -281,35 +357,91 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	if len(exps) > 0 {
 		expH = fieldH + gap
 	}
-	boxH := expH + pad + titleH + gap + s.textH(gtx, bodySp) + gap/2 + len(np.list)*rowH + gap + descH + gap +
-		fieldH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
-	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/4, 0), (win.X+boxW)/2, max((win.Y-boxH)/4, 0)+boxH)
+	topH := pad + titleH + gap + s.textH(gtx, bodySp) + gap/2
+	bottomH := gap + descH + gap + expH + fieldH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
+	vrows := s.npVisualRows()
+	// The dialog always fits the window; the template list takes what is left.
+	boxH := min(topH+len(vrows)*rowH+bottomH, max(win.Y-2*gtx.Dp(16), topH+bottomH))
+	listH := max(boxH-topH-bottomH, 0)
+	np.listH, np.rowH = listH, rowH
+	boxTop := max((win.Y-boxH)/4, 0)
+	box := image.Rect((win.X-boxW)/2, boxTop, (win.X+boxW)/2, boxTop+boxH)
+	np.boxR = box
 	_ = areaS(gtx, &np.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("newproj_title")))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_title"), titleSp, colText, innerW)
+	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_title"), titleSp, tok().Text, innerW)
 	y += titleH + gap
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_template"), bodySp, colDim, innerW)
+	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_template"), bodySp, tok().TextSecondary, innerW)
 	y += s.textH(gtx, bodySp) + gap/2
 
-	for i, t := range np.list {
-		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
-		for _, pe := range areaS(gtx, np.rows[i], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: s.templateTitle(t.ID), selected: i == np.sel}) {
-			if pe.Kind == pointer.Press {
-				np.sel = i
-				gtx.Execute(op.InvalidateCmd{})
+	// The list: grouped by machine, scrolled inside its own area.
+	total := len(vrows) * rowH
+	np.top = min(max(np.top, 0), max(total-listH, 0))
+	if np.reveal {
+		np.reveal = false
+		for i, vr := range vrows {
+			if vr.idx != np.sel {
+				continue
+			}
+			first := i
+			if i > 0 && vrows[i-1].idx < 0 {
+				first = i - 1 // keep the machine's header with its first row
+			}
+			if first*rowH < np.top {
+				np.top = first * rowH
+			} else if (i+1)*rowH > np.top+listH {
+				np.top = (i+1)*rowH - listH
 			}
 		}
-		if i == np.sel {
-			fill(gtx, r, colSel)
-		}
-		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, colText, innerW)
-		y += rowH
+		np.top = min(max(np.top, 0), max(total-listH, 0))
 	}
-	y += gap
+	listR := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+listH)
+	for _, ev := range area(gtx, &np.listAr, listR, pointer.Scroll, pointer.CursorDefault) {
+		if ev.Kind == pointer.Scroll {
+			d := 0
+			if ev.Scroll.Y > 0 {
+				d = 3 * rowH
+			} else if ev.Scroll.Y < 0 {
+				d = -3 * rowH
+			}
+			np.top = min(max(np.top+d, 0), max(total-listH, 0))
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	func() {
+		defer clip.Rect(listR).Push(gtx.Ops).Pop()
+		for i, vr := range vrows {
+			ry := y + i*rowH - np.top
+			if ry+rowH <= listR.Min.Y || ry >= listR.Max.Y {
+				continue
+			}
+			r := image.Rect(listR.Min.X, ry, listR.Max.X, ry+rowH)
+			if vr.idx < 0 {
+				s.drawText(gtx, image.Pt(x0, ry+s.vcenter(gtx, descSp, rowH)), vr.head, descSp, tok().TextSecondary, innerW)
+				continue
+			}
+			t := np.list[vr.idx]
+			for _, pe := range areaS(gtx, np.rows[vr.idx], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: s.templateTitle(t.ID), selected: vr.idx == np.sel}) {
+				if pe.Kind == pointer.Press {
+					np.sel = vr.idx
+					gtx.Execute(op.InvalidateCmd{})
+				}
+			}
+			if vr.idx == np.sel {
+				fill(gtx, r, tok().Selection)
+			}
+			s.drawText(gtx, image.Pt(x0+gtx.Dp(8), ry+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, tok().Text, innerW-gtx.Dp(8))
+		}
+	}()
+	if total > listH && listH > 0 {
+		th := max(listH*listH/total, gtx.Dp(16))
+		ty := y + (listH-th)*np.top/max(total-listH, 1)
+		fill(gtx, image.Rect(listR.Max.X-gtx.Dp(4), ty, listR.Max.X, ty+th), tok().Border)
+	}
+	y = box.Max.Y - bottomH + gap
 
 	// What the chosen template is, and what it needs to build.
 	if np.sel >= 0 && np.sel < len(np.list) {
@@ -319,7 +451,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			desc += " " + s.tr.TF("newproj_needs", map[string]any{"Tool": t.Needs})
 		}
 		lb := material.Label(s.th, descSp, desc)
-		lb.Color, lb.MaxLines = colDim, 2
+		lb.Color, lb.MaxLines = tok().TextSecondary, 2
 		g := gtx
 		g.Constraints = layout.Constraints{Max: image.Pt(innerW, descH)}
 		func() {
@@ -332,56 +464,42 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	// The RAM expansion: a button that steps through them.
 	if len(exps) > 0 {
 		np.exp = min(max(np.exp, 0), len(exps)-1)
-		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_expansion"), bodySp, colDim, labelW)
+		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_expansion"), bodySp, tok().TextSecondary, labelW)
 		label := s.expansionText(exps[np.exp])
 		er := image.Rect(x0+labelW, y, x0+labelW+s.textW(gtx, label, bodySp)+2*gtx.Dp(14), y+fieldH)
-		for _, pe := range area(gtx, &np.expBtn, er, pointer.Press, pointer.CursorPointer) {
-			if pe.Kind == pointer.Press {
-				np.exp = (np.exp + 1) % len(exps)
-				gtx.Execute(op.InvalidateCmd{})
-			}
-		}
-		fill(gtx, er, colHover)
-		s.drawText(gtx, image.Pt(er.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, fieldH)), label, bodySp, colText, 0)
+		s.dialogBtn(gtx, &np.expBtn, er, label, bodySp, false, func() { np.exp = (np.exp + 1) % len(exps) })
 		y += expH
 	}
 
 	// The name.
-	s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_name"), bodySp, colDim, labelW)
+	s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_name"), bodySp, tok().TextSecondary, labelW)
 	in := image.Rect(x0+labelW, y, box.Max.X-pad, y+fieldH)
-	fill(gtx, in, colBg)
-	outline(gtx, in, colFocus)
+	fill(gtx, in, tok().Base)
+	outline(gtx, in, tok().Focus)
 	func() {
 		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 		g := gtx
 		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
 		np.ed.SemanticLabel = s.tr.T("newproj_name")
 		m := material.Editor(s.th, &np.ed, "")
-		m.TextSize, m.Color = bodySp, colText
+		m.TextSize, m.Color = bodySp, tok().Text
 		m.Layout(g)
 	}()
 	y += fieldH + gap
 
 	// The folder, and the button that picks it.
-	s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_folder"), bodySp, colDim, labelW)
+	s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_folder"), bodySp, tok().TextSecondary, labelW)
 	bl := s.tr.T("newproj_browse")
 	bw := s.textW(gtx, bl, bodySp) + 2*gtx.Dp(14)
 	br := image.Rect(box.Max.X-pad-bw, y, box.Max.X-pad, y+fieldH)
-	for _, pe := range areaS(gtx, &np.browse, br, pointer.Press, pointer.CursorPointer, btnSem(bl)) {
-		if pe.Kind == pointer.Press {
-			s.browseNewProject()
-			gtx.Execute(op.InvalidateCmd{})
-		}
-	}
-	fill(gtx, br, colHover)
-	s.drawText(gtx, image.Pt(br.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, fieldH)), bl, bodySp, colText, 0)
+	s.dialogBtn(gtx, &np.browse, br, bl, bodySp, false, s.browseNewProject)
 	pr := image.Rect(x0+labelW, y, br.Min.X-gap, y+fieldH)
-	s.drawText(gtx, image.Pt(pr.Min.X, y+s.vcenter(gtx, bodySp, fieldH)), np.parent, bodySp, colText, pr.Dx())
+	s.drawText(gtx, image.Pt(pr.Min.X, y+s.vcenter(gtx, bodySp, fieldH)), np.parent, bodySp, tok().Text, pr.Dx())
 	y += fieldH + gap
 
 	// The mistake, if any.
 	if np.err != "" {
-		s.drawText(gtx, image.Pt(x0, y), np.err, bodySp, colError, innerW)
+		s.drawText(gtx, image.Pt(x0, y), np.err, bodySp, tok().Error, innerW)
 	}
 	y += s.textH(gtx, bodySp) + gap
 
@@ -391,25 +509,55 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	kw := s.textW(gtx, kl, bodySp) + 2*gtx.Dp(14)
 	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
 	kr := image.Rect(cr.Min.X-gap-kw, y, cr.Min.X-gap, y+btnH)
-	for _, pe := range areaS(gtx, &np.create, cr, pointer.Press, pointer.CursorPointer, btnSem(cl)) {
-		if pe.Kind == pointer.Press {
-			s.createProject()
-			gtx.Execute(op.InvalidateCmd{})
-			if !np.open {
-				return
-			}
-		}
+	np.createR, np.cancelR = cr, kr
+	s.dialogBtn(gtx, &np.create, cr, cl, bodySp, true, s.createProject)
+	if np.open {
+		s.dialogBtn(gtx, &np.cancel, kr, kl, bodySp, false, s.closeNewProject)
 	}
-	for _, pe := range areaS(gtx, &np.cancel, kr, pointer.Press, pointer.CursorPointer, btnSem(kl)) {
-		if pe.Kind == pointer.Press {
-			s.closeNewProject()
-			gtx.Execute(op.InvalidateCmd{})
-			return
-		}
+}
+
+// npRow is a row of the template list: a machine's header (idx -1) or a
+// template (idx into np.list).
+type npRow struct {
+	head string
+	idx  int
+}
+
+// page is how many templates a PageUp or PageDown moves.
+func (np *newProject) page() int {
+	if np.rowH <= 0 {
+		return 8
 	}
-	fill(gtx, cr, colAccentB)
-	outline(gtx, cr, colFocus)
-	s.drawText(gtx, image.Pt(cr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), cl, bodySp, colText, 0)
-	fill(gtx, kr, colHover)
-	s.drawText(gtx, image.Pt(kr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), kl, bodySp, colText, 0)
+	return max(np.listH/np.rowH-1, 1)
+}
+
+// npVisualRows lists the templates with a header at each change of machine.
+func (s *state) npVisualRows() []npRow {
+	var out []npRow
+	prev := "\x00"
+	for i, t := range s.np.list {
+		if t.Machine != prev {
+			prev = t.Machine
+			out = append(out, npRow{head: s.machineGroup(t.Machine), idx: -1})
+		}
+		out = append(out, npRow{idx: i})
+	}
+	return out
+}
+
+// machineGroup is the header of a machine's templates.
+func (s *state) machineGroup(id string) string {
+	switch id {
+	case machine.VIC20ID:
+		return s.tr.T("newproj_group_vic20")
+	case machine.Plus4ID:
+		return s.tr.T("newproj_group_plus4")
+	case machine.C128ID:
+		return s.tr.T("newproj_group_c128")
+	case machine.X16ID:
+		return s.tr.T("newproj_group_x16")
+	case machine.MEGA65ID:
+		return s.tr.T("newproj_group_mega65")
+	}
+	return s.tr.T("newproj_group_c64")
 }

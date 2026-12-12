@@ -31,6 +31,10 @@ func buildDisk(ctx context.Context, p *project.Project, t *project.Target, outpu
 		return replaceErr(t.Output, err)
 	}
 
+	if t.TapeFormat() != "" {
+		return buildTape(ctx, p, t, output, opts, res)
+	}
+
 	w, err := disk.New(disk.Options{Name: t.DiskName, ID: t.DiskID, Tracks: t.Tracks, Format: t.DiskFormat(), ErrorInfo: t.ErrorInfo})
 	if err != nil {
 		return fmt.Errorf("build: %w", err)

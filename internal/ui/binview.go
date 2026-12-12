@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -18,6 +19,8 @@ import (
 
 	"pagezero/internal/editor/view"
 	"pagezero/internal/gfx/source"
+	"pagezero/internal/ide"
+	"pagezero/internal/m6502"
 	"pagezero/internal/tools"
 	"pagezero/internal/ui/gfxed"
 )
@@ -28,6 +31,7 @@ import (
 
 type binTab struct {
 	doc    *tools.HexDoc
+	cpu    m6502.Variant // the processor of the project when the file was opened
 	disasm bool
 	cur    int // hex: byte offset; disasm: line index
 	anchor int // disasm: the other end of a selection
@@ -74,7 +78,7 @@ func (s *state) openBin(path string, disasm bool) bool {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": err})
 		return false
 	}
-	bt := &binTab{doc: doc}
+	bt := &binTab{doc: doc, cpu: s.cpuVariant()}
 	bt.setMode(disasm && doc.IsPRG())
 	s.insertTab(s.fgroup(), &tab{bt: bt})
 	s.recordRecent(path, false)
@@ -102,7 +106,7 @@ func (t *binTab) listing() *tools.Listing {
 		if t.marks == nil {
 			t.marks = tools.NewMarks(max(t.doc.Len()-2, 0))
 		}
-		t.list, _ = tools.Disassemble(t.doc.Bytes(), t.marks)
+		t.list, _ = tools.DisassembleCPU(t.cpu, t.doc.Bytes(), t.marks)
 		t.listVer, t.marksN = t.doc.Ver, 0
 	}
 	return t.list
@@ -238,6 +242,7 @@ func (s *state) binExport(t *binTab) {
 					return
 				}
 				s.status = s.tr.TF("disasm_exported", map[string]any{"Name": filepath.Base(p)})
+				s.notifyWritten(filepath.Clean(p), true)
 				s.expReloadFor(p)
 			})
 		}})
@@ -249,7 +254,7 @@ func (s *state) binExport(t *binTab) {
 func (s *state) binStatus(t *binTab) []string {
 	out := []string{s.tr.T("hex_mode_hex")}
 	if t.disasm {
-		out[0] = s.tr.T("hex_mode_disasm")
+		out[0] = s.tr.TF("hex_mode_disasm", map[string]any{"Export": ide.FormatKey("E", key.ModShortcut, runtime.GOOS == "darwin")})
 	}
 	if l, ok := t.doc.LoadAddr(); ok {
 		out = append(out, s.tr.TF("hex_load", map[string]any{"Addr": fmt.Sprintf("$%04X", l)}))
@@ -279,7 +284,7 @@ var hexKeyNames = func() []key.Name {
 
 func (s *state) layoutBinTab(gtx layout.Context, t *binTab, focused bool) layout.Dimensions {
 	size := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: size}, colBg)
+	fill(gtx, image.Rectangle{Max: size}, tok().Base)
 	sp := unit.Sp(13)
 	rowH := s.textH(gtx, sp)
 	cw := s.monoCharW(gtx, sp)
@@ -330,9 +335,9 @@ func (s *state) layoutBinTab(gtx layout.Context, t *binTab, focused bool) layout
 	cl.Pop()
 
 	// Header.
-	fill(gtx, image.Rect(0, 0, size.X, rowH), colBar)
+	fill(gtx, image.Rect(0, 0, size.X, rowH), tok().Chrome)
 	hdr := s.tr.TF("hex_header", map[string]any{"Name": filepath.Base(t.doc.Path), "Size": t.doc.Total})
-	s.drawText(gtx, image.Pt(gtx.Dp(8), 0), hdr+"   "+strings.Join(s.binStatus(t), "  |  "), sp, colDim, size.X)
+	s.drawText(gtx, image.Pt(gtx.Dp(8), 0), hdr+"   "+strings.Join(s.binStatus(t), "  |  "), sp, tok().TextSecondary, size.X)
 
 	lines := t.lineCount()
 	for r := 0; r < t.rows && t.top+r < lines; r++ {
@@ -369,12 +374,12 @@ func (s *state) drawHexRow(gtx layout.Context, t *binTab, row, y, rowH, cw int, 
 		if k >= 8 {
 			col++
 		}
-		fill(gtx, image.Rect(x0+col*cw, y, x0+(col+2)*cw, y+rowH), colSel)
+		fill(gtx, image.Rect(x0+col*cw, y, x0+(col+2)*cw, y+rowH), tok().Selection)
 		if s.td == nil {
-			outline(gtx, image.Rect(x0+col*cw, y, x0+(col+2)*cw, y+rowH), colFocus)
+			outline(gtx, image.Rect(x0+col*cw, y, x0+(col+2)*cw, y+rowH), tok().Focus)
 		}
 	}
-	s.monoText(gtx, image.Pt(x0, y), t.doc.Row(off), sp, colText, w)
+	s.monoText(gtx, image.Pt(x0, y), t.doc.Row(off), sp, tok().Text, w)
 }
 
 func (s *state) drawDisasmRow(gtx layout.Context, t *binTab, idx, y, rowH, cw int, sp unit.Sp, w int) {
@@ -386,7 +391,7 @@ func (s *state) drawDisasmRow(gtx layout.Context, t *binTab, idx, y, rowH, cw in
 	x0 := gtx.Dp(8)
 	lo, hi := min(t.cur, t.anchor), max(t.cur, t.anchor)
 	if idx >= lo && idx <= hi {
-		fill(gtx, image.Rect(0, y, w, y+rowH), colSel)
+		fill(gtx, image.Rect(0, y, w, y+rowH), tok().Selection)
 	}
 	var bs strings.Builder
 	for _, b := range l.Bytes(ln)[:min(ln.Size, 3)] {
@@ -399,9 +404,9 @@ func (s *state) drawDisasmRow(gtx layout.Context, t *binTab, idx, y, rowH, cw in
 	if n, ok := l.Labels[ln.Addr]; ok {
 		label = n + ":"
 	}
-	c := colText
+	c := tok().Text
 	if ln.Kind != tools.LineCode {
-		c = colDim
+		c = tok().TextSecondary
 	}
 	txt := fmt.Sprintf("$%04X  %-9s %-6s %s", ln.Addr, bs.String(), label, l.Text(ln))
 	s.monoText(gtx, image.Pt(x0, y), txt, sp, c, w)

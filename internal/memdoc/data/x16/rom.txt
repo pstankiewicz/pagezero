@@ -1,0 +1,464 @@
+# Commander X16: the 16 KB window $C000-$FFFF into the ROM banks (layer
+# rombank). The jump table follows the KERNAL API table of the X16
+# Programmer's Reference Guide, chapter 5; every system bank has it.
+
+@ rombank C000-FEA7 - code
+en ROM bank window: the bank in $01 shows here. 0 KERNAL, 1 keyboard tables, 2 CMDR-DOS, 3 FAT32, 4 BASIC, 5 monitor, 6 character sets, 7 diagnostics, 8 graphics, 9 demo, 10 audio, 11 utilities, 12 BASIC annex, 13-14 X16-Edit, 15 BASLOAD, 32-255 cartridge. The KERNAL starts BASIC programs with bank 4.
+pl Okno banku ROM: widać tu bank z $01. 0 KERNAL, 1 tablice klawiatury, 2 CMDR-DOS, 3 FAT32, 4 BASIC, 5 monitor, 6 zestawy znaków, 7 diagnostyka, 8 grafika, 9 demo, 10 dźwięk, 11 narzędzia, 12 dodatek BASIC-a, 13-14 X16-Edit, 15 BASLOAD, 32-255 kartridż. KERNAL uruchamia programy BASIC-a z bankiem 4.
+
+@ rombank FEA8-FEAA extapi16 jmp
+en KERNAL call extapi16: Extended 65C816 API.
+pl Wywołanie KERNAL-a extapi16: Rozszerzone API 65C816.
+
+@ rombank FEAB-FEAD extapi jmp
+en KERNAL call extapi: Extended API.
+pl Wywołanie KERNAL-a extapi: Rozszerzone API.
+
+@ rombank FEAE-FEB0 - code
+en ROM code between the entries of the jump table.
+pl Kod ROM-u między pozycjami tablicy skoków.
+
+@ rombank FEB1-FEB3 MCIOUT jmp
+en KERNAL call MCIOUT: Write multiple bytes to the peripheral bus.
+pl Wywołanie KERNAL-a MCIOUT: Zapisuje wiele bajtów na magistralę urządzeń.
+
+@ rombank FEB4-FEB6 i2c_batch_read jmp
+en KERNAL call i2c_batch_read: Read multiple bytes from an I2C device.
+pl Wywołanie KERNAL-a i2c_batch_read: Czyta wiele bajtów z urządzenia I2C.
+
+@ rombank FEB7-FEB9 i2c_batch_write jmp
+en KERNAL call i2c_batch_write: Write multiple bytes to an I2C device.
+pl Wywołanie KERNAL-a i2c_batch_write: Zapisuje wiele bajtów do urządzenia I2C.
+
+@ rombank FEBA-FEBC BSAVE jmp
+en KERNAL call BSAVE: Like SAVE but omits the 2-byte header.
+pl Wywołanie KERNAL-a BSAVE: Jak SAVE, ale bez 2-bajtowego nagłówka adresu.
+
+@ rombank FEBD-FEBF kbdbuf_peek jmp
+en KERNAL call kbdbuf_peek: Get next char and keyboard queue length.
+pl Wywołanie KERNAL-a kbdbuf_peek: Zwraca następny znak i długość kolejki klawiatury.
+
+@ rombank FEC0-FEC2 kbdbuf_get_modifiers jmp
+en KERNAL call kbdbuf_get_modifiers: Get currently pressed modifiers.
+pl Wywołanie KERNAL-a kbdbuf_get_modifiers: Zwraca wciśnięte klawisze modyfikujące.
+
+@ rombank FEC3-FEC5 kbdbuf_put jmp
+en KERNAL call kbdbuf_put: Append a character to the keyboard queue.
+pl Wywołanie KERNAL-a kbdbuf_put: Dopisuje znak do kolejki klawiatury.
+
+@ rombank FEC6-FEC8 i2c_read_byte jmp
+en KERNAL call i2c_read_byte: Read a byte from an I2C device.
+pl Wywołanie KERNAL-a i2c_read_byte: Czyta bajt z urządzenia I2C.
+
+@ rombank FEC9-FECB i2c_write_byte jmp
+en KERNAL call i2c_write_byte: Write a byte to an I2C device.
+pl Wywołanie KERNAL-a i2c_write_byte: Zapisuje bajt do urządzenia I2C.
+
+@ rombank FECC-FECE monitor jmp
+en KERNAL call monitor: Enter machine language monitor.
+pl Wywołanie KERNAL-a monitor: Wchodzi do monitora kodu maszynowego.
+
+@ rombank FECF-FED1 entropy_get jmp
+en KERNAL call entropy_get: Get 24 random bits.
+pl Wywołanie KERNAL-a entropy_get: Zwraca 24 losowe bity.
+
+@ rombank FED2-FED4 keymap jmp
+en KERNAL call keymap: Set or get the current keyboard layout.
+pl Wywołanie KERNAL-a keymap: Ustawia lub zwraca układ klawiatury.
+
+@ rombank FED5-FED7 console_set_paging_message jmp
+en KERNAL call console_set_paging_message: Set paging message or disable paging.
+pl Wywołanie KERNAL-a console_set_paging_message: Ustawia komunikat stronicowania lub je wyłącza.
+
+@ rombank FED8-FEDA console_put_image jmp
+en KERNAL call console_put_image: Draw image as if it was a character.
+pl Wywołanie KERNAL-a console_put_image: Rysuje obrazek tak, jakby był znakiem.
+
+@ rombank FEDB-FEDD console_init jmp
+en KERNAL call console_init: Initialize console mode.
+pl Wywołanie KERNAL-a console_init: Włącza tryb konsoli.
+
+@ rombank FEDE-FEE0 console_put_char jmp
+en KERNAL call console_put_char: Print character to console.
+pl Wywołanie KERNAL-a console_put_char: Wypisuje znak na konsolę.
+
+@ rombank FEE1-FEE3 console_get_char jmp
+en KERNAL call console_get_char: Get character from console.
+pl Wywołanie KERNAL-a console_get_char: Pobiera znak z konsoli.
+
+@ rombank FEE4-FEE6 memory_fill jmp
+en KERNAL call memory_fill: Fill a memory region with a byte value.
+pl Wywołanie KERNAL-a memory_fill: Wypełnia obszar pamięci bajtem.
+
+@ rombank FEE7-FEE9 memory_copy jmp
+en KERNAL call memory_copy: Copy a memory region to a different region.
+pl Wywołanie KERNAL-a memory_copy: Kopiuje obszar pamięci w inne miejsce.
+
+@ rombank FEEA-FEEC memory_crc jmp
+en KERNAL call memory_crc: Calculate the CRC16 of a memory region.
+pl Wywołanie KERNAL-a memory_crc: Liczy CRC16 obszaru pamięci.
+
+@ rombank FEED-FEEF memory_decompress jmp
+en KERNAL call memory_decompress: Decompress an LZSA2 block.
+pl Wywołanie KERNAL-a memory_decompress: Rozpakowuje blok LZSA2.
+
+@ rombank FEF0-FEF2 sprite_set_image jmp
+en KERNAL call sprite_set_image: Set the image of a sprite.
+pl Wywołanie KERNAL-a sprite_set_image: Ustawia obraz sprite'a.
+
+@ rombank FEF3-FEF5 sprite_set_position jmp
+en KERNAL call sprite_set_position: Set the position of a sprite.
+pl Wywołanie KERNAL-a sprite_set_position: Ustawia pozycję sprite'a.
+
+@ rombank FEF6-FEF8 FB_init jmp
+en KERNAL call FB_init: Enable graphics mode.
+pl Wywołanie KERNAL-a FB_init: Włącza tryb graficzny.
+
+@ rombank FEF9-FEFB FB_get_info jmp
+en KERNAL call FB_get_info: Get screen size and color depth.
+pl Wywołanie KERNAL-a FB_get_info: Zwraca rozmiar ekranu i głębię kolorów.
+
+@ rombank FEFC-FEFE FB_set_palette jmp
+en KERNAL call FB_set_palette: Set (parts of) the palette.
+pl Wywołanie KERNAL-a FB_set_palette: Ustawia (część) palety.
+
+@ rombank FEFF-FF01 FB_cursor_position jmp
+en KERNAL call FB_cursor_position: Position the direct-access cursor.
+pl Wywołanie KERNAL-a FB_cursor_position: Ustawia kursor bezpośredniego dostępu.
+
+@ rombank FF02-FF04 FB_cursor_next_line jmp
+en KERNAL call FB_cursor_next_line: Move direct-access cursor to next line.
+pl Wywołanie KERNAL-a FB_cursor_next_line: Przesuwa kursor bezpośredniego dostępu do następnej linii.
+
+@ rombank FF05-FF07 FB_get_pixel jmp
+en KERNAL call FB_get_pixel: Read one pixel, update cursor.
+pl Wywołanie KERNAL-a FB_get_pixel: Czyta jeden piksel, przesuwa kursor.
+
+@ rombank FF08-FF0A FB_get_pixels jmp
+en KERNAL call FB_get_pixels: Copy pixels into RAM, update cursor.
+pl Wywołanie KERNAL-a FB_get_pixels: Kopiuje piksele do RAM-u, przesuwa kursor.
+
+@ rombank FF0B-FF0D FB_set_pixel jmp
+en KERNAL call FB_set_pixel: Set one pixel, update cursor.
+pl Wywołanie KERNAL-a FB_set_pixel: Ustawia jeden piksel, przesuwa kursor.
+
+@ rombank FF0E-FF10 FB_set_pixels jmp
+en KERNAL call FB_set_pixels: Copy pixels from RAM, update cursor.
+pl Wywołanie KERNAL-a FB_set_pixels: Kopiuje piksele z RAM-u, przesuwa kursor.
+
+@ rombank FF11-FF13 FB_set_8_pixels jmp
+en KERNAL call FB_set_8_pixels: Set 8 pixels from bit mask (transparent), update cursor.
+pl Wywołanie KERNAL-a FB_set_8_pixels: Ustawia 8 pikseli z maski bitowej (przezroczyście), przesuwa kursor.
+
+@ rombank FF14-FF16 FB_set_8_pixels_opaque jmp
+en KERNAL call FB_set_8_pixels_opaque: Set 8 pixels from bit mask (opaque), update cursor.
+pl Wywołanie KERNAL-a FB_set_8_pixels_opaque: Ustawia 8 pikseli z maski bitowej (nieprzezroczyście), przesuwa kursor.
+
+@ rombank FF17-FF19 FB_fill_pixels jmp
+en KERNAL call FB_fill_pixels: Fill pixels with constant color, update cursor.
+pl Wywołanie KERNAL-a FB_fill_pixels: Wypełnia piksele stałym kolorem, przesuwa kursor.
+
+@ rombank FF1A-FF1C FB_filter_pixels jmp
+en KERNAL call FB_filter_pixels: Apply transform to pixels, update cursor.
+pl Wywołanie KERNAL-a FB_filter_pixels: Przekształca piksele, przesuwa kursor.
+
+@ rombank FF1D-FF1F FB_move_pixels jmp
+en KERNAL call FB_move_pixels: Copy horizontally consecutive pixels to a different position.
+pl Wywołanie KERNAL-a FB_move_pixels: Kopiuje sąsiednie piksele w poziomie w inne miejsce.
+
+@ rombank FF20-FF22 GRAPH_init jmp
+en KERNAL call GRAPH_init: Initialize graphics.
+pl Wywołanie KERNAL-a GRAPH_init: Inicjuje grafikę.
+
+@ rombank FF23-FF25 GRAPH_clear jmp
+en KERNAL call GRAPH_clear: Clear screen.
+pl Wywołanie KERNAL-a GRAPH_clear: Czyści ekran.
+
+@ rombank FF26-FF28 GRAPH_set_window jmp
+en KERNAL call GRAPH_set_window: Set clipping region.
+pl Wywołanie KERNAL-a GRAPH_set_window: Ustawia obszar przycinania.
+
+@ rombank FF29-FF2B GRAPH_set_colors jmp
+en KERNAL call GRAPH_set_colors: Set stroke, fill and background colors.
+pl Wywołanie KERNAL-a GRAPH_set_colors: Ustawia kolory obrysu, wypełnienia i tła.
+
+@ rombank FF2C-FF2E GRAPH_draw_line jmp
+en KERNAL call GRAPH_draw_line: Draw a line.
+pl Wywołanie KERNAL-a GRAPH_draw_line: Rysuje linię.
+
+@ rombank FF2F-FF31 GRAPH_draw_rect jmp
+en KERNAL call GRAPH_draw_rect: Draw a rectangle (optionally filled).
+pl Wywołanie KERNAL-a GRAPH_draw_rect: Rysuje prostokąt (opcjonalnie wypełniony).
+
+@ rombank FF32-FF34 GRAPH_move_rect jmp
+en KERNAL call GRAPH_move_rect: Move pixels.
+pl Wywołanie KERNAL-a GRAPH_move_rect: Przesuwa piksele.
+
+@ rombank FF35-FF37 GRAPH_draw_oval jmp
+en KERNAL call GRAPH_draw_oval: Draw an oval or circle (optionally filled).
+pl Wywołanie KERNAL-a GRAPH_draw_oval: Rysuje owal lub koło (opcjonalnie wypełnione).
+
+@ rombank FF38-FF3A GRAPH_draw_image jmp
+en KERNAL call GRAPH_draw_image: Draw a rectangular image.
+pl Wywołanie KERNAL-a GRAPH_draw_image: Rysuje prostokątny obrazek.
+
+@ rombank FF3B-FF3D GRAPH_set_font jmp
+en KERNAL call GRAPH_set_font: Set the current font.
+pl Wywołanie KERNAL-a GRAPH_set_font: Ustawia bieżącą czcionkę.
+
+@ rombank FF3E-FF40 GRAPH_get_char_size jmp
+en KERNAL call GRAPH_get_char_size: Get size and baseline of a character.
+pl Wywołanie KERNAL-a GRAPH_get_char_size: Zwraca rozmiar i linię bazową znaku.
+
+@ rombank FF41-FF43 GRAPH_put_char jmp
+en KERNAL call GRAPH_put_char: Print a character.
+pl Wywołanie KERNAL-a GRAPH_put_char: Wypisuje znak.
+
+@ rombank FF44-FF46 MACPTR jmp
+en KERNAL call MACPTR: Read multiple bytes from the peripheral bus.
+pl Wywołanie KERNAL-a MACPTR: Czyta wiele bajtów z magistrali urządzeń.
+
+@ rombank FF47-FF49 enter_basic jmp
+en KERNAL call enter_basic: Enter BASIC.
+pl Wywołanie KERNAL-a enter_basic: Wchodzi do BASIC-a.
+
+@ rombank FF4A-FF4C CLOSE_ALL jmp
+en KERNAL call CLOSE_ALL: Close all files on a device.
+pl Wywołanie KERNAL-a CLOSE_ALL: Zamyka wszystkie pliki na urządzeniu.
+
+@ rombank FF4D-FF4F clock_set_date_time jmp
+en KERNAL call clock_set_date_time: Set the date and time.
+pl Wywołanie KERNAL-a clock_set_date_time: Ustawia datę i godzinę.
+
+@ rombank FF50-FF52 clock_get_date_time jmp
+en KERNAL call clock_get_date_time: Get the date and time.
+pl Wywołanie KERNAL-a clock_get_date_time: Odczytuje datę i godzinę.
+
+@ rombank FF53-FF55 joystick_scan jmp
+en KERNAL call joystick_scan: Poll controller states and save them.
+pl Wywołanie KERNAL-a joystick_scan: Odpytuje kontrolery i zapamiętuje ich stan.
+
+@ rombank FF56-FF58 joystick_get jmp
+en KERNAL call joystick_get: Get one of the saved controller states.
+pl Wywołanie KERNAL-a joystick_get: Zwraca zapamiętany stan kontrolera.
+
+@ rombank FF59-FF5B LKUPLA jmp
+en KERNAL call LKUPLA: Search tables for given LA.
+pl Wywołanie KERNAL-a LKUPLA: Szuka w tablicach podanego numeru logicznego.
+
+@ rombank FF5C-FF5E LKUPSA jmp
+en KERNAL call LKUPSA: Search tables for given SA.
+pl Wywołanie KERNAL-a LKUPSA: Szuka w tablicach podanego adresu wtórnego.
+
+@ rombank FF5F-FF61 screen_mode jmp
+en KERNAL call screen_mode: Get/set screen mode.
+pl Wywołanie KERNAL-a screen_mode: Zwraca lub ustawia tryb ekranu.
+
+@ rombank FF62-FF64 screen_set_charset jmp
+en KERNAL call screen_set_charset: Activate 8x8 text mode charset.
+pl Wywołanie KERNAL-a screen_set_charset: Włącza zestaw znaków 8x8 trybu tekstowego.
+
+@ rombank FF65-FF67 - code
+en ROM code between the entries of the jump table.
+pl Kod ROM-u między pozycjami tablicy skoków.
+
+@ rombank FF68-FF6A mouse_config jmp
+en KERNAL call mouse_config: Configure mouse pointer.
+pl Wywołanie KERNAL-a mouse_config: Konfiguruje wskaźnik myszy.
+
+@ rombank FF6B-FF6D mouse_get jmp
+en KERNAL call mouse_get: Get saved mouse state.
+pl Wywołanie KERNAL-a mouse_get: Zwraca zapamiętany stan myszy.
+
+@ rombank FF6E-FF70 JSRFAR jmp
+en KERNAL call JSRFAR: Execute a routine on another RAM or ROM bank.
+pl Wywołanie KERNAL-a JSRFAR: Wywołuje procedurę w innym banku RAM lub ROM.
+
+@ rombank FF71-FF73 mouse_scan jmp
+en KERNAL call mouse_scan: Poll mouse state and save it.
+pl Wywołanie KERNAL-a mouse_scan: Odpytuje mysz i zapamiętuje jej stan.
+
+@ rombank FF74-FF76 fetch jmp
+en KERNAL call fetch: Read a byte from any RAM or ROM bank.
+pl Wywołanie KERNAL-a fetch: Czyta bajt z dowolnego banku RAM lub ROM.
+
+@ rombank FF77-FF79 stash jmp
+en KERNAL call stash: Write a byte to any RAM bank.
+pl Wywołanie KERNAL-a stash: Zapisuje bajt do dowolnego banku RAM.
+
+@ rombank FF7A-FF7C - code
+en ROM code between the entries of the jump table.
+pl Kod ROM-u między pozycjami tablicy skoków.
+
+@ rombank FF7D-FF7F PRIMM jmp
+en KERNAL call PRIMM: Print string following the caller's code.
+pl Wywołanie KERNAL-a PRIMM: Wypisuje tekst następujący po wywołaniu.
+
+@ rombank FF80-FF80 KVERSION data
+en KERNAL version: the build number; negative (two's complement) for a prerelease, $FF for a custom build.
+pl Wersja KERNAL-a: numer kompilacji; ujemny (w kodzie U2) dla wersji przedpremierowej, $FF dla własnej kompilacji.
+
+@ rombank FF81-FF83 CINT jmp
+en KERNAL call CINT: Reset screen/keyboard to default state.
+pl Wywołanie KERNAL-a CINT: Przywraca domyślny stan ekranu i klawiatury.
+
+@ rombank FF84-FF86 IOINIT jmp
+en KERNAL call IOINIT: Reset serial state and IRQ sources.
+pl Wywołanie KERNAL-a IOINIT: Zeruje stan magistrali szeregowej i źródła przerwań.
+
+@ rombank FF87-FF8F - code
+en ROM code between the entries of the jump table.
+pl Kod ROM-u między pozycjami tablicy skoków.
+
+@ rombank FF90-FF92 SETMSG jmp
+en KERNAL call SETMSG: Set verbosity.
+pl Wywołanie KERNAL-a SETMSG: Ustawia poziom komunikatów.
+
+@ rombank FF93-FF95 SECOND jmp
+en KERNAL call SECOND: Send LISTEN secondary address.
+pl Wywołanie KERNAL-a SECOND: Wysyła adres wtórny po LISTEN.
+
+@ rombank FF96-FF98 TKSA jmp
+en KERNAL call TKSA: Send TALK secondary address.
+pl Wywołanie KERNAL-a TKSA: Wysyła adres wtórny po TALK.
+
+@ rombank FF99-FF9B MEMTOP jmp
+en KERNAL call MEMTOP: Get/set number of banks and address of the end of usable RAM.
+pl Wywołanie KERNAL-a MEMTOP: Zwraca lub ustawia liczbę banków i adres końca użytecznego RAM-u.
+
+@ rombank FF9C-FF9E MEMBOT jmp
+en KERNAL call MEMBOT: Get address of start of usable RAM.
+pl Wywołanie KERNAL-a MEMBOT: Zwraca adres początku użytecznego RAM-u.
+
+@ rombank FF9F-FFA1 kbd_scan jmp
+en KERNAL call kbd_scan: Process a keystroke and place it in the buffer (alias SCNKEY).
+pl Wywołanie KERNAL-a kbd_scan: Obsługuje naciśnięcie klawisza i wstawia je do bufora (alias SCNKEY).
+
+@ rombank FFA2-FFA4 SETTMO jmp
+en KERNAL call SETTMO: Set timeout.
+pl Wywołanie KERNAL-a SETTMO: Ustawia limit czasu.
+
+@ rombank FFA5-FFA7 ACPTR jmp
+en KERNAL call ACPTR: Read byte from peripheral bus.
+pl Wywołanie KERNAL-a ACPTR: Czyta bajt z magistrali urządzeń.
+
+@ rombank FFA8-FFAA CIOUT jmp
+en KERNAL call CIOUT: Send byte to peripheral bus.
+pl Wywołanie KERNAL-a CIOUT: Wysyła bajt na magistralę urządzeń.
+
+@ rombank FFAB-FFAD UNTLK jmp
+en KERNAL call UNTLK: Send UNTALK command.
+pl Wywołanie KERNAL-a UNTLK: Wysyła polecenie UNTALK.
+
+@ rombank FFAE-FFB0 UNLSN jmp
+en KERNAL call UNLSN: Send UNLISTEN command.
+pl Wywołanie KERNAL-a UNLSN: Wysyła polecenie UNLISTEN.
+
+@ rombank FFB1-FFB3 LISTEN jmp
+en KERNAL call LISTEN: Send LISTEN command.
+pl Wywołanie KERNAL-a LISTEN: Wysyła polecenie LISTEN.
+
+@ rombank FFB4-FFB6 TALK jmp
+en KERNAL call TALK: Send TALK command.
+pl Wywołanie KERNAL-a TALK: Wysyła polecenie TALK.
+
+@ rombank FFB7-FFB9 READST jmp
+en KERNAL call READST: Return status byte.
+pl Wywołanie KERNAL-a READST: Zwraca bajt stanu.
+
+@ rombank FFBA-FFBC SETLFS jmp
+en KERNAL call SETLFS: Set file parameters (LA, FA, and SA).
+pl Wywołanie KERNAL-a SETLFS: Ustawia parametry pliku (LA, FA i SA).
+
+@ rombank FFBD-FFBF SETNAM jmp
+en KERNAL call SETNAM: Set file name.
+pl Wywołanie KERNAL-a SETNAM: Ustawia nazwę pliku.
+
+@ rombank FFC0-FFC2 OPEN jmp
+en KERNAL call OPEN: Open a channel/file.
+pl Wywołanie KERNAL-a OPEN: Otwiera kanał lub plik.
+
+@ rombank FFC3-FFC5 CLOSE jmp
+en KERNAL call CLOSE: Close a channel.
+pl Wywołanie KERNAL-a CLOSE: Zamyka kanał.
+
+@ rombank FFC6-FFC8 CHKIN jmp
+en KERNAL call CHKIN: Set channel for character input.
+pl Wywołanie KERNAL-a CHKIN: Ustawia kanał wejścia znaków.
+
+@ rombank FFC9-FFCB CHKOUT jmp
+en KERNAL call CHKOUT: Set channel for character output.
+pl Wywołanie KERNAL-a CHKOUT: Ustawia kanał wyjścia znaków.
+
+@ rombank FFCC-FFCE CLRCHN jmp
+en KERNAL call CLRCHN: Restore character I/O to screen/keyboard.
+pl Wywołanie KERNAL-a CLRCHN: Przywraca wejście i wyjście znaków na ekran i klawiaturę.
+
+@ rombank FFCF-FFD1 BASIN jmp
+en KERNAL call BASIN: Get character from file or editor line (alias CHRIN).
+pl Wywołanie KERNAL-a BASIN: Pobiera znak z pliku lub z linii edytora (alias CHRIN).
+
+@ rombank FFD2-FFD4 BSOUT jmp
+en KERNAL call BSOUT: Write byte in A to default output (alias CHROUT).
+pl Wywołanie KERNAL-a BSOUT: Wysyła bajt z A na bieżące wyjście (alias CHROUT).
+
+@ rombank FFD5-FFD7 LOAD jmp
+en KERNAL call LOAD: Load a file into main memory or VRAM.
+pl Wywołanie KERNAL-a LOAD: Wczytuje plik do pamięci głównej lub VRAM.
+
+@ rombank FFD8-FFDA SAVE jmp
+en KERNAL call SAVE: Save a file from memory.
+pl Wywołanie KERNAL-a SAVE: Zapisuje plik z pamięci.
+
+@ rombank FFDB-FFDD SETTIM jmp
+en KERNAL call SETTIM: Write system clock.
+pl Wywołanie KERNAL-a SETTIM: Ustawia zegar systemowy.
+
+@ rombank FFDE-FFE0 RDTIM jmp
+en KERNAL call RDTIM: Read system clock.
+pl Wywołanie KERNAL-a RDTIM: Czyta zegar systemowy.
+
+@ rombank FFE1-FFE3 STOP jmp
+en KERNAL call STOP: Test for STOP key.
+pl Wywołanie KERNAL-a STOP: Sprawdza klawisz STOP.
+
+@ rombank FFE4-FFE6 GETIN jmp
+en KERNAL call GETIN: Get character from file or keyboard.
+pl Wywołanie KERNAL-a GETIN: Pobiera znak z pliku lub klawiatury.
+
+@ rombank FFE7-FFE9 CLALL jmp
+en KERNAL call CLALL: Close all channels.
+pl Wywołanie KERNAL-a CLALL: Zamyka wszystkie kanały.
+
+@ rombank FFEA-FFEC UDTIM jmp
+en KERNAL call UDTIM: Increment the jiffies clock.
+pl Wywołanie KERNAL-a UDTIM: Zwiększa zegar systemowy o jedno tyknięcie.
+
+@ rombank FFED-FFEF SCREEN jmp
+en KERNAL call SCREEN: Get the text resolution of the screen.
+pl Wywołanie KERNAL-a SCREEN: Zwraca rozdzielczość ekranu tekstowego.
+
+@ rombank FFF0-FFF2 PLOT jmp
+en KERNAL call PLOT: Read/write cursor position.
+pl Wywołanie KERNAL-a PLOT: Czyta lub ustawia pozycję kursora.
+
+@ rombank FFF3-FFF5 IOBASE jmp
+en KERNAL call IOBASE: Return start of I/O area.
+pl Wywołanie KERNAL-a IOBASE: Zwraca początek obszaru we/wy.
+
+@ rombank FFF6-FFF9 - code
+en ROM code below the CPU vectors.
+pl Kod ROM-u pod wektorami procesora.
+
+@ rombank FFFA-FFFB NMIVEC ptr
+en CPU vector: NMI handler.
+pl Wektor procesora: obsługa NMI.
+
+@ rombank FFFC-FFFD RESVEC ptr
+en CPU vector: reset.
+pl Wektor procesora: reset.
+
+@ rombank FFFE-FFFF IRQVEC ptr
+en CPU vector: IRQ and BRK handler.
+pl Wektor procesora: obsługa IRQ i BRK.
+

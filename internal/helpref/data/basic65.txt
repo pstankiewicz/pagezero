@@ -1,0 +1,320 @@
+# Words of BASIC 65, the BASIC of the MEGA65 (BASIC V2 plus the words of the
+# C65's BASIC 10 and the MEGA65's own, tokens $CC-$FD, $CE nn and $FE nn).
+# The token and abbreviation come from the tokenizer's tables (checked
+# against VICE petcat -w65); the facts follow the BASIC 65 chapters of the
+# MEGA65 Book; the texts are our own and short. The words without a page
+# here have none: see the BASIC 65 reference of the MEGA65 Book.
+= border
+syn: BORDER colour
+en: Sets the colour of the screen border (a palette index).
+pl: Ustawia kolor ramki ekranu (indeks palety).
+ex:
+  10 border 0
+= background
+syn: BACKGROUND colour
+en: Sets the background colour of the text screen (a palette index).
+pl: Ustawia kolor tła ekranu tekstowego (indeks palety).
+ex:
+  10 background 6
+= foreground
+syn: FOREGROUND colour
+en: Sets the colour of the text printed from now on (a palette index).
+pl: Ustawia kolor tekstu wypisywanego od teraz (indeks palety).
+ex:
+  10 foreground 1
+= highlight
+syn: HIGHLIGHT colour
+en: Sets the colour used to highlight text, for example in the editor's listings.
+pl: Ustawia kolor wyróżniania tekstu, na przykład w listingach edytora.
+= sleep
+syn: SLEEP seconds
+en: Waits for a number of seconds.
+pl: Czeka podaną liczbę sekund.
+ex:
+  10 sleep 2
+= bank
+syn: BANK bank
+en: Selects the memory bank that PEEK, POKE, WPEEK, WPOKE, SYS and the binary loads use. A machine-code program at $2001 starts with BANK 0:SYS.
+pl: Wybiera bank pamięci, którego używają PEEK, POKE, WPEEK, WPOKE, SYS i wczytywanie binarne. Program w kodzie maszynowym pod $2001 startuje przez BANK 0:SYS.
+ex:
+  10 bank 0:sys 8209
+= speed
+syn: SPEED [1 | 3 | 40]
+en: Sets the CPU speed in MHz: 1 (C64), 3 (C65) or 40 (MEGA65, also without a number).
+pl: Ustawia szybkość procesora w MHz: 1 (C64), 3 (C65) albo 40 (MEGA65, także bez liczby).
+ex:
+  10 speed 1
+= fast
+syn: FAST
+en: Sets the CPU to its full speed, like SPEED without a number.
+pl: Ustawia procesor na pełną szybkość, jak SPEED bez liczby.
+= do
+syn: DO [WHILE condition | UNTIL condition]
+en: Starts a loop that ends at LOOP. WHILE or UNTIL here (or after LOOP) tests the condition; EXIT leaves the loop.
+pl: Zaczyna pętlę kończącą się na LOOP. WHILE lub UNTIL tutaj (albo po LOOP) sprawdza warunek; EXIT opuszcza pętlę.
+ex:
+  10 do:a=a+1:loop until a=10
+= loop
+syn: LOOP [WHILE condition | UNTIL condition]
+en: Ends a DO loop and goes back to its DO, while or until the condition holds.
+pl: Kończy pętlę DO i wraca do jej DO, dopóki warunek jest spełniony (WHILE) lub aż zostanie spełniony (UNTIL).
+= while
+syn: DO WHILE condition | LOOP WHILE condition
+en: Repeats a DO loop as long as the condition holds.
+pl: Powtarza pętlę DO, dopóki warunek jest spełniony.
+= until
+syn: DO UNTIL condition | LOOP UNTIL condition
+en: Repeats a DO loop until the condition holds.
+pl: Powtarza pętlę DO, aż warunek zostanie spełniony.
+= exit
+syn: EXIT
+en: Leaves the innermost DO loop and goes on after its LOOP.
+pl: Opuszcza najbardziej wewnętrzną pętlę DO i przechodzi za jej LOOP.
+= else
+syn: IF condition THEN statements :ELSE statements
+en: Gives IF the statements to run when the condition does not hold.
+pl: Daje IF instrukcje wykonywane, gdy warunek nie jest spełniony.
+ex:
+  10 if a=1 then print "one":else print "other"
+= begin
+syn: IF condition THEN BEGIN ... BEND
+en: Starts a block of lines that IF runs or skips as a whole; BEND ends it.
+pl: Zaczyna blok wierszy, który IF wykonuje lub pomija w całości; BEND go kończy.
+= bend
+syn: BEND
+en: Ends a block started with BEGIN.
+pl: Kończy blok zaczęty przez BEGIN.
+= dir
+syn: DIR [U unit]
+en: Lists the directory of a disk.
+pl: Wypisuje katalog dysku.
+= catalog
+syn: CATALOG [U unit]
+en: Lists the directory of a disk, like DIR.
+pl: Wypisuje katalog dysku, jak DIR.
+= dload
+syn: DLOAD "name" [,U unit]
+en: Loads a BASIC program from disk.
+pl: Wczytuje program BASIC-a z dysku.
+= dsave
+syn: DSAVE "name" [,U unit]
+en: Saves the BASIC program to disk.
+pl: Zapisuje program BASIC-a na dysk.
+= dverify
+syn: DVERIFY "name" [,U unit]
+en: Compares the program in memory with a file on disk.
+pl: Porównuje program w pamięci z plikiem na dysku.
+= bload
+syn: BLOAD "name" [,B bank] [,P address] [,U unit]
+en: Loads a file into memory as it is, at its own address or at the one given.
+pl: Wczytuje plik do pamięci bez zmian, pod jego własny adres albo pod podany.
+= bsave
+syn: BSAVE "name", P start TO P end [,B bank] [,U unit]
+en: Saves a block of memory to disk.
+pl: Zapisuje blok pamięci na dysk.
+= mount
+syn: MOUNT "name.d81" [,U unit]
+en: Mounts a disk image of the SD card as a drive.
+pl: Montuje obraz dyskietki z karty SD jako napęd.
+= chdir
+syn: CHDIR "name" [,U unit]
+en: Changes the current directory.
+pl: Zmienia bieżący katalog.
+= mkdir
+syn: MKDIR "name" [,U unit]
+en: Creates a directory.
+pl: Tworzy katalog.
+= renumber
+syn: RENUMBER [new [,step [,from]]]
+en: Renumbers the program lines and the line numbers in GOTO, GOSUB and the like.
+pl: Przenumerowuje wiersze programu i numery wierszy w GOTO, GOSUB i podobnych.
+= delete
+syn: DELETE [from] - [to]
+en: Deletes a range of program lines.
+pl: Usuwa zakres wierszy programu.
+= auto
+syn: AUTO [step]
+en: Turns automatic line numbering on with a step, or off without one.
+pl: Włącza automatyczną numerację wierszy z krokiem, a bez niego ją wyłącza.
+= help
+syn: HELP
+en: Lists the line where the last error happened.
+pl: Wypisuje wiersz, w którym wystąpił ostatni błąd.
+= trap
+syn: TRAP [line]
+en: Sends errors to an error handler at the line (ER, EL and ERR$ say what happened); TRAP without a line turns it off.
+pl: Kieruje błędy do procedury obsługi w podanym wierszu (ER, EL i ERR$ mówią, co się stało); TRAP bez wiersza to wyłącza.
+= resume
+syn: RESUME [NEXT | line]
+en: Ends an error handler: repeats the statement that failed, goes on after it (NEXT), or goes to a line.
+pl: Kończy obsługę błędu: powtarza instrukcję, która zawiodła, przechodzi za nią (NEXT) albo do podanego wiersza.
+= err$
+syn: ERR$(number)
+en: The message of an error number.
+pl: Komunikat błędu o podanym numerze.
+= tron
+syn: TRON
+en: Turns tracing on: the number of each line is shown as it runs.
+pl: Włącza śledzenie: numer każdego wiersza jest pokazywany w czasie wykonania.
+= troff
+syn: TROFF
+en: Turns tracing off.
+pl: Wyłącza śledzenie.
+= monitor
+syn: MONITOR
+en: Enters the machine language monitor.
+pl: Wchodzi do monitora kodu maszynowego.
+= scnclr
+syn: SCNCLR
+en: Clears the text screen.
+pl: Czyści ekran tekstowy.
+ex:
+  10 scnclr
+= key
+syn: KEY [number, "text"] | KEY ON | KEY OFF
+en: Lists the texts of the function keys, gives a key a new text, or turns the function keys on or off.
+pl: Wypisuje teksty klawiszy funkcyjnych, przypisuje klawiszowi nowy tekst albo włącza lub wyłącza klawisze funkcyjne.
+= cursor
+syn: CURSOR ON | CURSOR OFF | CURSOR column, row
+en: Shows or hides the cursor, or moves it.
+pl: Pokazuje lub ukrywa kursor albo go przesuwa.
+= window
+syn: WINDOW left, top, right, bottom [,clear]
+en: Limits the text output to a window of the screen.
+pl: Ogranicza wypisywanie tekstu do okna na ekranie.
+= play
+syn: PLAY "notes"
+en: Plays a string of notes and commands on the SIDs.
+pl: Odtwarza ciąg nut i poleceń na SID-ach.
+= tempo
+syn: TEMPO speed
+en: Sets the speed at which PLAY plays.
+pl: Ustawia tempo, w jakim gra PLAY.
+= vol
+syn: VOL volume
+en: Sets the volume of the sound (0-15).
+pl: Ustawia głośność dźwięku (0-15).
+= sound
+syn: SOUND voice, frequency, duration [, ...]
+en: Plays a sound effect on a voice.
+pl: Odtwarza efekt dźwiękowy na głosie.
+= envelope
+syn: ENVELOPE number, attack, decay, sustain, release [, ...]
+en: Defines one of the envelopes (instruments) that PLAY uses.
+pl: Definiuje jedną z obwiedni (instrumentów), których używa PLAY.
+= sprite
+syn: SPRITE number [, on [, colour [, ...]]]
+en: Turns a sprite on or off and sets its colour and other attributes.
+pl: Włącza lub wyłącza sprite'a oraz ustawia jego kolor i inne atrybuty.
+= movspr
+syn: MOVSPR number, x, y
+en: Moves a sprite to a position (other forms move it relatively or at a speed).
+pl: Przesuwa sprite'a na pozycję (inne formy przesuwają go względnie albo z prędkością).
+= sprcolor
+syn: SPRCOLOR colour1, colour2
+en: Sets the two colours that all multicolour sprites share.
+pl: Ustawia dwa kolory wspólne dla wszystkich sprite'ów wielokolorowych.
+= screen
+syn: SCREEN ... | SCREEN CLOSE
+en: Opens, selects or closes a graphics screen; see the BASIC 65 reference for its forms.
+pl: Otwiera, wybiera lub zamyka ekran graficzny; jego formy opisuje dokumentacja BASIC-a 65.
+= pen
+syn: PEN [pen,] colour
+en: Selects the colour that the drawing words use.
+pl: Wybiera kolor, którego używają słowa rysujące.
+= line
+syn: LINE x1, y1, x2, y2
+en: Draws a line on the graphics screen.
+pl: Rysuje linię na ekranie graficznym.
+= box
+syn: BOX x0, y0, x1, y1 [,fill]
+en: Draws a rectangle on the graphics screen.
+pl: Rysuje prostokąt na ekranie graficznym.
+= circle
+syn: CIRCLE x, y, radius [,fill]
+en: Draws a circle on the graphics screen.
+pl: Rysuje okrąg na ekranie graficznym.
+= ellipse
+syn: ELLIPSE x, y, xradius, yradius [,fill]
+en: Draws an ellipse on the graphics screen.
+pl: Rysuje elipsę na ekranie graficznym.
+= dot
+syn: DOT x, y [,colour]
+en: Sets one pixel of the graphics screen.
+pl: Ustawia jeden piksel ekranu graficznego.
+= palette
+syn: PALETTE [screen,] colour, red, green, blue | PALETTE RESTORE
+en: Changes a colour of the palette, or restores the default palette.
+pl: Zmienia kolor palety albo przywraca domyślną paletę.
+= wpoke
+syn: WPOKE address, word
+en: Writes a 16-bit word (low byte first) into memory of the current BANK.
+pl: Zapisuje 16-bitowe słowo (najpierw młodszy bajt) do pamięci bieżącego BANK.
+ex:
+  10 wpoke 4096,513
+= wpeek
+syn: WPEEK(address)
+en: The 16-bit word (low byte first) at an address of the current BANK.
+pl: 16-bitowe słowo (najpierw młodszy bajt) spod adresu w bieżącym BANK.
+ex:
+  10 print wpeek(4096)
+= mod
+syn: MOD(dividend, divisor)
+en: The remainder of a division.
+pl: Reszta z dzielenia.
+ex:
+  10 print mod(10,3)
+= dec
+syn: DEC("hex")
+en: The value of a hexadecimal string.
+pl: Wartość ciągu szesnastkowego.
+ex:
+  10 print dec("ff")
+= hex$
+syn: HEX$(number)
+en: A number as a 4-digit hexadecimal string.
+pl: Liczba jako 4-cyfrowy ciąg szesnastkowy.
+ex:
+  10 print hex$(255)
+= instr
+syn: INSTR(string, part [,start])
+en: The position of part in string, 0 when it is not there.
+pl: Pozycja fragmentu w ciągu, 0, gdy go nie ma.
+ex:
+  10 print instr("mega65","65")
+= log10
+syn: LOG10(x)
+en: The base-10 logarithm.
+pl: Logarytm dziesiętny.
+= pointer
+syn: POINTER(variable)
+en: The address of a variable's descriptor in memory.
+pl: Adres deskryptora zmiennej w pamięci.
+= joy
+syn: JOY(port)
+en: The state of the joystick in port 1 or 2: the direction (1-8, 0 none) plus 128 when fire is pressed.
+pl: Stan joysticka w porcie 1 lub 2: kierunek (1-8, 0 brak) plus 128, gdy naciśnięty jest przycisk.
+= pot
+syn: POT(paddle)
+en: The position of a paddle (1-4).
+pl: Położenie wiosła (1-4).
+= dma
+syn: DMA command, length, source, source bank, target, target bank
+en: Runs a DMAgic job: copy, fill or swap memory, also across banks.
+pl: Wykonuje zadanie DMAgic: kopiuje, wypełnia lub zamienia pamięć, także między bankami.
+= vsync
+syn: VSYNC raster line
+en: Waits until the video reaches a raster line.
+pl: Czeka, aż obraz dojdzie do linii rastra.
+= type
+syn: TYPE "name" [,U unit]
+en: Shows a text file of the disk on the screen.
+pl: Pokazuje na ekranie plik tekstowy z dysku.
+= rreg
+syn: RREG [a] [,x] [,y] [,z] [,s]
+en: Reads the registers that a SYS call left into variables.
+pl: Wczytuje do zmiennych rejestry pozostawione przez wywołanie SYS.
+= freezer
+syn: FREEZER
+en: Opens the MEGA65's freezer menu.
+pl: Otwiera menu freezera MEGA65.

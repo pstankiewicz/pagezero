@@ -191,6 +191,7 @@ func (s *Session) SetRegister(ctx context.Context, name string, value uint16) er
 	s.mu.Unlock()
 	s.broadcast()
 	s.emit(Event{Kind: EventStopped, State: Stopped, Stop: &cp})
+	s.rwModified(cctx, c)
 	return nil
 }
 
@@ -371,6 +372,93 @@ func (s *Session) WriteMemory(ctx context.Context, bank string, addr uint16, dat
 		}
 	}
 	s.mu.Unlock()
+	s.rwModified(cctx, c)
+	return nil
+}
+
+// Halted is what a short job sees of a CPU held in the monitor (see
+// WithHalted): the program counter and the memory of any bank.
+type Halted interface {
+	PC() (uint16, error)
+	Read(bank string, addr uint16, n int) ([]byte, error)
+	Write(bank string, addr uint16, data []byte) error
+}
+
+// WithHalted runs f while the monitor holds the CPU, so that what f reads and
+// writes is one consistent moment of the program: a running program is paused
+// for it (no stop is reported) and goes on afterwards; a stopped one stays
+// stopped. f should be quick: the program does not run meanwhile.
+func (s *Session) WithHalted(ctx context.Context, f func(h Halted) error) error {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+	c, release, err := s.halted(ctx)
+	defer release()
+	if err != nil {
+		return err
+	}
+	cctx, cancel := s.callCtx(ctx)
+	defer cancel()
+	h := &heldCPU{s: s, c: c, ctx: cctx}
+	err = f(h)
+	if h.wrote {
+		s.rwModified(cctx, c)
+	}
+	return err
+}
+
+type heldCPU struct {
+	s     *Session
+	c     *binmon.Client
+	ctx   context.Context
+	wrote bool // memory was written: the rewind timeline needs a new point
+}
+
+func (h *heldCPU) PC() (uint16, error) {
+	h.s.mu.Lock()
+	b := h.s.b
+	h.s.mu.Unlock()
+	regs, err := h.s.stopRegisters(h.ctx, b, nil)
+	return regs.PC, err
+}
+
+func (h *heldCPU) Read(bank string, addr uint16, n int) ([]byte, error) {
+	if n <= 0 || int(addr)+n > 0x10000 {
+		return nil, fmt.Errorf("debugger: read of %d bytes at %s does not fit", n, hex4(addr))
+	}
+	id, err := h.s.bankID(bank)
+	if err != nil {
+		return nil, err
+	}
+	return h.c.MemoryGet(h.ctx, binmon.MemoryRange{Bank: id, Start: addr, End: addr + uint16(n-1)})
+}
+
+func (h *heldCPU) Write(bank string, addr uint16, data []byte) error {
+	if len(data) == 0 || int(addr)+len(data) > 0x10000 {
+		return fmt.Errorf("debugger: write of %d bytes at %s does not fit", len(data), hex4(addr))
+	}
+	id, err := h.s.bankID(bank)
+	if err != nil {
+		return err
+	}
+	if err := h.c.MemorySet(h.ctx, binmon.MemMain, id, addr, data, false); err != nil {
+		return err
+	}
+	h.wrote = true
+	h.s.mu.Lock()
+	for a := int(addr); a < int(addr)+len(data); a++ {
+		k := cacheKey{id, uint8(a >> 8)}
+		if page := h.s.cache.pages[k]; page != nil {
+			page[a&0xFF] = data[a-int(addr)]
+		}
+	}
+	// The same cells may be cached through another bank (the CPU's view of
+	// the RAM just written): those pages are read again.
+	for k := range h.s.cache.pages {
+		if k.bank != id && int(k.page) >= int(addr)>>8 && int(k.page) <= (int(addr)+len(data)-1)>>8 {
+			delete(h.s.cache.pages, k)
+		}
+	}
+	h.s.mu.Unlock()
 	return nil
 }
 

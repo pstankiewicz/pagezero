@@ -9,11 +9,89 @@ import (
 // mnInfo is what an assembler knows about one mnemonic: the opcode for
 // every addressing mode (-1 when the mode does not exist).
 type mnInfo struct {
-	name  string
-	modes [13]int16
+	name string
+	// modes holds the opcode, and for a 45GS02 prefixed instruction the
+	// prefix (m6502.PrefixFlat, ...) shifted left by 8.
+	modes [m6502.NumModes]int16
 }
 
-var mnTable = map[string]*mnInfo{}
+// mnTable holds the NMOS 6502's mnemonics, mnTable65C02 the 65C02's (the
+// WDC bit instructions included; instr checks them against the CPU),
+// mnTable45 the 45GS02's (ACME's names for its "m65" CPU).
+var (
+	mnTable      = map[string]*mnInfo{}
+	mnTable65C02 = map[string]*mnInfo{}
+	mnTable45    = map[string]*mnInfo{}
+)
+
+func init() {
+	add := func(o *m6502.Opcode) {
+		n := strings.ToLower(o.Mnemonic)
+		m := mnTable45[n]
+		if m == nil {
+			m = &mnInfo{name: o.Mnemonic}
+			for i := range m.modes {
+				m.modes[i] = -1
+			}
+			mnTable45[n] = m
+		}
+		if m.modes[o.Mode] < 0 {
+			m.modes[o.Mode] = int16(o.Code) | int16(o.Prefix)<<8
+		}
+	}
+	for code := range m6502.Opcodes45GS02 {
+		add(&m6502.Opcodes45GS02[code])
+	}
+	for i := range m6502.Prefixed45GS02 {
+		add(&m6502.Prefixed45GS02[i])
+	}
+}
+
+func init() {
+	for code := 0; code < 256; code++ {
+		o := &m6502.Opcodes65C02[code]
+		if o.Illegal {
+			continue
+		}
+		n := strings.ToLower(o.Mnemonic)
+		m := mnTable65C02[n]
+		if m == nil {
+			m = &mnInfo{name: o.Mnemonic}
+			for i := range m.modes {
+				m.modes[i] = -1
+			}
+			mnTable65C02[n] = m
+		}
+		if m.modes[o.Mode] < 0 {
+			m.modes[o.Mode] = int16(code)
+		}
+	}
+}
+
+// mentions65C02 reports whether text names the 65C02 anywhere ("65c02",
+// any case): a !cpu or .cpu line for it, or a comment. One linear pass.
+// It also says yes for the 45GS02 ("m65", "45gs02"): the lexer then reads
+// the newer mnemonics of both.
+func mentions65C02(text string) bool {
+	for i := 0; i+3 <= len(text); i++ {
+		if i+5 <= len(text) && text[i] == '6' && text[i+1] == '5' && (text[i+2]|0x20) == 'c' && text[i+3] == '0' && text[i+4] == '2' {
+			return true
+		}
+		if (text[i]|0x20) == 'm' && text[i+1] == '6' && text[i+2] == '5' && (i+3 == len(text) || text[i+3] < '0' || text[i+3] > '9') {
+			return true
+		}
+		if i+6 <= len(text) && text[i] == '4' && text[i+1] == '5' && (text[i+2]|0x20) == 'g' && (text[i+3]|0x20) == 's' {
+			return true
+		}
+	}
+	return false
+}
+
+// isMnemonicCPU is isMnemonic, and with cmos the 65C02's and the 45GS02's
+// mnemonics too.
+func isMnemonicCPU(s string, cmos bool) bool {
+	return isMnemonic(s) || cmos && (m6502.IsCMOSMnemonicFold([]byte(s)) || m6502.Is45GS02MnemonicFold([]byte(s)))
+}
 
 func init() {
 	get := func(name string) *mnInfo {
@@ -99,13 +177,19 @@ const (
 	formInd
 	formIzx
 	formIzy
+	formZpRel // zp,label of the 65C02's BBR and BBS
+	formIzz   // (zp),z of the 45GS02
+	formIsy   // (zp,sp),y of the 45GS02
+	formFlatZ // [zp],z of the 45GS02
+	formFlat  // [zp] of a 45GS02 quad
 )
 
 // operand is a parsed operand: its form and the expression tokens.
 type operand struct {
 	form  opForm
 	expr  []Token
-	force int // 0, 1 (zero page / 8 bit) or 2 (absolute / 16 bit)
+	expr2 []Token // the branch target of BBR and BBS (formZpRel)
+	force int     // 0, 1 (zero page / 8 bit) or 2 (absolute / 16 bit)
 }
 
 // matchParen returns the index of the ')' closing the '(' at toks[0], or -1.
@@ -181,12 +265,31 @@ func (a *asm) parseOperand(st *Stmt, mn *mnInfo) (operand, bool) {
 		op.expr = args[1:]
 		return op, true
 	}
+	if args[0].is("[") && mn.modes[m6502.FlatIndirectZ] >= 0 || args[0].is("[") && mn.modes[m6502.FlatIndirect] >= 0 {
+		if m := matchParen(args); m >= 0 && args[m].is("]") {
+			inner, tail := args[1:m], args[m+1:]
+			switch {
+			case len(tail) == 2 && tail[0].is(",") && isReg(&tail[1], "z"):
+				op.form, op.expr = formFlatZ, inner
+				return op, true
+			case len(tail) == 0:
+				op.form, op.expr = formFlat, inner
+				return op, true
+			}
+		}
+	}
 	if args[0].is("(") {
 		if m := matchParen(args); m >= 0 {
 			inner := args[1:m]
 			tail := args[m+1:]
 			parts := splitArgs(inner)
 			switch {
+			case len(tail) == 2 && tail[0].is(",") && isReg(&tail[1], "z") && len(parts) == 1:
+				op.form, op.expr = formIzz, inner
+				return op, true
+			case len(tail) == 2 && tail[0].is(",") && isReg(&tail[1], "y") && len(parts) == 2 && len(parts[1]) == 1 && parts[1][0].Kind == tIdent && lowerASCII(parts[1][0].Text) == "sp":
+				op.form, op.expr = formIsy, parts[0]
+				return op, true
 			case len(tail) == 0 && len(parts) == 2 && len(parts[1]) == 1 && isReg(&parts[1][0], "x"):
 				op.form, op.expr = formIzx, parts[0]
 				return op, true
@@ -207,6 +310,8 @@ func (a *asm) parseOperand(st *Stmt, mn *mnInfo) (operand, bool) {
 		op.form, op.expr = formMemX, parts[0]
 	case len(parts) == 2 && len(parts[1]) == 1 && isReg(&parts[1][0], "y"):
 		op.form, op.expr = formMemY, parts[0]
+	case len(parts) == 2 && mn.modes[m6502.ZeroPageRelative] >= 0:
+		op.form, op.expr, op.expr2 = formZpRel, parts[0], parts[1]
 	default:
 		a.errTok(&args[0], "syntax error in the operand")
 		return op, false
@@ -215,8 +320,36 @@ func (a *asm) parseOperand(st *Stmt, mn *mnInfo) (operand, bool) {
 }
 
 func (a *asm) instr(st *Stmt) {
-	mn := mnTable[st.Op]
+	table := mnTable
+	switch a.cpu {
+	case m6502.NMOS6502:
+	case m6502.M45GS02:
+		table = mnTable45
+	default:
+		table = mnTable65C02
+	}
+	mn := table[st.Op]
 	if mn == nil {
+		if a.cpu != m6502.M45GS02 && m6502.Is45GS02MnemonicFold([]byte(st.Op)) {
+			a.errTok(st.OpTok, strings.ToUpper(st.Op)+" is a 45GS02 instruction: the CPU is the "+a.cpu.String()+" here (!cpu m65 or .cpu \"45gs02\" selects the MEGA65's 45GS02)")
+			return
+		}
+		if a.cpu == m6502.M45GS02 && lowerASCII(st.Op) == "nop" {
+			a.errTok(st.OpTok, "NOP ($EA) is a prefix on the 45GS02: write EOM")
+			return
+		}
+		if a.cpu == m6502.M45GS02 && mnTable[st.Op] != nil {
+			a.errTok(st.OpTok, strings.ToUpper(st.Op)+" is an undocumented NMOS 6502 opcode: the 45GS02 does not have it")
+			return
+		}
+		if a.cpu == m6502.NMOS6502 && m6502.IsCMOSMnemonicFold([]byte(st.Op)) {
+			a.errTok(st.OpTok, strings.ToUpper(st.Op)+" is a 65C02 instruction: the CPU is the 6502 here (!cpu 65c02 or .cpu \"65c02\" selects the 65C02)")
+			return
+		}
+		if a.cpu != m6502.NMOS6502 && mnTable[st.Op] != nil {
+			a.errTok(st.OpTok, strings.ToUpper(st.Op)+" is an undocumented NMOS 6502 opcode: the 65C02 does not have it")
+			return
+		}
 		a.errTok(st.OpTok, "unknown mnemonic "+st.Op)
 		return
 	}
@@ -260,26 +393,71 @@ func (a *asm) instr(st *Stmt) {
 		mode = m6502.Accumulator
 	case formImm:
 		mode = m6502.Immediate
+		if mn.modes[mode] < 0 && mn.modes[m6502.ImmediateWord] >= 0 {
+			mode = m6502.ImmediateWord // PHW #nnnn
+		}
+	case formIzz:
+		mode = m6502.IndirectZPZ
+	case formIsy:
+		mode = m6502.StackIndirectY
+	case formFlatZ:
+		mode = m6502.FlatIndirectZ
+	case formFlat:
+		mode = m6502.FlatIndirect
 	case formInd:
 		mode = m6502.Indirect
+		if mn.modes[mode] < 0 {
+			mode = m6502.IndirectZP // the 65C02's LDA (zp)
+		}
 	case formIzx:
 		mode = m6502.IndirectX
+		if mn.modes[mode] < 0 {
+			mode = m6502.IndirectAbsX // the 65C02's JMP (abs,X)
+		}
+	case formZpRel:
+		mode = m6502.ZeroPageRelative
 	case formIzy:
 		mode = m6502.IndirectY
 	case formMem, formMemX, formMemY:
 		mode = a.pickMemMode(mn, op, v)
 	}
-	code := mn.modes[mode]
-	if code < 0 {
+	enc := mn.modes[mode]
+	if enc < 0 {
 		a.errTok(st.OpTok, "illegal addressing mode for "+mn.name)
 		return
 	}
-	info := &m6502.Opcodes[code]
-	var buf [3]byte
-	buf[0] = byte(code)
+	code, prefix := byte(enc), uint8(enc>>8)
+	info := &m6502.TableFor(a.cpu)[code]
+	if prefix != m6502.PrefixNone {
+		pb := append(m6502.PrefixBytes(prefix), code)
+		o, _ := m6502.DecodeCPU(m6502.M45GS02, pb)
+		info = &o
+	}
+	if !a.cpu.Available(info) {
+		a.errTok(st.OpTok, info.Mnemonic+" needs the WDC 65C02 (!cpu w65c02 or .cpu \"w65c02\")")
+		return
+	}
+	var all [6]byte
+	p := copy(all[:], m6502.PrefixBytes(prefix))
+	buf := all[p:]
+	buf[0] = code
 	n := 1
 	switch mode {
 	case m6502.Implied, m6502.Accumulator:
+	case m6502.ImmediateWord:
+		if (v.i < -0x8000 || v.i > 0xffff) && !v.unk {
+			a.errTok(&op.expr[0], "value does not fit in 16 bits: "+v.String())
+			return
+		}
+		buf[1], buf[2] = byte(v.i), byte(v.i>>8)
+		n = 3
+	case m6502.RelativeWord:
+		off := v.i - int64(a.pc+2)
+		if (v.i < 0 || v.i > 0xffff) && !v.unk {
+			a.errTok(&op.expr[0], "branch target out of range")
+		}
+		buf[1], buf[2] = byte(off), byte(off>>8)
+		n = 3
 	case m6502.Immediate:
 		if !a.fitsByte(v) {
 			a.errTok(&op.expr[0], "value does not fit in a byte: "+v.String())
@@ -298,7 +476,30 @@ func (a *asm) instr(st *Stmt) {
 		}
 		buf[1] = byte(off)
 		n = 2
-	case m6502.ZeroPage, m6502.ZeroPageX, m6502.ZeroPageY, m6502.IndirectX, m6502.IndirectY:
+	case m6502.ZeroPageRelative:
+		if v.i < 0 || v.i > 255 {
+			if !v.unk {
+				a.errTok(&op.expr[0], "value does not fit in a zero page address: "+v.String())
+				return
+			}
+		}
+		t, ok := a.evalSlice(op.expr2, st.OpTok)
+		if !ok {
+			return
+		}
+		tn, okInt := t.toInt()
+		if !okInt {
+			a.errTok(&op.expr2[0], "value out of range")
+			return
+		}
+		off := tn - int64(a.pc+3)
+		if (off < -128 || off > 127 || tn < 0 || tn > 0xffff) && !t.unk {
+			a.errTok(&op.expr2[0], "branch target out of range")
+		}
+		buf[1], buf[2] = byte(v.i), byte(off)
+		n = 3
+	case m6502.ZeroPage, m6502.ZeroPageX, m6502.ZeroPageY, m6502.IndirectX, m6502.IndirectY, m6502.IndirectZP,
+		m6502.IndirectZPZ, m6502.StackIndirectY, m6502.FlatIndirectZ, m6502.FlatIndirect:
 		if v.i < 0 || v.i > 255 {
 			if !v.unk {
 				a.errTok(&op.expr[0], "value does not fit in a zero page address: "+v.String())
@@ -317,7 +518,7 @@ func (a *asm) instr(st *Stmt) {
 		buf[1], buf[2] = byte(v.i), byte(v.i>>8)
 		n = 3
 	}
-	a.emit(st, ItemInstr, buf[:n], info)
+	a.emit(st, ItemInstr, all[:p+n], info)
 }
 
 // fitsByte reports whether v may be an 8-bit value.
@@ -335,6 +536,9 @@ func (a *asm) pickMemMode(mn *mnInfo, op operand, v Value) m6502.Mode {
 	case formMem:
 		if mn.modes[m6502.Relative] >= 0 {
 			return m6502.Relative
+		}
+		if mn.modes[m6502.RelativeWord] >= 0 {
+			return m6502.RelativeWord // the 45GS02's LBNE, BSR
 		}
 		zp, abs = m6502.ZeroPage, m6502.Absolute
 	case formMemX:

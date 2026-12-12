@@ -1,17 +1,13 @@
 package ui
 
 import (
-	"image"
 	"strings"
 
-	"gioui.org/io/pointer"
 	"gioui.org/layout"
-	"gioui.org/op"
 	"gioui.org/unit"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/guide"
-	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/mcassist"
 	"pagezero/internal/problems"
@@ -19,12 +15,12 @@ import (
 	"pagezero/internal/tools"
 )
 
-// The hint strip: one quiet row under the editor with the next step of the
-// usual way (project, code, build, run, debug) or a hint after an event.
-// Each hint has "Don't show again" and a close button; the setting
+// The hints: the next step of the usual way (project, code, build, run,
+// debug) or a hint after an event, shown as a toast (hintToast in
+// progress.go) with "Don't show again" and a close button; the setting
 // [guide] enabled (Help > Show Hints) turns the whole thing off. Nothing
-// here has a timer or takes the keyboard: the strip changes when poll sees
-// an event, and the window repaints for that anyway.
+// here has a timer: the hint changes when poll sees an event, and the
+// window repaints for that anyway.
 
 type guideUI struct {
 	eng       *guide.Engine
@@ -33,20 +29,9 @@ type guideUI struct {
 	lastKind  ide.Kind
 	rtSeq     uint64
 	lintFirst *problems.Problem // the findings of the performance lint seen by guidePoll
-	never     hit
-	closeBox  hit
-	rowH      int
-
-	// The shown hint's text and its lines, made again only when the hint,
-	// the language or the width changes, so a frame does not shape the text.
-	hintID    string
-	hintTr    *i18n.Localizer
-	hintText  string
-	hintKey   wrapKey
-	hintLines []string
 }
 
-// wrapKey is what the lines of a hint depend on besides its text.
+// wrapKey is what wrapped lines depend on besides their text.
 type wrapKey struct {
 	w, max int
 	sp     unit.Sp
@@ -156,56 +141,6 @@ func (s *state) guideText(id string) string {
 	})
 }
 
-// layoutHint draws the strip; it is only laid out while a hint is shown.
-func (s *state) layoutHint(gtx layout.Context) layout.Dimensions {
-	g := &s.gd
-	id, ok := s.guideInit().Current()
-	if !ok {
-		return layout.Dimensions{}
-	}
-	h := gtx.Dp(24)
-	w := gtx.Constraints.Max.X
-	pad := gtx.Dp(10)
-	closeW := gtx.Dp(26)
-	neverLbl := s.tr.T("guide_never")
-	neverW := s.textW(gtx, neverLbl, menuTextSp) + 2*pad
-	// A text that does not fit on one line goes on a second (and a third)
-	// line; the strip grows with it.
-	lines := s.hintLines(gtx, id, w-closeW-neverW-2*pad)
-	lineH := h
-	h = lineH + (len(lines)-1)*gtx.Dp(18)
-	size := image.Pt(w, h)
-	fill(gtx, image.Rectangle{Max: size}, colBar)
-	fill(gtx, image.Rect(0, 0, w, 1), colBorder)
-
-	cl := image.Rect(w-closeW, 0, w, h)
-	nv := image.Rect(cl.Min.X-neverW, 0, cl.Min.X, h)
-	for _, ev := range areaS(gtx, &g.closeBox, cl, pointer.Press, pointer.CursorPointer, btnSem(s.tr.T("btn_close"))) {
-		if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
-			s.guideInit().Skip(id)
-			gtx.Execute(op.InvalidateCmd{})
-		}
-	}
-	for _, ev := range areaS(gtx, &g.never, nv, pointer.Press, pointer.CursorPointer, btnSem(neverLbl)) {
-		if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
-			s.guideInit().Never(id)
-			s.sess.GuideDone = s.gd.eng.Done()
-			s.touch()
-			gtx.Execute(op.InvalidateCmd{})
-		}
-	}
-	ty := s.vcenter(gtx, menuTextSp, h)
-	if len(lines) > 1 {
-		ty = s.vcenter(gtx, menuTextSp, lineH)
-	}
-	for i, l := range lines {
-		s.drawText(gtx, image.Pt(pad, ty+i*gtx.Dp(18)), l, menuTextSp, colText, nv.Min.X-2*pad)
-	}
-	s.drawText(gtx, image.Pt(nv.Min.X+pad, ty), neverLbl, menuTextSp, colDim, 0)
-	s.drawText(gtx, image.Pt(cl.Min.X+gtx.Dp(8), ty), "x", menuTextSp, colDim, 0)
-	return layout.Dimensions{Size: size}
-}
-
 // setGuide turns the hints on or off; save writes the choice to the
 // settings file.
 func (s *state) setGuide(on, save bool) {
@@ -224,24 +159,6 @@ func (s *state) resetGuide() {
 	s.sess.GuideDone = nil
 	s.touch()
 	s.status = s.tr.T("guide_reset")
-}
-
-// hintLines returns the lines of hint id at most w pixels wide, from the
-// cache when nothing they depend on has changed (the keymap is fixed while
-// the window is open).
-func (s *state) hintLines(gtx layout.Context, id string, w int) []string {
-	g := &s.gd
-	if id != g.hintID || s.tr != g.hintTr {
-		g.hintID, g.hintTr = id, s.tr
-		g.hintText = s.guideText(id)
-		g.hintLines = nil
-	}
-	k := wrapKey{w: w, max: 3, sp: menuTextSp, ppsp: gtx.Metric.PxPerSp}
-	if g.hintLines == nil || k != g.hintKey {
-		g.hintKey = k
-		g.hintLines = s.wrapW(gtx, g.hintText, k.sp, k.w, k.max)
-	}
-	return g.hintLines
 }
 
 // wrapW breaks text into at most max lines of at most w pixels, at spaces; the

@@ -187,6 +187,37 @@ func TestEmulatorVideo(t *testing.T) {
 	}
 }
 
+func TestEmulatorComfort(t *testing.T) {
+	s, _, err := Parse([]byte(""))
+	e := s.Emulator
+	if err != nil || e.ConfirmOnExit || !e.Sound || !e.Reuse || !e.RememberWindow {
+		t.Fatalf("defaults: %+v, %v", e, err)
+	}
+	s, unknown, err := Parse([]byte("[emulator]\nconfirm_on_exit = true\nsound = false\nreuse = false\nremember_window = false\n"))
+	e = s.Emulator
+	if err != nil || len(unknown) != 0 || !e.ConfirmOnExit || e.Sound || e.Reuse || e.RememberWindow {
+		t.Fatalf("set: %+v, %v, %v", e, unknown, err)
+	}
+	// Setting one key leaves the defaults of the others.
+	s, _, err = Parse([]byte("[emulator]\nsound = false\n"))
+	if err != nil || s.Emulator.Sound || !s.Emulator.Reuse || !s.Emulator.RememberWindow {
+		t.Fatalf("partial: %+v, %v", s.Emulator, err)
+	}
+	p := filepath.Join(t.TempDir(), "settings.toml")
+	if err := SetEmulatorSound(p, false); err != nil {
+		t.Fatal(err)
+	}
+	if s, _, err := Load(p); err != nil || s.Emulator.Sound {
+		t.Fatalf("round trip: %+v, %v", s.Emulator, err)
+	}
+	if err := SetEmulatorSound(p, true); err != nil {
+		t.Fatal(err)
+	}
+	if s, _, err := Load(p); err != nil || !s.Emulator.Sound {
+		t.Fatalf("round trip: %+v, %v", s.Emulator, err)
+	}
+}
+
 func TestDebugMeasureCalls(t *testing.T) {
 	if s, _, err := Parse([]byte("")); err != nil || s.Debug.Calls() != 1 {
 		t.Fatalf("default: %d, %v", s.Debug.Calls(), err)

@@ -1,0 +1,103 @@
+=== pagezero.toml
+name = "smooth-scroller"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# Smooth scroller
+
+A text line that scrolls one pixel per frame.
+
+What it teaches:
+- the horizontal fine scroll, bits 0-2 of `$d016`
+- the 38 column mode that hides the entering and leaving characters
+- the coarse scroll: when the fine scroll wraps, move the characters one cell
+- screen codes (`!scr`) against PETSCII
+- doing the work once a frame by waiting for a raster line
+
+Things to try:
+- scroll right: count the shift up and move the characters the other way
+- change the speed: two shift steps per frame is two pixels per frame
+- change `ROW` to scroll another row, or the text in `text`
+=== src/main.asm
+; Smooth scroller
+;
+; A line of text moves to the left one pixel at a time. The VIC-II does the
+; pixel part: bits 0-2 of $d016 shift the whole screen to the right by 0 to
+; 7 pixels. The program counts the shift down from 7 to 0. When it passes 0
+; it jumps back to 7 and moves the characters of the row one cell to the
+; left, which is the same picture again, 8 pixels to the left. Each eighth
+; step a new letter enters on the right.
+;
+; Bit 3 of $d016 is cleared: 38 column mode, so the new letter appears and
+; the old one leaves behind the border instead of in the open.
+;
+; Built-in assembler, ACME syntax.
+
+SCREEN      = $0400
+ROW         = SCREEN + 12 * 40  ; the scrolling row: row 12
+COLOUR_ROW  = $d800 + 12 * 40
+VIC_D016    = $d016
+VIC_RASTER  = $d012
+CLEAR       = $e544             ; KERNAL: clear the screen
+BORDER      = $d020
+
+scroll  = $fb           ; the pixel shift, 7 down to 0
+textpos = $fc           ; the next letter of the text
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr CLEAR
+        ldx #39
+paint   lda #1          ; white letters on the row
+        sta COLOUR_ROW,x
+        dex
+        bpl paint
+        lda #7
+        sta scroll
+        lda #0
+        sta textpos
+
+frame   lda VIC_RASTER  ; once per frame, at line 250 (below the screen)
+        cmp #250
+        bne frame
+        dec scroll
+        bpl shown       ; 7, 6 ... 0: only the pixel shift changes
+        lda #7
+        sta scroll
+        jsr shift       ; passed 0: one whole character to the left
+shown   lda scroll
+        ora #$c0        ; bit 3 = 0: 38 columns; the high bits are unused
+        sta VIC_D016
+still   lda VIC_RASTER
+        cmp #250
+        beq still
+        jmp frame
+
+; Move the row one character to the left and put the next letter of the
+; text at the right end.
+shift   ldx #0
+move    lda ROW+1,x
+        sta ROW,x
+        inx
+        cpx #39
+        bne move
+        ldy textpos
+        lda text,y
+        bne letter      ; 0 marks the end: start again
+        ldy #0
+        lda text
+letter  sta ROW+39
+        iny
+        sty textpos
+        rts
+
+; Screen codes, not PETSCII: the assembler converts the letters. In the
+; default character set the lower case letters of the source show as capitals.
+text    !scr "smooth scrolling with the vic-ii, one pixel per frame ...  "
+        !byte 0

@@ -182,6 +182,21 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## C64 Studio (Georg Rottensteiner)
+
+C64 Studio (https://github.com/GeorgRottensteiner/C64Studio) is licensed under
+the MIT License, Copyright (c) 2011 - 2019 Georg Rottensteiner.
+
+- Ported: `internal/foreignproj`. The reader of C64 Studio project and
+  solution files (`c64studio.go`) follows the chunk layout of
+  `C64Studio/Project/Project.cs`, `Solution.cs` and
+  `Common/Common/FileChunk.cs`, and its enumerations of
+  `Common/Types/Types.cs` and `CompileTargetType.cs`. The table of BASIC
+  macro names (`c64s_macros.go`) is derived from the key table in
+  `Common/Types/Types.cs`, and the macro count rule from
+  `BasicFileParser.DetermineMacroCount`. The Go code is new, bounded and has
+  no regular expressions.
+
 ## petcat (VICE)
 
 `petcat` from VICE (GPL-2.0-or-later) is the reference for the BASIC V2 text
@@ -232,6 +247,63 @@ Reid, vendored as `third_party/miniaudio/miniaudio.h`. It is available under
 the public domain (Unlicense) or MIT No Attribution, at your choice; the text
 of both is at the end of `third_party/miniaudio/miniaudio.h` and in
 `third_party/miniaudio/LICENSE`. The file is unmodified.
+
+## Lucide icons
+
+The icons of the window (toolbars, close buttons, check marks, menus) are
+from **Lucide** (https://lucide.dev), npm package `lucide-static` 1.89.0
+(tarball sha256
+`48d3567cd108d28ce6ac71d088d68e5e9aa672eb46443d66c62d736db620b606`). Only
+the icons PageZero uses are included: their SVG files are vendored unchanged
+in `third_party/lucide/icons/` and turned into path data in
+`internal/ui/icons/lucide.go` by `tools/lucide`. Parts of Lucide come from
+Feather (MIT); the licence of the package:
+
+```text
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## llvm-mos SDK (test fixtures)
 
@@ -314,6 +386,50 @@ instruction, none ends inside one, no routine lacks an entry) when the ROM
 images of a VICE installation are present, and in every run that every entry
 has a text of its own in both languages.
 
+## Commander X16 (`internal/x16`, X16 BASIC, x16emu)
+
+The X16 BASIC word lists in `internal/lang/basic/machine_x16.go` (the order
+of the statements and functions, which gives their token numbers) were taken
+from the token tables of the x16-rom source (`basic/token2.s` and the
+`reslst2`/`reslst3` tables), which are among the BASIC *additions* that the
+x16-rom licence puts under the 2-clause BSD licence:
+
+    Copyright (c) 2019 Michael Steil
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+
+    1. Redistributions of source code must retain the above copyright
+       notice, this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in the
+       documentation and/or other materials provided with the distribution.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+    IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+    TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+    PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+    HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+    SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+    TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+    PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+    LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+    NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+No code of the Commodore KERNAL or the Microsoft BASIC in the x16-rom
+(commercial licences) was copied. The KERNAL call names and addresses
+(`internal/x16/kernal.go`), the register names of the VIAs, VERA, the YM2151
+and the emulator, and the memory map are facts about the machine, taken from
+the X16 documentation (`x16-docs`, which states no licence) and the x16-rom
+include files; the help pages and memory descriptions in English and Polish
+were written for PageZero. The x16emu options and its lack of a remote
+debugging interface were read from the x16-emulator source (2-clause BSD,
+same copyright). PageZero only starts x16emu as a separate program; no ROM
+image is part of this repository.
+
 ## gopher-lua and Lua 5.1 (user scripts)
 
 User scripts (`internal/scripts`) run on **gopher-lua v1.1.1**
@@ -382,7 +498,9 @@ Its platform dependencies are linked only where they are needed:
 `github.com/godbus/dbus/v5` (BSD-2-Clause, the desktop portal on Linux),
 `github.com/go-ole/go-ole` (MIT, Windows) and `git.wow.st/gmp/jni`
 (BSD-3-Clause, Android only, so not in the desktop builds).
-The Go Mono and Go Regular fonts embedded in the editor come from
+The Go Mono, Go Regular and Go Bold fonts (Copyright 2016 Bigelow & Holmes
+Inc. and Y&Y Inc., BSD-3-Clause like the Go project; dialog titles, headings
+and bold text use Go Bold) embedded in the UI come from
 `golang.org/x/image` and `gioui.org/font/gofont`.
 
 The macOS menus show the key symbols of Apple's own menus (Control, Option,
@@ -397,5 +515,28 @@ hinting), made with fonttools `pyftsubset`; the exact command is in
 `internal/ui/fontglyph/fontglyph.go`. It is used only for runes the Go fonts
 lack. Source: the release zip `JetBrainsMono-2.304.zip`, sha256
 `6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf`.
+
+The word list and stack effects of durexForth in `internal/lang/forth/words.go`
+and in the Forth help pages follow the manual of durexForth (Copyright (c)
+2008 Johan Kotlinski, Mats Andren; 2012 Kevin Lee Reno; 2017 Corey Minter; MIT
+licence, https://github.com/jkotlinski/durexforth). The descriptions are
+written for PageZero. The durexForth cartridge itself is never part of
+PageZero; the user supplies it (or downloads it from the Tools window).
+
+The MEGA65 Open-ROMs (https://github.com/MEGA65/open-roms; Copyright Paul
+Gardner-Stephen, 2019; Copyright Roman Standzikowski (FeralChild64),
+2019-2021) are never part of PageZero, and PageZero does not download them.
+When no MEGA65 ROM is set, PageZero asks Xemu (xmega65 `-useinitrom`) to
+use the init ROM built into Xemu itself, the Open-ROMs of mega65-core 0.97
+("Open-ROMs 210824", the same bytes as `bin/mega65.rom` at commit
+f9a1bab1fddc99aeb872ca7c15dac71197c86ac7). They are licensed under the GNU
+Lesser General Public License, version 3 or later; some BASIC files are
+under the MIT licence (Copyright (c) Microsoft Corporation); the source is
+at https://github.com/MEGA65/open-roms, and the built ROM is distributed
+inside Xemu (https://github.com/lgblgblgb/xemu, GPL-2.0-or-later). PageZero only
+recognises that image by its SHA-256 when a user locates it as a file.
+
+The replacement MEGA65 onboarding utility PageZero gives Xemu
+(`-extonboard`, `internal/xmega65/profile.go`) is PageZero's own code.
 
 No ROM data (C64 KERNAL, BASIC or character ROMs) is part of this repository.

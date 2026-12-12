@@ -8,6 +8,7 @@ import (
 
 	"gioui.org/io/key"
 
+	"pagezero/internal/editor/vim"
 	"pagezero/internal/ide"
 	"pagezero/internal/snapshot"
 )
@@ -55,11 +56,17 @@ func (r *debugRig) snapZones() []zone {
 	r.t.Helper()
 	r.frame()
 	r.frame()
-	// The tab strip is the top row (y 0). When the tabs do not fit, it has
-	// scroll arrows and zones only for the tabs in view, so skip it by place.
+	// The panel's action (Save snapshot) first, then the rows of the body;
+	// the chrome's zones run through clickZone.
+	d := r.s.dbg
 	var zs []zone
-	for _, z := range r.s.dbg.zones {
-		if z.r.Min.Y > 0 {
+	for _, z := range d.zones {
+		if z.kind == zAction {
+			zs = append(zs, zone{r: z.r, act: func() { r.s.clickZone(z) }})
+		}
+	}
+	for _, z := range d.zones {
+		if z.r.Min.Y >= d.bodyTop() && z.kind == zFunc {
 			zs = append(zs, z)
 		}
 	}
@@ -69,7 +76,7 @@ func (r *debugRig) snapZones() []zone {
 func TestSnapshotKeysSaveAndRestore(t *testing.T) {
 	r := newDebugRig(t)
 	r.startDebugging()
-	if !r.s.cmdEnabled(ide.CmdSnapshotSave) || !r.s.cmdEnabled(ide.CmdHotReload) || !r.s.cmdEnabled(ide.CmdSnapshotList) {
+	if !r.s.cmdEnabled(ide.CmdSnapshotSave) || !r.s.cmdEnabled(ide.CmdApplyChanges) || !r.s.cmdEnabled(ide.CmdSnapshotList) {
 		t.Fatal("the commands are off with a running program")
 	}
 	// Restoring with nothing saved says so.
@@ -89,32 +96,107 @@ func TestSnapshotKeysSaveAndRestore(t *testing.T) {
 	}
 }
 
-func TestHotReloadKeyAndMenu(t *testing.T) {
+func TestApplyChangesKeyAndMenu(t *testing.T) {
 	r := newDebugRig(t)
-	if r.s.cmdEnabled(ide.CmdHotReload) || r.s.cmdEnabled(ide.CmdSnapshotSave) {
+	if r.s.cmdEnabled(ide.CmdApplyChanges) || r.s.cmdEnabled(ide.CmdApplyChangesJump) || r.s.cmdEnabled(ide.CmdSnapshotSave) {
 		t.Fatal("enabled without a program")
 	}
 	r.startDebugging()
-	// The menu has the commands, in the Debug menu.
-	found := map[ide.Command]bool{}
-	for _, top := range r.s.menu.tops {
-		if top.title != r.s.tr.T("menu_debug") {
-			continue
+	// Apply Changes is in the Build menu, the snapshots in the Debug menu.
+	in := func(menu string) map[ide.Command]bool {
+		found := map[ide.Command]bool{}
+		for _, top := range r.s.menu.tops {
+			if top.title != r.s.tr.T(menu) {
+				continue
+			}
+			for _, it := range top.items() {
+				found[it.cmd] = true
+			}
 		}
-		for _, it := range top.items() {
-			found[it.cmd] = true
+		return found
+	}
+	build, debug := in("menu_build"), in("menu_debug")
+	for _, c := range []ide.Command{ide.CmdApplyChanges, ide.CmdApplyChangesJump} {
+		if !build[c] || debug[c] {
+			t.Errorf("%s is not (only) in the Build menu", c)
 		}
 	}
-	for _, c := range []ide.Command{ide.CmdHotReload, ide.CmdHotReloadJump, ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList} {
-		if !found[c] {
+	for _, c := range []ide.Command{ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList} {
+		if !debug[c] {
 			t.Errorf("%s is not in the Debug menu", c)
 		}
 	}
-	// A BASIC program cannot be patched: Alt+F5 restarts it and says why.
+	if r.s.cmdTitle(ide.CmdApplyChangesJump) != "Apply Changes and Jump to..." {
+		t.Errorf("title %q", r.s.cmdTitle(ide.CmdApplyChangesJump))
+	}
+	// A BASIC program cannot be patched: Alt+F5 refuses, nothing restarts.
 	r.press(key.NameF5, key.ModAlt)
-	r.waitFor("restart", func() bool { return strings.Contains(r.s.status, "Hot reload is not possible") })
-	if !strings.Contains(r.s.status, "BASIC") {
+	r.waitFor("refused", func() bool { return strings.HasPrefix(r.s.status, "Changes not applied") })
+	if !strings.Contains(r.s.status, "BASIC") || r.s.ctl.Status().Kind != ide.KindReloadRefused {
 		t.Fatalf("status %q", r.s.status)
+	}
+	// The old Hot Reload ID still works from the Vim command line.
+	r.s.closeAsk()
+	seq := r.s.ctl.Status().Seq
+	r.s.vimCommand(r.s.fgroup(), r.s.fgroup().cur(), vim.Command{Name: "debug.hotReload", Palette: true})
+	r.waitFor("alias", func() bool {
+		st := r.s.ctl.Status()
+		return st.Seq > seq && st.Kind == ide.KindReloadRefused && !st.Busy
+	})
+	// Apply Changes and Jump asks for the address in the strip.
+	r.s.closeAsk()
+	r.s.disp.Do(ide.CmdApplyChangesJump)
+	if a := r.s.gfx.ask; a == nil || !a.hasText || a.label != r.s.tr.T("apply_prompt_jump") {
+		t.Fatalf("strip %+v", a)
+	}
+}
+
+// Apply Changes is in the Build menu; on a BASIC program it is refused, the
+// program is not restarted, and the strip offers Restart Program (no "apply
+// anyway": only the data rules can be overridden). The Problems panel keeps
+// an entry.
+func TestApplyChangesRefusalOffersRestart(t *testing.T) {
+	r := newDebugRig(t)
+	if r.s.cmdEnabled(ide.CmdApplyChanges) {
+		t.Fatal("enabled without a program")
+	}
+	r.s.applyChanges(ide.ReloadOptions{})
+	if !strings.Contains(r.s.status, "needs a running program") {
+		t.Fatalf("status %q", r.s.status)
+	}
+	r.startDebugging()
+	inBuild := false
+	for _, top := range r.s.menu.tops {
+		if top.title != r.s.tr.T("menu_build") {
+			continue
+		}
+		for _, it := range top.items() {
+			inBuild = inBuild || it.cmd == ide.CmdApplyChanges
+		}
+	}
+	if !inBuild || !r.s.cmdEnabled(ide.CmdApplyChanges) || r.s.cmdTitle(ide.CmdApplyChanges) != "Apply Changes to Running Program" {
+		t.Fatal("Apply Changes is not in the Build menu or is off")
+	}
+	r.s.disp.Do(ide.CmdApplyChanges)
+	r.waitFor("refused", func() bool { return strings.HasPrefix(r.s.status, "Changes not applied") })
+	if !strings.Contains(r.s.status, "BASIC") || r.s.ctl.Status().Kind != ide.KindReloadRefused {
+		t.Fatalf("status %q", r.s.status)
+	}
+	a := r.s.gfx.ask
+	if a == nil || len(a.buttons) != 2 || a.buttons[0].label != "Restart Program" || a.buttons[1].label != "Cancel" {
+		t.Fatalf("strip %+v", a)
+	}
+	found := false
+	for _, p := range r.s.ctl.Status().Diagnostics {
+		if p.Key == "hot_patch_refused" {
+			found = true
+			if msg, ok := r.s.diagMessage(p.Key, strings.Split(p.Arg, "\x1f")); !ok || !strings.Contains(msg, "BASIC") {
+				t.Fatalf("problem text %q", msg)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no Problems entry")
 	}
 }
 

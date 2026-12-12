@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"strconv"
 
 	"pagezero/internal/ide"
 )
@@ -86,6 +87,11 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("bas_capitals", data), true
 	case "bld_pack_bigger":
 		return s.tr.TF("bld_pack_bigger", data), true
+	case "hot_patch_applied":
+		return s.tr.TF("hot_patch_applied", data), true
+	case "hot_patch_refused":
+		data["Why"] = s.reloadWhy(reloadInfoOf(args))
+		return s.tr.TF("hot_patch_refused", data), true
 	case "bas_dialect_word":
 		return s.tr.TF("bas_dialect_word", data), true
 	case "bas_port_word":
@@ -301,10 +307,63 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_arg_count", data), true
 	case "sb_arg_missing":
 		return s.tr.TF("sb_arg_missing", data), true
+	case "sb_proc_syntax":
+		return s.tr.TF("sb_proc_syntax", data), true
+	case "sb_func_syntax":
+		return s.tr.TF("sb_func_syntax", data), true
+	case "sb_proc_nested":
+		return s.tr.TF("sb_proc_nested", data), true
+	case "sb_local_syntax":
+		return s.tr.TF("sb_local_syntax", data), true
+	case "sb_local_again":
+		return s.tr.TF("sb_local_again", data), true
+	case "sb_local_clash":
+		return s.tr.TF("sb_local_clash", data), true
+	case "sb_local_outside":
+		return s.tr.TF("sb_local_outside", data), true
+	case "sb_func_return":
+		return s.tr.TF("sb_func_return", data), true
+	case "sb_proc_return":
+		return s.tr.TF("sb_proc_return", data), true
+	case "sb_proc_value":
+		return s.tr.TF("sb_proc_value", data), true
+	case "sb_no_proc":
+		return s.tr.TF("sb_no_proc", data), true
+	case "sb_fn_call":
+		return s.tr.TF("sb_fn_call", data), true
+	case "sb_case_first":
+		return s.tr.TF("sb_case_first", data), true
+	case "sb_case_after_else":
+		return s.tr.TF("sb_case_after_else", data), true
+	case "sb_case_value":
+		return s.tr.TF("sb_case_value", data), true
+	case "sb_select_value":
+		return s.tr.TF("sb_select_value", data), true
+	case "sb_inc_outside":
+		return s.tr.TF("sb_inc_outside", data), true
 	case "bld_machine_dialect":
 		return s.tr.TF("bld_machine_dialect", data), true
 	case "bld_not_converted":
 		return s.tr.TF("bld_not_converted", data), true
 	}
 	return s.mcMessage(key, args)
+}
+
+// reloadInfoOf reads the reason of a refused Apply Changes back from the values of its
+// Problems entry: the reason's ID, the detail and two addresses in hex.
+func reloadInfoOf(args []string) ide.ReloadInfo {
+	arg := func(i int) string {
+		if i < len(args) {
+			return args[i]
+		}
+		return ""
+	}
+	hex := func(t string) uint16 {
+		v, err := strconv.ParseUint(t, 16, 16)
+		if err != nil {
+			return 0
+		}
+		return uint16(v)
+	}
+	return ide.ReloadInfo{Reason: ide.ReloadReasonByID(arg(0)), Detail: arg(1), At: hex(arg(2)), To: hex(arg(3))}
 }

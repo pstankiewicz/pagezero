@@ -1,0 +1,499 @@
+# Commodore Plus/4: the I/O area $FD00-$FF3F (layer io): the ACIA, the 6529
+# latches, the ROM bank select and the TED. Generated once, then edited by hand.
+
+mirror io FD00 FD0F 4 ACIA
+mirror io FD10 FD1F 1 6529
+mirror io FD30 FD3F 1 6529
+
+@ io FD00 ADATA reg:rw
+en 6551 ACIA (serial interface, Plus/4 only): data register. A write sends a byte, a read takes the byte received.
+pl 6551 ACIA (interfejs szeregowy, tylko Plus/4): rejestr danych. Zapis wysyła bajt, odczyt pobiera odebrany bajt.
+b 7-0 DATA
+en Serial data byte.
+pl Bajt danych szeregowych.
+
+@ io FD01 ASTAT reg:rw
+en 6551 ACIA status register; a write resets the chip.
+pl Rejestr stanu 6551 ACIA; zapis resetuje układ.
+b 7 IRQ
+en An interrupt occurred.
+pl Wystąpiło przerwanie.
+b 6 DSR
+en Data set ready (0 = ready).
+pl Gotowość modemu (0 = gotowy).
+b 5 DCD
+en Data carrier detect (0 = detected).
+pl Wykrycie nośnej (0 = wykryta).
+b 4 TDRE
+en Transmit data register empty.
+pl Rejestr nadawczy pusty.
+b 3 RDRF
+en Receive data register full.
+pl Rejestr odbiorczy pełny.
+b 2 OVR
+en Overrun.
+pl Przepełnienie.
+b 1 FE
+en Framing error.
+pl Błąd ramki.
+b 0 PE
+en Parity error.
+pl Błąd parzystości.
+
+@ io FD02 ACMD reg:rw
+en 6551 ACIA command register.
+pl Rejestr poleceń 6551 ACIA.
+b 7-5 PMC
+en Parity mode.
+pl Tryb parzystości.
+b 4 REM
+en Receiver echo mode.
+pl Tryb echa odbiornika.
+b 3-2 TIC
+en Transmitter interrupt and RTS control.
+pl Przerwanie nadajnika i sterowanie RTS.
+b 1 IRD
+en Receiver interrupt disabled.
+pl Przerwanie odbiornika wyłączone.
+b 0 DTR
+en Data terminal ready.
+pl Gotowość terminala.
+
+@ io FD03 ACTRL reg:rw
+en 6551 ACIA control register: baud rate, word length, stop bits.
+pl Rejestr sterujący 6551 ACIA: szybkość, długość słowa, bity stopu.
+b 7 SBN
+en Stop bits: 0 one, 1 two.
+pl Bity stopu: 0 jeden, 1 dwa.
+b 6-5 WL
+en Word length: 0 = 8, 1 = 7, 2 = 6, 3 = 5 bits.
+pl Długość słowa: 0 = 8, 1 = 7, 2 = 6, 3 = 5 bitów.
+b 4 RCS
+en Receiver clock source.
+pl Źródło zegara odbiornika.
+b 3-0 SBR
+en Baud rate (0 = external clock).
+pl Szybkość transmisji (0 = zegar zewnętrzny).
+
+@ io FD10 UPORT reg:rw
+en 6529 latch of the user port: eight lines; write 1 to a bit to read its line.
+pl Zatrzask 6529 portu użytkownika: osiem linii; wpisz 1 do bitu, by odczytać jego linię.
+b 7-0 P
+en User port lines 0-7.
+pl Linie 0-7 portu użytkownika.
+
+@ io FD20-FD2F - unused
+en Not used.
+pl Nieużywane.
+
+@ io FD30 KEYSEL reg:rw
+en 6529 latch that selects the keyboard columns: a 0 bit selects a column, and a write to $FF08 latches it for the TED, which then reads the rows.
+pl Zatrzask 6529 wybierający kolumny klawiatury: bit 0 wybiera kolumnę, a zapis do $FF08 zatrzaskuje ją dla TED-a, który wtedy czyta wiersze.
+b 7-0 COL
+en Keyboard columns 0-7 (0 = selected).
+pl Kolumny 0-7 klawiatury (0 = wybrana).
+
+@ io FD40-FDCF - exp
+en Unused I/O addresses; expansion cards (for example SID cards at $FD40) may answer here.
+pl Nieużywane adresy we/wy; mogą tu odpowiadać karty rozszerzeń (na przykład karty SID pod $FD40).
+
+@ io FDD0-FDDF ROMBANK reg
+en ROM bank select: a write to $FDD0 + n selects the ROMs seen at $8000 (bits 0-1 of n) and $C000 (bits 2-3): 0 BASIC and KERNAL, 1 the 3-plus-1 function ROM, 2 and 3 cartridges. The value written does not count.
+pl Wybór banku ROM: zapis pod $FDD0 + n wybiera ROM-y widoczne od $8000 (bity 0-1 n) i od $C000 (bity 2-3): 0 BASIC i KERNAL, 1 ROM programów 3-plus-1, 2 i 3 cartridge'e. Wpisana wartość nie ma znaczenia.
+
+@ io FDE0-FEFF - exp
+en Expansion I/O: disk drive interfaces (the 1551 at $FEC0 and $FEE0) and cartridges.
+pl We/wy rozszerzeń: interfejsy stacji dysków (1551 pod $FEC0 i $FEE0) i cartridge'e.
+
+@ io FF00 T1LO reg:rw
+en TED timer 1, low byte. The timer counts down at the single clock; a write stops it.
+pl Licznik 1 TED-a, młodszy bajt. Licznik odlicza w dół w takcie pojedynczym; zapis go zatrzymuje.
+b 7-0 T1L
+en Low byte.
+pl Młodszy bajt.
+
+@ io FF01 T1HI reg:rw
+en TED timer 1, high byte; a write starts the timer. At zero it sets its bit in $FF09.
+pl Licznik 1 TED-a, starszy bajt; zapis go uruchamia. Przy zerze ustawia swój bit w $FF09.
+b 7-0 T1H
+en High byte.
+pl Starszy bajt.
+
+@ io FF02 T2LO reg:rw
+en TED timer 2, low byte. The timer counts down at the single clock; a write stops it.
+pl Licznik 2 TED-a, młodszy bajt. Licznik odlicza w dół w takcie pojedynczym; zapis go zatrzymuje.
+b 7-0 T2L
+en Low byte.
+pl Młodszy bajt.
+
+@ io FF03 T2HI reg:rw
+en TED timer 2, high byte; a write starts the timer. At zero it sets its bit in $FF09.
+pl Licznik 2 TED-a, starszy bajt; zapis go uruchamia. Przy zerze ustawia swój bit w $FF09.
+b 7-0 T2H
+en High byte.
+pl Starszy bajt.
+
+@ io FF04 T3LO reg:rw
+en TED timer 3, low byte. The timer counts down at the single clock; a write stops it.
+pl Licznik 3 TED-a, młodszy bajt. Licznik odlicza w dół w takcie pojedynczym; zapis go zatrzymuje.
+b 7-0 T3L
+en Low byte.
+pl Młodszy bajt.
+
+@ io FF05 T3HI reg:rw
+en TED timer 3, high byte; a write starts the timer. At zero it sets its bit in $FF09.
+pl Licznik 3 TED-a, starszy bajt; zapis go uruchamia. Przy zerze ustawia swój bit w $FF09.
+b 7-0 T3H
+en High byte.
+pl Starszy bajt.
+
+@ io FF06 TEDCR1 reg:rw
+en Control register 1: vertical scroll, screen height, display enable, bitmap and extended colour mode.
+pl Rejestr sterujący 1: przewijanie pionowe, wysokość ekranu, włączenie obrazu, tryb bitmapy i rozszerzonego koloru.
+b 7 TEST
+en Test mode; keep 0.
+pl Tryb testowy; zostaw 0.
+b 6 ECM
+en Extended background colour mode.
+pl Tryb rozszerzonego koloru tła.
+b 5 BMM
+en Bitmap mode.
+pl Tryb bitmapy.
+b 4 DEN
+en Display enable; 0 shows only the border colour.
+pl Włączenie obrazu; 0 pokazuje tylko kolor ramki.
+b 3 RSEL
+en 1: 25 rows, 0: 24 rows.
+pl 1: 25 wierszy, 0: 24 wiersze.
+b 2-0 YSCROLL
+en Vertical fine scroll, 0-7 (3 is the normal position).
+pl Drobne przewijanie pionowe, 0-7 (3 to położenie normalne).
+
+@ io FF07 TEDCR2 reg:rw
+en Control register 2: horizontal scroll, screen width, multicolour, PAL or NTSC, hardware reverse.
+pl Rejestr sterujący 2: przewijanie poziome, szerokość ekranu, wielokolorowość, PAL lub NTSC, sprzętowe odwrócenie.
+b 7 NOREV
+en 1: no hardware reverse, 256 different characters.
+pl 1: bez sprzętowego odwrócenia, 256 różnych znaków.
+b 6 NTSC
+en 1: NTSC timing, 0: PAL.
+pl 1: taktowanie NTSC, 0: PAL.
+b 5 FREEZE
+en Stops the TED's counters.
+pl Zatrzymuje liczniki TED-a.
+b 4 MCM
+en Multicolour mode.
+pl Tryb wielokolorowy.
+b 3 CSEL
+en 1: 40 columns, 0: 38 columns.
+pl 1: 40 kolumn, 0: 38 kolumn.
+b 2-0 XSCROLL
+en Horizontal fine scroll, 0-7.
+pl Drobne przewijanie poziome, 0-7.
+
+@ io FF08 KEYLAT reg:rw
+en Keyboard latch: a write latches the columns selected at $FD30 and the joystick lines; a read gives the rows, 0 for a key down.
+pl Zatrzask klawiatury: zapis zatrzaskuje kolumny wybrane w $FD30 i linie joysticka; odczyt daje wiersze, 0 dla wciśniętego klawisza.
+b 7-0 ROW
+en Keyboard rows 0-7.
+pl Wiersze 0-7 klawiatury.
+
+@ io FF09 TEDIRQ reg:rw
+en Interrupt request register: a 1 bit is a pending source; write 1 to a bit to acknowledge it.
+pl Rejestr żądań przerwań: bit 1 to oczekujące źródło; wpisz 1 do bitu, by je potwierdzić.
+b 7 IRQ
+en An enabled source is pending.
+pl Oczekuje włączone źródło.
+b 6 T3
+en Timer 3 underflow.
+pl Licznik 3 doszedł do zera.
+b 5 -
+en Not used.
+pl Nieużywany.
+b 4 T2
+en Timer 2 underflow.
+pl Licznik 2 doszedł do zera.
+b 3 T1
+en Timer 1 underflow.
+pl Licznik 1 doszedł do zera.
+b 2 LPEN
+en Light pen (not wired).
+pl Pióro świetlne (niepodłączone).
+b 1 RASTER
+en Raster compare.
+pl Porównanie rastra.
+b 0 -
+en Not used.
+pl Nieużywany.
+
+@ io FF0A TEDIMR reg:rw
+en Interrupt mask register (a 1 bit enables the source) and bit 8 of the raster compare line.
+pl Rejestr maski przerwań (bit 1 włącza źródło) i bit 8 linii porównania rastra.
+b 7 -
+en Not used.
+pl Nieużywany.
+b 6 T3
+en Timer 3 interrupt.
+pl Przerwanie licznika 3.
+b 5 -
+en Not used.
+pl Nieużywany.
+b 4 T2
+en Timer 2 interrupt.
+pl Przerwanie licznika 2.
+b 3 T1
+en Timer 1 interrupt.
+pl Przerwanie licznika 1.
+b 2 LPEN
+en Light pen interrupt.
+pl Przerwanie pióra świetlnego.
+b 1 RASTER
+en Raster interrupt.
+pl Przerwanie rastra.
+b 0 RC8
+en Bit 8 of the raster compare line.
+pl Bit 8 linii porównania rastra.
+
+@ io FF0B RASCMP reg:rw
+en Raster compare line, bits 0-7: the raster interrupt fires on this line.
+pl Linia porównania rastra, bity 0-7: przerwanie rastra zgłasza się na tej linii.
+b 7-0 RC
+en Low 8 bits of the line.
+pl Młodsze 8 bitów linii.
+
+@ io FF0C CURHI reg:rw
+en Hardware cursor position, bits 8-9.
+pl Pozycja sprzętowego kursora, bity 8-9.
+b 7-2 -
+en Not used.
+pl Nieużywane.
+b 1-0 CUR
+en Bits 8-9 of the position.
+pl Bity 8-9 pozycji.
+
+@ io FF0D CURLO reg:rw
+en Hardware cursor position, bits 0-7: the offset in the screen; 1000 or more hides the cursor.
+pl Pozycja sprzętowego kursora, bity 0-7: przesunięcie w ekranie; 1000 lub więcej ukrywa kursor.
+b 7-0 CUR
+en Low 8 bits of the position.
+pl Młodsze 8 bitów pozycji.
+
+@ io FF0E SND1LO reg:rw
+en Voice 1 frequency, bits 0-7 (bits 8-9 are in $FF12).
+pl Częstotliwość głosu 1, bity 0-7 (bity 8-9 są w $FF12).
+b 7-0 F1
+en Low 8 bits.
+pl Młodsze 8 bitów.
+
+@ io FF0F SND2LO reg:rw
+en Voice 2 frequency, bits 0-7 (bits 8-9 are in $FF10).
+pl Częstotliwość głosu 2, bity 0-7 (bity 8-9 są w $FF10).
+b 7-0 F2
+en Low 8 bits.
+pl Młodsze 8 bitów.
+
+@ io FF10 SND2HI reg:rw
+en Voice 2 frequency, bits 8-9.
+pl Częstotliwość głosu 2, bity 8-9.
+b 7-2 -
+en Not used.
+pl Nieużywane.
+b 1-0 F2
+en Bits 8-9.
+pl Bity 8-9.
+
+@ io FF11 SNDCTL reg:rw
+en Sound control: volume, the two voices, noise and D/A mode.
+pl Sterowanie dźwiękiem: głośność, dwa głosy, szum i tryb D/A.
+b 7 DA
+en D/A mode: the voices output a constant level.
+pl Tryb D/A: głosy dają stały poziom.
+b 6 NOISE
+en Voice 2 plays noise.
+pl Głos 2 gra szum.
+b 5 V2
+en Voice 2 on.
+pl Głos 2 włączony.
+b 4 V1
+en Voice 1 on.
+pl Głos 1 włączony.
+b 3-0 VOL
+en Volume 0-8.
+pl Głośność 0-8.
+
+@ io FF12 TEDBM reg:rw
+en Voice 1 frequency bits 8-9, the source of characters and the bitmap base.
+pl Bity 8-9 częstotliwości głosu 1, źródło znaków i baza bitmapy.
+b 7-6 -
+en Not used.
+pl Nieużywane.
+b 5-3 BMBASE
+en Bitmap base in 8 KiB steps.
+pl Baza bitmapy w krokach po 8 KiB.
+b 2 CHROM
+en 1: characters from ROM, 0: from RAM.
+pl 1: znaki z ROM-u, 0: z RAM-u.
+b 1-0 F1
+en Voice 1 frequency bits 8-9.
+pl Bity 8-9 częstotliwości głosu 1.
+
+@ io FF13 TEDCB reg:rw
+en Character set base, single clock and the ROM status.
+pl Baza zestawu znaków, takt pojedynczy i stan ROM-ów.
+b 7-2 CBASE
+en Character set base in 1 KiB steps (bits 10-15 of the address).
+pl Baza zestawu znaków w krokach po 1 KiB (bity 10-15 adresu).
+b 1 SCLK
+en Force the single clock: the CPU runs at the slow speed.
+pl Wymusza takt pojedynczy: procesor pracuje wolniej.
+b 0 ROMON
+en Read only: 1 while the ROMs are switched in ($FF3E), 0 after $FF3F.
+pl Tylko odczyt: 1, gdy ROM-y są włączone ($FF3E), 0 po $FF3F.
+
+@ io FF14 TEDVM reg:rw
+en Video matrix base: the attributes start here and the screen codes 1 KiB above.
+pl Baza matrycy wideo: tu zaczynają się atrybuty, a kody ekranowe 1 KiB wyżej.
+b 7-3 VMBASE
+en Video matrix base in 2 KiB steps (bits 11-15 of the address).
+pl Baza matrycy wideo w krokach po 2 KiB (bity 11-15 adresu).
+b 2-0 -
+en Not used.
+pl Nieużywane.
+
+@ io FF15 BGCOL0 reg:rw
+en Background colour 0, the background of the text and bitmap modes.
+pl Kolor tła 0, tło trybów tekstowych i bitmapowych.
+b 7 -
+en Not used.
+pl Nieużywany.
+b 6-4 LUM
+en Luminance 0-7.
+pl Jasność 0-7.
+b 3-0 HUE
+en Hue 0-15: 0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 yellow-green, 11 pink, 12 blue-green, 13 light blue, 14 dark blue, 15 light green.
+pl Barwa 0-15: 0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty, 8 pomarańczowy, 9 brązowy, 10 żółtozielony, 11 różowy, 12 niebieskozielony, 13 jasnoniebieski, 14 ciemnoniebieski, 15 jasnozielony.
+
+@ io FF16 BGCOL1 reg:rw
+en Background colour 1 (multicolour and extended colour modes).
+pl Kolor tła 1 (tryby wielokolorowy i rozszerzonego koloru).
+b 7 -
+en Not used.
+pl Nieużywany.
+b 6-4 LUM
+en Luminance 0-7.
+pl Jasność 0-7.
+b 3-0 HUE
+en Hue 0-15: 0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 yellow-green, 11 pink, 12 blue-green, 13 light blue, 14 dark blue, 15 light green.
+pl Barwa 0-15: 0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty, 8 pomarańczowy, 9 brązowy, 10 żółtozielony, 11 różowy, 12 niebieskozielony, 13 jasnoniebieski, 14 ciemnoniebieski, 15 jasnozielony.
+
+@ io FF17 BGCOL2 reg:rw
+en Background colour 2.
+pl Kolor tła 2.
+b 7 -
+en Not used.
+pl Nieużywany.
+b 6-4 LUM
+en Luminance 0-7.
+pl Jasność 0-7.
+b 3-0 HUE
+en Hue 0-15: 0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 yellow-green, 11 pink, 12 blue-green, 13 light blue, 14 dark blue, 15 light green.
+pl Barwa 0-15: 0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty, 8 pomarańczowy, 9 brązowy, 10 żółtozielony, 11 różowy, 12 niebieskozielony, 13 jasnoniebieski, 14 ciemnoniebieski, 15 jasnozielony.
+
+@ io FF18 BGCOL3 reg:rw
+en Background colour 3.
+pl Kolor tła 3.
+b 7 -
+en Not used.
+pl Nieużywany.
+b 6-4 LUM
+en Luminance 0-7.
+pl Jasność 0-7.
+b 3-0 HUE
+en Hue 0-15: 0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 yellow-green, 11 pink, 12 blue-green, 13 light blue, 14 dark blue, 15 light green.
+pl Barwa 0-15: 0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty, 8 pomarańczowy, 9 brązowy, 10 żółtozielony, 11 różowy, 12 niebieskozielony, 13 jasnoniebieski, 14 ciemnoniebieski, 15 jasnozielony.
+
+@ io FF19 EXTCOL reg:rw
+en Border colour.
+pl Kolor ramki.
+b 7 -
+en Not used.
+pl Nieużywany.
+b 6-4 LUM
+en Luminance 0-7.
+pl Jasność 0-7.
+b 3-0 HUE
+en Hue 0-15: 0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 yellow-green, 11 pink, 12 blue-green, 13 light blue, 14 dark blue, 15 light green.
+pl Barwa 0-15: 0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty, 8 pomarańczowy, 9 brązowy, 10 żółtozielony, 11 różowy, 12 niebieskozielony, 13 jasnoniebieski, 14 ciemnoniebieski, 15 jasnozielony.
+
+@ io FF1A CPOSHI reg:rw
+en Character position reload, bits 8-9.
+pl Przeładowanie pozycji znaku, bity 8-9.
+b 7-2 -
+en Not used.
+pl Nieużywane.
+b 1-0 CPOS
+en Bits 8-9.
+pl Bity 8-9.
+
+@ io FF1B CPOSLO reg:rw
+en Character position reload, bits 0-7.
+pl Przeładowanie pozycji znaku, bity 0-7.
+b 7-0 CPOS
+en Bits 0-7.
+pl Bity 0-7.
+
+@ io FF1C RASHI reg:rw
+en Current raster line, bit 8.
+pl Bieżąca linia rastra, bit 8.
+b 7-1 -
+en Not used.
+pl Nieużywane.
+b 0 RAS8
+en Bit 8 of the line.
+pl Bit 8 linii.
+
+@ io FF1D RASLO reg:rw
+en Current raster line, bits 0-7.
+pl Bieżąca linia rastra, bity 0-7.
+b 7-0 RAS
+en Low 8 bits of the line.
+pl Młodsze 8 bitów linii.
+
+@ io FF1E HPOS reg:rw
+en Current horizontal position of the beam, in steps of 2 pixels.
+pl Bieżąca pozioma pozycja wiązki, w krokach po 2 piksele.
+b 7-0 HPOS
+en Horizontal position.
+pl Pozycja pozioma.
+
+@ io FF1F VSUB reg:rw
+en Pixel row inside the character row and the flash counter.
+pl Wiersz piksela w wierszu znaków i licznik migania.
+b 7 -
+en Not used.
+pl Nieużywany.
+b 6-3 FLASH
+en Flash counter.
+pl Licznik migania.
+b 2-0 VSUB
+en Pixel row inside the character row.
+pl Wiersz piksela w wierszu znaków.
+
+@ io FF20-FF3D - unused
+en Not used by the TED.
+pl Nieużywane przez TED.
+
+@ io FF3E ROMSEL reg:wo
+en Write any value: the ROMs show at $8000-$FFFF again (the I/O at $FD00-$FF3F always shows).
+pl Zapis dowolnej wartości: od $8000 do $FFFF znów widać ROM-y (we/wy $FD00-$FF3F widać zawsze).
+b 7-0 -
+en Any value.
+pl Dowolna wartość.
+
+@ io FF3F RAMSEL reg:wo
+en Write any value: RAM shows at $8000-$FFFF instead of the ROMs (except the I/O). BASIC and the KERNAL need the ROMs: switch them back before calling them.
+pl Zapis dowolnej wartości: od $8000 do $FFFF widać RAM zamiast ROM-ów (poza we/wy). BASIC i KERNAL potrzebują ROM-ów: włącz je przed ich wywołaniem.
+b 7-0 -
+en Any value.
+pl Dowolna wartość.
+

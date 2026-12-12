@@ -1,0 +1,312 @@
+# The example catalogue. Each entry names a data/<id>.txt file: a pack of the
+# files of the example project, each introduced by a line "=== path".
+# After editing, run: go run ./tools/zdata
+
+[[example]]
+id = "raster-bar"
+machine = "c64"
+language = "asm"
+topics = ["raster", "interrupt"]
+main = "src/main.asm"
+title_en = "Raster bar"
+title_pl = "Pasek rastrowy"
+desc_en = "A bouncing colour bar drawn by a raster interrupt."
+desc_pl = "Podskakujący kolorowy pasek rysowany przerwaniem rastrowym."
+
+[[example]]
+id = "stable-raster"
+machine = "c64"
+language = "asm"
+topics = ["raster", "interrupt"]
+main = "src/main.asm"
+title_en = "Stable raster"
+title_pl = "Stabilny raster"
+desc_en = "The double interrupt technique: cycle exact colour changes."
+desc_pl = "Technika podwójnego przerwania: zmiany koloru co do cyklu."
+
+[[example]]
+id = "sprite-joystick"
+machine = "c64"
+language = "asm"
+topics = ["sprites", "input"]
+main = "src/main.asm"
+title_en = "Sprite and joystick"
+title_pl = "Duszek i joystick"
+desc_en = "Move a sprite with the joystick in port 2."
+desc_pl = "Poruszanie duszkiem joystickiem w porcie 2."
+
+[[example]]
+id = "sprite-multiplexer"
+machine = "c64"
+language = "asm"
+topics = ["sprites", "raster", "interrupt"]
+main = "src/main.asm"
+title_en = "Sprite multiplexer"
+title_pl = "Multiplekser duszków"
+desc_en = "16 sprites on screen with 8 hardware sprites."
+desc_pl = "16 duszków na ekranie z użyciem 8 sprzętowych."
+
+[[example]]
+id = "smooth-scroller"
+machine = "c64"
+language = "asm"
+topics = ["scroll", "text"]
+main = "src/main.asm"
+title_en = "Smooth scroller"
+title_pl = "Płynny scroller"
+desc_en = "A text line scrolling one pixel per frame."
+desc_pl = "Linia tekstu przewijana o jeden piksel na ramkę."
+
+[[example]]
+id = "custom-charset"
+machine = "c64"
+language = "asm"
+topics = ["graphics", "text"]
+main = "src/main.asm"
+title_en = "Custom character set"
+title_pl = "Własny zestaw znaków"
+desc_en = "Copy the ROM font to RAM and redefine eight characters."
+desc_pl = "Kopia fontu z ROM do RAM i własne osiem znaków."
+
+[[example]]
+id = "bitmap-plot"
+machine = "c64"
+language = "asm"
+topics = ["graphics"]
+main = "src/main.asm"
+title_en = "Plotting in the bitmap"
+title_pl = "Rysowanie punktów w bitmapie"
+desc_en = "A hires bitmap with a frame and a sine wave, pixel by pixel."
+desc_pl = "Bitmapa hires z ramką i sinusoidą, piksel po pikselu."
+
+[[example]]
+id = "sid-effect"
+machine = "c64"
+language = "asm"
+topics = ["sound"]
+main = "src/main.asm"
+title_en = "SID sound effects"
+title_pl = "Efekty dźwiękowe SID"
+desc_en = "A laser and an explosion from one SID voice."
+desc_pl = "Laser i eksplozja z jednego głosu SID."
+
+[[example]]
+id = "music-player"
+machine = "c64"
+language = "asm"
+topics = ["sound", "music", "interrupt"]
+main = "src/main.asm"
+title_en = "Music player"
+title_pl = "Odtwarzacz muzyki"
+desc_en = "A small init/play player with its own two voice tune."
+desc_pl = "Mały odtwarzacz init/play z własną dwugłosową melodią."
+
+[[example]]
+id = "keyboard-kernal"
+machine = "c64"
+language = "asm"
+topics = ["input"]
+main = "src/main.asm"
+title_en = "Keyboard through the KERNAL"
+title_pl = "Klawiatura przez KERNAL"
+desc_en = "GETIN: print the code of every key pressed."
+desc_pl = "GETIN: wypisywanie kodu każdego naciśniętego klawisza."
+
+[[example]]
+id = "keyboard-cia"
+machine = "c64"
+language = "asm"
+topics = ["input"]
+main = "src/main.asm"
+title_en = "Keyboard matrix through the CIA"
+title_pl = "Matryca klawiatury przez CIA"
+desc_en = "Read the 8 by 8 key matrix directly and show it live."
+desc_pl = "Bezpośredni odczyt matrycy klawiszy 8 na 8 na żywo."
+
+[[example]]
+id = "disk-load"
+machine = "c64"
+language = "asm"
+topics = ["disk"]
+main = "src/main.asm"
+title_en = "Loading from disk"
+title_pl = "Wczytywanie z dysku"
+desc_en = "SETNAM, SETLFS and LOAD: read a file from the disk."
+desc_pl = "SETNAM, SETLFS i LOAD: wczytanie pliku z dysku."
+
+[[example]]
+id = "random-numbers"
+machine = "c64"
+language = "asm"
+topics = ["math", "sound"]
+main = "src/main.asm"
+title_en = "Random numbers from the SID"
+title_pl = "Liczby losowe z SID"
+desc_en = "Noise of voice 3 read from $d41b as a random byte."
+desc_pl = "Szum głosu 3 odczytany z $d41b jako losowy bajt."
+
+[[example]]
+id = "multiply-divide"
+machine = "c64"
+language = "asm"
+topics = ["math"]
+main = "src/main.asm"
+title_en = "Multiplication and division"
+title_pl = "Mnożenie i dzielenie"
+desc_en = "Shift and add multiply, shift and subtract divide, decimal output."
+desc_pl = "Mnożenie i dzielenie przez przesunięcia, wypisywanie dziesiętne."
+
+[[example]]
+id = "math16-macros"
+machine = "c64"
+language = "asm"
+topics = ["math", "macros"]
+main = "src/main.asm"
+title_en = "16 bit math with macros"
+title_pl = "Arytmetyka 16-bitowa na makrach"
+desc_en = "add16, sub16, inc16 and mov16 macros in 64tass syntax."
+desc_pl = "Makra add16, sub16, inc16 i mov16 w składni 64tass."
+
+[[example]]
+id = "petscii-art"
+machine = "c64"
+language = "basic"
+topics = ["graphics", "text"]
+needs = ""
+main = "src/main.bas"
+title_en = "PETSCII art in BASIC"
+title_pl = "Grafika PETSCII w BASIC-u"
+desc_en = "A diagonal rainbow and a random maze drawn with loops and poke."
+desc_pl = "Tęczowa przekątna i losowy labirynt rysowane pętlami i poke."
+
+[[example]]
+id = "basic-sprite"
+machine = "c64"
+language = "basic"
+topics = ["sprites"]
+needs = ""
+main = "src/main.bas"
+title_en = "A sprite in BASIC"
+title_pl = "Duszek w BASIC-u"
+desc_en = "A ball sprite from data lines, bouncing around the screen."
+desc_pl = "Duszek-piłka z linii data, odbijający się po ekranie."
+
+[[example]]
+id = "basic-sound"
+machine = "c64"
+language = "basic"
+topics = ["sound"]
+needs = ""
+main = "src/main.bas"
+title_en = "Sound in BASIC"
+title_pl = "Dźwięk w BASIC-u"
+desc_en = "A major scale and a siren from SID voice 1."
+desc_pl = "Gama durowa i syrena z głosu 1 układu SID."
+
+[[example]]
+id = "sbas-procs"
+machine = "c64"
+language = "sbasic"
+topics = ["procedures"]
+needs = ""
+main = "src/main.sbas"
+title_en = "Structured BASIC procedures"
+title_pl = "Procedury w strukturalnym BASIC-u"
+desc_en = "proc, function, const, local and select case without line numbers."
+desc_pl = "proc, function, const, local i select case bez numerów linii."
+
+[[example]]
+id = "c-hello-sprite"
+machine = "c64"
+language = "c"
+topics = ["sprites", "text"]
+needs = "cc65"
+main = "src/main.c"
+title_en = "C with cc65: hello and a sprite"
+title_pl = "C z cc65: hello i duszek"
+desc_en = "Text output with conio and a sprite moved through the VIC structure."
+desc_pl = "Tekst przez conio i duszek poruszany przez strukturę VIC."
+
+[[example]]
+id = "x16-vera-text"
+machine = "x16"
+language = "asm"
+topics = ["text", "graphics"]
+needs = ""
+main = "src/main.asm"
+title_en = "Commander X16: text through VERA"
+title_pl = "Commander X16: tekst przez VERA"
+desc_en = "Coloured text written straight into VERA video RAM."
+desc_pl = "Kolorowy tekst zapisany prosto do pamięci wideo VERA."
+
+[[example]]
+id = "plus4-colours"
+machine = "plus4"
+language = "asm"
+topics = ["graphics"]
+needs = ""
+main = "src/main.asm"
+title_en = "Plus/4: the TED colour table"
+title_pl = "Plus/4: tabela kolorów TED"
+desc_en = "All 16 colours in 8 luminances as screen blocks."
+desc_pl = "Wszystkie 16 kolorów w 8 jasnościach jako bloki na ekranie."
+
+[[example]]
+id = "vic20-hello"
+machine = "vic20"
+language = "asm"
+topics = ["text"]
+needs = ""
+main = "src/main.asm"
+title_en = "VIC-20 hello"
+title_pl = "VIC-20 hello"
+desc_en = "A message with a colour for every letter on the unexpanded VIC-20."
+desc_pl = "Napis z innym kolorem każdej litery na VIC-20 bez rozszerzeń."
+
+[[example]]
+id = "rascal-bars"
+machine = "c64"
+language = "trse"
+topics = ["raster"]
+needs = "trse"
+main = "src/main.ras"
+title_en = "Turbo Rascal: raster bars"
+title_pl = "Turbo Rascal: paski rastrowe"
+desc_en = "Colour bars with WaitForRaster. Needs TRSE to build."
+desc_pl = "Kolorowe paski z WaitForRaster. Do zbudowania potrzebne TRSE."
+
+[[example]]
+id = "forth-border"
+machine = "c64"
+language = "forth"
+topics = ["graphics"]
+needs = "the durexForth cartridge"
+main = "src/main.fs"
+title_en = "durexForth: screen and border"
+title_pl = "durexForth: ekran i ramka"
+desc_en = "Fills the screen and cycles the border. Needs the durexForth cartridge."
+desc_pl = "Wypełnia ekran i zmienia kolor ramki. Wymaga kartridża durexForth."
+
+[[example]]
+id = "comal-tables"
+machine = "c64"
+language = "comal"
+topics = ["procedures"]
+needs = "the COMAL 80 cartridge"
+main = "src/main.cml"
+title_en = "COMAL 80: multiplication tables"
+title_pl = "COMAL 80: tabliczki mnożenia"
+desc_en = "A procedure with a parameter and nested loops. Needs the COMAL 80 cartridge."
+desc_pl = "Procedura z parametrem i pętle. Wymaga kartridża COMAL 80."
+
+[[example]]
+id = "logo-flower"
+machine = "c64"
+language = "logo"
+topics = ["graphics"]
+needs = "the C64 Logo Language Disk"
+main = "src/main.lgo"
+title_en = "Logo: a flower"
+title_pl = "Logo: kwiat"
+desc_en = "Turtle graphics with nested REPEAT. Needs the Logo Language Disk."
+desc_pl = "Grafika żółwia z zagnieżdżonym REPEAT. Wymaga dysku Logo."

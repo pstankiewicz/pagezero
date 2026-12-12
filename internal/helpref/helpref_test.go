@@ -51,6 +51,21 @@ func TestEveryEntryHasBothLanguages(t *testing.T) {
 	}
 }
 
+// The Turbo Rascal pages are short: both texts and a syntax line, a note and
+// an example only where they help.
+func TestRascalEntries(t *testing.T) {
+	f := load(Rascal)
+	if len(f.entries) < 40 {
+		t.Fatalf("%d entries", len(f.entries))
+	}
+	for _, e := range f.entries {
+		k := e.keys[0]
+		if e.text["en"] == "" || e.text["pl"] == "" || e.text["pl"] == e.text["en"] || e.syntax == "" {
+			t.Errorf("rascal/%s: needs a syntax line and different en and pl texts", k)
+		}
+	}
+}
+
 func TestAbbreviations(t *testing.T) {
 	for kw, want := range map[string]string{"poke": "pO", "print": "?", "goto": "gO", "for": "fO", "list": "lI", "print#": "pR"} {
 		if got := Abbreviation(kw); got != want {
@@ -88,6 +103,35 @@ func TestOpcodesCoverTheMatrix(t *testing.T) {
 	}
 }
 
+func TestOpcodePagesOfThe65C02(t *testing.T) {
+	for code := 0; code < 256; code++ {
+		o := m6502.Opcodes65C02[code]
+		if o.Illegal || o.WDC || o.Mnemonic == "" || !IsCMOSPage(o.Mnemonic) {
+			continue
+		}
+		d, ok := OpcodeCPU(m6502.CMOS65C02, "en", ACME, o.Mnemonic, nil)
+		if !ok {
+			t.Errorf("no page for %s ($%02X)", o.Mnemonic, code)
+			continue
+		}
+		if !strings.Contains(d.Markdown, "$"+hex2(code)) {
+			t.Errorf("%s: opcode $%02X not in the table", o.Mnemonic, code)
+		}
+		if _, ok := OpcodeCPU(m6502.NMOS6502, "en", ACME, o.Mnemonic, nil); ok {
+			t.Errorf("%s has a page on the NMOS 6502", o.Mnemonic)
+		}
+		if _, ok := OpcodeCPU(m6502.CMOS65C02, "pl", Tass, o.Mnemonic, nil); !ok {
+			t.Errorf("%s: no Polish page", o.Mnemonic)
+		}
+	}
+	// JMP has the 65C02's 6 cycles and (abs,X) there, 5 and no (abs,X) on the NMOS.
+	n, _ := OpcodeCPU(m6502.NMOS6502, "en", ACME, "jmp", nil)
+	c, _ := OpcodeCPU(m6502.CMOS65C02, "en", ACME, "jmp", nil)
+	if strings.Contains(n.Markdown, "$7C") || !strings.Contains(c.Markdown, "$7C") {
+		t.Error("JMP (abs,X) table")
+	}
+}
+
 func TestExpand(t *testing.T) {
 	cases := []struct{ d, want string }{
 		{ACME, "* = $c000 !byte 1"}, {Tass, "* = $c000 .byte 1"}, {Kick, "*=$c000 .byte 1"},
@@ -112,7 +156,11 @@ func standalone(ex string) bool {
 
 func assembles(t *testing.T, name, src string, d zpasm.Dialect) {
 	t.Helper()
-	r := zpasm.Assemble(zpasm.Options{Dialect: d, Entry: "a.asm", Files: zpasm.MapSource{"a.asm": src}})
+	cpu := m6502.NMOS6502
+	if i := strings.IndexByte(name, '/'); i >= 0 && IsCMOSPage(name[i+1:]) {
+		cpu = m6502.CMOS65C02 // the pages of STZ, BRA, ... are written for the X16
+	}
+	r := zpasm.Assemble(zpasm.Options{Dialect: d, Entry: "a.asm", Files: zpasm.MapSource{"a.asm": src}, CPU: cpu})
 	for _, dg := range r.Diagnostics {
 		if dg.Severity == zpasm.SevError {
 			t.Errorf("%s: %v\n%s", name, dg, src)
@@ -165,6 +213,12 @@ func TestLookupForms(t *testing.T) {
 	}
 	if _, ok := C("en", "#pragma stacksize"); !ok {
 		t.Error("oscar pragma")
+	}
+	if d, ok := RascalWord("pl", "@use"); !ok || d.Markdown == "" {
+		t.Error("rascal @use")
+	}
+	if _, ok := RascalWord("en", "PrintString"); !ok {
+		t.Error("rascal PrintString")
 	}
 	if _, ok := Prog8Word("en", "%import"); !ok {
 		t.Error("prog8 %import")

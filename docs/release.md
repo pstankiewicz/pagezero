@@ -16,11 +16,11 @@ them. The exit status is 1 when a requested system failed or was skipped.
 
 `-version X` sets it. By default it comes from
 `git describe --tags --always --dirty`. While the repository has no tags the
-result is `1.2.0-dev+<shortsha>` (with `.dirty` appended for a modified
+result is `1.3.0-dev+<shortsha>` (with `.dirty` appended for a modified
 tree); with a tag, the tag without its leading `v`. The value is embedded
 with `-ldflags "-X main.version=..."` and printed by `pagezero -version`.
-The `1.2.0` base is `baseVersion` in `tools/release/util.go`; change it when
-the next release number changes. The `.deb` uses `1.2.0~dev+<sha>` so a
+The `1.3.0` base is `baseVersion` in `tools/release/util.go`; change it when
+the next release number changes. The `.deb` uses `1.3.0~dev+<sha>` so a
 development build sorts before the release.
 
 ## Prerequisites
@@ -79,11 +79,11 @@ verify`, and the budget bench from inside the bundle
 dist/release/<v>/verify/bench-macos-<arch>.json`; switch off with
 `-mac-bench=false`). A bench over budget is reported but does not fail the
 build: the numbers are noisy on a busy machine, and each slice of the
-universal binary is about 24 MiB stripped (23.8 MiB for arm64); the 25 MB
+universal binary is about 24 MiB stripped (23.8 MiB for arm64); the 40 MB
 budget is for one slice. The bench also measures RAM with a 50-file
 project; to check the size of the finished packages run
 `go run ./tools/bench -bin <binary> -packages dist/release/<v>` (the DMG is
-about 18.7 MB; the package sizes are checked against 25 MB, and formats that
+about 18.7 MB; the package sizes are checked against 40 MB, and formats that
 were not built are skipped). The bench needs an active display: with the
 screen asleep or locked the app waits for one and the bench times out.
 
@@ -214,7 +214,23 @@ Flags: `-draft` (default true; `-draft=false` publishes at once) and
 such as `1.0.0-rc.1`; `-prerelease=false` to clear it). A draft is visible
 only to people with write access; review the notes and files on GitHub and
 press Publish there. The release notes are the body of the `CHANGELOG.md`
-section; a missing or empty section stops the run.
+section, followed by a fixed `## Installing` section for every version: the
+steps to start the unsigned apps (macOS Gatekeeper with Open Anyway and
+`xattr -dr com.apple.quarantine /Applications/PageZero.app`, Windows
+SmartScreen, Linux `.deb` and `.tar.gz`) and how to check `SHA256SUMS`. The
+macOS part comes from the same data as `README.txt` in the DMG
+(`tools/release/install.go`), so they cannot drift. A missing or empty
+changelog section stops the run.
+
+To rewrite the notes of a release that is already published, without
+building, tagging or uploading anything:
+
+    go run ./tools/release -version X.Y.Z -update-notes
+
+It prints the notes, asks `Proceed? [y/N]` (`-yes` skips the question) and
+runs `gh release edit vX.Y.Z --notes-file <notes>`. It needs `gh` logged in
+and the `## [X.Y.Z]` section in `CHANGELOG.md`; it cannot be combined with
+`-publish` or `-publish-only`.
 
 The exact sequence for 0.3.0:
 

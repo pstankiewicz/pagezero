@@ -29,6 +29,31 @@ func SetUILanguage(path, tag string) error {
 	})
 }
 
+// SetUITheme writes "theme" in the [ui] table of the settings file at path,
+// touching only that line.
+func SetUITheme(path, id string) error {
+	if err := checkThemeID(id); err != nil {
+		return err
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "ui", "theme", tomlString(id)), nil
+	})
+}
+
+// SetUIReduceMotion writes "reduce_motion" in the [ui] table of the
+// settings file at path (MotionSystem, MotionReduce or MotionFull),
+// touching only that line.
+func SetUIReduceMotion(path, mode string) error {
+	switch mode {
+	case MotionSystem, MotionReduce, MotionFull:
+	default:
+		return fmt.Errorf("settings: ui.reduce_motion %q is not system, on or off", mode)
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "ui", "reduce_motion", tomlString(mode)), nil
+	})
+}
+
 // SetEditorAsmInfo writes "asm_info = on" in the [editor] table, like
 // SetEditorMinimap does for the minimap.
 func SetEditorAsmInfo(path string, on bool) error {
@@ -38,6 +63,11 @@ func SetEditorAsmInfo(path string, on bool) error {
 // SetEditorInlayHints writes "inlay_hints = on" in the [editor] table.
 func SetEditorInlayHints(path string, on bool) error {
 	return setEditorBool(path, "inlay_hints", on)
+}
+
+// SetEditorAutoNumber writes "auto_number = on" in the [editor] table.
+func SetEditorAutoNumber(path string, on bool) error {
+	return setEditorBool(path, "auto_number", on)
 }
 
 // SetEditorGitMarkers writes "git_markers = on" in the [editor] table, like

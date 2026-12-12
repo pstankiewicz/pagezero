@@ -40,7 +40,11 @@ type asmTestState struct {
 const maxTestPRG = 0x10002
 
 func (s *state) registerAsmTestCommands() {
-	s.disp.On(ide.CmdAsmTestRun, s.runAsmTests)
+	s.disp.On(ide.CmdAsmTestRun, func() {
+		s.runAsmTests()
+		s.runGameTests()
+	})
+	s.registerGameTestCommands()
 	s.disp.On(ide.CmdAsmTestClear, s.clearAsmTests)
 }
 
@@ -133,6 +137,11 @@ func (s *state) runAsmTests() {
 			}
 			s.asmt.probs = probs
 			s.asmt.pass, s.asmt.fail, s.asmt.rom = pass, fail, rom
+			if fail > 0 {
+				s.tut.testFails++
+			} else if pass > 0 {
+				s.tut.testPasses++
+			}
 			s.lspRefreshDiags()
 			if len(probs) == 0 {
 				s.status = s.tr.T("t65_none")
@@ -317,6 +326,10 @@ func (s *state) clearAsmTests() {
 		s.asmt.cancel()
 	}
 	s.asmt.probs = nil
+	if s.gt.cancel != nil {
+		s.gt.cancel()
+	}
+	s.gt.probs = nil
 	s.lspRefreshDiags()
 }
 

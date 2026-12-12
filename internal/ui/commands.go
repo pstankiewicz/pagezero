@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"gioui.org/layout"
@@ -13,11 +14,13 @@ import (
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/ide"
+	"pagezero/internal/machine"
 	"pagezero/internal/problems"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
 	"pagezero/internal/ultimate"
+	"pagezero/internal/xmega65"
 )
 
 func (s *state) registerCommands() {
@@ -61,6 +64,7 @@ func (s *state) discover(arg string) {
 // frame: the project and the controller's status.
 func (s *state) poll() {
 	s.pollPack()
+	s.pollXT()
 	if s.wsCh != nil {
 		select {
 		case ws := <-s.wsCh:
@@ -71,6 +75,7 @@ func (s *state) poll() {
 		}
 	}
 	s.pollDebug()
+	s.pollApply()
 	if err := s.ctl.MemoryError(); err != nil {
 		s.status = s.tr.TF("gfx_live_error", map[string]any{"Err": err})
 	}
@@ -98,9 +103,16 @@ func (s *state) poll() {
 		}
 	}
 	s.status = s.describe(st)
+	s.statusPoll(st)
+	s.gameTestPoll(st)
+	if !st.Busy {
+		s.applyAsk = false // only the outcome of the command asks
+	}
+	s.xtNoteStatus(st)
+	s.buildToast(st)
 	s.runtimePoll(st)
 	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
-		s.askTrustToBuild()
+		s.askTrustToBuild(errors.Is(st.Err, pzbuild.ErrNeedsTrustTRSE))
 	}
 }
 
@@ -111,6 +123,9 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		defer f()
 	}
 	s.ws, s.wsLoaded = ws, true
+	s.tbar.pin, s.tbar.ultimate = "", false // the choices of the selector are per project
+	s.sbar.mem, s.sbar.noResult = memRange{}, true
+	s.sbar.branchDirty = true
 	root := s.workspaceRoot(ws, s.arg)
 	rs := s.sess.Workspace(root)
 	var open []string
@@ -122,11 +137,17 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		s.sess.Last = root
 		s.recordRecent(root, true)
 	}
+	s.ctl.Breakpoints.SetProject(ws.Project) // its drive code makes drive breakpoints
 	if rs != nil {
 		s.ctl.Breakpoints.Restore(rs.Breakpoints)
 		s.ctl.Watches.Restore(rs.Watches)
 		s.ctl.DataMarks.Restore(rs.DataMarks)
 		s.view = rs.DebugView
+		s.tbar.pin, s.tbar.ultimate = rs.Target, rs.RunUltimate
+		s.dockLast = [numGroups]dockTab{}
+		if rs.DebugView != nil {
+			s.applyPanels(rs.DebugView.Panels)
+		}
 	}
 	restored := rs != nil && s.isPristine() && s.restoreTabs(rs)
 	if ws.Err != nil {
@@ -188,7 +209,33 @@ const (
 
 // startJob saves the open files and starts a build, a build and run, or a
 // build and debug.
-func (s *state) startJob(kind jobKind) {
+func (s *state) startJob(kind jobKind) { s.startJobNet(kind, false) }
+
+// mega65GOOS is the system the MEGA65 debugger's warning is shown for;
+// tests force another.
+var mega65GOOS = runtime.GOOS
+
+// mega65NetWarning shows, before every MEGA65 debug start on Windows, that
+// Xemu's monitor port is reachable from the local network while debugging
+// (Xemu binds it on all interfaces; the owner approved this exception to
+// the 127.0.0.1 rule with this warning). Continue runs then. It reports
+// whether the warning is shown.
+func (s *state) mega65NetWarning(kind jobKind, then func()) bool {
+	if kind != jobDebug || s.ws.Project == nil || !xmega65.NetworkExposed(mega65GOOS) {
+		return false
+	}
+	if m, ok := s.ws.Project.MachineProfile(); !ok || m.Emulator != machine.EmulatorMEGA65 {
+		return false
+	}
+	s.showModal(s.tr.T("mega65_net_title"), s.tr.T("mega65_net_message"),
+		modalBtn{label: s.tr.T("mega65_net_continue"), act: then},
+		modalBtn{label: s.tr.T("btn_cancel"), cancel: true, def: true})
+	return true
+}
+
+// startJobNet is startJob; netOK says the user accepted the MEGA65
+// debugger's network port for this start.
+func (s *state) startJobNet(kind jobKind, netOK bool) {
 	switch {
 	case !s.wsLoaded:
 		s.status = s.tr.T("status_loading_project")
@@ -200,7 +247,10 @@ func (s *state) startJob(kind jobKind) {
 	if !s.saveAll() {
 		return
 	}
-	job := ide.Job{Project: s.ws.Project, Target: ide.PickBuildTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
+	if !netOK && s.mega65NetWarning(kind, func() { s.startJobNet(kind, true) }) {
+		return
+	}
+	job := ide.Job{MEGA65Network: netOK, Project: s.ws.Project, Target: s.buildTarget(), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
 		Rebuild: kind == jobRebuild || kind == jobRebuildAll, RebuildAll: kind == jobRebuildAll,
 		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
 	s.lastJob = kind
@@ -271,7 +321,14 @@ func (s *state) describe(st ide.Status) string {
 		data := map[string]any{
 			"Name": st.Target, "Size": r.Size, "Addr": fmt.Sprintf("%04X", r.LoadAddress), "Warnings": st.Warnings,
 		}
-		if r.Language == project.LangDisk {
+		if r.Language == project.LangDisk && r.Tool == "tape" {
+			data["Files"] = r.Files
+			if st.Warnings > 0 {
+				return s.tr.TF("status_build_tape_warnings", data)
+			}
+			return s.tr.TF("status_build_tape", data)
+		}
+		if r.Language == project.LangDisk || r.Language == project.LangForth || r.Language == project.LangLogo || r.Language == project.LangComal || r.Language == project.LangPascal {
 			data["Files"], data["Free"] = r.Files, r.BlocksFree
 			if st.Warnings > 0 {
 				return s.tr.TF("status_build_disk_warnings", data)
@@ -308,19 +365,49 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindCancelled:
 		return s.tr.T("status_build_cancelled")
 	case ide.KindError:
+		if errors.Is(st.Err, ide.ErrMEGA65MonitorLost) {
+			return s.tr.T("status_mega65_monitor_lost")
+		}
 		return s.tr.TF("status_build_error", map[string]any{"Err": s.compilerErrLine(st.Err)})
 	case ide.KindLaunching:
+		if st.MEGA65 {
+			return s.tr.T("status_mega65_launching")
+		}
+		if st.X16 {
+			return s.tr.T("status_x16_launching")
+		}
 		return s.tr.T("status_launching")
 	case ide.KindRunning:
+		if st.MEGA65 && st.MEGA65Onboarding {
+			return s.tr.T("status_mega65_onboarding")
+		}
 		if st.Debug.Active {
 			return s.describeDebug(st.Debug)
+		}
+		if st.MEGA65 {
+			return s.tr.T("status_mega65_running")
+		}
+		if st.X16 {
+			return s.x16RunText(st)
 		}
 		return s.tr.T("status_running")
 	case ide.KindStopped:
 		return s.tr.T("status_stopped")
 	case ide.KindExited:
+		if st.MEGA65 {
+			return s.tr.T("status_mega65_exited")
+		}
+		if st.X16 {
+			return s.tr.T("status_x16_exited")
+		}
 		return s.tr.T("status_vice_exited")
 	case ide.KindCrashed:
+		if st.MEGA65 {
+			return s.tr.TF("status_mega65_failed", map[string]any{"Err": firstLine(st.Err)})
+		}
+		if st.X16 {
+			return s.tr.TF("status_x16_failed", map[string]any{"Err": firstLine(st.Err)})
+		}
 		return s.tr.TF("status_vice_failed", map[string]any{"Err": firstLine(st.Err)})
 	case ide.KindSending:
 		return s.tr.T("status_ultimate_sending")
@@ -331,7 +418,7 @@ func (s *state) describe(st ide.Status) string {
 		case ultimate.KindDisk:
 			return s.tr.T("status_ultimate_sent_disk") + s.passwordNote(st)
 		}
-		return s.tr.T("status_ultimate_sent") + s.passwordNote(st)
+		return s.tutKeys(s.tr.T("status_ultimate_sent")) + s.passwordNote(st)
 	case ide.KindUltimateFailed:
 		return s.tr.TF("status_ultimate_failed", map[string]any{"Err": s.ultimateErr(st.Err)}) + s.passwordNote(st)
 	case ide.KindTesting:
@@ -353,8 +440,16 @@ func (s *state) describe(st ide.Status) string {
 		if path == "" {
 			path = "settings.toml"
 		}
+		if st.MEGA65 {
+			return s.tr.TF("status_no_xmega65", map[string]any{"Key": st.SettingsKey, "Path": path})
+		}
+		if st.X16 {
+			return s.tr.TF("status_no_x16emu", map[string]any{"Key": st.SettingsKey, "Path": path})
+		}
 		return s.tr.TF("status_no_vice", map[string]any{"Key": st.SettingsKey, "Path": path})
-	case ide.KindReloaded, ide.KindReloadRestarted, ide.KindReloadFailed,
+	case ide.KindReloadRefused:
+		return s.describeVice(st)
+	case ide.KindReloaded, ide.KindReloadFailed,
 		ide.KindSnapshotSaved, ide.KindSnapshotRestored, ide.KindSnapshotFailed:
 		if st.Debug.Active && st.Debug.Stopped() {
 			return s.describeDebug(st.Debug)
@@ -363,7 +458,7 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindBadSIDChips:
 		return s.tr.TF("status_sid_chips", map[string]any{"Why": s.chipErrText(st.Err)})
 	case ide.KindNotC64:
-		return s.tr.TF("status_not_c64", map[string]any{"Name": st.DialectName})
+		return s.tr.TF("status_not_c64", map[string]any{"Name": st.DialectName, "Machine": st.DialectMachine, "Project": st.MachineName})
 	case ide.KindC64Only:
 		data := map[string]any{"Name": st.DialectName, "Machine": st.MachineName}
 		switch st.C64Only {
@@ -371,6 +466,15 @@ func (s *state) describe(st ide.Status) string {
 			return s.tr.TF("status_c64_only_dialect", data)
 		case ide.C64OnlyBasicDebug:
 			return s.tr.TF("status_c64_only_basic_debug", data)
+		case ide.C64OnlyNotPRG:
+			if st.MEGA65 {
+				return s.tr.TF("status_mega65_not_prg", data)
+			}
+			return s.tr.TF("status_x16_not_prg", data)
+		case ide.C64OnlyOpenROMs:
+			return s.tr.T("status_mega65_openroms")
+		case ide.C64OnlyMEGA65Net:
+			return s.tr.T("status_mega65_net_refused")
 		}
 		return s.tr.TF("status_c64_only_ultimate", data)
 	case ide.KindNoDialect:
@@ -379,12 +483,27 @@ func (s *state) describe(st ide.Status) string {
 			path = "settings.toml"
 		}
 		data := map[string]any{"Name": st.DialectName, "Key": st.SettingsKey, "Path": path, "Why": s.dialectWhy(st.DialectWhy)}
+		if st.MEGA65 && st.DialectWhy == "" {
+			return s.tr.TF("status_no_mega65_rom", data)
+		}
 		if st.DialectWhy != "" {
 			return s.tr.TF("status_no_dialect_bad", data)
 		}
 		return s.tr.TF("status_no_dialect", data)
 	}
 	return ""
+}
+
+// x16RunText is the status of a run in x16emu: a plain run, or a debug run
+// in x16emu's own debugger, which PageZero does not drive.
+func (s *state) x16RunText(st ide.Status) string {
+	switch {
+	case st.X16Debug && st.X16HasAt:
+		return s.tr.TF("status_x16_debug_at", map[string]any{"Addr": fmt.Sprintf("%04X", st.X16DebugAt)})
+	case st.X16Debug:
+		return s.tr.T("status_x16_debug")
+	}
+	return s.tr.T("status_x16_running")
 }
 
 // packPercent is the size after packing as a share of the size before, rounded

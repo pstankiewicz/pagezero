@@ -1,0 +1,402 @@
+# Words of the Commander X16's BASIC (BASIC V2 plus the X16's own words,
+# tokens $CE nn). The token and abbreviation come from the tokenizer's
+# tables (from the X16 ROM); the facts follow the X16 Programmer's Reference
+# Guide, chapter 4; the texts are our own and short.
+= mon
+syn: MON
+en: Enters the machine language monitor (MONITOR is accepted too).
+pl: Wchodzi do monitora kodu maszynowego (działa też MONITOR).
+= dos
+syn: DOS ["command" | 8-31]
+en: Sends a command to the disk or SD card, shows the error channel without one, lists the directory with "$", or picks the default device with a number.
+pl: Wysyła polecenie do dysku lub karty SD, bez niego pokazuje kanał błędów, z "$" wypisuje katalog, a z liczbą wybiera domyślne urządzenie.
+ex:
+  10 dos "$"
+= old
+syn: OLD
+en: Brings back the program after NEW or a warm reset.
+pl: Przywraca program po NEW lub ciepłym resecie.
+= geos
+syn: GEOS
+en: Starts GEOS from the ROM.
+pl: Uruchamia GEOS z ROM-u.
+= vpoke
+syn: VPOKE bank,address,value
+en: Writes a byte into the VERA's video memory: bank 0 or 1 (address bit 16), then the address $0000-$FFFF.
+pl: Zapisuje bajt do pamięci obrazu VERA: bank 0 lub 1 (bit 16 adresu), potem adres $0000-$FFFF.
+ex:
+  10 vpoke 1,$b000,1
+= vload
+syn: VLOAD "name",device,bank,address
+en: Loads a file into video memory (the file's 2-byte header is skipped).
+pl: Wczytuje plik do pamięci obrazu (2-bajtowy nagłówek pliku jest pomijany).
+= screen
+syn: SCREEN mode
+en: Selects a text or graphics mode: 0 is 80x60 text, 128 the 320x240 graphics mode with 256 colours; -1 switches between 80 and 40 columns.
+pl: Wybiera tryb tekstowy lub graficzny: 0 to tekst 80x60, 128 grafika 320x240 w 256 kolorach; -1 przełącza między 80 a 40 kolumnami.
+ex:
+  10 screen 128
+= pset
+syn: PSET x,y,colour
+en: Sets one pixel in graphics mode (SCREEN 128).
+pl: Ustawia jeden piksel w trybie graficznym (SCREEN 128).
+ex:
+  10 screen 128:pset 10,10,1
+= line
+syn: LINE x1,y1,x2,y2,colour
+en: Draws a line in graphics mode.
+pl: Rysuje linię w trybie graficznym.
+ex:
+  10 screen 128:line 0,0,319,239,2
+= frame
+syn: FRAME x1,y1,x2,y2,colour
+en: Draws the outline of a rectangle in graphics mode.
+pl: Rysuje obrys prostokąta w trybie graficznym.
+ex:
+  10 screen 128:frame 10,10,100,50,7
+= rect
+syn: RECT x1,y1,x2,y2,colour
+en: Draws a filled rectangle in graphics mode.
+pl: Rysuje wypełniony prostokąt w trybie graficznym.
+ex:
+  10 screen 128:rect 10,10,100,50,5
+= char
+syn: CHAR x,y,colour,text$
+en: Draws text in graphics mode at a pixel position.
+pl: Rysuje tekst w trybie graficznym w podanym punkcie.
+ex:
+  10 screen 128:char 20,20,1,"hello"
+= mouse
+syn: MOUSE mode
+en: Shows (1, or -1 with the size of the screen) or hides (0) the mouse pointer.
+pl: Pokazuje (1 lub -1 z rozmiarem ekranu) albo ukrywa (0) wskaźnik myszy.
+ex:
+  10 mouse 1
+= color
+syn: COLOR fg[,bg]
+en: Sets the text colour and optionally the background colour (0-15).
+pl: Ustawia kolor tekstu i opcjonalnie kolor tła (0-15).
+ex:
+  10 color 1,6
+= test
+syn: TEST n
+en: Runs one of the ROM's built-in demos.
+pl: Uruchamia jedno z wbudowanych w ROM dem.
+= reset
+syn: RESET
+en: Hard reset of the machine.
+pl: Twardy reset komputera.
+= cls
+syn: CLS
+en: Clears the screen.
+pl: Czyści ekran.
+ex:
+  10 cls
+= codex
+syn: CODEX
+en: Starts the CodeX interactive assembly environment.
+pl: Uruchamia interaktywne środowisko asemblera CodeX.
+= locate
+syn: LOCATE line[,column]
+en: Moves the text cursor; line and column start at 1.
+pl: Przenosi kursor tekstowy; wiersz i kolumna liczą się od 1.
+ex:
+  10 locate 10,20:print "hi"
+= boot
+syn: BOOT
+en: Loads and runs AUTOBOOT.X16.
+pl: Wczytuje i uruchamia AUTOBOOT.X16.
+= keymap
+syn: KEYMAP "layout"
+en: Changes the keyboard layout, for example "PL" or "EN-US".
+pl: Zmienia układ klawiatury, na przykład "PL" albo "EN-US".
+= bload
+syn: BLOAD "name",device,bank,address
+en: Loads a file without a 2-byte header to a memory address; bank is the RAM bank for $A000-$BFFF.
+pl: Wczytuje plik bez 2-bajtowego nagłówka pod adres w pamięci; bank to bank RAM dla $A000-$BFFF.
+= bvload
+syn: BVLOAD "name",device,bank,address
+en: Loads a file without a header into video memory.
+pl: Wczytuje plik bez nagłówka do pamięci obrazu.
+= bverify
+syn: BVERIFY "name",device,bank,address
+en: Checks that a file without a header matches memory.
+pl: Sprawdza, czy plik bez nagłówka zgadza się z pamięcią.
+= bank
+syn: BANK ram[,rom]
+en: Sets the RAM bank (and the ROM bank) used by PEEK, POKE and SYS.
+pl: Ustawia bank RAM (i bank ROM) dla PEEK, POKE i SYS.
+ex:
+  10 bank 2
+= fminit
+syn: FMINIT
+en: Stops the sound and initialises the YM2151.
+pl: Zatrzymuje dźwięk i inicjuje YM2151.
+ex:
+  10 fminit
+= fmnote
+syn: FMNOTE channel,note
+en: Plays a note on a YM2151 channel (0-7); the note is $OC: octave and semitone.
+pl: Gra nutę na kanale YM2151 (0-7); nuta to $OC: oktawa i półton.
+ex:
+  10 fmnote 0,$4a
+= fmdrum
+syn: FMDRUM channel,drum
+en: Plays a drum sound on a YM2151 channel.
+pl: Gra dźwięk perkusji na kanale YM2151.
+= fminst
+syn: FMINST channel,patch
+en: Loads a preset instrument (0-162) into a YM2151 channel.
+pl: Ładuje gotowy instrument (0-162) do kanału YM2151.
+= fmvib
+syn: FMVIB speed,depth
+en: Sets the YM2151's vibrato and tremolo.
+pl: Ustawia wibrato i tremolo YM2151.
+= fmfreq
+syn: FMFREQ channel,hz
+en: Plays a frequency in Hz on a YM2151 channel.
+pl: Gra częstotliwość w Hz na kanale YM2151.
+= fmvol
+syn: FMVOL channel,volume
+en: Sets the volume (0-63) of a YM2151 channel.
+pl: Ustawia głośność (0-63) kanału YM2151.
+= fmpan
+syn: FMPAN channel,pan
+en: Sets the stereo position of a YM2151 channel: 1 left, 2 right, 3 both.
+pl: Ustawia pozycję stereo kanału YM2151: 1 lewo, 2 prawo, 3 oba.
+= fmplay
+syn: FMPLAY channel,"notes"
+en: Plays a string of notes in a music language (O octave, T tempo, notes A-G) on a YM2151 channel.
+pl: Gra ciąg nut w języku muzycznym (O oktawa, T tempo, nuty A-G) na kanale YM2151.
+ex:
+  10 fmplay 0,"cdefg"
+= fmchord
+syn: FMCHORD first,"notes"
+en: Plays several notes at once on YM2151 channels from the first one up.
+pl: Gra kilka nut naraz na kanałach YM2151 od podanego wzwyż.
+= fmpoke
+syn: FMPOKE register,value
+en: Writes a value into a YM2151 register.
+pl: Zapisuje wartość do rejestru YM2151.
+= psginit
+syn: PSGINIT
+en: Stops the sound and initialises the VERA's PSG.
+pl: Zatrzymuje dźwięk i inicjuje PSG układu VERA.
+ex:
+  10 psginit
+= psgnote
+syn: PSGNOTE voice,note
+en: Plays a note on a PSG voice (0-15).
+pl: Gra nutę na głosie PSG (0-15).
+= psgvol
+syn: PSGVOL voice,volume
+en: Sets the volume (0-63) of a PSG voice.
+pl: Ustawia głośność (0-63) głosu PSG.
+= psgwav
+syn: PSGWAV voice,wave
+en: Sets the waveform of a PSG voice: 0-63 pulse width, 64 sawtooth, 128 triangle, 192 noise.
+pl: Ustawia kształt fali głosu PSG: 0-63 szerokość impulsu, 64 piła, 128 trójkąt, 192 szum.
+= psgfreq
+syn: PSGFREQ voice,hz
+en: Plays a frequency in Hz on a PSG voice.
+pl: Gra częstotliwość w Hz na głosie PSG.
+= psgpan
+syn: PSGPAN voice,pan
+en: Sets the stereo position of a PSG voice.
+pl: Ustawia pozycję stereo głosu PSG.
+= psgplay
+syn: PSGPLAY voice,"notes"
+en: Plays a string of notes on a PSG voice, in the same music language as FMPLAY.
+pl: Gra ciąg nut na głosie PSG, w tym samym języku co FMPLAY.
+ex:
+  10 psgplay 0,"cdefg"
+= psgchord
+syn: PSGCHORD first,"notes"
+en: Plays several notes at once on PSG voices.
+pl: Gra kilka nut naraz na głosach PSG.
+= reboot
+syn: REBOOT
+en: Warm reboot of the machine.
+pl: Ciepły restart komputera.
+= poweroff
+syn: POWEROFF
+en: Switches the machine off at once.
+pl: Natychmiast wyłącza komputer.
+= i2cpoke
+syn: I2CPOKE device,register,value
+en: Writes a byte to a device on the I2C bus.
+pl: Zapisuje bajt do urządzenia na magistrali I2C.
+= sleep
+syn: SLEEP [jiffies]
+en: Waits a number of jiffies (1/60 s).
+pl: Czeka podaną liczbę tyknięć (1/60 s).
+ex:
+  10 sleep 60
+= bsave
+syn: BSAVE "name",device,bank,start,end
+en: Saves memory from start up to end (not included) without the 2-byte header.
+pl: Zapisuje pamięć od początku do końca (bez końca) bez 2-bajtowego nagłówka.
+= menu
+syn: MENU
+en: Opens the X16's utility menu.
+pl: Otwiera menu narzędzi X16.
+= ren
+syn: REN [new[,step[,first]]]
+en: Renumbers the program, GOTO and GOSUB targets included.
+pl: Przenumerowuje program razem z celami GOTO i GOSUB.
+= linput#
+syn: LINPUT# file,var$[,delimiter]
+en: Reads a line (up to the delimiter, CR by default) from an open file into a string.
+pl: Czyta linię (do separatora, domyślnie CR) z otwartego pliku do łańcucha.
+= linput
+syn: LINPUT var$
+en: Reads a whole line from the keyboard, commas and quotes included.
+pl: Czyta całą linię z klawiatury, z przecinkami i cudzysłowami.
+ex:
+  10 linput a$:print a$
+= binput#
+syn: BINPUT# file,var$,length
+en: Reads a block of bytes of a fixed length from an open file.
+pl: Czyta blok bajtów o stałej długości z otwartego pliku.
+= help
+syn: HELP
+en: Shows where to find help.
+pl: Pokazuje, gdzie szukać pomocy.
+= banner
+syn: BANNER
+en: Prints the start-up banner again.
+pl: Ponownie wypisuje baner startowy.
+= exec
+syn: EXEC address[,bank]
+en: Feeds a text in memory to the screen editor, as if it were typed.
+pl: Podaje edytorowi ekranowemu tekst z pamięci, jakby był wpisany.
+= tile
+syn: TILE x,y,code[,attribute]
+en: Changes the character (and the colour) at a position of the text or tile layer.
+pl: Zmienia znak (i kolor) w pozycji warstwy tekstu lub kafelków.
+ex:
+  10 tile 0,0,1,$61
+= edit
+syn: EDIT ["name"]
+en: Opens the built-in text editor X16-Edit.
+pl: Otwiera wbudowany edytor tekstu X16-Edit.
+= sprite
+syn: SPRITE n,priority[,palette[,flip[,width[,height[,depth]]]]]
+en: Sets the attributes of a sprite (0-127); priority 0 hides it.
+pl: Ustawia atrybuty sprite'a (0-127); priorytet 0 go ukrywa.
+= sprmem
+syn: SPRMEM n,bank,address[,depth]
+en: Sets where in video memory a sprite's image is.
+pl: Ustawia, gdzie w pamięci obrazu jest obraz sprite'a.
+= movspr
+syn: MOVSPR n,x,y
+en: Moves a sprite.
+pl: Przesuwa sprite'a.
+ex:
+  10 movspr 0,100,100
+= basload
+syn: BASLOAD "name"[,device]
+en: Loads a BASLOAD text file (labels, no line numbers) and tokenizes it.
+pl: Wczytuje plik tekstowy BASLOAD (etykiety, bez numerów linii) i go tokenizuje.
+= oval
+syn: OVAL x1,y1,x2,y2,colour
+en: Draws a filled oval in graphics mode.
+pl: Rysuje wypełniony owal w trybie graficznym.
+ex:
+  10 screen 128:oval 10,10,100,60,4
+= ring
+syn: RING x1,y1,x2,y2,colour
+en: Draws the outline of an oval in graphics mode.
+pl: Rysuje obrys owalu w trybie graficznym.
+ex:
+  10 screen 128:ring 10,10,100,60,4
+= hbload
+syn: HBLOAD "name",device,bank,address
+en: A BLOAD variant of the X16 ROM (not described in the Programmer's Reference Guide).
+pl: Odmiana BLOAD z ROM-u X16 (nieopisana w podręczniku programisty).
+= vpeek
+syn: VPEEK(bank,address)
+en: Reads a byte of the VERA's video memory.
+pl: Czyta bajt pamięci obrazu VERA.
+ex:
+  10 print vpeek(1,$b000)
+= mx
+syn: MX
+en: The mouse's X position (after MOUSE 1).
+pl: Pozycja X myszy (po MOUSE 1).
+ex:
+  10 print mx
+= my
+syn: MY
+en: The mouse's Y position.
+pl: Pozycja Y myszy.
+ex:
+  10 print my
+= mb
+syn: MB
+en: The mouse buttons: bit 0 left, bit 1 right, bit 2 middle.
+pl: Przyciski myszy: bit 0 lewy, bit 1 prawy, bit 2 środkowy.
+ex:
+  10 print mb
+= joy
+syn: JOY(n)
+en: The buttons of a game controller (0 keyboard, 1-4 SNES): a bit set for each pressed button; -1 when none is connected.
+pl: Przyciski kontrolera (0 klawiatura, 1-4 SNES): ustawiony bit dla każdego wciśniętego; -1 gdy nie jest podłączony.
+ex:
+  10 print joy(1)
+= hex$
+syn: HEX$(n)
+en: The number as a hexadecimal string (2 or 4 digits).
+pl: Liczba jako łańcuch szesnastkowy (2 lub 4 cyfry).
+ex:
+  10 print hex$(255)
+= bin$
+syn: BIN$(n)
+en: The number as a binary string (8 or 16 digits).
+pl: Liczba jako łańcuch dwójkowy (8 lub 16 cyfr).
+ex:
+  10 print bin$(5)
+= i2cpeek
+syn: I2CPEEK(device,register)
+en: Reads a byte from a device on the I2C bus.
+pl: Czyta bajt z urządzenia na magistrali I2C.
+= pointer
+syn: POINTER(variable)
+en: The address of a variable's data in memory.
+pl: Adres danych zmiennej w pamięci.
+ex:
+  10 a=1:print pointer(a)
+= strptr
+syn: STRPTR(var$)
+en: The address of a string's characters.
+pl: Adres znaków łańcucha.
+ex:
+  10 a$="x":print strptr(a$)
+= rpt$
+syn: RPT$(byte,count)
+en: A string of count copies of the character byte.
+pl: Łańcuch z count powtórzeń znaku byte.
+ex:
+  10 print rpt$(42,10)
+= mwheel
+syn: MWHEEL
+en: How far the mouse wheel moved since the last read.
+pl: O ile przesunęło się kółko myszy od ostatniego odczytu.
+= tdata
+syn: TDATA(x,y)
+en: The character (tile) at a position of the text layer.
+pl: Znak (kafelek) w pozycji warstwy tekstu.
+ex:
+  10 print tdata(0,0)
+= tattr
+syn: TATTR(x,y)
+en: The colour attribute at a position of the text layer.
+pl: Atrybut koloru w pozycji warstwy tekstu.
+ex:
+  10 print tattr(0,0)
+= mod
+syn: MOD(a,b)
+en: The remainder of a divided by b, truncated.
+pl: Reszta z dzielenia a przez b, obcięta.
+ex:
+  10 print mod(7,3)

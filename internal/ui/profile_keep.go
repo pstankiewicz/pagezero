@@ -2,6 +2,7 @@ package ui
 
 import (
 	buildres "pagezero/internal/build"
+	"pagezero/internal/coverage"
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/ide"
 	"pagezero/internal/profiler"
@@ -26,10 +27,19 @@ type keptResults struct {
 	tlInfo  *debuginfo.Info
 	tlStale bool
 
+	// The code coverage report and the debug session and build it is of; covHide
+	// turns the gutter markers off (View > Show Code Coverage).
+	cov      *coverage.Report
+	covSess  int
+	covGen   uint64
+	covInfo  *debuginfo.Info
+	covStale bool
+	covHide  bool
+
 	resSeen *buildres.Result // the last build looked at for staleness
 }
 
-func (k *keptResults) any() bool { return k.a != nil || k.tl != nil }
+func (k *keptResults) any() bool { return k.a != nil || k.tl != nil || k.cov != nil }
 
 // keepSync takes in new results of the debug session, forgets cleared ones
 // and marks what a new build made stale. It runs every frame and costs a few
@@ -43,18 +53,24 @@ func (s *state) keepSync(ds ide.DebugStatus, res *buildres.Result) {
 	if ds.Active {
 		if p := ds.Profile; p.Analysis != nil && (k.aSess != s.sessionN || k.aGen != p.Gen) {
 			k.a, k.aSess, k.aGen, k.aInfo = p.Analysis, s.sessionN, p.Gen, info
+			s.tut.profiles++
 			k.aStale = res != nil && res.OK && res.Debug != nil && !ide.SameLayout(info, res.Debug)
 		} else if p.Analysis == nil && k.a != nil && k.aSess == s.sessionN && k.aGen != p.Gen {
 			k.a = nil // cleared in the session
 		}
 		if t := ds.Timeline; t.Timeline != nil && (k.tlSess != s.sessionN || k.tlGen != t.Gen) {
 			k.tl, k.tlSess, k.tlGen, k.tlInfo = t.Timeline, s.sessionN, t.Gen, info
+			s.tut.timelines++
 			k.tlStale = res != nil && res.OK && res.Debug != nil && !ide.SameLayout(info, res.Debug)
 		}
 	}
+	s.coverageSync(ds, info)
 	if res != k.resSeen {
 		k.resSeen = res
 		if res != nil && res.OK && res.Debug != nil {
+			if k.cov != nil && !k.covStale {
+				k.covStale = !ide.SameLayout(k.covInfo, res.Debug)
+			}
 			if k.a != nil && !k.aStale {
 				k.aStale = !ide.SameLayout(k.aInfo, res.Debug)
 			}

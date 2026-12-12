@@ -1,0 +1,216 @@
+# Commodore Plus/4: RAM, $0000-$FFFF (layer ram). Generated once, then edited by hand.
+# Zero page, vectors and the keyboard queue were checked against the KERNAL
+# of VICE (318004-05) and a running xplus4.
+
+@ ram 0000 PDIR var
+en Data direction register of the 7501's built-in port at $01: a 1 bit makes that line an output.
+pl Rejestr kierunku wbudowanego portu procesora 7501 pod $01: bit 1 ustawia daną linię jako wyjście.
+
+@ ram 0001 PORT var
+en The 7501's port: the serial bus lines (data, clock, ATN) and the cassette (motor, read, write). Unlike the C64's port it does no memory banking; the TED does that at $FF3E and $FF3F.
+pl Port procesora 7501: linie magistrali szeregowej (dane, zegar, ATN) i magnetofonu (silnik, odczyt, zapis). W odróżnieniu od portu C64 nie przełącza pamięci; robi to TED pod $FF3E i $FF3F.
+
+@ ram 0002-002A - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 002B-002C TXTTAB ptr
+en Pointer to the start of the BASIC program text: $1001 after a reset.
+pl Wskaźnik początku tekstu programu w BASIC-u: $1001 po resecie.
+
+@ ram 002D-002E VARTAB ptr
+en Pointer to the start of the simple variables, right after the program.
+pl Wskaźnik początku zmiennych prostych, tuż za programem.
+
+@ ram 002F-0030 ARYTAB ptr
+en Pointer to the start of the arrays.
+pl Wskaźnik początku tablic.
+
+@ ram 0031-0032 STREND ptr
+en Pointer to the end of the arrays: the start of free memory.
+pl Wskaźnik końca tablic: początek wolnej pamięci.
+
+@ ram 0033-0034 FRETOP ptr
+en Pointer to the bottom of string storage; strings grow down from MEMSIZ.
+pl Wskaźnik dołu obszaru łańcuchów; łańcuchy rosną w dół od MEMSIZ.
+
+@ ram 0035-0036 FRESPC ptr
+en Pointer to the string made last.
+pl Wskaźnik ostatnio utworzonego łańcucha.
+
+@ ram 0037-0038 MEMSIZ ptr
+en Pointer to the top of BASIC memory: $FD00, the start of the I/O area.
+pl Wskaźnik końca pamięci BASIC-a: $FD00, początek obszaru we/wy.
+
+@ ram 0039-003A CURLIN var
+en Number of the BASIC line being run; a high byte of $FF means direct mode.
+pl Numer wykonywanego wiersza BASIC-a; starszy bajt $FF oznacza tryb bezpośredni.
+
+@ ram 003B-008F - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 0090 STATUS var
+en KERNAL I/O status word, the ST of BASIC: end of file, time-out and device errors.
+pl Słowo stanu we/wy KERNAL-a, czyli ST w BASIC-u: koniec pliku, przekroczenie czasu i błędy urządzenia.
+
+@ ram 0091 STKEY var
+en STOP key flag, set by the keyboard scan.
+pl Znacznik klawisza STOP, ustawiany przez skanowanie klawiatury.
+
+@ ram 0092-0099 - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 009A MSGFLG var
+en KERNAL message mode, set by SETMSG: whether control and error messages are printed.
+pl Tryb komunikatów KERNAL-a ustawiany przez SETMSG: czy wypisywać komunikaty sterujące i błędów.
+
+@ ram 009B-00A2 - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 00A3-00A5 TIME var
+en Jiffy clock, the TI of BASIC: three bytes, high byte first ($A5 is the low byte), counted up by the IRQ.
+pl Zegar systemowy, czyli TI w BASIC-u: trzy bajty, najpierw starszy ($A5 to najmłodszy), zwiększany przez IRQ.
+
+@ ram 00A6-00AA - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 00AB FNLEN var
+en Length of the current file name (SETNAM).
+pl Długość bieżącej nazwy pliku (SETNAM).
+
+@ ram 00AC LA var
+en Current logical file number (SETLFS).
+pl Bieżący numer pliku logicznego (SETLFS).
+
+@ ram 00AD SA var
+en Current secondary address (SETLFS).
+pl Bieżący adres wtórny (SETLFS).
+
+@ ram 00AE FA var
+en Current device number (SETLFS): 8 is the first disk drive.
+pl Bieżący numer urządzenia (SETLFS): 8 to pierwsza stacja dysków.
+
+@ ram 00AF-00B0 FNADR ptr
+en Pointer to the current file name (SETNAM).
+pl Wskaźnik bieżącej nazwy pliku (SETNAM).
+
+@ ram 00B1-00EE - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 00EF NDX var
+en Number of keys waiting in the keyboard queue at $0527.
+pl Liczba klawiszy czekających w kolejce klawiatury pod $0527.
+
+@ ram 00F0-00FF - var
+en BASIC and KERNAL work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a i KERNAL-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 0100-01FF STACK stack
+en The CPU stack: return addresses of JSR and interrupts, and what PHA pushes. It grows down from $01FF.
+pl Stos procesora: adresy powrotu JSR i przerwań oraz to, co odkłada PHA. Rośnie w dół od $01FF.
+
+@ ram 0200-0313 - sys
+en System area: the BASIC input buffer, tables of open files and KERNAL work bytes.
+pl Obszar systemowy: bufor wejściowy BASIC-a, tablice otwartych plików i bajty robocze KERNAL-a.
+
+@ ram 0314-0315 CINV vec
+en Vector of the IRQ handler; the KERNAL jumps through it on every interrupt that is no BRK.
+pl Wektor obsługi IRQ; KERNAL skacze przez niego przy każdym przerwaniu, które nie jest BRK.
+
+@ ram 0316-0317 CBINV vec
+en Vector of the BRK handler.
+pl Wektor obsługi BRK.
+
+@ ram 0318-0319 IOPEN vec
+en Vector of the KERNAL routine OPEN. The Plus/4 has no NMI vector here, unlike the C64.
+pl Wektor procedury OPEN KERNAL-a. Plus/4, w odróżnieniu od C64, nie ma tu wektora NMI.
+
+@ ram 031A-031B ICLOSE vec
+en Vector of the KERNAL routine CLOSE.
+pl Wektor procedury CLOSE KERNAL-a.
+
+@ ram 031C-031D ICHKIN vec
+en Vector of the KERNAL routine CHKIN.
+pl Wektor procedury CHKIN KERNAL-a.
+
+@ ram 031E-031F ICKOUT vec
+en Vector of the KERNAL routine CHKOUT.
+pl Wektor procedury CHKOUT KERNAL-a.
+
+@ ram 0320-0321 ICLRCH vec
+en Vector of the KERNAL routine CLRCHN.
+pl Wektor procedury CLRCHN KERNAL-a.
+
+@ ram 0322-0323 IBASIN vec
+en Vector of the KERNAL routine CHRIN.
+pl Wektor procedury CHRIN KERNAL-a.
+
+@ ram 0324-0325 IBSOUT vec
+en Vector of the KERNAL routine CHROUT.
+pl Wektor procedury CHROUT KERNAL-a.
+
+@ ram 0326-0327 ISTOP vec
+en Vector of the KERNAL routine STOP.
+pl Wektor procedury STOP KERNAL-a.
+
+@ ram 0328-0329 IGETIN vec
+en Vector of the KERNAL routine GETIN.
+pl Wektor procedury GETIN KERNAL-a.
+
+@ ram 032A-032B ICLALL vec
+en Vector of the KERNAL routine CLALL.
+pl Wektor procedury CLALL KERNAL-a.
+
+@ ram 032C-0526 - sys
+en System area: cassette buffer and KERNAL, screen editor and BASIC work bytes.
+pl Obszar systemowy: bufor magnetofonu i bajty robocze KERNAL-a, edytora ekranowego i BASIC-a.
+
+@ ram 0527-0530 KEYD buf
+en Keyboard queue: up to 10 keys typed but not yet read; NDX ($EF) counts them.
+pl Kolejka klawiatury: do 10 wciśniętych, jeszcze nieodczytanych klawiszy; liczy je NDX ($EF).
+
+@ ram 0531-07FF - sys
+en System area: screen editor, function keys and BASIC 3.5 work bytes.
+pl Obszar systemowy: bajty robocze edytora ekranowego, klawiszy funkcyjnych i BASIC-a 3.5.
+
+@ ram 0800-0BE7 - color
+en Attribute memory of the text screen: for each character its colour (bits 0-3), luminance (bits 4-6) and flash (bit 7). The TED reads it from the video matrix base in $FF14.
+pl Pamięć atrybutów ekranu tekstowego: dla każdego znaku kolor (bity 0-3), jasność (bity 4-6) i miganie (bit 7). TED czyta ją od bazy matrycy wideo z $FF14.
+
+@ ram 0BE8-0BFF - unused
+en Unused tail of the attribute memory.
+pl Nieużywana końcówka pamięci atrybutów.
+
+@ ram 0C00-0FE7 - screen
+en Screen memory: the 1000 screen codes of the 40 x 25 text screen, 1 KiB above the attributes.
+pl Pamięć ekranu: 1000 kodów ekranowych ekranu tekstowego 40 x 25, 1 KiB nad atrybutami.
+
+@ ram 0FE8-0FFF - unused
+en Unused tail of the screen memory.
+pl Nieużywana końcówka pamięci ekranu.
+
+@ ram 1000 - sys
+en The byte before the BASIC program: it must be 0.
+pl Bajt przed programem w BASIC-u: musi być 0.
+
+@ ram 1001-7FFF - basic
+en BASIC program text and variables, from $1001; free RAM for machine code above the end of BASIC.
+pl Tekst programu w BASIC-u i zmienne, od $1001; wolny RAM na kod maszynowy nad końcem BASIC-a.
+
+@ ram 8000-FCFF - basic
+en RAM under the ROMs: BASIC 3.5 keeps its program and strings here up to $FD00 and reads them with the ROMs switched out. Machine code sees it after a write to $FF3F.
+pl RAM pod ROM-ami: BASIC 3.5 trzyma tu program i łańcuchy aż do $FD00 i czyta je po wyłączeniu ROM-ów. Kod maszynowy widzi go po zapisie do $FF3F.
+
+@ ram FD00-FF3F - unused
+en RAM under the I/O area: the I/O is always visible here, so the CPU never reaches this RAM.
+pl RAM pod obszarem we/wy: we/wy jest tu zawsze widoczne, więc procesor nigdy nie sięga do tego RAM-u.
+
+@ ram FF40-FFFF - sys
+en RAM under the top of the KERNAL ROM, visible after a write to $FF3F; a program that switches the ROMs out puts its own vectors at $FFFA-$FFFF.
+pl RAM pod końcem ROM-u KERNAL-a, widoczny po zapisie do $FF3F; program, który wyłącza ROM-y, wpisuje tu własne wektory $FFFA-$FFFF.
+

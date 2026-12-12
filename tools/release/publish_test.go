@@ -311,8 +311,11 @@ func TestPublishEndToEnd(t *testing.T) {
 		}
 	}
 	notes, _ := os.ReadFile(logFile + ".notes")
-	if string(notes) != "### Added\n\n- thing\n" {
+	if !strings.HasPrefix(string(notes), "### Added\n\n- thing\n\n## Installing\n") {
 		t.Errorf("notes = %q", notes)
+	}
+	if !strings.Contains(string(notes), "xattr -dr com.apple.quarantine /Applications/PageZero.app") {
+		t.Errorf("notes lack the xattr line:\n%s", notes)
 	}
 	if !strings.Contains(out.String(), "Proceed? [y/N]") {
 		t.Errorf("no confirmation prompt:\n%s", out)
@@ -439,5 +442,96 @@ func TestRepoChangelogHasBaseVersion(t *testing.T) {
 	}
 	if _, err := extractNotes(string(data), baseVersion); err != nil {
 		t.Errorf("CHANGELOG.md: %v", err)
+	}
+}
+
+func TestReleaseNotesInstallSteps(t *testing.T) {
+	notes, err := releaseNotes(sampleChangelog, "0.3.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := extractNotes(sampleChangelog, "0.3.0")
+	if !strings.HasPrefix(notes, body+"\n## Installing\n") {
+		t.Errorf("notes do not start with the changelog body:\n%s", notes)
+	}
+	for _, want := range []string{
+		"```\nxattr -dr com.apple.quarantine /Applications/PageZero.app\n```",
+		"Open Anyway", "Privacy & Security", "about an hour", "Move to Bin", "macOS 26 Tahoe",
+		"right-click", "\"damaged\"", "After each update", "ad-hoc signed and not notarized",
+		"Windows protected your PC", "More info", "Run anyway",
+		"sudo apt install ./pagezero_0.3.0_amd64.deb", "tar xzf pagezero-0.3.0-linux-amd64.tar.gz",
+		"shasum -a 256 -c SHA256SUMS --ignore-missing", "Get-FileHash",
+	} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("notes lack %q", want)
+		}
+	}
+}
+
+// The DMG README and the release notes render the same macOS data.
+func TestReadmeAndNotesShareText(t *testing.T) {
+	readme := strings.Join(strings.Fields(macReadme()), " ")
+	notes := installNotes("0.3.0")
+	for _, s := range macInstall() {
+		for _, b := range s.blocks {
+			if b.kind == blockCode {
+				continue
+			}
+			for _, l := range b.lines {
+				want := strings.Join(strings.Fields(l), " ")
+				if !strings.Contains(readme, want) {
+					t.Errorf("README lacks %q", want)
+				}
+				if !strings.Contains(notes, l) {
+					t.Errorf("notes lack %q", l)
+				}
+			}
+		}
+		if s.title != "" && !strings.Contains(notes, "#### "+s.title+"\n") {
+			t.Errorf("notes lack heading %q", s.title)
+		}
+	}
+}
+
+func TestUpdateNotes(t *testing.T) {
+	logFile := installFakeGh(t)
+	f := newReleaseFixture(t)
+	opts, out := f.opts("y\n")
+	if err := updateNotes(opts); err != nil {
+		t.Fatalf("updateNotes: %v\n%s", err, out)
+	}
+	lines := readLog(t, logFile)
+	if len(lines) != 2 || lines[0] != "auth\x1fstatus" {
+		t.Fatalf("gh calls = %q", lines)
+	}
+	args := strings.Split(lines[1], "\x1f")
+	if len(args) != 5 || strings.Join(args[:3], " ") != "release edit v0.3.0" || args[3] != "--notes-file" {
+		t.Errorf("gh args = %q", args)
+	}
+	notes, _ := os.ReadFile(logFile + ".notes")
+	if !strings.Contains(string(notes), "- thing") || !strings.Contains(string(notes), "xattr -dr com.apple.quarantine") {
+		t.Errorf("notes = %q", notes)
+	}
+	if !strings.Contains(out.String(), "Proceed? [y/N]") {
+		t.Errorf("no prompt:\n%s", out)
+	}
+	if tags := gitIn(t, f.clone, "tag", "-l"); tags != "" {
+		t.Errorf("a tag was created: %q", tags)
+	}
+
+	// Declined: no gh edit call.
+	_ = os.Remove(logFile)
+	opts, _ = f.opts("n\n")
+	if err := updateNotes(opts); err == nil || !strings.Contains(err.Error(), "aborted") {
+		t.Errorf("declined: err = %v", err)
+	}
+	if lines := readLog(t, logFile); len(lines) != 1 {
+		t.Errorf("gh calls after decline = %q", lines)
+	}
+	// -yes skips the prompt.
+	opts, out = f.opts("")
+	opts.yes = true
+	if err := updateNotes(opts); err != nil || strings.Contains(out.String(), "Proceed?") {
+		t.Errorf("yes: err = %v\n%s", err, out)
 	}
 }

@@ -1,0 +1,116 @@
+id = "tests"
+kind = "asm"
+order = 7
+title = "6502 unit tests"
+summary = "Test an assembler routine without VICE: write a routine, put the test in a comment, run the tests with one key, make a failing test pass. The runner is PageZero's own 6502 core."
+
+[[step]]
+chapter = "1. A routine and its test"
+title = "A routine to test"
+text = """Type a routine that adds the 16-bit number at $FD/$FE to the one at $FB/$FC and leaves the sum at $FB/$FC:
+
+add16   clc
+        lda $fb
+        adc $fd
+        sta $fb
+        lda $fc
+        adc $fe
+        sta $fc
+        rts
+
+In each number the lower address holds the low byte."""
+solution = """add16   clc
+        lda $fb
+        adc $fd
+        sta $fb
+        lda $fc
+        adc $fe
+        sta $fc
+        rts
+"""
+[step.goal]
+kind = "text"
+text = "The routine add16 is in the program"
+
+[[step]]
+title = "A test is a comment"
+text = """A test is one comment line. It names the routine to call, the start values, and what must be true afterwards. Add this line at the end:
+
+; @test "adds two words" call add16 mem[$fb]=$ff,$01 mem[$fd]=$01,$02 expect mem[$fb]=$00,$04 c=0
+
+It puts $01FF at $FB and $0201 at $FD, calls add16, and expects $0400 at $FB and the carry clear."""
+solution = """; @test "adds two words" call add16 mem[$fb]=$ff,$01 mem[$fd]=$01,$02 expect mem[$fb]=$00,$04 c=0
+"""
+[step.goal]
+kind = "text"
+text = "The test line is in the program"
+
+[[step]]
+title = "Run the tests"
+text = "Press {key:test.run} (Build > Run 6502 Tests). PageZero assembles the program with your unsaved changes, loads it into a fresh 64 KB memory and runs the routine on its own 6502 core, with no VICE. The Problems panel lists one row per test: passed, with its cycles."
+[step.goal]
+kind = "testspass"
+text = "A run of the tests passed"
+
+[[step]]
+chapter = "2. A failing test"
+title = "A test that is wrong"
+text = """Add a second test. It adds $FFFF and $0001, which gives $0000 with a carry out, but this line expects no carry:
+
+; @test "carry out" call add16 mem[$fb]=$ff,$ff mem[$fd]=$01,$00 expect mem[$fb]=$00,$00 c=0"""
+solution = """; @test "carry out" call add16 mem[$fb]=$ff,$ff mem[$fd]=$01,$00 expect mem[$fb]=$00,$00 c=0
+"""
+[step.goal]
+kind = "text"
+text = "The second test is in the program"
+
+[[step]]
+title = "Watch it fail"
+text = "Run the tests ({key:test.run}). The row of the second test is an error: it names the item that differs and gives the value the routine left and the one the test expected (the carry). A click on the row puts the caret on the test's line."
+[step.goal]
+kind = "testsfail"
+text = "A run of the tests had a failing test"
+
+[[step]]
+title = "Fix the test"
+text = """The routine is right and the test is wrong: a carry does come out of $FFFF + $0001. Change the last item of the second test to c=1. The whole program should now read:
+
+add16   clc
+        lda $fb
+        adc $fd
+        sta $fb
+        lda $fc
+        adc $fe
+        sta $fc
+        rts
+; @test "adds two words" call add16 mem[$fb]=$ff,$01 mem[$fd]=$01,$02 expect mem[$fb]=$00,$04 c=0
+; @test "carry out" call add16 mem[$fb]=$ff,$ff mem[$fd]=$01,$00 expect mem[$fb]=$00,$00 c=1"""
+replace = true
+solution = """add16   clc
+        lda $fb
+        adc $fd
+        sta $fb
+        lda $fc
+        adc $fe
+        sta $fc
+        rts
+; @test "adds two words" call add16 mem[$fb]=$ff,$01 mem[$fd]=$01,$02 expect mem[$fb]=$00,$04 c=0
+; @test "carry out" call add16 mem[$fb]=$ff,$ff mem[$fd]=$01,$00 expect mem[$fb]=$00,$00 c=1
+"""
+[step.goal]
+kind = "text"
+text = "The second test expects c=1"
+
+[[step]]
+title = "All green"
+text = "Run the tests again ({key:test.run}). Both rows pass now."
+[step.goal]
+kind = "testspass"
+text = "A run of the tests passed"
+
+[[step]]
+title = "More checks"
+text = "A test can also limit the cycles: add cycles<=20 after the c=0 of the first test and run again; the row fails with the real count (26 cycles) and the limit. Registers (a=, x=, y=), flags (z=, n=, v=) and memory work the same way in the start values and after expect. Build > Clear 6502 Test Results removes the rows. Manual section 10.1 has the whole format, and the runner also reads the BASIC and KERNAL ROMs from your VICE so that a routine may call CHROUT."
+[step.goal]
+kind = "read"
+text = "Choose Next to finish"

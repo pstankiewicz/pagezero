@@ -12,6 +12,7 @@ import (
 	"pagezero/internal/debugger"
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/m6502"
+	"pagezero/internal/machine"
 )
 
 // Want says which parts of a [Snapshot] to read. The UI asks only for what
@@ -126,6 +127,10 @@ type CVarRow struct {
 type Snapshot struct {
 	Gen  uint64
 	Stop *debugger.Stop
+	// DriveUnit is the drive (8 to 11) the snapshot shows, or 0 for the
+	// computer. A drive's snapshot has registers, disassembly, memory and
+	// points only.
+	DriveUnit int
 	// Live is set on a snapshot read while the program ran (only Mem and
 	// Screen are filled).
 	Live   bool
@@ -188,6 +193,10 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 		return snap
 	}
 	if !st.Stopped() {
+		return snap
+	}
+	if ds, ok := d.onDrive(); ok {
+		d.fetchDrive(ctx, ds, req, &snap)
 		return snap
 	}
 	if regs, ch, err := d.sess.Registers(); err == nil {
@@ -314,7 +323,12 @@ func (d *Debug) fetchDisasm(ctx context.Context, snap *Snapshot, rows int, at bo
 	if d.dinfo() != nil {
 		labels = d.dinfo().LabelAt
 	}
-	ins := m6502.DisassembleWith(mv.Data, from, rows, labels, newMarker(d.marks, d.dinfo()))
+	var ins []m6502.Instr
+	if cpu, ok := m6502.ParseCPU(d.mach.CPU); ok && cpu != m6502.NMOS6502 {
+		ins = m6502.DisassembleCPU(cpu, mv.Data, from, rows, labels, newMarker(d.marks, d.dinfo()))
+	} else {
+		ins = m6502.DisassembleWith(mv.Data, from, rows, labels, newMarker(d.marks, d.dinfo()))
+	}
 	snap.Disasm = make([]DisasmRow, len(ins))
 	for i, in := range ins {
 		r := DisasmRow{Instr: in, Current: in.Addr == pc}
@@ -349,7 +363,15 @@ func (d *Debug) fetchIO(ctx context.Context, snap *Snapshot) {
 // the monitor gives with the registers.
 func isCPUPort(c *io.Chip) bool { return c.Base == 0 && c.Last == 1 }
 
+// ErrNoScreenView is the Screen panel's error on a machine whose video chip
+// it does not draw (the MEGA65's VIC-IV).
+var ErrNoScreenView = fmt.Errorf("%w: the screen view draws VIC-II screens only", debugger.ErrUnsupported)
+
 func (d *Debug) fetchScreen(ctx context.Context, snap *Snapshot) {
+	if d.mach.Emulator == machine.EmulatorMEGA65 {
+		snap.fail(WantScreen, ErrNoScreenView)
+		return
+	}
 	vic, err := d.sess.ReadMemory(ctx, debugger.BankIO, 0xD000, 0x2F)
 	if err != nil {
 		snap.fail(WantScreen, err)

@@ -1,0 +1,312 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: stable-raster
+order: 32
+title.en: Stable raster: the double interrupt
+title.pl: Stabilny raster: podwójne przerwanie
+summary.en: Why a raster interrupt starts a few cycles late, and how a second interrupt during a row of NOPs plus one compare of $d012 bring the code to the same cycle of the line every frame.
+summary.pl: Dlaczego przerwanie rastra zaczyna się o kilka cykli za późno i jak drugie przerwanie w trakcie szeregu NOP-ów oraz jedno porównanie $d012 doprowadzają kod do tego samego cyklu linii w każdej ramce.
+tags: raster, irq, vic-ii, timing, interrupts
+machine: c64
+addresses: $d011-$d012, $d019-$d01a, $d020, $0314-$0315, $dc0d, $dd0d
+mnemonics: nop, cli, tsx, txs, cmp
+related: raster-irq, raster-bars
+
+== idea.en
+A PAL line lasts 63 CPU cycles. The VIC-II raises the raster interrupt at the start of the line, but the CPU first finishes the instruction it is executing: 2 to 7 cycles, depending on what the main program happens to do. Code that changes a colour in the middle of the line therefore lands a few pixels (8 per cycle) to the left or right from frame to frame.
+
+The double interrupt removes that uncertainty in two moves. The first interrupt arms a second one two lines later and then executes nothing but NOPs: the second interrupt now hits a 2-cycle instruction, so it is late by 0 or 1 cycle only. The last cycle is found by reading `$d012` twice at the end of the line: if the line has already changed between the two reads, the code is one cycle late, and the branch that follows is not taken, which costs one cycle less.
+
+== idea.pl
+Linia PAL trwa 63 cykle procesora. VIC-II zgłasza przerwanie rastra na początku linii, ale procesor najpierw kończy wykonywaną instrukcję: od 2 do 7 cykli, zależnie od tego, co akurat robi program główny. Kod, który zmienia kolor w środku linii, ląduje więc z ramki na ramkę kilka pikseli (8 na cykl) w lewo albo w prawo.
+
+Podwójne przerwanie usuwa tę niepewność w dwóch ruchach. Pierwsze przerwanie ustawia drugie dwie linie niżej i wykonuje już tylko NOP-y: drugie przerwanie trafia więc w 2-cyklową instrukcję i spóźnia się tylko o 0 albo 1 cykl. Ostatni cykl znajduje się przez dwukrotny odczyt `$d012` na końcu linii: jeśli linia zmieniła się między odczytami, kod jest o cykl spóźniony, a następujący skok nie jest wykonywany, co kosztuje cykl mniej.
+
+== steps.en
+### 1. One interrupt
+The screen is switched off (bit 4 of `$d011`), so the VIC-II never steals cycles for character data ("bad lines") and every line has its full 63 cycles. The interrupt at line 100 runs a loop that takes exactly 63 cycles a pass and switches the border colour twice in each of 16 lines. The edges are straight within one frame, but they move left and right between frames: the start of the handler is not fixed.
+
+@code 01
+
+### 2. Two interrupts
+`irq1` points the vector at `irq2`, asks for line 102, acknowledges, saves the stack pointer and waits in NOPs. When `irq2` starts, its own return address and the registers the KERNAL pushed are dropped by restoring the saved stack pointer: the program will return from the first interrupt. Then the NOPs of the `wait` block move to the end of the line, and `LDA $d012 : CMP $d012 : BEQ` takes one cycle more or less. From the label `stable` on, the code runs at the same cycle of the line in every frame, and the edges of the bars stand still.
+
+@code 02
+
+@shot 02
+
+The number of NOPs before the compare depends on the cycles the KERNAL's interrupt entry takes; it was tuned in VICE (the smoke test checks the cycle at `stable` in 20 frames).
+
+== steps.pl
+### 1. Jedno przerwanie
+Ekran jest wyłączony (bit 4 `$d011`), więc VIC-II nigdy nie zabiera cykli na dane znaków („bad lines”) i każda linia ma pełne 63 cykle. Przerwanie na linii 100 uruchamia pętlę, której obieg trwa dokładnie 63 cykle i która dwa razy w każdej z 16 linii zmienia kolor ramki. W jednej ramce krawędzie są proste, ale między ramkami przesuwają się w lewo i w prawo: początek procedury obsługi nie jest stały.
+
+@code 01
+
+### 2. Dwa przerwania
+`irq1` kieruje wektor na `irq2`, zamawia linię 102, potwierdza przerwanie, zapamiętuje wskaźnik stosu i czeka w NOP-ach. Gdy startuje `irq2`, jego własny adres powrotu i rejestry odłożone przez KERNAL są porzucane przez odtworzenie zapamiętanego wskaźnika stosu: program wróci z pierwszego przerwania. Potem NOP-y bloku `wait` przesuwają kod na koniec linii, a `LDA $d012 : CMP $d012 : BEQ` zajmuje o cykl więcej albo mniej. Od etykiety `stable` kod działa w każdej ramce w tym samym cyklu linii, a krawędzie pasków stoją w miejscu.
+
+@code 02
+
+@shot 02
+
+Liczba NOP-ów przed porównaniem zależy od liczby cykli wejścia do przerwania w KERNAL-u; dobrano ją w VICE (test dymny sprawdza cykl przy `stable` w 20 ramkach).
+
+== pitfalls.en
+- Bad lines take 40 cycles from the CPU on every eighth line of the text area; a stable loop over them needs 23-cycle passes there, or the screen off as here.
+- Sprites take cycles too (2 for each sprite on the line, plus setup); the timing of a line with sprites differs.
+- NTSC machines have 65 cycles a line (64 on the oldest), so the delays differ.
+- The second interrupt must be two lines later, not one: on the next line it would already be pending when the first handler executes `CLI`.
+
+== pitfalls.pl
+- Bad lines zabierają procesorowi 40 cykli w co ósmej linii pola tekstu; stabilna pętla przez nie potrzebuje tam obiegów 23-cyklowych albo wyłączonego ekranu, jak tutaj.
+- Sprite'y też zabierają cykle (2 na każdego sprite'a w linii plus przygotowanie); linia ze sprite'ami ma inny czas.
+- Maszyny NTSC mają 65 cykli na linię (najstarsze 64), więc opóźnienia są inne.
+- Drugie przerwanie musi być dwie linie niżej, nie jedną: na następnej linii czekałoby już w chwili, gdy pierwsza procedura wykonuje `CLI`.
+
+== evolution
+evo: 01 test=bars cycles=1021 loop=62 size=45
+en: The 16-line loop: 62 cycles plus a taken branch
+pl: Pętla 16 linii: 62 cykle plus wykonany skok
+
+== refs
+- MOS 6567/6569 VIC-II data sheet: raster interrupt, bad lines and the cycles a line has
+- MCS6500 Microcomputer Family Hardware Manual: interrupt recognition at the end of an instruction
+- Commodore 64 KERNAL: the IRQ entry at $FF48 and the vector at $0314
+
+=== steps/01/src/main.asm
+; Stable raster, step 01: one interrupt, a 63-cycle loop
+;
+; Border bars from line 100, each line half one colour and half another.
+; The edges move between frames. Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+LINE    = 100
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda #$7f
+        sta $dc0d           ; no CIA interrupts
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        lda $d011
+        and #%01101111      ; screen off (no bad lines), line < 256
+        sta $d011
+        lda #LINE
+        sta $d012
+        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+main    inc $fe             ; the main program: instructions of 5, 2 and 3
+        nop                 ; cycles, so the interrupt finds it at a
+        jmp main            ; different point every frame
+
+irq     jsr bars
+        lda #1
+        sta $d019
+        jmp $ea81
+
+; @test "bars" call bars expect cycles=1021
+; [routine]
+bars    ldx #0
+; [loop]
+-       lda left,x          ; 4
+        sta $d020           ; 4
+        nop                 ; 20 cycles of waiting
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        lda right,x         ; 4
+        sta $d020           ; 4
+        nop                 ; 20 cycles of waiting
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        inx                 ; 2
+        cpx #16             ; 2
+        bne -               ; 3 when taken: 63 in all
+; [/loop]
+        lda #0
+        sta $d020
+        rts
+; [/routine]
+
+        !align 255, 0
+left    !byte 2, 8, 7, 1, 7, 8, 2, 0, 6, 14, 3, 1, 3, 14, 6, 0
+right   !byte 6, 14, 3, 1, 3, 14, 6, 0, 2, 8, 7, 1, 7, 8, 2, 0
+
+=== steps/02/src/main.asm
+; Stable raster, step 02: the double interrupt
+;
+; The same bars as step 01, started from a stable point: the edges stand
+; still. Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+LINE    = 100
+savesp  = $fb               ; the stack pointer of the first interrupt
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda #$7f
+        sta $dc0d           ; no CIA interrupts
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        lda $d011
+        and #%01101111      ; screen off (no bad lines), line < 256
+        sta $d011
+        lda #LINE
+        sta $d012
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+main    inc $fe             ; the main program: instructions of 5, 2 and 3
+        nop                 ; cycles, so the interrupt finds it at a
+        jmp main            ; different point every frame
+
+irq1    lda #<irq2          ; the second interrupt ...
+        sta $0314
+        lda #>irq2
+        sta $0315
+        lda #LINE+2         ; ... two lines further down
+        sta $d012
+        lda #1
+        sta $d019
+        tsx
+        stx savesp
+        cli
+        nop                 ; the second interrupt comes during these:
+        nop                 ; late by 0 or 1 cycle
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+
+irq2    ldx savesp          ; drop the second interrupt's stack frame
+        txs
+; [wait]
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+; [/wait]
+        lda $d012
+        cmp $d012           ; the line changed in between: 1 cycle late ...
+        beq stable          ; ... and this branch is not taken: 1 cycle less
+stable  jsr bars
+        lda #<irq1          ; the first interrupt again next frame
+        sta $0314
+        lda #>irq1
+        sta $0315
+        lda #LINE
+        sta $d012
+        lda #1
+        sta $d019
+        jmp $ea81           ; return from the first interrupt
+
+; @test "bars" call bars expect cycles=1021
+; [routine]
+bars    ldx #0
+; [loop]
+-       lda left,x          ; 4
+        sta $d020           ; 4
+        nop                 ; 20 cycles of waiting
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        lda right,x         ; 4
+        sta $d020           ; 4
+        nop                 ; 20 cycles of waiting
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        inx                 ; 2
+        cpx #16             ; 2
+        bne -               ; 3 when taken: 63 in all
+; [/loop]
+        lda #0
+        sta $d020
+        rts
+; [/routine]
+
+        !align 255, 0
+left    !byte 2, 8, 7, 1, 7, 8, 2, 0, 6, 14, 3, 1, 3, 14, 6, 0
+right   !byte 6, 14, 3, 1, 3, 14, 6, 0, 2, 8, 7, 1, 7, 8, 2, 0

@@ -164,7 +164,7 @@ func (s *state) assistCheck(od *openDoc, d *assistDoc) {
 	} else if sbas {
 		d.finds = sbasic.Assist(src, nil)
 	} else {
-		d.finds = basic.Assist(src, basic.DialectForPath(od.doc.Path))
+		d.finds = basic.Assist(src, basic.DialectForMachine(od.doc.Path, s.machineProfile()))
 	}
 	d.rel = s.relPath(od)
 	d.rt = keepRuntime(d.rt, d.ver)
@@ -441,7 +441,7 @@ func (s *state) explainFinding(f basic.Finding, vars []string) {
 		}
 	}
 	if len(f.Fixes) > 0 {
-		b.WriteString("\n\n" + s.tr.T("assist_help_fixes"))
+		b.WriteString("\n\n" + s.tutKeys(s.tr.T("assist_help_fixes")))
 		for _, fx := range f.Fixes {
 			b.WriteString("\n- " + s.fixTitle(fx))
 		}

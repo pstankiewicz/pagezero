@@ -1,5 +1,6 @@
 id = "basic"
 kind = "basic"
+order = 2
 title = "BASIC: hello, colours, loops and a sprite"
 summary = "Four short chapters in BASIC V2: print text, change the border colour, loop, and move a sprite onto the screen."
 
@@ -10,11 +11,10 @@ text = """A BASIC program is a list of numbered lines. The file src/main.bas is 
 
 20 print "hello, world"
 
-Type it below the first line (or press Insert solution)."""
+Type it below the first line (or press Insert solution). If Edit > Auto Line Numbers (BASIC) is on, Enter at the end of a numbered line already writes the next number: then type only the text after it."""
 solution = '20 print "hello, world"'
 [step.goal]
 kind = "text"
-match = 'print*"hello'
 text = "A line with PRINT and your text is in the program"
 
 [[step]]
@@ -42,7 +42,6 @@ Press {key:help.symbol} on POKE to read about it and paste an example."""
 solution = "30 poke 53280,2:poke 53281,6"
 [step.goal]
 kind = "text"
-match = "poke53280*poke53281"
 text = "Both colours are set with POKE"
 
 [[step]]
@@ -67,7 +66,6 @@ solution = """40 for c=0 to 15
 70 next c"""
 [step.goal]
 kind = "text"
-match = "for*next*next"
 text = "A FOR loop with its NEXT is in the program"
 
 [[step]]
@@ -94,7 +92,6 @@ solution = """100 for i=0 to 62:poke 12288+i,255:next i
 140 poke 53269,1"""
 [step.goal]
 kind = "text"
-match = "poke53269"
 text = "The program switches sprite 0 on (POKE 53269)"
 
 [[step]]

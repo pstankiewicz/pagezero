@@ -18,6 +18,7 @@ import (
 
 	"pagezero/internal/c64/screen"
 	"pagezero/internal/gfx"
+	"pagezero/internal/ui/icons"
 )
 
 // layoutInfo is where things were drawn in the last frame (relative to the
@@ -209,109 +210,166 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 	}
 	e.ensureCache()
 
-	fill(gtx, image.Rectangle{Max: size}, colPanel)
+	fill(gtx, image.Rectangle{Max: size}, colPanel())
 	func() {
 		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 		event.Op(gtx.Ops, e)
 	}()
+	clear(e.rects)
+	e.tipSet = false
+	e.visR = image.Rectangle{Max: size}
+	pad := gtx.Dp(6)
+	h := ctlH(gtx)
 
-	y := 2
-	e.row(gtx, th, 4, y, rowH-2, e.toolItems())
-	y += rowH
-	e.row(gtx, th, 4, y, rowH-2, e.actionItems())
-	y += rowH
-	x := e.row(gtx, th, 4, y, rowH-2, e.paletteItems())
-	e.row(gtx, th, x+gtx.Dp(8), y, rowH-2, e.targetItems(th))
-	y += rowH
-	e.row(gtx, th, 4, y, rowH-2, e.optionItems())
-	y += rowH
-	e.row(gtx, th, 4, y, rowH-2, e.kindItems())
-	y += rowH
-	if rows := e.extraRows(); len(rows) > 0 {
-		for _, r := range rows {
-			e.row(gtx, th, 4, y, rowH-2, r)
-			y += rowH
-		}
-		if e.Kind == KindTiles {
-			e.layoutTileMeta(gtx, th, y, rowH-2)
-			y += rowH
-			e.layoutLive(gtx, th, y, rowH-2)
-			y += rowH
-		}
-	} else if e.canLive() {
-		e.layoutLive(gtx, th, y, rowH-2)
-		y += rowH
+	// The bar on top: history, clipboard, grids, zoom and palette.
+	e.cBar = e.topBar(e.cBar[:0])
+	y := e.flow(gtx, th, image.Rect(pad, pad, size.X-pad, size.Y), h, e.cBar) + pad
+	fill(gtx, image.Rect(0, y, size.X, y+1), colBorder())
+	y++
+	if e.Kind == KindTiles {
+		y = e.layoutTileBars(gtx, th, image.Rect(pad, y+pad, size.X-pad, size.Y), h) + pad
+		fill(gtx, image.Rect(0, y, size.X, y+1), colBorder())
+		y++
 	}
 
-	bottom := 0
+	// The animation bar or the multiplexer of a sprite set at the bottom.
+	bottom := size.Y
 	if e.Kind == KindSprites {
-		bottom = 4*rowH + 4
+		e.cAnim = e.animCtls(e.cAnim[:0])
+		bh := pad + e.flowH(gtx, th, size.X-2*pad, h, e.cAnim) + pad + gtx.Dp(54)
 		if e.mux.open {
-			bottom = max(bottom, (size.Y-y)*45/100)
+			bh = max(bh, (size.Y-y)*45/100)
 		}
+		bottom = max(size.Y-bh, y+gtx.Dp(60))
 	}
-	body := image.Rect(0, y, size.X, size.Y-bottom)
-	side := 0
-	if !e.bitmapLike() && e.Kind != KindTiles {
-		side = min(gtx.Dp(300), body.Dx()/2)
+	body := image.Rect(0, y, size.X, bottom)
+
+	// The tools at the left.
+	e.cTools = e.toolPalette(e.cTools[:0])
+	cols, cell := 2, gtx.Dp(32)
+	for cols < 4 && e.gridAt(gtx, th, image.Rect(0, 0, cols*cell, 1<<20), cols, e.cTools, false)+2*pad > body.Dy() {
+		cols++
 	}
-	e.layout.sideW = side
+	pr := image.Rect(body.Min.X, body.Min.Y, body.Min.X+cols*cell+2*pad, body.Max.Y)
+	fill(gtx, image.Rect(pr.Max.X, pr.Min.Y, pr.Max.X+1, pr.Max.Y), colBorder())
+	func() {
+		defer clip.Rect(pr).Push(gtx.Ops).Pop()
+		e.sideNow = true
+		e.toolGrid(gtx, th, pr.Inset(pad), cols, e.cTools)
+		e.sideNow = false
+	}()
+	body.Min.X = pr.Max.X + 1
+	e.layout.sideW = 0
 	if e.Kind == KindTiles {
 		e.layoutTiles(gtx, th, body)
+		e.drawTip(gtx, th, size)
 		return layout.Dimensions{Size: size}
 	}
+
+	// The canvas, and the properties at the right.
+	side := min(max(body.Dx()*34/100, gtx.Dp(210)), gtx.Dp(290), body.Dx()/2)
+	e.layout.sideW = side
 	canvas := image.Rect(body.Min.X, body.Min.Y, body.Max.X-side, body.Max.Y)
 	e.layoutCanvas(gtx, th, canvas)
-	switch e.Kind {
-	case KindCharset, KindScreen:
-		e.layoutSheet(gtx, th, image.Rect(canvas.Max.X, body.Min.Y, body.Max.X, body.Max.Y))
-	case KindSprites:
-		e.layoutSpriteSide(gtx, th, image.Rect(canvas.Max.X, body.Min.Y, body.Max.X, body.Max.Y))
+	e.layoutProps(gtx, th, image.Rect(canvas.Max.X, body.Min.Y, body.Max.X, body.Max.Y))
+	if e.Kind == KindSprites {
+		br := image.Rect(0, body.Max.Y, size.X, size.Y)
+		fill(gtx, image.Rect(0, br.Min.Y, size.X, br.Min.Y+1), colBorder())
 		if e.mux.open {
-			e.layoutMux(gtx, th, image.Rect(0, body.Max.Y, size.X, size.Y))
+			e.layoutMux(gtx, th, br)
 		} else {
-			e.layoutTimeline(gtx, th, image.Rect(0, body.Max.Y, size.X, size.Y))
+			e.layoutTimeline(gtx, th, br)
 		}
 	}
+	e.drawTip(gtx, th, size)
 	return layout.Dimensions{Size: size}
 }
 
-// ---- rows ----
-
-func (e *Editor) toolItems() []item {
-	var out []item
-	for t := Tool(0); t < numTools; t++ {
-		t := t
-		out = append(out, item{id: "tool" + itoa(int(t)), label: toolName(e.tr, t), on: e.tool == t, act: func() { e.tool = t }})
+// layoutProps draws the properties panel at the right of the canvas: the
+// colour slots and the palette strip, the options of the kind, live editing,
+// and the character sheet or the sprite preview and list. It scrolls with
+// the wheel when it is taller than the window.
+func (e *Editor) layoutProps(gtx layout.Context, th *material.Theme, r image.Rectangle) {
+	tr := e.tr
+	fill(gtx, r, colPanel())
+	fill(gtx, image.Rect(r.Min.X, r.Min.Y, r.Min.X+1, r.Max.Y), colBorder())
+	defer clip.Rect(r).Push(gtx.Ops).Pop()
+	e.visR = r
+	defer func() { e.visR = image.Rectangle{Max: gtx.Constraints.Max} }()
+	f := pointer.Filter{Target: &e.propHit, Kinds: pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}}
+	for {
+		ev, ok := gtx.Event(f)
+		if !ok {
+			break
+		}
+		if pe, ok := ev.(pointer.Event); ok && pe.Kind == pointer.Scroll {
+			e.propScroll += int(pe.Scroll.Y)
+		}
 	}
-	out = append(out,
-		item{id: "undo", label: e.tr.T("gfx_undo"), act: func() { e.Undo() }},
-		item{id: "redo", label: e.tr.T("gfx_redo"), act: func() { e.Redo() }})
-	return out
-}
+	event.Op(gtx.Ops, &e.propHit)
+	pad := gtx.Dp(10)
+	h := ctlH(gtx)
+	x0, x1 := r.Min.X+pad, r.Max.X-pad
+	top := r.Min.Y + pad
+	y := top - e.propScroll
 
-func (e *Editor) actionItems() []item {
-	return []item{
-		{id: "fliph", label: e.tr.T("gfx_flip_h"), act: e.FlipH},
-		{id: "flipv", label: e.tr.T("gfx_flip_v"), act: e.FlipV},
-		{id: "rot", label: e.tr.T("gfx_rotate"), act: e.Rotate},
-		{id: "shl", label: "←", w: 26, act: func() { e.Shift(-1, 0) }},
-		{id: "shr", label: "→", w: 26, act: func() { e.Shift(1, 0) }},
-		{id: "shu", label: "↑", w: 26, act: func() { e.Shift(0, -1) }},
-		{id: "shd", label: "↓", w: 26, act: func() { e.Shift(0, 1) }},
-		{id: "swap", label: e.tr.T("gfx_swap"), act: e.Swap},
-		{id: "clear", label: e.tr.T("gfx_clear"), act: e.Clear},
-		{id: "copy", label: e.tr.T("gfx_copy"), act: e.Copy},
-		{id: "paste", label: e.tr.T("gfx_paste"), act: e.Paste},
+	// The colours: click a slot, then a colour.
+	y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_sec_colours"))
+	e.cSlots = e.slotCtls(e.cSlots[:0])
+	sh := gtx.Dp(32)
+	for i := range e.cSlots {
+		e.drawCtl(gtx, th, image.Rect(x0-gtx.Dp(4), y, x1, y+sh), &e.cSlots[i])
+		y += sh + gtx.Dp(2)
 	}
-}
+	y += gtx.Dp(4)
+	n := len(e.cSlots)
+	e.cSlots = e.swatchCtls(e.cSlots, true)
+	g := gtx.Dp(4)
+	sw := max((x1-x0-7*g)/8, gtx.Dp(14))
+	swH := min(sw, gtx.Dp(22))
+	k := 0
+	for i := n; i < len(e.cSlots); i++ {
+		if e.cSlots[i].kind != cSwatch {
+			continue
+		}
+		cx, cy := x0+(k%8)*(sw+g), y+(k/8)*(swH+g)
+		e.drawCtl(gtx, th, image.Rect(cx, cy, cx+sw, cy+swH), &e.cSlots[i])
+		k++
+	}
+	y += 2*(swH+g) + pad
 
-// target is something the palette strip assigns a colour to.
-type target struct {
-	label string
-	pen   int // the pen a drawing target selects, -1 for none
-	get   func() int
-	set   func(int) error
+	// The kind's own options.
+	var head string
+	e.cKind, head = e.kindCtls(e.cKind[:0])
+	if head != "" {
+		y = e.heading(gtx, th, x0, y, x1-x0, head)
+		y = e.flow(gtx, th, image.Rect(x0, y, x1, y+1<<20), h, e.cKind) + pad
+	}
+
+	switch e.Kind {
+	case KindCharset, KindScreen:
+		y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_sec_chars"))
+		y = e.layoutSheet(gtx, th, image.Rect(x0, y, x1, y+1<<20)) + pad
+	case KindSprites:
+		// The list as high as its sprites need, three rows at most (the
+		// wheel scrolls it), then the preview.
+		y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_kind_sprites"))
+		cols := max(1, (x1-x0)/(24*2+6))
+		rows := min(max((e.ss.Len()+cols-1)/cols, 1), 3)
+		lh := rows * (21*2 + 6)
+		e.layoutSpriteList(gtx, th, image.Rect(x0, y, x1, y+lh))
+		y += lh + pad
+		y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_preview"))
+		y = e.layoutSpritePreview(gtx, th, image.Rect(x0, y, x1, y+1<<20)) + pad
+	}
+
+	// Live editing in a running VICE.
+	if e.canLive() {
+		y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_live"))
+		y = e.layoutLive(gtx, th, image.Rect(x0, y, x1, y+1<<20), h) + pad
+	}
+	content := y + e.propScroll - top
+	e.propScroll = min(max(e.propScroll, 0), max(content-(r.Dy()-pad), 0))
 }
 
 func (e *Editor) assign(f func() error) {
@@ -326,232 +384,6 @@ func (e *Editor) assign(f func() error) {
 	} else {
 		e.rev++
 	}
-}
-
-func (e *Editor) targets() []target {
-	tr := e.tr
-	switch e.Kind {
-	case KindCharset:
-		cs := e.cs
-		pen := func(i int, name string) target {
-			slot := func() (a [4]uint8) { bg, fg, m1, m2 := cs.Colours(); return [4]uint8{bg, fg, m1, m2} }
-			idx := [4]int{0, 1, 2, 3}[i]
-			return target{label: penName(tr, name), pen: i,
-				get: func() int { return int(slot()[idx]) },
-				set: func(c int) error {
-					s := slot()
-					s[idx] = uint8(c)
-					return cs.SetColours(s[0], s[1], s[2], s[3])
-				}}
-		}
-		if cs.Multi() {
-			// Pen order on screen: 0 $D021, 1 $D022, 2 $D023, 3 colour RAM.
-			return []target{pen2(pen(0, "gfx_pen_bg"), 0), pen2(pen(2, "gfx_pen_mc1"), 1), pen2(pen(3, "gfx_pen_mc2"), 2), pen2(pen(1, "gfx_pen_fg"), 3)}
-		}
-		return []target{pen2(pen(0, "gfx_pen_bg"), 0), pen2(pen(1, "gfx_pen_fg"), 1)}
-	case KindSprites:
-		sp := e.ss.Sprite(e.curSprite)
-		bgT := target{label: tr.T("gfx_pen_bg_preview"), pen: -1,
-			get: func() int { b, _, _ := e.ss.Colours(); return int(b) },
-			set: func(c int) error { _, a, b := e.ss.Colours(); return e.ss.SetColours(uint8(c), a, b) }}
-		colT := target{label: tr.T("gfx_pen_sprite"), pen: 1,
-			get: func() int { return int(sp.Colour()) },
-			set: func(c int) error { return sp.SetColour(uint8(c)) }}
-		if sp.Multi() {
-			colT.pen = 2
-			mc1 := target{label: tr.T("gfx_pen_mc1"), pen: 1,
-				get: func() int { _, a, _ := e.ss.Colours(); return int(a) },
-				set: func(c int) error { b, _, m := e.ss.Colours(); return e.ss.SetColours(b, uint8(c), m) }}
-			mc2 := target{label: tr.T("gfx_pen_mc2"), pen: 3,
-				get: func() int { _, _, m := e.ss.Colours(); return int(m) },
-				set: func(c int) error { b, a, _ := e.ss.Colours(); return e.ss.SetColours(b, a, uint8(c)) }}
-			return []target{mc1, colT, mc2, bgT}
-		}
-		return []target{colT, bgT}
-	case KindTiles:
-		return e.tileTargets()
-	case KindFLI, KindNUFLI:
-		out := []target{
-			{label: tr.T("gfx_ink"), pen: -1, get: func() int { return e.ink }, set: func(c int) error { e.ink = c; return nil }},
-			{label: tr.T("gfx_paper"), pen: -1, get: func() int { return e.paper }, set: func(c int) error { e.paper = c; return nil }},
-		}
-		if e.Kind == KindFLI {
-			out = append(out, target{label: tr.T("gfx_border"), pen: -1, get: func() int { return int(e.fl.Border()) }, set: func(c int) error { return e.fl.SetBorder(uint8(c)) }})
-			if e.fl.Mode().Multi() {
-				out = append(out, target{label: tr.T("gfx_background"), pen: -1, get: func() int { return int(e.fl.Background()) },
-					set: func(c int) error { return e.fl.SetBackground(uint8(c)) }})
-			}
-		}
-		return out
-	case KindBitmap:
-		out := []target{
-			{label: tr.T("gfx_ink"), pen: -1, get: func() int { return e.ink }, set: func(c int) error { e.ink = c; return nil }},
-			{label: tr.T("gfx_paper"), pen: -1, get: func() int { return e.paper }, set: func(c int) error { e.paper = c; return nil }},
-			{label: tr.T("gfx_border"), pen: -1, get: func() int { return int(e.bm.Border()) }, set: func(c int) error { return e.bm.SetBorder(uint8(c)) }},
-		}
-		if e.bm.Multi() {
-			out = append(out, target{label: tr.T("gfx_background"), pen: -1, get: func() int { return int(e.bm.Background()) },
-				set: func(c int) error { return e.bm.SetBackground(uint8(c)) }})
-		}
-		return out
-	}
-	out := []target{
-		{label: tr.T("gfx_ink"), pen: -1, get: func() int { return e.ink }, set: func(c int) error { e.ink = c; return nil }},
-		{label: tr.T("gfx_border"), pen: -1, get: func() int { return int(e.ts.Border()) }, set: func(c int) error { return e.ts.SetBorder(uint8(c)) }},
-	}
-	n := 1
-	switch e.ts.Mode() {
-	case gfx.TextMulticolour:
-		n = 3
-	case gfx.TextECM:
-		n = 4
-	}
-	for i := 0; i < n; i++ {
-		i := i
-		out = append(out, target{label: tr.T("gfx_background") + " " + itoa(i), pen: -1,
-			get: func() int { return int(e.ts.Background(i)) },
-			set: func(c int) error {
-				if e.ts.Mode() == gfx.TextECM {
-					e.ecmBg = i
-				}
-				return e.ts.SetBackground(i, uint8(c))
-			}})
-	}
-	return out
-}
-
-// pen2 sets the pen value a target selects (the pen of the target list is
-// the value drawn; the colour slot is a different thing).
-func pen2(t target, pen int) target { t.pen = pen; return t }
-
-func (e *Editor) currentTarget() target {
-	ts := e.targets()
-	e.target = min(max(e.target, 0), len(ts)-1)
-	return ts[e.target]
-}
-
-func (e *Editor) paletteItems() []item {
-	cur := e.currentTarget().get()
-	var out []item
-	for c := 0; c < 16; c++ {
-		c := c
-		ring := 0
-		if c == cur {
-			ring = 1
-		} else if e.bitmapLike() && c == e.paper {
-			ring = 2
-		}
-		out = append(out, item{id: "pal" + itoa(c), swatch: c + 1, w: 20, ring: ring,
-			act: func() {
-				t := e.currentTarget()
-				if t.set == nil {
-					return
-				}
-				e.assign(func() error { return t.set(c) })
-			},
-			right: func() {
-				if e.bitmapLike() {
-					e.paper = c
-				}
-			}})
-	}
-	return out
-}
-
-func (e *Editor) targetItems(th *material.Theme) []item {
-	var out []item
-	for i, t := range e.targets() {
-		i, t := i, t
-		out = append(out, item{id: "tgt" + itoa(i), label: t.label + " " + itoa(t.get()), on: e.target == i,
-			act: func() {
-				e.target = i
-				if t.pen >= 0 {
-					e.ink = t.pen
-				}
-			}})
-	}
-	return out
-}
-
-func (e *Editor) optionItems() []item {
-	zoom := "Z " + itoa(e.Zoom())
-	if e.zoom == 0 {
-		zoom = e.tr.T("gfx_fit") + " " + itoa(e.Zoom())
-	}
-	return []item{
-		{id: "gchar", label: e.tr.T("gfx_grid_char"), on: e.gridChar, act: func() { e.gridChar = !e.gridChar }},
-		{id: "gpix", label: e.tr.T("gfx_grid_pixel"), on: e.gridPixel, act: func() { e.gridPixel = !e.gridPixel }},
-		{id: "graster", label: e.tr.T("gfx_grid_raster"), on: e.gridRaster, act: func() { e.gridRaster = !e.gridRaster }},
-		{id: "zout", label: "−", w: 26, act: func() { e.SetZoom(max(e.Zoom()-1, 1)) }},
-		{id: "zlabel", label: zoom, w: 72},
-		{id: "zin", label: "+", w: 26, act: func() { e.SetZoom(e.Zoom() + 1) }},
-		{id: "zfit", label: e.tr.T("gfx_fit"), act: func() { e.SetZoom(0) }},
-		{id: "pal", label: palettes[e.palIdx].name, w: 76, act: func() {
-			e.palIdx = (e.palIdx + 1) % len(palettes)
-			e.pal = palettes[e.palIdx].p
-		}},
-	}
-}
-
-func (e *Editor) kindItems() []item {
-	tr := e.tr
-	switch e.Kind {
-	case KindCharset:
-		return []item{
-			{id: "cmc", label: tr.T("gfx_multicolour"), on: e.cs.Multi(), act: func() {
-				e.assign(func() error { e.cs.SetMulti(!e.cs.Multi()); e.ink = min(e.ink, e.maxPen()); return nil })
-			}},
-			{id: "clabel", label: tr.T("gfx_char") + " " + hex2(e.curChar), w: 90},
-		}
-	case KindScreen:
-		mode := e.ts.Mode()
-		items := []item{
-			{id: "mstd", label: tr.T("gfx_text_std"), on: mode == gfx.TextStandard, act: func() { e.setMode(gfx.TextStandard) }},
-			{id: "mmc", label: tr.T("gfx_text_mc"), on: mode == gfx.TextMulticolour, act: func() { e.setMode(gfx.TextMulticolour) }},
-			{id: "mecm", label: tr.T("gfx_text_ecm"), on: mode == gfx.TextECM, act: func() { e.setMode(gfx.TextECM) }},
-		}
-		name := tr.T("gfx_font_none")
-		if e.fontIdx < len(e.fonts) {
-			name = e.fonts[e.fontIdx].Name
-		}
-		return append(items,
-			item{id: "font", label: tr.T("gfx_font") + ": " + name, w: max(120, 14+7*len([]rune(name))+7*len([]rune(tr.T("gfx_font")+": "))), act: e.nextFont},
-			item{id: "tlabel", label: tr.T("gfx_char") + " " + hex2(e.chr), w: 90})
-	case KindSprites:
-		sp := e.ss.Sprite(e.curSprite)
-		return []item{
-			{id: "smc", label: tr.T("gfx_multicolour"), on: sp.Multi(), act: func() {
-				e.assign(func() error { err := sp.SetMulti(!sp.Multi()); e.ink = min(e.ink, e.maxPen()); return err })
-			}},
-			{id: "sx", label: tr.T("gfx_expand_x"), on: sp.ExpandX(), act: func() { e.assign(func() error { sp.SetExpand(!sp.ExpandX(), sp.ExpandY()); return nil }) }},
-			{id: "sy", label: tr.T("gfx_expand_y"), on: sp.ExpandY(), act: func() { e.assign(func() error { sp.SetExpand(sp.ExpandX(), !sp.ExpandY()); return nil }) }},
-			{id: "sov", label: tr.T("gfx_overlay"), on: sp.IsOverlay(), act: func() { e.assign(func() error { return sp.SetOverlay(!sp.IsOverlay()) }) }},
-			{id: "sadd", label: tr.T("gfx_sprite_add"), act: func() {
-				i := e.curSprite + 1
-				e.assign(func() error { return e.ss.Add(i) })
-				e.curSprite = min(i, e.ss.Len()-1)
-			}},
-			{id: "sdel", label: tr.T("gfx_sprite_remove"), act: func() {
-				i := e.curSprite
-				e.assign(func() error { return e.ss.Remove(i) })
-				e.curSprite = min(i, e.ss.Len()-1)
-				e.anim.clamp(e.ss)
-			}},
-			{id: "smux", label: tr.T("gfx_mux"), on: e.mux.open, act: func() { e.SetMuxOpen(!e.mux.open) }},
-			{id: "slabel", label: tr.T("gfx_sprite") + " " + itoa(e.curSprite) + "/" + itoa(e.ss.Len()), w: 90},
-		}
-	}
-	switch e.Kind {
-	case KindTiles:
-		return e.tileItems()[0]
-	case KindFLI, KindNUFLI:
-		return e.fliItems()
-	}
-	kind := tr.T("gfx_bitmap_hires")
-	if e.bm.Multi() {
-		kind = tr.T("gfx_bitmap_mc")
-	}
-	return []item{{id: "bkind", label: kind, w: 140}}
 }
 
 func hex2(v int) string {
@@ -604,7 +436,10 @@ func (e *Editor) handleAddrEditors(gtx layout.Context) {
 	}
 }
 
-func (e *Editor) layoutLive(gtx layout.Context, th *material.Theme, y, h int) {
+// layoutLive draws the live editing section in r: the switch and its state,
+// the address of the data and, for a bitmap, of its screen RAM. It returns
+// the bottom.
+func (e *Editor) layoutLive(gtx layout.Context, th *material.Theme, r image.Rectangle, h int) int {
 	if !e.addrFed {
 		if e.LiveAddr >= 0 {
 			e.addrEd.SetText(formatAddr(e.LiveAddr))
@@ -612,51 +447,43 @@ func (e *Editor) layoutLive(gtx layout.Context, th *material.Theme, y, h int) {
 		e.scrEd.SetText(formatAddr(e.ScreenAddr))
 		e.addrFed = true
 	}
-	label := e.tr.T("gfx_live")
-	on := e.Live
-	x := e.row(gtx, th, 4, y, h, []item{{id: "live", label: label, on: on, act: func() { e.SetLive(!e.Live) }}})
-	x += gtx.Dp(4)
-	text(gtx, th, e.tr.T("gfx_live_addr"), image.Pt(x, y+3), colDim, 12)
-	x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_live_addr")))*7 + 8))
-	box := image.Rect(x, y, x+gtx.Dp(120), y+h)
-	e.editorBox(gtx, th, box, &e.addrEd, e.tr.T("gfx_live_addr_hint"))
-	x = box.Max.X + gtx.Dp(8)
-	if e.Kind == KindTiles {
-		// The characters go to the address; the colours only when asked.
-		x = e.row(gtx, th, x, y, h, []item{{id: "livecol", label: e.tr.T("gfx_live_colours"), on: e.tiles.liveColours,
-			act: func() { e.SetLiveColours(!e.tiles.liveColours) }}}) + gtx.Dp(8)
-		text(gtx, th, e.tr.T("gfx_live_colour_addr"), image.Pt(x, y+3), colDim, 12)
-		x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_live_colour_addr")))*7 + 8))
-		box2 := image.Rect(x, y, x+gtx.Dp(100), y+h)
-		e.editorBox(gtx, th, box2, &e.scrEd, "")
-		x = box2.Max.X + gtx.Dp(8)
-	}
-	if e.Kind == KindBitmap {
-		text(gtx, th, e.tr.T("gfx_live_screen"), image.Pt(x, y+3), colDim, 12)
-		x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_live_screen")))*7 + 8))
-		box2 := image.Rect(x, y, x+gtx.Dp(100), y+h)
-		e.editorBox(gtx, th, box2, &e.scrEd, "")
-		x = box2.Max.X + gtx.Dp(8)
-	}
-	state := e.tr.T("gfx_live_off")
+	tr := e.tr
+	state := label(tr.T("gfx_live_off"))
 	if e.Live {
-		state = e.tr.T("gfx_live_active")
+		state.label = tr.T("gfx_live_active")
 	}
-	text(gtx, th, state, image.Pt(x, y+3), colDim, 12)
-	if e.Kind == KindTiles {
-		text(gtx, th, e.tr.T("gfx_live_tiles_hint"), image.Pt(x+gtx.Dp(unit.Dp(len([]rune(state))*7+16)), y+3), colDim, 12)
+	e.cLive = append(e.cLive[:0], tip(tog(b("live", cButton, icons.Monitor, tr.T("gfx_live_switch"), actLive, 0), e.Live), tr.T("gfx_live_tip"), "", 0), state)
+	y := e.flow(gtx, th, r, h, e.cLive) + gtx.Dp(6)
+	y = e.field(gtx, th, r.Min.X, r.Max.X, y, h, tr.T("gfx_live_addr"), &e.addrEd, tr.T("gfx_live_addr_hint"))
+	if e.Kind == KindBitmap {
+		y = e.field(gtx, th, r.Min.X, r.Max.X, y+gtx.Dp(4), h, tr.T("gfx_live_screen"), &e.scrEd, "")
 	}
+	return y
+}
+
+// field draws a label and a text field after it from x0 to x1 at y; when the
+// label leaves too little room the field goes on the next line. It returns
+// the bottom.
+func (e *Editor) field(gtx layout.Context, th *material.Theme, x0, x1, y, h int, name string, ed *widget.Editor, hint string) int {
+	lw := e.textW(gtx, th, name, ctlSp) + gtx.Dp(8)
+	text(gtx, th, name, image.Pt(x0, y+(h-gtx.Sp(14))/2), colDim(), ctlSp)
+	x := x0 + lw
+	if x1-x < gtx.Dp(48) {
+		x, y = x0, y+h
+	}
+	e.editorBox(gtx, th, image.Rect(x, y, x1, y+h), ed, hint)
+	return y + h
 }
 
 func (e *Editor) editorBox(gtx layout.Context, th *material.Theme, r image.Rectangle, ed *widget.Editor, hint string) {
-	fill(gtx, r, color.NRGBA{R: 0x1d, G: 0x20, B: 0x27, A: 0xff})
+	fill(gtx, r, colBase())
 	st := op.Offset(r.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(3)))).Push(gtx.Ops)
 	g := gtx
 	g.Constraints = layout.Exact(r.Size().Sub(image.Pt(gtx.Dp(8), gtx.Dp(4))))
 	m := material.Editor(th, ed, hint)
 	m.TextSize = unit.Sp(12)
-	m.Color = colText
-	m.HintColor = colDim
+	m.Color = colText()
+	m.HintColor = colDim()
 	m.Layout(g)
 	st.Pop()
 }
@@ -692,7 +519,7 @@ func (e *Editor) layoutCanvas(gtx layout.Context, th *material.Theme, r image.Re
 	e.layout.origin = image.Pt(ox, oy)
 
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
-	fill(gtx, r, color.NRGBA{R: 0x14, G: 0x16, B: 0x1a, A: 0xff})
+	fill(gtx, r, colSunken())
 
 	// Input first: positions are relative to the viewport.
 	st := op.Offset(r.Min).Push(gtx.Ops)
@@ -958,13 +785,14 @@ func (e *Editor) release(pt image.Point) {
 
 // ---- character sheet (charset and text screen) ----
 
-func (e *Editor) layoutSheet(gtx layout.Context, th *material.Theme, r image.Rectangle) {
-	z := max(1, min((r.Dx()-8)/128, (r.Dy()-30)/128))
-	z = min(z, 3)
+// layoutSheet draws the sheet of 256 characters from the top left of r, as
+// large as its width allows (up to 3x), and the selected character under it.
+// It returns the bottom.
+func (e *Editor) layoutSheet(gtx layout.Context, th *material.Theme, r image.Rectangle) int {
+	z := min(max(1, r.Dx()/128), 3)
 	e.layout.sheetZoom = z
-	sr := image.Rect(r.Min.X+4, r.Min.Y+4, r.Min.X+4+128*z, r.Min.Y+4+128*z)
+	sr := image.Rect(r.Min.X, r.Min.Y, r.Min.X+128*z, r.Min.Y+128*z)
 	e.layout.sheet = sr
-	fill(gtx, r, colPanel)
 	st := op.Offset(sr.Min).Push(gtx.Ops)
 	evs := e.area(gtx, "sheet", sr.Size(), false)
 	st.Pop()
@@ -992,11 +820,15 @@ func (e *Editor) layoutSheet(gtx layout.Context, th *material.Theme, r image.Rec
 	}
 	cell := image.Rect(sr.Min.X+(cur%16)*8*z, sr.Min.Y+(cur/16)*8*z, sr.Min.X+(cur%16+1)*8*z, sr.Min.Y+(cur/16+1)*8*z)
 	outline(gtx, cell, colSelect, 1)
-	info := e.tr.T("gfx_char") + " " + hex2(cur)
+	y := sr.Max.Y + gtx.Dp(4)
 	if e.Kind == KindScreen && e.fontData() == nil {
-		info = e.tr.T("gfx_no_font")
+		text(gtx, th, e.tr.T("gfx_no_font"), image.Pt(sr.Min.X, y), colDim(), ctlSp)
+	} else {
+		c := label(e.tr.T("gfx_char"))
+		c.num, c.hex = cur, true
+		e.drawLabel(gtx, th, &c, sr.Min.X, y, gtx.Dp(18), r.Max.X, colDim())
 	}
-	text(gtx, th, info, image.Pt(sr.Min.X, sr.Max.Y+4), colDim, 12)
+	return y + gtx.Dp(18)
 }
 
 // ---- helpers for the window ----
@@ -1004,13 +836,3 @@ func (e *Editor) layoutSheet(gtx layout.Context, th *material.Theme, r image.Rec
 // Tick is the frame time at which the animation needs its next frame; the
 // zero time when nothing is playing.
 func (e *Editor) wakeAt(now time.Time) time.Time { return e.anim.next(now, e) }
-
-// extraRows are the rows that replace the live editing row of the kinds that
-// cannot be edited in a running emulator and have more to show.
-func (e *Editor) extraRows() [][]item {
-	switch e.Kind {
-	case KindTiles:
-		return e.tileItems()[1:]
-	}
-	return nil
-}

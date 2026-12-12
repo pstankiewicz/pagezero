@@ -436,6 +436,9 @@ func (m *Machine) openLine(above bool) {
 			ind = string(d.Slice(ls, fnb))
 		}
 	}
+	if an, ok := m.h.(AutoNumberHost); ok {
+		ind += an.AutoNumber(ls, above)
+	}
 	if above {
 		m.h.Edit(ls, ls, []byte(ind+"\n"))
 		m.setCur(ls + len(ind))

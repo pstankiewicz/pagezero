@@ -3,7 +3,6 @@ package ui
 import (
 	"errors"
 	"image"
-	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -153,6 +152,7 @@ func (s *state) wireGfx(t *gfxTab) {
 		return int(a), err
 	}
 	ed.FontsFn = s.fonts
+	ed.KeyText = func(n key.Name, m key.Modifiers) string { return s.keymap.Format(n, m) }
 	if ed.Kind == gfxed.KindTiles {
 		// The character set of a project that has a [[tiles]] entry is the
 		// label the generated include file gives it, as the last build knows it.
@@ -353,6 +353,7 @@ func (s *state) askExportPNG() {
 			return
 		}
 		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+		s.notifyWritten(abs, false)
 	})
 }
 
@@ -392,6 +393,7 @@ func (s *state) askExportPointers() {
 			return
 		}
 		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+		s.notifyWritten(abs, false)
 	})
 }
 
@@ -480,7 +482,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 	a := s.gfx.ask
 	h := gtx.Dp(28)
 	size := image.Pt(gtx.Constraints.Max.X, h)
-	paint.FillShape(gtx.Ops, colBar, clip.Rect{Max: size}.Op())
+	paint.FillShape(gtx.Ops, tok().Chrome, clip.Rect{Max: size}.Op())
 
 	// Escape closes the strip, Enter sends the text.
 	for {
@@ -525,7 +527,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 	lbl := func(text string, x int) int {
 		st := op.Offset(image.Pt(x, gtx.Dp(6))).Push(gtx.Ops)
 		l := material.Label(s.th, unit.Sp(12), text)
-		l.Color, l.MaxLines = colDim, 1
+		l.Color, l.MaxLines = tok().TextSecondary, 1
 		g := gtx
 		g.Constraints.Min = image.Point{}
 		d := l.Layout(g)
@@ -539,13 +541,13 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 			width = 150
 		}
 		r := image.Rect(x, gtx.Dp(3), min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), h-gtx.Dp(3))
-		paint.FillShape(gtx.Ops, colBg, clip.Rect(r).Op())
+		paint.FillShape(gtx.Ops, tok().Base, clip.Rect(r).Op())
 		st := op.Offset(r.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops)
 		g := gtx
 		g.Constraints = layout.Exact(r.Size().Sub(image.Pt(gtx.Dp(8), gtx.Dp(2))))
 		m := material.Editor(s.th, &a.ed, "")
 		m.TextSize = unit.Sp(13)
-		m.Color = colText
+		m.Color = tok().Text
 		m.Layout(g)
 		st.Pop()
 		if len(a.buttons) == 0 {
@@ -577,10 +579,10 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		event.Op(gtx.Ops, hit)
 		cl.Pop()
 		st.Pop()
-		paint.FillShape(gtx.Ops, color.NRGBA{R: 0x3d, G: 0x6a, B: 0xb8, A: 0xff}, clip.Rect(r).Op())
+		paint.FillShape(gtx.Ops, tok().AccentFill, clip.Rect(r).Op())
 		st = op.Offset(r.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops)
 		l := material.Label(s.th, unit.Sp(12), b.label)
-		l.Color, l.MaxLines = colText, 1
+		l.Color, l.MaxLines = tok().Text, 1
 		g := gtx
 		g.Constraints.Min = image.Point{}
 		l.Layout(g)

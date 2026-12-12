@@ -1,0 +1,321 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: bitmap-plot
+order: 42
+title.en: Plotting pixels in a hi-res bitmap
+title.pl: Rysowanie pikseli w bitmapie hi-res
+summary.en: The hi-res bitmap is stored in character cells, not lines. Plotting a pixel at X, Y: from computing the address with shifts and adds to two table look-ups and an ORA.
+summary.pl: Bitmapa hi-res jest zapisana komórkami znaków, nie liniami. Stawianie piksela w X, Y: od liczenia adresu przesunięciami i dodawaniem do dwóch odczytów z tablic i jednego ORA.
+tags: bitmap, graphics, vic-ii, tables
+machine: c64
+addresses: $d011, $d018, $2000-$3f3f, $0400-$07e7
+mnemonics: ora, asl, rol, lsr
+related: multiply, charset
+
+== idea.en
+Bit 5 of `$d011` turns on bitmap mode: 320 by 200 pixels, 8,000 bytes. The bytes follow the layout of the text screen: the first 8 bytes are the 8 lines of the top left character cell, the next 8 the cell to its right, and a row of 40 cells takes 320 bytes. The byte of pixel X, Y is therefore at
+
+`base + (Y / 8) * 320 + (X / 8) * 8 + (Y mod 8)`
+
+and the pixel is bit `7 - (X mod 8)` of it. `(X / 8) * 8` is just X with its lowest three bits cleared. The colours come from the screen memory: the high nibble of each cell's byte for set pixels, the low nibble for clear ones.
+
+== idea.pl
+Bit 5 `$d011` włącza tryb bitmapy: 320 na 200 pikseli, 8000 bajtów. Bajty idą jak na ekranie tekstowym: pierwsze 8 bajtów to 8 linii lewej górnej komórki znaku, następne 8 to komórka po jej prawej, a wiersz 40 komórek zajmuje 320 bajtów. Bajt piksela X, Y jest więc pod
+
+`baza + (Y / 8) * 320 + (X / 8) * 8 + (Y mod 8)`
+
+a piksel to jego bit `7 - (X mod 8)`. `(X / 8) * 8` to po prostu X z wyzerowanymi trzema najniższymi bitami. Kolory biorą się z pamięci ekranu: starsza połówka bajtu komórki dla zapalonych pikseli, młodsza dla zgaszonych.
+
+== steps.en
+### 1. Computing the address
+The bitmap is at `$2000` (`$d018` = `$18`), the colours white on blue. `plot` takes X (0-319) in `$fb`/`$fc` and Y in `$fd`. The cell row Y / 8 times 320 is row * 64 (six 16-bit shifts) plus row * 256 (added to the high byte); then X with the low bits cleared, Y mod 8 and `$2000`. The bit is `$80` shifted right X mod 8 times. The demo plots a sine curve and its axis, 640 pixels.
+
+@code 01
+
+### 2. Tables
+Everything that depends only on Y goes into two 200-byte tables, made by the assembler with `!for`: the low and the high byte of `$2000 + (Y / 8) * 320 + (Y mod 8)`. Everything that depends only on X is `AND #$f8` and a 256-byte table of bit masks. The plot is two additions and an `ORA`: 52 cycles for X = 300, Y = 100, against 224 in step 1 (whose bit loop also costs more for larger X mod 8), for 656 bytes of tables.
+
+@code 02
+
+@shot 02
+
+== steps.pl
+### 1. Liczenie adresu
+Bitmapa jest pod `$2000` (`$d018` = `$18`), kolory biały na niebieskim. `plot` dostaje X (0-319) w `$fb`/`$fc` i Y w `$fd`. Wiersz komórek Y / 8 razy 320 to wiersz * 64 (sześć 16-bitowych przesunięć) plus wiersz * 256 (dodany do starszego bajtu); potem X z wyzerowanymi najniższymi bitami, Y mod 8 i `$2000`. Bit to `$80` przesunięte w prawo X mod 8 razy. Demo rysuje sinusoidę i jej oś, 640 pikseli.
+
+@code 01
+
+### 2. Tablice
+Wszystko, co zależy tylko od Y, trafia do dwóch 200-bajtowych tablic, które asembler robi przez `!for`: młodszy i starszy bajt `$2000 + (Y / 8) * 320 + (Y mod 8)`. Wszystko, co zależy tylko od X, to `AND #$f8` i 256-bajtowa tablica masek bitów. Postawienie piksela to dwa dodawania i `ORA`: 52 cykle dla X = 300, Y = 100 wobec 224 w kroku 1 (którego pętla bitu kosztuje też więcej przy większym X mod 8), za 656 bajtów tablic.
+
+@code 02
+
+@shot 02
+
+== pitfalls.en
+- In banks 0 and 2 the VIC-II sees the character ROM at `$1000-$1fff`, so a bitmap there shows the font; `$2000` is the first free place in bank 0.
+- X needs 9 bits: the carry of the low byte addition must go into the high byte, or the right 64 columns land in the wrong place.
+- A clear screen in bitmap mode means clearing 8,000 bytes and setting 1,000 colour bytes; the KERNAL's clear screen does not do it.
+- `ORA` sets a pixel; `AND` with the inverted mask clears it and `EOR` toggles it.
+
+== pitfalls.pl
+- W bankach 0 i 2 VIC-II widzi ROM znaków pod `$1000-$1fff`, więc bitmapa tam pokazuje czcionkę; `$2000` to pierwsze wolne miejsce w banku 0.
+- X potrzebuje 9 bitów: przeniesienie z dodawania młodszych bajtów musi trafić do starszego bajtu, inaczej prawe 64 kolumny lądują w złym miejscu.
+- Czysty ekran w trybie bitmapy to wyczyszczenie 8000 bajtów i ustawienie 1000 bajtów kolorów; czyszczenie ekranu z KERNAL-a tego nie robi.
+- `ORA` zapala piksel; `AND` z odwróconą maską go gasi, a `EOR` przełącza.
+
+== evolution
+evo: 01 test=plot cycles=224 size=81
+en: Address from shifts and additions
+pl: Adres z przesunięć i dodawania
+evo: 02 test=plot cycles=52 size=30
+en: Row tables and a mask table
+pl: Tablice wierszy i tablica masek
+
+== refs
+- Commodore 64 Programmer's Reference Guide, chapter 3: bit map mode and the formula for a pixel's byte
+- MOS 6567/6569 VIC-II data sheet: standard bitmap mode (BMM), memory pointers in $D018
+
+=== steps/01/src/main.asm
+; Bitmap plot, step 01: computing the address
+;
+; A sine curve and its axis on a hi-res bitmap at $2000. Reset the machine
+; to get back.
+;
+; Built-in assembler, ACME syntax.
+
+BITMAP  = $2000
+xl      = $fb               ; X, 0-319
+xh      = $fc
+yy      = $fd               ; Y, 0-199
+ptr     = $fe               ; and $ff
+row     = $02
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr init
+        lda #0
+        sta xl
+        sta xh
+-       ldx xl              ; Y of the curve at X
+        lda xh
+        bne +
+        lda curve0,x
+        jmp ++
++       lda curve1,x
+++      sta yy
+        jsr plot
+        lda #100            ; and the axis
+        sta yy
+        jsr plot
+        inc xl
+        bne +
+        inc xh
++       lda xh
+        beq -
+        lda xl
+        cmp #320-256
+        bne -
+        jmp *
+
+; @test "plot" call plot mem[$fb]=$2c,$01,100 expect mem[$302c]=$08 cycles=224
+; @test "origin" call plot mem[$fb]=0,0,0 expect mem[$2000]=$80
+; [routine]
+plot    lda yy              ; the cell row, 0-24
+        lsr
+        lsr
+        lsr
+        sta row
+        sta ptr             ; row * 64
+        lda #0
+        sta ptr+1
+        ldx #6
+-       asl ptr
+        rol ptr+1
+        dex
+        bne -
+        lda ptr+1           ; + row * 256
+        clc
+        adc row
+        sta ptr+1
+        lda xl              ; + X with the low 3 bits cleared
+        and #$f8
+        clc
+        adc ptr
+        sta ptr
+        lda ptr+1
+        adc xh
+        sta ptr+1
+        lda yy              ; + Y mod 8
+        and #7
+        clc
+        adc ptr
+        sta ptr
+        lda ptr+1           ; + the bitmap (Y mod 8 never carries)
+        adc #>BITMAP
+        sta ptr+1
+        lda xl              ; the bit: $80 shifted right X mod 8 times
+        and #7
+        tax
+        lda #$80
+        cpx #0
+        beq +
+-       lsr
+        dex
+        bne -
++       ldy #0
+        ora (ptr),y
+        sta (ptr),y
+        rts
+; [/routine]
+
+; Bitmap mode at $2000, cleared, white on blue.
+init    lda #$3b
+        sta $d011
+        lda #$18            ; screen at $0400, bitmap at $2000
+        sta $d018
+        lda #<BITMAP
+        sta ptr
+        lda #>BITMAP
+        sta ptr+1
+        lda #0
+        tay
+-       sta (ptr),y
+        iny
+        bne -
+        inc ptr+1
+        ldx ptr+1
+        cpx #$40
+        bne -
+        lda #$16            ; set pixels white, clear ones blue
+        ldx #0
+-       sta $0400,x
+        sta $0500,x
+        sta $0600,x
+        sta $06e8,x
+        inx
+        bne -
+        rts
+
+curve0
+!for i, 0, 255 {
+        !byte 100 + int(80 * sin(float(i) * 3.14159265 / 160))
+}
+curve1
+!for i, 256, 319 {
+        !byte 100 + int(80 * sin(float(i) * 3.14159265 / 160))
+}
+
+=== steps/02/src/main.asm
+; Bitmap plot, step 02: tables
+;
+; The same picture, plotted with tables. Reset the machine to get back.
+;
+; Built-in assembler, ACME syntax.
+
+BITMAP  = $2000
+xl      = $fb               ; X, 0-319
+xh      = $fc
+yy      = $fd               ; Y, 0-199
+ptr     = $fe               ; and $ff
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr init
+        lda #0
+        sta xl
+        sta xh
+-       ldx xl              ; Y of the curve at X
+        lda xh
+        bne +
+        lda curve0,x
+        jmp ++
++       lda curve1,x
+++      sta yy
+        jsr plot
+        lda #100            ; and the axis
+        sta yy
+        jsr plot
+        inc xl
+        bne +
+        inc xh
++       lda xh
+        beq -
+        lda xl
+        cmp #320-256
+        bne -
+        jmp *
+
+; @test "plot" call plot mem[$fb]=$2c,$01,100 expect mem[$302c]=$08 cycles=52
+; @test "origin" call plot mem[$fb]=0,0,0 expect mem[$2000]=$80
+; @test "last" call plot mem[$fb]=$3f,$01,199 expect mem[$3f3f]=$01
+; [routine]
+plot    ldy yy
+        ldx xl
+        txa                 ; X with the low 3 bits cleared ...
+        and #$f8
+        clc
+        adc ylo,y           ; ... + the start of line Y
+        sta ptr
+        lda yhi,y
+        adc xh
+        sta ptr+1
+        ldy #0
+        lda (ptr),y
+        ora mask,x
+        sta (ptr),y
+        rts
+; [/routine]
+
+; Bitmap mode at $2000, cleared, white on blue.
+init    lda #$3b
+        sta $d011
+        lda #$18            ; screen at $0400, bitmap at $2000
+        sta $d018
+        lda #<BITMAP
+        sta ptr
+        lda #>BITMAP
+        sta ptr+1
+        lda #0
+        tay
+-       sta (ptr),y
+        iny
+        bne -
+        inc ptr+1
+        ldx ptr+1
+        cpx #$40
+        bne -
+        lda #$16            ; set pixels white, clear ones blue
+        ldx #0
+-       sta $0400,x
+        sta $0500,x
+        sta $0600,x
+        sta $06e8,x
+        inx
+        bne -
+        rts
+
+; The address of the first byte of line Y: $2000 + (Y / 8) * 320 + Y mod 8.
+ylo
+!for i, 0, 199 {
+        !byte <(BITMAP + (i >> 3) * 320 + (i & 7))
+}
+yhi
+!for i, 0, 199 {
+        !byte >(BITMAP + (i >> 3) * 320 + (i & 7))
+}
+; The bit of X: $80, $40, ... $01, repeated.
+mask
+!for i, 0, 255 {
+        !byte $80 >> (i & 7)
+}
+
+curve0
+!for i, 0, 255 {
+        !byte 100 + int(80 * sin(float(i) * 3.14159265 / 160))
+}
+curve1
+!for i, 256, 319 {
+        !byte 100 + int(80 * sin(float(i) * 3.14159265 / 160))
+}

@@ -1,0 +1,192 @@
+=== pagezero.toml
+name = "stable-raster"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# Stable raster
+
+The double interrupt technique: an interrupt that starts on the same cycle
+of the line every time, so a colour change shows as a perfectly straight
+edge.
+
+What it teaches:
+- why a plain raster interrupt jitters (7 to 14 cycles of delay)
+- the first interrupt that sets up a second one on the next line
+- a row of NOPs that limits the jitter to one cycle
+- `tsx` / `txs` to throw a stack frame away
+- the `lda $d012 / cmp $d012 / beq` trick that cancels the last cycle
+- why the screen is off (`$d011` = `$0b`): bad lines steal cycles
+
+Things to try:
+- remove the `bit $ea` or change the delay and watch the stripe move
+- replace the first NOP row with fewer NOPs and see the jitter come back
+- this is written for a PAL machine (63 cycles per line); an NTSC machine
+  has 65, so the last `nop` row needs two more
+=== src/main.asm
+; Stable raster (the double interrupt)
+;
+; A raster interrupt starts 7 to 14 cycles late, depending on the
+; instruction the processor was executing. That is too much for effects
+; that must change a register at an exact cycle. The fix:
+;
+;   1. The first interrupt fires on line LINE. It asks for a second one on
+;      the next line and then lets the processor run NOPs. A NOP takes two
+;      cycles, so the second interrupt arrives with a jitter of at most one
+;      cycle.
+;   2. The second interrupt throws the first one's stack frame away, waits
+;      until the end of the line and compares the raster line twice. The
+;      comparison takes one cycle more or less depending on the jitter,
+;      which cancels it. From there every run is cycle exact.
+;
+; To see it, the screen is switched off (no bad lines steal cycles) and
+; every line writes the border colour twice. The red stripe has a straight
+; edge. With a jitter the edges would shiver.
+;
+; Built-in assembler, ACME syntax. PAL machine: 63 cycles per line.
+
+LINE        = $80       ; not a bad line, and neither is the next one
+STRIPE_LINES = 60       ; how many lines the stripe lasts
+
+VIC_D011    = $d011
+VIC_RASTER  = $d012
+VIC_IRQ     = $d019
+VIC_IRQMASK = $d01a
+BORDER      = $d020
+CIA1_ICR    = $dc0d
+CIA2_ICR    = $dd0d
+CPU_PORT    = $01
+IRQ_LO      = $fffe     ; the hardware vector: used with the KERNAL ROM off
+IRQ_HI      = $ffff
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda #$7f
+        sta CIA1_ICR
+        sta CIA2_ICR
+        lda CIA1_ICR
+        lda CIA2_ICR
+        lda #$35
+        sta CPU_PORT    ; RAM and I/O only: the vector at $fffe is ours
+        lda #$0b        ; DEN = 0: no screen, so no bad lines
+        sta VIC_D011
+        lda #$06
+        sta BORDER
+        lda #<irq1
+        sta IRQ_LO
+        lda #>irq1
+        sta IRQ_HI
+        lda #LINE
+        sta VIC_RASTER
+        lda #$01
+        sta VIC_IRQMASK
+        lda #$ff
+        sta VIC_IRQ
+        cli
+main    jmp main
+
+; First interrupt: not stable. Set up the second one and wait for it in a
+; row of NOPs.
+irq1    pha
+        txa
+        pha
+        tya
+        pha
+        lda #<irq2
+        sta IRQ_LO
+        lda #>irq2
+        sta IRQ_HI
+        inc VIC_RASTER  ; the second interrupt: the next line
+        lda #$ff
+        sta VIC_IRQ     ; acknowledge the first
+        tsx             ; remember the stack: irq2 comes back to it
+        cli             ; interrupts on, so the second one can come
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+
+; Second interrupt: it arrives during one of the NOPs, so the jitter is
+; 0 or 1 cycle.
+irq2    txs             ; drop the frame of the second interrupt
+        ldx #$08
+delay   dex
+        bne delay       ; wait until the end of the line
+        bit $ea         ; 3 cycles
+        lda VIC_RASTER
+        cmp VIC_RASTER  ; still the same line? The first read was one cycle early
+        beq same        ; 3 cycles when the line did not change, else 2
+same    ; here the code is stable: the same cycle of the line every time
+
+        ; A few NOPs move the stripe to the middle of the line.
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        ldx #STRIPE_LINES
+stripe  lda #$0a        ; 2 cycles
+        sta BORDER      ; 4: the stripe starts here ...
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop             ; 10 NOPs = 20 cycles
+        lda #$06        ; 2
+        sta BORDER      ; 4: ... and ends here
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop             ; 13 NOPs = 26 cycles
+        dex             ; 2
+        bne stripe      ; 3 when taken: 2+4+20+2+4+26+2+3 = 63 cycles per line
+
+        lda #<irq1      ; back to the first interrupt for the next frame
+        sta IRQ_LO
+        lda #>irq1
+        sta IRQ_HI
+        lda #LINE
+        sta VIC_RASTER
+        lda #$ff
+        sta VIC_IRQ
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti

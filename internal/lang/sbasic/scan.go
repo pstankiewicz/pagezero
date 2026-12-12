@@ -256,3 +256,90 @@ func scanLine(dst []tok, src string, file, line int, data bool, dw *dialectInfo)
 	}
 	return dst, data
 }
+
+// softWords are the words of structured BASIC 2 that are names everywhere
+// except at the start of a line, in their own form (see promote). A 1.x
+// program with a variable called case or local compiles as before.
+var softWords = map[string]bool{
+	"proc": true, "function": true, "local": true, "select": true, "case": true, "repeat": true,
+}
+
+// promote turns the soft words of a logical line into words where they
+// start it (after an optional label): proc NAME, function NAME, local NAME,
+// select case, case (not followed by "=" or an array assignment), repeat
+// alone; end proc, end function, end select; exit proc, exit function, exit
+// repeat. A dialect's own PROC, END PROC and LOCAL stay its keywords; a
+// dialect's REPEAT alone on its line is structured BASIC's.
+func promote(toks []tok) {
+	for i := 0; i+1 < len(toks); i++ {
+		if n := &toks[i+1]; isWord(toks[i], "exit") && n.kind == kName &&
+			(n.text == "proc" || n.text == "function" || n.text == "repeat") {
+			n.kind = kWord
+		}
+	}
+	s := 0
+	if len(toks) >= 2 && toks[0].kind == kName && toks[1].kind == kColon {
+		s = 2
+	}
+	if s >= len(toks) {
+		return
+	}
+	t := &toks[s]
+	var n1 *tok
+	if s+1 < len(toks) {
+		n1 = &toks[s+1]
+	}
+	switch {
+	case t.kind == kName && softWords[t.text]:
+		switch t.text {
+		case "proc", "function", "local":
+			if n1 != nil && n1.kind == kName {
+				t.kind = kWord
+			}
+		case "select":
+			if n1 != nil && n1.kind == kName && n1.text == "case" {
+				t.kind, n1.kind = kWord, kWord
+			}
+		case "case":
+			if !assignsTo(toks[s+1:]) {
+				t.kind = kWord
+			}
+		case "repeat":
+			if n1 == nil {
+				t.kind = kWord
+			}
+		}
+	case isKw(*t, "repeat") && n1 == nil:
+		t.kind = kWord
+	case isKw(*t, "end") && n1 != nil && n1.kind == kName && s+2 == len(toks) &&
+		(n1.text == "proc" || n1.text == "function" || n1.text == "select"):
+		n1.kind = kWord
+	}
+}
+
+// assignsTo reports whether the tokens after a name make an assignment to
+// it: "= …" or "(…) = …".
+func assignsTo(rest []tok) bool {
+	if len(rest) == 0 {
+		return false
+	}
+	if isOp(rest[0], "=") {
+		return true
+	}
+	if !isOp(rest[0], "(") {
+		return false
+	}
+	depth := 0
+	for i, t := range rest {
+		switch {
+		case isOp(t, "("):
+			depth++
+		case isOp(t, ")"):
+			depth--
+			if depth == 0 {
+				return i+1 < len(rest) && isOp(rest[i+1], "=")
+			}
+		}
+	}
+	return false
+}

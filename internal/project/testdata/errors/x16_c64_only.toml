@@ -1,0 +1,33 @@
+name = "x"
+machine = "x16"
+sid_chips = [0xD420]
+
+[[targets]]
+name = "main"
+language = "c"
+compiler = "oscar64"
+sources = ["main.c"]
+
+[[targets]]
+name = "c"
+language = "c"
+compiler = "cc65"
+sources = ["c.c"]
+
+[[targets]]
+name = "b"
+language = "basic"
+dialect = "tsb"
+sources = ["b.bas"]
+
+[[targets]]
+name = "a"
+language = "asm"
+assembler = "ca65"
+pack = "exomizer"
+sources = ["a.s"]
+
+[[targets]]
+name = "p"
+language = "prog8"
+sources = ["p.p8"]

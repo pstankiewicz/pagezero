@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/ui/kit"
 	"strings"
 
 	"gioui.org/io/key"
@@ -29,6 +30,8 @@ type editorLook struct {
 	petsciiGlyphs bool   // [editor] petscii_glyphs
 	petsciiLower  bool   // [editor] petscii_charset is not "upper"
 	petsciiKeys   bool   // the C64 keyboard mode (a session setting)
+	autoNumber    bool   // [editor] auto_number
+	autoStep      int    // [editor] auto_number_step
 	format        settings.Format
 	pick          petPicker
 }
@@ -50,12 +53,14 @@ func (s *state) petsciiLang(od *openDoc) (pettext.Mode, string) {
 
 // styleEditor applies the window's text settings to one view of a document.
 func (s *state) styleEditor(e *view.Editor, od *openDoc) {
+	e.Style = tok().Editor
 	e.SetPixelFont(s.look.pixelFont)
 	lang, dialect := s.petsciiLang(od)
 	show := s.look.petsciiGlyphs && (lang == pettext.Basic || dialect == "64tass")
 	e.SetPetscii(lang, dialect, show, s.look.petsciiLower)
 	e.SetPetsciiKeys(s.look.petsciiKeys)
 	e.VimFormat = s.vimFormat(od)
+	e.SetAutoNumber(s.look.autoNumber, s.look.autoStep)
 }
 
 // restyleEditors applies the settings to every open view.
@@ -78,6 +83,25 @@ func (s *state) loadLook(set settings.Settings) {
 	s.look.petsciiLower = !strings.EqualFold(set.Editor.PetsciiCharset, "upper")
 	s.look.format = set.Format
 	s.look.wordWrap = set.Editor.WordWrap
+	s.look.autoNumber = set.Editor.AutoNumber
+	s.look.autoStep = set.Editor.AutoStep()
+}
+
+// setAutoNumber turns the automatic BASIC line numbers on or off in every
+// view; save writes the choice to the settings file.
+func (s *state) setAutoNumber(on, save bool) {
+	s.look.autoNumber = on
+	s.restyleEditors()
+	if save && s.cfg != nil {
+		if err := settings.SetEditorAutoNumber(s.cfg.SettingsPath(), on); err != nil {
+			s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		}
+	}
+	if on {
+		s.status = s.tr.T("status_autonumber_on")
+	} else {
+		s.status = s.tr.T("status_autonumber_off")
+	}
 }
 
 func (s *state) setPixelFont(on, save bool) {
@@ -102,6 +126,7 @@ func (s *state) setPetsciiGlyphs(on, save bool) {
 
 func (s *state) registerLookCommands() {
 	d := &s.disp
+	d.On(ide.CmdEditAutoNumber, func() { s.setAutoNumber(!s.look.autoNumber, true) })
 	d.On(ide.CmdViewPixelFont, func() { s.setPixelFont(!s.look.pixelFont, true) })
 	d.On(ide.CmdViewPetsciiGlyphs, func() { s.setPetsciiGlyphs(!s.look.petsciiGlyphs, true) })
 	d.On(ide.CmdEditPetsciiKeys, func() {
@@ -228,8 +253,7 @@ func (s *state) layoutPetPicker(gtx layout.Context) {
 	head := gtx.Dp(30)
 	box := image.Rect(0, 0, petCols*cell, head+rows*cell)
 	box = box.Add(image.Pt((win.X-box.Dx())/2, gtx.Dp(40)))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 	gridR := image.Rect(box.Min.X, box.Min.Y+head, box.Max.X, box.Max.Y)
 	for _, pe := range areaS(gtx, &p.grid, gridR, pointer.Press|pointer.Move, pointer.CursorPointer, panelSem(s.cmdTitle(ide.CmdEditPetsciiPicker), s.tr.T("a11y_dialog"))) {
 		i := int(pe.Position.Y)/cell*petCols + int(pe.Position.X)/cell
@@ -252,9 +276,9 @@ func (s *state) layoutPetPicker(gtx layout.Context) {
 	if p.sel >= 0 && p.sel < len(entries) {
 		title = entries[p.sel].Name
 	}
-	s.drawText(gtx, image.Pt(box.Min.X+gtx.Dp(8), box.Min.Y+gtx.Dp(6)), title, unit.Sp(13), colText, 0)
+	s.drawText(gtx, image.Pt(box.Min.X+gtx.Dp(8), box.Min.Y+gtx.Dp(6)), title, unit.Sp(13), tok().Text, 0)
 	m := op.Record(gtx.Ops)
-	paint.ColorOp{Color: colText}.Add(gtx.Ops)
+	paint.ColorOp{Color: tok().Text}.Add(gtx.Ops)
 	mat := m.Stop()
 	u := max(gtx.Dp(petUnit), 1)
 	pix := u * 8
@@ -262,7 +286,7 @@ func (s *state) layoutPetPicker(gtx layout.Context) {
 		x := gridR.Min.X + (i%petCols)*cell
 		y := gridR.Min.Y + (i/petCols)*cell
 		if i == p.sel {
-			fill(gtx, image.Rect(x, y, x+cell, y+cell), colSel)
+			fill(gtx, image.Rect(x, y, x+cell, y+cell), tok().Selection)
 		}
 		view.DrawCell(gtx, e.R, u, x+(cell-pix)/2, y+(cell-pix)/2, mat)
 	}

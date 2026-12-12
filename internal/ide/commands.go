@@ -5,6 +5,7 @@
 package ide
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -60,30 +61,49 @@ const (
 	// The debugger. CmdDebug starts a debug session, or continues a stopped
 	// one: F5 does both, like the VS Code preset. The others work on the
 	// running session and do nothing without one.
-	CmdDebug            Command = "debug"
-	CmdContinue         Command = "continue"
-	CmdPause            Command = "pause"
-	CmdStepOver         Command = "stepOver"
-	CmdStepInto         Command = "stepInto"
-	CmdStepOut          Command = "stepOut"
-	CmdRunToCursor      Command = "runToCursor"
-	CmdStepFrame        Command = "stepFrame"
-	CmdRunToRaster      Command = "runToRaster"
-	CmdStopOnBRK        Command = "stopOn.brk"
-	CmdStopOnIRQ        Command = "stopOn.irq"
-	CmdStopOnNMI        Command = "stopOn.nmi"
-	CmdToggleBreakpoint Command = "breakpoint.toggle"
-	CmdToggleDebugDock  Command = "debug.panels.toggle"
+	CmdDebug       Command = "debug"
+	CmdContinue    Command = "continue"
+	CmdPause       Command = "pause"
+	CmdStepOver    Command = "stepOver"
+	CmdStepInto    Command = "stepInto"
+	CmdStepOut     Command = "stepOut"
+	CmdRunToCursor Command = "runToCursor"
+	CmdStepFrame   Command = "stepFrame"
+	// CmdDebugSwitchTarget switches the debugger between the computer and
+	// the disk drives (drive code, see debugger/drive.go).
+	CmdDebugSwitchTarget Command = "debug.switchTarget"
+	CmdRunToRaster       Command = "runToRaster"
+	CmdStopOnBRK         Command = "stopOn.brk"
+	CmdStopOnIRQ         Command = "stopOn.irq"
+	CmdStopOnNMI         Command = "stopOn.nmi"
+	CmdToggleBreakpoint  Command = "breakpoint.toggle"
+	CmdToggleDebugDock   Command = "debug.panels.toggle"
 
-	// Hot reload rebuilds and writes only the changed bytes into the running
-	// program; the second asks where to continue. The snapshot commands save
-	// the state of VICE under a time stamp, restore the newest one, and show
-	// the list (a tab of the debug dock).
-	CmdHotReload       Command = "debug.hotReload"
-	CmdHotReloadJump   Command = "debug.hotReloadJump"
+	// Reverse debugging (docs/reverse-debugging.md): one instruction back (one
+	// BASIC line in BASIC), back over a subroutine that just returned, back to
+	// the caret's line or a breakpoint, and the Rewind tab of the dock.
+	CmdStepBack     Command = "debug.stepBack"
+	CmdStepBackOver Command = "debug.stepBackOver"
+	CmdRunBack      Command = "debug.runBack"
+	CmdRewindList   Command = "debug.rewind"
+
+	// The snapshot commands save the state of VICE under a time stamp,
+	// restore the newest one, and show the list (a tab of the debug dock).
 	CmdSnapshotSave    Command = "snapshot.save"
 	CmdSnapshotRestore Command = "snapshot.restore"
 	CmdSnapshotList    Command = "snapshot.list"
+
+	// CmdRestartProgram resets the emulator and runs the last built program
+	// again without a build; CmdToggleViceSound mutes or unmutes VICE. Neither
+	// has a default key.
+	CmdRestartProgram  Command = "run.restart"
+	CmdToggleViceSound Command = "vice.toggleSound"
+	// CmdApplyChanges rebuilds and writes only the changed bytes into the
+	// running program and refuses an unsafe change (the user may then choose
+	// Restart Program); CmdApplyChangesJump asks where to continue. They
+	// replaced Hot Reload (see commandAliases).
+	CmdApplyChanges     Command = "run.applyChanges"
+	CmdApplyChangesJump Command = "run.applyChangesJump"
 
 	// The cycle stopwatch: CmdStopwatchReset zeroes it, CmdMeasureFunction
 	// measures the function at the caret (or the selected call-stack row) and
@@ -104,6 +124,21 @@ const (
 	CmdTimelineCapture Command = "timeline.capture"
 	CmdTimelineCancel  Command = "timeline.cancel"
 	CmdTimelineClear   Command = "timeline.clear"
+
+	// The VIC-II frame view: record one frame of VIC register writes and
+	// show them per raster line with the code that made them; drop the
+	// result; copy it as text. They have no default key.
+	CmdCaptureVICFrame Command = "debug.captureVICFrame"
+	CmdVICClear        Command = "debug.clearVICFrame"
+	CmdVICCopy         Command = "debug.copyVICFrame"
+
+	// Code coverage: start a run, stop it (which reads which instructions
+	// ran and marks the lines in the gutter), drop the result, and show or
+	// hide the gutter markers. They have no default key.
+	CmdCoverageStart Command = "coverage.start"
+	CmdCoverageStop  Command = "coverage.stop"
+	CmdCoverageClear Command = "coverage.clear"
+	CmdViewCoverage  Command = "view.coverage"
 
 	// The graphics editors: edit the data block at the caret, import a
 	// picture, open a graphics file, and switch between the open editors and
@@ -146,16 +181,30 @@ const (
 	CmdAsmTestRun   Command = "test.run"
 	CmdAsmTestClear Command = "test.clear"
 
+	// The recorded-input game tests (package gametest). Run 6502 Tests also
+	// replays the tests/*.gametest.toml files of the project. Record Game
+	// starts the built program in VICE and records the play; Stop Recording
+	// ends it and writes the test file; Add Assertion adds a check of the
+	// current screen to the recording.
+	CmdGameTestRecord    Command = "test.recordGame"
+	CmdGameTestStop      Command = "test.stopRecording"
+	CmdGameTestAddAssert Command = "test.addAssertion"
+
 	// The File menu.
 	CmdFileNew        Command = "file.new"
 	CmdFileNewProject Command = "file.newProject"
 	CmdFileOpen       Command = "file.open"
 	CmdFileOpenFolder Command = "file.openFolder"
-	CmdFileSave       Command = "file.save"
-	CmdFileSaveAs     Command = "file.saveAs"
-	CmdFileSaveAll    Command = "file.saveAll"
-	CmdFileClose      Command = "file.close"
-	CmdFileCloseAll   Command = "file.closeAll"
+	// CmdFilePrgToProject turns a .prg file into an editable project.
+	CmdFilePrgToProject Command = "file.prgToProject"
+	CmdFileSave         Command = "file.save"
+	CmdFileSaveAs       Command = "file.saveAs"
+	CmdFileSaveAll      Command = "file.saveAll"
+	CmdFileClose        Command = "file.close"
+	CmdFileCloseAll     Command = "file.closeAll"
+	// CmdFileCloseFolder closes the open folder (the project) and leaves the
+	// IDE in its no-folder state. Nothing is deleted on disk.
+	CmdFileCloseFolder Command = "file.closeFolder"
 	// CmdTrustFolder and CmdUntrustFolder add the project folder to the
 	// user's trusted folders and take it off (see settings.Trust).
 	CmdTrustFolder   Command = "project.trust"
@@ -205,6 +254,9 @@ const (
 	CmdViewGroup3     Command = "view.group3"
 	CmdViewGroup4     Command = "view.group4"
 	CmdViewMenu       Command = "view.menu"
+	// CmdViewToolbar shows or hides the main toolbar (the session keeps
+	// it); during a debug session the toolbar shows anyway.
+	CmdViewToolbar Command = "view.toolbar"
 
 	// Folding and the minimap, in the View menu. Fold and unfold work on the
 	// caret's line; the two "all" commands are the Ctrl+K chords of the editor.
@@ -226,6 +278,16 @@ const (
 	// at once and write it to "[ui] language" in the settings file.
 	CmdViewLanguageEn Command = "view.languageEn"
 	CmdViewLanguagePl Command = "view.languagePl"
+	// The theme commands switch the colour theme at once and write it to
+	// "[ui] theme" in the settings file; ThemeCommands pairs them with the
+	// theme IDs.
+	CmdThemePageZeroDark   Command = "theme.pagezeroDark"
+	CmdThemePageZeroLight  Command = "theme.pagezeroLight"
+	CmdThemeSolarizedDark  Command = "theme.solarizedDark"
+	CmdThemeSolarizedLight Command = "theme.solarizedLight"
+	CmdThemeGruvboxDark    Command = "theme.gruvboxDark"
+	CmdThemeNord           Command = "theme.nord"
+	CmdThemeC64            Command = "theme.c64"
 	// CmdViewPixelFont draws the editor text with the built-in C64-style
 	// font; CmdViewPetsciiGlyphs shows PETSCII escapes and letters in strings
 	// as C64 characters.
@@ -240,6 +302,9 @@ const (
 	CmdEditFormat        Command = "edit.format"
 	// CmdEditVim turns the Vim mode on or off (the [editor] vim setting).
 	CmdEditVim Command = "edit.vim"
+	// CmdEditAutoNumber turns the automatic BASIC line numbers on or off
+	// (the [editor] auto_number setting).
+	CmdEditAutoNumber Command = "edit.autoNumber"
 	// CmdViewInlayHints shows or hides the inlay hints after the lines.
 	CmdViewInlayHints Command = "view.inlayHints"
 	// CmdGitCompare opens a read-only view of the file at HEAD beside the
@@ -278,6 +343,15 @@ const (
 	CmdHelpGuidance   Command = "help.guidance"
 	CmdHelpResetHints Command = "help.resetHints"
 	CmdHelpTutorials  Command = "help.tutorials"
+	// CmdHelpExamples opens the Examples window.
+	CmdHelpExamples Command = "help.examples"
+	// CmdHelpEncyclopedia opens the Encyclopedia window.
+	CmdHelpEncyclopedia Command = "help.encyclopedia"
+
+	// CmdNotifyFocus gives the notifications (toasts) the keyboard;
+	// CmdNotifyDismiss closes them all.
+	CmdNotifyFocus   Command = "view.notifyFocus"
+	CmdNotifyDismiss Command = "view.notifyDismiss"
 
 	// CmdEditContextMenu opens the editor's context menu at the caret (the
 	// keyboard way to a right click).
@@ -290,27 +364,73 @@ const (
 // AllCommands lists every command in the order the palette shows them when
 // nothing is typed.
 var AllCommands = []Command{
-	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
+	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFilePrgToProject, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
-	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl,
+	CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
+	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
-	CmdAsmTestRun, CmdAsmTestClear,
-	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
-	CmdHotReload, CmdHotReloadJump, CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
+	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
+	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
+	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
+	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList,
+	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
+	CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
+	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
-	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
+	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
 	CmdHelpAbout, CmdHelpKeymap,
+}
+
+// ThemeCommands lists the theme commands with the IDs of their themes
+// (package theme), in the order of the settings.
+var ThemeCommands = []struct {
+	Cmd     Command
+	ThemeID string
+}{
+	{CmdThemePageZeroDark, "pagezero-dark"},
+	{CmdThemePageZeroLight, "pagezero-light"},
+	{CmdThemeSolarizedDark, "solarized-dark"},
+	{CmdThemeSolarizedLight, "solarized-light"},
+	{CmdThemeGruvboxDark, "gruvbox-dark"},
+	{CmdThemeNord, "nord"},
+	{CmdThemeC64, "c64"},
+}
+
+// commandAliases are the IDs of commands that were replaced: a keymap.toml,
+// a Vim configuration or a tutorial that names one gets the new command.
+var commandAliases = map[Command]Command{
+	"debug.hotReload":     CmdApplyChanges,
+	"debug.hotReloadJump": CmdApplyChangesJump,
+}
+
+// CommandAliases returns the old IDs that still name a command, sorted.
+func CommandAliases() []Command {
+	out := make([]Command, 0, len(commandAliases))
+	for c := range commandAliases {
+		out = append(out, c)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Canonical is the command an ID names now: the new command for an old ID,
+// else c itself.
+func Canonical(c Command) Command {
+	if n, ok := commandAliases[c]; ok {
+		return n
+	}
+	return c
 }
 
 // Dispatcher runs the handler registered for a command.

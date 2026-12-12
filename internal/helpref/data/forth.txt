@@ -1,0 +1,290 @@
+# durexForth words. Own texts; the word list and stack effects follow the durexForth manual (MIT, see THIRD_PARTY_NOTICES.md).
+= :, ;
+syn: : name ... ;
+en: Defines a new word. The word is found in the dictionary only after the ; (inside its own body use recurse). Control words (if, do, begin...) work only inside a definition.
+pl: Definiuje nowe słowo. Słowo jest widoczne w słowniku dopiero po ; (we własnym ciele użyj recurse). Słowa sterujące (if, do, begin...) działają tylko wewnątrz definicji.
+err.en: A : without its ; makes the rest of the file part of the definition; PageZero warns about it.
+err.pl: : bez ; wciąga resztę pliku do definicji; PageZero ostrzega o tym.
+ex:
+  : bg! ( c -- ) $d020 c! ;
+  1 bg!
+= code, end-code, defcode
+syn: code name ... end-code
+en: Starts a word written in 6502 assembly with the built-in assembler (mnemonics with a trailing comma, operand first: $d020 inc,). end-code ends it. The x register holds the stack depth and must stay unchanged.
+pl: Zaczyna słowo napisane w asemblerze 6502 wbudowanym w durexForth (mnemoniki z przecinkiem na końcu, operand najpierw: $d020 inc,). end-code kończy. Rejestr x przechowuje głębokość stosu i nie wolno go zmieniać.
+err.en: In durexForth 5 the old ;code is gone: finish with rts, and end-code.
+err.pl: W durexForth 5 nie ma już ;code: zakończ przez rts, i end-code.
+ex:
+  code flash
+  here
+  $d020 inc,
+  jmp,
+  end-code
+= if, else, then
+syn: flag if ... [else ...] then
+en: Runs the part after if when the flag is not zero, else the part after else. Compile mode only.
+pl: Wykonuje część po if, gdy flaga nie jest zerem, w przeciwnym razie część po else. Tylko w trybie kompilacji.
+err.en: Every if needs its then; then without if, or a second else, is an error.
+err.pl: Każde if wymaga then; then bez if lub drugie else to błąd.
+ex:
+  : sign ( n -- ) 0< if ." negative" else ." not negative" then ;
+= do, ?do, loop, +loop, i, j, leave, unloop
+syn: limit start do ... loop
+en: Counted loop. i is the index of the inner loop, j of the outer one; +loop adds a step; leave leaves the loop, unloop drops the loop values before exit.
+pl: Pętla licznikowa. i to indeks pętli wewnętrznej, j zewnętrznej; +loop dodaje krok; leave opuszcza pętlę, unloop zdejmuje wartości pętli przed exit.
+err.en: The limit comes first, then the start: 8 0 do runs 8 times.
+err.pl: Najpierw limit, potem start: 8 0 do wykona się 8 razy.
+ex:
+  : print0to7 8 0 do i . loop ;
+= begin, again, until, while, repeat
+syn: begin ... flag until | begin ... again | begin flag while ... repeat
+en: Indefinite loops: until repeats until the flag is true, again loops forever, while ... repeat tests in the middle.
+pl: Pętle nieokreślone: until powtarza do prawdy, again pętli bez końca, while ... repeat sprawdza w środku.
+err.en: Press RESTORE to stop an endless loop in the emulator.
+err.pl: RESTORE zatrzymuje nieskończoną pętlę w emulatorze.
+ex:
+  : flash begin 1 $d020 +! again ;
+= case, of, endof, endcase
+syn: case n of ... endof ... endcase
+en: Selects by value: each of compares the top of the stack with n and runs its branch on a match; the code before endcase is the default.
+pl: Wybór według wartości: każde of porównuje wierzch stosu z n i wykonuje swoją gałąź przy zgodności; kod przed endcase to wartość domyślna.
+err.en: of ... endof pairs must be complete before endcase.
+err.pl: Pary of ... endof muszą być kompletne przed endcase.
+ex:
+  : tellno ( n -- ) case 1 of ." one" endof 2 of ." two" endof ." other" endcase ;
+= exit, recurse
+syn: exit | recurse
+en: exit leaves the word at once (use unloop first inside a do loop); recurse calls the word being defined.
+pl: exit natychmiast opuszcza słowo (wewnątrz pętli do najpierw unloop); recurse wywołuje definiowane słowo.
+err.en: Recursion uses the return stack, which is small.
+err.pl: Rekurencja używa stosu powrotów, który jest mały.
+ex:
+  : countdown ( n -- ) dup . 1- dup if recurse then drop ;
+= \, £
+syn: \ comment to end of line
+en: Comment to the end of the line. The backslash and the pound sign are the same byte on the C64 ($5C).
+pl: Komentarz do końca linii. Backslash i znak funta to ten sam bajt na C64 ($5C).
+err.en: It is a word: a space is needed after it.
+err.pl: To słowo: po nim potrzebna jest spacja.
+ex:
+  \ border colour
+  1 $d020 c!
+= (
+syn: ( comment )
+en: Comment up to the next ). In a text file it may span several lines; typed at the prompt it stays on its line.
+pl: Komentarz do najbliższego ). W pliku tekstowym może obejmować wiele linii; wpisany w linii poleceń kończy się na jej końcu.
+err.en: ( needs a space after it. An unclosed comment swallows the rest of the file; PageZero warns.
+err.pl: ( wymaga spacji po sobie. Niezamknięty komentarz połyka resztę pliku; PageZero ostrzega.
+ex:
+  : sq ( n -- n*n ) dup * ;
+= variable, value, constant, to
+syn: variable name | n value name | n constant name | n to name
+en: variable makes a cell (use @ and !). value is read by name and set with to (fast to read, slow to write). constant never changes.
+pl: variable tworzy komórkę (@ i !). value czyta się po nazwie, ustawia przez to (szybkie czytanie, wolny zapis). constant nigdy się nie zmienia.
+err.en: A value or constant name pushes the value, a variable name pushes the address.
+err.pl: Nazwa value lub constant kładzie wartość, nazwa variable kładzie adres.
+ex:
+  variable score
+  0 score !
+  5 value lives
+  3 to lives
+= create, does>, allot, here, ,, c,
+syn: create name ... does> ...
+en: create defines a word that pushes the address of its data; allot, , and c, reserve and fill memory at here; does> gives the created words their behaviour.
+pl: create definiuje słowo kładące adres swoich danych; allot, , i c, rezerwują i wypełniają pamięć w here; does> nadaje stworzonym słowom zachowanie.
+err.en: Memory above the dictionary is limited; here starts at $0801.
+err.pl: Pamięć jest ograniczona; here startuje od $0801.
+ex:
+  create table 1 , 2 , 3 ,
+  : second table 2+ @ ;
+= include, require, included, required
+syn: include name | require name
+en: Opens a file on the current device (8 by default) and interprets it as source text. require loads it only once. The file is a PRG file in PETSCII (PageZero writes it for you).
+pl: Otwiera plik na bieżącym urządzeniu (domyślnie 8) i interpretuje go jako tekst źródłowy. require ładuje tylko raz. Plik to PRG w PETSCII (PageZero zapisuje go za ciebie).
+err.en: Names are lower case on the disk; "include Main" will not find "main". At most four includes can be nested.
+err.pl: Nazwy na dysku są małymi literami; "include Main" nie znajdzie "main". Zagnieżdżać można najwyżej cztery include.
+ex:
+  include lib
+  require gfx
+= save-forth
+syn: save-forth name
+en: Saves the whole system, with your words, as a program file. Set the variable start to a word first and the saved system runs it at start-up.
+pl: Zapisuje cały system wraz z twoimi słowami jako plik programu. Wcześniej ustaw zmienną start na słowo, a zapisany system uruchomi je na starcie.
+err.en: Use @0:name to overwrite an existing file.
+err.pl: Użyj @0:nazwa, aby nadpisać istniejący plik.
+ex:
+  ' main start !
+  save-forth @0:mygame
+= ., u., .s, emit, cr, space, spaces, page
+syn: n . | n u. | .s | c emit | cr | n spaces
+en: Output: . prints a signed number, u. unsigned, .s shows the stack, emit prints one PETSCII character, cr starts a new line, spaces prints blanks, page clears the screen.
+pl: Wyjście: . drukuje liczbę ze znakiem, u. bez znaku, .s pokazuje stos, emit drukuje jeden znak PETSCII, cr nowa linia, spaces spacje, page czyści ekran.
+err.en: . takes the number off the stack; use dup . to keep it.
+err.pl: . zdejmuje liczbę ze stosu; dup . ją zachowuje.
+ex:
+  : hello ." Hello" cr ;
+  1 2 + . cr
+= ." , .(, s"
+syn: ." text" | .( text) | s" text"
+en: ." prints text from inside a definition, .( prints at once, s" leaves the address and length of a string (compile mode, one line, up to 255 characters).
+pl: ." drukuje tekst wewnątrz definicji, .( drukuje od razu, s" zostawia adres i długość napisu (tryb kompilacji, jedna linia, do 255 znaków).
+err.en: The closing quote must be on the same line.
+err.pl: Zamykający cudzysłów musi być w tej samej linii.
+ex:
+  : greet ." Hello, C64" ;
+  .( loading... )
+= dup, drop, swap, over, rot, -rot, nip, tuck, 2dup, 2drop, ?dup, pick
+syn: dup ( a -- a a )
+en: Stack words: dup copies the top, drop removes it, swap exchanges the top two, over copies the second, rot and -rot turn three items, nip drops the second, tuck copies the top under the second, pick copies the nth item.
+pl: Słowa stosowe: dup kopiuje wierzch, drop usuwa, swap zamienia dwa górne, over kopiuje drugi, rot i -rot obracają trzy, nip usuwa drugi, tuck kopiuje wierzch pod drugi, pick kopiuje n-ty.
+err.en: Watch the stack depth: .s shows it. A word must leave the stack as its comment says.
+err.pl: Pilnuj głębokości stosu: .s ją pokazuje. Słowo ma zostawić stos tak, jak mówi komentarz.
+ex:
+  : square dup * ;
+  3 square .
+= >r, r>, r@, depth
+syn: a >r ... r>
+en: >r moves the top to the return stack, r> brings it back, r@ copies it, depth counts the data stack.
+pl: >r przenosi wierzch na stos powrotów, r> go przywraca, r@ kopiuje, depth liczy stos danych.
+err.en: Balance >r and r> inside one word, and before exit or leave.
+err.pl: Równoważ >r i r> w jednym słowie, także przed exit lub leave.
+ex:
+  : twice ( xt -- ) >r r@ execute r> execute ;
+= +, -, *, /, mod, /mod, */, */mod, 1+, 1-, 2+, 2*, 2/, negate, abs, min, max
+syn: a b + ( -- sum )
+en: 16-bit integer arithmetic. / rounds down (floored). */ multiplies with a 32-bit intermediate result before dividing.
+pl: 16-bitowa arytmetyka całkowita. / zaokrągla w dół. */ mnoży z 32-bitowym wynikiem pośrednim przed dzieleniem.
+err.en: Numbers wrap at 16 bits: 65535 1+ gives 0.
+err.pl: Liczby zawijają się na 16 bitach: 65535 1+ daje 0.
+ex:
+  100 3 / .
+  100 3 mod .
+  7 2 */mod . .
+= and, or, xor, invert, lshift, rshift, 0=, 0<>, 0<, =, <>, <, >, u<, u>, within
+syn: a b and ( -- c )
+en: Bit logic and comparisons. A true flag is -1 (all bits set), false is 0, so and and or work on flags too.
+pl: Logika bitowa i porównania. Prawda to -1 (wszystkie bity), fałsz to 0, więc and i or działają też na flagach.
+err.en: < and > are signed; use u< and u> for addresses above $7FFF.
+err.pl: < i > mają znak; dla adresów powyżej $7FFF używaj u< i u>.
+ex:
+  : in-range ( n -- flag ) 10 20 within ;
+= @, !, c@, c!, +!, fill, erase, move
+syn: addr @ | n addr ! | n addr c! | addr len char fill
+en: Memory access: @ and ! work on 16-bit cells, c@ and c! on bytes, +! adds to a cell. fill, erase and move work on blocks. Registers of the chips are written with c!.
+pl: Dostęp do pamięci: @ i ! na 16-bitowych komórkach, c@ i c! na bajtach, +! dodaje do komórki. fill, erase i move działają na blokach. Rejestry układów zapisuje się przez c!.
+err.en: ! writes two bytes; a chip register needs c!.
+err.pl: ! zapisuje dwa bajty; rejestr układu wymaga c!.
+ex:
+  0 $d020 c!
+  $0400 1000 32 fill
+= hex, decimal, base, #, $, %
+syn: hex | decimal | n base ! | $ff | %1010 | #10
+en: Number syntax: the base is 10 at start, hex and decimal switch it, n base ! sets any base. Prefixes override it for one number: $ hex, % binary, # decimal. 'a' is the code of a character.
+pl: Składnia liczb: baza to 10 na starcie, hex i decimal ją zmieniają, n base ! ustawia dowolną. Prefiksy zmieniają ją dla jednej liczby: $ hex, % binarnie, # dziesiętnie. 'a' to kod znaku.
+err.en: In hex mode a word such as add is read as the number $ADD unless a word of that name exists.
+err.pl: W trybie hex słowo takie jak add jest czytane jako liczba $ADD, o ile nie ma słowa o tej nazwie.
+ex:
+  $d020 .
+  hex ff decimal .
+  'a' emit
+= key, key?, char, [char], accept, evaluate, parse, parse-name, word
+syn: key ( -- c ) | char x ( -- c )
+en: Input: key waits for a key, key? tests for one, char and [char] take the code of the next character, accept reads a line, evaluate interprets a string.
+pl: Wejście: key czeka na klawisz, key? sprawdza go, char i [char] biorą kod następnego znaku, accept czyta linię, evaluate interpretuje napis.
+err.en: key returns PETSCII codes, not ASCII.
+err.pl: key zwraca kody PETSCII, nie ASCII.
+ex:
+  : wait key drop ;
+  char a .
+= ', ['], execute, find, postpone, immediate, literal, [, ]
+syn: ' name ( -- xt ) | xt execute
+en: ' puts the execution token of a word on the stack and execute runs it. postpone, immediate, literal, [ and ] are the tools to write words that compile code.
+pl: ' kładzie token wykonania słowa na stosie, execute go uruchamia. postpone, immediate, literal, [ i ] służą do pisania słów kompilujących kod.
+err.en: ' of an unknown word aborts; the word must exist before it is used.
+err.pl: ' nieznanego słowa przerywa wykonanie; słowo musi istnieć przed użyciem.
+ex:
+  : run-it ['] hello execute ;
+  ' hello execute
+= marker, hide, words, see, size, dump
+syn: marker name | words | dump
+en: Tools for the dictionary: marker defines a word that forgets everything after it, words lists the words, see shows a definition (include see first), size and dump look at memory.
+pl: Narzędzia słownika: marker definiuje słowo zapominające wszystko po sobie, words wypisuje słowa, see pokazuje definicję (najpierw include see), size i dump oglądają pamięć.
+err.en: see works on colon definitions only.
+err.pl: see działa tylko na definicje dwukropkowe.
+ex:
+  marker forget
+  : x ;
+  forget
+= v
+syn: v [name]
+en: The built-in vi-like editor. v name edits the file, F7 compiles and runs the buffer, ZZ saves and exits, RESTORE stops a running program.
+pl: Wbudowany edytor w stylu vi. v nazwa edytuje plik, F7 kompiluje i uruchamia bufor, ZZ zapisuje i wychodzi, RESTORE zatrzymuje działający program.
+err.en: Files saved by v are PRG files in PETSCII, like those PageZero builds.
+err.pl: Pliki zapisane przez v to PRG w PETSCII, takie same jak budowane przez PageZero.
+ex:
+  v main
+= sys, ar, xr, yr, sr
+syn: addr sys
+en: Calls a KERNAL or machine code routine; ar, xr, yr and sr hold the registers for the call and the result.
+pl: Wywołuje procedurę KERNAL lub kodu maszynowego; ar, xr, yr i sr przechowują rejestry dla wywołania i wynik.
+err.en: Only safe KERNAL calls work; the x register belongs to Forth.
+err.pl: Działają tylko bezpieczne wywołania KERNAL; rejestr x należy do Forth.
+ex:
+  '0' ar c! $ffd2 sys
+= device, loadb, saveb, ls, rderr, dos, send-cmd
+syn: 8 device | ls | rderr
+en: Disk words: device selects the unit, ls lists the directory, rderr prints the drive's error channel, loadb and saveb move memory to and from files, dos and send-cmd send DOS commands (include dos).
+pl: Słowa dyskowe: device wybiera napęd, ls pokazuje katalog, rderr drukuje kanał błędów stacji, loadb i saveb przenoszą pamięć z plików i do plików, dos i send-cmd wysyłają komendy DOS (include dos).
+err.en: A missing file shows "62, file not found" on the screen; PageZero cannot read it for you.
+err.pl: Brak pliku pokazuje "62, file not found" na ekranie; PageZero nie odczyta tego za ciebie.
+ex:
+  8 device
+  ls
+= hires, lores, plot, line, circle, paint, text, clrcol, blkcol, pen
+syn: include gfx
+en: High-resolution graphics (320x200). hires switches the mode on, lores back; plot, line, circle and paint draw; clrcol sets the colours of the screen.
+pl: Grafika wysokiej rozdzielczości (320x200). hires włącza tryb, lores wraca; plot, line, circle i paint rysują; clrcol ustawia kolory ekranu.
+err.en: Needs the gfx module (include gfx); it is not in the cartridge's boot image.
+err.pl: Wymaga modułu gfx (include gfx); nie ma go w obrazie startowym kartridża.
+ex:
+  include gfx
+  hires 0 clrcol 10 10 plot 100 80 line
+= init, forward, back, left, right, penup, pendown, moveto
+syn: include turtle
+en: Turtle graphics on top of gfx: forward and back move, left and right turn by degrees, penup and pendown control drawing.
+pl: Grafika żółwia na bazie gfx: forward i back poruszają, left i right obracają o stopnie, penup i pendown sterują rysowaniem.
+err.en: Call init first.
+err.pl: Najpierw wywołaj init.
+ex:
+  include turtle
+  init 50 forward 90 right 50 forward
+= voice!, freq!, pulse!, control!, srad!, note!, cutoff!, filter!, volume!
+syn: include sid
+en: Low-level SID words: select a voice with voice!, then set its frequency, pulse width, control and ADSR; note! plays a note (0 is C-0, tuned for PAL).
+pl: Niskopoziomowe słowa SID: wybierz głos przez voice!, potem ustaw częstotliwość, szerokość pulsu, kontrolę i ADSR; note! gra nutę (0 to C-0, strojone dla PAL).
+err.en: Needs the sid module (include sid); set volume! first.
+err.pl: Wymaga modułu sid (include sid); najpierw ustaw volume!.
+ex:
+  include sid
+  15 volume!
+  0 voice! 40 note! 17 control!
+= sp-on, sp-off, sp-x!, sp-y!, sp-xy!, sp-col!, sp-data, sp-1w, sp-2w, sp-1h, sp-2h
+syn: include sprite
+en: Sprite words: sp-data points a sprite at its data, sp-xy! and sp-col! place and colour it, sp-on and sp-off show and hide, sp-2w and sp-2h double the size.
+pl: Słowa sprite'ów: sp-data wskazuje dane sprite'a, sp-xy! i sp-col! ustawiają i kolorują, sp-on i sp-off pokazują i ukrywają, sp-2w i sp-2h podwajają rozmiar.
+err.en: Needs the sprite module (include sprite).
+err.pl: Wymaga modułu sprite (include sprite).
+ex:
+  include sprite
+  0 sp-on
+= lda,, sta,, inc,, jmp,, rts,, ldx,, ldy,
+syn: $d020 inc,
+en: Assembler mnemonics are words with a trailing comma; the operand comes first. A suffix selects the mode: , plain (absolute or zero page), ,# immediate, ,x ,y indexed, ,(x) ,(y) indirect, ,a accumulator.
+pl: Mnemoniki asemblera to słowa z przecinkiem na końcu; operand idzie pierwszy. Przyrostek wybiera tryb: , zwykły (bezwzględny lub strona zerowa), ,# natychmiastowy, ,x ,y indeksowany, ,(x) ,(y) pośredni, ,a akumulator.
+err.en: Keep the x register unchanged; it is the data stack pointer.
+err.pl: Nie zmieniaj rejestru x; to wskaźnik stosu danych.
+ex:
+  code border
+  $d020 lda, $d020 sta,
+  rts,
+  end-code

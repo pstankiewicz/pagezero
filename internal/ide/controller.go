@@ -26,6 +26,8 @@ import (
 	"pagezero/internal/vice"
 	"pagezero/internal/vice/basicload"
 	"pagezero/internal/vice/binmon"
+	"pagezero/internal/x16emu"
+	"pagezero/internal/xmega65"
 )
 
 // ErrBusy is returned by Start while a build or launch is still running: the
@@ -49,9 +51,33 @@ type Deps struct {
 	Launch       func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error)
 	// Attach starts a debugger session on a launched emulator.
 	Attach func(ctx context.Context, s Session, opt debugger.Options) (DebugSession, error)
-	// Shutdown stops the emulator of the whole process (vice.Shutdown).
-	Shutdown  func() error
-	Compilers map[project.Language]build.Compiler
+	// Shutdown stops the emulators of the whole process (vice.Shutdown,
+	// x16emu.Shutdown and xmega65.Shutdown).
+	Shutdown func() error
+	// LaunchX16 starts x16emu for a Commander X16 project. Nil means
+	// x16emu.Launch.
+	LaunchX16 func(cfg x16emu.Config) (Session, error)
+	// LaunchMEGA65 starts xmega65 for a MEGA65 project. Nil means
+	// xmega65.Launch.
+	LaunchMEGA65 func(cfg xmega65.Config) (Session, error)
+	// AttachMEGA65 connects the debugger to a launched xmega65's monitor.
+	// Nil means the real monitor through the transport.
+	AttachMEGA65 func(ctx context.Context, s Session, t xmega65.Transport, opt xmega65.Options) (DebugSession, error)
+	// OnboardingPoll is how often a MEGA65 debug run looks for Xemu's
+	// onboarding utility; 0 means once a second. Tests shorten it.
+	OnboardingPoll time.Duration
+	// GOOS is the operating system the MEGA65 debugger's transport and
+	// warning are chosen for; empty means runtime.GOOS. Tests force it.
+	GOOS string
+	// IsOpenROMs says whether a MEGA65 ROM file is the free Open-ROMs
+	// image, which runs C64-mode programs only. Nil means
+	// xmega65.IsOpenROMs; tests replace it.
+	IsOpenROMs func(path string) bool
+	// MEGA65Profile is the Xemu settings folder of PageZero's own that
+	// runs with Xemu's built-in Open-ROMs use instead of the user's. Nil means
+	// xmega65.DefaultProfile.
+	MEGA65Profile func() (string, error)
+	Compilers     map[project.Language]build.Compiler
 	// UltimateRun sends a file to an Ultimate; UltimateVersion checks the
 	// connection. Nil means the real client.
 	UltimateRun     func(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error)
@@ -77,6 +103,32 @@ type Deps struct {
 	// WatchMachine does the same for an assembler or C program (run time
 	// errors of the CPU); StartProgram starts it.
 	WatchMachine func(ctx context.Context, s Session, opt debugger.MachineWatchOptions) (MachineWatcher, error)
+	// TypeGuest waits until the interpreter of a language that runs inside the
+	// emulator shows its banner (ready, lower case) and types keys into it;
+	// timeout bounds the wait (0: guestReadyWait).
+	TypeGuest func(ctx context.Context, s Session, ready, keys string, timeout time.Duration) error
+	// SetWarp turns the warp mode of a running emulator on or off;
+	// WaitSettled waits until the screen stops changing (the program
+	// has been read), at most max.
+	SetWarp func(ctx context.Context, s Session, on bool) error
+	// Volume and SetVolume read and set the sound volume of a running
+	// emulator (the fast boot of a guest language is silent).
+	Volume      func(ctx context.Context, s Session) (int, error)
+	SetVolume   func(ctx context.Context, s Session, v int) error
+	WaitSettled func(ctx context.Context, s Session, max time.Duration) error
+	// ResetMachine soft-resets a running emulator (Restart Program).
+	ResetMachine func(ctx context.Context, s Session) error
+	// SetSound turns the sound of a running emulator on or off.
+	SetSound func(ctx context.Context, s Session, on bool) error
+	// Resume lets a running emulator go on after a monitor command (a
+	// resource read or write stops the CPU until then).
+	Resume func(ctx context.Context, s Session) error
+	// ReadWindow reads the position and size of the emulator window;
+	// LoadWindow and SaveWindow keep them between runs, per machine ID.
+	// Without ReadWindow the window is not remembered.
+	ReadWindow func(ctx context.Context, s Session) (vice.Geometry, error)
+	LoadWindow func(machine string) vice.Geometry
+	SaveWindow func(machine string, g vice.Geometry)
 }
 
 // BasicWatcher is a running watch of a BASIC program (*debugger.BasicWatch).
@@ -84,7 +136,18 @@ type BasicWatcher interface{ Close() }
 
 // DefaultDeps returns the real settings, build, compilers and VICE.
 func DefaultDeps() Deps {
+	uc := DefaultUserConfig()
 	return Deps{
+		ResetMachine: resetMachine,
+		SetSound:     setSound,
+		SetWarp:      setWarp,
+		Volume:       volumeOf,
+		SetVolume:    setVolume,
+		WaitSettled:  waitSettled,
+		Resume:       resumeMachine,
+		ReadWindow:   readWindow,
+		LoadWindow:   func(m string) vice.Geometry { return LoadWindow(uc.WindowPath(), m) },
+		SaveWindow:   func(m string, g vice.Geometry) { _ = SaveWindow(uc.WindowPath(), m, g) },
 		LoadSettings: func() (settings.Settings, error) {
 			s, _, err := settings.LoadDefault()
 			return s, err
@@ -100,14 +163,37 @@ func DefaultDeps() Deps {
 			return s, nil
 		},
 		Attach:       attachVICE,
-		Shutdown:     vice.Shutdown,
+		Shutdown:     shutdownAll(vice.Shutdown),
 		Compilers:    builtin.Compilers(),
 		WaitLoader:   waitLoader,
 		RunLoaded:    runLoaded,
 		WatchBasic:   watchBasic,
 		WatchMachine: watchMachine,
 		StartProgram: startProgram,
+		TypeGuest:    typeGuest,
 	}
+}
+
+// guestReadyWait bounds the wait for the interpreter's banner; after it the
+// keys are typed anyway.
+const guestReadyWait = 15 * time.Second
+
+// guestSettleMax bounds the wait for the program of a guest language to be
+// read before the start line is typed.
+const guestSettleMax = 90 * time.Second
+
+func typeGuest(ctx context.Context, s Session, ready, keys string, timeout time.Duration) error {
+	t, ok := s.(interface {
+		TypeWhenReady(ctx context.Context, ready, keys string, timeout time.Duration) (bool, error)
+	})
+	if !ok {
+		return errors.New("ide: the emulator session cannot type")
+	}
+	if timeout <= 0 {
+		timeout = guestReadyWait
+	}
+	_, err := t.TypeWhenReady(ctx, ready, keys, timeout)
+	return err
 }
 
 func watchBasic(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error) {
@@ -195,6 +281,9 @@ func attachVICE(ctx context.Context, s Session, opt debugger.Options) (DebugSess
 			if opt.Clock == nil {
 				opt.Clock = tm
 			}
+			if opt.Drive == nil {
+				opt.Drive = tm // drive debugging reads and steps through it
+			}
 		}
 	}
 	d, err := debugger.Attach(ctx, m.Client(), opt)
@@ -224,6 +313,16 @@ type Job struct {
 	// RebuildAll builds every target of the project again, not only Target
 	// (it implies Rebuild).
 	RebuildAll bool
+	// Restart runs the program of the running emulator again without a
+	// build: a soft reset and an autostart through the monitor. It is
+	// started by Restart; Project and Target come from the running job.
+	Restart bool
+	// MEGA65Network says the user accepted, for this debug start, that the
+	// MEGA65 debugger's port is reachable from the network: on Windows
+	// Xemu binds its monitor on every interface (an exception to the
+	// 127.0.0.1 rule the owner approved, with a warning at every start).
+	// A MEGA65 debug job on Windows without it is refused.
+	MEGA65Network bool
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -251,23 +350,26 @@ const (
 	KindTestOK                // the Ultimate answered, Status.Version
 	KindChecking              // resetting the Ultimate and running a test program
 	KindCheckOK               // the test program ran on the Ultimate, Status.Version
-	KindNotC64                // the program is BASIC 3.5 or 7.0 (Status.DialectName): syntax for porting, a C64 does not run it
+	KindNotC64                // the program is BASIC 3.5 or 7.0 (Status.DialectName) of another machine (Status.DialectMachine) than the project's (Status.MachineName)
 	KindNoDialect             // the program needs a BASIC extension (Simons' BASIC, TSB) whose image is not set or not usable
 	KindBadSIDChips           // the SID chips of the project cannot be given to VICE, Status.Err is a *music.ChipError
-	KindReloaded              // hot reload wrote the changes into the running program, Status.Reload
-	KindReloadRestarted       // hot reload was not possible, the program was restarted, Status.Reload.Reason says why
-	KindReloadFailed          // hot reload failed, Status.Err
+	KindReloaded              // Apply Changes wrote the changes into the running program, Status.Reload
+	KindReloadFailed          // Apply Changes failed, Status.Err
 	KindSnapshotSaved         // a VICE snapshot was saved, Status.Snapshot
 	KindSnapshotRestored      // a VICE snapshot was restored, Status.Snapshot
 	KindSnapshotFailed        // saving or restoring a snapshot failed, Status.Err
 	KindC64Only               // the project is for another machine and asked for what only a C64 does (Status.C64Only, MachineName)
+	KindReloadRefused         // Apply Changes found the change unsafe and wrote nothing (the program runs on), Status.Reload.Reason says why
 )
 
 // What a KindC64Only status refused (Status.C64Only).
 const (
+	C64OnlyOpenROMs   = "openroms"    // a BASIC 65 or $2001 program with the Open-ROMs image, which runs C64 mode only
 	C64OnlyDialect    = "dialect"     // a BASIC extension (Status.DialectName)
 	C64OnlyBasicDebug = "basic-debug" // debugging a BASIC program
 	C64OnlyUltimate   = "ultimate"    // sending to an Ultimate
+	C64OnlyNotPRG     = "not-prg"     // running a disk image or cartridge in x16emu or xmega65, which take a PRG
+	C64OnlyMEGA65Net  = "mega65-net"  // debugging in xmega65 on Windows without the user's consent to its network port
 )
 
 // isMachineDialect reports whether id is the BASIC of another machine
@@ -329,8 +431,12 @@ type Status struct {
 	// For KindC64Only: what was refused (C64OnlyDialect, ...) and the short
 	// name of the project's machine ("VIC-20").
 	C64Only, MachineName string
+	// For KindNotC64: the short name of the machine whose BASIC the program
+	// is ("C128"); MachineName is the project's.
+	DialectMachine string
 
-	// For KindReloaded and KindReloadRestarted: what the hot reload did.
+	// For KindReloaded and KindReloadRefused: what Apply Changes did, or why
+	// it did not.
 	Reload ReloadInfo
 	// For KindSnapshotSaved and KindSnapshotRestored: the name of the
 	// snapshot.
@@ -340,6 +446,23 @@ type Status struct {
 	// RuntimeSeq grows with each.
 	Runtime    []RuntimeEvent
 	RuntimeSeq uint64
+
+	// X16 is set when the last run went to x16emu (a Commander X16
+	// project) rather than VICE: KindLaunching, KindRunning, KindExited,
+	// KindCrashed and KindNoVice then speak of x16emu. X16Debug is set when
+	// that run started x16emu's own debugger, stopped at X16DebugAt when
+	// X16HasAt.
+	X16, X16Debug, X16HasAt bool
+	X16DebugAt              uint16
+	// MEGA65 is set when the last run went to xmega65 (a MEGA65 project):
+	// KindLaunching, KindRunning, KindExited, KindCrashed and KindNoVice
+	// then speak of xmega65, KindNoDialect of the MEGA65 ROM, and
+	// KindC64Only of what xmega65 does not do.
+	MEGA65 bool
+	// MEGA65Onboarding is set while a MEGA65 debug run waits in the
+	// MEGA65's onboarding utility (a fresh Xemu setup): the program does
+	// not start until the user finishes it in Xemu's window once.
+	MEGA65Onboarding bool
 }
 
 // live is the running emulator and who ended it.
@@ -349,12 +472,20 @@ type live struct {
 	dbg   *Debug       // nil unless debugging
 	byUs  atomic.Bool  // we are stopping it on purpose
 
-	// What was started, for hot reload and snapshots; the fields below are
+	// What was started, for Apply Changes and snapshots; the fields below are
 	// guarded by the controller's mutex.
 	job Job
 	res *build.Result
 	img *prgImage    // the program in memory; nil when it cannot be reloaded into
 	why ReloadReason // then why
+
+	// sig says how the emulator was started (see launchSig); a run reuses
+	// the emulator only when its own signature is the same. machine is the
+	// machine ID of the remembered window, empty when it is not tracked.
+	sig     string
+	machine string
+	lastWin vice.Geometry // guarded by winMu
+	winMu   sync.Mutex
 }
 
 func (l *live) closeWatch() {
@@ -379,6 +510,15 @@ type Controller struct {
 	cancel context.CancelFunc
 	sess   *live
 	shut   bool
+
+	// mon is held by every job that talks to a plain run's emulator through
+	// the binary monitor and then lets the CPU run (Resume): live memory
+	// writes and reads, the window tracking, sound, snapshots, program
+	// starts, the run watches' stops and the hold of Apply Changes. Any
+	// monitor command stops the CPU, so without it one job's Resume could
+	// land inside another's hold. A debug session holds the CPU through its
+	// own session instead. Lock order: mon before mu.
+	mon sync.Mutex
 
 	// The queue of memory writes (see WriteMemory).
 	wmu  sync.Mutex
@@ -418,6 +558,7 @@ func (c *Controller) Start(job Job) error {
 	if job.Project == nil {
 		return errors.New("ide: no project")
 	}
+	c.Breakpoints.SetProject(job.Project)
 	c.mu.Lock()
 	if c.busy || c.shut {
 		c.mu.Unlock()
@@ -452,6 +593,7 @@ func (c *Controller) Stop() bool {
 			if l.dbg != nil {
 				l.dbg.Close()
 			}
+			c.captureWindow(l)
 			l.closeWatch()
 			_ = l.sess.Stop()
 			c.publish(func(st *Status) { st.Kind = KindStopped; st.Debug = DebugStatus{} }, false)
@@ -478,6 +620,7 @@ func (c *Controller) Shutdown() {
 		if l.dbg != nil {
 			l.dbg.Close()
 		}
+		c.captureWindow(l)
 		l.closeWatch()
 		_ = l.sess.Stop()
 	}
@@ -547,12 +690,27 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			return func(st *Status) { st.Kind = KindC64Only; st.C64Only = C64OnlyUltimate; st.MachineName = name }
 		}
 	}
-	if job.Run {
-		c.endSession() // a second run replaces the first
-	}
 	set, err := c.deps.LoadSettings()
 	if err != nil {
 		return fail(err)
+	}
+	buildFn := c.deps.Build
+	if job.Restart {
+		// Restart Program builds nothing: it starts the last result again.
+		l := c.reusable()
+		if l == nil || l.res == nil {
+			return fail(ErrNoSession)
+		}
+		last := l.res
+		buildFn = func(context.Context, *project.Project, string, build.Options) (*build.Result, error) {
+			return last, nil
+		}
+		job.Run, job.Debug, job.Ultimate = true, false, false
+	}
+	// A second run replaces the first, unless the emulator can be reused
+	// (that is decided once the build and the options are known).
+	if job.Run && !job.Restart && !(set.Emulator.Reuse && !job.Debug && !job.Ultimate) {
+		c.endSession()
 	}
 	c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
 	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers, Trusted: job.Trusted,
@@ -572,7 +730,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			if name == job.Target {
 				continue
 			}
-			r, err := c.deps.Build(ctx, job.Project, name, bopts)
+			r, err := buildFn(ctx, job.Project, name, bopts)
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -583,7 +741,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			othersFailed = othersFailed || !r.OK
 		}
 	}
-	res, err := c.deps.Build(ctx, job.Project, job.Target, bopts)
+	res, err := buildFn(ctx, job.Project, job.Target, bopts)
 	if ctx.Err() != nil {
 		return cancelled
 	}
@@ -650,9 +808,17 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		path, _ := c.deps.SettingsPath()
 		return func(st *Status) {
 			st.Kind = KindNoVice
+			st.X16 = mach.Emulator == machine.EmulatorX16
+			st.MEGA65 = mach.Emulator == machine.EmulatorMEGA65
 			st.SettingsKey = "vice." + mach.ID
 			st.SettingsPath = path
 		}
+	}
+	switch mach.Emulator {
+	case machine.EmulatorMEGA65:
+		return c.runMEGA65(ctx, job, set, res, mach, exe)
+	case machine.EmulatorX16:
+		return c.runX16(ctx, job, set, res, mach, exe)
 	}
 	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
 	var chips []uint16
@@ -665,11 +831,17 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			}
 		}
 	}
-	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug, SIDChips: chips}
+	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, Warp: res.Guest != nil && set.Emulator.FastGuestBoot && c.deps.SetWarp != nil, TextMonitor: job.Debug, SIDChips: chips,
+		ConfirmOnExit: set.Emulator.ConfirmOnExit, Mute: !set.Emulator.Sound}
+	trackWindow := set.Emulator.RememberWindow && c.deps.ReadWindow != nil
+	if trackWindow && c.deps.LoadWindow != nil {
+		cfg.Window = c.deps.LoadWindow(mach.ID)
+	}
 	if !mach.IsC64() {
 		// The emulator's own model names and the RAM expansion (xvic).
 		cfg.Model = mach.ViceModelFor(set.Emulator.NTSC())
 		cfg.Memory = mach.ViceMemory
+		cfg.ExtraArgs = append(append([]string(nil), mach.ViceArgs...), cfg.ExtraArgs...)
 	}
 	// VICE runs in the project folder: what the user saves from VICE's own
 	// menus under a default name lands next to the project, not in the
@@ -678,13 +850,20 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		cfg.WorkDir = job.Project.Root
 	}
 	loader := "" // the PRG or .d64 that installs the extension, when it is not a cartridge
+	own := false // the machine's own BASIC (3.5 on the Plus/4, 7.0 on the C128)
 	if d, ok := basic.DialectByID(res.Dialect); ok && d.IsMachine() {
-		return func(st *Status) {
-			st.Kind = KindNotC64
-			st.DialectName = d.Name
+		dm := d.Machine()
+		if dm.ID != mach.ID {
+			return func(st *Status) {
+				st.Kind = KindNotC64
+				st.DialectName = d.Name
+				st.DialectMachine = dm.ShortName
+				st.MachineName = mach.ShortName
+			}
 		}
+		own = true
 	}
-	if res.Dialect != "" {
+	if res.Dialect != "" && !own {
 		cart, loaderPath, miss := dialectCartridge(set, res.Dialect)
 		if miss != nil {
 			path, _ := c.deps.SettingsPath()
@@ -697,10 +876,45 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		cfg.Cartridge, loader = cart, loaderPath
 	}
+	if g := res.Guest; g != nil {
+		// A language that runs inside the emulator: its interpreter is the
+		// cartridge, the built disk is unit 8, and the keys come once it is up.
+		if job.Debug {
+			return fail(errors.New("the debugger does not run programs of " + g.Name))
+		}
+		img, err := set.ImageFile(g.Image)
+		if err != nil {
+			path, _ := c.deps.SettingsPath()
+			why := ""
+			var de *settings.DialectImageError
+			if errors.As(err, &de) && de.Err == settings.ErrDialectImageBad {
+				why = de.Why
+			}
+			return func(st *Status) {
+				st.Kind = KindNoDialect
+				st.SettingsKey = "images." + g.Image
+				st.SettingsPath = path
+				st.DialectName, st.DialectWhy = g.Name, why
+			}
+		}
+		if g.ImageDisk {
+			// The interpreter loads from a disk: that disk is unit 8, read
+			// only, and the built disk is unit 9.
+			cfg.Disk8, cfg.Disk8RO, cfg.Disk9 = img, true, res.Output
+		} else {
+			cfg.Cartridge = vice.Cartridge{Path: img}
+			cfg.Disk8 = res.Output
+		}
+	}
 	if set.Emulator.NTSC() {
 		cfg.Video = vice.NTSC
 	}
-	c.publish(func(st *Status) { st.Kind = KindLaunching; st.Runtime = nil; st.RuntimeSeq++ }, false)
+	c.publish(func(st *Status) {
+		st.Kind = KindLaunching
+		st.X16, st.MEGA65 = false, false
+		st.Runtime = nil
+		st.RuntimeSeq++
+	}, false)
 	// A plain run of a BASIC program is watched for its run time errors:
 	// VICE starts without it, the watch sets its checkpoints, and then the
 	// program starts.
@@ -719,11 +933,59 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 
 	var sess Session
 	var watch BasicWatcher
-	for attempt := 0; ; attempt++ {
+	// The emulator of the last run is reused when it is still there and was
+	// started with the same options: the program is loaded and started
+	// through the monitor instead.
+	sig := launchSig(cfg, res, loader)
+	var reused *live
+	if (set.Emulator.Reuse || job.Restart) && !job.Debug && loader == "" && !isCartRun(res) && res.Guest == nil && c.deps.StartProgram != nil {
+		if l := c.reusable(); l != nil && l.sig == sig {
+			reused = l
+		}
+	}
+	if reused != nil {
+		// This run owns the emulator now, as after a launch; it is
+		// handed back to the controller at the end.
+		c.mu.Lock()
+		if c.sess == reused {
+			c.sess = nil
+		}
+		reused.byUs.Store(true)
+		c.mu.Unlock()
+		sess = reused.sess
+		reused.closeWatch()
+		var err error
+		c.mon.Lock()
+		if c.deps.SetSound != nil {
+			sctx, scancel := context.WithTimeout(ctx, callTimeout)
+			_ = c.deps.SetSound(sctx, sess, set.Emulator.Sound)
+			c.resume(sctx, sess)
+			scancel()
+		}
+		if job.Restart && c.deps.ResetMachine != nil {
+			rctx, rcancel := context.WithTimeout(ctx, callTimeout)
+			err = c.deps.ResetMachine(rctx, sess)
+			rcancel()
+		}
+		if err == nil && !watched && !watchedMC {
+			err = c.deps.StartProgram(ctx, sess, res.Output)
+		}
+		c.mon.Unlock()
+		if err != nil {
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+	}
+	for attempt := 0; reused == nil; attempt++ {
 		prog := vice.Program{Path: res.Output} // the kind follows the extension: .prg or .d64
 		switch {
 		case loader != "":
 			prog = vice.Program{Path: loader} // the program follows once the loader is done
+		case res.Guest != nil:
+			prog = vice.Program{} // the interpreter is the cartridge, the disk is attached
 		case job.Debug && res.Language != project.LangCart:
 			prog = vice.Program{} // the debugger sets its points first, then starts the program
 		case watched, watchedMC:
@@ -731,6 +993,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		// A cartridge is attached at launch (-cartcrt) and starts by itself;
 		// the debugger resets the machine once its points are set.
+		if attempt == 0 {
+			c.endSession() // the emulator that could not be reused
+		}
 		sess, err = c.deps.Launch(ctx, cfg, prog)
 		// The previous session may still be shutting down (its slot is
 		// freed when its process ends); wait for it instead of failing.
@@ -755,6 +1020,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 				return errors.New("ide: loading an extension from a PRG is not available")
 			}
 		}
+		c.mon.Lock()
 		err := wait(ctx, sess, loader)
 		if err == nil && !job.Debug {
 			if watched {
@@ -768,6 +1034,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			}
 			err = run(ctx, sess, res.Output)
 		}
+		c.mon.Unlock()
 		if err != nil {
 			_ = sess.Stop()
 			if ctx.Err() != nil {
@@ -777,8 +1044,11 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	if watched && loader == "" {
+		c.mon.Lock()
 		watch = c.startWatch(ctx, sess, res, set)
-		if err := c.deps.StartProgram(ctx, sess, res.Output); err != nil {
+		err := c.deps.StartProgram(ctx, sess, res.Output)
+		c.mon.Unlock()
+		if err != nil {
 			if watch != nil {
 				watch.Close()
 			}
@@ -790,8 +1060,11 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	if watchedMC {
+		c.mon.Lock()
 		mwatch := c.startMachineWatch(ctx, sess, res)
-		if err := c.deps.StartProgram(ctx, sess, res.Output); err != nil {
+		err := c.deps.StartProgram(ctx, sess, res.Output)
+		c.mon.Unlock()
+		if err != nil {
 			if mwatch != nil {
 				mwatch.Close()
 			}
@@ -805,8 +1078,57 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			watch = mwatch
 		}
 	}
-	l := &live{sess: sess, watch: watch, job: job, res: res}
-	l.img, l.why = imageOf(res)
+	if g := res.Guest; g != nil && c.deps.TypeGuest != nil {
+		c.mon.Lock()
+		var err error
+		// The fast boot is silent: the volume goes to 0 now and back to the
+		// user's value with the speed (never when the user has sound off).
+		userVolume := -1
+		if cfg.Warp && set.Emulator.Sound && c.deps.Volume != nil && c.deps.SetVolume != nil {
+			if v, verr := c.deps.Volume(ctx, sess); verr == nil && v > 0 {
+				if c.deps.SetVolume(ctx, sess, 0) == nil {
+					userVolume = v
+				}
+			}
+			c.resume(ctx, sess)
+		}
+		for _, st := range g.Boot {
+			if err = c.deps.TypeGuest(ctx, sess, st.Ready, st.Keys, st.Timeout); err != nil {
+				break
+			}
+		}
+		if err == nil {
+			err = c.deps.TypeGuest(ctx, sess, g.Ready, g.Keys, g.Timeout)
+		}
+		// The boot ran in warp (cfg.Warp). With a start line of its own, wait
+		// until the program has been read; then back to normal speed.
+		if err == nil && cfg.Warp {
+			err = c.endGuestBoot(ctx, sess, g.Last != "", userVolume)
+		}
+		if err == nil && g.Last != "" {
+			err = c.deps.TypeGuest(ctx, sess, "", g.Last, time.Millisecond)
+		}
+		c.mon.Unlock()
+		if err != nil {
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+	}
+	job.Restart = false // Apply Changes on this run must build
+	img, why := imageOf(res)
+	l := reused
+	if l == nil {
+		l = &live{sess: sess, sig: sig}
+		if trackWindow {
+			l.machine = mach.ID
+		}
+	}
+	c.mu.Lock()
+	l.watch, l.job, l.res, l.img, l.why = watch, job, res, img, why
+	c.mu.Unlock()
 	if job.Debug {
 		dbg, err := c.startDebug(ctx, sess, res, set, mach)
 		if err != nil {
@@ -830,6 +1152,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		return cancelled
 	}
 	c.sess = l
+	if reused != nil {
+		l.byUs.Store(false)
+	}
 	c.mu.Unlock()
 	c.publish(func(st *Status) {
 		st.Kind = KindRunning
@@ -837,7 +1162,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			st.Debug = l.dbg.Status()
 		}
 	}, false)
-	go c.watch(l)
+	if reused == nil {
+		go c.watch(l)
+		if l.machine != "" {
+			go c.trackWindow(l)
+		}
+	}
 	if l.dbg != nil {
 		// Now the program starts: the points are in place.
 		actx, acancel := context.WithTimeout(ctx, callTimeout)
@@ -915,7 +1245,8 @@ func (c *Controller) resolveBreakpoints(res *build.Result) {
 		c.Breakpoints.Resolve(NewBasicLines(res.Debug))
 		return
 	}
-	c.Breakpoints.Resolve(NewLines(res.Debug))
+	drive := c.Breakpoints.DriveCode()
+	c.Breakpoints.ResolveDrive(NewComputerLines(res.Debug, drive), NewDriveLines(res.Debug, drive))
 }
 
 // Debug returns the running debug session, or nil.
@@ -958,10 +1289,25 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	if c.deps.Attach == nil {
 		return nil, errors.New("ide: no debugger available")
 	}
+	return c.startDebugWith(ctx, res, set, mach, func(ctx context.Context, opt debugger.Options) (DebugSession, error) {
+		return c.deps.Attach(ctx, sess, opt)
+	})
+}
+
+// startDebugWith is startDebug with the attach of the emulator's debugger.
+func (c *Controller) startDebugWith(ctx context.Context, res *build.Result, set settings.Settings, mach machine.Profile,
+	attach func(context.Context, debugger.Options) (DebugSession, error)) (*Debug, error) {
 	basic := res.Language == project.LangBASIC || res.Language == project.LangSBASIC
 	opt := debugger.Options{}
+	// Rewind needs the CPU to be the program's: a guest language runs its own
+	// interpreter, whose replay means nothing at the source.
+	opt.Rewind = debugger.RewindOptions{Enabled: set.Debug.Rewind && res.Guest == nil, MemoryBytes: int64(set.Debug.RewindMemoryMB) << 20}
 	if res.Debug != nil {
 		opt.Lines = NewLines(res.Debug)
+		if drive := c.Breakpoints.DriveCode(); drive != nil && !basic {
+			opt.Lines = NewComputerLines(res.Debug, drive)
+			opt.DriveLines = NewDriveLines(res.Debug, drive)
+		}
 		if !basic {
 			opt.LineTable = NewLineTable(res.Debug)
 		}
@@ -972,7 +1318,7 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	}
 	actx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	ds, err := c.deps.Attach(actx, sess, opt)
+	ds, err := attach(actx, opt)
 	if err != nil {
 		return nil, fmt.Errorf("attaching the debugger: %w", err)
 	}
@@ -991,13 +1337,14 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	d.SetMeasureCalls(set.Debug.Calls())
 	d.SetTimelineCaptures(set.Profiler.Captures())
 	d.mach = mach
+	d.guest = res.Guest != nil
 	d.timing = mach.Timing(set.Emulator.NTSC())
 	d.start()
 	d.autoProfile()
 	if basic {
 		c.Breakpoints.Resolve(opt.BasicLines)
 	} else {
-		c.Breakpoints.Resolve(opt.Lines)
+		c.Breakpoints.ResolveDrive(opt.Lines, opt.DriveLines)
 	}
 	d.syncMu.Lock()
 	err = d.syncLocked(actx)
@@ -1025,6 +1372,7 @@ func (c *Controller) endSession() {
 		if l.dbg != nil {
 			l.dbg.Close()
 		}
+		c.captureWindow(l)
 		l.closeWatch()
 		_ = l.sess.Stop()
 	}
@@ -1320,4 +1668,25 @@ func (c *Controller) checkUltimate(ctx context.Context) func(*Status) {
 		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err; st.Password, st.PasswordWarn = pw, warn }
 	}
 	return func(st *Status) { st.Kind = KindCheckOK; st.Version = v; st.Password, st.PasswordWarn = pw, warn }
+}
+
+// endGuestBoot ends the fast boot of a guest language: with settle it first
+// waits until the program has been read, then the speed limit goes back to
+// 100 percent and, when volume is not negative (the user's volume, saved
+// when the boot was muted), the sound comes back at the same moment. A
+// negative volume leaves the sound alone: the user had it off.
+func (c *Controller) endGuestBoot(ctx context.Context, sess Session, settle bool, volume int) error {
+	if settle && c.deps.WaitSettled != nil {
+		_ = c.deps.WaitSettled(ctx, sess, guestSettleMax)
+	}
+	if err := c.deps.SetWarp(ctx, sess, false); err != nil {
+		return err
+	}
+	if volume >= 0 && c.deps.SetVolume != nil {
+		if err := c.deps.SetVolume(ctx, sess, volume); err != nil {
+			return err
+		}
+	}
+	c.resume(ctx, sess)
+	return nil
 }

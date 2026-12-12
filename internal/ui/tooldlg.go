@@ -25,6 +25,8 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/tools"
 	"pagezero/internal/ui/gfxed"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 )
 
 // The tool dialogs: a small form (text fields and choices), a preview of the
@@ -421,7 +423,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 		return
 	}
 	win := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: win}, colScrim)
+	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &td.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 
 	// The editors' events: any change recomputes the result.
@@ -530,7 +532,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 	innerW := boxW - 2*pad
 	labelW := gtx.Dp(190)
 	titleH, lineH, btnH := s.textH(gtx, titleSp), s.textH(gtx, monoSp), gtx.Dp(28)
-	fixed := 2*pad + titleH + gap + len(td.fields)*(rowH+gtx.Dp(2)) + gap + lineH + gap + btnH
+	fixed := 2*pad + titleH + gap + len(td.fields)*(rowH+gtx.Dp(2)) + gap + lineH + gap + gap + btnH
 	if len(td.swatch) > 0 {
 		fixed += gtx.Dp(24) + gap
 	}
@@ -542,11 +544,12 @@ func (s *state) layoutTool(gtx layout.Context) {
 	y0 := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, y0, (win.X+boxW)/2, y0+boxH)
 	_ = areaS(gtx, &td.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(td.title))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	kit.Card(gtx.Ops, gtx, box)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
-	s.drawText(gtx, image.Pt(x0, y), td.title, titleSp, colText, innerW)
+	// The title is the menu's command without its "…".
+	title := strings.TrimSuffix(strings.TrimSuffix(td.title, "…"), "...")
+	s.drawText(gtx, image.Pt(x0, y), title, titleSp, tok().Text, innerW)
 	y += titleH + gap
 	for i, f := range td.fields {
 		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
@@ -569,11 +572,11 @@ func (s *state) layoutTool(gtx layout.Context) {
 			td.focus = i
 			focused = true
 		}
-		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rowH)), f.key, bodySp, colDim, labelW)
+		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rowH)), f.key, bodySp, tok().TextSecondary, labelW)
 		in := image.Rect(x0+labelW, y, box.Max.X-pad, y+rowH)
-		fill(gtx, in, colBg)
+		fill(gtx, in, tok().Base)
 		if focused {
-			outline(gtx, in, colFocus)
+			outline(gtx, in, tok().Focus)
 		}
 		if f.ed != nil {
 			func() {
@@ -582,23 +585,30 @@ func (s *state) layoutTool(gtx layout.Context) {
 				g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
 				f.ed.SemanticLabel = s.tr.T(f.key)
 				m := material.Editor(s.th, f.ed, "")
-				m.TextSize, m.Color = bodySp, colText
+				m.TextSize, m.Color = bodySp, tok().Text
 				m.Layout(g)
 			}()
 		} else {
 			cl := clip.Rect(in).Push(gtx.Ops)
 			event.Op(gtx.Ops, &f.tag)
 			cl.Pop()
-			s.drawText(gtx, image.Pt(in.Min.X+gtx.Dp(6), y+s.vcenter(gtx, bodySp, rowH)), "< "+f.opts[f.idx]+" >", bodySp, colText, in.Dx())
+			// A choice: its value, and chevrons at the right end (a
+			// click takes the next value, a right click the one before).
+			ic := min(gtx.Dp(14), rowH)
+			cy := y + (rowH-ic)/2
+			rx := in.Max.X - gtx.Dp(6) - 2*ic
+			icons.Draw(gtx.Ops, icons.ChevronLeft, image.Rect(rx, cy, rx+ic, cy+ic), tok().TextSecondary)
+			icons.Draw(gtx.Ops, icons.ChevronRight, image.Rect(rx+ic, cy, rx+2*ic, cy+ic), tok().TextSecondary)
+			s.drawText(gtx, image.Pt(in.Min.X+gtx.Dp(6), y+s.vcenter(gtx, bodySp, rowH)), f.opts[f.idx], bodySp, tok().Text, max(rx-in.Min.X-gtx.Dp(10), 0))
 		}
 		y += rowH + gtx.Dp(2)
 	}
 	y += gap
 	// The message.
 	if td.note != "" {
-		c := colDim
+		c := tok().TextSecondary
 		if td.err {
-			c = colError
+			c = tok().Error
 		}
 		s.drawText(gtx, image.Pt(x0, y), td.note, bodySp, c, innerW)
 	}
@@ -619,7 +629,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 		y += gtx.Dp(36) + gap
 	}
 	for i := 0; i < nOut; i++ {
-		s.monoText(gtx, image.Pt(x0, y), td.out[i], monoSp, colText, innerW)
+		s.monoText(gtx, image.Pt(x0, y), td.out[i], monoSp, tok().Text, innerW)
 		y += lineH
 	}
 	y = box.Max.Y - pad - btnH
@@ -635,14 +645,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 	} {
 		bw := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(16)
 		r := image.Rect(bx, y, bx+bw, y+btnH)
-		for _, pe := range areaS(gtx, b.tag, r, pointer.Press, pointer.CursorPointer, btnSem(b.label)) {
-			if pe.Kind == pointer.Press {
-				b.act()
-				gtx.Execute(op.InvalidateCmd{})
-			}
-		}
-		fill(gtx, r, colHover)
-		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(16), y+s.vcenter(gtx, bodySp, btnH)), b.label, bodySp, colText, 0)
+		s.dialogBtn(gtx, b.tag, r, b.label, bodySp, b.tag == &td.bIns, b.act)
 		bx += bw + gap
 		if s.td == nil {
 			return

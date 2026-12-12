@@ -166,7 +166,7 @@ func TestExplorerClickOpensFileAndTogglesFolder(t *testing.T) {
 	root := demoProject(t)
 	h := newHarnessOpts(t, Options{Path: root})
 	h.waitTree()
-	menuH := menuBarDp
+	menuH := menuBarDp + toolbarDp // the menu bar and the toolbar
 	hh := 26
 	rh := expRowDp
 	srcRow := -1
@@ -643,7 +643,18 @@ func TestMenuMouseAndGreyedItems(t *testing.T) {
 	}
 	// A click outside closes an open menu.
 	h.click(r.Min.X+5, r.Min.Y+5)
-	h.click(600, 400)
+	var union image.Rectangle
+	for _, pr := range s.menu.pop.rects {
+		union = union.Union(pr)
+	}
+	outX := union.Max.X + 40
+	if outX >= h.size.X {
+		outX = union.Min.X - 40
+	}
+	if outX < 0 || outX >= h.size.X {
+		t.Fatalf("no room outside the popup %v in a window %v", union, h.size)
+	}
+	h.click(outX, 400)
 	if s.menu.pop != nil {
 		t.Fatal("click outside did not close the menu")
 	}
@@ -974,5 +985,83 @@ func TestEscapeNamesAreStable(t *testing.T) {
 		if n == "" {
 			t.Fatal("empty key name")
 		}
+	}
+}
+
+func TestCloseFolder(t *testing.T) {
+	root := demoProject(t)
+	cfg := &ide.UserConfig{Dir: filepath.Join(t.TempDir(), "cfg")}
+	h := newHarnessOpts(t, Options{Path: root, Config: cfg})
+	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.doc.Path != "" })
+	s := h.s
+	h.waitTree()
+	if !s.cmdEnabled(ide.CmdFileCloseFolder) {
+		t.Fatal("Close Folder is disabled with a folder open")
+	}
+
+	// The context menu of the root has the item, other nodes do not.
+	hasItem := func(n *node) bool {
+		s.expMenu(n, image.Pt(10, 10))
+		defer s.closeMenus()
+		for _, it := range s.menu.pop.items {
+			if it.label == s.cmdTitle(ide.CmdFileCloseFolder) {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasItem(s.exp.root) {
+		t.Error("the root has no Close Folder item")
+	}
+	for _, k := range s.exp.root.kids {
+		if hasItem(k) {
+			t.Errorf("%s has a Close Folder item", k.name)
+		}
+	}
+
+	// Cancel in the unsaved question keeps the folder.
+	s.ed.InsertText("x")
+	s.runCommand(ide.CmdFileCloseFolder)
+	if s.modal == nil {
+		t.Fatal("no question about the unsaved file")
+	}
+	s.cancelModal()
+	if s.exp.root == nil || s.exp.root.path != root {
+		t.Fatal("Cancel closed the folder")
+	}
+	s.doc.Buf.MarkSaved()
+
+	s.runCommand(ide.CmdFileCloseFolder)
+	if s.modal != nil {
+		s.cancelModal()
+		t.Fatal("unexpected question")
+	}
+	if s.exp.root != nil || s.exp.rootPath() != "" {
+		t.Fatal("the root is still there")
+	}
+	if !s.wsLoaded || s.ws.Project != nil {
+		t.Fatal("the workspace was not reset")
+	}
+	if s.cmdEnabled(ide.CmdFileCloseFolder) {
+		t.Fatal("Close Folder is enabled without a folder")
+	}
+	sess, err := ide.LoadSession(cfg.SessionPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess.Last != "" {
+		t.Fatalf("session still names %q", sess.Last)
+	}
+	if len(sess.RecentFolders) == 0 || sess.RecentFolders[0] != root {
+		t.Fatalf("recent folders %v", sess.RecentFolders)
+	}
+	if _, err := os.Stat(root); err != nil {
+		t.Fatal("the folder is gone from disk")
+	}
+
+	// The next start has no folder.
+	h2 := newHarnessOpts(t, Options{Config: cfg})
+	if h2.s.exp.rootPath() != "" {
+		t.Fatalf("restored %q", h2.s.exp.rootPath())
 	}
 }

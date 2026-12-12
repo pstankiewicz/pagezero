@@ -36,7 +36,7 @@ func TestProfileCommandsNeedASession(t *testing.T) {
 		}
 	}
 	r.s.disp.Do(ide.CmdProfileStart)
-	if r.s.status != r.s.tr.T("status_profile_no_session") {
+	if r.s.status != r.s.tutKeys(r.s.tr.T("status_profile_no_session")) {
 		t.Fatalf("%q", r.s.status)
 	}
 	// The editor has no heat before anything was measured.

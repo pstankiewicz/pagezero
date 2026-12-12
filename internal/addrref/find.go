@@ -285,7 +285,7 @@ func (d *Doc) findAsm(line []byte, col int) []cand {
 	if col > commentStart(line) {
 		return nil
 	}
-	l := parseAsmLine(line)
+	l := parseAsmLine(d.cpu, line)
 	toks := l.toks
 	k := tokenAt(toks, col)
 	if k < 0 {

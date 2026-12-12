@@ -39,6 +39,7 @@ type fakeVICE struct {
 	onExit   func(f *fakeVICE)                           // after an Exit
 	onAdv    func(f *fakeVICE, over bool)
 	silent   map[binmon.Command]bool // never answered
+	res      map[string]int          // integer resources (drive tests)
 }
 
 type fakeCP struct {
@@ -46,6 +47,7 @@ type fakeCP struct {
 	cond    string
 	enabled bool
 	hits    uint32
+	space   binmon.MemSpace
 }
 
 type fakeReq struct {
@@ -181,6 +183,7 @@ func (f *fakeVICE) cpBody(n uint32, hit bool) []byte {
 	b[11] = byte(cp.spec.Op)
 	binary.LittleEndian.PutUint32(b[13:], cp.hits)
 	b[21] = boolB(cp.cond != "")
+	b[22] = byte(cp.space)
 	return b
 }
 
@@ -360,6 +363,10 @@ func (f *fakeVICE) handleLocked(r fakeReq) {
 			spec:    binmon.CheckpointSpec{Start: le.Uint16(r.body), End: le.Uint16(r.body[2:]), Stop: r.body[4] == 1, Enabled: r.body[5] == 1, Op: binmon.CPUOp(r.body[6])},
 			enabled: r.body[5] == 1,
 		}
+		if len(r.body) > 8 {
+			f.cps[n].space = binmon.MemSpace(r.body[8])
+			f.cps[n].spec.Space = f.cps[n].space
+		}
 		f.write(frame(uint8(binmon.CmdCheckpointGet), 0, r.id, f.cpBody(n, false)))
 	case binmon.CmdCheckpointGet:
 		n := le.Uint32(r.body)
@@ -425,6 +432,22 @@ func (f *fakeVICE) handleLocked(r fakeReq) {
 	case binmon.CmdQuit:
 		f.reply(r, nil)
 		f.conn.Close()
+	case binmon.CmdResourceGet:
+		v, ok := f.res[string(r.body[1:1+int(r.body[0])])]
+		if !ok {
+			f.fail(r, binmon.ErrCodeNoObject)
+			return
+		}
+		b := []byte{1, 4, 0, 0, 0, 0}
+		le.PutUint32(b[2:], uint32(v))
+		f.reply(r, b)
+	case binmon.CmdResourceSet:
+		name := string(r.body[2 : 2+int(r.body[1])])
+		if f.res == nil {
+			f.res = map[string]int{}
+		}
+		f.res[name] = 1
+		f.reply(r, nil)
 	case binmon.CmdKeyboardFeed, binmon.CmdDump:
 		f.reply(r, nil)
 	case binmon.CmdUndump:

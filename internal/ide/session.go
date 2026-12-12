@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Limits that keep a damaged or hostile session file from costing anything.
@@ -21,6 +22,7 @@ const (
 	maxSessionFolds    = 2000 // per tab
 	maxSessionScroll   = 1 << 28
 	maxSessionExpanded = 1000
+	maxSessionTarget   = 256
 	maxSessionBreaks   = 2000 // breakpoints per workspace
 	maxBreakText       = 1000 // bytes of a condition or a log message
 	maxBreakIgnore     = 1 << 24
@@ -123,6 +125,10 @@ type WorkspaceState struct {
 	DataMarks []DataMarkState `json:"data_marks,omitempty"`
 	// DebugView is the state of the Heat map and Graphics tabs.
 	DebugView *DebugViewState `json:"debug_view,omitempty"`
+	// Target is the build target pinned in the toolbar's selector ("": the
+	// target of the open file); RunUltimate says Run sends to the Ultimate.
+	Target      string `json:"target,omitempty"`
+	RunUltimate bool   `json:"run_ultimate,omitempty"`
 }
 
 // BreakpointState is one saved breakpoint: what the user set, not what the
@@ -137,6 +143,10 @@ type BreakpointState struct {
 	// Addr marks a breakpoint on an instruction address: File is empty and
 	// Line is the address.
 	Addr bool `json:"addr,omitempty"`
+	// Unit is the disk drive (8 to 11) whose CPU the breakpoint is for; 0 or
+	// missing: the computer. Address breakpoints keep it; a line
+	// breakpoint's comes from the project's drive code.
+	Unit int `json:"unit,omitempty"`
 }
 
 // cleanBreakpoints keeps the valid saved breakpoints: a relative path that
@@ -145,6 +155,12 @@ type BreakpointState struct {
 func cleanBreakpoints(in []BreakpointState) []BreakpointState {
 	var out []BreakpointState
 	for _, b := range in {
+		if b.Unit != 0 && (b.Unit < 8 || b.Unit > 11) {
+			continue
+		}
+		if !b.Addr {
+			b.Unit = 0 // a line breakpoint's unit comes from the project
+		}
 		if b.Addr {
 			if b.Line >= 0 && b.Line <= 0xFFFF && len(b.Condition) <= maxBreakText && len(b.Log) <= maxBreakText && len(out) < maxSessionBreaks {
 				b.File = ""
@@ -179,6 +195,9 @@ type SavedSession struct {
 	Version       int  `json:"version"`
 	SidebarWidth  int  `json:"sidebar_width,omitempty"`
 	SidebarHidden bool `json:"sidebar_hidden,omitempty"`
+	// ToolbarHidden says the user hid the main toolbar (View > Show
+	// Toolbar).
+	ToolbarHidden bool `json:"toolbar_hidden,omitempty"`
 	// SIDPanelHeight is the height in dp the user gave the SID panel; 0 is the
 	// default.
 	SIDPanelHeight int    `json:"sid_panel_height,omitempty"`
@@ -392,6 +411,21 @@ func (w *WorkspaceState) validate() {
 	w.Watches = cleanWatches(w.Watches)
 	w.DataMarks = cleanDataMarks(w.DataMarks)
 	w.DebugView = cleanDebugView(w.DebugView)
+	w.Target = cleanTargetName(w.Target)
+}
+
+// cleanTargetName drops a pinned target name that is too long or has control
+// characters (a damaged file); the UI ignores a name the project lacks.
+func cleanTargetName(n string) string {
+	if len(n) > maxSessionTarget || !utf8.ValidString(n) {
+		return ""
+	}
+	for _, r := range n {
+		if r < ' ' || r == 0x7f {
+			return ""
+		}
+	}
+	return n
 }
 
 // SaveSession writes the session atomically: a temporary file in the same

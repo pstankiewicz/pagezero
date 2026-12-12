@@ -3,6 +3,8 @@ package zpasm
 import (
 	"strings"
 	"unsafe"
+
+	"pagezero/internal/m6502"
 )
 
 type stmtKind uint8
@@ -60,6 +62,7 @@ type srcFile struct {
 	path  string // project-relative, slash separated
 	dir   string
 	text  string
+	cmos  bool // read the 65C02's mnemonics (see Options.CPU)
 	toks  []Token
 	stmts []Stmt
 	errs  []Diagnostic // lexer and block structure errors
@@ -88,13 +91,13 @@ func (f *srcFile) errAt(line, col int32, msg string) {
 }
 
 // parseFile lexes and splits a file into statements.
-func parseFile(path, text string, d Dialect) *srcFile {
-	f := &srcFile{path: path, text: text}
+func parseFile(path, text string, d Dialect, cmos bool) *srcFile {
+	f := &srcFile{path: path, text: text, cmos: cmos}
 	if i := strings.LastIndexByte(path, '/'); i >= 0 {
 		f.dir = path[:i]
 	}
 	var lerrs []lexErr
-	f.toks, lerrs = lex(text, d)
+	f.toks, lerrs = lexCPU(text, d, cmos)
 	for _, e := range lerrs {
 		f.errAt(e.line, e.col, e.msg)
 	}
@@ -194,7 +197,7 @@ func (f *srcFile) addStmtOpen(seg []Token, first, open bool, d Dialect) {
 		t := &seg[0]
 		switch {
 		case t.Kind == tIdent && !(d == ACME && t.Text[0] == '!') && !(d == Tass64 && t.Text[0] == '.' && isDirectiveName(t.Text)) &&
-			!isMnemonic(t.Text):
+			(!isMnemonicCPU(t.Text, f.cmos) || mnemonicAsName(seg, d)):
 			st.Label = t
 			i = 1
 			if d == Tass64 && i < len(seg) && seg[i].is(":") && seg[i].Flags&fSpace == 0 {
@@ -242,7 +245,7 @@ func (f *srcFile) addStmtOpen(seg []Token, first, open bool, d Dialect) {
 			st.Kind = kMacroCall
 			st.Op = r0.Text[1:]
 		}
-	case r0.Kind == tIdent && isMnemonic(r0.Text):
+	case r0.Kind == tIdent && isMnemonicCPU(r0.Text, f.cmos):
 		st.Kind = kInstr
 		st.Op = lowerASCII(r0.Text)
 		st.Args = rest[1:]
@@ -261,6 +264,37 @@ func (f *srcFile) addStmtOpen(seg []Token, first, open bool, d Dialect) {
 		f.errAt(r0.Line, int32(r0.Col), "syntax error: unexpected "+tokenText(r0))
 	}
 	f.stmts = append(f.stmts, st)
+}
+
+// mnemonicAsName reports whether the mnemonic that starts seg in column 0 is
+// a symbol name after all: it is assigned to ("top = $10"), or it stands alone
+// and cannot be an instruction because it has no operand-less form ("top:").
+func mnemonicAsName(seg []Token, d Dialect) bool {
+	if len(seg) > 1 && seg[1].Kind == tOp && isAssignOp(seg[1].Text, d) {
+		return true
+	}
+	if len(seg) > 2 {
+		// "top: lda #1" (tass), "top !byte 1", "top lda #1": a label, then a
+		// statement. "lda top+1" is an instruction with a symbol operand.
+		n := &seg[1]
+		if d == Tass64 && n.is(":") && n.Flags&fSpace == 0 {
+			return true
+		}
+		if n.Kind != tIdent {
+			return false
+		}
+		if len(n.Text) > 1 && (d == ACME && n.Text[0] == '!' || d == Tass64 && n.Text[0] == '.' && isDirectiveName(n.Text)) {
+			return true
+		}
+		o := &seg[2]
+		return isMnemonicCPU(n.Text, false) && (o.Kind != tOp || o.is("#") || o.is("("))
+	}
+	// tass allows a colon after a label
+	if len(seg) == 2 && !(d == Tass64 && seg[1].is(":")) {
+		return false
+	}
+	m := mnTable[lowerASCII(seg[0].Text)]
+	return m != nil && m.modes[m6502.Implied] < 0 && m.modes[m6502.Accumulator] < 0
 }
 
 func isAssignOp(op string, d Dialect) bool {

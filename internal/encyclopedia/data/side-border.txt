@@ -1,0 +1,155 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: side-border
+order: 36
+title.en: Opening the side borders
+title.pl: Otwieranie bocznych ramek
+summary.en: Switching to 38 columns at one exact cycle of the line makes the VIC-II miss the start of the right border. Done on every line of a band in the open lower border, from a stable raster, the side borders disappear.
+summary.pl: Przełączenie na 38 kolumn w jednym dokładnym cyklu linii sprawia, że VIC-II przegapia początek prawej ramki. Zrobione w każdej linii pasa w otwartej dolnej ramce, ze stabilnego rastra, usuwa boczne ramki.
+tags: raster, irq, vic-ii, border, timing, demo effects
+machine: c64
+addresses: $d011, $d012, $d016, $d019-$d01a, $3fff, $0314-$0315
+mnemonics: sta, stx, nop
+related: open-border, stable-raster
+
+== idea.en
+The side borders work like the upper and lower one ([[open-border]]): a flip-flop that the VIC-II sets when the beam reaches the right edge of the text area and clears at the left edge. The right edge depends on bit 3 of `$d016`: X = 344 with 40 columns, X = 335 with 38. A program that is still in 40 columns at X = 335 and already in 38 columns at X = 344 makes the VIC-II miss both, and the border stays off; the next line's left edge finds it off too. Back to 40 columns before X = 335 of the next line, and the same write opens that line.
+
+The window between the two compares is 9 pixels, a little more than one CPU cycle, on every line. That needs [[stable-raster]] and a loop of exactly 63 cycles a line, and it is done where no bad line takes cycles away: in the lower border opened as in [[open-border]], which also has to be open, or the vertical border keeps the side borders closed anyway.
+
+== idea.pl
+Boczne ramki działają jak górna i dolna ([[open-border]]): przerzutnik, który VIC-II ustawia, gdy promień dochodzi do prawej krawędzi pola tekstu, i zeruje na lewej krawędzi. Prawa krawędź zależy od bitu 3 `$d016`: X = 344 przy 40 kolumnach, X = 335 przy 38. Program, który przy X = 335 jest jeszcze w 40 kolumnach, a przy X = 344 już w 38, sprawia, że VIC-II przegapia oba porównania i ramka zostaje wyłączona; lewa krawędź następnej linii też zastaje ją wyłączoną. Powrót do 40 kolumn przed X = 335 następnej linii i ten sam zapis otwiera tę linię.
+
+Okno między oboma porównaniami ma 9 pikseli, trochę więcej niż jeden cykl procesora, w każdej linii. To wymaga [[stable-raster]] i pętli trwającej dokładnie 63 cykle na linię, a robi się to tam, gdzie żadna bad line nie zabiera cykli: w dolnej ramce otwartej jak w [[open-border]], która też musi być otwarta, bo inaczej ramka pionowa i tak trzyma boczne ramki zamknięte.
+
+== steps.en
+### 1. A band without side borders
+The first interrupt at line 249 opens the lower border and sets up the double interrupt of [[stable-raster]] at line 251. From the stable point the loop runs 40 times, one line each: `STA $d016` with 38 columns lands in the window, `STX $d016` with 40 columns follows at once, and 25 NOPs fill the line to 63 cycles. The background colour now fills the whole width of 40 lines; below and above the band the side borders are closed.
+
+@code 01
+
+@shot 01
+
+The NOPs in the `; [wait]` block before the loop put the first write on the right cycle. They were found in VICE by building the step with 15 to 31 cycles there and reading the screen: 20 and 21 cycles open the border (the first `STA` writes on cycle 55 or 56 of the line), 19 and 22 write one cycle too early or too late. The step uses 20. The smoke test reads the screen too: the side borders must be open in the band and closed above it.
+
+== steps.pl
+### 1. Pas bez bocznych ramek
+Pierwsze przerwanie w linii 249 otwiera dolną ramkę i ustawia podwójne przerwanie z [[stable-raster]] w linii 251. Od stabilnego punktu pętla wykonuje się 40 razy, po jednej linii: `STA $d016` z 38 kolumnami trafia w okno, zaraz po nim `STX $d016` z 40 kolumnami, a 25 NOP-ów dopełnia linię do 63 cykli. Kolor tła wypełnia teraz całą szerokość 40 linii; nad pasem i pod nim boczne ramki są zamknięte.
+
+@code 01
+
+@shot 01
+
+NOP-y w bloku `; [wait]` przed pętlą ustawiają pierwszy zapis w odpowiednim cyklu. Znaleziono je w VICE, budując krok z 15 do 31 cyklami w tym miejscu i czytając ekran: 20 i 21 cykli otwiera ramkę (pierwszy `STA` zapisuje w cyklu 55 albo 56 linii), 19 i 22 zapisują o cykl za wcześnie albo za późno. Krok używa 20. Test dymny też czyta ekran: boczne ramki muszą być otwarte w pasie i zamknięte nad nim.
+
+== pitfalls.en
+- In the text area every eighth line is a bad line with 23 cycles for the CPU: a loop there needs a different pass for those lines, or FLD tricks that keep bad lines away.
+- Each sprite on a line takes 2 cycles plus a few around them, at the end of the line where the write has to happen; sprites in the band change the timing of every line they cover.
+- The window is about one cycle wide: an interrupt or a page-crossing branch inside the loop moves the write out of it and the border closes from that line down.
+- NTSC lines have 65 cycles; the loop and the wait are different there.
+
+== pitfalls.pl
+- W polu tekstu co ósma linia to bad line z 23 cyklami dla procesora: pętla tam potrzebuje innego obiegu dla tych linii albo sztuczek FLD, które odsuwają bad lines.
+- Każdy sprite w linii zabiera 2 cykle i kilka wokół nich, na końcu linii, gdzie musi nastąpić zapis; sprite'y w pasie zmieniają czas każdej linii, którą zajmują.
+- Okno ma mniej więcej jeden cykl: przerwanie albo skok przez granicę strony w pętli wypycha zapis poza nie i ramka zamyka się od tej linii w dół.
+- Linie NTSC mają 65 cykli; pętla i czekanie są tam inne.
+
+== refs
+- C. Bauer, The MOS 6567/6569 video controller (VIC-II) and its application in the Commodore 64: border flip-flops and the compare values for CSEL
+- MOS 6567/6569 VIC-II data sheet: CSEL (38/40 columns) in $D016
+
+=== steps/01/src/main.asm
+; Side border, step 01: a band without side borders
+;
+; 40 lines in the opened lower border without side borders. Reset the
+; machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+savesp  = $fb
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544           ; clear the screen
+        sei
+        lda #$7f
+        sta $dc0d           ; no CIA interrupts
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        lda #0
+        sta $3fff           ; the idle byte: nothing drawn in the open borders
+        lda #$1b            ; 25 rows, screen on, interrupt lines below 256
+        sta $d011
+        lda #249
+        sta $d012
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+        jmp *
+
+; Line 249: open the lower border, then the double interrupt.
+irq1    lda #$13            ; 24 rows: line 251 does not start the border
+        sta $d011
+        lda #<irq2
+        sta $0314
+        lda #>irq2
+        sta $0315
+        lda #251
+        sta $d012
+        lda #1
+        sta $d019
+        tsx
+        stx savesp
+        cli
+!for i, 1, 34 {
+        nop
+}
+
+; Line 251, late by 0 or 1 cycle; the compare of $d012 removes that.
+irq2    ldx savesp
+        txs
+!for i, 1, 14 {
+        nop
+}
+        lda $d012
+        cmp $d012
+        beq stable
+stable  lda #$1b            ; 25 rows again, for the next frame
+        sta $d011
+        ldx #$c8            ; 40 columns
+        lda #$c0            ; 38 columns
+        ldy #40             ; lines
+; [wait]
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+; [/wait]
+side    sta $d016           ; 38 columns between X = 335 and 344 ...
+        stx $d016           ; ... and 40 again for the next line
+!for i, 1, 25 {
+        nop
+}
+        dey                 ; 2
+        bne side            ; 3: 63 cycles a line
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        lda #249
+        sta $d012
+        lda #1
+        sta $d019
+        jmp $ea81

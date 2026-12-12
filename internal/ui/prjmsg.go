@@ -79,6 +79,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_assembler_lang", args), true
 	case "prj_dialect":
 		return s.tr.TF("prj_dialect", args), true
+	case "prj_dialect_pascal":
+		return s.tr.TF("prj_dialect_pascal", args), true
 	case "prj_dialect_lang":
 		return s.tr.T("prj_dialect_lang"), true
 	case "prj_basic_start":
@@ -117,6 +119,14 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.T("prj_output_disk"), true
 	case "prj_output_cart":
 		return s.tr.T("prj_output_cart"), true
+	case "prj_output_forth":
+		return s.tr.T("prj_output_forth"), true
+	case "prj_output_comal":
+		return s.tr.T("prj_output_comal"), true
+	case "prj_output_pascal":
+		return s.tr.T("prj_output_pascal"), true
+	case "prj_start":
+		return s.tr.T("prj_start"), true
 	case "prj_output_ext":
 		return s.tr.T("prj_output_ext"), true
 	case "prj_output_overwrites":
@@ -175,6 +185,32 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.T("disk_dir_full"), true
 	case "disk_duplicate":
 		return s.tr.TF("disk_duplicate", args), true
+	case "prj_tape_fields":
+		return s.tr.T("prj_tape_fields"), true
+	case "prj_tape_ntsc":
+		return s.tr.T("prj_tape_ntsc"), true
+	case "prj_tap_name":
+		return s.tr.T("prj_tap_name"), true
+	case "prj_tape_empty":
+		return s.tr.T("prj_tape_empty"), true
+	case "disk_tape_name_long":
+		return s.tr.T("disk_tape_name_long"), true
+	case "disk_tape_no_data":
+		return s.tr.T("disk_tape_no_data"), true
+	case "disk_tape_not_prg":
+		return s.tr.T("disk_tape_not_prg"), true
+	case "disk_tape_too_large":
+		return s.tr.T("disk_tape_too_large"), true
+	case "disk_tape_full":
+		return s.tr.T("disk_tape_full"), true
+	case "disk_tape_big":
+		return s.tr.T("disk_tape_big"), true
+	case "disk_tape_prg_only":
+		return s.tr.T("disk_tape_prg_only"), true
+	case "prj_tape_many":
+		return s.tr.TF("prj_tape_many", args), true
+	case "prj_tape_type":
+		return s.tr.TF("prj_tape_type", args), true
 	case "disk_other":
 		return s.tr.TF("disk_other", args), true
 	case "bld_no_target":
@@ -327,6 +363,7 @@ var prjKeys = []string{
 	"prj_assembler",
 	"prj_assembler_lang",
 	"prj_dialect",
+	"prj_dialect_pascal",
 	"prj_dialect_lang",
 	"prj_basic_start",
 	"prj_basic_start_lang",
@@ -346,6 +383,10 @@ var prjKeys = []string{
 	"prj_source_dup",
 	"prj_output_disk",
 	"prj_output_cart",
+	"prj_output_forth",
+	"prj_output_comal",
+	"prj_output_pascal",
+	"prj_start",
 	"prj_output_ext",
 	"prj_output_overwrites",
 	"prj_output_same",
@@ -407,6 +448,19 @@ var prjKeys = []string{
 	"disk_dir_full",
 	"disk_duplicate",
 	"disk_other",
+	"prj_tape_fields",
+	"prj_tape_ntsc",
+	"prj_tap_name",
+	"prj_tape_empty",
+	"disk_tape_name_long",
+	"disk_tape_no_data",
+	"disk_tape_not_prg",
+	"disk_tape_too_large",
+	"disk_tape_full",
+	"disk_tape_big",
+	"disk_tape_prg_only",
+	"prj_tape_many",
+	"prj_tape_type",
 	"bld_no_target",
 	"bld_profile",
 	"bld_machine",

@@ -1,0 +1,3501 @@
+# MEGA65: the I/O area $D000-$DFFF in MEGA65 I/O mode (layer io). The
+# VIC-II, SID and CIA entries are the C64's (internal/memdoc/data/c64), the
+# SIDs repeated at $D420, $D440 and $D460; the VIC-III/VIC-IV, DMAgic and
+# math entries follow the MEGA65 Book (github.com/MEGA65/mega65-user-guide:
+# the VIC-IV, DMAgic and 45GS02 appendices) and internal/mega65. The other
+# areas are documented as areas, with a pointer to the book.
+
+@ io D000 SP0X reg:rw
+en X position of sprite 0, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
+pl Pozycja X duszka 0, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+b 7-0 X
+en X position, low 8 bits.
+pl Pozycja X, młodsze 8 bitów.
+
+@ io D001 SP0Y reg:rw
+en Y position of sprite 0. Y=50 is the top line of the 25-row screen.
+pl Pozycja Y duszka 0. Y=50 to górny wiersz ekranu 25-wierszowego.
+b 7-0 Y
+en Y position (0-255).
+pl Pozycja Y (0-255).
+
+@ io D002 SP1X reg:rw
+en X position of sprite 1, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
+pl Pozycja X duszka 1, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+b 7-0 X
+en X position, low 8 bits.
+pl Pozycja X, młodsze 8 bitów.
+
+@ io D003 SP1Y reg:rw
+en Y position of sprite 1. Y=50 is the top line of the 25-row screen.
+pl Pozycja Y duszka 1. Y=50 to górny wiersz ekranu 25-wierszowego.
+b 7-0 Y
+en Y position (0-255).
+pl Pozycja Y (0-255).
+
+@ io D004 SP2X reg:rw
+en X position of sprite 2, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
+pl Pozycja X duszka 2, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+b 7-0 X
+en X position, low 8 bits.
+pl Pozycja X, młodsze 8 bitów.
+
+@ io D005 SP2Y reg:rw
+en Y position of sprite 2. Y=50 is the top line of the 25-row screen.
+pl Pozycja Y duszka 2. Y=50 to górny wiersz ekranu 25-wierszowego.
+b 7-0 Y
+en Y position (0-255).
+pl Pozycja Y (0-255).
+
+@ io D006 SP3X reg:rw
+en X position of sprite 3, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
+pl Pozycja X duszka 3, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+b 7-0 X
+en X position, low 8 bits.
+pl Pozycja X, młodsze 8 bitów.
+
+@ io D007 SP3Y reg:rw
+en Y position of sprite 3. Y=50 is the top line of the 25-row screen.
+pl Pozycja Y duszka 3. Y=50 to górny wiersz ekranu 25-wierszowego.
+b 7-0 Y
+en Y position (0-255).
+pl Pozycja Y (0-255).
+
+@ io D008 SP4X reg:rw
+en X position of sprite 4, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
+pl Pozycja X duszka 4, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+b 7-0 X
+en X position, low 8 bits.
+pl Pozycja X, młodsze 8 bitów.
+
+@ io D009 SP4Y reg:rw
+en Y position of sprite 4. Y=50 is the top line of the 25-row screen.
+pl Pozycja Y duszka 4. Y=50 to górny wiersz ekranu 25-wierszowego.
+b 7-0 Y
+en Y position (0-255).
+pl Pozycja Y (0-255).
+
+@ io D00A SP5X reg:rw
+en X position of sprite 5, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
+pl Pozycja X duszka 5, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+b 7-0 X
+en X position, low 8 bits.
+pl Pozycja X, młodsze 8 bitów.
+
+@ io D00B SP5Y reg:rw
+en Y position of sprite 5. Y=50 is the top line of the 25-row screen.
+pl Pozycja Y duszka 5. Y=50 to górny wiersz ekranu 25-wierszowego.
+b 7-0 Y
+en Y position (0-255).
+pl Pozycja Y (0-255).
+
+@ io D00C SP6X reg:rw
+en X position of sprite 6, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
+pl Pozycja X duszka 6, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+b 7-0 X
+en X position, low 8 bits.
+pl Pozycja X, młodsze 8 bitów.
+
+@ io D00D SP6Y reg:rw
+en Y position of sprite 6. Y=50 is the top line of the 25-row screen.
+pl Pozycja Y duszka 6. Y=50 to górny wiersz ekranu 25-wierszowego.
+b 7-0 Y
+en Y position (0-255).
+pl Pozycja Y (0-255).
+
+@ io D00E SP7X reg:rw
+en X position of sprite 7, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
+pl Pozycja X duszka 7, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+b 7-0 X
+en X position, low 8 bits.
+pl Pozycja X, młodsze 8 bitów.
+
+@ io D00F SP7Y reg:rw
+en Y position of sprite 7. Y=50 is the top line of the 25-row screen.
+pl Pozycja Y duszka 7. Y=50 to górny wiersz ekranu 25-wierszowego.
+b 7-0 Y
+en Y position (0-255).
+pl Pozycja Y (0-255).
+
+@ io D010 MSIGX reg:rw
+en The ninth bit of the X position of every sprite: bit n belongs to sprite n. Sprite X is a 9-bit value, 0-511.
+pl Dziewiąty bit pozycji X każdego duszka: bit n należy do duszka n. Pozycja X duszka to wartość 9-bitowa, 0-511.
+b 7 MSB7
+en Bit 8 of the X position of sprite 7: 1 adds 256.
+pl Bit 8 pozycji X duszka 7: 1 dodaje 256.
+b 6 MSB6
+en Bit 8 of the X position of sprite 6: 1 adds 256.
+pl Bit 8 pozycji X duszka 6: 1 dodaje 256.
+b 5 MSB5
+en Bit 8 of the X position of sprite 5: 1 adds 256.
+pl Bit 8 pozycji X duszka 5: 1 dodaje 256.
+b 4 MSB4
+en Bit 8 of the X position of sprite 4: 1 adds 256.
+pl Bit 8 pozycji X duszka 4: 1 dodaje 256.
+b 3 MSB3
+en Bit 8 of the X position of sprite 3: 1 adds 256.
+pl Bit 8 pozycji X duszka 3: 1 dodaje 256.
+b 2 MSB2
+en Bit 8 of the X position of sprite 2: 1 adds 256.
+pl Bit 8 pozycji X duszka 2: 1 dodaje 256.
+b 1 MSB1
+en Bit 8 of the X position of sprite 1: 1 adds 256.
+pl Bit 8 pozycji X duszka 1: 1 dodaje 256.
+b 0 MSB0
+en Bit 8 of the X position of sprite 0: 1 adds 256.
+pl Bit 8 pozycji X duszka 0: 1 dodaje 256.
+
+@ io D011 SCROLY reg:rw
+en Control register 1: vertical scroll, screen height, display enable, bitmap and extended colour modes, and bit 8 of the raster line.
+pl Rejestr sterujący 1: przewijanie pionowe, wysokość ekranu, włączenie obrazu, tryby bitmapy i rozszerzonego koloru oraz bit 8 linii rastra.
+b 7 RST8
+en Raster line bit 8. Read: bit 8 of the current raster line. Write: bit 8 of the line that triggers the raster interrupt.
+pl Bit 8 linii rastra. Odczyt: bit 8 bieżącej linii. Zapis: bit 8 linii wyzwalającej przerwanie rastrowe.
+b 6 ECM
+en Extended colour mode: 1 gives four background colours chosen by the top two bits of each character.
+pl Tryb rozszerzonego koloru: 1 daje cztery kolory tła wybierane dwoma najstarszymi bitami każdego znaku.
+b 5 BMM
+en Bitmap mode: 1 shows a bitmap, 0 shows text.
+pl Tryb bitmapy: 1 pokazuje bitmapę, 0 pokazuje tekst.
+b 4 DEN
+en Display enable: 0 blanks the screen to the border colour, which also speeds the CPU up because there are no badlines.
+pl Włączenie obrazu: 0 zasłania ekran kolorem ramki, co przyspiesza też procesor, bo nie ma badline'ów.
+b 3 RSEL
+en Screen height: 1 is 25 rows, 0 is 24 rows.
+pl Wysokość ekranu: 1 to 25 wierszy, 0 to 24 wiersze.
+b 2-0 YSCROLL
+en Vertical fine scroll, 0-7 raster lines. The normal position is 3.
+pl Drobne przewijanie pionowe, 0-7 linii rastra. Normalne położenie to 3.
+
+@ io D012 RASTER reg:rw
+en The raster line, bits 0-7. Read: the line the beam is on. Write: the line that triggers a raster interrupt, together with bit 7 of $D011.
+pl Linia rastra, bity 0-7. Odczyt: linia, na której jest promień. Zapis: linia wyzwalająca przerwanie rastrowe, razem z bitem 7 rejestru $D011.
+b 7-0 RASTER
+en Raster line, low 8 bits (lines 0-311 on PAL, 0-262 on NTSC).
+pl Linia rastra, młodsze 8 bitów (linie 0-311 w PAL, 0-262 w NTSC).
+
+@ io D013 LPENX reg:ro LPX
+en Light pen X position, in units of two pixels, latched when the light pen input goes low.
+pl Pozycja X pióra świetlnego w jednostkach po dwa piksele, zatrzaskiwana, gdy wejście pióra przechodzi w stan niski.
+b 7-0 LPX
+en X position divided by 2.
+pl Pozycja X podzielona przez 2.
+
+@ io D014 LPENY reg:ro LPY
+en Light pen Y position, latched when the light pen input goes low.
+pl Pozycja Y pióra świetlnego, zatrzaskiwana, gdy wejście pióra przechodzi w stan niski.
+b 7-0 LPY
+en Y position.
+pl Pozycja Y.
+
+@ io D015 SPENA reg:rw
+en Sprite enable: bit n turns sprite n on.
+pl Włączenie duszków: bit n włącza duszka n.
+b 7 SPR7
+en 1 shows sprite 7.
+pl 1 pokazuje duszka 7.
+b 6 SPR6
+en 1 shows sprite 6.
+pl 1 pokazuje duszka 6.
+b 5 SPR5
+en 1 shows sprite 5.
+pl 1 pokazuje duszka 5.
+b 4 SPR4
+en 1 shows sprite 4.
+pl 1 pokazuje duszka 4.
+b 3 SPR3
+en 1 shows sprite 3.
+pl 1 pokazuje duszka 3.
+b 2 SPR2
+en 1 shows sprite 2.
+pl 1 pokazuje duszka 2.
+b 1 SPR1
+en 1 shows sprite 1.
+pl 1 pokazuje duszka 1.
+b 0 SPR0
+en 1 shows sprite 0.
+pl 1 pokazuje duszka 0.
+
+@ io D016 SCROLX reg:rw
+en Control register 2: horizontal scroll, screen width and multicolour mode.
+pl Rejestr sterujący 2: przewijanie poziome, szerokość ekranu i tryb wielokolorowy.
+b 7-6 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+b 5 RES
+en Reset bit of the 6567; it has no effect on the picture.
+pl Bit resetu układu 6567; nie wpływa na obraz.
+b 4 MCM
+en Multicolour mode: 1 uses two bits per pixel (8 by 8 cells with four colours).
+pl Tryb wielokolorowy: 1 używa dwóch bitów na piksel (komórki 8 na 8 z czterema kolorami).
+b 3 CSEL
+en Screen width: 1 is 40 columns, 0 is 38 columns.
+pl Szerokość ekranu: 1 to 40 kolumn, 0 to 38 kolumn.
+b 2-0 XSCROLL
+en Horizontal fine scroll, 0-7 pixels.
+pl Drobne przewijanie poziome, 0-7 pikseli.
+
+@ io D017 YXPAND reg:rw
+en Sprite double height: bit n doubles the height of sprite n.
+pl Podwójna wysokość duszków: bit n podwaja wysokość duszka n.
+b 7 YEXP7
+en 1 doubles the height of sprite 7.
+pl 1 podwaja wysokość duszka 7.
+b 6 YEXP6
+en 1 doubles the height of sprite 6.
+pl 1 podwaja wysokość duszka 6.
+b 5 YEXP5
+en 1 doubles the height of sprite 5.
+pl 1 podwaja wysokość duszka 5.
+b 4 YEXP4
+en 1 doubles the height of sprite 4.
+pl 1 podwaja wysokość duszka 4.
+b 3 YEXP3
+en 1 doubles the height of sprite 3.
+pl 1 podwaja wysokość duszka 3.
+b 2 YEXP2
+en 1 doubles the height of sprite 2.
+pl 1 podwaja wysokość duszka 2.
+b 1 YEXP1
+en 1 doubles the height of sprite 1.
+pl 1 podwaja wysokość duszka 1.
+b 0 YEXP0
+en 1 doubles the height of sprite 0.
+pl 1 podwaja wysokość duszka 0.
+
+@ io D018 VMCSB reg:rw
+en Memory pointers: where the screen matrix and the character set (or bitmap) are, inside the 16 KB VIC-II bank chosen in $DD00.
+pl Wskaźniki pamięci: gdzie leży macierz ekranu i zestaw znaków (lub bitmapa) wewnątrz 16-kilobajtowego banku VIC-II wybranego w $DD00.
+b 7-4 VM
+en Screen matrix at this value times $0400 inside the bank. 1 gives $0400 in bank 0.
+pl Macierz ekranu pod tą wartością razy $0400 w banku. 1 daje $0400 w banku 0.
+b 3-1 CB
+en Character set at this value times $0800 inside the bank (2 gives $1000, the character ROM in banks 0 and 2). In bitmap mode only bit 3 counts: the bitmap is at $0000 or $2000.
+pl Zestaw znaków pod tą wartością razy $0800 w banku (2 daje $1000, czyli ROM znaków w bankach 0 i 2). W trybie bitmapy liczy się tylko bit 3: bitmapa leży pod $0000 lub $2000.
+b 0 -
+en Not used; reads as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D019 VICIRQ reg:rw
+en Interrupt status. A bit is set when its event happened. Write a 1 to a bit to clear it; a write of 0 changes nothing.
+pl Stan przerwań. Bit jest ustawiany, gdy zdarzenie wystąpiło. Zapis 1 czyści bit; zapis 0 niczego nie zmienia.
+b 7 IRQ
+en At least one enabled source is active: the VIC-II holds the IRQ line low. Read only.
+pl Co najmniej jedno włączone źródło jest aktywne: VIC-II trzyma linię IRQ w stanie niskim. Tylko do odczytu.
+b 6-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+b 3 ILP
+en Light pen input went low.
+pl Wejście pióra świetlnego przeszło w stan niski.
+b 2 IMMC
+en A sprite collided with another sprite (see $D01E).
+pl Duszek zderzył się z innym duszkiem (patrz $D01E).
+b 1 IMBC
+en A sprite collided with background graphics (see $D01F).
+pl Duszek zderzył się z grafiką tła (patrz $D01F).
+b 0 IRST
+en The raster reached the line set in $D012 and $D011.
+pl Raster dotarł do linii ustawionej w $D012 i $D011.
+
+@ io D01A IRQMSK reg:rw
+en Interrupt enable: a 1 lets the matching source of $D019 pull the IRQ line low.
+pl Włączenie przerwań: 1 pozwala odpowiedniemu źródłu z $D019 ściągnąć linię IRQ w dół.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+b 3 ELP
+en Enable the light pen interrupt.
+pl Włącza przerwanie pióra świetlnego.
+b 2 EMMC
+en Enable the sprite-sprite collision interrupt.
+pl Włącza przerwanie kolizji duszek-duszek.
+b 1 EMBC
+en Enable the sprite-background collision interrupt.
+pl Włącza przerwanie kolizji duszek-tło.
+b 0 ERST
+en Enable the raster interrupt.
+pl Włącza przerwanie rastrowe.
+
+@ io D01B SPBGPR reg:rw
+en Sprite priority: bit n puts sprite n behind the foreground pixels of text and bitmap graphics.
+pl Priorytet duszków: bit n umieszcza duszka n za pikselami pierwszego planu tekstu i bitmapy.
+b 7 BEHIND7
+en 1 puts sprite 7 behind the foreground.
+pl 1 umieszcza duszka 7 za pierwszym planem.
+b 6 BEHIND6
+en 1 puts sprite 6 behind the foreground.
+pl 1 umieszcza duszka 6 za pierwszym planem.
+b 5 BEHIND5
+en 1 puts sprite 5 behind the foreground.
+pl 1 umieszcza duszka 5 za pierwszym planem.
+b 4 BEHIND4
+en 1 puts sprite 4 behind the foreground.
+pl 1 umieszcza duszka 4 za pierwszym planem.
+b 3 BEHIND3
+en 1 puts sprite 3 behind the foreground.
+pl 1 umieszcza duszka 3 za pierwszym planem.
+b 2 BEHIND2
+en 1 puts sprite 2 behind the foreground.
+pl 1 umieszcza duszka 2 za pierwszym planem.
+b 1 BEHIND1
+en 1 puts sprite 1 behind the foreground.
+pl 1 umieszcza duszka 1 za pierwszym planem.
+b 0 BEHIND0
+en 1 puts sprite 0 behind the foreground.
+pl 1 umieszcza duszka 0 za pierwszym planem.
+
+@ io D01C SPMC reg:rw
+en Sprite multicolour: bit n selects multicolour mode for sprite n.
+pl Wielokolorowość duszków: bit n wybiera tryb wielokolorowy dla duszka n.
+b 7 MC7
+en 1 makes sprite 7 multicolour (two bits per pixel, half the horizontal resolution).
+pl 1 czyni duszka 7 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+b 6 MC6
+en 1 makes sprite 6 multicolour (two bits per pixel, half the horizontal resolution).
+pl 1 czyni duszka 6 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+b 5 MC5
+en 1 makes sprite 5 multicolour (two bits per pixel, half the horizontal resolution).
+pl 1 czyni duszka 5 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+b 4 MC4
+en 1 makes sprite 4 multicolour (two bits per pixel, half the horizontal resolution).
+pl 1 czyni duszka 4 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+b 3 MC3
+en 1 makes sprite 3 multicolour (two bits per pixel, half the horizontal resolution).
+pl 1 czyni duszka 3 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+b 2 MC2
+en 1 makes sprite 2 multicolour (two bits per pixel, half the horizontal resolution).
+pl 1 czyni duszka 2 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+b 1 MC1
+en 1 makes sprite 1 multicolour (two bits per pixel, half the horizontal resolution).
+pl 1 czyni duszka 1 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+b 0 MC0
+en 1 makes sprite 0 multicolour (two bits per pixel, half the horizontal resolution).
+pl 1 czyni duszka 0 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+
+@ io D01D XXPAND reg:rw
+en Sprite double width: bit n doubles the width of sprite n.
+pl Podwójna szerokość duszków: bit n podwaja szerokość duszka n.
+b 7 XEXP7
+en 1 doubles the width of sprite 7.
+pl 1 podwaja szerokość duszka 7.
+b 6 XEXP6
+en 1 doubles the width of sprite 6.
+pl 1 podwaja szerokość duszka 6.
+b 5 XEXP5
+en 1 doubles the width of sprite 5.
+pl 1 podwaja szerokość duszka 5.
+b 4 XEXP4
+en 1 doubles the width of sprite 4.
+pl 1 podwaja szerokość duszka 4.
+b 3 XEXP3
+en 1 doubles the width of sprite 3.
+pl 1 podwaja szerokość duszka 3.
+b 2 XEXP2
+en 1 doubles the width of sprite 2.
+pl 1 podwaja szerokość duszka 2.
+b 1 XEXP1
+en 1 doubles the width of sprite 1.
+pl 1 podwaja szerokość duszka 1.
+b 0 XEXP0
+en 1 doubles the width of sprite 0.
+pl 1 podwaja szerokość duszka 0.
+
+@ io D01E SPSPCL reg:ro
+en Sprite-sprite collision: bit n is set when sprite n overlapped another sprite. Reading clears the register, so read it once and keep the value.
+pl Kolizja duszek-duszek: bit n jest ustawiany, gdy duszek n nakrył inny duszek. Odczyt zeruje rejestr, więc odczytaj go raz i zachowaj wartość.
+b 7 HIT7
+en Sprite 7 collided with another sprite.
+pl Duszek 7 zderzył się z innym duszkiem.
+b 6 HIT6
+en Sprite 6 collided with another sprite.
+pl Duszek 6 zderzył się z innym duszkiem.
+b 5 HIT5
+en Sprite 5 collided with another sprite.
+pl Duszek 5 zderzył się z innym duszkiem.
+b 4 HIT4
+en Sprite 4 collided with another sprite.
+pl Duszek 4 zderzył się z innym duszkiem.
+b 3 HIT3
+en Sprite 3 collided with another sprite.
+pl Duszek 3 zderzył się z innym duszkiem.
+b 2 HIT2
+en Sprite 2 collided with another sprite.
+pl Duszek 2 zderzył się z innym duszkiem.
+b 1 HIT1
+en Sprite 1 collided with another sprite.
+pl Duszek 1 zderzył się z innym duszkiem.
+b 0 HIT0
+en Sprite 0 collided with another sprite.
+pl Duszek 0 zderzył się z innym duszkiem.
+
+@ io D01F SPBGCL reg:ro
+en Sprite-background collision: bit n is set when sprite n overlapped foreground graphics. Reading clears the register.
+pl Kolizja duszek-tło: bit n jest ustawiany, gdy duszek n nakrył grafikę pierwszego planu. Odczyt zeruje rejestr.
+b 7 HIT7
+en Sprite 7 collided with the background.
+pl Duszek 7 zderzył się z tłem.
+b 6 HIT6
+en Sprite 6 collided with the background.
+pl Duszek 6 zderzył się z tłem.
+b 5 HIT5
+en Sprite 5 collided with the background.
+pl Duszek 5 zderzył się z tłem.
+b 4 HIT4
+en Sprite 4 collided with the background.
+pl Duszek 4 zderzył się z tłem.
+b 3 HIT3
+en Sprite 3 collided with the background.
+pl Duszek 3 zderzył się z tłem.
+b 2 HIT2
+en Sprite 2 collided with the background.
+pl Duszek 2 zderzył się z tłem.
+b 1 HIT1
+en Sprite 1 collided with the background.
+pl Duszek 1 zderzył się z tłem.
+b 0 HIT0
+en Sprite 0 collided with the background.
+pl Duszek 0 zderzył się z tłem.
+
+@ io D020 EXTCOL reg:rw
+en Border colour.
+pl Kolor ramki.
+b 3-0 COLOR
+en Border colour, 0-15 (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 light red, 11 dark grey, 12 grey, 13 light green, 14 light blue, 15 light grey).
+pl Kolor ramki, 0-15 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty, 8 pomarańczowy, 9 brązowy, 10 jasnoczerwony, 11 ciemnoszary, 12 szary, 13 jasnozielony, 14 jasnoniebieski, 15 jasnoszary).
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D021 BGCOL0 reg:rw
+en Background colour 0: the background of all text and bitmap modes.
+pl Kolor tła 0: tło wszystkich trybów tekstowych i bitmapowych.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D022 BGCOL1 reg:rw
+en Background colour 1: used by extended colour text and as multicolour text colour %01.
+pl Kolor tła 1: używany w tekście rozszerzonego koloru i jako kolor %01 tekstu wielokolorowego.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D023 BGCOL2 reg:rw
+en Background colour 2: used by extended colour text and as multicolour text colour %10.
+pl Kolor tła 2: używany w tekście rozszerzonego koloru i jako kolor %10 tekstu wielokolorowego.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D024 BGCOL3 reg:rw
+en Background colour 3: used by extended colour text only.
+pl Kolor tła 3: używany tylko w tekście rozszerzonego koloru.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D025 SPMC0 reg:rw
+en Sprite multicolour 0: the colour shared by all multicolour sprites for the bit pair %01.
+pl Kolor wielokolorowy duszków 0: wspólny dla wszystkich duszków wielokolorowych dla pary bitów %01.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D026 SPMC1 reg:rw
+en Sprite multicolour 1: the colour shared by all multicolour sprites for the bit pair %11.
+pl Kolor wielokolorowy duszków 1: wspólny dla wszystkich duszków wielokolorowych dla pary bitów %11.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D027 SP0COL reg:rw
+en Colour of sprite 0.
+pl Kolor duszka 0.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D028 SP1COL reg:rw
+en Colour of sprite 1.
+pl Kolor duszka 1.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D029 SP2COL reg:rw
+en Colour of sprite 2.
+pl Kolor duszka 2.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D02A SP3COL reg:rw
+en Colour of sprite 3.
+pl Kolor duszka 3.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D02B SP4COL reg:rw
+en Colour of sprite 4.
+pl Kolor duszka 4.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D02C SP5COL reg:rw
+en Colour of sprite 5.
+pl Kolor duszka 5.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D02D SP6COL reg:rw
+en Colour of sprite 6.
+pl Kolor duszka 6.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D02E SP7COL reg:rw
+en Colour of sprite 7.
+pl Kolor duszka 7.
+b 3-0 COLOR
+en Colour 0-15.
+pl Kolor 0-15.
+b 7-4 -
+en Not used; read as 1.
+pl Nieużywane; odczyt daje 1.
+
+@ io D02F KEY reg:wo
+en Knock register: write $A5, $96 for the VIC-III I/O mode, $47, $53 for the MEGA65 (VIC-IV) I/O mode; any other value returns to the VIC-II I/O mode.
+pl Rejestr „pukania”: zapis $A5, $96 włącza tryb we/wy VIC-III, $47, $53 tryb we/wy MEGA65 (VIC-IV); inna wartość wraca do trybu we/wy VIC-II.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D030 VIC3_CTRLA reg:rw
+en VIC-III control A: colour RAM size and ROM banking.
+pl Sterowanie A VIC-III: rozmiar pamięci kolorów i bankowanie ROM-u.
+b 7 ROME
+en Map the C65 KERNAL ROM at $E000.
+pl Mapuje KERNAL C65 pod $E000.
+b 6 CROM9
+en Map the C65 character ROM at $9000.
+pl Mapuje ROM znaków C65 pod $9000.
+b 5 ROMC
+en Map the C65 ROM at $C000.
+pl Mapuje ROM C65 pod $C000.
+b 4 ROMA
+en Map the C65 BASIC ROM at $A000.
+pl Mapuje ROM BASIC-a C65 pod $A000.
+b 3 ROM8
+en Map the C65 ROM at $8000.
+pl Mapuje ROM C65 pod $8000.
+b 2 PAL
+en Colours 0-15 from the palette ROM (0) or the palette RAM (1).
+pl Kolory 0-15 z ROM-u palety (0) albo z RAM-u palety (1).
+b 1 EXTSYNC
+en External video sync.
+pl Zewnętrzna synchronizacja obrazu.
+b 0 CRAM2K
+en Show 2 KB of colour RAM at $D800-$DFFF (the CIAs are hidden).
+pl Pokazuje 2 KB pamięci kolorów pod $D800-$DFFF (CIA są wtedy ukryte).
+
+@ io D031 VIC3_CTRLB reg:rw
+en VIC-III control B: video modes and the 3.5 MHz CPU speed.
+pl Sterowanie B VIC-III: tryby obrazu i szybkość procesora 3,5 MHz.
+b 7 H640
+en 80 columns / 640 pixels across.
+pl 80 kolumn / 640 pikseli w poziomie.
+b 6 FAST
+en CPU at 3.5 MHz (C65 speed); with VFAST in $D054 at 40.5 MHz.
+pl Procesor 3,5 MHz (szybkość C65); z VFAST w $D054 40,5 MHz.
+b 5 ATTR
+en VIC-III extended attributes (blink, reverse, bold, underline) and 8-bit colours.
+pl Rozszerzone atrybuty VIC-III (miganie, negatyw, pogrubienie, podkreślenie) i kolory 8-bitowe.
+b 4 BPM
+en Bitplane mode.
+pl Tryb płaszczyzn bitowych.
+b 3 V400
+en 400 lines (vertical double resolution).
+pl 400 linii (podwójna rozdzielczość pionowa).
+b 2 H1280
+en 1280 pixels across.
+pl 1280 pikseli w poziomie.
+b 1 MONO
+en Monochrome video output.
+pl Obraz monochromatyczny.
+b 0 INT
+en Interlace.
+pl Przeplot.
+
+@ io D032 VIC4_d032 reg:rw
+en VIC-III/VIC-IV register $D032: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D032: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D033 VIC4_d033 reg:rw
+en VIC-III/VIC-IV register $D033: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D033: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D034 VIC4_d034 reg:rw
+en VIC-III/VIC-IV register $D034: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D034: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D035 VIC4_d035 reg:rw
+en VIC-III/VIC-IV register $D035: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D035: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D036 VIC4_d036 reg:rw
+en VIC-III/VIC-IV register $D036: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D036: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D037 VIC4_d037 reg:rw
+en VIC-III/VIC-IV register $D037: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D037: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D038 VIC4_d038 reg:rw
+en VIC-III/VIC-IV register $D038: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D038: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D039 VIC4_d039 reg:rw
+en VIC-III/VIC-IV register $D039: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D039: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D03A VIC4_d03a reg:rw
+en VIC-III/VIC-IV register $D03A: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D03A: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D03B VIC4_d03b reg:rw
+en VIC-III/VIC-IV register $D03B: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D03B: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D03C VIC4_d03c reg:rw
+en VIC-III/VIC-IV register $D03C: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D03C: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D03D VIC4_d03d reg:rw
+en VIC-III/VIC-IV register $D03D: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D03D: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D03E VIC4_d03e reg:rw
+en VIC-III/VIC-IV register $D03E: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D03E: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D03F VIC4_d03f reg:rw
+en VIC-III/VIC-IV register $D03F: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D03F: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D040 VIC4_d040 reg:rw
+en VIC-III/VIC-IV register $D040: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D040: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D041 VIC4_d041 reg:rw
+en VIC-III/VIC-IV register $D041: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D041: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D042 VIC4_d042 reg:rw
+en VIC-III/VIC-IV register $D042: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D042: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D043 VIC4_d043 reg:rw
+en VIC-III/VIC-IV register $D043: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D043: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D044 VIC4_d044 reg:rw
+en VIC-III/VIC-IV register $D044: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D044: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D045 VIC4_d045 reg:rw
+en VIC-III/VIC-IV register $D045: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D045: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D046 VIC4_d046 reg:rw
+en VIC-III/VIC-IV register $D046: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D046: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D047 VIC4_d047 reg:rw
+en VIC-III/VIC-IV register $D047: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D047: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D048 VIC4_d048 reg:rw
+en VIC-III/VIC-IV register $D048: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D048: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D049 VIC4_d049 reg:rw
+en VIC-III/VIC-IV register $D049: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D049: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D04A VIC4_d04a reg:rw
+en VIC-III/VIC-IV register $D04A: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D04A: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D04B VIC4_d04b reg:rw
+en VIC-III/VIC-IV register $D04B: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D04B: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D04C VIC4_d04c reg:rw
+en VIC-III/VIC-IV register $D04C: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D04C: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D04D VIC4_d04d reg:rw
+en VIC-III/VIC-IV register $D04D: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D04D: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D04E VIC4_d04e reg:rw
+en VIC-III/VIC-IV register $D04E: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D04E: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D04F VIC4_d04f reg:rw
+en VIC-III/VIC-IV register $D04F: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D04F: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D050 VIC4_d050 reg:rw
+en VIC-III/VIC-IV register $D050: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D050: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D051 VIC4_d051 reg:rw
+en VIC-III/VIC-IV register $D051: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D051: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D052 VIC4_d052 reg:rw
+en VIC-III/VIC-IV register $D052: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D052: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D053 VIC4_d053 reg:rw
+en VIC-III/VIC-IV register $D053: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D053: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D054 VIC4_CTRLC reg:rw
+en VIC-IV control C: 16-bit characters, full colour, sprites, CPU speed.
+pl Sterowanie C VIC-IV: znaki 16-bitowe, pełny kolor, sprite'y, szybkość procesora.
+b 7 ALPHEN
+en Alpha compositor.
+pl Kompozytor alfa.
+b 6 VFAST
+en CPU at 40.5 MHz when FAST in $D031 is set.
+pl Procesor 40,5 MHz, gdy ustawiony jest FAST w $D031.
+b 5 PALEMU
+en PAL video emulation.
+pl Emulacja obrazu PAL.
+b 4 SPR640
+en Sprites in 640-pixel resolution.
+pl Sprite'y w rozdzielczości 640 pikseli.
+b 3 SMTH
+en Video smoothing.
+pl Wygładzanie obrazu.
+b 2 FCLRHI
+en Full colour (8 bits a pixel) for characters above 255.
+pl Pełny kolor (8 bitów na piksel) dla znaków powyżej 255.
+b 1 FCLRLO
+en Full colour for characters 0-255.
+pl Pełny kolor dla znaków 0-255.
+b 0 CHR16
+en 16-bit character numbers (super-extended attribute mode).
+pl 16-bitowe numery znaków (tryb super-rozszerzonych atrybutów).
+
+@ io D055 VIC4_d055 reg:rw
+en VIC-III/VIC-IV register $D055: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D055: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D056 VIC4_d056 reg:rw
+en VIC-III/VIC-IV register $D056: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D056: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D057 VIC4_d057 reg:rw
+en VIC-III/VIC-IV register $D057: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D057: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D058 LINESTEPLSB reg:rw
+en Bytes from the start of one character row to the next in screen and colour RAM, low byte.
+pl Liczba bajtów od początku jednego wiersza znaków do następnego w pamięci ekranu i kolorów, młodszy bajt.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D059 LINESTEPMSB reg:rw
+en Bytes from one character row to the next, high byte.
+pl Liczba bajtów od jednego wiersza znaków do następnego, starszy bajt.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D05A VIC4_d05a reg:rw
+en VIC-III/VIC-IV register $D05A: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D05A: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D05B VIC4_d05b reg:rw
+en VIC-III/VIC-IV register $D05B: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D05B: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D05C VIC4_d05c reg:rw
+en VIC-III/VIC-IV register $D05C: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D05C: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D05D VIC4_d05d reg:rw
+en VIC-III/VIC-IV register $D05D: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D05D: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D05E CHRCOUNT reg:rw
+en Characters displayed in a row, low 8 bits (bits 4-5 of $D063 are the high bits).
+pl Liczba znaków w wierszu, młodsze 8 bitów (bity 4-5 w $D063 to bity starsze).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D05F VIC4_d05f reg:rw
+en VIC-III/VIC-IV register $D05F: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D05F: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D060 SCRNPTRLSB reg:rw
+en Address of the screen RAM, bits 0-7.
+pl Adres pamięci ekranu, bity 0-7.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D061 SCRNPTRMSB reg:rw
+en Address of the screen RAM, bits 8-15.
+pl Adres pamięci ekranu, bity 8-15.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D062 SCRNPTRBNK reg:rw
+en Address of the screen RAM, bits 16-23.
+pl Adres pamięci ekranu, bity 16-23.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D063 SCRNPTRMB reg:rw
+en Address of the screen RAM, bits 24-27, and the high bits of CHRCOUNT.
+pl Adres pamięci ekranu, bity 24-27, i starsze bity CHRCOUNT.
+b 7-6 -
+en Other VIC-IV bits.
+pl Inne bity VIC-IV.
+b 5-4 CHRCOUNT
+en Characters a row, bits 8-9.
+pl Liczba znaków w wierszu, bity 8-9.
+b 3-0 SCRNPTR
+en Screen address, bits 24-27.
+pl Adres ekranu, bity 24-27.
+
+@ io D064 COLPTRLSB reg:rw
+en Offset of the screen's colours in the colour RAM, low byte.
+pl Przesunięcie kolorów ekranu w pamięci kolorów, młodszy bajt.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D065 COLPTRMSB reg:rw
+en Offset of the screen's colours in the colour RAM, high byte.
+pl Przesunięcie kolorów ekranu w pamięci kolorów, starszy bajt.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D066 VIC4_d066 reg:rw
+en VIC-III/VIC-IV register $D066: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D066: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D067 VIC4_d067 reg:rw
+en VIC-III/VIC-IV register $D067: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D067: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D068 CHARPTRLSB reg:rw
+en Address of the character set, bits 0-7.
+pl Adres zestawu znaków, bity 0-7.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D069 CHARPTRMSB reg:rw
+en Address of the character set, bits 8-15.
+pl Adres zestawu znaków, bity 8-15.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D06A CHARPTRBNK reg:rw
+en Address of the character set, bits 16-23.
+pl Adres zestawu znaków, bity 16-23.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D06B VIC4_d06b reg:rw
+en VIC-III/VIC-IV register $D06B: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D06B: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D06C VIC4_d06c reg:rw
+en VIC-III/VIC-IV register $D06C: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D06C: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D06D VIC4_d06d reg:rw
+en VIC-III/VIC-IV register $D06D: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D06D: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D06E VIC4_d06e reg:rw
+en VIC-III/VIC-IV register $D06E: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D06E: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D06F VIC4_d06f reg:rw
+en VIC-III/VIC-IV register $D06F: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D06F: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D070 PALSEL reg:rw
+en Palette banks: which of the four palettes is edited and which ones characters, sprites and bitplanes use.
+pl Banki palet: która z czterech palet jest edytowana i których używają znaki, sprite'y i płaszczyzny bitowe.
+b 7-6 MAPEDPAL
+en Palette bank shown at $D100-$D3FF for editing.
+pl Bank palety widoczny do edycji pod $D100-$D3FF.
+b 5-4 BTPALSEL
+en Palette bank of bitplanes and characters.
+pl Bank palety płaszczyzn bitowych i znaków.
+b 3-2 SPRPALSEL
+en Palette bank of sprites.
+pl Bank palety sprite'ów.
+b 1-0 ABTPALSEL
+en Palette bank of alternate (bold + reverse) characters.
+pl Bank palety znaków alternatywnych (pogrubienie + negatyw).
+
+@ io D071 VIC4_d071 reg:rw
+en VIC-III/VIC-IV register $D071: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D071: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D072 VIC4_d072 reg:rw
+en VIC-III/VIC-IV register $D072: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D072: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D073 VIC4_d073 reg:rw
+en VIC-III/VIC-IV register $D073: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D073: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D074 VIC4_d074 reg:rw
+en VIC-III/VIC-IV register $D074: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D074: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D075 VIC4_d075 reg:rw
+en VIC-III/VIC-IV register $D075: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D075: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D076 VIC4_d076 reg:rw
+en VIC-III/VIC-IV register $D076: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D076: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D077 VIC4_d077 reg:rw
+en VIC-III/VIC-IV register $D077: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D077: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D078 VIC4_d078 reg:rw
+en VIC-III/VIC-IV register $D078: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D078: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D079 VIC4_d079 reg:rw
+en VIC-III/VIC-IV register $D079: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D079: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D07A VIC4_d07a reg:rw
+en VIC-III/VIC-IV register $D07A: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D07A: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D07B VIC4_d07b reg:rw
+en VIC-III/VIC-IV register $D07B: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D07B: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D07C VIC4_d07c reg:rw
+en VIC-III/VIC-IV register $D07C: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D07C: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D07D VIC4_d07d reg:rw
+en VIC-III/VIC-IV register $D07D: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D07D: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D07E VIC4_d07e reg:rw
+en VIC-III/VIC-IV register $D07E: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D07E: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D07F VIC4_d07f reg:rw
+en VIC-III/VIC-IV register $D07F: see the VIC-IV appendix of the MEGA65 Book.
+pl Rejestr VIC-III/VIC-IV $D07F: zobacz dodatek o VIC-IV w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D080-D0FF - exp
+en MEGA65 I/O: the F011 floppy controller from $D080 and other registers; see the I/O memory map appendix of the MEGA65 Book.
+pl We/wy MEGA65: kontroler stacji F011 od $D080 i inne rejestry; zobacz dodatek z mapą we/wy w MEGA65 Book.
+
+@ io D100-D1FF - data
+en Palette RAM, the red parts of the 256 colours (one byte each) of the palette bank chosen by MAPEDPAL in $D070.
+pl RAM palety, składowe czerwone 256 kolorów (po bajcie) banku palety wybranego przez MAPEDPAL w $D070.
+
+@ io D200-D2FF - data
+en Palette RAM, the green parts of the 256 colours (one byte each) of the palette bank chosen by MAPEDPAL in $D070.
+pl RAM palety, składowe zielone 256 kolorów (po bajcie) banku palety wybranego przez MAPEDPAL w $D070.
+
+@ io D300-D3FF - data
+en Palette RAM, the blue parts of the 256 colours (one byte each) of the palette bank chosen by MAPEDPAL in $D070.
+pl RAM palety, składowe niebieskie 256 kolorów (po bajcie) banku palety wybranego przez MAPEDPAL w $D070.
+
+@ io D400 FRELO1 reg:wo
+en Voice 1 frequency, low byte. The 16-bit value is frequency times 16777216 divided by the clock (985248 Hz PAL, 1022730 Hz NTSC). Write-only: a read does not give back what was written.
+pl Częstotliwość głosu 1, młodszy bajt. Wartość 16-bitowa to częstotliwość razy 16777216 podzielona przez zegar (985248 Hz PAL, 1022730 Hz NTSC). Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, low 8 bits.
+pl Częstotliwość, młodsze 8 bitów.
+
+@ io D401 FREHI1 reg:wo
+en Voice 1 frequency, high byte. Write-only: a read does not give back what was written.
+pl Częstotliwość głosu 1, starszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, high 8 bits.
+pl Częstotliwość, starsze 8 bitów.
+
+@ io D402 PWLO1 reg:wo
+en Voice 1 pulse width, low byte. Write-only: a read does not give back what was written.
+pl Szerokość impulsu głosu 1, młodszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 PW
+en Pulse width, low 8 bits.
+pl Szerokość impulsu, młodsze 8 bitów.
+
+@ io D403 PWHI1 reg:wo
+en Voice 1 pulse width, high nybble. The 12-bit width is 0-4095, where 2048 is a square wave. Write-only: a read does not give back what was written.
+pl Szerokość impulsu głosu 1, starsza połówka. 12-bitowa szerokość to 0-4095, gdzie 2048 daje falę prostokątną. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 -
+en Not used.
+pl Nieużywane.
+b 3-0 PW
+en Pulse width, bits 8-11.
+pl Szerokość impulsu, bity 8-11.
+
+@ io D404 VCREG1 reg:wo
+en Voice 1 control: the waveform, the gate and the sync, ring and test functions. Write-only: a read does not give back what was written.
+pl Sterowanie głosem 1: kształt fali, bramka oraz funkcje sync, ring i test. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 NOISE
+en Noise waveform.
+pl Fala szumu.
+b 6 PULSE
+en Pulse waveform.
+pl Fala prostokątna z regulowaną szerokością.
+b 5 SAW
+en Sawtooth waveform.
+pl Fala piłokształtna.
+b 4 TRI
+en Triangle waveform.
+pl Fala trójkątna.
+b 3 TEST
+en Test: 1 holds the oscillator at zero and resets the noise generator.
+pl Test: 1 zatrzymuje oscylator na zerze i resetuje generator szumu.
+b 2 RING
+en Ring modulation: the triangle output is modulated by the previous voice (voice 3 modulates voice 1).
+pl Modulacja kołowa: wyjście trójkątne jest modulowane przez poprzedni głos (głos 3 moduluje głos 1).
+b 1 SYNC
+en Hard sync: the oscillator restarts whenever the previous voice's oscillator completes a cycle.
+pl Twarda synchronizacja: oscylator startuje od nowa przy każdym cyklu oscylatora poprzedniego głosu.
+b 0 GATE
+en Gate: 1 starts the attack, decay and sustain; 0 starts the release.
+pl Bramka: 1 rozpoczyna narastanie, opadanie i podtrzymanie; 0 rozpoczyna wybrzmiewanie.
+
+@ io D405 ATDCY1 reg:wo
+en Voice 1 attack and decay times. Write-only: a read does not give back what was written.
+pl Czasy narastania i opadania głosu 1. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 ATTACK
+en Attack time, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+pl Czas narastania, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+b 3-0 DECAY
+en Decay time, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1.5 s, 2.4 s, 3 s, 9 s, 15 s, 24 s.
+pl Czas opadania, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1,5 s, 2,4 s, 3 s, 9 s, 15 s, 24 s.
+
+@ io D406 SUREL1 reg:wo
+en Voice 1 sustain level and release time. Write-only: a read does not give back what was written.
+pl Poziom podtrzymania i czas wybrzmiewania głosu 1. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 SUSTAIN
+en Sustain level, 0-15 (15 is the peak level).
+pl Poziom podtrzymania, 0-15 (15 to poziom szczytowy).
+b 3-0 RELEASE
+en Release time, 0-15; the times are those of the decay.
+pl Czas wybrzmiewania, 0-15; czasy jak przy opadaniu.
+
+@ io D407 FRELO2 reg:wo
+en Voice 2 frequency, low byte. The 16-bit value is frequency times 16777216 divided by the clock (985248 Hz PAL, 1022730 Hz NTSC). Write-only: a read does not give back what was written.
+pl Częstotliwość głosu 2, młodszy bajt. Wartość 16-bitowa to częstotliwość razy 16777216 podzielona przez zegar (985248 Hz PAL, 1022730 Hz NTSC). Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, low 8 bits.
+pl Częstotliwość, młodsze 8 bitów.
+
+@ io D408 FREHI2 reg:wo
+en Voice 2 frequency, high byte. Write-only: a read does not give back what was written.
+pl Częstotliwość głosu 2, starszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, high 8 bits.
+pl Częstotliwość, starsze 8 bitów.
+
+@ io D409 PWLO2 reg:wo
+en Voice 2 pulse width, low byte. Write-only: a read does not give back what was written.
+pl Szerokość impulsu głosu 2, młodszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 PW
+en Pulse width, low 8 bits.
+pl Szerokość impulsu, młodsze 8 bitów.
+
+@ io D40A PWHI2 reg:wo
+en Voice 2 pulse width, high nybble. The 12-bit width is 0-4095, where 2048 is a square wave. Write-only: a read does not give back what was written.
+pl Szerokość impulsu głosu 2, starsza połówka. 12-bitowa szerokość to 0-4095, gdzie 2048 daje falę prostokątną. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 -
+en Not used.
+pl Nieużywane.
+b 3-0 PW
+en Pulse width, bits 8-11.
+pl Szerokość impulsu, bity 8-11.
+
+@ io D40B VCREG2 reg:wo
+en Voice 2 control: the waveform, the gate and the sync, ring and test functions. Write-only: a read does not give back what was written.
+pl Sterowanie głosem 2: kształt fali, bramka oraz funkcje sync, ring i test. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 NOISE
+en Noise waveform.
+pl Fala szumu.
+b 6 PULSE
+en Pulse waveform.
+pl Fala prostokątna z regulowaną szerokością.
+b 5 SAW
+en Sawtooth waveform.
+pl Fala piłokształtna.
+b 4 TRI
+en Triangle waveform.
+pl Fala trójkątna.
+b 3 TEST
+en Test: 1 holds the oscillator at zero and resets the noise generator.
+pl Test: 1 zatrzymuje oscylator na zerze i resetuje generator szumu.
+b 2 RING
+en Ring modulation: the triangle output is modulated by the previous voice (voice 3 modulates voice 1).
+pl Modulacja kołowa: wyjście trójkątne jest modulowane przez poprzedni głos (głos 3 moduluje głos 1).
+b 1 SYNC
+en Hard sync: the oscillator restarts whenever the previous voice's oscillator completes a cycle.
+pl Twarda synchronizacja: oscylator startuje od nowa przy każdym cyklu oscylatora poprzedniego głosu.
+b 0 GATE
+en Gate: 1 starts the attack, decay and sustain; 0 starts the release.
+pl Bramka: 1 rozpoczyna narastanie, opadanie i podtrzymanie; 0 rozpoczyna wybrzmiewanie.
+
+@ io D40C ATDCY2 reg:wo
+en Voice 2 attack and decay times. Write-only: a read does not give back what was written.
+pl Czasy narastania i opadania głosu 2. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 ATTACK
+en Attack time, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+pl Czas narastania, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+b 3-0 DECAY
+en Decay time, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1.5 s, 2.4 s, 3 s, 9 s, 15 s, 24 s.
+pl Czas opadania, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1,5 s, 2,4 s, 3 s, 9 s, 15 s, 24 s.
+
+@ io D40D SUREL2 reg:wo
+en Voice 2 sustain level and release time. Write-only: a read does not give back what was written.
+pl Poziom podtrzymania i czas wybrzmiewania głosu 2. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 SUSTAIN
+en Sustain level, 0-15 (15 is the peak level).
+pl Poziom podtrzymania, 0-15 (15 to poziom szczytowy).
+b 3-0 RELEASE
+en Release time, 0-15; the times are those of the decay.
+pl Czas wybrzmiewania, 0-15; czasy jak przy opadaniu.
+
+@ io D40E FRELO3 reg:wo
+en Voice 3 frequency, low byte. The 16-bit value is frequency times 16777216 divided by the clock (985248 Hz PAL, 1022730 Hz NTSC). Write-only: a read does not give back what was written.
+pl Częstotliwość głosu 3, młodszy bajt. Wartość 16-bitowa to częstotliwość razy 16777216 podzielona przez zegar (985248 Hz PAL, 1022730 Hz NTSC). Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, low 8 bits.
+pl Częstotliwość, młodsze 8 bitów.
+
+@ io D40F FREHI3 reg:wo
+en Voice 3 frequency, high byte. Write-only: a read does not give back what was written.
+pl Częstotliwość głosu 3, starszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, high 8 bits.
+pl Częstotliwość, starsze 8 bitów.
+
+@ io D410 PWLO3 reg:wo
+en Voice 3 pulse width, low byte. Write-only: a read does not give back what was written.
+pl Szerokość impulsu głosu 3, młodszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 PW
+en Pulse width, low 8 bits.
+pl Szerokość impulsu, młodsze 8 bitów.
+
+@ io D411 PWHI3 reg:wo
+en Voice 3 pulse width, high nybble. The 12-bit width is 0-4095, where 2048 is a square wave. Write-only: a read does not give back what was written.
+pl Szerokość impulsu głosu 3, starsza połówka. 12-bitowa szerokość to 0-4095, gdzie 2048 daje falę prostokątną. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 -
+en Not used.
+pl Nieużywane.
+b 3-0 PW
+en Pulse width, bits 8-11.
+pl Szerokość impulsu, bity 8-11.
+
+@ io D412 VCREG3 reg:wo
+en Voice 3 control: the waveform, the gate and the sync, ring and test functions. Write-only: a read does not give back what was written.
+pl Sterowanie głosem 3: kształt fali, bramka oraz funkcje sync, ring i test. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 NOISE
+en Noise waveform.
+pl Fala szumu.
+b 6 PULSE
+en Pulse waveform.
+pl Fala prostokątna z regulowaną szerokością.
+b 5 SAW
+en Sawtooth waveform.
+pl Fala piłokształtna.
+b 4 TRI
+en Triangle waveform.
+pl Fala trójkątna.
+b 3 TEST
+en Test: 1 holds the oscillator at zero and resets the noise generator.
+pl Test: 1 zatrzymuje oscylator na zerze i resetuje generator szumu.
+b 2 RING
+en Ring modulation: the triangle output is modulated by the previous voice (voice 3 modulates voice 1).
+pl Modulacja kołowa: wyjście trójkątne jest modulowane przez poprzedni głos (głos 3 moduluje głos 1).
+b 1 SYNC
+en Hard sync: the oscillator restarts whenever the previous voice's oscillator completes a cycle.
+pl Twarda synchronizacja: oscylator startuje od nowa przy każdym cyklu oscylatora poprzedniego głosu.
+b 0 GATE
+en Gate: 1 starts the attack, decay and sustain; 0 starts the release.
+pl Bramka: 1 rozpoczyna narastanie, opadanie i podtrzymanie; 0 rozpoczyna wybrzmiewanie.
+
+@ io D413 ATDCY3 reg:wo
+en Voice 3 attack and decay times. Write-only: a read does not give back what was written.
+pl Czasy narastania i opadania głosu 3. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 ATTACK
+en Attack time, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+pl Czas narastania, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+b 3-0 DECAY
+en Decay time, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1.5 s, 2.4 s, 3 s, 9 s, 15 s, 24 s.
+pl Czas opadania, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1,5 s, 2,4 s, 3 s, 9 s, 15 s, 24 s.
+
+@ io D414 SUREL3 reg:wo
+en Voice 3 sustain level and release time. Write-only: a read does not give back what was written.
+pl Poziom podtrzymania i czas wybrzmiewania głosu 3. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 SUSTAIN
+en Sustain level, 0-15 (15 is the peak level).
+pl Poziom podtrzymania, 0-15 (15 to poziom szczytowy).
+b 3-0 RELEASE
+en Release time, 0-15; the times are those of the decay.
+pl Czas wybrzmiewania, 0-15; czasy jak przy opadaniu.
+
+@ io D415 CUTLO reg:wo
+en Filter cutoff frequency, low 3 bits. Write-only: a read does not give back what was written.
+pl Częstotliwość odcięcia filtra, młodsze 3 bity. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-3 -
+en Not used.
+pl Nieużywane.
+b 2-0 FC
+en Cutoff bits 0-2.
+pl Częstotliwość odcięcia, bity 0-2.
+
+@ io D416 CUTHI reg:wo
+en Filter cutoff frequency, high 8 bits. Write-only: a read does not give back what was written.
+pl Częstotliwość odcięcia filtra, starsze 8 bitów. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FC
+en Cutoff bits 3-10.
+pl Częstotliwość odcięcia, bity 3-10.
+
+@ io D417 RESON reg:wo
+en Filter resonance and the choice of the voices that go through the filter. Write-only: a read does not give back what was written.
+pl Rezonans filtra i wybór głosów kierowanych przez filtr. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 RES
+en Resonance, 0-15.
+pl Rezonans, 0-15.
+b 3 FILTEX
+en Send the external audio input through the filter.
+pl Kieruje zewnętrzne wejście audio przez filtr.
+b 2 FILT3
+en Send voice 3 through the filter.
+pl Kieruje głos 3 przez filtr.
+b 1 FILT2
+en Send voice 2 through the filter.
+pl Kieruje głos 2 przez filtr.
+b 0 FILT1
+en Send voice 1 through the filter.
+pl Kieruje głos 1 przez filtr.
+
+@ io D418 SIGVOL reg:wo
+en Master volume and the filter mode. Write-only: a read does not give back what was written.
+pl Głośność główna i tryb filtra. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 3OFF
+en Disconnect the output of voice 3 (unless it goes through the filter); used to read voice 3 as a random source.
+pl Odłącza wyjście głosu 3 (o ile nie przechodzi przez filtr); używane, gdy głos 3 służy jako źródło liczb losowych.
+b 6 HP
+en High-pass filter.
+pl Filtr górnoprzepustowy.
+b 5 BP
+en Band-pass filter.
+pl Filtr pasmowoprzepustowy.
+b 4 LP
+en Low-pass filter.
+pl Filtr dolnoprzepustowy.
+b 3-0 VOL
+en Master volume, 0-15.
+pl Głośność główna, 0-15.
+
+@ io D419 POTX reg:ro
+en Paddle X: the position read from the game port chosen in $DC00, 0-255.
+pl Potencjometr X: pozycja odczytana z portu gier wybranego w $DC00, 0-255.
+b 7-0 POTX
+en Paddle position.
+pl Pozycja potencjometru.
+
+@ io D41A POTY reg:ro
+en Paddle Y: the position read from the game port chosen in $DC00, 0-255.
+pl Potencjometr Y: pozycja odczytana z portu gier wybranego w $DC00, 0-255.
+b 7-0 POTY
+en Paddle position.
+pl Pozycja potencjometru.
+
+@ io D41B RANDOM reg:ro OSC3
+en The upper 8 bits of the voice 3 oscillator. With the noise waveform and a high frequency it is a source of random numbers.
+pl Górne 8 bitów oscylatora głosu 3. Przy fali szumu i wysokiej częstotliwości jest źródłem liczb losowych.
+b 7-0 OSC3
+en Oscillator 3 output.
+pl Wyjście oscylatora 3.
+
+@ io D41C ENV3 reg:ro
+en The envelope level of voice 3, 0-255.
+pl Poziom obwiedni głosu 3, 0-255.
+b 7-0 ENV3
+en Envelope 3 output.
+pl Wyjście obwiedni 3.
+
+@ io D41D SIDX29 reg:ro
+en SID 1: unused SID slot.
+pl SID 1: nieużywany adres SID.
+b 7-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D41E SIDX30 reg:ro
+en SID 1: unused SID slot.
+pl SID 1: nieużywany adres SID.
+b 7-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D41F SIDX31 reg:ro
+en SID 1: unused SID slot.
+pl SID 1: nieużywany adres SID.
+b 7-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D420 FRELO1 reg:wo
+en SID 2: Voice 1 frequency, low byte. The 16-bit value is frequency times 16777216 divided by the clock (985248 Hz PAL, 1022730 Hz NTSC). Write-only: a read does not give back what was written.
+pl SID 2: Częstotliwość głosu 1, młodszy bajt. Wartość 16-bitowa to częstotliwość razy 16777216 podzielona przez zegar (985248 Hz PAL, 1022730 Hz NTSC). Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, low 8 bits.
+pl Częstotliwość, młodsze 8 bitów.
+
+@ io D421 FREHI1 reg:wo
+en SID 2: Voice 1 frequency, high byte. Write-only: a read does not give back what was written.
+pl SID 2: Częstotliwość głosu 1, starszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, high 8 bits.
+pl Częstotliwość, starsze 8 bitów.
+
+@ io D422 PWLO1 reg:wo
+en SID 2: Voice 1 pulse width, low byte. Write-only: a read does not give back what was written.
+pl SID 2: Szerokość impulsu głosu 1, młodszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 PW
+en Pulse width, low 8 bits.
+pl Szerokość impulsu, młodsze 8 bitów.
+
+@ io D423 PWHI1 reg:wo
+en SID 2: Voice 1 pulse width, high nybble. The 12-bit width is 0-4095, where 2048 is a square wave. Write-only: a read does not give back what was written.
+pl SID 2: Szerokość impulsu głosu 1, starsza połówka. 12-bitowa szerokość to 0-4095, gdzie 2048 daje falę prostokątną. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 -
+en Not used.
+pl Nieużywane.
+b 3-0 PW
+en Pulse width, bits 8-11.
+pl Szerokość impulsu, bity 8-11.
+
+@ io D424 VCREG1 reg:wo
+en SID 2: Voice 1 control: the waveform, the gate and the sync, ring and test functions. Write-only: a read does not give back what was written.
+pl SID 2: Sterowanie głosem 1: kształt fali, bramka oraz funkcje sync, ring i test. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 NOISE
+en Noise waveform.
+pl Fala szumu.
+b 6 PULSE
+en Pulse waveform.
+pl Fala prostokątna z regulowaną szerokością.
+b 5 SAW
+en Sawtooth waveform.
+pl Fala piłokształtna.
+b 4 TRI
+en Triangle waveform.
+pl Fala trójkątna.
+b 3 TEST
+en Test: 1 holds the oscillator at zero and resets the noise generator.
+pl Test: 1 zatrzymuje oscylator na zerze i resetuje generator szumu.
+b 2 RING
+en Ring modulation: the triangle output is modulated by the previous voice (voice 3 modulates voice 1).
+pl Modulacja kołowa: wyjście trójkątne jest modulowane przez poprzedni głos (głos 3 moduluje głos 1).
+b 1 SYNC
+en Hard sync: the oscillator restarts whenever the previous voice's oscillator completes a cycle.
+pl Twarda synchronizacja: oscylator startuje od nowa przy każdym cyklu oscylatora poprzedniego głosu.
+b 0 GATE
+en Gate: 1 starts the attack, decay and sustain; 0 starts the release.
+pl Bramka: 1 rozpoczyna narastanie, opadanie i podtrzymanie; 0 rozpoczyna wybrzmiewanie.
+
+@ io D425 ATDCY1 reg:wo
+en SID 2: Voice 1 attack and decay times. Write-only: a read does not give back what was written.
+pl SID 2: Czasy narastania i opadania głosu 1. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 ATTACK
+en Attack time, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+pl Czas narastania, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+b 3-0 DECAY
+en Decay time, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1.5 s, 2.4 s, 3 s, 9 s, 15 s, 24 s.
+pl Czas opadania, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1,5 s, 2,4 s, 3 s, 9 s, 15 s, 24 s.
+
+@ io D426 SUREL1 reg:wo
+en SID 2: Voice 1 sustain level and release time. Write-only: a read does not give back what was written.
+pl SID 2: Poziom podtrzymania i czas wybrzmiewania głosu 1. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 SUSTAIN
+en Sustain level, 0-15 (15 is the peak level).
+pl Poziom podtrzymania, 0-15 (15 to poziom szczytowy).
+b 3-0 RELEASE
+en Release time, 0-15; the times are those of the decay.
+pl Czas wybrzmiewania, 0-15; czasy jak przy opadaniu.
+
+@ io D427 FRELO2 reg:wo
+en SID 2: Voice 2 frequency, low byte. The 16-bit value is frequency times 16777216 divided by the clock (985248 Hz PAL, 1022730 Hz NTSC). Write-only: a read does not give back what was written.
+pl SID 2: Częstotliwość głosu 2, młodszy bajt. Wartość 16-bitowa to częstotliwość razy 16777216 podzielona przez zegar (985248 Hz PAL, 1022730 Hz NTSC). Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, low 8 bits.
+pl Częstotliwość, młodsze 8 bitów.
+
+@ io D428 FREHI2 reg:wo
+en SID 2: Voice 2 frequency, high byte. Write-only: a read does not give back what was written.
+pl SID 2: Częstotliwość głosu 2, starszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, high 8 bits.
+pl Częstotliwość, starsze 8 bitów.
+
+@ io D429 PWLO2 reg:wo
+en SID 2: Voice 2 pulse width, low byte. Write-only: a read does not give back what was written.
+pl SID 2: Szerokość impulsu głosu 2, młodszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 PW
+en Pulse width, low 8 bits.
+pl Szerokość impulsu, młodsze 8 bitów.
+
+@ io D42A PWHI2 reg:wo
+en SID 2: Voice 2 pulse width, high nybble. The 12-bit width is 0-4095, where 2048 is a square wave. Write-only: a read does not give back what was written.
+pl SID 2: Szerokość impulsu głosu 2, starsza połówka. 12-bitowa szerokość to 0-4095, gdzie 2048 daje falę prostokątną. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 -
+en Not used.
+pl Nieużywane.
+b 3-0 PW
+en Pulse width, bits 8-11.
+pl Szerokość impulsu, bity 8-11.
+
+@ io D42B VCREG2 reg:wo
+en SID 2: Voice 2 control: the waveform, the gate and the sync, ring and test functions. Write-only: a read does not give back what was written.
+pl SID 2: Sterowanie głosem 2: kształt fali, bramka oraz funkcje sync, ring i test. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 NOISE
+en Noise waveform.
+pl Fala szumu.
+b 6 PULSE
+en Pulse waveform.
+pl Fala prostokątna z regulowaną szerokością.
+b 5 SAW
+en Sawtooth waveform.
+pl Fala piłokształtna.
+b 4 TRI
+en Triangle waveform.
+pl Fala trójkątna.
+b 3 TEST
+en Test: 1 holds the oscillator at zero and resets the noise generator.
+pl Test: 1 zatrzymuje oscylator na zerze i resetuje generator szumu.
+b 2 RING
+en Ring modulation: the triangle output is modulated by the previous voice (voice 3 modulates voice 1).
+pl Modulacja kołowa: wyjście trójkątne jest modulowane przez poprzedni głos (głos 3 moduluje głos 1).
+b 1 SYNC
+en Hard sync: the oscillator restarts whenever the previous voice's oscillator completes a cycle.
+pl Twarda synchronizacja: oscylator startuje od nowa przy każdym cyklu oscylatora poprzedniego głosu.
+b 0 GATE
+en Gate: 1 starts the attack, decay and sustain; 0 starts the release.
+pl Bramka: 1 rozpoczyna narastanie, opadanie i podtrzymanie; 0 rozpoczyna wybrzmiewanie.
+
+@ io D42C ATDCY2 reg:wo
+en SID 2: Voice 2 attack and decay times. Write-only: a read does not give back what was written.
+pl SID 2: Czasy narastania i opadania głosu 2. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 ATTACK
+en Attack time, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+pl Czas narastania, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+b 3-0 DECAY
+en Decay time, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1.5 s, 2.4 s, 3 s, 9 s, 15 s, 24 s.
+pl Czas opadania, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1,5 s, 2,4 s, 3 s, 9 s, 15 s, 24 s.
+
+@ io D42D SUREL2 reg:wo
+en SID 2: Voice 2 sustain level and release time. Write-only: a read does not give back what was written.
+pl SID 2: Poziom podtrzymania i czas wybrzmiewania głosu 2. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 SUSTAIN
+en Sustain level, 0-15 (15 is the peak level).
+pl Poziom podtrzymania, 0-15 (15 to poziom szczytowy).
+b 3-0 RELEASE
+en Release time, 0-15; the times are those of the decay.
+pl Czas wybrzmiewania, 0-15; czasy jak przy opadaniu.
+
+@ io D42E FRELO3 reg:wo
+en SID 2: Voice 3 frequency, low byte. The 16-bit value is frequency times 16777216 divided by the clock (985248 Hz PAL, 1022730 Hz NTSC). Write-only: a read does not give back what was written.
+pl SID 2: Częstotliwość głosu 3, młodszy bajt. Wartość 16-bitowa to częstotliwość razy 16777216 podzielona przez zegar (985248 Hz PAL, 1022730 Hz NTSC). Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, low 8 bits.
+pl Częstotliwość, młodsze 8 bitów.
+
+@ io D42F FREHI3 reg:wo
+en SID 2: Voice 3 frequency, high byte. Write-only: a read does not give back what was written.
+pl SID 2: Częstotliwość głosu 3, starszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, high 8 bits.
+pl Częstotliwość, starsze 8 bitów.
+
+@ io D430 PWLO3 reg:wo
+en SID 2: Voice 3 pulse width, low byte. Write-only: a read does not give back what was written.
+pl SID 2: Szerokość impulsu głosu 3, młodszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 PW
+en Pulse width, low 8 bits.
+pl Szerokość impulsu, młodsze 8 bitów.
+
+@ io D431 PWHI3 reg:wo
+en SID 2: Voice 3 pulse width, high nybble. The 12-bit width is 0-4095, where 2048 is a square wave. Write-only: a read does not give back what was written.
+pl SID 2: Szerokość impulsu głosu 3, starsza połówka. 12-bitowa szerokość to 0-4095, gdzie 2048 daje falę prostokątną. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 -
+en Not used.
+pl Nieużywane.
+b 3-0 PW
+en Pulse width, bits 8-11.
+pl Szerokość impulsu, bity 8-11.
+
+@ io D432 VCREG3 reg:wo
+en SID 2: Voice 3 control: the waveform, the gate and the sync, ring and test functions. Write-only: a read does not give back what was written.
+pl SID 2: Sterowanie głosem 3: kształt fali, bramka oraz funkcje sync, ring i test. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 NOISE
+en Noise waveform.
+pl Fala szumu.
+b 6 PULSE
+en Pulse waveform.
+pl Fala prostokątna z regulowaną szerokością.
+b 5 SAW
+en Sawtooth waveform.
+pl Fala piłokształtna.
+b 4 TRI
+en Triangle waveform.
+pl Fala trójkątna.
+b 3 TEST
+en Test: 1 holds the oscillator at zero and resets the noise generator.
+pl Test: 1 zatrzymuje oscylator na zerze i resetuje generator szumu.
+b 2 RING
+en Ring modulation: the triangle output is modulated by the previous voice (voice 3 modulates voice 1).
+pl Modulacja kołowa: wyjście trójkątne jest modulowane przez poprzedni głos (głos 3 moduluje głos 1).
+b 1 SYNC
+en Hard sync: the oscillator restarts whenever the previous voice's oscillator completes a cycle.
+pl Twarda synchronizacja: oscylator startuje od nowa przy każdym cyklu oscylatora poprzedniego głosu.
+b 0 GATE
+en Gate: 1 starts the attack, decay and sustain; 0 starts the release.
+pl Bramka: 1 rozpoczyna narastanie, opadanie i podtrzymanie; 0 rozpoczyna wybrzmiewanie.
+
+@ io D433 ATDCY3 reg:wo
+en SID 2: Voice 3 attack and decay times. Write-only: a read does not give back what was written.
+pl SID 2: Czasy narastania i opadania głosu 3. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 ATTACK
+en Attack time, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+pl Czas narastania, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+b 3-0 DECAY
+en Decay time, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1.5 s, 2.4 s, 3 s, 9 s, 15 s, 24 s.
+pl Czas opadania, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1,5 s, 2,4 s, 3 s, 9 s, 15 s, 24 s.
+
+@ io D434 SUREL3 reg:wo
+en SID 2: Voice 3 sustain level and release time. Write-only: a read does not give back what was written.
+pl SID 2: Poziom podtrzymania i czas wybrzmiewania głosu 3. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 SUSTAIN
+en Sustain level, 0-15 (15 is the peak level).
+pl Poziom podtrzymania, 0-15 (15 to poziom szczytowy).
+b 3-0 RELEASE
+en Release time, 0-15; the times are those of the decay.
+pl Czas wybrzmiewania, 0-15; czasy jak przy opadaniu.
+
+@ io D435 CUTLO reg:wo
+en SID 2: Filter cutoff frequency, low 3 bits. Write-only: a read does not give back what was written.
+pl SID 2: Częstotliwość odcięcia filtra, młodsze 3 bity. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-3 -
+en Not used.
+pl Nieużywane.
+b 2-0 FC
+en Cutoff bits 0-2.
+pl Częstotliwość odcięcia, bity 0-2.
+
+@ io D436 CUTHI reg:wo
+en SID 2: Filter cutoff frequency, high 8 bits. Write-only: a read does not give back what was written.
+pl SID 2: Częstotliwość odcięcia filtra, starsze 8 bitów. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FC
+en Cutoff bits 3-10.
+pl Częstotliwość odcięcia, bity 3-10.
+
+@ io D437 RESON reg:wo
+en SID 2: Filter resonance and the choice of the voices that go through the filter. Write-only: a read does not give back what was written.
+pl SID 2: Rezonans filtra i wybór głosów kierowanych przez filtr. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 RES
+en Resonance, 0-15.
+pl Rezonans, 0-15.
+b 3 FILTEX
+en Send the external audio input through the filter.
+pl Kieruje zewnętrzne wejście audio przez filtr.
+b 2 FILT3
+en Send voice 3 through the filter.
+pl Kieruje głos 3 przez filtr.
+b 1 FILT2
+en Send voice 2 through the filter.
+pl Kieruje głos 2 przez filtr.
+b 0 FILT1
+en Send voice 1 through the filter.
+pl Kieruje głos 1 przez filtr.
+
+@ io D438 SIGVOL reg:wo
+en SID 2: Master volume and the filter mode. Write-only: a read does not give back what was written.
+pl SID 2: Głośność główna i tryb filtra. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 3OFF
+en Disconnect the output of voice 3 (unless it goes through the filter); used to read voice 3 as a random source.
+pl Odłącza wyjście głosu 3 (o ile nie przechodzi przez filtr); używane, gdy głos 3 służy jako źródło liczb losowych.
+b 6 HP
+en High-pass filter.
+pl Filtr górnoprzepustowy.
+b 5 BP
+en Band-pass filter.
+pl Filtr pasmowoprzepustowy.
+b 4 LP
+en Low-pass filter.
+pl Filtr dolnoprzepustowy.
+b 3-0 VOL
+en Master volume, 0-15.
+pl Głośność główna, 0-15.
+
+@ io D439 POTX reg:ro
+en SID 2: Paddle X: the position read from the game port chosen in $DC00, 0-255.
+pl SID 2: Potencjometr X: pozycja odczytana z portu gier wybranego w $DC00, 0-255.
+b 7-0 POTX
+en Paddle position.
+pl Pozycja potencjometru.
+
+@ io D43A POTY reg:ro
+en SID 2: Paddle Y: the position read from the game port chosen in $DC00, 0-255.
+pl SID 2: Potencjometr Y: pozycja odczytana z portu gier wybranego w $DC00, 0-255.
+b 7-0 POTY
+en Paddle position.
+pl Pozycja potencjometru.
+
+@ io D43B RANDOM reg:ro OSC3
+en SID 2: The upper 8 bits of the voice 3 oscillator. With the noise waveform and a high frequency it is a source of random numbers.
+pl SID 2: Górne 8 bitów oscylatora głosu 3. Przy fali szumu i wysokiej częstotliwości jest źródłem liczb losowych.
+b 7-0 OSC3
+en Oscillator 3 output.
+pl Wyjście oscylatora 3.
+
+@ io D43C ENV3 reg:ro
+en SID 2: The envelope level of voice 3, 0-255.
+pl SID 2: Poziom obwiedni głosu 3, 0-255.
+b 7-0 ENV3
+en Envelope 3 output.
+pl Wyjście obwiedni 3.
+
+@ io D43D SIDX29 reg:ro
+en SID 2: unused SID slot.
+pl SID 2: nieużywany adres SID.
+b 7-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D43E SIDX30 reg:ro
+en SID 2: unused SID slot.
+pl SID 2: nieużywany adres SID.
+b 7-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D43F SIDX31 reg:ro
+en SID 2: unused SID slot.
+pl SID 2: nieużywany adres SID.
+b 7-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D440 FRELO1 reg:wo
+en SID 3: Voice 1 frequency, low byte. The 16-bit value is frequency times 16777216 divided by the clock (985248 Hz PAL, 1022730 Hz NTSC). Write-only: a read does not give back what was written.
+pl SID 3: Częstotliwość głosu 1, młodszy bajt. Wartość 16-bitowa to częstotliwość razy 16777216 podzielona przez zegar (985248 Hz PAL, 1022730 Hz NTSC). Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, low 8 bits.
+pl Częstotliwość, młodsze 8 bitów.
+
+@ io D441 FREHI1 reg:wo
+en SID 3: Voice 1 frequency, high byte. Write-only: a read does not give back what was written.
+pl SID 3: Częstotliwość głosu 1, starszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, high 8 bits.
+pl Częstotliwość, starsze 8 bitów.
+
+@ io D442 PWLO1 reg:wo
+en SID 3: Voice 1 pulse width, low byte. Write-only: a read does not give back what was written.
+pl SID 3: Szerokość impulsu głosu 1, młodszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 PW
+en Pulse width, low 8 bits.
+pl Szerokość impulsu, młodsze 8 bitów.
+
+@ io D443 PWHI1 reg:wo
+en SID 3: Voice 1 pulse width, high nybble. The 12-bit width is 0-4095, where 2048 is a square wave. Write-only: a read does not give back what was written.
+pl SID 3: Szerokość impulsu głosu 1, starsza połówka. 12-bitowa szerokość to 0-4095, gdzie 2048 daje falę prostokątną. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 -
+en Not used.
+pl Nieużywane.
+b 3-0 PW
+en Pulse width, bits 8-11.
+pl Szerokość impulsu, bity 8-11.
+
+@ io D444 VCREG1 reg:wo
+en SID 3: Voice 1 control: the waveform, the gate and the sync, ring and test functions. Write-only: a read does not give back what was written.
+pl SID 3: Sterowanie głosem 1: kształt fali, bramka oraz funkcje sync, ring i test. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 NOISE
+en Noise waveform.
+pl Fala szumu.
+b 6 PULSE
+en Pulse waveform.
+pl Fala prostokątna z regulowaną szerokością.
+b 5 SAW
+en Sawtooth waveform.
+pl Fala piłokształtna.
+b 4 TRI
+en Triangle waveform.
+pl Fala trójkątna.
+b 3 TEST
+en Test: 1 holds the oscillator at zero and resets the noise generator.
+pl Test: 1 zatrzymuje oscylator na zerze i resetuje generator szumu.
+b 2 RING
+en Ring modulation: the triangle output is modulated by the previous voice (voice 3 modulates voice 1).
+pl Modulacja kołowa: wyjście trójkątne jest modulowane przez poprzedni głos (głos 3 moduluje głos 1).
+b 1 SYNC
+en Hard sync: the oscillator restarts whenever the previous voice's oscillator completes a cycle.
+pl Twarda synchronizacja: oscylator startuje od nowa przy każdym cyklu oscylatora poprzedniego głosu.
+b 0 GATE
+en Gate: 1 starts the attack, decay and sustain; 0 starts the release.
+pl Bramka: 1 rozpoczyna narastanie, opadanie i podtrzymanie; 0 rozpoczyna wybrzmiewanie.
+
+@ io D445 ATDCY1 reg:wo
+en SID 3: Voice 1 attack and decay times. Write-only: a read does not give back what was written.
+pl SID 3: Czasy narastania i opadania głosu 1. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 ATTACK
+en Attack time, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+pl Czas narastania, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+b 3-0 DECAY
+en Decay time, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1.5 s, 2.4 s, 3 s, 9 s, 15 s, 24 s.
+pl Czas opadania, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1,5 s, 2,4 s, 3 s, 9 s, 15 s, 24 s.
+
+@ io D446 SUREL1 reg:wo
+en SID 3: Voice 1 sustain level and release time. Write-only: a read does not give back what was written.
+pl SID 3: Poziom podtrzymania i czas wybrzmiewania głosu 1. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 SUSTAIN
+en Sustain level, 0-15 (15 is the peak level).
+pl Poziom podtrzymania, 0-15 (15 to poziom szczytowy).
+b 3-0 RELEASE
+en Release time, 0-15; the times are those of the decay.
+pl Czas wybrzmiewania, 0-15; czasy jak przy opadaniu.
+
+@ io D447 FRELO2 reg:wo
+en SID 3: Voice 2 frequency, low byte. The 16-bit value is frequency times 16777216 divided by the clock (985248 Hz PAL, 1022730 Hz NTSC). Write-only: a read does not give back what was written.
+pl SID 3: Częstotliwość głosu 2, młodszy bajt. Wartość 16-bitowa to częstotliwość razy 16777216 podzielona przez zegar (985248 Hz PAL, 1022730 Hz NTSC). Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, low 8 bits.
+pl Częstotliwość, młodsze 8 bitów.
+
+@ io D448 FREHI2 reg:wo
+en SID 3: Voice 2 frequency, high byte. Write-only: a read does not give back what was written.
+pl SID 3: Częstotliwość głosu 2, starszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, high 8 bits.
+pl Częstotliwość, starsze 8 bitów.
+
+@ io D449 PWLO2 reg:wo
+en SID 3: Voice 2 pulse width, low byte. Write-only: a read does not give back what was written.
+pl SID 3: Szerokość impulsu głosu 2, młodszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 PW
+en Pulse width, low 8 bits.
+pl Szerokość impulsu, młodsze 8 bitów.
+
+@ io D44A PWHI2 reg:wo
+en SID 3: Voice 2 pulse width, high nybble. The 12-bit width is 0-4095, where 2048 is a square wave. Write-only: a read does not give back what was written.
+pl SID 3: Szerokość impulsu głosu 2, starsza połówka. 12-bitowa szerokość to 0-4095, gdzie 2048 daje falę prostokątną. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 -
+en Not used.
+pl Nieużywane.
+b 3-0 PW
+en Pulse width, bits 8-11.
+pl Szerokość impulsu, bity 8-11.
+
+@ io D44B VCREG2 reg:wo
+en SID 3: Voice 2 control: the waveform, the gate and the sync, ring and test functions. Write-only: a read does not give back what was written.
+pl SID 3: Sterowanie głosem 2: kształt fali, bramka oraz funkcje sync, ring i test. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 NOISE
+en Noise waveform.
+pl Fala szumu.
+b 6 PULSE
+en Pulse waveform.
+pl Fala prostokątna z regulowaną szerokością.
+b 5 SAW
+en Sawtooth waveform.
+pl Fala piłokształtna.
+b 4 TRI
+en Triangle waveform.
+pl Fala trójkątna.
+b 3 TEST
+en Test: 1 holds the oscillator at zero and resets the noise generator.
+pl Test: 1 zatrzymuje oscylator na zerze i resetuje generator szumu.
+b 2 RING
+en Ring modulation: the triangle output is modulated by the previous voice (voice 3 modulates voice 1).
+pl Modulacja kołowa: wyjście trójkątne jest modulowane przez poprzedni głos (głos 3 moduluje głos 1).
+b 1 SYNC
+en Hard sync: the oscillator restarts whenever the previous voice's oscillator completes a cycle.
+pl Twarda synchronizacja: oscylator startuje od nowa przy każdym cyklu oscylatora poprzedniego głosu.
+b 0 GATE
+en Gate: 1 starts the attack, decay and sustain; 0 starts the release.
+pl Bramka: 1 rozpoczyna narastanie, opadanie i podtrzymanie; 0 rozpoczyna wybrzmiewanie.
+
+@ io D44C ATDCY2 reg:wo
+en SID 3: Voice 2 attack and decay times. Write-only: a read does not give back what was written.
+pl SID 3: Czasy narastania i opadania głosu 2. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 ATTACK
+en Attack time, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+pl Czas narastania, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+b 3-0 DECAY
+en Decay time, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1.5 s, 2.4 s, 3 s, 9 s, 15 s, 24 s.
+pl Czas opadania, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1,5 s, 2,4 s, 3 s, 9 s, 15 s, 24 s.
+
+@ io D44D SUREL2 reg:wo
+en SID 3: Voice 2 sustain level and release time. Write-only: a read does not give back what was written.
+pl SID 3: Poziom podtrzymania i czas wybrzmiewania głosu 2. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 SUSTAIN
+en Sustain level, 0-15 (15 is the peak level).
+pl Poziom podtrzymania, 0-15 (15 to poziom szczytowy).
+b 3-0 RELEASE
+en Release time, 0-15; the times are those of the decay.
+pl Czas wybrzmiewania, 0-15; czasy jak przy opadaniu.
+
+@ io D44E FRELO3 reg:wo
+en SID 3: Voice 3 frequency, low byte. The 16-bit value is frequency times 16777216 divided by the clock (985248 Hz PAL, 1022730 Hz NTSC). Write-only: a read does not give back what was written.
+pl SID 3: Częstotliwość głosu 3, młodszy bajt. Wartość 16-bitowa to częstotliwość razy 16777216 podzielona przez zegar (985248 Hz PAL, 1022730 Hz NTSC). Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, low 8 bits.
+pl Częstotliwość, młodsze 8 bitów.
+
+@ io D44F FREHI3 reg:wo
+en SID 3: Voice 3 frequency, high byte. Write-only: a read does not give back what was written.
+pl SID 3: Częstotliwość głosu 3, starszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, high 8 bits.
+pl Częstotliwość, starsze 8 bitów.
+
+@ io D450 PWLO3 reg:wo
+en SID 3: Voice 3 pulse width, low byte. Write-only: a read does not give back what was written.
+pl SID 3: Szerokość impulsu głosu 3, młodszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 PW
+en Pulse width, low 8 bits.
+pl Szerokość impulsu, młodsze 8 bitów.
+
+@ io D451 PWHI3 reg:wo
+en SID 3: Voice 3 pulse width, high nybble. The 12-bit width is 0-4095, where 2048 is a square wave. Write-only: a read does not give back what was written.
+pl SID 3: Szerokość impulsu głosu 3, starsza połówka. 12-bitowa szerokość to 0-4095, gdzie 2048 daje falę prostokątną. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 -
+en Not used.
+pl Nieużywane.
+b 3-0 PW
+en Pulse width, bits 8-11.
+pl Szerokość impulsu, bity 8-11.
+
+@ io D452 VCREG3 reg:wo
+en SID 3: Voice 3 control: the waveform, the gate and the sync, ring and test functions. Write-only: a read does not give back what was written.
+pl SID 3: Sterowanie głosem 3: kształt fali, bramka oraz funkcje sync, ring i test. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 NOISE
+en Noise waveform.
+pl Fala szumu.
+b 6 PULSE
+en Pulse waveform.
+pl Fala prostokątna z regulowaną szerokością.
+b 5 SAW
+en Sawtooth waveform.
+pl Fala piłokształtna.
+b 4 TRI
+en Triangle waveform.
+pl Fala trójkątna.
+b 3 TEST
+en Test: 1 holds the oscillator at zero and resets the noise generator.
+pl Test: 1 zatrzymuje oscylator na zerze i resetuje generator szumu.
+b 2 RING
+en Ring modulation: the triangle output is modulated by the previous voice (voice 3 modulates voice 1).
+pl Modulacja kołowa: wyjście trójkątne jest modulowane przez poprzedni głos (głos 3 moduluje głos 1).
+b 1 SYNC
+en Hard sync: the oscillator restarts whenever the previous voice's oscillator completes a cycle.
+pl Twarda synchronizacja: oscylator startuje od nowa przy każdym cyklu oscylatora poprzedniego głosu.
+b 0 GATE
+en Gate: 1 starts the attack, decay and sustain; 0 starts the release.
+pl Bramka: 1 rozpoczyna narastanie, opadanie i podtrzymanie; 0 rozpoczyna wybrzmiewanie.
+
+@ io D453 ATDCY3 reg:wo
+en SID 3: Voice 3 attack and decay times. Write-only: a read does not give back what was written.
+pl SID 3: Czasy narastania i opadania głosu 3. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 ATTACK
+en Attack time, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+pl Czas narastania, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+b 3-0 DECAY
+en Decay time, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1.5 s, 2.4 s, 3 s, 9 s, 15 s, 24 s.
+pl Czas opadania, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1,5 s, 2,4 s, 3 s, 9 s, 15 s, 24 s.
+
+@ io D454 SUREL3 reg:wo
+en SID 3: Voice 3 sustain level and release time. Write-only: a read does not give back what was written.
+pl SID 3: Poziom podtrzymania i czas wybrzmiewania głosu 3. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 SUSTAIN
+en Sustain level, 0-15 (15 is the peak level).
+pl Poziom podtrzymania, 0-15 (15 to poziom szczytowy).
+b 3-0 RELEASE
+en Release time, 0-15; the times are those of the decay.
+pl Czas wybrzmiewania, 0-15; czasy jak przy opadaniu.
+
+@ io D455 CUTLO reg:wo
+en SID 3: Filter cutoff frequency, low 3 bits. Write-only: a read does not give back what was written.
+pl SID 3: Częstotliwość odcięcia filtra, młodsze 3 bity. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-3 -
+en Not used.
+pl Nieużywane.
+b 2-0 FC
+en Cutoff bits 0-2.
+pl Częstotliwość odcięcia, bity 0-2.
+
+@ io D456 CUTHI reg:wo
+en SID 3: Filter cutoff frequency, high 8 bits. Write-only: a read does not give back what was written.
+pl SID 3: Częstotliwość odcięcia filtra, starsze 8 bitów. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FC
+en Cutoff bits 3-10.
+pl Częstotliwość odcięcia, bity 3-10.
+
+@ io D457 RESON reg:wo
+en SID 3: Filter resonance and the choice of the voices that go through the filter. Write-only: a read does not give back what was written.
+pl SID 3: Rezonans filtra i wybór głosów kierowanych przez filtr. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 RES
+en Resonance, 0-15.
+pl Rezonans, 0-15.
+b 3 FILTEX
+en Send the external audio input through the filter.
+pl Kieruje zewnętrzne wejście audio przez filtr.
+b 2 FILT3
+en Send voice 3 through the filter.
+pl Kieruje głos 3 przez filtr.
+b 1 FILT2
+en Send voice 2 through the filter.
+pl Kieruje głos 2 przez filtr.
+b 0 FILT1
+en Send voice 1 through the filter.
+pl Kieruje głos 1 przez filtr.
+
+@ io D458 SIGVOL reg:wo
+en SID 3: Master volume and the filter mode. Write-only: a read does not give back what was written.
+pl SID 3: Głośność główna i tryb filtra. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 3OFF
+en Disconnect the output of voice 3 (unless it goes through the filter); used to read voice 3 as a random source.
+pl Odłącza wyjście głosu 3 (o ile nie przechodzi przez filtr); używane, gdy głos 3 służy jako źródło liczb losowych.
+b 6 HP
+en High-pass filter.
+pl Filtr górnoprzepustowy.
+b 5 BP
+en Band-pass filter.
+pl Filtr pasmowoprzepustowy.
+b 4 LP
+en Low-pass filter.
+pl Filtr dolnoprzepustowy.
+b 3-0 VOL
+en Master volume, 0-15.
+pl Głośność główna, 0-15.
+
+@ io D459 POTX reg:ro
+en SID 3: Paddle X: the position read from the game port chosen in $DC00, 0-255.
+pl SID 3: Potencjometr X: pozycja odczytana z portu gier wybranego w $DC00, 0-255.
+b 7-0 POTX
+en Paddle position.
+pl Pozycja potencjometru.
+
+@ io D45A POTY reg:ro
+en SID 3: Paddle Y: the position read from the game port chosen in $DC00, 0-255.
+pl SID 3: Potencjometr Y: pozycja odczytana z portu gier wybranego w $DC00, 0-255.
+b 7-0 POTY
+en Paddle position.
+pl Pozycja potencjometru.
+
+@ io D45B RANDOM reg:ro OSC3
+en SID 3: The upper 8 bits of the voice 3 oscillator. With the noise waveform and a high frequency it is a source of random numbers.
+pl SID 3: Górne 8 bitów oscylatora głosu 3. Przy fali szumu i wysokiej częstotliwości jest źródłem liczb losowych.
+b 7-0 OSC3
+en Oscillator 3 output.
+pl Wyjście oscylatora 3.
+
+@ io D45C ENV3 reg:ro
+en SID 3: The envelope level of voice 3, 0-255.
+pl SID 3: Poziom obwiedni głosu 3, 0-255.
+b 7-0 ENV3
+en Envelope 3 output.
+pl Wyjście obwiedni 3.
+
+@ io D45D SIDX29 reg:ro
+en SID 3: unused SID slot.
+pl SID 3: nieużywany adres SID.
+b 7-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D45E SIDX30 reg:ro
+en SID 3: unused SID slot.
+pl SID 3: nieużywany adres SID.
+b 7-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D45F SIDX31 reg:ro
+en SID 3: unused SID slot.
+pl SID 3: nieużywany adres SID.
+b 7-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D460 FRELO1 reg:wo
+en SID 4: Voice 1 frequency, low byte. The 16-bit value is frequency times 16777216 divided by the clock (985248 Hz PAL, 1022730 Hz NTSC). Write-only: a read does not give back what was written.
+pl SID 4: Częstotliwość głosu 1, młodszy bajt. Wartość 16-bitowa to częstotliwość razy 16777216 podzielona przez zegar (985248 Hz PAL, 1022730 Hz NTSC). Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, low 8 bits.
+pl Częstotliwość, młodsze 8 bitów.
+
+@ io D461 FREHI1 reg:wo
+en SID 4: Voice 1 frequency, high byte. Write-only: a read does not give back what was written.
+pl SID 4: Częstotliwość głosu 1, starszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, high 8 bits.
+pl Częstotliwość, starsze 8 bitów.
+
+@ io D462 PWLO1 reg:wo
+en SID 4: Voice 1 pulse width, low byte. Write-only: a read does not give back what was written.
+pl SID 4: Szerokość impulsu głosu 1, młodszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 PW
+en Pulse width, low 8 bits.
+pl Szerokość impulsu, młodsze 8 bitów.
+
+@ io D463 PWHI1 reg:wo
+en SID 4: Voice 1 pulse width, high nybble. The 12-bit width is 0-4095, where 2048 is a square wave. Write-only: a read does not give back what was written.
+pl SID 4: Szerokość impulsu głosu 1, starsza połówka. 12-bitowa szerokość to 0-4095, gdzie 2048 daje falę prostokątną. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 -
+en Not used.
+pl Nieużywane.
+b 3-0 PW
+en Pulse width, bits 8-11.
+pl Szerokość impulsu, bity 8-11.
+
+@ io D464 VCREG1 reg:wo
+en SID 4: Voice 1 control: the waveform, the gate and the sync, ring and test functions. Write-only: a read does not give back what was written.
+pl SID 4: Sterowanie głosem 1: kształt fali, bramka oraz funkcje sync, ring i test. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 NOISE
+en Noise waveform.
+pl Fala szumu.
+b 6 PULSE
+en Pulse waveform.
+pl Fala prostokątna z regulowaną szerokością.
+b 5 SAW
+en Sawtooth waveform.
+pl Fala piłokształtna.
+b 4 TRI
+en Triangle waveform.
+pl Fala trójkątna.
+b 3 TEST
+en Test: 1 holds the oscillator at zero and resets the noise generator.
+pl Test: 1 zatrzymuje oscylator na zerze i resetuje generator szumu.
+b 2 RING
+en Ring modulation: the triangle output is modulated by the previous voice (voice 3 modulates voice 1).
+pl Modulacja kołowa: wyjście trójkątne jest modulowane przez poprzedni głos (głos 3 moduluje głos 1).
+b 1 SYNC
+en Hard sync: the oscillator restarts whenever the previous voice's oscillator completes a cycle.
+pl Twarda synchronizacja: oscylator startuje od nowa przy każdym cyklu oscylatora poprzedniego głosu.
+b 0 GATE
+en Gate: 1 starts the attack, decay and sustain; 0 starts the release.
+pl Bramka: 1 rozpoczyna narastanie, opadanie i podtrzymanie; 0 rozpoczyna wybrzmiewanie.
+
+@ io D465 ATDCY1 reg:wo
+en SID 4: Voice 1 attack and decay times. Write-only: a read does not give back what was written.
+pl SID 4: Czasy narastania i opadania głosu 1. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 ATTACK
+en Attack time, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+pl Czas narastania, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+b 3-0 DECAY
+en Decay time, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1.5 s, 2.4 s, 3 s, 9 s, 15 s, 24 s.
+pl Czas opadania, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1,5 s, 2,4 s, 3 s, 9 s, 15 s, 24 s.
+
+@ io D466 SUREL1 reg:wo
+en SID 4: Voice 1 sustain level and release time. Write-only: a read does not give back what was written.
+pl SID 4: Poziom podtrzymania i czas wybrzmiewania głosu 1. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 SUSTAIN
+en Sustain level, 0-15 (15 is the peak level).
+pl Poziom podtrzymania, 0-15 (15 to poziom szczytowy).
+b 3-0 RELEASE
+en Release time, 0-15; the times are those of the decay.
+pl Czas wybrzmiewania, 0-15; czasy jak przy opadaniu.
+
+@ io D467 FRELO2 reg:wo
+en SID 4: Voice 2 frequency, low byte. The 16-bit value is frequency times 16777216 divided by the clock (985248 Hz PAL, 1022730 Hz NTSC). Write-only: a read does not give back what was written.
+pl SID 4: Częstotliwość głosu 2, młodszy bajt. Wartość 16-bitowa to częstotliwość razy 16777216 podzielona przez zegar (985248 Hz PAL, 1022730 Hz NTSC). Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, low 8 bits.
+pl Częstotliwość, młodsze 8 bitów.
+
+@ io D468 FREHI2 reg:wo
+en SID 4: Voice 2 frequency, high byte. Write-only: a read does not give back what was written.
+pl SID 4: Częstotliwość głosu 2, starszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, high 8 bits.
+pl Częstotliwość, starsze 8 bitów.
+
+@ io D469 PWLO2 reg:wo
+en SID 4: Voice 2 pulse width, low byte. Write-only: a read does not give back what was written.
+pl SID 4: Szerokość impulsu głosu 2, młodszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 PW
+en Pulse width, low 8 bits.
+pl Szerokość impulsu, młodsze 8 bitów.
+
+@ io D46A PWHI2 reg:wo
+en SID 4: Voice 2 pulse width, high nybble. The 12-bit width is 0-4095, where 2048 is a square wave. Write-only: a read does not give back what was written.
+pl SID 4: Szerokość impulsu głosu 2, starsza połówka. 12-bitowa szerokość to 0-4095, gdzie 2048 daje falę prostokątną. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 -
+en Not used.
+pl Nieużywane.
+b 3-0 PW
+en Pulse width, bits 8-11.
+pl Szerokość impulsu, bity 8-11.
+
+@ io D46B VCREG2 reg:wo
+en SID 4: Voice 2 control: the waveform, the gate and the sync, ring and test functions. Write-only: a read does not give back what was written.
+pl SID 4: Sterowanie głosem 2: kształt fali, bramka oraz funkcje sync, ring i test. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 NOISE
+en Noise waveform.
+pl Fala szumu.
+b 6 PULSE
+en Pulse waveform.
+pl Fala prostokątna z regulowaną szerokością.
+b 5 SAW
+en Sawtooth waveform.
+pl Fala piłokształtna.
+b 4 TRI
+en Triangle waveform.
+pl Fala trójkątna.
+b 3 TEST
+en Test: 1 holds the oscillator at zero and resets the noise generator.
+pl Test: 1 zatrzymuje oscylator na zerze i resetuje generator szumu.
+b 2 RING
+en Ring modulation: the triangle output is modulated by the previous voice (voice 3 modulates voice 1).
+pl Modulacja kołowa: wyjście trójkątne jest modulowane przez poprzedni głos (głos 3 moduluje głos 1).
+b 1 SYNC
+en Hard sync: the oscillator restarts whenever the previous voice's oscillator completes a cycle.
+pl Twarda synchronizacja: oscylator startuje od nowa przy każdym cyklu oscylatora poprzedniego głosu.
+b 0 GATE
+en Gate: 1 starts the attack, decay and sustain; 0 starts the release.
+pl Bramka: 1 rozpoczyna narastanie, opadanie i podtrzymanie; 0 rozpoczyna wybrzmiewanie.
+
+@ io D46C ATDCY2 reg:wo
+en SID 4: Voice 2 attack and decay times. Write-only: a read does not give back what was written.
+pl SID 4: Czasy narastania i opadania głosu 2. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 ATTACK
+en Attack time, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+pl Czas narastania, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+b 3-0 DECAY
+en Decay time, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1.5 s, 2.4 s, 3 s, 9 s, 15 s, 24 s.
+pl Czas opadania, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1,5 s, 2,4 s, 3 s, 9 s, 15 s, 24 s.
+
+@ io D46D SUREL2 reg:wo
+en SID 4: Voice 2 sustain level and release time. Write-only: a read does not give back what was written.
+pl SID 4: Poziom podtrzymania i czas wybrzmiewania głosu 2. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 SUSTAIN
+en Sustain level, 0-15 (15 is the peak level).
+pl Poziom podtrzymania, 0-15 (15 to poziom szczytowy).
+b 3-0 RELEASE
+en Release time, 0-15; the times are those of the decay.
+pl Czas wybrzmiewania, 0-15; czasy jak przy opadaniu.
+
+@ io D46E FRELO3 reg:wo
+en SID 4: Voice 3 frequency, low byte. The 16-bit value is frequency times 16777216 divided by the clock (985248 Hz PAL, 1022730 Hz NTSC). Write-only: a read does not give back what was written.
+pl SID 4: Częstotliwość głosu 3, młodszy bajt. Wartość 16-bitowa to częstotliwość razy 16777216 podzielona przez zegar (985248 Hz PAL, 1022730 Hz NTSC). Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, low 8 bits.
+pl Częstotliwość, młodsze 8 bitów.
+
+@ io D46F FREHI3 reg:wo
+en SID 4: Voice 3 frequency, high byte. Write-only: a read does not give back what was written.
+pl SID 4: Częstotliwość głosu 3, starszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FREQ
+en Frequency, high 8 bits.
+pl Częstotliwość, starsze 8 bitów.
+
+@ io D470 PWLO3 reg:wo
+en SID 4: Voice 3 pulse width, low byte. Write-only: a read does not give back what was written.
+pl SID 4: Szerokość impulsu głosu 3, młodszy bajt. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 PW
+en Pulse width, low 8 bits.
+pl Szerokość impulsu, młodsze 8 bitów.
+
+@ io D471 PWHI3 reg:wo
+en SID 4: Voice 3 pulse width, high nybble. The 12-bit width is 0-4095, where 2048 is a square wave. Write-only: a read does not give back what was written.
+pl SID 4: Szerokość impulsu głosu 3, starsza połówka. 12-bitowa szerokość to 0-4095, gdzie 2048 daje falę prostokątną. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 -
+en Not used.
+pl Nieużywane.
+b 3-0 PW
+en Pulse width, bits 8-11.
+pl Szerokość impulsu, bity 8-11.
+
+@ io D472 VCREG3 reg:wo
+en SID 4: Voice 3 control: the waveform, the gate and the sync, ring and test functions. Write-only: a read does not give back what was written.
+pl SID 4: Sterowanie głosem 3: kształt fali, bramka oraz funkcje sync, ring i test. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 NOISE
+en Noise waveform.
+pl Fala szumu.
+b 6 PULSE
+en Pulse waveform.
+pl Fala prostokątna z regulowaną szerokością.
+b 5 SAW
+en Sawtooth waveform.
+pl Fala piłokształtna.
+b 4 TRI
+en Triangle waveform.
+pl Fala trójkątna.
+b 3 TEST
+en Test: 1 holds the oscillator at zero and resets the noise generator.
+pl Test: 1 zatrzymuje oscylator na zerze i resetuje generator szumu.
+b 2 RING
+en Ring modulation: the triangle output is modulated by the previous voice (voice 3 modulates voice 1).
+pl Modulacja kołowa: wyjście trójkątne jest modulowane przez poprzedni głos (głos 3 moduluje głos 1).
+b 1 SYNC
+en Hard sync: the oscillator restarts whenever the previous voice's oscillator completes a cycle.
+pl Twarda synchronizacja: oscylator startuje od nowa przy każdym cyklu oscylatora poprzedniego głosu.
+b 0 GATE
+en Gate: 1 starts the attack, decay and sustain; 0 starts the release.
+pl Bramka: 1 rozpoczyna narastanie, opadanie i podtrzymanie; 0 rozpoczyna wybrzmiewanie.
+
+@ io D473 ATDCY3 reg:wo
+en SID 4: Voice 3 attack and decay times. Write-only: a read does not give back what was written.
+pl SID 4: Czasy narastania i opadania głosu 3. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 ATTACK
+en Attack time, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+pl Czas narastania, 0-15: 2 ms, 8 ms, 16 ms, 24 ms, 38 ms, 56 ms, 68 ms, 80 ms, 100 ms, 250 ms, 500 ms, 800 ms, 1 s, 3 s, 5 s, 8 s.
+b 3-0 DECAY
+en Decay time, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1.5 s, 2.4 s, 3 s, 9 s, 15 s, 24 s.
+pl Czas opadania, 0-15: 6 ms, 24 ms, 48 ms, 72 ms, 114 ms, 168 ms, 204 ms, 240 ms, 300 ms, 750 ms, 1,5 s, 2,4 s, 3 s, 9 s, 15 s, 24 s.
+
+@ io D474 SUREL3 reg:wo
+en SID 4: Voice 3 sustain level and release time. Write-only: a read does not give back what was written.
+pl SID 4: Poziom podtrzymania i czas wybrzmiewania głosu 3. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 SUSTAIN
+en Sustain level, 0-15 (15 is the peak level).
+pl Poziom podtrzymania, 0-15 (15 to poziom szczytowy).
+b 3-0 RELEASE
+en Release time, 0-15; the times are those of the decay.
+pl Czas wybrzmiewania, 0-15; czasy jak przy opadaniu.
+
+@ io D475 CUTLO reg:wo
+en SID 4: Filter cutoff frequency, low 3 bits. Write-only: a read does not give back what was written.
+pl SID 4: Częstotliwość odcięcia filtra, młodsze 3 bity. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-3 -
+en Not used.
+pl Nieużywane.
+b 2-0 FC
+en Cutoff bits 0-2.
+pl Częstotliwość odcięcia, bity 0-2.
+
+@ io D476 CUTHI reg:wo
+en SID 4: Filter cutoff frequency, high 8 bits. Write-only: a read does not give back what was written.
+pl SID 4: Częstotliwość odcięcia filtra, starsze 8 bitów. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-0 FC
+en Cutoff bits 3-10.
+pl Częstotliwość odcięcia, bity 3-10.
+
+@ io D477 RESON reg:wo
+en SID 4: Filter resonance and the choice of the voices that go through the filter. Write-only: a read does not give back what was written.
+pl SID 4: Rezonans filtra i wybór głosów kierowanych przez filtr. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7-4 RES
+en Resonance, 0-15.
+pl Rezonans, 0-15.
+b 3 FILTEX
+en Send the external audio input through the filter.
+pl Kieruje zewnętrzne wejście audio przez filtr.
+b 2 FILT3
+en Send voice 3 through the filter.
+pl Kieruje głos 3 przez filtr.
+b 1 FILT2
+en Send voice 2 through the filter.
+pl Kieruje głos 2 przez filtr.
+b 0 FILT1
+en Send voice 1 through the filter.
+pl Kieruje głos 1 przez filtr.
+
+@ io D478 SIGVOL reg:wo
+en SID 4: Master volume and the filter mode. Write-only: a read does not give back what was written.
+pl SID 4: Głośność główna i tryb filtra. Tylko do zapisu: odczyt nie zwraca zapisanej wartości.
+b 7 3OFF
+en Disconnect the output of voice 3 (unless it goes through the filter); used to read voice 3 as a random source.
+pl Odłącza wyjście głosu 3 (o ile nie przechodzi przez filtr); używane, gdy głos 3 służy jako źródło liczb losowych.
+b 6 HP
+en High-pass filter.
+pl Filtr górnoprzepustowy.
+b 5 BP
+en Band-pass filter.
+pl Filtr pasmowoprzepustowy.
+b 4 LP
+en Low-pass filter.
+pl Filtr dolnoprzepustowy.
+b 3-0 VOL
+en Master volume, 0-15.
+pl Głośność główna, 0-15.
+
+@ io D479 POTX reg:ro
+en SID 4: Paddle X: the position read from the game port chosen in $DC00, 0-255.
+pl SID 4: Potencjometr X: pozycja odczytana z portu gier wybranego w $DC00, 0-255.
+b 7-0 POTX
+en Paddle position.
+pl Pozycja potencjometru.
+
+@ io D47A POTY reg:ro
+en SID 4: Paddle Y: the position read from the game port chosen in $DC00, 0-255.
+pl SID 4: Potencjometr Y: pozycja odczytana z portu gier wybranego w $DC00, 0-255.
+b 7-0 POTY
+en Paddle position.
+pl Pozycja potencjometru.
+
+@ io D47B RANDOM reg:ro OSC3
+en SID 4: The upper 8 bits of the voice 3 oscillator. With the noise waveform and a high frequency it is a source of random numbers.
+pl SID 4: Górne 8 bitów oscylatora głosu 3. Przy fali szumu i wysokiej częstotliwości jest źródłem liczb losowych.
+b 7-0 OSC3
+en Oscillator 3 output.
+pl Wyjście oscylatora 3.
+
+@ io D47C ENV3 reg:ro
+en SID 4: The envelope level of voice 3, 0-255.
+pl SID 4: Poziom obwiedni głosu 3, 0-255.
+b 7-0 ENV3
+en Envelope 3 output.
+pl Wyjście obwiedni 3.
+
+@ io D47D SIDX29 reg:ro
+en SID 4: unused SID slot.
+pl SID 4: nieużywany adres SID.
+b 7-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D47E SIDX30 reg:ro
+en SID 4: unused SID slot.
+pl SID 4: nieużywany adres SID.
+b 7-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D47F SIDX31 reg:ro
+en SID 4: unused SID slot.
+pl SID 4: nieużywany adres SID.
+b 7-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D480-D6FF - exp
+en MEGA65 I/O: the UART, the SD card controller, the audio mixer, the hypervisor and other registers; see the I/O memory map appendix of the MEGA65 Book.
+pl We/wy MEGA65: UART, kontroler karty SD, mikser dźwięku, hiperwizor i inne rejestry; zobacz dodatek z mapą we/wy w MEGA65 Book.
+
+@ io D700 ADDRLSBTRIG reg:rw
+en DMA list address, bits 0-7: writing it starts the DMA job (an F018A or F018B list, as set in $D703).
+pl Adres listy DMA, bity 0-7: zapis uruchamia zadanie DMA (lista F018A albo F018B, według $D703).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D701 ADDRMSB reg:rw
+en DMA list address, bits 8-15 (write before $D700).
+pl Adres listy DMA, bity 8-15 (zapisz przed $D700).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D702 ADDRBANK reg:rw
+en DMA list address, bits 16-22 (write before $D700).
+pl Adres listy DMA, bity 16-22 (zapisz przed $D700).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D703 EN018B reg:rw
+en DMA list format.
+pl Format listy DMA.
+b 7-1 -
+en Unused.
+pl Nieużywane.
+b 0 EN018B
+en Expect F018B lists (1) or F018A lists (0).
+pl Oczekuj list F018B (1) albo F018A (0).
+
+@ io D704 ADDRMB reg:rw
+en DMA list address, bits 20-27 (the megabyte).
+pl Adres listy DMA, bity 20-27 (megabajt).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D705 ETRIG reg:rw
+en DMA list address, bits 0-7: writing it starts an enhanced DMA job (with option bytes).
+pl Adres listy DMA, bity 0-7: zapis uruchamia rozszerzone zadanie DMA (z bajtami opcji).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D706 DMA_d706 reg:rw
+en DMAgic register $D706: see the DMAgic appendix of the MEGA65 Book.
+pl Rejestr DMAgic $D706: zobacz dodatek o DMAgic w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D707 DMA_d707 reg:rw
+en Inline DMA: writing it runs the DMA list that follows the writing instruction.
+pl DMA w linii: zapis wykonuje listę DMA, która następuje po instrukcji zapisu.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D708 DMA_d708 reg:rw
+en DMAgic register $D708: see the DMAgic appendix of the MEGA65 Book.
+pl Rejestr DMAgic $D708: zobacz dodatek o DMAgic w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D709 DMA_d709 reg:rw
+en DMAgic register $D709: see the DMAgic appendix of the MEGA65 Book.
+pl Rejestr DMAgic $D709: zobacz dodatek o DMAgic w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D70A DMA_d70a reg:rw
+en DMAgic register $D70A: see the DMAgic appendix of the MEGA65 Book.
+pl Rejestr DMAgic $D70A: zobacz dodatek o DMAgic w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D70B DMA_d70b reg:rw
+en DMAgic register $D70B: see the DMAgic appendix of the MEGA65 Book.
+pl Rejestr DMAgic $D70B: zobacz dodatek o DMAgic w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D70C DMA_d70c reg:rw
+en DMAgic register $D70C: see the DMAgic appendix of the MEGA65 Book.
+pl Rejestr DMAgic $D70C: zobacz dodatek o DMAgic w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D70D DMA_d70d reg:rw
+en DMAgic register $D70D: see the DMAgic appendix of the MEGA65 Book.
+pl Rejestr DMAgic $D70D: zobacz dodatek o DMAgic w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D70E DMA_d70e reg:rw
+en DMAgic register $D70E: see the DMAgic appendix of the MEGA65 Book.
+pl Rejestr DMAgic $D70E: zobacz dodatek o DMAgic w MEGA65 Book.
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D70F MATHBUSY reg:ro
+en Status of the hardware divider and multiplier.
+pl Stan sprzętowego dzielnika i mnożnika.
+b 7 DIVBUSY
+en The divider is still working (up to 20 cycles).
+pl Dzielnik jeszcze liczy (do 20 cykli).
+b 6 MULBUSY
+en The multiplier is still working (never set: it takes one cycle).
+pl Mnożnik jeszcze liczy (nigdy ustawione: zajmuje jeden cykl).
+b 5-0 -
+en Unused.
+pl Nieużywane.
+
+@ io D710-D767 - exp
+en MEGA65 I/O: more DMAgic, CPU and audio DMA registers; see the I/O memory map appendix of the MEGA65 Book.
+pl We/wy MEGA65: dalsze rejestry DMAgic, procesora i DMA dźwięku; zobacz dodatek z mapą we/wy w MEGA65 Book.
+
+@ io D768 DIVOUT0 reg:ro
+en Quotient MULTINA / MULTINB: bytes 0-3 the fraction, 4-7 the whole part, byte 0 (low byte first).
+pl Iloraz MULTINA / MULTINB: bajty 0-3 to część ułamkowa, 4-7 całkowita, bajt 0 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D769 DIVOUT1 reg:ro
+en Quotient MULTINA / MULTINB: bytes 0-3 the fraction, 4-7 the whole part, byte 1 (low byte first).
+pl Iloraz MULTINA / MULTINB: bajty 0-3 to część ułamkowa, 4-7 całkowita, bajt 1 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D76A DIVOUT2 reg:ro
+en Quotient MULTINA / MULTINB: bytes 0-3 the fraction, 4-7 the whole part, byte 2 (low byte first).
+pl Iloraz MULTINA / MULTINB: bajty 0-3 to część ułamkowa, 4-7 całkowita, bajt 2 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D76B DIVOUT3 reg:ro
+en Quotient MULTINA / MULTINB: bytes 0-3 the fraction, 4-7 the whole part, byte 3 (low byte first).
+pl Iloraz MULTINA / MULTINB: bajty 0-3 to część ułamkowa, 4-7 całkowita, bajt 3 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D76C DIVOUT4 reg:ro
+en Quotient MULTINA / MULTINB: bytes 0-3 the fraction, 4-7 the whole part, byte 4 (low byte first).
+pl Iloraz MULTINA / MULTINB: bajty 0-3 to część ułamkowa, 4-7 całkowita, bajt 4 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D76D DIVOUT5 reg:ro
+en Quotient MULTINA / MULTINB: bytes 0-3 the fraction, 4-7 the whole part, byte 5 (low byte first).
+pl Iloraz MULTINA / MULTINB: bajty 0-3 to część ułamkowa, 4-7 całkowita, bajt 5 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D76E DIVOUT6 reg:ro
+en Quotient MULTINA / MULTINB: bytes 0-3 the fraction, 4-7 the whole part, byte 6 (low byte first).
+pl Iloraz MULTINA / MULTINB: bajty 0-3 to część ułamkowa, 4-7 całkowita, bajt 6 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D76F DIVOUT7 reg:ro
+en Quotient MULTINA / MULTINB: bytes 0-3 the fraction, 4-7 the whole part, byte 7 (low byte first).
+pl Iloraz MULTINA / MULTINB: bajty 0-3 to część ułamkowa, 4-7 całkowita, bajt 7 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D770 MULTINA0 reg:rw
+en First input of the multiplier and the divider (32 bits), byte 0 (low byte first).
+pl Pierwsze wejście mnożnika i dzielnika (32 bity), bajt 0 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D771 MULTINA1 reg:rw
+en First input of the multiplier and the divider (32 bits), byte 1 (low byte first).
+pl Pierwsze wejście mnożnika i dzielnika (32 bity), bajt 1 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D772 MULTINA2 reg:rw
+en First input of the multiplier and the divider (32 bits), byte 2 (low byte first).
+pl Pierwsze wejście mnożnika i dzielnika (32 bity), bajt 2 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D773 MULTINA3 reg:rw
+en First input of the multiplier and the divider (32 bits), byte 3 (low byte first).
+pl Pierwsze wejście mnożnika i dzielnika (32 bity), bajt 3 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D774 MULTINB0 reg:rw
+en Second input of the multiplier and the divider (32 bits), byte 0 (low byte first).
+pl Drugie wejście mnożnika i dzielnika (32 bity), bajt 0 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D775 MULTINB1 reg:rw
+en Second input of the multiplier and the divider (32 bits), byte 1 (low byte first).
+pl Drugie wejście mnożnika i dzielnika (32 bity), bajt 1 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D776 MULTINB2 reg:rw
+en Second input of the multiplier and the divider (32 bits), byte 2 (low byte first).
+pl Drugie wejście mnożnika i dzielnika (32 bity), bajt 2 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D777 MULTINB3 reg:rw
+en Second input of the multiplier and the divider (32 bits), byte 3 (low byte first).
+pl Drugie wejście mnożnika i dzielnika (32 bity), bajt 3 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D778 MULTOUT0 reg:ro
+en Product MULTINA * MULTINB (64 bits), byte 0 (low byte first).
+pl Iloczyn MULTINA * MULTINB (64 bity), bajt 0 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D779 MULTOUT1 reg:ro
+en Product MULTINA * MULTINB (64 bits), byte 1 (low byte first).
+pl Iloczyn MULTINA * MULTINB (64 bity), bajt 1 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D77A MULTOUT2 reg:ro
+en Product MULTINA * MULTINB (64 bits), byte 2 (low byte first).
+pl Iloczyn MULTINA * MULTINB (64 bity), bajt 2 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D77B MULTOUT3 reg:ro
+en Product MULTINA * MULTINB (64 bits), byte 3 (low byte first).
+pl Iloczyn MULTINA * MULTINB (64 bity), bajt 3 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D77C MULTOUT4 reg:ro
+en Product MULTINA * MULTINB (64 bits), byte 4 (low byte first).
+pl Iloczyn MULTINA * MULTINB (64 bity), bajt 4 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D77D MULTOUT5 reg:ro
+en Product MULTINA * MULTINB (64 bits), byte 5 (low byte first).
+pl Iloczyn MULTINA * MULTINB (64 bity), bajt 5 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D77E MULTOUT6 reg:ro
+en Product MULTINA * MULTINB (64 bits), byte 6 (low byte first).
+pl Iloczyn MULTINA * MULTINB (64 bity), bajt 6 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D77F MULTOUT7 reg:ro
+en Product MULTINA * MULTINB (64 bits), byte 7 (low byte first).
+pl Iloczyn MULTINA * MULTINB (64 bity), bajt 7 (najpierw młodszy).
+b 7-0 -
+en The register value.
+pl Wartość rejestru.
+
+@ io D780-D7FF - exp
+en MEGA65 I/O: more math and CPU registers; see the I/O memory map appendix of the MEGA65 Book.
+pl We/wy MEGA65: dalsze rejestry arytmetyki i procesora; zobacz dodatek z mapą we/wy w MEGA65 Book.
+
+@ io D800-DBFF - color
+en Colour RAM (the first 1 KB): one byte per screen position, from $D800 at the default COLPTR. With CRAM2K in $D030 set, 2 KB show at $D800-$DFFF; all of it is at $FF80000 in the 28-bit address space.
+pl Pamięć kolorów (pierwszy 1 KB): bajt na pozycję ekranu, od $D800 przy domyślnym COLPTR. Z ustawionym CRAM2K w $D030 widać 2 KB pod $D800-$DFFF; całość leży pod $FF80000 w 28-bitowej przestrzeni adresów.
+
+@ io DC00 CIAPRA reg:rw
+en Port A of CIA 1. Written: the keyboard column select (a 0 bit selects that column). Read: the joystick in port 2, with 0 for a pressed direction or fire button. Bits 6 and 7 also choose which game port the SID reads for paddles.
+pl Port A układu CIA 1. Zapis: wybór kolumny klawiatury (bit 0 wybiera kolumnę). Odczyt: joystick w porcie 2, gdzie 0 oznacza wciśnięty kierunek lub ogień. Bity 6 i 7 wybierają też port gier, z którego SID czyta potencjometry.
+b 7 PA7
+en Keyboard column 7; with bit 6, paddle port select (%10 chooses port 2).
+pl Kolumna klawiatury 7; z bitem 6 wybór portu potencjometrów (%10 wybiera port 2).
+b 6 PA6
+en Keyboard column 6; with bit 7, paddle port select (%01 chooses port 1).
+pl Kolumna klawiatury 6; z bitem 7 wybór portu potencjometrów (%01 wybiera port 1).
+b 5 PA5
+en Keyboard column 5.
+pl Kolumna klawiatury 5.
+b 4 FIRE
+en Joystick 2 fire button; keyboard column 4. 0 = pressed.
+pl Przycisk ognia joysticka 2; kolumna klawiatury 4. 0 = wciśnięty.
+b 3 RIGHT
+en Joystick 2 right; keyboard column 3. 0 = pressed.
+pl Joystick 2 w prawo; kolumna klawiatury 3. 0 = wciśnięty.
+b 2 LEFT
+en Joystick 2 left; keyboard column 2. 0 = pressed.
+pl Joystick 2 w lewo; kolumna klawiatury 2. 0 = wciśnięty.
+b 1 DOWN
+en Joystick 2 down; keyboard column 1. 0 = pressed.
+pl Joystick 2 w dół; kolumna klawiatury 1. 0 = wciśnięty.
+b 0 UP
+en Joystick 2 up; keyboard column 0. 0 = pressed.
+pl Joystick 2 w górę; kolumna klawiatury 0. 0 = wciśnięty.
+
+@ io DC01 CIAPRB reg:rw
+en Port B of CIA 1. Read: the keyboard rows for the columns selected in port A, and the joystick in port 1, with 0 for a pressed key or direction. Bits 6 and 7 can carry the timer A and B outputs.
+pl Port B układu CIA 1. Odczyt: wiersze klawiatury dla kolumn wybranych w porcie A oraz joystick w porcie 1, gdzie 0 oznacza wciśnięty klawisz lub kierunek. Bity 6 i 7 mogą przenosić wyjścia timerów A i B.
+b 7 PB7
+en Keyboard row 7; can carry the timer B output.
+pl Wiersz klawiatury 7; może przenosić wyjście timera B.
+b 6 PB6
+en Keyboard row 6; can carry the timer A output.
+pl Wiersz klawiatury 6; może przenosić wyjście timera A.
+b 5 PB5
+en Keyboard row 5.
+pl Wiersz klawiatury 5.
+b 4 FIRE
+en Joystick 1 fire button; keyboard row 4. 0 = pressed.
+pl Przycisk ognia joysticka 1; wiersz klawiatury 4. 0 = wciśnięty.
+b 3 RIGHT
+en Joystick 1 right; keyboard row 3. 0 = pressed.
+pl Joystick 1 w prawo; wiersz klawiatury 3. 0 = wciśnięty.
+b 2 LEFT
+en Joystick 1 left; keyboard row 2. 0 = pressed.
+pl Joystick 1 w lewo; wiersz klawiatury 2. 0 = wciśnięty.
+b 1 DOWN
+en Joystick 1 down; keyboard row 1. 0 = pressed.
+pl Joystick 1 w dół; wiersz klawiatury 1. 0 = wciśnięty.
+b 0 UP
+en Joystick 1 up; keyboard row 0. 0 = pressed.
+pl Joystick 1 w górę; wiersz klawiatury 0. 0 = wciśnięty.
+
+@ io DC02 CIDDRA reg:rw DDRA
+en Data direction of port A: a 1 bit makes that line an output, a 0 an input.
+pl Kierunek portu A: bit 1 czyni linię wyjściem, bit 0 wejściem.
+b 7 DA7
+en Port A bit 7: 1 output, 0 input.
+pl Bit 7 portu A: 1 wyjście, 0 wejście.
+b 6 DA6
+en Port A bit 6: 1 output, 0 input.
+pl Bit 6 portu A: 1 wyjście, 0 wejście.
+b 5 DA5
+en Port A bit 5: 1 output, 0 input.
+pl Bit 5 portu A: 1 wyjście, 0 wejście.
+b 4 DA4
+en Port A bit 4: 1 output, 0 input.
+pl Bit 4 portu A: 1 wyjście, 0 wejście.
+b 3 DA3
+en Port A bit 3: 1 output, 0 input.
+pl Bit 3 portu A: 1 wyjście, 0 wejście.
+b 2 DA2
+en Port A bit 2: 1 output, 0 input.
+pl Bit 2 portu A: 1 wyjście, 0 wejście.
+b 1 DA1
+en Port A bit 1: 1 output, 0 input.
+pl Bit 1 portu A: 1 wyjście, 0 wejście.
+b 0 DA0
+en Port A bit 0: 1 output, 0 input.
+pl Bit 0 portu A: 1 wyjście, 0 wejście.
+
+@ io DC03 CIDDRB reg:rw DDRB
+en Data direction of port B: a 1 bit makes that line an output, a 0 an input.
+pl Kierunek portu B: bit 1 czyni linię wyjściem, bit 0 wejściem.
+b 7 DB7
+en Port B bit 7: 1 output, 0 input.
+pl Bit 7 portu B: 1 wyjście, 0 wejście.
+b 6 DB6
+en Port B bit 6: 1 output, 0 input.
+pl Bit 6 portu B: 1 wyjście, 0 wejście.
+b 5 DB5
+en Port B bit 5: 1 output, 0 input.
+pl Bit 5 portu B: 1 wyjście, 0 wejście.
+b 4 DB4
+en Port B bit 4: 1 output, 0 input.
+pl Bit 4 portu B: 1 wyjście, 0 wejście.
+b 3 DB3
+en Port B bit 3: 1 output, 0 input.
+pl Bit 3 portu B: 1 wyjście, 0 wejście.
+b 2 DB2
+en Port B bit 2: 1 output, 0 input.
+pl Bit 2 portu B: 1 wyjście, 0 wejście.
+b 1 DB1
+en Port B bit 1: 1 output, 0 input.
+pl Bit 1 portu B: 1 wyjście, 0 wejście.
+b 0 DB0
+en Port B bit 0: 1 output, 0 input.
+pl Bit 0 portu B: 1 wyjście, 0 wejście.
+
+@ io DC04 TIMALO reg:rw TALO
+en Timer A, low byte. Read: the counter. Write: the latch it reloads from.
+pl Timer A, młodszy bajt. Odczyt: licznik. Zapis: zatrzask, z którego jest przeładowywany.
+b 7-0 TA
+en Timer A low byte.
+pl Młodszy bajt timera A.
+
+@ io DC05 TIMAHI reg:rw TAHI
+en Timer A, high byte. Writing it while the timer is stopped also loads the counter from the latch.
+pl Timer A, starszy bajt. Zapis przy zatrzymanym timerze ładuje też licznik z zatrzasku.
+b 7-0 TA
+en Timer A high byte.
+pl Starszy bajt timera A.
+
+@ io DC06 TIMBLO reg:rw TBLO
+en Timer B, low byte. Read: the counter. Write: the latch it reloads from.
+pl Timer B, młodszy bajt. Odczyt: licznik. Zapis: zatrzask, z którego jest przeładowywany.
+b 7-0 TB
+en Timer B low byte.
+pl Młodszy bajt timera B.
+
+@ io DC07 TIMBHI reg:rw TBHI
+en Timer B, high byte. Writing it while the timer is stopped also loads the counter from the latch.
+pl Timer B, starszy bajt. Zapis przy zatrzymanym timerze ładuje też licznik z zatrzasku.
+b 7-0 TB
+en Timer B high byte.
+pl Starszy bajt timera B.
+
+@ io DC08 TODTEN reg:rw TOD10
+en Time of day clock: tenths of a second, in BCD. Reading the tenths releases the latch that the hours register set.
+pl Zegar czasu dnia: dziesiąte części sekundy w BCD. Odczyt dziesiątych zwalnia zatrzask ustawiony przez rejestr godzin.
+b 7-4 -
+en Not used; read as 0.
+pl Nieużywane; odczyt daje 0.
+b 3-0 TENTHS
+en Tenths of a second, 0-9.
+pl Dziesiąte części sekundy, 0-9.
+
+@ io DC09 TODSEC reg:rw
+en Time of day clock: seconds, in BCD.
+pl Zegar czasu dnia: sekundy w BCD.
+b 7 -
+en Not used; read as 0.
+pl Nieużywane; odczyt daje 0.
+b 6-4 SECT
+en Tens of seconds, 0-5.
+pl Dziesiątki sekund, 0-5.
+b 3-0 SECU
+en Units of seconds, 0-9.
+pl Jedności sekund, 0-9.
+
+@ io DC0A TODMIN reg:rw
+en Time of day clock: minutes, in BCD.
+pl Zegar czasu dnia: minuty w BCD.
+b 7 -
+en Not used; read as 0.
+pl Nieużywane; odczyt daje 0.
+b 6-4 MINT
+en Tens of minutes, 0-5.
+pl Dziesiątki minut, 0-5.
+b 3-0 MINU
+en Units of minutes, 0-9.
+pl Jedności minut, 0-9.
+
+@ io DC0B TODHRS reg:rw TODHR
+en Time of day clock: hours in BCD (1-12) and AM or PM. Reading it freezes the clock registers until the tenths are read; writing it stops the clock until the tenths are written.
+pl Zegar czasu dnia: godziny w BCD (1-12) oraz AM lub PM. Odczyt zamraża rejestry zegara do odczytu dziesiątych; zapis zatrzymuje zegar do zapisu dziesiątych.
+b 7 PM
+en 0 is AM, 1 is PM.
+pl 0 to AM, 1 to PM.
+b 6-5 -
+en Not used; read as 0.
+pl Nieużywane; odczyt daje 0.
+b 4 HRT
+en Tens of hours, 0-1.
+pl Dziesiątki godzin, 0-1.
+b 3-0 HRU
+en Units of hours, 0-9.
+pl Jedności godzin, 0-9.
+
+@ io DC0C CIASDR reg:rw SDR
+en Serial data register: the shift register for the serial port line (SP) and the CNT clock. On the C64 these lines are on the user port.
+pl Rejestr danych szeregowych: rejestr przesuwny dla linii portu szeregowego (SP) i zegara CNT. W C64 te linie są w porcie użytkownika.
+b 7-0 SDR
+en The byte shifted in or out.
+pl Bajt przesuwany do lub z układu.
+
+@ io DC0D CIAICR reg:rw
+en Interrupt control. Read: the interrupts that happened (reading clears all bits). Write: the mask; bit 7 says whether the 1 bits written are set (1) or cleared (0). The enabled sources raise the IRQ.
+pl Sterowanie przerwaniami. Odczyt: przerwania, które wystąpiły (odczyt czyści wszystkie bity). Zapis: maska; bit 7 mówi, czy zapisane bity 1 są ustawiane (1) czy kasowane (0). Włączone źródła wywołują IRQ.
+b 7 IR
+en Read: at least one enabled interrupt happened. Write: 1 sets the mask bits written as 1, 0 clears them.
+pl Odczyt: wystąpiło co najmniej jedno włączone przerwanie. Zapis: 1 ustawia bity maski zapisane jako 1, 0 je kasuje.
+b 6-5 -
+en Not used; read as 0.
+pl Nieużywane; odczyt daje 0.
+b 4 FLAG
+en The FLAG pin saw a falling edge (cassette read line on CIA 1, serial SRQ or user port on CIA 2).
+pl Wejście FLAG wykryło zbocze opadające (linia odczytu kasety w CIA 1, SRQ magistrali szeregowej lub port użytkownika w CIA 2).
+b 3 SP
+en The serial register has shifted a full byte.
+pl Rejestr szeregowy przesunął pełny bajt.
+b 2 ALARM
+en The time of day clock reached the alarm time.
+pl Zegar czasu dnia osiągnął czas alarmu.
+b 1 TB
+en Timer B underflowed.
+pl Timer B doliczył do zera.
+b 0 TA
+en Timer A underflowed.
+pl Timer A doliczył do zera.
+
+@ io DC0E CIACRA reg:rw
+en Control register A: starts and configures timer A, the serial port direction and the clock frequency of the time of day clock.
+pl Rejestr sterujący A: uruchamia i konfiguruje timer A, kierunek portu szeregowego i częstotliwość zegara czasu dnia.
+b 7 TODIN
+en Time of day clock input: 0 for a 60 Hz mains, 1 for 50 Hz.
+pl Wejście zegara czasu dnia: 0 dla sieci 60 Hz, 1 dla 50 Hz.
+b 6 SPMODE
+en Serial port: 0 input, 1 output.
+pl Port szeregowy: 0 wejście, 1 wyjście.
+b 5 INMODE
+en Timer A counts: 0 system clock cycles, 1 pulses on the CNT pin.
+pl Timer A zlicza: 0 cykle zegara systemowego, 1 impulsy na wejściu CNT.
+b 4 LOAD
+en Strobe: a 1 loads the counter from the latch; it always reads as 0.
+pl Impuls: 1 ładuje licznik z zatrzasku; zawsze czytane jako 0.
+b 3 RUNMODE
+en 0 continuous: reload and count again; 1 one-shot: stop after the underflow.
+pl 0 ciągły: przeładuj i licz ponownie; 1 jednorazowy: zatrzymaj po doliczeniu do zera.
+b 2 OUTMODE
+en Output on PB6: 0 a one-cycle pulse, 1 toggle.
+pl Wyjście na PB6: 0 impuls jednego cyklu, 1 przełączanie.
+b 1 PBON
+en 1 shows the timer A output on PB6.
+pl 1 pokazuje wyjście timera A na PB6.
+b 0 START
+en 1 starts timer A, 0 stops it.
+pl 1 uruchamia timer A, 0 go zatrzymuje.
+
+@ io DC0F CIACRB reg:rw
+en Control register B: starts and configures timer B and chooses whether a write to the time of day registers sets the clock or the alarm.
+pl Rejestr sterujący B: uruchamia i konfiguruje timer B oraz wybiera, czy zapis do rejestrów czasu dnia ustawia zegar, czy alarm.
+b 7 ALARM
+en Writes to the time of day registers: 0 set the clock, 1 set the alarm.
+pl Zapisy do rejestrów czasu dnia: 0 ustawiają zegar, 1 ustawiają alarm.
+b 6-5 INMODE
+en Timer B counts: %00 system clock cycles, %01 pulses on CNT, %10 underflows of timer A, %11 underflows of timer A while CNT is high.
+pl Timer B zlicza: %00 cykle zegara systemowego, %01 impulsy na CNT, %10 przepełnienia timera A, %11 przepełnienia timera A przy wysokim CNT.
+b 4 LOAD
+en Strobe: a 1 loads the counter from the latch; it always reads as 0.
+pl Impuls: 1 ładuje licznik z zatrzasku; zawsze czytane jako 0.
+b 3 RUNMODE
+en 0 continuous, 1 one-shot.
+pl 0 ciągły, 1 jednorazowy.
+b 2 OUTMODE
+en Output on PB7: 0 a one-cycle pulse, 1 toggle.
+pl Wyjście na PB7: 0 impuls jednego cyklu, 1 przełączanie.
+b 1 PBON
+en 1 shows the timer B output on PB7.
+pl 1 pokazuje wyjście timera B na PB7.
+b 0 START
+en 1 starts timer B, 0 stops it.
+pl 1 uruchamia timer B, 0 go zatrzymuje.
+
+@ io DC10-DCFF - exp
+en Repeats of the CIA 1 registers, or colour RAM with CRAM2K in $D030 set.
+pl Powtórzenia rejestrów CIA 1 albo pamięć kolorów, gdy ustawiony jest CRAM2K w $D030.
+
+@ io DD00 CI2PRA reg:rw
+en Port A of CIA 2. Bits 0-1 choose the VIC-II bank (inverted); bits 2-7 are the RS-232 transmit line and the serial bus (disk drive) lines. Keep the other bits when you change the bank.
+pl Port A układu CIA 2. Bity 0-1 wybierają bank VIC-II (zanegowane); bity 2-7 to linia nadawcza RS-232 i linie magistrali szeregowej (stacji dysków). Przy zmianie banku zachowaj pozostałe bity.
+b 7 DATAIN
+en Serial bus DATA line, input (inverted).
+pl Linia DATA magistrali szeregowej, wejście (zanegowana).
+b 6 CLKIN
+en Serial bus CLOCK line, input (inverted).
+pl Linia CLOCK magistrali szeregowej, wejście (zanegowana).
+b 5 DATAOUT
+en Serial bus DATA line, output (inverted).
+pl Linia DATA magistrali szeregowej, wyjście (zanegowana).
+b 4 CLKOUT
+en Serial bus CLOCK line, output (inverted).
+pl Linia CLOCK magistrali szeregowej, wyjście (zanegowana).
+b 3 ATNOUT
+en Serial bus ATN line, output (inverted).
+pl Linia ATN magistrali szeregowej, wyjście (zanegowana).
+b 2 TXD
+en RS-232 transmit data line (user port).
+pl Linia nadawania danych RS-232 (port użytkownika).
+b 1-0 VA
+en VIC-II bank, inverted: 3 is bank 0 ($0000-$3FFF), 2 is bank 1 ($4000-$7FFF), 1 is bank 2 ($8000-$BFFF), 0 is bank 3 ($C000-$FFFF). Bits 0-1 must be outputs in $DD02.
+pl Bank VIC-II, zanegowany: 3 to bank 0 ($0000-$3FFF), 2 to bank 1 ($4000-$7FFF), 1 to bank 2 ($8000-$BFFF), 0 to bank 3 ($C000-$FFFF). Bity 0-1 muszą być wyjściami w $DD02.
+
+@ io DD01 CI2PRB reg:rw
+en Port B of CIA 2: the user port. With RS-232 the lines have their serial functions; bits 6 and 7 can carry the timer A and B outputs.
+pl Port B układu CIA 2: port użytkownika. Przy RS-232 linie pełnią funkcje transmisji szeregowej; bity 6 i 7 mogą przenosić wyjścia timerów A i B.
+b 7 PB7
+en User port line PB7: DSR.
+pl Linia portu użytkownika PB7: DSR.
+b 6 PB6
+en User port line PB6: CTS.
+pl Linia portu użytkownika PB6: CTS.
+b 5 PB5
+en User port line PB5: the user port pin J.
+pl Linia portu użytkownika PB5: wyprowadzenie J portu użytkownika.
+b 4 PB4
+en User port line PB4: DCD (carrier detect).
+pl Linia portu użytkownika PB4: DCD (wykrycie nośnej).
+b 3 PB3
+en User port line PB3: RI (ring indicator).
+pl Linia portu użytkownika PB3: RI (sygnał dzwonka).
+b 2 PB2
+en User port line PB2: DTR.
+pl Linia portu użytkownika PB2: DTR.
+b 1 PB1
+en User port line PB1: RTS.
+pl Linia portu użytkownika PB1: RTS.
+b 0 PB0
+en User port line PB0: RXD (received data).
+pl Linia portu użytkownika PB0: RXD (dane odbierane).
+
+@ io DD02 C2DDRA reg:rw DDRA
+en Data direction of port A: a 1 bit makes that line an output, a 0 an input.
+pl Kierunek portu A: bit 1 czyni linię wyjściem, bit 0 wejściem.
+b 7 DA7
+en Port A bit 7: 1 output, 0 input.
+pl Bit 7 portu A: 1 wyjście, 0 wejście.
+b 6 DA6
+en Port A bit 6: 1 output, 0 input.
+pl Bit 6 portu A: 1 wyjście, 0 wejście.
+b 5 DA5
+en Port A bit 5: 1 output, 0 input.
+pl Bit 5 portu A: 1 wyjście, 0 wejście.
+b 4 DA4
+en Port A bit 4: 1 output, 0 input.
+pl Bit 4 portu A: 1 wyjście, 0 wejście.
+b 3 DA3
+en Port A bit 3: 1 output, 0 input.
+pl Bit 3 portu A: 1 wyjście, 0 wejście.
+b 2 DA2
+en Port A bit 2: 1 output, 0 input.
+pl Bit 2 portu A: 1 wyjście, 0 wejście.
+b 1 DA1
+en Port A bit 1: 1 output, 0 input.
+pl Bit 1 portu A: 1 wyjście, 0 wejście.
+b 0 DA0
+en Port A bit 0: 1 output, 0 input.
+pl Bit 0 portu A: 1 wyjście, 0 wejście.
+
+@ io DD03 C2DDRB reg:rw DDRB
+en Data direction of port B: a 1 bit makes that line an output, a 0 an input.
+pl Kierunek portu B: bit 1 czyni linię wyjściem, bit 0 wejściem.
+b 7 DB7
+en Port B bit 7: 1 output, 0 input.
+pl Bit 7 portu B: 1 wyjście, 0 wejście.
+b 6 DB6
+en Port B bit 6: 1 output, 0 input.
+pl Bit 6 portu B: 1 wyjście, 0 wejście.
+b 5 DB5
+en Port B bit 5: 1 output, 0 input.
+pl Bit 5 portu B: 1 wyjście, 0 wejście.
+b 4 DB4
+en Port B bit 4: 1 output, 0 input.
+pl Bit 4 portu B: 1 wyjście, 0 wejście.
+b 3 DB3
+en Port B bit 3: 1 output, 0 input.
+pl Bit 3 portu B: 1 wyjście, 0 wejście.
+b 2 DB2
+en Port B bit 2: 1 output, 0 input.
+pl Bit 2 portu B: 1 wyjście, 0 wejście.
+b 1 DB1
+en Port B bit 1: 1 output, 0 input.
+pl Bit 1 portu B: 1 wyjście, 0 wejście.
+b 0 DB0
+en Port B bit 0: 1 output, 0 input.
+pl Bit 0 portu B: 1 wyjście, 0 wejście.
+
+@ io DD04 TI2ALO reg:rw TALO
+en Timer A, low byte. Read: the counter. Write: the latch it reloads from.
+pl Timer A, młodszy bajt. Odczyt: licznik. Zapis: zatrzask, z którego jest przeładowywany.
+b 7-0 TA
+en Timer A low byte.
+pl Młodszy bajt timera A.
+
+@ io DD05 TI2AHI reg:rw TAHI
+en Timer A, high byte. Writing it while the timer is stopped also loads the counter from the latch.
+pl Timer A, starszy bajt. Zapis przy zatrzymanym timerze ładuje też licznik z zatrzasku.
+b 7-0 TA
+en Timer A high byte.
+pl Starszy bajt timera A.
+
+@ io DD06 TI2BLO reg:rw TBLO
+en Timer B, low byte. Read: the counter. Write: the latch it reloads from.
+pl Timer B, młodszy bajt. Odczyt: licznik. Zapis: zatrzask, z którego jest przeładowywany.
+b 7-0 TB
+en Timer B low byte.
+pl Młodszy bajt timera B.
+
+@ io DD07 TI2BHI reg:rw TBHI
+en Timer B, high byte. Writing it while the timer is stopped also loads the counter from the latch.
+pl Timer B, starszy bajt. Zapis przy zatrzymanym timerze ładuje też licznik z zatrzasku.
+b 7-0 TB
+en Timer B high byte.
+pl Starszy bajt timera B.
+
+@ io DD08 TO2TEN reg:rw TOD10
+en Time of day clock: tenths of a second, in BCD. Reading the tenths releases the latch that the hours register set.
+pl Zegar czasu dnia: dziesiąte części sekundy w BCD. Odczyt dziesiątych zwalnia zatrzask ustawiony przez rejestr godzin.
+b 7-4 -
+en Not used; read as 0.
+pl Nieużywane; odczyt daje 0.
+b 3-0 TENTHS
+en Tenths of a second, 0-9.
+pl Dziesiąte części sekundy, 0-9.
+
+@ io DD09 TO2SEC reg:rw
+en Time of day clock: seconds, in BCD.
+pl Zegar czasu dnia: sekundy w BCD.
+b 7 -
+en Not used; read as 0.
+pl Nieużywane; odczyt daje 0.
+b 6-4 SECT
+en Tens of seconds, 0-5.
+pl Dziesiątki sekund, 0-5.
+b 3-0 SECU
+en Units of seconds, 0-9.
+pl Jedności sekund, 0-9.
+
+@ io DD0A TO2MIN reg:rw
+en Time of day clock: minutes, in BCD.
+pl Zegar czasu dnia: minuty w BCD.
+b 7 -
+en Not used; read as 0.
+pl Nieużywane; odczyt daje 0.
+b 6-4 MINT
+en Tens of minutes, 0-5.
+pl Dziesiątki minut, 0-5.
+b 3-0 MINU
+en Units of minutes, 0-9.
+pl Jedności minut, 0-9.
+
+@ io DD0B TO2HRS reg:rw TODHR
+en Time of day clock: hours in BCD (1-12) and AM or PM. Reading it freezes the clock registers until the tenths are read; writing it stops the clock until the tenths are written.
+pl Zegar czasu dnia: godziny w BCD (1-12) oraz AM lub PM. Odczyt zamraża rejestry zegara do odczytu dziesiątych; zapis zatrzymuje zegar do zapisu dziesiątych.
+b 7 PM
+en 0 is AM, 1 is PM.
+pl 0 to AM, 1 to PM.
+b 6-5 -
+en Not used; read as 0.
+pl Nieużywane; odczyt daje 0.
+b 4 HRT
+en Tens of hours, 0-1.
+pl Dziesiątki godzin, 0-1.
+b 3-0 HRU
+en Units of hours, 0-9.
+pl Jedności godzin, 0-9.
+
+@ io DD0C CI2SDR reg:rw SDR
+en Serial data register: the shift register for the serial port line (SP) and the CNT clock. On the C64 these lines are on the user port.
+pl Rejestr danych szeregowych: rejestr przesuwny dla linii portu szeregowego (SP) i zegara CNT. W C64 te linie są w porcie użytkownika.
+b 7-0 SDR
+en The byte shifted in or out.
+pl Bajt przesuwany do lub z układu.
+
+@ io DD0D CI2ICR reg:rw
+en Interrupt control. Read: the interrupts that happened (reading clears all bits). Write: the mask; bit 7 says whether the 1 bits written are set (1) or cleared (0). The enabled sources raise the NMI.
+pl Sterowanie przerwaniami. Odczyt: przerwania, które wystąpiły (odczyt czyści wszystkie bity). Zapis: maska; bit 7 mówi, czy zapisane bity 1 są ustawiane (1) czy kasowane (0). Włączone źródła wywołują NMI.
+b 7 IR
+en Read: at least one enabled interrupt happened. Write: 1 sets the mask bits written as 1, 0 clears them.
+pl Odczyt: wystąpiło co najmniej jedno włączone przerwanie. Zapis: 1 ustawia bity maski zapisane jako 1, 0 je kasuje.
+b 6-5 -
+en Not used; read as 0.
+pl Nieużywane; odczyt daje 0.
+b 4 FLAG
+en The FLAG pin saw a falling edge (cassette read line on CIA 1, serial SRQ or user port on CIA 2).
+pl Wejście FLAG wykryło zbocze opadające (linia odczytu kasety w CIA 1, SRQ magistrali szeregowej lub port użytkownika w CIA 2).
+b 3 SP
+en The serial register has shifted a full byte.
+pl Rejestr szeregowy przesunął pełny bajt.
+b 2 ALARM
+en The time of day clock reached the alarm time.
+pl Zegar czasu dnia osiągnął czas alarmu.
+b 1 TB
+en Timer B underflowed.
+pl Timer B doliczył do zera.
+b 0 TA
+en Timer A underflowed.
+pl Timer A doliczył do zera.
+
+@ io DD0E CI2CRA reg:rw
+en Control register A: starts and configures timer A, the serial port direction and the clock frequency of the time of day clock.
+pl Rejestr sterujący A: uruchamia i konfiguruje timer A, kierunek portu szeregowego i częstotliwość zegara czasu dnia.
+b 7 TODIN
+en Time of day clock input: 0 for a 60 Hz mains, 1 for 50 Hz.
+pl Wejście zegara czasu dnia: 0 dla sieci 60 Hz, 1 dla 50 Hz.
+b 6 SPMODE
+en Serial port: 0 input, 1 output.
+pl Port szeregowy: 0 wejście, 1 wyjście.
+b 5 INMODE
+en Timer A counts: 0 system clock cycles, 1 pulses on the CNT pin.
+pl Timer A zlicza: 0 cykle zegara systemowego, 1 impulsy na wejściu CNT.
+b 4 LOAD
+en Strobe: a 1 loads the counter from the latch; it always reads as 0.
+pl Impuls: 1 ładuje licznik z zatrzasku; zawsze czytane jako 0.
+b 3 RUNMODE
+en 0 continuous: reload and count again; 1 one-shot: stop after the underflow.
+pl 0 ciągły: przeładuj i licz ponownie; 1 jednorazowy: zatrzymaj po doliczeniu do zera.
+b 2 OUTMODE
+en Output on PB6: 0 a one-cycle pulse, 1 toggle.
+pl Wyjście na PB6: 0 impuls jednego cyklu, 1 przełączanie.
+b 1 PBON
+en 1 shows the timer A output on PB6.
+pl 1 pokazuje wyjście timera A na PB6.
+b 0 START
+en 1 starts timer A, 0 stops it.
+pl 1 uruchamia timer A, 0 go zatrzymuje.
+
+@ io DD0F CI2CRB reg:rw
+en Control register B: starts and configures timer B and chooses whether a write to the time of day registers sets the clock or the alarm.
+pl Rejestr sterujący B: uruchamia i konfiguruje timer B oraz wybiera, czy zapis do rejestrów czasu dnia ustawia zegar, czy alarm.
+b 7 ALARM
+en Writes to the time of day registers: 0 set the clock, 1 set the alarm.
+pl Zapisy do rejestrów czasu dnia: 0 ustawiają zegar, 1 ustawiają alarm.
+b 6-5 INMODE
+en Timer B counts: %00 system clock cycles, %01 pulses on CNT, %10 underflows of timer A, %11 underflows of timer A while CNT is high.
+pl Timer B zlicza: %00 cykle zegara systemowego, %01 impulsy na CNT, %10 przepełnienia timera A, %11 przepełnienia timera A przy wysokim CNT.
+b 4 LOAD
+en Strobe: a 1 loads the counter from the latch; it always reads as 0.
+pl Impuls: 1 ładuje licznik z zatrzasku; zawsze czytane jako 0.
+b 3 RUNMODE
+en 0 continuous, 1 one-shot.
+pl 0 ciągły, 1 jednorazowy.
+b 2 OUTMODE
+en Output on PB7: 0 a one-cycle pulse, 1 toggle.
+pl Wyjście na PB7: 0 impuls jednego cyklu, 1 przełączanie.
+b 1 PBON
+en 1 shows the timer B output on PB7.
+pl 1 pokazuje wyjście timera B na PB7.
+b 0 START
+en 1 starts timer B, 0 stops it.
+pl 1 uruchamia timer B, 0 go zatrzymuje.
+
+@ io DD10-DDFF - exp
+en Repeats of the CIA 2 registers, or colour RAM with CRAM2K in $D030 set.
+pl Powtórzenia rejestrów CIA 2 albo pamięć kolorów, gdy ustawiony jest CRAM2K w $D030.
+
+@ io DE00-DFFF - exp
+en The cartridge I/O areas IO1 and IO2, or colour RAM with CRAM2K in $D030 set.
+pl Obszary we/wy cartridge'a IO1 i IO2 albo pamięć kolorów, gdy ustawiony jest CRAM2K w $D030.

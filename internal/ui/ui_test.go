@@ -32,6 +32,17 @@ type harness struct {
 	router input.Router
 	ops    op.Ops
 	size   image.Point
+	// scale is the pixels per dp (0: 1), for HiDPI screenshots; size is
+	// in pixels.
+	scale float32
+}
+
+// metric is the harness's scale as a Gio metric.
+func (h *harness) metric() unit.Metric {
+	if h.scale > 0 {
+		return unit.Metric{PxPerDp: h.scale, PxPerSp: h.scale}
+	}
+	return unit.Metric{PxPerDp: 1, PxPerSp: 1}
 }
 
 func newHarness(t *testing.T, path string, deps *ide.Deps) *harness {
@@ -53,7 +64,7 @@ func (h *harness) frame() {
 	gtx := layout.Context{
 		Ops:         &h.ops,
 		Constraints: layout.Exact(h.size),
-		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Metric:      h.metric(),
 		Now:         time.Now(),
 		Source:      h.router.Source(),
 	}
@@ -78,15 +89,21 @@ func (h *harness) waitFor(what string, cond func() bool) {
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
-	h.t.Fatalf("timed out waiting for %s; status %q", what, h.s.status)
+	h.t.Fatalf("timed out waiting for %s; status %q busy=%v root=%v", what, h.s.status, h.s.prgp.busy, h.s.exp.root)
 }
 
 // waitLoaded runs frames until the project the window was started with has
 // been looked up and shown: that happens off the UI goroutine, so a fixed
-// number of frames is not enough on a loaded machine.
+// number of frames is not enough on a loaded machine. The explorer lists its
+// root in yet another goroutine, so that listing is awaited too.
 func (h *harness) waitLoaded() {
 	h.t.Helper()
-	h.waitFor("the project", func() bool { return h.s.wsLoaded && (h.s.arg == "" || h.s.wsCh == nil) })
+	h.waitFor("the project", func() bool {
+		if !h.s.wsLoaded || (h.s.arg != "" && h.s.wsCh != nil) {
+			return false
+		}
+		return h.s.exp.root == nil || h.s.exp.root.loaded
+	})
 }
 
 func (h *harness) idle() bool { return !h.s.ctl.Status().Busy }

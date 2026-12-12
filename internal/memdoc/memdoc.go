@@ -51,10 +51,18 @@ const (
 	LayerChar   Layer = "char"
 	LayerIO     Layer = "io"
 	LayerCart   Layer = "cart"
+	// The VIC-20 has the colour RAM and the expansion I/O blocks apart from
+	// the C64's I/O area.
+	LayerColor Layer = "color"
+	LayerExpIO Layer = "expio"
+	// The Commander X16's window into its ROM banks ($C000-$FFFF).
+	LayerROMBank Layer = "rombank"
+	// The DOS ROM of a disk drive (the 1541's $C000-$FFFF).
+	LayerDOS Layer = "dos"
 )
 
 // layerOrder is the order layers are listed in.
-var layerOrder = []Layer{LayerRAM, LayerBASIC, LayerKERNAL, LayerChar, LayerIO, LayerCart}
+var layerOrder = []Layer{LayerRAM, LayerBASIC, LayerKERNAL, LayerChar, LayerIO, LayerColor, LayerExpIO, LayerROMBank, LayerDOS, LayerCart}
 
 // Languages are the languages of the documentation, in the order of the
 // text array of an Entry. A language is added here and in every data file.
@@ -150,6 +158,7 @@ func (m *Mirror) Fold(addr uint16) uint16 { return m.Lo + (addr-m.Lo)%m.Period }
 type Set struct {
 	Machine string
 	Profile machine.Profile
+	banking string // see Source.Banking
 
 	layers  map[Layer][]*Entry // sorted by Lo, no overlaps inside a layer
 	mirrors []Mirror
@@ -224,6 +233,12 @@ type File struct {
 type Source struct {
 	// Files are the data files, in the order they are read.
 	Files []File
+	// Banking is the message ID of the note on a machine whose banking is
+	// no processor port (the Plus/4, the C128): its cells are documented
+	// for the power-on configuration, and the note replaces the table of
+	// the processor port settings. It takes {{.Layer}}, the layer the CPU
+	// sees after power-on. Empty for the C64.
+	Banking string
 }
 
 var (

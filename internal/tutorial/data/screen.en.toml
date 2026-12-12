@@ -1,0 +1,110 @@
+id = "screen"
+kind = "asm"
+order = 6
+title = "Characters and a screen"
+summary = "Design your own character in the graphics editor, make the VIC draw the whole screen with it, check the VIC registers in the running machine, and look at your program in the memory map with its VIC bank. Needs only VICE."
+
+[[file]]
+path = "src/glyph.bin"
+zeros = 8
+
+[[step]]
+chapter = "1. Your own character"
+title = "The program"
+text = """The C64 draws the screen from character codes. Each code is a picture of 8 bytes, one per row of 8 pixels. This program copies one new picture, 8 bytes from the file glyph.bin, to character 1 of a charset at $3000, tells the VIC to use that charset ($D018 = $1C: screen at $0400, charset at $3000), and fills the screen with character 1. Type it at the end of src/main.asm:
+
+        ldx #$07
+copy    lda glyph,x
+        sta $3008,x
+        dex
+        bpl copy
+        lda #$1c
+        sta $d018
+        lda #$01
+        ldx #$00
+fill    sta $0400,x
+        sta $0500,x
+        sta $0600,x
+        sta $0700,x
+        inx
+        bne fill
+forever jmp forever
+glyph   !binary "glyph.bin"
+
+The last line puts the bytes of glyph.bin right after the code. Its label glyph is the address the copy loop reads from."""
+solution = """        ldx #$07
+copy    lda glyph,x
+        sta $3008,x
+        dex
+        bpl copy
+        lda #$1c
+        sta $d018
+        lda #$01
+        ldx #$00
+fill    sta $0400,x
+        sta $0500,x
+        sta $0600,x
+        sta $0700,x
+        inx
+        bne fill
+forever jmp forever
+glyph   !binary "glyph.bin"
+"""
+[step.goal]
+kind = "text"
+file = "src/main.asm"
+text = "The program copies glyph.bin, sets $D018 and fills the screen"
+
+[[step]]
+title = "Run it"
+text = "Run the program ({key:run}). The screen looks empty: character 1 is still 8 zero bytes, which is 64 unlit pixels, repeated in all 1000 places."
+[step.goal]
+kind = "run"
+text = "The program was run"
+
+[[step]]
+title = "Ask the VIC"
+text = "PageZero reads $D018, the memory control register of the VIC, from the running VICE. The value $1C says: screen at $0400, charset at $3000. (Bit 0 is not used, so it is not compared.)"
+[step.goal]
+kind = "mem"
+addr = 53272
+value = 28
+mask = 254
+text = "Memory $D018 holds $1C in the running machine"
+
+[[step]]
+chapter = "2. Draw"
+title = "Open the character editor"
+text = """Put the caret on the !binary line and press {key:gfx.editAtCaret} (Tools > Edit Data at Caret in Graphics Editor). The character editor opens on glyph.bin. If it asks what the data is, choose the character set. Click the squares to draw a picture, for example a brick or a smiley. Every change is written to the file at once.
+
+The editor knows the real limits of the VIC: in multicolour mode it refuses colours that do not fit a cell and says which."""
+[step.goal]
+kind = "file"
+file = "src/glyph.bin"
+min = 8
+nonzero = true
+text = "glyph.bin has pixels in it"
+
+[[step]]
+title = "See it on the screen"
+text = "Run the program again ({key:run}). The whole screen is now tiled with your character."
+[step.goal]
+kind = "run"
+text = "The program was run again"
+
+[[step]]
+chapter = "3. Where is everything"
+title = "The memory map"
+text = """Open View > Toggle Memory Map. The 64 KB is one bar. It shows the segments of your build (the code at $0801, the data of glyph), the four VIC banks of 16 KB, and the $01 ROM configuration. The VIC sees only one bank at a time: the screen at $0400 and the charset at $3000 are both in bank 0 ($0000-$3FFF), which is why $D018 alone was enough. A click on a segment jumps to its source; a collision would be red."""
+[step.goal]
+kind = "view"
+match = "memmap"
+text = "The memory map is shown"
+
+[[step]]
+title = "Memory as characters"
+text = "Start debugging ({key:debug}). In the debug dock open the Graphics tab: it draws memory as characters, sprites or a bitmap. Set it to characters at address $3000: you see your picture as character 1, next to the empty ones, and the picture follows every stop of the program."
+[step.goal]
+kind = "panel"
+match = "gfx"
+text = "The Graphics tab of the debug dock is shown"

@@ -74,6 +74,11 @@ type MachineWatchOptions struct {
 	Notify func(MachineEvent)
 	// CallTimeout bounds each command; default 5 s.
 	CallTimeout time.Duration
+	// Lock, when set, is held while a stop at a checkpoint is handled, up to
+	// the Resume (see BasicWatchOptions.Lock). A stop that is not the
+	// watch's own (another job's command) is looked at without it, because
+	// that job holds it.
+	Lock sync.Locker
 }
 
 const (
@@ -277,6 +282,10 @@ func (w *MachineWatch) stopped(hits map[uint32]bool, rs []binmon.RegisterValue, 
 			return
 		}
 		jam = int(stopPC)
+	}
+	if w.opt.Lock != nil {
+		w.opt.Lock.Lock()
+		defer w.opt.Lock.Unlock()
 	}
 	resume := true
 	defer func() {

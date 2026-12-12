@@ -126,6 +126,14 @@ type ScreenHost interface {
 	StepScreen(pos, n int) (int, bool)
 }
 
+// AutoNumberHost is a Host that numbers the lines o and O open in BASIC.
+type AutoNumberHost interface {
+	// AutoNumber returns the line number and the blank for a line opened
+	// below (above with above) the line that starts at offset off; "" for
+	// none.
+	AutoNumber(off int, above bool) string
+}
+
 // Shared is the Vim state of a window, shared by every editor view.
 type Shared struct {
 	Opt  Options

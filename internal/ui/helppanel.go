@@ -18,13 +18,14 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/editor/view"
-	"pagezero/internal/langedit"
+	"pagezero/internal/ui/kit"
 )
 
 // The help panel is a panel under the editor, like the problems panel: it
 // shows the documentation of what the caret is on (F1, or "Memory cell" of
-// the context menu) as text in a monospace font, wrapped to its width. While
-// it is hidden nothing is computed and nothing is drawn.
+// the context menu) as prose in the UI's font, wrapped to its width, with
+// tables of bits and code in monospace. While it is hidden nothing is
+// computed and nothing is drawn.
 
 // helpRows is how many text rows the panel shows.
 const helpRows = 12
@@ -36,8 +37,9 @@ type helpUI struct {
 	visible  bool
 	title    string
 	md       string
-	lines    []langedit.HoverLine
-	lineCols int // the width, in columns, the lines were wrapped for
+	lines    []encRow
+	lineW    int     // the width, in pixels, the lines were wrapped for
+	linePx   float32 // and the scale
 	top      int
 	closeReq bool
 	focusReq bool
@@ -49,6 +51,22 @@ type helpUI struct {
 	insBox   image.Rectangle
 	insReq   bool
 	example  string // paste-ready text of the page shown, "" when it has none
+	// encQuery, when not empty, is what the Encyclopedia button searches
+	// for: the page shown has related entries.
+	encQuery string
+	encBox   image.Rectangle
+	encReq   bool
+	// cell is the address of the memory cell the panel documents, plus one
+	// (0: the panel shows something else).
+	cell int
+}
+
+// cellAddr is the address of the memory cell the visible panel documents.
+func (h *helpUI) cellAddr() (addr int, ok bool) {
+	if !h.visible || h.cell == 0 {
+		return 0, false
+	}
+	return h.cell - 1, true
 }
 
 // showHelp opens the panel with a title and a text in the markdown subset of
@@ -57,6 +75,8 @@ func (s *state) showHelp(title, md string) {
 	h := &s.help
 	h.visible, h.title, h.md, h.lines, h.top = true, title, md, nil, 0
 	h.example = ""
+	h.encQuery = ""
+	h.cell = 0
 }
 
 // toggleHelp shows or hides the panel. Shown without anything to say it
@@ -69,7 +89,7 @@ func (s *state) toggleHelp() {
 		return
 	}
 	if h.md == "" {
-		h.title, h.md = s.tr.T("help_panel_title"), s.tr.T("help_panel_intro")
+		h.title, h.md = s.tr.T("help_panel_title"), s.tutKeys(s.tr.T("help_panel_intro"))
 	}
 	h.visible, h.lines = true, nil
 	h.focusReq = true
@@ -157,6 +177,9 @@ func (h *helpUI) update(gtx layout.Context) {
 				if ev.Buttons == pointer.ButtonPrimary && h.example != "" && ev.Position.Round().In(h.insBox) {
 					h.insReq = true
 				}
+				if ev.Buttons == pointer.ButtonPrimary && h.encQuery != "" && ev.Position.Round().In(h.encBox) {
+					h.encReq = true
+				}
 			case pointer.Scroll:
 				switch {
 				case ev.Scroll.Y > 0:
@@ -181,23 +204,25 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 	headH := h.rowH + gtx.Dp(2)
 	size := image.Pt(gtx.Constraints.Max.X, headH+helpRows*h.rowH)
 	pad := gtx.Dp(8)
-	cols := max(h.colsIn(size.X-2*pad), 20)
-	if h.lines == nil || h.lineCols != cols {
-		h.lines = langedit.Hover{Markdown: h.md}.WrappedLines(cols, maxHelpLines)
-		h.lineCols = cols
+	lineH := gtx.Dp(proseLineDp)
+	rows := max((size.Y-headH-pad/2)/lineH, 1)
+	tw := max(size.X-2*pad-gtx.Dp(4), gtx.Dp(120))
+	if h.lines == nil || h.lineW != tw || h.linePx != gtx.Metric.PxPerSp {
+		h.lines = s.mdRows(gtx, h.md, tw, maxHelpLines)
+		h.lineW, h.linePx = tw, gtx.Metric.PxPerSp
 	}
-	h.top = min(max(h.top, 0), max(len(h.lines)-helpRows, 0))
+	h.top = min(max(h.top, 0), max(len(h.lines)-rows, 0))
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
-	paint.FillShape(gtx.Ops, colBg, clip.Rect{Max: size}.Op())
-	paint.FillShape(gtx.Ops, colBar, clip.Rect{Max: image.Pt(size.X, headH)}.Op())
+	paint.FillShape(gtx.Ops, tok().Base, clip.Rect{Max: size}.Op())
+	paint.FillShape(gtx.Ops, tok().Chrome, clip.Rect{Max: image.Pt(size.X, headH)}.Op())
 	panelSem(s.tr.T("a11y_panel_help"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, h)
 
 	text := func(x, y, w int, txt string, bold bool, c color.NRGBA) {
-		lb := material.Label(s.th, shellTextSp, txt)
+		lb := material.Label(s.th, proseSp, txt)
 		lb.Color, lb.MaxLines = c, 1
-		lb.Font = view.MonoFont
+		lb.Font = font.Font{Typeface: s.th.Face}
 		if bold {
 			lb.Font.Weight = font.Bold
 		}
@@ -212,28 +237,31 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 		lbl := s.tr.T("help_insert_example")
 		insW = (len([]rune(lbl)) + 2) * h.cw
 		h.insBox = image.Rect(size.X-closeW-insW, 0, size.X-closeW, headH)
-		paint.FillShape(gtx.Ops, colSel, clip.Rect{Min: h.insBox.Min, Max: h.insBox.Max}.Op())
-		text(h.insBox.Min.X+h.cw, 0, insW, lbl, false, colAccent)
+		s.paintBtn(gtx, h.insBox.Inset(gtx.Dp(2)), btnSpec{label: lbl, variant: kit.Primary, size: kit.Small, textSp: shellTextSp}, false, false)
 	} else {
 		h.insBox = image.Rectangle{}
 	}
-	text(pad, 0, size.X-closeW-pad-insW, h.title, true, colText)
-	h.closeBox = image.Rect(size.X-closeW, 0, size.X, headH)
-	text(size.X-closeW+gtx.Dp(6), 0, closeW, "x", false, colDim)
-	for i := 0; i < helpRows && h.top+i < len(h.lines); i++ {
-		l := h.lines[h.top+i]
-		c := colText
-		if len(l.Text) > 0 && l.Text[0] == '>' {
-			c = colAccent
-		}
-		text(pad, headH+i*h.rowH, size.X-2*pad, l.Text, l.Bold, c)
+	encW := 0
+	if h.encQuery != "" {
+		lbl := s.tr.T("help_open_encyclopedia")
+		encW = (len([]rune(lbl)) + 2) * h.cw
+		h.encBox = image.Rect(size.X-closeW-insW-encW, 0, size.X-closeW-insW, headH)
+		s.paintBtn(gtx, h.encBox.Inset(gtx.Dp(2)), btnSpec{label: lbl, size: kit.Small, textSp: shellTextSp}, false, false)
+	} else {
+		h.encBox = image.Rectangle{}
 	}
-	if len(h.lines) > helpRows {
+	text(pad, 0, size.X-closeW-pad-insW-encW, h.title, true, tok().Text)
+	h.closeBox = image.Rect(size.X-closeW, 0, size.X, headH)
+	s.closeMark(gtx, h.closeBox, false)
+	for i := 0; i < rows && h.top+i < len(h.lines); i++ {
+		s.drawProseRow(gtx, pad, headH+pad/4+i*lineH, tw, lineH, h.lines[h.top+i], tok().Text)
+	}
+	if len(h.lines) > rows {
 		// A thin scroll mark at the right edge.
 		track := size.Y - headH
-		bar := max(track*helpRows/len(h.lines), gtx.Dp(8))
-		y := headH + (track-bar)*h.top/max(len(h.lines)-helpRows, 1)
-		paint.FillShape(gtx.Ops, colDim, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), y), Max: image.Pt(size.X, y+bar)}.Op())
+		bar := max(track*rows/len(h.lines), gtx.Dp(8))
+		y := headH + (track-bar)*h.top/max(len(h.lines)-rows, 1)
+		paint.FillShape(gtx.Ops, tok().TextSecondary, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), y), Max: image.Pt(size.X, y+bar)}.Op())
 	}
 	return layout.Dimensions{Size: size}
 }
@@ -258,6 +286,11 @@ func (s *state) afterHelp(gtx layout.Context) {
 	if s.help.insReq {
 		s.help.insReq = false
 		s.insertHelpExample()
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if s.help.encReq {
+		s.help.encReq = false
+		s.openEncyclopedia(s.help.encQuery)
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	if s.help.closeReq {

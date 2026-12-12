@@ -5,3 +5,8 @@ machine = "c64"
 name = "main"
 language = "sbasic"
 sources = ["src/main.sbas"]
+
+[[targets]]
+name = "procs"
+language = "sbasic"
+sources = ["src/procs.sbas"]

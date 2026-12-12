@@ -13,9 +13,7 @@ import (
 	"sync"
 
 	"gioui.org/f32"
-	"gioui.org/io/event"
 	"gioui.org/io/key"
-	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -28,6 +26,7 @@ import (
 	"pagezero/internal/gfx/convert"
 	"pagezero/internal/ide"
 	"pagezero/internal/ui/gfxed"
+	"pagezero/internal/ui/kit"
 	"pagezero/internal/walkguard"
 )
 
@@ -113,7 +112,7 @@ type importDlg struct {
 	inbox   *importResult
 	loaded  *loadedImage
 	scanned []string
-	hits    map[string]*barHit
+	hits    map[string]*btnState
 }
 
 type loadedImage struct {
@@ -136,7 +135,7 @@ func (s *state) startImport() {
 	if s.gfx.imp != nil || s.gfxRefused() {
 		return
 	}
-	d := &importDlg{scanning: true, hits: map[string]*barHit{}}
+	d := &importDlg{scanning: true, hits: map[string]*btnState{}}
 	// The target follows the editor that is open.
 	if t := s.curGfx(); t != nil {
 		switch t.ed.Kind {
@@ -622,70 +621,73 @@ type uiBtn struct {
 	label    string
 	on       bool
 	disabled bool
+	primary  bool // the main action of the dialog
 	w        int
 	swatch   int // 1+C64 colour
 	act      func()
 }
 
 // btnRow draws buttons from (x, y); it returns the x after the last.
-func (s *state) btnRow(gtx layout.Context, hits map[string]*barHit, x, y, h int, items []uiBtn) int {
+func (s *state) btnRow(gtx layout.Context, hits map[string]*btnState, x, y, h int, items []uiBtn) int {
+	x, _ = s.btnFlow(gtx, hits, x, 1<<30, y, h, items)
+	return x
+}
+
+// btnFlow draws buttons from (x, y) and goes on at x0 on the next line when
+// one would end past maxX; it returns the x after the last and its line's y.
+func (s *state) btnFlow(gtx layout.Context, hits map[string]*btnState, x, maxX, y, h int, items []uiBtn) (int, int) {
+	x0 := x
 	for _, it := range items {
-		w := gtx.Dp(unit.Dp(len([]rune(it.label))*7 + 16))
+		w := s.btnW(gtx, btnSpec{label: it.label, size: kit.Small, textSp: 12}) + gtx.Dp(4)
 		if it.w > 0 {
 			w = gtx.Dp(unit.Dp(it.w))
 		}
+		if x > x0 && x+w > maxX {
+			x, y = x0, y+h+gtx.Dp(3)
+		}
 		r := image.Rect(x, y, x+w, y+h)
-		hit := hits[it.id]
-		if hit == nil {
-			hit = new(barHit)
-			hits[it.id] = hit
+		st := hits[it.id]
+		if st == nil {
+			st = new(btnState)
+			hits[it.id] = st
 		}
-		st := op.Offset(r.Min).Push(gtx.Ops)
-		f := pointer.Filter{Target: hit, Kinds: pointer.Press}
-		clicked := false
-		for {
-			ev, ok := gtx.Event(f)
-			if !ok {
-				break
-			}
-			if pe, ok := ev.(pointer.Event); ok && pe.Kind == pointer.Press {
-				clicked = true
-			}
-		}
-		cl := clip.Rect{Max: r.Size()}.Push(gtx.Ops)
 		lbl := it.label
 		if lbl == "" {
 			lbl = it.id
 		}
-		sem{role: roleButton, label: lbl, selected: it.on, disabled: it.disabled}.add(gtx.Ops)
-		event.Op(gtx.Ops, hit)
-		cl.Pop()
-		st.Pop()
-		if clicked && it.act != nil {
+		d := sem{role: roleButton, label: lbl, selected: it.on, disabled: it.disabled}
+		if s.pressArea(gtx, st, r, it.disabled, d) && it.act != nil {
 			it.act()
-			gtx.Execute(op.InvalidateCmd{})
 		}
-		switch {
-		case it.swatch > 0:
-			paint.FillShape(gtx.Ops, s.palette()[it.swatch-1], clip.Rect(r).Op())
+		if it.swatch > 0 {
+			// A C64 colour: exact, with the theme's border, and the focus
+			// colour's ring when chosen.
+			rad := gtx.Dp(3)
+			kit.FillRRect(gtx.Ops, r, rad, tok().Border)
+			kit.FillRRect(gtx.Ops, r.Inset(1), max(rad-1, 0), s.palette()[it.swatch-1])
 			if it.on {
-				paint.FillShape(gtx.Ops, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, clip.Rect(image.Rect(r.Min.X, r.Max.Y-3, r.Max.X, r.Max.Y)).Op())
+				kit.Ring(gtx.Ops, r.Inset(-1), rad+1, float32(max(gtx.Dp(2), 2)), tok().Focus)
+			} else if st.hover {
+				kit.Ring(gtx.Ops, r, rad, 1, tok().TextSecondary)
 			}
-		default:
-			bg := color.NRGBA{R: 0x3a, G: 0x3f, B: 0x4b, A: 0xff}
-			if it.on {
-				bg = color.NRGBA{R: 0x3d, G: 0x6a, B: 0xb8, A: 0xff}
+		} else {
+			v := kit.Toggle
+			if it.primary {
+				v = kit.Primary
 			}
-			paint.FillShape(gtx.Ops, bg, clip.Rect(r).Op())
-			c := colText
-			if it.disabled {
-				c = colDim
-			}
-			s.label(gtx, it.label, r.Min.Add(image.Pt(gtx.Dp(6), (r.Dy()-gtx.Dp(14))/2)), c, 12)
+			s.paintBtn(gtx, r, btnSpec{label: it.label, variant: v, size: kit.Small, on: it.on, off: it.disabled, textSp: 12}, st.hover, st.pressed)
 		}
 		x += w + gtx.Dp(3)
 	}
-	return x
+	return x, y
+}
+
+// impRow draws a row of the import dialog: its name in the label column
+// and its buttons, wrapping. It returns the y of the next row.
+func (s *state) impRow(gtx layout.Context, d *importDlg, y, rowH, labelW, maxX int, name string, items []uiBtn) int {
+	s.label(gtx, name, image.Pt(gtx.Dp(12), y+(rowH-2-gtx.Sp(16))/2), tok().TextSecondary, 12)
+	_, y = s.btnFlow(gtx, d.hits, gtx.Dp(12)+labelW, maxX, y, rowH-2, items)
+	return y + rowH
 }
 
 func (s *state) palette() *screen.Palette { return &screen.Pepto }
@@ -705,16 +707,22 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 	d := s.gfx.imp
 	size := gtx.Constraints.Max
 	s.pollImport(d)
-	paint.FillShape(gtx.Ops, colBg, clip.Rect{Max: size}.Op())
+	paint.FillShape(gtx.Ops, tok().Base, clip.Rect{Max: size}.Op())
 	rowH := gtx.Dp(26)
 	tr := s.tr
 	y := gtx.Dp(6)
-	s.label(gtx, tr.T("gfx_import_title"), image.Pt(gtx.Dp(8), y), colText, 14)
+	s.label(gtx, tr.T("gfx_import_title"), image.Pt(gtx.Dp(8), y), tok().Text, 14)
 	if d.img == nil {
 		return s.layoutImportList(gtx, d, size)
 	}
-	s.label(gtx, d.path, image.Pt(gtx.Dp(180), y+2), colDim, 12)
+	s.label(gtx, filepath.Base(d.path), image.Pt(gtx.Dp(180), y+2), tok().TextSecondary, 12)
 	y += rowH + 2
+	maxX := size.X - gtx.Dp(12)
+	labelW := 0
+	for _, id := range []string{"gfx_import_target", "gfx_import_palette", "gfx_import_dither", "gfx_import_fit", "gfx_import_bg"} {
+		labelW = max(labelW, s.textW(gtx, tr.T(id), 12))
+	}
+	labelW += gtx.Dp(16)
 
 	// Target.
 	rom, romErr := s.charROM()
@@ -726,9 +734,7 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 			disabled: tg.kind == gfxed.KindScreen && !haveROM,
 			act:      func() { d.target = i; s.runImport() }})
 	}
-	x := s.btnRow(gtx, d.hits, gtx.Dp(8), y, rowH-2, items)
-	_ = x
-	y += rowH
+	y = s.impRow(gtx, d, y, rowH, labelW, maxX, tr.T("gfx_import_target"), items)
 
 	// Palette, dither, fit.
 	items = items[:0]
@@ -736,28 +742,24 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 		i := i
 		items = append(items, uiBtn{id: "p" + itoaInt(i), label: strings.ToUpper(p[:1]) + p[1:], on: d.pal == i, act: func() { d.pal = i; s.runImport() }})
 	}
-	x = s.btnRow(gtx, d.hits, gtx.Dp(8), y, rowH-2, items) + gtx.Dp(12)
+	y = s.impRow(gtx, d, y, rowH, labelW, maxX, tr.T("gfx_import_palette"), items)
 	items = items[:0]
 	for i := range impDithers {
 		i := i
 		items = append(items, uiBtn{id: "d" + itoaInt(i), label: impDitherLabel(tr, i), on: d.dither == i, act: func() { d.dither = i; s.runImport() }})
 	}
-	s.btnRow(gtx, d.hits, x, y, rowH-2, items)
-	y += rowH
+	y = s.impRow(gtx, d, y, rowH, labelW, maxX, tr.T("gfx_import_dither"), items)
 	items = items[:0]
 	for i := range impFits {
 		i := i
 		items = append(items, uiBtn{id: "f" + itoaInt(i), label: impFitLabel(tr, i), on: d.fit == i, act: func() { d.fit = i; s.runImport() }})
 	}
-	x = s.btnRow(gtx, d.hits, gtx.Dp(8), y, rowH-2, items) + gtx.Dp(12)
 	if impTargets[d.target].kind == gfxed.KindScreen {
-		items = []uiBtn{
-			{id: "r0", label: tr.T("gfx_font_rom_upper"), on: d.romHalf == 0, act: func() { d.romHalf = 0; s.runImport() }},
-			{id: "r1", label: tr.T("gfx_font_rom_lower"), on: d.romHalf == 1, act: func() { d.romHalf = 1; s.runImport() }},
-		}
-		s.btnRow(gtx, d.hits, x, y, rowH-2, items)
+		items = append(items,
+			uiBtn{id: "r0", label: tr.T("gfx_font_rom_upper"), on: d.romHalf == 0, act: func() { d.romHalf = 0; s.runImport() }},
+			uiBtn{id: "r1", label: tr.T("gfx_font_rom_lower"), on: d.romHalf == 1, act: func() { d.romHalf = 1; s.runImport() }})
 	}
-	y += rowH
+	y = s.impRow(gtx, d, y, rowH, labelW, maxX, tr.T("gfx_import_fit"), items)
 
 	// Background.
 	items = []uiBtn{{id: "bgauto", label: tr.T("gfx_bg_auto"), on: !d.fixedBg, act: func() { d.fixedBg = false; s.runImport() }}}
@@ -766,15 +768,14 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 		items = append(items, uiBtn{id: "bg" + itoaInt(c), swatch: c + 1, w: 20, on: d.fixedBg && d.bg == c,
 			act: func() { d.fixedBg, d.bg = true, c; s.runImport() }})
 	}
-	s.btnRow(gtx, d.hits, gtx.Dp(8), y, rowH-2, items)
-	y += rowH
+	y = s.impRow(gtx, d, y, rowH, labelW, maxX, tr.T("gfx_import_bg"), items) + gtx.Dp(4)
 
 	// Apply and cancel, and the result.
 	items = []uiBtn{
-		{id: "apply", label: tr.T("gfx_import_apply"), disabled: d.res == nil || d.busy || d.res.err != nil, act: s.applyImport},
+		{id: "apply", label: tr.T("gfx_import_apply"), primary: true, disabled: d.res == nil || d.busy || d.res.err != nil, act: s.applyImport},
 		{id: "cancel", label: tr.T("gfx_import_cancel"), act: s.cancelImport},
 	}
-	x = s.btnRow(gtx, d.hits, gtx.Dp(8), y, rowH-2, items) + gtx.Dp(8)
+	x := s.btnRow(gtx, d.hits, gtx.Dp(12), y, rowH-2, items) + gtx.Dp(8)
 	msg := ""
 	switch {
 	case d.note != "":
@@ -792,7 +793,7 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 	case d.res != nil:
 		msg = s.tr.TF("gfx_import_error", map[string]any{"Error": formatErr(d.res.errv)})
 	}
-	s.label(gtx, msg, image.Pt(x, y+4), colText, 13)
+	s.label(gtx, msg, image.Pt(x, y+4), tok().Text, 13)
 	y += rowH + gtx.Dp(6)
 
 	// Before and after, side by side.
@@ -822,11 +823,11 @@ func (s *state) layoutImportList(gtx layout.Context, d *importDlg, size image.Po
 	y := gtx.Dp(36)
 	switch {
 	case d.loading:
-		s.label(gtx, tr.T("gfx_import_loading"), image.Pt(gtx.Dp(8), y), colText, 13)
+		s.label(gtx, tr.T("gfx_import_loading"), image.Pt(gtx.Dp(8), y), tok().Text, 13)
 	case d.loadErr != nil:
-		s.label(gtx, d.loadErr.Error(), image.Pt(gtx.Dp(8), y), colError, 13)
+		s.label(gtx, d.loadErr.Error(), image.Pt(gtx.Dp(8), y), tok().Error, 13)
 	default:
-		s.label(gtx, tr.T("gfx_import_choose"), image.Pt(gtx.Dp(8), y), colDim, 13)
+		s.label(gtx, tr.T("gfx_import_choose"), image.Pt(gtx.Dp(8), y), tok().TextSecondary, 13)
 	}
 	y += gtx.Dp(26)
 	rowH := gtx.Dp(26)

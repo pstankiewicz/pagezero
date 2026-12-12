@@ -1,0 +1,170 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: raster-irq
+order: 30
+title.en: Raster interrupts: the basics
+title.pl: Przerwania rastra: podstawy
+summary.en: Changing colours at a chosen line of the screen, first by waiting for the raster line, then with the VIC-II's raster interrupt while BASIC keeps running.
+summary.pl: Zmiana kolorów na wybranej linii ekranu, najpierw przez czekanie na linię rastra, potem przerwaniem rastra VIC-II, podczas gdy BASIC działa dalej.
+tags: raster, irq, vic-ii, interrupts
+machine: c64
+addresses: $d011-$d012, $d019-$d01a, $d020-$d021, $dc0d, $dd0d, $0314-$0315, $ea31, $ea81
+mnemonics: sei, cli, rti
+related: screen-clear, charset, stable-raster, raster-bars
+
+== idea.en
+The VIC-II draws the picture line by line, 312 lines a frame on a PAL machine, 50 frames a second. The number of the line it is drawing can be read from `$d012` (bit 8 is bit 7 of `$d011`). Whatever the CPU writes to a colour register takes effect from that moment on the line being drawn, so a change at the right moment splits the screen.
+
+Waiting for a line in a loop wastes the whole frame. The VIC-II can instead interrupt the CPU when it reaches a line: write the line to `$d012`, set bit 0 of `$d01a`, and point the IRQ vector at your code. The KERNAL normally gets an interrupt 60 times a second from CIA 1's timer; that one is switched off so only the raster interrupt is left.
+
+== idea.pl
+VIC-II rysuje obraz linia po linii, 312 linii na ramkę w maszynie PAL, 50 ramek na sekundę. Numer rysowanej linii można odczytać z `$d012` (bit 8 to bit 7 `$d011`). To, co procesor zapisze do rejestru koloru, działa od tej chwili na rysowanej linii, więc zmiana we właściwym momencie dzieli ekran.
+
+Czekanie na linię w pętli zabiera całą ramkę. VIC-II może zamiast tego przerwać procesor, gdy dojdzie do linii: wpisz linię do `$d012`, ustaw bit 0 `$d01a` i skieruj wektor IRQ na swój kod. KERNAL zwykle dostaje przerwanie 60 razy na sekundę od licznika CIA 1; to przerwanie jest wyłączane, żeby zostało tylko przerwanie rastra.
+
+== steps.en
+### 1. Waiting for the line
+The program polls `$d012` and changes the border and background colour at line 100 and back at line 180, every frame. It works, but the CPU does nothing else, and the edges flicker by a few pixels: the loop sees the new line up to 7 cycles late.
+
+@code 01
+
+### 2. The raster interrupt
+`init` switches the CIA interrupts off, acknowledges any pending one by reading the CIA's interrupt register, enables the raster interrupt and installs `irq1` at line 100 through the KERNAL's vector `$0314`. `irq1` sets the colour, installs `irq2` at line 180 and leaves through `$ea81`, which restores the registers. `irq2` sets the colour back, installs `irq1` again and leaves through `$ea31`, the KERNAL's own handler, once per frame: the keyboard and the cursor keep working, and `RTS` returns to BASIC with the stripe still on the screen. Writing 1 to bit 0 of `$d019` acknowledges the VIC-II's interrupt; without it the interrupt fires again at once.
+
+@code 02
+
+@shot 02
+
+The edges still jitter: an interrupt starts only after the current instruction ends. This is the base of every split; a stable raster removes the jitter.
+
+== steps.pl
+### 1. Czekanie na linię
+Program odpytuje `$d012` i zmienia kolor ramki i tła na linii 100 i z powrotem na linii 180, w każdej ramce. Działa, ale procesor nie robi nic innego, a krawędzie migoczą o kilka pikseli: pętla widzi nową linię nawet 7 cykli za późno.
+
+@code 01
+
+### 2. Przerwanie rastra
+`init` wyłącza przerwania CIA, potwierdza oczekujące przez odczyt rejestru przerwań CIA, włącza przerwanie rastra i instaluje `irq1` na linii 100 przez wektor KERNAL-a `$0314`. `irq1` ustawia kolor, instaluje `irq2` na linii 180 i wychodzi przez `$ea81`, które odtwarza rejestry. `irq2` przywraca kolor, znowu instaluje `irq1` i wychodzi przez `$ea31`, własną procedurę KERNAL-a, raz na ramkę: klawiatura i kursor działają dalej, a `RTS` wraca do BASIC-a z paskiem wciąż na ekranie. Zapis 1 do bitu 0 `$d019` potwierdza przerwanie VIC-II; bez tego przerwanie wraca natychmiast.
+
+@code 02
+
+@shot 02
+
+Krawędzie dalej drgają: przerwanie zaczyna się dopiero po skończeniu bieżącej instrukcji. To podstawa każdego podziału ekranu; stabilny raster usuwa drgania.
+
+== pitfalls.en
+- Forgetting to acknowledge `$d019` makes the interrupt fire endlessly and the machine seems to hang.
+- Bit 8 of the raster line is bit 7 of `$d011`: clear it, or a line above 255 is asked for and the interrupt comes at another place (or never).
+- With the CIA interrupt off, the KERNAL no longer scans the keyboard unless one of your handlers ends in `$ea31`.
+- Setting `$d012` inside the handler for the next interrupt is the usual way to chain several splits in one frame.
+
+== pitfalls.pl
+- Brak potwierdzenia w `$d019` sprawia, że przerwanie wraca bez końca i komputer wygląda na zawieszony.
+- Bit 8 linii rastra to bit 7 `$d011`: wyczyść go, inaczej zamawiasz linię powyżej 255 i przerwanie przychodzi gdzie indziej (albo wcale).
+- Przy wyłączonym przerwaniu CIA KERNAL nie skanuje już klawiatury, chyba że któraś z twoich procedur kończy się w `$ea31`.
+- Ustawienie `$d012` w procedurze obsługi na następne przerwanie to zwykły sposób łączenia kilku podziałów w jednej ramce.
+
+== refs
+- Commodore 64 Programmer's Reference Guide, chapter 3: raster register and interrupt registers ($D011, $D012, $D019, $D01A)
+- MOS 6567/6569 VIC-II data sheet: raster counter and interrupt latch
+- MOS 6526 CIA data sheet: interrupt control register
+- Commodore 64 KERNAL: IRQ vector at $0314 and the handler entries $EA31 and $EA81
+
+=== steps/01/src/main.asm
+; Raster interrupts, step 01: waiting for the raster line
+;
+; Red from line 100 to line 180, every frame. The CPU waits all the time.
+; Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+RASTER  = $d012
+BORDER  = $d020
+BACKGR  = $d021
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei                 ; the KERNAL's interrupt would disturb the timing
+frame   lda #100
+-       cmp RASTER          ; wait for line 100
+        bne -
+        lda #2              ; red
+        sta BORDER
+        sta BACKGR
+        lda #180
+-       cmp RASTER          ; wait for line 180
+        bne -
+        lda #14             ; light blue border ...
+        sta BORDER
+        lda #6              ; ... and blue background, as at power-on
+        sta BACKGR
+        jmp frame
+
+=== steps/02/src/main.asm
+; Raster interrupts, step 02: the VIC-II's raster interrupt
+;
+; Red from line 100 to line 180 while BASIC keeps running. Reset the
+; machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+CTRL1   = $d011             ; bit 7: bit 8 of the raster line
+RASTER  = $d012
+IRQFLAG = $d019             ; write 1 to bit 0 to acknowledge
+IRQMASK = $d01a             ; bit 0: raster interrupt on
+BORDER  = $d020
+BACKGR  = $d021
+CIA1ICR = $dc0d
+CIA2ICR = $dd0d
+IRQVEC  = $0314             ; the KERNAL jumps through it after saving A, X, Y
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+init    sei
+        lda #$7f
+        sta CIA1ICR         ; no CIA interrupts
+        sta CIA2ICR
+        lda CIA1ICR         ; reading acknowledges a pending one
+        lda CIA2ICR
+        lda #<irq1
+        sta IRQVEC
+        lda #>irq1
+        sta IRQVEC+1
+        lda #100
+        sta RASTER
+        lda CTRL1
+        and #$7f            ; line 100: bit 8 is 0
+        sta CTRL1
+        lda #1
+        sta IRQMASK         ; raster interrupt on
+        sta IRQFLAG         ; and nothing pending
+        cli
+        rts                 ; back to BASIC; the interrupts go on
+
+irq1    lda #2              ; red
+        sta BORDER
+        sta BACKGR
+        lda #<irq2
+        sta IRQVEC
+        lda #>irq2
+        sta IRQVEC+1
+        lda #180
+        sta RASTER
+        lda #1
+        sta IRQFLAG         ; acknowledge
+        jmp $ea81           ; restore Y, X, A and return
+
+irq2    lda #14
+        sta BORDER
+        lda #6
+        sta BACKGR
+        lda #<irq1
+        sta IRQVEC
+        lda #>irq1
+        sta IRQVEC+1
+        lda #100
+        sta RASTER
+        lda #1
+        sta IRQFLAG
+        jmp $ea31           ; the KERNAL's handler: keyboard, cursor, clock

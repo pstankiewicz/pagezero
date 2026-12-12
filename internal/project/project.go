@@ -46,9 +46,12 @@
 //	mospeed_options = ["nlangopt=true", "compactlevel=4"]
 //	sources = ["src/main.bas"]
 //
-// A disk target (language "disk", or an output that ends in .d64, .d71 or
-// .d81) writes a disk image with the built-in disk writer; the extension of
-// the output chooses the format. It lists the targets whose PRG goes
+// A disk target (language "disk", or an output that ends in .d64, .d71,
+// .d81, .t64 or .tap) writes a disk image or a tape with the built-in
+// writers; the extension of the output chooses the format. A tape (.t64 or
+// .tap) holds PRG files only; disk_name is the tape name of a .t64 (up to 24
+// characters), tape_ntsc picks the NTSC timing of a .tap, and disk_id, tracks
+// and error_info do not apply. It lists the targets whose PRG goes
 // on the disk and the data files, and needs no sources:
 //
 //	[[targets]]
@@ -117,6 +120,7 @@ import (
 	"pagezero/internal/cart"
 	"pagezero/internal/disk"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/lang/pascal"
 	"pagezero/internal/machine"
 	"pagezero/internal/toolchain"
 )
@@ -137,8 +141,13 @@ const (
 	LangSBASIC  Language = "sbasic"
 	LangC       Language = "c"
 	LangProg8   Language = "prog8"
+	LangTrse    Language = "trse" // Turbo Rascal, built by TRSE
 	LangDisk    Language = "disk"
 	LangCart    Language = "cart"
+	LangForth   Language = "forth"
+	LangLogo    Language = "logo" // C64 Logo, runs inside the emulator
+	LangComal   Language = "comal"
+	LangPascal  Language = "pascal" // Oxford Pascal runs inside the emulator; Pascal 64 is editor only
 	defaultName          = "main"
 )
 
@@ -222,6 +231,8 @@ type Target struct {
 	ErrorInfo bool          `toml:"error_info"` // append the error bytes to the image
 	Programs  []DiskProgram `toml:"programs"`   // PRG outputs of other targets
 	Files     []DiskFile    `toml:"files"`      // data files of the project
+	// TapeNTSC records a .tap with NTSC pulse lengths (default PAL).
+	TapeNTSC bool `toml:"tape_ntsc"`
 	// The next three apply to cartridge targets (language "cart").
 	CartType string      `toml:"cart_type"` // see cart.Kinds; default "8k"
 	CartName string      `toml:"cart_name"` // up to 32 ASCII characters; default: the target name
@@ -229,6 +240,10 @@ type Target struct {
 	// EAPI is a file of the project with the EasyFlash API image (768 bytes,
 	// "eapi" first); only for cart_type "easyflash". It goes to $B800 of bank 0.
 	EAPI string `toml:"eapi"`
+	// Start is the word a "forth" target runs after it has loaded its main
+	// source (the first of sources); empty runs nothing more. It is typed
+	// into durexForth inside the emulator, never started on the host.
+	Start string `toml:"start"`
 }
 
 // CartInput puts a built program or a file of the project in a cartridge.
@@ -290,7 +305,34 @@ func (t *Target) DiskFormat() disk.Format {
 	return disk.D64
 }
 
+// validStartWord reports a word that can be typed as the start word.
+func validStartWord(s string) bool {
+	if s == "" || len(s) > 31 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] <= ' ' || s[i] >= 0x7F {
+			return false
+		}
+	}
+	return true
+}
+
 func isDiskExt(ext string) bool { _, ok := disk.FormatForExt(ext); return ok }
+
+// TapeFormat is "t64" or "tap" when the output of a disk target is a tape,
+// else "".
+func (t *Target) TapeFormat() string { return tapeExt(filepath.Ext(t.Output)) }
+
+func tapeExt(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".t64":
+		return "t64"
+	case ".tap":
+		return "tap"
+	}
+	return ""
+}
 
 // MaxDiskFiles bounds the files of one disk target (of the .d64 and .d71
 // formats; a .d81 holds more).
@@ -319,6 +361,8 @@ type Project struct {
 	// $D400 that VICE gets for a run (see sidchips.go). Addresses only.
 	SIDChips []int              `toml:"sid_chips"`
 	Profiles map[string]Profile `toml:"profiles"`
+	// Debug holds the debugger's settings (see debug.go).
+	Debug Debug `toml:"debug"`
 }
 
 // rawProject mirrors the file; Targets uses the TOML name "targets".
@@ -332,6 +376,7 @@ type rawProject struct {
 	Tiles          []Tiles            `toml:"tiles"`
 	SIDChips       []int              `toml:"sid_chips"`
 	Profiles       map[string]Profile `toml:"profiles"`
+	Debug          Debug              `toml:"debug"`
 }
 
 // Issue is one problem found in a project file.
@@ -431,6 +476,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	p := &Project{
 		Root: root, Name: raw.Name, Machine: raw.Machine, Expansion: raw.Expansion, DefaultProfile: raw.DefaultProfile,
 		Targets: raw.Targets, Music: raw.Music, Tiles: raw.Tiles, SIDChips: raw.SIDChips, Profiles: raw.Profiles,
+		Debug: raw.Debug,
 	}
 	add := func(field, key, arg, format string, args ...any) {
 		issues = append(issues, newIssue(field, key, arg, format, args...))
@@ -520,7 +566,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		if t.Language == "" {
 			t.Language = LangAuto
 		}
-		if _, isDisk := disk.FormatForExt(filepath.Ext(t.Output)); t.Language == LangAuto && isDisk {
+		if _, isDisk := disk.FormatForExt(filepath.Ext(t.Output)); t.Language == LangAuto && (isDisk || tapeExt(filepath.Ext(t.Output)) != "") {
 			t.Language = LangDisk
 		}
 		if t.Language == LangAuto && strings.EqualFold(filepath.Ext(t.Output), ".crt") {
@@ -534,13 +580,21 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			if t.Language == LangCart {
 				t.Output = "build/" + t.Name + ".crt"
 			}
+			if t.Language == LangForth || t.Language == LangLogo || t.Language == LangComal || t.Language == LangPascal {
+				t.Output = "build/" + t.Name + ".d64"
+			}
 		}
 		switch t.Language {
-		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangDisk, LangCart:
+		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangTrse, LangDisk, LangCart, LangForth, LangLogo, LangComal, LangPascal:
 		default:
-			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, disk, cart)", t.Language)
+			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, trse, forth, logo, comal, pascal, disk, cart)", t.Language)
 		}
-		if t.Dialect != "" {
+		pasDialect := t.Language == LangPascal || t.Language == LangAuto && len(t.Sources) > 0 && strings.EqualFold(filepath.Ext(t.Sources[0]), ".pas")
+		if t.Dialect != "" && pasDialect {
+			if !pascal.ValidDialect(t.Dialect) {
+				add(field+".dialect", "prj_dialect_pascal", fmt.Sprintf("%q", t.Dialect), "unknown Pascal dialect %q (oxford, pascal64)", t.Dialect)
+			}
+		} else if t.Dialect != "" {
 			if _, ok := basic.DialectByID(t.Dialect); !ok {
 				add(field+".dialect", "prj_dialect", fmt.Sprintf("%q", t.Dialect), "unknown BASIC dialect %q (v2, simons, tsb, tsbneo, basic35, basic7)", t.Dialect)
 			} else if t.Language != LangBASIC && t.Language != LangAuto {
@@ -559,7 +613,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		}
 		if !contains(Assemblers, t.Assembler) {
 			add(field+".assembler", "prj_assembler", fmt.Sprintf("%q (%s)", t.Assembler, strings.Join(Assemblers, ", ")), "unknown assembler %q (%s)", t.Assembler, strings.Join(Assemblers, ", "))
-		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangDisk || t.Language == LangCart) {
+		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangTrse || t.Language == LangDisk || t.Language == LangCart || t.Language == LangForth || t.Language == LangLogo || t.Language == LangComal || t.Language == LangPascal) {
 			add(field+".assembler", "prj_assembler_lang", fmt.Sprintf("%q", t.Language), "an assembler cannot be set for language %q", t.Language)
 		}
 		if t.Compiler == "" {
@@ -602,8 +656,8 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				t.Sources = nil
 			}
 			checkDisk(t, field, root, fold, add, addErr)
-		} else if t.DiskName != "" || t.DiskID != "" || t.Tracks != 0 || t.ErrorInfo || len(t.Programs) > 0 || len(t.Files) > 0 {
-			add(field, "prj_disk_fields", "", "disk_name, disk_id, tracks, error_info, programs and files apply to language \"disk\" only")
+		} else if t.DiskName != "" || t.DiskID != "" || t.Tracks != 0 || t.ErrorInfo || t.TapeNTSC || len(t.Programs) > 0 || len(t.Files) > 0 {
+			add(field, "prj_disk_fields", "", "disk_name, disk_id, tracks, error_info, tape_ntsc, programs and files apply to language \"disk\" only")
 		}
 		if t.Language == LangCart {
 			if len(t.Sources) > 0 {
@@ -613,6 +667,9 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			checkCart(t, field, root, fold, add, addErr)
 		} else if t.CartType != "" || t.CartName != "" || len(t.Chips) > 0 || t.EAPI != "" {
 			add(field, KeyCartFields, "", "cart_type, cart_name, chips and eapi apply to language \"cart\" only")
+		}
+		if t.Start != "" && (t.Language != LangForth && t.Language != LangLogo || !validStartWord(t.Start)) {
+			add(field+".start", "prj_start", fmt.Sprintf("%q", t.Start), "start is one word (1 to 31 printable characters) and applies to languages \"forth\" and \"logo\" only")
 		}
 		if len(t.Sources) == 0 && t.Language != LangDisk && t.Language != LangCart {
 			add(field+".sources", "prj_no_sources", "", "at least one source is required")
@@ -639,12 +696,18 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				addErr(field+".output", err)
 			} else {
 				switch ext := strings.ToLower(filepath.Ext(t.Output)); {
-				case t.Language == LangDisk && !isDiskExt(ext):
-					add(field+".output", "prj_output_disk", "", "a disk target writes a .d64, .d71 or .d81 file")
+				case t.Language == LangDisk && !isDiskExt(ext) && tapeExt(ext) == "":
+					add(field+".output", "prj_output_disk", "", "a disk target writes a .d64, .d71, .d81, .t64 or .tap file")
 				case t.Language == LangCart && ext != ".crt":
 					add(field+".output", "prj_output_cart", "", "a cartridge target writes a .crt file")
-				case t.Language != LangDisk && t.Language != LangCart && ext != ".prg":
-					add(field+".output", "prj_output_ext", "", "only .prg outputs (.d64, .d71 or .d81 for disk targets, .crt for cartridge targets) are supported")
+				case (t.Language == LangForth || t.Language == LangLogo) && ext != ".d64":
+					add(field+".output", "prj_output_forth", "", "a forth target writes a .d64 file")
+				case t.Language == LangComal && ext != ".d64":
+					add(field+".output", "prj_output_comal", "", "a comal target writes a .d64 file")
+				case t.Language == LangPascal && ext != ".d64":
+					add(field+".output", "prj_output_pascal", "", "a pascal target writes a .d64 file")
+				case t.Language != LangDisk && t.Language != LangCart && t.Language != LangForth && t.Language != LangLogo && t.Language != LangComal && t.Language != LangPascal && ext != ".prg":
+					add(field+".output", "prj_output_ext", "", "only .prg outputs (.d64, .d71, .d81, .t64 or .tap for disk targets, .crt for cartridge targets) are supported")
 				}
 				for _, s := range t.Sources {
 					if samePath(s, t.Output, fold) {
@@ -713,6 +776,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	checkMusic(p.Music, root, fold, add, addErr)
 	checkTiles(p.Tiles, root, fold, add, addErr)
 	checkSIDChips(p.SIDChips, add)
+	checkDebug(&p.Debug, add, addErr)
 	checkC64Only(p, add)
 	for i := range p.Targets {
 		t := &p.Targets[i]
@@ -815,6 +879,13 @@ func checkCart(t *Target, field, root string, fold bool, add addFunc, addErr fun
 
 // checkDisk validates the disk fields of a target and fills in defaults.
 func checkDisk(t *Target, field, root string, fold bool, add addFunc, addErr func(field string, err error)) {
+	if t.TapeFormat() != "" {
+		checkTape(t, field, root, fold, add, addErr)
+		return
+	}
+	if t.TapeNTSC {
+		add(field+".tape_ntsc", "prj_tape_ntsc", "", "tape_ntsc applies to a .tap output only")
+	}
 	if t.DiskName == "" {
 		t.DiskName = t.Name
 		if len(t.DiskName) > disk.MaxNameLen {
@@ -1007,4 +1078,94 @@ func errIssue(field string, err error) Issue {
 		return Issue{Field: field, Message: err.Error(), Key: k.Key, Arg: k.Arg}
 	}
 	return Issue{Field: field, Message: err.Error()}
+}
+
+// checkTape validates a target whose output is a .t64 or a .tap and fills in
+// defaults. A tape holds PRG files only.
+func checkTape(t *Target, field, root string, fold bool, add addFunc, addErr func(field string, err error)) {
+	if t.DiskID != "" || t.Tracks != 0 || t.ErrorInfo {
+		add(field, "prj_tape_fields", "", "disk_id, tracks and error_info do not apply to a tape")
+	}
+	switch t.TapeFormat() {
+	case "t64":
+		if t.DiskName == "" {
+			t.DiskName = t.Name
+			if len(t.DiskName) > disk.MaxTapeName {
+				t.DiskName = t.DiskName[:disk.MaxTapeName]
+			}
+		}
+		if t.TapeNTSC {
+			add(field+".tape_ntsc", "prj_tape_ntsc", "", "tape_ntsc applies to a .tap output only")
+		}
+		if _, err := disk.TapeName(t.DiskName); err != nil {
+			addErr(field+".disk_name", disk.Problem(err))
+		}
+	case "tap":
+		if t.DiskName != "" {
+			add(field+".disk_name", "prj_tap_name", "", "a .tap has no tape name; disk_name applies to a .t64")
+		}
+	}
+	if len(t.Programs)+len(t.Files) == 0 {
+		add(field, "prj_tape_empty", "", "a tape target needs at least one entry in programs or files")
+	}
+	if max := MaxTapeFiles(t.TapeFormat()); len(t.Programs)+len(t.Files) > max {
+		add(field, "prj_tape_many", fmt.Sprint(max), "too many files on a tape (limit %d)", max)
+		return
+	}
+	names := map[string]string{}
+	use := func(f, name string) {
+		pn, err := disk.FileName(name)
+		if err != nil {
+			addErr(f, disk.Problem(err))
+			return
+		}
+		if prev, dup := names[string(pn)]; dup {
+			add(f, "prj_disk_name_used", fmt.Sprintf("%q (%s)", name, prev), "the name %q is already used by %s", name, prev)
+			return
+		}
+		names[string(pn)] = f
+	}
+	for j := range t.Programs {
+		pr := &t.Programs[j]
+		f := fmt.Sprintf("%s.programs[%d]", field, j)
+		if pr.Target == "" {
+			add(f+".target", "prj_disk_target_required", "", "a target name is required")
+			continue
+		}
+		if samePath(pr.Target, t.Name, fold) {
+			add(f+".target", "prj_disk_self", "", "a disk cannot hold itself")
+		}
+		if pr.Name == "" {
+			pr.Name = pr.Target
+		}
+		use(f+".name", pr.Name)
+	}
+	for j := range t.Files {
+		df := &t.Files[j]
+		f := fmt.Sprintf("%s.files[%d]", field, j)
+		if _, err := resolveIn(root, df.Path, fold); err != nil {
+			addErr(f+".path", err)
+			continue
+		}
+		base := df.Path[strings.LastIndexByte(df.Path, '/')+1:]
+		if df.Name == "" {
+			df.Name = strings.TrimSuffix(base, filepath.Ext(base))
+		}
+		if df.Type == "" {
+			df.Type = "prg"
+		}
+		if !strings.EqualFold(df.Type, "prg") {
+			add(f+".type", "prj_tape_type", fmt.Sprintf("%q", df.Type), "only PRG files can go on a tape, not %q", df.Type)
+		}
+		use(f+".name", df.Name)
+	}
+}
+
+// MaxTapeFiles bounds the files of a tape target of the format ("t64" or
+// "tap").
+func MaxTapeFiles(format string) int {
+	if format == "tap" {
+		return disk.MaxTapeFiles
+	}
+	return disk.MaxT64Files
 }

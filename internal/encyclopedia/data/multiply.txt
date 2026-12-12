@@ -1,0 +1,244 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: multiply
+order: 20
+title.en: 8-bit multiplication
+title.pl: Mnożenie 8-bitowe
+summary.en: Multiplying two bytes into a 16-bit product: shift and add, the carry trick, and the table of squares that needs no loop at all.
+summary.pl: Mnożenie dwóch bajtów do 16-bitowego iloczynu: przesuwanie z dodawaniem, sztuczka z przeniesieniem i tablica kwadratów, która w ogóle nie potrzebuje pętli.
+tags: maths, multiplication, tables, optimisation
+machine: c64
+addresses: $fb-$fe
+mnemonics: adc, ror, lsr, sbc
+related: division, screen-clear
+
+== idea.en
+The 6502 has no multiply instruction. The school method works in binary: for every 1 bit of the multiplier, add the multiplicand, shifted to that bit's place. Eight bits mean eight rounds of "test a bit, maybe add, shift", and every version below is about making one round cheaper, or about removing the rounds altogether.
+
+The last step uses an identity: `a*b = (a+b)²/4 - (a-b)²/4`. With a table of `n²/4` for every n from 0 to 510, a product is two table reads and one 16-bit subtraction. The tables cost 1 KB and are built by the assembler.
+
+== idea.pl
+6502 nie ma instrukcji mnożenia. Szkolna metoda działa w dwójkowym: za każdy bit 1 mnożnika dodaj mnożną, przesuniętą na miejsce tego bitu. Osiem bitów to osiem rund „sprawdź bit, może dodaj, przesuń”, a każda wersja poniżej skraca jedną rundę albo usuwa rundy w ogóle.
+
+Ostatni krok korzysta z tożsamości: `a*b = (a+b)²/4 - (a-b)²/4`. Z tablicą `n²/4` dla każdego n od 0 do 510 iloczyn to dwa odczyty z tablic i jedno odejmowanie 16-bitowe. Tablice zajmują 1 KB i buduje je asembler.
+
+== steps.en
+### 1. Shift and add
+The product is built in A (high byte) and `res` (low byte). Each round shifts the next multiplier bit into carry with `LSR`; when it is 1 the multiplicand is added to A. Then the 16-bit product moves right by one (`ROR` A, `ROR` res). After eight rounds the bits have arrived at their places.
+
+@code 01
+
+After `RUN` the product is at 253/254: `PRINT PEEK(253)+256*PEEK(254)` shows 20000. The tests (Run 6502 Tests) check 200 x 100 and 255 x 255 and the exact cycles.
+
+### 2. One shift does two jobs
+The multiplier and the low byte of the product can share a byte: `ROR num1` moves a product bit in at the top and the next multiplier bit out at the bottom, into carry, ready for the next round. The separate `LSR` is gone. And when `BCC` is not taken, carry is known to be set, so `ADC` would add one too many: storing `num2 - 1` once before the loop removes the `CLC` from every round.
+
+@code 02
+
+### 3. A table of squares
+No loop: the sum and the difference of the two numbers index tables of `n²/4` made by `!for`. The sum can reach 510, so the upper half has tables of its own (`sq2lo`, `sq2hi`), picked by the carry of the addition. The difference is made positive first, since its square is the same.
+
+@code 03
+
+== steps.pl
+### 1. Przesuwanie i dodawanie
+Iloczyn powstaje w A (starszy bajt) i `res` (młodszy bajt). Każda runda wsuwa kolejny bit mnożnika do przeniesienia przez `LSR`; gdy jest 1, mnożna jest dodawana do A. Potem 16-bitowy iloczyn przesuwa się o jeden w prawo (`ROR` A, `ROR` res). Po ośmiu rundach bity są na swoich miejscach.
+
+@code 01
+
+Po `RUN` iloczyn jest pod 253/254: `PRINT PEEK(253)+256*PEEK(254)` pokazuje 20000. Testy (Run 6502 Tests) sprawdzają 200 x 100 i 255 x 255 oraz dokładną liczbę cykli.
+
+### 2. Jedno przesunięcie, dwie prace
+Mnożnik i młodszy bajt iloczynu mogą dzielić jeden bajt: `ROR num1` wsuwa bit iloczynu od góry, a kolejny bit mnożnika wysuwa od dołu do przeniesienia, gotowy na następną rundę. Osobne `LSR` znika. A gdy `BCC` nie skacze, przeniesienie na pewno jest ustawione, więc `ADC` dodałoby o jeden za dużo: zapisanie raz `num2 - 1` przed pętlą usuwa `CLC` z każdej rundy.
+
+@code 02
+
+### 3. Tablica kwadratów
+Bez pętli: suma i różnica liczb indeksują tablice `n²/4` zrobione przez `!for`. Suma sięga 510, więc górna połowa ma własne tablice (`sq2lo`, `sq2hi`), wybierane przeniesieniem z dodawania. Różnica jest najpierw robiona dodatnia, bo jej kwadrat jest taki sam.
+
+@code 03
+
+== pitfalls.en
+- The shift-and-add routines destroy their inputs; copy them first if you need them again.
+- In step 2 a multiplicand of 0 would make `num2 - 1` wrap to 255. The routine tests for it first.
+- The table version is exact only because `a+b` and `a-b` are both even or both odd: the two roundings of `n²/4` cancel.
+- 1 KB of tables is a lot on a full C64 game; the tables can also be built at start-up by code, from the sums of odd numbers.
+
+== pitfalls.pl
+- Procedury z przesuwaniem niszczą swoje dane wejściowe; skopiuj je wcześniej, jeśli będą potrzebne.
+- W kroku 2 mnożna równa 0 sprawiłaby, że `num2 - 1` zawinie się do 255. Procedura najpierw to sprawdza.
+- Wersja z tablicą jest dokładna tylko dlatego, że `a+b` i `a-b` są obie parzyste albo obie nieparzyste: zaokrąglenia obu `n²/4` się znoszą.
+- 1 KB tablic to dużo w pełnej grze na C64; tablice można też zbudować przy starcie kodem, z sum kolejnych liczb nieparzystych.
+
+== evolution
+evo: 01 test=mul cycles=189 loop=23 size=22
+en: Shift and add
+pl: Przesuwanie i dodawanie
+evo: 02 test=mul cycles=159 loop=16 size=29
+en: ROR shares the byte, no CLC
+pl: ROR dzieli bajt, bez CLC
+evo: 03 test=mul cycles=56 size=56
+en: Table of squares
+pl: Tablica kwadratów
+
+== refs
+- MCS6500 Microcomputer Family Programming Manual: ADC, ROR, LSR and the carry flag
+- The quarter-square identity a*b = ((a+b)² - (a-b)²)/4, a mathematical fact used by analogue and digital multipliers alike
+
+=== steps/01/src/main.asm
+; 8-bit multiplication, step 01: shift and add
+;
+; Multiplies num1 by num2; the 16-bit product lands in res (low) and
+; res+1 (high). After RUN: PRINT PEEK(253)+256*PEEK(254)
+;
+; Built-in assembler, ACME syntax.
+
+num1    = $fb               ; the multiplier (destroyed)
+num2    = $fc               ; the multiplicand
+res     = $fd               ; the product, two bytes
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #200
+        sta num1
+        lda #100
+        sta num2
+        jmp mul8            ; its RTS returns to BASIC
+
+; @test "mul" call mul8 mem[$fb]=200,100 expect mem[$fd]=$20,$4e cycles=189
+; @test "max" call mul8 mem[$fb]=255,255 expect mem[$fd]=$01,$fe
+; [routine]
+mul8    lda #0
+        ldx #8
+        lsr num1            ; the lowest multiplier bit to carry
+; [loop]
+-       bcc +
+        clc
+        adc num2            ; the bit is 1: add the multiplicand
++       ror                 ; product right by one: A ...
+        ror res             ; ... and the low byte
+        lsr num1            ; the next multiplier bit to carry
+        dex
+        bne -
+; [/loop]
+        sta res+1
+        rts
+; [/routine]
+
+=== steps/02/src/main.asm
+; 8-bit multiplication, step 02: one ROR does two jobs, no CLC in the loop
+;
+; Multiplies num1 by num2; the product lands in res (low) and res+1 (high).
+; After RUN: PRINT PEEK(253)+256*PEEK(254)
+;
+; Built-in assembler, ACME syntax.
+
+num1    = $fb               ; the multiplier, then the low byte of the product
+num2    = $fc               ; the multiplicand (decremented)
+res     = $fd               ; the product, two bytes
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #200
+        sta num1
+        lda #100
+        sta num2
+        jmp mul8            ; its RTS returns to BASIC
+
+; @test "mul" call mul8 mem[$fb]=200,100 expect mem[$fd]=$20,$4e cycles=159
+; @test "max" call mul8 mem[$fb]=255,255 expect mem[$fd]=$01,$fe
+; @test "zero" call mul8 mem[$fb]=7,0 expect mem[$fd]=0,0
+; [routine]
+mul8    lda #0
+        ldx num2
+        beq done            ; x 0: the product is 0
+        dec num2            ; ADC adds the set carry: add num2-1+1
+        ldx #8
+        lsr num1
+; [loop]
+-       bcc +
+        adc num2            ; carry is set here
++       ror
+        ror num1            ; product bit in, next multiplier bit out
+        dex
+        bne -
+; [/loop]
+        ldx num1
+done    stx res
+        sta res+1
+        rts
+; [/routine]
+
+=== steps/03/src/main.asm
+; 8-bit multiplication, step 03: a table of squares
+;
+; a*b = (a+b)^2/4 - (a-b)^2/4, with the quarter squares from tables that the
+; assembler builds. After RUN: PRINT PEEK(253)+256*PEEK(254)
+;
+; Built-in assembler, ACME syntax.
+
+num1    = $fb
+num2    = $fc
+res     = $fd               ; the product, two bytes
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #200
+        sta num1
+        lda #100
+        sta num2
+        jmp mul8            ; its RTS returns to BASIC
+
+; @test "mul" call mul8 mem[$fb]=200,100 expect mem[$fd]=$20,$4e cycles=56
+; @test "max" call mul8 mem[$fb]=255,255 expect mem[$fd]=$01,$fe
+; @test "small" call mul8 mem[$fb]=3,7 expect mem[$fd]=21,0
+; [routine]
+mul8    lda num1
+        sec
+        sbc num2
+        bcs +
+        eor #$ff            ; negative: make it positive
+        adc #1              ; (carry is clear here)
++       tay                 ; Y = |a-b|
+        lda num1
+        clc
+        adc num2
+        tax                 ; X = (a+b) and 255, carry = a+b > 255
+        bcs big
+        lda sqlo,x
+        sec
+        sbc sqlo,y
+        sta res
+        lda sqhi,x
+        sbc sqhi,y
+        sta res+1
+        rts
+big     lda sq2lo,x
+        sec
+        sbc sqlo,y
+        sta res
+        lda sq2hi,x
+        sbc sqhi,y
+        sta res+1
+        rts
+; [/routine]
+
+; Quarter squares n*n/4 for n = 0..511, low and high bytes.
+sqlo
+!for i, 0, 255 {
+        !byte <(i*i/4)
+}
+sqhi
+!for i, 0, 255 {
+        !byte >(i*i/4)
+}
+sq2lo
+!for i, 256, 511 {
+        !byte <(i*i/4)
+}
+sq2hi
+!for i, 256, 511 {
+        !byte >(i*i/4)
+}

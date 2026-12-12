@@ -39,6 +39,7 @@ func (s *state) askExportPRG() {
 		if note := v.PRGNote(); note != "" {
 			s.status += " " + note
 		}
+		s.notifyWritten(abs, false)
 	})
 }
 
@@ -62,6 +63,7 @@ func (s *state) askExportC() {
 			return
 		}
 		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+		s.notifyWritten(abs, true)
 	})
 }
 
@@ -96,6 +98,7 @@ func (s *state) askExportBins() {
 			return
 		}
 		s.status = s.tr.TF("gfx_bins_exported", map[string]any{"Count": len(files), "Name": filepath.Base(files[0])})
+		s.notifyWritten(files[0], false)
 	})
 }
 

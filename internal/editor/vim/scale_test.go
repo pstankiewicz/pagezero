@@ -1,19 +1,23 @@
 package vim
 
 import (
+	"math"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
 // timeKeys returns how long keys take on text of n copies of unit, the
-// best of three runs.
+// best of seven runs (a collection first, so garbage of an earlier run does
+// not land in the timed one).
 func timeKeys(t *testing.T, unit string, n int, keys string, check func(m *Machine)) time.Duration {
 	t.Helper()
 	best := time.Duration(1 << 62)
-	for run := 0; run < 3; run++ {
+	for run := 0; run < 7; run++ {
 		m, _ := newMachine(t, "|"+strings.Repeat(unit, n))
 		ks := ParseKeys(keys, `\`)
+		runtime.GC()
 		start := time.Now()
 		for _, k := range ks {
 			m.Feed(k)
@@ -71,12 +75,19 @@ func TestScaling(t *testing.T) {
 					}
 				}
 			}
-			t1 := timeKeys(t, tc.unit, n, tc.keys(n*lines), check(n*lines))
-			t2 := timeKeys(t, tc.unit, 2*n, tc.keys(2*n*lines), check(2*n*lines))
-			ratio := float64(t2) / float64(max(t1, time.Millisecond))
-			t.Logf("%v for %d lines, %v for %d (x%.2f)", t1, n*lines, t2, 2*n*lines, ratio)
+			// Load can inflate one side of the ratio. A quadratic cost gives
+			// about 4x every time, so the best of a few attempts still
+			// tells linear from quadratic.
+			ratio := math.MaxFloat64
+			for attempt := 0; attempt < 4 && ratio > 3; attempt++ {
+				t1 := timeKeys(t, tc.unit, n, tc.keys(n*lines), check(n*lines))
+				t2 := timeKeys(t, tc.unit, 2*n, tc.keys(2*n*lines), check(2*n*lines))
+				r := float64(t2) / float64(max(t1, time.Millisecond))
+				t.Logf("%v for %d lines, %v for %d (x%.2f)", t1, n*lines, t2, 2*n*lines, r)
+				ratio = min(ratio, r)
+			}
 			if ratio > 3 {
-				t.Errorf("%v for %d lines but %v for twice as many (x%.2f)", t1, n*lines, t2, ratio)
+				t.Errorf("twice as many lines took x%.2f the time at best", ratio)
 			}
 		})
 	}

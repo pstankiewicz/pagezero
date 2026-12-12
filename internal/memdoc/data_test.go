@@ -197,8 +197,8 @@ func TestNames(t *testing.T) {
 }
 
 func TestUnknownMachine(t *testing.T) {
-	if _, ok := For("c128"); ok {
-		t.Error("c128 has no data yet")
+	if _, ok := For("nosuchmachine"); ok {
+		t.Error("a made-up machine has data")
 	}
 	if len(IDs()) == 0 {
 		t.Error("no machines")

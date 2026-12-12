@@ -3,8 +3,8 @@
 [![Release](https://img.shields.io/github/v/release/pstankiewicz/pagezero)](https://github.com/pstankiewicz/pagezero/releases/latest)
 [![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 
-**A lightweight, standalone IDE for the Commodore 64 (and, since 1.2, the
-VIC-20). Everything for the C64. Nothing else.**
+**A lightweight, standalone IDE for the Commodore 64 (and the VIC-20,
+Plus/4, C128, Commander X16 and MEGA65). Everything for the C64. Nothing else.**
 
 One native program for macOS, Windows and Linux: edit, build, run and debug
 C64 programs in BASIC, 6502 assembly, C or Prog8, draw graphics, play SID
@@ -131,8 +131,8 @@ go test ./...                             # or: go run ./tools/verify
 go run ./tools/bench -bin dist/pagezero   # the lightness budgets
 ```
 
-The budgets: cold start under 300 ms, RAM under 75 MB without a project (120 MB
-with a 50-file project), no CPU when idle, a binary under 25 MB. Tests that
+The budgets: cold start under 400 ms, RAM under 75 MB without a project (120 MB
+with a 50-file project), no CPU when idle, a binary under 40 MB. Tests that
 need VICE are opt-in (`PAGEZERO_VICE_TESTS=1`). Packages are built locally with
 `go run ./tools/release`. Everything is verified locally: there is no CI on
 push. `.github/workflows/ci.yml` can be started by hand (`workflow_dispatch`)
@@ -140,12 +140,14 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.1.0** (2026-12-08); see the
-[changelog](CHANGELOG.md). 1.1 added a tutorial that walks you through your
-first project, the native macOS menu bar and more. The branch `release-1.2`
-(unreleased) adds the VIC-20, tile/map projects, Lua scripts, word wrap and
-more (`[Unreleased]` in the changelog). Not done yet: Apple notarization and
-Windows code signing, running the C128 and the Plus/4 (syntax only). The manual's last section,
+Version **1.3.0** (2026-12-12); see the
+[changelog](CHANGELOG.md). 1.3 adds a new interface (themes including
+light and Solarized, Lucide icons, a toolbar, a grouped debugger dock, notifications),
+the Plus/4, C128, Commander X16 and MEGA65 as targets, reverse debugging, code coverage,
+Apply Changes to Running Program, tape writing, guest languages that run inside the
+emulator (COMAL 80, Logo, durexForth, Pascal), a built-in C64 encyclopedia and an example
+library. Not done yet: Apple notarization and
+Windows code signing. The manual's last section,
 [What was and was not verified](docs/manual.md#25-what-was-and-was-not-verified),
 says which parts were tried on real systems and tools.
 

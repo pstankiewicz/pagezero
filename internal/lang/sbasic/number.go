@@ -237,9 +237,15 @@ func (c *compiler) number() {
 		r.LabelPos[l] = Pos{File: c.files[t.file], Line: t.line + 1, Col: t.col + 1}
 	}
 	for name, d := range c.subs {
-		s := Sub{Name: name, Pos: r.LabelPos[name]}
+		s := Sub{Name: name, Kind: [...]string{"sub", "proc", "function"}[d.kind], Pos: r.LabelPos[name]}
 		for _, p := range d.params {
 			s.Params = append(s.Params, p.text)
+		}
+		for _, p := range d.locals {
+			s.Locals = append(s.Locals, p.text)
+		}
+		if d.endTok != nil && d.endTok.file == d.name.file {
+			s.End = d.endTok.line + 1
 		}
 		r.Subs[name] = s
 	}

@@ -46,8 +46,25 @@ const (
 	GoalStep        = "step"        // the debugger stepped since the step began
 	GoalPanel       = "panel"       // the debug dock shows the panel named in Match
 	GoalExport      = "export"      // a project package (.pzproj) was written since the step began
+	GoalView        = "view"        // the view named in Match is shown (see the View constants)
+	GoalHelpCell    = "helpcell"    // the help panel shows the documentation of the memory cell at Addr
+	GoalTestsPass   = "testspass"   // a run of the 6502 tests passed since the step began
+	GoalTestsFail   = "testsfail"   // a run of the 6502 tests had a failing test since the step began
+	GoalProfile     = "profile"     // a profiler result was taken since the step began
+	GoalTimeline    = "timeline"    // a raster timeline was captured since the step began
 	GoalRead        = "read"        // nothing to do: the user goes on by choice (Next)
 )
+
+// Views a GoalView can wait for (Facts.Views).
+const (
+	ViewPreview = "preview" // the 6502 panel
+	ViewMemMap  = "memmap"  // the memory map
+	ViewHelp    = "help"    // the help panel
+	ViewDisk    = "disk"    // the tab shown is a disk image or tape
+	ViewPRG     = "prg"     // the tab shown is the inspector of a .prg
+)
+
+var knownViews = map[string]bool{ViewPreview: true, ViewMemMap: true, ViewHelp: true, ViewDisk: true, ViewPRG: true}
 
 // Project kinds a tutorial starts in.
 const (
@@ -68,6 +85,11 @@ type Goal struct {
 	Min     int    `toml:"min"`     // for GoalFile: the least size in bytes
 	NonZero bool   `toml:"nonzero"` // for GoalFile: some byte is not zero (a drawn sprite)
 	Text    string `toml:"text"`    // the goal in words, shown with its check mark
+	// Line is set by the loader on a text goal of a step with a solution: the
+	// user types the code, so the goal holds only when all of the solution is
+	// there and its last line is finished with Enter. Match is then made from
+	// the solution.
+	Line bool `toml:"-"`
 }
 
 // mask is the bits of a memory goal that are compared.
@@ -213,9 +235,17 @@ func parse(b []byte) (*Tutorial, error) {
 		if g.Kind == "" {
 			g.Kind = GoalRead
 		}
+		if g.Kind == GoalText && t.Steps[i].Solution != "" {
+			// The code to type is the solution: no hand-written pattern that
+			// a part of it could satisfy.
+			g.Match, g.Line = SolutionPattern(t.Steps[i].Solution), true
+			if len(g.Match) > MaxFileSize {
+				return nil, fmt.Errorf("step %d: the solution is too long", i+1)
+			}
+		}
 		switch g.Kind {
 		case GoalText:
-			if g.Match == "" || len(g.Match) > MaxMatch {
+			if g.Match == "" || !g.Line && len(g.Match) > MaxMatch {
 				return nil, fmt.Errorf("step %d: a text goal needs a match of up to %d bytes", i+1, MaxMatch)
 			}
 			if g.File != "" && !SafePath(g.File) {
@@ -227,6 +257,14 @@ func parse(b []byte) (*Tutorial, error) {
 			}
 			if g.Value&^g.mask() != 0 {
 				return nil, fmt.Errorf("step %d: the value has bits outside the mask", i+1)
+			}
+		case GoalView:
+			if !knownViews[g.Match] {
+				return nil, fmt.Errorf("step %d: unknown view %q", i+1, g.Match)
+			}
+		case GoalHelpCell:
+			if g.Addr < 0 || g.Addr > 0xFFFF {
+				return nil, fmt.Errorf("step %d: address out of range", i+1)
 			}
 		case GoalMemChange:
 			if g.Addr < 0 || g.Addr > 0xFFFF {
@@ -240,7 +278,8 @@ func parse(b []byte) (*Tutorial, error) {
 			if g.Match == "" || len(g.Match) > MaxMatch {
 				return nil, fmt.Errorf("step %d: a panel goal needs a panel name", i+1)
 			}
-		case GoalBuild, GoalRun, GoalDebug, GoalBreakpoint, GoalBreakpoints, GoalStep, GoalExport, GoalRead:
+		case GoalBuild, GoalRun, GoalDebug, GoalBreakpoint, GoalBreakpoints, GoalStep, GoalExport, GoalRead,
+			GoalTestsPass, GoalTestsFail, GoalProfile, GoalTimeline:
 		default:
 			return nil, fmt.Errorf("step %d: unknown goal %q", i+1, g.Kind)
 		}
@@ -278,11 +317,32 @@ func SafePath(p string) bool {
 // order. The work is linear in the text for each fragment; the text is cut
 // at MaxBuffer.
 func Match(pattern, text string) bool {
-	if len(text) > MaxBuffer {
-		text = text[:MaxBuffer]
-	}
 	if len(pattern) > MaxMatch {
 		return false
+	}
+	return match(pattern, text, false)
+}
+
+// SolutionPattern makes the pattern of a typed-code goal from the solution:
+// its lines, one fragment each (blank lines left out), in order.
+func SolutionPattern(solution string) string {
+	var lines []string
+	for _, l := range strings.Split(solution, "\n") {
+		if l = squash(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	return strings.Join(lines, "*")
+}
+
+// MatchLine is Match for typed code: the pattern also has to be finished
+// with Enter, that is, a line break follows the last fragment. A line that
+// is typed only in part, or not yet ended, does not hold.
+func MatchLine(pattern, text string) bool { return match(pattern, text, true) }
+
+func match(pattern, text string, ended bool) bool {
+	if len(text) > MaxBuffer {
+		text = text[:MaxBuffer]
 	}
 	t := squash(text)
 	pos := 0
@@ -296,7 +356,7 @@ func Match(pattern, text string) bool {
 		}
 		pos += i + len(frag)
 	}
-	return true
+	return !ended || strings.IndexByte(t[pos:], '\n') >= 0
 }
 
 // squash lower-cases the text and drops spaces, tabs and carriage returns.
@@ -327,6 +387,17 @@ type Facts struct {
 	BPHits  uint64 // stops at a breakpoint
 	Steps   uint64 // stops after a step
 	Exports uint64 // project packages written
+	// TestPasses and TestFails count the runs of the 6502 tests that passed
+	// (some test, none failed) and that had a failing test; Profiles and
+	// Timelines count the profiler results and the raster timelines taken.
+	TestPasses, TestFails uint64
+	Profiles, Timelines   uint64
+	// Views names the views that are shown now (the View constants).
+	Views []string
+	// HelpCell is the address of the memory cell the help panel shows, when
+	// HelpCellOK.
+	HelpCell   int
+	HelpCellOK bool
 	// Breakpoints is how many breakpoints are set now; Panel names the panel
 	// of the debug dock that is shown ("" when there is none).
 	Breakpoints int
@@ -396,9 +467,9 @@ func (r *Run) met(g Goal, f Facts) bool {
 				return false
 			}
 			data, ok := f.File(g.File)
-			return ok && Match(g.Match, string(data))
+			return ok && r.matchText(g, string(data))
 		}
-		return Match(g.Match, f.Text)
+		return r.matchText(g, f.Text)
 	case GoalFile:
 		if f.File == nil {
 			return false
@@ -424,6 +495,23 @@ func (r *Run) met(g Goal, f Facts) bool {
 		return f.Exports > r.base.Exports
 	case GoalPanel:
 		return f.Panel != "" && f.Panel == g.Match
+	case GoalView:
+		for _, v := range f.Views {
+			if v == g.Match {
+				return true
+			}
+		}
+		return false
+	case GoalHelpCell:
+		return f.HelpCellOK && f.HelpCell == g.Addr
+	case GoalTestsPass:
+		return f.TestPasses > r.base.TestPasses
+	case GoalTestsFail:
+		return f.TestFails > r.base.TestFails
+	case GoalProfile:
+		return f.Profiles > r.base.Profiles
+	case GoalTimeline:
+		return f.Timelines > r.base.Timelines
 	case GoalMemChange:
 		if f.Mem == nil || !f.MemActive {
 			return false
@@ -453,6 +541,14 @@ func (r *Run) met(g Goal, f Facts) bool {
 		return ok && v&g.mask() == g.Value
 	}
 	return false // GoalRead waits for Next
+}
+
+// matchText checks a text goal: typed code must be complete and ended.
+func (r *Run) matchText(g Goal, text string) bool {
+	if g.Line {
+		return MatchLine(g.Match, text)
+	}
+	return Match(g.Match, text)
 }
 
 // Wants says what the current step needs the window to supply, so it reads

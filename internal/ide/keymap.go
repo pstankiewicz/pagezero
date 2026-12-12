@@ -97,7 +97,7 @@ func vscodeBindings(mac bool) []Binding {
 		Binding{CmdStepInto, key.NameF11, 0, false},
 		Binding{CmdStepOut, key.NameF11, shift, false},
 		Binding{CmdStepFrame, key.NameF7, 0, false},
-		Binding{CmdHotReload, key.NameF5, alt, false},
+		Binding{CmdApplyChanges, key.NameF5, alt, false},
 		Binding{CmdSnapshotSave, key.NameF6, alt, false},
 		Binding{CmdSnapshotRestore, key.NameF7, alt, false},
 		Binding{CmdNextProblem, key.NameF8, 0, false},
@@ -166,6 +166,11 @@ func vscodeBindings(mac bool) []Binding {
 	} else {
 		b = append(b,
 			Binding{CmdRunToCursor, key.NameF10, ctrl, false},
+			// Reverse stepping: Alt with the step keys (Alt+F10 is the menu
+			// bar, so Step Back Over takes Alt+Shift+F10) and with Debug.
+			Binding{CmdStepBack, key.NameF11, alt, false},
+			Binding{CmdStepBackOver, key.NameF10, alt | shift, false},
+			Binding{CmdRunBack, key.NameF5, alt | shift, false},
 			Binding{CmdGoLine, "G", ctrl, false},
 			// Ctrl+Shift+G is the Git panel here, as in VS Code; Go to
 			// Address takes Ctrl+Shift+Y (the JetBrains preset keeps
@@ -191,6 +196,10 @@ func macDebugKeys() []Binding {
 		{CmdStepOut, "U", cmd | alt, false},
 		{CmdGoReferences, "E", cmd | alt, false},
 		{CmdEditContextMenu, "K", cmd | alt, false},
+		// Reverse stepping: the step keys with Shift.
+		{CmdStepBack, "I", cmd | alt | shift, false},
+		{CmdStepBackOver, "O", cmd | alt | shift, false},
+		{CmdRunBack, "R", cmd | alt | shift, false},
 	}
 }
 
@@ -292,9 +301,13 @@ func jetbrainsBindings(mac bool) []Binding {
 		{CmdPrevProblem, key.NameF2, shift, false},
 		{CmdGfxEditAtCaret, key.NameF4, 0, false},
 		{CmdGfxImport, key.NameF4, shift, false},
-		{CmdHotReload, key.NameF5, alt, false},
+		{CmdApplyChanges, key.NameF5, alt, false},
 		{CmdSnapshotSave, key.NameF6, alt, false},
 		{CmdSnapshotRestore, key.NameF6, alt | shift, false}, // Alt+F7 is Find Usages here
+		// Reverse stepping: Alt+Shift with the step keys and Resume.
+		{CmdStepBack, key.NameF7, alt | shift, false},
+		{CmdStepBackOver, key.NameF8, alt | shift, false},
+		{CmdRunBack, key.NameF9, alt | shift, false},
 
 		{CmdFileNew, "N", mod, false},
 		{CmdFileOpen, "O", mod | shift, false},
@@ -784,6 +797,8 @@ preset = "vscode"
 # view.palette, view.splitRight, view.splitDown, view.closeGroup,
 # view.menu, view.fold, view.unfold, view.foldAll, view.unfoldAll, view.minimap, view.wordWrap,
 # view.asmInfo, view.gitMarkers, view.languageEn, view.languagePl,
+# theme.pagezeroDark, theme.pagezeroLight, theme.solarizedDark,
+# theme.solarizedLight, theme.gruvboxDark, theme.nord, theme.c64,
 # view.pixelFont, view.petsciiGlyphs,
 # edit.petsciiKeys, edit.petsciiPicker, edit.format, edit.vim, git.compare,
 # edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,
@@ -828,7 +843,7 @@ func ParseKeymap(data []byte) (*Keymap, []string, error) {
 			warn = append(warn, err.Error())
 			continue
 		}
-		cmd := Command(strings.TrimSpace(f.Keys[s]))
+		cmd := Canonical(Command(strings.TrimSpace(f.Keys[s])))
 		if cmd == "" {
 			k.Unbind(name, mods)
 			if k.freed == nil {
@@ -874,4 +889,11 @@ func LoadKeymap(path string) (*Keymap, []string, error) {
 		return DefaultKeymap(), nil, fmt.Errorf("keymap: %s is larger than %d bytes", path, MaxKeymapSize)
 	}
 	return ParseKeymap(data)
+}
+
+// Format is the text of a key in this keymap's platform (Cmd on macOS,
+// Ctrl elsewhere for key.ModShortcut), for keys that belong to no command,
+// such as the graphics editors' own.
+func (k *Keymap) Format(name key.Name, mods key.Modifiers) string {
+	return FormatKey(name, mods, k.mac)
 }

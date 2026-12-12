@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"pagezero/internal/vice/binmon"
 )
 
 // State of the debugged machine.
@@ -50,11 +52,12 @@ const (
 	ReasonBasicError               // the BASIC interpreter raised an error
 	ReasonStart                    // the program reached its start address
 	ReasonBasicVar                 // a watched BASIC variable changed
+	ReasonRewind                   // a rewind command arrived here (see StepBack)
 )
 
 var reasonNames = [...]string{
 	"other", "pause", "breakpoint", "watchpoint", "step", "run to cursor", "BRK", "IRQ", "NMI",
-	"JAM", "raster line", "BASIC line", "BASIC error", "program start", "BASIC variable",
+	"JAM", "raster line", "BASIC line", "BASIC error", "program start", "BASIC variable", "rewind",
 }
 
 func (r Reason) String() string {
@@ -86,6 +89,12 @@ type Registers struct {
 	Raster      uint16 // raster line (LIN), when the machine reports it
 	Cycle       uint16 // cycle within the line (CYC)
 	HasRaster   bool
+	// The 45GS02 (MEGA65) has more: Z, the base page B (the high byte of
+	// the zero page) and the high byte of the stack pointer, SPH. Has45GS02
+	// says they are set; Port0 and Port1 are not reported then.
+	Z, B      uint8
+	SPH       uint8
+	Has45GS02 bool
 }
 
 // FlagString renders P as NV-BDIZC, a letter set to lower case when the flag
@@ -111,10 +120,13 @@ func (r Registers) FlagString() string {
 type RegChanged struct {
 	A, X, Y, SP, PC bool
 	Flags           uint8 // bit mask of the flags that differ
+	Z, B            bool  // the 45GS02's (SP covers SPH too)
 }
 
 // Any reports whether anything changed.
-func (c RegChanged) Any() bool { return c.A || c.X || c.Y || c.SP || c.PC || c.Flags != 0 }
+func (c RegChanged) Any() bool {
+	return c.A || c.X || c.Y || c.SP || c.PC || c.Flags != 0 || c.Z || c.B
+}
 
 // Access describes the instruction that a watchpoint stopped after. VICE
 // stops after a load or store, so the instruction ended at PC; it is found by
@@ -162,6 +174,21 @@ type Stop struct {
 	CyclesSince uint64
 	HasCycles   bool
 	HasSince    bool
+
+	// Space is the CPU the stop is shown for: the computer, or the drive
+	// that is the session's target (see drive.go). With HasDrive, Drive holds
+	// that drive's registers (Registers stays the computer's), DriveChanged
+	// what changed since the drive's previous stop, and File and Line are
+	// the drive code's line.
+	Space        binmon.MemSpace
+	Drive        Registers
+	DriveChanged RegChanged
+	HasDrive     bool
+	// With HasDrive: the computer's source line at the same stop (where
+	// Registers.PC is), so that both CPUs' positions can be shown.
+	HostFile    string
+	HostLine    int
+	HasHostLine bool
 }
 
 // EventKind distinguishes the events of a session.

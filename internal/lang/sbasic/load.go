@@ -174,6 +174,9 @@ func (c *compiler) include(fi, line, off int, trim string, depth int, stack []st
 		max = defaultIncludeDepth
 	}
 	switch {
+	case c.opts.Root != "" && !within(path, NormalizePath(c.opts.Root)):
+		c.diag(fi, line, at, end, Error, CodeInclude, "sb_inc_outside", name)
+		return
 	case depth+1 > max:
 		c.diag(fi, line, at, end, Error, CodeInclude, "sb_inc_deep", itoa(max))
 		return
@@ -194,4 +197,12 @@ func (c *compiler) include(fi, line, off int, trim string, depth int, stack []st
 		return
 	}
 	c.loadFile(path, data, depth+1, stack)
+}
+
+// within reports whether a normalized path lies inside the normalized folder
+// root (case ignored: Windows and macOS folders usually ignore it).
+func within(path, root string) bool {
+	root = strings.TrimSuffix(root, "/")
+	return len(path) > len(root)+1 && path[len(root)] == '/' && strings.EqualFold(path[:len(root)], root) &&
+		!strings.HasPrefix(path[len(root)+1:], "../")
 }

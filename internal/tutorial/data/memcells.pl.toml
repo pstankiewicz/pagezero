@@ -1,0 +1,99 @@
+id = "memcells"
+kind = "asm"
+order = 4
+title = "Każda komórka pamięci wyjaśniona"
+summary = "Wszystkie 65536 adresów C64 ma dokumentację offline, z opisem każdego bitu. Dojdziesz do niej z liczby szesnastkowej, z liczby dziesiętnej w BASIC-u, z etykiety i z portu $01. Nic się nie uruchamia: VICE nie jest potrzebny."
+
+[[file]]
+path = "src/demo.bas"
+text = """10 rem plik BASIC projektu
+20 poke 53281,6
+30 print peek(53280)
+"""
+
+[[step]]
+chapter = "1. Rejestr"
+title = "Zapis do ramki"
+text = """PageZero ma wbudowaną dokumentację każdej komórki pamięci, offline, po polsku i po angielsku. Najpierw zapisz coś, na co będzie można popatrzeć. Wpisz na końcu src/main.asm:
+
+        lda #$05
+        sta $d020
+
+$D020 to rejestr koloru ramki układu VIC."""
+solution = """        lda #$05
+        sta $d020
+"""
+[step.goal]
+kind = "text"
+text = "LDA #$05 i STA $D020 są w programie"
+
+[[step]]
+title = "Pomoc na liczbie"
+text = "Ustaw kursor na $d020 i naciśnij {key:help.symbol}. Panel pomocy otworzy się pod edytorem z pełną stroną komórki: jej nazwą (EXTCOL), opisem, tabelą bitów (liczą się tylko bity 0 do 3, pozostałe czytają się jako 1) i tym, czym komórka jest w każdej konfiguracji $01."
+[step.goal]
+kind = "helpcell"
+addr = 53280
+text = "Panel pomocy pokazuje komórkę $D020"
+
+[[step]]
+title = "Najechanie i menu kontekstowe"
+text = """Są dwa szybsze sposoby. Zatrzymaj wskaźnik myszy na $d020: pojawi się krótka forma strony. Kliknij prawym przyciskiem: menu kontekstowe ma pozycję "Komórka pamięci: $D020 ..." dla każdego odwołania w wierszu i otwiera tę samą stronę.
+
+Wypróbuj oba, potem wybierz Dalej."""
+[step.goal]
+kind = "read"
+text = "Wybierz Dalej, gdy wypróbujesz najechanie i menu"
+
+[[step]]
+chapter = "2. Inne sposoby nazwania komórki"
+title = "Liczba dziesiętna w BASIC-u"
+text = "Komórkę można zapisać w dowolnej notacji, w dowolnym języku. Otwórz src/demo.bas z eksploratora (albo szybkim otwieraniem). Wiersz 20 ma POKE 53281,6: ustaw kursor na 53281 i naciśnij {key:help.symbol}. To ta sama strona, tym razem dla $D021, koloru tła. Argumenty PEEK, POKE, SYS i WAIT są rozumiane."
+[step.goal]
+kind = "helpcell"
+addr = 53281
+text = "Panel pomocy pokazuje komórkę $D021"
+
+[[step]]
+title = "Nadaj ramce nazwę"
+text = """Wróć do src/main.asm. Stała lub etykieta, która daje adres, też działa. Dopisz na końcu:
+
+border  = $d020
+        lda #$00
+        sta border"""
+solution = """border  = $d020
+        lda #$00
+        sta border
+"""
+[step.goal]
+kind = "text"
+file = "src/main.asm"
+text = "Stała border = $D020 jest użyta w STA"
+
+[[step]]
+title = "Pomoc na etykiecie"
+text = "Ustaw kursor na border w wierszu sta border i naciśnij {key:help.symbol}. PageZero idzie za stałą do $D020 i pokazuje tę samą stronę. To samo działa dla bloków rejestrów z nagłówków C (VIC.bordercolor), dla Prog8 (c64.EXTCOL), dla nazwy kodowej komórki (EXTCOL) i dla wyrażeń takich jak $d000+32."
+[step.goal]
+kind = "helpcell"
+addr = 53280
+text = "Panel pomocy znów pokazuje komórkę $D020"
+
+[[step]]
+chapter = "3. Port $01"
+title = "Port procesora"
+text = """Komórka pod adresem 1 decyduje, które ROM-y i który obszar I/O widzi procesor. Dopisz wiersz, który ją czyta:
+
+        lda $01"""
+solution = """        lda $01
+"""
+[step.goal]
+kind = "text"
+file = "src/main.asm"
+text = "LDA $01 jest w programie"
+
+[[step]]
+title = "Osiem konfiguracji"
+text = "Ustaw kursor na $01 i naciśnij {key:help.symbol}. Strona objaśnia bity 0 do 5 i ma tabelę ośmiu konfiguracji pamięci portu $01, z pogrubioną tą po włączeniu zasilania: czym jest adres taki jak $A000, $D000 czy $E000 w każdej z nich (RAM, ROM, I/O, ROM znaków). Gdy wartości nie da się poznać bez uruchomienia programu, strona mówi to wprost, zamiast zgadywać. Ta sama dokumentacja obejmuje wszystkie 65536 adresów: stronę zerową, stos, wektory, ekran, pamięć kolorów, ROM-y i I/O. Rozdział 13 podręcznika wylicza wszystkie drogi do niej."
+[step.goal]
+kind = "helpcell"
+addr = 1
+text = "Panel pomocy pokazuje komórkę $01"

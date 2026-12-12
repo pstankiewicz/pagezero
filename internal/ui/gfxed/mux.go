@@ -3,6 +3,7 @@ package gfxed
 import (
 	"image"
 	"image/color"
+	"pagezero/internal/theme"
 
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -223,33 +224,11 @@ func (e *Editor) muxHighlight() {
 
 // ---- the panel ----
 
-var (
-	colMuxOK    = color.NRGBA{R: 0x4c, G: 0xaf, B: 0x50, A: 0xff}
-	colMuxOver  = color.NRGBA{R: 0xe5, G: 0x39, B: 0x35, A: 0xff}
-	colMuxCycle = color.NRGBA{R: 0x42, G: 0x8a, B: 0xd8, A: 0xff}
-	colMuxLow   = color.NRGBA{R: 0xe0, G: 0xa0, B: 0x30, A: 0xff}
-	colMuxBad   = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x50}
-)
+var colMuxBad = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x50}
 
 // muxLowCycles is the number of cycles left under which a line is drawn in
 // the warning colour.
 const muxLowCycles = 20
-
-func (e *Editor) muxItems() []item {
-	tr, m := e.tr, &e.mux
-	return []item{
-		{id: "mpal", label: "PAL", on: m.system == gfx.MuxPAL, w: 46, act: func() { e.MuxSetSystem(gfx.MuxPAL) }},
-		{id: "mntsc", label: "NTSC", on: m.system == gfx.MuxNTSC, w: 52, act: func() { e.MuxSetSystem(gfx.MuxNTSC) }},
-		{id: "mbad", label: tr.T("gfx_mux_badlines"), on: !m.noBad, act: func() { m.noBad = !m.noBad; m.gen++; e.rev++ }},
-		{id: "mys", label: tr.TF("gfx_mux_yscroll", map[string]any{"N": m.yscroll}), w: 96, act: func() { e.MuxSetYScroll((m.yscroll + 1) % 8) }},
-		{id: "madd", label: tr.T("gfx_mux_add"), act: func() { e.MuxAdd(e.curSprite, e.muxNextY()) }},
-		{id: "mdel", label: tr.T("gfx_mux_remove"), act: e.MuxRemove},
-		{id: "myd10", label: "−10", w: 36, act: func() { e.MuxMove(-10) }},
-		{id: "myd1", label: "−1", w: 30, act: func() { e.MuxMove(-1) }},
-		{id: "myi1", label: "+1", w: 30, act: func() { e.MuxMove(1) }},
-		{id: "myi10", label: "+10", w: 36, act: func() { e.MuxMove(10) }},
-	}
-}
 
 // muxNextY is the Y a new placement gets: 8 lines below the last one.
 func (e *Editor) muxNextY() int {
@@ -262,12 +241,12 @@ func (e *Editor) muxNextY() int {
 // layoutMux draws the multiplexer panel in r.
 func (e *Editor) layoutMux(gtx layout.Context, th *material.Theme, r image.Rectangle) {
 	m := &e.mux
-	fill(gtx, r, colPanel)
+	fill(gtx, r, colPanel())
 	rowH := e.layout.rowH
 	e.muxAnalyse()
-	y := r.Min.Y + 2
-	e.row(gtx, th, r.Min.X+4, y, rowH-2, e.muxItems())
-	y += rowH
+	pad := gtx.Dp(6)
+	e.cMux = e.muxCtls(e.cMux[:0])
+	y := e.flow(gtx, th, image.Rect(r.Min.X+pad, r.Min.Y+pad, r.Max.X-pad, r.Max.Y), ctlH(gtx), e.cMux) + pad
 
 	// The summary.
 	sum := e.tr.T("gfx_mux_empty")
@@ -275,7 +254,7 @@ func (e *Editor) layoutMux(gtx layout.Context, th *material.Theme, r image.Recta
 		sum = e.tr.TF("gfx_mux_summary", map[string]any{"Max": res.Max, "Over": len(res.Over),
 			"Left": res.MinLeft, "At": res.MinLeftLine, "System": res.System.String()})
 	}
-	text(gtx, th, sum, image.Pt(r.Min.X+6, y), colText, 12)
+	text(gtx, th, sum, image.Pt(r.Min.X+6, y), colText(), 12)
 	y += rowH - 6
 
 	// The list of placements on the left.
@@ -317,7 +296,7 @@ func (e *Editor) muxList(gtx layout.Context, th *material.Theme, lr image.Rectan
 			}
 		}
 	}
-	fill(gtx, lr, color.NRGBA{R: 0x1d, G: 0x20, B: 0x27, A: 0xff})
+	fill(gtx, lr, colBase())
 	hl := map[int]bool{}
 	for _, i := range m.hl {
 		hl[i] = true
@@ -330,12 +309,12 @@ func (e *Editor) muxList(gtx layout.Context, th *material.Theme, lr image.Rectan
 		}
 		switch {
 		case i == m.sel:
-			fill(gtx, row, colOn)
+			fill(gtx, row, colOn())
 		case hl[i]:
-			fill(gtx, row, colMuxLow)
+			fill(gtx, row, colMuxLow())
 		}
 		text(gtx, th, e.tr.TF("gfx_mux_place", map[string]any{"N": i + 1, "Sprite": p.Sprite, "Y": p.Y}),
-			row.Min.Add(image.Pt(4, 2)), colText, 11)
+			row.Min.Add(image.Pt(4, 2)), colText(), 11)
 	}
 }
 
@@ -372,7 +351,7 @@ func (e *Editor) muxGraph(gtx layout.Context, th *material.Theme, gr image.Recta
 		}
 	}
 
-	fill(gtx, gr, color.NRGBA{R: 0x14, G: 0x16, B: 0x1a, A: 0xff})
+	fill(gtx, gr, colSunken())
 	infoH := gtx.Dp(18)
 	plot := image.Rect(gr.Min.X, gr.Min.Y, gr.Max.X, gr.Max.Y-infoH)
 	half := plot.Dy() / 2
@@ -394,16 +373,16 @@ func (e *Editor) muxGraph(gtx layout.Context, th *material.Theme, gr image.Recta
 			}
 			if ml.Sprites > 0 {
 				h := max(top.Dy()*min(ml.Sprites, scale)/scale, 1)
-				c := colMuxOK
+				c := colMuxOK()
 				if ml.Sprites > gfx.HWSprites {
-					c = colMuxOver
+					c = colMuxOver()
 				}
 				fill(gtx, image.Rect(x, top.Max.Y-h, x+w, top.Max.Y), c)
 			}
 			h := max(bot.Dy()*ml.Left/cyc, 1)
-			c := colMuxCycle
+			c := colMuxCycle()
 			if ml.Left < muxLowCycles {
-				c = colMuxLow
+				c = colMuxLow()
 			}
 			fill(gtx, image.Rect(x, bot.Max.Y-h, x+w, bot.Max.Y), c)
 			if ml.BadLine {
@@ -421,7 +400,7 @@ func (e *Editor) muxGraph(gtx layout.Context, th *material.Theme, gr image.Recta
 		info = e.tr.TF("gfx_mux_line", map[string]any{"Line": l, "Sprites": ml.Sprites, "Left": ml.Left,
 			"Cycles": m.system.Cycles(), "Bad": ml.BadLine, "System": m.system.String()})
 	}
-	text(gtx, th, info, image.Pt(gr.Min.X+2, plot.Max.Y+2), colDim, 12)
+	text(gtx, th, info, image.Pt(gr.Min.X+2, plot.Max.Y+2), colDim(), 12)
 }
 
 // MuxGraphPoint returns a point inside the graph on raster line l, as drawn
@@ -457,3 +436,8 @@ func (e *Editor) SpritePlacements() []gfx.SpritePlacement {
 	}
 	return out
 }
+
+func colMuxOK() color.NRGBA    { return theme.Active().OK }
+func colMuxOver() color.NRGBA  { return theme.Active().Error }
+func colMuxCycle() color.NRGBA { return theme.Active().Info }
+func colMuxLow() color.NRGBA   { return theme.Active().Warning }

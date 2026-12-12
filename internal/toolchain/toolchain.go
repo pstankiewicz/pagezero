@@ -142,6 +142,11 @@ type Request struct {
 	DebugInfo bool
 	// FoldCase makes path mapping case-insensitive (Windows, macOS).
 	FoldCase bool
+	// CPU is the processor of the project's machine for the assemblers:
+	// "65c02" (Commander X16) or empty for the 6502 (6510, 8502, 7501).
+	// ACME, 64tass and ca65 get their CPU option from it; ca65 also links
+	// for the cx16 target then.
+	CPU string
 	// The fields below are used by the C compilers only.
 	//
 	// Machine is the machine ID ("c64"); empty means "c64".

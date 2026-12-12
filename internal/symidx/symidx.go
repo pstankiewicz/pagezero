@@ -58,6 +58,11 @@ const (
 	LangSBasic = "sbasic"
 	LangC      = "c"
 	LangProg8  = "prog8"
+	LangForth  = "forth"
+	LangLogo   = "logo"
+	LangRascal = "rascal"
+	LangComal  = "comal"
+	LangPascal = "pascal"
 )
 
 // Symbol is one definition.
@@ -95,12 +100,24 @@ func LangOf(name string) string {
 		return LangC
 	case ".p8":
 		return LangProg8
+	case ".fs", ".fth", ".4th":
+		return LangForth
+	case ".lgo", ".logo":
+		return LangLogo
+	case ".pas":
+		return LangPascal
+	case ".cml":
+		return LangComal
+	case ".ras", ".tru":
+		return LangRascal
 	}
 	return ""
 }
 
 // FoldsCase says names of the language are compared without case.
-func FoldsCase(lang string) bool { return lang == LangSBasic || lang == LangBasic }
+func FoldsCase(lang string) bool {
+	return lang == LangSBasic || lang == LangBasic || lang == LangRascal || lang == LangForth || lang == LangLogo || lang == LangComal || lang == LangPascal
+}
 
 // Scan reads a file. name is only used for its extension. A file of another
 // language, or one over MaxFileBytes, gives nil.
@@ -122,6 +139,16 @@ func Scan(name string, src []byte) *Info {
 		scanC(s, src, strings.EqualFold(path.Ext(name), ".h"))
 	case LangProg8:
 		scanProg8(s, src)
+	case LangForth:
+		scanForth(s, src)
+	case LangLogo:
+		scanLogo(s, src)
+	case LangRascal:
+		scanRascal(s, src)
+	case LangPascal:
+		scanPascal(s, src)
+	case LangComal:
+		scanComal(s, src)
 	}
 	return in
 }
@@ -251,8 +278,10 @@ func ResolveInclude(from, name string, has func(rel string) (string, bool)) (str
 		}
 		// Prog8 imports leave the extension out.
 		if path.Ext(c) == "" {
-			if got, ok := has(c + ".p8"); ok {
-				return got, true
+			for _, ext := range []string{".p8", ".tru", ".ras"} { // Prog8 imports and Rascal @use leave it out
+				if got, ok := has(c + ext); ok {
+					return got, true
+				}
 			}
 		}
 	}

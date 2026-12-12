@@ -35,29 +35,54 @@ type machineTable struct {
 	groups []extGroup
 }
 
-// extGroup is a table of words behind a prefix token; the first word has
-// the number 2.
+// extGroup is a table of words behind a prefix token. Without nums the
+// first word has the number 2 and the next ones follow (BASIC 7.0); with
+// nums, nums[i] is the number of words[i] (the Commander X16).
 type extGroup struct {
 	prefix byte
 	words  []string
+	nums   []byte
 }
 
+// num is the number of words[i].
+func (g extGroup) num(i int) byte {
+	if g.nums != nil {
+		return g.nums[i]
+	}
+	return byte(i + 2)
+}
+
+// newMachineTable builds the table of a BASIC whose ROM searches the prefix
+// tables before the main table (BASIC 3.5 and 7.0).
 func newMachineTable(single []Keyword, groups []extGroup) *machineTable {
+	return buildMachineTable(single, groups, false)
+}
+
+// buildMachineTable builds a table; with mainFirst the ROM searches the main
+// table first and the prefix tables after it (the X16's BASIC).
+func buildMachineTable(single []Keyword, groups []extGroup, mainFirst bool) *machineTable {
 	m := &machineTable{ext: map[uint16]string{}, groups: groups}
-	// The ROM order: prefix tables first, then the main table.
+	addSingle := func() {
+		for _, k := range single {
+			m.words = append(m.words, machineWord{k.Text, uint16(k.Token)})
+			m.single[k.Token-0x80] = k.Text
+		}
+	}
+	if mainFirst {
+		addSingle()
+	}
 	for _, g := range groups {
 		for i, w := range g.words {
 			if w == "" {
 				continue
 			}
-			tok := uint16(g.prefix)<<8 | uint16(i+2)
+			tok := uint16(g.prefix)<<8 | uint16(g.num(i))
 			m.words = append(m.words, machineWord{w, tok})
 			m.ext[tok] = w
 		}
 	}
-	for _, k := range single {
-		m.words = append(m.words, machineWord{k.Text, uint16(k.Token)})
-		m.single[k.Token-0x80] = k.Text
+	if !mainFirst {
+		addSingle()
 	}
 	for i, w := range m.words {
 		c := w.text[0]
@@ -77,10 +102,11 @@ func (m *machineTable) isPrefix(b byte) bool {
 }
 
 // prefixLen is the count of numbers (from 0) that the table behind the
-// prefix b covers: a number below it with no word is an unused slot.
+// prefix b covers: a number below it with no word is an unused slot. A
+// table with its own numbers has no such slots (0).
 func (m *machineTable) prefixLen(b byte) int {
 	for _, g := range m.groups {
-		if g.prefix == b {
+		if g.prefix == b && g.nums == nil {
 			return len(g.words) + 2
 		}
 	}
@@ -170,7 +196,7 @@ func singleWords(tail []string) []Keyword {
 
 var (
 	table35 = newMachineTable(singleWords(tail35), nil)
-	table7  = newMachineTable(singleWords(tail7), []extGroup{{0xce, ext7CE}, {0xfe, ext7FE}})
+	table7  = newMachineTable(singleWords(tail7), []extGroup{{prefix: 0xce, words: ext7CE}, {prefix: 0xfe, words: ext7FE}})
 )
 
 // DetectDialect guesses the dialect of a BASIC .prg from its load address,

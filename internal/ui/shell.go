@@ -29,6 +29,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdFileNewProject, s.openNewProject)
 	d.On(ide.CmdFileOpen, s.dlgOpenFile)
 	d.On(ide.CmdFileOpenFolder, s.dlgOpenFolder)
+	d.On(ide.CmdFilePrgToProject, s.prgProjectStart)
 	d.On(ide.CmdFileSave, s.saveActive)
 	d.On(ide.CmdFileSaveAs, s.saveAsCurrent)
 	d.On(ide.CmdFileSaveAll, func() {
@@ -38,6 +39,7 @@ func (s *state) registerShellCommands() {
 	})
 	d.On(ide.CmdFileClose, s.closeActive)
 	d.On(ide.CmdFileCloseAll, s.closeAllTabs)
+	d.On(ide.CmdFileCloseFolder, s.closeFolder)
 	d.On(ide.CmdTrustFolder, s.trustFolder)
 	d.On(ide.CmdUntrustFolder, s.untrustFolder)
 	d.On(ide.CmdFileExit, func() {
@@ -98,6 +100,7 @@ func (s *state) registerShellCommands() {
 		d.On(c, func() { s.focusNth(i) })
 	}
 	d.On(ide.CmdViewMenu, s.focusMenuBar)
+	d.On(ide.CmdViewToolbar, s.toggleToolbar)
 	d.On(ide.CmdGoLine, s.askGoToLine)
 	d.On(ide.CmdGoAddress, s.askGoToAddress)
 	d.On(ide.CmdGoSymbol, s.openSymbols)
@@ -108,10 +111,14 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
 	d.On(ide.CmdHelpSymbol, s.helpSymbol)
 	d.On(ide.CmdToggleHelp, s.toggleHelp)
+	d.On(ide.CmdNotifyFocus, s.focusToasts)
+	d.On(ide.CmdNotifyDismiss, s.dismissToasts)
 	d.On(ide.CmdHelpInsertExample, s.insertHelpExample)
 	d.On(ide.CmdHelpGuidance, func() { s.setGuide(!s.guideInit().Enabled, true) })
 	d.On(ide.CmdHelpResetHints, s.resetGuide)
 	d.On(ide.CmdHelpTutorials, s.openTutorials)
+	d.On(ide.CmdHelpExamples, s.openExamples)
+	d.On(ide.CmdHelpEncyclopedia, func() { s.openEncyclopedia("") })
 	d.On(ide.CmdEditContextMenu, s.editorContextMenu)
 	d.On(ide.CmdQuickFix, s.quickFix)
 	d.On(ide.CmdHelpAbout, s.showAbout)
@@ -244,7 +251,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.altKeys(ke) {
 			continue
 		}
-		if s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
+		if s.modal != nil || s.np.open || s.exw.open || s.enc.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
 			continue
 		}
 		if s.vimShift(gtx, ke) || s.vimAlt(gtx, ke) || s.vimForward(gtx, ke) || s.petsciiForward(gtx, ke) {
@@ -292,7 +299,19 @@ func (s *state) dropOptionText(gtx layout.Context, ke key.Event) {
 func (s *state) layoutShell(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	menuH := s.layoutMenuBar(gtx)
-	statusH := gtx.Dp(24)
+	if s.toolbarShown() {
+		// The toolbar is one row under the menu bar; below, menuH is the
+		// height of both.
+		func() {
+			defer op.Offset(image.Pt(0, menuH)).Push(gtx.Ops).Pop()
+			g := gtx
+			g.Constraints = layout.Exact(image.Pt(win.X, gtx.Dp(toolbarDp)))
+			menuH += s.layoutToolbar(g, image.Pt(0, menuH))
+		}()
+	} else {
+		clear(s.tbar.rects)
+	}
+	statusH := gtx.Dp(statusBarDp)
 	bodyH := max(win.Y-menuH-statusH, 0)
 
 	// The explorer, with its splitter.
@@ -309,7 +328,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		sw := gtx.Dp(splitBarDp)
 		bar := image.Rect(sbw, menuH, sbw+sw, menuH+bodyH)
 		func() {
-			fill(gtx, bar, colBorder)
+			fill(gtx, bar, tok().Border)
 			if d, ended := s.exp.bar.drag(gtx, bar, true, s.tr.T("a11y_splitter")); d != 0 || ended {
 				w := s.exp.width + int(float32(d)/gtx.Metric.PxPerDp)
 				s.exp.width = min(max(w, expMinW), int(float32(win.X/2)/gtx.Metric.PxPerDp))
@@ -329,8 +348,10 @@ func (s *state) layoutShell(gtx layout.Context) {
 		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 		g := gtx
 		tw := 0 // the tutorials panel, to the right of the column
+		s.toasts.rightW = 0
 		if s.tut.visible {
 			tw = min(gtx.Dp(tutWidthDp), size.X/2)
+			s.toasts.rightW = tw // the toasts keep clear of its buttons
 			func() {
 				defer op.Offset(image.Pt(size.X-tw, 0)).Push(gtx.Ops).Pop()
 				tg := gtx
@@ -339,10 +360,13 @@ func (s *state) layoutShell(gtx layout.Context) {
 			}()
 		}
 		g.Constraints = layout.Exact(image.Pt(size.X-tw, size.Y))
-		children := []layout.FlexChild{layout.Flexed(1, s.layoutGrid)}
-		if _, ok := s.guideInit().Current(); ok && !(s.sid.visible && s.sid.zoom) {
-			children = append(children, layout.Rigid(s.layoutHint))
-		}
+		s.toasts.gridBottom = 0
+		children := []layout.FlexChild{layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			d := s.layoutGrid(gtx)
+			// The toasts float over the editors, not over the panels below.
+			s.toasts.gridBottom = s.mainOrg.Y + d.Size.Y
+			return d
+		})}
 		if s.sid.visible && s.sid.zoom {
 			// The SID panel takes the whole column; the editor waits.
 			children = []layout.FlexChild{layout.Flexed(1, s.layoutSID)}
@@ -407,14 +431,14 @@ func (s *state) layoutShell(gtx layout.Context) {
 		defer op.Offset(image.Pt(0, win.Y-statusH)).Push(gtx.Ops).Pop()
 		g := gtx
 		g.Constraints = layout.Exact(image.Pt(win.X, statusH))
-		s.statusBar(g)
+		s.statusBar(g, image.Pt(0, win.Y-statusH))
 	}()
 }
 
 // overlayActive says whether a menu, the palette or a question has the
 // keyboard.
 func (s *state) overlayActive() bool {
-	return s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || s.td != nil || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
+	return s.modal != nil || s.np.open || s.exw.open || s.enc.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
 }
 
 // ---- the session ----
@@ -480,6 +504,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 	ws.DataMarks = s.ctl.DataMarks.Export()
 	s.captureView()
 	ws.DebugView = s.view
+	ws.Target, ws.RunUltimate = s.tbar.pin, s.tbar.ultimate
 	return ws
 }
 
@@ -491,6 +516,7 @@ func (s *state) saveSession() {
 	}
 	s.sess.SidebarWidth = s.exp.width
 	s.sess.SidebarHidden = !s.exp.visible
+	s.sess.ToolbarHidden = !s.tbar.visible
 	s.sess.SIDPanelHeight = s.sid.heightDp
 	if root := s.exp.rootPath(); root != "" && s.wsLoaded {
 		s.sess.Last = root
@@ -596,7 +622,7 @@ func (s *state) restoreTab(ts ide.TabState) *tab {
 		if err != nil {
 			return nil
 		}
-		bt := &binTab{doc: doc}
+		bt := &binTab{doc: doc, cpu: s.cpuVariant()}
 		bt.setMode(false)
 		return &tab{bt: bt}
 	}
@@ -678,6 +704,33 @@ func (s *state) openFolderThen(dir string, then func()) {
 	})
 }
 
+// closeFolder closes the open folder the way openFolderThen replaces it,
+// but leaves the no-folder state of a first start. The session forgets the
+// folder (it stays in Open Recent). Nothing is deleted on disk. Cancel in the
+// question about unsaved files keeps everything.
+func (s *state) closeFolder() {
+	if s.exp.rootPath() == "" {
+		return
+	}
+	s.askUnsaved(func() {
+		s.saveSession() // the folder's own state, for when it is opened again
+		s.ctl.Breakpoints.Restore(nil)
+		s.ctl.Watches.Restore(nil)
+		s.ctl.DataMarks.Restore(nil)
+		s.view = nil
+		s.resetTabs()
+		s.ws, s.wsLoaded = ide.Workspace{}, false
+		s.wsCh, s.afterLoad = nil, nil
+		s.probs.Set(nil)
+		s.panel.reset()
+		s.argExplicit = false
+		s.sess.Last = ""
+		s.setExplorerRoot("", nil)
+		s.discover("")
+		s.saveSession()
+	})
+}
+
 // resetTabs closes everything without asking. The views and documents are
 // freed first, as closeAllTabs does: a document's git handle (with the file's
 // text at HEAD) would otherwise stay in the git service for good.
@@ -689,7 +742,7 @@ func (s *state) resetTabs() {
 	s.closeLinks()
 	s.gfx.tabs, s.gfx.imp = nil, nil
 	s.disk.models, s.disk.cur = nil, nil
-	s.docs, s.execDoc, s.cur = nil, nil, nil
+	s.docs, s.execDoc, s.execHostDoc, s.cur = nil, nil, nil, nil
 	s.grid = newGrid()
 	od := s.add(document.New())
 	s.grid.rows[0][0].tabs = []*tab{{od: od, ed: od.ed}}
@@ -725,7 +778,9 @@ func (s *state) workspaceRoot(ws ide.Workspace, arg string) string {
 func (s *state) onFocus() {
 	s.trustRecheck()
 	s.languageRecheck()
+	s.motionSync() // the system's Reduce motion may have changed
 	s.expRefresh()
 	s.gitOnFocus()
+	s.sbar.branchDirty = true // the branch may have changed outside
 	s.musicOnFocus()
 }

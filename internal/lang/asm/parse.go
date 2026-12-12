@@ -163,7 +163,7 @@ func matchAssign(s string) (name Part, expr Part, ok bool) {
 }
 
 // parseLine reads one line (without its line break).
-func parseLine(number int, text string) Line {
+func parseLine(cpu m6502.Variant, number int, text string) Line {
 	ln := Line{Number: number, Comment: -1}
 	cut := commentStart(text)
 	code := text
@@ -174,13 +174,13 @@ func parseLine(number int, text string) Line {
 	}
 	trimmed := trimSpaceRight(code)
 	if name, expr, ok := matchAssign(trimmed); ok {
-		if _, isIns := Lookup(strings.ToUpper(name.Text)); !isIns {
+		if _, isIns := LookupCPU(cpu, strings.ToUpper(name.Text)); !isIns {
 			p := name
 			ln.Label = &p
 			ln.Constant = &[2]string{name.Text, expr.Text}
 			ln.Tokens = append(ln.Tokens, Tok{name.Start, name.End, "label"})
 			operandTokens(&ln, expr.Start, expr.Text)
-			return finish(ln)
+			return finish(cpu, ln)
 		}
 	}
 	if i := skipSpace(trimmed, 0); i < len(trimmed) && trimmed[i] == '*' {
@@ -189,7 +189,7 @@ func parseLine(number int, text string) Line {
 				ln.Directive = &Part{i, i + 1, "*="}
 				ln.Tokens = append(ln.Tokens, Tok{i, i + 1, "directive"})
 				operandTokens(&ln, j+1, code[j+1:])
-				return finish(ln)
+				return finish(cpu, ln)
 			}
 		}
 	}
@@ -203,7 +203,7 @@ func parseLine(number int, text string) Line {
 		if end, ok := labelEnd(code); ok {
 			name := code[:end]
 			colon := end < len(code) && code[end] == ':'
-			_, isIns := Lookup(strings.ToUpper(name))
+			_, isIns := LookupCPU(cpu, strings.ToUpper(name))
 			isDir := (isDirectiveWord(name) || name == "BasicUpstart" || name == "BasicUpstart2") && !colon
 			if !(isIns && !colon) && !isDir {
 				ln.Label = &Part{0, end, name}
@@ -224,11 +224,11 @@ func parseLine(number int, text string) Line {
 			j++
 		}
 	} else {
-		return finish(ln)
+		return finish(cpu, ln)
 	}
 	word := rest[i:j]
 	start, end := col+i, col+j
-	_, isIns := Lookup(strings.ToUpper(word))
+	_, isIns := LookupCPU(cpu, strings.ToUpper(word))
 	switch {
 	case isIns:
 		ln.Mnemonic = &Part{start, end, strings.ToUpper(word)}
@@ -266,7 +266,7 @@ func parseLine(number int, text string) Line {
 		ln.Label = &Part{start, end, word}
 		ln.Tokens = append(ln.Tokens, Tok{start, end, "label"})
 	}
-	return finish(ln)
+	return finish(cpu, ln)
 }
 
 // labelEnd reads ([A-Za-z_.@!][\w.@]*|[+-]+) at the start of s.
@@ -340,7 +340,7 @@ func operandTokens(ln *Line, start int, text string) {
 }
 
 // finish sorts the tokens and works out the addressing mode.
-func finish(ln Line) Line {
+func finish(cpu m6502.Variant, ln Line) Line {
 	for i := 1; i < len(ln.Tokens); i++ { // few tokens: insertion sort
 		for j := i; j > 0 && (ln.Tokens[j].Start < ln.Tokens[j-1].Start ||
 			ln.Tokens[j].Start == ln.Tokens[j-1].Start && ln.Tokens[j].End < ln.Tokens[j-1].End); j-- {
@@ -352,7 +352,7 @@ func finish(ln Line) Line {
 		if ln.Operand != nil {
 			op = ln.Operand.Text
 		}
-		ln.Mode, ln.HasMode = AddressingMode(ln.Mnemonic.Text, op, nil, false)
+		ln.Mode, ln.HasMode = AddressingModeCPU(cpu, ln.Mnemonic.Text, op, nil, false)
 	}
 	return ln
 }
@@ -534,12 +534,21 @@ func stripSpace(s string) string {
 // knows is on the zero page; else it is absolute. ca65's z: and a: prefixes
 // choose.
 func AddressingMode(mnemonic, operand string, symbols map[string]int, zeroPage bool) (m6502.Mode, bool) {
-	in, ok := Lookup(strings.ToUpper(mnemonic))
+	return AddressingModeCPU(m6502.NMOS6502, mnemonic, operand, symbols, zeroPage)
+}
+
+// AddressingModeCPU is AddressingMode for a CPU variant. The 65C02 adds (zp),
+// JMP (nnnn,X) and the zp,label of BBR and BBS.
+func AddressingModeCPU(cpu m6502.Variant, mnemonic, operand string, symbols map[string]int, zeroPage bool) (m6502.Mode, bool) {
+	in, ok := LookupCPU(cpu, strings.ToUpper(mnemonic))
 	if !ok {
 		return 0, false
 	}
 	has := func(m m6502.Mode) bool { _, ok := in.ModeOf(m); return ok }
 	if in.Branch {
+		if has(m6502.RelativeWord) { // the 45GS02's LBNE, BSR
+			return m6502.RelativeWord, true
+		}
 		return m6502.Relative, true
 	}
 	o := stripSpace(operand)
@@ -556,15 +565,36 @@ func AddressingMode(mnemonic, operand string, symbols map[string]int, zeroPage b
 		return m6502.Accumulator, true
 	}
 	if o[0] == '#' {
+		if !has(m6502.Immediate) && has(m6502.ImmediateWord) { // PHW #nnnn
+			return m6502.ImmediateWord, true
+		}
 		return m6502.Immediate, has(m6502.Immediate)
 	}
 	low := strings.ToLower(o)
+	switch { // the 45GS02's modes
+	case low[0] == '[' && strings.HasSuffix(low, "],z"):
+		return m6502.FlatIndirectZ, has(m6502.FlatIndirectZ)
+	case low[0] == '[' && strings.HasSuffix(low, "]"):
+		return m6502.FlatIndirect, has(m6502.FlatIndirect)
+	case low[0] == '(' && strings.HasSuffix(low, ",sp),y"):
+		return m6502.StackIndirectY, has(m6502.StackIndirectY)
+	case low[0] == '(' && strings.HasSuffix(low, "),z"):
+		return m6502.IndirectZPZ, has(m6502.IndirectZPZ)
+	}
+	if has(m6502.ZeroPageRelative) { // BBR0 zp,label
+		return m6502.ZeroPageRelative, strings.IndexByte(o, ',') > 0
+	}
 	switch {
+	case low[0] == '(' && strings.HasSuffix(low, ",x)") && has(m6502.IndirectAbsX):
+		return m6502.IndirectAbsX, true
 	case low[0] == '(' && strings.HasSuffix(low, ",x)"):
 		return m6502.IndirectX, has(m6502.IndirectX)
 	case low[0] == '(' && strings.HasSuffix(low, "),y"):
 		return m6502.IndirectY, has(m6502.IndirectY)
 	case low[0] == '(' && strings.HasSuffix(low, ")") && balanced(o[1:len(o)-1]):
+		if !has(m6502.Indirect) && has(m6502.IndirectZP) {
+			return m6502.IndirectZP, true
+		}
 		return m6502.Indirect, has(m6502.Indirect)
 	}
 	index := byte(0)
@@ -617,15 +647,23 @@ const (
 // LineCycles returns the cycles of an instruction line; ok is false for
 // lines without one (or with an operand the instruction cannot take).
 func LineCycles(ln *Line, symbols map[string]int) (Cycles, bool) {
+	return LineCyclesCPU(m6502.NMOS6502, ln, symbols)
+}
+
+// LineCyclesCPU is LineCycles for a CPU variant.
+func LineCyclesCPU(cpu m6502.Variant, ln *Line, symbols map[string]int) (Cycles, bool) {
 	if ln.Mnemonic == nil {
 		return Cycles{}, false
 	}
-	in, _ := Lookup(ln.Mnemonic.Text)
+	in, ok := LookupCPU(cpu, ln.Mnemonic.Text)
+	if !ok {
+		return Cycles{}, false
+	}
 	operand := ""
 	if ln.Operand != nil {
 		operand = ln.Operand.Text
 	}
-	mode, ok := AddressingMode(in.Name, operand, symbols, ln.ZeroPage)
+	mode, ok := AddressingModeCPU(cpu, in.Name, operand, symbols, ln.ZeroPage)
 	if !ok {
 		return Cycles{}, false
 	}
@@ -634,6 +672,10 @@ func LineCycles(ln *Line, symbols map[string]int) (Cycles, bool) {
 		return Cycles{}, false
 	}
 	switch {
+	case in.Name == "BRA":
+		return Cycles{3, 4, 2, "3, 4 when the target is on another page", NoteBranch}, true
+	case m.Mode == m6502.ZeroPageRelative:
+		return Cycles{5, 6, m.Size, "5 not taken, 6 taken", NoteBranch}, true
 	case in.Branch:
 		return Cycles{2, 4, 2, "2 not taken, 3 taken, 4 taken to another page", NoteBranch}, true
 	case m.Page:
@@ -729,10 +771,14 @@ func SplitLines(text string) []string {
 func Parse(text string) *Program { return ParseRows(SplitLines(text)) }
 
 // ParseRows reads a source that is already split into lines.
-func ParseRows(rows []string) *Program {
+func ParseRows(rows []string) *Program { return ParseRowsCPU(m6502.NMOS6502, rows) }
+
+// ParseRowsCPU is ParseRows for a CPU variant: on the 65C02 STZ, BRA and the
+// others are instructions, and (zp) and (nnnn,X) are addressing modes.
+func ParseRowsCPU(cpu m6502.Variant, rows []string) *Program {
 	p := &Program{Lines: make([]Line, len(rows)), Symbols: map[string]int{}, Defined: map[string]int{}}
 	for i, r := range rows {
-		p.Lines[i] = parseLine(i, r)
+		p.Lines[i] = parseLine(cpu, i, r)
 	}
 	zp := ZeroPageNames(p.Lines)
 	for pass := 0; pass < 2; pass++ { // constants that use later constants
@@ -769,7 +815,7 @@ func ParseRows(rows []string) *Program {
 			}
 		}
 		ln.ZeroPage = e > 0 && zp[base[:e]]
-		ln.Mode, ln.HasMode = AddressingMode(ln.Mnemonic.Text, operand, p.Symbols, ln.ZeroPage)
+		ln.Mode, ln.HasMode = AddressingModeCPU(cpu, ln.Mnemonic.Text, operand, p.Symbols, ln.ZeroPage)
 	}
 	return p
 }

@@ -155,7 +155,7 @@ func (d *diskTab) viewCount() int { return len(d.views) }
 func (s *state) saveDiskTab(d *diskTab) bool { return s.saveDiskModel(d.diskModel) }
 
 func (s *state) saveDiskModel(d *diskModel) bool {
-	if d.img == nil {
+	if d.img == nil && d.tape == nil {
 		s.status = s.tr.T("disk_err_readonly")
 		return false
 	}
@@ -213,7 +213,9 @@ func (s *state) diskRename(t *diskTab) {
 	}
 	s.ask(s.tr.T("disk_prompt_rename"), disk.FormatName(e.Name), nil, func(text string) {
 		name, err := disk.ParseName(text)
-		if err == nil {
+		if err == nil && t.tape != nil {
+			err = t.editTape(func(tp *disk.Tape) error { return tp.Rename(e.Index, name) })
+		} else if err == nil {
 			err = t.edit(func(im *disk.Image) error { return im.Rename(e.Index, name) })
 		}
 		if err != nil {
@@ -228,9 +230,12 @@ func (s *state) diskRenameDisk(t *diskTab) {
 	if !t.writable() {
 		return
 	}
-	s.ask(s.tr.T("disk_prompt_diskname"), disk.FormatName(t.image().Name()), nil, func(text string) {
+	cur := t.view.Title()
+	s.ask(s.tr.T("disk_prompt_diskname"), disk.FormatName(cur), nil, func(text string) {
 		name, err := disk.ParseName(text)
-		if err == nil {
+		if err == nil && t.tape != nil {
+			err = t.editTape(func(tp *disk.Tape) error { return tp.SetName(name) })
+		} else if err == nil {
 			err = t.edit(func(im *disk.Image) error { return im.SetName(name) })
 		}
 		if err != nil {
@@ -242,7 +247,7 @@ func (s *state) diskRenameDisk(t *diskTab) {
 }
 
 func (s *state) diskSetID(t *diskTab) {
-	if !t.writable() {
+	if !t.imgWritable() {
 		return
 	}
 	s.ask(s.tr.T("disk_prompt_id"), disk.FormatName(t.image().ID()), nil, func(text string) {
@@ -260,7 +265,7 @@ func (s *state) diskSetID(t *diskTab) {
 
 func (s *state) diskCycleType(t *diskTab) {
 	e, ok := s.selEntry(t)
-	if !ok || !t.writable() || e.Type > disk.USR {
+	if !ok || !t.imgWritable() || e.Type > disk.USR {
 		return
 	}
 	next := map[disk.FileType]disk.FileType{disk.PRG: disk.SEQ, disk.SEQ: disk.USR, disk.USR: disk.DEL, disk.DEL: disk.PRG}[e.Type]
@@ -273,7 +278,7 @@ func (s *state) diskCycleType(t *diskTab) {
 
 func (s *state) diskToggleLock(t *diskTab) {
 	e, ok := s.selEntry(t)
-	if !ok || !t.writable() {
+	if !ok || !t.imgWritable() {
 		return
 	}
 	if err := t.edit(func(im *disk.Image) error { return im.SetLocked(e.Index, !e.Locked) }); err != nil {
@@ -292,7 +297,13 @@ func (s *state) diskMove(t *diskTab, delta int) {
 	if to < 0 || to >= len(t.ents) {
 		return
 	}
-	if err := t.edit(func(im *disk.Image) error { return im.Move(e.Index, to) }); err != nil {
+	var err error
+	if t.tape != nil {
+		err = t.editTape(func(tp *disk.Tape) error { return tp.Move(e.Index, to) })
+	} else {
+		err = t.edit(func(im *disk.Image) error { return im.Move(e.Index, to) })
+	}
+	if err != nil {
 		s.diskFail(err)
 		return
 	}
@@ -305,12 +316,18 @@ func (s *state) diskDelete(t *diskTab) {
 	if !ok || !t.writable() {
 		return
 	}
-	if err := t.edit(func(im *disk.Image) error {
-		if e.Type == disk.CBM {
-			return im.DeletePartition(e.Index)
-		}
-		return im.Delete(e.Index)
-	}); err != nil {
+	var err error
+	if t.tape != nil {
+		err = t.editTape(func(tp *disk.Tape) error { return tp.Delete(e.Index) })
+	} else {
+		err = t.edit(func(im *disk.Image) error {
+			if e.Type == disk.CBM {
+				return im.DeletePartition(e.Index)
+			}
+			return im.Delete(e.Index)
+		})
+	}
+	if err != nil {
 		s.diskFail(err)
 		return
 	}
@@ -320,7 +337,7 @@ func (s *state) diskDelete(t *diskTab) {
 
 // diskSeparator adds a separator line after the selected entry.
 func (s *state) diskSeparator(t *diskTab) {
-	if !t.writable() {
+	if !t.imgWritable() {
 		return
 	}
 	add := func(name []byte) {
@@ -423,6 +440,7 @@ func (s *state) diskExport(t *diskTab, i int, dir string) bool {
 		return false
 	}
 	s.status = s.tr.TF("disk_exported", map[string]any{"Name": filepath.Base(p), "Dir": dir})
+	s.notifyWritten(p, false)
 	s.expReload(dir)
 	return true
 }
@@ -432,6 +450,7 @@ func (s *state) diskMenu(t *diskTab, i int, at image.Point) {
 	t.sel = i
 	e := t.ents[i]
 	w := t.writable()
+	wi := t.imgWritable()
 	items := []menuItem{}
 	if e.Type == disk.CBM {
 		items = append(items, menuItem{label: s.tr.T("disk_btn_open"), act: func() { s.diskEnter(t, i) }}, menuItem{sep: true})
@@ -439,15 +458,15 @@ func (s *state) diskMenu(t *diskTab, i int, at image.Point) {
 	items = append(items,
 		menuItem{label: s.tr.T("disk_btn_export"), disabled: e.IsSeparator() || e.Type == disk.CBM, act: func() { s.diskExportDialog(t) }},
 		menuItem{label: s.tr.T("disk_btn_import"), disabled: !w, act: func() { s.diskImportDialog(t) }},
-		menuItem{label: s.tr.T("disk_btn_new"), disabled: !w, act: func() { s.diskNew(t) }},
+		menuItem{label: s.tr.T("disk_btn_new"), disabled: !wi, act: func() { s.diskNew(t) }},
 		menuItem{label: s.tr.T("disk_btn_records"), disabled: e.Type != disk.REL, act: func() { s.diskRecords(t) }},
 		menuItem{sep: true},
 		menuItem{label: s.tr.T("disk_btn_rename"), disabled: !w, act: func() { s.diskRename(t) }},
-		menuItem{label: s.tr.T("disk_btn_type"), disabled: !w || e.Type > disk.USR || e.IsSeparator(), act: func() { s.diskCycleType(t) }},
-		menuItem{label: s.tr.T("disk_btn_lock"), disabled: !w, act: func() { s.diskToggleLock(t) }},
+		menuItem{label: s.tr.T("disk_btn_type"), disabled: !wi || e.Type > disk.USR || e.IsSeparator(), act: func() { s.diskCycleType(t) }},
+		menuItem{label: s.tr.T("disk_btn_lock"), disabled: !wi, act: func() { s.diskToggleLock(t) }},
 		menuItem{label: s.tr.T("disk_btn_up"), disabled: !w || i == 0, act: func() { s.diskMove(t, -1) }},
 		menuItem{label: s.tr.T("disk_btn_down"), disabled: !w || i == len(t.ents)-1, act: func() { s.diskMove(t, 1) }},
-		menuItem{label: s.tr.T("disk_btn_sep"), disabled: !w, act: func() { s.diskSeparator(t) }},
+		menuItem{label: s.tr.T("disk_btn_sep"), disabled: !wi, act: func() { s.diskSeparator(t) }},
 		menuItem{sep: true},
 		menuItem{label: s.tr.T("disk_btn_delete"), disabled: !w, act: func() { s.diskDelete(t) }})
 	s.openContext(items, at)

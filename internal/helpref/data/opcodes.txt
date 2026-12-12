@@ -911,3 +911,93 @@ ex:
           ldy #0
           tas $c000,y
           rts
+= bra
+syn: BRA label
+en: 65C02 only. Branches always, like JMP but with a relative offset of -128 to +127 bytes, so the code stays relocatable.
+pl: Tylko 65C02. Skacze zawsze, jak JMP, ale z przesunięciem względnym od -128 do +127 bajtów, więc kod pozostaje przesuwalny.
+err.en: Not on the NMOS 6502 (the C64): there you write JMP or a branch whose condition always holds. It takes 3 cycles, 4 when it crosses a page.
+err.pl: Nie ma go na NMOS 6502 (C64): tam piszesz JMP albo skok z zawsze spełnionym warunkiem. Trwa 3 cykle, 4 przy przejściu strony.
+ex:
+          ldx #3
+  again   dex
+          bne again
+          bra done
+          nop
+  done    rts
+= phx
+syn: PHX
+en: 65C02 only. Pushes X on the stack, so X survives a subroutine without going through A.
+pl: Tylko 65C02. Kładzie X na stosie, więc X przetrwa podprogram bez przechodzenia przez A.
+err.en: Not on the NMOS 6502, where you write TXA, PHA. Pull it back with PLX in the opposite order of the pushes.
+err.pl: Nie ma go na NMOS 6502, gdzie piszesz TXA, PHA. Zdejmij go przez PLX w odwrotnej kolejności niż odkładałeś.
+ex:
+          phx
+          ldx #0
+          plx
+          rts
+= phy
+syn: PHY
+en: 65C02 only. Pushes Y on the stack, so Y survives a subroutine without going through A.
+pl: Tylko 65C02. Kładzie Y na stosie, więc Y przetrwa podprogram bez przechodzenia przez A.
+err.en: Not on the NMOS 6502, where you write TYA, PHA. Pull it back with PLY in the opposite order of the pushes.
+err.pl: Nie ma go na NMOS 6502, gdzie piszesz TYA, PHA. Zdejmij go przez PLY w odwrotnej kolejności niż odkładałeś.
+ex:
+          phy
+          ldy #0
+          ply
+          rts
+= plx
+syn: PLX
+en: 65C02 only. Pulls a byte from the stack into X. It sets N and Z.
+pl: Tylko 65C02. Zdejmuje bajt ze stosu do X. Ustawia N i Z.
+err.en: Not on the NMOS 6502, where you write PLA, TAX (which changes A).
+err.pl: Nie ma go na NMOS 6502, gdzie piszesz PLA, TAX (co zmienia A).
+ex:
+          phx
+          ldx #0
+          plx
+          rts
+= ply
+syn: PLY
+en: 65C02 only. Pulls a byte from the stack into Y. It sets N and Z.
+pl: Tylko 65C02. Zdejmuje bajt ze stosu do Y. Ustawia N i Z.
+err.en: Not on the NMOS 6502, where you write PLA, TAY (which changes A).
+err.pl: Nie ma go na NMOS 6502, gdzie piszesz PLA, TAY (co zmienia A).
+ex:
+          phy
+          ldy #0
+          ply
+          rts
+= stz
+syn: STZ address
+en: 65C02 only. Stores zero in memory without using a register: STZ replaces LDA #0, STA.
+pl: Tylko 65C02. Zapisuje zero w pamięci bez użycia rejestru: STZ zastępuje LDA #0, STA.
+err.en: Not on the NMOS 6502, where A, X or Y has to hold the zero. It changes no flags. Modes: zp, zp,X, abs and abs,X (no ,Y).
+err.pl: Nie ma go na NMOS 6502, gdzie zero musi być w A, X lub Y. Nie zmienia flag. Tryby: zp, zp,X, abs i abs,X (bez ,Y).
+ex:
+          stz value
+          stz value+1
+          rts
+  value {byte} 7
+= trb
+syn: TRB address
+en: 65C02 only. Test and reset bits: Z is set when A AND memory is zero, then the bits that are set in A are cleared in memory.
+pl: Tylko 65C02. Test i zerowanie bitów: Z jest ustawiane, gdy A AND pamięć daje zero, po czym bity ustawione w A są zerowane w pamięci.
+err.en: Not on the NMOS 6502, where you write LDA #$FF-mask, AND mem, STA mem. A is not changed. Only Z changes. Modes: zp and abs.
+err.pl: Nie ma go na NMOS 6502, gdzie piszesz LDA #$FF-maska, AND mem, STA mem. A zostaje bez zmian. Zmienia się tylko Z. Tryby: zp i abs.
+ex:
+          lda #$0f
+          trb flags
+          rts
+  flags {byte} $ff
+= tsb
+syn: TSB address
+en: 65C02 only. Test and set bits: Z is set when A AND memory is zero, then the bits that are set in A are set in memory.
+pl: Tylko 65C02. Test i ustawianie bitów: Z jest ustawiane, gdy A AND pamięć daje zero, po czym bity ustawione w A są ustawiane w pamięci.
+err.en: Not on the NMOS 6502, where you write ORA mem, STA mem (which changes A). A is not changed here. Only Z changes. Modes: zp and abs.
+err.pl: Nie ma go na NMOS 6502, gdzie piszesz ORA mem, STA mem (co zmienia A). Tu A zostaje bez zmian. Zmienia się tylko Z. Tryby: zp i abs.
+ex:
+          lda #$0f
+          tsb flags
+          rts
+  flags {byte} 0

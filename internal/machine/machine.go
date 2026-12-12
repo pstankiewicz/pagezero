@@ -7,14 +7,11 @@
 // long per-cell documentation (package memdoc) is registered under the
 // profile's ID.
 //
-// The C64 and the VIC-20 are targets: projects build, run and debug for
-// them. A VIC-20 profile depends on its RAM expansion (see VIC20For): the
-// BASIC start, the screen and the memory model move with it. The Plus/4
-// (BASIC 3.5) and the C128 (BASIC 7.0) are syntax profiles: the spec
-// takes their BASIC as syntax for porting code to the C64, so their profiles
-// hold what that needs (the BASIC text area, the dialect and, for tests, the
-// emulator) and leave the memory model, I/O registers, memory map and
-// graphics modes empty. A project cannot name them (see Target).
+// The C64, the VIC-20, the Plus/4 (BASIC 3.5) and the C128 (BASIC 7.0, C128
+// mode) are targets: projects build, run and debug for them. A VIC-20
+// profile depends on its RAM expansion (see VIC20For): the BASIC start, the
+// screen and the memory model move with it. A profile without Runs would be
+// syntax only; none is today.
 package machine
 
 import (
@@ -84,6 +81,17 @@ type Profile struct {
 	// VIC-20: "none", "3k", ...), "" for the others. ViceMemory is the
 	// emulator's -memory value for it, "" when the option is not given.
 	Expansion, ViceMemory string
+	// Emulator is the kind of emulator: EmulatorVICE ("") or EmulatorX16.
+	// ViceBinary is the program name either way.
+	Emulator string
+	// CPU is the processor of the machine for the assemblers: "" for the
+	// 6502 family's NMOS parts (6502, 6510, 7501, 8502), "65c02" for the
+	// 65C02.
+	CPU string
+	// ViceArgs are fixed emulator options the machine needs (the C128:
+	// +go64, so a saved C64-mode setting never starts it as a C64). They
+	// come from the profile, never from a project file.
+	ViceArgs []string
 
 	// BasicStart is the load address of a BASIC program (TXTTAB after a
 	// reset). BasicStartAlt are other addresses a BASIC program of the
@@ -166,6 +174,10 @@ func (p Profile) NextGfxMode(m memgfx.Mode) memgfx.Mode {
 	}
 	return p.GfxModes[0]
 }
+
+// IsVICE reports whether the machine runs in a VICE emulator (all but the
+// Commander X16).
+func (p Profile) IsVICE() bool { return p.Emulator == EmulatorVICE }
 
 // IsBasicStart reports whether a BASIC program of the machine loads at addr.
 func (p Profile) IsBasicStart(addr uint16) bool {
@@ -297,45 +309,7 @@ func portTable(f func(lo, hi, ch bool) bool) uint16 {
 	return m
 }
 
-// Plus4 is the Commodore Plus/4 with BASIC 3.5 (also the C16 and C116), a
-// syntax profile (VICE xplus4). The BASIC values were read from a real VICE:
-// TestRealVICEMachineMemory and TestRealVICEMachineScreenLine in package
-// basic.
-var Plus4 = Profile{
-	ID:              "plus4",
-	Name:            "Commodore Plus/4",
-	ShortName:       "Plus/4",
-	ViceBinary:      "xplus4",
-	ViceModel:       "plus4",
-	ViceModelNTSC:   "plus4ntsc",
-	BasicStart:      0x1001,
-	BasicEnd:        0xFD00,
-	BasicPointersLo: 0x2B, // TXTTAB
-	BasicPointersHi: 0x38, // MEMSIZ, high byte
-	ScreenLineChars: 88,
-	BasicDialect:    "basic35",
-}
-
-// C128 is the Commodore 128 with BASIC 7.0, a syntax profile (VICE x128).
-// The text is in bank 0 from $1C01, or from $4001 when GRAPHIC reserved the
-// bitmap area; the variables are in bank 1.
-var C128 = Profile{
-	ID:              "c128",
-	Name:            "Commodore 128",
-	ShortName:       "C128",
-	ViceBinary:      "x128",
-	ViceModel:       "c128",
-	ViceModelNTSC:   "ntsc",
-	BasicStart:      0x1C01,
-	BasicStartAlt:   []uint16{0x4001},
-	BasicEnd:        0xFF00,
-	BasicPointersLo: 0x2D, // TXTTAB
-	BasicPointersHi: 0x3C, // the text limit, high byte
-	ScreenLineChars: 160,
-	BasicDialect:    "basic7",
-}
-
-var registry = map[string]*Profile{C64.ID: &C64, Plus4.ID: &Plus4, C128.ID: &C128, VIC20.ID: &VIC20}
+var registry = map[string]*Profile{C64.ID: &C64, Plus4.ID: &Plus4, C128.ID: &C128, VIC20.ID: &VIC20, X16.ID: &X16, MEGA65.ID: &MEGA65}
 
 // Get returns the profile with the given ID, a target or a syntax profile.
 func Get(id string) (Profile, bool) {
@@ -380,12 +354,16 @@ func All() []Profile {
 	return out
 }
 
-// ForBasicStart returns the syntax profile whose BASIC programs load at
-// addr: $1001 the Plus/4, $1C01 and $4001 the C128. The C64's $0801 and any
-// other address give false.
+// ForBasicStart returns the profile whose BASIC of its own (not BASIC V2)
+// loads programs at addr: $1001 the Plus/4, $1C01 and $4001 the C128. The
+// C64's $0801 (the X16's too), the VIC-20's addresses and any other address
+// give false.
 func ForBasicStart(addr uint16) (Profile, bool) {
+	if C64.IsBasicStart(addr) {
+		return Profile{}, false
+	}
 	for _, p := range All() {
-		if !p.Runs && p.IsBasicStart(addr) {
+		if p.BasicDialect != "v2" && p.IsBasicStart(addr) {
 			return p, true
 		}
 	}

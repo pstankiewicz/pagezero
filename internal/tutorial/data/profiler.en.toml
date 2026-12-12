@@ -1,0 +1,125 @@
+id = "profiler"
+kind = "asm"
+order = 10
+title = "Profiler and raster timeline"
+summary = "Find out which routine eats the time: VICE's exact profiler with a heat map in the editor, the raster timeline that shows which routine owns which raster lines, then make the slow routine faster and measure again."
+
+[[step]]
+chapter = "1. A slow program"
+title = "Two routines"
+text = """Type a main loop that calls a quick routine and a slow one:
+
+start   jsr fast
+        jsr slow
+        jmp start
+fast    ldx #$20
+fl      dex
+        bne fl
+        rts
+slow    ldy #$08
+        ldx #$00
+sl      dex
+        bne sl
+        dey
+        bne sl
+        rts"""
+solution = """start   jsr fast
+        jsr slow
+        jmp start
+fast    ldx #$20
+fl      dex
+        bne fl
+        rts
+slow    ldy #$08
+        ldx #$00
+sl      dex
+        bne sl
+        dey
+        bne sl
+        rts
+"""
+[step.goal]
+kind = "text"
+text = "The main loop with fast and slow is in the program"
+
+[[step]]
+title = "Debug and let it run"
+text = "Start the debugger ({key:debug}). VICE's own profiler starts with the session and counts every CPU cycle exactly, at no measurable cost. Let the program run for a few seconds."
+[step.goal]
+kind = "debug"
+text = "A debug session was started"
+
+[[step]]
+chapter = "2. Measuring"
+title = "Show the profile"
+text = "Choose Debug > Stop Profiler and Show Result. The editor gutter gets a heat map: the hot lines are bright. The Profiler tab lists the hottest routines."
+[step.goal]
+kind = "profile"
+text = "A profiler result was taken"
+
+[[step]]
+title = "Read the result"
+text = "In the Profiler tab, click a column heading to sort. The routine slow takes nearly all the cycles; fast is a sliver. A click on a row opens the source of the routine. Copy Profile as CSV in the Debug menu copies the table for a spreadsheet."
+[step.goal]
+kind = "read"
+text = "Choose Next when you have found the slow routine"
+
+[[step]]
+title = "The raster timeline"
+text = "Choose Debug > Capture Raster Timeline. PageZero stops the program briefly several times and draws, for one frame, which routine occupies which raster lines (312 PAL, 263 NTSC). Hover for the routine and its lines, click to open the source. This needs VICE 3.10. This program has no frame sync, so slow owns almost every line."
+[step.goal]
+kind = "timeline"
+text = "A raster timeline was captured"
+
+[[step]]
+chapter = "3. The fix"
+title = "Make slow faster"
+text = """slow counts 8 times 256 rounds. The work does not need so many. Replace the program with a version that counts 1 time 256:
+
+start   jsr fast
+        jsr slow
+        jmp start
+fast    ldx #$20
+fl      dex
+        bne fl
+        rts
+slow    ldy #$01
+        ldx #$00
+sl      dex
+        bne sl
+        dey
+        bne sl
+        rts"""
+replace = true
+solution = """start   jsr fast
+        jsr slow
+        jmp start
+fast    ldx #$20
+fl      dex
+        bne fl
+        rts
+slow    ldy #$01
+        ldx #$00
+sl      dex
+        bne sl
+        dey
+        bne sl
+        rts
+"""
+[step.goal]
+kind = "text"
+text = "slow now uses LDY #$01"
+
+[[step]]
+title = "Measure again"
+text = "Stop the session ({key:stop}), start the debugger again ({key:debug}), let it run a few seconds and show the result. The profile is new: slow is much smaller now, and fast has a larger share of a much shorter loop."
+[step.goal]
+kind = "profile"
+text = "A new profiler result was taken"
+
+[[step]]
+title = "What you learned"
+text = "Measure first, then optimise the routine that is hot. The profile and the timeline stay until Debug > Clear Profile and Clear Raster Timeline, or until a rebuild moves the code. Manual section 12 has the details, and the Heat map tab of the dock shows the exact executed instructions of the whole run too."
+[step.goal]
+kind = "read"
+text = "Choose Next to finish"

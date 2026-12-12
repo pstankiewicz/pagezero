@@ -11,16 +11,16 @@ import (
 	"pagezero/internal/debugger"
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/ide"
+	"pagezero/internal/ui/icons"
 )
 
 // dockTabNames returns the translated titles of the tabs, in tab order.
 func (s *state) dockTabNames() []string {
-	return []string{
-		s.tr.T("dbg_tab_stack"), s.tr.T("dbg_tab_disasm"), s.tr.T("dbg_tab_memory"), s.tr.T("dbg_tab_io"),
-		s.tr.T("dbg_tab_screen"), s.tr.T("dbg_tab_vars"), s.tr.T("dbg_tab_points"), s.tr.T("dbg_tab_history"),
-		s.tr.T("dbg_tab_profile"), s.tr.T("dbg_tab_timeline"), s.tr.T("dbg_tab_sid"), s.tr.T("dbg_tab_snapshots"),
-		s.tr.T("dbg_tab_watch"), s.tr.T("dbg_tab_locals"), s.tr.T("dbg_tab_heat"), s.tr.T("dbg_tab_gfx"),
+	out := make([]string, numTabs)
+	for t := range numTabs {
+		out[t] = s.panelName(t)
 	}
+	return out
 }
 
 func (s *state) selectTab(t dockTab) {
@@ -28,6 +28,7 @@ func (s *state) selectTab(t dockTab) {
 		t = tabStack
 	}
 	s.dbg.tab = t
+	s.dbg.moreOpen = false
 	s.refreshDebug()
 }
 
@@ -37,6 +38,8 @@ func (s *state) tabAvailable(t dockTab) bool {
 	switch t {
 	case tabScreen, tabSID, tabGfx:
 		return s.machineProfile().IsC64()
+	case tabVIC:
+		return ide.HasVICII(s.machineProfile())
 	}
 	return true
 }
@@ -128,6 +131,10 @@ func (s *state) refreshDebug() {
 // layoutTab draws the active tab in r (the painter's origin is r's top left).
 func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
+	if d.retained && panelGroup[d.tab] != grpProfiling {
+		s.emptyNoSession(pp, r)
+		return
+	}
 	// The profiler tabs work while the program runs.
 	switch d.tab {
 	case tabProfile:
@@ -139,9 +146,21 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 	case tabSnapshots:
 		s.layoutSnapshots(pp, r)
 		return
+	case tabCoverage:
+		s.layoutCoverage(pp, r)
+		return
+	case tabVIC:
+		s.layoutVIC(pp, r)
+	case tabRewind:
+		s.layoutRewind(pp, r)
+		return
+	}
+	if d.tab == tabPoints && s.pointsEmpty() {
+		s.emptyPoints(pp, r) // the same while the program runs
+		return
 	}
 	if !s.dbgStatus.Stopped() && !(d.have && d.liveSnap && s.liveTab()) {
-		pp.text(0, 0, r.Dx(), s.tr.T("dbg_running"), colDim)
+		s.emptyRunning(pp, r)
 		return
 	}
 	if !d.have {
@@ -149,10 +168,12 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 	}
 	snap := &d.snap
 	if msg, bad := tabError(snap, d.tab); bad {
-		pp.text(0, 0, r.Dx(), s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), colError)
+		pp.text(0, 0, r.Dx(), s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), tok().Error)
 		return
 	}
 	switch d.tab {
+	case tabRegs:
+		s.layoutRegisters(pp, r)
 	case tabStack:
 		s.layoutStack(pp, r, snap)
 	case tabDisasm:
@@ -202,105 +223,6 @@ var flagBits = [8]struct {
 	mask uint8
 }{{'N', 0x80}, {'V', 0x40}, {'-', 0x20}, {'B', 0x10}, {'D', 0x08}, {'I', 0x04}, {'Z', 0x02}, {'C', 0x01}}
 
-func (s *state) layoutRegisters(pp *dockPainter, r image.Rectangle) {
-	d := s.dbg
-	pad := 8
-	pp.cols(pad, 0, 0, s.tr.T("dbg_regs_title"), colAccent)
-	if !s.dbgStatus.Stopped() || !d.have {
-		return
-	}
-	regs, ch := d.snap.Regs, d.snap.Change
-	type reg struct {
-		name    string
-		val     string
-		changed bool
-		max     int
-	}
-	rows := []reg{
-		{"PC", fmt.Sprintf("$%04X", regs.PC), ch.PC, 0xFFFF},
-		{"A", fmt.Sprintf("$%02X  %3d", regs.A, regs.A), ch.A, 0xFF},
-		{"X", fmt.Sprintf("$%02X  %3d", regs.X, regs.X), ch.X, 0xFF},
-		{"Y", fmt.Sprintf("$%02X  %3d", regs.Y, regs.Y), ch.Y, 0xFF},
-		{"SP", fmt.Sprintf("$%02X  %3d", regs.SP, regs.SP), ch.SP, 0xFF},
-	}
-	for i, rg := range rows {
-		row := i + 1
-		c := colText
-		if rg.changed {
-			c = colChanged
-		}
-		pp.cols(pad, row, 0, rg.name, colDim)
-		pp.cols(pad, row, 3, rg.val, c)
-		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
-		name, mx := rg.name, rg.max
-		cur := rg.val
-		pp.zone(rr, func() { s.editRegister(name, mx, cur) })
-	}
-	// Flags NV-BDIZC: a click flips the flag.
-	row := len(rows) + 1
-	pp.cols(pad, row, 0, "P", colDim)
-	for i, f := range flagBits {
-		c := colDim
-		set := regs.P&f.mask != 0
-		if set {
-			c = colText
-		}
-		if ch.Flags&f.mask != 0 {
-			c = colChanged
-		}
-		ch1 := string(f.ch)
-		if !set && f.ch != '-' {
-			ch1 = strings.ToLower(ch1)
-		}
-		pp.cols(pad, row, 3+i*2, ch1, c)
-		if f.ch != '-' {
-			x0 := pad + (3+i*2)*d.cw
-			mask, p := f.mask, regs.P
-			pp.zone(image.Rect(x0, row*d.rowH, x0+2*d.cw, (row+1)*d.rowH), func() {
-				if dbg := s.ctl.Debug(); dbg != nil {
-					dbg.SetRegister("P", uint16(p^mask))
-				}
-			})
-		}
-	}
-	pp.cols(pad, row, 20, fmt.Sprintf("$%02X", regs.P), colDim)
-	row++
-	pp.cols(pad, row, 0, "01", colDim)
-	pp.cols(pad, row, 3, fmt.Sprintf("$%02X", regs.Port1), colText)
-	if regs.HasRaster {
-		pp.cols(pad, row, 10, s.tr.TF("dbg_raster", map[string]any{"Line": regs.Raster, "Cycle": regs.Cycle}), colDim)
-	}
-	if st := d.snapStop(); st != nil {
-		row++
-		pp.cols(pad, row, 0, s.stopText(st), colDim)
-		s.layoutStopwatch(pp, r, pad, row+1, st)
-	}
-}
-
-// layoutStopwatch draws the cycles since the previous stop in raster lines
-// and frames, and the button that resets the stopwatch.
-func (s *state) layoutStopwatch(pp *dockPainter, r image.Rectangle, pad, row int, st *debugger.Stop) {
-	d := s.dbg
-	if !st.HasCycles {
-		pp.cols(pad, row, 0, s.tr.T("dbg_stopwatch_none"), colDim)
-		return
-	}
-	if c, ok := s.dbgStatus.StopCost(); ok {
-		pp.cols(pad, row, 0, s.tr.TF("dbg_stopwatch_cycles", costData(c)), colText)
-		pp.cols(pad, row+1, 0, s.tr.TF("dbg_stopwatch_lines", costData(c)), colDim)
-	} else {
-		pp.cols(pad, row, 0, s.tr.TF("dbg_stopwatch_total", map[string]any{"Cycles": st.Cycles}), colDim)
-	}
-	reset := s.tr.T("dbg_btn_reset")
-	x := r.Dx() - pad - (len([]rune(reset)))*d.cw
-	pp.cols(0, row+1, (x)/d.cw, reset, colAccent)
-	pp.zone(image.Rect(x, (row+1)*d.rowH, x+len([]rune(reset))*d.cw, (row+2)*d.rowH), func() {
-		if dbg := s.ctl.Debug(); dbg != nil {
-			dbg.ResetStopwatch()
-		}
-	})
-}
-
 func (d *debugUI) snapStop() *debugger.Stop { return d.snap.Stop }
 
 // editRegister opens the prompt for a register.
@@ -329,7 +251,7 @@ func (s *state) editRegister(name string, max int, cur string) {
 func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
 	d := s.dbg
 	if len(snap.Stack) == 0 {
-		pp.cols(0, 0, 0, s.tr.T("dbg_stack_empty"), colDim)
+		s.layoutEmpty(pp, r, icons.Layers, s.tr.T("dbg_stack_empty"), emptyBtn{})
 		return
 	}
 	top := min(d.top[tabStack], max(len(snap.Stack)-dockRows, 0))
@@ -338,16 +260,16 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		row := snap.Stack[top+i]
 		f := row.Frame
 		txt := fmt.Sprintf("#%-2d $%04X", top+i, f.PC)
-		pp.cols(0, i, 0, txt, colText)
+		pp.cols(0, i, 0, txt, tok().Text)
 		name := row.Label
-		pp.cols(0, i, 12, name, colLabel)
+		pp.cols(0, i, 12, name, tok().Symbol)
 		loc := ""
 		if f.HasLine {
 			loc = f.File + ":" + strconv.Itoa(f.Line)
 		}
-		pp.cols(0, i, 12+len(name)+2, loc, colDim)
+		pp.cols(0, i, 12+len(name)+2, loc, tok().TextSecondary)
 		measure := s.tr.T("dbg_btn_measure")
-		mw := (len([]rune(measure)) + 1) * d.cw
+		mw := s.dockBtnW(pp, measure) + d.cw/2
 		if f.HasLine {
 			file, line := f.File, f.Line
 			pp.zone(image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.showSource(file, line) })
@@ -360,8 +282,8 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		if f.HasEntry {
 			addr = f.Entry
 		}
-		pp.cols(0, i, (r.Dx()-mw)/d.cw, measure, colAccent)
-		pp.zone(image.Rect(r.Dx()-mw, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.measureFrame(addr, f.HasEntry) })
+		hasEntry := f.HasEntry
+		s.drawDockBtn(pp, image.Pt(r.Dx()-mw, i*d.rowH), dockBtn{label: measure, enabled: true, act: func() { s.measureFrame(addr, hasEntry) }})
 	}
 }
 
@@ -403,26 +325,26 @@ func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 		}
 		y := i * d.rowH
 		if in.Current {
-			pp.fill(image.Rect(0, y, r.Dx(), y+d.rowH), colSel)
-			pp.cols(0, i, 0, ">", colChanged)
+			pp.fill(image.Rect(0, y, r.Dx(), y+d.rowH), tok().Selection)
+			pp.cols(0, i, 0, ">", tok().Changed)
 		}
-		c := colText
+		c := tok().Text
 		if in.Data {
-			c = colDim
+			c = tok().TextSecondary
 		}
-		pp.cols(0, i, 2, fmt.Sprintf("$%04X", in.Addr), colDim)
+		pp.cols(0, i, 2, fmt.Sprintf("$%04X", in.Addr), tok().TextSecondary)
 		markAddr := in.Addr
 		pp.zone(image.Rect(2*d.cw, y, 8*d.cw, y+d.rowH), func() { s.askMark(markAddr) })
 		var b strings.Builder
 		for k := 0; k < in.Size && k < len(in.Bytes); k++ {
 			fmt.Fprintf(&b, "%02X ", in.Bytes[k])
 		}
-		pp.cols(0, i, 9, b.String(), colDim)
+		pp.cols(0, i, 9, b.String(), tok().TextSecondary)
 		label := ""
 		if in.Label != "" {
 			label = in.Label + ":"
 		}
-		pp.cols(0, i, 19, label, colLabel)
+		pp.cols(0, i, 19, label, tok().Symbol)
 		col := 19 + max(len(label), 0) + 1
 		pp.cols(0, i, col, in.Text, c)
 		if in.HasLine {
@@ -430,20 +352,11 @@ func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			if t := s.sourceText(in.File, in.Line); t != "" {
 				loc += "  " + t
 			}
-			pp.cols(0, i, col+24, loc, colDim)
+			pp.cols(0, i, col+24, loc, tok().TextSecondary)
 			file, line := in.File, in.Line
 			pp.zone(image.Rect(9*d.cw, y, r.Dx(), y+d.rowH), func() { s.showSource(file, line) })
 		}
 	}
-	// The buttons at the top right.
-	pc, gotoLbl := s.tr.T("dbg_btn_pc"), s.tr.T("dbg_btn_goto")
-	x := r.Dx() - (len([]rune(pc))+len([]rune(gotoLbl))+4)*d.cw
-	pp.fill(image.Rect(x-d.cw, 0, r.Dx(), d.rowH), colBg)
-	pp.cols(0, 0, x/d.cw, gotoLbl, colAccent)
-	pp.zone(image.Rect(x, 0, x+len([]rune(gotoLbl))*d.cw, d.rowH), func() { s.askDisasmAddr() })
-	x += (len([]rune(gotoLbl)) + 2) * d.cw
-	pp.cols(0, 0, x/d.cw, pc, colAccent)
-	pp.zone(image.Rect(x, 0, x+len([]rune(pc))*d.cw, d.rowH), func() { d.disAt = false; s.refreshDebug() })
 }
 
 // ---- memory ----
@@ -458,16 +371,16 @@ func (s *state) layoutMemory(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 		base := m.Addr + uint16(row*16)
 		y := row * d.rowH
 		hdr := fmt.Sprintf("$%04X", base)
-		pp.cols(0, row, 0, hdr, colLabel)
+		pp.cols(0, row, 0, hdr, tok().Symbol)
 		if row == 0 {
 			// The address column opens the address prompt.
 			pp.zone(image.Rect(0, y, 6*d.cw, y+d.rowH), func() { s.askMemAddr() })
 		}
 		for k := 0; k < 16 && row*16+k < len(m.Data); k++ {
 			i := row*16 + k
-			c := colText
+			c := tok().Text
 			if i < len(m.Changed) && m.Changed[i] {
-				c = colChanged
+				c = tok().Changed
 			}
 			x := 7*d.cw + k*3*d.cw + (k/8)*d.cw
 			pp.text(x, y, 3*d.cw, fmt.Sprintf("%02X", m.Data[i]), c)
@@ -483,8 +396,8 @@ func (s *state) layoutMemory(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			r2, _ := petscii.ScreenCode(b, false)
 			sc.WriteRune(plain(r2))
 		}
-		pp.text(x, y, 17*d.cw, pe.String(), colDim)
-		pp.text(x+17*d.cw, y, 17*d.cw, sc.String(), colDim)
+		pp.text(x, y, 17*d.cw, pe.String(), tok().TextSecondary)
+		pp.text(x+17*d.cw, y, 17*d.cw, sc.String(), tok().TextSecondary)
 	}
 }
 

@@ -1,0 +1,51 @@
+=== pagezero.toml
+name = "basic-sound"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "basic"
+sources = ["src/main.bas"]
+=== README.md
+# Sound in BASIC
+
+A C major scale, then a siren, from SID voice 1.
+
+What it teaches:
+- the SID registers from BASIC: `s` to `s+6` for voice 1, `s+24` for the volume
+- frequency as a 16 bit number split into a low and a high byte
+- the control register: 17 = triangle wave with the gate on, 16 = gate off
+- attack, decay, sustain and release in two bytes
+- changing the pitch in a loop for a siren
+
+The note numbers in the `data` line are for a PAL machine
+(frequency = Hz * 16777216 / 985248).
+
+Things to try:
+- write a tune: more `data` values, and a longer loop
+- change 17 to 33 (saw), 65 (pulse) or 129 (noise)
+- change the release (the low nibble of `s+6`) and listen to the end of a note
+=== src/main.bas
+10 rem sound in basic: a scale and a siren
+20 s=54272:rem the sid chip starts here; voice 1 is s to s+6
+30 poke s+24,15:rem volume 15 (the maximum)
+40 poke s+5,9:rem attack 0, decay 9
+50 poke s+6,240:rem sustain 15, release 0
+60 rem a major scale, c4 to c5 (pal): the 16 bit sid frequency of each note
+70 for n=1 to 8
+80 read f:hi=int(f/256):lo=f-hi*256
+90 poke s,lo:poke s+1,hi
+100 poke s+4,17:rem triangle wave, gate on: the note starts
+110 for t=1 to 150:next t
+120 poke s+4,16:rem gate off: the note ends
+130 for t=1 to 30:next t
+140 next n
+150 rem a siren with the pulse wave: the pitch goes up and down
+160 poke s+2,0:poke s+3,8:rem pulse width: a square wave
+170 poke s+4,65
+180 for r=1 to 3
+190 for f=2000 to 6000 step 100:poke s+1,int(f/256):poke s,f and 255:next f
+200 for f=6000 to 2000 step -100:poke s+1,int(f/256):poke s,f and 255:next f
+210 next r
+220 poke s+4,64:rem gate off
+230 data 4455,5001,5612,5946,6674,7491,8408,8910

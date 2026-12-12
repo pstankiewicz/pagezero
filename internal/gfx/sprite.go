@@ -276,6 +276,19 @@ func (s *SpriteSet) Animations() []Animation {
 	return out
 }
 
+// NumAnimations is the number of animations.
+func (s *SpriteSet) NumAnimations() int { return len(s.anims) }
+
+// AnimationAt returns animation i without copying it, for views that draw it
+// every frame: its Frames are the set's own and must not be changed. ok is
+// false when there is no animation i.
+func (s *SpriteSet) AnimationAt(i int) (a Animation, ok bool) {
+	if i < 0 || i >= len(s.anims) {
+		return Animation{}, false
+	}
+	return s.anims[i], true
+}
+
 func (s *SpriteSet) checkAnim(a Animation) error {
 	if len(a.Frames) == 0 || len(a.Frames) > 256 || a.Speed < 1 || a.Speed > 255 || len(a.Name) > 64 {
 		return ErrRange

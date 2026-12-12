@@ -39,6 +39,35 @@ type UI struct {
 	// Language is a BCP 47 tag overriding the system language; empty means
 	// "use the system language".
 	Language string `toml:"language"`
+	// Theme is the ID of the colour theme ("pagezero-dark",
+	// "pagezero-light", "solarized-dark", "solarized-light",
+	// "gruvbox-dark", "nord", "c64"); empty or unknown means the default,
+	// PageZero Dark.
+	Theme string `toml:"theme"`
+	// ReduceMotion turns the short transitions of the window off ("on"),
+	// keeps them ("off") or follows the system's preference ("system", the
+	// default; also an empty or unknown value). The system's preference is
+	// read on macOS and Windows; elsewhere "system" keeps the transitions.
+	ReduceMotion string `toml:"reduce_motion"`
+}
+
+// Values of UI.ReduceMotion.
+const (
+	MotionSystem = "system"
+	MotionReduce = "on"
+	MotionFull   = "off"
+)
+
+// Motion returns ReduceMotion as one of MotionSystem, MotionReduce and
+// MotionFull.
+func (u UI) Motion() string {
+	switch strings.ToLower(strings.TrimSpace(u.ReduceMotion)) {
+	case MotionReduce, "true", "yes":
+		return MotionReduce
+	case MotionFull, "false", "no":
+		return MotionFull
+	}
+	return MotionSystem
 }
 
 // Tools holds the external program locations. An empty value means "look the
@@ -67,6 +96,9 @@ type Tools struct {
 	// Prog8c is the Prog8 compiler: the path of its jar (needs Java) or of a
 	// launcher; empty means "prog8c" in PATH.
 	Prog8c string `toml:"prog8c"`
+	// Trse is the TRSE program (Turbo Rascal SE) that builds .ras projects;
+	// empty means "trse" in PATH.
+	Trse string `toml:"trse"`
 	// MoSpeedJar is the absolute path of MOSpeed's jar (basicv2.jar); it
 	// needs Java (tools.java). Empty means MOSpeed is not set up.
 	MoSpeedJar string `toml:"mospeed_jar"`
@@ -94,10 +126,28 @@ type Emulator struct {
 	// WarpUntilStart runs the emulator at full speed while it boots and
 	// loads the program.
 	WarpUntilStart bool `toml:"warp_until_start"`
-	// HotReloadJump is where a hot reload makes the program continue: an
+	// FastGuestBoot runs the emulator in warp while the interpreter of a
+	// guest language (Logo, COMAL, Forth, Pascal) boots and reads the
+	// program, and at normal speed once the program starts. On by default.
+	FastGuestBoot bool `toml:"fast_guest_boot"`
+	// HotReloadJump is where Apply Changes (Alt+F5) makes the program continue: an
 	// address ($0810) or a label of the program. Empty means the program
 	// goes on where it was. It is a user setting only.
 	HotReloadJump string `toml:"hot_reload_jump"`
+	// ConfirmOnExit keeps the emulator's own question when its window is
+	// closed. Off (the default): closing the window quits at once.
+	ConfirmOnExit bool `toml:"confirm_on_exit"`
+	// Sound is whether the emulator starts with sound on (the default).
+	// The command Toggle VICE Sound flips it and applies it to the
+	// running emulator.
+	Sound bool `toml:"sound"`
+	// Reuse makes Run reuse the emulator of the last run when it is still
+	// there and was started with the same options (the default), instead
+	// of quitting it and starting another.
+	Reuse bool `toml:"reuse"`
+	// RememberWindow reopens the emulator window where and as large as it
+	// was last time (the default).
+	RememberWindow bool `toml:"remember_window"`
 }
 
 // NTSC reports whether the video standard is NTSC.
@@ -153,6 +203,12 @@ type Debug struct {
 	// stops with a run time error (BASIC or machine code). On by default;
 	// the error is marked at its source line either way.
 	ErrorHelp bool `toml:"error_help"`
+	// Rewind records a timeline of VICE snapshots while debugging, for Step
+	// Back, Step Back Over, Run Back and the Rewind tab (see
+	// docs/reverse-debugging.md). On by default. RewindMemoryMB bounds the
+	// snapshot files (on disk, not in memory): 0 for 64, 8 to 1024.
+	Rewind         bool `toml:"rewind"`
+	RewindMemoryMB int  `toml:"rewind_memory_mb"`
 }
 
 // Limits of Debug.LivePreviewHz.
@@ -215,6 +271,40 @@ func (p Profiler) Captures() int {
 	return min(p.TimelineCaptures, MaxTimelineCaptures)
 }
 
+// Limits of the game tests (package gametest).
+const (
+	DefaultGameTestFrames = 60000
+	MaxGameTestFrames     = 1000000
+	DefaultGameTestKB     = 512
+	MaxGameTestKB         = 8192
+)
+
+// GameTest holds the caps of the recorded-input game tests.
+type GameTest struct {
+	// MaxFrames is the longest a recording or a replay may run, in frames
+	// (50 a second on PAL): 0 for the default, at most [MaxGameTestFrames].
+	MaxFrames int `toml:"max_frames"`
+	// MaxFileKB is the largest test file read, in KiB: 0 for the default,
+	// at most [MaxGameTestKB].
+	MaxFileKB int `toml:"max_file_kb"`
+}
+
+// Frames returns the frame cap.
+func (g GameTest) Frames() int {
+	if g.MaxFrames <= 0 {
+		return DefaultGameTestFrames
+	}
+	return min(g.MaxFrames, MaxGameTestFrames)
+}
+
+// FileBytes returns the file size cap in bytes.
+func (g GameTest) FileBytes() int {
+	if g.MaxFileKB <= 0 {
+		return DefaultGameTestKB << 10
+	}
+	return min(g.MaxFileKB, MaxGameTestKB) << 10
+}
+
 // Editor holds text editor settings.
 type Editor struct {
 	// Minimap shows the overview strip at the right edge of the editor
@@ -245,6 +335,26 @@ type Editor struct {
 	// default: plain text and Markdown, not code), "on" (all) or "off"
 	// (none). Word Wrap in the View menu changes it for one tab.
 	WordWrap string `toml:"word_wrap"`
+	// AutoNumber makes Enter at the end of a numbered BASIC line start the
+	// next line with the next line number (on by default); AutoNumberStep is
+	// the distance between the numbers (0: [DefaultAutoNumberStep], at most
+	// [MaxAutoNumberStep]).
+	AutoNumber     bool `toml:"auto_number"`
+	AutoNumberStep int  `toml:"auto_number_step"`
+}
+
+// Limits of Editor.AutoNumberStep.
+const (
+	DefaultAutoNumberStep = 10
+	MaxAutoNumberStep     = 1000
+)
+
+// AutoStep returns the step of the automatic BASIC line numbers.
+func (e Editor) AutoStep() int {
+	if e.AutoNumberStep <= 0 {
+		return DefaultAutoNumberStep
+	}
+	return min(e.AutoNumberStep, MaxAutoNumberStep)
 }
 
 // Guide holds the hint strip of the editor (next steps and hints after
@@ -313,13 +423,23 @@ type Git struct {
 	Pull string `toml:"pull"`
 }
 
+// Run holds how runs in the emulator behave.
+type Run struct {
+	// HotReloadOnSave applies the changes of a saved project file to the
+	// running program (Apply Changes to Running Program) when one runs.
+	// Off by default; an unsafe change is refused, never restarted.
+	HotReloadOnSave bool `toml:"hot_reload_on_save"`
+}
+
 // Settings is the whole settings file.
 type Settings struct {
 	UI       UI       `toml:"ui"`
 	Tools    Tools    `toml:"tools"`
 	Emulator Emulator `toml:"emulator"`
+	Run      Run      `toml:"run"`
 	Debug    Debug    `toml:"debug"`
 	Profiler Profiler `toml:"profiler"`
+	GameTest GameTest `toml:"gametest"`
 	Editor   Editor   `toml:"editor"`
 	Format   Format   `toml:"format"`
 	SID      SID      `toml:"sid"`
@@ -345,11 +465,16 @@ type Settings struct {
 	// A project names a packer by ID only (pack = "myid"); the program and
 	// its arguments are here, never in the project.
 	Packers map[string]Packer `toml:"packers"`
+	// Images maps the ID of a language system that runs inside the emulator
+	// ("comal80", "logo", "durexforth", "oxford_pascal", "pascal64") to the
+	// image the user supplies for it (a .crt, .d64 or .prg). It is a user
+	// setting only, like Dialects; PageZero never ships such an image.
+	Images map[string]string `toml:"images"`
 }
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true}}
+	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true, Rewind: true}}
 }
 
 // Path returns the location of the settings file for this OS.
@@ -415,6 +540,9 @@ func Parse(data []byte) (Settings, []string, error) {
 	if s.Packers == nil {
 		s.Packers = map[string]Packer{}
 	}
+	if s.Images == nil {
+		s.Images = map[string]string{}
+	}
 	if err := s.Validate(); err != nil {
 		return Default(), unknown, err
 	}
@@ -433,6 +561,9 @@ func (s Settings) Validate() error {
 			}
 		}
 	}
+	if err := checkThemeID(s.UI.Theme); err != nil {
+		return err
+	}
 	switch strings.ToLower(s.Emulator.Video) {
 	case "", "pal", "ntsc":
 	default:
@@ -440,6 +571,9 @@ func (s Settings) Validate() error {
 	}
 	if err := checkValue(s.Emulator.HotReloadJump); err != nil {
 		return fmt.Errorf("settings: emulator.hot_reload_jump: %w", err)
+	}
+	if n := s.Editor.AutoNumberStep; n < 0 || n > MaxAutoNumberStep {
+		return fmt.Errorf("settings: editor.auto_number_step %d must be between 1 and %d", n, MaxAutoNumberStep)
 	}
 	if n := s.LSP.IdleSeconds; n < 0 || n > MaxLSPIdleSeconds {
 		return fmt.Errorf("settings: lsp.idle_seconds %d must be between 0 and %d", n, MaxLSPIdleSeconds)
@@ -467,6 +601,12 @@ func (s Settings) Validate() error {
 	if n := s.Profiler.TimelineCaptures; n < 0 || n > MaxTimelineCaptures {
 		return fmt.Errorf("settings: profiler.timeline_captures %d must be between 0 and %d", n, MaxTimelineCaptures)
 	}
+	if n := s.GameTest.MaxFrames; n < 0 || n > MaxGameTestFrames {
+		return fmt.Errorf("settings: gametest.max_frames %d must be between 0 and %d", n, MaxGameTestFrames)
+	}
+	if n := s.GameTest.MaxFileKB; n < 0 || n > MaxGameTestKB {
+		return fmt.Errorf("settings: gametest.max_file_kb %d must be between 0 and %d", n, MaxGameTestKB)
+	}
 	if err := s.Trust.validate(); err != nil {
 		return err
 	}
@@ -482,7 +622,7 @@ func (s Settings) Validate() error {
 	for name, v := range map[string]string{
 		"tools.acme": s.Tools.Acme, "tools.64tass": s.Tools.Tass64, "tools.kickass_jar": s.Tools.KickAssJar,
 		"tools.java": s.Tools.Java, "tools.ca65": s.Tools.Ca65, "tools.ld65": s.Tools.Ld65,
-		"tools.cl65": s.Tools.Cl65, "tools.cc65_home": s.Tools.CC65Home, "tools.dasm": s.Tools.Dasm, "tools.prog8c": s.Tools.Prog8c, "tools.mospeed_jar": s.Tools.MoSpeedJar,
+		"tools.cl65": s.Tools.Cl65, "tools.cc65_home": s.Tools.CC65Home, "tools.dasm": s.Tools.Dasm, "tools.prog8c": s.Tools.Prog8c, "tools.trse": s.Tools.Trse, "tools.mospeed_jar": s.Tools.MoSpeedJar,
 		"tools.default_assembler": s.Tools.DefaultAssembler,
 		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
 		"tools.default_compiler": s.Tools.DefaultCompiler, "tools.clangd": s.Tools.Clangd, "tools.git": s.Tools.Git,
@@ -495,6 +635,14 @@ func (s Settings) Validate() error {
 	for id, v := range s.Vice {
 		if err := checkValue(v); err != nil {
 			return fmt.Errorf("settings: vice.%s: %w", id, err)
+		}
+	}
+	for id, v := range s.Images {
+		if !KnownImage(id) {
+			return fmt.Errorf("settings: images.%s: unknown language image (%s)", id, strings.Join(ImageIDs(), ", "))
+		}
+		if err := checkValue(v); err != nil {
+			return fmt.Errorf("settings: images.%s: %w", id, err)
 		}
 	}
 	return nil
@@ -574,6 +722,24 @@ func (s Settings) Save(path string) error {
 	if err := os.Rename(name, path); err != nil {
 		_ = os.Remove(name)
 		return fmt.Errorf("settings: %w", err)
+	}
+	return nil
+}
+
+// MaxThemeIDLength bounds ui.theme.
+const MaxThemeIDLength = 40
+
+// checkThemeID accepts an empty theme or an ID of lower case letters,
+// digits and dashes. An ID no theme has is not an error: the window falls
+// back to the default, so a file written by a newer PageZero still loads.
+func checkThemeID(id string) error {
+	if len(id) > MaxThemeIDLength {
+		return errors.New("settings: ui.theme is too long")
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+			return fmt.Errorf("settings: ui.theme %q is not a theme name", id)
+		}
 	}
 	return nil
 }

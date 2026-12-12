@@ -11,6 +11,7 @@ import (
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/ui/gfxed"
+	"pagezero/internal/ui/motion"
 )
 
 // The editor area is a grid of at most 2×2 groups. Every group has its own
@@ -106,6 +107,8 @@ type group struct {
 	bodyTag        hit
 	hover          int  // 1-based index of the tab under the pointer; 0 for none
 	dragging       bool // a tab is being dragged
+	// ind is the mark of the shown tab, which slides to the next one.
+	ind motion.Span
 	// A tab being dragged to a new place.
 	drag struct {
 		tab, to int
@@ -419,7 +422,7 @@ func (s *state) closeTab(g *group, i int) {
 				}
 			}
 		}},
-		modalBtn{label: s.tr.T("btn_dont_save"), act: func() {
+		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: func() {
 			if j := indexOfTab(g, t); j >= 0 {
 				s.dropTab(g, j)
 			}
@@ -500,7 +503,7 @@ func (s *state) dropDocView(t *tab) {
 			for _, g := range s.groups() {
 				for _, x := range g.tabs {
 					if x.od == od {
-						x.ed.Exec = od.ed.Exec
+						x.ed.CopyExec(od.ed)
 						od.ed = x.ed
 						return
 					}
@@ -511,6 +514,9 @@ func (s *state) dropDocView(t *tab) {
 	}
 	if s.execDoc == od {
 		s.execDoc = nil
+	}
+	if s.execHostDoc == od {
+		s.execHostDoc = nil
 	}
 	od.free()
 	for i, d := range s.docs {
@@ -690,7 +696,7 @@ func (s *state) closeAllTabs() {
 		s.gfx.tabs, s.gfx.imp = nil, nil
 		s.disk.models, s.disk.cur = nil, nil
 		s.docs = nil
-		s.execDoc = nil
+		s.execDoc, s.execHostDoc = nil, nil
 		for len(s.grid.rows) > 1 || len(s.grid.rows[0]) > 1 {
 			s.removeGroup(s.groups()[len(s.groups())-1])
 		}
@@ -751,7 +757,7 @@ func (s *state) askUnsaved(then func()) {
 				then()
 			}
 		}},
-		modalBtn{label: s.tr.T("btn_dont_save"), act: then},
+		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: then},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true},
 	)
 }

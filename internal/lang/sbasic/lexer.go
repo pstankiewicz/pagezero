@@ -62,6 +62,7 @@ func (lx Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.
 		return lexWords(s, dst, 1), dstate | stateAsm
 	}
 	toks, _ := scanLine(nil, s, 0, 0, false, infoFor(d))
+	promote(toks)
 	for i, t := range toks {
 		k := syntax.Plain
 		end := t.end
