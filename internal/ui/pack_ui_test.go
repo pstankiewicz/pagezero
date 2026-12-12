@@ -160,7 +160,8 @@ func TestSettingsDialogDetectAndSave(t *testing.T) {
 		t.Error("video not switched")
 	}
 	t.Cleanup(func() { theme.Use(nil) })
-	s.settingsToggle(1) // theme: the next one
+	s.settingsToggle(1) // theme: from "follow the system" to the first
+	s.settingsToggle(1) // and the next one
 	if got := s.userSettings().UI.Theme; got != "pagezero-light" || tok().ID != got {
 		t.Errorf("theme %q, active %q", got, tok().ID)
 	}

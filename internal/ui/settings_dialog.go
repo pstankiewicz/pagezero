@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/theme"
 	"pagezero/internal/ui/kit"
 	"strings"
 
@@ -163,7 +164,11 @@ func (s *state) settingsToggle(i int) {
 		st.note = ""
 		return
 	case setTheme:
-		s.applyTheme(nextThemeID(tok().ID), true)
+		cur := tok().ID
+		if s.themeSystem {
+			cur = theme.SystemID
+		}
+		s.applyTheme(nextThemeID(cur), true)
 		st.note = ""
 		return
 	case setMotion:
@@ -242,6 +247,9 @@ func (s *state) settingsValue(r setRow) string {
 		}
 		return "English"
 	case setTheme:
+		if s.themeSystem {
+			return s.tr.T("theme_system")
+		}
 		return s.themeName(tok())
 	case setMotion:
 		yes := s.tr.T("settings_motion_off")

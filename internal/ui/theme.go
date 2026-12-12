@@ -4,6 +4,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/settings"
 	"pagezero/internal/theme"
+	"pagezero/internal/ui/appearance"
 	"pagezero/internal/ui/motion"
 )
 
@@ -16,7 +17,12 @@ func tok() *theme.Theme { return theme.Active() }
 // "[ui] theme" in the settings file. The switch is live: the open editors
 // take the new colours and the next frame draws everything with them.
 func (s *state) applyTheme(id string, save bool) {
+	s.themeSystem = id == "" || id == theme.SystemID
 	t := theme.Resolve(id)
+	if s.themeSystem {
+		t = systemTheme()
+		id = theme.SystemID
+	}
 	changed := theme.Use(t)
 	s.styleTheme()
 	if changed && s.wake != nil {
@@ -25,10 +31,46 @@ func (s *state) applyTheme(id string, save bool) {
 	if !save || s.cfg == nil {
 		return // without a config folder nothing is written (tests)
 	}
-	if err := settings.SetUITheme(s.cfg.SettingsPath(), t.ID); err != nil {
+	if err := settings.SetUITheme(s.cfg.SettingsPath(), id); err != nil {
 		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
 	}
 	s.langSig = s.settingsSig()
+}
+
+// systemTheme is the theme for the system's look: PageZero Light for a
+// light system, PageZero Dark for a dark one and where it cannot be told.
+func systemTheme() *theme.Theme {
+	if dark, ok := systemDark(); ok && !dark {
+		return theme.ByID("pagezero-light")
+	}
+	return theme.Default()
+}
+
+// systemDark asks the system whether it is set to a dark look (tests
+// replace it).
+var systemDark = appearance.Dark
+
+// themeSync follows a change of the system's look while the theme is
+// "follow the system" (the window calls it when it gets the focus).
+func (s *state) themeSync() {
+	if !s.themeSystem {
+		return
+	}
+	if t := systemTheme(); t != tok() {
+		theme.Use(t)
+		s.styleTheme()
+		if s.wake != nil {
+			s.wake()
+		}
+	}
+}
+
+// appearanceItems is the View > Appearance menu: theme, language, fonts.
+func (s *state) appearanceItems() []menuItem {
+	out := []menuItem{{cmd: ide.CmdThemeSystem}}
+	out = append(out, s.themeItems()...)
+	return append(out, menuItem{sep: true}, menuItem{cmd: ide.CmdViewLanguageEn}, menuItem{cmd: ide.CmdViewLanguagePl},
+		menuItem{sep: true}, menuItem{cmd: ide.CmdViewPixelFont}, menuItem{cmd: ide.CmdViewPetsciiGlyphs})
 }
 
 // styleTheme gives the material theme and every editor view the colours
@@ -69,6 +111,7 @@ func (s *state) registerThemeCommands() {
 		id := tc.ThemeID
 		s.disp.On(tc.Cmd, func() { s.applyTheme(id, true) })
 	}
+	s.disp.On(ide.CmdThemeSystem, func() { s.applyTheme(theme.SystemID, true) })
 }
 
 // nextThemeID is the theme after the one with the ID, in the order of the
@@ -76,6 +119,12 @@ func (s *state) registerThemeCommands() {
 // settings dialog goes through them.
 func nextThemeID(id string) string {
 	all := theme.All()
+	if id == theme.SystemID {
+		return all[0].ID
+	}
+	if all[len(all)-1].ID == id {
+		return theme.SystemID
+	}
 	for i, t := range all {
 		if t.ID == id {
 			return all[(i+1)%len(all)].ID

@@ -10,8 +10,21 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- The theme can follow the system: Settings > Theme and View > Appearance
+  have "Follow system" (PageZero Light or Dark by the system's look; macOS,
+  Windows and Linux/GNOME), and it is the default. A theme you chose stays.
+- The New Project dialog remembers the last template and folder.
+
 ### Changed
 
+- View > Appearance groups the theme, the language and the C64-style fonts.
+- New projects go into `PageZero Projects` in the home folder by default
+  (made when the first one is created).
+- Starting a tutorial no longer asks for a folder: it works in a new
+  subfolder of `PageZero Projects`.
+- The New Project dialog no longer covers the menu bar.
 - A failed build puts the caret on the first error at once (the file opens), and
   no notification repeats what the open Problems panel says.
 - A debug stop says it once: the left of the status bar has "Stopped at $0803",

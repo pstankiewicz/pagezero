@@ -202,6 +202,10 @@ type SavedSession struct {
 	// default.
 	SIDPanelHeight int    `json:"sid_panel_height,omitempty"`
 	Last           string `json:"last,omitempty"` // the workspace of the previous run
+	// NewProjectTemplate and NewProjectParent are what the New Project
+	// dialog used last: the template ID and the folder the project went into.
+	NewProjectTemplate string `json:"new_project_template,omitempty"`
+	NewProjectParent   string `json:"new_project_parent,omitempty"`
 	// GuideDone lists the hints the user hid for good.
 	GuideDone     []string                   `json:"guide_done,omitempty"`
 	RecentFiles   []string                   `json:"recent_files,omitempty"`
@@ -305,6 +309,14 @@ func (s *SavedSession) validate() {
 	}
 	if !filepath.IsAbs(s.Last) {
 		s.Last = ""
+	}
+	if filepath.IsAbs(s.NewProjectParent) {
+		s.NewProjectParent = filepath.Clean(s.NewProjectParent)
+	} else {
+		s.NewProjectParent = ""
+	}
+	if len(s.NewProjectTemplate) > 64 {
+		s.NewProjectTemplate = ""
 	}
 	s.RecentFiles = cleanPaths(s.RecentFiles)
 	s.RecentFolders = cleanPaths(s.RecentFolders)

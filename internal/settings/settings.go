@@ -41,8 +41,9 @@ type UI struct {
 	Language string `toml:"language"`
 	// Theme is the ID of the colour theme ("pagezero-dark",
 	// "pagezero-light", "solarized-dark", "solarized-light",
-	// "gruvbox-dark", "nord", "c64"); empty or unknown means the default,
-	// PageZero Dark.
+	// "gruvbox-dark", "nord", "c64"), or "system" (also empty) to follow the
+	// light or dark look of the system (PageZero Light or Dark; Dark where
+	// the system look cannot be read). An unknown ID means PageZero Dark.
 	Theme string `toml:"theme"`
 	// ReduceMotion turns the short transitions of the window off ("on"),
 	// keeps them ("off") or follows the system's preference ("system", the
