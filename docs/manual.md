@@ -309,6 +309,16 @@ needed.
 5. `Debug > Start Debugging / Continue` (F5) starts it under the debugger:
    set breakpoints with F9 or a click in the gutter next to a line first.
 
+With nothing open, the editor area shows a start screen: New Project, Open
+Folder, Try an Example, Tutorial, and a list of your recent folders. Use the
+mouse, or Up and Down and Enter. It goes as soon as a folder or file opens.
+
+A moment after start PageZero looks for VICE in the background. If none is
+usable, a bar under the toolbar says so. Its `Install or Locate...` button
+opens the Tools window on VICE ([section 7.9](#79-tools-and-emulators)); the
+cross hides the bar. If you pressed Run before VICE was set up, the Run
+starts again by itself as soon as the Tools window finds VICE.
+
 If VICE is not found, the status bar tells you which setting to make (it
 reads "The VICE emulator is not set. Set vice.c64 in ..." with the path of
 your settings file). [Section 5](#5-vice-and-the-roms) explains it.
@@ -1677,6 +1687,14 @@ tools; the ones that need nothing build with the built-in tools.
 - `Build > Rebuild Target` builds the current target again even when nothing
   changed, and `Build > Rebuild All` builds every target of the project again
   ([section 8.6](#86-incremental-build)).
+
+In a folder you opened that has no `pagezero.toml`, Build and Run offer to
+create one: a single target that builds the main source file (`main.*`, or a
+file named like the folder, or the only source file in the folder or its
+`src` folder). After you agree, the file is written and the build or run
+goes on. The file never names a program; with several source files and none
+called `main`, PageZero asks you to name the main file `main.asm` (or
+`main.bas`) or to write `pagezero.toml` yourself.
 
 ### 8.5 Packing a program (exomizer and others)
 

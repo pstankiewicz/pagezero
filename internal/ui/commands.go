@@ -112,6 +112,9 @@ func (s *state) poll() {
 		s.applyAsk = false // only the outcome of the command asks
 	}
 	s.xtNoteStatus(st)
+	if st.Kind == ide.KindNoVice {
+		s.viceRunFailed()
+	}
 	s.buildToast(st)
 	s.runtimePoll(st)
 	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
@@ -251,9 +254,12 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 		s.status = s.tr.T("status_loading_project")
 		return
 	case s.ws.Project == nil:
-		s.status = s.tr.T("status_no_target")
+		if !s.offerProjectFile(kind) {
+			s.status = s.tr.T("status_no_target")
+		}
 		return
 	}
+	s.vb.retry = false // a new start replaces a Run that waited for VICE
 	if !s.saveAll() {
 		return
 	}

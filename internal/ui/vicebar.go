@@ -1,0 +1,110 @@
+package ui
+
+import (
+	"context"
+	"image"
+
+	"gioui.org/layout"
+
+	"pagezero/internal/extools"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
+)
+
+// The missing-VICE bar. One frame after the first, a background check looks
+// for a usable VICE (the same check the Tools window makes). When there is
+// none, a bar under the toolbar says so and opens the Tools window on VICE.
+// A Run that failed because VICE was missing waits: when a check finds VICE
+// (after the user installed or located it), the Run starts again by itself.
+// The check runs once; nothing here costs anything while idle.
+
+// viceToolID is the tool the bar is about: the VICE of the C64.
+const viceToolID = "vice_c64"
+
+// viceBar is the state of the bar.
+type viceBar struct {
+	started   bool
+	missing   bool // the last check found no usable VICE
+	dismissed bool // the user closed the bar (until the next failed Run)
+	retry     bool // a Run waits for VICE
+	retryKind jobKind
+	open, x   btnState
+}
+
+// viceBarShown reports whether the bar is drawn.
+func (s *state) viceBarShown() bool { return s.vb.missing && !s.vb.dismissed }
+
+// viceBarFrame starts the one startup check. It needs the user's config
+// folder (the settings the check reads), so a run without one has no bar.
+func (s *state) viceBarFrame() {
+	vb := &s.vb
+	if vb.started || s.cfg == nil {
+		return
+	}
+	vb.started = true
+	t, ok := extools.BySetting("vice.c64")
+	if !ok {
+		return
+	}
+	x := s.xtInit()
+	env := extools.Env{Settings: s.userSettings(), GOOS: x.goos}
+	check := x.check
+	go func() {
+		defer func() { _ = recover() }()
+		st := check(context.Background(), t, env)
+		s.xtPost(func() { s.viceChecked(st) })
+	}()
+}
+
+// viceChecked takes in the result of a check of VICE: it shows or hides the
+// bar and starts the Run that was waiting for VICE.
+func (s *state) viceChecked(st extools.State) {
+	vb := &s.vb
+	usable := (st.Status == extools.Found || st.Status == extools.Old) && !st.Unsaved
+	vb.missing = !usable
+	if usable && vb.retry {
+		vb.retry = false
+		s.startJob(vb.retryKind)
+	}
+}
+
+// viceRunFailed notes that a Run found VICE missing: the bar shows (again)
+// and the Run is repeated once VICE is there.
+func (s *state) viceRunFailed() {
+	vb := &s.vb
+	if s.xt.missing != viceToolID {
+		return
+	}
+	vb.missing, vb.dismissed = true, false
+	vb.retry, vb.retryKind = true, s.lastJob
+}
+
+// layoutViceBar draws the bar at the top of the current transform and
+// returns its height.
+func (s *state) layoutViceBar(gtx layout.Context) int {
+	vb := &s.vb
+	w := gtx.Constraints.Max.X
+	h := gtx.Dp(toolbarDp)
+	fill(gtx, image.Rect(0, 0, w, h), tok().Chrome)
+	fill(gtx, image.Rect(0, h-1, w, h), tok().Border)
+	pad := gtx.Dp(10)
+	is := kit.IconSize(gtx, kit.Regular)
+	icons.Draw(gtx.Ops, icons.TriangleAlert, image.Rect(pad, (h-is)/2, pad+is, (h-is)/2+is), tok().Warning)
+
+	bh := kit.Height(gtx, kit.Small)
+	by := (h - bh) / 2
+	xb := image.Rect(w-pad-bh, by, w-pad, by+bh)
+	if s.btn(gtx, &vb.x, xb, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("vice_bar_dismiss")}) {
+		vb.dismissed = true
+	}
+	label := s.tr.T("xt_missing_link")
+	ob := btnSpec{label: label, size: kit.Small, variant: kit.Primary, noTip: true}
+	ow := s.btnW(gtx, ob)
+	or := image.Rect(xb.Min.X-gtx.Dp(8)-ow, by, xb.Min.X-gtx.Dp(8), by+bh)
+	if s.btn(gtx, &vb.open, or, ob) {
+		s.openTools(viceToolID)
+	}
+	tx := pad + is + gtx.Dp(8)
+	s.drawText(gtx, image.Pt(tx, s.vcenter(gtx, shellTextSp, h)), s.tr.T("vice_bar_text"), shellTextSp, tok().Text, max(or.Min.X-gtx.Dp(8)-tx, 0))
+	return h
+}

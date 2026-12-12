@@ -191,6 +191,9 @@ func (s *state) xtRecheck() {
 				if x.gen == gen {
 					x.states[t.ID] = st
 					x.pending--
+					if t.ID == viceToolID {
+						s.viceChecked(st)
+					}
 				}
 			})
 		}

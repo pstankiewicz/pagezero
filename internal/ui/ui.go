@@ -184,6 +184,8 @@ type state struct {
 	mus                    musicUI  // the music panel (music.go)
 	setd                   settingsUI
 	xt                     xtUI             // the Tools and Emulators window
+	start                  startUI          // the start screen (startscreen.go)
+	vb                     viceBar          // the missing-VICE bar (vicebar.go)
 	dropTag                struct{ _ byte } // receives dropped files (filedrop.go)
 	dropq                  dropQueue        // files dropped from the OS (nativedrop.go)
 	// afterLoad runs once the project being discovered is loaded (the files
@@ -665,8 +667,21 @@ func (s *state) layout(gtx layout.Context) {
 		s.edQueue = s.edQueue[1:]
 		f()
 	}
+	if !s.startScreenFits() {
+		s.start.off = false
+	}
+	startOn := s.startScreenOn()
+	if startOn && !s.start.shown {
+		s.start.focusReq = true
+	}
+	s.start.shown = false
+	s.viceBarFrame()
 	if s.focus && s.curGfx() == nil && s.disk.cur == nil && s.gfx.imp == nil && s.gfx.ask == nil {
-		s.ed.Focus(gtx)
+		if startOn {
+			s.start.focusReq = true // the start screen has no editor to focus
+		} else {
+			s.ed.Focus(gtx)
+		}
 		s.focus = false
 		s.panel.focusReq = false
 	}
