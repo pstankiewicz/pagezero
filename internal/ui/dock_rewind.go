@@ -114,7 +114,7 @@ func (s *state) layoutRewind(pp *dockPainter, r image.Rectangle) {
 		s.layoutEmpty(pp, image.Rect(0, d.rowH, r.Dx(), r.Dy()), icons.Rewind, s.tr.T("dbg_rewind_empty"), emptyBtn{})
 		return
 	}
-	visible := dockRows - 1
+	visible := d.rows() - 1
 	n := len(info.Entries)
 	top := min(d.top[tabRewind], max(n-visible, 0))
 	d.top[tabRewind] = top

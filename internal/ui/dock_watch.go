@@ -49,11 +49,11 @@ func (s *state) layoutWatch(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		s.layoutEmpty(pp, r, icons.Eye, s.tr.T("dbg_watch_empty"), emptyBtn{act: actWatchAdd, icon: icons.Plus})
 		return
 	}
-	top := min(d.top[tabWatch], max(len(list)-dockRows, 0))
+	top := min(d.top[tabWatch], max(len(list)-d.rows(), 0))
 	d.top[tabWatch] = top
 	n := 0
 	draw := func(f func(row int)) {
-		if n >= top && n < top+dockRows {
+		if n >= top && n < top+d.rows() {
 			f(n - top)
 		}
 		n++

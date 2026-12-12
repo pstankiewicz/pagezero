@@ -264,7 +264,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	head := s.tr.T("vic_head")
 	pp.cols(0, 6, 0, head, tok().Accent)
 	rows := d.vicRowsFor(c)
-	visible := max(dockRows-7-extra, 1)
+	visible := max(d.rows()-7-extra, 1)
 	top := min(d.top[tabVIC], max(len(rows)-visible, 0))
 	d.top[tabVIC] = top
 	if len(rows) == 0 {

@@ -18,10 +18,12 @@ import (
 	"pagezero/internal/settings"
 )
 
-// The settings dialog (File > Settings): the paths of the external programs,
-// the VICE options and the language. It writes the user's settings file, one
-// line at a time (package settings), never a project. A program row has a
-// Detect button that runs the same search as a build does.
+// The settings dialog (File > Settings): the language, the theme, the VICE
+// options and a row that opens the Tools window, where the external programs
+// are set up. It writes the user's settings file, one line at a time
+// (package settings), never a project. The one program the Tools window has
+// no row for (cl65) keeps its row here, with a Detect button that runs the
+// same search as a build does.
 
 const (
 	setTool = iota
@@ -32,6 +34,7 @@ const (
 	setWarp
 	setFastGuest
 	setErrHelp
+	setToolsLink // opens the Tools window
 )
 
 type setRow struct {
@@ -57,14 +60,22 @@ type settingsUI struct {
 
 const setVisible = 12
 
+// settingsOwnsTool says whether the program has a row in the settings dialog:
+// the Tools window has the others (it finds, checks, installs and locates
+// them), so they are not listed twice.
+func settingsOwnsTool(id string) bool { return id == "cl65" }
+
 func (s *state) openSettings() {
 	st := &s.setd
 	s.closeMenus()
 	s.pal.open = false
 	st.rows = nil
 	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setMotion}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp})
+	st.rows = append(st.rows, setRow{kind: setToolsLink})
 	for _, k := range settings.ToolKeys {
-		st.rows = append(st.rows, setRow{kind: setTool, id: k.ID})
+		if settingsOwnsTool(k.ID) {
+			st.rows = append(st.rows, setRow{kind: setTool, id: k.ID})
+		}
 	}
 	for len(st.hits) < len(st.rows) {
 		st.hits = append(st.hits, new(hit))
@@ -105,6 +116,12 @@ func (s *state) settingsSelect(i int) {
 	s.settingsReload()
 }
 
+// settingsOpenTools closes the dialog and opens the Tools window.
+func (s *state) settingsOpenTools() {
+	s.setd.open = false
+	s.openTools("")
+}
+
 func (s *state) settingsErr(err error) {
 	s.setd.note = s.tr.TF("settings_failed", map[string]any{"Err": err})
 }
@@ -112,6 +129,10 @@ func (s *state) settingsErr(err error) {
 // settingsSave writes the text of the field to the selected program row.
 func (s *state) settingsSave() {
 	st := &s.setd
+	if st.sel < len(st.rows) && st.rows[st.sel].kind == setToolsLink {
+		s.settingsOpenTools()
+		return
+	}
 	if s.cfg == nil || st.sel >= len(st.rows) || st.rows[st.sel].kind != setTool {
 		return
 	}
@@ -192,6 +213,9 @@ func (s *state) settingsToggle(i int) {
 		err = settings.SetEmulatorFastGuestBoot(path, !st.set.Emulator.FastGuestBoot)
 	case setErrHelp:
 		err = settings.SetDebugErrorHelp(path, !st.set.Debug.ErrorHelp)
+	case setToolsLink:
+		s.settingsOpenTools()
+		return
 	default:
 		return
 	}
@@ -219,6 +243,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_fast_guest")
 	case setErrHelp:
 		return s.tr.T("settings_error_help")
+	case setToolsLink:
+		return s.tr.T("settings_tools")
 	case setTool:
 		switch r.id {
 		case "vice":
@@ -233,6 +259,8 @@ func (s *state) settingsLabel(r setRow) string {
 			return s.tr.T("settings_vice_x16")
 		case "vice_mega65":
 			return s.tr.T("settings_vice_mega65")
+		case "cl65":
+			return s.tr.T("settings_cl65")
 		}
 	}
 	return r.id
@@ -280,6 +308,8 @@ func (s *state) settingsValue(r setRow) string {
 			return s.tr.T("settings_on")
 		}
 		return s.tr.T("settings_off")
+	case setToolsLink:
+		return s.tr.T("settings_tools_value")
 	}
 	if v := st.set.Tool(r.id); v != "" {
 		return v
@@ -342,7 +372,16 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	boxH := pad + s.textH(gtx, titleSp) + gap + rows*rowH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
-	_ = areaS(gtx, &st.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title")))
+	// The wheel scrolls the rows.
+	for _, pe := range areaS(gtx, &st.box, box, pointer.Press|pointer.Scroll, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title"))) {
+		if pe.Kind == pointer.Scroll && pe.Scroll.Y != 0 {
+			step := int(pe.Scroll.Y) / max(rowH, 1)
+			if step == 0 {
+				step = int(sign(pe.Scroll.Y))
+			}
+			st.top = min(max(st.top+step, 0), max(len(st.rows)-setVisible, 0))
+		}
+	}
 	kit.Card(gtx.Ops, gtx, box)
 
 	x0 := box.Min.X + pad

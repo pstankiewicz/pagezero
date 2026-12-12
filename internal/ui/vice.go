@@ -292,7 +292,7 @@ func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 	default:
 		pp.cols(0, 0, 0, s.tr.TF("dbg_snap_count", map[string]any{"N": len(list)}), tok().TextSecondary)
 	}
-	visible := dockRows - 1
+	visible := d.rows() - 1
 	top := min(d.top[tabSnapshots], max(len(list)-visible, 0))
 	d.top[tabSnapshots] = top
 	const cTime, cName, cNote, cAct = 0, 20, 42, 66

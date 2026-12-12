@@ -30,6 +30,8 @@ const (
 	maxGfxKinds        = 500 // remembered answers per workspace
 	MaxRecent          = 12
 
+	MinDockHeight     = 60
+	MaxDockHeight     = 4000
 	MinSIDPanelHeight = 100
 	MaxSIDPanelHeight = 4000
 	MinSidebarWidth   = 120
@@ -205,7 +207,11 @@ type SavedSession struct {
 	ToolbarHidden bool `json:"toolbar_hidden,omitempty"`
 	// SIDPanelHeight is the height in dp the user gave the SID panel; 0 is the
 	// default.
-	SIDPanelHeight int    `json:"sid_panel_height,omitempty"`
+	SIDPanelHeight int `json:"sid_panel_height,omitempty"`
+	// DockHeight is the height in dp the user gave the debug dock; 0 is the
+	// default. DockRegsHidden says the user collapsed its registers column.
+	DockHeight     int    `json:"dock_height,omitempty"`
+	DockRegsHidden bool   `json:"dock_regs_hidden,omitempty"`
 	Last           string `json:"last,omitempty"` // the workspace of the previous run
 	// NewProjectTemplate and NewProjectParent are what the New Project
 	// dialog used last: the template ID and the folder the project went into.
@@ -311,6 +317,9 @@ func (s *SavedSession) validate() {
 	}
 	if s.SIDPanelHeight != 0 {
 		s.SIDPanelHeight = min(max(s.SIDPanelHeight, MinSIDPanelHeight), MaxSIDPanelHeight)
+	}
+	if s.DockHeight != 0 {
+		s.DockHeight = min(max(s.DockHeight, MinDockHeight), MaxDockHeight)
 	}
 	if !filepath.IsAbs(s.Last) {
 		s.Last = ""

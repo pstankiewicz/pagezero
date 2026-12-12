@@ -143,33 +143,55 @@ func (s *state) regCacheFor() *regCache {
 func (s *state) regCardW() int { return 32 * s.dbg.cw }
 
 // regsColumnW is the width of the registers column for a dock width; 0 when
-// the panel shown has no use for it or the dock is too narrow (the
-// Registers panel of the CPU group shows them then).
+// the panel shown has no use for it, the dock is too narrow (the Registers
+// panel of the CPU group shows them then) or the user collapsed it.
 func (s *state) regsColumnW(width int) int {
+	if !s.regsFit(width) || s.dockRegsHide {
+		return 0
+	}
+	return s.regCardW() + 2*s.dbg.pad()
+}
+
+// regsFit says whether the column has room next to the panel shown. The
+// debugger's own views (the stack, the disassembly, the history, the
+// watches, the variables) always have it when the dock is wide enough; the
+// wide ones do not: the memory and the pictures need the width.
+func (s *state) regsFit(width int) bool {
 	d := s.dbg
 	switch {
 	case d.retained, d.tab == tabRegs:
-		return 0
+		return false
 	case d.tab == tabProfile, d.tab == tabTimeline, d.tab == tabSnapshots, d.tab == tabCoverage, d.tab == tabVIC, d.tab == tabRewind:
-		return 0 // wide panels
+		return false // wide panels
 	case width < 88*d.cw:
-		return 0
+		return false
 	case (d.tab == tabGfx || d.tab == tabHeat) && width < 110*d.cw:
-		return 0 // the pictures need the width
+		return false // the pictures need the width
 	}
-	return s.regCardW() + 2*d.pad()
+	return true
 }
+
+// toggleRegsColumn collapses the registers column or brings it back; the
+// session keeps the choice.
+func (s *state) toggleRegsColumn() {
+	s.dockRegsHide = !s.dockRegsHide
+	s.touch()
+}
+
+// regsStripDp is the width of the strip that brings a collapsed registers
+// column back.
+const regsStripDp = 16
 
 func (d *debugUI) pad() int { return d.cw * 3 / 4 }
 
 // layoutRegisters draws the register cards in r (the column, or the
-// Registers panel).
-func (s *state) layoutRegisters(pp *dockPainter, r image.Rectangle) {
+// Registers panel). The column has a button that collapses it.
+func (s *state) layoutRegisters(pp *dockPainter, r image.Rectangle, collapsible bool) {
 	d := s.dbg
 	gtx := pp.gtx
 	pad := d.pad()
 	y := gtx.Dp(3)
-	s.layoutRegsTitle(pp, pad, y, r.Dx()-2*pad)
+	s.layoutRegsTitle(pp, pad, y, r.Dx()-2*pad, collapsible)
 	y += d.rowH + gtx.Dp(3)
 	if !s.dbgStatus.Stopped() || !d.have {
 		return
@@ -213,7 +235,7 @@ func (s *state) layoutRegisters(pp *dockPainter, r image.Rectangle) {
 // layoutRegsTitle names the CPU the registers show: "Registers", or with
 // drive debugging "Computer — 6510 CPU" or "Drive 8 — 1541 CPU" in the
 // colour of that CPU's arrow in the editor. The toolbar switches it.
-func (s *state) layoutRegsTitle(pp *dockPainter, x, y, w int) {
+func (s *state) layoutRegsTitle(pp *dockPainter, x, y, w int, collapsible bool) {
 	d := s.dbg
 	gtx := pp.gtx
 	dbg := s.ctl.Debug()
@@ -233,6 +255,17 @@ func (s *state) layoutRegsTitle(pp *dockPainter, x, y, w int) {
 	o := pp.org
 	icons.Draw(gtx.Ops, ic, image.Rect(x, cy-is/2, x+is, cy-is/2+is).Add(o), col)
 	tx := x + is + gtx.Dp(6)
+	if collapsible {
+		// The button that collapses the column, at its right end.
+		bx := x + w - is
+		br := image.Rect(bx-gtx.Dp(2), y, bx+is+gtx.Dp(2), y+d.rowH)
+		if d.mouse.In(br.Add(o)) {
+			pp.fill(br, tok().Selection)
+		}
+		icons.Draw(gtx.Ops, icons.ChevronLeft, image.Rect(bx, cy-is/2, bx+is, cy-is/2+is).Add(o), tok().TextSecondary)
+		pp.zoneS(br, s.toggleRegsColumn, btnSem(s.tr.T("dbg_regs_collapse")))
+		w -= is + gtx.Dp(4)
+	}
 	s.drawText(gtx, image.Pt(tx, cy-s.textH(gtx, dockChromeSp)/2).Add(o), title, dockChromeSp, col, max(w-(tx-x), 1))
 }
 
