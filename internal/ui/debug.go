@@ -294,18 +294,17 @@ func (s *state) pollDebug() {
 		return
 	}
 	if ds.Gen != d.gen || state != d.state {
+		wasStopped := d.state == int(debugger.Stopped)
 		d.gen, d.state = ds.Gen, state
 		if ds.Stopped() {
 			d.note = ""
 			d.disAt = false // the disassembly follows PC again
-			if d.me.on && ds.Stop != nil && ds.Stop.Seq == d.stopSeq {
-				// The memory was edited in place at this stop: the editor
-				// keeps its place and the keyboard.
-			} else {
+			// Only a stop that is new moves the editor and takes the
+			// keyboard. A refresh of the same stop (a register or memory
+			// edit bumps the generation) leaves both where they are.
+			if ds.Stop != nil && (!wasStopped || ds.Stop.Seq != d.stopSeq) {
 				s.showStop(ds.Stop)
-				if ds.Stop != nil {
-					d.stopSeq = ds.Stop.Seq
-				}
+				d.stopSeq = ds.Stop.Seq
 			}
 			s.refreshDebug()
 		} else {

@@ -208,3 +208,22 @@ func TestHoverReadsOncePerStop(t *testing.T) {
 		t.Fatalf("%d monitor reads for three hovers", n)
 	}
 }
+
+// A refresh of the same stop (a memory or register edit bumps the
+// generation) does not move the editor; a new stop does.
+func TestRefreshOfSameStopLeavesEditor(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(2)
+	r.frame()
+	r.s.ed.SetCaret(r.s.doc.Buf.LineStart(0))
+	gen := r.s.dbgStatus.Gen
+	r.s.ctl.Debug().WriteMemory(0xC000, []byte{1})
+	r.waitFor("a new generation", func() bool { r.frame(); return r.s.dbgStatus.Gen != gen })
+	r.waitFor("refreshed", func() bool { r.frame(); return r.s.dbg.snap.Gen == r.s.dbgStatus.Gen })
+	if line, _ := r.s.ed.Caret(); line != 0 {
+		t.Fatalf("a refresh of the same stop moved the caret to line %d", line)
+	}
+	r.stopAt(3)
+	r.waitFor("the new stop shown", func() bool { r.frame(); line, _ := r.s.ed.Caret(); return line == 2 })
+}

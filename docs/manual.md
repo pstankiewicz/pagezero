@@ -311,13 +311,17 @@ needed.
 
 With nothing open, the editor area shows a start screen: New Project, Open
 Folder, Try an Example, Tutorial, and a list of your recent folders. Use the
-mouse, or Up and Down and Enter. It goes as soon as a folder or file opens.
+mouse, or Up and Down and Enter. It shows no tab strip; the empty Untitled tab
+appears when you type, and the screen goes as soon as a folder or file opens.
 
 A moment after start PageZero looks for VICE in the background. If none is
 usable, a bar under the toolbar says so. Its `Install or Locate...` button
 opens the Tools window on VICE ([section 7.9](#79-tools-and-emulators)); the
-cross hides the bar. If you pressed Run before VICE was set up, the Run
-starts again by itself as soon as the Tools window finds VICE.
+cross hides the bar. Both buttons also work from the keyboard (Tab to move to
+one, Enter or Space to press it). If you pressed Run before VICE was set up,
+the Run starts again by itself as soon as the Tools window finds VICE; if you
+close the Tools window without VICE found, that Run is cancelled and the status
+bar says so.
 
 If VICE is not found, the status bar tells you which setting to make (it
 reads "The VICE emulator is not set. Set vice.c64 in ..." with the path of
@@ -3712,7 +3716,9 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 
 Which source lines ran during a debug session. `Debug > Start Code Coverage`
 restarts VICE's profiler (so the Profiler tab's counts and the Heat map's exact
-layer start again with it; the Coverage tab says so before you start), let the program run through what you want to test,
+layer start again with it; the Coverage tab says so before you start, and with a result on screen it
+says that Start discards the result, in a note and in the Start button's
+tooltip), let the program run through what you want to test,
 then `Stop Code Coverage` reads every instruction that ran. The commands are
 also in the palette and the Coverage tab (buttons Start, Stop, Clear); they
 have no default key.
