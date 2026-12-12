@@ -186,3 +186,15 @@ func TestFolderWithoutProjectNoSource(t *testing.T) {
 		t.Fatalf("status %q", h.s.status)
 	}
 }
+
+// Typing on the start screen goes into the empty document and the editor
+// takes the place of the screen.
+func TestStartScreenTypingOpensEditor(t *testing.T) {
+	h := startHarness(t, Options{})
+	h.frame()
+	h.frame()
+	h.typeText("x")
+	if h.s.startScreenOn() || h.s.ed.Buf.Len() == 0 {
+		t.Fatalf("start on %v, buffer %d", h.s.startScreenOn(), h.s.ed.Buf.Len())
+	}
+}

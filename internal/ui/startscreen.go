@@ -34,12 +34,18 @@ type startUI struct {
 	sel      int  // the row the keyboard is on
 	focusReq bool // take the keyboard on the next frames
 	tries    int
+	off      bool // the user typed: the editor shows until something opens
 	shown    bool // was drawn in the last frame
 }
 
 // startScreenOn reports whether the start screen replaces the editor: no
 // folder is open and nothing else is.
 func (s *state) startScreenOn() bool {
+	return !s.start.off && s.startScreenFits()
+}
+
+// startScreenFits is startScreenOn without the user's choice to type.
+func (s *state) startScreenFits() bool {
 	return s.exp.rootPath() == "" && s.isPristine() && s.fgroup().cur() != nil &&
 		s.fgroup().cur().od != nil && s.fgroup().cur().od.doc.Path == ""
 }
@@ -89,7 +95,7 @@ func (s *state) layoutStart(gtx layout.Context) {
 			gtx.Execute(key.FocusCmd{Tag: &st.tag})
 		}
 	}
-	fs := []event.Filter{key.FocusFilter{Target: &st.tag}}
+	fs := []event.Filter{key.FocusFilter{Target: &st.tag}, key.Filter{Focus: &st.tag}}
 	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter, key.NameSpace} {
 		fs = append(fs, key.Filter{Focus: &st.tag, Name: n})
 	}
@@ -99,6 +105,12 @@ func (s *state) layoutStart(gtx layout.Context) {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
 			break
+		}
+		if ed, ok := ev.(key.EditEvent); ok && ed.Text != "" {
+			// Typing with nothing open writes into the empty document.
+			st.off, s.focus = true, true
+			s.ed.InsertText(ed.Text)
+			continue
 		}
 		ke, isKey := ev.(key.Event)
 		if !isKey || ke.State != key.Press {

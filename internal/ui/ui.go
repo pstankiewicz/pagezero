@@ -667,6 +667,9 @@ func (s *state) layout(gtx layout.Context) {
 		s.edQueue = s.edQueue[1:]
 		f()
 	}
+	if !s.startScreenFits() {
+		s.start.off = false
+	}
 	startOn := s.startScreenOn()
 	if startOn && !s.start.shown {
 		s.start.focusReq = true
