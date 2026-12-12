@@ -505,6 +505,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 	s.captureView()
 	ws.DebugView = s.view
 	ws.Target, ws.RunUltimate = s.tbar.pin, s.tbar.ultimate
+	ws.GfxKinds = s.gfxKinds
 	return ws
 }
 

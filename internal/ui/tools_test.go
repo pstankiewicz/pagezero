@@ -8,6 +8,7 @@ import (
 
 	"gioui.org/io/key"
 
+	"pagezero/internal/editor/buffer"
 	"pagezero/internal/ide"
 	"pagezero/internal/toolchain"
 )
@@ -224,5 +225,65 @@ func TestBinAskOffersHexEditor(t *testing.T) {
 	h.frame()
 	if cur := s.fgroup().cur(); cur == nil || cur.bt == nil {
 		t.Fatal("hex tab not opened")
+	}
+}
+
+func TestCalcEnterCopiesAndPrefillsFromTheCaret(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	s.doc.Buf.Edit(0, 0, []byte("lda $d018\n"), buffer.Other)
+	s.ed.SetCaret(6)
+	before := string(s.doc.Buf.Bytes())
+	s.runCommand(ide.CmdToolCalc)
+	h.frame()
+	if got := s.td.fields[0].value(); got != "$d018" {
+		t.Fatalf("prefill %q", got)
+	}
+	h.press(key.NameReturn, 0)
+	if s.td == nil {
+		t.Fatal("Enter closed the calculator")
+	}
+	if string(s.doc.Buf.Bytes()) != before {
+		t.Fatalf("Enter changed the source: %q", s.doc.Buf.Bytes())
+	}
+	if s.status == "" {
+		t.Fatalf("status %q", s.status)
+	}
+	if s.td.copies[0] != "$D018" || s.td.copies[1] != "53272" {
+		t.Fatalf("copies %q", s.td.copies)
+	}
+	// Insert stays an explicit action.
+	s.toolInsert()
+	if !strings.Contains(string(s.doc.Buf.Bytes()), "\n$D018") {
+		t.Fatalf("Insert did nothing: %q", s.doc.Buf.Bytes())
+	}
+}
+
+func TestRawFileKindIsRemembered(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	p := filepath.Join(t.TempDir(), "data.bin")
+	if err := os.WriteFile(p, make([]byte, 2048), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.openPath(p)
+	h.frame()
+	if s.gfx.ask == nil {
+		t.Skip("this size is not ambiguous")
+	}
+	s.gfx.ask.buttons[0].act()
+	h.frame()
+	if len(s.gfxKinds) != 1 {
+		t.Fatalf("not remembered: %v", s.gfxKinds)
+	}
+	// Close the tab, open the file again: no question.
+	for _, g := range append([]*gfxTab(nil), s.gfx.tabs...) {
+		s.closeGfx(g)
+	}
+	s.gfx.ask = nil
+	s.openPath(p)
+	h.frame()
+	if s.gfx.ask != nil || len(s.gfx.tabs) == 0 {
+		t.Fatalf("asked again: ask %v tabs %d", s.gfx.ask != nil, len(s.gfx.tabs))
 	}
 }

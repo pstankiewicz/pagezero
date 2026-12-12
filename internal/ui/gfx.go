@@ -178,6 +178,13 @@ func openGfxQuiet(s *state, abs string) (*gfxed.Editor, error) {
 	ed, err := gfxed.Open(s.tr, abs, nil)
 	var amb *gfxed.AmbiguousError
 	if errors.As(err, &amb) {
+		if id := s.gfxKinds[s.gfxKindKey(abs)]; id != "" && id != gfxHexChoice {
+			for _, c := range amb.Choices {
+				if c.ID == id {
+					return gfxed.Open(s.tr, abs, &c)
+				}
+			}
+		}
 		return nil, err
 	}
 	return ed, err
@@ -222,7 +229,9 @@ func (s *state) resolveUserPath(p string) (string, error) {
 
 // askOpen asks for the path of a graphics file.
 func (s *state) askOpen() {
-	s.ask(s.tr.T("gfx_open_prompt"), "", nil, func(text string) { s.openGfxFile(text) })
+	// Typing the path asks again what a raw file is, so a remembered answer
+	// can be changed here.
+	s.ask(s.tr.T("gfx_open_prompt"), "", nil, func(text string) { s.openGfxFileAsk(text, true) })
 }
 
 // gfxRefused reports, in the status bar, that the project's machine has no
@@ -239,7 +248,39 @@ func (s *state) gfxRefused() bool {
 }
 
 // openGfxFile opens a graphics file: path may be typed by the user.
-func (s *state) openGfxFile(path string) {
+func (s *state) openGfxFile(path string) { s.openGfxFileAsk(path, false) }
+
+// gfxHexChoice is the remembered answer "plain bytes, in the hex editor".
+const gfxHexChoice = "hex"
+
+// gfxKindKey is the key of a file in the remembered answers: the slash path
+// relative to the project folder, or the whole path outside it.
+func (s *state) gfxKindKey(abs string) string {
+	if root := s.exp.rootPath(); root != "" {
+		if rel, err := filepath.Rel(root, abs); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			return filepath.ToSlash(rel)
+		}
+	}
+	return filepath.ToSlash(abs)
+}
+
+// rememberGfxKind keeps the answer for the file, for this and later runs.
+func (s *state) rememberGfxKind(abs, id string) {
+	if s.gfxKinds == nil {
+		s.gfxKinds = map[string]string{}
+	}
+	if len(s.gfxKinds) >= 500 {
+		if _, ok := s.gfxKinds[s.gfxKindKey(abs)]; !ok {
+			return
+		}
+	}
+	s.gfxKinds[s.gfxKindKey(abs)] = id
+	s.touch()
+}
+
+// openGfxFileAsk opens a graphics file; ask makes a raw file ask what it is
+// even when the answer is remembered.
+func (s *state) openGfxFileAsk(path string, ask bool) {
 	if s.gfxRefused() {
 		return
 	}
@@ -261,12 +302,29 @@ func (s *state) openGfxFile(path string) {
 	ed, err := gfxed.Open(s.tr, abs, nil)
 	var amb *gfxed.AmbiguousError
 	if errors.As(err, &amb) {
+		if id := s.gfxKinds[s.gfxKindKey(abs)]; id != "" && !ask {
+			if id == gfxHexChoice {
+				s.openBin(abs, false)
+				return
+			}
+			for _, c := range amb.Choices {
+				if c.ID == id {
+					ed, err := gfxed.Open(s.tr, abs, &c)
+					s.finishOpen(abs, ed, err)
+					return
+				}
+			}
+		}
 		btns := s.choiceButtons(amb.Choices, func(c gfxed.Choice) {
+			s.rememberGfxKind(abs, c.ID)
 			ed, err := gfxed.Open(s.tr, abs, &c)
 			s.finishOpen(abs, ed, err)
 		})
 		// Any file may be plain bytes: the hex editor is one more answer.
-		btns = append(btns, askButton{label: s.tr.T("gfx_ask_hex"), act: func() { s.openBin(abs, false) }})
+		btns = append(btns, askButton{label: s.tr.T("gfx_ask_hex"), act: func() {
+			s.rememberGfxKind(abs, gfxHexChoice)
+			s.openBin(abs, false)
+		}})
 		s.ask(s.tr.T("gfx_ask_kind"), "", btns, nil)
 		return
 	}

@@ -141,6 +141,13 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		s.recordRecent(root, true)
 	}
 	s.ctl.Breakpoints.SetProject(ws.Project) // its drive code makes drive breakpoints
+	s.gfxKinds = nil
+	if rs != nil && len(rs.GfxKinds) > 0 {
+		s.gfxKinds = make(map[string]string, len(rs.GfxKinds))
+		for k, v := range rs.GfxKinds {
+			s.gfxKinds[k] = v
+		}
+	}
 	if rs != nil {
 		s.ctl.Breakpoints.Restore(rs.Breakpoints)
 		s.ctl.Watches.Restore(rs.Watches)

@@ -164,6 +164,8 @@ type state struct {
 	// the UI goroutine; until then wsLoaded is false.
 	ws       ide.Workspace
 	wsLoaded bool
+	// gfxKinds are the remembered answers to "What is this data?" (see gfxKindKey).
+	gfxKinds map[string]string
 	wsCh     chan ide.Workspace
 
 	ctl *ide.Controller

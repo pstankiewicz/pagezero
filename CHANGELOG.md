@@ -32,12 +32,22 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Profiler: "Start or Restart" is now "Reset" where it resets the counts, the
   tab draws a cold-to-hot colour scale for the editor's heat map, and the
   Coverage tab warns that Start resets the profiler.
+- The answer to "What is this data?" for a raw `.bin` file is remembered per
+  file in the project's saved state. Tools > Open Graphics File asks again, to
+  change it.
 
 ### Fixed
 
 - Restart Program during a debug session no longer drops the session into a
   plain run: it starts the program again in the same debug session, with its
   breakpoints and watches.
+- Replace in Files: `Replace All...` no longer asks to search again after the
+  replacement text changed. A changed pattern, option or file filter runs the
+  search again by itself after a quarter of a second.
+- Programmer's Calculator: Enter copies the result and no longer inserts it
+  into the source and closes the window. It starts with the number selected
+  or under the caret, and has Copy hex, Copy dec and Copy bin buttons next to
+  an explicit Insert at caret.
 
 ## [1.3.0] - 2026-12-12
 

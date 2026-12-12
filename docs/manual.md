@@ -2541,7 +2541,10 @@ JetBrains keymap) each match shows the line as it will be after `->`. `Replace
 All...` asks first. Files open in the editor are changed in the editor (one undo
 step each, not saved); the other files are rewritten on disk with their own
 line endings and cannot be undone. Files that mix line endings, and binary or
-large files, are left alone and counted.
+large files, are left alone and counted. The search runs again by itself a
+moment (about a quarter of a second) after you stop changing the pattern, an
+option, the file filter or the replacement, so `Replace All...` is always
+ready; changing only the replacement text never needs a new search.
 
 **Vim mode.** The editor can work like Vim. PageZero has its own Vim
 implementation, so no Neovim or other program runs in the background. The mode
@@ -3647,7 +3650,7 @@ or the explorer) opens a file by its extension: `.bin`, `.64c` (character
 sets), `.koa`, `.kla`, `.koala` (Koala bitmaps), `.art`, `.hpi` (Art Studio
 hires), `.ocp` (Advanced Art Studio), `.petmate` (PETSCII screens), `.spd`
 (SpritePad sprites), `.ctm` (CharPad tile/map projects) and the FLI and NUFLI files of 14.1. A raw `.bin` that can be read in several ways asks what
-it is; a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
+it is, and PageZero remembers the answer for that file in the project's saved state (`Tools > Open Graphics File` asks again, to change it); a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
 256) and is saved with the same size (a size that is also a whole number of
 sprites, such as 64 or 512 bytes, still opens as sprites).
 
@@ -4106,7 +4109,10 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   `**`, shifts, `& | ^ ~`, `<` and `>` for the low and high byte, `sin`, `sqrt`
   and friends. `cia(50)` is the CIA timer latch for 50 Hz, `sid(a4)` the SID
   frequency register of a note (note names like `c#3` and `eb2` are pitches in
-  Hz; PAL or NTSC clock is a choice).
+  Hz; PAL or NTSC clock is a choice). It starts with the number selected in the
+  editor, or the one under the caret. Enter copies the hex value to the
+  clipboard and never changes your code; `Copy hex`, `Copy dec` and `Copy bin`
+  copy one base, and `Insert at caret` puts the hex value into the code.
 - **Hex editor** (`Tools > Open in Hex Editor...`): opens any file. (A `.prg` opened from the explorer or `File > Open` shows the
   `.prg` inspector; open it here for the bytes.) In a `.prg` the first two
   bytes are the load address, shown in the header, and the address column
