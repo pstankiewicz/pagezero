@@ -139,6 +139,7 @@ func (s *state) registerSIDCommands() {
 	d.On(ide.CmdSIDStop, s.sidStop)
 	d.On(ide.CmdSIDHVSC, func() { s.sidShow(sidTabHVSC) })
 	d.On(ide.CmdSIDKeyboard, func() { s.sidShow(sidTabKeys) })
+	d.On(ide.CmdSIDAddToProject, s.sidAddToProject)
 }
 
 func (s *state) toggleSID() {

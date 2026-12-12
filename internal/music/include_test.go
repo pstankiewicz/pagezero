@@ -207,3 +207,14 @@ func TestPlayerText(t *testing.T) {
 		t.Error("control characters leaked into a comment")
 	}
 }
+
+func TestBinaryLine(t *testing.T) {
+	for d, want := range map[Dialect]string{
+		ACME: "!binary \"a.bin\"\n", Tass64: ".binary \"a.bin\"\n", KickAss: ".import binary \"a.bin\"\n",
+		CA65: ".incbin \"a.bin\"\n", Prog8: "%asmbinary \"a.bin\"\n", CC65: "",
+	} {
+		if got := BinaryLine(d, "a.bin"); got != want {
+			t.Errorf("%s: %q, want %q", d, got, want)
+		}
+	}
+}

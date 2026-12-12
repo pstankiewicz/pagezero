@@ -60,7 +60,10 @@ func (s *state) buildToast(st ide.Status) {
 // notifyWritten shows that an action wrote a file: the toast's text is the
 // status message, its actions open the folder and, when text is set, the
 // file in the editor.
-func (s *state) notifyWritten(path string, text bool) {
+func (s *state) notifyWritten(path string, text bool) { s.notifyWrittenWith(path, text, nil) }
+
+// notifyWrittenWith is notifyWritten with more actions, shown first.
+func (s *state) notifyWrittenWith(path string, text bool, extra []toastAct) {
 	if path == "" {
 		return
 	}
@@ -71,6 +74,9 @@ func (s *state) notifyWritten(path string, text bool) {
 	}}}
 	if text {
 		acts = append([]toastAct{{label: s.tr.T("toast_open_file"), act: func() { s.openPath(path) }, primary: true}}, acts...)
+	}
+	if len(extra) > 0 {
+		acts = append(append([]toastAct(nil), extra...), acts...)
 	}
 	s.notify(notice{kind: toastSuccess, text: s.status, acts: acts})
 }

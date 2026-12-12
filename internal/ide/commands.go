@@ -51,12 +51,13 @@ const (
 	// The SID panel: show or hide it, play or pause the tune, stop it, and
 	// show it on the HVSC browser or the SID keyboard. They have no default
 	// key.
-	CmdToggleSID    Command = "sid.toggle"
-	CmdSIDPlayPause Command = "sid.playPause"
-	CmdSIDStop      Command = "sid.stop"
-	CmdSIDHVSC      Command = "sid.hvsc"
-	CmdSIDKeyboard  Command = "sid.keyboard"
-	CmdPrevProblem  Command = "problems.prev"
+	CmdToggleSID       Command = "sid.toggle"
+	CmdSIDPlayPause    Command = "sid.playPause"
+	CmdSIDStop         Command = "sid.stop"
+	CmdSIDHVSC         Command = "sid.hvsc"
+	CmdSIDKeyboard     Command = "sid.keyboard"
+	CmdSIDAddToProject Command = "sid.addToProject"
+	CmdPrevProblem     Command = "problems.prev"
 
 	// The debugger. CmdDebug starts a debug session, or continues a stopped
 	// one: F5 does both, like the VS Code preset. The others work on the
@@ -144,11 +145,13 @@ const (
 	// picture, open a graphics file, and switch between the open editors and
 	// the code. CmdGfxNextTab and CmdGfxCloseTab are the tab commands under
 	// their old names and have no default key.
-	CmdGfxEditAtCaret Command = "gfx.editAtCaret"
-	CmdGfxImport      Command = "gfx.import"
-	CmdGfxOpen        Command = "gfx.open"
-	CmdGfxNextTab     Command = "gfx.nextTab"
-	CmdGfxExportPNG   Command = "gfx.exportPNG"
+	CmdGfxEditAtCaret  Command = "gfx.editAtCaret"
+	CmdGfxImport       Command = "gfx.import"
+	CmdGfxNew          Command = "gfx.new"
+	CmdGfxInsertBinary Command = "gfx.insertBinary"
+	CmdGfxOpen         Command = "gfx.open"
+	CmdGfxNextTab      Command = "gfx.nextTab"
+	CmdGfxExportPNG    Command = "gfx.exportPNG"
 	// CmdGfxExportPointers writes the sprite pointer table of a sprite set.
 	CmdGfxExportPointers Command = "gfx.exportPointers"
 	CmdGfxCloseTab       Command = "gfx.closeTab"
@@ -376,7 +379,7 @@ var AllCommands = []Command{
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl,
 	CmdThemeSystem, CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
 	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
-	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
+	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard, CmdSIDAddToProject,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
@@ -387,7 +390,7 @@ var AllCommands = []Command{
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
-	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
+	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
 	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,

@@ -12,6 +12,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- SID player and HVSC browser: `Add to project` copies the tune into `music/`,
+  lists it and inserts the include and the player code at the caret in one
+  step.
+- `Tools > New Graphics...` creates an empty sprite set, sprite, charset,
+  bitmap or text screen file and opens it in its editor.
+- After a graphics export the toast offers `Run in VICE` (program export) and
+  `Insert !binary at caret` (binary export, also `Tools > Insert !binary Line
+  of the Last Export at Caret`), written for the assembler of the shown source.
 - The theme can follow the system: Settings > Theme and View > Appearance
   have "Follow system" (PageZero Light or Dark by the system's look; macOS,
   Windows and Linux/GNOME), and it is the default. A theme you chose stays.
