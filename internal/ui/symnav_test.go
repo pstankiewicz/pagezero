@@ -66,7 +66,7 @@ func TestReferencesAcrossFiles(t *testing.T) {
 	h.waitSymbols()
 	h.at("shared")
 	h.s.langReferences()
-	h.waitFor("the references", func() bool { h.frame(); return h.s.pal.open && h.s.pal.refMode })
+	h.waitFor("the references", func() bool { h.frame(); return h.s.pal.open && h.s.pal.mode == palRefs })
 	files := map[string]int{}
 	for _, it := range h.s.pal.items {
 		files[it.file]++

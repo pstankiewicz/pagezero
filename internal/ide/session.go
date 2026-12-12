@@ -29,6 +29,9 @@ const (
 	maxWorkspaces      = 24
 	maxGfxKinds        = 500 // remembered answers per workspace
 	MaxRecent          = 12
+	// MaxPaletteMRU is how many recently used palette entries are kept.
+	MaxPaletteMRU = 20
+	maxMRUText    = 300
 
 	MinDockHeight     = 60
 	MaxDockHeight     = 4000
@@ -218,10 +221,13 @@ type SavedSession struct {
 	NewProjectTemplate string `json:"new_project_template,omitempty"`
 	NewProjectParent   string `json:"new_project_parent,omitempty"`
 	// GuideDone lists the hints the user hid for good.
-	GuideDone     []string                   `json:"guide_done,omitempty"`
-	RecentFiles   []string                   `json:"recent_files,omitempty"`
-	RecentFolders []string                   `json:"recent_folders,omitempty"`
-	Workspaces    map[string]*WorkspaceState `json:"workspaces,omitempty"`
+	GuideDone     []string `json:"guide_done,omitempty"`
+	RecentFiles   []string `json:"recent_files,omitempty"`
+	RecentFolders []string `json:"recent_folders,omitempty"`
+	// PaletteMRU lists the entries the palette ran last, newest first: "c:"
+	// and a command ID, or "f:" and a project-relative file.
+	PaletteMRU []string                   `json:"palette_mru,omitempty"`
+	Workspaces map[string]*WorkspaceState `json:"workspaces,omitempty"`
 }
 
 // NewSession returns an empty session.
@@ -266,6 +272,30 @@ func PushRecent(list []string, p string) []string {
 	for _, q := range list {
 		if PathKey(q) != PathKey(p) && len(out) < MaxRecent {
 			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// PushMRU puts an entry of the palette first, drops an older copy of it and
+// keeps MaxPaletteMRU entries.
+func PushMRU(list []string, e string) []string {
+	out := make([]string, 0, min(len(list)+1, MaxPaletteMRU))
+	out = append(out, e)
+	for _, q := range list {
+		if q != e && len(out) < MaxPaletteMRU {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// cleanMRU keeps the well-formed entries of a palette list, up to the cap.
+func cleanMRU(in []string) []string {
+	var out []string
+	for _, e := range in {
+		if len(e) > 2 && len(e) <= maxMRUText && (e[:2] == "c:" || e[:2] == "f:") && len(out) < MaxPaletteMRU {
+			out = append(out, e)
 		}
 	}
 	return out
@@ -334,6 +364,7 @@ func (s *SavedSession) validate() {
 	}
 	s.RecentFiles = cleanPaths(s.RecentFiles)
 	s.RecentFolders = cleanPaths(s.RecentFolders)
+	s.PaletteMRU = cleanMRU(s.PaletteMRU)
 	if s.Workspaces == nil {
 		s.Workspaces = map[string]*WorkspaceState{}
 	}

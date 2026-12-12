@@ -311,7 +311,7 @@ func TestFindKeysWorkFromTheBarAndTheResults(t *testing.T) {
 
 func TestFindClosesPopupsFirst(t *testing.T) {
 	h := findHarness(t, nil)
-	h.s.openPalette(false)
+	h.s.openPalette(palCommands)
 	h.frame()
 	if !h.s.pal.open {
 		t.Fatal("the palette did not open")
@@ -333,7 +333,7 @@ func TestFindClosesPopupsFirst(t *testing.T) {
 	}
 	// The hover and F3 with the palette open.
 	h.s.ed.ShowHoverText("tip", 0, 3)
-	h.s.openPalette(false)
+	h.s.openPalette(palCommands)
 	h.frame()
 	h.pressCmd(ide.CmdEditFindNext)
 	if h.s.pal.open || h.s.ed.HoverShown() {

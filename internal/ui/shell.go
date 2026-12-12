@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
-	"strings"
 	"time"
 
 	"gioui.org/io/key"
@@ -92,8 +90,8 @@ func (s *state) registerShellCommands() {
 	s.registerLookCommands()
 
 	d.On(ide.CmdViewExplorer, s.toggleExplorer)
-	d.On(ide.CmdViewPalette, func() { s.openPalette(false) })
-	d.On(ide.CmdGoQuickOpen, func() { s.openPalette(true) })
+	d.On(ide.CmdViewPalette, func() { s.openPalette(palCommands) })
+	d.On(ide.CmdGoQuickOpen, func() { s.openPalette(palFiles) })
 	d.On(ide.CmdViewSplitRight, func() { s.splitFocused(true) })
 	d.On(ide.CmdViewSplitDown, func() { s.splitFocused(false) })
 	d.On(ide.CmdViewCloseGroup, s.closeGroup)
@@ -102,9 +100,9 @@ func (s *state) registerShellCommands() {
 	}
 	d.On(ide.CmdViewMenu, s.focusMenuBar)
 	d.On(ide.CmdViewToolbar, s.toggleToolbar)
-	d.On(ide.CmdGoLine, s.askGoToLine)
-	d.On(ide.CmdGoAddress, s.askGoToAddress)
-	d.On(ide.CmdGoSymbol, s.openSymbols)
+	d.On(ide.CmdGoLine, func() { s.openPalette(palLine) })
+	d.On(ide.CmdGoAddress, func() { s.openPalette(palAddr) })
+	d.On(ide.CmdGoSymbol, func() { s.openPalette(palSymbols) })
 	d.On(ide.CmdGoBasicLine, s.askGoToBasicLine)
 	d.On(ide.CmdGoDefinition, s.langDefinition)
 	d.On(ide.CmdGoReferences, s.langReferences)
@@ -153,23 +151,6 @@ func (s *state) saveActive() {
 	if t := s.fgroup().cur(); t != nil {
 		s.saveTab(t)
 	}
-}
-
-func (s *state) askGoToLine() {
-	t := s.fgroup().cur()
-	if t == nil || t.od == nil {
-		return
-	}
-	ed := t.ed
-	s.ask(s.tr.TF("goto_line_prompt", map[string]any{"Max": ed.Buf.Lines()}), "", nil, func(text string) {
-		n, err := strconv.Atoi(strings.TrimSpace(text))
-		if err != nil || n < 1 {
-			s.status = s.tr.T("goto_line_invalid")
-			return
-		}
-		n = min(n, ed.Buf.Lines())
-		ed.SetCaret(ed.Buf.LineStart(n - 1))
-	})
 }
 
 // gotoLine puts the caret of the shown editor on a 1-based line, opening a
@@ -262,7 +243,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if !ok {
 			continue
 		}
-		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && c != ide.CmdGoSymbol && !isFindCommand(c) {
+		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && c != ide.CmdGoSymbol && c != ide.CmdGoLine && c != ide.CmdGoAddress && !isFindCommand(c) {
 			continue
 		}
 		s.dropOptionText(gtx, ke)

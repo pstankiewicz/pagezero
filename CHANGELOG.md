@@ -12,6 +12,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- One palette with prefixes replaces the separate boxes. Nothing: files; `>`
+  commands; `@` symbols; `:` go to line; `$` go to address. The old keys (Go to
+  File, Command Palette, Go to Symbol, Go to Line, Go to Address) open it with
+  the prefix typed, typing a prefix switches the mode, and Backspace on the bare
+  prefix returns to files. The last 20 commands and files come first in an empty
+  box and are remembered with the session. Commands that cannot run stay listed,
+  greyed, with the reason ("needs a running program", "no project open"...). A
+  line under the list shows the prefixes.
 - The debug dock has a splitter: drag it to change the dock's height, double-click
   for the default, or focus it and use Up and Down. The panels use the rows they
   get. The height is remembered with the session.

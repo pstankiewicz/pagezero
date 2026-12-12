@@ -2314,8 +2314,19 @@ The one exception is the menu bar on a Mac, which is the system's.
 
   Several files open one after another. One drop opens one folder (the
   first) and imports one picture; the status bar names what was skipped.
-- **Command palette:** Ctrl/Cmd+Shift+P, fuzzy search of every command with its
-  shortcut. **Go to File:** Ctrl/Cmd+P opens a project file by name.
+- **Palette:** one box with modes, picked by the first character you type.
+  Nothing: project files (Ctrl/Cmd+P, `name:40` also goes to a line). `>`:
+  commands with their shortcuts (Ctrl/Cmd+Shift+P). `@`: symbols of the project
+  (Ctrl/Cmd+T; empty lists the symbols of the shown file, `@@` before the text
+  keeps to that file). `:`: go to a line of the shown file (Go to Line key).
+  `$`: go to an address (Go to Address key; bare digits are hex, `0xC000`,
+  `%...`, `&H...` and labels also work). Each of these keys opens the palette with its
+  prefix typed; the same key again closes it, another one switches the mode,
+  and Backspace on the bare prefix returns to files. A line under the list shows
+  the prefixes. With an empty text the last 20 commands and files you ran come
+  first. A command that cannot run now is listed greyed, with the reason at the
+  right ("needs a running program", "no project open", "needs an open file"...).
+  At most 60 results are shown.
 - **Explorer** (left, Ctrl/Cmd+B toggles it): the project tree, folders first,
   loaded when a folder opens. Arrow keys, Enter, Left and Right. Right-click:
   new file, new folder, rename, delete (to the trash where possible, otherwise
@@ -2413,11 +2424,12 @@ The one exception is the menu bar on a Mac, which is the system's.
   of memory cells ([section 13](#13-documentation-of-every-memory-cell)), go to definition and references, editing
   commands, compare with HEAD.
 - **Navigation** (Go menu):
-  - **Go to Symbol in Project** (Ctrl+T, Cmd+T on a Mac) lists the labels,
+  - **Go to Symbol in Project** (Ctrl+T, Cmd+T on a Mac) opens the palette in
+    its `@` mode: the labels,
     constants, macros, functions, BASIC line numbers, C functions, `#define`s and
-    Prog8 blocks and subs of the project, filtered as you type like the command
-    palette. An empty box lists the symbols of the shown file; start the text
-    with `@` to keep to it. The list is built in the background the first time
+    Prog8 blocks and subs of the project, filtered as you type. With nothing
+    after the `@` it lists the symbols of the shown file; start the text
+    with a second `@` to keep to that file. The list is built in the background the first time
     you ask for it (never at startup), covers up to 5000 source files of at most
     512 KB each, and one file is read again when you save it.
   - **Go to Definition** (F12) looks in the file first, then in the files the

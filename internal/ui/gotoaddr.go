@@ -15,12 +15,6 @@ import (
 // address map of the last build (every language and toolchain that writes
 // one), or from the zpasm assembly of the gutter.
 
-// askGoToAddress asks for an address and goes to the source line that
-// produced it.
-func (s *state) askGoToAddress() {
-	s.ask(s.tr.T("goto_addr_prompt"), "", nil, s.gotoAddress)
-}
-
 // gotoAddress goes to the source line that produced the address in text.
 func (s *state) gotoAddress(text string) {
 	text = strings.TrimSpace(text)

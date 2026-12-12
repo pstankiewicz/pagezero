@@ -18,11 +18,11 @@ func TestGoToSymbolListsProjectSymbols(t *testing.T) {
 	}
 	h.s.disp.Do(ide.CmdGoSymbol)
 	h.frame()
-	if !h.s.pal.open || !h.s.pal.syms {
+	if !h.s.pal.open || h.s.pal.mode != palSymbols {
 		t.Fatal("the symbol list did not open")
 	}
 	h.waitFor("the index", func() bool { d, _ := h.s.sym.idx.Done(); return d })
-	h.s.pal.ed.SetText("util")
+	h.s.pal.ed.SetText("@util")
 	h.s.refilter()
 	var got *palItem
 	for i := range h.s.pal.items {
@@ -64,7 +64,7 @@ func TestGoToBasicLineFindsOtherFiles(t *testing.T) {
 	h.waitFor("the index", func() bool { d, _ := h.s.sym.idx.Done(); return d })
 	// Alpha.bas and zeta/inner/a.bas both have line 10: a list opens.
 	h.s.gotoBasicLine("10")
-	if !h.s.pal.open || !h.s.pal.refMode || len(h.s.pal.items) != 2 {
+	if !h.s.pal.open || h.s.pal.mode != palRefs || len(h.s.pal.items) != 2 {
 		t.Fatalf("expected a list of two files, open=%v items=%+v", h.s.pal.open, h.s.pal.items)
 	}
 	h.s.paletteRun(0)
