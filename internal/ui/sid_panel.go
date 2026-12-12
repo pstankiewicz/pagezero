@@ -413,9 +413,15 @@ type sidPainter struct {
 	// off is where the body being drawn is in the panel: the pointer is
 	// in the panel's coordinates.
 	off image.Point
+	// maxW is the width of the area being drawn in (0 for no limit): text
+	// that does not fit ends in an ellipsis.
+	maxW int
 }
 
+// text draws s in the cell at (x, y) of width w pixels, clipped; a text wider
+// than the cell, or than the area, ends in an ellipsis.
 func (p *sidPainter) text(x, y, w int, s string, c color.NRGBA) {
+	w = cellW(x, w, p.maxW)
 	if w <= 0 || s == "" {
 		return
 	}
@@ -425,6 +431,7 @@ func (p *sidPainter) text(x, y, w int, s string, c color.NRGBA) {
 	lb := material.Label(p.th, 12, s)
 	lb.Color, lb.MaxLines = c, 1
 	lb.Font = view.MonoFont
+	lb.Truncator = "…"
 	g := p.gtx
 	g.Constraints = layout.Exact(image.Pt(w, p.u.rowH))
 	defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(y)))).Push(p.gtx.Ops).Pop()
@@ -580,8 +587,8 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 	func() {
 		defer clip.Rect(body).Push(gtx.Ops).Pop()
 		defer op.Offset(body.Min).Push(gtx.Ops).Pop()
-		p.off = body.Min
-		defer func() { p.off = image.Point{} }()
+		p.off, p.maxW = body.Min, body.Dx()
+		defer func() { p.off, p.maxW = image.Point{}, 0 }()
 		// Controls are collected in body coordinates: shift them to the panel's.
 		n := len(u.ctls)
 		area := image.Rectangle{Max: body.Size()}

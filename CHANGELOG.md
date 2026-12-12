@@ -470,6 +470,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- SID panel: text that does not fit its cell or the panel ends in an
+  ellipsis instead of being cut off.
 - Game tests: `Build > Record Game Test` on a project that had not been built
   did nothing visible; it now builds the project first, as Run does, and
   starts recording when the build succeeded (a failed build, a project that
