@@ -94,6 +94,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Run on a PRG in the Disk tab autostarts the disk image with that file chosen
+  (the file number of VICE's monitor autostart, counted from 1), so the
+  program can load the other files of the disk. Only a 1581 partition or a
+  tape image still runs the extracted PRG alone.
+- cl65 has its row in the Tools window (Detect, Locate, install), so the
+  Settings dialog no longer has a program row: only the Tools and emulators
+  entry is left.
+
 - The command palette shows the category of each command in front of its title,
   dimmed (`View: Split Right`), and the category takes part in the search. A
   title that starts with its category already (`SID: Stop`) is not doubled.
