@@ -643,7 +643,18 @@ func TestMenuMouseAndGreyedItems(t *testing.T) {
 	}
 	// A click outside closes an open menu.
 	h.click(r.Min.X+5, r.Min.Y+5)
-	h.click(600, 400)
+	var union image.Rectangle
+	for _, pr := range s.menu.pop.rects {
+		union = union.Union(pr)
+	}
+	outX := union.Max.X + 40
+	if outX >= h.size.X {
+		outX = union.Min.X - 40
+	}
+	if outX < 0 || outX >= h.size.X {
+		t.Fatalf("no room outside the popup %v in a window %v", union, h.size)
+	}
+	h.click(outX, 400)
 	if s.menu.pop != nil {
 		t.Fatal("click outside did not close the menu")
 	}
