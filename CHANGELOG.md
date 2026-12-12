@@ -12,6 +12,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The Memory panel edits bytes in place: click a byte or a PETSCII character
+  while the program is stopped, type hex digits (two per byte, the cursor
+  moves on), use the arrows and Tab, Escape drops a half typed byte. While the
+  program runs the bytes are read only and the panel says so. A failed write
+  names the address in the status line. The `Type bytes` action keeps the
+  one-line prompt. Watch expressions are underlined and light up under the
+  pointer so that it is clear they can be edited.
 - Graphics editors have keys without modifiers: `B L R O F S` pick the tools
   (`Shift+R` and `Shift+O` the filled shapes), `H` and `V` flip, `X` swaps the
   colours, `1` to `8` select a colour slot, `G` and `Shift+G` the grids, `+`,
