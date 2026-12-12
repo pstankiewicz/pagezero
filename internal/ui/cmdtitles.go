@@ -171,6 +171,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_sid_hvsc")
 	case ide.CmdSIDKeyboard:
 		return s.tr.T("cmd_sid_keyboard")
+	case ide.CmdSIDAddToProject:
+		return s.tr.T("cmd_sid_addToProject")
 	case ide.CmdGoQuickOpen:
 		return s.tr.T("cmd_go_quickOpen")
 	case ide.CmdGoLine:
@@ -367,6 +369,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_test_addAssertion")
 	case ide.CmdGfxImport:
 		return s.tr.T("cmd_gfx_import")
+	case ide.CmdGfxNew:
+		return s.tr.T("cmd_gfx_new")
+	case ide.CmdGfxInsertBinary:
+		return s.tr.T("cmd_gfx_insertBinary")
 	case ide.CmdGfxOpen:
 		return s.tr.T("cmd_gfx_open")
 	case ide.CmdGfxExportPNG:

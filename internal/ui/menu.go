@@ -277,8 +277,8 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 // machine.
 func c64OnlyCommand(c ide.Command) bool {
 	switch c {
-	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard,
-		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI:
+	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject,
+		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxInsertBinary, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI:
 		return true
 	}
 	return false
@@ -353,7 +353,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage), sepItem,
 				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems}}, sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
-					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard)
+					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject)
 				}}}, sepItem,
 				[]menuItem{{label: s.tr.T("menu_focus_group"), sub: func() []menuItem {
 					return cmds(ide.CmdViewGroup1, ide.CmdViewGroup2, ide.CmdViewGroup3, ide.CmdViewGroup4)
@@ -400,8 +400,8 @@ func (s *state) initMenu() {
 				cmds(ide.CmdToolHex, ide.CmdToolDisasm), sepItem,
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
 				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,
-				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
-				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportBins))
+				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
+				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary))
 		}},
 		{s.tr.T("menu_music"), func() []menuItem {
 			return join(cmds(ide.CmdMusicToggle, ide.CmdSFXToggle), sepItem,

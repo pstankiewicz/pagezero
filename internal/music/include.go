@@ -113,6 +113,25 @@ func (i *Info) Include(d Dialect, rel string) string {
 	return b.String()
 }
 
+// BinaryLine returns the line that puts a whole file in the output at the
+// current address (rel as for Include), or "" for a dialect that cannot do it
+// in a line of its own (C: the data is linked, not included).
+func BinaryLine(d Dialect, rel string) string {
+	switch d {
+	case ACME:
+		return "!binary " + quote(rel) + "\n"
+	case Tass64:
+		return ".binary " + quote(rel) + "\n"
+	case KickAss:
+		return ".import binary " + quote(rel) + "\n"
+	case CA65:
+		return ".incbin " + quote(rel) + "\n"
+	case Prog8:
+		return "%asmbinary " + quote(rel) + "\n"
+	}
+	return ""
+}
+
 // PlayerOptions tune the code of Player.
 type PlayerOptions struct {
 	// Song is the song to start, 1-based; 0 means the tune's own start song.

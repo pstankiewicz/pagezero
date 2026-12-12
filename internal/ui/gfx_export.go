@@ -39,7 +39,11 @@ func (s *state) askExportPRG() {
 		if note := v.PRGNote(); note != "" {
 			s.status += " " + note
 		}
-		s.notifyWritten(abs, false)
+		var acts []toastAct
+		if a, ok := s.gfxRunAction(abs); ok {
+			acts = append(acts, a)
+		}
+		s.notifyWrittenWith(abs, false, acts)
 	})
 }
 
@@ -98,7 +102,12 @@ func (s *state) askExportBins() {
 			return
 		}
 		s.status = s.tr.TF("gfx_bins_exported", map[string]any{"Count": len(files), "Name": filepath.Base(files[0])})
-		s.notifyWritten(files[0], false)
+		s.gfxExported(files[0])
+		var acts []toastAct
+		if a, ok := s.gfxBinaryAction(files[0]); ok {
+			acts = append(acts, a)
+		}
+		s.notifyWrittenWith(files[0], false, acts)
 	})
 }
 

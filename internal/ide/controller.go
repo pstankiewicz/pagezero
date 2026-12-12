@@ -317,6 +317,10 @@ type Job struct {
 	// build: a soft reset and an autostart through the monitor. It is
 	// started by Restart; Project and Target come from the running job.
 	Restart bool
+	// Program runs a finished PRG file (an absolute path) in the emulator
+	// instead of building: Target is not built, nothing is debugged. Used for
+	// the program a graphics editor exports.
+	Program string
 	// MEGA65Network says the user accepted, for this debug start, that the
 	// MEGA65 debugger's port is reachable from the network: on Windows
 	// Xemu binds its monitor on every interface (an exception to the
@@ -707,6 +711,13 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			return last, nil
 		}
 		job.Run, job.Debug, job.Ultimate = true, false, false
+	}
+	if job.Program != "" {
+		prg := job.Program
+		buildFn = func(context.Context, *project.Project, string, build.Options) (*build.Result, error) {
+			return &build.Result{Target: job.Target, Language: project.LangASM, Output: prg, OK: true, Skipped: true}, nil
+		}
+		job.Run, job.Debug, job.Ultimate, job.Restart = true, false, false, false
 	}
 	// A second run replaces the first, unless the emulator can be reused
 	// (that is decided once the build and the options are known).

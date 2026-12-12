@@ -270,21 +270,24 @@ func (s *state) musicAdd() {
 // musicAddPath puts a .sid file in the project: a file inside the project
 // folder is listed as it is, any other is copied into music/ first. The
 // project file gets the entry.
-func (s *state) musicAddPath(from string) {
+//
+// It returns the project-relative path of the tune, or "" when it could not be
+// added. A tune that is in the project already counts as added.
+func (s *state) musicAddPath(from string) string {
 	m := &s.mus
 	p := s.ws.Project
 	if from == "" || p == nil {
-		return
+		return ""
 	}
 	abs, err := filepath.Abs(from)
 	if err != nil {
 		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
-		return
+		return ""
 	}
 	f, err := os.Open(abs)
 	if err != nil {
 		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
-		return
+		return ""
 	}
 	data, err := io.ReadAll(io.LimitReader(f, music.MaxFile+1))
 	f.Close()
@@ -293,27 +296,27 @@ func (s *state) musicAddPath(from string) {
 	}
 	if err != nil {
 		m.note = s.musicErr(err)
-		return
+		return ""
 	}
 	rel, inside := p.Rel(abs)
 	if !inside {
 		rel, err = copyTune(p, abs, data)
 		if err != nil {
 			m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
-			return
+			return ""
 		}
 	}
 	if !music.SafeRel(rel) {
 		m.note = s.tr.T("music_bad_name")
-		return
+		return ""
 	}
 	switch err := project.AddMusic(p.Root, project.Music{File: rel}); {
 	case errors.Is(err, project.ErrMusicExists):
 		m.note = s.tr.TF("music_exists", map[string]any{"File": rel})
-		return
+		return rel
 	case err != nil:
 		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
-		return
+		return ""
 	}
 	s.reloadProject()
 	for i, t := range m.tunes {
@@ -322,6 +325,7 @@ func (s *state) musicAddPath(from string) {
 		}
 	}
 	m.note = s.tr.TF("music_added", map[string]any{"File": rel})
+	return rel
 }
 
 // copyTune copies a tune from outside the project into music/ and returns its
@@ -411,7 +415,11 @@ func (s *state) musicDialect() (music.Dialect, bool) {
 
 // musicInsert writes the include lines (player false) or the player code at
 // the caret of the shown file.
-func (s *state) musicInsert(player bool) {
+func (s *state) musicInsert(player bool) { s.musicInsertParts(!player, player) }
+
+// musicInsertParts writes the include lines, the player code or both (in one
+// undo step) at the caret.
+func (s *state) musicInsertParts(include, player bool) {
 	m := &s.mus
 	s.musicLoad(false)
 	if len(m.tunes) == 0 || m.tunes[m.sel].info == nil {
@@ -433,18 +441,24 @@ func (s *state) musicInsert(player bool) {
 		m.note = s.tr.T("music_bad_name")
 		return
 	}
-	text := t.info.Include(d, rel)
+	var text string
+	if include {
+		text = t.info.Include(d, rel)
+	}
 	if player {
-		text = t.info.Player(d, music.PlayerOptions{})
+		text += t.info.Player(d, music.PlayerOptions{})
 	}
 	if eol := s.doc.Buf.EOL().String(); eol == "CRLF" {
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
 	s.ed.InsertText(text)
 	s.focus = true
-	if player {
+	switch {
+	case include && player:
+		m.note = s.tr.TF("music_inserted_both", map[string]any{"Dialect": string(d), "File": t.m.File})
+	case player:
 		m.note = s.tr.TF("music_inserted_player", map[string]any{"Dialect": string(d)})
-	} else {
+	default:
 		m.note = s.tr.TF("music_inserted_include", map[string]any{"Dialect": string(d)})
 	}
 }

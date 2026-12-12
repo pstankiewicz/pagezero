@@ -4041,6 +4041,20 @@ shown on it in the list; the wheel scrolls the graph and the list.
 
 ### 14.5 Exports as a program, as C and as bytes
 
+- `Tools > New Graphics...` makes an empty sprite set (8 sprites), a sprite,
+  a character set (hires or multicolour), a bitmap (hires or multicolour) or a
+  text screen as a file and opens it in its editor. Type the path without an
+  extension (it starts as `assets/new`) and press a kind button; the extension
+  follows the kind (`.spd`, `.64c`, `.art`, `.koa`, `.bin`). A name that is
+  taken gets a number; nothing is overwritten.
+- After `Export Graphics as Program (.prg)` the toast has `Run in VICE`
+  (C64 projects): it starts the exported program without building. After
+  `Export Tiles as .bin Files` (and the plain base-name export) it has
+  `Insert !binary at caret`; `Tools > Insert !binary Line of the Last Export
+  at Caret` does the same from the menu. The line is for the assembler that
+  builds the shown source (ACME `!binary`, 64tass `.binary`, KickAssembler
+  `.import binary`, ca65 `.incbin`, Prog8 `%asmbinary`) with the path seen
+  from that source; a file outside the project is refused.
 - `Tools > Export Graphics as Program (.prg)` works for every kind: bitmaps,
   charsets (shown as a 16x16 screen), text screens (the selected font becomes
   part of the program), sprites (at most 8 hardware sprites: the placements
@@ -4350,6 +4364,13 @@ width, the envelope, the filter and the volume, and PAL or NTSC and the chip
 model. The audio stops three seconds after the last key.
 
 ### 15.4 Music tools and menu
+
+`Add to project` (a button on the Player tab's tune card and in the HVSC tab,
+and `View > SID > SID: Add Tune to Project and Insert Player`) takes the tune
+you are listening to or have selected, copies it to `music/` (a name that is
+free; the same tune twice is one entry), lists it in the project file and
+writes the include lines and the player code at the caret of the shown source,
+for its assembler, with the load address of the tune. Then build.
 
 `Music` menu: `Toggle Music Panel`, `Toggle Sound Effects Editor`, `Add Tune to
 Project`, `Insert Tune Include at Caret`, `Insert Player Code at Caret`,

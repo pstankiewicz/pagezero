@@ -237,3 +237,18 @@ func TestRestartUnderDebuggerKeepsTheDebugSession(t *testing.T) {
 	}
 	r.ctl.Shutdown()
 }
+
+// A job with Program starts that PRG in the emulator and builds nothing.
+func TestRunProgramStartsAFinishedPRGWithoutBuild(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
+	cf := r.comfort()
+	prg := filepath.Join(t.TempDir(), "pic.prg")
+	if err := r.ctl.Start(Job{Project: r.proj, Target: "main", Program: prg}); err != nil {
+		t.Fatal(err)
+	}
+	r.wait("run", func(st Status) bool { return idle(st) && st.Kind == KindRunning })
+	<-r.sessions
+	if cf.builds != 0 {
+		t.Fatalf("%d builds", cf.builds)
+	}
+}

@@ -77,6 +77,8 @@ type gfxState struct {
 	ask  *askStrip
 	imp  *importDlg
 
+	lastExport string // the file the last export wrote
+
 	focusReq bool
 	top      int // y of the editor area, for tests
 
@@ -104,6 +106,8 @@ func (s *state) registerGfxCommands() {
 	s.disp.On(ide.CmdGfxExportC, s.askExportC)
 	s.disp.On(ide.CmdGfxExportBins, s.askExportBins)
 	s.disp.On(ide.CmdGfxNewTiles, s.askNewTiles)
+	s.disp.On(ide.CmdGfxNew, s.askNewGfx)
+	s.disp.On(ide.CmdGfxInsertBinary, s.gfxInsertBinary)
 	s.disp.On(ide.CmdGfxNewFLI, s.askNewFLI)
 	s.disp.On(ide.CmdGfxConvertFLI, s.askConvertFLI)
 	s.disp.On(ide.CmdGfxCloseTab, func() { s.closeGfx(s.curGfx()) })
