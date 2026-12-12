@@ -92,9 +92,17 @@ func clampRatio(r float64) float64 { return min(max(r, 0.15), 0.85) }
 func (s *state) layoutGroup(gtx layout.Context, g *group, focused bool, org image.Point) {
 	size := gtx.Constraints.Max
 	bh := gtx.Dp(tabBarDp)
+	if s.startScreenOn() {
+		// The start screen shows no tab strip: the empty Untitled tab is not
+		// something to see until the user types.
+		bh = 0
+		g.rects = nil
+	}
 	g.orgPx, g.bodyDy, g.sizePx = org, bh, size
 	fill(gtx, image.Rectangle{Max: size}, tok().Base)
-	s.layoutTabStrip(gtx, g, size.X, bh, focused, org)
+	if bh > 0 {
+		s.layoutTabStrip(gtx, g, size.X, bh, focused, org)
+	}
 
 	func() {
 		defer op.Offset(image.Pt(0, bh)).Push(gtx.Ops).Pop()

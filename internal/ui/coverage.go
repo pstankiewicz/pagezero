@@ -162,7 +162,15 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	live := dbg != nil
 	rep := s.keep.cov
 	running := cs.Mode == ide.CoverageRunning
-	col := s.button(pp, 0, 0, s.tr.T("cov_btn_start"), live && !cs.Busy && s.dbgStatus.Profile.Mode != ide.ProfileSampling, func() { s.coverageStart(dbg) })
+	startOK := live && !cs.Busy && s.dbgStatus.Profile.Mode != ide.ProfileSampling
+	start := dockBtn{label: s.tr.T("cov_btn_start"), enabled: startOK, act: func() { s.coverageStart(dbg) }}
+	if rep != nil {
+		// With a result on screen the warning is the button's tooltip and a
+		// short note after the summary.
+		start.tip = s.tr.T("cov_resets")
+	}
+	sr := s.drawDockBtn(pp, image.Pt(0, 0), start)
+	col := (sr.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
 	col = s.button(pp, 0, col, s.tr.T("cov_btn_stop"), live && running && !cs.Busy, func() { dbg.CoverageStop() })
 	col = s.button(pp, 0, col, s.tr.T("cov_btn_clear"), rep != nil || running, s.coverageClear)
 	status, c := "", tok().TextSecondary
@@ -187,6 +195,9 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 		}
 		if rep.Truncated {
 			status += " " + s.tr.T("cov_truncated")
+		}
+		if !running {
+			status += " " + s.tr.T("cov_resets_short")
 		}
 	}
 	pp.cols(0, 0, col+1, status, c)

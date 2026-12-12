@@ -120,6 +120,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- The start screen no longer shows the empty Untitled tab strip; typing still
+  writes into that document and brings the strip back.
+- The missing-VICE bar buttons work from the keyboard (Tab, Enter or Space,
+  with the focus ring), and a Run waiting for VICE is cancelled, with a status
+  message, when the Tools window closes without VICE found.
+- A refresh of the same debugger stop (a register or memory edit) no longer
+  moves the editor or takes the keyboard; only a new stop does.
+- The Coverage tab warns that Start discards the result and resets the
+  profiler also when a result is shown (a note in the header row and the Start
+  button's tooltip).
 - Restart Program during a debug session no longer drops the session into a
   plain run: it starts the program again in the same debug session, with its
   breakpoints and watches.

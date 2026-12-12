@@ -198,3 +198,76 @@ func TestStartScreenTypingOpensEditor(t *testing.T) {
 		t.Fatalf("start on %v, buffer %d", h.s.startScreenOn(), h.s.ed.Buf.Len())
 	}
 }
+
+// The start screen has no tab strip; typing brings the editor and the strip.
+func TestStartScreenHidesTabStrip(t *testing.T) {
+	h := startHarness(t, Options{})
+	h.frame()
+	h.frame()
+	g := h.s.fgroup()
+	if g.bodyDy != 0 || len(g.rects) != 0 {
+		t.Fatalf("tab strip under the start screen: body at %d, %d tabs", g.bodyDy, len(g.rects))
+	}
+	h.typeText("x")
+	if g.bodyDy == 0 || len(g.rects) != 1 {
+		t.Fatalf("no tab strip after typing: body at %d, %d tabs", g.bodyDy, len(g.rects))
+	}
+}
+
+// The bar's buttons take the focus with Tab and Enter presses them.
+func TestViceBarKeyboard(t *testing.T) {
+	h := startHarness(t, Options{Config: &ide.UserConfig{Dir: t.TempDir()}})
+	h.s.xtInit()
+	h.s.xt.check = func(_ context.Context, tl extools.Tool, _ extools.Env) extools.State {
+		return extools.State{Tool: tl, Status: extools.Missing}
+	}
+	h.waitFor("the bar", func() bool { return h.s.viceBarShown() })
+	focused := func(b *btnState) bool { return h.router.Source().Focused(&b.tag) }
+	// The window's Tab traversal moves the focus to any tag that has a
+	// focus filter; the harness has no window, so it asks for the focus.
+	focus := func(b *btnState) {
+		h.router.Source().Execute(key.FocusCmd{Tag: &b.tag})
+		h.frame()
+		h.frame()
+	}
+	focus(&h.s.vb.open)
+	if !focused(&h.s.vb.open) {
+		t.Fatal("the Install or Locate button can not take the focus")
+	}
+	h.press(key.NameReturn, 0)
+	if !h.s.xt.open {
+		t.Fatal("Enter on the button did not open the Tools window")
+	}
+	h.s.closeTools()
+	h.frame()
+	h.frame()
+	focus(&h.s.vb.x)
+	if !focused(&h.s.vb.x) {
+		t.Fatal("the hide button can not take the focus")
+	}
+	h.press(key.NameSpace, 0)
+	if h.s.viceBarShown() {
+		t.Fatal("Space on the hide button left the bar")
+	}
+}
+
+// Closing the Tools window with VICE still missing cancels the waiting Run.
+func TestViceBarCloseCancelsRun(t *testing.T) {
+	h := startHarness(t, Options{Config: &ide.UserConfig{Dir: t.TempDir()}})
+	h.s.xtInit()
+	h.s.xt.check = func(_ context.Context, tl extools.Tool, _ extools.Env) extools.State {
+		return extools.State{Tool: tl, Status: extools.Missing}
+	}
+	h.waitFor("the bar", func() bool { return h.s.viceBarShown() })
+	h.s.xt.missing = viceToolID
+	h.s.lastJob = jobRebuild
+	h.s.viceRunFailed()
+	h.s.openTools(viceToolID)
+	h.s.closeTools()
+	if h.s.vb.retry {
+		t.Fatal("the Run still waits")
+	}
+	if h.s.status != h.s.tr.T("status_vice_run_cancelled") {
+		t.Fatalf("status %q", h.s.status)
+	}
+}
