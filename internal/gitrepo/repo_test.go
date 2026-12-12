@@ -725,3 +725,51 @@ func TestWorker(t *testing.T) {
 	}
 	mu.Unlock()
 }
+
+func TestStageTrackedAndDivergedPull(t *testing.T) {
+	prog := gitEnv(t)
+	ctx := context.Background()
+	url := bareRemote(t, prog)
+	parent := realDir(t)
+	pa, err := Clone(ctx, prog, url, parent, "a")
+	must(t, err)
+	pb, err := Clone(ctx, prog, url, parent, "b")
+	must(t, err)
+	a, err := Open(ctx, prog, pa)
+	must(t, err)
+	b, err := Open(ctx, prog, pb)
+	must(t, err)
+
+	write(t, pa, "t.asm", "1\n")
+	must(t, a.StageAll(ctx))
+	must(t, a.Commit(ctx, "t", false))
+	must(t, a.Push(ctx, "main", false))
+	must(t, b.Fetch(ctx))
+	write(t, pb, "b.asm", "b\n")
+	must(t, b.StageAll(ctx))
+	must(t, b.Commit(ctx, "b", false))
+	must(t, b.Pull(ctx, PullRebase))
+
+	// StageTracked takes edits but leaves new files alone.
+	write(t, pb, "t.asm", "2\n")
+	write(t, pb, "new.asm", "n\n")
+	must(t, b.StageTracked(ctx))
+	st, _ := b.Status(ctx)
+	if len(st.Staged) != 1 || st.Staged[0].Path != "t.asm" || len(st.Untracked) != 1 {
+		t.Fatalf("status %+v", st)
+	}
+	must(t, b.Commit(ctx, "edit", false))
+
+	// A second remote commit makes the branches diverge: the ff-only
+	// refusal carries the reason "diverged"; other failures do not.
+	write(t, pa, "a2.asm", "a2\n")
+	must(t, a.StageAll(ctx))
+	must(t, a.Commit(ctx, "a2", false))
+	must(t, a.Push(ctx, "main", true))
+	err = b.Pull(ctx, PullFFOnly)
+	var ge *Error
+	if !errors.As(err, &ge) || ge.Reason != "diverged" {
+		t.Fatalf("ff-only on diverged branches: %#v", err)
+	}
+	must(t, b.Pull(ctx, PullMerge))
+}

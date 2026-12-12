@@ -1,0 +1,209 @@
+package ui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"pagezero/internal/ide"
+)
+
+// Nothing staged: the button says Commit All and the commit stages the
+// tracked changes, not the untracked files.
+func TestGitPanelCommitAll(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+
+	if err := os.WriteFile(filepath.Join(root, "main.asm"), []byte("; changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "new.asm"), []byte("; new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if !s.gitCommitAll() {
+		t.Fatalf("no Commit All: %+v", gp.st)
+	}
+	s.gitCommit() // no message yet
+	if !gp.noteBad || len(cli(t, prog, root, "log", "--format=%s")) == 0 {
+		t.Fatalf("note %q", gp.note)
+	}
+	gp.msg.SetText("all of it")
+	s.gitCommit()
+	h.gitReady(func() bool { return gp.msg.Text() == "" && h.gitIdle() }, "the commit")
+	if got := cli(t, prog, root, "log", "--format=%s", "-n", "1"); got != "all of it\n" {
+		t.Fatalf("log %q", got)
+	}
+	if got := cli(t, prog, root, "show", "--name-only", "--format=", "HEAD"); got != "main.asm\n" {
+		t.Fatalf("committed %q", got)
+	}
+	h.refresh()
+	if len(gp.st.Untracked) != 1 || s.gitCommitAll() {
+		t.Fatalf("state after: %+v", gp.st)
+	}
+	// Only untracked files: nothing to commit.
+	gp.msg.SetText("again")
+	s.gitCommit()
+	if !gp.noteBad || gp.note != s.tr.T("git_commit_nothing") {
+		t.Fatalf("note %q", gp.note)
+	}
+}
+
+// An open file with unsaved changes is saved before the commit, after one
+// question whose default is Save and Commit.
+func TestGitPanelCommitSavesOpenFiles(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+
+	if !s.openPath(filepath.Join(root, "main.asm")) {
+		t.Fatal("main.asm did not open")
+	}
+	s.ed.SetCaret(0)
+	s.ed.InsertText("; edited\n")
+	if !s.doc.Buf.Modified() {
+		t.Fatal("the buffer is not modified")
+	}
+	if err := os.WriteFile(filepath.Join(root, "other.asm"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli(t, prog, root, "add", "other.asm") // something is staged: a plain commit
+	h.refresh()
+	gp.msg.SetText("with save")
+	s.gitCommit()
+	h.frame()
+	if s.modal == nil || !strings.Contains(s.modal.msg, "main.asm") {
+		t.Fatal("no question about the unsaved file")
+	}
+	if s.modal.btns[s.modal.sel].label != s.tr.T("git_btn_save_commit") {
+		t.Fatalf("default button %q", s.modal.btns[s.modal.sel].label)
+	}
+	// Cancel keeps everything as it was.
+	s.answerModal(2)
+	if !s.doc.Buf.Modified() || cli(t, prog, root, "log", "--format=%s", "-n", "1") != "first\n" {
+		t.Fatal("cancel committed or saved")
+	}
+	s.gitCommit()
+	h.frame()
+	s.answerModal(0)
+	h.gitReady(func() bool { return gp.msg.Text() == "" && h.gitIdle() }, "the commit")
+	b, err := os.ReadFile(filepath.Join(root, "main.asm"))
+	if err != nil || !strings.HasPrefix(string(b), "; edited\n") {
+		t.Fatalf("file %q %v", b, err)
+	}
+	if s.doc.Buf.Modified() {
+		t.Fatal("the buffer is still modified")
+	}
+}
+
+// divergedRepo makes a clone whose branch and remote each have one commit.
+// The commits touch the same file when conflict is set.
+func divergedRepo(t *testing.T, prog string, conflict bool) string {
+	t.Helper()
+	root := gitProject(t)
+	bare := t.TempDir()
+	cli(t, prog, bare, "init", "-q", "--bare")
+	cli(t, prog, root, "remote", "add", "origin", "file://"+filepath.ToSlash(bare))
+	cli(t, prog, root, "push", "-q", "-u", "origin", "main")
+	other := filepath.Join(t.TempDir(), "other")
+	cli(t, prog, t.TempDir(), "clone", "-q", "file://"+filepath.ToSlash(bare), other)
+	name := "x.asm"
+	if conflict {
+		name = "main.asm"
+	}
+	if err := os.WriteFile(filepath.Join(other, name), []byte("remote\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli(t, prog, other, "add", "-A")
+	cli(t, prog, other, "commit", "-qm", "remote side")
+	cli(t, prog, other, "push", "-q")
+	name = "y.asm"
+	if conflict {
+		name = "main.asm"
+	}
+	if err := os.WriteFile(filepath.Join(root, name), []byte("local\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli(t, prog, root, "add", "-A")
+	cli(t, prog, root, "commit", "-qm", "local side")
+	return root
+}
+
+func TestGitPanelDivergedPullOffersMergeAndRebase(t *testing.T) {
+	for _, rebase := range []bool{false, true} {
+		prog := gitEnvUI(t)
+		root := divergedRepo(t, prog, false)
+		h, cfg := gitWindow(t, root)
+		s := h.s
+		h.showGit(cfg, root)
+		gp := &s.gp
+		s.gitFetch()
+		h.gitReady(func() bool { return gp.st != nil && gp.st.Behind == 1 && h.gitIdle() }, "fetch")
+		if gp.showDiverged() {
+			t.Fatal("banner before any pull")
+		}
+		s.gitPull()
+		h.gitReady(func() bool { return gp.noteBad && h.gitIdle() }, "the refusal")
+		if !gp.diverged || !gp.showDiverged() || gp.note != s.tr.T("git_err_diverged") {
+			t.Fatalf("diverged %v note %q", gp.diverged, gp.note)
+		}
+		if rebase {
+			s.gitPullRebase()
+		} else {
+			s.gitPullMerge()
+		}
+		h.gitReady(func() bool { return gp.st != nil && gp.st.Behind == 0 && gp.st.Ahead >= 1 && h.gitIdle() }, "the pull")
+		if gp.diverged || gp.showDiverged() {
+			t.Fatal("banner after the pull")
+		}
+		merges := cli(t, prog, root, "log", "--merges", "--format=%s")
+		if rebase == (merges != "") {
+			t.Fatalf("rebase=%v merges %q", rebase, merges)
+		}
+		for _, f := range []string{"x.asm", "y.asm"} {
+			if _, err := os.Stat(filepath.Join(root, f)); err != nil {
+				t.Fatalf("rebase=%v: %v", rebase, err)
+			}
+		}
+	}
+}
+
+func TestGitPanelDivergedPullConflictsSayWhatToDo(t *testing.T) {
+	for _, rebase := range []bool{false, true} {
+		prog := gitEnvUI(t)
+		root := divergedRepo(t, prog, true)
+		h, cfg := gitWindow(t, root)
+		s := h.s
+		h.showGit(cfg, root)
+		gp := &s.gp
+		s.gitFetch()
+		h.gitReady(func() bool { return gp.st != nil && gp.st.Behind == 1 && h.gitIdle() }, "fetch")
+		s.gitPull()
+		h.gitReady(func() bool { return gp.diverged && h.gitIdle() }, "the refusal")
+		if rebase {
+			s.gitPullRebase()
+		} else {
+			s.gitPullMerge()
+		}
+		h.gitReady(func() bool { return gp.st != nil && gp.st.Operation != "" && h.gitIdle() }, "the conflict")
+		if !gp.noteBad || !strings.Contains(gp.note, "conflicts in 1 file") {
+			t.Fatalf("rebase=%v note %q", rebase, gp.note)
+		}
+		if gp.showDiverged() || len(gp.st.Conflicted) != 1 {
+			t.Fatalf("banner %v, conflicts %d", gp.showDiverged(), len(gp.st.Conflicted))
+		}
+		// Abort puts everything back.
+		s.disp.Do(ide.CmdGitAbort)
+		h.frame()
+		s.answerModal(0)
+		h.gitReady(func() bool { return gp.st != nil && gp.st.Operation == "" && h.gitIdle() }, "the abort")
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"gioui.org/widget"
@@ -87,6 +88,9 @@ type gitPanel struct {
 	sel    int
 	top    int
 	dirty  bool // a refresh is wanted
+	// diverged: the last pull was refused because the branches diverged; the
+	// panel offers Merge and Rebase.
+	diverged bool
 
 	branches     []gitrepo.Branch
 	bsel, btop   int
@@ -191,6 +195,7 @@ func (gp *gitPanel) reset(root string) {
 	gp.mods, gp.msel, gp.mtop = nil, 0, 0
 	gp.histRef = ""
 	gp.note, gp.errText = "", ""
+	gp.diverged = false
 }
 
 // toggleGit shows or hides the panel.
@@ -383,6 +388,12 @@ func (s *state) gitErrText(err error) string {
 	if !errors.As(err, &ge) {
 		return gitrepo.Clean(err.Error())
 	}
+	if ge.Reason == "diverged" {
+		return s.tr.T("git_err_diverged")
+	}
+	if ge.Reason == "conflicts" {
+		return s.tr.TF("git_err_pull_conflicts", map[string]any{"Count": ge.Msg})
+	}
 	switch ge.Kind {
 	case gitrepo.KindAuth:
 		return s.tr.TF("git_err_auth", map[string]any{"Msg": ge.Msg})
@@ -448,11 +459,22 @@ func (s *state) gitJob(name, ok string, net bool, fn func(ctx context.Context, c
 		if gen == gp.gen {
 			gp.dirty = true
 		}
+		if name == "pull" {
+			gp.diverged = gitReason(err) == "diverged"
+		}
 		if err != nil {
 			s.gitNote(s.gitErrText(err), !gitrepo.IsKind(err, gitrepo.KindCanceled))
 			if net && !gitrepo.IsKind(err, gitrepo.KindCanceled) {
-				s.notify(notice{kind: toastError, key: "git", text: s.status,
-					acts: []toastAct{{label: s.tr.T("toast_open_git"), act: s.openGitPanel, primary: true}}})
+				acts := []toastAct{{label: s.tr.T("toast_open_git"), act: s.openGitPanel, primary: true}}
+				if gp.diverged {
+					acts = []toastAct{
+						{label: s.tr.T("git_btn_pull_merge"), act: s.gitPullMerge, primary: true},
+						{label: s.tr.T("git_btn_pull_rebase"), act: s.gitPullRebase},
+						acts[0],
+					}
+					acts[2].primary = false
+				}
+				s.notify(notice{kind: toastError, key: "git", text: s.status, acts: acts})
 			}
 			return
 		}
@@ -620,26 +642,114 @@ func (s *state) gitOpenFile(r gitRow) {
 
 // ---- commit, remote operations, branches ----
 
-// gitCommit commits the staged files with the message of the panel.
+// gitCommitAll says a commit would stage the changes of the tracked files
+// first: nothing is staged, something tracked is changed, and it is no amend.
+func (s *state) gitCommitAll() bool {
+	st := s.gp.st
+	return st != nil && !s.gp.amend && len(st.Staged) == 0 && len(st.Unstaged) > 0 && len(st.Conflicted) == 0
+}
+
+// gitCommit commits the staged files with the message of the panel. With
+// nothing staged it stages the changes of the tracked files first (Commit
+// All). Open files of the repository with unsaved changes are saved first,
+// after one question.
 func (s *state) gitCommit() {
 	gp := &s.gp
 	msg := strings.TrimRight(gp.msg.Text(), " \t\r\n")
 	amend := gp.amend
-	if gp.st != nil && !amend && len(gp.st.Staged) == 0 {
-		s.gitNote(s.tr.T("git_commit_nothing"), true)
-		return
+	all := s.gitCommitAll()
+	if gp.st != nil && !amend && !all {
+		if len(gp.st.Conflicted) > 0 {
+			s.gitNote(s.tr.T("git_continue_conflicts"), true)
+			return
+		}
+		if len(gp.st.Staged) == 0 {
+			s.gitNote(s.tr.T("git_commit_nothing"), true)
+			return
+		}
 	}
 	if strings.TrimSpace(msg) == "" && !amend {
 		s.gitNote(s.tr.T("git_err_message"), true)
 		gp.commitFocus = true
 		return
 	}
+	if names := s.gitUnsavedDocs(); len(names) > 0 {
+		s.showModal(s.tr.T("git_save_title"), s.tr.TF("git_save_message", map[string]any{"Names": strings.Join(names, "\n")}),
+			modalBtn{label: s.tr.T("git_btn_save_commit"), def: true, act: func() {
+				if s.gitSaveDocs() {
+					s.gitCommitRun(msg, amend, all)
+				}
+			}},
+			modalBtn{label: s.tr.T("git_btn_commit_unsaved"), act: func() { s.gitCommitRun(msg, amend, all) }},
+			modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
+		return
+	}
+	s.gitCommitRun(msg, amend, all)
+}
+
+// gitCommitRun stages the tracked changes when all is set and commits.
+func (s *state) gitCommitRun(msg string, amend, all bool) {
+	gp := &s.gp
 	s.gitJob("commit", s.tr.T("git_ok_commit"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		if all {
+			if err := c.StageTracked(ctx); err != nil {
+				return nil, err
+			}
+		}
 		return noValue(c.Commit(ctx, msg, amend))
 	}, func(any) {
 		gp.msg.SetText("")
 		gp.amend = false
 	})
+}
+
+// gitRepoDocs lists the open documents with unsaved changes whose file is
+// inside the repository.
+func (s *state) gitRepoDocs() []*openDoc {
+	c := s.gp.client
+	if c == nil {
+		return nil
+	}
+	var out []*openDoc
+	for _, d := range s.docs {
+		if d.doc.Path == "" || !d.doc.Buf.Modified() {
+			continue
+		}
+		rel, err := filepath.Rel(c.Root, d.doc.Path)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// gitUnsavedDocs is the list of names for the question, at most 8 long.
+func (s *state) gitUnsavedDocs() []string {
+	var names []string
+	docs := s.gitRepoDocs()
+	for i, d := range docs {
+		if i == 8 {
+			names = append(names, "...")
+			break
+		}
+		names = append(names, d.doc.Name())
+	}
+	return names
+}
+
+// gitSaveDocs saves the open files of the repository; false when one fails
+// (the status says which).
+func (s *state) gitSaveDocs() bool {
+	for _, d := range s.gitRepoDocs() {
+		if err := d.doc.Save(); err != nil {
+			s.gitNote(s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": err}), true)
+			return false
+		}
+		s.symSaved(d)
+		s.scriptSaved(d)
+	}
+	return true
 }
 
 // gitCommitCommand is the command: go to the message, or commit when there
@@ -662,9 +772,36 @@ func (s *state) gitFetch() {
 
 func (s *state) gitPull() {
 	mode, _ := gitrepo.ParsePullMode(s.gitSettings().Git.Pull)
+	s.gitPullWith(mode)
+}
+
+// gitPullMerge and gitPullRebase are the answers to a refused pull of
+// diverged branches: they pull with `git pull --no-rebase` or `--rebase`.
+func (s *state) gitPullMerge()  { s.gitPullWith(gitrepo.PullMerge) }
+func (s *state) gitPullRebase() { s.gitPullWith(gitrepo.PullRebase) }
+
+// gitPullWith pulls in the given mode. A merge or rebase that stops on
+// conflicts is reported as such; the panel then lists the conflicts.
+func (s *state) gitPullWith(mode gitrepo.PullMode) {
 	s.gitJob("pull", s.tr.T("git_ok_pull"), true, func(ctx context.Context, c *gitrepo.Client) (any, error) {
-		return noValue(c.Pull(ctx, mode))
+		err := c.Pull(ctx, mode)
+		if err != nil && mode != gitrepo.PullFFOnly && !gitrepo.IsKind(err, gitrepo.KindCanceled) {
+			if st, e := c.Status(ctx); e == nil && (st.Operation != "" || len(st.Conflicted) > 0) {
+				return nil, &gitrepo.Error{Op: "pull", Kind: gitrepo.KindOther, Code: -1,
+					Reason: "conflicts", Msg: strconv.Itoa(max(len(st.Conflicted), 1))}
+			}
+		}
+		return noValue(err)
 	}, func(any) { s.gitReloadOpen("") })
+}
+
+// gitReason is the Reason of a git error, "" for any other error.
+func gitReason(err error) string {
+	var ge *gitrepo.Error
+	if errors.As(err, &ge) {
+		return ge.Reason
+	}
+	return ""
 }
 
 func (s *state) gitPush() {

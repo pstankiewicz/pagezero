@@ -2879,12 +2879,22 @@ Changes` everything. Enter shows the diff of the file in a read-only tab, `O`
 opens the file and compares it with HEAD, Delete discards the change of a
 file after a confirmation (an untracked file is deleted; this cannot be
 undone). Type a message at the right and press `Commit`; `Amend` replaces the
-last commit (with an empty message it keeps the old one). The header shows the
-branch, the upstream and how far ahead or behind you are.
+last commit (with an empty message it keeps the old one). When nothing is
+staged but tracked files are changed, the button reads `Commit All`: it stages
+the changes of the tracked files (not the untracked ones) and commits them.
+Open files of the repository with unsaved changes are saved first, after one
+question (`Save and Commit` is the default; `Commit Without Saving` commits
+what is on disk). The header shows the branch, the upstream and how far ahead
+or behind you are.
 
 **Fetch, Pull, Push.** Pull is `git pull --ff-only` by default: it only moves
 the branch forward and refuses when the histories diverged. Set `[git] pull =
-"rebase"` or `"merge"` in `settings.toml` to join them. Push sends the
+"rebase"` or `"merge"` in `settings.toml` to join them. When a pull is refused
+for that reason, the Changes tab shows `Merge` and `Rebase` buttons (the
+failure toast has them too); they run `git pull --no-rebase` and `git pull
+--rebase` once. If that stops on conflicts, the status says how many files
+conflict, the Conflicts group lists them, and `Continue` or `Abort` finish
+the merge or rebase after you resolved the files and staged them. Push sends the
 current branch; a branch without an upstream is pushed to `origin` (or the
 only remote) and set to track it. A running network operation shows a
 `Cancel` button and stops by itself after two minutes.
@@ -2909,7 +2919,9 @@ the history only grows. A conflict leaves the cherry-pick or revert in
 progress (see below).
 
 **Commit with the keyboard.** Ctrl/Cmd+Enter in the commit message box
-commits.
+commits. `Git > Commit...` (Alt+Shift+C; Cmd+Alt+C on a Mac) goes to the
+message box, or commits when a message is typed; `Stage All Changes` is
+Alt+Shift+A (Cmd+Alt+A) and `Push` Alt+Shift+P (Cmd+Alt+P).
 
 **Hunks and lines.** A diff opened from the Changes tab is a normal tab with
 red and green marks in the gutter. With the caret in a hunk, `Git > Stage
@@ -4835,6 +4847,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Mod+Shift+M | Toggle Problems |
 | Ctrl+Shift+T (Cmd+U on a Mac) | Run 6502 Tests |
 | Ctrl+Shift+G | Toggle Git Panel |
+| Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
 | F8, Shift+F8 | Next, Previous Problem |
 | F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
 | Mod+N, Mod+O | New File, Open File |
@@ -4899,6 +4912,7 @@ from the table above:
 | Cmd+Alt+G | Ctrl+Shift+Y | Go to Address |
 | Cmd+Alt+J | Ctrl+Shift+J | Go to BASIC Line |
 | Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
+| Cmd+Alt+C, Cmd+Alt+A, Cmd+Alt+P | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
 | Cmd+U | Ctrl+Shift+T | Run 6502 Tests |
