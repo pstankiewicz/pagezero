@@ -243,6 +243,8 @@ var (
 		"pal8", "pal9", "pal10", "pal11", "pal12", "pal13", "pal14", "pal15"}
 )
 
+var slotKeys = [...]key.Name{"1", "2", "3", "4", "5", "6", "7", "8"}
+
 // slotCtls appends the colour slots; compact slots are one line high.
 func (e *Editor) slotCtls(cs []ctl) []ctl {
 	for i, t := range e.targets() {
@@ -250,7 +252,7 @@ func (e *Editor) slotCtls(cs []ctl) []ctl {
 			break
 		}
 		cs = append(cs, ctl{id: slotIDs[i], kind: cSlot, label: t.label, num: t.num, num2: noNum, on: e.target == i,
-			colour: e.slotGet(t), act: actSlot, arg: i})
+			colour: e.slotGet(t), act: actSlot, arg: i, keyN: slotKeys[i]})
 	}
 	return cs
 }
@@ -314,10 +316,10 @@ func (e *Editor) topBar(cs []ctl) []ctl {
 		tip(b("copy", cIcon, icons.Copy, "", actCopy, 0), tr.T("gfx_copy"), "C", key.ModShortcut),
 		tip(b("paste", cIcon, icons.ClipboardPaste, "", actPaste, 0), tr.T("gfx_paste"), "V", key.ModShortcut),
 		tip(b("clear", cIcon, icons.Eraser, "", actClear, 0), tr.T("gfx_clear"), "", 0),
-		tip(b("swap", cIcon, icons.ArrowLeftRight, "", actSwap, 0), tr.T("gfx_swap"), "", 0),
+		tip(b("swap", cIcon, icons.ArrowLeftRight, "", actSwap, 0), tr.T("gfx_swap"), "X", 0),
 		gap(),
-		tip(tog(b("gchar", cIcon, icons.Grid2x2, "", actGrid, 0), e.gridChar), tr.T("gfx_grid_char"), "", 0),
-		tip(tog(b("gpix", cIcon, icons.Grid3x3, "", actGrid, 1), e.gridPixel), tr.T("gfx_grid_pixel"), "", 0),
+		tip(tog(b("gchar", cIcon, icons.Grid2x2, "", actGrid, 0), e.gridChar), tr.T("gfx_grid_char"), "G", 0),
+		tip(tog(b("gpix", cIcon, icons.Grid3x3, "", actGrid, 1), e.gridPixel), tr.T("gfx_grid_pixel"), "G", key.ModShift),
 	)
 	if e.bitmapLike() || e.Kind == KindScreen {
 		cs = append(cs, tip(tog(b("graster", cIcon, icons.ScanLine, "", actGrid, 2), e.gridRaster), tr.T("gfx_grid_raster"), "", 0))
@@ -325,10 +327,11 @@ func (e *Editor) topBar(cs []ctl) []ctl {
 	fit := tog(b("zfit", cButton, icons.Maximize, tr.T("gfx_fit"), actFit, 0), e.zoom == 0)
 	fit.num = e.Zoom()
 	fit.tip = tr.T("gfx_fit_tip")
+	fit.keyN = "0"
 	cs = append(cs, gap(),
-		tip(b("zout", cIcon, icons.ZoomOut, "", actZoom, -1), tr.T("gfx_zoom_out"), "", 0),
+		tip(b("zout", cIcon, icons.ZoomOut, "", actZoom, -1), tr.T("gfx_zoom_out"), "-", 0),
 		fit,
-		tip(b("zin", cIcon, icons.ZoomIn, "", actZoom, 1), tr.T("gfx_zoom_in"), "", 0),
+		tip(b("zin", cIcon, icons.ZoomIn, "", actZoom, 1), tr.T("gfx_zoom_in"), "+", 0),
 		gap(),
 		tip(b("pal", cButton, icons.Palette, palettes[e.palIdx].name, actPalette, 0), tr.T("gfx_palette_tip"), "", 0),
 	)
@@ -382,11 +385,12 @@ func (e *Editor) toolPalette(cs []ctl) []ctl {
 		c := tog(b(toolIDs[t], cIcon, toolIcons[t].ic, "", actTool, int(t)), e.tool == t)
 		c.fill = toolIcons[t].fill
 		c.tip = toolName(e.tr, t)
+		c.keyN, c.keyM = toolKeys[t].name, toolKeys[t].mods()
 		cs = append(cs, c)
 	}
 	cs = append(cs, gap(),
-		tip(b("fliph", cIcon, icons.FlipHorizontal2, "", actFlip, 0), tr.T("gfx_flip_h"), "", 0),
-		tip(b("flipv", cIcon, icons.FlipVertical2, "", actFlip, 1), tr.T("gfx_flip_v"), "", 0),
+		tip(b("fliph", cIcon, icons.FlipHorizontal2, "", actFlip, 0), tr.T("gfx_flip_h"), "H", 0),
+		tip(b("flipv", cIcon, icons.FlipVertical2, "", actFlip, 1), tr.T("gfx_flip_v"), "V", 0),
 		tip(b("rot", cIcon, icons.RotateCw, "", actFlip, 2), tr.T("gfx_rotate"), "", 0),
 		gap(),
 		tip(b("shl", cIcon, icons.ArrowLeft, "", actShift, 0), tr.T("gfx_shift_left"), "", 0),

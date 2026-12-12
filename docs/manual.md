@@ -3744,6 +3744,19 @@ overlay, unlimited undo. Palettes: Pepto, Colodore and VICE.
   select), then Flip horizontally, Flip vertically and Rotate, then the four
   Shift arrows; a tile/map project adds the map tools (paint, rectangle,
   flood, select). Rest the pointer on a tool for its name and key.
+- **Keys of the canvas** work while the editor has the focus (click it) and
+  no text field is active; they take no Ctrl, Cmd or Alt, so the window's
+  shortcuts keep their meaning:
+  - Tools: `B` pencil, `L` line, `R` rectangle, `Shift+R` filled rectangle,
+    `O` ellipse, `Shift+O` filled ellipse, `F` fill, `S` or `M` select.
+  - `H` flip horizontally, `V` flip vertically, `X` swap the colours.
+  - `1` to `8` select the colour slot in the order of the Colours list.
+  - `G` the character grid, `Shift+G` the pixel grid.
+  - `+` (or `=`) zoom in, `-` zoom out, `0` fit.
+  - `[` and `]` the previous and next sprite or character (a text screen's
+    pen character too); the tile editor keeps `[ ] , .` for its map.
+  - With the Vim option (`gfxhjkl`) `h` and `l` move instead of flipping and
+    drawing lines. The keys do nothing in the middle of a stroke.
 - **The properties panel** at the right: **Colours** lists the colour slots
   of the asset (for example Background, Multicolour 1, Multicolour 2 and
   Sprite colour or Char colour), each with its swatch, its colour's name and
