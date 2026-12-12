@@ -177,7 +177,8 @@ func ParseStop(body []byte) (pc uint16, err error) {
 }
 
 // AutostartBody encodes the body of [CmdAutostart]: run after loading,
-// the index of the file inside a disk image (0 is the first), and the file
+// the number of the file inside a disk image (VICE counts from 1; 0 and 1
+// both mean the first file, checked against x64sc 3.10), and the file
 // name as VICE sees it on its own machine.
 func AutostartBody(path string, run bool, index uint16) ([]byte, error) {
 	if len(path) == 0 || len(path) > 255 {
