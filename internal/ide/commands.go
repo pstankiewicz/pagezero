@@ -196,6 +196,8 @@ const (
 	// The File menu.
 	CmdFileNew        Command = "file.new"
 	CmdFileNewProject Command = "file.newProject"
+	// CmdFileNewDisk makes an empty formatted disk image in the project.
+	CmdFileNewDisk    Command = "file.newDisk"
 	CmdFileOpen       Command = "file.open"
 	CmdFileOpenFolder Command = "file.openFolder"
 	// CmdFilePrgToProject turns a .prg file into an editable project.
@@ -369,7 +371,7 @@ const (
 // AllCommands lists every command in the order the palette shows them when
 // nothing is typed.
 var AllCommands = []Command{
-	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFilePrgToProject, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
+	CmdFileNew, CmdFileNewProject, CmdFileNewDisk, CmdFileOpen, CmdFileOpenFolder, CmdFilePrgToProject, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,

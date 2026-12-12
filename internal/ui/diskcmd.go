@@ -19,6 +19,9 @@ type diskState struct {
 	// drawn in, for the menus opened from it.
 	origin image.Point
 	rel    relUI // the record editor (disk_rel_ui.go)
+	// runDir is the folder the PRG of the last Run in the Disk tab was
+	// extracted to; the next run removes it.
+	runDir string
 }
 
 func isDiskPath(p string) bool {
@@ -452,6 +455,10 @@ func (s *state) diskMenu(t *diskTab, i int, at image.Point) {
 	w := t.writable()
 	wi := t.imgWritable()
 	items := []menuItem{}
+	items = append(items,
+		menuItem{label: s.tr.T("disk_btn_run"), disabled: e.Type != disk.PRG || !e.Closed, act: func() { s.diskRunEntry(t) }},
+		menuItem{label: s.tr.T("disk_btn_run_disk"), act: func() { s.diskRunDisk(t) }},
+		menuItem{sep: true})
 	if e.Type == disk.CBM {
 		items = append(items, menuItem{label: s.tr.T("disk_btn_open"), act: func() { s.diskEnter(t, i) }}, menuItem{sep: true})
 	}
