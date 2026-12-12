@@ -470,6 +470,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Reduce motion "like the system" now follows the Linux setting too: GNOME's
+  `enable-animations` (asked once, in the background, never delaying the
+  start) or `gtk-enable-animations` in GTK's `settings.ini`.
+- SID panel: text that does not fit its cell or the panel ends in an
+  ellipsis instead of being cut off.
 - Game tests: `Build > Record Game Test` on a project that had not been built
   did nothing visible; it now builds the project first, as Run does, and
   starts recording when the build succeeded (a failed build, a project that
