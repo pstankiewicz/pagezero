@@ -1,0 +1,161 @@
+package ide
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func renameProject(t *testing.T) (string, *SymbolIndex) {
+	return symProject(t, map[string]string{
+		"main.asm":     "start\tjsr util ; util in a comment\r\n\tlda #'u'\r\n\tjsr utility\r\n\tjsr util\r\nmsg\t.text \"util\"\r\n\t.include \"lib/util.asm\"\r\n",
+		"lib/util.asm": "util\trts\n",
+	})
+}
+
+func allSrcs(x *SymbolIndex, rel string) []RefSource {
+	var out []RefSource
+	for _, f := range x.Component(rel) {
+		out = append(out, RefSource{Rel: f})
+	}
+	return out
+}
+
+func TestPlanRenameMultiFileSkipsCommentsAndStrings(t *testing.T) {
+	root, x := renameProject(t)
+	p, err := PlanRename(x, allSrcs(x, "main.asm"), "main.asm", "asm", "util", "helper")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Refs) != 3 || len(p.Files) != 2 {
+		t.Fatalf("refs %+v files %v", p.Refs, p.Files)
+	}
+	for _, f := range p.Files {
+		if _, err := p.RewriteFile(root, f); err != nil {
+			t.Fatal(f, err)
+		}
+	}
+	a, _ := os.ReadFile(filepath.Join(root, "main.asm"))
+	want := "start\tjsr helper ; util in a comment\r\n\tlda #'u'\r\n\tjsr utility\r\n\tjsr helper\r\nmsg\t.text \"util\"\r\n\t.include \"lib/util.asm\"\r\n"
+	if string(a) != want {
+		t.Errorf("CRLF file:\n%q\nwant\n%q", a, want)
+	}
+	b, _ := os.ReadFile(filepath.Join(root, "lib/util.asm"))
+	if string(b) != "helper\trts\n" {
+		t.Errorf("lib: %q", b)
+	}
+}
+
+func TestPlanRenameUnsavedBufferStandsInForFile(t *testing.T) {
+	_, x := renameProject(t)
+	srcs := []RefSource{{Rel: "main.asm", Data: []byte("start jsr util\n jsr util\n")}, {Rel: "lib/util.asm"}}
+	p, err := PlanRename(x, srcs, "main.asm", "asm", "util", "go_on")
+	if err != nil || len(p.Refs) != 3 {
+		t.Fatalf("%v %+v", err, p)
+	}
+	spans, ok := p.Spans("main.asm", srcs[0].Data)
+	if !ok || len(spans) != 2 {
+		t.Fatalf("spans %v %v", spans, ok)
+	}
+	if _, ok := p.Spans("main.asm", []byte("start jsr other\n jsr util\n")); ok {
+		t.Error("a changed text must not match")
+	}
+}
+
+func TestPlanRenameRefusals(t *testing.T) {
+	_, x := symProject(t, map[string]string{
+		"main.asm": "start\tjsr util\n.loop\tjmp .loop\n_tmp\trts\nutil\trts\nother\trts\ndup\trts\n\t.proc inner\ndeep\trts\n\t.endproc\nblk {\nbraced\trts\n}\n\tjsr util.field\n\tjsr deep\n",
+		"b.asm":    "dup\trts\n",
+		"c.c":      "int g_count;\nint f(void) { return 1; }\n",
+	})
+	srcs := allSrcs(x, "main.asm")
+	cases := []struct {
+		old, new string
+		want     error
+	}{
+		{".loop", "again", ErrRenameLocal},
+		{"_tmp", "tmp", ErrRenameLocal},
+		{"nothere", "x1", ErrRenameUnknown},
+		{"deep", "deeper", ErrRenameScope},
+		{"braced", "b2", ErrRenameScope},
+		{"other", "start", ErrRenameExists},
+		{"other", "jsr", ErrRenameBadName},
+		{"other", "lda", ErrRenameBadName},
+		{"other", "9x", ErrRenameBadName},
+		{"other", "a b", ErrRenameBadName},
+		{"other", "other", ErrRenameSame},
+		{"util", "newutil", ErrRenameQualified},
+		{"start", "other", ErrRenameExists},
+	}
+	for _, c := range cases {
+		if _, err := PlanRename(x, srcs, "main.asm", "asm", c.old, c.new); !errors.Is(err, c.want) {
+			t.Errorf("%s -> %s: %v, want %v", c.old, c.new, err, c.want)
+		}
+	}
+	if _, err := PlanRename(x, srcs, "main.asm", "basic", "x", "y"); !errors.Is(err, ErrRenameLang) {
+		t.Errorf("basic: %v", err)
+	}
+	if _, err := PlanRename(x, allSrcs(x, "c.c"), "c.c", "c", "g_count", "total"); !errors.Is(err, ErrRenameScope) {
+		t.Errorf("C variable: %v", err)
+	}
+	if _, err := PlanRename(x, allSrcs(x, "c.c"), "c.c", "c", "f", "int"); !errors.Is(err, ErrRenameBadName) {
+		t.Errorf("C keyword: %v", err)
+	}
+	// Defined in two files of one program: the scope is unclear.
+	_, x2 := symProject(t, map[string]string{"a.asm": "dup rts\n\t.include \"b.asm\"\n", "b.asm": "dup rts\n"})
+	if _, err := PlanRename(x2, allSrcs(x2, "a.asm"), "a.asm", "asm", "dup", "uno"); !errors.Is(err, ErrRenameAmbiguous) {
+		t.Errorf("duplicate: %v", err)
+	}
+}
+
+func TestPlanRenameC(t *testing.T) {
+	root, x := symProject(t, map[string]string{
+		"game.h": "int helper(int a);\n",
+		"game.c": "#include \"game.h\"\n#include <helper.h>\n// helper\nint helper(int a) { return a; }\nint main(void) { return helper(\"helper\"[0]); }\n",
+	})
+	p, err := PlanRename(x, allSrcs(x, "game.c"), "game.c", "c", "helper", "assist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Refs) != 3 || len(p.Files) != 2 {
+		t.Fatalf("refs %+v", p.Refs)
+	}
+	for _, f := range p.Files {
+		if _, err := p.RewriteFile(root, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, _ := os.ReadFile(filepath.Join(root, "game.c"))
+	if strings.Count(string(c), "assist") != 2 || !strings.Contains(string(c), "<helper.h>") {
+		t.Errorf("game.c: %q", c)
+	}
+}
+
+func TestRewriteFileRefusesChangedFile(t *testing.T) {
+	root, x := renameProject(t)
+	p, err := PlanRename(x, allSrcs(x, "main.asm"), "main.asm", "asm", "util", "helper")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "lib/util.asm"), []byte("changed\trts\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.RewriteFile(root, "lib/util.asm"); err == nil {
+		t.Error("a file that changed since the search was rewritten")
+	}
+	if _, err := p.RewriteFile(root, "../x.asm"); err == nil {
+		t.Error("a path outside the project was accepted")
+	}
+}
+
+func TestAsmScopeDepth(t *testing.T) {
+	src := []byte("a rts\n.proc p\nb rts\n.endproc\nc rts ; {\nm .macro x {\nd rts\n}\ne rts\n.block\nf rts\n.bend\ng rts\n")
+	want := map[int]int{0: 0, 2: 1, 4: 0, 6: 1, 8: 0, 10: 1, 12: 0}
+	for line, d := range want {
+		if got := asmScopeDepthAt(src, line); got != d {
+			t.Errorf("line %d: depth %d, want %d", line, got, d)
+		}
+	}
+}

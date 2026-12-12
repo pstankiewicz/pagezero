@@ -1,0 +1,87 @@
+package ui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func renameUI(t *testing.T) *harness {
+	h := memProject(t, "en", map[string]string{
+		"main.asm":     "\t* = $0801\nstart\tjsr util ; util here\r\n\tjsr shared\n\t.text \"util\"\n\t.include \"lib/util.asm\"\n",
+		"lib/util.asm": "util\tjsr shared\r\n\trts\r\nshared\trts\r\n",
+	}, "main.asm")
+	h.waitSymbols()
+	return h
+}
+
+// rename runs the whole flow for the name at the caret.
+func (h *harness) rename(newName string) {
+	h.t.Helper()
+	h.s.askRename()
+	h.waitFor("the new-name strip", func() bool { return h.s.gfx.ask != nil || !strings.Contains(h.s.status, "Looking") })
+	if h.s.gfx.ask == nil {
+		h.t.Fatalf("no strip, status %q", h.s.status)
+	}
+	if got := h.s.gfx.ask.ed.Text(); got == "" {
+		h.t.Error("the strip is not filled with the old name")
+	}
+	submit := h.s.gfx.ask.submit
+	h.s.closeAsk()
+	submit(newName)
+	h.waitFor("the confirmation", func() bool { return h.s.modal != nil || h.s.status != "" && !strings.Contains(h.s.status, "Looking") })
+}
+
+func TestRenameSymbolAcrossFilesAndUndo(t *testing.T) {
+	h := renameUI(t)
+	root := h.s.ws.Project.Root
+	h.at("util")
+	h.rename("helper")
+	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "2 use(s) in 2 file(s)") {
+		t.Fatalf("modal %+v status %q", h.s.modal, h.s.status)
+	}
+	h.s.modal.btns[0].act()
+	h.frame()
+	text := string(h.s.doc.Buf.Bytes())
+	if !strings.Contains(text, "jsr helper ; util here") || !strings.Contains(text, "\"util\"") {
+		t.Errorf("open buffer: %q", text)
+	}
+	b, _ := os.ReadFile(filepath.Join(root, "lib/util.asm"))
+	if string(b) != "helper\tjsr shared\r\n\trts\r\nshared\trts\r\n" {
+		t.Errorf("closed file: %q", b)
+	}
+	if !strings.Contains(h.s.status, "Renamed util to helper: 2 use(s) in 2 file(s)") {
+		t.Errorf("status %q", h.s.status)
+	}
+	// One undo step brings the buffer back.
+	before := h.s.doc.Buf.UndoLen()
+	h.s.doc.Buf.Undo()
+	if h.s.doc.Buf.UndoLen() != before-1 || !strings.Contains(string(h.s.doc.Buf.Bytes()), "jsr util ; util here") {
+		t.Errorf("undo: %q", h.s.doc.Buf.Bytes())
+	}
+}
+
+func TestRenameSymbolRefusals(t *testing.T) {
+	h := renameUI(t)
+	h.at("shared")
+	h.s.askRename()
+	h.waitFor("the name strip", func() bool { return h.s.gfx.ask != nil })
+	submit := h.s.gfx.ask.submit
+	h.s.closeAsk()
+	submit("start")
+	h.waitFor("the refusal", func() bool { return strings.Contains(h.s.status, "already used") })
+	if h.s.modal != nil {
+		t.Error("a refused rename opened the confirmation")
+	}
+}
+
+func TestRenameInExplorerKeepsFileRename(t *testing.T) {
+	h := renameUI(t)
+	h.at("util")
+	h.s.exp.hasFocus = true
+	h.s.askRename()
+	if h.s.renJob != nil || h.s.gfx.ask != nil {
+		t.Error("F2 in the tree started a symbol rename")
+	}
+}

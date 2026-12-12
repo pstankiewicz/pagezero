@@ -366,22 +366,48 @@ func asmRowDepth(row []byte, inBlock *bool) int {
 }
 
 // hasQualifiedUse says data uses name as the start of a dotted name
-// ("name.field"), which a rename of name would leave behind.
+// ("name.field") in code (not in a comment or string), which a rename of name
+// would leave behind.
 func hasQualifiedUse(data []byte, name string) bool {
-	nb := []byte(name)
-	for off := 0; ; {
-		i := bytes.Index(data[off:], nb)
-		if i < 0 {
-			return false
+	if !bytes.Contains(data, []byte(name+".")) {
+		return false
+	}
+	prefix := name + "."
+	for start := 0; start <= len(data); {
+		end := start
+		for end < len(data) && data[end] != '\n' {
+			end++
 		}
-		a := off + i
-		b := a + len(nb)
-		off = b
-		if a > 0 && isRefChar(data[a-1], symidx.LangAsm) {
-			continue
-		}
-		if b+1 < len(data) && data[b] == '.' && isRefChar(data[b+1], symidx.LangAsm) && data[b+1] != '.' {
-			return true
+		row := data[start:end]
+		start = end + 1
+		var quote byte
+		for i := 0; i < len(row); i++ {
+			c := row[i]
+			switch {
+			case quote != 0:
+				if c == quote {
+					quote = 0
+				}
+				continue
+			case c == '"' || c == '\'':
+				quote = c
+				continue
+			case c == ';':
+				i = len(row)
+				continue
+			}
+			if !isRefChar(c, symidx.LangAsm) || i > 0 && isRefChar(row[i-1], symidx.LangAsm) {
+				continue
+			}
+			j := i
+			for j < len(row) && isRefChar(row[j], symidx.LangAsm) {
+				j++
+			}
+			if w := string(row[i:j]); len(w) > len(prefix) && strings.HasPrefix(w, prefix) {
+				return true
+			}
+			i = j - 1
 		}
 	}
+	return false
 }

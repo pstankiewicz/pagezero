@@ -2428,6 +2428,24 @@ The one exception is the menu bar on a Mac, which is the system's.
   - **Find References** (Shift+F12) searches the file and every file connected
     to it by includes, comments and strings left out, with the text of unsaved
     buffers; it stops at 2000 uses.
+  - **Rename Symbol** (F2 in the editor; Shift+F6 in the JetBrains keymap; also
+    in the editor's context menu, the Edit menu and the command palette) renames
+    a label, constant, macro or function in all the files of the program, in
+    assembly and C files. F2 in the file tree still renames the file. It uses
+    the same search as Find References, so comments and strings stay as they are
+    (and so does a C `#include <name.h>`). Put the caret on the name, press F2,
+    and edit the name in the strip below the editor. PageZero checks the new name
+    (letters, digits and underscores; not a mnemonic, register or keyword) and
+    refuses a name that is already used in the program. It then says how many uses
+    in how many files change and asks to confirm. Files open in the editor change
+    as one undo step each and stay unsaved; the other files are written to disk
+    (they cannot be undone, so use Git). A file that changed since the search is
+    skipped and counted in the message. Names whose scope the index cannot tell
+    are refused with a reason, and you can use Replace in Files for them: local
+    labels (`.local`, `@local`, `_local`, dotted names), labels defined inside
+    braces, `.proc`, `.scope`, `.block` or a macro, a name defined more than once,
+    a name used in dotted form (`name.field`), and C variables. Other languages
+    are not supported.
   - **Go to Address** (Ctrl+Shift+Y; Cmd+Alt+G on a Mac; Ctrl+Shift+G in the JetBrains keymap,
     since the VS Code keymap has the Git panel there) asks for an address in
     any notation the memory documentation reads (`$c000`, `49152`, `0xC000`, `%1100000000000000`,
@@ -4887,6 +4905,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Ctrl+G | Go to Line |
 | Ctrl+Shift+Y, Ctrl+Shift+J | Go to Address, Go to BASIC Line |
 | F12, Shift+F12 | Go to Definition, Find References |
+| F2 | Rename Symbol (in the editor; F2 in the tree renames the file) |
 | Mod+\, Mod+Shift+\ | Split Right, Split Down |
 | Mod+1 to Mod+4 | Focus Group 1 to 4 |
 | F1 | Help on the word at the caret |
