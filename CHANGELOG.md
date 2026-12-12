@@ -12,6 +12,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The debug dock has a splitter: drag it to change the dock's height, double-click
+  for the default, or focus it and use Up and Down. The panels use the rows they
+  get. The height is remembered with the session.
+- The registers column of the dock collapses to a strip and comes back with a
+  click; the choice is remembered.
+- The mouse wheel scrolls the Settings dialog.
+
 - SID player and HVSC browser: `Add to project` copies the tune into `music/`,
   lists it and inserts the include and the player code at the caret in one
   step.
@@ -41,6 +48,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Apply Changes is a button of the debug toolbar.
 
 ### Changed
+
+- Settings no longer lists the external programs a second time: one row opens
+  the Tools window (only cl65, which the Tools window lacks, keeps its row).
 
 - View > Appearance groups the theme, the language and the C64-style fonts.
 - New projects go into `PageZero Projects` in the home folder by default

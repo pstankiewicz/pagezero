@@ -597,12 +597,15 @@ The dialog lists the language, the colour theme (a click goes to the next
 one, see 6.2), Reduce motion (a click goes from "like the system" to "yes"
 to "no", see 6.2), the VICE video standard (PAL or NTSC), "warp
 at start", "Help on run errors" (whether the help panel opens when a program
-stops with a run time error, on by default) and the program paths: VICE (`x64sc`, `xvic` for the VIC-20, `xplus4` for the Plus/4 and `x128` for the C128), Java, `KickAss.jar`, ACME,
-64tass, ca65, ld65, cl65, cc65, DASM, oscar64, llvm-mos, prog8c, exomizer,
-sidreloc, clangd and git. Click a row to select it. For a program, type the
-path in the field and press Enter or Save, or press **Detect**: PageZero looks
-for the program the way a build does (in PATH and in the usual install
-folders) and, if it finds it, saves the path and says which. A row of
+stops with a run time error, on by default) and a **Tools and emulators** row. That row (click it or press Enter) closes
+the dialog and opens the Tools window (`Tools > Tools and Emulators…`), where
+every external program is found, checked, installed or located; the dialog no
+longer lists them twice. The one program the Tools window has no row for,
+cl65, keeps its row here: select it, type the path in the field and press
+Enter or Save, or press **Detect**: PageZero looks for the program the way a
+build does (in PATH and in the usual install folders) and, if it finds it,
+saves the path and says which. The mouse wheel scrolls the rows when there are
+more than fit. A row of
 language, video, warp or help changes with a click. Every change writes one line of
 the user settings file and leaves the rest of the file (comments too) as it
 was. A project never gets any of this.
@@ -3344,7 +3347,15 @@ Changed colour on a tint of it; a changed flag has a ring. Click a register to
 edit it, a flag to flip it (the drive's registers are read only). In a wide
 dock the cards stand side by side; in a dock narrower than about 90 columns
 the registers column gives way and the CPU group's Registers panel shows the
-cards.
+cards. The chevron at the right end of the header collapses the column to a
+thin strip (a click on the strip brings it back); PageZero remembers the
+choice with the session.
+
+**The height of the dock.** Drag the thin bar between the editors and the dock
+to trade editor lines for dock rows; double-click it for the default height.
+Focus the bar with Tab and use Up and Down (Shift for four
+rows at a time). The dock keeps at least six rows and at most 60 % of the
+window column. The height is remembered with the session.
 
 **Watch expressions.** The Watch tab keeps a list saved with the project. Click
 `Add expression` (the panel's action) and type an expression, optionally followed by a comma and

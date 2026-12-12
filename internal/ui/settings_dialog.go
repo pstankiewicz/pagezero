@@ -372,14 +372,17 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	boxH := pad + s.textH(gtx, titleSp) + gap + rows*rowH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
-	// The wheel scrolls the rows.
+	// The wheel scrolls the rows, over the box and over a row.
+	wheel := func(pe pointer.Event) {
+		step := int(pe.Scroll.Y) / max(rowH, 1)
+		if step == 0 && pe.Scroll.Y != 0 {
+			step = int(sign(pe.Scroll.Y))
+		}
+		st.top = min(max(st.top+step, 0), max(len(st.rows)-setVisible, 0))
+	}
 	for _, pe := range areaS(gtx, &st.box, box, pointer.Press|pointer.Scroll, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title"))) {
-		if pe.Kind == pointer.Scroll && pe.Scroll.Y != 0 {
-			step := int(pe.Scroll.Y) / max(rowH, 1)
-			if step == 0 {
-				step = int(sign(pe.Scroll.Y))
-			}
-			st.top = min(max(st.top+step, 0), max(len(st.rows)-setVisible, 0))
+		if pe.Kind == pointer.Scroll {
+			wheel(pe)
 		}
 	}
 	kit.Card(gtx.Ops, gtx, box)
@@ -415,8 +418,11 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			}
 			right = dr.Min.X - gap
 		}
-		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press, pointer.CursorPointer,
+		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press|pointer.Scroll, pointer.CursorPointer,
 			sem{role: roleButton, label: s.settingsLabel(r), desc: s.settingsValue(r), selected: i == st.sel}) {
+			if pe.Kind == pointer.Scroll {
+				wheel(pe)
+			}
 			if pe.Kind == pointer.Press {
 				s.settingsSelect(i)
 				if r.kind != setTool {

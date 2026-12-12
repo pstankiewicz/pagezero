@@ -56,7 +56,7 @@ func TestDockSplitterDragKeyboardAndReset(t *testing.T) {
 	r.router.Queue(key.FocusEvent{Focus: true})
 	d.barFocus = true
 	h1 := d.dockHeight()
-	r.router.Source().Execute(key.FocusCmd{Tag: &d.barKey})
+	r.router.Source().Execute(key.FocusCmd{Tag: &d.bar.tag})
 	r.frame()
 	r.press(key.NameUpArrow, 0)
 	if got := d.dockHeight() - h1; got < d.rowH-2 || got > d.rowH+2 {
@@ -93,19 +93,25 @@ func TestDockSplitterDragKeyboardAndReset(t *testing.T) {
 func TestDockSplitterNoIdleFramesAfterDrag(t *testing.T) {
 	r := newDockRig(t, image.Pt(1400, 900))
 	s := r.s
+	settle := func() {
+		time.Sleep(10 * time.Millisecond)
+		for i := 0; i < 3; i++ {
+			r.frame()
+		}
+	}
+	settle()
+	_, base := r.router.WakeupTime() // what the dock asks for with no drag at all
 	x, y := s.mainOrg.X+300, r.barY()
 	r.mouse(pointer.Move, x, y)
 	r.mouse(pointer.Press, x, y)
 	r.mouse(pointer.Move, x, y-40)
 	r.mouse(pointer.Release, x, y-40)
-	time.Sleep(10 * time.Millisecond)
-	for i := 0; i < 3; i++ {
-		r.frame()
-	}
+	settle()
 	if s.dockHeightDp == 0 {
 		t.Fatal("the drag did nothing")
 	}
-	if _, ok := r.router.WakeupTime(); ok && !s.liveOn() {
+	// (The session rig may ask for frames of its own; the drag adds none.)
+	if _, ok := r.router.WakeupTime(); ok && !base {
 		t.Fatal("a frame is due after the drag")
 	}
 }

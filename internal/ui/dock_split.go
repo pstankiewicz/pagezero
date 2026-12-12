@@ -78,12 +78,12 @@ func (s *state) layoutDockBar(gtx layout.Context) layout.Dimensions {
 		}
 	}
 
-	// The keyboard.
-	event.Op(gtx.Ops, &d.barKey)
+	// The keyboard: the same tag as the pointer area, which is the only
+	// handler of the bar.
 	fs := []event.Filter{
-		key.FocusFilter{Target: &d.barKey},
-		key.Filter{Focus: &d.barKey, Name: key.NameUpArrow, Optional: key.ModShift},
-		key.Filter{Focus: &d.barKey, Name: key.NameDownArrow, Optional: key.ModShift},
+		key.FocusFilter{Target: &d.bar.tag},
+		key.Filter{Focus: &d.bar.tag, Name: key.NameUpArrow, Optional: key.ModShift},
+		key.Filter{Focus: &d.bar.tag, Name: key.NameDownArrow, Optional: key.ModShift},
 	}
 	for {
 		ev, ok := gtx.Event(fs...)
