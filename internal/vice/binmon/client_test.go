@@ -447,3 +447,14 @@ func TestCheckAddr(t *testing.T) {
 		t.Errorf("Dial to a remote address: %v", err)
 	}
 }
+
+// A consumer that sees Events end must already find the reason in Err.
+func TestErrIsSetWhenEventsClose(t *testing.T) {
+	addr := fakeServer(t, func(conn net.Conn) {})
+	c := dial(t, addr)
+	for range c.Events() {
+	}
+	if err := c.Err(); !errors.Is(err, ErrClosed) {
+		t.Fatalf("got %v", err)
+	}
+}

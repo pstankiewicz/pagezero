@@ -56,8 +56,10 @@ func NewClient(conn net.Conn) *Client {
 }
 
 func (c *Client) readLoop() {
-	defer close(c.done)
+	// done closes before events: a consumer that sees Events end must find
+	// Err already set.
 	defer close(c.events)
+	defer close(c.done)
 	for {
 		m, err := ReadMessage(c.conn)
 		if err != nil {
