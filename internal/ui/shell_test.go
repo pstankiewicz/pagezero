@@ -490,7 +490,8 @@ func TestPaletteFindsAndRunsCommands(t *testing.T) {
 	if len(s.pal.items) == 0 {
 		t.Fatal("no commands listed")
 	}
-	h.typeText("splt rt")
+	s.pal.ed.SetText(">splt rt")
+	s.refilter()
 	found := false
 	for _, it := range s.pal.items {
 		if it.cmd == ide.CmdViewSplitRight {
@@ -508,7 +509,7 @@ func TestPaletteFindsAndRunsCommands(t *testing.T) {
 		t.Fatalf("palette open %v, groups %d", s.pal.open, s.groupCount())
 	}
 	// Shortcuts show next to the command.
-	s.openPalette(false)
+	s.openPalette(palCommands)
 	h.frame()
 	h.frame()
 	for _, it := range s.pal.items {
@@ -528,7 +529,7 @@ func TestQuickOpenIndexesInBackground(t *testing.T) {
 	h.waitTree()
 	s := h.s
 	h.press("P", key.ModShortcut)
-	if !s.pal.open || !s.pal.files {
+	if !s.pal.open || s.pal.mode != palFiles {
 		t.Fatal("quick open not open")
 	}
 	h.waitFor("index", func() bool {

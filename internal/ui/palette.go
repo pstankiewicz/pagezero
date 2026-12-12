@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"image"
 	"pagezero/internal/ui/kit"
 	"path/filepath"
@@ -19,10 +20,11 @@ import (
 	"pagezero/internal/ide"
 )
 
-// The command palette (Ctrl+Shift+P) lists every command with its shortcut
-// and filters it as you type; quick open (Ctrl+P) does the same for the
-// files of the project. Matching is a subsequence match (see ide.Fuzzy),
-// linear in the text, so a long query costs nothing.
+// The palette is one box with modes picked by the first character (see
+// palMode): files (Ctrl+P), ">" commands (Ctrl+Shift+P) with their shortcuts,
+// "@" symbols (Ctrl+T), ":" a line and "$" an address. It filters as you
+// type. Matching is a subsequence match (see ide.Fuzzy), linear in the text,
+// so a long query costs nothing.
 
 const (
 	palRows   = 12
@@ -40,11 +42,13 @@ type palItem struct {
 	col      int
 	file     string // a project-relative file the reference or symbol is in; "" for the shown file
 	abs      string // a file outside the project to open (a user script)
+	reason   string // why a disabled row cannot run
+	arg      string // the address of a go-to-address row
 }
 
 type palette struct {
 	open   bool
-	files  bool // quick open
+	mode   palMode
 	ed     widget.Editor
 	items  []palItem
 	sel    int
@@ -56,13 +60,15 @@ type palette struct {
 	idx    *ide.FileIndex
 	titles []string      // translated titles of the commands in cmds
 	cmds   []ide.Command // AllCommands and the commands of scripts
-	query  string
-	line   int // the 1-based line typed after the file name ("main.asm:40"), 0 for none
+	query  string        // the whole text
+	body   string        // the text after the prefix
+	note   string        // shown instead of "no results", for the line and address modes
+	line   int           // the 1-based line typed after the file name ("main.asm:40"), 0 for none
+	// cmdsReady says titles and cmds match the language of the interface.
+	cmdsReady bool
 
-	// The list of references (find references): the rows, and the title shown
-	// in the input while it is empty.
-	refMode  bool
-	syms     bool // go to symbol (Ctrl+T)
+	// The list of references (find references, mode palRefs): the rows, and
+	// the title shown in the input while it is empty.
 	refs     []palItem
 	refTitle string
 }
@@ -71,11 +77,11 @@ type palette struct {
 func (s *state) openRefs(title string, items []palItem) {
 	p := &s.pal
 	s.closeMenus()
-	p.open, p.files, p.focus = true, false, true
-	p.syms = false
-	p.refMode, p.refs, p.refTitle = true, items, title
+	p.open, p.focus = true, true
+	p.mode = palRefs
+	p.refs, p.refTitle = items, title
 	p.ed.SetText("")
-	p.query, p.sel, p.top = "", 0, 0
+	p.query, p.body, p.sel, p.top = "", "", 0, 0
 	s.refilter()
 }
 
@@ -98,34 +104,6 @@ func (p *palette) init() {
 	for i := range p.hits {
 		p.hits[i] = new(hit)
 	}
-}
-
-// openPalette opens the command palette, or quick open when files is set.
-func (s *state) openPalette(files bool) {
-	p := &s.pal
-	if p.open && p.files == files {
-		s.closePalette()
-		return
-	}
-	s.closeMenus()
-	p.open, p.files, p.focus = true, files, true
-	p.refMode, p.syms = false, false
-	p.ed.SetText("")
-	p.query, p.sel, p.top = "", 0, 0
-	if files {
-		s.ensureIndex()
-	} else {
-		p.titles, p.cmds = p.titles[:0], p.cmds[:0]
-		for _, c := range ide.AllCommands {
-			p.titles = append(p.titles, s.cmdTitle(c))
-			p.cmds = append(p.cmds, c)
-		}
-		for _, c := range s.scr.order {
-			p.titles = append(p.titles, s.cmdTitle(c))
-			p.cmds = append(p.cmds, c)
-		}
-	}
-	s.refilter()
 }
 
 func (s *state) closePalette() {
@@ -159,30 +137,28 @@ func (s *state) refilter() {
 	p := &s.pal
 	p.query = p.ed.Text()
 	p.items = p.items[:0]
-	if p.syms {
-		s.refilterSymbols()
-	} else if p.refMode {
+	p.note = ""
+	if p.mode != palRefs {
+		p.mode, p.body = palModeOf(p.query)
+	}
+	switch p.mode {
+	case palRefs:
 		q := strings.ToLower(p.query)
 		for _, r := range p.refs {
 			if q == "" || strings.Contains(strings.ToLower(r.title), q) {
 				p.items = append(p.items, r)
 			}
 		}
-	} else if p.files {
-		if p.idx == nil {
-			return
-		}
-		files, _, _ := p.idx.Files()
-		var name string
-		name, p.line = splitLine(p.query)
-		for _, r := range ide.RankFuzzy(name, files, palMax) {
-			p.items = append(p.items, palItem{title: files[r.Index], enabled: true})
-		}
-	} else {
-		for _, r := range ide.RankFuzzy(p.query, p.titles, palMax) {
-			c := p.cmds[r.Index]
-			p.items = append(p.items, palItem{cmd: c, title: p.titles[r.Index], shortcut: s.shortcut(c), enabled: s.cmdEnabled(c)})
-		}
+	case palSymbols:
+		s.refilterSymbols()
+	case palCommands:
+		s.refilterCommands()
+	case palLine:
+		s.refilterLine()
+	case palAddr:
+		s.refilterAddr()
+	default:
+		s.refilterFiles()
 	}
 	p.sel = min(p.sel, max(len(p.items)-1, 0))
 	p.top = min(p.top, p.sel)
@@ -195,9 +171,13 @@ func (s *state) paletteRun(i int) {
 	}
 	it := p.items[i]
 	if !it.enabled {
+		if it.reason != "" {
+			s.status = it.title + ": " + it.reason
+		}
 		return
 	}
-	if p.refMode {
+	switch p.mode {
+	case palRefs:
 		p.open = false
 		s.refocus()
 		if it.abs != "" {
@@ -207,29 +187,35 @@ func (s *state) paletteRun(i int) {
 		} else if t := s.fgroup().cur(); t != nil && t.od != nil {
 			gotoPos(t.ed, it.line, it.col)
 		}
-		return
-	}
-	if p.syms {
+	case palSymbols:
 		p.open = false
 		s.refocus()
 		s.openFileLine(it.file, it.line+1, it.col)
-		return
-	}
-	files := p.files
-	root := ""
-	if p.idx != nil {
-		root = p.idx.Root
-	}
-	p.open = false
-	if files {
+	case palLine:
+		p.open = false
+		s.refocus()
+		s.gotoLine(it.line)
+	case palAddr:
+		p.open = false
+		s.refocus()
+		s.gotoAddress(it.arg)
+	case palCommands:
+		p.open = false
+		s.refocus()
+		s.palRemember("c:" + string(it.cmd))
+		s.runCommand(it.cmd)
+	default:
+		root := ""
+		if p.idx != nil {
+			root = p.idx.Root
+		}
+		p.open = false
 		line := p.line
+		s.palRemember("f:" + it.title)
 		if s.openPath(filepath.Join(root, filepath.FromSlash(it.title))) && line > 0 {
 			s.gotoLine(line)
 		}
-		return
 	}
-	s.refocus()
-	s.runCommand(it.cmd)
 }
 
 func (s *state) layoutPalette(gtx layout.Context) {
@@ -257,9 +243,7 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	}
 	// The palette key closes it.
 	fs = append(fs, key.Filter{Focus: &p.ed, Name: "P", Required: key.ModShortcut, Optional: key.ModShift})
-	if p.syms {
-		fs = append(fs, key.Filter{Focus: &p.ed, Name: "T", Required: key.ModShortcut})
-	}
+	fs = append(fs, key.Filter{Focus: &p.ed, Name: "T", Required: key.ModShortcut})
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -270,8 +254,20 @@ func (s *state) layoutPalette(gtx layout.Context) {
 			continue
 		}
 		switch ke.Name {
-		case key.NameEscape, "P", "T":
+		case key.NameEscape:
 			s.closePalette()
+			return
+		case "P":
+			// The same key again closes the mode it opened, another one
+			// switches to its mode.
+			if ke.Modifiers&key.ModShift != 0 {
+				s.openPalette(palCommands)
+			} else {
+				s.openPalette(palFiles)
+			}
+			return
+		case "T":
+			s.openPalette(palSymbols)
 			return
 		case key.NameUpArrow:
 			p.sel = max(p.sel-1, 0)
@@ -297,12 +293,12 @@ func (s *state) layoutPalette(gtx layout.Context) {
 			return
 		}
 	}
-	if p.files && p.idx != nil {
+	if p.mode == palFiles && p.idx != nil {
 		if _, done, _ := p.idx.Files(); done && p.query == p.ed.Text() && len(p.items) == 0 {
 			s.refilter() // the index finished since the last keystroke
 		}
 	}
-	if p.syms {
+	if p.mode == palSymbols && s.sym.idx != nil {
 		// The index is still being built or has changed (a save): look again,
 		// at most once a frame, only while the list is empty or growing.
 		if done, _ := s.sym.idx.Done(); done != s.sym.shownDone || s.sym.idx.Generation() != s.sym.shownGen {
@@ -325,14 +321,18 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		nrows = 1 // the "no results" row
 	}
 	cut := false // a limit cut the index: say so under the rows
-	if p.files && p.idx != nil {
+	if p.mode == palFiles && p.idx != nil {
 		_, _, cut = p.idx.Files()
-	} else if p.syms && s.sym.idx != nil {
+	} else if p.mode == palSymbols && s.sym.idx != nil {
 		_, cut = s.sym.idx.Done()
 	}
 	cut = cut && len(p.items) > 0
 	boxH := inputH + nrows*rowH + gtx.Dp(4)
 	if cut {
+		boxH += rowH
+	}
+	hintRow := p.mode != palRefs // the line that lists the prefixes
+	if hintRow {
 		boxH += rowH
 	}
 	box := image.Rect((win.X-boxW)/2, gtx.Dp(40), (win.X+boxW)/2, gtx.Dp(40)+boxH)
@@ -347,15 +347,9 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(8), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 		g := gtx
 		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(16), gtx.Dp(6))))
-		hint := s.tr.T("palette_hint_commands")
-		if p.files {
-			hint = s.tr.T("palette_hint_files")
-		}
-		if p.refMode {
+		hint := s.tr.T("palette_hint_files")
+		if p.mode == palRefs {
 			hint = p.refTitle
-		}
-		if p.syms {
-			hint = s.tr.T("palette_hint_symbols")
 		}
 		p.ed.SemanticLabel = s.tr.T("a11y_palette")
 		m := material.Editor(s.th, &p.ed, hint)
@@ -368,21 +362,31 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	y := box.Min.Y + inputH
 	if len(p.items) == 0 {
 		msg := s.tr.T("palette_no_results")
-		if p.files && p.idx != nil {
+		if p.mode == palFiles && p.idx != nil {
 			if _, done, _ := p.idx.Files(); !done {
 				msg = s.tr.T("palette_indexing")
 			} else if p.idx.Refused() {
 				msg = s.tr.T("too_large_to_index")
 			}
 		}
-		if p.syms {
-			if done, _ := s.sym.idx.Done(); !done {
+		if p.mode == palFiles && p.idx == nil && s.exp.rootPath() == "" {
+			msg = s.tr.T("palette_why_project")
+		}
+		if p.mode == palSymbols {
+			if s.sym.idx == nil {
+				msg = s.tr.T("sym_no_project")
+			} else if done, _ := s.sym.idx.Done(); !done {
 				msg = s.tr.T("palette_indexing")
 			} else if s.sym.idx.Refused() {
 				msg = s.tr.T("too_large_to_index")
 			}
 		}
-		s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, palTextSp, rowH)), msg, palTextSp, tok().TextSecondary, 0)
+		if p.note != "" {
+			msg = p.note
+		}
+		s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, palTextSp, rowH)), msg, palTextSp, tok().TextSecondary, box.Dx()-2*pad)
+		y += rowH
+		s.palHint(gtx, box, y, rowH, pad, hintRow)
 		return
 	}
 	for i := 0; i < nrows; i++ {
@@ -392,7 +396,7 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		}
 		it := p.items[idx]
 		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
-		for _, pe := range areaS(gtx, p.hits[i], r, pointer.Press|pointer.Enter, pointer.CursorPointer, sem{role: roleButton, label: it.title, desc: it.shortcut, selected: idx == p.sel, disabled: !it.enabled}) {
+		for _, pe := range areaS(gtx, p.hits[i], r, pointer.Press|pointer.Enter, pointer.CursorPointer, sem{role: roleButton, label: it.title, desc: cmp.Or(it.reason, it.shortcut), selected: idx == p.sel, disabled: !it.enabled}) {
 			switch pe.Kind {
 			case pointer.Enter:
 				p.sel = idx
@@ -411,11 +415,15 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		}
 		ty := y + s.vcenter(gtx, palTextSp, rowH)
 		sw := 0
-		if it.shortcut != "" {
-			sw = s.textW(gtx, it.shortcut, tabTextSp)
-			s.drawText(gtx, image.Pt(r.Max.X-pad-sw, y+s.vcenter(gtx, tabTextSp, rowH)), it.shortcut, tabTextSp, tok().TextSecondary, 0)
+		right := it.shortcut
+		if !it.enabled && it.reason != "" {
+			right = it.reason // a greyed row says why
 		}
-		if p.files {
+		if right != "" {
+			sw = s.textW(gtx, right, tabTextSp)
+			s.drawText(gtx, image.Pt(r.Max.X-pad-sw, y+s.vcenter(gtx, tabTextSp, rowH)), right, tabTextSp, tok().TextSecondary, 0)
+		}
+		if p.mode == palFiles {
 			dir, name := filepath.Split(it.title)
 			nw := s.drawText(gtx, image.Pt(r.Min.X+pad, ty), name, palTextSp, c, r.Dx()-2*pad)
 			s.drawText(gtx, image.Pt(r.Min.X+pad+nw+gtx.Dp(8), ty), dir, tabTextSp, tok().TextSecondary, r.Dx()-2*pad-nw-gtx.Dp(8))
@@ -426,5 +434,15 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	}
 	if cut {
 		s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, tabTextSp, rowH)), s.tr.T("palette_index_cut"), tabTextSp, tok().TextSecondary, box.Dx()-2*pad)
+		y += rowH
 	}
+	s.palHint(gtx, box, y, rowH, pad, hintRow)
+}
+
+// palHint draws the one-line list of the prefixes under the rows.
+func (s *state) palHint(gtx layout.Context, box image.Rectangle, y, rowH, pad int, on bool) {
+	if !on {
+		return
+	}
+	s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, tabTextSp, rowH)), s.tr.T("palette_prefix_hint"), tabTextSp, tok().TextSecondary, box.Dx()-2*pad)
 }

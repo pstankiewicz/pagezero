@@ -80,31 +80,12 @@ func (s *state) symSaved(od *openDoc) {
 	}()
 }
 
-// openSymbols is the command: the symbol list of the project.
-func (s *state) openSymbols() {
-	p := &s.pal
-	if p.open && p.syms {
-		s.closePalette()
-		return
-	}
-	if s.symIndex() == nil {
-		s.status = s.tr.T("sym_no_project")
-		return
-	}
-	s.closeMenus()
-	p.open, p.files, p.focus = true, false, true
-	p.refMode, p.syms = false, true
-	p.ed.SetText("")
-	p.query, p.sel, p.top = "", 0, 0
-	s.refilter()
-}
-
-// refilterSymbols fills the palette with the symbols for the typed text. An
-// empty text lists the symbols of the shown file; "@" before the text keeps to
-// that file.
+// refilterSymbols fills the palette with the symbols for the text after "@".
+// An empty text lists the symbols of the shown file; a second "@" before the
+// text keeps to that file.
 func (s *state) refilterSymbols() {
 	p := &s.pal
-	x := s.sym.idx
+	x := s.symIndex() // starts the build the first time
 	if x == nil {
 		return
 	}
@@ -114,7 +95,7 @@ func (s *state) refilterSymbols() {
 	if t := s.fgroup().cur(); t != nil && t.od != nil {
 		cur = s.symRel(t.od.doc.Path)
 	}
-	q := p.query
+	q := p.body
 	var hits []ide.SymHit
 	switch {
 	case strings.HasPrefix(q, "@"):

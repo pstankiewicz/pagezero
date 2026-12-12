@@ -139,7 +139,8 @@ func TestPaletteDoesNotMatchLoosely(t *testing.T) {
 	h := newHarness(t, "", nil)
 	s := h.s
 	h.press("P", key.ModShortcut|key.ModShift)
-	h.typeText("spl")
+	s.pal.ed.SetText(">spl") // the harness types at position 0, after the prefix is wanted
+	s.refilter()
 	var titles []string
 	for _, it := range s.pal.items {
 		titles = append(titles, it.title)
