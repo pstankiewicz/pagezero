@@ -112,3 +112,29 @@ func TestDiskRunEntryExtractsPRG(t *testing.T) {
 		t.Fatalf("status %q", h.s.status)
 	}
 }
+
+func TestDiskRunDirRemovedOnClose(t *testing.T) {
+	root, _ := diskFixture(t)
+	if err := os.WriteFile(filepath.Join(root, "pagezero.toml"), []byte(tomlOne), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, filepath.Join(root, "main.asm"), nil)
+	h.waitFor("file", func() bool { return h.s.doc.Path != "" })
+	if !h.s.openPath(filepath.Join(root, "game.d64")) {
+		t.Fatalf("not opened: %s", h.s.status)
+	}
+	d := h.s.disk.cur
+	d.sel = 1
+	h.s.diskRunEntry(d)
+	dir := h.s.disk.runDir
+	if dir == "" {
+		t.Fatalf("nothing extracted; status %q", h.s.status)
+	}
+	h.s.dropDisk(d)
+	if _, err := os.Stat(dir); err == nil {
+		t.Fatal("run folder left after the disk tab closed")
+	}
+	if h.s.disk.runDir != "" {
+		t.Fatal("runDir not cleared")
+	}
+}

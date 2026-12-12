@@ -16,6 +16,7 @@ import (
 
 	"pagezero/internal/build"
 	"pagezero/internal/debuginfo"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
@@ -53,7 +54,7 @@ func readSource(path string) ([]byte, error) {
 // writeFile writes data to path through a temporary file in the same folder,
 // so the output appears complete or not at all.
 func writeFile(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".pagezero-*")
+	tmp, err := fsutil.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".pagezero-*", path)
 	if err != nil {
 		return err
 	}

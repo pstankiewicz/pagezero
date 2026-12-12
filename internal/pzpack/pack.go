@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 )
 
@@ -198,7 +199,7 @@ func ExportFile(root, out, name string) (Result, error) {
 			}
 		}
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(out), ".pzproj-*.tmp")
+	tmp, err := fsutil.CreateTemp(filepath.Dir(out), ".pzproj-*.tmp", out)
 	if err != nil {
 		return Result{}, err
 	}

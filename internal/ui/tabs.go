@@ -695,6 +695,7 @@ func (s *state) closeAllTabs() {
 		s.closeLinks()
 		s.gfx.tabs, s.gfx.imp = nil, nil
 		s.disk.models, s.disk.cur = nil, nil
+		s.cleanRunDir()
 		s.docs = nil
 		s.execDoc, s.execHostDoc = nil, nil
 		for len(s.grid.rows) > 1 || len(s.grid.rows[0]) > 1 {
