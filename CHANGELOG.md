@@ -10,6 +10,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-12
+
 ### Added
 
 - Motion: short transitions (at most 120 ms, slowing at the end) for the
@@ -35,99 +37,6 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Progress: Git network jobs, tool installs and the HVSC index show in the
   status bar (with the percentage of a download); work longer than two
   seconds gets a notification with a progress bar and Cancel.
-
-### Changed
-
-- UX polish: the SID panel's register card wraps its lines in a narrow
-  window instead of cutting them; the sprite editor's toggles keep two to a
-  row at 900 px (also in Polish); the programmer's tools show their choices
-  with chevrons instead of `< 16 >` and drop the menu's "…" from their
-  title; the raster timeline's frame buttons and the editor tab strip's
-  scroll arrows are icons with names; the 6502 preview's `[Refresh]`-style
-  labels are buttons; the palette, New Project, Examples, the encyclopedia,
-  Tools and Emulators and the other floating windows use the rounded card.
-- Contrast: every colour pair the window draws text and icons with is
-  checked in every theme (text 4.5:1; icons, focus rings and marks 3:1).
-  Pressed buttons, the focus ring on hovered and pressed fills, the dock's
-  count badges and the changed register values were adjusted where they
-  fell short (Solarized, Gruvbox, Nord and C64 most).
-- The documentation images show the new interface.
-
-- Graphics editors: a tool palette with Lucide icons at the left of the
-  canvas (drawing tools, flip, rotate, shift; the map tools of a tile/map
-  project), a compact bar on top (undo, redo, clipboard, grids, zoom,
-  palette) and a properties panel at the right with clearly named colour
-  slots (swatch, name and colour), the 16 C64 colours as swatches, the
-  options of the kind, the character sheet or sprite list and preview, and
-  Live in VICE as its own section. Tooltips name each tool and show its key.
-  Steppers (minus, value, plus) for the animation speed, the tile editor's
-  characters, tiles, map size, zooms, tag and material; segmented controls
-  for modes and views. The animation bar has previous and next frame.
-  Every former button is still there; the chrome follows the theme, the C64
-  colours never do, and laying the controls out allocates nothing per frame.
-- Import dialog: labelled rows (Convert to, Palette, Dither, Fit,
-  Background) that wrap in a narrow window, exact C64 swatches, and only the
-  file's name in the title.
-- SID panel: Tune info, Playback, Voices and Registers in cards; clock, SID
-  model and panning as segmented controls; play and pause, stop and the song
-  buttons as icons with tooltips; "Length unknown" says why.
-
-- The tutorial and help panels, encyclopedia articles and example
-  descriptions use the window's proportional font with comfortable line
-  height and wrap by their measured width; code, tables and inline code spans
-  stay monospaced, inline code on a subtle background.
-- Confirmation dialogs share one look: destructive buttons (Don't Save,
-  Delete, Discard) are red and never the default, so Enter takes the safe
-  choice. The exception is Replace in Files: its red Replace button is the
-  default, so Enter replaces and Esc cancels.
-
-- The buttons of the New Project wizard, Tools and Emulators, the tool
-  windows, the record editor of disk images, the tutorial panel, the picture
-  import and the Help panel use the shared button component: the main action
-  of a dialog is the blue primary button, the others are secondary.
-- Messages that name a key (the debug-session hints, "Run on Ultimate does not
-  stop", snapshots, Quick Fix, F1 help, the hex view's Export) show the key of
-  the keymap in use on this OS instead of a fixed "F5" or "Ctrl+.". A test
-  keeps literal key names out of the EN and PL texts.
-- The toolbar's pinned build target and the Run on VICE or Ultimate choice are
-  remembered per project and come back when it is reopened.
-- A menu bar wider than the window (600 px in Polish) moves the titles that do
-  not fit into a "More menus" button (`...`) at its right end instead of
-  cutting them off.
-- The debug dock groups its panels: CPU (with Breakpoints), Memory, Chips,
-  Profiling and Time travel, with Lucide icons and count badges (breakpoints
-  and watchpoints, watch expressions, snapshots). The selected group's panels and
-  the shown panel's actions are the second row; what does not fit goes into
-  a "more" menu instead of scroll arrows. A group remembers its last panel
-  across sessions. New commands `Debug Panel: <name>` (Debug > Panels, the
-  palette) show any panel.
-- The registers are cards: hex and decimal, flags as cells, the raster
-  position in its own card, values changed since the last stop tinted with
-  the theme's Changed colour. In a narrow dock they are the CPU group's
-  Registers panel.
-- Dock actions are buttons, not bracketed text (`[Go to]`, `[PC]`,
-  `[Reset counts]`, `[+ Watch expression]` and so on), and empty panels say
-  what to do with the real keys of the keymap (the Snapshots panel named
-  Alt+F6 and Alt+F7 whatever the keymap).
-
-- Status bar messages no longer spell out keys ("Shift+F5 stops it",
-  "… continues, … steps over"): the toolbar's tooltips and the menus show the keys of
-  the keymap in use, also on a Mac.
-- The cold-start budget is 400 ms (was 300 ms): the IDE has grown since 1.0
-  and cold starts on the reference Mac now measure 320-350 ms.
-- Help > Examples shows a screenshot of the running example at the top of the
-  right side (made from the examples' own code with
-  `go run ./tools/encshots -examples`, 23 small palettized PNGs, 10.5 KB
-  embedded). An example without one shows a placeholder with the machine name
-  and "no preview" instead of an empty slot.
-
-- TRSE builds no longer need TRSE to have been started as a window: PageZero
-  passes its own minimal `trse.ini` (`settings=`, OrgAsm assembler). Checked
-  against the real TRSE nightly: errors are no longer shown twice or with the
-  "Parse time" text, and an error inside a `.tru` unit points to the unit.
-  The real X16 templates were checked in x16emu r49.
-
-### Added
 
 - A main toolbar under the menu bar (`View > Show Toolbar`): Run, Debug,
   Build, and Stop while something runs; during a debug session the debug
@@ -468,6 +377,142 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   session no longer reopens it on the next start. The folder stays in Open
   Recent and nothing is deleted on disk.
 
+### Changed
+
+- UX polish: the SID panel's register card wraps its lines in a narrow
+  window instead of cutting them; the sprite editor's toggles keep two to a
+  row at 900 px (also in Polish); the programmer's tools show their choices
+  with chevrons instead of `< 16 >` and drop the menu's "…" from their
+  title; the raster timeline's frame buttons and the editor tab strip's
+  scroll arrows are icons with names; the 6502 preview's `[Refresh]`-style
+  labels are buttons; the palette, New Project, Examples, the encyclopedia,
+  Tools and Emulators and the other floating windows use the rounded card.
+- Contrast: every colour pair the window draws text and icons with is
+  checked in every theme (text 4.5:1; icons, focus rings and marks 3:1).
+  Pressed buttons, the focus ring on hovered and pressed fills, the dock's
+  count badges and the changed register values were adjusted where they
+  fell short (Solarized, Gruvbox, Nord and C64 most).
+- The documentation images show the new interface.
+
+- Graphics editors: a tool palette with Lucide icons at the left of the
+  canvas (drawing tools, flip, rotate, shift; the map tools of a tile/map
+  project), a compact bar on top (undo, redo, clipboard, grids, zoom,
+  palette) and a properties panel at the right with clearly named colour
+  slots (swatch, name and colour), the 16 C64 colours as swatches, the
+  options of the kind, the character sheet or sprite list and preview, and
+  Live in VICE as its own section. Tooltips name each tool and show its key.
+  Steppers (minus, value, plus) for the animation speed, the tile editor's
+  characters, tiles, map size, zooms, tag and material; segmented controls
+  for modes and views. The animation bar has previous and next frame.
+  Every former button is still there; the chrome follows the theme, the C64
+  colours never do, and laying the controls out allocates nothing per frame.
+- Import dialog: labelled rows (Convert to, Palette, Dither, Fit,
+  Background) that wrap in a narrow window, exact C64 swatches, and only the
+  file's name in the title.
+- SID panel: Tune info, Playback, Voices and Registers in cards; clock, SID
+  model and panning as segmented controls; play and pause, stop and the song
+  buttons as icons with tooltips; "Length unknown" says why.
+
+- The tutorial and help panels, encyclopedia articles and example
+  descriptions use the window's proportional font with comfortable line
+  height and wrap by their measured width; code, tables and inline code spans
+  stay monospaced, inline code on a subtle background.
+- Confirmation dialogs share one look: destructive buttons (Don't Save,
+  Delete, Discard) are red and never the default, so Enter takes the safe
+  choice. The exception is Replace in Files: its red Replace button is the
+  default, so Enter replaces and Esc cancels.
+
+- The buttons of the New Project wizard, Tools and Emulators, the tool
+  windows, the record editor of disk images, the tutorial panel, the picture
+  import and the Help panel use the shared button component: the main action
+  of a dialog is the blue primary button, the others are secondary.
+- Messages that name a key (the debug-session hints, "Run on Ultimate does not
+  stop", snapshots, Quick Fix, F1 help, the hex view's Export) show the key of
+  the keymap in use on this OS instead of a fixed "F5" or "Ctrl+.". A test
+  keeps literal key names out of the EN and PL texts.
+- The toolbar's pinned build target and the Run on VICE or Ultimate choice are
+  remembered per project and come back when it is reopened.
+- A menu bar wider than the window (600 px in Polish) moves the titles that do
+  not fit into a "More menus" button (`...`) at its right end instead of
+  cutting them off.
+- The debug dock groups its panels: CPU (with Breakpoints), Memory, Chips,
+  Profiling and Time travel, with Lucide icons and count badges (breakpoints
+  and watchpoints, watch expressions, snapshots). The selected group's panels and
+  the shown panel's actions are the second row; what does not fit goes into
+  a "more" menu instead of scroll arrows. A group remembers its last panel
+  across sessions. New commands `Debug Panel: <name>` (Debug > Panels, the
+  palette) show any panel.
+- The registers are cards: hex and decimal, flags as cells, the raster
+  position in its own card, values changed since the last stop tinted with
+  the theme's Changed colour. In a narrow dock they are the CPU group's
+  Registers panel.
+- Dock actions are buttons, not bracketed text (`[Go to]`, `[PC]`,
+  `[Reset counts]`, `[+ Watch expression]` and so on), and empty panels say
+  what to do with the real keys of the keymap (the Snapshots panel named
+  Alt+F6 and Alt+F7 whatever the keymap).
+
+- Status bar messages no longer spell out keys ("Shift+F5 stops it",
+  "… continues, … steps over"): the toolbar's tooltips and the menus show the keys of
+  the keymap in use, also on a Mac.
+- The cold-start budget is 400 ms (was 300 ms): the IDE has grown since 1.0
+  and cold starts on the reference Mac now measure 320-350 ms.
+- Help > Examples shows a screenshot of the running example at the top of the
+  right side (made from the examples' own code with
+  `go run ./tools/encshots -examples`, 23 small palettized PNGs, 10.5 KB
+  embedded). An example without one shows a placeholder with the machine name
+  and "no preview" instead of an empty slot.
+
+- TRSE builds no longer need TRSE to have been started as a window: PageZero
+  passes its own minimal `trse.ini` (`settings=`, OrgAsm assembler). Checked
+  against the real TRSE nightly: errors are no longer shown twice or with the
+  "Parse time" text, and an error inside a `.tru` unit points to the unit.
+  The real X16 templates were checked in x16emu r49.
+
+- One button look everywhere (find bar, debug toolbar, dock, SID panel, Git
+  panel, settings, dialogs, examples, encyclopedia, graphics editors):
+  rounded, with hover, pressed, focused and disabled states. Dialogs and
+  menus are rounded cards.
+- Menu check marks are a check in a column of their own, so titles do not
+  move; close buttons are an x icon that lights up under the pointer; the
+  dock's and the tutorial's `[x]` boxes are real check boxes.
+- Secondary text and comments are brighter in the dark theme, for contrast.
+- Debug toolbar: while a debug session is active a row between the editor
+  and the dock has Continue/Pause, Stop, Step Into, Step Over, Step Out, Run
+  to Cursor, the reverse group (Step Back, Step Back Over, Run Back) when
+  rewind is on, the target (Computer / Drive 8) when drive debugging is
+  possible, the state and a button for the dock. Tooltips name each command
+  with its key; buttons that cannot act are dimmed; a narrow window shows
+  only the icons.
+- Drive debugging follows the program: a stop in drive code opens the drive
+  line, the registers are titled "Drive 8 — 1541 CPU", and the editor marks
+  both positions (the drive's line in teal, the computer's with a hollow
+  arrow). The target buttons moved from the Registers panel to the toolbar,
+  and a switch moves the source highlight at once.
+- The dock's buttons (profiler, timeline, coverage, VIC lines) are boxes in
+  the style of the other buttons instead of `[bracketed]` text.
+
+- Hot Reload is replaced by Apply Changes to Running Program, on the same
+  key (Alt+F5); Hot Reload and Jump is now Apply Changes and Jump, in the
+  Build menu. An unsafe change is no longer restarted by itself: it is
+  refused with the reason and Restart Program is offered. The old command IDs
+  (`debug.hotReload`, `debug.hotReloadJump`) still work in `keymap.toml`, the
+  Vim configuration and tutorials. A packed PRG is no longer patched (the
+  bytes in memory are the unpacked program).
+
+- Help > Tutorials: a step that asks for typed code waits for all of the
+  solution and for Enter at the end of its last line, instead of passing on
+  its first words. The goal line says so.
+- Help > Tutorials: the folder for the tutorial project is picked in the
+  native folder window instead of typed. An empty folder is used as it is; a
+  folder with files gets the subfolder `pagezero-tutorial-<id>`. Without a
+  native window the text prompt stays.
+
+- Every GitHub release's notes now end with an "Installing" section: how to
+  start the unsigned macOS app (Open Anyway, `xattr`), the Windows SmartScreen
+  steps, Linux `.deb` and `.tar.gz` commands and how to check `SHA256SUMS`.
+  The macOS text is shared with the README in the disk image. New release
+  tool flag `-update-notes` rewrites the notes of a published release.
+
 ### Fixed
 
 - Game tests: `Build > Record Game Test` on a project that had not been built
@@ -533,53 +578,6 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The settings dialog showed `vice_vic20`, `vice_plus4` and `vice_c128`; the
   rows now read "VICE (VIC-20)" and so on.
 - The manual's project example lists every machine and its section.
-
-### Changed
-
-- One button look everywhere (find bar, debug toolbar, dock, SID panel, Git
-  panel, settings, dialogs, examples, encyclopedia, graphics editors):
-  rounded, with hover, pressed, focused and disabled states. Dialogs and
-  menus are rounded cards.
-- Menu check marks are a check in a column of their own, so titles do not
-  move; close buttons are an x icon that lights up under the pointer; the
-  dock's and the tutorial's `[x]` boxes are real check boxes.
-- Secondary text and comments are brighter in the dark theme, for contrast.
-- Debug toolbar: while a debug session is active a row between the editor
-  and the dock has Continue/Pause, Stop, Step Into, Step Over, Step Out, Run
-  to Cursor, the reverse group (Step Back, Step Back Over, Run Back) when
-  rewind is on, the target (Computer / Drive 8) when drive debugging is
-  possible, the state and a button for the dock. Tooltips name each command
-  with its key; buttons that cannot act are dimmed; a narrow window shows
-  only the icons.
-- Drive debugging follows the program: a stop in drive code opens the drive
-  line, the registers are titled "Drive 8 — 1541 CPU", and the editor marks
-  both positions (the drive's line in teal, the computer's with a hollow
-  arrow). The target buttons moved from the Registers panel to the toolbar,
-  and a switch moves the source highlight at once.
-- The dock's buttons (profiler, timeline, coverage, VIC lines) are boxes in
-  the style of the other buttons instead of `[bracketed]` text.
-
-- Hot Reload is replaced by Apply Changes to Running Program, on the same
-  key (Alt+F5); Hot Reload and Jump is now Apply Changes and Jump, in the
-  Build menu. An unsafe change is no longer restarted by itself: it is
-  refused with the reason and Restart Program is offered. The old command IDs
-  (`debug.hotReload`, `debug.hotReloadJump`) still work in `keymap.toml`, the
-  Vim configuration and tutorials. A packed PRG is no longer patched (the
-  bytes in memory are the unpacked program).
-
-- Help > Tutorials: a step that asks for typed code waits for all of the
-  solution and for Enter at the end of its last line, instead of passing on
-  its first words. The goal line says so.
-- Help > Tutorials: the folder for the tutorial project is picked in the
-  native folder window instead of typed. An empty folder is used as it is; a
-  folder with files gets the subfolder `pagezero-tutorial-<id>`. Without a
-  native window the text prompt stays.
-
-- Every GitHub release's notes now end with an "Installing" section: how to
-  start the unsigned macOS app (Open Anyway, `xattr`), the Windows SmartScreen
-  steps, Linux `.deb` and `.tar.gz` commands and how to check `SHA256SUMS`.
-  The macOS text is shared with the README in the disk image. New release
-  tool flag `-update-notes` rewrites the notes of a published release.
 
 ## [1.2.0] - 2026-12-08
 

@@ -18,7 +18,7 @@ import (
 
 // baseVersion is the version of the next release; development builds are
 // named <baseVersion>-dev+<commit>.
-const baseVersion = "1.2.0"
+const baseVersion = "1.3.0"
 
 // licensesName is the generated third-party licenses file in each package.
 const licensesName = "LICENSES-THIRD-PARTY.txt"
