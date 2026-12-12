@@ -60,10 +60,10 @@ type palette struct {
 	idx    *ide.FileIndex
 	titles []string      // translated titles of the commands in cmds
 	cmds   []ide.Command // AllCommands and the commands of scripts
-	query  string // the whole text
-	body   string // the text after the prefix
-	note   string // shown instead of "no results", for the line and address modes
-	line   int    // the 1-based line typed after the file name ("main.asm:40"), 0 for none
+	query  string        // the whole text
+	body   string        // the text after the prefix
+	note   string        // shown instead of "no results", for the line and address modes
+	line   int           // the 1-based line typed after the file name ("main.asm:40"), 0 for none
 	// cmdsReady says titles and cmds match the language of the interface.
 	cmdsReady bool
 
