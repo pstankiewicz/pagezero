@@ -317,7 +317,12 @@ func (s *state) selectorTip() (name, keys string) {
 		return s.cmdTitle(ide.CmdToolsWindow), s.shortcut(ide.CmdToolsWindow)
 	}
 	_, emu := s.targetNames()
-	return s.tr.TF("tb_target_tip", map[string]any{"Machine": s.machineProfile().Name, "Emulator": emu, "State": s.runStateText(s.runState())}), ""
+	args := map[string]any{"Machine": s.machineProfile().Name, "Emulator": emu, "State": s.runStateText(s.runState())}
+	if t := s.buildTarget(); t != "" {
+		args["Target"] = t
+		return s.tr.TF("tb_target_tip_build", args), ""
+	}
+	return s.tr.TF("tb_target_tip", args), ""
 }
 
 // layoutSelector draws the machine selector at r and reports a click.
@@ -348,8 +353,9 @@ func (s *state) layoutSelector(gtx layout.Context, org image.Point, r image.Rect
 }
 
 // targetMenuItems is the selector's menu: the build target when the
-// project has several, VICE or the Ultimate for a C64 project, and the
-// Tools window. It is nil when there is nothing to choose.
+// project has several, the machine, its RAM expansion and the video
+// standard (see machineMenuItems), VICE or the Ultimate for a C64 project,
+// and the Tools window. It is nil when there is nothing to choose.
 func (s *state) targetMenuItems() []menuItem {
 	p := s.ws.Project
 	if p == nil {
@@ -368,6 +374,12 @@ func (s *state) targetMenuItems() []menuItem {
 		for _, n := range named {
 			out = append(out, menuItem{label: n, checked: s.tbar.pin == n, act: func() { s.setPin(n) }})
 		}
+	}
+	if mi := s.machineMenuItems(); len(mi) > 0 {
+		if len(out) > 0 {
+			out = append(out, menuItem{sep: true})
+		}
+		out = append(out, mi...)
 	}
 	if s.machineProfile().IsC64() {
 		if len(out) > 0 {

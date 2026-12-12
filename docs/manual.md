@@ -2223,10 +2223,26 @@ The one exception is the menu bar on a Mac, which is the system's.
     C128, X16, MEGA65) and its emulator (VICE, x16emu, Xemu). A click opens a
     menu when the project has something to choose: the build target of a
     project with several targets (Automatic builds the target of the open
-    file, as before), and for a C64 project whether the Run button runs in
-    VICE or sends to the Ultimate; the last item opens `Tools > Tools and
-    Emulators`. With nothing to choose, or without a project, the click opens
-    that window directly. The choices last until another project is opened.
+    file, as before), the **Machine** (C64, VIC-20, Plus/4, C128, X16,
+    MEGA65), for a VIC-20 its **RAM expansion**, for a VICE machine the
+    **video standard** (PAL or NTSC, a user setting for all projects), and for
+    a C64 project whether the Run button runs in VICE or sends to the Ultimate;
+    the last item opens `Tools > Tools and Emulators`. Without a project the
+    click opens that window directly. The build target and Ultimate choices
+    last until another project is opened.
+
+    Machine and expansion are the project's, not a target's: the selector
+    writes them into `pagezero.toml` (the `machine` and `expansion` keys),
+    changing only those lines; comments, order and line ends stay. The next
+    Run builds again, as the build cache knows the machine. The change is
+    refused, with a message pointing to the file, while a build or debug
+    session runs, while `pagezero.toml` is open in a tab (close it first),
+    when the project would no longer be valid on the other machine (a tune
+    or a cartridge needs a C64), or when the file sets the key in a form a
+    minimal edit cannot handle (a multi-line or dotted value); edit the file
+    by hand then. The tooltip of the selector says the machine, the emulator,
+    its state and the target Run builds. REU, drive and cartridge options
+    are not project or user settings of PageZero, so the selector has none.
 
   Hover a button for its command and the key of your keymap (Cmd on a Mac).
   In a narrow window the buttons show only their icons, then the selector

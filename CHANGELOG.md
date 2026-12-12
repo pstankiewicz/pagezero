@@ -19,6 +19,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   names the address in the status line. The `Type bytes` action keeps the
   one-line prompt. Watch expressions are underlined and light up under the
   pointer so that it is clear they can be edited.
+- The toolbar machine selector changes the machine (C64, VIC-20, Plus/4, C128,
+  X16, MEGA65), a VIC-20's RAM expansion and the video standard (PAL or NTSC).
+  Machine and expansion are written into `pagezero.toml` with a minimal edit
+  that keeps comments, order and CRLF, and are refused with a message pointing
+  to the file when a safe edit is not possible; the next Run rebuilds. The
+  selector's tooltip also says which target Run builds.
 - Graphics editors have keys without modifiers: `B L R O F S` pick the tools
   (`Shift+R` and `Shift+O` the filled shapes), `H` and `V` flip, `X` swaps the
   colours, `1` to `8` select a colour slot, `G` and `Shift+G` the grids, `+`,
