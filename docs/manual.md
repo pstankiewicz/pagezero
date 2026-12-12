@@ -636,7 +636,9 @@ table) turns all of that off: everything changes at once. "like the
 system" (the default) follows the system's own setting where PageZero can
 read it: macOS (System Settings > Accessibility > Display > Reduce motion)
 and Windows (Settings > Accessibility > Visual effects > Animation effects
-off). On Linux "like the system" keeps the transitions; choose "yes" there.
+off) and Linux (GNOME's "enable-animations", or `gtk-enable-animations` in
+`~/.config/gtk-3.0/settings.ini` or `gtk-4.0`; GNOME is asked once, in the
+background). Elsewhere "like the system" keeps the transitions; choose "yes".
 The dialog shows what the system asks for in brackets, and a change of the
 system setting is taken when the window gets the focus again.
 
