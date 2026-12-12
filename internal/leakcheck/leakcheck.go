@@ -263,6 +263,15 @@ func TheilSen(ys []float64) float64 {
 	return sl[len(sl)/2]
 }
 
+// laterTrend is the [TheilSen] slope of the later half of ys, or of the last
+// three points when the half is shorter.
+func laterTrend(ys []float64) float64 {
+	if len(ys)-len(ys)/2 < 3 {
+		return TheilSen(ys[max(len(ys)-3, 0):])
+	}
+	return TheilSen(ys[len(ys)/2:])
+}
+
 // Limits are the tolerances of a soak test.
 type Limits struct {
 	HeapGrowth  uint64  // the last cycle's heap may exceed the baseline by this much
@@ -297,11 +306,8 @@ func (s Series) Check(t testing.TB, lim Limits) {
 	// the pairwise slopes: a cache that fills in cycle 4 of 20 (a step, not
 	// a leak) or one noisy sample on a loaded machine must not move it, while
 	// a steady leak shows the same slope in any window.
-	slope := TheilSen(heaps[len(heaps)/2:])
-	if len(heaps)-len(heaps)/2 < 3 {
-		slope = TheilSen(heaps[max(len(heaps)-3, 0):])
-	}
-	t.Logf("%s: baseline %v; last %v; heap trend %+.0f B/cycle; goroutine trend %+.2f/cycle; heap per cycle %s", lim.Description, base, last, slope, Slope(gor), heapList(s))
+	slope := laterTrend(heaps)
+	t.Logf("%s: baseline %v; last %v; heap trend %+.0f B/cycle; goroutine trend %+.2f/cycle; heap per cycle %s", lim.Description, base, last, slope, laterTrend(gor), heapList(s))
 	// Caches fill in the warm-up cycles, by a step that depends on timing:
 	// the growth is measured from the first cycle after them.
 	ref := min(lim.SkipCycles, len(s)-2)
@@ -311,11 +317,15 @@ func (s Series) Check(t testing.TB, lim Limits) {
 	if slope > lim.HeapSlope {
 		t.Errorf("heap grows by %.0f bytes per cycle (limit %.0f): %v", slope, lim.HeapSlope, heapList(s))
 	}
-	if last.Goroutines > base.Goroutines+lim.Goroutines || Slope(gor) > 0.05 {
-		t.Errorf("goroutines went from %d to %d (trend %+.2f/cycle)", base.Goroutines, last.Goroutines, Slope(gor))
+	// Counts: the net change must stay within the limit, and the trend of
+	// the later cycles (a median, so one transient goroutine in one sample
+	// does not count) must be flat. A leak of one per cycle fails both.
+	gTrend, fTrend := laterTrend(gor), laterTrend(fds)
+	if last.Goroutines > base.Goroutines+lim.Goroutines || last.Goroutines > s[ref].Goroutines+lim.Goroutines || gTrend > 0.05 {
+		t.Errorf("goroutines went from %d to %d (trend %+.2f/cycle)", base.Goroutines, last.Goroutines, gTrend)
 	}
-	if base.FDs >= 0 && (last.FDs > base.FDs+lim.FDs || Slope(fds) > 0.05) {
-		t.Errorf("open files went from %d to %d (trend %+.2f/cycle)", base.FDs, last.FDs, Slope(fds))
+	if base.FDs >= 0 && (last.FDs > base.FDs+lim.FDs || last.FDs > s[ref].FDs+lim.FDs || fTrend > 0.05) {
+		t.Errorf("open files went from %d to %d (trend %+.2f/cycle)", base.FDs, last.FDs, fTrend)
 	}
 	if base.Children >= 0 && last.Children > base.Children+lim.Children {
 		t.Errorf("child processes went from %d to %d", base.Children, last.Children)
