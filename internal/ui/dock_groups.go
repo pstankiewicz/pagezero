@@ -190,6 +190,8 @@ func (s *state) actLabel(id actID) string {
 		return s.tr.T("dbg_act_goto")
 	case actDisasmPC:
 		return s.tr.T("dbg_act_pc")
+	case actMemBytes:
+		return s.tr.T("dbg_act_mem_bytes")
 	case actWatchAdd:
 		return s.tr.T("dbg_act_watch_add")
 	case actPointAdd:
@@ -900,6 +902,7 @@ const (
 	actDisasmGoto
 	actDisasmPC
 	actMemGoto
+	actMemBytes
 	actWatchAdd
 	actPointAdd
 	actSnapSave
@@ -929,7 +932,9 @@ func (s *state) panelActs(t dockTab, dst []dockAct) []dockAct {
 			dockAct{id: actDisasmGoto, icon: icons.Search, enabled: stopped},
 			dockAct{id: actDisasmPC, icon: icons.ArrowRightToLine, enabled: stopped && d.disAt})
 	case tabMemory:
-		dst = append(dst, dockAct{id: actMemGoto, icon: icons.Search, enabled: live})
+		dst = append(dst,
+			dockAct{id: actMemGoto, icon: icons.Search, enabled: live},
+			dockAct{id: actMemBytes, icon: icons.Keyboard, enabled: stopped && d.snap.DriveUnit == 0})
 	case tabWatch:
 		dst = append(dst, dockAct{id: actWatchAdd, icon: icons.Plus, enabled: live})
 	case tabPoints:
@@ -955,6 +960,12 @@ func (s *state) runDockAct(id actID) {
 		s.refreshDebug()
 	case actMemGoto:
 		s.askMemAddr()
+	case actMemBytes:
+		addr := d.memAddr
+		if d.me.on {
+			addr = d.me.addr
+		}
+		s.askMemByte(addr, d.snap.Mem)
 	case actWatchAdd:
 		s.askWatchExpr(-1, "")
 	case actPointAdd:

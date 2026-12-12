@@ -103,6 +103,8 @@ type debugUI struct {
 	// memMoved: the memory view scrolled or was given a new address, so it
 	// must be read again.
 	memMoved bool
+	me       memEdit         // the in-place editing of the memory panel
+	stopSeq  uint64          // the stop the source was last shown for
 	ioOpen   map[uint16]bool // expanded I/O registers
 
 	prompt prompt
@@ -287,6 +289,19 @@ func (p *dockPainter) check(row, col int, on bool) {
 	x := cell.Min.X + (cell.Dx()-side)/2
 	y := cell.Min.Y + (cell.Dy()-side)/2
 	kit.PaintCheck(p.gtx.Ops, p.gtx, image.Rect(x, y, x+side, y+side), kit.CheckLook{Checked: on, Hover: d.mouse.In(cell)})
+}
+
+// editable marks a cell that a click edits: a thin line under its text of
+// textW pixels, and a fill under the pointer. Draw it before the text.
+func (p *dockPainter) editable(r image.Rectangle, textW int) {
+	d := p.d
+	if d.mouse.In(r.Add(p.org)) {
+		p.fill(r, tok().Hover)
+	}
+	line := image.Rect(r.Min.X, r.Max.Y-max(p.gtx.Dp(1), 1), r.Min.X+textW, r.Max.Y)
+	c := tok().TextSecondary
+	c.A /= 3
+	p.fill(line, c)
 }
 
 // zone makes the rectangle clickable.
