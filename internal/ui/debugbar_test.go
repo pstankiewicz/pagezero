@@ -172,7 +172,7 @@ func TestDriveStopFollowsTheProgram(t *testing.T) {
 	if !seen["Drive 8 — 1541 CPU"] {
 		t.Errorf("the registers do not name the drive: %v", seen)
 	}
-	if st := r.s.describeDebug(r.s.dbgStatus); !strings.Contains(st, "drive 8") || !strings.Contains(st, "$0501") {
+	if st := r.s.describeDebug(r.s.dbgStatus); !strings.Contains(st, "src/drive.asm:1") {
 		t.Errorf("status %q", st)
 	}
 	// The toolbar's Computer button: the source follows at once.

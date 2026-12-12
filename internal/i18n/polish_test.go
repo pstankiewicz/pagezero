@@ -68,7 +68,6 @@ var sameInPolish = map[string]bool{
 	"prg_title":                   true,
 	"dbg_tab_profile":             true,
 	"prof_btn_start":              true,
-	"prof_btn_restart":            true,
 	"prof_btn_stop":               true,
 	"prof_error":                  true,
 	"prof_head_pct":               true,

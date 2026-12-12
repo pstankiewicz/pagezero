@@ -230,7 +230,7 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	}
 	startLabel := s.tr.T("prof_btn_start")
 	if ps.Mode == ide.ProfileCounting {
-		startLabel = s.tr.T("prof_btn_restart") // one run per session: starting again restarts it
+		startLabel = s.tr.T("prof_btn_reset") // one run per session: starting again resets the counts
 	}
 	col := s.button(pp, 0, 0, startLabel, live && ps.Mode != ide.ProfileSampling && !ps.Busy, func() { s.profileStart(dbg) })
 	col = s.button(pp, 0, col, s.tr.T("prof_btn_stop"), live && !idle && !ps.Busy, call((*ide.Debug).ProfileStop))
@@ -293,6 +293,7 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		sc := h.sort
 		pp.zone(image.Rect(from*d.cw, d.rowH, to*d.cw, 2*d.rowH), func() { d.sortBy(sc) })
 	}
+	s.profileLegend(pp, r.Dx())
 	rows := sortedHot(a.Hot, d.profSort, d.profDesc)
 	visible := dockRows - 2
 	top := min(d.top[tabProfile], max(len(rows)-visible, 0))
@@ -331,6 +332,32 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 			pp.zone(rr, func() { s.gotoDisasm(addr) })
 		}
 	}
+}
+
+// profileLegend draws the colour scale of the editor's heat map at the right
+// end of the header row: "cold", a bar from the cold to the hot colour,
+// "hot". It is left out when the dock is too narrow for it.
+func (s *state) profileLegend(pp *dockPainter, width int) {
+	d := s.dbg
+	cold, hot := s.tr.T("prof_legend_cold"), s.tr.T("prof_legend_hot")
+	const barCols = 10
+	cols := len([]rune(cold)) + 1 + barCols + 1 + len([]rune(hot))
+	x := width - cols*d.cw
+	if x < 70*d.cw { // the column headings end near column 67
+		return
+	}
+	pp.cols(0, 1, x/d.cw, cold, tok().TextSecondary)
+	bx := x + (len([]rune(cold))+1)*d.cw
+	const steps = 20
+	st := tok().Editor
+	for i := range steps {
+		h := float32(i) / (steps - 1)
+		mix := func(a, b uint8) uint8 { return uint8(float32(a) + (float32(b)-float32(a))*h + 0.5) }
+		c := color.NRGBA{R: mix(st.HeatCold.R, st.HeatHot.R), G: mix(st.HeatCold.G, st.HeatHot.G), B: mix(st.HeatCold.B, st.HeatHot.B), A: 0xff}
+		x0, x1 := bx+barCols*d.cw*i/steps, bx+barCols*d.cw*(i+1)/steps
+		pp.fill(image.Rect(x0, d.rowH+d.rowH/4, x1, 2*d.rowH-d.rowH/4), c)
+	}
+	pp.cols(0, 1, (bx+barCols*d.cw)/d.cw+1, hot, tok().TextSecondary)
 }
 
 func clipRunes(s string, n int) string {
