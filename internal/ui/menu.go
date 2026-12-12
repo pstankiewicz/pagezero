@@ -369,17 +369,20 @@ func (s *state) initMenu() {
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {
+			sub := func(label string, cs ...ide.Command) []menuItem {
+				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
+			}
 			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause), sepItem,
-				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget), sepItem,
-				cmds(ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList), sepItem,
-				cmds(ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI), sepItem,
-				cmds(ide.CmdToggleBreakpoint), sepItem,
-				cmds(ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList), sepItem,
-				cmds(ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel), sepItem,
-				cmds(ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV), sepItem,
-				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear), sepItem,
-				cmds(ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear), sepItem,
-				cmds(ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear), sepItem,
+				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdToggleBreakpoint), sepItem,
+				sub(s.tr.T("menu_debug_more_step"), ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget),
+				sub(s.tr.T("menu_debug_reverse"), ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList),
+				sub(s.tr.T("menu_debug_stop_on"), ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI),
+				sub(s.tr.T("menu_debug_snapshots"), ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList),
+				sub(s.tr.T("menu_debug_stopwatch"), ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel),
+				sub(s.tr.T("menu_debug_profiler"), ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV),
+				sub(s.tr.T("menu_debug_timeline"), ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear),
+				sub(s.tr.T("menu_debug_vic"), ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear),
+				sub(s.tr.T("menu_debug_coverage"), ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear), sepItem,
 				[]menuItem{{label: s.tr.T("menu_debug_panels"), sub: s.panelMenuItems}})
 		}},
 		{s.tr.T("menu_git"), func() []menuItem {

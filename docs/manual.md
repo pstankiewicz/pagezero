@@ -3234,6 +3234,33 @@ and add watchpoints (read, write or execute on an address, a range, address
 plus length or a label), each with a condition and an ignore count and a hit
 counter.
 
+**Debugging from the editor.** The context menu of the editor (right-click)
+and the one of the breakpoint column (right-click on the dot or the empty
+column) have debug items:
+
+- *Run to Here* runs the stopped program to that line (the line of the
+  caret, or of the clicked row in the column);
+- *Edit Condition...* asks for the condition of the breakpoint on that line
+  and creates the breakpoint when there is none;
+- *Add to Watch* (editor menu) adds the selection, or the symbol, number or
+  word at the caret, as a watch expression of the project;
+- *Break When Changed* (editor menu, with a session) sets a write watchpoint
+  on the address of the symbol or number at the caret.
+
+While the program is stopped, resting the pointer on a symbol, label or
+address shows its value in the hover, above the documentation: the byte and
+the word at that address. The bytes are read from the stopped program once per
+stop and address; they are not read again while the program stays stopped. The
+registers of the stop (`A=$05 X=$00 Y=$FF SP=$F6 nv-bdizc`, the flag letter
+in lower case when clear) are shown dimmed after the end of the stopped line.
+
+**The Debug menu** keeps the commands of every day at the top (Start
+Debugging, Continue, Pause, the steps, Run to Cursor and Toggle Breakpoint)
+and groups the rest in submenus: More Stepping, Reverse, Stop
+On, Snapshots, Stopwatch and Measure, Profiler, Raster Timeline, VIC-II Frame,
+Code Coverage and Panels. Every command keeps its shortcut and its palette
+entry.
+
 **The debug group of the toolbar.** While a debug session is active, the
 toolbar at the top of the window (see chapter 9) shows the debug buttons in
 place of Run, Debug and Build (also when the toolbar is hidden and when you
@@ -3241,6 +3268,7 @@ hide the debug panels):
 
 - Continue (Pause while the program runs) and Stop;
 - Step Into, Step Over, Step Out and Run to Cursor;
+- Apply Changes (the same as Alt+F5; on while the program runs);
 - Step Back, Step Back Over and Run Back, when the session records a timeline
   for reverse debugging;
 - Computer / Drive 8, when the program can be debugged in the drive (see

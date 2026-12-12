@@ -56,8 +56,8 @@ func TestDebugExtraCommandsHaveTitlesAndMenuEntries(t *testing.T) {
 	h := newDebugRig(t)
 	inMenu := map[ide.Command]bool{}
 	for _, top := range h.s.menu.tops {
-		for _, it := range top.items() {
-			inMenu[it.cmd] = true
+		for c := range menuCmds(top.items()) {
+			inMenu[c] = true
 		}
 	}
 	for _, c := range cmds {

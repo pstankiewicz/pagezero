@@ -31,6 +31,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   Run that waited for VICE starts again once it is set up.
 - Build and Run in a folder without `pagezero.toml` offer to create it
   (one target for the main source file) instead of "Nothing to build".
+- Debugging from the editor: the context menu of the editor and of the
+  breakpoint column have Run to Here and Edit Condition (which creates the
+  breakpoint when there is none); the editor menu also has Add to Watch and
+  Break When Changed (a write watchpoint on the symbol at the caret).
+- While the program is stopped, the hover of a symbol, label or address shows
+  its byte and word value, read once per stop and address; the registers of the
+  stop are shown dimmed at the end of the stopped line.
+- Apply Changes is a button of the debug toolbar.
 
 ### Changed
 
@@ -50,6 +58,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The answer to "What is this data?" for a raw `.bin` file is remembered per
   file in the project's saved state. Tools > Open Graphics File asks again, to
   change it.
+
+- The Debug menu has about 20 entries: the rarer commands (more stepping,
+  reverse, stop on, snapshots, stopwatch, profiler, timeline, VIC-II frame,
+  coverage) are in submenus. Shortcuts and palette entries are unchanged.
 
 ### Fixed
 

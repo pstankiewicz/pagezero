@@ -109,8 +109,8 @@ func TestApplyChangesKeyAndMenu(t *testing.T) {
 			if top.title != r.s.tr.T(menu) {
 				continue
 			}
-			for _, it := range top.items() {
-				found[it.cmd] = true
+			for c := range menuCmds(top.items()) {
+				found[c] = true
 			}
 		}
 		return found

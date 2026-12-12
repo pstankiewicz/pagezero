@@ -271,6 +271,7 @@ func (s *state) pollDebug() {
 			}
 		} else if snap.Gen == ds.Gen && ds.Stopped() {
 			d.liveSnap = false
+			s.setExecNote(snap)
 			d.snap, d.have = *snap, true
 			d.regs.invalidate()
 			d.takeHeatGfx(snap)
@@ -305,6 +306,7 @@ func (s *state) pollDebug() {
 		}
 	}
 	s.liveTick()
+	s.pollHover()
 	if d.memMoved {
 		d.memMoved = false
 		s.refreshDebug()
@@ -428,7 +430,7 @@ func (s *state) setExecHost(file string, line int) {
 
 func (s *state) clearExec() {
 	if s.execDoc != nil {
-		s.execDoc.ed.Exec, s.execDoc.ed.ExecDrive = 0, false
+		s.execDoc.ed.Exec, s.execDoc.ed.ExecDrive, s.execDoc.ed.ExecNote = 0, false, ""
 		s.execDoc = nil
 	}
 	if s.execHostDoc != nil {

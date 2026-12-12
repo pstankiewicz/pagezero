@@ -222,6 +222,10 @@ type state struct {
 	sessionN  int
 	wasActive bool
 	execDoc   *openDoc // the document showing the stop line
+	// hoverVals caches the values read for the hover of one stop; hoverReq is
+	// a hover waiting for its read.
+	hoverVals stopValues
+	hoverReq  *hoverRequest
 	// execHostDoc shows the computer's line while a drive is the target.
 	execHostDoc *openDoc
 	marks       map[int]ide.Breakpoint

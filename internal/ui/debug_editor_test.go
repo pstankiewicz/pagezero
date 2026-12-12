@@ -1,0 +1,210 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+
+	"pagezero/internal/ide"
+)
+
+// menuCmds are the commands of items and, recursively, of their submenus.
+func menuCmds(items []menuItem) map[ide.Command]bool {
+	out := map[ide.Command]bool{}
+	for _, it := range items {
+		if it.cmd != "" {
+			out[it.cmd] = true
+		}
+		if it.sub != nil {
+			for c := range menuCmds(it.sub()) {
+				out[c] = true
+			}
+		}
+	}
+	return out
+}
+
+func labelsOf(items []menuItem) map[string]menuItem {
+	out := map[string]menuItem{}
+	for _, it := range items {
+		out[it.label] = it
+	}
+	return out
+}
+
+func TestDebugMenuHasAboutTwentyTopEntries(t *testing.T) {
+	r := newDebugRig(t)
+	var items []menuItem
+	for _, top := range r.s.menu.tops {
+		if top.title == r.s.tr.T("menu_debug") {
+			items = top.items()
+		}
+	}
+	n, subs := 0, 0
+	for _, it := range items {
+		if !it.sep {
+			n++
+		}
+		if it.sub != nil {
+			subs++
+		}
+	}
+	have := menuCmds(items)
+	if n < 15 || n > 22 || subs < 8 {
+		t.Fatalf("%d top entries, %d submenus", n, subs)
+	}
+	// Every command that was in the flat menu is still there.
+	for _, c := range []ide.Command{ide.CmdDebug, ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
+		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget, ide.CmdStepBack, ide.CmdStepBackOver,
+		ide.CmdRunBack, ide.CmdRewindList, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdToggleBreakpoint,
+		ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList, ide.CmdStopwatchReset, ide.CmdMeasureFunction,
+		ide.CmdMeasureCancel, ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear,
+		ide.CmdProfileCopyCSV, ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear, ide.CmdCaptureVICFrame,
+		ide.CmdVICCopy, ide.CmdVICClear, ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear} {
+		if !have[c] {
+			t.Errorf("%s is not in the Debug menu", c)
+		}
+	}
+}
+
+func TestEditorMenuDebugItemsAndCondition(t *testing.T) {
+	r := newDebugRig(t)
+	od := r.s.cur
+	off := od.doc.Buf.LineStart(1)
+	items := labelsOf(r.s.editorMenu(od, r.s.ed, off))
+	for _, k := range []string{"dbg_ctx_run_to", "dbg_ctx_condition", "dbg_ctx_watch", "dbg_ctx_break_changed"} {
+		if _, ok := items[r.s.tr.T(k)]; !ok {
+			t.Fatalf("no %s item in %v", k, items)
+		}
+	}
+	if !items[r.s.tr.T("dbg_ctx_run_to")].disabled || !items[r.s.tr.T("dbg_ctx_break_changed")].disabled {
+		t.Fatal("Run to Here and Break When Changed must be off without a session")
+	}
+	// Edit Condition creates the breakpoint.
+	items[r.s.tr.T("dbg_ctx_condition")].act()
+	a := r.s.gfx.ask
+	if a == nil || a.submit == nil {
+		t.Fatal("no prompt")
+	}
+	a.submit("A == 5")
+	if bp, ok := r.s.ctl.Breakpoints.Get("a.bas", 2); !ok || bp.Condition != "A == 5" {
+		t.Fatalf("breakpoint %+v %v", bp, ok)
+	}
+	// Add to Watch uses the word at the caret.
+	items = labelsOf(r.s.editorMenu(od, r.s.ed, off))
+	if w := items[r.s.tr.T("dbg_ctx_watch")]; w.disabled {
+		t.Fatal("Add to Watch is off over a word")
+	}
+	// The gutter menu: toggle, run to, condition.
+	g := r.s.gutterMenu(od, 1)
+	if len(g) != 3 {
+		t.Fatalf("gutter menu has %d items", len(g))
+	}
+	g[0].act()
+	if _, ok := r.s.ctl.Breakpoints.Get("a.bas", 2); ok {
+		t.Fatal("the gutter Toggle Breakpoint left the breakpoint")
+	}
+}
+
+func TestRunToHereAndRegistersAtStop(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(2)
+	r.waitFor("registers note", func() bool { r.frame(); return r.s.execDoc != nil && r.s.execDoc.ed.ExecNote != "" })
+	if n := r.s.execDoc.ed.ExecNote; !strings.HasPrefix(n, "A=$") || !strings.Contains(n, "SP=$") {
+		t.Fatalf("note %q", n)
+	}
+	items := labelsOf(r.s.gutterMenu(r.s.cur, 2))
+	run := items[r.s.tr.T("dbg_ctx_run_to")]
+	if run.disabled || run.act == nil {
+		t.Fatal("Run to Here is off at a stop")
+	}
+	before := len(r.fake.Calls())
+	run.act()
+	waitFake(t, "run to", func() bool { return len(r.fake.Calls()) > before })
+}
+
+func TestDebugToolbarHasApplyChanges(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	found := false
+	for _, it := range r.s.debugBarItems() {
+		if it.cmd == ide.CmdApplyChanges {
+			found = it.enabled
+		}
+	}
+	if !found {
+		t.Fatal("no enabled Apply Changes button on the debug bar")
+	}
+}
+
+func TestStopValuesCachePerStop(t *testing.T) {
+	var c stopValues
+	if d, start := c.get(1, 0xD020); d != nil || !start {
+		t.Fatal("the first get must start a read")
+	}
+	if d, start := c.get(1, 0xD020); d != nil || start {
+		t.Fatal("a pending read must not start another")
+	}
+	c.put(1, 0xD020, []byte{0x0E, 0x01})
+	d, start := c.get(1, 0xD020)
+	if start || len(d) != 2 || d[0] != 0x0E {
+		t.Fatalf("got %v %v", d, start)
+	}
+	if c.reads != 1 {
+		t.Fatalf("%d reads", c.reads)
+	}
+	// A new stop forgets the values; a late read of the old one is dropped.
+	if _, start := c.get(2, 0xD020); !start {
+		t.Fatal("a new stop must read again")
+	}
+	c.put(1, 0xD020, []byte{9})
+	if v, _ := c.peek(2, 0xD020); v != nil {
+		t.Fatal("a read of an older stop was kept")
+	}
+	// A failed read is cached, so it is not repeated.
+	c.put(2, 0xD020, nil)
+	if d, start := c.get(2, 0xD020); start || d == nil {
+		t.Fatal("a failed read was repeated")
+	}
+	for a := 0; a < 3*maxStopValues; a++ {
+		c.get(2, uint16(a))
+		c.put(2, uint16(a), []byte{1})
+	}
+	if len(c.vals) > maxStopValues {
+		t.Fatalf("%d values cached", len(c.vals))
+	}
+}
+
+func TestValueLine(t *testing.T) {
+	r := newDebugRig(t)
+	got := r.s.valueLine(hoverTarget{addr: 0xD020, name: "border"}, []byte{0x0E, 0x06})
+	if !strings.Contains(got, "border ($D020)") || !strings.Contains(got, "byte $0E (14)") || !strings.Contains(got, "word $060E (1550)") {
+		t.Fatalf("line %q", got)
+	}
+	if one := r.s.valueLine(hoverTarget{addr: 0xFFFF}, []byte{1}); !strings.Contains(one, "byte $01") || strings.Contains(one, "word") {
+		t.Fatalf("line %q", one)
+	}
+	if r.s.valueLine(hoverTarget{}, nil) != "" {
+		t.Fatal("a failed read has a line")
+	}
+}
+
+func TestHoverReadsOncePerStop(t *testing.T) {
+	r := newDebugRig(t)
+	od := r.s.cur
+	od.ed.SetText([]byte("10 poke 53280,1\n20 print 2\n"))
+	r.startDebugging()
+	r.stopAt(2)
+	off := strings.Index(string(od.doc.Buf.Slice(0, od.doc.Buf.Len(), nil)), "53280") + 1
+	if !r.s.addrAt(od, od.ed, off).ok {
+		t.Skip("the memory scan does not know this BASIC text")
+	}
+	before := r.fake.Count("ReadMemory")
+	for i := 0; i < 3; i++ {
+		r.s.debugHover(od, od.ed, off)
+		r.waitFor("value", func() bool { r.frame(); return od.ed.HoverShown() })
+	}
+	if n := r.fake.Count("ReadMemory") - before; n != 1 {
+		t.Fatalf("%d monitor reads for three hovers", n)
+	}
+}
