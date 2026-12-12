@@ -460,16 +460,12 @@ func (p *sidPainter) button(id string, x, y int, label string, on bool, act func
 	cw := p.u.cw
 	w := (utf8.RuneCountInString(label) + 2) * cw
 	r := image.Rect(x, y+1, x+w, y+p.u.rowH-1)
-	l := kit.Look{
-		Variant: kit.Secondary, Size: kit.Small, On: on,
-		Hover: p.hoverAt(r), Pressed: p.u.grab == id,
-		Focused: p.u.hasFocus && p.u.focusID == id,
-	}
+	spec := btnSpec{label: label, variant: kit.Secondary, size: kit.Small, on: on, mono: true, textSp: 12,
+		focused: p.u.hasFocus && p.u.focusID == id}
 	if on {
-		l.Variant = kit.Toggle
+		spec.variant = kit.Toggle
 	}
-	fg := kit.PaintButton(p.gtx.Ops, p.gtx, r, l)
-	p.text(x+cw, y, w, label, fg)
+	p.s.paintBtn(p.gtx, r, spec, p.hoverAt(r), p.u.grab == id)
 	p.u.ctls = append(p.u.ctls, sidCtl{id: id, r: r, act: act})
 	return x + w + cw/2
 }

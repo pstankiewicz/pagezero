@@ -11,6 +11,7 @@ import (
 	"gioui.org/io/pointer"
 
 	"pagezero/internal/gfx"
+	"pagezero/internal/ui/motion"
 )
 
 // formerActions are the buttons of the graphics editors before the tool
@@ -424,6 +425,39 @@ func TestSpritePropsFitTwoPerRow(t *testing.T) {
 					t.Errorf("%s: %s %v overlaps %s %v", lang, id, r, id2, r2)
 				}
 			}
+		}
+	}
+}
+
+// The hover of a control fades: while it runs a frame is due, and once it
+// has ended the editor is idle again. With Reduce motion it jumps at once.
+func TestHoverFadesAndEndsIdle(t *testing.T) {
+	defer motion.SetReduced(false)
+	for _, reduced := range []bool{false, true} {
+		motion.SetReduced(reduced)
+		h := chromeHarness(t, "sprites", image.Pt(1100, 700))
+		h.settle()
+		p, ok := h.ed.itemPoint("undo")
+		if !ok {
+			t.Fatal("no undo control")
+		}
+		h.pointer(pointer.Move, p, 0)
+		h.router.WakeupTime() // reported until it is read
+		h.frame()
+		_, due := h.router.WakeupTime()
+		if !reduced && !due {
+			t.Error("no frame asked for while the hover fades in")
+		}
+		if v := h.ed.hoverV["undo"]; v == nil || v.Running(h.now) == reduced {
+			t.Errorf("reduced=%v: the fade's running state is wrong", reduced)
+		}
+		h.now = h.now.Add(motion.Duration + tipDelay + time.Millisecond)
+		h.settle()
+		h.settle()
+		h.router.WakeupTime()
+		h.frame()
+		if at, ok := h.router.WakeupTime(); ok {
+			t.Errorf("reduced=%v: still a frame due at %v after the fade", reduced, at)
 		}
 	}
 }

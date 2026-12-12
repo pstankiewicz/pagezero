@@ -19,6 +19,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   draws no frames.
 - Settings > Reduce motion (`[ui] reduce_motion`: like the system, yes, no)
   turns the transitions off; "like the system" follows macOS and Windows.
+- The graphics editors' buttons, tools, segmented controls, colour slots and
+  swatches fade on hover too (off with Reduce motion; no frames when idle).
+- Debugger dock rows in the monospaced font end in an ellipsis at the panel
+  edge instead of being cut off.
+- The SID panel's buttons and tabs use the shared button.
 
 - Notifications (toasts) at the bottom right: results of long actions (a
   build with errors with Show Problems, exports with Open Folder or Open

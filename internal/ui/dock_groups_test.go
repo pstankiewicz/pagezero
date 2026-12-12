@@ -417,3 +417,13 @@ func TestDockChromeDoesNotAllocate(t *testing.T) {
 		t.Errorf("fitting the strip allocates %v times", n)
 	}
 }
+
+func TestDockCellWidthStopsAtTheAreaEdge(t *testing.T) {
+	for _, c := range []struct{ x, w, maxW, want int }{
+		{10, 50, 0, 50}, {10, 50, 100, 50}, {80, 50, 100, 20}, {100, 50, 100, 0}, {120, 5, 100, -20},
+	} {
+		if got := cellW(c.x, c.w, c.maxW); got != c.want {
+			t.Errorf("cellW(%d, %d, %d) = %d, want %d", c.x, c.w, c.maxW, got, c.want)
+		}
+	}
+}

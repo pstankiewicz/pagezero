@@ -23,6 +23,7 @@ import (
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/live"
 	"pagezero/internal/ui/kit"
+	"pagezero/internal/ui/motion"
 )
 
 // Translator looks UI texts up; *i18n.Localizer implements it.
@@ -164,7 +165,8 @@ type Editor struct {
 
 	cache    imgCache
 	hits     map[string]*hit
-	btnHover map[string]bool // the buttons under the pointer
+	btnHover map[string]bool          // the buttons under the pointer
+	hoverV   map[string]*motion.Value // how far each button's hover has faded in
 	rects    map[string]image.Rectangle
 	layout   layoutInfo
 
