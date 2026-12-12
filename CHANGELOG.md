@@ -10,6 +10,22 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Replace in Files: `Replace All...` no longer asks to search again after the
+  replacement text changed. A changed pattern, option or file filter runs the
+  search again by itself after a quarter of a second.
+- Programmer's Calculator: Enter copies the result and no longer inserts it
+  into the source and closes the window. It starts with the number selected
+  or under the caret, and has Copy hex, Copy dec and Copy bin buttons next to
+  an explicit Insert at caret.
+
+### Changed
+
+- The answer to "What is this data?" for a raw `.bin` file is remembered per
+  file in the project's saved state. Tools > Open Graphics File asks again, to
+  change it.
+
 ## [1.3.0] - 2026-12-12
 
 ### Added

@@ -409,3 +409,47 @@ func TestRegexWholeWordWithPolishLetters(t *testing.T) {
 	h.s.findChanged()
 	h.waitFor("the count", func() bool { return h.s.countText() == "1 of 1" })
 }
+
+func TestReplaceInFilesNeedsNoSearchAfterTheReplacementChanges(t *testing.T) {
+	h := findHarness(t, map[string]string{"irq.asm": "jmp start\n"})
+	h.s.openFind(true, true)
+	h.frame()
+	h.frame()
+	b := &h.s.fb
+	b.find.SetText("start")
+	b.rep.SetText("begin")
+	h.press(key.NameReturn, 0)
+	h.waitFor("the search", func() bool { return b.ff.run != nil && b.ff.st.Done })
+	// A new replacement: Replace All still asks at once, without a search.
+	b.rep.SetText("go")
+	h.s.findChanged()
+	h.s.status = ""
+	h.s.askReplaceInFiles()
+	if h.s.modal == nil || h.s.status != "" {
+		t.Fatalf("modal %v status %q", h.s.modal != nil, h.s.status)
+	}
+	h.s.modal = nil
+	h.s.stopFiles()
+}
+
+func TestFindInFilesSearchesAgainAfterTheDebounce(t *testing.T) {
+	h := findHarness(t, map[string]string{"irq.asm": "jmp start\njmp other\n"})
+	h.s.openFind(true, true)
+	h.frame()
+	h.frame()
+	b := &h.s.fb
+	b.find.SetText("start")
+	h.press(key.NameReturn, 0)
+	h.waitFor("the search", func() bool { return b.ff.run != nil && b.ff.st.Done })
+	// Typing a new pattern runs the search by itself, once the keys rest.
+	b.find.SetText("other")
+	h.s.findChanged()
+	h.s.filesSchedule()
+	h.waitFor("the new search", func() bool {
+		return b.ff.run != nil && b.ff.st.Done && b.ff.m.SameAs(b.m) && b.ff.st.Matches == 1 && len(b.ff.files) == 1 && len(b.ff.files[0].Hits) == 1 && b.ff.files[0].Hits[0].Line == 2
+	})
+	if !b.ff.due.IsZero() {
+		t.Error("the search is still due")
+	}
+	h.s.stopFiles()
+}

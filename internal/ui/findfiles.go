@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"os"
+	"time"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -48,6 +49,20 @@ type filesState struct {
 	cancel   context.CancelFunc
 	pending  int // matches replaced in open documents, added to the disk count
 	pendingF int
+
+	due time.Time // when the search is run again after an edit (zero: not due)
+}
+
+// filesRerunDelay is how long the pattern, the options, the file filter or the
+// replacement rest before the search of find in files runs again.
+const filesRerunDelay = 250 * time.Millisecond
+
+// filesSchedule arms the debounced search again; each edit moves the time on,
+// so a burst of keys runs one search.
+func (s *state) filesSchedule() {
+	f := &s.fb.ff
+	f.due = time.Now().Add(filesRerunDelay)
+	time.AfterFunc(filesRerunDelay+10*time.Millisecond, s.wake)
 }
 
 func (s *state) filesHeight(gtx layout.Context) int { return findFileRows * gtx.Dp(findFileRowDp) }
@@ -58,6 +73,7 @@ func (s *state) startFiles() {
 	f := &b.ff
 	s.findChanged()
 	s.stopFiles()
+	f.due = time.Time{}
 	globs, err := search.ParseGlobs(b.glob.Text())
 	b.globBad = err != nil
 	if err != nil {
@@ -93,6 +109,12 @@ func (s *state) stopFiles() {
 // filesFrame takes in new results and finished replacements.
 func (s *state) filesFrame() {
 	f := &s.fb.ff
+	if !f.due.IsZero() && !time.Now().Before(f.due) {
+		f.due = time.Time{}
+		if s.fb.files {
+			s.startFiles()
+		}
+	}
 	if f.run != nil {
 		files, st, seq := f.run.Snapshot()
 		if seq != f.seq || st.Done != f.st.Done {
@@ -318,7 +340,9 @@ func (s *state) askReplaceInFiles() {
 	if !s.filesCanReplace() {
 		return
 	}
-	if !f.m.SameAs(b.m) || f.rtext != b.rtext {
+	// The matches do not depend on the replacement: only a changed pattern or
+	// option makes the list stale (a search is already due then).
+	if !f.m.SameAs(b.m) {
 		s.status = s.tr.T("findfiles_stale")
 		return
 	}

@@ -27,6 +27,7 @@ const (
 	maxBreakText       = 1000 // bytes of a condition or a log message
 	maxBreakIgnore     = 1 << 24
 	maxWorkspaces      = 24
+	maxGfxKinds        = 500 // remembered answers per workspace
 	MaxRecent          = 12
 
 	MinSIDPanelHeight = 100
@@ -129,6 +130,10 @@ type WorkspaceState struct {
 	// target of the open file); RunUltimate says Run sends to the Ultimate.
 	Target      string `json:"target,omitempty"`
 	RunUltimate bool   `json:"run_ultimate,omitempty"`
+	// GfxKinds is the answer to "What is this data?" per raw file: a
+	// slash path relative to the workspace root (an absolute one outside it)
+	// and the ID of the chosen reading ("hex" is the hex editor).
+	GfxKinds map[string]string `json:"gfx_kinds,omitempty"`
 }
 
 // BreakpointState is one saved breakpoint: what the user set, not what the
@@ -412,6 +417,23 @@ func (w *WorkspaceState) validate() {
 	w.DataMarks = cleanDataMarks(w.DataMarks)
 	w.DebugView = cleanDebugView(w.DebugView)
 	w.Target = cleanTargetName(w.Target)
+	w.GfxKinds = cleanGfxKinds(w.GfxKinds)
+}
+
+// cleanGfxKinds keeps the remembered readings with sane keys and IDs, at most
+// maxGfxKinds of them.
+func cleanGfxKinds(in map[string]string) map[string]string {
+	var out map[string]string
+	for k, v := range in {
+		if k == "" || len(k) > 4096 || len(v) == 0 || len(v) > 64 || !utf8.ValidString(k) || !utf8.ValidString(v) || len(out) >= maxGfxKinds {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // cleanTargetName drops a pinned target name that is too long or has control
