@@ -140,7 +140,10 @@ type state struct {
 	// motionMode is the Reduce motion setting (settings.MotionSystem,
 	// MotionReduce or MotionFull).
 	motionMode string
-	th         *material.Theme
+	// themeSystem is set while the theme follows the light or dark look of
+	// the system ("[ui] theme" empty or "system").
+	themeSystem bool
+	th          *material.Theme
 
 	// docs are the open documents; cur is the one being edited (the shown
 	// tab of the focused group, or the last one while a graphics editor is

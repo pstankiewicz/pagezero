@@ -350,9 +350,8 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
 				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
-				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
-				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl),
-				[]menuItem{{label: s.tr.T("menu_theme"), sub: s.themeItems}}, sepItem,
+				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage), sepItem,
+				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems}}, sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard)
 				}}}, sepItem,
@@ -793,9 +792,11 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.inlay
 	case ide.CmdViewCoverage:
 		return !s.keep.covHide
+	case ide.CmdThemeSystem:
+		return s.themeSystem
 	case ide.CmdThemePageZeroDark, ide.CmdThemePageZeroLight, ide.CmdThemeSolarizedDark, ide.CmdThemeSolarizedLight,
 		ide.CmdThemeGruvboxDark, ide.CmdThemeNord, ide.CmdThemeC64:
-		return themeOf(it.cmd) == tok()
+		return !s.themeSystem && themeOf(it.cmd) == tok()
 	case ide.CmdViewLanguageEn:
 		return s.langIs("en")
 	case ide.CmdViewLanguagePl:

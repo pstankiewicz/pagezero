@@ -60,8 +60,24 @@ type newProject struct {
 	last string
 }
 
-// openNewProject opens the dialog. The parent folder starts as the folder
-// above the current project, or the home folder.
+// userHome is the home folder (tests replace it).
+var userHome = os.UserHomeDir
+
+// defaultProjectsDir is the folder new projects go into unless the user
+// picks another: "PageZero Projects" in the home folder (the user profile on
+// Windows). It is made when the first project is created there, not before.
+// It is empty when the home folder is unknown.
+func defaultProjectsDir() string {
+	home, err := userHome()
+	if err != nil || home == "" || !filepath.IsAbs(home) {
+		return ""
+	}
+	return filepath.Join(home, "PageZero Projects")
+}
+
+// openNewProject opens the dialog. The template and the parent folder start
+// as the last ones used (they are kept in the session), else the first
+// template and the default projects folder.
 func (s *state) openNewProject() {
 	np := &s.np
 	s.closeMenus()
@@ -73,17 +89,23 @@ func (s *state) openNewProject() {
 			np.rows[i] = new(hit)
 		}
 		np.ed.SingleLine, np.ed.Submit = true, true
+		if s.sess != nil && s.sess.NewProjectTemplate != "" {
+			for i, t := range np.list {
+				if t.ID == s.sess.NewProjectTemplate {
+					np.sel = i
+				}
+			}
+		}
 	}
 	np.open, np.focus, np.err = true, true, ""
 	np.reveal, np.top = true, 0
 	np.ed.SetText("")
 	np.parent = np.last
+	if np.parent == "" && s.sess != nil {
+		np.parent = s.sess.NewProjectParent
+	}
 	if np.parent == "" {
-		if root := s.exp.rootPath(); root != "" {
-			np.parent = filepath.Dir(root)
-		} else if home, err := os.UserHomeDir(); err == nil {
-			np.parent = home
-		}
+		np.parent = defaultProjectsDir()
 	}
 }
 
@@ -125,12 +147,19 @@ func (s *state) createProject() {
 	if exps := np.list[np.sel].Expansions(); len(exps) > 0 {
 		opt.Expansion = exps[min(max(np.exp, 0), len(exps)-1)]
 	}
+	if def := defaultProjectsDir(); def != "" && np.parent == def {
+		_ = os.MkdirAll(def, 0o755) // made on demand; a failure shows as "no parent"
+	}
 	dir, err := templates.CreateWith(np.list[np.sel].ID, name, np.parent, opt)
 	if err != nil {
 		np.err = s.newProjectError(err)
 		return
 	}
 	np.last = np.parent
+	if s.sess != nil {
+		s.sess.NewProjectTemplate, s.sess.NewProjectParent = np.list[np.sel].ID, np.parent
+		s.touch()
+	}
 	np.open = false
 	s.openFolderPath(dir)
 }
@@ -361,10 +390,15 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	bottomH := gap + descH + gap + expH + fieldH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
 	vrows := s.npVisualRows()
 	// The dialog always fits the window; the template list takes what is left.
-	boxH := min(topH+len(vrows)*rowH+bottomH, max(win.Y-2*gtx.Dp(16), topH+bottomH))
+	// The in-window menu bar stays visible above it.
+	topM := gtx.Dp(16)
+	if !s.nm.on() {
+		topM = gtx.Dp(menuBarDp) + gtx.Dp(8)
+	}
+	boxH := min(topH+len(vrows)*rowH+bottomH, max(win.Y-topM-gtx.Dp(16), topH+bottomH))
 	listH := max(boxH-topH-bottomH, 0)
 	np.listH, np.rowH = listH, rowH
-	boxTop := max((win.Y-boxH)/4, 0)
+	boxTop := max((win.Y-boxH)/4, topM)
 	box := image.Rect((win.X-boxW)/2, boxTop, (win.X+boxW)/2, boxTop+boxH)
 	np.boxR = box
 	_ = areaS(gtx, &np.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("newproj_title")))

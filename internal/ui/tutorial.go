@@ -93,10 +93,16 @@ func (s *state) openTutorials() {
 	t.top = 0
 }
 
-// chooseTutorial asks where the scratch project goes: in the native folder
-// dialog when there is one, else (tests, platforms without a dialog) in the
-// text strip with a temporary folder as the default.
+// chooseTutorial starts a tutorial. The scratch project goes into a new
+// folder of the default projects folder (see defaultProjectsDir) with no
+// question. Without a home folder it asks: in the native folder dialog when
+// there is one, else (tests, platforms without a dialog) in the text strip
+// with a temporary folder as the default.
 func (s *state) chooseTutorial(info tutorial.Info) {
+	if def := defaultProjectsDir(); def != "" {
+		s.beginTutorial(info.ID, tutorialSub(def, info.ID))
+		return
+	}
 	if s.dlg.chooseFolder != nil {
 		s.ask1(s.dlg.chooseFolder, func(p string) {
 			s.beginTutorial(info.ID, tutorialTarget(strings.TrimSpace(p), info.ID))
@@ -118,6 +124,12 @@ func tutorialTarget(dir, id string) string {
 	if dir == "" || dirFree(dir) {
 		return dir
 	}
+	return tutorialSub(dir, id)
+}
+
+// tutorialSub is the first free subfolder pagezero-tutorial-<id> (with -2,
+// -3, ... when taken) of dir, which need not exist.
+func tutorialSub(dir, id string) string {
 	sub := filepath.Join(dir, "pagezero-tutorial-"+id)
 	for i := 2; i < 50 && !dirFree(sub); i++ {
 		sub = filepath.Join(dir, "pagezero-tutorial-"+id+"-"+strconv.Itoa(i))

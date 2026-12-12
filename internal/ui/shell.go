@@ -779,6 +779,7 @@ func (s *state) onFocus() {
 	s.trustRecheck()
 	s.languageRecheck()
 	s.motionSync() // the system's Reduce motion may have changed
+	s.themeSync()  // and so may its light or dark look
 	s.expRefresh()
 	s.gitOnFocus()
 	s.sbar.branchDirty = true // the branch may have changed outside

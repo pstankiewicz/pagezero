@@ -299,8 +299,10 @@ needed.
 2. `File > New Project...` (or the `Open Folder` button of the empty explorer
    for an existing folder). The dialog lists templates ([section 8.3](#83-templates)). Choose
    `Assembly demo with a raster interrupt` or `BASIC game`: both build with
-   tools that are built into PageZero. Type a name, pick the folder the new
-   project folder goes into, and create it.
+   tools that are built into PageZero. Type a name and create it: the project
+   folder goes into `PageZero Projects` in your home folder (made when the
+   first project is created) unless you pick another folder with `Browse`.
+   The dialog remembers the last template and folder.
 3. `Build > Build` (Ctrl+Shift+B, Cmd+Shift+B on a Mac) assembles the program.
    Messages appear in the Problems panel (Ctrl+Shift+M).
 4. `Build > Build and Run` (Ctrl+F5; Cmd+R on a Mac) starts VICE with the program.
@@ -464,7 +466,7 @@ Full list of keys:
 ```toml
 [ui]
 language = ""                 # "en" or "pl"; empty means the system language (section 20)
-theme = ""                    # the colour theme (section 6.2); empty means "pagezero-dark"
+theme = ""                    # the colour theme (section 6.2); empty means "system"
 reduce_motion = "system"      # "on", "off" or "system" (section 6.2); empty means "system"
 
 [vice]
@@ -600,7 +602,12 @@ The colour theme covers the whole window: the menus, bars, panels and
 dialogs, the editor's syntax colours, and the debugger, SID scope and memory
 views. There are seven:
 
-- **PageZero Dark** (the default),
+- **Follow system** (the default): PageZero Light when the system is set to
+  a light look and PageZero Dark when it is set to a dark one. It is read on
+  macOS, Windows and Linux (GNOME's colour scheme); where the system's look
+  cannot be read, PageZero Dark is used. A change of the system's look is
+  taken when the window gets the focus again.
+- **PageZero Dark**,
 - **PageZero Light**,
 - **Solarized Dark** and **Solarized Light**,
 - **Gruvbox Dark**,
@@ -608,13 +615,15 @@ views. There are seven:
 - **C64**: the C64's blue screen with its light blue, and the rest of its
   palette lightened so it reads on the blue.
 
-Pick one in `View > Theme`, in the command palette (type "theme"), or with
-the Theme row of the settings dialog. The window changes at once, without a
+Pick one in `View > Appearance` (which also holds the language and the
+C64-style fonts), in the command palette (type "theme"), or with the Theme
+row of the settings dialog. The window changes at once, without a
 restart, and the choice is saved as `theme` in the `[ui]` table of the
-settings file (`pagezero-dark`, `pagezero-light`, `solarized-dark`,
-`solarized-light`, `gruvbox-dark`, `nord`, `c64`). An edit of that line made
+settings file (`system`, `pagezero-dark`, `pagezero-light`,
+`solarized-dark`, `solarized-light`, `gruvbox-dark`, `nord`, `c64`). An
+empty value means `system`; a theme you chose before stays as it is. An edit of that line made
 by hand is taken when the window gets the focus again; an unknown name means
-the default. Every theme keeps the text readable: body text has at least the
+PageZero Dark. Every theme keeps the text readable: body text has at least the
 WCAG AA contrast (4.5:1) against every surface it is drawn on, so the
 Solarized and Nord comments and secondary texts are a little brighter (or,
 in Solarized Light, darker) than in the original palettes. The pictures in
@@ -1021,13 +1030,14 @@ for a profiler result or a raster timeline. If Edit > Auto Line Numbers
 (BASIC) is on, Enter at the end of a numbered BASIC line writes the next
 number and a step wants only the text after it; the steps work with it on and
 off. Choosing
-one opens the folder window (as File > Open Folder does) to pick where the
-project goes, and makes a small project in it. An empty folder is used as it
-is; in a folder that has files the tutorial makes the subfolder
-`pagezero-tutorial-<id>` and works there, and the status line shows the final
-path. Cancel starts nothing. Where the system has no folder window, a text
-field asks for the path instead (a temporary folder is suggested). It never
-writes into a folder that has files and never touches your projects. Each step says what to do and shows its goal with
+one starts it at once, with no question: it makes a small project in the new
+subfolder `pagezero-tutorial-<id>` (with `-2`, `-3`, ... when that exists) of
+`PageZero Projects` in your home folder, opens it, and the status line shows
+the final path. Where the home folder is not known, the folder window (or a
+text field, with a temporary folder suggested) asks where the project goes; an
+empty folder is then used as it is and in a folder that has files the tutorial
+makes the subfolder. It never writes into a folder that has files and never
+touches your projects. Each step says what to do and shows its goal with
 a check mark that is set by itself when the goal is met: the text is in the
 file (when a step asks you to type code, all of it must be there and the last
 line must be finished with Enter, so the step does not move on while you are
@@ -4856,8 +4866,8 @@ in both.
   An edit made while PageZero runs applies as soon as you come back to the
   window (it gets the focus). Unless you started with `-lang`, which then
   keeps its language for the whole run.
-- To switch at once, use `View > Language: English` or `View > Language:
-  Polski` (also in the command palette). The menus and texts change
+- To switch at once, use `View > Appearance > Language: English` or
+  `Language: Polski` (also in the command palette). The menus and texts change
   immediately and the choice is written to `[ui] language`.
 - To choose it for one run, start the program with `-lang`:
 
