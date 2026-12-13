@@ -66,6 +66,19 @@ func presetBindings(name string, mac bool) []Binding {
 // graphics file is now File > Open, and the tab commands use Ctrl+W and
 // Ctrl+Tab. Commands without a key are in the menus and the palette.
 func vscodeBindings(mac bool) []Binding {
+	return append(vscodeBase(mac), settingsKey(mac)...)
+}
+
+// settingsKey is Ctrl+, (the key of VS Code), Cmd+, on a Mac (where the
+// PageZero menu of the native menu bar shows it).
+func settingsKey(mac bool) []Binding {
+	if mac {
+		return []Binding{{CmdSettingsOpen, ",", cmd, false}}
+	}
+	return []Binding{{CmdSettingsOpen, ",", ctrl, false}}
+}
+
+func vscodeBase(mac bool) []Binding {
 	mod := ctrl
 	if mac {
 		mod = cmd
@@ -112,7 +125,7 @@ func vscodeBindings(mac bool) []Binding {
 		Binding{CmdFileNew, "N", mod, false},
 		Binding{CmdFileOpen, "O", mod, false},
 		Binding{CmdFileNewProject, "N", mod | shift, false},
-		Binding{CmdFileOpenFolder, "O", mod | shift, false},
+		Binding{CmdFileOpenFolder, folderKey(mac), folderMods(mac), false},
 		Binding{CmdFileSave, "S", mod, true},
 		Binding{CmdFileSaveAs, "S", mod | shift, false},
 		Binding{CmdFileClose, "W", mod, false},
@@ -295,11 +308,24 @@ func projectMods(mac bool) key.Modifiers {
 	return alt | shift
 }
 
-func projectFolderKey(mac bool) key.Name {
+// folderKey and folderMods are the Open Folder key in both presets: Alt+Shift+O,
+// and Cmd+Shift+Alt+D on a Mac. Ctrl/Cmd+Shift+O is VS Code's Go to Symbol in
+// File, Cmd+Alt+W is AppKit's Close All, Ctrl+Alt is AltGr on Windows, and
+// the key of VS Code itself (Ctrl+K Ctrl+O) is a chord, which the key map
+// has not got: the editor alone handles chords, and Open Folder is needed
+// where no editor has the focus.
+func folderKey(mac bool) key.Name {
 	if mac {
-		return "W"
+		return "D"
 	}
 	return "O"
+}
+
+func folderMods(mac bool) key.Modifiers {
+	if mac {
+		return cmd | alt | shift
+	}
+	return alt | shift
 }
 
 func formatKey(mac bool) key.Name {
@@ -332,7 +358,7 @@ func wrapMods(mac bool) key.Modifiers {
 // macOS it follows IntelliJ's macOS keymap: Cmd where Windows has Ctrl
 // (Cmd+F9 build, Cmd+F2 stop, Cmd+F8 breakpoint, Cmd+W close).
 func jetbrainsBindings(mac bool) []Binding {
-	return append(jetbrainsBase(mac), dockKeys(mac)...)
+	return append(append(jetbrainsBase(mac), dockKeys(mac)...), settingsKey(mac)...)
 }
 
 func jetbrainsBase(mac bool) []Binding {
@@ -398,7 +424,7 @@ func jetbrainsBase(mac bool) []Binding {
 		// Open Folder take Alt+Shift (Cmd+Alt+N and W on a Mac: Cmd+Alt+O is
 		// Step Over, and a Mac takes no Control keys).
 		{CmdFileNewProject, "N", projectMods(mac), false},
-		{CmdFileOpenFolder, projectFolderKey(mac), projectMods(mac), false},
+		{CmdFileOpenFolder, folderKey(mac), folderMods(mac), false},
 		{CmdFileSave, "S", mod, true},
 		{CmdFileSaveAs, "S", mod | shift, false},
 		{CmdEditUndo, "Z", mod, true},

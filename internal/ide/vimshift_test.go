@@ -45,7 +45,7 @@ func checkVimShift(t *testing.T, mac bool) {
 		// ... unless the key has its own binding, which keeps priority.
 		{vs, "P", CmdViewPalette},
 		{vs, "N", CmdFileNewProject},
-		{vs, "O", CmdFileOpenFolder},
+		{vs, "O", CmdFileOpen},
 		{vs, "F", CmdEditFindInFiles},
 		{vs, "Z", CmdEditRedo},
 		{vs, "B", CmdBuild},
@@ -140,7 +140,7 @@ func checkVimShadowed(t *testing.T, mac bool) {
 		preset string
 		want   map[key.Name]Command
 	}{
-		{PresetVSCode, map[key.Name]Command{"B": CmdViewExplorer, "F": CmdEditFind, "N": CmdFileNew, "O": CmdFileOpen, "P": CmdGoQuickOpen, "Z": CmdEditUndo}},
+		{PresetVSCode, map[key.Name]Command{"B": CmdViewExplorer, "F": CmdEditFind, "N": CmdFileNew, "P": CmdGoQuickOpen, "Z": CmdEditUndo}},
 		{PresetJetBrains, map[key.Name]Command{"A": CmdEditSelectAll, "F": CmdEditFind, "N": CmdFileNew, "R": CmdEditReplace, "Z": CmdEditUndo}},
 	} {
 		if mac && tc.preset == PresetVSCode {
