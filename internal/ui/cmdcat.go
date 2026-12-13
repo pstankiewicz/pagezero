@@ -36,6 +36,8 @@ func (s *state) cmdCategory(c ide.Command) string {
 		return s.tr.T("menu_tools")
 	case "scripts":
 		return s.tr.T("menu_scripts")
+	case "machine":
+		return s.tr.T("tb_machine_menu")
 	case "gfx":
 		return s.tr.T("palette_cat_graphics")
 	case "sid":

@@ -150,6 +150,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	if c64OnlyCommand(c) && !s.machineProfile().IsC64() {
 		return false, whyC64
 	}
+	if on, why, ok := s.machineCmdState(c); ok {
+		return gate(on, why)
+	}
 	switch c {
 	case ide.CmdFileNewDisk, ide.CmdGfxNew, ide.CmdGfxInsertBinary:
 		return gate(hasProject, whyProject)
@@ -397,6 +400,7 @@ func (s *state) initMenu() {
 		{s.tr.T("menu_build"), func() []menuItem {
 			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate), sepItem,
 				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear, ide.CmdGameTestRecord, ide.CmdGameTestStop, ide.CmdGameTestAddAssert), sepItem,
+				[]menuItem{{label: s.tr.T("tb_machine_menu"), sub: s.machineSubmenu}}, sepItem,
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {
@@ -803,6 +807,9 @@ func (s *state) hoverRow(p *popup, i int) {
 func (s *state) itemChecked(it menuItem) bool {
 	if it.checked {
 		return true
+	}
+	if _, _, ok := machineCmdOf(it.cmd); ok {
+		return s.machineCmdChecked(it.cmd)
 	}
 	switch it.cmd {
 	case ide.CmdStopOnBRK:
