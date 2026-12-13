@@ -52,6 +52,13 @@ func (e *Editor) SaveRequested() bool {
 // Focus asks for keyboard focus.
 func (e *Editor) Focus(gtx layout.Context) { gtx.Execute(key.FocusCmd{Tag: e}) }
 
+// OwnsKey says the editor handles the key itself while it has the focus (the
+// window must not run the command the keymap has on it): F8 and Shift+F8
+// step through the marked cells.
+func (e *Editor) OwnsKey(name key.Name, mods key.Modifiers) bool {
+	return name == key.NameF8 && len(e.marks) > 0 && mods&^key.ModShift == 0
+}
+
 func (e *Editor) filters() []event.Filter {
 	fs := []event.Filter{
 		key.FocusFilter{Target: e},

@@ -110,3 +110,34 @@ func TestCalculatorHasAFreeKey(t *testing.T) {
 		}
 	}
 }
+
+// Conflict and reference stepping and the machine menu have a key in every
+// preset, on Alt+Shift (Cmd+Alt on a Mac), used by that command alone.
+func TestStepKeysAreFreeInEveryPreset(t *testing.T) {
+	want := map[Command]key.Name{
+		CmdGitPrevConflict: "7", CmdGitNextConflict: "8",
+		CmdGoRefPrev: "9", CmdGoRefNext: "0", CmdMachineMenu: "6",
+	}
+	for _, pc := range presetCases() {
+		wantMods := alt | shift
+		if pc.mac {
+			wantMods = cmd | alt
+		}
+		for c, k := range want {
+			n := 0
+			for _, b := range pc.binds {
+				if b.Name != k || b.Modifiers != wantMods {
+					continue
+				}
+				if b.Command == c {
+					n++
+				} else {
+					t.Errorf("%s: %s is also %s", pc.name, FormatKey(k, wantMods, pc.mac), b.Command)
+				}
+			}
+			if n != 1 {
+				t.Errorf("%s: %s has %d bindings of %s", pc.name, c, n, FormatKey(k, wantMods, pc.mac))
+			}
+		}
+	}
+}
