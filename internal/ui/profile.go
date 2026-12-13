@@ -228,12 +228,23 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 			}
 		}
 	}
-	startLabel := s.tr.T("prof_btn_start")
-	if ps.Mode == ide.ProfileCounting {
-		startLabel = s.tr.T("prof_btn_reset") // one run per session: starting again resets the counts
+	// One toggle: on while the profiler counts (it does from the start of the
+	// session); clicking it stops and shows the result, clicking it again
+	// starts a new count. Reset clears the counts and goes on counting.
+	prof := dockBtn{label: s.tr.T("prof_btn_profile"), on: !idle, enabled: live && !ps.Busy, tip: s.tr.T("prof_toggle_tip")}
+	prof.act = func() {
+		if dbg == nil {
+			return
+		}
+		if idle {
+			s.profileStart(dbg)
+		} else {
+			dbg.ProfileStop()
+		}
 	}
-	col := s.button(pp, 0, 0, startLabel, live && ps.Mode != ide.ProfileSampling && !ps.Busy, func() { s.profileStart(dbg) })
-	col = s.button(pp, 0, col, s.tr.T("prof_btn_stop"), live && !idle && !ps.Busy, call((*ide.Debug).ProfileStop))
+	pr := s.drawDockBtn(pp, image.Pt(0, 0), prof)
+	col := (pr.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
+	col = s.button(pp, 0, col, s.tr.T("prof_btn_reset"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, func() { s.profileStart(dbg) })
 	col = s.button(pp, 0, col, s.tr.T("prof_btn_snapshot"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, call((*ide.Debug).ProfileSnapshot))
 	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), a != nil, s.profileClear)
 	col = s.button(pp, 0, col, s.tr.T("prof_btn_csv"), a != nil, s.copyProfileCSV)
