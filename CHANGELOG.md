@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The tab menu has Close to the Right, Close Saved, Copy Path and Reveal in
+  File Manager.
 - Greyed commands in the palette give their own reason ("no folder open",
   "nothing unsaved", "only one editor group"...) and sit below the commands
   that can run; a click on a greyed menu item puts the reason in the status

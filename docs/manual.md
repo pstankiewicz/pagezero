@@ -2396,8 +2396,11 @@ The one exception is the menu bar on a Mac, which is the system's.
   group do not fit, the strip scrolls: turn the mouse wheel or swipe
   sideways over it, or click the `<` and `>` arrows at its ends; the tab you
   switch to or open is always scrolled into view.
+- **Tab menu** (right-click a tab): Close, Close Others, Close to the Right,
+  Close Saved (tabs with nothing to save, no question asked), Split Right, Split
+  Down, Copy Path and Reveal in File Manager.
 - **Split view:** up to four groups in a 2 by 2 grid (`View > Split Right`,
-  `Split Down`, `Close Editor Group`, `Focus Group 1..4`). The same document may
+  `Split Down`, `Close Editor Group` (Alt+Shift+X, Cmd+Alt+X on a Mac), `Focus Group 1..4`). The same document may
   be in two groups with its own caret.
 - **Session:** open tabs, the split, the sidebar and the panel sizes are
   restored when you start again (missing files are skipped).
