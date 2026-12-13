@@ -189,6 +189,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				}
 			case view.BulbClick:
 				s.openQuickFix(g, od, t.ed, ev.Line, -1, ev.At)
+			case view.LensClick:
+				s.conflictLens(od, t.ed, ev.Line, ev.Index)
 			case view.EscapeEvent:
 				// Esc with a single caret closes what is open on top of the
 				// editor: the palette, then a menu.

@@ -37,6 +37,8 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.tr.T("why_git_no_operation")
 	case ide.CmdGitStageHunk, ide.CmdGitDiscardHunk, ide.CmdGitUnstageHunk:
 		return s.tr.T("why_git_no_hunk")
+	case ide.CmdGitNextConflict, ide.CmdGitPrevConflict, ide.CmdGitAcceptCurrent, ide.CmdGitAcceptIncoming, ide.CmdGitAcceptBoth:
+		return s.tr.T("why_no_conflict")
 	case ide.CmdGitInit:
 		return s.tr.T("why_git_has_repo")
 	case ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:

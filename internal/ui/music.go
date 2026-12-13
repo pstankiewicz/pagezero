@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"io"
 	"os"
+	"pagezero/internal/extools"
 	"path/filepath"
 	"strings"
 	"time"
@@ -74,6 +75,11 @@ type musicResult struct {
 }
 
 type musicUI struct {
+	// trkUnset caches whether the tracker trkID has no program set; it is read
+	// again after a second (the settings file is not read every frame).
+	trkID    string
+	trkUnset bool
+	trkAt    time.Time
 	visible  bool
 	tab      int
 	tag      hit
@@ -578,10 +584,38 @@ func (s *state) musicTrackerProblem(err error) string {
 }
 
 // offerTrackerTools shows the note of a tracker that is not set up as a toast
-// with an Open Tools action at its row.
+// with the actions Locate tracker (pick the program, save it and start the
+// tracker) and Open Tools (the tracker's row of the Tools window).
 func (s *state) offerTrackerTools(id string) {
-	s.notify(notice{kind: toastError, key: "tracker", text: s.mus.note,
-		acts: []toastAct{{label: s.tr.T("toast_open_tools"), act: func() { s.openTools(id) }, primary: true}}})
+	acts := []toastAct{{label: s.tr.T("toast_open_tools"), act: func() { s.openTools(id) }}}
+	if tool, ok := extools.ByID(id); ok && s.cfg != nil {
+		acts = append([]toastAct{{label: s.tr.T("music_act_locate_tracker"), primary: true, act: func() { s.musicLocateTracker(tool) }}}, acts...)
+	} else {
+		acts[0].primary = true
+	}
+	s.notify(notice{kind: toastError, key: "tracker", text: s.mus.note, acts: acts})
+}
+
+// trackerUnset says the tracker has no program that can be found.
+func (s *state) trackerUnset(id string) bool {
+	m := &s.mus
+	if m.trkID != id || time.Since(m.trkAt) > time.Second {
+		_, err := music.ProgramFor(s.userSettings(), id, "program")
+		m.trkID, m.trkUnset, m.trkAt = id, err != nil, time.Now()
+	}
+	return m.trkUnset
+}
+
+// musicLocateTracker lets the user pick the tracker's program, saves it in
+// the settings and starts the tracker with the selected song.
+func (s *state) musicLocateTracker(tool extools.Tool) {
+	s.xtInit()
+	s.ask1(s.dlg.chooseFile, func(p string) {
+		if s.xtSetPath(tool, p) {
+			s.mus.trkAt = time.Time{}
+			s.musicTracker()
+		}
+	})
 }
 
 // musicTracker starts the tracker of the selected tune with its song.
@@ -1009,10 +1043,19 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 			add(tok().Accent, s.tr.TF("music_free", map[string]any{"Page": fmt.Sprintf("%02X", t.free)}))
 		}
 		if t.m.Song != "" {
-			add(tok().TextSecondary, s.tr.TF("music_song", map[string]any{"Song": t.m.Song, "Tracker": trackerName(t.m.Tracker)})+"  "+s.tr.T("music_locate_tracker"))
-			if t.m.Tracker != "" {
-				id := t.m.Tracker
-				lines[len(lines)-1].act = func() { s.openTools(id) }
+			txt := s.tr.TF("music_song", map[string]any{"Song": t.m.Song, "Tracker": trackerName(t.m.Tracker)})
+			unset := t.m.Tracker != "" && s.trackerUnset(t.m.Tracker)
+			if unset {
+				txt += "  " + s.tr.T("music_locate_tracker")
+			}
+			add(tok().TextSecondary, txt)
+			if unset {
+				if tool, ok := extools.ByID(t.m.Tracker); ok && s.cfg != nil {
+					lines[len(lines)-1].act = func() { s.musicLocateTracker(tool) }
+				} else {
+					id := t.m.Tracker
+					lines[len(lines)-1].act = func() { s.openTools(id) }
+				}
 			}
 		}
 		for _, w := range in.Warnings {

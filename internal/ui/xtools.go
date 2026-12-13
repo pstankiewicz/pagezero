@@ -613,20 +613,21 @@ func (s *state) xtHasPath(t extools.Tool) bool {
 	return ok && key != "" && s.userSettings().Images[key] != ""
 }
 
-// xtSetPath writes the tool's settings key and checks again.
-func (s *state) xtSetPath(t extools.Tool, p string) {
+// xtSetPath writes the tool's settings key and checks again; it says whether the path was saved.
+func (s *state) xtSetPath(t extools.Tool, p string) bool {
 	x := &s.xt
 	if s.cfg == nil {
 		x.note = s.tr.T("xt_no_settings")
-		return
+		return false
 	}
 	if err := settings.SetPath(s.cfg.SettingsPath(), string(t.Setting), p); err != nil {
 		x.note = s.tr.TF("xt_failed", map[string]any{"Err": err})
-		return
+		return false
 	}
 	x.note = s.tr.TF("xt_saved", map[string]any{"Key": string(t.Setting), "Path": p})
 	s.reloadTrust()
 	s.xtRecheck()
+	return true
 }
 
 // xtLocate lets the user pick the file or folder and saves it.

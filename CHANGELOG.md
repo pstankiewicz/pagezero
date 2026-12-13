@@ -27,6 +27,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   `Add assertion` buttons.
 - 6502 tests: a run triangle in the gutter of every `@test` line runs that one
   test; the icon turns green after a pass and red after a failure.
+- Git History: the diff column scrolls sideways (Shift with the wheel).
+- Sprite multiplexer template: the X high bit per sprite (`spr_xh` to `$D010`)
+  and raster lines of 256 or more are handled.
+- Music: `Locate tracker...` (on the Music panel song line and on the "not set
+  up" message) picks the tracker program, saves it and starts the tracker; the
+  panel shows it only while no program is set.
+- Merge conflicts in the editor: chips `Accept Current`, `Accept Incoming` and
+  `Accept Both` on the `<<<<<<<` line of each conflict block, next and previous
+  conflict commands, accept commands for the block at the caret, and a conflict
+  count in the status bar.
 - Creating a REL file is one form (name, record length, records) instead of
   three prompts in a row; mistakes show in the form and the record editor opens
   on the new file.
@@ -372,6 +382,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Soak tests wait for background work to settle and look again with more
+  cycles before they report growth, so a loaded machine no longer fails them.
 - Dragging the dock splitter no longer runs ahead of the pointer when several
   drag events arrive in one frame.
 - Restart Program builds the sources first (nothing is rebuilt when none changed),

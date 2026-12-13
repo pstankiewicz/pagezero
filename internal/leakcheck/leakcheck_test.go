@@ -138,3 +138,40 @@ func TestSeriesCheckStepAndLeak(t *testing.T) {
 		t.Error("a leak of 100 B per cycle after a step passed")
 	}
 }
+
+// Soak retries once with more cycles: noise from one cycle passes, a steady
+// leak (the deliberately leaking variant) fails.
+func TestSoakRetryAndLeak(t *testing.T) {
+	lim := Limits{HeapGrowth: 5000, HeapSlope: 50, SkipCycles: 2}
+	// One loaded cycle near the end: the first look fails, the longer series
+	// is flat again.
+	f := &fakeTB{}
+	Soak(f, lim, 8, 8, func(i int) Sample {
+		if i == 7 {
+			return Sample{Heap: 50000}
+		}
+		return Sample{Heap: 10000}
+	})
+	if len(f.errs) != 0 {
+		t.Errorf("one noisy cycle failed: %v", f.errs)
+	}
+	// A leak of 200 bytes per cycle fails also after the retry.
+	f = &fakeTB{}
+	var calls int
+	Soak(f, lim, 8, 8, func(i int) Sample {
+		calls++
+		return Sample{Heap: uint64(10000 + 200*i)}
+	})
+	if len(f.errs) == 0 {
+		t.Error("a steady leak passed")
+	}
+	if calls != 16 {
+		t.Errorf("%d cycles run, want 16 (8 and the retry)", calls)
+	}
+	// A leaked goroutine per cycle fails too.
+	f = &fakeTB{}
+	Soak(f, lim, 8, 8, func(i int) Sample { return Sample{Heap: 10000, Goroutines: 10 + i} })
+	if len(f.errs) == 0 {
+		t.Error("leaking goroutines passed")
+	}
+}

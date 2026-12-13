@@ -35,6 +35,14 @@ const (
 	CmdGitStageHunk   Command = "git.stageHunk"
 	CmdGitUnstageHunk Command = "git.unstageHunk"
 	CmdGitDiscardHunk Command = "git.discardHunk"
+	// The conflict commands work on the conflict blocks (<<<<<<< ... >>>>>>>)
+	// of the open file: go to the next or previous one, and keep the current,
+	// the incoming or both sides of the block at the caret.
+	CmdGitNextConflict   Command = "git.nextConflict"
+	CmdGitPrevConflict   Command = "git.prevConflict"
+	CmdGitAcceptCurrent  Command = "git.acceptCurrent"
+	CmdGitAcceptIncoming Command = "git.acceptIncoming"
+	CmdGitAcceptBoth     Command = "git.acceptBoth"
 	// CmdGitInit makes a repository of the project folder, CmdGitClone
 	// copies a repository by its address and opens it as a project.
 	CmdGitInit Command = "git.init"
@@ -58,6 +66,7 @@ var GitCommands = []Command{
 	CmdGitBranches, CmdGitNewBranch, CmdGitMerge, CmdGitHistory,
 	CmdGitTags, CmdGitNewTag, CmdGitPushTags, CmdGitStash, CmdGitStashes,
 	CmdGitStageHunk, CmdGitUnstageHunk, CmdGitDiscardHunk,
+	CmdGitNextConflict, CmdGitPrevConflict, CmdGitAcceptCurrent, CmdGitAcceptIncoming, CmdGitAcceptBoth,
 	CmdGitContinue, CmdGitAbort, CmdGitInit, CmdGitClone,
 	CmdGitRebase, CmdGitSubmodules, CmdGitSubmodulesUpdate,
 }

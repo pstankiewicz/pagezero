@@ -275,6 +275,12 @@ func (s *state) rightSegs() (segs []sbSeg, vm *vim.Machine, msg string) {
 		lang := text("lang", name, 5)
 		lang.tip = s.tr.T("sb_lang_tip")
 		segs = append(segs, pos, eol, lang)
+		if n := s.conflictCount(); n > 0 {
+			c := text("conflicts", s.tr.TF("status_conflicts", map[string]any{"N": n}), 6)
+			c.tip, c.keys = s.tr.T("sb_conflicts_tip"), s.shortcut(ide.CmdGitNextConflict)
+			c.act = func() { s.disp.Do(ide.CmdGitNextConflict) }
+			segs = append(segs, c)
+		}
 		if s.doc.Buf.Modified() {
 			segs = append(segs, text("modified", s.tr.T("status_modified"), 6))
 		}

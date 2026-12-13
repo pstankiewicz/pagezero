@@ -190,6 +190,11 @@ type Editor struct {
 	// drawn dimmed after the end of the line ("" for none). It runs for the
 	// visible lines on every frame, so it must be cheap and must not block.
 	Inlay func(line int) string
+	// Lens, when set, gives the actions of a 0-based line: short labels
+	// drawn as clickable chips after the end of the line (nil for none),
+	// each reported as a LensClick. It runs for the visible lines on every
+	// frame, so it must be cheap and must not block.
+	Lens func(line int) []string
 	// ExecNote is a short text drawn dimmed after the end of the Exec line
 	// (the registers at a stop), in place of its inlay hint; "" for none.
 	ExecNote string
@@ -243,7 +248,8 @@ type Editor struct {
 	// ask the owner for completions when typed ("!" in assembly).
 	CompleteTriggers string
 
-	hov hoverState
+	hov      hoverState
+	lensHits []lensHit // the chips of the last layout
 
 	sq  []Squiggle  // scratch for Squiggles
 	cmp *completion // the completion popup, nil when closed
@@ -698,6 +704,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		mats[k] = material(gtx, e.Style.Kinds[k])
 	}
 	gutterMat := material(gtx, e.Style.GutterText)
+	e.lensHits = e.lensHits[:0]
 	paint.FillShape(gtx.Ops, e.Style.Gutter, clip.Rect{Max: image.Pt(e.gutterW, e.size.Y)}.Op())
 
 	lines := e.Buf.Lines()
@@ -911,6 +918,13 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 				if hint != "" {
 					x := float32(e.gutterW) + e.colX(e.colOf[len(e.line)]) + 2*float32(e.advance)/64
 					e.drawText(tgtx, label, hint, x, y, gutterMat)
+				}
+			}
+
+			if g.last && e.Lens != nil && !folded {
+				if labels := e.Lens(ln); len(labels) > 0 {
+					x := e.gutterW + int(e.colX(e.colOf[len(e.line)])) + 3*int(e.advance)/64
+					e.drawLens(gtx, tgtx, label, mats[syntax.Plain], ln, labels, x, y, textW)
 				}
 			}
 

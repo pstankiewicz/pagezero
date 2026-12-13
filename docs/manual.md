@@ -3075,7 +3075,8 @@ left (100 at a time, `More` for the next ones). The middle column lists the
 files of the selected commit, with `Description and files` first (the message
 and the stat); the right column shows the diff of the selected file, coloured
 by added and removed lines. Click a file, or press Tab to step through the
-entries; the mouse wheel scrolls the column under the pointer. `Open file diff`
+entries; the mouse wheel scrolls the column under the pointer, and Shift with
+the wheel (or a sideways wheel) scrolls the diff column to the side. `Open file diff`
 (or `O`) opens what the right column shows in a tab, and Enter or `Show
 commit` opens the whole commit (message and diff) in a tab. The files of a
 commit are cut at 300 files and 4000 lines per file. On the Branches tab, `History` shows the commits of the chosen branch
@@ -3147,6 +3148,16 @@ the files under Conflicts and shows `merge in progress` or `rebase in
 progress` (likewise `cherry-pick in progress` and `revert in progress`). Edit
 the files, stage them (Space), then `Git > Continue Merge or
 Rebase`, or `Abort` (after a confirmation) to go back.
+
+**Conflict markers in the editor.** In a file with `<<<<<<<`, `=======` and
+`>>>>>>>` markers (a `|||||||` base part of the diff3 style is dropped) the
+`<<<<<<<` line shows the chips `Accept Current`, `Accept Incoming` and `Accept
+Both`; a click replaces the block with that side (one undo step). The status
+bar counts the conflicts (a click goes to the next one). `Git > Next Merge
+Conflict` and `Previous Merge Conflict` move the caret from block to block and
+wrap around; `Accept Current Change`, `Accept Incoming Change` and `Accept
+Both Changes` work on the block at the caret. They are also in the command
+palette.
 
 **No repository.** In a folder that is not a repository the panel offers
 `Initialize repository` (it also writes a default `.gitignore` when there is
@@ -4144,8 +4155,10 @@ drawn while you do not use the editor.
   or BASIC): arrays for X, Y and pointer, an insertion sort by Y, and a raster
   interrupt that gives the sprites to the 8 hardware sprites in Y order. It is
   a **starting point, not a finished engine**: the first lines of the text list
-  its limits (the sort and the interrupt share the order table, no X high bit,
-  no raster lines above 255, sprites must be 21 lines apart per slot). Fill in
+  its limits (the sort and the interrupt share the order table, sprites must be
+  21 lines apart per slot). It sets the X high bit of each sprite (`spr_xh`,
+  written to `$D010`) and hands out the next sprite at once when the interrupt
+  runs on a raster line of 256 or more. Fill in
   the field `New file` to write it to a new project file (never over an
   existing one) and open it, else it is inserted at the caret.
 
@@ -4899,7 +4912,10 @@ to PageZero (the window is activated, or the tracker ends) it notices a saved
 tune or song and rebuilds. In a trusted folder it runs the exporter by itself;
 elsewhere use `Export Tracker Song and Rebuild`. SID-Wizard has no command
 line exporter: set `program` to your own script and export to the tune file
-from inside the tracker. See [`docs/music.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/music.md) for the defaults of each tracker.
+from inside the tracker. When a tracker has no program yet, the Music panel
+shows `[Locate tracker...]` on the song line and the failed start offers
+`Locate tracker...`: pick the program in the file dialog, PageZero saves it in
+the settings and starts the tracker with the song. See [`docs/music.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/music.md) for the defaults of each tracker.
 
 ### 15.7 SID chips in a run
 

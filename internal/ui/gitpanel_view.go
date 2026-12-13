@@ -6,6 +6,7 @@ import (
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 	"strings"
+	"unicode/utf8"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -154,6 +155,18 @@ func (s *state) gitHandle(gtx layout.Context) {
 					}
 				}
 			case pointer.Scroll:
+				if dx := int(ev.Scroll.X); gp.tab == gitTabHistory && (dx != 0 || ev.Modifiers.Contain(key.ModShift) && ev.Scroll.Y != 0) {
+					if dx == 0 {
+						dx = int(ev.Scroll.Y)
+					}
+					step := 4
+					if dx < 0 {
+						step = -4
+					}
+					if s.gitHistWheelX(ev.Position.Round().X, step) {
+						break
+					}
+				}
 				d := 0
 				switch {
 				case ev.Scroll.Y > 0:
@@ -814,9 +827,15 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 		lines := hd.lines()
 		hd.dtop = min(max(hd.dtop, 0), max(len(lines)-vis, 0))
 		dx := hd.diffX
+		// Sideways: not past the end of the longest visible line.
+		longest := 0
+		for i := 0; i < vis && hd.dtop+i < len(lines); i++ {
+			longest = max(longest, utf8.RuneCountInString(lines[hd.dtop+i]))
+		}
+		hd.dleft = min(hd.dleft, max(longest-1, 0))
 		for i := 0; i < vis && hd.dtop+i < len(lines); i++ {
 			l := lines[hd.dtop+i]
-			text(dx+pad/2, top+i*rowH, w-dx-pad, l, gitDiffColour(l))
+			text(dx+pad/2, top+i*rowH, w-dx-pad, diffCut(l, hd.dleft), gitDiffColour(l))
 		}
 		if len(lines) == 0 {
 			text(dx+pad/2, top, w-dx-pad, s.tr.T("git_diff_empty"), tok().TextSecondary)

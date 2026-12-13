@@ -216,3 +216,19 @@ func TestGeneratedSpriteCodeAssembles(t *testing.T) {
 		}
 	}
 }
+
+// The multiplexer sets the X high bit of each hardware sprite in $D010 and
+// treats a raster line of 256 or more ($D011 bit 7) as past every start line.
+func TestMuxSkeletonXHighBitAndLateRaster(t *testing.T) {
+	for _, d := range []source.Dialect{source.ACME, source.Tass64, source.KickAss, source.CA65, source.DASM} {
+		out, err := MuxSkeleton(MuxSpec{Dialect: d, Count: 16, Screen: 0x400})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"spr_xh", "mux_mask", "sta $d010", "bit $d011", "bmi mux_irq_put"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: no %q", d, want)
+			}
+		}
+	}
+}
