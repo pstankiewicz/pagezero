@@ -61,3 +61,21 @@ func TestProfileToggleStopsAndStartsCounting(t *testing.T) {
 		return r.s.dbgStatus.Profile.Mode == ide.ProfileCounting && !r.s.dbgStatus.Profile.Busy
 	})
 }
+
+// Toasts float over the editors and never over the debug dock's actions.
+func TestToastsStayAboveTheDock(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	r.s.notify(notice{kind: toastError, key: "build", text: "Build failed"})
+	r.frame()
+	r.frame()
+	u := &r.s.toasts
+	if u.rect.Empty() || u.gridBottom == 0 {
+		t.Fatalf("toast rect %v, grid bottom %d", u.rect, u.gridBottom)
+	}
+	dockTop := r.s.mainOrg.Y + r.size.Y - r.s.mainOrg.Y - 24 - r.s.dbg.dockHeight() - 2
+	if u.rect.Max.Y > u.gridBottom || u.rect.Max.Y > dockTop+4 {
+		t.Fatalf("toast %v reaches the dock (grid bottom %d, dock top %d)", u.rect, u.gridBottom, dockTop)
+	}
+}
