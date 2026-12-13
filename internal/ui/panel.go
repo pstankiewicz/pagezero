@@ -96,7 +96,10 @@ func (s *state) keyedMessage(key, arg string) (string, bool) {
 // problemsPanel is the bottom panel that lists the problems. It draws and
 // handles input only while visible; when hidden it does nothing at all.
 type problemsPanel struct {
-	visible  bool
+	visible bool
+	// auto says a failed build opened the panel and nobody touched it since:
+	// a clean build closes it again.
+	auto     bool
 	focusReq bool // take the keyboard focus at the next frame
 	closeReq bool // Escape was pressed
 	fixReq   bool // the quick fix key was pressed

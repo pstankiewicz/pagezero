@@ -466,3 +466,42 @@ func TestDangerButtonContrast(t *testing.T) {
 		}
 	}
 }
+
+// The panel a failed build opened closes after the next clean build; a panel
+// the user opened or touched stays.
+func TestProblemsPanelClosesAfterCleanBuildOnlyWhenOpenedByIt(t *testing.T) {
+	r := newUXBarRig(t, "en")
+	s := r.s
+	s.setGuide(false, false)
+	build := func(fail bool, want ide.Kind) {
+		r.fail = fail
+		s.disp.Do(ide.CmdBuild)
+		r.waitFor("build", func() bool { return s.ctl.Status().Kind == want && !s.ctl.Status().Busy })
+		r.settle(2)
+	}
+	build(true, ide.KindBuildFailed)
+	if !s.panel.visible || !s.panel.auto {
+		t.Fatalf("panel %v auto %v after a failed build", s.panel.visible, s.panel.auto)
+	}
+	build(false, ide.KindBuilt)
+	if s.panel.visible {
+		t.Fatal("the panel the failed build opened stays after a clean build")
+	}
+	// The user takes the panel over: it stays.
+	build(true, ide.KindBuildFailed)
+	s.openProblems()
+	build(false, ide.KindBuilt)
+	if !s.panel.visible {
+		t.Fatal("a panel the user used was closed")
+	}
+	// A panel the user opened before the failure stays too.
+	s.panel.visible = true
+	build(true, ide.KindBuildFailed)
+	if s.panel.auto {
+		t.Fatal("an open panel was marked automatic")
+	}
+	build(false, ide.KindBuilt)
+	if !s.panel.visible {
+		t.Fatal("a manually opened panel was closed")
+	}
+}
