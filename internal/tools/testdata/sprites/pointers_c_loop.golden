@@ -1,0 +1,5 @@
+const unsigned char hero[3] = {
+    0x80, 0x81, 0x82
+};
+#define SPRITE_POINTERS ((volatile unsigned char *)0x07F8)
+for (unsigned char i = 0; i < 3; ++i) SPRITE_POINTERS[i] = hero[i];

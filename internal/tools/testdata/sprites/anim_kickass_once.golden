@@ -1,0 +1,8 @@
+; Animation walk: frame pointers, delays (50 Hz frames), loop index ($FF stops)
+.const walk_count = 4
+walk_frames:
+        .byte $80, $81, $82, $81
+walk_delay:
+        .byte $04, $04, $04, $04
+walk_loop:
+        .byte $FF
