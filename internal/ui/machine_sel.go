@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"io/fs"
 	"path/filepath"
 
 	"pagezero/internal/machine"
@@ -111,13 +112,25 @@ func (s *state) setMachine(id, expansion string) {
 		s.status = s.tr.T("tb_machine_unsafe")
 		return
 	case err != nil:
-		s.status = s.tr.TF("tb_machine_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("tb_machine_failed", map[string]any{"Err": s.fileEditErr(err)})
 		return
 	}
 	s.reloadProject()
 	s.tbar.pin = pinIfStillThere(s.ws.Project, s.tbar.pin)
 	n, _ := s.targetNames()
 	s.status = s.tr.TF("tb_machine_changed", map[string]any{"Machine": n})
+}
+
+// fileEditErr is the reason a file edit failed (the project file or the
+// settings), in the UI's language and without the text of the system.
+func (s *state) fileEditErr(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return s.tr.T("err_edit_missing")
+	case errors.Is(err, fs.ErrPermission):
+		return s.tr.T("err_edit_denied")
+	}
+	return s.tr.T("err_edit_other")
 }
 
 // pinIfStillThere keeps the pinned target when the reloaded project has it.
@@ -136,7 +149,7 @@ func (s *state) setVideo(v string) {
 		return
 	}
 	if err := settings.SetEmulatorVideo(s.cfg.SettingsPath(), v); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.fileEditErr(err)})
 		return
 	}
 	s.status = s.tr.TF("tb_video_changed", map[string]any{"Video": videoLabel(v)})
