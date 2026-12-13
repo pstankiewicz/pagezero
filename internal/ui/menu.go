@@ -1204,6 +1204,11 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		if s.menu.pop != root {
 			return false
 		}
+	} else if pressed >= 0 && p.items[pressed].cmd != "" {
+		// A greyed command says why instead of doing nothing.
+		s.closeMenus()
+		s.status = s.disabledText(p.items[pressed].cmd)
+		return false
 	}
 
 	// Drawing.

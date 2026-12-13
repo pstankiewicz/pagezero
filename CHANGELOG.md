@@ -12,6 +12,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Greyed commands in the palette give their own reason ("no folder open",
+  "nothing unsaved", "only one editor group"...) and sit below the commands
+  that can run; a click on a greyed menu item puts the reason in the status
+  line. A prefix character at the start of a file name (`$boot.asm`) no longer
+  hijacks the palette when its mode finds nothing.
 - The start screen has an Open File button, and its buttons show the keys of
   their commands.
 - File > Open Recent... (and "Open Recent" in the palette) lists the recent

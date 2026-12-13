@@ -164,8 +164,30 @@ func (s *state) refilter() {
 	default:
 		s.refilterFiles()
 	}
+	s.paletteFileFallback()
 	p.sel = min(p.sel, max(len(p.items)-1, 0))
 	p.top = min(p.top, p.sel)
+}
+
+// paletteFileFallback keeps a prefix character from hijacking a file name: a
+// name such as "$boot.asm" or "@x.bas" starts with a prefix, and when its mode
+// finds nothing the whole text is searched among the files. The mode and its
+// note stay when no file matches either.
+func (s *state) paletteFileFallback() {
+	p := &s.pal
+	switch p.mode {
+	case palFiles, palRefs:
+		return
+	}
+	if len(p.items) > 0 || p.body == "" {
+		return
+	}
+	mode, body, note := p.mode, p.body, p.note
+	p.mode, p.body = palFiles, p.query
+	s.refilterFiles()
+	if len(p.items) == 0 {
+		p.mode, p.body, p.note, p.line = mode, body, note, 0
+	}
 }
 
 func (s *state) paletteRun(i int) {

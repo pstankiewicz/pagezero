@@ -2373,9 +2373,13 @@ The one exception is the menu bar on a Mac, which is the system's.
   prefix typed; the same key again closes it, another one switches the mode,
   and Backspace on the bare prefix returns to files. A line under the list shows
   the prefixes. With an empty text the last 20 commands and files you ran come
-  first. A command that cannot run now is listed greyed, with the reason at the
-  right ("needs a running program", "no project open", "needs an open file"...).
-  At most 60 results are shown.
+  first. A command that cannot run now is listed greyed below the ones that can,
+  with its own reason at the right ("needs a running program", "no folder
+  open", "nothing unsaved", "only one editor group"...). Enter on it, or a click
+  on a greyed menu item, puts the reason in the status line. A text that starts
+  with a prefix character but finds nothing in that mode is searched among the
+  file names too, so `$boot.asm` still finds the file. At most 60 results are
+  shown.
 - **Explorer** (left, Ctrl/Cmd+B toggles it): the project tree, folders first,
   loaded when a folder opens. Arrow keys, Enter, Left and Right. Right-click:
   new file, new folder, rename, delete (to the trash where possible, otherwise
