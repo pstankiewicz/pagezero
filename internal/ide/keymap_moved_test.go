@@ -68,3 +68,24 @@ func TestSIDPlayPauseStopHaveFreeKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestCloseEditorGroupHasAFreeKey(t *testing.T) {
+	for _, pc := range presetCases() {
+		wantMods := alt | shift
+		if pc.mac {
+			wantMods = cmd | alt
+		}
+		n := 0
+		for _, b := range pc.binds {
+			if b.Command == CmdViewCloseGroup {
+				n++
+				if b.Name != "X" || b.Modifiers != wantMods {
+					t.Errorf("%s: close group on %s", pc.name, FormatKey(b.Name, b.Modifiers, pc.mac))
+				}
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: close group has %d keys", pc.name, n)
+		}
+	}
+}

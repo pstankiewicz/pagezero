@@ -4997,6 +4997,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Ctrl+Shift+G | Toggle Git Panel |
 | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
 | Alt+Shift+M, Alt+Shift+S | SID Play or Pause, SID Stop |
+| Alt+Shift+X (Cmd+Alt+X) | Close Editor Group |
 | F8, Shift+F8 | Next, Previous Problem |
 | F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
 | Mod+N, Mod+O | New File, Open File |
@@ -5064,6 +5065,7 @@ from the table above:
 | Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
 | Cmd+Alt+C, Cmd+Alt+A, Cmd+Alt+P | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
 | Cmd+Alt+M, Cmd+Alt+S | Alt+Shift+M, Alt+Shift+S | SID Play or Pause, SID Stop |
+| Cmd+Alt+X | Alt+Shift+X | Close Editor Group |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
 | Cmd+U | Ctrl+Shift+T | Run 6502 Tests |
