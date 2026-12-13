@@ -106,3 +106,26 @@ func TestExomizerKeyIsTheBuildsKey(t *testing.T) {
 		t.Errorf("%q %v", got, err)
 	}
 }
+
+func TestSetEmulatorBools(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.toml")
+	if err := os.WriteFile(p, []byte("# mine\n[emulator]\nvideo = \"ntsc\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []func(string, bool) error{SetEmulatorConfirmOnExit, SetEmulatorReuse, SetEmulatorRememberWindow} {
+		if err := f(p, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := SetEmulatorConfirmOnExit(p, true); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(p)
+	s, _, err := Load(p)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	if !s.Emulator.ConfirmOnExit || s.Emulator.Reuse || s.Emulator.RememberWindow || s.Emulator.Video != "ntsc" || !strings.Contains(string(b), "# mine") {
+		t.Errorf("%+v\n%s", s.Emulator, b)
+	}
+}
