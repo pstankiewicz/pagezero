@@ -55,8 +55,8 @@ func TestOpenPRGAsProject(t *testing.T) {
 		t.Fatal("the options came as a sequence of questions")
 	}
 	opts := s.modal.opts
-	opts[0].sel = 1 // ACME
-	opts[1].sel = 1 // C64
+	opts[0].sel = 1     // ACME
+	opts[1].sel = 1     // C64
 	if len(opts) == 3 { // VICE is installed: the trace row, 10 s by default
 		if opts[2].sel != 1 {
 			t.Errorf("trace default %d", opts[2].sel)
