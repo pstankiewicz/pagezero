@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Explorer: drag files and folders onto a folder to move them (inside the
+  project only, never over an existing name), with `Move back` in the toast.
 - The help panel (F1) remembers in the session whether it was open. On a Mac
   Cmd+/ is Help on the Word at the Caret, so no Fn is needed.
 - `Go > Next Reference` and `Previous Reference` step through the uses of the

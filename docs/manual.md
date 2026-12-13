@@ -2449,7 +2449,12 @@ The one exception is the menu bar on a Mac, which is the system's.
   closes the tabs and the project, and leaves the IDE as at a first start with
   no folder; the next start does not reopen the folder, which stays in
   `File > Open Recent`. Nothing is deleted on disk. The
-  separator can be dragged. Paths never leave the project folder.
+  separator can be dragged. Paths never leave the project folder. Drag
+  files and folders of the tree onto a folder (or onto a file in it) to move
+  them there; several selected rows move together. A move stays inside the
+  project, never replaces an entry of the same name (it says so and leaves
+  both), and the toast has `Move back`. Open tabs follow the moved files;
+  `pagezero.toml` and the sources are not edited, so fix paths there yourself.
 - **Tabs:** one per document, with a change marker, a close button, middle
   click to close, Ctrl+Tab and Ctrl+Shift+Tab to switch. Closing a changed
   tab asks to save. Graphics editors are tabs as well. When the tabs of a

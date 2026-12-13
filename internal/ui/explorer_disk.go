@@ -421,6 +421,7 @@ func (s *state) expDropMany(srcs []*node, over *node) {
 		for _, n := range entries {
 			s.expDiskExport(n, over.realDir())
 		}
+		s.expMoveMany(srcs, over)
 		return
 	}
 	if !target.inImage() || !target.dir || !target.writable() {
