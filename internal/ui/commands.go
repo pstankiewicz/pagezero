@@ -30,6 +30,7 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdRebuildAll, func() { s.startJob(jobRebuildAll) })
 	s.disp.On(ide.CmdPrgExportListing, s.prgExportListing)
 	s.disp.On(ide.CmdPrgExportSource, s.prgExportSource)
+	s.disp.On(ide.CmdDriveCodeToggle, s.toggleDriveCode)
 	s.disp.On(ide.CmdRun, func() { s.startJob(jobRun) })
 	s.disp.On(ide.CmdStop, s.stop)
 	s.disp.On(ide.CmdRunUltimate, func() { s.startJob(jobUltimate) })
