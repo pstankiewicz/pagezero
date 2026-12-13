@@ -480,6 +480,8 @@ func (s *state) musicReloc() {
 	exe, err := music.Sidreloc(s.userSettings())
 	if err != nil {
 		m.note = s.tr.T("music_reloc_not_set")
+		s.notify(notice{kind: toastError, key: "reloc", text: m.note,
+			acts: []toastAct{{label: s.tr.T("toast_open_tools"), act: func() { s.openTools("sidreloc") }, primary: true}}})
 		return
 	}
 	if !t.hasFree {
@@ -575,6 +577,13 @@ func (s *state) musicTrackerProblem(err error) string {
 	return s.tr.TF("music_tracker_failed", map[string]any{"Err": err})
 }
 
+// offerTrackerTools shows the note of a tracker that is not set up as a toast
+// with an Open Tools action at its row.
+func (s *state) offerTrackerTools(id string) {
+	s.notify(notice{kind: toastError, key: "tracker", text: s.mus.note,
+		acts: []toastAct{{label: s.tr.T("toast_open_tools"), act: func() { s.openTools(id) }, primary: true}}})
+}
+
 // musicTracker starts the tracker of the selected tune with its song.
 func (s *state) musicTracker() {
 	m := &s.mus
@@ -589,6 +598,7 @@ func (s *state) musicTracker() {
 	exe, err := music.ProgramFor(s.userSettings(), t.m.Tracker, "program")
 	if err != nil {
 		m.note = s.musicTrackerProblem(err)
+		s.offerTrackerTools(t.m.Tracker)
 		return
 	}
 	sess, err := music.Start(exe, song, tune)
@@ -968,16 +978,13 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 	if m.sel < len(m.tunes) && m.tunes[m.sel].info != nil {
 		t := m.tunes[m.sel]
 		in := t.info
-		lines := []struct {
+		type infoLine struct {
 			text string
 			c    color.NRGBA
-		}{}
-		add := func(c color.NRGBA, txt string) {
-			lines = append(lines, struct {
-				text string
-				c    color.NRGBA
-			}{txt, c})
+			act  func() // a click on the row
 		}
+		lines := []infoLine{}
+		add := func(c color.NRGBA, txt string) { lines = append(lines, infoLine{text: txt, c: c}) }
 		add(tok().TextSecondary, s.tr.TF("music_info", map[string]any{"Title": in.Title, "Author": in.Author, "Released": in.Released}))
 		add(tok().TextSecondary, s.tr.TF("music_info2", map[string]any{"Pages": in.Pages(), "Songs": in.Songs, "Chips": len(in.SIDs), "Format": in.Format, "Size": in.Size}))
 		if in.CIA {
@@ -1002,7 +1009,11 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 			add(tok().Accent, s.tr.TF("music_free", map[string]any{"Page": fmt.Sprintf("%02X", t.free)}))
 		}
 		if t.m.Song != "" {
-			add(tok().TextSecondary, s.tr.TF("music_song", map[string]any{"Song": t.m.Song, "Tracker": trackerName(t.m.Tracker)}))
+			add(tok().TextSecondary, s.tr.TF("music_song", map[string]any{"Song": t.m.Song, "Tracker": trackerName(t.m.Tracker)})+"  "+s.tr.T("music_locate_tracker"))
+			if t.m.Tracker != "" {
+				id := t.m.Tracker
+				lines[len(lines)-1].act = func() { s.openTools(id) }
+			}
 		}
 		for _, w := range in.Warnings {
 			add(tok().TextSecondary, w)
@@ -1012,6 +1023,9 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 				break
 			}
 			m.text(gtx, s.th, pad, row(y), W-2*pad, l.text, l.c)
+			if l.act != nil {
+				m.zones = append(m.zones, zone{r: image.Rect(pad, row(y), W-pad, row(y)+rh).Add(org), act: l.act})
+			}
 			y++
 		}
 	}

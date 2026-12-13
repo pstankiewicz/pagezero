@@ -452,9 +452,17 @@ func (e *Editor) layoutLive(gtx layout.Context, th *material.Theme, r image.Rect
 		e.addrFed = true
 	}
 	tr := e.tr
+	// The chip: what live editing does now and, when it is off, whether it
+	// could be on.
 	state := label(tr.T("gfx_live_off"))
-	if e.Live {
+	switch {
+	case e.Live:
 		state.label = tr.T("gfx_live_active")
+		if e.LiveAddr >= 0 {
+			state.label = tr.TF("gfx_live_active_at", map[string]any{"Addr": formatAddr(e.LiveAddr)})
+		}
+	case e.Session != nil && e.Session():
+		state.label = tr.T("gfx_live_off_running")
 	}
 	e.cLive = append(e.cLive[:0], tip(tog(b("live", cButton, icons.Monitor, tr.T("gfx_live_switch"), actLive, 0), e.Live), tr.T("gfx_live_tip"), "", 0), state)
 	y := e.flow(gtx, th, r, h, e.cLive) + gtx.Dp(6)

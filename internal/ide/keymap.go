@@ -157,6 +157,8 @@ func vscodeBindings(mac bool) []Binding {
 		// SID player: play or pause, stop (the same modifiers as Git).
 		Binding{CmdSIDPlayPause, "M", gitMods(mac), false},
 		Binding{CmdSIDStop, "S", gitMods(mac), false},
+		// The calculator (same modifiers).
+		Binding{CmdToolCalc, "Y", gitMods(mac), false},
 	)
 	if mac {
 		b = append(b,
@@ -351,6 +353,7 @@ func jetbrainsBindings(mac bool) []Binding {
 		{CmdGitPush, "P", gitMods(mac), false},
 		{CmdSIDPlayPause, "M", gitMods(mac), false},
 		{CmdSIDStop, "S", gitMods(mac), false},
+		{CmdToolCalc, "Y", gitMods(mac), false},
 		{CmdFileOpen, "O", mod | shift, false},
 		// Mod+Shift+N and O are Go to File and Open here, so New Project and
 		// Open Folder take Alt+Shift (Cmd+Alt+N and W on a Mac: Cmd+Alt+O is

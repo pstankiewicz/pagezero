@@ -148,6 +148,10 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	}
 	s.drawText(gtx, image.Pt(pad, gtx.Dp(3)), "\""+title+"\"", shellTextSp, tok().Text, size.X-2*pad)
 	s.drawText(gtx, image.Pt(pad, gtx.Dp(3)+s.textH(gtx, shellTextSp)), sub, shellTextSp, tok().TextSecondary, size.X-2*pad)
+	if legend := s.tr.T("disk_legend"); len(t.ents) > 0 && s.textW(gtx, sub, shellTextSp)+s.textW(gtx, legend, shellTextSp)+4*pad < size.X {
+		// What the type column's marks mean.
+		s.drawRight(gtx, size.X-pad, gtx.Dp(3)+s.textH(gtx, shellTextSp), legend)
+	}
 	switch {
 	case len(t.trail) > 0 && !t.writable():
 		s.drawRight(gtx, size.X-pad, gtx.Dp(3), s.tr.T("disk_ro_partition"))

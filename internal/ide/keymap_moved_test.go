@@ -68,3 +68,24 @@ func TestSIDPlayPauseStopHaveFreeKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestCalculatorHasAFreeKey(t *testing.T) {
+	for _, pc := range presetCases() {
+		wantMods := alt | shift
+		if pc.mac {
+			wantMods = cmd | alt
+		}
+		n := 0
+		for _, b := range pc.binds {
+			if b.Name == "Y" && b.Modifiers == wantMods {
+				if b.Command != CmdToolCalc {
+					t.Errorf("%s: %s shares the calculator key", pc.name, b.Command)
+				}
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: the calculator key is bound %d times", pc.name, n)
+		}
+	}
+}

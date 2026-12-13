@@ -287,3 +287,24 @@ func TestRawFileKindIsRemembered(t *testing.T) {
 		t.Fatalf("asked again: ask %v tabs %d", s.gfx.ask != nil, len(s.gfx.tabs))
 	}
 }
+
+func TestCalcInsertsInTheChosenBase(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	s.doc.Buf.Edit(0, 0, []byte("lda $d018\n"), buffer.Other)
+	s.ed.SetCaret(6)
+	s.runCommand(ide.CmdToolCalc)
+	h.frame()
+	if s.td.text != "$D018" {
+		t.Fatalf("default base: %q", s.td.text)
+	}
+	s.td.fields[3].idx = 1
+	s.computeCalc(s.td)
+	s.toolInsert()
+	if !strings.Contains(string(s.doc.Buf.Bytes()), "\n53272") {
+		t.Fatalf("decimal not inserted: %q", s.doc.Buf.Bytes())
+	}
+	if s.keymap.Shortcut(ide.CmdToolCalc) == "" {
+		t.Fatal("the calculator has no key")
+	}
+}

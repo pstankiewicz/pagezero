@@ -853,7 +853,8 @@ func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, b
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
 	has := len(gp.stashes) > 0
-	x := button(pad, by, s.tr.T("git_btn_stash_new"), true, s.gitStashNew)
+	x := button(pad, by, s.tr.T("git_btn_stash_quick"), true, s.gitStashQuick)
+	x = button(x, by, s.tr.T("git_btn_stash_new"), true, s.gitStashNew)
 	x = button(x, by, s.tr.T("git_btn_stash_apply"), has, func() { s.gitStashOp("apply") })
 	x = button(x, by, s.tr.T("git_btn_stash_pop"), has, func() { s.gitStashOp("pop") })
 	button(x, by, s.tr.T("git_btn_delete_branch"), has, func() { s.gitStashOp("drop") })

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
@@ -23,6 +24,7 @@ import (
 	"pagezero/internal/gfx/live"
 	"pagezero/internal/ide"
 	"pagezero/internal/tilegen"
+	"pagezero/internal/tools"
 	"pagezero/internal/ui/gfxed"
 )
 
@@ -77,6 +79,10 @@ type gfxState struct {
 	ask  *askStrip
 	imp  *importDlg
 
+	// liveWanted is the choice of the Live button, kept for the session: new
+	// editors of code data switch it on when a session runs.
+	liveWanted bool
+
 	lastExport string // the file the last export wrote
 
 	focusReq bool
@@ -102,6 +108,7 @@ func (s *state) registerGfxCommands() {
 	s.disp.On(ide.CmdGfxNextTab, s.nextTab)
 	s.disp.On(ide.CmdGfxExportPNG, s.askExportPNG)
 	s.disp.On(ide.CmdGfxExportPointers, s.askExportPointers)
+	s.disp.On(ide.CmdGfxD018, s.askD018)
 	s.disp.On(ide.CmdGfxExportPRG, s.askExportPRG)
 	s.disp.On(ide.CmdGfxExportC, s.askExportC)
 	s.disp.On(ide.CmdGfxExportBins, s.askExportBins)
@@ -148,6 +155,8 @@ func (s *state) fonts() []gfxed.Font {
 func (s *state) wireGfx(t *gfxTab) {
 	ed := t.ed
 	ed.Push = s.pushMemory
+	ed.OnLive = func(on bool) { s.gfx.liveWanted = on }
+	ed.Session = s.ctl.SessionRunning
 	ed.ResolveAddr = func(text string) (int, error) {
 		a, err := ide.ParseAddr(s.ctl.DebugInfo(), text)
 		if err != nil {
@@ -164,6 +173,21 @@ func (s *state) wireGfx(t *gfxTab) {
 	}
 	if ed.Kind == gfxed.KindScreen {
 		ed.SetFonts(s.fonts())
+	}
+}
+
+// autoLive switches live editing on for a new editor when the user had it on
+// and an emulator session runs and the address of the data is known.
+func (s *state) autoLive(ed *gfxed.Editor) {
+	if !s.gfx.liveWanted || ed.Live || !s.ctl.SessionRunning() {
+		return
+	}
+	known := ed.LiveAddr >= 0
+	if !known && ed.LabelAddr != nil {
+		_, known = ed.LabelAddr()
+	}
+	if known {
+		ed.SetLive(true)
 	}
 }
 
@@ -235,7 +259,10 @@ func (s *state) resolveUserPath(p string) (string, error) {
 func (s *state) askOpen() {
 	// Typing the path asks again what a raw file is, so a remembered answer
 	// can be changed here.
-	s.ask(s.tr.T("gfx_open_prompt"), "", nil, func(text string) { s.openGfxFileAsk(text, true) })
+	s.ask(s.tr.T("gfx_open_prompt"), "", []askButton{{label: s.tr.T("newproj_browse"), act: func() {
+		s.ask1(s.dlg.chooseFile, func(p string) { s.openGfxFileAsk(p, true) })
+	}}}, func(text string) { s.openGfxFileAsk(text, true) })
+	s.gfx.ask.wide = true
 }
 
 // gfxRefused reports, in the status bar, that the project's machine has no
@@ -373,6 +400,22 @@ func (s *state) saveGfx(t *gfxTab) {
 	case t.bin != nil:
 		s.status = s.tr.T("gfx_saved_binary")
 	case t.ed.File.Path == "":
+		s.askSaveGfxAs(t, nil)
+	default:
+		if err := t.ed.SavePath(""); err != nil {
+			s.status = s.tr.TF("error_save", map[string]any{"Name": t.ed.Name, "Err": err})
+			return
+		}
+		s.status = s.tr.T("status_saved")
+		// A later Insert !binary finds this file; no toast on every Ctrl+S.
+		s.gfxExported(t.ed.File.Path)
+	}
+}
+
+// askSaveGfxAs asks where to save an asset that has no file yet; then, when
+// not nil, runs once it is saved.
+func (s *state) askSaveGfxAs(t *gfxTab, then func()) {
+	{
 		s.ask(s.tr.T("gfx_save_as_prompt"), s.gfxStrip(t, "assets", gfxSaveExt(t.ed.Kind)), nil, func(text string) {
 			abs, err := s.resolveOutPath(text)
 			if err == nil && !gfxed.IsGraphicsFile(abs) {
@@ -387,15 +430,10 @@ func (s *state) saveGfx(t *gfxTab) {
 			}
 			s.status = s.tr.T("status_saved")
 			s.gfxWritten(abs, false)
+			if then != nil {
+				then()
+			}
 		})
-	default:
-		if err := t.ed.SavePath(""); err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": t.ed.Name, "Err": err})
-			return
-		}
-		s.status = s.tr.T("status_saved")
-		// A later Insert !binary finds this file; no toast on every Ctrl+S.
-		s.gfxExported(t.ed.File.Path)
 	}
 }
 
@@ -452,6 +490,38 @@ func (s *state) askExportPointers() {
 		}
 		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
 		s.gfxWritten(abs, false)
+	})
+}
+
+// askD018 asks for the addresses of a character set and a screen and says
+// the $D018 value that selects them.
+func (s *state) askD018() {
+	t := s.curGfx()
+	if t == nil || t.ed.Kind != gfxed.KindCharset {
+		return
+	}
+	s.ask(s.tr.T("gfx_d018_prompt"), "$2000 $0400", nil, func(text string) {
+		fields := strings.Fields(text)
+		if len(fields) != 2 {
+			s.status = s.tr.T("gfx_d018_usage")
+			return
+		}
+		var v [2]int
+		for i, f := range fields {
+			a, err := ide.ParseAddr(s.ctl.DebugInfo(), f)
+			if err != nil {
+				s.status = s.tr.TF("gfx_addr_error", map[string]any{"Err": s.errText(err)})
+				return
+			}
+			v[i] = int(a)
+		}
+		r, err := tools.D018For(v[0], v[1])
+		if err != nil {
+			s.status = s.tr.TF("gfx_d018_error", map[string]any{"Err": s.errText(err)})
+			return
+		}
+		s.status = s.tr.TF("gfx_d018_result", map[string]any{
+			"Value": fmt.Sprintf("$%02X", r.Value), "Bank": r.Bank, "Bits": fmt.Sprintf("%%%02b", r.BankBits)})
 	})
 }
 
@@ -512,6 +582,7 @@ type askStrip struct {
 	label   string
 	ed      widget.Editor
 	hasText bool
+	wide    bool // a long text field beside the buttons (a path)
 	submit  func(string)
 	buttons []askButton
 	focus   bool
@@ -595,7 +666,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 	x = lbl(a.label, x)
 	if a.hasText {
 		width := 420
-		if len(a.buttons) > 0 {
+		if len(a.buttons) > 0 && !a.wide {
 			width = 150
 		}
 		r := image.Rect(x, gtx.Dp(3), min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), h-gtx.Dp(3))

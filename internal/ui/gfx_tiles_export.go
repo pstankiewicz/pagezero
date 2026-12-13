@@ -92,5 +92,24 @@ func tilesExportDefaults(p *project.Project, rel string) (project.Tiles, string)
 	if e, ok := p.TilesByFile(rel); ok {
 		return *e, e.Out
 	}
-	return project.Tiles{Map: project.MapRows, Tiles: project.TilesInterleaved, Include: "acme"}, strings.TrimSuffix(rel, filepath.Ext(rel))
+	return project.Tiles{Map: project.MapRows, Tiles: project.TilesInterleaved, Include: tileInclude(p)}, strings.TrimSuffix(rel, filepath.Ext(rel))
+}
+
+// tileInclude is the include flavour that fits the project: the language of
+// its first target's assembler, "acme" when that is not one of the choices.
+func tileInclude(p *project.Project) string {
+	for _, t := range p.Targets {
+		if t.Language == project.LangC {
+			return "c"
+		}
+		switch t.Assembler {
+		case "", "auto", "acme", "zpasm", "zpasm-acme":
+			return "acme"
+		case "64tass", "zpasm-64tass":
+			return "64tass"
+		case "kickass", "ca65", "dasm":
+			return t.Assembler
+		}
+	}
+	return "acme"
 }

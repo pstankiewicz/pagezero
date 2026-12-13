@@ -3026,7 +3026,8 @@ remote.
 
 **Stash.** The Stash tab lists stashes. `Stash...` puts the changes away with a
 message (untracked files too, if you choose), then apply, pop or drop one
-(drop asks first).
+(drop asks first). `Stash` puts the changes of the tracked files away at once
+under the message `WIP`.
 
 **Submodules.** The Submodules tab lists the submodules of the repository, with
 nested ones, each as `ok`, `not checked out`, `other commit` or `conflict`.
@@ -3850,12 +3851,12 @@ says so and why, instead of guessing.
 
 ![The sprite editor](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/sprites.png)
 
-Graphics editors open as tabs. `Tools > Open Graphics File` (or File > Open,
+Graphics editors open as tabs. `Tools > Open Graphics File` (it has a `Browse...` button for the system file chooser; or File > Open,
 or the explorer) opens a file by its extension: `.bin`, `.64c` (character
 sets), `.koa`, `.kla`, `.koala` (Koala bitmaps), `.art`, `.hpi` (Art Studio
 hires), `.ocp` (Advanced Art Studio), `.petmate` (PETSCII screens), `.spd`
 (SpritePad sprites), `.ctm` (CharPad tile/map projects) and the FLI and NUFLI files of 14.1. A raw `.bin` that can be read in several ways asks what
-it is, and PageZero remembers the answer for that file in the project's saved state (`Tools > Open Graphics File` asks again, to change it); a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
+it is, and PageZero remembers the answer for that file in the project's saved state (`Tools > Open Graphics File` asks again, to change it, and so does the `Change type` button of the hex tab of a file you answered "hex" for); a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
 256) and is saved with the same size (a size that is also a whole number of
 sprites, such as 64 or 512 bytes, still opens as sprites).
 
@@ -3892,7 +3893,8 @@ overlay, unlimited undo. Palettes: Pepto, Colodore and VICE.
   - `[` and `]` the previous and next sprite or character (a text screen's
     pen character too); the tile editor keeps `[ ] , .` for its map.
   - With the Vim option (`gfxhjkl`) `h` and `l` move instead of flipping and
-    drawing lines. The keys do nothing in the middle of a stroke.
+    drawing lines; `Y` flips horizontally and `N` picks the Line tool then
+    (the tooltips show the keys). The keys do nothing in the middle of a stroke.
 - **The properties panel** at the right: **Colours** lists the colour slots
   of the asset (for example Background, Multicolour 1, Multicolour 2 and
   Sprite colour or Char colour), each with its swatch, its colour's name and
@@ -4076,7 +4078,7 @@ sends the typed sizes, any N x M is allowed). Four areas:
   characters and colours; the wheel scrolls. A click selects a tile, Shift+click
   selects the range from the previous tile.
 
-**A charset with colours.** The `Charset project` button of the new project
+**A charset with colours.** The `Charset with colours` button of the new project
 question makes a project with no tiles (`0x0`), multicolour mode and a colour
 per character. This is the way to edit a character set with hires or
 multicolour per character and a colour for each: a character colour of 8 to 15
@@ -4350,7 +4352,10 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   Hz; PAL or NTSC clock is a choice). It starts with the number selected in the
   editor, or the one under the caret. Enter copies the hex value to the
   clipboard and never changes your code; `Copy hex`, `Copy dec` and `Copy bin`
-  copy one base, and `Insert at caret` puts the hex value into the code.
+  copy one base, and `Insert at caret` puts the value into the code in the
+  base chosen with `Insert as` (hex or dec). It has the key `Alt+Shift+Y`
+  (`Cmd+Alt+Y` on a Mac). The fields of the table, gradient, text and
+  scroller tools are kept until you quit.
 - **Hex editor** (`Tools > Open in Hex Editor...`): opens any file. (A `.prg` opened from the explorer or `File > Open` shows the
   `.prg` inspector; open it here for the bytes.) In a `.prg` the first two
   bytes are the load address, shown in the header, and the address column
@@ -4413,7 +4418,8 @@ folder) directly in two folders:
 
 Scripts are read when a project opens, when you trust or stop trusting its
 folder, when you save a `.lua` file in one of the two folders, and with
-`Tools > Scripts > Reload Scripts`. `Tools > Scripts > Show Loaded Scripts`
+`Tools > Scripts > Reload Scripts`. `Tools > Scripts > New Script...` writes the example below into your scripts
+folder and opens it. `Tools > Scripts > Show Loaded Scripts`
 lists every script found with its state (its number of commands, an error,
 or "not trusted"); choose one to open it. Nothing is read or started when
 neither folder exists.
@@ -4576,7 +4582,8 @@ time, the collection is indexed in the background (about 6 seconds for the
 full collection) and the index is cached in the user cache folder. Search finds
 every word of your query in the path, title, author or released text, ignoring
 case and accents. Enter or a double click plays; the detail shows song lengths
-and the STIL comments.
+and the STIL comments. `A` adds the selected tune to the project and `C` (or
+the `Copy path` button) copies its file path.
 
 ### 15.3 SID keyboard
 
@@ -4588,6 +4595,10 @@ width, the envelope, the filter and the volume, and PAL or NTSC and the chip
 model. The audio stops three seconds after the last key.
 
 ### 15.4 Music tools and menu
+
+A tune whose tracker (or `sidreloc`) is not set up shows an `Open Tools` button
+in the message; the tune's song line has a `[Locate tracker...]` click that
+opens the Tools window at that tracker.
 
 `Add to project` (a button on the Player tab's tune card and in the HVSC tab,
 `A` in the HVSC list,
@@ -4744,7 +4755,9 @@ makes an empty formatted image in the project and opens it in the disk tab.
 Type the path without an extension (`disks/game`; a taken name gets a number,
 the path stays inside the project) and press Enter for a `.d64`, or click
 `D64`, `D71` or `D81`. Then type the disk name (up to 16 characters) and the
-two-character disk ID. Tapes cannot be created this way.
+two-character disk ID. Click `T64` to make an empty tape instead (it asks for
+the tape name only). The type column marks a locked file with `<`; a
+separator shows as `del` (the legend is in the disk view's header).
 
 **Disk tab.** Opening a `.d64`, `.d71`, `.d81`, `.t64` or `.tap` (explorer,
 File > Open, quick open) shows it in a disk tab: the directory on the left,

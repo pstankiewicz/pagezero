@@ -27,6 +27,7 @@ func (s *state) askNewDisk() {
 		f := f
 		btns = append(btns, askButton{label: strings.ToUpper(f.String()), act: func() { s.newDiskPath(text(), f) }})
 	}
+	btns = append(btns, askButton{label: "T64", act: func() { s.newTapePath(text()) }})
 	s.ask(s.tr.T("disk_new_image_prompt"), "disks/new", btns, func(t string) { s.newDiskPath(strings.TrimSpace(t), disk.D64) })
 	a = s.gfx.ask
 }
@@ -62,6 +63,56 @@ func (s *state) newDiskPath(name string, f disk.Format) {
 			s.makeDisk(abs, f, dn, strings.TrimSpace(id))
 		})
 	})
+}
+
+// newTapePath picks a free file for a T64 tape, then asks for its name.
+func (s *state) newTapePath(name string) {
+	if name == "" {
+		s.status = s.tr.T("disk_new_image_usage")
+		return
+	}
+	const ext = ".t64"
+	if strings.EqualFold(filepath.Ext(name), ext) {
+		name = name[:len(name)-len(ext)]
+	}
+	abs, err := s.freeUserPath(name, ext)
+	if err != nil {
+		s.status = s.tr.TF("error_save", map[string]any{"Name": name + ext, "Err": err})
+		return
+	}
+	def := strings.ToUpper(filepath.Base(name))
+	if len(def) > disk.MaxTapeName {
+		def = def[:disk.MaxTapeName]
+	}
+	s.ask(s.tr.T("disk_new_image_name"), def, nil, func(tn string) { s.makeTape(abs, strings.TrimSpace(tn)) })
+}
+
+// makeTape writes an empty T64 to abs (which must not exist) and opens it.
+func (s *state) makeTape(abs, name string) bool {
+	pn, err := disk.TapeName(name)
+	var tp *disk.Tape
+	if err == nil && name == "" {
+		err = disk.ErrEmptyName
+	}
+	if err == nil {
+		tp, err = disk.NewT64(pn)
+	}
+	if err != nil {
+		s.diskFail(err)
+		return false
+	}
+	if err = os.MkdirAll(filepath.Dir(abs), 0o755); err == nil {
+		err = writeExcl(abs, tp.Bytes())
+	}
+	if err != nil {
+		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(abs), "Err": err})
+		return false
+	}
+	s.notifyWritten(abs, false)
+	s.expReloadFor(abs)
+	s.openDisk(abs)
+	s.status = s.tr.TF("disk_new_image_made", map[string]any{"Name": s.gfxDisplayPath(abs)})
+	return true
 }
 
 // freeUserPath resolves name+ext in the project and numbers it until no file

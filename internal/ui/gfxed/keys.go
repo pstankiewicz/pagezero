@@ -36,7 +36,29 @@ func (k toolKey) mods() key.Modifiers {
 
 // plainNames are the keys handled by plainKey.
 var plainNames = []key.Name{"B", "L", "R", "O", "F", "S", "M", "V", "H", "X", "G",
-	"1", "2", "3", "4", "5", "6", "7", "8", "0", "+", "=", "-", "[", "]"}
+	"1", "2", "3", "4", "5", "6", "7", "8", "0", "+", "=", "-", "[", "]", "N", "Y"}
+
+// In the Vim mode H and L move, so Flip Horizontal and the Line tool have
+// the keys Y and N there.
+const (
+	vimFlipH key.Name = "Y"
+	vimLine  key.Name = "N"
+)
+
+// flipHKey and lineKey are the keys the tooltips show for the two.
+func (e *Editor) flipHKey() key.Name {
+	if e.HJKL {
+		return vimFlipH
+	}
+	return "H"
+}
+
+func (e *Editor) lineKey() key.Name {
+	if e.HJKL {
+		return vimLine
+	}
+	return toolKeys[ToolLine].name
+}
 
 // plainFilters are the filters of the keys of plainKey. Shift is optional
 // for the letters (filled shapes, the pixel grid) and for the key of plus.
@@ -47,6 +69,8 @@ func (e *Editor) plainFilters(fs []event.Filter) []event.Filter {
 			continue // the map keys of the tile editor
 		case e.HJKL && (n == "H" || n == "L"):
 			continue // the Vim keys move
+		case !e.HJKL && (n == vimFlipH || n == vimLine):
+			continue // only the Vim mode needs them
 		}
 		var opt key.Modifiers
 		if len(n) == 1 && (n[0] >= 'A' && n[0] <= 'Z' || n[0] == '=' || n[0] == '+') {
@@ -67,6 +91,9 @@ func (e *Editor) plainKey(ke key.Event) bool {
 	if e.HJKL && (n == "H" || n == "L") {
 		return false
 	}
+	if !e.HJKL && (n == vimFlipH || n == vimLine) {
+		return false
+	}
 	if e.drawing {
 		// Not in the middle of a stroke.
 		return true
@@ -82,8 +109,10 @@ func (e *Editor) plainKey(ke key.Event) bool {
 			e.tool = t
 		}
 		return ok
-	case "H":
+	case "H", vimFlipH:
 		e.FlipH()
+	case vimLine:
+		e.tool = ToolLine
 	case "V":
 		e.FlipV()
 	case "X":
