@@ -145,12 +145,74 @@ func (s *state) editLog(od *openDoc, line int) {
 }
 
 // checkText is the text of a failed check of a condition, a log message or
-// an ignore count, without the package prefix. The checkers of the condition
-// and of the log template speak English (they name the character or field
-// that is wrong); the ignore count's message is translated.
-func checkText(err error) string {
+// an ignore count, in the UI's language. The checkers of the condition and of
+// the log template speak English; the common forms are mapped to a translated
+// reason here (checkReason), and any other is shown as the checker wrote it.
+// The ignore count's message is translated already.
+func (s *state) checkText(err error) string {
 	t := strings.TrimPrefix(err.Error(), binmon.ErrCondition.Error()+": ")
-	return strings.TrimPrefix(t, "debugger: ")
+	t = strings.TrimPrefix(t, "debugger: ")
+	if r, ok := s.checkReason(t); ok {
+		return r
+	}
+	return t
+}
+
+// checkReason maps the English text of a condition or log template check to
+// a translated reason; ok is false for a form it does not know. Each message
+// ID is written out so the locale check can see it is used.
+func (s *state) checkReason(t string) (string, bool) {
+	field := func() string { // the text of the first {...} in the message
+		if i := strings.IndexByte(t, '{'); i >= 0 {
+			if j := strings.IndexByte(t[i:], '}'); j > 0 {
+				return t[i : i+j+1]
+			}
+		}
+		return ""
+	}
+	num := func() string { // the first run of digits
+		i := strings.IndexAny(t, "0123456789")
+		if i < 0 {
+			return ""
+		}
+		j := i
+		for j < len(t) && t[j] >= '0' && t[j] <= '9' {
+			j++
+		}
+		return t[i:j]
+	}
+	switch {
+	case strings.HasPrefix(t, "at most ") && strings.HasSuffix(t, " characters"):
+		return s.tr.TF("bpchk_too_long", map[string]any{"N": num()}), true
+	case strings.HasPrefix(t, "character ") && strings.HasSuffix(t, " is not allowed"):
+		c := strings.TrimSuffix(strings.TrimPrefix(t, "character "), " is not allowed")
+		return s.tr.TF("bpchk_char", map[string]any{"C": c}), true
+	case t == "unbalanced parentheses":
+		return s.tr.T("bpchk_parens"), true
+	case strings.HasPrefix(t, "a condition compares"):
+		return s.tr.T("bpchk_compare"), true
+	case strings.HasPrefix(t, "a logpoint template has at most ") && strings.HasSuffix(t, " characters"):
+		return s.tr.TF("bpchk_log_long", map[string]any{"N": num()}), true
+	case strings.HasPrefix(t, "a logpoint template has at most ") && strings.HasSuffix(t, " fields"):
+		return s.tr.TF("bpchk_fields", map[string]any{"N": num()}), true
+	case strings.Contains(t, "has a } without {"):
+		return s.tr.T("bpchk_close_open"), true
+	case strings.Contains(t, "has a { without }"):
+		return s.tr.T("bpchk_open_close"), true
+	case strings.HasPrefix(t, "control character"):
+		return s.tr.T("bpchk_control"), true
+	case strings.HasPrefix(t, "unknown format in "):
+		return s.tr.TF("bpchk_format", map[string]any{"F": field()}), true
+	case strings.HasPrefix(t, "bad address in "):
+		return s.tr.TF("bpchk_addr", map[string]any{"F": field()}), true
+	case strings.HasPrefix(t, "format c is for P only"):
+		return s.tr.T("bpchk_c_p"), true
+	case strings.HasPrefix(t, "word at $ffff in "):
+		return s.tr.TF("bpchk_word", map[string]any{"F": field()}), true
+	case strings.HasPrefix(t, "unknown name "):
+		return s.tr.TF("bpchk_name", map[string]any{"F": field()}), true
+	}
+	return "", false
 }
 
 // bpField describes one text field of a breakpoint for the prompt.
@@ -179,7 +241,7 @@ func (s *state) askBreakpointField(od *openDoc, line int, f bpField) {
 		s.ask(f.label, initial, nil, func(text string) {
 			v, err := f.check(text)
 			if err != nil {
-				s.status = s.tr.TF("status_bp_invalid", map[string]any{"Err": checkText(err)})
+				s.status = s.tr.TF("status_bp_invalid", map[string]any{"Err": s.checkText(err)})
 				open(text)
 				return
 			}

@@ -12,6 +12,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Default keys for Undo Last Step (Alt+Shift+F11, Cmd+Alt+Shift+U) and Debug to
+  Cursor (Ctrl+Shift+F9, Cmd+Alt+T), free in both keymap presets.
+- Breakpoint condition and log message errors from the checkers are shown in the
+  UI's language for the common forms (wrong character, unbalanced parentheses,
+  unknown field and so on).
 - Debugging C: while the program is stopped, the pointer on a local variable
   or parameter in the source shows its place and value, where the debug
   information says where it is at this stop (nothing otherwise).

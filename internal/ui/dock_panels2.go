@@ -397,7 +397,7 @@ func (s *state) askBreakpointText(bp ide.Breakpoint, label, cur string, set func
 			err = debugger.ValidateLogTemplate(t)
 		}
 		if err != nil {
-			s.dbg.note = s.tr.TF("status_bp_invalid", map[string]any{"Err": checkText(err)})
+			s.dbg.note = s.tr.TF("status_bp_invalid", map[string]any{"Err": s.checkText(err)})
 			return
 		}
 		s.dbg.note = ""

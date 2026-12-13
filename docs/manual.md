@@ -3454,8 +3454,8 @@ column) have debug items:
 
 - *Run to Here* runs the stopped program to that line (the line of the
   caret, or of the clicked row in the column);
-- *Debug to Here* (when no session runs; also `Debug > Debug to Cursor` and
-  the palette) builds, starts a debug session and stops at that line. It sets
+- *Debug to Here* (when no session runs; also `Debug > Debug to Cursor`, Ctrl+Shift+F9 or
+  Cmd+Alt+T on a Mac, and the palette) builds, starts a debug session and stops at that line. It sets
   a one-shot breakpoint that is removed when the program stops on it (or the
   session ends); a breakpoint you had on that line stays;
 - *Edit Condition...* asks for the condition of the breakpoint on that line
@@ -3736,7 +3736,7 @@ program runs, and can go back:
 - `Debug > Step Back` (Alt+F11; JetBrains keymap Alt+Shift+F7; macOS
   Cmd+Alt+Shift+I) undoes one instruction; in a BASIC program it goes back to
   the start of the previous line.
-- `Debug > Reverse > Undo Last Step` (no default key; the Undo Step button of
+- `Debug > Reverse > Undo Last Step` (Alt+Shift+F11, Cmd+Alt+Shift+U on a Mac; the Undo Step button of
   the debug toolbar) goes back to the stop before the current one, however far
   the last command went: a Step Over of a long routine, a Continue to a
   breakpoint or a Step Back. Press it again to go further back. It says so when

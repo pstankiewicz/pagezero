@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"pagezero/internal/debugger"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
+	"pagezero/internal/vice/binmon"
 )
 
 // menuCmds are the commands of items and, recursively, of their submenus.
@@ -395,5 +397,44 @@ func TestLocalLine(t *testing.T) {
 	// no hover on a BASIC or assembler file
 	if r.s.localHoverOK(r.s.cur) {
 		t.Error("locals hover in a BASIC file")
+	}
+}
+
+// The common errors of the condition and log message checks are said in the
+// UI's language; an unknown form keeps the checker's text.
+func TestCheckTextIsTranslated(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		r := newUXBarRig(t, lang)
+		s := r.s
+		for _, text := range []string{"A", "A == $20)", "A == \x01", strings.Repeat("A", 300) + "==1"} {
+			_, err := binmon.ValidateCondition(text)
+			if err == nil {
+				t.Fatalf("%q is valid", text)
+			}
+			got := s.checkText(err)
+			if strings.Contains(got, "a condition compares, as in") && lang == "pl" || strings.Contains(got, "unbalanced") || strings.Contains(got, "not allowed") && lang == "pl" {
+				t.Errorf("%s: %q is English", lang, got)
+			}
+			if got == "" {
+				t.Errorf("empty text for %q", text)
+			}
+		}
+		for _, text := range []string{"{", "}", "{zz}", "{$12zz}", "{a:q}", "{$ffff:w}", "a\x01b"} {
+			err := debugger.ValidateLogTemplate(text)
+			if err == nil {
+				continue
+			}
+			if _, ok := s.checkReason(strings.TrimPrefix(err.Error(), "debugger: ")); !ok {
+				t.Errorf("%s: %q (%v) is not mapped", lang, text, err)
+			}
+		}
+		if got := s.checkText(errors.New("something new")); got != "something new" {
+			t.Errorf("unknown form: %q", got)
+		}
+	}
+	r := newUXBarRig(t, "pl")
+	_, err := binmon.ValidateCondition("A")
+	if got := r.s.checkText(err); got != "warunek porównuje, jak w A == $20" {
+		t.Errorf("pl: %q", got)
 	}
 }
