@@ -436,7 +436,14 @@ func (s *state) initMenu() {
 			sub := func(label string, cs ...ide.Command) []menuItem {
 				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
 			}
-			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges), sepItem,
+			// "Start Debugging / Continue" is Continue too; a row of its own
+			// only where Continue has a key of its own (a second row with the
+			// same words and no key says nothing).
+			head := []ide.Command{ide.CmdDebug}
+			if s.shortcut(ide.CmdContinue) != "" {
+				head = append(head, ide.CmdContinue)
+			}
+			return join(cmds(head...), cmds(ide.CmdPause, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges), sepItem,
 				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdDebugToCursor, ide.CmdToggleBreakpoint), sepItem,
 				sub(s.tr.T("menu_debug_more_step"), ide.CmdStepFrame, ide.CmdRunToRaster),
 				sub(s.tr.T("menu_debug_drive"), ide.CmdDriveCodeToggle, ide.CmdDebugSwitchTarget),
@@ -604,6 +611,16 @@ func firstEnabled(s *state, items []menuItem, i, d int) int {
 }
 
 func (s *state) itemTitle(it menuItem) string {
+	// The Panels submenu says what the panel is called in the dock: the
+	// "Debug Panel:" of the palette title is the submenu's own name here.
+	if t, ok := panelOfCommand(it.cmd); ok && it.cmd != "" {
+		return s.panelName(t)
+	}
+	for i, c := range ide.GroupCommands {
+		if it.cmd == c {
+			return s.tr.TF("menu_panel_group", map[string]any{"Name": s.groupName(dockGroup(i))})
+		}
+	}
 	if it.cmd != "" {
 		return s.cmdTitle(it.cmd)
 	}

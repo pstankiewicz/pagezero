@@ -63,7 +63,7 @@ func TestDebugMenuHasAboutTwentyTopEntries(t *testing.T) {
 		t.Fatalf("%d top entries, %d submenus", n, subs)
 	}
 	// Every command that was in the flat menu is still there.
-	for _, c := range []ide.Command{ide.CmdDebug, ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
+	for _, c := range []ide.Command{ide.CmdDebug, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
 		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget, ide.CmdStepBack, ide.CmdStepBackOver,
 		ide.CmdRunBack, ide.CmdRewindList, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdToggleBreakpoint,
 		ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList, ide.CmdStopwatchReset, ide.CmdMeasureFunction,
