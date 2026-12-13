@@ -7,6 +7,7 @@ package ui
 import (
 	"image"
 	"os"
+	"pagezero/internal/theme"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -154,7 +155,12 @@ type state struct {
 	// themeSystem is set while the theme follows the light or dark look of
 	// the system ("[ui] theme" empty or "system").
 	themeSystem bool
-	th          *material.Theme
+	// themeCommitted is the theme the window has chosen; themePreview is the
+	// ID of the theme a highlighted row of the theme menu shows for now ("":
+	// none), which goes back to the committed one when the highlight leaves.
+	themeCommitted *theme.Theme
+	themePreview   string
+	th             *material.Theme
 
 	// docs are the open documents; cur is the one being edited (the shown
 	// tab of the focused group, or the last one while a graphics editor is
@@ -732,6 +738,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.refsPanelFrame()
 	s.helpFollowFrame()
 	s.renameFrame()
+	s.themePreviewFrame()
 	s.gitFrame()
 	// The menu keys go first: the bar, drawn next, shows what they did.
 	s.menuKeys(gtx)

@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Theme preview: in `View > Appearance` the highlighted theme row shows the theme
+  live; closing the menu or leaving the rows restores the chosen one.
 - Folding in assembly files by structure: a global label folds its whole
   routine up to the next global label (local labels stay inside), besides the
   existing `.proc`, `.scope`, `.block`, macro, `!zone` and brace blocks.

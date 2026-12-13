@@ -668,7 +668,10 @@ views. There are seven:
 
 Pick one in `View > Appearance` (which also holds the
 C64-style fonts; the language is two items of the View menu itself), in the command palette (type "theme"), or with the Theme
-row of the settings dialog. The window changes at once, without a
+row of the settings dialog. In `View > Appearance` the window shows the
+theme of the row under the pointer or the arrow keys as a preview; Escape, or
+moving off the theme rows, brings back the one you had, and a click or Enter
+chooses. The window changes at once, without a
 restart, and the choice is saved as `theme` in the `[ui]` table of the
 settings file (`system`, `pagezero-dark`, `pagezero-light`,
 `solarized-dark`, `solarized-light`, `gruvbox-dark`, `nord`, `c64`). An
