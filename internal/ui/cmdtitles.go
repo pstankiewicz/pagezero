@@ -279,6 +279,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_debug_panel_points")
 	case ide.CmdRunToCursor:
 		return s.tr.T("cmd_runToCursor")
+	case ide.CmdDebugToCursor:
+		return s.tr.T("cmd_debugToCursor")
 	case ide.CmdStepFrame:
 		return s.tr.T("cmd_step_frame")
 	case ide.CmdDebugSwitchTarget:

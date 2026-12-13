@@ -121,6 +121,10 @@ func parseLogField(f string) (logSeg, error) {
 	return logSeg{reg: name, format: format}, nil
 }
 
+// ValidateLogTemplate checks a logpoint template without a stop to format
+// it for; "" is valid (no logpoint).
+func ValidateLogTemplate(t string) error { return checkLogTemplate(t) }
+
 func checkLogTemplate(t string) error {
 	_, err := parseLogTemplate(t)
 	return err

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"pagezero/internal/debugger"
+	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 )
 
@@ -96,9 +97,9 @@ func TestEditorMenuDebugItemsAndCondition(t *testing.T) {
 	if w := items[r.s.tr.T("dbg_ctx_watch")]; w.disabled {
 		t.Fatal("Add to Watch is off over a word")
 	}
-	// The gutter menu: toggle, run to, condition.
+	// The gutter menu: toggle, then the five about the line.
 	g := r.s.gutterMenu(od, 1)
-	if len(g) != 3 {
+	if len(g) != 1+gutterDebugItems {
 		t.Fatalf("gutter menu has %d items", len(g))
 	}
 	g[0].act()
@@ -274,4 +275,74 @@ func TestBreakWhenChangedWhileRunning(t *testing.T) {
 		t.Fatalf("status while running: %q", r.s.status)
 	}
 	waitFake(t, "watchpoint", func() bool { return r.fake.Count("AddWatchpoint") >= 2 })
+}
+
+func TestGutterMenuHasIgnoreAndLog(t *testing.T) {
+	r := newDebugRig(t)
+	items := labelsOf(r.s.gutterMenu(r.s.cur, 1))
+	for _, k := range []string{"dbg_ctx_toggle_bp", "dbg_ctx_run_to", "dbg_ctx_debug_to", "dbg_ctx_condition", "dbg_ctx_ignore", "dbg_ctx_log"} {
+		if _, ok := items[r.s.tr.T(k)]; !ok {
+			t.Fatalf("no %s in the gutter menu: %v", k, items)
+		}
+	}
+	// Ignore count: creates the breakpoint; garbage is refused and asked again.
+	items[r.s.tr.T("dbg_ctx_ignore")].act()
+	a := r.s.gfx.ask
+	if a == nil || a.hint == "" || !a.allowEmpty {
+		t.Fatalf("prompt %+v", a)
+	}
+	a.submit("lots")
+	if _, ok := r.s.ctl.Breakpoints.Get("a.bas", 2); ok {
+		t.Fatal("a bad ignore count created the breakpoint")
+	}
+	if r.s.gfx.ask == nil || !strings.Contains(r.s.status, "0 to 65535") {
+		t.Fatalf("no second prompt or message: %q", r.s.status)
+	}
+	r.s.gfx.ask.submit("3")
+	if bp, ok := r.s.ctl.Breakpoints.Get("a.bas", 2); !ok || bp.Ignore != 3 {
+		t.Fatalf("breakpoint %+v %v", bp, ok)
+	}
+	// Log message: a bad template is refused, a good one makes a logpoint.
+	items[r.s.tr.T("dbg_ctx_log")].act()
+	r.s.gfx.ask.submit("{Q}")
+	if bp, _ := r.s.ctl.Breakpoints.Get("a.bas", 2); bp.Log != "" {
+		t.Fatalf("a bad template was set: %q", bp.Log)
+	}
+	r.s.gfx.ask.submit("x={X:d}")
+	bp, _ := r.s.ctl.Breakpoints.Get("a.bas", 2)
+	if bp.Log != "x={X:d}" {
+		t.Fatalf("log %q", bp.Log)
+	}
+	r.s.refreshMarks()
+	r.s.markSeq = 0
+	r.s.refreshMarks()
+	if m := r.s.mark(1); m != view.MarkLog {
+		t.Fatalf("a logpoint shows mark %d, want the triangle", m)
+	}
+	// Clearing the message (an empty text) clears it.
+	items[r.s.tr.T("dbg_ctx_log")].act()
+	r.s.gfx.ask.submit("")
+	if bp, _ := r.s.ctl.Breakpoints.Get("a.bas", 2); bp.Log != "" {
+		t.Fatalf("log %q after clearing", bp.Log)
+	}
+}
+
+func TestConditionPromptHintsAndValidates(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.editCondition(r.s.cur, 2)
+	a := r.s.gfx.ask
+	if a == nil || !strings.Contains(a.hint, "A == $05") {
+		t.Fatalf("no syntax hint with an example: %+v", a)
+	}
+	a.submit("A ?? 5")
+	if _, ok := r.s.ctl.Breakpoints.Get("a.bas", 2); ok {
+		t.Fatal("an invalid condition set a breakpoint")
+	}
+	if r.s.gfx.ask == nil || !strings.Contains(r.s.status, "not allowed") {
+		t.Fatalf("status %q", r.s.status)
+	}
+	r.s.gfx.ask.submit("A == $05")
+	if bp, ok := r.s.ctl.Breakpoints.Get("a.bas", 2); !ok || bp.Condition != "A == $05" {
+		t.Fatalf("breakpoint %+v %v", bp, ok)
+	}
 }

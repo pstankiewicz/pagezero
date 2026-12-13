@@ -15,6 +15,7 @@ import (
 var rawErrorUses = map[string]int{
 	"commands.go":     2,
 	"diagmsg.go":      1,
+	"debug_editor.go": 2, // checkText: the condition and log template checkers name the wrong character or field in English
 	"diskcmd.go":      1, // the last resort of diskErr, after every known disk error has its own message
 	"drive_debug.go":  2, // VICE's own answer when switching the target fails in an unknown way
 	"find.go":         1,

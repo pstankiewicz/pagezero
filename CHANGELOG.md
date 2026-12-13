@@ -23,6 +23,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - In a window narrower than 600 px the explorer collapses by itself; the
   More button of the menu bar is now a visible chip, with a test that checks
   it is painted.
+- Breakpoints from the gutter: the context menu has Ignore Count... and Log
+  Message... next to Edit Condition...; the condition prompt shows its syntax
+  with an example and the condition (and a log message) is checked before it
+  is set. A logpoint has its own gutter mark, a triangle.
+- Debug to Here (editor and gutter menu, and the palette as Debug to Cursor)
+  starts a debug session that stops at that line, from a cold start; the
+  one-shot breakpoint is removed when it is hit.
+- Memory tab: right-click on a byte for Add to Watch and Break When Changed.
+  The Watch tab now follows a running program (5 reads a second, or the live
+  preview rate); nothing is read when it is not shown, or without a session.
 - The messages of the music trackers, their exporters and the packers name the
   `[trackers.<id>]` or `[packers.<id>]` section of the Settings file
   (settings.toml) instead of "the settings".

@@ -1,13 +1,16 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
+	"pagezero/internal/vice/binmon"
 )
 
 // Debugging from the editor: the items of the context menus, the value of a
@@ -36,16 +39,24 @@ func (s *state) gutterMenu(od *openDoc, line int) []menuItem {
 	}
 	return join(
 		[]menuItem{{label: s.tr.T("dbg_ctx_toggle_bp"), act: func() { s.toggleBreakpoint(od, line+1) }}},
-		s.debugItems(od, line+1, "", hoverTarget{})[:2])
+		s.debugItems(od, line+1, "", hoverTarget{})[:gutterDebugItems])
 }
 
-// debugItems are Run to Here, Edit Condition, Add to Watch and Break When
-// Changed for a 1-based line, an expression and an address.
+// gutterDebugItems is how many of the first items of debugItems the gutter
+// menu has: the ones about the line.
+const gutterDebugItems = 5
+
+// debugItems are Run to Here, Debug to Here, Edit Condition, Ignore Count,
+// Log Message, Add to Watch and Break When Changed for a 1-based line, an
+// expression and an address. The first gutterDebugItems are about the line.
 func (s *state) debugItems(od *openDoc, line int, expr string, at hoverTarget) []menuItem {
 	stopped := s.dbgStatus.Stopped() && s.ctl.Debug() != nil
 	return []menuItem{
 		{label: s.tr.T("dbg_ctx_run_to"), disabled: !stopped, act: func() { s.runToLine(od, line) }},
+		{label: s.tr.T("dbg_ctx_debug_to"), disabled: !s.canDebugToHere(), act: func() { s.debugToHere(od, line) }},
 		{label: s.tr.T("dbg_ctx_condition"), act: func() { s.editCondition(od, line) }},
+		{label: s.tr.T("dbg_ctx_ignore"), act: func() { s.editIgnore(od, line) }},
+		{label: s.tr.T("dbg_ctx_log"), act: func() { s.editLog(od, line) }},
 		{label: s.tr.T("dbg_ctx_watch"), disabled: expr == "", act: func() { s.addToWatch(expr) }},
 		{label: s.tr.T("dbg_ctx_break_changed"), disabled: !at.ok || s.ctl.Debug() == nil,
 			act: func() { s.breakWhenChanged(at.addr) }},
@@ -82,9 +93,77 @@ func (s *state) runToLine(od *openDoc, line int) {
 	d.RunToLine(rel, line)
 }
 
+// maxIgnoreCount is the largest ignore count the debugger takes.
+const maxIgnoreCount = 0xFFFF
+
 // editCondition asks for the condition of the breakpoint on a 1-based line,
-// which a missing breakpoint is created for.
+// which a missing breakpoint is created for. The condition is checked before
+// it is set.
 func (s *state) editCondition(od *openDoc, line int) {
+	s.askBreakpointField(od, line, bpField{
+		label: s.tr.T("dbg_prompt_cond"), hint: s.tr.T("dbg_hint_cond"),
+		cur:   func(b ide.Breakpoint) string { return b.Condition },
+		check: binmon.ValidateCondition,
+		set:   func(b *ide.Breakpoint, t string) { b.Condition = t },
+	})
+}
+
+// editIgnore asks for the number of hits to skip before the breakpoint on a
+// 1-based line stops.
+func (s *state) editIgnore(od *openDoc, line int) {
+	s.askBreakpointField(od, line, bpField{
+		label: s.tr.T("dbg_prompt_ignore"), hint: s.tr.T("dbg_hint_ignore"),
+		cur: func(b ide.Breakpoint) string { return strconv.Itoa(b.Ignore) },
+		check: func(t string) (string, error) {
+			t = strings.TrimSpace(t)
+			if t == "" {
+				return "0", nil
+			}
+			n, err := strconv.Atoi(t)
+			if err != nil || n < 0 || n > maxIgnoreCount {
+				return "", errors.New(s.tr.T("err_bp_ignore"))
+			}
+			return strconv.Itoa(n), nil
+		},
+		set: func(b *ide.Breakpoint, t string) { b.Ignore, _ = strconv.Atoi(t) },
+	})
+}
+
+// editLog asks for the log message of the breakpoint on a 1-based line: with
+// one the breakpoint is a logpoint, which prints and does not stop.
+func (s *state) editLog(od *openDoc, line int) {
+	s.askBreakpointField(od, line, bpField{
+		label: s.tr.T("dbg_prompt_log"), hint: s.tr.T("dbg_hint_log"),
+		cur: func(b ide.Breakpoint) string { return b.Log },
+		check: func(t string) (string, error) {
+			t = strings.TrimSpace(t)
+			return t, debugger.ValidateLogTemplate(t)
+		},
+		set: func(b *ide.Breakpoint, t string) { b.Log = t },
+	})
+}
+
+// checkText is the text of a failed check of a condition, a log message or
+// an ignore count, without the package prefix. The checkers of the condition
+// and of the log template speak English (they name the character or field
+// that is wrong); the ignore count's message is translated.
+func checkText(err error) string {
+	t := strings.TrimPrefix(err.Error(), binmon.ErrCondition.Error()+": ")
+	return strings.TrimPrefix(t, "debugger: ")
+}
+
+// bpField describes one text field of a breakpoint for the prompt.
+type bpField struct {
+	label, hint string // the question and its syntax line
+	cur         func(ide.Breakpoint) string
+	check       func(text string) (string, error) // the value to set, or why not
+	set         func(*ide.Breakpoint, string)
+}
+
+// askBreakpointField opens the prompt for a field of the breakpoint on a
+// 1-based line (a missing breakpoint is created when the value is set). An
+// invalid value is reported and the prompt opens again with the text.
+func (s *state) askBreakpointField(od *openDoc, line int, f bpField) {
 	rel := s.relPath(od)
 	if rel == "" {
 		s.status = s.tr.T("status_bp_no_file")
@@ -92,14 +171,25 @@ func (s *state) editCondition(od *openDoc, line int) {
 	}
 	cur := ""
 	if bp, ok := s.ctl.Breakpoints.Get(rel, line); ok {
-		cur = bp.Condition
+		cur = f.cur(bp)
 	}
-	s.ask(s.tr.T("dbg_prompt_cond"), cur, nil, func(text string) {
-		if _, ok := s.ctl.Breakpoints.Get(rel, line); !ok {
-			s.ctl.ToggleBreakpoint(rel, line)
-		}
-		s.updateBreakpoint(ide.Breakpoint{File: rel, Line: line}, func(b *ide.Breakpoint) { b.Condition = strings.TrimSpace(text) })
-	})
+	var open func(initial string)
+	open = func(initial string) {
+		s.ask(f.label, initial, nil, func(text string) {
+			v, err := f.check(text)
+			if err != nil {
+				s.status = s.tr.TF("status_bp_invalid", map[string]any{"Err": checkText(err)})
+				open(text)
+				return
+			}
+			if _, ok := s.ctl.Breakpoints.Get(rel, line); !ok {
+				s.ctl.ToggleBreakpoint(rel, line)
+			}
+			s.updateBreakpoint(ide.Breakpoint{File: rel, Line: line}, func(b *ide.Breakpoint) { f.set(b, v) })
+		})
+		s.gfx.ask.hint, s.gfx.ask.allowEmpty = f.hint, true
+	}
+	open(cur)
 }
 
 // addToWatch adds a watch expression of the project.

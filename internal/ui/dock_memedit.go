@@ -284,7 +284,7 @@ func (s *state) layoutMemRow(pp *dockPainter, snap *ide.Snapshot, row int, ro bo
 			txt = d.me.halfText()
 		}
 		pp.text(x, y, 3*d.cw, txt, c)
-		pp.zone(r, func() { s.memClick(addr, false) })
+		pp.zoneMenu(r, func() { s.memClick(addr, false) }, func() []menuItem { return s.memByteMenu(addr) })
 	}
 	// PETSCII and screen codes as plain characters; the PETSCII ones are
 	// edited in place.
@@ -298,8 +298,20 @@ func (s *state) layoutMemRow(pp *dockPainter, snap *ide.Snapshot, row int, ro bo
 		addr := m.Addr + uint16(row*16+k)
 		r := image.Rect(x+k*d.cw, y, x+(k+1)*d.cw, y+d.rowH)
 		cell(r, d.me.on && d.me.addr == addr && d.me.ascii)
-		pp.zone(r, func() { s.memClick(addr, true) })
+		pp.zoneMenu(r, func() { s.memClick(addr, true) }, func() []menuItem { return s.memByteMenu(addr) })
 	}
 	pp.text(x, y, 17*d.cw, pe.String(), tok().TextSecondary)
 	pp.text(x+17*d.cw, y, 17*d.cw, sc.String(), tok().TextSecondary)
 }
+
+// memByteMenu is the context menu of a byte of the Memory tab: watch it, or
+// stop when the program writes it.
+func (s *state) memByteMenu(addr uint16) []menuItem {
+	return []menuItem{
+		{label: s.tr.T("dbg_ctx_watch"), act: func() { s.addToWatch(watchByteExpr(addr)) }},
+		{label: s.tr.T("dbg_ctx_break_changed"), disabled: s.ctl.Debug() == nil, act: func() { s.breakWhenChanged(addr) }},
+	}
+}
+
+// watchByteExpr is the watch expression of the byte at an address.
+func watchByteExpr(addr uint16) string { return fmt.Sprintf("b($%04X)", addr) }

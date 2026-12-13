@@ -10,14 +10,17 @@ import (
 // Mark is what the breakpoint column shows for a line.
 type Mark uint8
 
-// Marks. A dot is a breakpoint, a diamond a conditional breakpoint or a
-// logpoint, and an outline (hollow) one that is disabled or has no code.
+// Marks. A dot is a breakpoint, a diamond a conditional breakpoint (a
+// condition or an ignore count), a triangle a logpoint, and an outline
+// (hollow) one that is disabled or has no code.
 const (
 	MarkNone     Mark = iota
 	MarkBreak         // filled dot
 	MarkCond          // filled diamond
 	MarkBreakOff      // hollow dot: disabled, or the line has no address
 	MarkCondOff       // hollow diamond
+	MarkLog           // filled triangle: a logpoint, which prints and goes on
+	MarkLogOff        // hollow triangle
 	// MarkDrive is added to a mark of a breakpoint in a disk drive's CPU: it
 	// is drawn as a square (a diamond stays a diamond).
 	MarkDrive Mark = 0x80
@@ -66,12 +69,18 @@ func (e *Editor) drawMark(gtx layout.Context, m Mark, exec arrow, y int) {
 	col := e.Style.Breakpoint
 	drive := m&MarkDrive != 0
 	m &^= MarkDrive
-	hollow := m == MarkBreakOff || m == MarkCondOff
+	hollow := m == MarkBreakOff || m == MarkCondOff || m == MarkLogOff
 	diamond := m == MarkCond || m == MarkCondOff
+	tri := m == MarkLog || m == MarkLogOff
 	if m != MarkNone {
 		var path clip.Path
 		path.Begin(gtx.Ops)
-		if diamond {
+		if tri {
+			path.MoveTo(f32.Pt(cx, cy-rf))
+			path.LineTo(f32.Pt(cx+rf, cy+rf*0.8))
+			path.LineTo(f32.Pt(cx-rf, cy+rf*0.8))
+			path.Close()
+		} else if diamond {
 			path.MoveTo(f32.Pt(cx, cy-rf))
 			path.LineTo(f32.Pt(cx+rf, cy))
 			path.LineTo(f32.Pt(cx, cy+rf))

@@ -399,6 +399,19 @@ func (s *state) askBreakpointText(bp ide.Breakpoint, label, cur string, set func
 	}
 	s.dbg.ask(text, cur, func(t string) {
 		t = strings.TrimSpace(t)
+		// A condition or a log message that cannot work is reported, not set.
+		var err error
+		switch label {
+		case "dbg_prompt_cond":
+			t, err = binmon.ValidateCondition(t)
+		case "dbg_prompt_log":
+			err = debugger.ValidateLogTemplate(t)
+		}
+		if err != nil {
+			s.dbg.note = s.tr.TF("status_bp_invalid", map[string]any{"Err": checkText(err)})
+			return
+		}
+		s.dbg.note = ""
 		s.updateBreakpoint(bp, func(b *ide.Breakpoint) { set(b, t) })
 	})
 }

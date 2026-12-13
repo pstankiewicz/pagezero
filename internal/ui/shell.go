@@ -400,14 +400,25 @@ func (s *state) layoutShell(gtx layout.Context) {
 			// The SID panel takes the whole column; the editor waits.
 			children = []layout.FlexChild{layout.Flexed(1, s.layoutSID)}
 		}
+		mid := 0 // the height of the strips between the editors and the dock
+		track := func(f func(layout.Context) layout.Dimensions) layout.FlexChild {
+			return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := f(gtx)
+				mid += d.Size.Y
+				return d
+			})
+		}
 		if s.gfx.ask != nil {
-			children = append(children, layout.Rigid(s.layoutAsk))
+			children = append(children, track(s.layoutAsk))
 		}
 		if s.fb.open {
-			children = append(children, layout.Rigid(s.layoutFindBar))
+			children = append(children, track(s.layoutFindBar))
 		}
 		if s.dbg != nil && !s.dbg.hidden {
-			children = append(children, layout.Rigid(s.layoutDockBar), layout.Rigid(s.layoutDock))
+			children = append(children, track(s.layoutDockBar), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				s.dbg.winMid = mid
+				return s.layoutDock(gtx)
+			}))
 		}
 		if s.sid.visible && !s.sid.zoom {
 			children = append(children, layout.Rigid(s.layoutSID))

@@ -586,6 +586,10 @@ type askStrip struct {
 	submit  func(string)
 	buttons []askButton
 	focus   bool
+	// hint is a line of help after the field (the syntax, with an example).
+	hint string
+	// allowEmpty sends an empty text too (it clears a value).
+	allowEmpty bool
 }
 
 type askTag struct{ _ byte }
@@ -633,7 +637,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 			if _, ok := ev.(widget.SubmitEvent); ok {
 				text := strings.TrimSpace(a.ed.Text())
 				s.closeAsk()
-				if text != "" && a.submit != nil {
+				if (text != "" || a.allowEmpty) && a.submit != nil {
 					a.submit(text)
 				}
 				return layout.Dimensions{Size: size}
@@ -679,6 +683,17 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		m.Color = tok().Text
 		m.Layout(g)
 		st.Pop()
+		if a.hint != "" {
+			hx := r.Max.X + gtx.Dp(8)
+			st := op.Offset(image.Pt(hx, gtx.Dp(6))).Push(gtx.Ops)
+			g := gtx
+			g.Constraints = layout.Constraints{Max: image.Pt(max(size.X-hx-gtx.Dp(8), 0), h)}
+			l := material.Label(s.th, unit.Sp(12), a.hint)
+			l.Color, l.MaxLines = tok().TextSecondary, 1
+			l.Truncator = "…"
+			l.Layout(g)
+			st.Pop()
+		}
 		if len(a.buttons) == 0 {
 			return layout.Dimensions{Size: size}
 		}
