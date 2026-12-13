@@ -301,7 +301,8 @@ needed.
    in the JetBrains keymap Alt+Shift+N and Cmd+Alt+N), and Open Folder is
    Alt+Shift+O (Cmd+Shift+Alt+D on a Mac) in both keymaps, because
    Ctrl+Shift+O is Go to Symbol in File in VS Code). The dialog lists templates ([section 8.3](#83-templates)). Choose
-   `Assembly demo with a raster interrupt` or `BASIC game`: both build with
+   `Assembly demo with a raster interrupt` (the dialog starts on it, marked
+   "recommended") or `BASIC game`: both build with
    tools that are built into PageZero. Type a name and create it: the project
    folder goes into `PageZero Projects` in your home folder (made when the
    first project is created) unless you pick another folder with `Browse`.
@@ -643,8 +644,9 @@ The rows come in categories, each with a title:
 Use Up and Down to choose a row (they skip the titles), Enter or Space to
 change it, and Left and Right to step through its values. The mouse wheel
 scrolls the rows when there are more than fit; the dialog shrinks to the window
-and still scrolls in a window 640 px high. A click on a row selects it; a click
-on the selected row changes it. Escape or the Close button closes the dialog.
+and still scrolls in a window 640 px high. A click on a row only selects it; a
+double click, Enter or Space changes it. A thin bar at the right edge shows
+where the visible rows are when there are more. Escape or the Close button closes the dialog.
 Every change writes one line of the user settings file and leaves the rest of
 the file (comments too) as it was. A project never gets any of this.
 

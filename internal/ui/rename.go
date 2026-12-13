@@ -38,11 +38,11 @@ func (s *state) askRename() {
 	}
 	od := t.od
 	lang := symidx.LangOf(od.doc.Path)
+	word := symWordAt(od, t.ed.CaretOffset())
 	if !ide.RenameSupported(lang) {
-		s.status = s.tr.T("rename_err_lang")
+		s.renameUnsupported(lang, word)
 		return
 	}
-	word := symWordAt(od, t.ed.CaretOffset())
 	if word == "" {
 		s.status = s.tr.T("rename_no_name")
 		return
@@ -258,6 +258,25 @@ func renameBuffer(ed *view.Editor, p *ide.RenamePlan, file string) int {
 		rs[i] = search.Replacement{Start: sp[0], End: sp[1], Text: []byte(p.New)}
 	}
 	return ed.ReplaceSpans(rs)
+}
+
+// renameUnsupported says Rename Symbol does not work in this language (BASIC
+// has its own message) and offers Replace in Files with the word at the caret
+// already in the Find field.
+func (s *state) renameUnsupported(lang, word string) {
+	key := "rename_err_lang"
+	if lang == symidx.LangBasic {
+		key = "rename_err_basic"
+	}
+	s.status = s.tr.T(key)
+	n := notice{kind: toastInfo, key: "rename_lang", text: s.status}
+	if word != "" && s.exp.rootPath() != "" {
+		n.acts = []toastAct{{label: s.tr.T("rename_open_replace"), primary: true, act: func() {
+			s.openFind(true, true)
+			s.fb.find.SetText(word)
+		}}}
+	}
+	s.notify(n)
 }
 
 // renameRefusal is the message for a refused rename.

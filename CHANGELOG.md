@@ -12,6 +12,20 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Open Folder is Alt+Shift+O (Cmd+Shift+Alt+D on a Mac) in both keymaps:
+  Ctrl+Shift+O is Go to Symbol in File in VS Code, and Cmd+Alt+W is AppKit's
+  Close All. Settings has Ctrl+, (Cmd+, on a Mac) in both keymaps.
+- Settings dialog: a click only selects a row, a double click, Enter or Space
+  changes it; a scroll bar shows when rows overflow.
+- New Project starts on the assembly demo (marked recommended); the tutorial
+  list shows "Start here" and a time for each tutorial.
+- A recent folder that no longer exists is dropped when opening it fails;
+  typing on the start screen shows a hint.
+- Go to File: Mod+Enter opens the file to the side. Explorer Delete offers
+  "Move to Trash, Don't Ask Again". The View menu groups panels, split and
+  editor toggles in submenus.
+- Rename Symbol in BASIC says it is not supported and offers Replace in Files
+  with the word filled in.
 - Default keys for Undo Last Step (Alt+Shift+F11, Cmd+Alt+Shift+U) and Debug to
   Cursor (Ctrl+Shift+F9, Cmd+Alt+T), free in both keymap presets.
 - Breakpoint condition and log message errors from the checkers are shown in the
@@ -406,6 +420,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Close Folder and Open Folder drop the record of the last Replace in Files or
+  Rename (and its undo).
+- Explorer create, rename, duplicate and move errors are translated.
+- The File menu has one Open Recent (the palette list is its last row).
+- The remaining "in the settings" texts name the Tools window or the exact
+  settings.toml section.
 - Soak tests wait for background work to settle and look again with more
   cycles before they report growth, so a loaded machine no longer fails them.
 - Dragging the dock splitter no longer runs ahead of the pointer when several
