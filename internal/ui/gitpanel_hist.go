@@ -1,0 +1,144 @@
+package ui
+
+import (
+	"context"
+	"strings"
+
+	"pagezero/internal/gitrepo"
+)
+
+// The History tab as a split view: the commits at the left, the files of the
+// selected commit in the middle, the diff of the selected file at the right.
+// Entry 0 of the files is the message and the stat of the commit.
+
+// histDetail is the commit shown in the two right columns.
+type histDetail struct {
+	hash  string // the commit d belongs to
+	asked string // the commit a job was sent for
+	d     *gitrepo.CommitDetail
+	err   string
+	sel   int // entry shown: 0 is the message, n the file n-1
+	ftop  int // first entry in the files column
+	dtop  int // first line in the diff column
+	// Left edges of the columns at the last frame, for the wheel.
+	filesX, diffX int
+}
+
+// entries is the number of rows of the files column.
+func (h *histDetail) entries() int {
+	if h.d == nil {
+		return 0
+	}
+	return 1 + len(h.d.Files)
+}
+
+// lines are the lines of the entry shown.
+func (h *histDetail) lines() []string {
+	if h.d == nil {
+		return nil
+	}
+	if h.sel <= 0 || h.sel > len(h.d.Files) {
+		return h.d.Head
+	}
+	return h.d.Files[h.sel-1].Lines
+}
+
+func (h *histDetail) selectEntry(i int, vis int) {
+	n := h.entries()
+	if n == 0 {
+		return
+	}
+	h.sel = min(max(i, 0), n-1)
+	h.dtop = 0
+	if h.sel < h.ftop {
+		h.ftop = h.sel
+	}
+	if h.sel >= h.ftop+vis {
+		h.ftop = h.sel - vis + 1
+	}
+}
+
+func (h *histDetail) scrollDiff(d, vis int) {
+	h.dtop = min(max(h.dtop+d, 0), max(len(h.lines())-vis, 0))
+}
+
+func (h *histDetail) scrollFiles(d, vis int) {
+	h.ftop = min(max(h.ftop+d, 0), max(h.entries()-vis, 0))
+}
+
+// gitWantDetail asks for the files of the selected commit when they are not
+// there yet. Jobs of the same key replace each other while queued, so moving
+// quickly through the list costs one read.
+func (s *state) gitWantDetail() {
+	gp := &s.gp
+	h := &gp.hd
+	if gp.client == nil || gp.csel < 0 || gp.csel >= len(gp.commits) {
+		return
+	}
+	hash := gp.commits[gp.csel].Hash
+	if hash == h.hash || hash == h.asked {
+		return
+	}
+	h.asked = hash
+	gen, c := gp.gen, gp.client
+	s.gitWorker().Submit(&gitrepo.Job{Name: "show", Key: "commitdetail", Run: func(ctx context.Context) (any, error) {
+		t, trunc, err := c.Show(ctx, hash)
+		if err != nil {
+			return nil, err
+		}
+		return gitrepo.ParseCommitDetail(hash, t, trunc), nil
+	}, Done: func(v any, err error) {
+		if gen != gp.gen || h.asked != hash {
+			return
+		}
+		h.asked = ""
+		if err != nil {
+			h.hash, h.d, h.err = hash, nil, s.gitErrText(err)
+			return
+		}
+		d, _ := v.(*gitrepo.CommitDetail)
+		h.hash, h.d, h.err = hash, d, ""
+		h.sel, h.ftop, h.dtop = 0, 0, 0
+		if d != nil && len(d.Files) > 0 {
+			h.sel = 1
+		}
+	}})
+}
+
+// gitHistTab is Tab on the History tab: the next entry of the files column.
+func (s *state) gitHistTab() {
+	h := &s.gp.hd
+	if n := h.entries(); n > 0 {
+		h.selectEntry((h.sel+1)%n, s.gp.visibleRows())
+	}
+}
+
+// gitOpenHistFile opens the diff shown in a tab of its own.
+func (s *state) gitOpenHistFile() {
+	h := &s.gp.hd
+	lines := h.lines()
+	if len(lines) == 0 {
+		return
+	}
+	title := s.tr.TF("git_commit_title", map[string]any{"Hash": gitrepo.Commit{Hash: h.hash}.Short()})
+	if h.sel > 0 && h.sel <= len(h.d.Files) {
+		title = s.tr.TF("git_diff_title", map[string]any{"Name": baseName(h.d.Files[h.sel-1].Path)})
+	}
+	s.gitOpenText(title, strings.Join(lines, "\n")+"\n")
+}
+
+// gitHistWheel scrolls the column under the pointer; false when the pointer
+// is over the commits.
+func (s *state) gitHistWheel(x, d int) bool {
+	h := &s.gp.hd
+	vis := s.gp.visibleRows()
+	switch {
+	case h.diffX > 0 && x >= h.diffX:
+		h.scrollDiff(d, vis)
+	case h.filesX > 0 && x >= h.filesX:
+		h.scrollFiles(d, vis)
+	default:
+		return false
+	}
+	return true
+}
