@@ -1,0 +1,11 @@
+// Animation walk: frame pointers, delays (50 Hz frames), loop index ($FF stops)
+#define WALK_COUNT 4
+const unsigned char walk_frames[4] = {
+    0x80, 0x81, 0x82, 0x81
+};
+const unsigned char walk_delay[4] = {
+    0x04, 0x04, 0x04, 0x04
+};
+const unsigned char walk_loop[1] = {
+    0xFF
+};

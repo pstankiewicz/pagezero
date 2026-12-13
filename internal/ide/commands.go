@@ -184,11 +184,16 @@ const (
 	// CmdToolHex and CmdToolDisasm open a file in the hex or the disassembly
 	// view; CmdToolLint checks the shown assembler file for slow code and
 	// CmdToolLintClear removes its findings from the Problems panel.
-	CmdToolTable     Command = "tools.table"
-	CmdToolGradient  Command = "tools.gradient"
-	CmdToolText      Command = "tools.text"
-	CmdToolScroller  Command = "tools.scroller"
-	CmdToolCalc      Command = "tools.calc"
+	CmdToolTable    Command = "tools.table"
+	CmdToolGradient Command = "tools.gradient"
+	CmdToolText     Command = "tools.text"
+	CmdToolScroller Command = "tools.scroller"
+	CmdToolCalc     Command = "tools.calc"
+	// CmdToolAnimTable and CmdToolMux are the sprite code generators: the
+	// frame table of an animation of the shown sprite set, and a multiplexer
+	// skeleton. The pointer table of a sprite set is CmdGfxExportPointers.
+	CmdToolAnimTable Command = "tools.animTable"
+	CmdToolMux       Command = "tools.mux"
 	CmdToolHex       Command = "tools.hex"
 	CmdToolDisasm    Command = "tools.disasm"
 	CmdToolLint      Command = "tools.lint"
@@ -418,7 +423,7 @@ var AllCommands = []Command{
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers, CmdGfxD018,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportAsm, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
-	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
+	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolAnimTable, CmdToolMux, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
 	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpGuidance, CmdHelpNextStep, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
 	CmdHelpAbout, CmdHelpKeymap,
 }

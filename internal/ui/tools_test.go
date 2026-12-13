@@ -308,3 +308,24 @@ func TestCalcInsertsInTheChosenBase(t *testing.T) {
 		t.Fatal("the calculator has no key")
 	}
 }
+
+func TestTextToolStartsFromTheSelection(t *testing.T) {
+	root := writeProject(t, map[string]string{"a.asm": "msg !text \"Hello World\"\n"})
+	h := newHarness(t, filepath.Join(root, "a.asm"), nil)
+	h.waitFor("file", func() bool { return h.s.doc.Path != "" })
+	s := h.s
+	text := string(s.doc.Buf.Bytes())
+	from := strings.Index(text, "\"Hello")
+	s.ed.SetCarets([]buffer.Sel{{Anchor: from, Head: from + len("\"Hello World\"")}})
+	s.runCommand(ide.CmdToolText)
+	h.frame()
+	if s.td == nil || s.td.fields[0].ed.Text() != "Hello World" {
+		t.Fatalf("text %v", s.td)
+	}
+	if s.td.fields[2].idx != 1 {
+		t.Fatal("lower case text did not pick the lower / upper case set")
+	}
+	if !strings.Contains(s.td.text, "$") {
+		t.Fatalf("no bytes: %q", s.td.text)
+	}
+}

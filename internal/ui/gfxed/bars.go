@@ -530,7 +530,7 @@ func actSprite(e *Editor, a int) {
 func (e *Editor) fliCtls(cs []ctl) []ctl {
 	tr := e.tr
 	if e.Kind == KindNUFLI {
-		return append(cs, label(tr.T("gfx_nufli_info")))
+		return e.markCtls(append(cs, label(tr.T("gfx_nufli_info"))))
 	}
 	cs = append(cs, label(fliModeText(tr, e.fl.Mode())), ctl{kind: cBreak})
 	if e.fl.Mode() == gfx.IFLI {
@@ -542,10 +542,28 @@ func (e *Editor) fliCtls(cs []ctl) []ctl {
 		cs = append(cs, seg("fva", tr.T("gfx_fli_frame_a"), FLIFrameA), seg("fvb", tr.T("gfx_fli_frame_b"), FLIFrameB),
 			seg("fvm", tr.T("gfx_fli_blend"), FLIBlend), seg("fvf", tr.T("gfx_fli_flicker"), FLIFlicker), ctl{kind: cBreak})
 	}
-	return append(cs,
+	return e.markCtls(append(cs,
 		tog(b("fedv", cButton, icons.None, tr.T("gfx_fli_editor_view"), actFLIOpt, 0), e.fli.editorView),
-		tog(b("fbug", cButton, icons.None, tr.T("gfx_fli_bug"), actFLIOpt, 1), !e.fli.hideBug))
+		tog(b("fbug", cButton, icons.None, tr.T("gfx_fli_bug"), actFLIOpt, 1), !e.fli.hideBug)))
 }
+
+// markCtls appends the buttons that step through the cells a conversion
+// could not keep, while there are any.
+func (e *Editor) markCtls(cs []ctl) []ctl {
+	if len(e.marks) == 0 {
+		return cs
+	}
+	tr := e.tr
+	cs = append(cs, ctl{kind: cBreak},
+		tip(b("mprev", cButton, icons.None, tr.T("gfx_mark_prev"), actMark, -1), tr.T("gfx_mark_prev_tip"), key.NameF8, key.ModShift),
+		tip(b("mnext", cButton, icons.None, tr.T("gfx_mark_next"), actMark, 1), tr.T("gfx_mark_next_tip"), key.NameF8, 0))
+	n := label(tr.T("gfx_mark_count"))
+	n.num = e.markShown
+	n.num2 = len(e.marks)
+	return append(cs, n)
+}
+
+func actMark(e *Editor, d int) { e.StepMark(d) }
 
 func actFLIView(e *Editor, v int) { e.SetFLIPreview(FLIPreview(v)) }
 func actFLIOpt(e *Editor, a int) {

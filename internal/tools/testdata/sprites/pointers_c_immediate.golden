@@ -1,0 +1,5 @@
+// Sprite pointers of 3 sprite(s) at $07F8
+#define SPRITE_POINTERS ((volatile unsigned char *)0x07F8)
+SPRITE_POINTERS[0] = 0x80;
+SPRITE_POINTERS[1] = 0x81;
+SPRITE_POINTERS[2] = 0x82;

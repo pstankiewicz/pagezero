@@ -1,0 +1,3 @@
+const unsigned char hero[3] = {
+    0x80, 0x81, 0x82
+};

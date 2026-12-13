@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"image"
 	"strings"
+	"time"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	"pagezero/internal/sfx"
 	"pagezero/internal/sid"
 	"pagezero/internal/sidplay"
 	"pagezero/internal/sidregs"
@@ -33,6 +35,58 @@ func (s *state) sidKeyboard() *sidplay.Keyboard {
 	return u.kbd
 }
 
+// kbdNoteOn plays a note and remembers it for the effect made from the
+// keyboard.
+func (s *state) kbdNoteOn(name string, now time.Time) {
+	u := &s.sid
+	midi, ok := s.sidKeyboard().NoteOn(name, now)
+	if !ok {
+		return
+	}
+	u.kbdLast = midi
+	if u.kbdRec && len(u.kbdNotes) < sfx.MaxArp {
+		u.kbdNotes = append(u.kbdNotes, midi)
+	}
+}
+
+// kbdSaveEffect adds an effect made of the keyboard's sound to the project's
+// effects file and saves it: the recorded notes (else the last note played)
+// become its note and arpeggio steps. The effects editor shows it, ready to
+// play and to export as a player.
+func (s *state) kbdSaveEffect() {
+	u := &s.sid
+	k := s.sidKeyboard()
+	s.sfxOpen()
+	f := &s.mus.sfx
+	if _, ok := s.sfxPath(); !ok {
+		s.status = s.tr.T("sfx_no_project")
+		return
+	}
+	if f.bank == nil || len(f.bank.Effects) >= sfx.MaxEffects {
+		s.status = s.tr.T("sid_kbd_sfx_full")
+		return
+	}
+	notes := u.kbdNotes
+	if len(notes) == 0 && u.kbdLast > 0 {
+		notes = []int{u.kbdLast}
+	}
+	in := k.Inst
+	e := sfx.FromKeyboard(s.sfxFreeName("kbd"), sfx.KeyboardPatch{
+		Wave: in.Wave & (sidregs.CtlTri | sidregs.CtlSaw | sidregs.CtlPulse | sidregs.CtlNoise), Ring: in.Ring, Sync: in.Sync,
+		PW: int(in.PW), A: int(in.Attack), D: int(in.Decay), S: int(in.Sustain), R: int(in.Release),
+		Filter: in.Filter, Mode: int(in.Mode >> 4 & 7), Cutoff: int(in.Cutoff), Resonance: int(in.Resonance), Volume: int(in.Volume),
+	}, notes)
+	f.bank.Effects = append(f.bank.Effects, e)
+	f.sel = len(f.bank.Effects) - 1
+	s.sfxChanged()
+	s.sfxSave()
+	u.kbdNotes = nil
+	s.status = s.tr.TF("sid_kbd_sfx_saved", map[string]any{"Name": e.Name, "File": sfxFileRel})
+	s.notify(notice{kind: toastSuccess, text: s.status, acts: []toastAct{
+		{label: s.tr.T("sid_kbd_sfx_open"), primary: true, act: func() { s.openMusic(musicTabSFX) }},
+	}})
+}
+
 // kbdKey plays or releases the note of a key.
 func (s *state) kbdKey(gtx layout.Context, e key.Event) {
 	k := s.sidKeyboard()
@@ -43,7 +97,7 @@ func (s *state) kbdKey(gtx layout.Context, e key.Event) {
 		if !k.Playing() && s.sid.sess != nil && s.sid.sess.State() == sid.Playing {
 			s.sid.sess.Stop()
 		}
-		k.NoteOn(string(e.Name), gtx.Now)
+		s.kbdNoteOn(string(e.Name), gtx.Now)
 	case key.Release:
 		k.NoteOff(string(e.Name), gtx.Now)
 	}
@@ -99,7 +153,7 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 			p.text(r.Min.X+cw/2, y+rh, keyW, label, tok().TextSecondary)
 			if ok {
 				kn := kn
-				u.ctls = append(u.ctls, sidCtl{id: "pk:" + kn, r: r, act: func() { k.NoteOn(kn, p.gtx.Now) }})
+				u.ctls = append(u.ctls, sidCtl{id: "pk:" + kn, r: r, act: func() { s.kbdNoteOn(kn, p.gtx.Now) }})
 			}
 		}
 	}
@@ -118,7 +172,16 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 	x = p.button("kntsc", x, y, s.tr.T("sid_clock_ntsc"), !k.PAL(), func() { k.Video = sid.VideoNTSC; s.sidErr(k.Restart()) })
 	x += cw
 	x = p.button("k6581", x, y, "6581", k.Model6581(), func() { k.Model = sid.Force6581; s.sidErr(k.Restart()) })
-	p.button("k8580", x, y, "8580", !k.Model6581(), func() { k.Model = sid.Force8580; s.sidErr(k.Restart()) })
+	x = p.button("k8580", x, y, "8580", !k.Model6581(), func() { k.Model = sid.Force8580; s.sidErr(k.Restart()) })
+	x += cw
+	// From the sound to an effect: Rec keeps the notes played, Save as effect
+	// makes an effect of the sound and those notes.
+	recLabel := s.tr.T("sid_kbd_rec")
+	if n := len(u.kbdNotes); n > 0 {
+		recLabel = fmt.Sprintf("%s %d", recLabel, n)
+	}
+	x = p.button("krec", x, y, recLabel, u.kbdRec, func() { u.kbdRec = !u.kbdRec; u.kbdNotes = nil })
+	p.button("ksfx", x, y, s.tr.T("sid_kbd_save_sfx"), false, s.kbdSaveEffect)
 
 	// The waveform.
 	in := k.Inst

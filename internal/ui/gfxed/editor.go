@@ -145,6 +145,7 @@ type Editor struct {
 	clip         *gfx.Clip
 	conflict     *gfx.Conflict
 	marks        []gfx.Conflict // places a conversion could not keep, until the first edit
+	markShown    int            // 1 + the index of the mark StepMark showed last, 0 for none
 	msg          string
 	rev          int
 	savedDepth   int
@@ -362,7 +363,7 @@ func (e *Editor) afterHistory() {
 // emulator when live editing is on and tells the owner.
 func (e *Editor) commit() {
 	e.rev++
-	e.marks = nil
+	e.marks, e.markShown = nil, 0
 	e.shared.n++
 	if e.owner != nil {
 		e.owner.commit()

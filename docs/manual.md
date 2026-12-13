@@ -4033,13 +4033,36 @@ drawn while you do not use the editor.
   an address (or a label of the last build), and each change is written to the
   emulator's memory.
 - **Export as PNG** (`Tools > Export Graphics as PNG...`).
-- **Export sprite pointers** (`Tools > Export Sprite Pointers`, for a sprite
-  set): type the address where the sprite blocks will be stored (a multiple of
-  64, all in one 16 KB VIC bank) and a file, for example `$2000 pointers.s`.
-  The pointer of a sprite is its address inside the bank divided by 64. A
-  `.bin` file gets the raw bytes, `.c` and `.h` a C array, and any other name
-  assembler `.byte` lines. A block that is not aligned or crosses a bank is
-  refused.
+- **Sprite pointers** (`Tools > Sprite Pointers...`, for a sprite set): a tool
+  dialog with its own fields: the address of the sprite blocks (a multiple of
+  64, all in one 16 KB VIC bank; a label works), what to write (the pointer
+  table, one `lda #`/`sta` pair per sprite, or the table with a copy loop),
+  the screen memory address (the pointers are at `screen + $03F8`), the first
+  hardware sprite, a name and the syntax (the current file's by default; the
+  assemblers, C and BASIC). The pointer of a sprite is its address inside the
+  bank divided by 64. `Insert` puts the text at the caret of the code file you
+  last edited (also while the sprite tab is shown) and `Copy` copies it. A
+  file name in the last field also writes the table there (`.bin` raw bytes,
+  `.c` and `.h` a C array, anything else assembler lines). A block that is not
+  aligned or crosses a bank is refused in the dialog, with the reason. The
+  code sets at most 8 sprites.
+- **Sprite animation table** (`Tools > Sprite Animation Table...`): the frame
+  table of one animation of the shown sprite set: the pointers in playing order
+  (a ping-pong animation is unrolled), a delay for every frame in 50 Hz frames
+  (0 takes the animation's speed), the number of frames, and a loop byte: the
+  index the player continues at after the last frame (`0`), or `$FF` to stop on
+  the last one. Insert and Copy work as above. The player is yours: advance the
+  index when the delay has counted down, and write the pointer at
+  `screen + $03F8`.
+- **Sprite multiplexer skeleton** (`Tools > Sprite Multiplexer Skeleton...`):
+  writes a template for 9 to 64 virtual sprites in an assembler dialect (not C
+  or BASIC): arrays for X, Y and pointer, an insertion sort by Y, and a raster
+  interrupt that gives the sprites to the 8 hardware sprites in Y order. It is
+  a **starting point, not a finished engine**: the first lines of the text list
+  its limits (the sort and the interrupt share the order table, no X high bit,
+  no raster lines above 255, sprites must be 21 lines apart per slot). Fill in
+  the field `New file` to write it to a new project file (never over an
+  existing one) and open it, else it is inserted at the caret.
 
 ### 14.1 FLI pictures
 
@@ -4144,6 +4167,10 @@ FLI, IFLI or NUFLI) in a new tab; the original is not changed. What the new
 mode cannot hold is left empty and marked red until the first edit (a hires
 to multicolour conversion keeps the left pixel of each pair; IFLI is
 converted from its first frame; NUFLI keeps the three most used colours).
+While cells are marked, `F8` (and `Shift+F8` backwards) and the `Next conflict`
+and `Previous conflict` buttons in the properties panel jump to the next
+marked cell, scroll it into view and outline it; the status line says which
+one it is.
 Importing a picture as AFLI, FLI or IFLI chooses the colours of every line
 within the limits of the mode: the two screen colours of each line, the colour
 RAM colour of each cell and (FLI, IFLI) the background, by least error on the
@@ -4444,7 +4471,11 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
 - **Text to PETSCII / Screen Codes** (`Tools > Text to PETSCII / Screen Codes...`):
   converts text to PETSCII or to screen codes for the upper case or the lower
   case character set. With `{name} codes` on, `{clr}`, `{red}`, `{rvs on}` or
-  `{$0d}` give control codes and `{{` a literal brace. For a scroller add
+  `{$0d}` give control codes and `{{` a literal brace. When text is selected
+  in the code (a quoted string loses its quotes, one line, up to 256
+  characters) the dialog starts with it, and text with lower case letters picks
+  the lower / upper case set; the other fields are remembered from the last
+  time. For a scroller add
   spaces before and after and an end byte (`$00`, `$FF`) or set bit 7 of the
   last byte. `text from PETSCII bytes` goes the other way.
 - **Scroller Text and Font** (`Tools > Scroller Text and Font...`): the text of a
@@ -4705,6 +4736,13 @@ N J M , L . ; /` is the lower octave with its sharps on the row above, and `Q
 octave. Three voices play. On screen you set the waveform, ring and sync, pulse
 width, the envelope, the filter and the volume, and PAL or NTSC and the chip
 model. The audio stops three seconds after the last key.
+
+`Rec` keeps the notes you play (up to 8) and `To SFX` turns the sound on the
+screen (waveform, envelope, pulse width, filter, volume) and those notes into a
+new effect in `music/effects.sfx`: the first note is the effect's note and the
+others become its arpeggio steps. Without `Rec` the last note played is used.
+A toast opens the sound effects editor, where the effect plays and exports as a
+player (15.8) like any other.
 
 ### 15.4 Music tools and menu
 

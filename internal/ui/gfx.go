@@ -110,7 +110,6 @@ func (s *state) registerGfxCommands() {
 	s.disp.On(ide.CmdGfxOpen, s.askOpen)
 	s.disp.On(ide.CmdGfxNextTab, s.nextTab)
 	s.disp.On(ide.CmdGfxExportPNG, s.askExportPNG)
-	s.disp.On(ide.CmdGfxExportPointers, s.askExportPointers)
 	s.disp.On(ide.CmdGfxD018, s.askD018)
 	s.disp.On(ide.CmdGfxExportPRG, s.askExportPRG)
 	s.disp.On(ide.CmdGfxExportC, s.askExportC)
@@ -465,43 +464,6 @@ func (s *state) askExportPNG() {
 		}
 		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
 		s.notifyWritten(abs, false)
-	})
-}
-
-// askExportPointers asks for the address of the sprite blocks and a file, and
-// writes the pointer table there.
-func (s *state) askExportPointers() {
-	t := s.curGfx()
-	if t == nil || t.ed.Kind != gfxed.KindSprites {
-		return
-	}
-	initial := "$2000 " + s.gfxStrip(t, "build", "_pointers.s")
-	s.ask(s.tr.T("gfx_pointers_prompt"), initial, nil, func(text string) {
-		fields := strings.Fields(text)
-		if len(fields) != 2 {
-			s.status = s.tr.T("gfx_pointers_usage")
-			return
-		}
-		addr, err := ide.ParseAddr(s.ctl.DebugInfo(), fields[0])
-		if err != nil {
-			s.status = s.tr.TF("gfx_addr_error", map[string]any{"Err": s.errText(err)})
-			return
-		}
-		abs, err := s.resolveOutPath(fields[1])
-		if err == nil {
-			err = t.ed.ExportPointers(int(addr), abs)
-		}
-		if err != nil {
-			var ce *gfx.ConstraintError
-			if errors.As(err, &ce) {
-				s.status = s.tr.TF("gfx_refused", map[string]any{"Why": t.ed.RuleText(ce)})
-			} else {
-				s.status = s.tr.TF("error_save", map[string]any{"Name": fields[1], "Err": err})
-			}
-			return
-		}
-		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
-		s.gfxWritten(abs, false)
 	})
 }
 

@@ -3,6 +3,7 @@ package gfxed
 import (
 	"image"
 	"image/color"
+	"strings"
 	"time"
 
 	"gioui.org/io/key"
@@ -602,6 +603,28 @@ func (e *Editor) flowAt(gtx layout.Context, th *material.Theme, r image.Rectangl
 			continue
 		}
 		w := e.ws[i]
+		if cs[i].kind == cText && cs[i].num == noNum && r.Dx() > 0 && x+w > r.Max.X {
+			// A text wider than the space wraps at its spaces instead of
+			// running out of the panel.
+			if x > r.Min.X {
+				x, y = r.Min.X, y+h+gap
+			}
+			lines := e.wrapLabel(gtx, th, cs[i].label, r.Dx())
+			for k, ln := range lines {
+				lw := e.textW(gtx, th, ln, ctlSp) + gtx.Dp(2)
+				if draw {
+					e.drawLabel(gtx, th, &ctl{kind: cText, label: ln, num: noNum, num2: noNum}, r.Min.X, y, h, r.Max.X, colDim())
+				}
+				if k < len(lines)-1 {
+					y += h
+				} else {
+					x = r.Min.X + lw
+				}
+			}
+			x += gap
+			i++
+			continue
+		}
 		if x > r.Min.X && x+w > r.Max.X {
 			x, y = r.Min.X, y+h+gap
 		}
@@ -730,3 +753,26 @@ func (e *Editor) drawTip(gtx layout.Context, th *material.Theme, size image.Poin
 
 // TipSpy, when set (tests only), sees every tooltip drawn: its name and keys.
 var TipSpy func(name, keys string)
+
+// wrapLabel breaks s at its spaces into lines that fit in w pixels; a single
+// word wider than w stays on a line of its own.
+func (e *Editor) wrapLabel(gtx layout.Context, th *material.Theme, s string, w int) []string {
+	var lines []string
+	line := ""
+	for _, word := range strings.Fields(s) {
+		try := word
+		if line != "" {
+			try = line + " " + word
+		}
+		if line != "" && e.textW(gtx, th, try, ctlSp) > w {
+			lines = append(lines, line)
+			line = word
+			continue
+		}
+		line = try
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
+}

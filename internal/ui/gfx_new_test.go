@@ -130,15 +130,20 @@ func TestGfxExportsPrefillAndOfferInsert(t *testing.T) {
 	// Pointers.
 	s.gfx.lastExport = ""
 	s.disp.Do(ide.CmdGfxExportPointers)
-	if got := s.gfx.ask.ed.Text(); got != "$2000 build/hero_pointers.s" {
-		t.Fatalf("pointers strip %q", got)
+	h.frame()
+	if s.td == nil || s.td.kind != "sprptr" {
+		t.Fatal("no pointers dialog")
 	}
-	s.gfx.ask.submit(s.gfx.ask.ed.Text())
+	s.td.fields[5].ed.SetText(s.gfxStrip(s.curGfx(), "build", "_pointers.s"))
+	h.frame()
+	s.toolInsert()
 	if s.gfx.lastExport != filepath.Join(root, "build", "hero_pointers.s") {
 		t.Fatalf("pointers: lastExport %q (%q)", s.gfx.lastExport, s.status)
 	}
 	// PNG gets the folder and the stem, but no Insert offer.
 	s.gfx.lastExport = ""
+	s.closeAsk()
+	s.showGfx(s.gfx.tabs[0]) // Insert showed the code it wrote to
 	s.disp.Do(ide.CmdGfxExportPNG)
 	if got := s.gfx.ask.ed.Text(); got != "build/hero.png" {
 		t.Fatalf("PNG strip %q", got)
