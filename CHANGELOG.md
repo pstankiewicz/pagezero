@@ -12,6 +12,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Import Picture remembers its choices for the session. `Apply` of a new
+  sprite or bitmap opens the Save strip with `assets/<picture>.spd`, `.koa`
+  or `.art`, and the toast after the save offers `Insert !binary at caret`.
+  New targets `Sprite sheet` and `Sprite sheet MC` cut a picture into 24x21
+  cells (with offset and gap) and make a set of sprites. A saved bitmap offers
+  `Show in VICE`: import, save and look in six steps instead of nine.
 - A text screen (PETSCII) can be exported as an assembly include:
   `Tools > Export Text Screen as Assembly Include` and the palette write the
   mode and colours as constants and the screen codes and colour RAM as rows of

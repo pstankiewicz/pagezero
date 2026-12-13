@@ -79,6 +79,9 @@ type gfxState struct {
 	ask  *askStrip
 	imp  *importDlg
 
+	// impPrefs are the choices of the last import dialog (this session).
+	impPrefs impPrefs
+
 	// liveWanted is the choice of the Live button, kept for the session: new
 	// editors of code data switch it on when a session runs.
 	liveWanted bool
@@ -415,9 +418,13 @@ func (s *state) saveGfx(t *gfxTab) {
 
 // askSaveGfxAs asks where to save an asset that has no file yet; then, when
 // not nil, runs once it is saved.
-func (s *state) askSaveGfxAs(t *gfxTab, then func()) {
+func (s *state) askSaveGfxAs(t *gfxTab, then func()) { s.askSaveGfxAsWith(t, then, nil) }
+
+// askSaveGfxAsWith is askSaveGfxAs with toast actions that come before the
+// usual ones once the file is written (more may be made for the new file).
+func (s *state) askSaveGfxAsWith(t *gfxTab, then func(), more func(t *gfxTab, abs string) []toastAct) {
 	{
-		s.ask(s.tr.T("gfx_save_as_prompt"), s.gfxStrip(t, "assets", gfxSaveExt(t.ed.Kind)), nil, func(text string) {
+		s.ask(s.tr.T("gfx_save_as_prompt"), s.gfxStrip(t, "assets", gfxSaveExtOf(t.ed)), nil, func(text string) {
 			abs, err := s.resolveOutPath(text)
 			if err == nil && !gfxed.IsGraphicsFile(abs) {
 				err = errors.New(s.tr.TF("gfx_unknown_type", map[string]any{"Name": filepath.Base(abs)}))
@@ -430,7 +437,11 @@ func (s *state) askSaveGfxAs(t *gfxTab, then func()) {
 				return
 			}
 			s.status = s.tr.T("status_saved")
-			s.gfxWritten(abs, false)
+			var acts []toastAct
+			if more != nil {
+				acts = more(t, abs)
+			}
+			s.gfxWritten(abs, false, acts...)
 			if then != nil {
 				then()
 			}

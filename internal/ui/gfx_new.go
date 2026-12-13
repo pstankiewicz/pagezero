@@ -182,6 +182,36 @@ func gfxSaveExt(k gfxed.Kind) string {
 	return ".bin"
 }
 
+// gfxSaveExtOf is gfxSaveExt for an open asset: a hires bitmap is an Art
+// Studio file, a multicolour one a Koala file.
+func gfxSaveExtOf(ed *gfxed.Editor) string {
+	if bm, ok := ed.Model().(*gfx.Bitmap); ok && !bm.Multi() {
+		return ".art"
+	}
+	return gfxSaveExt(ed.Kind)
+}
+
+// gfxShowActions is the toast action after a bitmap was saved: it writes the
+// program that shows the picture to build/<name>.prg and starts it in VICE,
+// so that import, save and look are one flow. None when the project cannot run
+// a program.
+func (s *state) gfxShowActions(t *gfxTab, abs string) []toastAct {
+	if _, ok := s.gfxRunAction(""); !ok {
+		return nil
+	}
+	return []toastAct{{label: s.tr.T("gfx_act_show"), primary: true, act: func() {
+		prg, err := s.resolveOutPath("build/" + gfxStem(t) + ".prg")
+		if err == nil {
+			err = t.ed.ExportPRG(prg)
+		}
+		if err != nil {
+			s.status = s.tr.TF("error_save", map[string]any{"Name": gfxStem(t) + ".prg", "Err": err})
+			return
+		}
+		s.runProgram(prg)
+	}}}
+}
+
 // gfxRunAction is the toast action that runs an exported program in VICE; ok
 // is false when the project cannot (no project, or not a C64).
 func (s *state) gfxRunAction(prg string) (toastAct, bool) {

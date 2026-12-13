@@ -3956,6 +3956,23 @@ drawn while you do not use the editor.
   before you apply. The dialog has one labelled row for each choice (Convert
   to, Palette, Dither, Fit, Background); a row that does not fit goes on in a
   second line. Text import needs the character ROM from your VICE.
+  - The dialog remembers its choices (target, palette, dither, fit,
+    background, sheet cutting) until you quit, so the next import starts with
+    them.
+  - `Sprite sheet` and `Sprite sheet MC` cut a picture into cells of 24x21
+    pixels, row by row, and make one set of sprites from them. The `Sheet` row
+    sets the offset of the first cell and the gap between cells (0 to 255
+    pixels, in steps of 1 and 8, the same in both directions); the result line
+    says how many cells the picture gives. Frames at the end that have no
+    pixel are dropped. The multicolour and background colours of a set are
+    shared, so those of the first frame are used.
+  - `Apply` of a new sprite set or bitmap opens the Save strip with
+    `assets/<picture name>.spd` (`.koa` for a multicolour bitmap, `.art` for a
+    hires one). After the save the toast offers `Insert !binary at caret`; for
+    a bitmap in a C64 project it also offers `Show in VICE`, which writes the
+    program that displays the picture to `build/<name>.prg` and starts it. An
+    import into an editor that is already open changes that editor and does
+    not ask.
 - **Live edit in VICE:** with a running program, enable `Live in VICE`, give
   an address (or a label of the last build), and each change is written to the
   emulator's memory.
