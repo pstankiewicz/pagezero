@@ -15,3 +15,4 @@ See task_plan.md.
 - Wave 7 C merged (6dd81a34). Notes: multiplexer template only assembled, not run (raster < 256, no X high bit); soak test load-sensitive again.
 - 2026-12-13: wave 7 merged (ba7bc270), full verify+bench green (start 193 ms, RAM 53/104.9 MB). Wave 8 started.
 - Wave 8 merged (abb782ac). Left from wave 8 (for wave 9 / audit 4): next/previous reference commands; F1 panel open state remembered; Cmd+/ alternative for F1 on Mac; explorer drag-and-drop move; cartridge defaults (agent: nothing proposed); History diff has no horizontal scroll. Soak TestSoakProjectOpenEditClose fails under parallel verify load (3rd time): wave 9 should harden it.
+- 2026-12-13: wave 8 full verify+bench green (start 379 ms; A/B rerun w7 vs w8 equal 350-370 ms, noise from xmega65 at 100% CPU of another session). Wave 9 started.
