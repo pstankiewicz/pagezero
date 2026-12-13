@@ -274,6 +274,18 @@ func (s *state) reloadWhy(info ide.ReloadInfo) string {
 	return s.tr.T("reload_why_image")
 }
 
+// reloadFix is the one-line "what to change" for a refused Apply Changes.
+func (s *state) reloadFix(info ide.ReloadInfo) string {
+	data := map[string]any{"At": fmt.Sprintf("%04X", info.At)}
+	switch info.Reason {
+	case ide.ReloadPC, ide.ReloadIRQ:
+		return s.tr.TF("reload_fix_pc", data)
+	case ide.ReloadWritable, ide.ReloadRuntimeData:
+		return s.tr.T("reload_fix_data")
+	}
+	return s.tr.T("reload_fix_layout")
+}
+
 // describeVice is the status text of the reload and snapshot kinds.
 func (s *state) describeVice(st ide.Status) string {
 	switch st.Kind {
@@ -294,7 +306,7 @@ func (s *state) describeVice(st ide.Status) string {
 			s.applyAsk = false
 			s.askApplyRefused(st.Reload)
 		}
-		return s.tr.TF("status_apply_refused", map[string]any{"Why": s.reloadWhy(st.Reload)})
+		return s.tr.TF("status_apply_refused", map[string]any{"Why": s.reloadWhy(st.Reload), "Fix": s.reloadFix(st.Reload)})
 	case ide.KindReloadFailed:
 		return s.tr.TF("status_apply_failed", map[string]any{"Err": s.errText(st.Err)})
 	case ide.KindSnapshotSaved:

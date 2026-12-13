@@ -383,3 +383,20 @@ func TestSnapshotTimeColumnFitsItsText(t *testing.T) {
 		t.Fatalf("the full time is not drawn: %v", seen)
 	}
 }
+
+func TestReloadFixSaysWhatToChange(t *testing.T) {
+	r := newDebugRig(t)
+	for reason, want := range map[ide.ReloadReason]string{
+		ide.ReloadPC:          "leaves $0801",
+		ide.ReloadIRQ:         "leaves $0801",
+		ide.ReloadWritable:    "writes to",
+		ide.ReloadRuntimeData: "writes to",
+		ide.ReloadBASIC:       "layout changed",
+		ide.ReloadSize:        "layout changed",
+	} {
+		got := r.s.reloadFix(ide.ReloadInfo{Reason: reason, At: 0x801})
+		if !strings.Contains(got, want) || !strings.Contains(got, "Restart Program") {
+			t.Errorf("reason %v: %q lacks %q", reason, got, want)
+		}
+	}
+}
