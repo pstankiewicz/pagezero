@@ -625,3 +625,29 @@ func TestToolbarStopRecordingButton(t *testing.T) {
 		t.Error("button stays after the recording")
 	}
 }
+
+// While a game test records, Run, Debug and Build are off with a reason, and
+// a start by any other way is refused.
+func TestRecordingBlocksRunDebugBuild(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	s.gt.rec = &gameRec{stop: make(chan struct{}), capture: make(chan struct{}, 1)}
+	defer func() { s.gt.rec = nil }()
+	for _, c := range []ide.Command{ide.CmdRun, ide.CmdDebug, ide.CmdBuild, ide.CmdRestartProgram} {
+		if on, why := s.cmdState(c); on || why != whyRecording {
+			t.Errorf("%s: on %v why %q", c, on, why)
+		}
+		if s.cmdDisabledReason(c) != s.tr.T("why_recording") {
+			t.Errorf("%s: reason %q", c, s.cmdDisabledReason(c))
+		}
+	}
+	for _, it := range s.toolbarItems() {
+		if (it.id == "run" || it.id == "debug" || it.id == "build") && (it.enabled || it.why == "") {
+			t.Errorf("button %s enabled %v why %q", it.id, it.enabled, it.why)
+		}
+	}
+	s.startJob(jobRun)
+	if s.status != s.tr.T("why_recording") {
+		t.Errorf("status %q", s.status)
+	}
+}
