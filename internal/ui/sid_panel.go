@@ -29,6 +29,7 @@ import (
 	"pagezero/internal/sid"
 	"pagezero/internal/sidplay"
 	"pagezero/internal/sidregs"
+	"pagezero/internal/ui/icons"
 )
 
 // The SID panel is a panel under the editor, like the memory map: the player,
@@ -585,6 +586,7 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 	zoomLbl := s.tr.T("sid_zoom")
 	rx -= (utf8.RuneCountInString(zoomLbl)+2)*u.cw + u.cw
 	p.button("zoom", rx, top, zoomLbl, u.zoom, func() { u.zoom = !u.zoom })
+	x = s.sidMiniPlayer(p, x+u.cw, top, rx)
 	if u.note != "" {
 		nx := x + u.cw
 		p.text(nx, top+1, max(rx-nx-u.cw, 0), u.note, tok().Error)
@@ -612,6 +614,44 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 		}
 	}()
 	return layout.Dimensions{Size: size}
+}
+
+// sidMiniPlayer draws play or pause, stop, the song and the time in the strip
+// of the panel, so playback is controlled and seen on every tab. It draws
+// nothing without a tune or when there is no room before limit; it returns
+// the right edge.
+func (s *state) sidMiniPlayer(p *sidPainter, x, y, limit int) int {
+	u := &s.sid
+	sess := u.sess
+	if sess == nil || sess.Tune() == nil {
+		return x
+	}
+	st := sess.State()
+	pos := sess.Position()
+	if st == sid.Stopped {
+		pos = 0
+	}
+	label := fmtDur(pos)
+	if length, _, known := sess.Length(); known {
+		label += " / " + fmtDur(length)
+	}
+	song := s.tr.TF("sid_song_n", map[string]any{"N": sess.Song(), "Of": sess.Tune().Songs})
+	w := 4*(u.rowH+p.gtx.Dp(6)+u.cw/2) + (utf8.RuneCountInString(song)+utf8.RuneCountInString(label)+3)*u.cw
+	if x+w > limit {
+		return x
+	}
+	playIc, playTip := icons.Play, s.tr.T("sid_play")
+	if st == sid.Playing {
+		playIc, playTip = icons.Pause, s.tr.T("sid_pause")
+	}
+	x = p.iconBtn("mini_play", x, y, playIc, playTip, ide.CmdSIDPlayPause, st == sid.Playing, s.sidPlayPause)
+	x = p.iconBtn("mini_stop", x, y, icons.Square, s.tr.T("sid_stop"), ide.CmdSIDStop, false, s.sidStop)
+	x = p.iconBtn("mini_prev", x, y, icons.SkipBack, s.tr.T("sid_prev_song"), "", false, func() { s.sidSong(-1) })
+	p.text(x, y, (utf8.RuneCountInString(song)+1)*u.cw, song, tok().Text)
+	x += (utf8.RuneCountInString(song) + 1) * u.cw
+	x = p.iconBtn("mini_next", x, y, icons.SkipForward, s.tr.T("sid_next_song"), "", false, func() { s.sidSong(1) })
+	p.text(x, y, utf8.RuneCountInString(label)*u.cw+u.cw, label, tok().Text)
+	return x + (utf8.RuneCountInString(label)+1)*u.cw
 }
 
 // ---- input ----

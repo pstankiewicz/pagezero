@@ -335,3 +335,70 @@ func TestGitPanelDeleteGreyForCurrentAndRemote(t *testing.T) {
 		t.Fatal("a remote branch is deletable")
 	}
 }
+
+func TestGitHistorySplitShowsFilesAndDiff(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	if err := os.WriteFile(filepath.Join(root, "main.asm"), []byte("nop\nrts\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "extra.asm"), []byte("brk\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli(t, prog, root, "add", "-A")
+	cli(t, prog, root, "commit", "-m", "second")
+	h.refresh()
+	gp := &s.gp
+	s.disp.Do(ide.CmdGitHistory)
+	h.gitReady(func() bool { return len(gp.commits) == 2 }, "the history")
+	h.frame()
+	h.gitReady(func() bool { return gp.hd.d != nil && h.gitIdle() }, "the commit files")
+	hd := &gp.hd
+	if len(hd.d.Files) != 2 || hd.sel != 1 || hd.hash != gp.commits[0].Hash {
+		t.Fatalf("detail files %d sel %d", len(hd.d.Files), hd.sel)
+	}
+	if j, _ := gp.w.Busy(); j != nil {
+		t.Error("the panel shows busy for the detail read")
+	}
+	h.frame() // draws the three columns
+	if hd.filesX <= 0 || hd.diffX <= hd.filesX {
+		t.Errorf("columns %d %d", hd.filesX, hd.diffX)
+	}
+	// Tab walks the entries; entry 0 is the message, a file shows its diff.
+	s.gitHistTab()
+	s.gitHistTab()
+	if hd.sel != 0 || len(hd.lines()) == 0 || !strings.Contains(hd.lines()[0], "commit") {
+		t.Fatalf("sel %d lines %q", hd.sel, hd.lines())
+	}
+	s.gitHistTab()
+	joined := strings.Join(hd.lines(), "\n")
+	if !strings.Contains(joined, "@@") {
+		t.Errorf("file diff %q", joined)
+	}
+	// Another commit loads its own files; the same one is read once.
+	gp.csel = 1
+	h.frame()
+	h.gitReady(func() bool { return hd.hash == gp.commits[1].Hash && hd.d != nil }, "the first commit files")
+	if len(hd.d.Files) != 2 || hd.d.Files[0].Status != 'A' {
+		t.Errorf("first commit files %+v", hd.d.Files)
+	}
+	// The file diff opens in a tab of its own.
+	tabs := s.totalTabs()
+	s.gitOpenHistFile()
+	if s.totalTabs() != tabs+1 || !strings.Contains(string(s.cur.doc.Buf.Bytes()), "@@") {
+		t.Error("the file diff did not open")
+	}
+	// The wheel scrolls the diff only over its column.
+	hd.sel, hd.dtop = 0, 0
+	long := make([]string, 50)
+	hd.d.Head = long
+	if !s.gitHistWheel(hd.diffX+5, 3) || hd.dtop != 3 {
+		t.Errorf("wheel over the diff: top %d", hd.dtop)
+	}
+	if s.gitHistWheel(2, 3) {
+		t.Error("wheel over the commits was taken")
+	}
+}

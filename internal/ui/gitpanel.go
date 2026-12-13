@@ -116,6 +116,7 @@ type gitPanel struct {
 	body         int // rows of the list at the last frame
 	msgSubmitReq bool
 	refreshes    int // refreshes taken in so far (tests wait on it)
+	hd           histDetail
 }
 
 // gitData is what a refresh job brings.
@@ -194,6 +195,7 @@ func (gp *gitPanel) reset(root string) {
 	gp.tsel, gp.ttop, gp.ssel, gp.stop = 0, 0, 0, 0
 	gp.mods, gp.msel, gp.mtop = nil, 0, 0
 	gp.histRef = ""
+	gp.hd = histDetail{}
 	gp.note, gp.errText = "", ""
 	gp.diverged = false
 }
@@ -1075,7 +1077,7 @@ func (s *state) gitBusy() (string, bool) {
 		return "", false
 	}
 	j, _ := s.gp.w.Busy()
-	if j == nil || j.Key == "status" {
+	if j == nil || j.Key == "status" || j.Key == "commitdetail" {
 		return "", false
 	}
 	return j.Name, j.Network

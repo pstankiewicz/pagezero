@@ -159,6 +159,14 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 		s.drawRight(gtx, size.X-pad, gtx.Dp(3), s.tr.T("disk_ro_tape"))
 	}
 
+	// A target of the project writes this image: edits are lost on Build.
+	if by := s.diskBuiltBy(t); by != "" {
+		band := image.Rect(0, headH, size.X, headH+rowH)
+		fill(gtx, band, tok().Hover)
+		s.drawText(gtx, image.Pt(pad, band.Min.Y+s.vcenter(gtx, shellTextSp, rowH)), s.tr.TF("disk_built_by", map[string]any{"Target": by}), shellTextSp, tok().Changed, size.X-2*pad)
+		headH += rowH
+	}
+
 	// Toolbar.
 	bar := image.Rect(0, headH, size.X, headH+barH)
 	fill(gtx, bar, tok().Raised)
