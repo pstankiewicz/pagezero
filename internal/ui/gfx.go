@@ -79,6 +79,10 @@ type gfxState struct {
 	ask  *askStrip
 	imp  *importDlg
 
+	// liveWanted is the choice of the Live button, kept for the session: new
+	// editors of code data switch it on when a session runs.
+	liveWanted bool
+
 	lastExport string // the file the last export wrote
 
 	focusReq bool
@@ -151,6 +155,8 @@ func (s *state) fonts() []gfxed.Font {
 func (s *state) wireGfx(t *gfxTab) {
 	ed := t.ed
 	ed.Push = s.pushMemory
+	ed.OnLive = func(on bool) { s.gfx.liveWanted = on }
+	ed.Session = s.ctl.SessionRunning
 	ed.ResolveAddr = func(text string) (int, error) {
 		a, err := ide.ParseAddr(s.ctl.DebugInfo(), text)
 		if err != nil {
@@ -167,6 +173,21 @@ func (s *state) wireGfx(t *gfxTab) {
 	}
 	if ed.Kind == gfxed.KindScreen {
 		ed.SetFonts(s.fonts())
+	}
+}
+
+// autoLive switches live editing on for a new editor when the user had it on
+// and an emulator session runs and the address of the data is known.
+func (s *state) autoLive(ed *gfxed.Editor) {
+	if !s.gfx.liveWanted || ed.Live || !s.ctl.SessionRunning() {
+		return
+	}
+	known := ed.LiveAddr >= 0
+	if !known && ed.LabelAddr != nil {
+		_, known = ed.LabelAddr()
+	}
+	if known {
+		ed.SetLive(true)
 	}
 }
 

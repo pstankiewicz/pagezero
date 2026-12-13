@@ -559,6 +559,9 @@ func actFLIOpt(e *Editor, a int) {
 func actLive(e *Editor, a int) {
 	if a == 0 {
 		e.SetLive(!e.Live)
+		if e.OnLive != nil {
+			e.OnLive(e.Live)
+		}
 		return
 	}
 	e.SetLiveColours(!e.tiles.liveColours)
