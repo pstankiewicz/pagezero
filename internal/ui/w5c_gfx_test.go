@@ -32,3 +32,28 @@ func TestD018HelperOfACharsetEditor(t *testing.T) {
 		t.Fatalf("two banks accepted: %q", h.s.status)
 	}
 }
+
+func TestHexAnswerCanBeChangedFromTheHexTab(t *testing.T) {
+	root := writeProject(t, map[string]string{"a.asm": "nop\n", "data.bin": strings.Repeat("\x00", 2048)})
+	h := newHarness(t, filepath.Join(root, "a.asm"), nil)
+	h.waitFor("file", func() bool { return h.s.doc.Path != "" && h.s.ws.Project != nil })
+	path := filepath.Join(root, "data.bin")
+	h.s.openGfxFile(path)
+	answer(t, h, "hex")
+	bt := h.s.fgroup().cur().bt
+	if bt == nil || !h.s.binHexAnswered(bt) {
+		t.Fatal("no hex tab with a remembered answer")
+	}
+	h.s.openGfxFile(path)
+	if h.s.gfx.ask != nil && len(h.s.gfx.ask.buttons) > 0 && h.s.fgroup().cur().bt == nil {
+		t.Fatal("asked again although the answer is remembered")
+	}
+	h.s.binChangeType(bt)
+	if h.s.gfxKinds[h.s.gfxKindKey(path)] != "" {
+		t.Fatal("answer kept")
+	}
+	answer(t, h, "charset")
+	if h.s.curGfx() == nil || h.s.binHexAnswered(bt) {
+		t.Fatalf("not a charset editor; status %q", h.s.status)
+	}
+}

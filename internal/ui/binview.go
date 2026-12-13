@@ -22,6 +22,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/m6502"
 	"pagezero/internal/tools"
+	"pagezero/internal/ui/kit"
 	"pagezero/internal/ui/gfxed"
 )
 
@@ -48,6 +49,7 @@ type binTab struct {
 
 	tag   hit
 	body  hit
+	chg   hit // the Change type button
 	note  string
 	lastY int
 }
@@ -173,6 +175,19 @@ func (t *binTab) gotoValue(v int) bool {
 	t.cur, t.anchor = i, i
 	t.reveal()
 	return true
+}
+
+// binHexAnswered reports that the tab shows a graphics file the user once
+// answered "hex" for.
+func (s *state) binHexAnswered(t *binTab) bool {
+	return s.gfxKinds[s.gfxKindKey(t.doc.Path)] == gfxHexChoice && gfxed.IsGraphicsFile(t.doc.Path)
+}
+
+// binChangeType forgets the "hex" answer and asks what the file is again.
+func (s *state) binChangeType(t *binTab) {
+	delete(s.gfxKinds, s.gfxKindKey(t.doc.Path))
+	s.touch()
+	s.openGfxFileAsk(t.doc.Path, true)
 }
 
 func (s *state) binAskGoto(t *binTab) {
@@ -337,7 +352,19 @@ func (s *state) layoutBinTab(gtx layout.Context, t *binTab, focused bool) layout
 	// Header.
 	fill(gtx, image.Rect(0, 0, size.X, rowH), tok().Chrome)
 	hdr := s.tr.TF("hex_header", map[string]any{"Name": filepath.Base(t.doc.Path), "Size": t.doc.Total})
-	s.drawText(gtx, image.Pt(gtx.Dp(8), 0), hdr+"   "+strings.Join(s.binStatus(t), "  |  "), sp, tok().TextSecondary, size.X)
+	hdrW := size.X
+	if s.binHexAnswered(t) {
+		// The file was answered "hex" once and opens as bytes from now on:
+		// the way back is here.
+		b := btnSpec{label: s.tr.T("hex_change_type"), size: kit.Small, textSp: findBtnSp, tip: s.tr.T("hex_change_type_tip")}
+		w := s.btnW(gtx, b)
+		r := image.Rect(size.X-w-gtx.Dp(6), 0, size.X-gtx.Dp(6), rowH)
+		if s.btn(gtx, s.btnFor(&t.chg), r, b) {
+			s.binChangeType(t)
+		}
+		hdrW = r.Min.X
+	}
+	s.drawText(gtx, image.Pt(gtx.Dp(8), 0), hdr+"   "+strings.Join(s.binStatus(t), "  |  "), sp, tok().TextSecondary, hdrW)
 
 	lines := t.lineCount()
 	for r := 0; r < t.rows && t.top+r < lines; r++ {
