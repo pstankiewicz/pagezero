@@ -466,3 +466,25 @@ func TestDangerButtonContrast(t *testing.T) {
 		}
 	}
 }
+
+// The first time the Vim mode is turned on a toast says which keys moved; the
+// second time it is quiet.
+func TestVimFirstUseNotice(t *testing.T) {
+	h := findHarness(t, nil)
+	h.s.setVim(true, false) // from the settings file: no notice
+	if h.s.toastByKey("vim-notice") != nil {
+		t.Fatal("notice for a loaded setting")
+	}
+	h.s.setVim(false, false)
+	h.s.setVim(true, true)
+	n := h.s.toastByKey("vim-notice")
+	if n == nil || len(n.acts) != 1 || !h.s.sess.VimNoticeShown {
+		t.Fatalf("toast %v shown %v", n, h.s.sess.VimNoticeShown)
+	}
+	h.s.dropToastKey("vim-notice")
+	h.s.setVim(false, true)
+	h.s.setVim(true, true)
+	if h.s.toastByKey("vim-notice") != nil {
+		t.Fatal("the notice came twice")
+	}
+}

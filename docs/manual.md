@@ -2654,6 +2654,11 @@ is off by default. Turn it on or off in one of these ways:
 - `vim = true` in the `[editor]` section of `settings.toml`.
 - `:set vim` and `:set novim` on Vim's command line.
 
+The first time you turn the mode on from the menu or the palette, a notice
+says which keys moved (on Windows and Linux Vim takes Ctrl+letter, so the
+IDE's commands use Ctrl+Shift+letter or Alt+letter) and offers "Show
+shortcuts". It comes once.
+
 The menu, the palette and `:set` write the choice to `settings.toml`. When
 the mode is off, nothing of it is loaded.
 

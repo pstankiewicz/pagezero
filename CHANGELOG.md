@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The first time the Vim mode is turned on, a notice says which IDE keys moved
+  and offers "Show shortcuts".
 - The find options `Aa`, `W`, `.*` and Keep case are remembered in
   `session.json`, with a history of the last 20 search texts: Up and Down in the
   find field walk through it.
