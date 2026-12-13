@@ -190,6 +190,30 @@ func (s *state) paletteFileFallback() {
 	}
 }
 
+// paletteRunSide is Mod+Enter: in the file list it opens the file in a new
+// group beside the focused one; elsewhere it is the same as Enter.
+func (s *state) paletteRunSide(i int) {
+	p := &s.pal
+	if p.mode != palFiles || i < 0 || i >= len(p.items) || !p.items[i].enabled {
+		s.paletteRun(i)
+		return
+	}
+	root := ""
+	if p.idx != nil {
+		root = p.idx.Root
+	}
+	it := p.items[i]
+	p.open = false
+	line := p.line
+	s.palRemember("f:" + it.title)
+	if !s.openPath(filepath.Join(root, filepath.FromSlash(it.title))) {
+		return
+	}
+	if s.splitFocused(true) && line > 0 {
+		s.gotoLine(line)
+	}
+}
+
 func (s *state) paletteRun(i int) {
 	p := &s.pal
 	if i < 0 || i >= len(p.items) {
@@ -272,6 +296,9 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	// The palette key closes it.
 	fs = append(fs, key.Filter{Focus: &p.ed, Name: "P", Required: key.ModShortcut, Optional: key.ModShift})
 	fs = append(fs, key.Filter{Focus: &p.ed, Name: "T", Required: key.ModShortcut})
+	// Mod+Enter opens the chosen file to the side.
+	fs = append(fs, key.Filter{Focus: &p.ed, Name: key.NameReturn, Required: key.ModShortcut},
+		key.Filter{Focus: &p.ed, Name: key.NameEnter, Required: key.ModShortcut})
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -296,6 +323,9 @@ func (s *state) layoutPalette(gtx layout.Context) {
 			return
 		case "T":
 			s.openPalette(palSymbols)
+			return
+		case key.NameReturn, key.NameEnter:
+			s.paletteRunSide(p.sel)
 			return
 		case key.NameUpArrow:
 			p.sel = max(p.sel-1, 0)
