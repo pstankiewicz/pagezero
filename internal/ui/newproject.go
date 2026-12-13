@@ -62,8 +62,8 @@ type newProject struct {
 	stage    int
 	nav      hit
 	focusNav bool // take the keyboard for nav; repeated until it holds
-	expOpen bool
-	expRows []*hit
+	expOpen  bool
+	expRows  []*hit
 	// last remembers the parent folder between uses of the dialog.
 	last string
 }
@@ -530,7 +530,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 	// The key tag for the controls after the name needs an area to take the
 	// focus; one pixel at the corner is enough.
-	_ = area(gtx, &np.nav, image.Rectangle{Min: box.Min, Max: box.Min.Add(image.Pt(1, 1))}, pointer.Press, pointer.CursorDefault)
+	_ = areaS(gtx, &np.nav, image.Rectangle{Min: box.Min, Max: box.Min.Add(image.Pt(1, 1))}, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("newproj_title")))
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad

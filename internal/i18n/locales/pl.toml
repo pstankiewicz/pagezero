@@ -2811,7 +2811,7 @@ git_err_hostkey = "ssh nie zna jeszcze tego hosta (albo jego klucz się zmienił
 # The Vim mode (internal/ui/vim.go, internal/ui/vimmsg.go). Vim's own words
 # ("-- INSERT --", "E486") are kept where Vim users look for them.
 cmd_edit_vim = "Tryb Vim"
-vim_notice = "Tryb Vim: skróty Ctrl+litera należą teraz do Vima. Skróty IDE przechodzą na Ctrl+Shift+litera (lub Alt+litera), menu je pokazują."
+vim_notice = "Tryb Vim: Vim przejmuje teraz klawisze Ctrl z literą. Skróty IDE przechodzą na Ctrl z Shift (lub Alt) i literę; menu je pokazują."
 vim_notice_mac = "Tryb Vim: skróty Cmd w IDE działają dalej; Esc wychodzi z trybu wstawiania."
 vim_notice_keys = "Pokaż skróty"
 vim_on = "Tryb Vim włączony"
