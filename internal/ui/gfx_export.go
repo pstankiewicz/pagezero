@@ -6,6 +6,7 @@ import (
 
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/source"
+	"pagezero/internal/music"
 	"pagezero/internal/ui/gfxed"
 )
 
@@ -20,23 +21,21 @@ func (s *state) askExportPRG() {
 		return
 	}
 	s.ask(s.tr.T("gfx_prg_prompt"), s.gfxStrip(t, "build", ".prg"), nil, func(text string) {
-		abs, err := s.resolveOutPath(text)
-		if err == nil {
-			err = v.ExportPRG(abs)
-		}
-		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
-			return
-		}
-		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
-		if note := v.PRGNote(); note != "" {
-			s.status += " " + note
-		}
-		var acts []toastAct
-		if a, ok := s.gfxRunAction(abs); ok {
-			acts = append(acts, a)
-		}
-		s.gfxWritten(abs, false, acts...)
+		s.withOutPath(text, "", func(abs string) {
+			if err := v.ExportPRG(abs); err != nil {
+				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+				return
+			}
+			s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+			if note := v.PRGNote(); note != "" {
+				s.status += " " + note
+			}
+			var acts []toastAct
+			if a, ok := s.gfxRunAction(abs); ok {
+				acts = append(acts, a)
+			}
+			s.gfxWritten(abs, false, acts...)
+		})
 	})
 }
 
@@ -51,16 +50,14 @@ func (s *state) askExportC() {
 		return
 	}
 	s.ask(s.tr.T("gfx_c_prompt"), s.gfxStrip(t, "build", ".c"), nil, func(text string) {
-		abs, err := s.resolveOutPath(text)
-		if err == nil {
-			err = v.ExportC(abs)
-		}
-		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
-			return
-		}
-		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
-		s.gfxWritten(abs, true)
+		s.withOutPath(text, "", func(abs string) {
+			if err := v.ExportC(abs); err != nil {
+				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+				return
+			}
+			s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+			s.gfxWritten(abs, true)
+		})
 	})
 }
 
@@ -111,16 +108,14 @@ func (s *state) askExportAsm() {
 	}
 	d := s.gfxAsmDialect()
 	s.ask(s.tr.T("gfx_asm_prompt"), s.gfxStrip(t, "assets", ".inc"), nil, func(text string) {
-		abs, err := s.resolveOutPath(text)
-		if err == nil {
-			err = v.ExportAsm(abs, d)
-		}
-		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
-			return
-		}
-		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
-		s.notifyWrittenWith(abs, true, nil)
+		s.withOutPath(text, "", func(abs string) {
+			if err := v.ExportAsm(abs, d); err != nil {
+				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+				return
+			}
+			s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+			s.notifyWrittenWith(abs, true, s.includeLineActions(abs, d))
+		})
 	})
 }
 
@@ -152,16 +147,25 @@ func (s *state) askExportBins() {
 	}
 	s.ask(s.tr.T("gfx_bins_prompt"), s.gfxStrip(t, "build", ""), nil, func(text string) {
 		abs, err := s.resolveOutPath(text)
-		var files []string
-		if err == nil {
-			files, err = v.ExportTileBins(abs)
-		}
 		if err != nil {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
 			return
 		}
-		s.status = s.tr.TF("gfx_bins_exported", map[string]any{"Count": len(files), "Name": filepath.Base(files[0])})
-		s.gfxWritten(files[0], false)
+		// The first file stands for the set: all are named from the base.
+		first := strings.TrimSuffix(abs, filepath.Ext(abs)) + "_chars.bin"
+		s.confirmReplace(first, "", func(chosen string) {
+			base := abs
+			if chosen != first {
+				base = strings.TrimSuffix(chosen, "_chars.bin")
+			}
+			files, err := v.ExportTileBins(base)
+			if err != nil {
+				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+				return
+			}
+			s.status = s.tr.TF("gfx_bins_exported", map[string]any{"Count": len(files), "Name": filepath.Base(files[0])})
+			s.gfxWritten(files[0], false)
+		})
 	})
 }
 
@@ -306,4 +310,49 @@ func (s *state) askConvertFLI() {
 		}})
 	}
 	s.ask(s.tr.T("gfx_convert_ask"), "", btns, nil)
+}
+
+// includeLine is the line that includes the assembly file rel in the
+// dialect d, or "" when the dialect has no such line (or rel is not safe in
+// a string).
+func includeLine(d source.Dialect, rel string) string {
+	if !music.SafeRel(rel) {
+		return ""
+	}
+	switch d {
+	case source.ACME:
+		return "!source \"" + rel + "\"\n"
+	case source.Tass64, source.CA65:
+		return ".include \"" + rel + "\"\n"
+	case source.KickAss:
+		return "#import \"" + rel + "\"\n"
+	case source.DASM:
+		return "\tinclude \"" + rel + "\"\n"
+	}
+	return ""
+}
+
+// includeLineActions is the toast action that puts the include line of an
+// exported .inc file at the caret of the shown source; none when the file is
+// outside the project, no source is shown or the dialect has no such line.
+func (s *state) includeLineActions(abs string, d source.Dialect) []toastAct {
+	p := s.ws.Project
+	if p == nil || s.cur == nil || s.cur.doc.Path == "" {
+		return nil
+	}
+	rel, inside := p.Rel(abs)
+	if !inside {
+		return nil
+	}
+	line := includeLine(d, music.RelPath(s.relPath(s.cur), filepath.ToSlash(rel)))
+	if line == "" {
+		return nil
+	}
+	return []toastAct{{label: s.tr.T("gfx_act_include"), act: func() {
+		if s.insertAtCaret(line) {
+			s.show(s.cur)
+			s.focus = true
+			s.status = s.tr.TF("gfx_bin_inserted", map[string]any{"Line": strings.TrimSpace(line)})
+		}
+	}}}
 }

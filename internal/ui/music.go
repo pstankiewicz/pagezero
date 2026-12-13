@@ -304,6 +304,11 @@ func (s *state) musicAddPath(from string) string {
 		m.note = s.musicErr(err)
 		return ""
 	}
+	// Before a copy is made: a refusal must leave nothing behind.
+	if msg := s.tomlEditBlocked(); msg != "" {
+		m.note = msg
+		return ""
+	}
 	rel, inside := p.Rel(abs)
 	if !inside {
 		rel, err = copyTune(p, abs, data)
@@ -324,6 +329,7 @@ func (s *state) musicAddPath(from string) string {
 		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
 		return ""
 	}
+	s.tomlEdited()
 	s.reloadProject()
 	for i, t := range m.tunes {
 		if t.m.File == rel {
@@ -761,10 +767,15 @@ func (s *state) musicJobDone(job *musicJob, r musicResult) {
 		old, rel := r.old, r.rel
 		s.showModal(s.tr.T("music_reloc_title"), s.tr.TF("music_reloc_ask", map[string]any{"File": rel, "Addr": fmt.Sprintf("%04X", r.info.Load)}),
 			modalBtn{label: s.tr.T("music_reloc_use"), act: func() {
+				if msg := s.tomlEditBlocked(); msg != "" {
+					s.mus.note = msg
+					return
+				}
 				if err := project.SetMusicFile(s.ws.Project.Root, old, rel); err != nil {
 					s.mus.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
 					return
 				}
+				s.tomlEdited()
 				s.reloadProject()
 			}, def: true},
 			modalBtn{label: s.tr.T("music_reloc_keep"), cancel: true})

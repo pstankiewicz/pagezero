@@ -422,16 +422,17 @@ func (s *state) askSaveGfxAs(t *gfxTab, then func()) { s.askSaveGfxAsWith(t, the
 // askSaveGfxAsWith is askSaveGfxAs with toast actions that come before the
 // usual ones once the file is written (more may be made for the new file).
 func (s *state) askSaveGfxAsWith(t *gfxTab, then func(), more func(t *gfxTab, abs string) []toastAct) {
-	{
-		s.ask(s.tr.T("gfx_save_as_prompt"), s.gfxStrip(t, "assets", gfxSaveExtOf(t.ed)), nil, func(text string) {
-			abs, err := s.resolveOutPath(text)
-			if err == nil && !gfxed.IsGraphicsFile(abs) {
-				err = errors.New(s.tr.TF("gfx_unknown_type", map[string]any{"Name": filepath.Base(abs)}))
-			}
-			if err == nil {
-				err = t.ed.SavePath(abs)
-			}
-			if err != nil {
+	s.ask(s.tr.T("gfx_save_as_prompt"), s.gfxStrip(t, "assets", gfxSaveExtOf(t.ed)), nil, func(text string) {
+		abs, err := s.resolveOutPath(text)
+		if err == nil && !gfxed.IsGraphicsFile(abs) {
+			err = errors.New(s.tr.TF("gfx_unknown_type", map[string]any{"Name": filepath.Base(abs)}))
+		}
+		if err != nil {
+			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+			return
+		}
+		s.confirmReplace(abs, t.ed.File.Path, func(abs string) {
+			if err := t.ed.SavePath(abs); err != nil {
 				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
 				return
 			}
@@ -445,7 +446,7 @@ func (s *state) askSaveGfxAsWith(t *gfxTab, then func(), more func(t *gfxTab, ab
 				then()
 			}
 		})
-	}
+	})
 }
 
 func (s *state) askExportPNG() {
@@ -454,16 +455,14 @@ func (s *state) askExportPNG() {
 		return
 	}
 	s.ask(s.tr.T("gfx_export_prompt"), s.gfxStrip(t, "build", ".png"), nil, func(text string) {
-		abs, err := s.resolveOutPath(text)
-		if err == nil {
-			err = v.ExportPNG(abs)
-		}
-		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
-			return
-		}
-		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
-		s.notifyWritten(abs, false)
+		s.withOutPath(text, "", func(abs string) {
+			if err := v.ExportPNG(abs); err != nil {
+				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+				return
+			}
+			s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+			s.notifyWritten(abs, false)
+		})
 	})
 }
 

@@ -156,26 +156,41 @@ func (s *state) computeSpritePointers(td *toolDlg) {
 
 // insertSpritePointers puts the code at the caret and, when a file is named,
 // writes the table there too (the file type picks the form, as it always did).
+// The code goes in first: when the caret refuses it, no file is written. A
+// file that exists is never replaced; the table goes to a free numbered name
+// (name-2) instead and the status names it.
 func (s *state) insertSpritePointers(txt string) bool {
 	td := s.td
-	if name := td.fields[5].value(); name != "" {
-		addr, err := s.spriteAddr(td.fields[0])
-		if err == nil {
-			var abs string
-			if abs, err = s.resolveOutPath(name); err == nil {
-				err = td.ed.ExportPointers(addr, abs)
+	name := td.fields[5].value()
+	if name == "" {
+		return s.insertAtCaret(txt)
+	}
+	addr, err := s.spriteAddr(td.fields[0])
+	var abs string
+	if err == nil {
+		abs, err = s.resolveOutPath(name)
+	}
+	if err == nil {
+		if _, serr := os.Lstat(abs); serr == nil {
+			if abs = freeName(abs); abs == "" {
+				err = errors.New(s.tr.T("mux_file_exists"))
 			}
-			if err == nil {
-				s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
-				s.gfxWritten(abs, false)
-			}
-		}
-		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": name, "Err": err})
-			return false
 		}
 	}
-	return s.insertAtCaret(txt)
+	if err != nil {
+		s.status = s.tr.TF("error_save", map[string]any{"Name": name, "Err": err})
+		return false
+	}
+	if !s.insertAtCaret(txt) {
+		return false
+	}
+	if err := td.ed.ExportPointers(addr, abs); err != nil {
+		s.status = s.tr.TF("error_save", map[string]any{"Name": name, "Err": err})
+		return true
+	}
+	s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+	s.gfxWritten(abs, false)
+	return true
 }
 
 func (s *state) computeAnimTable(td *toolDlg) {
@@ -253,12 +268,10 @@ func (s *state) insertMux(txt string) bool {
 	}
 	abs, err := s.resolveOutPath(name)
 	if err == nil {
-		if _, serr := os.Stat(abs); serr == nil {
+		// Exclusive create: no stat-then-write race, never replaces a file.
+		if err = writeExcl(abs, []byte(txt)); errors.Is(err, os.ErrExist) {
 			err = errors.New(s.tr.T("mux_file_exists"))
 		}
-	}
-	if err == nil {
-		err = os.WriteFile(abs, []byte(txt), 0o644)
 	}
 	if err != nil {
 		s.status = s.tr.TF("error_save", map[string]any{"Name": name, "Err": err})
