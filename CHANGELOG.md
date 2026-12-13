@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Folding in assembly files by structure: a global label folds its whole
+  routine up to the next global label (local labels stay inside), besides the
+  existing `.proc`, `.scope`, `.block`, macro, `!zone` and brace blocks.
 - Explorer: drag files and folders onto a folder to move them (inside the
   project only, never over an existing name), with `Move back` in the toast.
 - The help panel (F1) remembers in the session whether it was open. On a Mac

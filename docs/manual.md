@@ -2483,6 +2483,10 @@ The one exception is the menu bar on a Mac, which is the system's.
   one; with more than one the status bar says "3 carets" and a click on it
   goes back to one), column selection, code folding (Mod+Shift+[ and ], Mod+K Mod+0 and
   Mod+K Mod+J for all), a minimap (`View > Show Minimap`), auto-indent.
+  In assembly files a fold is a routine (a global label at the start of a line,
+  up to the line before the next one, so its local labels stay inside), a
+  `.proc`, `.scope`, `.block`, macro, `!zone` or `.if` block, a `{ }` block, or
+  a run of deeper-indented lines. A label with nothing after it does not fold.
 - **Word wrap** (`View > Word Wrap`, Alt+Z; Cmd+Alt+Z on a Mac): long lines
   are shown on as many rows as they need instead of scrolling sideways. A
   line breaks after a space or a tab; a word wider than the view breaks

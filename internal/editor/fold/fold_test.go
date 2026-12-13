@@ -30,6 +30,9 @@ func TestRegions(t *testing.T) {
 		{"no region", "text", "a\nb\nc", nil},
 		{"basic has none", "basic", "10 print 1\n   20 goto 10", nil},
 		{"asm labels", "asm", "start:\n  lda #0\n  rts\nnext:\n  nop\n", []Region{{0, 2}, {3, 4}}},
+		{"asm label routine spans its local labels", "asm", "main:\n  ldx #3\n.loop\n  dex\n  bne .loop\n  rts\nnext:\n  nop\n", []Region{{0, 5}, {2, 5}, {6, 7}}},
+		{"asm labels without a body fold nothing", "asm", "a:\nb:\n", nil},
+		{"asm label in a proc ends at the closer", "asm", ".proc p\nx:\n  nop\n.endproc\n", []Region{{0, 2}, {1, 2}}},
 		{"asm comment lines do not break", "asm", "loop:\n  lda #0\n; note\n  rts", []Region{{0, 3}}},
 		{"acme zones", "asm", "!zone a\nx lda #0\n  rts\n\n!zone b\ny nop\n  rts", []Region{{0, 2}, {1, 2}, {4, 6}, {5, 6}}},
 		{"proc", "asm", ".proc main\nlda #0\nrts\n.endproc\nnop", []Region{{0, 2}}},
@@ -82,7 +85,7 @@ func TestRegions(t *testing.T) {
 func TestFoldable(t *testing.T) {
 	s := src("main:\n  lda #0\n\n; c\n  rts\nend:\nnop\n.proc x")
 	rules := RulesFor("asm")
-	want := []bool{true, false, false, false, false, false, false, true}
+	want := []bool{true, false, false, false, false, true, false, true}
 	for i, w := range want {
 		if got := Foldable(s, rules, i); got != w {
 			t.Errorf("Foldable(%d) = %v, want %v", i, got, w)
