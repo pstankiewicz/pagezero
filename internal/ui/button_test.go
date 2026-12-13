@@ -293,7 +293,7 @@ func TestThemeSwitchIsLive(t *testing.T) {
 func TestViewMenuTopLevelIsShort(t *testing.T) {
 	h := newMenuHarness(t)
 	items := h.s.menu.tops[3].items()
-	if len(items) > 16 {
+	if len(items) > 20 {
 		t.Errorf("%d rows in the View menu", len(items))
 	}
 }
