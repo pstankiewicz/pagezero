@@ -3302,7 +3302,10 @@ a line map) over VICE's binary monitor.
 stops at your breakpoints; F5 continues a stopped program. Ctrl+F5 runs without
 the debugger. Shift+F5 stops. On a Mac: Cmd+Shift+R (or F5) debugs, Cmd+R runs,
 Cmd+Alt+. (or Shift+F5) stops. F6 pauses a running program. A debugged
-cartridge is started by a reset once the breakpoints are set.
+cartridge is started by a reset once the breakpoints are set. A BASIC session
+opens on the Variables panel and hides the registers column (the PC is in the
+ROM interpreter); the strip at the dock's edge brings the column back, and the
+Registers panel stays in the CPU group.
 
 **Apply Changes to Running Program.** `Build > Apply Changes to Running
 Program` (Alt+F5, also in the palette) saves the open files, builds
@@ -3629,8 +3632,11 @@ reports. `Go to address` (the panel's action) shows the disassembly from any add
 wheel moves it.
 
 **Heat map.** The Heat map tab draws the 64 KB as 256 by 256 pixels (row = high
-byte), brighter for more. `Show` cycles through layers, and each is labelled
-with what it is:
+byte), brighter for more. A segmented control above the picture picks the
+layer (All, Writes, Reads, Executes, Exact exec, Changes, Exact writes), and
+the line under it names it in full. The tab has no registers column (the map
+needs the width), and the `Help` button opens the explanation of how the
+counts are made. The layers:
 
 - *sampled accesses* (all, writes, reads, executes: writes red, reads green,
   executes blue). VICE has no access counters, so these come from the CPU
@@ -3752,8 +3758,17 @@ A fast loader or a disk copier runs part of its code inside the 1541: the C64
 sends it to the drive's RAM with `M-W` and starts it with `M-E`. PageZero can
 debug that code at source level.
 
-**Mark the drive code.** Put the drive part in files of its own, assemble it
-at the drive's address and name the files in `pagezero.toml`:
+**Mark the drive code.** Put the drive part in files of its own and assemble
+it at the drive's address. Open the file and use `Debug > Drive 8 (1541) > Mark
+File as Drive Code (1541)` (the same row is in the context menu of the file's
+tab; it reads `Unmark...` for a marked file). PageZero writes the name into
+`pagezero.toml` with a minimal edit (comments and line ends stay) and reloads
+the project; a list it cannot edit safely (spread over several lines) is
+left alone and the status bar says to edit it by hand. The mark counts from
+the next debug session. `Debug > Drive 8 (1541) > Switch Debug Target` (and
+the Computer / Drive 8 buttons of the debug bar) pick the CPU the debugger
+shows. The program itself uploads and starts the drive code (`M-W`, `M-E`).
+By hand, the same is:
 
 ```toml
 [debug]
@@ -3820,8 +3835,11 @@ to one line.
 The dock tab **VIC lines** shows what the VIC-II is told on every raster line
 of one frame, and which code told it. It works in a VICE C64 or C128 session
 only; on the VIC-20, Plus/4, X16 and MEGA65 the tab is absent and the command
-says so. `Debug > Capture VIC-II Frame` (`debug.captureVICFrame`, also in the
-command palette) runs the program for one frame with a watchpoint on every
+says so. `Capture frame` (`debug.captureFrame`; the button of this tab and of Raster
+timeline, `Debug > Frame Capture`, the command palette) records the raster
+timeline and then this table in one go, on a machine without a VIC-II only the
+timeline; the status bar says it is capturing. `Debug > Frame Capture >
+Capture VIC-II Frame` (`debug.captureVICFrame`) alone runs the program for one frame with a watchpoint on every
 store to $D000-$D3FF: each write stops the program for a moment, so the frame
 is exact but not real time. Your own breakpoints are off meanwhile and the
 program runs on afterwards. The capture stops at 2000 writes or 20 seconds
@@ -3865,7 +3883,8 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
   table's header shows what the editor's heat colours mean. `Copy Profile as CSV` copies the table. On a VICE
   without `prof` the profile is sampled from the CPU history and says
   "Sampled". Cycles that the VIC steals are not in the counts.
-- **Raster timeline:** `Capture Raster Timeline` stops the program briefly
+- **Raster timeline:** `Capture frame` (it also records the VIC lines, see
+  [section 11.x](#11x-vic-lines)); `Capture Raster Timeline` alone stops the program briefly
   several times (`profiler.timeline_captures`, default 4) and draws, for one
   frame, which routine occupies which raster lines (312 PAL, 263 NTSC), cycle
   exact (needs VICE 3.10). Hover shows the routine and its lines; a click opens
