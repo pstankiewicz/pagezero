@@ -25,6 +25,7 @@ func newDockRig(t *testing.T, size image.Point) *debugRig {
 	h := newHarness(t, filepath.Join(root, "a.bas"), deps)
 	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.ws.Project != nil })
 	h.size = size
+	h.s.plainBasicDock = true
 	r := &debugRig{harness: h, fake: fake}
 	r.startDebugging()
 	r.fake.StopAt(0x0812, debugger.ReasonBreakpoint, "a.bas", 6)

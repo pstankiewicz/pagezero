@@ -40,3 +40,26 @@ func TestHeatMapLayerSegmentsAndNoRegistersColumn(t *testing.T) {
 		t.Fatal("a label per layer")
 	}
 }
+
+// A BASIC session opens on the Variables panel and shows no registers
+// column (its PC is in the ROM interpreter); the Registers panel stays.
+func TestBasicSessionOpensOnVariablesWithoutRegistersColumn(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.plainBasicDock = false
+	r.startDebugging()
+	r.stopAt(1)
+	if !r.s.dbgStatus.Basic {
+		t.Fatal("not a BASIC session")
+	}
+	if r.s.dbg.tab != tabVars {
+		t.Fatalf("tab %v, want the Variables panel", r.s.dbg.tab)
+	}
+	r.s.dbg.tab = tabStack
+	if !r.s.regsFit(10000*r.s.dbg.cw) || !r.s.regsHidden() {
+		t.Fatal("the registers column is not hidden for BASIC")
+	}
+	r.s.toggleRegsColumn() // the strip brings it back for the session
+	if r.s.regsHidden() {
+		t.Fatal("the column did not come back")
+	}
+}

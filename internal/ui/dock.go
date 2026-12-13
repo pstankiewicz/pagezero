@@ -564,7 +564,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	strip := 0 // the strip that brings a collapsed column back
 	if regW <= 0 {
 		regW = -gtx.Dp(6)
-		if s.dockRegsHide && s.regsFit(dims.X) {
+		if s.regsHidden() && s.regsFit(dims.X) {
 			strip = gtx.Dp(regsStripDp)
 		}
 	}

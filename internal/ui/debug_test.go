@@ -37,6 +37,7 @@ func newDebugRig(t *testing.T) *debugRig {
 	deps.Attach = func(context.Context, ide.Session, debugger.Options) (ide.DebugSession, error) { return fake, nil }
 	h := newHarness(t, filepath.Join(root, "a.bas"), deps)
 	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.ws.Project != nil })
+	h.s.plainBasicDock = true
 	return &debugRig{harness: h, fake: fake}
 }
 
