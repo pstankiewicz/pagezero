@@ -12,6 +12,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Rename Symbol renames local labels (`.x`, `@x`, `_x`) within their routine
+  and labels inside `.proc`, `.scope`, `.block`, macros and braces within that
+  block. Rewritten closed files are put back by the same one-step undo as
+  Replace in Files. On a Mac Rename Symbol is Cmd+Alt+R (Cmd+Alt+V in the
+  JetBrains keymap), no Fn needed.
 - Replace in Files: `Replace` and `Skip` buttons on the selected match of the
   results list (`Mod+Enter` replaces it), `Replace file` on a file row, and an
   undo for the files rewritten on disk: `Undo` in the toast and the bar, and the

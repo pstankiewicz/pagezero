@@ -2575,12 +2575,18 @@ The one exception is the menu bar on a Mac, which is the system's.
     uses (file, line, and the line with the name marked; the first 200, then
     "and K more"). Files open in the editor change
     as one undo step each and stay unsaved; the other files are written to disk
-    (they cannot be undone, so use Git). A file that changed since the search is
-    skipped and counted in the message. Names whose scope the index cannot tell
-    are refused with a reason, and you can use Replace in Files for them: local
-    labels (`.local`, `@local`, `_local`, dotted names), labels defined inside
-    braces, `.proc`, `.scope`, `.block` or a macro, a name defined more than once,
-    a name used in dotted form (`name.field`), and C variables. Other languages
+    (`Undo Last Replace or Rename in Files`, in the Edit menu, the palette and
+    the toast, puts them and the buffers back in one step; a file edited since
+    is left as it is). A file that changed since the search is
+    skipped and counted in the message. Local labels (`.local`, `@local`, `_local`) are renamed
+    in their routine only: the lines from the global label above to the next
+    global label. Labels defined inside braces, `.proc`, `.scope`, `.block` or
+    a macro are renamed inside that block of the file; a use as `scope.name`
+    refuses the rename. Still refused, with a reason (use Replace in Files):
+    a name defined more than once, a name used in dotted form (`name.field`),
+    and C variables. On a Mac Rename Symbol is also Cmd+Alt+R (Cmd+Alt+V in the
+    JetBrains keymap, where Cmd+Alt+R is Resume Program), so no Fn is needed.
+    Other languages
     are not supported.
   - **Go to Address** (Ctrl+Shift+Y; Cmd+Alt+G on a Mac; Ctrl+Shift+G in the JetBrains keymap,
     since the VS Code keymap has the Git panel there) asks for an address in
