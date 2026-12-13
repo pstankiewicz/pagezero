@@ -68,6 +68,10 @@ type statusUI struct {
 	branch, branchDir string
 	branchDirty       bool
 	gitSt             *gitrepo.Status
+	// autoApply is [run] hot_reload_on_save, read once (autoApplyRead) and
+	// again when a session starts.
+	autoApply, autoApplyRead bool
+	sessSeen                 bool
 }
 
 func (u *statusUI) stateFor(id string) *btnState {
@@ -85,6 +89,10 @@ func (u *statusUI) stateFor(id string) *btnState {
 // statusPoll takes in a new controller status.
 func (s *state) statusPoll(st ide.Status) {
 	s.sbar.ctlMsg = s.status
+	if run := s.ctl.SessionRunning(); run != s.sbar.sessSeen {
+		s.sbar.sessSeen = run
+		s.sbar.autoApplyRead = false // the file may have been edited
+	}
 	switch st.Kind {
 	case ide.KindBuilt, ide.KindBuildFailed:
 		s.sbar.mem = memOf(st.Result)
@@ -280,6 +288,9 @@ func (s *state) rightSegs() (segs []sbSeg, vm *vim.Machine, msg string) {
 	if m := s.sbar.mem; m.ok && s.ws.Project != nil {
 		g := sbSeg{id: "mem", text: s.tr.TF("sb_mem", map[string]any{"Lo": hex4(m.lo), "Hi": hex4(m.hi), "N": m.n}), keep: 4,
 			tip: s.tr.T("sb_mem_tip"), keys: s.shortcut(ide.CmdToggleMemMap), act: func() { s.disp.Do(ide.CmdToggleMemMap) }}
+		segs = append(segs, g)
+	}
+	if g, ok := s.autoApplySeg(); ok {
 		segs = append(segs, g)
 	}
 	if b := s.sbar.branch; b != "" {

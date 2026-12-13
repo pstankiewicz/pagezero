@@ -283,9 +283,7 @@ func TestMemoryEditSendsWriteMemory(t *testing.T) {
 	waitFake(t, "WriteMemory", func() bool { return r.fake.Count("WriteMemory cpu 0802 ea 60") == 1 })
 
 	// The address prompt takes $hex, and moves the view.
-	r.s.askMemAddr()
-	r.s.dbg.prompt.commit("$c000")
-	if r.s.dbg.memAddr != 0xC000 {
+	if !r.s.gotoMemAddr("$c000") || r.s.dbg.memAddr != 0xC000 {
 		t.Fatalf("address %04x", r.s.dbg.memAddr)
 	}
 	r.waitFor("read at the new address", func() bool { return r.fake.Count("ReadMemory cpu c000") > 0 })

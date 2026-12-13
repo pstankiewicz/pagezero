@@ -19,6 +19,9 @@ func (s *state) registerRewindCommands() {
 	s.disp.On(ide.CmdStepBackOver, func() { s.rewindCmd((*ide.Debug).StepBackOver) })
 	s.disp.On(ide.CmdRunBack, s.runBack)
 	s.disp.On(ide.CmdRewindList, s.showRewind)
+	s.disp.On(ide.CmdUndoLastStep, s.undoLastStep)
+	s.disp.On(ide.CmdLivePreview, s.toggleLivePreview)
+	s.disp.On(ide.CmdApplyOnSave, s.toggleApplyOnSave)
 }
 
 // rewindRefusal says why a rewind command cannot run, "" when it can.
@@ -87,6 +90,8 @@ func (s *state) rewindErrText(err error) string {
 		return s.tr.T("status_rewind_too_far")
 	case errors.Is(err, debugger.ErrRewindUnknown):
 		return s.tr.T("status_rewind_unknown")
+	case errors.Is(err, ide.ErrNoUndo):
+		return s.tr.T("status_undo_nothing")
 	case errors.Is(err, debugger.ErrRewindNoEntry):
 		return s.tr.T("status_rewind_no_entry")
 	}

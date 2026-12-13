@@ -109,6 +109,7 @@ type debugUI struct {
 	ioOpen   map[uint16]bool // expanded I/O registers
 
 	prompt prompt
+	addr   addrField // the address field of the Memory panel
 	// The live preview: reads per second (0: off), when the last read was
 	// asked for, and whether the last snapshot is a live one.
 	liveHz   int
@@ -358,9 +359,16 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 	fs := []event.Filter{
 		pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
-	if d.hjkl {
+	if d.hjkl || d.tab == tabMemory {
 		fs = append(fs, key.FocusFilter{Target: &d.tag})
+	}
+	if d.hjkl {
 		for _, n := range []key.Name{"H", "J", "K", "L"} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	}
+	if d.tab == tabMemory {
+		for _, n := range []key.Name{key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
 			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
 		}
 	}
@@ -371,7 +379,9 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 		}
 		if ke, ok := ev.(key.Event); ok {
 			if ke.State == key.Press {
-				d.moveHJKL(ke.Name)
+				if !(d.tab == tabMemory && d.memNav(ke.Name)) {
+					d.moveHJKL(ke.Name)
+				}
 				gtx.Execute(op.InvalidateCmd{})
 			}
 			continue
@@ -380,10 +390,10 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 		if !ok {
 			continue
 		}
-		if pe.Kind == pointer.Press && d.hjkl {
+		pos := pe.Position.Round()
+		if pe.Kind == pointer.Press && (d.hjkl || d.tab == tabMemory && !pos.In(d.addr.rect)) {
 			gtx.Execute(key.FocusCmd{Tag: &d.tag})
 		}
-		pos := pe.Position.Round()
 		switch pe.Kind {
 		case pointer.Move:
 			d.mouse = pos
