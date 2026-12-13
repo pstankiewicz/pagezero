@@ -243,6 +243,9 @@ func (s *state) openTool(kind string) {
 	if kind != "calc" {
 		s.restoreToolFields(td)
 	}
+	if kind == "text" || kind == "scroller" {
+		s.prefillText(td)
+	}
 	s.td = td
 }
 
@@ -511,6 +514,39 @@ func (s *state) toolEnter() {
 		return
 	}
 	s.toolInsert()
+}
+
+// maxTextPrefill is the longest selection the text tools take as their text.
+const maxTextPrefill = 256
+
+// prefillText starts the text tools with the selected text of the shown
+// code (a string in quotes loses its quotes), which wins over what the last
+// dialog had. Text with lower case letters picks the lower / upper case
+// character set, the one such text is written in.
+func (s *state) prefillText(td *toolDlg) {
+	t := s.fgroup().cur()
+	if t == nil || t.od == nil {
+		return
+	}
+	lo, hi := t.ed.Selection()
+	if hi <= lo || hi-lo > maxTextPrefill {
+		return
+	}
+	sel := strings.TrimSpace(string(t.od.doc.Buf.Slice(lo, hi, nil)))
+	if len(sel) >= 2 && sel[0] == '"' && sel[len(sel)-1] == '"' {
+		sel = sel[1 : len(sel)-1]
+	}
+	if sel == "" || strings.ContainsAny(sel, "\n\r") {
+		return
+	}
+	td.fields[0].ed.SetText(sel)
+	if sel != strings.ToUpper(sel) {
+		for _, f := range td.fields {
+			if f.ed == nil && len(f.opts) == 2 && f.key == s.tr.T("txt_set") {
+				f.idx = 1
+			}
+		}
+	}
 }
 
 // calcPrefill is the number the calculator starts with: the selection of the
