@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Close Editor Group has a key: Alt+Shift+X (Cmd+Alt+X on a Mac) in both keymap
+  presets.
 - Restart and Apply Changes buttons next to Stop in the toolbar while a program
   runs (Restart is also in the debug toolbar). The Debug menu starts with
   Stop, Restart Program and Apply Changes; submenus with nothing to pick are
