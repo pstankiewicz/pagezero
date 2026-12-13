@@ -280,6 +280,12 @@ func TestPaletteShowsAndMatchesCategory(t *testing.T) {
 	if got := s.cmdCategory(ide.CmdViewSplitRight); got != s.tr.T("menu_view") {
 		t.Fatalf("category: %q", got)
 	}
+	if got := s.cmdCategory(ide.CmdSettingsOpen); got != "Settings" {
+		t.Fatalf("settings category: %q", got)
+	}
+	if got := s.cmdCategory("machine.c64"); got != s.tr.T("tb_machine_menu") {
+		t.Fatalf("machine category: %q", got)
+	}
 	if palCategory("SID", "SID: Stop") != "" || palCategory("Debug", "Debug Panel: Memory") != "" {
 		t.Error("a category doubled")
 	}

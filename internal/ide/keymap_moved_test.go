@@ -44,3 +44,27 @@ func TestGitCommitStageAllPushHaveKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestSIDPlayPauseStopHaveFreeKeys(t *testing.T) {
+	want := map[Command]key.Name{CmdSIDPlayPause: "M", CmdSIDStop: "S"}
+	for _, pc := range presetCases() {
+		wantMods := alt | shift
+		if pc.mac {
+			wantMods = cmd | alt
+		}
+		users := map[Command][]Command{}
+		for _, b := range pc.binds {
+			if b.Name == "M" && b.Modifiers == wantMods || b.Name == "S" && b.Modifiers == wantMods {
+				users[b.Command] = nil
+			}
+		}
+		for c, k := range want {
+			if _, ok := users[c]; !ok {
+				t.Errorf("%s: %s has no %s", pc.name, c, FormatKey(k, wantMods, pc.mac))
+			}
+		}
+		if len(users) != 2 {
+			t.Errorf("%s: the keys are shared: %v", pc.name, users)
+		}
+	}
+}

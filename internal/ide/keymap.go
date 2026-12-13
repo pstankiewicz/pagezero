@@ -152,6 +152,9 @@ func vscodeBindings(mac bool) []Binding {
 		Binding{CmdGitCommit, "C", gitMods(mac), false},
 		Binding{CmdGitStageAll, "A", gitMods(mac), false},
 		Binding{CmdGitPush, "P", gitMods(mac), false},
+		// SID player: play or pause, stop (the same modifiers as Git).
+		Binding{CmdSIDPlayPause, "M", gitMods(mac), false},
+		Binding{CmdSIDStop, "S", gitMods(mac), false},
 	)
 	if mac {
 		b = append(b,
@@ -328,6 +331,8 @@ func jetbrainsBindings(mac bool) []Binding {
 		{CmdGitCommit, "C", gitMods(mac), false},
 		{CmdGitStageAll, "A", gitMods(mac), false},
 		{CmdGitPush, "P", gitMods(mac), false},
+		{CmdSIDPlayPause, "M", gitMods(mac), false},
+		{CmdSIDStop, "S", gitMods(mac), false},
 		{CmdFileOpen, "O", mod | shift, false},
 		{CmdFileSave, "S", mod, true},
 		{CmdFileSaveAs, "S", mod | shift, false},
