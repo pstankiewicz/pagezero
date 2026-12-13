@@ -613,7 +613,9 @@ On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 The dialog lists the language, the colour theme (see 6.2), Reduce motion
 ("like the system", "yes", "no", see 6.2), the VICE video standard (PAL or NTSC), "warp
 at start", "Help on run errors" (whether the help panel opens when a program
-stops with a run time error, on by default) and a **Tools and emulators** row. That row (click it or press Enter) closes
+stops with a run time error, on by default), "Wrap long lines" (`[editor] word_wrap`:
+plain text and Markdown only, every file, or no file; a tab's own Word Wrap
+still wins) and a **Tools and emulators** row. That row (click it or press Enter) closes
 the dialog and opens the Tools window (`Tools > Tools and Emulators…`), where
 every external program is found, checked, installed or located; the dialog no
 longer lists them twice. cl65 has its row in the Tools window too (Detect, Locate and

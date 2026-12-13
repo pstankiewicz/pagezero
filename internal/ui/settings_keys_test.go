@@ -84,3 +84,44 @@ func TestSettingsClickSelectsFirst(t *testing.T) {
 		t.Error("selecting changed a value")
 	}
 }
+
+// The Wrap long lines row steps text, on, off and writes [editor] word_wrap
+// at once; a new tab follows it.
+func TestSettingsWordWrapRow(t *testing.T) {
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+	s := h.s
+	s.runCommand(ide.CmdSettingsOpen)
+	h.waitFor("the dialog's focus", func() bool {
+		h.frame()
+		return !s.setd.focus
+	})
+	row := -1
+	for i, r := range s.setd.rows {
+		if r.kind == setWrap {
+			row = i
+		}
+	}
+	if row < 0 {
+		t.Fatal("no Wrap long lines row")
+	}
+	s.settingsSelect(row)
+	if got := s.settingsValue(s.setd.rows[row]); got != "plain text and Markdown only" {
+		t.Fatalf("start value %q", got)
+	}
+	h.press(key.NameReturn, 0)
+	if got := s.userSettings().Editor.WordWrap; got != "on" || !s.wrapDefault("asm") {
+		t.Fatalf("after one step: %q, asm wraps %v", got, s.wrapDefault("asm"))
+	}
+	h.press(key.NameRightArrow, 0)
+	if got := s.userSettings().Editor.WordWrap; got != "off" || s.wrapDefault("text") {
+		t.Fatalf("after two steps: %q, text wraps %v", got, s.wrapDefault("text"))
+	}
+	h.press(key.NameSpace, 0)
+	if got := s.userSettings().Editor.WordWrap; got != "text" || !s.wrapDefault("text") || s.wrapDefault("asm") {
+		t.Fatalf("after three steps: %q", got)
+	}
+	h.press(key.NameLeftArrow, 0)
+	if got := s.userSettings().Editor.WordWrap; got != "off" {
+		t.Fatalf("Left from text: %q", got)
+	}
+}

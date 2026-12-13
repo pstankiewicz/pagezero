@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Settings has a "Wrap long lines" row (plain text and Markdown only, every file,
+  no file) that writes `[editor] word_wrap`.
 - The status bar shows "N carets" when the editor has several; a click on it
   goes back to a single caret.
 - Close Editor Group has a key: Alt+Shift+X (Cmd+Alt+X on a Mac) in both keymap
