@@ -220,6 +220,21 @@ func TestStartScreenTypingIsIgnored(t *testing.T) {
 	if !h.s.startScreenOn() || h.s.ed.Buf.Len() != 0 {
 		t.Fatalf("start on %v, buffer %d", h.s.startScreenOn(), h.s.ed.Buf.Len())
 	}
+	h.frame()
+	if h.s.toastByKey("start_typed") == nil {
+		t.Error("typing on the start screen shows no hint")
+	}
+}
+
+func TestMissingRecentFolderIsDropped(t *testing.T) {
+	h := startHarness(t, Options{})
+	root := demoProject(t)
+	gone := filepath.Join(t.TempDir(), "gone")
+	h.s.sess.RecentFolders = []string{gone, root}
+	h.s.openFolderPath(gone)
+	if len(h.s.sess.RecentFolders) != 1 || h.s.sess.RecentFolders[0] != root {
+		t.Fatalf("recent %v", h.s.sess.RecentFolders)
+	}
 }
 
 // No instruction for the command line in the status bar, and no hint toast

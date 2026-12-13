@@ -168,3 +168,35 @@ func TestMacMenusShowNoTakenOrFnKeysForDebugging(t *testing.T) {
 		}
 	}
 }
+
+// Open Folder keeps clear of VS Code's Go to Symbol in File (Mod+Shift+O) and
+// of AppKit's Close All (Cmd+Alt+W); Settings has a key everywhere.
+func TestOpenFolderAndSettingsKeys(t *testing.T) {
+	for _, p := range []string{PresetVSCode, PresetJetBrains} {
+		for _, mac := range []bool{false, true} {
+			k, _ := PresetFor(p, mac)
+			bs := k.Keys(CmdFileOpenFolder)
+			if len(bs) != 1 {
+				t.Fatalf("%s mac=%v: %d keys for Open Folder", p, mac, len(bs))
+			}
+			b := bs[0]
+			mod := ctrl
+			if mac {
+				mod = cmd
+			}
+			if b.Name == "O" && b.Modifiers == mod|shift {
+				t.Errorf("%s mac=%v: Open Folder is on Mod+Shift+O", p, mac)
+			}
+			if b.Name == "W" && b.Modifiers == cmd|alt {
+				t.Errorf("%s mac=%v: Open Folder is on Cmd+Alt+W", p, mac)
+			}
+			if len(k.Keys(CmdSettingsOpen)) == 0 {
+				t.Errorf("%s mac=%v: Settings has no key", p, mac)
+			}
+		}
+	}
+	k, _ := PresetFor(PresetVSCode, false)
+	if got := k.Shortcut(CmdSettingsOpen); got != "Ctrl+," {
+		t.Errorf("Settings key %q", got)
+	}
+}

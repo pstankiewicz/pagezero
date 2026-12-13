@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gioui.org/io/key"
 
@@ -73,7 +74,8 @@ func TestSettingsDialogKeyboard(t *testing.T) {
 	}
 }
 
-// A click on a row selects it; a second click acts on it.
+// A click on a row only selects it, also when the row is already selected; a
+// double click acts on it.
 func TestSettingsClickSelectsFirst(t *testing.T) {
 	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
 	s := h.s
@@ -250,5 +252,26 @@ func TestSettingsScrollsAtSmallHeight(t *testing.T) {
 	st := &s.setd
 	if st.top == 0 || st.sel < st.top || st.sel >= st.top+st.settingsRoom() {
 		t.Errorf("top %d sel %d room %d", st.top, st.sel, st.settingsRoom())
+	}
+}
+
+func TestSettingsClickOnlySelectsDoubleClickActs(t *testing.T) {
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+	s := h.s
+	s.openSettings()
+	h.frame()
+	h.frame()
+	row := settingsRowOf(t, s, setTheme)
+	before := s.settingsValue(s.setd.rows[row])
+	t0 := time.Now()
+	s.settingsClick(row, t0)
+	// A slow second click selects again and changes nothing.
+	s.settingsClick(row, t0.Add(2*time.Second))
+	if s.setd.sel != row || s.settingsValue(s.setd.rows[row]) != before {
+		t.Fatal("single clicks changed the value")
+	}
+	s.settingsClick(row, t0.Add(2*time.Second+100*time.Millisecond))
+	if s.settingsValue(s.setd.rows[row]) == before {
+		t.Error("double click did not act")
 	}
 }

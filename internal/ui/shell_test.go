@@ -1087,3 +1087,28 @@ func TestCloseFolder(t *testing.T) {
 		t.Fatalf("restored %q", h2.s.exp.rootPath())
 	}
 }
+
+func TestDeleteTrashDontAskAgain(t *testing.T) {
+	root := demoProject(t)
+	var trashed []string
+	ide.TrashHook = func(p string) error { trashed = append(trashed, p); return nil }
+	defer func() { ide.TrashHook = nil }()
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	s.expDelete(s.expFind(filepath.Join(root, "readme.txt")))
+	s.answerModal(1) // Move to Trash, Don't Ask Again
+	if len(trashed) != 1 || !s.sess.TrashNoAsk {
+		t.Fatalf("trashed %v, no-ask %v", trashed, s.sess.TrashNoAsk)
+	}
+	h.waitFor("tree", func() bool { return s.expFind(filepath.Join(root, "main.asm")) != nil || len(s.exp.root.kids) > 0 })
+	for _, k := range s.exp.root.kids {
+		if !k.dir {
+			s.expDelete(k)
+			break
+		}
+	}
+	if s.modal != nil || len(trashed) != 2 {
+		t.Fatalf("asked again: modal %v, trashed %v", s.modal != nil, trashed)
+	}
+}

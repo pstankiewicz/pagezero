@@ -479,7 +479,7 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 		y += rowH + pad
 		for i, in := range t.list {
 			lines := rowsOf(in.Summary, tw, 6)
-			h := rowH + lineH*len(lines)
+			h := rowH + lineH*(len(lines)+1)
 			r := image.Rect(0, y, size.X, y+h+pad/2)
 			for _, ev := range areaS(gtx, &t.rows[i], r, pointer.Press, pointer.CursorPointer, btnSem(in.Title)) {
 				if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
@@ -487,6 +487,12 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 				}
 			}
 			text(pad, y, in.Title, true, tok().Accent)
+			// A cue under the first tutorial, which suits a first start.
+			cue := s.tr.TF("tut_minutes", map[string]any{"Min": in.Minutes})
+			if i == 0 {
+				cue = s.tr.TF("tut_start_here", map[string]any{"Min": in.Minutes})
+			}
+			s.drawProseSeg(gtx, pad, y+rowH, lineH, encSeg{text: cue}, false, false, tok().Accent, tw)
 			// A small link at the right of the title: pick another folder.
 			pl := s.tr.T("tut_pick_folder")
 			pw := s.textW(gtx, pl, shellTextSp)
@@ -498,7 +504,7 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 			}
 			s.drawProseSeg(gtx, size.X-pad-pw, y, rowH, encSeg{text: pl}, false, false, tok().TextSecondary, pw+gtx.Dp(4))
 			for k, l := range lines {
-				s.drawProseRow(gtx, pad, y+rowH+k*lineH, tw, lineH, l, tok().Text)
+				s.drawProseRow(gtx, pad, y+rowH+(k+1)*lineH, tw, lineH, l, tok().Text)
 			}
 			y += h + pad
 		}

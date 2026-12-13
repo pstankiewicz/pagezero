@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"errors"
 	"image"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/ide"
+	"pagezero/internal/toolchain"
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 )
@@ -121,7 +124,7 @@ func (s *state) expCommitEdit() {
 		n := x.n
 		p, err := ide.Rename(root, n.path, name)
 		if err != nil {
-			s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
 			return
 		}
 		s.expEndEdit()
@@ -141,7 +144,7 @@ func (s *state) expCommitEdit() {
 		p, err = ide.CreateFile(root, dir, name)
 	}
 	if err != nil {
-		s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
 		return
 	}
 	s.expEndEdit()
@@ -159,7 +162,7 @@ func (s *state) expDuplicate(n *node) {
 	}
 	p, err := ide.Duplicate(s.exp.root.path, n.path)
 	if err != nil {
-		s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
 		return
 	}
 	s.exp.pendingSel = p
@@ -264,4 +267,40 @@ func (s *state) layoutEdit(gtx layout.Context, r image.Rectangle, x int) {
 	m.TextSize = unit.Sp(expTextSp)
 	m.Color = tok().Text
 	m.Layout(g)
+}
+
+// fileErrText is the reason a file operation of the explorer failed, in the
+// UI's language. Each ID is written out so the locale check can see it is
+// used.
+func (s *state) fileErrText(err error) string {
+	var k *toolchain.Keyed
+	switch {
+	case errors.As(err, &k):
+		if t, ok := s.prjMessage(k.Key, k.Arg); ok {
+			return t
+		}
+	case errors.Is(err, ide.ErrNameEmpty):
+		return s.tr.T("fileerr_name_empty")
+	case errors.Is(err, ide.ErrNameSlash):
+		return s.tr.T("fileerr_name_slash")
+	case errors.Is(err, ide.ErrNameLong):
+		return s.tr.T("fileerr_name_long")
+	case errors.Is(err, ide.ErrOutside):
+		return s.tr.T("fileerr_outside")
+	case errors.Is(err, ide.ErrNotFolder):
+		return s.tr.T("fileerr_not_folder")
+	case errors.Is(err, ide.ErrIntoItself):
+		return s.tr.T("fileerr_into_itself")
+	case errors.Is(err, ide.ErrExists), errors.Is(err, ide.ErrNameTaken), errors.Is(err, fs.ErrExist):
+		return s.tr.T("fileerr_exists")
+	case errors.Is(err, ide.ErrSymlinkCopy):
+		return s.tr.T("fileerr_symlink")
+	case errors.Is(err, ide.ErrTooMany):
+		return s.tr.T("fileerr_too_many")
+	case errors.Is(err, fs.ErrPermission):
+		return s.tr.T("fileerr_denied")
+	case errors.Is(err, fs.ErrNotExist):
+		return s.tr.T("fileerr_missing")
+	}
+	return s.tr.T("fileerr_other")
 }

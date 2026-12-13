@@ -147,7 +147,13 @@ const (
 type Info struct {
 	ID, Kind, Title, Summary string
 	Order                    int
+	// Minutes is a rough time to finish it: about two minutes a step, in
+	// whole fives, at least five.
+	Minutes int
 }
+
+// minutesFor estimates the time of a tutorial of n steps.
+func minutesFor(n int) int { return max((n*2+2)/5*5, 5) }
 
 var (
 	mu    sync.Mutex
@@ -179,7 +185,7 @@ func List(lang string) []Info {
 			if o == 0 {
 				o = 100
 			}
-			out = append(out, Info{t.ID, t.Kind, t.Title, t.Summary, o})
+			out = append(out, Info{t.ID, t.Kind, t.Title, t.Summary, o, minutesFor(len(t.Steps))})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Order < out[j].Order })

@@ -185,3 +185,21 @@ func TestRenameKeyWithoutFnOnAMac(t *testing.T) {
 		}
 	}
 }
+
+func TestRenameInBasicOffersReplaceInFiles(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.bas": "10 let count=1\n20 print count\n"}, "main.bas")
+	h.frame()
+	h.s.fgroup().cur().ed.SetCaret(8)
+	h.s.askRename()
+	if !strings.Contains(h.s.status, "BASIC") {
+		t.Fatalf("status %q", h.s.status)
+	}
+	tt := h.s.toastByKey("rename_lang")
+	if tt == nil || len(tt.acts) != 1 {
+		t.Fatal("no Replace in Files action")
+	}
+	tt.acts[0].act()
+	if !h.s.fb.open || !h.s.fb.files || h.s.fb.find.Text() != "count" {
+		t.Errorf("find open %v files %v text %q", h.s.fb.open, h.s.fb.files, h.s.fb.find.Text())
+	}
+}

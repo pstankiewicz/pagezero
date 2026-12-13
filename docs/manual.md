@@ -297,10 +297,12 @@ needed.
 
 1. Install VICE ([section 5](#5-vice-and-the-roms)) and start PageZero.
 2. `File > New Project...` (or the `Open Folder` button of the empty explorer
-   for an existing folder; Ctrl+Shift+N and Ctrl+Shift+O, Cmd+Shift+N and
-   Cmd+Shift+O on a Mac, in the JetBrains keymap Alt+Shift+N and Alt+Shift+O,
-   Cmd+Alt+N and Cmd+Alt+W on a Mac). The dialog lists templates ([section 8.3](#83-templates)). Choose
-   `Assembly demo with a raster interrupt` or `BASIC game`: both build with
+   for an existing folder; New Project is Ctrl+Shift+N (Cmd+Shift+N on a Mac,
+   in the JetBrains keymap Alt+Shift+N and Cmd+Alt+N), and Open Folder is
+   Alt+Shift+O (Cmd+Shift+Alt+D on a Mac) in both keymaps, because
+   Ctrl+Shift+O is Go to Symbol in File in VS Code). The dialog lists templates ([section 8.3](#83-templates)). Choose
+   `Assembly demo with a raster interrupt` (the dialog starts on it, marked
+   "recommended") or `BASIC game`: both build with
    tools that are built into PageZero. Type a name and create it: the project
    folder goes into `PageZero Projects` in your home folder (made when the
    first project is created) unless you pick another folder with `Browse`.
@@ -469,7 +471,7 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
 ## 6. Settings
 
 Settings are a TOML text file. `File > Settings` (on a Mac `PageZero >
-Settings…`, Cmd+,) opens a dialog for the most
+Settings…`, Cmd+,; Ctrl+, on Windows and Linux) opens a dialog for the most
 used ones (see 6.1); everything else you edit in the file with any text
 editor (it can be opened inside PageZero with `File > Open File`). Restart
 PageZero after you change the file (the debugger and profiler options are
@@ -643,8 +645,9 @@ The rows come in categories, each with a title:
 Use Up and Down to choose a row (they skip the titles), Enter or Space to
 change it, and Left and Right to step through its values. The mouse wheel
 scrolls the rows when there are more than fit; the dialog shrinks to the window
-and still scrolls in a window 640 px high. A click on a row selects it; a click
-on the selected row changes it. Escape or the Close button closes the dialog.
+and still scrolls in a window 640 px high. A click on a row only selects it; a
+double click, Enter or Space changes it. A thin bar at the right edge shows
+where the visible rows are when there are more. Escape or the Close button closes the dialog.
 Every change writes one line of the user settings file and leaves the rest of
 the file (comments too) as it was. A project never gets any of this.
 

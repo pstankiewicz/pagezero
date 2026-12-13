@@ -770,6 +770,11 @@ func (s *state) openFolderThen(dir string, then func()) {
 	}
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(s.tr.T("not_a_folder"))})
+		// A folder that is gone does not stay in the recent list.
+		if s.sess != nil {
+			s.sess.RecentFolders = dropPath(s.sess.RecentFolders, dir, abs)
+			s.touch()
+		}
 		return
 	}
 	s.askUnsaved(func() {
@@ -821,6 +826,10 @@ func (s *state) closeFolder() {
 // freed first, as closeAllTabs does: a document's git handle (with the file's
 // text at HEAD) would otherwise stay in the git service for good.
 func (s *state) resetTabs() {
+	// The record of the last bulk edit belongs to the project that is going
+	// away: it holds file text and document pointers.
+	s.bulk = nil
+	s.dropToastKey("bulk")
 	s.closeViews()
 	for _, g := range s.groups() {
 		g.tabs = nil
@@ -871,4 +880,21 @@ func (s *state) onFocus() {
 	s.gitOnFocus()
 	s.sbar.branchDirty = true // the branch may have changed outside
 	s.musicOnFocus()
+}
+
+// dropPath returns list without the given paths.
+func dropPath(list []string, drop ...string) []string {
+	out := make([]string, 0, len(list))
+	for _, p := range list {
+		keep := true
+		for _, d := range drop {
+			if p == d {
+				keep = false
+			}
+		}
+		if keep {
+			out = append(out, p)
+		}
+	}
+	return out
 }

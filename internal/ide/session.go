@@ -222,6 +222,9 @@ type SavedSession struct {
 	// dialog used last: the template ID and the folder the project went into.
 	NewProjectTemplate string `json:"new_project_template,omitempty"`
 	NewProjectParent   string `json:"new_project_parent,omitempty"`
+	// TrashNoAsk skips the question before the explorer moves a file to the
+	// trash ("Move to Trash, don't ask again"). Deleting for good still asks.
+	TrashNoAsk bool `json:"trash_no_ask,omitempty"`
 	// ExamplesMachine, ExamplesLanguage, ExamplesTopic and ExamplesSelected are
 	// what the Examples window had last: its three filters and the example.
 	ExamplesMachine  string `json:"examples_machine,omitempty"`

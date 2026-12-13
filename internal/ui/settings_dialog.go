@@ -6,6 +6,7 @@ import (
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/kit"
 	"path/filepath"
+	"time"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -66,8 +67,10 @@ type settingsUI struct {
 	focus    bool
 	scrim    hit
 	close    hit
-	hits     []*hit // the rows
-	visible  int    // rows shown at once (the last frame's room)
+	hits     []*hit    // the rows
+	visible  int       // rows shown at once (the last frame's room)
+	lastRow  int       // the row of the last click, for a double click
+	lastAt   time.Time // and when it was
 }
 
 const setVisible = 12
@@ -600,6 +603,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		labelW = max(labelW, s.textW(gtx, s.settingsLabel(r), bodySp)+gtx.Dp(4))
 	}
 	labelW = min(labelW, innerW*3/5)
+	rowsTop := y
 	for n := 0; n < rows; n++ {
 		i := st.top + n
 		if i >= len(st.rows) {
@@ -624,12 +628,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 				wheel(pe)
 			}
 			if pe.Kind == pointer.Press {
-				// A click selects; a click on the selected row acts on it.
-				if i == st.sel {
-					s.settingsToggle(i)
-				} else {
-					s.settingsSelect(i)
-				}
+				s.settingsClick(i, gtx.Now)
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		}
@@ -637,6 +636,16 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, tok().Text, labelW)
 		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), s.settingsValue(r), bodySp, tok().TextSecondary, right-(x0+labelW+gap))
 		y += rowH
+	}
+	// A scroll bar at the right edge of the rows when there are more rows
+	// than room, so the dialog does not look cut off.
+	if total := len(st.rows); total > rows && rows > 0 {
+		trackH := y - rowsTop
+		thumbH := max(trackH*rows/total, gtx.Dp(16))
+		thumbY := rowsTop + (trackH-thumbH)*st.top/max(total-rows, 1)
+		bx := box.Max.X - gtx.Dp(6)
+		kit.FillRRect(gtx.Ops, image.Rect(bx, rowsTop, bx+gtx.Dp(3), y), gtx.Dp(2), tok().Selection)
+		kit.FillRRect(gtx.Ops, image.Rect(bx, thumbY, bx+gtx.Dp(3), thumbY+thumbH), gtx.Dp(2), tok().TextSecondary)
 	}
 	y += gap
 
@@ -652,6 +661,21 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		s.closeSettings()
 		return
 	}
+}
+
+// settingsClick: a click only selects a row; a second click on it within
+// 400 ms (a double click) acts on it, as Enter and Space do.
+func (s *state) settingsClick(i int, now time.Time) {
+	st := &s.setd
+	double := st.lastRow == i && !st.lastAt.IsZero() && now.Sub(st.lastAt) < 400*time.Millisecond
+	st.lastRow, st.lastAt = i, now
+	if !double {
+		s.settingsSelect(i)
+		return
+	}
+	st.lastAt = time.Time{}
+	s.settingsSelect(i)
+	s.settingsToggle(i)
 }
 
 func (s *state) isPolish() bool {

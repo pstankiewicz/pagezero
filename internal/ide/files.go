@@ -97,17 +97,31 @@ func BuildDirs(p *project.Project) map[string]bool {
 	return m
 }
 
+// Errors of the file operations. The UI maps them to its own language; the
+// texts here are English for logs and tests.
+var (
+	ErrNameEmpty   = errors.New("the name is empty")
+	ErrNameSlash   = errors.New("the name must not contain / or \\")
+	ErrNameLong    = errors.New("the name is too long")
+	ErrOutside     = errors.New("the file is outside the project folder")
+	ErrNotFolder   = errors.New("the target is not a folder")
+	ErrIntoItself  = errors.New("a folder cannot be moved into itself")
+	ErrNameTaken   = errors.New("already exists")
+	ErrSymlinkCopy = errors.New("symbolic links are not copied")
+	ErrTooMany     = errors.New("too many entries to copy")
+)
+
 // ValidName checks a file or folder name typed by the user: one element,
 // valid on every OS (the rules of project paths).
 func ValidName(name string) error {
 	if name == "" {
-		return errors.New("the name is empty")
+		return ErrNameEmpty
 	}
 	if strings.ContainsAny(name, `/\`) {
-		return errors.New("the name must not contain / or \\")
+		return ErrNameSlash
 	}
 	if len(name) > 255 {
-		return errors.New("the name is too long")
+		return ErrNameLong
 	}
 	return project.CheckRelPath(name)
 }
@@ -121,7 +135,7 @@ func JoinInside(root, dir, name string) (string, error) {
 	}
 	p := filepath.Join(dir, name)
 	if !project.Inside(root, p) {
-		return "", fmt.Errorf("%q is outside the folder %s", name, root)
+		return "", fmt.Errorf("%q: %w", name, ErrOutside)
 	}
 	return p, nil
 }
@@ -156,14 +170,14 @@ func Rename(root, path, name string) (string, error) {
 		return "", err
 	}
 	if !project.Inside(root, path) {
-		return "", errors.New("the file is outside the project folder")
+		return "", ErrOutside
 	}
 	if p == path {
 		return p, nil
 	}
 	if st, err := os.Lstat(p); err == nil {
 		if old, err := os.Lstat(path); err != nil || !os.SameFile(st, old) {
-			return "", fmt.Errorf("%q already exists", name)
+			return "", fmt.Errorf("%q %w", name, ErrNameTaken)
 		}
 	}
 	return p, os.Rename(path, p)
@@ -180,10 +194,10 @@ var ErrExists = errors.New("already exists in the target folder")
 // not a change.
 func Move(root, path, destDir string) (string, error) {
 	if filepath.Clean(path) == filepath.Clean(root) || !project.Inside(root, path) {
-		return "", errors.New("the file is outside the project folder")
+		return "", ErrOutside
 	}
 	if st, err := os.Stat(destDir); err != nil || !st.IsDir() {
-		return "", errors.New("the target is not a folder")
+		return "", ErrNotFolder
 	}
 	name := filepath.Base(path)
 	dest, err := JoinInside(root, destDir, name)
@@ -196,7 +210,7 @@ func Move(root, path, destDir string) (string, error) {
 	if st, err := os.Lstat(path); err == nil && st.IsDir() {
 		k := PathKey(path) + string(filepath.Separator)
 		if d := PathKey(destDir); d == PathKey(path) || strings.HasPrefix(d+string(filepath.Separator), k) {
-			return "", errors.New("a folder cannot be moved into itself")
+			return "", ErrIntoItself
 		}
 	}
 	if _, err := os.Lstat(dest); err == nil {
@@ -291,18 +305,18 @@ func DuplicateName(path string) string {
 // not copied. Both ends must lie inside root.
 func Duplicate(root, path string) (string, error) {
 	if err := checkRemovable(root, path); err != nil {
-		return "", errors.New("refusing to copy outside the project folder")
+		return "", ErrOutside
 	}
 	st, err := os.Lstat(path)
 	if err != nil {
 		return "", err
 	}
 	if st.Mode()&os.ModeSymlink != 0 {
-		return "", errors.New("symbolic links are not copied")
+		return "", ErrSymlinkCopy
 	}
 	dst := DuplicateName(path)
 	if !project.Inside(root, dst) {
-		return "", errors.New("the copy would be outside the project folder")
+		return "", ErrOutside
 	}
 	count := 0
 	if err := copyTree(path, dst, st, &count, 0); err != nil {
@@ -314,7 +328,7 @@ func Duplicate(root, path string) (string, error) {
 
 func copyTree(src, dst string, st os.FileInfo, count *int, depth int) error {
 	if *count++; *count > maxDupEntries || depth > 64 {
-		return errors.New("too many entries to copy")
+		return ErrTooMany
 	}
 	if st.IsDir() {
 		if err := os.Mkdir(dst, 0o755); err != nil {

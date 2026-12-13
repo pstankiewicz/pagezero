@@ -388,8 +388,9 @@ func (s *state) initMenu() {
 	m.gen++
 	m.tops = []menuTop{
 		{s.tr.T("menu_file"), func() []menuItem {
-			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder, ide.CmdFileOpenRecent, ide.CmdFileCloseFolder),
-				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}}, sepItem,
+			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder),
+				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}},
+				cmds(ide.CmdFileCloseFolder), sepItem,
 				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
 				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem,
 				cmds(ide.CmdTrustFolder, ide.CmdUntrustFolder), sepItem,
@@ -414,10 +415,16 @@ func (s *state) initMenu() {
 					ide.CmdEditAddCaretBelow, ide.CmdEditCollapseCarets))
 		}},
 		{s.tr.T("menu_view"), func() []menuItem {
-			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
+			// Panels, editor toggles and the split are submenus, so the menu
+			// fits a window 800 px high without scrolling.
+			subm := func(label string, cs ...ide.Command) []menuItem {
+				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
+			}
+			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar), sepItem,
+				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp),
+				subm(s.tr.T("menu_view_split"), ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup),
+				subm(s.tr.T("menu_view_editor"), ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage),
 				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
-				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
-				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage), sepItem,
 				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems}}, cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject)
@@ -518,9 +525,12 @@ func (s *state) recentItems() []menuItem {
 		out = append(out, menuItem{label: pathLabel(p), act: func() { s.openPath(p) }})
 	}
 	if len(out) == 0 {
-		return []menuItem{{label: s.tr.T("menu_no_recent"), disabled: true}}
+		return append([]menuItem{{label: s.tr.T("menu_no_recent"), disabled: true}, {sep: true}}, cmds(ide.CmdFileOpenRecent)...)
 	}
-	out = append(out, menuItem{sep: true}, menuItem{label: s.tr.T("menu_clear_recent"), act: func() {
+	// The last rows: the searchable list in the palette, and clearing.
+	out = append(out, menuItem{sep: true})
+	out = append(out, cmds(ide.CmdFileOpenRecent)...)
+	out = append(out, menuItem{label: s.tr.T("menu_clear_recent"), act: func() {
 		s.sess.RecentFiles, s.sess.RecentFolders = nil, nil
 		s.touch()
 	}})

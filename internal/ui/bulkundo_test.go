@@ -164,3 +164,21 @@ func TestReplaceOneMatchStaleMatchIsRefused(t *testing.T) {
 		t.Errorf("status %q", h.s.status)
 	}
 }
+
+func TestBulkRecordDroppedOnCloseFolder(t *testing.T) {
+	h := findHarness(t, map[string]string{"irq.asm": "lda start\n"})
+	startReplaceInFiles(h, "start", "begin")
+	h.s.askReplaceInFiles()
+	h.s.modal.btns[0].act()
+	h.waitFor("the replacement", func() bool { return strings.HasPrefix(h.s.status, "Replaced") })
+	if !h.s.bulkUndoAvailable() {
+		t.Fatal("no undo after Replace All")
+	}
+	h.s.closeFolder()
+	if h.s.modal != nil {
+		h.s.modal.btns[0].act()
+	}
+	if h.s.bulk != nil || h.s.bulkUndoAvailable() {
+		t.Fatal("the bulk record survived Close Folder")
+	}
+}
