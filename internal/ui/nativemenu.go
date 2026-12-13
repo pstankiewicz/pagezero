@@ -370,6 +370,9 @@ func (s *state) nmAppend(rows []nmRow, items []menuItem) []nmRow {
 		case it.sep:
 			rows = append(rows, nmRow{kind: nmSep})
 		case it.cmd != "" && nmOmit(it.cmd):
+		case it.cmd != "" && nmHas(rows, it.cmd):
+			// One command, one item: a key equivalent of the native bar
+			// must not name two items (the drawn menus may repeat a command).
 		case it.sub != nil:
 			rows = append(rows, nmRow{kind: nmSubmenu, title: s.itemTitle(it), item: it})
 			rows = s.nmAppend(rows, it.sub())
@@ -383,6 +386,16 @@ func (s *state) nmAppend(rows []nmRow, items []menuItem) []nmRow {
 		}
 	}
 	return rows
+}
+
+// nmHas reports whether a row already runs the command.
+func nmHas(rows []nmRow, c ide.Command) bool {
+	for i := range rows {
+		if rows[i].kind == nmItem && rows[i].item.cmd == c {
+			return true
+		}
+	}
+	return false
 }
 
 // nmCmdKey is the key equivalent a command's item shows: the key the drawn

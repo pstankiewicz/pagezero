@@ -172,6 +172,7 @@ type debugUI struct {
 	bar        splitter
 	barKey     hit
 	barFocus   bool
+	barHover   bool // the pointer is over the splitter (it shows a grip)
 	barPress   time.Time
 	regs       regCache
 	emptyCache [numTabs]emptyText

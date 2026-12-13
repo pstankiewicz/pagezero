@@ -696,11 +696,23 @@ func TestMenuKeyboard(t *testing.T) {
 	if s.menu.active() {
 		t.Fatal("second Esc should leave the menu bar")
 	}
-	// Enter on File > Open Recent opens the submenu.
-	s.openTopMenu(0, true)
+	// Enter on a submenu with something to pick opens it (a submenu with
+	// nothing enabled is greyed and does not).
+	top := -1
+	for i, t := range s.menu.tops {
+		for _, it := range t.items() {
+			if it.sub != nil && s.enabledItem(it) && top < 0 {
+				top = i
+			}
+		}
+	}
+	if top < 0 {
+		t.Fatal("no menu has an enabled submenu")
+	}
+	s.openTopMenu(top, true)
 	h.frame()
 	for i, it := range s.menu.pop.items {
-		if it.sub != nil {
+		if it.sub != nil && s.enabledItem(it) {
 			s.menu.pop.sel = i
 		}
 	}

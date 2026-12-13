@@ -45,6 +45,9 @@ func (s *state) buildToast(st ide.Status) {
 		}
 	case ide.KindCrashed:
 		s.notify(notice{kind: toastError, key: "build", text: s.status})
+	case ide.KindUltimateFailed:
+		s.notify(notice{kind: toastError, key: "build", text: s.status,
+			acts: []toastAct{{label: s.tr.T("toast_test_ultimate"), act: s.testUltimate, primary: true}}})
 	case ide.KindError:
 		if errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
 			return // a dialog asks

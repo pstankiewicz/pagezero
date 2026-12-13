@@ -92,3 +92,29 @@ func TestMEGA65PointErrors(t *testing.T) {
 		}
 	}
 }
+
+// Continue is remembered until the IDE ends: the warning is not shown again.
+func TestMEGA65NetworkWarningOncePerRun(t *testing.T) {
+	old := mega65GOOS
+	defer func() { mega65GOOS = old }()
+	mega65GOOS = "windows"
+	tr, err := i18n.New("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newState(Options{Tr: tr}, func() {})
+	s.ws.Project = &project.Project{Machine: "mega65"}
+	ran := 0
+	if !s.mega65NetWarning(jobDebug, func() { ran++ }) {
+		t.Fatal("no warning at the first start")
+	}
+	s.modal.btns[1].act = nil
+	s.modal.btns[0].act() // Continue
+	if ran != 1 {
+		t.Fatal("Continue did not run the job")
+	}
+	s.modal = nil
+	if s.mega65NetWarning(jobDebug, func() {}) {
+		t.Fatal("the warning came again")
+	}
+}

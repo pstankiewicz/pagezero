@@ -116,10 +116,12 @@ func TestApplyChangesKeyAndMenu(t *testing.T) {
 		return found
 	}
 	build, debug := in("menu_build"), in("menu_debug")
-	for _, c := range []ide.Command{ide.CmdApplyChanges, ide.CmdApplyChangesJump} {
-		if !build[c] || debug[c] {
-			t.Errorf("%s is not (only) in the Build menu", c)
-		}
+	// Apply Changes is in the top group of the Debug menu as well.
+	if !build[ide.CmdApplyChanges] || !debug[ide.CmdApplyChanges] {
+		t.Errorf("Apply Changes is not in the Build and the Debug menu")
+	}
+	if !build[ide.CmdApplyChangesJump] || debug[ide.CmdApplyChangesJump] {
+		t.Errorf("Apply Changes and Jump is not (only) in the Build menu")
 	}
 	for _, c := range []ide.Command{ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList} {
 		if !debug[c] {

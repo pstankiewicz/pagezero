@@ -163,3 +163,28 @@ func TestDockRegistersColumnCollapses(t *testing.T) {
 		}
 	}
 }
+
+// Several drag events in one frame each give the height from the press and
+// the pointer, not from the height an earlier event of the frame set: the
+// dock follows the pointer and does not run ahead of it.
+func TestDockSplitterManyDragEventsInOneFrame(t *testing.T) {
+	r := newDockRig(t, image.Pt(1400, 900))
+	s, d := r.s, r.s.dbg
+	h0 := d.dockHeight()
+	x, y := s.mainOrg.X+300, r.barY()
+	r.mouse(pointer.Move, x, y)
+	r.mouse(pointer.Press, x, y)
+	q := func(py int) {
+		r.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(float32(x), float32(py))})
+	}
+	q(y - 10)
+	q(y - 25)
+	q(y - 40)
+	r.frame()
+	r.frame()
+	r.mouse(pointer.Release, x, y-40)
+	got := d.dockHeight() - h0
+	if got < 36 || got > 44 {
+		t.Fatalf("dock grew by %d px after a drag of 40 px (three events in one frame)", got)
+	}
+}

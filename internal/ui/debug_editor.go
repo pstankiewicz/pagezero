@@ -109,6 +109,8 @@ func (s *state) addToWatch(expr string) {
 	}
 	s.touch()
 	s.refreshDebug()
+	s.status = s.tr.TF("status_watch_added", map[string]any{"Expr": expr})
+	s.showPanel(tabWatch)
 }
 
 // breakWhenChanged sets a write watchpoint on an address.
@@ -119,7 +121,10 @@ func (s *state) breakWhenChanged(addr uint16) {
 	}
 	if err := d.AddWatch(fmt.Sprintf("w $%04x", addr)); err != nil {
 		s.status = s.errText(err)
+		return
 	}
+	s.status = s.tr.TF("status_break_changed", map[string]any{"Addr": fmt.Sprintf("%04X", addr)})
+	s.showPanel(tabPoints)
 }
 
 // ---- values on hover ----

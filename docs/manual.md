@@ -439,9 +439,17 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
   VICE and saves the choice as `[emulator] sound` (default `true`), which
   is also what the next VICE starts with.
 - Build > Restart Program (also in the palette, no default key) resets the
-  machine and starts the last built program again, without a build. Under the
+  machine and starts the program again. It builds first (nothing is rebuilt
+  when no source changed), so an edit that Apply Changes refused is in the
+  program that starts; a failed build keeps the running program. Under the
   debugger the same debug session goes on (breakpoints and watches stay).
   Without a running VICE it does a normal Run.
+- While a program runs the toolbar also shows Restart and Apply Changes next
+  to Stop, and the Debug menu starts with Stop, Restart Program and Apply
+  Changes. A submenu whose items are all unavailable is greyed.
+- Pressing F5 while a program already runs only says so in the status line
+  (with the Pause key). The splitter above the debug panels shows a grip of
+  three dots under the pointer.
 - Build > Apply Changes to Running Program (Alt+F5, also in the palette)
   writes your edits into the program that runs, without a reset; see
   [Apply Changes to Running Program](#11-debugger) in the debugger section.
@@ -1955,8 +1963,8 @@ folders and, on macOS, `/Applications/x16emu*`.
   them is refused.
 - **Run.** PageZero starts `x16emu -prg <file> -run -scale 2`, in the
   project folder (`-fsroot`), with `-sound none` when the sound is off.
-  Shift+F5 stops it and a second run replaces it. Restart Program starts it
-  again with the last build. x16emu takes a PRG only: a disk or cartridge
+  Shift+F5 stops it and a second run replaces it. Restart Program builds and
+  starts it again. x16emu takes a PRG only: a disk or cartridge
   target is refused.
 - **Debug.** x16emu has no remote interface: no monitor socket and no GDB
   stub (its `-testbench` mode has no breakpoints or stepping). PageZero's
@@ -2061,8 +2069,8 @@ on Linux Xemu publishes an amd64 `.deb` only, so locate the program there.
   the sound is off.
   Xemu picks the mode from the load address: `$2001` starts the program in
   MEGA65 mode, `$0801` in C64 mode. Its output is kept to the last 8 KB.
-  Shift+F5 stops it, a second run replaces it and Restart Program starts it
-  again with the last build. xmega65 takes a PRG only here: a disk or
+  Shift+F5 stops it, a second run replaces it and Restart Program builds and
+  starts it again. xmega65 takes a PRG only here: a disk or
   cartridge target is refused.
 - **Debug.** F5 debugs a MEGA65 program in xmega65 through Xemu's serial
   monitor (`uartmon`); see [Debugging on the MEGA65](#debugging-on-the-mega65)
@@ -2132,10 +2140,11 @@ details and the protocol: [`docs/mega65-debug.md`](https://github.com/pstankiewi
 - **macOS and Linux.** The monitor is a UNIX socket in a private temporary
   folder (only your user can open it); nothing listens on the network.
 - **Windows.** Xemu can only open its monitor as a TCP port on every
-  network interface there. Every Debug start therefore asks first: "the
+  network interface there. The first Debug start of each run of the IDE therefore asks: "the
   MEGA65 debugger port is reachable from your local network while
   debugging; Windows Firewall may ask", with Continue and Cancel (Cancel
-  is the default). PageZero picks a random free port, connects only from
+  is the default); after Continue it does not ask again until the IDE is
+  restarted. PageZero picks a random free port, connects only from
   this computer and closes Xemu when debugging ends. Build and Run opens
   no port.
 - **Lost connection.** If Xemu's monitor drops the connection, PageZero
@@ -3254,7 +3263,9 @@ It refuses, writes nothing and says why, when:
 
 A refusal shows a strip above the status bar with Restart Program and Cancel;
 for the data rules it also offers Apply anyway, which writes the new values
-over what the program stored. The program is never restarted without asking.
+over what the program stored. The program is never restarted without asking;
+Restart Program builds your current sources first, so the edit that was
+refused is what starts.
 With `[run] hot_reload_on_save = true` in `settings.toml` every save of a
 project file while a program runs applies the change the same way; a refusal
 then only shows in the status bar and the Problems panel.
@@ -3315,9 +3326,11 @@ column) have debug items:
 - *Edit Condition...* asks for the condition of the breakpoint on that line
   and creates the breakpoint when there is none;
 - *Add to Watch* (editor menu) adds the selection, or the symbol, number or
-  word at the caret, as a watch expression of the project;
+  word at the caret, as a watch expression of the project; the status line
+  says so and the Watch panel is shown;
 - *Break When Changed* (editor menu, with a session) sets a write watchpoint
-  on the address of the symbol or number at the caret.
+  on the address of the symbol or number at the caret; the status line says
+  so and the Breakpoints panel is shown.
 
 While the program is stopped, resting the pointer on a symbol, label or
 address shows its value in the hover, above the documentation: the byte and
@@ -3338,8 +3351,9 @@ toolbar at the top of the window (see chapter 9) shows the debug buttons in
 place of Run, Debug and Build (also when the toolbar is hidden and when you
 hide the debug panels):
 
-- Continue (Pause while the program runs) and Stop;
-- Step Into, Step Over, Step Out and Run to Cursor;
+- Continue (Pause while the program runs), Stop and Restart (Restart Program:
+  it builds, then starts the program again in the same session);
+- Step Over, Step Into, Step Out and Run to Cursor;
 - Apply Changes (the same as Alt+F5; on while the program runs);
 - Step Back, Step Back Over and Run Back, when the session records a timeline
   for reverse debugging;
@@ -3630,7 +3644,7 @@ is open, for example in a split) a hollow yellow arrow. A stop of the
 computer makes the computer the target again.
 
 **Switch the target.** The Computer and Drive 8 buttons of the toolbar,
-or `Debug: Switch Target` (palette, Debug menu; it goes round Computer,
+or `Switch Debug Target` (palette, Debug menu; it goes round Computer,
 Drive 8 and Drive 9 when attached), show the other CPU while the program is
 stopped; the editor jumps to that CPU's line at once. While a drive is the
 target:
@@ -4889,10 +4903,13 @@ password = ""              # optional, sent as X-Password; moved to the keychain
 timeout_seconds = 10
 ```
 
-`Build > Build and Run on Ultimate` builds the target and sends the output
+The three Ultimate commands are in the submenu `Build > Ultimate`. While Ultimate
+is the selected target, the Run button of the toolbar reads "Run on Ultimate"
+and sends there. A failed send shows a toast with a "Test connection" button.
+`Build > Ultimate > Build and Run on Ultimate` builds the target and sends the output
 (`.prg` is run, `.crt` is started, a disk image is mounted in drive A and
-loaded and run). `Build > Test Ultimate Connection` checks the connection.
-`Build > Check Ultimate (Reset and Run)` resets the machine, runs a tiny
+loaded and run). `Build > Ultimate > Test Ultimate Connection` checks the connection.
+`Build > Ultimate > Check Ultimate (Reset and Run)` resets the machine, runs a tiny
 test program and confirms through the API that it ran. None has a default
 key; bind one in `keymap.toml` (commands `run.ultimate`, `ultimate.test` and
 `ultimate.check`). Shift+F5 cancels a send; it cannot stop a program that

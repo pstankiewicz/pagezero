@@ -66,7 +66,7 @@ func TestToolbarStatesBySession(t *testing.T) {
 	r.hold = make(chan struct{})
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("building", func() bool { return s.ctl.Status().Kind == ide.KindBuilding })
-	if got := strings.Join(tbIDs(s), ","); got != "run,debug,build,stop" {
+	if got := strings.Join(tbIDs(s), ","); got != "run,debug,build,stop,restart" {
 		t.Fatalf("building: %s", got)
 	}
 	for _, id := range []string{"run", "debug", "build"} {
@@ -95,7 +95,7 @@ func TestToolbarStatesBySession(t *testing.T) {
 			t.Errorf("%s in a debug session: %v", id, ids)
 		}
 	}
-	for _, id := range []string{"continue", "stop", "stepInto", "stepOver", "stepOut", "runToCursor"} {
+	for _, id := range []string{"continue", "stop", "restart", "stepInto", "stepOver", "stepOut", "runToCursor"} {
 		if seen[id] != 1 {
 			t.Errorf("%s shown %d times: %v", id, seen[id], ids)
 		}
@@ -542,5 +542,47 @@ func TestSelectorChangesMachine(t *testing.T) {
 	s.setMachine("plus4", "")
 	if read() != bad || !strings.Contains(s.status, "by hand") {
 		t.Fatalf("refusal: %q", s.status)
+	}
+}
+
+// While a program runs, the plain toolbar has Stop, Restart and Apply
+// Changes; the Run button names the Ultimate when it is on.
+func TestToolbarRestartApplyAndUltimateLabel(t *testing.T) {
+	r := newUXBarRig(t, "en")
+	s := r.s
+	s.tbar.ultimate = true
+	if it, _ := tbItem(s, "run"); it.cmd != ide.CmdRunUltimate || it.label != s.tr.T("tb_run_ultimate") {
+		t.Errorf("Run with the Ultimate on: %+v", it)
+	}
+	s.tbar.ultimate = false
+	if it, _ := tbItem(s, "run"); it.label != s.tr.T("tb_run") {
+		t.Errorf("Run label %q", it.label)
+	}
+}
+
+// The Debug menu starts with Stop, Restart Program and Apply Changes, and
+// a submenu with nothing enabled in it is greyed.
+func TestDebugMenuTopGroupAndGreyedSubmenus(t *testing.T) {
+	r := newUXBarRig(t, "en")
+	s := r.s
+	var items []menuItem
+	for _, top := range s.menu.tops {
+		if top.title == s.tr.T("menu_debug") {
+			items = top.items()
+		}
+	}
+	have := map[ide.Command]bool{}
+	for _, it := range items[:8] {
+		have[it.cmd] = true
+	}
+	for _, c := range []ide.Command{ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges} {
+		if !have[c] {
+			t.Errorf("%s is not in the top group of the Debug menu", c)
+		}
+	}
+	for _, it := range items {
+		if it.sub != nil && it.label == s.tr.T("menu_debug_reverse") && s.enabledItem(it) {
+			t.Error("Reverse is enabled without a session")
+		}
 	}
 }

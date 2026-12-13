@@ -297,6 +297,9 @@ func (s *state) msgCovered(msg string) bool {
 			return st.Debug.State == debugger.Running && !st.Debug.Measure.Running
 		}
 		return !st.X16Debug && !st.MEGA65Onboarding
+	case ide.KindStopped:
+		// The left part says "Ready" once nothing runs.
+		return !s.dbgStatus.Active && !st.Busy
 	case ide.KindBuilt:
 		r := st.Result
 		return s.sbar.mem.ok && r != nil && r.PackedFrom == 0 && !r.Skipped
