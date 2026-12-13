@@ -2,6 +2,11 @@ package ide
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"os"
 
 	"pagezero/internal/snapshot"
 )
@@ -29,6 +34,7 @@ func (c *Controller) SaveSnapshot(st *snapshot.Store, name, note string) error {
 			st.Abort(p)
 			return failSnapshot(err)
 		}
+		p.Entry.Build = c.buildStampOf(l)
 		e, err := st.Commit(p)
 		if err != nil {
 			st.Abort(p)
@@ -61,6 +67,54 @@ func (c *Controller) RestoreSnapshot(st *snapshot.Store, id string) error {
 		}
 		return func(s *Status) { s.Kind = KindSnapshotRestored; s.Snapshot = name }
 	})
+}
+
+// BuildStamp identifies the program the running emulator was started from (a
+// fingerprint of the build output); "" without a session or when it cannot be
+// read. A snapshot keeps it, so a restore can say it was taken with another
+// build.
+func (c *Controller) BuildStamp() string {
+	c.mu.Lock()
+	l := c.sess
+	c.mu.Unlock()
+	if l == nil {
+		return ""
+	}
+	return c.buildStampOf(l)
+}
+
+func (c *Controller) buildStampOf(l *live) string {
+	c.mu.Lock()
+	res := l.res
+	c.mu.Unlock()
+	if res == nil || res.Output == "" {
+		return ""
+	}
+	return fileStamp(res.Output)
+}
+
+// stampLimit is the most of a file the stamp reads (a disk image is 170 KiB,
+// a cartridge up to a few MiB); a bigger one is stamped by size and time.
+const stampLimit = 8 << 20
+
+func fileStamp(path string) string {
+	fi, err := os.Stat(path)
+	if err != nil || !fi.Mode().IsRegular() {
+		return ""
+	}
+	if fi.Size() > stampLimit {
+		return fmt.Sprintf("s%d-%d", fi.Size(), fi.ModTime().UnixNano())
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, io.LimitReader(f, stampLimit)); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil)[:12])
 }
 
 func failSnapshot(err error) func(*Status) {

@@ -133,6 +133,8 @@ type state struct {
 	snaps     []snapshot.Entry
 	snapsErr  error
 	snapDirty bool
+	// buildStamp replaces the controller's build stamp (tests).
+	buildStamp func() string
 
 	view  *ide.DebugViewState // the Heat map and Graphics settings, saved with the workspace
 	cDirs map[string]cDirInfo // cached "has C sources" per folder (langprov.go)

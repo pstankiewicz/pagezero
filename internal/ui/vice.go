@@ -192,7 +192,51 @@ func (s *state) restoreSnapshot(id string) {
 	if st == nil {
 		return
 	}
+	// A snapshot holds the memory of the build it was taken with; after a
+	// rebuild the restored state no longer matches the code, so ask first.
+	if e, ok := s.snapshotEntry(id); ok && e.Build != "" {
+		if cur := s.currentBuildStamp(); cur != "" && cur != e.Build {
+			s.ask(s.tr.TF("snap_ask_old_build", map[string]any{"Name": snapLabel(e)}), "", []askButton{
+				{label: s.tr.T("snap_btn_restore_anyway"), act: func() { s.snapshotErr(s.ctl.RestoreSnapshot(st, id)) }},
+				{label: s.tr.T("btn_cancel"), act: func() {}},
+			}, nil)
+			return
+		}
+	}
 	s.snapshotErr(s.ctl.RestoreSnapshot(st, id))
+}
+
+func (s *state) currentBuildStamp() string {
+	if s.buildStamp != nil {
+		return s.buildStamp()
+	}
+	return s.ctl.BuildStamp()
+}
+
+// snapshotEntry finds a snapshot of the project by ID.
+func (s *state) snapshotEntry(id string) (snapshot.Entry, bool) {
+	st := s.snapStore()
+	if st == nil {
+		return snapshot.Entry{}, false
+	}
+	list, err := st.List()
+	if err != nil {
+		return snapshot.Entry{}, false
+	}
+	for _, e := range list {
+		if e.ID == id {
+			return e, true
+		}
+	}
+	return snapshot.Entry{}, false
+}
+
+// snapLabel is how a snapshot is named in a question.
+func snapLabel(e snapshot.Entry) string {
+	if e.Name != "" {
+		return e.Name
+	}
+	return e.Time().Format(snapTimeLayout)
 }
 
 // snapshotErr shows why a snapshot job could not even start.
@@ -430,7 +474,19 @@ func (s *state) askSnapshotNote(e snapshot.Entry) {
 	})
 }
 
+// deleteSnapshot asks, then deletes: the file cannot be brought back.
 func (s *state) deleteSnapshot(id string) {
+	name := id
+	if e, ok := s.snapshotEntry(id); ok {
+		name = snapLabel(e)
+	}
+	s.ask(s.tr.TF("snap_ask_delete", map[string]any{"Name": name}), "", []askButton{
+		{label: s.tr.T("snap_btn_delete"), act: func() { s.deleteSnapshotNow(id) }},
+		{label: s.tr.T("btn_cancel"), act: func() {}},
+	}, nil)
+}
+
+func (s *state) deleteSnapshotNow(id string) {
 	if st := s.snapStore(); st != nil {
 		if err := st.Delete(id); err != nil {
 			s.dbg.note = s.snapshotErrText(err)
