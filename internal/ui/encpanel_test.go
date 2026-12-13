@@ -11,6 +11,7 @@ import (
 func TestEncyclopediaPanelStaysOpenOnInsert(t *testing.T) {
 	h := memProject(t, "en", map[string]string{"main.asm": "\tnop\n"}, "main.asm")
 	s := h.s
+	s.enc.cat = synthCatalogue(t) // not the embedded one: it stays unloaded
 	s.openEncyclopedia("")
 	h.frame()
 	h.frame()
@@ -27,7 +28,7 @@ func TestEncyclopediaPanelStaysOpenOnInsert(t *testing.T) {
 		break
 	}
 	if step == "" {
-		t.Skip("first entry has no steps")
+		t.Fatal("the synthetic entry has no step")
 	}
 	before := s.doc.Buf.Len()
 	s.encInsert(step, encyclopedia.MainFile)
