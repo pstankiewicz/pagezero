@@ -109,7 +109,10 @@ func (s *state) layoutStart(gtx layout.Context) {
 		}
 		if _, ok := ev.(key.EditEvent); ok {
 			// Typing does not turn the screen into an Untitled editor: the
-			// screen is left by an action (its buttons, New File, Open).
+			// screen is left by an action (its buttons, New File, Open); a
+			// hint says so instead of the typing vanishing.
+			s.notify(notice{kind: toastInfo, key: "start_typed", text: s.tr.TF("start_typed_hint",
+				map[string]any{"NewFile": s.keymap.Shortcut(ide.CmdFileNew)})})
 			continue
 		}
 		ke, isKey := ev.(key.Event)

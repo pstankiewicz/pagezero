@@ -4101,6 +4101,7 @@ gfx_bin_no_dialect = "To źródło nie ma linii włączającej plik (użyj ACME,
 gfx_bin_inserted = "Wstawiono: {{.Line}}"
 start_title = "PageZero"
 start_subtitle = "Lekkie IDE dla Commodore 64"
+start_typed_hint = "Naciśnij Enter, by uruchomić zaznaczoną akcję, lub {{.NewFile}}, by utworzyć nowy plik."
 start_new = "Nowy projekt…"
 start_open = "Otwórz folder…"
 start_open_file = "Otwórz plik…"

@@ -745,6 +745,11 @@ func (s *state) openFolderThen(dir string, then func()) {
 	}
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(s.tr.T("not_a_folder"))})
+		// A folder that is gone does not stay in the recent list.
+		if s.sess != nil {
+			s.sess.RecentFolders = dropPath(s.sess.RecentFolders, dir, abs)
+			s.touch()
+		}
 		return
 	}
 	s.askUnsaved(func() {
@@ -850,4 +855,21 @@ func (s *state) onFocus() {
 	s.gitOnFocus()
 	s.sbar.branchDirty = true // the branch may have changed outside
 	s.musicOnFocus()
+}
+
+// dropPath returns list without the given paths.
+func dropPath(list []string, drop ...string) []string {
+	out := make([]string, 0, len(list))
+	for _, p := range list {
+		keep := true
+		for _, d := range drop {
+			if p == d {
+				keep = false
+			}
+		}
+		if keep {
+			out = append(out, p)
+		}
+	}
+	return out
 }

@@ -4101,6 +4101,7 @@ gfx_bin_no_dialect = "This source has no line to include a file (use ACME, 64tas
 gfx_bin_inserted = "Inserted: {{.Line}}"
 start_title = "PageZero"
 start_subtitle = "A light IDE for the Commodore 64"
+start_typed_hint = "Press Enter to start the highlighted action, or {{.NewFile}} for a new file."
 start_new = "New Project…"
 start_open = "Open Folder…"
 start_open_file = "Open File…"
