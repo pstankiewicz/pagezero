@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"pagezero/internal/asmtest"
+	"pagezero/internal/editor/view"
 	"pagezero/internal/gfx/source"
 	"pagezero/internal/gutter"
 	"pagezero/internal/ide"
@@ -33,6 +35,18 @@ type asmTestState struct {
 	roms func() (basic, kernal, chargen []byte, err error)
 	// last counts of the last run, for the status line
 	pass, fail, rom int
+	// marks is the state of each test line after a run, for the gutter
+	// icons; it is rebuilt from probs.
+	marks map[testLine]view.Mark
+	// line is a scratch buffer for reading a line of a document
+	line []byte
+}
+
+// testLine names a test: the project-relative file ("" outside a project)
+// and the 1-based line of its directive.
+type testLine struct {
+	file string
+	line int
 }
 
 // maxTestPRG bounds the program file read for a test run (a PRG is at most
@@ -56,16 +70,78 @@ func (s *state) registerAsmTestCommands() {
 // last build: the program file the real assembler wrote and the labels read
 // from its label, listing or debug file.
 func (s *state) runAsmTests() {
+	t := s.fgroup().cur()
+	if t == nil || !isAsm(t.od) {
+		if s.asmt.running {
+			s.status = s.tr.T("t65_running")
+		} else {
+			s.status = s.tr.T("t65_not_asm")
+		}
+		return
+	}
+	s.runAsmTestsOf(t.od, nil)
+}
+
+// testMarkAt is the gutter icon of a 0-based line of a document: the run
+// triangle on a "; @test" line of an assembler file (green after a pass, red
+// after a failure), nothing on other lines.
+func (s *state) testMarkAt(od *openDoc, line int) view.Mark {
+	if !isAsm(od) || line < 0 || line >= od.doc.Buf.Lines() {
+		return view.MarkNone
+	}
+	s.asmt.line = od.doc.Buf.Line(line, s.asmt.line[:0])
+	if !bytes.Contains(s.asmt.line, []byte("@test")) || !asmtest.IsDirective(string(s.asmt.line)) {
+		return view.MarkNone
+	}
+	if m, ok := s.asmt.marks[testLine{s.relPath(od), line + 1}]; ok {
+		return m
+	}
+	return view.MarkTest
+}
+
+// runTestAt runs the one test whose directive is on a 0-based line.
+func (s *state) runTestAt(od *openDoc, line int) {
+	s.runAsmTestsOf(od, &testLine{s.relPath(od), line + 1})
+}
+
+// setTestMarks rebuilds the gutter icons from the rows of the last run.
+func (s *state) setTestMarks() {
+	s.asmt.marks = nil
+	for _, p := range s.asmt.probs {
+		if p.Tool != "6502 test" || strings.HasPrefix(p.Key, "t65_err_") {
+			continue
+		}
+		if s.asmt.marks == nil {
+			s.asmt.marks = make(map[testLine]view.Mark)
+		}
+		m := view.MarkTestFail
+		if p.Key == "t65_pass" {
+			m = view.MarkTestPass
+		}
+		s.asmt.marks[testLine{p.File, p.Line}] = m
+	}
+}
+
+// mergeTestProbs puts the rows of a single-test run in place of the rows of
+// the same test in the last results.
+func mergeTestProbs(old, fresh []problems.Problem, only testLine) []problems.Problem {
+	out := make([]problems.Problem, 0, len(old)+len(fresh))
+	for _, p := range old {
+		if p.File == only.file && p.Line == only.line {
+			continue
+		}
+		out = append(out, p)
+	}
+	return append(out, fresh...)
+}
+
+// runAsmTestsOf runs the tests of the program of an assembler document: all
+// of them, or only the one on the line only names.
+func (s *state) runAsmTestsOf(od *openDoc, only *testLine) {
 	if s.asmt.running {
 		s.status = s.tr.T("t65_running")
 		return
 	}
-	t := s.fgroup().cur()
-	if t == nil || !isAsm(t.od) {
-		s.status = s.tr.T("t65_not_asm")
-		return
-	}
-	od := t.od
 	rel := s.relPath(od)
 	var (
 		r     *zpasm.Result
@@ -127,7 +203,7 @@ func (s *state) runAsmTests() {
 		roms = s.ctl.C64ROMs
 	}
 	s.bg(func() func() {
-		probs, pass, fail, rom, ok := runAsmTestJob(ctx, load, read, roms, lone != "")
+		probs, pass, fail, rom, ok := runAsmTestJob(ctx, load, read, roms, lone != "", only)
 		return func() {
 			cancel()
 			s.asmt.running, s.asmt.cancel = false, nil
@@ -135,19 +211,26 @@ func (s *state) runAsmTests() {
 				s.status = s.tr.T("t65_build_first")
 				return
 			}
+			ran := len(probs)
+			if only != nil {
+				probs = mergeTestProbs(s.asmt.probs, probs, *only)
+			}
 			s.asmt.probs = probs
 			s.asmt.pass, s.asmt.fail, s.asmt.rom = pass, fail, rom
+			s.setTestMarks()
 			if fail > 0 {
 				s.tut.testFails++
 			} else if pass > 0 {
 				s.tut.testPasses++
 			}
 			s.lspRefreshDiags()
-			if len(probs) == 0 {
+			if ran == 0 {
 				s.status = s.tr.T("t65_none")
 				return
 			}
-			s.panel.visible = true
+			if only == nil || fail+rom > 0 {
+				s.panel.visible = true
+			}
 			s.status = s.tr.TF("t65_done", map[string]any{"Pass": pass, "Fail": fail, "ROM": rom})
 		}
 	})
@@ -157,12 +240,27 @@ func (s *state) runAsmTests() {
 // ROMs when a test may need them, runs the tests and makes the rows of the
 // Problems panel. ok is false when the program could not be read.
 func runAsmTestJob(ctx context.Context, load func() (asmtest.Program, []string, bool), read func(string) (string, bool),
-	roms func() ([]byte, []byte, []byte, error), lone bool) (probs []problems.Problem, pass, fail, rom int, ok bool) {
+	roms func() ([]byte, []byte, []byte, error), lone bool, only *testLine) (probs []problems.Problem, pass, fail, rom int, ok bool) {
 	prog, files, ok := load()
 	if !ok {
 		return nil, 0, 0, 0, false
 	}
 	tests, errs := asmtest.Collect(files, read)
+	if only != nil {
+		// one test: the others and the parse errors of the file stay as
+		// they were
+		var one []asmtest.Test
+		for _, t := range tests {
+			f := t.File
+			if lone {
+				f = ""
+			}
+			if f == only.file && t.Line == only.line {
+				one = append(one, t)
+			}
+		}
+		tests, errs = one, nil
+	}
 	var rs *asmtest.ROMs
 	if len(tests) > 0 && roms != nil {
 		if b, k, c, err := roms(); err == nil {
@@ -326,6 +424,7 @@ func (s *state) clearAsmTests() {
 		s.asmt.cancel()
 	}
 	s.asmt.probs = nil
+	s.asmt.marks = nil
 	if s.gt.cancel != nil {
 		s.gt.cancel()
 	}

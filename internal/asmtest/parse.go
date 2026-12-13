@@ -220,6 +220,14 @@ func directiveStart(s string) (int, bool) {
 	return i + 1, true
 }
 
+// IsDirective reports whether a line (without its newline) is a @test
+// directive, valid or not. It is what the editor's gutter uses to put a run
+// icon on the line.
+func IsDirective(line string) bool {
+	_, ok := directiveStart(line)
+	return ok
+}
+
 // parseDirective reads what follows "@test".
 func parseDirective(s string) (Test, *ParseError) {
 	t := Test{Limit: DefaultLimit}

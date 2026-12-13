@@ -198,7 +198,7 @@ func (s *state) markFor(od *openDoc, line int) view.Mark {
 	}
 	bp, ok := marks[line+1]
 	if !ok {
-		return view.MarkNone
+		return s.testMarkAt(od, line)
 	}
 	hollow := bp.Disabled || !bp.Resolved
 	var drive view.Mark

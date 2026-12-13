@@ -3259,6 +3259,13 @@ Change `cycles<=30` to `cycles<=20` and run again. The row turns into an error:
 on a row (or F8) puts the caret on the test's line. `Build > Clear 6502 Test
 Results` removes the rows.
 
+Every `@test` line has a small triangle in the breakpoint column of the gutter.
+A click on it runs that one test (the others keep their rows). The triangle
+becomes a filled green one after a pass and a red one with a bar at its tip
+after a failure or when the test needs the ROMs. A line that has a breakpoint
+shows the breakpoint instead, and a click there toggles the breakpoint. The
+icons go away with `Clear 6502 Test Results`.
+
 **The format.** A comment that starts with `;` (ACME, 64tass, ca65, DASM) or
 `//` (KickAssembler), then `@test`, the name in quotes, `call` and the routine,
 the start values, `expect` and the checks:

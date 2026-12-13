@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"pagezero/internal/asmtest"
+	"pagezero/internal/editor/view"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/settings"
@@ -142,5 +143,58 @@ func TestAsmTestMessagesInPolish(t *testing.T) {
 	}
 	if lone := asmTestProblems(results[:1], nil, true); lone[0].File != "" {
 		t.Error("a file outside a project has a path")
+	}
+}
+
+// A "; @test" line shows a run icon in the gutter; a click on it runs that
+// one test, and the icon then shows pass or fail while the other rows stay.
+func TestGutterRunSingleTest(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "name = \"t\"\n[[targets]]\nname = \"main\"\nsources = [\"main.asm\"]\n",
+		"main.asm":      asmTestSource,
+	})
+	deps := ide.DefaultDeps()
+	deps.LoadSettings = func() (settings.Settings, error) { return settings.Default(), nil }
+	h := newHarnessOpts(t, Options{Path: root, Deps: &deps})
+	s := h.s
+	s.asmt.roms = func() ([]byte, []byte, []byte, error) { return nil, nil, nil, errors.New("no VICE") }
+	h.waitFor("project", func() bool { return s.wsLoaded && s.doc.Path != "" })
+	if !isAsm(s.cur) {
+		t.Skip("document is not seen as assembler")
+	}
+	od := s.cur
+	if got := s.markFor(od, 0); got != view.MarkNone {
+		t.Fatalf("line 1 mark %v", got)
+	}
+	for _, l := range []int{1, 2, 3, 4} {
+		if got := s.markFor(od, l); got != view.MarkTest {
+			t.Fatalf("line %d mark %v before a run", l+1, got)
+		}
+	}
+	s.runTestAt(od, 2) // "adds wrong"
+	h.waitFor("one test", func() bool { return !s.asmt.running && len(s.asmt.probs) > 0 })
+	if len(s.asmt.probs) != 1 || s.asmt.fail != 1 || s.asmt.pass != 0 {
+		t.Fatalf("probs %d, counts %d %d", len(s.asmt.probs), s.asmt.pass, s.asmt.fail)
+	}
+	if got := s.markFor(od, 2); got != view.MarkTestFail {
+		t.Fatalf("failed test mark %v", got)
+	}
+	if got := s.markFor(od, 1); got != view.MarkTest {
+		t.Fatalf("other test mark %v", got)
+	}
+	s.runTestAt(od, 1) // "adds"
+	h.waitFor("second test", func() bool { return !s.asmt.running && len(s.asmt.probs) == 2 })
+	if s.markFor(od, 1) != view.MarkTestPass || s.markFor(od, 2) != view.MarkTestFail {
+		t.Fatalf("marks %v %v", s.markFor(od, 1), s.markFor(od, 2))
+	}
+	// a second run of the same test replaces its row
+	s.runTestAt(od, 2)
+	h.waitFor("again", func() bool { return !s.asmt.running })
+	if len(s.asmt.probs) != 2 {
+		t.Fatalf("rows after a rerun: %d", len(s.asmt.probs))
+	}
+	s.clearAsmTests()
+	if s.markFor(od, 1) != view.MarkTest {
+		t.Fatalf("mark after Clear %v", s.markFor(od, 1))
 	}
 }

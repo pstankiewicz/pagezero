@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- 6502 tests: a run triangle in the gutter of every `@test` line runs that one
+  test; the icon turns green after a pass and red after a failure.
 - Creating a REL file is one form (name, record length, records) instead of
   three prompts in a row; mistakes show in the form and the record editor opens
   on the new file.
