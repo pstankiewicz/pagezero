@@ -34,6 +34,7 @@ func (s *state) registerProfileCommands() {
 	s.disp.On(ide.CmdTimelineCapture, s.withProfiler(s.timelineCapture))
 	s.disp.On(ide.CmdTimelineCancel, s.withProfiler(func(d *ide.Debug) { d.CancelTimeline() }))
 	s.disp.On(ide.CmdTimelineClear, s.timelineClear)
+	s.disp.On(ide.CmdCaptureFrame, s.captureFrame)
 	s.registerCoverageCommands()
 	s.registerVICCommands()
 }
@@ -62,6 +63,23 @@ func (s *state) profileStart(d *ide.Debug) {
 func (s *state) timelineCapture(d *ide.Debug) {
 	s.setPlayers(d)
 	d.TimelineCapture()
+}
+
+// captureFrame records the raster timeline and the VIC-II writes of a frame
+// (the second only on a machine with a VIC-II) and keeps the dock on one of
+// the two views, so that the result shows where the capture was asked.
+func (s *state) captureFrame() {
+	d := s.ctl.Debug()
+	if d == nil {
+		s.status = s.tutKeys(s.tr.T("status_profile_no_session"))
+		return
+	}
+	s.setPlayers(d)
+	d.CaptureFrame()
+	s.status = s.tr.T("status_capture_frame")
+	if s.dbg != nil && !s.dbg.hidden && !s.dbg.retained && s.dbg.tab != tabVIC && s.dbg.tab != tabTimeline {
+		s.selectTab(tabTimeline)
+	}
 }
 
 // heatAt is the heat of a 0-based line of a document: 0 unless a profile is
@@ -429,7 +447,7 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	dbg := s.ctl.Debug() // nil when the session has ended; the last result is still shown
 	ts := s.dbgStatus.Timeline
 	live := dbg != nil
-	col := s.button(pp, 0, 0, s.tr.T("tl_btn_capture"), live && !ts.Busy, func() { s.timelineCapture(dbg) })
+	col := s.button(pp, 0, 0, s.tr.T("tl_btn_capture"), live && !ts.Busy && !s.dbgStatus.VIC.Busy, s.captureFrame)
 	col = s.button(pp, 0, col, s.tr.T("tl_btn_cancel"), live && ts.Busy, func() { dbg.CancelTimeline() })
 	tl := s.keep.tl
 	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), tl != nil, s.timelineClear)
