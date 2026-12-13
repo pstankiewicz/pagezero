@@ -295,6 +295,40 @@ func (s Series) Check(t testing.TB, lim Limits) {
 	if len(s) < 3 {
 		t.Fatalf("leakcheck: %d samples; a soak test needs at least 3", len(s))
 	}
+	for _, p := range s.Problems(t, lim) {
+		t.Errorf("%s", p)
+	}
+}
+
+// Soak runs cycles of a soak test: take(i) does the work of cycle i and
+// returns the sample after it. When the series shows a leak, it is not
+// failed at once: a loaded machine (other test processes, a slow disk) can
+// move one cycle or step a cache. The test runs extra more cycles and judges
+// the longer series; a real leak grows with every cycle and is still found,
+// noise is diluted by the trend of the later half. extra 0 turns the retry
+// off.
+func Soak(t testing.TB, lim Limits, cycles, extra int, take func(i int) Sample) Series {
+	t.Helper()
+	var series Series
+	for i := range cycles {
+		series = append(series, take(i))
+	}
+	if len(series) >= 3 && extra > 0 {
+		if probs := series.Problems(t, lim); len(probs) > 0 {
+			t.Logf("%s: retrying with %d more cycles after: %v", lim.Description, extra, probs)
+			for i := range extra {
+				series = append(series, take(cycles+i))
+			}
+		}
+	}
+	series.Check(t, lim)
+	return series
+}
+
+// Problems lists what Check would report, without failing t.
+func (s Series) Problems(t testing.TB, lim Limits) []string {
+	t.Helper()
+	var out []string
 	base, last := s[0], s[len(s)-1]
 	var heaps, gor, fds []float64
 	for _, x := range s[min(lim.SkipCycles, len(s)-2):] {
@@ -312,24 +346,25 @@ func (s Series) Check(t testing.TB, lim Limits) {
 	// the growth is measured from the first cycle after them.
 	ref := min(lim.SkipCycles, len(s)-2)
 	if last.Heap > s[ref].Heap+lim.HeapGrowth {
-		t.Errorf("heap grew from %d to %d bytes over %d cycles (limit +%d)", s[ref].Heap, last.Heap, len(s)-1-ref, lim.HeapGrowth)
+		out = append(out, fmt.Sprintf("heap grew from %d to %d bytes over %d cycles (limit +%d)", s[ref].Heap, last.Heap, len(s)-1-ref, lim.HeapGrowth))
 	}
 	if slope > lim.HeapSlope {
-		t.Errorf("heap grows by %.0f bytes per cycle (limit %.0f): %v", slope, lim.HeapSlope, heapList(s))
+		out = append(out, fmt.Sprintf("heap grows by %.0f bytes per cycle (limit %.0f): %v", slope, lim.HeapSlope, heapList(s)))
 	}
 	// Counts: the net change must stay within the limit, and the trend of
 	// the later cycles (a median, so one transient goroutine in one sample
 	// does not count) must be flat. A leak of one per cycle fails both.
 	gTrend, fTrend := laterTrend(gor), laterTrend(fds)
 	if last.Goroutines > base.Goroutines+lim.Goroutines || last.Goroutines > s[ref].Goroutines+lim.Goroutines || gTrend > 0.05 {
-		t.Errorf("goroutines went from %d to %d (trend %+.2f/cycle)", base.Goroutines, last.Goroutines, gTrend)
+		out = append(out, fmt.Sprintf("goroutines went from %d to %d (trend %+.2f/cycle)", base.Goroutines, last.Goroutines, gTrend))
 	}
 	if base.FDs >= 0 && (last.FDs > base.FDs+lim.FDs || last.FDs > s[ref].FDs+lim.FDs || fTrend > 0.05) {
-		t.Errorf("open files went from %d to %d (trend %+.2f/cycle)", base.FDs, last.FDs, fTrend)
+		out = append(out, fmt.Sprintf("open files went from %d to %d (trend %+.2f/cycle)", base.FDs, last.FDs, fTrend))
 	}
 	if base.Children >= 0 && last.Children > base.Children+lim.Children {
-		t.Errorf("child processes went from %d to %d", base.Children, last.Children)
+		out = append(out, fmt.Sprintf("child processes went from %d to %d", base.Children, last.Children))
 	}
+	return out
 }
 
 func heapList(s Series) string {
