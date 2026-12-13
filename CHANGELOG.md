@@ -12,6 +12,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Debug toolbar has a Build button. PageZero comes to the front when the
+  program stops at a breakpoint, a watchpoint or an error (`[debug]
+  raise_on_stop`, on by default, a row in Settings; best effort, nothing
+  happens where the window system refuses). The Profiler tab has one `Profile`
+  toggle and the menu item reads "Start Profiler (Resets the Counts)"; the
+  Coverage tab has one `Record` toggle. A failed build opens the Problems
+  panel and the next clean build closes it again if it was opened that way.
+  The memory editor leaves edit mode when it loses focus. Hovering an address
+  in drive code with the Computer as the target says so instead of showing
+  computer memory. Break When Changed while the program runs says that the
+  program goes on. Toasts stay above the debug dock.
 - Restart and Apply Changes buttons next to Stop in the toolbar while a program
   runs (Restart is also in the debug toolbar). The Debug menu starts with
   Stop, Restart Program and Apply Changes; submenus with nothing to pick are

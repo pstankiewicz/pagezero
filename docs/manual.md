@@ -3731,8 +3731,11 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 
 - **Profiler:** VICE's profiler is started with the debug session (it costs
   the emulation nothing measurable), so let the program run, then `Stop Profiler
-  and Show Result` (or `Show Profile So Far`). `Start or Reset Profiler` (the
-  `Reset` button of the tab) while it counts is a reset: it clears the counts, and the Heat map's exact layer with them
+  and Show Result` (or `Show Profile So Far`). The tab says "Counting every
+  cycle since the session started" while it counts. Its `Profile` button is
+  one toggle: lit while the profiler counts, a click stops it and shows the
+  result, the next click counts again. `Start Profiler (Resets the Counts)`
+  (the `Reset` button of the tab) while it counts is a reset: it clears the counts, and the Heat map's exact layer with them
   (one profiler run per session, read by both; the Heat map's `Reset counts`
   is the same action). VICE's own profiler counts every CPU
   cycle, so the result is exact (VICE 3.8 and later). The editor gutter gets a
@@ -3751,16 +3754,41 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
   and `Clear Raster Timeline`, or when the code moves after a rebuild.
 - Tunes of the project are known to the profiler: time in a tune's memory is
 
+### 12.0 Small debug comforts
+
+- **Window to the front:** when the program stops at a breakpoint, a
+  watchpoint, a BRK or JAM, or a BASIC error, PageZero brings its window to the
+  front, so you land in the editor and not in the emulator. Steps, pauses and
+  the start stop do not. Switch it off with the row "Bring PageZero to the
+  front at a breakpoint" in `File > Settings` (`raise_on_stop` in `[debug]`).
+  It is best effort: macOS, Windows and X11 raise the window; a window system
+  that refuses (some Wayland compositors, focus-stealing prevention) leaves it
+  where it is, and nothing else happens.
+- **Build while debugging:** the debug toolbar has a Build button (after Apply
+  Changes). It builds and keeps the session running.
+- **Problems panel:** a failed build opens it; the next clean build closes it
+  again unless you used it in between (clicked, toggled or opened it yourself).
+- **Memory editing** ends when the byte cursor loses the keyboard focus (a click
+  in the editor or elsewhere); a half typed byte is dropped.
+- **Hover in drive code:** with the Computer as the debug target, an address in
+  a drive code file says it is in the drive's memory instead of showing a value
+  read from the computer. Choose Drive 8 as the target to read it.
+- **Break When Changed** also works while the program runs: the monitor halts
+  the program for the moment it installs the point and lets it go on; the
+  status line says the program keeps running and stops at the next write.
+- Toasts float over the editors and stay above the debug dock, so they never
+  cover the dock's buttons.
+
 ### 12.1 Code coverage
 
-Which source lines ran during a debug session. `Debug > Start Code Coverage`
-restarts VICE's profiler (so the Profiler tab's counts and the Heat map's exact
+Which source lines ran during a debug session. the `Record` button of the Coverage tab (one toggle: a click
+starts, the next click stops and reads the result; `Debug > Start Code
+Coverage` and `Stop Code Coverage` do the same) restarts VICE's profiler (so the Profiler tab's counts and the Heat map's exact
 layer start again with it; the Coverage tab says so before you start, and with a result on screen it
-says that Start discards the result, in a note and in the Start button's
+says that Record discards the result, in a note and in the button's
 tooltip), let the program run through what you want to test,
-then `Stop Code Coverage` reads every instruction that ran. The commands are
-also in the palette and the Coverage tab (buttons Start, Stop, Clear); they
-have no default key.
+then click Record again (or `Stop Code Coverage`) to read every instruction
+that ran. The commands are also in the palette; they have no default key.
 
 - **Gutter:** a thin green bar next to the line number for a line that ran, a
   red bar for code that never ran, nothing for lines without code.
