@@ -90,12 +90,12 @@ func TestToolbarStatesBySession(t *testing.T) {
 	for _, id := range ids {
 		seen[id]++
 	}
-	for _, id := range []string{"run", "debug", "build"} {
+	for _, id := range []string{"run", "debug"} {
 		if seen[id] > 0 {
 			t.Errorf("%s in a debug session: %v", id, ids)
 		}
 	}
-	for _, id := range []string{"continue", "stop", "restart", "stepInto", "stepOver", "stepOut", "runToCursor"} {
+	for _, id := range []string{"continue", "stop", "restart", "stepInto", "stepOver", "stepOut", "runToCursor", "build"} {
 		if seen[id] != 1 {
 			t.Errorf("%s shown %d times: %v", id, seen[id], ids)
 		}

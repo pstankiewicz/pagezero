@@ -99,6 +99,8 @@ func (s *state) debugBarItems() []dbgItem {
 		dbgItem{id: "stepOut", icon: iconStepOut, cmd: ide.CmdStepOut, label: s.tr.T("dbgbar_step_out"), enabled: stopped, act: do(ide.CmdStepOut)},
 		dbgItem{id: "runToCursor", icon: iconRunToCursor, cmd: ide.CmdRunToCursor, label: s.tr.T("dbgbar_run_to_cursor"), enabled: stopped && s.relPath(s.cur) != "", act: do(ide.CmdRunToCursor)},
 		dbgItem{id: "applyChanges", icon: icons.RefreshCw, cmd: ide.CmdApplyChanges, label: s.tr.T("dbgbar_apply_changes"), enabled: s.cmdEnabled(ide.CmdApplyChanges), sep: true, act: do(ide.CmdApplyChanges)},
+		// Build only: the session goes on (B3).
+		dbgItem{id: "build", icon: icons.Hammer, cmd: ide.CmdBuild, label: s.tr.T("tb_build"), enabled: s.cmdEnabled(ide.CmdBuild) && !s.ctl.Status().Busy, act: do(ide.CmdBuild)},
 	)
 	if d != nil && d.CanRewind() {
 		// The timeline is the computer's: not while a drive is the target.
