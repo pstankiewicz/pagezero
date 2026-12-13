@@ -516,24 +516,36 @@ func (s *state) expDelete(n *node) {
 		return
 	}
 	root := s.exp.root.path
-	s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name}),
-		modalBtn{label: s.tr.T("btn_move_to_trash"), def: true, act: func() {
-			err := ide.MoveToTrash(root, n.path)
-			if !errors.Is(err, ide.ErrNoTrash) {
-				s.finishDelete(n, err)
-				return
-			}
-			// No trash here: delete for good only if the user says so.
-			s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_permanent", map[string]any{"Name": n.name}),
-				modalBtn{label: s.tr.T("btn_delete"), danger: true, act: func() { s.finishDelete(n, ide.Remove(root, n.path)) }},
-				modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
-		}},
-		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
+	trash := func() {
+		err := ide.MoveToTrash(root, n.path)
+		if !errors.Is(err, ide.ErrNoTrash) {
+			s.finishDelete(n, err)
+			return
+		}
+		// No trash here: delete for good only if the user says so.
+		s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_permanent", map[string]any{"Name": n.name}),
+			modalBtn{label: s.tr.T("btn_delete"), danger: true, act: func() { s.finishDelete(n, ide.Remove(root, n.path)) }},
+			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+	}
+	if s.sess != nil && s.sess.TrashNoAsk {
+		trash()
+		return
+	}
+	btns := []modalBtn{{label: s.tr.T("btn_move_to_trash"), def: true, act: trash}}
+	if s.sess != nil {
+		btns = append(btns, modalBtn{label: s.tr.T("btn_trash_no_ask"), act: func() {
+			s.sess.TrashNoAsk = true
+			s.touch()
+			trash()
+		}})
+	}
+	btns = append(btns, modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
+	s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name}), btns...)
 }
 
 func (s *state) finishDelete(n *node, err error) {
 	if err != nil {
-		s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
 		return
 	}
 	s.closePath(n.path)
