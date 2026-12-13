@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
 )
 
@@ -251,4 +252,26 @@ func TestHoverInDriveCodeSaysTheComputerIsTheTarget(t *testing.T) {
 	if r.fake.Count("ReadMemory") != before {
 		t.Fatal("the computer's memory was read for a drive address")
 	}
+}
+
+// Break When Changed works while the program runs: the point is set and the
+// status says the program goes on and stops at the next write (B-N8).
+func TestBreakWhenChangedWhileRunning(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(2)
+	r.s.breakWhenChanged(0xD020)
+	if !strings.Contains(r.s.status, "next write") && r.s.dbgStatus.State != debugger.Running {
+		// Stopped: the plain message.
+		if !strings.Contains(r.s.status, "D020") {
+			t.Fatalf("status %q", r.s.status)
+		}
+	}
+	r.s.ctl.Debug().Continue()
+	r.waitFor("running", func() bool { r.frame(); return r.s.dbgStatus.State == debugger.Running })
+	r.s.breakWhenChanged(0xD021)
+	if !strings.Contains(r.s.status, "D021") || !strings.Contains(r.s.status, "next write") {
+		t.Fatalf("status while running: %q", r.s.status)
+	}
+	waitFake(t, "watchpoint", func() bool { return r.fake.Count("AddWatchpoint") >= 2 })
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"pagezero/internal/debugger"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 )
@@ -123,7 +124,13 @@ func (s *state) breakWhenChanged(addr uint16) {
 		s.status = s.errText(err)
 		return
 	}
-	s.status = s.tr.TF("status_break_changed", map[string]any{"Addr": fmt.Sprintf("%04X", addr)})
+	// While the program runs the monitor halts it for the moment the point
+	// is installed and lets it go on; the status says so.
+	key := "status_break_changed"
+	if s.dbgStatus.State == debugger.Running {
+		key = "status_break_changed_running"
+	}
+	s.status = s.tr.TF(key, map[string]any{"Addr": fmt.Sprintf("%04X", addr)})
 	s.showPanel(tabPoints)
 }
 
