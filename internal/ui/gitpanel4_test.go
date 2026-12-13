@@ -401,4 +401,18 @@ func TestGitHistorySplitShowsFilesAndDiff(t *testing.T) {
 	if s.gitHistWheel(2, 3) {
 		t.Error("wheel over the commits was taken")
 	}
+	// Sideways scrolling works over the diff only and never goes negative.
+	if !s.gitHistWheelX(hd.diffX+5, 4) || hd.dleft != 4 {
+		t.Errorf("sideways over the diff: %d", hd.dleft)
+	}
+	if s.gitHistWheelX(2, 4) || hd.dleft != 4 {
+		t.Error("sideways over the commits was taken")
+	}
+	hd.scrollDiffX(-100)
+	if hd.dleft != 0 {
+		t.Errorf("left of the start: %d", hd.dleft)
+	}
+	if diffCut("+añb", 3) != "b" || diffCut("abc", 9) != "" || diffCut("abc", 0) != "abc" {
+		t.Error("diffCut")
+	}
 }

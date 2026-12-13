@@ -20,6 +20,7 @@ type histDetail struct {
 	sel   int // entry shown: 0 is the message, n the file n-1
 	ftop  int // first entry in the files column
 	dtop  int // first line in the diff column
+	dleft int // first character (rune) of the lines in the diff column
 	// Left edges of the columns at the last frame, for the wheel.
 	filesX, diffX int
 }
@@ -49,7 +50,7 @@ func (h *histDetail) selectEntry(i int, vis int) {
 		return
 	}
 	h.sel = min(max(i, 0), n-1)
-	h.dtop = 0
+	h.dtop, h.dleft = 0, 0
 	if h.sel < h.ftop {
 		h.ftop = h.sel
 	}
@@ -60,6 +61,30 @@ func (h *histDetail) selectEntry(i int, vis int) {
 
 func (h *histDetail) scrollDiff(d, vis int) {
 	h.dtop = min(max(h.dtop+d, 0), max(len(h.lines())-vis, 0))
+}
+
+// maxDiffLeft bounds the sideways scrolling of the diff column.
+const maxDiffLeft = 4000
+
+// scrollDiffX moves the diff column sideways by d characters; the drawing
+// keeps it where the longest visible line still shows.
+func (h *histDetail) scrollDiffX(d int) {
+	h.dleft = min(max(h.dleft+d, 0), maxDiffLeft)
+}
+
+// diffCut returns the part of a diff line that starts at character left.
+func diffCut(l string, left int) string {
+	if left <= 0 {
+		return l
+	}
+	n := 0
+	for i := range l {
+		if n == left {
+			return l[i:]
+		}
+		n++
+	}
+	return ""
 }
 
 func (h *histDetail) scrollFiles(d, vis int) {
@@ -140,5 +165,15 @@ func (s *state) gitHistWheel(x, d int) bool {
 	default:
 		return false
 	}
+	return true
+}
+
+// gitHistWheelX scrolls the diff column sideways when the pointer is over it.
+func (s *state) gitHistWheelX(x, d int) bool {
+	h := &s.gp.hd
+	if h.diffX <= 0 || x < h.diffX {
+		return false
+	}
+	h.scrollDiffX(d)
 	return true
 }

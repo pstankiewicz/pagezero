@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Git History: the diff column scrolls sideways (Shift with the wheel).
+- Sprite multiplexer template: the X high bit per sprite (`spr_xh` to `$D010`)
+  and raster lines of 256 or more are handled.
 - Music: `Locate tracker...` (on the Music panel song line and on the "not set
   up" message) picks the tracker program, saves it and starts the tracker; the
   panel shows it only while no program is set.
@@ -364,6 +367,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Soak tests wait for background work to settle and look again with more
+  cycles before they report growth, so a loaded machine no longer fails them.
 - Dragging the dock splitter no longer runs ahead of the pointer when several
   drag events arrive in one frame.
 - Restart Program builds the sources first (nothing is rebuilt when none changed),

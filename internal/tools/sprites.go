@@ -274,8 +274,8 @@ func muxSyntaxOf(d source.Dialect) (muxSyntax, bool) {
 // finds its labels at the first column.
 const muxTemplate = `; Sprite multiplexer skeleton: a STARTING POINT, not a finished engine.
 ; MUX_COUNT virtual sprites share the 8 hardware sprites. Each frame:
-;   1. the program sets spr_x, spr_y and spr_ptr (X is the low byte; the
-;      high bit of X is not handled here);
+;   1. the program sets spr_x, spr_y and spr_ptr (spr_x is the low byte of
+;      X; spr_xh is 0, or 1 for X of 256 and more, and goes to $D010);
 ;   2. mux_sort orders the sprites by Y (an insertion sort, fast because the
 ;      order changes little from one frame to the next);
 ;   3. a raster interrupt hands the sprites to the hardware sprites in Y
@@ -285,8 +285,10 @@ const muxTemplate = `; Sprite multiplexer skeleton: a STARTING POINT, not a fini
 ; sprite may reuse a hardware sprite only when the sprite 8 places before it
 ; has ended, 21 lines (42 when Y-expanded) plus MUX_LEAD above it. Put this
 ; where it is not run into (after the main loop), call mux_init once and
-; mux_sort once per frame. Screen memory is at MUX_SCREEN. Raster lines
-; above 255 are not handled.
+; mux_sort once per frame. Screen memory is at MUX_SCREEN. Y is a byte, so
+; a sprite starts on a line below 256; when the interrupt runs on a raster
+; line of 256 or more ($D011 bit 7 set), every start line has passed and the
+; next sprite is handed out at once.
 ${COUNT}
 ${SCREEN}
 ${LEAD}
@@ -317,6 +319,8 @@ ${TOP}
         inx
         cpx #MUX_COUNT
         bne mux_init_order
+        lda #1
+        sta mux_mask
         lda #$ff
         sta $d015
         cli
@@ -364,6 +368,17 @@ ${TOP}
         sta $d001,x
         lda spr_x,y
         sta $d000,x
+        lda spr_xh,y
+        beq mux_irq_xlow
+        lda $d010
+        ora mux_mask
+        bne mux_irq_xset
+@mux_irq_xlow
+        lda mux_mask
+        eor #$ff
+        and $d010
+@mux_irq_xset
+        sta $d010
         txa
         lsr
         tax
@@ -375,6 +390,12 @@ ${TOP}
         adc #2
         and #$0f
         sta mux_slot2
+        lda mux_mask
+        asl
+        bcc mux_irq_mask
+        lda #1
+@mux_irq_mask
+        sta mux_mask
         ldx mux_next
         cpx #MUX_COUNT
         bcs mux_irq_frame
@@ -384,6 +405,8 @@ ${TOP}
         lda spr_y,y
         sec
         sbc #MUX_LEAD
+        bit $d011
+        bmi mux_irq_put
         cmp $d012
         bcc mux_irq_put
         sta $d012
@@ -392,11 +415,15 @@ ${TOP}
         lda #0
         sta mux_next
         sta mux_slot2
+        lda #1
+        sta mux_mask
         lda #MUX_TOP
         sta $d012
         jmp $ea81
 
 @spr_x
+${RES}
+@spr_xh
 ${RES}
 @spr_y
 ${RES}
@@ -407,6 +434,8 @@ ${RES}
 @mux_next
 ${RES1}
 @mux_slot2
+${RES1}
+@mux_mask
 ${RES1}
 @mux_key
 ${RES1}
