@@ -1150,7 +1150,7 @@ the window.
 - The list shows the title in the language of the interface. The search box
   looks in the title, the description and the id. Three drop-downs filter by
   machine, language and topic (Alt+M, Alt+L and Alt+T open them from the
-  keyboard; Cmd+M, Cmd+L and Cmd+T on a Mac, where Option with a letter types a character); "all" clears a filter. The filters and the selected example are
+  keyboard; Ctrl+M, Ctrl+L and Ctrl+T on a Mac, where Option with a letter types a character); "all" clears a filter. The filters and the selected example are
   remembered between sessions. Up and Down move in the list. A line at the
   bottom says that Run works on a temporary copy: use Open as Project... to
   keep your changes.

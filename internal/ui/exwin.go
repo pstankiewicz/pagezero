@@ -40,10 +40,11 @@ const exPreviewLines = 22
 var exDDKeys = []key.Name{"M", "L", "T"}
 
 // exDDMod is the modifier of those keys: Alt, except on a Mac where Option with
-// a letter types a character into the search box, so Cmd is used there.
+// a letter types a character into the search box, so Ctrl is used there (Cmd+L
+// and Cmd+T are Go to Line and Go to Symbol).
 func exDDMod() key.Modifiers {
 	if optionTypesOS {
-		return key.ModCommand
+		return key.ModCtrl
 	}
 	return key.ModAlt
 }
@@ -406,7 +407,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow} {
 		fs = append(fs, key.Filter{Focus: &w.search, Name: n})
 	}
-	// Alt+M, Alt+L and Alt+T (Cmd on a Mac) open the lists of the filters (machine,
+	// Alt+M, Alt+L and Alt+T (Ctrl on a Mac) open the lists of the filters (machine,
 	// language, topic; no keymap uses them); with a list open Enter takes
 	// the row.
 	for _, n := range exDDKeys {

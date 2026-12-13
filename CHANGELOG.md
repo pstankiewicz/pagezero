@@ -12,7 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
-- Examples window: the filter drop-down keys are Cmd+M, Cmd+L and Cmd+T on a Mac
+- Examples window: the filter drop-down keys are Ctrl+M, Ctrl+L and Ctrl+T on a Mac
   (Option with a letter typed a character there); Alt on other systems.
 - Theme preview: in `View > Appearance` the highlighted theme row shows the theme
   live; closing the menu or leaving the rows restores the chosen one.
