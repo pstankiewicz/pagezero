@@ -204,6 +204,16 @@ func TestMusicMessagesWhenNotSetUp(t *testing.T) {
 		if !strings.Contains(h.s.mus.note, want[1]) {
 			t.Errorf("%s tracker: %q", lang, h.s.mus.note)
 		}
+		// The tracker row offers Locate tracker; the failed start offers Open Tools.
+		found := false
+		for _, tt := range h.s.toasts.list {
+			if tt.key == "tracker" && len(tt.acts) == 1 {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s tracker: no Open Tools toast", lang)
+		}
 		// The song file does not exist either, but the first thing to say is
 		// the missing exporter.
 		_ = os.WriteFile(filepath.Join(h.s.ws.Project.Root, "music", "a.sng"), []byte("x"), 0o644)

@@ -1538,6 +1538,7 @@ music_row_noplay = "{{.Name}}  ${{.Start}}-${{.End}}  init ${{.Init}}  brak play
 music_row_bad = "{{.Name}}: {{.Err}}"
 music_info = "{{.Title}} - {{.Author}} ({{.Released}})"
 music_info2 = "{{.Pages}} stron, {{.Size}} B, {{.Songs}} utworów, SID: {{.Chips}}, {{.Format}}"
+music_locate_tracker = "[Wskaż tracker…]"
 music_cia = "Taktowany przez CIA 1, nie przez ramkę: jedno wywołanie play na ramkę może grać w złym tempie."
 music_conflict = "Koliduje z {{.With}} w ${{.Start}}-${{.End}}"
 music_conflict_reserved = "Zajmuje {{.With}} w ${{.Start}}-${{.End}}"
