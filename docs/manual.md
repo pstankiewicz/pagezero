@@ -5630,8 +5630,10 @@ Report problems with the version, the system and the message text.
 program in VICE and records your joystick and typed keys frame by frame; play
 with the joystick keys set up in VICE. The emulator runs without sound while it
 records (and while tests replay), and a VICE the IDE was running is stopped
-first. `Build > Stop Recording` writes `tests/play.gametest.toml` (the status
-bar says where) and opens it. Add assertions (`Build > Add Screen Assertion to
+first. While it records, the toolbar shows a red `Stop Recording` button (also
+when the toolbar is hidden) and an `Add assertion` button, the same as the two
+Build menu commands. `Stop Recording` writes `tests/play.gametest.toml` (the
+status bar says where) and opens it. Add assertions (`Build > Add Screen Assertion to
 Recording`, or by hand: memory, screen text, registers, PC range at a frame) and
 run them with Ctrl+Shift+T together with the 6502 unit tests: each file is
 replayed in VICE and the Problems panel shows the frame and the difference of a

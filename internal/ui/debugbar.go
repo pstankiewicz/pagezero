@@ -207,7 +207,7 @@ func (s *state) dbgIconColor(it dbgItem) color.NRGBA {
 		return color.NRGBA{}
 	case it.icon == iconContinue:
 		return tok().OK
-	case it.icon == iconStop:
+	case it.icon == iconStop, it.icon == icons.CircleDot:
 		return tok().Error
 	case it.icon == icons.Bug:
 		return tok().Hue.Orange // the colour of a debug session

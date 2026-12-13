@@ -45,7 +45,9 @@ type toolbarUI struct {
 }
 
 // toolbarShown reports whether the toolbar is drawn.
-func (s *state) toolbarShown() bool { return s.tbar.visible || s.debugBarShown() }
+func (s *state) toolbarShown() bool {
+	return s.tbar.visible || s.debugBarShown() || s.gt.rec != nil
+}
 
 // toggleToolbar shows or hides the toolbar.
 func (s *state) toggleToolbar() {
@@ -77,6 +79,13 @@ func (s *state) toolbarItems() []dbgItem {
 		if s.ctl.SessionRunning() {
 			out = append(out, dbgItem{id: "applyChanges", icon: icons.RefreshCw, cmd: ide.CmdApplyChanges, label: s.tr.T("dbgbar_apply_changes"), enabled: s.cmdEnabled(ide.CmdApplyChanges), act: do(ide.CmdApplyChanges)})
 		}
+	}
+	if s.gt.rec != nil {
+		// While a game test is recorded: end it and save it, or add an
+		// assertion on the screen now.
+		out = append(out,
+			dbgItem{id: "stopRecording", icon: icons.CircleDot, cmd: ide.CmdGameTestStop, label: s.tr.T("tb_stop_recording"), enabled: true, sep: true, keep: true, act: do(ide.CmdGameTestStop)},
+			dbgItem{id: "addAssertion", icon: icons.Plus, cmd: ide.CmdGameTestAddAssert, label: s.tr.T("tb_add_assertion"), enabled: true, act: do(ide.CmdGameTestAddAssert)})
 	}
 	return out
 }

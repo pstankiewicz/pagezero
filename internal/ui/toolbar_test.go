@@ -586,3 +586,42 @@ func TestDebugMenuTopGroupAndGreyedSubmenus(t *testing.T) {
 		}
 	}
 }
+
+// While a game test is recorded the toolbar shows Stop Recording and Add
+// assertion, even when the toolbar is hidden; the buttons run the commands.
+func TestToolbarStopRecordingButton(t *testing.T) {
+	r := newUXBarRig(t, "en")
+	s := r.s
+	if _, ok := tbItem(s, "stopRecording"); ok {
+		t.Fatal("Stop Recording without a recording")
+	}
+	s.tbar.visible = false
+	s.gt.rec = &gameRec{stop: make(chan struct{}), capture: make(chan struct{}, 1)}
+	if !s.toolbarShown() {
+		t.Fatal("toolbar hidden while recording")
+	}
+	it, ok := tbItem(s, "stopRecording")
+	if !ok || !it.enabled || it.cmd != ide.CmdGameTestStop || it.label != "Stop Recording" {
+		t.Fatalf("Stop Recording: %+v", it)
+	}
+	add, ok := tbItem(s, "addAssertion")
+	if !ok || add.cmd != ide.CmdGameTestAddAssert {
+		t.Fatalf("Add assertion: %+v", add)
+	}
+	add.act()
+	select {
+	case <-s.gt.rec.capture:
+	default:
+		t.Error("Add assertion did not ask for a capture")
+	}
+	it.act()
+	select {
+	case <-s.gt.rec.stop:
+	default:
+		t.Error("Stop Recording did not end the recording")
+	}
+	s.gt.rec = nil
+	if _, ok := tbItem(s, "stopRecording"); ok {
+		t.Error("button stays after the recording")
+	}
+}

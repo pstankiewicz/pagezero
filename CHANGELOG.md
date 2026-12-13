@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Game tests: while a test is recorded the toolbar shows `Stop Recording` and
+  `Add assertion` buttons.
 - 6502 tests: a run triangle in the gutter of every `@test` line runs that one
   test; the icon turns green after a pass and red after a failure.
 - Creating a REL file is one form (name, record length, records) instead of
