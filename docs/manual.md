@@ -321,13 +321,18 @@ shows over the screen or while a tutorial runs. The explorer beside it offers
 `Open Folder` and `New Project` too.
 
 A moment after start PageZero looks for VICE in the background. If none is
-usable, a bar under the toolbar says so. Its `Install or Locate...` button
-opens the Tools window on VICE ([section 7.9](#79-tools-and-emulators)); the
-cross hides the bar. Both buttons also work from the keyboard (Tab to move to
+usable, a bar under the toolbar says so. When Homebrew (macOS) or winget
+(Windows) is there, its button reads `Install VICE`: it opens the Tools window
+on VICE and asks to confirm the install command ([section
+7.9](#79-tools-and-emulators)). Without a package manager the button reads
+`Install or Locate...` and only opens the Tools window on VICE. The cross hides
+the bar. Both buttons also work from the keyboard (Tab to move to
 one, Enter or Space to press it). If you pressed Run before VICE was set up,
-the Run starts again by itself as soon as the Tools window finds VICE; if you
-close the Tools window without VICE found, that Run is cancelled and the status
-bar says so.
+the Run starts again by itself as soon as VICE is found (the Tools window
+closes then, so you see the run); if you close the Tools window without VICE
+found, that Run is cancelled and the status bar says so. The same holds for any
+tool: a build that failed for want of an assembler, a compiler or Java starts
+again after you install or locate it.
 
 If VICE is not found, the status bar tells you which setting to make (it
 reads "The VICE emulator is not set. Set vice.c64 in ..." with the path of
@@ -612,22 +617,35 @@ mode ("Vim mode" in [section 9](#9-the-window-and-the-editor)).
 
 On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
-The dialog lists the language, the colour theme (see 6.2), Reduce motion
-("like the system", "yes", "no", see 6.2), the VICE video standard (PAL or NTSC), "warp
-at start", "Help on run errors" (whether the help panel opens when a program
-stops with a run time error, on by default), "Wrap long lines" (`[editor] word_wrap`:
-plain text and Markdown only, every file, or no file; a tab's own Word Wrap
-still wins) and a **Tools and emulators** row. That row (click it or press Enter) closes
-the dialog and opens the Tools window (`Tools > Tools and Emulators…`), where
-every external program is found, checked, installed or located; the dialog no
-longer lists them twice. cl65 has its row in the Tools window too (Detect, Locate and
-install there, like the other cc65 programs). The mouse wheel scrolls the rows when there are
-more than fit. Use Up and Down to choose a row, Enter or Space to change it
-(or to open the Tools window), and Left and Right to step through its values.
-A click on a row selects it; a click on the selected row changes it. Escape or
-the Close button closes the dialog. Every change writes one line of
-the user settings file and leaves the rest of the file (comments too) as it
-was. A project never gets any of this.
+The rows come in categories, each with a title:
+
+- **Appearance**: the language, the colour theme and Reduce motion ("like the
+  system", "yes", "no", see 6.2).
+- **Editor**: "Wrap long lines" (`[editor] word_wrap`: plain text and Markdown
+  only, every file, or no file; a tab's own Word Wrap still wins), Vim mode,
+  inlay hints, the minimap, address and cycles in the gutter, Git change
+  markers, the C64 pixel font, PETSCII glyphs in strings and automatic BASIC
+  line numbers.
+- **Emulator**: the VICE video standard (PAL or NTSC), warp at start, fast boot
+  of the guest languages, sound at start, reuse of the running VICE, remember
+  the VICE window and "VICE asks before it quits".
+- **Debugger**: "Help on run errors" (whether the help panel opens when a
+  program stops with a run time error, on by default) and "Bring PageZero to
+  the front at a breakpoint".
+- **More**: a **Tools and emulators** row and a **Settings file** row. The
+  Tools row (click it or press Enter) closes the dialog and opens the Tools
+  window (`Tools > Tools and Emulators…`), where every external program is
+  found, checked, installed or located. The Settings file row closes the dialog
+  and opens `settings.toml` in the editor (an empty file is made when there is
+  none), for the options that have no row.
+
+Use Up and Down to choose a row (they skip the titles), Enter or Space to
+change it, and Left and Right to step through its values. The mouse wheel
+scrolls the rows when there are more than fit; the dialog shrinks to the window
+and still scrolls in a window 640 px high. A click on a row selects it; a click
+on the selected row changes it. Escape or the Close button closes the dialog.
+Every change writes one line of the user settings file and leaves the rest of
+the file (comments too) as it was. A project never gets any of this.
 
 ### 6.2 Themes
 
@@ -1234,6 +1252,14 @@ look at them: for those PageZero only checks that the file is there. Under
 the list the window shows what the selected tool is for, its licence, the
 settings key it uses and the path that was found.
 
+The box at the top of the list filters it as you type (the name, the ID or the
+program name, in any case); Up, Down, Page Up and Page Down move through the
+filtered list while the cursor stays in the box. When a project is open, the
+tools its targets need (the emulator of its machine, the assembler or compiler
+of each target, Java for Kick Assembler and Prog8, exomizer for a packed
+target, the language images) are listed first under **Required by this
+project**; the rest follow under **Other tools**.
+
 The buttons for the selected tool:
 
 - **Install with Homebrew** (macOS) or **Install with winget** (Windows): a
@@ -1275,6 +1301,12 @@ The buttons for the selected tool:
   install for it, use your own copy. Kick Assembler, llvm-mos, sidreloc,
   SID-Wizard and CheeseCutter have no install method either: get them from
   their homepage and locate them.
+- The **path box** above the buttons: type or paste a path and press Enter or
+  **Use this path**. The path must be a full path to an existing executable (a
+  jar for Kick Assembler, MOSpeed and prog8c, a file for images, a folder for
+  the HVSC; a bare program name is looked up in `PATH`); otherwise a note says
+  what is wrong and nothing is saved. Only that tool's line of `settings.toml`
+  changes. Escape in the box goes back to the filter.
 - **Use This Path**: when a tool was found outside `PATH`, saves that path.
 - **Open Homepage**: opens the tool's official page in your browser.
 - **Check Again**: checks every tool again.
@@ -1291,7 +1323,11 @@ anything else. Programs from Homebrew are not affected.
 **When a tool is missing.** When a run or a build stops because VICE, an
 assembler, a C compiler, Java, prog8c, MOSpeed, exomizer or a BASIC extension
 image is not set up, the status bar message has an **Install or Locate…**
-button at its right end. It opens this window on that tool.
+button at its right end. It opens this window on that tool. The build or run
+that failed is remembered: after you install or locate that tool (by any
+button or the path box), the window closes and the build or run starts again by
+itself. If you close the window with the tool still missing, the job is
+cancelled and the status bar says so.
 
 **No network otherwise.** PageZero looks for updates of nothing and sends
 nothing: the network is used only for an install you confirmed, and only for

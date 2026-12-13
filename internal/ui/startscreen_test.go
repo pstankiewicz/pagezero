@@ -129,13 +129,13 @@ func TestViceBarAndResume(t *testing.T) {
 	h.s.xt.missing = viceToolID
 	h.s.lastJob = jobRebuild
 	h.s.viceRunFailed()
-	if !h.s.vb.retry || h.s.vb.retryKind != jobRebuild {
-		t.Fatalf("the Run does not wait: %+v", h.s.vb)
+	if !h.s.xt.retry.on || h.s.xt.retry.kind != jobRebuild {
+		t.Fatalf("the Run does not wait: %+v", h.s.xt.retry)
 	}
 	found.Store(true)
 	h.s.openTools(viceToolID) // the window checks every tool again
 	h.waitFor("the bar to go", func() bool { return !h.s.viceBarShown() })
-	if h.s.vb.retry {
+	if h.s.xt.retry.on {
 		t.Fatal("the Run still waits")
 	}
 	if h.s.lastJob != jobRebuild {
@@ -320,7 +320,7 @@ func TestViceBarCloseCancelsRun(t *testing.T) {
 	h.s.viceRunFailed()
 	h.s.openTools(viceToolID)
 	h.s.closeTools()
-	if h.s.vb.retry {
+	if h.s.xt.retry.on {
 		t.Fatal("the Run still waits")
 	}
 	if h.s.status != h.s.tr.T("status_vice_run_cancelled") {

@@ -178,6 +178,27 @@ func SetDebugRaiseOnStop(path string, on bool) error {
 	})
 }
 
+// SetEmulatorConfirmOnExit writes "confirm_on_exit" in [emulator].
+func SetEmulatorConfirmOnExit(path string, on bool) error {
+	return setEmulatorBool(path, "confirm_on_exit", on)
+}
+
+// SetEmulatorReuse writes "reuse" in [emulator].
+func SetEmulatorReuse(path string, on bool) error {
+	return setEmulatorBool(path, "reuse", on)
+}
+
+// SetEmulatorRememberWindow writes "remember_window" in [emulator].
+func SetEmulatorRememberWindow(path string, on bool) error {
+	return setEmulatorBool(path, "remember_window", on)
+}
+
+func setEmulatorBool(path, key string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "emulator", key, fmt.Sprint(on)), nil
+	})
+}
+
 // SetDebugLivePreview writes "live_preview" in the [debug] table, touching
 // only that line.
 func SetDebugLivePreview(path string, on bool) error {

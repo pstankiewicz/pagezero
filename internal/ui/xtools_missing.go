@@ -87,4 +87,5 @@ func compilerProblemTool(cp *toolchain.CompilerProblem) string {
 func (s *state) xtNoteStatus(st ide.Status) {
 	s.xt.missing = missingTool(st)
 	s.xt.missText = s.status
+	s.xtRunFailed()
 }

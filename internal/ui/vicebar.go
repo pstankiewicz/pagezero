@@ -15,7 +15,8 @@ import (
 
 // The missing-VICE bar. One frame after the first, a background check looks
 // for a usable VICE (the same check the Tools window makes). When there is
-// none, a bar under the toolbar says so and opens the Tools window on VICE.
+// none, a bar under the toolbar says so; its button installs VICE with the
+// package manager (after a confirmation) or opens the Tools window on VICE.
 // A Run that failed because VICE was missing waits: when a check finds VICE
 // (after the user installed or located it), the Run starts again by itself.
 // Closing the Tools window without VICE found cancels that waiting Run.
@@ -29,9 +30,11 @@ type viceBar struct {
 	started   bool
 	missing   bool // the last check found no usable VICE
 	dismissed bool // the user closed the bar (until the next failed Run)
-	retry     bool // a Run waits for VICE
-	retryKind jobKind
 	open, x   btnState
+	// direct is the package manager recipe the bar's button runs; set when
+	// a check finds VICE missing and a package manager is there.
+	direct    extools.Recipe
+	hasDirect bool
 }
 
 // viceBarShown reports whether the bar is drawn.
@@ -63,12 +66,15 @@ func (s *state) viceBarFrame() {
 // bar and starts the Run that was waiting for VICE.
 func (s *state) viceChecked(st extools.State) {
 	vb := &s.vb
-	usable := (st.Status == extools.Found || st.Status == extools.Old) && !st.Unsaved
+	usable := xtUsable(st)
 	vb.missing = !usable
-	if usable && vb.retry {
-		vb.retry = false
-		s.startJob(vb.retryKind)
+	vb.hasDirect = false
+	if !usable {
+		if tl, ok := extools.ByID(viceToolID); ok {
+			vb.direct, vb.hasDirect = s.xtDirectInstall(tl)
+		}
 	}
+	s.xtResume(viceToolID, st)
 }
 
 // viceRunFailed notes that a Run found VICE missing: the bar shows (again)
@@ -79,7 +85,7 @@ func (s *state) viceRunFailed() {
 		return
 	}
 	vb.missing, vb.dismissed = true, false
-	vb.retry, vb.retryKind = true, s.lastJob
+	s.xtRunFailed()
 }
 
 // layoutViceBar draws the bar at the top of the current transform and
@@ -102,12 +108,15 @@ func (s *state) layoutViceBar(gtx layout.Context) int {
 		vb.dismissed = true
 	}
 	label := s.tr.T("xt_missing_link")
+	if vb.hasDirect {
+		label = s.tr.T("vice_bar_install")
+	}
 	oKey, oFocus := viceBtnKeys(gtx, &vb.open)
 	ob := btnSpec{label: label, size: kit.Small, variant: kit.Primary, noTip: true, focused: oFocus}
 	ow := s.btnW(gtx, ob)
 	or := image.Rect(xb.Min.X-gtx.Dp(8)-ow, by, xb.Min.X-gtx.Dp(8), by+bh)
 	if s.btn(gtx, &vb.open, or, ob) || oKey {
-		s.openTools(viceToolID)
+		s.viceBarAct()
 	}
 	tx := pad + is + gtx.Dp(8)
 	s.drawText(gtx, image.Pt(tx, s.vcenter(gtx, shellTextSp, h)), s.tr.T("vice_bar_text"), shellTextSp, tok().Text, max(or.Min.X-gtx.Dp(8)-tx, 0))
@@ -133,4 +142,18 @@ func viceBtnKeys(gtx layout.Context, b *btnState) (pressed, focused bool) {
 		}
 	}
 	return pressed, gtx.Source.Focused(&b.tag)
+}
+
+// viceBarAct is the bar's button: it asks to install VICE with the package
+// manager when there is one (the Tools window shows the progress), else it
+// opens the Tools window on VICE.
+func (s *state) viceBarAct() {
+	vb := &s.vb
+	s.openTools(viceToolID)
+	if !vb.hasDirect {
+		return
+	}
+	if tl, ok := extools.ByID(viceToolID); ok {
+		s.xtAskInstall(tl, vb.direct)
+	}
 }

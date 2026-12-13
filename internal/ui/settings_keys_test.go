@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"image"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"gioui.org/io/key"
@@ -123,5 +126,129 @@ func TestSettingsWordWrapRow(t *testing.T) {
 	h.press(key.NameLeftArrow, 0)
 	if got := s.userSettings().Editor.WordWrap; got != "off" {
 		t.Fatalf("Left from text: %q", got)
+	}
+}
+
+// settingsRowOf returns the index of the row of a kind.
+func settingsRowOf(t *testing.T, s *state, kind int) int {
+	t.Helper()
+	for i, r := range s.setd.rows {
+		if r.kind == kind {
+			return i
+		}
+	}
+	t.Fatalf("no row of kind %d", kind)
+	return -1
+}
+
+// The rows come in categories; the selection skips the titles, going down
+// and up, and Up from the first row stays on it.
+func TestSettingsCategoriesSkippedBySelection(t *testing.T) {
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+	s := h.s
+	s.openSettings()
+	st := &s.setd
+	heads := 0
+	for _, r := range st.rows {
+		if r.kind == setHeader {
+			heads++
+		}
+	}
+	if heads < 4 || st.rows[0].kind != setHeader {
+		t.Fatalf("%d category titles, first row kind %d", heads, st.rows[0].kind)
+	}
+	if st.rows[st.sel].kind == setHeader {
+		t.Fatal("starts on a title")
+	}
+	for i := 0; i < len(st.rows)+2; i++ {
+		s.settingsSelect(st.sel + 1)
+		if st.rows[st.sel].kind == setHeader {
+			t.Fatalf("down landed on title %d", st.sel)
+		}
+	}
+	if st.sel != len(st.rows)-1 {
+		t.Errorf("down ended at %d of %d", st.sel, len(st.rows))
+	}
+	for i := 0; i < len(st.rows)+2; i++ {
+		s.settingsSelect(st.sel - 1)
+		if st.rows[st.sel].kind == setHeader {
+			t.Fatalf("up landed on title %d", st.sel)
+		}
+	}
+	if st.sel != 1 {
+		t.Errorf("up ended at %d", st.sel)
+	}
+	// Every title and row has a label and the values are not raw IDs.
+	for _, r := range st.rows {
+		if s.settingsLabel(r) == "" || strings.HasPrefix(s.settingsLabel(r), "settings_") || strings.HasPrefix(s.settingsValue(r), "settings_") {
+			t.Errorf("row kind %d: %q %q", r.kind, s.settingsLabel(r), s.settingsValue(r))
+		}
+	}
+}
+
+// The editor and emulator rows flip the setting and the live state.
+func TestSettingsEditorAndEmulatorRows(t *testing.T) {
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+	s := h.s
+	s.openSettings()
+	s.setd.set = s.userSettings()
+	inlay, minimap := s.inlay, s.minimap
+	s.settingsToggle(settingsRowOf(t, s, setInlay))
+	s.settingsToggle(settingsRowOf(t, s, setMinimap))
+	s.settingsToggle(settingsRowOf(t, s, setVim))
+	s.settingsToggle(settingsRowOf(t, s, setReuse))
+	s.settingsToggle(settingsRowOf(t, s, setConfirmExit))
+	set := s.userSettings()
+	if s.inlay == inlay || set.Editor.InlayHints != s.inlay {
+		t.Errorf("inlay %v, file %v", s.inlay, set.Editor.InlayHints)
+	}
+	if s.minimap == minimap || set.Editor.Minimap != s.minimap {
+		t.Errorf("minimap %v, file %v", s.minimap, set.Editor.Minimap)
+	}
+	if !s.vim.on || !set.Editor.Vim {
+		t.Errorf("vim %v, file %v", s.vim.on, set.Editor.Vim)
+	}
+	if set.Emulator.Reuse || !set.Emulator.ConfirmOnExit {
+		t.Errorf("emulator %+v", set.Emulator)
+	}
+	if got := s.settingsValue(s.setd.rows[settingsRowOf(t, s, setVim)]); got != "on" {
+		t.Errorf("Vim row shows %q", got)
+	}
+}
+
+// "Open settings.toml" closes the dialog and shows the file in a tab.
+func TestSettingsOpenFileRow(t *testing.T) {
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+	s := h.s
+	s.openSettings()
+	s.settingsSelect(settingsRowOf(t, s, setOpenFile))
+	s.settingsActivate()
+	if s.setd.open {
+		t.Error("the dialog stays open")
+	}
+	want := filepath.Clean(s.cfg.SettingsPath())
+	found := false
+	for _, od := range s.docs {
+		found = found || filepath.Clean(od.doc.Path) == want
+	}
+	if !found {
+		t.Errorf("settings file %s is not open", want)
+	}
+}
+
+// At 640 px of height the dialog still scrolls to the selected row.
+func TestSettingsScrollsAtSmallHeight(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.size = image.Pt(900, 640)
+	s := h.s
+	s.openSettings()
+	h.frame()
+	h.frame()
+	s.settingsSelect(len(s.setd.rows) - 1)
+	h.frame()
+	h.frame()
+	st := &s.setd
+	if st.top == 0 || st.sel < st.top || st.sel >= st.top+st.settingsRoom() {
+		t.Errorf("top %d sel %d room %d", st.top, st.sel, st.settingsRoom())
 	}
 }
