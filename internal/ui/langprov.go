@@ -341,13 +341,14 @@ func (s *state) langReferences() {
 	for i, r := range refs {
 		items[i] = palItem{title: r.Text, shortcut: s.tr.TF("lang_detail_line", map[string]any{"N": r.Line + 1}), enabled: true, line: r.Line, col: r.Col}
 	}
-	s.openRefs(s.tr.TF("lang_refs_title", map[string]any{"Count": len(refs), "What": what}), items)
+	s.showRefs(s.tr.TF("lang_refs_title", map[string]any{"Count": len(refs), "What": what}), t.od.doc.Path, items)
 }
 
 // refJob is a project-wide search for the uses of a name, running in a
 // goroutine; the frame picks the result up.
 type refJob struct {
 	what string
+	own  string // the file the search was asked in
 	ch   chan refResult
 }
 
@@ -396,7 +397,7 @@ func (s *state) projectReferences(od *openDoc, off int, hasProvider bool) bool {
 	for _, f := range files {
 		srcs = append(srcs, ide.RefSource{Rel: f, Data: open[foldRel(f)]})
 	}
-	job := &refJob{what: word, ch: make(chan refResult, 1)}
+	job := &refJob{what: word, own: od.doc.Path, ch: make(chan refResult, 1)}
 	s.refJob = job
 	root, wake := x.Root(), s.wake
 	go func() {
@@ -440,7 +441,7 @@ func (s *state) refsFrame() {
 			title = s.tr.TF("sym_refs_capped", map[string]any{"Count": len(r.refs), "What": j.what})
 		}
 		s.status = ""
-		s.openRefs(title, items)
+		s.showRefs(title, j.own, items)
 	default:
 	}
 }

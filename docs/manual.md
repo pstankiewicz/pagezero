@@ -1026,7 +1026,9 @@ runs are not watched; the debugger stops at the same places by itself.
 **Help pages with an example.** Press **F1** with the caret on a BASIC keyword,
 a 6502 mnemonic (also an undocumented one), an assembler directive or a word
 of the oscar64 or Prog8 library. The help panel shows what it does, its syntax,
-the common errors and an example. For a BASIC keyword the page also has the
+the common errors and an example. The panel follows the caret while it is
+open: move to another word and the page changes (a word without a page leaves
+it as it is). F1 again closes the panel. For a BASIC keyword the page also has the
 token value and the abbreviation (`pO` is P and Shift+O; it is the one the C64 itself takes, so `pO` is POKE and `pR` is PRINT#); the words of Simons' BASIC and TSB have pages in files of those dialects, also the `$`, `%` and `@` signs; for an opcode a
 table of the addressing modes with the opcode byte, the size, the cycles
 (with the page-crossing and branch extras) and the flags, and the pitfalls,
@@ -1190,7 +1192,10 @@ encyclopedia of code, tricks and mechanisms, in English and Polish. Type in
 the search box to find entries by words, tags, addresses (`$d012`, `d012`
 or `53266`) or mnemonics (`lax`); Polish letters can be typed without
 diacritics. The tag button narrows the list. Up and Down move in the list,
-Page Up and Page Down scroll the entry, Escape closes the window.
+Page Up and Page Down scroll the entry, Escape closes the panel. The
+encyclopedia is a panel under the editor, not a window over it: the editor
+stays usable, so a snippet can be read next to the code it goes into, and the
+panel keeps its last entry while the program runs.
 
 An entry has a short summary, the idea, a step-by-step walkthrough, an
 evolution table, pitfalls, references and related entries. Links open the
@@ -1199,7 +1204,8 @@ linked entry; **Back** returns. Screenshots show the step running in VICE.
 Every code block is the whole source of a step, and every step is a small
 project that builds with the built-in assembler. Under each block:
 
-- **Insert at cursor** puts the code at the caret of the editor shown.
+- **Insert at cursor** puts the code at the caret of the editor shown; the
+  panel stays open.
 - **Open step as project** asks for a folder (an empty folder is used as it
   is, a folder with files gets the subfolder `pagezero-<entry>-<step>`), writes
   the step there and opens it.
@@ -2431,8 +2437,12 @@ The one exception is the menu bar on a Mac, which is the system's.
 - **Explorer** (left, Ctrl/Cmd+B toggles it; in a window narrower than 600
   px it collapses by itself and returns when the window is wider, and the
   toggle shows it for the moment): the project tree, folders first,
-  loaded when a folder opens. Arrow keys, Enter, Left and Right. Right-click:
-  new file, new folder, rename, delete (to the trash where possible, otherwise
+  loaded when a folder opens. Arrow keys, Enter, Left and Right. The header
+  has four icon buttons with tooltips: New File, New Folder, Collapse All and
+  Refresh. A new name and a rename are typed in the tree itself (Enter
+  accepts, Esc cancels; a refused name keeps the field open and says why).
+  Right-click: new file, new folder, rename, duplicate (`name copy.ext`, for a
+  folder with its contents), delete (to the trash where possible, otherwise
   after a confirmation), reveal in Finder or Explorer, copy path, refresh. The
   context menu of the root folder also has `Close Folder` (the same as
   `File > Close Folder` and the command palette): it asks about unsaved files,
@@ -2548,7 +2558,10 @@ The one exception is the menu bar on a Mac, which is the system's.
     inside the project folder only: an include that leaves it is ignored.
   - **Find References** (Shift+F12) searches the file and every file connected
     to it by includes, comments and strings left out, with the text of unsaved
-    buffers; it stops at 2000 uses.
+    buffers; it stops at 2000 uses. The uses show in a References panel under
+    the editor, grouped by file. A click or Enter jumps to a use and the list
+    stays, so Down and Enter visit the next one; Esc or the close button
+    closes it.
   - **Rename Symbol** (F2 in the editor; Shift+F6 in the JetBrains keymap; also
     in the editor's context menu, the Edit menu and the command palette) renames
     a label, constant, macro or function in all the files of the program, in

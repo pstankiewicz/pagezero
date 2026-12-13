@@ -111,3 +111,7 @@ film
 palette
 stretch-horizontal
 stretch-vertical
+file-plus
+folder-plus
+chevrons-down-up
+book-open

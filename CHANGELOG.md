@@ -35,6 +35,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   Target` beside it.
 - A BASIC debug session opens on the Variables panel and hides the registers
   column until the strip brings it back.
+- Explorer: header icon buttons (New File, New Folder, Collapse All, Refresh)
+  with tooltips, names typed in place in the tree (Enter, Esc), and Duplicate
+  in the context menu.
+- Find References opens a References panel under the editor, grouped by file,
+  instead of a pick list: a click or Enter jumps to a use and the list stays.
+- The F1 help panel follows the caret while it is open, and F1 toggles it.
+- The Encyclopedia is a panel under the editor instead of a modal window:
+  the editor stays usable, Insert keeps the panel open, and the last entry is
+  kept.
 - The Settings dialog groups its rows into Appearance, Editor, Emulator,
   Debugger and More, with titles the selection skips. New rows: Vim mode,
   inlay hints, minimap, address and cycles in the gutter, Git markers, pixel

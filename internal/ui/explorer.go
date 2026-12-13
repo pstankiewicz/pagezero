@@ -106,6 +106,9 @@ type projectTree struct {
 	bar      splitter
 	openBtn  hit
 	newBtn   hit
+	hdr      [4]btnState
+	// edit is the name field in the tree, nil when none is open.
+	edit *expEdit
 
 	results chan listResult
 	gen     int
@@ -125,7 +128,7 @@ func (e *projectTree) init() {
 func (s *state) setExplorerRoot(dir string, open []string) {
 	e := &s.exp
 	e.gen++
-	e.root, e.sel, e.top, e.rows, e.dirty = nil, nil, 0, nil, true
+	e.root, e.sel, e.top, e.rows, e.dirty, e.edit = nil, nil, 0, nil, true, nil
 	e.pending = map[string]bool{}
 	for _, p := range open {
 		e.pending[p] = true
@@ -329,6 +332,9 @@ func (e *projectTree) flatten() {
 	walk = func(n *node, depth int) {
 		e.rows = append(e.rows, row{n, depth})
 		if n.dir && n.open {
+			if e.edit != nil && e.edit.ph != nil && e.edit.dir == n {
+				e.rows = append(e.rows, row{e.edit.ph, depth + 1})
+			}
 			for _, k := range n.kids {
 				walk(k, depth+1)
 			}
@@ -494,58 +500,14 @@ func (s *state) expTargetDir() string {
 	return e.sel.realDir()
 }
 
-func (s *state) expNew(folder bool) {
-	dir := s.expTargetDir()
-	if dir == "" {
-		s.status = s.tr.T("explorer_no_folder")
-		return
-	}
-	if n := s.expFind(dir); n != nil && n.dir && !n.open {
-		s.expToggle(n)
-	}
-	root := s.exp.root.path
-	prompt := s.tr.T("explorer_new_file_prompt")
-	if folder {
-		prompt = s.tr.T("explorer_new_folder_prompt")
-	}
-	s.ask(prompt, "", nil, func(name string) {
-		var p string
-		var err error
-		if folder {
-			p, err = ide.CreateFolder(root, dir, name)
-		} else {
-			p, err = ide.CreateFile(root, dir, name)
-		}
-		if err != nil {
-			s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
-			return
-		}
-		s.exp.pendingSel = p
-		s.expReload(dir)
-		if !folder {
-			s.openPath(p)
-		}
-	})
-}
+func (s *state) expNew(folder bool) { s.expStartNew(folder) }
 
 func (s *state) expRename(n *node) {
 	if n.virt {
 		s.expDiskRename(n)
 		return
 	}
-	root := s.exp.root.path
-	s.ask(s.tr.T("explorer_rename_prompt"), n.name, nil, func(name string) {
-		p, err := ide.Rename(root, n.path, name)
-		if err != nil {
-			s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
-			return
-		}
-		if p != n.path {
-			s.renamePath(n.path, p)
-		}
-		s.exp.pendingSel = p
-		s.expReload(filepath.Dir(n.path))
-	})
+	s.expStartRename(n)
 }
 
 func (s *state) expDelete(n *node) {
@@ -609,6 +571,7 @@ func (s *state) expMenu(n *node, at image.Point) {
 	} else {
 		items = append(items, menuItem{sep: true},
 			menuItem{label: s.tr.T("explorer_rename"), act: func() { s.expRename(n) }},
+			menuItem{label: s.tr.T("explorer_duplicate"), disabled: n.cont, act: func() { s.expDuplicate(n) }},
 			menuItem{label: s.tr.T("explorer_delete"), act: func() { s.expDelete(n) }})
 	}
 	if add := s.diskTargetItems(n); len(add) > 0 {
@@ -699,7 +662,11 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 	size := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: size}, tok().Chrome)
 	hh := gtx.Dp(26)
-	s.drawText(gtx, image.Pt(gtx.Dp(10), s.vcenter(gtx, expTextSp, hh)), strings.ToUpper(s.tr.T("explorer_title")), expTextSp, tok().TextSecondary, size.X-gtx.Dp(16))
+	titleW := size.X - gtx.Dp(16)
+	if e.root != nil {
+		titleW = s.expHeaderButtons(gtx, size.X, hh) - gtx.Dp(14)
+	}
+	s.drawText(gtx, image.Pt(gtx.Dp(10), s.vcenter(gtx, expTextSp, hh)), strings.ToUpper(s.tr.T("explorer_title")), expTextSp, tok().TextSecondary, titleW)
 
 	if e.root == nil {
 		msg := s.tr.T("explorer_empty")
@@ -861,6 +828,10 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		label := rw.n.name
 		if rw.n == e.root {
 			label = strings.ToUpper(label)
+		}
+		if e.edit != nil && e.edit.row() == rw.n {
+			s.layoutEdit(gtx, r, x)
+			continue
 		}
 		w := s.drawText(gtx, image.Pt(x, y+s.vcenter(gtx, expTextSp, rowH)), label, expTextSp, fg, size.X-x-gtx.Dp(4))
 		if e.drag.active && rw.n == e.drag.over {
