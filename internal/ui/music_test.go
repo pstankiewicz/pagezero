@@ -181,6 +181,25 @@ func TestMusicMessagesWhenNotSetUp(t *testing.T) {
 		if !strings.Contains(h.s.mus.note, want[0]) {
 			t.Errorf("%s reloc: %q", lang, h.s.mus.note)
 		}
+		// The message offers the Tools window, at the sidreloc row.
+		var open *toastAct
+		for _, tt := range h.s.toasts.list {
+			for i := range tt.acts {
+				if tt.acts[i].label == h.s.tr.T("toast_open_tools") {
+					open = &tt.acts[i]
+				}
+			}
+		}
+		if open == nil {
+			t.Fatalf("%s reloc: no Open Tools action", lang)
+		}
+		open.act()
+		if !h.s.xt.open || h.s.xt.tools[h.s.xt.sel].ID != "sidreloc" {
+			t.Errorf("%s reloc: Open Tools did not select sidreloc", lang)
+		}
+		h.s.xt.open = false
+		h.s.mus.focusReq = true
+		h.frame()
 		h.press("T", 0)
 		if !strings.Contains(h.s.mus.note, want[1]) {
 			t.Errorf("%s tracker: %q", lang, h.s.mus.note)

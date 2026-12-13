@@ -480,6 +480,8 @@ func (s *state) musicReloc() {
 	exe, err := music.Sidreloc(s.userSettings())
 	if err != nil {
 		m.note = s.tr.T("music_reloc_not_set")
+		s.notify(notice{kind: toastError, key: "reloc", text: m.note,
+			acts: []toastAct{{label: s.tr.T("toast_open_tools"), act: func() { s.openTools("sidreloc") }, primary: true}}})
 		return
 	}
 	if !t.hasFree {
