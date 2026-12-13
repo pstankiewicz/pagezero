@@ -22,7 +22,7 @@ func TestNewDiskImageCommand(t *testing.T) {
 	// Enter makes a .d64; the name and the ID are asked after the path.
 	h.s.runCommand(ide.CmdFileNewDisk)
 	a := h.s.gfx.ask
-	if a == nil || len(a.buttons) != 3 {
+	if a == nil || len(a.buttons) != 4 {
 		t.Fatalf("no format question: %+v", a)
 	}
 	a.submit("disks/game")
@@ -59,6 +59,23 @@ func TestNewDiskImageCommand(t *testing.T) {
 	h.s.gfx.ask.submit("00")
 	if _, err := os.Stat(filepath.Join(root, "disks", "game-2.d64")); err != nil {
 		t.Fatal(err)
+	}
+
+	// A T64 tape has a name and no ID.
+	h.s.runCommand(ide.CmdFileNewDisk)
+	h.s.gfx.ask.ed.SetText("disks/tape")
+	answer(t, h, "t64")
+	h.s.gfx.ask.submit("MY TAPE")
+	tp := filepath.Join(root, "disks", "tape.t64")
+	data, err = os.ReadFile(tp)
+	if err != nil {
+		t.Fatalf("no tape: %v (%s)", err, h.s.status)
+	}
+	if v, err := disk.Load(tp, data); err != nil || disk.ASCII(v.Title()) != "MY TAPE" {
+		t.Fatalf("tape %v", err)
+	}
+	if d, _, _ := h.s.findDiskTab(tp); d == nil {
+		t.Fatal("tape not opened")
 	}
 
 	// A bad name is refused and nothing is written.
