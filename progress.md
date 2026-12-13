@@ -8,3 +8,4 @@ See task_plan.md.
 - Pause update: f15-w5-a now has merge commit 2095884b (f15-int merged in, conflicts resolved, ide tests pass, ui tests NOT run). Next: verify f15-w5-a, merge into f15-int, full verify with bench.
 - Verify of f15-w5-a (2095884b) after the merge: green (5662 tests, race 1461). Next: merge f15-w5-a into f15-int (should be clean), full verify with bench, push, wave 6.
 - 2026-12-13: wave 5 merged (c84fa65b), full verify+bench green (start 338 ms, RAM 59.6/105 MB). Wave 6 started.
+- Wave 6 A merged. Note for audit 4: Examples window dropdown keys Alt+M/L/T are window-local; on a Mac Alt+letter is a dead-key/char, check they work or use Cmd.
