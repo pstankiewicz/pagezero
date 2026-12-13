@@ -312,7 +312,8 @@ needed.
    set breakpoints with F9 or a click in the gutter next to a line first.
 
 With nothing open, the editor area shows a start screen: New Project, Open
-Folder, Try an Example, Tutorial, and a list of your recent folders. Use the
+Folder, Open File, Try an Example, Tutorial, and a list of your recent folders.
+The buttons of New Project, Open Folder and Open File show their keys. Use the
 mouse, or Up and Down and Enter. It shows no tab strip. Typing does nothing
 there; the screen goes as soon as a folder or file opens (`File > New File`
 also opens an Untitled tab). The status bar stays quiet and no hint toast

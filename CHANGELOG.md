@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The start screen has an Open File button, and its buttons show the keys of
+  their commands.
 - File > Open Recent... (and "Open Recent" in the palette) lists the recent
   folders and files in the palette box. Opening a folder whose project needs
   trust (KickAssembler, TRSE, C, Prog8) asks "Trust this folder?" in a toast.

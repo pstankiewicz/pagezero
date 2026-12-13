@@ -69,10 +69,32 @@ func TestStartScreenKeysAndActions(t *testing.T) {
 		t.Fatal("Enter on Tutorial did not open the tutorials")
 	}
 	h.s.tut.visible = false
-	h.s.start.sel = 2
+	h.s.start.sel = 3
 	h.press(key.NameReturn, 0)
 	if !h.s.exw.open {
 		t.Fatal("Enter on Try an Example did not open the examples")
+	}
+}
+
+// The screen has an Open File button next to Open Folder, and the buttons
+// of the commands that have keys know them (they are drawn at the right end).
+func TestStartScreenOpenFileAndKeyHints(t *testing.T) {
+	h := startHarness(t, Options{})
+	var opened int
+	h.s.disp.On(ide.CmdFileOpen, func() { opened++ })
+	h.frame()
+	h.frame()
+	h.s.startRun(2)
+	if opened != 1 {
+		t.Fatalf("Open File ran %d times", opened)
+	}
+	for _, c := range []ide.Command{ide.CmdFileNewProject, ide.CmdFileOpenFolder, ide.CmdFileOpen} {
+		if h.s.shortcut(c) == "" {
+			t.Errorf("%s has no key to show", c)
+		}
+	}
+	if got := h.s.tr.T("start_open_file"); got != "Open File…" {
+		t.Errorf("label %q", got)
 	}
 }
 
