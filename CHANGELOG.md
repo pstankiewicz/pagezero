@@ -12,6 +12,21 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Default keys for Undo Last Step (Alt+Shift+F11, Cmd+Alt+Shift+U) and Debug to
+  Cursor (Ctrl+Shift+F9, Cmd+Alt+T), free in both keymap presets.
+- Breakpoint condition and log message errors from the checkers are shown in the
+  UI's language for the common forms (wrong character, unbalanced parentheses,
+  unknown field and so on).
+- Debugging C: while the program is stopped, the pointer on a local variable
+  or parameter in the source shows its place and value, where the debug
+  information says where it is at this stop (nothing otherwise).
+- Debug dock: keys for the five groups (Alt+Shift+1 to 5, Cmd+Alt+1 to 5 on a
+  Mac) and an `All variables` panel that lists Locals, Variables and Watch
+  in one list.
+- Game tests: while a test is recorded the toolbar shows `Stop Recording` and
+  `Add assertion` buttons.
+- 6502 tests: a run triangle in the gutter of every `@test` line runs that one
+  test; the icon turns green after a pass and red after a failure.
 - Creating a REL file is one form (name, record length, records) instead of
   three prompts in a row; mistakes show in the form and the record editor opens
   on the new file.

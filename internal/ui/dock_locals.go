@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"image/color"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
@@ -20,24 +21,28 @@ func (s *state) layoutLocals(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	}
 	top := min(d.top[tabLocals], max(len(rows)-d.rows(), 0))
 	d.top[tabLocals] = top
-	signed, long := s.tr.T("dbg_value_signed"), s.tr.T("dbg_value_long")
 	for i := 0; i < d.rows() && top+i < len(rows); i++ {
-		v := &rows[top+i]
-		pp.cols(0, i, 0, fmt.Sprintf("%-14.14s", v.Name), tok().Accent)
-		if v.Unavailable {
-			text := s.tr.T("dbg_var_in_reg")
-			if v.Gone {
-				text = s.tr.T("dbg_var_gone")
-			}
-			pp.cols(0, i, 15, "  --", tok().TextSecondary)
-			pp.cols(0, i, 22, text, tok().TextSecondary)
-			continue
-		}
-		where := fmt.Sprintf("$%04X", v.Addr)
-		if v.Reg != "" {
-			where = fmt.Sprintf("%6.6s", v.Reg)
-		}
-		pp.cols(0, i, 15, where, tok().TextSecondary)
-		pp.cols(0, i, 22, debugger.FormatValueWords(v.Data, signed, long), tok().Text)
+		s.drawCVarRow(pp, i, &rows[top+i], tok().Accent)
 	}
+}
+
+// drawCVarRow draws a C variable (name, place, value) in a row of the dock.
+func (s *state) drawCVarRow(pp *dockPainter, i int, v *ide.CVarRow, nameCol color.NRGBA) {
+	signed, long := s.tr.T("dbg_value_signed"), s.tr.T("dbg_value_long")
+	pp.cols(0, i, 0, fmt.Sprintf("%-14.14s", v.Name), nameCol)
+	if v.Unavailable {
+		text := s.tr.T("dbg_var_in_reg")
+		if v.Gone {
+			text = s.tr.T("dbg_var_gone")
+		}
+		pp.cols(0, i, 15, "  --", tok().TextSecondary)
+		pp.cols(0, i, 22, text, tok().TextSecondary)
+		return
+	}
+	where := fmt.Sprintf("$%04X", v.Addr)
+	if v.Reg != "" {
+		where = fmt.Sprintf("%6.6s", v.Reg) // registers or a constant, not an address
+	}
+	pp.cols(0, i, 15, where, tok().TextSecondary)
+	pp.cols(0, i, 22, debugger.FormatValueWords(v.Data, signed, long), tok().Text)
 }

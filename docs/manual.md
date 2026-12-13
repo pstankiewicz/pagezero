@@ -3259,6 +3259,13 @@ Change `cycles<=30` to `cycles<=20` and run again. The row turns into an error:
 on a row (or F8) puts the caret on the test's line. `Build > Clear 6502 Test
 Results` removes the rows.
 
+Every `@test` line has a small triangle in the breakpoint column of the gutter.
+A click on it runs that one test (the others keep their rows). The triangle
+becomes a filled green one after a pass and a red one with a bar at its tip
+after a failure or when the test needs the ROMs. A line that has a breakpoint
+shows the breakpoint instead, and a click there toggles the breakpoint. The
+icons go away with `Clear 6502 Test Results`.
+
 **The format.** A comment that starts with `;` (ACME, 64tass, ca65, DASM) or
 `//` (KickAssembler), then `@test`, the name in quotes, `call` and the routine,
 the start values, `expect` and the checks:
@@ -3447,8 +3454,8 @@ column) have debug items:
 
 - *Run to Here* runs the stopped program to that line (the line of the
   caret, or of the clicked row in the column);
-- *Debug to Here* (when no session runs; also `Debug > Debug to Cursor` and
-  the palette) builds, starts a debug session and stops at that line. It sets
+- *Debug to Here* (when no session runs; also `Debug > Debug to Cursor`, Ctrl+Shift+F9 or
+  Cmd+Alt+T on a Mac, and the palette) builds, starts a debug session and stops at that line. It sets
   a one-shot breakpoint that is removed when the program stops on it (or the
   session ends); a breakpoint you had on that line stays;
 - *Edit Condition...* asks for the condition of the breakpoint on that line
@@ -3551,13 +3558,17 @@ also in the next session and after a restart.
 | Profiler, Raster timeline, Coverage | [section 12](#12-profiler-and-raster-timeline) |
 | SID | decoded registers of the project's SID chips ([section 15](#15-music-and-sid)) |
 | Watch | watch expressions evaluated at every stop (below) |
-| Locals | locals and parameters of the C function the program is in |
+| Locals | locals and parameters of the C function the program is in (also shown when the pointer rests on the name in the source) |
+| All variables | Locals, Variables and Watch in one scrolling list, with a heading for each section; the tabs of their own stay |
 | Heat map | reads, writes and executes per address (below) |
 | Graphics | memory drawn as characters, sprites or bitmaps (below) |
 
 Every panel has a command, `Debug Panel: <name>` (`Debug > Panels` and the
 command palette, no default key), that shows the dock, selects the panel's
-group and the panel. A panel with nothing to show says so with an icon, one
+group and the panel. The five groups have keys: Alt+Shift+1 to 5 (Cmd+Alt+1 to
+5 on a Mac) show CPU, Memory, Chips, Profiling and Time travel with the panel
+each showed last, in both keymap presets (Alt+1 alone is the explorer in the
+JetBrains preset). A panel with nothing to show says so with an icon, one
 sentence and, where there is something to do, a button: the Breakpoints panel
 names the key of Toggle Breakpoint in the keymap in use, Snapshots the keys of
 Save and Restore Snapshot, Watch offers Add expression; while the program runs
@@ -3725,7 +3736,7 @@ program runs, and can go back:
 - `Debug > Step Back` (Alt+F11; JetBrains keymap Alt+Shift+F7; macOS
   Cmd+Alt+Shift+I) undoes one instruction; in a BASIC program it goes back to
   the start of the previous line.
-- `Debug > Reverse > Undo Last Step` (no default key; the Undo Step button of
+- `Debug > Reverse > Undo Last Step` (Alt+Shift+F11, Cmd+Alt+Shift+U on a Mac; the Undo Step button of
   the debug toolbar) goes back to the stop before the current one, however far
   the last command went: a Step Over of a long routine, a Continue to a
   breakpoint or a Step Back. Press it again to go further back. It says so when
@@ -5623,8 +5634,10 @@ Report problems with the version, the system and the message text.
 program in VICE and records your joystick and typed keys frame by frame; play
 with the joystick keys set up in VICE. The emulator runs without sound while it
 records (and while tests replay), and a VICE the IDE was running is stopped
-first. `Build > Stop Recording` writes `tests/play.gametest.toml` (the status
-bar says where) and opens it. Add assertions (`Build > Add Screen Assertion to
+first. While it records, the toolbar shows a red `Stop Recording` button (also
+when the toolbar is hidden) and an `Add assertion` button, the same as the two
+Build menu commands. `Stop Recording` writes `tests/play.gametest.toml` (the
+status bar says where) and opens it. Add assertions (`Build > Add Screen Assertion to
 Recording`, or by hand: memory, screen text, registers, PC range at a frame) and
 run them with Ctrl+Shift+T together with the 6502 unit tests: each file is
 replayed in VICE and the Problems panel shows the frame and the difference of a

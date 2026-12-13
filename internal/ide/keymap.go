@@ -194,7 +194,32 @@ func vscodeBindings(mac bool) []Binding {
 			Binding{CmdEditReplace, "H", ctrl, false},
 		)
 	}
-	return b
+	return append(b, dockKeys(mac)...)
+}
+
+// dockKeys are the keys that are the same in both presets: the five dock
+// groups (Alt+Shift+1 to 5; Cmd+Alt+1 to 5 on a Mac), Undo Last Step and Debug
+// to Cursor. Alt+1 to 5 alone would be shorter, but the JetBrains preset has
+// Alt+1 (the explorer) and Alt+6 (Problems) as in IntelliJ.
+func dockKeys(mac bool) []Binding {
+	mods := alt | shift
+	if mac {
+		mods = cmd | alt
+	}
+	out := make([]Binding, 0, len(GroupCommands)+2)
+	for i, c := range GroupCommands {
+		out = append(out, Binding{c, key.Name(string(rune('1' + i))), mods, false})
+	}
+	if mac {
+		// Cmd+Alt+Shift+U: the step keys (Cmd+Alt+U is Step Out) with Shift
+		// are the reverse ones. Cmd+Alt+T: to the cursor.
+		return append(out,
+			Binding{CmdUndoLastStep, "U", cmd | alt | shift, false},
+			Binding{CmdDebugToCursor, "T", cmd | alt, false})
+	}
+	return append(out,
+		Binding{CmdUndoLastStep, key.NameF11, alt | shift, false},
+		Binding{CmdDebugToCursor, key.NameF9, ctrl | shift, false})
 }
 
 // macDebugKeys are the Cmd keys of stepping, references and the context
@@ -303,6 +328,10 @@ func wrapMods(mac bool) key.Modifiers {
 // macOS it follows IntelliJ's macOS keymap: Cmd where Windows has Ctrl
 // (Cmd+F9 build, Cmd+F2 stop, Cmd+F8 breakpoint, Cmd+W close).
 func jetbrainsBindings(mac bool) []Binding {
+	return append(jetbrainsBase(mac), dockKeys(mac)...)
+}
+
+func jetbrainsBase(mac bool) []Binding {
 	mod := ctrl
 	if mac {
 		mod = cmd

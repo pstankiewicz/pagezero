@@ -21,6 +21,9 @@ found and the value expected. There is no command line runner.
   real speed. VICE runs without sound (see below).
 - `Build > Add Screen Assertion to Recording` adds an assertion on the text now
   on the screen at the next frame.
+- While recording, the toolbar shows a red `Stop Recording` button and an `Add
+  assertion` button (the same as the two Build menu commands); the toolbar
+  appears for the recording even when it is hidden.
 - `Build > Stop Recording` writes `tests/play.gametest.toml` (`play-2` and so
   on when taken), with an assertion on the final screen, says the path in the
   status bar and opens it. Add

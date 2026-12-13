@@ -243,8 +243,10 @@ type state struct {
 	// hoverVals caches the values read for the hover of one stop; hoverReq is
 	// a hover waiting for its read.
 	hoverVals stopValues
-	hoverReq  *hoverRequest
-	oneShot   *oneShotBP // the breakpoint of Debug to Here, until it is hit
+	// hoverLocals caches the locals read for the hover of one stop.
+	hoverLocals stopLocals
+	hoverReq    *hoverRequest
+	oneShot     *oneShotBP // the breakpoint of Debug to Here, until it is hit
 	// execHostDoc shows the computer's line while a drive is the target.
 	execHostDoc *openDoc
 	marks       map[int]ide.Breakpoint
