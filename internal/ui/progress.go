@@ -168,6 +168,10 @@ func (s *state) hintToast() {
 	e := s.guideInit()
 	id, ok := e.Current()
 	cur := s.toastByKey("hint")
+	if ok && (s.startScreenOn() || s.tut.run != nil) {
+		// The start screen and a running tutorial give the instructions.
+		ok = false
+	}
 	if !ok {
 		if cur != nil {
 			s.dropToastKey("hint")
@@ -179,10 +183,13 @@ func (s *state) hintToast() {
 	}
 	n := notice{kind: toastInfo, key: "hint", text: s.guideText(id), sticky: true, icon: icons.CircleHelp, hint: id, hintTr: s.tr,
 		onClose: func() { s.guideInit().Skip(id) }}
-	n.acts = []toastAct{{label: s.tr.T("guide_never"), act: func() {
+	if label, act := s.hintAction(id); label != "" {
+		n.acts = append(n.acts, toastAct{label: label, act: act, primary: true})
+	}
+	n.acts = append(n.acts, toastAct{label: s.tr.T("guide_never"), act: func() {
 		s.guideInit().Never(id)
 		s.sess.GuideDone = s.gd.eng.Done()
 		s.touch()
-	}}}
+	}})
 	s.notify(n)
 }

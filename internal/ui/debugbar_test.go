@@ -56,8 +56,14 @@ func TestDebugBarShownWithTheSessionAndEnabledByState(t *testing.T) {
 			t.Errorf("%s: present %v, enabled %v", id, ok, it.enabled)
 		}
 	}
-	if _, ok := barItem(r.s, "stepBack"); ok {
-		t.Error("Step Back without rewind")
+	// Without a timeline Step Back stays, disabled, and the tooltip says why.
+	if it, ok := barItem(r.s, "stepBack"); !ok || it.enabled || it.why == "" {
+		t.Errorf("Step Back without rewind: present %v, enabled %v, why %q", ok, it.enabled, it.why)
+	} else if tip := r.s.debugBarTip(it); !strings.Contains(tip, "rewind = true") {
+		t.Errorf("tooltip %q does not say how to turn rewind on", tip)
+	}
+	if _, ok := barItem(r.s, "undoStep"); ok {
+		t.Error("Undo Step without rewind")
 	}
 	if it, _ := barItem(r.s, "target00"); !it.on {
 		t.Error("the computer is not marked as the target")
@@ -271,5 +277,16 @@ func TestVICButtonsDoNotOverlap(t *testing.T) {
 				t.Errorf("%s %d: the strip %v starts above the buttons' bottom %d", lang, w, chart, bottom)
 			}
 		}
+	}
+}
+
+func TestDebugBarHasBuildWhileDebugging(t *testing.T) {
+	r := newDriveRig(t, "en")
+	r.frame()
+	r.startDebugging()
+	r.stopComputer(2)
+	it, ok := barItem(r.s, "build")
+	if !ok || !it.enabled || it.cmd != ide.CmdBuild {
+		t.Fatalf("Build in the debug bar: present %v, enabled %v", ok, it.enabled)
 	}
 }

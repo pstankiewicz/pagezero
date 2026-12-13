@@ -13,6 +13,7 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
+	"pagezero/internal/settings"
 )
 
 // This file connects the debugger to the window: the commands, the
@@ -26,6 +27,7 @@ func (s *state) registerDebugCommands() {
 	s.disp.On(ide.CmdStepInto, s.withDebug((*ide.Debug).StepInto))
 	s.disp.On(ide.CmdStepOut, s.withDebug((*ide.Debug).StepOut))
 	s.disp.On(ide.CmdRunToCursor, s.runToCursor)
+	s.disp.On(ide.CmdDebugToCursor, s.debugToCursor)
 	s.disp.On(ide.CmdStepFrame, s.withDebug((*ide.Debug).StepFrame))
 	s.disp.On(ide.CmdRunToRaster, s.askRaster)
 	s.disp.On(ide.CmdStopOnBRK, func() { s.toggleStopOn(ide.InterruptBRK) })
@@ -85,6 +87,8 @@ func (s *state) debugOrContinue() {
 	if d := s.ctl.Debug(); d != nil {
 		if d.Status().Stopped() {
 			d.Continue()
+		} else if d.Status().State == debugger.Running {
+			s.status = s.tutKeys(s.tr.T("status_already_running"))
 		}
 		return
 	}
@@ -194,7 +198,7 @@ func (s *state) markFor(od *openDoc, line int) view.Mark {
 	}
 	bp, ok := marks[line+1]
 	if !ok {
-		return view.MarkNone
+		return s.testMarkAt(od, line)
 	}
 	hollow := bp.Disabled || !bp.Resolved
 	var drive view.Mark
@@ -202,6 +206,10 @@ func (s *state) markFor(od *openDoc, line int) view.Mark {
 		drive = view.MarkDrive // a breakpoint in a drive's CPU: square
 	}
 	switch {
+	case bp.Log != "" && hollow:
+		return view.MarkLogOff | drive
+	case bp.Log != "":
+		return view.MarkLog | drive
 	case bp.Conditional() && hollow:
 		return view.MarkCondOff | drive
 	case bp.Conditional():
@@ -222,6 +230,7 @@ func (s *state) pollDebug() {
 	st := s.ctl.Status()
 	ds := st.Debug
 	s.dbgStatus = ds
+	s.followOneShot(ds, st.Busy)
 	if ds.Active && !s.wasActive {
 		s.wasActive = true
 		s.sessionN++
@@ -249,6 +258,11 @@ func (s *state) pollDebug() {
 	if s.dbg == nil {
 		s.dbg = newDebugUI()
 		s.dbg.tab = s.groupPanel(grpCPU)
+		if ds.Basic && !s.plainBasicDock {
+			// A BASIC program has no use for the interpreter's registers: it
+			// opens on its variables, whatever the CPU group showed last.
+			s.dbg.tab = tabVars
+		}
 		s.dbg.gen = ds.Gen
 		s.dbg.liveHz = s.userSettings().Debug.LiveHz()
 		if s.view != nil {
@@ -322,14 +336,36 @@ func (s *state) pollDebug() {
 
 // liveTab reports whether the shown tab has a live view.
 func (s *state) liveTab() bool {
-	return s.dbg != nil && (s.dbg.tab == tabMemory || s.dbg.tab == tabScreen)
+	return s.dbg != nil && (s.dbg.tab == tabMemory || s.dbg.tab == tabScreen || s.liveWatch())
+}
+
+// liveWatch reports that the Watch tab is shown with something to watch: it
+// follows the running program even when the live preview is off in the
+// settings (at the rate of the live preview, or the default one).
+func (s *state) liveWatch() bool {
+	return s.dbg != nil && s.dbg.tab == tabWatch && s.ctl.Watches.Len() > 0
+}
+
+// liveRate is the number of live reads per second for the shown tab.
+func (s *state) liveRate() int {
+	if s.dbg == nil {
+		return 0
+	}
+	if hz := s.dbg.liveHz; hz > 0 {
+		return hz
+	}
+	if s.liveWatch() {
+		return settings.DefaultLiveHz
+	}
+	return 0
 }
 
 // liveOn reports whether the live preview should be read now: it is on in
-// the settings, the program runs, and the memory or screen tab is visible.
+// the settings (or the Watch tab is shown), the program runs, and the memory,
+// screen or watch tab is visible. Without a session nothing is read.
 func (s *state) liveOn() bool {
 	d := s.dbg
-	return d != nil && d.liveHz > 0 && !d.hidden && !d.retained && s.liveTab() &&
+	return d != nil && s.liveRate() > 0 && !d.hidden && !d.retained && s.liveTab() &&
 		s.dbgStatus.Active && s.dbgStatus.State == debugger.Running && !s.dbgStatus.Measure.Running
 }
 
@@ -340,7 +376,7 @@ func (s *state) liveTick() {
 	if !s.liveOn() || d.busy {
 		return
 	}
-	period := time.Second / time.Duration(d.liveHz)
+	period := time.Second / time.Duration(s.liveRate())
 	if time.Since(d.liveAt) < period {
 		return
 	}
@@ -352,6 +388,9 @@ func (s *state) liveTick() {
 	d.busy = true
 	req := s.request()
 	req.Live = true
+	if d.tab != tabWatch {
+		req.Want &^= ide.WantWatch // the watches are read live on their own tab only
+	}
 	wake := s.wake
 	go func() {
 		var snap ide.Snapshot
@@ -374,6 +413,7 @@ func (s *state) showStop(st *debugger.Stop) {
 	if st == nil {
 		return
 	}
+	s.raiseForStop(st)
 	if st.HasLine && s.showSource(st.File, st.Line) {
 		s.setExec(st.File, st.Line, st.HasDrive)
 	} else {
@@ -551,5 +591,23 @@ func (s *state) captureView() {
 		}
 		v.Panels = p
 		s.view = &v
+	}
+}
+
+// raiseForStop brings the window to the front when the program stopped at a
+// breakpoint, a watchpoint or an error (setting raise_on_stop, on by
+// default): the emulator has the keyboard at that moment. Steps, pauses and
+// the start stop do not raise: the user is in the IDE already.
+func (s *state) raiseForStop(st *debugger.Stop) {
+	if s.raiseWindow == nil {
+		return
+	}
+	switch st.Reason {
+	case debugger.ReasonBreakpoint, debugger.ReasonWatchpoint, debugger.ReasonBRK, debugger.ReasonJAM, debugger.ReasonBasicError:
+	default:
+		return
+	}
+	if s.userSettings().Debug.RaiseOnStop {
+		s.raiseWindow()
 	}
 }

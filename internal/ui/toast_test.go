@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"image"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -246,7 +247,9 @@ func TestStatusBarLeavesOutToastText(t *testing.T) {
 // The hint of the next step is a toast with "Don't show again"; closing it
 // skips the hint.
 func TestHintIsAToast(t *testing.T) {
-	h := newHarness(t, "", nil)
+	root := writeProject(t, map[string]string{"hello.bas": "10 print 1\n"})
+	h := newHarness(t, filepath.Join(root, "hello.bas"), nil)
+	h.waitFor("project", func() bool { return h.s.wsLoaded })
 	h.frame()
 	h.frame()
 	id, ok := h.s.guideInit().Current()
@@ -257,7 +260,12 @@ func TestHintIsAToast(t *testing.T) {
 	if ts == nil || ts.hint != id || ts.life != 0 {
 		t.Fatalf("hint toast %+v", ts)
 	}
-	if len(ts.acts) != 1 || ts.acts[0].label != h.s.tr.T("guide_never") {
+	// The button of the step (Build here) comes first, then "Don't show again".
+	if l, _ := h.s.hintAction(id); l == "" {
+		if len(ts.acts) != 1 || ts.acts[0].label != h.s.tr.T("guide_never") {
+			t.Fatalf("acts %+v", ts.acts)
+		}
+	} else if len(ts.acts) != 2 || ts.acts[0].label != l || ts.acts[1].label != h.s.tr.T("guide_never") {
 		t.Fatalf("acts %+v", ts.acts)
 	}
 	h.s.closeToast(ts, true)
@@ -461,5 +469,66 @@ func TestDangerButtonContrast(t *testing.T) {
 				t.Errorf("%s %+v: contrast %.2f", th.ID, l, c)
 			}
 		}
+	}
+}
+
+// The first time the Vim mode is turned on a toast says which keys moved; the
+// second time it is quiet.
+func TestVimFirstUseNotice(t *testing.T) {
+	h := findHarness(t, nil)
+	h.s.setVim(true, false) // from the settings file: no notice
+	if h.s.toastByKey("vim-notice") != nil {
+		t.Fatal("notice for a loaded setting")
+	}
+	h.s.setVim(false, false)
+	h.s.setVim(true, true)
+	n := h.s.toastByKey("vim-notice")
+	if n == nil || len(n.acts) != 1 || !h.s.sess.VimNoticeShown {
+		t.Fatalf("toast %v shown %v", n, h.s.sess.VimNoticeShown)
+	}
+	h.s.dropToastKey("vim-notice")
+	h.s.setVim(false, true)
+	h.s.setVim(true, true)
+	if h.s.toastByKey("vim-notice") != nil {
+		t.Fatal("the notice came twice")
+	}
+}
+
+// The panel a failed build opened closes after the next clean build; a panel
+// the user opened or touched stays.
+func TestProblemsPanelClosesAfterCleanBuildOnlyWhenOpenedByIt(t *testing.T) {
+	r := newUXBarRig(t, "en")
+	s := r.s
+	s.setGuide(false, false)
+	build := func(fail bool, want ide.Kind) {
+		r.fail = fail
+		s.disp.Do(ide.CmdBuild)
+		r.waitFor("build", func() bool { return s.ctl.Status().Kind == want && !s.ctl.Status().Busy })
+		r.settle(2)
+	}
+	build(true, ide.KindBuildFailed)
+	if !s.panel.visible || !s.panel.auto {
+		t.Fatalf("panel %v auto %v after a failed build", s.panel.visible, s.panel.auto)
+	}
+	build(false, ide.KindBuilt)
+	if s.panel.visible {
+		t.Fatal("the panel the failed build opened stays after a clean build")
+	}
+	// The user takes the panel over: it stays.
+	build(true, ide.KindBuildFailed)
+	s.openProblems()
+	build(false, ide.KindBuilt)
+	if !s.panel.visible {
+		t.Fatal("a panel the user used was closed")
+	}
+	// A panel the user opened before the failure stays too.
+	s.panel.visible = true
+	build(true, ide.KindBuildFailed)
+	if s.panel.auto {
+		t.Fatal("an open panel was marked automatic")
+	}
+	build(false, ide.KindBuilt)
+	if !s.panel.visible {
+		t.Fatal("a manually opened panel was closed")
 	}
 }

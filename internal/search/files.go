@@ -3,6 +3,7 @@ package search
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -431,6 +432,37 @@ func ReplaceInFiles(ctx context.Context, root string, t *Template, rels []string
 }
 
 func replaceFile(root string, t *Template, rel string) (int, error) {
+	return replaceFilePick(root, t, rel, nil)
+}
+
+// ErrStaleMatch says the match a single replacement was asked for is no longer
+// in the file (it changed since the search).
+var ErrStaleMatch = errors.New("the match is gone")
+
+// ReplaceHit replaces the one match at [start,end) (offsets in the
+// LF-normalised text, as Hit has them) in the file rel and returns the length
+// of the text put in. The file is read again; when the template no longer
+// matches exactly there the file is left alone and ErrStaleMatch is returned.
+func ReplaceHit(root string, t *Template, rel string, start, end int) (int, error) {
+	n := 0
+	cnt, err := replaceFilePick(root, t, rel, func(rs []Replacement) []Replacement {
+		for _, r := range rs {
+			if r.Start == start && r.End == end {
+				n = len(r.Text)
+				return []Replacement{r}
+			}
+		}
+		return nil
+	})
+	if err == nil && cnt == 0 {
+		return 0, ErrStaleMatch
+	}
+	return n, err
+}
+
+// replaceFilePick is replaceFile where pick (when not nil) chooses which of
+// the replacements are made.
+func replaceFilePick(root string, t *Template, rel string, pick func([]Replacement) []Replacement) (int, error) {
 	if err := project.CheckRelPath(rel); err != nil {
 		return 0, fmt.Errorf("%w: %v", ErrOutside, err)
 	}
@@ -454,6 +486,9 @@ func replaceFile(root string, t *Template, rel string) (int, error) {
 		return 0, ErrMixedEOL
 	}
 	rs, _ := t.ReplaceAll(text)
+	if pick != nil {
+		rs = pick(rs)
+	}
 	if len(rs) == 0 {
 		return 0, nil
 	}
@@ -485,4 +520,77 @@ func writeAtomic(p string, data []byte, perm os.FileMode) error {
 		_ = os.Remove(tmp)
 	}
 	return err
+}
+
+// ---- undo of a bulk rewrite ----
+
+// ErrChangedSince says a file was not restored because it is no longer the
+// text the bulk rewrite wrote.
+var ErrChangedSince = errors.New("the file changed since")
+
+// Sum is the checksum RestoreFile compares with.
+func Sum(data []byte) [32]byte { return sha256.Sum256(data) }
+
+// ReadRaw reads the bytes of a regular file of the project (not a link, not
+// larger than MaxFileSize), exactly as they are on disk.
+func ReadRaw(root, rel string) ([]byte, error) {
+	p, err := safeFile(root, rel)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxFileSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > MaxFileSize {
+		return nil, ErrNotText
+	}
+	return data, nil
+}
+
+// safeFile returns the absolute path of rel when it is a regular file inside
+// root.
+func safeFile(root, rel string) (string, error) {
+	if err := project.CheckRelPath(rel); err != nil {
+		return "", fmt.Errorf("%w: %v", ErrOutside, err)
+	}
+	p := filepath.Join(root, filepath.FromSlash(rel))
+	if !project.Inside(root, p) {
+		return "", ErrOutside
+	}
+	st, err := os.Lstat(p)
+	if err != nil {
+		return "", err
+	}
+	if !st.Mode().IsRegular() {
+		return "", ErrNotRegular
+	}
+	return p, nil
+}
+
+// RestoreFile writes before back to the file rel when the file still holds
+// the text with the checksum wrote (what the bulk rewrite left). Otherwise it
+// returns ErrChangedSince and leaves the file alone.
+func RestoreFile(root, rel string, before []byte, wrote [32]byte) error {
+	p, err := safeFile(root, rel)
+	if err != nil {
+		return err
+	}
+	cur, err := ReadRaw(root, rel)
+	if err != nil {
+		return err
+	}
+	if Sum(cur) != wrote {
+		return ErrChangedSince
+	}
+	st, err := os.Stat(p)
+	if err != nil {
+		return err
+	}
+	return writeAtomic(p, before, st.Mode().Perm())
 }

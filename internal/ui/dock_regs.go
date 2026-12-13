@@ -146,7 +146,7 @@ func (s *state) regCardW() int { return 32 * s.dbg.cw }
 // the panel shown has no use for it, the dock is too narrow (the Registers
 // panel of the CPU group shows them then) or the user collapsed it.
 func (s *state) regsColumnW(width int) int {
-	if !s.regsFit(width) || s.dockRegsHide {
+	if !s.regsFit(width) || s.regsHidden() {
 		return 0
 	}
 	return s.regCardW() + 2*s.dbg.pad()
@@ -159,13 +159,13 @@ func (s *state) regsColumnW(width int) int {
 func (s *state) regsFit(width int) bool {
 	d := s.dbg
 	switch {
-	case d.retained, d.tab == tabRegs:
-		return false
+	case d.retained, d.tab == tabRegs, d.tab == tabHeat:
+		return false // the heat map has no registers column: the map needs the width
 	case d.tab == tabProfile, d.tab == tabTimeline, d.tab == tabSnapshots, d.tab == tabCoverage, d.tab == tabVIC, d.tab == tabRewind:
 		return false // wide panels
 	case width < 88*d.cw:
 		return false
-	case (d.tab == tabGfx || d.tab == tabHeat) && width < 110*d.cw:
+	case d.tab == tabGfx && width < 110*d.cw:
 		return false // the pictures need the width
 	}
 	return true
@@ -174,8 +174,24 @@ func (s *state) regsFit(width int) bool {
 // toggleRegsColumn collapses the registers column or brings it back; the
 // session keeps the choice.
 func (s *state) toggleRegsColumn() {
+	if s.dbgStatus.Basic && !s.plainBasicDock {
+		s.dockRegsBasic = !s.dockRegsBasic // BASIC has its own choice, off by default
+		s.touch()
+		return
+	}
 	s.dockRegsHide = !s.dockRegsHide
 	s.touch()
+}
+
+// regsHidden says the registers column is collapsed: by the user, or because
+// the session runs a BASIC program, whose PC is in the ROM interpreter and
+// means nothing to a BASIC user (the strip brings the column back for the
+// session).
+func (s *state) regsHidden() bool {
+	if s.dbgStatus.Basic && !s.plainBasicDock {
+		return !s.dockRegsBasic
+	}
+	return s.dockRegsHide
 }
 
 // regsStripDp is the width of the strip that brings a collapsed registers
@@ -378,13 +394,14 @@ func (s *state) layoutStopwatch(pp *dockPainter, x, y, w int, c *regCache) {
 	if st == nil {
 		return
 	}
+	if !st.HasCycles {
+		return // no count at this stop: nothing to say
+	}
 	cost, ok := s.dbgStatus.StopCost()
 	k := swKey{cost: cost, ok: ok, cycles: st.Cycles, has: st.HasCycles, set: true}
 	if c.swKey != k {
 		c.swKey = k
 		switch {
-		case !st.HasCycles:
-			c.swTexts = [2]string{s.tr.T("dbg_stopwatch_none"), ""}
 		case ok:
 			c.swTexts = [2]string{s.tr.TF("dbg_stopwatch_cycles", costData(cost)), s.tr.TF("dbg_stopwatch_lines", costData(cost))}
 		default:
@@ -395,13 +412,6 @@ func (s *state) layoutStopwatch(pp *dockPainter, x, y, w int, c *regCache) {
 	if !ok {
 		col = tok().TextSecondary
 	}
-	if !st.HasCycles {
-		// One sentence; on two rows when the column is narrow.
-		l1, l2 := s.splitMono(pp, c.swTexts[0], w)
-		pp.text(x, y, w, l1, col)
-		pp.text(x, y+d.rowH, w, l2, col)
-		return
-	}
 	pp.text(x, y, w, c.swTexts[0], col)
 	reset := s.tr.T("dbg_btn_reset")
 	bw := s.dockBtnW(pp, reset)
@@ -409,27 +419,6 @@ func (s *state) layoutStopwatch(pp *dockPainter, x, y, w int, c *regCache) {
 		pp.text(x, y+d.rowH, max(w-bw-pp.gtx.Dp(4), 0), c.swTexts[1], tok().TextSecondary)
 	}
 	s.drawDockBtn(pp, image.Pt(x+w-bw, y+d.rowH), dockBtn{label: reset, enabled: true, act: s.resetStopwatch})
-}
-
-// splitMono breaks a text in the dock's font that is wider than w at the
-// last space that lets the first line fit; the lines are slices of it.
-func (s *state) splitMono(pp *dockPainter, text string, w int) (string, string) {
-	if s.monoW(pp.gtx, text, pp.size) <= w {
-		return text, ""
-	}
-	best := -1
-	for i := 0; i < len(text); i++ {
-		if text[i] == ' ' {
-			if s.monoW(pp.gtx, text[:i], pp.size) > w {
-				break
-			}
-			best = i
-		}
-	}
-	if best <= 0 {
-		return text, ""
-	}
-	return text[:best], text[best+1:]
 }
 
 func (s *state) resetStopwatch() {

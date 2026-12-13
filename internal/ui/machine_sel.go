@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"io/fs"
 	"path/filepath"
 
 	"pagezero/internal/machine"
@@ -26,14 +27,26 @@ func (s *state) machineBusy() bool {
 }
 
 // machineMenuItems are the selector's machine, expansion and video items.
+// What is greyed out is decided by machineChoice, as for the commands.
 func (s *state) machineMenuItems() []menuItem {
 	if s.ws.Project == nil {
 		return nil
 	}
 	var out []menuItem
 	cur := s.machineProfile()
+	// item is a row for a choice; the machine commands run the same code.
+	item := func(label string, k machineKind, val string, act func()) menuItem {
+		on, _, current := s.machineChoice(k, val)
+		return menuItem{label: label, checked: current, disabled: !on, act: act}
+	}
+	// A busy project says so at the top of the submenu.
+	busyNote := func(items []menuItem) []menuItem {
+		if s.canEditMachine() && s.machineBusy() {
+			return append([]menuItem{{label: s.tr.T("tb_machine_busy"), disabled: true}, {sep: true}}, items...)
+		}
+		return items
+	}
 	if s.canEditMachine() {
-		busy := s.machineBusy()
 		out = append(out, menuItem{label: s.tr.T("tb_machine_menu"), sub: func() []menuItem {
 			var items []menuItem
 			for _, id := range machine.IDs() {
@@ -41,38 +54,37 @@ func (s *state) machineMenuItems() []menuItem {
 				if !ok {
 					continue
 				}
-				items = append(items, menuItem{label: p.Name, checked: p.ID == cur.ID, disabled: busy, act: func() { s.setMachine(id, "") }})
+				items = append(items, item(p.Name, mkMachine, id, func() { s.setMachine(id, "") }))
 			}
-			return items
+			return busyNote(items)
 		}})
 		if exps := machine.Expansions(cur.ID); exps != nil {
 			out = append(out, menuItem{label: s.tr.T("tb_machine_exp"), sub: func() []menuItem {
 				var items []menuItem
 				for _, e := range exps {
-					items = append(items, menuItem{label: expansionLabel(e), checked: e == cur.Expansion || (e == "none" && cur.Expansion == ""), disabled: busy, act: func() { s.setMachine(cur.ID, e) }})
+					items = append(items, item(s.expansionLabel(e), mkExpansion, e, func() { s.setMachine(cur.ID, e) }))
 				}
-				return items
+				return busyNote(items)
 			}})
 		}
 	}
 	if cur.IsVICE() && s.cfg != nil {
-		ntsc := s.userSettings().Emulator.NTSC()
 		out = append(out, menuItem{label: s.tr.T("tb_machine_video"), sub: func() []menuItem {
 			return []menuItem{
-				{label: "PAL", checked: !ntsc, act: func() { s.setVideo("pal") }},
-				{label: "NTSC", checked: ntsc, act: func() { s.setVideo("ntsc") }},
+				item("PAL", mkVideo, "pal", func() { s.setVideo("pal") }),
+				item("NTSC", mkVideo, "ntsc", func() { s.setVideo("ntsc") }),
 			}
 		}})
 	}
 	return out
 }
 
-// expansionLabel is a RAM expansion as the menu shows it.
-func expansionLabel(e string) string {
+// expansionLabel is a RAM expansion as the menu shows it: "none" or "+8k".
+func (s *state) expansionLabel(e string) string {
 	if e == "none" {
-		return "none"
+		return s.tr.T("tb_machine_exp_none")
 	}
-	return "+" + e
+	return s.tr.TF("tb_machine_exp_size", map[string]any{"Size": e})
 }
 
 // setMachine writes a machine (and expansion) into pagezero.toml with a
@@ -81,7 +93,11 @@ func expansionLabel(e string) string {
 // a pointer to the file.
 func (s *state) setMachine(id, expansion string) {
 	p := s.ws.Project
-	if !s.canEditMachine() || s.machineBusy() {
+	if !s.canEditMachine() {
+		return
+	}
+	if s.machineBusy() {
+		s.status = s.tr.T("tb_machine_busy")
 		return
 	}
 	if d := s.docByPath(filepath.Join(p.Root, project.FileName)); d != nil {
@@ -96,13 +112,25 @@ func (s *state) setMachine(id, expansion string) {
 		s.status = s.tr.T("tb_machine_unsafe")
 		return
 	case err != nil:
-		s.status = s.tr.TF("tb_machine_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("tb_machine_failed", map[string]any{"Err": s.fileEditErr(err)})
 		return
 	}
 	s.reloadProject()
 	s.tbar.pin = pinIfStillThere(s.ws.Project, s.tbar.pin)
 	n, _ := s.targetNames()
 	s.status = s.tr.TF("tb_machine_changed", map[string]any{"Machine": n})
+}
+
+// fileEditErr is the reason a file edit failed (the project file or the
+// settings), in the UI's language and without the text of the system.
+func (s *state) fileEditErr(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return s.tr.T("err_edit_missing")
+	case errors.Is(err, fs.ErrPermission):
+		return s.tr.T("err_edit_denied")
+	}
+	return s.tr.T("err_edit_other")
 }
 
 // pinIfStillThere keeps the pinned target when the reloaded project has it.
@@ -121,8 +149,8 @@ func (s *state) setVideo(v string) {
 		return
 	}
 	if err := settings.SetEmulatorVideo(s.cfg.SettingsPath(), v); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.fileEditErr(err)})
 		return
 	}
-	s.status = s.tr.TF("tb_video_changed", map[string]any{"Video": map[string]string{"pal": "PAL", "ntsc": "NTSC"}[v]})
+	s.status = s.tr.TF("tb_video_changed", map[string]any{"Video": videoLabel(v)})
 }

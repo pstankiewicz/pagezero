@@ -973,8 +973,21 @@ func (s *state) replacePristine(next *openDoc) {
 
 // openTabMenu opens the context menu of a tab at a window position.
 func (s *state) openTabMenu(g *group, i int, at image.Point) {
+	s.openContext(s.tabMenuItems(g, i), at)
+}
+
+// tabMenuItems are the rows of the context menu of tab i of a group: the
+// ways to close tabs, the split commands, and the path of the file.
+func (s *state) tabMenuItems(g *group, i int) []menuItem {
 	t := g.tabs[i]
-	items := []menuItem{
+	path := t.path()
+	saved := 0
+	for _, o := range g.tabs {
+		if !s.needsSave(o) {
+			saved++
+		}
+	}
+	return []menuItem{
 		{label: s.tr.T("tab_close"), act: func() {
 			if j := indexOfTab(g, t); j >= 0 {
 				s.closeTab(g, j)
@@ -989,8 +1002,38 @@ func (s *state) openTabMenu(g *group, i int, at image.Point) {
 				}
 			}
 		}},
+		{label: s.tr.T("tab_close_right"), disabled: i >= len(g.tabs)-1, act: func() {
+			j := indexOfTab(g, t)
+			if j < 0 {
+				return
+			}
+			for _, o := range append([]*tab(nil), g.tabs[j+1:]...) {
+				if k := indexOfTab(g, o); k >= 0 {
+					s.closeTab(g, k)
+				}
+			}
+		}},
+		{label: s.tr.T("tab_close_saved"), disabled: saved == 0, act: func() {
+			// Tabs with nothing to save: no question is asked.
+			for _, o := range append([]*tab(nil), g.tabs...) {
+				if s.needsSave(o) {
+					continue
+				}
+				if k := indexOfTab(g, o); k >= 0 {
+					s.dropTab(g, k)
+				}
+			}
+		}},
 		{sep: true},
 		{cmd: ide.CmdViewSplitRight}, {cmd: ide.CmdViewSplitDown},
+		{sep: true},
+		s.tabDriveCodeItem(g, i),
+		{sep: true},
+		{label: s.tr.T("explorer_copy_path"), disabled: path == "", act: func() { s.copyPath(path) }},
+		{label: s.tr.T("explorer_reveal"), disabled: path == "", act: func() {
+			if err := ide.Reveal(path); err != nil {
+				s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+			}
+		}},
 	}
-	s.openContext(items, at)
 }

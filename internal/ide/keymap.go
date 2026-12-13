@@ -66,6 +66,19 @@ func presetBindings(name string, mac bool) []Binding {
 // graphics file is now File > Open, and the tab commands use Ctrl+W and
 // Ctrl+Tab. Commands without a key are in the menus and the palette.
 func vscodeBindings(mac bool) []Binding {
+	return append(vscodeBase(mac), settingsKey(mac)...)
+}
+
+// settingsKey is Ctrl+, (the key of VS Code), Cmd+, on a Mac (where the
+// PageZero menu of the native menu bar shows it).
+func settingsKey(mac bool) []Binding {
+	if mac {
+		return []Binding{{CmdSettingsOpen, ",", cmd, false}}
+	}
+	return []Binding{{CmdSettingsOpen, ",", ctrl, false}}
+}
+
+func vscodeBase(mac bool) []Binding {
 	mod := ctrl
 	if mac {
 		mod = cmd
@@ -82,10 +95,14 @@ func vscodeBindings(mac bool) []Binding {
 			Binding{CmdEditFindNext, "G", cmd, false},
 			Binding{CmdEditFindPrev, "G", cmd | shift, false},
 			Binding{CmdGoDefinition, "B", cmd | alt, false},
+			// Rename Symbol without Fn (F2 stays as the second key).
+			Binding{CmdEditRename, "R", cmd | alt, false},
+			// Help on the word without Fn (F1 stays as the second key).
+			Binding{CmdHelpSymbol, "/", cmd, false},
 		)
 		b = append(b, macDebugKeys()...)
 	} else {
-		b = append(b, Binding{CmdRun, key.NameF5, ctrl, false})
+		b = append(b, Binding{CmdRun, key.NameF5, ctrl, false}, Binding{CmdRestartProgram, key.NameF5, ctrl | shift, false})
 	}
 	b = append(b,
 		Binding{CmdToggleProblems, "M", mod | shift, false},
@@ -107,6 +124,8 @@ func vscodeBindings(mac bool) []Binding {
 
 		Binding{CmdFileNew, "N", mod, false},
 		Binding{CmdFileOpen, "O", mod, false},
+		Binding{CmdFileNewProject, "N", mod | shift, false},
+		Binding{CmdFileOpenFolder, folderKey(mac), folderMods(mac), false},
 		Binding{CmdFileSave, "S", mod, true},
 		Binding{CmdFileSaveAs, "S", mod | shift, false},
 		Binding{CmdFileClose, "W", mod, false},
@@ -129,6 +148,7 @@ func vscodeBindings(mac bool) []Binding {
 		Binding{CmdGoQuickOpen, "P", mod, false},
 		Binding{CmdViewSplitRight, "\\", mod, false},
 		Binding{CmdViewSplitDown, "\\", mod | shift, false},
+		Binding{CmdViewCloseGroup, "X", gitMods(mac), false},
 		Binding{CmdViewGroup1, "1", mod, false},
 		Binding{CmdViewGroup2, "2", mod, false},
 		Binding{CmdViewGroup3, "3", mod, false},
@@ -152,6 +172,21 @@ func vscodeBindings(mac bool) []Binding {
 		Binding{CmdGitCommit, "C", gitMods(mac), false},
 		Binding{CmdGitStageAll, "A", gitMods(mac), false},
 		Binding{CmdGitPush, "P", gitMods(mac), false},
+		// SID player: play or pause, stop (the same modifiers as Git).
+		Binding{CmdSIDPlayPause, "M", gitMods(mac), false},
+		Binding{CmdSIDStop, "S", gitMods(mac), false},
+		// The calculator (same modifiers).
+		Binding{CmdToolCalc, "Y", gitMods(mac), false},
+		// Previous and next merge conflict (7, 8), previous and next
+		// reference (9, 0: F4 belongs to the graphics editors), the machine
+		// and target menu of the toolbar (6). Digits, because
+		// the letters of Cmd+Alt are all taken on a Mac; the same in both
+		// presets.
+		Binding{CmdGitPrevConflict, "7", gitMods(mac), false},
+		Binding{CmdGitNextConflict, "8", gitMods(mac), false},
+		Binding{CmdGoRefPrev, "9", gitMods(mac), false},
+		Binding{CmdGoRefNext, "0", gitMods(mac), false},
+		Binding{CmdMachineMenu, "6", gitMods(mac), false},
 	)
 	if mac {
 		b = append(b,
@@ -186,7 +221,32 @@ func vscodeBindings(mac bool) []Binding {
 			Binding{CmdEditReplace, "H", ctrl, false},
 		)
 	}
-	return b
+	return append(b, dockKeys(mac)...)
+}
+
+// dockKeys are the keys that are the same in both presets: the five dock
+// groups (Alt+Shift+1 to 5; Cmd+Alt+1 to 5 on a Mac), Undo Last Step and Debug
+// to Cursor. Alt+1 to 5 alone would be shorter, but the JetBrains preset has
+// Alt+1 (the explorer) and Alt+6 (Problems) as in IntelliJ.
+func dockKeys(mac bool) []Binding {
+	mods := alt | shift
+	if mac {
+		mods = cmd | alt
+	}
+	out := make([]Binding, 0, len(GroupCommands)+2)
+	for i, c := range GroupCommands {
+		out = append(out, Binding{c, key.Name(string(rune('1' + i))), mods, false})
+	}
+	if mac {
+		// Cmd+Alt+Shift+U: the step keys (Cmd+Alt+U is Step Out) with Shift
+		// are the reverse ones. Cmd+Alt+T: to the cursor.
+		return append(out,
+			Binding{CmdUndoLastStep, "U", cmd | alt | shift, false},
+			Binding{CmdDebugToCursor, "T", cmd | alt, false})
+	}
+	return append(out,
+		Binding{CmdUndoLastStep, key.NameF11, alt | shift, false},
+		Binding{CmdDebugToCursor, key.NameF9, ctrl | shift, false})
 }
 
 // macDebugKeys are the Cmd keys of stepping, references and the context
@@ -205,6 +265,15 @@ func macDebugKeys() []Binding {
 		{CmdStepBack, "I", cmd | alt | shift, false},
 		{CmdStepBackOver, "O", cmd | alt | shift, false},
 		{CmdRunBack, "R", cmd | alt | shift, false},
+		// The F-key commands without Fn: Cmd+Alt+Shift with a letter that
+		// says what it does (Pause, Apply, Save, Load, Frame) and the
+		// full stop of Stop (Cmd+Alt+.) for Restart.
+		{CmdPause, "P", cmd | alt | shift, false},
+		{CmdApplyChanges, "A", cmd | alt | shift, false},
+		{CmdSnapshotSave, "S", cmd | alt | shift, false},
+		{CmdSnapshotRestore, "L", cmd | alt | shift, false},
+		{CmdStepFrame, "G", cmd | alt | shift, false},
+		{CmdRestartProgram, ".", cmd | alt | shift, false},
 	}
 }
 
@@ -249,6 +318,35 @@ func gitMods(mac bool) key.Modifiers {
 	return alt | shift
 }
 
+// projectMods are the modifiers of the New Project and Open Folder keys in
+// the JetBrains preset, where Cmd/Ctrl+Shift+N and O are taken.
+func projectMods(mac bool) key.Modifiers {
+	if mac {
+		return cmd | alt
+	}
+	return alt | shift
+}
+
+// folderKey and folderMods are the Open Folder key in both presets: Alt+Shift+O,
+// and Cmd+Shift+Alt+D on a Mac. Ctrl/Cmd+Shift+O is VS Code's Go to Symbol in
+// File, Cmd+Alt+W is AppKit's Close All, Ctrl+Alt is AltGr on Windows, and
+// the key of VS Code itself (Ctrl+K Ctrl+O) is a chord, which the key map
+// has not got: the editor alone handles chords, and Open Folder is needed
+// where no editor has the focus.
+func folderKey(mac bool) key.Name {
+	if mac {
+		return "D"
+	}
+	return "O"
+}
+
+func folderMods(mac bool) key.Modifiers {
+	if mac {
+		return cmd | alt | shift
+	}
+	return alt | shift
+}
+
 func formatKey(mac bool) key.Name {
 	if mac {
 		return "L"
@@ -279,6 +377,10 @@ func wrapMods(mac bool) key.Modifiers {
 // macOS it follows IntelliJ's macOS keymap: Cmd where Windows has Ctrl
 // (Cmd+F9 build, Cmd+F2 stop, Cmd+F8 breakpoint, Cmd+W close).
 func jetbrainsBindings(mac bool) []Binding {
+	return append(append(jetbrainsBase(mac), dockKeys(mac)...), settingsKey(mac)...)
+}
+
+func jetbrainsBase(mac bool) []Binding {
 	mod := ctrl
 	if mac {
 		mod = cmd
@@ -296,8 +398,15 @@ func jetbrainsBindings(mac bool) []Binding {
 			Binding{CmdContinue, "R", cmd | alt, false},
 			Binding{CmdEditReplace, "F", cmd | alt, false},
 			Binding{CmdEditReplaceInFiles, "F", cmd | alt | shift, false},
+			// Cmd+Alt+R is Resume Program here, so Rename Symbol without Fn
+			// is Cmd+Alt+V (Shift+F6 stays as the second key).
+			Binding{CmdEditRename, "V", cmd | alt, false},
+			Binding{CmdHelpSymbol, "/", cmd, false},
 			Binding{CmdViewMenu, key.NameF10, alt, false},
 		)
+	}
+	if !mac {
+		b = append(b, Binding{CmdRestartProgram, key.NameF5, ctrl, false}) // Rerun
 	}
 	b = append(b, []Binding{
 		{CmdBuild, key.NameF9, mod, false},
@@ -328,7 +437,21 @@ func jetbrainsBindings(mac bool) []Binding {
 		{CmdGitCommit, "C", gitMods(mac), false},
 		{CmdGitStageAll, "A", gitMods(mac), false},
 		{CmdGitPush, "P", gitMods(mac), false},
+		{CmdViewCloseGroup, "X", gitMods(mac), false},
+		{CmdSIDPlayPause, "M", gitMods(mac), false},
+		{CmdSIDStop, "S", gitMods(mac), false},
+		{CmdToolCalc, "Y", gitMods(mac), false},
+		{CmdGitPrevConflict, "7", gitMods(mac), false},
+		{CmdGitNextConflict, "8", gitMods(mac), false},
+		{CmdGoRefPrev, "9", gitMods(mac), false},
+		{CmdGoRefNext, "0", gitMods(mac), false},
+		{CmdMachineMenu, "6", gitMods(mac), false},
 		{CmdFileOpen, "O", mod | shift, false},
+		// Mod+Shift+N and O are Go to File and Open here, so New Project and
+		// Open Folder take Alt+Shift (Cmd+Alt+N and W on a Mac: Cmd+Alt+O is
+		// Step Over, and a Mac takes no Control keys).
+		{CmdFileNewProject, "N", projectMods(mac), false},
+		{CmdFileOpenFolder, folderKey(mac), folderMods(mac), false},
 		{CmdFileSave, "S", mod, true},
 		{CmdFileSaveAs, "S", mod | shift, false},
 		{CmdEditUndo, "Z", mod, true},

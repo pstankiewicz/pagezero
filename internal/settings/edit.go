@@ -54,6 +54,19 @@ func SetUIReduceMotion(path, mode string) error {
 	})
 }
 
+// SetEditorWordWrap writes "word_wrap" in the [editor] table: "text", "on" or
+// "off" (see Editor.WordWrap), touching only that line.
+func SetEditorWordWrap(path, mode string) error {
+	switch mode {
+	case "text", "on", "off":
+	default:
+		return fmt.Errorf("settings: editor.word_wrap %q is not text, on or off", mode)
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "editor", "word_wrap", tomlString(mode)), nil
+	})
+}
+
 // SetEditorAsmInfo writes "asm_info = on" in the [editor] table, like
 // SetEditorMinimap does for the minimap.
 func SetEditorAsmInfo(path string, on bool) error {

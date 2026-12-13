@@ -45,7 +45,9 @@ type toolbarUI struct {
 }
 
 // toolbarShown reports whether the toolbar is drawn.
-func (s *state) toolbarShown() bool { return s.tbar.visible || s.debugBarShown() }
+func (s *state) toolbarShown() bool {
+	return s.tbar.visible || s.debugBarShown() || s.gt.rec != nil
+}
 
 // toggleToolbar shows or hides the toolbar.
 func (s *state) toggleToolbar() {
@@ -60,19 +62,34 @@ func (s *state) toolbarItems() []dbgItem {
 		return s.debugBarItems()
 	}
 	st := s.ctl.Status()
-	idle := s.wsLoaded && s.ws.Project != nil && !st.Busy
+	idle := s.wsLoaded && s.ws.Project != nil && !st.Busy && s.gt.rec == nil
+	why := ""
+	if s.gt.rec != nil {
+		why = s.tr.T("why_recording")
+	}
 	do := func(c ide.Command) func() { return func() { s.disp.Do(c) } }
-	run := dbgItem{id: "run", icon: iconContinue, cmd: ide.CmdRun, label: s.tr.T("tb_run"), enabled: idle, act: do(ide.CmdRun)}
+	run := dbgItem{id: "run", icon: iconContinue, cmd: ide.CmdRun, label: s.tr.T("tb_run"), enabled: idle, why: why, act: do(ide.CmdRun)}
 	if s.runsOnUltimate() {
-		run.cmd, run.act = ide.CmdRunUltimate, do(ide.CmdRunUltimate)
+		run.cmd, run.act, run.label = ide.CmdRunUltimate, do(ide.CmdRunUltimate), s.tr.T("tb_run_ultimate")
 	}
 	out := []dbgItem{
 		run,
-		{id: "debug", icon: icons.Bug, cmd: ide.CmdDebug, label: s.tr.T("tb_debug"), enabled: idle, act: do(ide.CmdDebug)},
-		{id: "build", icon: icons.Hammer, cmd: ide.CmdBuild, label: s.tr.T("tb_build"), enabled: idle, act: do(ide.CmdBuild)},
+		{id: "debug", icon: icons.Bug, cmd: ide.CmdDebug, label: s.tr.T("tb_debug"), enabled: idle, why: why, act: do(ide.CmdDebug)},
+		{id: "build", icon: icons.Hammer, cmd: ide.CmdBuild, label: s.tr.T("tb_build"), enabled: idle, why: why, act: do(ide.CmdBuild)},
 	}
 	if st.Busy || s.ctl.SessionRunning() {
-		out = append(out, dbgItem{id: "stop", icon: iconStop, cmd: ide.CmdStop, label: s.tr.T("dbgbar_stop"), enabled: true, sep: true, act: do(ide.CmdStop)})
+		out = append(out, dbgItem{id: "stop", icon: iconStop, cmd: ide.CmdStop, label: s.tr.T("dbgbar_stop"), enabled: true, sep: true, act: do(ide.CmdStop)},
+			dbgItem{id: "restart", icon: icons.RotateCcw, cmd: ide.CmdRestartProgram, label: s.tr.T("dbgbar_restart"), enabled: s.cmdEnabled(ide.CmdRestartProgram), act: do(ide.CmdRestartProgram)})
+		if s.ctl.SessionRunning() {
+			out = append(out, dbgItem{id: "applyChanges", icon: icons.RefreshCw, cmd: ide.CmdApplyChanges, label: s.tr.T("dbgbar_apply_changes"), enabled: s.cmdEnabled(ide.CmdApplyChanges), act: do(ide.CmdApplyChanges)})
+		}
+	}
+	if s.gt.rec != nil {
+		// While a game test is recorded: end it and save it, or add an
+		// assertion on the screen now.
+		out = append(out,
+			dbgItem{id: "stopRecording", icon: icons.CircleDot, cmd: ide.CmdGameTestStop, label: s.tr.T("tb_stop_recording"), enabled: true, sep: true, keep: true, act: do(ide.CmdGameTestStop)},
+			dbgItem{id: "addAssertion", icon: icons.Plus, cmd: ide.CmdGameTestAddAssert, label: s.tr.T("tb_add_assertion"), enabled: true, act: do(ide.CmdGameTestAddAssert)})
 	}
 	return out
 }

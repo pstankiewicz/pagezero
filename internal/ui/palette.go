@@ -45,6 +45,7 @@ type palItem struct {
 	abs      string // a file outside the project to open (a user script)
 	reason   string // why a disabled row cannot run
 	arg      string // the address of a go-to-address row
+	folder   string // a recent folder to open
 }
 
 type palette struct {
@@ -163,8 +164,54 @@ func (s *state) refilter() {
 	default:
 		s.refilterFiles()
 	}
+	s.paletteFileFallback()
 	p.sel = min(p.sel, max(len(p.items)-1, 0))
 	p.top = min(p.top, p.sel)
+}
+
+// paletteFileFallback keeps a prefix character from hijacking a file name: a
+// name such as "$boot.asm" or "@x.bas" starts with a prefix, and when its mode
+// finds nothing the whole text is searched among the files. The mode and its
+// note stay when no file matches either.
+func (s *state) paletteFileFallback() {
+	p := &s.pal
+	switch p.mode {
+	case palFiles, palRefs:
+		return
+	}
+	if len(p.items) > 0 || p.body == "" {
+		return
+	}
+	mode, body, note := p.mode, p.body, p.note
+	p.mode, p.body = palFiles, p.query
+	s.refilterFiles()
+	if len(p.items) == 0 {
+		p.mode, p.body, p.note, p.line = mode, body, note, 0
+	}
+}
+
+// paletteRunSide is Mod+Enter: in the file list it opens the file in a new
+// group beside the focused one; elsewhere it is the same as Enter.
+func (s *state) paletteRunSide(i int) {
+	p := &s.pal
+	if p.mode != palFiles || i < 0 || i >= len(p.items) || !p.items[i].enabled {
+		s.paletteRun(i)
+		return
+	}
+	root := ""
+	if p.idx != nil {
+		root = p.idx.Root
+	}
+	it := p.items[i]
+	p.open = false
+	line := p.line
+	s.palRemember("f:" + it.title)
+	if !s.openPath(filepath.Join(root, filepath.FromSlash(it.title))) {
+		return
+	}
+	if s.splitFocused(true) && line > 0 {
+		s.gotoLine(line)
+	}
 }
 
 func (s *state) paletteRun(i int) {
@@ -183,7 +230,9 @@ func (s *state) paletteRun(i int) {
 	case palRefs:
 		p.open = false
 		s.refocus()
-		if it.abs != "" {
+		if it.folder != "" {
+			s.openFolderPath(it.folder)
+		} else if it.abs != "" {
 			s.openPath(it.abs)
 		} else if it.file != "" {
 			s.openFileLine(it.file, it.line+1, it.col)
@@ -247,6 +296,9 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	// The palette key closes it.
 	fs = append(fs, key.Filter{Focus: &p.ed, Name: "P", Required: key.ModShortcut, Optional: key.ModShift})
 	fs = append(fs, key.Filter{Focus: &p.ed, Name: "T", Required: key.ModShortcut})
+	// Mod+Enter opens the chosen file to the side.
+	fs = append(fs, key.Filter{Focus: &p.ed, Name: key.NameReturn, Required: key.ModShortcut},
+		key.Filter{Focus: &p.ed, Name: key.NameEnter, Required: key.ModShortcut})
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -271,6 +323,9 @@ func (s *state) layoutPalette(gtx layout.Context) {
 			return
 		case "T":
 			s.openPalette(palSymbols)
+			return
+		case key.NameReturn, key.NameEnter:
+			s.paletteRunSide(p.sel)
 			return
 		case key.NameUpArrow:
 			p.sel = max(p.sel-1, 0)

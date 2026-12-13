@@ -69,7 +69,10 @@ const (
 	CmdStepInto    Command = "stepInto"
 	CmdStepOut     Command = "stepOut"
 	CmdRunToCursor Command = "runToCursor"
-	CmdStepFrame   Command = "stepFrame"
+	// CmdDebugToCursor starts a debug session that stops at the caret line:
+	// a one-shot breakpoint, taken away when it is hit.
+	CmdDebugToCursor Command = "debugToCursor"
+	CmdStepFrame     Command = "stepFrame"
 	// CmdDebugSwitchTarget switches the debugger between the computer and
 	// the disk drives (drive code, see debugger/drive.go).
 	CmdDebugSwitchTarget Command = "debug.switchTarget"
@@ -87,6 +90,16 @@ const (
 	CmdStepBackOver Command = "debug.stepBackOver"
 	CmdRunBack      Command = "debug.runBack"
 	CmdRewindList   Command = "debug.rewind"
+	// CmdUndoLastStep goes back to the stop before the current one, however
+	// far the last step went.
+	CmdUndoLastStep Command = "debug.undoLastStep"
+
+	// CmdLivePreview turns the live preview of the Memory and Screen tabs on
+	// or off ([debug] live_preview); CmdApplyOnSave turns Apply Changes on
+	// every save of a project file on or off ([run] hot_reload_on_save).
+	// Neither has a default key.
+	CmdLivePreview Command = "debug.livePreview"
+	CmdApplyOnSave Command = "run.applyOnSave"
 
 	// The snapshot commands save the state of VICE under a time stamp,
 	// restore the newest one, and show the list (a tab of the debug dock).
@@ -94,9 +107,10 @@ const (
 	CmdSnapshotRestore Command = "snapshot.restore"
 	CmdSnapshotList    Command = "snapshot.list"
 
-	// CmdRestartProgram resets the emulator and runs the last built program
-	// again without a build; CmdToggleViceSound mutes or unmutes VICE. Neither
-	// has a default key.
+	// CmdRestartProgram builds the current sources, resets the emulator and
+	// runs the new build (under the debugger too); CmdToggleViceSound mutes
+	// or unmutes VICE. Restart has keys (Ctrl+Shift+F5 or Ctrl+F5, and
+	// Cmd+Alt+Shift+. on a Mac), the sound toggle none.
 	CmdRestartProgram  Command = "run.restart"
 	CmdToggleViceSound Command = "vice.toggleSound"
 	// CmdApplyChanges rebuilds and writes only the changed bytes into the
@@ -126,6 +140,15 @@ const (
 	CmdTimelineCancel  Command = "timeline.cancel"
 	CmdTimelineClear   Command = "timeline.clear"
 
+	// CmdDriveCodeToggle marks the file in the editor as drive code of the
+	// project ([debug] drive_code in pagezero.toml: assembled for the 1541's
+	// CPU), or unmarks it. It has no default key.
+	CmdDriveCodeToggle Command = "debug.driveCodeToggle"
+
+	// CmdCaptureFrame records the raster timeline and the VIC-II register
+	// writes of a frame, one after the other. It has no default key.
+	CmdCaptureFrame Command = "debug.captureFrame"
+
 	// The VIC-II frame view: record one frame of VIC register writes and
 	// show them per raster line with the code that made them; drop the
 	// result; copy it as text. They have no default key.
@@ -154,11 +177,14 @@ const (
 	CmdGfxExportPNG    Command = "gfx.exportPNG"
 	// CmdGfxExportPointers writes the sprite pointer table of a sprite set.
 	CmdGfxExportPointers Command = "gfx.exportPointers"
-	CmdGfxCloseTab       Command = "gfx.closeTab"
+	// CmdGfxD018 works out the $D018 value for a character set and screen address.
+	CmdGfxD018     Command = "gfx.d018"
+	CmdGfxCloseTab Command = "gfx.closeTab"
 	// The runnable program, the C source and the .bin files of an asset, and
 	// new tile/map and FLI pictures.
 	CmdGfxExportPRG  Command = "gfx.exportPRG"
 	CmdGfxExportC    Command = "gfx.exportC"
+	CmdGfxExportAsm  Command = "gfx.exportAsm"
 	CmdGfxExportBins Command = "gfx.exportBins"
 	CmdGfxNewTiles   Command = "gfx.newTiles"
 	CmdGfxNewFLI     Command = "gfx.newFLI"
@@ -168,11 +194,16 @@ const (
 	// CmdToolHex and CmdToolDisasm open a file in the hex or the disassembly
 	// view; CmdToolLint checks the shown assembler file for slow code and
 	// CmdToolLintClear removes its findings from the Problems panel.
-	CmdToolTable     Command = "tools.table"
-	CmdToolGradient  Command = "tools.gradient"
-	CmdToolText      Command = "tools.text"
-	CmdToolScroller  Command = "tools.scroller"
-	CmdToolCalc      Command = "tools.calc"
+	CmdToolTable    Command = "tools.table"
+	CmdToolGradient Command = "tools.gradient"
+	CmdToolText     Command = "tools.text"
+	CmdToolScroller Command = "tools.scroller"
+	CmdToolCalc     Command = "tools.calc"
+	// CmdToolAnimTable and CmdToolMux are the sprite code generators: the
+	// frame table of an animation of the shown sprite set, and a multiplexer
+	// skeleton. The pointer table of a sprite set is CmdGfxExportPointers.
+	CmdToolAnimTable Command = "tools.animTable"
+	CmdToolMux       Command = "tools.mux"
 	CmdToolHex       Command = "tools.hex"
 	CmdToolDisasm    Command = "tools.disasm"
 	CmdToolLint      Command = "tools.lint"
@@ -200,6 +231,8 @@ const (
 	CmdFileNewDisk    Command = "file.newDisk"
 	CmdFileOpen       Command = "file.open"
 	CmdFileOpenFolder Command = "file.openFolder"
+	// CmdFileOpenRecent lists the recent folders and files in the palette.
+	CmdFileOpenRecent Command = "file.openRecent"
 	// CmdFilePrgToProject turns a .prg file into an editable project.
 	CmdFilePrgToProject Command = "file.prgToProject"
 	CmdFileSave         Command = "file.save"
@@ -310,6 +343,9 @@ const (
 	// CmdEditRename renames the symbol at the caret in all the files of the
 	// program (assembly and C).
 	CmdEditRename Command = "edit.rename"
+	// CmdEditUndoBulk puts back the files of the last Replace in Files or
+	// Rename Symbol (the buffers and the files rewritten on disk).
+	CmdEditUndoBulk Command = "edit.undoBulk"
 	// CmdEditVim turns the Vim mode on or off (the [editor] vim setting).
 	CmdEditVim Command = "edit.vim"
 	// CmdEditAutoNumber turns the automatic BASIC line numbers on or off
@@ -335,8 +371,12 @@ const (
 	// at the caret; CmdGoReferences lists where it is used.
 	CmdGoDefinition Command = "go.definition"
 	CmdGoReferences Command = "go.references"
-	CmdTabNext      Command = "tab.next"
-	CmdTabPrev      Command = "tab.prev"
+	// CmdGoRefNext and CmdGoRefPrev jump to the next or previous use in the
+	// References panel (they have no key: F4 belongs to the graphics editors).
+	CmdGoRefNext Command = "go.refNext"
+	CmdGoRefPrev Command = "go.refPrev"
+	CmdTabNext   Command = "tab.next"
+	CmdTabPrev   Command = "tab.prev"
 
 	// The Help menu. CmdHelpSymbol (F1) opens the documentation of what is
 	// at the caret in the help panel: the memory cell of an address, else the
@@ -353,6 +393,9 @@ const (
 	CmdHelpGuidance   Command = "help.guidance"
 	CmdHelpResetHints Command = "help.resetHints"
 	CmdHelpTutorials  Command = "help.tutorials"
+	// CmdHelpNextStep says the next step of the usual way (project, code,
+	// build, run, debug) and offers to do it.
+	CmdHelpNextStep Command = "help.nextStep"
 	// CmdHelpExamples opens the Examples window.
 	CmdHelpExamples Command = "help.examples"
 	// CmdHelpEncyclopedia opens the Encyclopedia window.
@@ -374,7 +417,7 @@ const (
 // AllCommands lists every command in the order the palette shows them when
 // nothing is typed.
 var AllCommands = []Command{
-	CmdFileNew, CmdFileNewProject, CmdFileNewDisk, CmdFileOpen, CmdFileOpenFolder, CmdFilePrgToProject, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
+	CmdFileNew, CmdFileNewProject, CmdFileNewDisk, CmdFileOpen, CmdFileOpenFolder, CmdFileOpenRecent, CmdFilePrgToProject, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,
@@ -383,22 +426,22 @@ var AllCommands = []Command{
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl,
 	CmdThemeSystem, CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
-	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
+	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditUndoBulk, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard, CmdSIDAddToProject,
-	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
+	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdGoRefNext, CmdGoRefPrev, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
-	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
-	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList,
+	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdDebugToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
+	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList, CmdUndoLastStep, CmdLivePreview, CmdApplyOnSave,
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
-	CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
+	CmdCaptureFrame, CmdDriveCodeToggle, CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
-	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
-	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
-	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
-	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
+	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers, CmdGfxD018,
+	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportAsm, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
+	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolAnimTable, CmdToolMux, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
+	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpGuidance, CmdHelpNextStep, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
 	CmdHelpAbout, CmdHelpKeymap,
 }
 

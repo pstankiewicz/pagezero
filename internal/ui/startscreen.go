@@ -15,14 +15,14 @@ import (
 )
 
 // The start screen fills the editor area while nothing is open: no folder
-// and only the empty Untitled document. It offers the four ways to begin
+// and only the empty Untitled document. It offers the five ways to begin
 // and the recent folders. It draws only when the screen changes (the
 // buttons ask for frames while the pointer is over them, like all buttons),
 // has no timer, and is gone as soon as a folder or a file opens.
 
 const (
 	startMaxRecent = 5
-	startActions   = 4
+	startActions   = 5
 	startWidthDp   = 420
 	startTitleSp   = unit.Sp(26)
 )
@@ -34,17 +34,16 @@ type startUI struct {
 	sel      int  // the row the keyboard is on
 	focusReq bool // take the keyboard on the next frames
 	tries    int
-	off      bool // the user typed: the editor shows until something opens
 	shown    bool // was drawn in the last frame
 }
 
 // startScreenOn reports whether the start screen replaces the editor: no
 // folder is open and nothing else is.
 func (s *state) startScreenOn() bool {
-	return !s.start.off && s.startScreenFits()
+	return s.startScreenFits()
 }
 
-// startScreenFits is startScreenOn without the user's choice to type.
+// startScreenFits is the test behind startScreenOn.
 func (s *state) startScreenFits() bool {
 	return s.exp.rootPath() == "" && s.isPristine() && s.fgroup().cur() != nil &&
 		s.fgroup().cur().od != nil && s.fgroup().cur().od.doc.Path == ""
@@ -59,7 +58,7 @@ func (s *state) startRecent() []string {
 	return r
 }
 
-// startRun runs row i: one of the four actions, then a recent folder.
+// startRun runs row i: one of the five actions, then a recent folder.
 func (s *state) startRun(i int) {
 	recent := s.startRecent()
 	switch {
@@ -68,8 +67,10 @@ func (s *state) startRun(i int) {
 	case i == 1:
 		s.runCommand(ide.CmdFileOpenFolder)
 	case i == 2:
-		s.runCommand(ide.CmdHelpExamples)
+		s.runCommand(ide.CmdFileOpen)
 	case i == 3:
+		s.runCommand(ide.CmdHelpExamples)
+	case i == 4:
 		s.runCommand(ide.CmdHelpTutorials)
 	case i-startActions < len(recent):
 		s.openFolderPath(recent[i-startActions])
@@ -106,10 +107,12 @@ func (s *state) layoutStart(gtx layout.Context) {
 		if !ok {
 			break
 		}
-		if ed, ok := ev.(key.EditEvent); ok && ed.Text != "" {
-			// Typing with nothing open writes into the empty document.
-			st.off, s.focus = true, true
-			s.ed.InsertText(ed.Text)
+		if _, ok := ev.(key.EditEvent); ok {
+			// Typing does not turn the screen into an Untitled editor: the
+			// screen is left by an action (its buttons, New File, Open); a
+			// hint says so instead of the typing vanishing.
+			s.notify(notice{kind: toastInfo, key: "start_typed", text: s.tr.TF("start_typed_hint",
+				map[string]any{"NewFile": s.keymap.Shortcut(ide.CmdFileNew)})})
 			continue
 		}
 		ke, isKey := ev.(key.Event)
@@ -153,7 +156,7 @@ func (s *state) layoutStart(gtx layout.Context) {
 	s.drawText(gtx, image.Pt(x, y), s.tr.T("start_subtitle"), shellTextSp, tok().TextSecondary, w)
 	y += lineH + gtx.Dp(20)
 
-	one := func(i int, label string, ic icons.Icon, tip string, primary bool) {
+	one := func(i int, label string, ic icons.Icon, tip string, primary bool, cmd ide.Command) {
 		b := btnSpec{label: label, icon: ic, size: kit.Regular, left: true, focused: focused && st.sel == i, tip: tip, noTip: tip == ""}
 		if primary {
 			b.variant = kit.Primary
@@ -164,18 +167,27 @@ func (s *state) layoutStart(gtx layout.Context) {
 			st.sel = i
 			run = i
 		}
+		// The key of the command, dimmed at the right end of the button.
+		if cmd != "" {
+			if k := s.shortcut(cmd); k != "" {
+				kw := s.textW(gtx, k, tabTextSp)
+				c := tok().TextSecondary
+				s.drawText(gtx, image.Pt(x+w-kw-gtx.Dp(12), y+s.vcenter(gtx, tabTextSp, btnH)), k, tabTextSp, c, kw)
+			}
+		}
 		y += btnH + gap
 	}
-	one(0, s.tr.T("start_new"), icons.Plus, "", true)
-	one(1, s.tr.T("start_open"), icons.FolderOpen, "", false)
-	one(2, s.tr.T("start_example"), icons.Play, "", false)
-	one(3, s.tr.T("start_tutorial"), icons.FileText, "", false)
+	one(0, s.tr.T("start_new"), icons.Plus, "", true, ide.CmdFileNewProject)
+	one(1, s.tr.T("start_open"), icons.FolderOpen, "", false, ide.CmdFileOpenFolder)
+	one(2, s.tr.T("start_open_file"), icons.FileText, "", false, ide.CmdFileOpen)
+	one(3, s.tr.T("start_example"), icons.Play, "", false, "")
+	one(4, s.tr.T("start_tutorial"), icons.FileText, "", false, "")
 	if len(recent) > 0 {
 		y += gtx.Dp(14)
 		s.drawText(gtx, image.Pt(x, y), s.tr.T("start_recent"), shellTextSp, tok().TextSecondary, w)
 		y += lineH + gtx.Dp(6)
 		for i, p := range recent {
-			one(startActions+i, pathLabel(p), icons.Folder, p, false)
+			one(startActions+i, pathLabel(p), icons.Folder, p, false, "")
 		}
 	}
 	st.shown = true

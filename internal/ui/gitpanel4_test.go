@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/gitrepo"
 	"pagezero/internal/ide"
 )
 
@@ -147,8 +148,9 @@ func TestGitPanelDivergedPullOffersMergeAndRebase(t *testing.T) {
 		gp := &s.gp
 		s.gitFetch()
 		h.gitReady(func() bool { return gp.st != nil && gp.st.Behind == 1 && h.gitIdle() }, "fetch")
-		if gp.showDiverged() {
-			t.Fatal("banner before any pull")
+		// The header says "ahead 1, behind 1": the banner is there at once.
+		if gp.st.Ahead < 1 || !gp.showDiverged() {
+			t.Fatalf("no banner for ahead %d, behind %d", gp.st.Ahead, gp.st.Behind)
 		}
 		s.gitPull()
 		h.gitReady(func() bool { return gp.noteBad && h.gitIdle() }, "the refusal")
@@ -232,5 +234,186 @@ func TestGitPanelRejectedPushOffersMergeAndRebase(t *testing.T) {
 		if gp.diverged || gp.noteBad {
 			t.Fatalf("diverged %v note %q", gp.diverged, gp.note)
 		}
+	}
+}
+
+// Only unsaved edits (git sees no change): the question comes before the
+// "nothing is staged" exit, and after the save the commit stages the file.
+func TestGitPanelCommitOfOnlyUnsavedEdits(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+
+	// Nothing changed anywhere: the plain refusal.
+	gp.msg.SetText("nothing")
+	s.gitCommit()
+	if !gp.noteBad || gp.note != s.tr.T("git_commit_nothing") || s.modal != nil {
+		t.Fatalf("note %q modal %v", gp.note, s.modal)
+	}
+
+	if !s.openPath(filepath.Join(root, "main.asm")) {
+		t.Fatal("main.asm did not open")
+	}
+	s.ed.SetCaret(0)
+	s.ed.InsertText("; edited\n")
+	h.refresh()
+	if len(gp.st.Unstaged) != 0 || len(gp.st.Staged) != 0 {
+		t.Fatalf("git sees a change: %+v", gp.st)
+	}
+	gp.msg.SetText("unsaved only")
+	s.gitCommit()
+	h.frame()
+	if s.modal == nil || !strings.Contains(s.modal.msg, "main.asm") {
+		t.Fatalf("no question about the unsaved file (note %q)", gp.note)
+	}
+	s.answerModal(0)
+	h.gitReady(func() bool { return gp.msg.Text() == "" && h.gitIdle() }, "the commit")
+	if got := cli(t, prog, root, "show", "--name-only", "--format=%s", "HEAD"); got != "unsaved only\n\nmain.asm\n" {
+		t.Fatalf("committed %q", got)
+	}
+}
+
+// A commit that leaves the branch ahead offers Push; the header follows.
+func TestGitPanelCommitOffersPush(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	bare := t.TempDir()
+	cli(t, prog, bare, "init", "-q", "--bare")
+	cli(t, prog, root, "remote", "add", "origin", "file://"+filepath.ToSlash(bare))
+	cli(t, prog, root, "push", "-q", "-u", "origin", "main")
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+
+	if err := os.WriteFile(filepath.Join(root, "main.asm"), []byte("; changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	gp.msg.SetText("ahead")
+	s.gitCommit()
+	h.gitReady(func() bool { return gp.st != nil && gp.st.Ahead == 1 && h.gitIdle() }, "the header ahead 1")
+	if !strings.Contains(s.gitBranchInfo(), "ahead 1") {
+		t.Fatalf("info %q", s.gitBranchInfo())
+	}
+	var push func()
+	for _, tt := range s.toasts.list {
+		for _, a := range tt.acts {
+			if a.label == s.tr.T("git_btn_push") {
+				push = a.act
+			}
+		}
+	}
+	if push == nil {
+		t.Fatal("no Push action in a toast")
+	}
+	push()
+	h.gitReady(func() bool { return gp.st != nil && gp.st.Ahead == 0 && h.gitIdle() }, "the header after the push")
+}
+
+func TestGitPanelDeleteGreyForCurrentAndRemote(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	cli(t, prog, root, "branch", "topic")
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+	s.disp.Do(ide.CmdGitBranches)
+	h.gitReady(func() bool { return len(gp.branches) == 2 }, "the branches")
+	for i, b := range gp.branches {
+		gp.bsel = i
+		if want := !b.Current && !b.Remote; s.gitCanDeleteBranch() != want {
+			t.Fatalf("%s: deletable %v", b.Name, !want)
+		}
+	}
+	gp.branches = append(gp.branches, gitrepo.Branch{Name: "origin/x", Remote: true})
+	gp.bsel = len(gp.branches) - 1
+	if s.gitCanDeleteBranch() {
+		t.Fatal("a remote branch is deletable")
+	}
+}
+
+func TestGitHistorySplitShowsFilesAndDiff(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	if err := os.WriteFile(filepath.Join(root, "main.asm"), []byte("nop\nrts\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "extra.asm"), []byte("brk\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli(t, prog, root, "add", "-A")
+	cli(t, prog, root, "commit", "-m", "second")
+	h.refresh()
+	gp := &s.gp
+	s.disp.Do(ide.CmdGitHistory)
+	h.gitReady(func() bool { return len(gp.commits) == 2 }, "the history")
+	h.frame()
+	h.gitReady(func() bool { return gp.hd.d != nil && h.gitIdle() }, "the commit files")
+	hd := &gp.hd
+	if len(hd.d.Files) != 2 || hd.sel != 1 || hd.hash != gp.commits[0].Hash {
+		t.Fatalf("detail files %d sel %d", len(hd.d.Files), hd.sel)
+	}
+	if j, _ := gp.w.Busy(); j != nil {
+		t.Error("the panel shows busy for the detail read")
+	}
+	h.frame() // draws the three columns
+	if hd.filesX <= 0 || hd.diffX <= hd.filesX {
+		t.Errorf("columns %d %d", hd.filesX, hd.diffX)
+	}
+	// Tab walks the entries; entry 0 is the message, a file shows its diff.
+	s.gitHistTab()
+	s.gitHistTab()
+	if hd.sel != 0 || len(hd.lines()) == 0 || !strings.Contains(hd.lines()[0], "commit") {
+		t.Fatalf("sel %d lines %q", hd.sel, hd.lines())
+	}
+	s.gitHistTab()
+	joined := strings.Join(hd.lines(), "\n")
+	if !strings.Contains(joined, "@@") {
+		t.Errorf("file diff %q", joined)
+	}
+	// Another commit loads its own files; the same one is read once.
+	gp.csel = 1
+	h.frame()
+	h.gitReady(func() bool { return hd.hash == gp.commits[1].Hash && hd.d != nil }, "the first commit files")
+	if len(hd.d.Files) != 2 || hd.d.Files[0].Status != 'A' {
+		t.Errorf("first commit files %+v", hd.d.Files)
+	}
+	// The file diff opens in a tab of its own.
+	tabs := s.totalTabs()
+	s.gitOpenHistFile()
+	if s.totalTabs() != tabs+1 || !strings.Contains(string(s.cur.doc.Buf.Bytes()), "@@") {
+		t.Error("the file diff did not open")
+	}
+	// The wheel scrolls the diff only over its column.
+	hd.sel, hd.dtop = 0, 0
+	long := make([]string, 50)
+	hd.d.Head = long
+	if !s.gitHistWheel(hd.diffX+5, 3) || hd.dtop != 3 {
+		t.Errorf("wheel over the diff: top %d", hd.dtop)
+	}
+	if s.gitHistWheel(2, 3) {
+		t.Error("wheel over the commits was taken")
+	}
+	// Sideways scrolling works over the diff only and never goes negative.
+	if !s.gitHistWheelX(hd.diffX+5, 4) || hd.dleft != 4 {
+		t.Errorf("sideways over the diff: %d", hd.dleft)
+	}
+	if s.gitHistWheelX(2, 4) || hd.dleft != 4 {
+		t.Error("sideways over the commits was taken")
+	}
+	hd.scrollDiffX(-100)
+	if hd.dleft != 0 {
+		t.Errorf("left of the start: %d", hd.dleft)
+	}
+	if diffCut("+añb", 3) != "b" || diffCut("abc", 9) != "" || diffCut("abc", 0) != "abc" {
+		t.Error("diffCut")
 	}
 }

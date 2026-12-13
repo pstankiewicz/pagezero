@@ -64,7 +64,7 @@ func (s *state) request() ide.Request {
 		d.tab = tabStack // the tab of a C64 session, now on another machine
 	}
 	r := ide.Request{Want: ide.WantRegs | ide.WantPoints}
-	if s.ctl.Watches.Len() > 0 || d.tab == tabWatch {
+	if s.ctl.Watches.Len() > 0 || d.tab == tabWatch || d.tab == tabVariables {
 		r.Want |= ide.WantWatch
 	}
 	s.requestHeatGfx(&r)
@@ -77,7 +77,7 @@ func (s *state) request() ide.Request {
 		r.DisasmAt, r.DisasmFrom = d.disAt, d.disAddr
 	case tabMemory:
 		r.Want |= ide.WantMemory
-		r.MemAddr, r.MemLen = d.memAddr, d.rows()*16
+		r.MemAddr, r.MemLen = d.memAddr, d.memPageBytes()
 	case tabIO:
 		r.Want |= ide.WantIO
 	case tabScreen:
@@ -86,6 +86,8 @@ func (s *state) request() ide.Request {
 		r.Want |= ide.WantVars
 	case tabLocals:
 		r.Want |= ide.WantLocals
+	case tabVariables:
+		r.Want |= ide.WantLocals | ide.WantVars | ide.WantWatch
 	case tabSID:
 		r.Want |= ide.WantSID
 		r.SIDChips = s.musicChips()
@@ -202,6 +204,8 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 		s.layoutWatch(pp, r, snap)
 	case tabLocals:
 		s.layoutLocals(pp, r, snap)
+	case tabVariables:
+		s.layoutVariables(pp, r, snap)
 	case tabHeat:
 		s.layoutHeat(pp, r, snap)
 	case tabGfx:
@@ -375,12 +379,13 @@ func (s *state) layoutMemory(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	}
 	ro := s.memEditBlock() != ""
 	s.memEditEvents(pp, r)
-	for row := 0; row < d.rows() && row*16 < len(m.Data); row++ {
+	s.layoutMemHeader(pp, r)
+	for row := 0; row < d.memRows() && row*16 < len(m.Data); row++ {
 		base := m.Addr + uint16(row*16)
-		pp.cols(0, row, 0, fmt.Sprintf("$%04X", base), tok().Symbol)
+		pp.cols(0, row+memHeaderRows, 0, fmt.Sprintf("$%04X", base), tok().Symbol)
 		if row == 0 {
-			// The address column opens the address prompt.
-			pp.zone(image.Rect(0, 0, 6*d.cw, d.rowH), func() { s.askMemAddr() })
+			// The address column of the first row goes to the address field.
+			pp.zone(image.Rect(0, memHeaderRows*d.rowH, 6*d.cw, (memHeaderRows+1)*d.rowH), func() { s.askMemAddr() })
 		}
 		s.layoutMemRow(pp, snap, row, ro)
 	}
@@ -392,18 +397,6 @@ func plain(r rune) rune {
 		return r
 	}
 	return '.'
-}
-
-func (s *state) askMemAddr() {
-	s.dbg.ask(s.tr.T("dbg_prompt_addr"), fmt.Sprintf("$%04X", s.dbg.memAddr), func(text string) {
-		v, err := ide.ParseAddr(s.debugInfo(), text)
-		if err != nil {
-			s.dbg.note = s.tr.TF("dbg_err_value", map[string]any{"Text": strings.TrimSpace(text)})
-			return
-		}
-		s.dbg.note = ""
-		s.dbg.memAddr, s.dbg.memMoved = v, true
-	})
 }
 
 // askMemByte opens the prompt to change the bytes from addr on.

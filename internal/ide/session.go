@@ -213,21 +213,88 @@ type SavedSession struct {
 	SIDPanelHeight int `json:"sid_panel_height,omitempty"`
 	// DockHeight is the height in dp the user gave the debug dock; 0 is the
 	// default. DockRegsHidden says the user collapsed its registers column.
-	DockHeight     int    `json:"dock_height,omitempty"`
-	DockRegsHidden bool   `json:"dock_regs_hidden,omitempty"`
-	Last           string `json:"last,omitempty"` // the workspace of the previous run
+	DockHeight     int  `json:"dock_height,omitempty"`
+	DockRegsHidden bool `json:"dock_regs_hidden,omitempty"`
+	// HelpOpen says the help panel under the editor was open.
+	HelpOpen bool   `json:"help_open,omitempty"`
+	Last     string `json:"last,omitempty"` // the workspace of the previous run
 	// NewProjectTemplate and NewProjectParent are what the New Project
 	// dialog used last: the template ID and the folder the project went into.
 	NewProjectTemplate string `json:"new_project_template,omitempty"`
 	NewProjectParent   string `json:"new_project_parent,omitempty"`
+	// TrashNoAsk skips the question before the explorer moves a file to the
+	// trash ("Move to Trash, don't ask again"). Deleting for good still asks.
+	TrashNoAsk bool `json:"trash_no_ask,omitempty"`
+	// ExamplesMachine, ExamplesLanguage, ExamplesTopic and ExamplesSelected are
+	// what the Examples window had last: its three filters and the example.
+	ExamplesMachine  string `json:"examples_machine,omitempty"`
+	ExamplesLanguage string `json:"examples_language,omitempty"`
+	ExamplesTopic    string `json:"examples_topic,omitempty"`
+	ExamplesSelected string `json:"examples_selected,omitempty"`
+	// PRGAssembler, PRGMachine and PRGTrace are the choices of the Open .prg
+	// as Project dialog last time (the assembler and machine IDs, and the
+	// seconds of trace in VICE).
+	PRGAssembler string `json:"prg_assembler,omitempty"`
+	PRGMachine   string `json:"prg_machine,omitempty"`
+	PRGTrace     int    `json:"prg_trace,omitempty"`
 	// GuideDone lists the hints the user hid for good.
 	GuideDone     []string `json:"guide_done,omitempty"`
 	RecentFiles   []string `json:"recent_files,omitempty"`
 	RecentFolders []string `json:"recent_folders,omitempty"`
+	// VimNoticeShown says the notice that comes with the first use of the Vim
+	// mode was shown.
+	VimNoticeShown bool `json:"vim_notice,omitempty"`
+	// Find is what the find bar remembers: its options and its history.
+	Find *FindState `json:"find,omitempty"`
 	// PaletteMRU lists the entries the palette ran last, newest first: "c:"
 	// and a command ID, or "f:" and a project-relative file.
 	PaletteMRU []string                   `json:"palette_mru,omitempty"`
 	Workspaces map[string]*WorkspaceState `json:"workspaces,omitempty"`
+}
+
+// MaxFindHistory is how many search texts the find bar remembers, and
+// maxFindText the longest one (in bytes).
+const (
+	MaxFindHistory = 20
+	maxFindText    = 200
+)
+
+// FindState is the options of the find bar (Aa, W, .*, In selection, Keep
+// case) and the texts searched for and replaced with, newest first.
+type FindState struct {
+	Case     bool     `json:"case,omitempty"`
+	Word     bool     `json:"word,omitempty"`
+	Regex    bool     `json:"regex,omitempty"`
+	InSel    bool     `json:"in_selection,omitempty"`
+	Keep     bool     `json:"keep_case,omitempty"`
+	History  []string `json:"history,omitempty"`
+	Replaced []string `json:"replace_history,omitempty"`
+}
+
+// PushFindHistory puts a text first in a history list, without a duplicate,
+// and keeps MaxFindHistory entries. Empty and very long texts are not kept.
+func PushFindHistory(list []string, t string) []string {
+	if t == "" || len(t) > maxFindText || !utf8.ValidString(t) {
+		return list
+	}
+	out := make([]string, 0, min(len(list)+1, MaxFindHistory))
+	out = append(out, t)
+	for _, q := range list {
+		if q != t && len(out) < MaxFindHistory {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+func cleanFindHistory(in []string) []string {
+	var out []string
+	for _, t := range in {
+		if t != "" && len(t) <= maxFindText && utf8.ValidString(t) && len(out) < MaxFindHistory {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // NewSession returns an empty session.
@@ -362,9 +429,21 @@ func (s *SavedSession) validate() {
 	if len(s.NewProjectTemplate) > 64 {
 		s.NewProjectTemplate = ""
 	}
+	for _, f := range []*string{&s.ExamplesMachine, &s.ExamplesLanguage, &s.ExamplesTopic, &s.ExamplesSelected, &s.PRGAssembler, &s.PRGMachine} {
+		if len(*f) > 64 || !utf8.ValidString(*f) {
+			*f = ""
+		}
+	}
+	if s.PRGTrace < -1 || s.PRGTrace > 120 {
+		s.PRGTrace = 0
+	}
 	s.RecentFiles = cleanPaths(s.RecentFiles)
 	s.RecentFolders = cleanPaths(s.RecentFolders)
 	s.PaletteMRU = cleanMRU(s.PaletteMRU)
+	if s.Find != nil {
+		s.Find.History = cleanFindHistory(s.Find.History)
+		s.Find.Replaced = cleanFindHistory(s.Find.Replaced)
+	}
 	if s.Workspaces == nil {
 		s.Workspaces = map[string]*WorkspaceState{}
 	}

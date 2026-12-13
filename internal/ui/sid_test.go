@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"gioui.org/io/key"
+	"gioui.org/layout"
 
 	"pagezero/internal/hvsc"
 	"pagezero/internal/i18n"
@@ -652,5 +653,79 @@ func TestSIDCommandsAndMenu(t *testing.T) {
 	r.s.runCommand(ide.CmdToggleSID)
 	if r.s.sid.visible {
 		t.Error("toggle")
+	}
+}
+
+// A in the HVSC list adds the selected tune to the project; with nothing
+// selected it does nothing and does not crash.
+func TestHVSCAddKey(t *testing.T) {
+	h := newHarness(t, "", nil)
+	if !h.s.hvscKey(layout.Context{}, key.Event{Name: "A", State: key.Press}) {
+		t.Fatal("A was not used by the list")
+	}
+	if h.s.hvscKey(layout.Context{}, key.Event{Name: "B", State: key.Press}) {
+		t.Fatal("B was used")
+	}
+}
+
+// C in the HVSC list copies the path of the selected tune; the footer hint
+// names both keys.
+func TestHVSCCopyPathKeyAndHint(t *testing.T) {
+	h := newHarness(t, "", nil)
+	if !h.s.hvscKey(layout.Context{}, key.Event{Name: "C", State: key.Press}) {
+		t.Fatal("C was not used by the list")
+	}
+	if h.s.hvscKey(layout.Context{}, key.Event{Name: "C", State: key.Press, Modifiers: key.ModShortcut}) {
+		t.Fatal("Cmd+C was taken")
+	}
+	hint := h.s.tr.T("sid_hv_hint")
+	if !strings.Contains(hint, "A ") || !strings.Contains(hint, "C ") {
+		t.Fatalf("hint %q", hint)
+	}
+}
+
+func TestSIDMiniPlayerOnEveryTab(t *testing.T) {
+	r := newSIDRig(t)
+	dir := t.TempDir()
+	p := writeTune(t, dir, "Tune.sid", uiSID("Synthetic Tune", "Test Author", 3))
+	if !r.s.openPath(p) {
+		t.Fatalf("openPath failed: %q", r.s.status)
+	}
+	u := &r.s.sid
+	r.waitSID("playing", func() bool { return u.sess.State() == sid.Playing && u.sess.Snapshot().Frame > 3 })
+	for _, tab := range []sidTab{sidTabPlayer, sidTabHVSC, sidTabKeys} {
+		r.s.sidSetTab(tab)
+		r.frame()
+		for _, id := range []string{"mini_play", "mini_stop", "mini_prev", "mini_next"} {
+			if u.ctlByID(id) == nil {
+				t.Fatalf("tab %d: no control %q", tab, id)
+			}
+		}
+	}
+	// Pause, play, the next song and stop work from the HVSC tab.
+	r.s.sidSetTab(sidTabHVSC)
+	r.clickCtl("mini_play")
+	r.waitSID("paused", func() bool { return u.sess.State() == sid.Paused })
+	r.clickCtl("mini_play")
+	r.waitSID("playing again", func() bool { return u.sess.State() == sid.Playing })
+	before := u.sess.Song()
+	r.clickCtl("mini_next")
+	if u.sess.Song() != before+1 {
+		t.Errorf("song %d after next, was %d", u.sess.Song(), before)
+	}
+	r.clickCtl("mini_prev")
+	if u.sess.Song() != before {
+		t.Errorf("song %d after prev, want %d", u.sess.Song(), before)
+	}
+	r.clickCtl("mini_stop")
+	r.waitSID("stopped", func() bool { return u.sess.State() == sid.Stopped })
+}
+
+func TestSIDMiniPlayerHiddenWithoutATune(t *testing.T) {
+	r := newSIDRig(t)
+	r.s.toggleSID()
+	r.frame()
+	if r.s.sid.ctlByID("mini_play") != nil {
+		t.Error("mini player shown with no tune")
 	}
 }

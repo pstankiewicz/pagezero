@@ -29,6 +29,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdFileNewDisk, s.askNewDisk)
 	d.On(ide.CmdFileOpen, s.dlgOpenFile)
 	d.On(ide.CmdFileOpenFolder, s.dlgOpenFolder)
+	d.On(ide.CmdFileOpenRecent, s.openRecentList)
 	d.On(ide.CmdFilePrgToProject, s.prgProjectStart)
 	d.On(ide.CmdFileSave, s.saveActive)
 	d.On(ide.CmdFileSaveAs, s.saveAsCurrent)
@@ -107,7 +108,10 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoBasicLine, s.askGoToBasicLine)
 	d.On(ide.CmdGoDefinition, s.langDefinition)
 	d.On(ide.CmdGoReferences, s.langReferences)
+	d.On(ide.CmdGoRefNext, func() { s.stepRef(1) })
+	d.On(ide.CmdGoRefPrev, func() { s.stepRef(-1) })
 	d.On(ide.CmdEditRename, s.askRename)
+	d.On(ide.CmdEditUndoBulk, s.undoBulk)
 	d.On(ide.CmdTabNext, func() { s.stepTab(1) })
 	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
 	d.On(ide.CmdHelpSymbol, s.helpSymbol)
@@ -117,6 +121,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdHelpInsertExample, s.insertHelpExample)
 	d.On(ide.CmdHelpGuidance, func() { s.setGuide(!s.guideInit().Enabled, true) })
 	d.On(ide.CmdHelpResetHints, s.resetGuide)
+	d.On(ide.CmdHelpNextStep, s.nextStep)
 	d.On(ide.CmdHelpTutorials, s.openTutorials)
 	d.On(ide.CmdHelpExamples, s.openExamples)
 	d.On(ide.CmdHelpEncyclopedia, func() { s.openEncyclopedia("") })
@@ -250,6 +255,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 	if !s.renameKeyLive(gtx) {
 		fs = s.filtersNoRename
 	}
+	fs = s.withoutGfxKeys(gtx, fs)
 	if runtime.GOOS != "darwin" {
 		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})
@@ -270,7 +276,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.altKeys(ke) {
 			continue
 		}
-		if s.modal != nil || s.np.open || s.exw.open || s.enc.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
+		if s.modal != nil || s.np.open || s.exw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
 			continue
 		}
 		if s.vimShift(gtx, ke) || s.vimAlt(gtx, ke) || s.vimForward(gtx, ke) || s.petsciiForward(gtx, ke) {
@@ -288,6 +294,30 @@ func (s *state) handleKeys(gtx layout.Context) {
 		// the handler says why it cannot do its work.
 		s.disp.Do(c)
 	}
+}
+
+// withoutGfxKeys drops from the window's key filters the keys a graphics
+// editor that has the focus takes itself (F8 steps through the marked cells
+// there; elsewhere it is Next Problem or Step Over). Key events go to the
+// first handler whose filter matches, and the window reads before the tabs
+// are laid out, so it would take them from the editor.
+func (s *state) withoutGfxKeys(gtx layout.Context, fs []event.Filter) []event.Filter {
+	t := s.fgroup().cur()
+	if t == nil || t.gt == nil {
+		return fs
+	}
+	v := t.view()
+	if !gtx.Source.Focused(v) || !v.OwnsKey(key.NameF8, 0) {
+		return fs
+	}
+	out := make([]event.Filter, 0, len(fs))
+	for _, f := range fs {
+		if kf, ok := f.(key.Filter); ok && v.OwnsKey(kf.Name, kf.Required) {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 // optionTypesOS is whether Option (Alt) with a key also types a character:
@@ -398,14 +428,25 @@ func (s *state) layoutShell(gtx layout.Context) {
 			// The SID panel takes the whole column; the editor waits.
 			children = []layout.FlexChild{layout.Flexed(1, s.layoutSID)}
 		}
+		mid := 0 // the height of the strips between the editors and the dock
+		track := func(f func(layout.Context) layout.Dimensions) layout.FlexChild {
+			return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := f(gtx)
+				mid += d.Size.Y
+				return d
+			})
+		}
 		if s.gfx.ask != nil {
-			children = append(children, layout.Rigid(s.layoutAsk))
+			children = append(children, track(s.layoutAsk))
 		}
 		if s.fb.open {
-			children = append(children, layout.Rigid(s.layoutFindBar))
+			children = append(children, track(s.layoutFindBar))
 		}
 		if s.dbg != nil && !s.dbg.hidden {
-			children = append(children, layout.Rigid(s.layoutDockBar), layout.Rigid(s.layoutDock))
+			children = append(children, track(s.layoutDockBar), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				s.dbg.winMid = mid
+				return s.layoutDock(gtx)
+			}))
 		}
 		if s.sid.visible && !s.sid.zoom {
 			children = append(children, layout.Rigid(s.layoutSID))
@@ -431,6 +472,20 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.help.visible {
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutHelp(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
+		if s.enc.open {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutEncyclopedia(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
+		if s.refs.visible {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutRefs(gtx)
 				below += d.Size.Y
 				return d
 			}))
@@ -465,7 +520,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 // overlayActive says whether a menu, the palette or a question has the
 // keyboard.
 func (s *state) overlayActive() bool {
-	return s.modal != nil || s.np.open || s.exw.open || s.enc.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
+	return s.modal != nil || s.np.open || s.exw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
 }
 
 // ---- the session ----
@@ -547,6 +602,7 @@ func (s *state) saveSession() {
 	s.sess.ToolbarHidden = !s.tbar.visible
 	s.sess.SIDPanelHeight = s.sid.heightDp
 	s.sess.DockHeight, s.sess.DockRegsHidden = s.dockHeightDp, s.dockRegsHide
+	s.sess.HelpOpen = s.help.visible
 	if root := s.exp.rootPath(); root != "" && s.wsLoaded {
 		s.sess.Last = root
 		s.sess.SetWorkspace(root, s.snapshot())
@@ -714,6 +770,11 @@ func (s *state) openFolderThen(dir string, then func()) {
 	}
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(s.tr.T("not_a_folder"))})
+		// A folder that is gone does not stay in the recent list.
+		if s.sess != nil {
+			s.sess.RecentFolders = dropPath(s.sess.RecentFolders, dir, abs)
+			s.touch()
+		}
 		return
 	}
 	s.askUnsaved(func() {
@@ -729,6 +790,7 @@ func (s *state) openFolderThen(dir string, then func()) {
 		s.recordRecent(abs, true)
 		s.argExplicit = true
 		s.afterLoad = then
+		s.trustAskDir = abs
 		s.discover(abs)
 	})
 }
@@ -764,6 +826,10 @@ func (s *state) closeFolder() {
 // freed first, as closeAllTabs does: a document's git handle (with the file's
 // text at HEAD) would otherwise stay in the git service for good.
 func (s *state) resetTabs() {
+	// The record of the last bulk edit belongs to the project that is going
+	// away: it holds file text and document pointers.
+	s.bulk = nil
+	s.dropToastKey("bulk")
 	s.closeViews()
 	for _, g := range s.groups() {
 		g.tabs = nil
@@ -814,4 +880,21 @@ func (s *state) onFocus() {
 	s.gitOnFocus()
 	s.sbar.branchDirty = true // the branch may have changed outside
 	s.musicOnFocus()
+}
+
+// dropPath returns list without the given paths.
+func dropPath(list []string, drop ...string) []string {
+	out := make([]string, 0, len(list))
+	for _, p := range list {
+		keep := true
+		for _, d := range drop {
+			if p == d {
+				keep = false
+			}
+		}
+		if keep {
+			out = append(out, p)
+		}
+	}
+	return out
 }

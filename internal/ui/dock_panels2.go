@@ -10,6 +10,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 
+	"pagezero/internal/c64/basicvars"
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
 	"pagezero/internal/ui/icons"
@@ -116,15 +117,7 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 		top := min(d.top[tabVars], max(len(vars)-d.rows(), 0))
 		d.top[tabVars] = top
 		for i := 0; i < d.rows() && top+i < len(vars); i++ {
-			v := &vars[top+i]
-			pp.cols(0, i, 0, fmt.Sprintf("%-12s", v.Label()), tok().Symbol)
-			pp.cols(0, i, 13, fmt.Sprintf("%-8s", v.Kind.String()), tok().TextSecondary)
-			txt := v.Text(false)
-			c := tok().Text
-			if v.Note != "" {
-				txt, c = v.Note, tok().Error
-			}
-			pp.cols(0, i, 22, txt, c)
+			s.drawBasicVarRow(pp, i, &vars[top+i])
 		}
 		return
 	}
@@ -154,6 +147,18 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	}
 }
 
+// drawBasicVarRow draws a BASIC variable (name, kind, value) in a row.
+func (s *state) drawBasicVarRow(pp *dockPainter, i int, v *basicvars.Var) {
+	pp.cols(0, i, 0, fmt.Sprintf("%-12s", v.Label()), tok().Symbol)
+	pp.cols(0, i, 13, fmt.Sprintf("%-8s", v.Kind.String()), tok().TextSecondary)
+	txt := v.Text(false)
+	c := tok().Text
+	if v.Note != "" {
+		txt, c = v.Note, tok().Error
+	}
+	pp.cols(0, i, 22, txt, c)
+}
+
 // layoutCVars shows the C variables with their values as the plugin's pane
 // does (numbers for 1 and 2 bytes, bytes and text for more).
 func (s *state) layoutCVars(pp *dockPainter, snap *ide.Snapshot) {
@@ -161,29 +166,13 @@ func (s *state) layoutCVars(pp *dockPainter, snap *ide.Snapshot) {
 	rows := snap.CVars
 	top := min(d.top[tabVars], max(len(rows)-d.rows(), 0))
 	d.top[tabVars] = top
-	signed, long := s.tr.T("dbg_value_signed"), s.tr.T("dbg_value_long")
 	for i := 0; i < d.rows() && top+i < len(rows); i++ {
 		v := &rows[top+i]
 		c := tok().Text
 		if v.Local {
 			c = tok().Accent
 		}
-		pp.cols(0, i, 0, fmt.Sprintf("%-14s", v.Name), c)
-		if v.Unavailable {
-			pp.cols(0, i, 15, "  --", tok().TextSecondary)
-			text := s.tr.T("dbg_var_in_reg")
-			if v.Gone {
-				text = s.tr.T("dbg_var_gone")
-			}
-			pp.cols(0, i, 22, text, tok().TextSecondary)
-			continue
-		}
-		addr := fmt.Sprintf("$%04X", v.Addr)
-		if v.Reg != "" {
-			addr = fmt.Sprintf("%6.6s", v.Reg) // registers or a constant, not an address
-		}
-		pp.cols(0, i, 15, addr, tok().TextSecondary)
-		pp.cols(0, i, 22, debugger.FormatValueWords(v.Data, signed, long), tok().Text)
+		s.drawCVarRow(pp, i, v, c)
 	}
 }
 
@@ -399,6 +388,19 @@ func (s *state) askBreakpointText(bp ide.Breakpoint, label, cur string, set func
 	}
 	s.dbg.ask(text, cur, func(t string) {
 		t = strings.TrimSpace(t)
+		// A condition or a log message that cannot work is reported, not set.
+		var err error
+		switch label {
+		case "dbg_prompt_cond":
+			t, err = binmon.ValidateCondition(t)
+		case "dbg_prompt_log":
+			err = debugger.ValidateLogTemplate(t)
+		}
+		if err != nil {
+			s.dbg.note = s.tr.TF("status_bp_invalid", map[string]any{"Err": s.checkText(err)})
+			return
+		}
+		s.dbg.note = ""
 		s.updateBreakpoint(bp, func(b *ide.Breakpoint) { set(b, t) })
 	})
 }

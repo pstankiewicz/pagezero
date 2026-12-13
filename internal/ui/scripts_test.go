@@ -321,3 +321,32 @@ func TestNoScriptsNoWork(t *testing.T) {
 		t.Errorf("status %q", h.s.status)
 	}
 }
+
+func TestNewScriptWritesTheTemplateAndLoadsIt(t *testing.T) {
+	root := writeProject(t, map[string]string{"a.asm": "nop\n"})
+	h, cfg := scriptWindow(t, root, nil)
+	h.s.runCommand(ide.CmdScriptsNew)
+	first := filepath.Join(cfg.Dir, scripts.DirName, "new-script.lua")
+	b, err := os.ReadFile(first)
+	if err != nil || string(b) != scriptTemplate {
+		t.Fatalf("template not written: %v (%s)", err, h.s.status)
+	}
+	h.s.runCommand(ide.CmdScriptsNew)
+	if _, err := os.Stat(filepath.Join(cfg.Dir, scripts.DirName, "new-script-2.lua")); err != nil {
+		t.Fatalf("a second script overwrote or failed: %v", err)
+	}
+	h.waitScripts()
+	if len(h.s.scr.order) == 0 {
+		t.Fatal("the command of the template is not registered")
+	}
+	// The template is the example of the manual.
+	man, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(scriptTemplate, "\n")[2:] {
+		if line != "" && !strings.Contains(string(man), line) {
+			t.Errorf("manual lacks %q", line)
+		}
+	}
+}

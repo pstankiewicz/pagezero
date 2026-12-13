@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"gioui.org/io/key"
+	"gioui.org/io/semantic"
 
 	"pagezero/internal/extools"
 	"pagezero/internal/i18n"
@@ -68,10 +69,32 @@ func TestStartScreenKeysAndActions(t *testing.T) {
 		t.Fatal("Enter on Tutorial did not open the tutorials")
 	}
 	h.s.tut.visible = false
-	h.s.start.sel = 2
+	h.s.start.sel = 3
 	h.press(key.NameReturn, 0)
 	if !h.s.exw.open {
 		t.Fatal("Enter on Try an Example did not open the examples")
+	}
+}
+
+// The screen has an Open File button next to Open Folder, and the buttons
+// of the commands that have keys know them (they are drawn at the right end).
+func TestStartScreenOpenFileAndKeyHints(t *testing.T) {
+	h := startHarness(t, Options{})
+	var opened int
+	h.s.disp.On(ide.CmdFileOpen, func() { opened++ })
+	h.frame()
+	h.frame()
+	h.s.startRun(2)
+	if opened != 1 {
+		t.Fatalf("Open File ran %d times", opened)
+	}
+	for _, c := range []ide.Command{ide.CmdFileNewProject, ide.CmdFileOpenFolder, ide.CmdFileOpen} {
+		if h.s.shortcut(c) == "" {
+			t.Errorf("%s has no key to show", c)
+		}
+	}
+	if got := h.s.tr.T("start_open_file"); got != "Open File…" {
+		t.Errorf("label %q", got)
 	}
 }
 
@@ -106,13 +129,13 @@ func TestViceBarAndResume(t *testing.T) {
 	h.s.xt.missing = viceToolID
 	h.s.lastJob = jobRebuild
 	h.s.viceRunFailed()
-	if !h.s.vb.retry || h.s.vb.retryKind != jobRebuild {
-		t.Fatalf("the Run does not wait: %+v", h.s.vb)
+	if !h.s.xt.retry.on || h.s.xt.retry.kind != jobRebuild {
+		t.Fatalf("the Run does not wait: %+v", h.s.xt.retry)
 	}
 	found.Store(true)
 	h.s.openTools(viceToolID) // the window checks every tool again
 	h.waitFor("the bar to go", func() bool { return !h.s.viceBarShown() })
-	if h.s.vb.retry {
+	if h.s.xt.retry.on {
 		t.Fatal("the Run still waits")
 	}
 	if h.s.lastJob != jobRebuild {
@@ -187,19 +210,65 @@ func TestFolderWithoutProjectNoSource(t *testing.T) {
 	}
 }
 
-// Typing on the start screen goes into the empty document and the editor
-// takes the place of the screen.
-func TestStartScreenTypingOpensEditor(t *testing.T) {
+// Typing on the start screen does not turn it into an Untitled editor, and
+// it does not write into the hidden document.
+func TestStartScreenTypingIsIgnored(t *testing.T) {
 	h := startHarness(t, Options{})
 	h.frame()
 	h.frame()
 	h.typeText("x")
-	if h.s.startScreenOn() || h.s.ed.Buf.Len() == 0 {
+	if !h.s.startScreenOn() || h.s.ed.Buf.Len() != 0 {
 		t.Fatalf("start on %v, buffer %d", h.s.startScreenOn(), h.s.ed.Buf.Len())
+	}
+	h.frame()
+	if h.s.toastByKey("start_typed") == nil {
+		t.Error("typing on the start screen shows no hint")
 	}
 }
 
-// The start screen has no tab strip; typing brings the editor and the strip.
+func TestMissingRecentFolderIsDropped(t *testing.T) {
+	h := startHarness(t, Options{})
+	root := demoProject(t)
+	gone := filepath.Join(t.TempDir(), "gone")
+	h.s.sess.RecentFolders = []string{gone, root}
+	h.s.openFolderPath(gone)
+	if len(h.s.sess.RecentFolders) != 1 || h.s.sess.RecentFolders[0] != root {
+		t.Fatalf("recent %v", h.s.sess.RecentFolders)
+	}
+}
+
+// No instruction for the command line in the status bar, and no hint toast
+// over the start screen.
+func TestStartScreenQuiet(t *testing.T) {
+	h := startHarness(t, Options{})
+	h.frame()
+	h.frame()
+	if strings.Contains(h.s.status, "pagezero") {
+		t.Errorf("status %q", h.s.status)
+	}
+	h.s.hintToast()
+	if h.s.toastByKey("hint") != nil {
+		t.Error("hint toast over the start screen")
+	}
+}
+
+// The explorer without a folder offers Open Folder and New Project.
+func TestExplorerEmptyOffersNewProject(t *testing.T) {
+	h := startHarness(t, Options{})
+	h.frame()
+	h.frame()
+	n := 0
+	for _, nd := range h.semNodes() {
+		if nd.Desc.Class == semantic.Button && nd.Desc.Label == h.s.cmdTitle(ide.CmdFileNewProject) && nd.Desc.Bounds.Max.X < h.size.X/2 {
+			n++
+		}
+	}
+	if n == 0 {
+		t.Error("no New Project button in the empty explorer")
+	}
+}
+
+// The start screen has no tab strip; New File brings the editor and the strip.
 func TestStartScreenHidesTabStrip(t *testing.T) {
 	h := startHarness(t, Options{})
 	h.frame()
@@ -208,9 +277,11 @@ func TestStartScreenHidesTabStrip(t *testing.T) {
 	if g.bodyDy != 0 || len(g.rects) != 0 {
 		t.Fatalf("tab strip under the start screen: body at %d, %d tabs", g.bodyDy, len(g.rects))
 	}
-	h.typeText("x")
-	if g.bodyDy == 0 || len(g.rects) != 1 {
-		t.Fatalf("no tab strip after typing: body at %d, %d tabs", g.bodyDy, len(g.rects))
+	h.s.runCommand(ide.CmdFileNew)
+	h.frame()
+	h.frame()
+	if h.s.startScreenOn() || g.bodyDy == 0 || len(g.rects) == 0 {
+		t.Fatalf("no tab strip after New File: start %v, body at %d, %d tabs", h.s.startScreenOn(), g.bodyDy, len(g.rects))
 	}
 }
 
@@ -264,7 +335,7 @@ func TestViceBarCloseCancelsRun(t *testing.T) {
 	h.s.viceRunFailed()
 	h.s.openTools(viceToolID)
 	h.s.closeTools()
-	if h.s.vb.retry {
+	if h.s.xt.retry.on {
 		t.Fatal("the Run still waits")
 	}
 	if h.s.status != h.s.tr.T("status_vice_run_cancelled") {

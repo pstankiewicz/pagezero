@@ -213,11 +213,11 @@ func TestExplorerFileOperations(t *testing.T) {
 	s := h.s
 	s.exp.sel = s.exp.root
 	s.expNew(false)
-	if s.gfx.ask == nil {
-		t.Fatal("no question for the file name")
+	if s.exp.edit == nil {
+		t.Fatal("no name field in the tree")
 	}
-	s.gfx.ask.ed.SetText("fresh.asm")
-	s.gfx.ask.submit("fresh.asm")
+	s.exp.edit.ed.SetText("fresh.asm")
+	s.expCommitEdit()
 	if _, err := os.Stat(filepath.Join(root, "fresh.asm")); err != nil {
 		t.Fatal("file not created")
 	}
@@ -227,7 +227,12 @@ func TestExplorerFileOperations(t *testing.T) {
 	// A name that leaves the folder is refused.
 	s.exp.sel = s.exp.root
 	s.expNew(false)
-	s.gfx.ask.submit("../evil.asm")
+	s.exp.edit.ed.SetText("../evil.asm")
+	s.expCommitEdit()
+	if s.exp.edit == nil {
+		t.Fatal("a refused name closed the field")
+	}
+	s.expEndEdit()
 	if _, err := os.Stat(filepath.Join(filepath.Dir(root), "evil.asm")); err == nil {
 		t.Fatal("created a file outside the root")
 	}
@@ -240,7 +245,8 @@ func TestExplorerFileOperations(t *testing.T) {
 	})
 	n := s.expFind(filepath.Join(root, "fresh.asm"))
 	s.expRename(n)
-	s.gfx.ask.submit("renamed.asm")
+	s.exp.edit.ed.SetText("renamed.asm")
+	s.expCommitEdit()
 	if s.doc.Name() != "renamed.asm" {
 		t.Fatalf("open document is still %q", s.doc.Name())
 	}
@@ -578,6 +584,9 @@ func TestEveryCommandIsInAMenu(t *testing.T) {
 		}
 	}
 	for _, c := range ide.AllCommands {
+		if c == ide.CmdContinue && !in[c] && in[ide.CmdDebug] && h.s.shortcut(c) == "" {
+			continue // the Start Debugging / Continue row is its menu row
+		}
 		if !in[c] {
 			t.Errorf("command %s is not in any menu", c)
 		}
@@ -696,11 +705,23 @@ func TestMenuKeyboard(t *testing.T) {
 	if s.menu.active() {
 		t.Fatal("second Esc should leave the menu bar")
 	}
-	// Enter on File > Open Recent opens the submenu.
-	s.openTopMenu(0, true)
+	// Enter on a submenu with something to pick opens it (a submenu with
+	// nothing enabled is greyed and does not).
+	top := -1
+	for i, t := range s.menu.tops {
+		for _, it := range t.items() {
+			if it.sub != nil && s.enabledItem(it) && top < 0 {
+				top = i
+			}
+		}
+	}
+	if top < 0 {
+		t.Fatal("no menu has an enabled submenu")
+	}
+	s.openTopMenu(top, true)
 	h.frame()
 	for i, it := range s.menu.pop.items {
-		if it.sub != nil {
+		if it.sub != nil && s.enabledItem(it) {
 			s.menu.pop.sel = i
 		}
 	}
@@ -1064,5 +1085,30 @@ func TestCloseFolder(t *testing.T) {
 	h2 := newHarnessOpts(t, Options{Config: cfg})
 	if h2.s.exp.rootPath() != "" {
 		t.Fatalf("restored %q", h2.s.exp.rootPath())
+	}
+}
+
+func TestDeleteTrashDontAskAgain(t *testing.T) {
+	root := demoProject(t)
+	var trashed []string
+	ide.TrashHook = func(p string) error { trashed = append(trashed, p); return nil }
+	defer func() { ide.TrashHook = nil }()
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	s.expDelete(s.expFind(filepath.Join(root, "readme.txt")))
+	s.answerModal(1) // Move to Trash, Don't Ask Again
+	if len(trashed) != 1 || !s.sess.TrashNoAsk {
+		t.Fatalf("trashed %v, no-ask %v", trashed, s.sess.TrashNoAsk)
+	}
+	h.waitFor("tree", func() bool { return s.expFind(filepath.Join(root, "main.asm")) != nil || len(s.exp.root.kids) > 0 })
+	for _, k := range s.exp.root.kids {
+		if !k.dir {
+			s.expDelete(k)
+			break
+		}
+	}
+	if s.modal != nil || len(trashed) != 2 {
+		t.Fatalf("asked again: modal %v, trashed %v", s.modal != nil, trashed)
 	}
 }

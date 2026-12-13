@@ -19,45 +19,45 @@ func TestMissingToolTexts(t *testing.T) {
 		wantEN, wantPL string
 	}{
 		{"program", preview.MissingTool{Tool: "cc65", Part: toolchain.PartTool, Hint: "cc65 not found"},
-			"cc65 is not set up: give its path in the settings or put it in PATH",
-			"Brak cc65: podaj ścieżkę w ustawieniach lub dodaj do PATH"},
+			"cc65 is not set up: locate it in the Tools window (Tools > Tools and Emulators) or put it in PATH",
+			"Brak cc65: wskaż go w oknie Narzędzia"},
 		{"binutils", preview.MissingTool{Tool: "cc65", Part: toolchain.PartBinutils, Hint: "ca65 and ld65 not found"},
-			"ca65 and ld65 are not set up: give their paths in the settings or put them in PATH",
-			"Brak ca65 i ld65: podaj ich ścieżki w ustawieniach lub dodaj do PATH"},
+			"ca65 and ld65 are not set up: locate them in the Tools window (Tools > Tools and Emulators) or put them in PATH",
+			"Brak ca65 i ld65: wskaż je w oknie Narzędzia"},
 		{"home", preview.MissingTool{Tool: "cc65", Part: toolchain.PartHome, Hint: "cc65 data directory not found"},
-			"The cc65 data folder was not found: set tools.cc65_home in the settings or CC65_HOME",
-			"Nie znaleziono folderu danych cc65: ustaw tools.cc65_home w ustawieniach lub CC65_HOME"},
+			"The cc65 data folder was not found: set it in the Tools window (Tools > Tools and Emulators) or set CC65_HOME",
+			"Nie znaleziono folderu danych cc65: ustaw go w oknie Narzędzia"},
 		{"jar", preview.MissingTool{Tool: "kickass", Part: toolchain.PartJar, Hint: "KickAssembler needs its jar"},
-			"KickAssembler needs its jar: set tools.kickass_jar in the settings",
-			"KickAssembler potrzebuje swojego pliku jar: ustaw tools.kickass_jar w ustawieniach"},
+			"KickAssembler needs its jar: locate it in the Tools window (Tools > Tools and Emulators)",
+			"KickAssembler potrzebuje swojego pliku jar: wskaż go w oknie Narzędzia"},
 		{"java", preview.MissingTool{Tool: "kickass", Part: toolchain.PartJava, Hint: "java not found"},
-			"java is not set up: give its path in the settings or put it in PATH",
-			"Brak java: podaj ścieżkę w ustawieniach lub dodaj do PATH"},
+			"java is not set up: locate it in the Tools window (Tools > Tools and Emulators) or put it in PATH",
+			"Brak java: wskaż go w oknie Narzędzia"},
 		{"prog8 java", preview.MissingTool{Tool: "prog8c", Key: "prog8_no_java", Hint: "english"},
-			"Prog8 needs Java, and no working Java runtime was found. Set tools.java in the settings, set JAVA_HOME, or put java in PATH. Other languages do not need Java.",
+			"Prog8 needs Java, and no working Java runtime was found. Set up Java in the Tools window (Tools > Tools and Emulators), set JAVA_HOME, or put java in PATH. Other languages do not need Java.",
 			"Prog8 wymaga Javy"},
 		{"prog8 bad java", preview.MissingTool{Tool: "prog8c", Key: "prog8_bad_java", Arg: "/j", Hint: "english"},
-			"tools.java is set to /j, which is not a working Java runtime.", "tools.java wskazuje /j"},
+			"The Java path /j is not a working Java runtime. Set it in the Tools window (Tools > Tools and Emulators).", "Ścieżka Javy /j"},
 		{"prog8 prog8c", preview.MissingTool{Tool: "prog8c", Key: "prog8_no_prog8c", Hint: "english"},
-			"prog8c was not found. Set tools.prog8c in the settings (the prog8c jar or a prog8c launcher) or put prog8c in PATH.", "Nie znaleziono prog8c."},
+			"prog8c was not found. Set it up in the Tools window (Tools > Tools and Emulators) (the prog8c jar or a prog8c launcher) or put prog8c in PATH.", "Nie znaleziono prog8c."},
 		{"prog8 64tass", preview.MissingTool{Tool: "prog8c", Key: "prog8_no_64tass", Hint: "english"},
-			"Prog8 needs 64tass. Set tools.64tass in the settings or put 64tass in PATH.", "Prog8 wymaga 64tass."},
+			"Prog8 needs 64tass. Set it up in the Tools window (Tools > Tools and Emulators) or put 64tass in PATH.", "Prog8 wymaga 64tass."},
 		{"prog8 jar", preview.MissingTool{Tool: "prog8c", Key: "prog8_bad_jar", Arg: "/p.jar", Hint: "english"},
-			"The prog8c jar /p.jar was not found. Use an absolute path in tools.prog8c, or a path inside the project for the target's prog8c.", "Nie znaleziono pliku jar prog8c: /p.jar."},
+			"The prog8c jar /p.jar was not found. Set prog8c in the Tools window (Tools > Tools and Emulators), or use a path inside the project for the target's prog8c.", "Nie znaleziono pliku jar prog8c: /p.jar."},
 		{"mospeed jar", preview.MissingTool{Tool: "mospeed", Key: "mospeed_no_jar", Hint: "english"},
-			"MOSpeed is not set up. Set tools.mospeed_jar in the settings to the absolute path of MOSpeed's jar (basicv2.jar).",
+			"MOSpeed is not set up. Locate MOSpeed's jar (basicv2.jar) in the Tools window (Tools > Tools and Emulators).",
 			"MOSpeed nie jest skonfigurowany."},
 		{"mospeed bad jar", preview.MissingTool{Tool: "mospeed", Key: "mospeed_bad_jar", Arg: "/m.jar", Hint: "english"},
-			"tools.mospeed_jar is set to /m.jar, which is not an existing file. Use an absolute path to MOSpeed's jar (basicv2.jar).",
-			"tools.mospeed_jar wskazuje /m.jar"},
+			"The MOSpeed jar /m.jar is not an existing file. Locate MOSpeed's jar (basicv2.jar) in the Tools window (Tools > Tools and Emulators).",
+			"Plik jar MOSpeeda /m.jar"},
 		{"mospeed java", preview.MissingTool{Tool: "mospeed", Key: "mospeed_no_java", Hint: "english"},
-			"MOSpeed needs Java, and no working Java runtime was found. Set tools.java in the settings, set JAVA_HOME, or put java in PATH. Other languages do not need Java.",
+			"MOSpeed needs Java, and no working Java runtime was found. Set up Java in the Tools window (Tools > Tools and Emulators), set JAVA_HOME, or put java in PATH. Other languages do not need Java.",
 			"MOSpeed wymaga Javy"},
 		{"mospeed bad java", preview.MissingTool{Tool: "mospeed", Key: "mospeed_bad_java", Arg: "/j", Hint: "english"},
-			"tools.java is set to /j, which is not a working Java runtime.", "tools.java wskazuje /j"},
+			"The Java path /j is not a working Java runtime. Set it in the Tools window (Tools > Tools and Emulators).", "Ścieżka Javy /j"},
 		{"no hint", preview.MissingTool{Tool: "prog8c"},
-			"prog8c is not set up: give its path in the settings or put it in PATH",
-			"Brak prog8c: podaj ścieżkę w ustawieniach lub dodaj do PATH"},
+			"prog8c is not set up: locate it in the Tools window (Tools > Tools and Emulators) or put it in PATH",
+			"Brak prog8c: wskaż go w oknie Narzędzia"},
 		// The last resort: nothing the toolchain describes, so the hint shows.
 		{"hint", preview.MissingTool{Tool: "x", Hint: "reason\nsecond line"},
 			"x cannot run: reason", "x nie może działać: reason"},
@@ -89,7 +89,7 @@ func TestMissingToolTexts(t *testing.T) {
 }
 
 // The status line of the panel shows the text of the missing piece, not the
-// "give its path" one, when cc65 is found but its folder is not.
+// "locate it" one, when cc65 is found but its folder is not.
 func TestPreviewStatusMissingPieces(t *testing.T) {
 	h := previewCHarness(t)
 	h.s.disp.Do(ide.CmdTogglePreview)
@@ -98,7 +98,7 @@ func TestPreviewStatusMissingPieces(t *testing.T) {
 	p.waiting, p.stale, p.have = false, false, true
 	p.out = preview.Outcome{Provider: "c", Entry: "main.c", Err: &preview.MissingTool{
 		Tool: "cc65", Part: toolchain.PartHome, Hint: "cc65 data directory not found"}}
-	want := "The cc65 data folder was not found: set tools.cc65_home in the settings or CC65_HOME"
+	want := "The cc65 data folder was not found: set it in the Tools window (Tools > Tools and Emulators) or set CC65_HOME"
 	if got, _ := h.s.previewStatus(); got != want {
 		t.Errorf("status %q, want %q", got, want)
 	}
@@ -141,9 +141,9 @@ func TestCompilerErrText(t *testing.T) {
 // comes out in the UI's language, with no English text of the toolchain.
 func TestToolchainProblemsAreLocalized(t *testing.T) {
 	want := map[toolchain.Kind]map[string]string{
-		toolchain.ACME:    {"en": "acme is not set up: give its path", "pl": "Brak acme: podaj"},
-		toolchain.Tass64:  {"en": "64tass is not set up: give its path", "pl": "Brak 64tass: podaj"},
-		toolchain.DASM:    {"en": "dasm is not set up: give its path", "pl": "Brak dasm: podaj"},
+		toolchain.ACME:    {"en": "acme is not set up: locate it", "pl": "Brak acme: wskaż"},
+		toolchain.Tass64:  {"en": "64tass is not set up: locate it", "pl": "Brak 64tass: wskaż"},
+		toolchain.DASM:    {"en": "dasm is not set up: locate it", "pl": "Brak dasm: wskaż"},
 		toolchain.KickAss: {"en": "KickAssembler needs its jar", "pl": "KickAssembler potrzebuje swojego pliku jar"},
 		toolchain.CA65:    {"en": "ca65 and ld65 are not set up", "pl": "Brak ca65 i ld65"},
 		toolchain.CC65:    {"en": "cc65 is not set up", "pl": "Brak cc65"},
@@ -237,7 +237,7 @@ func TestPreviewStatusMissingToolUntrustedAndOptimisation(t *testing.T) {
 	}
 	// Refresh pressed in the untrusted folder, tool still missing.
 	p.waiting = false
-	want := "The cc65 data folder was not found: set tools.cc65_home in the settings or CC65_HOME"
+	want := "The cc65 data folder was not found: set it in the Tools window (Tools > Tools and Emulators) or set CC65_HOME"
 	if got, _ := h.s.previewStatus(); got != want {
 		t.Errorf("missing tool status %q, want %q", got, want)
 	}

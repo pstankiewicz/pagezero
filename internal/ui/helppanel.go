@@ -34,7 +34,14 @@ const helpRows = 12
 const maxHelpLines = 400
 
 type helpUI struct {
-	visible  bool
+	visible bool
+	// follow says the panel shows the word at the caret (F1) and changes with
+	// it; fOd, fOff and fVer are where the caret and the text were when it was
+	// last looked up.
+	follow   bool
+	fOd      *openDoc
+	fOff     int
+	fVer     uint64
 	title    string
 	md       string
 	lines    []encRow
@@ -74,15 +81,18 @@ func (h *helpUI) cellAddr() (addr int, ok bool) {
 func (s *state) showHelp(title, md string) {
 	h := &s.help
 	h.visible, h.title, h.md, h.lines, h.top = true, title, md, nil, 0
+	h.follow = false
 	h.example = ""
 	h.encQuery = ""
 	h.cell = 0
+	s.touch()
 }
 
 // toggleHelp shows or hides the panel. Shown without anything to say it
 // tells how to ask for help.
 func (s *state) toggleHelp() {
 	h := &s.help
+	defer s.touch()
 	if h.visible {
 		h.visible = false
 		s.focus = true
@@ -91,7 +101,7 @@ func (s *state) toggleHelp() {
 	if h.md == "" {
 		h.title, h.md = s.tr.T("help_panel_title"), s.tutKeys(s.tr.T("help_panel_intro"))
 	}
-	h.visible, h.lines = true, nil
+	h.visible, h.lines, h.follow = true, nil, false
 	h.focusReq = true
 }
 
@@ -296,6 +306,7 @@ func (s *state) afterHelp(gtx layout.Context) {
 	if s.help.closeReq {
 		s.help.closeReq = false
 		s.help.visible = false
+		s.touch()
 		s.focus = true
 		gtx.Execute(op.InvalidateCmd{})
 	}

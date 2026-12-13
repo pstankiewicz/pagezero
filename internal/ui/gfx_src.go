@@ -362,6 +362,7 @@ func (s *state) openSource(od *openDoc, blk *source.Block, d source.Dialect, c g
 		ed.LiveAddr = a
 	}
 	ed.OnCommit = func() { s.syncLink(tab) }
+	s.autoLive(ed)
 	s.status = s.tr.TF("gfx_source_opened", map[string]any{"Name": name})
 }
 

@@ -6,6 +6,7 @@ import (
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 	"strings"
+	"unicode/utf8"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -73,11 +74,15 @@ func (gp *gitPanel) selp() (sel, top *int) {
 }
 
 // visibleRows is how many list rows the tab has room for.
-// showDiverged says the Merge and Rebase banner is drawn: a pull was refused
+// showDiverged says the Merge and Rebase banner is drawn: the branch is both
+// ahead of and behind the remote (the header says so), or a pull was refused
 // and the remote is still ahead of the branch.
 func (gp *gitPanel) showDiverged() bool {
 	st := gp.st
-	return gp.diverged && st != nil && st.Operation == "" && st.Behind > 0
+	if st == nil || st.Operation != "" || st.Behind == 0 {
+		return false
+	}
+	return gp.diverged || st.Ahead > 0
 }
 
 func (gp *gitPanel) visibleRows() int {
@@ -154,11 +159,27 @@ func (s *state) gitHandle(gtx layout.Context) {
 					}
 				}
 			case pointer.Scroll:
+				if dx := int(ev.Scroll.X); gp.tab == gitTabHistory && (dx != 0 || ev.Modifiers.Contain(key.ModShift) && ev.Scroll.Y != 0) {
+					if dx == 0 {
+						dx = int(ev.Scroll.Y)
+					}
+					step := 4
+					if dx < 0 {
+						step = -4
+					}
+					if s.gitHistWheelX(ev.Position.Round().X, step) {
+						break
+					}
+				}
+				d := 0
 				switch {
 				case ev.Scroll.Y > 0:
-					gp.scroll(3)
+					d = 3
 				case ev.Scroll.Y < 0:
-					gp.scroll(-3)
+					d = -3
+				}
+				if d != 0 && !(gp.tab == gitTabHistory && s.gitHistWheel(ev.Position.Round().X, d)) {
+					gp.scroll(d)
 				}
 			}
 		}
@@ -193,6 +214,9 @@ func (s *state) gitKey(ev key.Event) {
 	case key.NameTab:
 		if gp.tab == gitTabChanges {
 			gp.commitFocus = true
+		}
+		if gp.tab == gitTabHistory {
+			s.gitHistTab()
 		}
 	case "R":
 		gp.dirty = true
@@ -229,6 +253,9 @@ func (s *state) gitKey(ev key.Event) {
 	case "O":
 		if gp.tab == gitTabChanges && gp.sel < len(gp.rows) {
 			s.gitOpenFile(gp.rows[gp.sel])
+		}
+		if gp.tab == gitTabHistory {
+			s.gitOpenHistFile()
 		}
 	case "A":
 		if gp.tab == gitTabChanges {
@@ -707,11 +734,37 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 	x = button(x, by, s.tr.T("git_btn_merge"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, s.gitMergeSelected)
 	x = button(x, by, s.tr.T("git_btn_rebase"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, s.gitRebaseSelected)
 	x = button(x, by, s.tr.T("git_btn_history_of"), has, s.gitHistoryOf)
-	button(x, by, s.tr.T("git_btn_delete_branch"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Remote, func() {
+	button(x, by, s.tr.T("git_btn_delete_branch"), s.gitCanDeleteBranch(), func() {
 		if gp.bsel < len(gp.branches) {
 			s.gitDeleteBranch(gp.branches[gp.bsel])
 		}
 	})
+}
+
+// gitCanDeleteBranch says the selected branch may be deleted: it is a local
+// branch and not the one checked out.
+func (s *state) gitCanDeleteBranch() bool {
+	gp := &s.gp
+	if gp.bsel < 0 || gp.bsel >= len(gp.branches) {
+		return false
+	}
+	b := gp.branches[gp.bsel]
+	return !b.Remote && !b.Current
+}
+
+// gitDiffColour colours a line of a diff by its first character.
+func gitDiffColour(l string) color.NRGBA {
+	switch {
+	case strings.HasPrefix(l, "+++ "), strings.HasPrefix(l, "--- "), strings.HasPrefix(l, "diff "):
+		return tok().TextSecondary
+	case strings.HasPrefix(l, "@@"):
+		return tok().Accent
+	case strings.HasPrefix(l, "+"):
+		return tok().Symbol
+	case strings.HasPrefix(l, "-"):
+		return tok().Error
+	}
+	return tok().Text
 }
 
 // gitLayoutHistory draws the commits of the branch.
@@ -723,12 +776,17 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 	if len(gp.commits) == 0 {
 		text(pad, top, w-2*pad, s.tr.T("git_no_commits"), tok().TextSecondary)
 	}
-	hashW, dateW, authW := gtx.Dp(64), gtx.Dp(80), w/6
+	s.gitWantDetail()
+	listW := w * 34 / 100
+	filesW := w * 22 / 100
+	hd := &gp.hd
+	hd.filesX, hd.diffX = listW+1, listW+filesW+2
+	hashW := gtx.Dp(64)
 	for i := 0; i < vis && gp.ctop+i < len(gp.commits); i++ {
 		idx := gp.ctop + i
 		cm := gp.commits[idx]
 		y := top + i*rowH
-		row := image.Rect(0, y, w, y+rowH)
+		row := image.Rect(0, y, listW, y+rowH)
 		if idx == gp.csel {
 			fill(gtx, row, tok().Selection)
 		}
@@ -736,19 +794,61 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 		x := pad
 		text(x, y, hashW, cm.Short(), tok().Symbol)
 		x += hashW + gtx.Dp(6)
-		text(x, y, dateW, cm.Time.Format("2006-01-02"), tok().TextSecondary)
-		x += dateW + gtx.Dp(6)
-		text(x, y, authW, cm.Author, tok().TextSecondary)
-		x += authW + gtx.Dp(6)
 		subj := cm.Subject
 		if cm.Refs != "" {
 			subj = "(" + cm.Refs + ") " + subj
 		}
-		text(x, y, w-x-pad, subj, tok().Text)
+		text(x, y, listW-x-pad, subj, tok().Text)
+	}
+	for _, x := range []int{listW, listW + filesW + 1} {
+		fill(gtx, image.Rect(x, top, x+1, top+vis*rowH), tok().Border)
+	}
+	if hd.d == nil {
+		msg := hd.err
+		if msg == "" && len(gp.commits) > 0 {
+			msg = s.tr.T("git_hist_loading")
+		}
+		text(hd.filesX+pad, top, w-hd.filesX-2*pad, msg, tok().TextSecondary)
+	} else {
+		fx := hd.filesX
+		hd.ftop = min(max(hd.ftop, 0), max(hd.entries()-vis, 0))
+		for i := 0; i < vis && hd.ftop+i < hd.entries(); i++ {
+			idx := hd.ftop + i
+			y := top + i*rowH
+			row := image.Rect(fx, y, fx+filesW, y+rowH)
+			if idx == hd.sel {
+				fill(gtx, row, tok().Selection)
+			}
+			zone(row, func() { hd.selectEntry(idx, vis) })
+			if idx == 0 {
+				text(fx+pad, y, filesW-2*pad, s.tr.T("git_hist_message"), tok().Text)
+				continue
+			}
+			f := hd.d.Files[idx-1]
+			text(fx+pad/2, y, gtx.Dp(12), string(rune(f.Status)), gitCodeColour(f.Status))
+			text(fx+pad/2+gtx.Dp(14), y, filesW-pad-gtx.Dp(14), f.Path, tok().Text)
+		}
+		lines := hd.lines()
+		hd.dtop = min(max(hd.dtop, 0), max(len(lines)-vis, 0))
+		dx := hd.diffX
+		// Sideways: not past the end of the longest visible line.
+		longest := 0
+		for i := 0; i < vis && hd.dtop+i < len(lines); i++ {
+			longest = max(longest, utf8.RuneCountInString(lines[hd.dtop+i]))
+		}
+		hd.dleft = min(hd.dleft, max(longest-1, 0))
+		for i := 0; i < vis && hd.dtop+i < len(lines); i++ {
+			l := lines[hd.dtop+i]
+			text(dx+pad/2, top+i*rowH, w-dx-pad, diffCut(l, hd.dleft), gitDiffColour(l))
+		}
+		if len(lines) == 0 {
+			text(dx+pad/2, top, w-dx-pad, s.tr.T("git_diff_empty"), tok().TextSecondary)
+		}
 	}
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
 	x := button(pad, by, s.tr.T("git_btn_show_commit"), len(gp.commits) > 0, s.gitActivate)
+	x = button(x, by, s.tr.T("git_btn_open_file_diff"), len(gp.hd.lines()) > 0, s.gitOpenHistFile)
 	x = button(x, by, s.tr.T("git_btn_more"), gp.moreCommits, s.gitMoreCommits)
 	has := len(gp.commits) > 0
 	x = button(x, by, s.tr.T("git_btn_pick"), has && gp.histRef != "", func() { s.gitPickSelected(false) })
@@ -842,7 +942,8 @@ func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, b
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
 	has := len(gp.stashes) > 0
-	x := button(pad, by, s.tr.T("git_btn_stash_new"), true, s.gitStashNew)
+	x := button(pad, by, s.tr.T("git_btn_stash_quick"), true, s.gitStashQuick)
+	x = button(x, by, s.tr.T("git_btn_stash_new"), true, s.gitStashNew)
 	x = button(x, by, s.tr.T("git_btn_stash_apply"), has, func() { s.gitStashOp("apply") })
 	x = button(x, by, s.tr.T("git_btn_stash_pop"), has, func() { s.gitStashOp("pop") })
 	button(x, by, s.tr.T("git_btn_delete_branch"), has, func() { s.gitStashOp("drop") })

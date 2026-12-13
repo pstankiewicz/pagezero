@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"pagezero/internal/gfx"
 )
 
 // ExportPointers writes the sprite pointer table of a sprite set whose blocks
@@ -63,4 +65,42 @@ func formatPointers(ptr []byte, path string) []byte {
 		b.WriteString("};\n")
 	}
 	return []byte(b.String())
+}
+
+// SpriteCount is the number of sprites of a sprite set, 0 for any other
+// editor.
+func (e *Editor) SpriteCount() int {
+	if e.Kind != KindSprites || e.ss == nil {
+		return 0
+	}
+	return e.ss.Len()
+}
+
+// PointerBytes is the pointer table of the sprites when the blocks are
+// stored from addr on (see ExportPointers).
+func (e *Editor) PointerBytes(addr int) ([]byte, error) {
+	if e.Kind != KindSprites || e.ss == nil {
+		return nil, errors.New(e.tr.T("gfx_pointers_not_sprites"))
+	}
+	return e.ss.PointerTable(addr)
+}
+
+// Animations are the animations of a sprite set.
+func (e *Editor) Animations() []gfx.Animation {
+	if e.Kind != KindSprites || e.ss == nil {
+		return nil
+	}
+	return e.ss.Animations()
+}
+
+// CurrentAnimation is the index of the animation the bar shows.
+func (e *Editor) CurrentAnimation() int { return e.anim.cur }
+
+// AnimationPointers is the pointer list of animation i in playing order.
+func (e *Editor) AnimationPointers(i, addr int) ([]byte, error) {
+	a, ok := e.ss.AnimationAt(i)
+	if !ok {
+		return nil, gfx.ErrRange
+	}
+	return e.ss.AnimationPointers(a, addr)
 }

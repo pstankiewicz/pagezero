@@ -28,10 +28,9 @@ func TestNewProjectDialogCreatesAndOpens(t *testing.T) {
 	if !s.np.open || s.np.err == "" {
 		t.Fatalf("empty name: open %v err %q", s.np.open, s.np.err)
 	}
-	// Pick the third template (Down twice), a reserved name, then a good one.
-	h.press(key.NameDownArrow, 0)
-	h.press(key.NameDownArrow, 0)
-	if s.np.sel != 2 {
+	// The dialog starts on the third template, the assembly demo; then a
+	// reserved name, then a good one.
+	if s.np.sel != 2 || s.np.list[s.np.sel].ID != "asm-irq" {
 		t.Fatalf("selected %d", s.np.sel)
 	}
 	h.typeText("con")
@@ -85,4 +84,83 @@ func TestNewProjectBrowseSetsFolder(t *testing.T) {
 	h.frame()
 	s.browseNewProject()
 	h.waitFor("folder", func() bool { return s.np.parent == other })
+}
+
+// Tab in the name leaves for the next control and does not open the folder
+// chooser; Enter on Browse does. A VIC-20 template has the expansion drop-down
+// in between.
+func TestNewProjectTabMovesFocus(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	opened := 0
+	s.dlg.chooseFolder = func() (string, error) { opened++; return t.TempDir(), nil }
+	s.runCommand(ide.CmdFileNewProject)
+	h.frame()
+	h.press(key.NameTab, 0)
+	h.frame()
+	h.frame()
+	if opened != 0 || s.np.stage != npBrowse {
+		t.Fatalf("after Tab: chooser %d, stage %d", opened, s.np.stage)
+	}
+	// Tab again goes back to the name; Shift+Tab from the name goes to Browse.
+	h.press(key.NameTab, 0)
+	h.frame()
+	if s.np.stage != npName {
+		t.Fatalf("stage %d, want the name", s.np.stage)
+	}
+	h.press(key.NameTab, key.ModShift)
+	h.frame()
+	if s.np.stage != npBrowse {
+		t.Fatalf("Shift+Tab: stage %d", s.np.stage)
+	}
+	h.press(key.NameReturn, 0)
+	h.waitFor("the chooser", func() bool { return opened == 1 })
+
+	// A template with expansions: the drop-down is the stop between.
+	for i, tpl := range s.np.list {
+		if tpl.ID == "vic20-asm" {
+			s.np.sel = i
+		}
+	}
+	s.np.stage = npName
+	if got := s.np.npNext(1, true); got != npExp {
+		t.Fatalf("next with expansions: %d", got)
+	}
+	if got := s.np.npNext(1, false); got != npBrowse {
+		t.Fatalf("next without: %d", got)
+	}
+	s.np.stage = npExp
+	exps := s.np.list[s.np.sel].Expansions()
+	s.npNavKey(h.gtxNow(), key.Event{Name: key.NameReturn, State: key.Press}, true)
+	if !s.np.expOpen {
+		t.Fatal("Enter did not open the list")
+	}
+	s.npNavKey(h.gtxNow(), key.Event{Name: key.NameDownArrow, State: key.Press}, true)
+	if s.np.exp != 1%len(exps) {
+		t.Fatalf("choice %d", s.np.exp)
+	}
+	s.npNavKey(h.gtxNow(), key.Event{Name: key.NameEscape, State: key.Press}, true)
+	if s.np.expOpen || !s.np.open {
+		t.Fatalf("Escape: list %v dialog %v", s.np.expOpen, s.np.open)
+	}
+}
+
+// Templates that need no other program carry a badge, and the dialog shows
+// the whole path of the folder it will make.
+func TestNewProjectBadgeAndPathLine(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	parent := t.TempDir()
+	s.np.last = parent
+	s.runCommand(ide.CmdFileNewProject)
+	h.frame()
+	if got := s.tr.T("newproj_badge_builtin"); got != "built-in" {
+		t.Fatalf("badge %q", got)
+	}
+	s.np.ed.SetText("demo")
+	want := s.tr.TF("newproj_target", map[string]any{"Path": filepath.Join(parent, "demo")})
+	if !strings.Contains(want, filepath.Join(parent, "demo")) {
+		t.Fatalf("path line %q", want)
+	}
+	h.frame() // draws without trouble
 }

@@ -98,6 +98,11 @@ type Editor struct {
 	// Push writes to the memory of a running emulator while Live is on. It
 	// returns an error when nothing can take the write.
 	Push func([]live.Write) error
+	// OnLive is called when the user switches live editing on or off with
+	// the button; the window remembers the choice for the session. Session
+	// says whether an emulator session is running (for the chip).
+	OnLive  func(on bool)
+	Session func() bool
 	// ResolveAddr turns what the user typed into an address (a number or a
 	// label of the last build).
 	ResolveAddr func(string) (int, error)
@@ -140,6 +145,7 @@ type Editor struct {
 	clip         *gfx.Clip
 	conflict     *gfx.Conflict
 	marks        []gfx.Conflict // places a conversion could not keep, until the first edit
+	markShown    int            // 1 + the index of the mark StepMark showed last, 0 for none
 	msg          string
 	rev          int
 	savedDepth   int
@@ -222,7 +228,7 @@ func (e *Editor) Fork() *Editor {
 		cs: e.cs, ts: e.ts, ss: e.ss, bm: e.bm, tm: e.tm, fl: e.fl, nf: e.nf, h: e.h,
 		LiveAddr: -1, ScreenAddr: e.ScreenAddr, pal: e.pal, ink: e.ink, paper: e.paper, chr: e.chr,
 		hits: map[string]*hit{}, owner: o, shared: o.shared,
-		ResolveAddr: e.ResolveAddr, FontsFn: e.FontsFn, fonts: e.fonts, KeyText: e.KeyText}
+		ResolveAddr: e.ResolveAddr, OnLive: e.OnLive, Session: e.Session, FontsFn: e.FontsFn, fonts: e.fonts, KeyText: e.KeyText}
 	v.mux.sel, v.mux.line = -1, -1
 	v.addrEd.SingleLine, v.addrEd.Submit = true, true
 	v.scrEd.SingleLine, v.scrEd.Submit = true, true
@@ -357,7 +363,7 @@ func (e *Editor) afterHistory() {
 // emulator when live editing is on and tells the owner.
 func (e *Editor) commit() {
 	e.rev++
-	e.marks = nil
+	e.marks, e.markShown = nil, 0
 	e.shared.n++
 	if e.owner != nil {
 		e.owner.commit()

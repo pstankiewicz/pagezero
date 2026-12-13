@@ -216,11 +216,29 @@ func (w *soak) sample() leakcheck.Sample {
 	w.settle()
 	// Work that ends on its own (a language server stopping after its
 	// project closed, a git process) must be over before the heap is read.
+	// On a loaded machine they end late: wait until the count is back at the
+	// idle level or has not changed for a while (quiescence), so that a
+	// goroutine still on its way out is not counted as growth. A goroutine
+	// that never ends stays in the count and the trend finds it.
 	deadline := time.Now().Add(10 * time.Second)
-	for runtime.NumGoroutine() > w.idleG && time.Now().Before(deadline) {
+	last, stable := -1, 0
+	for time.Now().Before(deadline) {
+		n := runtime.NumGoroutine()
+		if n <= w.idleG && stable >= 3 {
+			break
+		}
+		if n == last {
+			stable++
+		} else {
+			last, stable = n, 0
+		}
+		if stable >= 60 { // 300 ms without a change
+			break
+		}
 		w.frame()
 		time.Sleep(5 * time.Millisecond)
 	}
+	w.settle()
 	return leakcheck.Take()
 }
 
@@ -262,21 +280,22 @@ func (w *soak) answerUnsaved() {
 // run repeats cycle and checks the samples taken after each.
 func (w *soak) run(cycles int, what string, cycle func(i int)) {
 	w.t.Helper()
-	var series leakcheck.Series
 	start := time.Now()
-	for i := range cycles {
-		cycle(i)
-		series = append(series, w.sample())
-		if os.Getenv("PAGEZERO_SOAK_DUMP") != "" && (i == 0 || i == cycles-1) {
-			w.t.Logf("cycle %d goroutines:\n%s", i, leakcheck.Dump(leakcheck.Goroutines()))
-		}
-	}
-	w.t.Logf("%d cycles in %v", cycles, time.Since(start).Round(time.Millisecond))
 	lim := soakLimits(what)
 	if w.skip > 0 {
 		lim.SkipCycles = w.skip
 	}
-	series.Check(w.t, lim)
+	// A leak that shows on a loaded machine gets a second look with more
+	// cycles (leakcheck.Soak); a real leak is still there.
+	series := leakcheck.Soak(w.t, lim, cycles, max(cycles/2, 6), func(i int) leakcheck.Sample {
+		cycle(i)
+		smp := w.sample()
+		if os.Getenv("PAGEZERO_SOAK_DUMP") != "" && (i == 0 || i == cycles-1) {
+			w.t.Logf("cycle %d goroutines:\n%s", i, leakcheck.Dump(leakcheck.Goroutines()))
+		}
+		return smp
+	})
+	w.t.Logf("%d cycles in %v", len(series), time.Since(start).Round(time.Millisecond))
 }
 
 // gitInit makes a folder a git repository with one commit, when git is

@@ -41,6 +41,10 @@ func (s *state) askNewGfx() {
 	if s.gfxRefused() {
 		return
 	}
+	if s.ws.Project == nil {
+		s.status = s.tr.T("gfx_new_noproject")
+		return
+	}
 	var a *askStrip
 	text := func() string { return strings.TrimSpace(a.ed.Text()) }
 	var btns []askButton
@@ -55,6 +59,10 @@ func (s *state) askNewGfx() {
 // newGfx writes an empty asset of the kind under the name and opens it. A
 // name that is taken gets a number; nothing is overwritten.
 func (s *state) newGfx(name string, k gfxNewKind) {
+	if s.ws.Project == nil {
+		s.status = s.tr.T("gfx_new_noproject")
+		return
+	}
 	if name == "" {
 		s.status = s.tr.T("gfx_new_usage")
 		return
@@ -114,6 +122,96 @@ func (s *state) gfxDisplayPath(abs string) string {
 
 // gfxExported remembers the file the last export wrote, for Insert !binary.
 func (s *state) gfxExported(abs string) { s.gfx.lastExport = abs }
+
+// gfxWritten is what every export and Save of an asset does at the end: it
+// remembers the file for Insert !binary and shows the toast with that action
+// (after extra, which come first). A PNG is the exception: it is not code
+// data and calls notifyWritten itself.
+func (s *state) gfxWritten(abs string, text bool, extra ...toastAct) {
+	s.gfxExported(abs)
+	acts := extra
+	if a, ok := s.gfxBinaryAction(abs); ok {
+		acts = append(acts, a)
+	}
+	s.notifyWrittenWith(abs, text, acts)
+}
+
+// gfxStem is the file name stem the strips offer for an asset: the name of
+// its file, else its tab title when that is a plain word, else "new".
+func gfxStem(t *gfxTab) string {
+	name := t.ed.Name
+	if p := t.ed.File.Path; p != "" {
+		name = filepath.Base(p)
+	}
+	name = strings.TrimSuffix(name, filepath.Ext(name))
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "new"
+	}
+	return b.String()
+}
+
+// gfxStrip is the text a strip starts with for a file of the asset: dir (assets
+// for the sources of a project, build for what is made from them), the stem
+// and the extension. Without a project there is no folder to name.
+func (s *state) gfxStrip(t *gfxTab, dir, ext string) string {
+	if s.ws.Project == nil || dir == "" {
+		return gfxStem(t) + ext
+	}
+	return dir + "/" + gfxStem(t) + ext
+}
+
+// gfxSaveExt is the extension of the file a new asset of the kind is saved as.
+func gfxSaveExt(k gfxed.Kind) string {
+	switch k {
+	case gfxed.KindSprites:
+		return ".spd"
+	case gfxed.KindCharset:
+		return ".64c"
+	case gfxed.KindBitmap:
+		return ".koa"
+	case gfxed.KindTiles:
+		return ".ctm"
+	}
+	return ".bin"
+}
+
+// gfxSaveExtOf is gfxSaveExt for an open asset: a hires bitmap is an Art
+// Studio file, a multicolour one a Koala file.
+func gfxSaveExtOf(ed *gfxed.Editor) string {
+	if bm, ok := ed.Model().(*gfx.Bitmap); ok && !bm.Multi() {
+		return ".art"
+	}
+	return gfxSaveExt(ed.Kind)
+}
+
+// gfxShowActions is the toast action after a bitmap was saved: it writes the
+// program that shows the picture to build/<name>-view.prg (never the
+// project's own build/<name>.prg) and starts it in VICE,
+// so that import, save and look are one flow. None when the project cannot run
+// a program.
+func (s *state) gfxShowActions(t *gfxTab, abs string) []toastAct {
+	if _, ok := s.gfxRunAction(""); !ok {
+		return nil
+	}
+	return []toastAct{{label: s.tr.T("gfx_act_show"), primary: true, act: func() {
+		prg, err := s.resolveOutPath("build/" + gfxStem(t) + "-view.prg")
+		if err == nil {
+			err = t.ed.ExportPRG(prg)
+		}
+		if err != nil {
+			s.status = s.tr.TF("error_save", map[string]any{"Name": gfxStem(t) + "-view.prg", "Err": err})
+			return
+		}
+		s.runProgram(prg)
+	}}}
+}
 
 // gfxRunAction is the toast action that runs an exported program in VICE; ok
 // is false when the project cannot (no project, or not a C64).
@@ -193,6 +291,21 @@ func (s *state) gfxInsertBinary() {
 		line = strings.ReplaceAll(line, "\n", "\r\n")
 	}
 	s.ed.InsertText(line)
+	// Show the file the text went into, so the user sees it.
+	s.show(s.cur)
 	s.focus = true
 	s.status = s.tr.TF("gfx_bin_inserted", map[string]any{"Line": strings.TrimSpace(line)})
+}
+
+// resolveOutPath is resolveUserPath for a file about to be written: the
+// folder it names inside the project (assets/, build/) is made when missing.
+func (s *state) resolveOutPath(text string) (string, error) {
+	abs, err := s.resolveUserPath(text)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		return "", err
+	}
+	return abs, nil
 }

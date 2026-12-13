@@ -341,3 +341,30 @@ func TestARebuildThatMovesTheCodeDropsTheHeat(t *testing.T) {
 		t.Fatal("stale results were dropped")
 	}
 }
+
+func TestCaptureFrameCommandFillsBothViews(t *testing.T) {
+	r := newDebugRig(t)
+	if r.s.cmdEnabled(ide.CmdCaptureFrame) {
+		t.Fatal("Capture frame is enabled without a session")
+	}
+	r.startDebugging()
+	r.stopAt(1)
+	addr, _ := basicLineAddr(t, r)
+	r.fake.VIC = vicSynthetic(addr)
+	var es []profiler.Entry
+	for clock := uint64(19656 * 5); clock < 19656*7; clock += 2 {
+		es = append(es, profiler.Entry{PC: addr, Clock: clock, Opcode: 0xEA})
+	}
+	r.fake.Capture = debugger.HistoryCapture{Entries: es}
+	r.s.disp.Do(ide.CmdCaptureFrame)
+	if r.s.status != r.s.tr.T("status_capture_frame") {
+		t.Fatalf("status %q", r.s.status)
+	}
+	r.waitFor("both captures", func() bool {
+		st := r.s.dbgStatus
+		return st.Timeline.Timeline != nil && st.VIC.Capture != nil && !st.Timeline.Busy && !st.VIC.Busy
+	})
+	if r.s.dbg.tab != tabTimeline && r.s.dbg.tab != tabVIC {
+		t.Fatalf("tab %v", r.s.dbg.tab)
+	}
+}

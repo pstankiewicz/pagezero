@@ -163,6 +163,9 @@ type watchEnv struct {
 	sess DebugSession
 	info *debuginfo.Info
 	regs debugger.Registers
+	// live: the program runs, so the registers have no value (a read of the
+	// memory stops it for a moment; the registers are those of the last stop).
+	live bool
 }
 
 func (e *watchEnv) Symbol(name string) (watch.Sym, bool) {
@@ -181,6 +184,9 @@ func (e *watchEnv) Symbol(name string) (watch.Sym, bool) {
 }
 
 func (e *watchEnv) Reg(name string) (uint16, bool) {
+	if e.live {
+		return 0, false
+	}
 	r := e.regs
 	switch name {
 	case "A":
@@ -245,6 +251,16 @@ func (m *watchMemo) rotate(seq uint64) map[string]string {
 	return m.prev
 }
 
+// step starts a new round of a running program: the values of the round
+// before are the ones to compare with. The stop number of rotate is not
+// involved, the program has not stopped.
+func (m *watchMemo) step() map[string]string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.prev, m.cur = m.cur, map[string]string{}
+	return m.prev
+}
+
 func (m *watchMemo) set(expr, val string) {
 	m.mu.Lock()
 	m.cur[expr] = val
@@ -252,7 +268,7 @@ func (m *watchMemo) set(expr, val string) {
 }
 
 // fetchWatches evaluates the project's watch expressions at the stop.
-func (d *Debug) fetchWatches(ctx context.Context, snap *Snapshot) {
+func (d *Debug) fetchWatches(ctx context.Context, snap *Snapshot, live bool) {
 	if d.watches == nil {
 		return
 	}
@@ -260,8 +276,13 @@ func (d *Debug) fetchWatches(ctx context.Context, snap *Snapshot) {
 	if len(list) == 0 {
 		return
 	}
-	prev := d.memo.rotate(snap.Gen)
-	env := &watchEnv{ctx: ctx, sess: d.sess, info: d.dinfo(), regs: snap.Regs}
+	var prev map[string]string
+	if live {
+		prev = d.memo.step()
+	} else {
+		prev = d.memo.rotate(snap.Gen)
+	}
+	env := &watchEnv{ctx: ctx, sess: d.sess, info: d.dinfo(), regs: snap.Regs, live: live}
 	for _, text := range list {
 		row := WatchRow{Expr: text}
 		x, err := watch.Parse(text)

@@ -95,17 +95,43 @@ func (s *state) openTutorials() {
 	t.top = 0
 }
 
-// chooseTutorial starts a tutorial. The scratch project goes into a new
-// folder of the default projects folder (see defaultProjectsDir) with no
-// question. Without a home folder it asks: in the native folder dialog when
+// chooseTutorial starts a tutorial. The scratch project goes into the one
+// folder Tutorials/<id> of the default projects folder (see
+// defaultProjectsDir) with no question; when that folder holds an earlier run
+// the user chooses to start over (the folder is emptied) or to cancel. Without a home folder it asks: in the native folder dialog when
 // there is one, else (tests, platforms without a dialog) in the text strip
 // with a temporary folder as the default.
 func (s *state) chooseTutorial(info tutorial.Info) {
 	if def := defaultProjectsDir(); def != "" {
-		s.beginTutorial(info.ID, tutorialSub(def, info.ID))
+		s.beginTutorialDefault(info.ID, tutorialHome(def, info.ID))
 		return
 	}
 	s.chooseTutorialFolder(info)
+}
+
+// tutorialHome is the reusable folder of a tutorial under the default
+// projects folder.
+func tutorialHome(def, id string) string {
+	return filepath.Join(def, "Tutorials", id)
+}
+
+// beginTutorialDefault starts a tutorial in its reusable folder dir. A folder
+// left by an earlier run is not touched without a question: "Start over"
+// removes it (it is only ever a tutorial's scratch folder) and starts again.
+func (s *state) beginTutorialDefault(id, dir string) {
+	if dirFree(dir) {
+		s.beginTutorial(id, dir)
+		return
+	}
+	s.showModal(s.tr.T("tut_again_title"), s.tr.TF("tut_again", map[string]any{"Dir": dir}),
+		modalBtn{label: s.tr.T("tut_again_btn"), danger: true, act: func() {
+			if err := os.RemoveAll(dir); err != nil {
+				s.status = s.tr.TF("tut_error", map[string]any{"Err": err})
+				return
+			}
+			s.beginTutorial(id, dir)
+		}},
+		modalBtn{label: s.tr.T("btn_cancel"), cancel: true, def: true})
 }
 
 // chooseTutorialFolder starts a tutorial in a folder the user picks (the
@@ -453,7 +479,7 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 		y += rowH + pad
 		for i, in := range t.list {
 			lines := rowsOf(in.Summary, tw, 6)
-			h := rowH + lineH*len(lines)
+			h := rowH + lineH*(len(lines)+1)
 			r := image.Rect(0, y, size.X, y+h+pad/2)
 			for _, ev := range areaS(gtx, &t.rows[i], r, pointer.Press, pointer.CursorPointer, btnSem(in.Title)) {
 				if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
@@ -461,6 +487,12 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 				}
 			}
 			text(pad, y, in.Title, true, tok().Accent)
+			// A cue under the first tutorial, which suits a first start.
+			cue := s.tr.TF("tut_minutes", map[string]any{"Min": in.Minutes})
+			if i == 0 {
+				cue = s.tr.TF("tut_start_here", map[string]any{"Min": in.Minutes})
+			}
+			s.drawProseSeg(gtx, pad, y+rowH, lineH, encSeg{text: cue}, false, false, tok().Accent, tw)
 			// A small link at the right of the title: pick another folder.
 			pl := s.tr.T("tut_pick_folder")
 			pw := s.textW(gtx, pl, shellTextSp)
@@ -472,7 +504,7 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 			}
 			s.drawProseSeg(gtx, size.X-pad-pw, y, rowH, encSeg{text: pl}, false, false, tok().TextSecondary, pw+gtx.Dp(4))
 			for k, l := range lines {
-				s.drawProseRow(gtx, pad, y+rowH+k*lineH, tw, lineH, l, tok().Text)
+				s.drawProseRow(gtx, pad, y+rowH+(k+1)*lineH, tw, lineH, l, tok().Text)
 			}
 			y += h + pad
 		}
@@ -637,6 +669,8 @@ func (s *state) tutPanel() string {
 		return "watch"
 	case tabLocals:
 		return "locals"
+	case tabVariables:
+		return "variables"
 	case tabHeat:
 		return "heat"
 	case tabGfx:

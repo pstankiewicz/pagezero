@@ -60,15 +60,17 @@ func (s *state) askExportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, t
 	a = s.gfx.ask
 }
 
-// exportTiles saves the [[tiles]] entry and writes its files.
+// exportTiles saves the [[tiles]] entry and writes its files. A new entry
+// whose files exist already asks first (Replace, a free name, Cancel); the
+// export of an entry that exists is the rebuild it is meant to be.
 func (s *state) exportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, out string) {
 	p := s.ws.Project
 	cfg.File, cfg.Out = rel, strings.TrimSpace(out)
 	fail := func(err error) {
 		s.status = s.tr.TF("gfx_tiles_failed", map[string]any{"Err": err})
 	}
-	if err := project.SetTiles(p.Root, cfg); err != nil {
-		fail(err)
+	if msg := s.tomlEditBlocked(); msg != "" {
+		s.status = msg
 		return
 	}
 	base, err := p.Resolve(cfg.Out)
@@ -76,6 +78,37 @@ func (s *state) exportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, out 
 		fail(err)
 		return
 	}
+	if _, known := p.TilesByFile(rel); known {
+		s.writeTiles(v, cfg, base)
+		return
+	}
+	first := base + "_chars.bin"
+	s.confirmReplace(first, "", func(chosen string) {
+		if chosen != first {
+			base = strings.TrimSuffix(chosen, "_chars.bin")
+			if r, ok := p.Rel(base); ok {
+				cfg.Out = filepath.ToSlash(r)
+			}
+		}
+		s.writeTiles(v, cfg, base)
+	})
+}
+
+// writeTiles is the second half of exportTiles, after the questions.
+func (s *state) writeTiles(v *gfxed.Editor, cfg project.Tiles, base string) {
+	p := s.ws.Project
+	fail := func(err error) {
+		s.status = s.tr.TF("gfx_tiles_failed", map[string]any{"Err": err})
+	}
+	if msg := s.tomlEditBlocked(); msg != "" {
+		s.status = msg
+		return
+	}
+	if err := project.SetTiles(p.Root, cfg); err != nil {
+		fail(err)
+		return
+	}
+	s.tomlEdited()
 	files, err := v.ExportTiles(base, cfg)
 	if err != nil {
 		fail(err)
@@ -83,7 +116,7 @@ func (s *state) exportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, out 
 	}
 	s.reloadProject()
 	s.status = s.tr.TF("gfx_tiles_exported", map[string]any{"Count": len(files), "Name": filepath.Base(files[0])})
-	s.notifyWritten(files[0], false)
+	s.gfxWritten(files[0], false)
 }
 
 // tilesExportDefaults returns the entry the dialog starts with: the project's
@@ -92,5 +125,24 @@ func tilesExportDefaults(p *project.Project, rel string) (project.Tiles, string)
 	if e, ok := p.TilesByFile(rel); ok {
 		return *e, e.Out
 	}
-	return project.Tiles{Map: project.MapRows, Tiles: project.TilesInterleaved, Include: "acme"}, strings.TrimSuffix(rel, filepath.Ext(rel))
+	return project.Tiles{Map: project.MapRows, Tiles: project.TilesInterleaved, Include: tileInclude(p)}, strings.TrimSuffix(rel, filepath.Ext(rel))
+}
+
+// tileInclude is the include flavour that fits the project: the language of
+// its first target's assembler, "acme" when that is not one of the choices.
+func tileInclude(p *project.Project) string {
+	for _, t := range p.Targets {
+		if t.Language == project.LangC {
+			return "c"
+		}
+		switch t.Assembler {
+		case "", "auto", "acme", "zpasm", "zpasm-acme":
+			return "acme"
+		case "64tass", "zpasm-64tass":
+			return "64tass"
+		case "kickass", "ca65", "dasm":
+			return t.Assembler
+		}
+	}
+	return "acme"
 }

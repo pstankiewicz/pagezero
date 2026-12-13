@@ -50,6 +50,9 @@ type Entry struct {
 	Created int64  `json:"created"`          // Unix seconds
 	Target  string `json:"target,omitempty"` // the target that was running
 	Size    int64  `json:"size,omitempty"`   // bytes of the file
+	// Build says which build of the program was running ("" when unknown, as
+	// in a snapshot saved by an older version): see ide.BuildStamp.
+	Build string `json:"build,omitempty"`
 }
 
 // Time returns when the snapshot was saved.

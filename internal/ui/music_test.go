@@ -181,9 +181,38 @@ func TestMusicMessagesWhenNotSetUp(t *testing.T) {
 		if !strings.Contains(h.s.mus.note, want[0]) {
 			t.Errorf("%s reloc: %q", lang, h.s.mus.note)
 		}
+		// The message offers the Tools window, at the sidreloc row.
+		var open *toastAct
+		for _, tt := range h.s.toasts.list {
+			for i := range tt.acts {
+				if tt.acts[i].label == h.s.tr.T("toast_open_tools") {
+					open = &tt.acts[i]
+				}
+			}
+		}
+		if open == nil {
+			t.Fatalf("%s reloc: no Open Tools action", lang)
+		}
+		open.act()
+		if !h.s.xt.open || h.s.xt.tools[h.s.xt.sel].ID != "sidreloc" {
+			t.Errorf("%s reloc: Open Tools did not select sidreloc", lang)
+		}
+		h.s.xt.open = false
+		h.s.mus.focusReq = true
+		h.frame()
 		h.press("T", 0)
 		if !strings.Contains(h.s.mus.note, want[1]) {
 			t.Errorf("%s tracker: %q", lang, h.s.mus.note)
+		}
+		// The tracker row offers Locate tracker; the failed start offers Open Tools.
+		found := false
+		for _, tt := range h.s.toasts.list {
+			if tt.key == "tracker" && len(tt.acts) == 2 {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s tracker: no Open Tools toast", lang)
 		}
 		// The song file does not exist either, but the first thing to say is
 		// the missing exporter.
@@ -422,5 +451,46 @@ func TestSIDTabShowsTheRegistersOfAStop(t *testing.T) {
 	r.frame()
 	if r.s.dockTabNames()[tabSID] != "SID" {
 		t.Errorf("tab name %q", r.s.dockTabNames()[tabSID])
+	}
+}
+
+// A tracker that is not set up offers "Locate tracker": the picked program is
+// saved in the settings and the tracker starts with the song.
+func TestLocateTrackerSavesAndStarts(t *testing.T) {
+	tracker := fakeScript(t, "echo saved > \"$1\"\n")
+	h := musicRig(t, map[string]string{
+		"music/a.sid":   string(tunePSID(0x2000, 300)),
+		"music/a.sng":   "song",
+		"pagezero.toml": musicToml + "\n[[music]]\nfile = \"music/a.sid\"\nsong = \"music/a.sng\"\ntracker = \"goattracker\"\n",
+	})
+	h.s.cfg = &ide.UserConfig{Dir: t.TempDir()}
+	t.Setenv("PATH", t.TempDir())
+	t.Cleanup(settings.SetExtraDirs(func() []string { return nil }))
+	h.s.toggleMusic(musicTabTunes)
+	h.frame()
+	h.press("T", 0)
+	var locate *toastAct
+	for _, tt := range h.s.toasts.list {
+		for i := range tt.acts {
+			if tt.key == "tracker" && tt.acts[i].label == h.s.tr.T("music_act_locate_tracker") {
+				locate = &tt.acts[i]
+			}
+		}
+	}
+	if locate == nil {
+		t.Fatal("no Locate tracker action")
+	}
+	h.s.dlg.chooseFile = func() (string, error) { return tracker, nil }
+	locate.act()
+	h.waitFor("the tracker", func() bool {
+		h.frame()
+		return h.s.mus.sess != nil || strings.Contains(h.s.mus.note, "GoatTracker") && !strings.Contains(h.s.mus.note, "not set up")
+	})
+	set, _, err := settings.Load(h.s.cfg.SettingsPath())
+	if err != nil || set.Trackers["goattracker"].Program != tracker {
+		t.Fatalf("settings: %v %+v", err, set.Trackers)
+	}
+	if sess := h.s.mus.sess; sess != nil {
+		<-sess.Done
 	}
 }

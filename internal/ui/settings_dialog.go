@@ -2,8 +2,11 @@ package ui
 
 import (
 	"image"
+	"os"
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/kit"
+	"path/filepath"
+	"time"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -11,8 +14,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
-	"gioui.org/widget"
-	"gioui.org/widget/material"
 
 	"pagezero/internal/settings"
 )
@@ -30,11 +31,30 @@ const (
 	setWarp
 	setFastGuest
 	setErrHelp
+	setWrap
+	setRaise
 	setToolsLink // opens the Tools window
+	setHeader    // a category title; the selection skips it
+	setVim
+	setInlay
+	setMinimap
+	setAsmInfo
+	setGitMarks
+	setPixelFont
+	setPetscii
+	setAutoNum
+	setSound
+	setConfirmExit
+	setReuse
+	setRememberWin
+	setOpenFile // opens settings.toml in the editor
+	setLivePreview
+	setApplySave
 )
 
 type setRow struct {
-	kind int
+	kind  int
+	title string // setHeader: the message ID of the category's name
 }
 
 type settingsUI struct {
@@ -42,14 +62,15 @@ type settingsUI struct {
 	rows     []setRow
 	set      settings.Settings
 	sel, top int
-	ed       widget.Editor
+	keyTag   hit // the dialog's box: it takes the keys
 	note     string
 	focus    bool
 	scrim    hit
-	box      hit
-	save     hit
 	close    hit
-	hits     []*hit // the rows
+	hits     []*hit    // the rows
+	visible  int       // rows shown at once (the last frame's room)
+	lastRow  int       // the row of the last click, for a double click
+	lastAt   time.Time // and when it was
 }
 
 const setVisible = 12
@@ -58,16 +79,34 @@ func (s *state) openSettings() {
 	st := &s.setd
 	s.closeMenus()
 	s.pal.open = false
-	st.rows = nil
-	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setMotion}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp})
-	st.rows = append(st.rows, setRow{kind: setToolsLink})
+	st.rows = settingsRows()
 	for len(st.hits) < len(st.rows) {
 		st.hits = append(st.hits, new(hit))
 	}
-	st.ed.SingleLine, st.ed.Submit = true, true
 	st.open, st.focus, st.note = true, true, ""
-	st.sel, st.top = 0, 0
+	st.sel, st.top = 1, 0 // row 0 is the first category's title
 	s.settingsReload()
+}
+
+// settingsRows is the list of the dialog: the categories with their rows.
+func settingsRows() []setRow {
+	h := func(id string) setRow { return setRow{kind: setHeader, title: id} }
+	r := func(k int) setRow { return setRow{kind: k} }
+	return []setRow{
+		h("settings_cat_appearance"), r(setLang), r(setTheme), r(setMotion),
+		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setPixelFont), r(setPetscii), r(setAutoNum),
+		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
+		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setLivePreview), r(setApplySave),
+		h("settings_cat_more"), r(setToolsLink), r(setOpenFile),
+	}
+}
+
+// settingsRoom is how many rows show at once.
+func (st *settingsUI) settingsRoom() int {
+	if st.visible <= 0 {
+		return setVisible
+	}
+	return st.visible
 }
 
 func (s *state) closeSettings() {
@@ -75,22 +114,50 @@ func (s *state) closeSettings() {
 	s.refocus()
 }
 
-// settingsReload reads the file again and puts the selected value in the
-// field.
+// settingsReload reads the file again.
 func (s *state) settingsReload() {
-	st := &s.setd
-	st.set = s.userSettings()
-	st.ed.SetText("")
+	s.setd.set = s.userSettings()
 }
 
 func (s *state) settingsSelect(i int) {
 	st := &s.setd
-	st.sel = min(max(i, 0), len(st.rows)-1)
-	if st.sel < st.top {
-		st.top = st.sel
+	if len(st.rows) == 0 {
+		return
 	}
-	if st.sel >= st.top+setVisible {
-		st.top = st.sel - setVisible + 1
+	i = min(max(i, 0), len(st.rows)-1)
+	// A category title cannot be selected: go on in the direction of travel.
+	dir := 1
+	if i < st.sel {
+		dir = -1
+	}
+	for j := i; j >= 0 && j < len(st.rows); j += dir {
+		if st.rows[j].kind != setHeader {
+			i = j
+			break
+		}
+	}
+	if st.rows[i].kind == setHeader { // nothing that way: try the other way
+		for j := i; j >= 0 && j < len(st.rows); j -= dir {
+			if st.rows[j].kind != setHeader {
+				i = j
+				break
+			}
+		}
+		if st.rows[i].kind == setHeader {
+			return
+		}
+	}
+	st.sel = i
+	room := st.settingsRoom()
+	first := i
+	if i > 0 && st.rows[i-1].kind == setHeader {
+		first = i - 1 // keep the title of the category in view
+	}
+	if first < st.top {
+		st.top = first
+	}
+	if st.sel >= st.top+room {
+		st.top = st.sel - room + 1
 	}
 	st.note = ""
 	s.settingsReload()
@@ -106,18 +173,64 @@ func (s *state) settingsErr(err error) {
 	s.setd.note = s.tr.TF("settings_failed", map[string]any{"Err": err})
 }
 
-// settingsSave acts on the selected row: Enter or Save on the link opens the
-// Tools window.
-func (s *state) settingsSave() {
+// settingsActivate acts on the selected row (Enter, Space): it flips the
+// value, or opens the Tools window on the link.
+func (s *state) settingsActivate() {
+	s.settingsToggle(s.setd.sel)
+}
+
+// settingsStep changes the selected row's value (Left and Right): forward
+// with dir > 0, backward with dir < 0. Rows with two values just flip.
+func (s *state) settingsStep(dir int) {
 	st := &s.setd
-	if st.sel < len(st.rows) && st.rows[st.sel].kind == setToolsLink {
-		s.settingsOpenTools()
+	if st.sel >= len(st.rows) {
+		return
 	}
+	if dir < 0 {
+		switch st.rows[st.sel].kind {
+		case setTheme:
+			cur := tok().ID
+			if s.themeSystem {
+				cur = theme.SystemID
+			}
+			s.applyTheme(prevThemeID(cur), true)
+			st.note = ""
+			return
+		case setWrap:
+			// Back is two steps forward: text, on, off.
+			m := wrapModeNext(wrapModeNext(wrapModeOf(st.set.Editor.WordWrap)))
+			if err := settings.SetEditorWordWrap(s.cfg.SettingsPath(), m); err != nil {
+				s.settingsErr(err)
+				return
+			}
+			s.look.wordWrap = m
+			st.note = s.tr.T("settings_saved")
+			st.set = s.userSettings()
+			return
+		case setMotion:
+			prev := map[string]string{settings.MotionSystem: settings.MotionFull, settings.MotionFull: settings.MotionReduce, settings.MotionReduce: settings.MotionSystem}[s.motionMode]
+			if prev == "" {
+				prev = settings.MotionSystem
+			}
+			s.applyMotion(prev, true)
+			st.note = ""
+			return
+		}
+	}
+	s.settingsToggle(st.sel)
 }
 
 // settingsToggle flips the language, the video standard or the warp option.
 func (s *state) settingsToggle(i int) {
 	st := &s.setd
+	if i < len(st.rows) && st.rows[i].kind == setToolsLink {
+		s.settingsOpenTools()
+		return
+	}
+	if i < len(st.rows) && st.rows[i].kind == setOpenFile {
+		s.settingsOpenFile()
+		return
+	}
 	if s.cfg == nil || i >= len(st.rows) {
 		return
 	}
@@ -161,6 +274,41 @@ func (s *state) settingsToggle(i int) {
 		err = settings.SetEmulatorFastGuestBoot(path, !st.set.Emulator.FastGuestBoot)
 	case setErrHelp:
 		err = settings.SetDebugErrorHelp(path, !st.set.Debug.ErrorHelp)
+	case setWrap:
+		mode := wrapModeNext(wrapModeOf(st.set.Editor.WordWrap))
+		if err = settings.SetEditorWordWrap(path, mode); err == nil {
+			s.look.wordWrap = mode // new tabs follow it at once
+		}
+	case setRaise:
+		err = settings.SetDebugRaiseOnStop(path, !st.set.Debug.RaiseOnStop)
+	case setVim:
+		s.setVim(!s.vim.on, true)
+	case setInlay:
+		s.setInlay(!s.inlay, true)
+	case setMinimap:
+		s.setMinimap(!s.minimap, true)
+	case setAsmInfo:
+		s.setAsmInfo(!s.asmInfo, true)
+	case setGitMarks:
+		s.setGitMarkers(!s.gitMarks, true)
+	case setPixelFont:
+		s.setPixelFont(!s.look.pixelFont, true)
+	case setPetscii:
+		s.setPetsciiGlyphs(!s.look.petsciiGlyphs, true)
+	case setAutoNum:
+		s.setAutoNumber(!s.look.autoNumber, true)
+	case setLivePreview:
+		s.toggleLivePreview() // refreshes the live rate
+	case setApplySave:
+		s.toggleApplyOnSave() // refreshes the status bar chip
+	case setSound:
+		err = settings.SetEmulatorSound(path, !st.set.Emulator.Sound)
+	case setConfirmExit:
+		err = settings.SetEmulatorConfirmOnExit(path, !st.set.Emulator.ConfirmOnExit)
+	case setReuse:
+		err = settings.SetEmulatorReuse(path, !st.set.Emulator.Reuse)
+	case setRememberWin:
+		err = settings.SetEmulatorRememberWindow(path, !st.set.Emulator.RememberWindow)
 	case setToolsLink:
 		s.settingsOpenTools()
 		return
@@ -175,8 +323,71 @@ func (s *state) settingsToggle(i int) {
 	st.set = s.userSettings()
 }
 
+// settingsOpenFile closes the dialog and opens settings.toml in the editor;
+// a missing file is created empty first.
+func (s *state) settingsOpenFile() {
+	if s.cfg == nil {
+		return
+	}
+	path := s.cfg.SettingsPath()
+	if _, err := os.Stat(path); err != nil {
+		if mkErr := os.MkdirAll(filepath.Dir(path), 0o700); mkErr != nil {
+			s.settingsErr(mkErr)
+			return
+		}
+		if wErr := os.WriteFile(path, nil, 0o600); wErr != nil {
+			s.settingsErr(wErr)
+			return
+		}
+	}
+	s.setd.open = false
+	s.openPath(path)
+}
+
 func (s *state) settingsLabel(r setRow) string {
 	switch r.kind {
+	case setHeader:
+		switch r.title {
+		case "settings_cat_appearance":
+			return s.tr.T("settings_cat_appearance")
+		case "settings_cat_editor":
+			return s.tr.T("settings_cat_editor")
+		case "settings_cat_emulator":
+			return s.tr.T("settings_cat_emulator")
+		case "settings_cat_debugger":
+			return s.tr.T("settings_cat_debugger")
+		}
+		return s.tr.T("settings_cat_more")
+	case setLivePreview:
+		return s.tr.T("settings_live_preview")
+	case setApplySave:
+		return s.tr.T("settings_apply_on_save")
+	case setVim:
+		return s.tr.T("settings_vim")
+	case setInlay:
+		return s.tr.T("settings_inlay")
+	case setMinimap:
+		return s.tr.T("settings_minimap")
+	case setAsmInfo:
+		return s.tr.T("settings_asm_info")
+	case setGitMarks:
+		return s.tr.T("settings_git_marks")
+	case setPixelFont:
+		return s.tr.T("settings_pixel_font")
+	case setPetscii:
+		return s.tr.T("settings_petscii")
+	case setAutoNum:
+		return s.tr.T("settings_auto_number")
+	case setSound:
+		return s.tr.T("settings_sound")
+	case setConfirmExit:
+		return s.tr.T("settings_confirm_exit")
+	case setReuse:
+		return s.tr.T("settings_reuse")
+	case setRememberWin:
+		return s.tr.T("settings_remember_window")
+	case setOpenFile:
+		return s.tr.T("settings_open_file")
 	case setLang:
 		return s.tr.T("settings_language")
 	case setTheme:
@@ -191,6 +402,10 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_fast_guest")
 	case setErrHelp:
 		return s.tr.T("settings_error_help")
+	case setWrap:
+		return s.tr.T("settings_wrap")
+	case setRaise:
+		return s.tr.T("settings_raise_on_stop")
 	case setToolsLink:
 		return s.tr.T("settings_tools")
 	}
@@ -199,7 +414,45 @@ func (s *state) settingsLabel(r setRow) string {
 
 func (s *state) settingsValue(r setRow) string {
 	st := &s.setd
+	onOff := func(on bool) string {
+		if on {
+			return s.tr.T("settings_on")
+		}
+		return s.tr.T("settings_off")
+	}
 	switch r.kind {
+	case setHeader:
+		return ""
+	case setLivePreview:
+		return onOff(st.set.Debug.LivePreview)
+	case setApplySave:
+		return onOff(st.set.Run.HotReloadOnSave)
+	case setVim:
+		return onOff(s.vim.on)
+	case setInlay:
+		return onOff(s.inlay)
+	case setMinimap:
+		return onOff(s.minimap)
+	case setAsmInfo:
+		return onOff(s.asmInfo)
+	case setGitMarks:
+		return onOff(s.gitMarks)
+	case setPixelFont:
+		return onOff(s.look.pixelFont)
+	case setPetscii:
+		return onOff(s.look.petsciiGlyphs)
+	case setAutoNum:
+		return onOff(s.look.autoNumber)
+	case setSound:
+		return onOff(st.set.Emulator.Sound)
+	case setConfirmExit:
+		return onOff(st.set.Emulator.ConfirmOnExit)
+	case setReuse:
+		return onOff(st.set.Emulator.Reuse)
+	case setRememberWin:
+		return onOff(st.set.Emulator.RememberWindow)
+	case setOpenFile:
+		return s.tr.T("settings_open_file_value")
 	case setLang:
 		if s.isPolish() {
 			return "Polski"
@@ -239,6 +492,19 @@ func (s *state) settingsValue(r setRow) string {
 			return s.tr.T("settings_on")
 		}
 		return s.tr.T("settings_off")
+	case setWrap:
+		switch wrapModeOf(st.set.Editor.WordWrap) {
+		case "on":
+			return s.tr.T("settings_wrap_on")
+		case "off":
+			return s.tr.T("settings_wrap_off")
+		}
+		return s.tr.T("settings_wrap_text")
+	case setRaise:
+		if st.set.Debug.RaiseOnStop {
+			return s.tr.T("settings_on")
+		}
+		return s.tr.T("settings_off")
 	case setToolsLink:
 		return s.tr.T("settings_tools_value")
 	}
@@ -254,13 +520,18 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &st.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 
+	// The router knows the tag only after the frame that registered its
+	// filters, so the request is repeated until the focus is there.
 	if st.focus {
-		st.focus = false
-		gtx.Execute(key.FocusCmd{Tag: &st.ed})
+		if gtx.Source.Focused(&st.keyTag) {
+			st.focus = false
+		} else {
+			gtx.Execute(key.FocusCmd{Tag: &st.keyTag})
+		}
 	}
-	var fs []event.Filter
-	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow} {
-		fs = append(fs, key.Filter{Focus: &st.ed, Name: n})
+	fs := []event.Filter{key.FocusFilter{Target: &st.keyTag}}
+	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace} {
+		fs = append(fs, key.Filter{Focus: &st.keyTag, Name: n})
 	}
 	for {
 		ev, ok := gtx.Event(fs...)
@@ -279,25 +550,31 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			s.settingsSelect(st.sel - 1)
 		case key.NameDownArrow:
 			s.settingsSelect(st.sel + 1)
-		}
-	}
-	for {
-		ev, ok := st.ed.Update(gtx)
-		if !ok {
-			break
-		}
-		if _, ok := ev.(widget.SubmitEvent); ok {
-			s.settingsSave()
+		case key.NameLeftArrow:
+			s.settingsStep(-1)
+		case key.NameRightArrow:
+			s.settingsStep(1)
+		case key.NameReturn, key.NameEnter, key.NameSpace:
+			s.settingsActivate()
 		}
 	}
 
 	titleSp, bodySp := unit.Sp(14), unit.Sp(13)
 	pad, gap := gtx.Dp(16), gtx.Dp(8)
-	rowH, fieldH, btnH := gtx.Dp(22), gtx.Dp(26), gtx.Dp(28)
+	rowH, btnH := gtx.Dp(22), gtx.Dp(28)
 	boxW := min(gtx.Dp(680), win.X-2*gtx.Dp(20))
 	innerW := boxW - 2*pad
-	rows := min(len(st.rows), setVisible)
-	boxH := pad + s.textH(gtx, titleSp) + gap + rows*rowH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
+	// The rows get the room the window leaves: 12 at most, 4 at least; the
+	// dialog scrolls (wheel and keys) when there are more.
+	chrome := pad + s.textH(gtx, titleSp) + gap + gap + s.textH(gtx, bodySp) + gap + btnH + pad
+	room := min(max((win.Y-chrome-gtx.Dp(24))/max(rowH, 1), 4), setVisible)
+	st.visible = room
+	rows := min(len(st.rows), room)
+	st.top = min(max(st.top, 0), max(len(st.rows)-rows, 0))
+	if st.sel >= st.top+rows {
+		st.top = st.sel - rows + 1
+	}
+	boxH := chrome + rows*rowH
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	// The wheel scrolls the rows, over the box and over a row.
@@ -306,9 +583,9 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		if step == 0 && pe.Scroll.Y != 0 {
 			step = int(sign(pe.Scroll.Y))
 		}
-		st.top = min(max(st.top+step, 0), max(len(st.rows)-setVisible, 0))
+		st.top = min(max(st.top+step, 0), max(len(st.rows)-st.settingsRoom(), 0))
 	}
-	for _, pe := range areaS(gtx, &st.box, box, pointer.Press|pointer.Scroll, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title"))) {
+	for _, pe := range areaS(gtx, &st.keyTag, box, pointer.Press|pointer.Scroll, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title"))) {
 		if pe.Kind == pointer.Scroll {
 			wheel(pe)
 		}
@@ -325,13 +602,21 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	for _, r := range st.rows {
 		labelW = max(labelW, s.textW(gtx, s.settingsLabel(r), bodySp)+gtx.Dp(4))
 	}
-	labelW = min(labelW, innerW*2/5)
+	labelW = min(labelW, innerW*3/5)
+	rowsTop := y
 	for n := 0; n < rows; n++ {
 		i := st.top + n
 		if i >= len(st.rows) {
 			break
 		}
 		r := st.rows[i]
+		if r.kind == setHeader {
+			ty := y + s.vcenter(gtx, bodySp, rowH)
+			s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, tok().Accent, innerW)
+			fill(gtx, image.Rect(x0, y+rowH-1, box.Max.X-pad, y+rowH), tok().TextSecondary)
+			y += rowH
+			continue
+		}
 		rr := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
 		if i == st.sel {
 			kit.FillRRect(gtx.Ops, rr, gtx.Dp(4), tok().Selection)
@@ -343,8 +628,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 				wheel(pe)
 			}
 			if pe.Kind == pointer.Press {
-				s.settingsSelect(i)
-				s.settingsToggle(i)
+				s.settingsClick(i, gtx.Now)
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		}
@@ -353,41 +637,45 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), s.settingsValue(r), bodySp, tok().TextSecondary, right-(x0+labelW+gap))
 		y += rowH
 	}
+	// A scroll bar at the right edge of the rows when there are more rows
+	// than room, so the dialog does not look cut off.
+	if total := len(st.rows); total > rows && rows > 0 {
+		trackH := y - rowsTop
+		thumbH := max(trackH*rows/total, gtx.Dp(16))
+		thumbY := rowsTop + (trackH-thumbH)*st.top/max(total-rows, 1)
+		bx := box.Max.X - gtx.Dp(6)
+		kit.FillRRect(gtx.Ops, image.Rect(bx, rowsTop, bx+gtx.Dp(3), y), gtx.Dp(2), tok().Selection)
+		kit.FillRRect(gtx.Ops, image.Rect(bx, thumbY, bx+gtx.Dp(3), thumbY+thumbH), gtx.Dp(2), tok().TextSecondary)
+	}
 	y += gap
 
-	// The field of the selected program.
-	in := image.Rect(x0, y, box.Max.X-pad, y+fieldH)
-	kit.FillRRect(gtx.Ops, in, gtx.Dp(4), tok().Focus)
-	kit.FillRRect(gtx.Ops, in.Inset(1), gtx.Dp(3), tok().Base)
-	func() {
-		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
-		g := gtx
-		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
-		if st.sel < len(st.rows) {
-			st.ed.SemanticLabel = s.settingsLabel(st.rows[st.sel])
-		}
-		m := material.Editor(s.th, &st.ed, "")
-		m.TextSize, m.Color = bodySp, tok().Text
-		m.Layout(g)
-	}()
-	y += fieldH + gap
 	if st.note != "" {
 		s.drawText(gtx, image.Pt(x0, y), st.note, bodySp, tok().TextSecondary, innerW)
 	}
 	y += s.textH(gtx, bodySp) + gap
 
-	sl, cl := s.tr.T("settings_save"), s.tr.T("btn_close")
-	sw := s.textW(gtx, sl, bodySp) + 2*gtx.Dp(14)
+	cl := s.tr.T("btn_close")
 	cw := s.textW(gtx, cl, bodySp) + 2*gtx.Dp(14)
 	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
-	sr := image.Rect(cr.Min.X-gap-sw, y, cr.Min.X-gap, y+btnH)
-	if s.btn(gtx, s.btnFor(&st.save), sr, btnSpec{label: sl, textSp: bodySp, variant: kit.Primary, noTip: true}) {
-		s.settingsSave()
-	}
 	if s.btn(gtx, s.btnFor(&st.close), cr, btnSpec{label: cl, textSp: bodySp, noTip: true}) {
 		s.closeSettings()
 		return
 	}
+}
+
+// settingsClick: a click only selects a row; a second click on it within
+// 400 ms (a double click) acts on it, as Enter and Space do.
+func (s *state) settingsClick(i int, now time.Time) {
+	st := &s.setd
+	double := st.lastRow == i && !st.lastAt.IsZero() && now.Sub(st.lastAt) < 400*time.Millisecond
+	st.lastRow, st.lastAt = i, now
+	if !double {
+		s.settingsSelect(i)
+		return
+	}
+	st.lastAt = time.Time{}
+	s.settingsSelect(i)
+	s.settingsToggle(i)
 }
 
 func (s *state) isPolish() bool {

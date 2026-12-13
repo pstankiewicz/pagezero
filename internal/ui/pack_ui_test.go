@@ -124,17 +124,17 @@ func TestSettingsDialogDetectAndSave(t *testing.T) {
 	if !s.setd.open {
 		t.Fatal("not open")
 	}
-	s.settingsToggle(3) // video (after language, theme and Reduce motion)
+	s.settingsToggle(settingsRowOf(t, s, setVideo))
 	if !s.userSettings().Emulator.NTSC() {
 		t.Error("video not switched")
 	}
 	t.Cleanup(func() { theme.Use(nil) })
-	s.settingsToggle(1) // theme: from "follow the system" to the first
-	s.settingsToggle(1) // and the next one
+	s.settingsToggle(settingsRowOf(t, s, setTheme)) // from "follow the system" to the first
+	s.settingsToggle(settingsRowOf(t, s, setTheme)) // and the next one
 	if got := s.userSettings().UI.Theme; got != "pagezero-light" || tok().ID != got {
 		t.Errorf("theme %q, active %q", got, tok().ID)
 	}
-	s.settingsToggle(0) // language
+	s.settingsToggle(settingsRowOf(t, s, setLang))
 	if !s.isPolish() {
 		t.Error("language not switched")
 	}

@@ -47,7 +47,7 @@ func TestNewProjectDefaultsAndRemembers(t *testing.T) {
 	def := filepath.Join(home, "PageZero Projects")
 	s.runCommand(ide.CmdFileNewProject)
 	h.frame()
-	if s.np.parent != def || s.np.sel != 0 {
+	if s.np.parent != def || s.np.list[s.np.sel].ID != "asm-irq" {
 		t.Fatalf("parent %q sel %d", s.np.parent, s.np.sel)
 	}
 	if _, err := os.Stat(def); err == nil {
@@ -86,16 +86,33 @@ func TestTutorialStartsInDefaultFolder(t *testing.T) {
 	s.dlg.chooseFolder = func() (string, error) { asked = true; return "", nil }
 	s.chooseTutorial(in)
 	h.waitFor("tutorial", func() bool { return s.tut.run != nil })
-	want := filepath.Join(home, "PageZero Projects", "pagezero-tutorial-"+in.ID)
+	want := filepath.Join(home, "PageZero Projects", "Tutorials", in.ID)
 	if asked || s.tut.dir != want {
 		t.Fatalf("asked %v dir %q, want %q", asked, s.tut.dir, want)
 	}
-	// A second start does not touch the first.
+	// A second start asks; Cancel leaves the folder alone.
+	extra := filepath.Join(want, "mine.txt")
+	if err := os.WriteFile(extra, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	s.tut.run = nil
 	s.chooseTutorial(in)
+	if s.modal == nil || s.tut.run != nil {
+		t.Fatal("no question about the earlier run")
+	}
+	s.cancelModal()
+	if _, err := os.Stat(extra); err != nil || s.tut.run != nil {
+		t.Fatalf("cancel touched the folder or started: %v", err)
+	}
+	// Start over empties the folder and starts again in the same place.
+	s.chooseTutorial(in)
+	s.answerModal(0)
 	h.waitFor("second tutorial", func() bool { return s.tut.run != nil })
-	if s.tut.dir != want+"-2" {
+	if s.tut.dir != want {
 		t.Fatalf("second dir %q", s.tut.dir)
+	}
+	if _, err := os.Stat(extra); err == nil {
+		t.Error("start over kept the old file")
 	}
 }
 

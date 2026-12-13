@@ -17,6 +17,7 @@ import (
 // asks to confirm.
 type renameJob struct {
 	step         int
+	line         int // the line of the caret (0-based), where a local label is looked for
 	rel, lang    string
 	old, newName string
 	ch           chan renameResult
@@ -37,11 +38,11 @@ func (s *state) askRename() {
 	}
 	od := t.od
 	lang := symidx.LangOf(od.doc.Path)
+	word := symWordAt(od, t.ed.CaretOffset())
 	if !ide.RenameSupported(lang) {
-		s.status = s.tr.T("rename_err_lang")
+		s.renameUnsupported(lang, word)
 		return
 	}
-	word := symWordAt(od, t.ed.CaretOffset())
 	if word == "" {
 		s.status = s.tr.T("rename_no_name")
 		return
@@ -56,7 +57,8 @@ func (s *state) askRename() {
 		s.status = s.tr.T("palette_indexing")
 		return
 	}
-	s.startRename(&renameJob{step: 1, rel: rel, lang: lang, old: word})
+	line, _ := od.doc.Buf.LineOf(t.ed.CaretOffset())
+	s.startRename(&renameJob{step: 1, line: line, rel: rel, lang: lang, old: word})
 }
 
 // renameSources are the files of the program of rel; the text of an open
@@ -94,7 +96,7 @@ func (s *state) startRename(j *renameJob) {
 				}
 			}
 		}()
-		p, err := ide.PlanRename(x, srcs, j.rel, j.lang, j.old, j.newName)
+		p, err := ide.PlanRenameAt(x, srcs, j.rel, j.lang, j.old, j.newName, j.line)
 		j.ch <- renameResult{p, err}
 		if wake != nil {
 			wake()
@@ -131,7 +133,7 @@ func (s *state) renameFrame() {
 func (s *state) askRenameName(j *renameJob, p *ide.RenamePlan) {
 	label := s.tr.TF("rename_prompt", map[string]any{"Name": j.old, "Count": len(p.Refs), "Files": len(p.Files)})
 	s.ask(label, j.old, nil, func(text string) {
-		s.startRename(&renameJob{step: 2, rel: j.rel, lang: j.lang, old: j.old, newName: text})
+		s.startRename(&renameJob{step: 2, line: j.line, rel: j.rel, lang: j.lang, old: j.old, newName: text})
 	})
 }
 
@@ -209,30 +211,38 @@ func (s *state) applyRename(p *ide.RenamePlan) {
 		return
 	}
 	n, files, skipped := 0, 0, 0
+	u := s.beginBulk("rename", x.Root(), false)
 	for _, f := range p.Files {
 		abs := s.renameAbs(f)
 		if od := s.docByPath(abs); od != nil {
 			if c := renameBuffer(od.ed, p, f); c > 0 {
 				n, files = n+c, files+1
+				u.addDoc(od)
 			} else {
 				skipped++
 			}
 			continue
 		}
+		before, _ := search.ReadRaw(x.Root(), f)
 		c, err := p.RewriteFile(x.Root(), f)
 		if err != nil {
 			skipped++
 			continue
+		}
+		if after, e := search.ReadRaw(x.Root(), f); e == nil && before != nil {
+			u.addFile(f, before, search.Sum(after))
+		} else {
+			u.lost++
 		}
 		x.UpdateFile(f)
 		n, files = n+c, files+1
 	}
 	args := map[string]any{"Old": p.Old, "New": p.New, "Count": n, "Files": files, "Skipped": skipped}
 	if skipped > 0 {
-		s.status = s.tr.TF("rename_done_skipped", args)
+		s.bulkToast(s.tr.TF("rename_done_skipped", args))
 		return
 	}
-	s.status = s.tr.TF("rename_done", args)
+	s.bulkToast(s.tr.TF("rename_done", args))
 }
 
 // renameBuffer replaces the uses in an open buffer as one undo step. It
@@ -248,6 +258,25 @@ func renameBuffer(ed *view.Editor, p *ide.RenamePlan, file string) int {
 		rs[i] = search.Replacement{Start: sp[0], End: sp[1], Text: []byte(p.New)}
 	}
 	return ed.ReplaceSpans(rs)
+}
+
+// renameUnsupported says Rename Symbol does not work in this language (BASIC
+// has its own message) and offers Replace in Files with the word at the caret
+// already in the Find field.
+func (s *state) renameUnsupported(lang, word string) {
+	if lang == symidx.LangBasic {
+		s.status = s.tr.T("rename_err_basic")
+	} else {
+		s.status = s.tr.T("rename_err_lang")
+	}
+	n := notice{kind: toastInfo, key: "rename_lang", text: s.status}
+	if word != "" && s.exp.rootPath() != "" {
+		n.acts = []toastAct{{label: s.tr.T("rename_open_replace"), primary: true, act: func() {
+			s.openFind(true, true)
+			s.fb.find.SetText(word)
+		}}}
+	}
+	s.notify(n)
 }
 
 // renameRefusal is the message for a refused rename.

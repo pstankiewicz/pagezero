@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 
@@ -142,6 +143,10 @@ func (s *state) refilterCommands() {
 		}
 		p.items = append(p.items, it)
 	}
+	// Rows that cannot run go below those that can, each group in its order.
+	defer func() {
+		sort.SliceStable(p.items, func(i, j int) bool { return p.items[i].enabled && !p.items[j].enabled })
+	}()
 	if p.body != "" {
 		for _, r := range ide.RankFuzzy(p.body, p.match, palMax) {
 			add(r.Index)
@@ -265,6 +270,9 @@ func (s *state) cmdDisabledReason(c ide.Command) string {
 	if on {
 		return ""
 	}
+	if r := s.specificReason(c); r != "" {
+		return r
+	}
 	switch why {
 	case whyProject:
 		return s.tr.T("palette_why_project")
@@ -276,6 +284,8 @@ func (s *state) cmdDisabledReason(c ide.Command) string {
 		return s.tr.T("palette_why_gfx")
 	case whyC64:
 		return s.tr.T("palette_why_c64")
+	case whyBusy, whyVIC20, whyEmulat:
+		return s.machineWhy(why)
 	}
 	return s.tr.T("palette_why_generic")
 }
@@ -291,4 +301,13 @@ func isHexDigits(t string) bool {
 		}
 	}
 	return true
+}
+
+// disabledText is "Title: reason" for a command that cannot run now, the
+// text of the status line after a click on its greyed menu row.
+func (s *state) disabledText(c ide.Command) string {
+	if r := s.cmdDisabledReason(c); r != "" {
+		return s.cmdTitle(c) + ": " + r
+	}
+	return s.cmdTitle(c)
 }

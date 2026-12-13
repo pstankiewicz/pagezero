@@ -126,6 +126,8 @@ const (
 	whyFile    = "file"
 	whyGfx     = "gfx"
 	whyC64     = "c64"
+	// whyRecording: a game test is being recorded in its own VICE.
+	whyRecording = "recording"
 )
 
 // gate is the answer of cmdState: on, or off with a reason.
@@ -147,15 +149,27 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	if en, ok := s.petsciiCmdEnabled(c); ok {
 		return gate(en, whyGeneric)
 	}
+	if s.gt.rec != nil && startsJob(c) {
+		return false, whyRecording
+	}
 	if c64OnlyCommand(c) && !s.machineProfile().IsC64() {
 		return false, whyC64
 	}
+	if on, why, ok := s.machineCmdState(c); ok {
+		return gate(on, why)
+	}
 	switch c {
-	case ide.CmdFileNewDisk:
+	case ide.CmdMachineMenu:
 		return gate(hasProject, whyProject)
+	case ide.CmdFileNewDisk, ide.CmdGfxNew, ide.CmdGfxInsertBinary:
+		return gate(hasProject, whyProject)
+	case ide.CmdSIDAddToProject:
+		return gate(hasProject && !s.ws.Implicit, whyProject)
 	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate:
 		// The latter offers to make pagezero.toml.
 		return gate(hasProject || s.folderWithoutProject(), whyProject)
+	case ide.CmdDriveCodeToggle:
+		return gate(code && s.driveCodeFile() != "", whyFile)
 	case ide.CmdPrgExportListing:
 		v := s.currentPRG()
 		return gate(v != nil && len(v.info.Listings) > 0, whyGeneric)
@@ -164,12 +178,19 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(v != nil && v.info.HasEntry, whyGeneric)
 	case ide.CmdStop:
 		return gate(s.ctl.Status().Busy || s.ctl.SessionRunning(), whySession)
+	case ide.CmdDebugToCursor:
+		if !s.canDebugToHere() {
+			return false, whyGeneric // a session is there, or a build runs
+		}
+		return gate(code && s.relPath(s.cur) != "", whyFile)
 	case ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
 		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdDebugSwitchTarget, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
 		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdCoverageStart,
-		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame,
-		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList:
+		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame, ide.CmdCaptureFrame,
+		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList, ide.CmdUndoLastStep:
 		return gate(session, whySession)
+	case ide.CmdLivePreview, ide.CmdApplyOnSave:
+		return gate(s.cfg != nil, whyGeneric)
 	case ide.CmdRestartProgram:
 		return gate(hasProject, whyProject)
 	case ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdSnapshotSave, ide.CmdSnapshotRestore:
@@ -188,7 +209,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(code && s.gfx.imp == nil, whyFile)
 	case ide.CmdToggleDebugDock:
 		return gate(session, whySession)
-	case ide.CmdPanelRegs, ide.CmdPanelStack, ide.CmdPanelDisasm, ide.CmdPanelLocals, ide.CmdPanelVars, ide.CmdPanelWatch,
+	case ide.CmdPanelGroup1, ide.CmdPanelGroup2, ide.CmdPanelGroup3, ide.CmdPanelGroup4, ide.CmdPanelGroup5:
+		return gate(s.dbg != nil, whyGeneric)
+	case ide.CmdPanelVariables, ide.CmdPanelRegs, ide.CmdPanelStack, ide.CmdPanelDisasm, ide.CmdPanelLocals, ide.CmdPanelVars, ide.CmdPanelWatch,
 		ide.CmdPanelMemory, ide.CmdPanelScreen, ide.CmdPanelGfx, ide.CmdPanelHeat, ide.CmdPanelIO, ide.CmdPanelSID, ide.CmdPanelVIC,
 		ide.CmdPanelProfile, ide.CmdPanelTimeline, ide.CmdPanelCoverage, ide.CmdPanelHistory, ide.CmdPanelRewind,
 		ide.CmdPanelSnapshots, ide.CmdPanelPoints:
@@ -196,14 +219,14 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(on, whyGeneric)
 	case ide.CmdPreviewOptimize:
 		return gate(s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur)), whyGeneric)
-	case ide.CmdToolTable, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc, ide.CmdToolGradient:
+	case ide.CmdToolTable, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc, ide.CmdToolGradient, ide.CmdToolMux:
 		return gate(true, whyGeneric)
 	case ide.CmdToolLint:
 		return gate(code, whyFile)
 	case ide.CmdToolLintClear:
 		return gate(len(s.lint) > 0, whyGeneric)
 	case ide.CmdAsmTestRun:
-		return gate(code && !s.asmt.running, whyFile)
+		return gate((code || hasProject) && !s.asmt.running, whyFile)
 	case ide.CmdAsmTestClear:
 		return gate(len(s.asmt.probs) > 0 || s.asmt.running || len(s.gt.probs) > 0 || s.gt.running, whyGeneric)
 	case ide.CmdGameTestRecord:
@@ -213,9 +236,11 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(s.gt.rec != nil, whyGeneric)
 	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG:
 		return gate(gfxTab, whyGfx)
-	case ide.CmdGfxExportPointers:
+	case ide.CmdToolAnimTable, ide.CmdGfxExportPointers:
 		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindSprites, whyGfx)
-	case ide.CmdGfxExportC:
+	case ide.CmdGfxD018:
+		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindCharset, whyGfx)
+	case ide.CmdGfxExportC, ide.CmdGfxExportAsm:
 		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindScreen, whyGfx)
 	case ide.CmdGfxConvertFLI:
 		if !gfxTab {
@@ -243,6 +268,10 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(code, whyFile)
 	case ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles:
 		return gate(s.exp.rootPath() != "", whyProject)
+	case ide.CmdGoRefNext, ide.CmdGoRefPrev:
+		return gate(s.refs.visible && len(s.refs.rows) > 1, whyGeneric)
+	case ide.CmdEditUndoBulk:
+		return gate(s.bulkUndoAvailable(), whyGeneric)
 	case ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileClose, ide.CmdFileCloseAll:
 		return gate(s.fgroup().cur() != nil, whyFile)
 	case ide.CmdFileCloseFolder:
@@ -286,6 +315,11 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	case ide.CmdGitUnstageHunk:
 		t := s.fgroup().cur()
 		return gate(t != nil && t.od != nil && t.od.gitDiff != nil && t.od.gitDiff.staged, whyGeneric)
+	case ide.CmdGitNextConflict, ide.CmdGitPrevConflict:
+		return gate(s.conflictCount() > 0, whyGeneric)
+	case ide.CmdGitAcceptCurrent, ide.CmdGitAcceptIncoming, ide.CmdGitAcceptBoth:
+		_, ok := s.conflictAtCaret()
+		return gate(ok, whyGeneric)
 	case ide.CmdGitInit:
 		return gate(s.gp.state == gpsNotRepo || s.gp.state == gpsUnknown && s.trustTarget() != "", whyGeneric)
 	case ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:
@@ -307,7 +341,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 func c64OnlyCommand(c ide.Command) bool {
 	switch c {
 	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject,
-		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxInsertBinary, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI:
+		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxInsertBinary, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI, ide.CmdGfxD018:
 		return true
 	}
 	return false
@@ -354,19 +388,24 @@ func (s *state) initMenu() {
 	m.gen++
 	m.tops = []menuTop{
 		{s.tr.T("menu_file"), func() []menuItem {
-			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder, ide.CmdFilePrgToProject, ide.CmdFileCloseFolder),
-				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}}, sepItem,
+			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder),
+				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}},
+				cmds(ide.CmdFileCloseFolder), sepItem,
 				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
 				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem,
 				cmds(ide.CmdTrustFolder, ide.CmdUntrustFolder), sepItem,
-				cmds(ide.CmdProjectExport, ide.CmdProjectImport, ide.CmdFileImportProject, ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
+				cmds(ide.CmdProjectExport),
+				[]menuItem{{label: s.tr.T("menu_import"), sub: func() []menuItem {
+					return cmds(ide.CmdProjectImport, ide.CmdFileImportProject, ide.CmdFilePrgToProject)
+				}}},
+				cmds(ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
 				cmds(ide.CmdSettingsOpen), sepItem, cmds(ide.CmdFileExit))
 		}},
 		{s.tr.T("menu_edit"), func() []menuItem {
 			return join(cmds(ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste), sepItem,
 				cmds(ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev, ide.CmdEditFindInSelection,
 					ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindPreserveCase), sepItem,
-				cmds(ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles), sepItem,
+				cmds(ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles, ide.CmdEditUndoBulk), sepItem,
 				cmds(ide.CmdEditRename, ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditAutoNumber, ide.CmdEditVim), sepItem,
 				cmds(ide.CmdEditContextMenu, ide.CmdQuickFix))
 		}},
@@ -376,11 +415,17 @@ func (s *state) initMenu() {
 					ide.CmdEditAddCaretBelow, ide.CmdEditCollapseCarets))
 		}},
 		{s.tr.T("menu_view"), func() []menuItem {
-			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
+			// Panels, editor toggles and the split are submenus, so the menu
+			// fits a window 800 px high without scrolling.
+			subm := func(label string, cs ...ide.Command) []menuItem {
+				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
+			}
+			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar), sepItem,
+				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp),
+				subm(s.tr.T("menu_view_split"), ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup),
+				subm(s.tr.T("menu_view_editor"), ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage),
 				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
-				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
-				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage), sepItem,
-				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems}}, sepItem,
+				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems}}, cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject)
 				}}}, sepItem,
@@ -389,29 +434,41 @@ func (s *state) initMenu() {
 				}}}, sepItem, cmds(ide.CmdViewMenu))
 		}},
 		{s.tr.T("menu_go"), func() []menuItem {
-			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoSymbol, ide.CmdGoLine, ide.CmdGoAddress, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev), sepItem,
+			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoSymbol, ide.CmdGoLine, ide.CmdGoAddress, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdGoRefNext, ide.CmdGoRefPrev), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev), sepItem,
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
-			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate), sepItem,
+			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound),
+				[]menuItem{{label: s.tr.T("menu_build_ultimate"), sub: func() []menuItem {
+					return cmds(ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate)
+				}}}, sepItem,
 				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear, ide.CmdGameTestRecord, ide.CmdGameTestStop, ide.CmdGameTestAddAssert), sepItem,
+				cmds(ide.CmdMachineMenu), []menuItem{{label: s.tr.T("tb_machine_menu"), sub: s.machineSubmenu}}, sepItem,
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {
 			sub := func(label string, cs ...ide.Command) []menuItem {
 				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
 			}
-			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause), sepItem,
-				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdToggleBreakpoint), sepItem,
-				sub(s.tr.T("menu_debug_more_step"), ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget),
-				sub(s.tr.T("menu_debug_reverse"), ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList),
+			// "Start Debugging / Continue" is Continue too; a row of its own
+			// only where Continue has a key of its own (a second row with the
+			// same words and no key says nothing).
+			head := []ide.Command{ide.CmdDebug}
+			if s.shortcut(ide.CmdContinue) != "" {
+				head = append(head, ide.CmdContinue)
+			}
+			return join(cmds(head...), cmds(ide.CmdPause, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges), sepItem,
+				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdDebugToCursor, ide.CmdToggleBreakpoint), sepItem,
+				sub(s.tr.T("menu_debug_more_step"), ide.CmdStepFrame, ide.CmdRunToRaster),
+				sub(s.tr.T("menu_debug_drive"), ide.CmdDriveCodeToggle, ide.CmdDebugSwitchTarget),
+				sub(s.tr.T("menu_debug_reverse"), ide.CmdUndoLastStep, ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList),
 				sub(s.tr.T("menu_debug_stop_on"), ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI),
 				sub(s.tr.T("menu_debug_snapshots"), ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList),
 				sub(s.tr.T("menu_debug_stopwatch"), ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel),
 				sub(s.tr.T("menu_debug_profiler"), ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV),
-				sub(s.tr.T("menu_debug_timeline"), ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear),
-				sub(s.tr.T("menu_debug_vic"), ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear),
+				sub(s.tr.T("menu_debug_frame"), ide.CmdCaptureFrame, ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear, ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear),
 				sub(s.tr.T("menu_debug_coverage"), ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear), sepItem,
+				sub(s.tr.T("menu_debug_options"), ide.CmdLivePreview, ide.CmdApplyOnSave), sepItem,
 				[]menuItem{{label: s.tr.T("menu_debug_panels"), sub: s.panelMenuItems}})
 		}},
 		{s.tr.T("menu_git"), func() []menuItem {
@@ -423,6 +480,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdGitStash, ide.CmdGitStashes), sepItem,
 				cmds(ide.CmdGitSubmodules, ide.CmdGitSubmodulesUpdate), sepItem,
 				cmds(ide.CmdGitStageHunk, ide.CmdGitUnstageHunk, ide.CmdGitDiscardHunk), sepItem,
+				cmds(ide.CmdGitNextConflict, ide.CmdGitPrevConflict, ide.CmdGitAcceptCurrent, ide.CmdGitAcceptIncoming, ide.CmdGitAcceptBoth), sepItem,
 				cmds(ide.CmdGitContinue, ide.CmdGitAbort), sepItem,
 				cmds(ide.CmdGitCompare), sepItem,
 				cmds(ide.CmdGitInit, ide.CmdGitClone))
@@ -433,7 +491,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
 				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,
 				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
-				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary))
+				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdToolAnimTable, ide.CmdToolMux, ide.CmdGfxD018, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportAsm, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary))
 		}},
 		{s.tr.T("menu_music"), func() []menuItem {
 			return join(cmds(ide.CmdMusicToggle, ide.CmdSFXToggle), sepItem,
@@ -441,7 +499,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdMusicTracker, ide.CmdMusicExport, ide.CmdMusicSIDChips), sepItem, cmds(ide.CmdSFXExport))
 		}},
 		{s.tr.T("menu_help"), func() []menuItem {
-			return cmds(ide.CmdHelpSymbol, ide.CmdHelpInsertExample, ide.CmdHelpTutorials, ide.CmdHelpExamples, ide.CmdHelpEncyclopedia, ide.CmdHelpGuidance, ide.CmdHelpResetHints, ide.CmdHelpKeymap, ide.CmdHelpAbout)
+			return cmds(ide.CmdHelpSymbol, ide.CmdHelpInsertExample, ide.CmdHelpTutorials, ide.CmdHelpExamples, ide.CmdHelpEncyclopedia, ide.CmdHelpGuidance, ide.CmdHelpResetHints, ide.CmdHelpNextStep, ide.CmdHelpKeymap, ide.CmdHelpAbout)
 		}},
 	}
 	m.titles = make([]string, len(m.tops))
@@ -467,9 +525,12 @@ func (s *state) recentItems() []menuItem {
 		out = append(out, menuItem{label: pathLabel(p), act: func() { s.openPath(p) }})
 	}
 	if len(out) == 0 {
-		return []menuItem{{label: s.tr.T("menu_no_recent"), disabled: true}}
+		return append([]menuItem{{label: s.tr.T("menu_no_recent"), disabled: true}, {sep: true}}, cmds(ide.CmdFileOpenRecent)...)
 	}
-	out = append(out, menuItem{sep: true}, menuItem{label: s.tr.T("menu_clear_recent"), act: func() {
+	// The last rows: the searchable list in the palette, and clearing.
+	out = append(out, menuItem{sep: true})
+	out = append(out, cmds(ide.CmdFileOpenRecent)...)
+	out = append(out, menuItem{label: s.tr.T("menu_clear_recent"), act: func() {
 		s.sess.RecentFiles, s.sess.RecentFolders = nil, nil
 		s.touch()
 	}})
@@ -543,6 +604,14 @@ func (s *state) enabledItem(it menuItem) bool {
 		return false
 	case it.cmd != "":
 		return s.cmdEnabled(it.cmd)
+	case it.sub != nil && !it.disabled:
+		// A submenu with nothing to pick is greyed.
+		for _, c := range it.sub() {
+			if s.enabledItem(c) {
+				return true
+			}
+		}
+		return false
 	}
 	return !it.disabled
 }
@@ -559,6 +628,16 @@ func firstEnabled(s *state, items []menuItem, i, d int) int {
 }
 
 func (s *state) itemTitle(it menuItem) string {
+	// The Panels submenu says what the panel is called in the dock: the
+	// "Debug Panel:" of the palette title is the submenu's own name here.
+	if t, ok := panelOfCommand(it.cmd); ok && it.cmd != "" {
+		return s.panelName(t)
+	}
+	for i, c := range ide.GroupCommands {
+		if it.cmd == c {
+			return s.tr.TF("menu_panel_group", map[string]any{"Name": s.groupName(dockGroup(i))})
+		}
+	}
 	if it.cmd != "" {
 		return s.cmdTitle(it.cmd)
 	}
@@ -802,6 +881,9 @@ func (s *state) itemChecked(it menuItem) bool {
 	if it.checked {
 		return true
 	}
+	if _, _, ok := machineCmdOf(it.cmd); ok {
+		return s.machineCmdChecked(it.cmd)
+	}
 	switch it.cmd {
 	case ide.CmdStopOnBRK:
 		return s.dbgStatus.Stops.BRK
@@ -859,6 +941,10 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.guideInit().Enabled
 	case ide.CmdToggleSID:
 		return s.sid.visible
+	case ide.CmdLivePreview:
+		return s.userSettings().Debug.LivePreview
+	case ide.CmdApplyOnSave:
+		return s.autoApplyOn()
 	}
 	return false
 }
@@ -968,7 +1054,7 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	}
 	if !m.more.Empty() {
 		lit := m.open >= 0 && m.rects[m.open].Empty() || m.hot >= 0 && m.rects[m.hot].Empty()
-		if s.btn(gtx, &m.moreBtn, m.more.Inset(gtx.Dp(1)), btnSpec{icon: icons.Ellipsis, variant: kit.Ghost, size: kit.Small, on: lit, tip: s.tr.T("menu_more")}) {
+		if s.btn(gtx, &m.moreBtn, m.more.Inset(gtx.Dp(1)), btnSpec{icon: icons.Ellipsis, variant: kit.Secondary, size: kit.Small, on: lit, tip: s.tr.T("menu_more")}) {
 			if m.pop != nil && !m.ctx && m.open >= 0 && m.rects[m.open].Empty() {
 				s.closeMenus()
 			} else {
@@ -1184,6 +1270,9 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		if s.menu.pop != root {
 			return false
 		}
+	} else if pressed >= 0 && p.items[pressed].cmd != "" {
+		// A greyed command says why in the status line; the menu stays.
+		s.status = s.disabledText(p.items[pressed].cmd)
 	}
 
 	// Drawing.
@@ -1257,4 +1346,14 @@ func menuCheckBox(gtx layout.Context, r image.Rectangle) image.Rectangle {
 	x := r.Min.X + (col-ic)/2
 	y := r.Min.Y + (r.Dy()-ic)/2
 	return image.Rect(x, y, x+ic, y+ic)
+}
+
+// startsJob says a command starts a build, a run or a debug session.
+func startsJob(c ide.Command) bool {
+	switch c {
+	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate, ide.CmdDebug,
+		ide.CmdDebugToCursor, ide.CmdRestartProgram:
+		return true
+	}
+	return false
 }

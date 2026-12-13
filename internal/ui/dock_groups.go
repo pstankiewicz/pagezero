@@ -53,7 +53,7 @@ type groupDef struct {
 }
 
 var dockGroups = [numGroups]groupDef{
-	grpCPU:       {icons.Cpu, []dockTab{tabRegs, tabStack, tabDisasm, tabLocals, tabVars, tabWatch, tabPoints}},
+	grpCPU:       {icons.Cpu, []dockTab{tabRegs, tabStack, tabDisasm, tabVariables, tabLocals, tabVars, tabWatch, tabPoints}},
 	grpMemory:    {icons.MemoryStick, []dockTab{tabMemory, tabScreen, tabGfx, tabHeat}},
 	grpChips:     {icons.CircuitBoard, []dockTab{tabIO, tabSID, tabVIC}},
 	grpProfiling: {icons.Gauge, []dockTab{tabProfile, tabTimeline, tabCoverage}},
@@ -72,6 +72,7 @@ var panelDefs = [numTabs]panelDef{
 	tabRegs:      {"regs", ide.CmdPanelRegs, icons.Cpu},
 	tabStack:     {"stack", ide.CmdPanelStack, icons.Layers},
 	tabDisasm:    {"disasm", ide.CmdPanelDisasm, icons.List},
+	tabVariables: {"variables", ide.CmdPanelVariables, icons.List},
 	tabLocals:    {"locals", ide.CmdPanelLocals, icons.List},
 	tabVars:      {"vars", ide.CmdPanelVars, icons.List},
 	tabWatch:     {"watch", ide.CmdPanelWatch, icons.Eye},
@@ -131,6 +132,8 @@ func (s *state) panelName(t dockTab) string {
 		return s.tr.T("dbg_tab_stack")
 	case tabDisasm:
 		return s.tr.T("dbg_tab_disasm")
+	case tabVariables:
+		return s.tr.T("dbg_tab_variables")
 	case tabLocals:
 		return s.tr.T("dbg_tab_locals")
 	case tabVars:
@@ -251,16 +254,33 @@ func (s *state) showPanel(t dockTab) {
 }
 
 func (s *state) registerPanelCommands() {
+	for i, c := range ide.GroupCommands {
+		g := dockGroup(i)
+		s.disp.On(c, func() { s.showGroup(g) })
+	}
 	for _, c := range ide.PanelCommands {
 		t, _ := panelOfCommand(c)
 		s.disp.On(c, func() { s.showPanel(t) })
 	}
 }
 
-// panelMenuItems is Debug > Panels: the panel commands, a separator between
-// the groups.
+// showGroup is a group command: it shows the dock and the group's panel.
+func (s *state) showGroup(g dockGroup) {
+	if s.dbg == nil || !s.groupOn(g) {
+		return
+	}
+	s.dbg.hidden = false
+	s.selectGroup(g)
+}
+
+// panelMenuItems is Debug > Panels: the group commands, then the panel
+// commands with a separator between the groups.
 func (s *state) panelMenuItems() []menuItem {
 	var out []menuItem
+	for _, c := range ide.GroupCommands {
+		out = append(out, menuItem{cmd: c})
+	}
+	out = append(out, sepItem...)
 	for g, def := range dockGroups {
 		if g > 0 {
 			out = append(out, sepItem...)
@@ -935,7 +955,7 @@ func (s *state) panelActs(t dockTab, dst []dockAct) []dockAct {
 		dst = append(dst,
 			dockAct{id: actMemGoto, icon: icons.Search, enabled: live},
 			dockAct{id: actMemBytes, icon: icons.Keyboard, enabled: stopped && d.snap.DriveUnit == 0})
-	case tabWatch:
+	case tabWatch, tabVariables:
 		dst = append(dst, dockAct{id: actWatchAdd, icon: icons.Plus, enabled: live})
 	case tabPoints:
 		dst = append(dst, dockAct{id: actPointAdd, icon: icons.Plus, enabled: stopped})
@@ -971,7 +991,7 @@ func (s *state) runDockAct(id actID) {
 	case actPointAdd:
 		s.askWatch()
 	case actSnapSave:
-		s.saveSnapshot("")
+		s.askSnapshotSave()
 	case actHeatFade:
 		d.hg.heatFade = !d.hg.heatFade
 		s.refreshDebug()

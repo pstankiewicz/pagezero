@@ -66,7 +66,7 @@ func TestToolbarStatesBySession(t *testing.T) {
 	r.hold = make(chan struct{})
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("building", func() bool { return s.ctl.Status().Kind == ide.KindBuilding })
-	if got := strings.Join(tbIDs(s), ","); got != "run,debug,build,stop" {
+	if got := strings.Join(tbIDs(s), ","); got != "run,debug,build,stop,restart" {
 		t.Fatalf("building: %s", got)
 	}
 	for _, id := range []string{"run", "debug", "build"} {
@@ -90,12 +90,12 @@ func TestToolbarStatesBySession(t *testing.T) {
 	for _, id := range ids {
 		seen[id]++
 	}
-	for _, id := range []string{"run", "debug", "build"} {
+	for _, id := range []string{"run", "debug"} {
 		if seen[id] > 0 {
 			t.Errorf("%s in a debug session: %v", id, ids)
 		}
 	}
-	for _, id := range []string{"continue", "stop", "stepInto", "stepOver", "stepOut", "runToCursor"} {
+	for _, id := range []string{"continue", "stop", "restart", "stepInto", "stepOver", "stepOut", "runToCursor", "build"} {
 		if seen[id] != 1 {
 			t.Errorf("%s shown %d times: %v", id, seen[id], ids)
 		}
@@ -542,5 +542,112 @@ func TestSelectorChangesMachine(t *testing.T) {
 	s.setMachine("plus4", "")
 	if read() != bad || !strings.Contains(s.status, "by hand") {
 		t.Fatalf("refusal: %q", s.status)
+	}
+}
+
+// While a program runs, the plain toolbar has Stop, Restart and Apply
+// Changes; the Run button names the Ultimate when it is on.
+func TestToolbarRestartApplyAndUltimateLabel(t *testing.T) {
+	r := newUXBarRig(t, "en")
+	s := r.s
+	s.tbar.ultimate = true
+	if it, _ := tbItem(s, "run"); it.cmd != ide.CmdRunUltimate || it.label != s.tr.T("tb_run_ultimate") {
+		t.Errorf("Run with the Ultimate on: %+v", it)
+	}
+	s.tbar.ultimate = false
+	if it, _ := tbItem(s, "run"); it.label != s.tr.T("tb_run") {
+		t.Errorf("Run label %q", it.label)
+	}
+}
+
+// The Debug menu starts with Stop, Restart Program and Apply Changes, and
+// a submenu with nothing enabled in it is greyed.
+func TestDebugMenuTopGroupAndGreyedSubmenus(t *testing.T) {
+	r := newUXBarRig(t, "en")
+	s := r.s
+	var items []menuItem
+	for _, top := range s.menu.tops {
+		if top.title == s.tr.T("menu_debug") {
+			items = top.items()
+		}
+	}
+	have := map[ide.Command]bool{}
+	for _, it := range items[:8] {
+		have[it.cmd] = true
+	}
+	for _, c := range []ide.Command{ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges} {
+		if !have[c] {
+			t.Errorf("%s is not in the top group of the Debug menu", c)
+		}
+	}
+	for _, it := range items {
+		if it.sub != nil && it.label == s.tr.T("menu_debug_reverse") && s.enabledItem(it) {
+			t.Error("Reverse is enabled without a session")
+		}
+	}
+}
+
+// While a game test is recorded the toolbar shows Stop Recording and Add
+// assertion, even when the toolbar is hidden; the buttons run the commands.
+func TestToolbarStopRecordingButton(t *testing.T) {
+	r := newUXBarRig(t, "en")
+	s := r.s
+	if _, ok := tbItem(s, "stopRecording"); ok {
+		t.Fatal("Stop Recording without a recording")
+	}
+	s.tbar.visible = false
+	s.gt.rec = &gameRec{stop: make(chan struct{}), capture: make(chan struct{}, 1)}
+	if !s.toolbarShown() {
+		t.Fatal("toolbar hidden while recording")
+	}
+	it, ok := tbItem(s, "stopRecording")
+	if !ok || !it.enabled || it.cmd != ide.CmdGameTestStop || it.label != "Stop Recording" {
+		t.Fatalf("Stop Recording: %+v", it)
+	}
+	add, ok := tbItem(s, "addAssertion")
+	if !ok || add.cmd != ide.CmdGameTestAddAssert {
+		t.Fatalf("Add assertion: %+v", add)
+	}
+	add.act()
+	select {
+	case <-s.gt.rec.capture:
+	default:
+		t.Error("Add assertion did not ask for a capture")
+	}
+	it.act()
+	select {
+	case <-s.gt.rec.stop:
+	default:
+		t.Error("Stop Recording did not end the recording")
+	}
+	s.gt.rec = nil
+	if _, ok := tbItem(s, "stopRecording"); ok {
+		t.Error("button stays after the recording")
+	}
+}
+
+// While a game test records, Run, Debug and Build are off with a reason, and
+// a start by any other way is refused.
+func TestRecordingBlocksRunDebugBuild(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	s.gt.rec = &gameRec{stop: make(chan struct{}), capture: make(chan struct{}, 1)}
+	defer func() { s.gt.rec = nil }()
+	for _, c := range []ide.Command{ide.CmdRun, ide.CmdDebug, ide.CmdBuild, ide.CmdRestartProgram} {
+		if on, why := s.cmdState(c); on || why != whyRecording {
+			t.Errorf("%s: on %v why %q", c, on, why)
+		}
+		if s.cmdDisabledReason(c) != s.tr.T("why_recording") {
+			t.Errorf("%s: reason %q", c, s.cmdDisabledReason(c))
+		}
+	}
+	for _, it := range s.toolbarItems() {
+		if (it.id == "run" || it.id == "debug" || it.id == "build") && (it.enabled || it.why == "") {
+			t.Errorf("button %s enabled %v why %q", it.id, it.enabled, it.why)
+		}
+	}
+	s.startJob(jobRun)
+	if s.status != s.tr.T("why_recording") {
+		t.Errorf("status %q", s.status)
 	}
 }

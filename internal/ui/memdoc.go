@@ -326,9 +326,57 @@ func (s *state) showMemRef(od *openDoc, r addrref.Ref) {
 // helpSymbol is F1: the memory cell at the caret in the help panel; failing
 // that, the help of the language for the word there.
 func (s *state) helpSymbol() {
+	h := &s.help
+	if h.visible && h.follow {
+		// F1 again closes the panel that follows the caret.
+		h.visible, h.follow = false, false
+		s.focus = true
+		return
+	}
+	if !s.helpAtCaret(false) {
+		return
+	}
+	h.follow = true
+	s.helpMark()
+}
+
+// helpMark remembers where the caret was when the panel last showed its help.
+func (s *state) helpMark() {
+	h := &s.help
+	if t := s.fgroup().cur(); t != nil && t.od != nil {
+		h.fOd, h.fOff, h.fVer = t.od, t.ed.CaretOffset(), t.od.doc.Buf.Version()
+	}
+}
+
+// helpFollowFrame keeps the open help panel on the word at the caret: when
+// the caret or the text moved, it looks the new word up. A word with no
+// help leaves the page as it is. It does nothing while the panel is hidden
+// and costs two comparisons per frame otherwise.
+func (s *state) helpFollowFrame() {
+	h := &s.help
+	if !h.visible || !h.follow {
+		return
+	}
 	t := s.fgroup().cur()
 	if t == nil || t.od == nil {
 		return
+	}
+	if t.od == h.fOd && t.ed.CaretOffset() == h.fOff && t.od.doc.Buf.Version() == h.fVer {
+		return
+	}
+	s.helpMark()
+	if s.helpAtCaret(true) {
+		h.follow = true // showHelp cleared it
+	}
+}
+
+// helpAtCaret shows the help for what the caret is on in the help panel. It
+// reports whether there was something to show; when not, it says so in the
+// status bar unless quiet.
+func (s *state) helpAtCaret(quiet bool) bool {
+	t := s.fgroup().cur()
+	if t == nil || t.od == nil {
+		return false
 	}
 	od, ed := t.od, t.ed
 	off := ed.CaretOffset()
@@ -336,7 +384,7 @@ func (s *state) helpSymbol() {
 	for _, r := range refs {
 		if r.Known {
 			s.showMemRef(od, r)
-			return
+			return true
 		}
 	}
 	if d, ok := s.helpRefAt(od, off); ok {
@@ -346,19 +394,22 @@ func (s *state) helpSymbol() {
 				s.encRelated(encyclopedia.RelatedToMnemonic(m), m)
 			}
 		}
-		return
+		return true
 	}
 	if p := s.langProvider(od); p != nil {
 		if h, ok := p.Hover(od.doc.Buf, off); ok && h.Markdown != "" {
 			s.showHelp(string(od.doc.Buf.Slice(h.Start, h.End, nil)), h.Markdown)
-			return
+			return true
 		}
 	}
 	if len(refs) > 0 {
 		s.showMemRef(od, refs[0])
-		return
+		return true
 	}
-	s.status = s.tr.T("help_none")
+	if !quiet {
+		s.status = s.tr.T("help_none")
+	}
+	return false
 }
 
 // ---- the context menu of the editor ----

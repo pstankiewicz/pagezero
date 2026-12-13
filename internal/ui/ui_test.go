@@ -344,14 +344,14 @@ func TestRunAndStop(t *testing.T) {
 	}
 }
 
-func TestRunWithoutViceNamesKeyAndFile(t *testing.T) {
+func TestRunWithoutViceSendsToToolsWindow(t *testing.T) {
 	root := writeProject(t, map[string]string{"hello.bas": "10 print 1\n"})
 	deps, launches := fakeDeps(t, false)
 	h := newHarness(t, filepath.Join(root, "hello.bas"), deps)
 	h.waitFor("project", func() bool { return h.s.wsLoaded })
 	h.press(runKey())
 	h.waitFor("message", func() bool { return strings.Contains(h.s.status, "VICE") })
-	want := "The VICE emulator is not set. Set vice.c64 in " + filepath.Join("cfg", "settings.toml")
+	want := "The VICE emulator is not set up. Install or locate it in the Tools window (Tools > Tools and Emulators)."
 	if h.s.status != want || *launches != 0 {
 		t.Fatalf("status %q (launches %d), want %q", h.s.status, *launches, want)
 	}
@@ -364,7 +364,7 @@ func TestPolishMessages(t *testing.T) {
 	}
 	s := &state{tr: tr}
 	st := ide.Status{Kind: ide.KindNoVice, SettingsKey: "vice.c64", SettingsPath: "/x/settings.toml"}
-	if got := s.describe(st); !strings.Contains(got, "Ustaw vice.c64 w pliku /x/settings.toml") {
+	if got := s.describe(st); !strings.Contains(got, "Zainstaluj go lub wskaż w oknie Narzędzia (Narzędzia > Narzędzia i emulatory)") || strings.HasPrefix(got, "Ustaw") {
 		t.Fatalf("got %q", got)
 	}
 }

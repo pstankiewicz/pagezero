@@ -11,7 +11,7 @@ counting) and the Heat map's Reset counts are the same action and clear both.
 Stop shows the result and switches `prof` off; the Heat map's exact layer then
 starts it again the next time it is shown.
 
-- Debug menu and palette: Start Profiler, Stop Profiler and Show Result, Show
+- Debug menu and palette: Profile (Resets the Counts), Stop Profiling and Show Result, Show
   Profile So Far, Clear Profile, Copy Profile as CSV, Capture Raster Timeline,
   Cancel Raster Timeline. No default keys.
 - The code is `internal/profiler` (parsers, attribution, timeline),

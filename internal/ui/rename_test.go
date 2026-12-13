@@ -136,3 +136,70 @@ func TestRenameRowsCapped(t *testing.T) {
 		t.Error("wordIndex")
 	}
 }
+
+func TestRenameUndoRestoresClosedFiles(t *testing.T) {
+	h := renameUI(t)
+	root := h.s.ws.Project.Root
+	h.at("util")
+	h.rename("helper")
+	h.s.modal.btns[0].act()
+	h.frame()
+	if !h.s.bulkUndoAvailable() {
+		t.Fatal("no undo after the rename")
+	}
+	h.s.runCommand(ide.CmdEditUndoBulk)
+	b, _ := os.ReadFile(filepath.Join(root, "lib/util.asm"))
+	if string(b) != "util\tjsr shared\r\n\trts\r\nshared\trts\r\n" {
+		t.Errorf("closed file after undo: %q", b)
+	}
+	if !strings.Contains(string(h.s.doc.Buf.Bytes()), "jsr util ; util here") {
+		t.Errorf("buffer after undo: %q", h.s.doc.Buf.Bytes())
+	}
+}
+
+func TestRenameLocalLabel(t *testing.T) {
+	h := memProject(t, "en", map[string]string{
+		"main.asm": "a\tldx #1\n.loop\tdex\n\tbne .loop\n\trts\nb\tldx #2\n.loop\tdex\n\tbne .loop\n\trts\n",
+	}, "main.asm")
+	h.waitSymbols()
+	h.at("bne .loop") // the first routine
+	h.s.ed.SetCaret(h.s.ed.CaretOffset() + 5)
+	h.frame()
+	h.rename("again")
+	if h.s.modal == nil {
+		t.Fatalf("no confirmation, status %q", h.s.status)
+	}
+	h.s.modal.btns[0].act()
+	got := string(h.s.doc.Buf.Bytes())
+	if !strings.Contains(got, ".again\tdex\n\tbne .again\n\trts\nb") || strings.Count(got, ".loop") != 2 {
+		t.Errorf("text %q", got)
+	}
+}
+
+func TestRenameKeyWithoutFnOnAMac(t *testing.T) {
+	for _, preset := range []string{ide.PresetVSCode, ide.PresetJetBrains} {
+		km, _ := ide.PresetFor(preset, true)
+		keys := km.Keys(ide.CmdEditRename)
+		if len(keys) < 2 || keys[0].Modifiers&key.ModCommand == 0 {
+			t.Errorf("%s: Rename Symbol on a Mac must lead with a Cmd key: %+v", preset, keys)
+		}
+	}
+}
+
+func TestRenameInBasicOffersReplaceInFiles(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.bas": "10 let count=1\n20 print count\n"}, "main.bas")
+	h.frame()
+	h.s.fgroup().cur().ed.SetCaret(8)
+	h.s.askRename()
+	if !strings.Contains(h.s.status, "BASIC") {
+		t.Fatalf("status %q", h.s.status)
+	}
+	tt := h.s.toastByKey("rename_lang")
+	if tt == nil || len(tt.acts) != 1 {
+		t.Fatal("no Replace in Files action")
+	}
+	tt.acts[0].act()
+	if !h.s.fb.open || !h.s.fb.files || h.s.fb.find.Text() != "count" {
+		t.Errorf("find open %v files %v text %q", h.s.fb.open, h.s.fb.files, h.s.fb.find.Text())
+	}
+}

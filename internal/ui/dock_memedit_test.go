@@ -167,3 +167,24 @@ func TestMemEditByteActionKeepsThePrompt(t *testing.T) {
 	r.s.dbg.prompt.commit("ea 60")
 	waitFake(t, "write", func() bool { return r.fake.Count("WriteMemory cpu 0802 ea 60") == 1 })
 }
+
+// Losing the keyboard focus (a click in the editor or elsewhere) ends the
+// editing: no stale cursor, no keys going to the old byte.
+func TestMemEditLeavesOnBlur(t *testing.T) {
+	r := memRig(t)
+	r.s.memClick(0x0802, false)
+	r.frame()
+	r.frame()
+	r.typeText("e")
+	if !r.s.dbg.me.on || !r.s.dbg.me.had {
+		t.Fatalf("not editing with the focus: %+v", r.s.dbg.me)
+	}
+	r.click(r.s.mainOrg.X+40, r.s.mainOrg.Y+60) // in the editor
+	r.frame()
+	if r.s.dbg.me.on || r.s.dbg.me.half {
+		t.Fatalf("still editing after the focus left: %+v", r.s.dbg.me)
+	}
+	if r.fake.Count("WriteMemory") != 0 {
+		t.Fatal("a half typed byte was written on blur")
+	}
+}

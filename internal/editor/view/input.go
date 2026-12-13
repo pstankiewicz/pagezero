@@ -46,6 +46,9 @@ type (
 		Line int
 		At   image.Point
 	}
+	// LensClick reports a click on an action chip (see Editor.Lens) of a line
+	// (0-based); Index is the position of the label in the list.
+	LensClick struct{ Line, Index int }
 	// EscapeEvent reports Esc when the editor had nothing to cancel (a single
 	// caret), so the owner can close a panel or search with it.
 	EscapeEvent struct{}
@@ -375,6 +378,10 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 					e.ToggleFold(line)
 				}
 			}
+			return
+		}
+		if line, idx, ok := e.lensAt(pt); ok {
+			e.events = append(e.events, LensClick{Line: line, Index: idx})
 			return
 		}
 		e.pressText(ev.Modifiers, pt)
@@ -797,6 +804,9 @@ func (e *Editor) edit(start, end int, text []byte, kind buffer.Kind) {
 	e.primary = 0
 	e.ensureVisible()
 }
+
+// UndoStep reverts the last undo step, as the Undo command does.
+func (e *Editor) UndoStep() { e.undo() }
 
 func (e *Editor) undo() {
 	e.own++

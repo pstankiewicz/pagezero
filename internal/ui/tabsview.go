@@ -178,13 +178,19 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 			case view.ContextMenuEvent:
 				s.openEditorMenu(g, od, t.ed, ev)
 			case view.GutterClick:
-				s.toggleBreakpoint(od, ev.Line+1)
+				if m := s.testMarkAt(od, ev.Line); m != view.MarkNone && s.markFor(od, ev.Line) == m {
+					s.runTestAt(od, ev.Line)
+				} else {
+					s.toggleBreakpoint(od, ev.Line+1)
+				}
 			case view.GutterContext:
 				if items := s.gutterMenu(od, ev.Line); len(items) > 0 {
 					s.openContext(items, g.orgPx.Add(image.Pt(0, g.bodyDy)).Add(ev.At))
 				}
 			case view.BulbClick:
 				s.openQuickFix(g, od, t.ed, ev.Line, -1, ev.At)
+			case view.LensClick:
+				s.conflictLens(od, t.ed, ev.Line, ev.Index)
 			case view.EscapeEvent:
 				// Esc with a single caret closes what is open on top of the
 				// editor: the palette, then a menu.

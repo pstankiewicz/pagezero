@@ -1,0 +1,7 @@
+; Sprite pointers of 3 sprite(s) at $07F8
+        lda #$80
+        sta $07F8
+        lda #$81
+        sta $07F9
+        lda #$82
+        sta $07FA

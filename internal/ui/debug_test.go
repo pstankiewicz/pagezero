@@ -37,6 +37,7 @@ func newDebugRig(t *testing.T) *debugRig {
 	deps.Attach = func(context.Context, ide.Session, debugger.Options) (ide.DebugSession, error) { return fake, nil }
 	h := newHarness(t, filepath.Join(root, "a.bas"), deps)
 	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.ws.Project != nil })
+	h.s.plainBasicDock = true
 	return &debugRig{harness: h, fake: fake}
 }
 
@@ -283,9 +284,7 @@ func TestMemoryEditSendsWriteMemory(t *testing.T) {
 	waitFake(t, "WriteMemory", func() bool { return r.fake.Count("WriteMemory cpu 0802 ea 60") == 1 })
 
 	// The address prompt takes $hex, and moves the view.
-	r.s.askMemAddr()
-	r.s.dbg.prompt.commit("$c000")
-	if r.s.dbg.memAddr != 0xC000 {
+	if !r.s.gotoMemAddr("$c000") || r.s.dbg.memAddr != 0xC000 {
 		t.Fatalf("address %04x", r.s.dbg.memAddr)
 	}
 	r.waitFor("read at the new address", func() bool { return r.fake.Count("ReadMemory cpu c000") > 0 })
@@ -321,4 +320,123 @@ func TestBreakpointRowEditsReachTheSession(t *testing.T) {
 	r.s.askWatch()
 	r.s.dbg.prompt.commit("w $d020")
 	waitFake(t, "watchpoint", func() bool { return r.fake.Count("AddWatchpoint d020+1") == 1 })
+}
+
+func TestDebugToHereFromColdStart(t *testing.T) {
+	r := newDebugRig(t)
+	items := labelsOf(r.s.gutterMenu(r.s.cur, 1))
+	dt := items[r.s.tr.T("dbg_ctx_debug_to")]
+	if dt.disabled || dt.act == nil {
+		t.Fatal("Debug to Here is off without a session")
+	}
+	if ok, _ := r.s.cmdState(ide.CmdDebugToCursor); !ok {
+		t.Fatal("the palette command is off without a session")
+	}
+	dt.act()
+	if !sameInts(r.bpLines(), []int{2}) {
+		t.Fatalf("breakpoints %v, want the one-shot on line 2", r.bpLines())
+	}
+	r.waitFor("debug session", func() bool { return r.s.dbg != nil && !r.s.ctl.Status().Busy })
+	r.stopAt(2)
+	r.waitFor("one-shot removed", func() bool { r.frame(); return len(r.bpLines()) == 0 && r.s.oneShot == nil })
+	// With a session the item is off.
+	if !labelsOf(r.s.gutterMenu(r.s.cur, 1))[r.s.tr.T("dbg_ctx_debug_to")].disabled {
+		t.Fatal("Debug to Here is on during a session")
+	}
+	if ok, _ := r.s.cmdState(ide.CmdDebugToCursor); ok {
+		t.Fatal("the palette command is on during a session")
+	}
+}
+
+func TestDebugToHereKeepsABreakpointTheUserSet(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.ctl.ToggleBreakpoint("a.bas", 2)
+	r.s.debugToHere(r.s.cur, 2)
+	r.waitFor("debug session", func() bool { return r.s.dbg != nil && !r.s.ctl.Status().Busy })
+	r.stopAt(2)
+	r.frame()
+	if !sameInts(r.bpLines(), []int{2}) {
+		t.Fatalf("breakpoints %v: the user's breakpoint was taken away", r.bpLines())
+	}
+}
+
+func TestDebugToHereRemovedWhenTheSessionEndsUnhit(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.debugToHere(r.s.cur, 3)
+	r.waitFor("debug session", func() bool { return r.s.dbg != nil && !r.s.ctl.Status().Busy })
+	r.stopAt(1) // another line
+	if !sameInts(r.bpLines(), []int{3}) {
+		t.Fatalf("breakpoints %v", r.bpLines())
+	}
+	r.press(key.NameF5, key.ModShift)
+	r.waitFor("session end", func() bool { r.frame(); return r.s.dbg == nil && len(r.bpLines()) == 0 })
+}
+
+func TestMemoryByteMenuAddsWatchAndBreakpoint(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	items := labelsOf(r.s.memByteMenu(0xD020))
+	w := items[r.s.tr.T("dbg_ctx_watch")]
+	b := items[r.s.tr.T("dbg_ctx_break_changed")]
+	if w.act == nil || b.act == nil || b.disabled {
+		t.Fatalf("items %+v", items)
+	}
+	w.act()
+	if l := r.s.ctl.Watches.List(); len(l) != 1 || l[0] != "b($D020)" {
+		t.Fatalf("watches %v", l)
+	}
+	b.act()
+	waitFake(t, "write watchpoint", func() bool { return r.fake.Count("AddWatchpoint d020+1") == 1 })
+}
+
+func TestMemoryCellsHaveAContextMenuZone(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	r.s.selectTab(tabMemory)
+	r.waitFor("memory", func() bool { r.frame(); return len(r.s.dbg.snap.Mem.Data) > 0 })
+	n := 0
+	for _, z := range r.s.dbg.zones {
+		if z.menu != nil {
+			n++
+		}
+	}
+	if n < 16 {
+		t.Fatalf("%d zones with a menu", n)
+	}
+}
+
+func TestWatchTabReadsLiveOnlyWhileRunningAndShown(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	if err := r.s.ctl.Watches.Add("b($0400)"); err != nil {
+		t.Fatal(err)
+	}
+	r.s.selectTab(tabWatch)
+	r.frame()
+	if r.s.liveOn() {
+		t.Fatal("live reads while the program is stopped")
+	}
+	// Running with the Watch tab shown: live, at the default rate.
+	r.press(key.NameF5, 0)
+	r.waitFor("running", func() bool { r.frame(); return r.s.dbgStatus.State == debugger.Running })
+	if !r.s.liveOn() || r.s.liveRate() <= 0 || r.s.liveRate() > 25 {
+		t.Fatalf("liveOn %v rate %d", r.s.liveOn(), r.s.liveRate())
+	}
+	waitFake(t, "live watch read", func() bool { r.frame(); return r.fake.Count("ReadMemory cpu 0400") > 0 })
+	// Another tab without the live preview: no reads.
+	r.s.selectTab(tabStack)
+	r.frame()
+	if r.s.liveOn() {
+		t.Fatal("live reads for a tab without a live view")
+	}
+	// Without any watch the Watch tab is not live either.
+	r.s.ctl.Watches.Remove(0)
+	r.s.selectTab(tabWatch)
+	r.frame()
+	if r.s.liveOn() {
+		t.Fatal("live reads with nothing to watch")
+	}
 }

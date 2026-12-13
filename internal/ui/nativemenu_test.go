@@ -569,7 +569,7 @@ func TestNativeTerminate(t *testing.T) {
 	}
 
 	// An unsaved file, then Cancel: no.
-	h.typeText("x")
+	s.ed.InsertText("x") // typing on the start screen does nothing
 	if len(s.unsavedNames()) == 0 {
 		t.Fatal("nothing unsaved after typing")
 	}

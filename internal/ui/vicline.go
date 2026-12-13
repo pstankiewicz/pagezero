@@ -184,7 +184,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 		filter = s.tr.T("vic_btn_all")
 	}
 	btns := []dockBtn{
-		{label: s.tr.T("vic_btn_capture"), enabled: live && !vs.Busy, act: s.vicCapture},
+		{label: s.tr.T("tl_btn_capture"), enabled: live && !vs.Busy && !s.dbgStatus.Timeline.Busy, act: s.captureFrame},
 		{label: s.tr.T("tl_btn_cancel"), enabled: live && vs.Busy, act: func() { dbg.CancelVIC() }},
 		{label: s.tr.T("prof_btn_clear"), enabled: c != nil, act: s.vicClear},
 		{label: filter, enabled: c != nil, on: d.vicOnly, act: func() { d.vicOnly = !d.vicOnly; d.top[tabVIC] = 0 }},

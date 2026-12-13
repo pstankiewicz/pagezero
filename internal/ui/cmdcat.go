@@ -19,6 +19,8 @@ func (s *state) cmdCategory(c ide.Command) string {
 	switch head {
 	case "file", "project":
 		return s.tr.T("menu_file")
+	case "settings":
+		return s.tr.T("settings_title")
 	case "edit":
 		return s.tr.T("menu_edit")
 	case "view", "theme", "problems", "preview", "memmap":
@@ -27,7 +29,7 @@ func (s *state) cmdCategory(c ide.Command) string {
 		return s.tr.T("menu_go")
 	case "build", "rebuild", "rebuildAll", "run", "stop", "prg", "ultimate", "test":
 		return s.tr.T("menu_build")
-	case "debug", "continue", "pause", "stepOver", "stepInto", "stepOut", "stepFrame", "runToCursor", "runToRaster",
+	case "debug", "continue", "pause", "stepOver", "stepInto", "stepOut", "stepFrame", "runToCursor", "debugToCursor", "runToRaster",
 		"stopOn", "breakpoint", "snapshot", "stopwatch", "measure", "profile", "timeline", "coverage", "vice":
 		return s.tr.T("menu_debug")
 	case "git":
@@ -36,6 +38,8 @@ func (s *state) cmdCategory(c ide.Command) string {
 		return s.tr.T("menu_tools")
 	case "scripts":
 		return s.tr.T("menu_scripts")
+	case "machine":
+		return s.tr.T("tb_machine_menu")
 	case "gfx":
 		return s.tr.T("palette_cat_graphics")
 	case "sid":

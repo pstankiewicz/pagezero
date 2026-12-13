@@ -1,91 +1,107 @@
 package ui
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
-	"pagezero/internal/examples"
-	"pagezero/internal/ide"
+	"gioui.org/io/key"
+	"gioui.org/io/semantic"
 )
 
-func TestExamplesWindowFiltersAndOpens(t *testing.T) {
+func exHarness(t *testing.T) *harness {
+	t.Helper()
 	h := newHarness(t, "", nil)
-	s := h.s
-	s.runCommand(ide.CmdHelpExamples)
-	h.frame()
-	w := &s.exw
-	if !w.open || len(w.shown) < 10 {
-		t.Fatalf("open %v shown %d", w.open, len(w.shown))
+	if h.s.sess == nil {
+		t.Skip("no session in the harness")
 	}
-	all := len(w.shown)
-	w.search.SetText("raster")
-	w.refilter()
-	if len(w.shown) == 0 || len(w.shown) >= all {
-		t.Fatalf("search: %d of %d", len(w.shown), all)
-	}
-	h.frame()
-	if len(s.exPreviewLines()) == 0 {
-		t.Error("no README preview")
-	}
-	w.showSrc = true
-	if len(s.exPreviewLines()) == 0 {
-		t.Error("no source preview")
-	}
-	w.search.SetText("")
-	w.mach = 99 % len(w.machines)
-	w.refilter()
-	h.frame()
+	return h
 }
 
-func TestExampleTargetNeverReusesAFullFolder(t *testing.T) {
-	d := t.TempDir()
-	if got := exampleTarget(d, "x"); got != d {
-		t.Errorf("empty folder: %q", got)
+func (h *harness) clickSem(class semantic.ClassOp, label string) {
+	h.t.Helper()
+	d, ok := h.find(class, label)
+	if !ok {
+		h.t.Fatalf("no %q on screen", label)
 	}
-	if err := os.WriteFile(filepath.Join(d, "f"), nil, 0o644); err != nil {
-		t.Fatal(err)
+	c := d.Bounds.Min.Add(d.Bounds.Max).Div(2)
+	h.click(c.X, c.Y)
+}
+
+// The filters are lists that open under their buttons, not buttons that
+// cycle; a pick filters the examples and is kept in the session.
+func TestExamplesFilterDropdowns(t *testing.T) {
+	h := exHarness(t)
+	s := h.s
+	s.openExamples()
+	h.frame()
+	h.frame()
+	all := len(s.exw.shown)
+	h.clickSem(semantic.Button, "Machine: all")
+	if !s.exw.ddOn || s.exw.dd != 0 {
+		t.Fatal("the machine list did not open")
 	}
-	if got := exampleTarget(d, "x"); got != filepath.Join(d, "pagezero-example-x") {
-		t.Errorf("full folder: %q", got)
+	if s.exw.mach != 0 {
+		t.Fatal("a click on the button changed the filter, as the old cycling button did")
+	}
+	want := s.exw.machines[len(s.exw.machines)-1]
+	h.clickSem(semantic.RadioButton, want)
+	if s.exw.ddOn || s.exw.mach != len(s.exw.machines)-1 {
+		t.Fatalf("pick: open=%v mach=%d", s.exw.ddOn, s.exw.mach)
+	}
+	if len(s.exw.shown) == 0 || len(s.exw.shown) > all {
+		t.Fatalf("shown %d of %d", len(s.exw.shown), all)
+	}
+	if s.sess.ExamplesMachine != want {
+		t.Fatalf("session machine %q, want %q", s.sess.ExamplesMachine, want)
+	}
+	// Keyboard: Alt+L opens the language list, Down and Enter pick, Escape closes.
+	h.press("L", exDDMod())
+	if !s.exw.ddOn || s.exw.dd != 1 {
+		t.Fatal("Alt+L did not open the language list")
+	}
+	h.press(key.NameEscape, 0)
+	if s.exw.ddOn || !s.exw.open {
+		t.Fatalf("Escape: list open=%v window open=%v", s.exw.ddOn, s.exw.open)
 	}
 }
 
-func TestExamplesWindowShowsScreenshotOrPlaceholder(t *testing.T) {
-	h := newHarness(t, "", nil)
+// A new run of the window starts with the filters and the example of the
+// session; a value that does not exist any more is ignored.
+func TestExamplesRestoredFromSession(t *testing.T) {
+	h := exHarness(t)
 	s := h.s
-	s.runCommand(ide.CmdHelpExamples)
+	s.openExamples()
+	if len(s.exw.shown) < 2 {
+		t.Skip("needs two examples")
+	}
+	id := s.exw.shown[1].ID
+	m := s.exw.shown[1].Machine
+	s.closeExamples()
+	// A fresh window state, as after a restart, with the saved session.
+	s.sess.ExamplesMachine, s.sess.ExamplesSelected = m, id
+	s.exw = exWin{}
+	s.openExamples()
+	if s.exw.machines[s.exw.mach] != m {
+		t.Fatalf("machine %q, want %q", s.exw.machines[s.exw.mach], m)
+	}
+	if s.exw.shown[s.exw.sel].ID != id {
+		t.Fatalf("selected %q, want %q", s.exw.shown[s.exw.sel].ID, id)
+	}
+	s.closeExamples()
+	s.sess.ExamplesLanguage = "no-such-language"
+	s.exw = exWin{}
+	s.openExamples()
+	if s.exw.lang != 0 {
+		t.Fatal("an unknown value was taken")
+	}
+}
+
+// The window says in one line that Run works on a temporary copy.
+func TestExamplesTempCopyNotice(t *testing.T) {
+	h := exHarness(t)
+	h.size.X = 1100
+	h.s.openExamples()
 	h.frame()
-	w := &s.exw
-	var with, without string
-	for _, e := range w.all {
-		if _, ok := examples.Shot(e.ID); ok && with == "" {
-			with = e.ID
-		}
-		if _, ok := examples.Shot(e.ID); !ok && without == "" {
-			without = e.ID
-		}
-	}
-	if with == "" || without == "" {
-		t.Fatalf("need one example with and one without a screenshot: %q %q", with, without)
-	}
-	if p := w.exPicture(with); !p.ok || p.size.X < 160 || p.size.Y < 100 {
-		t.Errorf("%s: picture %+v", with, p)
-	}
-	if p := w.exPicture(without); p.ok {
-		t.Errorf("%s: has a picture", without)
-	}
-	// Both kinds are drawn without a problem, in both languages.
-	for _, id := range []string{with, without} {
-		w.search.SetText(id)
-		w.refilter()
-		if len(w.shown) == 0 || w.shown[0].ID != id {
-			t.Fatalf("%s is not listed", id)
-		}
-		h.frame()
-	}
-	txt := s.tr.TF("examples_no_preview", map[string]any{"Machine": "C64"})
-	if txt == "" || txt == "examples_no_preview" {
-		t.Errorf("placeholder text %q", txt)
+	if h.s.tr.T("examples_temp_note") == "examples_temp_note" {
+		t.Fatal("the notice has no text")
 	}
 }

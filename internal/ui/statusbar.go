@@ -68,6 +68,10 @@ type statusUI struct {
 	branch, branchDir string
 	branchDirty       bool
 	gitSt             *gitrepo.Status
+	// autoApply is [run] hot_reload_on_save, read once (autoApplyRead) and
+	// again when a session starts.
+	autoApply, autoApplyRead bool
+	sessSeen                 bool
 }
 
 func (u *statusUI) stateFor(id string) *btnState {
@@ -85,6 +89,10 @@ func (u *statusUI) stateFor(id string) *btnState {
 // statusPoll takes in a new controller status.
 func (s *state) statusPoll(st ide.Status) {
 	s.sbar.ctlMsg = s.status
+	if run := s.ctl.SessionRunning(); run != s.sbar.sessSeen {
+		s.sbar.sessSeen = run
+		s.sbar.autoApplyRead = false // the file may have been edited
+	}
 	switch st.Kind {
 	case ide.KindBuilt, ide.KindBuildFailed:
 		s.sbar.mem = memOf(st.Result)
@@ -207,6 +215,7 @@ func (s *state) problemsSeg() (sbSeg, bool) {
 
 // openProblems shows the Problems panel and gives it the keyboard.
 func (s *state) openProblems() {
+	s.panel.auto = false
 	if !s.panel.visible {
 		s.toggleProblems()
 		return
@@ -248,6 +257,13 @@ func (s *state) rightSegs() (segs []sbSeg, vm *vim.Machine, msg string) {
 		if vm = s.ed.Vim(); vm != nil {
 			segs = append(segs, text("vim", s.vimModeText(vm), 8))
 		}
+		if n := s.ed.CaretCount(); n > 1 {
+			// Several carets: say how many; a click goes back to one.
+			c := text("carets", s.tr.TF("status_carets", map[string]any{"N": n}), 7)
+			c.tip, c.keys = s.tr.T("sb_carets_tip"), s.shortcut(ide.CmdEditCollapseCarets)
+			c.act = func() { s.disp.Do(ide.CmdEditCollapseCarets) }
+			segs = append(segs, c)
+		}
 		pos := text("pos", s.tr.TF("status_position", map[string]any{"Line": line + 1, "Col": col + 1}), 9)
 		pos.tip, pos.keys, pos.act = s.cmdTitle(ide.CmdGoLine), s.shortcut(ide.CmdGoLine), func() { s.disp.Do(ide.CmdGoLine) }
 		eol := text("eol", s.doc.Buf.EOL().String(), 3)
@@ -259,6 +275,12 @@ func (s *state) rightSegs() (segs []sbSeg, vm *vim.Machine, msg string) {
 		lang := text("lang", name, 5)
 		lang.tip = s.tr.T("sb_lang_tip")
 		segs = append(segs, pos, eol, lang)
+		if n := s.conflictCount(); n > 0 {
+			c := text("conflicts", s.tr.TF("status_conflicts", map[string]any{"N": n}), 6)
+			c.tip, c.keys = s.tr.T("sb_conflicts_tip"), s.shortcut(ide.CmdGitNextConflict)
+			c.act = func() { s.disp.Do(ide.CmdGitNextConflict) }
+			segs = append(segs, c)
+		}
 		if s.doc.Buf.Modified() {
 			segs = append(segs, text("modified", s.tr.T("status_modified"), 6))
 		}
@@ -272,6 +294,9 @@ func (s *state) rightSegs() (segs []sbSeg, vm *vim.Machine, msg string) {
 	if m := s.sbar.mem; m.ok && s.ws.Project != nil {
 		g := sbSeg{id: "mem", text: s.tr.TF("sb_mem", map[string]any{"Lo": hex4(m.lo), "Hi": hex4(m.hi), "N": m.n}), keep: 4,
 			tip: s.tr.T("sb_mem_tip"), keys: s.shortcut(ide.CmdToggleMemMap), act: func() { s.disp.Do(ide.CmdToggleMemMap) }}
+		segs = append(segs, g)
+	}
+	if g, ok := s.autoApplySeg(); ok {
 		segs = append(segs, g)
 	}
 	if b := s.sbar.branch; b != "" {
@@ -297,6 +322,9 @@ func (s *state) msgCovered(msg string) bool {
 			return st.Debug.State == debugger.Running && !st.Debug.Measure.Running
 		}
 		return !st.X16Debug && !st.MEGA65Onboarding
+	case ide.KindStopped:
+		// The left part says "Ready" once nothing runs.
+		return !s.dbgStatus.Active && !st.Busy
 	case ide.KindBuilt:
 		r := st.Result
 		return s.sbar.mem.ok && r != nil && r.PackedFrom == 0 && !r.Skipped

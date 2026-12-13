@@ -56,8 +56,35 @@ type newProject struct {
 	// cycles it.
 	exp    int
 	expBtn hit
+	// stage is the control the keyboard is on: npName, npExp or npBrowse.
+	// Tab moves it; nav takes the keys while it is not the name. expOpen
+	// shows the list of expansions; expRows are its rows.
+	stage    int
+	nav      hit
+	focusNav bool // take the keyboard for nav; repeated until it holds
+	expOpen  bool
+	expRows  []*hit
 	// last remembers the parent folder between uses of the dialog.
 	last string
+}
+
+// The controls Tab moves through.
+const (
+	npName = iota
+	npExp
+	npBrowse
+)
+
+// npNext is the control after (dir 1) or before (dir -1) the current one;
+// the expansion is skipped for a template that has none.
+func (np *newProject) npNext(dir int, hasExp bool) int {
+	n := np.stage
+	for {
+		n = (n + dir + 3) % 3
+		if n != npExp || hasExp {
+			return n
+		}
+	}
 }
 
 // userHome is the home folder (tests replace it).
@@ -75,8 +102,11 @@ func defaultProjectsDir() string {
 	return filepath.Join(home, "PageZero Projects")
 }
 
+// recommendedTemplate is the template a first project starts on.
+const recommendedTemplate = "asm-irq"
+
 // openNewProject opens the dialog. The template and the parent folder start
-// as the last ones used (they are kept in the session), else the first
+// as the last ones used (they are kept in the session), else the recommended
 // template and the default projects folder.
 func (s *state) openNewProject() {
 	np := &s.np
@@ -89,6 +119,13 @@ func (s *state) openNewProject() {
 			np.rows[i] = new(hit)
 		}
 		np.ed.SingleLine, np.ed.Submit = true, true
+		// The first project starts on the assembly demo, which the manual
+		// recommends; the last template used replaces it.
+		for i, t := range np.list {
+			if t.ID == recommendedTemplate {
+				np.sel = i
+			}
+		}
 		if s.sess != nil && s.sess.NewProjectTemplate != "" {
 			for i, t := range np.list {
 				if t.ID == s.sess.NewProjectTemplate {
@@ -98,6 +135,7 @@ func (s *state) openNewProject() {
 		}
 	}
 	np.open, np.focus, np.err = true, true, ""
+	np.stage, np.expOpen, np.focusNav = npName, false, false
 	np.reveal, np.top = true, 0
 	np.ed.SetText("")
 	np.parent = np.last
@@ -162,6 +200,88 @@ func (s *state) createProject() {
 	}
 	np.open = false
 	s.openFolderPath(dir)
+}
+
+// npNavKeys handles the keys while the keyboard is on the expansion or the
+// Browse button: Tab and Shift+Tab move on, Enter and Space act, Escape
+// closes the list or the dialog.
+func (s *state) npNavKeys(gtx layout.Context, hasExps bool) {
+	np := &s.np
+	if np.focusNav {
+		// The router knows the tag only after the frame that registered
+		// its filters, so the request is repeated until it holds.
+		if gtx.Focused(&np.nav) {
+			np.focusNav = false
+		} else {
+			gtx.Execute(key.FocusCmd{Tag: &np.nav})
+		}
+	}
+	fs := []event.Filter{key.FocusFilter{Target: &np.nav}}
+	for _, n := range []key.Name{key.NameEscape, key.NameTab, key.NameReturn, key.NameEnter, key.NameSpace, key.NameUpArrow, key.NameDownArrow} {
+		fs = append(fs, key.Filter{Focus: &np.nav, Name: n}, key.Filter{Focus: &np.nav, Name: n, Required: key.ModShift})
+	}
+	for {
+		ev, ok := gtx.Event(fs...)
+		if !ok {
+			return
+		}
+		ke, ok := ev.(key.Event)
+		if !ok || ke.State != key.Press {
+			continue
+		}
+		s.npNavKey(gtx, ke, hasExps)
+		if !np.open {
+			return
+		}
+	}
+}
+
+// npNavKey is one key of npNavKeys; tests call it too.
+func (s *state) npNavKey(gtx layout.Context, ke key.Event, hasExps bool) {
+	np := &s.np
+	exps := 0
+	if np.sel >= 0 && np.sel < len(np.list) {
+		exps = len(np.list[np.sel].Expansions())
+	}
+	back := func() {
+		np.stage, np.expOpen, np.focusNav = npName, false, false
+		np.focus = true
+	}
+	switch ke.Name {
+	case key.NameEscape:
+		if np.expOpen {
+			np.expOpen = false
+			return
+		}
+		s.closeNewProject()
+	case key.NameTab:
+		dir := 1
+		if ke.Modifiers.Contain(key.ModShift) {
+			dir = -1
+		}
+		np.expOpen = false
+		np.stage = np.npNext(dir, hasExps)
+		if np.stage == npName {
+			back()
+		}
+	case key.NameUpArrow:
+		if np.expOpen && exps > 0 {
+			np.exp = (np.exp + exps - 1) % exps
+		}
+	case key.NameDownArrow:
+		if np.expOpen && exps > 0 {
+			np.exp = (np.exp + 1) % exps
+		} else if np.stage == npExp && exps > 0 {
+			np.expOpen = true
+		}
+	case key.NameReturn, key.NameEnter, key.NameSpace:
+		switch {
+		case np.stage == npBrowse:
+			s.browseNewProject()
+		case np.stage == npExp:
+			np.expOpen = !np.expOpen
+		}
+	}
 }
 
 func (s *state) browseNewProject() {
@@ -316,7 +436,12 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		gtx.Execute(key.FocusCmd{Tag: &np.ed})
 	}
 	// My keys first: the editor would take Up and Down for itself.
+	hasExps := false
+	if np.sel >= 0 && np.sel < len(np.list) {
+		hasExps = len(np.list[np.sel].Expansions()) > 0
+	}
 	var fs []event.Filter
+	fs = append(fs, key.Filter{Focus: &np.ed, Name: key.NameTab, Required: key.ModShift})
 	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameTab, key.NamePageUp, key.NamePageDown} {
 		fs = append(fs, key.Filter{Focus: &np.ed, Name: n})
 	}
@@ -349,9 +474,17 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		case key.NameEnd:
 			np.sel, np.reveal = len(np.list)-1, true
 		case key.NameTab:
-			s.browseNewProject()
+			// Tab leaves the name for the next control; it does not open
+			// the folder chooser (Enter on Browse does).
+			dir := 1
+			if ke.Modifiers.Contain(key.ModShift) {
+				dir = -1
+			}
+			np.stage = np.npNext(dir, hasExps)
+			np.focusNav = true
 		}
 	}
+	s.npNavKeys(gtx, hasExps)
 	for {
 		ev, ok := np.ed.Update(gtx)
 		if !ok {
@@ -387,7 +520,9 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		expH = fieldH + gap
 	}
 	topH := pad + titleH + gap + s.textH(gtx, bodySp) + gap/2
-	bottomH := gap + descH + gap + expH + fieldH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
+	// The line with the whole path of the new folder is under the fields.
+	pathH := s.textH(gtx, descSp) + gap/2
+	bottomH := gap + descH + gap + expH + fieldH + gap + fieldH + gap + pathH + s.textH(gtx, bodySp) + gap + btnH + pad
 	vrows := s.npVisualRows()
 	// The dialog always fits the window; the template list takes what is left.
 	// The in-window menu bar stays visible above it.
@@ -403,6 +538,9 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	np.boxR = box
 	_ = areaS(gtx, &np.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("newproj_title")))
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
+	// The key tag for the controls after the name needs an area to take the
+	// focus; one pixel at the corner is enough.
+	_ = areaS(gtx, &np.nav, image.Rectangle{Min: box.Min, Max: box.Min.Add(image.Pt(1, 1))}, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("newproj_title")))
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad
@@ -467,7 +605,17 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			if vr.idx == np.sel {
 				fill(gtx, r, tok().Selection)
 			}
-			s.drawText(gtx, image.Pt(x0+gtx.Dp(8), ry+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, tok().Text, innerW-gtx.Dp(8))
+			bw := 0
+			if t.Needs == "" {
+				// Builds with what PageZero brings: no other program needed.
+				badge := s.tr.T("newproj_badge_builtin")
+				if t.ID == recommendedTemplate {
+					badge = s.tr.T("newproj_badge_recommended")
+				}
+				bw = s.textW(gtx, badge, descSp) + gtx.Dp(14)
+				s.drawText(gtx, image.Pt(listR.Max.X-bw-gtx.Dp(10), ry+s.vcenter(gtx, descSp, rowH)), badge, descSp, tok().TextSecondary, bw)
+			}
+			s.drawText(gtx, image.Pt(x0+gtx.Dp(8), ry+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, tok().Text, innerW-gtx.Dp(8)-bw)
 		}
 	}()
 	if total > listH && listH > 0 {
@@ -495,13 +643,21 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	}
 	y += descH + gap
 
-	// The RAM expansion: a button that steps through them.
+	// The RAM expansion: a drop-down. The list opens under the button and is
+	// drawn last, over the fields below.
+	var expDrop func()
 	if len(exps) > 0 {
 		np.exp = min(max(np.exp, 0), len(exps)-1)
 		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_expansion"), bodySp, tok().TextSecondary, labelW)
-		label := s.expansionText(exps[np.exp])
+		label := s.expansionText(exps[np.exp]) + "  ▾"
 		er := image.Rect(x0+labelW, y, x0+labelW+s.textW(gtx, label, bodySp)+2*gtx.Dp(14), y+fieldH)
-		s.dialogBtn(gtx, &np.expBtn, er, label, bodySp, false, func() { np.exp = (np.exp + 1) % len(exps) })
+		s.dialogBtn(gtx, &np.expBtn, er, label, bodySp, false, func() { np.expOpen = !np.expOpen; np.stage = npExp })
+		if np.stage == npExp && gtx.Focused(&np.nav) {
+			outline(gtx, er, tok().Focus)
+		}
+		if np.expOpen {
+			expDrop = func() { s.npExpList(gtx, exps, er, bodySp) }
+		}
 		y += expH
 	}
 
@@ -527,9 +683,20 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	bw := s.textW(gtx, bl, bodySp) + 2*gtx.Dp(14)
 	br := image.Rect(box.Max.X-pad-bw, y, box.Max.X-pad, y+fieldH)
 	s.dialogBtn(gtx, &np.browse, br, bl, bodySp, false, s.browseNewProject)
+	if np.stage == npBrowse && gtx.Focused(&np.nav) {
+		outline(gtx, br, tok().Focus)
+	}
 	pr := image.Rect(x0+labelW, y, br.Min.X-gap, y+fieldH)
 	s.drawText(gtx, image.Pt(pr.Min.X, y+s.vcenter(gtx, bodySp, fieldH)), np.parent, bodySp, tok().Text, pr.Dx())
-	y += fieldH + gap
+	y += fieldH + gap/2
+
+	// The whole path of the folder the project will be made in.
+	name := strings.TrimSpace(np.ed.Text())
+	if name == "" {
+		name = s.tr.T("newproj_name_placeholder")
+	}
+	s.drawText(gtx, image.Pt(x0+labelW, y), s.tr.TF("newproj_target", map[string]any{"Path": filepath.Join(np.parent, name)}), descSp, tok().TextSecondary, innerW-labelW)
+	y += pathH
 
 	// The mistake, if any.
 	if np.err != "" {
@@ -547,6 +714,37 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	s.dialogBtn(gtx, &np.create, cr, cl, bodySp, true, s.createProject)
 	if np.open {
 		s.dialogBtn(gtx, &np.cancel, kr, kl, bodySp, false, s.closeNewProject)
+	}
+	if expDrop != nil {
+		expDrop()
+	}
+}
+
+// npExpList draws the open list of RAM expansions under the button r.
+func (s *state) npExpList(gtx layout.Context, exps []string, r image.Rectangle, sp unit.Sp) {
+	np := &s.np
+	for len(np.expRows) < len(exps) {
+		np.expRows = append(np.expRows, new(hit))
+	}
+	rowH := gtx.Dp(24)
+	w := r.Dx()
+	for _, e := range exps {
+		w = max(w, s.textW(gtx, s.expansionText(e), sp)+gtx.Dp(28))
+	}
+	box := image.Rect(r.Min.X, r.Max.Y+gtx.Dp(2), r.Min.X+w, r.Max.Y+gtx.Dp(2)+len(exps)*rowH)
+	kit.Card(gtx.Ops, gtx, box)
+	for i, e := range exps {
+		rr := image.Rect(box.Min.X+gtx.Dp(2), box.Min.Y+i*rowH, box.Max.X-gtx.Dp(2), box.Min.Y+(i+1)*rowH)
+		for _, pe := range areaS(gtx, np.expRows[i], rr, pointer.Press, pointer.CursorPointer, sem{role: roleButton, label: s.expansionText(e), selected: i == np.exp}) {
+			if pe.Kind == pointer.Press {
+				np.exp, np.expOpen = i, false
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		}
+		if i == np.exp {
+			fill(gtx, rr, tok().Selection)
+		}
+		s.drawText(gtx, image.Pt(rr.Min.X+gtx.Dp(10), rr.Min.Y+s.vcenter(gtx, sp, rowH)), s.expansionText(e), sp, tok().Text, rr.Dx()-gtx.Dp(12))
 	}
 }
 

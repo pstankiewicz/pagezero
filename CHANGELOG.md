@@ -10,8 +10,289 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Debug dock, Snapshots: the time column shows the whole time (hour and minute
+  were cut); columns are sized from their text.
+- Breakpoint prompts (condition, log message, ignore count): the syntax hint
+  wraps on lines under the field, so it shows in a narrow window too; Edit
+  Condition with an empty value on a line without a breakpoint no longer creates one.
+- Errors of changing the machine, the drive code list or the video setting show a
+  translated reason, not the system's text.
+- Run, Debug, Build and Restart are off, with a reason, while a game test records.
+- Debug to Here on a line without code says so.
+
+### Changed
+
+- Debug menu: the Panels submenu names panels as the tabs do (no "Debug Panel:"
+  prefix; the palette keeps it), Continue is not listed twice (the row `Start
+  Debugging / Continue` is it; a separate row only where Continue has its own key),
+  and the profiler and coverage commands use the tabs' words: `Profile (Resets the
+  Counts)`, `Stop Profiling and Show Result`, `Record Code Coverage`, `Stop
+  Recording Code Coverage`.
+- Apply Changes refused: the status line says what to change (restart after a
+  layout change, wait until the CPU leaves the code, keep code out of data).
+- Snapshots: `delete` asks first; `restore` warns when the snapshot was taken
+  with an older build and offers `Restore anyway`.
+- 6502 tests: `Run 6502 Tests` works from any file of the project; result icons
+  go back to the run triangle after the file is edited.
+- Cartridge projects keep their debug defaults: the audit proposed nothing
+  concrete (a cartridge starts by reset once breakpoints are set, which needs no
+  other panel or layout), so nothing changed.
+
+### Added (keys)
+
+- Mac keys without Fn: Pause (Cmd+Alt+Shift+P), Apply Changes (Cmd+Alt+Shift+A),
+  Save and Restore Snapshot (Cmd+Alt+Shift+S, Cmd+Alt+Shift+L), Step Frame
+  (Cmd+Alt+Shift+G). Restart Program has keys: Cmd+Alt+Shift+. on a Mac,
+  Ctrl+Shift+F5 (VS Code keymap) or Ctrl+F5 (JetBrains) elsewhere.
+
 ### Added
 
+- Default keys for Next and Previous Merge Conflict (Alt+Shift+8 and 7), Next
+  and Previous Reference (Alt+Shift+0 and 9) and the new `Build > Machine and
+  Target Menu` command (Alt+Shift+6), all with Cmd+Alt on a Mac and free in
+  both presets.
+- `Export Text Screen as Assembly` has a toast action that inserts the include
+  line of the project's assembler dialect.
+- A real-VICE smoke test (`PAGEZERO_VICE_TESTS=1`, VICE and ACME needed) that
+  assembles and runs the multiplexer skeleton and checks it keeps running.
+- FLI editor: Preview (frame buttons) and Show (editor view, bug columns) are
+  framed groups with headings; a button that is on is filled.
+- The Git Merge and Rebase banner also shows when the header says the branch
+  is both ahead and behind, not only after a refused pull.
+- Open Folder is Alt+Shift+O (Cmd+Shift+Alt+D on a Mac) in both keymaps:
+  Ctrl+Shift+O is Go to Symbol in File in VS Code, and Cmd+Alt+W is AppKit's
+  Close All. Settings has Ctrl+, (Cmd+, on a Mac) in both keymaps.
+- Settings dialog: a click only selects a row, a double click, Enter or Space
+  changes it; a scroll bar shows when rows overflow.
+- New Project starts on the assembly demo (marked recommended); the tutorial
+  list shows "Start here" and a time for each tutorial.
+- A recent folder that no longer exists is dropped when opening it fails;
+  typing on the start screen shows a hint.
+- Go to File: Mod+Enter opens the file to the side. Explorer Delete offers
+  "Move to Trash, Don't Ask Again". The View menu groups panels, split and
+  editor toggles in submenus.
+- Rename Symbol in BASIC says it is not supported and offers Replace in Files
+  with the word filled in.
+- Default keys for Undo Last Step (Alt+Shift+F11, Cmd+Alt+Shift+U) and Debug to
+  Cursor (Ctrl+Shift+F9, Cmd+Alt+T), free in both keymap presets.
+- Breakpoint condition and log message errors from the checkers are shown in the
+  UI's language for the common forms (wrong character, unbalanced parentheses,
+  unknown field and so on).
+- Debugging C: while the program is stopped, the pointer on a local variable
+  or parameter in the source shows its place and value, where the debug
+  information says where it is at this stop (nothing otherwise).
+- Debug dock: keys for the five groups (Alt+Shift+1 to 5, Cmd+Alt+1 to 5 on a
+  Mac) and an `All variables` panel that lists Locals, Variables and Watch
+  in one list.
+- Game tests: while a test is recorded the toolbar shows `Stop Recording` and
+  `Add assertion` buttons.
+- 6502 tests: a run triangle in the gutter of every `@test` line runs that one
+  test; the icon turns green after a pass and red after a failure.
+- Git History: the diff column scrolls sideways (Shift with the wheel).
+- Sprite multiplexer template: the X high bit per sprite (`spr_xh` to `$D010`)
+  and raster lines of 256 or more are handled.
+- Music: `Locate tracker...` (on the Music panel song line and on the "not set
+  up" message) picks the tracker program, saves it and starts the tracker; the
+  panel shows it only while no program is set.
+- Merge conflicts in the editor: chips `Accept Current`, `Accept Incoming` and
+  `Accept Both` on the `<<<<<<<` line of each conflict block, next and previous
+  conflict commands, accept commands for the block at the caret, and a conflict
+  count in the status bar.
+- Examples window: the filter drop-down keys are Ctrl+M, Ctrl+L and Ctrl+T on a Mac
+  (Option with a letter typed a character there); Alt on other systems.
+- Theme preview: in `View > Appearance` the highlighted theme row shows the theme
+  live; closing the menu or leaving the rows restores the chosen one.
+- Folding in assembly files by structure: a global label folds its whole
+  routine up to the next global label (local labels stay inside), besides the
+  existing `.proc`, `.scope`, `.block`, macro, `!zone` and brace blocks.
+- Explorer: drag files and folders onto a folder to move them (inside the
+  project only, never over an existing name), with `Move back` in the toast.
+- The help panel (F1) remembers in the session whether it was open. On a Mac
+  Cmd+/ is Help on the Word at the Caret, so no Fn is needed.
+- `Go > Next Reference` and `Previous Reference` step through the uses of the
+  References panel from the editor (no key: F4 belongs to the graphics editors;
+  they are in the menu and the palette).
+- Rename Symbol renames local labels (`.x`, `@x`, `_x`) within their routine
+  and labels inside `.proc`, `.scope`, `.block`, macros and braces within that
+  block. Rewritten closed files are put back by the same one-step undo as
+  Replace in Files. On a Mac Rename Symbol is Cmd+Alt+R (Cmd+Alt+V in the
+  JetBrains keymap), no Fn needed.
+- Replace in Files: `Replace` and `Skip` buttons on the selected match of the
+  results list (`Mod+Enter` replaces it), `Replace file` on a file row, and an
+  undo for the files rewritten on disk: `Undo` in the toast and the bar, and the
+  command `Undo Last Replace or Rename in Files`. The same step puts back the
+  open buffers.
+- Creating a REL file is one form (name, record length, records) instead of
+  three prompts in a row; mistakes show in the form and the record editor opens
+  on the new file.
+- Git panel, History tab: a split view with the commits, the files of the
+  selected commit and the diff of the selected file (coloured, scrolled with
+  the wheel), `Open file diff` and `O` for a tab.
+- Disk build targets: the Raster IRQ template has a `disk` target; a disk tab
+  of an image that a build target writes says `Built by target` and warns that
+  edits are replaced; the explorer menu has `Add to build target` for a file of
+  the project (a minimal edit of `pagezero.toml`).
+- SID panel: a mini player (play or pause, stop, song, time) in the header of
+  every tab.
+- `Capture frame` (button on the Raster timeline and VIC lines tabs, `Debug >
+  Frame Capture`, palette) records the raster timeline and the VIC-II register
+  writes of a frame in one go; both views stay. The status bar says the
+  capture is under way.
+- Heat map: a segmented control picks the layer, the explanation moved behind a
+  `Help` button, and the tab has no registers column any more.
+- Drive code without editing `pagezero.toml`: `Mark File as Drive Code (1541)`
+  in the file tab's menu and in `Debug > Drive 8 (1541)`, with `Switch Debug
+  Target` beside it.
+- A BASIC debug session opens on the Variables panel and hides the registers
+  column until the strip brings it back.
+- Explorer: header icon buttons (New File, New Folder, Collapse All, Refresh)
+  with tooltips, names typed in place in the tree (Enter, Esc), and Duplicate
+  in the context menu.
+- Find References opens a References panel under the editor, grouped by file,
+  instead of a pick list: a click or Enter jumps to a use and the list stays.
+- The F1 help panel follows the caret while it is open, and F1 toggles it.
+- The Encyclopedia is a panel under the editor instead of a modal window:
+  the editor stays usable, Insert keeps the panel open, and the last entry is
+  kept.
+- The Settings dialog groups its rows into Appearance, Editor, Emulator,
+  Debugger and More, with titles the selection skips. New rows: Vim mode,
+  inlay hints, minimap, address and cycles in the gutter, Git markers, pixel
+  font, PETSCII glyphs, automatic BASIC line numbers, VICE sound, reuse of the
+  running VICE, remember the VICE window and VICE asks before it quits, and
+  Settings file, which opens `settings.toml` in the editor. The dialog fits a
+  640 px window and scrolls with the wheel and the keys.
+- The Tools window has a filter box, a "Required by this project" group at the
+  top (what the targets of the open project need), and a path box next to
+  Locate: a typed path is checked (it must exist and be an executable, jar,
+  file or folder as the tool needs) before it is saved.
+- A build or run that failed for want of any tool (assembler, compiler, Java,
+  exomizer, an image, not only VICE) starts again once the tool is installed or
+  located. The VICE bar's button reads `Install VICE` and starts the Homebrew
+  or winget install (after the confirmation) when the package manager is there.
+- Memory tab: an address field in the header (type, Enter; takes $hex, decimal
+  and labels) replaces the address prompt, and Page Up, Page Down, Home and End
+  move the view (or the editing cursor).
+- Debug > Options: Live Preview of Memory and Screen and Apply Changes on Save
+  are commands now (palette too), and an Auto-apply chip in the status bar shows
+  when saving applies changes to the running program.
+- Undo Last Step goes back to the stop before the current one, however far the
+  last step went. Without rewind the toolbar keeps a greyed Step Back whose
+  tooltip explains why and how to turn rewind on.
+- Saving a snapshot asks for a name in a field that is filled in ("Snapshot 3 -
+  main.asm:42"). The Snapshots list ends long names and notes in an ellipsis and
+  shows the whole text in a tooltip.
+
+- FLI/NUFLI: F8 / Shift+F8 and Next conflict / Previous conflict buttons jump
+  through the cells a conversion could not keep; long panel texts wrap instead
+  of being cut at the right edge.
+- Sprite Pointers is a tool dialog with fields (address, output form, screen,
+  first sprite, name, syntax) and Insert / Copy at the caret of the code file;
+  new Sprite Animation Table (frames, delays, loop) and Sprite Multiplexer
+  Skeleton (a documented template, inserted or written to a new file).
+- SID keyboard: Rec and To SFX make an effect of the sound and the recorded
+  notes in the project's effects file.
+- Text to PETSCII starts with the selected text and picks the character set
+  from its case.
+- Open .prg as Project asks for the assembler, the machine and the VICE trace
+  in one dialog (it remembers the last choices) instead of three questions.
+- File > Import groups the project package, C64 Studio / CBM prg Studio and
+  Open .prg as Project. The C64 Studio import suggests a folder next to the
+  original and ends with a notice whose Open report button shows IMPORT.md.
+- The Examples window filters are drop-downs (Alt+M, Alt+L, Alt+T), the
+  filters and the selected example are remembered, and a line says that Run
+  uses a temporary copy.
+- In a window narrower than 600 px the explorer collapses by itself; the
+  More button of the menu bar is now a visible chip, with a test that checks
+  it is painted.
+- Breakpoints from the gutter: the context menu has Ignore Count... and Log
+  Message... next to Edit Condition...; the condition prompt shows its syntax
+  with an example and the condition (and a log message) is checked before it
+  is set. A logpoint has its own gutter mark, a triangle.
+- Debug to Here (editor and gutter menu, and the palette as Debug to Cursor)
+  starts a debug session that stops at that line, from a cold start; the
+  one-shot breakpoint is removed when it is hit.
+- Memory tab: right-click on a byte for Add to Watch and Break When Changed.
+  The Watch tab now follows a running program (5 reads a second, or the live
+  preview rate); nothing is read when it is not shown, or without a session.
+- Import Picture remembers its choices for the session. `Apply` of a new
+  sprite or bitmap opens the Save strip with `assets/<picture>.spd`, `.koa`
+  or `.art`, and the toast after the save offers `Insert !binary at caret`.
+  New targets `Sprite sheet` and `Sprite sheet MC` cut a picture into 24x21
+  cells (with offset and gap) and make a set of sprites. A saved bitmap offers
+  `Show in VICE`: import, save and look in six steps instead of nine.
+- A text screen (PETSCII) can be exported as an assembly include:
+  `Tools > Export Text Screen as Assembly Include` and the palette write the
+  mode and colours as constants and the screen codes and colour RAM as rows of
+  bytes under labels, in the dialect of the project's assembler.
+- The messages of the music trackers, their exporters and the packers name the
+  `[trackers.<id>]` or `[packers.<id>]` section of the Settings file
+  (settings.toml) instead of "the settings".
+- New Project: Tab moves the keyboard to the RAM expansion drop-down and to
+  Browse... instead of opening the folder chooser, the expansion is a
+  drop-down, the whole path of the new folder is shown, and templates that need
+  no other program carry a "built-in" badge.
+- The tab menu has Close to the Right, Close Saved, Copy Path and Reveal in
+  File Manager.
+- Greyed commands in the palette give their own reason ("no folder open",
+  "nothing unsaved", "only one editor group"...) and sit below the commands
+  that can run; a click on a greyed menu item puts the reason in the status
+  line. A prefix character at the start of a file name (`$boot.asm`) no longer
+  hijacks the palette when its mode finds nothing.
+- The start screen has an Open File button, and its buttons show the keys of
+  their commands.
+- File > Open Recent... (and "Open Recent" in the palette) lists the recent
+  folders and files in the palette box. Opening a folder whose project needs
+  trust (KickAssembler, TRSE, C, Prog8) asks "Trust this folder?" in a toast.
+- Hint toasts have a button for their step (New Project, Build, Run, Start
+  Debugging, Show Problems), and Help > Next Step shows the next step with its
+  button at any time.
+- The first time the Vim mode is turned on, a notice says which IDE keys moved
+  and offers "Show shortcuts".
+- The find options `Aa`, `W`, `.*` and Keep case are remembered in
+  `session.json`, with a history of the last 20 search texts: Up and Down in the
+  find field walk through it.
+- Settings has a "Wrap long lines" row (plain text and Markdown only, every file,
+  no file) that writes `[editor] word_wrap`.
+- The status bar shows "N carets" when the editor has several; a click on it
+  goes back to a single caret.
+- Close Editor Group has a key: Alt+Shift+X (Cmd+Alt+X on a Mac) in both keymap
+  presets.
+- Debug toolbar has a Build button. PageZero comes to the front when the
+  program stops at a breakpoint, a watchpoint or an error (`[debug]
+  raise_on_stop`, on by default, a row in Settings; best effort, nothing
+  happens where the window system refuses). The Profiler tab has one `Profile`
+  toggle and the menu item reads "Start Profiler (Resets the Counts)"; the
+  Coverage tab has one `Record` toggle. A failed build opens the Problems
+  panel and the next clean build closes it again if it was opened that way.
+  The memory editor leaves edit mode when it loses focus. Hovering an address
+  in drive code with the Computer as the target says so instead of showing
+  computer memory. Break When Changed while the program runs says that the
+  program goes on. Toasts stay above the debug dock.
+- Graphics and tools, wave 5: `Charset project` is now `Charset with colours`;
+  `Tools > Charset $D018 Value...` works out the `$D018` value for a charset
+  and screen address; a file answered "hex" gets a `Change type` button on its
+  hex tab; Open Graphics File has `Browse...`; exporting an unsaved tile
+  project asks Save As first and `Include` follows the project's assembler;
+  the relocate and tracker messages offer `Open Tools` and the tracker row
+  `[Locate tracker...]`; the disk view explains the `<` and `del` marks; New
+  Disk Image can make a T64; the Git stash panel has a one-click `Stash` (`WIP`);
+  the table, gradient, text and scroller tools remember their fields;
+  `Tools > Scripts > New Script...` writes the manual's example; Live editing
+  in the graphics editors is remembered for the session and its chip shows the
+  address and a running VICE; the calculator has the key `Alt+Shift+Y`
+  (`Cmd+Alt+Y`) and Insert uses the chosen base; the HVSC browser has `Copy path`
+  (`C`); in Vim mode `Y` flips horizontally and `N` picks Line.
+
+- Restart and Apply Changes buttons next to Stop in the toolbar while a program
+  runs (Restart is also in the debug toolbar). The Debug menu starts with
+  Stop, Restart Program and Apply Changes; submenus with nothing to pick are
+  greyed. A failed Ultimate send shows a toast with "Test connection"; the
+  Ultimate commands are in a Build submenu and the Run button names the
+  Ultimate when it is the target. Add to Watch and Break When Changed say what
+  they did in the status line and show their panel. The dock splitter shows a
+  grip on hover.
 - The Memory panel edits bytes in place: click a byte or a PETSCII character
   while the program is stopped, type hex digits (two per byte, the cursor
   moves on), use the arrows and Tab, Escape drops a half typed byte. While the
@@ -91,9 +372,56 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   its byte and word value, read once per stop and address; the registers of the
   stop are shown dimmed at the end of the stopped line.
 - Apply Changes is a button of the debug toolbar.
+- Build > Machine and the command palette have commands for the machine, a
+  VIC-20's RAM expansion and the video standard, decided by the same code as
+  the toolbar selector (the same rows are greyed, with the same reason: no
+  project, a build or debug session at work, not a VIC-20, not a VICE machine).
+  The selector's `none` and `+8k` labels are translated, a busy project says
+  so at the top of the submenu, and the video standard message says it applies
+  at the next start of the emulator.
+- Every graphics export and Save (program, sprite pointers, C source, tiles
+  with the `.ctm` dialog, `.spd` and `.koa` Save and Save As) remembers the
+  file for `Insert !binary at caret` and offers it in the toast (Save As; a
+  plain Save only remembers it). The export and Save strips start with
+  `assets/` or `build/` and the name of the asset, and the folder is made when
+  missing. After Insert !binary and after SID Add to Project the source that
+  got the text is shown.
+- The Disk toolbar is in groups (the selected entry, files, order, disk, Run)
+  with a line between them. A tape image does not show the buttons that only a
+  disk image can use (New, Separator, Type, Lock, ID).
+- SID play or pause and stop have keys: Alt+Shift+M and Alt+Shift+S
+  (Cmd+Alt+M and Cmd+Alt+S on a Mac), in both presets. `A` in the HVSC list
+  adds the selected tune to the project. The command palette groups the
+  Settings command under "Settings" and the machine commands under "Machine".
+- After a commit that leaves the branch ahead of its upstream a toast offers
+  `Push`; the header's ahead and behind follow the commit and the push.
 
 ### Changed
 
+- The debug step buttons are in the order Step Over, Step Into, Step Out. F5
+  while a program runs says "Already running" with the Pause key. "Debug:
+  Switch Target (Computer / Drive)" is "Switch Debug Target". The MEGA65
+  network warning on Windows is shown once per run of the IDE. The stopwatch
+  line "no count at this stop" and the "Stopped" next to "Ready" in the status
+  bar are gone.
+- The settings dialog works from the keyboard: Up and Down choose a row, Enter
+  or Space change it (or open the Tools window), Left and Right step through
+  the values. The dead text field and the Save button are gone, the label
+  column is wide enough for "Fast boot of Logo, COMAL, Forth and Pascal", and a
+  click only selects a row (a click on the selected row changes it).
+- The start screen is quiet: no command-line tip in the status bar, no hint
+  toast over it or during a tutorial, and typing no longer turns it into an
+  Untitled editor. The empty explorer offers Open Folder and New Project.
+- New Project is Ctrl+Shift+N and Open Folder Ctrl+Shift+O (Cmd+Shift on a
+  Mac). In the JetBrains keymap, where those are taken, they are Alt+Shift+N
+  and O (Cmd+Alt+N and Cmd+Alt+W on a Mac). In Vim mode New File and Open File
+  move to Alt+N and Alt+O. Language is back at the top level of the View menu.
+- Tutorials reuse one folder, `PageZero Projects/Tutorials/<id>`. Starting a
+  tutorial again asks, and Start over empties that folder and begins again.
+- Messages about a missing program (VICE, git, Java, prog8c, cc65, exomizer,
+  sidreloc, TRSE and more) point to the Tools window (Tools > Tools and
+  Emulators) instead of naming a settings key, and their error toast offers
+  Open Tools. The VICE line no longer leads with the key.
 - Tutorials show a `Choose folder...` link next to each title; it picks the
   project folder with the folder window. Starting by a click on the row still
   goes to `PageZero Projects` with no question.
@@ -141,6 +469,40 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Save As and every graphics export no longer replace an existing file without
+  asking: `Replace` (not the default), a free numbered name, or `Cancel`. The
+  sprite pointers tool inserts its code before it writes the file and picks a
+  free name; the multiplexer file is created exclusively; `Show in VICE` writes
+  `build/<name>-view.prg`.
+- Commands that edit `pagezero.toml` on disk (`Add to build target`, tile
+  export, adding music, relocated tune, SID chips) refuse while its tab has
+  unsaved changes and reload a saved tab, so a later Save cannot undo the edit.
+- The disk toolbar wraps to more rows instead of dropping buttons that do not
+  fit; `Run` and `Run disk` are the first group.
+- F8 in an FLI editor with marked cells no longer also runs Next Problem or
+  Step Over.
+- Close Folder and Open Folder drop the record of the last Replace in Files or
+  Rename (and its undo).
+- Explorer create, rename, duplicate and move errors are translated.
+- The File menu has one Open Recent (the palette list is its last row).
+- The remaining "in the settings" texts name the Tools window or the exact
+  settings.toml section.
+- Soak tests wait for background work to settle and look again with more
+  cycles before they report growth, so a loaded machine no longer fails them.
+- Dragging the dock splitter no longer runs ahead of the pointer when several
+  drag events arrive in one frame.
+- Restart Program builds the sources first (nothing is rebuilt when none changed),
+  also under the debugger. Before, it started the previous build, so the "Restart
+  Program" button of a refused Apply Changes ran the program without your edit.
+  A failed build keeps the running program.
+- `Tools > New Graphics...`, `Insert !binary` and `SID > Add to Project` are
+  greyed out (with the reason in the palette) when no project is open. New
+  Graphics used to write `assets/new.spd` into the folder PageZero was started
+  from.
+- Git Commit with only unsaved editor changes no longer stops at "Nothing is
+  staged": the Save and Commit question comes first, and the commit then
+  stages the saved tracked files. `Delete...` on the Branches tab is greyed
+  out for the current branch and for remote branches.
 - On macOS and the BSDs a VICE started by PageZero no longer stays running
   for hours after the IDE or a test run was killed hard. The next start of
   PageZero (and of a test run that starts VICE) ends such leftovers: only

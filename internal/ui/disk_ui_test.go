@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -618,25 +619,32 @@ func TestDiskNewPartitionAndREL(t *testing.T) {
 	if len(d.ents) != 0 || h.s.status == "" {
 		t.Errorf("bad tracks accepted: %+v", d.ents)
 	}
-	// REL file: name, record length, records
+	// REL file: one form with name, record length and records
 	h.s.diskNewREL(d)
-	h.typeText("DATA")
-	h.press(key.NameReturn, 0)
-	h.press(key.NameDeleteBackward, 0)
-	h.press(key.NameDeleteBackward, 0)
-	h.typeText("16")
-	h.press(key.NameReturn, 0)
-	for range 3 {
-		h.press(key.NameDeleteBackward, 0)
+	h.frame()
+	r := &h.s.disk.rel
+	if !r.open || !r.creating {
+		t.Fatal("no create form")
 	}
-	h.typeText("10")
-	h.press(key.NameReturn, 0)
+	// bad record length keeps the form open with a note
+	r.form[0].SetText("DATA")
+	r.form[1].SetText("999")
+	h.s.relFormCreate()
+	if !r.creating || r.note == "" || r.field != relFieldLen || len(d.ents) != 0 {
+		t.Fatalf("bad length: creating %v note %q field %d", r.creating, r.note, r.field)
+	}
+	r.form[1].SetText("16")
+	r.form[2].SetText("10")
+	h.s.relFormCreate()
 	if len(d.ents) != 1 || d.ents[0].Type != disk.REL {
 		t.Fatalf("REL not created: %+v (%s)", d.ents, h.s.status)
 	}
+	if r.creating || !r.open || r.entry != d.ents[0].Index {
+		t.Fatalf("record editor did not open: creating %v open %v", r.creating, r.open)
+	}
+	r.open = false
 	h.frame()
 	h.s.diskRecords(d)
-	r := &h.s.disk.rel
 	if !r.open || r.recLen != 16 || r.records < 10 {
 		t.Fatalf("record editor: len %d records %d", r.recLen, r.records)
 	}
@@ -755,5 +763,136 @@ func TestDiskT64Edits(t *testing.T) {
 	}
 	if b, _ := v.Export(1); !bytes.Equal(b, []byte{0x00, 0xC0, 9, 9, 9}) {
 		t.Errorf("saved data % x", b)
+	}
+}
+
+// The toolbar is in groups (selection, file, order, disk, run); a tape has
+// no buttons for what only a disk image can do.
+func TestDiskToolbarGroupsAndTape(t *testing.T) {
+	root := writeProject(t, map[string]string{"a.asm": "nop\n"})
+	tw := disk.NewTapWriter(disk.TapOptions{})
+	hello, _ := disk.FileName("hello")
+	if err := tw.AddFile(hello, []byte{0x01, 0x08, 1, 2, 3, 4}); err != nil {
+		t.Fatal(err)
+	}
+	tape, _ := tw.Bytes()
+	if err := os.WriteFile(filepath.Join(root, "t.tap"), tape, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	im, _ := disk.Create(disk.D64, disk.Options{Name: "d"})
+	if err := os.WriteFile(filepath.Join(root, "d.d64"), im.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, root, nil)
+	ids := func(path string) (out []string, groups []int) {
+		h.s.openPath(filepath.Join(root, path))
+		h.frame()
+		for _, b := range h.s.diskBtns(h.s.disk.cur) {
+			out = append(out, b.id)
+			groups = append(groups, b.group)
+		}
+		return
+	}
+	diskIDs, groups := ids("d.d64")
+	for i := 1; i < len(groups); i++ {
+		if groups[i] < groups[i-1] {
+			t.Fatalf("groups out of order: %v %v", diskIDs, groups)
+		}
+	}
+	for _, want := range []string{"new", "id", "type", "lock", "sep", "run", "import"} {
+		if !slices.Contains(diskIDs, want) {
+			t.Errorf("disk lacks %q: %v", want, diskIDs)
+		}
+	}
+	tapeIDs, _ := ids("t.tap")
+	for _, bad := range []string{"new", "id", "type", "lock", "sep"} {
+		if slices.Contains(tapeIDs, bad) {
+			t.Errorf("tape has %q: %v", bad, tapeIDs)
+		}
+	}
+	if !slices.Contains(tapeIDs, "export") || !slices.Contains(tapeIDs, "run") {
+		t.Errorf("tape lost its buttons: %v", tapeIDs)
+	}
+}
+
+func TestRelFormKeys(t *testing.T) {
+	root := t.TempDir()
+	makeImage(t, filepath.Join(root, "n.d81"), disk.D81, nil, nil)
+	h := newHarness(t, root, nil)
+	h.s.openPath(filepath.Join(root, "n.d81"))
+	h.frame()
+	d := h.s.disk.cur
+	h.s.diskNewREL(d)
+	h.frame()
+	h.frame()
+	h.press(key.NameTab, 0)
+	h.frame()
+	r := &h.s.disk.rel
+	if r.field != relFieldLen {
+		t.Fatalf("Tab moved to field %d", r.field)
+	}
+	h.press(key.NameTab, key.ModShift)
+	h.frame()
+	if r.field != relFieldName {
+		t.Fatalf("Shift+Tab moved to field %d", r.field)
+	}
+	h.press(key.NameEscape, 0)
+	if r.open || r.creating || len(d.ents) != 0 {
+		t.Error("escape did not cancel the form")
+	}
+}
+
+func TestDiskBuiltByTargetAndAddToTarget(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "name = \"demo\"\n[[targets]]\nname = \"main\"\nsources = [\"src/a.asm\"]\n" +
+			"[[targets]]\nname = \"disk\"\noutput = \"build/disk.d64\"\nprograms = [{ target = \"main\" }]\n",
+		"src/a.asm":    "nop\n",
+		"data/lvl.bin": "XYZ",
+	})
+	if err := os.MkdirAll(filepath.Join(root, "build"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	makeImage(t, filepath.Join(root, "build", "disk.d64"), disk.D64, nil, nil)
+	makeImage(t, filepath.Join(root, "own.d64"), disk.D64, nil, nil)
+	h := newHarness(t, root, nil)
+	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.ws.Project != nil })
+	h.s.openPath(filepath.Join(root, "build", "disk.d64"))
+	h.frame()
+	built := h.s.disk.cur
+	if got := h.s.diskBuiltBy(built); got != "disk" {
+		t.Fatalf("built by %q", got)
+	}
+	h.frame() // draws the banner
+	h.s.openPath(filepath.Join(root, "own.d64"))
+	h.frame()
+	if got := h.s.diskBuiltBy(h.s.disk.cur); got != "" {
+		t.Errorf("a hand-made image is said to be built by %q", got)
+	}
+
+	// The explorer offers the target for a project file, not for a folder
+	// or an image.
+	n := &node{name: "lvl.bin", path: filepath.Join(root, "data", "lvl.bin")}
+	items := h.s.diskTargetItems(n)
+	if len(items) != 1 || !strings.Contains(items[0].label, "disk") {
+		t.Fatalf("items %+v", items)
+	}
+	items[0].act()
+	text, _ := os.ReadFile(filepath.Join(root, "pagezero.toml"))
+	if !strings.Contains(string(text), `files = [{ path = "data/lvl.bin" }]`) {
+		t.Fatalf("toml:\n%s", text)
+	}
+	if tg, _ := h.s.ws.Project.Target("disk"); len(tg.Files) != 1 {
+		t.Errorf("project not reloaded: %+v", tg.Files)
+	}
+	// Again: said, not repeated.
+	items[0].act()
+	if !strings.Contains(h.s.status, "already") {
+		t.Errorf("status %q", h.s.status)
+	}
+	if again, _ := os.ReadFile(filepath.Join(root, "pagezero.toml")); string(again) != string(text) {
+		t.Error("the second add changed the file")
+	}
+	if got := h.s.diskTargetItems(&node{name: "data", path: filepath.Join(root, "data"), dir: true}); len(got) != 0 {
+		t.Error("a folder was offered")
 	}
 }

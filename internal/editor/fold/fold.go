@@ -18,6 +18,9 @@ package fold
 import (
 	"bytes"
 	"sort"
+	"strings"
+
+	"pagezero/internal/m6502"
 )
 
 // Text is what the finder needs from a buffer.
@@ -43,6 +46,7 @@ const (
 	Logo                     // TO ... END
 	Pascal                   // Pascal: as Rascal, with { } and (* *) comments and BASIC line numbers
 	Comal                    // COMAL 80: PROC, FUNC, IF, FOR, WHILE, REPEAT, LOOP, CASE, TRAP blocks
+	Labels                   // assembler: a global label at the start of a line folds up to the next one
 )
 
 // RulesFor returns the rules for a language ID of package lang. Unknown
@@ -51,7 +55,7 @@ const (
 func RulesFor(langID string) Rules {
 	switch langID {
 	case "asm":
-		return Indent | Braces | Asm
+		return Indent | Braces | Asm | Labels
 	case "sbasic":
 		return Indent | SBasic
 	case "rascal":
@@ -95,6 +99,7 @@ const (
 	kPasProc  // Rascal procedure or function
 	kPasBlock // Rascal begin, case, record
 	kPasEnd   // Rascal end (closes the innermost block)
+	kLabel    // assembler global label: a routine up to the next global label
 )
 
 // lineInfo is what one line says about regions.
@@ -173,10 +178,37 @@ func classify(line []byte, r Rules) lineInfo {
 	switch {
 	case r&Asm != 0:
 		asmHints(body, &li)
+		if r&Labels != 0 && li.open == kNone && li.close == kNone && ind == 0 && globalLabel(body) {
+			li.open = kLabel
+		}
 	case r&SBasic != 0:
 		basicHints(body, &li)
 	}
 	return li
+}
+
+// globalLabel says the body (a line without its indentation, at column 0)
+// starts with a label that is not local (.x, @x, _x), not a constant
+// ("name = value") and not a mnemonic.
+func globalLabel(body []byte) bool {
+	if len(body) == 0 || !(body[0] >= 'a' && body[0] <= 'z' || body[0] >= 'A' && body[0] <= 'Z') {
+		return false
+	}
+	i := 1
+	for i < len(body) && (body[i] == '_' || body[i] >= '0' && body[i] <= '9' || body[i] >= 'a' && body[i] <= 'z' || body[i] >= 'A' && body[i] <= 'Z') {
+		i++
+	}
+	colon := i < len(body) && body[i] == ':'
+	if colon {
+		i++
+	}
+	if !colon && m6502.IsMnemonic(strings.ToLower(string(body[:i]))) {
+		return false
+	}
+	for i < len(body) && (body[i] == ' ' || body[i] == '\t') {
+		i++
+	}
+	return !(i < len(body) && body[i] == '=')
 }
 
 // stripComment cuts a trailing comment (outside quotes) and the blanks
@@ -427,6 +459,9 @@ func (m *machine) feed(i int, line []byte) {
 			m.emit(e.start, m.lastNB)
 		}
 	}
+	if li.close != kNone || li.open == kLabel || li.open == kZone {
+		m.closeLabel() // a closing directive or the next label ends the routine
+	}
 	if li.close == kPasEnd {
 		m.closePas(i)
 	} else if li.close != kNone {
@@ -462,6 +497,16 @@ func (m *machine) closeHint(k kind, i int) {
 	}
 }
 
+// closeLabel ends the open label routines on top of the stack at the last
+// non-blank line.
+func (m *machine) closeLabel() {
+	for n := len(m.hints); n > 0 && m.hints[n-1].kind == kLabel; n = len(m.hints) {
+		start := m.hints[n-1].start
+		m.hints = m.hints[:n-1]
+		m.emit(start, m.lastNB)
+	}
+}
+
 // closeZone ends the open !zone, when it is the innermost block, at the last
 // non-blank line: a zone lasts until the next one.
 func (m *machine) closeZone() {
@@ -480,7 +525,7 @@ func (m *machine) finish() {
 	}
 	m.indents = nil
 	for n := len(m.hints); n > 0; n-- {
-		if e := m.hints[n-1]; e.kind == kZone {
+		if e := m.hints[n-1]; e.kind == kZone || e.kind == kLabel {
 			m.emit(e.start, m.lastNB)
 		}
 	}
@@ -547,6 +592,18 @@ func Foldable(t Text, r Rules, line int) bool {
 	buf := t.Line(line, nil)
 	li := classify(buf, r)
 	if li.blank {
+		return false
+	}
+	if li.open == kLabel {
+		// A routine needs a line after the label that is not the next label.
+		for i := line + 1; i < t.Lines() && i <= line+lookahead; i++ {
+			buf = t.Line(i, buf[:0])
+			nx := classify(buf, r)
+			if nx.blank {
+				continue
+			}
+			return nx.open != kLabel
+		}
 		return false
 	}
 	if li.open != kNone {

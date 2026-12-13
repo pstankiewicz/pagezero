@@ -8,10 +8,13 @@ import "strings"
 const (
 	CmdScriptsReload Command = "scripts.reload"
 	CmdScriptsShow   Command = "scripts.show"
+	// CmdScriptsNew writes a new script from a template into the user's
+	// scripts folder and opens it.
+	CmdScriptsNew Command = "scripts.new"
 )
 
 // ScriptCommands lists them in menu order.
-var ScriptCommands = []Command{CmdScriptsReload, CmdScriptsShow}
+var ScriptCommands = []Command{CmdScriptsNew, CmdScriptsReload, CmdScriptsShow}
 
 func init() { AllCommands = append(AllCommands, ScriptCommands...) }
 

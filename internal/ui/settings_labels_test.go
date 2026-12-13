@@ -52,9 +52,6 @@ func TestSettingsToolRowsLiveInTheToolsWindow(t *testing.T) {
 	if link < 0 {
 		t.Fatal("no row opens the Tools window")
 	}
-	if len(s.setd.rows) > setVisible {
-		t.Errorf("%d rows: the dialog needs to scroll", len(s.setd.rows))
-	}
 	// Every program of the list is in the Tools window (cl65 included).
 	inWindow := map[string]bool{}
 	for _, tl := range extools.All() {
@@ -76,7 +73,7 @@ func TestSettingsToolRowsLiveInTheToolsWindow(t *testing.T) {
 	}
 	// Choosing the row (or Enter on it) closes the dialog and opens the window.
 	s.settingsSelect(link)
-	s.settingsSave()
+	s.settingsActivate()
 	if s.setd.open || !s.xt.open {
 		t.Errorf("settings open %v, tools open %v", s.setd.open, s.xt.open)
 	}

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"path"
+	"strconv"
 
 	"pagezero/internal/ide"
 	"pagezero/internal/snapshot"
@@ -17,7 +19,7 @@ func (s *state) registerViceCommands() {
 	s.disp.On(ide.CmdApplyChangesJump, s.askApplyJump)
 	s.disp.On(ide.CmdRestartProgram, s.restartProgram)
 	s.disp.On(ide.CmdToggleViceSound, s.toggleViceSound)
-	s.disp.On(ide.CmdSnapshotSave, func() { s.saveSnapshot("") })
+	s.disp.On(ide.CmdSnapshotSave, s.askSnapshotSave)
 	s.disp.On(ide.CmdSnapshotRestore, s.restoreLatestSnapshot)
 	s.disp.On(ide.CmdSnapshotList, s.showSnapshots)
 }
@@ -133,6 +135,34 @@ func (s *state) snapStore() *snapshot.Store {
 	return st
 }
 
+// snapshotDefaultName is the name the save field starts with: "Snapshot 3 -
+// main.asm:42", the number after the snapshots there are, and where the
+// program stands when it is stopped on a line of the source.
+func (s *state) snapshotDefaultName() string {
+	s.snapDirty = true // another save may have finished
+	name := s.tr.TF("snap_default_name", map[string]any{"N": len(s.snapshotList()) + 1})
+	if st := s.dbgStatus.Stop; s.dbgStatus.Stopped() && st != nil {
+		switch {
+		case st.HasLine:
+			name += " - " + path.Base(st.File) + ":" + strconv.Itoa(st.Line)
+		case st.BasicLine > 0:
+			name += " - " + s.tr.TF("snap_default_basic", map[string]any{"Line": st.BasicLine})
+		}
+	}
+	return name
+}
+
+// askSnapshotSave opens the name field, filled with snapshotDefaultName:
+// Enter saves the snapshot under it, Escape saves nothing.
+func (s *state) askSnapshotSave() {
+	if s.snapStore() == nil || !s.ctl.SessionRunning() {
+		s.status = s.tr.TF("status_snapshot_no_session", s.runKeys())
+		return
+	}
+	s.ask(s.tr.T("dbg_prompt_snap_save"), s.snapshotDefaultName(), nil, s.saveSnapshot)
+	s.gfx.ask.allowEmpty = true // an empty name is a time stamp
+}
+
 func (s *state) saveSnapshot(name string) {
 	st := s.snapStore()
 	if st == nil {
@@ -162,7 +192,51 @@ func (s *state) restoreSnapshot(id string) {
 	if st == nil {
 		return
 	}
+	// A snapshot holds the memory of the build it was taken with; after a
+	// rebuild the restored state no longer matches the code, so ask first.
+	if e, ok := s.snapshotEntry(id); ok && e.Build != "" {
+		if cur := s.currentBuildStamp(); cur != "" && cur != e.Build {
+			s.ask(s.tr.TF("snap_ask_old_build", map[string]any{"Name": snapLabel(e)}), "", []askButton{
+				{label: s.tr.T("snap_btn_restore_anyway"), act: func() { s.snapshotErr(s.ctl.RestoreSnapshot(st, id)) }},
+				{label: s.tr.T("btn_cancel"), act: func() {}},
+			}, nil)
+			return
+		}
+	}
 	s.snapshotErr(s.ctl.RestoreSnapshot(st, id))
+}
+
+func (s *state) currentBuildStamp() string {
+	if s.buildStamp != nil {
+		return s.buildStamp()
+	}
+	return s.ctl.BuildStamp()
+}
+
+// snapshotEntry finds a snapshot of the project by ID.
+func (s *state) snapshotEntry(id string) (snapshot.Entry, bool) {
+	st := s.snapStore()
+	if st == nil {
+		return snapshot.Entry{}, false
+	}
+	list, err := st.List()
+	if err != nil {
+		return snapshot.Entry{}, false
+	}
+	for _, e := range list {
+		if e.ID == id {
+			return e, true
+		}
+	}
+	return snapshot.Entry{}, false
+}
+
+// snapLabel is how a snapshot is named in a question.
+func snapLabel(e snapshot.Entry) string {
+	if e.Name != "" {
+		return e.Name
+	}
+	return e.Time().Format(snapTimeLayout)
 }
 
 // snapshotErr shows why a snapshot job could not even start.
@@ -244,6 +318,18 @@ func (s *state) reloadWhy(info ide.ReloadInfo) string {
 	return s.tr.T("reload_why_image")
 }
 
+// reloadFix is the one-line "what to change" for a refused Apply Changes.
+func (s *state) reloadFix(info ide.ReloadInfo) string {
+	data := map[string]any{"At": fmt.Sprintf("%04X", info.At)}
+	switch info.Reason {
+	case ide.ReloadPC, ide.ReloadIRQ:
+		return s.tr.TF("reload_fix_pc", data)
+	case ide.ReloadWritable, ide.ReloadRuntimeData:
+		return s.tr.T("reload_fix_data")
+	}
+	return s.tr.T("reload_fix_layout")
+}
+
 // describeVice is the status text of the reload and snapshot kinds.
 func (s *state) describeVice(st ide.Status) string {
 	switch st.Kind {
@@ -264,7 +350,7 @@ func (s *state) describeVice(st ide.Status) string {
 			s.applyAsk = false
 			s.askApplyRefused(st.Reload)
 		}
-		return s.tr.TF("status_apply_refused", map[string]any{"Why": s.reloadWhy(st.Reload)})
+		return s.tr.TF("status_apply_refused", map[string]any{"Why": s.reloadWhy(st.Reload), "Fix": s.reloadFix(st.Reload)})
 	case ide.KindReloadFailed:
 		return s.tr.TF("status_apply_failed", map[string]any{"Err": s.errText(st.Err)})
 	case ide.KindSnapshotSaved:
@@ -295,29 +381,76 @@ func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 	visible := d.rows() - 1
 	top := min(d.top[tabSnapshots], max(len(list)-visible, 0))
 	d.top[tabSnapshots] = top
-	const cTime, cName, cNote, cAct = 0, 20, 42, 66
-	cell := func(row, col, w int, act func()) {
+	// The time and the name keep their width; the note takes what is left;
+	// the actions are at the right edge. Text that does not fit ends in an
+	// ellipsis and the tooltip of the cell has all of it.
+	cols := r.Dx() / d.cw
+	cl := snapColumns(cols)
+	const cTime = 0
+	wTime, cName, wName, cNote, cAct, wNote := cl.wTime, cl.cName, cl.wName, cl.cNote, cl.cAct, cl.wNote
+	cell := func(row, col, w int, act func()) image.Rectangle {
 		x := col * d.cw
-		pp.zone(image.Rect(x, row*d.rowH, x+w*d.cw, (row+1)*d.rowH), act)
+		rc := image.Rect(x, row*d.rowH, x+w*d.cw, (row+1)*d.rowH)
+		pp.zone(rc, act)
+		return rc
+	}
+	tip := func(rc image.Rectangle, full string, fits bool) {
+		if !fits {
+			s.dockTip(pp, rc.Add(pp.org), d.mouse.In(rc.Add(pp.org)), clipRunes(full, snapTipRunes))
+		}
 	}
 	for i := 0; i < visible && top+i < len(list); i++ {
 		e := list[top+i]
 		row := i + 1
-		pp.cols(0, row, cTime, e.Time().Format("2006-01-02 15:04:05"), tok().TextSecondary)
-		pp.cols(0, row, cName, clipRunes(e.Name, 20), tok().Text)
-		cell(row, cName, 20, func() { s.askSnapshotName(e) })
+		pp.text(cTime*d.cw, row*d.rowH, wTime*d.cw, e.Time().Format(snapTimeLayout), tok().TextSecondary)
+		name := e.Name
+		if name == "" {
+			name = "-"
+		}
+		pp.text(cName*d.cw, row*d.rowH, wName*d.cw, name, tok().Text)
+		tip(cell(row, cName, wName, func() { s.askSnapshotName(e) }), name, len([]rune(name)) <= wName)
 		note := e.Note
 		if note == "" {
 			note = "-"
 		}
-		pp.cols(0, row, cNote, clipRunes(note, 22), tok().TextSecondary)
-		cell(row, cNote, 22, func() { s.askSnapshotNote(e) })
+		pp.text(cNote*d.cw, row*d.rowH, wNote*d.cw, note, tok().TextSecondary)
+		tip(cell(row, cNote, wNote, func() { s.askSnapshotNote(e) }), note, len([]rune(note)) <= wNote)
 		pp.cols(0, row, cAct, s.tr.T("dbg_btn_restore"), tok().Accent)
-		cell(row, cAct, 8, func() { s.restoreSnapshot(e.ID) })
+		rr := cell(row, cAct, 8, func() { s.restoreSnapshot(e.ID) })
+		if top+i == 0 {
+			// The newest one is what the restore key brings back.
+			if k := s.shortcut(ide.CmdSnapshotRestore); k != "" {
+				s.dockTip(pp, rr.Add(pp.org), d.mouse.In(rr.Add(pp.org)), s.tr.TF("dbg_snap_restore_newest", map[string]any{"Key": k}))
+			}
+		}
 		pp.cols(0, row, cAct+9, s.tr.T("dbg_btn_delete"), tok().TextSecondary)
 		cell(row, cAct+9, 6, func() { s.deleteSnapshot(e.ID) })
 	}
 }
+
+// snapTimeLayout is how the time column of the Snapshots tab reads.
+const snapTimeLayout = "2006-01-02 15:04"
+
+// snapCols are the character columns of the Snapshots tab.
+type snapCols struct{ wTime, cName, wName, cNote, cAct, wNote int }
+
+// snapColumns sizes the columns from the text they hold: the time column is
+// as wide as the formatted time plus a gap (a cell exactly as wide as its
+// text ends in an ellipsis), so a longer layout widens it by itself.
+func snapColumns(cols int) snapCols {
+	var c snapCols
+	c.wTime = len([]rune(snapTimeLayout)) + 2
+	c.cName = c.wTime
+	c.wName = 26
+	c.cNote = c.cName + c.wName + 1
+	c.cAct = max(cols-15, c.cNote+10)
+	c.wNote = c.cAct - c.cNote - 1
+	return c
+}
+
+// snapTipRunes is the most of a name or a note a tooltip shows (a note may be
+// 1000 characters long, the tooltip is one line).
+const snapTipRunes = 200
 
 func (s *state) askSnapshotName(e snapshot.Entry) {
 	s.dbg.ask(s.tr.T("dbg_prompt_snap_name"), e.Name, func(t string) {
@@ -341,7 +474,19 @@ func (s *state) askSnapshotNote(e snapshot.Entry) {
 	})
 }
 
+// deleteSnapshot asks, then deletes: the file cannot be brought back.
 func (s *state) deleteSnapshot(id string) {
+	name := id
+	if e, ok := s.snapshotEntry(id); ok {
+		name = snapLabel(e)
+	}
+	s.ask(s.tr.TF("snap_ask_delete", map[string]any{"Name": name}), "", []askButton{
+		{label: s.tr.T("snap_btn_delete"), act: func() { s.deleteSnapshotNow(id) }},
+		{label: s.tr.T("btn_cancel"), act: func() {}},
+	}, nil)
+}
+
+func (s *state) deleteSnapshotNow(id string) {
 	if st := s.snapStore(); st != nil {
 		if err := st.Delete(id); err != nil {
 			s.dbg.note = s.snapshotErrText(err)

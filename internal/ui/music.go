@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"io"
 	"os"
+	"pagezero/internal/extools"
 	"path/filepath"
 	"strings"
 	"time"
@@ -74,6 +75,11 @@ type musicResult struct {
 }
 
 type musicUI struct {
+	// trkUnset caches whether the tracker trkID has no program set; it is read
+	// again after a second (the settings file is not read every frame).
+	trkID    string
+	trkUnset bool
+	trkAt    time.Time
 	visible  bool
 	tab      int
 	tag      hit
@@ -298,6 +304,11 @@ func (s *state) musicAddPath(from string) string {
 		m.note = s.musicErr(err)
 		return ""
 	}
+	// Before a copy is made: a refusal must leave nothing behind.
+	if msg := s.tomlEditBlocked(); msg != "" {
+		m.note = msg
+		return ""
+	}
 	rel, inside := p.Rel(abs)
 	if !inside {
 		rel, err = copyTune(p, abs, data)
@@ -318,6 +329,7 @@ func (s *state) musicAddPath(from string) string {
 		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
 		return ""
 	}
+	s.tomlEdited()
 	s.reloadProject()
 	for i, t := range m.tunes {
 		if t.m.File == rel {
@@ -480,6 +492,8 @@ func (s *state) musicReloc() {
 	exe, err := music.Sidreloc(s.userSettings())
 	if err != nil {
 		m.note = s.tr.T("music_reloc_not_set")
+		s.notify(notice{kind: toastError, key: "reloc", text: m.note,
+			acts: []toastAct{{label: s.tr.T("toast_open_tools"), act: func() { s.openTools("sidreloc") }, primary: true}}})
 		return
 	}
 	if !t.hasFree {
@@ -575,6 +589,41 @@ func (s *state) musicTrackerProblem(err error) string {
 	return s.tr.TF("music_tracker_failed", map[string]any{"Err": err})
 }
 
+// offerTrackerTools shows the note of a tracker that is not set up as a toast
+// with the actions Locate tracker (pick the program, save it and start the
+// tracker) and Open Tools (the tracker's row of the Tools window).
+func (s *state) offerTrackerTools(id string) {
+	acts := []toastAct{{label: s.tr.T("toast_open_tools"), act: func() { s.openTools(id) }}}
+	if tool, ok := extools.ByID(id); ok && s.cfg != nil {
+		acts = append([]toastAct{{label: s.tr.T("music_act_locate_tracker"), primary: true, act: func() { s.musicLocateTracker(tool) }}}, acts...)
+	} else {
+		acts[0].primary = true
+	}
+	s.notify(notice{kind: toastError, key: "tracker", text: s.mus.note, acts: acts})
+}
+
+// trackerUnset says the tracker has no program that can be found.
+func (s *state) trackerUnset(id string) bool {
+	m := &s.mus
+	if m.trkID != id || time.Since(m.trkAt) > time.Second {
+		_, err := music.ProgramFor(s.userSettings(), id, "program")
+		m.trkID, m.trkUnset, m.trkAt = id, err != nil, time.Now()
+	}
+	return m.trkUnset
+}
+
+// musicLocateTracker lets the user pick the tracker's program, saves it in
+// the settings and starts the tracker with the selected song.
+func (s *state) musicLocateTracker(tool extools.Tool) {
+	s.xtInit()
+	s.ask1(s.dlg.chooseFile, func(p string) {
+		if s.xtSetPath(tool, p) {
+			s.mus.trkAt = time.Time{}
+			s.musicTracker()
+		}
+	})
+}
+
 // musicTracker starts the tracker of the selected tune with its song.
 func (s *state) musicTracker() {
 	m := &s.mus
@@ -589,6 +638,7 @@ func (s *state) musicTracker() {
 	exe, err := music.ProgramFor(s.userSettings(), t.m.Tracker, "program")
 	if err != nil {
 		m.note = s.musicTrackerProblem(err)
+		s.offerTrackerTools(t.m.Tracker)
 		return
 	}
 	sess, err := music.Start(exe, song, tune)
@@ -717,10 +767,15 @@ func (s *state) musicJobDone(job *musicJob, r musicResult) {
 		old, rel := r.old, r.rel
 		s.showModal(s.tr.T("music_reloc_title"), s.tr.TF("music_reloc_ask", map[string]any{"File": rel, "Addr": fmt.Sprintf("%04X", r.info.Load)}),
 			modalBtn{label: s.tr.T("music_reloc_use"), act: func() {
+				if msg := s.tomlEditBlocked(); msg != "" {
+					s.mus.note = msg
+					return
+				}
 				if err := project.SetMusicFile(s.ws.Project.Root, old, rel); err != nil {
 					s.mus.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
 					return
 				}
+				s.tomlEdited()
 				s.reloadProject()
 			}, def: true},
 			modalBtn{label: s.tr.T("music_reloc_keep"), cancel: true})
@@ -968,16 +1023,13 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 	if m.sel < len(m.tunes) && m.tunes[m.sel].info != nil {
 		t := m.tunes[m.sel]
 		in := t.info
-		lines := []struct {
+		type infoLine struct {
 			text string
 			c    color.NRGBA
-		}{}
-		add := func(c color.NRGBA, txt string) {
-			lines = append(lines, struct {
-				text string
-				c    color.NRGBA
-			}{txt, c})
+			act  func() // a click on the row
 		}
+		lines := []infoLine{}
+		add := func(c color.NRGBA, txt string) { lines = append(lines, infoLine{text: txt, c: c}) }
 		add(tok().TextSecondary, s.tr.TF("music_info", map[string]any{"Title": in.Title, "Author": in.Author, "Released": in.Released}))
 		add(tok().TextSecondary, s.tr.TF("music_info2", map[string]any{"Pages": in.Pages(), "Songs": in.Songs, "Chips": len(in.SIDs), "Format": in.Format, "Size": in.Size}))
 		if in.CIA {
@@ -1002,7 +1054,20 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 			add(tok().Accent, s.tr.TF("music_free", map[string]any{"Page": fmt.Sprintf("%02X", t.free)}))
 		}
 		if t.m.Song != "" {
-			add(tok().TextSecondary, s.tr.TF("music_song", map[string]any{"Song": t.m.Song, "Tracker": trackerName(t.m.Tracker)}))
+			txt := s.tr.TF("music_song", map[string]any{"Song": t.m.Song, "Tracker": trackerName(t.m.Tracker)})
+			unset := t.m.Tracker != "" && s.trackerUnset(t.m.Tracker)
+			if unset {
+				txt += "  " + s.tr.T("music_locate_tracker")
+			}
+			add(tok().TextSecondary, txt)
+			if unset {
+				if tool, ok := extools.ByID(t.m.Tracker); ok && s.cfg != nil {
+					lines[len(lines)-1].act = func() { s.musicLocateTracker(tool) }
+				} else {
+					id := t.m.Tracker
+					lines[len(lines)-1].act = func() { s.openTools(id) }
+				}
+			}
 		}
 		for _, w := range in.Warnings {
 			add(tok().TextSecondary, w)
@@ -1012,6 +1077,9 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 				break
 			}
 			m.text(gtx, s.th, pad, row(y), W-2*pad, l.text, l.c)
+			if l.act != nil {
+				m.zones = append(m.zones, zone{r: image.Rect(pad, row(y), W-pad, row(y)+rh).Add(org), act: l.act})
+			}
 			y++
 		}
 	}

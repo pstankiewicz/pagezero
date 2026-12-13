@@ -62,6 +62,27 @@ var impTargets = []impTarget{
 	// map (see gfx_import_tiles.go).
 	{"tiles", gfxed.KindTiles, false, 0},
 	{"tiles_mc", gfxed.KindTiles, true, 0},
+	// A sprite sheet: the picture is cut into cells of one sprite (24x21)
+	// and each cell becomes a sprite of one set.
+	{"sheet", gfxed.KindSprites, false, 0},
+	{"sheet_mc", gfxed.KindSprites, true, 0},
+}
+
+// isSheet reports whether the target cuts a picture into several sprites.
+func (t impTarget) isSheet() bool { return t.id == "sheet" || t.id == "sheet_mc" }
+
+// Limits of the sheet cutting: the offset of the first cell and the gap
+// between cells, in pixels of the picture.
+const maxSheetStep = 255
+
+// impPrefs are the choices of the import dialog, kept for the session so the
+// next import starts with them.
+type impPrefs struct {
+	set                      bool
+	target, pal, dither, fit int
+	fixedBg                  bool
+	bg, romHalf              int
+	sheetOff, sheetGap       int
 }
 
 var impDithers = []convert.Dither{convert.DitherNone, convert.DitherFloydSteinberg, convert.DitherBayer2, convert.DitherBayer4, convert.DitherBayer8}
@@ -79,6 +100,9 @@ type importResult struct {
 	tiles   *tilesResult
 	nu      *convert.NUFLIResult
 	sp      *convert.Sprite
+	sheet   []*convert.Sprite // the frames of a sprite sheet
+	cols    int
+	rows    int
 	tx      *convert.Text
 	err     error
 }
@@ -100,6 +124,7 @@ type importDlg struct {
 	romHalf                  int
 	note                     string
 	tp                       tileParams // the tile project a picture goes into
+	sheetOff, sheetGap       int        // the cutting of a sprite sheet
 
 	res    *importResult
 	after  paint.ImageOp
@@ -136,6 +161,11 @@ func (s *state) startImport() {
 		return
 	}
 	d := &importDlg{scanning: true, hits: map[string]*btnState{}}
+	if p := s.gfx.impPrefs; p.set {
+		d.target, d.pal, d.dither, d.fit = p.target, p.pal, p.dither, p.fit
+		d.fixedBg, d.bg, d.romHalf = p.fixedBg, p.bg, p.romHalf
+		d.sheetOff, d.sheetGap = p.sheetOff, p.sheetGap
+	}
 	// The target follows the editor that is open.
 	if t := s.curGfx(); t != nil {
 		switch t.ed.Kind {
@@ -313,6 +343,7 @@ func (s *state) runImport() {
 		return
 	}
 	d.close()
+	s.gfx.impPrefs = impPrefs{true, d.target, d.pal, d.dither, d.fit, d.fixedBg, d.bg, d.romHalf, d.sheetOff, d.sheetGap}
 	t := impTargets[d.target]
 	o := d.options()
 	d.note = ""
@@ -330,13 +361,19 @@ func (s *state) runImport() {
 	d.cancel = cancel
 	d.busy = true
 	gen, target, img, tp := d.gen, d.target, d.img, d.tp
+	off, gap := d.sheetOff, d.sheetGap
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
 				cancel()
 			}
 		}()
-		res := convertPicture(ctx, img, impTargets[target], o, tp)
+		var res *importResult
+		if impTargets[target].isSheet() {
+			res = convertSheet(ctx, img, impTargets[target], o, off, gap)
+		} else {
+			res = convertPicture(ctx, img, impTargets[target], o, tp)
+		}
 		res.gen, res.target = gen, target
 		if ctx.Err() != nil {
 			return
@@ -346,6 +383,84 @@ func (s *state) runImport() {
 		d.mu.Unlock()
 		s.wake()
 	}()
+}
+
+// sheetGrid is the number of cells of a sheet of w x h pixels, cut from the
+// offset with the gap between cells; at least one cell, at most
+// gfx.MaxSprites.
+func sheetGrid(w, h, off, gap int) (cols, rows int) {
+	n := func(size, cell int) int {
+		if size-off < cell {
+			return 1
+		}
+		return (size - off + gap) / (cell + gap)
+	}
+	cols, rows = max(n(w, gfx.SpriteW), 1), max(n(h, gfx.SpriteH), 1)
+	for cols*rows > gfx.MaxSprites {
+		rows--
+	}
+	return cols, rows
+}
+
+// sheetCell copies the cell at column c, row r of the sheet; what lies
+// outside the picture is transparent.
+func sheetCell(img image.Image, c, r, off, gap int) *image.NRGBA {
+	b := img.Bounds()
+	x0 := b.Min.X + off + c*(gfx.SpriteW+gap)
+	y0 := b.Min.Y + off + r*(gfx.SpriteH+gap)
+	cell := image.NewNRGBA(image.Rect(0, 0, gfx.SpriteW, gfx.SpriteH))
+	for y := 0; y < gfx.SpriteH; y++ {
+		for x := 0; x < gfx.SpriteW; x++ {
+			if px, py := x0+x, y0+y; px < b.Max.X && py < b.Max.Y {
+				cell.SetNRGBA(x, y, color.NRGBAModel.Convert(img.At(px, py)).(color.NRGBA))
+			}
+		}
+	}
+	return cell
+}
+
+// convertSheet cuts the picture into sprites of 24x21 pixels, row by row, and
+// converts each. The sprites of a set share the multicolour and background
+// colours, so those of the first frame are used; trailing frames without a
+// pixel are dropped. The preview is the grid of the converted frames.
+func convertSheet(ctx context.Context, img image.Image, t impTarget, o convert.Options, off, gap int) *importResult {
+	res := &importResult{}
+	b := img.Bounds()
+	cols, rows := sheetGrid(b.Dx(), b.Dy(), off, gap)
+	prev := image.NewNRGBA(image.Rect(0, 0, cols*gfx.SpriteW, rows*gfx.SpriteH))
+	var sum float64
+	for i := 0; i < cols*rows; i++ {
+		c, r := i%cols, i/cols
+		cell := sheetCell(img, c, r, off, gap)
+		var sr *convert.SpriteResult
+		var err error
+		if t.multi {
+			sr, err = convert.ConvertMulticolourSprite(ctx, cell, o)
+		} else {
+			sr, err = convert.ConvertHiresSprite(ctx, cell, o)
+		}
+		if err != nil {
+			res.err = err
+			return res
+		}
+		res.sheet = append(res.sheet, &sr.Sprite)
+		sum += sr.Error
+		if sr.Preview != nil {
+			for y := 0; y < gfx.SpriteH; y++ {
+				for x := 0; x < gfx.SpriteW; x++ {
+					prev.SetNRGBA(c*gfx.SpriteW+x, r*gfx.SpriteH+y, sr.Preview.NRGBAAt(x, y))
+				}
+			}
+		}
+	}
+	// Trailing frames that are empty are not kept (one frame always is).
+	for n := len(res.sheet); n > 1 && res.sheet[n-1].Data == ([63]byte{}); n-- {
+		res.sheet = res.sheet[:n-1]
+	}
+	res.cols, res.rows = cols, rows
+	res.errv = sum / float64(cols*rows)
+	res.preview = prev
+	return res
 }
 
 func convertPicture(ctx context.Context, img image.Image, t impTarget, o convert.Options, tp tileParams) *importResult {
@@ -454,8 +569,20 @@ func (s *state) applyImport() {
 		return
 	}
 	ed.Name = strings.TrimSuffix(filepath.Base(d.path), filepath.Ext(d.path))
-	s.addGfx(ed)
+	gt := s.addGfx(ed)
 	s.status = s.tr.TF("gfx_import_applied", map[string]any{"Error": formatErr(res.errv)})
+	if t.isSheet() {
+		s.status = s.tr.TF("gfx_import_sheet_applied", map[string]any{"N": len(res.sheet), "Error": formatErr(res.errv)})
+	}
+	// A new sprite set or bitmap is kept at once: the strip offers
+	// assets/<picture>.<ext>, and the toast after the save inserts the
+	// !binary line (a bitmap also shows it in VICE).
+	switch t.kind {
+	case gfxed.KindSprites:
+		s.askSaveGfxAsWith(gt, nil, nil)
+	case gfxed.KindBitmap:
+		s.askSaveGfxAsWith(gt, nil, s.gfxShowActions)
+	}
 }
 
 func formatErr(v float64) string {
@@ -481,7 +608,7 @@ func itoaInt(n int) string {
 // bitmaps by their colour mode; sprites and text screens always (the
 // conversion sets the mode).
 func (s *state) sameTarget(ed *gfxed.Editor, t impTarget) bool {
-	if t.kind == gfxed.KindFLI || t.kind == gfxed.KindNUFLI {
+	if t.kind == gfxed.KindFLI || t.kind == gfxed.KindNUFLI || t.isSheet() {
 		return false
 	}
 	if bm, ok := ed.Model().(*gfx.Bitmap); ok {
@@ -577,8 +704,14 @@ func (s *state) newImported(res *importResult, t impTarget) (*gfxed.Editor, erro
 		}
 		model = bm
 	case gfxed.KindSprites:
-		ss := gfx.NewSpriteSet(1)
-		if err := s.fillSprites(ss, res, t); err != nil {
+		ss := gfx.NewSpriteSet(max(len(res.sheet), 1))
+		var err error
+		if t.isSheet() {
+			err = s.fillSheet(ss, res, t)
+		} else {
+			err = s.fillSprites(ss, res, t)
+		}
+		if err != nil {
 			return nil, err
 		}
 		model = ss
@@ -594,6 +727,28 @@ func (s *state) newImported(res *importResult, t impTarget) (*gfxed.Editor, erro
 		model = ts
 	}
 	return gfxed.NewEditor(s.tr, model)
+}
+
+// fillSheet fills the sprites of a set from the frames of a sheet.
+func (s *state) fillSheet(ss *gfx.SpriteSet, res *importResult, t impTarget) error {
+	for i, fr := range res.sheet {
+		sp := ss.Sprite(i)
+		if err := sp.SetMulti(t.multi); err != nil {
+			return err
+		}
+		if err := sp.SetBytes(fr.Data[:]); err != nil {
+			return err
+		}
+		if err := sp.SetColour(fr.Colour); err != nil {
+			return err
+		}
+	}
+	first := res.sheet[0]
+	if err := ss.SetColours(first.Background, first.MC1, first.MC2); err != nil {
+		return err
+	}
+	ss.ClearHistory()
+	return nil
 }
 
 func (s *state) fillSprites(ss *gfx.SpriteSet, res *importResult, t impTarget) error {
@@ -719,7 +874,7 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 	y += rowH + 2
 	maxX := size.X - gtx.Dp(12)
 	labelW := 0
-	for _, id := range []string{"gfx_import_target", "gfx_import_palette", "gfx_import_dither", "gfx_import_fit", "gfx_import_bg"} {
+	for _, id := range []string{"gfx_import_target", "gfx_import_palette", "gfx_import_dither", "gfx_import_fit", "gfx_import_bg", "gfx_import_sheet"} {
 		labelW = max(labelW, s.textW(gtx, tr.T(id), 12))
 	}
 	labelW += gtx.Dp(16)
@@ -761,6 +916,22 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 	}
 	y = s.impRow(gtx, d, y, rowH, labelW, maxX, tr.T("gfx_import_fit"), items)
 
+	// The cutting of a sprite sheet.
+	if impTargets[d.target].isSheet() {
+		step := func(id, label string, v *int) []uiBtn {
+			add := func(delta int) func() {
+				return func() { *v = max(0, min(maxSheetStep, *v+delta)); s.runImport() }
+			}
+			return []uiBtn{
+				{id: id + "v", label: label, disabled: true, w: 110},
+				{id: id + "m8", label: "-8", w: 30, act: add(-8)}, {id: id + "m1", label: "-1", w: 30, act: add(-1)},
+				{id: id + "p1", label: "+1", w: 30, act: add(1)}, {id: id + "p8", label: "+8", w: 30, act: add(8)},
+			}
+		}
+		items = append(step("so", tr.TF("gfx_sheet_offset", map[string]any{"N": d.sheetOff}), &d.sheetOff), step("sg", tr.TF("gfx_sheet_gap", map[string]any{"N": d.sheetGap}), &d.sheetGap)...)
+		y = s.impRow(gtx, d, y, rowH, labelW, maxX, tr.T("gfx_import_sheet"), items)
+	}
+
 	// Background.
 	items = []uiBtn{{id: "bgauto", label: tr.T("gfx_bg_auto"), on: !d.fixedBg, act: func() { d.fixedBg = false; s.runImport() }}}
 	for c := 0; c < 16; c++ {
@@ -784,6 +955,8 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 		msg = tr.T("gfx_import_converting")
 	case d.res != nil && d.res.err != nil:
 		msg = s.tr.TF("gfx_import_failed", map[string]any{"Err": d.res.err})
+	case d.res != nil && len(d.res.sheet) > 0:
+		msg = s.tr.TF("gfx_import_sheet_result", map[string]any{"N": len(d.res.sheet), "Cols": d.res.cols, "Rows": d.res.rows, "Error": formatErr(d.res.errv)})
 	case d.res != nil && d.res.tiles != nil:
 		r := d.res.tiles.rep
 		msg = s.tr.TF("gfx_import_tiles_result", map[string]any{"Chars": r.Chars, "Tiles": r.Tiles, "W": r.MapW, "H": r.MapH, "Error": formatErr(d.res.errv)})
@@ -888,6 +1061,10 @@ func impTargetLabel(tr interface{ T(string) string }, i int) string {
 		return tr.T("gfx_imp_nufli")
 	case 10:
 		return tr.T("gfx_imp_tiles")
+	case 12:
+		return tr.T("gfx_imp_sheet")
+	case 13:
+		return tr.T("gfx_imp_sheet_mc")
 	}
 	return tr.T("gfx_imp_tiles_mc")
 }

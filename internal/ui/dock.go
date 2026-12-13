@@ -54,7 +54,8 @@ const (
 	tabCoverage
 	tabVIC
 	tabRewind
-	tabRegs // the registers as a panel, for a dock too narrow for their column
+	tabRegs      // the registers as a panel, for a dock too narrow for their column
+	tabVariables // Locals, Variables and Watch in one list
 	numTabs
 )
 
@@ -66,6 +67,7 @@ const dockRowsDefault = 11
 type zone struct {
 	r    image.Rectangle
 	act  func()
+	menu func() []menuItem // the items of a right-click, when it has any
 	kind zoneKind
 	arg  int
 }
@@ -108,9 +110,11 @@ type debugUI struct {
 	ioOpen   map[uint16]bool // expanded I/O registers
 
 	prompt prompt
+	addr   addrField // the address field of the Memory panel
 	// The live preview: reads per second (0: off), when the last read was
 	// asked for, and whether the last snapshot is a live one.
 	liveHz   int
+	winMid   int // the height of what lies between the editors and the dock bar
 	liveAt   time.Time
 	liveSnap bool
 	note     string // the last problem with what the user typed
@@ -172,6 +176,7 @@ type debugUI struct {
 	bar        splitter
 	barKey     hit
 	barFocus   bool
+	barHover   bool // the pointer is over the splitter (it shows a grip)
 	barPress   time.Time
 	regs       regCache
 	emptyCache [numTabs]emptyText
@@ -309,6 +314,12 @@ func (p *dockPainter) zone(r image.Rectangle, act func()) {
 	p.d.zones = append(p.d.zones, zone{r: r.Add(p.org), act: act})
 }
 
+// zoneMenu makes the rectangle clickable, with a context menu for a
+// right-click.
+func (p *dockPainter) zoneMenu(r image.Rectangle, act func(), menu func() []menuItem) {
+	p.d.zones = append(p.d.zones, zone{r: r.Add(p.org), act: act, menu: menu})
+}
+
 // zoneS is zone with a semantic description for the same rectangle.
 func (p *dockPainter) zoneS(r image.Rectangle, act func(), d sem) {
 	p.zone(r, act)
@@ -337,15 +348,28 @@ func (d *debugUI) measure(gtx layout.Context, th *material.Theme, size unit.Sp) 
 	d.cw = max((dims.Size.X+50)/100, 1) // 100 glyphs: the width of one is known to a hundredth of a pixel
 }
 
+// winOrg is where the dock's top left is in the window (for a menu opened at
+// the pointer): under the editor groups and the strips above the dock.
+func (d *debugUI) winOrg(s *state) image.Point {
+	return image.Pt(s.mainOrg.X, s.toasts.gridBottom+d.winMid)
+}
+
 // handle processes the pointer input of the last frame, and h, j, k and l
 // of the Vim mode.
 func (d *debugUI) handle(gtx layout.Context, s *state) {
 	fs := []event.Filter{
 		pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
-	if d.hjkl {
+	if d.hjkl || d.tab == tabMemory {
 		fs = append(fs, key.FocusFilter{Target: &d.tag})
+	}
+	if d.hjkl {
 		for _, n := range []key.Name{"H", "J", "K", "L"} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	}
+	if d.tab == tabMemory {
+		for _, n := range []key.Name{key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
 			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
 		}
 	}
@@ -356,7 +380,9 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 		}
 		if ke, ok := ev.(key.Event); ok {
 			if ke.State == key.Press {
-				d.moveHJKL(ke.Name)
+				if !(d.tab == tabMemory && d.memNav(ke.Name)) {
+					d.moveHJKL(ke.Name)
+				}
 				gtx.Execute(op.InvalidateCmd{})
 			}
 			continue
@@ -365,10 +391,10 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 		if !ok {
 			continue
 		}
-		if pe.Kind == pointer.Press && d.hjkl {
+		pos := pe.Position.Round()
+		if pe.Kind == pointer.Press && (d.hjkl || d.tab == tabMemory && !pos.In(d.addr.rect)) {
 			gtx.Execute(key.FocusCmd{Tag: &d.tag})
 		}
-		pos := pe.Position.Round()
 		switch pe.Kind {
 		case pointer.Move:
 			d.mouse = pos
@@ -377,6 +403,15 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			d.mouse = image.Pt(-1, -1)
 			continue
 		case pointer.Press:
+			if pe.Buttons == pointer.ButtonSecondary {
+				for i := len(d.zones) - 1; i >= 0; i-- {
+					if pos.In(d.zones[i].r) && d.zones[i].menu != nil {
+						s.openContext(d.zones[i].menu(), d.winOrg(s).Add(pos))
+						break
+					}
+				}
+				continue
+			}
 			if pe.Buttons != pointer.ButtonPrimary {
 				continue
 			}
@@ -530,7 +565,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	strip := 0 // the strip that brings a collapsed column back
 	if regW <= 0 {
 		regW = -gtx.Dp(6)
-		if s.dockRegsHide && s.regsFit(dims.X) {
+		if s.regsHidden() && s.regsFit(dims.X) {
 			strip = gtx.Dp(regsStripDp)
 		}
 	}
@@ -567,7 +602,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	s.layoutMoreMenu(pp, dims.X, dims.Y)
 	if s.liveOn() {
 		// The next live read: no frames are asked for otherwise.
-		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second / time.Duration(d.liveHz))})
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second / time.Duration(s.liveRate()))})
 	}
 	return layout.Dimensions{Size: dims}
 }

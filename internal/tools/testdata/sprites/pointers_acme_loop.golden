@@ -1,0 +1,11 @@
+; Copy the table to the sprite pointers at $07F8
+        ldx #2
+hero_copy
+        lda hero,x
+        sta $07F8,x
+        dex
+        bpl hero_copy
+        rts
+
+hero
+        !byte $80, $81, $82

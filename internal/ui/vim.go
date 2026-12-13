@@ -107,12 +107,32 @@ func (s *state) setVim(on, save bool) {
 			}
 		}
 	}
+	if on && save {
+		s.vimNotice()
+	}
 	if !save || s.cfg == nil {
 		return
 	}
 	if err := settings.SetEditorVim(s.cfg.SettingsPath(), on); err != nil {
 		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
 	}
+}
+
+// vimNotice says once, the first time the Vim mode is turned on, which keys
+// the IDE moved: Vim takes Ctrl+letter on Windows and Linux. A Mac keeps
+// its Cmd keys.
+func (s *state) vimNotice() {
+	if s.sess == nil || s.sess.VimNoticeShown {
+		return
+	}
+	s.sess.VimNoticeShown = true
+	s.touch()
+	text := s.tr.T("vim_notice")
+	if runtime.GOOS == "darwin" {
+		text = s.tr.T("vim_notice_mac")
+	}
+	s.notify(notice{kind: toastInfo, key: "vim-notice", text: text, sticky: true,
+		acts: []toastAct{{label: s.tr.T("vim_notice_keys"), primary: true, act: func() { s.runCommand(ide.CmdHelpKeymap) }}}})
 }
 
 // vimForward gives the focused editor a Ctrl key that a shortcut of the

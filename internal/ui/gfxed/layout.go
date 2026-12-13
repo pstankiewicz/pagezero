@@ -52,6 +52,13 @@ func (e *Editor) SaveRequested() bool {
 // Focus asks for keyboard focus.
 func (e *Editor) Focus(gtx layout.Context) { gtx.Execute(key.FocusCmd{Tag: e}) }
 
+// OwnsKey says the editor handles the key itself while it has the focus (the
+// window must not run the command the keymap has on it): F8 and Shift+F8
+// step through the marked cells.
+func (e *Editor) OwnsKey(name key.Name, mods key.Modifiers) bool {
+	return name == key.NameF8 && len(e.marks) > 0 && mods&^key.ModShift == 0
+}
+
 func (e *Editor) filters() []event.Filter {
 	fs := []event.Filter{
 		key.FocusFilter{Target: e},
@@ -79,6 +86,10 @@ func (e *Editor) filters() []event.Filter {
 		for _, n := range []key.Name{"H", "J", "K", "L"} {
 			fs = append(fs, key.Filter{Focus: e, Name: n, Optional: opt})
 		}
+	}
+	if len(e.marks) > 0 {
+		// F8 steps through the cells a conversion could not keep.
+		fs = append(fs, key.Filter{Focus: e, Name: key.NameF8, Optional: key.ModShift})
 	}
 	return e.plainFilters(fs)
 }
@@ -168,6 +179,13 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 			if e.sel != nil {
 				e.Clear()
 			}
+		case key.NameF8:
+			if ke.Modifiers.Contain(key.ModShift) {
+				e.StepMark(-1)
+			} else {
+				e.StepMark(1)
+			}
+			gtx.Execute(op.InvalidateCmd{})
 		case key.NameEscape:
 			e.sel = nil
 		}
@@ -452,9 +470,17 @@ func (e *Editor) layoutLive(gtx layout.Context, th *material.Theme, r image.Rect
 		e.addrFed = true
 	}
 	tr := e.tr
+	// The chip: what live editing does now and, when it is off, whether it
+	// could be on.
 	state := label(tr.T("gfx_live_off"))
-	if e.Live {
+	switch {
+	case e.Live:
 		state.label = tr.T("gfx_live_active")
+		if e.LiveAddr >= 0 {
+			state.label = tr.TF("gfx_live_active_at", map[string]any{"Addr": formatAddr(e.LiveAddr)})
+		}
+	case e.Session != nil && e.Session():
+		state.label = tr.T("gfx_live_off_running")
 	}
 	e.cLive = append(e.cLive[:0], tip(tog(b("live", cButton, icons.Monitor, tr.T("gfx_live_switch"), actLive, 0), e.Live), tr.T("gfx_live_tip"), "", 0), state)
 	y := e.flow(gtx, th, r, h, e.cLive) + gtx.Dp(6)
@@ -566,6 +592,10 @@ func (e *Editor) layoutCanvas(gtx layout.Context, th *material.Theme, r image.Re
 		}
 		r := e.markRect(m)
 		fill(gtx, image.Rect(px(r.Min.X), py(r.Min.Y), px(r.Max.X), py(r.Max.Y)), colConfl)
+	}
+	if m, ok := e.currentMark(); ok {
+		r := e.markRect(m)
+		outline(gtx, image.Rect(px(r.Min.X), py(r.Min.Y), px(r.Max.X), py(r.Max.Y)), colConflLn, 2)
 	}
 	if c := e.conflict; c != nil && e.bitmapLike() {
 		cr := e.conflictRect(c)

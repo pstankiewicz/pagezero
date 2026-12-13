@@ -30,6 +30,7 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdRebuildAll, func() { s.startJob(jobRebuildAll) })
 	s.disp.On(ide.CmdPrgExportListing, s.prgExportListing)
 	s.disp.On(ide.CmdPrgExportSource, s.prgExportSource)
+	s.disp.On(ide.CmdDriveCodeToggle, s.toggleDriveCode)
 	s.disp.On(ide.CmdRun, func() { s.startJob(jobRun) })
 	s.disp.On(ide.CmdStop, s.stop)
 	s.disp.On(ide.CmdRunUltimate, func() { s.startJob(jobUltimate) })
@@ -98,8 +99,13 @@ func (s *state) poll() {
 		s.diagSeq = st.DiagSeq
 		s.probs.Set(st.Diagnostics)
 		s.panel.reset()
-		if st.Errors > 0 && !s.panel.visible {
-			s.panel.visible = true
+		switch {
+		case st.Errors > 0 && !s.panel.visible:
+			s.panel.visible, s.panel.auto = true, true
+		case st.Errors == 0 && st.Kind == ide.KindBuilt && s.panel.auto:
+			// The build that opened the panel is fixed: close it unless the
+			// user has used it since.
+			s.panel.visible, s.panel.auto = false, false
 		}
 		if st.Kind == ide.KindBuildFailed && st.Errors > 0 {
 			s.stepProblem(true) // the caret goes to the first error
@@ -124,6 +130,10 @@ func (s *state) poll() {
 
 // applyWorkspace is called on the UI goroutine when discovery is done.
 func (s *state) applyWorkspace(ws ide.Workspace) {
+	if dir := s.trustAskDir; dir != "" {
+		s.trustAskDir = ""
+		defer s.askTrustAtOpen(dir, ws)
+	}
 	if f := s.afterLoad; f != nil {
 		s.afterLoad = nil
 		defer f()
@@ -228,20 +238,21 @@ func (s *state) startJob(kind jobKind) { s.startJobNet(kind, false) }
 // tests force another.
 var mega65GOOS = runtime.GOOS
 
-// mega65NetWarning shows, before every MEGA65 debug start on Windows, that
+// mega65NetWarning shows, before a MEGA65 debug start on Windows (once per
+// run of the IDE: Continue is remembered until the IDE ends), that
 // Xemu's monitor port is reachable from the local network while debugging
 // (Xemu binds it on all interfaces; the owner approved this exception to
 // the 127.0.0.1 rule with this warning). Continue runs then. It reports
 // whether the warning is shown.
 func (s *state) mega65NetWarning(kind jobKind, then func()) bool {
-	if kind != jobDebug || s.ws.Project == nil || !xmega65.NetworkExposed(mega65GOOS) {
+	if kind != jobDebug || s.mega65Warned || s.ws.Project == nil || !xmega65.NetworkExposed(mega65GOOS) {
 		return false
 	}
 	if m, ok := s.ws.Project.MachineProfile(); !ok || m.Emulator != machine.EmulatorMEGA65 {
 		return false
 	}
 	s.showModal(s.tr.T("mega65_net_title"), s.tr.T("mega65_net_message"),
-		modalBtn{label: s.tr.T("mega65_net_continue"), act: then},
+		modalBtn{label: s.tr.T("mega65_net_continue"), act: func() { s.mega65Warned = true; then() }},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true, def: true})
 	return true
 }
@@ -249,6 +260,10 @@ func (s *state) mega65NetWarning(kind jobKind, then func()) bool {
 // startJobNet is startJob; netOK says the user accepted the MEGA65
 // debugger's network port for this start.
 func (s *state) startJobNet(kind jobKind, netOK bool) {
+	if s.gt.rec != nil {
+		s.status = s.tr.T("why_recording") // the recorder owns the emulator
+		return
+	}
 	switch {
 	case !s.wsLoaded:
 		s.status = s.tr.T("status_loading_project")
@@ -259,7 +274,7 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 		}
 		return
 	}
-	s.vb.retry = false // a new start replaces a Run that waited for VICE
+	s.xt.retry.on = false // a new start replaces a job that waited for a tool
 	if !s.saveAll() {
 		return
 	}
@@ -599,6 +614,7 @@ func firstLine(err error) string {
 }
 
 func (s *state) toggleProblems() {
+	s.panel.auto = false
 	s.panel.visible = !s.panel.visible
 	if s.panel.visible {
 		s.panel.focusReq = true
@@ -627,7 +643,7 @@ func (s *state) stepProblem(next bool) {
 func (s *state) afterPanel(gtx layout.Context) {
 	if s.panel.closeReq {
 		s.panel.closeReq = false
-		s.panel.visible = false
+		s.panel.visible, s.panel.auto = false, false
 		s.focus = true
 		gtx.Execute(op.InvalidateCmd{})
 	}

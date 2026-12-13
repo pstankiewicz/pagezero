@@ -59,3 +59,47 @@ func waitCalls(t *testing.T, r *debugRig, n int) {
 	}
 	t.Fatalf("expected %d writes, got %v", n, r.fake.Calls())
 }
+
+func TestLiveEditingIsRememberedForTheSession(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	mk := func() *gfxed.Editor {
+		ed, err := gfxed.NewEditor(r.s.tr, gfx.NewSpriteSet(1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.s.addGfx(ed)
+		return ed
+	}
+	first := mk()
+	if err := first.SetLiveAddr("$2000"); err != nil {
+		t.Fatal(err)
+	}
+	first.SetLive(true)
+	first.OnLive(true) // what the button does after switching
+	if !r.s.gfx.liveWanted {
+		t.Fatal("the choice is not kept")
+	}
+	// A new editor with a known address starts live; one without does not.
+	second := mk()
+	if err := second.SetLiveAddr("$3000"); err != nil {
+		t.Fatal(err)
+	}
+	r.s.autoLive(second)
+	if !second.Live {
+		t.Fatalf("not live: %q", second.Status())
+	}
+	third := mk()
+	r.s.autoLive(third)
+	if third.Live {
+		t.Fatal("live without an address")
+	}
+	// Switching it off is remembered too.
+	second.OnLive(false)
+	fourth := mk()
+	_ = fourth.SetLiveAddr("$4000")
+	r.s.autoLive(fourth)
+	if fourth.Live {
+		t.Fatal("live although it was switched off")
+	}
+}

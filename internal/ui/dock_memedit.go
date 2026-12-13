@@ -25,6 +25,7 @@ type memEdit struct {
 	half  bool   // the first hex digit of the byte is typed
 	hi    byte   // that digit
 	focus bool   // ask for the keyboard focus in the next frame
+	had   bool   // the cursor has had the focus since it was placed
 	tag   struct{}
 }
 
@@ -51,7 +52,7 @@ func (s *state) memClick(addr uint16, ascii bool) {
 	}
 	d.note = ""
 	e := &d.me
-	e.on, e.addr, e.ascii, e.half, e.focus = true, addr, ascii, false, true
+	e.on, e.addr, e.ascii, e.half, e.focus, e.had = true, addr, ascii, false, true, false
 	s.focus = false // the editor does not take the keyboard back
 }
 
@@ -84,7 +85,7 @@ func (s *state) memMove(addr int) {
 	d := s.dbg
 	addr = max(0, min(addr, 0xFFFF))
 	d.me.addr, d.me.half = uint16(addr), false
-	rows := d.rows()
+	rows := d.memRows()
 	first := int(d.memAddr)
 	switch {
 	case addr < first:
@@ -141,6 +142,14 @@ func (s *state) memKey(name key.Name, shift bool) {
 		s.memLeave()
 	case key.NameTab:
 		e.ascii, e.half = !e.ascii, false
+	case key.NamePageUp:
+		s.memMove(int(e.addr) - s.dbg.memPageBytes())
+	case key.NamePageDown:
+		s.memMove(int(e.addr) + s.dbg.memPageBytes())
+	case key.NameHome:
+		s.memMove(int(e.addr) &^ 15)
+	case key.NameEnd:
+		s.memMove(int(e.addr)&^15 + 15)
 	case key.NameLeftArrow:
 		s.memMove(int(e.addr) - 1)
 	case key.NameRightArrow:
@@ -188,7 +197,8 @@ func (s *state) memEditEvents(pp *dockPainter, area image.Rectangle) {
 	}
 	fs := []event.Filter{key.FocusFilter{Target: &e.tag}}
 	for _, n := range []key.Name{key.NameEscape, key.NameReturn, key.NameEnter, key.NameTab,
-		key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameDeleteBackward} {
+		key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameDeleteBackward,
+		key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
 		fs = append(fs, key.Filter{Focus: &e.tag, Name: n, Optional: key.ModShift})
 	}
 	for {
@@ -197,6 +207,14 @@ func (s *state) memEditEvents(pp *dockPainter, area image.Rectangle) {
 			return
 		}
 		switch ev := ev.(type) {
+		case key.FocusEvent:
+			if ev.Focus {
+				e.had = true
+			} else if e.had {
+				// Blur (a click in the editor or another panel): leave the
+				// edit mode; the focus is not taken back.
+				e.on, e.half, e.had = false, false, false
+			}
 		case key.EditEvent:
 			for _, r := range ev.Text {
 				s.memType(r)
@@ -250,7 +268,7 @@ func (e *memEdit) halfText() string { return fmt.Sprintf("%X_", e.hi) }
 func (s *state) layoutMemRow(pp *dockPainter, snap *ide.Snapshot, row int, ro bool) {
 	d := s.dbg
 	m := snap.Mem
-	y := row * d.rowH
+	y := (row + memHeaderRows) * d.rowH
 	cell := func(r image.Rectangle, cur bool) {
 		switch {
 		case cur:
@@ -275,7 +293,7 @@ func (s *state) layoutMemRow(pp *dockPainter, snap *ide.Snapshot, row int, ro bo
 			txt = d.me.halfText()
 		}
 		pp.text(x, y, 3*d.cw, txt, c)
-		pp.zone(r, func() { s.memClick(addr, false) })
+		pp.zoneMenu(r, func() { s.memClick(addr, false) }, func() []menuItem { return s.memByteMenu(addr) })
 	}
 	// PETSCII and screen codes as plain characters; the PETSCII ones are
 	// edited in place.
@@ -289,8 +307,20 @@ func (s *state) layoutMemRow(pp *dockPainter, snap *ide.Snapshot, row int, ro bo
 		addr := m.Addr + uint16(row*16+k)
 		r := image.Rect(x+k*d.cw, y, x+(k+1)*d.cw, y+d.rowH)
 		cell(r, d.me.on && d.me.addr == addr && d.me.ascii)
-		pp.zone(r, func() { s.memClick(addr, true) })
+		pp.zoneMenu(r, func() { s.memClick(addr, true) }, func() []menuItem { return s.memByteMenu(addr) })
 	}
 	pp.text(x, y, 17*d.cw, pe.String(), tok().TextSecondary)
 	pp.text(x+17*d.cw, y, 17*d.cw, sc.String(), tok().TextSecondary)
 }
+
+// memByteMenu is the context menu of a byte of the Memory tab: watch it, or
+// stop when the program writes it.
+func (s *state) memByteMenu(addr uint16) []menuItem {
+	return []menuItem{
+		{label: s.tr.T("dbg_ctx_watch"), act: func() { s.addToWatch(watchByteExpr(addr)) }},
+		{label: s.tr.T("dbg_ctx_break_changed"), disabled: s.ctl.Debug() == nil, act: func() { s.breakWhenChanged(addr) }},
+	}
+}
+
+// watchByteExpr is the watch expression of the byte at an address.
+func watchByteExpr(addr uint16) string { return fmt.Sprintf("b($%04X)", addr) }

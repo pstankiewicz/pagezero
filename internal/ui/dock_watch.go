@@ -58,41 +58,46 @@ func (s *state) layoutWatch(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		}
 		n++
 	}
-	const colVal = 34
-	del := s.tr.T("dbg_btn_delete")
 	for i, text := range list {
 		var wr ide.WatchRow
 		if i < len(rows) && rows[i].Expr == text {
 			wr = rows[i]
 		}
 		idx := i
-		draw(func(row int) {
-			y := row * d.rowH
-			cell := image.Rect(0, y, colVal*d.cw, y+d.rowH)
-			pp.editable(cell, min(len([]rune(text)), 32)*d.cw)
-			pp.cols(0, row, 0, fmt.Sprintf("%-32.32s", text), tok().Symbol)
-			pp.zone(cell, func() { s.askWatchExpr(idx, text) })
-			switch {
-			case wr.Err != "":
-				pp.cols(0, row, colVal, s.watchErrText(wr.ErrKey, wr.ErrArg, wr.Err), tok().Error)
-			case wr.Expr == "":
-				// not evaluated yet
-			default:
-				c := tok().Text
-				if wr.Changed {
-					c = tok().Changed
-				}
-				pp.cols(0, row, colVal, wr.Value, c)
-			}
-			x := r.Dx() - (len([]rune(del))+1)*d.cw
-			pp.cols(0, row, x/d.cw, del, tok().TextSecondary)
-			pp.zone(image.Rect(x, y, r.Dx(), y+d.rowH), func() {
-				s.ctl.Watches.Remove(idx)
-				s.touch()
-				s.refreshDebug()
-			})
-		})
+		draw(func(row int) { s.drawWatchRow(pp, r, row, idx, text, wr) })
 	}
+}
+
+// drawWatchRow draws watch expression idx in a row of the dock: the
+// expression (a click edits it), its value or error, and delete.
+func (s *state) drawWatchRow(pp *dockPainter, r image.Rectangle, row, idx int, text string, wr ide.WatchRow) {
+	d := s.dbg
+	const colVal = 34
+	del := s.tr.T("dbg_btn_delete")
+	y := row * d.rowH
+	cell := image.Rect(0, y, colVal*d.cw, y+d.rowH)
+	pp.editable(cell, min(len([]rune(text)), 32)*d.cw)
+	pp.cols(0, row, 0, fmt.Sprintf("%-32.32s", text), tok().Symbol)
+	pp.zone(cell, func() { s.askWatchExpr(idx, text) })
+	switch {
+	case wr.Err != "":
+		pp.cols(0, row, colVal, s.watchErrText(wr.ErrKey, wr.ErrArg, wr.Err), tok().Error)
+	case wr.Expr == "":
+		// not evaluated yet
+	default:
+		c := tok().Text
+		if wr.Changed {
+			c = tok().Changed
+		}
+		pp.cols(0, row, colVal, wr.Value, c)
+	}
+	x := r.Dx() - (len([]rune(del))+1)*d.cw
+	pp.cols(0, row, x/d.cw, del, tok().TextSecondary)
+	pp.zone(image.Rect(x, y, r.Dx(), y+d.rowH), func() {
+		s.ctl.Watches.Remove(idx)
+		s.touch()
+		s.refreshDebug()
+	})
 }
 
 // askWatchExpr opens the prompt to add a watch (index -1) or to edit one.

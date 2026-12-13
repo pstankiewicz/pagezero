@@ -721,14 +721,13 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	buildFn := c.deps.Build
 	if job.Restart {
-		// Restart Program builds nothing: it starts the last result again.
+		// Restart Program builds first (an incremental build, cheap when no
+		// source changed) so it never starts a stale program, for example
+		// after a refused Apply Changes. A failed build keeps the old
+		// program running.
 		l := c.reusable()
 		if l == nil || l.res == nil {
 			return fail(ErrNoSession)
-		}
-		last := l.res
-		buildFn = func(context.Context, *project.Project, string, build.Options) (*build.Result, error) {
-			return last, nil
 		}
 		job.Run, job.Debug, job.Ultimate = true, false, false
 	}

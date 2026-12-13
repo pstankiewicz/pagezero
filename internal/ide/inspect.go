@@ -52,8 +52,8 @@ type Request struct {
 	// SIDChips: the addresses of the SID chips to read for WantSID (see
 	// sidregs.go); none means the one at $D400.
 	SIDChips []uint16
-	// Live asks for the memory and screen parts of a running program (the
-	// live preview): every read stops the program for a moment, so the UI
+	// Live asks for the memory, screen and watch parts of a running program
+	// (the live preview, the Watch tab): every read stops the program for a moment, so the UI
 	// asks only at the rate of the user's setting.
 	Live bool
 }
@@ -131,8 +131,8 @@ type Snapshot struct {
 	// computer. A drive's snapshot has registers, disassembly, memory and
 	// points only.
 	DriveUnit int
-	// Live is set on a snapshot read while the program ran (only Mem and
-	// Screen are filled).
+	// Live is set on a snapshot read while the program ran (only Mem, Screen
+	// and Watches are filled).
 	Live   bool
 	Regs   debugger.Registers
 	Change debugger.RegChanged
@@ -233,7 +233,7 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 		d.fetchGfx(ctx, &snap, req.Gfx)
 	}
 	if req.Want&WantWatch != 0 {
-		d.fetchWatches(ctx, &snap)
+		d.fetchWatches(ctx, &snap, false)
 	}
 	if req.Want&WantVars != 0 {
 		d.fetchVars(ctx, &snap)
@@ -269,6 +269,9 @@ func (d *Debug) fetchLive(ctx context.Context, req Request, snap *Snapshot) {
 	d.fetchMemory(ctx, req, snap)
 	if req.Want&WantScreen != 0 {
 		d.fetchScreen(ctx, snap)
+	}
+	if req.Want&WantWatch != 0 {
+		d.fetchWatches(ctx, snap, true)
 	}
 }
 

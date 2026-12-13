@@ -7,6 +7,8 @@ package ui
 import (
 	"image"
 	"os"
+	"pagezero/internal/conflict"
+	"pagezero/internal/theme"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -100,8 +102,12 @@ type openDoc struct {
 	memLang string
 	// The inlay hints of the visible lines, valid for one state of the text
 	// and of the symbols (see inlay.go).
-	inlayKey   inlayKey
-	inlayCache map[int]string
+	// The conflict blocks of the text, valid for one version (conflict.go).
+	conflVer    uint64
+	conflBlocks []conflict.Block
+	conflSeen   bool
+	inlayKey    inlayKey
+	inlayCache  map[int]string
 	// prevOpt is the optimisation level this tab's 6502 panel was given by
 	// the user; empty follows the target (see preview_opt.go).
 	prevOpt string
@@ -127,6 +133,8 @@ type state struct {
 	snaps     []snapshot.Entry
 	snapsErr  error
 	snapDirty bool
+	// buildStamp replaces the controller's build stamp (tests).
+	buildStamp func() string
 
 	view  *ide.DebugViewState // the Heat map and Graphics settings, saved with the workspace
 	cDirs map[string]cDirInfo // cached "has C sources" per folder (langprov.go)
@@ -140,15 +148,26 @@ type state struct {
 	// outlive the docks and are kept in the session.
 	dockHeightDp int
 	dockRegsHide bool
-	langPinned   bool
-	langSig      fileSig // the settings file as last read for the language
+	// dockRegsBasic says the registers column is shown in a BASIC session
+	// (hidden there by default); it is not saved.
+	dockRegsBasic bool
+	// plainBasicDock turns the BASIC defaults of the dock off (tests that
+	// drive a BASIC program through the machine-code panels).
+	plainBasicDock bool
+	langPinned     bool
+	langSig        fileSig // the settings file as last read for the language
 	// motionMode is the Reduce motion setting (settings.MotionSystem,
 	// MotionReduce or MotionFull).
 	motionMode string
 	// themeSystem is set while the theme follows the light or dark look of
 	// the system ("[ui] theme" empty or "system").
 	themeSystem bool
-	th          *material.Theme
+	// themeCommitted is the theme the window has chosen; themePreview is the
+	// ID of the theme a highlighted row of the theme menu shows for now ("":
+	// none), which goes back to the committed one when the highlight leaves.
+	themeCommitted *theme.Theme
+	themePreview   string
+	th             *material.Theme
 
 	// docs are the open documents; cur is the one being edited (the shown
 	// tab of the focused group, or the last one while a graphics editor is
@@ -184,8 +203,10 @@ type state struct {
 	diagSeq                uint64
 	probs                  *problems.List
 	panel                  problemsPanel
+	refs                   refsPanel // the references panel
 	prev                   previewPanel
 	trust                  trustState
+	mega65Warned           bool     // the Windows network warning of the MEGA65 debugger was accepted in this run
 	lastJob                jobKind  // the kind of the last build, run or debug asked for
 	mm                     memmapUI // the memory map panel
 	mus                    musicUI  // the music panel (music.go)
@@ -198,6 +219,9 @@ type state struct {
 	// afterLoad runs once the project being discovered is loaded (the files
 	// of a drop that also opened a folder).
 	afterLoad func()
+	// trustAskDir is a folder the user opened: once it is loaded the window
+	// asks whether to trust it, if its project needs that.
+	trustAskDir string
 	// closeOK lets the next close of the window through without asking
 	// (closereq.go).
 	closeOK bool
@@ -232,7 +256,10 @@ type state struct {
 	// hoverVals caches the values read for the hover of one stop; hoverReq is
 	// a hover waiting for its read.
 	hoverVals stopValues
-	hoverReq  *hoverRequest
+	// hoverLocals caches the locals read for the hover of one stop.
+	hoverLocals stopLocals
+	hoverReq    *hoverRequest
+	oneShot     *oneShotBP // the breakpoint of Debug to Here, until it is hit
 	// execHostDoc shows the computer's line while a drive is the target.
 	execHostDoc *openDoc
 	marks       map[int]ide.Breakpoint
@@ -244,23 +271,25 @@ type state struct {
 	disk diskState
 
 	// The window shell.
-	cfg    *ide.UserConfig
-	keymap *ide.Keymap
-	sess   *ide.SavedSession
-	grid   grid
-	exp    projectTree
-	menu   menuState
-	nm     nativeMenu // the system's menu bar (macOS)
-	pal    palette
-	scr    scriptState        // user scripts (scripts.go)
-	binReq bool               // the hex tab takes the keyboard on the next frame
-	td     *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
-	lint   []problems.Problem // findings of the 6502 performance lint
-	asmt   asmTestState       // the 6502 unit tests
-	gt     gameTestState      // the recorded-input game tests
-	sym    symState
-	refJob *refJob
-	renJob *renameJob
+	cfg     *ide.UserConfig
+	keymap  *ide.Keymap
+	sess    *ide.SavedSession
+	grid    grid
+	exp     projectTree
+	menu    menuState
+	nm      nativeMenu // the system's menu bar (macOS)
+	pal     palette
+	scr     scriptState               // user scripts (scripts.go)
+	binReq  bool                      // the hex tab takes the keyboard on the next frame
+	toolMem map[string][]toolMemField // the last values of the tool dialogs, this session
+	td      *toolDlg                  // the open tool dialog (tables, gradients, text, calculator)
+	lint    []problems.Problem        // findings of the 6502 performance lint
+	asmt    asmTestState              // the 6502 unit tests
+	gt      gameTestState             // the recorded-input game tests
+	sym     symState
+	refJob  *refJob
+	renJob  *renameJob
+	bulk    *bulkUndo // the last Replace in Files or Rename, for its undo
 	// infoOverride replaces the build's address map in tests.
 	infoOverride *debuginfo.Info
 	fresh        map[string]freshEntry
@@ -303,6 +332,9 @@ type state struct {
 	gp       gitPanel // the Git panel (gitpanel.go)
 
 	closeWindow func()
+	// raiseWindow brings the window to the front (nil in tests); a window
+	// system that refuses it leaves the window where it is.
+	raiseWindow func()
 	arg         string // what discover was asked for
 	argExplicit bool   // the workspace was named by the user, not remembered
 	lastKind    ide.Kind
@@ -380,9 +412,14 @@ func newState(opts Options, wake func()) *state {
 		s.exp.width = w
 	}
 	s.exp.visible = !s.sess.SidebarHidden
+	s.findLoad()
 	s.tbar.visible = !s.sess.ToolbarHidden
 	s.sid.heightDp = s.sess.SIDPanelHeight
 	s.dockHeightDp, s.dockRegsHide = s.sess.DockHeight, s.sess.DockRegsHidden
+	if s.sess.HelpOpen {
+		s.help.title, s.help.md = s.tr.T("help_panel_title"), s.tutKeys(s.tr.T("help_panel_intro"))
+		s.help.visible = true
+	}
 	s.dlg.init()
 	s.pal.init()
 	s.initMenu()
@@ -401,6 +438,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerFindCommands()
 	s.registerScriptCommands()
 	s.registerThemeCommands()
+	s.registerMachineCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
 	s.argExplicit = arg != ""
@@ -441,6 +479,7 @@ func Run(w *app.Window, opts Options) error {
 
 	s.dlg.attach(w)
 	s.closeWindow = func() { w.Perform(system.ActionClose) }
+	s.raiseWindow = func() { w.Perform(system.ActionRaise) }
 	var ops op.Ops
 	var smoke *smokeWriter
 	if opts.SmokeReport != "" {
@@ -532,9 +571,6 @@ func (s *state) open(path string, b *Bench) {
 	od := s.add(doc)
 	s.grid.rows[0][0].tabs = []*tab{{od: od, ed: od.ed}}
 	s.show(od)
-	if path == "" && s.status == "" {
-		s.status = s.tr.T("status_no_file")
-	}
 }
 
 // add registers a document and returns it with its editor.
@@ -682,9 +718,6 @@ func (s *state) layout(gtx layout.Context) {
 		s.edQueue = s.edQueue[1:]
 		f()
 	}
-	if !s.startScreenFits() {
-		s.start.off = false
-	}
 	startOn := s.startScreenOn()
 	if startOn && !s.start.shown {
 		s.start.focusReq = true
@@ -711,7 +744,10 @@ func (s *state) layout(gtx layout.Context) {
 	s.findFrame()
 	s.gutterFrame()
 	s.refsFrame()
+	s.refsPanelFrame()
+	s.helpFollowFrame()
 	s.renameFrame()
+	s.themePreviewFrame()
 	s.gitFrame()
 	// The menu keys go first: the bar, drawn next, shows what they did.
 	s.menuKeys(gtx)
@@ -723,7 +759,6 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutPetPicker(gtx)
 	s.layoutNewProject(gtx)
 	s.layoutExamples(gtx)
-	s.layoutEncyclopedia(gtx)
 	s.layoutSettings(gtx)
 	s.layoutTools(gtx)
 	s.layoutRecords(gtx)

@@ -3,6 +3,7 @@ package ide
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -96,17 +97,31 @@ func BuildDirs(p *project.Project) map[string]bool {
 	return m
 }
 
+// Errors of the file operations. The UI maps them to its own language; the
+// texts here are English for logs and tests.
+var (
+	ErrNameEmpty   = errors.New("the name is empty")
+	ErrNameSlash   = errors.New("the name must not contain / or \\")
+	ErrNameLong    = errors.New("the name is too long")
+	ErrOutside     = errors.New("the file is outside the project folder")
+	ErrNotFolder   = errors.New("the target is not a folder")
+	ErrIntoItself  = errors.New("a folder cannot be moved into itself")
+	ErrNameTaken   = errors.New("already exists")
+	ErrSymlinkCopy = errors.New("symbolic links are not copied")
+	ErrTooMany     = errors.New("too many entries to copy")
+)
+
 // ValidName checks a file or folder name typed by the user: one element,
 // valid on every OS (the rules of project paths).
 func ValidName(name string) error {
 	if name == "" {
-		return errors.New("the name is empty")
+		return ErrNameEmpty
 	}
 	if strings.ContainsAny(name, `/\`) {
-		return errors.New("the name must not contain / or \\")
+		return ErrNameSlash
 	}
 	if len(name) > 255 {
-		return errors.New("the name is too long")
+		return ErrNameLong
 	}
 	return project.CheckRelPath(name)
 }
@@ -120,7 +135,7 @@ func JoinInside(root, dir, name string) (string, error) {
 	}
 	p := filepath.Join(dir, name)
 	if !project.Inside(root, p) {
-		return "", fmt.Errorf("%q is outside the folder %s", name, root)
+		return "", fmt.Errorf("%q: %w", name, ErrOutside)
 	}
 	return p, nil
 }
@@ -155,17 +170,53 @@ func Rename(root, path, name string) (string, error) {
 		return "", err
 	}
 	if !project.Inside(root, path) {
-		return "", errors.New("the file is outside the project folder")
+		return "", ErrOutside
 	}
 	if p == path {
 		return p, nil
 	}
 	if st, err := os.Lstat(p); err == nil {
 		if old, err := os.Lstat(path); err != nil || !os.SameFile(st, old) {
-			return "", fmt.Errorf("%q already exists", name)
+			return "", fmt.Errorf("%q %w", name, ErrNameTaken)
 		}
 	}
 	return p, os.Rename(path, p)
+}
+
+// ErrExists is returned by Move when the target folder already has an entry
+// with that name; nothing is overwritten.
+var ErrExists = errors.New("already exists in the target folder")
+
+// Move puts path into the folder destDir, keeping its name, and returns the new
+// path. Both must be inside root (symbolic links resolved) and root itself
+// cannot be moved. A folder cannot go into itself, and an existing entry of the
+// same name is never replaced (ErrExists). Moving into the folder it is in is
+// not a change.
+func Move(root, path, destDir string) (string, error) {
+	if filepath.Clean(path) == filepath.Clean(root) || !project.Inside(root, path) {
+		return "", ErrOutside
+	}
+	if st, err := os.Stat(destDir); err != nil || !st.IsDir() {
+		return "", ErrNotFolder
+	}
+	name := filepath.Base(path)
+	dest, err := JoinInside(root, destDir, name)
+	if err != nil {
+		return "", err
+	}
+	if PathKey(filepath.Dir(path)) == PathKey(destDir) {
+		return path, nil
+	}
+	if st, err := os.Lstat(path); err == nil && st.IsDir() {
+		k := PathKey(path) + string(filepath.Separator)
+		if d := PathKey(destDir); d == PathKey(path) || strings.HasPrefix(d+string(filepath.Separator), k) {
+			return "", ErrIntoItself
+		}
+	}
+	if _, err := os.Lstat(dest); err == nil {
+		return "", fmt.Errorf("%q %w", name, ErrExists)
+	}
+	return dest, os.Rename(path, dest)
 }
 
 // ErrNoTrash is returned by Trash when the OS has no trash this program can
@@ -222,4 +273,100 @@ func RelSlash(root, path string) string {
 		return ""
 	}
 	return filepath.ToSlash(rel)
+}
+
+// maxDupEntries bounds how many entries Duplicate copies from a folder.
+const maxDupEntries = 20000
+
+// DuplicateName picks a free name next to path: "a.asm" becomes
+// "a copy.asm", then "a copy 2.asm", and so on.
+func DuplicateName(path string) string {
+	dir, base := filepath.Split(path)
+	ext := filepath.Ext(base)
+	st, err := os.Lstat(path)
+	if err == nil && st.IsDir() {
+		ext = ""
+	}
+	stem := strings.TrimSuffix(base, ext)
+	for i := 1; ; i++ {
+		suffix := " copy"
+		if i > 1 {
+			suffix = fmt.Sprintf(" copy %d", i)
+		}
+		p := filepath.Join(dir, stem+suffix+ext)
+		if _, err := os.Lstat(p); err != nil {
+			return p
+		}
+	}
+}
+
+// Duplicate copies a file or a folder (with its contents) to a free name
+// next to it and returns the new path. Symbolic links are not followed and
+// not copied. Both ends must lie inside root.
+func Duplicate(root, path string) (string, error) {
+	if err := checkRemovable(root, path); err != nil {
+		return "", ErrOutside
+	}
+	st, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		return "", ErrSymlinkCopy
+	}
+	dst := DuplicateName(path)
+	if !project.Inside(root, dst) {
+		return "", ErrOutside
+	}
+	count := 0
+	if err := copyTree(path, dst, st, &count, 0); err != nil {
+		_ = os.RemoveAll(dst)
+		return "", err
+	}
+	return dst, nil
+}
+
+func copyTree(src, dst string, st os.FileInfo, count *int, depth int) error {
+	if *count++; *count > maxDupEntries || depth > 64 {
+		return ErrTooMany
+	}
+	if st.IsDir() {
+		if err := os.Mkdir(dst, 0o755); err != nil {
+			return err
+		}
+		des, err := os.ReadDir(src)
+		if err != nil {
+			return err
+		}
+		for _, de := range des {
+			info, err := de.Info()
+			if err != nil {
+				return err
+			}
+			if info.Mode()&os.ModeSymlink != 0 || !(info.IsDir() || info.Mode().IsRegular()) {
+				continue
+			}
+			if err := copyTree(filepath.Join(src, de.Name()), filepath.Join(dst, de.Name()), info, count, depth+1); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if !st.Mode().IsRegular() {
+		return errors.New("not a regular file")
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }

@@ -1,6 +1,8 @@
 package view
 
 import (
+	"image"
+
 	"gioui.org/f32"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
@@ -10,14 +12,22 @@ import (
 // Mark is what the breakpoint column shows for a line.
 type Mark uint8
 
-// Marks. A dot is a breakpoint, a diamond a conditional breakpoint or a
-// logpoint, and an outline (hollow) one that is disabled or has no code.
+// Marks. A dot is a breakpoint, a diamond a conditional breakpoint (a
+// condition or an ignore count), a triangle a logpoint, and an outline
+// (hollow) one that is disabled or has no code.
 const (
 	MarkNone     Mark = iota
 	MarkBreak         // filled dot
 	MarkCond          // filled diamond
 	MarkBreakOff      // hollow dot: disabled, or the line has no address
 	MarkCondOff       // hollow diamond
+	MarkLog           // filled triangle: a logpoint, which prints and goes on
+	MarkLogOff        // hollow triangle
+	// The marks of a "@test" line: a run triangle, and the same after the
+	// test passed (green) or failed (red).
+	MarkTest
+	MarkTestPass
+	MarkTestFail
 	// MarkDrive is added to a mark of a breakpoint in a disk drive's CPU: it
 	// is drawn as a square (a diamond stays a diamond).
 	MarkDrive Mark = 0x80
@@ -66,12 +76,22 @@ func (e *Editor) drawMark(gtx layout.Context, m Mark, exec arrow, y int) {
 	col := e.Style.Breakpoint
 	drive := m&MarkDrive != 0
 	m &^= MarkDrive
-	hollow := m == MarkBreakOff || m == MarkCondOff
+	if m == MarkTest || m == MarkTestPass || m == MarkTestFail {
+		e.drawTestMark(gtx, m, y)
+		m = MarkNone
+	}
+	hollow := m == MarkBreakOff || m == MarkCondOff || m == MarkLogOff
 	diamond := m == MarkCond || m == MarkCondOff
+	tri := m == MarkLog || m == MarkLogOff
 	if m != MarkNone {
 		var path clip.Path
 		path.Begin(gtx.Ops)
-		if diamond {
+		if tri {
+			path.MoveTo(f32.Pt(cx, cy-rf))
+			path.LineTo(f32.Pt(cx+rf, cy+rf*0.8))
+			path.LineTo(f32.Pt(cx-rf, cy+rf*0.8))
+			path.Close()
+		} else if diamond {
 			path.MoveTo(f32.Pt(cx, cy-rf))
 			path.LineTo(f32.Pt(cx+rf, cy))
 			path.LineTo(f32.Pt(cx, cy+rf))
@@ -120,5 +140,44 @@ func (e *Editor) drawMark(gtx layout.Context, m Mark, exec arrow, y int) {
 		default:
 			paint.FillShape(gtx.Ops, e.Style.Caret, clip.Outline{Path: spec}.Op())
 		}
+	}
+}
+
+// drawTestMark paints the run triangle of a "@test" line in the breakpoint
+// column: in the text colour before a run, green after a pass, red after a
+// failure (with a small cross-bar so the state does not rest on colour only:
+// a pass is a filled triangle, a fail a triangle with a bar at its tip).
+func (e *Editor) drawTestMark(gtx layout.Context, m Mark, y int) {
+	size := e.markW
+	pad := size / 5
+	r := (size - 2*pad) / 2
+	if r < 2 {
+		return
+	}
+	cx, cy := float32(size)/2, float32(y)+float32(e.lineH)/2
+	rf := float32(r)
+	col := e.Style.GutterText
+	switch m {
+	case MarkTestPass:
+		col = e.Style.CoverHit
+	case MarkTestFail:
+		col = e.Style.CoverMiss
+	}
+	var path clip.Path
+	path.Begin(gtx.Ops)
+	path.MoveTo(f32.Pt(cx-rf*0.7, cy-rf))
+	path.LineTo(f32.Pt(cx+rf, cy))
+	path.LineTo(f32.Pt(cx-rf*0.7, cy+rf))
+	path.Close()
+	spec := path.End()
+	if m == MarkTest {
+		paint.FillShape(gtx.Ops, col, clip.Stroke{Path: spec, Width: max(float32(gtx.Dp(1.5)), 1)}.Op())
+		return
+	}
+	paint.FillShape(gtx.Ops, col, clip.Outline{Path: spec}.Op())
+	if m == MarkTestFail {
+		w := max(float32(gtx.Dp(1.5)), 1)
+		bar := clip.Rect{Min: image.Pt(int(cx+rf-w), int(cy-rf)), Max: image.Pt(int(cx+rf), int(cy+rf))}
+		paint.FillShape(gtx.Ops, col, bar.Op())
 	}
 }

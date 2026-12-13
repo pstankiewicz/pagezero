@@ -80,10 +80,14 @@ type row struct {
 
 type projectTree struct {
 	visible bool
-	width   int // dp
-	root    *node
-	dimDirs map[string]bool
-	drag    dragState
+	// narrow says the window is below expNarrowDp wide (from the last
+	// frame), which collapses the explorer; forced is the user showing it
+	// anyway with View > Explorer.
+	narrow, forced bool
+	width          int // dp
+	root           *node
+	dimDirs        map[string]bool
+	drag           dragState
 	// multi is the selection of several rows (Shift or Ctrl/Cmd click); it is
 	// empty for a single selected row, which is sel. anchor is where a Shift
 	// click starts its range.
@@ -101,6 +105,10 @@ type projectTree struct {
 	focusReq bool
 	bar      splitter
 	openBtn  hit
+	newBtn   hit
+	hdr      [4]btnState
+	// edit is the name field in the tree, nil when none is open.
+	edit *expEdit
 
 	results chan listResult
 	gen     int
@@ -120,7 +128,7 @@ func (e *projectTree) init() {
 func (s *state) setExplorerRoot(dir string, open []string) {
 	e := &s.exp
 	e.gen++
-	e.root, e.sel, e.top, e.rows, e.dirty = nil, nil, 0, nil, true
+	e.root, e.sel, e.top, e.rows, e.dirty, e.edit = nil, nil, 0, nil, true, nil
 	e.pending = map[string]bool{}
 	for _, p := range open {
 		e.pending[p] = true
@@ -324,6 +332,9 @@ func (e *projectTree) flatten() {
 	walk = func(n *node, depth int) {
 		e.rows = append(e.rows, row{n, depth})
 		if n.dir && n.open {
+			if e.edit != nil && e.edit.ph != nil && e.edit.dir == n {
+				e.rows = append(e.rows, row{e.edit.ph, depth + 1})
+			}
 			for _, k := range n.kids {
 				walk(k, depth+1)
 			}
@@ -383,6 +394,17 @@ func (s *state) expActivate(n *node) {
 }
 
 func (s *state) toggleExplorer() {
+	if s.exp.narrow {
+		// In a narrow window the explorer is collapsed by itself; the
+		// command shows it for now without changing the saved setting.
+		s.exp.forced = !s.exp.forced
+		if s.exp.forced {
+			s.exp.focusReq = true
+		} else {
+			s.refocus()
+		}
+		return
+	}
 	s.exp.visible = !s.exp.visible
 	if s.exp.visible {
 		s.exp.focusReq = true
@@ -478,58 +500,14 @@ func (s *state) expTargetDir() string {
 	return e.sel.realDir()
 }
 
-func (s *state) expNew(folder bool) {
-	dir := s.expTargetDir()
-	if dir == "" {
-		s.status = s.tr.T("explorer_no_folder")
-		return
-	}
-	if n := s.expFind(dir); n != nil && n.dir && !n.open {
-		s.expToggle(n)
-	}
-	root := s.exp.root.path
-	prompt := s.tr.T("explorer_new_file_prompt")
-	if folder {
-		prompt = s.tr.T("explorer_new_folder_prompt")
-	}
-	s.ask(prompt, "", nil, func(name string) {
-		var p string
-		var err error
-		if folder {
-			p, err = ide.CreateFolder(root, dir, name)
-		} else {
-			p, err = ide.CreateFile(root, dir, name)
-		}
-		if err != nil {
-			s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
-			return
-		}
-		s.exp.pendingSel = p
-		s.expReload(dir)
-		if !folder {
-			s.openPath(p)
-		}
-	})
-}
+func (s *state) expNew(folder bool) { s.expStartNew(folder) }
 
 func (s *state) expRename(n *node) {
 	if n.virt {
 		s.expDiskRename(n)
 		return
 	}
-	root := s.exp.root.path
-	s.ask(s.tr.T("explorer_rename_prompt"), n.name, nil, func(name string) {
-		p, err := ide.Rename(root, n.path, name)
-		if err != nil {
-			s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
-			return
-		}
-		if p != n.path {
-			s.renamePath(n.path, p)
-		}
-		s.exp.pendingSel = p
-		s.expReload(filepath.Dir(n.path))
-	})
+	s.expStartRename(n)
 }
 
 func (s *state) expDelete(n *node) {
@@ -538,24 +516,36 @@ func (s *state) expDelete(n *node) {
 		return
 	}
 	root := s.exp.root.path
-	s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name}),
-		modalBtn{label: s.tr.T("btn_move_to_trash"), def: true, act: func() {
-			err := ide.MoveToTrash(root, n.path)
-			if !errors.Is(err, ide.ErrNoTrash) {
-				s.finishDelete(n, err)
-				return
-			}
-			// No trash here: delete for good only if the user says so.
-			s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_permanent", map[string]any{"Name": n.name}),
-				modalBtn{label: s.tr.T("btn_delete"), danger: true, act: func() { s.finishDelete(n, ide.Remove(root, n.path)) }},
-				modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
-		}},
-		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
+	trash := func() {
+		err := ide.MoveToTrash(root, n.path)
+		if !errors.Is(err, ide.ErrNoTrash) {
+			s.finishDelete(n, err)
+			return
+		}
+		// No trash here: delete for good only if the user says so.
+		s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_permanent", map[string]any{"Name": n.name}),
+			modalBtn{label: s.tr.T("btn_delete"), danger: true, act: func() { s.finishDelete(n, ide.Remove(root, n.path)) }},
+			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+	}
+	if s.sess != nil && s.sess.TrashNoAsk {
+		trash()
+		return
+	}
+	btns := []modalBtn{{label: s.tr.T("btn_move_to_trash"), def: true, act: trash}}
+	if s.sess != nil {
+		btns = append(btns, modalBtn{label: s.tr.T("btn_trash_no_ask"), act: func() {
+			s.sess.TrashNoAsk = true
+			s.touch()
+			trash()
+		}})
+	}
+	btns = append(btns, modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
+	s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name}), btns...)
 }
 
 func (s *state) finishDelete(n *node, err error) {
 	if err != nil {
-		s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
 		return
 	}
 	s.closePath(n.path)
@@ -593,7 +583,12 @@ func (s *state) expMenu(n *node, at image.Point) {
 	} else {
 		items = append(items, menuItem{sep: true},
 			menuItem{label: s.tr.T("explorer_rename"), act: func() { s.expRename(n) }},
+			menuItem{label: s.tr.T("explorer_duplicate"), disabled: n.cont, act: func() { s.expDuplicate(n) }},
 			menuItem{label: s.tr.T("explorer_delete"), act: func() { s.expDelete(n) }})
+	}
+	if add := s.diskTargetItems(n); len(add) > 0 {
+		items = append(items, menuItem{sep: true})
+		items = append(items, add...)
 	}
 	items = append(items, menuItem{sep: true},
 		menuItem{label: s.tr.T("explorer_reveal"), act: func() { s.expReveal(n) }},
@@ -679,13 +674,19 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 	size := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: size}, tok().Chrome)
 	hh := gtx.Dp(26)
-	s.drawText(gtx, image.Pt(gtx.Dp(10), s.vcenter(gtx, expTextSp, hh)), strings.ToUpper(s.tr.T("explorer_title")), expTextSp, tok().TextSecondary, size.X-gtx.Dp(16))
+	titleW := size.X - gtx.Dp(16)
+	if e.root != nil {
+		titleW = s.expHeaderButtons(gtx, size.X, hh) - gtx.Dp(14)
+	}
+	s.drawText(gtx, image.Pt(gtx.Dp(10), s.vcenter(gtx, expTextSp, hh)), strings.ToUpper(s.tr.T("explorer_title")), expTextSp, tok().TextSecondary, titleW)
 
 	if e.root == nil {
 		msg := s.tr.T("explorer_empty")
 		s.drawText(gtx, image.Pt(gtx.Dp(10), hh+gtx.Dp(8)), msg, expTextSp, tok().TextSecondary, size.X-gtx.Dp(20))
 		btn := image.Rect(gtx.Dp(10), hh+gtx.Dp(34), size.X-gtx.Dp(10), hh+gtx.Dp(60))
 		s.dialogBtn(gtx, &e.openBtn, btn, s.cmdTitle(ide.CmdFileOpenFolder), expTextSp, true, func() { s.runCommand(ide.CmdFileOpenFolder) })
+		btn2 := btn.Add(image.Pt(0, btn.Dy()+gtx.Dp(6)))
+		s.dialogBtn(gtx, &e.newBtn, btn2, s.cmdTitle(ide.CmdFileNewProject), expTextSp, false, func() { s.runCommand(ide.CmdFileNewProject) })
 		return
 	}
 
@@ -840,6 +841,10 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		if rw.n == e.root {
 			label = strings.ToUpper(label)
 		}
+		if e.edit != nil && e.edit.row() == rw.n {
+			s.layoutEdit(gtx, r, x)
+			continue
+		}
 		w := s.drawText(gtx, image.Pt(x, y+s.vcenter(gtx, expTextSp, rowH)), label, expTextSp, fg, size.X-x-gtx.Dp(4))
 		if e.drag.active && rw.n == e.drag.over {
 			outline(gtx, r, tok().Focus)
@@ -870,9 +875,17 @@ func drawFolder(gtx layout.Context, r image.Rectangle, c color.NRGBA) {
 
 // ---- the user's own file operations on disk, used by the shell ----
 
+// expNarrowDp is the window width in dp below which the explorer collapses
+// by itself; it comes back when the window is wider.
+const expNarrowDp = 600
+
 // sidebarWidthPx is the width of the explorer in pixels, 0 when hidden.
 func (s *state) sidebarWidthPx(gtx layout.Context) int {
-	if !s.exp.visible {
+	s.exp.narrow = gtx.Constraints.Max.X < gtx.Dp(expNarrowDp)
+	if !s.exp.narrow {
+		s.exp.forced = false
+	}
+	if !s.exp.visible || s.exp.narrow && !s.exp.forced {
 		return 0
 	}
 	w := gtx.Dp(unit.Dp(s.exp.width))

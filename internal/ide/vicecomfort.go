@@ -121,11 +121,13 @@ func (c *Controller) pollWindow(l *live) {
 	cancel()
 }
 
-// Restart resets the emulator and starts the last built program again,
-// without a build. Under the debugger the same debug session goes on: its
-// breakpoints and watches stay and the program starts again (a stopped
-// program is let go first). It returns ErrNoSession when nothing runs, and
-// ErrBusy while a job does.
+// Restart builds the program (incrementally: nothing is rebuilt when no
+// source changed), resets the emulator and starts the result, so a source
+// that Apply Changes refused is in the program that starts. A failed build
+// keeps the running program. Under the debugger the same debug session goes
+// on: its breakpoints and watches stay and the program starts again (a
+// stopped program is let go first); that part runs in the background. It
+// returns ErrNoSession when nothing runs, and ErrBusy while a job does.
 func (c *Controller) Restart() error {
 	c.mu.Lock()
 	if c.busy || c.shut {
@@ -138,14 +140,76 @@ func (c *Controller) Restart() error {
 		return ErrNoSession
 	}
 	if d := l.dbg; d != nil {
-		res, inject := l.res, l.inject
+		c.busy = true
+		ctx, cancel := context.WithCancel(context.Background())
+		c.cancel = cancel
+		job := l.job
 		c.mu.Unlock()
-		return c.restartDebug(d, res, inject)
+		c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
+		go c.goDo(cancel, func() func(*Status) { return c.rebuildDebug(ctx, l, d, job) })
+		return nil
 	}
 	job := l.job
 	job.Restart = true
 	c.mu.Unlock()
 	return c.Start(job)
+}
+
+// rebuildDebug builds the program of a debug session again and, when the
+// build is fine, starts it in the same session. The last result is replaced,
+// so the next Apply Changes compares with what runs now.
+func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Job) func(*Status) {
+	fail := func(err error) func(*Status) {
+		return func(st *Status) { st.Kind = KindError; st.Err = err }
+	}
+	set, err := c.deps.LoadSettings()
+	if err != nil {
+		return fail(err)
+	}
+	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers, Trusted: job.Trusted,
+		Incremental: true, Profile: project.ProfileDebug}
+	res, err := c.deps.Build(ctx, job.Project, job.Target, bopts)
+	if ctx.Err() != nil {
+		return func(st *Status) { st.Kind = KindCancelled }
+	}
+	if err != nil {
+		return fail(err)
+	}
+	errs, warns := count(res.Diagnostics)
+	built := func(st *Status) {
+		st.Kind = KindBuilt
+		if !res.OK {
+			st.Kind = KindBuildFailed
+		}
+		st.Result = res
+		st.Diagnostics = res.Diagnostics
+		st.DiagSeq++
+		st.Errors, st.Warnings = errs, warns
+	}
+	if !res.OK {
+		return built // the program keeps running as it was
+	}
+	c.resolveBreakpoints(res)
+	img, why := imageOf(res)
+	c.mu.Lock()
+	gone := c.sess != l
+	inject := l.inject
+	if !gone {
+		l.res, l.img, l.why = res, img, why
+	}
+	c.mu.Unlock()
+	if gone {
+		return fail(ErrNoReload)
+	}
+	d.reloaded(ctx, res)
+	if err := c.restartDebug(d, res, inject); err != nil {
+		return fail(err)
+	}
+	return func(st *Status) {
+		built(st)
+		st.Kind = KindRunning
+		st.Debug = d.Status()
+	}
 }
 
 // restartDebug starts the program again inside the running debug session.

@@ -1,0 +1,65 @@
+package ui
+
+import "pagezero/internal/ide"
+
+// specificReason says what is missing for a command that cmdState refuses
+// with no general reason (a project, a file, a session). "" means there is
+// no specific text and the palette says "not available now". Every message is
+// named by a literal so the translation checks can see it is used.
+func (s *state) specificReason(c ide.Command) string {
+	if s.gt.rec != nil && startsJob(c) {
+		return s.tr.T("why_recording")
+	}
+	switch c {
+	case ide.CmdFileCloseFolder:
+		return s.tr.T("why_no_folder")
+	case ide.CmdFileSaveAll:
+		return s.tr.T("why_nothing_unsaved")
+	case ide.CmdEditUndo:
+		return s.tr.T("why_nothing_undo")
+	case ide.CmdEditRedo:
+		return s.tr.T("why_nothing_redo")
+	case ide.CmdTrustFolder:
+		if s.trustTarget() == "" {
+			return s.tr.T("why_no_folder")
+		}
+		return s.tr.T("why_already_trusted")
+	case ide.CmdUntrustFolder:
+		return s.tr.T("why_not_trusted")
+	case ide.CmdViewSplitRight, ide.CmdViewSplitDown:
+		return s.tr.T("why_no_room_group")
+	case ide.CmdViewCloseGroup:
+		return s.tr.T("why_one_group")
+	case ide.CmdViewGroup1, ide.CmdViewGroup2, ide.CmdViewGroup3, ide.CmdViewGroup4:
+		return s.tr.T("why_no_such_group")
+	case ide.CmdTabNext, ide.CmdTabPrev:
+		return s.tr.T("why_one_tab")
+	case ide.CmdNextProblem, ide.CmdPrevProblem:
+		return s.tr.T("why_no_problems")
+	case ide.CmdGitContinue, ide.CmdGitAbort:
+		return s.tr.T("why_git_no_operation")
+	case ide.CmdGitStageHunk, ide.CmdGitDiscardHunk, ide.CmdGitUnstageHunk:
+		return s.tr.T("why_git_no_hunk")
+	case ide.CmdGitNextConflict, ide.CmdGitPrevConflict, ide.CmdGitAcceptCurrent, ide.CmdGitAcceptIncoming, ide.CmdGitAcceptBoth:
+		return s.tr.T("why_no_conflict")
+	case ide.CmdGitInit:
+		return s.tr.T("why_git_has_repo")
+	case ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:
+		return s.tr.T("why_git_no_repo")
+	case ide.CmdSIDPlayPause:
+		return s.tr.T("why_sid_no_tune")
+	case ide.CmdSIDStop:
+		return s.tr.T("why_sid_not_playing")
+	case ide.CmdProfileClear, ide.CmdProfileCopyCSV, ide.CmdTimelineClear, ide.CmdCoverageClear, ide.CmdToolLintClear, ide.CmdAsmTestClear:
+		return s.tr.T("why_nothing_recorded")
+	case ide.CmdProjectPortFix:
+		return s.tr.T("why_no_port_issues")
+	case ide.CmdGameTestStop, ide.CmdGameTestAddAssert:
+		return s.tr.T("why_not_recording")
+	case ide.CmdPrgExportListing, ide.CmdPrgExportSource:
+		return s.tr.T("why_needs_prg")
+	case ide.CmdPreviewOptimize:
+		return s.tr.T("why_needs_c_preview")
+	}
+	return ""
+}

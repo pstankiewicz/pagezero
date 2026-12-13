@@ -56,6 +56,13 @@ type findBar struct {
 	ed     *view.Editor
 	note   string // "search wrapped", "3 replaced"
 
+	// hist is the place in the history the Up and Down keys are at (-1: not
+	// browsing), draft what was typed before browsing and histSet the text
+	// the last step put in the field.
+	hist    int
+	draft   string
+	histSet string
+
 	globBad bool // the file filter cannot be used
 	cnt     findCount
 	ff      filesState
@@ -86,6 +93,7 @@ func (b *findBar) init() {
 		return
 	}
 	b.inited = true
+	b.hist = -1
 	b.find.SingleLine, b.find.Submit = true, true
 	b.rep.SingleLine, b.rep.Submit = true, true
 	b.glob.SingleLine, b.glob.Submit = true, true
@@ -178,6 +186,7 @@ func (s *state) closeFind() {
 	if !b.open {
 		return
 	}
+	s.findRemember()
 	b.open = false
 	s.clearFindEditor()
 	s.stopFiles()
@@ -359,6 +368,7 @@ func (s *state) toggleOpt(which int) {
 	case 2:
 		b.opts.Regex = !b.opts.Regex
 	}
+	s.findSave()
 	if b.open {
 		s.findChanged()
 		s.filesSchedule()
@@ -372,6 +382,7 @@ func (s *state) togglePreserve() {
 	b := &s.fb
 	b.init()
 	b.preserve = !b.preserve
+	s.findSave()
 	if b.open {
 		s.findChanged()
 		s.filesSchedule()
@@ -396,6 +407,92 @@ func (s *state) toggleInSelection() {
 		return
 	}
 	b.cnt.ok, b.cnt.pending = false, false
+}
+
+// findLoad takes the options of the find bar from the session.
+func (s *state) findLoad() {
+	f := s.sess.Find
+	if f == nil {
+		return
+	}
+	b := &s.fb
+	b.opts = search.Options{Case: f.Case, Word: f.Word, Regex: f.Regex}
+	b.preserve = f.Keep
+}
+
+// findSave writes the options of the find bar into the session.
+func (s *state) findSave() {
+	if s.sess == nil {
+		return
+	}
+	f := s.sess.Find
+	if f == nil {
+		f = &ide.FindState{}
+		s.sess.Find = f
+	}
+	b := &s.fb
+	f.Case, f.Word, f.Regex, f.Keep = b.opts.Case, b.opts.Word, b.opts.Regex, b.preserve
+	s.touch()
+}
+
+// findRemember puts the text searched for (and replaced with) first in the
+// history that the Up and Down keys of the find field walk through.
+func (s *state) findRemember() {
+	if s.sess == nil {
+		return
+	}
+	b := &s.fb
+	t := b.find.Text()
+	if t == "" {
+		return
+	}
+	f := s.sess.Find
+	if f == nil {
+		f = &ide.FindState{}
+		s.sess.Find = f
+	}
+	if len(f.History) == 0 || f.History[0] != t {
+		f.History = ide.PushFindHistory(f.History, t)
+		s.touch()
+	}
+	if r := b.rep.Text(); b.repl && r != "" && (len(f.Replaced) == 0 || f.Replaced[0] != r) {
+		f.Replaced = ide.PushFindHistory(f.Replaced, r)
+		s.touch()
+	}
+	b.hist = -1
+}
+
+// findHistory moves through the history: dir > 0 goes to an older text, dir <
+// 0 to a newer one and, past the newest, back to what was typed. It reports
+// whether the key was used (Down with nothing to go back to is not).
+func (s *state) findHistory(dir int) bool {
+	b := &s.fb
+	if s.sess == nil || s.sess.Find == nil {
+		return false
+	}
+	h := s.sess.Find.History
+	switch {
+	case dir > 0:
+		if len(h) == 0 || b.hist+1 >= len(h) {
+			return true
+		}
+		if b.hist < 0 {
+			b.draft = b.find.Text()
+		}
+		b.hist++
+	case b.hist >= 0:
+		b.hist--
+	default:
+		return false
+	}
+	t := b.draft
+	if b.hist >= 0 {
+		t = h[b.hist]
+	}
+	b.histSet = t
+	b.find.SetText(t)
+	b.find.SetCaret(len(t), len(t))
+	return true
 }
 
 // ---- per frame ----
@@ -544,6 +641,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		key.Filter{Focus: &b.find, Name: key.NameReturn, Required: key.ModAlt},
 		key.Filter{Focus: &b.find, Name: key.NameEnter, Required: key.ModAlt},
 		key.Filter{Focus: &b.find, Name: key.NameDownArrow},
+		key.Filter{Focus: &b.find, Name: key.NameUpArrow},
 		key.Filter{Focus: &b.rep, Name: key.NameReturn, Required: key.ModShortcut},
 		key.Filter{Focus: &b.rep, Name: key.NameEnter, Required: key.ModShortcut},
 	}
@@ -560,11 +658,14 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		case ke.Name == key.NameEscape:
 			s.closeFind()
 			return layout.Dimensions{Size: size}
+		case ke.Name == key.NameUpArrow:
+			s.findHistory(1)
 		case ke.Name == key.NameDownArrow:
-			if b.files {
+			if !s.findHistory(-1) && b.files {
 				gtx.Execute(key.FocusCmd{Tag: &b.list})
 			}
 		case ke.Name == key.NameReturn || ke.Name == key.NameEnter:
+			s.findRemember()
 			switch {
 			case ke.Modifiers.Contain(key.ModShortcut):
 				s.findReplaceAll()
@@ -585,10 +686,14 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 			switch ev.(type) {
 			case widget.ChangeEvent:
 				changed = ed != &b.glob
+				if ed == &b.find && b.find.Text() != b.histSet {
+					b.hist = -1 // typing ends the walk through the history
+				}
 				if b.files {
 					s.filesSchedule()
 				}
 			case widget.SubmitEvent:
+				s.findRemember()
 				switch {
 				case ed == &b.rep && !b.files:
 					s.findReplaceOne()
@@ -705,6 +810,14 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 			r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
 			if s.barToggle(gtx, b.hits[10], r, lbl, lbl, ide.CmdEditFindPreserveCase, b.preserve) {
 				s.togglePreserve()
+			}
+			if s.bulkUndoAvailable() {
+				rx = r.Max.X + gap
+				lbl = s.tr.T("findfiles_btn_undo")
+				r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
+				if s.barButton(gtx, b.hits[11], r, lbl, ide.CmdEditUndoBulk, true) {
+					s.undoBulk()
+				}
 			}
 		} else {
 			lbl := s.tr.T("find_btn_replace")

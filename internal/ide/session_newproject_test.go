@@ -41,3 +41,22 @@ func TestSessionNewProjectFields(t *testing.T) {
 func quoteJSON(s string) string {
 	return `"` + strings.ReplaceAll(s, `\`, `\\`) + `"`
 }
+
+func TestSessionFindStateIsCleaned(t *testing.T) {
+	long := strings.Repeat("x", 300)
+	in := `{"version":1,"find":{"case":true,"history":["a","","` + long + `","b"]}}`
+	s, err := ParseSession([]byte(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Find == nil || !s.Find.Case || len(s.Find.History) != 2 {
+		t.Fatalf("find %+v", s.Find)
+	}
+	var h []string
+	for i := 0; i < 40; i++ {
+		h = PushFindHistory(h, string(rune('a'+i%26))+string(rune('a'+i/26)))
+	}
+	if len(h) != MaxFindHistory {
+		t.Fatalf("%d entries", len(h))
+	}
+}

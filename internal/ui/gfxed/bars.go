@@ -386,10 +386,13 @@ func (e *Editor) toolPalette(cs []ctl) []ctl {
 		c.fill = toolIcons[t].fill
 		c.tip = toolName(e.tr, t)
 		c.keyN, c.keyM = toolKeys[t].name, toolKeys[t].mods()
+		if t == ToolLine {
+			c.keyN = e.lineKey()
+		}
 		cs = append(cs, c)
 	}
 	cs = append(cs, gap(),
-		tip(b("fliph", cIcon, icons.FlipHorizontal2, "", actFlip, 0), tr.T("gfx_flip_h"), "H", 0),
+		tip(b("fliph", cIcon, icons.FlipHorizontal2, "", actFlip, 0), tr.T("gfx_flip_h"), e.flipHKey(), 0),
 		tip(b("flipv", cIcon, icons.FlipVertical2, "", actFlip, 1), tr.T("gfx_flip_v"), "V", 0),
 		tip(b("rot", cIcon, icons.RotateCw, "", actFlip, 2), tr.T("gfx_rotate"), "", 0),
 		gap(),
@@ -527,7 +530,7 @@ func actSprite(e *Editor, a int) {
 func (e *Editor) fliCtls(cs []ctl) []ctl {
 	tr := e.tr
 	if e.Kind == KindNUFLI {
-		return append(cs, label(tr.T("gfx_nufli_info")))
+		return e.markCtls(append(cs, label(tr.T("gfx_nufli_info"))))
 	}
 	cs = append(cs, label(fliModeText(tr, e.fl.Mode())), ctl{kind: cBreak})
 	if e.fl.Mode() == gfx.IFLI {
@@ -536,13 +539,37 @@ func (e *Editor) fliCtls(cs []ctl) []ctl {
 			c.on, c.seg = e.fli.view == v, 2
 			return c
 		}
-		cs = append(cs, seg("fva", tr.T("gfx_fli_frame_a"), FLIFrameA), seg("fvb", tr.T("gfx_fli_frame_b"), FLIFrameB),
+		cs = append(cs, label(tr.T("gfx_fli_grp_preview")), seg("fva", tr.T("gfx_fli_frame_a"), FLIFrameA), seg("fvb", tr.T("gfx_fli_frame_b"), FLIFrameB),
 			seg("fvm", tr.T("gfx_fli_blend"), FLIBlend), seg("fvf", tr.T("gfx_fli_flicker"), FLIFlicker), ctl{kind: cBreak})
 	}
-	return append(cs,
-		tog(b("fedv", cButton, icons.None, tr.T("gfx_fli_editor_view"), actFLIOpt, 0), e.fli.editorView),
-		tog(b("fbug", cButton, icons.None, tr.T("gfx_fli_bug"), actFLIOpt, 1), !e.fli.hideBug))
+	// The two switches are one framed group; a part that is on is filled.
+	opt := func(id, l string, a int, on bool) ctl {
+		c := b(id, cSeg, icons.None, l, actFLIOpt, a)
+		c.on, c.seg = on, 4
+		return c
+	}
+	return e.markCtls(append(cs, label(tr.T("gfx_fli_grp_show")),
+		opt("fedv", tr.T("gfx_fli_editor_view"), 0, e.fli.editorView),
+		opt("fbug", tr.T("gfx_fli_bug"), 1, !e.fli.hideBug)))
 }
+
+// markCtls appends the buttons that step through the cells a conversion
+// could not keep, while there are any.
+func (e *Editor) markCtls(cs []ctl) []ctl {
+	if len(e.marks) == 0 {
+		return cs
+	}
+	tr := e.tr
+	cs = append(cs, ctl{kind: cBreak},
+		tip(b("mprev", cButton, icons.None, tr.T("gfx_mark_prev"), actMark, -1), tr.T("gfx_mark_prev_tip"), key.NameF8, key.ModShift),
+		tip(b("mnext", cButton, icons.None, tr.T("gfx_mark_next"), actMark, 1), tr.T("gfx_mark_next_tip"), key.NameF8, 0))
+	n := label(tr.T("gfx_mark_count"))
+	n.num = e.markShown
+	n.num2 = len(e.marks)
+	return append(cs, n)
+}
+
+func actMark(e *Editor, d int) { e.StepMark(d) }
 
 func actFLIView(e *Editor, v int) { e.SetFLIPreview(FLIPreview(v)) }
 func actFLIOpt(e *Editor, a int) {
@@ -559,6 +586,9 @@ func actFLIOpt(e *Editor, a int) {
 func actLive(e *Editor, a int) {
 	if a == 0 {
 		e.SetLive(!e.Live)
+		if e.OnLive != nil {
+			e.OnLive(e.Live)
+		}
 		return
 	}
 	e.SetLiveColours(!e.tiles.liveColours)

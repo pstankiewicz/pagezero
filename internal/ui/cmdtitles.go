@@ -16,6 +16,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_file_open")
 	case ide.CmdFileOpenFolder:
 		return s.tr.T("cmd_file_openFolder")
+	case ide.CmdFileOpenRecent:
+		return s.tr.T("cmd_file_openRecent")
 	case ide.CmdFilePrgToProject:
 		return s.tr.T("cmd_file_prgToProject")
 	case ide.CmdFileCloseFolder:
@@ -123,6 +125,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_format")
 	case ide.CmdEditRename:
 		return s.tr.T("cmd_edit_rename")
+	case ide.CmdEditUndoBulk:
+		return s.tr.T("cmd_edit_undoBulk")
 	case ide.CmdEditVim:
 		return s.tr.T("cmd_edit_vim")
 	case ide.CmdEditAutoNumber:
@@ -191,6 +195,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_go_definition")
 	case ide.CmdGoReferences:
 		return s.tr.T("cmd_go_references")
+	case ide.CmdGoRefNext:
+		return s.tr.T("cmd_go_refNext")
+	case ide.CmdGoRefPrev:
+		return s.tr.T("cmd_go_refPrev")
 	case ide.CmdTabNext:
 		return s.tr.T("cmd_tab_next")
 	case ide.CmdTabPrev:
@@ -233,6 +241,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_debug_stepBackOver")
 	case ide.CmdRunBack:
 		return s.tr.T("cmd_debug_runBack")
+	case ide.CmdUndoLastStep:
+		return s.tr.T("cmd_debug_undoLastStep")
+	case ide.CmdLivePreview:
+		return s.tr.T("cmd_debug_livePreview")
+	case ide.CmdApplyOnSave:
+		return s.tr.T("cmd_run_applyOnSave")
 	case ide.CmdRewindList:
 		return s.tr.T("cmd_debug_rewind")
 	case ide.CmdPanelRegs:
@@ -241,6 +255,18 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_debug_panel_stack")
 	case ide.CmdPanelDisasm:
 		return s.tr.T("cmd_debug_panel_disasm")
+	case ide.CmdPanelVariables:
+		return s.tr.T("cmd_debug_panel_variables")
+	case ide.CmdPanelGroup1:
+		return s.tr.T("cmd_debug_panelGroup_1")
+	case ide.CmdPanelGroup2:
+		return s.tr.T("cmd_debug_panelGroup_2")
+	case ide.CmdPanelGroup3:
+		return s.tr.T("cmd_debug_panelGroup_3")
+	case ide.CmdPanelGroup4:
+		return s.tr.T("cmd_debug_panelGroup_4")
+	case ide.CmdPanelGroup5:
+		return s.tr.T("cmd_debug_panelGroup_5")
 	case ide.CmdPanelLocals:
 		return s.tr.T("cmd_debug_panel_locals")
 	case ide.CmdPanelVars:
@@ -277,6 +303,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_debug_panel_points")
 	case ide.CmdRunToCursor:
 		return s.tr.T("cmd_runToCursor")
+	case ide.CmdDebugToCursor:
+		return s.tr.T("cmd_debugToCursor")
 	case ide.CmdStepFrame:
 		return s.tr.T("cmd_step_frame")
 	case ide.CmdDebugSwitchTarget:
@@ -329,6 +357,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_coverage_clear")
 	case ide.CmdViewCoverage:
 		return s.tr.T("cmd_view_coverage")
+	case ide.CmdDriveCodeToggle:
+		return s.driveCodeCmdTitle()
+	case ide.CmdCaptureFrame:
+		return s.tr.T("cmd_capture_frame")
 	case ide.CmdTimelineCapture:
 		return s.tr.T("cmd_timeline_capture")
 	case ide.CmdTimelineClear:
@@ -353,6 +385,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_tools_scroller")
 	case ide.CmdToolCalc:
 		return s.tr.T("cmd_tools_calc")
+	case ide.CmdToolAnimTable:
+		return s.tr.T("cmd_tools_animTable")
+	case ide.CmdToolMux:
+		return s.tr.T("cmd_tools_mux")
 	case ide.CmdToolHex:
 		return s.tr.T("cmd_tools_hex")
 	case ide.CmdToolDisasm:
@@ -381,12 +417,16 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_gfx_open")
 	case ide.CmdGfxExportPNG:
 		return s.tr.T("cmd_gfx_exportPNG")
+	case ide.CmdGfxD018:
+		return s.tr.T("cmd_gfx_d018")
 	case ide.CmdGfxExportPointers:
 		return s.tr.T("cmd_gfx_exportPointers")
 	case ide.CmdGfxExportPRG:
 		return s.tr.T("cmd_gfx_exportPRG")
 	case ide.CmdGfxExportC:
 		return s.tr.T("cmd_gfx_exportC")
+	case ide.CmdGfxExportAsm:
+		return s.tr.T("cmd_gfx_exportAsm")
 	case ide.CmdGfxExportBins:
 		return s.tr.T("cmd_gfx_exportBins")
 	case ide.CmdGfxNewTiles:
@@ -405,6 +445,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_help_symbol")
 	case ide.CmdHelpGuidance:
 		return s.tr.T("cmd_help_guidance")
+	case ide.CmdHelpNextStep:
+		return s.tr.T("cmd_help_nextStep")
 	case ide.CmdHelpResetHints:
 		return s.tr.T("cmd_help_resetHints")
 	case ide.CmdHelpExamples:
@@ -427,6 +469,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_quickFix")
 	case ide.CmdHelpKeymap:
 		return s.tr.T("cmd_help_keymap")
+	}
+	if c == ide.CmdMachineMenu {
+		return s.tr.T("cmd_machine_menu")
+	}
+	if t, ok := s.machineCmdTitle(c); ok {
+		return t
 	}
 	if t, ok := s.musicCmdTitle(c); ok {
 		return t

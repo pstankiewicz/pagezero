@@ -370,6 +370,9 @@ func (s *state) nmAppend(rows []nmRow, items []menuItem) []nmRow {
 		case it.sep:
 			rows = append(rows, nmRow{kind: nmSep})
 		case it.cmd != "" && nmOmit(it.cmd):
+		case it.cmd != "" && nmHas(rows, it.cmd):
+			// One command, one item: a key equivalent of the native bar
+			// must not name two items (the drawn menus may repeat a command).
 		case it.sub != nil:
 			rows = append(rows, nmRow{kind: nmSubmenu, title: s.itemTitle(it), item: it})
 			rows = s.nmAppend(rows, it.sub())
@@ -383,6 +386,16 @@ func (s *state) nmAppend(rows []nmRow, items []menuItem) []nmRow {
 		}
 	}
 	return rows
+}
+
+// nmHas reports whether a row already runs the command.
+func nmHas(rows []nmRow, c ide.Command) bool {
+	for i := range rows {
+		if rows[i].kind == nmItem && rows[i].item.cmd == c {
+			return true
+		}
+	}
+	return false
 }
 
 // nmCmdKey is the key equivalent a command's item shows: the key the drawn
@@ -461,7 +474,7 @@ func nmTidy(rows []nmRow) []nmRow {
 // nmBlocked reports whether a dialog in the window takes the input: then the
 // IDE's items are greyed out, as the keys and the drawn bar are blocked.
 func (s *state) nmBlocked() bool {
-	return s.modal != nil || s.np.open || s.exw.open || s.enc.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil
+	return s.modal != nil || s.np.open || s.exw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil
 }
 
 // nativeMenuState appends the state of each row to out.

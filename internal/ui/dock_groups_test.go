@@ -427,3 +427,50 @@ func TestDockCellWidthStopsAtTheAreaEdge(t *testing.T) {
 		}
 	}
 }
+
+// The group commands show the dock group with its last panel.
+func TestGroupCommandsSelectGroups(t *testing.T) {
+	r := newDockRig(t, image.Pt(1600, 900))
+	s := r.s
+	for i, c := range ide.GroupCommands {
+		g := dockGroup(i)
+		if !s.groupOn(g) {
+			continue
+		}
+		s.dbg.hidden = true
+		s.runCommand(c)
+		r.frame()
+		if s.dbg.hidden || panelGroup[s.dbg.tab] != g {
+			t.Errorf("%s: hidden %v, tab %v", c, s.dbg.hidden, s.dbg.tab)
+		}
+	}
+}
+
+// The All variables panel lists the sections that have rows, and always the
+// Watch heading; it asks for locals, variables and watches.
+func TestVariablesPanel(t *testing.T) {
+	r := newDockRig(t, image.Pt(1600, 900))
+	s := r.s
+	s.selectTab(tabVariables)
+	if w := s.request().Want; w&ide.WantLocals == 0 || w&ide.WantVars == 0 || w&ide.WantWatch == 0 {
+		t.Fatalf("want %b", w)
+	}
+	snap := &ide.Snapshot{
+		Locals: []ide.CVarRow{{Name: "i", Addr: 0x10, Data: []byte{1}}},
+		CVars:  []ide.CVarRow{{Name: "g", Addr: 0x20, Data: []byte{2}}},
+	}
+	lines := s.variableLines(snap)
+	var heads []string
+	rows := 0
+	for _, l := range lines {
+		if l.draw == nil {
+			heads = append(heads, l.heading)
+		} else {
+			rows++
+		}
+	}
+	if got := strings.Join(heads, "|"); !strings.HasPrefix(got, "Locals|Variables|Watch") || rows != 2 {
+		t.Fatalf("headings %q, rows %d", got, rows)
+	}
+	r.frame() // the panel draws
+}
