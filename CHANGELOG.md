@@ -12,6 +12,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- FLI/NUFLI: F8 / Shift+F8 and Next conflict / Previous conflict buttons jump
+  through the cells a conversion could not keep; long panel texts wrap instead
+  of being cut at the right edge.
+- Sprite Pointers is a tool dialog with fields (address, output form, screen,
+  first sprite, name, syntax) and Insert / Copy at the caret of the code file;
+  new Sprite Animation Table (frames, delays, loop) and Sprite Multiplexer
+  Skeleton (a documented template, inserted or written to a new file).
+- SID keyboard: Rec and To SFX make an effect of the sound and the recorded
+  notes in the project's effects file.
+- Text to PETSCII starts with the selected text and picks the character set
+  from its case.
 - Open .prg as Project asks for the assembler, the machine and the VICE trace
   in one dialog (it remembers the last choices) instead of three questions.
 - File > Import groups the project package, C64 Studio / CBM prg Studio and
