@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- New Project: Tab moves the keyboard to the RAM expansion drop-down and to
+  Browse... instead of opening the folder chooser, the expansion is a
+  drop-down, the whole path of the new folder is shown, and templates that need
+  no other program carry a "built-in" badge.
 - The tab menu has Close to the Right, Close Saved, Copy Path and Reveal in
   File Manager.
 - Greyed commands in the palette give their own reason ("no folder open",

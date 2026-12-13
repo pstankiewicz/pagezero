@@ -1682,7 +1682,11 @@ A music entry (`[[music]]`) lists a tune of the project ([section 15.5](#155-mus
 ### 8.3 Templates
 
 `File > New Project...` offers templates; each one creates a folder with a
-`pagezero.toml` and sources:
+`pagezero.toml` and sources. Templates that need no other program carry a
+"built-in" badge in the list. The dialog shows the whole path of the folder it
+will make. Tab leaves the name for the RAM expansion drop-down (VIC-20 only)
+and then for Browse..., Shift+Tab goes back; Enter on Browse... opens the folder
+chooser (Tab no longer opens it by itself).
 
 | Template | Needs besides PageZero |
 | --- | --- |
