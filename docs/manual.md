@@ -297,9 +297,10 @@ needed.
 
 1. Install VICE ([section 5](#5-vice-and-the-roms)) and start PageZero.
 2. `File > New Project...` (or the `Open Folder` button of the empty explorer
-   for an existing folder; Ctrl+Shift+N and Ctrl+Shift+O, Cmd+Shift+N and
-   Cmd+Shift+O on a Mac, in the JetBrains keymap Alt+Shift+N and Alt+Shift+O,
-   Cmd+Alt+N and Cmd+Alt+W on a Mac). The dialog lists templates ([section 8.3](#83-templates)). Choose
+   for an existing folder; New Project is Ctrl+Shift+N (Cmd+Shift+N on a Mac,
+   in the JetBrains keymap Alt+Shift+N and Cmd+Alt+N), and Open Folder is
+   Alt+Shift+O (Cmd+Shift+Alt+D on a Mac) in both keymaps, because
+   Ctrl+Shift+O is Go to Symbol in File in VS Code). The dialog lists templates ([section 8.3](#83-templates)). Choose
    `Assembly demo with a raster interrupt` or `BASIC game`: both build with
    tools that are built into PageZero. Type a name and create it: the project
    folder goes into `PageZero Projects` in your home folder (made when the
@@ -468,7 +469,7 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
 ## 6. Settings
 
 Settings are a TOML text file. `File > Settings` (on a Mac `PageZero >
-Settings…`, Cmd+,) opens a dialog for the most
+Settings…`, Cmd+,; Ctrl+, on Windows and Linux) opens a dialog for the most
 used ones (see 6.1); everything else you edit in the file with any text
 editor (it can be opened inside PageZero with `File > Open File`). Restart
 PageZero after you change the file (the debugger and profiler options are
