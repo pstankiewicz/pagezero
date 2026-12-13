@@ -162,16 +162,22 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	live := dbg != nil
 	rep := s.keep.cov
 	running := cs.Mode == ide.CoverageRunning
+	// One Record toggle: on while the coverage runs; a click starts it, the
+	// next one stops it and reads the result.
 	startOK := live && !cs.Busy && s.dbgStatus.Profile.Mode != ide.ProfileSampling
-	start := dockBtn{label: s.tr.T("cov_btn_start"), enabled: startOK, act: func() { s.coverageStart(dbg) }}
-	if rep != nil {
-		// With a result on screen the warning is the button's tooltip and a
-		// short note after the summary.
-		start.tip = s.tr.T("cov_resets")
+	start := dockBtn{label: s.tr.T("cov_btn_record"), on: running, enabled: running && live && !cs.Busy || !running && startOK, tip: s.tr.T("cov_resets")}
+	start.act = func() {
+		if dbg == nil {
+			return
+		}
+		if running {
+			dbg.CoverageStop()
+		} else {
+			s.coverageStart(dbg)
+		}
 	}
 	sr := s.drawDockBtn(pp, image.Pt(0, 0), start)
 	col := (sr.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
-	col = s.button(pp, 0, col, s.tr.T("cov_btn_stop"), live && running && !cs.Busy, func() { dbg.CoverageStop() })
 	col = s.button(pp, 0, col, s.tr.T("cov_btn_clear"), rep != nil || running, s.coverageClear)
 	status, c := "", tok().TextSecondary
 	switch {

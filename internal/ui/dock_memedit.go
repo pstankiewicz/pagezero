@@ -25,6 +25,7 @@ type memEdit struct {
 	half  bool   // the first hex digit of the byte is typed
 	hi    byte   // that digit
 	focus bool   // ask for the keyboard focus in the next frame
+	had   bool   // the cursor has had the focus since it was placed
 	tag   struct{}
 }
 
@@ -51,7 +52,7 @@ func (s *state) memClick(addr uint16, ascii bool) {
 	}
 	d.note = ""
 	e := &d.me
-	e.on, e.addr, e.ascii, e.half, e.focus = true, addr, ascii, false, true
+	e.on, e.addr, e.ascii, e.half, e.focus, e.had = true, addr, ascii, false, true, false
 	s.focus = false // the editor does not take the keyboard back
 }
 
@@ -197,6 +198,14 @@ func (s *state) memEditEvents(pp *dockPainter, area image.Rectangle) {
 			return
 		}
 		switch ev := ev.(type) {
+		case key.FocusEvent:
+			if ev.Focus {
+				e.had = true
+			} else if e.had {
+				// Blur (a click in the editor or another panel): leave the
+				// edit mode; the focus is not taken back.
+				e.on, e.half, e.had = false, false, false
+			}
 		case key.EditEvent:
 			for _, r := range ev.Text {
 				s.memType(r)

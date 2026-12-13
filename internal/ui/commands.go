@@ -98,8 +98,13 @@ func (s *state) poll() {
 		s.diagSeq = st.DiagSeq
 		s.probs.Set(st.Diagnostics)
 		s.panel.reset()
-		if st.Errors > 0 && !s.panel.visible {
-			s.panel.visible = true
+		switch {
+		case st.Errors > 0 && !s.panel.visible:
+			s.panel.visible, s.panel.auto = true, true
+		case st.Errors == 0 && st.Kind == ide.KindBuilt && s.panel.auto:
+			// The build that opened the panel is fixed: close it unless the
+			// user has used it since.
+			s.panel.visible, s.panel.auto = false, false
 		}
 		if st.Kind == ide.KindBuildFailed && st.Errors > 0 {
 			s.stepProblem(true) // the caret goes to the first error
@@ -600,6 +605,7 @@ func firstLine(err error) string {
 }
 
 func (s *state) toggleProblems() {
+	s.panel.auto = false
 	s.panel.visible = !s.panel.visible
 	if s.panel.visible {
 		s.panel.focusReq = true
@@ -628,7 +634,7 @@ func (s *state) stepProblem(next bool) {
 func (s *state) afterPanel(gtx layout.Context) {
 	if s.panel.closeReq {
 		s.panel.closeReq = false
-		s.panel.visible = false
+		s.panel.visible, s.panel.auto = false, false
 		s.focus = true
 		gtx.Execute(op.InvalidateCmd{})
 	}

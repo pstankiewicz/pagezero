@@ -204,6 +204,11 @@ type Debug struct {
 	// stops with a run time error (BASIC or machine code). On by default;
 	// the error is marked at its source line either way.
 	ErrorHelp bool `toml:"error_help"`
+	// RaiseOnStop brings the PageZero window to the front when the program
+	// stops at a breakpoint, a watchpoint or an error, so the user lands in
+	// the editor and not in the emulator. On by default. Some window
+	// systems refuse to move a window to the front; nothing happens then.
+	RaiseOnStop bool `toml:"raise_on_stop"`
 	// Rewind records a timeline of VICE snapshots while debugging, for Step
 	// Back, Step Back Over, Run Back and the Rewind tab (see
 	// docs/reverse-debugging.md). On by default. RewindMemoryMB bounds the
@@ -475,7 +480,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true, Rewind: true}}
+	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true, RaiseOnStop: true, Rewind: true}}
 }
 
 // Path returns the location of the settings file for this OS.
