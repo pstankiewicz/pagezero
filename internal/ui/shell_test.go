@@ -584,6 +584,9 @@ func TestEveryCommandIsInAMenu(t *testing.T) {
 		}
 	}
 	for _, c := range ide.AllCommands {
+		if c == ide.CmdContinue && !in[c] && in[ide.CmdDebug] && h.s.shortcut(c) == "" {
+			continue // the Start Debugging / Continue row is its menu row
+		}
 		if !in[c] {
 			t.Errorf("command %s is not in any menu", c)
 		}

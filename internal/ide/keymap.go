@@ -89,7 +89,7 @@ func vscodeBindings(mac bool) []Binding {
 		)
 		b = append(b, macDebugKeys()...)
 	} else {
-		b = append(b, Binding{CmdRun, key.NameF5, ctrl, false})
+		b = append(b, Binding{CmdRun, key.NameF5, ctrl, false}, Binding{CmdRestartProgram, key.NameF5, ctrl | shift, false})
 	}
 	b = append(b,
 		Binding{CmdToggleProblems, "M", mod | shift, false},
@@ -252,6 +252,15 @@ func macDebugKeys() []Binding {
 		{CmdStepBack, "I", cmd | alt | shift, false},
 		{CmdStepBackOver, "O", cmd | alt | shift, false},
 		{CmdRunBack, "R", cmd | alt | shift, false},
+		// The F-key commands without Fn: Cmd+Alt+Shift with a letter that
+		// says what it does (Pause, Apply, Save, Load, Frame) and the
+		// full stop of Stop (Cmd+Alt+.) for Restart.
+		{CmdPause, "P", cmd | alt | shift, false},
+		{CmdApplyChanges, "A", cmd | alt | shift, false},
+		{CmdSnapshotSave, "S", cmd | alt | shift, false},
+		{CmdSnapshotRestore, "L", cmd | alt | shift, false},
+		{CmdStepFrame, "G", cmd | alt | shift, false},
+		{CmdRestartProgram, ".", cmd | alt | shift, false},
 	}
 }
 
@@ -369,6 +378,9 @@ func jetbrainsBase(mac bool) []Binding {
 			Binding{CmdHelpSymbol, "/", cmd, false},
 			Binding{CmdViewMenu, key.NameF10, alt, false},
 		)
+	}
+	if !mac {
+		b = append(b, Binding{CmdRestartProgram, key.NameF5, ctrl, false}) // Rerun
 	}
 	b = append(b, []Binding{
 		{CmdBuild, key.NameF9, mod, false},

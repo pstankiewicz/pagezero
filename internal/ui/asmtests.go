@@ -38,6 +38,10 @@ type asmTestState struct {
 	// marks is the state of each test line after a run, for the gutter
 	// icons; it is rebuilt from probs.
 	marks map[testLine]view.Mark
+	// markVer is the buffer version of each open document when the marks
+	// were made: a document that changed since shows the run triangle again
+	// (a result belongs to the text that ran, and the lines may have moved).
+	markVer map[string]uint64
 	// line is a scratch buffer for reading a line of a document
 	line []byte
 }
@@ -70,8 +74,8 @@ func (s *state) registerAsmTestCommands() {
 // last build: the program file the real assembler wrote and the labels read
 // from its label, listing or debug file.
 func (s *state) runAsmTests() {
-	t := s.fgroup().cur()
-	if t == nil || !isAsm(t.od) {
+	od := s.asmTestDoc()
+	if od == nil {
 		if s.asmt.running {
 			s.status = s.tr.T("t65_running")
 		} else {
@@ -79,7 +83,41 @@ func (s *state) runAsmTests() {
 		}
 		return
 	}
-	s.runAsmTestsOf(t.od, nil)
+	s.runAsmTestsOf(od, nil)
+}
+
+// asmTestDoc is the assembler document "Run all tests" starts from: the
+// shown file, else an open assembler file of the project, else the first
+// assembler source of the build target (opened). nil when there is none.
+func (s *state) asmTestDoc() *openDoc {
+	if t := s.fgroup().cur(); t != nil && isAsm(t.od) {
+		return t.od
+	}
+	for _, od := range s.docs {
+		if isAsm(od) && s.relPath(od) != "" {
+			return od
+		}
+	}
+	p := s.ws.Project
+	if !s.wsLoaded || p == nil {
+		return nil
+	}
+	name := s.buildTarget()
+	for _, t := range p.Targets {
+		if t.Name != name {
+			continue
+		}
+		for _, src := range t.Sources {
+			switch strings.ToLower(filepath.Ext(src)) {
+			case ".asm", ".s", ".a", ".inc":
+				od, err := s.openFile(filepath.Join(p.Root, filepath.FromSlash(src)))
+				if err == nil && isAsm(od) {
+					return od
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // testMarkAt is the gutter icon of a 0-based line of a document: the run
@@ -93,8 +131,11 @@ func (s *state) testMarkAt(od *openDoc, line int) view.Mark {
 	if !bytes.Contains(s.asmt.line, []byte("@test")) || !asmtest.IsDirective(string(s.asmt.line)) {
 		return view.MarkNone
 	}
-	if m, ok := s.asmt.marks[testLine{s.relPath(od), line + 1}]; ok {
-		return m
+	rel := s.relPath(od)
+	if m, ok := s.asmt.marks[testLine{rel, line + 1}]; ok {
+		if v, seen := s.asmt.markVer[rel]; !seen || v == od.doc.Buf.Version() {
+			return m
+		}
 	}
 	return view.MarkTest
 }
@@ -107,6 +148,12 @@ func (s *state) runTestAt(od *openDoc, line int) {
 // setTestMarks rebuilds the gutter icons from the rows of the last run.
 func (s *state) setTestMarks() {
 	s.asmt.marks = nil
+	s.asmt.markVer = make(map[string]uint64)
+	for _, od := range s.docs {
+		if rel := s.relPath(od); rel != "" && isAsm(od) {
+			s.asmt.markVer[rel] = od.doc.Buf.Version()
+		}
+	}
 	for _, p := range s.asmt.probs {
 		if p.Tool != "6502 test" || strings.HasPrefix(p.Key, "t65_err_") {
 			continue

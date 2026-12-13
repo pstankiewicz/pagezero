@@ -73,7 +73,7 @@ func (s *state) setDriveCodeFile(rel string) {
 		s.status = s.tr.T("status_drivecode_unsafe")
 		return
 	case err != nil:
-		s.status = s.tr.TF("status_drivecode_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("status_drivecode_failed", map[string]any{"Err": s.fileEditErr(err)})
 		return
 	}
 	s.reloadProject()

@@ -126,6 +126,8 @@ const (
 	whyFile    = "file"
 	whyGfx     = "gfx"
 	whyC64     = "c64"
+	// whyRecording: a game test is being recorded in its own VICE.
+	whyRecording = "recording"
 )
 
 // gate is the answer of cmdState: on, or off with a reason.
@@ -146,6 +148,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	hasProject := s.wsLoaded && s.ws.Project != nil
 	if en, ok := s.petsciiCmdEnabled(c); ok {
 		return gate(en, whyGeneric)
+	}
+	if s.gt.rec != nil && startsJob(c) {
+		return false, whyRecording
 	}
 	if c64OnlyCommand(c) && !s.machineProfile().IsC64() {
 		return false, whyC64
@@ -221,7 +226,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	case ide.CmdToolLintClear:
 		return gate(len(s.lint) > 0, whyGeneric)
 	case ide.CmdAsmTestRun:
-		return gate(code && !s.asmt.running, whyFile)
+		return gate((code || hasProject) && !s.asmt.running, whyFile)
 	case ide.CmdAsmTestClear:
 		return gate(len(s.asmt.probs) > 0 || s.asmt.running || len(s.gt.probs) > 0 || s.gt.running, whyGeneric)
 	case ide.CmdGameTestRecord:
@@ -438,7 +443,14 @@ func (s *state) initMenu() {
 			sub := func(label string, cs ...ide.Command) []menuItem {
 				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
 			}
-			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges), sepItem,
+			// "Start Debugging / Continue" is Continue too; a row of its own
+			// only where Continue has a key of its own (a second row with the
+			// same words and no key says nothing).
+			head := []ide.Command{ide.CmdDebug}
+			if s.shortcut(ide.CmdContinue) != "" {
+				head = append(head, ide.CmdContinue)
+			}
+			return join(cmds(head...), cmds(ide.CmdPause, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges), sepItem,
 				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdDebugToCursor, ide.CmdToggleBreakpoint), sepItem,
 				sub(s.tr.T("menu_debug_more_step"), ide.CmdStepFrame, ide.CmdRunToRaster),
 				sub(s.tr.T("menu_debug_drive"), ide.CmdDriveCodeToggle, ide.CmdDebugSwitchTarget),
@@ -606,6 +618,16 @@ func firstEnabled(s *state, items []menuItem, i, d int) int {
 }
 
 func (s *state) itemTitle(it menuItem) string {
+	// The Panels submenu says what the panel is called in the dock: the
+	// "Debug Panel:" of the palette title is the submenu's own name here.
+	if t, ok := panelOfCommand(it.cmd); ok && it.cmd != "" {
+		return s.panelName(t)
+	}
+	for i, c := range ide.GroupCommands {
+		if it.cmd == c {
+			return s.tr.TF("menu_panel_group", map[string]any{"Name": s.groupName(dockGroup(i))})
+		}
+	}
 	if it.cmd != "" {
 		return s.cmdTitle(it.cmd)
 	}
@@ -1314,4 +1336,14 @@ func menuCheckBox(gtx layout.Context, r image.Rectangle) image.Rectangle {
 	x := r.Min.X + (col-ic)/2
 	y := r.Min.Y + (r.Dy()-ic)/2
 	return image.Rect(x, y, x+ic, y+ic)
+}
+
+// startsJob says a command starts a build, a run or a debug session.
+func startsJob(c ide.Command) bool {
+	switch c {
+	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate, ide.CmdDebug,
+		ide.CmdDebugToCursor, ide.CmdRestartProgram:
+		return true
+	}
+	return false
 }

@@ -449,7 +449,8 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
 - Build > Toggle VICE Sound (also in the palette) mutes or unmutes the running
   VICE and saves the choice as `[emulator] sound` (default `true`), which
   is also what the next VICE starts with.
-- Build > Restart Program (also in the palette, no default key) resets the
+- Build > Restart Program (Ctrl+Shift+F5 in the VS Code keymap, Ctrl+F5 in the
+  JetBrains one, Cmd+Alt+Shift+. on a Mac) resets the
   machine and starts the program again. It builds first (nothing is rebuilt
   when no source changed), so an edit that Apply Changes refused is in the
   program that starts; a failed build keeps the running program. Under the
@@ -3311,7 +3312,7 @@ A click on it runs that one test (the others keep their rows). The triangle
 becomes a filled green one after a pass and a red one with a bar at its tip
 after a failure or when the test needs the ROMs. A line that has a breakpoint
 shows the breakpoint instead, and a click there toggles the breakpoint. The
-icons go away with `Clear 6502 Test Results`.
+icons go away with `Clear 6502 Test Results`, and when you edit the file (a result belongs to the text that ran, so the run triangle comes back). `Run 6502 Tests` works from any file of the project: when no assembler file is shown it uses an open one, or opens the first assembler source of the build target.
 
 **The format.** A comment that starts with `;` (ACME, 64tass, ca65, DASM) or
 `//` (KickAssembler), then `@test`, the name in quotes, `call` and the routine,
@@ -3433,7 +3434,13 @@ A refusal shows a strip above the status bar with Restart Program and Cancel;
 for the data rules it also offers Apply anyway, which writes the new values
 over what the program stored. The program is never restarted without asking;
 Restart Program builds your current sources first, so the edit that was
-refused is what starts.
+refused is what starts. The status line also says what to change: after a
+layout change (a BASIC program, a moved label, a new size) Restart Program runs the
+new build; when the CPU is inside the changed code or the interrupt handler,
+continue until it leaves, then apply again; for data the program writes to, keep
+the changed code out of it. While a game test records, Run, Debug, Build and
+Restart are off (with the reason in the tooltip), because the recorder owns its
+own VICE. Debug to Here on a line that has no code says so in the status line.
 With `[run] hot_reload_on_save = true` in `settings.toml` every save of a
 project file while a program runs applies the change the same way; a refusal
 then only shows in the status bar and the Problems panel. `Debug > Options >
@@ -3460,7 +3467,10 @@ Saving asks for a name first, in a field above the status bar that is filled in
 for you ("Snapshot 3 - main.asm:42": the number, and the source line when the
 program is stopped on one); Enter saves, Escape cancels. In the list a name or
 a note that does not fit ends in an ellipsis and the tooltip of the cell shows
-the whole text; the tooltip of `restore` on the newest row names its key. Up to 100
+the whole text; the tooltip of `restore` on the newest row names its key. `delete` asks before it
+removes a snapshot, and `restore` of a snapshot taken with an older build (the
+program was rebuilt since) says the memory may not match the code and offers
+`Restore anyway`; snapshots saved by older versions carry no build and restore at once. Up to 100
 snapshots are kept; each is a file of a few hundred KB. The program runs on after a
 restore and the debugger keeps its breakpoints.
 
@@ -3610,8 +3620,7 @@ also in the next session and after a restart.
 | Heat map | reads, writes and executes per address (below) |
 | Graphics | memory drawn as characters, sprites or bitmaps (below) |
 
-Every panel has a command, `Debug Panel: <name>` (`Debug > Panels` and the
-command palette, no default key), that shows the dock, selects the panel's
+Every panel has a command, `Debug Panel: <name>` in the command palette (in `Debug > Panels` the rows carry the tab names without the prefix, no default key), that shows the dock, selects the panel's
 group and the panel. The five groups have keys: Alt+Shift+1 to 5 (Cmd+Alt+1 to
 5 on a Mac) show CPU, Memory, Chips, Profiling and Time travel with the panel
 each showed last, in both keymap presets (Alt+1 alone is the explorer in the
@@ -3946,11 +3955,11 @@ Both work on a running debug session (F5) and do nothing until you start them.
 They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 
 - **Profiler:** VICE's profiler is started with the debug session (it costs
-  the emulation nothing measurable), so let the program run, then `Stop Profiler
+  the emulation nothing measurable), so let the program run, then `Stop Profiling
   and Show Result` (or `Show Profile So Far`). The tab says "Counting every
   cycle since the session started" while it counts. Its `Profile` button is
   one toggle: lit while the profiler counts, a click stops it and shows the
-  result, the next click counts again. `Start Profiler (Resets the Counts)`
+  result, the next click counts again. `Profile (Resets the Counts)`
   (the `Reset` button of the tab) while it counts is a reset: it clears the counts, and the Heat map's exact layer with them
   (one profiler run per session, read by both; the Heat map's `Reset counts`
   is the same action). VICE's own profiler counts every CPU
@@ -3999,12 +4008,12 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 ### 12.1 Code coverage
 
 Which source lines ran during a debug session. the `Record` button of the Coverage tab (one toggle: a click
-starts, the next click stops and reads the result; `Debug > Start Code
-Coverage` and `Stop Code Coverage` do the same) restarts VICE's profiler (so the Profiler tab's counts and the Heat map's exact
+starts, the next click stops and reads the result; `Debug > Record Code
+Coverage` and `Stop Recording Code Coverage` do the same) restarts VICE's profiler (so the Profiler tab's counts and the Heat map's exact
 layer start again with it; the Coverage tab says so before you start, and with a result on screen it
 says that Record discards the result, in a note and in the button's
 tooltip), let the program run through what you want to test,
-then click Record again (or `Stop Code Coverage`) to read every instruction
+then click Record again (or `Stop Recording Code Coverage`) to read every instruction
 that ran. The commands are also in the palette; they have no default key.
 
 - **Gutter:** a thin green bar next to the line number for a line that ran, a
@@ -5423,6 +5432,11 @@ from the table above:
 | Cmd+R | Ctrl+F5 | Build and Run |
 | Cmd+Shift+R (and F5) | F5 | Start Debugging / Continue |
 | Cmd+Alt+. (and Shift+F5) | Shift+F5 | Stop |
+| Cmd+Alt+Shift+. | Ctrl+Shift+F5 (JetBrains: Ctrl+F5) | Restart Program |
+| Cmd+Alt+Shift+P (and F6) | F6 | Pause |
+| Cmd+Alt+Shift+A (and Alt+F5) | Alt+F5 | Apply Changes |
+| Cmd+Alt+Shift+S, Cmd+Alt+Shift+L (and Alt+F6, Alt+F7) | Alt+F6, Alt+F7 | Save and restore a VICE snapshot |
+| Cmd+Alt+Shift+G (and F7) | F7 | Step Frame |
 | Cmd+F10 | Ctrl+F10 | Run to Cursor |
 | Cmd+Alt+O (and F10) | F10 | Step Over |
 | Cmd+Alt+I (and F11) | F11 | Step Into |

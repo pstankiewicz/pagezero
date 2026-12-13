@@ -2,9 +2,14 @@ package ui
 
 import (
 	"errors"
+	"image"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/editor/view"
@@ -58,7 +63,7 @@ func TestDebugMenuHasAboutTwentyTopEntries(t *testing.T) {
 		t.Fatalf("%d top entries, %d submenus", n, subs)
 	}
 	// Every command that was in the flat menu is still there.
-	for _, c := range []ide.Command{ide.CmdDebug, ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
+	for _, c := range []ide.Command{ide.CmdDebug, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
 		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget, ide.CmdStepBack, ide.CmdStepBackOver,
 		ide.CmdRunBack, ide.CmdRewindList, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdToggleBreakpoint,
 		ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList, ide.CmdStopwatchReset, ide.CmdMeasureFunction,
@@ -436,5 +441,32 @@ func TestCheckTextIsTranslated(t *testing.T) {
 	_, err := binmon.ValidateCondition("A")
 	if got := r.s.checkText(err); got != "warunek porównuje, jak w A == $20" {
 		t.Errorf("pl: %q", got)
+	}
+}
+
+// An empty value on a line without a breakpoint creates none.
+func TestEditConditionEmptyCreatesNoBreakpoint(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.editCondition(r.s.cur, 2)
+	r.s.gfx.ask.submit("")
+	if _, ok := r.s.ctl.Breakpoints.Get("a.bas", 2); ok {
+		t.Fatal("an empty condition created a breakpoint")
+	}
+}
+
+// The hint of the prompt wraps under the field: a narrow strip is taller than
+// a wide one and nothing is cut off.
+func TestAskHintWrapsInNarrowWindow(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.editCondition(r.s.cur, 2)
+	hint := r.s.gfx.ask.hint
+	var ops op.Ops
+	mk := func(w int) layout.Context {
+		return layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(w, 100)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+	}
+	wide := r.s.askHintLayout(mk(2000), hint, false)
+	narrow := r.s.askHintLayout(mk(300), hint, false)
+	if narrow.Size.Y <= wide.Size.Y || narrow.Size.X > 300 {
+		t.Fatalf("narrow %v wide %v", narrow.Size, wide.Size)
 	}
 }

@@ -3,6 +3,8 @@ package ide
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"pagezero/internal/snapshot"
@@ -26,6 +28,9 @@ func TestSnapshotSaveAndRestore(t *testing.T) {
 	list, err := st.List()
 	if err != nil || len(list) != 1 || list[0].Note != "note" || list[0].Target != "main" {
 		t.Fatalf("list %+v %v", list, err)
+	}
+	if list[0].Build != r.ctl.BuildStamp() {
+		t.Fatalf("build %q, running %q", list[0].Build, r.ctl.BuildStamp())
 	}
 	fake.Mem[0x0900] = 0x22
 	if err := r.ctl.RestoreSnapshot(st, list[0].ID); err != nil {
@@ -63,5 +68,22 @@ func TestSnapshotNeedsARunningProgram(t *testing.T) {
 	}
 	if err := r.ctl.RestoreSnapshot(st, "x"); !errors.Is(err, ErrNoSession) {
 		t.Fatalf("restore: %v", err)
+	}
+}
+
+func TestFileStampFollowsContent(t *testing.T) {
+	d := t.TempDir()
+	a, b := filepath.Join(d, "a.prg"), filepath.Join(d, "b.prg")
+	os.WriteFile(a, []byte{1, 2, 3}, 0o600)
+	os.WriteFile(b, []byte{1, 2, 3}, 0o600)
+	if fileStamp(a) == "" || fileStamp(a) != fileStamp(b) {
+		t.Fatalf("same content: %q %q", fileStamp(a), fileStamp(b))
+	}
+	os.WriteFile(b, []byte{1, 2, 4}, 0o600)
+	if fileStamp(a) == fileStamp(b) {
+		t.Fatal("different content, same stamp")
+	}
+	if fileStamp(filepath.Join(d, "none")) != "" || fileStamp(d) != "" {
+		t.Fatal("a missing file or a folder has a stamp")
 	}
 }

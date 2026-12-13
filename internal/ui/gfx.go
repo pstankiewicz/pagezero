@@ -584,9 +584,33 @@ func (s *state) closeAsk() {
 	s.refocus()
 }
 
+// askHintLayout lays out the hint of the ask strip over the whole width; with
+// draw false it only measures.
+func (s *state) askHintLayout(gtx layout.Context, hint string, draw bool) layout.Dimensions {
+	g := gtx
+	g.Constraints = layout.Constraints{Max: image.Pt(max(gtx.Constraints.Max.X-gtx.Dp(16), 0), 1<<20)}
+	l := material.Label(s.th, unit.Sp(12), hint)
+	l.Color = tok().TextSecondary
+	if draw {
+		return l.Layout(g)
+	}
+	m := op.Record(gtx.Ops)
+	d := l.Layout(g)
+	m.Stop()
+	return d
+}
+
 func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 	a := s.gfx.ask
 	h := gtx.Dp(28)
+	// A hint wraps on lines of its own below the field, so it is readable in
+	// a narrow window too; the strip grows by the height of those lines.
+	hintH := 0
+	if a.hasText && a.hint != "" {
+		hintH = s.askHintLayout(gtx, a.hint, false).Size.Y + gtx.Dp(6)
+	}
+	fieldH := h
+	h += hintH
 	size := image.Pt(gtx.Constraints.Max.X, h)
 	paint.FillShape(gtx.Ops, tok().Chrome, clip.Rect{Max: size}.Op())
 
@@ -646,7 +670,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		if len(a.buttons) > 0 && !a.wide {
 			width = 150
 		}
-		r := image.Rect(x, gtx.Dp(3), min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), h-gtx.Dp(3))
+		r := image.Rect(x, gtx.Dp(3), min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), fieldH-gtx.Dp(3))
 		paint.FillShape(gtx.Ops, tok().Base, clip.Rect(r).Op())
 		st := op.Offset(r.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops)
 		g := gtx
@@ -656,15 +680,9 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		m.Color = tok().Text
 		m.Layout(g)
 		st.Pop()
-		if a.hint != "" {
-			hx := r.Max.X + gtx.Dp(8)
-			st := op.Offset(image.Pt(hx, gtx.Dp(6))).Push(gtx.Ops)
-			g := gtx
-			g.Constraints = layout.Constraints{Max: image.Pt(max(size.X-hx-gtx.Dp(8), 0), h)}
-			l := material.Label(s.th, unit.Sp(12), a.hint)
-			l.Color, l.MaxLines = tok().TextSecondary, 1
-			l.Truncator = "…"
-			l.Layout(g)
+		if hintH > 0 {
+			st := op.Offset(image.Pt(gtx.Dp(8), fieldH-gtx.Dp(4))).Push(gtx.Ops)
+			s.askHintLayout(gtx, a.hint, true)
 			st.Pop()
 		}
 		if len(a.buttons) == 0 {

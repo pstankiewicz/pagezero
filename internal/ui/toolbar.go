@@ -62,16 +62,20 @@ func (s *state) toolbarItems() []dbgItem {
 		return s.debugBarItems()
 	}
 	st := s.ctl.Status()
-	idle := s.wsLoaded && s.ws.Project != nil && !st.Busy
+	idle := s.wsLoaded && s.ws.Project != nil && !st.Busy && s.gt.rec == nil
+	why := ""
+	if s.gt.rec != nil {
+		why = s.tr.T("why_recording")
+	}
 	do := func(c ide.Command) func() { return func() { s.disp.Do(c) } }
-	run := dbgItem{id: "run", icon: iconContinue, cmd: ide.CmdRun, label: s.tr.T("tb_run"), enabled: idle, act: do(ide.CmdRun)}
+	run := dbgItem{id: "run", icon: iconContinue, cmd: ide.CmdRun, label: s.tr.T("tb_run"), enabled: idle, why: why, act: do(ide.CmdRun)}
 	if s.runsOnUltimate() {
 		run.cmd, run.act, run.label = ide.CmdRunUltimate, do(ide.CmdRunUltimate), s.tr.T("tb_run_ultimate")
 	}
 	out := []dbgItem{
 		run,
-		{id: "debug", icon: icons.Bug, cmd: ide.CmdDebug, label: s.tr.T("tb_debug"), enabled: idle, act: do(ide.CmdDebug)},
-		{id: "build", icon: icons.Hammer, cmd: ide.CmdBuild, label: s.tr.T("tb_build"), enabled: idle, act: do(ide.CmdBuild)},
+		{id: "debug", icon: icons.Bug, cmd: ide.CmdDebug, label: s.tr.T("tb_debug"), enabled: idle, why: why, act: do(ide.CmdDebug)},
+		{id: "build", icon: icons.Hammer, cmd: ide.CmdBuild, label: s.tr.T("tb_build"), enabled: idle, why: why, act: do(ide.CmdBuild)},
 	}
 	if st.Busy || s.ctl.SessionRunning() {
 		out = append(out, dbgItem{id: "stop", icon: iconStop, cmd: ide.CmdStop, label: s.tr.T("dbgbar_stop"), enabled: true, sep: true, act: do(ide.CmdStop)},

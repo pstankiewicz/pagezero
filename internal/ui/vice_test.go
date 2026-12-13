@@ -272,6 +272,16 @@ func TestSnapshotsTabListRenameNoteRestoreDelete(t *testing.T) {
 	zs = r.snapZones()
 	gone := r.snapshots()[0].ID
 	zs[1+0+3].act()
+	a := r.s.gfx.ask
+	if a == nil || len(a.buttons) != 2 || len(r.snapshots()) != 3 {
+		t.Fatalf("delete did not ask first: %+v", a)
+	}
+	a.buttons[1].act() // Cancel keeps it
+	if len(r.snapshots()) != 3 {
+		t.Fatal("cancel deleted the snapshot")
+	}
+	zs[1+0+3].act()
+	r.s.gfx.ask.buttons[0].act()
 	r.snapZones()
 	l := r.snapshots()
 	if len(l) != 2 || l[0].ID == gone || len(r.s.snapshotList()) != 2 {
@@ -357,5 +367,102 @@ func TestLivePreviewReadsOnlyWhileRunningVisibleAndSelected(t *testing.T) {
 	r.runFrames(300 * time.Millisecond)
 	if got := r.reads() - n0; got > 1 {
 		t.Fatalf("%d reads while stopped", got)
+	}
+}
+
+func TestSnapshotTimeColumnFitsItsText(t *testing.T) {
+	for _, cols := range []int{60, 100, 200} {
+		c := snapColumns(cols)
+		if c.wTime <= len([]rune(snapTimeLayout)) {
+			t.Fatalf("time column %d is not wider than its text", c.wTime)
+		}
+		if c.cName < c.wTime || c.cNote < c.cName+c.wName {
+			t.Fatalf("columns overlap: %+v", c)
+		}
+	}
+	r := newDebugRig(t)
+	seedSnapshots(t, r.s.ws.Project.Root, "first")
+	r.startDebugging()
+	r.s.disp.Do(ide.CmdSnapshotList)
+	seen := map[string]bool{}
+	textSpy = func(s string) { seen[s] = true }
+	defer func() { textSpy = nil }()
+	r.frame()
+	r.frame()
+	if want := r.s.snapshotList()[0].Time().Format(snapTimeLayout); !seen[want] {
+		t.Fatalf("the full time is not drawn: %v", seen)
+	}
+}
+
+func TestReloadFixSaysWhatToChange(t *testing.T) {
+	r := newDebugRig(t)
+	for reason, want := range map[ide.ReloadReason]string{
+		ide.ReloadPC:          "leaves $0801",
+		ide.ReloadIRQ:         "leaves $0801",
+		ide.ReloadWritable:    "writes to",
+		ide.ReloadRuntimeData: "writes to",
+		ide.ReloadBASIC:       "layout changed",
+		ide.ReloadSize:        "layout changed",
+	} {
+		got := r.s.reloadFix(ide.ReloadInfo{Reason: reason, At: 0x801})
+		if !strings.Contains(got, want) || !strings.Contains(got, "Restart Program") {
+			t.Errorf("reason %v: %q lacks %q", reason, got, want)
+		}
+	}
+}
+
+// Restoring a snapshot taken with another build asks first; one of the same
+// build, or with no stamp, does not.
+func TestRestoreSnapshotOfOlderBuildAsks(t *testing.T) {
+	r := newDebugRig(t)
+	seedSnapshots(t, r.s.ws.Project.Root, "old")
+	root := r.s.ws.Project.Root
+	bs, _ := snapshot.Open(root)
+	bs.SetClock(func() time.Time { return time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC) })
+	p, err := bs.Begin("built", "", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p.Path, []byte("VICE Snapshot File\x1a"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.Entry.Build = "old"
+	if _, err := bs.Commit(p); err != nil {
+		t.Fatal(err)
+	}
+	r.startDebugging()
+	var plain, e snapshot.Entry
+	for _, x := range r.snapshots() {
+		if x.Build == "" {
+			plain = x
+		} else {
+			e = x
+		}
+	}
+	r.s.buildStamp = func() string { return "new" }
+	// No stamp (an older version's file): restores at once.
+	r.s.restoreSnapshot(plain.ID)
+	if r.s.gfx.ask != nil {
+		t.Fatal("asked for a snapshot without a build stamp")
+	}
+	r.s.restoreSnapshot(e.ID)
+	a := r.s.gfx.ask
+	if a == nil || len(a.buttons) != 2 || !strings.Contains(a.label, "older build") {
+		t.Fatalf("no warning: %+v", a)
+	}
+	a.buttons[1].act()
+	r.s.buildStamp = func() string { return "old" }
+	r.s.gfx.ask = nil
+	r.s.restoreSnapshot(e.ID)
+	if r.s.gfx.ask != nil {
+		t.Fatal("asked for a snapshot of the same build")
+	}
+}
+
+func TestSnapshotOldBuildAskText(t *testing.T) {
+	r := newDebugRig(t)
+	got := r.s.tr.TF("snap_ask_old_build", map[string]any{"Name": "x"})
+	if !strings.Contains(got, "older build") {
+		t.Fatalf("%q", got)
 	}
 }

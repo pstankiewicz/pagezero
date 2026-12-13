@@ -192,7 +192,51 @@ func (s *state) restoreSnapshot(id string) {
 	if st == nil {
 		return
 	}
+	// A snapshot holds the memory of the build it was taken with; after a
+	// rebuild the restored state no longer matches the code, so ask first.
+	if e, ok := s.snapshotEntry(id); ok && e.Build != "" {
+		if cur := s.currentBuildStamp(); cur != "" && cur != e.Build {
+			s.ask(s.tr.TF("snap_ask_old_build", map[string]any{"Name": snapLabel(e)}), "", []askButton{
+				{label: s.tr.T("snap_btn_restore_anyway"), act: func() { s.snapshotErr(s.ctl.RestoreSnapshot(st, id)) }},
+				{label: s.tr.T("btn_cancel"), act: func() {}},
+			}, nil)
+			return
+		}
+	}
 	s.snapshotErr(s.ctl.RestoreSnapshot(st, id))
+}
+
+func (s *state) currentBuildStamp() string {
+	if s.buildStamp != nil {
+		return s.buildStamp()
+	}
+	return s.ctl.BuildStamp()
+}
+
+// snapshotEntry finds a snapshot of the project by ID.
+func (s *state) snapshotEntry(id string) (snapshot.Entry, bool) {
+	st := s.snapStore()
+	if st == nil {
+		return snapshot.Entry{}, false
+	}
+	list, err := st.List()
+	if err != nil {
+		return snapshot.Entry{}, false
+	}
+	for _, e := range list {
+		if e.ID == id {
+			return e, true
+		}
+	}
+	return snapshot.Entry{}, false
+}
+
+// snapLabel is how a snapshot is named in a question.
+func snapLabel(e snapshot.Entry) string {
+	if e.Name != "" {
+		return e.Name
+	}
+	return e.Time().Format(snapTimeLayout)
 }
 
 // snapshotErr shows why a snapshot job could not even start.
@@ -274,6 +318,18 @@ func (s *state) reloadWhy(info ide.ReloadInfo) string {
 	return s.tr.T("reload_why_image")
 }
 
+// reloadFix is the one-line "what to change" for a refused Apply Changes.
+func (s *state) reloadFix(info ide.ReloadInfo) string {
+	data := map[string]any{"At": fmt.Sprintf("%04X", info.At)}
+	switch info.Reason {
+	case ide.ReloadPC, ide.ReloadIRQ:
+		return s.tr.TF("reload_fix_pc", data)
+	case ide.ReloadWritable, ide.ReloadRuntimeData:
+		return s.tr.T("reload_fix_data")
+	}
+	return s.tr.T("reload_fix_layout")
+}
+
 // describeVice is the status text of the reload and snapshot kinds.
 func (s *state) describeVice(st ide.Status) string {
 	switch st.Kind {
@@ -294,7 +350,7 @@ func (s *state) describeVice(st ide.Status) string {
 			s.applyAsk = false
 			s.askApplyRefused(st.Reload)
 		}
-		return s.tr.TF("status_apply_refused", map[string]any{"Why": s.reloadWhy(st.Reload)})
+		return s.tr.TF("status_apply_refused", map[string]any{"Why": s.reloadWhy(st.Reload), "Fix": s.reloadFix(st.Reload)})
 	case ide.KindReloadFailed:
 		return s.tr.TF("status_apply_failed", map[string]any{"Err": s.errText(st.Err)})
 	case ide.KindSnapshotSaved:
@@ -329,10 +385,9 @@ func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 	// the actions are at the right edge. Text that does not fit ends in an
 	// ellipsis and the tooltip of the cell has all of it.
 	cols := r.Dx() / d.cw
-	const cTime, wTime, cName, wName = 0, 16, 17, 26
-	cNote := cName + wName + 1
-	cAct := max(cols-15, cNote+10)
-	wNote := cAct - cNote - 1
+	cl := snapColumns(cols)
+	const cTime = 0
+	wTime, cName, wName, cNote, cAct, wNote := cl.wTime, cl.cName, cl.wName, cl.cNote, cl.cAct, cl.wNote
 	cell := func(row, col, w int, act func()) image.Rectangle {
 		x := col * d.cw
 		rc := image.Rect(x, row*d.rowH, x+w*d.cw, (row+1)*d.rowH)
@@ -347,7 +402,7 @@ func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 	for i := 0; i < visible && top+i < len(list); i++ {
 		e := list[top+i]
 		row := i + 1
-		pp.text(cTime*d.cw, row*d.rowH, wTime*d.cw, e.Time().Format("2006-01-02 15:04"), tok().TextSecondary)
+		pp.text(cTime*d.cw, row*d.rowH, wTime*d.cw, e.Time().Format(snapTimeLayout), tok().TextSecondary)
 		name := e.Name
 		if name == "" {
 			name = "-"
@@ -371,6 +426,26 @@ func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 		pp.cols(0, row, cAct+9, s.tr.T("dbg_btn_delete"), tok().TextSecondary)
 		cell(row, cAct+9, 6, func() { s.deleteSnapshot(e.ID) })
 	}
+}
+
+// snapTimeLayout is how the time column of the Snapshots tab reads.
+const snapTimeLayout = "2006-01-02 15:04"
+
+// snapCols are the character columns of the Snapshots tab.
+type snapCols struct{ wTime, cName, wName, cNote, cAct, wNote int }
+
+// snapColumns sizes the columns from the text they hold: the time column is
+// as wide as the formatted time plus a gap (a cell exactly as wide as its
+// text ends in an ellipsis), so a longer layout widens it by itself.
+func snapColumns(cols int) snapCols {
+	var c snapCols
+	c.wTime = len([]rune(snapTimeLayout)) + 2
+	c.cName = c.wTime
+	c.wName = 26
+	c.cNote = c.cName + c.wName + 1
+	c.cAct = max(cols-15, c.cNote+10)
+	c.wNote = c.cAct - c.cNote - 1
+	return c
 }
 
 // snapTipRunes is the most of a name or a note a tooltip shows (a note may be
@@ -399,7 +474,19 @@ func (s *state) askSnapshotNote(e snapshot.Entry) {
 	})
 }
 
+// deleteSnapshot asks, then deletes: the file cannot be brought back.
 func (s *state) deleteSnapshot(id string) {
+	name := id
+	if e, ok := s.snapshotEntry(id); ok {
+		name = snapLabel(e)
+	}
+	s.ask(s.tr.TF("snap_ask_delete", map[string]any{"Name": name}), "", []askButton{
+		{label: s.tr.T("snap_btn_delete"), act: func() { s.deleteSnapshotNow(id) }},
+		{label: s.tr.T("btn_cancel"), act: func() {}},
+	}, nil)
+}
+
+func (s *state) deleteSnapshotNow(id string) {
 	if st := s.snapStore(); st != nil {
 		if err := st.Delete(id); err != nil {
 			s.dbg.note = s.snapshotErrText(err)

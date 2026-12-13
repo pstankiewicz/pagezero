@@ -10,6 +10,43 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Debug dock, Snapshots: the time column shows the whole time (hour and minute
+  were cut); columns are sized from their text.
+- Breakpoint prompts (condition, log message, ignore count): the syntax hint
+  wraps on lines under the field, so it shows in a narrow window too; Edit
+  Condition with an empty value on a line without a breakpoint no longer creates one.
+- Errors of changing the machine, the drive code list or the video setting show a
+  translated reason, not the system's text.
+- Run, Debug, Build and Restart are off, with a reason, while a game test records.
+- Debug to Here on a line without code says so.
+
+### Changed
+
+- Debug menu: the Panels submenu names panels as the tabs do (no "Debug Panel:"
+  prefix; the palette keeps it), Continue is not listed twice (the row `Start
+  Debugging / Continue` is it; a separate row only where Continue has its own key),
+  and the profiler and coverage commands use the tabs' words: `Profile (Resets the
+  Counts)`, `Stop Profiling and Show Result`, `Record Code Coverage`, `Stop
+  Recording Code Coverage`.
+- Apply Changes refused: the status line says what to change (restart after a
+  layout change, wait until the CPU leaves the code, keep code out of data).
+- Snapshots: `delete` asks first; `restore` warns when the snapshot was taken
+  with an older build and offers `Restore anyway`.
+- 6502 tests: `Run 6502 Tests` works from any file of the project; result icons
+  go back to the run triangle after the file is edited.
+- Cartridge projects keep their debug defaults: the audit proposed nothing
+  concrete (a cartridge starts by reset once breakpoints are set, which needs no
+  other panel or layout), so nothing changed.
+
+### Added (keys)
+
+- Mac keys without Fn: Pause (Cmd+Alt+Shift+P), Apply Changes (Cmd+Alt+Shift+A),
+  Save and Restore Snapshot (Cmd+Alt+Shift+S, Cmd+Alt+Shift+L), Step Frame
+  (Cmd+Alt+Shift+G). Restart Program has keys: Cmd+Alt+Shift+. on a Mac,
+  Ctrl+Shift+F5 (VS Code keymap) or Ctrl+F5 (JetBrains) elsewhere.
+
 ### Added
 
 - Default keys for Next and Previous Merge Conflict (Alt+Shift+8 and 7), Next
