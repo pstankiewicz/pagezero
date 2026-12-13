@@ -46,15 +46,15 @@ type diskBtn struct {
 	group     int // the toolbar group; a gap and a line separate the groups
 }
 
-// The toolbar groups: what is done with the entry shown (opened with the
-// buttons of the selection first), the files, their order, the disk and
-// Run.
+// The toolbar groups: Run first (it is what most visits to a disk are for),
+// then what is done with the entry shown (opened with the buttons of the
+// selection first), the files, their order and the disk.
 const (
-	dgSelection = iota
+	dgRun = iota
+	dgSelection
 	dgFile
 	dgOrder
 	dgDisk
-	dgRun
 )
 
 // diskBtns are the toolbar buttons in their groups. A tape image has no
@@ -71,6 +71,8 @@ func (s *state) diskBtns(t *diskTab) []diskBtn {
 	add := func(g int, id, label string, on bool, act func()) {
 		btns = append(btns, diskBtn{id, label, on, act, g})
 	}
+	add(dgRun, "run", s.tr.T("disk_btn_run"), prg, func() { s.diskRunEntry(t) })
+	add(dgRun, "rundisk", s.tr.T("disk_btn_run_disk"), true, func() { s.diskRunDisk(t) })
 	if len(t.trail) > 0 {
 		add(dgSelection, "back", s.tr.T("disk_btn_back"), true, func() { t.leave() })
 	}
@@ -99,9 +101,39 @@ func (s *state) diskBtns(t *diskTab) []diskBtn {
 		add(dgDisk, "type", s.tr.T("disk_btn_type"), wi && file && t.ents[t.sel].Type <= disk.USR, func() { s.diskCycleType(t) })
 		add(dgDisk, "lock", s.tr.T("disk_btn_lock"), wi && has, func() { s.diskToggleLock(t) })
 	}
-	add(dgRun, "run", s.tr.T("disk_btn_run"), prg, func() { s.diskRunEntry(t) })
-	add(dgRun, "rundisk", s.tr.T("disk_btn_run_disk"), true, func() { s.diskRunDisk(t) })
 	return btns
+}
+
+// diskPlace is where a toolbar button goes: its row, left edge and width, and
+// whether a separator line is drawn before it.
+type diskPlace struct {
+	row, x, w int
+	sepBefore bool
+}
+
+// diskBarPlaces lays the buttons out left to right and wraps to a new row
+// when the next one would pass width. gap is the space between buttons; textW
+// measures a label.
+func diskBarPlaces(btns []diskBtn, width, pad, gap int, textW func(string) int) []diskPlace {
+	out := make([]diskPlace, len(btns))
+	row, x := 0, pad
+	for i, b := range btns {
+		bw := textW(b.label) + 2*pad
+		sep := i > 0 && b.group != btns[i-1].group
+		need := bw
+		if sep {
+			need += gap
+		}
+		if x > pad && x+need > width {
+			row, x, sep = row+1, pad, false
+		}
+		if sep {
+			x += gap
+		}
+		out[i] = diskPlace{row: row, x: x, w: bw, sepBefore: sep}
+		x += bw + gap
+	}
+	return out
 }
 
 func (t *diskTab) hitFor(id string) *hit {
@@ -167,25 +199,27 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 		headH += rowH
 	}
 
-	// Toolbar.
-	bar := image.Rect(0, headH, size.X, headH+barH)
+	// Toolbar: buttons that do not fit in a row go to the next one, so none
+	// is ever lost in a narrow pane.
+	btns := s.diskBtns(t)
+	places := diskBarPlaces(btns, size.X, pad, gtx.Dp(4), func(l string) int { return s.textW(gtx, l, shellTextSp) })
+	rows := 1
+	if n := len(places); n > 0 {
+		rows = places[n-1].row + 1
+	}
+	bar := image.Rect(0, headH, size.X, headH+rows*barH)
 	fill(gtx, bar, tok().Raised)
 	fill(gtx, image.Rect(0, bar.Max.Y-1, size.X, bar.Max.Y), tok().Border)
-	btns := s.diskBtns(t)
-	x := pad
 	var clicked func()
 	for i, b := range btns {
-		if i > 0 && b.group != btns[i-1].group {
+		pl := places[i]
+		top := bar.Min.Y + pl.row*barH
+		if pl.sepBefore {
 			// A line between the groups.
-			x += gtx.Dp(4)
-			fill(gtx, image.Rect(x-gtx.Dp(4)-gtx.Dp(2), bar.Min.Y+gtx.Dp(8), x-gtx.Dp(4)-gtx.Dp(1), bar.Max.Y-gtx.Dp(8)), tok().Border)
+			sx := pl.x - gtx.Dp(4) - gtx.Dp(2)
+			fill(gtx, image.Rect(sx, top+gtx.Dp(8), sx+gtx.Dp(1), top+barH-gtx.Dp(8)), tok().Border)
 		}
-		bw := s.textW(gtx, b.label, shellTextSp) + 2*pad
-		r := image.Rect(x, bar.Min.Y+gtx.Dp(4), x+bw, bar.Max.Y-gtx.Dp(4))
-		if x+bw > size.X {
-			break
-		}
-		x += bw + gtx.Dp(4)
+		r := image.Rect(pl.x, top+gtx.Dp(4), pl.x+pl.w, top+barH-gtx.Dp(4))
 		cur := pointer.CursorDefault
 		if b.on {
 			cur = pointer.CursorPointer
@@ -200,7 +234,7 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 			bg, fg = tok().Hover, tok().TextSecondary
 		}
 		fill(gtx, r, bg)
-		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Min.Y+s.vcenter(gtx, shellTextSp, r.Dy())), b.label, shellTextSp, fg, bw-pad)
+		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Min.Y+s.vcenter(gtx, shellTextSp, r.Dy())), b.label, shellTextSp, fg, pl.w-pad)
 	}
 
 	body := image.Rect(0, bar.Max.Y, size.X, size.Y)

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"slices"
 
 	"pagezero/internal/ide"
@@ -106,6 +107,7 @@ func (s *state) machineCmdChecked(c ide.Command) bool {
 
 // registerMachineCommands binds the machine commands.
 func (s *state) registerMachineCommands() {
+	s.disp.On(ide.CmdMachineMenu, s.openSelectorFromKey)
 	for _, l := range [][]ide.MachineCommand{ide.MachineCommands, ide.ExpansionCommands, ide.VideoCommands} {
 		for _, m := range l {
 			c := m.Cmd
@@ -190,3 +192,15 @@ func (s *state) machineSubmenu() []menuItem {
 	}
 	return out
 }
+
+// openSelectorFromKey opens the selector's menu under the selector of the
+// toolbar (at the top left when the toolbar is hidden).
+func (s *state) openSelectorFromKey() {
+	at := image.Pt(gtxDefaultX, gtxDefaultY)
+	if r, ok := s.tbar.rects["sel"]; ok && s.toolbarShown() {
+		at = image.Pt(r.Min.X, r.Max.Y+2)
+	}
+	s.openTargetSelector(at)
+}
+
+const gtxDefaultX, gtxDefaultY = 80, 60

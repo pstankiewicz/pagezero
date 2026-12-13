@@ -12,6 +12,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Default keys for Next and Previous Merge Conflict (Alt+Shift+8 and 7), Next
+  and Previous Reference (Alt+Shift+0 and 9) and the new `Build > Machine and
+  Target Menu` command (Alt+Shift+6), all with Cmd+Alt on a Mac and free in
+  both presets.
+- `Export Text Screen as Assembly` has a toast action that inserts the include
+  line of the project's assembler dialect.
+- A real-VICE smoke test (`PAGEZERO_VICE_TESTS=1`, VICE and ACME needed) that
+  assembles and runs the multiplexer skeleton and checks it keeps running.
+- FLI editor: Preview (frame buttons) and Show (editor view, bug columns) are
+  framed groups with headings; a button that is on is filled.
+- The Git Merge and Rebase banner also shows when the header says the branch
+  is both ahead and behind, not only after a refused pull.
 - Default keys for Undo Last Step (Alt+Shift+F11, Cmd+Alt+Shift+U) and Debug to
   Cursor (Ctrl+Shift+F9, Cmd+Alt+T), free in both keymap presets.
 - Breakpoint condition and log message errors from the checkers are shown in the
@@ -406,6 +418,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Save As and every graphics export no longer replace an existing file without
+  asking: `Replace` (not the default), a free numbered name, or `Cancel`. The
+  sprite pointers tool inserts its code before it writes the file and picks a
+  free name; the multiplexer file is created exclusively; `Show in VICE` writes
+  `build/<name>-view.prg`.
+- Commands that edit `pagezero.toml` on disk (`Add to build target`, tile
+  export, adding music, relocated tune, SID chips) refuse while its tab has
+  unsaved changes and reload a saved tab, so a later Save cannot undo the edit.
+- The disk toolbar wraps to more rows instead of dropping buttons that do not
+  fit; `Run` and `Run disk` are the first group.
+- F8 in an FLI editor with marked cells no longer also runs Next Problem or
+  Step Over.
 - Soak tests wait for background work to settle and look again with more
   cycles before they report growth, so a loaded machine no longer fails them.
 - Dragging the dock splitter no longer runs ahead of the pointer when several

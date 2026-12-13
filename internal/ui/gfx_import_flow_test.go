@@ -170,7 +170,7 @@ func TestImportedBitmapIsSavedAndShownInVICE(t *testing.T) {
 		t.Fatalf("picture not saved: %v", err)
 	}
 	show()
-	b, err := os.ReadFile(filepath.Join(root, "build", "logo.prg"))
+	b, err := os.ReadFile(filepath.Join(root, "build", "logo-view.prg"))
 	if err != nil || len(b) < 1000 {
 		t.Fatalf("program not written: %d bytes, %v", len(b), err)
 	}

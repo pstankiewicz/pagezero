@@ -39,6 +39,10 @@ func (s *state) addToDiskTarget(abs, target string) {
 		s.status = s.tr.T("disk_target_outside")
 		return
 	}
+	if msg := s.tomlEditBlocked(); msg != "" {
+		s.status = msg
+		return
+	}
 	err := project.AddDiskFile(p.Root, target, rel)
 	switch {
 	case errors.Is(err, project.ErrDiskFileDup):
@@ -46,6 +50,7 @@ func (s *state) addToDiskTarget(abs, target string) {
 	case err != nil:
 		s.status = s.tr.T("disk_target_failed")
 	default:
+		s.tomlEdited()
 		s.reloadProject()
 		s.status = s.tr.TF("disk_target_added", map[string]any{"Name": filepath.Base(abs), "Target": target})
 	}

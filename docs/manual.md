@@ -1667,7 +1667,11 @@ Turbo Rascal SE are cross compilers); Turbo Rascal is supported through TRSE
 
 ## 8. Projects (`pagezero.toml`)
 
-A project is a folder with a `pagezero.toml` file. Open the folder with
+A project is a folder with a `pagezero.toml` file. Commands that edit that
+file for you (`Add to build target`, the tile export, adding music, the SID
+chips) refuse while its tab has unsaved changes, and reload the tab when it is
+open and saved. `Build > Machine and Target Menu` (Alt+Shift+6, Cmd+Alt+6 on a
+Mac) opens the toolbar selector's menu from the keyboard. Open the folder with
 `File > Open Folder`. The file says what to build; it can never name a
 program, an option string or a place outside the folder. Unknown keys are
 errors, so a downloaded project cannot slip in an `exe` or `args` key; the
@@ -2573,8 +2577,8 @@ The one exception is the menu bar on a Mac, which is the system's.
     buffers; it stops at 2000 uses. The uses show in a References panel under
     the editor, grouped by file. A click or Enter jumps to a use and the list
     stays, so Down and Enter visit the next one; Esc or the close button
-    closes it. `Go > Next Reference` and `Previous Reference` (also in the palette)
-    do the same from the editor, wrapping round at the ends, and keep the
+    closes it. `Go > Next Reference` and `Previous Reference` (Alt+Shift+0 and Alt+Shift+9,
+    Cmd+Alt on a Mac; also in the palette) do the same from the editor, wrapping round at the ends, and keep the
     keyboard in the editor.
   - **Rename Symbol** (F2 in the editor; Shift+F6 in the JetBrains keymap; also
     in the editor's context menu, the Edit menu and the command palette) renames
@@ -3083,7 +3087,8 @@ or behind you are.
 **Fetch, Pull, Push.** Pull is `git pull --ff-only` by default: it only moves
 the branch forward and refuses when the histories diverged. Set `[git] pull =
 "rebase"` or `"merge"` in `settings.toml` to join them. When a pull is refused
-for that reason, the Changes tab shows `Merge` and `Rebase` buttons (the
+for that reason, or when the header says the branch is both ahead and behind,
+the Changes tab shows `Merge` and `Rebase` buttons (the
 failure toast has them too); they run `git pull --no-rebase` and `git pull
 --rebase` once. If that stops on conflicts, the status says how many files
 conflict, the Conflicts group lists them, and `Continue` or `Abort` finish
@@ -3185,8 +3190,8 @@ Rebase`, or `Abort` (after a confirmation) to go back.
 `<<<<<<<` line shows the chips `Accept Current`, `Accept Incoming` and `Accept
 Both`; a click replaces the block with that side (one undo step). The status
 bar counts the conflicts (a click goes to the next one). `Git > Next Merge
-Conflict` and `Previous Merge Conflict` move the caret from block to block and
-wrap around; `Accept Current Change`, `Accept Incoming Change` and `Accept
+Conflict` and `Previous Merge Conflict` (Alt+Shift+8 and Alt+Shift+7, Cmd+Alt
+on a Mac) move the caret from block to block and wrap around; `Accept Current Change`, `Accept Incoming Change` and `Accept
 Both Changes` work on the block at the caret. They are also in the command
 palette.
 
@@ -4299,7 +4304,12 @@ converted from its first frame; NUFLI keeps the three most used colours).
 While cells are marked, `F8` (and `Shift+F8` backwards) and the `Next conflict`
 and `Previous conflict` buttons in the properties panel jump to the next
 marked cell, scroll it into view and outline it; the status line says which
-one it is.
+one it is. The F8 keys belong to the picture while it has the focus: in code
+the same keys are Next and Previous Problem (Step Over and Step Out in the
+JetBrains keymap), and they run there only when the code has the focus.
+In an FLI picture the `Preview` buttons (Frame A, Frame B, Blend, Flicker) and
+the `Show` buttons (Editor view 197-199, Bug columns) are two framed groups; a
+button that is on is filled.
 Importing a picture as AFLI, FLI or IFLI chooses the colours of every line
 within the limits of the mode: the two screen colours of each line, the colour
 RAM colour of each cell and (FLI, IFLI) the background, by least error on the
@@ -4528,6 +4538,14 @@ shown on it in the list; the wheel scrolls the graph and the list.
 - Every export and Save below (and the `.spd`, `.koa` Save and Save As) starts
   its file strip with `assets/` or `build/` and the name of the asset, makes the
   folder when it is missing, and remembers the file for `Insert !binary`.
+  A file that exists already is never replaced silently: a question offers
+  `Replace` (never the default), `Use <name>-2` (the first free numbered name)
+  and `Cancel`, which Enter and Escape choose. Save As onto the asset's own
+  file does not ask. The sprite pointers tool inserts its code first and, when
+  a file is named, writes it to a free numbered name if the name is taken; the
+  multiplexer skeleton still refuses an existing file. `Show in VICE` writes
+  `build/<name>-view.prg`, so a program of the project with the same name is
+  not touched.
   After an insert, and after `SID > Add to Project`, the source that received
   the text is shown.
 - After `Export Graphics as Program (.prg)` the toast has `Run in VICE`
@@ -4537,7 +4555,10 @@ shown on it in the list; the wheel scrolls the graph and the list.
   at Caret` does the same from the menu. The line is for the assembler that
   builds the shown source (ACME `!binary`, 64tass `.binary`, KickAssembler
   `.import binary`, ca65 `.incbin`, Prog8 `%asmbinary`) with the path seen
-  from that source; a file outside the project is refused.
+  from that source; a file outside the project is refused. After
+  `Export Text Screen as Assembly` the toast has `Insert include line at
+  caret`: `!source` (ACME), `.include` (64tass, ca65), `#import` (KickAssembler)
+  or `include` (DASM) with the path seen from the shown source.
 - `Tools > Export Graphics as Program (.prg)` works for every kind: bitmaps,
   charsets (shown as a 16x16 screen), text screens (the selected font becomes
   part of the program), sprites (at most 8 hardware sprites: the placements
@@ -4979,6 +5000,9 @@ routine in raster lines.
 ## 16. Disk images and cartridges
 
 ### 16.1 Disk images (`.d64`, `.d71`, `.d81`) and tapes (`.t64`, `.tap`)
+
+The disk toolbar starts with `Run` and `Run disk`; the buttons that do not fit
+in a row of a narrow pane go on the next row, none is dropped.
 
 PageZero writes and reads disk images itself (no `c1541`). A disk target; the
 extension of `output` chooses the format:

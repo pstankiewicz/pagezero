@@ -101,10 +101,15 @@ func (s *state) musicSetChips(text string) {
 		m.note = s.chipErrText(&music.ChipError{Many: true, Count: len(chips), Max: vice.MaxExtraSIDs})
 		return
 	}
+	if msg := s.tomlEditBlocked(); msg != "" {
+		m.note = msg
+		return
+	}
 	if err := project.SetSIDChips(p.Root, chips); err != nil {
 		m.note = s.tr.TF("music_chips_write_failed", map[string]any{"Err": err})
 		return
 	}
+	s.tomlEdited()
 	s.reloadProject()
 	if len(chips) == 0 {
 		m.note = s.tr.T("music_chips_cleared")

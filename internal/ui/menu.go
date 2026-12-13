@@ -154,6 +154,8 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(on, why)
 	}
 	switch c {
+	case ide.CmdMachineMenu:
+		return gate(hasProject, whyProject)
 	case ide.CmdFileNewDisk, ide.CmdGfxNew, ide.CmdGfxInsertBinary:
 		return gate(hasProject, whyProject)
 	case ide.CmdSIDAddToProject:
@@ -429,7 +431,7 @@ func (s *state) initMenu() {
 					return cmds(ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate)
 				}}}, sepItem,
 				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear, ide.CmdGameTestRecord, ide.CmdGameTestStop, ide.CmdGameTestAddAssert), sepItem,
-				[]menuItem{{label: s.tr.T("tb_machine_menu"), sub: s.machineSubmenu}}, sepItem,
+				cmds(ide.CmdMachineMenu), []menuItem{{label: s.tr.T("tb_machine_menu"), sub: s.machineSubmenu}}, sepItem,
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {

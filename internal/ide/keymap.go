@@ -164,6 +164,16 @@ func vscodeBindings(mac bool) []Binding {
 		Binding{CmdSIDStop, "S", gitMods(mac), false},
 		// The calculator (same modifiers).
 		Binding{CmdToolCalc, "Y", gitMods(mac), false},
+		// Previous and next merge conflict (7, 8), previous and next
+		// reference (9, 0: F4 belongs to the graphics editors), the machine
+		// and target menu of the toolbar (6). Digits, because
+		// the letters of Cmd+Alt are all taken on a Mac; the same in both
+		// presets.
+		Binding{CmdGitPrevConflict, "7", gitMods(mac), false},
+		Binding{CmdGitNextConflict, "8", gitMods(mac), false},
+		Binding{CmdGoRefPrev, "9", gitMods(mac), false},
+		Binding{CmdGoRefNext, "0", gitMods(mac), false},
+		Binding{CmdMachineMenu, "6", gitMods(mac), false},
 	)
 	if mac {
 		b = append(b,
@@ -393,6 +403,11 @@ func jetbrainsBase(mac bool) []Binding {
 		{CmdSIDPlayPause, "M", gitMods(mac), false},
 		{CmdSIDStop, "S", gitMods(mac), false},
 		{CmdToolCalc, "Y", gitMods(mac), false},
+		{CmdGitPrevConflict, "7", gitMods(mac), false},
+		{CmdGitNextConflict, "8", gitMods(mac), false},
+		{CmdGoRefPrev, "9", gitMods(mac), false},
+		{CmdGoRefNext, "0", gitMods(mac), false},
+		{CmdMachineMenu, "6", gitMods(mac), false},
 		{CmdFileOpen, "O", mod | shift, false},
 		// Mod+Shift+N and O are Go to File and Open here, so New Project and
 		// Open Folder take Alt+Shift (Cmd+Alt+N and W on a Mac: Cmd+Alt+O is

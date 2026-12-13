@@ -192,7 +192,8 @@ func gfxSaveExtOf(ed *gfxed.Editor) string {
 }
 
 // gfxShowActions is the toast action after a bitmap was saved: it writes the
-// program that shows the picture to build/<name>.prg and starts it in VICE,
+// program that shows the picture to build/<name>-view.prg (never the
+// project's own build/<name>.prg) and starts it in VICE,
 // so that import, save and look are one flow. None when the project cannot run
 // a program.
 func (s *state) gfxShowActions(t *gfxTab, abs string) []toastAct {
@@ -200,12 +201,12 @@ func (s *state) gfxShowActions(t *gfxTab, abs string) []toastAct {
 		return nil
 	}
 	return []toastAct{{label: s.tr.T("gfx_act_show"), primary: true, act: func() {
-		prg, err := s.resolveOutPath("build/" + gfxStem(t) + ".prg")
+		prg, err := s.resolveOutPath("build/" + gfxStem(t) + "-view.prg")
 		if err == nil {
 			err = t.ed.ExportPRG(prg)
 		}
 		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": gfxStem(t) + ".prg", "Err": err})
+			s.status = s.tr.TF("error_save", map[string]any{"Name": gfxStem(t) + "-view.prg", "Err": err})
 			return
 		}
 		s.runProgram(prg)

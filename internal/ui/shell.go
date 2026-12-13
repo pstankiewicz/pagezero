@@ -255,6 +255,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 	if !s.renameKeyLive(gtx) {
 		fs = s.filtersNoRename
 	}
+	fs = s.withoutGfxKeys(gtx, fs)
 	if runtime.GOOS != "darwin" {
 		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})
@@ -293,6 +294,30 @@ func (s *state) handleKeys(gtx layout.Context) {
 		// the handler says why it cannot do its work.
 		s.disp.Do(c)
 	}
+}
+
+// withoutGfxKeys drops from the window's key filters the keys a graphics
+// editor that has the focus takes itself (F8 steps through the marked cells
+// there; elsewhere it is Next Problem or Step Over). Key events go to the
+// first handler whose filter matches, and the window reads before the tabs
+// are laid out, so it would take them from the editor.
+func (s *state) withoutGfxKeys(gtx layout.Context, fs []event.Filter) []event.Filter {
+	t := s.fgroup().cur()
+	if t == nil || t.gt == nil {
+		return fs
+	}
+	v := t.view()
+	if !gtx.Source.Focused(v) || !v.OwnsKey(key.NameF8, 0) {
+		return fs
+	}
+	out := make([]event.Filter, 0, len(fs))
+	for _, f := range fs {
+		if kf, ok := f.(key.Filter); ok && v.OwnsKey(kf.Name, kf.Required) {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 // optionTypesOS is whether Option (Alt) with a key also types a character:

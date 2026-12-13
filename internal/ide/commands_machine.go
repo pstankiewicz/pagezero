@@ -37,7 +37,12 @@ var VideoCommands = []MachineCommand{
 	{"machine.video.ntsc", "ntsc"},
 }
 
+// CmdMachineMenu opens the machine selector's menu of the toolbar (the build
+// target, the machine, the emulator) from the keyboard.
+const CmdMachineMenu Command = "machine.menu"
+
 func init() {
+	AllCommands = append(AllCommands, CmdMachineMenu)
 	for _, l := range [][]MachineCommand{MachineCommands, ExpansionCommands, VideoCommands} {
 		for _, m := range l {
 			AllCommands = append(AllCommands, m.Cmd)
