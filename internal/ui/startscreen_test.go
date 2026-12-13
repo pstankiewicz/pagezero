@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"gioui.org/io/key"
+	"gioui.org/io/semantic"
 
 	"pagezero/internal/extools"
 	"pagezero/internal/i18n"
@@ -187,19 +188,50 @@ func TestFolderWithoutProjectNoSource(t *testing.T) {
 	}
 }
 
-// Typing on the start screen goes into the empty document and the editor
-// takes the place of the screen.
-func TestStartScreenTypingOpensEditor(t *testing.T) {
+// Typing on the start screen does not turn it into an Untitled editor, and
+// it does not write into the hidden document.
+func TestStartScreenTypingIsIgnored(t *testing.T) {
 	h := startHarness(t, Options{})
 	h.frame()
 	h.frame()
 	h.typeText("x")
-	if h.s.startScreenOn() || h.s.ed.Buf.Len() == 0 {
+	if !h.s.startScreenOn() || h.s.ed.Buf.Len() != 0 {
 		t.Fatalf("start on %v, buffer %d", h.s.startScreenOn(), h.s.ed.Buf.Len())
 	}
 }
 
-// The start screen has no tab strip; typing brings the editor and the strip.
+// No instruction for the command line in the status bar, and no hint toast
+// over the start screen.
+func TestStartScreenQuiet(t *testing.T) {
+	h := startHarness(t, Options{})
+	h.frame()
+	h.frame()
+	if strings.Contains(h.s.status, "pagezero") {
+		t.Errorf("status %q", h.s.status)
+	}
+	h.s.hintToast()
+	if h.s.toastByKey("hint") != nil {
+		t.Error("hint toast over the start screen")
+	}
+}
+
+// The explorer without a folder offers Open Folder and New Project.
+func TestExplorerEmptyOffersNewProject(t *testing.T) {
+	h := startHarness(t, Options{})
+	h.frame()
+	h.frame()
+	n := 0
+	for _, nd := range h.semNodes() {
+		if nd.Desc.Class == semantic.Button && nd.Desc.Label == h.s.cmdTitle(ide.CmdFileNewProject) && nd.Desc.Bounds.Max.X < h.size.X/2 {
+			n++
+		}
+	}
+	if n == 0 {
+		t.Error("no New Project button in the empty explorer")
+	}
+}
+
+// The start screen has no tab strip; New File brings the editor and the strip.
 func TestStartScreenHidesTabStrip(t *testing.T) {
 	h := startHarness(t, Options{})
 	h.frame()
@@ -208,9 +240,11 @@ func TestStartScreenHidesTabStrip(t *testing.T) {
 	if g.bodyDy != 0 || len(g.rects) != 0 {
 		t.Fatalf("tab strip under the start screen: body at %d, %d tabs", g.bodyDy, len(g.rects))
 	}
-	h.typeText("x")
-	if g.bodyDy == 0 || len(g.rects) != 1 {
-		t.Fatalf("no tab strip after typing: body at %d, %d tabs", g.bodyDy, len(g.rects))
+	h.s.runCommand(ide.CmdFileNew)
+	h.frame()
+	h.frame()
+	if h.s.startScreenOn() || g.bodyDy == 0 || len(g.rects) == 0 {
+		t.Fatalf("no tab strip after New File: start %v, body at %d, %d tabs", h.s.startScreenOn(), g.bodyDy, len(g.rects))
 	}
 }
 

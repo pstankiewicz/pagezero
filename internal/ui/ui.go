@@ -532,9 +532,6 @@ func (s *state) open(path string, b *Bench) {
 	od := s.add(doc)
 	s.grid.rows[0][0].tabs = []*tab{{od: od, ed: od.ed}}
 	s.show(od)
-	if path == "" && s.status == "" {
-		s.status = s.tr.T("status_no_file")
-	}
 }
 
 // add registers a document and returns it with its editor.
@@ -681,9 +678,6 @@ func (s *state) layout(gtx layout.Context) {
 		f := s.edQueue[0]
 		s.edQueue = s.edQueue[1:]
 		f()
-	}
-	if !s.startScreenFits() {
-		s.start.off = false
 	}
 	startOn := s.startScreenOn()
 	if startOn && !s.start.shown {

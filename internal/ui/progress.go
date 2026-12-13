@@ -168,6 +168,10 @@ func (s *state) hintToast() {
 	e := s.guideInit()
 	id, ok := e.Current()
 	cur := s.toastByKey("hint")
+	if ok && (s.startScreenOn() || s.tut.run != nil) {
+		// The start screen and a running tutorial give the instructions.
+		ok = false
+	}
 	if !ok {
 		if cur != nil {
 			s.dropToastKey("hint")

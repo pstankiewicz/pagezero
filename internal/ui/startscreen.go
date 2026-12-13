@@ -34,17 +34,16 @@ type startUI struct {
 	sel      int  // the row the keyboard is on
 	focusReq bool // take the keyboard on the next frames
 	tries    int
-	off      bool // the user typed: the editor shows until something opens
 	shown    bool // was drawn in the last frame
 }
 
 // startScreenOn reports whether the start screen replaces the editor: no
 // folder is open and nothing else is.
 func (s *state) startScreenOn() bool {
-	return !s.start.off && s.startScreenFits()
+	return s.startScreenFits()
 }
 
-// startScreenFits is startScreenOn without the user's choice to type.
+// startScreenFits is the test behind startScreenOn.
 func (s *state) startScreenFits() bool {
 	return s.exp.rootPath() == "" && s.isPristine() && s.fgroup().cur() != nil &&
 		s.fgroup().cur().od != nil && s.fgroup().cur().od.doc.Path == ""
@@ -106,10 +105,9 @@ func (s *state) layoutStart(gtx layout.Context) {
 		if !ok {
 			break
 		}
-		if ed, ok := ev.(key.EditEvent); ok && ed.Text != "" {
-			// Typing with nothing open writes into the empty document.
-			st.off, s.focus = true, true
-			s.ed.InsertText(ed.Text)
+		if _, ok := ev.(key.EditEvent); ok {
+			// Typing does not turn the screen into an Untitled editor: the
+			// screen is left by an action (its buttons, New File, Open).
 			continue
 		}
 		ke, isKey := ev.(key.Event)

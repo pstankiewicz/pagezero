@@ -113,7 +113,7 @@ func TestVSCodePresetAvoidsOldCollisions(t *testing.T) {
 		if pc.mac {
 			mod = cmd
 		}
-		for _, l := range []key.Name{"O", "E", "W", "I"} {
+		for _, l := range []key.Name{"E", "W", "I"} { // O is Open Folder
 			if c, ok := k.Match(key.Event{Name: l, Modifiers: mod | shift, State: key.Press}); ok {
 				t.Errorf("%s: Mod+Shift+%s is bound to %s", pc.name, l, c)
 			}
@@ -172,8 +172,8 @@ func TestShortcutText(t *testing.T) {
 	if s := k.Shortcut(CmdViewPalette); !strings.Contains(s, "P") {
 		t.Errorf("palette shortcut %q", s)
 	}
-	if k.Shortcut(CmdFileOpenFolder) != "" {
-		t.Error("open folder should have no key")
+	if k.Shortcut(CmdFileOpenFolder) == "" || k.Shortcut(CmdFileNewProject) == "" {
+		t.Error("open folder and new project should have keys")
 	}
 }
 

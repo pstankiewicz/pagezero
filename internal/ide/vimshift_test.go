@@ -41,11 +41,11 @@ func checkVimShift(t *testing.T, mac bool) {
 		{vs, "X", CmdEditCut},
 		{vs, "A", CmdEditSelectAll},
 		{vs, "W", CmdFileClose},
-		{vs, "N", CmdFileNew},
-		{vs, "O", CmdFileOpen},
 		{vs, "D", CmdEditAddNextOccurrence},
 		// ... unless the key has its own binding, which keeps priority.
 		{vs, "P", CmdViewPalette},
+		{vs, "N", CmdFileNewProject},
+		{vs, "O", CmdFileOpenFolder},
 		{vs, "F", CmdEditFindInFiles},
 		{vs, "Z", CmdEditRedo},
 		{vs, "B", CmdBuild},
@@ -102,7 +102,7 @@ func TestVimShiftFollowsTheUsersKeymap(t *testing.T) {
 "Mod+Shift+C" = "build"
 "Mod+Shift+V" = ""
 "Mod+Q" = "file.saveAll"
-"Mod+O" = ""
+"Mod+W" = ""
 `))
 	if err != nil || len(warn) != 0 {
 		t.Fatal(err, warn)
@@ -115,7 +115,7 @@ func TestVimShiftFollowsTheUsersKeymap(t *testing.T) {
 		{"C", CmdBuild, true},       // the user's own Ctrl+Shift binding wins
 		{"V", "", false},            // a freed Ctrl+Shift key stays free
 		{"Q", CmdFileSaveAll, true}, // a user's Ctrl+letter is given back too
-		{"O", "", false},            // a freed Ctrl+letter gives nothing
+		{"W", "", false},            // a freed Ctrl+letter gives nothing
 		{"X", CmdEditCut, true},
 	} {
 		got, ok := k.VimShift(tc.name, shiftMod)
@@ -140,7 +140,7 @@ func checkVimShadowed(t *testing.T, mac bool) {
 		preset string
 		want   map[key.Name]Command
 	}{
-		{PresetVSCode, map[key.Name]Command{"B": CmdViewExplorer, "F": CmdEditFind, "P": CmdGoQuickOpen, "Z": CmdEditUndo}},
+		{PresetVSCode, map[key.Name]Command{"B": CmdViewExplorer, "F": CmdEditFind, "N": CmdFileNew, "O": CmdFileOpen, "P": CmdGoQuickOpen, "Z": CmdEditUndo}},
 		{PresetJetBrains, map[key.Name]Command{"A": CmdEditSelectAll, "F": CmdEditFind, "N": CmdFileNew, "R": CmdEditReplace, "Z": CmdEditUndo}},
 	} {
 		if mac && tc.preset == PresetVSCode {
