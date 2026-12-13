@@ -707,11 +707,22 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 	x = button(x, by, s.tr.T("git_btn_merge"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, s.gitMergeSelected)
 	x = button(x, by, s.tr.T("git_btn_rebase"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, s.gitRebaseSelected)
 	x = button(x, by, s.tr.T("git_btn_history_of"), has, s.gitHistoryOf)
-	button(x, by, s.tr.T("git_btn_delete_branch"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Remote, func() {
+	button(x, by, s.tr.T("git_btn_delete_branch"), s.gitCanDeleteBranch(), func() {
 		if gp.bsel < len(gp.branches) {
 			s.gitDeleteBranch(gp.branches[gp.bsel])
 		}
 	})
+}
+
+// gitCanDeleteBranch says the selected branch may be deleted: it is a local
+// branch and not the one checked out.
+func (s *state) gitCanDeleteBranch() bool {
+	gp := &s.gp
+	if gp.bsel < 0 || gp.bsel >= len(gp.branches) {
+		return false
+	}
+	b := gp.branches[gp.bsel]
+	return !b.Remote && !b.Current
 }
 
 // gitLayoutHistory draws the commits of the branch.

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/gitrepo"
 	"pagezero/internal/ide"
 )
 
@@ -232,5 +233,105 @@ func TestGitPanelRejectedPushOffersMergeAndRebase(t *testing.T) {
 		if gp.diverged || gp.noteBad {
 			t.Fatalf("diverged %v note %q", gp.diverged, gp.note)
 		}
+	}
+}
+
+// Only unsaved edits (git sees no change): the question comes before the
+// "nothing is staged" exit, and after the save the commit stages the file.
+func TestGitPanelCommitOfOnlyUnsavedEdits(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+
+	// Nothing changed anywhere: the plain refusal.
+	gp.msg.SetText("nothing")
+	s.gitCommit()
+	if !gp.noteBad || gp.note != s.tr.T("git_commit_nothing") || s.modal != nil {
+		t.Fatalf("note %q modal %v", gp.note, s.modal)
+	}
+
+	if !s.openPath(filepath.Join(root, "main.asm")) {
+		t.Fatal("main.asm did not open")
+	}
+	s.ed.SetCaret(0)
+	s.ed.InsertText("; edited\n")
+	h.refresh()
+	if len(gp.st.Unstaged) != 0 || len(gp.st.Staged) != 0 {
+		t.Fatalf("git sees a change: %+v", gp.st)
+	}
+	gp.msg.SetText("unsaved only")
+	s.gitCommit()
+	h.frame()
+	if s.modal == nil || !strings.Contains(s.modal.msg, "main.asm") {
+		t.Fatalf("no question about the unsaved file (note %q)", gp.note)
+	}
+	s.answerModal(0)
+	h.gitReady(func() bool { return gp.msg.Text() == "" && h.gitIdle() }, "the commit")
+	if got := cli(t, prog, root, "show", "--name-only", "--format=%s", "HEAD"); got != "unsaved only\n\nmain.asm\n" {
+		t.Fatalf("committed %q", got)
+	}
+}
+
+// A commit that leaves the branch ahead offers Push; the header follows.
+func TestGitPanelCommitOffersPush(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	bare := t.TempDir()
+	cli(t, prog, bare, "init", "-q", "--bare")
+	cli(t, prog, root, "remote", "add", "origin", "file://"+filepath.ToSlash(bare))
+	cli(t, prog, root, "push", "-q", "-u", "origin", "main")
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+
+	if err := os.WriteFile(filepath.Join(root, "main.asm"), []byte("; changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	gp.msg.SetText("ahead")
+	s.gitCommit()
+	h.gitReady(func() bool { return gp.st != nil && gp.st.Ahead == 1 && h.gitIdle() }, "the header ahead 1")
+	if !strings.Contains(s.gitBranchInfo(), "ahead 1") {
+		t.Fatalf("info %q", s.gitBranchInfo())
+	}
+	var push func()
+	for _, tt := range s.toasts.list {
+		for _, a := range tt.acts {
+			if a.label == s.tr.T("git_btn_push") {
+				push = a.act
+			}
+		}
+	}
+	if push == nil {
+		t.Fatal("no Push action in a toast")
+	}
+	push()
+	h.gitReady(func() bool { return gp.st != nil && gp.st.Ahead == 0 && h.gitIdle() }, "the header after the push")
+}
+
+func TestGitPanelDeleteGreyForCurrentAndRemote(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	cli(t, prog, root, "branch", "topic")
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+	s.disp.Do(ide.CmdGitBranches)
+	h.gitReady(func() bool { return len(gp.branches) == 2 }, "the branches")
+	for i, b := range gp.branches {
+		gp.bsel = i
+		if want := !b.Current && !b.Remote; s.gitCanDeleteBranch() != want {
+			t.Fatalf("%s: deletable %v", b.Name, !want)
+		}
+	}
+	gp.branches = append(gp.branches, gitrepo.Branch{Name: "origin/x", Remote: true})
+	gp.bsel = len(gp.branches) - 1
+	if s.gitCanDeleteBranch() {
+		t.Fatal("a remote branch is deletable")
 	}
 }
