@@ -386,10 +386,13 @@ func (e *Editor) toolPalette(cs []ctl) []ctl {
 		c.fill = toolIcons[t].fill
 		c.tip = toolName(e.tr, t)
 		c.keyN, c.keyM = toolKeys[t].name, toolKeys[t].mods()
+		if t == ToolLine {
+			c.keyN = e.lineKey()
+		}
 		cs = append(cs, c)
 	}
 	cs = append(cs, gap(),
-		tip(b("fliph", cIcon, icons.FlipHorizontal2, "", actFlip, 0), tr.T("gfx_flip_h"), "H", 0),
+		tip(b("fliph", cIcon, icons.FlipHorizontal2, "", actFlip, 0), tr.T("gfx_flip_h"), e.flipHKey(), 0),
 		tip(b("flipv", cIcon, icons.FlipVertical2, "", actFlip, 1), tr.T("gfx_flip_v"), "V", 0),
 		tip(b("rot", cIcon, icons.RotateCw, "", actFlip, 2), tr.T("gfx_rotate"), "", 0),
 		gap(),
@@ -559,6 +562,9 @@ func actFLIOpt(e *Editor, a int) {
 func actLive(e *Editor, a int) {
 	if a == 0 {
 		e.SetLive(!e.Live)
+		if e.OnLive != nil {
+			e.OnLive(e.Live)
+		}
 		return
 	}
 	e.SetLiveColours(!e.tiles.liveColours)

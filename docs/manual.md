@@ -570,6 +570,7 @@ history_length = 64           # instructions of history shown at a stop; 0 = 64,
 measure_calls = 1             # calls "Measure Function" runs; 0 = 1, at most 1000
 basic_error_stop = false      # keep VICE stopped at a BASIC run time error
 error_help = true             # open the help panel when a program stops with an error
+raise_on_stop = true          # bring the PageZero window to the front at a breakpoint stop
 
 [profiler]
 timeline_captures = 4         # reads for one raster timeline; 0 = 4, at most 16
@@ -3053,7 +3054,8 @@ remote.
 
 **Stash.** The Stash tab lists stashes. `Stash...` puts the changes away with a
 message (untracked files too, if you choose), then apply, pop or drop one
-(drop asks first).
+(drop asks first). `Stash` puts the changes of the tracked files away at once
+under the message `WIP`.
 
 **Submodules.** The Submodules tab lists the submodules of the repository, with
 nested ones, each as `ok`, `not checked out`, `other commit` or `conflict`.
@@ -3758,8 +3760,11 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 
 - **Profiler:** VICE's profiler is started with the debug session (it costs
   the emulation nothing measurable), so let the program run, then `Stop Profiler
-  and Show Result` (or `Show Profile So Far`). `Start or Reset Profiler` (the
-  `Reset` button of the tab) while it counts is a reset: it clears the counts, and the Heat map's exact layer with them
+  and Show Result` (or `Show Profile So Far`). The tab says "Counting every
+  cycle since the session started" while it counts. Its `Profile` button is
+  one toggle: lit while the profiler counts, a click stops it and shows the
+  result, the next click counts again. `Start Profiler (Resets the Counts)`
+  (the `Reset` button of the tab) while it counts is a reset: it clears the counts, and the Heat map's exact layer with them
   (one profiler run per session, read by both; the Heat map's `Reset counts`
   is the same action). VICE's own profiler counts every CPU
   cycle, so the result is exact (VICE 3.8 and later). The editor gutter gets a
@@ -3778,16 +3783,41 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
   and `Clear Raster Timeline`, or when the code moves after a rebuild.
 - Tunes of the project are known to the profiler: time in a tune's memory is
 
+### 12.0 Small debug comforts
+
+- **Window to the front:** when the program stops at a breakpoint, a
+  watchpoint, a BRK or JAM, or a BASIC error, PageZero brings its window to the
+  front, so you land in the editor and not in the emulator. Steps, pauses and
+  the start stop do not. Switch it off with the row "Bring PageZero to the
+  front at a breakpoint" in `File > Settings` (`raise_on_stop` in `[debug]`).
+  It is best effort: macOS, Windows and X11 raise the window; a window system
+  that refuses (some Wayland compositors, focus-stealing prevention) leaves it
+  where it is, and nothing else happens.
+- **Build while debugging:** the debug toolbar has a Build button (after Apply
+  Changes). It builds and keeps the session running.
+- **Problems panel:** a failed build opens it; the next clean build closes it
+  again unless you used it in between (clicked, toggled or opened it yourself).
+- **Memory editing** ends when the byte cursor loses the keyboard focus (a click
+  in the editor or elsewhere); a half typed byte is dropped.
+- **Hover in drive code:** with the Computer as the debug target, an address in
+  a drive code file says it is in the drive's memory instead of showing a value
+  read from the computer. Choose Drive 8 as the target to read it.
+- **Break When Changed** also works while the program runs: the monitor halts
+  the program for the moment it installs the point and lets it go on; the
+  status line says the program keeps running and stops at the next write.
+- Toasts float over the editors and stay above the debug dock, so they never
+  cover the dock's buttons.
+
 ### 12.1 Code coverage
 
-Which source lines ran during a debug session. `Debug > Start Code Coverage`
-restarts VICE's profiler (so the Profiler tab's counts and the Heat map's exact
+Which source lines ran during a debug session. the `Record` button of the Coverage tab (one toggle: a click
+starts, the next click stops and reads the result; `Debug > Start Code
+Coverage` and `Stop Code Coverage` do the same) restarts VICE's profiler (so the Profiler tab's counts and the Heat map's exact
 layer start again with it; the Coverage tab says so before you start, and with a result on screen it
-says that Start discards the result, in a note and in the Start button's
+says that Record discards the result, in a note and in the button's
 tooltip), let the program run through what you want to test,
-then `Stop Code Coverage` reads every instruction that ran. The commands are
-also in the palette and the Coverage tab (buttons Start, Stop, Clear); they
-have no default key.
+then click Record again (or `Stop Code Coverage`) to read every instruction
+that ran. The commands are also in the palette; they have no default key.
 
 - **Gutter:** a thin green bar next to the line number for a line that ran, a
   red bar for code that never ran, nothing for lines without code.
@@ -3849,12 +3879,12 @@ says so and why, instead of guessing.
 
 ![The sprite editor](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/sprites.png)
 
-Graphics editors open as tabs. `Tools > Open Graphics File` (or File > Open,
+Graphics editors open as tabs. `Tools > Open Graphics File` (it has a `Browse...` button for the system file chooser; or File > Open,
 or the explorer) opens a file by its extension: `.bin`, `.64c` (character
 sets), `.koa`, `.kla`, `.koala` (Koala bitmaps), `.art`, `.hpi` (Art Studio
 hires), `.ocp` (Advanced Art Studio), `.petmate` (PETSCII screens), `.spd`
 (SpritePad sprites), `.ctm` (CharPad tile/map projects) and the FLI and NUFLI files of 14.1. A raw `.bin` that can be read in several ways asks what
-it is, and PageZero remembers the answer for that file in the project's saved state (`Tools > Open Graphics File` asks again, to change it); a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
+it is, and PageZero remembers the answer for that file in the project's saved state (`Tools > Open Graphics File` asks again, to change it, and so does the `Change type` button of the hex tab of a file you answered "hex" for); a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
 256) and is saved with the same size (a size that is also a whole number of
 sprites, such as 64 or 512 bytes, still opens as sprites).
 
@@ -3891,7 +3921,8 @@ overlay, unlimited undo. Palettes: Pepto, Colodore and VICE.
   - `[` and `]` the previous and next sprite or character (a text screen's
     pen character too); the tile editor keeps `[ ] , .` for its map.
   - With the Vim option (`gfxhjkl`) `h` and `l` move instead of flipping and
-    drawing lines. The keys do nothing in the middle of a stroke.
+    drawing lines; `Y` flips horizontally and `N` picks the Line tool then
+    (the tooltips show the keys). The keys do nothing in the middle of a stroke.
 - **The properties panel** at the right: **Colours** lists the colour slots
   of the asset (for example Background, Multicolour 1, Multicolour 2 and
   Sprite colour or Char colour), each with its swatch, its colour's name and
@@ -4075,7 +4106,7 @@ sends the typed sizes, any N x M is allowed). Four areas:
   characters and colours; the wheel scrolls. A click selects a tile, Shift+click
   selects the range from the previous tile.
 
-**A charset with colours.** The `Charset project` button of the new project
+**A charset with colours.** The `Charset with colours` button of the new project
 question makes a project with no tiles (`0x0`), multicolour mode and a colour
 per character. This is the way to edit a character set with hires or
 multicolour per character and a colour for each: a character colour of 8 to 15
@@ -4349,7 +4380,10 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   Hz; PAL or NTSC clock is a choice). It starts with the number selected in the
   editor, or the one under the caret. Enter copies the hex value to the
   clipboard and never changes your code; `Copy hex`, `Copy dec` and `Copy bin`
-  copy one base, and `Insert at caret` puts the hex value into the code.
+  copy one base, and `Insert at caret` puts the value into the code in the
+  base chosen with `Insert as` (hex or dec). It has the key `Alt+Shift+Y`
+  (`Cmd+Alt+Y` on a Mac). The fields of the table, gradient, text and
+  scroller tools are kept until you quit.
 - **Hex editor** (`Tools > Open in Hex Editor...`): opens any file. (A `.prg` opened from the explorer or `File > Open` shows the
   `.prg` inspector; open it here for the bytes.) In a `.prg` the first two
   bytes are the load address, shown in the header, and the address column
@@ -4412,7 +4446,8 @@ folder) directly in two folders:
 
 Scripts are read when a project opens, when you trust or stop trusting its
 folder, when you save a `.lua` file in one of the two folders, and with
-`Tools > Scripts > Reload Scripts`. `Tools > Scripts > Show Loaded Scripts`
+`Tools > Scripts > Reload Scripts`. `Tools > Scripts > New Script...` writes the example below into your scripts
+folder and opens it. `Tools > Scripts > Show Loaded Scripts`
 lists every script found with its state (its number of commands, an error,
 or "not trusted"); choose one to open it. Nothing is read or started when
 neither folder exists.
@@ -4575,7 +4610,8 @@ time, the collection is indexed in the background (about 6 seconds for the
 full collection) and the index is cached in the user cache folder. Search finds
 every word of your query in the path, title, author or released text, ignoring
 case and accents. Enter or a double click plays; the detail shows song lengths
-and the STIL comments.
+and the STIL comments. `A` adds the selected tune to the project and `C` (or
+the `Copy path` button) copies its file path.
 
 ### 15.3 SID keyboard
 
@@ -4587,6 +4623,10 @@ width, the envelope, the filter and the volume, and PAL or NTSC and the chip
 model. The audio stops three seconds after the last key.
 
 ### 15.4 Music tools and menu
+
+A tune whose tracker (or `sidreloc`) is not set up shows an `Open Tools` button
+in the message; the tune's song line has a `[Locate tracker...]` click that
+opens the Tools window at that tracker.
 
 `Add to project` (a button on the Player tab's tune card and in the HVSC tab,
 `A` in the HVSC list,
@@ -4743,7 +4783,9 @@ makes an empty formatted image in the project and opens it in the disk tab.
 Type the path without an extension (`disks/game`; a taken name gets a number,
 the path stays inside the project) and press Enter for a `.d64`, or click
 `D64`, `D71` or `D81`. Then type the disk name (up to 16 characters) and the
-two-character disk ID. Tapes cannot be created this way.
+two-character disk ID. Click `T64` to make an empty tape instead (it asks for
+the tape name only). The type column marks a locked file with `<`; a
+separator shows as `del` (the legend is in the disk view's header).
 
 **Disk tab.** Opening a `.d64`, `.d71`, `.d81`, `.t64` or `.tap` (explorer,
 File > Open, quick open) shows it in a disk tab: the directory on the left,

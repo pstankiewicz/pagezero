@@ -248,23 +248,24 @@ type state struct {
 	disk diskState
 
 	// The window shell.
-	cfg    *ide.UserConfig
-	keymap *ide.Keymap
-	sess   *ide.SavedSession
-	grid   grid
-	exp    projectTree
-	menu   menuState
-	nm     nativeMenu // the system's menu bar (macOS)
-	pal    palette
-	scr    scriptState        // user scripts (scripts.go)
-	binReq bool               // the hex tab takes the keyboard on the next frame
-	td     *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
-	lint   []problems.Problem // findings of the 6502 performance lint
-	asmt   asmTestState       // the 6502 unit tests
-	gt     gameTestState      // the recorded-input game tests
-	sym    symState
-	refJob *refJob
-	renJob *renameJob
+	cfg     *ide.UserConfig
+	keymap  *ide.Keymap
+	sess    *ide.SavedSession
+	grid    grid
+	exp     projectTree
+	menu    menuState
+	nm      nativeMenu // the system's menu bar (macOS)
+	pal     palette
+	scr     scriptState               // user scripts (scripts.go)
+	binReq  bool                      // the hex tab takes the keyboard on the next frame
+	toolMem map[string][]toolMemField // the last values of the tool dialogs, this session
+	td      *toolDlg                  // the open tool dialog (tables, gradients, text, calculator)
+	lint    []problems.Problem        // findings of the 6502 performance lint
+	asmt    asmTestState              // the 6502 unit tests
+	gt      gameTestState             // the recorded-input game tests
+	sym     symState
+	refJob  *refJob
+	renJob  *renameJob
 	// infoOverride replaces the build's address map in tests.
 	infoOverride *debuginfo.Info
 	fresh        map[string]freshEntry
@@ -307,6 +308,9 @@ type state struct {
 	gp       gitPanel // the Git panel (gitpanel.go)
 
 	closeWindow func()
+	// raiseWindow brings the window to the front (nil in tests); a window
+	// system that refuses it leaves the window where it is.
+	raiseWindow func()
 	arg         string // what discover was asked for
 	argExplicit bool   // the workspace was named by the user, not remembered
 	lastKind    ide.Kind
@@ -447,6 +451,7 @@ func Run(w *app.Window, opts Options) error {
 
 	s.dlg.attach(w)
 	s.closeWindow = func() { w.Perform(system.ActionClose) }
+	s.raiseWindow = func() { w.Perform(system.ActionRaise) }
 	var ops op.Ops
 	var smoke *smokeWriter
 	if opts.SmokeReport != "" {

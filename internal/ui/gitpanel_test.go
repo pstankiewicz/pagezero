@@ -729,6 +729,16 @@ func TestGitPanelMergeTagsAndStash(t *testing.T) {
 	}
 	s.answerModal(0)
 	h.gitReady(func() bool { return len(gp.stashes) == 0 && h.gitIdle() }, "the drop")
+
+	// One click: no question, the default message.
+	if err := os.WriteFile(filepath.Join(root, "main.asm"), []byte("quick\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.gitStashQuick()
+	h.gitReady(func() bool { return len(gp.stashes) == 1 && h.gitIdle() }, "the quick stash")
+	if !strings.Contains(gp.stashes[0].Message, gitStashDefaultMessage) {
+		t.Fatalf("stashes %+v", gp.stashes)
+	}
 }
 
 func TestGitPanelStagesHunksAndLines(t *testing.T) {

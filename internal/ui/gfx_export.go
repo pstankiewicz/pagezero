@@ -83,6 +83,12 @@ func (s *state) askExportBins() {
 			return
 		}
 	}
+	// A new CharPad project of an open project is saved first: the entry
+	// and the rebuild need the .ctm file.
+	if s.ws.Project != nil && !s.ws.Implicit && t.ed.File.Path == "" {
+		s.askSaveGfxAs(t, s.askExportBins)
+		return
+	}
 	s.ask(s.tr.T("gfx_bins_prompt"), s.gfxStrip(t, "build", ""), nil, func(text string) {
 		abs, err := s.resolveOutPath(text)
 		var files []string

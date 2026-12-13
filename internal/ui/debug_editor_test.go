@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
 )
 
@@ -226,4 +228,50 @@ func TestRefreshOfSameStopLeavesEditor(t *testing.T) {
 	}
 	r.stopAt(3)
 	r.waitFor("the new stop shown", func() bool { r.frame(); line, _ := r.s.ed.Caret(); return line == 2 })
+}
+
+// Hovering an address in drive code while the Computer is the target says so
+// and reads nothing from the computer's memory (B-N11).
+func TestHoverInDriveCodeSaysTheComputerIsTheTarget(t *testing.T) {
+	r := newDriveRig(t, "en")
+	r.startDebugging()
+	r.stopComputer(2)
+	r.s.openPath(filepath.Join(r.s.ws.Project.Root, "src", "drive.asm"))
+	r.frame()
+	od := r.s.cur
+	text := string(od.doc.Buf.Slice(0, od.doc.Buf.Len(), nil))
+	off := strings.Index(text, "$0300") + 2
+	if !r.s.addrAt(od, od.ed, off).ok {
+		t.Skip("the memory scan does not know this address")
+	}
+	before := r.fake.Count("ReadMemory")
+	r.s.debugHover(od, od.ed, off)
+	if !od.ed.HoverShown() || !strings.Contains(od.ed.HoverText(), "drive's memory") {
+		t.Fatalf("hover %q", od.ed.HoverText())
+	}
+	if r.fake.Count("ReadMemory") != before {
+		t.Fatal("the computer's memory was read for a drive address")
+	}
+}
+
+// Break When Changed works while the program runs: the point is set and the
+// status says the program goes on and stops at the next write (B-N8).
+func TestBreakWhenChangedWhileRunning(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(2)
+	r.s.breakWhenChanged(0xD020)
+	if !strings.Contains(r.s.status, "next write") && r.s.dbgStatus.State != debugger.Running {
+		// Stopped: the plain message.
+		if !strings.Contains(r.s.status, "D020") {
+			t.Fatalf("status %q", r.s.status)
+		}
+	}
+	r.s.ctl.Debug().Continue()
+	r.waitFor("running", func() bool { r.frame(); return r.s.dbgStatus.State == debugger.Running })
+	r.s.breakWhenChanged(0xD021)
+	if !strings.Contains(r.s.status, "D021") || !strings.Contains(r.s.status, "next write") {
+		t.Fatalf("status while running: %q", r.s.status)
+	}
+	waitFake(t, "watchpoint", func() bool { return r.fake.Count("AddWatchpoint") >= 2 })
 }

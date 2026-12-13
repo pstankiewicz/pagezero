@@ -169,3 +169,11 @@ func SetDebugErrorHelp(path string, on bool) error {
 		return setTableKey(text, "debug", "error_help", fmt.Sprint(on)), nil
 	})
 }
+
+// SetDebugRaiseOnStop writes "raise_on_stop" in the [debug] table, touching
+// only that line.
+func SetDebugRaiseOnStop(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "debug", "raise_on_stop", fmt.Sprint(on)), nil
+	})
+}

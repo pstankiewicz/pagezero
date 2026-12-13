@@ -29,6 +29,7 @@ const (
 	setFastGuest
 	setErrHelp
 	setWrap
+	setRaise
 	setToolsLink // opens the Tools window
 )
 
@@ -56,7 +57,7 @@ func (s *state) openSettings() {
 	s.closeMenus()
 	s.pal.open = false
 	st.rows = nil
-	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setMotion}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp}, setRow{kind: setWrap})
+	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setMotion}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp}, setRow{kind: setRaise}, setRow{kind: setWrap})
 	st.rows = append(st.rows, setRow{kind: setToolsLink})
 	for len(st.hits) < len(st.rows) {
 		st.hits = append(st.hits, new(hit))
@@ -201,6 +202,8 @@ func (s *state) settingsToggle(i int) {
 		if err = settings.SetEditorWordWrap(path, mode); err == nil {
 			s.look.wordWrap = mode // new tabs follow it at once
 		}
+	case setRaise:
+		err = settings.SetDebugRaiseOnStop(path, !st.set.Debug.RaiseOnStop)
 	case setToolsLink:
 		s.settingsOpenTools()
 		return
@@ -233,6 +236,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_error_help")
 	case setWrap:
 		return s.tr.T("settings_wrap")
+	case setRaise:
+		return s.tr.T("settings_raise_on_stop")
 	case setToolsLink:
 		return s.tr.T("settings_tools")
 	}
@@ -289,6 +294,11 @@ func (s *state) settingsValue(r setRow) string {
 			return s.tr.T("settings_wrap_off")
 		}
 		return s.tr.T("settings_wrap_text")
+	case setRaise:
+		if st.set.Debug.RaiseOnStop {
+			return s.tr.T("settings_on")
+		}
+		return s.tr.T("settings_off")
 	case setToolsLink:
 		return s.tr.T("settings_tools_value")
 	}

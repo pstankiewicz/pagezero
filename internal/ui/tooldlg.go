@@ -224,13 +224,58 @@ func (s *state) openTool(kind string) {
 			s.textField(s.tr.T("calc_expr"), s.calcPrefill()),
 			s.choiceField(s.tr.T("calc_bits"), 1, "8", "16"),
 			s.choiceField(s.tr.T("calc_clock"), 0, "PAL", "NTSC"),
+			s.choiceField(s.tr.T("calc_insert_as"), 0, "hex", "dec"),
 		}
 		td.compute = s.computeCalc
+	}
+	if kind != "calc" {
+		s.restoreToolFields(td)
 	}
 	s.td = td
 }
 
+// toolMemField is the remembered value of a field of a tool dialog.
+type toolMemField struct {
+	text string
+	idx  int
+}
+
+// rememberToolFields keeps the fields of a dialog for the next one of the
+// same kind. The calculator starts from the selection instead.
+func (s *state) rememberToolFields(td *toolDlg) {
+	if td == nil || td.kind == "calc" {
+		return
+	}
+	if s.toolMem == nil {
+		s.toolMem = map[string][]toolMemField{}
+	}
+	mem := make([]toolMemField, len(td.fields))
+	for i, f := range td.fields {
+		mem[i].idx = f.idx
+		if f.ed != nil {
+			mem[i].text = f.ed.Text()
+		}
+	}
+	s.toolMem[td.kind] = mem
+}
+
+// restoreToolFields puts the remembered values back into a new dialog.
+func (s *state) restoreToolFields(td *toolDlg) {
+	mem := s.toolMem[td.kind]
+	if len(mem) != len(td.fields) {
+		return
+	}
+	for i, f := range td.fields {
+		if f.ed != nil {
+			f.ed.SetText(mem[i].text)
+		} else if mem[i].idx >= 0 && mem[i].idx < len(f.opts) {
+			f.idx = mem[i].idx
+		}
+	}
+}
+
 func (s *state) closeTool() {
+	s.rememberToolFields(s.td)
 	s.td = nil
 	s.refocus()
 }
@@ -355,6 +400,9 @@ func (s *state) computeCalc(td *toolDlg) {
 		return
 	}
 	td.text = r.Hex()
+	if f[3].idx == 1 {
+		td.text = r.Dec() // what Insert writes: the base the user chose
+	}
 	td.copies = [3]string{r.Hex(), r.Dec(), r.Bin()}
 	line := func(txt string) { td.out = append(td.out, txt) }
 	td.out = append(td.out, "  hex   "+r.Hex(), "  dec   "+r.Dec(), "  "+s.tr.T("calc_signed")+"   "+r.SignedDec(), "  bin   "+r.Bin())

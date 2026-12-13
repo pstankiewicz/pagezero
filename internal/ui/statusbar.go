@@ -207,6 +207,7 @@ func (s *state) problemsSeg() (sbSeg, bool) {
 
 // openProblems shows the Problems panel and gives it the keyboard.
 func (s *state) openProblems() {
+	s.panel.auto = false
 	if !s.panel.visible {
 		s.toggleProblems()
 		return

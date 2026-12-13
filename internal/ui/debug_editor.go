@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"pagezero/internal/debugger"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 )
@@ -123,7 +124,14 @@ func (s *state) breakWhenChanged(addr uint16) {
 		s.status = s.errText(err)
 		return
 	}
-	s.status = s.tr.TF("status_break_changed", map[string]any{"Addr": fmt.Sprintf("%04X", addr)})
+	// While the program runs the monitor halts it for the moment the point
+	// is installed and lets it go on; the status says so.
+	args := map[string]any{"Addr": fmt.Sprintf("%04X", addr)}
+	if s.dbgStatus.State == debugger.Running {
+		s.status = s.tr.TF("status_break_changed_running", args)
+	} else {
+		s.status = s.tr.TF("status_break_changed", args)
+	}
 	s.showPanel(tabPoints)
 }
 
@@ -227,6 +235,13 @@ func (s *state) debugHover(od *openDoc, ed *view.Editor, off int) {
 	if !at.ok {
 		return
 	}
+	if s.driveCodeDoc(od) && d.TargetUnit() == 0 {
+		// The address is the drive's: the computer's memory there is
+		// something else, so no value is read (B-N11).
+		ed.PrependHover(view.HoverInfo{Start: at.start, End: at.end, Lines: []view.HoverLine{{
+			Text: s.tr.TF("dbg_hover_drive_code", map[string]any{"Addr": fmt.Sprintf("%04X", at.addr)})}}})
+		return
+	}
 	data, start := s.hoverVals.get(ds.Gen, at.addr)
 	switch {
 	case data != nil:
@@ -315,4 +330,11 @@ func (s *state) setExecNote(snap *ide.Snapshot) {
 	if s.execDoc != nil {
 		s.execDoc.ed.ExecNote = registersNote(snap)
 	}
+}
+
+// driveCodeDoc says the document is drive code of the project (its labels
+// are addresses in the drive's memory).
+func (s *state) driveCodeDoc(od *openDoc) bool {
+	rel := s.relPath(od)
+	return rel != "" && s.ws.Project != nil && s.ws.Project.IsDriveCode(rel)
 }

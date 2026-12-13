@@ -376,6 +376,7 @@ func (s *state) showStop(st *debugger.Stop) {
 	if st == nil {
 		return
 	}
+	s.raiseForStop(st)
 	if st.HasLine && s.showSource(st.File, st.Line) {
 		s.setExec(st.File, st.Line, st.HasDrive)
 	} else {
@@ -553,5 +554,23 @@ func (s *state) captureView() {
 		}
 		v.Panels = p
 		s.view = &v
+	}
+}
+
+// raiseForStop brings the window to the front when the program stopped at a
+// breakpoint, a watchpoint or an error (setting raise_on_stop, on by
+// default): the emulator has the keyboard at that moment. Steps, pauses and
+// the start stop do not raise: the user is in the IDE already.
+func (s *state) raiseForStop(st *debugger.Stop) {
+	if s.raiseWindow == nil {
+		return
+	}
+	switch st.Reason {
+	case debugger.ReasonBreakpoint, debugger.ReasonWatchpoint, debugger.ReasonBRK, debugger.ReasonJAM, debugger.ReasonBasicError:
+	default:
+		return
+	}
+	if s.userSettings().Debug.RaiseOnStop {
+		s.raiseWindow()
 	}
 }

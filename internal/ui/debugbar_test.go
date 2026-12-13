@@ -273,3 +273,14 @@ func TestVICButtonsDoNotOverlap(t *testing.T) {
 		}
 	}
 }
+
+func TestDebugBarHasBuildWhileDebugging(t *testing.T) {
+	r := newDriveRig(t, "en")
+	r.frame()
+	r.startDebugging()
+	r.stopComputer(2)
+	it, ok := barItem(r.s, "build")
+	if !ok || !it.enabled || it.cmd != ide.CmdBuild {
+		t.Fatalf("Build in the debug bar: present %v, enabled %v", ok, it.enabled)
+	}
+}
