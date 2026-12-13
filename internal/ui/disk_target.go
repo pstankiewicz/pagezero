@@ -44,7 +44,7 @@ func (s *state) addToDiskTarget(abs, target string) {
 	case errors.Is(err, project.ErrDiskFileDup):
 		s.status = s.tr.TF("disk_target_dup", map[string]any{"Name": filepath.Base(abs), "Target": target})
 	case err != nil:
-		s.status = s.tr.TF("disk_target_failed", map[string]any{"Err": err.Error()})
+		s.status = s.tr.T("disk_target_failed")
 	default:
 		s.reloadProject()
 		s.status = s.tr.TF("disk_target_added", map[string]any{"Name": filepath.Base(abs), "Target": target})
