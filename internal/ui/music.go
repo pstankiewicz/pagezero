@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"io"
 	"os"
+	"pagezero/internal/extools"
 	"path/filepath"
 	"strings"
 	"time"
@@ -578,10 +579,27 @@ func (s *state) musicTrackerProblem(err error) string {
 }
 
 // offerTrackerTools shows the note of a tracker that is not set up as a toast
-// with an Open Tools action at its row.
+// with the actions Locate tracker (pick the program, save it and start the
+// tracker) and Open Tools (the tracker's row of the Tools window).
 func (s *state) offerTrackerTools(id string) {
-	s.notify(notice{kind: toastError, key: "tracker", text: s.mus.note,
-		acts: []toastAct{{label: s.tr.T("toast_open_tools"), act: func() { s.openTools(id) }, primary: true}}})
+	acts := []toastAct{{label: s.tr.T("toast_open_tools"), act: func() { s.openTools(id) }}}
+	if tool, ok := extools.ByID(id); ok && s.cfg != nil {
+		acts = append([]toastAct{{label: s.tr.T("music_act_locate_tracker"), primary: true, act: func() { s.musicLocateTracker(tool) }}}, acts...)
+	} else {
+		acts[0].primary = true
+	}
+	s.notify(notice{kind: toastError, key: "tracker", text: s.mus.note, acts: acts})
+}
+
+// musicLocateTracker lets the user pick the tracker's program, saves it in
+// the settings and starts the tracker with the selected song.
+func (s *state) musicLocateTracker(tool extools.Tool) {
+	s.xtInit()
+	s.ask1(s.dlg.chooseFile, func(p string) {
+		if s.xtSetPath(tool, p) {
+			s.musicTracker()
+		}
+	})
 }
 
 // musicTracker starts the tracker of the selected tune with its song.
