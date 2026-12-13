@@ -24,6 +24,7 @@ import (
 	"pagezero/internal/examples"
 	"pagezero/internal/ide"
 	"pagezero/internal/machine"
+	"pagezero/internal/ui/icons"
 )
 
 // The Examples window (Help > Examples): a list of small projects with a
@@ -33,6 +34,10 @@ import (
 // it from a temporary folder. The content is package examples.
 
 const exPreviewLines = 22
+
+// exDDKeys are the keys (with Alt) that open the lists of the machine, the
+// language and the topic filter.
+var exDDKeys = []key.Name{"M", "L", "T"}
 
 // exShotH is the height of the screenshot slot in dp; the slot is there for
 // every example, with a placeholder when an example has no picture.
@@ -62,7 +67,19 @@ type exWin struct {
 
 	machines, langs, topics []string
 
-	scrim, box, bMach, bLang, bTopic, bView, bOpen, bRun, bClose hit
+	// dd is the filter whose list is open (0 machine, 1 language, 2 topic),
+	// ddOn says one is; ddSel is the row the keyboard is on, ddAnchor where
+	// each filter's button was drawn, ddRows and ddScrim take the pointer.
+	dd, ddSel int
+	ddOn      bool
+	ddAnchor  [3]image.Rectangle
+	ddRows    []*hit
+	ddScrim   hit
+	bFilter   [3]hit
+	// restored says the filters and the example of the last session are in.
+	restored bool
+
+	scrim, box, bView, bOpen, bRun, bClose hit
 	rows                                                         []*hit
 }
 
@@ -75,18 +92,109 @@ func (s *state) openExamples() {
 		w.machines = append([]string{""}, examples.Machines()...)
 		w.langs = append([]string{""}, examples.Languages()...)
 		w.topics = append([]string{""}, examples.Topics()...)
+		w.ddRows = make([]*hit, max(len(w.machines), len(w.langs), len(w.topics)))
+		for i := range w.ddRows {
+			w.ddRows[i] = new(hit)
+		}
 		w.search.SingleLine = true
 		for range w.all {
 			w.rows = append(w.rows, new(hit))
 		}
 	}
-	w.open, w.focus = true, true
+	w.open, w.focus, w.ddOn = true, true, false
+	if !w.restored {
+		w.restored = true
+		s.exRestore()
+	}
 	w.refilter()
 }
 
 func (s *state) closeExamples() {
+	s.exRemember()
 	s.exw.open = false
 	s.refocus()
+}
+
+// exRestore puts the filters and the example of the last session back; a
+// value that no longer exists is ignored.
+func (s *state) exRestore() {
+	w := &s.exw
+	if s.sess == nil {
+		return
+	}
+	find := func(list []string, v string) int {
+		for i, x := range list {
+			if v != "" && x == v {
+				return i
+			}
+		}
+		return 0
+	}
+	w.mach = find(w.machines, s.sess.ExamplesMachine)
+	w.lang = find(w.langs, s.sess.ExamplesLanguage)
+	w.topic = find(w.topics, s.sess.ExamplesTopic)
+	w.refilter()
+	for i, e := range w.shown {
+		if e.ID == s.sess.ExamplesSelected {
+			w.sel = i
+		}
+	}
+}
+
+// exRemember keeps the filters and the example in the session.
+func (s *state) exRemember() {
+	w := &s.exw
+	if s.sess == nil || !w.restored {
+		return
+	}
+	pick := func(list []string, i int) string {
+		if i > 0 && i < len(list) {
+			return list[i]
+		}
+		return ""
+	}
+	sel := ""
+	if w.sel < len(w.shown) {
+		sel = w.shown[w.sel].ID
+	}
+	ss := s.sess
+	if ss.ExamplesMachine == pick(w.machines, w.mach) && ss.ExamplesLanguage == pick(w.langs, w.lang) &&
+		ss.ExamplesTopic == pick(w.topics, w.topic) && ss.ExamplesSelected == sel {
+		return
+	}
+	ss.ExamplesMachine, ss.ExamplesLanguage, ss.ExamplesTopic = pick(w.machines, w.mach), pick(w.langs, w.lang), pick(w.topics, w.topic)
+	ss.ExamplesSelected = sel
+	s.touch()
+}
+
+// exFilter returns the index of filter f (0 machine, 1 language, 2 topic)
+// and its values; "" is the first value, "all".
+func (w *exWin) exFilter(f int) (*int, []string) {
+	switch f {
+	case 0:
+		return &w.mach, w.machines
+	case 1:
+		return &w.lang, w.langs
+	}
+	return &w.topic, w.topics
+}
+
+// exOpenDD opens the list of filter f with its current value selected.
+func (w *exWin) exOpenDD(f int) {
+	idx, _ := w.exFilter(f)
+	w.dd, w.ddSel, w.ddOn = f, *idx, true
+}
+
+// exPickDD makes value i of the open filter the filter's value.
+func (s *state) exPickDD(i int) {
+	w := &s.exw
+	idx, list := w.exFilter(w.dd)
+	if i >= 0 && i < len(list) {
+		*idx = i
+		w.refilter()
+		s.exRemember()
+	}
+	w.ddOn, w.focus = false, true
 }
 
 // refilter makes the shown list from the search text and the filters.
@@ -220,6 +328,7 @@ func (s *state) exOpenAsProject() {
 		return
 	}
 	id := w.shown[w.sel].ID
+	s.exRemember()
 	s.ask1(s.dlg.chooseFolder, func(p string) {
 		dir := exampleTarget(strings.TrimSpace(p), id)
 		if dir == "" {
@@ -263,6 +372,7 @@ func (s *state) exRun() {
 		s.status = s.tr.TF("examples_error", map[string]any{"Err": err})
 		return
 	}
+	s.exRemember()
 	w.open = false
 	s.openFolderThen(dir, func() { s.disp.Do(ide.CmdRun) })
 }
@@ -270,8 +380,6 @@ func (s *state) exRun() {
 func (s *state) exButton(gtx layout.Context, h *hit, r image.Rectangle, label string, sp unit.Sp, def bool, act func()) {
 	s.dialogBtn(gtx, h, r, label, sp, def, act)
 }
-
-func cycle(i, n int) int { return (i + 1) % n }
 
 func (s *state) layoutExamples(gtx layout.Context) {
 	w := &s.exw
@@ -289,6 +397,15 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow} {
 		fs = append(fs, key.Filter{Focus: &w.search, Name: n})
 	}
+	// Alt+M, Alt+L and Alt+T open the lists of the filters (machine,
+	// language, topic; no keymap uses them); with a list open Enter takes
+	// the row.
+	for _, n := range exDDKeys {
+		fs = append(fs, key.Filter{Focus: &w.search, Name: n, Required: key.ModAlt})
+	}
+	if w.ddOn {
+		fs = append(fs, key.Filter{Focus: &w.search, Name: key.NameReturn}, key.Filter{Focus: &w.search, Name: key.NameEnter})
+	}
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -296,6 +413,28 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		}
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
+			continue
+		}
+		if ke.Modifiers.Contain(key.ModAlt) {
+			for i, n := range exDDKeys {
+				if ke.Name == n {
+					w.exOpenDD(i)
+				}
+			}
+			continue
+		}
+		if w.ddOn {
+			_, list := w.exFilter(w.dd)
+			switch ke.Name {
+			case key.NameEscape:
+				w.ddOn = false
+			case key.NameUpArrow:
+				w.ddSel = max(w.ddSel-1, 0)
+			case key.NameDownArrow:
+				w.ddSel = min(w.ddSel+1, len(list)-1)
+			case key.NameReturn, key.NameEnter:
+				s.exPickDD(w.ddSel)
+			}
 			continue
 		}
 		switch ke.Name {
@@ -344,21 +483,19 @@ func (s *state) layoutExamples(gtx layout.Context) {
 
 	s.barInput(gtx, &w.search, sr, s.tr.T("examples_search"), false)
 	bx := sr.Max.X + gap
-	for _, f := range []struct {
-		h     *hit
-		label string
-		idx   *int
-		n     int
-	}{
-		{&w.bMach, s.tr.T("examples_machine") + ": " + name(w.machines, w.mach), &w.mach, len(w.machines)},
-		{&w.bLang, s.tr.T("examples_language") + ": " + name(w.langs, w.lang), &w.lang, len(w.langs)},
-		{&w.bTopic, s.tr.T("examples_topic") + ": " + name(w.topics, w.topic), &w.topic, len(w.topics)},
-	} {
-		bw := s.textW(gtx, f.label, smallSp) + 2*gtx.Dp(10)
-		s.exButton(gtx, f.h, image.Rect(bx, y, bx+bw, y+btnH), f.label, smallSp, false, func() {
-			*f.idx = cycle(*f.idx, f.n)
-			w.refilter()
-		})
+	for i, lab := range []string{s.tr.T("examples_machine"), s.tr.T("examples_language"), s.tr.T("examples_topic")} {
+		idx, list := w.exFilter(i)
+		label := lab + ": " + name(list, *idx)
+		bw := s.textW(gtx, label, smallSp) + 2*gtx.Dp(10) + gtx.Dp(18)
+		r := image.Rect(bx, y, bx+bw, y+btnH)
+		w.ddAnchor[i] = r
+		if s.btn(gtx, s.btnFor(&w.bFilter[i]), r, btnSpec{label: label, icon: icons.ChevronDown, textSp: smallSp, noTip: true, on: w.ddOn && w.dd == i}) {
+			if w.ddOn && w.dd == i {
+				w.ddOn = false
+			} else {
+				w.exOpenDD(i)
+			}
+		}
 		bx += bw + gap
 	}
 	y += btnH + gap
@@ -441,5 +578,68 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		bw := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(14)
 		s.exButton(gtx, b.h, image.Rect(bx, by, bx+bw, by+btnH), b.label, bodySp, b.def, b.act)
 		bx += bw + gap
+	}
+	// One line: what Run does with the files.
+	if nw := box.Max.X - pad - bx; nw > gtx.Dp(120) {
+		s.drawText(gtx, image.Pt(bx+gap, by+s.vcenter(gtx, smallSp, btnH)), s.tr.T("examples_temp_note"), smallSp, tok().TextSecondary, nw-gap)
+	}
+	if w.ddOn {
+		s.layoutExamplesDD(gtx, all, bodySp)
+	}
+}
+
+// layoutExamplesDD draws the open list of a filter under its button, over
+// the rest of the window; a press outside it closes it.
+func (s *state) layoutExamplesDD(gtx layout.Context, all string, sp unit.Sp) {
+	w := &s.exw
+	idx, list := w.exFilter(w.dd)
+	for _, pe := range area(gtx, &w.ddScrim, image.Rectangle{Max: gtx.Constraints.Max}, pointer.Press, pointer.CursorDefault) {
+		if pe.Kind == pointer.Press {
+			w.ddOn, w.focus = false, true
+			gtx.Execute(op.InvalidateCmd{})
+			return
+		}
+	}
+	rowH := gtx.Dp(24)
+	width := 0
+	for i := range list {
+		t := list[i]
+		if i == 0 {
+			t = all
+		}
+		width = max(width, s.textW(gtx, t, sp))
+	}
+	a := w.ddAnchor[w.dd]
+	width = max(width+2*gtx.Dp(12), a.Dx())
+	rows := min(len(list), max((gtx.Constraints.Max.Y-a.Max.Y-gtx.Dp(16))/rowH, 1))
+	first := min(max(w.ddSel-rows+1, 0), len(list)-rows)
+	r := image.Rect(a.Min.X, a.Max.Y+gtx.Dp(2), a.Min.X+width, a.Max.Y+gtx.Dp(2)+rows*rowH)
+	_ = areaS(gtx, &w.box, r, pointer.Press, pointer.CursorDefault, sem{role: roleGroup, label: s.tr.T("examples_title")})
+	kit.Card(gtx.Ops, gtx, r)
+	for k := 0; k < rows; k++ {
+		i := first + k
+		rr := image.Rect(r.Min.X+1, r.Min.Y+k*rowH, r.Max.X-1, r.Min.Y+(k+1)*rowH)
+		t := list[i]
+		if i == 0 {
+			t = all
+		}
+		for _, pe := range areaS(gtx, w.ddRows[i], rr, pointer.Press|pointer.Enter, pointer.CursorPointer, sem{role: roleTab, label: t, selected: i == *idx}) {
+			switch pe.Kind {
+			case pointer.Enter:
+				w.ddSel = i
+			case pointer.Press:
+				s.exPickDD(i)
+				gtx.Execute(op.InvalidateCmd{})
+				return
+			}
+		}
+		if i == w.ddSel {
+			fill(gtx, rr, tok().Selection)
+		}
+		mark := ""
+		if i == *idx {
+			mark = "• "
+		}
+		s.drawText(gtx, image.Pt(rr.Min.X+gtx.Dp(8), rr.Min.Y+s.vcenter(gtx, sp, rowH)), mark+t, sp, tok().Text, rr.Dx()-gtx.Dp(12))
 	}
 }
