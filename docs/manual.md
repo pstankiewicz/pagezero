@@ -2552,7 +2552,10 @@ The one exception is the menu bar on a Mac, which is the system's.
     inside the project folder only: an include that leaves it is ignored.
   - **Find References** (Shift+F12) searches the file and every file connected
     to it by includes, comments and strings left out, with the text of unsaved
-    buffers; it stops at 2000 uses.
+    buffers; it stops at 2000 uses. The uses show in a References panel under
+    the editor, grouped by file. A click or Enter jumps to a use and the list
+    stays, so Down and Enter visit the next one; Esc or the close button
+    closes it.
   - **Rename Symbol** (F2 in the editor; Shift+F6 in the JetBrains keymap; also
     in the editor's context menu, the Edit menu and the command palette) renames
     a label, constant, macro or function in all the files of the program, in

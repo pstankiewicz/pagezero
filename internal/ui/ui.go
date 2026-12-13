@@ -184,6 +184,7 @@ type state struct {
 	diagSeq                uint64
 	probs                  *problems.List
 	panel                  problemsPanel
+	refs                   refsPanel // the references panel
 	prev                   previewPanel
 	trust                  trustState
 	mega65Warned           bool     // the Windows network warning of the MEGA65 debugger was accepted in this run
@@ -717,6 +718,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.findFrame()
 	s.gutterFrame()
 	s.refsFrame()
+	s.refsPanelFrame()
 	s.renameFrame()
 	s.gitFrame()
 	// The menu keys go first: the bar, drawn next, shows what they did.

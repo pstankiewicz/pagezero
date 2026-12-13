@@ -66,9 +66,12 @@ func TestReferencesAcrossFiles(t *testing.T) {
 	h.waitSymbols()
 	h.at("shared")
 	h.s.langReferences()
-	h.waitFor("the references", func() bool { h.frame(); return h.s.pal.open && h.s.pal.mode == palRefs })
+	h.waitFor("the references", func() bool { h.frame(); return h.s.refs.visible })
+	if h.s.pal.open {
+		t.Error("the references opened the palette")
+	}
 	files := map[string]int{}
-	for _, it := range h.s.pal.items {
+	for _, it := range h.s.refs.items {
 		files[it.file]++
 	}
 	if files["main.asm"] != 1 || files["lib/util.asm"] != 2 {
