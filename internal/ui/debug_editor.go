@@ -126,11 +126,12 @@ func (s *state) breakWhenChanged(addr uint16) {
 	}
 	// While the program runs the monitor halts it for the moment the point
 	// is installed and lets it go on; the status says so.
-	key := "status_break_changed"
+	args := map[string]any{"Addr": fmt.Sprintf("%04X", addr)}
 	if s.dbgStatus.State == debugger.Running {
-		key = "status_break_changed_running"
+		s.status = s.tr.TF("status_break_changed_running", args)
+	} else {
+		s.status = s.tr.TF("status_break_changed", args)
 	}
-	s.status = s.tr.TF(key, map[string]any{"Addr": fmt.Sprintf("%04X", addr)})
 	s.showPanel(tabPoints)
 }
 
