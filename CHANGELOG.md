@@ -17,6 +17,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   in the context menu.
 - Find References opens a References panel under the editor, grouped by file,
   instead of a pick list: a click or Enter jumps to a use and the list stays.
+- The F1 help panel follows the caret while it is open, and F1 toggles it.
 - The Settings dialog groups its rows into Appearance, Editor, Emulator,
   Debugger and More, with titles the selection skips. New rows: Vim mode,
   inlay hints, minimap, address and cycles in the gutter, Git markers, pixel

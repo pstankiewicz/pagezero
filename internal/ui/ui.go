@@ -719,6 +719,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.gutterFrame()
 	s.refsFrame()
 	s.refsPanelFrame()
+	s.helpFollowFrame()
 	s.renameFrame()
 	s.gitFrame()
 	// The menu keys go first: the bar, drawn next, shows what they did.

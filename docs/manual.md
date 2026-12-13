@@ -1026,7 +1026,9 @@ runs are not watched; the debugger stops at the same places by itself.
 **Help pages with an example.** Press **F1** with the caret on a BASIC keyword,
 a 6502 mnemonic (also an undocumented one), an assembler directive or a word
 of the oscar64 or Prog8 library. The help panel shows what it does, its syntax,
-the common errors and an example. For a BASIC keyword the page also has the
+the common errors and an example. The panel follows the caret while it is
+open: move to another word and the page changes (a word without a page leaves
+it as it is). F1 again closes the panel. For a BASIC keyword the page also has the
 token value and the abbreviation (`pO` is P and Shift+O; it is the one the C64 itself takes, so `pO` is POKE and `pR` is PRINT#); the words of Simons' BASIC and TSB have pages in files of those dialects, also the `$`, `%` and `@` signs; for an opcode a
 table of the addressing modes with the opcode byte, the size, the cycles
 (with the page-crossing and branch extras) and the flags, and the pitfalls,
