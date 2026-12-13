@@ -12,6 +12,21 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Graphics and tools, wave 5: `Charset project` is now `Charset with colours`;
+  `Tools > Charset $D018 Value...` works out the `$D018` value for a charset
+  and screen address; a file answered "hex" gets a `Change type` button on its
+  hex tab; Open Graphics File has `Browse...`; exporting an unsaved tile
+  project asks Save As first and `Include` follows the project's assembler;
+  the relocate and tracker messages offer `Open Tools` and the tracker row
+  `[Locate tracker...]`; the disk view explains the `<` and `del` marks; New
+  Disk Image can make a T64; the Git stash panel has a one-click `Stash` (`WIP`);
+  the table, gradient, text and scroller tools remember their fields;
+  `Tools > Scripts > New Script...` writes the manual's example; Live editing
+  in the graphics editors is remembered for the session and its chip shows the
+  address and a running VICE; the calculator has the key `Alt+Shift+Y`
+  (`Cmd+Alt+Y`) and Insert uses the chosen base; the HVSC browser has `Copy path`
+  (`C`); in Vim mode `Y` flips horizontally and `N` picks Line.
+
 - Restart and Apply Changes buttons next to Stop in the toolbar while a program
   runs (Restart is also in the debug toolbar). The Debug menu starts with
   Stop, Restart Program and Apply Changes; submenus with nothing to pick are
