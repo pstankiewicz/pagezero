@@ -224,7 +224,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	case ide.CmdToolLintClear:
 		return gate(len(s.lint) > 0, whyGeneric)
 	case ide.CmdAsmTestRun:
-		return gate(code && !s.asmt.running, whyFile)
+		return gate((code || hasProject) && !s.asmt.running, whyFile)
 	case ide.CmdAsmTestClear:
 		return gate(len(s.asmt.probs) > 0 || s.asmt.running || len(s.gt.probs) > 0 || s.gt.running, whyGeneric)
 	case ide.CmdGameTestRecord:

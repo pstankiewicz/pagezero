@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -196,5 +197,46 @@ func TestGutterRunSingleTest(t *testing.T) {
 	s.clearAsmTests()
 	if s.markFor(od, 1) != view.MarkTest {
 		t.Fatalf("mark after Clear %v", s.markFor(od, 1))
+	}
+}
+
+// A result icon belongs to the text that ran: after an edit the run triangle
+// is back, and "Run all tests" works while another kind of file is shown.
+func TestAsmTestMarksGoStaleAndRunAllFromAnyFile(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "name = \"t\"\n[[targets]]\nname = \"main\"\nsources = [\"main.asm\"]\n",
+		"main.asm":      asmTestSource,
+		"notes.txt":     "hello\n",
+	})
+	deps := ide.DefaultDeps()
+	deps.LoadSettings = func() (settings.Settings, error) { return settings.Default(), nil }
+	h := newHarnessOpts(t, Options{Path: root, Deps: &deps})
+	s := h.s
+	s.asmt.roms = func() ([]byte, []byte, []byte, error) { return nil, nil, nil, errors.New("no VICE") }
+	h.waitFor("project", func() bool { return s.wsLoaded && s.doc.Path != "" })
+	if !isAsm(s.cur) {
+		t.Skip("document is not seen as assembler")
+	}
+	asm := s.cur
+	od, err := s.openFile(filepath.Join(root, "notes.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.show(od)
+	h.frame()
+	if !s.cmdEnabled(ide.CmdAsmTestRun) {
+		t.Fatal("Run all tests is off while a text file is shown")
+	}
+	s.runCommand(ide.CmdAsmTestRun)
+	h.waitFor("the tests", func() bool { return !s.asmt.running && len(s.asmt.probs) > 0 })
+	if s.asmt.pass != 1 {
+		t.Fatalf("pass %d, status %q", s.asmt.pass, s.status)
+	}
+	if m := s.testMarkAt(asm, 1); m != view.MarkTestPass {
+		t.Fatalf("mark %v, want pass", m)
+	}
+	asm.doc.Buf.Edit(0, 0, []byte("; a new first line\n"), 0)
+	if m := s.testMarkAt(asm, 1); m == view.MarkTestPass || m == view.MarkTestFail {
+		t.Fatalf("mark %v after an edit above, want the run triangle", m)
 	}
 }
