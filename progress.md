@@ -9,3 +9,4 @@ See task_plan.md.
 - Verify of f15-w5-a (2095884b) after the merge: green (5662 tests, race 1461). Next: merge f15-w5-a into f15-int (should be clean), full verify with bench, push, wave 6.
 - 2026-12-13: wave 5 merged (c84fa65b), full verify+bench green (start 338 ms, RAM 59.6/105 MB). Wave 6 started.
 - Wave 6 A merged. Note for audit 4: Examples window dropdown keys Alt+M/L/T are window-local; on a Mac Alt+letter is a dead-key/char, check they work or use Cmd.
+- Wave 6 B merged. Notes for audit 4: VICE condition/log errors shown in English inside a translated message (rawerr allowlist debug_editor.go); Watch tab live by default even with live_preview off; check dock context menu position by eye; no key for Debug to Cursor.
