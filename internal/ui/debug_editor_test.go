@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -226,4 +227,28 @@ func TestRefreshOfSameStopLeavesEditor(t *testing.T) {
 	}
 	r.stopAt(3)
 	r.waitFor("the new stop shown", func() bool { r.frame(); line, _ := r.s.ed.Caret(); return line == 2 })
+}
+
+// Hovering an address in drive code while the Computer is the target says so
+// and reads nothing from the computer's memory (B-N11).
+func TestHoverInDriveCodeSaysTheComputerIsTheTarget(t *testing.T) {
+	r := newDriveRig(t, "en")
+	r.startDebugging()
+	r.stopComputer(2)
+	r.s.openPath(filepath.Join(r.s.ws.Project.Root, "src", "drive.asm"))
+	r.frame()
+	od := r.s.cur
+	text := string(od.doc.Buf.Slice(0, od.doc.Buf.Len(), nil))
+	off := strings.Index(text, "$0300") + 2
+	if !r.s.addrAt(od, od.ed, off).ok {
+		t.Skip("the memory scan does not know this address")
+	}
+	before := r.fake.Count("ReadMemory")
+	r.s.debugHover(od, od.ed, off)
+	if !od.ed.HoverShown() || !strings.Contains(od.ed.HoverText(), "drive's memory") {
+		t.Fatalf("hover %q", od.ed.HoverText())
+	}
+	if r.fake.Count("ReadMemory") != before {
+		t.Fatal("the computer's memory was read for a drive address")
+	}
 }
