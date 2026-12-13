@@ -14,8 +14,10 @@ func TestSettingsDialogKeyboard(t *testing.T) {
 	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
 	s := h.s
 	s.runCommand(ide.CmdSettingsOpen)
-	h.frame()
-	h.frame()
+	h.waitFor("the dialog's focus", func() bool {
+		h.frame()
+		return !s.setd.focus
+	})
 	if !s.setd.open {
 		t.Fatal("not open")
 	}
@@ -25,7 +27,7 @@ func TestSettingsDialogKeyboard(t *testing.T) {
 			vid = i
 		}
 	}
-	for s.setd.sel < vid {
+	for i := 0; i < 20 && s.setd.sel < vid; i++ {
 		h.press(key.NameDownArrow, 0)
 	}
 	if s.setd.sel != vid {
@@ -45,7 +47,7 @@ func TestSettingsDialogKeyboard(t *testing.T) {
 		t.Error("Right did not change it")
 	}
 	// Theme: Right then Left returns to the same theme.
-	for s.setd.sel > 0 {
+	for i := 0; i < 20 && s.setd.sel > 0; i++ {
 		h.press(key.NameUpArrow, 0)
 	}
 	for i, r := range s.setd.rows {

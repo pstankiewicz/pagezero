@@ -40,11 +40,10 @@ type settingsUI struct {
 	rows     []setRow
 	set      settings.Settings
 	sel, top int
-	keyTag   bool // the focus tag of the dialog's keys
+	keyTag   hit // the dialog's box: it takes the keys
 	note     string
 	focus    bool
 	scrim    hit
-	box      hit
 	close    hit
 	hits     []*hit // the rows
 }
@@ -138,6 +137,10 @@ func (s *state) settingsStep(dir int) {
 // settingsToggle flips the language, the video standard or the warp option.
 func (s *state) settingsToggle(i int) {
 	st := &s.setd
+	if i < len(st.rows) && st.rows[i].kind == setToolsLink {
+		s.settingsOpenTools()
+		return
+	}
 	if s.cfg == nil || i >= len(st.rows) {
 		return
 	}
@@ -274,11 +277,16 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &st.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 
+	// The router knows the tag only after the frame that registered its
+	// filters, so the request is repeated until the focus is there.
 	if st.focus {
-		st.focus = false
-		gtx.Execute(key.FocusCmd{Tag: &st.keyTag})
+		if gtx.Source.Focused(&st.keyTag) {
+			st.focus = false
+		} else {
+			gtx.Execute(key.FocusCmd{Tag: &st.keyTag})
+		}
 	}
-	var fs []event.Filter
+	fs := []event.Filter{key.FocusFilter{Target: &st.keyTag}}
 	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace} {
 		fs = append(fs, key.Filter{Focus: &st.keyTag, Name: n})
 	}
@@ -325,7 +333,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 		st.top = min(max(st.top+step, 0), max(len(st.rows)-setVisible, 0))
 	}
-	for _, pe := range areaS(gtx, &st.box, box, pointer.Press|pointer.Scroll, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title"))) {
+	for _, pe := range areaS(gtx, &st.keyTag, box, pointer.Press|pointer.Scroll, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title"))) {
 		if pe.Kind == pointer.Scroll {
 			wheel(pe)
 		}

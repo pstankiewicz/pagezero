@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"strings"
 
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/ide"
@@ -52,9 +53,18 @@ func (s *state) buildToast(st ide.Status) {
 		n := notice{kind: toastError, key: "build", text: s.status}
 		if id := s.xt.missing; id != "" {
 			n.acts = []toastAct{{label: s.tr.T("xt_missing_link"), act: func() { s.openTools(id) }, primary: true}}
+		} else if s.mentionsTools(s.status) {
+			n.acts = []toastAct{{label: s.tr.T("toast_open_tools"), act: func() { s.openTools("") }, primary: true}}
 		}
 		s.notify(n)
 	}
+}
+
+// mentionsTools reports that a message sends the user to the Tools window
+// (it names the menu path, tools_window_ref), so its toast offers "Open
+// Tools".
+func (s *state) mentionsTools(msg string) bool {
+	return strings.Contains(msg, s.tr.T("tools_window_ref"))
 }
 
 // notifyWritten shows that an action wrote a file: the toast's text is the
