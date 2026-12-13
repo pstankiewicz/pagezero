@@ -1027,6 +1027,8 @@ func (s *state) tabMenuItems(g *group, i int) []menuItem {
 		{sep: true},
 		{cmd: ide.CmdViewSplitRight}, {cmd: ide.CmdViewSplitDown},
 		{sep: true},
+		s.tabDriveCodeItem(g, i),
+		{sep: true},
 		{label: s.tr.T("explorer_copy_path"), disabled: path == "", act: func() { s.copyPath(path) }},
 		{label: s.tr.T("explorer_reveal"), disabled: path == "", act: func() {
 			if err := ide.Reveal(path); err != nil {

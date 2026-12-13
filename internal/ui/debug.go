@@ -258,6 +258,11 @@ func (s *state) pollDebug() {
 	if s.dbg == nil {
 		s.dbg = newDebugUI()
 		s.dbg.tab = s.groupPanel(grpCPU)
+		if ds.Basic && !s.plainBasicDock {
+			// A BASIC program has no use for the interpreter's registers: it
+			// opens on its variables, whatever the CPU group showed last.
+			s.dbg.tab = tabVars
+		}
 		s.dbg.gen = ds.Gen
 		s.dbg.liveHz = s.userSettings().Debug.LiveHz()
 		if s.view != nil {

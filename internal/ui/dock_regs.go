@@ -146,7 +146,7 @@ func (s *state) regCardW() int { return 32 * s.dbg.cw }
 // the panel shown has no use for it, the dock is too narrow (the Registers
 // panel of the CPU group shows them then) or the user collapsed it.
 func (s *state) regsColumnW(width int) int {
-	if !s.regsFit(width) || s.dockRegsHide {
+	if !s.regsFit(width) || s.regsHidden() {
 		return 0
 	}
 	return s.regCardW() + 2*s.dbg.pad()
@@ -159,13 +159,13 @@ func (s *state) regsColumnW(width int) int {
 func (s *state) regsFit(width int) bool {
 	d := s.dbg
 	switch {
-	case d.retained, d.tab == tabRegs:
-		return false
+	case d.retained, d.tab == tabRegs, d.tab == tabHeat:
+		return false // the heat map has no registers column: the map needs the width
 	case d.tab == tabProfile, d.tab == tabTimeline, d.tab == tabSnapshots, d.tab == tabCoverage, d.tab == tabVIC, d.tab == tabRewind:
 		return false // wide panels
 	case width < 88*d.cw:
 		return false
-	case (d.tab == tabGfx || d.tab == tabHeat) && width < 110*d.cw:
+	case d.tab == tabGfx && width < 110*d.cw:
 		return false // the pictures need the width
 	}
 	return true
@@ -174,8 +174,24 @@ func (s *state) regsFit(width int) bool {
 // toggleRegsColumn collapses the registers column or brings it back; the
 // session keeps the choice.
 func (s *state) toggleRegsColumn() {
+	if s.dbgStatus.Basic && !s.plainBasicDock {
+		s.dockRegsBasic = !s.dockRegsBasic // BASIC has its own choice, off by default
+		s.touch()
+		return
+	}
 	s.dockRegsHide = !s.dockRegsHide
 	s.touch()
+}
+
+// regsHidden says the registers column is collapsed: by the user, or because
+// the session runs a BASIC program, whose PC is in the ROM interpreter and
+// means nothing to a BASIC user (the strip brings the column back for the
+// session).
+func (s *state) regsHidden() bool {
+	if s.dbgStatus.Basic && !s.plainBasicDock {
+		return !s.dockRegsBasic
+	}
+	return s.dockRegsHide
 }
 
 // regsStripDp is the width of the strip that brings a collapsed registers

@@ -161,6 +161,8 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate:
 		// The latter offers to make pagezero.toml.
 		return gate(hasProject || s.folderWithoutProject(), whyProject)
+	case ide.CmdDriveCodeToggle:
+		return gate(code && s.driveCodeFile() != "", whyFile)
 	case ide.CmdPrgExportListing:
 		v := s.currentPRG()
 		return gate(v != nil && len(v.info.Listings) > 0, whyGeneric)
@@ -177,7 +179,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	case ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
 		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdDebugSwitchTarget, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
 		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdCoverageStart,
-		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame,
+		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame, ide.CmdCaptureFrame,
 		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList, ide.CmdUndoLastStep:
 		return gate(session, whySession)
 	case ide.CmdLivePreview, ide.CmdApplyOnSave:
@@ -425,14 +427,14 @@ func (s *state) initMenu() {
 			}
 			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges), sepItem,
 				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdDebugToCursor, ide.CmdToggleBreakpoint), sepItem,
-				sub(s.tr.T("menu_debug_more_step"), ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget),
+				sub(s.tr.T("menu_debug_more_step"), ide.CmdStepFrame, ide.CmdRunToRaster),
+				sub(s.tr.T("menu_debug_drive"), ide.CmdDriveCodeToggle, ide.CmdDebugSwitchTarget),
 				sub(s.tr.T("menu_debug_reverse"), ide.CmdUndoLastStep, ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList),
 				sub(s.tr.T("menu_debug_stop_on"), ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI),
 				sub(s.tr.T("menu_debug_snapshots"), ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList),
 				sub(s.tr.T("menu_debug_stopwatch"), ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel),
 				sub(s.tr.T("menu_debug_profiler"), ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV),
-				sub(s.tr.T("menu_debug_timeline"), ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear),
-				sub(s.tr.T("menu_debug_vic"), ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear),
+				sub(s.tr.T("menu_debug_frame"), ide.CmdCaptureFrame, ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear, ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear),
 				sub(s.tr.T("menu_debug_coverage"), ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear), sepItem,
 				sub(s.tr.T("menu_debug_options"), ide.CmdLivePreview, ide.CmdApplyOnSave), sepItem,
 				[]menuItem{{label: s.tr.T("menu_debug_panels"), sub: s.panelMenuItems}})

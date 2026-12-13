@@ -139,6 +139,15 @@ const (
 	CmdTimelineCancel  Command = "timeline.cancel"
 	CmdTimelineClear   Command = "timeline.clear"
 
+	// CmdDriveCodeToggle marks the file in the editor as drive code of the
+	// project ([debug] drive_code in pagezero.toml: assembled for the 1541's
+	// CPU), or unmarks it. It has no default key.
+	CmdDriveCodeToggle Command = "debug.driveCodeToggle"
+
+	// CmdCaptureFrame records the raster timeline and the VIC-II register
+	// writes of a frame, one after the other. It has no default key.
+	CmdCaptureFrame Command = "debug.captureFrame"
+
 	// The VIC-II frame view: record one frame of VIC register writes and
 	// show them per raster line with the code that made them; drop the
 	// result; copy it as text. They have no default key.
@@ -419,7 +428,7 @@ var AllCommands = []Command{
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
-	CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
+	CmdCaptureFrame, CmdDriveCodeToggle, CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers, CmdGfxD018,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportAsm, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,

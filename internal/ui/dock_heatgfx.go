@@ -13,6 +13,7 @@ import (
 	"pagezero/internal/c64/memgfx"
 	"pagezero/internal/heat"
 	"pagezero/internal/ide"
+	"pagezero/internal/ui/kit"
 )
 
 // heatGfxUI is the state of the heat map and memory graphics tabs.
@@ -30,6 +31,8 @@ type heatGfxUI struct {
 	xwLo  uint16
 	xwHi  uint16
 	xwErr string
+
+	heatHelp bool // the help text under the controls is open
 
 	gfx       ide.GfxRequest
 	gfxImg    image.Image
@@ -171,7 +174,11 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	line := func(row int, text string, act func()) {
 		s.drawDockBtn(pp, image.Pt(x*d.cw, row*d.rowH), dockBtn{label: text, enabled: true, act: act})
 	}
-	line(0, s.tr.TF("dbg_heat_mode", map[string]any{"Mode": mode}), func() { g.heatMode = (g.heatMode + 1) % heat.NumModes; s.refreshDebug() })
+	segR := image.Rect(x*d.cw, 1, r.Dx()-d.cw, d.rowH-1)
+	if segR.Dx() > 0 {
+		s.heatSegments(pp, segR, int(g.heatMode))
+	}
+	pp.cols(0, 1, x, s.tr.TF("dbg_heat_mode", map[string]any{"Mode": mode}), tok().Text)
 	totalText := s.tr.TF("dbg_heat_total", map[string]any{"N": snap.HeatTotal})
 	switch g.heatMode {
 	case heat.ModeExactExecs:
@@ -181,24 +188,68 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	case heat.ModeExactWrites:
 		totalText = s.tr.TF("dbg_heat_total_exactw", map[string]any{"N": snap.HeatTotal, "Range": g.xwRangeText(s)})
 	}
-	pp.cols(0, 1, x, totalText, tok().TextSecondary)
+	pp.cols(0, 2, x, totalText, tok().TextSecondary)
 	xw := s.tr.T("dbg_off")
 	if g.xwOn {
 		xw = s.tr.T("dbg_on")
 	}
-	line(3, s.tr.TF("dbg_heat_xw", map[string]any{"State": xw}), func() { s.toggleExactWrites() })
-	line(4, s.tr.TF("dbg_heat_xw_range", map[string]any{"Range": g.xwRangeText(s)}), func() { s.askExactRange(false) })
+	line(4, s.tr.TF("dbg_heat_xw", map[string]any{"State": xw}), func() { s.toggleExactWrites() })
+	line(5, s.tr.TF("dbg_heat_xw_range", map[string]any{"Range": g.xwRangeText(s)}), func() { s.askExactRange(false) })
 	if msg, ok := snap.Errs[ide.WantHeat]; ok {
-		pp.cols(0, 5, x, s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), tok().Error)
+		pp.cols(0, 6, x, s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), tok().Error)
 	} else if g.xwErr != "" {
-		pp.cols(0, 5, x, g.xwErr, tok().Error)
+		pp.cols(0, 6, x, g.xwErr, tok().Error)
 	}
-	pp.cols(0, 6, x, s.tr.T("dbg_heat_help1"), tok().TextSecondary)
-	pp.cols(0, 7, x, s.tr.T("dbg_heat_help2"), tok().TextSecondary)
-	pp.cols(0, 8, x, s.tr.T("dbg_heat_help3"), tok().TextSecondary)
-	pp.cols(0, 9, x, s.tr.T("dbg_heat_help4"), tok().TextSecondary)
-	pp.cols(0, 10, x, s.tr.T("dbg_heat_xw_help1"), tok().TextSecondary)
-	pp.cols(0, 11, x, s.tr.T("dbg_heat_xw_help2"), tok().TextSecondary)
+	s.drawDockBtn(pp, image.Pt(x*d.cw, 7*d.rowH), dockBtn{label: s.tr.T("dbg_heat_help_btn"), enabled: true, on: g.heatHelp, tip: s.tr.T("dbg_heat_help_tip"),
+		act: func() { g.heatHelp = !g.heatHelp }})
+	if g.heatHelp {
+		for i, k := range []string{s.tr.T("dbg_heat_help1"), s.tr.T("dbg_heat_help2"), s.tr.T("dbg_heat_help3"), s.tr.T("dbg_heat_help4"), s.tr.T("dbg_heat_xw_help1"), s.tr.T("dbg_heat_xw_help2")} {
+			pp.cols(0, 8+i, x, k, tok().TextSecondary)
+		}
+	}
+}
+
+// heatSegments draws the segmented control of the heat map's layers in r (the
+// painter's coordinates) with the layer sel lit; a click on a part picks it.
+func (s *state) heatSegments(pp *dockPainter, r image.Rectangle, sel int) {
+	d := s.dbg
+	labels := s.heatSegLabels()
+	n := len(labels)
+	parts := make([]image.Rectangle, n)
+	looks := make([]kit.Segment, n)
+	for i := range labels {
+		p := image.Rect(r.Min.X+r.Dx()*i/n, r.Min.Y, r.Min.X+r.Dx()*(i+1)/n, r.Max.Y)
+		parts[i] = p
+		hover := d.mouse.In(p.Add(pp.org))
+		looks[i] = kit.Segment{Selected: i == sel, Hover: hover}
+		d.btnRects = append(d.btnRects, p.Add(pp.org))
+		i := i
+		pp.zoneS(p, func() { d.hg.heatMode = heat.Mode(i); s.refreshDebug() },
+			sem{role: roleButton, label: s.heatModeName(heat.Mode(i)), selected: i == sel})
+	}
+	fgs := kit.PaintSegments(pp.gtx.Ops, pp.gtx, r.Add(pp.org), offsetAll(parts, pp.org), looks, nil)
+	for i, l := range labels {
+		p := parts[i]
+		tw := s.monoW(pp.gtx, l, pp.size)
+		pp.text(p.Min.X+max((p.Dx()-tw)/2, 0), p.Min.Y-1, p.Dx(), l, fgs[i])
+	}
+}
+
+func offsetAll(rs []image.Rectangle, o image.Point) []image.Rectangle {
+	out := make([]image.Rectangle, len(rs))
+	for i, r := range rs {
+		out[i] = r.Add(o)
+	}
+	return out
+}
+
+// heatSegLabels are the short names of the heat map's layers, in the order of
+// heat.Mode.
+func (s *state) heatSegLabels() []string {
+	return []string{
+		s.tr.T("dbg_heat_seg_all"), s.tr.T("dbg_heat_seg_writes"), s.tr.T("dbg_heat_seg_reads"), s.tr.T("dbg_heat_seg_execs"),
+		s.tr.T("dbg_heat_seg_exact"), s.tr.T("dbg_heat_seg_changes"), s.tr.T("dbg_heat_seg_exactw"),
+	}
 }
 
 // xwRangeText shows the exact write range, or that none is set.

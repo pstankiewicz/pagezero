@@ -24,6 +24,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   the project (a minimal edit of `pagezero.toml`).
 - SID panel: a mini player (play or pause, stop, song, time) in the header of
   every tab.
+- `Capture frame` (button on the Raster timeline and VIC lines tabs, `Debug >
+  Frame Capture`, palette) records the raster timeline and the VIC-II register
+  writes of a frame in one go; both views stay. The status bar says the
+  capture is under way.
+- Heat map: a segmented control picks the layer, the explanation moved behind a
+  `Help` button, and the tab has no registers column any more.
+- Drive code without editing `pagezero.toml`: `Mark File as Drive Code (1541)`
+  in the file tab's menu and in `Debug > Drive 8 (1541)`, with `Switch Debug
+  Target` beside it.
+- A BASIC debug session opens on the Variables panel and hides the registers
+  column until the strip brings it back.
 - The Settings dialog groups its rows into Appearance, Editor, Emulator,
   Debugger and More, with titles the selection skips. New rows: Vim mode,
   inlay hints, minimap, address and cycles in the gutter, Git markers, pixel

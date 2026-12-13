@@ -140,8 +140,14 @@ type state struct {
 	// outlive the docks and are kept in the session.
 	dockHeightDp int
 	dockRegsHide bool
-	langPinned   bool
-	langSig      fileSig // the settings file as last read for the language
+	// dockRegsBasic says the registers column is shown in a BASIC session
+	// (hidden there by default); it is not saved.
+	dockRegsBasic bool
+	// plainBasicDock turns the BASIC defaults of the dock off (tests that
+	// drive a BASIC program through the machine-code panels).
+	plainBasicDock bool
+	langPinned     bool
+	langSig        fileSig // the settings file as last read for the language
 	// motionMode is the Reduce motion setting (settings.MotionSystem,
 	// MotionReduce or MotionFull).
 	motionMode string

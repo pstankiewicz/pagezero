@@ -339,6 +339,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_coverage_clear")
 	case ide.CmdViewCoverage:
 		return s.tr.T("cmd_view_coverage")
+	case ide.CmdDriveCodeToggle:
+		return s.driveCodeCmdTitle()
+	case ide.CmdCaptureFrame:
+		return s.tr.T("cmd_capture_frame")
 	case ide.CmdTimelineCapture:
 		return s.tr.T("cmd_timeline_capture")
 	case ide.CmdTimelineClear:

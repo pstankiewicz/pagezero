@@ -2,12 +2,14 @@ package ide
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide/idetest"
 	"pagezero/internal/profiler"
+	"pagezero/internal/vicline"
 )
 
 func waitDebug(t *testing.T, d *Debug, what string, cond func(DebugStatus) bool) DebugStatus {
@@ -212,5 +214,47 @@ func TestTimelineCapturesComeFromTheSettings(t *testing.T) {
 	}
 	if clampCaptures(99) != MaxTimelineCaptures || clampCaptures(0) != DefaultTimelineCaptures {
 		t.Fatal("clamp")
+	}
+}
+
+func TestCaptureFrameRecordsTimelineThenVIC(t *testing.T) {
+	r, fake, d := debugWithFake(t)
+	defer r.ctl.Shutdown()
+	fake.Capture = debugger.HistoryCapture{Entries: loopEntries(19656*3, 14000)}
+	fake.VIC = &vicline.Capture{Timing: vicline.Timing{Lines: 312, CyclesPerLine: 63},
+		Writes: []vicline.Write{{Line: 10, Cycle: 20, Reg: vicline.RegBorder, Value: 2, PC: 0x0810}}}
+	d.SetTimelineCaptures(1)
+	d.CaptureFrame()
+	st := waitDebug(t, d, "both captures", func(s DebugStatus) bool {
+		return s.Timeline.Timeline != nil && s.VIC.Capture != nil && !s.Timeline.Busy && !s.VIC.Busy
+	})
+	if st.Timeline.Gen != 1 || st.VIC.Gen != 1 {
+		t.Fatalf("timeline %+v, vic %+v", st.Timeline, st.VIC)
+	}
+	calls := fake.Calls()
+	hist, vic := -1, -1
+	for i, c := range calls {
+		if strings.HasPrefix(c, "CaptureHistory") && hist < 0 {
+			hist = i
+		}
+		if strings.HasPrefix(c, "CaptureVICFrame") {
+			vic = i
+		}
+	}
+	if hist < 0 || vic < hist {
+		t.Fatalf("the VIC capture must follow the timeline: %q", calls)
+	}
+}
+
+func TestCaptureFrameCancelStopsTheVICStep(t *testing.T) {
+	r, fake, d := debugWithFake(t)
+	defer r.ctl.Shutdown()
+	fake.CaptureErr = debugger.ErrHistoryEmpty // the timeline retries until cancelled
+	d.CaptureFrame()
+	waitDebug(t, d, "a run", func(s DebugStatus) bool { return s.Timeline.Busy })
+	d.CancelTimeline()
+	waitDebug(t, d, "idle", func(s DebugStatus) bool { return !s.Timeline.Busy })
+	if fake.Count("CaptureVICFrame") != 0 {
+		t.Fatalf("calls %q", fake.Calls())
 	}
 }

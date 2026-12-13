@@ -96,6 +96,7 @@ type timelineState struct {
 	gen         uint64
 	err         string
 	captures    int
+	thenVIC     bool // a Capture frame is under way: the VIC capture follows
 }
 
 func (d *Debug) profileStateLocked() ProfileState {
@@ -408,12 +409,21 @@ func (d *Debug) cancelProfiling() {
 // the running program a few times (the program is stopped for a moment for
 // each read) and places every instruction on its raster line. It does nothing
 // while one is under way.
-func (d *Debug) TimelineCapture() {
+func (d *Debug) TimelineCapture() { d.timelineCapture(false) }
+
+// CaptureFrame records the raster timeline and then the VIC-II register
+// writes of a frame: the two captures share the program's stops, so they run
+// one after the other. On a machine without a VIC-II only the timeline is
+// recorded. It does nothing while a timeline capture is under way.
+func (d *Debug) CaptureFrame() { d.timelineCapture(true) }
+
+func (d *Debug) timelineCapture(thenVIC bool) {
 	d.mu.Lock()
 	if d.closed || d.tline.busy {
 		d.mu.Unlock()
 		return
 	}
+	d.tline.thenVIC = thenVIC && HasVICII(d.mach)
 	total := clampCaptures(d.tline.captures)
 	ctx, cancel := context.WithCancel(context.Background())
 	d.tline.busy, d.tline.cancel, d.tline.err, d.tline.done, d.tline.total = true, cancel, "", 0, total
@@ -443,8 +453,13 @@ func (d *Debug) TimelineCapture() {
 		if err != nil && ctx.Err() == nil {
 			d.tline.err = profileMessage(err)
 		}
+		next := d.tline.thenVIC && err == nil && ctx.Err() == nil
+		d.tline.thenVIC = false
 		d.mu.Unlock()
 		d.notify()
+		if next {
+			_ = d.CaptureVICFrame()
+		}
 	}()
 }
 
