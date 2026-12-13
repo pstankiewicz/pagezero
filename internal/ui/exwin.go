@@ -80,7 +80,7 @@ type exWin struct {
 	restored bool
 
 	scrim, box, bView, bOpen, bRun, bClose hit
-	rows                                                         []*hit
+	rows                                   []*hit
 }
 
 func (s *state) openExamples() {
