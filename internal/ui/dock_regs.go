@@ -159,13 +159,13 @@ func (s *state) regsColumnW(width int) int {
 func (s *state) regsFit(width int) bool {
 	d := s.dbg
 	switch {
-	case d.retained, d.tab == tabRegs:
-		return false
+	case d.retained, d.tab == tabRegs, d.tab == tabHeat:
+		return false // the heat map has no registers column: the map needs the width
 	case d.tab == tabProfile, d.tab == tabTimeline, d.tab == tabSnapshots, d.tab == tabCoverage, d.tab == tabVIC, d.tab == tabRewind:
 		return false // wide panels
 	case width < 88*d.cw:
 		return false
-	case (d.tab == tabGfx || d.tab == tabHeat) && width < 110*d.cw:
+	case d.tab == tabGfx && width < 110*d.cw:
 		return false // the pictures need the width
 	}
 	return true
