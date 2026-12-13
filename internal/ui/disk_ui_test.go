@@ -619,25 +619,32 @@ func TestDiskNewPartitionAndREL(t *testing.T) {
 	if len(d.ents) != 0 || h.s.status == "" {
 		t.Errorf("bad tracks accepted: %+v", d.ents)
 	}
-	// REL file: name, record length, records
+	// REL file: one form with name, record length and records
 	h.s.diskNewREL(d)
-	h.typeText("DATA")
-	h.press(key.NameReturn, 0)
-	h.press(key.NameDeleteBackward, 0)
-	h.press(key.NameDeleteBackward, 0)
-	h.typeText("16")
-	h.press(key.NameReturn, 0)
-	for range 3 {
-		h.press(key.NameDeleteBackward, 0)
+	h.frame()
+	r := &h.s.disk.rel
+	if !r.open || !r.creating {
+		t.Fatal("no create form")
 	}
-	h.typeText("10")
-	h.press(key.NameReturn, 0)
+	// bad record length keeps the form open with a note
+	r.form[0].SetText("DATA")
+	r.form[1].SetText("999")
+	h.s.relFormCreate()
+	if !r.creating || r.note == "" || r.field != relFieldLen || len(d.ents) != 0 {
+		t.Fatalf("bad length: creating %v note %q field %d", r.creating, r.note, r.field)
+	}
+	r.form[1].SetText("16")
+	r.form[2].SetText("10")
+	h.s.relFormCreate()
 	if len(d.ents) != 1 || d.ents[0].Type != disk.REL {
 		t.Fatalf("REL not created: %+v (%s)", d.ents, h.s.status)
 	}
+	if r.creating || !r.open || r.entry != d.ents[0].Index {
+		t.Fatalf("record editor did not open: creating %v open %v", r.creating, r.open)
+	}
+	r.open = false
 	h.frame()
 	h.s.diskRecords(d)
-	r := &h.s.disk.rel
 	if !r.open || r.recLen != 16 || r.records < 10 {
 		t.Fatalf("record editor: len %d records %d", r.recLen, r.records)
 	}
@@ -805,5 +812,32 @@ func TestDiskToolbarGroupsAndTape(t *testing.T) {
 	}
 	if !slices.Contains(tapeIDs, "export") || !slices.Contains(tapeIDs, "run") {
 		t.Errorf("tape lost its buttons: %v", tapeIDs)
+	}
+}
+
+func TestRelFormKeys(t *testing.T) {
+	root := t.TempDir()
+	makeImage(t, filepath.Join(root, "n.d81"), disk.D81, nil, nil)
+	h := newHarness(t, root, nil)
+	h.s.openPath(filepath.Join(root, "n.d81"))
+	h.frame()
+	d := h.s.disk.cur
+	h.s.diskNewREL(d)
+	h.frame()
+	h.frame()
+	h.press(key.NameTab, 0)
+	h.frame()
+	r := &h.s.disk.rel
+	if r.field != relFieldLen {
+		t.Fatalf("Tab moved to field %d", r.field)
+	}
+	h.press(key.NameTab, key.ModShift)
+	h.frame()
+	if r.field != relFieldName {
+		t.Fatalf("Shift+Tab moved to field %d", r.field)
+	}
+	h.press(key.NameEscape, 0)
+	if r.open || r.creating || len(d.ents) != 0 {
+		t.Error("escape did not cancel the form")
 	}
 }

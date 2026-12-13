@@ -76,31 +76,19 @@ func (s *state) diskNewPartition(t *diskTab) {
 	})
 }
 
+// diskNewREL opens the one form that asks for the name, the record length and
+// the number of records (disk_rel_form.go).
 func (s *state) diskNewREL(t *diskTab) {
-	s.ask(s.tr.T("disk_prompt_rel_name"), "", nil, func(text string) {
-		name, err := disk.ParseName(text)
-		if err != nil {
-			s.diskFail(err)
-			return
-		}
-		s.askNumber(s.tr.T("disk_prompt_rel_len"), "64", 1, 254, func(recLen int) {
-			s.askNumber(s.tr.T("disk_prompt_rel_count"), "100", 1, 100000, func(count int) {
-				at := -1
-				err := t.edit(func(im *disk.Image) error {
-					i, err := im.CreateREL(name, recLen, count)
-					at = i
-					return err
-				})
-				if err != nil {
-					s.diskFail(err)
-					return
-				}
-				t.sel = at
-				s.status = s.tr.TF("disk_rel_created", map[string]any{"Name": disk.ASCII(name), "Len": recLen, "Count": count})
-				s.diskChanged(t)
-			})
-		})
-	})
+	r := &s.disk.rel
+	r.t, r.creating, r.note = t, true, ""
+	r.field = 0
+	for i := range r.form {
+		r.form[i].SingleLine, r.form[i].Submit = true, true
+	}
+	r.form[0].SetText("")
+	r.form[1].SetText("64")
+	r.form[2].SetText("100")
+	r.open, r.focus = true, true
 }
 
 // ---- the record editor ----
@@ -119,6 +107,12 @@ type relUI struct {
 	scrim, box hit
 	prev, next hit
 	write, cls hit
+
+	// The create form (disk_rel_form.go): name, record length, records.
+	creating bool
+	field    int
+	form     [3]widget.Editor
+	ok, no   hit
 }
 
 // diskRecords opens the record editor on the selected REL entry.
@@ -246,6 +240,10 @@ func (s *state) relStep(d int) {
 func (s *state) layoutRecords(gtx layout.Context) {
 	r := &s.disk.rel
 	if !r.open {
+		return
+	}
+	if r.creating {
+		s.layoutRelForm(gtx)
 		return
 	}
 	win := gtx.Constraints.Max
