@@ -9,6 +9,7 @@ import (
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/display"
 	"pagezero/internal/gfx/gfxfile"
+	"pagezero/internal/gfx/source"
 )
 
 // fontCharset is the character set a text screen is shown with: the one
@@ -135,6 +136,20 @@ func (e *Editor) ExportC(path string) error {
 		}
 	}
 	b, err := gfxfile.WriteTextScreenC(e.ts, opt)
+	if err != nil {
+		return err
+	}
+	return WriteFileAtomic(path, b)
+}
+
+// ExportAsm writes a text screen as an assembly include for the dialect: the
+// mode and colours as constants and the screen and colour RAM data as rows of
+// bytes under labels. Lines end with CR LF on Windows.
+func (e *Editor) ExportAsm(path string, d source.Dialect) error {
+	if e.Kind != KindScreen {
+		return errors.New("only a text screen is exported as an assembly include")
+	}
+	b, err := gfxfile.WriteTextScreenAsm(e.ts, gfxfile.AsmOptions{Name: CName(path), Dialect: d, CRLF: runtime.GOOS == "windows"})
 	if err != nil {
 		return err
 	}

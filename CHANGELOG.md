@@ -33,6 +33,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Memory tab: right-click on a byte for Add to Watch and Break When Changed.
   The Watch tab now follows a running program (5 reads a second, or the live
   preview rate); nothing is read when it is not shown, or without a session.
+- Import Picture remembers its choices for the session. `Apply` of a new
+  sprite or bitmap opens the Save strip with `assets/<picture>.spd`, `.koa`
+  or `.art`, and the toast after the save offers `Insert !binary at caret`.
+  New targets `Sprite sheet` and `Sprite sheet MC` cut a picture into 24x21
+  cells (with offset and gap) and make a set of sprites. A saved bitmap offers
+  `Show in VICE`: import, save and look in six steps instead of nine.
+- A text screen (PETSCII) can be exported as an assembly include:
+  `Tools > Export Text Screen as Assembly Include` and the palette write the
+  mode and colours as constants and the screen codes and colour RAM as rows of
+  bytes under labels, in the dialect of the project's assembler.
 - The messages of the music trackers, their exporters and the packers name the
   `[trackers.<id>]` or `[packers.<id>]` section of the Settings file
   (settings.toml) instead of "the settings".

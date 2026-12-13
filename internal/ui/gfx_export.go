@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"pagezero/internal/gfx"
+	"pagezero/internal/gfx/source"
 	"pagezero/internal/ui/gfxed"
 )
 
@@ -60,6 +61,66 @@ func (s *state) askExportC() {
 		}
 		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
 		s.gfxWritten(abs, true)
+	})
+}
+
+// gfxAsmDialect is the assembler dialect an include is written in: the one of
+// the assembler of the build target; for "auto" the one of the shown source,
+// else ACME.
+func (s *state) gfxAsmDialect() source.Dialect {
+	if p := s.ws.Project; p != nil {
+		name := s.buildTarget()
+		for _, t := range p.Targets {
+			if t.Name != name {
+				continue
+			}
+			switch t.Assembler {
+			case "kickass":
+				return source.KickAss
+			case "ca65":
+				return source.CA65
+			case "dasm":
+				return source.DASM
+			case "64tass", "zpasm-64tass":
+				return source.Tass64
+			case "acme", "zpasm-acme", "zpasm":
+				return source.ACME
+			}
+		}
+	}
+	if s.cur != nil && s.cur.doc.Path != "" {
+		buf := s.cur.doc.Buf
+		head := string(buf.Slice(0, min(buf.Len(), 32<<10), nil))
+		if d := source.DialectFor(s.cur.doc.Path, head); d != "" && d.IsAsm() {
+			return d
+		}
+	}
+	return source.ACME
+}
+
+// askExportAsm asks for a file and writes a text screen as an assembly
+// include in the dialect of the project's assembler.
+func (s *state) askExportAsm() {
+	t, v := s.curGfx(), s.curView()
+	if t == nil {
+		return
+	}
+	if t.ed.Kind != gfxed.KindScreen {
+		s.status = s.tr.T("gfx_asm_only_screen")
+		return
+	}
+	d := s.gfxAsmDialect()
+	s.ask(s.tr.T("gfx_asm_prompt"), s.gfxStrip(t, "assets", ".inc"), nil, func(text string) {
+		abs, err := s.resolveOutPath(text)
+		if err == nil {
+			err = v.ExportAsm(abs, d)
+		}
+		if err != nil {
+			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+			return
+		}
+		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+		s.notifyWrittenWith(abs, true, nil)
 	})
 }
 
