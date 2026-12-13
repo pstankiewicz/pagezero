@@ -87,7 +87,13 @@ type sidUI struct {
 
 	sess *sidplay.Session
 	kbd  *sidplay.Keyboard
-	chip int // the chip the register view and the scope show
+	// The notes played on the keyboard: kbdLast is the last one (MIDI, 0
+	// for none); while kbdRec is on every note is kept in kbdNotes, up to
+	// what an effect can hold, to become the steps of an effect.
+	kbdRec   bool
+	kbdNotes []int
+	kbdLast  int
+	chip     int // the chip the register view and the scope show
 	// regLines are the register view's lines, kept from frame to frame.
 	regLines []sidRegLine
 	view     int    // 0 registers and scope as space allows, 1 registers, 2 scope

@@ -8,7 +8,6 @@ import (
 
 func sameCell(a, b gfx.Conflict) bool { return a.CellX == b.CellX && a.CellY == b.CellY }
 
-
 func TestStepMarkWalksTheConflictsAndWraps(t *testing.T) {
 	img := make([]uint8, picW*picH)
 	for _, y := range []int{100, 20, 150} {
