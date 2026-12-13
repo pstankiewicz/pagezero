@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The messages of the music trackers, their exporters and the packers name the
+  `[trackers.<id>]` or `[packers.<id>]` section of the Settings file
+  (settings.toml) instead of "the settings".
 - New Project: Tab moves the keyboard to the RAM expansion drop-down and to
   Browse... instead of opening the folder chooser, the expansion is a
   drop-down, the whole path of the new folder is shown, and templates that need
