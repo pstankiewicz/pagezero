@@ -148,8 +148,9 @@ func TestGitPanelDivergedPullOffersMergeAndRebase(t *testing.T) {
 		gp := &s.gp
 		s.gitFetch()
 		h.gitReady(func() bool { return gp.st != nil && gp.st.Behind == 1 && h.gitIdle() }, "fetch")
-		if gp.showDiverged() {
-			t.Fatal("banner before any pull")
+		// The header says "ahead 1, behind 1": the banner is there at once.
+		if gp.st.Ahead < 1 || !gp.showDiverged() {
+			t.Fatalf("no banner for ahead %d, behind %d", gp.st.Ahead, gp.st.Behind)
 		}
 		s.gitPull()
 		h.gitReady(func() bool { return gp.noteBad && h.gitIdle() }, "the refusal")

@@ -74,11 +74,15 @@ func (gp *gitPanel) selp() (sel, top *int) {
 }
 
 // visibleRows is how many list rows the tab has room for.
-// showDiverged says the Merge and Rebase banner is drawn: a pull was refused
+// showDiverged says the Merge and Rebase banner is drawn: the branch is both
+// ahead of and behind the remote (the header says so), or a pull was refused
 // and the remote is still ahead of the branch.
 func (gp *gitPanel) showDiverged() bool {
 	st := gp.st
-	return gp.diverged && st != nil && st.Operation == "" && st.Behind > 0
+	if st == nil || st.Operation != "" || st.Behind == 0 {
+		return false
+	}
+	return gp.diverged || st.Ahead > 0
 }
 
 func (gp *gitPanel) visibleRows() int {
