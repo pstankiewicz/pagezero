@@ -408,7 +408,7 @@ debugging; a disk image, and a program behind a BASIC extension loader, load
 from the emulated drive), the video
 standard of your settings (PAL or NTSC) and optionally warp speed until the
 program starts. A project's extra SID chips ([section 15.7](#157-sid-chips-in-a-run)) and cartridges are
-added. VICE is stopped when you close PageZero. A project file can never name
+added. VICE is stopped when you close PageZero. If PageZero is killed hard on macOS, the next start ends the VICE it left behind (only one that PageZero started and whose PageZero is gone). A project file can never name
 the emulator or its options.
 
 **VICE's working folder.** VICE runs in the project folder (the folder of

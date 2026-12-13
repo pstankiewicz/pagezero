@@ -141,6 +141,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- On macOS and the BSDs a VICE started by PageZero no longer stays running
+  for hours after the IDE or a test run was killed hard. The next start of
+  PageZero (and of a test run that starts VICE) ends such leftovers: only
+  VICE programs whose parent is gone and whose command line carries a
+  PageZero launch nonce, so another PageZero's VICE is never touched.
 - The start screen no longer shows the empty Untitled tab strip; typing still
   writes into that document and brings the strip back.
 - The missing-VICE bar buttons work from the keyboard (Tab, Enter or Space,

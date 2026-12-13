@@ -109,6 +109,7 @@ func main() {
 
 	// On macOS nothing but the IDE can end VICE when the IDE ends, so stop it
 	// on every way out: a normal exit and the signals that end the process.
+	go vice.ReapOrphans() // VICEs left by an IDE that was killed hard (macOS, BSD)
 	ui.AtExit(func() { _ = vice.Shutdown(); x16emu.Shutdown(); xmega65.Shutdown() })
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
