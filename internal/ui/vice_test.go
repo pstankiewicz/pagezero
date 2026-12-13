@@ -359,3 +359,27 @@ func TestLivePreviewReadsOnlyWhileRunningVisibleAndSelected(t *testing.T) {
 		t.Fatalf("%d reads while stopped", got)
 	}
 }
+
+func TestSnapshotTimeColumnFitsItsText(t *testing.T) {
+	for _, cols := range []int{60, 100, 200} {
+		c := snapColumns(cols)
+		if c.wTime <= len([]rune(snapTimeLayout)) {
+			t.Fatalf("time column %d is not wider than its text", c.wTime)
+		}
+		if c.cName < c.wTime || c.cNote < c.cName+c.wName {
+			t.Fatalf("columns overlap: %+v", c)
+		}
+	}
+	r := newDebugRig(t)
+	seedSnapshots(t, r.s.ws.Project.Root, "first")
+	r.startDebugging()
+	r.s.disp.Do(ide.CmdSnapshotList)
+	seen := map[string]bool{}
+	textSpy = func(s string) { seen[s] = true }
+	defer func() { textSpy = nil }()
+	r.frame()
+	r.frame()
+	if want := r.s.snapshotList()[0].Time().Format(snapTimeLayout); !seen[want] {
+		t.Fatalf("the full time is not drawn: %v", seen)
+	}
+}
