@@ -19,6 +19,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
+	"gioui.org/widget"
 
 	"pagezero/internal/extools"
 	"pagezero/internal/settings"
@@ -37,9 +38,27 @@ type xtBtn struct {
 	act   func()
 }
 
+// xtRow is a row of the list: a group title (tool < 0) or a tool (an index
+// into xtUI.tools).
+type xtRow struct {
+	head string // the message ID of a group title
+	tool int
+}
+
+// xtRetry is the build or run that failed for want of a tool: it starts
+// again once a check finds that tool.
+type xtRetry struct {
+	on   bool
+	tool string
+	kind jobKind
+}
+
 type xtUI struct {
 	open    bool
 	tools   []extools.Tool
+	rows    []xtRow // what the list shows: the filter and the groups applied
+	retry   xtRetry
+	room    int // rows of the list that fit
 	states  map[string]extools.State
 	gen     int // the generation of the running checks; older answers are dropped
 	pending int
@@ -50,6 +69,12 @@ type xtUI struct {
 
 	tag, scrim, box, list hit
 	btnHits               []*hit
+
+	filter, pathEd         widget.Editor // the filter box and the typed path
+	filterSeen             string
+	pathFor                string // the tool the path box shows
+	focusFilter, focusPath bool
+	pathUse                hit
 
 	log    extools.Log
 	busy   bool
@@ -138,35 +163,143 @@ func (s *state) openTools(id string) {
 		x.btnHits = append(x.btnHits, new(hit))
 	}
 	x.open, x.focus, x.note = true, true, ""
+	x.filter.SingleLine, x.pathEd.SingleLine = true, true
+	x.filter.SetText("")
+	x.filterSeen, x.pathFor = "", ""
+	x.focusFilter = true
 	x.sel, x.top = 0, 0
 	for i, t := range x.tools {
 		if t.ID == id {
 			x.sel = i
 		}
 	}
+	x.rebuildRows(requiredTools(s.ws.Project))
 	x.scrollToSel()
 	s.xtRecheck()
 }
 
+// rebuildRows makes the rows of the list: the tools the project needs first,
+// under their own title, then the others; the filter keeps the tools whose
+// name, ID or program contains its text (any case). A selection that the
+// filter hides moves to the first tool shown.
+func (x *xtUI) rebuildRows(required []string) {
+	q := strings.ToLower(strings.TrimSpace(x.filter.Text()))
+	if len(q) > 100 {
+		q = q[:100]
+	}
+	match := func(t extools.Tool) bool {
+		return q == "" || strings.Contains(strings.ToLower(t.Name), q) || strings.Contains(strings.ToLower(t.ID), q) || strings.Contains(strings.ToLower(t.Program), q)
+	}
+	isReq := map[string]bool{}
+	for _, id := range required {
+		isReq[id] = true
+	}
+	var req, other []xtRow
+	for i, t := range x.tools {
+		if !match(t) {
+			continue
+		}
+		if isReq[t.ID] {
+			req = append(req, xtRow{tool: i})
+		} else {
+			other = append(other, xtRow{tool: i})
+		}
+	}
+	x.rows = x.rows[:0]
+	if len(req) > 0 {
+		x.rows = append(x.rows, xtRow{head: "xt_group_required", tool: -1})
+		x.rows = append(x.rows, req...)
+		if len(other) > 0 {
+			x.rows = append(x.rows, xtRow{head: "xt_group_other", tool: -1})
+		}
+	}
+	x.rows = append(x.rows, other...)
+	if x.rowOf(x.sel) < 0 {
+		for _, r := range x.rows {
+			if r.tool >= 0 {
+				x.sel = r.tool
+				break
+			}
+		}
+	}
+	x.scrollToSel()
+}
+
+// rowOf is the row showing tool i, -1 when none does.
+func (x *xtUI) rowOf(i int) int {
+	for n, r := range x.rows {
+		if r.tool == i {
+			return n
+		}
+	}
+	return -1
+}
+
+// move selects the tool n tool rows further (back with n < 0); titles are
+// skipped and the ends stop it.
+func (x *xtUI) move(n int) {
+	pos := x.rowOf(x.sel)
+	step := 1
+	if n < 0 {
+		step, n = -1, -n
+	}
+	for ; n > 0; n-- {
+		next := pos + step
+		for next >= 0 && next < len(x.rows) && x.rows[next].tool < 0 {
+			next += step
+		}
+		if next < 0 || next >= len(x.rows) {
+			break
+		}
+		pos = next
+	}
+	if pos >= 0 && pos < len(x.rows) {
+		x.sel = x.rows[pos].tool
+	}
+	x.scrollToSel()
+}
+
 func (s *state) closeTools() {
 	s.xt.open = false
-	if s.vb.retry {
-		// The window closed and no check found VICE: the waiting Run is off.
-		s.vb.retry = false
+	if x := &s.xt; x.retry.on {
+		// The window closed and no check found the tool: the waiting job is off.
+		x.retry.on = false
 		s.status = s.tr.T("status_vice_run_cancelled")
+		if x.retry.tool != viceToolID {
+			name := x.retry.tool
+			if tl, ok := extools.ByID(name); ok {
+				name = tl.Name
+			}
+			s.status = s.tr.TF("status_tool_job_cancelled", map[string]any{"Name": name})
+		}
 	}
 	s.refocus()
 }
 
 func (x *xtUI) scrollToSel() {
 	x.sel = min(max(x.sel, 0), max(len(x.tools)-1, 0))
-	if x.sel < x.top {
-		x.top = x.sel
+	room := x.visible()
+	if r := x.rowOf(x.sel); r >= 0 {
+		first := r
+		if r > 0 && x.rows[r-1].tool < 0 {
+			first = r - 1 // keep the group title in view
+		}
+		if first < x.top {
+			x.top = first
+		}
+		if r >= x.top+room {
+			x.top = r - room + 1
+		}
 	}
-	if x.sel >= x.top+xtVisible {
-		x.top = x.sel - xtVisible + 1
+	x.top = min(max(x.top, 0), max(len(x.rows)-room, 0))
+}
+
+// visible is how many list rows fit.
+func (x *xtUI) visible() int {
+	if x.room <= 0 {
+		return xtVisible
 	}
-	x.top = min(max(x.top, 0), max(len(x.tools)-xtVisible, 0))
+	return x.room
 }
 
 func (x *xtUI) selected() (extools.Tool, bool) {
@@ -198,6 +331,8 @@ func (s *state) xtRecheck() {
 					x.pending--
 					if t.ID == viceToolID {
 						s.viceChecked(st)
+					} else {
+						s.xtResume(t.ID, st)
 					}
 				}
 			})
@@ -516,11 +651,22 @@ func (s *state) layoutTools(gtx layout.Context) {
 		x.focus = false
 		gtx.Execute(key.FocusCmd{Tag: &x.tag})
 	}
+	if x.focusFilter {
+		x.focusFilter = false
+		gtx.Execute(key.FocusCmd{Tag: &x.filter})
+	}
+	if x.focusPath {
+		x.focusPath = false
+		gtx.Execute(key.FocusCmd{Tag: &x.pathEd})
+	}
 	var fs []event.Filter
 	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown} {
-		fs = append(fs, key.Filter{Focus: &x.tag, Name: n})
+		fs = append(fs, key.Filter{Focus: &x.tag, Name: n}, key.Filter{Focus: &x.filter, Name: n})
 	}
-	fs = append(fs, key.FocusFilter{Target: &x.tag})
+	fs = append(fs, key.FocusFilter{Target: &x.tag},
+		key.Filter{Focus: &x.pathEd, Name: key.NameEscape},
+		key.Filter{Focus: &x.pathEd, Name: key.NameReturn},
+		key.Filter{Focus: &x.pathEd, Name: key.NameEnter})
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -530,20 +676,35 @@ func (s *state) layoutTools(gtx layout.Context) {
 		if !ok || ke.State != key.Press {
 			continue
 		}
+		inPath := gtx.Focused(&x.pathEd)
 		switch ke.Name {
 		case key.NameEscape:
+			if inPath {
+				x.focusFilter = true // Escape in the path box goes back to the list
+				continue
+			}
 			s.closeTools()
 			return
+		case key.NameReturn, key.NameEnter:
+			if inPath {
+				if tl, ok := x.selected(); ok {
+					s.xtUsePath(tl, x.pathEd.Text())
+				}
+			}
 		case key.NameUpArrow:
-			x.sel--
+			x.move(-1)
 		case key.NameDownArrow:
-			x.sel++
+			x.move(1)
 		case key.NamePageUp:
-			x.sel -= xtVisible
+			x.move(-x.visible())
 		case key.NamePageDown:
-			x.sel += xtVisible
+			x.move(x.visible())
 		}
-		x.scrollToSel()
+	}
+	// The filter box: a changed text rebuilds the list.
+	if txt := x.filter.Text(); txt != x.filterSeen {
+		x.filterSeen = txt
+		x.rebuildRows(requiredTools(s.ws.Project))
 	}
 
 	titleSp, bodySp := unit.Sp(14), unit.Sp(13)
@@ -576,8 +737,16 @@ func (s *state) layoutTools(gtx layout.Context) {
 	if len(logLines) > 0 {
 		logH = logShown*lineH + gap
 	}
-	rows := min(len(x.tools), xtVisible)
-	boxH := pad + s.textH(gtx, titleSp) + gap + rows*rowH + gap + len(details)*lineH + gap + (brow+1)*(btnH+gap) + lineH + gap + logH + pad
+	// The path box shows for a tool that can be located.
+	pathRow := 0
+	if t.Probe.Kind != extools.ProbeROM {
+		pathRow = btnH + gap
+	}
+	chrome := pad + s.textH(gtx, titleSp) + gap + btnH + gap + gap + len(details)*lineH + gap + pathRow + (brow+1)*(btnH+gap) + lineH + gap + logH + pad
+	x.room = min(max((win.Y-chrome-gtx.Dp(24))/max(rowH, 1), 3), xtVisible)
+	rows := min(max(len(x.rows), 1), x.room)
+	x.scrollToSel()
+	boxH := chrome + rows*rowH
 	top := max((win.Y-boxH)/6, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &x.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("xt_title")))
@@ -590,6 +759,10 @@ func (s *state) layoutTools(gtx layout.Context) {
 	s.drawText(gtx, image.Pt(x0, y), title, titleSp, tok().Text, innerW)
 	y += s.textH(gtx, titleSp) + gap
 
+	// The filter box.
+	s.barInput(gtx, &x.filter, image.Rect(x0, y, x0+innerW, y+btnH), s.tr.T("xt_filter_hint"), false)
+	y += btnH + gap
+
 	// The list.
 	listR := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rows*rowH)
 	for _, pe := range areaS(gtx, &x.list, listR, pointer.Press|pointer.Scroll, pointer.CursorPointer, sem{label: s.tr.T("xt_title")}) {
@@ -599,27 +772,38 @@ func (s *state) layoutTools(gtx layout.Context) {
 			if step == 0 && pe.Scroll.Y != 0 {
 				step = int(sign(pe.Scroll.Y))
 			}
-			x.top = min(max(x.top+step, 0), max(len(x.tools)-xtVisible, 0))
+			x.top = min(max(x.top+step, 0), max(len(x.rows)-x.visible(), 0))
 		case pointer.Press:
-			if i := x.top + int(pe.Position.Y)/rowH; i >= 0 && i < len(x.tools) {
-				x.sel = i
+			if n := x.top + int(pe.Position.Y)/rowH; n >= 0 && n < len(x.rows) && x.rows[n].tool >= 0 {
+				x.sel = x.rows[n].tool
 				x.note = ""
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		}
 	}
+	if len(x.rows) == 0 {
+		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rowH)), s.tr.T("xt_no_match"), bodySp, tok().TextSecondary, innerW)
+	}
 	nameW := innerW * 45 / 100
 	for n := 0; n < rows; n++ {
-		i := x.top + n
-		if i >= len(x.tools) {
+		ri := x.top + n
+		if ri >= len(x.rows) {
 			break
 		}
+		row := x.rows[ri]
+		ty := y + s.vcenter(gtx, bodySp, rowH)
+		if row.tool < 0 {
+			s.drawText(gtx, image.Pt(x0, ty), s.tr.T(row.head), bodySp, tok().Accent, innerW)
+			fill(gtx, image.Rect(x0, y+rowH-1, x0+innerW, y+rowH), tok().Border)
+			y += rowH
+			continue
+		}
+		i := row.tool
 		tl := x.tools[i]
 		rr := image.Rect(listR.Min.X, y, listR.Max.X, y+rowH)
 		if i == x.sel {
 			fill(gtx, rr, tok().Selection)
 		}
-		ty := y + s.vcenter(gtx, bodySp, rowH)
 		s.drawText(gtx, image.Pt(x0, ty), tl.Name, bodySp, tok().Text, nameW)
 		txt, good := s.xtStateText(tl)
 		col := tok().TextSecondary
@@ -637,6 +821,10 @@ func (s *state) layoutTools(gtx layout.Context) {
 		y += lineH
 	}
 	y += gap
+	if pathRow > 0 {
+		s.layoutToolPath(gtx, t, image.Rect(x0, y, x0+innerW, y+btnH), bodySp)
+		y += pathRow
+	}
 	for i, p := range bp {
 		if i >= len(x.btnHits) {
 			x.btnHits = append(x.btnHits, new(hit))
@@ -677,4 +865,69 @@ func (s *state) xtMissingLink(gtx layout.Context, size image.Point) int {
 	id := x.missing
 	s.dialogBtn(gtx, &x.missHit, r, label, shellTextSp, true, func() { s.openTools(id) })
 	return w
+}
+
+// layoutToolPath draws the path box of the selected tool: a typed path is
+// checked and saved with Enter or the Use button, besides Locate.
+func (s *state) layoutToolPath(gtx layout.Context, t extools.Tool, r image.Rectangle, bodySp unit.Sp) {
+	x := &s.xt
+	if x.pathFor != t.ID {
+		x.pathFor = t.ID
+		x.pathEd.SetText(x.statePath(t))
+	}
+	label := s.tr.T("xt_btn_use_path")
+	bw := s.textW(gtx, label, bodySp) + 2*gtx.Dp(12)
+	in := image.Rect(r.Min.X, r.Min.Y, r.Max.X-bw-gtx.Dp(8), r.Max.Y)
+	s.barInput(gtx, &x.pathEd, in, s.tr.T("xt_path_hint"), false)
+	s.dialogBtn(gtx, &x.pathUse, image.Rect(r.Max.X-bw, r.Min.Y, r.Max.X, r.Max.Y), label, bodySp, false, func() { s.xtUsePath(t, x.pathEd.Text()) })
+}
+
+// statePath is the path last found or saved for t, "" when none.
+func (x *xtUI) statePath(t extools.Tool) string {
+	if st, ok := x.states[t.ID]; ok {
+		return st.Path
+	}
+	return ""
+}
+
+// xtUsePath checks a typed path and saves it as the tool's setting.
+func (s *state) xtUsePath(t extools.Tool, raw string) {
+	p, key, data := xtCheckPath(t, raw)
+	if key != "" {
+		s.xt.note = s.tr.TF(key, data)
+		return
+	}
+	s.xtSetPath(t, p)
+	s.xt.pathFor = "" // shows what the check finds
+}
+
+// xtUsable says a check found the tool and it can be used as it is.
+func xtUsable(st extools.State) bool {
+	return (st.Status == extools.Found || st.Status == extools.Old) && !st.Unsaved
+}
+
+// xtRunFailed notes that the last build or run failed for want of the tool
+// the status names: it starts again when a check finds that tool.
+func (s *state) xtRunFailed() {
+	x := &s.xt
+	if x.missing == "" {
+		return
+	}
+	x.retry = xtRetry{on: true, tool: x.missing, kind: s.lastJob}
+}
+
+// xtResume starts the waiting job again when the check of its tool found it.
+// The Tools window closes so the job's output shows.
+func (s *state) xtResume(id string, st extools.State) {
+	x := &s.xt
+	if !x.retry.on || x.retry.tool != id || !xtUsable(st) {
+		return
+	}
+	kind := x.retry.kind
+	x.retry.on = false
+	if x.open {
+		x.open = false
+		s.refocus()
+	}
+	s.startJob(kind)
 }

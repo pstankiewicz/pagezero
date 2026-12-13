@@ -269,7 +269,7 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 		}
 		return
 	}
-	s.vb.retry = false // a new start replaces a Run that waited for VICE
+	s.xt.retry.on = false // a new start replaces a job that waited for a tool
 	if !s.saveAll() {
 		return
 	}

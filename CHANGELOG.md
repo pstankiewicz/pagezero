@@ -12,6 +12,21 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The Settings dialog groups its rows into Appearance, Editor, Emulator,
+  Debugger and More, with titles the selection skips. New rows: Vim mode,
+  inlay hints, minimap, address and cycles in the gutter, Git markers, pixel
+  font, PETSCII glyphs, automatic BASIC line numbers, VICE sound, reuse of the
+  running VICE, remember the VICE window and VICE asks before it quits, and
+  Settings file, which opens `settings.toml` in the editor. The dialog fits a
+  640 px window and scrolls with the wheel and the keys.
+- The Tools window has a filter box, a "Required by this project" group at the
+  top (what the targets of the open project need), and a path box next to
+  Locate: a typed path is checked (it must exist and be an executable, jar,
+  file or folder as the tool needs) before it is saved.
+- A build or run that failed for want of any tool (assembler, compiler, Java,
+  exomizer, an image, not only VICE) starts again once the tool is installed or
+  located. The VICE bar's button reads `Install VICE` and starts the Homebrew
+  or winget install (after the confirmation) when the package manager is there.
 - Open .prg as Project asks for the assembler, the machine and the VICE trace
   in one dialog (it remembers the last choices) instead of three questions.
 - File > Import groups the project package, C64 Studio / CBM prg Studio and
