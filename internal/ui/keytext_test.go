@@ -18,6 +18,7 @@ func TestMessagesShowTheKeyOfTheCommand(t *testing.T) {
 		{"status_profile_no_session", ide.CmdDebug},
 		{"status_vic_no_session", ide.CmdDebug},
 		{"status_ultimate_sent", ide.CmdStop},
+		{"status_already_running", ide.CmdPause},
 		{"assist_help_fixes", ide.CmdQuickFix},
 		{"help_panel_intro", ide.CmdHelpSymbol},
 	}

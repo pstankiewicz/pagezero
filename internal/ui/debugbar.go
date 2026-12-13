@@ -93,8 +93,9 @@ func (s *state) debugBarItems() []dbgItem {
 	}
 	out = append(out,
 		dbgItem{id: "stop", icon: iconStop, cmd: ide.CmdStop, label: s.tr.T("dbgbar_stop"), enabled: true, act: do(ide.CmdStop)},
-		dbgItem{id: "stepInto", icon: iconStepInto, cmd: ide.CmdStepInto, label: s.tr.T("dbgbar_step_into"), enabled: stopped, sep: true, act: do(ide.CmdStepInto)},
-		dbgItem{id: "stepOver", icon: iconStepOver, cmd: ide.CmdStepOver, label: s.tr.T("dbgbar_step_over"), enabled: stopped, act: do(ide.CmdStepOver)},
+		dbgItem{id: "restart", icon: icons.RotateCcw, cmd: ide.CmdRestartProgram, label: s.tr.T("dbgbar_restart"), enabled: s.cmdEnabled(ide.CmdRestartProgram), act: do(ide.CmdRestartProgram)},
+		dbgItem{id: "stepOver", icon: iconStepOver, cmd: ide.CmdStepOver, label: s.tr.T("dbgbar_step_over"), enabled: stopped, sep: true, act: do(ide.CmdStepOver)},
+		dbgItem{id: "stepInto", icon: iconStepInto, cmd: ide.CmdStepInto, label: s.tr.T("dbgbar_step_into"), enabled: stopped, act: do(ide.CmdStepInto)},
 		dbgItem{id: "stepOut", icon: iconStepOut, cmd: ide.CmdStepOut, label: s.tr.T("dbgbar_step_out"), enabled: stopped, act: do(ide.CmdStepOut)},
 		dbgItem{id: "runToCursor", icon: iconRunToCursor, cmd: ide.CmdRunToCursor, label: s.tr.T("dbgbar_run_to_cursor"), enabled: stopped && s.relPath(s.cur) != "", act: do(ide.CmdRunToCursor)},
 		dbgItem{id: "applyChanges", icon: icons.RefreshCw, cmd: ide.CmdApplyChanges, label: s.tr.T("dbgbar_apply_changes"), enabled: s.cmdEnabled(ide.CmdApplyChanges), sep: true, act: do(ide.CmdApplyChanges)},

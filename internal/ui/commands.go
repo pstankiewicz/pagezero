@@ -228,20 +228,21 @@ func (s *state) startJob(kind jobKind) { s.startJobNet(kind, false) }
 // tests force another.
 var mega65GOOS = runtime.GOOS
 
-// mega65NetWarning shows, before every MEGA65 debug start on Windows, that
+// mega65NetWarning shows, before a MEGA65 debug start on Windows (once per
+// run of the IDE: Continue is remembered until the IDE ends), that
 // Xemu's monitor port is reachable from the local network while debugging
 // (Xemu binds it on all interfaces; the owner approved this exception to
 // the 127.0.0.1 rule with this warning). Continue runs then. It reports
 // whether the warning is shown.
 func (s *state) mega65NetWarning(kind jobKind, then func()) bool {
-	if kind != jobDebug || s.ws.Project == nil || !xmega65.NetworkExposed(mega65GOOS) {
+	if kind != jobDebug || s.mega65Warned || s.ws.Project == nil || !xmega65.NetworkExposed(mega65GOOS) {
 		return false
 	}
 	if m, ok := s.ws.Project.MachineProfile(); !ok || m.Emulator != machine.EmulatorMEGA65 {
 		return false
 	}
 	s.showModal(s.tr.T("mega65_net_title"), s.tr.T("mega65_net_message"),
-		modalBtn{label: s.tr.T("mega65_net_continue"), act: then},
+		modalBtn{label: s.tr.T("mega65_net_continue"), act: func() { s.mega65Warned = true; then() }},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true, def: true})
 	return true
 }

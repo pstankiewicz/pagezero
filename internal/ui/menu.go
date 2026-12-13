@@ -393,7 +393,10 @@ func (s *state) initMenu() {
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
-			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate), sepItem,
+			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound),
+				[]menuItem{{label: s.tr.T("menu_build_ultimate"), sub: func() []menuItem {
+					return cmds(ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate)
+				}}}, sepItem,
 				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear, ide.CmdGameTestRecord, ide.CmdGameTestStop, ide.CmdGameTestAddAssert), sepItem,
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
@@ -401,7 +404,7 @@ func (s *state) initMenu() {
 			sub := func(label string, cs ...ide.Command) []menuItem {
 				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
 			}
-			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause), sepItem,
+			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges), sepItem,
 				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdToggleBreakpoint), sepItem,
 				sub(s.tr.T("menu_debug_more_step"), ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget),
 				sub(s.tr.T("menu_debug_reverse"), ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList),
@@ -543,6 +546,14 @@ func (s *state) enabledItem(it menuItem) bool {
 		return false
 	case it.cmd != "":
 		return s.cmdEnabled(it.cmd)
+	case it.sub != nil && !it.disabled:
+		// A submenu with nothing to pick is greyed.
+		for _, c := range it.sub() {
+			if s.enabledItem(c) {
+				return true
+			}
+		}
+		return false
 	}
 	return !it.disabled
 }

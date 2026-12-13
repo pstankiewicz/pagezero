@@ -64,7 +64,7 @@ func (s *state) toolbarItems() []dbgItem {
 	do := func(c ide.Command) func() { return func() { s.disp.Do(c) } }
 	run := dbgItem{id: "run", icon: iconContinue, cmd: ide.CmdRun, label: s.tr.T("tb_run"), enabled: idle, act: do(ide.CmdRun)}
 	if s.runsOnUltimate() {
-		run.cmd, run.act = ide.CmdRunUltimate, do(ide.CmdRunUltimate)
+		run.cmd, run.act, run.label = ide.CmdRunUltimate, do(ide.CmdRunUltimate), s.tr.T("tb_run_ultimate")
 	}
 	out := []dbgItem{
 		run,
@@ -72,7 +72,11 @@ func (s *state) toolbarItems() []dbgItem {
 		{id: "build", icon: icons.Hammer, cmd: ide.CmdBuild, label: s.tr.T("tb_build"), enabled: idle, act: do(ide.CmdBuild)},
 	}
 	if st.Busy || s.ctl.SessionRunning() {
-		out = append(out, dbgItem{id: "stop", icon: iconStop, cmd: ide.CmdStop, label: s.tr.T("dbgbar_stop"), enabled: true, sep: true, act: do(ide.CmdStop)})
+		out = append(out, dbgItem{id: "stop", icon: iconStop, cmd: ide.CmdStop, label: s.tr.T("dbgbar_stop"), enabled: true, sep: true, act: do(ide.CmdStop)},
+			dbgItem{id: "restart", icon: icons.RotateCcw, cmd: ide.CmdRestartProgram, label: s.tr.T("dbgbar_restart"), enabled: s.cmdEnabled(ide.CmdRestartProgram), act: do(ide.CmdRestartProgram)})
+		if s.ctl.SessionRunning() {
+			out = append(out, dbgItem{id: "applyChanges", icon: icons.RefreshCw, cmd: ide.CmdApplyChanges, label: s.tr.T("dbgbar_apply_changes"), enabled: s.cmdEnabled(ide.CmdApplyChanges), act: do(ide.CmdApplyChanges)})
+		}
 	}
 	return out
 }

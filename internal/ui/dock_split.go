@@ -49,9 +49,17 @@ func (s *state) layoutDockBar(gtx layout.Context) layout.Dimensions {
 		}
 		return px
 	}
-	evs := areaS(gtx, &d.bar.tag, bar, pointer.Press|pointer.Drag|pointer.Release|pointer.Cancel, pointer.CursorRowResize, btnSem(s.tr.T("a11y_dock_splitter")))
+	// Every drag position of one frame is relative to the bar as it was drawn
+	// then, so each gives the height from this frame's own start, not from
+	// the height an earlier event of the frame already set.
+	start := cur
+	evs := areaS(gtx, &d.bar.tag, bar, pointer.Press|pointer.Drag|pointer.Release|pointer.Cancel|pointer.Enter|pointer.Leave, pointer.CursorRowResize, btnSem(s.tr.T("a11y_dock_splitter")))
 	for _, pe := range evs {
 		switch pe.Kind {
+		case pointer.Enter:
+			d.barHover = true
+		case pointer.Leave:
+			d.barHover = false
 		case pointer.Press:
 			d.bar.active, d.bar.press = true, pe.Position.Y
 			if !d.barPress.IsZero() && gtx.Now.Sub(d.barPress) < dockDoubleClick {
@@ -67,7 +75,7 @@ func (s *state) layoutDockBar(gtx layout.Context) layout.Dimensions {
 		case pointer.Drag:
 			if d.bar.active {
 				if dy := int(pe.Position.Y - d.bar.press); dy != 0 {
-					cur = set(cur - dy)
+					cur = set(start - dy)
 				}
 			}
 		case pointer.Release, pointer.Cancel:
@@ -105,6 +113,16 @@ func (s *state) layoutDockBar(gtx layout.Context) layout.Dimensions {
 				step = -step
 			}
 			cur = set(cur + step)
+		}
+	}
+	if (d.barHover || d.bar.active) && !d.barFocus {
+		// The grip: three dots say that the bar can be dragged.
+		dot, gap := max(gtx.Dp(2), 1), gtx.Dp(5)
+		x0, y0 := size.X/2-dot/2-gap-dot, (h-dot)/2
+		c := tok().TextSecondary
+		for i := 0; i < 3; i++ {
+			x := x0 + i*(dot+gap)
+			fill(gtx, image.Rect(x, y0, x+dot, y0+dot), c)
 		}
 	}
 	if d.barFocus {

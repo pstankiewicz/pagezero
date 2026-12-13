@@ -85,6 +85,8 @@ func (s *state) debugOrContinue() {
 	if d := s.ctl.Debug(); d != nil {
 		if d.Status().Stopped() {
 			d.Continue()
+		} else if d.Status().State == debugger.Running {
+			s.status = s.tutKeys(s.tr.T("status_already_running"))
 		}
 		return
 	}
