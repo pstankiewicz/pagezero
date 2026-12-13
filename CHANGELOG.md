@@ -12,6 +12,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Restart and Apply Changes buttons next to Stop in the toolbar while a program
+  runs (Restart is also in the debug toolbar). The Debug menu starts with
+  Stop, Restart Program and Apply Changes; submenus with nothing to pick are
+  greyed. A failed Ultimate send shows a toast with "Test connection"; the
+  Ultimate commands are in a Build submenu and the Run button names the
+  Ultimate when it is the target. Add to Watch and Break When Changed say what
+  they did in the status line and show their panel. The dock splitter shows a
+  grip on hover.
 - The Memory panel edits bytes in place: click a byte or a PETSCII character
   while the program is stopped, type hex digits (two per byte, the cursor
   moves on), use the arrows and Tab, Escape drops a half typed byte. While the
@@ -94,6 +102,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- The debug step buttons are in the order Step Over, Step Into, Step Out. F5
+  while a program runs says "Already running" with the Pause key. "Debug:
+  Switch Target (Computer / Drive)" is "Switch Debug Target". The MEGA65
+  network warning on Windows is shown once per run of the IDE. The stopwatch
+  line "no count at this stop" and the "Stopped" next to "Ready" in the status
+  bar are gone.
 - Tutorials show a `Choose folder...` link next to each title; it picks the
   project folder with the folder window. Starting by a click on the row still
   goes to `PageZero Projects` with no question.
@@ -141,6 +155,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Dragging the dock splitter no longer runs ahead of the pointer when several
+  drag events arrive in one frame.
 - Restart Program builds the sources first (nothing is rebuilt when none changed),
   also under the debugger. Before, it started the previous build, so the "Restart
   Program" button of a refused Apply Changes ran the program without your edit.

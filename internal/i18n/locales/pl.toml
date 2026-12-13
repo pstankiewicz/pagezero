@@ -3887,9 +3887,9 @@ rename_err_qualified = "{{.Name}} występuje też w nazwie z kropką ({{.Name}}.
 rename_err_failed = "Zmiana nazwy symbolu nie powiodła się."
 
 # Wave 4 track B: restart, toolbar, menus, feedback
-dbgbar_restart = "Restart"
+dbgbar_restart = "Uruchom ponownie"
 status_already_running = "Program już działa. Pauza: {key:pause}."
-menu_build_ultimate = "Ultimate"
+menu_build_ultimate = "Ultimate (sieć)"
 tb_run_ultimate = "Uruchom na Ultimate"
 toast_test_ultimate = "Testuj połączenie"
 status_watch_added = "Dodano do podglądu: {{.Expr}}"
