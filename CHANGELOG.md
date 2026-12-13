@@ -91,6 +91,29 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   its byte and word value, read once per stop and address; the registers of the
   stop are shown dimmed at the end of the stopped line.
 - Apply Changes is a button of the debug toolbar.
+- Build > Machine and the command palette have commands for the machine, a
+  VIC-20's RAM expansion and the video standard, decided by the same code as
+  the toolbar selector (the same rows are greyed, with the same reason: no
+  project, a build or debug session at work, not a VIC-20, not a VICE machine).
+  The selector's `none` and `+8k` labels are translated, a busy project says
+  so at the top of the submenu, and the video standard message says it applies
+  at the next start of the emulator.
+- Every graphics export and Save (program, sprite pointers, C source, tiles
+  with the `.ctm` dialog, `.spd` and `.koa` Save and Save As) remembers the
+  file for `Insert !binary at caret` and offers it in the toast (Save As; a
+  plain Save only remembers it). The export and Save strips start with
+  `assets/` or `build/` and the name of the asset, and the folder is made when
+  missing. After Insert !binary and after SID Add to Project the source that
+  got the text is shown.
+- The Disk toolbar is in groups (the selected entry, files, order, disk, Run)
+  with a line between them. A tape image does not show the buttons that only a
+  disk image can use (New, Separator, Type, Lock, ID).
+- SID play or pause and stop have keys: Alt+Shift+M and Alt+Shift+S
+  (Cmd+Alt+M and Cmd+Alt+S on a Mac), in both presets. `A` in the HVSC list
+  adds the selected tune to the project. The command palette groups the
+  Settings command under "Settings" and the machine commands under "Machine".
+- After a commit that leaves the branch ahead of its upstream a toast offers
+  `Push`; the header's ahead and behind follow the commit and the push.
 
 ### Changed
 
@@ -141,6 +164,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- `Tools > New Graphics...`, `Insert !binary` and `SID > Add to Project` are
+  greyed out (with the reason in the palette) when no project is open. New
+  Graphics used to write `assets/new.spd` into the folder PageZero was started
+  from.
+- Git Commit with only unsaved editor changes no longer stops at "Nothing is
+  staged": the Save and Commit question comes first, and the commit then
+  stages the saved tracked files. `Delete...` on the Branches tab is greyed
+  out for the current branch and for remote branches.
 - On macOS and the BSDs a VICE started by PageZero no longer stays running
   for hours after the IDE or a test run was killed hard. The next start of
   PageZero (and of a test run that starts VICE) ends such leftovers: only
