@@ -539,12 +539,18 @@ func (e *Editor) fliCtls(cs []ctl) []ctl {
 			c.on, c.seg = e.fli.view == v, 2
 			return c
 		}
-		cs = append(cs, seg("fva", tr.T("gfx_fli_frame_a"), FLIFrameA), seg("fvb", tr.T("gfx_fli_frame_b"), FLIFrameB),
+		cs = append(cs, label(tr.T("gfx_fli_grp_preview")), seg("fva", tr.T("gfx_fli_frame_a"), FLIFrameA), seg("fvb", tr.T("gfx_fli_frame_b"), FLIFrameB),
 			seg("fvm", tr.T("gfx_fli_blend"), FLIBlend), seg("fvf", tr.T("gfx_fli_flicker"), FLIFlicker), ctl{kind: cBreak})
 	}
-	return e.markCtls(append(cs,
-		tog(b("fedv", cButton, icons.None, tr.T("gfx_fli_editor_view"), actFLIOpt, 0), e.fli.editorView),
-		tog(b("fbug", cButton, icons.None, tr.T("gfx_fli_bug"), actFLIOpt, 1), !e.fli.hideBug)))
+	// The two switches are one framed group; a part that is on is filled.
+	opt := func(id, l string, a int, on bool) ctl {
+		c := b(id, cSeg, icons.None, l, actFLIOpt, a)
+		c.on, c.seg = on, 4
+		return c
+	}
+	return e.markCtls(append(cs, label(tr.T("gfx_fli_grp_show")),
+		opt("fedv", tr.T("gfx_fli_editor_view"), 0, e.fli.editorView),
+		opt("fbug", tr.T("gfx_fli_bug"), 1, !e.fli.hideBug)))
 }
 
 // markCtls appends the buttons that step through the cells a conversion
