@@ -683,3 +683,49 @@ func TestHVSCCopyPathKeyAndHint(t *testing.T) {
 		t.Fatalf("hint %q", hint)
 	}
 }
+
+func TestSIDMiniPlayerOnEveryTab(t *testing.T) {
+	r := newSIDRig(t)
+	dir := t.TempDir()
+	p := writeTune(t, dir, "Tune.sid", uiSID("Synthetic Tune", "Test Author", 3))
+	if !r.s.openPath(p) {
+		t.Fatalf("openPath failed: %q", r.s.status)
+	}
+	u := &r.s.sid
+	r.waitSID("playing", func() bool { return u.sess.State() == sid.Playing && u.sess.Snapshot().Frame > 3 })
+	for _, tab := range []sidTab{sidTabPlayer, sidTabHVSC, sidTabKeys} {
+		r.s.sidSetTab(tab)
+		r.frame()
+		for _, id := range []string{"mini_play", "mini_stop", "mini_prev", "mini_next"} {
+			if u.ctlByID(id) == nil {
+				t.Fatalf("tab %d: no control %q", tab, id)
+			}
+		}
+	}
+	// Pause, play, the next song and stop work from the HVSC tab.
+	r.s.sidSetTab(sidTabHVSC)
+	r.clickCtl("mini_play")
+	r.waitSID("paused", func() bool { return u.sess.State() == sid.Paused })
+	r.clickCtl("mini_play")
+	r.waitSID("playing again", func() bool { return u.sess.State() == sid.Playing })
+	before := u.sess.Song()
+	r.clickCtl("mini_next")
+	if u.sess.Song() != before+1 {
+		t.Errorf("song %d after next, was %d", u.sess.Song(), before)
+	}
+	r.clickCtl("mini_prev")
+	if u.sess.Song() != before {
+		t.Errorf("song %d after prev, want %d", u.sess.Song(), before)
+	}
+	r.clickCtl("mini_stop")
+	r.waitSID("stopped", func() bool { return u.sess.State() == sid.Stopped })
+}
+
+func TestSIDMiniPlayerHiddenWithoutATune(t *testing.T) {
+	r := newSIDRig(t)
+	r.s.toggleSID()
+	r.frame()
+	if r.s.sid.ctlByID("mini_play") != nil {
+		t.Error("mini player shown with no tune")
+	}
+}
