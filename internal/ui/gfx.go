@@ -379,6 +379,22 @@ func (s *state) saveGfx(t *gfxTab) {
 	case t.bin != nil:
 		s.status = s.tr.T("gfx_saved_binary")
 	case t.ed.File.Path == "":
+		s.askSaveGfxAs(t, nil)
+	default:
+		if err := t.ed.SavePath(""); err != nil {
+			s.status = s.tr.TF("error_save", map[string]any{"Name": t.ed.Name, "Err": err})
+			return
+		}
+		s.status = s.tr.T("status_saved")
+		// A later Insert !binary finds this file; no toast on every Ctrl+S.
+		s.gfxExported(t.ed.File.Path)
+	}
+}
+
+// askSaveGfxAs asks where to save an asset that has no file yet; then, when
+// not nil, runs once it is saved.
+func (s *state) askSaveGfxAs(t *gfxTab, then func()) {
+	{
 		s.ask(s.tr.T("gfx_save_as_prompt"), s.gfxStrip(t, "assets", gfxSaveExt(t.ed.Kind)), nil, func(text string) {
 			abs, err := s.resolveOutPath(text)
 			if err == nil && !gfxed.IsGraphicsFile(abs) {
@@ -393,15 +409,10 @@ func (s *state) saveGfx(t *gfxTab) {
 			}
 			s.status = s.tr.T("status_saved")
 			s.gfxWritten(abs, false)
+			if then != nil {
+				then()
+			}
 		})
-	default:
-		if err := t.ed.SavePath(""); err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": t.ed.Name, "Err": err})
-			return
-		}
-		s.status = s.tr.T("status_saved")
-		// A later Insert !binary finds this file; no toast on every Ctrl+S.
-		s.gfxExported(t.ed.File.Path)
 	}
 }
 

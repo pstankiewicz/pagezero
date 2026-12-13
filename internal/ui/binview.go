@@ -22,8 +22,8 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/m6502"
 	"pagezero/internal/tools"
-	"pagezero/internal/ui/kit"
 	"pagezero/internal/ui/gfxed"
+	"pagezero/internal/ui/kit"
 )
 
 // The hex editor and the disassembly view of a binary file are one tab: the

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"pagezero/internal/ide"
+	"pagezero/internal/project"
 )
 
 func TestD018HelperOfACharsetEditor(t *testing.T) {
@@ -70,4 +71,50 @@ func TestOpenGraphicsFileHasABrowseButton(t *testing.T) {
 	}
 	answer(t, h, "browse")
 	h.waitFor("the chosen file is tried", func() bool { return strings.Contains(h.s.status, "x.spd") })
+}
+
+func TestTileExportOfAnUnsavedProjectSavesFirst(t *testing.T) {
+	h := musicRig(t, nil)
+	h.s.disp.Do(ide.CmdGfxNewTiles)
+	answer(t, h, "2x2")
+	if h.s.curGfx().ed.File.Path != "" {
+		t.Fatal("a new project has a file")
+	}
+	h.s.disp.Do(ide.CmdGfxExportBins)
+	a := h.s.gfx.ask
+	if a == nil || !a.hasText || !strings.Contains(a.label, s0(h, "gfx_save_as_prompt")) {
+		t.Fatalf("no Save As question: %+v", a)
+	}
+	a.submit("gfx/level.ctm")
+	if h.s.curGfx().ed.File.Path == "" {
+		t.Fatalf("not saved; status %q", h.s.status)
+	}
+	// The export dialog follows, with the include of the project's assembler.
+	a = h.s.gfx.ask
+	if a == nil {
+		t.Fatal("no export dialog after saving")
+	}
+	found := false
+	for _, b := range a.buttons {
+		if strings.Contains(b.label, "64tass") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("Include does not default to 64tass: %v", a.buttons)
+	}
+}
+
+func s0(h *harness, key string) string { return h.s.tr.T(key) }
+
+func TestTileIncludeFollowsTheTargets(t *testing.T) {
+	for asm, want := range map[string]string{"": "acme", "auto": "acme", "kickass": "kickass", "zpasm-64tass": "64tass", "ca65": "ca65", "dasm": "dasm"} {
+		p := &project.Project{Targets: []project.Target{{Assembler: asm}}}
+		if got := tileInclude(p); got != want {
+			t.Errorf("%q: %q, want %q", asm, got, want)
+		}
+	}
+	if got := tileInclude(&project.Project{Targets: []project.Target{{Language: project.LangC}}}); got != "c" {
+		t.Errorf("C target: %q", got)
+	}
 }
