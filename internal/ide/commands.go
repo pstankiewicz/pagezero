@@ -107,9 +107,10 @@ const (
 	CmdSnapshotRestore Command = "snapshot.restore"
 	CmdSnapshotList    Command = "snapshot.list"
 
-	// CmdRestartProgram resets the emulator and runs the last built program
-	// again without a build; CmdToggleViceSound mutes or unmutes VICE. Neither
-	// has a default key.
+	// CmdRestartProgram builds the current sources, resets the emulator and
+	// runs the new build (under the debugger too); CmdToggleViceSound mutes
+	// or unmutes VICE. Restart has keys (Ctrl+Shift+F5 or Ctrl+F5, and
+	// Cmd+Alt+Shift+. on a Mac), the sound toggle none.
 	CmdRestartProgram  Command = "run.restart"
 	CmdToggleViceSound Command = "vice.toggleSound"
 	// CmdApplyChanges rebuilds and writes only the changed bytes into the
