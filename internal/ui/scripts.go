@@ -495,10 +495,67 @@ func (s *state) scriptsShow() {
 func (s *state) registerScriptCommands() {
 	s.disp.On(ide.CmdScriptsReload, func() { s.scriptsReload(true) })
 	s.disp.On(ide.CmdScriptsShow, s.scriptsShow)
+	s.disp.On(ide.CmdScriptsNew, s.scriptsNew)
+}
+
+// scriptTemplate is the example of the manual (section "Scripts"): a command
+// that upper-cases the selection.
+const scriptTemplate = `-- A PageZero script: it adds the command "Upper Case Selection" to the
+-- command palette and to Tools > Scripts. Save the file to load it.
+pz.command("upper", "Upper Case Selection", function()
+  local text = pz.selection()
+  if text == "" then
+    pz.status("Select some text first")
+    return
+  end
+  pz.replace_selection(text:upper())
+end)
+`
+
+// scriptsNew writes the template to a free name in the user's scripts folder
+// and opens it; saving it loads the script.
+func (s *state) scriptsNew() {
+	dir := s.userScriptDir()
+	if dir == "" {
+		s.status = s.tr.T("scripts_new_nodir")
+		return
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		s.status = s.tr.TF("error_save", map[string]any{"Name": dir, "Err": err})
+		return
+	}
+	path, err := freeScriptName(dir)
+	if err == nil {
+		err = writeExcl(path, []byte(scriptTemplate))
+	}
+	if err != nil {
+		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(dir), "Err": err})
+		return
+	}
+	s.scriptsReload(false)
+	s.openPath(path)
+	s.status = s.tr.TF("scripts_new_made", map[string]any{"Name": filepath.Base(path)})
+}
+
+// freeScriptName returns a path in dir for a new script that does not exist.
+func freeScriptName(dir string) (string, error) {
+	for n := 1; n < 1000; n++ {
+		name := "new-script.lua"
+		if n > 1 {
+			name = "new-script-" + itoa(n) + ".lua"
+		}
+		p := filepath.Join(dir, name)
+		if _, err := os.Lstat(p); os.IsNotExist(err) {
+			return p, nil
+		}
+	}
+	return "", os.ErrExist
 }
 
 func (s *state) scriptCmdTitleFixed(c ide.Command) (string, bool) {
 	switch c {
+	case ide.CmdScriptsNew:
+		return s.tr.T("cmd_scripts_new"), true
 	case ide.CmdScriptsReload:
 		return s.tr.T("cmd_scripts_reload"), true
 	case ide.CmdScriptsShow:
@@ -510,7 +567,7 @@ func (s *state) scriptCmdTitleFixed(c ide.Command) (string, bool) {
 // scriptMenu is the Scripts submenu of Tools: the two commands and the
 // commands of the scripts.
 func (s *state) scriptMenu() []menuItem {
-	items := cmds(ide.CmdScriptsReload, ide.CmdScriptsShow)
+	items := cmds(ide.CmdScriptsNew, ide.CmdScriptsReload, ide.CmdScriptsShow)
 	if len(s.scr.order) > 0 {
 		items = append(items, menuItem{sep: true})
 		for _, c := range s.scr.order {
