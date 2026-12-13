@@ -1125,9 +1125,12 @@ technique. `Help > Examples...` (or `Help: Examples...` in the palette) opens
 the window.
 
 - The list shows the title in the language of the interface. The search box
-  looks in the title, the description and the id. Three buttons filter by
-  machine, language and topic; each click goes to the next value, and "all"
-  clears the filter. Up and Down move in the list.
+  looks in the title, the description and the id. Three drop-downs filter by
+  machine, language and topic (Alt+M, Alt+L and Alt+T open them from the
+  keyboard); "all" clears a filter. The filters and the selected example are
+  remembered between sessions. Up and Down move in the list. A line at the
+  bottom says that Run works on a temporary copy: use Open as Project... to
+  keep your changes.
 - The right side starts with a screenshot of the example running (a small
   embedded picture of its own output, about 10 KB for all of them). An
   example without one (the X16 example, whose emulator has no screenshot
@@ -2171,12 +2174,16 @@ details and the protocol: [`docs/mega65-debug.md`](https://github.com/pstankiewi
 
 ### 8.12 Moving from C64 Studio or CBM prg Studio
 
-`File > Import from C64 Studio / CBM prg Studio...` (command
-`file.importProject`) turns a project of one of these IDEs into a PageZero
-project. Pick the project file, then a folder. An empty or new folder is used
-as it is; a folder with files gets a subfolder named after the project. The
-new project is opened, and `IMPORT.md` in it says what happened. The original
-files are not changed.
+`File > Import > C64 Studio / CBM prg Studio...` (command
+`file.importProject`; the submenu also holds the project package and Open .prg
+as Project) turns a project of one of these IDEs into a PageZero project.
+Pick the project file; a question then offers a new folder next to the
+original's folder, named `<project>-pagezero` (Import here is the default;
+Choose folder... opens the system dialog). An empty or new folder is used as
+it is; a folder with files gets a subfolder named after the project. The new
+project is opened, and a notice with the result has an Open report button
+that shows `IMPORT.md`, which says what happened. The original files are not
+changed.
 
 What is read:
 
@@ -2385,7 +2392,9 @@ The one exception is the menu bar on a Mac, which is the system's.
   with a prefix character but finds nothing in that mode is searched among the
   file names too, so `$boot.asm` still finds the file. At most 60 results are
   shown.
-- **Explorer** (left, Ctrl/Cmd+B toggles it): the project tree, folders first,
+- **Explorer** (left, Ctrl/Cmd+B toggles it; in a window narrower than 600
+  px it collapses by itself and returns when the window is wider, and the
+  toggle shows it for the moment): the project tree, folders first,
   loaded when a folder opens. Arrow keys, Enter, Left and Right. Right-click:
   new file, new folder, rename, delete (to the trash where possible, otherwise
   after a confirmation), reveal in Finder or Explorer, copy path, refresh. The
@@ -4922,18 +4931,20 @@ shorter than two bytes, is refused.
 
 ### 16.4 Open .prg as Project
 
-`File > Open .prg as Project…` turns an existing program file into an
-editable project that builds back to the same bytes. It asks for:
+`File > Import > Open .prg as Project…` turns an existing program file into
+an editable project that builds back to the same bytes. It asks for:
 
 1. the `.prg` file (system dialog);
 2. the folder for the project (system dialog). An empty or new folder is used
    as it is; a folder with files gets a new subfolder named after the
    program (`name`, `name-2`, ...). Nothing that exists is changed;
-3. the assembler: Built-in (zpasm, ACME syntax), ACME or 64tass (the two
-   must be installed). KickAssembler is not offered;
-4. the machine: Auto, C64, VIC-20, Plus/4, C128 or X16;
-5. when VICE is set up, whether to run the program in VICE first (No, 10 s
-   or 30 s).
+3. one dialog with the other choices, which start as you chose last time:
+   - the assembler: Built-in (zpasm, ACME syntax), ACME or 64tass (the two
+     must be installed). KickAssembler is not offered;
+   - the machine: Auto, C64, VIC-20, Plus/4, C128 or X16;
+   - when VICE is set up, whether to run the program in VICE first (No, 10 s
+     or 30 s; 10 s the first time). Up and Down move between the rows, Left
+     and Right change a choice, Enter imports.
 
 What is made:
 

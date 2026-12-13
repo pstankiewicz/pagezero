@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"gioui.org/gpu/headless"
 	"image"
 	"testing"
 )
@@ -57,5 +58,73 @@ func TestMenuBarOverflow(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Below 600 px the explorer collapses by itself and comes back when the
+// window is wider; View > Explorer still shows it for the moment, and the
+// saved setting is not touched.
+func TestExplorerCollapsesInNarrowWindow(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.bas": "10 print 1\n"}, "main.bas")
+	h.size = image.Pt(1000, 600)
+	h.frame()
+	h.frame()
+	wide := h.s.sidebarWidthPx(h.gtxNow())
+	if wide == 0 || !h.s.exp.visible {
+		t.Fatalf("explorer hidden in a wide window (%d)", wide)
+	}
+	h.size = image.Pt(500, 600)
+	h.frame()
+	h.frame()
+	if got := h.s.sidebarWidthPx(h.gtxNow()); got != 0 || !h.s.exp.visible {
+		t.Fatalf("narrow: width %d, visible setting %v", got, h.s.exp.visible)
+	}
+	h.s.toggleExplorer()
+	if h.s.sidebarWidthPx(h.gtxNow()) == 0 || !h.s.exp.visible {
+		t.Fatal("View > Explorer did not show it in a narrow window")
+	}
+	h.size = image.Pt(1000, 600)
+	h.frame()
+	h.frame()
+	if h.s.sidebarWidthPx(h.gtxNow()) == 0 || h.s.exp.forced {
+		t.Fatal("explorer did not come back in a wide window")
+	}
+}
+
+// The More button of the bar is painted (a filled chip with the dots), not
+// just laid out: the 420 px shot once looked as if it was missing.
+func TestMenuBarMoreButtonDraws(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.bas": "10 print 1\n"}, "main.bas")
+	h.size = image.Pt(420, 500)
+	h.frame()
+	h.frame()
+	m := h.s.menu.more
+	if m.Empty() {
+		t.Fatal("no more button at 420 px")
+	}
+	w, err := headless.NewWindow(h.size.X, h.size.Y)
+	if err != nil {
+		t.Skipf("no headless GPU context: %v", err)
+	}
+	defer w.Release()
+	h.frame()
+	if err := w.Frame(&h.ops); err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rectangle{Max: w.Size()})
+	if err := w.Screenshot(img); err != nil {
+		t.Fatal(err)
+	}
+	bg := img.RGBAAt(m.Min.X-2, m.Min.Y+m.Dy()/2) // the bar beside the button
+	diff := 0
+	for y := m.Min.Y + 2; y < m.Max.Y-2; y++ {
+		for x := m.Min.X + 2; x < m.Max.X-2; x++ {
+			if img.RGBAAt(x, y) != bg {
+				diff++
+			}
+		}
+	}
+	if diff < 20 {
+		t.Fatalf("the more button %v is not painted (%d pixels differ from the bar)", m, diff)
 	}
 }

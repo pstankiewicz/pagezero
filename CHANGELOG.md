@@ -12,6 +12,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Open .prg as Project asks for the assembler, the machine and the VICE trace
+  in one dialog (it remembers the last choices) instead of three questions.
+- File > Import groups the project package, C64 Studio / CBM prg Studio and
+  Open .prg as Project. The C64 Studio import suggests a folder next to the
+  original and ends with a notice whose Open report button shows IMPORT.md.
+- The Examples window filters are drop-downs (Alt+M, Alt+L, Alt+T), the
+  filters and the selected example are remembered, and a line says that Run
+  uses a temporary copy.
+- In a window narrower than 600 px the explorer collapses by itself; the
+  More button of the menu bar is now a visible chip, with a test that checks
+  it is painted.
 - The messages of the music trackers, their exporters and the packers name the
   `[trackers.<id>]` or `[packers.<id>]` section of the Settings file
   (settings.toml) instead of "the settings".

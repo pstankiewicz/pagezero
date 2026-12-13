@@ -994,7 +994,7 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	}
 	if !m.more.Empty() {
 		lit := m.open >= 0 && m.rects[m.open].Empty() || m.hot >= 0 && m.rects[m.hot].Empty()
-		if s.btn(gtx, &m.moreBtn, m.more.Inset(gtx.Dp(1)), btnSpec{icon: icons.Ellipsis, variant: kit.Ghost, size: kit.Small, on: lit, tip: s.tr.T("menu_more")}) {
+		if s.btn(gtx, &m.moreBtn, m.more.Inset(gtx.Dp(1)), btnSpec{icon: icons.Ellipsis, variant: kit.Secondary, size: kit.Small, on: lit, tip: s.tr.T("menu_more")}) {
 			if m.pop != nil && !m.ctx && m.open >= 0 && m.rects[m.open].Empty() {
 				s.closeMenus()
 			} else {
