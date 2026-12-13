@@ -235,6 +235,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_debug_stepBackOver")
 	case ide.CmdRunBack:
 		return s.tr.T("cmd_debug_runBack")
+	case ide.CmdUndoLastStep:
+		return s.tr.T("cmd_debug_undoLastStep")
+	case ide.CmdLivePreview:
+		return s.tr.T("cmd_debug_livePreview")
+	case ide.CmdApplyOnSave:
+		return s.tr.T("cmd_run_applyOnSave")
 	case ide.CmdRewindList:
 		return s.tr.T("cmd_debug_rewind")
 	case ide.CmdPanelRegs:

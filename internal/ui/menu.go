@@ -178,8 +178,10 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdDebugSwitchTarget, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
 		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdCoverageStart,
 		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame,
-		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList:
+		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList, ide.CmdUndoLastStep:
 		return gate(session, whySession)
+	case ide.CmdLivePreview, ide.CmdApplyOnSave:
+		return gate(s.cfg != nil, whyGeneric)
 	case ide.CmdRestartProgram:
 		return gate(hasProject, whyProject)
 	case ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdSnapshotSave, ide.CmdSnapshotRestore:
@@ -424,7 +426,7 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges), sepItem,
 				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdDebugToCursor, ide.CmdToggleBreakpoint), sepItem,
 				sub(s.tr.T("menu_debug_more_step"), ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget),
-				sub(s.tr.T("menu_debug_reverse"), ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList),
+				sub(s.tr.T("menu_debug_reverse"), ide.CmdUndoLastStep, ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList),
 				sub(s.tr.T("menu_debug_stop_on"), ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI),
 				sub(s.tr.T("menu_debug_snapshots"), ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList),
 				sub(s.tr.T("menu_debug_stopwatch"), ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel),
@@ -432,6 +434,7 @@ func (s *state) initMenu() {
 				sub(s.tr.T("menu_debug_timeline"), ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear),
 				sub(s.tr.T("menu_debug_vic"), ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear),
 				sub(s.tr.T("menu_debug_coverage"), ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear), sepItem,
+				sub(s.tr.T("menu_debug_options"), ide.CmdLivePreview, ide.CmdApplyOnSave), sepItem,
 				[]menuItem{{label: s.tr.T("menu_debug_panels"), sub: s.panelMenuItems}})
 		}},
 		{s.tr.T("menu_git"), func() []menuItem {
@@ -890,6 +893,10 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.guideInit().Enabled
 	case ide.CmdToggleSID:
 		return s.sid.visible
+	case ide.CmdLivePreview:
+		return s.userSettings().Debug.LivePreview
+	case ide.CmdApplyOnSave:
+		return s.autoApplyOn()
 	}
 	return false
 }

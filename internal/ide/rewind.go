@@ -110,3 +110,44 @@ func (d *Debug) RunBack(file string, line int) error {
 func (d *Debug) RewindTo(id uint64) error {
 	return d.doRewind(func(ctx context.Context, r Rewinder) error { return r.RewindTo(ctx, id) })
 }
+
+// ErrNoUndo: no earlier stop is recorded, so there is nothing to undo.
+var ErrNoUndo = errors.New("ide: no earlier stop is recorded")
+
+// PreviousStop finds the recorded stop that the last step started from: the
+// newest entry of a stop (or of an earlier rewind) that lies strictly before
+// the current position. With no current point (the point was not recorded)
+// the newest entry counts as the position, so the newest stop before it is
+// the answer.
+func PreviousStop(info debugger.RewindInfo) (uint64, bool) {
+	var cur uint64
+	switch {
+	case info.HasCurrent:
+		cur = info.CurrentK
+	case len(info.Entries) > 0:
+		cur = info.Entries[len(info.Entries)-1].K
+	default:
+		return 0, false
+	}
+	for i := len(info.Entries) - 1; i >= 0; i-- {
+		e := info.Entries[i]
+		if e.K < cur && (e.Kind == debugger.RewindStop || e.Kind == debugger.RewindRewound) {
+			return e.ID, true
+		}
+	}
+	return 0, false
+}
+
+// UndoLastStep goes back to the stop before the current one, whatever the
+// last command was: one Step Over of a long routine, a Continue to a
+// breakpoint, a Step Back. The recorded stop is restored exactly.
+func (d *Debug) UndoLastStep() error {
+	if d.rewinder() == nil {
+		return ErrNoRewind
+	}
+	id, ok := PreviousStop(d.RewindInfo())
+	if !ok {
+		return ErrNoUndo
+	}
+	return d.RewindTo(id)
+}

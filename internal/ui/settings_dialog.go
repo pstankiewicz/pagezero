@@ -47,6 +47,8 @@ const (
 	setReuse
 	setRememberWin
 	setOpenFile // opens settings.toml in the editor
+	setLivePreview
+	setApplySave
 )
 
 type setRow struct {
@@ -91,7 +93,7 @@ func settingsRows() []setRow {
 		h("settings_cat_appearance"), r(setLang), r(setTheme), r(setMotion),
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
-		h("settings_cat_debugger"), r(setErrHelp), r(setRaise),
+		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setLivePreview), r(setApplySave),
 		h("settings_cat_more"), r(setToolsLink), r(setOpenFile),
 	}
 }
@@ -292,6 +294,10 @@ func (s *state) settingsToggle(i int) {
 		s.setPetsciiGlyphs(!s.look.petsciiGlyphs, true)
 	case setAutoNum:
 		s.setAutoNumber(!s.look.autoNumber, true)
+	case setLivePreview:
+		s.toggleLivePreview() // refreshes the live rate
+	case setApplySave:
+		s.toggleApplyOnSave() // refreshes the status bar chip
 	case setSound:
 		err = settings.SetEmulatorSound(path, !st.set.Emulator.Sound)
 	case setConfirmExit:
@@ -338,7 +344,21 @@ func (s *state) settingsOpenFile() {
 func (s *state) settingsLabel(r setRow) string {
 	switch r.kind {
 	case setHeader:
-		return s.tr.T(r.title)
+		switch r.title {
+		case "settings_cat_appearance":
+			return s.tr.T("settings_cat_appearance")
+		case "settings_cat_editor":
+			return s.tr.T("settings_cat_editor")
+		case "settings_cat_emulator":
+			return s.tr.T("settings_cat_emulator")
+		case "settings_cat_debugger":
+			return s.tr.T("settings_cat_debugger")
+		}
+		return s.tr.T("settings_cat_more")
+	case setLivePreview:
+		return s.tr.T("settings_live_preview")
+	case setApplySave:
+		return s.tr.T("settings_apply_on_save")
 	case setVim:
 		return s.tr.T("settings_vim")
 	case setInlay:
@@ -400,6 +420,10 @@ func (s *state) settingsValue(r setRow) string {
 	switch r.kind {
 	case setHeader:
 		return ""
+	case setLivePreview:
+		return onOff(st.set.Debug.LivePreview)
+	case setApplySave:
+		return onOff(st.set.Run.HotReloadOnSave)
 	case setVim:
 		return onOff(s.vim.on)
 	case setInlay:

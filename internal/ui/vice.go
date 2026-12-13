@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"path"
+	"strconv"
 
 	"pagezero/internal/ide"
 	"pagezero/internal/snapshot"
@@ -17,7 +19,7 @@ func (s *state) registerViceCommands() {
 	s.disp.On(ide.CmdApplyChangesJump, s.askApplyJump)
 	s.disp.On(ide.CmdRestartProgram, s.restartProgram)
 	s.disp.On(ide.CmdToggleViceSound, s.toggleViceSound)
-	s.disp.On(ide.CmdSnapshotSave, func() { s.saveSnapshot("") })
+	s.disp.On(ide.CmdSnapshotSave, s.askSnapshotSave)
 	s.disp.On(ide.CmdSnapshotRestore, s.restoreLatestSnapshot)
 	s.disp.On(ide.CmdSnapshotList, s.showSnapshots)
 }
@@ -131,6 +133,34 @@ func (s *state) snapStore() *snapshot.Store {
 		return nil
 	}
 	return st
+}
+
+// snapshotDefaultName is the name the save field starts with: "Snapshot 3 -
+// main.asm:42", the number after the snapshots there are, and where the
+// program stands when it is stopped on a line of the source.
+func (s *state) snapshotDefaultName() string {
+	s.snapDirty = true // another save may have finished
+	name := s.tr.TF("snap_default_name", map[string]any{"N": len(s.snapshotList()) + 1})
+	if st := s.dbgStatus.Stop; s.dbgStatus.Stopped() && st != nil {
+		switch {
+		case st.HasLine:
+			name += " - " + path.Base(st.File) + ":" + strconv.Itoa(st.Line)
+		case st.BasicLine > 0:
+			name += " - " + s.tr.TF("snap_default_basic", map[string]any{"Line": st.BasicLine})
+		}
+	}
+	return name
+}
+
+// askSnapshotSave opens the name field, filled with snapshotDefaultName:
+// Enter saves the snapshot under it, Escape saves nothing.
+func (s *state) askSnapshotSave() {
+	if s.snapStore() == nil || !s.ctl.SessionRunning() {
+		s.status = s.tr.TF("status_snapshot_no_session", s.runKeys())
+		return
+	}
+	s.ask(s.tr.T("dbg_prompt_snap_save"), s.snapshotDefaultName(), nil, s.saveSnapshot)
+	s.gfx.ask.allowEmpty = true // an empty name is a time stamp
 }
 
 func (s *state) saveSnapshot(name string) {
@@ -295,29 +325,57 @@ func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 	visible := d.rows() - 1
 	top := min(d.top[tabSnapshots], max(len(list)-visible, 0))
 	d.top[tabSnapshots] = top
-	const cTime, cName, cNote, cAct = 0, 20, 42, 66
-	cell := func(row, col, w int, act func()) {
+	// The time and the name keep their width; the note takes what is left;
+	// the actions are at the right edge. Text that does not fit ends in an
+	// ellipsis and the tooltip of the cell has all of it.
+	cols := r.Dx() / d.cw
+	const cTime, wTime, cName, wName = 0, 16, 17, 26
+	cNote := cName + wName + 1
+	cAct := max(cols-15, cNote+10)
+	wNote := cAct - cNote - 1
+	cell := func(row, col, w int, act func()) image.Rectangle {
 		x := col * d.cw
-		pp.zone(image.Rect(x, row*d.rowH, x+w*d.cw, (row+1)*d.rowH), act)
+		rc := image.Rect(x, row*d.rowH, x+w*d.cw, (row+1)*d.rowH)
+		pp.zone(rc, act)
+		return rc
+	}
+	tip := func(rc image.Rectangle, full string, fits bool) {
+		if !fits {
+			s.dockTip(pp, rc.Add(pp.org), d.mouse.In(rc.Add(pp.org)), clipRunes(full, snapTipRunes))
+		}
 	}
 	for i := 0; i < visible && top+i < len(list); i++ {
 		e := list[top+i]
 		row := i + 1
-		pp.cols(0, row, cTime, e.Time().Format("2006-01-02 15:04:05"), tok().TextSecondary)
-		pp.cols(0, row, cName, clipRunes(e.Name, 20), tok().Text)
-		cell(row, cName, 20, func() { s.askSnapshotName(e) })
+		pp.text(cTime*d.cw, row*d.rowH, wTime*d.cw, e.Time().Format("2006-01-02 15:04"), tok().TextSecondary)
+		name := e.Name
+		if name == "" {
+			name = "-"
+		}
+		pp.text(cName*d.cw, row*d.rowH, wName*d.cw, name, tok().Text)
+		tip(cell(row, cName, wName, func() { s.askSnapshotName(e) }), name, len([]rune(name)) <= wName)
 		note := e.Note
 		if note == "" {
 			note = "-"
 		}
-		pp.cols(0, row, cNote, clipRunes(note, 22), tok().TextSecondary)
-		cell(row, cNote, 22, func() { s.askSnapshotNote(e) })
+		pp.text(cNote*d.cw, row*d.rowH, wNote*d.cw, note, tok().TextSecondary)
+		tip(cell(row, cNote, wNote, func() { s.askSnapshotNote(e) }), note, len([]rune(note)) <= wNote)
 		pp.cols(0, row, cAct, s.tr.T("dbg_btn_restore"), tok().Accent)
-		cell(row, cAct, 8, func() { s.restoreSnapshot(e.ID) })
+		rr := cell(row, cAct, 8, func() { s.restoreSnapshot(e.ID) })
+		if top+i == 0 {
+			// The newest one is what the restore key brings back.
+			if k := s.shortcut(ide.CmdSnapshotRestore); k != "" {
+				s.dockTip(pp, rr.Add(pp.org), d.mouse.In(rr.Add(pp.org)), s.tr.TF("dbg_snap_restore_newest", map[string]any{"Key": k}))
+			}
+		}
 		pp.cols(0, row, cAct+9, s.tr.T("dbg_btn_delete"), tok().TextSecondary)
 		cell(row, cAct+9, 6, func() { s.deleteSnapshot(e.ID) })
 	}
 }
+
+// snapTipRunes is the most of a name or a note a tooltip shows (a note may be
+// 1000 characters long, the tooltip is one line).
+const snapTipRunes = 200
 
 func (s *state) askSnapshotName(e snapshot.Entry) {
 	s.dbg.ask(s.tr.T("dbg_prompt_snap_name"), e.Name, func(t string) {

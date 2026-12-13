@@ -52,7 +52,7 @@ func TestDebugMenuHasAboutTwentyTopEntries(t *testing.T) {
 		}
 	}
 	have := menuCmds(items)
-	if n < 15 || n > 22 || subs < 8 {
+	if n < 15 || n > 24 || subs < 8 {
 		t.Fatalf("%d top entries, %d submenus", n, subs)
 	}
 	// Every command that was in the flat menu is still there.

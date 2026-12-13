@@ -198,3 +198,19 @@ func setEmulatorBool(path, key string, on bool) error {
 		return setTableKey(text, "emulator", key, fmt.Sprint(on)), nil
 	})
 }
+
+// SetDebugLivePreview writes "live_preview" in the [debug] table, touching
+// only that line.
+func SetDebugLivePreview(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "debug", "live_preview", fmt.Sprint(on)), nil
+	})
+}
+
+// SetRunHotReloadOnSave writes "hot_reload_on_save" in the [run] table,
+// touching only that line.
+func SetRunHotReloadOnSave(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "run", "hot_reload_on_save", fmt.Sprint(on)), nil
+	})
+}

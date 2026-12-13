@@ -971,7 +971,7 @@ func (s *state) runDockAct(id actID) {
 	case actPointAdd:
 		s.askWatch()
 	case actSnapSave:
-		s.saveSnapshot("")
+		s.askSnapshotSave()
 	case actHeatFade:
 		d.hg.heatFade = !d.hg.heatFade
 		s.refreshDebug()

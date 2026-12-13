@@ -90,6 +90,16 @@ const (
 	CmdStepBackOver Command = "debug.stepBackOver"
 	CmdRunBack      Command = "debug.runBack"
 	CmdRewindList   Command = "debug.rewind"
+	// CmdUndoLastStep goes back to the stop before the current one, however
+	// far the last step went.
+	CmdUndoLastStep Command = "debug.undoLastStep"
+
+	// CmdLivePreview turns the live preview of the Memory and Screen tabs on
+	// or off ([debug] live_preview); CmdApplyOnSave turns Apply Changes on
+	// every save of a project file on or off ([run] hot_reload_on_save).
+	// Neither has a default key.
+	CmdLivePreview Command = "debug.livePreview"
+	CmdApplyOnSave Command = "run.applyOnSave"
 
 	// The snapshot commands save the state of VICE under a time stamp,
 	// restore the newest one, and show the list (a tab of the debug dock).
@@ -400,7 +410,7 @@ var AllCommands = []Command{
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdDebugToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
-	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList,
+	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList, CmdUndoLastStep, CmdLivePreview, CmdApplyOnSave,
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,

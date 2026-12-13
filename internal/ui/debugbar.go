@@ -42,9 +42,10 @@ type dbgItem struct {
 	cmd     ide.Command // its key is shown in the tooltip ("" for none)
 	label   string
 	enabled bool
-	on      bool // the selected target, or the dock when it is shown
-	sep     bool // a separator before it
-	keep    bool // keeps its label in a narrow window
+	on      bool   // the selected target, or the dock when it is shown
+	sep     bool   // a separator before it
+	keep    bool   // keeps its label in a narrow window
+	why     string // says in the tooltip why a disabled button is disabled
 	act     func()
 }
 
@@ -106,10 +107,16 @@ func (s *state) debugBarItems() []dbgItem {
 		// The timeline is the computer's: not while a drive is the target.
 		back := stopped && d.TargetUnit() == 0
 		out = append(out,
-			dbgItem{id: "stepBack", icon: iconStepBack, cmd: ide.CmdStepBack, label: s.tr.T("dbgbar_step_back"), enabled: back, sep: true, act: do(ide.CmdStepBack)},
+			dbgItem{id: "undoStep", icon: icons.Undo2, cmd: ide.CmdUndoLastStep, label: s.tr.T("dbgbar_undo_step"), enabled: back, sep: true, act: do(ide.CmdUndoLastStep)},
+			dbgItem{id: "stepBack", icon: iconStepBack, cmd: ide.CmdStepBack, label: s.tr.T("dbgbar_step_back"), enabled: back, act: do(ide.CmdStepBack)},
 			dbgItem{id: "stepBackOver", icon: iconStepBackOver, cmd: ide.CmdStepBackOver, label: s.tr.T("dbgbar_step_back_over"), enabled: back, act: do(ide.CmdStepBackOver)},
 			dbgItem{id: "runBack", icon: iconRunBack, cmd: ide.CmdRunBack, label: s.tr.T("dbgbar_run_back"), enabled: back, act: do(ide.CmdRunBack)},
 		)
+	}
+	if d != nil && !d.CanRewind() {
+		// Not hidden: the user learns why there is no way back.
+		out = append(out, dbgItem{id: "stepBack", icon: iconStepBack, cmd: ide.CmdStepBack, label: s.tr.T("dbgbar_step_back"),
+			sep: true, why: s.tr.T("status_rewind_off"), act: do(ide.CmdStepBack)})
 	}
 	if d != nil && d.DriveDebug() {
 		cur := d.TargetUnit()
@@ -155,6 +162,9 @@ func (s *state) dbgSpec(it dbgItem, labels bool) btnSpec {
 	b := btnSpec{
 		icon: it.icon, variant: kit.Ghost, size: kit.Small, cmd: it.cmd, off: !it.enabled,
 		tip: s.debugBarName(it), tipAbove: false,
+	}
+	if !it.enabled && it.why != "" {
+		b.tip += ": " + it.why
 	}
 	if it.on {
 		b.variant, b.on = kit.Toggle, true

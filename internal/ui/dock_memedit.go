@@ -85,7 +85,7 @@ func (s *state) memMove(addr int) {
 	d := s.dbg
 	addr = max(0, min(addr, 0xFFFF))
 	d.me.addr, d.me.half = uint16(addr), false
-	rows := d.rows()
+	rows := d.memRows()
 	first := int(d.memAddr)
 	switch {
 	case addr < first:
@@ -142,6 +142,14 @@ func (s *state) memKey(name key.Name, shift bool) {
 		s.memLeave()
 	case key.NameTab:
 		e.ascii, e.half = !e.ascii, false
+	case key.NamePageUp:
+		s.memMove(int(e.addr) - s.dbg.memPageBytes())
+	case key.NamePageDown:
+		s.memMove(int(e.addr) + s.dbg.memPageBytes())
+	case key.NameHome:
+		s.memMove(int(e.addr) &^ 15)
+	case key.NameEnd:
+		s.memMove(int(e.addr)&^15 + 15)
 	case key.NameLeftArrow:
 		s.memMove(int(e.addr) - 1)
 	case key.NameRightArrow:
@@ -189,7 +197,8 @@ func (s *state) memEditEvents(pp *dockPainter, area image.Rectangle) {
 	}
 	fs := []event.Filter{key.FocusFilter{Target: &e.tag}}
 	for _, n := range []key.Name{key.NameEscape, key.NameReturn, key.NameEnter, key.NameTab,
-		key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameDeleteBackward} {
+		key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameDeleteBackward,
+		key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
 		fs = append(fs, key.Filter{Focus: &e.tag, Name: n, Optional: key.ModShift})
 	}
 	for {
@@ -259,7 +268,7 @@ func (e *memEdit) halfText() string { return fmt.Sprintf("%X_", e.hi) }
 func (s *state) layoutMemRow(pp *dockPainter, snap *ide.Snapshot, row int, ro bool) {
 	d := s.dbg
 	m := snap.Mem
-	y := row * d.rowH
+	y := (row + memHeaderRows) * d.rowH
 	cell := func(r image.Rectangle, cur bool) {
 		switch {
 		case cur:

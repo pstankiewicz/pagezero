@@ -793,7 +793,11 @@ func (s *state) layoutTools(gtx layout.Context) {
 		row := x.rows[ri]
 		ty := y + s.vcenter(gtx, bodySp, rowH)
 		if row.tool < 0 {
-			s.drawText(gtx, image.Pt(x0, ty), s.tr.T(row.head), bodySp, tok().Accent, innerW)
+			head := s.tr.T("xt_group_other")
+			if row.head == "xt_group_required" {
+				head = s.tr.T("xt_group_required")
+			}
+			s.drawText(gtx, image.Pt(x0, ty), head, bodySp, tok().Accent, innerW)
 			fill(gtx, image.Rect(x0, y+rowH-1, x0+innerW, y+rowH), tok().Border)
 			y += rowH
 			continue
@@ -894,7 +898,7 @@ func (x *xtUI) statePath(t extools.Tool) string {
 func (s *state) xtUsePath(t extools.Tool, raw string) {
 	p, key, data := xtCheckPath(t, raw)
 	if key != "" {
-		s.xt.note = s.tr.TF(key, data)
+		s.xt.note = s.xtPathNote(key, data)
 		return
 	}
 	s.xtSetPath(t, p)
@@ -930,4 +934,28 @@ func (s *state) xtResume(id string, st extools.State) {
 		s.refocus()
 	}
 	s.startJob(kind)
+}
+
+// xtPathNote is the translated reason xtCheckPath gave (literal IDs, so the
+// message checks see them used).
+func (s *state) xtPathNote(key string, data map[string]any) string {
+	switch key {
+	case "xt_path_empty":
+		return s.tr.TF("xt_path_empty", data)
+	case "xt_path_invalid":
+		return s.tr.TF("xt_path_invalid", data)
+	case "xt_path_relative":
+		return s.tr.TF("xt_path_relative", data)
+	case "xt_path_missing":
+		return s.tr.TF("xt_path_missing", data)
+	case "xt_path_not_file":
+		return s.tr.TF("xt_path_not_file", data)
+	case "xt_path_not_dir":
+		return s.tr.TF("xt_path_not_dir", data)
+	case "xt_path_not_jar":
+		return s.tr.TF("xt_path_not_jar", data)
+	case "xt_path_not_exec":
+		return s.tr.TF("xt_path_not_exec", data)
+	}
+	return key
 }
