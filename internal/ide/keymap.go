@@ -107,6 +107,8 @@ func vscodeBindings(mac bool) []Binding {
 
 		Binding{CmdFileNew, "N", mod, false},
 		Binding{CmdFileOpen, "O", mod, false},
+		Binding{CmdFileNewProject, "N", mod | shift, false},
+		Binding{CmdFileOpenFolder, "O", mod | shift, false},
 		Binding{CmdFileSave, "S", mod, true},
 		Binding{CmdFileSaveAs, "S", mod | shift, false},
 		Binding{CmdFileClose, "W", mod, false},
@@ -252,6 +254,22 @@ func gitMods(mac bool) key.Modifiers {
 	return alt | shift
 }
 
+// projectMods are the modifiers of the New Project and Open Folder keys in
+// the JetBrains preset, where Cmd/Ctrl+Shift+N and O are taken.
+func projectMods(mac bool) key.Modifiers {
+	if mac {
+		return cmd | alt
+	}
+	return alt | shift
+}
+
+func projectFolderKey(mac bool) key.Name {
+	if mac {
+		return "W"
+	}
+	return "O"
+}
+
 func formatKey(mac bool) key.Name {
 	if mac {
 		return "L"
@@ -334,6 +352,11 @@ func jetbrainsBindings(mac bool) []Binding {
 		{CmdSIDPlayPause, "M", gitMods(mac), false},
 		{CmdSIDStop, "S", gitMods(mac), false},
 		{CmdFileOpen, "O", mod | shift, false},
+		// Mod+Shift+N and O are Go to File and Open here, so New Project and
+		// Open Folder take Alt+Shift (Cmd+Alt+N and W on a Mac: Cmd+Alt+O is
+		// Step Over, and a Mac takes no Control keys).
+		{CmdFileNewProject, "N", projectMods(mac), false},
+		{CmdFileOpenFolder, projectFolderKey(mac), projectMods(mac), false},
 		{CmdFileSave, "S", mod, true},
 		{CmdFileSaveAs, "S", mod | shift, false},
 		{CmdEditUndo, "Z", mod, true},

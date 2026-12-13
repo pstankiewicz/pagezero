@@ -297,7 +297,9 @@ needed.
 
 1. Install VICE ([section 5](#5-vice-and-the-roms)) and start PageZero.
 2. `File > New Project...` (or the `Open Folder` button of the empty explorer
-   for an existing folder). The dialog lists templates ([section 8.3](#83-templates)). Choose
+   for an existing folder; Ctrl+Shift+N and Ctrl+Shift+O, Cmd+Shift+N and
+   Cmd+Shift+O on a Mac, in the JetBrains keymap Alt+Shift+N and Alt+Shift+O,
+   Cmd+Alt+N and Cmd+Alt+W on a Mac). The dialog lists templates ([section 8.3](#83-templates)). Choose
    `Assembly demo with a raster interrupt` or `BASIC game`: both build with
    tools that are built into PageZero. Type a name and create it: the project
    folder goes into `PageZero Projects` in your home folder (made when the
@@ -311,8 +313,11 @@ needed.
 
 With nothing open, the editor area shows a start screen: New Project, Open
 Folder, Try an Example, Tutorial, and a list of your recent folders. Use the
-mouse, or Up and Down and Enter. It shows no tab strip; the empty Untitled tab
-appears when you type, and the screen goes as soon as a folder or file opens.
+mouse, or Up and Down and Enter. It shows no tab strip. Typing does nothing
+there; the screen goes as soon as a folder or file opens (`File > New File`
+also opens an Untitled tab). The status bar stays quiet and no hint toast
+shows over the screen or while a tutorial runs. The explorer beside it offers
+`Open Folder` and `New Project` too.
 
 A moment after start PageZero looks for VICE in the background. If none is
 usable, a bar under the toolbar says so. Its `Install or Locate...` button
@@ -605,17 +610,18 @@ mode ("Vim mode" in [section 9](#9-the-window-and-the-editor)).
 
 On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
-The dialog lists the language, the colour theme (a click goes to the next
-one, see 6.2), Reduce motion (a click goes from "like the system" to "yes"
-to "no", see 6.2), the VICE video standard (PAL or NTSC), "warp
+The dialog lists the language, the colour theme (see 6.2), Reduce motion
+("like the system", "yes", "no", see 6.2), the VICE video standard (PAL or NTSC), "warp
 at start", "Help on run errors" (whether the help panel opens when a program
 stops with a run time error, on by default) and a **Tools and emulators** row. That row (click it or press Enter) closes
 the dialog and opens the Tools window (`Tools > Tools and Emulators…`), where
 every external program is found, checked, installed or located; the dialog no
 longer lists them twice. cl65 has its row in the Tools window too (Detect, Locate and
 install there, like the other cc65 programs). The mouse wheel scrolls the rows when there are
-more than fit. A row of
-language, video, warp or help changes with a click. Every change writes one line of
+more than fit. Use Up and Down to choose a row, Enter or Space to change it
+(or to open the Tools window), and Left and Right to step through its values.
+A click on a row selects it; a click on the selected row changes it. Escape or
+the Close button closes the dialog. Every change writes one line of
 the user settings file and leaves the rest of the file (comments too) as it
 was. A project never gets any of this.
 
@@ -638,8 +644,8 @@ views. There are seven:
 - **C64**: the C64's blue screen with its light blue, and the rest of its
   palette lightened so it reads on the blue.
 
-Pick one in `View > Appearance` (which also holds the language and the
-C64-style fonts), in the command palette (type "theme"), or with the Theme
+Pick one in `View > Appearance` (which also holds the
+C64-style fonts; the language is two items of the View menu itself), in the command palette (type "theme"), or with the Theme
 row of the settings dialog. The window changes at once, without a
 restart, and the choice is saved as `theme` in the `[ui]` table of the
 settings file (`system`, `pagezero-dark`, `pagezero-light`,
@@ -1053,10 +1059,11 @@ for a profiler result or a raster timeline. If Edit > Auto Line Numbers
 (BASIC) is on, Enter at the end of a numbered BASIC line writes the next
 number and a step wants only the text after it; the steps work with it on and
 off. Choosing
-one starts it at once, with no question: it makes a small project in the new
-subfolder `pagezero-tutorial-<id>` (with `-2`, `-3`, ... when that exists) of
-`PageZero Projects` in your home folder, opens it, and the status line shows
-the final path. The small `Choose folder...` link at the right of each title in the list
+one starts it at once, with no question: it makes a small project in the one folder
+`Tutorials/<id>` of `PageZero Projects` in your home folder, opens it, and the
+status line shows the final path. A tutorial started again finds its folder
+used: PageZero asks, and `Start over` empties that folder (only that one) and
+starts again; Cancel leaves it. The small `Choose folder...` link at the right of each title in the list
 asks for another place with the folder window instead (an empty folder is used
 as it is, otherwise the subfolder is made in it). Where the home folder is not known, the folder window (or a
 text field, with a temporary folder suggested) asks where the project goes; an
@@ -2796,7 +2803,6 @@ has the keyboard:
 | --- | --- | --- | --- |
 | Ctrl+C, Ctrl+V, Ctrl+X | Ctrl+Shift+C, V, X | Copy, Paste, Cut | Esc, visual block, subtract |
 | Ctrl+A | Ctrl+Shift+A | Select All | add |
-| Ctrl+N, Ctrl+O | Ctrl+Shift+N, O | New File, Open File | down, older jump |
 | Ctrl+W | Ctrl+Shift+W | Close Tab | window commands |
 | Ctrl+D | Ctrl+Shift+D | Add Next Occurrence | half a page down |
 | Ctrl+H | Ctrl+Shift+H | Replace | (nothing) |
@@ -2819,6 +2825,8 @@ command's identifier) and the palette. With the VS Code keymap:
 | Ctrl+B | Toggle Explorer | Build | Alt+B | `:view.explorer` |
 | Ctrl+F | Find | Find in Files | Alt+F | `/` (Vim search), `:edit.find` |
 | Ctrl+G | Go to Line | Toggle Git Panel | Alt+G | `:N` or `NG` (Vim), `:go.line` |
+| Ctrl+N | New File | New Project | Alt+N | `:enew`, `File > New File` |
+| Ctrl+O | Open File | Open Folder | Alt+O | `:file.open`, `File > Open File` |
 | Ctrl+P | Go to File | Command Palette | Alt+P | `:go.quickOpen` |
 | Ctrl+T | Go to Symbol in Project | Run 6502 Tests | Alt+T | `:go.symbol` |
 | Ctrl+Z | Undo | Redo | Alt+Shift+Z (Alt+Z is Word Wrap) | `u` (Vim undo), `Edit > Undo` |
@@ -5113,7 +5121,7 @@ in both.
   An edit made while PageZero runs applies as soon as you come back to the
   window (it gets the focus). Unless you started with `-lang`, which then
   keeps its language for the whole run.
-- To switch at once, use `View > Appearance > Language: English` or
+- To switch at once, use `View > Language: English` or
   `Language: Polski` (also in the command palette). The menus and texts change
   immediately and the choice is written to `[ui] language`.
 - To choose it for one run, start the program with `-lang`:

@@ -76,7 +76,7 @@ func TestSettingsToolRowsLiveInTheToolsWindow(t *testing.T) {
 	}
 	// Choosing the row (or Enter on it) closes the dialog and opens the window.
 	s.settingsSelect(link)
-	s.settingsSave()
+	s.settingsActivate()
 	if s.setd.open || !s.xt.open {
 		t.Errorf("settings open %v, tools open %v", s.setd.open, s.xt.open)
 	}

@@ -101,6 +101,7 @@ type projectTree struct {
 	focusReq bool
 	bar      splitter
 	openBtn  hit
+	newBtn   hit
 
 	results chan listResult
 	gen     int
@@ -686,6 +687,8 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		s.drawText(gtx, image.Pt(gtx.Dp(10), hh+gtx.Dp(8)), msg, expTextSp, tok().TextSecondary, size.X-gtx.Dp(20))
 		btn := image.Rect(gtx.Dp(10), hh+gtx.Dp(34), size.X-gtx.Dp(10), hh+gtx.Dp(60))
 		s.dialogBtn(gtx, &e.openBtn, btn, s.cmdTitle(ide.CmdFileOpenFolder), expTextSp, true, func() { s.runCommand(ide.CmdFileOpenFolder) })
+		btn2 := btn.Add(image.Pt(0, btn.Dy()+gtx.Dp(6)))
+		s.dialogBtn(gtx, &e.newBtn, btn2, s.cmdTitle(ide.CmdFileNewProject), expTextSp, false, func() { s.runCommand(ide.CmdFileNewProject) })
 		return
 	}
 

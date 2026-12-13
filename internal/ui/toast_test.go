@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"image"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -246,7 +247,9 @@ func TestStatusBarLeavesOutToastText(t *testing.T) {
 // The hint of the next step is a toast with "Don't show again"; closing it
 // skips the hint.
 func TestHintIsAToast(t *testing.T) {
-	h := newHarness(t, "", nil)
+	root := writeProject(t, map[string]string{"hello.bas": "10 print 1\n"})
+	h := newHarness(t, filepath.Join(root, "hello.bas"), nil)
+	h.waitFor("project", func() bool { return h.s.wsLoaded })
 	h.frame()
 	h.frame()
 	id, ok := h.s.guideInit().Current()

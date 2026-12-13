@@ -385,7 +385,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
 				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage), sepItem,
-				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems}}, sepItem,
+				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems}}, cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject)
 				}}}, sepItem,

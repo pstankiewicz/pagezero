@@ -131,6 +131,24 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   network warning on Windows is shown once per run of the IDE. The stopwatch
   line "no count at this stop" and the "Stopped" next to "Ready" in the status
   bar are gone.
+- The settings dialog works from the keyboard: Up and Down choose a row, Enter
+  or Space change it (or open the Tools window), Left and Right step through
+  the values. The dead text field and the Save button are gone, the label
+  column is wide enough for "Fast boot of Logo, COMAL, Forth and Pascal", and a
+  click only selects a row (a click on the selected row changes it).
+- The start screen is quiet: no command-line tip in the status bar, no hint
+  toast over it or during a tutorial, and typing no longer turns it into an
+  Untitled editor. The empty explorer offers Open Folder and New Project.
+- New Project is Ctrl+Shift+N and Open Folder Ctrl+Shift+O (Cmd+Shift on a
+  Mac). In the JetBrains keymap, where those are taken, they are Alt+Shift+N
+  and O (Cmd+Alt+N and Cmd+Alt+W on a Mac). In Vim mode New File and Open File
+  move to Alt+N and Alt+O. Language is back at the top level of the View menu.
+- Tutorials reuse one folder, `PageZero Projects/Tutorials/<id>`. Starting a
+  tutorial again asks, and Start over empties that folder and begins again.
+- Messages about a missing program (VICE, git, Java, prog8c, cc65, exomizer,
+  sidreloc, TRSE and more) point to the Tools window (Tools > Tools and
+  Emulators) instead of naming a settings key, and their error toast offers
+  Open Tools. The VICE line no longer leads with the key.
 - Tutorials show a `Choose folder...` link next to each title; it picks the
   project folder with the folder window. Starting by a click on the row still
   goes to `PageZero Projects` with no question.

@@ -11,8 +11,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
-	"gioui.org/widget"
-	"gioui.org/widget/material"
 
 	"pagezero/internal/settings"
 )
@@ -42,12 +40,10 @@ type settingsUI struct {
 	rows     []setRow
 	set      settings.Settings
 	sel, top int
-	ed       widget.Editor
+	keyTag   hit // the dialog's box: it takes the keys
 	note     string
 	focus    bool
 	scrim    hit
-	box      hit
-	save     hit
 	close    hit
 	hits     []*hit // the rows
 }
@@ -64,7 +60,6 @@ func (s *state) openSettings() {
 	for len(st.hits) < len(st.rows) {
 		st.hits = append(st.hits, new(hit))
 	}
-	st.ed.SingleLine, st.ed.Submit = true, true
 	st.open, st.focus, st.note = true, true, ""
 	st.sel, st.top = 0, 0
 	s.settingsReload()
@@ -75,12 +70,9 @@ func (s *state) closeSettings() {
 	s.refocus()
 }
 
-// settingsReload reads the file again and puts the selected value in the
-// field.
+// settingsReload reads the file again.
 func (s *state) settingsReload() {
-	st := &s.setd
-	st.set = s.userSettings()
-	st.ed.SetText("")
+	s.setd.set = s.userSettings()
 }
 
 func (s *state) settingsSelect(i int) {
@@ -106,18 +98,49 @@ func (s *state) settingsErr(err error) {
 	s.setd.note = s.tr.TF("settings_failed", map[string]any{"Err": err})
 }
 
-// settingsSave acts on the selected row: Enter or Save on the link opens the
-// Tools window.
-func (s *state) settingsSave() {
+// settingsActivate acts on the selected row (Enter, Space): it flips the
+// value, or opens the Tools window on the link.
+func (s *state) settingsActivate() {
+	s.settingsToggle(s.setd.sel)
+}
+
+// settingsStep changes the selected row's value (Left and Right): forward
+// with dir > 0, backward with dir < 0. Rows with two values just flip.
+func (s *state) settingsStep(dir int) {
 	st := &s.setd
-	if st.sel < len(st.rows) && st.rows[st.sel].kind == setToolsLink {
-		s.settingsOpenTools()
+	if st.sel >= len(st.rows) {
+		return
 	}
+	if dir < 0 {
+		switch st.rows[st.sel].kind {
+		case setTheme:
+			cur := tok().ID
+			if s.themeSystem {
+				cur = theme.SystemID
+			}
+			s.applyTheme(prevThemeID(cur), true)
+			st.note = ""
+			return
+		case setMotion:
+			prev := map[string]string{settings.MotionSystem: settings.MotionFull, settings.MotionFull: settings.MotionReduce, settings.MotionReduce: settings.MotionSystem}[s.motionMode]
+			if prev == "" {
+				prev = settings.MotionSystem
+			}
+			s.applyMotion(prev, true)
+			st.note = ""
+			return
+		}
+	}
+	s.settingsToggle(st.sel)
 }
 
 // settingsToggle flips the language, the video standard or the warp option.
 func (s *state) settingsToggle(i int) {
 	st := &s.setd
+	if i < len(st.rows) && st.rows[i].kind == setToolsLink {
+		s.settingsOpenTools()
+		return
+	}
 	if s.cfg == nil || i >= len(st.rows) {
 		return
 	}
@@ -254,13 +277,18 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &st.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 
+	// The router knows the tag only after the frame that registered its
+	// filters, so the request is repeated until the focus is there.
 	if st.focus {
-		st.focus = false
-		gtx.Execute(key.FocusCmd{Tag: &st.ed})
+		if gtx.Source.Focused(&st.keyTag) {
+			st.focus = false
+		} else {
+			gtx.Execute(key.FocusCmd{Tag: &st.keyTag})
+		}
 	}
-	var fs []event.Filter
-	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow} {
-		fs = append(fs, key.Filter{Focus: &st.ed, Name: n})
+	fs := []event.Filter{key.FocusFilter{Target: &st.keyTag}}
+	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace} {
+		fs = append(fs, key.Filter{Focus: &st.keyTag, Name: n})
 	}
 	for {
 		ev, ok := gtx.Event(fs...)
@@ -279,25 +307,22 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			s.settingsSelect(st.sel - 1)
 		case key.NameDownArrow:
 			s.settingsSelect(st.sel + 1)
-		}
-	}
-	for {
-		ev, ok := st.ed.Update(gtx)
-		if !ok {
-			break
-		}
-		if _, ok := ev.(widget.SubmitEvent); ok {
-			s.settingsSave()
+		case key.NameLeftArrow:
+			s.settingsStep(-1)
+		case key.NameRightArrow:
+			s.settingsStep(1)
+		case key.NameReturn, key.NameEnter, key.NameSpace:
+			s.settingsActivate()
 		}
 	}
 
 	titleSp, bodySp := unit.Sp(14), unit.Sp(13)
 	pad, gap := gtx.Dp(16), gtx.Dp(8)
-	rowH, fieldH, btnH := gtx.Dp(22), gtx.Dp(26), gtx.Dp(28)
+	rowH, btnH := gtx.Dp(22), gtx.Dp(28)
 	boxW := min(gtx.Dp(680), win.X-2*gtx.Dp(20))
 	innerW := boxW - 2*pad
 	rows := min(len(st.rows), setVisible)
-	boxH := pad + s.textH(gtx, titleSp) + gap + rows*rowH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
+	boxH := pad + s.textH(gtx, titleSp) + gap + rows*rowH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	// The wheel scrolls the rows, over the box and over a row.
@@ -308,7 +333,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 		st.top = min(max(st.top+step, 0), max(len(st.rows)-setVisible, 0))
 	}
-	for _, pe := range areaS(gtx, &st.box, box, pointer.Press|pointer.Scroll, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title"))) {
+	for _, pe := range areaS(gtx, &st.keyTag, box, pointer.Press|pointer.Scroll, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title"))) {
 		if pe.Kind == pointer.Scroll {
 			wheel(pe)
 		}
@@ -325,7 +350,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	for _, r := range st.rows {
 		labelW = max(labelW, s.textW(gtx, s.settingsLabel(r), bodySp)+gtx.Dp(4))
 	}
-	labelW = min(labelW, innerW*2/5)
+	labelW = min(labelW, innerW*3/5)
 	for n := 0; n < rows; n++ {
 		i := st.top + n
 		if i >= len(st.rows) {
@@ -343,8 +368,12 @@ func (s *state) layoutSettings(gtx layout.Context) {
 				wheel(pe)
 			}
 			if pe.Kind == pointer.Press {
-				s.settingsSelect(i)
-				s.settingsToggle(i)
+				// A click selects; a click on the selected row acts on it.
+				if i == st.sel {
+					s.settingsToggle(i)
+				} else {
+					s.settingsSelect(i)
+				}
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		}
@@ -355,35 +384,14 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	}
 	y += gap
 
-	// The field of the selected program.
-	in := image.Rect(x0, y, box.Max.X-pad, y+fieldH)
-	kit.FillRRect(gtx.Ops, in, gtx.Dp(4), tok().Focus)
-	kit.FillRRect(gtx.Ops, in.Inset(1), gtx.Dp(3), tok().Base)
-	func() {
-		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
-		g := gtx
-		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
-		if st.sel < len(st.rows) {
-			st.ed.SemanticLabel = s.settingsLabel(st.rows[st.sel])
-		}
-		m := material.Editor(s.th, &st.ed, "")
-		m.TextSize, m.Color = bodySp, tok().Text
-		m.Layout(g)
-	}()
-	y += fieldH + gap
 	if st.note != "" {
 		s.drawText(gtx, image.Pt(x0, y), st.note, bodySp, tok().TextSecondary, innerW)
 	}
 	y += s.textH(gtx, bodySp) + gap
 
-	sl, cl := s.tr.T("settings_save"), s.tr.T("btn_close")
-	sw := s.textW(gtx, sl, bodySp) + 2*gtx.Dp(14)
+	cl := s.tr.T("btn_close")
 	cw := s.textW(gtx, cl, bodySp) + 2*gtx.Dp(14)
 	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
-	sr := image.Rect(cr.Min.X-gap-sw, y, cr.Min.X-gap, y+btnH)
-	if s.btn(gtx, s.btnFor(&st.save), sr, btnSpec{label: sl, textSp: bodySp, variant: kit.Primary, noTip: true}) {
-		s.settingsSave()
-	}
 	if s.btn(gtx, s.btnFor(&st.close), cr, btnSpec{label: cl, textSp: bodySp, noTip: true}) {
 		s.closeSettings()
 		return

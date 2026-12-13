@@ -65,12 +65,12 @@ func (s *state) themeSync() {
 	}
 }
 
-// appearanceItems is the View > Appearance menu: theme, language, fonts.
+// appearanceItems is the View > Appearance menu: theme and fonts. The
+// language is two items of the View menu itself.
 func (s *state) appearanceItems() []menuItem {
 	out := []menuItem{{cmd: ide.CmdThemeSystem}}
 	out = append(out, s.themeItems()...)
-	return append(out, menuItem{sep: true}, menuItem{cmd: ide.CmdViewLanguageEn}, menuItem{cmd: ide.CmdViewLanguagePl},
-		menuItem{sep: true}, menuItem{cmd: ide.CmdViewPixelFont}, menuItem{cmd: ide.CmdViewPetsciiGlyphs})
+	return append(out, menuItem{sep: true}, menuItem{cmd: ide.CmdViewPixelFont}, menuItem{cmd: ide.CmdViewPetsciiGlyphs})
 }
 
 // styleTheme gives the material theme and every editor view the colours
@@ -128,6 +128,24 @@ func nextThemeID(id string) string {
 	for i, t := range all {
 		if t.ID == id {
 			return all[(i+1)%len(all)].ID
+		}
+	}
+	return all[0].ID
+}
+
+// prevThemeID is the theme before id; "follow the system" sits between the
+// last theme and the first.
+func prevThemeID(id string) string {
+	all := theme.All()
+	if id == theme.SystemID {
+		return all[len(all)-1].ID
+	}
+	if all[0].ID == id {
+		return theme.SystemID
+	}
+	for i, t := range all {
+		if t.ID == id {
+			return all[i-1].ID
 		}
 	}
 	return all[0].ID
