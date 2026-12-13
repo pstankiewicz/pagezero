@@ -569,6 +569,7 @@ history_length = 64           # instructions of history shown at a stop; 0 = 64,
 measure_calls = 1             # calls "Measure Function" runs; 0 = 1, at most 1000
 basic_error_stop = false      # keep VICE stopped at a BASIC run time error
 error_help = true             # open the help panel when a program stops with an error
+raise_on_stop = true          # bring the PageZero window to the front at a breakpoint stop
 
 [profiler]
 timeline_captures = 4         # reads for one raster timeline; 0 = 4, at most 16

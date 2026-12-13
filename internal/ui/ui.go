@@ -304,6 +304,9 @@ type state struct {
 	gp       gitPanel // the Git panel (gitpanel.go)
 
 	closeWindow func()
+	// raiseWindow brings the window to the front (nil in tests); a window
+	// system that refuses it leaves the window where it is.
+	raiseWindow func()
 	arg         string // what discover was asked for
 	argExplicit bool   // the workspace was named by the user, not remembered
 	lastKind    ide.Kind
@@ -443,6 +446,7 @@ func Run(w *app.Window, opts Options) error {
 
 	s.dlg.attach(w)
 	s.closeWindow = func() { w.Perform(system.ActionClose) }
+	s.raiseWindow = func() { w.Perform(system.ActionRaise) }
 	var ops op.Ops
 	var smoke *smokeWriter
 	if opts.SmokeReport != "" {

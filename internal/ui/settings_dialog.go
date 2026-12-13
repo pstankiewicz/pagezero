@@ -28,6 +28,7 @@ const (
 	setWarp
 	setFastGuest
 	setErrHelp
+	setRaise
 	setToolsLink // opens the Tools window
 )
 
@@ -55,7 +56,7 @@ func (s *state) openSettings() {
 	s.closeMenus()
 	s.pal.open = false
 	st.rows = nil
-	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setMotion}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp})
+	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setMotion}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp}, setRow{kind: setRaise})
 	st.rows = append(st.rows, setRow{kind: setToolsLink})
 	for len(st.hits) < len(st.rows) {
 		st.hits = append(st.hits, new(hit))
@@ -184,6 +185,8 @@ func (s *state) settingsToggle(i int) {
 		err = settings.SetEmulatorFastGuestBoot(path, !st.set.Emulator.FastGuestBoot)
 	case setErrHelp:
 		err = settings.SetDebugErrorHelp(path, !st.set.Debug.ErrorHelp)
+	case setRaise:
+		err = settings.SetDebugRaiseOnStop(path, !st.set.Debug.RaiseOnStop)
 	case setToolsLink:
 		s.settingsOpenTools()
 		return
@@ -214,6 +217,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_fast_guest")
 	case setErrHelp:
 		return s.tr.T("settings_error_help")
+	case setRaise:
+		return s.tr.T("settings_raise_on_stop")
 	case setToolsLink:
 		return s.tr.T("settings_tools")
 	}
@@ -259,6 +264,11 @@ func (s *state) settingsValue(r setRow) string {
 		return s.tr.T("settings_off")
 	case setErrHelp:
 		if st.set.Debug.ErrorHelp {
+			return s.tr.T("settings_on")
+		}
+		return s.tr.T("settings_off")
+	case setRaise:
+		if st.set.Debug.RaiseOnStop {
 			return s.tr.T("settings_on")
 		}
 		return s.tr.T("settings_off")
