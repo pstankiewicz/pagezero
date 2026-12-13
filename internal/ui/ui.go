@@ -245,23 +245,24 @@ type state struct {
 	disk diskState
 
 	// The window shell.
-	cfg    *ide.UserConfig
-	keymap *ide.Keymap
-	sess   *ide.SavedSession
-	grid   grid
-	exp    projectTree
-	menu   menuState
-	nm     nativeMenu // the system's menu bar (macOS)
-	pal    palette
-	scr    scriptState        // user scripts (scripts.go)
-	binReq bool               // the hex tab takes the keyboard on the next frame
-	td     *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
-	lint   []problems.Problem // findings of the 6502 performance lint
-	asmt   asmTestState       // the 6502 unit tests
-	gt     gameTestState      // the recorded-input game tests
-	sym    symState
-	refJob *refJob
-	renJob *renameJob
+	cfg     *ide.UserConfig
+	keymap  *ide.Keymap
+	sess    *ide.SavedSession
+	grid    grid
+	exp     projectTree
+	menu    menuState
+	nm      nativeMenu // the system's menu bar (macOS)
+	pal     palette
+	scr     scriptState               // user scripts (scripts.go)
+	binReq  bool                      // the hex tab takes the keyboard on the next frame
+	toolMem map[string][]toolMemField // the last values of the tool dialogs, this session
+	td      *toolDlg                  // the open tool dialog (tables, gradients, text, calculator)
+	lint    []problems.Problem        // findings of the 6502 performance lint
+	asmt    asmTestState              // the 6502 unit tests
+	gt      gameTestState             // the recorded-input game tests
+	sym     symState
+	refJob  *refJob
+	renJob  *renameJob
 	// infoOverride replaces the build's address map in tests.
 	infoOverride *debuginfo.Info
 	fresh        map[string]freshEntry
