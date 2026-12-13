@@ -89,6 +89,18 @@ func (s *state) gitPushTags() {
 
 // ---- stash ----
 
+// gitStashDefaultMessage is the message of a one-click stash.
+const gitStashDefaultMessage = "WIP"
+
+// gitStashQuick puts the changes of the tracked files away at once under the
+// default message.
+func (s *state) gitStashQuick() {
+	s.showGitTab(gitTabStash)
+	s.gitJob("stash", s.tr.T("git_ok_stash"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		return noValue(c.StashPush(ctx, gitStashDefaultMessage, false))
+	}, func(any) { s.gitReloadOpen("") })
+}
+
 // gitStashNew asks what to put away and under which name.
 func (s *state) gitStashNew() {
 	s.showGitTab(gitTabStash)
