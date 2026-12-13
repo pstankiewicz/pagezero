@@ -18,3 +18,4 @@ See task_plan.md.
 - 2026-12-13: wave 8 full verify+bench green (start 379 ms; A/B rerun w7 vs w8 equal 350-370 ms, noise from xmega65 at 100% CPU of another session). Wave 9 started.
 - Wave 9 merged (f8abdef7). Open after wave 9: conflict and reference commands have no keys; theme preview only in the menu; scoped rename refuses names defined in several scopes; @test icon stale after edits above it; Variables panel not live; C locals hover and multiplexer untested in real tools; explorer reload after undo may lag.
 - 2026-12-13: wave 9 full verify+bench green (5789 tests, start 312 ms, RAM 60.9/104.8 MB). All planned waves done. Audit 4 started.
+- 2026-12-13: audit 4 done (docs/audit/audit4-area-*.md): A 27 done/6 partly, B 29/4, C 33/5, nothing not done or regressed; 7 small bugs. Fix round f15-fix4-a/b/c started.
