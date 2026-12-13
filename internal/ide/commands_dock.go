@@ -4,9 +4,10 @@ package ide
 // panels (CPU, Memory, Chips, Profiling, Time travel); a panel
 // command selects the panel's group and the panel, and shows the dock if
 // it was hidden. They are in Debug > Panels and the command palette and
-// have no default key.
+// have no default key; the group commands do.
 const (
 	CmdPanelRegs      Command = "debug.panel.regs"
+	CmdPanelVariables Command = "debug.panel.variables"
 	CmdPanelStack     Command = "debug.panel.stack"
 	CmdPanelDisasm    Command = "debug.panel.disasm"
 	CmdPanelLocals    Command = "debug.panel.locals"
@@ -28,9 +29,23 @@ const (
 	CmdPanelPoints    Command = "debug.panel.points"
 )
 
+// The commands that show one group of the dock (CPU, Memory, Chips, Profiling,
+// Time travel) with the panel it showed last. They have default keys in both
+// presets (see dockKeys).
+const (
+	CmdPanelGroup1 Command = "debug.panelGroup.1"
+	CmdPanelGroup2 Command = "debug.panelGroup.2"
+	CmdPanelGroup3 Command = "debug.panelGroup.3"
+	CmdPanelGroup4 Command = "debug.panelGroup.4"
+	CmdPanelGroup5 Command = "debug.panelGroup.5"
+)
+
+// GroupCommands lists them in the order of the dock's groups.
+var GroupCommands = []Command{CmdPanelGroup1, CmdPanelGroup2, CmdPanelGroup3, CmdPanelGroup4, CmdPanelGroup5}
+
 // PanelCommands lists them in the order of the dock's groups.
 var PanelCommands = []Command{
-	CmdPanelRegs, CmdPanelStack, CmdPanelDisasm, CmdPanelLocals, CmdPanelVars, CmdPanelWatch,
+	CmdPanelRegs, CmdPanelStack, CmdPanelDisasm, CmdPanelVariables, CmdPanelLocals, CmdPanelVars, CmdPanelWatch,
 	CmdPanelMemory, CmdPanelScreen, CmdPanelGfx, CmdPanelHeat,
 	CmdPanelIO, CmdPanelSID, CmdPanelVIC,
 	CmdPanelProfile, CmdPanelTimeline, CmdPanelCoverage,
@@ -38,4 +53,7 @@ var PanelCommands = []Command{
 	CmdPanelPoints,
 }
 
-func init() { AllCommands = append(AllCommands, PanelCommands...) }
+func init() {
+	AllCommands = append(AllCommands, PanelCommands...)
+	AllCommands = append(AllCommands, GroupCommands...)
+}

@@ -663,6 +663,8 @@ func (s *state) tutPanel() string {
 		return "watch"
 	case tabLocals:
 		return "locals"
+	case tabVariables:
+		return "variables"
 	case tabHeat:
 		return "heat"
 	case tabGfx:

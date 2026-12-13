@@ -54,7 +54,8 @@ const (
 	tabCoverage
 	tabVIC
 	tabRewind
-	tabRegs // the registers as a panel, for a dock too narrow for their column
+	tabRegs      // the registers as a panel, for a dock too narrow for their column
+	tabVariables // Locals, Variables and Watch in one list
 	numTabs
 )
 

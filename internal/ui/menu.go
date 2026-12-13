@@ -202,7 +202,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(code && s.gfx.imp == nil, whyFile)
 	case ide.CmdToggleDebugDock:
 		return gate(session, whySession)
-	case ide.CmdPanelRegs, ide.CmdPanelStack, ide.CmdPanelDisasm, ide.CmdPanelLocals, ide.CmdPanelVars, ide.CmdPanelWatch,
+	case ide.CmdPanelGroup1, ide.CmdPanelGroup2, ide.CmdPanelGroup3, ide.CmdPanelGroup4, ide.CmdPanelGroup5:
+		return gate(s.dbg != nil, whyGeneric)
+	case ide.CmdPanelVariables, ide.CmdPanelRegs, ide.CmdPanelStack, ide.CmdPanelDisasm, ide.CmdPanelLocals, ide.CmdPanelVars, ide.CmdPanelWatch,
 		ide.CmdPanelMemory, ide.CmdPanelScreen, ide.CmdPanelGfx, ide.CmdPanelHeat, ide.CmdPanelIO, ide.CmdPanelSID, ide.CmdPanelVIC,
 		ide.CmdPanelProfile, ide.CmdPanelTimeline, ide.CmdPanelCoverage, ide.CmdPanelHistory, ide.CmdPanelRewind,
 		ide.CmdPanelSnapshots, ide.CmdPanelPoints:

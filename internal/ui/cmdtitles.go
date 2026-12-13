@@ -249,6 +249,18 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_debug_panel_stack")
 	case ide.CmdPanelDisasm:
 		return s.tr.T("cmd_debug_panel_disasm")
+	case ide.CmdPanelVariables:
+		return s.tr.T("cmd_debug_panel_variables")
+	case ide.CmdPanelGroup1:
+		return s.tr.T("cmd_debug_panelGroup_1")
+	case ide.CmdPanelGroup2:
+		return s.tr.T("cmd_debug_panelGroup_2")
+	case ide.CmdPanelGroup3:
+		return s.tr.T("cmd_debug_panelGroup_3")
+	case ide.CmdPanelGroup4:
+		return s.tr.T("cmd_debug_panelGroup_4")
+	case ide.CmdPanelGroup5:
+		return s.tr.T("cmd_debug_panelGroup_5")
 	case ide.CmdPanelLocals:
 		return s.tr.T("cmd_debug_panel_locals")
 	case ide.CmdPanelVars:

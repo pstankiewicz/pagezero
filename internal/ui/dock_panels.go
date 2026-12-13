@@ -64,7 +64,7 @@ func (s *state) request() ide.Request {
 		d.tab = tabStack // the tab of a C64 session, now on another machine
 	}
 	r := ide.Request{Want: ide.WantRegs | ide.WantPoints}
-	if s.ctl.Watches.Len() > 0 || d.tab == tabWatch {
+	if s.ctl.Watches.Len() > 0 || d.tab == tabWatch || d.tab == tabVariables {
 		r.Want |= ide.WantWatch
 	}
 	s.requestHeatGfx(&r)
@@ -86,6 +86,8 @@ func (s *state) request() ide.Request {
 		r.Want |= ide.WantVars
 	case tabLocals:
 		r.Want |= ide.WantLocals
+	case tabVariables:
+		r.Want |= ide.WantLocals | ide.WantVars | ide.WantWatch
 	case tabSID:
 		r.Want |= ide.WantSID
 		r.SIDChips = s.musicChips()
@@ -202,6 +204,8 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 		s.layoutWatch(pp, r, snap)
 	case tabLocals:
 		s.layoutLocals(pp, r, snap)
+	case tabVariables:
+		s.layoutVariables(pp, r, snap)
 	case tabHeat:
 		s.layoutHeat(pp, r, snap)
 	case tabGfx:
