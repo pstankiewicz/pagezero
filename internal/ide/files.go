@@ -3,6 +3,7 @@ package ide
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -222,4 +223,100 @@ func RelSlash(root, path string) string {
 		return ""
 	}
 	return filepath.ToSlash(rel)
+}
+
+// maxDupEntries bounds how many entries Duplicate copies from a folder.
+const maxDupEntries = 20000
+
+// DuplicateName picks a free name next to path: "a.asm" becomes
+// "a copy.asm", then "a copy 2.asm", and so on.
+func DuplicateName(path string) string {
+	dir, base := filepath.Split(path)
+	ext := filepath.Ext(base)
+	st, err := os.Lstat(path)
+	if err == nil && st.IsDir() {
+		ext = ""
+	}
+	stem := strings.TrimSuffix(base, ext)
+	for i := 1; ; i++ {
+		suffix := " copy"
+		if i > 1 {
+			suffix = fmt.Sprintf(" copy %d", i)
+		}
+		p := filepath.Join(dir, stem+suffix+ext)
+		if _, err := os.Lstat(p); err != nil {
+			return p
+		}
+	}
+}
+
+// Duplicate copies a file or a folder (with its contents) to a free name
+// next to it and returns the new path. Symbolic links are not followed and
+// not copied. Both ends must lie inside root.
+func Duplicate(root, path string) (string, error) {
+	if err := checkRemovable(root, path); err != nil {
+		return "", errors.New("refusing to copy outside the project folder")
+	}
+	st, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		return "", errors.New("symbolic links are not copied")
+	}
+	dst := DuplicateName(path)
+	if !project.Inside(root, dst) {
+		return "", errors.New("the copy would be outside the project folder")
+	}
+	count := 0
+	if err := copyTree(path, dst, st, &count, 0); err != nil {
+		_ = os.RemoveAll(dst)
+		return "", err
+	}
+	return dst, nil
+}
+
+func copyTree(src, dst string, st os.FileInfo, count *int, depth int) error {
+	if *count++; *count > maxDupEntries || depth > 64 {
+		return errors.New("too many entries to copy")
+	}
+	if st.IsDir() {
+		if err := os.Mkdir(dst, 0o755); err != nil {
+			return err
+		}
+		des, err := os.ReadDir(src)
+		if err != nil {
+			return err
+		}
+		for _, de := range des {
+			info, err := de.Info()
+			if err != nil {
+				return err
+			}
+			if info.Mode()&os.ModeSymlink != 0 || !(info.IsDir() || info.Mode().IsRegular()) {
+				continue
+			}
+			if err := copyTree(filepath.Join(src, de.Name()), filepath.Join(dst, de.Name()), info, count, depth+1); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if !st.Mode().IsRegular() {
+		return errors.New("not a regular file")
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }

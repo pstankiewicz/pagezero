@@ -213,11 +213,11 @@ func TestExplorerFileOperations(t *testing.T) {
 	s := h.s
 	s.exp.sel = s.exp.root
 	s.expNew(false)
-	if s.gfx.ask == nil {
-		t.Fatal("no question for the file name")
+	if s.exp.edit == nil {
+		t.Fatal("no name field in the tree")
 	}
-	s.gfx.ask.ed.SetText("fresh.asm")
-	s.gfx.ask.submit("fresh.asm")
+	s.exp.edit.ed.SetText("fresh.asm")
+	s.expCommitEdit()
 	if _, err := os.Stat(filepath.Join(root, "fresh.asm")); err != nil {
 		t.Fatal("file not created")
 	}
@@ -227,7 +227,12 @@ func TestExplorerFileOperations(t *testing.T) {
 	// A name that leaves the folder is refused.
 	s.exp.sel = s.exp.root
 	s.expNew(false)
-	s.gfx.ask.submit("../evil.asm")
+	s.exp.edit.ed.SetText("../evil.asm")
+	s.expCommitEdit()
+	if s.exp.edit == nil {
+		t.Fatal("a refused name closed the field")
+	}
+	s.expEndEdit()
 	if _, err := os.Stat(filepath.Join(filepath.Dir(root), "evil.asm")); err == nil {
 		t.Fatal("created a file outside the root")
 	}
@@ -240,7 +245,8 @@ func TestExplorerFileOperations(t *testing.T) {
 	})
 	n := s.expFind(filepath.Join(root, "fresh.asm"))
 	s.expRename(n)
-	s.gfx.ask.submit("renamed.asm")
+	s.exp.edit.ed.SetText("renamed.asm")
+	s.expCommitEdit()
 	if s.doc.Name() != "renamed.asm" {
 		t.Fatalf("open document is still %q", s.doc.Name())
 	}

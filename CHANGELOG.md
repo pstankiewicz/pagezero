@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Explorer: header icon buttons (New File, New Folder, Collapse All, Refresh)
+  with tooltips, names typed in place in the tree (Enter, Esc), and Duplicate
+  in the context menu.
 - The Settings dialog groups its rows into Appearance, Editor, Emulator,
   Debugger and More, with titles the selection skips. New rows: Vim mode,
   inlay hints, minimap, address and cycles in the gutter, Git markers, pixel

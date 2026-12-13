@@ -2431,8 +2431,12 @@ The one exception is the menu bar on a Mac, which is the system's.
 - **Explorer** (left, Ctrl/Cmd+B toggles it; in a window narrower than 600
   px it collapses by itself and returns when the window is wider, and the
   toggle shows it for the moment): the project tree, folders first,
-  loaded when a folder opens. Arrow keys, Enter, Left and Right. Right-click:
-  new file, new folder, rename, delete (to the trash where possible, otherwise
+  loaded when a folder opens. Arrow keys, Enter, Left and Right. The header
+  has four icon buttons with tooltips: New File, New Folder, Collapse All and
+  Refresh. A new name and a rename are typed in the tree itself (Enter
+  accepts, Esc cancels; a refused name keeps the field open and says why).
+  Right-click: new file, new folder, rename, duplicate (`name copy.ext`, for a
+  folder with its contents), delete (to the trash where possible, otherwise
   after a confirmation), reveal in Finder or Explorer, copy path, refresh. The
   context menu of the root folder also has `Close Folder` (the same as
   `File > Close Folder` and the command palette): it asks about unsaved files,
