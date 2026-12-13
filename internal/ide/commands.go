@@ -155,8 +155,8 @@ const (
 	// CmdGfxExportPointers writes the sprite pointer table of a sprite set.
 	CmdGfxExportPointers Command = "gfx.exportPointers"
 	// CmdGfxD018 works out the $D018 value for a character set and screen address.
-	CmdGfxD018 Command = "gfx.d018"
-	CmdGfxCloseTab       Command = "gfx.closeTab"
+	CmdGfxD018     Command = "gfx.d018"
+	CmdGfxCloseTab Command = "gfx.closeTab"
 	// The runnable program, the C source and the .bin files of an asset, and
 	// new tile/map and FLI pictures.
 	CmdGfxExportPRG  Command = "gfx.exportPRG"
