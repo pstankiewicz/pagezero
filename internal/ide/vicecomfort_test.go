@@ -3,6 +3,7 @@ package ide
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -128,7 +129,7 @@ func TestRunDoesNotReuseAfterOptionsChange(t *testing.T) {
 	}
 }
 
-func TestRestartResetsAndStartsAgainWithoutBuild(t *testing.T) {
+func TestRestartBuildsFirstThenResetsAndStarts(t *testing.T) {
 	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
 	cf := r.comfort()
 	if err := r.ctl.Restart(); !errors.Is(err, ErrNoSession) {
@@ -142,11 +143,56 @@ func TestRestartResetsAndStartsAgainWithoutBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.wait("restart", func(st Status) bool { return idle(st) && st.Kind == KindRunning && cf.nStarted() == 1 })
-	if cf.resets != 1 || cf.builds != builds || len(r.sessions) != 0 || len(r.launches) != 1 {
+	if cf.resets != 1 || cf.builds != builds+1 || len(r.sessions) != 0 || len(r.launches) != 1 {
 		t.Fatalf("resets %d builds %d->%d sessions %d launches %d", cf.resets, builds, cf.builds, len(r.sessions), len(r.launches))
 	}
 	if cf.started[0] != "main.prg" && filepath.Ext(cf.started[0]) != ".prg" {
 		t.Fatalf("started %q", cf.started[0])
+	}
+}
+
+// A source edited since the run (for instance one Apply Changes refused) is
+// in the program Restart starts.
+func TestRestartStartsTheEditedSource(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
+	r.comfort()
+	r.start(true)
+	st := r.wait("run", func(st Status) bool { return idle(st) && st.Kind == KindRunning })
+	<-r.sessions
+	before, err := os.ReadFile(st.Result.Output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.proj.Root, "a.bas"), []byte("10 print 2222\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ctl.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	st = r.wait("restart", func(st Status) bool { return idle(st) && st.Kind == KindRunning })
+	after, err := os.ReadFile(st.Result.Output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) == string(after) {
+		t.Fatal("restart ran the old build")
+	}
+}
+
+// A failed build keeps the program running and starts nothing.
+func TestRestartAfterFailedBuildKeepsRunning(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
+	cf := r.comfort()
+	r.start(true)
+	r.wait("run", func(st Status) bool { return idle(st) && st.Kind == KindRunning })
+	<-r.sessions
+	r.buildFn = func(context.Context) error { return errors.New("boom") }
+	if err := r.ctl.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	r.wait("failed", func(st Status) bool { return idle(st) && st.Kind == KindError })
+	if cf.resets != 0 || cf.nStarted() != 0 || !r.ctl.SessionRunning() {
+		t.Fatalf("resets %d started %d running %v", cf.resets, cf.nStarted(), r.ctl.SessionRunning())
 	}
 }
 
@@ -223,8 +269,14 @@ func TestRestartUnderDebuggerKeepsTheDebugSession(t *testing.T) {
 	if fake.Count("Autostart") != 1 {
 		t.Fatalf("calls %q", fake.Calls())
 	}
+	builds := 0
+	r.buildFn = func(context.Context) error { builds++; return nil }
 	if err := r.ctl.Restart(); err != nil {
 		t.Fatalf("restart under the debugger: %v", err)
+	}
+	r.wait("rebuilt", func(st Status) bool { return st.Debug.Active && !st.Busy && fake.Count("Autostart") == 2 })
+	if builds != 1 {
+		t.Fatalf("restart built %d times", builds)
 	}
 	if fake.Count("Autostart") != 2 {
 		t.Fatalf("the program was not started again: %q", fake.Calls())
@@ -232,8 +284,9 @@ func TestRestartUnderDebuggerKeepsTheDebugSession(t *testing.T) {
 	if st := r.ctl.Status(); !st.Debug.Active {
 		t.Fatalf("the debug session ended: %+v", st.Debug)
 	}
-	if fake.Count("AddBreakpoint a.bas:2") != 1 {
-		t.Fatalf("breakpoints were set again: %q", fake.Calls())
+	// The rebuild may move a line: the point is put again, once.
+	if fake.Count("AddBreakpoint a.bas:2") != 2 || fake.Count("RemovePoint") != 1 {
+		t.Fatalf("breakpoints were not kept: %q", fake.Calls())
 	}
 	r.ctl.Shutdown()
 }

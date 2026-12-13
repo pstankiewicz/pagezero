@@ -141,6 +141,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Restart Program builds the sources first (nothing is rebuilt when none changed),
+  also under the debugger. Before, it started the previous build, so the "Restart
+  Program" button of a refused Apply Changes ran the program without your edit.
+  A failed build keeps the running program.
 - On macOS and the BSDs a VICE started by PageZero no longer stays running
   for hours after the IDE or a test run was killed hard. The next start of
   PageZero (and of a test run that starts VICE) ends such leftovers: only

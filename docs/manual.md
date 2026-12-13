@@ -439,7 +439,9 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
   VICE and saves the choice as `[emulator] sound` (default `true`), which
   is also what the next VICE starts with.
 - Build > Restart Program (also in the palette, no default key) resets the
-  machine and starts the last built program again, without a build. Under the
+  machine and starts the program again. It builds first (nothing is rebuilt
+  when no source changed), so an edit that Apply Changes refused is in the
+  program that starts; a failed build keeps the running program. Under the
   debugger the same debug session goes on (breakpoints and watches stay).
   Without a running VICE it does a normal Run.
 - Build > Apply Changes to Running Program (Alt+F5, also in the palette)
@@ -1955,8 +1957,8 @@ folders and, on macOS, `/Applications/x16emu*`.
   them is refused.
 - **Run.** PageZero starts `x16emu -prg <file> -run -scale 2`, in the
   project folder (`-fsroot`), with `-sound none` when the sound is off.
-  Shift+F5 stops it and a second run replaces it. Restart Program starts it
-  again with the last build. x16emu takes a PRG only: a disk or cartridge
+  Shift+F5 stops it and a second run replaces it. Restart Program builds and
+  starts it again. x16emu takes a PRG only: a disk or cartridge
   target is refused.
 - **Debug.** x16emu has no remote interface: no monitor socket and no GDB
   stub (its `-testbench` mode has no breakpoints or stepping). PageZero's
@@ -2061,8 +2063,8 @@ on Linux Xemu publishes an amd64 `.deb` only, so locate the program there.
   the sound is off.
   Xemu picks the mode from the load address: `$2001` starts the program in
   MEGA65 mode, `$0801` in C64 mode. Its output is kept to the last 8 KB.
-  Shift+F5 stops it, a second run replaces it and Restart Program starts it
-  again with the last build. xmega65 takes a PRG only here: a disk or
+  Shift+F5 stops it, a second run replaces it and Restart Program builds and
+  starts it again. xmega65 takes a PRG only here: a disk or
   cartridge target is refused.
 - **Debug.** F5 debugs a MEGA65 program in xmega65 through Xemu's serial
   monitor (`uartmon`); see [Debugging on the MEGA65](#debugging-on-the-mega65)
@@ -3254,7 +3256,9 @@ It refuses, writes nothing and says why, when:
 
 A refusal shows a strip above the status bar with Restart Program and Cancel;
 for the data rules it also offers Apply anyway, which writes the new values
-over what the program stored. The program is never restarted without asking.
+over what the program stored. The program is never restarted without asking;
+Restart Program builds your current sources first, so the edit that was
+refused is what starts.
 With `[run] hot_reload_on_save = true` in `settings.toml` every save of a
 project file while a program runs applies the change the same way; a refusal
 then only shows in the status bar and the Problems panel.
