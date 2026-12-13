@@ -3046,7 +3046,7 @@ watch_basicvar = "\"{{.Arg1}}\" is not a BASIC variable (A, N%, NAME$, A(3), B%(
 dbg_tab_locals = "Locals"
 dbg_tab_variables = "All variables"
 dbg_watch_empty_short = "Add an expression with the + button."
-dbg_vars_section_error = "{{.Name}}: {{.Err}}"
+dbg_vars_section_error = "{{.Name}} could not be read: {{.Err}}"
 dbg_locals_none = "No locals here: the stop is outside a C function, or the debug information has none."
 # The machine code assistant (internal/lang/mcassist, internal/ui/mcmsg.go).
 mc_branch_range = "{{.Arg1}} {{.Arg2}}: the target is at least {{.Arg3}} bytes away, but a branch reaches only -128 to +127"

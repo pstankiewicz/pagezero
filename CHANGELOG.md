@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Debug dock: keys for the five groups (Alt+Shift+1 to 5, Cmd+Alt+1 to 5 on a
+  Mac) and an `All variables` panel that lists Locals, Variables and Watch
+  in one list.
 - Game tests: while a test is recorded the toolbar shows `Stop Recording` and
   `Add assertion` buttons.
 - 6502 tests: a run triangle in the gutter of every `@test` line runs that one

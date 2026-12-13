@@ -52,3 +52,28 @@ func TestDuplicateRefusesRootAndOutside(t *testing.T) {
 		t.Fatal("copied a file outside the root")
 	}
 }
+
+// The dock group keys, Undo Last Step and Debug to Cursor have a key in
+// every preset, and no other command has the same key.
+func TestDockKeysInEveryPreset(t *testing.T) {
+	want := append(append([]Command{}, GroupCommands...), CmdUndoLastStep, CmdDebugToCursor)
+	for _, pc := range presetCases() {
+		seen := map[chord]Command{}
+		for _, b := range pc.binds {
+			c := chord{b.Name, b.Modifiers}
+			if o, dup := seen[c]; dup {
+				t.Errorf("%s: %s and %s share %s", pc.name, o, b.Command, FormatKey(b.Name, b.Modifiers, pc.mac))
+			}
+			seen[c] = b.Command
+		}
+		for _, c := range want {
+			found := false
+			for _, b := range pc.binds {
+				found = found || b.Command == c
+			}
+			if !found {
+				t.Errorf("%s: %s has no key", pc.name, c)
+			}
+		}
+	}
+}

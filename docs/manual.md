@@ -3559,12 +3559,16 @@ also in the next session and after a restart.
 | SID | decoded registers of the project's SID chips ([section 15](#15-music-and-sid)) |
 | Watch | watch expressions evaluated at every stop (below) |
 | Locals | locals and parameters of the C function the program is in |
+| All variables | Locals, Variables and Watch in one scrolling list, with a heading for each section; the tabs of their own stay |
 | Heat map | reads, writes and executes per address (below) |
 | Graphics | memory drawn as characters, sprites or bitmaps (below) |
 
 Every panel has a command, `Debug Panel: <name>` (`Debug > Panels` and the
 command palette, no default key), that shows the dock, selects the panel's
-group and the panel. A panel with nothing to show says so with an icon, one
+group and the panel. The five groups have keys: Alt+Shift+1 to 5 (Cmd+Alt+1 to
+5 on a Mac) show CPU, Memory, Chips, Profiling and Time travel with the panel
+each showed last, in both keymap presets (Alt+1 alone is the explorer in the
+JetBrains preset). A panel with nothing to show says so with an icon, one
 sentence and, where there is something to do, a button: the Breakpoints panel
 names the key of Toggle Breakpoint in the keymap in use, Snapshots the keys of
 Save and Restore Snapshot, Watch offers Add expression; while the program runs

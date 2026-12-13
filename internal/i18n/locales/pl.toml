@@ -3046,7 +3046,7 @@ watch_basicvar = "\"{{.Arg1}}\" nie jest zmienną BASIC (A, N%, NAME$, A(3), B%(
 dbg_tab_locals = "Zmienne lokalne"
 dbg_tab_variables = "Wszystkie zmienne"
 dbg_watch_empty_short = "Dodaj wyrażenie przyciskiem +."
-dbg_vars_section_error = "{{.Name}}: {{.Err}}"
+dbg_vars_section_error = "{{.Name}}: nie udało się odczytać: {{.Err}}"
 dbg_locals_none = "Brak zmiennych lokalnych: zatrzymanie poza funkcją C albo informacje debugowania ich nie mają."
 # The machine code assistant (internal/lang/mcassist, internal/ui/mcmsg.go).
 mc_branch_range = "{{.Arg1}} {{.Arg2}}: cel jest oddalony o co najmniej {{.Arg3}} bajtów, a skok warunkowy sięga tylko od -128 do +127"
