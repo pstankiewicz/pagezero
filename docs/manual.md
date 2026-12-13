@@ -2588,7 +2588,9 @@ are more than 10000). All matches on screen are highlighted, and the minimap
   the end of the file and says so.
 - **Options:** `Aa` match case, `W` whole word, `.*` regular expression, and
   `In selection` (see below). They are also commands (`Find: Match Case` and so
-  on) in the palette.
+  on) in the palette. `Aa`, `W`, `.*` and Keep case are remembered in
+  `session.json`, and so are the last 20 search texts: Up in the find field
+  recalls an older one, Down a newer one and then what you had typed.
 - **Regular expressions** are Go's RE2 syntax, which has no backreferences and
   runs in linear time, so no pattern can hang the editor. `^` and `$` match at
   every line. In regular expression mode the replacement may use `$1`, `${1}`

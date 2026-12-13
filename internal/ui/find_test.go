@@ -11,6 +11,7 @@ import (
 	"pagezero/internal/editor/buffer"
 
 	"pagezero/internal/ide"
+	"pagezero/internal/search"
 )
 
 const findSrc = "start\tlda #1\n\tsta $d020\n\tjmp start\n\tlda #2\n\tjsr start\n"
@@ -485,5 +486,58 @@ func TestStatusBarShowsCaretCount(t *testing.T) {
 	}
 	if _, ok := has(); ok {
 		t.Fatal("the count stays with one caret")
+	}
+}
+
+// The options Aa, W and .* are kept in the session and come back in a new
+// window.
+func TestFindOptionsAreRemembered(t *testing.T) {
+	h := findHarness(t, nil)
+	h.s.toggleOpt(0)
+	h.s.toggleOpt(2)
+	h.s.togglePreserve()
+	f := h.s.sess.Find
+	if f == nil || !f.Case || f.Word || !f.Regex || !f.Keep {
+		t.Fatalf("session %+v", f)
+	}
+	h.s.fb.opts, h.s.fb.preserve = search.Options{}, false
+	h.s.findLoad()
+	if o := h.s.fb.opts; !o.Case || o.Word || !o.Regex || !h.s.fb.preserve {
+		t.Fatalf("loaded %+v keep %v", o, h.s.fb.preserve)
+	}
+}
+
+// Up in the find field walks back through what was searched for, Down comes
+// forward and ends at what was typed.
+func TestFindHistoryUpAndDown(t *testing.T) {
+	h := findHarness(t, nil)
+	h.pressCmd(ide.CmdEditFind)
+	b := &h.s.fb
+	for _, w := range []string{"lda", "ldx", "start"} {
+		b.find.SetText(w)
+		h.frame()
+		h.frame()
+		h.press(key.NameReturn, 0)
+	}
+	if got := h.s.sess.Find.History; len(got) != 3 || got[0] != "start" || got[2] != "lda" {
+		t.Fatalf("history %v", got)
+	}
+	b.find.SetText("draft")
+	h.frame()
+	h.frame()
+	want := []string{"start", "ldx", "lda", "lda"}
+	for _, w := range want {
+		h.press(key.NameUpArrow, 0)
+		if b.find.Text() != w {
+			t.Fatalf("Up: %q, want %q", b.find.Text(), w)
+		}
+		h.frame()
+	}
+	for _, w := range []string{"ldx", "start", "draft"} {
+		h.press(key.NameDownArrow, 0)
+		if b.find.Text() != w {
+			t.Fatalf("Down: %q, want %q", b.find.Text(), w)
+		}
+		h.frame()
 	}
 }

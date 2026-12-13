@@ -381,6 +381,7 @@ func newState(opts Options, wake func()) *state {
 		s.exp.width = w
 	}
 	s.exp.visible = !s.sess.SidebarHidden
+	s.findLoad()
 	s.tbar.visible = !s.sess.ToolbarHidden
 	s.sid.heightDp = s.sess.SIDPanelHeight
 	s.dockHeightDp, s.dockRegsHide = s.sess.DockHeight, s.sess.DockRegsHidden

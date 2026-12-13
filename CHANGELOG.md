@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The find options `Aa`, `W`, `.*` and Keep case are remembered in
+  `session.json`, with a history of the last 20 search texts: Up and Down in the
+  find field walk through it.
 - Settings has a "Wrap long lines" row (plain text and Markdown only, every file,
   no file) that writes `[editor] word_wrap`.
 - The status bar shows "N carets" when the editor has several; a click on it
