@@ -57,3 +57,17 @@ func TestHexAnswerCanBeChangedFromTheHexTab(t *testing.T) {
 		t.Fatalf("not a charset editor; status %q", h.s.status)
 	}
 }
+
+func TestOpenGraphicsFileHasABrowseButton(t *testing.T) {
+	root := writeProject(t, map[string]string{"a.asm": "nop\n"})
+	h := newHarness(t, filepath.Join(root, "a.asm"), nil)
+	h.waitFor("file", func() bool { return h.s.doc.Path != "" && h.s.ws.Project != nil })
+	picked := filepath.Join(root, "x.spd")
+	h.s.dlg.chooseFile = func() (string, error) { return picked, nil }
+	h.s.disp.Do(ide.CmdGfxOpen)
+	if h.s.gfx.ask == nil || !h.s.gfx.ask.hasText {
+		t.Fatal("no path strip")
+	}
+	answer(t, h, "browse")
+	h.waitFor("the chosen file is tried", func() bool { return strings.Contains(h.s.status, "x.spd") })
+}

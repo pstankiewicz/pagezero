@@ -238,7 +238,10 @@ func (s *state) resolveUserPath(p string) (string, error) {
 func (s *state) askOpen() {
 	// Typing the path asks again what a raw file is, so a remembered answer
 	// can be changed here.
-	s.ask(s.tr.T("gfx_open_prompt"), "", nil, func(text string) { s.openGfxFileAsk(text, true) })
+	s.ask(s.tr.T("gfx_open_prompt"), "", []askButton{{label: s.tr.T("newproj_browse"), act: func() {
+		s.ask1(s.dlg.chooseFile, func(p string) { s.openGfxFileAsk(p, true) })
+	}}}, func(text string) { s.openGfxFileAsk(text, true) })
+	s.gfx.ask.wide = true
 }
 
 // gfxRefused reports, in the status bar, that the project's machine has no
@@ -547,6 +550,7 @@ type askStrip struct {
 	label   string
 	ed      widget.Editor
 	hasText bool
+	wide    bool // a long text field beside the buttons (a path)
 	submit  func(string)
 	buttons []askButton
 	focus   bool
@@ -630,7 +634,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 	x = lbl(a.label, x)
 	if a.hasText {
 		width := 420
-		if len(a.buttons) > 0 {
+		if len(a.buttons) > 0 && !a.wide {
 			width = 150
 		}
 		r := image.Rect(x, gtx.Dp(3), min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), h-gtx.Dp(3))
