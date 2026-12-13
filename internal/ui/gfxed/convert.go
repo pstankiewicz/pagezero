@@ -257,3 +257,41 @@ func (e *Editor) markRect(c gfx.Conflict) image.Rectangle {
 	}
 	return image.Rectangle{}
 }
+
+// MarkCount is the number of places a conversion could not keep.
+func (e *Editor) MarkCount() int { return len(e.marks) }
+
+// StepMark moves to the next (d > 0) or the earlier (d < 0) place a
+// conversion could not keep, wrapping around, and scrolls the picture so it
+// is in view. It reports false when nothing is marked.
+func (e *Editor) StepMark(d int) bool {
+	n := len(e.marks)
+	if n == 0 {
+		return false
+	}
+	i := e.markShown - 1 // the one shown before; -1 for none
+	if d >= 0 {
+		i = (i + 1) % n
+	} else {
+		i = (i - 1 + 2*n) % n
+	}
+	e.markShown = i + 1
+	m := e.marks[i]
+	r := e.markRect(m)
+	uw, uh := e.unit()
+	z := e.Zoom()
+	vp := e.layout.canvas
+	e.panX = max((r.Min.X+r.Max.X)*uw*z/2-vp.Dx()/2, 0)
+	e.panY = max((r.Min.Y+r.Max.Y)*uh*z/2-vp.Dy()/2, 0)
+	e.msg = e.tr.TF("gfx_mark_at", map[string]any{"I": i + 1, "N": n, "X": m.CellX, "Y": m.CellY})
+	e.rev++
+	return true
+}
+
+// currentMark is the place StepMark showed last, when it is still marked.
+func (e *Editor) currentMark() (gfx.Conflict, bool) {
+	if e.markShown < 1 || e.markShown > len(e.marks) {
+		return gfx.Conflict{}, false
+	}
+	return e.marks[e.markShown-1], true
+}

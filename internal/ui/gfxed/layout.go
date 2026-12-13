@@ -80,6 +80,10 @@ func (e *Editor) filters() []event.Filter {
 			fs = append(fs, key.Filter{Focus: e, Name: n, Optional: opt})
 		}
 	}
+	if len(e.marks) > 0 {
+		// F8 steps through the cells a conversion could not keep.
+		fs = append(fs, key.Filter{Focus: e, Name: key.NameF8, Optional: key.ModShift})
+	}
 	return e.plainFilters(fs)
 }
 
@@ -168,6 +172,13 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 			if e.sel != nil {
 				e.Clear()
 			}
+		case key.NameF8:
+			if ke.Modifiers.Contain(key.ModShift) {
+				e.StepMark(-1)
+			} else {
+				e.StepMark(1)
+			}
+			gtx.Execute(op.InvalidateCmd{})
 		case key.NameEscape:
 			e.sel = nil
 		}
@@ -574,6 +585,10 @@ func (e *Editor) layoutCanvas(gtx layout.Context, th *material.Theme, r image.Re
 		}
 		r := e.markRect(m)
 		fill(gtx, image.Rect(px(r.Min.X), py(r.Min.Y), px(r.Max.X), py(r.Max.Y)), colConfl)
+	}
+	if m, ok := e.currentMark(); ok {
+		r := e.markRect(m)
+		outline(gtx, image.Rect(px(r.Min.X), py(r.Min.Y), px(r.Max.X), py(r.Max.Y)), colConflLn, 2)
 	}
 	if c := e.conflict; c != nil && e.bitmapLike() {
 		cr := e.conflictRect(c)
