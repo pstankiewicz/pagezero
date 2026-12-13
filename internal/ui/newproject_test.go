@@ -28,10 +28,9 @@ func TestNewProjectDialogCreatesAndOpens(t *testing.T) {
 	if !s.np.open || s.np.err == "" {
 		t.Fatalf("empty name: open %v err %q", s.np.open, s.np.err)
 	}
-	// Pick the third template (Down twice), a reserved name, then a good one.
-	h.press(key.NameDownArrow, 0)
-	h.press(key.NameDownArrow, 0)
-	if s.np.sel != 2 {
+	// The dialog starts on the third template, the assembly demo; then a
+	// reserved name, then a good one.
+	if s.np.sel != 2 || s.np.list[s.np.sel].ID != "asm-irq" {
 		t.Fatalf("selected %d", s.np.sel)
 	}
 	h.typeText("con")

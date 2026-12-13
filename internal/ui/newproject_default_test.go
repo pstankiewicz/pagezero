@@ -47,7 +47,7 @@ func TestNewProjectDefaultsAndRemembers(t *testing.T) {
 	def := filepath.Join(home, "PageZero Projects")
 	s.runCommand(ide.CmdFileNewProject)
 	h.frame()
-	if s.np.parent != def || s.np.sel != 0 {
+	if s.np.parent != def || s.np.list[s.np.sel].ID != "asm-irq" {
 		t.Fatalf("parent %q sel %d", s.np.parent, s.np.sel)
 	}
 	if _, err := os.Stat(def); err == nil {

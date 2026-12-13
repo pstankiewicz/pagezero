@@ -102,8 +102,11 @@ func defaultProjectsDir() string {
 	return filepath.Join(home, "PageZero Projects")
 }
 
+// recommendedTemplate is the template a first project starts on.
+const recommendedTemplate = "asm-irq"
+
 // openNewProject opens the dialog. The template and the parent folder start
-// as the last ones used (they are kept in the session), else the first
+// as the last ones used (they are kept in the session), else the recommended
 // template and the default projects folder.
 func (s *state) openNewProject() {
 	np := &s.np
@@ -116,6 +119,13 @@ func (s *state) openNewProject() {
 			np.rows[i] = new(hit)
 		}
 		np.ed.SingleLine, np.ed.Submit = true, true
+		// The first project starts on the assembly demo, which the manual
+		// recommends; the last template used replaces it.
+		for i, t := range np.list {
+			if t.ID == recommendedTemplate {
+				np.sel = i
+			}
+		}
 		if s.sess != nil && s.sess.NewProjectTemplate != "" {
 			for i, t := range np.list {
 				if t.ID == s.sess.NewProjectTemplate {
@@ -599,6 +609,9 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			if t.Needs == "" {
 				// Builds with what PageZero brings: no other program needed.
 				badge := s.tr.T("newproj_badge_builtin")
+				if t.ID == recommendedTemplate {
+					badge = s.tr.T("newproj_badge_recommended")
+				}
 				bw = s.textW(gtx, badge, descSp) + gtx.Dp(14)
 				s.drawText(gtx, image.Pt(listR.Max.X-bw-gtx.Dp(10), ry+s.vcenter(gtx, descSp, rowH)), badge, descSp, tok().TextSecondary, bw)
 			}
