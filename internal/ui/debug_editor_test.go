@@ -346,3 +346,54 @@ func TestConditionPromptHintsAndValidates(t *testing.T) {
 		t.Fatalf("breakpoint %+v %v", bp, ok)
 	}
 }
+
+// The locals of a stop are read once however often the pointer rests on a
+// name, and an older stop's read is dropped.
+func TestStopLocalsCache(t *testing.T) {
+	var c stopLocals
+	if _, done, start := c.get(1); done || !start {
+		t.Fatal("first get must start a read")
+	}
+	if _, done, start := c.get(1); done || start {
+		t.Fatal("a pending read must not start another")
+	}
+	c.put(1, []ide.CVarRow{{Name: "i", Local: true}})
+	rows, done, start := c.get(1)
+	if !done || start || len(rows) != 1 || c.reads != 1 {
+		t.Fatalf("rows %v done %v start %v reads %d", rows, done, start, c.reads)
+	}
+	if _, done, start := c.get(2); done || !start {
+		t.Fatal("a new stop reads again")
+	}
+	c.put(1, []ide.CVarRow{{Name: "old"}})
+	if _, ok := c.peek(2); ok {
+		t.Fatal("the read of an older stop was kept")
+	}
+}
+
+// A local variable shows its place and value; one the debug information
+// cannot place at this stop shows nothing.
+func TestLocalLine(t *testing.T) {
+	r := newDebugRig(t)
+	rows := []ide.CVarRow{
+		{Name: "count", Local: true, Addr: 0xC010, Data: []byte{5, 0}},
+		{Name: "arg", Local: true, Reg: "A", Data: []byte{7}},
+		{Name: "gone", Local: true, Unavailable: true, Gone: true},
+		{Name: "global", Addr: 0xC020, Data: []byte{1}},
+	}
+	if got := r.s.localLine(rows, "count"); !strings.Contains(got, "count at $C010 = ") || !strings.Contains(got, "5") {
+		t.Fatalf("count: %q", got)
+	}
+	if got := r.s.localLine(rows, "arg"); !strings.Contains(got, "at A = ") {
+		t.Fatalf("arg: %q", got)
+	}
+	for _, n := range []string{"gone", "global", "nosuch"} {
+		if got := r.s.localLine(rows, n); got != "" {
+			t.Errorf("%s: %q", n, got)
+		}
+	}
+	// no hover on a BASIC or assembler file
+	if r.s.localHoverOK(r.s.cur) {
+		t.Error("locals hover in a BASIC file")
+	}
+}

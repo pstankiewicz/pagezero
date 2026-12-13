@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Debugging C: while the program is stopped, the pointer on a local variable
+  or parameter in the source shows its place and value, where the debug
+  information says where it is at this stop (nothing otherwise).
 - Debug dock: keys for the five groups (Alt+Shift+1 to 5, Cmd+Alt+1 to 5 on a
   Mac) and an `All variables` panel that lists Locals, Variables and Watch
   in one list.

@@ -3558,7 +3558,7 @@ also in the next session and after a restart.
 | Profiler, Raster timeline, Coverage | [section 12](#12-profiler-and-raster-timeline) |
 | SID | decoded registers of the project's SID chips ([section 15](#15-music-and-sid)) |
 | Watch | watch expressions evaluated at every stop (below) |
-| Locals | locals and parameters of the C function the program is in |
+| Locals | locals and parameters of the C function the program is in (also shown when the pointer rests on the name in the source) |
 | All variables | Locals, Variables and Watch in one scrolling list, with a heading for each section; the tabs of their own stay |
 | Heat map | reads, writes and executes per address (below) |
 | Graphics | memory drawn as characters, sprites or bitmaps (below) |
