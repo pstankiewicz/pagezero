@@ -381,8 +381,9 @@ func (s *state) initMenu() {
 	m.gen++
 	m.tops = []menuTop{
 		{s.tr.T("menu_file"), func() []menuItem {
-			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder, ide.CmdFileOpenRecent, ide.CmdFileCloseFolder),
-				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}}, sepItem,
+			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder),
+				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}},
+				cmds(ide.CmdFileCloseFolder), sepItem,
 				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
 				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem,
 				cmds(ide.CmdTrustFolder, ide.CmdUntrustFolder), sepItem,
@@ -504,9 +505,12 @@ func (s *state) recentItems() []menuItem {
 		out = append(out, menuItem{label: pathLabel(p), act: func() { s.openPath(p) }})
 	}
 	if len(out) == 0 {
-		return []menuItem{{label: s.tr.T("menu_no_recent"), disabled: true}}
+		return append([]menuItem{{label: s.tr.T("menu_no_recent"), disabled: true}, {sep: true}}, cmds(ide.CmdFileOpenRecent)...)
 	}
-	out = append(out, menuItem{sep: true}, menuItem{label: s.tr.T("menu_clear_recent"), act: func() {
+	// The last rows: the searchable list in the palette, and clearing.
+	out = append(out, menuItem{sep: true})
+	out = append(out, cmds(ide.CmdFileOpenRecent)...)
+	out = append(out, menuItem{label: s.tr.T("menu_clear_recent"), act: func() {
 		s.sess.RecentFiles, s.sess.RecentFolders = nil, nil
 		s.touch()
 	}})

@@ -2,6 +2,8 @@ package ui
 
 import (
 	"os"
+	"pagezero/internal/i18n"
+	"pagezero/internal/ide"
 	"path/filepath"
 	"testing"
 )
@@ -102,5 +104,35 @@ func TestExplorerHeaderButtons(t *testing.T) {
 		if k.open {
 			t.Fatalf("%s still open", k.name)
 		}
+	}
+}
+
+func TestFileErrTextIsTranslated(t *testing.T) {
+	root := demoProject(t)
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	pl, err := i18n.New("pl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, e1 := ide.CreateFile(root, root, "")
+	_, e2 := ide.CreateFile(root, root, "a/b")
+	_, e3 := ide.CreateFile(root, root, "con")
+	_, e4 := ide.Move(root, filepath.Join(root, "readme.txt"), filepath.Join(root, "readme.txt"))
+	_, e5 := ide.CreateFile(root, root, "readme.txt")
+	for i, e := range []error{e1, e2, e3, e4, e5} {
+		if e == nil {
+			t.Fatalf("case %d: no error", i)
+		}
+		en := s.fileErrText(e)
+		if en == s.tr.T("fileerr_other") {
+			t.Errorf("case %d: not mapped (%v)", i, e)
+		}
+		s.tr = pl
+		if got := s.fileErrText(e); got == en {
+			t.Errorf("case %d: Polish text equals English %q", i, got)
+		}
+		s.tr, _ = i18n.New("en")
 	}
 }

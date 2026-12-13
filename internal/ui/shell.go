@@ -796,6 +796,10 @@ func (s *state) closeFolder() {
 // freed first, as closeAllTabs does: a document's git handle (with the file's
 // text at HEAD) would otherwise stay in the git service for good.
 func (s *state) resetTabs() {
+	// The record of the last bulk edit belongs to the project that is going
+	// away: it holds file text and document pointers.
+	s.bulk = nil
+	s.dropToastKey("bulk")
 	s.closeViews()
 	for _, g := range s.groups() {
 		g.tabs = nil
