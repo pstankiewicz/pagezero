@@ -12,6 +12,19 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Memory tab: an address field in the header (type, Enter; takes $hex, decimal
+  and labels) replaces the address prompt, and Page Up, Page Down, Home and End
+  move the view (or the editing cursor).
+- Debug > Options: Live Preview of Memory and Screen and Apply Changes on Save
+  are commands now (palette too), and an Auto-apply chip in the status bar shows
+  when saving applies changes to the running program.
+- Undo Last Step goes back to the stop before the current one, however far the
+  last step went. Without rewind the toolbar keeps a greyed Step Back whose
+  tooltip explains why and how to turn rewind on.
+- Saving a snapshot asks for a name in a field that is filled in ("Snapshot 3 -
+  main.asm:42"). The Snapshots list ends long names and notes in an ellipsis and
+  shows the whole text in a tooltip.
+
 - Open .prg as Project asks for the assembler, the machine and the VICE trace
   in one dialog (it remembers the last choices) instead of three questions.
 - File > Import groups the project package, C64 Studio / CBM prg Studio and

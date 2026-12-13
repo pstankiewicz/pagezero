@@ -42,9 +42,9 @@ type dbgItem struct {
 	cmd     ide.Command // its key is shown in the tooltip ("" for none)
 	label   string
 	enabled bool
-	on      bool // the selected target, or the dock when it is shown
-	sep     bool // a separator before it
-	keep    bool // keeps its label in a narrow window
+	on      bool   // the selected target, or the dock when it is shown
+	sep     bool   // a separator before it
+	keep    bool   // keeps its label in a narrow window
 	why     string // says in the tooltip why a disabled button is disabled
 	act     func()
 }

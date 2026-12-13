@@ -3324,7 +3324,10 @@ Restart Program builds your current sources first, so the edit that was
 refused is what starts.
 With `[run] hot_reload_on_save = true` in `settings.toml` every save of a
 project file while a program runs applies the change the same way; a refusal
-then only shows in the status bar and the Problems panel.
+then only shows in the status bar and the Problems panel. `Debug > Options >
+Apply Changes on Save` (also in the command palette) turns the setting on and
+off without editing the file, and while it is on the status bar shows an
+`Auto-apply` chip (a click turns it off).
 
 What works: zpasm, ACME, 64tass, KickAssembler and ca65/ld65 (their label
 files or debug files give the labels; ca65 also gives the segment types), and
@@ -3340,7 +3343,12 @@ the machine; Alt+F7 restores the newest one: "go back to the moment before the
 bug". Snapshots live in `.pagezero/snapshots/` of the project, which keeps
 itself out of Git with a `.gitignore` of its own. `Debug > VICE Snapshots` opens
 the Snapshots tab of the debug dock: click a name or a note to change it,
-`restore` or `delete` act on a row, and the panel's `Save snapshot` saves one. Up to 100
+`restore` or `delete` act on a row, and the panel's `Save snapshot` saves one.
+Saving asks for a name first, in a field above the status bar that is filled in
+for you ("Snapshot 3 - main.asm:42": the number, and the source line when the
+program is stopped on one); Enter saves, Escape cancels. In the list a name or
+a note that does not fit ends in an ellipsis and the tooltip of the cell shows
+the whole text; the tooltip of `restore` on the newest row names its key. Up to 100
 snapshots are kept; each is a file of a few hundred KB. The program runs on after a
 restore and the debugger keeps its breakpoints.
 
@@ -3349,7 +3357,9 @@ the Memory and Screen tabs stay current while the program runs, at
 `live_preview_hz` reads per second (default 5, at most 25). Each read stops
 VICE for about a frame; measured, 64 KB at 25 reads a second costs under 5 % of
 the emulation speed. Nothing is read while the program is stopped, the dock is
-hidden or another tab is shown.
+hidden or another tab is shown. `Debug > Options > Live Preview of Memory and
+Screen` (also in the command palette) turns it on and off without editing the
+file.
 
 **Frames, raster lines and interrupts.** `Debug > Step One Frame` (F7) runs
 until the raster comes round to its line again and stops there.
@@ -3515,6 +3525,16 @@ Focus the bar with Tab and use Up and Down (Shift for four
 rows at a time). The dock keeps at least six rows and at most 60 % of the
 window column. The height is remembered with the session.
 
+**Memory address field and paging.** The first row of the Memory tab is its
+header: type an address in the field and press Enter. It takes `$c000`,
+`0xC000`, a decimal number or a label; a text that is no address is reported
+and the view stays. The field follows the view while you scroll; the panel's
+`Go to address` action and a click on the first address put the keyboard in it,
+and Escape gives the keyboard back. Page Up and Page Down move the view by a
+page (the rows shown), Home goes to $0000 and End to the last page. With the
+editing cursor on a byte the same keys move the cursor: by a page, to the start
+and to the end of its row.
+
 **Editing memory in place.** In the Memory tab, click a byte (or a character in
 the PETSCII column) while the program is stopped: the byte gets a cursor, and
 hex digits typed now replace it, two digits per byte. The byte is written to the
@@ -3644,6 +3664,14 @@ program runs, and can go back:
 - `Debug > Step Back` (Alt+F11; JetBrains keymap Alt+Shift+F7; macOS
   Cmd+Alt+Shift+I) undoes one instruction; in a BASIC program it goes back to
   the start of the previous line.
+- `Debug > Reverse > Undo Last Step` (no default key; the Undo Step button of
+  the debug toolbar) goes back to the stop before the current one, however far
+  the last command went: a Step Over of a long routine, a Continue to a
+  breakpoint or a Step Back. Press it again to go further back. It says so when
+  no earlier stop is recorded.
+- Without rewind (the session is not a VICE session of machine code or BASIC,
+  or `[debug] rewind` is off) the toolbar keeps a greyed Step Back whose tooltip
+  says why and how to turn rewind on.
 - `Debug > Step Back Over` (Alt+Shift+F10; JetBrains Alt+Shift+F8; macOS
   Cmd+Alt+Shift+O) goes back over a subroutine that has just returned (to its
   JSR) or an interrupt that has just ended; elsewhere it is Step Back.

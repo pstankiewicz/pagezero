@@ -434,7 +434,7 @@ func (s *state) initMenu() {
 				sub(s.tr.T("menu_debug_timeline"), ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear),
 				sub(s.tr.T("menu_debug_vic"), ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear),
 				sub(s.tr.T("menu_debug_coverage"), ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear), sepItem,
-				cmds(ide.CmdLivePreview, ide.CmdApplyOnSave), sepItem,
+				sub(s.tr.T("menu_debug_options"), ide.CmdLivePreview, ide.CmdApplyOnSave), sepItem,
 				[]menuItem{{label: s.tr.T("menu_debug_panels"), sub: s.panelMenuItems}})
 		}},
 		{s.tr.T("menu_git"), func() []menuItem {

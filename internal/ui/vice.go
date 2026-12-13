@@ -139,6 +139,7 @@ func (s *state) snapStore() *snapshot.Store {
 // main.asm:42", the number after the snapshots there are, and where the
 // program stands when it is stopped on a line of the source.
 func (s *state) snapshotDefaultName() string {
+	s.snapDirty = true // another save may have finished
 	name := s.tr.TF("snap_default_name", map[string]any{"N": len(s.snapshotList()) + 1})
 	if st := s.dbgStatus.Stop; s.dbgStatus.Stopped() && st != nil {
 		switch {

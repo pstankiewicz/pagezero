@@ -73,6 +73,17 @@ func (r *debugRig) snapZones() []zone {
 	return zs
 }
 
+// submitSnapshotName answers the name field the save command opens.
+func (r *debugRig) submitSnapshotName(text string) {
+	r.t.Helper()
+	a := r.s.gfx.ask
+	if a == nil || a.submit == nil {
+		r.t.Fatal("the save did not open the name field")
+	}
+	r.s.closeAsk()
+	a.submit(text)
+}
+
 func TestSnapshotKeysSaveAndRestore(t *testing.T) {
 	r := newDebugRig(t)
 	r.startDebugging()
@@ -85,6 +96,7 @@ func TestSnapshotKeysSaveAndRestore(t *testing.T) {
 		t.Fatalf("status %q", r.s.status)
 	}
 	r.press(key.NameF6, key.ModAlt)
+	r.submitSnapshotName("")
 	r.waitFor("saved", func() bool { return strings.HasPrefix(r.s.status, "Snapshot saved") })
 	if l := r.snapshots(); len(l) != 1 || r.fake.Count("SaveSnapshot") != 1 {
 		t.Fatalf("list %+v calls %q", l, r.fake.Calls())
@@ -269,6 +281,7 @@ func TestSnapshotsTabListRenameNoteRestoreDelete(t *testing.T) {
 	// The save button saves one more.
 	zs = r.snapZones()
 	zs[0].act()
+	r.submitSnapshotName("")
 	r.waitFor("saved", func() bool { return strings.HasPrefix(r.s.status, "Snapshot saved") })
 	r.snapZones()
 	if len(r.snapshots()) != 3 || len(r.s.snapshotList()) != 3 {
