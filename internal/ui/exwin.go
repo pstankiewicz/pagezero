@@ -39,6 +39,15 @@ const exPreviewLines = 22
 // language and the topic filter.
 var exDDKeys = []key.Name{"M", "L", "T"}
 
+// exDDMod is the modifier of those keys: Alt, except on a Mac where Option with
+// a letter types a character into the search box, so Cmd is used there.
+func exDDMod() key.Modifiers {
+	if optionTypesOS {
+		return key.ModCommand
+	}
+	return key.ModAlt
+}
+
 // exShotH is the height of the screenshot slot in dp; the slot is there for
 // every example, with a placeholder when an example has no picture.
 const exShotH = 150
@@ -397,11 +406,11 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow} {
 		fs = append(fs, key.Filter{Focus: &w.search, Name: n})
 	}
-	// Alt+M, Alt+L and Alt+T open the lists of the filters (machine,
+	// Alt+M, Alt+L and Alt+T (Cmd on a Mac) open the lists of the filters (machine,
 	// language, topic; no keymap uses them); with a list open Enter takes
 	// the row.
 	for _, n := range exDDKeys {
-		fs = append(fs, key.Filter{Focus: &w.search, Name: n, Required: key.ModAlt})
+		fs = append(fs, key.Filter{Focus: &w.search, Name: n, Required: exDDMod()})
 	}
 	if w.ddOn {
 		fs = append(fs, key.Filter{Focus: &w.search, Name: key.NameReturn}, key.Filter{Focus: &w.search, Name: key.NameEnter})
@@ -415,7 +424,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		if !ok || ke.State != key.Press {
 			continue
 		}
-		if ke.Modifiers.Contain(key.ModAlt) {
+		if ke.Modifiers.Contain(exDDMod()) {
 			for i, n := range exDDKeys {
 				if ke.Name == n {
 					w.exOpenDD(i)
