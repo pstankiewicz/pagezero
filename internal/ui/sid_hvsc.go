@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gioui.org/io/clipboard"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/widget"
@@ -306,6 +308,13 @@ func (s *state) hvscKey(gtx layout.Context, e key.Event) bool {
 			return true
 		}
 		return false
+	case "C":
+		// Copy path: not the clipboard shortcut (that has a modifier).
+		if (u.focusID == "" || u.focusID == "list") && e.Modifiers == 0 {
+			s.hvscCopyPath()
+			return true
+		}
+		return false
 	default:
 		return false
 	}
@@ -328,6 +337,21 @@ func (s *state) hvscAdd() {
 		return
 	}
 	s.sidAddPath(p)
+}
+
+// hvscCopyPath puts the path of the selected tune's file on the clipboard.
+func (s *state) hvscCopyPath() {
+	h := &s.sid.hv
+	if h.ix == nil || h.sel < 0 || h.sel >= len(h.results) {
+		return
+	}
+	p, err := h.ix.FilePath(h.results[h.sel])
+	if err != nil {
+		s.sid.note = s.hvscErrorText(err)
+		return
+	}
+	s.gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(p))})
+	s.status = s.tr.TF("sid_hv_path_copied", map[string]any{"Path": p})
 }
 
 // hvscPlay plays the selected tune.
@@ -485,9 +509,11 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 	}
 	chooseW := (utf8.RuneCountInString(s.tr.T("sid_hv_choose")) + 2) * cw
 	addW := (utf8.RuneCountInString(s.tr.T("sid_add_to_project")) + 2) * cw
-	p.text(ex+ew+cw, 0, max(W-ex-ew-cw-chooseW-addW-cw, 0), count, tok().TextSecondary)
+	copyW := (utf8.RuneCountInString(s.tr.T("sid_hv_copy_path")) + 2) * cw
+	p.text(ex+ew+cw, 0, max(W-ex-ew-cw-chooseW-addW-copyW-cw, 0), count, tok().TextSecondary)
 	p.button("choose", W-chooseW, 0, s.tr.T("sid_hv_choose"), false, s.hvscChoose)
 	p.button("addproj", W-chooseW-addW-cw/2, 0, s.tr.T("sid_add_to_project"), false, s.sidAddToProject)
+	p.button("copypath", W-chooseW-addW-copyW-cw, 0, s.tr.T("sid_hv_copy_path"), false, s.hvscCopyPath)
 
 	// The list.
 	listW := W * 3 / 5

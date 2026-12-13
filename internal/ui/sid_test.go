@@ -667,3 +667,19 @@ func TestHVSCAddKey(t *testing.T) {
 		t.Fatal("B was used")
 	}
 }
+
+// C in the HVSC list copies the path of the selected tune; the footer hint
+// names both keys.
+func TestHVSCCopyPathKeyAndHint(t *testing.T) {
+	h := newHarness(t, "", nil)
+	if !h.s.hvscKey(layout.Context{}, key.Event{Name: "C", State: key.Press}) {
+		t.Fatal("C was not used by the list")
+	}
+	if h.s.hvscKey(layout.Context{}, key.Event{Name: "C", State: key.Press, Modifiers: key.ModShortcut}) {
+		t.Fatal("Cmd+C was taken")
+	}
+	hint := h.s.tr.T("sid_hv_hint")
+	if !strings.Contains(hint, "A ") || !strings.Contains(hint, "C ") {
+		t.Fatalf("hint %q", hint)
+	}
+}
