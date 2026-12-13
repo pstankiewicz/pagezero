@@ -6,3 +6,14 @@ name = "main"
 language = "asm"
 assembler = "zpasm"
 sources = ["src/main.asm"]
+
+# Build this target (choose "disk" in the target selector) to write
+# build/disk.d64 with the program on it. Add data files with
+# files = [{ path = "data/level1.bin" }], or use "Add to build target" in the
+# explorer.
+[[targets]]
+name = "disk"
+language = "disk"
+output = "build/disk.d64"
+disk_name = "my disk"
+programs = [{ target = "main", name = "main" }]

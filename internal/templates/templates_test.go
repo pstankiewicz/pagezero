@@ -358,3 +358,22 @@ func TestEveryTemplateHasAGitIgnore(t *testing.T) {
 		}
 	}
 }
+
+func TestAsmIrqHasADiskTarget(t *testing.T) {
+	p := create(t, "asm-irq")
+	if p.Targets[0].Name != "main" {
+		t.Fatalf("the first target is %q, Build and Run use it", p.Targets[0].Name)
+	}
+	tg, ok := p.TargetWritingTo("build/disk.d64")
+	if !ok || len(tg.Programs) != 1 {
+		t.Fatalf("no disk target: %+v", p.Targets)
+	}
+	res, err := build.Build(context.Background(), p, "disk",
+		build.Options{Compilers: builtin.Compilers(), Programs: &toolchain.Programs{}})
+	if err != nil || !res.OK {
+		t.Fatalf("disk build: %v %+v", err, res)
+	}
+	if st, err := os.Stat(filepath.Join(p.Root, "build", "disk.d64")); err != nil || st.Size() < 174848 {
+		t.Errorf("image: %v", err)
+	}
+}

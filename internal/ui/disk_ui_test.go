@@ -841,3 +841,58 @@ func TestRelFormKeys(t *testing.T) {
 		t.Error("escape did not cancel the form")
 	}
 }
+
+func TestDiskBuiltByTargetAndAddToTarget(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "name = \"demo\"\n[[targets]]\nname = \"main\"\nsources = [\"src/a.asm\"]\n" +
+			"[[targets]]\nname = \"disk\"\noutput = \"build/disk.d64\"\nprograms = [{ target = \"main\" }]\n",
+		"src/a.asm":    "nop\n",
+		"data/lvl.bin": "XYZ",
+	})
+	if err := os.MkdirAll(filepath.Join(root, "build"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	makeImage(t, filepath.Join(root, "build", "disk.d64"), disk.D64, nil, nil)
+	makeImage(t, filepath.Join(root, "own.d64"), disk.D64, nil, nil)
+	h := newHarness(t, root, nil)
+	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.ws.Project != nil })
+	h.s.openPath(filepath.Join(root, "build", "disk.d64"))
+	h.frame()
+	built := h.s.disk.cur
+	if got := h.s.diskBuiltBy(built); got != "disk" {
+		t.Fatalf("built by %q", got)
+	}
+	h.frame() // draws the banner
+	h.s.openPath(filepath.Join(root, "own.d64"))
+	h.frame()
+	if got := h.s.diskBuiltBy(h.s.disk.cur); got != "" {
+		t.Errorf("a hand-made image is said to be built by %q", got)
+	}
+
+	// The explorer offers the target for a project file, not for a folder
+	// or an image.
+	n := &node{name: "lvl.bin", path: filepath.Join(root, "data", "lvl.bin")}
+	items := h.s.diskTargetItems(n)
+	if len(items) != 1 || !strings.Contains(items[0].label, "disk") {
+		t.Fatalf("items %+v", items)
+	}
+	items[0].act()
+	text, _ := os.ReadFile(filepath.Join(root, "pagezero.toml"))
+	if !strings.Contains(string(text), `files = [{ path = "data/lvl.bin" }]`) {
+		t.Fatalf("toml:\n%s", text)
+	}
+	if tg, _ := h.s.ws.Project.Target("disk"); len(tg.Files) != 1 {
+		t.Errorf("project not reloaded: %+v", tg.Files)
+	}
+	// Again: said, not repeated.
+	items[0].act()
+	if !strings.Contains(h.s.status, "already") {
+		t.Errorf("status %q", h.s.status)
+	}
+	if again, _ := os.ReadFile(filepath.Join(root, "pagezero.toml")); string(again) != string(text) {
+		t.Error("the second add changed the file")
+	}
+	if got := h.s.diskTargetItems(&node{name: "data", path: filepath.Join(root, "data"), dir: true}); len(got) != 0 {
+		t.Error("a folder was offered")
+	}
+}
