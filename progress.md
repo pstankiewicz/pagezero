@@ -12,3 +12,4 @@ See task_plan.md.
 - Wave 6 B merged. Notes for audit 4: VICE condition/log errors shown in English inside a translated message (rawerr allowlist debug_editor.go); Watch tab live by default even with live_preview off; check dock context menu position by eye; no key for Debug to Cursor.
 - 2026-12-13: wave 6 merged, full verify+bench green (start 184 ms, RAM 52.8/108.4 MB). Wave 7 started.
 - Wave 7 B merged. Notes: Settings rows for live_preview/hot_reload_on_save must refresh s.sbar.autoApplyRead and s.dbg.liveHz (tell track A when it merges); Undo Last Step has no key; snapshot restore-after-rebuild warning not done.
+- Wave 7 C merged (6dd81a34). Notes: multiplexer template only assembled, not run (raster < 256, no X high bit); soak test load-sensitive again.
