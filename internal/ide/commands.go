@@ -154,6 +154,8 @@ const (
 	CmdGfxExportPNG    Command = "gfx.exportPNG"
 	// CmdGfxExportPointers writes the sprite pointer table of a sprite set.
 	CmdGfxExportPointers Command = "gfx.exportPointers"
+	// CmdGfxD018 works out the $D018 value for a character set and screen address.
+	CmdGfxD018 Command = "gfx.d018"
 	CmdGfxCloseTab       Command = "gfx.closeTab"
 	// The runnable program, the C source and the .bin files of an asset, and
 	// new tile/map and FLI pictures.
@@ -395,7 +397,7 @@ var AllCommands = []Command{
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
-	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
+	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers, CmdGfxD018,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
 	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,

@@ -260,3 +260,23 @@ func TestHexDoc(t *testing.T) {
 		t.Fatal("dir")
 	}
 }
+
+func TestD018For(t *testing.T) {
+	s, err := D018For(0x2000, 0x0400)
+	if err != nil || s.Value != 0x18 || s.Bank != 0 || s.BankBits != 3 {
+		t.Errorf("$2000/$0400 = %+v, %v", s, err)
+	}
+	s, err = D018For(0xC800, 0xC400)
+	if err != nil || s.Value != 0x12 || s.Bank != 3 || s.BankBits != 0 {
+		t.Errorf("$C800/$C400 = %+v, %v", s, err)
+	}
+	if _, err := D018For(0x2100, 0x400); err != ErrD018Charset {
+		t.Errorf("odd charset: %v", err)
+	}
+	if _, err := D018For(0x2000, 0x500); err != ErrD018Screen {
+		t.Errorf("odd screen: %v", err)
+	}
+	if _, err := D018For(0x4000, 0x0400); err != ErrD018Bank {
+		t.Errorf("two banks: %v", err)
+	}
+}
