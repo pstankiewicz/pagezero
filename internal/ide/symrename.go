@@ -368,11 +368,18 @@ func asmRowDepth(row []byte, inBlock *bool) int {
 // hasQualifiedUse says data uses name as the start of a dotted name
 // ("name.field") in code (not in a comment or string), which a rename of name
 // would leave behind.
-func hasQualifiedUse(data []byte, name string) bool {
-	if !bytes.Contains(data, []byte(name+".")) {
+func hasQualifiedUse(data []byte, name string) bool { return scanDotted(data, name, false) }
+
+// scanDotted says data has, in code, a dotted name that starts with "name."
+// (suffix false) or ends with ".name" (suffix true).
+func scanDotted(data []byte, name string, suffix bool) bool {
+	pat := name + "."
+	if suffix {
+		pat = "." + name
+	}
+	if !bytes.Contains(data, []byte(pat)) {
 		return false
 	}
-	prefix := name + "."
 	for start := 0; start <= len(data); {
 		end := start
 		for end < len(data) && data[end] != '\n' {
@@ -403,7 +410,8 @@ func hasQualifiedUse(data []byte, name string) bool {
 			for j < len(row) && isRefChar(row[j], symidx.LangAsm) {
 				j++
 			}
-			if w := string(row[i:j]); len(w) > len(prefix) && strings.HasPrefix(w, prefix) {
+			w := string(row[i:j])
+			if len(w) > len(pat) && (!suffix && strings.HasPrefix(w, pat) || suffix && strings.HasSuffix(w, pat)) {
 				return true
 			}
 			i = j - 1

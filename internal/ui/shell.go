@@ -108,7 +108,10 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoBasicLine, s.askGoToBasicLine)
 	d.On(ide.CmdGoDefinition, s.langDefinition)
 	d.On(ide.CmdGoReferences, s.langReferences)
+	d.On(ide.CmdGoRefNext, func() { s.stepRef(1) })
+	d.On(ide.CmdGoRefPrev, func() { s.stepRef(-1) })
 	d.On(ide.CmdEditRename, s.askRename)
+	d.On(ide.CmdEditUndoBulk, s.undoBulk)
 	d.On(ide.CmdTabNext, func() { s.stepTab(1) })
 	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
 	d.On(ide.CmdHelpSymbol, s.helpSymbol)
@@ -574,6 +577,7 @@ func (s *state) saveSession() {
 	s.sess.ToolbarHidden = !s.tbar.visible
 	s.sess.SIDPanelHeight = s.sid.heightDp
 	s.sess.DockHeight, s.sess.DockRegsHidden = s.dockHeightDp, s.dockRegsHide
+	s.sess.HelpOpen = s.help.visible
 	if root := s.exp.rootPath(); root != "" && s.wsLoaded {
 		s.sess.Last = root
 		s.sess.SetWorkspace(root, s.snapshot())

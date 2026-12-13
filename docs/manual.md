@@ -668,7 +668,10 @@ views. There are seven:
 
 Pick one in `View > Appearance` (which also holds the
 C64-style fonts; the language is two items of the View menu itself), in the command palette (type "theme"), or with the Theme
-row of the settings dialog. The window changes at once, without a
+row of the settings dialog. In `View > Appearance` the window shows the
+theme of the row under the pointer or the arrow keys as a preview; Escape, or
+moving off the theme rows, brings back the one you had, and a click or Enter
+chooses. The window changes at once, without a
 restart, and the choice is saved as `theme` in the `[ui]` table of the
 settings file (`system`, `pagezero-dark`, `pagezero-light`,
 `solarized-dark`, `solarized-light`, `gruvbox-dark`, `nord`, `c64`). An
@@ -1037,7 +1040,7 @@ target (ACME, 64tass, KickAssembler, ca65 or DASM; the one the text looks like
 when the target names none). The header of the panel has **Insert example**
 (also Help > Insert Example at Caret): it pastes the example at the caret, with
 the directives written for the assembler of the file. On a memory address F1
-still opens the memory cell, as in [section 13](#13-documentation-of-every-memory-cell). F1 on the `*` of `* = address` opens the page of the origin directive, and hovering a directive shows its page. DASM directives are offered in completion.
+still opens the memory cell, as in [section 13](#13-documentation-of-every-memory-cell). F1 on the `*` of `* = address` opens the page of the origin directive, and hovering a directive shows its page. DASM directives are offered in completion. The help panel remembers in the session whether it was open. On a Mac, where F1 needs Fn, Cmd+/ does the same as F1 in both keymaps.
 
 **Hints.** A notification (see Notifications in [section 9](#9-the-window-and-the-editor))
 names the next step: start a project, write code, build, run, try the
@@ -1147,7 +1150,7 @@ the window.
 - The list shows the title in the language of the interface. The search box
   looks in the title, the description and the id. Three drop-downs filter by
   machine, language and topic (Alt+M, Alt+L and Alt+T open them from the
-  keyboard); "all" clears a filter. The filters and the selected example are
+  keyboard; Ctrl+M, Ctrl+L and Ctrl+T on a Mac, where Option with a letter types a character); "all" clears a filter. The filters and the selected example are
   remembered between sessions. Up and Down move in the list. A line at the
   bottom says that Run works on a temporary copy: use Open as Project... to
   keep your changes.
@@ -2449,7 +2452,12 @@ The one exception is the menu bar on a Mac, which is the system's.
   closes the tabs and the project, and leaves the IDE as at a first start with
   no folder; the next start does not reopen the folder, which stays in
   `File > Open Recent`. Nothing is deleted on disk. The
-  separator can be dragged. Paths never leave the project folder.
+  separator can be dragged. Paths never leave the project folder. Drag
+  files and folders of the tree onto a folder (or onto a file in it) to move
+  them there; several selected rows move together. A move stays inside the
+  project, never replaces an entry of the same name (it says so and leaves
+  both), and the toast has `Move back`. Open tabs follow the moved files;
+  `pagezero.toml` and the sources are not edited, so fix paths there yourself.
 - **Tabs:** one per document, with a change marker, a close button, middle
   click to close, Ctrl+Tab and Ctrl+Shift+Tab to switch. Closing a changed
   tab asks to save. Graphics editors are tabs as well. When the tabs of a
@@ -2478,6 +2486,10 @@ The one exception is the menu bar on a Mac, which is the system's.
   one; with more than one the status bar says "3 carets" and a click on it
   goes back to one), column selection, code folding (Mod+Shift+[ and ], Mod+K Mod+0 and
   Mod+K Mod+J for all), a minimap (`View > Show Minimap`), auto-indent.
+  In assembly files a fold is a routine (a global label at the start of a line,
+  up to the line before the next one, so its local labels stay inside), a
+  `.proc`, `.scope`, `.block`, macro, `!zone` or `.if` block, a `{ }` block, or
+  a run of deeper-indented lines. A label with nothing after it does not fold.
 - **Word wrap** (`View > Word Wrap`, Alt+Z; Cmd+Alt+Z on a Mac): long lines
   are shown on as many rows as they need instead of scrolling sideways. A
   line breaks after a space or a tab; a word wider than the view breaks
@@ -2561,7 +2573,9 @@ The one exception is the menu bar on a Mac, which is the system's.
     buffers; it stops at 2000 uses. The uses show in a References panel under
     the editor, grouped by file. A click or Enter jumps to a use and the list
     stays, so Down and Enter visit the next one; Esc or the close button
-    closes it.
+    closes it. `Go > Next Reference` and `Previous Reference` (also in the palette)
+    do the same from the editor, wrapping round at the ends, and keep the
+    keyboard in the editor.
   - **Rename Symbol** (F2 in the editor; Shift+F6 in the JetBrains keymap; also
     in the editor's context menu, the Edit menu and the command palette) renames
     a label, constant, macro or function in all the files of the program, in
@@ -2575,12 +2589,18 @@ The one exception is the menu bar on a Mac, which is the system's.
     uses (file, line, and the line with the name marked; the first 200, then
     "and K more"). Files open in the editor change
     as one undo step each and stay unsaved; the other files are written to disk
-    (they cannot be undone, so use Git). A file that changed since the search is
-    skipped and counted in the message. Names whose scope the index cannot tell
-    are refused with a reason, and you can use Replace in Files for them: local
-    labels (`.local`, `@local`, `_local`, dotted names), labels defined inside
-    braces, `.proc`, `.scope`, `.block` or a macro, a name defined more than once,
-    a name used in dotted form (`name.field`), and C variables. Other languages
+    (`Undo Last Replace or Rename in Files`, in the Edit menu, the palette and
+    the toast, puts them and the buffers back in one step; a file edited since
+    is left as it is). A file that changed since the search is
+    skipped and counted in the message. Local labels (`.local`, `@local`, `_local`) are renamed
+    in their routine only: the lines from the global label above to the next
+    global label. Labels defined inside braces, `.proc`, `.scope`, `.block` or
+    a macro are renamed inside that block of the file; a use as `scope.name`
+    refuses the rename. Still refused, with a reason (use Replace in Files):
+    a name defined more than once, a name used in dotted form (`name.field`),
+    and C variables. On a Mac Rename Symbol is also Cmd+Alt+R (Cmd+Alt+V in the
+    JetBrains keymap, where Cmd+Alt+R is Resume Program), so no Fn is needed.
+    Other languages
     are not supported.
   - **Go to Address** (Ctrl+Shift+Y; Cmd+Alt+G on a Mac; Ctrl+Shift+G in the JetBrains keymap,
     since the VS Code keymap has the Git panel there) asks for an address in
@@ -2717,8 +2737,19 @@ files over 2 MB; it reads CRLF files as lines. With the replace row
 JetBrains keymap) each match shows the line as it will be after `->`. `Replace
 All...` asks first. Files open in the editor are changed in the editor (one undo
 step each, not saved); the other files are rewritten on disk with their own
-line endings and cannot be undone. Files that mix line endings, and binary or
-large files, are left alone and counted. The search runs again by itself a
+line endings. The toast after `Replace All...` has an `Undo` button, and the
+command `Undo Last Replace or Rename in Files` (Edit menu, palette, and an
+`Undo` button next to `Keep case` in the bar) puts back, in one step, the files
+rewritten on disk and the open buffers of that replacement; a file that changed
+after the replacement is left as it is and counted. PageZero keeps up to 16 MB
+of the old text for this; larger files are rewritten without a way back and
+the toast says so. Files that mix line endings, and binary or
+large files, are left alone and counted. To replace one match, select it in the
+results list: its row shows `Replace` and `Skip` buttons (`Mod+Enter` replaces
+too, the Down arrow skips), and the selected file row shows `Replace file`.
+The match is checked against the file as it is now; one that changed is not
+replaced. After a replacement the selection moves to the next match, and the
+replacements made one by one are undone together by the same command. The search runs again by itself a
 moment (about a quarter of a second) after you stop changing the pattern, an
 option, the file filter or the replacement, so `Replace All...` is always
 ready; changing only the replacement text never needs a new search.

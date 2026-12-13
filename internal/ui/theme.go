@@ -23,6 +23,7 @@ func (s *state) applyTheme(id string, save bool) {
 		t = systemTheme()
 		id = theme.SystemID
 	}
+	s.themeCommitted, s.themePreview = t, ""
 	changed := theme.Use(t)
 	s.styleTheme()
 	if changed && s.wake != nil {
@@ -57,6 +58,7 @@ func (s *state) themeSync() {
 		return
 	}
 	if t := systemTheme(); t != tok() {
+		s.themeCommitted = t
 		theme.Use(t)
 		s.styleTheme()
 		if s.wake != nil {
@@ -188,3 +190,56 @@ func (s *state) motionReduced() bool {
 // systemReducedMotion asks the system whether it wants less motion
 // (tests replace it).
 var systemReducedMotion = motion.SystemReduced
+
+// themePreviewFrame shows the theme of the highlighted row of the theme menu
+// (View > Appearance) while the pointer or the arrow keys are on it, and goes
+// back to the chosen theme when the highlight leaves the themes or the menu
+// closes. Choosing a row commits it (applyTheme).
+func (s *state) themePreviewFrame() {
+	want := s.themeUnderHighlight()
+	if want == s.themePreview {
+		return
+	}
+	s.themePreview = want
+	var t *theme.Theme
+	switch {
+	case want == theme.SystemID:
+		t = systemTheme()
+	case want != "":
+		t = theme.ByID(want)
+	default:
+		t = s.themeCommitted
+	}
+	if t == nil {
+		return
+	}
+	if theme.Use(t) {
+		s.styleTheme()
+		if s.wake != nil {
+			s.wake()
+		}
+	}
+}
+
+// themeUnderHighlight is the ID of the theme the open menu highlights, or "".
+func (s *state) themeUnderHighlight() string {
+	m := &s.menu
+	if !m.active() {
+		return ""
+	}
+	p := m.pop
+	for p != nil && p.child != nil {
+		p = p.child
+	}
+	if p == nil || p.sel < 0 || p.sel >= len(p.items) {
+		return ""
+	}
+	c := p.items[p.sel].cmd
+	if c == ide.CmdThemeSystem {
+		return theme.SystemID
+	}
+	if t := themeOf(c); t != nil {
+		return t.ID
+	}
+	return ""
+}

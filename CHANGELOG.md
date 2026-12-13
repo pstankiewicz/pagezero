@@ -37,6 +37,30 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   `Accept Both` on the `<<<<<<<` line of each conflict block, next and previous
   conflict commands, accept commands for the block at the caret, and a conflict
   count in the status bar.
+- Examples window: the filter drop-down keys are Ctrl+M, Ctrl+L and Ctrl+T on a Mac
+  (Option with a letter typed a character there); Alt on other systems.
+- Theme preview: in `View > Appearance` the highlighted theme row shows the theme
+  live; closing the menu or leaving the rows restores the chosen one.
+- Folding in assembly files by structure: a global label folds its whole
+  routine up to the next global label (local labels stay inside), besides the
+  existing `.proc`, `.scope`, `.block`, macro, `!zone` and brace blocks.
+- Explorer: drag files and folders onto a folder to move them (inside the
+  project only, never over an existing name), with `Move back` in the toast.
+- The help panel (F1) remembers in the session whether it was open. On a Mac
+  Cmd+/ is Help on the Word at the Caret, so no Fn is needed.
+- `Go > Next Reference` and `Previous Reference` step through the uses of the
+  References panel from the editor (no key: F4 belongs to the graphics editors;
+  they are in the menu and the palette).
+- Rename Symbol renames local labels (`.x`, `@x`, `_x`) within their routine
+  and labels inside `.proc`, `.scope`, `.block`, macros and braces within that
+  block. Rewritten closed files are put back by the same one-step undo as
+  Replace in Files. On a Mac Rename Symbol is Cmd+Alt+R (Cmd+Alt+V in the
+  JetBrains keymap), no Fn needed.
+- Replace in Files: `Replace` and `Skip` buttons on the selected match of the
+  results list (`Mod+Enter` replaces it), `Replace file` on a file row, and an
+  undo for the files rewritten on disk: `Undo` in the toast and the bar, and the
+  command `Undo Last Replace or Rename in Files`. The same step puts back the
+  open buffers.
 - Creating a REL file is one form (name, record length, records) instead of
   three prompts in a row; mistakes show in the form and the record editor opens
   on the new file.

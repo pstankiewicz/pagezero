@@ -342,6 +342,9 @@ const (
 	// CmdEditRename renames the symbol at the caret in all the files of the
 	// program (assembly and C).
 	CmdEditRename Command = "edit.rename"
+	// CmdEditUndoBulk puts back the files of the last Replace in Files or
+	// Rename Symbol (the buffers and the files rewritten on disk).
+	CmdEditUndoBulk Command = "edit.undoBulk"
 	// CmdEditVim turns the Vim mode on or off (the [editor] vim setting).
 	CmdEditVim Command = "edit.vim"
 	// CmdEditAutoNumber turns the automatic BASIC line numbers on or off
@@ -367,8 +370,12 @@ const (
 	// at the caret; CmdGoReferences lists where it is used.
 	CmdGoDefinition Command = "go.definition"
 	CmdGoReferences Command = "go.references"
-	CmdTabNext      Command = "tab.next"
-	CmdTabPrev      Command = "tab.prev"
+	// CmdGoRefNext and CmdGoRefPrev jump to the next or previous use in the
+	// References panel (they have no key: F4 belongs to the graphics editors).
+	CmdGoRefNext Command = "go.refNext"
+	CmdGoRefPrev Command = "go.refPrev"
+	CmdTabNext   Command = "tab.next"
+	CmdTabPrev   Command = "tab.prev"
 
 	// The Help menu. CmdHelpSymbol (F1) opens the documentation of what is
 	// at the caret in the help panel: the memory cell of an address, else the
@@ -418,9 +425,9 @@ var AllCommands = []Command{
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl,
 	CmdThemeSystem, CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
-	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
+	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditUndoBulk, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard, CmdSIDAddToProject,
-	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
+	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdGoRefNext, CmdGoRefPrev, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdDebugToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,

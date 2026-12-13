@@ -54,7 +54,7 @@ func TestExamplesFilterDropdowns(t *testing.T) {
 		t.Fatalf("session machine %q, want %q", s.sess.ExamplesMachine, want)
 	}
 	// Keyboard: Alt+L opens the language list, Down and Enter pick, Escape closes.
-	h.press("L", key.ModAlt)
+	h.press("L", exDDMod())
 	if !s.exw.ddOn || s.exw.dd != 1 {
 		t.Fatal("Alt+L did not open the language list")
 	}

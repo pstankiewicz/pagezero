@@ -805,6 +805,9 @@ func (e *Editor) edit(start, end int, text []byte, kind buffer.Kind) {
 	e.ensureVisible()
 }
 
+// UndoStep reverts the last undo step, as the Undo command does.
+func (e *Editor) UndoStep() { e.undo() }
+
 func (e *Editor) undo() {
 	e.own++
 	at, ok := e.Buf.Undo()

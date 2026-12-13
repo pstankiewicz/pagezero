@@ -241,3 +241,41 @@ func TestNormalize(t *testing.T) {
 		}
 	}
 }
+
+func TestReplaceHitAndRestoreFile(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"a.txt": "foo\r\nfoo\r\n"})
+	m := compile(t, "foo", Options{})
+	tpl, _ := m.Template("quux", false)
+	before, err := ReadRaw(root, "a.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The second match only, with the file's own line endings.
+	n, err := ReplaceHit(root, tpl, "a.txt", 4, 7)
+	if err != nil || n != 4 {
+		t.Fatalf("ReplaceHit: %d, %v", n, err)
+	}
+	after, _ := ReadRaw(root, "a.txt")
+	if string(after) != "foo\r\nquux\r\n" {
+		t.Fatalf("file %q", after)
+	}
+	// A match that is not there is refused and the file stays.
+	if _, err := ReplaceHit(root, tpl, "a.txt", 4, 7); !errors.Is(err, ErrStaleMatch) {
+		t.Fatalf("stale match: %v", err)
+	}
+	// Restore checks the checksum, then puts the text back.
+	if err := RestoreFile(root, "a.txt", before, Sum([]byte("other"))); !errors.Is(err, ErrChangedSince) {
+		t.Fatalf("changed file: %v", err)
+	}
+	if err := RestoreFile(root, "a.txt", before, Sum(after)); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := ReadRaw(root, "a.txt"); string(got) != string(before) {
+		t.Fatalf("restored %q", got)
+	}
+	// A path outside the root is never touched.
+	if err := RestoreFile(root, "../x.txt", before, Sum(after)); err == nil {
+		t.Fatal("a path outside the root was accepted")
+	}
+}

@@ -811,6 +811,14 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 			if s.barToggle(gtx, b.hits[10], r, lbl, lbl, ide.CmdEditFindPreserveCase, b.preserve) {
 				s.togglePreserve()
 			}
+			if s.bulkUndoAvailable() {
+				rx = r.Max.X + gap
+				lbl = s.tr.T("findfiles_btn_undo")
+				r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
+				if s.barButton(gtx, b.hits[11], r, lbl, ide.CmdEditUndoBulk, true) {
+					s.undoBulk()
+				}
+			}
 		} else {
 			lbl := s.tr.T("find_btn_replace")
 			r := image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)

@@ -125,6 +125,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_format")
 	case ide.CmdEditRename:
 		return s.tr.T("cmd_edit_rename")
+	case ide.CmdEditUndoBulk:
+		return s.tr.T("cmd_edit_undoBulk")
 	case ide.CmdEditVim:
 		return s.tr.T("cmd_edit_vim")
 	case ide.CmdEditAutoNumber:
@@ -193,6 +195,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_go_definition")
 	case ide.CmdGoReferences:
 		return s.tr.T("cmd_go_references")
+	case ide.CmdGoRefNext:
+		return s.tr.T("cmd_go_refNext")
+	case ide.CmdGoRefPrev:
+		return s.tr.T("cmd_go_refPrev")
 	case ide.CmdTabNext:
 		return s.tr.T("cmd_tab_next")
 	case ide.CmdTabPrev:

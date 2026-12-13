@@ -8,6 +8,7 @@ import (
 	"image"
 	"os"
 	"pagezero/internal/conflict"
+	"pagezero/internal/theme"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -159,7 +160,12 @@ type state struct {
 	// themeSystem is set while the theme follows the light or dark look of
 	// the system ("[ui] theme" empty or "system").
 	themeSystem bool
-	th          *material.Theme
+	// themeCommitted is the theme the window has chosen; themePreview is the
+	// ID of the theme a highlighted row of the theme menu shows for now ("":
+	// none), which goes back to the committed one when the highlight leaves.
+	themeCommitted *theme.Theme
+	themePreview   string
+	th             *material.Theme
 
 	// docs are the open documents; cur is the one being edited (the shown
 	// tab of the focused group, or the last one while a graphics editor is
@@ -281,6 +287,7 @@ type state struct {
 	sym     symState
 	refJob  *refJob
 	renJob  *renameJob
+	bulk    *bulkUndo // the last Replace in Files or Rename, for its undo
 	// infoOverride replaces the build's address map in tests.
 	infoOverride *debuginfo.Info
 	fresh        map[string]freshEntry
@@ -407,6 +414,10 @@ func newState(opts Options, wake func()) *state {
 	s.tbar.visible = !s.sess.ToolbarHidden
 	s.sid.heightDp = s.sess.SIDPanelHeight
 	s.dockHeightDp, s.dockRegsHide = s.sess.DockHeight, s.sess.DockRegsHidden
+	if s.sess.HelpOpen {
+		s.help.title, s.help.md = s.tr.T("help_panel_title"), s.tutKeys(s.tr.T("help_panel_intro"))
+		s.help.visible = true
+	}
 	s.dlg.init()
 	s.pal.init()
 	s.initMenu()
@@ -734,6 +745,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.refsPanelFrame()
 	s.helpFollowFrame()
 	s.renameFrame()
+	s.themePreviewFrame()
 	s.gitFrame()
 	// The menu keys go first: the bar, drawn next, shows what they did.
 	s.menuKeys(gtx)

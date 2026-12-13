@@ -159,3 +159,50 @@ func TestAsmScopeDepth(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanRenameAtLocalLabelsStayInTheirRoutine(t *testing.T) {
+	src := "first\tldx #3\n.loop\tdex\n\tbne .loop\n\trts\nsecond\tldx #4\n.loop\tdex\n\tbne .loop\n\trts\n"
+	_, x := symProject(t, map[string]string{"main.asm": src})
+	srcs := allSrcs(x, "main.asm")
+	// The caret is in the second routine: only its lines change.
+	p, err := PlanRenameAt(x, srcs, "main.asm", "asm", ".loop", "again", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.New != ".again" || len(p.Refs) != 2 || p.Refs[0].Line != 5 || p.Refs[1].Line != 6 {
+		t.Fatalf("plan %+v", p)
+	}
+	if _, err := PlanRenameAt(x, srcs, "main.asm", "asm", ".loop", "again", 1); err != nil {
+		t.Fatalf("first routine: %v", err)
+	}
+	if _, err := PlanRenameAt(x, srcs, "main.asm", "asm", ".loop", "9 x", 1); !errors.Is(err, ErrRenameBadName) {
+		t.Errorf("bad name: %v", err)
+	}
+	// A name already used in the routine.
+	_, x2 := symProject(t, map[string]string{"m.asm": "a\tnop\n.x\tjmp .y\n.y\trts\n"})
+	if _, err := PlanRenameAt(x2, allSrcs(x2, "m.asm"), "m.asm", "asm", ".x", "y", 1); !errors.Is(err, ErrRenameExists) {
+		t.Errorf("exists: %v", err)
+	}
+	// Spans line up with the text.
+	if _, ok := p.Spans("main.asm", []byte(src)); !ok {
+		t.Error("spans do not match the text")
+	}
+}
+
+func TestPlanRenameAtScopedLabel(t *testing.T) {
+	src := "start\tjsr util\n\t.proc inner\ndeep\tdex\n\tbne deep\n\trts\n\t.endproc\nother\tnop\n"
+	_, x := symProject(t, map[string]string{"main.asm": src})
+	srcs := allSrcs(x, "main.asm")
+	p, err := PlanRenameAt(x, srcs, "main.asm", "asm", "deep", "spin", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Refs) != 2 || p.Refs[0].Line != 2 || p.Refs[1].Line != 3 {
+		t.Fatalf("plan %+v", p.Refs)
+	}
+	// A qualified use from outside would be left behind: refused.
+	_, x2 := symProject(t, map[string]string{"main.asm": src + "\tjsr inner.deep\n"})
+	if _, err := PlanRenameAt(x2, allSrcs(x2, "main.asm"), "main.asm", "asm", "deep", "spin", 2); !errors.Is(err, ErrRenameQualified) {
+		t.Errorf("qualified: %v", err)
+	}
+}

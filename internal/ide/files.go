@@ -169,6 +169,42 @@ func Rename(root, path, name string) (string, error) {
 	return p, os.Rename(path, p)
 }
 
+// ErrExists is returned by Move when the target folder already has an entry
+// with that name; nothing is overwritten.
+var ErrExists = errors.New("already exists in the target folder")
+
+// Move puts path into the folder destDir, keeping its name, and returns the new
+// path. Both must be inside root (symbolic links resolved) and root itself
+// cannot be moved. A folder cannot go into itself, and an existing entry of the
+// same name is never replaced (ErrExists). Moving into the folder it is in is
+// not a change.
+func Move(root, path, destDir string) (string, error) {
+	if filepath.Clean(path) == filepath.Clean(root) || !project.Inside(root, path) {
+		return "", errors.New("the file is outside the project folder")
+	}
+	if st, err := os.Stat(destDir); err != nil || !st.IsDir() {
+		return "", errors.New("the target is not a folder")
+	}
+	name := filepath.Base(path)
+	dest, err := JoinInside(root, destDir, name)
+	if err != nil {
+		return "", err
+	}
+	if PathKey(filepath.Dir(path)) == PathKey(destDir) {
+		return path, nil
+	}
+	if st, err := os.Lstat(path); err == nil && st.IsDir() {
+		k := PathKey(path) + string(filepath.Separator)
+		if d := PathKey(destDir); d == PathKey(path) || strings.HasPrefix(d+string(filepath.Separator), k) {
+			return "", errors.New("a folder cannot be moved into itself")
+		}
+	}
+	if _, err := os.Lstat(dest); err == nil {
+		return "", fmt.Errorf("%q %w", name, ErrExists)
+	}
+	return dest, os.Rename(path, dest)
+}
+
 // ErrNoTrash is returned by Trash when the OS has no trash this program can
 // reach (the caller asks the user before deleting for good).
 var ErrNoTrash = errors.New("no trash available")
