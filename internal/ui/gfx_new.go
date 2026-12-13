@@ -41,6 +41,10 @@ func (s *state) askNewGfx() {
 	if s.gfxRefused() {
 		return
 	}
+	if s.ws.Project == nil {
+		s.status = s.tr.T("gfx_new_noproject")
+		return
+	}
 	var a *askStrip
 	text := func() string { return strings.TrimSpace(a.ed.Text()) }
 	var btns []askButton
@@ -55,6 +59,10 @@ func (s *state) askNewGfx() {
 // newGfx writes an empty asset of the kind under the name and opens it. A
 // name that is taken gets a number; nothing is overwritten.
 func (s *state) newGfx(name string, k gfxNewKind) {
+	if s.ws.Project == nil {
+		s.status = s.tr.T("gfx_new_noproject")
+		return
+	}
 	if name == "" {
 		s.status = s.tr.T("gfx_new_usage")
 		return

@@ -151,8 +151,10 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return false, whyC64
 	}
 	switch c {
-	case ide.CmdFileNewDisk:
+	case ide.CmdFileNewDisk, ide.CmdGfxNew, ide.CmdGfxInsertBinary:
 		return gate(hasProject, whyProject)
+	case ide.CmdSIDAddToProject:
+		return gate(hasProject && !s.ws.Implicit, whyProject)
 	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate:
 		// The latter offers to make pagezero.toml.
 		return gate(hasProject || s.folderWithoutProject(), whyProject)

@@ -72,3 +72,31 @@ func TestInsertBinaryLineOfTheLastExport(t *testing.T) {
 		t.Fatalf("status %q", h.s.status)
 	}
 }
+
+func TestProjectCommandsAreOffWithoutProject(t *testing.T) {
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	h := newHarness(t, "", nil)
+	for _, c := range []ide.Command{ide.CmdGfxNew, ide.CmdGfxInsertBinary, ide.CmdSIDAddToProject} {
+		on, why := h.s.cmdState(c)
+		if on || why != whyProject {
+			t.Fatalf("%s: on %v why %q", c, on, why)
+		}
+		if h.s.cmdDisabledReason(c) != h.s.tr.T("palette_why_project") {
+			t.Fatalf("%s: reason %q", c, h.s.cmdDisabledReason(c))
+		}
+		h.s.runCommand(c)
+	}
+	// Even called directly nothing is written.
+	h.s.askNewGfx()
+	if h.s.gfx.ask != nil {
+		t.Fatal("asked for a name without a project")
+	}
+	h.s.newGfx("assets/new", h.s.gfxNewKinds()[0])
+	if h.s.status != h.s.tr.T("gfx_new_noproject") {
+		t.Fatalf("status %q", h.s.status)
+	}
+	if ents, _ := os.ReadDir(cwd); len(ents) != 0 {
+		t.Fatalf("files written outside a project: %v", ents)
+	}
+}
