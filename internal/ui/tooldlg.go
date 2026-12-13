@@ -53,6 +53,11 @@ type toolDlg struct {
 	dirty  bool
 
 	compute func(d *toolDlg)
+	// insert replaces the insertion at the caret, when set (it reports
+	// whether the dialog may close); ed is the graphics editor of a sprite
+	// tool.
+	insert func(txt string) bool
+	ed     *gfxed.Editor
 	// the result
 	out    []string  // preview lines
 	text   string    // what Insert and Copy use
@@ -112,6 +117,9 @@ func (s *state) registerToolCommands() {
 	s.disp.On(ide.CmdToolText, func() { s.openTool("text") })
 	s.disp.On(ide.CmdToolScroller, func() { s.openTool("scroller") })
 	s.disp.On(ide.CmdToolCalc, func() { s.openTool("calc") })
+	s.disp.On(ide.CmdGfxExportPointers, func() { s.openTool("sprptr") })
+	s.disp.On(ide.CmdToolAnimTable, func() { s.openTool("anim") })
+	s.disp.On(ide.CmdToolMux, func() { s.openTool("mux") })
 	s.disp.On(ide.CmdToolHex, func() { s.askHexOpen(false) })
 	s.disp.On(ide.CmdToolDisasm, func() { s.askHexOpen(true) })
 	s.disp.On(ide.CmdToolLint, s.runLint)
@@ -218,6 +226,10 @@ func (s *state) openTool(kind string) {
 			s.syntaxField(),
 		}
 		td.compute = s.computeScroller
+	case "sprptr", "anim", "mux":
+		if !s.spriteToolFields(td) {
+			return
+		}
 	case "calc":
 		td.title = s.tr.T("cmd_tools_calc")
 		td.fields = []*tdField{
@@ -426,13 +438,20 @@ func (s *state) computeCalc(td *toolDlg) {
 // insertAtCaret puts text into the shown code document at the caret, on
 // lines of its own, as one undo step.
 func (s *state) insertAtCaret(txt string) bool {
-	t := s.fgroup().cur()
-	if t == nil || t.od == nil {
+	var od *openDoc
+	var ed *view.Editor
+	fallback := false
+	if t := s.fgroup().cur(); t != nil && t.od != nil {
+		od, ed = t.od, t.ed
+	} else if s.cur != nil && s.ed != nil {
+		// A graphics tab is shown: the code goes to the file last edited.
+		od, ed, fallback = s.cur, s.ed, true
+	} else {
 		s.status = s.tr.T("tool_no_editor")
 		return false
 	}
-	buf := t.od.doc.Buf
-	at := t.ed.CaretOffset()
+	buf := od.doc.Buf
+	at := ed.CaretOffset()
 	if at > 0 && buf.ByteAt(at-1) != '\n' {
 		txt = "\n" + txt
 	}
@@ -443,10 +462,13 @@ func (s *state) insertAtCaret(txt string) bool {
 		s.status = s.tr.TF("tool_error", map[string]any{"Err": err})
 		return false
 	}
-	if hl := t.od.ed.HL; hl != nil {
+	if hl := od.ed.HL; hl != nil {
 		hl.Reset()
 	}
-	t.ed.SetCaret(at + len(txt))
+	ed.SetCaret(at + len(txt))
+	if fallback {
+		s.show(od) // so the user sees where the text went
+	}
 	return true
 }
 
@@ -455,7 +477,11 @@ func (s *state) toolInsert() {
 	if td == nil || td.text == "" {
 		return
 	}
-	if s.insertAtCaret(td.text) {
+	insert := s.insertAtCaret
+	if td.insert != nil {
+		insert = td.insert
+	}
+	if insert(td.text) {
 		s.status = s.tr.T("tool_inserted")
 		s.closeTool()
 	}

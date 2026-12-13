@@ -357,6 +357,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_tools_scroller")
 	case ide.CmdToolCalc:
 		return s.tr.T("cmd_tools_calc")
+	case ide.CmdToolAnimTable:
+		return s.tr.T("cmd_tools_animTable")
+	case ide.CmdToolMux:
+		return s.tr.T("cmd_tools_mux")
 	case ide.CmdToolHex:
 		return s.tr.T("cmd_tools_hex")
 	case ide.CmdToolDisasm:

@@ -206,7 +206,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(on, whyGeneric)
 	case ide.CmdPreviewOptimize:
 		return gate(s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur)), whyGeneric)
-	case ide.CmdToolTable, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc, ide.CmdToolGradient:
+	case ide.CmdToolTable, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc, ide.CmdToolGradient, ide.CmdToolMux:
 		return gate(true, whyGeneric)
 	case ide.CmdToolLint:
 		return gate(code, whyFile)
@@ -223,7 +223,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(s.gt.rec != nil, whyGeneric)
 	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG:
 		return gate(gfxTab, whyGfx)
-	case ide.CmdGfxExportPointers:
+	case ide.CmdToolAnimTable, ide.CmdGfxExportPointers:
 		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindSprites, whyGfx)
 	case ide.CmdGfxD018:
 		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindCharset, whyGfx)
@@ -453,7 +453,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
 				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,
 				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
-				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdGfxD018, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportAsm, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary))
+				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdToolAnimTable, ide.CmdToolMux, ide.CmdGfxD018, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportAsm, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary))
 		}},
 		{s.tr.T("menu_music"), func() []menuItem {
 			return join(cmds(ide.CmdMusicToggle, ide.CmdSFXToggle), sepItem,
