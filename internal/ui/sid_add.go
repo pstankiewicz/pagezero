@@ -65,6 +65,9 @@ func (s *state) sidAddPath(from string) {
 		}
 	}
 	s.musicInsertParts(true, true)
+	if s.cur != nil {
+		s.show(s.cur) // the user sees the inserted text
+	}
 	say(s.mus.note)
 }
 

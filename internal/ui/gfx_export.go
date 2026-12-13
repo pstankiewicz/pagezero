@@ -12,22 +12,14 @@ import (
 // source of a text screen, the raw files of a tile/map project, and the new
 // tile/map and FLI pictures.
 
-// baseWith is the file name of the open asset with another extension, or "".
-func baseWith(t *gfxTab, ext string) string {
-	if p := t.ed.File.Path; p != "" {
-		return strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)) + ext
-	}
-	return ""
-}
-
 // askExportPRG asks for a file and writes the program that shows the asset.
 func (s *state) askExportPRG() {
 	t, v := s.curGfx(), s.curView()
 	if t == nil {
 		return
 	}
-	s.ask(s.tr.T("gfx_prg_prompt"), baseWith(t, ".prg"), nil, func(text string) {
-		abs, err := s.resolveUserPath(text)
+	s.ask(s.tr.T("gfx_prg_prompt"), s.gfxStrip(t, "build", ".prg"), nil, func(text string) {
+		abs, err := s.resolveOutPath(text)
 		if err == nil {
 			err = v.ExportPRG(abs)
 		}
@@ -43,7 +35,7 @@ func (s *state) askExportPRG() {
 		if a, ok := s.gfxRunAction(abs); ok {
 			acts = append(acts, a)
 		}
-		s.notifyWrittenWith(abs, false, acts)
+		s.gfxWritten(abs, false, acts...)
 	})
 }
 
@@ -57,8 +49,8 @@ func (s *state) askExportC() {
 		s.status = s.tr.T("gfx_c_only_screen")
 		return
 	}
-	s.ask(s.tr.T("gfx_c_prompt"), baseWith(t, ".c"), nil, func(text string) {
-		abs, err := s.resolveUserPath(text)
+	s.ask(s.tr.T("gfx_c_prompt"), s.gfxStrip(t, "build", ".c"), nil, func(text string) {
+		abs, err := s.resolveOutPath(text)
 		if err == nil {
 			err = v.ExportC(abs)
 		}
@@ -67,7 +59,7 @@ func (s *state) askExportC() {
 			return
 		}
 		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
-		s.notifyWritten(abs, true)
+		s.gfxWritten(abs, true)
 	})
 }
 
@@ -91,8 +83,8 @@ func (s *state) askExportBins() {
 			return
 		}
 	}
-	s.ask(s.tr.T("gfx_bins_prompt"), baseWith(t, ""), nil, func(text string) {
-		abs, err := s.resolveUserPath(text)
+	s.ask(s.tr.T("gfx_bins_prompt"), s.gfxStrip(t, "build", ""), nil, func(text string) {
+		abs, err := s.resolveOutPath(text)
 		var files []string
 		if err == nil {
 			files, err = v.ExportTileBins(abs)
@@ -102,12 +94,7 @@ func (s *state) askExportBins() {
 			return
 		}
 		s.status = s.tr.TF("gfx_bins_exported", map[string]any{"Count": len(files), "Name": filepath.Base(files[0])})
-		s.gfxExported(files[0])
-		var acts []toastAct
-		if a, ok := s.gfxBinaryAction(files[0]); ok {
-			acts = append(acts, a)
-		}
-		s.notifyWrittenWith(files[0], false, acts)
+		s.gfxWritten(files[0], false)
 	})
 }
 

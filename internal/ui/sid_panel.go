@@ -621,6 +621,9 @@ func (s *state) sidFilters() []event.Filter {
 		key.NameSpace, key.NameReturn, key.NameEnter, key.NameEscape, key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown} {
 		fs = append(fs, key.Filter{Focus: &u.tag, Name: n, Optional: key.ModShift})
 	}
+	if u.tab == sidTabHVSC {
+		fs = append(fs, key.Filter{Focus: &u.tag, Name: "A", Optional: key.ModShift})
+	}
 	if u.tab == sidTabKeys {
 		for _, k := range sidregs.PianoKeys() {
 			fs = append(fs, key.Filter{Focus: &u.tag, Name: key.Name(k), Optional: key.ModShift})

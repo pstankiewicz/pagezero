@@ -19,6 +19,8 @@ func (s *state) cmdCategory(c ide.Command) string {
 	switch head {
 	case "file", "project":
 		return s.tr.T("menu_file")
+	case "settings":
+		return s.tr.T("settings_title")
 	case "edit":
 		return s.tr.T("menu_edit")
 	case "view", "theme", "problems", "preview", "memmap":
@@ -36,6 +38,8 @@ func (s *state) cmdCategory(c ide.Command) string {
 		return s.tr.T("menu_tools")
 	case "scripts":
 		return s.tr.T("menu_scripts")
+	case "machine":
+		return s.tr.T("tb_machine_menu")
 	case "gfx":
 		return s.tr.T("palette_cat_graphics")
 	case "sid":

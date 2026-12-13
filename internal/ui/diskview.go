@@ -43,6 +43,65 @@ type diskBtn struct {
 	id, label string
 	on        bool
 	act       func()
+	group     int // the toolbar group; a gap and a line separate the groups
+}
+
+// The toolbar groups: what is done with the entry shown (opened with the
+// buttons of the selection first), the files, their order, the disk and
+// Run.
+const (
+	dgSelection = iota
+	dgFile
+	dgOrder
+	dgDisk
+	dgRun
+)
+
+// diskBtns are the toolbar buttons in their groups. A tape image has no
+// directory to type, lock, separate or number and no new image to format, so
+// the buttons that only a disk image can use are not shown for it.
+func (s *state) diskBtns(t *diskTab) []diskBtn {
+	w := t.writable()
+	wi := t.imgWritable()
+	tape := t.image() == nil
+	has := t.sel >= 0 && t.sel < len(t.ents)
+	file := has && !t.ents[t.sel].IsSeparator()
+	prg := has && t.ents[t.sel].Type == disk.PRG && t.ents[t.sel].Closed
+	var btns []diskBtn
+	add := func(g int, id, label string, on bool, act func()) {
+		btns = append(btns, diskBtn{id, label, on, act, g})
+	}
+	if len(t.trail) > 0 {
+		add(dgSelection, "back", s.tr.T("disk_btn_back"), true, func() { t.leave() })
+	}
+	if has && t.ents[t.sel].Type == disk.REL {
+		add(dgSelection, "records", s.tr.T("disk_btn_records"), true, func() { s.diskRecords(t) })
+	}
+	if has && t.ents[t.sel].Type == disk.CBM {
+		add(dgSelection, "open", s.tr.T("disk_btn_open"), true, func() { s.diskEnter(t, t.sel) })
+	}
+	add(dgFile, "import", s.tr.T("disk_btn_import"), w, func() { s.diskImportDialog(t) })
+	add(dgFile, "export", s.tr.T("disk_btn_export"), file, func() { s.diskExportDialog(t) })
+	add(dgFile, "rename", s.tr.T("disk_btn_rename"), w && has, func() { s.diskRename(t) })
+	add(dgFile, "delete", s.tr.T("disk_btn_delete"), w && has, func() { s.diskDelete(t) })
+	add(dgFile, "undo", s.tr.T("disk_btn_undo"), w && len(t.undo) > 0, func() { s.diskUndo(t) })
+	add(dgFile, "redo", s.tr.T("disk_btn_redo"), w && len(t.redo) > 0, func() { s.diskRedo(t) })
+	add(dgFile, "save", s.tr.T("disk_btn_save"), t.modified(), func() { s.saveDiskTab(t) })
+	add(dgOrder, "up", s.tr.T("disk_btn_up"), w && has && t.sel > 0, func() { s.diskMove(t, -1) })
+	add(dgOrder, "down", s.tr.T("disk_btn_down"), w && has && t.sel < len(t.ents)-1, func() { s.diskMove(t, 1) })
+	if !tape {
+		add(dgOrder, "sep", s.tr.T("disk_btn_sep"), wi, func() { s.diskSeparator(t) })
+		add(dgDisk, "new", s.tr.T("disk_btn_new"), wi, func() { s.diskNew(t) })
+	}
+	add(dgDisk, "name", s.tr.T("disk_btn_name"), w, func() { s.diskRenameDisk(t) })
+	if !tape {
+		add(dgDisk, "id", s.tr.T("disk_btn_id"), wi, func() { s.diskSetID(t) })
+		add(dgDisk, "type", s.tr.T("disk_btn_type"), wi && file && t.ents[t.sel].Type <= disk.USR, func() { s.diskCycleType(t) })
+		add(dgDisk, "lock", s.tr.T("disk_btn_lock"), wi && has, func() { s.diskToggleLock(t) })
+	}
+	add(dgRun, "run", s.tr.T("disk_btn_run"), prg, func() { s.diskRunEntry(t) })
+	add(dgRun, "rundisk", s.tr.T("disk_btn_run_disk"), true, func() { s.diskRunDisk(t) })
+	return btns
 }
 
 func (t *diskTab) hitFor(id string) *hit {
@@ -100,42 +159,15 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	bar := image.Rect(0, headH, size.X, headH+barH)
 	fill(gtx, bar, tok().Raised)
 	fill(gtx, image.Rect(0, bar.Max.Y-1, size.X, bar.Max.Y), tok().Border)
-	w := t.writable()
-	wi := t.imgWritable()
-	has := t.sel >= 0 && t.sel < len(t.ents)
-	file := has && !t.ents[t.sel].IsSeparator()
-	prg := has && t.ents[t.sel].Type == disk.PRG && t.ents[t.sel].Closed
-	btns := []diskBtn{
-		{"run", s.tr.T("disk_btn_run"), prg, func() { s.diskRunEntry(t) }},
-		{"rundisk", s.tr.T("disk_btn_run_disk"), true, func() { s.diskRunDisk(t) }},
-		{"import", s.tr.T("disk_btn_import"), w, func() { s.diskImportDialog(t) }},
-		{"new", s.tr.T("disk_btn_new"), wi, func() { s.diskNew(t) }},
-		{"export", s.tr.T("disk_btn_export"), file, func() { s.diskExportDialog(t) }},
-		{"rename", s.tr.T("disk_btn_rename"), w && has, func() { s.diskRename(t) }},
-		{"type", s.tr.T("disk_btn_type"), wi && file && t.ents[t.sel].Type <= disk.USR, func() { s.diskCycleType(t) }},
-		{"lock", s.tr.T("disk_btn_lock"), wi && has, func() { s.diskToggleLock(t) }},
-		{"up", s.tr.T("disk_btn_up"), w && has && t.sel > 0, func() { s.diskMove(t, -1) }},
-		{"down", s.tr.T("disk_btn_down"), w && has && t.sel < len(t.ents)-1, func() { s.diskMove(t, 1) }},
-		{"sep", s.tr.T("disk_btn_sep"), wi, func() { s.diskSeparator(t) }},
-		{"delete", s.tr.T("disk_btn_delete"), w && has, func() { s.diskDelete(t) }},
-		{"name", s.tr.T("disk_btn_name"), w, func() { s.diskRenameDisk(t) }},
-		{"id", s.tr.T("disk_btn_id"), wi, func() { s.diskSetID(t) }},
-		{"undo", s.tr.T("disk_btn_undo"), w && len(t.undo) > 0, func() { s.diskUndo(t) }},
-		{"redo", s.tr.T("disk_btn_redo"), w && len(t.redo) > 0, func() { s.diskRedo(t) }},
-		{"save", s.tr.T("disk_btn_save"), t.modified(), func() { s.saveDiskTab(t) }},
-	}
-	if len(t.trail) > 0 {
-		btns = append([]diskBtn{{"back", s.tr.T("disk_btn_back"), true, func() { t.leave() }}}, btns...)
-	}
-	if has && t.ents[t.sel].Type == disk.REL {
-		btns = append([]diskBtn{{"records", s.tr.T("disk_btn_records"), true, func() { s.diskRecords(t) }}}, btns...)
-	}
-	if has && t.ents[t.sel].Type == disk.CBM {
-		btns = append([]diskBtn{{"open", s.tr.T("disk_btn_open"), true, func() { s.diskEnter(t, t.sel) }}}, btns...)
-	}
+	btns := s.diskBtns(t)
 	x := pad
 	var clicked func()
-	for _, b := range btns {
+	for i, b := range btns {
+		if i > 0 && b.group != btns[i-1].group {
+			// A line between the groups.
+			x += gtx.Dp(4)
+			fill(gtx, image.Rect(x-gtx.Dp(4)-gtx.Dp(2), bar.Min.Y+gtx.Dp(8), x-gtx.Dp(4)-gtx.Dp(1), bar.Max.Y-gtx.Dp(8)), tok().Border)
+		}
 		bw := s.textW(gtx, b.label, shellTextSp) + 2*pad
 		r := image.Rect(x, bar.Min.Y+gtx.Dp(4), x+bw, bar.Max.Y-gtx.Dp(4))
 		if x+bw > size.X {

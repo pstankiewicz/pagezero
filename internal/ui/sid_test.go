@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"gioui.org/io/key"
+	"gioui.org/layout"
 
 	"pagezero/internal/hvsc"
 	"pagezero/internal/i18n"
@@ -652,5 +653,17 @@ func TestSIDCommandsAndMenu(t *testing.T) {
 	r.s.runCommand(ide.CmdToggleSID)
 	if r.s.sid.visible {
 		t.Error("toggle")
+	}
+}
+
+// A in the HVSC list adds the selected tune to the project; with nothing
+// selected it does nothing and does not crash.
+func TestHVSCAddKey(t *testing.T) {
+	h := newHarness(t, "", nil)
+	if !h.s.hvscKey(layout.Context{}, key.Event{Name: "A", State: key.Press}) {
+		t.Fatal("A was not used by the list")
+	}
+	if h.s.hvscKey(layout.Context{}, key.Event{Name: "B", State: key.Press}) {
+		t.Fatal("B was used")
 	}
 }

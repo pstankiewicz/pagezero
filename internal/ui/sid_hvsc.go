@@ -18,6 +18,7 @@ import (
 
 	"pagezero/internal/editor/view"
 	"pagezero/internal/hvsc"
+	"pagezero/internal/ide"
 	"pagezero/internal/sid"
 )
 
@@ -298,10 +299,35 @@ func (s *state) hvscKey(gtx layout.Context, e key.Event) bool {
 			return true
 		}
 		return false
+	case "A":
+		// Add to project: the selected tune, not the one that plays.
+		if u.focusID == "" || u.focusID == "list" {
+			s.hvscAdd()
+			return true
+		}
+		return false
 	default:
 		return false
 	}
 	return true
+}
+
+// hvscAdd copies the selected tune into the project (SID > Add to Project).
+func (s *state) hvscAdd() {
+	h := &s.sid.hv
+	if h.ix == nil || h.sel < 0 || h.sel >= len(h.results) {
+		return
+	}
+	p, err := h.ix.FilePath(h.results[h.sel])
+	if err != nil {
+		s.sid.note = s.hvscErrorText(err)
+		return
+	}
+	if !s.cmdEnabled(ide.CmdSIDAddToProject) {
+		s.status = s.cmdDisabledReason(ide.CmdSIDAddToProject)
+		return
+	}
+	s.sidAddPath(p)
 }
 
 // hvscPlay plays the selected tune.

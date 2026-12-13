@@ -402,6 +402,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerFindCommands()
 	s.registerScriptCommands()
 	s.registerThemeCommands()
+	s.registerMachineCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
 	s.argExplicit = arg != ""

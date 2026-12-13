@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -755,5 +756,54 @@ func TestDiskT64Edits(t *testing.T) {
 	}
 	if b, _ := v.Export(1); !bytes.Equal(b, []byte{0x00, 0xC0, 9, 9, 9}) {
 		t.Errorf("saved data % x", b)
+	}
+}
+
+// The toolbar is in groups (selection, file, order, disk, run); a tape has
+// no buttons for what only a disk image can do.
+func TestDiskToolbarGroupsAndTape(t *testing.T) {
+	root := writeProject(t, map[string]string{"a.asm": "nop\n"})
+	tw := disk.NewTapWriter(disk.TapOptions{})
+	hello, _ := disk.FileName("hello")
+	if err := tw.AddFile(hello, []byte{0x01, 0x08, 1, 2, 3, 4}); err != nil {
+		t.Fatal(err)
+	}
+	tape, _ := tw.Bytes()
+	if err := os.WriteFile(filepath.Join(root, "t.tap"), tape, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	im, _ := disk.Create(disk.D64, disk.Options{Name: "d"})
+	if err := os.WriteFile(filepath.Join(root, "d.d64"), im.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, root, nil)
+	ids := func(path string) (out []string, groups []int) {
+		h.s.openPath(filepath.Join(root, path))
+		h.frame()
+		for _, b := range h.s.diskBtns(h.s.disk.cur) {
+			out = append(out, b.id)
+			groups = append(groups, b.group)
+		}
+		return
+	}
+	diskIDs, groups := ids("d.d64")
+	for i := 1; i < len(groups); i++ {
+		if groups[i] < groups[i-1] {
+			t.Fatalf("groups out of order: %v %v", diskIDs, groups)
+		}
+	}
+	for _, want := range []string{"new", "id", "type", "lock", "sep", "run", "import"} {
+		if !slices.Contains(diskIDs, want) {
+			t.Errorf("disk lacks %q: %v", want, diskIDs)
+		}
+	}
+	tapeIDs, _ := ids("t.tap")
+	for _, bad := range []string{"new", "id", "type", "lock", "sep"} {
+		if slices.Contains(tapeIDs, bad) {
+			t.Errorf("tape has %q: %v", bad, tapeIDs)
+		}
+	}
+	if !slices.Contains(tapeIDs, "export") || !slices.Contains(tapeIDs, "run") {
+		t.Errorf("tape lost its buttons: %v", tapeIDs)
 	}
 }

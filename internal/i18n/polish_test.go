@@ -22,6 +22,7 @@ var sameInPolish = map[string]bool{
 	"sb_mem":                      true,
 	"theme_nord":                  true,
 	"theme_c64":                   true,
+	"tb_machine_exp_size":         true,
 	"a11y_menu":                   true,
 	"a11y_panel":                  true,
 	"a11y_dock":                   true,

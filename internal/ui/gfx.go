@@ -373,8 +373,8 @@ func (s *state) saveGfx(t *gfxTab) {
 	case t.bin != nil:
 		s.status = s.tr.T("gfx_saved_binary")
 	case t.ed.File.Path == "":
-		s.ask(s.tr.T("gfx_save_as_prompt"), "", nil, func(text string) {
-			abs, err := s.resolveUserPath(text)
+		s.ask(s.tr.T("gfx_save_as_prompt"), s.gfxStrip(t, "assets", gfxSaveExt(t.ed.Kind)), nil, func(text string) {
+			abs, err := s.resolveOutPath(text)
 			if err == nil && !gfxed.IsGraphicsFile(abs) {
 				err = errors.New(s.tr.TF("gfx_unknown_type", map[string]any{"Name": filepath.Base(abs)}))
 			}
@@ -386,6 +386,7 @@ func (s *state) saveGfx(t *gfxTab) {
 				return
 			}
 			s.status = s.tr.T("status_saved")
+			s.gfxWritten(abs, false)
 		})
 	default:
 		if err := t.ed.SavePath(""); err != nil {
@@ -393,6 +394,8 @@ func (s *state) saveGfx(t *gfxTab) {
 			return
 		}
 		s.status = s.tr.T("status_saved")
+		// A later Insert !binary finds this file; no toast on every Ctrl+S.
+		s.gfxExported(t.ed.File.Path)
 	}
 }
 
@@ -401,12 +404,8 @@ func (s *state) askExportPNG() {
 	if t == nil {
 		return
 	}
-	initial := ""
-	if p := t.ed.File.Path; p != "" {
-		initial = strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)) + ".png"
-	}
-	s.ask(s.tr.T("gfx_export_prompt"), initial, nil, func(text string) {
-		abs, err := s.resolveUserPath(text)
+	s.ask(s.tr.T("gfx_export_prompt"), s.gfxStrip(t, "build", ".png"), nil, func(text string) {
+		abs, err := s.resolveOutPath(text)
 		if err == nil {
 			err = v.ExportPNG(abs)
 		}
@@ -426,10 +425,7 @@ func (s *state) askExportPointers() {
 	if t == nil || t.ed.Kind != gfxed.KindSprites {
 		return
 	}
-	initial := "$2000 "
-	if p := t.ed.File.Path; p != "" {
-		initial += strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)) + "_pointers.s"
-	}
+	initial := "$2000 " + s.gfxStrip(t, "build", "_pointers.s")
 	s.ask(s.tr.T("gfx_pointers_prompt"), initial, nil, func(text string) {
 		fields := strings.Fields(text)
 		if len(fields) != 2 {
@@ -441,7 +437,7 @@ func (s *state) askExportPointers() {
 			s.status = s.tr.TF("gfx_addr_error", map[string]any{"Err": s.errText(err)})
 			return
 		}
-		abs, err := s.resolveUserPath(fields[1])
+		abs, err := s.resolveOutPath(fields[1])
 		if err == nil {
 			err = t.ed.ExportPointers(int(addr), abs)
 		}
@@ -455,7 +451,7 @@ func (s *state) askExportPointers() {
 			return
 		}
 		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
-		s.notifyWritten(abs, false)
+		s.gfxWritten(abs, false)
 	})
 }
 

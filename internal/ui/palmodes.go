@@ -276,6 +276,8 @@ func (s *state) cmdDisabledReason(c ide.Command) string {
 		return s.tr.T("palette_why_gfx")
 	case whyC64:
 		return s.tr.T("palette_why_c64")
+	case whyBusy, whyVIC20, whyEmulat:
+		return s.machineWhy(why)
 	}
 	return s.tr.T("palette_why_generic")
 }

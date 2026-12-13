@@ -2241,7 +2241,11 @@ The one exception is the menu bar on a Mac, which is the system's.
     a C64 project whether the Run button runs in VICE or sends to the Ultimate;
     the last item opens `Tools > Tools and Emulators`. Without a project the
     click opens that window directly. The build target and Ultimate choices
-    last until another project is opened.
+    last until another project is opened. The same choices are commands in
+    `Build > Machine` and in the command palette (`Machine: C64`, `RAM
+    Expansion: +8k`, `Video Standard: NTSC`); they are greyed out, with the
+    reason, while a build or a debug session runs. The video standard applies
+    at the next start of the emulator.
 
     Machine and expansion are the project's, not a target's: the selector
     writes them into `pagezero.toml` (the `machine` and `expansion` keys),
@@ -2968,7 +2972,8 @@ again. PageZero never forces a push. A running network operation shows a
 **Branches.** The list shows local branches, then remote ones. Enter or
 `Switch` checks one out (a remote branch gets a tracking local branch);
 `New branch...` asks for a name; `Delete...` asks, and asks again when the
-branch is not merged. Names starting with `-` are refused.
+branch is not merged. Names starting with `-` are refused. `Delete...` is
+greyed out for the current branch and for remote branches.
 
 **History** lists the commits of the current branch (100 at a time, `More`
 for the next ones); Enter shows the message and the diff of a commit in a
@@ -2987,7 +2992,11 @@ progress (see below).
 **Commit with the keyboard.** Ctrl/Cmd+Enter in the commit message box
 commits. `Git > Commit...` (Alt+Shift+C; Cmd+Alt+C on a Mac) goes to the
 message box, or commits when a message is typed; `Stage All Changes` is
-Alt+Shift+A (Cmd+Alt+A) and `Push` Alt+Shift+P (Cmd+Alt+P).
+Alt+Shift+A (Cmd+Alt+A) and `Push` Alt+Shift+P (Cmd+Alt+P). When files of the repository have unsaved changes the
+commit asks first (`Save and Commit` is the default), also when they are the
+only change. After a commit that leaves the branch ahead of its upstream a toast
+offers `Push`, and the branch line of the panel shows the new ahead and behind
+counts.
 
 **Hunks and lines.** A diff opened from the Changes tab is a normal tab with
 red and green marks in the gutter. With the caret in a hunk, `Git > Stage
@@ -4218,7 +4227,13 @@ shown on it in the list; the wheel scrolls the graph and the list.
   text screen as a file and opens it in its editor. Type the path without an
   extension (it starts as `assets/new`) and press a kind button; the extension
   follows the kind (`.spd`, `.64c`, `.art`, `.koa`, `.bin`). A name that is
-  taken gets a number; nothing is overwritten.
+  taken gets a number; nothing is overwritten. It needs an open project (the
+  command is greyed out without one).
+- Every export and Save below (and the `.spd`, `.koa` Save and Save As) starts
+  its file strip with `assets/` or `build/` and the name of the asset, makes the
+  folder when it is missing, and remembers the file for `Insert !binary`.
+  After an insert, and after `SID > Add to Project`, the source that received
+  the text is shown.
 - After `Export Graphics as Program (.prg)` the toast has `Run in VICE`
   (C64 projects): it starts the exported program without building. After
   `Export Tiles as .bin Files` (and the plain base-name export) it has
@@ -4496,7 +4511,7 @@ runs, and no audio device is open, until you open a tune or press a key.
 - **Tune info**: title, author and released, format, SID model per chip,
   clock, number of chips and their addresses, songs, speed, the load, init
   and play addresses and the file.
-- **Playback**: play and pause, stop, previous and next song as icon buttons
+- **Playback**: play and pause (Alt+Shift+M; Cmd+Alt+M on a Mac), stop (Alt+Shift+S; Cmd+Alt+S), previous and next song as icon buttons
   with the song counter between them (their tooltips show the keys of
   `sid.playPause` and `sid.stop`), Auto-next, the seek bar (click, drag, or
   Left and Right: 5 s, with Shift 30 s), the length and where it comes from
@@ -4538,6 +4553,7 @@ model. The audio stops three seconds after the last key.
 ### 15.4 Music tools and menu
 
 `Add to project` (a button on the Player tab's tune card and in the HVSC tab,
+`A` in the HVSC list,
 and `View > SID > SID: Add Tune to Project and Insert Player`) takes the tune
 you are listening to or have selected, copies it to `music/` (a name that is
 free; the same tune twice is one entry), lists it in the project file and
@@ -4707,6 +4723,10 @@ block used by no file; click a sector to select its file), and a toolbar.
   directory; Separator adds a line made of a closed `DEL` entry without blocks
   (dashes, a graphic line or a name of your own); Delete frees the blocks.
 - Disk name and ID change the header.
+- The buttons are in groups with a line between them: the selected entry
+  (Open, Records, Back), files (Import, Export, Rename, Delete, Undo, Redo,
+  Save), order (Move up and down, Separator), disk (New, Disk name, ID, Type,
+  Lock) and Run. A tape image shows only the buttons that apply to it.
 - Run starts the selected closed PRG in VICE: the whole image is autostarted
   with that file chosen, so the program can load the other files of the disk.
   Run disk (also in the context menu) autostarts the image, which loads its
@@ -4968,6 +4988,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Ctrl+Shift+T (Cmd+U on a Mac) | Run 6502 Tests |
 | Ctrl+Shift+G | Toggle Git Panel |
 | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
+| Alt+Shift+M, Alt+Shift+S | SID Play or Pause, SID Stop |
 | F8, Shift+F8 | Next, Previous Problem |
 | F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
 | Mod+N, Mod+O | New File, Open File |
@@ -5034,6 +5055,7 @@ from the table above:
 | Cmd+Alt+J | Ctrl+Shift+J | Go to BASIC Line |
 | Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
 | Cmd+Alt+C, Cmd+Alt+A, Cmd+Alt+P | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
+| Cmd+Alt+M, Cmd+Alt+S | Alt+Shift+M, Alt+Shift+S | SID Play or Pause, SID Stop |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
 | Cmd+U | Ctrl+Shift+T | Run 6502 Tests |

@@ -666,14 +666,21 @@ func (s *state) gitCommit() {
 	msg := strings.TrimRight(gp.msg.Text(), " \t\r\n")
 	amend := gp.amend
 	all := s.gitCommitAll()
+	names := s.gitUnsavedDocs()
+	// With nothing staged the unsaved files may still make a commit: they are
+	// saved first and the state is read again.
+	recheck := false
 	if gp.st != nil && !amend && !all {
 		if len(gp.st.Conflicted) > 0 {
 			s.gitNote(s.tr.T("git_continue_conflicts"), true)
 			return
 		}
 		if len(gp.st.Staged) == 0 {
-			s.gitNote(s.tr.T("git_commit_nothing"), true)
-			return
+			if len(names) == 0 {
+				s.gitNote(s.tr.T("git_commit_nothing"), true)
+				return
+			}
+			recheck = true
 		}
 	}
 	if strings.TrimSpace(msg) == "" && !amend {
@@ -681,33 +688,65 @@ func (s *state) gitCommit() {
 		gp.commitFocus = true
 		return
 	}
-	if names := s.gitUnsavedDocs(); len(names) > 0 {
+	if len(names) > 0 {
 		s.showModal(s.tr.T("git_save_title"), s.tr.TF("git_save_message", map[string]any{"Names": strings.Join(names, "\n")}),
 			modalBtn{label: s.tr.T("git_btn_save_commit"), def: true, act: func() {
 				if s.gitSaveDocs() {
-					s.gitCommitRun(msg, amend, all)
+					s.gitCommitRun(msg, amend, all, recheck)
 				}
 			}},
-			modalBtn{label: s.tr.T("git_btn_commit_unsaved"), act: func() { s.gitCommitRun(msg, amend, all) }},
+			modalBtn{label: s.tr.T("git_btn_commit_unsaved"), act: func() { s.gitCommitRun(msg, amend, all, recheck) }},
 			modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
 		return
 	}
-	s.gitCommitRun(msg, amend, all)
+	s.gitCommitRun(msg, amend, all, recheck)
 }
 
-// gitCommitRun stages the tracked changes when all is set and commits.
-func (s *state) gitCommitRun(msg string, amend, all bool) {
+// gitCommitRun stages the tracked changes when all is set and commits. With
+// recheck it reads the state of the repository first (the files were just
+// saved): tracked changes are staged, and nothing to commit is said so.
+// After a commit that leaves the branch ahead of its upstream a toast offers
+// Push.
+func (s *state) gitCommitRun(msg string, amend, all, recheck bool) {
 	gp := &s.gp
 	s.gitJob("commit", s.tr.T("git_ok_commit"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		if recheck {
+			st, err := c.Status(ctx)
+			if err != nil {
+				return nil, err
+			}
+			switch {
+			case len(st.Conflicted) > 0:
+				return nil, errors.New(s.tr.T("git_continue_conflicts"))
+			case len(st.Staged) == 0 && len(st.Unstaged) == 0:
+				return nil, errors.New(s.tr.T("git_commit_nothing"))
+			case len(st.Staged) == 0:
+				all = true
+			}
+		}
 		if all {
 			if err := c.StageTracked(ctx); err != nil {
 				return nil, err
 			}
 		}
-		return noValue(c.Commit(ctx, msg, amend))
-	}, func(any) {
+		if err := c.Commit(ctx, msg, amend); err != nil {
+			return nil, err
+		}
+		if amend {
+			return nil, nil
+		}
+		st, err := c.Status(ctx)
+		if err != nil {
+			return nil, nil // the commit is made; the offer is optional
+		}
+		return st, nil
+	}, func(v any) {
 		gp.msg.SetText("")
 		gp.amend = false
+		if st, ok := v.(*gitrepo.Status); ok && st.Upstream != "" && st.HasAB && st.Ahead > 0 {
+			s.notify(notice{kind: toastSuccess, key: "git", acts: []toastAct{{label: s.tr.T("git_btn_push"), act: s.gitPush, primary: true}},
+				text: s.tr.TF("git_commit_ahead", map[string]any{"Count": st.Ahead, "Upstream": st.Upstream})})
+		}
 	})
 }
 
