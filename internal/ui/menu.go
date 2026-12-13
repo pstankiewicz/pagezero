@@ -361,12 +361,16 @@ func (s *state) initMenu() {
 	m.gen++
 	m.tops = []menuTop{
 		{s.tr.T("menu_file"), func() []menuItem {
-			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder, ide.CmdFileOpenRecent, ide.CmdFilePrgToProject, ide.CmdFileCloseFolder),
+			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder, ide.CmdFileOpenRecent, ide.CmdFileCloseFolder),
 				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}}, sepItem,
 				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
 				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem,
 				cmds(ide.CmdTrustFolder, ide.CmdUntrustFolder), sepItem,
-				cmds(ide.CmdProjectExport, ide.CmdProjectImport, ide.CmdFileImportProject, ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
+				cmds(ide.CmdProjectExport),
+				[]menuItem{{label: s.tr.T("menu_import"), sub: func() []menuItem {
+					return cmds(ide.CmdProjectImport, ide.CmdFileImportProject, ide.CmdFilePrgToProject)
+				}}},
+				cmds(ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
 				cmds(ide.CmdSettingsOpen), sepItem, cmds(ide.CmdFileExit))
 		}},
 		{s.tr.T("menu_edit"), func() []menuItem {
@@ -990,7 +994,7 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	}
 	if !m.more.Empty() {
 		lit := m.open >= 0 && m.rects[m.open].Empty() || m.hot >= 0 && m.rects[m.hot].Empty()
-		if s.btn(gtx, &m.moreBtn, m.more.Inset(gtx.Dp(1)), btnSpec{icon: icons.Ellipsis, variant: kit.Ghost, size: kit.Small, on: lit, tip: s.tr.T("menu_more")}) {
+		if s.btn(gtx, &m.moreBtn, m.more.Inset(gtx.Dp(1)), btnSpec{icon: icons.Ellipsis, variant: kit.Secondary, size: kit.Small, on: lit, tip: s.tr.T("menu_more")}) {
 			if m.pop != nil && !m.ctx && m.open >= 0 && m.rects[m.open].Empty() {
 				s.closeMenus()
 			} else {

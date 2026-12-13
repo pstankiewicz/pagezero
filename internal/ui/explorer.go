@@ -80,10 +80,14 @@ type row struct {
 
 type projectTree struct {
 	visible bool
-	width   int // dp
-	root    *node
-	dimDirs map[string]bool
-	drag    dragState
+	// narrow says the window is below expNarrowDp wide (from the last
+	// frame), which collapses the explorer; forced is the user showing it
+	// anyway with View > Explorer.
+	narrow, forced bool
+	width          int // dp
+	root           *node
+	dimDirs        map[string]bool
+	drag           dragState
 	// multi is the selection of several rows (Shift or Ctrl/Cmd click); it is
 	// empty for a single selected row, which is sel. anchor is where a Shift
 	// click starts its range.
@@ -384,6 +388,17 @@ func (s *state) expActivate(n *node) {
 }
 
 func (s *state) toggleExplorer() {
+	if s.exp.narrow {
+		// In a narrow window the explorer is collapsed by itself; the
+		// command shows it for now without changing the saved setting.
+		s.exp.forced = !s.exp.forced
+		if s.exp.forced {
+			s.exp.focusReq = true
+		} else {
+			s.refocus()
+		}
+		return
+	}
 	s.exp.visible = !s.exp.visible
 	if s.exp.visible {
 		s.exp.focusReq = true
@@ -873,9 +888,17 @@ func drawFolder(gtx layout.Context, r image.Rectangle, c color.NRGBA) {
 
 // ---- the user's own file operations on disk, used by the shell ----
 
+// expNarrowDp is the window width in dp below which the explorer collapses
+// by itself; it comes back when the window is wider.
+const expNarrowDp = 600
+
 // sidebarWidthPx is the width of the explorer in pixels, 0 when hidden.
 func (s *state) sidebarWidthPx(gtx layout.Context) int {
-	if !s.exp.visible {
+	s.exp.narrow = gtx.Constraints.Max.X < gtx.Dp(expNarrowDp)
+	if !s.exp.narrow {
+		s.exp.forced = false
+	}
+	if !s.exp.visible || s.exp.narrow && !s.exp.forced {
 		return 0
 	}
 	w := gtx.Dp(unit.Dp(s.exp.width))

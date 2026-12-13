@@ -220,6 +220,18 @@ type SavedSession struct {
 	// dialog used last: the template ID and the folder the project went into.
 	NewProjectTemplate string `json:"new_project_template,omitempty"`
 	NewProjectParent   string `json:"new_project_parent,omitempty"`
+	// ExamplesMachine, ExamplesLanguage, ExamplesTopic and ExamplesSelected are
+	// what the Examples window had last: its three filters and the example.
+	ExamplesMachine  string `json:"examples_machine,omitempty"`
+	ExamplesLanguage string `json:"examples_language,omitempty"`
+	ExamplesTopic    string `json:"examples_topic,omitempty"`
+	ExamplesSelected string `json:"examples_selected,omitempty"`
+	// PRGAssembler, PRGMachine and PRGTrace are the choices of the Open .prg
+	// as Project dialog last time (the assembler and machine IDs, and the
+	// seconds of trace in VICE).
+	PRGAssembler string `json:"prg_assembler,omitempty"`
+	PRGMachine   string `json:"prg_machine,omitempty"`
+	PRGTrace     int    `json:"prg_trace,omitempty"`
 	// GuideDone lists the hints the user hid for good.
 	GuideDone     []string `json:"guide_done,omitempty"`
 	RecentFiles   []string `json:"recent_files,omitempty"`
@@ -411,6 +423,14 @@ func (s *SavedSession) validate() {
 	}
 	if len(s.NewProjectTemplate) > 64 {
 		s.NewProjectTemplate = ""
+	}
+	for _, f := range []*string{&s.ExamplesMachine, &s.ExamplesLanguage, &s.ExamplesTopic, &s.ExamplesSelected, &s.PRGAssembler, &s.PRGMachine} {
+		if len(*f) > 64 || !utf8.ValidString(*f) {
+			*f = ""
+		}
+	}
+	if s.PRGTrace < -1 || s.PRGTrace > 120 {
+		s.PRGTrace = 0
 	}
 	s.RecentFiles = cleanPaths(s.RecentFiles)
 	s.RecentFolders = cleanPaths(s.RecentFolders)

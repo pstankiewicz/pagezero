@@ -20,8 +20,8 @@ import (
 
 // File > Open .prg as Project: a program file becomes an editable project.
 // The user picks the .prg and a folder (a new subfolder when the folder is
-// not empty), then the assembler, the machine and whether to trace the
-// program in VICE first. The work runs in the background; the result is
+// not empty), then one dialog asks for the assembler, the machine and whether
+// to trace the program in VICE first. The work runs in the background; the result is
 // taken in by pollPRGProject.
 
 // prgProjectJob is what the background work needs.
@@ -60,42 +60,84 @@ func (s *state) prgProjectStart() {
 	})
 }
 
-// prgProjectOptions asks for the assembler, then the machine, then the trace.
+// The choices of the options dialog, in the order they are shown.
+var (
+	prgAssemblers = []string{prgimport.Builtin, prgimport.ACME, prgimport.Tass64}
+	prgMachines   = []string{"", machine.C64.ID, machine.VIC20ID, machine.Plus4ID, machine.C128ID, machine.X16ID}
+	prgTraces     = []int{0, 10, 30}
+)
+
+// prgDefaultTrace is the seconds of trace the dialog starts with when the
+// user has not chosen yet.
+const prgDefaultTrace = 10
+
+// prgChoice is the index of v in list, or def when it is not there.
+func prgChoice[T comparable](list []T, v T, def int) int {
+	for i, x := range list {
+		if x == v {
+			return i
+		}
+	}
+	return def
+}
+
+// prgProjectOptions is the one dialog after the native pickers: assembler,
+// machine and, when VICE is set up, the trace. It starts with what the user
+// chose last time (kept in the session); Import starts the work.
 func (s *state) prgProjectOptions(path, parent string) {
 	o := prgimport.Options{Source: filepath.Base(path), Name: prgimport.ProjectName(filepath.Base(path))}
 	dir := prgimport.TargetDir(parent, o.Name)
-	asm := []askButton{
-		{label: s.tr.T("prgp_asm_builtin"), act: func() { o.Assembler = prgimport.Builtin; s.prgProjectMachine(path, dir, o) }},
-		{label: "ACME", act: func() { o.Assembler = prgimport.ACME; s.prgProjectMachine(path, dir, o) }},
-		{label: "64tass", act: func() { o.Assembler = prgimport.Tass64; s.prgProjectMachine(path, dir, o) }},
-	}
-	s.ask(s.tr.T("prgp_pick_asm"), "", asm, nil)
-}
-
-func (s *state) prgProjectMachine(path, dir string, o prgimport.Options) {
-	btn := func(label, id string) askButton {
-		return askButton{label: label, act: func() { o.Machine = id; s.prgProjectTrace(path, dir, o) }}
-	}
-	s.ask(s.tr.T("prgp_pick_machine"), "", []askButton{
-		btn(s.tr.T("prgp_machine_auto"), ""),
-		btn("C64", machine.C64.ID), btn("VIC-20", machine.VIC20ID), btn("Plus/4", machine.Plus4ID),
-		btn("C128", machine.C128ID), btn("X16", machine.X16ID),
-	}, nil)
-}
-
-func (s *state) prgProjectTrace(path, dir string, o prgimport.Options) {
-	if s.prgViceExe(o.Machine) == "" {
-		s.prgProjectRun(path, dir, o, 0)
-		return
-	}
-	run := func(n int) askButton {
-		label := s.tr.T("prgp_trace_off")
-		if n > 0 {
-			label = s.tr.TF("prgp_trace_n", map[string]any{"N": n})
+	var asm, mach int
+	trace := prgChoice(prgTraces, prgDefaultTrace, 0)
+	if s.sess != nil {
+		asm = prgChoice(prgAssemblers, s.sess.PRGAssembler, 0)
+		mach = prgChoice(prgMachines, s.sess.PRGMachine, 0)
+		switch {
+		case s.sess.PRGTrace < 0:
+			trace = 0
+		case s.sess.PRGTrace > 0:
+			trace = prgChoice(prgTraces, s.sess.PRGTrace, trace)
 		}
-		return askButton{label: label, act: func() { s.prgProjectRun(path, dir, o, n) }}
 	}
-	s.ask(s.tr.T("prgp_pick_trace"), "", []askButton{run(0), run(10), run(30)}, nil)
+	oa := &modalOpt{label: s.tr.T("prgp_pick_asm"), sel: asm, choices: []string{s.tr.T("prgp_asm_builtin"), "ACME", "64tass"}}
+	om := &modalOpt{label: s.tr.T("prgp_pick_machine"), sel: mach,
+		choices: []string{s.tr.T("prgp_machine_auto"), "C64", "VIC-20", "Plus/4", "C128", "X16"}}
+	opts := []*modalOpt{oa, om}
+	var ot *modalOpt
+	if s.prgViceExe("") != "" {
+		ot = &modalOpt{label: s.tr.T("prgp_pick_trace"), sel: trace, choices: make([]string, len(prgTraces))}
+		for i, n := range prgTraces {
+			ot.choices[i] = s.tr.T("prgp_trace_off")
+			if n > 0 {
+				ot.choices[i] = s.tr.TF("prgp_trace_n", map[string]any{"N": n})
+			}
+		}
+		opts = append(opts, ot)
+	}
+	msg := s.tr.TF("prgp_options_msg", map[string]any{"Name": filepath.Base(path), "Dir": dir})
+	if ot != nil {
+		msg += "\n" + s.tr.T("prgp_trace_help")
+	}
+	s.showModalOpts(s.tr.T("cmd_file_prgToProject"), msg, opts,
+		modalBtn{label: s.tr.T("prgp_import"), def: true, act: func() {
+			o.Assembler, o.Machine = prgAssemblers[oa.sel], prgMachines[om.sel]
+			n := 0
+			if ot != nil {
+				n = prgTraces[ot.sel]
+			}
+			if s.sess != nil {
+				s.sess.PRGAssembler, s.sess.PRGMachine = o.Assembler, o.Machine
+				if ot != nil {
+					s.sess.PRGTrace = n
+					if n == 0 {
+						s.sess.PRGTrace = -1
+					}
+				}
+				s.touch()
+			}
+			s.prgProjectRun(path, dir, o, n)
+		}},
+		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
 }
 
 // prgViceExe is the emulator for a machine ("" for the one the program
