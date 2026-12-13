@@ -3148,6 +3148,16 @@ progress` (likewise `cherry-pick in progress` and `revert in progress`). Edit
 the files, stage them (Space), then `Git > Continue Merge or
 Rebase`, or `Abort` (after a confirmation) to go back.
 
+**Conflict markers in the editor.** In a file with `<<<<<<<`, `=======` and
+`>>>>>>>` markers (a `|||||||` base part of the diff3 style is dropped) the
+`<<<<<<<` line shows the chips `Accept Current`, `Accept Incoming` and `Accept
+Both`; a click replaces the block with that side (one undo step). The status
+bar counts the conflicts (a click goes to the next one). `Git > Next Merge
+Conflict` and `Previous Merge Conflict` move the caret from block to block and
+wrap around; `Accept Current Change`, `Accept Incoming Change` and `Accept
+Both Changes` work on the block at the caret. They are also in the command
+palette.
+
 **No repository.** In a folder that is not a repository the panel offers
 `Initialize repository` (it also writes a default `.gitignore` when there is
 none) and `Clone...`: type an address (`https://`, `ssh://`, `git@host:path`,

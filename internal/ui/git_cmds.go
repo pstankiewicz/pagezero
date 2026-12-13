@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"pagezero/internal/conflict"
 	"pagezero/internal/gitrepo"
 	"pagezero/internal/ide"
 )
@@ -37,6 +38,11 @@ func (s *state) registerGitCommands() {
 	d.On(ide.CmdGitStageHunk, func() { s.gitHunkAction(gitrepo.PatchStage) })
 	d.On(ide.CmdGitUnstageHunk, func() { s.gitHunkAction(gitrepo.PatchUnstage) })
 	d.On(ide.CmdGitDiscardHunk, func() { s.gitHunkAction(gitrepo.PatchDiscard) })
+	d.On(ide.CmdGitNextConflict, func() { s.conflictStep(true) })
+	d.On(ide.CmdGitPrevConflict, func() { s.conflictStep(false) })
+	d.On(ide.CmdGitAcceptCurrent, func() { s.conflictAcceptAtCaret(conflict.Current) })
+	d.On(ide.CmdGitAcceptIncoming, func() { s.conflictAcceptAtCaret(conflict.Incoming) })
+	d.On(ide.CmdGitAcceptBoth, func() { s.conflictAcceptAtCaret(conflict.Both) })
 	d.On(ide.CmdGitContinue, func() { s.gitNeedPanel(s.gitContinue) })
 	d.On(ide.CmdGitAbort, func() { s.gitNeedPanel(s.gitAbort) })
 	d.On(ide.CmdGitInit, func() { s.showGitTab(s.gp.tab); s.gitInit() })
@@ -103,6 +109,16 @@ func (s *state) gitCmdTitle(c ide.Command) (string, bool) {
 		return s.tr.T("cmd_git_unstageHunk"), true
 	case ide.CmdGitDiscardHunk:
 		return s.tr.T("cmd_git_discardHunk"), true
+	case ide.CmdGitNextConflict:
+		return s.tr.T("cmd_git_nextConflict"), true
+	case ide.CmdGitPrevConflict:
+		return s.tr.T("cmd_git_prevConflict"), true
+	case ide.CmdGitAcceptCurrent:
+		return s.tr.T("cmd_git_acceptCurrent"), true
+	case ide.CmdGitAcceptIncoming:
+		return s.tr.T("cmd_git_acceptIncoming"), true
+	case ide.CmdGitAcceptBoth:
+		return s.tr.T("cmd_git_acceptBoth"), true
 	case ide.CmdGitContinue:
 		return s.tr.T("cmd_git_continue"), true
 	case ide.CmdGitAbort:

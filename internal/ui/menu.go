@@ -302,6 +302,11 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	case ide.CmdGitUnstageHunk:
 		t := s.fgroup().cur()
 		return gate(t != nil && t.od != nil && t.od.gitDiff != nil && t.od.gitDiff.staged, whyGeneric)
+	case ide.CmdGitNextConflict, ide.CmdGitPrevConflict:
+		return gate(s.conflictCount() > 0, whyGeneric)
+	case ide.CmdGitAcceptCurrent, ide.CmdGitAcceptIncoming, ide.CmdGitAcceptBoth:
+		_, ok := s.conflictAtCaret()
+		return gate(ok, whyGeneric)
 	case ide.CmdGitInit:
 		return gate(s.gp.state == gpsNotRepo || s.gp.state == gpsUnknown && s.trustTarget() != "", whyGeneric)
 	case ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:
@@ -448,6 +453,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdGitStash, ide.CmdGitStashes), sepItem,
 				cmds(ide.CmdGitSubmodules, ide.CmdGitSubmodulesUpdate), sepItem,
 				cmds(ide.CmdGitStageHunk, ide.CmdGitUnstageHunk, ide.CmdGitDiscardHunk), sepItem,
+				cmds(ide.CmdGitNextConflict, ide.CmdGitPrevConflict, ide.CmdGitAcceptCurrent, ide.CmdGitAcceptIncoming, ide.CmdGitAcceptBoth), sepItem,
 				cmds(ide.CmdGitContinue, ide.CmdGitAbort), sepItem,
 				cmds(ide.CmdGitCompare), sepItem,
 				cmds(ide.CmdGitInit, ide.CmdGitClone))

@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Merge conflicts in the editor: chips `Accept Current`, `Accept Incoming` and
+  `Accept Both` on the `<<<<<<<` line of each conflict block, next and previous
+  conflict commands, accept commands for the block at the caret, and a conflict
+  count in the status bar.
 - Creating a REL file is one form (name, record length, records) instead of
   three prompts in a row; mistakes show in the form and the record editor opens
   on the new file.

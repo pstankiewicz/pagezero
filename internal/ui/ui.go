@@ -7,6 +7,7 @@ package ui
 import (
 	"image"
 	"os"
+	"pagezero/internal/conflict"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -100,8 +101,12 @@ type openDoc struct {
 	memLang string
 	// The inlay hints of the visible lines, valid for one state of the text
 	// and of the symbols (see inlay.go).
-	inlayKey   inlayKey
-	inlayCache map[int]string
+	// The conflict blocks of the text, valid for one version (conflict.go).
+	conflVer    uint64
+	conflBlocks []conflict.Block
+	conflSeen   bool
+	inlayKey    inlayKey
+	inlayCache  map[int]string
 	// prevOpt is the optimisation level this tab's 6502 panel was given by
 	// the user; empty follows the target (see preview_opt.go).
 	prevOpt string

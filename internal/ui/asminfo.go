@@ -115,6 +115,9 @@ func (s *state) gutterFrame() {
 					t.ed.Inlay = nil
 				}
 			}
+			if t.ed.Lens == nil {
+				t.ed.Lens = s.lensFor(t.od)
+			}
 			if want := s.infoColumns(t.od); want != (t.ed.Info != nil) {
 				if want {
 					t.ed.Info = s.infoFor(t.od)
