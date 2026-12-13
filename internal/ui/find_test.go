@@ -453,3 +453,37 @@ func TestFindInFilesSearchesAgainAfterTheDebounce(t *testing.T) {
 	}
 	h.s.stopFiles()
 }
+
+// With several carets the status bar says how many; a click on the part goes
+// back to one.
+func TestStatusBarShowsCaretCount(t *testing.T) {
+	h := findHarness(t, nil)
+	has := func() (sbSeg, bool) {
+		segs, _, _ := h.s.rightSegs()
+		for _, g := range segs {
+			if g.id == "carets" {
+				return g, true
+			}
+		}
+		return sbSeg{}, false
+	}
+	if _, ok := has(); ok {
+		t.Fatal("a caret count with one caret")
+	}
+	h.pressCmd(ide.CmdEditFind)
+	h.s.fb.find.SetText("lda")
+	h.frame()
+	h.frame()
+	h.s.runCommand(ide.CmdEditFindSelectAll)
+	g, ok := has()
+	if !ok || g.text != "2 carets" {
+		t.Fatalf("part %+v %v", g, ok)
+	}
+	g.act()
+	if h.s.ed.CaretCount() != 1 {
+		t.Fatalf("%d carets after the click", h.s.ed.CaretCount())
+	}
+	if _, ok := has(); ok {
+		t.Fatal("the count stays with one caret")
+	}
+}

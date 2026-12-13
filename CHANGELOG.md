@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The status bar shows "N carets" when the editor has several; a click on it
+  goes back to a single caret.
 - Close Editor Group has a key: Alt+Shift+X (Cmd+Alt+X on a Mac) in both keymap
   presets.
 - Restart and Apply Changes buttons next to Stop in the toolbar while a program

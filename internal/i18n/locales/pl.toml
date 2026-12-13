@@ -1,6 +1,8 @@
 # Polish.
 window_title = "PageZero"
 untitled = "Bez nazwy"
+status_carets = "{{.N}} kursory"
+sb_carets_tip = "Kliknij, by zostawić jeden kursor"
 status_position = "Wiersz {{.Line}}, kol. {{.Col}}"
 status_modified = "Zmieniony"
 status_saved = "Zapisano"

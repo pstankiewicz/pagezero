@@ -248,6 +248,13 @@ func (s *state) rightSegs() (segs []sbSeg, vm *vim.Machine, msg string) {
 		if vm = s.ed.Vim(); vm != nil {
 			segs = append(segs, text("vim", s.vimModeText(vm), 8))
 		}
+		if n := s.ed.CaretCount(); n > 1 {
+			// Several carets: say how many; a click goes back to one.
+			c := text("carets", s.tr.TF("status_carets", map[string]any{"N": n}), 7)
+			c.tip, c.keys = s.tr.T("sb_carets_tip"), s.shortcut(ide.CmdEditCollapseCarets)
+			c.act = func() { s.disp.Do(ide.CmdEditCollapseCarets) }
+			segs = append(segs, c)
+		}
 		pos := text("pos", s.tr.TF("status_position", map[string]any{"Line": line + 1, "Col": col + 1}), 9)
 		pos.tip, pos.keys, pos.act = s.cmdTitle(ide.CmdGoLine), s.shortcut(ide.CmdGoLine), func() { s.disp.Do(ide.CmdGoLine) }
 		eol := text("eol", s.doc.Buf.EOL().String(), 3)

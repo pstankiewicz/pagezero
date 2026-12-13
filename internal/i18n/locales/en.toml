@@ -1,6 +1,8 @@
 # English: the base language. Every message ID must exist here.
 window_title = "PageZero"
 untitled = "Untitled"
+status_carets = "{{.N}} carets"
+sb_carets_tip = "Click for a single caret"
 status_position = "Ln {{.Line}}, Col {{.Col}}"
 status_modified = "Modified"
 status_saved = "Saved"

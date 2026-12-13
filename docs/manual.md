@@ -2399,7 +2399,8 @@ The one exception is the menu bar on a Mac, which is the system's.
   as the file has them.
 - Multiple carets (Mod+D adds the next occurrence, Mod+Shift+L all
   occurrences, Alt+Up/Down add a caret above or below, Esc goes back to
-  one), column selection, code folding (Mod+Shift+[ and ], Mod+K Mod+0 and
+  one; with more than one the status bar says "3 carets" and a click on it
+  goes back to one), column selection, code folding (Mod+Shift+[ and ], Mod+K Mod+0 and
   Mod+K Mod+J for all), a minimap (`View > Show Minimap`), auto-indent.
 - **Word wrap** (`View > Word Wrap`, Alt+Z; Cmd+Alt+Z on a Mac): long lines
   are shown on as many rows as they need instead of scrolling sideways. A
