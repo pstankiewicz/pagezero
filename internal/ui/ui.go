@@ -401,6 +401,10 @@ func newState(opts Options, wake func()) *state {
 	s.tbar.visible = !s.sess.ToolbarHidden
 	s.sid.heightDp = s.sess.SIDPanelHeight
 	s.dockHeightDp, s.dockRegsHide = s.sess.DockHeight, s.sess.DockRegsHidden
+	if s.sess.HelpOpen {
+		s.help.title, s.help.md = s.tr.T("help_panel_title"), s.tutKeys(s.tr.T("help_panel_intro"))
+		s.help.visible = true
+	}
 	s.dlg.init()
 	s.pal.init()
 	s.initMenu()

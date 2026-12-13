@@ -1037,7 +1037,7 @@ target (ACME, 64tass, KickAssembler, ca65 or DASM; the one the text looks like
 when the target names none). The header of the panel has **Insert example**
 (also Help > Insert Example at Caret): it pastes the example at the caret, with
 the directives written for the assembler of the file. On a memory address F1
-still opens the memory cell, as in [section 13](#13-documentation-of-every-memory-cell). F1 on the `*` of `* = address` opens the page of the origin directive, and hovering a directive shows its page. DASM directives are offered in completion.
+still opens the memory cell, as in [section 13](#13-documentation-of-every-memory-cell). F1 on the `*` of `* = address` opens the page of the origin directive, and hovering a directive shows its page. DASM directives are offered in completion. The help panel remembers in the session whether it was open. On a Mac, where F1 needs Fn, Cmd+/ does the same as F1 in both keymaps.
 
 **Hints.** A notification (see Notifications in [section 9](#9-the-window-and-the-editor))
 names the next step: start a project, write code, build, run, try the

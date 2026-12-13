@@ -85,12 +85,14 @@ func (s *state) showHelp(title, md string) {
 	h.example = ""
 	h.encQuery = ""
 	h.cell = 0
+	s.touch()
 }
 
 // toggleHelp shows or hides the panel. Shown without anything to say it
 // tells how to ask for help.
 func (s *state) toggleHelp() {
 	h := &s.help
+	defer s.touch()
 	if h.visible {
 		h.visible = false
 		s.focus = true
@@ -304,6 +306,7 @@ func (s *state) afterHelp(gtx layout.Context) {
 	if s.help.closeReq {
 		s.help.closeReq = false
 		s.help.visible = false
+		s.touch()
 		s.focus = true
 		gtx.Execute(op.InvalidateCmd{})
 	}

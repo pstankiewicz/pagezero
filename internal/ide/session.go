@@ -215,6 +215,8 @@ type SavedSession struct {
 	// default. DockRegsHidden says the user collapsed its registers column.
 	DockHeight     int    `json:"dock_height,omitempty"`
 	DockRegsHidden bool   `json:"dock_regs_hidden,omitempty"`
+	// HelpOpen says the help panel under the editor was open.
+	HelpOpen bool `json:"help_open,omitempty"`
 	Last           string `json:"last,omitempty"` // the workspace of the previous run
 	// NewProjectTemplate and NewProjectParent are what the New Project
 	// dialog used last: the template ID and the folder the project went into.
