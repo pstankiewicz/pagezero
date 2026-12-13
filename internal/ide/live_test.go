@@ -33,3 +33,38 @@ func TestLiveFetchReadsMemoryOfARunningProgram(t *testing.T) {
 		t.Fatalf("stopped snapshot %+v", snap)
 	}
 }
+
+func TestLiveFetchEvaluatesWatchesOfARunningProgram(t *testing.T) {
+	r, fake := startAsmDebug(t)
+	defer r.ctl.Shutdown()
+	fake.Mem[0x0400] = 0x2A
+	if err := r.ctl.Watches.Add("b($0400)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ctl.Watches.Add("A"); err != nil {
+		t.Fatal(err)
+	}
+	d := r.ctl.Debug()
+	req := Request{Want: WantWatch, Live: true}
+	snap := d.Fetch(context.Background(), req)
+	if !snap.Live || len(snap.Watches) != 2 {
+		t.Fatalf("live snapshot %+v", snap)
+	}
+	if v := snap.Watches[0]; v.Err != "" || v.Value != "$2A (42)" || v.Changed {
+		t.Fatalf("memory watch %+v", v)
+	}
+	// A register has no value while the program runs.
+	if v := snap.Watches[1]; v.Err == "" {
+		t.Fatalf("register watch %+v", v)
+	}
+	// The next read marks what changed since the one before.
+	fake.Mem[0x0400] = 0x2B
+	snap = d.Fetch(context.Background(), req)
+	if v := snap.Watches[0]; v.Value != "$2B (43)" || !v.Changed {
+		t.Fatalf("changed watch %+v", v)
+	}
+	snap = d.Fetch(context.Background(), req)
+	if snap.Watches[0].Changed {
+		t.Fatal("an unchanged value is marked changed")
+	}
+}

@@ -66,6 +66,7 @@ const dockRowsDefault = 11
 type zone struct {
 	r    image.Rectangle
 	act  func()
+	menu func() []menuItem // the items of a right-click, when it has any
 	kind zoneKind
 	arg  int
 }
@@ -111,6 +112,7 @@ type debugUI struct {
 	// The live preview: reads per second (0: off), when the last read was
 	// asked for, and whether the last snapshot is a live one.
 	liveHz   int
+	winMid   int // the height of what lies between the editors and the dock bar
 	liveAt   time.Time
 	liveSnap bool
 	note     string // the last problem with what the user typed
@@ -310,6 +312,12 @@ func (p *dockPainter) zone(r image.Rectangle, act func()) {
 	p.d.zones = append(p.d.zones, zone{r: r.Add(p.org), act: act})
 }
 
+// zoneMenu makes the rectangle clickable, with a context menu for a
+// right-click.
+func (p *dockPainter) zoneMenu(r image.Rectangle, act func(), menu func() []menuItem) {
+	p.d.zones = append(p.d.zones, zone{r: r.Add(p.org), act: act, menu: menu})
+}
+
 // zoneS is zone with a semantic description for the same rectangle.
 func (p *dockPainter) zoneS(r image.Rectangle, act func(), d sem) {
 	p.zone(r, act)
@@ -336,6 +344,12 @@ func (d *debugUI) measure(gtx layout.Context, th *material.Theme, size unit.Sp) 
 	dims := lb.Layout(g)
 	m.Stop()
 	d.cw = max((dims.Size.X+50)/100, 1) // 100 glyphs: the width of one is known to a hundredth of a pixel
+}
+
+// winOrg is where the dock's top left is in the window (for a menu opened at
+// the pointer): under the editor groups and the strips above the dock.
+func (d *debugUI) winOrg(s *state) image.Point {
+	return image.Pt(s.mainOrg.X, s.toasts.gridBottom+d.winMid)
 }
 
 // handle processes the pointer input of the last frame, and h, j, k and l
@@ -378,6 +392,15 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			d.mouse = image.Pt(-1, -1)
 			continue
 		case pointer.Press:
+			if pe.Buttons == pointer.ButtonSecondary {
+				for i := len(d.zones) - 1; i >= 0; i-- {
+					if pos.In(d.zones[i].r) && d.zones[i].menu != nil {
+						s.openContext(d.zones[i].menu(), d.winOrg(s).Add(pos))
+						break
+					}
+				}
+				continue
+			}
 			if pe.Buttons != pointer.ButtonPrimary {
 				continue
 			}

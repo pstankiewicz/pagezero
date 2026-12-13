@@ -372,3 +372,72 @@ func TestDebugToHereRemovedWhenTheSessionEndsUnhit(t *testing.T) {
 	r.press(key.NameF5, key.ModShift)
 	r.waitFor("session end", func() bool { r.frame(); return r.s.dbg == nil && len(r.bpLines()) == 0 })
 }
+
+func TestMemoryByteMenuAddsWatchAndBreakpoint(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	items := labelsOf(r.s.memByteMenu(0xD020))
+	w := items[r.s.tr.T("dbg_ctx_watch")]
+	b := items[r.s.tr.T("dbg_ctx_break_changed")]
+	if w.act == nil || b.act == nil || b.disabled {
+		t.Fatalf("items %+v", items)
+	}
+	w.act()
+	if l := r.s.ctl.Watches.List(); len(l) != 1 || l[0] != "b($D020)" {
+		t.Fatalf("watches %v", l)
+	}
+	b.act()
+	waitFake(t, "write watchpoint", func() bool { return r.fake.Count("AddWatchpoint d020+1") == 1 })
+}
+
+func TestMemoryCellsHaveAContextMenuZone(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	r.s.selectTab(tabMemory)
+	r.waitFor("memory", func() bool { r.frame(); return len(r.s.dbg.snap.Mem.Data) > 0 })
+	n := 0
+	for _, z := range r.s.dbg.zones {
+		if z.menu != nil {
+			n++
+		}
+	}
+	if n < 16 {
+		t.Fatalf("%d zones with a menu", n)
+	}
+}
+
+func TestWatchTabReadsLiveOnlyWhileRunningAndShown(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	if err := r.s.ctl.Watches.Add("b($0400)"); err != nil {
+		t.Fatal(err)
+	}
+	r.s.selectTab(tabWatch)
+	r.frame()
+	if r.s.liveOn() {
+		t.Fatal("live reads while the program is stopped")
+	}
+	// Running with the Watch tab shown: live, at the default rate.
+	r.press(key.NameF5, 0)
+	r.waitFor("running", func() bool { r.frame(); return r.s.dbgStatus.State == debugger.Running })
+	if !r.s.liveOn() || r.s.liveRate() <= 0 || r.s.liveRate() > 25 {
+		t.Fatalf("liveOn %v rate %d", r.s.liveOn(), r.s.liveRate())
+	}
+	waitFake(t, "live watch read", func() bool { r.frame(); return r.fake.Count("ReadMemory cpu 0400") > 0 })
+	// Another tab without the live preview: no reads.
+	r.s.selectTab(tabStack)
+	r.frame()
+	if r.s.liveOn() {
+		t.Fatal("live reads for a tab without a live view")
+	}
+	// Without any watch the Watch tab is not live either.
+	r.s.ctl.Watches.Remove(0)
+	r.s.selectTab(tabWatch)
+	r.frame()
+	if r.s.liveOn() {
+		t.Fatal("live reads with nothing to watch")
+	}
+}

@@ -3370,14 +3370,33 @@ column) have debug items:
 
 - *Run to Here* runs the stopped program to that line (the line of the
   caret, or of the clicked row in the column);
+- *Debug to Here* (when no session runs; also `Debug > Debug to Cursor` and
+  the palette) builds, starts a debug session and stops at that line. It sets
+  a one-shot breakpoint that is removed when the program stops on it (or the
+  session ends); a breakpoint you had on that line stays;
 - *Edit Condition...* asks for the condition of the breakpoint on that line
-  and creates the breakpoint when there is none;
+  and creates the breakpoint when there is none. The prompt shows the syntax
+  (`A == $05`, `(X == 1) && (Y < $10)`) and a condition VICE could not take
+  is refused with the reason before it is set;
+- *Ignore Count...* asks how many hits to skip before stopping (0 to 65535);
+- *Log Message...* makes the breakpoint a logpoint: the message is printed
+  (fields in braces, `x={X:d} border={$d020}`) and the program goes on. A
+  logpoint has its own mark in the gutter, a triangle (hollow when disabled);
+  an empty text clears the message;
 - *Add to Watch* (editor menu) adds the selection, or the symbol, number or
   word at the caret, as a watch expression of the project; the status line
   says so and the Watch panel is shown;
 - *Break When Changed* (editor menu, with a session) sets a write watchpoint
   on the address of the symbol or number at the caret; the status line says
   so and the Breakpoints panel is shown.
+
+In the Memory tab a right-click on a byte (hex or character) opens a menu
+with *Add to Watch* (`b($D020)`) and *Break When Changed* for that address.
+The Watch tab follows the program while it runs: it reads the watches 5 times
+a second (the `live_preview_hz` rate when the live preview is on), only while
+the tab is shown and a session runs. Each read stops VICE for about a frame.
+Registers have no value then, and a value that changed since the last read is
+coloured.
 
 While the program is stopped, resting the pointer on a symbol, label or
 address shows its value in the hover, above the documentation: the byte and
