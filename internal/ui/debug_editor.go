@@ -246,6 +246,10 @@ func (s *state) askBreakpointField(od *openDoc, line int, f bpField) {
 				return
 			}
 			if _, ok := s.ctl.Breakpoints.Get(rel, line); !ok {
+				if strings.TrimSpace(text) == "" {
+					// Nothing to clear on a line without a breakpoint.
+					return
+				}
 				s.ctl.ToggleBreakpoint(rel, line)
 			}
 			s.updateBreakpoint(ide.Breakpoint{File: rel, Line: line}, func(b *ide.Breakpoint) { f.set(b, v) })
