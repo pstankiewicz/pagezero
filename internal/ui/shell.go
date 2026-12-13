@@ -272,7 +272,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.altKeys(ke) {
 			continue
 		}
-		if s.modal != nil || s.np.open || s.exw.open || s.enc.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
+		if s.modal != nil || s.np.open || s.exw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
 			continue
 		}
 		if s.vimShift(gtx, ke) || s.vimAlt(gtx, ke) || s.vimForward(gtx, ke) || s.petsciiForward(gtx, ke) {
@@ -448,6 +448,13 @@ func (s *state) layoutShell(gtx layout.Context) {
 				return d
 			}))
 		}
+		if s.enc.open {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutEncyclopedia(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
 		if s.refs.visible {
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutRefs(gtx)
@@ -485,7 +492,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 // overlayActive says whether a menu, the palette or a question has the
 // keyboard.
 func (s *state) overlayActive() bool {
-	return s.modal != nil || s.np.open || s.exw.open || s.enc.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
+	return s.modal != nil || s.np.open || s.exw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
 }
 
 // ---- the session ----

@@ -1192,7 +1192,10 @@ encyclopedia of code, tricks and mechanisms, in English and Polish. Type in
 the search box to find entries by words, tags, addresses (`$d012`, `d012`
 or `53266`) or mnemonics (`lax`); Polish letters can be typed without
 diacritics. The tag button narrows the list. Up and Down move in the list,
-Page Up and Page Down scroll the entry, Escape closes the window.
+Page Up and Page Down scroll the entry, Escape closes the panel. The
+encyclopedia is a panel under the editor, not a window over it: the editor
+stays usable, so a snippet can be read next to the code it goes into, and the
+panel keeps its last entry while the program runs.
 
 An entry has a short summary, the idea, a step-by-step walkthrough, an
 evolution table, pitfalls, references and related entries. Links open the
@@ -1201,7 +1204,8 @@ linked entry; **Back** returns. Screenshots show the step running in VICE.
 Every code block is the whole source of a step, and every step is a small
 project that builds with the built-in assembler. Under each block:
 
-- **Insert at cursor** puts the code at the caret of the editor shown.
+- **Insert at cursor** puts the code at the caret of the editor shown; the
+  panel stays open.
 - **Open step as project** asks for a folder (an empty folder is used as it
   is, a folder with files gets the subfolder `pagezero-<entry>-<step>`), writes
   the step there and opens it.

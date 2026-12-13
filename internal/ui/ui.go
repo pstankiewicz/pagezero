@@ -732,7 +732,6 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutPetPicker(gtx)
 	s.layoutNewProject(gtx)
 	s.layoutExamples(gtx)
-	s.layoutEncyclopedia(gtx)
 	s.layoutSettings(gtx)
 	s.layoutTools(gtx)
 	s.layoutRecords(gtx)

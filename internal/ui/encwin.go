@@ -5,7 +5,6 @@ import (
 	"image"
 	"image/png"
 	"os"
-	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -558,7 +557,7 @@ func (s *state) encInsert(step, file string) {
 	}
 	t.ed.InsertText(text)
 	s.status = s.tr.TF("enc_inserted", map[string]any{"Step": step})
-	s.closeEncyclopedia()
+	s.focus = true // the panel stays open; typing goes on in the editor
 }
 
 // encTarget is dir when it does not exist or is empty, else a new subfolder
@@ -641,14 +640,21 @@ func (s *state) encButton(gtx layout.Context, h *hit, r image.Rectangle, label s
 	s.dialogBtn(gtx, h, r, label, sp, def, act)
 }
 
-func (s *state) layoutEncyclopedia(gtx layout.Context) {
+// encPanelDp is the height of the encyclopedia panel; it never takes more
+// than half of the column it sits in.
+const encPanelDp = 360
+
+// layoutEncyclopedia draws the encyclopedia as a bottom panel (it is not
+// modal: the editor above keeps working, so a snippet can be compared with
+// the code). It draws and handles input only while open.
+func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 	w := &s.enc
+	win := image.Pt(gtx.Constraints.Max.X, min(gtx.Dp(encPanelDp), gtx.Constraints.Max.Y/2))
 	if !w.open {
-		return
+		return layout.Dimensions{}
 	}
-	win := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
-	_ = area(gtx, &w.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	defer clip.Rect{Max: win}.Push(gtx.Ops).Pop()
+	fill(gtx, image.Rectangle{Max: win}, tok().Chrome)
 	if w.focus {
 		w.focus = false
 		gtx.Execute(key.FocusCmd{Tag: &w.search})
@@ -669,7 +675,7 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) {
 		switch ke.Name {
 		case key.NameEscape:
 			s.closeEncyclopedia()
-			return
+			return layout.Dimensions{Size: win}
 		case key.NameUpArrow:
 			w.selectShown(w.sel - 1)
 		case key.NameDownArrow:
@@ -695,13 +701,11 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) {
 
 	lang := s.encLang()
 	titleSp, bodySp, smallSp := unit.Sp(14), unit.Sp(13), unit.Sp(12)
-	pad, gap := gtx.Dp(14), gtx.Dp(8)
+	pad, gap := gtx.Dp(8), gtx.Dp(6)
 	rowH, btnH := gtx.Dp(22), gtx.Dp(26)
-	boxW := min(gtx.Dp(1040), win.X-2*gtx.Dp(16))
-	boxH := min(gtx.Dp(720), win.Y-2*gtx.Dp(16))
-	box := image.Rect((win.X-boxW)/2, (win.Y-boxH)/2, (win.X+boxW)/2, (win.Y+boxH)/2)
-	_ = areaS(gtx, &w.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("enc_title")))
-	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
+	boxW := win.X
+	box := image.Rectangle{Max: win}
+	_ = areaS(gtx, &w.box, box, pointer.Press, pointer.CursorDefault, panelSem(s.tr.T("enc_title"), s.tr.T("a11y_panel")))
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("enc_title"), titleSp, tok().Text, boxW/2)
@@ -774,6 +778,7 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) {
 	// The entry.
 	vr := image.Rect(x0+listW, y, box.Max.X-pad, box.Max.Y-pad)
 	s.layoutEncEntry(gtx, vr, smallSp)
+	return layout.Dimensions{Size: win}
 }
 
 // layoutEncEntry draws the entry shown into r.
