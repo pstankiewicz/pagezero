@@ -237,6 +237,7 @@ type state struct {
 	// a hover waiting for its read.
 	hoverVals stopValues
 	hoverReq  *hoverRequest
+	oneShot   *oneShotBP // the breakpoint of Debug to Here, until it is hit
 	// execHostDoc shows the computer's line while a drive is the target.
 	execHostDoc *openDoc
 	marks       map[int]ide.Breakpoint

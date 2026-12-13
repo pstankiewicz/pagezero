@@ -568,7 +568,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	s.layoutMoreMenu(pp, dims.X, dims.Y)
 	if s.liveOn() {
 		// The next live read: no frames are asked for otherwise.
-		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second / time.Duration(d.liveHz))})
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second / time.Duration(s.liveRate()))})
 	}
 	return layout.Dimensions{Size: dims}
 }

@@ -13,6 +13,7 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
+	"pagezero/internal/settings"
 )
 
 // This file connects the debugger to the window: the commands, the
@@ -26,6 +27,7 @@ func (s *state) registerDebugCommands() {
 	s.disp.On(ide.CmdStepInto, s.withDebug((*ide.Debug).StepInto))
 	s.disp.On(ide.CmdStepOut, s.withDebug((*ide.Debug).StepOut))
 	s.disp.On(ide.CmdRunToCursor, s.runToCursor)
+	s.disp.On(ide.CmdDebugToCursor, s.debugToCursor)
 	s.disp.On(ide.CmdStepFrame, s.withDebug((*ide.Debug).StepFrame))
 	s.disp.On(ide.CmdRunToRaster, s.askRaster)
 	s.disp.On(ide.CmdStopOnBRK, func() { s.toggleStopOn(ide.InterruptBRK) })
@@ -204,6 +206,10 @@ func (s *state) markFor(od *openDoc, line int) view.Mark {
 		drive = view.MarkDrive // a breakpoint in a drive's CPU: square
 	}
 	switch {
+	case bp.Log != "" && hollow:
+		return view.MarkLogOff | drive
+	case bp.Log != "":
+		return view.MarkLog | drive
 	case bp.Conditional() && hollow:
 		return view.MarkCondOff | drive
 	case bp.Conditional():
@@ -224,6 +230,7 @@ func (s *state) pollDebug() {
 	st := s.ctl.Status()
 	ds := st.Debug
 	s.dbgStatus = ds
+	s.followOneShot(ds, st.Busy)
 	if ds.Active && !s.wasActive {
 		s.wasActive = true
 		s.sessionN++
@@ -324,14 +331,36 @@ func (s *state) pollDebug() {
 
 // liveTab reports whether the shown tab has a live view.
 func (s *state) liveTab() bool {
-	return s.dbg != nil && (s.dbg.tab == tabMemory || s.dbg.tab == tabScreen)
+	return s.dbg != nil && (s.dbg.tab == tabMemory || s.dbg.tab == tabScreen || s.liveWatch())
+}
+
+// liveWatch reports that the Watch tab is shown with something to watch: it
+// follows the running program even when the live preview is off in the
+// settings (at the rate of the live preview, or the default one).
+func (s *state) liveWatch() bool {
+	return s.dbg != nil && s.dbg.tab == tabWatch && s.ctl.Watches.Len() > 0
+}
+
+// liveRate is the number of live reads per second for the shown tab.
+func (s *state) liveRate() int {
+	if s.dbg == nil {
+		return 0
+	}
+	if hz := s.dbg.liveHz; hz > 0 {
+		return hz
+	}
+	if s.liveWatch() {
+		return settings.DefaultLiveHz
+	}
+	return 0
 }
 
 // liveOn reports whether the live preview should be read now: it is on in
-// the settings, the program runs, and the memory or screen tab is visible.
+// the settings (or the Watch tab is shown), the program runs, and the memory,
+// screen or watch tab is visible. Without a session nothing is read.
 func (s *state) liveOn() bool {
 	d := s.dbg
-	return d != nil && d.liveHz > 0 && !d.hidden && !d.retained && s.liveTab() &&
+	return d != nil && s.liveRate() > 0 && !d.hidden && !d.retained && s.liveTab() &&
 		s.dbgStatus.Active && s.dbgStatus.State == debugger.Running && !s.dbgStatus.Measure.Running
 }
 
@@ -342,7 +371,7 @@ func (s *state) liveTick() {
 	if !s.liveOn() || d.busy {
 		return
 	}
-	period := time.Second / time.Duration(d.liveHz)
+	period := time.Second / time.Duration(s.liveRate())
 	if time.Since(d.liveAt) < period {
 		return
 	}
@@ -354,6 +383,9 @@ func (s *state) liveTick() {
 	d.busy = true
 	req := s.request()
 	req.Live = true
+	if d.tab != tabWatch {
+		req.Want &^= ide.WantWatch // the watches are read live on their own tab only
+	}
 	wake := s.wake
 	go func() {
 		var snap ide.Snapshot

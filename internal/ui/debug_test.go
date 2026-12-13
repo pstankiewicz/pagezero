@@ -322,3 +322,53 @@ func TestBreakpointRowEditsReachTheSession(t *testing.T) {
 	r.s.dbg.prompt.commit("w $d020")
 	waitFake(t, "watchpoint", func() bool { return r.fake.Count("AddWatchpoint d020+1") == 1 })
 }
+
+func TestDebugToHereFromColdStart(t *testing.T) {
+	r := newDebugRig(t)
+	items := labelsOf(r.s.gutterMenu(r.s.cur, 1))
+	dt := items[r.s.tr.T("dbg_ctx_debug_to")]
+	if dt.disabled || dt.act == nil {
+		t.Fatal("Debug to Here is off without a session")
+	}
+	if ok, _ := r.s.cmdState(ide.CmdDebugToCursor); !ok {
+		t.Fatal("the palette command is off without a session")
+	}
+	dt.act()
+	if !sameInts(r.bpLines(), []int{2}) {
+		t.Fatalf("breakpoints %v, want the one-shot on line 2", r.bpLines())
+	}
+	r.waitFor("debug session", func() bool { return r.s.dbg != nil && !r.s.ctl.Status().Busy })
+	r.stopAt(2)
+	r.waitFor("one-shot removed", func() bool { r.frame(); return len(r.bpLines()) == 0 && r.s.oneShot == nil })
+	// With a session the item is off.
+	if !labelsOf(r.s.gutterMenu(r.s.cur, 1))[r.s.tr.T("dbg_ctx_debug_to")].disabled {
+		t.Fatal("Debug to Here is on during a session")
+	}
+	if ok, _ := r.s.cmdState(ide.CmdDebugToCursor); ok {
+		t.Fatal("the palette command is on during a session")
+	}
+}
+
+func TestDebugToHereKeepsABreakpointTheUserSet(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.ctl.ToggleBreakpoint("a.bas", 2)
+	r.s.debugToHere(r.s.cur, 2)
+	r.waitFor("debug session", func() bool { return r.s.dbg != nil && !r.s.ctl.Status().Busy })
+	r.stopAt(2)
+	r.frame()
+	if !sameInts(r.bpLines(), []int{2}) {
+		t.Fatalf("breakpoints %v: the user's breakpoint was taken away", r.bpLines())
+	}
+}
+
+func TestDebugToHereRemovedWhenTheSessionEndsUnhit(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.debugToHere(r.s.cur, 3)
+	r.waitFor("debug session", func() bool { return r.s.dbg != nil && !r.s.ctl.Status().Busy })
+	r.stopAt(1) // another line
+	if !sameInts(r.bpLines(), []int{3}) {
+		t.Fatalf("breakpoints %v", r.bpLines())
+	}
+	r.press(key.NameF5, key.ModShift)
+	r.waitFor("session end", func() bool { r.frame(); return r.s.dbg == nil && len(r.bpLines()) == 0 })
+}

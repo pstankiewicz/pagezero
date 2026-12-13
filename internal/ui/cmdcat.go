@@ -29,7 +29,7 @@ func (s *state) cmdCategory(c ide.Command) string {
 		return s.tr.T("menu_go")
 	case "build", "rebuild", "rebuildAll", "run", "stop", "prg", "ultimate", "test":
 		return s.tr.T("menu_build")
-	case "debug", "continue", "pause", "stepOver", "stepInto", "stepOut", "stepFrame", "runToCursor", "runToRaster",
+	case "debug", "continue", "pause", "stepOver", "stepInto", "stepOut", "stepFrame", "runToCursor", "debugToCursor", "runToRaster",
 		"stopOn", "breakpoint", "snapshot", "stopwatch", "measure", "profile", "timeline", "coverage", "vice":
 		return s.tr.T("menu_debug")
 	case "git":

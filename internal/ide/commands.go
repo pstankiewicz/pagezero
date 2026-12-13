@@ -69,7 +69,10 @@ const (
 	CmdStepInto    Command = "stepInto"
 	CmdStepOut     Command = "stepOut"
 	CmdRunToCursor Command = "runToCursor"
-	CmdStepFrame   Command = "stepFrame"
+	// CmdDebugToCursor starts a debug session that stops at the caret line:
+	// a one-shot breakpoint, taken away when it is hit.
+	CmdDebugToCursor Command = "debugToCursor"
+	CmdStepFrame     Command = "stepFrame"
 	// CmdDebugSwitchTarget switches the debugger between the computer and
 	// the disk drives (drive code, see debugger/drive.go).
 	CmdDebugSwitchTarget Command = "debug.switchTarget"
@@ -395,7 +398,7 @@ var AllCommands = []Command{
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
-	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
+	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdDebugToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList,
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
