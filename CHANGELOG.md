@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Music: `Locate tracker...` (on the Music panel song line and on the "not set
+  up" message) picks the tracker program, saves it and starts the tracker; the
+  panel shows it only while no program is set.
 - Merge conflicts in the editor: chips `Accept Current`, `Accept Incoming` and
   `Accept Both` on the `<<<<<<<` line of each conflict block, next and previous
   conflict commands, accept commands for the block at the caret, and a conflict

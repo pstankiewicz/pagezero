@@ -482,7 +482,10 @@ func TestLocateTrackerSavesAndStarts(t *testing.T) {
 	}
 	h.s.dlg.chooseFile = func() (string, error) { return tracker, nil }
 	locate.act()
-	h.waitFor("the tracker", func() bool { h.frame(); return h.s.mus.sess != nil || strings.Contains(h.s.mus.note, "GoatTracker") && !strings.Contains(h.s.mus.note, "not set up") })
+	h.waitFor("the tracker", func() bool {
+		h.frame()
+		return h.s.mus.sess != nil || strings.Contains(h.s.mus.note, "GoatTracker") && !strings.Contains(h.s.mus.note, "not set up")
+	})
 	set, _, err := settings.Load(h.s.cfg.SettingsPath())
 	if err != nil || set.Trackers["goattracker"].Program != tracker {
 		t.Fatalf("settings: %v %+v", err, set.Trackers)

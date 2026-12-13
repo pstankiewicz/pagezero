@@ -4898,7 +4898,10 @@ to PageZero (the window is activated, or the tracker ends) it notices a saved
 tune or song and rebuilds. In a trusted folder it runs the exporter by itself;
 elsewhere use `Export Tracker Song and Rebuild`. SID-Wizard has no command
 line exporter: set `program` to your own script and export to the tune file
-from inside the tracker. See [`docs/music.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/music.md) for the defaults of each tracker.
+from inside the tracker. When a tracker has no program yet, the Music panel
+shows `[Locate tracker...]` on the song line and the failed start offers
+`Locate tracker...`: pick the program in the file dialog, PageZero saves it in
+the settings and starts the tracker with the song. See [`docs/music.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/music.md) for the defaults of each tracker.
 
 ### 15.7 SID chips in a run
 
