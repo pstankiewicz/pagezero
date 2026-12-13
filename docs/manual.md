@@ -2561,7 +2561,9 @@ The one exception is the menu bar on a Mac, which is the system's.
     buffers; it stops at 2000 uses. The uses show in a References panel under
     the editor, grouped by file. A click or Enter jumps to a use and the list
     stays, so Down and Enter visit the next one; Esc or the close button
-    closes it.
+    closes it. `Go > Next Reference` and `Previous Reference` (also in the palette)
+    do the same from the editor, wrapping round at the ends, and keep the
+    keyboard in the editor.
   - **Rename Symbol** (F2 in the editor; Shift+F6 in the JetBrains keymap; also
     in the editor's context menu, the Edit menu and the command palette) renames
     a label, constant, macro or function in all the files of the program, in

@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- `Go > Next Reference` and `Previous Reference` step through the uses of the
+  References panel from the editor (no key: F4 belongs to the graphics editors;
+  they are in the menu and the palette).
 - Rename Symbol renames local labels (`.x`, `@x`, `_x`) within their routine
   and labels inside `.proc`, `.scope`, `.block`, macros and braces within that
   block. Rewritten closed files are put back by the same one-step undo as

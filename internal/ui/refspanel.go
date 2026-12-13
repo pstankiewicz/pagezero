@@ -305,3 +305,20 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 	}
 	return layout.Dimensions{Size: size}
 }
+
+// stepRef jumps to the next (1) or previous (-1) use of the References panel,
+// wrapping round at the ends. The editor keeps the keyboard.
+func (s *state) stepRef(d int) {
+	r := &s.refs
+	if !r.visible || len(r.rows) == 0 {
+		return
+	}
+	before := r.sel
+	r.move(d)
+	if r.sel == before { // at an end: wrap
+		r.selectEdge(d > 0)
+	}
+	r.activated = r.sel
+	s.refsPanelFrame()
+	r.focusReq, s.focus = false, true
+}

@@ -724,6 +724,8 @@ c_hover_c64 = "{{.Machine}}: {{.Name}}. {{.Desc}}"
 # Funkcje językowe edytora (internal/langedit, internal/ui/langprov.go)
 cmd_go_definition = "Przejdź do definicji"
 cmd_go_references = "Znajdź odwołania"
+cmd_go_refNext = "Następne użycie"
+cmd_go_refPrev = "Poprzednie użycie"
 lang_hover_line = "**linia {{.N}}**"
 lang_hover_line_refs_one = "**linia {{.N}}** · {{.Count}} odwołanie (GOTO, GOSUB, THEN …)"
 lang_hover_line_refs_other = "**linia {{.N}}** · odwołań: {{.Count}} (GOTO, GOSUB, THEN …)"

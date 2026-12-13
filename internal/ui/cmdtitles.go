@@ -195,6 +195,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_go_definition")
 	case ide.CmdGoReferences:
 		return s.tr.T("cmd_go_references")
+	case ide.CmdGoRefNext:
+		return s.tr.T("cmd_go_refNext")
+	case ide.CmdGoRefPrev:
+		return s.tr.T("cmd_go_refPrev")
 	case ide.CmdTabNext:
 		return s.tr.T("cmd_tab_next")
 	case ide.CmdTabPrev:

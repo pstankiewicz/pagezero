@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"gioui.org/io/key"
+
+	"pagezero/internal/ide"
 )
 
 func refsItems() []palItem {
@@ -64,5 +66,38 @@ func TestRefsPanelStaysOpenWhileJumping(t *testing.T) {
 	h.frame()
 	if r.visible || r.items != nil {
 		t.Fatal("Escape did not close and free the panel")
+	}
+}
+
+func TestNextAndPreviousReferenceWrapAndKeepTheEditor(t *testing.T) {
+	h := navProject(t)
+	h.waitSymbols()
+	h.at("shared")
+	h.s.langReferences()
+	h.waitFor("the references", func() bool { h.frame(); return h.s.refs.visible })
+	h.frame()
+	r := &h.s.refs
+	first := r.sel
+	h.s.runCommand(ide.CmdGoRefNext)
+	if r.sel == first {
+		t.Fatal("Next Reference did not move")
+	}
+	if !h.s.focus {
+		t.Error("the editor lost the keyboard")
+	}
+	h.s.runCommand(ide.CmdGoRefPrev)
+	if r.sel != first {
+		t.Fatalf("Previous Reference: %d, want %d", r.sel, first)
+	}
+	h.s.runCommand(ide.CmdGoRefPrev) // wraps to the last use
+	if r.sel <= first {
+		t.Fatalf("no wrap: %d", r.sel)
+	}
+	if on, _ := h.s.cmdState(ide.CmdGoRefNext); !on {
+		t.Error("the command is disabled with the panel open")
+	}
+	r.hide()
+	if on, _ := h.s.cmdState(ide.CmdGoRefNext); on {
+		t.Error("the command is enabled without a panel")
 	}
 }
