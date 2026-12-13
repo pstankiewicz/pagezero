@@ -224,6 +224,7 @@ func (s *state) openTool(kind string) {
 			s.textField(s.tr.T("calc_expr"), s.calcPrefill()),
 			s.choiceField(s.tr.T("calc_bits"), 1, "8", "16"),
 			s.choiceField(s.tr.T("calc_clock"), 0, "PAL", "NTSC"),
+			s.choiceField(s.tr.T("calc_insert_as"), 0, "hex", "dec"),
 		}
 		td.compute = s.computeCalc
 	}
@@ -399,6 +400,9 @@ func (s *state) computeCalc(td *toolDlg) {
 		return
 	}
 	td.text = r.Hex()
+	if f[3].idx == 1 {
+		td.text = r.Dec() // what Insert writes: the base the user chose
+	}
 	td.copies = [3]string{r.Hex(), r.Dec(), r.Bin()}
 	line := func(txt string) { td.out = append(td.out, txt) }
 	td.out = append(td.out, "  hex   "+r.Hex(), "  dec   "+r.Dec(), "  "+s.tr.T("calc_signed")+"   "+r.SignedDec(), "  bin   "+r.Bin())
