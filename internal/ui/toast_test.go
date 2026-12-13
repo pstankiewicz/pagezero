@@ -260,7 +260,12 @@ func TestHintIsAToast(t *testing.T) {
 	if ts == nil || ts.hint != id || ts.life != 0 {
 		t.Fatalf("hint toast %+v", ts)
 	}
-	if len(ts.acts) != 1 || ts.acts[0].label != h.s.tr.T("guide_never") {
+	// The button of the step (Build here) comes first, then "Don't show again".
+	if l, _ := h.s.hintAction(id); l == "" {
+		if len(ts.acts) != 1 || ts.acts[0].label != h.s.tr.T("guide_never") {
+			t.Fatalf("acts %+v", ts.acts)
+		}
+	} else if len(ts.acts) != 2 || ts.acts[0].label != l || ts.acts[1].label != h.s.tr.T("guide_never") {
 		t.Fatalf("acts %+v", ts.acts)
 	}
 	h.s.closeToast(ts, true)

@@ -124,6 +124,10 @@ func (s *state) poll() {
 
 // applyWorkspace is called on the UI goroutine when discovery is done.
 func (s *state) applyWorkspace(ws ide.Workspace) {
+	if dir := s.trustAskDir; dir != "" {
+		s.trustAskDir = ""
+		defer s.askTrustAtOpen(dir, ws)
+	}
 	if f := s.afterLoad; f != nil {
 		s.afterLoad = nil
 		defer f()

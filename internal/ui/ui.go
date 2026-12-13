@@ -199,6 +199,9 @@ type state struct {
 	// afterLoad runs once the project being discovered is loaded (the files
 	// of a drop that also opened a folder).
 	afterLoad func()
+	// trustAskDir is a folder the user opened: once it is loaded the window
+	// asks whether to trust it, if its project needs that.
+	trustAskDir string
 	// closeOK lets the next close of the window through without asking
 	// (closereq.go).
 	closeOK bool

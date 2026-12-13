@@ -45,6 +45,7 @@ type palItem struct {
 	abs      string // a file outside the project to open (a user script)
 	reason   string // why a disabled row cannot run
 	arg      string // the address of a go-to-address row
+	folder   string // a recent folder to open
 }
 
 type palette struct {
@@ -183,7 +184,9 @@ func (s *state) paletteRun(i int) {
 	case palRefs:
 		p.open = false
 		s.refocus()
-		if it.abs != "" {
+		if it.folder != "" {
+			s.openFolderPath(it.folder)
+		} else if it.abs != "" {
 			s.openPath(it.abs)
 		} else if it.file != "" {
 			s.openFileLine(it.file, it.line+1, it.col)

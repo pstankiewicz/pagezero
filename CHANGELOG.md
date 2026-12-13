@@ -12,6 +12,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- File > Open Recent... (and "Open Recent" in the palette) lists the recent
+  folders and files in the palette box. Opening a folder whose project needs
+  trust (KickAssembler, TRSE, C, Prog8) asks "Trust this folder?" in a toast.
+- Hint toasts have a button for their step (New Project, Build, Run, Start
+  Debugging, Show Problems), and Help > Next Step shows the next step with its
+  button at any time.
 - The first time the Vim mode is turned on, a notice says which IDE keys moved
   and offers "Show shortcuts".
 - The find options `Aa`, `W`, `.*` and Keep case are remembered in

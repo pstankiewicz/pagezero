@@ -1025,7 +1025,11 @@ acknowledge `$D019`, and a slow loop flagged by the performance lint. **Don't
 show again** hides a hint for good, the x hides it for now. A hint stays until
 you close it. Help > Show Hints turns the hints off (setting `[guide] enabled
 = false` in the user settings); Help > Show Hidden Hints Again brings the
-hidden ones back. A hint never takes the keyboard focus.
+hidden ones back. A hint never takes the keyboard focus. The hints of the
+steps carry a button that does the step (New Project, Build, Run, Start
+Debugging; Show Problems after a failed build). `Help > Next Step` (also in
+the palette) shows the next step with its button at any time, even when the
+hints are off or hidden.
 
 The tutorial panel, the help panel, encyclopedia articles and the
 descriptions of the examples are set in the window's proportional font with
@@ -2392,7 +2396,9 @@ The one exception is the menu bar on a Mac, which is the system's.
   be in two groups with its own caret.
 - **Session:** open tabs, the split, the sidebar and the panel sizes are
   restored when you start again (missing files are skipped).
-- **Recent files and folders:** `File > Open Recent`.
+- **Recent files and folders:** `File > Open Recent`, or `File > Open Recent...`
+  (also "Open Recent" in the command palette): a filterable list of the recent
+  folders and files in the palette box.
 - The file dialogs are the native ones of your system.
 
 **The editor.**
@@ -4967,7 +4973,9 @@ Some features run a program on files of the folder you opened: a
 KickAssembler build (it runs Java plugins a source may name), the C and Prog8
 6502 panel updating as you type, the cc65 check on save, clangd reading a
 project's `.clangd`, and the automatic tracker export. They work freely only in
-a folder you have trusted. Others, such as ACME, 64tass, cc65 builds and
+a folder you have trusted. When you open a folder whose project uses one of
+them (KickAssembler, TRSE, C or Prog8 targets), a notification asks "Trust this
+folder?" with **Trust folder** and **Not now**; the folder opens either way. Others, such as ACME, 64tass, cc65 builds and
 zpasm, run no project code and need no trust.
 
 The Git panel ([section 9.1](#91-the-git-panel)) also needs a trusted folder: a repository can name

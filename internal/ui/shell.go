@@ -29,6 +29,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdFileNewDisk, s.askNewDisk)
 	d.On(ide.CmdFileOpen, s.dlgOpenFile)
 	d.On(ide.CmdFileOpenFolder, s.dlgOpenFolder)
+	d.On(ide.CmdFileOpenRecent, s.openRecentList)
 	d.On(ide.CmdFilePrgToProject, s.prgProjectStart)
 	d.On(ide.CmdFileSave, s.saveActive)
 	d.On(ide.CmdFileSaveAs, s.saveAsCurrent)
@@ -117,6 +118,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdHelpInsertExample, s.insertHelpExample)
 	d.On(ide.CmdHelpGuidance, func() { s.setGuide(!s.guideInit().Enabled, true) })
 	d.On(ide.CmdHelpResetHints, s.resetGuide)
+	d.On(ide.CmdHelpNextStep, s.nextStep)
 	d.On(ide.CmdHelpTutorials, s.openTutorials)
 	d.On(ide.CmdHelpExamples, s.openExamples)
 	d.On(ide.CmdHelpEncyclopedia, func() { s.openEncyclopedia("") })
@@ -729,6 +731,7 @@ func (s *state) openFolderThen(dir string, then func()) {
 		s.recordRecent(abs, true)
 		s.argExplicit = true
 		s.afterLoad = then
+		s.trustAskDir = abs
 		s.discover(abs)
 	})
 }
