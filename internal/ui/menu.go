@@ -126,6 +126,8 @@ const (
 	whyFile    = "file"
 	whyGfx     = "gfx"
 	whyC64     = "c64"
+	// whyRecording: a game test is being recorded in its own VICE.
+	whyRecording = "recording"
 )
 
 // gate is the answer of cmdState: on, or off with a reason.
@@ -146,6 +148,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	hasProject := s.wsLoaded && s.ws.Project != nil
 	if en, ok := s.petsciiCmdEnabled(c); ok {
 		return gate(en, whyGeneric)
+	}
+	if s.gt.rec != nil && startsJob(c) {
+		return false, whyRecording
 	}
 	if c64OnlyCommand(c) && !s.machineProfile().IsC64() {
 		return false, whyC64
@@ -1329,4 +1334,14 @@ func menuCheckBox(gtx layout.Context, r image.Rectangle) image.Rectangle {
 	x := r.Min.X + (col-ic)/2
 	y := r.Min.Y + (r.Dy()-ic)/2
 	return image.Rect(x, y, x+ic, y+ic)
+}
+
+// startsJob says a command starts a build, a run or a debug session.
+func startsJob(c ide.Command) bool {
+	switch c {
+	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate, ide.CmdDebug,
+		ide.CmdDebugToCursor, ide.CmdRestartProgram:
+		return true
+	}
+	return false
 }

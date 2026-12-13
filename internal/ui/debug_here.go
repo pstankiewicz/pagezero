@@ -76,6 +76,13 @@ func (s *state) followOneShot(ds ide.DebugStatus, busy bool) {
 	}
 	switch {
 	case ds.Active:
+		if !one.sawLive {
+			// The build is done: a line that gave no code is never reached,
+			// the program just runs. Say so.
+			if bp, ok := s.ctl.Breakpoints.Get(one.file, one.line); ok && !bp.Resolved {
+				s.status = s.tr.TF("status_debug_to_nocode", map[string]any{"Line": one.line})
+			}
+		}
 		one.sawLive = true
 		if ds.Stopped() && ds.Stop != nil && ds.Stop.HasLine && ds.Stop.File == one.file && ds.Stop.Line == one.line {
 			s.dropOneShot()

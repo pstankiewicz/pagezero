@@ -7,6 +7,9 @@ import "pagezero/internal/ide"
 // no specific text and the palette says "not available now". Every message is
 // named by a literal so the translation checks can see it is used.
 func (s *state) specificReason(c ide.Command) string {
+	if s.gt.rec != nil && startsJob(c) {
+		return s.tr.T("why_recording")
+	}
 	switch c {
 	case ide.CmdFileCloseFolder:
 		return s.tr.T("why_no_folder")

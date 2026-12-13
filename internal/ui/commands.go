@@ -270,6 +270,10 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 		}
 		return
 	}
+	if s.gt.rec != nil {
+		s.status = s.tr.T("why_recording") // the recorder owns the emulator
+		return
+	}
 	s.xt.retry.on = false // a new start replaces a job that waited for a tool
 	if !s.saveAll() {
 		return
