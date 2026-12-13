@@ -125,6 +125,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_format")
 	case ide.CmdEditRename:
 		return s.tr.T("cmd_edit_rename")
+	case ide.CmdEditUndoBulk:
+		return s.tr.T("cmd_edit_undoBulk")
 	case ide.CmdEditVim:
 		return s.tr.T("cmd_edit_vim")
 	case ide.CmdEditAutoNumber:

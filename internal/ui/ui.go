@@ -274,6 +274,7 @@ type state struct {
 	sym     symState
 	refJob  *refJob
 	renJob  *renameJob
+	bulk    *bulkUndo // the last Replace in Files or Rename, for its undo
 	// infoOverride replaces the build's address map in tests.
 	infoOverride *debuginfo.Info
 	fresh        map[string]freshEntry

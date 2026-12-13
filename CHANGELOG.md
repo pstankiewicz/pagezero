@@ -12,6 +12,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Replace in Files: `Replace` and `Skip` buttons on the selected match of the
+  results list (`Mod+Enter` replaces it), `Replace file` on a file row, and an
+  undo for the files rewritten on disk: `Undo` in the toast and the bar, and the
+  command `Undo Last Replace or Rename in Files`. The same step puts back the
+  open buffers.
 - Creating a REL file is one form (name, record length, records) instead of
   three prompts in a row; mistakes show in the form and the record editor opens
   on the new file.

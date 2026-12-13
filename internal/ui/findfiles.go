@@ -45,12 +45,34 @@ type filesState struct {
 	activated int
 
 	applying bool
-	applyCh  chan []search.Outcome
+	applyCh  chan replaceDone
 	cancel   context.CancelFunc
 	pending  int // matches replaced in open documents, added to the disk count
 	pendingF int
 
 	due time.Time // when the search is run again after an edit (zero: not due)
+
+	// want is where the selection goes when the search that follows a
+	// single replacement is done: the first match after the replaced one.
+	want *ffPos
+	// The buttons of the selected row and of a file row.
+	rowRepl, rowSkip, fileRepl btnState
+}
+
+// ffPos is a place in a file of the results.
+type ffPos struct {
+	rel       string
+	line, col int
+}
+
+// replaceDone is what the goroutine of Replace All hands back: the outcome
+// per file, and the files as they were (for the undo) with the checksum of
+// what was written.
+type replaceDone struct {
+	outs   []search.Outcome
+	before map[string][]byte
+	wrote  map[string][32]byte
+	lost   int
 }
 
 // filesRerunDelay is how long the pattern, the options, the file filter or the
@@ -130,12 +152,13 @@ func (s *state) filesFrame() {
 		} else {
 			f.st = st
 		}
+		s.selectWanted()
 	}
 	if f.applyCh != nil {
 		select {
-		case outs := <-f.applyCh:
+		case d := <-f.applyCh:
 			f.applyCh, f.applying = nil, false
-			s.finishReplaceInFiles(outs)
+			s.finishReplaceInFiles(d)
 		default:
 		}
 	}
@@ -237,6 +260,10 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd, key.NameReturn, key.NameEnter, key.NameEscape} {
 		fs = append(fs, key.Filter{Focus: &b.list, Name: n})
 	}
+	// Mod+Enter replaces the selected match (or the file of a file row).
+	for _, n := range []key.Name{key.NameReturn, key.NameEnter} {
+		fs = append(fs, key.Filter{Focus: &b.list, Name: n, Required: key.ModShortcut})
+	}
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -248,6 +275,12 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 				continue
 			}
 			n := len(f.rows)
+			if ev.Modifiers.Contain(key.ModShortcut) && (ev.Name == key.NameReturn || ev.Name == key.NameEnter) {
+				if f.sel < n {
+					s.replaceRow(f.rows[f.sel])
+				}
+				continue
+			}
 			switch ev.Name {
 			case key.NameUpArrow:
 				f.sel = max(f.sel-1, 0)
@@ -312,21 +345,50 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 		}
 		ty := y + s.vcenter(gtx, findBtnSp, rowH)
 		fr := f.files[r.file]
+		canRepl := b.repl && b.tpl != nil && !f.applying && f.st.Done
 		if r.hit < 0 {
+			w := size.X - 2*pad
+			if canRepl && idx == f.sel {
+				lbl := s.tr.T("findfiles_btn_file")
+				bw := s.textW(gtx, lbl, findBtnSp) + 2*gtx.Dp(8)
+				br := image.Rect(size.X-pad-bw, y+1, size.X-pad, y+rowH-1)
+				w -= bw + pad
+				defer func() {
+					if s.barButton(gtx, &f.fileRepl, br, lbl, "", true) {
+						s.replaceFileHits(r)
+					}
+				}()
+			}
 			name := s.tr.TF("findfiles_file", map[string]any{"Name": fr.Rel, "N": fr.Total})
-			s.drawText(gtx, image.Pt(pad, ty), name, findBtnSp, tok().Symbol, size.X-2*pad)
+			s.drawText(gtx, image.Pt(pad, ty), name, findBtnSp, tok().Symbol, w)
 			continue
+		}
+		rightEdge := size.X
+		if canRepl && idx == f.sel {
+			rl, sl := s.tr.T("findfiles_btn_hit"), s.tr.T("findfiles_btn_skip")
+			rw, sw := s.textW(gtx, rl, findBtnSp)+2*gtx.Dp(8), s.textW(gtx, sl, findBtnSp)+2*gtx.Dp(8)
+			rr := image.Rect(size.X-pad-rw, y+1, size.X-pad, y+rowH-1)
+			sr := image.Rect(rr.Min.X-gtx.Dp(4)-sw, y+1, rr.Min.X-gtx.Dp(4), y+rowH-1)
+			rightEdge = sr.Min.X - pad
+			defer func() {
+				if s.barButton(gtx, &f.rowSkip, sr, sl, "", true) {
+					s.filesStep(true)
+				}
+				if s.barButton(gtx, &f.rowRepl, rr, rl, "", true) {
+					s.replaceHit(r)
+				}
+			}()
 		}
 		h := fr.Hits[r.hit]
 		x := pad + gtx.Dp(14)
 		pos := itoa(h.Line) + ":" + itoa(h.Col)
 		x += s.drawText(gtx, image.Pt(x, ty), pos, findBtnSp, tok().TextSecondary, 0) + gtx.Dp(10)
-		x += s.drawText(gtx, image.Pt(x, ty), h.Text[:h.Lo], findBtnSp, tok().Text, size.X-x-pad)
-		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Lo:h.Hi], findBtnSp, tok().Accent, size.X-x-pad)
-		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Hi:], findBtnSp, tok().Text, size.X-x-pad)
-		if h.Preview != "" && x < size.X-pad {
+		x += s.drawText(gtx, image.Pt(x, ty), h.Text[:h.Lo], findBtnSp, tok().Text, rightEdge-x-pad)
+		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Lo:h.Hi], findBtnSp, tok().Accent, rightEdge-x-pad)
+		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Hi:], findBtnSp, tok().Text, rightEdge-x-pad)
+		if h.Preview != "" && x < rightEdge-pad {
 			x += gtx.Dp(8)
-			s.drawText(gtx, image.Pt(x, ty), "→ "+h.Preview, findBtnSp, tok().Changed, size.X-x-pad)
+			s.drawText(gtx, image.Pt(x, ty), "→ "+h.Preview, findBtnSp, tok().Changed, rightEdge-x-pad)
 		}
 	}
 }
@@ -382,6 +444,7 @@ func (s *state) replaceInFiles() {
 		return
 	}
 	f.pending, f.pendingF = 0, 0
+	u := s.beginBulk("all", f.root, false)
 	var disk []string
 	for _, fr := range f.files {
 		if od := s.docByPath(fr.Path); od != nil {
@@ -389,36 +452,198 @@ func (s *state) replaceInFiles() {
 			if n := od.ed.ReplaceAll(tpl); n > 0 {
 				f.pending += n
 				f.pendingF++
+				u.addDoc(od)
 			}
 			continue
 		}
 		disk = append(disk, fr.Rel)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	ch := make(chan []search.Outcome, 1)
+	ch := make(chan replaceDone, 1)
 	f.applying, f.applyCh, f.cancel = true, ch, cancel
 	root, wake := f.root, s.wake
 	go func() {
 		defer func() { _ = recover() }()
-		ch <- search.ReplaceInFiles(ctx, root, tpl, disk)
+		before := snapshotRaw(root, disk)
+		outs := search.ReplaceInFiles(ctx, root, tpl, disk)
+		d := replaceDone{outs: outs, before: before, wrote: map[string][32]byte{}}
+		for _, o := range outs {
+			if o.Skipped != nil || o.Replaced == 0 {
+				continue
+			}
+			if data, err := search.ReadRaw(root, o.Rel); err == nil {
+				d.wrote[o.Rel] = search.Sum(data)
+			}
+		}
+		ch <- d
 		wake()
 	}()
 }
 
-func (s *state) finishReplaceInFiles(outs []search.Outcome) {
+func (s *state) finishReplaceInFiles(d replaceDone) {
 	f := &s.fb.ff
 	n, files, skipped := f.pending, f.pendingF, 0
-	for _, o := range outs {
+	u := s.bulk
+	for _, o := range d.outs {
 		if o.Skipped != nil {
 			skipped++
 		} else if o.Replaced > 0 {
 			n += o.Replaced
 			files++
+			sum, ok := d.wrote[o.Rel]
+			before, kept := d.before[o.Rel]
+			if u != nil && ok && kept {
+				u.addFile(o.Rel, before, sum)
+			} else if u != nil {
+				u.lost++
+			}
 		}
 	}
-	s.status = s.tr.TF("findfiles_done", map[string]any{"Matches": n, "Files": files})
+	text := s.tr.TF("findfiles_done", map[string]any{"Matches": n, "Files": files})
 	if skipped > 0 {
-		s.status = s.tr.TF("findfiles_done_skipped", map[string]any{"Matches": n, "Files": files, "Skipped": skipped})
+		text = s.tr.TF("findfiles_done_skipped", map[string]any{"Matches": n, "Files": files, "Skipped": skipped})
 	}
+	s.bulkToast(text)
 	s.startFiles() // list what is left
+}
+
+// ---- one match, one file ----
+
+// replaceHit replaces the match of a row of the results (the replacement of
+// the bar) and selects the next match. The file is read again: a match that is
+// no longer there is not replaced.
+func (s *state) replaceHit(r ffRow) {
+	f := &s.fb.ff
+	tpl := s.fb.tpl
+	if tpl == nil || f.applying || r.hit < 0 || r.file < 0 || r.file >= len(f.files) || !f.m.SameAs(s.fb.m) {
+		return
+	}
+	fr := f.files[r.file]
+	if r.hit >= len(fr.Hits) {
+		return
+	}
+	h := fr.Hits[r.hit]
+	u := s.beginBulk("matches", f.root, true)
+	n := 0 // length of the replacement
+	var err error
+	if od := s.docByPath(fr.Path); od != nil {
+		n, err = replaceHitInDoc(od, tpl, h.Start, h.End)
+		if err == nil {
+			u.addDoc(od)
+		}
+	} else {
+		var before []byte
+		before, _ = search.ReadRaw(f.root, fr.Rel)
+		n, err = search.ReplaceHit(f.root, tpl, fr.Rel, h.Start, h.End)
+		if err == nil {
+			if after, e := search.ReadRaw(f.root, fr.Rel); e == nil && before != nil {
+				u.addFile(fr.Rel, before, search.Sum(after))
+			} else {
+				u.lost++
+			}
+		}
+	}
+	if err != nil {
+		s.status = s.tr.T("findfiles_hit_stale")
+		s.startFiles()
+		return
+	}
+	s.status = s.tr.T("findfiles_hit_done")
+	s.startFiles()
+	f.want = &ffPos{rel: fr.Rel, line: h.Line, col: h.Col + n}
+}
+
+// replaceHitInDoc replaces the one match at [start,end) of an open buffer as
+// one undo step and returns the length of the text put in.
+func replaceHitInDoc(od *openDoc, t *search.Template, start, end int) (int, error) {
+	data := od.doc.Buf.Bytes()
+	rs, _ := t.ReplaceAll(data)
+	for _, r := range rs {
+		if r.Start == start && r.End == end {
+			od.ed.ReplaceSpans([]search.Replacement{r})
+			return len(r.Text), nil
+		}
+	}
+	return 0, search.ErrStaleMatch
+}
+
+// replaceFileHits replaces every match of one file of the results.
+func (s *state) replaceFileHits(r ffRow) {
+	f := &s.fb.ff
+	tpl := s.fb.tpl
+	if tpl == nil || f.applying || r.file < 0 || r.file >= len(f.files) || !f.m.SameAs(s.fb.m) {
+		return
+	}
+	fr := f.files[r.file]
+	u := s.beginBulk("matches", f.root, true)
+	n := 0
+	if od := s.docByPath(fr.Path); od != nil {
+		od.ed.ClearFindScope()
+		if n = od.ed.ReplaceAll(tpl); n > 0 {
+			u.addDoc(od)
+		}
+	} else {
+		before, _ := search.ReadRaw(f.root, fr.Rel)
+		outs := search.ReplaceInFiles(context.Background(), f.root, tpl, []string{fr.Rel})
+		if len(outs) == 1 && outs[0].Skipped == nil && outs[0].Replaced > 0 {
+			n = outs[0].Replaced
+			if after, e := search.ReadRaw(f.root, fr.Rel); e == nil && before != nil {
+				u.addFile(fr.Rel, before, search.Sum(after))
+			} else {
+				u.lost++
+			}
+		}
+	}
+	s.status = s.tr.TF("findfiles_file_done", map[string]any{"Matches": n, "Name": fr.Rel})
+	s.startFiles()
+}
+
+// selectWanted moves the selection to the match after the one just replaced,
+// when a search that follows a single replacement is done.
+func (s *state) selectWanted() {
+	f := &s.fb.ff
+	w := f.want
+	if w == nil || !f.st.Done {
+		return
+	}
+	f.want = nil
+	pick := -1
+	for i, r := range f.rows {
+		if r.hit < 0 {
+			continue
+		}
+		fr := f.files[r.file]
+		h := fr.Hits[r.hit]
+		if fr.Rel == w.rel && (h.Line > w.line || h.Line == w.line && h.Col >= w.col) {
+			pick = i
+			break
+		}
+	}
+	if pick < 0 { // nothing later in that file: the first match of the next files
+		seen := false
+		for i, r := range f.rows {
+			if r.hit < 0 {
+				seen = seen || f.files[r.file].Rel == w.rel
+				continue
+			}
+			if seen && f.files[r.file].Rel != w.rel {
+				pick = i
+				break
+			}
+		}
+	}
+	if pick >= 0 {
+		f.sel = pick
+		s.revealRow(pick)
+	}
+}
+
+// replaceRow is the Mod+Enter of the results: the selected match is replaced,
+// or all the matches of the selected file.
+func (s *state) replaceRow(r ffRow) {
+	if r.hit < 0 {
+		s.replaceFileHits(r)
+		return
+	}
+	s.replaceHit(r)
 }

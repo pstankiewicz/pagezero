@@ -2717,8 +2717,19 @@ files over 2 MB; it reads CRLF files as lines. With the replace row
 JetBrains keymap) each match shows the line as it will be after `->`. `Replace
 All...` asks first. Files open in the editor are changed in the editor (one undo
 step each, not saved); the other files are rewritten on disk with their own
-line endings and cannot be undone. Files that mix line endings, and binary or
-large files, are left alone and counted. The search runs again by itself a
+line endings. The toast after `Replace All...` has an `Undo` button, and the
+command `Undo Last Replace or Rename in Files` (Edit menu, palette, and an
+`Undo` button next to `Keep case` in the bar) puts back, in one step, the files
+rewritten on disk and the open buffers of that replacement; a file that changed
+after the replacement is left as it is and counted. PageZero keeps up to 16 MB
+of the old text for this; larger files are rewritten without a way back and
+the toast says so. Files that mix line endings, and binary or
+large files, are left alone and counted. To replace one match, select it in the
+results list: its row shows `Replace` and `Skip` buttons (`Mod+Enter` replaces
+too, the Down arrow skips), and the selected file row shows `Replace file`.
+The match is checked against the file as it is now; one that changed is not
+replaced. After a replacement the selection moves to the next match, and the
+replacements made one by one are undone together by the same command. The search runs again by itself a
 moment (about a quarter of a second) after you stop changing the pattern, an
 option, the file filter or the replacement, so `Replace All...` is always
 ready; changing only the replacement text never needs a new search.
