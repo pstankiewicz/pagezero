@@ -100,6 +100,9 @@ type Deps struct {
 	// command line and nothing is watched.
 	WatchBasic   func(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error)
 	StartProgram func(ctx context.Context, s Session, path string) error
+	// StartEntry autostarts a disk image through the monitor with the file
+	// number VICE counts from 1 (Job.ProgramEntry).
+	StartEntry func(ctx context.Context, s Session, path string, entry uint16) error
 	// WatchMachine does the same for an assembler or C program (run time
 	// errors of the CPU); StartProgram starts it.
 	WatchMachine func(ctx context.Context, s Session, opt debugger.MachineWatchOptions) (MachineWatcher, error)
@@ -170,6 +173,7 @@ func DefaultDeps() Deps {
 		WatchBasic:   watchBasic,
 		WatchMachine: watchMachine,
 		StartProgram: startProgram,
+		StartEntry:   startEntry,
 		TypeGuest:    typeGuest,
 	}
 }
@@ -220,6 +224,16 @@ func startProgram(ctx context.Context, s Session, path string) error {
 	cctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	return c.Autostart(cctx, path, true)
+}
+
+func startEntry(ctx context.Context, s Session, path string, entry uint16) error {
+	c, err := monitorOf(s)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	return c.AutostartEntry(cctx, path, true, entry)
 }
 
 // loaderWait bounds the wait for a loader to finish.
@@ -317,6 +331,16 @@ type Job struct {
 	// build: a soft reset and an autostart through the monitor. It is
 	// started by Restart; Project and Target come from the running job.
 	Restart bool
+	// Program runs a finished PRG file (an absolute path) in the emulator
+	// instead of building: Target is not built, nothing is debugged. Used for
+	// the program a graphics editor exports.
+	Program string
+	// ProgramEntry, with Program a disk image, makes VICE autostart that
+	// file of the image instead of the first one, so the program can load
+	// the others. It is the number VICE counts from 1 (the autostart
+	// message of the binary monitor takes the file number, and 0 and 1 both
+	// mean the first file); 0 starts the first file.
+	ProgramEntry uint16
 	// MEGA65Network says the user accepted, for this debug start, that the
 	// MEGA65 debugger's port is reachable from the network: on Windows
 	// Xemu binds its monitor on every interface (an exception to the
@@ -474,10 +498,11 @@ type live struct {
 
 	// What was started, for Apply Changes and snapshots; the fields below are
 	// guarded by the controller's mutex.
-	job Job
-	res *build.Result
-	img *prgImage    // the program in memory; nil when it cannot be reloaded into
-	why ReloadReason // then why
+	job    Job
+	res    *build.Result
+	img    *prgImage    // the program in memory; nil when it cannot be reloaded into
+	why    ReloadReason // then why
+	inject bool         // the program is injected after a loader (Restart under the debugger)
 
 	// sig says how the emulator was started (see launchSig); a run reuses
 	// the emulator only when its own signature is the same. machine is the
@@ -707,6 +732,13 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		job.Run, job.Debug, job.Ultimate = true, false, false
 	}
+	if job.Program != "" {
+		prg := job.Program
+		buildFn = func(context.Context, *project.Project, string, build.Options) (*build.Result, error) {
+			return &build.Result{Target: job.Target, Language: project.LangASM, Output: prg, OK: true, Skipped: true}, nil
+		}
+		job.Run, job.Debug, job.Ultimate, job.Restart = true, false, false, false
+	}
 	// A second run replaces the first, unless the emulator can be reused
 	// (that is decided once the build and the options are known).
 	if job.Run && !job.Restart && !(set.Emulator.Reuse && !job.Debug && !job.Ultimate) {
@@ -931,6 +963,13 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// their own way in.
 	cfg.InjectPRG = (watched || watchedMC || job.Debug) && loader == "" && strings.EqualFold(filepath.Ext(res.Output), ".prg")
 
+	// A chosen file of a disk image is autostarted through the monitor, as
+	// the command line cannot name it by position.
+	entry := uint16(0)
+	if job.Program != "" && job.ProgramEntry > 0 && c.deps.StartEntry != nil && !watched && !watchedMC && loader == "" {
+		entry = job.ProgramEntry
+	}
+
 	var sess Session
 	var watch BasicWatcher
 	// The emulator of the last run is reused when it is still there and was
@@ -968,7 +1007,11 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			rcancel()
 		}
 		if err == nil && !watched && !watchedMC {
-			err = c.deps.StartProgram(ctx, sess, res.Output)
+			if entry > 0 {
+				err = c.deps.StartEntry(ctx, sess, res.Output, entry)
+			} else {
+				err = c.deps.StartProgram(ctx, sess, res.Output)
+			}
 		}
 		c.mon.Unlock()
 		if err != nil {
@@ -990,6 +1033,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			prog = vice.Program{} // the debugger sets its points first, then starts the program
 		case watched, watchedMC:
 			prog = vice.Program{} // the watch sets its checkpoints first
+		case entry > 0:
+			prog = vice.Program{} // the chosen file starts through the monitor
 		}
 		// A cartridge is attached at launch (-cartcrt) and starts by itself;
 		// the debugger resets the machine once its points are set.
@@ -1034,6 +1079,18 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			}
 			err = run(ctx, sess, res.Output)
 		}
+		c.mon.Unlock()
+		if err != nil {
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+	}
+	if entry > 0 && reused == nil {
+		c.mon.Lock()
+		err := c.deps.StartEntry(ctx, sess, res.Output, entry)
 		c.mon.Unlock()
 		if err != nil {
 			_ = sess.Stop()
@@ -1128,6 +1185,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	c.mu.Lock()
 	l.watch, l.job, l.res, l.img, l.why = watch, job, res, img, why
+	l.inject = loader != ""
 	c.mu.Unlock()
 	if job.Debug {
 		dbg, err := c.startDebug(ctx, sess, res, set, mach)

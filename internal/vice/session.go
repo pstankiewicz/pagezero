@@ -67,6 +67,7 @@ func Launch(ctx context.Context, cfg Config, prog Program) (*Session, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
+	ReapOrphans() // once; ends VICEs left by an IDE or test run that was killed
 	prog, err := prog.resolve()
 	if err != nil {
 		return nil, err

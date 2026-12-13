@@ -336,6 +336,7 @@ func (e *Editor) drawCtl(gtx layout.Context, th *material.Theme, r image.Rectang
 		return
 	case cSlot:
 		e.drawSlot(gtx, th, r, c, ht)
+		e.tipFor(c.id, r, c)
 		return
 	}
 	l := kit.Look{Variant: kit.Secondary, Size: kit.Small, Hover: hover, Disabled: c.off, Eased: true, HoverT: ht}

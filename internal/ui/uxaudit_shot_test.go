@@ -103,7 +103,7 @@ func uxAudit(t *testing.T, dir, th, lang string, width, scale int) {
 	shot("find")
 	s.closeFind()
 
-	s.openPalette(false)
+	s.openPalette(palCommands)
 	shot("palette")
 	s.pal.open = false
 

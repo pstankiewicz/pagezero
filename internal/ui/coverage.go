@@ -162,7 +162,15 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	live := dbg != nil
 	rep := s.keep.cov
 	running := cs.Mode == ide.CoverageRunning
-	col := s.button(pp, 0, 0, s.tr.T("cov_btn_start"), live && !cs.Busy && s.dbgStatus.Profile.Mode != ide.ProfileSampling, func() { s.coverageStart(dbg) })
+	startOK := live && !cs.Busy && s.dbgStatus.Profile.Mode != ide.ProfileSampling
+	start := dockBtn{label: s.tr.T("cov_btn_start"), enabled: startOK, act: func() { s.coverageStart(dbg) }}
+	if rep != nil {
+		// With a result on screen the warning is the button's tooltip and a
+		// short note after the summary.
+		start.tip = s.tr.T("cov_resets")
+	}
+	sr := s.drawDockBtn(pp, image.Pt(0, 0), start)
+	col := (sr.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
 	col = s.button(pp, 0, col, s.tr.T("cov_btn_stop"), live && running && !cs.Busy, func() { dbg.CoverageStop() })
 	col = s.button(pp, 0, col, s.tr.T("cov_btn_clear"), rep != nil || running, s.coverageClear)
 	status, c := "", tok().TextSecondary
@@ -188,16 +196,20 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 		if rep.Truncated {
 			status += " " + s.tr.T("cov_truncated")
 		}
+		if !running {
+			status += " " + s.tr.T("cov_resets_short")
+		}
 	}
 	pp.cols(0, 0, col+1, status, c)
 	if rep == nil {
 		pp.text(0, d.rowH, r.Dx(), s.tr.T("cov_none"), tok().TextSecondary)
+		pp.text(0, 2*d.rowH, r.Dx(), s.tr.T("cov_resets"), tok().Changed)
 		return
 	}
 	pp.cols(0, 1, 0, s.tr.T("cov_head_file"), tok().Accent)
 	pp.cols(0, 1, 50, s.tr.T("cov_head_pct"), tok().Accent)
 	pp.cols(0, 1, 59, s.tr.T("cov_head_lines"), tok().Accent)
-	visible := dockRows - 2
+	visible := d.rows() - 2
 	top := min(d.top[tabCoverage], max(len(rep.Files)-visible, 0))
 	d.top[tabCoverage] = top
 	for i := 0; i < visible && top+i < len(rep.Files); i++ {

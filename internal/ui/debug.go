@@ -271,6 +271,7 @@ func (s *state) pollDebug() {
 			}
 		} else if snap.Gen == ds.Gen && ds.Stopped() {
 			d.liveSnap = false
+			s.setExecNote(snap)
 			d.snap, d.have = *snap, true
 			d.regs.invalidate()
 			d.takeHeatGfx(snap)
@@ -293,11 +294,18 @@ func (s *state) pollDebug() {
 		return
 	}
 	if ds.Gen != d.gen || state != d.state {
+		wasStopped := d.state == int(debugger.Stopped)
 		d.gen, d.state = ds.Gen, state
 		if ds.Stopped() {
 			d.note = ""
 			d.disAt = false // the disassembly follows PC again
-			s.showStop(ds.Stop)
+			// Only a stop that is new moves the editor and takes the
+			// keyboard. A refresh of the same stop (a register or memory
+			// edit bumps the generation) leaves both where they are.
+			if ds.Stop != nil && (!wasStopped || ds.Stop.Seq != d.stopSeq) {
+				s.showStop(ds.Stop)
+				d.stopSeq = ds.Stop.Seq
+			}
 			s.refreshDebug()
 		} else {
 			d.have = d.have && d.liveSnap && s.liveTab()
@@ -305,6 +313,7 @@ func (s *state) pollDebug() {
 		}
 	}
 	s.liveTick()
+	s.pollHover()
 	if d.memMoved {
 		d.memMoved = false
 		s.refreshDebug()
@@ -428,7 +437,7 @@ func (s *state) setExecHost(file string, line int) {
 
 func (s *state) clearExec() {
 	if s.execDoc != nil {
-		s.execDoc.ed.Exec, s.execDoc.ed.ExecDrive = 0, false
+		s.execDoc.ed.Exec, s.execDoc.ed.ExecDrive, s.execDoc.ed.ExecNote = 0, false, ""
 		s.execDoc = nil
 	}
 	if s.execHostDoc != nil {

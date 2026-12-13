@@ -47,11 +47,11 @@ func (s *state) layoutSIDTab(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 		clock = io.ClockNTSC
 	}
 	total := len(snap.SID)*sidRowsPerChip + 2
-	top := min(d.top[tabSID], max(total-dockRows, 0))
+	top := min(d.top[tabSID], max(total-d.rows(), 0))
 	d.top[tabSID] = top
 	n := 0
 	draw := func(f func(row int)) {
-		if n >= top && n < top+dockRows {
+		if n >= top && n < top+d.rows() {
 			f(n - top)
 		}
 		n++

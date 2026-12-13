@@ -134,13 +134,21 @@ type state struct {
 	tr *i18n.Localizer
 	// dockLast is the panel each group of the debug dock showed last; it
 	// outlives the docks and is kept in the session.
-	dockLast   [numGroups]dockTab
-	langPinned bool
-	langSig    fileSig // the settings file as last read for the language
+	dockLast [numGroups]dockTab
+	// dockHeightDp is the height the user gave the debug dock (0: the
+	// default); dockRegsHide says they collapsed its registers column. Both
+	// outlive the docks and are kept in the session.
+	dockHeightDp int
+	dockRegsHide bool
+	langPinned   bool
+	langSig      fileSig // the settings file as last read for the language
 	// motionMode is the Reduce motion setting (settings.MotionSystem,
 	// MotionReduce or MotionFull).
 	motionMode string
-	th         *material.Theme
+	// themeSystem is set while the theme follows the light or dark look of
+	// the system ("[ui] theme" empty or "system").
+	themeSystem bool
+	th          *material.Theme
 
 	// docs are the open documents; cur is the one being edited (the shown
 	// tab of the focused group, or the last one while a graphics editor is
@@ -155,12 +163,16 @@ type state struct {
 
 	wake    func() // asks for a new frame; safe from any goroutine
 	filters []event.Filter
-	disp    ide.Dispatcher
+	// filtersNoRename is filters without the keys of Rename Symbol.
+	filtersNoRename []event.Filter
+	disp            ide.Dispatcher
 
 	// The project. wsCh delivers the result of ide.Discover, which runs off
 	// the UI goroutine; until then wsLoaded is false.
 	ws       ide.Workspace
 	wsLoaded bool
+	// gfxKinds are the remembered answers to "What is this data?" (see gfxKindKey).
+	gfxKinds map[string]string
 	wsCh     chan ide.Workspace
 
 	ctl *ide.Controller
@@ -179,6 +191,8 @@ type state struct {
 	mus                    musicUI  // the music panel (music.go)
 	setd                   settingsUI
 	xt                     xtUI             // the Tools and Emulators window
+	start                  startUI          // the start screen (startscreen.go)
+	vb                     viceBar          // the missing-VICE bar (vicebar.go)
 	dropTag                struct{ _ byte } // receives dropped files (filedrop.go)
 	dropq                  dropQueue        // files dropped from the OS (nativedrop.go)
 	// afterLoad runs once the project being discovered is loaded (the files
@@ -215,6 +229,10 @@ type state struct {
 	sessionN  int
 	wasActive bool
 	execDoc   *openDoc // the document showing the stop line
+	// hoverVals caches the values read for the hover of one stop; hoverReq is
+	// a hover waiting for its read.
+	hoverVals stopValues
+	hoverReq  *hoverRequest
 	// execHostDoc shows the computer's line while a drive is the target.
 	execHostDoc *openDoc
 	marks       map[int]ide.Breakpoint
@@ -242,6 +260,7 @@ type state struct {
 	gt     gameTestState      // the recorded-input game tests
 	sym    symState
 	refJob *refJob
+	renJob *renameJob
 	// infoOverride replaces the build's address map in tests.
 	infoOverride *debuginfo.Info
 	fresh        map[string]freshEntry
@@ -355,7 +374,7 @@ func newState(opts Options, wake func()) *state {
 			s.sess = sess
 		}
 	}
-	s.filters = s.keymap.Filters()
+	s.setFilters()
 	s.exp.init()
 	if w := s.sess.SidebarWidth; w > 0 {
 		s.exp.width = w
@@ -363,6 +382,7 @@ func newState(opts Options, wake func()) *state {
 	s.exp.visible = !s.sess.SidebarHidden
 	s.tbar.visible = !s.sess.ToolbarHidden
 	s.sid.heightDp = s.sess.SIDPanelHeight
+	s.dockHeightDp, s.dockRegsHide = s.sess.DockHeight, s.sess.DockRegsHidden
 	s.dlg.init()
 	s.pal.init()
 	s.initMenu()
@@ -435,6 +455,8 @@ func Run(w *app.Window, opts Options) error {
 		switch e := ev.(type) {
 		case app.DestroyEvent:
 			s.saveSession()
+			s.cleanRunDir()
+			s.cleanEncRunDir()
 			if smoke != nil {
 				r := s.smokeReport()
 				r.Closing = true
@@ -660,8 +682,21 @@ func (s *state) layout(gtx layout.Context) {
 		s.edQueue = s.edQueue[1:]
 		f()
 	}
+	if !s.startScreenFits() {
+		s.start.off = false
+	}
+	startOn := s.startScreenOn()
+	if startOn && !s.start.shown {
+		s.start.focusReq = true
+	}
+	s.start.shown = false
+	s.viceBarFrame()
 	if s.focus && s.curGfx() == nil && s.disk.cur == nil && s.gfx.imp == nil && s.gfx.ask == nil {
-		s.ed.Focus(gtx)
+		if startOn {
+			s.start.focusReq = true // the start screen has no editor to focus
+		} else {
+			s.ed.Focus(gtx)
+		}
 		s.focus = false
 		s.panel.focusReq = false
 	}
@@ -676,6 +711,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.findFrame()
 	s.gutterFrame()
 	s.refsFrame()
+	s.renameFrame()
 	s.gitFrame()
 	// The menu keys go first: the bar, drawn next, shows what they did.
 	s.menuKeys(gtx)

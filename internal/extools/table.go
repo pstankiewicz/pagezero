@@ -204,6 +204,10 @@ var table = func() []Tool {
 			Probe: execProbe(ParseVWord, "--version"), Licence: "Zlib", Homepage: "https://cc65.github.io/", Recipes: cc65Recipes,
 		},
 		{
+			ID: "cl65", Name: "cl65 (cc65 compile and link)", Group: GroupCompiler, Kind: KindProgram, Setting: "tools.cl65", Program: "cl65",
+			Probe: execProbe(ParseVWord, "--version"), Licence: "Zlib", Homepage: "https://cc65.github.io/", Recipes: cc65Recipes,
+		},
+		{
 			ID: "ca65", Name: "ca65 (cc65 assembler)", Group: GroupAssembler, Kind: KindProgram, Setting: "tools.ca65", Program: "ca65",
 			Probe: execProbe(ParseVWord, "--version"), Licence: "Zlib", Homepage: "https://cc65.github.io/", Recipes: cc65Recipes,
 		},

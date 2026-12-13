@@ -82,7 +82,7 @@ end)
 `
 
 func paletteHas(h *harness, title string) bool {
-	h.s.openPalette(false)
+	h.s.openPalette(palCommands)
 	defer h.s.closePalette()
 	for _, x := range h.s.pal.titles {
 		if x == title {
@@ -146,8 +146,8 @@ func TestScriptCommandEditsTheDocument(t *testing.T) {
 		t.Errorf("one undo gives %q", got)
 	}
 	// From the palette.
-	h.s.openPalette(false)
-	h.s.pal.ed.SetText("upper case")
+	h.s.openPalette(palCommands)
+	h.s.pal.ed.SetText(">upper case")
 	h.s.refilter()
 	if len(h.s.pal.items) == 0 || h.s.pal.items[0].cmd != c {
 		t.Fatalf("palette rows %+v", h.s.pal.items)

@@ -64,7 +64,9 @@ func (s *state) drawDockBtn(pp *dockPainter, p image.Point, b dockBtn) image.Rec
 	s.paintBtn(pp.gtx, r.Add(pp.org), spec, hover, false)
 	name := b.label
 	if b.tip != "" {
-		name = b.tip
+		if b.icon != icons.None {
+			name = b.tip // an icon button has no label: the tip names it
+		}
 		s.dockTip(pp, r.Add(pp.org), hover, b.tip)
 	}
 	desc := sem{role: roleButton, label: name, disabled: !b.enabled, selected: b.on}

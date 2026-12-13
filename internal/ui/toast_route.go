@@ -12,8 +12,8 @@ import (
 // the bar leaves out while the toast shows); everything short and
 // transient stays in the status bar only:
 //
-//   - a build with errors: error toast "Show Problems" (closes when a build
-//     succeeds); a build that took longer than taskToastAfter: success toast
+//   - a build with errors: error toast "Show Problems" only while the
+//     Problems panel is closed (closes when a build succeeds); a build that took longer than taskToastAfter: success toast
 //   - the emulator stopped unexpectedly, a build that could not run: error
 //     toast (with "Install or Locate" when a tool is missing)
 //   - files an action wrote (graphics, tile and disk exports, a project
@@ -31,6 +31,11 @@ func (s *state) buildToast(st ide.Status) {
 	}
 	switch st.Kind {
 	case ide.KindBuildFailed:
+		if s.panel.visible {
+			// The open Problems panel says it already.
+			s.dropToastKey("build")
+			return
+		}
 		s.notify(notice{kind: toastError, key: "build", text: s.status,
 			acts: []toastAct{{label: s.tr.T("toast_show_problems"), act: s.openProblems, primary: true}}})
 	case ide.KindBuilt:
@@ -55,7 +60,10 @@ func (s *state) buildToast(st ide.Status) {
 // notifyWritten shows that an action wrote a file: the toast's text is the
 // status message, its actions open the folder and, when text is set, the
 // file in the editor.
-func (s *state) notifyWritten(path string, text bool) {
+func (s *state) notifyWritten(path string, text bool) { s.notifyWrittenWith(path, text, nil) }
+
+// notifyWrittenWith is notifyWritten with more actions, shown first.
+func (s *state) notifyWrittenWith(path string, text bool, extra []toastAct) {
 	if path == "" {
 		return
 	}
@@ -66,6 +74,9 @@ func (s *state) notifyWritten(path string, text bool) {
 	}}}
 	if text {
 		acts = append([]toastAct{{label: s.tr.T("toast_open_file"), act: func() { s.openPath(path) }, primary: true}}, acts...)
+	}
+	if len(extra) > 0 {
+		acts = append(append([]toastAct(nil), extra...), acts...)
 	}
 	s.notify(notice{kind: toastSuccess, text: s.status, acts: acts})
 }

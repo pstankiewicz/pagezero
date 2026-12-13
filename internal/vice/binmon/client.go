@@ -56,8 +56,10 @@ func NewClient(conn net.Conn) *Client {
 }
 
 func (c *Client) readLoop() {
-	defer close(c.done)
+	// done closes before events: a consumer that sees Events end must find
+	// Err already set.
 	defer close(c.events)
+	defer close(c.done)
 	for {
 		m, err := ReadMessage(c.conn)
 		if err != nil {
@@ -313,7 +315,15 @@ func (c *Client) Resume(ctx context.Context) error {
 // Autostart makes VICE load and optionally run a file, given by a path on
 // VICE's side of the file system.
 func (c *Client) Autostart(ctx context.Context, path string, run bool) error {
-	body, err := AutostartBody(path, run, 0)
+	return c.AutostartEntry(ctx, path, run, 0)
+}
+
+// AutostartEntry is [Client.Autostart] for a disk image with the number of
+// the file to start: VICE counts from 1, and 0 and 1 both mean the first file
+// (VICE's autostart code takes the number as "the n-th directory entry", 0
+// meaning no choice).
+func (c *Client) AutostartEntry(ctx context.Context, path string, run bool, entry uint16) error {
+	body, err := AutostartBody(path, run, entry)
 	if err != nil {
 		return err
 	}

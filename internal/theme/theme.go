@@ -107,6 +107,11 @@ func Use(t *Theme) bool {
 	return active.Swap(t) != t
 }
 
+// SystemID is the value of the theme setting that follows the light or dark
+// look of the system; it is no theme of its own. An empty setting means the
+// same.
+const SystemID = "system"
+
 // Default returns the default theme, PageZero Dark.
 func Default() *Theme { return all[0] }
 

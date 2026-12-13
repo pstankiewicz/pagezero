@@ -10,6 +10,169 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- The Memory panel edits bytes in place: click a byte or a PETSCII character
+  while the program is stopped, type hex digits (two per byte, the cursor
+  moves on), use the arrows and Tab, Escape drops a half typed byte. While the
+  program runs the bytes are read only and the panel says so. A failed write
+  names the address in the status line. The `Type bytes` action keeps the
+  one-line prompt. Watch expressions are underlined and light up under the
+  pointer so that it is clear they can be edited.
+- The toolbar machine selector changes the machine (C64, VIC-20, Plus/4, C128,
+  X16, MEGA65), a VIC-20's RAM expansion and the video standard (PAL or NTSC).
+  Machine and expansion are written into `pagezero.toml` with a minimal edit
+  that keeps comments, order and CRLF, and are refused with a message pointing
+  to the file when a safe edit is not possible; the next Run rebuilds. The
+  selector's tooltip also says which target Run builds.
+- Graphics editors have keys without modifiers: `B L R O F S` pick the tools
+  (`Shift+R` and `Shift+O` the filled shapes), `H` and `V` flip, `X` swaps the
+  colours, `1` to `8` select a colour slot, `G` and `Shift+G` the grids, `+`,
+  `-` and `0` zoom, `[` and `]` the previous and next sprite or character. The
+  tooltips show the keys.
+- Rename Symbol (F2 in the editor, Shift+F6 in the JetBrains keymap; also in the
+  context menu, the Edit menu and the palette) renames a label, constant, macro
+  or function of assembly and C files across the whole program, skipping
+  comments and strings. It asks for the name in the strip below the editor,
+  refuses an invalid or already used name, shows how many uses in how many files
+  change, and applies open files as one undo step each. Local labels, names in
+  inner scopes and names defined more than once are refused with a reason.
+- One palette with prefixes replaces the separate boxes. Nothing: files; `>`
+  commands; `@` symbols; `:` go to line; `$` go to address. The old keys (Go to
+  File, Command Palette, Go to Symbol, Go to Line, Go to Address) open it with
+  the prefix typed, typing a prefix switches the mode, and Backspace on the bare
+  prefix returns to files. The last 20 commands and files come first in an empty
+  box and are remembered with the session. Commands that cannot run stay listed,
+  greyed, with the reason ("needs a running program", "no project open"...). A
+  line under the list shows the prefixes.
+- The debug dock has a splitter: drag it to change the dock's height, double-click
+  for the default, or focus it and use Up and Down. The panels use the rows they
+  get. The height is remembered with the session.
+- The registers column of the dock collapses to a strip and comes back with a
+  click; the choice is remembered.
+- The mouse wheel scrolls the Settings dialog.
+- Git: with nothing staged, `Commit` becomes `Commit All` and stages the
+  changes of the tracked files first. Unsaved open files of the repository are
+  saved before a commit, after one question (`Save and Commit` is the
+  default). `Git > Commit...`, `Stage All Changes` and `Push` have keys
+  (Alt+Shift+C, A, P; Cmd+Alt+C, A, P on a Mac).
+- Git: when a pull is refused because the branches diverged, the panel and the
+  toast offer `Merge` and `Rebase` (`git pull --no-rebase` and `--rebase`); a
+  stop on conflicts says so and points to `Continue` and `Abort`.
+
+- `File > New Disk Image...` makes an empty formatted `.d64`, `.d71` or
+  `.d81` (name and ID asked) in the project and opens it in the Disk tab.
+- The Disk tab has `Run` (the selected PRG in VICE) and `Run disk` (autostart
+  the whole image), also in the entry context menu.
+- SID player and HVSC browser: `Add to project` copies the tune into `music/`,
+  lists it and inserts the include and the player code at the caret in one
+  step.
+- `Tools > New Graphics...` creates an empty sprite set, sprite, charset,
+  bitmap or text screen file and opens it in its editor.
+- After a graphics export the toast offers `Run in VICE` (program export) and
+  `Insert !binary at caret` (binary export, also `Tools > Insert !binary Line
+  of the Last Export at Caret`), written for the assembler of the shown source.
+- The theme can follow the system: Settings > Theme and View > Appearance
+  have "Follow system" (PageZero Light or Dark by the system's look; macOS,
+  Windows and Linux/GNOME), and it is the default. A theme you chose stays.
+- The New Project dialog remembers the last template and folder.
+- A start screen replaces the empty editor when nothing is open: New
+  Project, Open Folder, Try an Example, Tutorial and the recent folders
+  (keyboard: Up, Down, Enter).
+- A missing VICE is found at start: a bar offers Install or Locate, and a
+  Run that waited for VICE starts again once it is set up.
+- Build and Run in a folder without `pagezero.toml` offer to create it
+  (one target for the main source file) instead of "Nothing to build".
+- Debugging from the editor: the context menu of the editor and of the
+  breakpoint column have Run to Here and Edit Condition (which creates the
+  breakpoint when there is none); the editor menu also has Add to Watch and
+  Break When Changed (a write watchpoint on the symbol at the caret).
+- While the program is stopped, the hover of a symbol, label or address shows
+  its byte and word value, read once per stop and address; the registers of the
+  stop are shown dimmed at the end of the stopped line.
+- Apply Changes is a button of the debug toolbar.
+
+### Changed
+
+- Tutorials show a `Choose folder...` link next to each title; it picks the
+  project folder with the folder window. Starting by a click on the row still
+  goes to `PageZero Projects` with no question.
+- Rename Symbol lists the uses before it applies (file, line and the text with
+  the name marked, scrollable, the first 200 and "and K more").
+- A push the remote refuses because the branch is behind says so and offers
+  `Merge` and `Rebase` (panel and toast); then push again. Never forced.
+- Run on a PRG in the Disk tab autostarts the disk image with that file chosen
+  (the file number of VICE's monitor autostart, counted from 1), so the
+  program can load the other files of the disk. Only a 1581 partition or a
+  tape image still runs the extracted PRG alone.
+- cl65 has its row in the Tools window (Detect, Locate, install), so the
+  Settings dialog no longer has a program row: only the Tools and emulators
+  entry is left.
+
+- The command palette shows the category of each command in front of its title,
+  dimmed (`View: Split Right`), and the category takes part in the search. A
+  title that starts with its category already (`SID: Stop`) is not doubled.
+  Menu texts do not change.
+- The reason a greyed command gives in the palette comes from the same
+  decision that greys it in the menus, so the two cannot drift apart.
+- Settings no longer lists the external programs a second time: one row opens
+  the Tools window.
+
+- View > Appearance groups the theme, the language and the C64-style fonts.
+- New projects go into `PageZero Projects` in the home folder by default
+  (made when the first one is created).
+- Starting a tutorial no longer asks for a folder: it works in a new
+  subfolder of `PageZero Projects`.
+- The New Project dialog no longer covers the menu bar.
+- A failed build puts the caret on the first error at once (the file opens), and
+  no notification repeats what the open Problems panel says.
+- A debug stop says it once: the left of the status bar has "Stopped at $0803",
+  the message in the middle gives the reason and the source line.
+- Profiler: "Start or Restart" is now "Reset" where it resets the counts, the
+  tab draws a cold-to-hot colour scale for the editor's heat map, and the
+  Coverage tab warns that Start resets the profiler.
+- The answer to "What is this data?" for a raw `.bin` file is remembered per
+  file in the project's saved state. Tools > Open Graphics File asks again, to
+  change it.
+
+- The Debug menu has about 20 entries: the rarer commands (more stepping,
+  reverse, stop on, snapshots, stopwatch, profiler, timeline, VIC-II frame,
+  coverage) are in submenus. Shortcuts and palette entries are unchanged.
+
+### Fixed
+
+- On macOS and the BSDs a VICE started by PageZero no longer stays running
+  for hours after the IDE or a test run was killed hard. The next start of
+  PageZero (and of a test run that starts VICE) ends such leftovers: only
+  VICE programs whose parent is gone and whose command line carries a
+  PageZero launch nonce, so another PageZero's VICE is never touched.
+- The start screen no longer shows the empty Untitled tab strip; typing still
+  writes into that document and brings the strip back.
+- The missing-VICE bar buttons work from the keyboard (Tab, Enter or Space,
+  with the focus ring), and a Run waiting for VICE is cancelled, with a status
+  message, when the Tools window closes without VICE found.
+- A refresh of the same debugger stop (a register or memory edit) no longer
+  moves the editor or takes the keyboard; only a new stop does.
+- The Coverage tab warns that Start discards the result and resets the
+  profiler also when a result is shown (a note in the header row and the Start
+  button's tooltip).
+- Editing `pagezero.toml` from the IDE (machine selector, adding music) keeps the
+  file's permissions instead of resetting them to owner-only; the other atomic
+  writes of project files (builtin and zpasm outputs, packed PRGs, SFX banks,
+  exported projects) do the same through one shared helper.
+- The PRG that Run in the Disk tab extracts is removed when the last disk tab
+  closes and when the app quits, not only on the next Run.
+- Restart Program during a debug session no longer drops the session into a
+  plain run: it starts the program again in the same debug session, with its
+  breakpoints and watches.
+- Replace in Files: `Replace All...` no longer asks to search again after the
+  replacement text changed. A changed pattern, option or file filter runs the
+  search again by itself after a quarter of a second.
+- Programmer's Calculator: Enter copies the result and no longer inserts it
+  into the source and closes the window. It starts with the number selected
+  or under the caret, and has Copy hex, Copy dec and Copy bin buttons next to
+  an explicit Insert at caret.
+
 ## [1.3.0] - 2026-12-12
 
 ### Added

@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"pagezero/internal/c64/petscii"
 	"pagezero/internal/debugger"
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/ide"
@@ -74,11 +73,11 @@ func (s *state) request() ide.Request {
 		r.Want |= ide.WantStack
 	case tabDisasm:
 		r.Want |= ide.WantDisasm
-		r.DisasmRows = dockRows
+		r.DisasmRows = d.rows()
 		r.DisasmAt, r.DisasmFrom = d.disAt, d.disAddr
 	case tabMemory:
 		r.Want |= ide.WantMemory
-		r.MemAddr, r.MemLen = d.memAddr, dockRows*16
+		r.MemAddr, r.MemLen = d.memAddr, d.rows()*16
 	case tabIO:
 		r.Want |= ide.WantIO
 	case tabScreen:
@@ -131,6 +130,13 @@ func (s *state) refreshDebug() {
 // layoutTab draws the active tab in r (the painter's origin is r's top left).
 func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
+	if d.me.on && (d.tab != tabMemory || !s.dbgStatus.Stopped()) {
+		// The memory is not shown, or the program runs again: no editing.
+		if d.tab == tabMemory {
+			d.note = s.memEditBlock()
+		}
+		s.memLeave()
+	}
 	if d.retained && panelGroup[d.tab] != grpProfiling {
 		s.emptyNoSession(pp, r)
 		return
@@ -173,7 +179,7 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 	}
 	switch d.tab {
 	case tabRegs:
-		s.layoutRegisters(pp, r)
+		s.layoutRegisters(pp, r, false)
 	case tabStack:
 		s.layoutStack(pp, r, snap)
 	case tabDisasm:
@@ -254,9 +260,9 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		s.layoutEmpty(pp, r, icons.Layers, s.tr.T("dbg_stack_empty"), emptyBtn{})
 		return
 	}
-	top := min(d.top[tabStack], max(len(snap.Stack)-dockRows, 0))
+	top := min(d.top[tabStack], max(len(snap.Stack)-d.rows(), 0))
 	d.top[tabStack] = top
-	for i := 0; i < dockRows && top+i < len(snap.Stack); i++ {
+	for i := 0; i < d.rows() && top+i < len(snap.Stack); i++ {
 		row := snap.Stack[top+i]
 		f := row.Frame
 		txt := fmt.Sprintf("#%-2d $%04X", top+i, f.PC)
@@ -320,7 +326,7 @@ func (s *state) gotoDisasm(addr uint16) {
 func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
 	d := s.dbg
 	for i, in := range snap.Disasm {
-		if i >= dockRows {
+		if i >= d.rows() {
 			break
 		}
 		y := i * d.rowH
@@ -367,37 +373,16 @@ func (s *state) layoutMemory(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	if len(m.Data) == 0 {
 		return
 	}
-	for row := 0; row < dockRows && row*16 < len(m.Data); row++ {
+	ro := s.memEditBlock() != ""
+	s.memEditEvents(pp, r)
+	for row := 0; row < d.rows() && row*16 < len(m.Data); row++ {
 		base := m.Addr + uint16(row*16)
-		y := row * d.rowH
-		hdr := fmt.Sprintf("$%04X", base)
-		pp.cols(0, row, 0, hdr, tok().Symbol)
+		pp.cols(0, row, 0, fmt.Sprintf("$%04X", base), tok().Symbol)
 		if row == 0 {
 			// The address column opens the address prompt.
-			pp.zone(image.Rect(0, y, 6*d.cw, y+d.rowH), func() { s.askMemAddr() })
+			pp.zone(image.Rect(0, 0, 6*d.cw, d.rowH), func() { s.askMemAddr() })
 		}
-		for k := 0; k < 16 && row*16+k < len(m.Data); k++ {
-			i := row*16 + k
-			c := tok().Text
-			if i < len(m.Changed) && m.Changed[i] {
-				c = tok().Changed
-			}
-			x := 7*d.cw + k*3*d.cw + (k/8)*d.cw
-			pp.text(x, y, 3*d.cw, fmt.Sprintf("%02X", m.Data[i]), c)
-			addr := m.Addr + uint16(i)
-			pp.zone(image.Rect(x, y, x+3*d.cw, y+d.rowH), func() { s.askMemByte(addr, snap.Mem) })
-		}
-		// PETSCII and screen codes as plain characters.
-		x := 7*d.cw + 16*3*d.cw + d.cw + d.cw
-		var pe, sc strings.Builder
-		for k := 0; k < 16 && row*16+k < len(m.Data); k++ {
-			b := m.Data[row*16+k]
-			pe.WriteRune(plain(petscii.Rune(b, false)))
-			r2, _ := petscii.ScreenCode(b, false)
-			sc.WriteRune(plain(r2))
-		}
-		pp.text(x, y, 17*d.cw, pe.String(), tok().TextSecondary)
-		pp.text(x+17*d.cw, y, 17*d.cw, sc.String(), tok().TextSecondary)
+		s.layoutMemRow(pp, snap, row, ro)
 	}
 }
 

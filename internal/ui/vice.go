@@ -85,8 +85,10 @@ func (s *state) restartProgram() {
 		s.poll()
 	case errors.Is(err, ide.ErrBusy):
 		s.status = s.tr.T("status_build_busy")
-	default:
+	case errors.Is(err, ide.ErrNoSession):
 		s.startJob(jobRun)
+	default:
+		s.status = s.errText(err)
 	}
 }
 
@@ -290,7 +292,7 @@ func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 	default:
 		pp.cols(0, 0, 0, s.tr.TF("dbg_snap_count", map[string]any{"N": len(list)}), tok().TextSecondary)
 	}
-	visible := dockRows - 1
+	visible := d.rows() - 1
 	top := min(d.top[tabSnapshots], max(len(list)-visible, 0))
 	d.top[tabSnapshots] = top
 	const cTime, cName, cNote, cAct = 0, 20, 42, 66

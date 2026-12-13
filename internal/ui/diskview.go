@@ -104,7 +104,10 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	wi := t.imgWritable()
 	has := t.sel >= 0 && t.sel < len(t.ents)
 	file := has && !t.ents[t.sel].IsSeparator()
+	prg := has && t.ents[t.sel].Type == disk.PRG && t.ents[t.sel].Closed
 	btns := []diskBtn{
+		{"run", s.tr.T("disk_btn_run"), prg, func() { s.diskRunEntry(t) }},
+		{"rundisk", s.tr.T("disk_btn_run_disk"), true, func() { s.diskRunDisk(t) }},
 		{"import", s.tr.T("disk_btn_import"), w, func() { s.diskImportDialog(t) }},
 		{"new", s.tr.T("disk_btn_new"), wi, func() { s.diskNew(t) }},
 		{"export", s.tr.T("disk_btn_export"), file, func() { s.diskExportDialog(t) }},

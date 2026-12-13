@@ -73,6 +73,7 @@ type tutUI struct {
 	fileTime time.Time
 
 	rows             []hit
+	pickRows         []hit // the "Choose folder..." link of each row
 	btnBack, btnNext hit
 	btnIns, btnList  hit
 	scrollAr         hit
@@ -88,15 +89,28 @@ func (s *state) openTutorials() {
 		t.list = tutorial.List(s.tr.Language().String())
 		if len(t.rows) < len(t.list) {
 			t.rows = make([]hit, len(t.list))
+			t.pickRows = make([]hit, len(t.list))
 		}
 	}
 	t.top = 0
 }
 
-// chooseTutorial asks where the scratch project goes: in the native folder
-// dialog when there is one, else (tests, platforms without a dialog) in the
-// text strip with a temporary folder as the default.
+// chooseTutorial starts a tutorial. The scratch project goes into a new
+// folder of the default projects folder (see defaultProjectsDir) with no
+// question. Without a home folder it asks: in the native folder dialog when
+// there is one, else (tests, platforms without a dialog) in the text strip
+// with a temporary folder as the default.
 func (s *state) chooseTutorial(info tutorial.Info) {
+	if def := defaultProjectsDir(); def != "" {
+		s.beginTutorial(info.ID, tutorialSub(def, info.ID))
+		return
+	}
+	s.chooseTutorialFolder(info)
+}
+
+// chooseTutorialFolder starts a tutorial in a folder the user picks (the
+// "Choose folder..." link of the list), instead of the default one.
+func (s *state) chooseTutorialFolder(info tutorial.Info) {
 	if s.dlg.chooseFolder != nil {
 		s.ask1(s.dlg.chooseFolder, func(p string) {
 			s.beginTutorial(info.ID, tutorialTarget(strings.TrimSpace(p), info.ID))
@@ -118,6 +132,12 @@ func tutorialTarget(dir, id string) string {
 	if dir == "" || dirFree(dir) {
 		return dir
 	}
+	return tutorialSub(dir, id)
+}
+
+// tutorialSub is the first free subfolder pagezero-tutorial-<id> (with -2,
+// -3, ... when taken) of dir, which need not exist.
+func tutorialSub(dir, id string) string {
 	sub := filepath.Join(dir, "pagezero-tutorial-"+id)
 	for i := 2; i < 50 && !dirFree(sub); i++ {
 		sub = filepath.Join(dir, "pagezero-tutorial-"+id+"-"+strconv.Itoa(i))
@@ -441,6 +461,16 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 				}
 			}
 			text(pad, y, in.Title, true, tok().Accent)
+			// A small link at the right of the title: pick another folder.
+			pl := s.tr.T("tut_pick_folder")
+			pw := s.textW(gtx, pl, shellTextSp)
+			pr := image.Rect(size.X-pad-pw-gtx.Dp(4), y, size.X-pad+gtx.Dp(4), y+rowH)
+			for _, ev := range areaS(gtx, &t.pickRows[i], pr, pointer.Press, pointer.CursorPointer, btnSem(pl)) {
+				if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
+					s.chooseTutorialFolder(in)
+				}
+			}
+			s.drawProseSeg(gtx, size.X-pad-pw, y, rowH, encSeg{text: pl}, false, false, tok().TextSecondary, pw+gtx.Dp(4))
 			for k, l := range lines {
 				s.drawProseRow(gtx, pad, y+rowH+k*lineH, tw, lineH, l, tok().Text)
 			}

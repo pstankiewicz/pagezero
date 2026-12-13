@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 	"strings"
 	"sync"
@@ -57,8 +58,8 @@ const (
 	numTabs
 )
 
-// dockRows is the number of text rows of the dock's content.
-const dockRows = 11
+// dockRowsDefault is the number of text rows of the dock's content.
+const dockRowsDefault = 11
 
 // zone is a clickable rectangle of the last frame: it runs act, or, for
 // the dock's chrome, what its kind says (clickZone).
@@ -102,6 +103,8 @@ type debugUI struct {
 	// memMoved: the memory view scrolled or was given a new address, so it
 	// must be read again.
 	memMoved bool
+	me       memEdit         // the in-place editing of the memory panel
+	stopSeq  uint64          // the stop the source was last shown for
 	ioOpen   map[uint16]bool // expanded I/O registers
 
 	prompt prompt
@@ -160,6 +163,16 @@ type debugUI struct {
 	menuRect   image.Rectangle
 	menu       []moreItem
 	regsShown  bool // the registers column was drawn
+	// curH is the height of the dock in the last frame; nrows the text rows
+	// of its body (0 before the first frame: dockRowsDefault).
+	curH, nrows int
+	loH, hiH    int // the limits of curH
+	// The splitter on top of the dock: its drag, the press that may be the
+	// first click of a double click, and the keyboard focus.
+	bar        splitter
+	barKey     hit
+	barFocus   bool
+	barPress   time.Time
 	regs       regCache
 	emptyCache [numTabs]emptyText
 
@@ -276,6 +289,19 @@ func (p *dockPainter) check(row, col int, on bool) {
 	x := cell.Min.X + (cell.Dx()-side)/2
 	y := cell.Min.Y + (cell.Dy()-side)/2
 	kit.PaintCheck(p.gtx.Ops, p.gtx, image.Rect(x, y, x+side, y+side), kit.CheckLook{Checked: on, Hover: d.mouse.In(cell)})
+}
+
+// editable marks a cell that a click edits: a thin line under its text of
+// textW pixels, and a fill under the pointer. Draw it before the text.
+func (p *dockPainter) editable(r image.Rectangle, textW int) {
+	d := p.d
+	if d.mouse.In(r.Add(p.org)) {
+		p.fill(r, tok().Hover)
+	}
+	line := image.Rect(r.Min.X, r.Max.Y-max(p.gtx.Dp(1), 1), r.Min.X+textW, r.Max.Y)
+	c := tok().TextSecondary
+	c.A /= 3
+	p.fill(line, c)
 }
 
 // zone makes the rectangle clickable.
@@ -420,9 +446,46 @@ func (d *debugUI) scroll(dy float32) {
 	d.top[d.tab] = max(d.top[d.tab]+n, 0)
 }
 
-// dockHeight is the height of the dock for the current scale.
+// dockHeight is the height of the dock: the one of the last frame, or the
+// default for the scale.
 func (d *debugUI) dockHeight() int {
-	return d.groupH + d.panelH + d.rowH*(dockRows+1)
+	if d.curH > 0 {
+		return d.curH
+	}
+	return d.defaultHeight()
+}
+
+// defaultHeight is the height of the dock the user has not resized.
+func (d *debugUI) defaultHeight() int {
+	return d.groupH + d.panelH + d.rowH*(dockRowsDefault+1)
+}
+
+// rows is the number of text rows the panels have.
+func (d *debugUI) rows() int {
+	if d.nrows <= 0 {
+		return dockRowsDefault
+	}
+	return d.nrows
+}
+
+// minDockRows is the fewest rows the user can shrink the dock to.
+const minDockRows = 6
+
+// limits are the least and the greatest height of the dock in a column colH
+// high.
+func (d *debugUI) limits(colH int) (lo, hi int) {
+	lo = d.groupH + d.panelH + d.rowH*(minDockRows+1)
+	return lo, max(colH*3/5, lo)
+}
+
+// heightFor is the height the dock has when the user asked for dp (0: the
+// default): never under minDockRows rows, never over 60 % of the column.
+func (d *debugUI) heightFor(gtx layout.Context, dp, colH int) int {
+	if dp <= 0 {
+		return d.defaultHeight()
+	}
+	lo, hi := d.limits(colH)
+	return min(max(gtx.Dp(unit.Dp(dp)), lo), hi)
 }
 
 // bodyTop is where the panels start, under the group row and the panel row.
@@ -441,7 +504,15 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	d.btnRects = d.btnRects[:0]
 	s.rememberPanel(d.tab)
 
-	h := d.dockHeight()
+	h := d.heightFor(gtx, s.dockHeightDp, gtx.Constraints.Max.Y)
+	d.curH = h
+	d.loH, d.hiH = d.limits(gtx.Constraints.Max.Y)
+	if n := max((h-d.groupH-d.panelH)/d.rowH-1, 1); n != d.nrows {
+		if d.nrows != 0 {
+			d.memMoved = true // more or fewer rows to read
+		}
+		d.nrows = n
+	}
 	dims := image.Pt(gtx.Constraints.Max.X, h)
 	defer clip.Rect{Max: dims}.Push(gtx.Ops).Pop()
 	pp := &dockPainter{gtx: gtx, th: th, d: d, size: size}
@@ -456,8 +527,12 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	// The registers at the left, the active panel at the right.
 	regW := s.regsColumnW(dims.X)
 	d.regsShown = regW > 0
+	strip := 0 // the strip that brings a collapsed column back
 	if regW <= 0 {
 		regW = -gtx.Dp(6)
+		if s.dockRegsHide && s.regsFit(dims.X) {
+			strip = gtx.Dp(regsStripDp)
+		}
 	}
 	top := d.bodyTop()
 	bodyH := dims.Y - top - d.rowH // the prompt row is at the bottom
@@ -469,10 +544,17 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 		func() {
 			left := image.Rect(0, top, regW, top+bodyH)
 			defer clip.Rect(left).Push(gtx.Ops).Pop()
-			s.layoutRegisters(pp.at(left.Min).within(left.Dx()), image.Rectangle{Max: left.Size()})
+			s.layoutRegisters(pp.at(left.Min).within(left.Dx()), image.Rectangle{Max: left.Size()}, true)
 		}()
 	}
-	right := image.Rect(max(regW+gtx.Dp(6), gtx.Dp(8)), top+gtx.Dp(2), dims.X, top+bodyH)
+	if strip > 0 {
+		r := image.Rect(0, top, strip, top+bodyH)
+		pp.fill(image.Rect(strip-1, top, strip, top+bodyH), tok().Border)
+		is := gtx.Dp(kit.SmallIc)
+		icons.Draw(gtx.Ops, icons.ChevronRight, image.Rect((strip-is)/2, top+d.rowH/2-is/2, (strip-is)/2+is, top+d.rowH/2+is/2), tok().TextSecondary)
+		pp.zoneS(r, s.toggleRegsColumn, btnSem(s.tr.T("dbg_regs_expand")))
+	}
+	right := image.Rect(max(regW+gtx.Dp(6), gtx.Dp(8), strip+gtx.Dp(6)), top+gtx.Dp(2), dims.X, top+bodyH)
 	func() {
 		defer clip.Rect(right).Push(gtx.Ops).Pop()
 		s.layoutTab(pp.at(right.Min).within(right.Dx()), image.Rectangle{Max: right.Size()})

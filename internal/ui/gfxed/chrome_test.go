@@ -334,7 +334,7 @@ func TestTooltipNamesAndKeys(t *testing.T) {
 	TipSpy = func(n, k string) { name, keys = n, k }
 	defer func() { TipSpy = nil }()
 	for _, c := range []struct{ id, name, keys string }{
-		{"tool0", h.ed.tr.T("gfx_tool_pencil"), ""},
+		{"tool0", h.ed.tr.T("gfx_tool_pencil"), "B"},
 		{"undo", h.ed.tr.T("gfx_undo"), "Mod+Z"},
 		{"redo", h.ed.tr.T("gfx_redo"), "Mod+Shift+Z"},
 	} {

@@ -150,6 +150,11 @@ func (s *state) openTools(id string) {
 
 func (s *state) closeTools() {
 	s.xt.open = false
+	if s.vb.retry {
+		// The window closed and no check found VICE: the waiting Run is off.
+		s.vb.retry = false
+		s.status = s.tr.T("status_vice_run_cancelled")
+	}
 	s.refocus()
 }
 
@@ -191,6 +196,9 @@ func (s *state) xtRecheck() {
 				if x.gen == gen {
 					x.states[t.ID] = st
 					x.pending--
+					if t.ID == viceToolID {
+						s.viceChecked(st)
+					}
 				}
 			})
 		}

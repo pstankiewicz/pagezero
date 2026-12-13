@@ -92,9 +92,17 @@ func clampRatio(r float64) float64 { return min(max(r, 0.15), 0.85) }
 func (s *state) layoutGroup(gtx layout.Context, g *group, focused bool, org image.Point) {
 	size := gtx.Constraints.Max
 	bh := gtx.Dp(tabBarDp)
+	if s.startScreenOn() {
+		// The start screen shows no tab strip: the empty Untitled tab is not
+		// something to see until the user types.
+		bh = 0
+		g.rects = nil
+	}
 	g.orgPx, g.bodyDy, g.sizePx = org, bh, size
 	fill(gtx, image.Rectangle{Max: size}, tok().Base)
-	s.layoutTabStrip(gtx, g, size.X, bh, focused, org)
+	if bh > 0 {
+		s.layoutTabStrip(gtx, g, size.X, bh, focused, org)
+	}
 
 	func() {
 		defer op.Offset(image.Pt(0, bh)).Push(gtx.Ops).Pop()
@@ -122,6 +130,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 	t := g.cur()
 	switch {
 	case t == nil:
+	case s.startScreenOn():
+		s.layoutStart(gtx)
 	case focused && s.gfx.imp != nil:
 		s.layoutImport(gtx)
 	case t.dt != nil:
@@ -169,6 +179,10 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				s.openEditorMenu(g, od, t.ed, ev)
 			case view.GutterClick:
 				s.toggleBreakpoint(od, ev.Line+1)
+			case view.GutterContext:
+				if items := s.gutterMenu(od, ev.Line); len(items) > 0 {
+					s.openContext(items, g.orgPx.Add(image.Pt(0, g.bodyDy)).Add(ev.At))
+				}
 			case view.BulbClick:
 				s.openQuickFix(g, od, t.ed, ev.Line, -1, ev.At)
 			case view.EscapeEvent:

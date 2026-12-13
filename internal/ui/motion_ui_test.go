@@ -302,7 +302,7 @@ func TestNoIdleFramesWithMotion(t *testing.T) {
 	settle(t0)
 	h.queueMove(image.Pt(20, 40)) // over the toolbar
 	settle(t0.Add(time.Second))
-	h.queueMove(image.Pt(500, 400))
+	h.queueMove(image.Pt(950, 300)) // clear of the start screen's buttons
 	settle(t0.Add(2 * time.Second))
 	h.s.openTopMenu(0, false)
 	settle(t0.Add(3 * time.Second))

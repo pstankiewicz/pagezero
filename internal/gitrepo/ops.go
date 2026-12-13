@@ -3,6 +3,7 @@ package gitrepo
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -84,6 +85,13 @@ func (c *Client) Stage(ctx context.Context, paths []string) error {
 // StageAll stages every change, new files included.
 func (c *Client) StageAll(ctx context.Context) error {
 	_, err := c.Run(ctx, RunOpts{}, "add", "-A")
+	return err
+}
+
+// StageTracked stages the changes of the files git already tracks (edits and
+// deletions); new files stay untracked.
+func (c *Client) StageTracked(ctx context.Context) error {
+	_, err := c.Run(ctx, RunOpts{}, "add", "-u")
 	return err
 }
 
@@ -187,6 +195,26 @@ func (c *Client) Pull(ctx context.Context, mode PullMode) error {
 		args = append(args, "--ff-only")
 	}
 	_, err = c.Run(ctx, RunOpts{Timeout: NetworkTimeout}, args...)
+	if mode != PullRebase && mode != PullMerge {
+		err = markDiverged(err)
+	}
+	return err
+}
+
+// markDiverged tags the refusal of a fast-forward-only pull with the reason
+// "diverged", so the window can offer a merge or a rebase. Other errors pass
+// unchanged.
+func markDiverged(err error) error {
+	var ge *Error
+	if !errors.As(err, &ge) || ge.Kind != KindOther {
+		return err
+	}
+	m := strings.ToLower(ge.Msg)
+	if strings.Contains(m, "fast-forward") || strings.Contains(m, "diverging") || strings.Contains(m, "divergent") {
+		d := *ge
+		d.Reason = "diverged"
+		return &d
+	}
 	return err
 }
 
@@ -195,7 +223,7 @@ func (c *Client) Pull(ctx context.Context, mode PullMode) error {
 func (c *Client) Push(ctx context.Context, branch string, hasUpstream bool) error {
 	if hasUpstream {
 		_, err := c.Run(ctx, RunOpts{Timeout: NetworkTimeout}, "push")
-		return err
+		return markPushBehind(err)
 	}
 	if branch == "" {
 		return &Error{Op: "push", Kind: KindUsage, Code: -1, Reason: "detached", Msg: "HEAD is not on a branch"}
@@ -217,6 +245,24 @@ func (c *Client) Push(ctx context.Context, branch string, hasUpstream bool) erro
 		}
 	}
 	_, err = c.Run(ctx, RunOpts{Timeout: NetworkTimeout}, "push", "--set-upstream", remote, branch)
+	return markPushBehind(err)
+}
+
+// markPushBehind tags a push the remote refused because it has commits the
+// branch lacks (non-fast-forward) with the reason "behind", so the window can
+// offer a pull. Other errors pass unchanged. A push is never forced.
+func markPushBehind(err error) error {
+	var ge *Error
+	if !errors.As(err, &ge) || ge.Kind != KindOther {
+		return err
+	}
+	m := strings.ToLower(ge.Msg)
+	if strings.Contains(m, "non-fast-forward") || strings.Contains(m, "fetch first") ||
+		strings.Contains(m, "tip of your current branch is behind") {
+		d := *ge
+		d.Reason = "behind"
+		return &d
+	}
 	return err
 }
 

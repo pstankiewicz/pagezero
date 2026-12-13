@@ -51,12 +51,13 @@ const (
 	// The SID panel: show or hide it, play or pause the tune, stop it, and
 	// show it on the HVSC browser or the SID keyboard. They have no default
 	// key.
-	CmdToggleSID    Command = "sid.toggle"
-	CmdSIDPlayPause Command = "sid.playPause"
-	CmdSIDStop      Command = "sid.stop"
-	CmdSIDHVSC      Command = "sid.hvsc"
-	CmdSIDKeyboard  Command = "sid.keyboard"
-	CmdPrevProblem  Command = "problems.prev"
+	CmdToggleSID       Command = "sid.toggle"
+	CmdSIDPlayPause    Command = "sid.playPause"
+	CmdSIDStop         Command = "sid.stop"
+	CmdSIDHVSC         Command = "sid.hvsc"
+	CmdSIDKeyboard     Command = "sid.keyboard"
+	CmdSIDAddToProject Command = "sid.addToProject"
+	CmdPrevProblem     Command = "problems.prev"
 
 	// The debugger. CmdDebug starts a debug session, or continues a stopped
 	// one: F5 does both, like the VS Code preset. The others work on the
@@ -144,11 +145,13 @@ const (
 	// picture, open a graphics file, and switch between the open editors and
 	// the code. CmdGfxNextTab and CmdGfxCloseTab are the tab commands under
 	// their old names and have no default key.
-	CmdGfxEditAtCaret Command = "gfx.editAtCaret"
-	CmdGfxImport      Command = "gfx.import"
-	CmdGfxOpen        Command = "gfx.open"
-	CmdGfxNextTab     Command = "gfx.nextTab"
-	CmdGfxExportPNG   Command = "gfx.exportPNG"
+	CmdGfxEditAtCaret  Command = "gfx.editAtCaret"
+	CmdGfxImport       Command = "gfx.import"
+	CmdGfxNew          Command = "gfx.new"
+	CmdGfxInsertBinary Command = "gfx.insertBinary"
+	CmdGfxOpen         Command = "gfx.open"
+	CmdGfxNextTab      Command = "gfx.nextTab"
+	CmdGfxExportPNG    Command = "gfx.exportPNG"
 	// CmdGfxExportPointers writes the sprite pointer table of a sprite set.
 	CmdGfxExportPointers Command = "gfx.exportPointers"
 	CmdGfxCloseTab       Command = "gfx.closeTab"
@@ -193,6 +196,8 @@ const (
 	// The File menu.
 	CmdFileNew        Command = "file.new"
 	CmdFileNewProject Command = "file.newProject"
+	// CmdFileNewDisk makes an empty formatted disk image in the project.
+	CmdFileNewDisk    Command = "file.newDisk"
 	CmdFileOpen       Command = "file.open"
 	CmdFileOpenFolder Command = "file.openFolder"
 	// CmdFilePrgToProject turns a .prg file into an editable project.
@@ -281,6 +286,8 @@ const (
 	// The theme commands switch the colour theme at once and write it to
 	// "[ui] theme" in the settings file; ThemeCommands pairs them with the
 	// theme IDs.
+	// CmdThemeSystem follows the light or dark look of the system.
+	CmdThemeSystem         Command = "theme.system"
 	CmdThemePageZeroDark   Command = "theme.pagezeroDark"
 	CmdThemePageZeroLight  Command = "theme.pagezeroLight"
 	CmdThemeSolarizedDark  Command = "theme.solarizedDark"
@@ -300,6 +307,9 @@ const (
 	CmdEditPetsciiKeys   Command = "edit.petsciiKeys"
 	CmdEditPetsciiPicker Command = "edit.petsciiPicker"
 	CmdEditFormat        Command = "edit.format"
+	// CmdEditRename renames the symbol at the caret in all the files of the
+	// program (assembly and C).
+	CmdEditRename Command = "edit.rename"
 	// CmdEditVim turns the Vim mode on or off (the [editor] vim setting).
 	CmdEditVim Command = "edit.vim"
 	// CmdEditAutoNumber turns the automatic BASIC line numbers on or off
@@ -364,7 +374,7 @@ const (
 // AllCommands lists every command in the order the palette shows them when
 // nothing is typed.
 var AllCommands = []Command{
-	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFilePrgToProject, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
+	CmdFileNew, CmdFileNewProject, CmdFileNewDisk, CmdFileOpen, CmdFileOpenFolder, CmdFilePrgToProject, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,
@@ -372,9 +382,9 @@ var AllCommands = []Command{
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl,
-	CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
-	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
-	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
+	CmdThemeSystem, CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
+	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
+	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard, CmdSIDAddToProject,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
@@ -385,7 +395,7 @@ var AllCommands = []Command{
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
-	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
+	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
 	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,

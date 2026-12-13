@@ -49,11 +49,11 @@ func (s *state) layoutWatch(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		s.layoutEmpty(pp, r, icons.Eye, s.tr.T("dbg_watch_empty"), emptyBtn{act: actWatchAdd, icon: icons.Plus})
 		return
 	}
-	top := min(d.top[tabWatch], max(len(list)-dockRows, 0))
+	top := min(d.top[tabWatch], max(len(list)-d.rows(), 0))
 	d.top[tabWatch] = top
 	n := 0
 	draw := func(f func(row int)) {
-		if n >= top && n < top+dockRows {
+		if n >= top && n < top+d.rows() {
 			f(n - top)
 		}
 		n++
@@ -68,8 +68,10 @@ func (s *state) layoutWatch(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		idx := i
 		draw(func(row int) {
 			y := row * d.rowH
+			cell := image.Rect(0, y, colVal*d.cw, y+d.rowH)
+			pp.editable(cell, min(len([]rune(text)), 32)*d.cw)
 			pp.cols(0, row, 0, fmt.Sprintf("%-32.32s", text), tok().Symbol)
-			pp.zone(image.Rect(0, y, colVal*d.cw, y+d.rowH), func() { s.askWatchExpr(idx, text) })
+			pp.zone(cell, func() { s.askWatchExpr(idx, text) })
 			switch {
 			case wr.Err != "":
 				pp.cols(0, row, colVal, s.watchErrText(wr.ErrKey, wr.ErrArg, wr.Err), tok().Error)

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"pagezero/internal/build"
+	"pagezero/internal/debugger"
+	"pagezero/internal/ide/idetest"
 	"pagezero/internal/project"
 	"pagezero/internal/vice"
 )
@@ -208,5 +210,45 @@ func TestToggleSound(t *testing.T) {
 	defer cf.mu.Unlock()
 	if len(cf.sounds) == 0 || !cf.sounds[len(cf.sounds)-1] {
 		t.Fatalf("sound calls %v", cf.sounds)
+	}
+}
+
+func TestRestartUnderDebuggerKeepsTheDebugSession(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 print 1\n20 print 2\n"}, basicProject)
+	fake := idetest.New()
+	r.attachFn = func(debugger.Options) (DebugSession, error) { return fake, nil }
+	r.ctl.Breakpoints.Toggle("a.bas", 2)
+	r.startDebug()
+	r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy })
+	if fake.Count("Autostart") != 1 {
+		t.Fatalf("calls %q", fake.Calls())
+	}
+	if err := r.ctl.Restart(); err != nil {
+		t.Fatalf("restart under the debugger: %v", err)
+	}
+	if fake.Count("Autostart") != 2 {
+		t.Fatalf("the program was not started again: %q", fake.Calls())
+	}
+	if st := r.ctl.Status(); !st.Debug.Active {
+		t.Fatalf("the debug session ended: %+v", st.Debug)
+	}
+	if fake.Count("AddBreakpoint a.bas:2") != 1 {
+		t.Fatalf("breakpoints were set again: %q", fake.Calls())
+	}
+	r.ctl.Shutdown()
+}
+
+// A job with Program starts that PRG in the emulator and builds nothing.
+func TestRunProgramStartsAFinishedPRGWithoutBuild(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
+	cf := r.comfort()
+	prg := filepath.Join(t.TempDir(), "pic.prg")
+	if err := r.ctl.Start(Job{Project: r.proj, Target: "main", Program: prg}); err != nil {
+		t.Fatal(err)
+	}
+	r.wait("run", func(st Status) bool { return idle(st) && st.Kind == KindRunning })
+	<-r.sessions
+	if cf.builds != 0 {
+		t.Fatalf("%d builds", cf.builds)
 	}
 }

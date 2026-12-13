@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 
 	"pagezero/internal/i18n"
-	"pagezero/internal/ide"
 	"pagezero/internal/settings"
 )
 
@@ -64,11 +63,8 @@ func (s *state) applyLanguage(tr *i18n.Localizer) {
 			od.title = tr.TF("git_head_title", map[string]any{"Name": filepath.Base(od.cmpSrc.doc.Path)})
 		}
 	}
-	if s.pal.open && !s.pal.files {
-		s.pal.titles = s.pal.titles[:0]
-		for _, c := range ide.AllCommands {
-			s.pal.titles = append(s.pal.titles, s.cmdTitle(c))
-		}
+	s.pal.cmdsReady = false
+	if s.pal.open {
 		s.refilter()
 	}
 	s.wake()

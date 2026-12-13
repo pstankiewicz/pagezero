@@ -143,10 +143,15 @@ func vscodeBindings(mac bool) []Binding {
 		Binding{CmdTabNext, key.NameTab, ctrl, false},
 		Binding{CmdTabPrev, key.NameTab, ctrl | shift, false},
 		Binding{CmdEditFormat, "F", alt | shift, false},
+		Binding{CmdEditRename, key.NameF2, 0, false},
 		Binding{CmdEditFind, "F", mod, false},
 		Binding{CmdEditFindNext, key.NameF3, 0, false},
 		Binding{CmdEditFindPrev, key.NameF3, shift, false},
 		Binding{CmdEditFindInFiles, "F", mod | shift, false},
+		// Git: commit, stage all, push (the same in both presets).
+		Binding{CmdGitCommit, "C", gitMods(mac), false},
+		Binding{CmdGitStageAll, "A", gitMods(mac), false},
+		Binding{CmdGitPush, "P", gitMods(mac), false},
 	)
 	if mac {
 		b = append(b,
@@ -234,6 +239,16 @@ func caretMods(mac bool) key.Modifiers {
 	return alt
 }
 
+// gitMods are the modifiers of the Git commit, stage-all and push keys:
+// Cmd+Alt on a Mac, Alt+Shift elsewhere. Ctrl+Shift+letter is taken by the
+// Vim option, the desktops and the older graphics keys.
+func gitMods(mac bool) key.Modifiers {
+	if mac {
+		return cmd | alt
+	}
+	return alt | shift
+}
+
 func formatKey(mac bool) key.Name {
 	if mac {
 		return "L"
@@ -310,6 +325,9 @@ func jetbrainsBindings(mac bool) []Binding {
 		{CmdRunBack, key.NameF9, alt | shift, false},
 
 		{CmdFileNew, "N", mod, false},
+		{CmdGitCommit, "C", gitMods(mac), false},
+		{CmdGitStageAll, "A", gitMods(mac), false},
+		{CmdGitPush, "P", gitMods(mac), false},
 		{CmdFileOpen, "O", mod | shift, false},
 		{CmdFileSave, "S", mod, true},
 		{CmdFileSaveAs, "S", mod | shift, false},
@@ -345,6 +363,7 @@ func jetbrainsBindings(mac bool) []Binding {
 		// Ctrl+Shift+Alt+L is AltGr+Shift+L (a capital L with a stroke), so
 		// Windows and Linux use VS Code's Alt+Shift+F.
 		{CmdEditFormat, formatKey(mac), formatMods(mac), false},
+		{CmdEditRename, key.NameF6, shift, false},
 		{CmdEditFind, "F", mod, false},
 		{CmdEditFindNext, key.NameF3, 0, false},
 		{CmdEditFindPrev, key.NameF3, shift, false},

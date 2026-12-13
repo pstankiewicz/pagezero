@@ -1,0 +1,185 @@
+package ui
+
+import (
+	"image"
+
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/unit"
+
+	"pagezero/internal/ide"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
+)
+
+// The start screen fills the editor area while nothing is open: no folder
+// and only the empty Untitled document. It offers the four ways to begin
+// and the recent folders. It draws only when the screen changes (the
+// buttons ask for frames while the pointer is over them, like all buttons),
+// has no timer, and is gone as soon as a folder or a file opens.
+
+const (
+	startMaxRecent = 5
+	startActions   = 4
+	startWidthDp   = 420
+	startTitleSp   = unit.Sp(26)
+)
+
+// startUI is what the start screen keeps between frames.
+type startUI struct {
+	tag      hit
+	btns     [startActions + startMaxRecent]btnState
+	sel      int  // the row the keyboard is on
+	focusReq bool // take the keyboard on the next frames
+	tries    int
+	off      bool // the user typed: the editor shows until something opens
+	shown    bool // was drawn in the last frame
+}
+
+// startScreenOn reports whether the start screen replaces the editor: no
+// folder is open and nothing else is.
+func (s *state) startScreenOn() bool {
+	return !s.start.off && s.startScreenFits()
+}
+
+// startScreenFits is startScreenOn without the user's choice to type.
+func (s *state) startScreenFits() bool {
+	return s.exp.rootPath() == "" && s.isPristine() && s.fgroup().cur() != nil &&
+		s.fgroup().cur().od != nil && s.fgroup().cur().od.doc.Path == ""
+}
+
+// startRecent is the recent folders the screen lists.
+func (s *state) startRecent() []string {
+	r := s.sess.RecentFolders
+	if len(r) > startMaxRecent {
+		r = r[:startMaxRecent]
+	}
+	return r
+}
+
+// startRun runs row i: one of the four actions, then a recent folder.
+func (s *state) startRun(i int) {
+	recent := s.startRecent()
+	switch {
+	case i == 0:
+		s.runCommand(ide.CmdFileNewProject)
+	case i == 1:
+		s.runCommand(ide.CmdFileOpenFolder)
+	case i == 2:
+		s.runCommand(ide.CmdHelpExamples)
+	case i == 3:
+		s.runCommand(ide.CmdHelpTutorials)
+	case i-startActions < len(recent):
+		s.openFolderPath(recent[i-startActions])
+	}
+}
+
+// layoutStart draws the start screen over the editor area.
+func (s *state) layoutStart(gtx layout.Context) {
+	st := &s.start
+	size := gtx.Constraints.Max
+	fill(gtx, image.Rectangle{Max: size}, tok().Base)
+	recent := s.startRecent()
+	rows := startActions + len(recent)
+	st.sel = min(max(st.sel, 0), rows-1)
+
+	// The router knows the tag only after the frame that registered its
+	// filters, so the request is repeated for a few frames until it holds.
+	if st.focusReq {
+		if gtx.Source.Focused(&st.tag) || st.tries >= 3 {
+			st.focusReq, st.tries = false, 0
+		} else {
+			st.tries++
+			gtx.Execute(key.FocusCmd{Tag: &st.tag})
+		}
+	}
+	fs := []event.Filter{key.FocusFilter{Target: &st.tag}, key.Filter{Focus: &st.tag}}
+	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter, key.NameSpace} {
+		fs = append(fs, key.Filter{Focus: &st.tag, Name: n})
+	}
+	focused := gtx.Source.Focused(&st.tag)
+	run := -1
+	for {
+		ev, ok := gtx.Event(fs...)
+		if !ok {
+			break
+		}
+		if ed, ok := ev.(key.EditEvent); ok && ed.Text != "" {
+			// Typing with nothing open writes into the empty document.
+			st.off, s.focus = true, true
+			s.ed.InsertText(ed.Text)
+			continue
+		}
+		ke, isKey := ev.(key.Event)
+		if !isKey || ke.State != key.Press {
+			continue
+		}
+		switch ke.Name {
+		case key.NameUpArrow:
+			st.sel = (st.sel + rows - 1) % rows
+		case key.NameDownArrow:
+			st.sel = (st.sel + 1) % rows
+		case key.NameReturn, key.NameEnter, key.NameSpace:
+			run = st.sel
+		}
+	}
+
+	// The whole screen is the keyboard's area; a click on it takes the focus.
+	for _, pe := range areaS(gtx, &st.tag, image.Rectangle{Max: size}, pointer.Press, pointer.CursorDefault, sem{role: roleGroup, label: s.tr.T("start_title")}) {
+		if pe.Kind == pointer.Press {
+			gtx.Execute(key.FocusCmd{Tag: &st.tag})
+		}
+	}
+
+	w := min(gtx.Dp(startWidthDp), size.X-gtx.Dp(32))
+	if w < gtx.Dp(120) {
+		w = max(size.X, 0)
+	}
+	x := (size.X - w) / 2
+	btnH := kit.Height(gtx, kit.Regular) + gtx.Dp(4)
+	gap := gtx.Dp(6)
+	titleH := s.textH(gtx, startTitleSp)
+	lineH := s.textH(gtx, shellTextSp)
+	total := titleH + gtx.Dp(4) + lineH + gtx.Dp(20) + startActions*(btnH+gap)
+	if len(recent) > 0 {
+		total += gtx.Dp(14) + lineH + gtx.Dp(6) + len(recent)*(btnH+gap)
+	}
+	y := max((size.Y-total)/3, gtx.Dp(8))
+
+	s.drawText(gtx, image.Pt(x, y), s.tr.T("start_title"), startTitleSp, tok().Text, w)
+	y += titleH + gtx.Dp(4)
+	s.drawText(gtx, image.Pt(x, y), s.tr.T("start_subtitle"), shellTextSp, tok().TextSecondary, w)
+	y += lineH + gtx.Dp(20)
+
+	one := func(i int, label string, ic icons.Icon, tip string, primary bool) {
+		b := btnSpec{label: label, icon: ic, size: kit.Regular, left: true, focused: focused && st.sel == i, tip: tip, noTip: tip == ""}
+		if primary {
+			b.variant = kit.Primary
+		} else {
+			b.variant = kit.Ghost
+		}
+		if s.btn(gtx, &st.btns[i], image.Rect(x, y, x+w, y+btnH), b) {
+			st.sel = i
+			run = i
+		}
+		y += btnH + gap
+	}
+	one(0, s.tr.T("start_new"), icons.Plus, "", true)
+	one(1, s.tr.T("start_open"), icons.FolderOpen, "", false)
+	one(2, s.tr.T("start_example"), icons.Play, "", false)
+	one(3, s.tr.T("start_tutorial"), icons.FileText, "", false)
+	if len(recent) > 0 {
+		y += gtx.Dp(14)
+		s.drawText(gtx, image.Pt(x, y), s.tr.T("start_recent"), shellTextSp, tok().TextSecondary, w)
+		y += lineH + gtx.Dp(6)
+		for i, p := range recent {
+			one(startActions+i, pathLabel(p), icons.Folder, p, false)
+		}
+	}
+	st.shown = true
+	if run >= 0 {
+		s.startRun(run)
+	}
+}

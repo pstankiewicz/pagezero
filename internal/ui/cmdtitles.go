@@ -10,6 +10,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_file_new")
 	case ide.CmdFileNewProject:
 		return s.tr.T("cmd_file_newProject")
+	case ide.CmdFileNewDisk:
+		return s.tr.T("cmd_file_newDisk")
 	case ide.CmdFileOpen:
 		return s.tr.T("cmd_file_open")
 	case ide.CmdFileOpenFolder:
@@ -98,6 +100,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_asmInfo")
 	case ide.CmdViewGitMarkers:
 		return s.tr.T("cmd_view_gitMarkers")
+	case ide.CmdThemeSystem:
+		return s.tr.T("cmd_theme_system")
 	case ide.CmdThemePageZeroDark, ide.CmdThemePageZeroLight, ide.CmdThemeSolarizedDark, ide.CmdThemeSolarizedLight,
 		ide.CmdThemeGruvboxDark, ide.CmdThemeNord, ide.CmdThemeC64:
 		if t := themeOf(c); t != nil {
@@ -117,6 +121,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_petsciiPicker")
 	case ide.CmdEditFormat:
 		return s.tr.T("cmd_edit_format")
+	case ide.CmdEditRename:
+		return s.tr.T("cmd_edit_rename")
 	case ide.CmdEditVim:
 		return s.tr.T("cmd_edit_vim")
 	case ide.CmdEditAutoNumber:
@@ -169,6 +175,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_sid_hvsc")
 	case ide.CmdSIDKeyboard:
 		return s.tr.T("cmd_sid_keyboard")
+	case ide.CmdSIDAddToProject:
+		return s.tr.T("cmd_sid_addToProject")
 	case ide.CmdGoQuickOpen:
 		return s.tr.T("cmd_go_quickOpen")
 	case ide.CmdGoLine:
@@ -365,6 +373,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_test_addAssertion")
 	case ide.CmdGfxImport:
 		return s.tr.T("cmd_gfx_import")
+	case ide.CmdGfxNew:
+		return s.tr.T("cmd_gfx_new")
+	case ide.CmdGfxInsertBinary:
+		return s.tr.T("cmd_gfx_insertBinary")
 	case ide.CmdGfxOpen:
 		return s.tr.T("cmd_gfx_open")
 	case ide.CmdGfxExportPNG:

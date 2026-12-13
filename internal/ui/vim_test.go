@@ -202,8 +202,8 @@ func TestVimCtrlShiftRunsTheIDECommand(t *testing.T) {
 
 	// Ctrl+Shift+P keeps its own binding: the palette, not Go to File.
 	h.press("P", shift)
-	if !s.pal.open || s.pal.files {
-		t.Fatalf("Ctrl+Shift+P: open %v, quick open %v", s.pal.open, s.pal.files)
+	if !s.pal.open || s.pal.mode != palCommands {
+		t.Fatalf("Ctrl+Shift+P: open %v, mode %v", s.pal.open, s.pal.mode)
 	}
 	s.closePalette()
 	h.frame()

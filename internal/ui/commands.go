@@ -101,6 +101,9 @@ func (s *state) poll() {
 		if st.Errors > 0 && !s.panel.visible {
 			s.panel.visible = true
 		}
+		if st.Kind == ide.KindBuildFailed && st.Errors > 0 {
+			s.stepProblem(true) // the caret goes to the first error
+		}
 	}
 	s.status = s.describe(st)
 	s.statusPoll(st)
@@ -109,6 +112,9 @@ func (s *state) poll() {
 		s.applyAsk = false // only the outcome of the command asks
 	}
 	s.xtNoteStatus(st)
+	if st.Kind == ide.KindNoVice {
+		s.viceRunFailed()
+	}
 	s.buildToast(st)
 	s.runtimePoll(st)
 	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
@@ -138,6 +144,13 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		s.recordRecent(root, true)
 	}
 	s.ctl.Breakpoints.SetProject(ws.Project) // its drive code makes drive breakpoints
+	s.gfxKinds = nil
+	if rs != nil && len(rs.GfxKinds) > 0 {
+		s.gfxKinds = make(map[string]string, len(rs.GfxKinds))
+		for k, v := range rs.GfxKinds {
+			s.gfxKinds[k] = v
+		}
+	}
 	if rs != nil {
 		s.ctl.Breakpoints.Restore(rs.Breakpoints)
 		s.ctl.Watches.Restore(rs.Watches)
@@ -241,9 +254,12 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 		s.status = s.tr.T("status_loading_project")
 		return
 	case s.ws.Project == nil:
-		s.status = s.tr.T("status_no_target")
+		if !s.offerProjectFile(kind) {
+			s.status = s.tr.T("status_no_target")
+		}
 		return
 	}
+	s.vb.retry = false // a new start replaces a Run that waited for VICE
 	if !s.saveAll() {
 		return
 	}

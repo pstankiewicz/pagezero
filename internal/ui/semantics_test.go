@@ -114,7 +114,7 @@ func TestSemanticsOfKeyScreens(t *testing.T) {
 			return nil
 		}},
 		{"find in files", func() { s.closeFind(); s.openFind(false, true) }, nil},
-		{"palette", func() { s.closeFind(); s.openPalette(false) }, nil},
+		{"palette", func() { s.closeFind(); s.openPalette(palCommands) }, nil},
 		{"settings", func() { s.pal.open = false; s.openSettings() }, nil},
 		{"new project", func() { s.setd.open = false; s.openNewProject() }, nil},
 		{"modal", func() {

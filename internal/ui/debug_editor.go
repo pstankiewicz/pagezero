@@ -1,0 +1,313 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+
+	"pagezero/internal/editor/view"
+	"pagezero/internal/ide"
+)
+
+// Debugging from the editor: the items of the context menus, the value of a
+// symbol under the pointer while the program is stopped, and the registers
+// at the end of the stop line.
+
+const maxWatchText = 200
+
+// ---- the items of the menus ----
+
+// debugMenuItems are the debug items of the context menu of the editor, for
+// a file of the project.
+func (s *state) debugMenuItems(c *menuCtx) []menuItem {
+	if s.relPath(c.od) == "" {
+		return nil
+	}
+	line, _ := c.od.doc.Buf.LineOf(c.off)
+	line++
+	return s.debugItems(c.od, line, s.watchTextAt(c), s.addrAt(c.od, c.ed, c.off))
+}
+
+// gutterMenu is the context menu of the breakpoint column for a 0-based line.
+func (s *state) gutterMenu(od *openDoc, line int) []menuItem {
+	if s.relPath(od) == "" {
+		return nil
+	}
+	return join(
+		[]menuItem{{label: s.tr.T("dbg_ctx_toggle_bp"), act: func() { s.toggleBreakpoint(od, line+1) }}},
+		s.debugItems(od, line+1, "", hoverTarget{})[:2])
+}
+
+// debugItems are Run to Here, Edit Condition, Add to Watch and Break When
+// Changed for a 1-based line, an expression and an address.
+func (s *state) debugItems(od *openDoc, line int, expr string, at hoverTarget) []menuItem {
+	stopped := s.dbgStatus.Stopped() && s.ctl.Debug() != nil
+	return []menuItem{
+		{label: s.tr.T("dbg_ctx_run_to"), disabled: !stopped, act: func() { s.runToLine(od, line) }},
+		{label: s.tr.T("dbg_ctx_condition"), act: func() { s.editCondition(od, line) }},
+		{label: s.tr.T("dbg_ctx_watch"), disabled: expr == "", act: func() { s.addToWatch(expr) }},
+		{label: s.tr.T("dbg_ctx_break_changed"), disabled: !at.ok || s.ctl.Debug() == nil,
+			act: func() { s.breakWhenChanged(at.addr) }},
+	}
+}
+
+// watchTextAt is the expression for Add to Watch: the selection when it lies
+// on one line, else the identifier or number at the caret.
+func (s *state) watchTextAt(c *menuCtx) string {
+	if lo, hi := c.ed.Selection(); hi > lo && hi-lo <= maxWatchText {
+		t := strings.TrimSpace(string(c.od.doc.Buf.Slice(lo, hi, nil)))
+		if !strings.ContainsAny(t, "\r\n") {
+			return t
+		}
+		return ""
+	}
+	for _, r := range c.refs {
+		if r.Text != "" && len(r.Text) <= maxWatchText {
+			return r.Text
+		}
+	}
+	if a, b, ok := c.ed.WordAt(c.off); ok && b > a {
+		return string(c.od.doc.Buf.Slice(a, b, nil))
+	}
+	return ""
+}
+
+// runToLine runs the stopped program to a 1-based line of a document.
+func (s *state) runToLine(od *openDoc, line int) {
+	d, rel := s.ctl.Debug(), s.relPath(od)
+	if d == nil || rel == "" {
+		return
+	}
+	d.RunToLine(rel, line)
+}
+
+// editCondition asks for the condition of the breakpoint on a 1-based line,
+// which a missing breakpoint is created for.
+func (s *state) editCondition(od *openDoc, line int) {
+	rel := s.relPath(od)
+	if rel == "" {
+		s.status = s.tr.T("status_bp_no_file")
+		return
+	}
+	cur := ""
+	if bp, ok := s.ctl.Breakpoints.Get(rel, line); ok {
+		cur = bp.Condition
+	}
+	s.ask(s.tr.T("dbg_prompt_cond"), cur, nil, func(text string) {
+		if _, ok := s.ctl.Breakpoints.Get(rel, line); !ok {
+			s.ctl.ToggleBreakpoint(rel, line)
+		}
+		s.updateBreakpoint(ide.Breakpoint{File: rel, Line: line}, func(b *ide.Breakpoint) { b.Condition = strings.TrimSpace(text) })
+	})
+}
+
+// addToWatch adds a watch expression of the project.
+func (s *state) addToWatch(expr string) {
+	if err := s.ctl.Watches.Add(expr); err != nil {
+		s.status = s.errText(err)
+		return
+	}
+	s.touch()
+	s.refreshDebug()
+}
+
+// breakWhenChanged sets a write watchpoint on an address.
+func (s *state) breakWhenChanged(addr uint16) {
+	d := s.ctl.Debug()
+	if d == nil {
+		return
+	}
+	if err := d.AddWatch(fmt.Sprintf("w $%04x", addr)); err != nil {
+		s.status = s.errText(err)
+	}
+}
+
+// ---- values on hover ----
+
+// hoverTarget is what the pointer is on: an address, with the text it came
+// from.
+type hoverTarget struct {
+	start, end int
+	addr       uint16
+	name       string
+	ok         bool
+}
+
+// addrAt finds the address of the symbol, label or number at an offset: a
+// reference of the memory scan, else a label of the last build.
+func (s *state) addrAt(od *openDoc, ed *view.Editor, off int) hoverTarget {
+	for _, r := range s.memRefs(od, off) {
+		if r.Known && r.Addr >= 0 && r.Addr <= 0xFFFF {
+			return hoverTarget{start: r.Start, end: r.End, addr: uint16(r.Addr), name: r.Name, ok: true}
+		}
+	}
+	a, b, ok := ed.WordAt(off)
+	if !ok || b <= a {
+		return hoverTarget{}
+	}
+	name := string(od.doc.Buf.Slice(a, b, nil))
+	if in := s.ctl.DebugInfo(); in != nil {
+		if sym, found := in.Lookup(name); found {
+			return hoverTarget{start: a, end: b, addr: sym.Addr, name: name, ok: true}
+		}
+	}
+	return hoverTarget{}
+}
+
+// stopValues caches the bytes read for the hover of one stop: a stop (its
+// generation) has one set, so the pointer resting on a name costs one read.
+type stopValues struct {
+	mu      sync.Mutex
+	gen     uint64
+	vals    map[uint16][]byte
+	pending map[uint16]bool
+	reads   int // monitor reads started (tests)
+}
+
+const maxStopValues = 256
+
+// reset drops the values of an older stop.
+func (c *stopValues) reset(gen uint64) {
+	if c.gen != gen || c.vals == nil || len(c.vals) >= maxStopValues {
+		c.gen, c.vals, c.pending = gen, map[uint16][]byte{}, map[uint16]bool{}
+	}
+}
+
+// get returns the bytes of an address of a stop. When there are none it says
+// whether the caller must start the read (and marks it started).
+func (c *stopValues) get(gen uint64, addr uint16) (data []byte, start bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.reset(gen)
+	if v, ok := c.vals[addr]; ok {
+		return v, false
+	}
+	if c.pending[addr] {
+		return nil, false
+	}
+	c.pending[addr] = true
+	c.reads++
+	return nil, true
+}
+
+// put stores a read; a read of an older stop is dropped. A failed read
+// (nil) is stored as empty, so it is not repeated.
+func (c *stopValues) put(gen uint64, addr uint16, data []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gen != gen || c.vals == nil {
+		return
+	}
+	delete(c.pending, addr)
+	c.vals[addr] = append([]byte{}, data...)
+}
+
+// hoverRequest is a hover waiting for a read.
+type hoverRequest struct {
+	ed  *view.Editor
+	at  hoverTarget
+	gen uint64
+}
+
+// debugHover adds the value of the symbol under the pointer to the hover
+// while the program is stopped. The read runs on a worker once per stop and
+// address; the hover is completed when it is done (pollHover).
+func (s *state) debugHover(od *openDoc, ed *view.Editor, off int) {
+	ds := s.dbgStatus
+	d := s.ctl.Debug()
+	if d == nil || !ds.Stopped() || ds.Measure.Running {
+		return
+	}
+	at := s.addrAt(od, ed, off)
+	if !at.ok {
+		return
+	}
+	data, start := s.hoverVals.get(ds.Gen, at.addr)
+	switch {
+	case data != nil:
+		s.showValue(ed, at, data)
+	case start:
+		s.hoverReq = &hoverRequest{ed: ed, at: at, gen: ds.Gen}
+		wake, gen, addr := s.wake, ds.Gen, at.addr
+		go func() {
+			defer func() {
+				if r := recover(); r != nil {
+					s.hoverVals.put(gen, addr, nil)
+				}
+				wake()
+			}()
+			b, _ := d.ReadBytes(addr, 2)
+			s.hoverVals.put(gen, addr, b)
+		}()
+	default:
+		s.hoverReq = &hoverRequest{ed: ed, at: at, gen: ds.Gen}
+	}
+}
+
+// pollHover shows a hover that waited for its read. It runs every frame and
+// looks at a cache only while a hover is waiting.
+func (s *state) pollHover() {
+	r := s.hoverReq
+	if r == nil {
+		return
+	}
+	if r.gen != s.dbgStatus.Gen || !s.dbgStatus.Stopped() {
+		s.hoverReq = nil
+		return
+	}
+	if data, _ := s.hoverVals.peek(r.gen, r.at.addr); data != nil {
+		s.hoverReq = nil
+		s.showValue(r.ed, r.at, data)
+	}
+}
+
+// peek is get without starting a read.
+func (c *stopValues) peek(gen uint64, addr uint16) ([]byte, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gen != gen {
+		return nil, false
+	}
+	v, ok := c.vals[addr]
+	return v, ok
+}
+
+// valueLine is the text of the hover for the bytes read at an address; ""
+// when the read failed.
+func (s *state) valueLine(at hoverTarget, data []byte) string {
+	if len(data) == 0 {
+		return ""
+	}
+	where := fmt.Sprintf("$%04X", at.addr)
+	if at.name != "" {
+		where = at.name + " (" + where + ")"
+	}
+	args := map[string]any{"Where": where, "Byte": fmt.Sprintf("%02X", data[0]), "ByteDec": data[0]}
+	if len(data) < 2 {
+		return s.tr.TF("dbg_hover_byte", args)
+	}
+	w := uint16(data[0]) | uint16(data[1])<<8
+	args["Word"], args["WordDec"] = fmt.Sprintf("%04X", w), w
+	return s.tr.TF("dbg_hover_value", args)
+}
+
+func (s *state) showValue(ed *view.Editor, at hoverTarget, data []byte) {
+	if line := s.valueLine(at, data); line != "" {
+		ed.PrependHover(view.HoverInfo{Start: at.start, End: at.end, Lines: []view.HoverLine{{Text: line, Bold: true}}})
+	}
+}
+
+// ---- the registers at the stop line ----
+
+// registersNote is the short text after the stop line.
+func registersNote(snap *ide.Snapshot) string {
+	r := snap.Regs
+	return fmt.Sprintf("A=$%02X X=$%02X Y=$%02X SP=$%02X %s", r.A, r.X, r.Y, r.SP, r.FlagString())
+}
+
+// setExecNote shows the registers of a stop after its line.
+func (s *state) setExecNote(snap *ide.Snapshot) {
+	if s.execDoc != nil {
+		s.execDoc.ed.ExecNote = registersNote(snap)
+	}
+}

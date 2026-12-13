@@ -2,8 +2,8 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/theme"
 	"pagezero/internal/ui/kit"
-	"strings"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -17,25 +17,24 @@ import (
 	"pagezero/internal/settings"
 )
 
-// The settings dialog (File > Settings): the paths of the external programs,
-// the VICE options and the language. It writes the user's settings file, one
-// line at a time (package settings), never a project. A program row has a
-// Detect button that runs the same search as a build does.
+// The settings dialog (File > Settings): the language, the theme, the VICE
+// options and a row that opens the Tools window, where every external program
+// is set up (cl65 included). It writes the user's settings file, one line at
+// a time (package settings), never a project.
 
 const (
-	setTool = iota
-	setLang
+	setLang = iota
 	setTheme
 	setMotion
 	setVideo
 	setWarp
 	setFastGuest
 	setErrHelp
+	setToolsLink // opens the Tools window
 )
 
 type setRow struct {
 	kind int
-	id   string // the tool ID (settings.ToolKeys)
 }
 
 type settingsUI struct {
@@ -51,7 +50,6 @@ type settingsUI struct {
 	save     hit
 	close    hit
 	hits     []*hit // the rows
-	detect   []*hit // the Detect buttons
 }
 
 const setVisible = 12
@@ -62,12 +60,9 @@ func (s *state) openSettings() {
 	s.pal.open = false
 	st.rows = nil
 	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setMotion}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp})
-	for _, k := range settings.ToolKeys {
-		st.rows = append(st.rows, setRow{kind: setTool, id: k.ID})
-	}
+	st.rows = append(st.rows, setRow{kind: setToolsLink})
 	for len(st.hits) < len(st.rows) {
 		st.hits = append(st.hits, new(hit))
-		st.detect = append(st.detect, new(hit))
 	}
 	st.ed.SingleLine, st.ed.Submit = true, true
 	st.open, st.focus, st.note = true, true, ""
@@ -86,9 +81,6 @@ func (s *state) settingsReload() {
 	st := &s.setd
 	st.set = s.userSettings()
 	st.ed.SetText("")
-	if st.sel < len(st.rows) && st.rows[st.sel].kind == setTool {
-		st.ed.SetText(st.set.Tool(st.rows[st.sel].id))
-	}
 }
 
 func (s *state) settingsSelect(i int) {
@@ -104,45 +96,23 @@ func (s *state) settingsSelect(i int) {
 	s.settingsReload()
 }
 
+// settingsOpenTools closes the dialog and opens the Tools window.
+func (s *state) settingsOpenTools() {
+	s.setd.open = false
+	s.openTools("")
+}
+
 func (s *state) settingsErr(err error) {
 	s.setd.note = s.tr.TF("settings_failed", map[string]any{"Err": err})
 }
 
-// settingsSave writes the text of the field to the selected program row.
+// settingsSave acts on the selected row: Enter or Save on the link opens the
+// Tools window.
 func (s *state) settingsSave() {
 	st := &s.setd
-	if s.cfg == nil || st.sel >= len(st.rows) || st.rows[st.sel].kind != setTool {
-		return
+	if st.sel < len(st.rows) && st.rows[st.sel].kind == setToolsLink {
+		s.settingsOpenTools()
 	}
-	id := st.rows[st.sel].id
-	if err := settings.SetTool(s.cfg.SettingsPath(), id, strings.TrimSpace(st.ed.Text())); err != nil {
-		s.settingsErr(err)
-		return
-	}
-	st.note = s.tr.T("settings_saved")
-	st.set = s.userSettings()
-	s.reloadTrust()
-}
-
-// settingsDetect looks for the program of row i and, when found, saves it.
-func (s *state) settingsDetect(i int) {
-	st := &s.setd
-	if s.cfg == nil || i >= len(st.rows) || st.rows[i].kind != setTool {
-		return
-	}
-	st.sel = i
-	id := st.rows[i].id
-	p, err := settings.Detect(id)
-	if err != nil {
-		st.note = s.tr.TF("settings_not_found", map[string]any{"Name": id})
-		return
-	}
-	if err := settings.SetTool(s.cfg.SettingsPath(), id, p); err != nil {
-		s.settingsErr(err)
-		return
-	}
-	s.settingsReload()
-	st.note = s.tr.TF("settings_found", map[string]any{"Path": p})
 }
 
 // settingsToggle flips the language, the video standard or the warp option.
@@ -163,7 +133,11 @@ func (s *state) settingsToggle(i int) {
 		st.note = ""
 		return
 	case setTheme:
-		s.applyTheme(nextThemeID(tok().ID), true)
+		cur := tok().ID
+		if s.themeSystem {
+			cur = theme.SystemID
+		}
+		s.applyTheme(nextThemeID(cur), true)
 		st.note = ""
 		return
 	case setMotion:
@@ -187,6 +161,9 @@ func (s *state) settingsToggle(i int) {
 		err = settings.SetEmulatorFastGuestBoot(path, !st.set.Emulator.FastGuestBoot)
 	case setErrHelp:
 		err = settings.SetDebugErrorHelp(path, !st.set.Debug.ErrorHelp)
+	case setToolsLink:
+		s.settingsOpenTools()
+		return
 	default:
 		return
 	}
@@ -214,23 +191,10 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_fast_guest")
 	case setErrHelp:
 		return s.tr.T("settings_error_help")
-	case setTool:
-		switch r.id {
-		case "vice":
-			return s.tr.T("settings_vice_c64")
-		case "vice_vic20":
-			return s.tr.T("settings_vice_vic20")
-		case "vice_plus4":
-			return s.tr.T("settings_vice_plus4")
-		case "vice_c128":
-			return s.tr.T("settings_vice_c128")
-		case "vice_x16":
-			return s.tr.T("settings_vice_x16")
-		case "vice_mega65":
-			return s.tr.T("settings_vice_mega65")
-		}
+	case setToolsLink:
+		return s.tr.T("settings_tools")
 	}
-	return r.id
+	return ""
 }
 
 func (s *state) settingsValue(r setRow) string {
@@ -242,6 +206,9 @@ func (s *state) settingsValue(r setRow) string {
 		}
 		return "English"
 	case setTheme:
+		if s.themeSystem {
+			return s.tr.T("theme_system")
+		}
 		return s.themeName(tok())
 	case setMotion:
 		yes := s.tr.T("settings_motion_off")
@@ -272,11 +239,10 @@ func (s *state) settingsValue(r setRow) string {
 			return s.tr.T("settings_on")
 		}
 		return s.tr.T("settings_off")
+	case setToolsLink:
+		return s.tr.T("settings_tools_value")
 	}
-	if v := st.set.Tool(r.id); v != "" {
-		return v
-	}
-	return s.tr.T("settings_from_path")
+	return ""
 }
 
 func (s *state) layoutSettings(gtx layout.Context) {
@@ -334,7 +300,19 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	boxH := pad + s.textH(gtx, titleSp) + gap + rows*rowH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
-	_ = areaS(gtx, &st.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title")))
+	// The wheel scrolls the rows, over the box and over a row.
+	wheel := func(pe pointer.Event) {
+		step := int(pe.Scroll.Y) / max(rowH, 1)
+		if step == 0 && pe.Scroll.Y != 0 {
+			step = int(sign(pe.Scroll.Y))
+		}
+		st.top = min(max(st.top+step, 0), max(len(st.rows)-setVisible, 0))
+	}
+	for _, pe := range areaS(gtx, &st.box, box, pointer.Press|pointer.Scroll, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title"))) {
+		if pe.Kind == pointer.Scroll {
+			wheel(pe)
+		}
+	}
 	kit.Card(gtx.Ops, gtx, box)
 
 	x0 := box.Min.X + pad
@@ -348,8 +326,6 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		labelW = max(labelW, s.textW(gtx, s.settingsLabel(r), bodySp)+gtx.Dp(4))
 	}
 	labelW = min(labelW, innerW*2/5)
-	detLabel := s.tr.T("settings_detect")
-	detW := s.textW(gtx, detLabel, bodySp) + 2*gtx.Dp(10)
 	for n := 0; n < rows; n++ {
 		i := st.top + n
 		if i >= len(st.rows) {
@@ -361,20 +337,14 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			kit.FillRRect(gtx.Ops, rr, gtx.Dp(4), tok().Selection)
 		}
 		right := box.Max.X - pad
-		if r.kind == setTool {
-			dr := image.Rect(right-detW, y+1, right, y+rowH-1)
-			if s.btn(gtx, s.btnFor(st.detect[i]), dr, btnSpec{label: detLabel, size: kit.Small, textSp: bodySp, tip: detLabel + " " + s.settingsLabel(r)}) {
-				s.settingsDetect(i)
-			}
-			right = dr.Min.X - gap
-		}
-		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press, pointer.CursorPointer,
+		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press|pointer.Scroll, pointer.CursorPointer,
 			sem{role: roleButton, label: s.settingsLabel(r), desc: s.settingsValue(r), selected: i == st.sel}) {
+			if pe.Kind == pointer.Scroll {
+				wheel(pe)
+			}
 			if pe.Kind == pointer.Press {
 				s.settingsSelect(i)
-				if r.kind != setTool {
-					s.settingsToggle(i)
-				}
+				s.settingsToggle(i)
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		}

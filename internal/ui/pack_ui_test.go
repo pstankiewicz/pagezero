@@ -14,7 +14,6 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/portable"
 	"pagezero/internal/pzpack"
-	"pagezero/internal/settings"
 )
 
 func packRig(t *testing.T, files map[string]string) *harness {
@@ -120,47 +119,18 @@ func TestSettingsDialogDetectAndSave(t *testing.T) {
 	}
 	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
 	s := h.s
-	bin := t.TempDir()
-	exe := filepath.Join(bin, "acme")
-	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin)
-	defer settings.SetExtraDirs(func() []string { return nil })()
 	s.runCommand(ide.CmdSettingsOpen)
 	h.frame()
 	if !s.setd.open {
 		t.Fatal("not open")
-	}
-	find := func(id string) int {
-		for i, r := range s.setd.rows {
-			if r.id == id {
-				return i
-			}
-		}
-		t.Fatal(id)
-		return -1
-	}
-	s.settingsDetect(find("acme"))
-	if got := s.userSettings().Tools.Acme; got != exe {
-		t.Fatalf("detected %q, note %q", got, s.setd.note)
-	}
-	s.settingsDetect(find("dasm"))
-	if !strings.Contains(s.setd.note, "not found") {
-		t.Errorf("note %q", s.setd.note)
-	}
-	s.settingsSelect(find("java"))
-	s.setd.ed.SetText("/opt/java/bin/java")
-	s.settingsSave()
-	if got := s.userSettings().Tools.Java; got != "/opt/java/bin/java" {
-		t.Errorf("java %q", got)
 	}
 	s.settingsToggle(3) // video (after language, theme and Reduce motion)
 	if !s.userSettings().Emulator.NTSC() {
 		t.Error("video not switched")
 	}
 	t.Cleanup(func() { theme.Use(nil) })
-	s.settingsToggle(1) // theme: the next one
+	s.settingsToggle(1) // theme: from "follow the system" to the first
+	s.settingsToggle(1) // and the next one
 	if got := s.userSettings().UI.Theme; got != "pagezero-light" || tok().ID != got {
 		t.Errorf("theme %q, active %q", got, tok().ID)
 	}

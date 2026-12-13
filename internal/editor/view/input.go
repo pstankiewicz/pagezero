@@ -32,6 +32,13 @@ type (
 	SaveEvent struct{}
 	// GutterClick reports a click in the breakpoint column of a line (0-based).
 	GutterClick struct{ Line int }
+	// GutterContext reports a right click in the breakpoint column of a line
+	// (0-based); At is the point of the click in the editor's coordinates,
+	// where a menu can open.
+	GutterContext struct {
+		Line int
+		At   image.Point
+	}
 	// BulbClick reports a click on the lightbulb of a line (0-based); At is
 	// the bottom left of the bulb in the editor's coordinates, where a menu
 	// of the fixes can open.
@@ -322,6 +329,13 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 		e.HideHover()
 	case pointer.Press:
 		e.HideHover()
+		if ev.Buttons == pointer.ButtonSecondary && e.Marks != nil && pt.X < e.markW {
+			if line := e.lineAtRow(max(pt.Y, 0) / e.lineH); line < e.Buf.Lines() {
+				gtx.Execute(key.FocusCmd{Tag: e})
+				e.events = append(e.events, GutterContext{Line: line, At: pt})
+			}
+			return
+		}
 		ctrlClick := e.CtrlClickMenu && ev.Buttons == pointer.ButtonPrimary && ev.Modifiers.Contain(key.ModCtrl)
 		if (ev.Buttons == pointer.ButtonSecondary || ctrlClick) && pt.X >= e.gutterW && pt.X < e.size.X-e.mm.w {
 			gtx.Execute(key.FocusCmd{Tag: e})

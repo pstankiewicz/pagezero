@@ -6,10 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
-	"strings"
 	"time"
 
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -27,6 +26,7 @@ func (s *state) registerShellCommands() {
 	d := &s.disp
 	d.On(ide.CmdFileNew, s.newUntitled)
 	d.On(ide.CmdFileNewProject, s.openNewProject)
+	d.On(ide.CmdFileNewDisk, s.askNewDisk)
 	d.On(ide.CmdFileOpen, s.dlgOpenFile)
 	d.On(ide.CmdFileOpenFolder, s.dlgOpenFolder)
 	d.On(ide.CmdFilePrgToProject, s.prgProjectStart)
@@ -91,8 +91,8 @@ func (s *state) registerShellCommands() {
 	s.registerLookCommands()
 
 	d.On(ide.CmdViewExplorer, s.toggleExplorer)
-	d.On(ide.CmdViewPalette, func() { s.openPalette(false) })
-	d.On(ide.CmdGoQuickOpen, func() { s.openPalette(true) })
+	d.On(ide.CmdViewPalette, func() { s.openPalette(palCommands) })
+	d.On(ide.CmdGoQuickOpen, func() { s.openPalette(palFiles) })
 	d.On(ide.CmdViewSplitRight, func() { s.splitFocused(true) })
 	d.On(ide.CmdViewSplitDown, func() { s.splitFocused(false) })
 	d.On(ide.CmdViewCloseGroup, s.closeGroup)
@@ -101,12 +101,13 @@ func (s *state) registerShellCommands() {
 	}
 	d.On(ide.CmdViewMenu, s.focusMenuBar)
 	d.On(ide.CmdViewToolbar, s.toggleToolbar)
-	d.On(ide.CmdGoLine, s.askGoToLine)
-	d.On(ide.CmdGoAddress, s.askGoToAddress)
-	d.On(ide.CmdGoSymbol, s.openSymbols)
+	d.On(ide.CmdGoLine, func() { s.openPalette(palLine) })
+	d.On(ide.CmdGoAddress, func() { s.openPalette(palAddr) })
+	d.On(ide.CmdGoSymbol, func() { s.openPalette(palSymbols) })
 	d.On(ide.CmdGoBasicLine, s.askGoToBasicLine)
 	d.On(ide.CmdGoDefinition, s.langDefinition)
 	d.On(ide.CmdGoReferences, s.langReferences)
+	d.On(ide.CmdEditRename, s.askRename)
 	d.On(ide.CmdTabNext, func() { s.stepTab(1) })
 	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
 	d.On(ide.CmdHelpSymbol, s.helpSymbol)
@@ -154,23 +155,6 @@ func (s *state) saveActive() {
 	}
 }
 
-func (s *state) askGoToLine() {
-	t := s.fgroup().cur()
-	if t == nil || t.od == nil {
-		return
-	}
-	ed := t.ed
-	s.ask(s.tr.TF("goto_line_prompt", map[string]any{"Max": ed.Buf.Lines()}), "", nil, func(text string) {
-		n, err := strconv.Atoi(strings.TrimSpace(text))
-		if err != nil || n < 1 {
-			s.status = s.tr.T("goto_line_invalid")
-			return
-		}
-		n = min(n, ed.Buf.Lines())
-		ed.SetCaret(ed.Buf.LineStart(n - 1))
-	})
-}
-
 // gotoLine puts the caret of the shown editor on a 1-based line, opening a
 // fold that hides it.
 func (s *state) gotoLine(n int) {
@@ -215,7 +199,8 @@ func (s *state) openKeymapFile() {
 // reloadKeymap reads keymap.toml again (after it was saved).
 func (s *state) reloadKeymap() {
 	km, warn, err := ide.LoadKeymap(s.cfg.KeymapPath())
-	s.keymap, s.filters = km, km.Filters()
+	s.keymap = km
+	s.setFilters()
 	switch {
 	case err != nil:
 		s.status = s.tr.TF("keymap_error", map[string]any{"Err": err})
@@ -228,9 +213,43 @@ func (s *state) reloadKeymap() {
 
 // ---- keys ----
 
+// setFilters builds the key filters of the keymap, with and without the
+// keys of Rename Symbol.
+func (s *state) setFilters() {
+	s.filters = s.keymap.Filters()
+	s.filtersNoRename = s.filters
+	keys := s.keymap.Keys(ide.CmdEditRename)
+	if len(keys) == 0 {
+		return
+	}
+	out := make([]event.Filter, 0, len(s.filters))
+	for _, f := range s.filters {
+		kf, ok := f.(key.Filter)
+		skip := false
+		for _, b := range keys {
+			skip = skip || ok && kf.Name == b.Name && kf.Required == b.Modifiers
+		}
+		if !skip {
+			out = append(out, f)
+		}
+	}
+	s.filtersNoRename = out
+}
+
+// renameKeyLive says the keys of Rename Symbol (F2) are the window's: a code
+// editor has the keyboard. In the file tree, the hex and disk views and the
+// graphics editors the same key is their own (rename the file, the picture).
+func (s *state) renameKeyLive(gtx layout.Context) bool {
+	t := s.fgroup().cur()
+	return t != nil && t.od != nil && t.ed != nil && gtx.Source.Focused(t.ed)
+}
+
 // handleKeys runs the commands bound to keys, whoever has the focus.
 func (s *state) handleKeys(gtx layout.Context) {
 	fs := s.filters
+	if !s.renameKeyLive(gtx) {
+		fs = s.filtersNoRename
+	}
 	if runtime.GOOS != "darwin" {
 		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})
@@ -261,7 +280,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if !ok {
 			continue
 		}
-		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && c != ide.CmdGoSymbol && !isFindCommand(c) {
+		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && c != ide.CmdGoSymbol && c != ide.CmdGoLine && c != ide.CmdGoAddress && !isFindCommand(c) {
 			continue
 		}
 		s.dropOptionText(gtx, ke)
@@ -310,6 +329,14 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}()
 	} else {
 		clear(s.tbar.rects)
+	}
+	if s.viceBarShown() {
+		func() {
+			defer op.Offset(image.Pt(0, menuH)).Push(gtx.Ops).Pop()
+			g := gtx
+			g.Constraints = layout.Exact(image.Pt(win.X, gtx.Dp(toolbarDp)))
+			menuH += s.layoutViceBar(g)
+		}()
 	}
 	statusH := gtx.Dp(statusBarDp)
 	bodyH := max(win.Y-menuH-statusH, 0)
@@ -378,7 +405,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 			children = append(children, layout.Rigid(s.layoutFindBar))
 		}
 		if s.dbg != nil && !s.dbg.hidden {
-			children = append(children, layout.Rigid(s.layoutDock))
+			children = append(children, layout.Rigid(s.layoutDockBar), layout.Rigid(s.layoutDock))
 		}
 		if s.sid.visible && !s.sid.zoom {
 			children = append(children, layout.Rigid(s.layoutSID))
@@ -505,6 +532,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 	s.captureView()
 	ws.DebugView = s.view
 	ws.Target, ws.RunUltimate = s.tbar.pin, s.tbar.ultimate
+	ws.GfxKinds = s.gfxKinds
 	return ws
 }
 
@@ -518,6 +546,7 @@ func (s *state) saveSession() {
 	s.sess.SidebarHidden = !s.exp.visible
 	s.sess.ToolbarHidden = !s.tbar.visible
 	s.sess.SIDPanelHeight = s.sid.heightDp
+	s.sess.DockHeight, s.sess.DockRegsHidden = s.dockHeightDp, s.dockRegsHide
 	if root := s.exp.rootPath(); root != "" && s.wsLoaded {
 		s.sess.Last = root
 		s.sess.SetWorkspace(root, s.snapshot())
@@ -742,6 +771,7 @@ func (s *state) resetTabs() {
 	s.closeLinks()
 	s.gfx.tabs, s.gfx.imp = nil, nil
 	s.disk.models, s.disk.cur = nil, nil
+	s.cleanRunDir()
 	s.docs, s.execDoc, s.execHostDoc, s.cur = nil, nil, nil, nil
 	s.grid = newGrid()
 	od := s.add(document.New())
@@ -779,6 +809,7 @@ func (s *state) onFocus() {
 	s.trustRecheck()
 	s.languageRecheck()
 	s.motionSync() // the system's Reduce motion may have changed
+	s.themeSync()  // and so may its light or dark look
 	s.expRefresh()
 	s.gitOnFocus()
 	s.sbar.branchDirty = true // the branch may have changed outside

@@ -78,8 +78,8 @@ func TestEveryPanelIsReachable(t *testing.T) {
 		}
 		// The palette lists it, enabled, under its title.
 		title := s.cmdTitle(panelDefs[p].cmd)
-		s.openPalette(false)
-		s.pal.ed.SetText(title)
+		s.openPalette(palCommands)
+		s.pal.ed.SetText(">" + title)
 		s.refilter()
 		found := false
 		for _, it := range s.pal.items {

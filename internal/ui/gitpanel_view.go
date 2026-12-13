@@ -73,12 +73,24 @@ func (gp *gitPanel) selp() (sel, top *int) {
 }
 
 // visibleRows is how many list rows the tab has room for.
+// showDiverged says the Merge and Rebase banner is drawn: a pull was refused
+// and the remote is still ahead of the branch.
+func (gp *gitPanel) showDiverged() bool {
+	st := gp.st
+	return gp.diverged && st != nil && st.Operation == "" && st.Behind > 0
+}
+
 func (gp *gitPanel) visibleRows() int {
 	n := gitRows
 	if gp.tab != gitTabChanges {
 		n-- // the row of buttons
-	} else if gp.st != nil && gp.st.Operation != "" {
-		n--
+	} else {
+		if gp.st != nil && gp.st.Operation != "" {
+			n--
+		}
+		if gp.showDiverged() {
+			n--
+		}
 	}
 	return n
 }
@@ -546,6 +558,15 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		text(pad, y0, max(listW-pad-gtx.Dp(200), 0), s.tr.TF("git_in_progress", map[string]any{"Op": st.Operation}), tok().Symbol)
 		y0 += rowH
 	}
+	if gp.showDiverged() {
+		fill(gtx, image.Rect(0, y0, listW, y0+rowH), tok().Hover)
+		mw := s.textW(gtx, s.tr.T("git_btn_pull_merge"), shellTextSp) + 2*gtx.Dp(8)
+		rw := s.textW(gtx, s.tr.T("git_btn_pull_rebase"), shellTextSp) + 2*gtx.Dp(8)
+		x := button(listW-gtx.Dp(8)-mw-rw-gtx.Dp(4), y0, s.tr.T("git_btn_pull_merge"), true, s.gitPullMerge)
+		button(x, y0, s.tr.T("git_btn_pull_rebase"), true, s.gitPullRebase)
+		text(pad, y0, max(listW-pad-mw-rw-gtx.Dp(16), 0), s.tr.T("git_diverged_banner"), tok().Symbol)
+		y0 += rowH
+	}
 	vis := gp.visibleRows()
 	gp.top = min(max(gp.top, 0), max(len(gp.rows)-vis, 0))
 	if len(gp.rows) == 0 {
@@ -627,7 +648,11 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 	}()
 	by := top + (gitRows-1)*rowH
 	canCommit := gp.st != nil
-	x := button(bx, by, s.tr.T("git_btn_commit"), canCommit, s.gitCommit)
+	commitLabel := s.tr.T("git_btn_commit")
+	if s.gitCommitAll() {
+		commitLabel = s.tr.T("git_btn_commit_all")
+	}
+	x := button(bx, by, commitLabel, canCommit, s.gitCommit)
 	label := s.tr.T("git_amend_off")
 	if gp.amend {
 		label = s.tr.T("git_amend_on")

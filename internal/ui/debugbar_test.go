@@ -172,7 +172,7 @@ func TestDriveStopFollowsTheProgram(t *testing.T) {
 	if !seen["Drive 8 — 1541 CPU"] {
 		t.Errorf("the registers do not name the drive: %v", seen)
 	}
-	if st := r.s.describeDebug(r.s.dbgStatus); !strings.Contains(st, "drive 8") || !strings.Contains(st, "$0501") {
+	if st := r.s.describeDebug(r.s.dbgStatus); !strings.Contains(st, "src/drive.asm:1") {
 		t.Errorf("status %q", st)
 	}
 	// The toolbar's Computer button: the source follows at once.
@@ -199,7 +199,9 @@ func TestDriveStopFollowsTheProgram(t *testing.T) {
 	it, _ = barItem(r.s, "target10")
 	gen = r.s.dbgStatus.Gen
 	it.act()
-	r.waitFor("the switch back", func() bool { return r.s.dbgStatus.Gen != gen })
+	r.waitFor("the switch back", func() bool {
+		return r.s.dbgStatus.Gen != gen && r.s.dbg.have && r.s.dbg.snap.Gen == r.s.dbgStatus.Gen
+	})
 	r.frame()
 	if rel := r.s.relPath(r.s.cur); rel != "src/drive.asm" || r.s.cur.ed.Exec != 1 || main.ed.ExecHost != 4 {
 		t.Fatalf("after the switch back: %q %d host %d", rel, r.s.cur.ed.Exec, main.ed.ExecHost)

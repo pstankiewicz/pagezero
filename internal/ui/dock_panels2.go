@@ -29,11 +29,11 @@ func (s *state) layoutIO(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot)
 			}
 		}
 	}
-	top := min(d.top[tabIO], max(total-dockRows, 0))
+	top := min(d.top[tabIO], max(total-d.rows(), 0))
 	d.top[tabIO] = top
 	n := 0
 	draw := func(f func(row int)) {
-		if n >= top && n < top+dockRows {
+		if n >= top && n < top+d.rows() {
 			f(n - top)
 		}
 		n++
@@ -113,9 +113,9 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 			s.layoutEmpty(pp, r, icons.List, s.tr.T("dbg_vars_none"), emptyBtn{})
 			return
 		}
-		top := min(d.top[tabVars], max(len(vars)-dockRows, 0))
+		top := min(d.top[tabVars], max(len(vars)-d.rows(), 0))
 		d.top[tabVars] = top
-		for i := 0; i < dockRows && top+i < len(vars); i++ {
+		for i := 0; i < d.rows() && top+i < len(vars); i++ {
 			v := &vars[top+i]
 			pp.cols(0, i, 0, fmt.Sprintf("%-12s", v.Label()), tok().Symbol)
 			pp.cols(0, i, 13, fmt.Sprintf("%-8s", v.Kind.String()), tok().TextSecondary)
@@ -138,7 +138,7 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 		return
 	}
 	for i, sym := range snap.Syms {
-		if i >= dockRows {
+		if i >= d.rows() {
 			break
 		}
 		c := tok().Text
@@ -159,10 +159,10 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 func (s *state) layoutCVars(pp *dockPainter, snap *ide.Snapshot) {
 	d := s.dbg
 	rows := snap.CVars
-	top := min(d.top[tabVars], max(len(rows)-dockRows, 0))
+	top := min(d.top[tabVars], max(len(rows)-d.rows(), 0))
 	d.top[tabVars] = top
 	signed, long := s.tr.T("dbg_value_signed"), s.tr.T("dbg_value_long")
-	for i := 0; i < dockRows && top+i < len(rows); i++ {
+	for i := 0; i < d.rows() && top+i < len(rows); i++ {
 		v := &rows[top+i]
 		c := tok().Text
 		if v.Local {
@@ -206,11 +206,11 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	if len(logs) > 0 {
 		total += 1 + len(logs)
 	}
-	top := min(d.top[tabPoints], max(total-dockRows, 0))
+	top := min(d.top[tabPoints], max(total-d.rows(), 0))
 	d.top[tabPoints] = top
 	n := 0
 	draw := func(f func(row int)) {
-		if n >= top && n < top+dockRows {
+		if n >= top && n < top+d.rows() {
 			f(n - top)
 		}
 		n++

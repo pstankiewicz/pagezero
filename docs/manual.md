@@ -299,13 +299,29 @@ needed.
 2. `File > New Project...` (or the `Open Folder` button of the empty explorer
    for an existing folder). The dialog lists templates ([section 8.3](#83-templates)). Choose
    `Assembly demo with a raster interrupt` or `BASIC game`: both build with
-   tools that are built into PageZero. Type a name, pick the folder the new
-   project folder goes into, and create it.
+   tools that are built into PageZero. Type a name and create it: the project
+   folder goes into `PageZero Projects` in your home folder (made when the
+   first project is created) unless you pick another folder with `Browse`.
+   The dialog remembers the last template and folder.
 3. `Build > Build` (Ctrl+Shift+B, Cmd+Shift+B on a Mac) assembles the program.
    Messages appear in the Problems panel (Ctrl+Shift+M).
 4. `Build > Build and Run` (Ctrl+F5; Cmd+R on a Mac) starts VICE with the program.
 5. `Debug > Start Debugging / Continue` (F5) starts it under the debugger:
    set breakpoints with F9 or a click in the gutter next to a line first.
+
+With nothing open, the editor area shows a start screen: New Project, Open
+Folder, Try an Example, Tutorial, and a list of your recent folders. Use the
+mouse, or Up and Down and Enter. It shows no tab strip; the empty Untitled tab
+appears when you type, and the screen goes as soon as a folder or file opens.
+
+A moment after start PageZero looks for VICE in the background. If none is
+usable, a bar under the toolbar says so. Its `Install or Locate...` button
+opens the Tools window on VICE ([section 7.9](#79-tools-and-emulators)); the
+cross hides the bar. Both buttons also work from the keyboard (Tab to move to
+one, Enter or Space to press it). If you pressed Run before VICE was set up,
+the Run starts again by itself as soon as the Tools window finds VICE; if you
+close the Tools window without VICE found, that Run is cancelled and the status
+bar says so.
 
 If VICE is not found, the status bar tells you which setting to make (it
 reads "The VICE emulator is not set. Set vice.c64 in ..." with the path of
@@ -392,7 +408,7 @@ debugging; a disk image, and a program behind a BASIC extension loader, load
 from the emulated drive), the video
 standard of your settings (PAL or NTSC) and optionally warp speed until the
 program starts. A project's extra SID chips ([section 15.7](#157-sid-chips-in-a-run)) and cartridges are
-added. VICE is stopped when you close PageZero. A project file can never name
+added. VICE is stopped when you close PageZero. If PageZero is killed hard on macOS, the next start ends the VICE it left behind (only one that PageZero started and whose PageZero is gone). A project file can never name
 the emulator or its options.
 
 **VICE's working folder.** VICE runs in the project folder (the folder of
@@ -423,8 +439,9 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
   VICE and saves the choice as `[emulator] sound` (default `true`), which
   is also what the next VICE starts with.
 - Build > Restart Program (also in the palette, no default key) resets the
-  machine and starts the last built program again, without a build. Without a
-  running VICE it does a normal Run.
+  machine and starts the last built program again, without a build. Under the
+  debugger the same debug session goes on (breakpoints and watches stay).
+  Without a running VICE it does a normal Run.
 - Build > Apply Changes to Running Program (Alt+F5, also in the palette)
   writes your edits into the program that runs, without a reset; see
   [Apply Changes to Running Program](#11-debugger) in the debugger section.
@@ -464,7 +481,7 @@ Full list of keys:
 ```toml
 [ui]
 language = ""                 # "en" or "pl"; empty means the system language (section 20)
-theme = ""                    # the colour theme (section 6.2); empty means "pagezero-dark"
+theme = ""                    # the colour theme (section 6.2); empty means "system"
 reduce_motion = "system"      # "on", "off" or "system" (section 6.2); empty means "system"
 
 [vice]
@@ -584,12 +601,12 @@ The dialog lists the language, the colour theme (a click goes to the next
 one, see 6.2), Reduce motion (a click goes from "like the system" to "yes"
 to "no", see 6.2), the VICE video standard (PAL or NTSC), "warp
 at start", "Help on run errors" (whether the help panel opens when a program
-stops with a run time error, on by default) and the program paths: VICE (`x64sc`, `xvic` for the VIC-20, `xplus4` for the Plus/4 and `x128` for the C128), Java, `KickAss.jar`, ACME,
-64tass, ca65, ld65, cl65, cc65, DASM, oscar64, llvm-mos, prog8c, exomizer,
-sidreloc, clangd and git. Click a row to select it. For a program, type the
-path in the field and press Enter or Save, or press **Detect**: PageZero looks
-for the program the way a build does (in PATH and in the usual install
-folders) and, if it finds it, saves the path and says which. A row of
+stops with a run time error, on by default) and a **Tools and emulators** row. That row (click it or press Enter) closes
+the dialog and opens the Tools window (`Tools > Tools and Emulators…`), where
+every external program is found, checked, installed or located; the dialog no
+longer lists them twice. cl65 has its row in the Tools window too (Detect, Locate and
+install there, like the other cc65 programs). The mouse wheel scrolls the rows when there are
+more than fit. A row of
 language, video, warp or help changes with a click. Every change writes one line of
 the user settings file and leaves the rest of the file (comments too) as it
 was. A project never gets any of this.
@@ -600,7 +617,12 @@ The colour theme covers the whole window: the menus, bars, panels and
 dialogs, the editor's syntax colours, and the debugger, SID scope and memory
 views. There are seven:
 
-- **PageZero Dark** (the default),
+- **Follow system** (the default): PageZero Light when the system is set to
+  a light look and PageZero Dark when it is set to a dark one. It is read on
+  macOS, Windows and Linux (GNOME's colour scheme); where the system's look
+  cannot be read, PageZero Dark is used. A change of the system's look is
+  taken when the window gets the focus again.
+- **PageZero Dark**,
 - **PageZero Light**,
 - **Solarized Dark** and **Solarized Light**,
 - **Gruvbox Dark**,
@@ -608,13 +630,15 @@ views. There are seven:
 - **C64**: the C64's blue screen with its light blue, and the rest of its
   palette lightened so it reads on the blue.
 
-Pick one in `View > Theme`, in the command palette (type "theme"), or with
-the Theme row of the settings dialog. The window changes at once, without a
+Pick one in `View > Appearance` (which also holds the language and the
+C64-style fonts), in the command palette (type "theme"), or with the Theme
+row of the settings dialog. The window changes at once, without a
 restart, and the choice is saved as `theme` in the `[ui]` table of the
-settings file (`pagezero-dark`, `pagezero-light`, `solarized-dark`,
-`solarized-light`, `gruvbox-dark`, `nord`, `c64`). An edit of that line made
+settings file (`system`, `pagezero-dark`, `pagezero-light`,
+`solarized-dark`, `solarized-light`, `gruvbox-dark`, `nord`, `c64`). An
+empty value means `system`; a theme you chose before stays as it is. An edit of that line made
 by hand is taken when the window gets the focus again; an unknown name means
-the default. Every theme keeps the text readable: body text has at least the
+PageZero Dark. Every theme keeps the text readable: body text has at least the
 WCAG AA contrast (4.5:1) against every surface it is drawn on, so the
 Solarized and Nord comments and secondary texts are a little brighter (or,
 in Solarized Light, darker) than in the original palettes. The pictures in
@@ -1021,13 +1045,16 @@ for a profiler result or a raster timeline. If Edit > Auto Line Numbers
 (BASIC) is on, Enter at the end of a numbered BASIC line writes the next
 number and a step wants only the text after it; the steps work with it on and
 off. Choosing
-one opens the folder window (as File > Open Folder does) to pick where the
-project goes, and makes a small project in it. An empty folder is used as it
-is; in a folder that has files the tutorial makes the subfolder
-`pagezero-tutorial-<id>` and works there, and the status line shows the final
-path. Cancel starts nothing. Where the system has no folder window, a text
-field asks for the path instead (a temporary folder is suggested). It never
-writes into a folder that has files and never touches your projects. Each step says what to do and shows its goal with
+one starts it at once, with no question: it makes a small project in the new
+subfolder `pagezero-tutorial-<id>` (with `-2`, `-3`, ... when that exists) of
+`PageZero Projects` in your home folder, opens it, and the status line shows
+the final path. The small `Choose folder...` link at the right of each title in the list
+asks for another place with the folder window instead (an empty folder is used
+as it is, otherwise the subfolder is made in it). Where the home folder is not known, the folder window (or a
+text field, with a temporary folder suggested) asks where the project goes; an
+empty folder is then used as it is and in a folder that has files the tutorial
+makes the subfolder. It never writes into a folder that has files and never
+touches your projects. Each step says what to do and shows its goal with
 a check mark that is set by itself when the goal is met: the text is in the
 file (when a step asks you to type code, all of it must be there and the last
 line must be finished with Enter, so the step does not move on while you are
@@ -1667,6 +1694,14 @@ tools; the ones that need nothing build with the built-in tools.
   changed, and `Build > Rebuild All` builds every target of the project again
   ([section 8.6](#86-incremental-build)).
 
+In a folder you opened that has no `pagezero.toml`, Build and Run offer to
+create one: a single target that builds the main source file (`main.*`, or a
+file named like the folder, or the only source file in the folder or its
+`src` folder). After you agree, the file is written and the build or run
+goes on. The file never names a program; with several source files and none
+called `main`, PageZero asks you to name the main file `main.asm` (or
+`main.bas`) or to write `pagezero.toml` yourself.
+
 ### 8.5 Packing a program (exomizer and others)
 
 A target that writes a `.prg` can be packed after the build. The project
@@ -2191,10 +2226,26 @@ The one exception is the menu bar on a Mac, which is the system's.
     C128, X16, MEGA65) and its emulator (VICE, x16emu, Xemu). A click opens a
     menu when the project has something to choose: the build target of a
     project with several targets (Automatic builds the target of the open
-    file, as before), and for a C64 project whether the Run button runs in
-    VICE or sends to the Ultimate; the last item opens `Tools > Tools and
-    Emulators`. With nothing to choose, or without a project, the click opens
-    that window directly. The choices last until another project is opened.
+    file, as before), the **Machine** (C64, VIC-20, Plus/4, C128, X16,
+    MEGA65), for a VIC-20 its **RAM expansion**, for a VICE machine the
+    **video standard** (PAL or NTSC, a user setting for all projects), and for
+    a C64 project whether the Run button runs in VICE or sends to the Ultimate;
+    the last item opens `Tools > Tools and Emulators`. Without a project the
+    click opens that window directly. The build target and Ultimate choices
+    last until another project is opened.
+
+    Machine and expansion are the project's, not a target's: the selector
+    writes them into `pagezero.toml` (the `machine` and `expansion` keys),
+    changing only those lines; comments, order and line ends stay. The next
+    Run builds again, as the build cache knows the machine. The change is
+    refused, with a message pointing to the file, while a build or debug
+    session runs, while `pagezero.toml` is open in a tab (close it first),
+    when the project would no longer be valid on the other machine (a tune
+    or a cartridge needs a C64), or when the file sets the key in a form a
+    minimal edit cannot handle (a multi-line or dotted value); edit the file
+    by hand then. The tooltip of the selector says the machine, the emulator,
+    its state and the target Run builds. REU, drive and cartridge options
+    are not project or user settings of PageZero, so the selector has none.
 
   Hover a button for its command and the key of your keymap (Cmd on a Mac).
   In a narrow window the buttons show only their icons, then the selector
@@ -2207,7 +2258,9 @@ The one exception is the menu bar on a Mac, which is the system's.
     test. Next to it the counts of errors and warnings; a click opens the
     Problems panel (so does a click on Build failed).
   - In the middle the latest message (what was saved, why something was
-    refused, why the debugger stopped), unless the left part says the same.
+    refused, why the debugger stopped: "Reason: breakpoint src/main.asm:2",
+    with no address, which the left part has), unless the left part says the
+    same.
   - At the right the caret's line and column (a click opens Go to Line),
     the line endings, the language (and the Vim mode), the memory the last
     build fills (`$0801–$08A0 · 160 B`; a click shows the memory map) and the
@@ -2224,8 +2277,10 @@ The one exception is the menu bar on a Mac, which is the system's.
   icon by kind (information, success, warning, error), one line (wrapped when
   long), sometimes a detail, up to two buttons and a close button (x). What
   becomes a notification:
-  - a build with errors (**Show Problems**); it closes when a build succeeds.
-    A build that took longer than two seconds says it is done;
+  - a build with errors but no Problems panel to show them (**Show Problems**;
+    a failed build normally opens the panel and puts the caret on the first
+    error, and then no notification repeats it); it closes when a build
+    succeeds. A build that took longer than two seconds says it is done;
   - the emulator stopping unexpectedly, and a build that could not run
     (**Install or Locate...** when a tool is missing);
   - files an action wrote: graphics and tile exports, files exported from a
@@ -2278,8 +2333,22 @@ The one exception is the menu bar on a Mac, which is the system's.
 
   Several files open one after another. One drop opens one folder (the
   first) and imports one picture; the status bar names what was skipped.
-- **Command palette:** Ctrl/Cmd+Shift+P, fuzzy search of every command with its
-  shortcut. **Go to File:** Ctrl/Cmd+P opens a project file by name.
+- **Palette:** one box with modes, picked by the first character you type.
+  Nothing: project files (Ctrl/Cmd+P, `name:40` also goes to a line). `>`:
+  commands with their shortcuts (Ctrl/Cmd+Shift+P). Each command has its
+  category in front, dimmed (`View: Split Right`, `Debug: Step Over`), so
+  similar commands can be told apart; the category takes part in the search,
+  so `view split` finds it. A greyed command says why it cannot run. `@`: symbols of the project
+  (Ctrl/Cmd+T; empty lists the symbols of the shown file, `@@` before the text
+  keeps to that file). `:`: go to a line of the shown file (Go to Line key).
+  `$`: go to an address (Go to Address key; bare digits are hex, `0xC000`,
+  `%...`, `&H...` and labels also work). Each of these keys opens the palette with its
+  prefix typed; the same key again closes it, another one switches the mode,
+  and Backspace on the bare prefix returns to files. A line under the list shows
+  the prefixes. With an empty text the last 20 commands and files you ran come
+  first. A command that cannot run now is listed greyed, with the reason at the
+  right ("needs a running program", "no project open", "needs an open file"...).
+  At most 60 results are shown.
 - **Explorer** (left, Ctrl/Cmd+B toggles it): the project tree, folders first,
   loaded when a folder opens. Arrow keys, Enter, Left and Right. Right-click:
   new file, new folder, rename, delete (to the trash where possible, otherwise
@@ -2377,11 +2446,12 @@ The one exception is the menu bar on a Mac, which is the system's.
   of memory cells ([section 13](#13-documentation-of-every-memory-cell)), go to definition and references, editing
   commands, compare with HEAD.
 - **Navigation** (Go menu):
-  - **Go to Symbol in Project** (Ctrl+T, Cmd+T on a Mac) lists the labels,
+  - **Go to Symbol in Project** (Ctrl+T, Cmd+T on a Mac) opens the palette in
+    its `@` mode: the labels,
     constants, macros, functions, BASIC line numbers, C functions, `#define`s and
-    Prog8 blocks and subs of the project, filtered as you type like the command
-    palette. An empty box lists the symbols of the shown file; start the text
-    with `@` to keep to it. The list is built in the background the first time
+    Prog8 blocks and subs of the project, filtered as you type. With nothing
+    after the `@` it lists the symbols of the shown file; start the text
+    with a second `@` to keep to that file. The list is built in the background the first time
     you ask for it (never at startup), covers up to 5000 source files of at most
     512 KB each, and one file is read again when you save it.
   - **Go to Definition** (F12) looks in the file first, then in the files the
@@ -2392,6 +2462,26 @@ The one exception is the menu bar on a Mac, which is the system's.
   - **Find References** (Shift+F12) searches the file and every file connected
     to it by includes, comments and strings left out, with the text of unsaved
     buffers; it stops at 2000 uses.
+  - **Rename Symbol** (F2 in the editor; Shift+F6 in the JetBrains keymap; also
+    in the editor's context menu, the Edit menu and the command palette) renames
+    a label, constant, macro or function in all the files of the program, in
+    assembly and C files. F2 in the file tree still renames the file. It uses
+    the same search as Find References, so comments and strings stay as they are
+    (and so does a C `#include <name.h>`). Put the caret on the name, press F2,
+    and edit the name in the strip below the editor. PageZero checks the new name
+    (letters, digits and underscores; not a mnemonic, register or keyword) and
+    refuses a name that is already used in the program. It then says how many uses
+    in how many files change and asks to confirm, with a scrollable list of the
+    uses (file, line, and the line with the name marked; the first 200, then
+    "and K more"). Files open in the editor change
+    as one undo step each and stay unsaved; the other files are written to disk
+    (they cannot be undone, so use Git). A file that changed since the search is
+    skipped and counted in the message. Names whose scope the index cannot tell
+    are refused with a reason, and you can use Replace in Files for them: local
+    labels (`.local`, `@local`, `_local`, dotted names), labels defined inside
+    braces, `.proc`, `.scope`, `.block` or a macro, a name defined more than once,
+    a name used in dotted form (`name.field`), and C variables. Other languages
+    are not supported.
   - **Go to Address** (Ctrl+Shift+Y; Cmd+Alt+G on a Mac; Ctrl+Shift+G in the JetBrains keymap,
     since the VS Code keymap has the Git panel there) asks for an address in
     any notation the memory documentation reads (`$c000`, `49152`, `0xC000`, `%1100000000000000`,
@@ -2526,7 +2616,10 @@ JetBrains keymap) each match shows the line as it will be after `->`. `Replace
 All...` asks first. Files open in the editor are changed in the editor (one undo
 step each, not saved); the other files are rewritten on disk with their own
 line endings and cannot be undone. Files that mix line endings, and binary or
-large files, are left alone and counted.
+large files, are left alone and counted. The search runs again by itself a
+moment (about a quarter of a second) after you stop changing the pattern, an
+option, the file filter or the replacement, so `Replace All...` is always
+ready; changing only the replacement text never needs a new search.
 
 **Vim mode.** The editor can work like Vim. PageZero has its own Vim
 implementation, so no Neovim or other program runs in the background. The mode
@@ -2840,14 +2933,27 @@ Changes` everything. Enter shows the diff of the file in a read-only tab, `O`
 opens the file and compares it with HEAD, Delete discards the change of a
 file after a confirmation (an untracked file is deleted; this cannot be
 undone). Type a message at the right and press `Commit`; `Amend` replaces the
-last commit (with an empty message it keeps the old one). The header shows the
-branch, the upstream and how far ahead or behind you are.
+last commit (with an empty message it keeps the old one). When nothing is
+staged but tracked files are changed, the button reads `Commit All`: it stages
+the changes of the tracked files (not the untracked ones) and commits them.
+Open files of the repository with unsaved changes are saved first, after one
+question (`Save and Commit` is the default; `Commit Without Saving` commits
+what is on disk). The header shows the branch, the upstream and how far ahead
+or behind you are.
 
 **Fetch, Pull, Push.** Pull is `git pull --ff-only` by default: it only moves
 the branch forward and refuses when the histories diverged. Set `[git] pull =
-"rebase"` or `"merge"` in `settings.toml` to join them. Push sends the
+"rebase"` or `"merge"` in `settings.toml` to join them. When a pull is refused
+for that reason, the Changes tab shows `Merge` and `Rebase` buttons (the
+failure toast has them too); they run `git pull --no-rebase` and `git pull
+--rebase` once. If that stops on conflicts, the status says how many files
+conflict, the Conflicts group lists them, and `Continue` or `Abort` finish
+the merge or rebase after you resolved the files and staged them. Push sends the
 current branch; a branch without an upstream is pushed to `origin` (or the
-only remote) and set to track it. A running network operation shows a
+only remote) and set to track it. When the remote refuses a push because it has
+commits your branch lacks, the message says so and the same `Merge` and
+`Rebase` buttons (and toast actions) appear; join the branches, then push
+again. PageZero never forces a push. A running network operation shows a
 `Cancel` button and stops by itself after two minutes.
 
 **Branches.** The list shows local branches, then remote ones. Enter or
@@ -2870,7 +2976,9 @@ the history only grows. A conflict leaves the cherry-pick or revert in
 progress (see below).
 
 **Commit with the keyboard.** Ctrl/Cmd+Enter in the commit message box
-commits.
+commits. `Git > Commit...` (Alt+Shift+C; Cmd+Alt+C on a Mac) goes to the
+message box, or commits when a message is typed; `Stage All Changes` is
+Alt+Shift+A (Cmd+Alt+A) and `Push` Alt+Shift+P (Cmd+Alt+P).
 
 **Hunks and lines.** A diff opened from the Changes tab is a normal tab with
 red and green marks in the gutter. With the caret in a hunk, `Git > Stage
@@ -3198,6 +3306,33 @@ and add watchpoints (read, write or execute on an address, a range, address
 plus length or a label), each with a condition and an ignore count and a hit
 counter.
 
+**Debugging from the editor.** The context menu of the editor (right-click)
+and the one of the breakpoint column (right-click on the dot or the empty
+column) have debug items:
+
+- *Run to Here* runs the stopped program to that line (the line of the
+  caret, or of the clicked row in the column);
+- *Edit Condition...* asks for the condition of the breakpoint on that line
+  and creates the breakpoint when there is none;
+- *Add to Watch* (editor menu) adds the selection, or the symbol, number or
+  word at the caret, as a watch expression of the project;
+- *Break When Changed* (editor menu, with a session) sets a write watchpoint
+  on the address of the symbol or number at the caret.
+
+While the program is stopped, resting the pointer on a symbol, label or
+address shows its value in the hover, above the documentation: the byte and
+the word at that address. The bytes are read from the stopped program once per
+stop and address; they are not read again while the program stays stopped. The
+registers of the stop (`A=$05 X=$00 Y=$FF SP=$F6 nv-bdizc`, the flag letter
+in lower case when clear) are shown dimmed after the end of the stopped line.
+
+**The Debug menu** keeps the commands of every day at the top (Start
+Debugging, Continue, Pause, the steps, Run to Cursor and Toggle Breakpoint)
+and groups the rest in submenus: More Stepping, Reverse, Stop
+On, Snapshots, Stopwatch and Measure, Profiler, Raster Timeline, VIC-II Frame,
+Code Coverage and Panels. Every command keeps its shortcut and its palette
+entry.
+
 **The debug group of the toolbar.** While a debug session is active, the
 toolbar at the top of the window (see chapter 9) shows the debug buttons in
 place of Run, Debug and Build (also when the toolbar is hidden and when you
@@ -3205,6 +3340,7 @@ hide the debug panels):
 
 - Continue (Pause while the program runs) and Stop;
 - Step Into, Step Over, Step Out and Run to Cursor;
+- Apply Changes (the same as Alt+F5; on while the program runs);
 - Step Back, Step Back Over and Run Back, when the session records a timeline
   for reverse debugging;
 - Computer / Drive 8, when the program can be debugged in the drive (see
@@ -3249,7 +3385,7 @@ also in the next session and after a restart.
 | Registers | the register cards, for a dock too narrow for the registers column (below) |
 | Call stack | JSR return addresses mapped to labels and C functions; `Measure` measures the routine of a row |
 | Disassembly | from PC, with source lines and labels |
-| Memory | hex and PETSCII/screen code, editing bytes, changes since the last stop |
+| Memory | hex and PETSCII/screen code, editing bytes in place, changes since the last stop |
 | I/O | registers of VIC-II, SID, CIA 1 and 2 and `$01`, broken down into bits |
 | Screen | the C64 screen rendered from memory at the stop, with sprites and border |
 | Variables | C globals and static locals, BASIC variables, watch values |
@@ -3280,9 +3416,34 @@ Changed colour on a tint of it; a changed flag has a ring. Click a register to
 edit it, a flag to flip it (the drive's registers are read only). In a wide
 dock the cards stand side by side; in a dock narrower than about 90 columns
 the registers column gives way and the CPU group's Registers panel shows the
-cards.
+cards. The chevron at the right end of the header collapses the column to a
+thin strip (a click on the strip brings it back); PageZero remembers the
+choice with the session.
 
-**Watch expressions.** The Watch tab keeps a list saved with the project. Click
+**The height of the dock.** Drag the thin bar between the editors and the dock
+to trade editor lines for dock rows; double-click it for the default height.
+Focus the bar with Tab and use Up and Down (Shift for four
+rows at a time). The dock keeps at least six rows and at most 60 % of the
+window column. The height is remembered with the session.
+
+**Editing memory in place.** In the Memory tab, click a byte (or a character in
+the PETSCII column) while the program is stopped: the byte gets a cursor, and
+hex digits typed now replace it, two digits per byte. The byte is written to the
+emulator when the second digit is typed and the cursor moves to the next byte.
+The arrow keys move the cursor by byte and row and scroll the view; Tab
+switches between the hex and the PETSCII column, where a typed character is
+written as the PETSCII code that the column shows for it (capitals; characters
+that have no code do nothing). Backspace takes back a half typed byte or
+moves left. Escape drops a half typed byte, a second Escape leaves the
+editing; Enter writes a half typed byte as `$0n` and leaves. Keys that are
+not hex digits do nothing. A write that fails shows the reason in the dock's
+status line and the byte keeps the value it was read with. While the program runs, and for
+the drive's memory, the bytes are read only; a click says so. The `Type bytes`
+action of the panel keeps the one-line prompt for typing several bytes
+separated by spaces at the cursor (or at the first address of the view).
+
+**Watch expressions.** The Watch tab keeps a list saved with the project. An
+expression is underlined and lights up under the pointer: click it to edit it. Click
 `Add expression` (the panel's action) and type an expression, optionally followed by a comma and
 a format: `counter` (a C variable: its value), `&counter, hex` (its address),
 `b($d020)`, `w(ptr)`, `sb(x)`, `sw(x)` (byte and word, signed), `p($fb)` and
@@ -3336,7 +3497,7 @@ with what it is:
   every executed instruction, so the numbers are exact and cost the emulation
   nothing measurable (0.1% in a measurement on the development machine). It is
   started with the debug session, so the counts cover the whole run, until a
-  restart (`Reset counts` here, `Restart` in the Profiler tab: one shared
+  reset (`Reset counts` here, `Reset` in the Profiler tab: one shared
   profiler run). If the profiler was stopped, this layer starts it again when
   shown. Reads and writes cannot be counted exactly:
   VICE's `memmapshow` only keeps "ever accessed" flags, and Homebrew's x64sc
@@ -3538,13 +3699,14 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 
 - **Profiler:** VICE's profiler is started with the debug session (it costs
   the emulation nothing measurable), so let the program run, then `Stop Profiler
-  and Show Result` (or `Show Profile So Far`). `Start Profiler` while it counts
-  is a restart: it clears the counts, and the Heat map's exact layer with them
+  and Show Result` (or `Show Profile So Far`). `Start or Reset Profiler` (the
+  `Reset` button of the tab) while it counts is a reset: it clears the counts, and the Heat map's exact layer with them
   (one profiler run per session, read by both; the Heat map's `Reset counts`
   is the same action). VICE's own profiler counts every CPU
   cycle, so the result is exact (VICE 3.8 and later). The editor gutter gets a
   heat map, and the tab lists the hottest routines (click a heading to sort, a
-  row to open the source). `Copy Profile as CSV` copies the table. On a VICE
+  row to open the source). A colour scale (cold to hot) at the right of the
+  table's header shows what the editor's heat colours mean. `Copy Profile as CSV` copies the table. On a VICE
   without `prof` the profile is sampled from the CPU history and says
   "Sampled". Cycles that the VIC steals are not in the counts.
 - **Raster timeline:** `Capture Raster Timeline` stops the program briefly
@@ -3561,7 +3723,9 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 
 Which source lines ran during a debug session. `Debug > Start Code Coverage`
 restarts VICE's profiler (so the Profiler tab's counts and the Heat map's exact
-layer start again with it), let the program run through what you want to test,
+layer start again with it; the Coverage tab says so before you start, and with a result on screen it
+says that Start discards the result, in a note and in the Start button's
+tooltip), let the program run through what you want to test,
 then `Stop Code Coverage` reads every instruction that ran. The commands are
 also in the palette and the Coverage tab (buttons Start, Stop, Clear); they
 have no default key.
@@ -3631,7 +3795,7 @@ or the explorer) opens a file by its extension: `.bin`, `.64c` (character
 sets), `.koa`, `.kla`, `.koala` (Koala bitmaps), `.art`, `.hpi` (Art Studio
 hires), `.ocp` (Advanced Art Studio), `.petmate` (PETSCII screens), `.spd`
 (SpritePad sprites), `.ctm` (CharPad tile/map projects) and the FLI and NUFLI files of 14.1. A raw `.bin` that can be read in several ways asks what
-it is; a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
+it is, and PageZero remembers the answer for that file in the project's saved state (`Tools > Open Graphics File` asks again, to change it); a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
 256) and is saved with the same size (a size that is also a whole number of
 sprites, such as 64 or 512 bytes, still opens as sprites).
 
@@ -3656,6 +3820,19 @@ overlay, unlimited undo. Palettes: Pepto, Colodore and VICE.
   select), then Flip horizontally, Flip vertically and Rotate, then the four
   Shift arrows; a tile/map project adds the map tools (paint, rectangle,
   flood, select). Rest the pointer on a tool for its name and key.
+- **Keys of the canvas** work while the editor has the focus (click it) and
+  no text field is active; they take no Ctrl, Cmd or Alt, so the window's
+  shortcuts keep their meaning:
+  - Tools: `B` pencil, `L` line, `R` rectangle, `Shift+R` filled rectangle,
+    `O` ellipse, `Shift+O` filled ellipse, `F` fill, `S` or `M` select.
+  - `H` flip horizontally, `V` flip vertically, `X` swap the colours.
+  - `1` to `8` select the colour slot in the order of the Colours list.
+  - `G` the character grid, `Shift+G` the pixel grid.
+  - `+` (or `=`) zoom in, `-` zoom out, `0` fit.
+  - `[` and `]` the previous and next sprite or character (a text screen's
+    pen character too); the tile editor keeps `[ ] , .` for its map.
+  - With the Vim option (`gfxhjkl`) `h` and `l` move instead of flipping and
+    drawing lines. The keys do nothing in the middle of a stroke.
 - **The properties panel** at the right: **Colours** lists the colour slots
   of the asset (for example Background, Multicolour 1, Multicolour 2 and
   Sprite colour or Char colour), each with its swatch, its colour's name and
@@ -4022,6 +4199,20 @@ shown on it in the list; the wheel scrolls the graph and the list.
 
 ### 14.5 Exports as a program, as C and as bytes
 
+- `Tools > New Graphics...` makes an empty sprite set (8 sprites), a sprite,
+  a character set (hires or multicolour), a bitmap (hires or multicolour) or a
+  text screen as a file and opens it in its editor. Type the path without an
+  extension (it starts as `assets/new`) and press a kind button; the extension
+  follows the kind (`.spd`, `.64c`, `.art`, `.koa`, `.bin`). A name that is
+  taken gets a number; nothing is overwritten.
+- After `Export Graphics as Program (.prg)` the toast has `Run in VICE`
+  (C64 projects): it starts the exported program without building. After
+  `Export Tiles as .bin Files` (and the plain base-name export) it has
+  `Insert !binary at caret`; `Tools > Insert !binary Line of the Last Export
+  at Caret` does the same from the menu. The line is for the assembler that
+  builds the shown source (ACME `!binary`, 64tass `.binary`, KickAssembler
+  `.import binary`, ca65 `.incbin`, Prog8 `%asmbinary`) with the path seen
+  from that source; a file outside the project is refused.
 - `Tools > Export Graphics as Program (.prg)` works for every kind: bitmaps,
   charsets (shown as a 16x16 screen), text screens (the selected font becomes
   part of the program), sprites (at most 8 hardware sprites: the placements
@@ -4090,7 +4281,10 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   `**`, shifts, `& | ^ ~`, `<` and `>` for the low and high byte, `sin`, `sqrt`
   and friends. `cia(50)` is the CIA timer latch for 50 Hz, `sid(a4)` the SID
   frequency register of a note (note names like `c#3` and `eb2` are pitches in
-  Hz; PAL or NTSC clock is a choice).
+  Hz; PAL or NTSC clock is a choice). It starts with the number selected in the
+  editor, or the one under the caret. Enter copies the hex value to the
+  clipboard and never changes your code; `Copy hex`, `Copy dec` and `Copy bin`
+  copy one base, and `Insert at caret` puts the hex value into the code.
 - **Hex editor** (`Tools > Open in Hex Editor...`): opens any file. (A `.prg` opened from the explorer or `File > Open` shows the
   `.prg` inspector; open it here for the bytes.) In a `.prg` the first two
   bytes are the load address, shown in the header, and the address column
@@ -4329,6 +4523,13 @@ model. The audio stops three seconds after the last key.
 
 ### 15.4 Music tools and menu
 
+`Add to project` (a button on the Player tab's tune card and in the HVSC tab,
+and `View > SID > SID: Add Tune to Project and Insert Player`) takes the tune
+you are listening to or have selected, copies it to `music/` (a name that is
+free; the same tune twice is one entry), lists it in the project file and
+writes the include lines and the player code at the caret of the shown source,
+for its assembler, with the load address of the tune. Then build.
+
 `Music` menu: `Toggle Music Panel`, `Toggle Sound Effects Editor`, `Add Tune to
 Project`, `Insert Tune Include at Caret`, `Insert Player Code at Caret`,
 `Relocate Tune with sidreloc`, `Open Song in Tracker`, `Export Tracker Song and
@@ -4471,6 +4672,13 @@ files = [{ path = "data/level1.prg", name = "level1" }]
 Every image is checked when it is read: links out of range, loops and
 cross-linked chains are reported as errors and never hang the program.
 
+**New disk image.** `File > New Disk Image...` (also in the command palette)
+makes an empty formatted image in the project and opens it in the disk tab.
+Type the path without an extension (`disks/game`; a taken name gets a number,
+the path stays inside the project) and press Enter for a `.d64`, or click
+`D64`, `D71` or `D81`. Then type the disk name (up to 16 characters) and the
+two-character disk ID. Tapes cannot be created this way.
+
 **Disk tab.** Opening a `.d64`, `.d71`, `.d81`, `.t64` or `.tap` (explorer,
 File > Open, quick open) shows it in a disk tab: the directory on the left,
 the BAM on the right (every sector coloured by the file that owns it; red is a
@@ -4485,6 +4693,13 @@ block used by no file; click a sector to select its file), and a toolbar.
   directory; Separator adds a line made of a closed `DEL` entry without blocks
   (dashes, a graphic line or a name of your own); Delete frees the blocks.
 - Disk name and ID change the header.
+- Run starts the selected closed PRG in VICE: the whole image is autostarted
+  with that file chosen, so the program can load the other files of the disk.
+  Run disk (also in the context menu) autostarts the image, which loads its
+  first program. Unsaved changes are saved first. Both need an open C64
+  project. Only where VICE cannot choose a file (a 1581 partition, a tape
+  image) is the PRG taken off the image into a temporary folder and run
+  alone, without the other files.
 - Every change is made in memory, can be undone and redone (Ctrl+Z,
   Ctrl+Shift+Z or the buttons), and is written by Save (Ctrl+S, Save All)
   through a temporary file and a rename. Closing a changed image asks first.
@@ -4735,6 +4950,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Mod+Shift+M | Toggle Problems |
 | Ctrl+Shift+T (Cmd+U on a Mac) | Run 6502 Tests |
 | Ctrl+Shift+G | Toggle Git Panel |
+| Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
 | F8, Shift+F8 | Next, Previous Problem |
 | F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
 | Mod+N, Mod+O | New File, Open File |
@@ -4762,6 +4978,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Ctrl+G | Go to Line |
 | Ctrl+Shift+Y, Ctrl+Shift+J | Go to Address, Go to BASIC Line |
 | F12, Shift+F12 | Go to Definition, Find References |
+| F2 | Rename Symbol (in the editor; F2 in the tree renames the file) |
 | Mod+\, Mod+Shift+\ | Split Right, Split Down |
 | Mod+1 to Mod+4 | Focus Group 1 to 4 |
 | F1 | Help on the word at the caret |
@@ -4799,6 +5016,7 @@ from the table above:
 | Cmd+Alt+G | Ctrl+Shift+Y | Go to Address |
 | Cmd+Alt+J | Ctrl+Shift+J | Go to BASIC Line |
 | Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
+| Cmd+Alt+C, Cmd+Alt+A, Cmd+Alt+P | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
 | Cmd+U | Ctrl+Shift+T | Run 6502 Tests |
@@ -4856,8 +5074,8 @@ in both.
   An edit made while PageZero runs applies as soon as you come back to the
   window (it gets the focus). Unless you started with `-lang`, which then
   keeps its language for the whole run.
-- To switch at once, use `View > Language: English` or `View > Language:
-  Polski` (also in the command palette). The menus and texts change
+- To switch at once, use `View > Appearance > Language: English` or
+  `Language: Polski` (also in the command palette). The menus and texts change
   immediately and the choice is written to `[ui] language`.
 - To choose it for one run, start the program with `-lang`:
 

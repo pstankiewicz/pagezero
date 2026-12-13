@@ -1,11 +1,13 @@
 package ui
 
 import (
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"pagezero/internal/coverage"
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
@@ -136,5 +138,27 @@ func TestCoverageRunThroughTheSession(t *testing.T) {
 	r.frame()
 	if r.s.keep.cov != nil {
 		t.Fatal("result kept")
+	}
+}
+
+// With a result on screen the Coverage tab still warns that Start discards
+// it: in the header note and as the Start button's tooltip.
+func TestCoverageWarnsWithResult(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	r.s.keep.cov = coverage.Compute(coverageInfo(), []coverage.Ran{{Addr: 0x0801, Count: 1}}, coverage.Options{})
+	r.s.dbg.tab = tabCoverage
+	r.frame()
+	r.frame()
+	d := r.s.dbg
+	if len(d.btnRects) == 0 {
+		t.Fatal("no buttons drawn")
+	}
+	start := d.btnRects[0]
+	d.mouse = start.Min.Add(image.Pt(3, 3))
+	r.frame()
+	if d.tipRect != start {
+		t.Errorf("no tooltip on Start: tip %v, button %v", d.tipRect, start)
 	}
 }

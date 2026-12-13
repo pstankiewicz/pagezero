@@ -103,7 +103,7 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	iw := left - 2*cw
 
 	// Tune info.
-	rows := 6
+	rows := 7
 	warn, warnCol := "", tok().TextSecondary
 	switch {
 	case t.FMOPL:
@@ -176,6 +176,8 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 		y += rh
 	}
 	p.text(ix, y, iw, shortPath(sess.Path(), sidLeftCols-2), tok().TextSecondary)
+	y += rh
+	p.button("addproj", ix, y, s.tr.T("sid_add_to_project"), false, s.sidAddToProject)
 	y += rh + cpad + p.gtx.Dp(sidCardPad)
 
 	// Playback.

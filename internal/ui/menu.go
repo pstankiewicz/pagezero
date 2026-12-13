@@ -114,161 +114,190 @@ func (m *menuState) active() bool { return m.pop != nil || m.hot >= 0 }
 
 // cmdEnabled tells whether a command can run now.
 func (s *state) cmdEnabled(c ide.Command) bool {
+	on, _ := s.cmdState(c)
+	return on
+}
+
+// Why a command cannot run: the reason keys of cmdState.
+const (
+	whyGeneric = "generic"
+	whyProject = "project"
+	whySession = "session"
+	whyFile    = "file"
+	whyGfx     = "gfx"
+	whyC64     = "c64"
+)
+
+// gate is the answer of cmdState: on, or off with a reason.
+func gate(on bool, why string) (bool, string) {
+	if on {
+		return true, ""
+	}
+	return false, why
+}
+
+// cmdState tells whether a command can run now and, when it cannot, why (a
+// why* key). It is the one place that decides: the menus, the toolbar, the
+// shortcuts and the palette all read it.
+func (s *state) cmdState(c ide.Command) (bool, string) {
 	code := s.fgroup().cur() != nil && s.fgroup().cur().od != nil
 	gfxTab := s.curGfx() != nil
 	session := s.dbgStatus.Active
 	hasProject := s.wsLoaded && s.ws.Project != nil
 	if en, ok := s.petsciiCmdEnabled(c); ok {
-		return en
+		return gate(en, whyGeneric)
 	}
 	if c64OnlyCommand(c) && !s.machineProfile().IsC64() {
-		return false
+		return false, whyC64
 	}
 	switch c {
+	case ide.CmdFileNewDisk:
+		return gate(hasProject, whyProject)
 	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate:
-		return hasProject
+		// The latter offers to make pagezero.toml.
+		return gate(hasProject || s.folderWithoutProject(), whyProject)
 	case ide.CmdPrgExportListing:
 		v := s.currentPRG()
-		return v != nil && len(v.info.Listings) > 0
+		return gate(v != nil && len(v.info.Listings) > 0, whyGeneric)
 	case ide.CmdPrgExportSource:
 		v := s.currentPRG()
-		return v != nil && v.info.HasEntry
+		return gate(v != nil && v.info.HasEntry, whyGeneric)
 	case ide.CmdStop:
-		return s.ctl.Status().Busy || s.ctl.SessionRunning()
+		return gate(s.ctl.Status().Busy || s.ctl.SessionRunning(), whySession)
 	case ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
 		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdDebugSwitchTarget, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
 		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdCoverageStart,
 		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame,
 		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList:
-		return session
+		return gate(session, whySession)
 	case ide.CmdRestartProgram:
-		return hasProject
+		return gate(hasProject, whyProject)
 	case ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdSnapshotSave, ide.CmdSnapshotRestore:
-		return s.ctl.SessionRunning()
+		return gate(s.ctl.SessionRunning(), whySession)
 	case ide.CmdProfileClear, ide.CmdProfileCopyCSV:
-		return s.keep.a != nil
+		return gate(s.keep.a != nil, whyGeneric)
 	case ide.CmdTimelineClear:
-		return s.keep.tl != nil
+		return gate(s.keep.tl != nil, whyGeneric)
 	case ide.CmdVICClear, ide.CmdVICCopy:
-		return session && s.dbgStatus.VIC.Capture != nil
+		return gate(session && s.dbgStatus.VIC.Capture != nil, whySession)
 	case ide.CmdCoverageStop:
-		return session && s.dbgStatus.Coverage.Mode == ide.CoverageRunning && !s.dbgStatus.Coverage.Busy
+		return gate(session && s.dbgStatus.Coverage.Mode == ide.CoverageRunning && !s.dbgStatus.Coverage.Busy, whySession)
 	case ide.CmdCoverageClear:
-		return s.keep.cov != nil || s.dbgStatus.Coverage.Mode == ide.CoverageRunning
+		return gate(s.keep.cov != nil || s.dbgStatus.Coverage.Mode == ide.CoverageRunning, whyGeneric)
 	case ide.CmdToggleBreakpoint, ide.CmdGfxEditAtCaret:
-		return code && s.gfx.imp == nil
+		return gate(code && s.gfx.imp == nil, whyFile)
 	case ide.CmdToggleDebugDock:
-		return session
+		return gate(session, whySession)
 	case ide.CmdPanelRegs, ide.CmdPanelStack, ide.CmdPanelDisasm, ide.CmdPanelLocals, ide.CmdPanelVars, ide.CmdPanelWatch,
 		ide.CmdPanelMemory, ide.CmdPanelScreen, ide.CmdPanelGfx, ide.CmdPanelHeat, ide.CmdPanelIO, ide.CmdPanelSID, ide.CmdPanelVIC,
 		ide.CmdPanelProfile, ide.CmdPanelTimeline, ide.CmdPanelCoverage, ide.CmdPanelHistory, ide.CmdPanelRewind,
 		ide.CmdPanelSnapshots, ide.CmdPanelPoints:
 		on, _ := s.panelCmdEnabled(c)
-		return on
+		return gate(on, whyGeneric)
 	case ide.CmdPreviewOptimize:
-		return s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur))
+		return gate(s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur)), whyGeneric)
 	case ide.CmdToolTable, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc, ide.CmdToolGradient:
-		return true
+		return gate(true, whyGeneric)
 	case ide.CmdToolLint:
-		return code
+		return gate(code, whyFile)
 	case ide.CmdToolLintClear:
-		return len(s.lint) > 0
+		return gate(len(s.lint) > 0, whyGeneric)
 	case ide.CmdAsmTestRun:
-		return code && !s.asmt.running
+		return gate(code && !s.asmt.running, whyFile)
 	case ide.CmdAsmTestClear:
-		return len(s.asmt.probs) > 0 || s.asmt.running || len(s.gt.probs) > 0 || s.gt.running
+		return gate(len(s.asmt.probs) > 0 || s.asmt.running || len(s.gt.probs) > 0 || s.gt.running, whyGeneric)
 	case ide.CmdGameTestRecord:
 		// Always: recordGame says why it cannot record.
-		return true
+		return gate(true, whyGeneric)
 	case ide.CmdGameTestStop, ide.CmdGameTestAddAssert:
-		return s.gt.rec != nil
+		return gate(s.gt.rec != nil, whyGeneric)
 	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG:
-		return gfxTab
+		return gate(gfxTab, whyGfx)
 	case ide.CmdGfxExportPointers:
-		return gfxTab && s.curGfx().ed.Kind == gfxed.KindSprites
+		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindSprites, whyGfx)
 	case ide.CmdGfxExportC:
-		return gfxTab && s.curGfx().ed.Kind == gfxed.KindScreen
+		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindScreen, whyGfx)
 	case ide.CmdGfxConvertFLI:
 		if !gfxTab {
-			return false
+			return gate(false, whyGfx)
 		}
 		k := s.curGfx().ed.Kind
-		return k == gfxed.KindFLI || k == gfxed.KindNUFLI
+		return gate(k == gfxed.KindFLI || k == gfxed.KindNUFLI, whyGfx)
 	case ide.CmdGfxExportBins:
-		return gfxTab && s.curGfx().ed.Kind == gfxed.KindTiles
+		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindTiles, whyGfx)
 	case ide.CmdEditUndo:
 		if t := s.fgroup().cur(); t != nil && t.dt != nil {
-			return t.dt.writable() && len(t.dt.undo) > 0
+			return gate(t.dt.writable() && len(t.dt.undo) > 0, whyGeneric)
 		}
-		return code
+		return gate(code, whyGeneric)
 	case ide.CmdEditRedo:
 		if t := s.fgroup().cur(); t != nil && t.dt != nil {
-			return t.dt.writable() && len(t.dt.redo) > 0
+			return gate(t.dt.writable() && len(t.dt.redo) > 0, whyGeneric)
 		}
-		return code
+		return gate(code, whyGeneric)
 	case ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll,
 		ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove, ide.CmdEditAddCaretBelow,
 		ide.CmdEditCollapseCarets, ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev,
 		ide.CmdEditFindSelectAll, ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindInSelection, ide.CmdEditFindPreserveCase,
 		ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewWordWrap:
-		return code
+		return gate(code, whyFile)
 	case ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles:
-		return s.exp.rootPath() != ""
+		return gate(s.exp.rootPath() != "", whyProject)
 	case ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileClose, ide.CmdFileCloseAll:
-		return s.fgroup().cur() != nil
+		return gate(s.fgroup().cur() != nil, whyFile)
 	case ide.CmdFileCloseFolder:
-		return s.exp.rootPath() != ""
+		return gate(s.exp.rootPath() != "", whyProject)
 	case ide.CmdTrustFolder:
 		d := s.trustTarget()
-		return d != "" && s.trustedBy(d) == ""
+		return gate(d != "" && s.trustedBy(d) == "", whyGeneric)
 	case ide.CmdUntrustFolder:
-		return s.trustedBy(s.trustTarget()) != ""
+		return gate(s.trustedBy(s.trustTarget()) != "", whyGeneric)
 	case ide.CmdFileSaveAll:
-		return len(s.unsavedNames()) > 0
+		return gate(len(s.unsavedNames()) > 0, whyGeneric)
 	case ide.CmdProjectExport, ide.CmdProjectPortability:
-		return s.ws.Project != nil && !s.ws.Implicit
+		return gate(s.ws.Project != nil && !s.ws.Implicit, whyProject)
 	case ide.CmdProjectPortFix:
-		return len(s.pk.issues) > 0
+		return gate(len(s.pk.issues) > 0, whyGeneric)
 	case ide.CmdViewSplitRight:
-		return s.groupCount() < 4 && len(s.grid.rows[s.grid.fr]) < 2
+		return gate(s.groupCount() < 4 && len(s.grid.rows[s.grid.fr]) < 2, whyGeneric)
 	case ide.CmdViewSplitDown:
-		return s.groupCount() < 4 && len(s.grid.rows) < 2
+		return gate(s.groupCount() < 4 && len(s.grid.rows) < 2, whyGeneric)
 	case ide.CmdViewCloseGroup:
-		return s.groupCount() > 1
+		return gate(s.groupCount() > 1, whyGeneric)
 	case ide.CmdViewGroup1:
-		return s.groupCount() >= 1
+		return gate(s.groupCount() >= 1, whyGeneric)
 	case ide.CmdViewGroup2:
-		return s.groupCount() >= 2
+		return gate(s.groupCount() >= 2, whyGeneric)
 	case ide.CmdViewGroup3:
-		return s.groupCount() >= 3
+		return gate(s.groupCount() >= 3, whyGeneric)
 	case ide.CmdViewGroup4:
-		return s.groupCount() >= 4
+		return gate(s.groupCount() >= 4, whyGeneric)
 	case ide.CmdTabNext, ide.CmdTabPrev:
-		return len(s.fgroup().tabs) > 1
-	case ide.CmdGoLine, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdHelpSymbol, ide.CmdEditContextMenu, ide.CmdQuickFix:
-		return code
+		return gate(len(s.fgroup().tabs) > 1, whyGeneric)
+	case ide.CmdGoLine, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdHelpSymbol, ide.CmdEditContextMenu, ide.CmdQuickFix, ide.CmdEditRename:
+		return gate(code, whyFile)
 	case ide.CmdNextProblem, ide.CmdPrevProblem:
-		return s.probs.Len() > 0
+		return gate(s.probs.Len() > 0, whyGeneric)
 	case ide.CmdGitContinue, ide.CmdGitAbort:
-		return s.gp.st != nil && s.gp.st.Operation != ""
+		return gate(s.gp.st != nil && s.gp.st.Operation != "", whyGeneric)
 	case ide.CmdGitStageHunk, ide.CmdGitDiscardHunk:
 		t := s.fgroup().cur()
-		return t != nil && t.od != nil && t.od.gitDiff != nil && !t.od.gitDiff.staged
+		return gate(t != nil && t.od != nil && t.od.gitDiff != nil && !t.od.gitDiff.staged, whyGeneric)
 	case ide.CmdGitUnstageHunk:
 		t := s.fgroup().cur()
-		return t != nil && t.od != nil && t.od.gitDiff != nil && t.od.gitDiff.staged
+		return gate(t != nil && t.od != nil && t.od.gitDiff != nil && t.od.gitDiff.staged, whyGeneric)
 	case ide.CmdGitInit:
-		return s.gp.state == gpsNotRepo || s.gp.state == gpsUnknown && s.trustTarget() != ""
+		return gate(s.gp.state == gpsNotRepo || s.gp.state == gpsUnknown && s.trustTarget() != "", whyGeneric)
 	case ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:
-		return s.gp.state == gpsOK || !s.gp.visible
+		return gate(s.gp.state == gpsOK || !s.gp.visible, whyGeneric)
 	case ide.CmdSIDPlayPause:
-		return s.sid.sess != nil && s.sid.sess.Tune() != nil
+		return gate(s.sid.sess != nil && s.sid.sess.Tune() != nil, whyGeneric)
 	case ide.CmdSIDStop:
-		return s.sid.sess != nil && s.sid.sess.State() != sid.Stopped
+		return gate(s.sid.sess != nil && s.sid.sess.State() != sid.Stopped, whyGeneric)
 	case ide.CmdViewMenu:
-		return !s.nm.on()
+		return gate(!s.nm.on(), whyGeneric)
 	}
-	return true
+	return true, ""
 }
 
 // c64OnlyCommand reports whether a command works with what only a C64 has:
@@ -277,8 +306,8 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 // machine.
 func c64OnlyCommand(c ide.Command) bool {
 	switch c {
-	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard,
-		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI:
+	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject,
+		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxInsertBinary, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI:
 		return true
 	}
 	return false
@@ -325,7 +354,7 @@ func (s *state) initMenu() {
 	m.gen++
 	m.tops = []menuTop{
 		{s.tr.T("menu_file"), func() []menuItem {
-			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileOpen, ide.CmdFileOpenFolder, ide.CmdFilePrgToProject, ide.CmdFileCloseFolder),
+			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder, ide.CmdFilePrgToProject, ide.CmdFileCloseFolder),
 				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}}, sepItem,
 				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
 				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem,
@@ -338,7 +367,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev, ide.CmdEditFindInSelection,
 					ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindPreserveCase), sepItem,
 				cmds(ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles), sepItem,
-				cmds(ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditAutoNumber, ide.CmdEditVim), sepItem,
+				cmds(ide.CmdEditRename, ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditAutoNumber, ide.CmdEditVim), sepItem,
 				cmds(ide.CmdEditContextMenu, ide.CmdQuickFix))
 		}},
 		{s.tr.T("menu_selection"), func() []menuItem {
@@ -350,11 +379,10 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
 				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
-				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
-				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl),
-				[]menuItem{{label: s.tr.T("menu_theme"), sub: s.themeItems}}, sepItem,
+				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage), sepItem,
+				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems}}, sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
-					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard)
+					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject)
 				}}}, sepItem,
 				[]menuItem{{label: s.tr.T("menu_focus_group"), sub: func() []menuItem {
 					return cmds(ide.CmdViewGroup1, ide.CmdViewGroup2, ide.CmdViewGroup3, ide.CmdViewGroup4)
@@ -370,17 +398,20 @@ func (s *state) initMenu() {
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {
+			sub := func(label string, cs ...ide.Command) []menuItem {
+				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
+			}
 			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause), sepItem,
-				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget), sepItem,
-				cmds(ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList), sepItem,
-				cmds(ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI), sepItem,
-				cmds(ide.CmdToggleBreakpoint), sepItem,
-				cmds(ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList), sepItem,
-				cmds(ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel), sepItem,
-				cmds(ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV), sepItem,
-				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear), sepItem,
-				cmds(ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear), sepItem,
-				cmds(ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear), sepItem,
+				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdToggleBreakpoint), sepItem,
+				sub(s.tr.T("menu_debug_more_step"), ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget),
+				sub(s.tr.T("menu_debug_reverse"), ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList),
+				sub(s.tr.T("menu_debug_stop_on"), ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI),
+				sub(s.tr.T("menu_debug_snapshots"), ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList),
+				sub(s.tr.T("menu_debug_stopwatch"), ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel),
+				sub(s.tr.T("menu_debug_profiler"), ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV),
+				sub(s.tr.T("menu_debug_timeline"), ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear),
+				sub(s.tr.T("menu_debug_vic"), ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear),
+				sub(s.tr.T("menu_debug_coverage"), ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear), sepItem,
 				[]menuItem{{label: s.tr.T("menu_debug_panels"), sub: s.panelMenuItems}})
 		}},
 		{s.tr.T("menu_git"), func() []menuItem {
@@ -401,8 +432,8 @@ func (s *state) initMenu() {
 				cmds(ide.CmdToolHex, ide.CmdToolDisasm), sepItem,
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
 				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,
-				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
-				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportBins))
+				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
+				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary))
 		}},
 		{s.tr.T("menu_music"), func() []menuItem {
 			return join(cmds(ide.CmdMusicToggle, ide.CmdSFXToggle), sepItem,
@@ -793,9 +824,11 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.inlay
 	case ide.CmdViewCoverage:
 		return !s.keep.covHide
+	case ide.CmdThemeSystem:
+		return s.themeSystem
 	case ide.CmdThemePageZeroDark, ide.CmdThemePageZeroLight, ide.CmdThemeSolarizedDark, ide.CmdThemeSolarizedLight,
 		ide.CmdThemeGruvboxDark, ide.CmdThemeNord, ide.CmdThemeC64:
-		return themeOf(it.cmd) == tok()
+		return !s.themeSystem && themeOf(it.cmd) == tok()
 	case ide.CmdViewLanguageEn:
 		return s.langIs("en")
 	case ide.CmdViewLanguagePl:

@@ -122,8 +122,10 @@ func (c *Controller) pollWindow(l *live) {
 }
 
 // Restart resets the emulator and starts the last built program again,
-// without a build. It returns ErrNoSession when no plain run is going,
-// and ErrBusy while a job is.
+// without a build. Under the debugger the same debug session goes on: its
+// breakpoints and watches stay and the program starts again (a stopped
+// program is let go first). It returns ErrNoSession when nothing runs, and
+// ErrBusy while a job does.
 func (c *Controller) Restart() error {
 	c.mu.Lock()
 	if c.busy || c.shut {
@@ -131,14 +133,38 @@ func (c *Controller) Restart() error {
 		return ErrBusy
 	}
 	l := c.sess
-	if l == nil || l.dbg != nil || l.res == nil || l.job.Project == nil {
+	if l == nil || l.res == nil || l.job.Project == nil {
 		c.mu.Unlock()
 		return ErrNoSession
+	}
+	if d := l.dbg; d != nil {
+		res, inject := l.res, l.inject
+		c.mu.Unlock()
+		return c.restartDebug(d, res, inject)
 	}
 	job := l.job
 	job.Restart = true
 	c.mu.Unlock()
 	return c.Start(job)
+}
+
+// restartDebug starts the program again inside the running debug session.
+func (c *Controller) restartDebug(d *Debug, res *build.Result, inject bool) error {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	var err error
+	if res.Language == project.LangCart {
+		err = d.sess.Reset(ctx, true)
+	} else {
+		so := startOptions(res, d.mach)
+		so.Inject = inject
+		err = d.sess.Autostart(ctx, res.Output, so)
+	}
+	if err != nil {
+		return fmt.Errorf("restarting the program: %w", err)
+	}
+	c.publish(func(st *Status) { st.Debug = d.Status() }, false)
+	return nil
 }
 
 // ToggleSound flips "sound" in the settings and applies it to the running

@@ -361,6 +361,7 @@ func (s *state) toggleOpt(which int) {
 	}
 	if b.open {
 		s.findChanged()
+		s.filesSchedule()
 	} else {
 		b.m = nil
 	}
@@ -373,6 +374,7 @@ func (s *state) togglePreserve() {
 	b.preserve = !b.preserve
 	if b.open {
 		s.findChanged()
+		s.filesSchedule()
 	}
 }
 
@@ -583,6 +585,9 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 			switch ev.(type) {
 			case widget.ChangeEvent:
 				changed = ed != &b.glob
+				if b.files {
+					s.filesSchedule()
+				}
 			case widget.SubmitEvent:
 				switch {
 				case ed == &b.rep && !b.files:

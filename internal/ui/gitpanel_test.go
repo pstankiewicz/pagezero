@@ -168,10 +168,10 @@ func TestGitPanelStageCommitAndHistory(t *testing.T) {
 	if len(gp.rows) != 4 || !gp.rows[0].header || gp.rows[1].e.Path != "main.asm" || gp.sel != 1 {
 		t.Fatalf("rows %+v sel %d", gp.rows, gp.sel)
 	}
-	// Committing with nothing staged and with no message are refused.
-	s.gitCommit()
-	if !strings.Contains(gp.note, "Nothing is staged") {
-		t.Fatalf("note %q", gp.note)
+	// Committing with nothing staged offers Commit All (the refusal for no
+	// message is in TestGitPanelCommitAll).
+	if !s.gitCommitAll() {
+		t.Fatal("no Commit All")
 	}
 	// Space stages the selected file.
 	gp.sel = 1

@@ -457,8 +457,11 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 	if h.ix.Truncated {
 		count += " " + s.tr.T("sid_hv_truncated")
 	}
-	p.text(ex+ew+cw, 0, W-ex-ew-cw, count, tok().TextSecondary)
-	p.button("choose", W-(utf8.RuneCountInString(s.tr.T("sid_hv_choose"))+2)*cw, 0, s.tr.T("sid_hv_choose"), false, s.hvscChoose)
+	chooseW := (utf8.RuneCountInString(s.tr.T("sid_hv_choose")) + 2) * cw
+	addW := (utf8.RuneCountInString(s.tr.T("sid_add_to_project")) + 2) * cw
+	p.text(ex+ew+cw, 0, max(W-ex-ew-cw-chooseW-addW-cw, 0), count, tok().TextSecondary)
+	p.button("choose", W-chooseW, 0, s.tr.T("sid_hv_choose"), false, s.hvscChoose)
+	p.button("addproj", W-chooseW-addW-cw/2, 0, s.tr.T("sid_add_to_project"), false, s.sidAddToProject)
 
 	// The list.
 	listW := W * 3 / 5

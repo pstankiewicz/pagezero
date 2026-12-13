@@ -27,8 +27,14 @@ const (
 	maxBreakText       = 1000 // bytes of a condition or a log message
 	maxBreakIgnore     = 1 << 24
 	maxWorkspaces      = 24
+	maxGfxKinds        = 500 // remembered answers per workspace
 	MaxRecent          = 12
+	// MaxPaletteMRU is how many recently used palette entries are kept.
+	MaxPaletteMRU = 20
+	maxMRUText    = 300
 
+	MinDockHeight     = 60
+	MaxDockHeight     = 4000
 	MinSIDPanelHeight = 100
 	MaxSIDPanelHeight = 4000
 	MinSidebarWidth   = 120
@@ -129,6 +135,10 @@ type WorkspaceState struct {
 	// target of the open file); RunUltimate says Run sends to the Ultimate.
 	Target      string `json:"target,omitempty"`
 	RunUltimate bool   `json:"run_ultimate,omitempty"`
+	// GfxKinds is the answer to "What is this data?" per raw file: a
+	// slash path relative to the workspace root (an absolute one outside it)
+	// and the ID of the chosen reading ("hex" is the hex editor).
+	GfxKinds map[string]string `json:"gfx_kinds,omitempty"`
 }
 
 // BreakpointState is one saved breakpoint: what the user set, not what the
@@ -200,13 +210,24 @@ type SavedSession struct {
 	ToolbarHidden bool `json:"toolbar_hidden,omitempty"`
 	// SIDPanelHeight is the height in dp the user gave the SID panel; 0 is the
 	// default.
-	SIDPanelHeight int    `json:"sid_panel_height,omitempty"`
+	SIDPanelHeight int `json:"sid_panel_height,omitempty"`
+	// DockHeight is the height in dp the user gave the debug dock; 0 is the
+	// default. DockRegsHidden says the user collapsed its registers column.
+	DockHeight     int    `json:"dock_height,omitempty"`
+	DockRegsHidden bool   `json:"dock_regs_hidden,omitempty"`
 	Last           string `json:"last,omitempty"` // the workspace of the previous run
+	// NewProjectTemplate and NewProjectParent are what the New Project
+	// dialog used last: the template ID and the folder the project went into.
+	NewProjectTemplate string `json:"new_project_template,omitempty"`
+	NewProjectParent   string `json:"new_project_parent,omitempty"`
 	// GuideDone lists the hints the user hid for good.
-	GuideDone     []string                   `json:"guide_done,omitempty"`
-	RecentFiles   []string                   `json:"recent_files,omitempty"`
-	RecentFolders []string                   `json:"recent_folders,omitempty"`
-	Workspaces    map[string]*WorkspaceState `json:"workspaces,omitempty"`
+	GuideDone     []string `json:"guide_done,omitempty"`
+	RecentFiles   []string `json:"recent_files,omitempty"`
+	RecentFolders []string `json:"recent_folders,omitempty"`
+	// PaletteMRU lists the entries the palette ran last, newest first: "c:"
+	// and a command ID, or "f:" and a project-relative file.
+	PaletteMRU []string                   `json:"palette_mru,omitempty"`
+	Workspaces map[string]*WorkspaceState `json:"workspaces,omitempty"`
 }
 
 // NewSession returns an empty session.
@@ -251,6 +272,30 @@ func PushRecent(list []string, p string) []string {
 	for _, q := range list {
 		if PathKey(q) != PathKey(p) && len(out) < MaxRecent {
 			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// PushMRU puts an entry of the palette first, drops an older copy of it and
+// keeps MaxPaletteMRU entries.
+func PushMRU(list []string, e string) []string {
+	out := make([]string, 0, min(len(list)+1, MaxPaletteMRU))
+	out = append(out, e)
+	for _, q := range list {
+		if q != e && len(out) < MaxPaletteMRU {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// cleanMRU keeps the well-formed entries of a palette list, up to the cap.
+func cleanMRU(in []string) []string {
+	var out []string
+	for _, e := range in {
+		if len(e) > 2 && len(e) <= maxMRUText && (e[:2] == "c:" || e[:2] == "f:") && len(out) < MaxPaletteMRU {
+			out = append(out, e)
 		}
 	}
 	return out
@@ -303,11 +348,23 @@ func (s *SavedSession) validate() {
 	if s.SIDPanelHeight != 0 {
 		s.SIDPanelHeight = min(max(s.SIDPanelHeight, MinSIDPanelHeight), MaxSIDPanelHeight)
 	}
+	if s.DockHeight != 0 {
+		s.DockHeight = min(max(s.DockHeight, MinDockHeight), MaxDockHeight)
+	}
 	if !filepath.IsAbs(s.Last) {
 		s.Last = ""
 	}
+	if filepath.IsAbs(s.NewProjectParent) {
+		s.NewProjectParent = filepath.Clean(s.NewProjectParent)
+	} else {
+		s.NewProjectParent = ""
+	}
+	if len(s.NewProjectTemplate) > 64 {
+		s.NewProjectTemplate = ""
+	}
 	s.RecentFiles = cleanPaths(s.RecentFiles)
 	s.RecentFolders = cleanPaths(s.RecentFolders)
+	s.PaletteMRU = cleanMRU(s.PaletteMRU)
 	if s.Workspaces == nil {
 		s.Workspaces = map[string]*WorkspaceState{}
 	}
@@ -412,6 +469,23 @@ func (w *WorkspaceState) validate() {
 	w.DataMarks = cleanDataMarks(w.DataMarks)
 	w.DebugView = cleanDebugView(w.DebugView)
 	w.Target = cleanTargetName(w.Target)
+	w.GfxKinds = cleanGfxKinds(w.GfxKinds)
+}
+
+// cleanGfxKinds keeps the remembered readings with sane keys and IDs, at most
+// maxGfxKinds of them.
+func cleanGfxKinds(in map[string]string) map[string]string {
+	var out map[string]string
+	for k, v := range in {
+		if k == "" || len(k) > 4096 || len(v) == 0 || len(v) > 64 || !utf8.ValidString(k) || !utf8.ValidString(v) || len(out) >= maxGfxKinds {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // cleanTargetName drops a pinned target name that is too long or has control

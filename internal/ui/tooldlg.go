@@ -54,9 +54,10 @@ type toolDlg struct {
 
 	compute func(d *toolDlg)
 	// the result
-	out    []string // preview lines
-	text   string   // what Insert and Copy use
-	note   string   // translated message, an error when err is set
+	out    []string  // preview lines
+	text   string    // what Insert and Copy use
+	copies [3]string // the calculator: hex, decimal and binary, for the Copy buttons
+	note   string    // translated message, an error when err is set
 	err    bool
 	fonts  []gfxed.Font
 	swatch []int // colours to show as bars
@@ -67,7 +68,7 @@ type toolDlg struct {
 	scroll int
 	speed  int
 
-	scrim, box, bIns, bCopy, bClose hit
+	scrim, box, bIns, bCopy, bCopyDec, bCopyBin, bClose hit
 }
 
 func (f *tdField) value() string {
@@ -220,7 +221,7 @@ func (s *state) openTool(kind string) {
 	case "calc":
 		td.title = s.tr.T("cmd_tools_calc")
 		td.fields = []*tdField{
-			s.textField(s.tr.T("calc_expr"), "$d018 + 1"),
+			s.textField(s.tr.T("calc_expr"), s.calcPrefill()),
 			s.choiceField(s.tr.T("calc_bits"), 1, "8", "16"),
 			s.choiceField(s.tr.T("calc_clock"), 0, "PAL", "NTSC"),
 		}
@@ -343,6 +344,7 @@ func (s *state) computeText(td *toolDlg) {
 func (s *state) computeCalc(td *toolDlg) {
 	f := td.fields
 	td.out, td.text, td.note, td.err = nil, "", "", false
+	td.copies = [3]string{}
 	bits := 8
 	if f[1].idx == 1 {
 		bits = 16
@@ -353,6 +355,7 @@ func (s *state) computeCalc(td *toolDlg) {
 		return
 	}
 	td.text = r.Hex()
+	td.copies = [3]string{r.Hex(), r.Dec(), r.Bin()}
 	line := func(txt string) { td.out = append(td.out, txt) }
 	td.out = append(td.out, "  hex   "+r.Hex(), "  dec   "+r.Dec(), "  "+s.tr.T("calc_signed")+"   "+r.SignedDec(), "  bin   "+r.Bin())
 	if r.ASCII != 0 {
@@ -410,11 +413,72 @@ func (s *state) toolInsert() {
 	}
 }
 
-func (s *state) toolCopy() {
-	if td := s.td; td != nil && td.text != "" {
-		s.gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(td.text))})
-		s.status = s.tr.T("tool_copied")
+func (s *state) toolCopy() { s.toolCopyText(func(td *toolDlg) string { return td.text }) }
+
+// toolCopyText puts what pick gives on the clipboard and says so.
+func (s *state) toolCopyText(pick func(*toolDlg) string) {
+	td := s.td
+	if td == nil {
+		return
 	}
+	txt := pick(td)
+	if txt == "" {
+		return
+	}
+	s.gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(txt))})
+	s.status = s.tr.TF("tool_copied_text", map[string]any{"Text": txt})
+}
+
+// toolEnter is the Enter key of a tool dialog. The calculator only copies its
+// result: a calculation must not change the source file by accident.
+func (s *state) toolEnter() {
+	if s.td != nil && s.td.kind == "calc" {
+		s.toolCopy()
+		return
+	}
+	s.toolInsert()
+}
+
+// calcPrefill is the number the calculator starts with: the selection of the
+// shown code, else the number touching the caret, else an example.
+func (s *state) calcPrefill() string {
+	const example = "$d018 + 1"
+	t := s.fgroup().cur()
+	if t == nil || t.od == nil {
+		return example
+	}
+	buf := t.od.doc.Buf
+	lo, hi := t.ed.Selection()
+	if hi > lo {
+		if hi-lo > 64 {
+			return example
+		}
+		sel := strings.TrimSpace(string(buf.Slice(lo, hi, nil)))
+		if sel == "" || strings.ContainsAny(sel, "\n\r") {
+			return example
+		}
+		return sel
+	}
+	at := t.ed.CaretOffset()
+	from := max(at-32, 0)
+	win := buf.Slice(from, at+32, nil)
+	i := at - from
+	isNum := func(c byte) bool {
+		return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' || c == '$' || c == '%' || c == 'x' || c == 'X' || c == '_'
+	}
+	a, b := i, i
+	for a > 0 && isNum(win[a-1]) {
+		a--
+	}
+	for b < len(win) && isNum(win[b]) {
+		b++
+	}
+	tok := string(win[a:b])
+	// The token must start like a number, so a word like "bad" is not taken.
+	if tok == "" || tok == "$" || tok == "%" || !(tok[0] == '$' || tok[0] == '%' || tok[0] >= '0' && tok[0] <= '9') {
+		return example
+	}
+	return tok
 }
 
 func (s *state) layoutTool(gtx layout.Context) {
@@ -440,7 +504,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 			case widget.ChangeEvent:
 				td.dirty = true
 			case widget.SubmitEvent:
-				s.toolInsert()
+				s.toolEnter()
 				if s.td == nil {
 					return
 				}
@@ -513,7 +577,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 			cur.idx = (cur.idx + 1) % len(cur.opts)
 			td.dirty = true
 		case key.NameReturn, key.NameEnter:
-			s.toolInsert()
+			s.toolEnter()
 			if s.td == nil {
 				return
 			}
@@ -634,18 +698,32 @@ func (s *state) layoutTool(gtx layout.Context) {
 	}
 	y = box.Max.Y - pad - btnH
 	bx := x0
-	for _, b := range []struct {
+	type btn struct {
 		label string
 		tag   *hit
 		act   func()
-	}{
+	}
+	btns := []btn{
 		{s.tr.T("tool_insert"), &td.bIns, s.toolInsert},
 		{s.tr.T("tool_copy"), &td.bCopy, s.toolCopy},
 		{s.tr.T("btn_close"), &td.bClose, s.closeTool},
-	} {
+	}
+	if td.kind == "calc" {
+		cp := func(i int) func() {
+			return func() { s.toolCopyText(func(d *toolDlg) string { return d.copies[i] }) }
+		}
+		btns = []btn{
+			{s.tr.T("tool_insert_plain"), &td.bIns, s.toolInsert},
+			{s.tr.T("calc_copy_hex"), &td.bCopy, cp(0)},
+			{s.tr.T("calc_copy_dec"), &td.bCopyDec, cp(1)},
+			{s.tr.T("calc_copy_bin"), &td.bCopyBin, cp(2)},
+			{s.tr.T("btn_close"), &td.bClose, s.closeTool},
+		}
+	}
+	for _, b := range btns {
 		bw := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(16)
 		r := image.Rect(bx, y, bx+bw, y+btnH)
-		s.dialogBtn(gtx, b.tag, r, b.label, bodySp, b.tag == &td.bIns, b.act)
+		s.dialogBtn(gtx, b.tag, r, b.label, bodySp, b.tag == &td.bIns && td.kind != "calc" || b.tag == &td.bCopy && td.kind == "calc", b.act)
 		bx += bw + gap
 		if s.td == nil {
 			return

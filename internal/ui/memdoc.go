@@ -375,7 +375,7 @@ type menuCtx struct {
 // order; a group with no items is left out and the groups are separated.
 // A new command of the editor is a new provider here.
 func (s *state) editorMenuProviders() []func(*menuCtx) []menuItem {
-	return []func(*menuCtx) []menuItem{s.memMenuItems, s.navMenuItems, s.gitMenuItems, s.editMenuItems}
+	return []func(*menuCtx) []menuItem{s.memMenuItems, s.debugMenuItems, s.navMenuItems, s.gitMenuItems, s.editMenuItems}
 }
 
 // gitMenuItems are the commands about the file's state in git: the
@@ -423,7 +423,7 @@ func (s *state) memMenuItems(c *menuCtx) []menuItem {
 }
 
 func (s *state) navMenuItems(*menuCtx) []menuItem {
-	return cmds(ide.CmdGoDefinition, ide.CmdGoReferences)
+	return cmds(ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdEditRename)
 }
 
 func (s *state) editMenuItems(*menuCtx) []menuItem {

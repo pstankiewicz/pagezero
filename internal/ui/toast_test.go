@@ -272,8 +272,9 @@ func TestHintIsAToast(t *testing.T) {
 	}
 }
 
-// A build with errors gives an error toast with Show Problems; the next
-// good build closes it.
+// A build with errors opens the Problems panel and gives no toast that only
+// repeats it; with the panel closed (no errors to list) the error toast with
+// Show Problems stays; a good build closes it.
 func TestBuildFailedToast(t *testing.T) {
 	r := newUXBarRig(t, "en")
 	s := r.s
@@ -282,12 +283,14 @@ func TestBuildFailedToast(t *testing.T) {
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("failed", func() bool { return s.ctl.Status().Kind == ide.KindBuildFailed && !s.ctl.Status().Busy })
 	r.settle(2)
+	if !s.panel.visible || s.toastByKey("build") != nil {
+		t.Fatalf("panel %v, toast %+v", s.panel.visible, s.toastByKey("build"))
+	}
+	s.toggleProblems()
+	s.buildToast(s.ctl.Status())
 	ts := s.toastByKey("build")
 	if ts == nil || ts.kind != toastError || len(ts.acts) != 1 || ts.acts[0].label != s.tr.T("toast_show_problems") {
 		t.Fatalf("toast %+v", ts)
-	}
-	if s.panel.visible {
-		s.toggleProblems()
 	}
 	ts.acts[0].act()
 	if !s.panel.visible {

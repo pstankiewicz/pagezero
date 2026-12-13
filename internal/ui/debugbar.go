@@ -97,6 +97,7 @@ func (s *state) debugBarItems() []dbgItem {
 		dbgItem{id: "stepOver", icon: iconStepOver, cmd: ide.CmdStepOver, label: s.tr.T("dbgbar_step_over"), enabled: stopped, act: do(ide.CmdStepOver)},
 		dbgItem{id: "stepOut", icon: iconStepOut, cmd: ide.CmdStepOut, label: s.tr.T("dbgbar_step_out"), enabled: stopped, act: do(ide.CmdStepOut)},
 		dbgItem{id: "runToCursor", icon: iconRunToCursor, cmd: ide.CmdRunToCursor, label: s.tr.T("dbgbar_run_to_cursor"), enabled: stopped && s.relPath(s.cur) != "", act: do(ide.CmdRunToCursor)},
+		dbgItem{id: "applyChanges", icon: icons.RefreshCw, cmd: ide.CmdApplyChanges, label: s.tr.T("dbgbar_apply_changes"), enabled: s.cmdEnabled(ide.CmdApplyChanges), sep: true, act: do(ide.CmdApplyChanges)},
 	)
 	if d != nil && d.CanRewind() {
 		// The timeline is the computer's: not while a drive is the target.

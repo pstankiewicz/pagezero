@@ -325,6 +325,40 @@ func (e *Editor) ReplaceAll(t *search.Template) int {
 	return len(rs)
 }
 
+// ReplaceSpans replaces the given ranges of the whole text (ascending, not
+// overlapping, offsets in the buffer) as one undo step and returns how many.
+// The caret keeps its place.
+func (e *Editor) ReplaceSpans(rs []search.Replacement) int {
+	if len(rs) == 0 {
+		return 0
+	}
+	data := e.text()
+	e.box = nil
+	before := e.selsSnapshot()
+	var after []buffer.Sel
+	e.own++
+	defer func() { e.own-- }()
+	e.Buf.BatchSel(buffer.Other, before, func() []buffer.Sel {
+		first, last := rs[0].Start, rs[len(rs)-1].End
+		merged := search.Apply(data[first:last], shiftReplacements(rs, first))
+		e.rawEdit(first, last, merged)
+		// Keep the carets where they were, moved by what changed before them.
+		for _, sel := range before {
+			shift := 0
+			for _, r := range rs {
+				if r.End <= sel.Head {
+					shift += len(r.Text) - (r.End - r.Start)
+				}
+			}
+			h := min(max(sel.Head+shift, 0), e.Buf.Len())
+			after = append(after, buffer.Sel{Anchor: h, Head: h})
+		}
+		return after
+	})
+	e.setSels(after)
+	return len(rs)
+}
+
 func shiftReplacements(rs []search.Replacement, by int) []search.Replacement {
 	out := make([]search.Replacement, len(rs))
 	for i, r := range rs {
