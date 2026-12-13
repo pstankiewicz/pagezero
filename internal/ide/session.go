@@ -213,11 +213,11 @@ type SavedSession struct {
 	SIDPanelHeight int `json:"sid_panel_height,omitempty"`
 	// DockHeight is the height in dp the user gave the debug dock; 0 is the
 	// default. DockRegsHidden says the user collapsed its registers column.
-	DockHeight     int    `json:"dock_height,omitempty"`
-	DockRegsHidden bool   `json:"dock_regs_hidden,omitempty"`
+	DockHeight     int  `json:"dock_height,omitempty"`
+	DockRegsHidden bool `json:"dock_regs_hidden,omitempty"`
 	// HelpOpen says the help panel under the editor was open.
-	HelpOpen bool `json:"help_open,omitempty"`
-	Last           string `json:"last,omitempty"` // the workspace of the previous run
+	HelpOpen bool   `json:"help_open,omitempty"`
+	Last     string `json:"last,omitempty"` // the workspace of the previous run
 	// NewProjectTemplate and NewProjectParent are what the New Project
 	// dialog used last: the template ID and the folder the project went into.
 	NewProjectTemplate string `json:"new_project_template,omitempty"`

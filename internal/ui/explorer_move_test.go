@@ -13,7 +13,9 @@ func TestExplorerDropMovesFilesAndUndoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := newHarness(t, root, nil)
-	h.waitFor("the tree", func() bool { return h.s.expFind(filepath.Join(root, "loose.asm")) != nil && h.s.expFind(filepath.Join(root, "data")) != nil })
+	h.waitFor("the tree", func() bool {
+		return h.s.expFind(filepath.Join(root, "loose.asm")) != nil && h.s.expFind(filepath.Join(root, "data")) != nil
+	})
 	src := h.s.expFind(filepath.Join(root, "loose.asm"))
 	dst := h.s.expFind(filepath.Join(root, "data"))
 	h.s.expDropMany([]*node{src}, dst)

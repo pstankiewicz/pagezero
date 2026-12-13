@@ -22,14 +22,14 @@ func (s *state) expMoveMany(srcs []*node, over *node) {
 	dir := over.realDir()
 	root := e.root.path
 	var done []movedPair
-	failed := ""
+	var failed error
 	for _, n := range srcs {
 		if n == e.root || n.inImage() || n.virt || n.path == "" {
 			continue
 		}
 		to, err := ide.Move(root, n.path, dir)
 		if err != nil {
-			failed = err.Error()
+			failed = err
 			continue
 		}
 		if to == n.path {
@@ -38,7 +38,7 @@ func (s *state) expMoveMany(srcs []*node, over *node) {
 		s.renamePath(n.path, to)
 		done = append(done, movedPair{n.path, to})
 	}
-	if failed != "" {
+	if failed != nil {
 		s.status = s.tr.TF("explorer_error", map[string]any{"Err": failed})
 	}
 	if len(done) == 0 {

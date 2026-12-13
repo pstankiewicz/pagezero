@@ -374,8 +374,8 @@ const (
 	// References panel (they have no key: F4 belongs to the graphics editors).
 	CmdGoRefNext Command = "go.refNext"
 	CmdGoRefPrev Command = "go.refPrev"
-	CmdTabNext      Command = "tab.next"
-	CmdTabPrev      Command = "tab.prev"
+	CmdTabNext   Command = "tab.next"
+	CmdTabPrev   Command = "tab.prev"
 
 	// The Help menu. CmdHelpSymbol (F1) opens the documentation of what is
 	// at the caret in the help panel: the memory cell of an address, else the
