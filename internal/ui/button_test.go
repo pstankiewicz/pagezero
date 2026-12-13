@@ -232,6 +232,12 @@ func TestMenuCheckColumn(t *testing.T) {
 	textPosSpy = func(txt string, p image.Point) { xs[txt] = p.X }
 	defer func() { textPosSpy = nil }()
 	h.s.openTopMenu(3, false) // View
+	p := h.s.menu.pop
+	for i, it := range p.items {
+		if it.label == h.s.tr.T("menu_view_editor") {
+			h.s.activateItem(p, i, false) // the Editor submenu
+		}
+	}
 	h.frame()
 	on, off := h.s.cmdTitle(ide.CmdViewMinimap), h.s.cmdTitle(ide.CmdViewAsmInfo)
 	xOn, ok1 := xs[on]
@@ -279,5 +285,15 @@ func TestThemeSwitchIsLive(t *testing.T) {
 	}
 	if len(ide.ThemeCommands) != len(theme.All()) {
 		t.Fatal("a theme has no command")
+	}
+}
+
+// The View menu groups panels, split and editor toggles in submenus, so its
+// top level fits a window 800 px high.
+func TestViewMenuTopLevelIsShort(t *testing.T) {
+	h := newMenuHarness(t)
+	items := h.s.menu.tops[3].items()
+	if len(items) > 16 {
+		t.Errorf("%d rows in the View menu", len(items))
 	}
 }
