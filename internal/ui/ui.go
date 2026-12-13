@@ -199,6 +199,9 @@ type state struct {
 	// afterLoad runs once the project being discovered is loaded (the files
 	// of a drop that also opened a folder).
 	afterLoad func()
+	// trustAskDir is a folder the user opened: once it is loaded the window
+	// asks whether to trust it, if its project needs that.
+	trustAskDir string
 	// closeOK lets the next close of the window through without asking
 	// (closereq.go).
 	closeOK bool
@@ -385,6 +388,7 @@ func newState(opts Options, wake func()) *state {
 		s.exp.width = w
 	}
 	s.exp.visible = !s.sess.SidebarHidden
+	s.findLoad()
 	s.tbar.visible = !s.sess.ToolbarHidden
 	s.sid.heightDp = s.sess.SIDPanelHeight
 	s.dockHeightDp, s.dockRegsHide = s.sess.DockHeight, s.sess.DockRegsHidden

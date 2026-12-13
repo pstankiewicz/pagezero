@@ -65,3 +65,20 @@ func TestProjectMessagesTranslated(t *testing.T) {
 		}
 	}
 }
+
+// The tracker, exporter and packer messages name the section of the Settings
+// file, not "the settings".
+func TestToolMessagesNameTheSettingsFileSection(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range []string{"bld_pack_bad_program", "music_tracker_not_set", "music_exporter_not_set", "music_no_export_args"} {
+			got := tr.TF(k, map[string]any{"Value": "p", "Name": "N", "ID": "goattracker"})
+			if !strings.Contains(got, "[packers.") && !strings.Contains(got, "[trackers.") || !strings.Contains(got, "settings.toml") {
+				t.Errorf("%s %s: %q", lang, k, got)
+			}
+		}
+	}
+}

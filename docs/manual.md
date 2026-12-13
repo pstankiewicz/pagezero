@@ -312,7 +312,8 @@ needed.
    set breakpoints with F9 or a click in the gutter next to a line first.
 
 With nothing open, the editor area shows a start screen: New Project, Open
-Folder, Try an Example, Tutorial, and a list of your recent folders. Use the
+Folder, Open File, Try an Example, Tutorial, and a list of your recent folders.
+The buttons of New Project, Open Folder and Open File show their keys. Use the
 mouse, or Up and Down and Enter. It shows no tab strip. Typing does nothing
 there; the screen goes as soon as a folder or file opens (`File > New File`
 also opens an Untitled tab). The status bar stays quiet and no hint toast
@@ -614,7 +615,9 @@ On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 The dialog lists the language, the colour theme (see 6.2), Reduce motion
 ("like the system", "yes", "no", see 6.2), the VICE video standard (PAL or NTSC), "warp
 at start", "Help on run errors" (whether the help panel opens when a program
-stops with a run time error, on by default) and a **Tools and emulators** row. That row (click it or press Enter) closes
+stops with a run time error, on by default), "Wrap long lines" (`[editor] word_wrap`:
+plain text and Markdown only, every file, or no file; a tab's own Word Wrap
+still wins) and a **Tools and emulators** row. That row (click it or press Enter) closes
 the dialog and opens the Tools window (`Tools > Tools and Emulators…`), where
 every external program is found, checked, installed or located; the dialog no
 longer lists them twice. cl65 has its row in the Tools window too (Detect, Locate and
@@ -1024,7 +1027,11 @@ acknowledge `$D019`, and a slow loop flagged by the performance lint. **Don't
 show again** hides a hint for good, the x hides it for now. A hint stays until
 you close it. Help > Show Hints turns the hints off (setting `[guide] enabled
 = false` in the user settings); Help > Show Hidden Hints Again brings the
-hidden ones back. A hint never takes the keyboard focus.
+hidden ones back. A hint never takes the keyboard focus. The hints of the
+steps carry a button that does the step (New Project, Build, Run, Start
+Debugging; Show Problems after a failed build). `Help > Next Step` (also in
+the palette) shows the next step with its button at any time, even when the
+hints are off or hidden.
 
 The tutorial panel, the help panel, encyclopedia articles and the
 descriptions of the examples are set in the window's proportional font with
@@ -1676,7 +1683,11 @@ A music entry (`[[music]]`) lists a tune of the project ([section 15.5](#155-mus
 ### 8.3 Templates
 
 `File > New Project...` offers templates; each one creates a folder with a
-`pagezero.toml` and sources:
+`pagezero.toml` and sources. Templates that need no other program carry a
+"built-in" badge in the list. The dialog shows the whole path of the folder it
+will make. Tab leaves the name for the RAM expansion drop-down (VIC-20 only)
+and then for Browse..., Shift+Tab goes back; Enter on Browse... opens the folder
+chooser (Tab no longer opens it by itself).
 
 | Template | Needs besides PageZero |
 | --- | --- |
@@ -2367,9 +2378,13 @@ The one exception is the menu bar on a Mac, which is the system's.
   prefix typed; the same key again closes it, another one switches the mode,
   and Backspace on the bare prefix returns to files. A line under the list shows
   the prefixes. With an empty text the last 20 commands and files you ran come
-  first. A command that cannot run now is listed greyed, with the reason at the
-  right ("needs a running program", "no project open", "needs an open file"...).
-  At most 60 results are shown.
+  first. A command that cannot run now is listed greyed below the ones that can,
+  with its own reason at the right ("needs a running program", "no folder
+  open", "nothing unsaved", "only one editor group"...). Enter on it, or a click
+  on a greyed menu item, puts the reason in the status line. A text that starts
+  with a prefix character but finds nothing in that mode is searched among the
+  file names too, so `$boot.asm` still finds the file. At most 60 results are
+  shown.
 - **Explorer** (left, Ctrl/Cmd+B toggles it): the project tree, folders first,
   loaded when a folder opens. Arrow keys, Enter, Left and Right. Right-click:
   new file, new folder, rename, delete (to the trash where possible, otherwise
@@ -2386,12 +2401,17 @@ The one exception is the menu bar on a Mac, which is the system's.
   group do not fit, the strip scrolls: turn the mouse wheel or swipe
   sideways over it, or click the `<` and `>` arrows at its ends; the tab you
   switch to or open is always scrolled into view.
+- **Tab menu** (right-click a tab): Close, Close Others, Close to the Right,
+  Close Saved (tabs with nothing to save, no question asked), Split Right, Split
+  Down, Copy Path and Reveal in File Manager.
 - **Split view:** up to four groups in a 2 by 2 grid (`View > Split Right`,
-  `Split Down`, `Close Editor Group`, `Focus Group 1..4`). The same document may
+  `Split Down`, `Close Editor Group` (Alt+Shift+X, Cmd+Alt+X on a Mac), `Focus Group 1..4`). The same document may
   be in two groups with its own caret.
 - **Session:** open tabs, the split, the sidebar and the panel sizes are
   restored when you start again (missing files are skipped).
-- **Recent files and folders:** `File > Open Recent`.
+- **Recent files and folders:** `File > Open Recent`, or `File > Open Recent...`
+  (also "Open Recent" in the command palette): a filterable list of the recent
+  folders and files in the palette box.
 - The file dialogs are the native ones of your system.
 
 **The editor.**
@@ -2400,7 +2420,8 @@ The one exception is the menu bar on a Mac, which is the system's.
   as the file has them.
 - Multiple carets (Mod+D adds the next occurrence, Mod+Shift+L all
   occurrences, Alt+Up/Down add a caret above or below, Esc goes back to
-  one), column selection, code folding (Mod+Shift+[ and ], Mod+K Mod+0 and
+  one; with more than one the status bar says "3 carets" and a click on it
+  goes back to one), column selection, code folding (Mod+Shift+[ and ], Mod+K Mod+0 and
   Mod+K Mod+J for all), a minimap (`View > Show Minimap`), auto-indent.
 - **Word wrap** (`View > Word Wrap`, Alt+Z; Cmd+Alt+Z on a Mac): long lines
   are shown on as many rows as they need instead of scrolling sideways. A
@@ -2586,7 +2607,9 @@ are more than 10000). All matches on screen are highlighted, and the minimap
   the end of the file and says so.
 - **Options:** `Aa` match case, `W` whole word, `.*` regular expression, and
   `In selection` (see below). They are also commands (`Find: Match Case` and so
-  on) in the palette.
+  on) in the palette. `Aa`, `W`, `.*` and Keep case are remembered in
+  `session.json`, and so are the last 20 search texts: Up in the find field
+  recalls an older one, Down a newer one and then what you had typed.
 - **Regular expressions** are Go's RE2 syntax, which has no backreferences and
   runs in linear time, so no pattern can hang the editor. `^` and `$` match at
   every line. In regular expression mode the replacement may use `$1`, `${1}`
@@ -2649,6 +2672,11 @@ is off by default. Turn it on or off in one of these ways:
 - `Edit > Vim Mode`, or "Vim Mode" in the command palette.
 - `vim = true` in the `[editor]` section of `settings.toml`.
 - `:set vim` and `:set novim` on Vim's command line.
+
+The first time you turn the mode on from the menu or the palette, a notice
+says which keys moved (on Windows and Linux Vim takes Ctrl+letter, so the
+IDE's commands use Ctrl+Shift+letter or Alt+letter) and offers "Show
+shortcuts". It comes once.
 
 The menu, the palette and `:set` write the choice to `settings.toml`. When
 the mode is off, nothing of it is loaded.
@@ -4999,7 +5027,9 @@ Some features run a program on files of the folder you opened: a
 KickAssembler build (it runs Java plugins a source may name), the C and Prog8
 6502 panel updating as you type, the cc65 check on save, clangd reading a
 project's `.clangd`, and the automatic tracker export. They work freely only in
-a folder you have trusted. Others, such as ACME, 64tass, cc65 builds and
+a folder you have trusted. When you open a folder whose project uses one of
+them (KickAssembler, TRSE, C or Prog8 targets), a notification asks "Trust this
+folder?" with **Trust folder** and **Not now**; the folder opens either way. Others, such as ACME, 64tass, cc65 builds and
 zpasm, run no project code and need no trust.
 
 The Git panel ([section 9.1](#91-the-git-panel)) also needs a trusted folder: a repository can name
@@ -5039,6 +5069,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Ctrl+Shift+G | Toggle Git Panel |
 | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
 | Alt+Shift+M, Alt+Shift+S | SID Play or Pause, SID Stop |
+| Alt+Shift+X (Cmd+Alt+X) | Close Editor Group |
 | F8, Shift+F8 | Next, Previous Problem |
 | F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
 | Mod+N, Mod+O | New File, Open File |
@@ -5106,6 +5137,7 @@ from the table above:
 | Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
 | Cmd+Alt+C, Cmd+Alt+A, Cmd+Alt+P | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
 | Cmd+Alt+M, Cmd+Alt+S | Alt+Shift+M, Alt+Shift+S | SID Play or Pause, SID Stop |
+| Cmd+Alt+X | Alt+Shift+X | Close Editor Group |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
 | Cmd+U | Ctrl+Shift+T | Run 6502 Tests |

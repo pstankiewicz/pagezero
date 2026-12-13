@@ -224,10 +224,60 @@ type SavedSession struct {
 	GuideDone     []string `json:"guide_done,omitempty"`
 	RecentFiles   []string `json:"recent_files,omitempty"`
 	RecentFolders []string `json:"recent_folders,omitempty"`
+	// VimNoticeShown says the notice that comes with the first use of the Vim
+	// mode was shown.
+	VimNoticeShown bool `json:"vim_notice,omitempty"`
+	// Find is what the find bar remembers: its options and its history.
+	Find *FindState `json:"find,omitempty"`
 	// PaletteMRU lists the entries the palette ran last, newest first: "c:"
 	// and a command ID, or "f:" and a project-relative file.
 	PaletteMRU []string                   `json:"palette_mru,omitempty"`
 	Workspaces map[string]*WorkspaceState `json:"workspaces,omitempty"`
+}
+
+// MaxFindHistory is how many search texts the find bar remembers, and
+// maxFindText the longest one (in bytes).
+const (
+	MaxFindHistory = 20
+	maxFindText    = 200
+)
+
+// FindState is the options of the find bar (Aa, W, .*, In selection, Keep
+// case) and the texts searched for and replaced with, newest first.
+type FindState struct {
+	Case     bool     `json:"case,omitempty"`
+	Word     bool     `json:"word,omitempty"`
+	Regex    bool     `json:"regex,omitempty"`
+	InSel    bool     `json:"in_selection,omitempty"`
+	Keep     bool     `json:"keep_case,omitempty"`
+	History  []string `json:"history,omitempty"`
+	Replaced []string `json:"replace_history,omitempty"`
+}
+
+// PushFindHistory puts a text first in a history list, without a duplicate,
+// and keeps MaxFindHistory entries. Empty and very long texts are not kept.
+func PushFindHistory(list []string, t string) []string {
+	if t == "" || len(t) > maxFindText || !utf8.ValidString(t) {
+		return list
+	}
+	out := make([]string, 0, min(len(list)+1, MaxFindHistory))
+	out = append(out, t)
+	for _, q := range list {
+		if q != t && len(out) < MaxFindHistory {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+func cleanFindHistory(in []string) []string {
+	var out []string
+	for _, t := range in {
+		if t != "" && len(t) <= maxFindText && utf8.ValidString(t) && len(out) < MaxFindHistory {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // NewSession returns an empty session.
@@ -365,6 +415,10 @@ func (s *SavedSession) validate() {
 	s.RecentFiles = cleanPaths(s.RecentFiles)
 	s.RecentFolders = cleanPaths(s.RecentFolders)
 	s.PaletteMRU = cleanMRU(s.PaletteMRU)
+	if s.Find != nil {
+		s.Find.History = cleanFindHistory(s.Find.History)
+		s.Find.Replaced = cleanFindHistory(s.Find.Replaced)
+	}
 	if s.Workspaces == nil {
 		s.Workspaces = map[string]*WorkspaceState{}
 	}

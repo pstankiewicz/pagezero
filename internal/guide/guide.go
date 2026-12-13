@@ -149,6 +149,10 @@ func (e *Engine) Current() (string, bool) {
 	return id, true
 }
 
+// NextStep is the next hint of the usual way whatever is hidden or turned
+// off, or "" at the end of the way. The "Next step" command asks for it.
+func (e *Engine) NextStep() string { return e.nextStep() }
+
 func (e *Engine) nextStep() string {
 	switch e.stage {
 	case StageNone:

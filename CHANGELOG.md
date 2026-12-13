@@ -12,6 +12,39 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The messages of the music trackers, their exporters and the packers name the
+  `[trackers.<id>]` or `[packers.<id>]` section of the Settings file
+  (settings.toml) instead of "the settings".
+- New Project: Tab moves the keyboard to the RAM expansion drop-down and to
+  Browse... instead of opening the folder chooser, the expansion is a
+  drop-down, the whole path of the new folder is shown, and templates that need
+  no other program carry a "built-in" badge.
+- The tab menu has Close to the Right, Close Saved, Copy Path and Reveal in
+  File Manager.
+- Greyed commands in the palette give their own reason ("no folder open",
+  "nothing unsaved", "only one editor group"...) and sit below the commands
+  that can run; a click on a greyed menu item puts the reason in the status
+  line. A prefix character at the start of a file name (`$boot.asm`) no longer
+  hijacks the palette when its mode finds nothing.
+- The start screen has an Open File button, and its buttons show the keys of
+  their commands.
+- File > Open Recent... (and "Open Recent" in the palette) lists the recent
+  folders and files in the palette box. Opening a folder whose project needs
+  trust (KickAssembler, TRSE, C, Prog8) asks "Trust this folder?" in a toast.
+- Hint toasts have a button for their step (New Project, Build, Run, Start
+  Debugging, Show Problems), and Help > Next Step shows the next step with its
+  button at any time.
+- The first time the Vim mode is turned on, a notice says which IDE keys moved
+  and offers "Show shortcuts".
+- The find options `Aa`, `W`, `.*` and Keep case are remembered in
+  `session.json`, with a history of the last 20 search texts: Up and Down in the
+  find field walk through it.
+- Settings has a "Wrap long lines" row (plain text and Markdown only, every file,
+  no file) that writes `[editor] word_wrap`.
+- The status bar shows "N carets" when the editor has several; a click on it
+  goes back to a single caret.
+- Close Editor Group has a key: Alt+Shift+X (Cmd+Alt+X on a Mac) in both keymap
+  presets.
 - Debug toolbar has a Build button. PageZero comes to the front when the
   program stops at a breakpoint, a watchpoint or an error (`[debug]
   raise_on_stop`, on by default, a row in Settings; best effort, nothing

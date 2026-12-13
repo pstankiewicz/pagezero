@@ -16,6 +16,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_file_open")
 	case ide.CmdFileOpenFolder:
 		return s.tr.T("cmd_file_openFolder")
+	case ide.CmdFileOpenRecent:
+		return s.tr.T("cmd_file_openRecent")
 	case ide.CmdFilePrgToProject:
 		return s.tr.T("cmd_file_prgToProject")
 	case ide.CmdFileCloseFolder:
@@ -407,6 +409,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_help_symbol")
 	case ide.CmdHelpGuidance:
 		return s.tr.T("cmd_help_guidance")
+	case ide.CmdHelpNextStep:
+		return s.tr.T("cmd_help_nextStep")
 	case ide.CmdHelpResetHints:
 		return s.tr.T("cmd_help_resetHints")
 	case ide.CmdHelpExamples:

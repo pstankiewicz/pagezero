@@ -184,7 +184,7 @@ func TestPaletteDisabledCommandsKeepAReason(t *testing.T) {
 	if r := s.cmdDisabledReason(ide.CmdBuild); r != s.tr.T("palette_why_project") {
 		t.Errorf("Build: %q", r)
 	}
-	if r := s.cmdDisabledReason(ide.CmdViewCloseGroup); r != s.tr.T("palette_why_generic") {
+	if r := s.cmdDisabledReason(ide.CmdPanelRegs); r != s.tr.T("palette_why_generic") {
 		t.Errorf("generic: %q", r)
 	}
 	for _, it := range s.pal.items {
@@ -310,5 +310,78 @@ func TestPaletteShowsAndMatchesCategory(t *testing.T) {
 		if cat := s.pal.cats[i]; cat != "" && strings.EqualFold(s.pal.titles[i][:min(len(cat), len(s.pal.titles[i]))], cat) {
 			t.Errorf("%s: category %q doubles the title %q", c, cat, s.pal.titles[i])
 		}
+	}
+}
+
+// A greyed command says why in words of its own and sits below the commands
+// that can run; the Close Folder row says that no folder is open.
+func TestPaletteReasonsAndOrder(t *testing.T) {
+	h := startHarness(t, Options{})
+	h.frame()
+	s := h.s
+	if got := s.cmdDisabledReason(ide.CmdFileCloseFolder); got != "no folder open" {
+		t.Errorf("close folder: %q", got)
+	}
+	if got := s.cmdDisabledReason(ide.CmdFileSaveAll); got != "nothing unsaved" {
+		t.Errorf("save all: %q", got)
+	}
+	if got := s.cmdDisabledReason(ide.CmdViewCloseGroup); got != "only one editor group" {
+		t.Errorf("close group: %q", got)
+	}
+	s.openPalette(palCommands)
+	if len(s.pal.items) == 0 {
+		t.Fatal("no commands")
+	}
+	seenOff := false
+	for _, it := range s.pal.items {
+		if !it.enabled {
+			seenOff = true
+			if it.reason == "" || it.reason == s.tr.T("palette_why_generic") && s.specificReason(it.cmd) != "" {
+				t.Errorf("%s: reason %q", it.cmd, it.reason)
+			}
+		} else if seenOff {
+			t.Fatalf("enabled row %s after a greyed one", it.cmd)
+		}
+	}
+	// The same with a query.
+	s.pal.ed.SetText(">close")
+	s.refilter()
+	seenOff = false
+	for _, it := range s.pal.items {
+		if !it.enabled {
+			seenOff = true
+		} else if seenOff {
+			t.Fatalf("query: enabled row %s after a greyed one", it.cmd)
+		}
+	}
+	// Clicking a greyed menu row would say why.
+	if got := s.disabledText(ide.CmdFileCloseFolder); !strings.HasSuffix(got, ": no folder open") {
+		t.Errorf("status text %q", got)
+	}
+}
+
+// "$boot.asm" is a file name: with no address that fits and a file that does,
+// the prefix does not hijack the search.
+func TestPalettePrefixDoesNotHijackFileNames(t *testing.T) {
+	root := writeProject(t, map[string]string{"pagezero.toml": "[[targets]]\nsources = [\"main.asm\"]\n", "main.asm": "rts\n", "$boot.asm": "rts\n"})
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	s.openPalette(palFiles)
+	h.waitFor("index", func() bool {
+		s.ensureIndex()
+		_, done, _ := s.pal.idx.Files()
+		return done
+	})
+	s.pal.ed.SetText("$boot.asm")
+	s.refilter()
+	if s.pal.mode != palFiles || len(s.pal.items) != 1 || s.pal.items[0].title != "$boot.asm" {
+		t.Fatalf("mode %v items %+v", s.pal.mode, s.pal.items)
+	}
+	// Without such a file the address mode keeps its message.
+	s.pal.ed.SetText("$zzzz")
+	s.refilter()
+	if s.pal.mode != palAddr || len(s.pal.items) != 0 || s.pal.note == "" {
+		t.Fatalf("mode %v items %d note %q", s.pal.mode, len(s.pal.items), s.pal.note)
 	}
 }

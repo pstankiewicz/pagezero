@@ -13,6 +13,7 @@ import (
 	"pagezero/internal/problems"
 	"pagezero/internal/settings"
 	"pagezero/internal/tools"
+	"pagezero/internal/ui/icons"
 )
 
 // The hints: the next step of the usual way (project, code, build, run,
@@ -237,4 +238,39 @@ func oneSpaced(s string) string {
 		}
 	}
 	return s
+}
+
+// hintAction is the button of a hint: the label and what it does, or an empty
+// label for a hint with nothing to press (the code to write, an advice).
+func (s *state) hintAction(id string) (string, func()) {
+	run := func(c ide.Command) func() { return func() { s.runCommand(c) } }
+	switch id {
+	case guide.NextProject:
+		return s.cmdTitle(ide.CmdFileNewProject), run(ide.CmdFileNewProject)
+	case guide.NextBuild:
+		return s.cmdTitle(ide.CmdBuild), run(ide.CmdBuild)
+	case guide.NextRun:
+		return s.cmdTitle(ide.CmdRun), run(ide.CmdRun)
+	case guide.NextDebug:
+		return s.cmdTitle(ide.CmdDebug), run(ide.CmdDebug)
+	case guide.BuildError:
+		return s.tr.T("guide_show_problems"), s.openProblems
+	}
+	return "", nil
+}
+
+// nextStep is the "Next step" command: it says what the usual way does next,
+// with a button that does it, even when the hints are off or hidden.
+func (s *state) nextStep() {
+	e := s.guideInit()
+	id := e.NextStep()
+	if id == "" {
+		s.status = s.tr.T("guide_no_next")
+		return
+	}
+	n := notice{kind: toastInfo, key: "nextstep", text: s.guideText(id), icon: icons.CircleHelp}
+	if label, act := s.hintAction(id); label != "" {
+		n.acts = []toastAct{{label: label, act: act, primary: true}}
+	}
+	s.notify(n)
 }

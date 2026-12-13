@@ -28,6 +28,7 @@ const (
 	setWarp
 	setFastGuest
 	setErrHelp
+	setWrap
 	setRaise
 	setToolsLink // opens the Tools window
 )
@@ -56,7 +57,7 @@ func (s *state) openSettings() {
 	s.closeMenus()
 	s.pal.open = false
 	st.rows = nil
-	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setMotion}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp}, setRow{kind: setRaise})
+	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setMotion}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp}, setRow{kind: setRaise}, setRow{kind: setWrap})
 	st.rows = append(st.rows, setRow{kind: setToolsLink})
 	for len(st.hits) < len(st.rows) {
 		st.hits = append(st.hits, new(hit))
@@ -122,6 +123,17 @@ func (s *state) settingsStep(dir int) {
 			s.applyTheme(prevThemeID(cur), true)
 			st.note = ""
 			return
+		case setWrap:
+			// Back is two steps forward: text, on, off.
+			m := wrapModeNext(wrapModeNext(wrapModeOf(st.set.Editor.WordWrap)))
+			if err := settings.SetEditorWordWrap(s.cfg.SettingsPath(), m); err != nil {
+				s.settingsErr(err)
+				return
+			}
+			s.look.wordWrap = m
+			st.note = s.tr.T("settings_saved")
+			st.set = s.userSettings()
+			return
 		case setMotion:
 			prev := map[string]string{settings.MotionSystem: settings.MotionFull, settings.MotionFull: settings.MotionReduce, settings.MotionReduce: settings.MotionSystem}[s.motionMode]
 			if prev == "" {
@@ -185,6 +197,11 @@ func (s *state) settingsToggle(i int) {
 		err = settings.SetEmulatorFastGuestBoot(path, !st.set.Emulator.FastGuestBoot)
 	case setErrHelp:
 		err = settings.SetDebugErrorHelp(path, !st.set.Debug.ErrorHelp)
+	case setWrap:
+		mode := wrapModeNext(wrapModeOf(st.set.Editor.WordWrap))
+		if err = settings.SetEditorWordWrap(path, mode); err == nil {
+			s.look.wordWrap = mode // new tabs follow it at once
+		}
 	case setRaise:
 		err = settings.SetDebugRaiseOnStop(path, !st.set.Debug.RaiseOnStop)
 	case setToolsLink:
@@ -217,6 +234,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_fast_guest")
 	case setErrHelp:
 		return s.tr.T("settings_error_help")
+	case setWrap:
+		return s.tr.T("settings_wrap")
 	case setRaise:
 		return s.tr.T("settings_raise_on_stop")
 	case setToolsLink:
@@ -267,6 +286,14 @@ func (s *state) settingsValue(r setRow) string {
 			return s.tr.T("settings_on")
 		}
 		return s.tr.T("settings_off")
+	case setWrap:
+		switch wrapModeOf(st.set.Editor.WordWrap) {
+		case "on":
+			return s.tr.T("settings_wrap_on")
+		case "off":
+			return s.tr.T("settings_wrap_off")
+		}
+		return s.tr.T("settings_wrap_text")
 	case setRaise:
 		if st.set.Debug.RaiseOnStop {
 			return s.tr.T("settings_on")

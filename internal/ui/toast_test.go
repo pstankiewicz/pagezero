@@ -260,7 +260,12 @@ func TestHintIsAToast(t *testing.T) {
 	if ts == nil || ts.hint != id || ts.life != 0 {
 		t.Fatalf("hint toast %+v", ts)
 	}
-	if len(ts.acts) != 1 || ts.acts[0].label != h.s.tr.T("guide_never") {
+	// The button of the step (Build here) comes first, then "Don't show again".
+	if l, _ := h.s.hintAction(id); l == "" {
+		if len(ts.acts) != 1 || ts.acts[0].label != h.s.tr.T("guide_never") {
+			t.Fatalf("acts %+v", ts.acts)
+		}
+	} else if len(ts.acts) != 2 || ts.acts[0].label != l || ts.acts[1].label != h.s.tr.T("guide_never") {
 		t.Fatalf("acts %+v", ts.acts)
 	}
 	h.s.closeToast(ts, true)
@@ -464,6 +469,28 @@ func TestDangerButtonContrast(t *testing.T) {
 				t.Errorf("%s %+v: contrast %.2f", th.ID, l, c)
 			}
 		}
+	}
+}
+
+// The first time the Vim mode is turned on a toast says which keys moved; the
+// second time it is quiet.
+func TestVimFirstUseNotice(t *testing.T) {
+	h := findHarness(t, nil)
+	h.s.setVim(true, false) // from the settings file: no notice
+	if h.s.toastByKey("vim-notice") != nil {
+		t.Fatal("notice for a loaded setting")
+	}
+	h.s.setVim(false, false)
+	h.s.setVim(true, true)
+	n := h.s.toastByKey("vim-notice")
+	if n == nil || len(n.acts) != 1 || !h.s.sess.VimNoticeShown {
+		t.Fatalf("toast %v shown %v", n, h.s.sess.VimNoticeShown)
+	}
+	h.s.dropToastKey("vim-notice")
+	h.s.setVim(false, true)
+	h.s.setVim(true, true)
+	if h.s.toastByKey("vim-notice") != nil {
+		t.Fatal("the notice came twice")
 	}
 }
 

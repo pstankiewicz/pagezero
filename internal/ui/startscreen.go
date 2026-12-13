@@ -15,14 +15,14 @@ import (
 )
 
 // The start screen fills the editor area while nothing is open: no folder
-// and only the empty Untitled document. It offers the four ways to begin
+// and only the empty Untitled document. It offers the five ways to begin
 // and the recent folders. It draws only when the screen changes (the
 // buttons ask for frames while the pointer is over them, like all buttons),
 // has no timer, and is gone as soon as a folder or a file opens.
 
 const (
 	startMaxRecent = 5
-	startActions   = 4
+	startActions   = 5
 	startWidthDp   = 420
 	startTitleSp   = unit.Sp(26)
 )
@@ -58,7 +58,7 @@ func (s *state) startRecent() []string {
 	return r
 }
 
-// startRun runs row i: one of the four actions, then a recent folder.
+// startRun runs row i: one of the five actions, then a recent folder.
 func (s *state) startRun(i int) {
 	recent := s.startRecent()
 	switch {
@@ -67,8 +67,10 @@ func (s *state) startRun(i int) {
 	case i == 1:
 		s.runCommand(ide.CmdFileOpenFolder)
 	case i == 2:
-		s.runCommand(ide.CmdHelpExamples)
+		s.runCommand(ide.CmdFileOpen)
 	case i == 3:
+		s.runCommand(ide.CmdHelpExamples)
+	case i == 4:
 		s.runCommand(ide.CmdHelpTutorials)
 	case i-startActions < len(recent):
 		s.openFolderPath(recent[i-startActions])
@@ -151,7 +153,7 @@ func (s *state) layoutStart(gtx layout.Context) {
 	s.drawText(gtx, image.Pt(x, y), s.tr.T("start_subtitle"), shellTextSp, tok().TextSecondary, w)
 	y += lineH + gtx.Dp(20)
 
-	one := func(i int, label string, ic icons.Icon, tip string, primary bool) {
+	one := func(i int, label string, ic icons.Icon, tip string, primary bool, cmd ide.Command) {
 		b := btnSpec{label: label, icon: ic, size: kit.Regular, left: true, focused: focused && st.sel == i, tip: tip, noTip: tip == ""}
 		if primary {
 			b.variant = kit.Primary
@@ -162,18 +164,27 @@ func (s *state) layoutStart(gtx layout.Context) {
 			st.sel = i
 			run = i
 		}
+		// The key of the command, dimmed at the right end of the button.
+		if cmd != "" {
+			if k := s.shortcut(cmd); k != "" {
+				kw := s.textW(gtx, k, tabTextSp)
+				c := tok().TextSecondary
+				s.drawText(gtx, image.Pt(x+w-kw-gtx.Dp(12), y+s.vcenter(gtx, tabTextSp, btnH)), k, tabTextSp, c, kw)
+			}
+		}
 		y += btnH + gap
 	}
-	one(0, s.tr.T("start_new"), icons.Plus, "", true)
-	one(1, s.tr.T("start_open"), icons.FolderOpen, "", false)
-	one(2, s.tr.T("start_example"), icons.Play, "", false)
-	one(3, s.tr.T("start_tutorial"), icons.FileText, "", false)
+	one(0, s.tr.T("start_new"), icons.Plus, "", true, ide.CmdFileNewProject)
+	one(1, s.tr.T("start_open"), icons.FolderOpen, "", false, ide.CmdFileOpenFolder)
+	one(2, s.tr.T("start_open_file"), icons.FileText, "", false, ide.CmdFileOpen)
+	one(3, s.tr.T("start_example"), icons.Play, "", false, "")
+	one(4, s.tr.T("start_tutorial"), icons.FileText, "", false, "")
 	if len(recent) > 0 {
 		y += gtx.Dp(14)
 		s.drawText(gtx, image.Pt(x, y), s.tr.T("start_recent"), shellTextSp, tok().TextSecondary, w)
 		y += lineH + gtx.Dp(6)
 		for i, p := range recent {
-			one(startActions+i, pathLabel(p), icons.Folder, p, false)
+			one(startActions+i, pathLabel(p), icons.Folder, p, false, "")
 		}
 	}
 	st.shown = true

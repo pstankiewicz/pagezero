@@ -183,10 +183,13 @@ func (s *state) hintToast() {
 	}
 	n := notice{kind: toastInfo, key: "hint", text: s.guideText(id), sticky: true, icon: icons.CircleHelp, hint: id, hintTr: s.tr,
 		onClose: func() { s.guideInit().Skip(id) }}
-	n.acts = []toastAct{{label: s.tr.T("guide_never"), act: func() {
+	if label, act := s.hintAction(id); label != "" {
+		n.acts = append(n.acts, toastAct{label: label, act: act, primary: true})
+	}
+	n.acts = append(n.acts, toastAct{label: s.tr.T("guide_never"), act: func() {
 		s.guideInit().Never(id)
 		s.sess.GuideDone = s.gd.eng.Done()
 		s.touch()
-	}}}
+	}})
 	s.notify(n)
 }
