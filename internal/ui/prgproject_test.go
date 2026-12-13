@@ -50,15 +50,20 @@ func TestOpenPRGAsProject(t *testing.T) {
 	s.dlg.chooseFile = func() (string, error) { return prg, nil }
 	s.dlg.chooseFolder = func() (string, error) { return parent, nil }
 	s.runCommand(ide.CmdFilePrgToProject)
-	h.waitFor("the assembler question", func() bool { return s.gfx.ask != nil && len(s.gfx.ask.buttons) == 3 && !s.dlg.busy })
-	answer(t, h, "acme")
-	if s.gfx.ask == nil || len(s.gfx.ask.buttons) != 6 {
-		t.Fatalf("no machine question; status %q", s.status)
+	h.waitFor("the options dialog", func() bool { return s.modal != nil && len(s.modal.opts) >= 2 && !s.dlg.busy })
+	if s.gfx.ask != nil {
+		t.Fatal("the options came as a sequence of questions")
 	}
-	answer(t, h, "c64")
-	if a := s.gfx.ask; a != nil && len(a.buttons) == 3 { // VICE is installed: the trace question
-		answer(t, h, "no")
+	opts := s.modal.opts
+	opts[0].sel = 1 // ACME
+	opts[1].sel = 1 // C64
+	if len(opts) == 3 { // VICE is installed: the trace row, 10 s by default
+		if opts[2].sel != 1 {
+			t.Errorf("trace default %d", opts[2].sel)
+		}
+		opts[2].sel = 0
 	}
+	s.answerModal(0)
 	want := filepath.Join(parent, "My Game")
 	h.waitFor("the new project", func() bool {
 		return !s.prgp.busy && s.exp.root != nil && s.exp.root.path == want && s.exp.root.loaded
@@ -95,5 +100,37 @@ func TestOpenPRGAsProjectRefusesShortFile(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "p")); err == nil {
 		t.Fatal("a folder was made for a file that cannot be imported")
+	}
+}
+
+func TestOpenPRGOptionsRemembered(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	if s.sess == nil {
+		t.Skip("no session in the harness")
+	}
+	dir := t.TempDir()
+	prg := filepath.Join(dir, "g.prg")
+	_ = os.WriteFile(prg, []byte{1, 8, 0x60}, 0o644)
+	s.prgProjectOptions(prg, filepath.Join(dir, "out"))
+	m := s.modal
+	if m == nil || len(m.opts) < 2 || m.opts[0].sel != 0 || m.opts[1].sel != 0 {
+		t.Fatalf("defaults: %+v", m)
+	}
+	m.opts[0].sel, m.opts[1].sel = 2, 3 // 64tass, Plus/4
+	if len(m.opts) == 3 {
+		m.opts[2].sel = 0
+	}
+	s.answerModal(0)
+	h.waitFor("the import", func() bool { return !s.prgp.busy })
+	if s.sess.PRGAssembler != prgimport.Tass64 || s.sess.PRGMachine != "plus4" {
+		t.Fatalf("session: %q %q", s.sess.PRGAssembler, s.sess.PRGMachine)
+	}
+	s.prgProjectOptions(prg, filepath.Join(dir, "out2"))
+	if o := s.modal.opts; o[0].sel != 2 || o[1].sel != 3 {
+		t.Fatalf("not remembered: %d %d", o[0].sel, o[1].sel)
+	}
+	if n := len(s.modal.btns); n != 2 {
+		t.Fatalf("buttons: %d", n)
 	}
 }

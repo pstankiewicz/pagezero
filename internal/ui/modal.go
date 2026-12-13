@@ -45,6 +45,28 @@ type modalState struct {
 	rows   []modalRow
 	top    int
 	listAr hit
+	// opts are choice rows under the message (the Open .prg as Project
+	// dialog): each shows its choices side by side. osel is the row the
+	// arrow keys work on; Up and Down move it, Left and Right change its
+	// choice.
+	opts []*modalOpt
+	osel int
+}
+
+// modalOpt is one row of choices of a modal: a label and the choices, one
+// of them picked (sel).
+type modalOpt struct {
+	label   string
+	choices []string
+	sel     int
+	hits    []*hit
+}
+
+// pick moves the choice by d, wrapping around.
+func (o *modalOpt) pick(d int) {
+	if n := len(o.choices); n > 0 {
+		o.sel = (o.sel + d + n) % n
+	}
 }
 
 // modalRow is one line of a modal's list: a muted prefix, the text, and the
@@ -65,9 +87,24 @@ func (s *state) showModal(title, msg string, btns ...modalBtn) {
 
 // showModalList is showModal with a scrollable list of rows under the message.
 func (s *state) showModalList(title, msg string, rows []modalRow, btns ...modalBtn) {
+	s.showModalFull(title, msg, rows, nil, btns...)
+}
+
+// showModalOpts is showModal with rows of choices under the message. The
+// buttons' actions read the choices from opts.
+func (s *state) showModalOpts(title, msg string, opts []*modalOpt, btns ...modalBtn) {
+	s.showModalFull(title, msg, nil, opts, btns...)
+}
+
+func (s *state) showModalFull(title, msg string, rows []modalRow, opts []*modalOpt, btns ...modalBtn) {
 	s.closeMenus()
 	s.pal.open = false
-	m := &modalState{title: title, msg: msg, rows: rows, btns: btns, focus: true, hover: -1}
+	m := &modalState{title: title, msg: msg, rows: rows, opts: opts, btns: btns, focus: true, hover: -1}
+	for _, o := range opts {
+		for range o.choices {
+			o.hits = append(o.hits, new(hit))
+		}
+	}
 	m.sel = modalDefault(btns)
 	for range btns {
 		m.hits = append(m.hits, new(hit))
@@ -148,7 +185,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 		gtx.Execute(key.FocusCmd{Tag: &m.tag})
 	}
 	var fs []event.Filter
-	for _, n := range []key.Name{key.NameEscape, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameTab, key.NameSpace} {
+	for _, n := range []key.Name{key.NameEscape, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameTab, key.NameSpace} {
 		fs = append(fs, key.Filter{Focus: &m.tag, Name: n, Optional: key.ModShift})
 	}
 	fs = append(fs, key.FocusFilter{Target: &m.tag})
@@ -169,10 +206,24 @@ func (s *state) layoutModal(gtx layout.Context) {
 		case key.NameReturn, key.NameEnter, key.NameSpace:
 			s.answerModal(m.sel)
 			return
-		case key.NameLeftArrow:
-			m.sel = (m.sel + n - 1) % n
-		case key.NameRightArrow:
-			m.sel = (m.sel + 1) % n
+		case key.NameLeftArrow, key.NameRightArrow:
+			d := 1
+			if ke.Name == key.NameLeftArrow {
+				d = -1
+			}
+			if len(m.opts) > 0 {
+				m.opts[m.osel].pick(d)
+			} else {
+				m.sel = (m.sel + n + d) % n
+			}
+		case key.NameUpArrow, key.NameDownArrow:
+			if k := len(m.opts); k > 0 {
+				if ke.Name == key.NameUpArrow {
+					m.osel = (m.osel + k - 1) % k
+				} else {
+					m.osel = (m.osel + 1) % k
+				}
+			}
 		case key.NameTab:
 			if ke.Modifiers&key.ModShift != 0 {
 				m.sel = (m.sel + n - 1) % n
@@ -186,6 +237,9 @@ func (s *state) layoutModal(gtx layout.Context) {
 	wantW := unit.Dp(460)
 	if len(m.rows) > 0 {
 		wantW = 640
+	}
+	if len(m.opts) > 0 {
+		wantW = 600
 	}
 	boxW := min(gtx.Dp(wantW), win.X-2*gtx.Dp(20))
 	innerW := boxW - 2*pad
@@ -208,7 +262,12 @@ func (s *state) layoutModal(gtx layout.Context) {
 	if listN > 0 {
 		listH = listN*rowH + gap
 	}
-	boxH := pad + titleH + gap + md.Size.Y + listH + gap*2 + btnH + pad
+	chipH := gtx.Dp(26)
+	optsH := 0
+	if len(m.opts) > 0 {
+		optsH = len(m.opts)*(chipH+gtx.Dp(6)) + gap
+	}
+	boxH := pad + titleH + gap + md.Size.Y + listH + optsH + gap*2 + btnH + pad
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/3, 0), (win.X+boxW)/2, max((win.Y-boxH)/3, 0)+boxH)
 	_ = areaS(gtx, &m.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(m.title)) // also takes the key focus
 	kit.Card(gtx.Ops, gtx, box)
@@ -268,6 +327,10 @@ func (s *state) layoutModal(gtx layout.Context) {
 		}
 	}
 
+	if len(m.opts) > 0 {
+		s.layoutModalOpts(gtx, m, image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap), chipH)
+	}
+
 	// Buttons, right-aligned.
 	bw := make([]int, len(m.btns))
 	total := 0
@@ -302,3 +365,36 @@ func (s *state) layoutModal(gtx layout.Context) {
 
 // def is the box's default button.
 func (m *modalState) def() int { return modalDefault(m.btns) }
+
+// layoutModalOpts draws the rows of choices of a modal at p: the label at
+// the left and a button for each choice, the picked one in the primary look.
+func (s *state) layoutModalOpts(gtx layout.Context, m *modalState, p image.Point, chipH int) {
+	bodySp := unit.Sp(13)
+	labelW := 0
+	for _, o := range m.opts {
+		labelW = max(labelW, s.textW(gtx, o.label, bodySp))
+	}
+	labelW += gtx.Dp(12)
+	y := p.Y
+	for oi, o := range m.opts {
+		s.drawText(gtx, image.Pt(p.X, y+s.vcenter(gtx, bodySp, chipH)), o.label, bodySp, tok().Text, labelW)
+		x := p.X + labelW
+		for ci, c := range o.choices {
+			cw := s.textW(gtx, c, bodySp) + 2*gtx.Dp(12)
+			r := image.Rect(x, y, x+cw, y+chipH)
+			for _, pe := range areaS(gtx, o.hits[ci], r, pointer.Press, pointer.CursorPointer, sem{role: roleButton, label: o.label + ": " + c, selected: o.sel == ci}) {
+				if pe.Kind == pointer.Press {
+					o.sel, m.osel = ci, oi
+					gtx.Execute(op.InvalidateCmd{})
+				}
+			}
+			v := kit.Secondary
+			if o.sel == ci {
+				v = kit.Primary
+			}
+			s.paintBtn(gtx, r, btnSpec{label: c, textSp: bodySp, variant: v, focused: m.osel == oi && o.sel == ci, noTip: true}, false, false)
+			x += cw + gtx.Dp(6)
+		}
+		y += chipH + gtx.Dp(6)
+	}
+}
