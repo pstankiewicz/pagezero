@@ -82,6 +82,8 @@ func vscodeBindings(mac bool) []Binding {
 			Binding{CmdEditFindNext, "G", cmd, false},
 			Binding{CmdEditFindPrev, "G", cmd | shift, false},
 			Binding{CmdGoDefinition, "B", cmd | alt, false},
+			// Rename Symbol without Fn (F2 stays as the second key).
+			Binding{CmdEditRename, "R", cmd | alt, false},
 		)
 		b = append(b, macDebugKeys()...)
 	} else {
@@ -320,6 +322,9 @@ func jetbrainsBindings(mac bool) []Binding {
 			Binding{CmdContinue, "R", cmd | alt, false},
 			Binding{CmdEditReplace, "F", cmd | alt, false},
 			Binding{CmdEditReplaceInFiles, "F", cmd | alt | shift, false},
+			// Cmd+Alt+R is Resume Program here, so Rename Symbol without Fn
+			// is Cmd+Alt+V (Shift+F6 stays as the second key).
+			Binding{CmdEditRename, "V", cmd | alt, false},
 			Binding{CmdViewMenu, key.NameF10, alt, false},
 		)
 	}
