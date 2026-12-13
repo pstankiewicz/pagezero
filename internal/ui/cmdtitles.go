@@ -391,6 +391,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_gfx_exportPRG")
 	case ide.CmdGfxExportC:
 		return s.tr.T("cmd_gfx_exportC")
+	case ide.CmdGfxExportAsm:
+		return s.tr.T("cmd_gfx_exportAsm")
 	case ide.CmdGfxExportBins:
 		return s.tr.T("cmd_gfx_exportBins")
 	case ide.CmdGfxNewTiles:

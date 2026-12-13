@@ -4318,6 +4318,17 @@ shown on it in the list; the wheel scrolls the graph and the list.
   (and the character set when it is your own, never one read from the ROM) as
   `const unsigned char` arrays and `#define`s for cc65, oscar64 and others.
   The array names come from the file name; lines end with CR LF on Windows.
+- `Tools > Export Text Screen as Assembly Include` (also in the palette)
+  writes the screen as an include for the assembler of the build target (ACME,
+  64tass, KickAssembler, ca65 or DASM; with `auto` the dialect of the shown
+  source, else ACME). The strip offers `assets/<name>.inc`. The file has the
+  constants `<name>_mode`, `<name>_border` and `<name>_background0` to
+  `<name>_background3`, then the labels `<name>_screen` (1000 screen codes) and
+  `<name>_colour` (1000 colour RAM values, 0 to 15) with 16 bytes in a row.
+  The toast opens the file. The label prefix comes from the file name; lines
+  end with CR LF on Windows. Include it with `!source`, `.include` or
+  `#import` as your assembler does, and copy the two tables to the screen and
+  colour RAM.
 - A text screen drawn with a font read from the C64 character ROM exports a
   program that contains that ROM font; the result line says so. It is your own
   file; do not distribute it.

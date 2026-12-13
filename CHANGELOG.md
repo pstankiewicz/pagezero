@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- A text screen (PETSCII) can be exported as an assembly include:
+  `Tools > Export Text Screen as Assembly Include` and the palette write the
+  mode and colours as constants and the screen codes and colour RAM as rows of
+  bytes under labels, in the dialect of the project's assembler.
 - The messages of the music trackers, their exporters and the packers name the
   `[trackers.<id>]` or `[packers.<id>]` section of the Settings file
   (settings.toml) instead of "the settings".

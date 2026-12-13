@@ -222,7 +222,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindSprites, whyGfx)
 	case ide.CmdGfxD018:
 		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindCharset, whyGfx)
-	case ide.CmdGfxExportC:
+	case ide.CmdGfxExportC, ide.CmdGfxExportAsm:
 		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindScreen, whyGfx)
 	case ide.CmdGfxConvertFLI:
 		if !gfxTab {
@@ -444,7 +444,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
 				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,
 				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
-				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdGfxD018, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary))
+				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdGfxD018, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportAsm, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary))
 		}},
 		{s.tr.T("menu_music"), func() []menuItem {
 			return join(cmds(ide.CmdMusicToggle, ide.CmdSFXToggle), sepItem,

@@ -161,6 +161,7 @@ const (
 	// new tile/map and FLI pictures.
 	CmdGfxExportPRG  Command = "gfx.exportPRG"
 	CmdGfxExportC    Command = "gfx.exportC"
+	CmdGfxExportAsm  Command = "gfx.exportAsm"
 	CmdGfxExportBins Command = "gfx.exportBins"
 	CmdGfxNewTiles   Command = "gfx.newTiles"
 	CmdGfxNewFLI     Command = "gfx.newFLI"
@@ -403,7 +404,7 @@ var AllCommands = []Command{
 	CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers, CmdGfxD018,
-	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
+	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportAsm, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
 	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpGuidance, CmdHelpNextStep, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
 	CmdHelpAbout, CmdHelpKeymap,

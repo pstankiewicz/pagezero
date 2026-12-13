@@ -111,6 +111,7 @@ func (s *state) registerGfxCommands() {
 	s.disp.On(ide.CmdGfxD018, s.askD018)
 	s.disp.On(ide.CmdGfxExportPRG, s.askExportPRG)
 	s.disp.On(ide.CmdGfxExportC, s.askExportC)
+	s.disp.On(ide.CmdGfxExportAsm, s.askExportAsm)
 	s.disp.On(ide.CmdGfxExportBins, s.askExportBins)
 	s.disp.On(ide.CmdGfxNewTiles, s.askNewTiles)
 	s.disp.On(ide.CmdGfxNew, s.askNewGfx)
