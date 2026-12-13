@@ -12,6 +12,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Creating a REL file is one form (name, record length, records) instead of
+  three prompts in a row; mistakes show in the form and the record editor opens
+  on the new file.
+- Git panel, History tab: a split view with the commits, the files of the
+  selected commit and the diff of the selected file (coloured, scrolled with
+  the wheel), `Open file diff` and `O` for a tab.
+- Disk build targets: the Raster IRQ template has a `disk` target; a disk tab
+  of an image that a build target writes says `Built by target` and warns that
+  edits are replaced; the explorer menu has `Add to build target` for a file of
+  the project (a minimal edit of `pagezero.toml`).
+- SID panel: a mini player (play or pause, stop, song, time) in the header of
+  every tab.
 - The Settings dialog groups its rows into Appearance, Editor, Emulator,
   Debugger and More, with titles the selection skips. New rows: Vim mode,
   inlay hints, minimap, address and cycles in the gutter, Git markers, pixel

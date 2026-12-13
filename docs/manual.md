@@ -3057,9 +3057,15 @@ again. PageZero never forces a push. A running network operation shows a
 branch is not merged. Names starting with `-` are refused. `Delete...` is
 greyed out for the current branch and for remote branches.
 
-**History** lists the commits of the current branch (100 at a time, `More`
-for the next ones); Enter shows the message and the diff of a commit in a
-tab. On the Branches tab, `History` shows the commits of the chosen branch
+**History** is a split view. The commits of the current branch are at the
+left (100 at a time, `More` for the next ones). The middle column lists the
+files of the selected commit, with `Description and files` first (the message
+and the stat); the right column shows the diff of the selected file, coloured
+by added and removed lines. Click a file, or press Tab to step through the
+entries; the mouse wheel scrolls the column under the pointer. `Open file diff`
+(or `O`) opens what the right column shows in a tab, and Enter or `Show
+commit` opens the whole commit (message and diff) in a tab. The files of a
+commit are cut at 300 files and 4000 lines per file. On the Branches tab, `History` shows the commits of the chosen branch
 instead (`Current branch` goes back).
 
 **Cherry-pick and revert.** On the History tab, pick a commit and press
@@ -4727,6 +4733,12 @@ files itself. Sound goes to the system's audio output.
 A panel under the editor with three tabs: Player, HVSC, Keyboard. Nothing
 runs, and no audio device is open, until you open a tune or press a key.
 
+**Mini player.** While a tune is loaded, the strip with the tabs also holds
+play or pause, stop, previous and next song with the song counter, and the
+time (`1:23 / 3:45`), on every tab, so you can search in HVSC or play the
+keyboard and still control the tune. It is left out when the panel is too
+narrow for it.
+
 **Player.** `File > Open`, the explorer and the recent list open a `.sid` or
 `.mus` file here and start it. The player has four cards:
 
@@ -4899,6 +4911,19 @@ files = [{ path = "data/level1.bin", name = "level1", type = "seq" }]  # prg, se
 | `.d71` | 70 | 1328 | two sides; BAM on 18/0 and track 53 |
 | `.d81` | 80 of 40 sectors | 3160 | header 40/0, BAM 40/1-2, directory from 40/3, up to 296 entries |
 
+**Disk targets in templates and in the disk tab.** The Raster IRQ template
+(`asm-irq`) has a second target, `disk`, that writes `build/disk.d64` with the
+program on it; choose it in the target selector to build the image (Build and
+Run still use the first target, `main`). When a target of the open project
+writes the image shown in a disk tab, a line under the header says `Built by
+target "disk"` and warns that the next build replaces the image, so edits made
+in the tab are lost. To keep a file on such a disk, add it to the target:
+right-click a file of the project in the explorer and choose `Add to build
+target "disk"` (one entry per disk target). PageZero adds
+`{ path = "..." }` to the `files` of that target in `pagezero.toml` and changes
+nothing else in the file (comments and line ends stay); it refuses a file that
+is not in the project or is on the target already.
+
 **Tape targets.** A target whose `output` ends in `.t64` or `.tap` (or
 `language = "disk"` with such an output) writes a tape with the same
 `programs` and `files` lists. Only PRG files go on a tape (`files` entries
@@ -4984,8 +5009,11 @@ block used by no file; click a sector to select its file), and a toolbar.
   own: Enter opens it, and everything below (import, rename, delete, REL
   files) works inside it and is undone with the same undo list.
 - New... creates a partition (on the root of a `.d81`: name, then the number of
-  tracks, at least 3) or a relative file (name, record length 1 to 254, number
-  of records). Delete on a partition entry removes it and frees its tracks.
+  tracks, at least 3) or a relative file. A relative file is made in one
+  form with three fields: the name, the record length (1 to 254) and the number
+  of records. Tab moves between the fields, Enter creates, Esc cancels, and a
+  wrong value is shown in the form, which stays open. The record editor opens
+  on the new file. Delete on a partition entry removes it and frees its tracks.
 - Records... (button and context menu, on a REL entry) opens the record
   editor: Up and Down (or Previous and Next) step through the records, the
   field holds the record as hex bytes (`48 45 4C`, `$48,$45`) or as text after
