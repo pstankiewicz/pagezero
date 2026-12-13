@@ -174,11 +174,11 @@ const (
 	// CmdToolHex and CmdToolDisasm open a file in the hex or the disassembly
 	// view; CmdToolLint checks the shown assembler file for slow code and
 	// CmdToolLintClear removes its findings from the Problems panel.
-	CmdToolTable     Command = "tools.table"
-	CmdToolGradient  Command = "tools.gradient"
-	CmdToolText      Command = "tools.text"
-	CmdToolScroller  Command = "tools.scroller"
-	CmdToolCalc      Command = "tools.calc"
+	CmdToolTable    Command = "tools.table"
+	CmdToolGradient Command = "tools.gradient"
+	CmdToolText     Command = "tools.text"
+	CmdToolScroller Command = "tools.scroller"
+	CmdToolCalc     Command = "tools.calc"
 	// CmdToolAnimTable and CmdToolMux are the sprite code generators: the
 	// frame table of an animation of the shown sprite set, and a multiplexer
 	// skeleton. The pointer table of a sprite set is CmdGfxExportPointers.
