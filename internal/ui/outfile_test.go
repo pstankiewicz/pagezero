@@ -259,3 +259,33 @@ func TestTomlEditWithOpenTab(t *testing.T) {
 		t.Fatal("reloaded tab is dirty")
 	}
 }
+
+// A narrow disk toolbar wraps: every button has a place and none runs past
+// the width.
+func TestDiskBarWrapsInsteadOfDropping(t *testing.T) {
+	var btns []diskBtn
+	for i := 0; i < 20; i++ {
+		btns = append(btns, diskBtn{id: string(rune('a' + i)), label: "Button", group: i / 5})
+	}
+	tw := func(string) int { return 40 }
+	wide := diskBarPlaces(btns, 4000, 8, 4, tw)
+	if wide[len(wide)-1].row != 0 {
+		t.Fatal("wide bar wrapped")
+	}
+	const width = 400
+	pl := diskBarPlaces(btns, width, 8, 4, tw)
+	if len(pl) != len(btns) {
+		t.Fatalf("%d places for %d buttons", len(pl), len(btns))
+	}
+	if pl[len(pl)-1].row == 0 {
+		t.Fatal("narrow bar did not wrap")
+	}
+	for i, p := range pl {
+		if p.x+p.w > width {
+			t.Errorf("button %d ends at %d, past %d", i, p.x+p.w, width)
+		}
+		if i > 0 && p.row < pl[i-1].row {
+			t.Errorf("button %d moved up a row", i)
+		}
+	}
+}
