@@ -18,6 +18,7 @@ var rawErrorUses = map[string]int{
 	"debug_editor.go": 2, // checkText: the condition and log template checkers name the wrong character or field in English
 	"diskcmd.go":      1, // the last resort of diskErr, after every known disk error has its own message
 	"drive_debug.go":  2, // VICE's own answer when switching the target fails in an unknown way
+	"errtext.go":      1, // osErrText: an error that is not about files keeps its own text
 	"find.go":         1,
 	"gfx_import.go":   1,
 	"gametests.go":    7, // the text of the OS, of VICE or of a test file the user wrote
