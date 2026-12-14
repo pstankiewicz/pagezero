@@ -60,6 +60,7 @@ var macSystemKeys = []struct {
 	{"Q", cmd, "quit"},
 	{key.NameEscape, cmd | alt, "force quit"},
 	{"D", cmd | alt, "show or hide the Dock"},
+	{"W", cmd | alt, "Close All"},
 	{"Q", cmd | ctrl, "lock the screen"},
 	{"F", cmd | ctrl, "full screen"},
 	{"3", cmd | shift, "screenshot"},

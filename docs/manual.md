@@ -3481,7 +3481,7 @@ restore and the debugger keeps its breakpoints.
 
 **Keys that had none.** Toggle Debug Dock is Ctrl+J (Cmd+Alt+Shift+J on a Mac,
 where Cmd+J is the editor's), Run on Ultimate Alt+Shift+Q (Cmd+Alt+Q), Record
-Game Test Alt+Shift+W (Cmd+Alt+W), Live Preview Alt+Shift+V (Cmd+Alt+Shift+V)
+Game Test Alt+Shift+W (Cmd+Alt+Shift+C; Cmd+Alt+W is the system's Close All), Live Preview Alt+Shift+V (Cmd+Alt+Shift+V)
 and Run to Raster Alt+Shift+K (Cmd+Alt+Shift+K). In the Vim mode, which takes
 Ctrl+J, the dock key is Alt+J.
 

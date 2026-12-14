@@ -249,7 +249,7 @@ func dockKeys(mac bool) []Binding {
 	out = append(out,
 		Binding{CmdToggleDebugDock, "J", toggle, false},
 		Binding{CmdRunUltimate, "Q", gitMods(mac), false},
-		Binding{CmdGameTestRecord, "W", gitMods(mac), false},
+		Binding{CmdGameTestRecord, recordKey(mac), recordMods(mac), false},
 		Binding{CmdLivePreview, "V", dbgMods, false},
 		Binding{CmdRunToRaster, "K", dbgMods, false})
 	if mac {
@@ -1056,4 +1056,21 @@ func LoadKeymap(path string) (*Keymap, []string, error) {
 // such as the graphics editors' own.
 func (k *Keymap) Format(name key.Name, mods key.Modifiers) string {
 	return FormatKey(name, mods, k.mac)
+}
+
+// recordKey and recordMods are the key of Record Game Test: Alt+Shift+W, and
+// on a Mac Cmd+Alt+Shift+C (Cmd+Alt+W is AppKit's Close All, which an app
+// never sees).
+func recordKey(mac bool) key.Name {
+	if mac {
+		return "C"
+	}
+	return "W"
+}
+
+func recordMods(mac bool) key.Modifiers {
+	if mac {
+		return cmd | alt | shift
+	}
+	return alt | shift
 }
