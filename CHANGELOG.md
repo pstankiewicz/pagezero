@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Go to File: the footer names the key that opens the file to the side (Ctrl+Enter, Cmd+Enter on macOS).
 - Recent folders: a folder on a drive or network share that is not connected
   stays in the list and the message says it is not available; only a folder
   that is gone while its parent exists is dropped, with a "does not exist"

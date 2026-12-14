@@ -5,6 +5,7 @@ import (
 	"image"
 	"pagezero/internal/ui/kit"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -507,5 +508,15 @@ func (s *state) palHint(gtx layout.Context, box image.Rectangle, y, rowH, pad in
 	if !on {
 		return
 	}
-	s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, tabTextSp, rowH)), s.tr.T("palette_prefix_hint"), tabTextSp, tok().TextSecondary, box.Dx()-2*pad)
+	s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, tabTextSp, rowH)), s.palHintText(), tabTextSp, tok().TextSecondary, box.Dx()-2*pad)
+}
+
+// palHintText is the prefix list; in the file list it ends with the key that
+// opens the chosen file to the side (Cmd+Enter on macOS, Ctrl+Enter elsewhere).
+func (s *state) palHintText() string {
+	text := s.tr.T("palette_prefix_hint")
+	if s.pal.mode == palFiles {
+		text += "   " + s.tr.TF("palette_side_hint", map[string]any{"Key": ide.FormatKey(key.NameReturn, key.ModShortcut, runtime.GOOS == "darwin")})
+	}
+	return text
 }
