@@ -317,7 +317,7 @@ With nothing open, the editor area shows a start screen: New Project, Open
 Folder, Open File, Try an Example, Tutorial, and a list of your recent folders.
 The buttons of New Project, Open Folder and Open File show their keys. Use the
 mouse, or Up and Down and Enter. It shows no tab strip. Typing does nothing
-there; the screen goes as soon as a folder or file opens (`File > New File`
+there (Space then does not run the selected action until an arrow key or Enter); a recent folder on a drive or share that is not connected stays in the list and says it is not available; the screen goes as soon as a folder or file opens (`File > New File`
 also opens an Untitled tab). The status bar stays quiet and no hint toast
 shows over the screen or while a tutorial runs. The explorer beside it offers
 `Open Folder` and `New Project` too.
@@ -620,6 +620,8 @@ mode ("Vim mode" in [section 9](#9-the-window-and-the-editor)).
 
 On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
+Typing in the dialog searches the rows (Esc or Backspace clears it); the first Enter, Space, Left or Right after it opens only arms it, so a stray key cannot flip the selected row; Enter, Space or a double click changes a value.
+
 The rows come in categories, each with a title:
 
 - **Appearance**: the language, the colour theme and Reduce motion ("like the
@@ -635,7 +637,7 @@ The rows come in categories, each with a title:
 - **Debugger**: "Help on run errors" (whether the help panel opens when a
   program stops with a run time error, on by default) and "Bring PageZero to
   the front at a breakpoint".
-- **More**: a **Tools and emulators** row and a **Settings file** row. The
+- **More**: the row "Ask before moving to Trash" (off after `Don't Ask Again` in the explorer), a **Tools and emulators** row and a **Settings file** row. The
   Tools row (click it or press Enter) closes the dialog and opens the Tools
   window (`Tools > Tools and Emulators…`), where every external program is
   found, checked, installed or located. The Settings file row closes the dialog
@@ -2454,7 +2456,9 @@ The one exception is the menu bar on a Mac, which is the system's.
   accepts, Esc cancels; a refused name keeps the field open and says why).
   Right-click: new file, new folder, rename, duplicate (`name copy.ext`, for a
   folder with its contents), delete (to the trash where possible, otherwise
-  after a confirmation), reveal in Finder or Explorer, copy path, refresh. The
+  after a confirmation; `Move to Trash, Don't Ask Again` skips the question
+  from then on, and a toast with `Undo` (macOS and Linux) brings the item back and, after "don't ask", `Ask again` turns the question on; the same switch is the
+  Settings row `Ask before moving to Trash`), reveal in Finder or Explorer, copy path, refresh. The
   context menu of the root folder also has `Close Folder` (the same as
   `File > Close Folder` and the command palette): it asks about unsaved files,
   closes the tabs and the project, and leaves the IDE as at a first start with
@@ -2467,7 +2471,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   both), and the toast has `Move back`. Open tabs follow the moved files;
   `pagezero.toml` and the sources are not edited, so fix paths there yourself.
 - **Tabs:** one per document, with a change marker, a close button, middle
-  click to close, Ctrl+Tab and Ctrl+Shift+Tab to switch. Closing a changed
+  click to close, Ctrl+Tab to switch to the previously shown tab (quick presses walk further back through the recent tabs, Ctrl+Shift+Tab walks forward; the commands are `Next Recent Tab` and `Previous Recent Tab`). Closing a changed
   tab asks to save. Graphics editors are tabs as well. When the tabs of a
   group do not fit, the strip scrolls: turn the mouse wheel or swipe
   sideways over it, or click the `<` and `>` arrows at its ends; the tab you
@@ -2483,6 +2487,7 @@ The one exception is the menu bar on a Mac, which is the system's.
 - **Recent files and folders:** `File > Open Recent`, or `File > Open Recent...`
   (also "Open Recent" in the command palette): a filterable list of the recent
   folders and files in the palette box.
+- **Go to File** (Ctrl+P, Cmd+P on a Mac): Enter opens the file; Ctrl+Enter (Cmd+Enter on a Mac) opens it to the side in a new editor group. The footer of the box shows the key. The session also remembers the Encyclopedia window and its entry.
 - The file dialogs are the native ones of your system.
 
 **The editor.**
@@ -2976,7 +2981,7 @@ Ctrl+letter (Copy, Paste, Cut, Go to Definition on Ctrl+Shift+B ...). These keys
 In both keymaps:
 
 - Split Right (Ctrl+\\) is `:vs` or `Ctrl-W v`.
-- Fold All and Unfold All (Ctrl+K chords) are in the View menu, or `zM` and
+- Fold All Comments (View > Editor, no key) folds every run of comment lines; a collapsed fold shows how many lines it hides. Fold All and Unfold All (Ctrl+K chords) are in the View menu, or `zM` and
   `zR`.
 - A Ctrl+Shift+letter with no command in either form goes to Vim as
   Ctrl+letter.
@@ -5411,7 +5416,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Mod+N, Mod+O | New File, Open File |
 | Mod+S, Mod+Shift+S | Save, Save As |
 | Mod+W | Close Tab |
-| Ctrl+Tab, Ctrl+Shift+Tab | Next, Previous Tab |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next, Previous Recent Tab |
 | Mod+Z, Mod+Shift+Z | Undo, Redo |
 | Mod+X, Mod+C, Mod+V, Mod+A | Cut, Copy, Paste, Select All |
 | Mod+D, Mod+Shift+L | Add Next Occurrence, Select All Occurrences |

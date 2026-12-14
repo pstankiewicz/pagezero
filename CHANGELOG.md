@@ -12,6 +12,28 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Explorer: when a new or renamed name is refused, the reason shows on a line under the field (not only in the status bar) and goes away when you type.
+- BASIC: the Replace in Files shortcut that Rename Symbol offers turns on Whole word (and ignores case), so renaming `I` no longer previews matches inside keywords.
+- Go to File: the footer names the key that opens the file to the side (Ctrl+Enter, Cmd+Enter on macOS).
+- Recent folders: a folder on a drive or network share that is not connected
+  stays in the list and the message says it is not available; only a folder
+  that is gone while its parent exists is dropped, with a "does not exist"
+  message.
+- Start screen: Space no longer runs the selected action while you are typing
+  (an arrow key or Enter ends the typing); Open File, Try an Example and Tutorial
+  have their own icons (file, layers, book).
+- Settings: a hint line says that Enter, Space or a double click changes a value;
+  typing searches the settings (Esc or Backspace clears it); the first Enter,
+  Space, Left or Right after opening only arms the dialog, so a stray key no
+  longer flips the pre-selected Language row.
+- Explorer: errors of a drag move and of Reveal in the file manager (explorer,
+  tab menu, toasts) show a translated reason, not the system's English text.
+- Polish first tutorial: menu paths are in Polish (Budowanie > Zbuduj ...); a
+  test keeps English menu names out of every Polish tutorial.
+- Explorer: "Move to Trash, Don't Ask Again" can be undone. Settings has the
+  row "Ask before moving to Trash", and a move to the Trash shows a toast with
+  Undo (macOS and Linux; the Windows Recycle Bin has no restore here) and, after
+  "don't ask", "Ask again".
 - Debug dock, Watch: the tab no longer reads memory about 5 times a second while
   the program runs when the live preview is off; it then says that live values
   are off and offers a button to turn the live preview on. Turning the setting
@@ -71,6 +93,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added (keys)
 
+- The Encyclopedia window and the entry it shows are kept in the session: it opens again on the same entry at the next start.
+- View > Editor > Fold All Comments folds every run of two or more comment lines (`;` or `//`). A collapsed fold shows how many lines it hides (`… 12`).
+- Ctrl+Tab switches to the previously shown tab; quick presses walk further back through the recent tabs and Ctrl+Shift+Tab walks forward. The commands are now "Next Recent Tab" and "Previous Recent Tab".
 - Mac keys without Fn: Pause (Cmd+Alt+Shift+P), Apply Changes (Cmd+Alt+Shift+A),
   Save and Restore Snapshot (Cmd+Alt+Shift+S, Cmd+Alt+Shift+L), Step Frame
   (Cmd+Alt+Shift+G). Restart Program has keys: Cmd+Alt+Shift+. on a Mac,

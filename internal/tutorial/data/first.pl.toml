@@ -100,7 +100,7 @@ chapter = "1. Projekt"
 title = "Co jest w projekcie"
 text = """PageZero zrobił dla Ciebie mały projekt. Zajrzyj do eksploratora po lewej: src/main.asm jest otwarty (to zalążek w BASIC-u, który uruchamia program przez SYS 2061), src/music.asm to krótka melodia z odtwarzaczem, a src/sprite.bin to pusty duszek: 64 bajty zer, które czekają na Twój rysunek.
 
-Projekt używa wbudowanego asemblera, więc poza VICE nic nie jest potrzebne. Zbuduj go raz ({key:build} albo Build > Build), żeby zobaczyć, że zalążek się składa."""
+Projekt używa wbudowanego asemblera, więc poza VICE nic nie jest potrzebne. Zbuduj go raz ({key:build} albo Budowanie > Zbuduj), żeby zobaczyć, że zalążek się składa."""
 [step.goal]
 kind = "build"
 text = "Budowanie się udaje"
@@ -159,7 +159,7 @@ text = "src/main.asm wkłada sprite.bin pod $2000 przez !binary"
 
 [[step]]
 title = "Narysuj duszka"
-text = """Ustaw kursor w wierszu z !binary i naciśnij {key:gfx.editAtCaret} (Tools > Edit Data at Caret in Graphics Editor). Edytor duszków otworzy sprite.bin. Klikaj kwadraty, żeby rysować, na przykład kulkę albo buźkę. Każda zmiana od razu zapisuje się w pliku.
+text = """Ustaw kursor w wierszu z !binary i naciśnij {key:gfx.editAtCaret} (Narzędzia > Edytuj dane pod kursorem w edytorze grafiki). Edytor duszków otworzy sprite.bin. Klikaj kwadraty, żeby rysować, na przykład kulkę albo buźkę. Każda zmiana od razu zapisuje się w pliku.
 
 Zamknij kartę edytora, gdy rysunek Ci się podoba."""
 [step.goal]
@@ -178,7 +178,7 @@ text = "Budowanie się udaje"
 
 [[step]]
 title = "Uruchom w VICE"
-text = "Uruchom przez {key:run} (Build > Build and Run). VICE startuje, a Twój duszek stoi na ekranie."
+text = "Uruchom przez {key:run} (Budowanie > Zbuduj i uruchom). VICE startuje, a Twój duszek stoi na ekranie."
 [step.goal]
 kind = "run"
 text = "Program został uruchomiony"
@@ -197,7 +197,7 @@ chapter = "3. Muzyka"
 title = "Melodia"
 text = """Otwórz src/music.asm z eksploratora i przeczytaj. To melodia zrobiona na ten samouczek i dwie procedury: music_init przygotowuje układ SID, a music_play trzeba wołać raz na ramkę (50 razy na sekundę): sama gra następną nutę, gdy przyjdzie czas. Obejmuje ją licencja Twojego projektu.
 
-Inna melodia? Przeciągnij plik .sid do PageZero albo użyj Music > Add Tune to Project, potem Music > Insert Player Code at Caret: wpisze wywołania init i play pod adresami tej melodii. Tutaj używamy melodii z projektu.
+Inna melodia? Przeciągnij plik .sid do PageZero albo użyj Muzyka > Dodaj utwór do projektu, potem Muzyka > Wstaw kod odtwarzacza w miejscu kursora: wpisze wywołania init i play pod adresami tej melodii. Tutaj używamy melodii z projektu.
 
 Wybierz Next, gdy przeczytasz."""
 [step.goal]
@@ -318,7 +318,7 @@ text = "Pułapka (breakpoint) jest ustawiona"
 
 [[step]]
 title = "Uruchom debugger"
-text = "Uruchom debugger przez {key:debug} (Debug > Start Debugging). VICE startuje na nowo z programem, a pod edytorem otwiera się panel debuggera."
+text = "Uruchom debugger przez {key:debug} (Debugowanie > Uruchom debugowanie). VICE startuje na nowo z programem, a pod edytorem otwiera się panel debuggera."
 [step.goal]
 kind = "debug"
 text = "Sesja debugowania wystartowała"
@@ -356,7 +356,7 @@ text = "Pierwszy bajt duszka pod $2000 zmienia się w działającej maszynie"
 [[step]]
 chapter = "5. Zapis projektu"
 title = "Jeden plik na cały projekt"
-text = """Zatrzymaj debugger ({key:stop}). Potem wybierz File > Export Project Package (.pzproj) i zapisz plik. Cały projekt jest w jednym pliku zip, który możesz wysłać lub skopiować na inny komputer, a File > Import Project Package otwiera go z powrotem."""
+text = """Zatrzymaj debugger ({key:stop}). Potem wybierz Plik > Eksportuj paczkę projektu (.pzproj) i zapisz plik. Cały projekt jest w jednym pliku zip, który możesz wysłać lub skopiować na inny komputer, a Plik > Importuj paczkę projektu otwiera go z powrotem."""
 [step.goal]
 kind = "export"
 text = "Paczka .pzproj została zapisana"

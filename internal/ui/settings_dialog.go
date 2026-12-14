@@ -6,7 +6,9 @@ import (
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/kit"
 	"path/filepath"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -50,6 +52,7 @@ const (
 	setOpenFile // opens settings.toml in the editor
 	setLivePreview
 	setApplySave
+	setTrashAsk // ask before the explorer moves a file to the trash
 )
 
 type setRow struct {
@@ -71,6 +74,11 @@ type settingsUI struct {
 	visible  int       // rows shown at once (the last frame's room)
 	lastRow  int       // the row of the last click, for a double click
 	lastAt   time.Time // and when it was
+	// armed is false after the dialog opens: Enter, Space, Left and Right
+	// then only arm it, so a stray key cannot flip the selected row (the
+	// language). A selection by arrow key or click arms it.
+	armed bool
+	query string // the search text: only rows whose name has it show
 }
 
 const setVisible = 12
@@ -84,6 +92,7 @@ func (s *state) openSettings() {
 		st.hits = append(st.hits, new(hit))
 	}
 	st.open, st.focus, st.note = true, true, ""
+	st.armed, st.query = false, ""
 	st.sel, st.top = 1, 0 // row 0 is the first category's title
 	s.settingsReload()
 }
@@ -97,8 +106,61 @@ func settingsRows() []setRow {
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setLivePreview), r(setApplySave),
-		h("settings_cat_more"), r(setToolsLink), r(setOpenFile),
+		h("settings_cat_more"), r(setTrashAsk), r(setToolsLink), r(setOpenFile),
 	}
+}
+
+// settingsFilter rebuilds the rows for the search text: the rows whose name
+// holds it, with their category titles. The selection goes to the first row.
+func (s *state) settingsFilter() {
+	st := &s.setd
+	all := settingsRows()
+	q := strings.ToLower(strings.TrimSpace(st.query))
+	if q == "" {
+		st.rows = all
+	} else {
+		st.rows = nil
+		var hdr setRow
+		have := false
+		for _, r := range all {
+			if r.kind == setHeader {
+				hdr, have = r, true
+				continue
+			}
+			if strings.Contains(strings.ToLower(s.settingsLabel(r)), q) {
+				if have {
+					st.rows = append(st.rows, hdr)
+					have = false
+				}
+				st.rows = append(st.rows, r)
+			}
+		}
+	}
+	st.top, st.sel = 0, 0
+	for i, r := range st.rows {
+		if r.kind != setHeader {
+			st.sel = i
+			break
+		}
+	}
+	st.note = ""
+}
+
+// settingsType adds typed text to the search; a space opens it only after
+// some text (a lone space is the key that changes a value).
+func (s *state) settingsType(text string) {
+	st := &s.setd
+	for _, r := range text {
+		if r < ' ' || r == 0x7f || (r == ' ' && st.query == "") {
+			continue
+		}
+		if utf8.RuneCountInString(st.query) >= 40 {
+			break
+		}
+		st.query += string(r)
+	}
+	s.settingsFilter()
+	st.armed = true
 }
 
 // settingsRoom is how many rows show at once.
@@ -148,6 +210,7 @@ func (s *state) settingsSelect(i int) {
 		}
 	}
 	st.sel = i
+	st.armed = true
 	room := st.settingsRoom()
 	first := i
 	if i > 0 && st.rows[i-1].kind == setHeader {
@@ -229,6 +292,14 @@ func (s *state) settingsToggle(i int) {
 	}
 	if i < len(st.rows) && st.rows[i].kind == setOpenFile {
 		s.settingsOpenFile()
+		return
+	}
+	if i < len(st.rows) && st.rows[i].kind == setTrashAsk {
+		if s.sess != nil {
+			s.sess.TrashNoAsk = !s.sess.TrashNoAsk
+			s.touch()
+			st.note = s.tr.T("settings_saved")
+		}
 		return
 	}
 	if s.cfg == nil || i >= len(st.rows) {
@@ -358,6 +429,8 @@ func (s *state) settingsLabel(r setRow) string {
 			return s.tr.T("settings_cat_debugger")
 		}
 		return s.tr.T("settings_cat_more")
+	case setTrashAsk:
+		return s.tr.T("settings_trash_ask")
 	case setLivePreview:
 		return s.tr.T("settings_live_preview")
 	case setApplySave:
@@ -423,6 +496,8 @@ func (s *state) settingsValue(r setRow) string {
 	switch r.kind {
 	case setHeader:
 		return ""
+	case setTrashAsk:
+		return onOff(s.sess == nil || !s.sess.TrashNoAsk)
 	case setLivePreview:
 		return onOff(st.set.Debug.LivePreview)
 	case setApplySave:
@@ -530,7 +605,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 	}
 	fs := []event.Filter{key.FocusFilter{Target: &st.keyTag}}
-	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace} {
+	for _, n := range []key.Name{key.NameDeleteBackward, key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace} {
 		fs = append(fs, key.Filter{Focus: &st.keyTag, Name: n})
 	}
 	for {
@@ -538,24 +613,47 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		if !ok {
 			break
 		}
+		if ee, ok := ev.(key.EditEvent); ok {
+			s.settingsType(ee.Text)
+			continue
+		}
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
 			continue
 		}
 		switch ke.Name {
+		case key.NameDeleteBackward:
+			if st.query != "" {
+				_, n := utf8.DecodeLastRuneInString(st.query)
+				st.query = st.query[:len(st.query)-n]
+				s.settingsFilter()
+			}
+			continue
 		case key.NameEscape:
+			if st.query != "" {
+				st.query = ""
+				s.settingsFilter()
+				continue
+			}
 			s.closeSettings()
 			return
 		case key.NameUpArrow:
 			s.settingsSelect(st.sel - 1)
 		case key.NameDownArrow:
 			s.settingsSelect(st.sel + 1)
-		case key.NameLeftArrow:
-			s.settingsStep(-1)
-		case key.NameRightArrow:
-			s.settingsStep(1)
-		case key.NameReturn, key.NameEnter, key.NameSpace:
-			s.settingsActivate()
+		case key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace:
+			if !st.armed {
+				st.armed = true // the first key only arms the dialog
+				continue
+			}
+			switch ke.Name {
+			case key.NameLeftArrow:
+				s.settingsStep(-1)
+			case key.NameRightArrow:
+				s.settingsStep(1)
+			default:
+				s.settingsActivate()
+			}
 		}
 	}
 
@@ -566,7 +664,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	innerW := boxW - 2*pad
 	// The rows get the room the window leaves: 12 at most, 4 at least; the
 	// dialog scrolls (wheel and keys) when there are more.
-	chrome := pad + s.textH(gtx, titleSp) + gap + gap + s.textH(gtx, bodySp) + gap + btnH + pad
+	chrome := pad + s.textH(gtx, titleSp) + gap + s.textH(gtx, bodySp) + gap + gap + s.textH(gtx, bodySp) + gap + btnH + pad
 	room := min(max((win.Y-chrome-gtx.Dp(24))/max(rowH, 1), 4), setVisible)
 	st.visible = room
 	rows := min(len(st.rows), room)
@@ -596,6 +694,13 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	y := box.Min.Y + pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_title"), titleSp, tok().Text, innerW)
 	y += s.textH(gtx, titleSp) + gap
+	// The search line: a prompt until text is typed.
+	if st.query == "" {
+		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_search_hint"), bodySp, tok().TextSecondary, innerW)
+	} else {
+		s.drawText(gtx, image.Pt(x0, y), s.tr.TF("settings_search", map[string]any{"Text": st.query}), bodySp, tok().Text, innerW)
+	}
+	y += s.textH(gtx, bodySp) + gap
 
 	// The labels' column fits the longest label, up to two fifths of the box.
 	labelW := gtx.Dp(110)
@@ -649,8 +754,13 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	}
 	y += gap
 
-	if st.note != "" {
+	switch {
+	case st.note != "":
 		s.drawText(gtx, image.Pt(x0, y), st.note, bodySp, tok().TextSecondary, innerW)
+	case len(st.rows) == 0:
+		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_search_none"), bodySp, tok().TextSecondary, innerW)
+	default:
+		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_change_hint"), bodySp, tok().TextSecondary, innerW)
 	}
 	y += s.textH(gtx, bodySp) + gap
 

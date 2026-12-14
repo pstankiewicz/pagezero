@@ -105,9 +105,17 @@ type encWin struct {
 // encLang is the language of the encyclopedia: the interface's.
 func (s *state) encLang() string { return helpref.Lang(s.tr.Language().String()) }
 
-// encCatalogue loads the encyclopedia on first use.
+// encCatalogueOverride replaces the embedded catalogue; tests set it so that
+// a window that opens at start-up does not parse the embedded entries.
+var encCatalogueOverride *encyclopedia.Catalogue
+
+// catalogue loads the encyclopedia on first use.
 func (w *encWin) catalogue() *encyclopedia.Catalogue {
 	if w.cat == nil {
+		if encCatalogueOverride != nil {
+			w.cat = encCatalogueOverride
+			return w.cat
+		}
 		w.cat = encyclopedia.Load()
 	}
 	return w.cat
@@ -133,10 +141,30 @@ func (s *state) openEncyclopedia(query string) {
 	if query != "" || w.cur == "" {
 		w.selectShown(0)
 	}
+	s.touch()
+}
+
+// restoreEncyclopedia opens the window again at the entry the last session
+// ended on, when it was open.
+func (s *state) restoreEncyclopedia() {
+	if s.sess == nil || !s.sess.EncOpen {
+		return
+	}
+	s.openEncyclopedia("")
+	w := &s.enc
+	if id := s.sess.EncEntry; id != "" && w.catalogue().Get(id) != nil {
+		w.cur, w.top = id, 0
+		for i, e := range w.shown {
+			if e.ID == id {
+				w.sel = i
+			}
+		}
+	}
 }
 
 func (s *state) closeEncyclopedia() {
 	s.enc.open = false
+	s.touch()
 	s.cleanEncRunDir()
 	s.refocus()
 }

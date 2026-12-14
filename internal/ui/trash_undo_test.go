@@ -1,0 +1,95 @@
+package ui
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"pagezero/internal/ide"
+)
+
+func toastActLabels(s *state, key string) []toastAct {
+	for _, t := range s.toasts.list {
+		if t.key == key {
+			return t.acts
+		}
+	}
+	return nil
+}
+
+func TestTrashNoAskCanBeTurnedBackOn(t *testing.T) {
+	root := demoProject(t)
+	ide.TrashHook = func(string) error { return nil }
+	defer func() { ide.TrashHook = nil }()
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	s.sess.TrashNoAsk = true
+	s.expDelete(s.expFind(filepath.Join(root, "readme.txt")))
+	acts := toastActLabels(s, "trash")
+	if len(acts) != 1 || acts[0].label != s.tr.T("explorer_trash_ask_again") {
+		t.Fatalf("acts %+v", acts)
+	}
+	acts[0].act()
+	if s.sess.TrashNoAsk {
+		t.Fatal("still not asking")
+	}
+}
+
+func TestSettingsTrashRow(t *testing.T) {
+	h := newHarnessOpts(t, Options{Path: demoProject(t)})
+	s := h.s
+	s.openSettings()
+	idx := -1
+	for i, r := range s.setd.rows {
+		if r.kind == setTrashAsk {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		t.Fatal("no trash row")
+	}
+	if s.settingsValue(s.setd.rows[idx]) != s.tr.T("settings_on") {
+		t.Fatal("asks by default")
+	}
+	s.settingsToggle(idx)
+	if !s.sess.TrashNoAsk || s.settingsValue(s.setd.rows[idx]) != s.tr.T("settings_off") {
+		t.Fatal("not switched off")
+	}
+	s.settingsToggle(idx)
+	if s.sess.TrashNoAsk {
+		t.Fatal("not switched on again")
+	}
+}
+
+func TestTrashUndoRestoresFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Recycle Bin has no restore here")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "share"))
+	if err := os.MkdirAll(filepath.Join(home, ".Trash"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root := demoProject(t)
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	p := filepath.Join(root, "readme.txt")
+	s.sess.TrashNoAsk = true
+	s.expDelete(s.expFind(p))
+	if _, err := os.Stat(p); err == nil {
+		t.Fatal("file still there")
+	}
+	acts := toastActLabels(s, "trash")
+	if len(acts) != 2 || acts[0].label != s.tr.T("explorer_trash_undo") {
+		t.Fatalf("acts %+v", acts)
+	}
+	acts[0].act()
+	if _, err := os.Stat(p); err != nil {
+		t.Fatalf("not restored: %v", err)
+	}
+	_ = ide.ErrNoTrash
+}

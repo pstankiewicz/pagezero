@@ -90,6 +90,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_unfold")
 	case ide.CmdViewFoldAll:
 		return s.tr.T("cmd_view_foldAll")
+	case ide.CmdViewFoldComments:
+		return s.tr.T("cmd_view_foldComments")
 	case ide.CmdViewUnfoldAll:
 		return s.tr.T("cmd_view_unfoldAll")
 	case ide.CmdViewMinimap:

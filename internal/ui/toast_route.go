@@ -81,9 +81,7 @@ func (s *state) notifyWrittenWith(path string, text bool, extra []toastAct) {
 		return
 	}
 	acts := []toastAct{{label: s.tr.T("toast_open_folder"), act: func() {
-		if err := ide.Reveal(path); err != nil {
-			s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
-		}
+		s.revealPath(path)
 	}}}
 	if text {
 		acts = append([]toastAct{{label: s.tr.T("toast_open_file"), act: func() { s.openPath(path) }, primary: true}}, acts...)

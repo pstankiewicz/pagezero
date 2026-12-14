@@ -273,7 +273,13 @@ func (s *state) renameUnsupported(lang, word string) {
 	if word != "" && s.exp.rootPath() != "" {
 		n.acts = []toastAct{{label: s.tr.T("rename_open_replace"), primary: true, act: func() {
 			s.openFind(true, true)
+			// Whole word, so renaming I or A leaves the keywords and the
+			// other names alone; BASIC ignores case.
+			if lang == symidx.LangBasic {
+				s.fb.opts.Word, s.fb.opts.Case = true, false
+			}
 			s.fb.find.SetText(word)
+			s.findChanged()
 		}}}
 	}
 	s.notify(n)

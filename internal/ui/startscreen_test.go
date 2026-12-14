@@ -226,6 +226,27 @@ func TestStartScreenTypingIsIgnored(t *testing.T) {
 	}
 }
 
+// Space does not run the selected action while the user is typing; after an
+// arrow key it does.
+func TestStartScreenSpaceWhileTyping(t *testing.T) {
+	h := startHarness(t, Options{})
+	h.frame()
+	h.frame()
+	h.s.start.sel = 4 // Tutorial
+	h.typeText("hello")
+	h.press(key.NameSpace, 0)
+	h.typeText(" ")
+	if h.s.tut.visible {
+		t.Fatal("Space while typing ran the action")
+	}
+	h.press(key.NameDownArrow, 0)
+	h.press(key.NameUpArrow, 0)
+	h.press(key.NameSpace, 0)
+	if !h.s.tut.visible {
+		t.Fatal("Space after an arrow did not run the action")
+	}
+}
+
 func TestMissingRecentFolderIsDropped(t *testing.T) {
 	h := startHarness(t, Options{})
 	root := demoProject(t)
@@ -234,6 +255,24 @@ func TestMissingRecentFolderIsDropped(t *testing.T) {
 	h.s.openFolderPath(gone)
 	if len(h.s.sess.RecentFolders) != 1 || h.s.sess.RecentFolders[0] != root {
 		t.Fatalf("recent %v", h.s.sess.RecentFolders)
+	}
+	if !strings.Contains(h.s.status, h.s.tr.T("folder_missing")) {
+		t.Fatalf("status %q", h.s.status)
+	}
+}
+
+// A folder whose drive or share is missing (its parent is gone too) stays in
+// the recent list and the message says it is not available.
+func TestUnavailableRecentFolderStays(t *testing.T) {
+	h := startHarness(t, Options{})
+	gone := filepath.Join(t.TempDir(), "nodrive", "proj")
+	h.s.sess.RecentFolders = []string{gone}
+	h.s.openFolderPath(gone)
+	if len(h.s.sess.RecentFolders) != 1 {
+		t.Fatalf("recent %v", h.s.sess.RecentFolders)
+	}
+	if !strings.Contains(h.s.status, h.s.tr.T("folder_unavailable")) {
+		t.Fatalf("status %q", h.s.status)
 	}
 }
 

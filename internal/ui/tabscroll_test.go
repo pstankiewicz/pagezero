@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"gioui.org/f32"
-	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 )
 
@@ -55,12 +54,16 @@ func TestTabStripScrollsAndKeepsActiveInView(t *testing.T) {
 		t.Fatalf("active tab at %v is not in view (width %d)", g.rects[g.active], w)
 	}
 	// Ctrl+Tab wraps to the first tab and scrolls back to it.
-	h.press(key.NameTab, key.ModCtrl)
+	h.s.stepTab(1)
+	h.frame()
+	h.frame()
 	if g.active != 0 || g.scroll != 0 || !inView(g, 0, arrow, w) {
 		t.Fatalf("after Ctrl+Tab: active %d scroll %d rect %v", g.active, g.scroll, g.rects[0])
 	}
 	// Ctrl+Shift+Tab goes to the last again.
-	h.press(key.NameTab, key.ModCtrl|key.ModShift)
+	h.s.stepTab(-1)
+	h.frame()
+	h.frame()
 	if g.active != last || !inView(g, last, arrow, w) {
 		t.Fatalf("after Ctrl+Shift+Tab: active %d rect %v", g.active, g.rects[last])
 	}

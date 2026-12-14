@@ -931,12 +931,13 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			// A collapsed fold shows a marker after the header text.
 			if g.last && folded {
 				x := e.gutterW + int(e.colX(e.colOf[len(e.line)])) + int(e.advance)/64
-				w := 3 * int(e.advance) / 64
+				mark := e.FoldMarker(ln)
+				w := (utf8.RuneCountInString(mark) + 2) * int(e.advance) / 64
 				rc := clip.Rect{Min: image.Pt(x, y+e.lineH/6), Max: image.Pt(x+w, y+e.lineH-e.lineH/6)}
 				bg := e.Style.Selection
 				bg.A = 0x90
 				paint.FillShape(gtx.Ops, bg, rc.Op())
-				e.drawText(tgtx, label, "…", float32(x)+float32(e.advance)/64, y, gutterMat)
+				e.drawText(tgtx, label, mark, float32(x)+float32(e.advance)/64, y, gutterMat)
 			}
 
 			// Carets.
