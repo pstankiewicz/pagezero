@@ -84,6 +84,7 @@ func (s *state) poll() {
 	s.guidePoll(st)
 	s.tutPoll(st)
 	if st.Seq == s.seq {
+		s.oneShotNote = ""
 		return
 	}
 	s.seq = st.Seq
@@ -112,6 +113,9 @@ func (s *state) poll() {
 		}
 	}
 	s.status = s.describe(st)
+	if s.oneShotNote != "" {
+		s.status, s.oneShotNote = s.oneShotNote, ""
+	}
 	s.statusPoll(st)
 	s.gameTestPoll(st)
 	if !st.Busy {

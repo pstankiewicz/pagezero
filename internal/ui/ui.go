@@ -263,6 +263,9 @@ type state struct {
 	hoverLocals stopLocals
 	hoverReq    *hoverRequest
 	oneShot     *oneShotBP // the breakpoint of Debug to Here, until it is hit
+	// oneShotNote is the "no code on that line" text of Debug to Here until
+	// the poll that shows it; the status of the controller must not erase it.
+	oneShotNote string
 	// execHostDoc shows the computer's line while a drive is the target.
 	execHostDoc *openDoc
 	marks       map[int]ide.Breakpoint

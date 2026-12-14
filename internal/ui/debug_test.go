@@ -492,3 +492,30 @@ func TestMemoryAndScreenTabsOfferLivePreviewWhenOff(t *testing.T) {
 		t.Fatalf("rate %d after the button", r.s.liveRate())
 	}
 }
+
+// Debug to Here on a line without code says so, and the status of the build
+// and the session that follows does not replace the message.
+func TestDebugToHereNoCodeMessageSurvives(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "[[targets]]\nsources = [\"main.asm\"]\n",
+		"main.asm":      "*=$0900\n; a comment line, no code\nstart lda #1\n rts\n",
+	})
+	deps, _ := fakeDeps(t, true)
+	fake := idetest.New()
+	deps.Attach = func(context.Context, ide.Session, debugger.Options) (ide.DebugSession, error) { return fake, nil }
+	h := newHarness(t, filepath.Join(root, "main.asm"), deps)
+	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.ws.Project != nil })
+	s := h.s
+	s.debugToHere(s.cur, 2)
+	if s.oneShot == nil {
+		t.Fatalf("Debug to Here did not start: %q", s.status)
+	}
+	want := s.tr.TF("status_debug_to_nocode", map[string]any{"Line": 2})
+	h.waitFor("the no-code message", func() bool { h.frame(); return s.status == want })
+	for range 5 {
+		h.frame()
+	}
+	if s.oneShotNote != "" {
+		t.Fatalf("note not consumed: %q", s.oneShotNote)
+	}
+}
