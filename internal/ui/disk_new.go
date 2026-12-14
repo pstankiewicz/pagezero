@@ -118,10 +118,7 @@ func (s *state) makeTape(abs, name string) bool {
 // has that name.
 func (s *state) freeUserPath(name, ext string) (string, error) {
 	for n := 1; n < 1000; n++ {
-		cand := name + ext
-		if n > 1 {
-			cand = name + "-" + itoa(n) + ext
-		}
+		cand := numbered(name, ext, n)
 		p, err := s.resolveUserPath(cand)
 		if err != nil {
 			return "", err

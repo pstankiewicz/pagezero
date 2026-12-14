@@ -110,3 +110,22 @@ func TestBinsExportSetQuestion(t *testing.T) {
 		t.Error("old file replaced")
 	}
 }
+
+// One style of numbered names everywhere: the number goes on the stem.
+func TestNumberedNameStyle(t *testing.T) {
+	for _, c := range []struct {
+		stem, ext string
+		n         int
+		want      string
+	}{{"hero", ".prg", 1, "hero.prg"}, {"hero", ".prg", 2, "hero-2.prg"}, {"hero", "", 3, "hero-3"}} {
+		if got := numbered(c.stem, c.ext, c.n); got != c.want {
+			t.Errorf("%q", got)
+		}
+	}
+	dir := t.TempDir()
+	a, err := writeNew(dir, "x.prg", []byte("1"))
+	b, err2 := writeNew(dir, "x.prg", []byte("2"))
+	if err != nil || err2 != nil || filepath.Base(a) != "x.prg" || filepath.Base(b) != "x-2.prg" {
+		t.Fatalf("%q %q %v %v", a, b, err, err2)
+	}
+}

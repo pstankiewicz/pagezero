@@ -72,10 +72,7 @@ func (s *state) newGfx(name string, k gfxNewKind) {
 	}
 	var abs string
 	for n := 1; n < 1000; n++ {
-		cand := name + k.ext
-		if n > 1 {
-			cand = name + "-" + itoa(n) + k.ext
-		}
+		cand := numbered(name, k.ext, n)
 		p, err := s.resolveUserPath(cand)
 		if err != nil {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": cand, "Err": s.osErrText(err)})

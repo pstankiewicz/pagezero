@@ -2,7 +2,6 @@ package ui
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -536,16 +535,13 @@ func (d *diskTab) exportTo(i int, dir string) (string, error) {
 	return writeNew(dir, name, data)
 }
 
-// writeNew writes a file that does not exist yet: a taken name gets " (2)",
-// " (3)" and so on, so nothing is overwritten.
+// writeNew writes a file that does not exist yet: a taken name gets -2,
+// -3 and so on (see numbered), so nothing is overwritten.
 func writeNew(dir, name string, data []byte) (string, error) {
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)
 	for n := 1; n < 1000; n++ {
-		cand := name
-		if n > 1 {
-			cand = fmt.Sprintf("%s (%d)%s", base, n, ext)
-		}
+		cand := numbered(base, ext, n)
 		p := filepath.Join(dir, cand)
 		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if errors.Is(err, os.ErrExist) {

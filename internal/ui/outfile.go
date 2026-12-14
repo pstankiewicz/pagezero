@@ -9,13 +9,23 @@ import (
 	"pagezero/internal/project"
 )
 
+// numbered is the one style of a free name made from a taken one: the number
+// goes on the stem, before the extension (hero.prg, hero-2.prg, hero-3.prg;
+// n below 2 gives the name itself).
+func numbered(stem, ext string, n int) string {
+	if n < 2 {
+		return stem + ext
+	}
+	return stem + "-" + strconv.Itoa(n) + ext
+}
+
 // freeName returns the first of name-2, name-3, ... (before the extension)
 // that does not exist, or "" when the first 99 are taken.
 func freeName(abs string) string {
 	ext := filepath.Ext(abs)
 	stem := strings.TrimSuffix(abs, ext)
 	for i := 2; i < 100; i++ {
-		c := stem + "-" + strconv.Itoa(i) + ext
+		c := numbered(stem, ext, i)
 		if _, err := os.Lstat(c); err != nil {
 			return c
 		}
@@ -81,7 +91,7 @@ func setExists(base string, suffixes []string) string {
 // stem, so every file keeps its own suffix: hero-2_chars.bin.
 func freeSetBase(base string, suffixes []string) string {
 	for i := 2; i < 100; i++ {
-		c := base + "-" + strconv.Itoa(i)
+		c := numbered(base, "", i)
 		if setExists(c, suffixes) == "" {
 			return c
 		}
