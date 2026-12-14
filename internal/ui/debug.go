@@ -13,7 +13,6 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
-	"pagezero/internal/settings"
 )
 
 // This file connects the debugger to the window: the commands, the
@@ -336,33 +335,21 @@ func (s *state) pollDebug() {
 
 // liveTab reports whether the shown tab has a live view.
 func (s *state) liveTab() bool {
-	return s.dbg != nil && (s.dbg.tab == tabMemory || s.dbg.tab == tabScreen || s.liveWatch())
+	return s.dbg != nil && (s.dbg.tab == tabMemory || s.dbg.tab == tabScreen || s.dbg.tab == tabWatch)
 }
 
-// liveWatch reports that the Watch tab is shown with something to watch: it
-// follows the running program even when the live preview is off in the
-// settings (at the rate of the live preview, or the default one).
-func (s *state) liveWatch() bool {
-	return s.dbg != nil && s.dbg.tab == tabWatch && s.ctl.Watches.Len() > 0
-}
-
-// liveRate is the number of live reads per second for the shown tab.
+// liveRate is the number of live reads per second: 0 while the live preview
+// is off in the settings, whatever tab is shown.
 func (s *state) liveRate() int {
 	if s.dbg == nil {
 		return 0
 	}
-	if hz := s.dbg.liveHz; hz > 0 {
-		return hz
-	}
-	if s.liveWatch() {
-		return settings.DefaultLiveHz
-	}
-	return 0
+	return max(s.dbg.liveHz, 0)
 }
 
 // liveOn reports whether the live preview should be read now: it is on in
-// the settings (or the Watch tab is shown), the program runs, and the memory,
-// screen or watch tab is visible. Without a session nothing is read.
+// the settings, the program runs, and the memory, screen or watch tab is
+// visible. Without a session nothing is read.
 func (s *state) liveOn() bool {
 	d := s.dbg
 	return d != nil && s.liveRate() > 0 && !d.hidden && !d.retained && s.liveTab() &&

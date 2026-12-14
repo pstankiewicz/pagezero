@@ -209,6 +209,8 @@ func (s *state) actLabel(id actID) string {
 		return s.tr.T("dbg_act_debug")
 	case actPause:
 		return s.tr.T("dbg_act_pause")
+	case actLivePreview:
+		return s.tr.T("dbg_act_live_preview")
 	}
 	return ""
 }
@@ -930,6 +932,7 @@ const (
 	actHeatReset
 	actDebug
 	actPause
+	actLivePreview
 )
 
 // dockAct is an action of the panel row.
@@ -1002,6 +1005,8 @@ func (s *state) runDockAct(id actID) {
 		s.disp.Do(ide.CmdDebug)
 	case actPause:
 		s.disp.Do(ide.CmdPause)
+	case actLivePreview:
+		s.disp.Do(ide.CmdLivePreview)
 	}
 }
 
