@@ -67,6 +67,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added (keys)
 
+- The Encyclopedia window and the entry it shows are kept in the session: it opens again on the same entry at the next start.
 - View > Editor > Fold All Comments folds every run of two or more comment lines (`;` or `//`). A collapsed fold shows how many lines it hides (`… 12`).
 - Ctrl+Tab switches to the previously shown tab; quick presses walk further back through the recent tabs and Ctrl+Shift+Tab walks forward. The commands are now "Next Recent Tab" and "Previous Recent Tab".
 - Mac keys without Fn: Pause (Cmd+Alt+Shift+P), Apply Changes (Cmd+Alt+Shift+A),

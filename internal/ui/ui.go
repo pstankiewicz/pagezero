@@ -426,6 +426,7 @@ func newState(opts Options, wake func()) *state {
 	s.initMenu()
 	s.langSig = s.settingsSig()
 	s.panel.init()
+	s.restoreEncyclopedia()
 	s.registerCommands()
 	s.registerGfxCommands()
 	s.registerToolCommands()

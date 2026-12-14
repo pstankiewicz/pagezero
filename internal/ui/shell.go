@@ -605,6 +605,7 @@ func (s *state) saveSession() {
 	s.sess.SIDPanelHeight = s.sid.heightDp
 	s.sess.DockHeight, s.sess.DockRegsHidden = s.dockHeightDp, s.dockRegsHide
 	s.sess.HelpOpen = s.help.visible
+	s.sess.EncOpen, s.sess.EncEntry = s.enc.open, s.enc.cur
 	if root := s.exp.rootPath(); root != "" && s.wsLoaded {
 		s.sess.Last = root
 		s.sess.SetWorkspace(root, s.snapshot())
