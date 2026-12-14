@@ -3,12 +3,12 @@ package ui
 import (
 	"image"
 	"os"
-	"strings"
-	"unicode/utf8"
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/kit"
 	"path/filepath"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
