@@ -556,9 +556,11 @@ type askStrip struct {
 	ed      widget.Editor
 	hasText bool
 	wide    bool // a long text field beside the buttons (a path)
-	submit  func(string)
-	buttons []askButton
-	focus   bool
+	// enterDefault makes Enter press the first button (a strip without text)
+	enterDefault bool
+	submit       func(string)
+	buttons      []askButton
+	focus        bool
 	// hint is a line of help after the field (the syntax, with an example).
 	hint string
 	// allowEmpty sends an empty text too (it clears a value).
@@ -623,6 +625,20 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
 			s.closeAsk()
 			return layout.Dimensions{Size: size}
+		}
+	}
+	if a.enterDefault && !a.hasText && len(a.buttons) > 0 {
+		for {
+			ev, ok := gtx.Event(key.Filter{Focus: askKeyTag, Name: key.NameReturn}, key.Filter{Focus: askKeyTag, Name: key.NameEnter})
+			if !ok {
+				break
+			}
+			if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
+				act := a.buttons[0].act
+				s.closeAsk()
+				act()
+				return layout.Dimensions{Size: size}
+			}
 		}
 	}
 	if a.hasText {

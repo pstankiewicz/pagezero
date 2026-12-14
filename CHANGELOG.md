@@ -36,7 +36,32 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Errors of changing the machine, the drive code list or the video setting show a
   translated reason, not the system's text.
 - Run, Debug, Build and Restart are off, with a reason, while a game test records.
-- Debug to Here on a line without code says so.
+- Debug to Here on a line without code says so, and the message is no longer
+  overwritten by the next status.
+- 6502 test icons: a single-test run no longer brings back the old results of
+  another, edited file.
+- Snapshot build stamp identifies the build the emulator runs (taken at launch
+  or Apply Changes), so a Build during a session gives no false warning and no
+  false "same build".
+- Apply Changes refused: the text and the question strip name the right fix for
+  each reason (BASIC, packed, image, load address, size, segments, layout); Enter
+  on the strip restarts.
+- Memory and Screen tabs explain that live values are off while running and offer
+  the eye button, like Watch; the button no longer uses the Play icon.
+- Every start of an emulator (graphics program, encoder step, Restart) is blocked
+  while a game test records.
+- Profiler and coverage total lines read "..., from the last debug session"; the
+  heat legend keeps a margin; the VIC lines hint wraps in a narrow dock.
+- Raw English error text no longer enters translated lines (drive target, game
+  tests, live reads). "Snapshots: N".
+
+### Added
+
+- Keys: Toggle Debug Dock (Ctrl+J), Run on Ultimate, Record Game Test, Live
+  Preview, Run to Raster; Cmd+Alt+Shift keys for Toggle Breakpoint and Run to
+  Cursor on a Mac.
+- The registers column collapses per panel.
+- Build menu: one Machine row (the machine command is its first row).
 
 ### Changed
 

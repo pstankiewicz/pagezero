@@ -87,3 +87,32 @@ func TestFileStampFollowsContent(t *testing.T) {
 		t.Fatal("a missing file or a folder has a stamp")
 	}
 }
+
+func TestBuildStampStaysWhileBuildOnlyRunsDuringSession(t *testing.T) {
+	r, _ := startAsmDebug(t)
+	defer r.ctl.Shutdown()
+	before := r.ctl.BuildStamp()
+	if before == "" {
+		t.Fatal("no stamp for a running program")
+	}
+	writeSrc(t, r, fmt.Sprintf(asmSrc, 9))
+	st := r.job(Job{Target: "main"})
+	if st.Kind != KindBuilt || st.Result == nil || !st.Result.OK {
+		t.Fatalf("build %+v", st)
+	}
+	if now := fileStamp(st.Result.Output); now == before {
+		t.Fatal("the build did not change the file on disk; the test proves nothing")
+	}
+	if got := r.ctl.BuildStamp(); got != before {
+		t.Fatalf("stamp followed the file on disk: %q, emulator still runs %q", got, before)
+	}
+	// Apply Changes puts the new build into the emulator: the stamp follows.
+	seq := r.ctl.Status().Seq
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	r.wait("reload", func(s Status) bool { return s.Kind == KindReloaded && s.Seq > seq && !s.Busy })
+	if got := r.ctl.BuildStamp(); got == before || got != fileStamp(st.Result.Output) {
+		t.Fatalf("stamp after apply %q (before %q)", got, before)
+	}
+}

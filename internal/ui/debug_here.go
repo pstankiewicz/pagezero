@@ -80,7 +80,10 @@ func (s *state) followOneShot(ds ide.DebugStatus, busy bool) {
 			// The build is done: a line that gave no code is never reached,
 			// the program just runs. Say so.
 			if bp, ok := s.ctl.Breakpoints.Get(one.file, one.line); ok && !bp.Resolved {
-				s.status = s.tr.TF("status_debug_to_nocode", map[string]any{"Line": one.line})
+				// poll writes the status of the controller after this; it
+				// keeps this text over it (see state.oneShotNote).
+				s.oneShotNote = s.tr.TF("status_debug_to_nocode", map[string]any{"Line": one.line})
+				s.status = s.oneShotNote
 			}
 		}
 		one.sawLive = true

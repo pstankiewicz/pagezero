@@ -195,9 +195,9 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 		}
 		switch {
 		case s.keep.covStale:
-			status, c = status+" "+s.tr.T("cov_stale"), tok().Error
+			status, c = joinNote(status, s.tr.T("cov_stale")), tok().Error
 		case s.fromEarlier(s.keep.covSess):
-			status += " " + s.tr.T("prof_prior")
+			status = joinNote(status, s.tr.T("prof_prior"))
 		}
 		if rep.Truncated {
 			status += " " + s.tr.T("cov_truncated")

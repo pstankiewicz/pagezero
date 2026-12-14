@@ -179,7 +179,12 @@ func (s *state) toggleRegsColumn() {
 		s.touch()
 		return
 	}
-	s.dockRegsHide = !s.dockRegsHide
+	// The choice belongs to the panel shown: the pictures may want the
+	// width the stack does not.
+	if s.dockRegsTab == nil {
+		s.dockRegsTab = map[dockTab]bool{}
+	}
+	s.dockRegsTab[s.dbg.tab] = !s.regsHidden()
 	s.touch()
 }
 
@@ -190,6 +195,11 @@ func (s *state) toggleRegsColumn() {
 func (s *state) regsHidden() bool {
 	if s.dbgStatus.Basic && !s.plainBasicDock {
 		return !s.dockRegsBasic
+	}
+	if s.dbg != nil {
+		if hide, ok := s.dockRegsTab[s.dbg.tab]; ok {
+			return hide
+		}
 	}
 	return s.dockRegsHide
 }

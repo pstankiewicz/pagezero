@@ -18,6 +18,18 @@ func TestNoFnKeysAndNoCollisions(t *testing.T) {
 			}
 			var km *Keymap
 			km, _ = PresetFor(name, mac)
+			for _, c := range []Command{CmdToggleDebugDock, CmdRunUltimate, CmdGameTestRecord, CmdLivePreview, CmdRunToRaster} {
+				if len(km.Keys(c)) == 0 {
+					t.Errorf("%s mac=%v: %s has no key", name, mac, c)
+				}
+			}
+			if mac {
+				for _, c := range []Command{CmdToggleBreakpoint, CmdRunToCursor} {
+					if ks := km.Keys(c); len(ks) == 0 || ks[0].Modifiers&cmd == 0 {
+						t.Errorf("%s mac: %s has no Cmd key first: %v", name, c, ks)
+					}
+				}
+			}
 			for _, c := range []Command{CmdPause, CmdApplyChanges, CmdSnapshotSave, CmdSnapshotRestore, CmdStepFrame, CmdRestartProgram} {
 				ks := km.Keys(c)
 				if name == "jetbrains" && !mac && (c == CmdPause || c == CmdStepFrame) {

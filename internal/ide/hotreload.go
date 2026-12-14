@@ -617,8 +617,10 @@ func (c *Controller) reload(ctx context.Context, l *live, opt ReloadOptions) fun
 			return unsafe(refused)
 		}
 	}
+	stamp := stampOfResult(res)
 	c.mu.Lock()
 	l.res, l.img, l.why = res, cur, ReloadOK
+	l.stamp = stamp
 	c.mu.Unlock()
 	if l.dbg != nil {
 		l.dbg.reloaded(wctx, res)
