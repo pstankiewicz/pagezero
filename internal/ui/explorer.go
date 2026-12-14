@@ -584,8 +584,14 @@ func (s *state) finishDelete(n *node, err error) {
 }
 
 func (s *state) expReveal(n *node) {
-	if err := ide.Reveal(n.path); err != nil {
-		s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+	s.revealPath(n.path)
+}
+
+// revealPath shows path in the system file manager; a failure shows a
+// translated reason, not the system's text.
+func (s *state) revealPath(path string) {
+	if err := ide.Reveal(path); err != nil {
+		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.tr.T("fileerr_reveal")})
 	}
 }
 

@@ -39,7 +39,7 @@ func (s *state) expMoveMany(srcs []*node, over *node) {
 		done = append(done, movedPair{n.path, to})
 	}
 	if failed != nil {
-		s.status = s.tr.TF("explorer_error", map[string]any{"Err": failed})
+		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(failed)})
 	}
 	if len(done) == 0 {
 		return

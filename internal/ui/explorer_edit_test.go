@@ -5,6 +5,7 @@ import (
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -134,5 +135,31 @@ func TestFileErrTextIsTranslated(t *testing.T) {
 			t.Errorf("case %d: Polish text equals English %q", i, got)
 		}
 		s.tr, _ = i18n.New("en")
+	}
+}
+
+func TestMoveAndRevealErrorsAreTranslated(t *testing.T) {
+	root := demoProject(t)
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	pl, err := i18n.New("pl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.tr = pl
+	src := s.expFind(filepath.Join(root, "src"))
+	lib := s.expFind(filepath.Join(root, "src", "lib"))
+	if src == nil || lib == nil {
+		t.Fatal("nodes missing")
+	}
+	s.expMoveMany([]*node{src}, lib)
+	want := pl.TF("explorer_error", map[string]any{"Err": s.fileErrText(ide.ErrIntoItself)})
+	if s.status != want || strings.Contains(s.status, "itself") {
+		t.Fatalf("move status %q", s.status)
+	}
+	s.revealPath(filepath.Join(root, "no", "such"))
+	if want := pl.TF("explorer_error", map[string]any{"Err": pl.T("fileerr_reveal")}); s.status != want {
+		t.Fatalf("reveal status %q", s.status)
 	}
 }

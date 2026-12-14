@@ -1031,9 +1031,7 @@ func (s *state) tabMenuItems(g *group, i int) []menuItem {
 		{sep: true},
 		{label: s.tr.T("explorer_copy_path"), disabled: path == "", act: func() { s.copyPath(path) }},
 		{label: s.tr.T("explorer_reveal"), disabled: path == "", act: func() {
-			if err := ide.Reveal(path); err != nil {
-				s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
-			}
+			s.revealPath(path)
 		}},
 	}
 }

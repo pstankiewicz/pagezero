@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Explorer: errors of a drag move and of Reveal in the file manager (explorer,
+  tab menu, toasts) show a translated reason, not the system's English text.
 - Polish first tutorial: menu paths are in Polish (Budowanie > Zbuduj ...); a
   test keeps English menu names out of every Polish tutorial.
 - Explorer: "Move to Trash, Don't Ask Again" can be undone. Settings has the
