@@ -5058,7 +5058,7 @@ exports the selected file, `F2` renames, `Del` deletes, Mod+Z / Mod+Y undo and
 redo. `Run` and `Run disk` also work for an image opened with no project.
 `Import` asks for the path of a file of the project (relative to the project
 folder) and has a `Browse...` button for the system chooser; the chooser itself
-cannot be told where to start.
+cannot be told where to start. The explorer's `Import` on a disk image asks the same way.
 
 PageZero writes and reads disk images itself (no `c1541`). A disk target; the
 extension of `output` chooses the format:
