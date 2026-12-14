@@ -4,6 +4,8 @@ import (
 	"errors"
 	"io/fs"
 
+	"github.com/BurntSushi/toml"
+
 	"pagezero/internal/machine"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
@@ -129,6 +131,26 @@ func (s *state) fileEditErr(err error) string {
 		return s.tr.T("err_edit_missing")
 	case errors.Is(err, fs.ErrPermission):
 		return s.tr.T("err_edit_denied")
+	}
+	line, col := 0, 0
+	var pe toml.ParseError
+	var ve *project.ValidationError
+	switch {
+	case errors.As(err, &pe):
+		line, col = pe.Position.Line, pe.Position.Col
+	case errors.As(err, &ve):
+		for _, is := range ve.Issues {
+			if is.Key == "prj_syntax" && is.Line > 0 {
+				line, col = is.Line, is.Col
+				break
+			}
+		}
+	}
+	switch {
+	case line > 0 && col > 0:
+		return s.tr.TF("err_edit_at_col", map[string]any{"Line": line, "Col": col})
+	case line > 0:
+		return s.tr.TF("err_edit_at", map[string]any{"Line": line})
 	}
 	return s.tr.T("err_edit_other")
 }
