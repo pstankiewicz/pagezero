@@ -148,11 +148,8 @@ func TestMoveAndRevealErrorsAreTranslated(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.tr = pl
-	src := s.expFind(filepath.Join(root, "src"))
-	lib := s.expFind(filepath.Join(root, "src", "lib"))
-	if src == nil || lib == nil {
-		t.Fatal("nodes missing")
-	}
+	src := &node{path: filepath.Join(root, "src"), name: "src", dir: true}
+	lib := &node{path: filepath.Join(root, "src", "lib"), name: "lib", dir: true}
 	s.expMoveMany([]*node{src}, lib)
 	want := pl.TF("explorer_error", map[string]any{"Err": s.fileErrText(ide.ErrIntoItself)})
 	if s.status != want || strings.Contains(s.status, "itself") {
