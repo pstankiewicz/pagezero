@@ -60,3 +60,13 @@ func TestFileErrorsAreNeverPassedRaw(t *testing.T) {
 		}
 	}
 }
+
+// Branch, tag and stash delete buttons each have their own label.
+func TestGitDeleteButtonsHaveOwnLabels(t *testing.T) {
+	h := newUXBarRig(t, "en")
+	tr := h.s.tr
+	a, b, c := tr.T("git_btn_delete_branch"), tr.T("git_btn_delete_tag"), tr.T("git_btn_drop_stash")
+	if a == b || b == c || a == c {
+		t.Fatalf("shared labels: %q %q %q", a, b, c)
+	}
+}

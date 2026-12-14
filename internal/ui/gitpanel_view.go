@@ -917,7 +917,7 @@ func (s *state) gitLayoutTags(gtx layout.Context, top, w int, text gitTextFn, bu
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
 	x := button(pad, by, s.tr.T("git_btn_new_tag"), true, s.gitNewTag)
-	x = button(x, by, s.tr.T("git_btn_delete_branch"), len(gp.tags) > 0, s.gitDeleteTag)
+	x = button(x, by, s.tr.T("git_btn_delete_tag"), len(gp.tags) > 0, s.gitDeleteTag)
 	button(x, by, s.tr.T("git_btn_push_tags"), true, s.gitPushTags)
 }
 
@@ -949,7 +949,7 @@ func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, b
 	x = button(x, by, s.tr.T("git_btn_stash_new"), true, s.gitStashNew)
 	x = button(x, by, s.tr.T("git_btn_stash_apply"), has, func() { s.gitStashOp("apply") })
 	x = button(x, by, s.tr.T("git_btn_stash_pop"), has, func() { s.gitStashOp("pop") })
-	button(x, by, s.tr.T("git_btn_delete_branch"), has, func() { s.gitStashOp("drop") })
+	button(x, by, s.tr.T("git_btn_drop_stash"), has, func() { s.gitStashOp("drop") })
 }
 
 // gitLayoutModules draws the submodules.
