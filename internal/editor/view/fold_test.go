@@ -395,3 +395,21 @@ func TestFoldWithCRLF(t *testing.T) {
 type byteWriter struct{ b *strings.Builder }
 
 func (w *byteWriter) Write(p []byte) (int, error) { return w.b.Write(p) }
+
+func TestFoldCommentsAndMarker(t *testing.T) {
+	src := "; one\n; two\n; three\nlda #0\n; lone\nsta $d020\n  // a\n  // b\nrts\n"
+	h := newHarness(t, src)
+	h.ed.SetLanguage("asm")
+	if n := h.ed.FoldComments(); n != 2 {
+		t.Fatalf("folded %d runs, want 2", n)
+	}
+	if !h.ed.IsFolded(0) || h.ed.IsFolded(4) || !h.ed.IsFolded(6) {
+		t.Fatalf("folded: 0=%v 4=%v 6=%v", h.ed.IsFolded(0), h.ed.IsFolded(4), h.ed.IsFolded(6))
+	}
+	if got := h.ed.FoldMarker(0); got != "… 2" {
+		t.Fatalf("marker %q", got)
+	}
+	if got := h.ed.FoldMarker(3); got != "…" {
+		t.Fatalf("marker of a line without a fold %q", got)
+	}
+}

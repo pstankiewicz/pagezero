@@ -82,6 +82,7 @@ func (s *state) registerShellCommands() {
 	onEd(ide.CmdViewUnfold, (*view.Editor).UnfoldCaret)
 	onEd(ide.CmdViewFoldAll, (*view.Editor).FoldAll)
 	onEd(ide.CmdViewUnfoldAll, (*view.Editor).UnfoldAll)
+	onEd(ide.CmdViewFoldComments, func(e *view.Editor) { e.FoldComments() })
 	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
 	d.On(ide.CmdViewWordWrap, s.toggleWrap)
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })

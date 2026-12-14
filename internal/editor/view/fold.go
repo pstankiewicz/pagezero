@@ -1,7 +1,9 @@
 package view
 
 import (
+	"bytes"
 	"sort"
+	"strconv"
 
 	"gioui.org/f32"
 	"gioui.org/layout"
@@ -155,6 +157,46 @@ func (e *Editor) foldIndex(line int) (int, bool) {
 func (e *Editor) IsFolded(line int) bool {
 	_, ok := e.foldIndex(line)
 	return ok
+}
+
+// FoldMarker is the text of the marker after a collapsed header: an ellipsis
+// and the number of lines the fold hides.
+func (e *Editor) FoldMarker(line int) string {
+	if i, ok := e.foldIndex(line); ok {
+		return "… " + strconv.Itoa(e.folds.regions[i].End-e.folds.regions[i].Start)
+	}
+	return "…"
+}
+
+// FoldComments collapses every run of two or more comment lines (starting
+// with ";" or "//" after blanks) and returns how many folds it made.
+func (e *Editor) FoldComments() int {
+	var buf []byte
+	n, start := 0, -1
+	end := func(last int) {
+		if start >= 0 && last > start {
+			e.addFold(fold.Region{Start: start, End: last})
+			n++
+		}
+		start = -1
+	}
+	lines := e.Buf.Lines()
+	for i := 0; i < lines; i++ {
+		buf = e.Buf.Line(i, buf[:0])
+		t := bytes.TrimLeft(buf, " \t")
+		if len(t) > 0 && (t[0] == ';' || bytes.HasPrefix(t, []byte("//"))) {
+			if start < 0 {
+				start = i
+			}
+			continue
+		}
+		end(i - 1)
+	}
+	end(lines - 1)
+	if n > 0 {
+		e.foldsChanged()
+	}
+	return n
 }
 
 // Foldable reports whether a region starts on line (cheap, for markers).
