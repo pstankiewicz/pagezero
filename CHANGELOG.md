@@ -67,6 +67,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added (keys)
 
+- Ctrl+Tab switches to the previously shown tab; quick presses walk further back through the recent tabs and Ctrl+Shift+Tab walks forward. The commands are now "Next Recent Tab" and "Previous Recent Tab".
 - Mac keys without Fn: Pause (Cmd+Alt+Shift+P), Apply Changes (Cmd+Alt+Shift+A),
   Save and Restore Snapshot (Cmd+Alt+Shift+S, Cmd+Alt+Shift+L), Step Frame
   (Cmd+Alt+Shift+G). Restart Program has keys: Cmd+Alt+Shift+. on a Mac,
