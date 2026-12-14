@@ -309,6 +309,8 @@ needed.
    The dialog remembers the last template and folder.
 3. `Build > Build` (Ctrl+Shift+B, Cmd+Shift+B on a Mac) assembles the program.
    Messages appear in the Problems panel (Ctrl+Shift+M).
+   The `Tests only` toggle in the panel header lists only the 6502 and game
+   test results, so a long build log does not hide them.
 4. `Build > Build and Run` (Ctrl+F5; Cmd+R on a Mac) starts VICE with the program.
 5. `Debug > Start Debugging / Continue` (F5) starts it under the debugger:
    set breakpoints with F9 or a click in the gutter next to a line first.
@@ -3478,6 +3480,10 @@ runs (taken when it started or last took Apply Changes), not the file on disk,
 so a Build during the session does not change it; snapshots saved by older versions carry no build and restore at once. Up to 100
 snapshots are kept; each is a file of a few hundred KB. The program runs on after a
 restore and the debugger keeps its breakpoints.
+
+**VIC lines tab.** In a narrow dock its five buttons (Capture frame, Cancel,
+Clear, the Only writes filter, Copy) become icon buttons with tooltips, and the
+hint wraps over several rows.
 
 **Keys that had none.** Toggle Debug Dock is Ctrl+J (Cmd+Alt+Shift+J on a Mac,
 where Cmd+J is the editor's), Run on Ultimate Alt+Shift+Q (Cmd+Alt+Q), Record
