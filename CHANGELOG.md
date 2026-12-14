@@ -13,7 +13,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 ### Added
 
 - Rename Symbol works on BASIC variables (BASIC V2, Simons' BASIC, TSB, BASIC 3.5 and 7.0): variables are told apart the way the ROM does (first two letters, type suffix, array or not), keywords inside unspaced text are respected, and all BASIC files of the project change in one undo step. New names that hold a keyword or collide with another variable are refused with a reason; spellings that share an identity (`SC` and `SCARE`) change together after a confirmation.
-- Next Tab and Previous Tab (Ctrl+PageDown and Ctrl+PageUp; Cmd+Alt+Right and Cmd+Alt+Left on a Mac) step through the tabs in strip order; Ctrl+Tab still walks by recent use.
+- Next Tab and Previous Tab (Ctrl+PageDown and Ctrl+PageUp; Cmd+Alt+] and Cmd+Alt+[ on a Mac) step through the tabs in strip order; Ctrl+Tab still walks by recent use.
 
 ### Fixed
 

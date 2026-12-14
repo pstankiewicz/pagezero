@@ -2471,7 +2471,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   both), and the toast has `Move back`. Open tabs follow the moved files;
   `pagezero.toml` and the sources are not edited, so fix paths there yourself.
 - **Tabs:** one per document, with a change marker, a close button, middle
-  click to close, Ctrl+Tab to switch to the previously shown tab (quick presses walk further back through the recent tabs, Ctrl+Shift+Tab walks forward; the commands are `Next Recent Tab` and `Previous Recent Tab`). Ctrl+PageDown and Ctrl+PageUp (Cmd+Alt+Right and Cmd+Alt+Left on a Mac) go to the next and previous tab in the order of the strip, wrapping round (`Next Tab`, `Previous Tab`). Closing a changed
+  click to close, Ctrl+Tab to switch to the previously shown tab (quick presses walk further back through the recent tabs, Ctrl+Shift+Tab walks forward; the commands are `Next Recent Tab` and `Previous Recent Tab`). Ctrl+PageDown and Ctrl+PageUp (Cmd+Alt+] and Cmd+Alt+[ on a Mac) go to the next and previous tab in the order of the strip, wrapping round (`Next Tab`, `Previous Tab`). Closing a changed
   tab asks to save. Graphics editors are tabs as well. When the tabs of a
   group do not fit, the strip scrolls: turn the mouse wheel or swipe
   sideways over it, or click the `<` and `>` arrows at its ends; the tab you
@@ -5431,7 +5431,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Mod+S, Mod+Shift+S | Save, Save As |
 | Mod+W | Close Tab |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next, Previous Recent Tab |
-| Ctrl+PageDown, Ctrl+PageUp (Mac: Cmd+Alt+Right, Cmd+Alt+Left) | Next, Previous Tab (strip order) |
+| Ctrl+PageDown, Ctrl+PageUp (Mac: Cmd+Alt+], Cmd+Alt+[) | Next, Previous Tab (strip order) |
 | Mod+Z, Mod+Shift+Z | Undo, Redo |
 | Mod+X, Mod+C, Mod+V, Mod+A | Cut, Copy, Paste, Select All |
 | Mod+D, Mod+Shift+L | Add Next Occurrence, Select All Occurrences |
