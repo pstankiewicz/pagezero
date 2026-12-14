@@ -32,6 +32,10 @@ type RenamePlan struct {
 	Lang     string
 	Refs     []WordRef // by file (in the order of the sources), then line
 	Files    []string  // the files with a use, slash separated, in order
+	// Aliases are the other spellings of a BASIC variable that the ROM reads
+	// as the same name (SC and SCORE); they change too.
+	Aliases []string
+	basic   *basicPlan
 }
 
 // RenameSupported says the language can be renamed: assembly and C are the
@@ -140,6 +144,9 @@ func (p *RenamePlan) Rows(file string) []WordRef {
 // file changed since the search). Line ends are not touched: a line is cut at
 // "\n" and the column counts from its start.
 func (p *RenamePlan) Spans(file string, data []byte) ([][2]int, bool) {
+	if p.basic != nil {
+		return p.basic.check(file, data)
+	}
 	rows := p.Rows(file)
 	spans := make([][2]int, 0, len(rows))
 	line, start := 0, 0
