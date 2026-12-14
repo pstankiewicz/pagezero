@@ -76,7 +76,8 @@ func (s *state) askApplyRefused(r ide.ReloadInfo) {
 		btns = append(btns, askButton{label: s.tr.T("apply_btn_force"), act: func() { s.applyChanges(opt) }})
 	}
 	btns = append(btns, askButton{label: s.tr.T("apply_btn_cancel"), act: func() {}})
-	s.ask(s.tr.TF("apply_ask_refused", map[string]any{"Why": s.reloadWhy(r)}), "", btns, nil)
+	s.ask(s.tr.TF("apply_ask_refused", map[string]any{"Why": s.reloadWhy(r), "Fix": s.reloadFix(r)}), "", btns, nil)
+	s.gfx.ask.enterDefault = true // Enter restarts, the first button
 }
 
 // restartProgram resets the emulator and runs the last program again; with
@@ -322,6 +323,12 @@ func (s *state) reloadWhy(info ide.ReloadInfo) string {
 func (s *state) reloadFix(info ide.ReloadInfo) string {
 	data := map[string]any{"At": fmt.Sprintf("%04X", info.At)}
 	switch info.Reason {
+	case ide.ReloadBASIC:
+		return s.tr.T("reload_fix_basic")
+	case ide.ReloadPacked:
+		return s.tr.T("reload_fix_packed")
+	case ide.ReloadNoImage:
+		return s.tr.T("reload_fix_image")
 	case ide.ReloadPC, ide.ReloadIRQ:
 		return s.tr.TF("reload_fix_pc", data)
 	case ide.ReloadWritable, ide.ReloadRuntimeData:
