@@ -8,6 +8,7 @@ import (
 	"pagezero/internal/gfx"
 	"pagezero/internal/ide"
 	"pagezero/internal/music"
+	"pagezero/internal/project"
 	"pagezero/internal/ui/gfxed"
 )
 
@@ -235,14 +236,24 @@ func (s *state) runProgram(prg string) { s.runProgramEntry(prg, 0) }
 // to start (VICE counts from 1; 0 starts the first file).
 func (s *state) runProgramEntry(prg string, entry uint16) {
 	p := s.ws.Project
+	target := ""
 	if p == nil {
-		return
+		// No project (a disk image opened on its own): a stand-in for the
+		// folder of the file, a C64, with nothing to build.
+		var err error
+		target = "disk"
+		if p, err = project.Parse([]byte("name = \"disk\"\n[[targets]]\nname = \"disk\"\nsources = [\"disk.asm\"]\n"), filepath.Dir(prg)); err != nil {
+			return
+		}
 	}
 	if !s.wsLoaded {
 		s.status = s.tr.T("status_loading_project")
 		return
 	}
-	if err := s.ctl.Start(ide.Job{Project: p, Target: s.buildTarget(), Program: prg, ProgramEntry: entry}); err != nil {
+	if target == "" {
+		target = s.buildTarget()
+	}
+	if err := s.ctl.Start(ide.Job{Project: p, Target: target, Program: prg, ProgramEntry: entry}); err != nil {
 		if err == ide.ErrBusy {
 			s.status = s.tr.T("status_build_busy")
 		} else {

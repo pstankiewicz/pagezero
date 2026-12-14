@@ -84,7 +84,9 @@ func autostartable(t *diskTab) bool {
 // diskRunnable says whether VICE can be started from here; the status bar
 // tells why not.
 func (s *state) diskRunnable() bool {
-	if s.ws.Project == nil || s.ws.Implicit || !s.ws.Project.IsC64() {
+	// No project, or a project made up for one file, is fine: the image is
+	// what runs. A project of another machine than the C64 is not.
+	if s.ws.Project != nil && !s.ws.Project.IsC64() {
 		s.status = s.tr.T("disk_run_no_project")
 		return false
 	}
