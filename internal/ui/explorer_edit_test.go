@@ -160,3 +160,30 @@ func TestMoveAndRevealErrorsAreTranslated(t *testing.T) {
 		t.Fatalf("reveal status %q", s.status)
 	}
 }
+
+// A refused name shows its reason under the field, and the reason goes away
+// when the text changes.
+func TestExplorerEditErrorShownAtTheField(t *testing.T) {
+	root := demoProject(t)
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	s.exp.sel = s.exp.root
+	s.expNew(false)
+	x := s.exp.edit
+	x.ed.SetText("readme.txt") // exists
+	s.expCommitEdit()
+	if s.exp.edit != x || x.err == "" || x.err != s.fileErrText(ide.ErrExists) {
+		t.Fatalf("err %q", x.err)
+	}
+	h.frame()
+	h.frame()
+	if x.errBox.Empty() {
+		t.Fatal("no line under the field")
+	}
+	x.ed.SetText("fresh.txt")
+	h.frame()
+	if x.err != "" {
+		t.Fatalf("error stayed after the text changed: %q", x.err)
+	}
+}

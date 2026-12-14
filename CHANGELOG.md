@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Explorer: when a new or renamed name is refused, the reason shows on a line under the field (not only in the status bar) and goes away when you type.
 - BASIC: the Replace in Files shortcut that Rename Symbol offers turns on Whole word (and ignores case), so renaming `I` no longer previews matches inside keywords.
 - Go to File: the footer names the key that opens the file to the side (Ctrl+Enter, Cmd+Enter on macOS).
 - Recent folders: a folder on a drive or network share that is not connected

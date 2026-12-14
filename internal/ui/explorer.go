@@ -892,6 +892,7 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 			s.drawText(gtx, image.Pt(x+w+gtx.Dp(6), y+s.vcenter(gtx, expTextSp, rowH)), "!", expTextSp, tok().Error, 0)
 		}
 	}
+	s.drawEditErr(gtx, size)
 }
 
 func folderColor(dim bool) color.NRGBA {
