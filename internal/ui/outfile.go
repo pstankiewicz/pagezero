@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"pagezero/internal/project"
 )
 
 // freeName returns the first of name-2, name-3, ... (before the extension)
@@ -53,4 +55,58 @@ func (s *state) confirmReplace(abs, own string, do func(abs string)) {
 	}
 	s.showModal(s.tr.T("modal_replace_title"),
 		s.tr.TF("modal_replace_msg", map[string]any{"Name": filepath.Base(abs)}), btns...)
+}
+
+// setExists returns the first file of the set base+suffix that exists, or "".
+func setExists(base string, suffixes []string) string {
+	for _, sf := range suffixes {
+		if _, err := os.Lstat(base + sf); err == nil {
+			return base + sf
+		}
+	}
+	return ""
+}
+
+// freeSetBase returns base-2, base-3, ... (the first for which no file of the
+// set exists), or "" when the first 99 are taken. The number goes on the
+// stem, so every file keeps its own suffix: hero-2_chars.bin.
+func freeSetBase(base string, suffixes []string) string {
+	for i := 2; i < 100; i++ {
+		c := base + "-" + strconv.Itoa(i)
+		if setExists(c, suffixes) == "" {
+			return c
+		}
+	}
+	return ""
+}
+
+// confirmReplaceSet is confirmReplace for a set of files named base+suffix.
+// It asks once when any file of the set exists, naming the first one found.
+// Use another name picks a base free for the whole set, and do gets the base
+// that was chosen.
+func (s *state) confirmReplaceSet(base string, suffixes []string, do func(base string)) {
+	hit := setExists(base, suffixes)
+	if hit == "" {
+		do(base)
+		return
+	}
+	btns := []modalBtn{
+		{label: s.tr.T("btn_cancel"), cancel: true, def: true},
+		{label: s.tr.T("btn_replace"), danger: true, act: func() { do(base) }},
+	}
+	if alt := freeSetBase(base, suffixes); alt != "" {
+		btns = append(btns, modalBtn{label: s.tr.TF("btn_use_name", map[string]any{"Name": filepath.Base(alt)}), act: func() { do(alt) }})
+	}
+	s.showModal(s.tr.T("modal_replace_title"),
+		s.tr.TF("modal_replace_set_msg", map[string]any{"Name": filepath.Base(hit)}), btns...)
+}
+
+// tileSetSuffixes are the names of every file a tile/charset export can write
+// (the raw parts and the include files of both dialect families).
+func tileSetSuffixes() []string {
+	var out []string
+	for _, tp := range project.TileParts {
+		out = append(out, tp.Suffix)
+	}
+	return append(out, project.IncludeExt(""), project.IncludeExt("c"))
 }

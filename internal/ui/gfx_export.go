@@ -151,14 +151,10 @@ func (s *state) askExportBins() {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
 			return
 		}
-		// The first file stands for the set: all are named from the base.
-		first := strings.TrimSuffix(abs, filepath.Ext(abs)) + "_chars.bin"
-		s.confirmReplace(first, "", func(chosen string) {
-			base := abs
-			if chosen != first {
-				base = strings.TrimSuffix(chosen, "_chars.bin")
-			}
-			files, err := v.ExportTileBins(base)
+		// Every file of the set is checked: all are named from the base.
+		stem := strings.TrimSuffix(abs, filepath.Ext(abs))
+		s.confirmReplaceSet(stem, tileSetSuffixes(), func(base string) {
+			files, err := v.ExportTileBins(base + ".bin") // the function strips one extension
 			if err != nil {
 				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
 				return

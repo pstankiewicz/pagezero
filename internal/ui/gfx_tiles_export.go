@@ -82,10 +82,9 @@ func (s *state) exportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, out 
 		s.writeTiles(v, cfg, base)
 		return
 	}
-	first := base + "_chars.bin"
-	s.confirmReplace(first, "", func(chosen string) {
-		if chosen != first {
-			base = strings.TrimSuffix(chosen, "_chars.bin")
+	s.confirmReplaceSet(base, tileSetSuffixes(), func(chosen string) {
+		if chosen != base {
+			base = chosen
 			if r, ok := p.Rel(base); ok {
 				cfg.Out = filepath.ToSlash(r)
 			}
