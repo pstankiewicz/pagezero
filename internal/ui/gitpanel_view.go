@@ -347,16 +347,18 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		gtx.Execute(key.FocusCmd{Tag: &gp.msg})
 	}
 	s.gitHandle(gtx)
-	// Ctrl/Cmd+Enter in the message box commits.
+	// Ctrl/Cmd+Enter in the message box commits, with Shift it pushes too.
 	for {
 		ev, ok := gtx.Event(
 			key.Filter{Focus: &gp.msg, Name: key.NameReturn, Required: key.ModShortcut},
-			key.Filter{Focus: &gp.msg, Name: key.NameEnter, Required: key.ModShortcut})
+			key.Filter{Focus: &gp.msg, Name: key.NameEnter, Required: key.ModShortcut},
+			key.Filter{Focus: &gp.msg, Name: key.NameReturn, Required: key.ModShortcut | key.ModShift},
+			key.Filter{Focus: &gp.msg, Name: key.NameEnter, Required: key.ModShortcut | key.ModShift})
 		if !ok {
 			break
 		}
 		if ke, ok := ev.(key.Event); ok && ke.State == key.Press && gp.state == gpsOK {
-			s.gitCommit()
+			s.gitCommitWith(ke.Modifiers.Contain(key.ModShift))
 		}
 	}
 	gp.zones = gp.zones[:0]
@@ -680,6 +682,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		commitLabel = s.tr.T("git_btn_commit_all")
 	}
 	x := button(bx, by, commitLabel, canCommit, s.gitCommit)
+	x = button(x, by, s.tr.T("git_btn_commit_push"), canCommit, s.gitCommitPush)
 	label := s.tr.T("git_amend_off")
 	if gp.amend {
 		label = s.tr.T("git_amend_on")

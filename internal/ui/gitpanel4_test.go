@@ -417,3 +417,28 @@ func TestGitHistorySplitShowsFilesAndDiff(t *testing.T) {
 		t.Error("diffCut")
 	}
 }
+
+// Commit and Push makes the commit and pushes it in the one step.
+func TestGitPanelCommitAndPush(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	bare := t.TempDir()
+	cli(t, prog, bare, "init", "-q", "--bare")
+	cli(t, prog, root, "remote", "add", "origin", "file://"+filepath.ToSlash(bare))
+	cli(t, prog, root, "push", "-q", "-u", "origin", "main")
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+
+	if err := os.WriteFile(filepath.Join(root, "main.asm"), []byte("; changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	gp.msg.SetText("one step")
+	s.gitCommitPush()
+	h.gitReady(func() bool {
+		return gp.st != nil && gp.st.Ahead == 0 && gp.msg.Text() == "" && h.gitIdle() &&
+			cli(t, prog, bare, "log", "-1", "--format=%s", "main") == "one step\n"
+	}, "the commit pushed")
+}
