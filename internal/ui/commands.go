@@ -309,7 +309,7 @@ func (s *state) saveAll() bool {
 			continue
 		}
 		if err := d.doc.Save(); err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": err})
+			s.status = s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": s.osErrText(err)})
 			return false
 		}
 		s.symSaved(d)

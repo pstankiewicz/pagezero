@@ -67,7 +67,7 @@ func (s *state) exportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, out 
 	p := s.ws.Project
 	cfg.File, cfg.Out = rel, strings.TrimSpace(out)
 	fail := func(err error) {
-		s.status = s.tr.TF("gfx_tiles_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("gfx_tiles_failed", map[string]any{"Err": s.osErrText(err)})
 	}
 	if msg := s.tomlEditBlocked(); msg != "" {
 		s.status = msg
@@ -97,7 +97,7 @@ func (s *state) exportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, out 
 func (s *state) writeTiles(v *gfxed.Editor, cfg project.Tiles, base string) {
 	p := s.ws.Project
 	fail := func(err error) {
-		s.status = s.tr.TF("gfx_tiles_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("gfx_tiles_failed", map[string]any{"Err": s.osErrText(err)})
 	}
 	if msg := s.tomlEditBlocked(); msg != "" {
 		s.status = msg

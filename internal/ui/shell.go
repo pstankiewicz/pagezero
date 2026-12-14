@@ -193,7 +193,7 @@ func (s *state) openKeymapFile() {
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err == nil {
 			err = os.WriteFile(p, []byte(ide.KeymapTemplate), 0o600)
 			if err != nil {
-				s.status = s.tr.TF("error_save", map[string]any{"Name": p, "Err": err})
+				s.status = s.tr.TF("error_save", map[string]any{"Name": p, "Err": s.osErrText(err)})
 				return
 			}
 		}

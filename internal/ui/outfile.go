@@ -30,7 +30,7 @@ func freeName(abs string) string {
 func (s *state) withOutPath(text, own string, do func(abs string)) {
 	abs, err := s.resolveOutPath(text)
 	if err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 		return
 	}
 	s.confirmReplace(abs, own, do)

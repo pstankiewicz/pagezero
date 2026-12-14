@@ -564,7 +564,7 @@ func writeNew(dir, name string, data []byte) (string, error) {
 		}
 		return p, nil
 	}
-	return "", errors.New("no free file name")
+	return "", errNoFreeName
 }
 
 // save writes the image to its file, atomically.

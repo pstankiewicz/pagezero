@@ -792,7 +792,7 @@ func (s *state) gitUnsavedDocs() []string {
 func (s *state) gitSaveDocs() bool {
 	for _, d := range s.gitRepoDocs() {
 		if err := d.doc.Save(); err != nil {
-			s.gitNote(s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": err}), true)
+			s.gitNote(s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": s.osErrText(err)}), true)
 			return false
 		}
 		s.symSaved(d)

@@ -178,14 +178,14 @@ func (s *state) insertSpritePointers(txt string) bool {
 		}
 	}
 	if err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": name, "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": name, "Err": s.osErrText(err)})
 		return false
 	}
 	if !s.insertAtCaret(txt) {
 		return false
 	}
 	if err := td.ed.ExportPointers(addr, abs); err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": name, "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": name, "Err": s.osErrText(err)})
 		return true
 	}
 	s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
@@ -274,7 +274,7 @@ func (s *state) insertMux(txt string) bool {
 		}
 	}
 	if err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": name, "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": name, "Err": s.osErrText(err)})
 		return false
 	}
 	s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})

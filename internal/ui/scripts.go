@@ -521,7 +521,7 @@ func (s *state) scriptsNew() {
 		return
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": dir, "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": dir, "Err": s.osErrText(err)})
 		return
 	}
 	path, err := freeScriptName(dir)
@@ -529,7 +529,7 @@ func (s *state) scriptsNew() {
 		err = writeExcl(path, []byte(scriptTemplate))
 	}
 	if err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(dir), "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(dir), "Err": s.osErrText(err)})
 		return
 	}
 	s.scriptsReload(false)

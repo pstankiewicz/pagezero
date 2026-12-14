@@ -169,7 +169,7 @@ func (s *state) saveDiskModel(d *diskModel) bool {
 		return true
 	}
 	if err := d.save(); err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(d.path), "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(d.path), "Err": s.osErrText(err)})
 		return false
 	}
 	s.status = s.tr.TF("disk_saved", map[string]any{"Name": filepath.Base(d.path)})

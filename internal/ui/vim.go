@@ -545,7 +545,7 @@ func (s *state) vimWrite(od *openDoc, name string, bang bool) bool {
 			s.expReloadFor(p)
 			return true
 		}
-		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 	}
 	return false
 }
@@ -562,7 +562,7 @@ func (s *state) vimSaveAs(od *openDoc, name string, bang bool) bool {
 		return false
 	}
 	if err := od.doc.SaveAs(p); err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 		return false
 	}
 	s.afterSaveAs(od)

@@ -78,7 +78,7 @@ func (s *state) newGfx(name string, k gfxNewKind) {
 		}
 		p, err := s.resolveUserPath(cand)
 		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": cand, "Err": err})
+			s.status = s.tr.TF("error_save", map[string]any{"Name": cand, "Err": s.osErrText(err)})
 			return
 		}
 		if _, err := os.Lstat(p); os.IsNotExist(err) {
@@ -98,7 +98,7 @@ func (s *state) newGfx(name string, k gfxNewKind) {
 		err = ed.SavePath(abs)
 	}
 	if err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(abs), "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(abs), "Err": s.osErrText(err)})
 		return
 	}
 	if k.choice != "" {
@@ -206,7 +206,7 @@ func (s *state) gfxShowActions(t *gfxTab, abs string) []toastAct {
 			err = t.ed.ExportPRG(prg)
 		}
 		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": gfxStem(t) + "-view.prg", "Err": err})
+			s.status = s.tr.TF("error_save", map[string]any{"Name": gfxStem(t) + "-view.prg", "Err": s.osErrText(err)})
 			return
 		}
 		s.runProgram(prg)
