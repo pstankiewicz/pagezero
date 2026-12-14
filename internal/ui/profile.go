@@ -285,9 +285,9 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		}
 		switch {
 		case s.keep.aStale:
-			status, c = status+" "+s.tr.T("prof_stale"), tok().Error
+			status, c = joinNote(status, s.tr.T("prof_stale")), tok().Error
 		case s.fromEarlier(s.keep.aSess):
-			status += " " + s.tr.T("prof_prior")
+			status = joinNote(status, s.tr.T("prof_prior"))
 		}
 	}
 	pp.cols(0, 0, col+1, status, c)
@@ -590,4 +590,11 @@ func debugInfo(d *ide.Debug) *debuginfo.Info {
 		return nil
 	}
 	return d.Info()
+}
+
+// joinNote adds a note ("from the last debug session") to a total line: after
+// a comma, never after a full stop, so the note does not start a sentence in
+// lower case.
+func joinNote(status, note string) string {
+	return strings.TrimSuffix(status, ".") + ", " + note
 }
