@@ -309,6 +309,8 @@ needed.
    The dialog remembers the last template and folder.
 3. `Build > Build` (Ctrl+Shift+B, Cmd+Shift+B on a Mac) assembles the program.
    Messages appear in the Problems panel (Ctrl+Shift+M).
+   The `Tests only` toggle in the panel header lists only the 6502 and game
+   test results, so a long build log does not hide them.
 4. `Build > Build and Run` (Ctrl+F5; Cmd+R on a Mac) starts VICE with the program.
 5. `Debug > Start Debugging / Continue` (F5) starts it under the debugger:
    set breakpoints with F9 or a click in the gutter next to a line first.
@@ -3498,10 +3500,16 @@ so a Build during the session does not change it; snapshots saved by older versi
 snapshots are kept; each is a file of a few hundred KB. The program runs on after a
 restore and the debugger keeps its breakpoints.
 
+**VIC lines tab.** In a narrow dock its five buttons (Capture frame, Cancel,
+Clear, the Only writes filter, Copy) become icon buttons with tooltips, and the
+hint wraps over several rows.
+
 **Keys that had none.** Toggle Debug Dock is Ctrl+J (Cmd+Alt+Shift+J on a Mac,
 where Cmd+J is the editor's), Run on Ultimate Alt+Shift+Q (Cmd+Alt+Q), Record
-Game Test Alt+Shift+W (Cmd+Alt+W), Live Preview Alt+Shift+V (Cmd+Alt+Shift+V)
-and Run to Raster Alt+Shift+K (Cmd+Alt+Shift+K). In the Vim mode, which takes
+Game Test Alt+Shift+W (Cmd+Alt+Shift+C; Cmd+Alt+W is the system's Close All), Live Preview Alt+Shift+V (Cmd+Alt+Shift+V)
+and Run to Raster Alt+Shift+K (Cmd+Alt+Shift+K). Sound on or off
+is Alt+Shift+E (Cmd+Alt+Shift+M). Pause and Step Frame also have Alt+Shift+D and
+Alt+Shift+L, which gives them a key in the JetBrains preset on Windows and Linux. In the Vim mode, which takes
 Ctrl+J, the dock key is Alt+J.
 
 **Apply Changes refused.** The status line, and the question strip that follows,
@@ -3520,7 +3528,8 @@ hidden or another tab is shown, and the other panels (All variables, Locals,
 chips) never read while the program runs. `Debug > Options > Live Preview of
 Memory and Screen` (also in the command palette) turns it on and off without
 editing the file; it takes effect at once. While the program runs with the
-preview off, the Memory, Screen and Watch tabs say so and show an eye button
+preview off, the Memory, Screen and Watch tabs (and the Heat tab with the
+Changes layer, which reads RAM while the program runs) say so and show an eye button
 that turns it on.
 
 **Frames, raster lines and interrupts.** `Debug > Step One Frame` (F7) runs

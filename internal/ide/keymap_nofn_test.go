@@ -18,7 +18,7 @@ func TestNoFnKeysAndNoCollisions(t *testing.T) {
 			}
 			var km *Keymap
 			km, _ = PresetFor(name, mac)
-			for _, c := range []Command{CmdToggleDebugDock, CmdRunUltimate, CmdGameTestRecord, CmdLivePreview, CmdRunToRaster} {
+			for _, c := range []Command{CmdToggleDebugDock, CmdRunUltimate, CmdGameTestRecord, CmdLivePreview, CmdRunToRaster, CmdToggleViceSound, CmdPause, CmdStepFrame} {
 				if len(km.Keys(c)) == 0 {
 					t.Errorf("%s mac=%v: %s has no key", name, mac, c)
 				}
@@ -32,9 +32,6 @@ func TestNoFnKeysAndNoCollisions(t *testing.T) {
 			}
 			for _, c := range []Command{CmdPause, CmdApplyChanges, CmdSnapshotSave, CmdSnapshotRestore, CmdStepFrame, CmdRestartProgram} {
 				ks := km.Keys(c)
-				if name == "jetbrains" && !mac && (c == CmdPause || c == CmdStepFrame) {
-					continue // no F-key either in that preset
-				}
 				if len(ks) == 0 {
 					t.Errorf("%s mac=%v: %s has no key", name, mac, c)
 					continue

@@ -72,6 +72,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Problems panel: a "Tests only" toggle lists only the 6502 and game test results.
+- Keys: Sound toggle (Alt+Shift+E, Cmd+Alt+Shift+M), and Pause and Step Frame in
+  the JetBrains preset on Windows and Linux (Alt+Shift+D, Alt+Shift+L). Record
+  Game Test is Cmd+Alt+Shift+C on a Mac (Cmd+Alt+W is the system's Close All).
+- Heat map, Changes layer: follows the live preview setting like Watch (no RAM
+  reads while running when it is off), with the same hint and button.
 - Keys: Toggle Debug Dock (Ctrl+J), Run on Ultimate, Record Game Test, Live
   Preview, Run to Raster; Cmd+Alt+Shift keys for Toggle Breakpoint and Run to
   Cursor on a Mac.

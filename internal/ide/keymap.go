@@ -267,9 +267,18 @@ func dockKeys(mac bool) []Binding {
 	out = append(out,
 		Binding{CmdToggleDebugDock, "J", toggle, false},
 		Binding{CmdRunUltimate, "Q", gitMods(mac), false},
-		Binding{CmdGameTestRecord, "W", gitMods(mac), false},
+		Binding{CmdGameTestRecord, recordKey(mac), recordMods(mac), false},
 		Binding{CmdLivePreview, "V", dbgMods, false},
-		Binding{CmdRunToRaster, "K", dbgMods, false})
+		Binding{CmdRunToRaster, "K", dbgMods, false},
+		// Sound on or off (Mute on a Mac); in the JetBrains preset on
+		// Windows and Linux Pause and Step Frame (D for halt, L for one
+		// frame), which have no F-key there; letters Vim does not take.
+		Binding{CmdToggleViceSound, soundKey(mac), dbgMods, false})
+	if !mac {
+		out = append(out,
+			Binding{CmdPause, "D", alt | shift, false},
+			Binding{CmdStepFrame, "L", alt | shift, false})
+	}
 	if mac {
 		// Cmd+Alt+Shift+U: the step keys (Cmd+Alt+U is Step Out) with Shift
 		// are the reverse ones. Cmd+Alt+T: to the cursor.
@@ -1074,4 +1083,28 @@ func LoadKeymap(path string) (*Keymap, []string, error) {
 // such as the graphics editors' own.
 func (k *Keymap) Format(name key.Name, mods key.Modifiers) string {
 	return FormatKey(name, mods, k.mac)
+}
+
+// recordKey and recordMods are the key of Record Game Test: Alt+Shift+W, and
+// on a Mac Cmd+Alt+Shift+C (Cmd+Alt+W is AppKit's Close All, which an app
+// never sees).
+func recordKey(mac bool) key.Name {
+	if mac {
+		return "C"
+	}
+	return "W"
+}
+
+func recordMods(mac bool) key.Modifiers {
+	if mac {
+		return cmd | alt | shift
+	}
+	return alt | shift
+}
+
+func soundKey(mac bool) key.Name {
+	if mac {
+		return "M"
+	}
+	return "E"
 }

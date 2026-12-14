@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"io"
+	"pagezero/internal/ui/icons"
 	"strconv"
 	"strings"
 
@@ -190,6 +191,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 		{label: filter, enabled: c != nil, on: d.vicOnly, act: func() { d.vicOnly = !d.vicOnly; d.top[tabVIC] = 0 }},
 		{label: s.tr.T("vic_btn_copy"), enabled: c != nil, act: s.vicCopy},
 	}
+	vicNarrowButtons(btns, r.Dx() < 90*d.cw)
 	info, ic := "", tok().TextSecondary
 	switch {
 	case vs.Err != "":
@@ -340,4 +342,18 @@ func wrapCols(text string, n int) []string {
 	}
 	flush()
 	return out
+}
+
+// vicNarrowButtons turns the five buttons of the VIC lines tab (Capture,
+// Cancel, Clear, the filter, Copy) into icon buttons in a narrow dock, where
+// the labels would take two rows; the label becomes the tooltip.
+func vicNarrowButtons(btns []dockBtn, narrow bool) {
+	if !narrow {
+		return
+	}
+	for i, ic := range [...]icons.Icon{icons.Camera, icons.X, icons.Eraser, icons.List, icons.Copy} {
+		if i < len(btns) {
+			btns[i].icon, btns[i].tip = ic, btns[i].label
+		}
+	}
 }
