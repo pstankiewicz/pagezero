@@ -23,7 +23,10 @@ type List struct {
 	base  []Problem // from Set: the last build
 	extra []Problem // from SetExtra: a language server, kept across builds
 	items []Problem
-	sel   int // index of the selected problem, -1 for none
+	// filter, when set, keeps only the problems it accepts in items; the
+	// counts below still include every problem.
+	filter func(Problem) bool
+	sel    int // index of the selected problem, -1 for none
 
 	// Counts of all problems given to Set, including those over MaxProblems.
 	Errors, Warnings, Infos int
@@ -96,11 +99,25 @@ func (l *List) merge() {
 			l.Infos++
 		}
 	}
+	if l.filter != nil {
+		l.items = slices.DeleteFunc(l.items, func(p Problem) bool { return !l.filter(p) })
+	}
 	if len(l.items) > MaxProblems {
 		l.Dropped = len(l.items) - MaxProblems
 		l.items = l.items[:MaxProblems]
 	}
 }
+
+// SetFilter lists only the problems f accepts (nil lists all); the counts
+// stay those of all problems. The selection is cleared.
+func (l *List) SetFilter(f func(Problem) bool) {
+	l.filter = f
+	l.merge()
+	l.sel = -1
+}
+
+// Filtered reports whether a filter is set.
+func (l *List) Filtered() bool { return l.filter != nil }
 
 func compare(a, b Problem) int {
 	if a.Severity != b.Severity {
