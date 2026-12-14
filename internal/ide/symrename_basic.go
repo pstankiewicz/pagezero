@@ -11,7 +11,7 @@ import (
 
 // Why a BASIC rename is refused, besides the errors of symrename.go.
 var (
-	ErrRenameDialect  = ErrRenameLang // the dialect's variables cannot be told apart
+	ErrRenameDialect  = errors.New("rename: the BASIC dialect is not supported")
 	ErrRenameReserved = errors.New("rename: a reserved variable")
 	ErrRenameKeyword  = errors.New("rename: the name holds a BASIC keyword")
 	ErrRenameMerges   = errors.New("rename: the new name would merge with the text next to it")
