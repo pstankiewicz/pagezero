@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"image"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -759,6 +760,22 @@ func (s *state) isPristine() bool {
 // openFolderPath makes a folder the workspace.
 func (s *state) openFolderPath(dir string) { s.openFolderThen(dir, nil) }
 
+// openFailure explains why abs is not a folder (st and err are from
+// os.Stat) with a message ID, and says whether the recent list forgets it:
+// only a path that is missing while its parent folder exists, or a file.
+func openFailure(abs string, st os.FileInfo, err error) (key string, drop bool) {
+	if err == nil && st != nil && !st.IsDir() {
+		return "not_a_folder", true
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		if p, perr := os.Stat(filepath.Dir(abs)); perr == nil && p.IsDir() && filepath.Dir(abs) != abs {
+			return "folder_missing", true
+		}
+		return "folder_unavailable", false
+	}
+	return "folder_unavailable", false
+}
+
 // openFolderThen opens a folder as the project, as File > Open Folder does,
 // and runs then once the project is loaded (not when the user cancels the
 // question about unsaved files).
@@ -769,9 +786,11 @@ func (s *state) openFolderThen(dir string, then func()) {
 		return
 	}
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(s.tr.T("not_a_folder"))})
-		// A folder that is gone does not stay in the recent list.
-		if s.sess != nil {
+		key, drop := openFailure(abs, st, err)
+		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(s.tr.T(key))})
+		// A folder that is gone does not stay in the recent list; one on a
+		// drive or share that is not there may come back, so it stays.
+		if drop && s.sess != nil {
 			s.sess.RecentFolders = dropPath(s.sess.RecentFolders, dir, abs)
 			s.touch()
 		}

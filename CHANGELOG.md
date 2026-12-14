@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Recent folders: a folder on a drive or network share that is not connected
+  stays in the list and the message says it is not available; only a folder
+  that is gone while its parent exists is dropped, with a "does not exist"
+  message.
 - Start screen: Space no longer runs the selected action while you are typing
   (an arrow key or Enter ends the typing); Open File, Try an Example and Tutorial
   have their own icons (file, layers, book).

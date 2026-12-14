@@ -256,6 +256,24 @@ func TestMissingRecentFolderIsDropped(t *testing.T) {
 	if len(h.s.sess.RecentFolders) != 1 || h.s.sess.RecentFolders[0] != root {
 		t.Fatalf("recent %v", h.s.sess.RecentFolders)
 	}
+	if !strings.Contains(h.s.status, h.s.tr.T("folder_missing")) {
+		t.Fatalf("status %q", h.s.status)
+	}
+}
+
+// A folder whose drive or share is missing (its parent is gone too) stays in
+// the recent list and the message says it is not available.
+func TestUnavailableRecentFolderStays(t *testing.T) {
+	h := startHarness(t, Options{})
+	gone := filepath.Join(t.TempDir(), "nodrive", "proj")
+	h.s.sess.RecentFolders = []string{gone}
+	h.s.openFolderPath(gone)
+	if len(h.s.sess.RecentFolders) != 1 {
+		t.Fatalf("recent %v", h.s.sess.RecentFolders)
+	}
+	if !strings.Contains(h.s.status, h.s.tr.T("folder_unavailable")) {
+		t.Fatalf("status %q", h.s.status)
+	}
 }
 
 // No instruction for the command line in the status bar, and no hint toast
