@@ -2487,6 +2487,7 @@ The one exception is the menu bar on a Mac, which is the system's.
 - **Recent files and folders:** `File > Open Recent`, or `File > Open Recent...`
   (also "Open Recent" in the command palette): a filterable list of the recent
   folders and files in the palette box.
+- **Go to File** (Ctrl+P, Cmd+P on a Mac): Enter opens the file; Ctrl+Enter (Cmd+Enter on a Mac) opens it to the side in a new editor group. The footer of the box shows the key. The session also remembers the Encyclopedia window and its entry.
 - The file dialogs are the native ones of your system.
 
 **The editor.**
