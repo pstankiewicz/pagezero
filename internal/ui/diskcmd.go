@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"image"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -393,7 +394,32 @@ func (s *state) diskImportDialog(t *diskTab) {
 		s.diskFail(disk.ErrReadOnly)
 		return
 	}
-	s.askFiles(s.dlg.chooseFiles, func(ps []string) { s.diskImportMany(t, ps) })
+	browse := func() { s.askFiles(s.dlg.chooseFiles, func(ps []string) { s.diskImportMany(t, ps) }) }
+	p := s.ws.Project
+	if p == nil || s.ws.Implicit {
+		browse()
+		return
+	}
+	// The system chooser cannot be told where to start, so with a project
+	// the question takes the path of a file of the project (a typed name
+	// is relative to the project folder) and Browse opens the chooser.
+	start := ""
+	if st, err := os.Stat(filepath.Join(p.Root, "assets")); err == nil && st.IsDir() {
+		start = "assets/"
+	}
+	s.ask(s.tr.T("disk_import_prompt"), start, []askButton{{label: s.tr.T("newproj_browse"), act: browse}}, func(text string) {
+		abs, err := s.resolveUserPath(text)
+		if err != nil {
+			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
+			return
+		}
+		if st, err := os.Stat(abs); err != nil || st.IsDir() {
+			s.status = s.tr.TF("disk_import_not_file", map[string]any{"Name": text})
+			return
+		}
+		s.diskImportMany(t, []string{abs})
+	})
+	s.gfx.ask.wide = true
 }
 
 // diskImportMany puts host files on the disk as one change.

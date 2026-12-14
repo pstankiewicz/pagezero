@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -15,6 +16,9 @@ import (
 func diskKeyRig(t *testing.T) (*harness, *diskTab, func() []uint16) {
 	t.Helper()
 	root, _ := diskFixture(t)
+	if err := os.WriteFile(filepath.Join(root, "pagezero.toml"), []byte(tomlOne), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	deps, _ := fakeDeps(t, true)
 	var mu sync.Mutex
 	var entries []uint16
@@ -32,6 +36,7 @@ func diskKeyRig(t *testing.T) (*harness, *diskTab, func() []uint16) {
 	}
 	h := newHarness(t, filepath.Join(root, "main.asm"), deps)
 	h.waitFor("file", func() bool { return h.s.doc.Path != "" })
+	h.waitFor("project", func() bool { return h.s.ws.Project != nil })
 	if !h.s.openPath(filepath.Join(root, "game.d64")) {
 		t.Fatalf("not opened: %s", h.s.status)
 	}
@@ -57,6 +62,10 @@ func TestDiskTabKeys(t *testing.T) {
 	h.s.dlg.chooseFiles = func() ([]string, error) { asked.Add(1); return nil, nil }
 	h.s.dlg.chooseFolder = func() (string, error) { asked.Add(10); return "", nil }
 	h.s.diskKey(d, "I", 0)
+	if h.s.gfx.ask == nil || len(h.s.gfx.ask.buttons) != 1 {
+		t.Fatal("I did not ask for the file")
+	}
+	h.s.gfx.ask.buttons[0].act() // Browse
 	h.waitFor("import dialog", func() bool { h.s.pollDialogs(); return asked.Load() == 1 && !h.s.dlg.busy })
 	h.s.diskKey(d, "E", 0)
 	h.waitFor("export dialog", func() bool { h.s.pollDialogs(); return asked.Load() == 11 })
@@ -93,5 +102,29 @@ func TestDiskButtonsSayWhyTheyAreOff(t *testing.T) {
 	}
 	if got["redo"].why != h.s.tr.T("disk_why_no_redo") {
 		t.Errorf("redo: %+v", got["redo"])
+	}
+}
+
+// With a project, Import asks for the path of a file of the project (the
+// system chooser has no start folder); Browse is a button; a folder is no file.
+func TestDiskImportTakesAProjectPath(t *testing.T) {
+	h, d, _ := diskKeyRig(t)
+	if h.s.ws.Project == nil || h.s.ws.Implicit {
+		t.Skip("no project")
+	}
+	n := len(d.ents)
+	h.s.diskImportDialog(d)
+	a := h.s.gfx.ask
+	if a == nil || !a.hasText || len(a.buttons) != 1 || a.buttons[0].label != h.s.tr.T("newproj_browse") {
+		t.Fatalf("no import strip: %+v", a)
+	}
+	a.submit("data")
+	if len(d.ents) != n || h.s.status != h.s.tr.TF("disk_import_not_file", map[string]any{"Name": "data"}) {
+		t.Fatalf("a folder: status %q", h.s.status)
+	}
+	h.s.diskImportDialog(d)
+	h.s.gfx.ask.submit("data/x.bin")
+	if len(d.ents) != n+1 {
+		t.Fatalf("not imported: %d entries, status %q", len(d.ents), h.s.status)
 	}
 }

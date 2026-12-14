@@ -2021,6 +2021,8 @@ sid_hv_docs_missing = "DOCUMENTS/STIL.txt or Songlengths.md5 was not found: comm
 
 # Disk images and tapes
 disk_btn_import = "Import…"
+disk_import_prompt = "Import a file of the project (its path), or Browse:"
+disk_import_not_file = "{{.Name}} is not a file."
 disk_btn_export = "Export…"
 disk_btn_rename = "Rename"
 disk_btn_type = "Type"
