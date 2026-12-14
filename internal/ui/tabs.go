@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
@@ -88,6 +89,11 @@ func (t *tab) path() string {
 type group struct {
 	tabs   []*tab
 	active int
+	// mru is the tabs, the most recently shown first (Ctrl+Tab); mruAt is
+	// the time of the last Ctrl+Tab step and mruIdx the place it reached.
+	mru    []*tab
+	mruAt  time.Time
+	mruIdx int
 
 	// Where the body of the group was drawn: the window position of the group
 	// and the height of its tab strip, for menus opened from the editor.
@@ -264,8 +270,80 @@ func (s *state) activate(g *group, i int) {
 		s.gfx.imp = nil
 	}
 	g.active = i
+	if !s.mruWalking {
+		g.touchMRU(g.tabs[i])
+	}
 	s.focusGroup(g)
 	s.touch()
+}
+
+// touchMRU moves t to the front of the recent tabs.
+func (g *group) touchMRU(t *tab) {
+	out := make([]*tab, 0, len(g.mru)+1)
+	out = append(out, t)
+	for _, o := range g.mru {
+		if o != t {
+			out = append(out, o)
+		}
+	}
+	g.mru = out
+}
+
+// mruSync drops closed tabs from the recent list and adds tabs it lacks at
+// the end, in tab order.
+func (g *group) mruSync() {
+	in := make(map[*tab]bool, len(g.tabs))
+	for _, t := range g.tabs {
+		in[t] = true
+	}
+	out := g.mru[:0]
+	seen := make(map[*tab]bool, len(g.tabs))
+	for _, t := range g.mru {
+		if in[t] && !seen[t] {
+			out = append(out, t)
+			seen[t] = true
+		}
+	}
+	for _, t := range g.tabs {
+		if !seen[t] {
+			out = append(out, t)
+		}
+	}
+	g.mru = out
+}
+
+// mruWalkWindow is how long a Ctrl+Tab press goes on from the last one: the
+// presses of one hold of Ctrl walk deeper into the recent tabs.
+const mruWalkWindow = 900 * time.Millisecond
+
+// stepMRU is Ctrl+Tab (dir 1) and Ctrl+Shift+Tab (dir -1): a press goes to
+// the previously shown tab; presses in quick succession go further back (or
+// forward again) without changing the order until the walk ends.
+func (s *state) stepMRU(dir int) {
+	g := s.fgroup()
+	if len(g.tabs) < 2 {
+		return
+	}
+	now := time.Now()
+	if g.active >= 0 && g.active < len(g.tabs) && (g.mruAt.IsZero() || now.Sub(g.mruAt) > mruWalkWindow) {
+		g.mruSync()
+		g.touchMRU(g.tabs[g.active])
+		g.mruIdx = 0
+	} else {
+		g.mruSync()
+	}
+	n := len(g.mru)
+	g.mruIdx = ((g.mruIdx+dir)%n + n) % n
+	g.mruAt = now
+	target := g.mru[g.mruIdx]
+	for i, t := range g.tabs {
+		if t == target {
+			s.mruWalking = true
+			s.activate(g, i)
+			s.mruWalking = false
+			return
+		}
+	}
 }
 
 // insertTab adds a tab after the active one and makes it the shown one.
@@ -279,6 +357,7 @@ func (s *state) insertTab(g *group, t *tab) {
 	g.tabs[at] = t
 	s.gfx.imp = nil
 	g.active = at
+	g.touchMRU(t)
 	s.focusGroup(g)
 	s.touch()
 }

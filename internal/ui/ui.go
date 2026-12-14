@@ -129,6 +129,7 @@ const (
 
 // state is the window's UI state.
 type state struct {
+	mruWalking bool // a Ctrl+Tab step is activating a tab: the recent order stays
 	// The VICE snapshots of the project, read again when snapDirty.
 	snaps     []snapshot.Entry
 	snapsErr  error
