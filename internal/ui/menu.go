@@ -341,7 +341,8 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 func c64OnlyCommand(c ide.Command) bool {
 	switch c {
 	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject,
-		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxInsertBinary, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI, ide.CmdGfxD018:
+		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxInsertBinary, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI, ide.CmdGfxD018,
+		ide.CmdToolMux:
 		return true
 	}
 	return false
