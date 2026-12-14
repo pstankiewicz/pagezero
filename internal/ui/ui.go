@@ -148,6 +148,9 @@ type state struct {
 	// outlive the docks and are kept in the session.
 	dockHeightDp int
 	dockRegsHide bool
+	// dockRegsTab is the choice per panel (true: collapsed); a panel without
+	// one follows dockRegsHide. Kept in the session.
+	dockRegsTab map[dockTab]bool
 	// dockRegsBasic says the registers column is shown in a BASIC session
 	// (hidden there by default); it is not saved.
 	dockRegsBasic bool
@@ -416,6 +419,17 @@ func newState(opts Options, wake func()) *state {
 	s.tbar.visible = !s.sess.ToolbarHidden
 	s.sid.heightDp = s.sess.SIDPanelHeight
 	s.dockHeightDp, s.dockRegsHide = s.sess.DockHeight, s.sess.DockRegsHidden
+	s.dockRegsTab = nil
+	for id, hide := range s.sess.DockRegsTabs {
+		for t := range numTabs {
+			if panelDefs[t].id == id {
+				if s.dockRegsTab == nil {
+					s.dockRegsTab = map[dockTab]bool{}
+				}
+				s.dockRegsTab[t] = hide
+			}
+		}
+	}
 	if s.sess.HelpOpen {
 		s.help.title, s.help.md = s.tr.T("help_panel_title"), s.tutKeys(s.tr.T("help_panel_intro"))
 		s.help.visible = true

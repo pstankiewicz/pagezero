@@ -127,7 +127,7 @@ func TestDockRegistersColumnCollapses(t *testing.T) {
 	s.toggleRegsColumn()
 	r.frame()
 	r.frame()
-	if d.regsShown || !s.dockRegsHide {
+	if d.regsShown || !s.regsHidden() {
 		t.Fatal("the column did not collapse")
 	}
 	// The strip brings it back.
@@ -143,13 +143,13 @@ func TestDockRegistersColumnCollapses(t *testing.T) {
 	s.cfg = &ide.UserConfig{Dir: filepath.Join(t.TempDir(), "cfg")}
 	s.sess = ide.NewSession()
 	s.saveSession()
-	if saved, err := ide.LoadSession(s.cfg.SessionPath()); err != nil || !saved.DockRegsHidden {
+	if saved, err := ide.LoadSession(s.cfg.SessionPath()); err != nil || !saved.DockRegsTabs[panelDefs[d.tab].id] {
 		t.Fatalf("session %+v %v", saved, err)
 	}
 	strip.act()
 	r.frame()
 	r.frame()
-	if !d.regsShown || s.dockRegsHide {
+	if !d.regsShown || s.regsHidden() {
 		t.Fatal("the column did not come back")
 	}
 	// A panel with no room for the column shows no strip either.
@@ -186,5 +186,26 @@ func TestDockSplitterManyDragEventsInOneFrame(t *testing.T) {
 	got := d.dockHeight() - h0
 	if got < 36 || got > 44 {
 		t.Fatalf("dock grew by %d px after a drag of 40 px (three events in one frame)", got)
+	}
+}
+
+// Collapsing the registers column on one panel leaves the others alone.
+func TestDockRegistersCollapseIsPerPanel(t *testing.T) {
+	r := newDockRig(t, image.Pt(1600, 900))
+	s := r.s
+	s.selectTab(tabStack)
+	r.frame()
+	s.toggleRegsColumn()
+	if !s.regsHidden() {
+		t.Fatal("not collapsed on the stack")
+	}
+	s.selectTab(tabDisasm)
+	r.frame()
+	if s.regsHidden() {
+		t.Fatal("the choice of the stack leaked to the disassembly")
+	}
+	s.selectTab(tabStack)
+	if !s.regsHidden() {
+		t.Fatal("the stack forgot its choice")
 	}
 }
