@@ -205,6 +205,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_tab_next")
 	case ide.CmdTabPrev:
 		return s.tr.T("cmd_tab_prev")
+	case ide.CmdTabOrderNext:
+		return s.tr.T("cmd_tab_order_next")
+	case ide.CmdTabOrderPrev:
+		return s.tr.T("cmd_tab_order_prev")
 	case ide.CmdBuild:
 		return s.tr.T("cmd_build")
 	case ide.CmdRebuild:
