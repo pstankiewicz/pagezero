@@ -226,6 +226,27 @@ func TestStartScreenTypingIsIgnored(t *testing.T) {
 	}
 }
 
+// Space does not run the selected action while the user is typing; after an
+// arrow key it does.
+func TestStartScreenSpaceWhileTyping(t *testing.T) {
+	h := startHarness(t, Options{})
+	h.frame()
+	h.frame()
+	h.s.start.sel = 4 // Tutorial
+	h.typeText("hello")
+	h.press(key.NameSpace, 0)
+	h.typeText(" ")
+	if h.s.tut.visible {
+		t.Fatal("Space while typing ran the action")
+	}
+	h.press(key.NameDownArrow, 0)
+	h.press(key.NameUpArrow, 0)
+	h.press(key.NameSpace, 0)
+	if !h.s.tut.visible {
+		t.Fatal("Space after an arrow did not run the action")
+	}
+}
+
 func TestMissingRecentFolderIsDropped(t *testing.T) {
 	h := startHarness(t, Options{})
 	root := demoProject(t)

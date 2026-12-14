@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Start screen: Space no longer runs the selected action while you are typing
+  (an arrow key or Enter ends the typing); Open File, Try an Example and Tutorial
+  have their own icons (file, layers, book).
 - Settings: a hint line says that Enter, Space or a double click changes a value;
   typing searches the settings (Esc or Backspace clears it); the first Enter,
   Space, Left or Right after opening only arms the dialog, so a stray key no
