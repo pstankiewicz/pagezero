@@ -217,3 +217,18 @@ func TestVICTabOnlyWithAVICII(t *testing.T) {
 		}
 	}
 }
+
+func TestWrapColsKeepsEveryWord(t *testing.T) {
+	text := "Press Capture: the program runs for one frame and every write to a VIC-II register"
+	for _, n := range []int{10, 24, 60} {
+		lines := wrapCols(text, n)
+		for _, l := range lines {
+			if len([]rune(l)) > n {
+				t.Errorf("n=%d: line %q too long", n, l)
+			}
+		}
+		if got := strings.Join(lines, " "); n >= 15 && got != text {
+			t.Errorf("n=%d: %q", n, got)
+		}
+	}
+}
