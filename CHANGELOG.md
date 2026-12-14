@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- BASIC: the Replace in Files shortcut that Rename Symbol offers turns on Whole word (and ignores case), so renaming `I` no longer previews matches inside keywords.
 - Go to File: the footer names the key that opens the file to the side (Ctrl+Enter, Cmd+Enter on macOS).
 - Recent folders: a folder on a drive or network share that is not connected
   stays in the list and the message says it is not available; only a folder
