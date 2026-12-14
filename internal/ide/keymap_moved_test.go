@@ -141,3 +141,16 @@ func TestStepKeysAreFreeInEveryPreset(t *testing.T) {
 		}
 	}
 }
+
+// Windows switches the input language when Alt+Shift is pressed and released
+// alone. A chord with a third key does not trigger that, so Alt+Shift keys are
+// fine as long as every one of them has a real key (documented in the manual).
+func TestAltShiftChordsHaveAThirdKey(t *testing.T) {
+	for _, pc := range presetCases() {
+		for _, b := range pc.binds {
+			if b.Modifiers&(alt|shift) == alt|shift && (b.Name == "" || b.Name == key.NameAlt || b.Name == key.NameShift) {
+				t.Errorf("%s: %s is Alt+Shift without a third key", pc.name, b.Command)
+			}
+		}
+	}
+}
