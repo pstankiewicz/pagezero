@@ -274,6 +274,9 @@ func (s *state) gfxInsertBinary() {
 		return
 	}
 	d, ok := s.musicDialect()
+	if !ok && s.curAssembler() == "dasm" {
+		d, ok = music.DASM, true // incbin; the music includes do not cover DASM
+	}
 	if !ok {
 		s.status = s.tr.T("gfx_bin_no_dialect")
 		return

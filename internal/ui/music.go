@@ -412,8 +412,14 @@ func (s *state) musicDialect() (music.Dialect, bool) {
 	case ".p8":
 		return music.Prog8, true
 	}
+	return music.DialectFor(s.curAssembler())
+}
+
+// curAssembler is the assembler of the target that builds the shown file, or
+// "auto" when no target names it.
+func (s *state) curAssembler() string {
 	asm := "auto"
-	if rel := s.relPath(od); rel != "" && s.ws.Project != nil {
+	if rel := s.relPath(s.cur); rel != "" && s.ws.Project != nil {
 		for _, t := range s.ws.Project.Targets {
 			for _, src := range t.Sources {
 				if src == rel {
@@ -422,7 +428,7 @@ func (s *state) musicDialect() (music.Dialect, bool) {
 			}
 		}
 	}
-	return music.DialectFor(asm)
+	return asm
 }
 
 // musicInsert writes the include lines (player false) or the player code at
