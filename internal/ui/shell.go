@@ -760,20 +760,26 @@ func (s *state) isPristine() bool {
 // openFolderPath makes a folder the workspace.
 func (s *state) openFolderPath(dir string) { s.openFolderThen(dir, nil) }
 
+const (
+	openNotFolder = iota
+	openMissing
+	openUnavailable
+)
+
 // openFailure explains why abs is not a folder (st and err are from
-// os.Stat) with a message ID, and says whether the recent list forgets it:
+// os.Stat), and says whether the recent list forgets it:
 // only a path that is missing while its parent folder exists, or a file.
-func openFailure(abs string, st os.FileInfo, err error) (key string, drop bool) {
+func openFailure(abs string, st os.FileInfo, err error) (why int, drop bool) {
 	if err == nil && st != nil && !st.IsDir() {
-		return "not_a_folder", true
+		return openNotFolder, true
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		if p, perr := os.Stat(filepath.Dir(abs)); perr == nil && p.IsDir() && filepath.Dir(abs) != abs {
-			return "folder_missing", true
+			return openMissing, true
 		}
-		return "folder_unavailable", false
+		return openUnavailable, false
 	}
-	return "folder_unavailable", false
+	return openUnavailable, false
 }
 
 // openFolderThen opens a folder as the project, as File > Open Folder does,
@@ -786,8 +792,17 @@ func (s *state) openFolderThen(dir string, then func()) {
 		return
 	}
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
-		key, drop := openFailure(abs, st, err)
-		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(s.tr.T(key))})
+		why, drop := openFailure(abs, st, err)
+		var text string
+		switch why {
+		case openNotFolder:
+			text = s.tr.T("not_a_folder")
+		case openMissing:
+			text = s.tr.T("folder_missing")
+		default:
+			text = s.tr.T("folder_unavailable")
+		}
+		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(text)})
 		// A folder that is gone does not stay in the recent list; one on a
 		// drive or share that is not there may come back, so it stays.
 		if drop && s.sess != nil {
