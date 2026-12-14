@@ -107,6 +107,12 @@ func (c *emptyText) set(key, arg, text string) string {
 // emptyRunning is the state of a panel while the program runs: it fills in
 // at the next stop; Pause stops it.
 func (s *state) emptyRunning(pp *dockPainter, r image.Rectangle) {
+	if s.dbg != nil && s.dbg.tab == tabWatch && s.liveRate() == 0 {
+		// The watches are not read while the program runs unless the live
+		// preview is on; the button turns it on.
+		s.layoutEmpty(pp, r, icons.Eye, s.tr.T("dbg_watch_live_off"), emptyBtn{act: actLivePreview, icon: icons.Play})
+		return
+	}
 	s.layoutEmpty(pp, r, icons.Play, s.tr.T("dbg_running"), emptyBtn{act: actPause, icon: icons.Pause})
 }
 

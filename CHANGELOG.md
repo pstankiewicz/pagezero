@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Debug dock, Watch: the tab no longer reads memory about 5 times a second while
+  the program runs when the live preview is off; it then says that live values
+  are off and offers a button to turn the live preview on. Turning the setting
+  on or off takes effect at once.
 - Debug dock, Snapshots: the time column shows the whole time (hour and minute
   were cut); columns are sized from their text.
 - Breakpoint prompts (condition, log message, ignore count): the syntax hint

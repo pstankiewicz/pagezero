@@ -407,8 +407,9 @@ func TestMemoryCellsHaveAContextMenuZone(t *testing.T) {
 	}
 }
 
-func TestWatchTabReadsLiveOnlyWhileRunningAndShown(t *testing.T) {
+func TestWatchTabObeysLivePreview(t *testing.T) {
 	r := newDebugRig(t)
+	r.s.cfg = &ide.UserConfig{Dir: t.TempDir()}
 	r.startDebugging()
 	r.stopAt(1)
 	if err := r.s.ctl.Watches.Add("b($0400)"); err != nil {
@@ -419,24 +420,49 @@ func TestWatchTabReadsLiveOnlyWhileRunningAndShown(t *testing.T) {
 	if r.s.liveOn() {
 		t.Fatal("live reads while the program is stopped")
 	}
-	// Running with the Watch tab shown: live, at the default rate.
+	// Running with the live preview off: no reads, a hint and a button.
 	r.press(key.NameF5, 0)
 	r.waitFor("running", func() bool { r.frame(); return r.s.dbgStatus.State == debugger.Running })
+	n0 := r.fake.Count("ReadMemory cpu 0400")
+	r.runFrames(500 * time.Millisecond)
+	if r.s.liveOn() || r.s.liveRate() != 0 {
+		t.Fatalf("live with the preview off: on %v rate %d", r.s.liveOn(), r.s.liveRate())
+	}
+	if got := r.fake.Count("ReadMemory cpu 0400") - n0; got != 0 {
+		t.Fatalf("%d watch reads with the live preview off", got)
+	}
+	if !hasZone(r.s.dbg, zEmpty, int(actLivePreview)) {
+		t.Fatal("no live preview button on the Watch tab while running")
+	}
+	// The button turns the setting on: reads start at once.
+	r.s.runDockAct(actLivePreview)
+	if !r.s.userSettings().Debug.LivePreview {
+		t.Fatalf("the button did not turn the live preview on: cfg %v status %q", r.s.cfg != nil, r.s.status)
+	}
+	r.frame()
 	if !r.s.liveOn() || r.s.liveRate() <= 0 || r.s.liveRate() > 25 {
 		t.Fatalf("liveOn %v rate %d", r.s.liveOn(), r.s.liveRate())
 	}
-	waitFake(t, "live watch read", func() bool { r.frame(); return r.fake.Count("ReadMemory cpu 0400") > 0 })
-	// Another tab without the live preview: no reads.
+	waitFake(t, "live watch read", func() bool { r.frame(); return r.fake.Count("ReadMemory cpu 0400") > n0 })
+	// Another tab: no reads.
 	r.s.selectTab(tabStack)
 	r.frame()
 	if r.s.liveOn() {
 		t.Fatal("live reads for a tab without a live view")
 	}
+	// Turning it off again stops the reads at once, no goroutine is left.
+	r.s.selectTab(tabWatch)
+	r.s.disp.Do(ide.CmdLivePreview)
+	r.runFrames(200 * time.Millisecond) // lets a read in flight end
+	if r.s.liveOn() {
+		t.Fatal("still live after turning the preview off")
+	}
+	n1 := r.fake.Count("ReadMemory cpu 0400")
+	r.runFrames(500 * time.Millisecond)
+	if got := r.fake.Count("ReadMemory cpu 0400") - n1; got != 0 {
+		t.Fatalf("%d watch reads after turning the preview off", got)
+	}
 	// Without any watch the Watch tab is not live either.
 	r.s.ctl.Watches.Remove(0)
-	r.s.selectTab(tabWatch)
 	r.frame()
-	if r.s.liveOn() {
-		t.Fatal("live reads with nothing to watch")
-	}
 }

@@ -3478,13 +3478,14 @@ snapshots are kept; each is a file of a few hundred KB. The program runs on afte
 restore and the debugger keeps its breakpoints.
 
 **Live preview.** With `live_preview = true` under `[debug]` in `settings.toml`
-the Memory and Screen tabs stay current while the program runs, at
+the Memory, Screen and Watch tabs stay current while the program runs, at
 `live_preview_hz` reads per second (default 5, at most 25). Each read stops
 VICE for about a frame; measured, 64 KB at 25 reads a second costs under 5 % of
 the emulation speed. Nothing is read while the program is stopped, the dock is
-hidden or another tab is shown. `Debug > Options > Live Preview of Memory and
-Screen` (also in the command palette) turns it on and off without editing the
-file.
+hidden or another tab is shown, and the other panels (All variables, Locals,
+chips) never read while the program runs. `Debug > Options > Live Preview of
+Memory and Screen` (also in the command palette) turns it on and off without
+editing the file; it takes effect at once.
 
 **Frames, raster lines and interrupts.** `Debug > Step One Frame` (F7) runs
 until the raster comes round to its line again and stops there.
@@ -3536,11 +3537,14 @@ column) have debug items:
 
 In the Memory tab a right-click on a byte (hex or character) opens a menu
 with *Add to Watch* (`b($D020)`) and *Break When Changed* for that address.
-The Watch tab follows the program while it runs: it reads the watches 5 times
-a second (the `live_preview_hz` rate when the live preview is on), only while
-the tab is shown and a session runs. Each read stops VICE for about a frame.
-Registers have no value then, and a value that changed since the last read is
-coloured.
+The Watch tab follows the program while it runs only when the live preview is
+on (`live_preview`, see above): it then reads the watches at the
+`live_preview_hz` rate, only while the tab is shown and a session runs. Each
+read stops VICE for about a frame. Registers have no value then, and a value
+that changed since the last read is coloured. With the live preview off
+nothing is read while the program runs: the tab says that live values are off
+and has a button that turns the live preview on; the values fill in at the
+next stop.
 
 While the program is stopped, resting the pointer on a symbol, label or
 address shows its value in the hover, above the documentation: the byte and
