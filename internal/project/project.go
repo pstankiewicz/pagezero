@@ -387,6 +387,8 @@ type Issue struct {
 	// itself (the cartridge fields) and Arg its value; Message is the English
 	// text. Both are empty for other issues.
 	Key, Arg string
+	// Line and Col place a TOML syntax mistake (1-based); zero when unknown.
+	Line, Col int
 }
 
 func (i Issue) String() string {
@@ -453,7 +455,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		var pe toml.ParseError
 		if errors.As(err, &pe) {
 			arg := fmt.Sprintf("line %d: %s", pe.Position.Line, pe.Message)
-			return nil, &ValidationError{Issues: []Issue{{Message: arg, Key: "prj_syntax", Arg: arg}}}
+			return nil, &ValidationError{Issues: []Issue{{Message: arg, Key: "prj_syntax", Arg: arg, Line: pe.Position.Line, Col: pe.Position.Col}}}
 		}
 		return nil, &ValidationError{Issues: []Issue{{Message: err.Error(), Key: "prj_syntax", Arg: err.Error()}}}
 	}
