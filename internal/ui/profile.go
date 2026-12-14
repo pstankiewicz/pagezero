@@ -371,7 +371,7 @@ func (s *state) profileLegend(pp *dockPainter, width int) {
 	cold, hot := s.tr.T("prof_legend_cold"), s.tr.T("prof_legend_hot")
 	const barCols = 10
 	cols := len([]rune(cold)) + 1 + barCols + 1 + len([]rune(hot))
-	x := width - cols*d.cw
+	x := width - (cols+2)*d.cw // two columns of margin: "hot" must not touch the edge
 	if x < 70*d.cw { // the column headings end near column 67
 		return
 	}
