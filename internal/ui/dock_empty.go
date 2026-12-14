@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/heat"
 
 	"gioui.org/layout"
 
@@ -118,6 +119,10 @@ func (s *state) emptyRunning(pp *dockPainter, r image.Rectangle) {
 			text = s.tr.T("dbg_screen_live_off")
 		}
 		s.layoutEmpty(pp, r, icons.Eye, text, emptyBtn{act: actLivePreview, icon: icons.Eye})
+		return
+	}
+	if s.dbg != nil && s.dbg.tab == tabHeat && s.dbg.hg.heatMode == heat.ModeChanges && s.liveRate() == 0 {
+		s.layoutEmpty(pp, r, icons.Eye, s.tr.T("dbg_heat_live_off"), emptyBtn{act: actLivePreview, icon: icons.Eye})
 		return
 	}
 	s.layoutEmpty(pp, r, icons.Play, s.tr.T("dbg_running"), emptyBtn{act: actPause, icon: icons.Pause})

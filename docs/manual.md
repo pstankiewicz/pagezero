@@ -3503,7 +3503,8 @@ hidden or another tab is shown, and the other panels (All variables, Locals,
 chips) never read while the program runs. `Debug > Options > Live Preview of
 Memory and Screen` (also in the command palette) turns it on and off without
 editing the file; it takes effect at once. While the program runs with the
-preview off, the Memory, Screen and Watch tabs say so and show an eye button
+preview off, the Memory, Screen and Watch tabs (and the Heat tab with the
+Changes layer, which reads RAM while the program runs) say so and show an eye button
 that turns it on.
 
 **Frames, raster lines and interrupts.** `Debug > Step One Frame` (F7) runs

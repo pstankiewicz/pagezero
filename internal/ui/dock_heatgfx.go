@@ -445,7 +445,9 @@ func (s *state) updateChangeWatch(ds ide.DebugStatus) {
 	}
 	d := s.dbg
 	shown := ds.Active && !d.hidden && !d.retained && d.tab == tabHeat
-	dbg.WatchChanges(shown && !ds.Stopped() && d.hg.heatMode == heat.ModeChanges)
+	// The changes layer reads RAM while the program runs, so like the live
+	// tabs it reads only with the live preview on.
+	dbg.WatchChanges(shown && !ds.Stopped() && d.hg.heatMode == heat.ModeChanges && s.liveRate() > 0)
 	// The exact write watchpoints exist only while the layer is on and its tab
 	// is shown (they slow the emulation); they go at once otherwise.
 	g := &d.hg

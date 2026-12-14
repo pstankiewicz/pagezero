@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"image"
+	"pagezero/internal/heat"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -518,4 +519,29 @@ func TestDebugToHereNoCodeMessageSurvives(t *testing.T) {
 	if s.oneShotNote != "" {
 		t.Fatalf("note not consumed: %q", s.oneShotNote)
 	}
+}
+
+// The heat map's changes layer follows the live preview like the live tabs:
+// off, it reads nothing while the program runs and says so.
+func TestHeatChangesLayerObeysLivePreview(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.cfg = &ide.UserConfig{Dir: t.TempDir()}
+	r.startDebugging()
+	r.stopAt(1)
+	r.s.selectTab(tabHeat)
+	r.s.dbg.hg.heatMode = heat.ModeChanges
+	r.frame()
+	r.press(key.NameF5, 0)
+	r.waitFor("running", func() bool { r.frame(); return r.s.dbgStatus.State == debugger.Running })
+	r.runFrames(200 * time.Millisecond)
+	n0 := r.fake.Count("ReadMemory")
+	r.runFrames(800 * time.Millisecond)
+	if got := r.fake.Count("ReadMemory") - n0; got != 0 {
+		t.Fatalf("%d reads by the changes layer with the live preview off", got)
+	}
+	if !hasZone(r.s.dbg, zEmpty, int(actLivePreview)) {
+		t.Fatal("no live preview button on the Heat tab")
+	}
+	r.s.runDockAct(actLivePreview)
+	waitFake(t, "changes read", func() bool { r.frame(); return r.fake.Count("ReadMemory") > n0 })
 }
