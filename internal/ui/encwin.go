@@ -598,6 +598,9 @@ func (s *state) encOpenStep(step string) {
 // encRunStep builds the step in a temporary folder and runs it in VICE. The
 // open project stays as it is.
 func (s *state) encRunStep(step string) {
+	if s.recordingBlocks() {
+		return
+	}
 	w := &s.enc
 	e := w.entry()
 	if e == nil {

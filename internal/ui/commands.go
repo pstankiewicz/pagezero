@@ -257,11 +257,21 @@ func (s *state) mega65NetWarning(kind jobKind, then func()) bool {
 	return true
 }
 
+// recordingBlocks is the one guard of every start of a build or an emulator:
+// while a game test is recorded the recorder owns the emulator, so nothing
+// else may start one. It says so in the status line and reports true.
+func (s *state) recordingBlocks() bool {
+	if s.gt.rec == nil {
+		return false
+	}
+	s.status = s.tr.T("why_recording")
+	return true
+}
+
 // startJobNet is startJob; netOK says the user accepted the MEGA65
 // debugger's network port for this start.
 func (s *state) startJobNet(kind jobKind, netOK bool) {
-	if s.gt.rec != nil {
-		s.status = s.tr.T("why_recording") // the recorder owns the emulator
+	if s.recordingBlocks() {
 		return
 	}
 	switch {
