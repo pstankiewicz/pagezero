@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Settings: a hint line says that Enter, Space or a double click changes a value;
+  typing searches the settings (Esc or Backspace clears it); the first Enter,
+  Space, Left or Right after opening only arms the dialog, so a stray key no
+  longer flips the pre-selected Language row.
 - Explorer: errors of a drag move and of Reveal in the file manager (explorer,
   tab menu, toasts) show a translated reason, not the system's English text.
 - Polish first tutorial: menu paths are in Polish (Budowanie > Zbuduj ...); a
