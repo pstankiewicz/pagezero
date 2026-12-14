@@ -401,13 +401,38 @@ func TestReloadFixSaysWhatToChange(t *testing.T) {
 		ide.ReloadIRQ:         "leaves $0801",
 		ide.ReloadWritable:    "writes to",
 		ide.ReloadRuntimeData: "writes to",
-		ide.ReloadBASIC:       "layout changed",
+		ide.ReloadBASIC:       "edited BASIC",
+		ide.ReloadPacked:      "new build",
+		ide.ReloadNoImage:     "new image",
+		ide.ReloadLabelMoved:  "layout changed",
+		ide.ReloadLoadAddress: "layout changed",
 		ide.ReloadSize:        "layout changed",
+		ide.ReloadSegments:    "layout changed",
 	} {
 		got := r.s.reloadFix(ide.ReloadInfo{Reason: reason, At: 0x801})
 		if !strings.Contains(got, want) || !strings.Contains(got, "Restart Program") {
 			t.Errorf("reason %v: %q lacks %q", reason, got, want)
 		}
+	}
+	// Only the layout reasons talk about a layout.
+	for _, reason := range []ide.ReloadReason{ide.ReloadBASIC, ide.ReloadPacked, ide.ReloadNoImage} {
+		if got := r.s.reloadFix(ide.ReloadInfo{Reason: reason}); strings.Contains(got, "layout") {
+			t.Errorf("reason %v blames the layout: %q", reason, got)
+		}
+	}
+}
+
+// The question strip of a refused Apply shows the reason and the fix, and
+// Enter takes the first button, Restart.
+func TestApplyRefusedStripShowsFixAndEnterRestarts(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.askApplyRefused(ide.ReloadInfo{Reason: ide.ReloadBASIC})
+	a := r.s.gfx.ask
+	if a == nil || !strings.Contains(a.label, "BASIC program") || !strings.Contains(a.label, "edited BASIC") {
+		t.Fatalf("strip %+v", a)
+	}
+	if !a.enterDefault || a.buttons[0].label != r.s.tr.T("apply_btn_restart") {
+		t.Fatalf("Enter does not restart: %+v", a)
 	}
 }
 
@@ -464,5 +489,28 @@ func TestSnapshotOldBuildAskText(t *testing.T) {
 	got := r.s.tr.TF("snap_ask_old_build", map[string]any{"Name": "x"})
 	if !strings.Contains(got, "older build") {
 		t.Fatalf("%q", got)
+	}
+}
+
+// The Build menu has one Machine row (the submenu), not a command row and a
+// submenu row for the same thing.
+func TestBuildMenuHasOneMachineRow(t *testing.T) {
+	r := newDebugRig(t)
+	machine := 0
+	for _, top := range r.s.menu.tops {
+		if top.title != r.s.tr.T("menu_build") {
+			continue
+		}
+		for _, it := range top.items() {
+			if it.cmd == ide.CmdMachineMenu {
+				t.Error("the command row is still in the Build menu")
+			}
+			if it.sub != nil && it.label == r.s.tr.T("tb_machine_menu") {
+				machine++
+			}
+		}
+	}
+	if machine != 1 {
+		t.Fatalf("%d Machine submenu rows", machine)
 	}
 }

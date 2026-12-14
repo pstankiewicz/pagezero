@@ -112,6 +112,7 @@ func (c *Controller) runX16(ctx context.Context, job Job, set settings.Settings,
 	l := &live{sess: sess, sig: x16Sig}
 	c.mu.Lock()
 	l.job, l.res, l.img, l.why = job, res, nil, ReloadNoImage
+	l.stamp = stampOfResult(res)
 	if ctx.Err() != nil || c.shut {
 		c.mu.Unlock()
 		l.byUs.Store(true)

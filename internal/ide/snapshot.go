@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 
+	"pagezero/internal/build"
 	"pagezero/internal/snapshot"
 )
 
@@ -70,8 +71,9 @@ func (c *Controller) RestoreSnapshot(st *snapshot.Store, id string) error {
 }
 
 // BuildStamp identifies the program the running emulator was started from (a
-// fingerprint of the build output); "" without a session or when it cannot be
-// read. A snapshot keeps it, so a restore can say it was taken with another
+// fingerprint of the build output, taken when it was started or last
+// patched, not of the file on disk now); "" without a session or when it
+// could not be read. A snapshot keeps it, so a restore can say it was taken with another
 // build.
 func (c *Controller) BuildStamp() string {
 	c.mu.Lock()
@@ -85,8 +87,13 @@ func (c *Controller) BuildStamp() string {
 
 func (c *Controller) buildStampOf(l *live) string {
 	c.mu.Lock()
-	res := l.res
-	c.mu.Unlock()
+	defer c.mu.Unlock()
+	return l.stamp
+}
+
+// stampOfResult is the stamp of the output of a build, taken when the
+// emulator starts running it.
+func stampOfResult(res *build.Result) string {
 	if res == nil || res.Output == "" {
 		return ""
 	}

@@ -237,6 +237,9 @@ func (s *state) runProgram(prg string) { s.runProgramEntry(prg, 0) }
 // runProgramEntry is runProgram for a disk image with the number of the file
 // to start (VICE counts from 1; 0 starts the first file).
 func (s *state) runProgramEntry(prg string, entry uint16) {
+	if s.recordingBlocks() {
+		return
+	}
 	p := s.ws.Project
 	if p == nil {
 		return

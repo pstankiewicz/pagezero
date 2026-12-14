@@ -233,10 +233,25 @@ func dockKeys(mac bool) []Binding {
 	if mac {
 		mods = cmd | alt
 	}
-	out := make([]Binding, 0, len(GroupCommands)+2)
+	out := make([]Binding, 0, len(GroupCommands)+8)
 	for i, c := range GroupCommands {
 		out = append(out, Binding{c, key.Name(string(rune('1' + i))), mods, false})
 	}
+	// Commands that had no key: the debug dock (Ctrl+J), Run on Ultimate
+	// and Record Game Test (the Git modifiers), Live Preview and Run to
+	// Raster (the modifiers of the other debug keys). The chords are free in
+	// both presets and on every system (keymap_nofn_test.go).
+	// (Cmd+J is the editor's on a Mac, so the dock takes Cmd+Alt+Shift+J.)
+	toggle, dbgMods := ctrl, alt|shift
+	if mac {
+		toggle, dbgMods = cmd|alt|shift, cmd|alt|shift
+	}
+	out = append(out,
+		Binding{CmdToggleDebugDock, "J", toggle, false},
+		Binding{CmdRunUltimate, "Q", gitMods(mac), false},
+		Binding{CmdGameTestRecord, "W", gitMods(mac), false},
+		Binding{CmdLivePreview, "V", dbgMods, false},
+		Binding{CmdRunToRaster, "K", dbgMods, false})
 	if mac {
 		// Cmd+Alt+Shift+U: the step keys (Cmd+Alt+U is Step Out) with Shift
 		// are the reverse ones. Cmd+Alt+T: to the cursor.
@@ -274,6 +289,9 @@ func macDebugKeys() []Binding {
 		{CmdSnapshotRestore, "L", cmd | alt | shift, false},
 		{CmdStepFrame, "G", cmd | alt | shift, false},
 		{CmdRestartProgram, ".", cmd | alt | shift, false},
+		// Toggle Breakpoint (F9) and Run to Cursor (Cmd+F10) without Fn.
+		{CmdToggleBreakpoint, "B", cmd | alt | shift, false},
+		{CmdRunToCursor, "T", cmd | alt | shift, false},
 	}
 }
 

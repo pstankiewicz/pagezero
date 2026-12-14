@@ -3473,9 +3473,24 @@ a note that does not fit ends in an ellipsis and the tooltip of the cell shows
 the whole text; the tooltip of `restore` on the newest row names its key. `delete` asks before it
 removes a snapshot, and `restore` of a snapshot taken with an older build (the
 program was rebuilt since) says the memory may not match the code and offers
-`Restore anyway`; snapshots saved by older versions carry no build and restore at once. Up to 100
+`Restore anyway`. The build a snapshot is stamped with is the one the emulator
+runs (taken when it started or last took Apply Changes), not the file on disk,
+so a Build during the session does not change it; snapshots saved by older versions carry no build and restore at once. Up to 100
 snapshots are kept; each is a file of a few hundred KB. The program runs on after a
 restore and the debugger keeps its breakpoints.
+
+**Keys that had none.** Toggle Debug Dock is Ctrl+J (Cmd+Alt+Shift+J on a Mac,
+where Cmd+J is the editor's), Run on Ultimate Alt+Shift+Q (Cmd+Alt+Q), Record
+Game Test Alt+Shift+W (Cmd+Alt+W), Live Preview Alt+Shift+V (Cmd+Alt+Shift+V)
+and Run to Raster Alt+Shift+K (Cmd+Alt+Shift+K). In the Vim mode, which takes
+Ctrl+J, the dock key is Alt+J.
+
+**Apply Changes refused.** The status line, and the question strip that follows,
+say why and what to do, per reason: a BASIC program, a packed program or a
+disk or cartridge image need Restart Program (or Run again); a moved label, a
+changed load address, size or segments are a layout change, which Restart
+Program picks up; a CPU inside the changed code means Continue until it leaves
+and apply again. Enter on the strip takes Restart Program.
 
 **Live preview.** With `live_preview = true` under `[debug]` in `settings.toml`
 the Memory, Screen and Watch tabs stay current while the program runs, at
@@ -3485,7 +3500,9 @@ the emulation speed. Nothing is read while the program is stopped, the dock is
 hidden or another tab is shown, and the other panels (All variables, Locals,
 chips) never read while the program runs. `Debug > Options > Live Preview of
 Memory and Screen` (also in the command palette) turns it on and off without
-editing the file; it takes effect at once.
+editing the file; it takes effect at once. While the program runs with the
+preview off, the Memory, Screen and Watch tabs say so and show an eye button
+that turns it on.
 
 **Frames, raster lines and interrupts.** `Debug > Step One Frame` (F7) runs
 until the raster comes round to its line again and stops there.
@@ -3649,7 +3666,8 @@ dock the cards stand side by side; in a dock narrower than about 90 columns
 the registers column gives way and the CPU group's Registers panel shows the
 cards. The chevron at the right end of the header collapses the column to a
 thin strip (a click on the strip brings it back); PageZero remembers the
-choice with the session.
+choice per panel with the session, so the stack can have the column and the
+pictures not.
 
 **The height of the dock.** Drag the thin bar between the editors and the dock
 to trade editor lines for dock rows; double-click it for the default height.
@@ -5444,7 +5462,8 @@ from the table above:
 | Cmd+Alt+Shift+A (and Alt+F5) | Alt+F5 | Apply Changes |
 | Cmd+Alt+Shift+S, Cmd+Alt+Shift+L (and Alt+F6, Alt+F7) | Alt+F6, Alt+F7 | Save and restore a VICE snapshot |
 | Cmd+Alt+Shift+G (and F7) | F7 | Step Frame |
-| Cmd+F10 | Ctrl+F10 | Run to Cursor |
+| Cmd+Alt+Shift+T (and Cmd+F10) | Ctrl+F10 | Run to Cursor |
+| Cmd+Alt+Shift+B (and F9) | F9 | Toggle Breakpoint |
 | Cmd+Alt+O (and F10) | F10 | Step Over |
 | Cmd+Alt+I (and F11) | F11 | Step Into |
 | Cmd+Alt+U (and Shift+F11) | Shift+F11 | Step Out |

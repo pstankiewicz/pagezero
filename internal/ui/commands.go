@@ -78,12 +78,13 @@ func (s *state) poll() {
 	s.pollDebug()
 	s.pollApply()
 	if err := s.ctl.MemoryError(); err != nil {
-		s.status = s.tr.TF("gfx_live_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("gfx_live_error", map[string]any{"Err": s.errText(err)})
 	}
 	st := s.ctl.Status()
 	s.guidePoll(st)
 	s.tutPoll(st)
 	if st.Seq == s.seq {
+		s.oneShotNote = ""
 		return
 	}
 	s.seq = st.Seq
@@ -112,6 +113,9 @@ func (s *state) poll() {
 		}
 	}
 	s.status = s.describe(st)
+	if s.oneShotNote != "" {
+		s.status, s.oneShotNote = s.oneShotNote, ""
+	}
 	s.statusPoll(st)
 	s.gameTestPoll(st)
 	if !st.Busy {
@@ -257,11 +261,21 @@ func (s *state) mega65NetWarning(kind jobKind, then func()) bool {
 	return true
 }
 
+// recordingBlocks is the one guard of every start of a build or an emulator:
+// while a game test is recorded the recorder owns the emulator, so nothing
+// else may start one. It says so in the status line and reports true.
+func (s *state) recordingBlocks() bool {
+	if s.gt.rec == nil {
+		return false
+	}
+	s.status = s.tr.T("why_recording")
+	return true
+}
+
 // startJobNet is startJob; netOK says the user accepted the MEGA65
 // debugger's network port for this start.
 func (s *state) startJobNet(kind jobKind, netOK bool) {
-	if s.gt.rec != nil {
-		s.status = s.tr.T("why_recording") // the recorder owns the emulator
+	if s.recordingBlocks() {
 		return
 	}
 	switch {

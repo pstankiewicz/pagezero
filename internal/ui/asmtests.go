@@ -145,14 +145,28 @@ func (s *state) runTestAt(od *openDoc, line int) {
 	s.runAsmTestsOf(od, &testLine{s.relPath(od), line + 1})
 }
 
-// setTestMarks rebuilds the gutter icons from the rows of the last run.
-func (s *state) setTestMarks() {
+// setTestMarks rebuilds the gutter icons from the rows of the last run. A
+// full run (only nil) produced the rows of every document, so every open
+// assembler document is stamped with its current version. A single-test run
+// produced the rows of one test only: just that document is stamped, the
+// others keep their old stamp, so a document edited since the full run keeps
+// showing the run triangle instead of results for lines that may have moved.
+func (s *state) setTestMarks(only *testLine) {
+	old := s.asmt.markVer
 	s.asmt.marks = nil
 	s.asmt.markVer = make(map[string]uint64)
 	for _, od := range s.docs {
-		if rel := s.relPath(od); rel != "" && isAsm(od) {
-			s.asmt.markVer[rel] = od.doc.Buf.Version()
+		rel := s.relPath(od)
+		if rel == "" || !isAsm(od) {
+			continue
 		}
+		ver := od.doc.Buf.Version()
+		if only != nil && rel != only.file {
+			if v, seen := old[rel]; seen {
+				ver = v
+			}
+		}
+		s.asmt.markVer[rel] = ver
 	}
 	for _, p := range s.asmt.probs {
 		if p.Tool != "6502 test" || strings.HasPrefix(p.Key, "t65_err_") {
@@ -166,6 +180,21 @@ func (s *state) setTestMarks() {
 			m = view.MarkTestPass
 		}
 		s.asmt.marks[testLine{p.File, p.Line}] = m
+	}
+	if only != nil {
+		// The other rows of the document of the run belong to an older text
+		// when it changed since the last stamp: keep only the fresh one.
+		if v, seen := old[only.file]; seen {
+			for _, od := range s.docs {
+				if s.relPath(od) == only.file && isAsm(od) && od.doc.Buf.Version() != v {
+					for k := range s.asmt.marks {
+						if k.file == only.file && k.line != only.line {
+							delete(s.asmt.marks, k)
+						}
+					}
+				}
+			}
+		}
 	}
 }
 
@@ -264,7 +293,7 @@ func (s *state) runAsmTestsOf(od *openDoc, only *testLine) {
 			}
 			s.asmt.probs = probs
 			s.asmt.pass, s.asmt.fail, s.asmt.rom = pass, fail, rom
-			s.setTestMarks()
+			s.setTestMarks(only)
 			if fail > 0 {
 				s.tut.testFails++
 			} else if pass > 0 {

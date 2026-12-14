@@ -602,6 +602,13 @@ func (s *state) saveSession() {
 	s.sess.ToolbarHidden = !s.tbar.visible
 	s.sess.SIDPanelHeight = s.sid.heightDp
 	s.sess.DockHeight, s.sess.DockRegsHidden = s.dockHeightDp, s.dockRegsHide
+	s.sess.DockRegsTabs = nil
+	for t, hide := range s.dockRegsTab {
+		if s.sess.DockRegsTabs == nil {
+			s.sess.DockRegsTabs = map[string]bool{}
+		}
+		s.sess.DockRegsTabs[panelDefs[t].id] = hide
+	}
 	s.sess.HelpOpen = s.help.visible
 	if root := s.exp.rootPath(); root != "" && s.wsLoaded {
 		s.sess.Last = root
