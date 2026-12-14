@@ -12,6 +12,8 @@ import (
 var (
 	errEmptyPath  = errors.New("empty path")
 	errNoFreeName = errors.New("no free file name")
+	// errOutsideProject is a typed path outside the project folder.
+	errOutsideProject = errors.New("outside the project")
 )
 
 // osErrText is the reason a file operation failed, in the UI's language and
@@ -26,6 +28,8 @@ func (s *state) osErrText(err error) string {
 		return ""
 	case errors.Is(err, errEmptyPath):
 		return s.tr.T("err_file_empty_path")
+	case errors.Is(err, errOutsideProject):
+		return s.tr.T("err_file_outside_project")
 	case errors.Is(err, errNoFreeName):
 		return s.tr.T("err_file_no_free_name")
 	case errors.Is(err, fs.ErrNotExist):

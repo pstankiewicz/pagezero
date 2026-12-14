@@ -313,10 +313,17 @@ func (s *state) gfxInsertBinary() {
 
 // resolveOutPath is resolveUserPath for a file about to be written: the
 // folder it names inside the project (assets/, build/) is made when missing.
+// With a project open, a typed absolute path outside it is refused: what the
+// IDE writes stays inside the project folder.
 func (s *state) resolveOutPath(text string) (string, error) {
 	abs, err := s.resolveUserPath(text)
 	if err != nil {
 		return "", err
+	}
+	if p := s.ws.Project; p != nil && !s.ws.Implicit {
+		if _, in := p.Rel(abs); !in {
+			return "", errOutsideProject
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 		return "", err

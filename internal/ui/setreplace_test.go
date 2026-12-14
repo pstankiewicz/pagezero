@@ -129,3 +129,22 @@ func TestNumberedNameStyle(t *testing.T) {
 		t.Fatalf("%q %q %v %v", a, b, err, err2)
 	}
 }
+
+// A typed absolute path outside the open project is refused; inside it is fine.
+func TestExportRefusesAbsolutePathOutsideProject(t *testing.T) {
+	h, root := gfxExportWindow(t)
+	s := h.s
+	s.newGfx("assets/hero", s.gfxNewKinds()[0])
+	outside := filepath.Join(t.TempDir(), "hero.prg")
+	s.disp.Do(ide.CmdGfxExportPRG)
+	s.gfx.ask.submit(outside)
+	if exists(outside) || s.modal != nil || !strings.Contains(s.status, s.tr.T("err_file_outside_project")) {
+		t.Fatalf("outside: written %v, status %q", exists(outside), s.status)
+	}
+	inside := filepath.Join(root, "build", "hero.prg")
+	s.disp.Do(ide.CmdGfxExportPRG)
+	s.gfx.ask.submit(inside)
+	if !exists(inside) {
+		t.Fatalf("inside not written; status %q", s.status)
+	}
+}
