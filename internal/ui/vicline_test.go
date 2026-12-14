@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/ui/icons"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -229,6 +230,26 @@ func TestWrapColsKeepsEveryWord(t *testing.T) {
 		}
 		if got := strings.Join(lines, " "); n >= 15 && got != text {
 			t.Errorf("n=%d: %q", n, got)
+		}
+	}
+}
+
+func TestVicNarrowButtonsAreIconButtonsWithTips(t *testing.T) {
+	mk := func() []dockBtn {
+		return []dockBtn{{label: "Capture frame"}, {label: "Cancel"}, {label: "Clear"}, {label: "Only writes"}, {label: "Copy"}}
+	}
+	wide := mk()
+	vicNarrowButtons(wide, false)
+	for _, b := range wide {
+		if b.icon != icons.None {
+			t.Errorf("%s: icon in a wide dock", b.label)
+		}
+	}
+	narrow := mk()
+	vicNarrowButtons(narrow, true)
+	for _, b := range narrow {
+		if b.icon == icons.None || b.tip != b.label {
+			t.Errorf("%s: icon %v tip %q", b.label, b.icon, b.tip)
 		}
 	}
 }
