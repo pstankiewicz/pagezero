@@ -394,15 +394,21 @@ func (s *state) diskImportDialog(t *diskTab) {
 		s.diskFail(disk.ErrReadOnly)
 		return
 	}
-	browse := func() { s.askFiles(s.dlg.chooseFiles, func(ps []string) { s.diskImportMany(t, ps) }) }
+	s.askImportPath(func(ps []string) { s.diskImportMany(t, ps) })
+}
+
+// askImportPath asks which host files to import into a disk image and calls
+// do with them. With a project open the question takes the path of a file of
+// the project (a typed name is relative to the project folder) and Browse
+// opens the system chooser, which cannot be told where to start; with no
+// project the chooser opens at once. The disk tab and the explorer use it.
+func (s *state) askImportPath(do func(paths []string)) {
+	browse := func() { s.askFiles(s.dlg.chooseFiles, do) }
 	p := s.ws.Project
 	if p == nil || s.ws.Implicit {
 		browse()
 		return
 	}
-	// The system chooser cannot be told where to start, so with a project
-	// the question takes the path of a file of the project (a typed name
-	// is relative to the project folder) and Browse opens the chooser.
 	start := ""
 	if st, err := os.Stat(filepath.Join(p.Root, "assets")); err == nil && st.IsDir() {
 		start = "assets/"
@@ -417,7 +423,7 @@ func (s *state) diskImportDialog(t *diskTab) {
 			s.status = s.tr.TF("disk_import_not_file", map[string]any{"Name": text})
 			return
 		}
-		s.diskImportMany(t, []string{abs})
+		do([]string{abs})
 	})
 	s.gfx.ask.wide = true
 }

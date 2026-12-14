@@ -4570,6 +4570,9 @@ shown on it in the list; the wheel scrolls the graph and the list.
   follows the kind (`.spd`, `.64c`, `.art`, `.koa`, `.bin`). A name that is
   taken gets a number; nothing is overwritten. It needs an open project (the
   command is greyed out without one).
+- With a project open, a typed absolute path outside the project folder is
+  refused when a file is written (the status names the reason); type a path
+  inside the project.
 - Every export and Save below (and the `.spd`, `.koa` Save and Save As) starts
   its file strip with `assets/` or `build/` and the name of the asset, makes the
   folder when it is missing, and remembers the file for `Insert !binary`.

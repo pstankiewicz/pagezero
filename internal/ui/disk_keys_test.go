@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"image"
 	"os"
 	"path/filepath"
 	"sync"
@@ -127,4 +128,35 @@ func TestDiskImportTakesAProjectPath(t *testing.T) {
 	if len(d.ents) != n+1 {
 		t.Fatalf("not imported: %d entries, status %q", len(d.ents), h.s.status)
 	}
+}
+
+// The explorer's Import on an image node asks the same project path question.
+func TestExplorerDiskImportAsksProjectPath(t *testing.T) {
+	root, _ := diskFixture(t)
+	if err := os.WriteFile(filepath.Join(root, "pagezero.toml"), []byte(tomlOne), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, filepath.Join(root, "main.asm"), nil)
+	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.ws.Project != nil && !h.s.ws.Implicit })
+	img := filepath.Join(root, "game.d64")
+	h.waitFor("the image", func() bool { return h.s.expFind(img) != nil })
+	n := h.s.expFind(img)
+	h.s.expDiskMenu(n, image.Pt(1, 1))
+	var act func()
+	for _, it := range h.s.menu.pop.items {
+		if it.label == h.s.tr.T("disk_btn_import") {
+			act = it.act
+		}
+	}
+	if act == nil {
+		t.Fatal("no Import item")
+	}
+	act()
+	a := h.s.gfx.ask
+	if a == nil || !a.hasText || len(a.buttons) != 1 {
+		t.Fatalf("no path question: %+v", a)
+	}
+	a.submit("data/x.bin")
+	d := h.s.diskTabFor(img)
+	h.waitFor("imported", func() bool { return d != nil && len(d.ents) == 4 })
 }

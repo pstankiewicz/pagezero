@@ -65,6 +65,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Explorer, Import on a disk image uses the same project path question as the
+  disk tab. Git: Delete Tag and Drop Stash have their own button labels. The
+  sprite multiplexer command is off (with the C64 reason) in other machines'
+  projects. A typed absolute path outside the open project is refused when
+  writing a file (graphics exports and Save As), with a translated reason.
 - Disk tab: Enter runs the selected PRG, `R` Run disk, `I` Import, `E` Export,
   Mod+Y redo; buttons that are off say why in a tooltip, and the others show
   their key. Import asks for a path of the project first (Browse... opens the
