@@ -153,6 +153,7 @@ func (c *Controller) runMEGA65(ctx context.Context, job Job, set settings.Settin
 	l := &live{sess: sess, sig: mega65Sig}
 	c.mu.Lock()
 	l.job, l.res, l.img, l.why = job, res, nil, ReloadNoImage
+	l.stamp = stampOfResult(res)
 	c.mu.Unlock()
 	if job.Debug {
 		dbg, err := c.startDebugWith(ctx, res, set, mach, func(ctx context.Context, opt debugger.Options) (DebugSession, error) {
