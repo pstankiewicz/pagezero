@@ -279,6 +279,7 @@ func (s *state) activate(g *group, i int) {
 
 // touchMRU moves t to the front of the recent tabs.
 func (g *group) touchMRU(t *tab) {
+	g.mruSync()
 	out := make([]*tab, 0, len(g.mru)+1)
 	out = append(out, t)
 	for _, o := range g.mru {
@@ -529,6 +530,7 @@ func (s *state) closeActive() {
 func (s *state) dropTab(g *group, i int) {
 	t := g.tabs[i]
 	g.tabs = append(g.tabs[:i:i], g.tabs[i+1:]...)
+	g.mruSync() // a closed tab must not stay reachable from the recent list
 	switch {
 	case g.active > i, g.active >= len(g.tabs):
 		g.active--
@@ -769,7 +771,7 @@ func (s *state) closeAllTabs() {
 	s.askUnsaved(func() {
 		s.closeViews()
 		for _, g := range s.groups() {
-			g.tabs = nil
+			g.tabs, g.mru = nil, nil
 		}
 		s.closeLinks()
 		s.gfx.tabs, s.gfx.imp = nil, nil
@@ -936,7 +938,7 @@ func (s *state) closeGroup() {
 		}
 	}
 	tabs := g.tabs
-	g.tabs = nil
+	g.tabs, g.mru = nil, nil
 	for _, t := range tabs {
 		dup := false
 		switch {
@@ -1045,7 +1047,7 @@ func (s *state) replacePristine(next *openDoc) {
 	if t == nil || t.od == nil || t.od == next || t.od.doc.Path != "" || t.od.doc.Buf.Modified() || t.od.doc.Buf.Len() != 0 {
 		return
 	}
-	g.tabs = nil
+	g.tabs, g.mru = nil, nil
 	s.dropDocView(t)
 	g.active = 0
 }
