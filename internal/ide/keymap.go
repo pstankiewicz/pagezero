@@ -251,7 +251,16 @@ func dockKeys(mac bool) []Binding {
 		Binding{CmdRunUltimate, "Q", gitMods(mac), false},
 		Binding{CmdGameTestRecord, recordKey(mac), recordMods(mac), false},
 		Binding{CmdLivePreview, "V", dbgMods, false},
-		Binding{CmdRunToRaster, "K", dbgMods, false})
+		Binding{CmdRunToRaster, "K", dbgMods, false},
+		// Sound on or off (Mute on a Mac); in the JetBrains preset on
+		// Windows and Linux Pause and Step Frame (D for halt, L for one
+		// frame), which have no F-key there; letters Vim does not take.
+		Binding{CmdToggleViceSound, soundKey(mac), dbgMods, false})
+	if !mac {
+		out = append(out,
+			Binding{CmdPause, "D", alt | shift, false},
+			Binding{CmdStepFrame, "L", alt | shift, false})
+	}
 	if mac {
 		// Cmd+Alt+Shift+U: the step keys (Cmd+Alt+U is Step Out) with Shift
 		// are the reverse ones. Cmd+Alt+T: to the cursor.
@@ -1073,4 +1082,11 @@ func recordMods(mac bool) key.Modifiers {
 		return cmd | alt | shift
 	}
 	return alt | shift
+}
+
+func soundKey(mac bool) key.Name {
+	if mac {
+		return "M"
+	}
+	return "E"
 }
