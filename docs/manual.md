@@ -3132,7 +3132,8 @@ the history only grows. A conflict leaves the cherry-pick or revert in
 progress (see below).
 
 **Commit with the keyboard.** Ctrl/Cmd+Enter in the commit message box
-commits. `Git > Commit...` (Alt+Shift+C; Cmd+Alt+C on a Mac) goes to the
+commits; Ctrl/Cmd+Shift+Enter (or the `Commit and Push` button) commits and
+pushes in one step. `Git > Commit...` (Alt+Shift+C; Cmd+Alt+C on a Mac) goes to the
 message box, or commits when a message is typed; `Stage All Changes` is
 Alt+Shift+A (Cmd+Alt+A) and `Push` Alt+Shift+P (Cmd+Alt+P). When files of the repository have unsaved changes the
 commit asks first (`Save and Commit` is the default), also when they are the
@@ -4557,7 +4558,17 @@ shown on it in the list; the wheel scrolls the graph and the list.
   A file that exists already is never replaced silently: a question offers
   `Replace` (never the default), `Use <name>-2` (the first free numbered name)
   and `Cancel`, which Enter and Escape choose. Save As onto the asset's own
-  file does not ask. The sprite pointers tool inserts its code first and, when
+  file does not ask. A tile or charset export writes a set of files
+  (`_chars.bin`, `_attribs.bin`, `_tiles.bin`, `_map.bin`, `_tilecolours.bin`,
+  `_tiletags.bin` and the `.inc` or `.h` file): the question appears when any
+  one of them exists, names the first one it found and covers the whole set.
+  `Use <name>-2` numbers the stem (`hero-2_chars.bin`, `hero-2_map.bin`, ...)
+  and the `out` of the `[[tiles]]` entry in `pagezero.toml` becomes `.../hero-2`.
+  Free names are numbered the same way everywhere (`name-2`, `name-3`), also
+  for disk exports and new graphics files. A file that is open in a tab is
+  refused while the tab has unsaved changes, and a clean tab shows the new
+  text after the write (a file open in a graphics tab must be closed first).
+  The sprite pointers tool inserts its code first and, when
   a file is named, writes it to a free numbered name if the name is taken; the
   multiplexer skeleton still refuses an existing file. `Show in VICE` writes
   `build/<name>-view.prg`, so a program of the project with the same name is
@@ -5018,7 +5029,15 @@ routine in raster lines.
 ### 16.1 Disk images (`.d64`, `.d71`, `.d81`) and tapes (`.t64`, `.tap`)
 
 The disk toolbar starts with `Run` and `Run disk`; the buttons that do not fit
-in a row of a narrow pane go on the next row, none is dropped.
+in a row of a narrow pane go on the next row, none is dropped. A button that
+is off says why in its tooltip (for example "select a PRG file first" or "the
+image is read-only"); one that is on shows its key. In the list: Enter runs the
+selected PRG (or opens a partition), `R` runs the disk, `I` imports, `E`
+exports the selected file, `F2` renames, `Del` deletes, Mod+Z / Mod+Y undo and
+redo. `Run` and `Run disk` also work for an image opened with no project.
+`Import` asks for the path of a file of the project (relative to the project
+folder) and has a `Browse...` button for the system chooser; the chooser itself
+cannot be told where to start.
 
 PageZero writes and reads disk images itself (no `c1541`). A disk target; the
 extension of `output` chooses the format:
@@ -5368,6 +5387,14 @@ The default keymap is VS Code style. In the tables, **Mod** is Cmd on a Mac and
 Ctrl on Windows and Linux. A key written with Ctrl is the real Ctrl key on
 Windows and Linux; on a Mac see the table after this one. Ctrl+Alt is avoided
 for new bindings because Windows treats it as AltGr (Polish letters).
+
+Many keys are Alt+Shift+letter or digit on Windows and Linux. When two keyboard
+layouts are installed, Windows switches the input language on Alt+Shift pressed
+and released on its own; a chord with a third key does not do that, and every
+Alt+Shift binding here has one (a test checks it). If the language still
+switches on your machine, turn off the hotkey in the Windows language settings
+(Advanced keyboard settings, Input language hot keys) or move the command in
+`keymap.toml`.
 
 | Key | Command |
 | --- | --- |
