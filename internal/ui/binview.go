@@ -233,7 +233,7 @@ func (s *state) saveBin(t *binTab) bool {
 		return false
 	}
 	if err := t.doc.Save(gfxed.WriteFileAtomic); err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(t.doc.Path), "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(t.doc.Path), "Err": s.osErrText(err)})
 		return false
 	}
 	s.status = s.tr.T("status_saved")
@@ -253,7 +253,7 @@ func (s *state) binExport(t *binTab) {
 			s.ask1(func() (string, error) { return s.dlg.saveFile(name) }, func(p string) {
 				src := l.ExportSource(tools.ExportOpts{Dialect: d, Name: filepath.Base(t.doc.Path)})
 				if err := gfxed.WriteFileAtomic(filepath.Clean(p), []byte(src)); err != nil {
-					s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": err})
+					s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 					return
 				}
 				s.status = s.tr.TF("disasm_exported", map[string]any{"Name": filepath.Base(p)})

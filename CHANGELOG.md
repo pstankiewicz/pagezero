@@ -39,6 +39,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   row "Ask before moving to Trash", and a move to the Trash shows a toast with
   Undo (macOS and Linux; the Windows Recycle Bin has no restore here) and, after
   "don't ask", "Ask again".
+- Tile, charset and bins exports: the replace question covers every file of the
+  set (`_chars`, `_attribs`, `_tiles`, `_map`, ... and the include file), and
+  `Use <name>-2` numbers the stem (`hero-2_chars.bin`) in the file names and in
+  `pagezero.toml`; before, it gave `hero_chars-2.bin_chars.bin`.
+- An export or replace onto a file that is open in a tab refuses when the tab has
+  unsaved changes and reloads a clean tab, so a later Save cannot write the old
+  text back. The machine selector and Drive Code follow the same policy as the
+  other writers of `pagezero.toml` (reload a clean tab; before: "close the tab").
+- Save and export failures show a translated reason, not the system's English
+  text.
+- `Insert !binary` works in DASM projects (`incbin`).
+- Disk Run and Run disk work for an image opened with no project.
 - Debug dock, Watch: the tab no longer reads memory about 5 times a second while
   the program runs when the live preview is off; it then says that live values
   are off and offers a button to turn the live preview on. Turning the setting
@@ -86,6 +98,20 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Explorer, Import on a disk image uses the same project path question as the
+  disk tab. Git: Delete Tag and Drop Stash have their own button labels. The
+  sprite multiplexer command is off (with the C64 reason) in other machines'
+  projects. A typed absolute path outside the open project is refused when
+  writing a file (graphics exports and Save As), with a translated reason.
+- Disk tab: Enter runs the selected PRG, `R` Run disk, `I` Import, `E` Export,
+  Mod+Y redo; buttons that are off say why in a tooltip, and the others show
+  their key. Import asks for a path of the project first (Browse... opens the
+  system chooser, which cannot take a start folder).
+- Git: `Commit and Push` button and Ctrl/Cmd+Shift+Enter in the message box.
+- One style for numbered free names (`name-2`), also for disk exports
+  (before: `name (2)`). Command titles end in the real ellipsis everywhere;
+  the Git list commands are `Show Branches`, `Show History`, `Show Tags`,
+  `Show Stashes`, `Show Submodules`; Polish uses `Zamień` for replace.
 - Debug menu: the Panels submenu names panels as the tabs do (no "Debug Panel:"
   prefix; the palette keeps it), Continue is not listed twice (the row `Start
   Debugging / Continue` is it; a separate row only where Continue has its own key),

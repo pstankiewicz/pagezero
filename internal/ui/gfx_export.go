@@ -23,7 +23,7 @@ func (s *state) askExportPRG() {
 	s.ask(s.tr.T("gfx_prg_prompt"), s.gfxStrip(t, "build", ".prg"), nil, func(text string) {
 		s.withOutPath(text, "", func(abs string) {
 			if err := v.ExportPRG(abs); err != nil {
-				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 				return
 			}
 			s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
@@ -52,7 +52,7 @@ func (s *state) askExportC() {
 	s.ask(s.tr.T("gfx_c_prompt"), s.gfxStrip(t, "build", ".c"), nil, func(text string) {
 		s.withOutPath(text, "", func(abs string) {
 			if err := v.ExportC(abs); err != nil {
-				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 				return
 			}
 			s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
@@ -110,7 +110,7 @@ func (s *state) askExportAsm() {
 	s.ask(s.tr.T("gfx_asm_prompt"), s.gfxStrip(t, "assets", ".inc"), nil, func(text string) {
 		s.withOutPath(text, "", func(abs string) {
 			if err := v.ExportAsm(abs, d); err != nil {
-				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 				return
 			}
 			s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
@@ -148,19 +148,15 @@ func (s *state) askExportBins() {
 	s.ask(s.tr.T("gfx_bins_prompt"), s.gfxStrip(t, "build", ""), nil, func(text string) {
 		abs, err := s.resolveOutPath(text)
 		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 			return
 		}
-		// The first file stands for the set: all are named from the base.
-		first := strings.TrimSuffix(abs, filepath.Ext(abs)) + "_chars.bin"
-		s.confirmReplace(first, "", func(chosen string) {
-			base := abs
-			if chosen != first {
-				base = strings.TrimSuffix(chosen, "_chars.bin")
-			}
-			files, err := v.ExportTileBins(base)
+		// Every file of the set is checked: all are named from the base.
+		stem := strings.TrimSuffix(abs, filepath.Ext(abs))
+		s.confirmReplaceSet(stem, tileSetSuffixes(), func(base string) {
+			files, err := v.ExportTileBins(base + ".bin") // the function strips one extension
 			if err != nil {
-				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 				return
 			}
 			s.status = s.tr.TF("gfx_bins_exported", map[string]any{"Count": len(files), "Name": filepath.Base(files[0])})

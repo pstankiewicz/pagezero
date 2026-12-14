@@ -3,7 +3,6 @@ package ui
 import (
 	"errors"
 	"io/fs"
-	"path/filepath"
 
 	"pagezero/internal/machine"
 	"pagezero/internal/project"
@@ -100,8 +99,8 @@ func (s *state) setMachine(id, expansion string) {
 		s.status = s.tr.T("tb_machine_busy")
 		return
 	}
-	if d := s.docByPath(filepath.Join(p.Root, project.FileName)); d != nil {
-		s.status = s.tr.T("tb_machine_open")
+	if msg := s.tomlEditBlocked(); msg != "" {
+		s.status = msg
 		return
 	}
 	if !s.saveAll() {
@@ -115,6 +114,7 @@ func (s *state) setMachine(id, expansion string) {
 		s.status = s.tr.TF("tb_machine_failed", map[string]any{"Err": s.fileEditErr(err)})
 		return
 	}
+	s.tomlEdited()
 	s.reloadProject()
 	s.tbar.pin = pinIfStillThere(s.ws.Project, s.tbar.pin)
 	n, _ := s.targetNames()

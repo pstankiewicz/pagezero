@@ -200,3 +200,37 @@ func TestDiskRunDirRemovedOnClose(t *testing.T) {
 		t.Fatal("runDir not cleared")
 	}
 }
+
+// A disk image opened with no project runs: a stand-in project is made for
+// the folder of the image.
+func TestDiskRunWithoutProject(t *testing.T) {
+	root, _ := diskFixture(t)
+	deps, _ := fakeDeps(t, true)
+	type start struct {
+		path  string
+		entry uint16
+	}
+	var mu sync.Mutex
+	var got []start
+	deps.StartEntry = func(_ context.Context, _ ide.Session, path string, entry uint16) error {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, start{path, entry})
+		return nil
+	}
+	h := newHarness(t, "", deps)
+	img := filepath.Join(root, "game.d64")
+	if !h.s.openPath(img) {
+		t.Fatalf("not opened: %s", h.s.status)
+	}
+	if h.s.ws.Project != nil {
+		t.Skip("the harness made a project")
+	}
+	d := h.s.disk.cur
+	d.sel = 0
+	h.s.diskRunEntry(d)
+	h.waitFor("autostart", func() bool { mu.Lock(); defer mu.Unlock(); return len(got) == 1 })
+	if got[0].path != img || got[0].entry != 1 {
+		t.Fatalf("autostart %+v (status %q)", got[0], h.s.status)
+	}
+}

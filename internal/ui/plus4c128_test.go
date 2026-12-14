@@ -39,7 +39,7 @@ func TestPlus4AndC128ProjectsHideC64Only(t *testing.T) {
 			if h.s.gfx.imp != nil {
 				t.Error("the picture import opened")
 			}
-			for _, cmd := range []ide.Command{ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDHVSC, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxEditAtCaret} {
+			for _, cmd := range []ide.Command{ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDHVSC, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxEditAtCaret, ide.CmdToolMux} {
 				if h.s.cmdEnabled(cmd) {
 					t.Errorf("%s is on", cmd)
 				}

@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"pagezero/internal/theme"
+	"runtime"
 	"time"
 
 	"gioui.org/io/event"
@@ -15,6 +16,7 @@ import (
 	"gioui.org/op/clip"
 
 	"pagezero/internal/disk"
+	"pagezero/internal/ide"
 )
 
 // Drawing of a disk tab: a header with the disk name, a toolbar, the
@@ -43,7 +45,9 @@ type diskBtn struct {
 	id, label string
 	on        bool
 	act       func()
-	group     int // the toolbar group; a gap and a line separate the groups
+	group     int    // the toolbar group; a gap and a line separate the groups
+	keys      string // the key of the button in the disk tab, for its tooltip
+	why       string // why the button is off, for its tooltip
 }
 
 // The toolbar groups: Run first (it is what most visits to a disk are for),
@@ -69,7 +73,7 @@ func (s *state) diskBtns(t *diskTab) []diskBtn {
 	prg := has && t.ents[t.sel].Type == disk.PRG && t.ents[t.sel].Closed
 	var btns []diskBtn
 	add := func(g int, id, label string, on bool, act func()) {
-		btns = append(btns, diskBtn{id, label, on, act, g})
+		btns = append(btns, diskBtn{id: id, label: label, on: on, act: act, group: g})
 	}
 	add(dgRun, "run", s.tr.T("disk_btn_run"), prg, func() { s.diskRunEntry(t) })
 	add(dgRun, "rundisk", s.tr.T("disk_btn_run_disk"), true, func() { s.diskRunDisk(t) })
@@ -101,7 +105,61 @@ func (s *state) diskBtns(t *diskTab) []diskBtn {
 		add(dgDisk, "type", s.tr.T("disk_btn_type"), wi && file && t.ents[t.sel].Type <= disk.USR, func() { s.diskCycleType(t) })
 		add(dgDisk, "lock", s.tr.T("disk_btn_lock"), wi && has, func() { s.diskToggleLock(t) })
 	}
+	mac := runtime.GOOS == "darwin"
+	keys := map[string]string{"run": "Enter", "rundisk": "R", "import": "I", "export": "E",
+		"redo": ide.FormatKey("Y", key.ModShortcut, mac), "undo": ide.FormatKey("Z", key.ModShortcut, mac),
+		"rename": "F2", "delete": "Del", "up": ide.FormatKey(key.NameUpArrow, key.ModAlt, mac), "down": ide.FormatKey(key.NameDownArrow, key.ModAlt, mac)}
+	for i := range btns {
+		b := &btns[i]
+		b.keys = keys[b.id]
+		if !b.on {
+			b.why = s.diskWhyOff(t, b.id, w, wi, has, file)
+		}
+	}
 	return btns
+}
+
+// diskWhyOff is the reason the button is off, for its tooltip.
+func (s *state) diskWhyOff(t *diskTab, id string, w, wi, has, file bool) string {
+	switch id {
+	case "run":
+		if has {
+			return s.tr.T("disk_why_not_prg")
+		}
+		return s.tr.T("disk_why_select_prg")
+	case "export":
+		return s.tr.T("disk_why_select")
+	case "undo":
+		if !w {
+			return s.tr.T("disk_why_readonly")
+		}
+		return s.tr.T("disk_why_no_undo")
+	case "redo":
+		if !w {
+			return s.tr.T("disk_why_readonly")
+		}
+		return s.tr.T("disk_why_no_redo")
+	case "save":
+		return s.tr.T("disk_why_no_changes")
+	case "import", "name":
+		return s.tr.T("disk_why_readonly")
+	case "sep", "new", "id":
+		return s.tr.T("disk_why_readonly")
+	case "rename", "delete", "up", "down", "lock", "type":
+		switch {
+		case (id == "lock" || id == "type" || id == "sep") && !wi, !w && id != "lock" && id != "type":
+			return s.tr.T("disk_why_readonly")
+		case !has:
+			return s.tr.T("disk_why_select")
+		case id == "up":
+			return s.tr.T("disk_why_first")
+		case id == "down":
+			return s.tr.T("disk_why_last")
+		case id == "type":
+			return s.tr.T("disk_why_type")
+		}
+	}
+	return ""
 }
 
 // diskPlace is where a toolbar button goes: its row, left edge and width, and
@@ -136,10 +194,10 @@ func diskBarPlaces(btns []diskBtn, width, pad, gap int, textW func(string) int) 
 	return out
 }
 
-func (t *diskTab) hitFor(id string) *hit {
+func (t *diskTab) hitFor(id string) *btnState {
 	h := t.btns[id]
 	if h == nil {
-		h = new(hit)
+		h = new(btnState)
 		t.btns[id] = h
 	}
 	return h
@@ -211,6 +269,12 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	fill(gtx, bar, tok().Raised)
 	fill(gtx, image.Rect(0, bar.Max.Y-1, size.X, bar.Max.Y), tok().Border)
 	var clicked func()
+	type diskTip struct {
+		st *btnState
+		r  image.Rectangle
+		b  diskBtn
+	}
+	var tips []diskTip
 	for i, b := range btns {
 		pl := places[i]
 		top := bar.Min.Y + pl.row*barH
@@ -220,14 +284,9 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 			fill(gtx, image.Rect(sx, top+gtx.Dp(8), sx+gtx.Dp(1), top+barH-gtx.Dp(8)), tok().Border)
 		}
 		r := image.Rect(pl.x, top+gtx.Dp(4), pl.x+pl.w, top+barH-gtx.Dp(4))
-		cur := pointer.CursorDefault
-		if b.on {
-			cur = pointer.CursorPointer
-		}
-		for _, pe := range areaS(gtx, t.hitFor(b.id), r, pointer.Press, cur, sem{role: roleButton, label: b.label, disabled: !b.on}) {
-			if pe.Kind == pointer.Press && b.on && pe.Buttons == pointer.ButtonPrimary {
-				clicked = b.act
-			}
+		st := t.hitFor(b.id)
+		if s.pressArea(gtx, st, r, !b.on, sem{role: roleButton, label: b.label, disabled: !b.on}) {
+			clicked = b.act
 		}
 		bg, fg := tok().AccentFill, tok().Text
 		if !b.on {
@@ -235,6 +294,17 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 		}
 		fill(gtx, r, bg)
 		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Min.Y+s.vcenter(gtx, shellTextSp, r.Dy())), b.label, shellTextSp, fg, pl.w-pad)
+		tips = append(tips, diskTip{st, r, b})
+	}
+	// Tooltips last, so no button paints over them: a button that is off
+	// says why, one that is on shows its key.
+	for _, tp := range tips {
+		switch {
+		case !tp.b.on && tp.b.why != "":
+			s.hoverTip(gtx, tp.st, tp.r, tp.b.label+": "+tp.b.why, "", false)
+		case tp.b.on && tp.b.keys != "":
+			s.hoverTip(gtx, tp.st, tp.r, tp.b.label, tp.b.keys, false)
+		}
 	}
 
 	body := image.Rect(0, bar.Max.Y, size.X, size.Y)
@@ -456,11 +526,12 @@ func (s *state) layoutBAM(gtx layout.Context, t *diskTab, r image.Rectangle, pad
 func (s *state) diskKeys(gtx layout.Context, t *diskTab) {
 	var fs []event.Filter
 	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown,
-		key.NameReturn, key.NameEnter, key.NameDeleteForward, key.NameF2, key.NameDeleteBackward, key.NameLeftArrow, key.NameEscape} {
+		key.NameReturn, key.NameEnter, "R", "I", "E", key.NameDeleteForward, key.NameF2, key.NameDeleteBackward, key.NameLeftArrow, key.NameEscape} {
 		fs = append(fs, key.Filter{Focus: &t.keyTag, Name: n})
 	}
 	fs = append(fs, key.Filter{Focus: &t.keyTag, Name: key.NameUpArrow, Required: key.ModAlt},
 		key.Filter{Focus: &t.keyTag, Name: key.NameDownArrow, Required: key.ModAlt},
+		key.Filter{Focus: &t.keyTag, Name: "Y", Required: key.ModShortcut},
 		key.FocusFilter{Target: &t.keyTag})
 	for {
 		ev, ok := gtx.Event(fs...)
@@ -510,6 +581,22 @@ func (s *state) diskKey(t *diskTab, name key.Name, mods key.Modifiers) {
 	case key.NameReturn, key.NameEnter:
 		if t.sel >= 0 && t.sel < n && t.ents[t.sel].Type == disk.CBM {
 			s.diskEnter(t, t.sel)
+		} else if t.sel >= 0 && t.sel < n && t.ents[t.sel].Type == disk.PRG {
+			s.diskRunEntry(t)
+		}
+	case "R":
+		s.diskRunDisk(t)
+	case "I":
+		if t.writable() {
+			s.diskImportDialog(t)
+		}
+	case "E":
+		if t.sel >= 0 && t.sel < n && !t.ents[t.sel].IsSeparator() {
+			s.diskExportDialog(t)
+		}
+	case "Y":
+		if t.writable() {
+			s.diskRedo(t)
 		}
 	case key.NameDeleteBackward, key.NameLeftArrow, key.NameEscape:
 		if !t.leave() && name == key.NameEscape {

@@ -446,7 +446,7 @@ func (s *state) expDiskMenu(n *node, at image.Point) {
 		items = append(items,
 			menuItem{label: s.tr.T("explorer_open_disk"), act: func() { s.openDisk(n.img) }},
 			menuItem{label: s.tr.T("disk_btn_import"), disabled: !n.writable(), act: func() {
-				s.askFiles(s.dlg.chooseFiles, func(ps []string) { s.expDiskImport(n, ps...) })
+				s.askImportPath(func(ps []string) { s.expDiskImport(n, ps...) })
 			}},
 			menuItem{sep: true},
 			menuItem{label: s.tr.T("explorer_rename"), act: func() { s.expRename(n) }},
@@ -468,7 +468,7 @@ func (s *state) expDiskMenu(n *node, at image.Point) {
 			}})
 		if n.dir {
 			items = append(items, menuItem{label: s.tr.T("disk_btn_import"), disabled: !n.writable(), act: func() {
-				s.askFiles(s.dlg.chooseFiles, func(ps []string) { s.expDiskImport(n, ps...) })
+				s.askImportPath(func(ps []string) { s.expDiskImport(n, ps...) })
 			}})
 		}
 		w := n.parent != nil && n.parent.writable()

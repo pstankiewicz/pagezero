@@ -106,7 +106,7 @@ func (s *state) musicSetChips(text string) {
 		return
 	}
 	if err := project.SetSIDChips(p.Root, chips); err != nil {
-		m.note = s.tr.TF("music_chips_write_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("music_chips_write_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	s.tomlEdited()

@@ -140,7 +140,7 @@ func TestApplyChangesKeyAndMenu(t *testing.T) {
 			t.Errorf("%s is not in the Debug menu", c)
 		}
 	}
-	if r.s.cmdTitle(ide.CmdApplyChangesJump) != "Apply Changes and Jump to..." {
+	if r.s.cmdTitle(ide.CmdApplyChangesJump) != "Apply Changes and Jump to…" {
 		t.Errorf("title %q", r.s.cmdTitle(ide.CmdApplyChangesJump))
 	}
 	// A BASIC program cannot be patched: Alt+F5 refuses, nothing restarts.

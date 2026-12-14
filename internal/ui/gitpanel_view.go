@@ -347,16 +347,18 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		gtx.Execute(key.FocusCmd{Tag: &gp.msg})
 	}
 	s.gitHandle(gtx)
-	// Ctrl/Cmd+Enter in the message box commits.
+	// Ctrl/Cmd+Enter in the message box commits, with Shift it pushes too.
 	for {
 		ev, ok := gtx.Event(
 			key.Filter{Focus: &gp.msg, Name: key.NameReturn, Required: key.ModShortcut},
-			key.Filter{Focus: &gp.msg, Name: key.NameEnter, Required: key.ModShortcut})
+			key.Filter{Focus: &gp.msg, Name: key.NameEnter, Required: key.ModShortcut},
+			key.Filter{Focus: &gp.msg, Name: key.NameReturn, Required: key.ModShortcut | key.ModShift},
+			key.Filter{Focus: &gp.msg, Name: key.NameEnter, Required: key.ModShortcut | key.ModShift})
 		if !ok {
 			break
 		}
 		if ke, ok := ev.(key.Event); ok && ke.State == key.Press && gp.state == gpsOK {
-			s.gitCommit()
+			s.gitCommitWith(ke.Modifiers.Contain(key.ModShift))
 		}
 	}
 	gp.zones = gp.zones[:0]
@@ -680,6 +682,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		commitLabel = s.tr.T("git_btn_commit_all")
 	}
 	x := button(bx, by, commitLabel, canCommit, s.gitCommit)
+	x = button(x, by, s.tr.T("git_btn_commit_push"), canCommit, s.gitCommitPush)
 	label := s.tr.T("git_amend_off")
 	if gp.amend {
 		label = s.tr.T("git_amend_on")
@@ -914,7 +917,7 @@ func (s *state) gitLayoutTags(gtx layout.Context, top, w int, text gitTextFn, bu
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
 	x := button(pad, by, s.tr.T("git_btn_new_tag"), true, s.gitNewTag)
-	x = button(x, by, s.tr.T("git_btn_delete_branch"), len(gp.tags) > 0, s.gitDeleteTag)
+	x = button(x, by, s.tr.T("git_btn_delete_tag"), len(gp.tags) > 0, s.gitDeleteTag)
 	button(x, by, s.tr.T("git_btn_push_tags"), true, s.gitPushTags)
 }
 
@@ -946,7 +949,7 @@ func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, b
 	x = button(x, by, s.tr.T("git_btn_stash_new"), true, s.gitStashNew)
 	x = button(x, by, s.tr.T("git_btn_stash_apply"), has, func() { s.gitStashOp("apply") })
 	x = button(x, by, s.tr.T("git_btn_stash_pop"), has, func() { s.gitStashOp("pop") })
-	button(x, by, s.tr.T("git_btn_delete_branch"), has, func() { s.gitStashOp("drop") })
+	button(x, by, s.tr.T("git_btn_drop_stash"), has, func() { s.gitStashOp("drop") })
 }
 
 // gitLayoutModules draws the submodules.

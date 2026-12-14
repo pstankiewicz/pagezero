@@ -243,7 +243,7 @@ func (s *state) pushMemory(ws []live.Write) error {
 func (s *state) resolveUserPath(p string) (string, error) {
 	p = strings.TrimSpace(p)
 	if p == "" {
-		return "", errors.New("empty path")
+		return "", errEmptyPath
 	}
 	if filepath.IsAbs(p) {
 		return filepath.Clean(p), nil
@@ -396,7 +396,7 @@ func (s *state) saveGfx(t *gfxTab) {
 			return
 		}
 		if err := t.link.od.doc.Save(); err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": t.link.od.doc.Name(), "Err": err})
+			s.status = s.tr.TF("error_save", map[string]any{"Name": t.link.od.doc.Name(), "Err": s.osErrText(err)})
 			return
 		}
 		s.status = s.tr.T("status_saved")
@@ -406,7 +406,7 @@ func (s *state) saveGfx(t *gfxTab) {
 		s.askSaveGfxAs(t, nil)
 	default:
 		if err := t.ed.SavePath(""); err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": t.ed.Name, "Err": err})
+			s.status = s.tr.TF("error_save", map[string]any{"Name": t.ed.Name, "Err": s.osErrText(err)})
 			return
 		}
 		s.status = s.tr.T("status_saved")
@@ -428,12 +428,12 @@ func (s *state) askSaveGfxAsWith(t *gfxTab, then func(), more func(t *gfxTab, ab
 			err = errors.New(s.tr.TF("gfx_unknown_type", map[string]any{"Name": filepath.Base(abs)}))
 		}
 		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 			return
 		}
 		s.confirmReplace(abs, t.ed.File.Path, func(abs string) {
 			if err := t.ed.SavePath(abs); err != nil {
-				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 				return
 			}
 			s.status = s.tr.T("status_saved")
@@ -457,7 +457,7 @@ func (s *state) askExportPNG() {
 	s.ask(s.tr.T("gfx_export_prompt"), s.gfxStrip(t, "build", ".png"), nil, func(text string) {
 		s.withOutPath(text, "", func(abs string) {
 			if err := v.ExportPNG(abs); err != nil {
-				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 				return
 			}
 			s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
