@@ -10,6 +10,7 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
+	"pagezero/internal/problems"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
 )
@@ -238,5 +239,47 @@ func TestAsmTestMarksGoStaleAndRunAllFromAnyFile(t *testing.T) {
 	asm.doc.Buf.Edit(0, 0, []byte("; a new first line\n"), 0)
 	if m := s.testMarkAt(asm, 1); m == view.MarkTestPass || m == view.MarkTestFail {
 		t.Fatalf("mark %v after an edit above, want the run triangle", m)
+	}
+}
+
+// A single-test run in one file must not bring the old result icons of
+// another, edited file back.
+func TestSingleTestRunKeepsOtherFilesStale(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "name = \"t\"\n[[targets]]\nname = \"main\"\nsources = [\"main.asm\"]\n",
+		"main.asm":      asmTestSource,
+		"b.asm":         asmTestSource,
+	})
+	deps := ide.DefaultDeps()
+	deps.LoadSettings = func() (settings.Settings, error) { return settings.Default(), nil }
+	h := newHarnessOpts(t, Options{Path: root, Deps: &deps})
+	s := h.s
+	h.waitFor("project", func() bool { return s.wsLoaded && s.doc.Path != "" })
+	a := s.cur
+	if !isAsm(a) {
+		t.Skip("document is not seen as assembler")
+	}
+	b, err := s.openFile(filepath.Join(root, "b.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	relA, relB := s.relPath(a), s.relPath(b)
+	row := func(f string) problems.Problem {
+		return problems.Problem{Tool: "6502 test", Key: "t65_pass", File: f, Line: 2}
+	}
+	s.asmt.probs = []problems.Problem{row(relA), row(relB)}
+	s.setTestMarks(nil)
+	if s.testMarkAt(a, 1) != view.MarkTestPass || s.testMarkAt(b, 1) != view.MarkTestPass {
+		t.Fatalf("marks after a full run: %v %v", s.testMarkAt(a, 1), s.testMarkAt(b, 1))
+	}
+	a.doc.Buf.Edit(0, 0, []byte("; a new first line\n"), 0)
+	one := &testLine{relB, 2}
+	s.asmt.probs = mergeTestProbs(s.asmt.probs, []problems.Problem{row(relB)}, *one)
+	s.setTestMarks(one)
+	if m := s.testMarkAt(a, 2); m != view.MarkTest {
+		t.Fatalf("edited file shows %v after a single run elsewhere, want the triangle", m)
+	}
+	if m := s.testMarkAt(b, 1); m != view.MarkTestPass {
+		t.Fatalf("file of the run shows %v, want pass", m)
 	}
 }
