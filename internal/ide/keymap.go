@@ -66,7 +66,25 @@ func presetBindings(name string, mac bool) []Binding {
 // graphics file is now File > Open, and the tab commands use Ctrl+W and
 // Ctrl+Tab. Commands without a key are in the menus and the palette.
 func vscodeBindings(mac bool) []Binding {
-	return append(vscodeBase(mac), settingsKey(mac)...)
+	return append(append(vscodeBase(mac), settingsKey(mac)...), tabOrderKeys(mac)...)
+}
+
+// tabOrderKeys are the keys of Next Tab and Previous Tab, which walk the tabs
+// in the order of the tab strip (Ctrl+Tab walks them by recent use):
+// Ctrl+PageDown and Ctrl+PageUp, and Cmd+Alt+] and Cmd+Alt+[ on a Mac (no
+// Control key there, the editor takes Cmd+Alt+arrows, and Cmd+Shift+] and [
+// fold code).
+func tabOrderKeys(mac bool) []Binding {
+	if mac {
+		return []Binding{
+			{CmdTabOrderNext, "]", cmd | alt, false},
+			{CmdTabOrderPrev, "[", cmd | alt, false},
+		}
+	}
+	return []Binding{
+		{CmdTabOrderNext, key.NamePageDown, ctrl, false},
+		{CmdTabOrderPrev, key.NamePageUp, ctrl, false},
+	}
 }
 
 // settingsKey is Ctrl+, (the key of VS Code), Cmd+, on a Mac (where the
@@ -233,9 +251,33 @@ func dockKeys(mac bool) []Binding {
 	if mac {
 		mods = cmd | alt
 	}
-	out := make([]Binding, 0, len(GroupCommands)+2)
+	out := make([]Binding, 0, len(GroupCommands)+8)
 	for i, c := range GroupCommands {
 		out = append(out, Binding{c, key.Name(string(rune('1' + i))), mods, false})
+	}
+	// Commands that had no key: the debug dock (Ctrl+J), Run on Ultimate
+	// and Record Game Test (the Git modifiers), Live Preview and Run to
+	// Raster (the modifiers of the other debug keys). The chords are free in
+	// both presets and on every system (keymap_nofn_test.go).
+	// (Cmd+J is the editor's on a Mac, so the dock takes Cmd+Alt+Shift+J.)
+	toggle, dbgMods := ctrl, alt|shift
+	if mac {
+		toggle, dbgMods = cmd|alt|shift, cmd|alt|shift
+	}
+	out = append(out,
+		Binding{CmdToggleDebugDock, "J", toggle, false},
+		Binding{CmdRunUltimate, "Q", gitMods(mac), false},
+		Binding{CmdGameTestRecord, recordKey(mac), recordMods(mac), false},
+		Binding{CmdLivePreview, "V", dbgMods, false},
+		Binding{CmdRunToRaster, "K", dbgMods, false},
+		// Sound on or off (Mute on a Mac); in the JetBrains preset on
+		// Windows and Linux Pause and Step Frame (D for halt, L for one
+		// frame), which have no F-key there; letters Vim does not take.
+		Binding{CmdToggleViceSound, soundKey(mac), dbgMods, false})
+	if !mac {
+		out = append(out,
+			Binding{CmdPause, "D", alt | shift, false},
+			Binding{CmdStepFrame, "L", alt | shift, false})
 	}
 	if mac {
 		// Cmd+Alt+Shift+U: the step keys (Cmd+Alt+U is Step Out) with Shift
@@ -274,6 +316,9 @@ func macDebugKeys() []Binding {
 		{CmdSnapshotRestore, "L", cmd | alt | shift, false},
 		{CmdStepFrame, "G", cmd | alt | shift, false},
 		{CmdRestartProgram, ".", cmd | alt | shift, false},
+		// Toggle Breakpoint (F9) and Run to Cursor (Cmd+F10) without Fn.
+		{CmdToggleBreakpoint, "B", cmd | alt | shift, false},
+		{CmdRunToCursor, "T", cmd | alt | shift, false},
 	}
 }
 
@@ -377,7 +422,7 @@ func wrapMods(mac bool) key.Modifiers {
 // macOS it follows IntelliJ's macOS keymap: Cmd where Windows has Ctrl
 // (Cmd+F9 build, Cmd+F2 stop, Cmd+F8 breakpoint, Cmd+W close).
 func jetbrainsBindings(mac bool) []Binding {
-	return append(append(jetbrainsBase(mac), dockKeys(mac)...), settingsKey(mac)...)
+	return append(append(append(jetbrainsBase(mac), dockKeys(mac)...), settingsKey(mac)...), tabOrderKeys(mac)...)
 }
 
 func jetbrainsBase(mac bool) []Binding {
@@ -1038,4 +1083,28 @@ func LoadKeymap(path string) (*Keymap, []string, error) {
 // such as the graphics editors' own.
 func (k *Keymap) Format(name key.Name, mods key.Modifiers) string {
 	return FormatKey(name, mods, k.mac)
+}
+
+// recordKey and recordMods are the key of Record Game Test: Alt+Shift+W, and
+// on a Mac Cmd+Alt+Shift+C (Cmd+Alt+W is AppKit's Close All, which an app
+// never sees).
+func recordKey(mac bool) key.Name {
+	if mac {
+		return "C"
+	}
+	return "W"
+}
+
+func recordMods(mac bool) key.Modifiers {
+	if mac {
+		return cmd | alt | shift
+	}
+	return alt | shift
+}
+
+func soundKey(mac bool) key.Name {
+	if mac {
+		return "M"
+	}
+	return "E"
 }

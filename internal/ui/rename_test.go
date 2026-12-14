@@ -186,12 +186,12 @@ func TestRenameKeyWithoutFnOnAMac(t *testing.T) {
 	}
 }
 
-func TestRenameInBasicOffersReplaceInFiles(t *testing.T) {
-	h := memProject(t, "en", map[string]string{"main.bas": "10 let count=1\n20 print count\n"}, "main.bas")
+func TestRenameInUnsupportedBasicOffersReplaceInFiles(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.bas": "#dialect x16\n10 let count=1\n20 print count\n"}, "main.bas")
 	h.frame()
-	h.s.fgroup().cur().ed.SetCaret(8)
+	h.s.fgroup().cur().ed.SetCaret(21)
 	h.s.askRename()
-	if !strings.Contains(h.s.status, "BASIC") {
+	if !strings.Contains(h.s.status, "this BASIC") {
 		t.Fatalf("status %q", h.s.status)
 	}
 	tt := h.s.toastByKey("rename_lang")
@@ -201,5 +201,64 @@ func TestRenameInBasicOffersReplaceInFiles(t *testing.T) {
 	tt.acts[0].act()
 	if !h.s.fb.open || !h.s.fb.files || h.s.fb.find.Text() != "count" {
 		t.Errorf("find open %v files %v text %q", h.s.fb.open, h.s.fb.files, h.s.fb.find.Text())
+	}
+}
+
+func basicRenameUI(t *testing.T) *harness {
+	h := memProject(t, "en", map[string]string{
+		"main.bas": "10 FORI=1TO3:SC=SC+I:NEXTI\r\n20 PRINT SCARE;SC$;\"SC\"\r\n",
+		"lib.bas":  "10 SC=2\n",
+	}, "main.bas")
+	h.waitSymbols()
+	return h
+}
+
+func TestRenameBasicVariableAcrossFilesAndUndo(t *testing.T) {
+	h := basicRenameUI(t)
+	root := h.s.ws.Project.Root
+	h.at("SC=SC")
+	h.rename("TT")
+	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "4 use(s) in 2 file(s)") || !strings.Contains(h.s.modal.msg, "SCARE") {
+		t.Fatalf("modal %+v status %q", h.s.modal, h.s.status)
+	}
+	h.s.modal.btns[0].act()
+	h.frame()
+	want := "10 FORI=1TO3:TT=TT+I:NEXTI\n20 PRINT TT;SC$;\"SC\"\n"
+	if got := string(h.s.doc.Buf.Bytes()); got != want {
+		t.Errorf("open buffer: %q", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "lib.bas")); string(b) != "10 TT=2\n" {
+		t.Errorf("closed file: %q", b)
+	}
+	if !h.s.bulkUndoAvailable() {
+		t.Fatal("no undo after the rename")
+	}
+	h.s.runCommand(ide.CmdEditUndoBulk)
+	if b, _ := os.ReadFile(filepath.Join(root, "lib.bas")); string(b) != "10 SC=2\n" {
+		t.Errorf("closed file after undo: %q", b)
+	}
+	if !strings.Contains(string(h.s.doc.Buf.Bytes()), "SC=SC+I") {
+		t.Errorf("buffer after undo: %q", h.s.doc.Buf.Bytes())
+	}
+}
+
+func TestRenameBasicRefusals(t *testing.T) {
+	h := basicRenameUI(t)
+	h.at("SC=SC")
+	h.rename("PRINTX")
+	if h.s.modal != nil || !strings.Contains(h.s.status, "keyword") {
+		t.Errorf("keyword: modal %v status %q", h.s.modal, h.s.status)
+	}
+	h.s.status = ""
+	h.rename("I")
+	if h.s.modal != nil || !strings.Contains(h.s.status, "already used") {
+		t.Errorf("collision: modal %v status %q", h.s.modal, h.s.status)
+	}
+	h.s.status = ""
+	h.at("PRINT")
+	h.s.askRename()
+	h.waitFor("the refusal", func() bool { return h.s.status != "" && !strings.Contains(h.s.status, "Looking") })
+	if h.s.gfx.ask != nil || !strings.Contains(h.s.status, "variable name") {
+		t.Errorf("keyword at caret: status %q", h.s.status)
 	}
 }

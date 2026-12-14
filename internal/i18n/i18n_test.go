@@ -234,3 +234,19 @@ func diff(a, b map[string]bool) []string {
 	sort.Strings(out)
 	return out
 }
+
+// TestCommandTitlesUseOneEllipsis checks that no command title ends in three
+// dots: the real ellipsis is the one style.
+func TestCommandTitlesUseOneEllipsis(t *testing.T) {
+	for _, f := range localeFiles {
+		b, err := os.ReadFile(filepath.Join("locales", f.name+".toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, l := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(l, "cmd_") && strings.HasSuffix(strings.TrimSpace(l), `..."`) {
+				t.Errorf("%s.toml:%d: title ends in three dots, use the ellipsis: %s", f.name, i+1, l)
+			}
+		}
+	}
+}

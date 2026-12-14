@@ -73,7 +73,7 @@ func (s *state) targetSet(d *ide.Debug, unit int, err error) {
 	case errors.Is(err, debugger.ErrNoDriveMonitor):
 		s.status = s.tr.T("dbg_target_no_monitor")
 	default:
-		s.status = s.tr.TF("dbg_target_failed", map[string]any{"Err": err.Error()})
+		s.status = s.tr.TF("dbg_target_failed", map[string]any{"Err": s.errText(err)})
 	}
 }
 
@@ -85,7 +85,7 @@ func (s *state) offerTrueDrive(d *ide.Debug, unit int) {
 				ch := make(chan error, 1)
 				d.EnableTrueDrive(unit, func(err error) { ch <- err })
 				if err := <-ch; err != nil {
-					return func() { s.status = s.tr.TF("dbg_target_failed", map[string]any{"Err": err.Error()}) }
+					return func() { s.status = s.tr.TF("dbg_target_failed", map[string]any{"Err": s.errText(err)}) }
 				}
 				d.SetTarget(unit, func(err error) { ch <- err })
 				err := <-ch

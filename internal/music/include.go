@@ -16,6 +16,9 @@ const (
 	Tass64  Dialect = "64tass"
 	KickAss Dialect = "kickass"
 	CA65    Dialect = "ca65"
+	// DASM is only used by BinaryLine (it cannot skip the header of a file,
+	// so it is not in Dialects or DialectFor).
+	DASM Dialect = "dasm"
 	// CC65 is C for cc65: the data is an assembler file for ca65 (the C
 	// compiler cannot include a binary file) and the calls are C.
 	CC65  Dialect = "cc65"
@@ -126,6 +129,8 @@ func BinaryLine(d Dialect, rel string) string {
 		return ".import binary " + quote(rel) + "\n"
 	case CA65:
 		return ".incbin " + quote(rel) + "\n"
+	case DASM:
+		return "\tincbin " + quote(rel) + "\n"
 	case Prog8:
 		return "%asmbinary " + quote(rel) + "\n"
 	}

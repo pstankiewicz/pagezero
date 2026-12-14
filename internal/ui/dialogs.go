@@ -232,7 +232,7 @@ func (s *state) saveAsDoc(od *openDoc, then func()) {
 		return s.dlg.saveFile(name)
 	}, func(p string) {
 		if err := od.doc.SaveAs(filepath.Clean(p)); err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": err})
+			s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 			return
 		}
 		s.afterSaveAs(od)
@@ -273,7 +273,7 @@ func (s *state) saveDoc(od *openDoc) bool {
 		return false
 	}
 	if err := od.doc.Save(); err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": od.doc.Name(), "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": od.doc.Name(), "Err": s.osErrText(err)})
 		return false
 	}
 	s.status = s.tr.T("status_saved")

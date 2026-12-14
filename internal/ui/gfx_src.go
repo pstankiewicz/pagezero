@@ -457,7 +457,7 @@ func (s *state) editBinary(od *openDoc, ref source.BinaryRef) {
 		tab.bin = &binLink{abs: abs, ref: ref}
 		ed.OnCommit = func() {
 			if err := tab.bin.sync(ed); err != nil {
-				ed.SetStatus(s.tr.TF("error_save", map[string]any{"Name": ref.Path, "Err": err}))
+				ed.SetStatus(s.tr.TF("error_save", map[string]any{"Name": ref.Path, "Err": s.osErrText(err)}))
 				return
 			}
 			ed.MarkSaved()

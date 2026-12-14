@@ -8,6 +8,7 @@ import (
 	"pagezero/internal/gfx"
 	"pagezero/internal/ide"
 	"pagezero/internal/music"
+	"pagezero/internal/project"
 	"pagezero/internal/ui/gfxed"
 )
 
@@ -72,13 +73,10 @@ func (s *state) newGfx(name string, k gfxNewKind) {
 	}
 	var abs string
 	for n := 1; n < 1000; n++ {
-		cand := name + k.ext
-		if n > 1 {
-			cand = name + "-" + itoa(n) + k.ext
-		}
+		cand := numbered(name, k.ext, n)
 		p, err := s.resolveUserPath(cand)
 		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": cand, "Err": err})
+			s.status = s.tr.TF("error_save", map[string]any{"Name": cand, "Err": s.osErrText(err)})
 			return
 		}
 		if _, err := os.Lstat(p); os.IsNotExist(err) {
@@ -98,7 +96,7 @@ func (s *state) newGfx(name string, k gfxNewKind) {
 		err = ed.SavePath(abs)
 	}
 	if err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(abs), "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(abs), "Err": s.osErrText(err)})
 		return
 	}
 	if k.choice != "" {
@@ -206,7 +204,7 @@ func (s *state) gfxShowActions(t *gfxTab, abs string) []toastAct {
 			err = t.ed.ExportPRG(prg)
 		}
 		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": gfxStem(t) + "-view.prg", "Err": err})
+			s.status = s.tr.TF("error_save", map[string]any{"Name": gfxStem(t) + "-view.prg", "Err": s.osErrText(err)})
 			return
 		}
 		s.runProgram(prg)
@@ -237,15 +235,28 @@ func (s *state) runProgram(prg string) { s.runProgramEntry(prg, 0) }
 // runProgramEntry is runProgram for a disk image with the number of the file
 // to start (VICE counts from 1; 0 starts the first file).
 func (s *state) runProgramEntry(prg string, entry uint16) {
-	p := s.ws.Project
-	if p == nil {
+	if s.recordingBlocks() {
 		return
+	}
+	p := s.ws.Project
+	target := ""
+	if p == nil {
+		// No project (a disk image opened on its own): a stand-in for the
+		// folder of the file, a C64, with nothing to build.
+		var err error
+		target = "disk"
+		if p, err = project.Parse([]byte("name = \"disk\"\n[[targets]]\nname = \"disk\"\nsources = [\"disk.asm\"]\n"), filepath.Dir(prg)); err != nil {
+			return
+		}
 	}
 	if !s.wsLoaded {
 		s.status = s.tr.T("status_loading_project")
 		return
 	}
-	if err := s.ctl.Start(ide.Job{Project: p, Target: s.buildTarget(), Program: prg, ProgramEntry: entry}); err != nil {
+	if target == "" {
+		target = s.buildTarget()
+	}
+	if err := s.ctl.Start(ide.Job{Project: p, Target: target, Program: prg, ProgramEntry: entry}); err != nil {
 		if err == ide.ErrBusy {
 			s.status = s.tr.T("status_build_busy")
 		} else {
@@ -274,6 +285,9 @@ func (s *state) gfxInsertBinary() {
 		return
 	}
 	d, ok := s.musicDialect()
+	if !ok && s.curAssembler() == "dasm" {
+		d, ok = music.DASM, true // incbin; the music includes do not cover DASM
+	}
 	if !ok {
 		s.status = s.tr.T("gfx_bin_no_dialect")
 		return
@@ -299,10 +313,17 @@ func (s *state) gfxInsertBinary() {
 
 // resolveOutPath is resolveUserPath for a file about to be written: the
 // folder it names inside the project (assets/, build/) is made when missing.
+// With a project open, a typed absolute path outside it is refused: what the
+// IDE writes stays inside the project folder.
 func (s *state) resolveOutPath(text string) (string, error) {
 	abs, err := s.resolveUserPath(text)
 	if err != nil {
 		return "", err
+	}
+	if p := s.ws.Project; p != nil && !s.ws.Implicit {
+		if _, in := p.Rel(abs); !in {
+			return "", errOutsideProject
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 		return "", err

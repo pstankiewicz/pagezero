@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"image"
+	"pagezero/internal/heat"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -465,4 +466,82 @@ func TestWatchTabObeysLivePreview(t *testing.T) {
 	// Without any watch the Watch tab is not live either.
 	r.s.ctl.Watches.Remove(0)
 	r.frame()
+}
+
+// Memory and Screen, the tabs the setting is named for, explain that the live
+// values are off while the program runs and offer the button, like Watch.
+func TestMemoryAndScreenTabsOfferLivePreviewWhenOff(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.cfg = &ide.UserConfig{Dir: t.TempDir()}
+	r.startDebugging()
+	r.stopAt(1)
+	r.press(key.NameF5, 0)
+	r.waitFor("running", func() bool { r.frame(); return r.s.dbgStatus.State == debugger.Running })
+	for _, tab := range []dockTab{tabMemory, tabScreen} {
+		r.s.selectTab(tab)
+		r.frame()
+		if r.s.liveRate() != 0 {
+			t.Fatal("live preview is on by default")
+		}
+		if !hasZone(r.s.dbg, zEmpty, int(actLivePreview)) {
+			t.Fatalf("tab %d: no live preview button while running", tab)
+		}
+	}
+	r.s.runDockAct(actLivePreview)
+	r.frame()
+	if r.s.liveRate() <= 0 || hasZone(r.s.dbg, zEmpty, int(actLivePreview)) {
+		t.Fatalf("rate %d after the button", r.s.liveRate())
+	}
+}
+
+// Debug to Here on a line without code says so, and the status of the build
+// and the session that follows does not replace the message.
+func TestDebugToHereNoCodeMessageSurvives(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "[[targets]]\nsources = [\"main.asm\"]\n",
+		"main.asm":      "*=$0900\n; a comment line, no code\nstart lda #1\n rts\n",
+	})
+	deps, _ := fakeDeps(t, true)
+	fake := idetest.New()
+	deps.Attach = func(context.Context, ide.Session, debugger.Options) (ide.DebugSession, error) { return fake, nil }
+	h := newHarness(t, filepath.Join(root, "main.asm"), deps)
+	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.ws.Project != nil })
+	s := h.s
+	s.debugToHere(s.cur, 2)
+	if s.oneShot == nil {
+		t.Fatalf("Debug to Here did not start: %q", s.status)
+	}
+	want := s.tr.TF("status_debug_to_nocode", map[string]any{"Line": 2})
+	h.waitFor("the no-code message", func() bool { h.frame(); return s.status == want })
+	for range 5 {
+		h.frame()
+	}
+	if s.oneShotNote != "" {
+		t.Fatalf("note not consumed: %q", s.oneShotNote)
+	}
+}
+
+// The heat map's changes layer follows the live preview like the live tabs:
+// off, it reads nothing while the program runs and says so.
+func TestHeatChangesLayerObeysLivePreview(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.cfg = &ide.UserConfig{Dir: t.TempDir()}
+	r.startDebugging()
+	r.stopAt(1)
+	r.s.selectTab(tabHeat)
+	r.s.dbg.hg.heatMode = heat.ModeChanges
+	r.frame()
+	r.press(key.NameF5, 0)
+	r.waitFor("running", func() bool { r.frame(); return r.s.dbgStatus.State == debugger.Running })
+	r.runFrames(200 * time.Millisecond)
+	n0 := r.fake.Count("ReadMemory")
+	r.runFrames(800 * time.Millisecond)
+	if got := r.fake.Count("ReadMemory") - n0; got != 0 {
+		t.Fatalf("%d reads by the changes layer with the live preview off", got)
+	}
+	if !hasZone(r.s.dbg, zEmpty, int(actLivePreview)) {
+		t.Fatal("no live preview button on the Heat tab")
+	}
+	r.s.runDockAct(actLivePreview)
+	waitFake(t, "changes read", func() bool { r.frame(); return r.fake.Count("ReadMemory") > n0 })
 }

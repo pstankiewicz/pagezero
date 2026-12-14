@@ -2,6 +2,8 @@ package ui
 
 import (
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"gioui.org/io/key"
@@ -29,4 +31,21 @@ func TestGoToFileOpensToTheSide(t *testing.T) {
 		t.Error("the palette stays open")
 	}
 	_ = filepath.Join
+}
+
+func TestPaletteFileHintNamesTheSideKey(t *testing.T) {
+	h := newHarnessOpts(t, Options{Path: demoProject(t)})
+	s := h.s
+	s.openPalette(palFiles)
+	want := "Ctrl+Enter"
+	if runtime.GOOS == "darwin" {
+		want = "⌘⏎"
+	}
+	if got := s.palHintText(); !strings.Contains(got, want) {
+		t.Fatalf("hint %q lacks %q", got, want)
+	}
+	s.openPalette(palCommands)
+	if strings.Contains(s.palHintText(), "Enter") || strings.Contains(s.palHintText(), "⏎") {
+		t.Fatalf("command mode names the side key: %q", s.palHintText())
+	}
 }

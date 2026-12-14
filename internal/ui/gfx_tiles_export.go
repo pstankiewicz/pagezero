@@ -67,7 +67,7 @@ func (s *state) exportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, out 
 	p := s.ws.Project
 	cfg.File, cfg.Out = rel, strings.TrimSpace(out)
 	fail := func(err error) {
-		s.status = s.tr.TF("gfx_tiles_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("gfx_tiles_failed", map[string]any{"Err": s.osErrText(err)})
 	}
 	if msg := s.tomlEditBlocked(); msg != "" {
 		s.status = msg
@@ -82,10 +82,9 @@ func (s *state) exportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, out 
 		s.writeTiles(v, cfg, base)
 		return
 	}
-	first := base + "_chars.bin"
-	s.confirmReplace(first, "", func(chosen string) {
-		if chosen != first {
-			base = strings.TrimSuffix(chosen, "_chars.bin")
+	s.confirmReplaceSet(base, tileSetSuffixes(), func(chosen string) {
+		if chosen != base {
+			base = chosen
 			if r, ok := p.Rel(base); ok {
 				cfg.Out = filepath.ToSlash(r)
 			}
@@ -98,11 +97,17 @@ func (s *state) exportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, out 
 func (s *state) writeTiles(v *gfxed.Editor, cfg project.Tiles, base string) {
 	p := s.ws.Project
 	fail := func(err error) {
-		s.status = s.tr.TF("gfx_tiles_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("gfx_tiles_failed", map[string]any{"Err": s.osErrText(err)})
 	}
 	if msg := s.tomlEditBlocked(); msg != "" {
 		s.status = msg
 		return
+	}
+	for _, sf := range tileSetSuffixes() {
+		if msg := s.writeBlocked(base + sf); msg != "" {
+			s.status = msg
+			return
+		}
 	}
 	if err := project.SetTiles(p.Root, cfg); err != nil {
 		fail(err)
@@ -110,6 +115,9 @@ func (s *state) writeTiles(v *gfxed.Editor, cfg project.Tiles, base string) {
 	}
 	s.tomlEdited()
 	files, err := v.ExportTiles(base, cfg)
+	for _, f := range files {
+		s.docReloaded(f)
+	}
 	if err != nil {
 		fail(err)
 		return

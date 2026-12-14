@@ -194,7 +194,7 @@ func TestDiskImportExportDialogs(t *testing.T) {
 	if !h.s.diskExport(d, 0, out) {
 		t.Fatal(h.s.status)
 	}
-	if _, err := os.Stat(filepath.Join(out, "alpha (2).prg")); err != nil {
+	if _, err := os.Stat(filepath.Join(out, "alpha-2.prg")); err != nil {
 		t.Error("the second export overwrote or failed")
 	}
 	// A separator has nothing to export.

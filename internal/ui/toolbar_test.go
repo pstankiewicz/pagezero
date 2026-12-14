@@ -651,3 +651,26 @@ func TestRecordingBlocksRunDebugBuild(t *testing.T) {
 		t.Errorf("status %q", s.status)
 	}
 }
+
+// The other ways to start an emulator (run a graphics program, an encoder
+// step, Restart Program) go through the same recording guard.
+func TestRecordingBlocksOtherStarts(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	s.gt.rec = &gameRec{stop: make(chan struct{}), capture: make(chan struct{}, 1)}
+	defer func() { s.gt.rec = nil }()
+	for name, start := range map[string]func(){
+		"graphics program": func() { s.runProgram("x.prg") },
+		"encoder step":     func() { s.encRunStep("1") },
+		"restart":          s.restartProgram,
+	} {
+		s.status = ""
+		start()
+		if s.status != s.tr.T("why_recording") {
+			t.Errorf("%s: status %q", name, s.status)
+		}
+		if s.ctl.Status().Busy {
+			t.Errorf("%s started a job while recording", name)
+		}
+	}
+}

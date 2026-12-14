@@ -10,8 +10,48 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Rename Symbol works on BASIC variables (BASIC V2, Simons' BASIC, TSB, BASIC 3.5 and 7.0): variables are told apart the way the ROM does (first two letters, type suffix, array or not), keywords inside unspaced text are respected, and all BASIC files of the project change in one undo step. New names that hold a keyword or collide with another variable are refused with a reason; spellings that share an identity (`SC` and `SCARE`) change together after a confirmation.
+- Next Tab and Previous Tab (Ctrl+PageDown and Ctrl+PageUp; Cmd+Alt+] and Cmd+Alt+[ on a Mac) step through the tabs in strip order; Ctrl+Tab still walks by recent use.
+
 ### Fixed
 
+- A TOML mistake in `pagezero.toml` that blocks a toolbar edit (machine, drive code, settings) now names its line and column instead of a generic message.
+- Explorer: when a new or renamed name is refused, the reason shows on a line under the field (not only in the status bar) and goes away when you type.
+- BASIC: the Replace in Files shortcut that Rename Symbol offers turns on Whole word (and ignores case), so renaming `I` no longer previews matches inside keywords.
+- Go to File: the footer names the key that opens the file to the side (Ctrl+Enter, Cmd+Enter on macOS).
+- Recent folders: a folder on a drive or network share that is not connected
+  stays in the list and the message says it is not available; only a folder
+  that is gone while its parent exists is dropped, with a "does not exist"
+  message.
+- Start screen: Space no longer runs the selected action while you are typing
+  (an arrow key or Enter ends the typing); Open File, Try an Example and Tutorial
+  have their own icons (file, layers, book).
+- Settings: a hint line says that Enter, Space or a double click changes a value;
+  typing searches the settings (Esc or Backspace clears it); the first Enter,
+  Space, Left or Right after opening only arms the dialog, so a stray key no
+  longer flips the pre-selected Language row.
+- Explorer: errors of a drag move and of Reveal in the file manager (explorer,
+  tab menu, toasts) show a translated reason, not the system's English text.
+- Polish first tutorial: menu paths are in Polish (Budowanie > Zbuduj ...); a
+  test keeps English menu names out of every Polish tutorial.
+- Explorer: "Move to Trash, Don't Ask Again" can be undone. Settings has the
+  row "Ask before moving to Trash", and a move to the Trash shows a toast with
+  Undo (macOS and Linux; the Windows Recycle Bin has no restore here) and, after
+  "don't ask", "Ask again".
+- Tile, charset and bins exports: the replace question covers every file of the
+  set (`_chars`, `_attribs`, `_tiles`, `_map`, ... and the include file), and
+  `Use <name>-2` numbers the stem (`hero-2_chars.bin`) in the file names and in
+  `pagezero.toml`; before, it gave `hero_chars-2.bin_chars.bin`.
+- An export or replace onto a file that is open in a tab refuses when the tab has
+  unsaved changes and reloads a clean tab, so a later Save cannot write the old
+  text back. The machine selector and Drive Code follow the same policy as the
+  other writers of `pagezero.toml` (reload a clean tab; before: "close the tab").
+- Save and export failures show a translated reason, not the system's English
+  text.
+- `Insert !binary` works in DASM projects (`incbin`).
+- Disk Run and Run disk work for an image opened with no project.
 - Debug dock, Watch: the tab no longer reads memory about 5 times a second while
   the program runs when the live preview is off; it then says that live values
   are off and offers a button to turn the live preview on. Turning the setting
@@ -24,10 +64,55 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Errors of changing the machine, the drive code list or the video setting show a
   translated reason, not the system's text.
 - Run, Debug, Build and Restart are off, with a reason, while a game test records.
-- Debug to Here on a line without code says so.
+- Debug to Here on a line without code says so, and the message is no longer
+  overwritten by the next status.
+- 6502 test icons: a single-test run no longer brings back the old results of
+  another, edited file.
+- Snapshot build stamp identifies the build the emulator runs (taken at launch
+  or Apply Changes), so a Build during a session gives no false warning and no
+  false "same build".
+- Apply Changes refused: the text and the question strip name the right fix for
+  each reason (BASIC, packed, image, load address, size, segments, layout); Enter
+  on the strip restarts.
+- Memory and Screen tabs explain that live values are off while running and offer
+  the eye button, like Watch; the button no longer uses the Play icon.
+- Every start of an emulator (graphics program, encoder step, Restart) is blocked
+  while a game test records.
+- Profiler and coverage total lines read "..., from the last debug session"; the
+  heat legend keeps a margin; the VIC lines hint wraps in a narrow dock.
+- Raw English error text no longer enters translated lines (drive target, game
+  tests, live reads). "Snapshots: N".
+
+### Added
+
+- Problems panel: a "Tests only" toggle lists only the 6502 and game test results.
+- Keys: Sound toggle (Alt+Shift+E, Cmd+Alt+Shift+M), and Pause and Step Frame in
+  the JetBrains preset on Windows and Linux (Alt+Shift+D, Alt+Shift+L). Record
+  Game Test is Cmd+Alt+Shift+C on a Mac (Cmd+Alt+W is the system's Close All).
+- Heat map, Changes layer: follows the live preview setting like Watch (no RAM
+  reads while running when it is off), with the same hint and button.
+- Keys: Toggle Debug Dock (Ctrl+J), Run on Ultimate, Record Game Test, Live
+  Preview, Run to Raster; Cmd+Alt+Shift keys for Toggle Breakpoint and Run to
+  Cursor on a Mac.
+- The registers column collapses per panel.
+- Build menu: one Machine row (the machine command is its first row).
 
 ### Changed
 
+- Explorer, Import on a disk image uses the same project path question as the
+  disk tab. Git: Delete Tag and Drop Stash have their own button labels. The
+  sprite multiplexer command is off (with the C64 reason) in other machines'
+  projects. A typed absolute path outside the open project is refused when
+  writing a file (graphics exports and Save As), with a translated reason.
+- Disk tab: Enter runs the selected PRG, `R` Run disk, `I` Import, `E` Export,
+  Mod+Y redo; buttons that are off say why in a tooltip, and the others show
+  their key. Import asks for a path of the project first (Browse... opens the
+  system chooser, which cannot take a start folder).
+- Git: `Commit and Push` button and Ctrl/Cmd+Shift+Enter in the message box.
+- One style for numbered free names (`name-2`), also for disk exports
+  (before: `name (2)`). Command titles end in the real ellipsis everywhere;
+  the Git list commands are `Show Branches`, `Show History`, `Show Tags`,
+  `Show Stashes`, `Show Submodules`; Polish uses `Zamień` for replace.
 - Debug menu: the Panels submenu names panels as the tabs do (no "Debug Panel:"
   prefix; the palette keeps it), Continue is not listed twice (the row `Start
   Debugging / Continue` is it; a separate row only where Continue has its own key),
@@ -46,6 +131,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added (keys)
 
+- The Encyclopedia window and the entry it shows are kept in the session: it opens again on the same entry at the next start.
+- View > Editor > Fold All Comments folds every run of two or more comment lines (`;` or `//`). A collapsed fold shows how many lines it hides (`… 12`).
+- Ctrl+Tab switches to the previously shown tab; quick presses walk further back through the recent tabs and Ctrl+Shift+Tab walks forward. The commands are now "Next Recent Tab" and "Previous Recent Tab".
 - Mac keys without Fn: Pause (Cmd+Alt+Shift+P), Apply Changes (Cmd+Alt+Shift+A),
   Save and Restore Snapshot (Cmd+Alt+Shift+S, Cmd+Alt+Shift+L), Step Frame
   (Cmd+Alt+Shift+G). Restart Program has keys: Cmd+Alt+Shift+. on a Mac,

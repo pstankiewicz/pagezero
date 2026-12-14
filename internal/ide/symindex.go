@@ -463,3 +463,17 @@ func (x *SymbolIndex) Rank(query string, limit int, scope func(file string) bool
 	}
 	return out
 }
+
+// FilesOfLang lists the indexed files of a language, sorted, slash separated.
+func (x *SymbolIndex) FilesOfLang(lang string) []string {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	var out []string
+	for _, e := range x.files {
+		if e.info != nil && e.info.Lang == lang {
+			out = append(out, e.rel)
+		}
+	}
+	sort.Strings(out)
+	return out
+}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
@@ -88,6 +89,11 @@ func (t *tab) path() string {
 type group struct {
 	tabs   []*tab
 	active int
+	// mru is the tabs, the most recently shown first (Ctrl+Tab); mruAt is
+	// the time of the last Ctrl+Tab step and mruIdx the place it reached.
+	mru    []*tab
+	mruAt  time.Time
+	mruIdx int
 
 	// Where the body of the group was drawn: the window position of the group
 	// and the height of its tab strip, for menus opened from the editor.
@@ -264,8 +270,92 @@ func (s *state) activate(g *group, i int) {
 		s.gfx.imp = nil
 	}
 	g.active = i
+	if !s.mruWalking {
+		g.touchMRU(g.tabs[i])
+	}
 	s.focusGroup(g)
 	s.touch()
+}
+
+// touchMRU moves t to the front of the recent tabs.
+func (g *group) touchMRU(t *tab) {
+	g.mruSync()
+	out := make([]*tab, 0, len(g.mru)+1)
+	out = append(out, t)
+	for _, o := range g.mru {
+		if o != t {
+			out = append(out, o)
+		}
+	}
+	g.mru = out
+}
+
+// mruSync drops closed tabs from the recent list and adds tabs it lacks at
+// the end, in tab order.
+func (g *group) mruSync() {
+	in := make(map[*tab]bool, len(g.tabs))
+	for _, t := range g.tabs {
+		in[t] = true
+	}
+	out := g.mru[:0]
+	seen := make(map[*tab]bool, len(g.tabs))
+	for _, t := range g.mru {
+		if in[t] && !seen[t] {
+			out = append(out, t)
+			seen[t] = true
+		}
+	}
+	for _, t := range g.tabs {
+		if !seen[t] {
+			out = append(out, t)
+		}
+	}
+	g.mru = out
+}
+
+// mruWalkWindow is how long a Ctrl+Tab press goes on from the last one: the
+// presses of one hold of Ctrl walk deeper into the recent tabs.
+const mruWalkWindow = 900 * time.Millisecond
+
+// stepMRU is Ctrl+Tab (dir 1) and Ctrl+Shift+Tab (dir -1): a press goes to
+// the previously shown tab; presses in quick succession go further back (or
+// forward again) without changing the order until the walk ends.
+func (s *state) stepMRU(dir int) {
+	g := s.fgroup()
+	if len(g.tabs) < 2 {
+		return
+	}
+	now := time.Now()
+	if g.active >= 0 && g.active < len(g.tabs) && (g.mruAt.IsZero() || now.Sub(g.mruAt) > mruWalkWindow) {
+		g.mruSync()
+		g.touchMRU(g.tabs[g.active])
+		g.mruIdx = 0
+	} else {
+		g.mruSync()
+	}
+	n := len(g.mru)
+	g.mruIdx = ((g.mruIdx+dir)%n + n) % n
+	g.mruAt = now
+	target := g.mru[g.mruIdx]
+	for i, t := range g.tabs {
+		if t == target {
+			s.mruWalking = true
+			s.activate(g, i)
+			s.mruWalking = false
+			return
+		}
+	}
+}
+
+// stepTabOrder shows the next (dir 1) or previous (dir -1) tab of the focused
+// group in the order of the tab strip, wrapping around.
+func (s *state) stepTabOrder(dir int) {
+	g := s.fgroup()
+	n := len(g.tabs)
+	if n < 2 || g.active < 0 || g.active >= n {
+		return
+	}
+	s.activate(g, ((g.active+dir)%n+n)%n)
 }
 
 // insertTab adds a tab after the active one and makes it the shown one.
@@ -279,6 +369,7 @@ func (s *state) insertTab(g *group, t *tab) {
 	g.tabs[at] = t
 	s.gfx.imp = nil
 	g.active = at
+	g.touchMRU(t)
 	s.focusGroup(g)
 	s.touch()
 }
@@ -450,6 +541,7 @@ func (s *state) closeActive() {
 func (s *state) dropTab(g *group, i int) {
 	t := g.tabs[i]
 	g.tabs = append(g.tabs[:i:i], g.tabs[i+1:]...)
+	g.mruSync() // a closed tab must not stay reachable from the recent list
 	switch {
 	case g.active > i, g.active >= len(g.tabs):
 		g.active--
@@ -690,7 +782,7 @@ func (s *state) closeAllTabs() {
 	s.askUnsaved(func() {
 		s.closeViews()
 		for _, g := range s.groups() {
-			g.tabs = nil
+			g.tabs, g.mru = nil, nil
 		}
 		s.closeLinks()
 		s.gfx.tabs, s.gfx.imp = nil, nil
@@ -857,7 +949,7 @@ func (s *state) closeGroup() {
 		}
 	}
 	tabs := g.tabs
-	g.tabs = nil
+	g.tabs, g.mru = nil, nil
 	for _, t := range tabs {
 		dup := false
 		switch {
@@ -966,7 +1058,7 @@ func (s *state) replacePristine(next *openDoc) {
 	if t == nil || t.od == nil || t.od == next || t.od.doc.Path != "" || t.od.doc.Buf.Modified() || t.od.doc.Buf.Len() != 0 {
 		return
 	}
-	g.tabs = nil
+	g.tabs, g.mru = nil, nil
 	s.dropDocView(t)
 	g.active = 0
 }
@@ -1031,9 +1123,7 @@ func (s *state) tabMenuItems(g *group, i int) []menuItem {
 		{sep: true},
 		{label: s.tr.T("explorer_copy_path"), disabled: path == "", act: func() { s.copyPath(path) }},
 		{label: s.tr.T("explorer_reveal"), disabled: path == "", act: func() {
-			if err := ide.Reveal(path); err != nil {
-				s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
-			}
+			s.revealPath(path)
 		}},
 	}
 }

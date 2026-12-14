@@ -287,12 +287,12 @@ func (s *state) musicAddPath(from string) string {
 	}
 	abs, err := filepath.Abs(from)
 	if err != nil {
-		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return ""
 	}
 	f, err := os.Open(abs)
 	if err != nil {
-		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return ""
 	}
 	data, err := io.ReadAll(io.LimitReader(f, music.MaxFile+1))
@@ -313,7 +313,7 @@ func (s *state) musicAddPath(from string) string {
 	if !inside {
 		rel, err = copyTune(p, abs, data)
 		if err != nil {
-			m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+			m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 			return ""
 		}
 	}
@@ -326,7 +326,7 @@ func (s *state) musicAddPath(from string) string {
 		m.note = s.tr.TF("music_exists", map[string]any{"File": rel})
 		return rel
 	case err != nil:
-		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return ""
 	}
 	s.tomlEdited()
@@ -412,8 +412,14 @@ func (s *state) musicDialect() (music.Dialect, bool) {
 	case ".p8":
 		return music.Prog8, true
 	}
+	return music.DialectFor(s.curAssembler())
+}
+
+// curAssembler is the assembler of the target that builds the shown file, or
+// "auto" when no target names it.
+func (s *state) curAssembler() string {
 	asm := "auto"
-	if rel := s.relPath(od); rel != "" && s.ws.Project != nil {
+	if rel := s.relPath(s.cur); rel != "" && s.ws.Project != nil {
 		for _, t := range s.ws.Project.Targets {
 			for _, src := range t.Sources {
 				if src == rel {
@@ -422,7 +428,7 @@ func (s *state) musicDialect() (music.Dialect, bool) {
 			}
 		}
 	}
-	return music.DialectFor(asm)
+	return asm
 }
 
 // musicInsert writes the include lines (player false) or the player code at
@@ -503,7 +509,7 @@ func (s *state) musicReloc() {
 	p := s.ws.Project
 	in, err := p.Resolve(t.m.File)
 	if err != nil {
-		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	page := t.free
@@ -511,7 +517,7 @@ func (s *state) musicReloc() {
 	rel := dir + music.RelocName(base, page)
 	out, err := p.Resolve(rel)
 	if err != nil {
-		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	job := &musicJob{kind: "reloc", name: t.m.Name, done: make(chan musicResult, 1), start: time.Now()}
@@ -556,11 +562,11 @@ func (s *state) musicSong() (t tuneRow, song, tune string, ok bool) {
 	}
 	var err error
 	if song, err = s.ws.Project.Resolve(t.m.Song); err != nil {
-		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	if tune, err = s.ws.Project.Resolve(t.m.File); err != nil {
-		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	return t, song, tune, true
@@ -772,7 +778,7 @@ func (s *state) musicJobDone(job *musicJob, r musicResult) {
 					return
 				}
 				if err := project.SetMusicFile(s.ws.Project.Root, old, rel); err != nil {
-					s.mus.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+					s.mus.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 					return
 				}
 				s.tomlEdited()

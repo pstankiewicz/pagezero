@@ -2,7 +2,6 @@ package ui
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -75,7 +74,7 @@ type diskTab struct {
 
 	// Pointer areas.
 	rows    []*hit
-	btns    map[string]*hit
+	btns    map[string]*btnState
 	bamTag  hit
 	listTag hit
 	keyTag  hit
@@ -119,7 +118,7 @@ func diskTabFrom(path string, data []byte) (*diskTab, error) {
 
 // newView makes a view of the model.
 func (m *diskModel) newView() *diskTab {
-	d := &diskTab{diskModel: m, view: m.vol, sel: -1, btns: map[string]*hit{}, bamSel: [2]int{-1, -1}}
+	d := &diskTab{diskModel: m, view: m.vol, sel: -1, btns: map[string]*btnState{}, bamSel: [2]int{-1, -1}}
 	d.refresh()
 	if len(d.ents) > 0 {
 		d.sel = 0
@@ -536,16 +535,13 @@ func (d *diskTab) exportTo(i int, dir string) (string, error) {
 	return writeNew(dir, name, data)
 }
 
-// writeNew writes a file that does not exist yet: a taken name gets " (2)",
-// " (3)" and so on, so nothing is overwritten.
+// writeNew writes a file that does not exist yet: a taken name gets -2,
+// -3 and so on (see numbered), so nothing is overwritten.
 func writeNew(dir, name string, data []byte) (string, error) {
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)
 	for n := 1; n < 1000; n++ {
-		cand := name
-		if n > 1 {
-			cand = fmt.Sprintf("%s (%d)%s", base, n, ext)
-		}
+		cand := numbered(base, ext, n)
 		p := filepath.Join(dir, cand)
 		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if errors.Is(err, os.ErrExist) {
@@ -564,7 +560,7 @@ func writeNew(dir, name string, data []byte) (string, error) {
 		}
 		return p, nil
 	}
-	return "", errors.New("no free file name")
+	return "", errNoFreeName
 }
 
 // save writes the image to its file, atomically.

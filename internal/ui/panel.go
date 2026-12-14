@@ -28,6 +28,7 @@ const panelRows = 8
 // built only while the panel is visible.
 type panelText struct {
 	Title, Counts, Empty, More string
+	TestsOnly                  string // the toggle that lists only the test results
 	Panel                      string // the accessible role word, "panel"
 	Error, Warning, Info       string
 	// Message returns the text of a problem: translated when PageZero
@@ -106,7 +107,9 @@ type problemsPanel struct {
 	// activated is the row the user clicked or pressed Enter on, or -1.
 	activated int
 
-	top     int // first visible row
+	top int // first visible row
+	// filterX is where the "Tests only" toggle starts in the header.
+	filterX int
 	rowH    int
 	headerH int
 }
@@ -134,16 +137,17 @@ func (p *problemsPanel) reveal(i int) {
 
 func (s *state) panelText() panelText {
 	return panelText{
-		Title:   s.tr.T("problems_title"),
-		Panel:   s.tr.T("a11y_panel"),
-		Counts:  s.tr.TF("problems_counts", map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings}),
-		Empty:   s.tr.T("problems_empty"),
-		More:    s.tr.TF("problems_more", map[string]any{"N": s.probs.Dropped}),
-		Error:   s.tr.T("severity_error"),
-		Warning: s.tr.T("severity_warning"),
-		Info:    s.tr.T("severity_info"),
-		Message: s.problemMessage,
-		Tool:    s.problemTool,
+		Title:     s.tr.T("problems_title"),
+		Panel:     s.tr.T("a11y_panel"),
+		Counts:    s.tr.TF("problems_counts", map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings}),
+		Empty:     s.tr.T("problems_empty"),
+		TestsOnly: s.tr.T("problems_tests_only"),
+		More:      s.tr.TF("problems_more", map[string]any{"N": s.probs.Dropped}),
+		Error:     s.tr.T("severity_error"),
+		Warning:   s.tr.T("severity_warning"),
+		Info:      s.tr.T("severity_info"),
+		Message:   s.problemMessage,
+		Tool:      s.problemTool,
 	}
 }
 
@@ -208,6 +212,17 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 				if ev.Buttons != pointer.ButtonPrimary || p.rowH == 0 {
 					continue
 				}
+				if ev.Position.Y < float32(p.headerH) {
+					if ev.Position.X >= float32(p.filterX) {
+						if l.Filtered() {
+							l.SetFilter(nil)
+						} else {
+							l.SetFilter(isTestProblem)
+						}
+						p.reset()
+					}
+					continue
+				}
 				if row := (ev.Position.Round().Y-p.headerH)/p.rowH + p.top; ev.Position.Y >= float32(p.headerH) && row < l.Len() {
 					l.Select(row)
 					p.activated = row
@@ -229,6 +244,8 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	p.rowH = gtx.Dp(20)
 	p.headerH = p.rowH + gtx.Dp(2)
 	size := image.Pt(gtx.Constraints.Max.X, p.headerH+panelRows*p.rowH)
+	toggleW := gtx.Dp(130)
+	p.filterX = size.X - toggleW
 	p.update(gtx, l)
 	p.top = min(max(p.top, 0), max(l.Len()-panelRows, 0))
 
@@ -256,7 +273,12 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	if l.Dropped > 0 {
 		counts += "   " + tx.More
 	}
-	label(size.X/3, 0, size.X*2/3-pad, counts, st.GutterText)
+	label(size.X/3, 0, max(p.filterX-size.X/3-pad, 1), counts, st.GutterText)
+	mark := "[ ] "
+	if l.Filtered() {
+		mark = "[x] "
+	}
+	label(p.filterX, 0, toggleW-pad, mark+tx.TestsOnly, st.GutterText)
 
 	if l.Len() == 0 {
 		label(pad, p.headerH, size.X-2*pad, tx.Empty, st.GutterText)
@@ -308,3 +330,6 @@ func rowText(d problems.Problem, message, toolOf func(problems.Problem) string) 
 	}
 	return loc + msg + tool
 }
+
+// isTestProblem says a problem is the result of a 6502 test or a game test.
+func isTestProblem(d problems.Problem) bool { return d.Tool == "6502 test" || d.Tool == "game test" }

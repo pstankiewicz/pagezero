@@ -34,7 +34,14 @@ type expEdit struct {
 	folder bool
 	focus  bool // ask for the keyboard on the next frame
 	armed  bool // the field had the keyboard; losing it cancels
+	// err is why the typed name was refused, shown under the field while
+	// the text is still the one that was refused (errFor).
+	err, errFor string
+	errBox      image.Rectangle // the line under the field in the last frame
 }
+
+// refuse remembers why the typed name was refused.
+func (x *expEdit) refuse(text string) { x.err, x.errFor = text, x.ed.Text() }
 
 // row is the node whose row holds the field.
 func (x *expEdit) row() *node {
@@ -125,6 +132,7 @@ func (s *state) expCommitEdit() {
 		p, err := ide.Rename(root, n.path, name)
 		if err != nil {
 			s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
+			x.refuse(s.fileErrText(err))
 			return
 		}
 		s.expEndEdit()
@@ -145,6 +153,7 @@ func (s *state) expCommitEdit() {
 	}
 	if err != nil {
 		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
+		x.refuse(s.fileErrText(err))
 		return
 	}
 	s.expEndEdit()
@@ -257,6 +266,7 @@ func (s *state) layoutEdit(gtx layout.Context, r image.Rectangle, x int) {
 		return
 	}
 	box := image.Rect(x-gtx.Dp(2), r.Min.Y+1, r.Max.X-gtx.Dp(4), r.Max.Y-1)
+	ed.errBox = image.Rect(box.Min.X, box.Max.Y, r.Max.X-gtx.Dp(2), box.Max.Y+r.Dy())
 	fill(gtx, box, tok().Base)
 	outline(gtx, box, tok().Focus)
 	defer clip.Rect(box).Push(gtx.Ops).Pop()
@@ -267,6 +277,28 @@ func (s *state) layoutEdit(gtx layout.Context, r image.Rectangle, x int) {
 	m.TextSize = unit.Sp(expTextSp)
 	m.Color = tok().Text
 	m.Layout(g)
+}
+
+// drawEditErr draws the reason a name was refused on a line under the field,
+// after the rows so the next row does not cover it. It goes away when the
+// text changes.
+func (s *state) drawEditErr(gtx layout.Context, size image.Point) {
+	x := s.exp.edit
+	if x == nil || x.err == "" {
+		return
+	}
+	if x.ed.Text() != x.errFor {
+		x.err = ""
+		return
+	}
+	box := x.errBox
+	if box.Empty() {
+		return
+	}
+	box.Max.X = min(box.Max.X, size.X)
+	fill(gtx, box, tok().Base)
+	outline(gtx, box, tok().Error)
+	s.drawText(gtx, image.Pt(box.Min.X+gtx.Dp(4), box.Min.Y+s.vcenter(gtx, expTextSp, box.Dy())), x.err, expTextSp, tok().Error, box.Dx()-gtx.Dp(8))
 }
 
 // fileErrText is the reason a file operation of the explorer failed, in the

@@ -145,3 +145,24 @@ func TestBuildAndEditorDuplicatesListedOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterListsOnlyWhatItAcceptsAndKeepsCounts(t *testing.T) {
+	l := New()
+	l.Set([]Problem{
+		{File: "a.asm", Line: 1, Severity: toolchain.Error, Tool: "acme"},
+		{File: "a.asm", Line: 2, Severity: toolchain.Error, Tool: "6502 test"},
+		{File: "b.asm", Line: 3, Severity: toolchain.Info, Tool: "6502 test"},
+	})
+	l.SetFilter(func(p Problem) bool { return p.Tool == "6502 test" })
+	if !l.Filtered() || l.Len() != 2 || l.Errors != 2 || l.Infos != 1 {
+		t.Fatalf("len %d errors %d infos %d", l.Len(), l.Errors, l.Infos)
+	}
+	l.Set([]Problem{{Tool: "acme", Severity: toolchain.Error}})
+	if l.Len() != 0 {
+		t.Fatal("the filter was lost by Set")
+	}
+	l.SetFilter(nil)
+	if l.Filtered() || l.Len() != 1 {
+		t.Fatalf("len %d after clearing", l.Len())
+	}
+}

@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,7 +42,7 @@ func (s *state) newDiskPath(name string, f disk.Format) {
 	}
 	abs, err := s.freeUserPath(name, f.Ext())
 	if err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": name + f.Ext(), "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": name + f.Ext(), "Err": s.osErrText(err)})
 		return
 	}
 	def := strings.ToUpper(filepath.Base(name))
@@ -77,7 +76,7 @@ func (s *state) newTapePath(name string) {
 	}
 	abs, err := s.freeUserPath(name, ext)
 	if err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": name + ext, "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": name + ext, "Err": s.osErrText(err)})
 		return
 	}
 	def := strings.ToUpper(filepath.Base(name))
@@ -105,7 +104,7 @@ func (s *state) makeTape(abs, name string) bool {
 		err = writeExcl(abs, tp.Bytes())
 	}
 	if err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(abs), "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(abs), "Err": s.osErrText(err)})
 		return false
 	}
 	s.notifyWritten(abs, false)
@@ -119,10 +118,7 @@ func (s *state) makeTape(abs, name string) bool {
 // has that name.
 func (s *state) freeUserPath(name, ext string) (string, error) {
 	for n := 1; n < 1000; n++ {
-		cand := name + ext
-		if n > 1 {
-			cand = name + "-" + itoa(n) + ext
-		}
+		cand := numbered(name, ext, n)
 		p, err := s.resolveUserPath(cand)
 		if err != nil {
 			return "", err
@@ -131,7 +127,7 @@ func (s *state) freeUserPath(name, ext string) (string, error) {
 			return p, nil
 		}
 	}
-	return "", errors.New("no free file name")
+	return "", errNoFreeName
 }
 
 // makeDisk formats the image, writes it to abs (which must not exist) and
@@ -146,7 +142,7 @@ func (s *state) makeDisk(abs string, f disk.Format, name, id string) bool {
 		err = writeExcl(abs, im.Bytes())
 	}
 	if err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(abs), "Err": err})
+		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(abs), "Err": s.osErrText(err)})
 		return false
 	}
 	s.notifyWritten(abs, false)

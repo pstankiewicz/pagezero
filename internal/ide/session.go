@@ -215,8 +215,17 @@ type SavedSession struct {
 	// default. DockRegsHidden says the user collapsed its registers column.
 	DockHeight     int  `json:"dock_height,omitempty"`
 	DockRegsHidden bool `json:"dock_regs_hidden,omitempty"`
+	// DockRegsTabs is the choice per panel (by panel ID): true when the user
+	// collapsed the registers column of that panel, false when they brought
+	// it back. A panel without an entry follows DockRegsHidden (a session
+	// from before the choice was per panel).
+	DockRegsTabs map[string]bool `json:"dock_regs_tabs,omitempty"`
 	// HelpOpen says the help panel under the editor was open.
-	HelpOpen bool   `json:"help_open,omitempty"`
+	HelpOpen bool `json:"help_open,omitempty"`
+	// EncOpen says the Encyclopedia window was open and EncEntry is the entry
+	// it showed (an ID of the catalogue).
+	EncOpen  bool   `json:"enc_open,omitempty"`
+	EncEntry string `json:"enc_entry,omitempty"`
 	Last     string `json:"last,omitempty"` // the workspace of the previous run
 	// NewProjectTemplate and NewProjectParent are what the New Project
 	// dialog used last: the template ID and the folder the project went into.

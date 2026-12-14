@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"image"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -81,6 +82,7 @@ func (s *state) registerShellCommands() {
 	onEd(ide.CmdViewUnfold, (*view.Editor).UnfoldCaret)
 	onEd(ide.CmdViewFoldAll, (*view.Editor).FoldAll)
 	onEd(ide.CmdViewUnfoldAll, (*view.Editor).UnfoldAll)
+	onEd(ide.CmdViewFoldComments, func(e *view.Editor) { e.FoldComments() })
 	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
 	d.On(ide.CmdViewWordWrap, s.toggleWrap)
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
@@ -112,8 +114,10 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoRefPrev, func() { s.stepRef(-1) })
 	d.On(ide.CmdEditRename, s.askRename)
 	d.On(ide.CmdEditUndoBulk, s.undoBulk)
-	d.On(ide.CmdTabNext, func() { s.stepTab(1) })
-	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
+	d.On(ide.CmdTabNext, func() { s.stepMRU(1) })
+	d.On(ide.CmdTabPrev, func() { s.stepMRU(-1) })
+	d.On(ide.CmdTabOrderNext, func() { s.stepTabOrder(1) })
+	d.On(ide.CmdTabOrderPrev, func() { s.stepTabOrder(-1) })
 	d.On(ide.CmdHelpSymbol, s.helpSymbol)
 	d.On(ide.CmdToggleHelp, s.toggleHelp)
 	d.On(ide.CmdNotifyFocus, s.focusToasts)
@@ -193,7 +197,7 @@ func (s *state) openKeymapFile() {
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err == nil {
 			err = os.WriteFile(p, []byte(ide.KeymapTemplate), 0o600)
 			if err != nil {
-				s.status = s.tr.TF("error_save", map[string]any{"Name": p, "Err": err})
+				s.status = s.tr.TF("error_save", map[string]any{"Name": p, "Err": s.osErrText(err)})
 				return
 			}
 		}
@@ -602,7 +606,15 @@ func (s *state) saveSession() {
 	s.sess.ToolbarHidden = !s.tbar.visible
 	s.sess.SIDPanelHeight = s.sid.heightDp
 	s.sess.DockHeight, s.sess.DockRegsHidden = s.dockHeightDp, s.dockRegsHide
+	s.sess.DockRegsTabs = nil
+	for t, hide := range s.dockRegsTab {
+		if s.sess.DockRegsTabs == nil {
+			s.sess.DockRegsTabs = map[string]bool{}
+		}
+		s.sess.DockRegsTabs[panelDefs[t].id] = hide
+	}
 	s.sess.HelpOpen = s.help.visible
+	s.sess.EncOpen, s.sess.EncEntry = s.enc.open, s.enc.cur
 	if root := s.exp.rootPath(); root != "" && s.wsLoaded {
 		s.sess.Last = root
 		s.sess.SetWorkspace(root, s.snapshot())
@@ -759,6 +771,28 @@ func (s *state) isPristine() bool {
 // openFolderPath makes a folder the workspace.
 func (s *state) openFolderPath(dir string) { s.openFolderThen(dir, nil) }
 
+const (
+	openNotFolder = iota
+	openMissing
+	openUnavailable
+)
+
+// openFailure explains why abs is not a folder (st and err are from
+// os.Stat), and says whether the recent list forgets it:
+// only a path that is missing while its parent folder exists, or a file.
+func openFailure(abs string, st os.FileInfo, err error) (why int, drop bool) {
+	if err == nil && st != nil && !st.IsDir() {
+		return openNotFolder, true
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		if p, perr := os.Stat(filepath.Dir(abs)); perr == nil && p.IsDir() && filepath.Dir(abs) != abs {
+			return openMissing, true
+		}
+		return openUnavailable, false
+	}
+	return openUnavailable, false
+}
+
 // openFolderThen opens a folder as the project, as File > Open Folder does,
 // and runs then once the project is loaded (not when the user cancels the
 // question about unsaved files).
@@ -769,9 +803,20 @@ func (s *state) openFolderThen(dir string, then func()) {
 		return
 	}
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(s.tr.T("not_a_folder"))})
-		// A folder that is gone does not stay in the recent list.
-		if s.sess != nil {
+		why, drop := openFailure(abs, st, err)
+		var text string
+		switch why {
+		case openNotFolder:
+			text = s.tr.T("not_a_folder")
+		case openMissing:
+			text = s.tr.T("folder_missing")
+		default:
+			text = s.tr.T("folder_unavailable")
+		}
+		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(text)})
+		// A folder that is gone does not stay in the recent list; one on a
+		// drive or share that is not there may come back, so it stays.
+		if drop && s.sess != nil {
 			s.sess.RecentFolders = dropPath(s.sess.RecentFolders, dir, abs)
 			s.touch()
 		}

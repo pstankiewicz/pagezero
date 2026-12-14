@@ -129,6 +129,7 @@ const (
 
 // state is the window's UI state.
 type state struct {
+	mruWalking bool // a Ctrl+Tab step is activating a tab: the recent order stays
 	// The VICE snapshots of the project, read again when snapDirty.
 	snaps     []snapshot.Entry
 	snapsErr  error
@@ -148,6 +149,9 @@ type state struct {
 	// outlive the docks and are kept in the session.
 	dockHeightDp int
 	dockRegsHide bool
+	// dockRegsTab is the choice per panel (true: collapsed); a panel without
+	// one follows dockRegsHide. Kept in the session.
+	dockRegsTab map[dockTab]bool
 	// dockRegsBasic says the registers column is shown in a BASIC session
 	// (hidden there by default); it is not saved.
 	dockRegsBasic bool
@@ -260,6 +264,9 @@ type state struct {
 	hoverLocals stopLocals
 	hoverReq    *hoverRequest
 	oneShot     *oneShotBP // the breakpoint of Debug to Here, until it is hit
+	// oneShotNote is the "no code on that line" text of Debug to Here until
+	// the poll that shows it; the status of the controller must not erase it.
+	oneShotNote string
 	// execHostDoc shows the computer's line while a drive is the target.
 	execHostDoc *openDoc
 	marks       map[int]ide.Breakpoint
@@ -416,6 +423,17 @@ func newState(opts Options, wake func()) *state {
 	s.tbar.visible = !s.sess.ToolbarHidden
 	s.sid.heightDp = s.sess.SIDPanelHeight
 	s.dockHeightDp, s.dockRegsHide = s.sess.DockHeight, s.sess.DockRegsHidden
+	s.dockRegsTab = nil
+	for id, hide := range s.sess.DockRegsTabs {
+		for t := range numTabs {
+			if panelDefs[t].id == id {
+				if s.dockRegsTab == nil {
+					s.dockRegsTab = map[dockTab]bool{}
+				}
+				s.dockRegsTab[t] = hide
+			}
+		}
+	}
 	if s.sess.HelpOpen {
 		s.help.title, s.help.md = s.tr.T("help_panel_title"), s.tutKeys(s.tr.T("help_panel_intro"))
 		s.help.visible = true
@@ -425,6 +443,7 @@ func newState(opts Options, wake func()) *state {
 	s.initMenu()
 	s.langSig = s.settingsSig()
 	s.panel.init()
+	s.restoreEncyclopedia()
 	s.registerCommands()
 	s.registerGfxCommands()
 	s.registerToolCommands()

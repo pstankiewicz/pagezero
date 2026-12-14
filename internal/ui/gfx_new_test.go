@@ -190,3 +190,17 @@ func TestGfxSaveAsPrefillAndInsertShowsTheSource(t *testing.T) {
 		t.Fatalf("source not shown or not changed: gfx %v, status %q", s.curGfx() != nil, s.status)
 	}
 }
+
+// Insert !binary works in a DASM project too (incbin).
+func TestInsertBinaryLineDASM(t *testing.T) {
+	toml := strings.Replace(musicToml, `"64tass"`, `"dasm"`, 1)
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": toml, "src/main.asm": "nop\n", "gfx/level.bin": "x"})
+	h := newHarness(t, filepath.Join(root, "src", "main.asm"), nil)
+	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.ws.Project != nil })
+	h.s.gfxExported(filepath.Join(root, "gfx", "level.bin"))
+	h.s.disp.Do(ide.CmdGfxInsertBinary)
+	if got := string(h.s.doc.Buf.Bytes()); !strings.Contains(got, "\tincbin \"../gfx/level.bin\"") {
+		t.Fatalf("%q (%q)", got, h.s.status)
+	}
+}

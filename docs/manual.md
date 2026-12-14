@@ -309,6 +309,8 @@ needed.
    The dialog remembers the last template and folder.
 3. `Build > Build` (Ctrl+Shift+B, Cmd+Shift+B on a Mac) assembles the program.
    Messages appear in the Problems panel (Ctrl+Shift+M).
+   The `Tests only` toggle in the panel header lists only the 6502 and game
+   test results, so a long build log does not hide them.
 4. `Build > Build and Run` (Ctrl+F5; Cmd+R on a Mac) starts VICE with the program.
 5. `Debug > Start Debugging / Continue` (F5) starts it under the debugger:
    set breakpoints with F9 or a click in the gutter next to a line first.
@@ -317,7 +319,7 @@ With nothing open, the editor area shows a start screen: New Project, Open
 Folder, Open File, Try an Example, Tutorial, and a list of your recent folders.
 The buttons of New Project, Open Folder and Open File show their keys. Use the
 mouse, or Up and Down and Enter. It shows no tab strip. Typing does nothing
-there; the screen goes as soon as a folder or file opens (`File > New File`
+there (Space then does not run the selected action until an arrow key or Enter); a recent folder on a drive or share that is not connected stays in the list and says it is not available; the screen goes as soon as a folder or file opens (`File > New File`
 also opens an Untitled tab). The status bar stays quiet and no hint toast
 shows over the screen or while a tutorial runs. The explorer beside it offers
 `Open Folder` and `New Project` too.
@@ -620,6 +622,8 @@ mode ("Vim mode" in [section 9](#9-the-window-and-the-editor)).
 
 On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
+Typing in the dialog searches the rows (Esc or Backspace clears it); the first Enter, Space, Left or Right after it opens only arms it, so a stray key cannot flip the selected row; Enter, Space or a double click changes a value.
+
 The rows come in categories, each with a title:
 
 - **Appearance**: the language, the colour theme and Reduce motion ("like the
@@ -635,7 +639,7 @@ The rows come in categories, each with a title:
 - **Debugger**: "Help on run errors" (whether the help panel opens when a
   program stops with a run time error, on by default) and "Bring PageZero to
   the front at a breakpoint".
-- **More**: a **Tools and emulators** row and a **Settings file** row. The
+- **More**: the row "Ask before moving to Trash" (off after `Don't Ask Again` in the explorer), a **Tools and emulators** row and a **Settings file** row. The
   Tools row (click it or press Enter) closes the dialog and opens the Tools
   window (`Tools > Tools and Emulators…`), where every external program is
   found, checked, installed or located. The Settings file row closes the dialog
@@ -2454,7 +2458,9 @@ The one exception is the menu bar on a Mac, which is the system's.
   accepts, Esc cancels; a refused name keeps the field open and says why).
   Right-click: new file, new folder, rename, duplicate (`name copy.ext`, for a
   folder with its contents), delete (to the trash where possible, otherwise
-  after a confirmation), reveal in Finder or Explorer, copy path, refresh. The
+  after a confirmation; `Move to Trash, Don't Ask Again` skips the question
+  from then on, and a toast with `Undo` (macOS and Linux) brings the item back and, after "don't ask", `Ask again` turns the question on; the same switch is the
+  Settings row `Ask before moving to Trash`), reveal in Finder or Explorer, copy path, refresh. The
   context menu of the root folder also has `Close Folder` (the same as
   `File > Close Folder` and the command palette): it asks about unsaved files,
   closes the tabs and the project, and leaves the IDE as at a first start with
@@ -2467,7 +2473,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   both), and the toast has `Move back`. Open tabs follow the moved files;
   `pagezero.toml` and the sources are not edited, so fix paths there yourself.
 - **Tabs:** one per document, with a change marker, a close button, middle
-  click to close, Ctrl+Tab and Ctrl+Shift+Tab to switch. Closing a changed
+  click to close, Ctrl+Tab to switch to the previously shown tab (quick presses walk further back through the recent tabs, Ctrl+Shift+Tab walks forward; the commands are `Next Recent Tab` and `Previous Recent Tab`). Ctrl+PageDown and Ctrl+PageUp (Cmd+Alt+] and Cmd+Alt+[ on a Mac) go to the next and previous tab in the order of the strip, wrapping round (`Next Tab`, `Previous Tab`). Closing a changed
   tab asks to save. Graphics editors are tabs as well. When the tabs of a
   group do not fit, the strip scrolls: turn the mouse wheel or swipe
   sideways over it, or click the `<` and `>` arrows at its ends; the tab you
@@ -2483,6 +2489,7 @@ The one exception is the menu bar on a Mac, which is the system's.
 - **Recent files and folders:** `File > Open Recent`, or `File > Open Recent...`
   (also "Open Recent" in the command palette): a filterable list of the recent
   folders and files in the palette box.
+- **Go to File** (Ctrl+P, Cmd+P on a Mac): Enter opens the file; Ctrl+Enter (Cmd+Enter on a Mac) opens it to the side in a new editor group. The footer of the box shows the key. The session also remembers the Encyclopedia window and its entry.
 - The file dialogs are the native ones of your system.
 
 **The editor.**
@@ -2608,8 +2615,22 @@ The one exception is the menu bar on a Mac, which is the system's.
     a name defined more than once, a name used in dotted form (`name.field`),
     and C variables. On a Mac Rename Symbol is also Cmd+Alt+R (Cmd+Alt+V in the
     JetBrains keymap, where Cmd+Alt+R is Resume Program), so no Fn is needed.
-    Other languages
-    are not supported.
+    **BASIC variables** are renamed too (BASIC V2, Simons' BASIC, TSB, BASIC 3.5
+    and 7.0; the X16 and MEGA65 dialects are not supported and offer Replace in
+    Files). Put the caret on a variable and press F2. The rename follows the
+    ROM: a variable is told apart by its first two letters, its type suffix
+    (`A`, `A$` and `A%` are three variables) and whether it is an array (`A(`
+    is another variable than `A`), and keywords are found inside unspaced text
+    (`FORI=1TO10` holds `I`; `TOTAL` is `TO` and `TAL`, so it is no variable
+    name). Every use in every BASIC file of the project with the same dialect
+    changes, the type suffix stays, and comments, `DATA`, strings, line numbers
+    and `GOTO` targets are left alone. The confirmation says when other
+    spellings of the same variable change too (`SC` and `SCARE` are one
+    variable). A new name must be letters and digits, start with a letter, hold
+    no keyword (`SCORE` holds `OR`) and not be the variable of another name in
+    the project (same first two letters, suffix and array); `TI`, `TI$`, `ST`
+    and `DS` are the system's and are refused. One undo step puts everything
+    back. Other languages are not supported.
   - **Go to Address** (Ctrl+Shift+Y; Cmd+Alt+G on a Mac; Ctrl+Shift+G in the JetBrains keymap,
     since the VS Code keymap has the Git panel there) asks for an address in
     any notation the memory documentation reads (`$c000`, `49152`, `0xC000`, `%1100000000000000`,
@@ -2976,7 +2997,7 @@ Ctrl+letter (Copy, Paste, Cut, Go to Definition on Ctrl+Shift+B ...). These keys
 In both keymaps:
 
 - Split Right (Ctrl+\\) is `:vs` or `Ctrl-W v`.
-- Fold All and Unfold All (Ctrl+K chords) are in the View menu, or `zM` and
+- Fold All Comments (View > Editor, no key) folds every run of comment lines; a collapsed fold shows how many lines it hides. Fold All and Unfold All (Ctrl+K chords) are in the View menu, or `zM` and
   `zR`.
 - A Ctrl+Shift+letter with no command in either form goes to Vim as
   Ctrl+letter.
@@ -3132,7 +3153,8 @@ the history only grows. A conflict leaves the cherry-pick or revert in
 progress (see below).
 
 **Commit with the keyboard.** Ctrl/Cmd+Enter in the commit message box
-commits. `Git > Commit...` (Alt+Shift+C; Cmd+Alt+C on a Mac) goes to the
+commits; Ctrl/Cmd+Shift+Enter (or the `Commit and Push` button) commits and
+pushes in one step. `Git > Commit...` (Alt+Shift+C; Cmd+Alt+C on a Mac) goes to the
 message box, or commits when a message is typed; `Stage All Changes` is
 Alt+Shift+A (Cmd+Alt+A) and `Push` Alt+Shift+P (Cmd+Alt+P). When files of the repository have unsaved changes the
 commit asks first (`Save and Commit` is the default), also when they are the
@@ -3473,9 +3495,30 @@ a note that does not fit ends in an ellipsis and the tooltip of the cell shows
 the whole text; the tooltip of `restore` on the newest row names its key. `delete` asks before it
 removes a snapshot, and `restore` of a snapshot taken with an older build (the
 program was rebuilt since) says the memory may not match the code and offers
-`Restore anyway`; snapshots saved by older versions carry no build and restore at once. Up to 100
+`Restore anyway`. The build a snapshot is stamped with is the one the emulator
+runs (taken when it started or last took Apply Changes), not the file on disk,
+so a Build during the session does not change it; snapshots saved by older versions carry no build and restore at once. Up to 100
 snapshots are kept; each is a file of a few hundred KB. The program runs on after a
 restore and the debugger keeps its breakpoints.
+
+**VIC lines tab.** In a narrow dock its five buttons (Capture frame, Cancel,
+Clear, the Only writes filter, Copy) become icon buttons with tooltips, and the
+hint wraps over several rows.
+
+**Keys that had none.** Toggle Debug Dock is Ctrl+J (Cmd+Alt+Shift+J on a Mac,
+where Cmd+J is the editor's), Run on Ultimate Alt+Shift+Q (Cmd+Alt+Q), Record
+Game Test Alt+Shift+W (Cmd+Alt+Shift+C; Cmd+Alt+W is the system's Close All), Live Preview Alt+Shift+V (Cmd+Alt+Shift+V)
+and Run to Raster Alt+Shift+K (Cmd+Alt+Shift+K). Sound on or off
+is Alt+Shift+E (Cmd+Alt+Shift+M). Pause and Step Frame also have Alt+Shift+D and
+Alt+Shift+L, which gives them a key in the JetBrains preset on Windows and Linux. In the Vim mode, which takes
+Ctrl+J, the dock key is Alt+J.
+
+**Apply Changes refused.** The status line, and the question strip that follows,
+say why and what to do, per reason: a BASIC program, a packed program or a
+disk or cartridge image need Restart Program (or Run again); a moved label, a
+changed load address, size or segments are a layout change, which Restart
+Program picks up; a CPU inside the changed code means Continue until it leaves
+and apply again. Enter on the strip takes Restart Program.
 
 **Live preview.** With `live_preview = true` under `[debug]` in `settings.toml`
 the Memory, Screen and Watch tabs stay current while the program runs, at
@@ -3485,7 +3528,10 @@ the emulation speed. Nothing is read while the program is stopped, the dock is
 hidden or another tab is shown, and the other panels (All variables, Locals,
 chips) never read while the program runs. `Debug > Options > Live Preview of
 Memory and Screen` (also in the command palette) turns it on and off without
-editing the file; it takes effect at once.
+editing the file; it takes effect at once. While the program runs with the
+preview off, the Memory, Screen and Watch tabs (and the Heat tab with the
+Changes layer, which reads RAM while the program runs) say so and show an eye button
+that turns it on.
 
 **Frames, raster lines and interrupts.** `Debug > Step One Frame` (F7) runs
 until the raster comes round to its line again and stops there.
@@ -3649,7 +3695,8 @@ dock the cards stand side by side; in a dock narrower than about 90 columns
 the registers column gives way and the CPU group's Registers panel shows the
 cards. The chevron at the right end of the header collapses the column to a
 thin strip (a click on the strip brings it back); PageZero remembers the
-choice with the session.
+choice per panel with the session, so the stack can have the column and the
+pictures not.
 
 **The height of the dock.** Drag the thin bar between the editors and the dock
 to trade editor lines for dock rows; double-click it for the default height.
@@ -4551,13 +4598,26 @@ shown on it in the list; the wheel scrolls the graph and the list.
   follows the kind (`.spd`, `.64c`, `.art`, `.koa`, `.bin`). A name that is
   taken gets a number; nothing is overwritten. It needs an open project (the
   command is greyed out without one).
+- With a project open, a typed absolute path outside the project folder is
+  refused when a file is written (the status names the reason); type a path
+  inside the project.
 - Every export and Save below (and the `.spd`, `.koa` Save and Save As) starts
   its file strip with `assets/` or `build/` and the name of the asset, makes the
   folder when it is missing, and remembers the file for `Insert !binary`.
   A file that exists already is never replaced silently: a question offers
   `Replace` (never the default), `Use <name>-2` (the first free numbered name)
   and `Cancel`, which Enter and Escape choose. Save As onto the asset's own
-  file does not ask. The sprite pointers tool inserts its code first and, when
+  file does not ask. A tile or charset export writes a set of files
+  (`_chars.bin`, `_attribs.bin`, `_tiles.bin`, `_map.bin`, `_tilecolours.bin`,
+  `_tiletags.bin` and the `.inc` or `.h` file): the question appears when any
+  one of them exists, names the first one it found and covers the whole set.
+  `Use <name>-2` numbers the stem (`hero-2_chars.bin`, `hero-2_map.bin`, ...)
+  and the `out` of the `[[tiles]]` entry in `pagezero.toml` becomes `.../hero-2`.
+  Free names are numbered the same way everywhere (`name-2`, `name-3`), also
+  for disk exports and new graphics files. A file that is open in a tab is
+  refused while the tab has unsaved changes, and a clean tab shows the new
+  text after the write (a file open in a graphics tab must be closed first).
+  The sprite pointers tool inserts its code first and, when
   a file is named, writes it to a free numbered name if the name is taken; the
   multiplexer skeleton still refuses an existing file. `Show in VICE` writes
   `build/<name>-view.prg`, so a program of the project with the same name is
@@ -5018,7 +5078,15 @@ routine in raster lines.
 ### 16.1 Disk images (`.d64`, `.d71`, `.d81`) and tapes (`.t64`, `.tap`)
 
 The disk toolbar starts with `Run` and `Run disk`; the buttons that do not fit
-in a row of a narrow pane go on the next row, none is dropped.
+in a row of a narrow pane go on the next row, none is dropped. A button that
+is off says why in its tooltip (for example "select a PRG file first" or "the
+image is read-only"); one that is on shows its key. In the list: Enter runs the
+selected PRG (or opens a partition), `R` runs the disk, `I` imports, `E`
+exports the selected file, `F2` renames, `Del` deletes, Mod+Z / Mod+Y undo and
+redo. `Run` and `Run disk` also work for an image opened with no project.
+`Import` asks for the path of a file of the project (relative to the project
+folder) and has a `Browse...` button for the system chooser; the chooser itself
+cannot be told where to start. The explorer's `Import` on a disk image asks the same way.
 
 PageZero writes and reads disk images itself (no `c1541`). A disk target; the
 extension of `output` chooses the format:
@@ -5369,6 +5437,14 @@ Ctrl on Windows and Linux. A key written with Ctrl is the real Ctrl key on
 Windows and Linux; on a Mac see the table after this one. Ctrl+Alt is avoided
 for new bindings because Windows treats it as AltGr (Polish letters).
 
+Many keys are Alt+Shift+letter or digit on Windows and Linux. When two keyboard
+layouts are installed, Windows switches the input language on Alt+Shift pressed
+and released on its own; a chord with a third key does not do that, and every
+Alt+Shift binding here has one (a test checks it). If the language still
+switches on your machine, turn off the hotkey in the Windows language settings
+(Advanced keyboard settings, Input language hot keys) or move the command in
+`keymap.toml`.
+
 | Key | Command |
 | --- | --- |
 | Mod+Shift+B | Build |
@@ -5393,7 +5469,8 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Mod+N, Mod+O | New File, Open File |
 | Mod+S, Mod+Shift+S | Save, Save As |
 | Mod+W | Close Tab |
-| Ctrl+Tab, Ctrl+Shift+Tab | Next, Previous Tab |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next, Previous Recent Tab |
+| Ctrl+PageDown, Ctrl+PageUp (Mac: Cmd+Alt+], Cmd+Alt+[) | Next, Previous Tab (strip order) |
 | Mod+Z, Mod+Shift+Z | Undo, Redo |
 | Mod+X, Mod+C, Mod+V, Mod+A | Cut, Copy, Paste, Select All |
 | Mod+D, Mod+Shift+L | Add Next Occurrence, Select All Occurrences |
@@ -5444,7 +5521,8 @@ from the table above:
 | Cmd+Alt+Shift+A (and Alt+F5) | Alt+F5 | Apply Changes |
 | Cmd+Alt+Shift+S, Cmd+Alt+Shift+L (and Alt+F6, Alt+F7) | Alt+F6, Alt+F7 | Save and restore a VICE snapshot |
 | Cmd+Alt+Shift+G (and F7) | F7 | Step Frame |
-| Cmd+F10 | Ctrl+F10 | Run to Cursor |
+| Cmd+Alt+Shift+T (and Cmd+F10) | Ctrl+F10 | Run to Cursor |
+| Cmd+Alt+Shift+B (and F9) | F9 | Toggle Breakpoint |
 | Cmd+Alt+O (and F10) | F10 | Step Over |
 | Cmd+Alt+I (and F11) | F11 | Step Into |
 | Cmd+Alt+U (and Shift+F11) | Shift+F11 | Step Out |

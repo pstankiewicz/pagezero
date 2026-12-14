@@ -503,6 +503,10 @@ type live struct {
 	img    *prgImage    // the program in memory; nil when it cannot be reloaded into
 	why    ReloadReason // then why
 	inject bool         // the program is injected after a loader (Restart under the debugger)
+	// stamp fingerprints the build output the emulator was started (or last
+	// patched) with, taken then; a later Build rewrites the file but does
+	// not change what the emulator runs.
+	stamp string
 
 	// sig says how the emulator was started (see launchSig); a run reuses
 	// the emulator only when its own signature is the same. machine is the
@@ -1182,8 +1186,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			l.machine = mach.ID
 		}
 	}
+	stamp := stampOfResult(res)
 	c.mu.Lock()
 	l.watch, l.job, l.res, l.img, l.why = watch, job, res, img, why
+	l.stamp = stamp
 	l.inject = loader != ""
 	c.mu.Unlock()
 	if job.Debug {

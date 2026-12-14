@@ -368,3 +368,14 @@ func TestCaptureFrameCommandFillsBothViews(t *testing.T) {
 		t.Fatalf("tab %v", r.s.dbg.tab)
 	}
 }
+
+func TestJoinNoteNeverStartsASentenceInLowerCase(t *testing.T) {
+	for in, want := range map[string]string{
+		"3940000 cycles counted.":            "3940000 cycles counted, from the last debug session",
+		"35% of the code lines ran (3 of 8)": "35% of the code lines ran (3 of 8), from the last debug session",
+	} {
+		if got := joinNote(in, "from the last debug session"); got != want {
+			t.Errorf("joinNote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

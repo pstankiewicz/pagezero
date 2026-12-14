@@ -28,6 +28,10 @@ const (
 	fofNoErrorUI      = 0x0400
 )
 
+// trashUndo sends path to the Recycle Bin; the Recycle Bin has no restore
+// call here, so the undo function is always nil.
+func trashUndo(path string) (func() error, error) { return nil, trash(path) }
+
 // trash sends path to the Recycle Bin.
 func trash(path string) error {
 	abs, err := filepath.Abs(path)

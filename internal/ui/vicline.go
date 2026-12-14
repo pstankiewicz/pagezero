@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"io"
+	"pagezero/internal/ui/icons"
 	"strconv"
 	"strings"
 
@@ -190,6 +191,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 		{label: filter, enabled: c != nil, on: d.vicOnly, act: func() { d.vicOnly = !d.vicOnly; d.top[tabVIC] = 0 }},
 		{label: s.tr.T("vic_btn_copy"), enabled: c != nil, act: s.vicCopy},
 	}
+	vicNarrowButtons(btns, r.Dx() < 90*d.cw)
 	info, ic := "", tok().TextSecondary
 	switch {
 	case vs.Err != "":
@@ -206,7 +208,10 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	// tab moves down and the table shows fewer rows.
 	extra := s.buttonRow(pp, r.Dx(), btns, info, ic) - 1
 	if c == nil {
-		pp.text(0, (1+extra)*d.rowH, r.Dx(), s.tr.T("vic_none"), tok().TextSecondary)
+		// The hint wraps on rows of its own, so it is whole in a narrow dock.
+		for i, l := range wrapCols(s.tr.T("vic_none"), max(r.Dx()/d.cw-1, 10)) {
+			pp.text(0, (1+extra+i)*d.rowH, r.Dx(), l, tok().TextSecondary)
+		}
 		return
 	}
 	pp = pp.at(image.Pt(0, extra*d.rowH))
@@ -306,4 +311,49 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 		hover, hc = s.vicHoverText(c, d.vicHover), tok().Text
 	}
 	pp.text(x0, 5*d.rowH, r.Dx()-x0, hover, hc)
+}
+
+// wrapCols breaks a text into lines of at most n characters at spaces (a word
+// longer than n is cut); the dock draws monospaced text, so characters are
+// columns.
+func wrapCols(text string, n int) []string {
+	var out []string
+	line := []rune{}
+	flush := func() {
+		if len(line) > 0 {
+			out = append(out, string(line))
+			line = line[:0]
+		}
+	}
+	for _, w := range strings.Fields(text) {
+		wr := []rune(w)
+		for len(wr) > n {
+			flush()
+			out = append(out, string(wr[:n]))
+			wr = wr[n:]
+		}
+		if len(line) > 0 && len(line)+1+len(wr) > n {
+			flush()
+		}
+		if len(line) > 0 {
+			line = append(line, ' ')
+		}
+		line = append(line, wr...)
+	}
+	flush()
+	return out
+}
+
+// vicNarrowButtons turns the five buttons of the VIC lines tab (Capture,
+// Cancel, Clear, the filter, Copy) into icon buttons in a narrow dock, where
+// the labels would take two rows; the label becomes the tooltip.
+func vicNarrowButtons(btns []dockBtn, narrow bool) {
+	if !narrow {
+		return
+	}
+	for i, ic := range [...]icons.Icon{icons.Camera, icons.X, icons.Eraser, icons.List, icons.Copy} {
+		if i < len(btns) {
+			btns[i].icon, btns[i].tip = ic, btns[i].label
+		}
+	}
 }

@@ -321,7 +321,7 @@ func (s *state) startRecording() {
 		if errors.Is(err, ide.ErrGameTestMachine) {
 			s.status = s.tr.T("gt_c64_only")
 		} else {
-			s.status = s.tr.TF("gt_cannot", map[string]any{"Err": err.Error()})
+			s.status = s.tr.TF("gt_cannot", map[string]any{"Err": s.errText(err)})
 		}
 		return
 	}
@@ -332,7 +332,7 @@ func (s *state) startRecording() {
 	}
 	prg, err := readCapped(prgPath, maxTestPRG)
 	if err != nil {
-		s.status = s.tr.TF("gt_cannot", map[string]any{"Err": err.Error()})
+		s.status = s.tr.TF("gt_cannot", map[string]any{"Err": s.errText(err)})
 		return
 	}
 	// The recording needs an emulator of its own: one the IDE started (a

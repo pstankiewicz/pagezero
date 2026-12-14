@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"strings"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -35,6 +36,10 @@ type startUI struct {
 	focusReq bool // take the keyboard on the next frames
 	tries    int
 	shown    bool // was drawn in the last frame
+	// typing is set by typed text and cleared by an arrow, Enter or a
+	// click: while it is set Space is part of the typing and does not run
+	// the selected action.
+	typing bool
 }
 
 // startScreenOn reports whether the start screen replaces the editor: no
@@ -107,10 +112,13 @@ func (s *state) layoutStart(gtx layout.Context) {
 		if !ok {
 			break
 		}
-		if _, ok := ev.(key.EditEvent); ok {
+		if ee, ok := ev.(key.EditEvent); ok {
 			// Typing does not turn the screen into an Untitled editor: the
 			// screen is left by an action (its buttons, New File, Open); a
 			// hint says so instead of the typing vanishing.
+			if t := strings.TrimSpace(ee.Text); t != "" {
+				st.typing = true
+			}
 			s.notify(notice{kind: toastInfo, key: "start_typed", text: s.tr.TF("start_typed_hint",
 				map[string]any{"NewFile": s.keymap.Shortcut(ide.CmdFileNew)})})
 			continue
@@ -121,10 +129,15 @@ func (s *state) layoutStart(gtx layout.Context) {
 		}
 		switch ke.Name {
 		case key.NameUpArrow:
-			st.sel = (st.sel + rows - 1) % rows
+			st.sel, st.typing = (st.sel+rows-1)%rows, false
 		case key.NameDownArrow:
-			st.sel = (st.sel + 1) % rows
-		case key.NameReturn, key.NameEnter, key.NameSpace:
+			st.sel, st.typing = (st.sel+1)%rows, false
+		case key.NameSpace:
+			if !st.typing {
+				run = st.sel
+			}
+		case key.NameReturn, key.NameEnter:
+			st.typing = false
 			run = st.sel
 		}
 	}
@@ -132,6 +145,7 @@ func (s *state) layoutStart(gtx layout.Context) {
 	// The whole screen is the keyboard's area; a click on it takes the focus.
 	for _, pe := range areaS(gtx, &st.tag, image.Rectangle{Max: size}, pointer.Press, pointer.CursorDefault, sem{role: roleGroup, label: s.tr.T("start_title")}) {
 		if pe.Kind == pointer.Press {
+			st.typing = false
 			gtx.Execute(key.FocusCmd{Tag: &st.tag})
 		}
 	}
@@ -179,9 +193,9 @@ func (s *state) layoutStart(gtx layout.Context) {
 	}
 	one(0, s.tr.T("start_new"), icons.Plus, "", true, ide.CmdFileNewProject)
 	one(1, s.tr.T("start_open"), icons.FolderOpen, "", false, ide.CmdFileOpenFolder)
-	one(2, s.tr.T("start_open_file"), icons.FileText, "", false, ide.CmdFileOpen)
-	one(3, s.tr.T("start_example"), icons.Play, "", false, "")
-	one(4, s.tr.T("start_tutorial"), icons.FileText, "", false, "")
+	one(2, s.tr.T("start_open_file"), icons.File, "", false, ide.CmdFileOpen)
+	one(3, s.tr.T("start_example"), icons.Layers, "", false, "")
+	one(4, s.tr.T("start_tutorial"), icons.BookOpen, "", false, "")
 	if len(recent) > 0 {
 		y += gtx.Dp(14)
 		s.drawText(gtx, image.Pt(x, y), s.tr.T("start_recent"), shellTextSp, tok().TextSecondary, w)

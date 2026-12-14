@@ -18,6 +18,7 @@ import (
 type renameJob struct {
 	step         int
 	line         int // the line of the caret (0-based), where a local label is looked for
+	off          int // the byte offset of the caret, where a BASIC variable is looked for
 	rel, lang    string
 	old, newName string
 	ch           chan renameResult
@@ -39,11 +40,15 @@ func (s *state) askRename() {
 	od := t.od
 	lang := symidx.LangOf(od.doc.Path)
 	word := symWordAt(od, t.ed.CaretOffset())
-	if !ide.RenameSupported(lang) {
+	basicRename := lang == symidx.LangBasic && od.doc.Buf.Len() <= symidx.MaxFileBytes
+	if basicRename {
+		_, basicRename = ide.BasicRenameDialect(od.doc.Path, od.doc.Buf.Bytes(), s.machineProfile())
+	}
+	if !ide.RenameSupported(lang) && !basicRename {
 		s.renameUnsupported(lang, word)
 		return
 	}
-	if word == "" {
+	if word == "" && !basicRename {
 		s.status = s.tr.T("rename_no_name")
 		return
 	}
@@ -58,13 +63,23 @@ func (s *state) askRename() {
 		return
 	}
 	line, _ := od.doc.Buf.LineOf(t.ed.CaretOffset())
-	s.startRename(&renameJob{step: 1, line: line, rel: rel, lang: lang, old: word})
+	s.startRename(&renameJob{step: 1, line: line, off: t.ed.CaretOffset(), rel: rel, lang: lang, old: word})
 }
 
 // renameSources are the files of the program of rel; the text of an open
 // buffer stands in for its file.
-func (s *state) renameSources(x *ide.SymbolIndex, rel string) []ide.RefSource {
+func (s *state) renameSources(x *ide.SymbolIndex, rel, lang string) []ide.RefSource {
 	files := x.Component(rel)
+	if lang == symidx.LangBasic {
+		// BASIC has no includes: every BASIC file of the project, with the
+		// one of the caret first.
+		files = []string{rel}
+		for _, f := range x.FilesOfLang(lang) {
+			if foldRel(f) != foldRel(rel) {
+				files = append(files, f)
+			}
+		}
+	}
 	open := map[string][]byte{}
 	for _, d := range s.docs {
 		if r := s.symRel(d.doc.Path); r != "" && d.doc.Buf.Len() <= symidx.MaxFileBytes {
@@ -83,10 +98,11 @@ func (s *state) startRename(j *renameJob) {
 	if x == nil {
 		return
 	}
-	srcs := s.renameSources(x, j.rel)
+	srcs := s.renameSources(x, j.rel, j.lang)
 	j.ch = make(chan renameResult, 1)
 	s.renJob = j
 	wake := s.wake
+	mach := s.machineProfile()
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -96,7 +112,13 @@ func (s *state) startRename(j *renameJob) {
 				}
 			}
 		}()
-		p, err := ide.PlanRenameAt(x, srcs, j.rel, j.lang, j.old, j.newName, j.line)
+		var p *ide.RenamePlan
+		var err error
+		if j.lang == symidx.LangBasic {
+			p, err = ide.PlanBasicRename(x, srcs, j.rel, mach, j.off, j.newName)
+		} else {
+			p, err = ide.PlanRenameAt(x, srcs, j.rel, j.lang, j.old, j.newName, j.line)
+		}
 		j.ch <- renameResult{p, err}
 		if wake != nil {
 			wake()
@@ -131,9 +153,13 @@ func (s *state) renameFrame() {
 
 // askRenameName opens the strip with the old name filled in.
 func (s *state) askRenameName(j *renameJob, p *ide.RenamePlan) {
-	label := s.tr.TF("rename_prompt", map[string]any{"Name": j.old, "Count": len(p.Refs), "Files": len(p.Files)})
-	s.ask(label, j.old, nil, func(text string) {
-		s.startRename(&renameJob{step: 2, line: j.line, rel: j.rel, lang: j.lang, old: j.old, newName: text})
+	old := j.old
+	if p.Lang == symidx.LangBasic {
+		old = p.Old
+	}
+	label := s.tr.TF("rename_prompt", map[string]any{"Name": old, "Count": len(p.Refs), "Files": len(p.Files)})
+	s.ask(label, old, nil, func(text string) {
+		s.startRename(&renameJob{step: 2, line: j.line, off: j.off, rel: j.rel, lang: j.lang, old: old, newName: text})
 	})
 }
 
@@ -145,8 +171,11 @@ func (s *state) confirmRename(p *ide.RenamePlan) {
 			closed++
 		}
 	}
-	s.showModalList(s.tr.T("rename_confirm_title"),
-		s.tr.TF("rename_confirm", map[string]any{"Old": p.Old, "New": p.New, "Count": len(p.Refs), "Files": len(p.Files), "Closed": closed}),
+	msg := s.tr.TF("rename_confirm", map[string]any{"Old": p.Old, "New": p.New, "Count": len(p.Refs), "Files": len(p.Files), "Closed": closed})
+	if len(p.Aliases) > 0 {
+		msg += " " + s.tr.TF("rename_basic_aliases", map[string]any{"Old": p.Old, "Others": strings.Join(p.Aliases, ", "), "New": p.New})
+	}
+	s.showModalList(s.tr.T("rename_confirm_title"), msg,
 		s.renameRows(p),
 		modalBtn{label: s.tr.T("rename_btn"), act: func() { s.applyRename(p) }, def: true},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
@@ -265,7 +294,7 @@ func renameBuffer(ed *view.Editor, p *ide.RenamePlan, file string) int {
 // already in the Find field.
 func (s *state) renameUnsupported(lang, word string) {
 	if lang == symidx.LangBasic {
-		s.status = s.tr.T("rename_err_basic")
+		s.status = s.tr.T("rename_err_basic_dialect")
 	} else {
 		s.status = s.tr.T("rename_err_lang")
 	}
@@ -273,7 +302,13 @@ func (s *state) renameUnsupported(lang, word string) {
 	if word != "" && s.exp.rootPath() != "" {
 		n.acts = []toastAct{{label: s.tr.T("rename_open_replace"), primary: true, act: func() {
 			s.openFind(true, true)
+			// Whole word, so renaming I or A leaves the keywords and the
+			// other names alone; BASIC ignores case.
+			if lang == symidx.LangBasic {
+				s.fb.opts.Word, s.fb.opts.Case = true, false
+			}
 			s.fb.find.SetText(word)
+			s.findChanged()
 		}}}
 	}
 	s.notify(n)
@@ -282,7 +317,18 @@ func (s *state) renameUnsupported(lang, word string) {
 // renameRefusal is the message for a refused rename.
 func (s *state) renameRefusal(err error, j *renameJob) string {
 	a := map[string]any{"Name": j.old, "New": j.newName, "Max": ide.MaxWordRefs}
+	if j.lang == symidx.LangBasic && errors.Is(err, ide.ErrRenameUnknown) {
+		return s.tr.T("rename_err_basic_unknown")
+	}
 	switch {
+	case errors.Is(err, ide.ErrRenameDialect):
+		return s.tr.T("rename_err_basic_dialect")
+	case errors.Is(err, ide.ErrRenameReserved):
+		return s.tr.TF("rename_err_basic_reserved", a)
+	case errors.Is(err, ide.ErrRenameKeyword):
+		return s.tr.TF("rename_err_basic_keyword", a)
+	case errors.Is(err, ide.ErrRenameMerges):
+		return s.tr.TF("rename_err_basic_merges", a)
 	case errors.Is(err, ide.ErrRenameLang):
 		return s.tr.T("rename_err_lang")
 	case errors.Is(err, ide.ErrRenameLocal):

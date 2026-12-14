@@ -285,9 +285,9 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		}
 		switch {
 		case s.keep.aStale:
-			status, c = status+" "+s.tr.T("prof_stale"), tok().Error
+			status, c = joinNote(status, s.tr.T("prof_stale")), tok().Error
 		case s.fromEarlier(s.keep.aSess):
-			status += " " + s.tr.T("prof_prior")
+			status = joinNote(status, s.tr.T("prof_prior"))
 		}
 	}
 	pp.cols(0, 0, col+1, status, c)
@@ -371,8 +371,8 @@ func (s *state) profileLegend(pp *dockPainter, width int) {
 	cold, hot := s.tr.T("prof_legend_cold"), s.tr.T("prof_legend_hot")
 	const barCols = 10
 	cols := len([]rune(cold)) + 1 + barCols + 1 + len([]rune(hot))
-	x := width - cols*d.cw
-	if x < 70*d.cw { // the column headings end near column 67
+	x := width - (cols+2)*d.cw // two columns of margin: "hot" must not touch the edge
+	if x < 70*d.cw {           // the column headings end near column 67
 		return
 	}
 	pp.cols(0, 1, x/d.cw, cold, tok().TextSecondary)
@@ -590,4 +590,11 @@ func debugInfo(d *ide.Debug) *debuginfo.Info {
 		return nil
 	}
 	return d.Info()
+}
+
+// joinNote adds a note ("from the last debug session") to a total line: after
+// a comma, never after a full stop, so the note does not start a sentence in
+// lower case.
+func joinNote(status, note string) string {
+	return strings.TrimSuffix(status, ".") + ", " + note
 }

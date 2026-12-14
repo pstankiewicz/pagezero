@@ -4,6 +4,8 @@ import (
 	"context"
 	"image"
 	"os"
+	"pagezero/internal/problems"
+	"pagezero/internal/toolchain"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -379,3 +381,32 @@ func runKey() (key.Name, key.Modifiers) {
 }
 
 var runToCursorMods = map[bool]key.Modifiers{true: key.ModCommand, false: key.ModCtrl}[runtime.GOOS == "darwin"]
+
+// The Problems panel has a "Tests only" toggle in its header.
+func TestProblemsPanelTestsOnlyToggle(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	s.probs.Set([]problems.Problem{
+		{File: "a.asm", Line: 1, Severity: toolchain.Error, Tool: "acme", Message: "bad"},
+		{File: "a.asm", Line: 2, Severity: toolchain.Error, Tool: "6502 test", Message: "t"},
+	})
+	s.panel.visible = true
+	h.frame()
+	h.frame()
+	rows := s.panel.headerH + panelRows*s.panel.rowH
+	y := h.size.Y - 24 - rows + s.panel.headerH/2
+	click := func() {
+		h.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse,
+			Position: f32.Pt(float32(s.mainOrg.X+s.panel.filterX+10), float32(y))})
+		h.frame()
+		h.frame()
+	}
+	click()
+	if !s.probs.Filtered() || s.probs.Len() != 1 || s.probs.At(0).Tool != "6502 test" {
+		t.Fatalf("filtered %v len %d", s.probs.Filtered(), s.probs.Len())
+	}
+	click()
+	if s.probs.Filtered() || s.probs.Len() != 2 {
+		t.Fatalf("filter not cleared: len %d", s.probs.Len())
+	}
+}

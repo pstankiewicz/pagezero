@@ -328,11 +328,12 @@ func TestTabsOpenCloseAndPrompt(t *testing.T) {
 	if len(g.tabs) != 4 || s.doc.Name() != "irq.asm" {
 		t.Fatalf("%d tabs, shown %s", len(g.tabs), s.doc.Name())
 	}
-	// Ctrl+Tab and Ctrl+Shift+Tab cycle.
+	// Ctrl+Tab goes to the tab shown before (readme.txt), Ctrl+Shift+Tab
+	// right after goes back.
 	cur := g.active
 	h.press(key.NameTab, key.ModCtrl)
-	if g.active != (cur+1)%4 {
-		t.Fatalf("Ctrl+Tab: %d -> %d", cur, g.active)
+	if s.doc.Name() != "readme.txt" {
+		t.Fatalf("Ctrl+Tab: %d -> %d (%s)", cur, g.active, s.doc.Name())
 	}
 	h.press(key.NameTab, key.ModCtrl|key.ModShift)
 	if g.active != cur {

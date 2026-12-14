@@ -517,9 +517,12 @@ func (s *state) expDelete(n *node) {
 	}
 	root := s.exp.root.path
 	trash := func() {
-		err := ide.MoveToTrash(root, n.path)
+		undo, err := ide.MoveToTrashUndo(root, n.path)
 		if !errors.Is(err, ide.ErrNoTrash) {
 			s.finishDelete(n, err)
+			if err == nil {
+				s.trashToast(n, undo)
+			}
 			return
 		}
 		// No trash here: delete for good only if the user says so.
@@ -543,6 +546,33 @@ func (s *state) expDelete(n *node) {
 	s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name}), btns...)
 }
 
+// trashToast tells that n went to the trash and offers to bring it back
+// (where the system allows it) and, after "don't ask again", to ask again.
+func (s *state) trashToast(n *node, undo func() error) {
+	var acts []toastAct
+	if undo != nil {
+		acts = append(acts, toastAct{label: s.tr.T("explorer_trash_undo"), primary: true, act: func() {
+			if err := undo(); err != nil {
+				s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
+				return
+			}
+			s.expReload(filepath.Dir(n.path))
+			s.status = s.tr.TF("explorer_trash_restored", map[string]any{"Name": n.name})
+		}})
+	}
+	if s.sess != nil && s.sess.TrashNoAsk {
+		acts = append(acts, toastAct{label: s.tr.T("explorer_trash_ask_again"), act: func() {
+			s.sess.TrashNoAsk = false
+			s.touch()
+			s.status = s.tr.T("explorer_trash_asking")
+		}})
+	}
+	if len(acts) == 0 {
+		return
+	}
+	s.notify(notice{kind: toastSuccess, key: "trash", text: s.tr.TF("explorer_deleted", map[string]any{"Name": n.name}), acts: acts})
+}
+
 func (s *state) finishDelete(n *node, err error) {
 	if err != nil {
 		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
@@ -554,8 +584,14 @@ func (s *state) finishDelete(n *node, err error) {
 }
 
 func (s *state) expReveal(n *node) {
-	if err := ide.Reveal(n.path); err != nil {
-		s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+	s.revealPath(n.path)
+}
+
+// revealPath shows path in the system file manager; a failure shows a
+// translated reason, not the system's text.
+func (s *state) revealPath(path string) {
+	if err := ide.Reveal(path); err != nil {
+		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.tr.T("fileerr_reveal")})
 	}
 }
 
@@ -856,6 +892,7 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 			s.drawText(gtx, image.Pt(x+w+gtx.Dp(6), y+s.vcenter(gtx, expTextSp, rowH)), "!", expTextSp, tok().Error, 0)
 		}
 	}
+	s.drawEditErr(gtx, size)
 }
 
 func folderColor(dim bool) color.NRGBA {
