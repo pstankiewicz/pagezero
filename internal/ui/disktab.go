@@ -74,7 +74,7 @@ type diskTab struct {
 
 	// Pointer areas.
 	rows    []*hit
-	btns    map[string]*hit
+	btns    map[string]*btnState
 	bamTag  hit
 	listTag hit
 	keyTag  hit
@@ -118,7 +118,7 @@ func diskTabFrom(path string, data []byte) (*diskTab, error) {
 
 // newView makes a view of the model.
 func (m *diskModel) newView() *diskTab {
-	d := &diskTab{diskModel: m, view: m.vol, sel: -1, btns: map[string]*hit{}, bamSel: [2]int{-1, -1}}
+	d := &diskTab{diskModel: m, view: m.vol, sel: -1, btns: map[string]*btnState{}, bamSel: [2]int{-1, -1}}
 	d.refresh()
 	if len(d.ents) > 0 {
 		d.sel = 0
