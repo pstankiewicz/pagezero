@@ -443,7 +443,9 @@ func (s *state) initMenu() {
 					return cmds(ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate)
 				}}}, sepItem,
 				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear, ide.CmdGameTestRecord, ide.CmdGameTestStop, ide.CmdGameTestAddAssert), sepItem,
-				cmds(ide.CmdMachineMenu), []menuItem{{label: s.tr.T("tb_machine_menu"), sub: s.machineSubmenu}}, sepItem,
+				// One row: the submenu. The command (and its key) that opens the
+				// same menu from the keyboard stays in the palette.
+				[]menuItem{{label: s.tr.T("tb_machine_menu"), sub: s.machineSubmenu}}, sepItem,
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {

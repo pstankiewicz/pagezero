@@ -491,3 +491,26 @@ func TestSnapshotOldBuildAskText(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// The Build menu has one Machine row (the submenu), not a command row and a
+// submenu row for the same thing.
+func TestBuildMenuHasOneMachineRow(t *testing.T) {
+	r := newDebugRig(t)
+	machine := 0
+	for _, top := range r.s.menu.tops {
+		if top.title != r.s.tr.T("menu_build") {
+			continue
+		}
+		for _, it := range top.items() {
+			if it.cmd == ide.CmdMachineMenu {
+				t.Error("the command row is still in the Build menu")
+			}
+			if it.sub != nil && it.label == r.s.tr.T("tb_machine_menu") {
+				machine++
+			}
+		}
+	}
+	if machine != 1 {
+		t.Fatalf("%d Machine submenu rows", machine)
+	}
+}
