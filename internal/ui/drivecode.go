@@ -2,7 +2,6 @@ package ui
 
 import (
 	"errors"
-	"path/filepath"
 
 	"pagezero/internal/project"
 )
@@ -60,8 +59,8 @@ func (s *state) setDriveCodeFile(rel string) {
 		s.status = s.tr.T("tb_machine_busy")
 		return
 	}
-	if d := s.docByPath(filepath.Join(p.Root, project.FileName)); d != nil {
-		s.status = s.tr.T("tb_machine_open")
+	if msg := s.tomlEditBlocked(); msg != "" {
+		s.status = msg
 		return
 	}
 	if !s.saveAll() {
@@ -76,6 +75,7 @@ func (s *state) setDriveCodeFile(rel string) {
 		s.status = s.tr.TF("status_drivecode_failed", map[string]any{"Err": s.fileEditErr(err)})
 		return
 	}
+	s.tomlEdited()
 	s.reloadProject()
 	if on {
 		s.status = s.tr.TF("status_drivecode_on", map[string]any{"File": rel})

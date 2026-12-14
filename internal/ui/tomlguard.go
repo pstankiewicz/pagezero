@@ -10,8 +10,8 @@ import (
 	"pagezero/internal/project"
 )
 
-// maxTomlReload caps what a tab of pagezero.toml reads back after an edit.
-const maxTomlReload = 1 << 20
+// maxReload caps what a tab of a text file reads back after an edit.
+const maxReload = 1 << 20
 
 // tomlDoc is the open document of the project's pagezero.toml, or nil.
 func (s *state) tomlDoc() *openDoc {
@@ -38,7 +38,17 @@ func (s *state) tomlEditBlocked() string {
 // from the file after an edit on disk, so a later Save cannot write the old
 // text over the edit.
 func (s *state) tomlEdited() {
-	od := s.tomlDoc()
+	if p := s.ws.Project; p != nil {
+		s.docReloaded(filepath.Join(p.Root, project.FileName))
+	}
+}
+
+// docReloaded reloads the tab of the text file at path (when one is open and
+// clean) after something else wrote the file on disk, so a later edit and
+// Save cannot write the old text over the new file. It is the one helper
+// every export, replace and edit of a file on disk calls afterwards.
+func (s *state) docReloaded(path string) {
+	od := s.docByPath(path)
 	if od == nil || od.doc.Buf.Modified() {
 		return
 	}
@@ -47,8 +57,8 @@ func (s *state) tomlEdited() {
 		return
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxTomlReload+1))
-	if err != nil || len(data) > maxTomlReload {
+	data, err := io.ReadAll(io.LimitReader(f, maxReload+1))
+	if err != nil || len(data) > maxReload {
 		return
 	}
 	buf := od.doc.Buf
@@ -61,4 +71,20 @@ func (s *state) tomlEdited() {
 		hl.Reset()
 	}
 	od.ed.SetCaret(min(od.ed.CaretOffset(), buf.Len()))
+}
+
+// writeBlocked is the text to show when the file at abs may not be written
+// now: a tab holds unsaved changes to it (writing under it would lose them,
+// or the next Save would lose the write), or a graphics tab has it open.
+// Empty when the write may go ahead; call docReloaded after it.
+func (s *state) writeBlocked(abs string) string {
+	if od := s.docByPath(abs); od != nil && od.doc.Buf.Modified() {
+		return s.tr.TF("replace_open_dirty", map[string]any{"Name": filepath.Base(abs)})
+	}
+	for _, t := range s.gfx.tabs {
+		if t.link == nil && t.bin == nil && t.ed.File.Path != "" && sameFile(t.ed.File.Path, abs) {
+			return s.tr.TF("replace_open_gfx", map[string]any{"Name": filepath.Base(abs)})
+		}
+	}
+	return ""
 }

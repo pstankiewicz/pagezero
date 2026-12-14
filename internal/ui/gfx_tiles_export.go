@@ -103,12 +103,21 @@ func (s *state) writeTiles(v *gfxed.Editor, cfg project.Tiles, base string) {
 		s.status = msg
 		return
 	}
+	for _, sf := range tileSetSuffixes() {
+		if msg := s.writeBlocked(base + sf); msg != "" {
+			s.status = msg
+			return
+		}
+	}
 	if err := project.SetTiles(p.Root, cfg); err != nil {
 		fail(err)
 		return
 	}
 	s.tomlEdited()
 	files, err := v.ExportTiles(base, cfg)
+	for _, f := range files {
+		s.docReloaded(f)
+	}
 	if err != nil {
 		fail(err)
 		return

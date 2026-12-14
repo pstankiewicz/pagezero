@@ -38,20 +38,29 @@ func (s *state) withOutPath(text, own string, do func(abs string)) {
 
 // confirmReplace is withOutPath for a path that is resolved already.
 func (s *state) confirmReplace(abs, own string, do func(abs string)) {
+	// run writes the file and then refreshes a tab that shows it.
+	run := func(p string) {
+		if msg := s.writeBlocked(p); msg != "" {
+			s.status = msg
+			return
+		}
+		do(p)
+		s.docReloaded(p)
+	}
 	if own != "" && sameFile(abs, own) {
 		do(abs)
 		return
 	}
 	if _, err := os.Lstat(abs); err != nil {
-		do(abs)
+		run(abs)
 		return
 	}
 	btns := []modalBtn{
 		{label: s.tr.T("btn_cancel"), cancel: true, def: true},
-		{label: s.tr.T("btn_replace"), danger: true, act: func() { do(abs) }},
+		{label: s.tr.T("btn_replace"), danger: true, act: func() { run(abs) }},
 	}
 	if alt := freeName(abs); alt != "" {
-		btns = append(btns, modalBtn{label: s.tr.TF("btn_use_name", map[string]any{"Name": filepath.Base(alt)}), act: func() { do(alt) }})
+		btns = append(btns, modalBtn{label: s.tr.TF("btn_use_name", map[string]any{"Name": filepath.Base(alt)}), act: func() { run(alt) }})
 	}
 	s.showModal(s.tr.T("modal_replace_title"),
 		s.tr.TF("modal_replace_msg", map[string]any{"Name": filepath.Base(abs)}), btns...)
@@ -85,17 +94,30 @@ func freeSetBase(base string, suffixes []string) string {
 // Use another name picks a base free for the whole set, and do gets the base
 // that was chosen.
 func (s *state) confirmReplaceSet(base string, suffixes []string, do func(base string)) {
+	// run writes the set and then refreshes the tabs that show its files.
+	run := func(b string) {
+		for _, sf := range suffixes {
+			if msg := s.writeBlocked(b + sf); msg != "" {
+				s.status = msg
+				return
+			}
+		}
+		do(b)
+		for _, sf := range suffixes {
+			s.docReloaded(b + sf)
+		}
+	}
 	hit := setExists(base, suffixes)
 	if hit == "" {
-		do(base)
+		run(base)
 		return
 	}
 	btns := []modalBtn{
 		{label: s.tr.T("btn_cancel"), cancel: true, def: true},
-		{label: s.tr.T("btn_replace"), danger: true, act: func() { do(base) }},
+		{label: s.tr.T("btn_replace"), danger: true, act: func() { run(base) }},
 	}
 	if alt := freeSetBase(base, suffixes); alt != "" {
-		btns = append(btns, modalBtn{label: s.tr.TF("btn_use_name", map[string]any{"Name": filepath.Base(alt)}), act: func() { do(alt) }})
+		btns = append(btns, modalBtn{label: s.tr.TF("btn_use_name", map[string]any{"Name": filepath.Base(alt)}), act: func() { run(alt) }})
 	}
 	s.showModal(s.tr.T("modal_replace_title"),
 		s.tr.TF("modal_replace_set_msg", map[string]any{"Name": filepath.Base(hit)}), btns...)
