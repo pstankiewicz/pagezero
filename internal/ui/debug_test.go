@@ -466,3 +466,29 @@ func TestWatchTabObeysLivePreview(t *testing.T) {
 	r.s.ctl.Watches.Remove(0)
 	r.frame()
 }
+
+// Memory and Screen, the tabs the setting is named for, explain that the live
+// values are off while the program runs and offer the button, like Watch.
+func TestMemoryAndScreenTabsOfferLivePreviewWhenOff(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.cfg = &ide.UserConfig{Dir: t.TempDir()}
+	r.startDebugging()
+	r.stopAt(1)
+	r.press(key.NameF5, 0)
+	r.waitFor("running", func() bool { r.frame(); return r.s.dbgStatus.State == debugger.Running })
+	for _, tab := range []dockTab{tabMemory, tabScreen} {
+		r.s.selectTab(tab)
+		r.frame()
+		if r.s.liveRate() != 0 {
+			t.Fatal("live preview is on by default")
+		}
+		if !hasZone(r.s.dbg, zEmpty, int(actLivePreview)) {
+			t.Fatalf("tab %d: no live preview button while running", tab)
+		}
+	}
+	r.s.runDockAct(actLivePreview)
+	r.frame()
+	if r.s.liveRate() <= 0 || hasZone(r.s.dbg, zEmpty, int(actLivePreview)) {
+		t.Fatalf("rate %d after the button", r.s.liveRate())
+	}
+}
