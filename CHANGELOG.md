@@ -12,6 +12,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Polish first tutorial: menu paths are in Polish (Budowanie > Zbuduj ...); a
+  test keeps English menu names out of every Polish tutorial.
+- Explorer: "Move to Trash, Don't Ask Again" can be undone. Settings has the
+  row "Ask before moving to Trash", and a move to the Trash shows a toast with
+  Undo (macOS and Linux; the Windows Recycle Bin has no restore here) and, after
+  "don't ask", "Ask again".
 - Debug dock, Watch: the tab no longer reads memory about 5 times a second while
   the program runs when the live preview is off; it then says that live values
   are off and offers a button to turn the live preview on. Turning the setting

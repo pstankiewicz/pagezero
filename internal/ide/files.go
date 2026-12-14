@@ -251,6 +251,19 @@ func MoveToTrash(root, path string) error {
 	return trash(path)
 }
 
+// MoveToTrashUndo is MoveToTrash that also returns a function putting the
+// entry back where it was, or nil when this system cannot do that (the
+// Windows Recycle Bin, a TrashHook).
+func MoveToTrashUndo(root, path string) (func() error, error) {
+	if err := checkRemovable(root, path); err != nil {
+		return nil, err
+	}
+	if TrashHook != nil {
+		return nil, TrashHook(path)
+	}
+	return trashUndo(path)
+}
+
 // TrashHook replaces the OS trash when set. Tests use it so that they never
 // touch the real trash of the user running them.
 var TrashHook func(path string) error

@@ -50,6 +50,7 @@ const (
 	setOpenFile // opens settings.toml in the editor
 	setLivePreview
 	setApplySave
+	setTrashAsk // ask before the explorer moves a file to the trash
 )
 
 type setRow struct {
@@ -97,7 +98,7 @@ func settingsRows() []setRow {
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setLivePreview), r(setApplySave),
-		h("settings_cat_more"), r(setToolsLink), r(setOpenFile),
+		h("settings_cat_more"), r(setTrashAsk), r(setToolsLink), r(setOpenFile),
 	}
 }
 
@@ -231,6 +232,14 @@ func (s *state) settingsToggle(i int) {
 		s.settingsOpenFile()
 		return
 	}
+	if i < len(st.rows) && st.rows[i].kind == setTrashAsk {
+		if s.sess != nil {
+			s.sess.TrashNoAsk = !s.sess.TrashNoAsk
+			s.touch()
+			st.note = s.tr.T("settings_saved")
+		}
+		return
+	}
 	if s.cfg == nil || i >= len(st.rows) {
 		return
 	}
@@ -358,6 +367,8 @@ func (s *state) settingsLabel(r setRow) string {
 			return s.tr.T("settings_cat_debugger")
 		}
 		return s.tr.T("settings_cat_more")
+	case setTrashAsk:
+		return s.tr.T("settings_trash_ask")
 	case setLivePreview:
 		return s.tr.T("settings_live_preview")
 	case setApplySave:
@@ -423,6 +434,8 @@ func (s *state) settingsValue(r setRow) string {
 	switch r.kind {
 	case setHeader:
 		return ""
+	case setTrashAsk:
+		return onOff(s.sess == nil || !s.sess.TrashNoAsk)
 	case setLivePreview:
 		return onOff(st.set.Debug.LivePreview)
 	case setApplySave:

@@ -517,9 +517,12 @@ func (s *state) expDelete(n *node) {
 	}
 	root := s.exp.root.path
 	trash := func() {
-		err := ide.MoveToTrash(root, n.path)
+		undo, err := ide.MoveToTrashUndo(root, n.path)
 		if !errors.Is(err, ide.ErrNoTrash) {
 			s.finishDelete(n, err)
+			if err == nil {
+				s.trashToast(n, undo)
+			}
 			return
 		}
 		// No trash here: delete for good only if the user says so.
@@ -541,6 +544,33 @@ func (s *state) expDelete(n *node) {
 	}
 	btns = append(btns, modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
 	s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name}), btns...)
+}
+
+// trashToast tells that n went to the trash and offers to bring it back
+// (where the system allows it) and, after "don't ask again", to ask again.
+func (s *state) trashToast(n *node, undo func() error) {
+	var acts []toastAct
+	if undo != nil {
+		acts = append(acts, toastAct{label: s.tr.T("explorer_trash_undo"), primary: true, act: func() {
+			if err := undo(); err != nil {
+				s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
+				return
+			}
+			s.expReload(filepath.Dir(n.path))
+			s.status = s.tr.TF("explorer_trash_restored", map[string]any{"Name": n.name})
+		}})
+	}
+	if s.sess != nil && s.sess.TrashNoAsk {
+		acts = append(acts, toastAct{label: s.tr.T("explorer_trash_ask_again"), act: func() {
+			s.sess.TrashNoAsk = false
+			s.touch()
+			s.status = s.tr.T("explorer_trash_asking")
+		}})
+	}
+	if len(acts) == 0 {
+		return
+	}
+	s.notify(notice{kind: toastSuccess, key: "trash", text: s.tr.TF("explorer_deleted", map[string]any{"Name": n.name}), acts: acts})
 }
 
 func (s *state) finishDelete(n *node, err error) {
