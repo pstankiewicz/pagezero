@@ -32,7 +32,7 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.tr.T("why_one_group")
 	case ide.CmdViewGroup1, ide.CmdViewGroup2, ide.CmdViewGroup3, ide.CmdViewGroup4:
 		return s.tr.T("why_no_such_group")
-	case ide.CmdTabNext, ide.CmdTabPrev:
+	case ide.CmdTabNext, ide.CmdTabPrev, ide.CmdTabOrderNext, ide.CmdTabOrderPrev:
 		return s.tr.T("why_one_tab")
 	case ide.CmdNextProblem, ide.CmdPrevProblem:
 		return s.tr.T("why_no_problems")

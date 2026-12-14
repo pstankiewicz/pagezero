@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"pagezero/internal/ide"
 	"path/filepath"
 	"testing"
 	"time"
@@ -51,5 +52,35 @@ func TestCtrlTabWalksRecentTabs(t *testing.T) {
 	s.stepMRU(1)
 	if tabPath(s) != c {
 		t.Fatalf("toggle back: %s, want %s", tabPath(s), c)
+	}
+}
+
+// Next Tab and Previous Tab walk the strip in order and wrap around.
+func TestNextPreviousTabInStripOrder(t *testing.T) {
+	root := demoProject(t)
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	for _, p := range []string{filepath.Join(root, "src", "main.asm"), filepath.Join(root, "src", "irq.asm"), filepath.Join(root, "readme.txt")} {
+		s.openPath(p)
+	}
+	g := s.fgroup()
+	n := len(g.tabs)
+	if n < 3 {
+		t.Fatalf("%d tabs", n)
+	}
+	s.activate(g, 0)
+	s.runCommand(ide.CmdTabOrderNext)
+	if g.active != 1 {
+		t.Fatalf("next: %d", g.active)
+	}
+	s.runCommand(ide.CmdTabOrderPrev)
+	s.runCommand(ide.CmdTabOrderPrev)
+	if g.active != n-1 {
+		t.Fatalf("previous from the first tab: %d, want %d", g.active, n-1)
+	}
+	s.runCommand(ide.CmdTabOrderNext)
+	if g.active != 0 {
+		t.Fatalf("next from the last tab: %d", g.active)
 	}
 }

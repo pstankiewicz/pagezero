@@ -116,6 +116,8 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdEditUndoBulk, s.undoBulk)
 	d.On(ide.CmdTabNext, func() { s.stepMRU(1) })
 	d.On(ide.CmdTabPrev, func() { s.stepMRU(-1) })
+	d.On(ide.CmdTabOrderNext, func() { s.stepTabOrder(1) })
+	d.On(ide.CmdTabOrderPrev, func() { s.stepTabOrder(-1) })
 	d.On(ide.CmdHelpSymbol, s.helpSymbol)
 	d.On(ide.CmdToggleHelp, s.toggleHelp)
 	d.On(ide.CmdNotifyFocus, s.focusToasts)

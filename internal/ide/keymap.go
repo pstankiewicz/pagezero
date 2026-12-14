@@ -66,7 +66,25 @@ func presetBindings(name string, mac bool) []Binding {
 // graphics file is now File > Open, and the tab commands use Ctrl+W and
 // Ctrl+Tab. Commands without a key are in the menus and the palette.
 func vscodeBindings(mac bool) []Binding {
-	return append(vscodeBase(mac), settingsKey(mac)...)
+	return append(append(vscodeBase(mac), settingsKey(mac)...), tabOrderKeys(mac)...)
+}
+
+// tabOrderKeys are the keys of Next Tab and Previous Tab, which walk the tabs
+// in the order of the tab strip (Ctrl+Tab walks them by recent use):
+// Ctrl+PageDown and Ctrl+PageUp, and Cmd+Alt+] and Cmd+Alt+[ on a Mac (no
+// Control key there, the editor takes Cmd+Alt+arrows, and Cmd+Shift+] and [
+// fold code).
+func tabOrderKeys(mac bool) []Binding {
+	if mac {
+		return []Binding{
+			{CmdTabOrderNext, "]", cmd | alt, false},
+			{CmdTabOrderPrev, "[", cmd | alt, false},
+		}
+	}
+	return []Binding{
+		{CmdTabOrderNext, key.NamePageDown, ctrl, false},
+		{CmdTabOrderPrev, key.NamePageUp, ctrl, false},
+	}
 }
 
 // settingsKey is Ctrl+, (the key of VS Code), Cmd+, on a Mac (where the
@@ -395,7 +413,7 @@ func wrapMods(mac bool) key.Modifiers {
 // macOS it follows IntelliJ's macOS keymap: Cmd where Windows has Ctrl
 // (Cmd+F9 build, Cmd+F2 stop, Cmd+F8 breakpoint, Cmd+W close).
 func jetbrainsBindings(mac bool) []Binding {
-	return append(append(jetbrainsBase(mac), dockKeys(mac)...), settingsKey(mac)...)
+	return append(append(append(jetbrainsBase(mac), dockKeys(mac)...), settingsKey(mac)...), tabOrderKeys(mac)...)
 }
 
 func jetbrainsBase(mac bool) []Binding {

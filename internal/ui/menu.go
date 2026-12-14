@@ -301,7 +301,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(s.groupCount() >= 3, whyGeneric)
 	case ide.CmdViewGroup4:
 		return gate(s.groupCount() >= 4, whyGeneric)
-	case ide.CmdTabNext, ide.CmdTabPrev:
+	case ide.CmdTabNext, ide.CmdTabPrev, ide.CmdTabOrderNext, ide.CmdTabOrderPrev:
 		return gate(len(s.fgroup().tabs) > 1, whyGeneric)
 	case ide.CmdGoLine, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdHelpSymbol, ide.CmdEditContextMenu, ide.CmdQuickFix, ide.CmdEditRename:
 		return gate(code, whyFile)
@@ -434,7 +434,7 @@ func (s *state) initMenu() {
 				}}}, sepItem, cmds(ide.CmdViewMenu))
 		}},
 		{s.tr.T("menu_go"), func() []menuItem {
-			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoSymbol, ide.CmdGoLine, ide.CmdGoAddress, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdGoRefNext, ide.CmdGoRefPrev), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev), sepItem,
+			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoSymbol, ide.CmdGoLine, ide.CmdGoAddress, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdGoRefNext, ide.CmdGoRefPrev), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev, ide.CmdTabOrderNext, ide.CmdTabOrderPrev), sepItem,
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {

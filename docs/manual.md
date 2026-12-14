@@ -2471,7 +2471,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   both), and the toast has `Move back`. Open tabs follow the moved files;
   `pagezero.toml` and the sources are not edited, so fix paths there yourself.
 - **Tabs:** one per document, with a change marker, a close button, middle
-  click to close, Ctrl+Tab to switch to the previously shown tab (quick presses walk further back through the recent tabs, Ctrl+Shift+Tab walks forward; the commands are `Next Recent Tab` and `Previous Recent Tab`). Closing a changed
+  click to close, Ctrl+Tab to switch to the previously shown tab (quick presses walk further back through the recent tabs, Ctrl+Shift+Tab walks forward; the commands are `Next Recent Tab` and `Previous Recent Tab`). Ctrl+PageDown and Ctrl+PageUp (Cmd+Alt+] and Cmd+Alt+[ on a Mac) go to the next and previous tab in the order of the strip, wrapping round (`Next Tab`, `Previous Tab`). Closing a changed
   tab asks to save. Graphics editors are tabs as well. When the tabs of a
   group do not fit, the strip scrolls: turn the mouse wheel or swipe
   sideways over it, or click the `<` and `>` arrows at its ends; the tab you
@@ -2613,8 +2613,22 @@ The one exception is the menu bar on a Mac, which is the system's.
     a name defined more than once, a name used in dotted form (`name.field`),
     and C variables. On a Mac Rename Symbol is also Cmd+Alt+R (Cmd+Alt+V in the
     JetBrains keymap, where Cmd+Alt+R is Resume Program), so no Fn is needed.
-    Other languages
-    are not supported.
+    **BASIC variables** are renamed too (BASIC V2, Simons' BASIC, TSB, BASIC 3.5
+    and 7.0; the X16 and MEGA65 dialects are not supported and offer Replace in
+    Files). Put the caret on a variable and press F2. The rename follows the
+    ROM: a variable is told apart by its first two letters, its type suffix
+    (`A`, `A$` and `A%` are three variables) and whether it is an array (`A(`
+    is another variable than `A`), and keywords are found inside unspaced text
+    (`FORI=1TO10` holds `I`; `TOTAL` is `TO` and `TAL`, so it is no variable
+    name). Every use in every BASIC file of the project with the same dialect
+    changes, the type suffix stays, and comments, `DATA`, strings, line numbers
+    and `GOTO` targets are left alone. The confirmation says when other
+    spellings of the same variable change too (`SC` and `SCARE` are one
+    variable). A new name must be letters and digits, start with a letter, hold
+    no keyword (`SCORE` holds `OR`) and not be the variable of another name in
+    the project (same first two letters, suffix and array); `TI`, `TI$`, `ST`
+    and `DS` are the system's and are refused. One undo step puts everything
+    back. Other languages are not supported.
   - **Go to Address** (Ctrl+Shift+Y; Cmd+Alt+G on a Mac; Ctrl+Shift+G in the JetBrains keymap,
     since the VS Code keymap has the Git panel there) asks for an address in
     any notation the memory documentation reads (`$c000`, `49152`, `0xC000`, `%1100000000000000`,
@@ -5417,6 +5431,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Mod+S, Mod+Shift+S | Save, Save As |
 | Mod+W | Close Tab |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next, Previous Recent Tab |
+| Ctrl+PageDown, Ctrl+PageUp (Mac: Cmd+Alt+], Cmd+Alt+[) | Next, Previous Tab (strip order) |
 | Mod+Z, Mod+Shift+Z | Undo, Redo |
 | Mod+X, Mod+C, Mod+V, Mod+A | Cut, Copy, Paste, Select All |
 | Mod+D, Mod+Shift+L | Add Next Occurrence, Select All Occurrences |
