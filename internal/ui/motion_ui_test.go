@@ -247,7 +247,7 @@ func TestReduceMotionSetting(t *testing.T) {
 	if row < 0 {
 		t.Fatal("no Reduce motion row")
 	}
-	if s.motionMode != settings.MotionSystem || s.settingsValue(s.setd.rows[row]) != "like the system (yes)" {
+	if s.motionMode != settings.MotionSystem || s.settingsValue(s.setd.rows[row]) != "like the system (on)" {
 		t.Fatalf("default %q, shown %q", s.motionMode, s.settingsValue(s.setd.rows[row]))
 	}
 	for _, want := range []string{settings.MotionReduce, settings.MotionFull, settings.MotionSystem} {
@@ -261,7 +261,7 @@ func TestReduceMotionSetting(t *testing.T) {
 	}
 	s.settingsToggle(row)
 	s.settingsToggle(row)
-	if s.settingsValue(s.setd.rows[row]) != "no" {
+	if s.settingsValue(s.setd.rows[row]) != "off" {
 		t.Fatalf("shown %q", s.settingsValue(s.setd.rows[row]))
 	}
 	h.frame()

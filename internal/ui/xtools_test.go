@@ -316,3 +316,18 @@ func TestRunWithoutViceOffersInstall(t *testing.T) {
 	h.size = image.Pt(500, 300)
 	h.frame()
 }
+
+// A row without a result yet shows no state word; the title carries the
+// single "checking" note.
+func TestToolsStateEmptyUntilChecked(t *testing.T) {
+	s, _ := testToolsState(t)
+	s.xtInit()
+	vice, _ := extools.ByID("vice_c64")
+	if txt, good := s.xtStateText(vice); txt != "" || good {
+		t.Fatalf("unchecked row shows %q, %v", txt, good)
+	}
+	s.xt.states = map[string]extools.State{vice.ID: {Tool: vice, Status: extools.Missing}}
+	if txt, _ := s.xtStateText(vice); txt == "" {
+		t.Fatal("checked row has no state text")
+	}
+}
