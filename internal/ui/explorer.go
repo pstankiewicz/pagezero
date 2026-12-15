@@ -513,37 +513,178 @@ func (s *state) expRename(n *node) {
 	s.expStartRename(n)
 }
 
+// expDelete deletes n; when n is part of a multiple selection, the whole
+// selection goes in one step.
 func (s *state) expDelete(n *node) {
 	if n.virt {
 		s.expDiskDelete(n)
 		return
 	}
+	s.expDeleteNodes(s.expDeleteTargets(n))
+}
+
+// expDeleteTargets are the nodes a delete started on n takes: the multiple
+// selection when n is in it (without the root, the entries of disk images and
+// the items that lie inside another selected folder), else n alone.
+func (s *state) expDeleteTargets(n *node) []*node {
+	e := &s.exp
+	if len(e.multi) < 2 || !e.multi[n] {
+		return []*node{n}
+	}
+	var out []*node
+	for _, c := range s.expDragSources(n) {
+		if c.virt || c == e.root || c.inImage() {
+			continue
+		}
+		out = append(out, c)
+	}
+	var kept []*node
+	for _, c := range out {
+		inside := false
+		ck := ide.PathKey(c.path)
+		for _, o := range out {
+			ok := ide.PathKey(o.path)
+			if o != c && strings.HasPrefix(ck, ok+string(filepath.Separator)) {
+				inside = true
+				break
+			}
+		}
+		if !inside {
+			kept = append(kept, c)
+		}
+	}
+	if len(kept) == 0 {
+		return []*node{n}
+	}
+	return kept
+}
+
+// deleteLabel names what a delete takes: the file, or "N items".
+func (s *state) deleteLabel(nodes []*node) string {
+	if len(nodes) == 1 {
+		return nodes[0].name
+	}
+	return s.tr.TF("explorer_items", map[string]any{"Count": len(nodes)})
+}
+
+// expDeleteNodes moves nodes to the trash after one question. Unsaved tabs
+// below any of them are warned about, and Undo Delete brings everything back
+// as one step.
+func (s *state) expDeleteNodes(nodes []*node) {
 	root := s.exp.root.path
 	trash := func() {
-		open := s.openPathsUnder(n.path) // tabs that the delete closes
-		unsaved := s.unsavedTextsUnder(n.path)
-		undo, err := ide.MoveToTrashUndo(root, n.path)
-		if errors.Is(err, ide.ErrCancelled) {
-			return // the user said No to the system's question: nothing more
+		type done struct {
+			n      *node
+			open   []string
+			unsave map[string][]byte
 		}
-		if !errors.Is(err, ide.ErrNoTrash) {
-			s.finishDelete(n, err, false)
-			if err == nil {
-				s.trashToast(n, undo, open, unsaved)
+		var ok []done
+		var undos []func() error
+		var noTrash []*node
+		var firstErr error
+		for _, n := range nodes {
+			d := done{n: n, open: s.openPathsUnder(n.path), unsave: s.unsavedTextsUnder(n.path)}
+			undo, err := ide.MoveToTrashUndo(root, n.path)
+			if errors.Is(err, ide.ErrCancelled) {
+				break // the user said No to the system's question: nothing more
 			}
+			switch {
+			case errors.Is(err, ide.ErrNoTrash):
+				noTrash = append(noTrash, n)
+			case err != nil:
+				if firstErr == nil {
+					firstErr = err
+				}
+			default:
+				ok = append(ok, d)
+				if undo != nil {
+					undos = append(undos, undo)
+				}
+			}
+		}
+		if len(ok) > 0 {
+			var reopen []string
+			unsaved := map[string][]byte{}
+			var dirs []string
+			var names []*node
+			for _, d := range ok {
+				s.closePath(d.n.path)
+				reopen = append(reopen, d.open...)
+				for k, v := range d.unsave {
+					unsaved[k] = v
+				}
+				dirs = append(dirs, filepath.Dir(d.n.path))
+				names = append(names, d.n)
+			}
+			for _, dir := range uniqueDirs(dirs) {
+				s.expReload(dir)
+			}
+			var undo func() error
+			if len(undos) > 0 {
+				undo = groupUndo(undos)
+			}
+			s.status = s.tr.TF("explorer_deleted", map[string]any{"Name": s.deleteLabel(names)})
+			s.trashToast(names, undo, reopen, unsaved)
+		}
+		if firstErr != nil {
+			s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(firstErr)})
+		}
+		if len(noTrash) == 0 {
 			return
 		}
 		// No trash here: delete for good only if the user says so.
-		s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_permanent", map[string]any{"Name": n.name}),
-			modalBtn{label: s.tr.T("btn_delete"), danger: true, act: func() { s.finishDelete(n, ide.Remove(root, n.path), true) }},
+		pl := s.deleteLabel(noTrash)
+		s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_permanent", map[string]any{"Name": pl}),
+			modalBtn{label: s.tr.T("btn_delete"), danger: true, act: func() {
+				var dirs []string
+				var gone []*node
+				var perr error
+				for _, n := range noTrash {
+					if err := ide.Remove(root, n.path); err != nil {
+						if perr == nil {
+							perr = err
+						}
+						continue
+					}
+					s.closePath(n.path)
+					gone = append(gone, n)
+					dirs = append(dirs, filepath.Dir(n.path))
+				}
+				for _, dir := range uniqueDirs(dirs) {
+					s.expReload(dir)
+				}
+				if len(gone) > 0 {
+					s.status = s.tr.TF("explorer_deleted_permanent", map[string]any{"Name": s.deleteLabel(gone)})
+				}
+				if perr != nil {
+					s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(perr)})
+				}
+			}},
 			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 	}
-	dirty := s.dirtyPathsUnder(n.path)
+	var dirty []string
+	seen := map[string]bool{}
+	for _, n := range nodes {
+		for _, p := range s.dirtyPathsUnder(n.path) {
+			if k := ide.PathKey(p); !seen[k] {
+				seen[k] = true
+				dirty = append(dirty, p)
+			}
+		}
+	}
 	if s.sess != nil && s.sess.TrashNoAsk && len(dirty) == 0 {
 		trash()
 		return
 	}
-	btns := []modalBtn{{label: s.tr.T("btn_move_to_trash"), def: true, act: trash}}
+	lost := false
+	for _, p := range dirty {
+		if s.docByPath(p) == nil { // a picture, disk or hex tab: no Undo restores it
+			lost = true
+			break
+		}
+	}
+	// With changes that are lost for good, Enter must not confirm.
+	btns := []modalBtn{{label: s.tr.T("btn_move_to_trash"), def: !lost, act: trash}}
 	if s.sess != nil && len(dirty) == 0 {
 		btns = append(btns, modalBtn{label: s.tr.T("btn_trash_no_ask"), act: func() {
 			s.sess.TrashNoAsk = true
@@ -551,18 +692,63 @@ func (s *state) expDelete(n *node) {
 			trash()
 		}})
 	}
-	btns = append(btns, modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
-	msg := s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name})
-	if len(dirty) > 0 {
-		msg += "\n\n" + s.tr.TF("explorer_delete_unsaved", map[string]any{"Count": len(dirty), "Name": filepath.Base(dirty[0])})
-		for _, p := range dirty {
-			if s.docByPath(p) == nil { // a picture, disk or hex tab: no Undo restores it
-				msg += "\n\n" + s.tr.T("explorer_delete_unsaved_lost")
+	btns = append(btns, modalBtn{label: s.tr.T("btn_cancel"), def: lost, cancel: true})
+	var msg string
+	if len(nodes) == 1 {
+		msg = s.tr.TF("explorer_delete_confirm", map[string]any{"Name": nodes[0].name})
+	} else {
+		msg = s.tr.TF("explorer_delete_confirm_many", map[string]any{"Count": len(nodes)})
+		for i, n := range nodes {
+			if i == 6 {
+				msg += "\n…"
 				break
 			}
+			msg += "\n" + n.name
+		}
+	}
+	if len(dirty) > 0 {
+		msg += "\n\n" + s.tr.TF("explorer_delete_unsaved", map[string]any{"Count": len(dirty), "Name": filepath.Base(dirty[0])})
+		if lost {
+			msg += "\n\n" + s.tr.T("explorer_delete_unsaved_lost")
 		}
 	}
 	s.showModal(s.tr.T("explorer_delete_title"), msg, btns...)
+}
+
+// uniqueDirs drops the repeated folders of a list, keeping the order.
+func uniqueDirs(dirs []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, d := range dirs {
+		if k := ide.PathKey(d); !seen[k] {
+			seen[k] = true
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// groupUndo is one undo of several: it runs the undos not done yet, remembers
+// the ones that worked, and reports an error the user can fix in preference to
+// any other, so Undo Delete keeps the entry when something can still be done.
+func groupUndo(undos []func() error) func() error {
+	done := make([]bool, len(undos))
+	return func() error {
+		var first error
+		for i, u := range undos {
+			if done[i] {
+				continue
+			}
+			err := u()
+			if err == nil || errors.Is(err, ide.ErrNotInTrash) {
+				done[i] = true
+			}
+			if err != nil && (first == nil || (!undoRetryable(first) && undoRetryable(err))) {
+				first = err
+			}
+		}
+		return first
+	}
 }
 
 // unsavedTextsUnder is the text of the open files at or below path that have
@@ -611,6 +797,7 @@ const trashStackMax = 10
 type trashEntry struct {
 	name   string
 	dir    string
+	dirs   []string // every folder the delete took items from (dir when empty)
 	undo   func() error
 	reopen []string // the tabs the delete closed
 	// unsaved is the text of the tabs that had unsaved edits, by path: Undo
@@ -642,14 +829,23 @@ func (s *state) undoDelete(e *trashEntry) {
 		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
 		return
 	}
-	s.expReload(e.dir)
+	if len(e.dirs) == 0 {
+		s.expReload(e.dir)
+	}
+	for _, d := range e.dirs {
+		s.expReload(d)
+	}
 	for _, p := range e.reopen { // the tabs the delete closed come back
-		if od, err := s.openFile(p); err == nil {
-			if text, ok := e.unsaved[p]; ok && !bytes.Equal(text, od.doc.Buf.Bytes()) {
-				_, _ = od.doc.Buf.Edit(0, od.doc.Buf.Len(), text, buffer.Other)
+		if text, ok := e.unsaved[p]; ok {
+			if od, err := s.openFile(p); err == nil {
+				if !bytes.Equal(text, od.doc.Buf.Bytes()) {
+					_, _ = od.doc.Buf.Edit(0, od.doc.Buf.Len(), text, buffer.Other)
+				}
+				s.show(od)
 			}
-			s.show(od)
+			continue
 		}
+		s.openPath(p)
 	}
 	s.status = s.tr.TF("explorer_trash_restored", map[string]any{"Name": e.name})
 }
@@ -661,33 +857,50 @@ func undoRetryable(err error) bool {
 		errors.Is(err, fs.ErrPermission) || errors.Is(err, ide.ErrInUse)
 }
 
-// openPathsUnder lists the files of open documents at or below path.
+// openPathsUnder lists the files of the open tabs (code, pictures, disk
+// images, hex) at or below path.
 func (s *state) openPathsUnder(path string) []string {
 	key := ide.PathKey(path)
 	var out []string
-	for _, d := range s.docs {
-		if d.doc.Path == "" || s.tabsOf(d) == 0 {
-			continue
-		}
-		k := ide.PathKey(d.doc.Path)
-		if k == key || strings.HasPrefix(k, key+string(filepath.Separator)) {
-			out = append(out, d.doc.Path)
+	seen := map[string]bool{}
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			p := t.path()
+			if p == "" {
+				continue
+			}
+			k := ide.PathKey(p)
+			if seen[k] || (k != key && !strings.HasPrefix(k, key+string(filepath.Separator))) {
+				continue
+			}
+			seen[k] = true
+			out = append(out, p)
 		}
 	}
 	return out
 }
 
-// trashToast tells that n went to the trash and offers to bring it back
+// trashToast tells that nodes went to the trash and offers to bring them back
 // (where the system allows it) and, after "don't ask again", to ask again.
-func (s *state) trashToast(n *node, undo func() error, reopen []string, unsaved map[string][]byte) {
+func (s *state) trashToast(nodes []*node, undo func() error, reopen []string, unsaved map[string][]byte) {
 	var acts []toastAct
+	text := s.tr.TF("explorer_deleted", map[string]any{"Name": s.deleteLabel(nodes)})
 	if undo != nil {
-		e := &trashEntry{name: n.name, dir: filepath.Dir(n.path), undo: undo, reopen: reopen, unsaved: unsaved}
+		var dirs []string
+		for _, n := range nodes {
+			dirs = append(dirs, filepath.Dir(n.path))
+		}
+		e := &trashEntry{name: s.deleteLabel(nodes), dir: filepath.Dir(nodes[0].path), dirs: uniqueDirs(dirs), undo: undo, reopen: reopen, unsaved: unsaved}
 		s.trashStack = append(s.trashStack, e)
 		if len(s.trashStack) > trashStackMax {
 			s.trashStack = s.trashStack[len(s.trashStack)-trashStackMax:]
 		}
 		acts = append(acts, toastAct{label: s.tr.T("explorer_trash_undo"), primary: true, act: func() { s.undoDelete(e) }})
+	} else {
+		// Windows after the shell's own "delete for good?" question, a network
+		// share, or an item that was not found in the Recycle Bin.
+		text = s.tr.TF("explorer_deleted_no_undo", map[string]any{"Name": s.deleteLabel(nodes)})
+		s.status = text
 	}
 	if s.sess != nil && s.sess.TrashNoAsk {
 		acts = append(acts, toastAct{label: s.tr.T("explorer_trash_ask_again"), act: func() {
@@ -696,10 +909,7 @@ func (s *state) trashToast(n *node, undo func() error, reopen []string, unsaved 
 			s.status = s.tr.T("explorer_trash_asking")
 		}})
 	}
-	if len(acts) == 0 {
-		return
-	}
-	s.notify(notice{kind: toastSuccess, key: "trash", text: s.tr.TF("explorer_deleted", map[string]any{"Name": n.name}), acts: acts})
+	s.notify(notice{kind: toastSuccess, key: "trash", text: text, acts: acts})
 }
 
 func (s *state) finishDelete(n *node, err error, permanent bool) {
