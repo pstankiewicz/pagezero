@@ -172,3 +172,43 @@ func TestDocReloadedIsNotUndoable(t *testing.T) {
 		t.Fatal("reload did not take")
 	}
 }
+
+func TestUndoDeleteCommandBringsBackTheLastTwo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Recycle Bin has no restore here")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "share"))
+	if err := os.MkdirAll(filepath.Join(home, ".Trash"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root := demoProject(t)
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	s.sess.TrashNoAsk = true
+	a, b := filepath.Join(root, "readme.txt"), filepath.Join(root, "main.asm")
+	if _, err := os.Stat(b); err != nil {
+		t.Skip("no main.asm in the demo project")
+	}
+	if on, _ := s.cmdState(ide.CmdEditUndoDelete); on {
+		t.Fatal("Undo Delete is on with nothing deleted")
+	}
+	s.expDelete(s.expFind(a))
+	s.expDelete(s.expFind(b)) // the second toast replaces the first: its Undo button is gone
+	if on, _ := s.cmdState(ide.CmdEditUndoDelete); !on {
+		t.Fatal("Undo Delete is off")
+	}
+	s.runCommand(ide.CmdEditUndoDelete)
+	if _, err := os.Stat(b); err != nil {
+		t.Fatalf("the last delete is not undone: %v", err)
+	}
+	s.runCommand(ide.CmdEditUndoDelete)
+	if _, err := os.Stat(a); err != nil {
+		t.Fatalf("the first delete is not undone: %v", err)
+	}
+	if on, _ := s.cmdState(ide.CmdEditUndoDelete); on {
+		t.Fatal("Undo Delete is still on")
+	}
+}

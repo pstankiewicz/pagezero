@@ -261,7 +261,7 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	{
 		band := image.Rect(0, headH, size.X, headH+rowH)
 		fill(gtx, band, tok().Base)
-		s.drawText(gtx, image.Pt(pad, band.Min.Y+s.vcenter(gtx, shellTextSp, rowH)), s.tr.T("disk_keys_legend"), shellTextSp, tok().TextSecondary, size.X-2*pad)
+		s.drawText(gtx, image.Pt(pad, band.Min.Y+s.vcenter(gtx, shellTextSp, rowH)), s.tr.TF("disk_keys_legend", map[string]any{"Rename": "F2", "Delete": "Del"}), shellTextSp, tok().TextSecondary, size.X-2*pad)
 		headH += rowH
 	}
 

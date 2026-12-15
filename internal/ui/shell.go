@@ -114,6 +114,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoRefPrev, func() { s.stepRef(-1) })
 	d.On(ide.CmdEditRename, s.askRename)
 	d.On(ide.CmdEditUndoBulk, s.undoBulk)
+	d.On(ide.CmdEditUndoDelete, s.undoLastDelete)
 	d.On(ide.CmdTabNext, func() { s.stepMRU(1) })
 	d.On(ide.CmdTabPrev, func() { s.stepMRU(-1) })
 	d.On(ide.CmdTabOrderNext, func() { s.stepTabOrder(1) })
