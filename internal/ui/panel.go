@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"strconv"
+	"time"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -16,6 +17,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"pagezero/internal/ide"
 	"pagezero/internal/problems"
 	"pagezero/internal/syntax"
 	"pagezero/internal/toolchain"
@@ -111,6 +113,10 @@ type problemsPanel struct {
 	top int // first visible row
 	// filterX is where the "Tests only" toggle starts in the header.
 	filterX int
+	// hoverToggle says the pointer is on the toggle since hoverSince; the
+	// tooltip with the command name and its key shows after tipDelay.
+	hoverToggle bool
+	hoverSince  time.Time
 	rowH    int
 	headerH int
 }
@@ -136,6 +142,21 @@ func (p *problemsPanel) reveal(i int) {
 	}
 }
 
+// toggleTip draws the tooltip of the Tests only toggle: the command name and
+// its key, when the pointer has rested on it. It is called inside the panel's
+// own coordinates, right after layout.
+func (s *state) toggleTip(gtx layout.Context, size image.Point) {
+	p := &s.panel
+	if !p.hoverToggle {
+		return
+	}
+	if wait := tipDelay - gtx.Now.Sub(p.hoverSince); wait > 0 {
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
+		return
+	}
+	s.tooltip(gtx, image.Rect(p.filterX, 0, size.X, p.headerH), s.cmdTitle(ide.CmdProblemsTestsOnly), s.shortcut(ide.CmdProblemsTestsOnly), true)
+}
+
 func (s *state) panelText() panelText {
 	return panelText{
 		Title:      s.tr.T("problems_title"),
@@ -158,7 +179,7 @@ func (p *problemsPanel) filters() []event.Filter {
 		key.FocusFilter{Target: p},
 		pointer.Filter{
 			Target:  p,
-			Kinds:   pointer.Press | pointer.Scroll,
+			Kinds:   pointer.Press | pointer.Scroll | pointer.Move | pointer.Enter | pointer.Leave | pointer.Cancel,
 			ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20},
 		},
 		key.Filter{Focus: p, Name: key.NameUpArrow},
@@ -209,6 +230,14 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 			p.reveal(l.Selected())
 		case pointer.Event:
 			switch ev.Kind {
+			case pointer.Move, pointer.Enter:
+				on := ev.Position.Y < float32(p.headerH) && ev.Position.X >= float32(p.filterX)
+				if on && !p.hoverToggle {
+					p.hoverSince = gtx.Now
+				}
+				p.hoverToggle = on
+			case pointer.Leave, pointer.Cancel:
+				p.hoverToggle = false
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: p})
 				if ev.Buttons != pointer.ButtonPrimary || p.rowH == 0 {
