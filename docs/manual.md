@@ -2459,7 +2459,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   Right-click: new file, new folder, rename, duplicate (`name copy.ext`, for a
   folder with its contents), delete (to the trash where possible, otherwise
   after a confirmation; `Move to Trash, Don't Ask Again` skips the question
-  from then on, and a toast with `Undo` (macOS and Linux) brings the item back and, after "don't ask", `Ask again` turns the question on; the same switch is the
+  from then on, and a toast with `Undo` brings the item back, never over a file that is there now (on Windows it finds the item in the Recycle Bin of its drive; a network share has no Undo, and an item that is no longer in the bin is reported) and, after "don't ask", `Ask again` turns the question on; the same switch is the
   Settings row `Ask before moving to Trash`), reveal in Finder or Explorer, copy path, refresh. The
   context menu of the root folder also has `Close Folder` (the same as
   `File > Close Folder` and the command palette): it asks about unsaved files,
