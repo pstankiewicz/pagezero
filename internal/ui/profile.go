@@ -266,17 +266,13 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	// off gives the reason a disabled button is off (its tooltip).
 	off := offBtn
 	countingReason := s.profOffTip(live, ps.Busy, ps.Mode == ide.ProfileCounting)
-	pr := s.drawDockBtn(pp, image.Pt(0, 0), prof)
-	col := (pr.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
 	nodata := s.tr.T("prof_off_nodata")
-	for _, b := range []dockBtn{
+	btns := []dockBtn{
+		prof,
 		off(s.tr.T("prof_btn_reset"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, countingReason, func() { s.profileStart(dbg) }),
 		off(s.tr.T("prof_btn_snapshot"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, countingReason, call((*ide.Debug).ProfileSnapshot)),
 		off(s.tr.T("prof_btn_clear"), a != nil, nodata, s.profileClear),
 		off(s.tr.T("prof_btn_csv"), a != nil, nodata, s.copyProfileCSV),
-	} {
-		r := s.drawDockBtn(pp, image.Pt(col*d.cw, 0), b)
-		col = (r.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
 	}
 	status, c := "", tok().TextSecondary
 	switch {
@@ -309,22 +305,24 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 			status = s.tr.T("prof_off_nosession")
 		}
 	}
-	row := 1
-	x := (col + 1) * d.cw
-	if a == nil && s.monoW(pp.gtx, status, pp.size) > r.Dx()-x {
-		// The status does not fit after the buttons: it wraps on rows of its own.
-		row += s.hint(pp, 1, r.Dx(), status, c)
+	// The buttons wrap onto further rows in a narrow dock, the status follows
+	// the last one (on a row of its own when it does not fit). Without a result
+	// a status wider than the dock wraps on rows of its own.
+	nrows := 1
+	if a == nil && s.monoW(pp.gtx, status, pp.size) > r.Dx() {
+		nrows = s.buttonRow(pp, r.Dx(), btns, "", c)
+		nrows += s.hint(pp, nrows, r.Dx(), status, c)
 	} else {
-		// The cell is the rest of the row: the glyphs are a little wider than
-		// the character grid, so a cell of the text's length would cut it.
-		pp.text(x, 0, max(r.Dx()-x, 0), status, c)
+		nrows = s.buttonRow(pp, r.Dx(), btns, status, c)
 	}
+	extra := nrows - 1
 
 	if a == nil {
 		// The hint wraps on rows of its own, so it is whole in a narrow dock.
-		s.hint(pp, row, r.Dx(), s.tr.T("prof_none"), tok().TextSecondary)
+		s.hint(pp, nrows, r.Dx(), s.tr.T("prof_none"), tok().TextSecondary)
 		return
 	}
+	pp = pp.at(image.Pt(0, extra*d.rowH)) // the rest of the tab moves below the buttons
 	// Column headers; a click sorts.
 	// The numbers are right aligned: end is the column after the last character.
 	heads := []struct {
@@ -353,7 +351,7 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	}
 	s.profileLegend(pp, r.Dx())
 	rows := sortedHot(a.Hot, d.profSort, d.profDesc)
-	visible := d.rows() - 2
+	visible := max(d.rows()-2-extra, 1)
 	top := min(d.top[tabProfile], max(len(rows)-visible, 0))
 	d.top[tabProfile] = top
 	for i := 0; i < visible && top+i < len(rows); i++ {

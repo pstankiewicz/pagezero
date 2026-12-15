@@ -55,6 +55,12 @@ func TestDockHintsFitMeasured(t *testing.T) {
 							t.Errorf("%dpx %s: line is %d px wide, the dock %d: %q", w, tb.name, got, width, x)
 						}
 					}
+					// A button that runs past the right edge is cut off.
+					for _, b := range s.dbg.btnRects {
+						if b.Max.X > width {
+							t.Errorf("%dpx %s: button %v is cut off by the dock edge at %d", w, tb.name, b, width)
+						}
+					}
 					if long == 0 {
 						t.Errorf("%dpx %s: no hint drawn", w, tb.name)
 					}
