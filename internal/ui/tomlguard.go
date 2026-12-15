@@ -66,6 +66,7 @@ func (s *state) docReloaded(path string) {
 	if _, err := buf.Edit(0, buf.Len(), []byte(text), buffer.Other); err != nil {
 		return
 	}
+	buf.ClearHistory() // Undo must not bring the old text back as an unsaved change
 	buf.MarkSaved()
 	if hl := od.ed.HL; hl != nil {
 		hl.Reset()

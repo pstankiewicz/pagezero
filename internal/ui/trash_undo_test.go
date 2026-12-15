@@ -149,3 +149,26 @@ func TestTrashUndoReopensClosedTab(t *testing.T) {
 		t.Fatal("Undo did not bring the tab back")
 	}
 }
+
+func TestDocReloadedIsNotUndoable(t *testing.T) {
+	root := demoProject(t)
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	p := filepath.Join(root, "readme.txt")
+	od, err := s.openFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.show(od)
+	if err := os.WriteFile(p, []byte("new text\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.docReloaded(p)
+	if _, ok := od.doc.Buf.Undo(); ok {
+		t.Fatal("the reload can be undone")
+	}
+	if od.doc.Buf.Modified() || !strings.Contains(string(od.doc.Buf.Bytes()), "new text") {
+		t.Fatal("reload did not take")
+	}
+}
