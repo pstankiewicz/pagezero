@@ -61,7 +61,7 @@ func TestMenuBarOverflow(t *testing.T) {
 	}
 }
 
-// Below 600 px the explorer collapses by itself and comes back when the
+// Below 720 px the explorer collapses by itself and comes back when the
 // window is wider; View > Explorer still shows it for the moment, and the
 // saved setting is not touched.
 func TestExplorerCollapsesInNarrowWindow(t *testing.T) {
@@ -79,6 +79,26 @@ func TestExplorerCollapsesInNarrowWindow(t *testing.T) {
 	if got := h.s.sidebarWidthPx(h.gtxNow()); got != 0 || !h.s.exp.visible {
 		t.Fatalf("narrow: width %d, visible setting %v", got, h.s.exp.visible)
 	}
+	if expNarrowDp != 720 {
+		t.Fatalf("expNarrowDp = %d, want 720", expNarrowDp)
+	}
+	for _, w := range []int{600, 719} {
+		h.size = image.Pt(w, 600)
+		h.frame()
+		h.frame()
+		if got := h.s.sidebarWidthPx(h.gtxNow()); got != 0 {
+			t.Fatalf("%d px: explorer width %d, want collapsed", w, got)
+		}
+	}
+	h.size = image.Pt(720, 600)
+	h.frame()
+	h.frame()
+	if h.s.sidebarWidthPx(h.gtxNow()) == 0 {
+		t.Fatal("720 px: explorer collapsed")
+	}
+	h.size = image.Pt(500, 600)
+	h.frame()
+	h.frame()
 	h.s.toggleExplorer()
 	if h.s.sidebarWidthPx(h.gtxNow()) == 0 || !h.s.exp.visible {
 		t.Fatal("View > Explorer did not show it in a narrow window")

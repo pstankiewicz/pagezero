@@ -1315,7 +1315,7 @@ func drawFolder(gtx layout.Context, r image.Rectangle, c color.NRGBA) {
 
 // expNarrowDp is the window width in dp below which the explorer collapses
 // by itself; it comes back when the window is wider.
-const expNarrowDp = 600
+const expNarrowDp = 720
 
 // sidebarWidthPx is the width of the explorer in pixels, 0 when hidden.
 func (s *state) sidebarWidthPx(gtx layout.Context) int {
