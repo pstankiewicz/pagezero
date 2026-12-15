@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"pagezero/internal/ide"
@@ -92,4 +93,24 @@ func TestTrashUndoRestoresFile(t *testing.T) {
 		t.Fatalf("not restored: %v", err)
 	}
 	_ = ide.ErrNoTrash
+}
+
+func TestDeleteOfLockedFileDoesNotOfferPermanentDelete(t *testing.T) {
+	root := demoProject(t)
+	ide.TrashHook = func(string) error { return ide.ErrInUse }
+	defer func() { ide.TrashHook = nil }()
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	s.expDelete(s.expFind(filepath.Join(root, "readme.txt")))
+	s.answerModal(0)
+	if s.modal != nil {
+		t.Fatal("a locked file must not lead to a delete-permanently question")
+	}
+	if !strings.Contains(s.status, s.tr.T("fileerr_in_use")) {
+		t.Fatalf("status %q", s.status)
+	}
+	if _, err := os.Stat(filepath.Join(root, "readme.txt")); err != nil {
+		t.Fatal("file gone")
+	}
 }
