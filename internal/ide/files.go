@@ -223,6 +223,11 @@ func Move(root, path, destDir string) (string, error) {
 // reach (the caller asks the user before deleting for good).
 var ErrNoTrash = errors.New("no trash available")
 
+// ErrCancelled is returned by the trash move when the user answered No to the
+// system's own question. It is a silent cancel: nothing was changed and
+// nothing more is asked.
+var ErrCancelled = errors.New("cancelled")
+
 // Remove deletes a file or a folder with its contents for good, after
 // checking it lies inside root and is not root itself.
 func Remove(root, path string) error {

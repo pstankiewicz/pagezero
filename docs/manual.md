@@ -466,7 +466,7 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
 - Pressing F5 while a program already runs only says so in the status line
   (with the Pause key). The splitter above the debug panels shows a grip of
   three dots under the pointer.
-- Build > Apply Changes to Running Program (Alt+F5; Alt+Shift+U on Linux, where the window managers take Alt+F5; also in the palette)
+- Build > Apply Changes to Running Program (Alt+F5; Ctrl+Alt+U on Linux, where the window managers take Alt+F5; also in the palette)
   writes your edits into the program that runs, without a reset; see
   [Apply Changes to Running Program](#11-debugger) in the debugger section.
 
@@ -2459,7 +2459,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   Right-click: new file, new folder, rename, duplicate (`name copy.ext`, for a
   folder with its contents), delete (to the trash where possible, otherwise
   after a confirmation; `Move to Trash, Don't Ask Again` skips the question
-  from then on, and a toast with `Undo` brings the item back, never over a file that is there now (on Windows it finds the item in your Recycle Bin folder on its drive; a network share has no Undo, and an item that is no longer in the bin is reported). On Windows an item that is too big for the bin, or on a drive without one, is never deleted for good unasked: you get the "delete permanently?" question, and a file that another program holds open says it is in use. Undo also reopens the tabs the delete closed. `Edit > Undo Delete` does the same for the last ten deletes, newest first, so a second delete does not lose the Undo of the first and, after "don't ask", `Ask again` turns the question on; the same switch is the
+  from then on, and a toast with `Undo` brings the item back, never over a file that is there now (on Windows it finds the item in your Recycle Bin folder on its drive; a network share has no Undo, and an item that is no longer in the bin is reported). If you answer No to the system's own "delete permanently?" warning, nothing happens and nothing more is asked. If the file has unsaved edits in an open tab, the question says so and is asked even after "don't ask again"; the delete closes the tab, and `Undo` (or `Edit > Undo Delete`) reopens it with the unsaved text, still unsaved. Without an Undo (a network share) those edits are lost. `Edit > Undo Delete of...` lists the last ten deletes, newest first, and undoes the one you pick. A project that fails to load shows a toast with `Open pagezero.toml`, which opens the file at the mistake. If `Undo` fails because a file of that name exists again, the entry stays in `Edit > Undo Delete`: rename the new file and try again. On Windows an item that is too big for the bin, or on a drive without one, is never deleted for good unasked: you get the "delete permanently?" question, and a file that another program holds open says it is in use. Undo also reopens the tabs the delete closed. `Edit > Undo Delete` does the same for the last ten deletes, newest first, so a second delete does not lose the Undo of the first (the list lives in memory: after a restart an item is only in the OS trash, and you restore it from there) and, after "don't ask", `Ask again` turns the question on; the same switch is the
   Settings row `Ask before moving to Trash`), reveal in Finder or Explorer, copy path, refresh. The
   context menu of the root folder also has `Close Folder` (the same as
   `File > Close Folder` and the command palette): it asks about unsaved files,
@@ -5831,5 +5831,14 @@ failed assertion. The format, the method and the limits are in
 View > Panels > Problems: Tests Only (also in the palette and the checkbox in the
 Problems header) lists only test results. With no results the panel says "No
 test results". A build that fails turns the filter off so its errors show. On
-Linux, Snapshot Save and Restore also have Alt+Shift+H and Alt+Shift+R, and
-Step Back Alt+Shift+I (JetBrains keymap: Run to Cursor Alt+Shift+T).
+Linux, where the window managers take Alt+F5 to Alt+F11, Apply Changes also
+has Ctrl+Alt+U, Snapshot Save and Restore Ctrl+Alt+H and Ctrl+Alt+R, Step Back
+Ctrl+Alt+I and Focus Menu Bar Ctrl+Alt+M (JetBrains keymap: Run to Cursor
+Ctrl+Alt+C, Go to References Ctrl+Alt+F; its menu key stays F10). They are not
+Alt+Shift letters, because many Linux setups switch the keyboard layout on
+Alt+Shift; a key your desktop still takes can be rebound in `keymap.toml`.
+
+When several questions come at once (for example Apply Changes pressed twice),
+the strip shows the first and "(+N waiting)"; a question that is already
+shown or waiting is not asked again, and Enter is ignored for a moment after
+the next question appears so a double tap does not answer it.

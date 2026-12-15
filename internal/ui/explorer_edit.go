@@ -329,6 +329,8 @@ func (s *state) fileErrText(err error) string {
 		return s.tr.T("fileerr_not_in_trash")
 	case errors.Is(err, ide.ErrInUse):
 		return s.tr.T("fileerr_in_use")
+	case errors.Is(err, ide.ErrTrashFailed):
+		return s.tr.T("fileerr_trash_failed")
 	case errors.Is(err, ide.ErrSymlinkCopy):
 		return s.tr.T("fileerr_symlink")
 	case errors.Is(err, ide.ErrTooMany):

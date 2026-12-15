@@ -145,8 +145,13 @@ func (s *state) layoutMRUSwitcher(gtx layout.Context) {
 	if width < gtx.Dp(100) {
 		return
 	}
-	r := image.Rect(0, 0, width, rows*rowH+2*padY)
-	r = r.Add(image.Pt((win.X-width)/3, max((win.Y-r.Dy())/3, 0)))
+	more := n - rows // tabs the list cannot show at once
+	extra := 0
+	if more > 0 {
+		extra = rowH
+	}
+	r := image.Rect(0, 0, width, rows*rowH+extra+2*padY)
+	r = r.Add(image.Pt((win.X-width)/2, max((win.Y-r.Dy())/3, 0)))
 	kit.FillRRect(gtx.Ops, r.Inset(-1), gtx.Dp(theme.Space1)+1, tok().Border)
 	kit.FillRRect(gtx.Ops, r, gtx.Dp(theme.Space1), tok().Overlay)
 	for i, title := range titles {
@@ -159,5 +164,9 @@ func (s *state) layoutMRUSwitcher(gtx layout.Context) {
 			title += " ●"
 		}
 		s.drawText(gtx, image.Pt(row.Min.X+padX-gtx.Dp(4), row.Min.Y+(rowH-s.textH(gtx, sp))/2), title, sp, col, row.Dx()-2*padX+gtx.Dp(8))
+	}
+	if more > 0 {
+		y := r.Min.Y + padY + rows*rowH + (rowH-s.textH(gtx, sp))/2
+		s.drawText(gtx, image.Pt(r.Min.X+padX, y), s.tr.TF("tabswitch_more", map[string]any{"N": more}), sp, tok().TextSecondary, r.Dx()-2*padX)
 	}
 }
