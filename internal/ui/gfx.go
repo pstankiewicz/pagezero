@@ -614,6 +614,19 @@ func (s *state) askIsShownOrQueued(label string, buttons []askButton) bool {
 	return false
 }
 
+// askWithLabel finds the shown or a waiting chooser question by its label.
+func (s *state) askWithLabel(label string) *askStrip {
+	if a := s.gfx.ask; a != nil && !a.hasText && a.label == label {
+		return a
+	}
+	for _, q := range s.gfx.askQueue {
+		if !q.hasText && q.label == label {
+			return q
+		}
+	}
+	return nil
+}
+
 // askLabel is the text of a question; the shown one tells how many wait.
 func (s *state) askLabel(a *askStrip) string {
 	if n := len(s.gfx.askQueue); n > 0 && a == s.gfx.ask {
