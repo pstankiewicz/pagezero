@@ -178,7 +178,7 @@ ex:
 = spr_init, spr_set, spr_move, spr_image, spr_color, spr_show
 syn: spr_init(screen); spr_set(index, show, x, y, image, color, multi, xexpand, yexpand) (c64/sprites.h)
 en: A small sprite library. spr_init prepares the sprite pointers of a screen, spr_set sets everything of a sprite at once, and the others change one thing.
-pl: Mała biblioteka duszków. spr_init przygotowuje wskaźniki duszków ekranu, spr_set ustawia wszystko naraz, a pozostałe zmieniają jedną rzecz.
+pl: Mała biblioteka sprite'ów. spr_init przygotowuje wskaźniki sprite'ów ekranu, spr_set ustawia wszystko naraz, a pozostałe zmieniają jedną rzecz.
 err.en: The image is a block number (address / 64) inside the VIC bank. Positions are on the VIC grid: the visible area starts at x=24, y=50.
 err.pl: Obraz to numer bloku (adres / 64) w banku VIC. Pozycje są w siatce VIC: widoczny obszar zaczyna się od x=24, y=50.
 ex:

@@ -103,7 +103,7 @@ text = "Mapa pamięci jest pokazana"
 
 [[step]]
 title = "Pamięć jako znaki"
-text = "Uruchom debugger ({key:debug}). W panelu debuggera otwórz kartę Grafika: rysuje pamięć jako znaki, duszki albo bitmapę. Ustaw znaki pod adresem $3000: zobaczysz swój obrazek jako znak 1, obok pustych, a obrazek odświeża się przy każdym zatrzymaniu programu."
+text = "Uruchom debugger ({key:debug}). W panelu debuggera otwórz kartę Grafika: rysuje pamięć jako znaki, sprite'y albo bitmapę. Ustaw znaki pod adresem $3000: zobaczysz swój obrazek jako znak 1, obok pustych, a obrazek odświeża się przy każdym zatrzymaniu programu."
 [step.goal]
 kind = "panel"
 match = "gfx"

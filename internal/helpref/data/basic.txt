@@ -230,7 +230,7 @@ ex:
 = poke
 syn: POKE address, value
 en: Writes a byte (0 to 255) into memory at an address (0 to 65535). It is how BASIC programs control the screen, colours, sprites and sound.
-pl: Zapisuje bajt (0 do 255) w pamięci pod adresem (0 do 65535). Tak programy BASIC sterują ekranem, kolorami, duszkami i dźwiękiem.
+pl: Zapisuje bajt (0 do 255) w pamięci pod adresem (0 do 65535). Tak programy BASIC sterują ekranem, kolorami, sprite'ami i dźwiękiem.
 err.en: ?ILLEGAL QUANTITY for a value over 255 or an address outside 0-65535. A wrong address can crash the machine; $0801 and up holds your program.
 err.pl: ?ILLEGAL QUANTITY dla wartości powyżej 255 lub adresu poza 0-65535. Zły adres może zawiesić maszynę; od $0801 leży twój program.
 ex:
