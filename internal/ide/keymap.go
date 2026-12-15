@@ -571,6 +571,9 @@ func jetbrainsBase(mac bool) []Binding {
 var chordHints = map[Command]key.Name{
 	CmdViewFoldAll:   "0",
 	CmdViewUnfoldAll: "J",
+	// 8 is free in every preset; Ctrl+/ is Help on the word on a Mac and
+	// Toggle Comment elsewhere, so VS Code's Ctrl+K Ctrl+/ cannot be used.
+	CmdViewFoldComments: "8",
 }
 
 // Keymap maps keys to commands. The zero value has no bindings.

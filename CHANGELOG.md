@@ -15,6 +15,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Rename Symbol works on BASIC variables (BASIC V2, Simons' BASIC, TSB, BASIC 3.5 and 7.0): variables are told apart the way the ROM does (first two letters, type suffix, array or not), keywords inside unspaced text are respected, and all BASIC files of the project change in one undo step. New names that hold a keyword or collide with another variable are refused with a reason; spellings that share an identity (`SC` and `SCARE`) change together after a confirmation.
 - Next Tab and Previous Tab (Ctrl+PageDown and Ctrl+PageUp; Cmd+Alt+] and Cmd+Alt+[ on a Mac) step through the tabs in strip order; Ctrl+Tab still walks by recent use.
 
+- Fold All Comments has a key: Ctrl+K then Ctrl+8 (Cmd+K then Cmd+8 on a Mac) in both presets, shown in the View menu.
+
 ### Fixed
 
 - A TOML mistake in `pagezero.toml` that blocks a toolbar edit (machine, drive code, settings) now names its line and column instead of a generic message.

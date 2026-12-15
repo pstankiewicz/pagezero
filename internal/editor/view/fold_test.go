@@ -229,6 +229,20 @@ func TestFoldAllAndUnfoldAllChords(t *testing.T) {
 	}
 }
 
+func TestFoldCommentsChord(t *testing.T) {
+	h := newHarness(t, "; one\n; two\nlda #0\n")
+	h.ed.SetLanguage("asm")
+	h.press("8", key.ModShortcut)
+	if h.ed.IsFolded(0) {
+		t.Fatal("a lone Ctrl+8 folded")
+	}
+	h.press("K", key.ModShortcut)
+	h.press("8", key.ModShortcut)
+	if !h.ed.IsFolded(0) {
+		t.Fatal("Ctrl+K Ctrl+8 did not fold the comment run")
+	}
+}
+
 func TestFoldAtCaretKeys(t *testing.T) {
 	h := foldHarness(t)
 	h.ed.SetCaret(h.ed.Buf.LineStart(2)) // inside region 0-3, not on its header

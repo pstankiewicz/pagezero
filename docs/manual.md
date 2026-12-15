@@ -2997,7 +2997,7 @@ Ctrl+letter (Copy, Paste, Cut, Go to Definition on Ctrl+Shift+B ...). These keys
 In both keymaps:
 
 - Split Right (Ctrl+\\) is `:vs` or `Ctrl-W v`.
-- Fold All Comments (View > Editor, no key) folds every run of comment lines; a collapsed fold shows how many lines it hides. Fold All and Unfold All (Ctrl+K chords) are in the View menu, or `zM` and
+- Fold All Comments (View > Editor, Ctrl+K then Ctrl+8; Cmd+K then Cmd+8 on a Mac) folds every run of comment lines; a collapsed fold shows how many lines it hides. Fold All and Unfold All (Ctrl+K chords) are in the View menu, or `zM` and
   `zR`.
 - A Ctrl+Shift+letter with no command in either form goes to Vim as
   Ctrl+letter.
@@ -5484,6 +5484,7 @@ switches on your machine, turn off the hotkey in the Windows language settings
 | Alt+Up, Alt+Down, Esc | Add Caret Above, Below, Single Caret |
 | Mod+Shift+[, Mod+Shift+] | Fold, Unfold |
 | Mod+K then Mod+0, Mod+K then Mod+J | Fold All, Unfold All |
+| Mod+K then Mod+8 | Fold All Comments |
 | Alt+Z (Cmd+Alt+Z on a Mac) | Word Wrap |
 | Mod+B | Toggle Explorer |
 | Mod+Shift+P | Command Palette |
