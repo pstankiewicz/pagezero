@@ -314,3 +314,15 @@ func TestToolNameIsLocalised(t *testing.T) {
 		t.Errorf("acme name %q", got)
 	}
 }
+
+// A new check keeps the last result on the row until it is replaced.
+func TestToolsRecheckKeepsLastResult(t *testing.T) {
+	s, _ := testToolsState(t)
+	s.openTools("")
+	x := &s.xt
+	x.states["acme"] = extools.State{Status: extools.Found, Version: "0.97"}
+	s.xtRecheck()
+	if _, ok := x.states["acme"]; !ok {
+		t.Error("the last result was dropped by a new check")
+	}
+}

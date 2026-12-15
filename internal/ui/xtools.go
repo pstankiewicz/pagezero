@@ -326,7 +326,11 @@ func (s *state) xtRecheck() {
 	x := s.xtInit()
 	x.gen++
 	gen := x.gen
-	x.states = map[string]extools.State{}
+	// The last results stay on the rows until the new check replaces them,
+	// so reopening the window is not a wall of "checking".
+	if x.states == nil {
+		x.states = map[string]extools.State{}
+	}
 	x.pending = len(x.tools)
 	env := extools.Env{Settings: s.userSettings(), GOOS: x.goos}
 	tools := append([]extools.Tool(nil), x.tools...)
