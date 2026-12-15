@@ -548,7 +548,7 @@ default_compiler = ""         # "auto", "cc65", "oscar64" or "llvm-mos"
 
 [editor]
 minimap = false
-asm_info = true               # address, cycles and bytes in the gutter of assembler files
+asm_info = true               # address, cycles and bytes in the gutter of assembler files (hidden while the text area is under 40 characters wide)
 git_markers = true            # added, modified, deleted lines in the gutter
 pixel_font = false            # the built-in C64-style font
 petscii_glyphs = true         # {clr} and friends in strings as C64 characters
@@ -1202,7 +1202,9 @@ embedded deflated (about 38 KB in the binary).
 encyclopedia of code, tricks and mechanisms, in English and Polish. Type in
 the search box to find entries by words, tags, addresses (`$d012`, `d012`
 or `53266`) or mnemonics (`lax`); Polish letters can be typed without
-diacritics. The tag button narrows the list. Up and Down move in the list,
+diacritics. The tag button narrows the list. The mouse wheel scrolls the list
+(a thin scroll bar shows when there are more entries than rows); Up and Down
+move in the list and keep the selection in view,
 Page Up and Page Down scroll the entry, Escape closes the panel. The
 encyclopedia is a panel under the editor, not a window over it: the editor
 stays usable, so a snippet can be read next to the code it goes into, and the
