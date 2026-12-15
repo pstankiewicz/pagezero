@@ -309,13 +309,20 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 			status = s.tr.T("prof_off_nosession")
 		}
 	}
-	pp.cols(0, 0, col+1, status, c)
+	row := 1
+	x := (col + 1) * d.cw
+	if a == nil && s.monoW(pp.gtx, status, pp.size) > r.Dx()-x {
+		// The status does not fit after the buttons: it wraps on rows of its own.
+		row += s.hint(pp, 1, r.Dx(), status, c)
+	} else {
+		// The cell is the rest of the row: the glyphs are a little wider than
+		// the character grid, so a cell of the text's length would cut it.
+		pp.text(x, 0, max(r.Dx()-x, 0), status, c)
+	}
 
 	if a == nil {
 		// The hint wraps on rows of its own, so it is whole in a narrow dock.
-		for i, l := range wrapCols(s.tr.T("prof_none"), max(r.Dx()/d.cw-1, 10)) {
-			pp.text(0, (1+i)*d.rowH, r.Dx(), l, tok().TextSecondary)
-		}
+		s.hint(pp, row, r.Dx(), s.tr.T("prof_none"), tok().TextSecondary)
 		return
 	}
 	// Column headers; a click sorts.
@@ -470,8 +477,12 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	ts := s.dbgStatus.Timeline
 	live := dbg != nil
 	capReason := s.captureOffReason(live, ts.Busy || s.dbgStatus.VIC.Busy)
+	other := ""
+	if s.dbgStatus.VIC.Busy {
+		other = s.tr.T("off_other_running_vic")
+	}
 	col := s.offButton(pp, 0, 0, s.tr.T("tl_btn_capture"), capReason == "", capReason, s.captureFrame)
-	col = s.offButton(pp, 0, col, s.tr.T("tl_btn_cancel"), live && ts.Busy, s.cancelOffReason(live), func() { dbg.CancelTimeline() })
+	col = s.offButton(pp, 0, col, s.tr.T("tl_btn_cancel"), live && ts.Busy, s.cancelOffReason(live, other), func() { dbg.CancelTimeline() })
 	tl := s.keep.tl
 	col = s.offButton(pp, 0, col, s.tr.T("prof_btn_clear"), tl != nil, s.tr.T("tl_off_nodata"), s.timelineClear)
 	if tl != nil {
@@ -503,7 +514,7 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 		pp.cols(0, 0, col+1, capReason, tok().TextSecondary)
 	}
 	if tl == nil {
-		pp.text(0, d.rowH, r.Dx(), s.tr.T("tl_none"), tok().TextSecondary)
+		s.hint(pp, 1, r.Dx(), s.tr.T("tl_none"), tok().TextSecondary)
 		return
 	}
 	v := d.timelineFor(tl, s.keep.tlGen)
