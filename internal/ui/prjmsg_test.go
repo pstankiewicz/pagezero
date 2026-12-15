@@ -104,3 +104,19 @@ func TestSyntaxIssueNamesLineAndColumn(t *testing.T) {
 		t.Fatalf("got %q, want it to contain %q (line %d col %d)", got, want, is.Line, is.Col)
 	}
 }
+
+func TestTomlFailedOffersToOpenTheFile(t *testing.T) {
+	root := demoProject(t)
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	s.tomlFailed("could not change", errors.New("other"))
+	acts := toastActLabels(s, "toml-edit")
+	if len(acts) != 1 || acts[0].label != s.tr.T("toml_open_action") {
+		t.Fatalf("acts %+v", acts)
+	}
+	acts[0].act()
+	if od := s.tomlDoc(); od == nil {
+		t.Fatal("pagezero.toml was not opened")
+	}
+}
