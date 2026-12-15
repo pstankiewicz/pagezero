@@ -17,7 +17,7 @@ func (s *state) undoDeleteItems() []menuItem {
 // project, that folder ("main.asm (src/lib)"), so two deletes of the same name
 // can be told apart.
 func (s *state) undoDeleteLabel(e *trashEntry) string {
-	if s.exp.root == nil || e.dir == "" {
+	if s.exp.root == nil || e.dir == "" || len(e.dirs) > 1 { // several folders: none fits
 		return e.name
 	}
 	rel := ide.RelSlash(s.exp.root.path, e.dir)

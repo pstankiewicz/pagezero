@@ -339,9 +339,30 @@ func (s *state) expSelectToggle(n, prev *node) {
 	}
 	if e.multi[n] {
 		delete(e.multi, n)
-	} else {
-		e.multi[n] = true
+		// The row is out: the selection, the anchor and so Delete must
+		// follow a row that is still in.
+		if len(e.multi) == 0 {
+			e.multi = nil
+			e.sel, e.anchor = n, n
+			return
+		}
+		var keep *node
+		for _, r := range e.rows {
+			if e.multi[r.n] {
+				keep = r.n
+				break
+			}
+		}
+		if keep == nil {
+			for m := range e.multi {
+				keep = m
+				break
+			}
+		}
+		e.sel, e.anchor = keep, keep
+		return
 	}
+	e.multi[n] = true
 	e.sel, e.anchor = n, n
 }
 
