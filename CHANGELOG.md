@@ -10,6 +10,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- The English UI, manual and tutorials say "cursor" instead of "caret" (Add Cursor Above, Single Cursor, Insert … at Cursor); command ids and key settings are unchanged. Polish: the multi-cursor count uses the right plural ("5 kursorów").
+
+### Fixed
+
+- A MEGA65 (xemu) or Commander X16 emulator no longer outlives a failed session: it runs in its own process group and Stop ends the whole group; on Linux it also ends when PageZero dies.
+
 ## [1.4.0] - 2026-12-15
 
 PageZero 1.4.0 is a polish and usability release. It adds Rename Symbol for assembly, C and BASIC variables, a command palette with prefixes, a References panel, Replace in Files with undo, and a split Git History view. Debugging gets editable memory, a dock splitter, a Debug to Here command, Frame Capture and a Restart that rebuilds first. The start screen, New Project, Settings, the Tools window and the Explorer (drag and drop, in-place names, Undo Delete) are reworked, and Ctrl+Tab shows a list of recent tabs. Keys that Linux and macOS window managers take have new defaults, many texts are translated or reworded in English and Polish, and the audit rounds fixed a long list of smaller problems. The Windows Recycle Bin undo (including `subst` drives), the volume trash on a second drive (macOS and Linux), the Linux Ctrl+Alt keys and the Ctrl+Tab switcher on Windows and Linux were not tried on real systems.

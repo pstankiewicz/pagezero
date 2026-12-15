@@ -29,7 +29,7 @@ text = "LDA #$05 and STA $D020 are in the program"
 
 [[step]]
 title = "Help on a number"
-text = "Put the caret on $d020 and press {key:help.symbol}. The help panel opens under the editor with the full page of the cell: its name (EXTCOL), what it does, a table of its bits (only bits 0 to 3 count, the others read as 1) and what the cell is in each $01 configuration."
+text = "Put the cursor on $d020 and press {key:help.symbol}. The help panel opens under the editor with the full page of the cell: its name (EXTCOL), what it does, a table of its bits (only bits 0 to 3 count, the others read as 1) and what the cell is in each $01 configuration."
 [step.goal]
 kind = "helpcell"
 addr = 53280
@@ -47,7 +47,7 @@ text = "Choose Next when you have tried hover and the menu"
 [[step]]
 chapter = "2. Other ways to name a cell"
 title = "A decimal number in BASIC"
-text = "A cell can be written in any notation, in any language. Open src/demo.bas from the explorer (or with quick open). Line 20 has POKE 53281,6: put the caret on 53281 and press {key:help.symbol}. It is the same kind of page, now for $D021, the background colour. The arguments of PEEK, POKE, SYS and WAIT are all understood."
+text = "A cell can be written in any notation, in any language. Open src/demo.bas from the explorer (or with quick open). Line 20 has POKE 53281,6: put the cursor on 53281 and press {key:help.symbol}. It is the same kind of page, now for $D021, the background colour. The arguments of PEEK, POKE, SYS and WAIT are all understood."
 [step.goal]
 kind = "helpcell"
 addr = 53281
@@ -71,7 +71,7 @@ text = "The constant border = $D020 is used by a STA"
 
 [[step]]
 title = "Help on a label"
-text = "Put the caret on border in the line sta border and press {key:help.symbol}. PageZero follows the constant to $D020 and shows the same page. The same works for the register blocks of C headers (VIC.bordercolor), for Prog8 (c64.EXTCOL), for the code name of a cell (EXTCOL) and for expressions such as $d000+32."
+text = "Put the cursor on border in the line sta border and press {key:help.symbol}. PageZero follows the constant to $D020 and shows the same page. The same works for the register blocks of C headers (VIC.bordercolor), for Prog8 (c64.EXTCOL), for the code name of a cell (EXTCOL) and for expressions such as $d000+32."
 [step.goal]
 kind = "helpcell"
 addr = 53280
@@ -92,7 +92,7 @@ text = "LDA $01 is in the program"
 
 [[step]]
 title = "The eight configurations"
-text = "Put the caret on $01 and press {key:help.symbol}. The page explains bits 0 to 5 and has the table of the eight memory configurations of the $01 port, with the power-on one in bold: what an address like $A000, $D000 or $E000 is in each of them (RAM, ROM, I/O, character ROM). When a value cannot be known without running the program, the page says so instead of guessing. The same documentation covers all 65536 addresses: zero page, stack, vectors, screen, colour RAM, the ROMs and I/O. Section 13 of the manual lists every way in."
+text = "Put the cursor on $01 and press {key:help.symbol}. The page explains bits 0 to 5 and has the table of the eight memory configurations of the $01 port, with the power-on one in bold: what an address like $A000, $D000 or $E000 is in each of them (RAM, ROM, I/O, character ROM). When a value cannot be known without running the program, the page says so instead of guessing. The same documentation covers all 65536 addresses: zero page, stack, vectors, screen, colour RAM, the ROMs and I/O. Section 13 of the manual lists every way in."
 [step.goal]
 kind = "helpcell"
 addr = 1

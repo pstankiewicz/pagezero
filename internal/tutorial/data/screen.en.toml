@@ -75,7 +75,7 @@ text = "Memory $D018 holds $1C in the running machine"
 [[step]]
 chapter = "2. Draw"
 title = "Open the character editor"
-text = """Put the caret on the !binary line and press {key:gfx.editAtCaret} (Tools > Edit Data at Caret in Graphics Editor). The character editor opens on glyph.bin. If it asks what the data is, choose the character set. Click the squares to draw a picture, for example a brick or a smiley. Every change is written to the file at once.
+text = """Put the cursor on the !binary line and press {key:gfx.editAtCaret} (Tools > Edit Data at Cursor in Graphics Editor). The character editor opens on glyph.bin. If it asks what the data is, choose the character set. Click the squares to draw a picture, for example a brick or a smiley. Every change is written to the file at once.
 
 The editor knows the real limits of the VIC: in multicolour mode it refuses colours that do not fit a cell and says which."""
 [step.goal]

@@ -263,7 +263,7 @@ text = "The build succeeds"
 
 [[step]]
 title = "Set a breakpoint"
-text = "Click in the gutter next to the INX line, or press the Toggle Breakpoint key with the caret on it. A red dot marks the line."
+text = "Click in the gutter next to the INX line, or press the Toggle Breakpoint key with the cursor on it. A red dot marks the line."
 [step.goal]
 kind = "read"
 text = "A breakpoint is set on the INX line (choose Next)"
