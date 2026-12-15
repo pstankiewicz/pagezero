@@ -300,3 +300,17 @@ func TestViceBarInstallsDirectly(t *testing.T) {
 		t.Errorf("selected %s", tl.ID)
 	}
 }
+
+// The ROM row is a phrase, so it is named in the UI's language; a product
+// name stays as it is.
+func TestToolNameIsLocalised(t *testing.T) {
+	h := newUXBarRig(t, "pl")
+	rom, _ := extools.ByID("vice_roms")
+	if got := h.s.toolName(rom); got == rom.Name || !strings.Contains(got, "VICE") {
+		t.Errorf("vice_roms name %q", got)
+	}
+	acme, _ := extools.ByID("acme")
+	if got := h.s.toolName(acme); got != "ACME" {
+		t.Errorf("acme name %q", got)
+	}
+}

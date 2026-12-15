@@ -57,7 +57,7 @@ func (s *state) openFileLine(rel string, line, col int) bool {
 	}
 	abs, err := s.ws.Project.Resolve(rel)
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": rel, "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": rel, "Err": s.osErrText(err)})
 		return false
 	}
 	if !s.openPath(abs) {

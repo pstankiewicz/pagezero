@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"pagezero/internal/ide"
 )
 
 func TestOsErrTextHasNoSystemText(t *testing.T) {
@@ -68,5 +70,21 @@ func TestGitDeleteButtonsHaveOwnLabels(t *testing.T) {
 	a, b, c := tr.T("git_btn_delete_branch"), tr.T("git_btn_delete_tag"), tr.T("git_btn_drop_stash")
 	if a == b || b == c || a == c {
 		t.Fatalf("shared labels: %q %q %q", a, b, c)
+	}
+}
+
+// A settings file that cannot be written says why in the UI's language, not
+// with the English text of the operating system.
+func TestSettingsNotSavedIsLocalised(t *testing.T) {
+	h := newUXBarRig(t, "pl")
+	s := h.s
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.cfg = &ide.UserConfig{Dir: filepath.Join(blocker, "cfg")}
+	s.setUILanguage("pl", true)
+	if s.status == "" || strings.Contains(s.status, blocker) || strings.Contains(s.status, "not a directory") {
+		t.Errorf("status %q shows the system text", s.status)
 	}
 }
