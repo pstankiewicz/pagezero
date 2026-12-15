@@ -126,6 +126,43 @@ func (s *state) button(pp *dockPainter, row, col int, label string, enabled bool
 	return (r.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
 }
 
+// offBtn builds a text button that, when disabled, carries the reason it is
+// off as its tip (and so as its accessible name).
+func offBtn(label string, enabled bool, reason string, act func()) dockBtn {
+	b := dockBtn{label: label, enabled: enabled, act: act}
+	if !enabled {
+		b.tip = reason
+	}
+	return b
+}
+
+// offButton draws an offBtn at a row and column and returns the next column.
+func (s *state) offButton(pp *dockPainter, row, col int, label string, enabled bool, reason string, act func()) int {
+	d := s.dbg
+	r := s.drawDockBtn(pp, image.Pt(col*d.cw, row*d.rowH), offBtn(label, enabled, reason, act))
+	return (r.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
+}
+
+// captureOffReason says why Capture frame is off: no session, or another
+// capture is running ("" when it is on).
+func (s *state) captureOffReason(live, busy bool) string {
+	switch {
+	case !live:
+		return s.tr.T("prof_off_nosession")
+	case busy:
+		return s.tr.T("prof_busy")
+	}
+	return ""
+}
+
+// cancelOffReason says why Cancel is off.
+func (s *state) cancelOffReason(live bool) string {
+	if !live {
+		return s.tr.T("prof_off_nosession")
+	}
+	return s.tr.T("off_nothing_running")
+}
+
 // buttonRow draws buttons from the left edge of an area w pixels wide and
 // wraps them onto further rows when they do not fit. info, when not empty,
 // follows the last button, on a row of its own when it does not fit after

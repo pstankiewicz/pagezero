@@ -798,7 +798,7 @@ func (s *state) gitUnsavedDocs() []string {
 	docs := s.gitRepoDocs()
 	for i, d := range docs {
 		if i == 8 {
-			names = append(names, "...")
+			names = append(names, "…")
 			break
 		}
 		names = append(names, d.doc.Name())

@@ -129,7 +129,6 @@ var sameInPolish = map[string]bool{
 	"git_title":                   true,
 	"git_btn_fetch":               true,
 	"git_btn_pull":                true,
-	"git_btn_push":                true,
 	"git_commit_title":            true,
 	"git_tab_stash":               true,
 	"git_btn_stash_pop":           true,
@@ -244,6 +243,13 @@ func TestPolishGitTermsAreConsistent(t *testing.T) {
 		for _, bad := range []string{"schowek", "schowk", "wyślij", "wysłan", "wysłano", "merge lub", "merge "} {
 			if strings.Contains(low, bad) {
 				t.Errorf("%s: %q uses %q, which is not the agreed term", id, s, bad)
+			}
+		}
+		// A button or command that is a verb says "wypchnij", not "push"; the
+		// noun in a sentence ("Push odrzucony") may stay.
+		if id == "git_btn_push" || id == "git_btn_commit_push" {
+			if strings.HasPrefix(low, "push") || strings.HasSuffix(low, " push") {
+				t.Errorf("%s: %q should say wypchnij", id, s)
 			}
 		}
 	}

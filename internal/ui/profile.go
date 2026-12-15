@@ -264,13 +264,7 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		prof.tip = s.profOffTip(live, ps.Busy, true)
 	}
 	// off gives the reason a disabled button is off (its tooltip).
-	off := func(label string, enabled bool, reason string, act func()) dockBtn {
-		b := dockBtn{label: label, enabled: enabled, act: act}
-		if !enabled {
-			b.tip = reason
-		}
-		return b
-	}
+	off := offBtn
 	countingReason := s.profOffTip(live, ps.Busy, ps.Mode == ide.ProfileCounting)
 	pr := s.drawDockBtn(pp, image.Pt(0, 0), prof)
 	col := (pr.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
@@ -318,7 +312,10 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	pp.cols(0, 0, col+1, status, c)
 
 	if a == nil {
-		pp.text(0, d.rowH, r.Dx(), s.tr.T("prof_none"), tok().TextSecondary)
+		// The hint wraps on rows of its own, so it is whole in a narrow dock.
+		for i, l := range wrapCols(s.tr.T("prof_none"), max(r.Dx()/d.cw-1, 10)) {
+			pp.text(0, (1+i)*d.rowH, r.Dx(), l, tok().TextSecondary)
+		}
 		return
 	}
 	// Column headers; a click sorts.
@@ -472,10 +469,11 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	dbg := s.ctl.Debug() // nil when the session has ended; the last result is still shown
 	ts := s.dbgStatus.Timeline
 	live := dbg != nil
-	col := s.button(pp, 0, 0, s.tr.T("tl_btn_capture"), live && !ts.Busy && !s.dbgStatus.VIC.Busy, s.captureFrame)
-	col = s.button(pp, 0, col, s.tr.T("tl_btn_cancel"), live && ts.Busy, func() { dbg.CancelTimeline() })
+	capReason := s.captureOffReason(live, ts.Busy || s.dbgStatus.VIC.Busy)
+	col := s.offButton(pp, 0, 0, s.tr.T("tl_btn_capture"), capReason == "", capReason, s.captureFrame)
+	col = s.offButton(pp, 0, col, s.tr.T("tl_btn_cancel"), live && ts.Busy, s.cancelOffReason(live), func() { dbg.CancelTimeline() })
 	tl := s.keep.tl
-	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), tl != nil, s.timelineClear)
+	col = s.offButton(pp, 0, col, s.tr.T("prof_btn_clear"), tl != nil, s.tr.T("tl_off_nodata"), s.timelineClear)
 	if tl != nil {
 		col = s.iconButton(pp, 0, col, icons.ChevronLeft, s.tr.T("gfx_frame_prev"), true, func() { d.tlStep(-1, len(tl.Frames)) })
 		col = s.iconButton(pp, 0, col, icons.ChevronRight, s.tr.T("gfx_frame_next"), true, func() { d.tlStep(1, len(tl.Frames)) })
@@ -500,6 +498,9 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 			label += "  " + s.tr.T("tl_prior")
 		}
 		pp.cols(0, 0, col+1, label, tok().TextSecondary)
+	default:
+		// No other text: say why Capture may be off, visibly and without hover.
+		pp.cols(0, 0, col+1, capReason, tok().TextSecondary)
 	}
 	if tl == nil {
 		pp.text(0, d.rowH, r.Dx(), s.tr.T("tl_none"), tok().TextSecondary)

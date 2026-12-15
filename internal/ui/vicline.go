@@ -184,12 +184,16 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	if d.vicOnly {
 		filter = s.tr.T("vic_btn_all")
 	}
+	capReason := s.captureOffReason(live, vs.Busy || s.dbgStatus.Timeline.Busy)
+	nodata := s.tr.T("vic_off_nodata")
+	filterBtn := offBtn(filter, c != nil, nodata, func() { d.vicOnly = !d.vicOnly; d.top[tabVIC] = 0 })
+	filterBtn.on = d.vicOnly
 	btns := []dockBtn{
-		{label: s.tr.T("tl_btn_capture"), enabled: live && !vs.Busy && !s.dbgStatus.Timeline.Busy, act: s.captureFrame},
-		{label: s.tr.T("tl_btn_cancel"), enabled: live && vs.Busy, act: func() { dbg.CancelVIC() }},
-		{label: s.tr.T("prof_btn_clear"), enabled: c != nil, act: s.vicClear},
-		{label: filter, enabled: c != nil, on: d.vicOnly, act: func() { d.vicOnly = !d.vicOnly; d.top[tabVIC] = 0 }},
-		{label: s.tr.T("vic_btn_copy"), enabled: c != nil, act: s.vicCopy},
+		offBtn(s.tr.T("tl_btn_capture"), capReason == "", capReason, s.captureFrame),
+		offBtn(s.tr.T("tl_btn_cancel"), live && vs.Busy, s.cancelOffReason(live), func() { dbg.CancelVIC() }),
+		offBtn(s.tr.T("prof_btn_clear"), c != nil, nodata, s.vicClear),
+		filterBtn,
+		offBtn(s.tr.T("vic_btn_copy"), c != nil, nodata, s.vicCopy),
 	}
 	vicNarrowButtons(btns, r.Dx() < 90*d.cw)
 	info, ic := "", tok().TextSecondary
@@ -203,6 +207,8 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 		if c.Truncated {
 			info += "  " + s.tr.T("vic_truncated")
 		}
+	case capReason != "":
+		info = capReason // say why Capture is off, visibly and without hover
 	}
 	// In a narrow dock the buttons take more than one row: the rest of the
 	// tab moves down and the table shows fewer rows.
