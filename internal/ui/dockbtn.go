@@ -70,6 +70,7 @@ func (s *state) drawDockBtn(pp *dockPainter, p image.Point, b dockBtn) image.Rec
 		// A disabled button still shows its tip: it tells why it is off.
 		s.dockTip(pp, r.Add(pp.org), d.mouse.In(r.Add(pp.org)), b.tip)
 	}
+	name = dockBtnA11yName(b, name)
 	desc := sem{role: roleButton, label: name, disabled: !b.enabled, selected: b.on}
 	if b.enabled && b.act != nil {
 		pp.zoneS(r, b.act, desc)
@@ -77,6 +78,15 @@ func (s *state) drawDockBtn(pp *dockPainter, p image.Point, b dockBtn) image.Rec
 		semOnly(pp.gtx, r.Add(pp.org), desc)
 	}
 	return r
+}
+
+// dockBtnA11yName is the accessible name of a dock button: a disabled text
+// button carries the reason it is off, so it is not hover only.
+func dockBtnA11yName(b dockBtn, name string) string {
+	if !b.enabled && b.tip != "" && b.icon == icons.None {
+		return name + ": " + b.tip
+	}
+	return name
 }
 
 // dockTip shows the tooltip of a dock button the pointer rests on, after
