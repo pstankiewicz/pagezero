@@ -327,6 +327,10 @@ func (s *state) renameRefusal(err error, j *renameJob) string {
 		return s.tr.TF("rename_err_basic_reserved", a)
 	case errors.Is(err, ide.ErrRenameKeyword):
 		return s.tr.TF("rename_err_basic_keyword", a)
+	case errors.Is(err, ide.ErrRenameSigChars):
+		return s.tr.TF("rename_err_basic_sigchars", a)
+	case errors.Is(err, ide.ErrRenameUnsure):
+		return s.tr.TF("rename_err_basic_unsure", a)
 	case errors.Is(err, ide.ErrRenameMerges):
 		return s.tr.TF("rename_err_basic_merges", a)
 	case errors.Is(err, ide.ErrRenameLang):

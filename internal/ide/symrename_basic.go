@@ -15,6 +15,11 @@ var (
 	ErrRenameReserved = errors.New("rename: a reserved variable")
 	ErrRenameKeyword  = errors.New("rename: the name holds a BASIC keyword")
 	ErrRenameMerges   = errors.New("rename: the new name would merge with the text next to it")
+	// ErrRenameSigChars: in BASIC 65 it is not certain how many characters
+	// of a name count, and two names differ only after the second.
+	ErrRenameSigChars = errors.New("rename: not certain whether these BASIC names are the same variable")
+	// ErrRenameUnsure: a name that may be a literal or a label.
+	ErrRenameUnsure = errors.New("rename: a name that may not be a variable")
 )
 
 // maxBasicName is the longest name a rename accepts.
@@ -96,11 +101,14 @@ func PlanBasicRename(x *SymbolIndex, srcs []RefSource, from string, m machine.Pr
 		return nil, ErrRenameUnknown
 	}
 	key, old := cur.Key, cur.Name
-	if basic.ReservedVar(key) {
+	if cur.Doubt {
+		return nil, ErrRenameUnsure
+	}
+	if basic.ReservedVarIn(dia, cur.Short) {
 		return nil, ErrRenameReserved
 	}
 	suffix, array, fn := cur.Suffix, cur.Array, cur.Fn
-	var newKey string
+	var newKey, newShort string
 	if new != "" {
 		if err := checkBasicName(dia, new); err != nil {
 			return nil, err
@@ -108,8 +116,9 @@ func PlanBasicRename(x *SymbolIndex, srcs []RefSource, from string, m machine.Pr
 		if strings.EqualFold(old, new) {
 			return nil, ErrRenameSame
 		}
-		newKey = basic.VarKey(new, suffix, array, fn)
-		if basic.ReservedVar(newKey) {
+		newKey = basic.VarKeyIn(dia, new, suffix, array, fn)
+		newShort = basic.VarKey(new, suffix, array, fn)
+		if basic.ReservedVarIn(dia, newShort) {
 			return nil, ErrRenameReserved
 		}
 	}
@@ -121,6 +130,16 @@ func PlanBasicRename(x *SymbolIndex, srcs []RefSource, from string, m machine.Pr
 		}
 		var spans []basicSpan
 		for _, o := range f.occ {
+			if o.Doubt && (o.Short == cur.Short || o.Short == newShort) {
+				return nil, ErrRenameUnsure
+			}
+			if dia == basic.BASIC65 {
+				// BASIC 65: names that agree on two characters but not
+				// whole may or may not be one variable.
+				if (o.Short == cur.Short && o.Key != key) || (new != "" && o.Short == newShort && o.Key != newKey && o.Key != key) {
+					return nil, ErrRenameSigChars
+				}
+			}
 			if new != "" && o.Key == newKey && newKey != key {
 				return nil, ErrRenameExists
 			}

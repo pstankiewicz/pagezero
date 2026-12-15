@@ -2616,8 +2616,7 @@ The one exception is the menu bar on a Mac, which is the system's.
     and C variables. On a Mac Rename Symbol is also Cmd+Alt+R (Cmd+Alt+V in the
     JetBrains keymap, where Cmd+Alt+R is Resume Program), so no Fn is needed.
     **BASIC variables** are renamed too (BASIC V2, Simons' BASIC, TSB, BASIC 3.5
-    and 7.0; the X16 and MEGA65 dialects are not supported and offer Replace in
-    Files). Put the caret on a variable and press F2. The rename follows the
+    and 7.0, X16 BASIC and BASIC 65). Put the caret on a variable and press F2. The rename follows the
     ROM: a variable is told apart by its first two letters, its type suffix
     (`A`, `A$` and `A%` are three variables) and whether it is an array (`A(`
     is another variable than `A`), and keywords are found inside unspaced text
@@ -2629,8 +2628,18 @@ The one exception is the menu bar on a Mac, which is the system's.
     variable). A new name must be letters and digits, start with a letter, hold
     no keyword (`SCORE` holds `OR`) and not be the variable of another name in
     the project (same first two letters, suffix and array); `TI`, `TI$`, `ST`
-    and `DS` are the system's and are refused. One undo step puts everything
-    back. Other languages are not supported.
+    and `DS` are the system's and are refused (on the X16 `TI`, `TI$` and `ST`;
+    in BASIC 65 also `DS`, `DS$`, `EL`, `ER` and `DT$`). One undo step puts everything
+    back. In the X16 and BASIC 65 dialects the words of that BASIC count as
+    keywords (`MODE` holds `MOD` on the X16), `$FF` and `%1010` are numbers and
+    not variables, and a name next to `&` or `@`, or running on from a `$hex`
+    number, is never changed (a rename that could touch it is refused with a
+    reason). The X16 follows BASIC V2 (two significant letters). For BASIC 65
+    it is not certain how many letters count, so a variable is identified by
+    its whole name, and the rename is refused when two names agree on their
+    first two letters but differ after them (`SC` and `SCARE`), or when the new
+    name would do so; use Replace in Files then. Files of another dialect are
+    left alone. Other languages are not supported.
   - **Go to Address** (Ctrl+Shift+Y; Cmd+Alt+G on a Mac; Ctrl+Shift+G in the JetBrains keymap,
     since the VS Code keymap has the Git panel there) asks for an address in
     any notation the memory documentation reads (`$c000`, `49152`, `0xC000`, `%1100000000000000`,
