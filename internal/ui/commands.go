@@ -189,7 +189,7 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		var acts []toastAct
 		if isTomlErr(ws.Err) { // an unreadable folder has no file to open
 			file := filepath.Join(ws.Root, project.FileName)
-			line, col := tomlErrPos(ws.Err)
+			line, col := tomlErrPos(ws.Err, s.readTomlFile(ws.Root))
 			acts = []toastAct{{
 				label: s.tr.T("toml_open_action"), primary: true,
 				act: func() {

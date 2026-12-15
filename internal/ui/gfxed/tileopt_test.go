@@ -238,3 +238,27 @@ func BenchmarkTileMapPaint(b *testing.B) {
 		b.Fatalf("the map was drawn from scratch %d times", e.tiles.mapBuilds-builds)
 	}
 }
+
+// Every shorter wording of the usage line keeps all the counts.
+func TestUsageLevelsKeepCounts(t *testing.T) {
+	h := messy(t)
+	chars, tiles := h.ed.Usage()
+	for _, lang := range []string{"en", "pl"} {
+		l, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.ed.SetTranslator(l)
+		prev := 1 << 30
+		for lv := 0; lv < usageLevels; lv++ {
+			s := h.ed.usageSummaryLevel(chars, tiles, lv)
+			if !strings.Contains(s, "3/5") || !strings.Contains(s, "3/4") || strings.HasPrefix(s, "gfx_") {
+				t.Errorf("%s level %d: %q", lang, lv, s)
+			}
+			if len(s) > prev {
+				t.Errorf("%s level %d is longer: %q", lang, lv, s)
+			}
+			prev = len(s)
+		}
+	}
+}

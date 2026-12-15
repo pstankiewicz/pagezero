@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -100,16 +101,32 @@ func (s *state) tomlFailed(text string, err error) {
 	if s.ws.Project == nil {
 		return
 	}
-	line, col := tomlErrPos(err)
+	line, col := tomlErrPos(err, s.readTomlFile(s.ws.Project.Root))
 	s.notify(notice{kind: toastError, key: "toml-edit", text: text, acts: []toastAct{{
 		label: s.tr.T("toml_open_action"), primary: true,
 		act: func() { s.openFileLine(project.FileName, line, col) },
 	}}})
 }
 
+// readTomlFile is the text of pagezero.toml in dir (at most 1 MiB), or "".
+func (s *state) readTomlFile(dir string) string {
+	f, err := os.Open(filepath.Join(dir, project.FileName))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxReload))
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
 // tomlErrPos is the line (1-based) and column (0-based) of the mistake that
-// err names in pagezero.toml, or the start of the file.
-func tomlErrPos(err error) (line, col int) {
+// err names in pagezero.toml (src is its text), or the start of the file. A
+// validation issue that names a field ("targets[0].output") is placed at that
+// key, or at the nearest table or key above it that exists.
+func tomlErrPos(err error, src string) (line, col int) {
 	line, col = 1, 0
 	var pe toml.ParseError
 	var ve *project.ValidationError
@@ -120,7 +137,15 @@ func tomlErrPos(err error) (line, col int) {
 		for _, is := range ve.Issues {
 			if is.Key == "prj_syntax" && is.Line > 0 {
 				line, col = is.Line, max(is.Col-1, 0)
-				break
+				return line, col
+			}
+		}
+		for _, is := range ve.Issues {
+			if is.Field == "" {
+				continue
+			}
+			if l := tomlFieldLine(src, is.Field); l > 0 {
+				return l, 0
 			}
 		}
 	}
@@ -133,4 +158,134 @@ func isTomlErr(err error) bool {
 	var pe toml.ParseError
 	var ve *project.ValidationError
 	return errors.As(err, &pe) || errors.As(err, &ve)
+}
+
+// tomlFieldLine finds the line (1-based) where a field such as
+// "targets[0].output" is set in the TOML text src: its key, else its table
+// header, else the nearest parent that is there. 0 when nothing fits. The scan
+// is one pass over the lines. It knows [table], [[array of tables]] and dotted
+// keys; it does not read inside inline tables or multi-line values.
+func tomlFieldLine(src, field string) int {
+	at := map[string]int{} // canonical field -> first line
+	arrays := map[string]int{}
+	prefix := "" // canonical name of the current table
+	inMulti := ""
+	line := 0
+	for rest := src; rest != ""; {
+		var ln string
+		if i := strings.IndexByte(rest, '\n'); i >= 0 {
+			ln, rest = rest[:i], rest[i+1:]
+		} else {
+			ln, rest = rest, ""
+		}
+		line++
+		ln = strings.TrimSpace(strings.TrimSuffix(ln, "\r"))
+		if inMulti != "" { // inside a multi-line string value
+			if strings.Contains(ln, inMulti) {
+				inMulti = ""
+			}
+			continue
+		}
+		if ln == "" || ln[0] == '#' {
+			continue
+		}
+		if ln[0] == '[' {
+			array := strings.HasPrefix(ln, "[[")
+			end := strings.IndexByte(ln, ']')
+			if end < 0 {
+				continue
+			}
+			name := ln[1:end]
+			if array {
+				name = ln[2:end]
+			}
+			segs := tomlSplitKey(name)
+			canon := ""
+			for i, sg := range segs {
+				if canon != "" {
+					canon += "."
+				}
+				canon += sg
+				if v, ok := arrays[canon]; ok && !(array && i == len(segs)-1) {
+					canon += "[" + strconv.Itoa(v) + "]"
+				}
+			}
+			if array {
+				n, ok := arrays[canon]
+				if !ok {
+					n = -1
+				}
+				arrays[canon] = n + 1
+				canon += "[" + strconv.Itoa(n+1) + "]"
+			}
+			prefix = canon
+			if _, ok := at[prefix]; !ok {
+				at[prefix] = line
+			}
+			continue
+		}
+		eq := strings.IndexByte(ln, '=')
+		if eq <= 0 {
+			continue
+		}
+		k := prefix
+		for _, sg := range tomlSplitKey(strings.TrimSpace(ln[:eq])) {
+			if k != "" {
+				k += "."
+			}
+			k += sg
+		}
+		if _, ok := at[k]; !ok {
+			at[k] = line
+		}
+		val := strings.TrimSpace(ln[eq+1:])
+		for _, q := range []string{`"""`, `'''`} {
+			if strings.HasPrefix(val, q) && !strings.Contains(val[3:], q) {
+				inMulti = q
+			}
+		}
+	}
+	for f := field; f != ""; {
+		if l, ok := at[f]; ok {
+			return l
+		}
+		if strings.HasSuffix(f, "]") {
+			i := strings.LastIndexByte(f, '[')
+			if i < 0 {
+				break
+			}
+			f = f[:i]
+		} else if i := strings.LastIndexByte(f, '.'); i >= 0 {
+			f = f[:i]
+		} else {
+			break
+		}
+	}
+	return 0
+}
+
+// tomlSplitKey splits a dotted TOML key into its parts, dropping quotes.
+func tomlSplitKey(k string) []string {
+	var out []string
+	var cur strings.Builder
+	var quote byte
+	for i := 0; i < len(k); i++ {
+		c := k[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			} else {
+				cur.WriteByte(c)
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '.':
+			out = append(out, strings.TrimSpace(cur.String()))
+			cur.Reset()
+		default:
+			cur.WriteByte(c)
+		}
+	}
+	return append(out, strings.TrimSpace(cur.String()))
 }

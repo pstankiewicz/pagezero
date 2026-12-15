@@ -3,6 +3,7 @@ package convert
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -240,5 +241,23 @@ func TestScaleOtherImageTypes(t *testing.T) {
 	out, err = Scale(n, 4, 4, 4, ScaleOptions{})
 	if err != nil || out.NRGBAAt(0, 0).R != 7 {
 		t.Errorf("offset source: %v", err)
+	}
+}
+
+func TestDecodeSentinelErrors(t *testing.T) {
+	if _, _, err := DecodeBytes([]byte("not a picture"), DefaultLimits); !errors.Is(err, ErrFormat) {
+		t.Fatalf("garbage: %v", err)
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 40, 40))); err != nil {
+		t.Fatal(err)
+	}
+	small := Limits{MaxBytes: 1 << 20, MaxWidth: 16, MaxHeight: 16, MaxPixels: 256}
+	if _, _, err := DecodeBytes(buf.Bytes(), small); !errors.Is(err, ErrTooBig) {
+		t.Fatalf("size: %v", err)
+	}
+	tiny := Limits{MaxBytes: 10, MaxWidth: 16, MaxHeight: 16, MaxPixels: 256}
+	if _, _, err := DecodeBytes(buf.Bytes(), tiny); !errors.Is(err, ErrTooBig) {
+		t.Fatalf("bytes: %v", err)
 	}
 }

@@ -275,6 +275,22 @@ func (s *state) loadImage(text string) {
 	}()
 }
 
+// importErrText is the text of a failure to load a picture: a translated
+// sentence for a file that is no picture or too big, the usual file error text
+// for everything else (never the decoder's English text).
+func (s *state) importErrText(err error) string {
+	lim := convert.DefaultLimits
+	switch {
+	case errors.Is(err, convert.ErrTooBig):
+		return s.tr.TF("gfx_import_err_big", map[string]any{"W": lim.MaxWidth, "H": lim.MaxHeight, "MB": lim.MaxBytes >> 20})
+	case errors.Is(err, convert.ErrEmpty):
+		return s.tr.T("gfx_import_err_empty")
+	case errors.Is(err, convert.ErrFormat):
+		return s.tr.T("gfx_import_err_format")
+	}
+	return s.osErrText(err)
+}
+
 // pollImport takes in what the goroutines of the dialog produced.
 func (s *state) pollImport(d *importDlg) {
 	d.mu.Lock()
@@ -998,7 +1014,7 @@ func (s *state) layoutImportList(gtx layout.Context, d *importDlg, size image.Po
 	case d.loading:
 		s.label(gtx, tr.T("gfx_import_loading"), image.Pt(gtx.Dp(8), y), tok().Text, 13)
 	case d.loadErr != nil:
-		s.label(gtx, s.osErrText(d.loadErr), image.Pt(gtx.Dp(8), y), tok().Error, 13)
+		s.label(gtx, s.importErrText(d.loadErr), image.Pt(gtx.Dp(8), y), tok().Error, 13)
 	default:
 		s.label(gtx, tr.T("gfx_import_choose"), image.Pt(gtx.Dp(8), y), tok().TextSecondary, 13)
 	}
