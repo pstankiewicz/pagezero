@@ -28,7 +28,7 @@ type List struct {
 	filter func(Problem) bool
 	// unfiltered is every problem while a filter is set (nil otherwise).
 	unfiltered []Problem
-	sel    int // index of the selected problem, -1 for none
+	sel        int // index of the selected problem, -1 for none
 
 	// Counts of all problems given to Set, including those over MaxProblems.
 	Errors, Warnings, Infos int
