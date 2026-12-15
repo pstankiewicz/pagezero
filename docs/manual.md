@@ -466,7 +466,7 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
 - Pressing F5 while a program already runs only says so in the status line
   (with the Pause key). The splitter above the debug panels shows a grip of
   three dots under the pointer.
-- Build > Apply Changes to Running Program (Alt+F5; Alt+Shift+U on Linux, where the window managers take Alt+F5; also in the palette)
+- Build > Apply Changes to Running Program (Alt+F5; Ctrl+Alt+U on Linux, where the window managers take Alt+F5; also in the palette)
   writes your edits into the program that runs, without a reset; see
   [Apply Changes to Running Program](#11-debugger) in the debugger section.
 
@@ -5831,5 +5831,14 @@ failed assertion. The format, the method and the limits are in
 View > Panels > Problems: Tests Only (also in the palette and the checkbox in the
 Problems header) lists only test results. With no results the panel says "No
 test results". A build that fails turns the filter off so its errors show. On
-Linux, Snapshot Save and Restore also have Alt+Shift+H and Alt+Shift+R, and
-Step Back Alt+Shift+I (JetBrains keymap: Run to Cursor Alt+Shift+T).
+Linux, where the window managers take Alt+F5 to Alt+F11, Apply Changes also
+has Ctrl+Alt+U, Snapshot Save and Restore Ctrl+Alt+H and Ctrl+Alt+R, Step Back
+Ctrl+Alt+I and Focus Menu Bar Ctrl+Alt+M (JetBrains keymap: Run to Cursor
+Ctrl+Alt+C, Go to References Ctrl+Alt+F; its menu key stays F10). They are not
+Alt+Shift letters, because many Linux setups switch the keyboard layout on
+Alt+Shift; a key your desktop still takes can be rebound in `keymap.toml`.
+
+When several questions come at once (for example Apply Changes pressed twice),
+the strip shows the first and "(+N waiting)"; a question that is already
+shown or waiting is not asked again, and Enter is ignored for a moment after
+the next question appears so a double tap does not answer it.

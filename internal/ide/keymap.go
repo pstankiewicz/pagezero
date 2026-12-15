@@ -71,18 +71,24 @@ func presetBindings(name string, mac bool) []Binding {
 // program there. Variable so that the tests can check both worlds.
 var linuxDesktopKeys = runtime.GOOS == "linux"
 
-// linuxWMKeys are Alt+Shift letters for the commands whose Alt+F-key a Linux
-// window manager is likely to take. Windows keeps the F-keys.
+// linuxWMKeys are Ctrl+Alt letters for the commands whose Alt+F-key a Linux
+// window manager is likely to take (Alt+F5 to Alt+F11, Alt+F7 move, Alt+F10
+// maximise). They are not Alt+Shift letters: the XKB option grp:alt_shift_toggle
+// (common among Polish and Russian users) switches the keyboard layout on
+// Alt+Shift, and IBus and Fcitx use Alt+Shift too. Ctrl+Alt+T, L and D belong
+// to the desktops and are avoided; Ctrl+Alt+F1 to F7 are the virtual
+// terminals, so no F-key is used. Windows keeps the F-keys.
 func linuxWMKeys(name string) []Binding {
 	b := []Binding{
-		{CmdApplyChanges, "U", alt | shift, false},
-		{CmdSnapshotSave, "H", alt | shift, false},
-		{CmdSnapshotRestore, "R", alt | shift, false},
+		{CmdApplyChanges, "U", ctrl | alt, false},
+		{CmdSnapshotSave, "H", ctrl | alt, false},
+		{CmdSnapshotRestore, "R", ctrl | alt, false},
 	}
 	if name == PresetJetBrains {
-		return append(b, Binding{CmdRunToCursor, "T", alt | shift, false})
+		// F10 alone is the menu key there; Alt+F7 (Go to References) is moved.
+		return append(b, Binding{CmdRunToCursor, "C", ctrl | alt, false}, Binding{CmdGoReferences, "F", ctrl | alt, false})
 	}
-	return append(b, Binding{CmdStepBack, "I", alt | shift, false})
+	return append(b, Binding{CmdStepBack, "I", ctrl | alt, false}, Binding{CmdViewMenu, "M", ctrl | alt, false})
 }
 
 // The default preset is VS Code's.
