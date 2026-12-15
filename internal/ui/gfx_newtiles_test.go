@@ -19,7 +19,7 @@ func TestNewTilesPresetsAndCharsetProject(t *testing.T) {
 	for _, c := range []struct {
 		word   string
 		tw, th int
-	}{{"1x1", 1, 1}, {"2x1", 2, 1}, {"1x2", 1, 2}, {"2x2", 2, 2}, {"4x4", 4, 4}} {
+	}{{"1x1", 1, 1}, {"2x1", 2, 1}, {"1x2", 1, 2}, {"2x2", 2, 2}, {"4x2", 4, 2}, {"2x4", 2, 4}, {"4x4", 4, 4}} {
 		h.s.disp.Do(ide.CmdGfxNewTiles)
 		h.s.gfx.ask.ed.SetText("4x4 12x7")
 		answer(t, h, c.word)

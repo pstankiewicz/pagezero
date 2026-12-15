@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- New Tile/Map Project has presets 4x2 and 2x4 (1x1, 2x1, 1x2, 2x2, 4x2, 2x4, 4x4); the buttons wrap onto a second row in a narrow window.
+
 ### Changed
 
 - The English UI, manual and tutorials say "cursor" instead of "caret" (Add Cursor Above, Single Cursor, Insert … at Cursor); command ids and key settings are unchanged. Polish: the multi-cursor count uses the right plural ("5 kursorów").

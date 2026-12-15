@@ -242,7 +242,7 @@ func (s *state) askNewTiles() {
 		return askButton{label: itoa(tw) + "x" + itoa(th), act: func() { s.newTilesFrom(text(), tw, th, false) }}
 	}
 	s.ask(s.tr.T("gfx_new_tiles_prompt"), "4x4 40x25", []askButton{
-		preset(1, 1), preset(2, 1), preset(1, 2), preset(2, 2), preset(4, 4),
+		preset(1, 1), preset(2, 1), preset(1, 2), preset(2, 2), preset(4, 2), preset(2, 4), preset(4, 4),
 		{label: s.tr.T("gfx_new_tiles_custom"), act: func() { submit(text()) }},
 		{label: s.tr.T("gfx_new_tiles_charset"), act: func() { s.newTilesFrom(text(), 0, 0, true) }},
 	}, submit)

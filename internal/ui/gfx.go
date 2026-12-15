@@ -807,7 +807,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 	for i, b := range a.buttons {
 		w := s.askBtnW(gtx, b)
 		r := image.Rect(x, gtx.Dp(3), x+w, gtx.Dp(25))
-		if stacked {
+		if btnPos != nil {
 			r = image.Rect(btnPos[i].X, btnPos[i].Y+gtx.Dp(3), btnPos[i].X+w, btnPos[i].Y+gtx.Dp(25))
 		} else if hintH > 0 {
 			r.Max.Y = h - gtx.Dp(3)
@@ -852,8 +852,30 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 // It returns whether the strip is stacked, the button positions and the new
 // strip height.
 func (s *state) askButtonsLayout(gtx layout.Context, a *askStrip, h int) (bool, []image.Point, int) {
-	if a.hasText || len(a.buttons) == 0 {
+	if len(a.buttons) == 0 || (a.hasText && a.wide) {
 		return false, nil, h
+	}
+	if a.hasText {
+		// Label, short field and buttons in one row when they fit; else the
+		// buttons wrap onto rows below the field and its hint.
+		total := gtx.Dp(8) + s.askLabelW(gtx, a) + gtx.Dp(150) + gtx.Dp(8)
+		for _, b := range a.buttons {
+			total += s.askBtnW(gtx, b) + gtx.Dp(4)
+		}
+		if total <= gtx.Constraints.Max.X {
+			return false, nil, h
+		}
+		var pos []image.Point
+		x, y := gtx.Dp(8), h
+		for _, b := range a.buttons {
+			w := s.askBtnW(gtx, b)
+			if x+w > gtx.Constraints.Max.X-gtx.Dp(8) && x > gtx.Dp(8) {
+				x, y = gtx.Dp(8), y+gtx.Dp(28)
+			}
+			pos = append(pos, image.Pt(x, y))
+			x += w + gtx.Dp(4)
+		}
+		return false, pos, y + gtx.Dp(28)
 	}
 	total := gtx.Dp(8)
 	m := op.Record(gtx.Ops)
@@ -880,6 +902,18 @@ func (s *state) askButtonsLayout(gtx layout.Context, a *askStrip, h int) (bool, 
 		x += w + gtx.Dp(4)
 	}
 	return true, pos, y + gtx.Dp(28)
+}
+
+// askLabelW is the width of the question text on one line.
+func (s *state) askLabelW(gtx layout.Context, a *askStrip) int {
+	m := op.Record(gtx.Ops)
+	g := gtx
+	g.Constraints.Min = image.Point{}
+	l := material.Label(s.th, unit.Sp(12), s.askLabel(a))
+	l.MaxLines = 1
+	w := l.Layout(g).Size.X
+	m.Stop()
+	return w
 }
 
 // askBtnW is the width of an ask strip button.
