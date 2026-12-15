@@ -114,6 +114,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoRefPrev, func() { s.stepRef(-1) })
 	d.On(ide.CmdEditRename, s.askRename)
 	d.On(ide.CmdEditUndoBulk, s.undoBulk)
+	d.On(ide.CmdEditUndoDelete, s.undoLastDelete)
 	d.On(ide.CmdTabNext, func() { s.stepMRU(1) })
 	d.On(ide.CmdTabPrev, func() { s.stepMRU(-1) })
 	d.On(ide.CmdTabOrderNext, func() { s.stepTabOrder(1) })
@@ -816,7 +817,7 @@ func (s *state) openFolderThen(dir string, then func()) {
 		default:
 			text = s.tr.T("folder_unavailable")
 		}
-		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(text)})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": text})
 		// A folder that is gone does not stay in the recent list; one on a
 		// drive or share that is not there may come back, so it stays.
 		if drop && s.sess != nil {

@@ -954,7 +954,7 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 	case d.busy:
 		msg = tr.T("gfx_import_converting")
 	case d.res != nil && d.res.err != nil:
-		msg = s.tr.TF("gfx_import_failed", map[string]any{"Err": d.res.err})
+		msg = s.tr.TF("gfx_import_failed", map[string]any{"Err": s.osErrText(d.res.err)})
 	case d.res != nil && len(d.res.sheet) > 0:
 		msg = s.tr.TF("gfx_import_sheet_result", map[string]any{"N": len(d.res.sheet), "Cols": d.res.cols, "Rows": d.res.rows, "Error": formatErr(d.res.errv)})
 	case d.res != nil && d.res.tiles != nil:

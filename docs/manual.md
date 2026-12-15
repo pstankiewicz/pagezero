@@ -2459,7 +2459,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   Right-click: new file, new folder, rename, duplicate (`name copy.ext`, for a
   folder with its contents), delete (to the trash where possible, otherwise
   after a confirmation; `Move to Trash, Don't Ask Again` skips the question
-  from then on, and a toast with `Undo` brings the item back, never over a file that is there now (on Windows it finds the item in your Recycle Bin folder on its drive; a network share has no Undo, and an item that is no longer in the bin is reported). On Windows an item that is too big for the bin, or on a drive without one, is never deleted for good unasked: you get the "delete permanently?" question, and a file that another program holds open says it is in use. Undo also reopens the tabs the delete closed and, after "don't ask", `Ask again` turns the question on; the same switch is the
+  from then on, and a toast with `Undo` brings the item back, never over a file that is there now (on Windows it finds the item in your Recycle Bin folder on its drive; a network share has no Undo, and an item that is no longer in the bin is reported). On Windows an item that is too big for the bin, or on a drive without one, is never deleted for good unasked: you get the "delete permanently?" question, and a file that another program holds open says it is in use. Undo also reopens the tabs the delete closed. `Edit > Undo Delete` does the same for the last ten deletes, newest first, so a second delete does not lose the Undo of the first and, after "don't ask", `Ask again` turns the question on; the same switch is the
   Settings row `Ask before moving to Trash`), reveal in Finder or Explorer, copy path, refresh. The
   context menu of the root folder also has `Close Folder` (the same as
   `File > Close Folder` and the command palette): it asks about unsaved files,
@@ -3165,7 +3165,7 @@ progress (see below).
 commits; Ctrl/Cmd+Shift+Enter (or the `Commit and Push` button) commits and
 pushes in one step. `Git > Commit...` (Alt+Shift+C; Cmd+Alt+C on a Mac) goes to the
 message box, or commits when a message is typed; `Stage All Changes` is
-Alt+Shift+A (Cmd+Alt+A) and `Push` Alt+Shift+P (Cmd+Alt+P). When files of the repository have unsaved changes the
+Alt+Shift+A (Cmd+Alt+A) `Push` Alt+Shift+P (Cmd+Alt+P), `Fetch` Alt+Shift+, (Cmd+Alt+,) and `Pull` Alt+Shift+; (Cmd+Alt+;). When files of the repository have unsaved changes the
 commit asks first (`Save and Commit` is the default), also when they are the
 only change. After a commit that leaves the branch ahead of its upstream a toast
 offers `Push`, and the branch line of the panel shows the new ahead and behind
@@ -5471,6 +5471,7 @@ switches on your machine, turn off the hotkey in the Windows language settings
 | Ctrl+Shift+T (Cmd+U on a Mac) | Run 6502 Tests |
 | Ctrl+Shift+G | Toggle Git Panel |
 | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
+| Alt+Shift+, and Alt+Shift+; | Git Fetch, Git Pull |
 | Alt+Shift+M, Alt+Shift+S | SID Play or Pause, SID Stop |
 | Alt+Shift+X (Cmd+Alt+X) | Close Editor Group |
 | F8, Shift+F8 | Next, Previous Problem |
@@ -5547,6 +5548,7 @@ from the table above:
 | Cmd+Alt+J | Ctrl+Shift+J | Go to BASIC Line |
 | Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
 | Cmd+Alt+C, Cmd+Alt+A, Cmd+Alt+P | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
+| Cmd+Alt+, and Cmd+Alt+; | Alt+Shift+, and Alt+Shift+; | Git Fetch, Git Pull |
 | Cmd+Alt+M, Cmd+Alt+S | Alt+Shift+M, Alt+Shift+S | SID Play or Pause, SID Stop |
 | Cmd+Alt+X | Alt+Shift+X | Close Editor Group |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |

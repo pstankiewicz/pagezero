@@ -234,7 +234,7 @@ func (s *state) untrustFolder() {
 // applyTrust writes the choice to the settings file and applies it.
 func (s *state) applyTrust(dir string, on bool) {
 	if s.cfg == nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": "no config folder"})
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.tr.T("status_no_config_dir")})
 		return
 	}
 	var err error

@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Git Fetch and Pull have global keys: Alt+Shift+, and Alt+Shift+; (Cmd+Alt+, and Cmd+Alt+; on a Mac), in both presets.
+- Edit > Undo Delete brings back the last of the ten most recent deletes to the trash (its title names the item), so a second delete no longer loses the first Undo. The disk tab shows a line with its keys under the header.
 - Rename Symbol works on BASIC variables (BASIC V2, Simons' BASIC, TSB, BASIC 3.5 and 7.0, Commander X16 BASIC and MEGA65 BASIC 65): variables are told apart the way the ROM does (first two letters, type suffix, array or not), keywords inside unspaced text are respected, and all BASIC files of the project change in one undo step. New names that hold a keyword or collide with another variable are refused with a reason; spellings that share an identity (`SC` and `SCARE`) change together after a confirmation. On the X16 and in BASIC 65 `$FF` and `%1010` are numbers, not variables, and names next to `&` or `@` are never changed; BASIC 65 refuses when two names agree on their first two letters but differ after them, because it is not certain whether the ROM tells them apart.
 - Ctrl+Tab shows a small list of the recent tabs while Ctrl is held; the walk goes on however slowly you press Tab, letting go of Ctrl keeps the tab, Enter keeps it too and Escape goes back to where you started.
 - Next Tab and Previous Tab (Ctrl+PageDown and Ctrl+PageUp; Cmd+Alt+] and Cmd+Alt+[ on a Mac) step through the tabs in strip order; Ctrl+Tab still walks by recent use.
