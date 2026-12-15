@@ -11,7 +11,13 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
+
+// shFileOp is SHFILEOPSTRUCTW in its 64-bit layout (Go alignment equals it).
+// A 32-bit build would need the packed layout, so it is refused at compile time.
+const _ = uint(unsafe.Sizeof(uintptr(0)) - 8)
 
 // shFileOp is SHFILEOPSTRUCTW.
 type shFileOp struct {
@@ -31,10 +37,11 @@ const (
 	fofNoConfirmation = 0x0010
 	fofAllowUndo      = 0x0040
 	fofNoErrorUI      = 0x0400
+	// fofWantNukeWarning makes the shell ask before it deletes for good an
+	// item that does not fit the Recycle Bin or lies on a drive without one.
+	// Without it fofNoConfirmation deletes such an item silently.
+	fofWantNukeWarning = 0x4000
 )
-
-// maxRecycleScan bounds how many $I files one search reads.
-const maxRecycleScan = 50000
 
 // trashUndo sends path to the Recycle Bin and returns a function that moves
 // that item back. It finds the item in <volume>\$Recycle.Bin (the $I file
@@ -56,54 +63,59 @@ func trashUndo(path string) (func() error, error) {
 	}
 	ent, ok := findRecycle(vol, abs, start)
 	if !ok {
-		return func() error { return ErrNotInTrash }, nil
+		// The shell records the resolved path when the project was reached
+		// through a junction, a subst drive or a short 8.3 name.
+		if r, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
+			if alt := filepath.Join(r, filepath.Base(abs)); !strings.EqualFold(alt, abs) {
+				ent, ok = findRecycle(filepath.VolumeName(alt), alt, start)
+			}
+		}
+	}
+	if !ok {
+		return nil, nil // moved, but not found: no Undo button that cannot work
 	}
 	return func() error { return restoreRecycle(ent, abs) }, nil
 }
 
-// findRecycle searches the Recycle Bin folders of a volume for the newest
-// entry of orig deleted at or after notBefore.
+// ownRecycleDir is <vol>\$Recycle.Bin\<SID of this user>. Listing the root
+// of the bin is refused to a standard user, the own folder is not.
+func ownRecycleDir(vol string) (string, error) {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return "", err
+	}
+	return vol + `\$Recycle.Bin\` + u.User.Sid.String(), nil
+}
+
+// findRecycle searches the own Recycle Bin folder of a volume for the newest
+// entry of orig deleted at or after notBefore. Only $I files written since
+// notBefore are read, so the cost does not grow with the size of the bin.
 func findRecycle(vol, orig string, notBefore time.Time) (recycleEntry, bool) {
-	root := vol + `\$Recycle.Bin`
-	sids, err := os.ReadDir(root)
+	dir, err := ownRecycleDir(vol)
+	if err != nil {
+		return recycleEntry{}, false
+	}
+	files, err := os.ReadDir(dir)
 	if err != nil {
 		return recycleEntry{}, false
 	}
 	var entries []recycleEntry
-	scanned := 0
-	for _, sid := range sids {
-		if !sid.IsDir() {
-			continue
-		}
-		dir := filepath.Join(root, sid.Name())
-		files, err := os.ReadDir(dir) // other users' folders are refused: skipped
+	for _, name := range recentRecycleFiles(files, notBefore, maxRecycleCandidates) {
+		full := filepath.Join(dir, name)
+		fh, err := os.Open(full)
 		if err != nil {
 			continue
 		}
-		for _, f := range files {
-			if scanned >= maxRecycleScan {
-				break
-			}
-			if f.IsDir() || !strings.HasPrefix(f.Name(), "$I") {
-				continue
-			}
-			scanned++
-			full := filepath.Join(dir, f.Name())
-			fh, err := os.Open(full)
-			if err != nil {
-				continue
-			}
-			b, err := io.ReadAll(io.LimitReader(fh, maxRecycleInfo+1))
-			fh.Close()
-			if err != nil {
-				continue
-			}
-			p, d, err := parseRecycleInfo(b)
-			if err != nil {
-				continue
-			}
-			entries = append(entries, recycleEntry{ID: full, Path: p, Deleted: d})
+		b, err := io.ReadAll(io.LimitReader(fh, maxRecycleInfo+1))
+		fh.Close()
+		if err != nil {
+			continue
 		}
+		p, d, err := parseRecycleInfo(b)
+		if err != nil {
+			continue
+		}
+		entries = append(entries, recycleEntry{ID: full, Path: p, Deleted: d})
 	}
 	return pickRecycleEntry(entries, orig, notBefore)
 }
@@ -154,12 +166,9 @@ func trash(path string) error {
 	op := shFileOp{
 		Func:  foDelete,
 		From:  &from[0],
-		Flags: fofAllowUndo | fofNoConfirmation | fofSilent | fofNoErrorUI,
+		Flags: fofAllowUndo | fofNoConfirmation | fofWantNukeWarning | fofSilent | fofNoErrorUI,
 	}
 	proc := syscall.NewLazyDLL("shell32.dll").NewProc("SHFileOperationW")
 	r, _, _ := proc.Call(uintptr(unsafe.Pointer(&op)))
-	if r != 0 || op.Aborted != 0 {
-		return ErrNoTrash
-	}
-	return nil
+	return shellTrashError(uint32(r), op.Aborted != 0)
 }

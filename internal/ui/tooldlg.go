@@ -319,7 +319,7 @@ func (s *state) computeTable(td *toolDlg) {
 		Word: f[6].idx >= 2, Signed: f[6].idx == 1 || f[6].idx == 3}
 	tb, err := tools.Generate(spec)
 	if err != nil {
-		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": err}), true
+		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": s.osErrText(err)}), true
 		return
 	}
 	lo, hi := spec.Range()
@@ -348,7 +348,7 @@ func (s *state) computeGradient(td *toolDlg) {
 	}
 	vals, err := tools.Gradient(tools.GradientSpec{Stops: f[0].value(), Hold: hold, Mirror: f[2].idx == 1, Length: length})
 	if err != nil {
-		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": err}), true
+		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": s.osErrText(err)}), true
 		return
 	}
 	td.swatch = vals
@@ -364,7 +364,7 @@ func (s *state) computeText(td *toolDlg) {
 	if f[1].idx == 2 { // bytes to text
 		b, err := tools.ParseBytes(f[0].value())
 		if err != nil {
-			td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": err}), true
+			td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": s.osErrText(err)}), true
 			return
 		}
 		td.text = tools.Decode(b, false, lower)
@@ -389,7 +389,7 @@ func (s *state) computeText(td *toolDlg) {
 	}
 	b, err := tools.Convert(spec)
 	if err != nil {
-		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": err}), true
+		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": s.osErrText(err)}), true
 		return
 	}
 	vals := make([]int, len(b))
@@ -411,7 +411,7 @@ func (s *state) computeCalc(td *toolDlg) {
 	}
 	r, err := tools.Calc(f[0].value(), tools.CalcOpts{Bits: bits, NTSC: f[2].idx == 1})
 	if err != nil {
-		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": err}), true
+		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": s.osErrText(err)}), true
 		return
 	}
 	td.text = r.Hex()
@@ -462,7 +462,7 @@ func (s *state) insertAtCaret(txt string) bool {
 		txt += "\n"
 	}
 	if _, err := buf.Edit(at, at, []byte(txt), buffer.Other); err != nil {
-		s.status = s.tr.TF("tool_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("tool_error", map[string]any{"Err": s.osErrText(err)})
 		return false
 	}
 	if hl := od.ed.HL; hl != nil {

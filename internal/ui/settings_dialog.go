@@ -233,7 +233,7 @@ func (s *state) settingsOpenTools() {
 }
 
 func (s *state) settingsErr(err error) {
-	s.setd.note = s.tr.TF("settings_failed", map[string]any{"Err": err})
+	s.setd.note = s.tr.TF("settings_failed", map[string]any{"Err": s.osErrText(err)})
 }
 
 // settingsActivate acts on the selected row (Enter, Space): it flips the

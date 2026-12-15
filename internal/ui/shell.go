@@ -212,7 +212,7 @@ func (s *state) reloadKeymap() {
 	s.setFilters()
 	switch {
 	case err != nil:
-		s.status = s.tr.TF("keymap_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("keymap_error", map[string]any{"Err": s.osErrText(err)})
 	case len(warn) > 0:
 		s.status = s.tr.TF("keymap_warning", map[string]any{"Msg": warn[0], "N": len(warn)})
 	default:

@@ -442,3 +442,15 @@ func TestGitPanelCommitAndPush(t *testing.T) {
 			cli(t, prog, bare, "log", "-1", "--format=%s", "main") == "one step\n"
 	}, "the commit pushed")
 }
+
+func TestAmendedPushRefusalSaysForcePush(t *testing.T) {
+	s := &state{tr: mustTr(t, "en")}
+	got := s.gitErrText(&gitrepo.Error{Kind: gitrepo.KindOther, Reason: "behind", Msg: amendedPushMsg})
+	if got != s.tr.T("git_err_push_amended") {
+		t.Fatalf("got %q", got)
+	}
+	plain := s.gitErrText(&gitrepo.Error{Kind: gitrepo.KindOther, Reason: "behind", Msg: "x"})
+	if plain != s.tr.T("git_err_push_behind") {
+		t.Fatalf("plain %q", plain)
+	}
+}

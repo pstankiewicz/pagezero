@@ -309,12 +309,12 @@ func (s *state) memmapDrag(i int, to uint32) {
 	}
 	abs, err := s.ws.Project.Resolve(seg.File)
 	if err != nil {
-		mm.note = s.tr.TF("error_open", map[string]any{"Name": seg.File, "Err": err})
+		mm.note = s.tr.TF("error_open", map[string]any{"Name": seg.File, "Err": s.osErrText(err)})
 		return
 	}
 	od, err := s.openFile(abs)
 	if err != nil {
-		mm.note = s.tr.TF("error_open", map[string]any{"Name": seg.File, "Err": err})
+		mm.note = s.tr.TF("error_open", map[string]any{"Name": seg.File, "Err": s.osErrText(err)})
 		return
 	}
 	buf := od.doc.Buf
@@ -327,7 +327,7 @@ func (s *state) memmapDrag(i int, to uint32) {
 		_, err = buf.Edit(e.Off, e.Off+e.Len, []byte(e.Text), buffer.Other)
 	})
 	if err != nil {
-		mm.note = s.tr.TF("error_open", map[string]any{"Name": seg.File, "Err": err})
+		mm.note = s.tr.TF("error_open", map[string]any{"Name": seg.File, "Err": s.osErrText(err)})
 		return
 	}
 	if hl := od.ed.HL; hl != nil {

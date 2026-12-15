@@ -244,7 +244,7 @@ func (s *state) applyTrust(dir string, on bool) {
 		err = settings.RemoveTrustedFolder(s.cfg.SettingsPath(), dir)
 	}
 	if err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	s.trustChanged()

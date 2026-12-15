@@ -40,13 +40,13 @@ func (s *state) openPRG(path string) bool {
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": s.osErrText(err)})
 		return false
 	}
 	data, err := io.ReadAll(io.LimitReader(f, prginfo.MaxSize+1))
 	f.Close()
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": s.osErrText(err)})
 		return false
 	}
 	if len(data) > prginfo.MaxSize {
@@ -180,7 +180,7 @@ func (s *state) prgExportListing() {
 		}
 		p, err := createNew(dir, name, ".bas", []byte(l.Text))
 		if err != nil {
-			s.status = s.tr.TF("prg_export_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("prg_export_error", map[string]any{"Err": s.osErrText(err)})
 			return
 		}
 		if first == "" {
@@ -206,7 +206,7 @@ func (s *state) prgExportSource() {
 	base := strings.TrimSuffix(filepath.Base(v.path), filepath.Ext(v.path))
 	p, err := createNew(filepath.Dir(v.path), base, ".asm", []byte(prginfo.DisasmText(ins, false)))
 	if err != nil {
-		s.status = s.tr.TF("prg_export_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("prg_export_error", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	s.afterExport(p, 1)
