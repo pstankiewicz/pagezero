@@ -308,6 +308,13 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 			status = joinNote(status, s.tr.T("prof_prior"))
 		}
 	}
+	if status == "" {
+		// No other text: say why the buttons are off, visibly and without hover.
+		status = countingReason
+		if a == nil && !live {
+			status = s.tr.T("prof_off_nosession")
+		}
+	}
 	pp.cols(0, 0, col+1, status, c)
 
 	if a == nil {

@@ -418,7 +418,7 @@ func (s *state) problemCounts(short bool) string {
 		}
 	})
 	if pass+fail > 0 {
-		n := map[string]any{"Pass": pass, "Fail": fail}
+		n := map[string]any{"Pass": pass, "Fail": fail, "Total": pass + fail}
 		if short {
 			out += "   " + s.tr.TF("problems_tests_badge_short", n)
 		} else {
