@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -72,5 +73,53 @@ func TestTrashFailedMapsErrors(t *testing.T) {
 	_, _, err := trashFailed(filepath.Join(dir, "missing"), &os.LinkError{Err: syscall.EXDEV})
 	if err != nil && !errors.Is(err, ErrNoTrash) && !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("EXDEV: %v", err)
+	}
+}
+
+func TestTrashInVolumeRefusesPlantedSymlink(t *testing.T) {
+	for _, xdg := range []bool{true, false} {
+		top := t.TempDir()
+		elsewhere := t.TempDir()
+		uid := strconv.Itoa(os.Getuid())
+		link := filepath.Join(top, ".Trash-"+uid)
+		if !xdg {
+			if err := os.MkdirAll(filepath.Join(top, ".Trashes"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			link = filepath.Join(top, ".Trashes", uid)
+		}
+		if err := os.Symlink(elsewhere, link); err != nil {
+			t.Fatal(err)
+		}
+		f := filepath.Join(top, "a.txt")
+		if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := trashInVolume(f, top, xdg); !errors.Is(err, ErrNoTrash) {
+			t.Fatalf("xdg=%v: %v", xdg, err)
+		}
+		if _, err := os.Stat(f); err != nil {
+			t.Fatalf("xdg=%v: file moved", xdg)
+		}
+		if ents, _ := os.ReadDir(elsewhere); len(ents) != 0 {
+			t.Fatalf("xdg=%v: wrote through the link", xdg)
+		}
+	}
+}
+
+func TestTrashInVolumeRefusesPlantedSubfolderLink(t *testing.T) {
+	top := t.TempDir()
+	elsewhere := t.TempDir()
+	base := filepath.Join(top, ".Trash-"+strconv.Itoa(os.Getuid()))
+	if err := os.MkdirAll(filepath.Join(base, "info"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(base, "files")); err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(top, "a.txt")
+	_ = os.WriteFile(f, []byte("x"), 0o644)
+	if _, _, err := trashInVolume(f, top, true); !errors.Is(err, ErrNoTrash) {
+		t.Fatal(err)
 	}
 }

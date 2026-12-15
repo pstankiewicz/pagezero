@@ -158,8 +158,11 @@ func mountPoint(path string) string {
 func trashInVolume(abs, top string, xdg bool) (dst, infoPath string, err error) {
 	uid := strconv.Itoa(os.Getuid())
 	if !xdg {
-		dir := filepath.Join(top, ".Trashes", uid)
-		if os.MkdirAll(dir, 0o700) != nil {
+		// <top>/.Trashes is normally root-owned and sticky; only the folder of
+		// this user below it must be ours and no symlink.
+		parent := filepath.Join(top, ".Trashes")
+		dir := filepath.Join(parent, uid)
+		if os.MkdirAll(parent, 0o755) != nil || !mkOwnDir(dir) {
 			return "", "", ErrNoTrash
 		}
 		dst = uniqueIn(dir, filepath.Base(abs))
@@ -170,7 +173,7 @@ func trashInVolume(abs, top string, xdg bool) (dst, infoPath string, err error) 
 	}
 	base := filepath.Join(top, ".Trash-"+uid)
 	files, info := filepath.Join(base, "files"), filepath.Join(base, "info")
-	if os.MkdirAll(files, 0o700) != nil || os.MkdirAll(info, 0o700) != nil {
+	if !mkOwnDir(base) || !mkOwnDir(files) || !mkOwnDir(info) {
 		return "", "", ErrNoTrash
 	}
 	rel, rerr := filepath.Rel(top, abs)
@@ -188,6 +191,28 @@ func trashInVolume(abs, top string, xdg bool) (dst, infoPath string, err error) 
 		return trashVolumeErr(err)
 	}
 	return dst, infoPath, nil
+}
+
+// mkOwnDir creates dir (its parent exists) unless it is there, and checks it
+// with ownDir. Mkdir does not follow a link that sits at dir, so nothing is
+// created through one.
+func mkOwnDir(dir string) bool {
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return false
+	}
+	return ownDir(dir)
+}
+
+// ownDir tells that dir is a real folder (not a symlink) owned by the current
+// user. MkdirAll follows symlinks, so another user could have planted a link
+// where the volume trash should be.
+func ownDir(dir string) bool {
+	st, err := os.Lstat(dir)
+	if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		return false
+	}
+	sys, ok := st.Sys().(*syscall.Stat_t)
+	return ok && int(sys.Uid) == os.Getuid()
 }
 
 func trashVolumeErr(err error) (string, string, error) {
