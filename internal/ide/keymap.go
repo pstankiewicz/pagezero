@@ -1020,6 +1020,11 @@ preset = "vscode"
 # "Mod+Shift+K" = "build"
 # "F5" = ""
 #
+# On Linux some keys also have a Ctrl+Alt letter, because desktops take the
+# Alt+F-keys (Ctrl+Alt+U Apply Changes, H and R Snapshot Save and Restore,
+# I Step Back, M Focus Menu Bar; JetBrains: C Run to Cursor, F Go to
+# References). Rebind any key here if your desktop takes it.
+#
 # Commands: build, run, stop, run.ultimate, ultimate.test, ultimate.check, debug, continue, pause, stepOver, stepInto,
 # stepOut, runToCursor, breakpoint.toggle, problems.toggle, problems.next,
 # problems.prev, file.new, file.open, file.openFolder, file.save,

@@ -119,3 +119,20 @@ func TestKeymapTemplateNamesDebugCommands(t *testing.T) {
 		}
 	}
 }
+
+// The key the menus show for a command is its first key, so on Linux it is the
+// Ctrl+Alt letter, and the keymap template tells where those keys come from.
+func TestLinuxMenusShowCtrlAltKeys(t *testing.T) {
+	defer func() { linuxDesktopKeys = runtime.GOOS == "linux" }()
+	linuxDesktopKeys = true
+	km, _ := PresetFor(PresetVSCode, false)
+	for c, want := range map[Command]string{CmdApplyChanges: "Ctrl+Alt+U", CmdSnapshotSave: "Ctrl+Alt+H", CmdViewMenu: "Ctrl+Alt+M"} {
+		ks := km.Keys(c)
+		if len(ks) == 0 || FormatKey(ks[0].Name, ks[0].Modifiers, false) != want {
+			t.Errorf("%s: keys %v, want first %s", c, ks, want)
+		}
+	}
+	if !strings.Contains(KeymapTemplate, "Ctrl+Alt+U") {
+		t.Error("the keymap template does not mention the Linux keys")
+	}
+}
