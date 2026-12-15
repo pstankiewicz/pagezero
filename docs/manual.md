@@ -3165,7 +3165,7 @@ progress (see below).
 commits; Ctrl/Cmd+Shift+Enter (or the `Commit and Push` button) commits and
 pushes in one step. `Git > Commit...` (Alt+Shift+C; Cmd+Alt+C on a Mac) goes to the
 message box, or commits when a message is typed; `Stage All Changes` is
-Alt+Shift+A (Cmd+Alt+A) and `Push` Alt+Shift+P (Cmd+Alt+P). When files of the repository have unsaved changes the
+Alt+Shift+A (Cmd+Alt+A) `Push` Alt+Shift+P (Cmd+Alt+P), `Fetch` Alt+Shift+, (Cmd+Alt+,) and `Pull` Alt+Shift+; (Cmd+Alt+;). When files of the repository have unsaved changes the
 commit asks first (`Save and Commit` is the default), also when they are the
 only change. After a commit that leaves the branch ahead of its upstream a toast
 offers `Push`, and the branch line of the panel shows the new ahead and behind
@@ -5471,6 +5471,7 @@ switches on your machine, turn off the hotkey in the Windows language settings
 | Ctrl+Shift+T (Cmd+U on a Mac) | Run 6502 Tests |
 | Ctrl+Shift+G | Toggle Git Panel |
 | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
+| Alt+Shift+, and Alt+Shift+; | Git Fetch, Git Pull |
 | Alt+Shift+M, Alt+Shift+S | SID Play or Pause, SID Stop |
 | Alt+Shift+X (Cmd+Alt+X) | Close Editor Group |
 | F8, Shift+F8 | Next, Previous Problem |
@@ -5547,6 +5548,7 @@ from the table above:
 | Cmd+Alt+J | Ctrl+Shift+J | Go to BASIC Line |
 | Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
 | Cmd+Alt+C, Cmd+Alt+A, Cmd+Alt+P | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
+| Cmd+Alt+, and Cmd+Alt+; | Alt+Shift+, and Alt+Shift+; | Git Fetch, Git Pull |
 | Cmd+Alt+M, Cmd+Alt+S | Alt+Shift+M, Alt+Shift+S | SID Play or Pause, SID Stop |
 | Cmd+Alt+X | Alt+Shift+X | Close Editor Group |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
