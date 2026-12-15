@@ -252,8 +252,8 @@ func MoveToTrash(root, path string) error {
 }
 
 // MoveToTrashUndo is MoveToTrash that also returns a function putting the
-// entry back where it was, or nil when this system cannot do that (the
-// Windows Recycle Bin, a TrashHook).
+// entry back where it was, or nil when this system cannot do that (a
+// network share on Windows, a TrashHook).
 func MoveToTrashUndo(root, path string) (func() error, error) {
 	if err := checkRemovable(root, path); err != nil {
 		return nil, err

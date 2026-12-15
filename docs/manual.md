@@ -2459,7 +2459,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   Right-click: new file, new folder, rename, duplicate (`name copy.ext`, for a
   folder with its contents), delete (to the trash where possible, otherwise
   after a confirmation; `Move to Trash, Don't Ask Again` skips the question
-  from then on, and a toast with `Undo` (macOS and Linux) brings the item back and, after "don't ask", `Ask again` turns the question on; the same switch is the
+  from then on, and a toast with `Undo` brings the item back, never over a file that is there now (on Windows it finds the item in the Recycle Bin of its drive; a network share has no Undo, and an item that is no longer in the bin is reported) and, after "don't ask", `Ask again` turns the question on; the same switch is the
   Settings row `Ask before moving to Trash`), reveal in Finder or Explorer, copy path, refresh. The
   context menu of the root folder also has `Close Folder` (the same as
   `File > Close Folder` and the command palette): it asks about unsaved files,
@@ -2997,7 +2997,7 @@ Ctrl+letter (Copy, Paste, Cut, Go to Definition on Ctrl+Shift+B ...). These keys
 In both keymaps:
 
 - Split Right (Ctrl+\\) is `:vs` or `Ctrl-W v`.
-- Fold All Comments (View > Editor, no key) folds every run of comment lines; a collapsed fold shows how many lines it hides. Fold All and Unfold All (Ctrl+K chords) are in the View menu, or `zM` and
+- Fold All Comments (View > Editor, Ctrl+K then Ctrl+8; Cmd+K then Cmd+8 on a Mac) folds every run of comment lines; a collapsed fold shows how many lines it hides. Fold All and Unfold All (Ctrl+K chords) are in the View menu, or `zM` and
   `zR`.
 - A Ctrl+Shift+letter with no command in either form goes to Vim as
   Ctrl+letter.
@@ -5484,6 +5484,7 @@ switches on your machine, turn off the hotkey in the Windows language settings
 | Alt+Up, Alt+Down, Esc | Add Caret Above, Below, Single Caret |
 | Mod+Shift+[, Mod+Shift+] | Fold, Unfold |
 | Mod+K then Mod+0, Mod+K then Mod+J | Fold All, Unfold All |
+| Mod+K then Mod+8 | Fold All Comments |
 | Alt+Z (Cmd+Alt+Z on a Mac) | Word Wrap |
 | Mod+B | Toggle Explorer |
 | Mod+Shift+P | Command Palette |

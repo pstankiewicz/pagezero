@@ -87,6 +87,7 @@ func (e *Editor) registerInput(gtx layout.Context) {
 //	                       where Alt+Shift+arrows select words)
 //	Ctrl+Shift+[ / ]       fold / unfold at the caret
 //	Ctrl+K Ctrl+0 / Ctrl+J fold all / unfold all
+//	Ctrl+K Ctrl+8          fold all comments
 func (e *Editor) filters() []event.Filter {
 	const nav = key.ModShortcutAlt | key.ModShift | key.ModCtrl
 	const multi = key.ModShift | key.ModCtrl | key.ModShortcut
@@ -115,6 +116,7 @@ func (e *Editor) filters() []event.Filter {
 		key.Filter{Focus: e, Name: "L", Required: key.ModShortcut | key.ModShift},
 		key.Filter{Focus: e, Name: "K", Required: key.ModShortcut},
 		key.Filter{Focus: e, Name: "0", Required: key.ModShortcut},
+		key.Filter{Focus: e, Name: "8", Required: key.ModShortcut},
 		key.Filter{Focus: e, Name: "J", Required: key.ModShortcut},
 		key.Filter{Focus: e, Name: "[", Required: key.ModShortcut | key.ModShift},
 		key.Filter{Focus: e, Name: "]", Required: key.ModShortcut | key.ModShift},
@@ -482,6 +484,9 @@ func (e *Editor) command(gtx layout.Context, ev key.Event) {
 				return
 			case "J":
 				e.UnfoldAll()
+				return
+			case "8":
+				e.FoldComments()
 				return
 			}
 		}
