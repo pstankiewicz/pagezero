@@ -27,3 +27,4 @@ See task_plan.md.
 - 2026-12-15: audit 7 done (docs/audit/audit7-area-*.md): 0 bugs; A 4 problems/4 proposals, B 6/4, C 8/4. Owner: audit until clean. PL accusative sprite'a is kept (accepted colloquial form like SMS-a). Fix round f19-fix-a/b/c started.
 - 2026-12-15: audit 7 fixes merged (A, B, C, two load-flaky tests); full verify OK: start 375 ms, RAM 60/104 MB, idle CPU 0.02 %, binary 25.9 MB.
 - 2026-12-15: audit 8 done (docs/audit/audit8-area-*.md): A 0 bugs/3 problems/3 proposals, B 0/4/3, C 1/6/2. Fix round f20-fix-a/b/c started.
+- 2026-12-15: audit 8 fixes merged in f20-int; 1.4.0 prepared on f20-release (not tagged). Full verify green except one noisy cold start (401.7 ms); A/B rerun release vs main 328-348 ms vs 330-336 ms. Owner: audit 9 next, tag 1.4.0 only after a clean audit.
