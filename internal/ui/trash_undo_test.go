@@ -114,3 +114,38 @@ func TestDeleteOfLockedFileDoesNotOfferPermanentDelete(t *testing.T) {
 		t.Fatal("file gone")
 	}
 }
+
+func TestTrashUndoReopensClosedTab(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Recycle Bin has no restore here")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "share"))
+	if err := os.MkdirAll(filepath.Join(home, ".Trash"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root := demoProject(t)
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	p := filepath.Join(root, "readme.txt")
+	od, err := s.openFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.show(od)
+	s.sess.TrashNoAsk = true
+	s.expDelete(s.expFind(p))
+	if s.docByPath(p) != nil {
+		t.Fatal("the tab is still open")
+	}
+	acts := toastActLabels(s, "trash")
+	if len(acts) == 0 {
+		t.Fatal("no undo")
+	}
+	acts[0].act()
+	if s.docByPath(p) == nil {
+		t.Fatal("Undo did not bring the tab back")
+	}
+}
