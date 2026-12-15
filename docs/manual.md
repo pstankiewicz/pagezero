@@ -466,7 +466,7 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
 - Pressing F5 while a program already runs only says so in the status line
   (with the Pause key). The splitter above the debug panels shows a grip of
   three dots under the pointer.
-- Build > Apply Changes to Running Program (Alt+F5, also in the palette)
+- Build > Apply Changes to Running Program (Alt+F5; Alt+Shift+U on Linux, where the window managers take Alt+F5; also in the palette)
   writes your edits into the program that runs, without a reset; see
   [Apply Changes to Running Program](#11-debugger) in the debugger section.
 
@@ -5823,3 +5823,11 @@ run them with Ctrl+Shift+T together with the 6502 unit tests: each file is
 replayed in VICE and the Problems panel shows the frame and the difference of a
 failed assertion. The format, the method and the limits are in
 [game-tests.md](game-tests.md). Caps are in `[gametest]` of the settings.
+
+## Problems: Tests Only
+
+View > Panels > Problems: Tests Only (also in the palette and the checkbox in the
+Problems header) lists only test results. With no results the panel says "No
+test results". A build that fails turns the filter off so its errors show. On
+Linux, Snapshot Save and Restore also have Alt+Shift+Z and Alt+Shift+R, and
+Step Back Alt+Shift+B (JetBrains keymap: Run to Cursor Alt+Shift+T).
