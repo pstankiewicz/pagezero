@@ -2459,7 +2459,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   Right-click: new file, new folder, rename, duplicate (`name copy.ext`, for a
   folder with its contents), delete (to the trash where possible, otherwise
   after a confirmation; `Move to Trash, Don't Ask Again` skips the question
-  from then on, and a toast with `Undo` (macOS and Linux) brings the item back and, after "don't ask", `Ask again` turns the question on; the same switch is the
+  from then on, and a toast with `Undo` brings the item back, never over a file that is there now (on Windows it finds the item in the Recycle Bin of its drive; a network share has no Undo, and an item that is no longer in the bin is reported) and, after "don't ask", `Ask again` turns the question on; the same switch is the
   Settings row `Ask before moving to Trash`), reveal in Finder or Explorer, copy path, refresh. The
   context menu of the root folder also has `Close Folder` (the same as
   `File > Close Folder` and the command palette): it asks about unsaved files,
@@ -2616,8 +2616,7 @@ The one exception is the menu bar on a Mac, which is the system's.
     and C variables. On a Mac Rename Symbol is also Cmd+Alt+R (Cmd+Alt+V in the
     JetBrains keymap, where Cmd+Alt+R is Resume Program), so no Fn is needed.
     **BASIC variables** are renamed too (BASIC V2, Simons' BASIC, TSB, BASIC 3.5
-    and 7.0; the X16 and MEGA65 dialects are not supported and offer Replace in
-    Files). Put the caret on a variable and press F2. The rename follows the
+    and 7.0, X16 BASIC and BASIC 65). Put the caret on a variable and press F2. The rename follows the
     ROM: a variable is told apart by its first two letters, its type suffix
     (`A`, `A$` and `A%` are three variables) and whether it is an array (`A(`
     is another variable than `A`), and keywords are found inside unspaced text
@@ -2629,8 +2628,18 @@ The one exception is the menu bar on a Mac, which is the system's.
     variable). A new name must be letters and digits, start with a letter, hold
     no keyword (`SCORE` holds `OR`) and not be the variable of another name in
     the project (same first two letters, suffix and array); `TI`, `TI$`, `ST`
-    and `DS` are the system's and are refused. One undo step puts everything
-    back. Other languages are not supported.
+    and `DS` are the system's and are refused (on the X16 `TI`, `TI$` and `ST`;
+    in BASIC 65 also `DS`, `DS$`, `EL`, `ER` and `DT$`). One undo step puts everything
+    back. In the X16 and BASIC 65 dialects the words of that BASIC count as
+    keywords (`MODE` holds `MOD` on the X16), `$FF` and `%1010` are numbers and
+    not variables, and a name next to `&` or `@`, or running on from a `$hex`
+    number, is never changed (a rename that could touch it is refused with a
+    reason). The X16 follows BASIC V2 (two significant letters). For BASIC 65
+    it is not certain how many letters count, so a variable is identified by
+    its whole name, and the rename is refused when two names agree on their
+    first two letters but differ after them (`SC` and `SCARE`), or when the new
+    name would do so; use Replace in Files then. Files of another dialect are
+    left alone. Other languages are not supported.
   - **Go to Address** (Ctrl+Shift+Y; Cmd+Alt+G on a Mac; Ctrl+Shift+G in the JetBrains keymap,
     since the VS Code keymap has the Git panel there) asks for an address in
     any notation the memory documentation reads (`$c000`, `49152`, `0xC000`, `%1100000000000000`,
@@ -2997,7 +3006,7 @@ Ctrl+letter (Copy, Paste, Cut, Go to Definition on Ctrl+Shift+B ...). These keys
 In both keymaps:
 
 - Split Right (Ctrl+\\) is `:vs` or `Ctrl-W v`.
-- Fold All Comments (View > Editor, no key) folds every run of comment lines; a collapsed fold shows how many lines it hides. Fold All and Unfold All (Ctrl+K chords) are in the View menu, or `zM` and
+- Fold All Comments (View > Editor, Ctrl+K then Ctrl+8; Cmd+K then Cmd+8 on a Mac) folds every run of comment lines; a collapsed fold shows how many lines it hides. Fold All and Unfold All (Ctrl+K chords) are in the View menu, or `zM` and
   `zR`.
 - A Ctrl+Shift+letter with no command in either form goes to Vim as
   Ctrl+letter.
@@ -5484,6 +5493,7 @@ switches on your machine, turn off the hotkey in the Windows language settings
 | Alt+Up, Alt+Down, Esc | Add Caret Above, Below, Single Caret |
 | Mod+Shift+[, Mod+Shift+] | Fold, Unfold |
 | Mod+K then Mod+0, Mod+K then Mod+J | Fold All, Unfold All |
+| Mod+K then Mod+8 | Fold All Comments |
 | Alt+Z (Cmd+Alt+Z on a Mac) | Word Wrap |
 | Mod+B | Toggle Explorer |
 | Mod+Shift+P | Command Palette |
