@@ -186,11 +186,15 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	}
 	capReason := s.captureOffReason(live, vs.Busy || s.dbgStatus.Timeline.Busy)
 	nodata := s.tr.T("vic_off_nodata")
+	other := ""
+	if s.dbgStatus.Timeline.Busy {
+		other = s.tr.T("off_other_running_tl")
+	}
 	filterBtn := offBtn(filter, c != nil, nodata, func() { d.vicOnly = !d.vicOnly; d.top[tabVIC] = 0 })
 	filterBtn.on = d.vicOnly
 	btns := []dockBtn{
 		offBtn(s.tr.T("tl_btn_capture"), capReason == "", capReason, s.captureFrame),
-		offBtn(s.tr.T("tl_btn_cancel"), live && vs.Busy, s.cancelOffReason(live), func() { dbg.CancelVIC() }),
+		offBtn(s.tr.T("tl_btn_cancel"), live && vs.Busy, s.cancelOffReason(live, other), func() { dbg.CancelVIC() }),
 		offBtn(s.tr.T("prof_btn_clear"), c != nil, nodata, s.vicClear),
 		filterBtn,
 		offBtn(s.tr.T("vic_btn_copy"), c != nil, nodata, s.vicCopy),
@@ -215,9 +219,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	extra := s.buttonRow(pp, r.Dx(), btns, info, ic) - 1
 	if c == nil {
 		// The hint wraps on rows of its own, so it is whole in a narrow dock.
-		for i, l := range wrapCols(s.tr.T("vic_none"), max(r.Dx()/d.cw-1, 10)) {
-			pp.text(0, (1+extra+i)*d.rowH, r.Dx(), l, tok().TextSecondary)
-		}
+		s.hint(pp, 1+extra, r.Dx(), s.tr.T("vic_none"), tok().TextSecondary)
 		return
 	}
 	pp = pp.at(image.Pt(0, extra*d.rowH))
@@ -381,7 +383,13 @@ func vicNarrowButtons(btns []dockBtn, narrow bool) {
 	}
 	for i, ic := range [...]icons.Icon{icons.Camera, icons.X, icons.Eraser, icons.List, icons.Copy} {
 		if i < len(btns) {
-			btns[i].icon, btns[i].tip = ic, btns[i].label
+			btns[i].icon = ic
+			// A button that is off keeps the reason, after its name.
+			if !btns[i].enabled && btns[i].tip != "" {
+				btns[i].tip = btns[i].label + ": " + btns[i].tip
+			} else {
+				btns[i].tip = btns[i].label
+			}
 		}
 	}
 }

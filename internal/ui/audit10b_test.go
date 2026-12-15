@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"pagezero/internal/i18n"
+	"pagezero/internal/ui/icons"
 )
 
 // A10-1, A10-P2: a disabled button carries its reason as tip and accessible
@@ -19,6 +20,48 @@ func TestOffBtnReason(t *testing.T) {
 	}
 	if on := offBtn("Clear", true, "reason", nil); on.tip != "" {
 		t.Errorf("enabled tip %q", on.tip)
+	}
+}
+
+// A11-P1: the icon buttons of a narrow VIC tab keep the reason of a button
+// that is off, after its name; an enabled one is named by its label only.
+func TestVicNarrowButtonsKeepReason(t *testing.T) {
+	btns := []dockBtn{
+		offBtn("Capture", true, "", nil),
+		offBtn("Cancel", false, "Nothing is running to cancel.", nil),
+		offBtn("Clear", false, "No frame.", nil),
+		offBtn("All", true, "No frame.", nil),
+		offBtn("Copy", false, "", nil),
+	}
+	vicNarrowButtons(btns, true)
+	want := []string{"Capture", "Cancel: Nothing is running to cancel.", "Clear: No frame.", "All", "Copy"}
+	for i, b := range btns {
+		if b.tip != want[i] {
+			t.Errorf("button %d: tip %q, want %q", i, b.tip, want[i])
+		}
+		// An icon button is named by its tip (drawDockBtn).
+		if b.icon == icons.None {
+			t.Errorf("button %d: not an icon button", i)
+		}
+	}
+}
+
+// A11-P2: the texts for the other tab's capture exist in both languages and
+// differ from the plain reason; Cancel shows them when given.
+func TestCancelOffReasonOtherCapture(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		tr, _ := i18n.New(lang)
+		s := &state{tr: tr}
+		tl, vic := tr.T("off_other_running_tl"), tr.T("off_other_running_vic")
+		if tl == "off_other_running_tl" || vic == "off_other_running_vic" || tl == vic || tl == tr.T("off_nothing_running") {
+			t.Errorf("%s: texts %q %q", lang, tl, vic)
+		}
+		if g := s.cancelOffReason(true, tl); g != tl {
+			t.Errorf("%s: other busy %q", lang, g)
+		}
+		if g := s.cancelOffReason(false, tl); g != tr.T("prof_off_nosession") {
+			t.Errorf("%s: no session %q", lang, g)
+		}
 	}
 }
 
@@ -38,7 +81,7 @@ func TestOffReasonsAllLanguages(t *testing.T) {
 		if s.captureOffReason(true, false) != "" {
 			t.Errorf("%s: capture should be on", lang)
 		}
-		if s.cancelOffReason(false) != tr.T("prof_off_nosession") || s.cancelOffReason(true) != tr.T("off_nothing_running") {
+		if s.cancelOffReason(false, "") != tr.T("prof_off_nosession") || s.cancelOffReason(true, "") != tr.T("off_nothing_running") {
 			t.Errorf("%s: cancel reasons", lang)
 		}
 		for _, k := range []string{"cov_off_sampling", "cov_off_nodata", "vic_off_nodata", "tl_off_nodata", "off_nothing_running"} {
