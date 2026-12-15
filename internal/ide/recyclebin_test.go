@@ -91,8 +91,8 @@ func TestShellTrashError(t *testing.T) {
 		want    error
 	}{
 		{0, false, nil},
-		{0, true, ErrNoTrash}, // the user said No to the shell's warning
-		{shOpCancelled, false, ErrNoTrash},
+		{shOpCancelled, false, ErrCancelled},
+		{0, true, ErrCancelled}, // the user said No to the shell's warning,
 		{shNameTooLong, false, ErrNoTrash},
 		{shPathTooDeep, false, ErrNoTrash},
 		{win32Sharing, false, ErrInUse},
@@ -107,7 +107,7 @@ func TestShellTrashError(t *testing.T) {
 	}
 	// An unknown code is neither "no trash" (no delete-for-good prompt) nor in use.
 	got := shellTrashError(0x1234, false)
-	if got == nil || errors.Is(got, ErrNoTrash) || errors.Is(got, ErrInUse) {
+	if got == nil || errors.Is(got, ErrNoTrash) || errors.Is(got, ErrInUse) || !errors.Is(got, ErrTrashFailed) {
 		t.Errorf("unknown code: %v", got)
 	}
 }
@@ -148,5 +148,25 @@ func TestRecentRecycleFiles(t *testing.T) {
 	}
 	if got := recentRecycleFiles(ents, now.Add(-5*time.Second), 1); len(got) != 1 || got[0] != "$IB.txt" {
 		t.Fatalf("limit: %v", got)
+	}
+}
+
+func TestPickRecycleByName(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	mk := func(p string, off time.Duration) recycleEntry {
+		return recycleEntry{ID: p, Path: p, Deleted: t0.Add(off)}
+	}
+	subst := `S:\proj\Main.ASM`
+	one := []recycleEntry{mk(`C:\work\proj\main.asm`, time.Second), mk(`C:\work\other\main.asm`, time.Second), mk(`C:\work\proj\old.asm`, time.Second)}
+	if e, ok := pickRecycleByName(one, subst, t0); !ok || e.Path != `C:\work\proj\main.asm` {
+		t.Fatalf("single match: %+v %v", e, ok)
+	}
+	two := append(one, mk(`D:\x\proj\main.asm`, 2*time.Second))
+	if _, ok := pickRecycleByName(two, subst, t0); ok {
+		t.Fatal("two candidates must find none")
+	}
+	old := []recycleEntry{mk(`C:\work\proj\main.asm`, -time.Hour)}
+	if _, ok := pickRecycleByName(old, subst, t0); ok {
+		t.Fatal("an old entry matched")
 	}
 }

@@ -14,7 +14,7 @@ import (
 // manyTabsRig opens n files in one group of a narrow window.
 func manyTabsRig(t *testing.T, n int) (*harness, *group) {
 	t.Helper()
-	files := map[string]string{"pagezero.toml": "name = \"many\"\n"}
+	files := map[string]string{"pagezero.toml": "name = \"many\"\n[[targets]]\nsources = [\"src/file_number_00.asm\"]\n"}
 	for i := 0; i < n; i++ {
 		files[fmt.Sprintf("src/file_number_%02d.asm", i)] = "\trts\n"
 	}

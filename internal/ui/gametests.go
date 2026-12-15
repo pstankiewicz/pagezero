@@ -365,7 +365,7 @@ func (s *state) startRecording() {
 			s.gt.rec = nil
 			switch {
 			case rel == "":
-				s.status = s.tr.TF("gt_cannot", map[string]any{"Err": fmt.Sprint(err)})
+				s.status = s.tr.TF("gt_cannot", map[string]any{"Err": s.osErrText(err)})
 			default:
 				s.status = s.tr.TF("gt_recorded", map[string]any{"Path": rel, "Frames": t.Frames})
 				s.openPath(filepath.Join(root, filepath.FromSlash(rel)))

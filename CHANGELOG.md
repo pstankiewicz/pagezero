@@ -10,6 +10,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Undo Delete puts back the unsaved text of a tab that the delete closed (the tab returns still modified); `Edit > Undo Delete of...` lists the last ten deletes; a project that fails to load shows an `Open pagezero.toml` toast at the mistake; on Windows the trash undo finds the bin entry of a path on a `subst` drive (untested on Windows); a manual Windows checklist is in `docs/windows-trash-checklist.md`.
+
+- Audit 7, area C: on Windows, answering No to the system's "delete permanently?" warning cancels quietly instead of asking a second time (new `ErrCancelled`); Undo Delete keeps its entry when the restore fails because the name is taken again or access is denied, so it can be retried; deleting a file with unsaved edits in an open tab says so in the confirm text and always asks, even after "don't ask again"; an unknown shell code of the trash move is a translated message; the game-test recorder no longer shows the raw OS text of a write error.
+- The raw error guard (`rawerr_test.go`) now checks per code line (not per file) every message argument with a bare error-like value whatever its key, `fmt.Sprint*` with an error and `Error()`, and fails on stale allowlist entries.
+- Git button labels use sentence case ("Delete tag...", "Drop stash...", "Commit and push"); the Git panel Push, Pull and Fetch buttons show their keys in a tooltip.
+- Disk import accepts a quoted path with a comma (`"a,b.prg"`); the question says so. A Polish disk screenshot test shows the toolbar wrapping to a second row at 1280 px.
+
 ### Added
 
 - Audit 7, area A: the Polish UI no longer says "sprajt" and counts of sprites are worded so they read right for every number ("Sprite'y w linii: 3"); the Tools window shows the word "checking" once in its title instead of on every row; its detail line says "Settings key"; the Reduce motion row says on/off like the other rows; the manual says Undo Delete is lost on restart (the item stays in the OS trash). The Ctrl+Tab list is centred in the window and has a screenshot test (ten tabs, a changed one, a long name, 1280 and 600 px, English and Polish).

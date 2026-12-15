@@ -408,7 +408,8 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste), sepItem,
 				cmds(ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev, ide.CmdEditFindInSelection,
 					ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindPreserveCase), sepItem,
-				cmds(ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles, ide.CmdEditUndoBulk, ide.CmdEditUndoDelete), sepItem,
+				cmds(ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles, ide.CmdEditUndoBulk, ide.CmdEditUndoDelete),
+				[]menuItem{{label: s.tr.T("menu_undo_delete_list"), disabled: len(s.trashStack) < 2, sub: s.undoDeleteItems}}, sepItem,
 				cmds(ide.CmdEditRename, ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditAutoNumber, ide.CmdEditVim), sepItem,
 				cmds(ide.CmdEditContextMenu, ide.CmdQuickFix))
 		}},

@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"os"
+	"pagezero/internal/i18n"
 	"path/filepath"
 	"testing"
 
@@ -58,4 +59,13 @@ func TestDiskScreenshots(t *testing.T) {
 	h.s.diskMove(d, 1)
 	h.frame()
 	h.shot(t, dir, "disk-2-after-move.png")
+
+	// Polish labels are longer: the toolbar must wrap, not clip.
+	pl, err := i18n.New("pl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.s.tr = pl
+	h.frame()
+	h.shot(t, dir, "disk-3-polish.png")
 }

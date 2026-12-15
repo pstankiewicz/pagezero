@@ -72,6 +72,9 @@ func trashUndo(path string) (func() error, error) {
 		}
 	}
 	if !ok {
+		ent, ok = findRecycleAnyDrive(abs, start) // subst drives
+	}
+	if !ok {
 		return nil, nil // moved, but not found: no Undo button that cannot work
 	}
 	return func() error { return restoreRecycle(ent, abs) }, nil
@@ -91,13 +94,19 @@ func ownRecycleDir(vol string) (string, error) {
 // entry of orig deleted at or after notBefore. Only $I files written since
 // notBefore are read, so the cost does not grow with the size of the bin.
 func findRecycle(vol, orig string, notBefore time.Time) (recycleEntry, bool) {
+	return pickRecycleEntry(recentRecycleEntries(vol, notBefore), orig, notBefore)
+}
+
+// recentRecycleEntries reads the $I files of the own bin folder of vol that
+// were written at or after notBefore (at most maxRecycleCandidates).
+func recentRecycleEntries(vol string, notBefore time.Time) []recycleEntry {
 	dir, err := ownRecycleDir(vol)
 	if err != nil {
-		return recycleEntry{}, false
+		return nil
 	}
 	files, err := os.ReadDir(dir)
 	if err != nil {
-		return recycleEntry{}, false
+		return nil
 	}
 	var entries []recycleEntry
 	for _, name := range recentRecycleFiles(files, notBefore, maxRecycleCandidates) {
@@ -117,7 +126,20 @@ func findRecycle(vol, orig string, notBefore time.Time) (recycleEntry, bool) {
 		}
 		entries = append(entries, recycleEntry{ID: full, Path: p, Deleted: d})
 	}
-	return pickRecycleEntry(entries, orig, notBefore)
+	return entries
+}
+
+// findRecycleAnyDrive is the last resort for a path on a drive that has no
+// bin of its own (a subst drive): the shell recorded the real path on the
+// real drive, so the recent entries of every drive are searched for the one
+// that has the same file name in a folder of the same name. It answers only
+// when exactly one entry fits (see pickRecycleByName).
+func findRecycleAnyDrive(orig string, notBefore time.Time) (recycleEntry, bool) {
+	var all []recycleEntry
+	for c := 'A'; c <= 'Z'; c++ {
+		all = append(all, recentRecycleEntries(string(c)+":", notBefore)...)
+	}
+	return pickRecycleByName(all, orig, notBefore)
 }
 
 // restoreRecycle moves the item of ent back to dst. MoveFileW fails when dst
