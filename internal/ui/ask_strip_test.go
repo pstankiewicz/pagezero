@@ -2,6 +2,8 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/problems"
+	"pagezero/internal/toolchain"
 	"strings"
 	"testing"
 
@@ -89,5 +91,25 @@ func TestDebugStatusFollowsLanguage(t *testing.T) {
 	r.s.applyLanguage(pl)
 	if got := r.s.status; strings.Contains(got, "Reason:") || got != r.s.describeDebug(st) {
 		t.Fatalf("status %q", got)
+	}
+}
+
+// The Problems header counts the test results, filter or not.
+func TestProblemsHeaderCountsTests(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.probs.Set([]problems.Problem{
+		{Severity: toolchain.Info, Tool: "6502 test", Key: "t65_pass"},
+		{Severity: toolchain.Info, Tool: "6502 test", Key: "t65_pass"},
+		{Severity: toolchain.Error, Tool: "6502 test", Key: "t65_fail"},
+		{Severity: toolchain.Error, Tool: "acme"},
+	})
+	want := r.s.tr.TF("problems_tests_badge", map[string]any{"Pass": 2, "Fail": 1})
+	for _, on := range []bool{false, true} {
+		if on {
+			r.s.probs.SetFilter(isTestProblem)
+		}
+		if got := r.s.problemCounts(); !strings.Contains(got, want) {
+			t.Fatalf("filter %v: %q lacks %q", on, got, want)
+		}
 	}
 }

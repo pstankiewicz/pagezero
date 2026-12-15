@@ -26,6 +26,8 @@ type List struct {
 	// filter, when set, keeps only the problems it accepts in items; the
 	// counts below still include every problem.
 	filter func(Problem) bool
+	// unfiltered is every problem while a filter is set (nil otherwise).
+	unfiltered []Problem
 	sel    int // index of the selected problem, -1 for none
 
 	// Counts of all problems given to Set, including those over MaxProblems.
@@ -99,7 +101,9 @@ func (l *List) merge() {
 			l.Infos++
 		}
 	}
+	l.unfiltered = nil
 	if l.filter != nil {
+		l.unfiltered = slices.Clone(l.items)
 		l.items = slices.DeleteFunc(l.items, func(p Problem) bool { return !l.filter(p) })
 	}
 	if len(l.items) > MaxProblems {
@@ -114,6 +118,17 @@ func (l *List) SetFilter(f func(Problem) bool) {
 	l.filter = f
 	l.merge()
 	l.sel = -1
+}
+
+// Each calls f for every problem, whatever the filter hides.
+func (l *List) Each(f func(Problem)) {
+	all := l.items
+	if l.filter != nil {
+		all = l.unfiltered
+	}
+	for _, p := range all {
+		f(p)
+	}
 }
 
 // Filtered reports whether a filter is set.

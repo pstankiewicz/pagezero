@@ -352,3 +352,25 @@ func (s *state) toggleTestsOnly() {
 	toggleTestsOnly(s.probs)
 	s.panel.reset()
 }
+
+// problemCounts is the count line of the Problems header; with test results
+// in the list it also tells how many passed and failed, so the "Tests only"
+// filter is not needed to see the outcome.
+func (s *state) problemCounts() string {
+	out := s.tr.TF("problems_counts", map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings})
+	pass, fail := 0, 0
+	s.probs.Each(func(p problems.Problem) {
+		if !isTestProblem(p) {
+			return
+		}
+		if p.Severity == toolchain.Info {
+			pass++
+		} else {
+			fail++
+		}
+	})
+	if pass+fail > 0 {
+		out += "   " + s.tr.TF("problems_tests_badge", map[string]any{"Pass": pass, "Fail": fail})
+	}
+	return out
+}
