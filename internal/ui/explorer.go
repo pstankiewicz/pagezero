@@ -559,12 +559,39 @@ func (s *state) expDeleteTargets(n *node) []*node {
 	return kept
 }
 
+// deleteMenuLabel is "Delete", or "Delete 3 items" on a multiple selection.
+func (s *state) deleteMenuLabel(n *node) string {
+	if t := s.expDeleteTargets(n); len(t) > 1 {
+		return s.tr.TF("explorer_delete_many", map[string]any{"Name": s.deleteLabel(t)})
+	}
+	return s.tr.T("explorer_delete")
+}
+
 // deleteLabel names what a delete takes: the file, or "N items".
 func (s *state) deleteLabel(nodes []*node) string {
 	if len(nodes) == 1 {
 		return nodes[0].name
 	}
+	if plCount(len(nodes)) == 2 {
+		return s.tr.TF("explorer_items_many", map[string]any{"Count": len(nodes)})
+	}
 	return s.tr.TF("explorer_items", map[string]any{"Count": len(nodes)})
+}
+
+// plCount picks the Polish plural form of a count: 0 for 1, 1 for 2-4 (but
+// not 12-14, also 22-24, ...), 2 for the rest. English texts give the same
+// words for forms 1 and 2.
+func plCount(n int) int {
+	if n < 0 {
+		n = -n
+	}
+	switch {
+	case n == 1:
+		return 0
+	case n%10 >= 2 && n%10 <= 4 && (n%100 < 12 || n%100 > 14):
+		return 1
+	}
+	return 2
 }
 
 // expDeleteNodes moves nodes to the trash after one question. Unsaved tabs
@@ -582,6 +609,8 @@ func (s *state) expDeleteNodes(nodes []*node) {
 		var undos []func() error
 		var noTrash []*node
 		var firstErr error
+		var firstFail *node
+		failed := 0
 		for _, n := range nodes {
 			d := done{n: n, open: s.openPathsUnder(n.path), unsave: s.unsavedTextsUnder(n.path)}
 			undo, err := ide.MoveToTrashUndo(root, n.path)
@@ -592,8 +621,9 @@ func (s *state) expDeleteNodes(nodes []*node) {
 			case errors.Is(err, ide.ErrNoTrash):
 				noTrash = append(noTrash, n)
 			case err != nil:
+				failed++
 				if firstErr == nil {
-					firstErr = err
+					firstErr, firstFail = err, n
 				}
 			default:
 				ok = append(ok, d)
@@ -619,12 +649,22 @@ func (s *state) expDeleteNodes(nodes []*node) {
 			for _, dir := range uniqueDirs(dirs) {
 				s.expReload(dir)
 			}
+			for _, n := range names { // the deleted rows are no longer selected
+				delete(s.exp.multi, n)
+			}
+			if len(s.exp.multi) == 0 {
+				s.exp.multi = nil
+			}
 			var undo func() error
 			if len(undos) > 0 {
 				undo = groupUndo(undos)
 			}
 			s.status = s.tr.TF("explorer_deleted", map[string]any{"Name": s.deleteLabel(names)})
-			s.trashToast(names, undo, reopen, unsaved)
+			note := trashNote{noUndo: len(ok) - len(undos)}
+			if firstErr != nil {
+				note.failed, note.first, note.err = failed, firstFail.name, s.fileErrText(firstErr)
+			}
+			s.trashToast(names, undo, reopen, unsaved, note)
 		}
 		if firstErr != nil {
 			s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(firstErr)})
@@ -672,7 +712,8 @@ func (s *state) expDeleteNodes(nodes []*node) {
 			}
 		}
 	}
-	if s.sess != nil && s.sess.TrashNoAsk && len(dirty) == 0 {
+	// A habit built on single files must not delete a whole selection unasked.
+	if s.sess != nil && s.sess.TrashNoAsk && len(dirty) == 0 && len(nodes) == 1 {
 		trash()
 		return
 	}
@@ -694,10 +735,8 @@ func (s *state) expDeleteNodes(nodes []*node) {
 	}
 	btns = append(btns, modalBtn{label: s.tr.T("btn_cancel"), def: lost, cancel: true})
 	var msg string
-	if len(nodes) == 1 {
-		msg = s.tr.TF("explorer_delete_confirm", map[string]any{"Name": nodes[0].name})
-	} else {
-		msg = s.tr.TF("explorer_delete_confirm_many", map[string]any{"Count": len(nodes)})
+	msg = s.tr.TF("explorer_delete_confirm", map[string]any{"Name": s.deleteLabel(nodes)})
+	if len(nodes) > 1 {
 		for i, n := range nodes {
 			if i == 6 {
 				msg += "\n…"
@@ -794,6 +833,14 @@ func (s *state) dirtyPathsUnder(path string) []string {
 const trashStackMax = 10
 
 // trashEntry is one delete that can be undone.
+// trashNote carries what went wrong in a delete that partly worked.
+type trashNote struct {
+	failed int    // items that could not go
+	first  string // name of the first of them
+	err    string // why
+	noUndo int    // deleted items that Undo Delete cannot bring back
+}
+
 type trashEntry struct {
 	name   string
 	dir    string
@@ -882,9 +929,18 @@ func (s *state) openPathsUnder(path string) []string {
 
 // trashToast tells that nodes went to the trash and offers to bring them back
 // (where the system allows it) and, after "don't ask again", to ask again.
-func (s *state) trashToast(nodes []*node, undo func() error, reopen []string, unsaved map[string][]byte) {
+func (s *state) trashToast(nodes []*node, undo func() error, reopen []string, unsaved map[string][]byte, note trashNote) {
 	var acts []toastAct
-	text := s.tr.TF("explorer_deleted", map[string]any{"Name": s.deleteLabel(nodes)})
+	kind := toastSuccess
+	label := s.deleteLabel(nodes)
+	text := s.tr.TF("explorer_deleted", map[string]any{"Name": label})
+	if note.noUndo > 0 && undo != nil {
+		text = s.tr.TF("explorer_deleted_some_no_undo", map[string]any{"Name": label, "NoUndo": note.noUndo})
+	}
+	if note.failed > 0 {
+		kind = toastWarning
+		text = s.tr.TF("explorer_deleted_partial", map[string]any{"Name": label, "Failed": note.failed, "First": note.first, "Err": note.err})
+	}
 	if undo != nil {
 		var dirs []string
 		for _, n := range nodes {
@@ -899,7 +955,9 @@ func (s *state) trashToast(nodes []*node, undo func() error, reopen []string, un
 	} else {
 		// Windows after the shell's own "delete for good?" question, a network
 		// share, or an item that was not found in the Recycle Bin.
-		text = s.tr.TF("explorer_deleted_no_undo", map[string]any{"Name": s.deleteLabel(nodes)})
+		if note.failed == 0 {
+			text = s.tr.TF("explorer_deleted_no_undo", map[string]any{"Name": label})
+		}
 		s.status = text
 	}
 	if s.sess != nil && s.sess.TrashNoAsk {
@@ -909,7 +967,7 @@ func (s *state) trashToast(nodes []*node, undo func() error, reopen []string, un
 			s.status = s.tr.T("explorer_trash_asking")
 		}})
 	}
-	s.notify(notice{kind: toastSuccess, key: "trash", text: text, acts: acts})
+	s.notify(notice{kind: kind, key: "trash", text: text, acts: acts})
 }
 
 func (s *state) finishDelete(n *node, err error, permanent bool) {
@@ -963,7 +1021,7 @@ func (s *state) expMenu(n *node, at image.Point) {
 		items = append(items, menuItem{sep: true},
 			menuItem{label: s.tr.T("explorer_rename"), act: func() { s.expRename(n) }},
 			menuItem{label: s.tr.T("explorer_duplicate"), disabled: n.cont, act: func() { s.expDuplicate(n) }},
-			menuItem{label: s.tr.T("explorer_delete"), act: func() { s.expDelete(n) }})
+			menuItem{label: s.deleteMenuLabel(n), act: func() { s.expDelete(n) }})
 	}
 	if add := s.diskTargetItems(n); len(add) > 0 {
 		items = append(items, menuItem{sep: true})

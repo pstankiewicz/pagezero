@@ -21,7 +21,7 @@ func TestTomlFieldLine(t *testing.T) {
 		{"targets[1].cart.type", 12},
 		{"targets[1].cart", 11},
 		{"targets[1].missing", 7}, // the header of the table
-		{"targets[2].output", 0},
+		{"targets[2].output", 3},  // no such element: the nearest parent, the first [[targets]]
 		{"machine.name", 15},
 		{"machine.output", 14}, // inside a multi-line string: not a key, so the header
 		{"machine.foo.bar", 19},

@@ -24,7 +24,8 @@ import (
 // checked the same way (translate it with a message key, as osErrText does)
 // and then added here with the reason.
 var rawErrorSites = map[string]rawSite{
-	"assist.go: b.WriteString(\"\\n\\n\" + s.tr.TF(\"assist_help_why\", map[string]any{\"Why\": why}))": {1, "a reason made by the assistant tables"},
+	"explorer.go: text = s.tr.TF(\"explorer_deleted_partial\", map[string]any{\"Name\": label, \"Failed\": note.failed, \"First\": note.first, \"Err\": note.err})": {1, "note.err is made by fileErrText, which translates it"},
+	"assist.go: b.WriteString(\"\\n\\n\" + s.tr.TF(\"assist_help_why\", map[string]any{\"Why\": why}))":                                                             {1, "a reason made by the assistant tables"},
 	"commands.go: l := err.Error()": {1, "the message of a project load error (Problems row), shown with its line and column"},
 	"commands.go: return []problems.Problem{{File: project.FileName, Severity: toolchain.Error, Message: err.Error(), Tool: \"pagezero\"}}": {1, "the message of a project load error (Problems row), shown with its line and column"},
 	"coverage.go: status, c = s.tr.TF(\"cov_error\", map[string]any{\"Err\": cs.Err}), tok().Error":                                         {1, "the string was made by a tool or a checker, not by the OS"},

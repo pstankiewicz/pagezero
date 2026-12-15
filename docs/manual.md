@@ -2490,10 +2490,16 @@ The one exception is the menu bar on a Mac, which is the system's.
   - Several rows: A selection of several explorer rows (Shift or Ctrl/Cmd
     click) is deleted together by `Delete` or the context menu: one question
     names the count and the first names, unsaved tabs of every item are
-    warned about, and one `Undo` brings all of them back.
+    warned about, and one `Undo` brings all of them back. A selection of two
+    or more rows is always asked about, even after "don't ask again"; the
+    context menu then says "Delete N items". If some items could not be
+    deleted, the toast says how many went, how many failed and why the first
+    one failed, and `Undo` still brings back the ones that went (on Windows
+    it also says how many of them have no Undo).
   - Undo Delete list: `Edit > Undo Delete of…` lists the last ten deletes,
     newest first, with the folder after the name when the item was not in
-    the project root ("main.asm (src/lib)"), and undoes the one you pick, so
+    the project root ("main.asm (src/lib)"; none for a delete that took items
+    from several folders), and undoes the one you pick, so
     a second delete does not lose the Undo of the first (the list lives in memory: after a restart an item
     is only in the OS trash, and you restore it from there). If `Undo` fails
     because a file of that name exists again, the entry stays in `Edit >

@@ -140,11 +140,15 @@ func tomlErrPos(err error, src string) (line, col int) {
 				return line, col
 			}
 		}
+		var at map[string]int // built once, on the first issue that names a field
 		for _, is := range ve.Issues {
 			if is.Field == "" {
 				continue
 			}
-			if l := tomlFieldLine(src, is.Field); l > 0 {
+			if at == nil {
+				at = tomlFieldLines(src)
+			}
+			if l := tomlLookup(at, is.Field); l > 0 {
 				return l, 0
 			}
 		}
@@ -166,7 +170,43 @@ func isTomlErr(err error) bool {
 // is one pass over the lines. It knows [table], [[array of tables]] and dotted
 // keys; it does not read inside inline tables or multi-line values.
 func tomlFieldLine(src, field string) int {
+	return tomlLookup(tomlFieldLines(src), field)
+}
+
+// tomlStripIndex drops the "[n]" array indices of a canonical field name
+// ("targets[0].output" -> "targets.output").
+func tomlStripIndex(k string) string {
+	if !strings.Contains(k, "[") {
+		return k
+	}
+	var b strings.Builder
+	for i := 0; i < len(k); i++ {
+		if k[i] == '[' {
+			if j := strings.IndexByte(k[i:], ']'); j > 0 {
+				i += j
+				continue
+			}
+		}
+		b.WriteByte(k[i])
+	}
+	return b.String()
+}
+
+// tomlFieldLines maps every key and table header of src to its first line,
+// both with array indices ("targets[1].output") and without
+// ("targets.output", first element wins), because the decoder reports
+// unknown keys without indices.
+func tomlFieldLines(src string) map[string]int {
 	at := map[string]int{} // canonical field -> first line
+	put := func(k string, line int) {
+		if _, ok := at[k]; !ok {
+			at[k] = line
+		}
+		put2 := tomlStripIndex(k)
+		if _, ok := at[put2]; !ok {
+			at[put2] = line
+		}
+	}
 	arrays := map[string]int{}
 	prefix := "" // canonical name of the current table
 	inMulti := ""
@@ -219,9 +259,7 @@ func tomlFieldLine(src, field string) int {
 				canon += "[" + strconv.Itoa(n+1) + "]"
 			}
 			prefix = canon
-			if _, ok := at[prefix]; !ok {
-				at[prefix] = line
-			}
+			put(prefix, line)
 			continue
 		}
 		eq := strings.IndexByte(ln, '=')
@@ -235,9 +273,7 @@ func tomlFieldLine(src, field string) int {
 			}
 			k += sg
 		}
-		if _, ok := at[k]; !ok {
-			at[k] = line
-		}
+		put(k, line)
 		val := strings.TrimSpace(ln[eq+1:])
 		for _, q := range []string{`"""`, `'''`} {
 			if strings.HasPrefix(val, q) && !strings.Contains(val[3:], q) {
@@ -245,6 +281,12 @@ func tomlFieldLine(src, field string) int {
 			}
 		}
 	}
+	return at
+}
+
+// tomlLookup finds field in the map of tomlFieldLines, else its nearest
+// parent that is there; 0 when nothing fits.
+func tomlLookup(at map[string]int, field string) int {
 	for f := field; f != ""; {
 		if l, ok := at[f]; ok {
 			return l
