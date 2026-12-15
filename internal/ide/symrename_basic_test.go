@@ -129,11 +129,121 @@ func TestBasicRewriteHolds(t *testing.T) {
 	}
 }
 
-func TestPlanBasicRenameUnsupportedDialect(t *testing.T) {
-	root, x := renBasicProject(t)
-	_, err := PlanBasicRename(x, basicSrcs(x), "a.bas", machine.X16, offsetOf(t, root, "a.bas", "SC", 1), "TT")
-	if !errors.Is(err, ErrRenameDialect) {
+func TestPlanBasicRenameX16(t *testing.T) {
+	root, x := symProject(t, map[string]string{
+		"a.bas": "10 A=$FF:SC=SC+1:B=%1010+SCARE\n20 VPOKE 1,2,SC\n",
+		"b.bas": "#dialect v2\n10 SC=1\n",
+	})
+	off := offsetOf(t, root, "a.bas", "SC", 1)
+	p, err := PlanBasicRename(x, basicSrcs(x), "a.bas", machine.X16, off, "TT")
+	if err != nil {
 		t.Fatal(err)
+	}
+	// SC SC SCARE SC in a.bas; b.bas is V2 and stays.
+	if len(p.Refs) != 4 || len(p.Files) != 1 || p.Files[0] != "a.bas" {
+		t.Fatalf("refs %+v files %v", p.Refs, p.Files)
+	}
+	if _, err := p.RewriteFile(root, "a.bas"); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := os.ReadFile(filepath.Join(root, "a.bas"))
+	if want := "10 A=$FF:TT=TT+1:B=%1010+TT\n20 VPOKE 1,2,TT\n"; string(out) != want {
+		t.Errorf("got %q", out)
+	}
+	// The hex literal is no variable.
+	_, err = PlanBasicRename(x, basicSrcs(x), "a.bas", machine.X16, offsetOf(t, root, "a.bas", "FF", 1), "ZZ")
+	if !errors.Is(err, ErrRenameUnknown) {
+		t.Errorf("hex: %v", err)
+	}
+	for _, n := range []string{"TI", "ST", "TIME"} {
+		if _, err := PlanBasicRename(x, basicSrcs(x), "a.bas", machine.X16, off, n); !errors.Is(err, ErrRenameReserved) {
+			t.Errorf("%s: %v", n, err)
+		}
+	}
+	// DS is no X16 system variable.
+	if _, err := PlanBasicRename(x, basicSrcs(x), "a.bas", machine.X16, off, "DS"); err != nil {
+		t.Errorf("DS: %v", err)
+	}
+	// MOD is an X16 function: MODE is MOD and E.
+	if _, err := PlanBasicRename(x, basicSrcs(x), "a.bas", machine.X16, off, "MODE"); !errors.Is(err, ErrRenameKeyword) {
+		t.Errorf("MODE: %v", err)
+	}
+	// PSGVOL is an X16 word but no word of V2.
+	if _, err := PlanBasicRename(x, basicSrcs(x), "a.bas", machine.C64, off, "PSGVOL"); err != nil {
+		t.Errorf("V2 PSGVOL: %v", err)
+	}
+	if _, err := PlanBasicRename(x, basicSrcs(x), "a.bas", machine.X16, off, "PSGVOL"); !errors.Is(err, ErrRenameKeyword) {
+		t.Errorf("X16 PSGVOL: %v", err)
+	}
+}
+
+func TestPlanBasicRenameBASIC65(t *testing.T) {
+	root, x := symProject(t, map[string]string{
+		"a.bas": "#dialect basic65\n10 AB=$FF:AB=AB+1:B$=\"x\"\n20 DOPEN#1,\"F\":AB(1)=2\n",
+	})
+	srcs := basicSrcs(x)
+	off := offsetOf(t, root, "a.bas", "AB", 1)
+	p, err := PlanBasicRename(x, srcs, "a.bas", machine.C64, off, "CD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Refs) != 3 { // AB(1) is another variable
+		t.Fatalf("refs %+v", p.Refs)
+	}
+	for _, n := range []string{"EL", "ER", "TI", "DS"} {
+		if _, err := PlanBasicRename(x, srcs, "a.bas", machine.C64, off, n); !errors.Is(err, ErrRenameReserved) {
+			t.Errorf("%s: %v", n, err)
+		}
+	}
+	// PEN is a word of BASIC 65 (BEGIN too), so the new name holds one.
+	if _, err := PlanBasicRename(x, srcs, "a.bas", machine.C64, off, "XPEN"); !errors.Is(err, ErrRenameKeyword) {
+		t.Errorf("XPEN: %v", err)
+	}
+	if _, err := PlanBasicRename(x, srcs, "a.bas", machine.C64, offsetOf(t, root, "a.bas", "FF", 1), "ZZ"); !errors.Is(err, ErrRenameUnknown) {
+		t.Errorf("hex: %v", err)
+	}
+}
+
+func TestPlanBasicRenameBASIC65SigChars(t *testing.T) {
+	root, x := symProject(t, map[string]string{
+		"a.bas": "#dialect basic65\n10 SCARE=1:SC=2:XY=3\n",
+	})
+	srcs := basicSrcs(x)
+	// SCARE and SC may be one variable or two: refuse either way.
+	for _, name := range []string{"SC", "SCARE"} {
+		_, err := PlanBasicRename(x, srcs, "a.bas", machine.C64, offsetOf(t, root, "a.bas", name, 1), "QQ")
+		if !errors.Is(err, ErrRenameSigChars) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A new name that shares two letters with another name is unclear too.
+	if _, err := PlanBasicRename(x, srcs, "a.bas", machine.C64, offsetOf(t, root, "a.bas", "XY", 1), "SCAB"); !errors.Is(err, ErrRenameSigChars) {
+		t.Errorf("new: %v", err)
+	}
+	if _, err := PlanBasicRename(x, srcs, "a.bas", machine.C64, offsetOf(t, root, "a.bas", "XY", 1), "WW"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestPlanBasicRenameDoubt(t *testing.T) {
+	root, x := symProject(t, map[string]string{
+		"a.bas": "#dialect basic65\n10 A=&H1F:HX=1:H1=2\n20 B=@Q\n",
+		"b.bas": "#dialect x16\n10 A=$FFG:G=1\n",
+	})
+	srcs := basicSrcs(x)
+	_, err := PlanBasicRename(x, srcs, "a.bas", machine.C64, offsetOf(t, root, "a.bas", "H1F", 1), "ZZ")
+	if !errors.Is(err, ErrRenameUnsure) {
+		t.Errorf("literal: %v", err)
+	}
+	// HX shares H and X with nothing, but H1F (identity H1) is the doubt.
+	if _, err := PlanBasicRename(x, srcs, "a.bas", machine.C64, offsetOf(t, root, "a.bas", "H1=2", 1), "ZZ"); !errors.Is(err, ErrRenameUnsure) {
+		t.Errorf("same identity: %v", err)
+	}
+	if _, err := PlanBasicRename(x, srcs, "a.bas", machine.C64, offsetOf(t, root, "a.bas", "A=", 1), "ZZ"); err != nil {
+		t.Errorf("unrelated: %v", err)
+	}
+	if _, err := PlanBasicRename(x, srcs, "b.bas", machine.C64, offsetOf(t, root, "b.bas", "G=1", 1), "ZZ"); !errors.Is(err, ErrRenameUnsure) {
+		t.Errorf("glued: %v", err)
 	}
 }
 
