@@ -35,6 +35,17 @@ type Limits struct {
 // DefaultLimits allow a 4096x4096 picture from a file of up to 32 MiB.
 var DefaultLimits = Limits{MaxBytes: 32 << 20, MaxWidth: 4096, MaxHeight: 4096, MaxPixels: 4096 * 4096}
 
+// Errors of Decode that a caller can tell apart (with errors.Is) to show its
+// own, translated text. The wrapped text stays English.
+var (
+	// ErrFormat is a file that is not a readable PNG, GIF or JPEG picture.
+	ErrFormat = errors.New("convert: unrecognised or damaged image")
+	// ErrTooBig is a picture whose file or size exceeds the limits.
+	ErrTooBig = errors.New("convert: image exceeds the limit")
+	// ErrEmpty is a picture without pixels.
+	ErrEmpty = errors.New("convert: empty image")
+)
+
 func (l Limits) valid() bool {
 	return l.MaxBytes > 0 && l.MaxWidth > 0 && l.MaxHeight > 0 && l.MaxPixels > 0
 }
@@ -61,18 +72,18 @@ func DecodeBytes(data []byte, lim Limits) (image.Image, string, error) {
 		return nil, "", errors.New("convert: invalid limits")
 	}
 	if int64(len(data)) > lim.MaxBytes {
-		return nil, "", fmt.Errorf("convert: image file larger than %d bytes", lim.MaxBytes)
+		return nil, "", fmt.Errorf("%w: file larger than %d bytes", ErrTooBig, lim.MaxBytes)
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return nil, "", fmt.Errorf("convert: unrecognised or damaged image: %w", err)
+		return nil, "", fmt.Errorf("%w: %w", ErrFormat, err)
 	}
 	if err := checkSize(cfg.Width, cfg.Height, lim); err != nil {
 		return nil, "", err
 	}
 	img, format, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, "", fmt.Errorf("convert: decode image: %w", err)
+		return nil, "", fmt.Errorf("%w: %w", ErrFormat, err)
 	}
 	// A GIF frame may be bigger than its logical screen.
 	b := img.Bounds()
@@ -84,10 +95,10 @@ func DecodeBytes(data []byte, lim Limits) (image.Image, string, error) {
 
 func checkSize(w, h int, lim Limits) error {
 	if w <= 0 || h <= 0 {
-		return fmt.Errorf("convert: empty image (%dx%d)", w, h)
+		return fmt.Errorf("%w (%dx%d)", ErrEmpty, w, h)
 	}
 	if w > lim.MaxWidth || h > lim.MaxHeight || int64(w)*int64(h) > lim.MaxPixels {
-		return fmt.Errorf("convert: image %dx%d exceeds the limit (%dx%d, %d pixels)", w, h, lim.MaxWidth, lim.MaxHeight, lim.MaxPixels)
+		return fmt.Errorf("%w: %dx%d (%dx%d, %d pixels)", ErrTooBig, w, h, lim.MaxWidth, lim.MaxHeight, lim.MaxPixels)
 	}
 	return nil
 }
