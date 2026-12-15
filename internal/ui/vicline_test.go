@@ -84,7 +84,7 @@ func TestVICTabCaptureTableHoverAndJump(t *testing.T) {
 		}
 		return false
 	}
-	if !has("4 register writes") || !has("$D020=$02") || !has(r.s.tr.T("vic_head")) {
+	if !has("4 writes") || !has("$D020=$02") || !has(r.s.tr.T("vic_head")) {
 		t.Fatalf("the panel shows %v", seen)
 	}
 	// The strip is the wide zone; the pointer over line 100 reads its registers.

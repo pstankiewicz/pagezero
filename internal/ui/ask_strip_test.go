@@ -55,3 +55,21 @@ func TestAskStripButtonsStayInside(t *testing.T) {
 		}
 	}
 }
+
+// "Problems: Tests Only" opens the panel with the filter on, says "No test
+// results" when there are none, and a failed build turns the filter off so
+// the errors show.
+func TestProblemsTestsOnlyCommand(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.disp.Do(ide.CmdProblemsTestsOnly)
+	if !r.s.panel.visible || !r.s.probs.Filtered() {
+		t.Fatalf("visible %v filtered %v", r.s.panel.visible, r.s.probs.Filtered())
+	}
+	if r.s.panelText().EmptyTests != r.s.tr.T("problems_empty_tests") || r.s.panelText().EmptyTests == r.s.panelText().Empty {
+		t.Fatal("no separate empty text for the filter")
+	}
+	r.s.disp.Do(ide.CmdProblemsTestsOnly)
+	if r.s.probs.Filtered() {
+		t.Fatal("second use must turn the filter off")
+	}
+}

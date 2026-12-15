@@ -37,6 +37,7 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdTestUltimate, s.testUltimate)
 	s.disp.On(ide.CmdCheckUltimate, s.checkUltimate)
 	s.disp.On(ide.CmdToggleProblems, s.toggleProblems)
+	s.disp.On(ide.CmdProblemsTestsOnly, s.toggleTestsOnly)
 	s.disp.On(ide.CmdTogglePreview, s.togglePreview)
 	s.disp.On(ide.CmdPreviewOptimize, s.previewOptMenu)
 	s.disp.On(ide.CmdNextProblem, func() { s.stepProblem(true) })
@@ -99,6 +100,9 @@ func (s *state) poll() {
 	if st.DiagSeq != s.diagSeq {
 		s.diagSeq = st.DiagSeq
 		s.probs.Set(st.Diagnostics)
+		if st.Kind == ide.KindBuildFailed && s.probs.Filtered() {
+			s.probs.SetFilter(nil) // a failed build must not hide its errors
+		}
 		s.panel.reset()
 		switch {
 		case st.Errors > 0 && !s.panel.visible:

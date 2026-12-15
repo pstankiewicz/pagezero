@@ -114,7 +114,7 @@ func (s *state) runGameTests() {
 	}
 	env, caps, err := s.ctl.GameTestEnv(mach)
 	if err != nil {
-		s.gt.probs = []problems.Problem{gameProblem("", toolchain.Error, "gt_err", "", err.Error())}
+		s.gt.probs = []problems.Problem{gameProblem("", toolchain.Error, "gt_err", "", s.osErrText(err))}
 		s.lspRefreshDiags()
 		return
 	}
@@ -127,8 +127,11 @@ func (s *state) runGameTests() {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.gt.running, s.gt.cancel = true, cancel
 	root := p.Root
+	// The job runs off the UI goroutine; it gets a copy that only knows the
+	// language of this moment.
+	errText := (&state{tr: s.tr}).osErrText
 	s.bg(func() func() {
-		probs, pass, fail := runGameTestJob(ctx, env, root, prgPath, files, caps.Frames(), caps.FileBytes())
+		probs, pass, fail := runGameTestJob(ctx, env, root, prgPath, files, caps.Frames(), caps.FileBytes(), errText)
 		return func() {
 			cancel()
 			s.gt.running, s.gt.cancel = false, nil
@@ -145,11 +148,12 @@ func (s *state) runGameTests() {
 	})
 }
 
-// runGameTestJob replays the files one after the other.
-func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string, files []string, maxFrames, maxBytes int) (probs []problems.Problem, pass, fail int) {
+// runGameTestJob replays the files one after the other. errText gives the
+// reason of a failure in the UI language (it is called from the job).
+func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string, files []string, maxFrames, maxBytes int, errText func(error) string) (probs []problems.Problem, pass, fail int) {
 	prg, err := readCapped(prgPath, maxTestPRG)
 	if err != nil {
-		return []problems.Problem{gameProblem("", toolchain.Error, "gt_err", "", err.Error())}, 0, 1
+		return []problems.Problem{gameProblem("", toolchain.Error, "gt_err", "", errText(err))}, 0, 1
 	}
 	for _, rel := range files {
 		if ctx.Err() != nil {
@@ -161,7 +165,7 @@ func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string,
 			t, err = gametest.ParseMax(data, maxBytes)
 		}
 		if err != nil {
-			probs = append(probs, gameProblem(rel, toolchain.Error, "gt_err", rel, err.Error()))
+			probs = append(probs, gameProblem(rel, toolchain.Error, "gt_err", rel, errText(err)))
 			fail++
 			continue
 		}
@@ -173,7 +177,7 @@ func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string,
 			// A snapshot is a file of the project; the path never leaves it.
 			sp, err := safeProjectPath(root, t.Snapshot)
 			if err != nil {
-				probs = append(probs, gameProblem(rel, toolchain.Error, "gt_err", name, err.Error()))
+				probs = append(probs, gameProblem(rel, toolchain.Error, "gt_err", name, errText(err)))
 				fail++
 				continue
 			}
@@ -186,7 +190,7 @@ func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string,
 		}
 		switch {
 		case err != nil:
-			probs = append(probs, gameProblem(rel, toolchain.Error, "gt_err", name, err.Error()))
+			probs = append(probs, gameProblem(rel, toolchain.Error, "gt_err", name, errText(err)))
 			fail++
 		case len(res.Failures) > 0:
 			fail++

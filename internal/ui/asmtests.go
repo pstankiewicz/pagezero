@@ -78,7 +78,8 @@ func (s *state) runAsmTests() {
 	if od == nil {
 		if s.asmt.running {
 			s.status = s.tr.T("t65_running")
-		} else {
+		} else if p := s.ws.Project; p == nil || len(gameTestFiles(p.Root)) == 0 {
+			// With game tests the command is not about assembler files.
 			s.status = s.tr.T("t65_not_asm")
 		}
 		return

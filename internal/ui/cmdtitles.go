@@ -161,6 +161,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_preview_toggle")
 	case ide.CmdPreviewOptimize:
 		return s.tr.T("cmd_preview_optimize")
+	case ide.CmdProblemsTestsOnly:
+		return s.tr.T("cmd_problems_tests_only")
 	case ide.CmdToggleProblems:
 		return s.tr.T("cmd_problems_toggle")
 	case ide.CmdNextProblem:
