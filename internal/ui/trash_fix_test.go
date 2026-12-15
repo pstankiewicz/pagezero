@@ -74,3 +74,65 @@ func TestDeleteDirtyTabWarns(t *testing.T) {
 		}
 	}
 }
+
+func TestUndoDeleteBringsBackUnsavedEdits(t *testing.T) {
+	root := demoProject(t)
+	p := filepath.Join(root, "readme.txt")
+	ide.TrashHook = func(p string) error { return os.Rename(p, p+".trashed") }
+	defer func() { ide.TrashHook = nil }()
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	od, err := s.openFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.show(od)
+	h.typeText("EDITED")
+	want := string(od.doc.Buf.Bytes())
+	if string(s.unsavedTextsUnder(p)[p]) != want {
+		t.Fatal("the unsaved text is not captured")
+	}
+	s.expDelete(s.expFind(p))
+	s.answerModal(0) // Move to trash
+	if s.docByPath(p) != nil {
+		t.Fatal("the tab is still open")
+	}
+	if len(s.trashStack) != 0 {
+		t.Fatal("TrashHook has no undo, so the stack should be empty")
+	}
+	// An entry with an undo that puts the file back: the unsaved text returns.
+	orig, _ := os.ReadFile(p + ".trashed")
+	s.trashStack = nil
+	en := &trashEntry{name: "readme.txt", dir: root, reopen: []string{p}, unsaved: map[string][]byte{p: []byte(want)},
+		undo: func() error { return os.WriteFile(p, orig, 0o644) }}
+	s.trashStack = []*trashEntry{en}
+	s.undoDelete(en)
+	d := s.docByPath(p)
+	if d == nil {
+		t.Fatal("tab not reopened")
+	}
+	if string(d.doc.Buf.Bytes()) != want || !d.doc.Buf.Modified() {
+		t.Fatalf("unsaved edit lost: modified=%v text=%q", d.doc.Buf.Modified(), d.doc.Buf.Bytes())
+	}
+}
+
+func TestUndoDeleteListSubmenu(t *testing.T) {
+	root := demoProject(t)
+	h := newHarnessOpts(t, Options{Path: root})
+	s := h.s
+	n := 0
+	mk := func(name string) *trashEntry {
+		return &trashEntry{name: name, dir: root, undo: func() error { n++; return nil }}
+	}
+	a, b := mk("a.txt"), mk("b.txt")
+	s.trashStack = []*trashEntry{a, b}
+	items := s.undoDeleteItems()
+	if len(items) != 2 || items[0].label != "b.txt" {
+		t.Fatalf("items: %+v", items)
+	}
+	items[1].act()
+	if n != 1 || len(s.trashStack) != 1 || s.trashStack[0] != b {
+		t.Fatalf("undo of the older entry: n=%d stack=%d", n, len(s.trashStack))
+	}
+}

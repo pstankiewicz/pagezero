@@ -1,11 +1,13 @@
 package ui
 
 import (
+	"bytes"
 	"errors"
 	"image"
 	"image/color"
 	"io"
 	"io/fs"
+	"pagezero/internal/editor/buffer"
 	"pagezero/internal/theme"
 	"path/filepath"
 	"strings"
@@ -519,6 +521,7 @@ func (s *state) expDelete(n *node) {
 	root := s.exp.root.path
 	trash := func() {
 		open := s.openPathsUnder(n.path) // tabs that the delete closes
+		unsaved := s.unsavedTextsUnder(n.path)
 		undo, err := ide.MoveToTrashUndo(root, n.path)
 		if errors.Is(err, ide.ErrCancelled) {
 			return // the user said No to the system's question: nothing more
@@ -526,7 +529,7 @@ func (s *state) expDelete(n *node) {
 		if !errors.Is(err, ide.ErrNoTrash) {
 			s.finishDelete(n, err)
 			if err == nil {
-				s.trashToast(n, undo, open)
+				s.trashToast(n, undo, open, unsaved)
 			}
 			return
 		}
@@ -556,6 +559,21 @@ func (s *state) expDelete(n *node) {
 	s.showModal(s.tr.T("explorer_delete_title"), msg, btns...)
 }
 
+// unsavedTextsUnder is the text of the open files at or below path that have
+// unsaved edits, by path.
+func (s *state) unsavedTextsUnder(path string) map[string][]byte {
+	var out map[string][]byte
+	for _, p := range s.dirtyPathsUnder(path) {
+		if d := s.docByPath(p); d != nil {
+			if out == nil {
+				out = map[string][]byte{}
+			}
+			out[p] = d.doc.Buf.Bytes()
+		}
+	}
+	return out
+}
+
 // dirtyPathsUnder lists the open files at or below path that have unsaved
 // edits; deleting them closes their tabs and the edits are gone.
 func (s *state) dirtyPathsUnder(path string) []string {
@@ -582,6 +600,9 @@ type trashEntry struct {
 	dir    string
 	undo   func() error
 	reopen []string // the tabs the delete closed
+	// unsaved is the text of the tabs that had unsaved edits, by path: Undo
+	// Delete puts it back into the reopened tab, still unsaved.
+	unsaved map[string][]byte
 }
 
 // undoLastDelete undoes the newest delete that is still remembered.
@@ -611,6 +632,9 @@ func (s *state) undoDelete(e *trashEntry) {
 	s.expReload(e.dir)
 	for _, p := range e.reopen { // the tabs the delete closed come back
 		if od, err := s.openFile(p); err == nil {
+			if text, ok := e.unsaved[p]; ok && !bytes.Equal(text, od.doc.Buf.Bytes()) {
+				_, _ = od.doc.Buf.Edit(0, od.doc.Buf.Len(), text, buffer.Other)
+			}
 			s.show(od)
 		}
 	}
@@ -642,10 +666,10 @@ func (s *state) openPathsUnder(path string) []string {
 
 // trashToast tells that n went to the trash and offers to bring it back
 // (where the system allows it) and, after "don't ask again", to ask again.
-func (s *state) trashToast(n *node, undo func() error, reopen []string) {
+func (s *state) trashToast(n *node, undo func() error, reopen []string, unsaved map[string][]byte) {
 	var acts []toastAct
 	if undo != nil {
-		e := &trashEntry{name: n.name, dir: filepath.Dir(n.path), undo: undo, reopen: reopen}
+		e := &trashEntry{name: n.name, dir: filepath.Dir(n.path), undo: undo, reopen: reopen, unsaved: unsaved}
 		s.trashStack = append(s.trashStack, e)
 		if len(s.trashStack) > trashStackMax {
 			s.trashStack = s.trashStack[len(s.trashStack)-trashStackMax:]
