@@ -461,7 +461,12 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	}
 	text(gtx, th, e.tr.TF("gfx_tm_char_info", map[string]any{"Char": hex4(t.char), "N": e.tm.Chars(), "Uses": e.usesText(uc, t.char)}),
 		image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+3), colDim(), 12)
-	textW(gtx, th, e.usageSummary(uc, ut), image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+21), colDim(), 12, b.Max.X-t.sheetR.Min.X-2)
+	avail := b.Max.X - t.sheetR.Min.X - 2
+	usage := e.usageSummaryLevel(uc, ut, 0)
+	for lv := 1; lv < usageLevels && e.textW(gtx, th, usage, 12) > avail; lv++ {
+		usage = e.usageSummaryLevel(uc, ut, lv) // a shorter wording, so no count is cut off
+	}
+	textW(gtx, th, usage, image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+21), colDim(), 12, avail)
 
 	if e.tm.TileSystem() {
 		fill(gtx, t.tileR, e.rgb(int(e.tm.Colours()[gfx.TileBg1])))
@@ -571,12 +576,33 @@ func countUsed(uses []int) (n int) {
 
 // usageSummary is the line under the character sheet: what is in use, and the
 // size of the exports.
-func (e *Editor) usageSummary(chars, tiles []int) string {
+func (e *Editor) usageSummary(chars, tiles []int) string { return e.usageSummaryLevel(chars, tiles, 0) }
+
+// usageLevels is how many wordings of the usage line exist, from the full one
+// to the shortest (only the numbers).
+const usageLevels = 3
+
+// usageSummaryLevel is usageSummary in the wording of a level: 0 is the full
+// line, higher levels are shorter, for a narrow window.
+func (e *Editor) usageSummaryLevel(chars, tiles []int, level int) string {
 	m := map[string]any{"CU": countUsed(chars), "CN": e.tm.Chars(), "B": e.tm.DataBytes()}
+	level = min(max(level, 0), usageLevels-1)
 	if !e.tm.TileSystem() {
+		switch level {
+		case 1:
+			return e.tr.TF("gfx_tm_usage_nt_s1", m)
+		case 2:
+			return e.tr.TF("gfx_tm_usage_nt_s2", m)
+		}
 		return e.tr.TF("gfx_tm_usage_nt", m)
 	}
 	m["TU"], m["TN"] = countUsed(tiles), e.tm.Tiles()
+	switch level {
+	case 1:
+		return e.tr.TF("gfx_tm_usage_s1", m)
+	case 2:
+		return e.tr.TF("gfx_tm_usage_s2", m)
+	}
 	return e.tr.TF("gfx_tm_usage", m)
 }
 
@@ -1507,7 +1533,7 @@ func (e *Editor) layoutTileLive(gtx layout.Context, th *material.Theme, r image.
 	x += lw + gtx.Dp(90) + gtx.Dp(12)
 	hw := e.textW(gtx, th, tr.T("gfx_live_tiles_hint"), ctlSp)
 	next(min(hw, r.Dx()))
-	text(gtx, th, tr.T("gfx_live_tiles_hint"), image.Pt(x, y+(h-gtx.Sp(14))/2), colDim(), ctlSp)
+	textW(gtx, th, tr.T("gfx_live_tiles_hint"), image.Pt(x, y+(h-gtx.Sp(14))/2), colDim(), ctlSp, r.Max.X-x)
 	return y + h
 }
 
