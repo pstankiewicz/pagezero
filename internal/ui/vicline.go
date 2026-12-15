@@ -265,19 +265,28 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 		}
 	})
 
+	// The hover line wraps over two rows in a narrow dock (the table moves
+	// down by one row there; the choice depends on the width only, so the
+	// table does not jump when the pointer moves).
+	cols := max(r.Dx()/d.cw-1, 10)
+	off := 0
+	if cols < vicHoverCols {
+		off = 1
+	}
+
 	// The table.
 	head := s.tr.T("vic_head")
-	pp.cols(0, 6, 0, head, tok().Accent)
+	pp.cols(0, 6+off, 0, head, tok().Accent)
 	rows := d.vicRowsFor(c)
-	visible := max(d.rows()-7-extra, 1)
+	visible := max(d.rows()-7-off-extra, 1)
 	top := min(d.top[tabVIC], max(len(rows)-visible, 0))
 	d.top[tabVIC] = top
 	if len(rows) == 0 {
-		pp.cols(0, 7, 0, s.tr.T("vic_no_writes"), tok().TextSecondary)
+		pp.cols(0, 7+off, 0, s.tr.T("vic_no_writes"), tok().TextSecondary)
 	}
 	for i := 0; i < visible && top+i < len(rows); i++ {
 		vr := rows[top+i]
-		row := 7 + i
+		row := 7 + off + i
 		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
 		if d.mouse.In(rr.Add(pp.org)) {
 			d.vicHover = vr.line
@@ -310,8 +319,21 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	if d.vicHover >= 0 {
 		hover, hc = s.vicHoverText(c, d.vicHover), tok().Text
 	}
-	pp.text(x0, 5*d.rowH, r.Dx()-x0, hover, hc)
+	if off == 0 {
+		pp.text(x0, 5*d.rowH, r.Dx()-x0, hover, hc)
+		return
+	}
+	for i, l := range wrapCols(hover, max(cols-1, 10)) {
+		if i == 2 {
+			break
+		}
+		pp.text(x0, (5+i)*d.rowH, r.Dx()-x0, l, hc)
+	}
 }
+
+// vicHoverCols is the width in characters from which the hover line of the
+// VIC lines tab fits on one row.
+const vicHoverCols = 110
 
 // wrapCols breaks a text into lines of at most n characters at spaces (a word
 // longer than n is cut); the dock draws monospaced text, so characters are

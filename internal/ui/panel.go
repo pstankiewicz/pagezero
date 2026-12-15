@@ -29,6 +29,7 @@ const panelRows = 8
 type panelText struct {
 	Title, Counts, Empty, More string
 	TestsOnly                  string // the toggle that lists only the test results
+	EmptyTests                 string // the list is empty with the tests-only filter on
 	Panel                      string // the accessible role word, "panel"
 	Error, Warning, Info       string
 	// Message returns the text of a problem: translated when PageZero
@@ -137,17 +138,18 @@ func (p *problemsPanel) reveal(i int) {
 
 func (s *state) panelText() panelText {
 	return panelText{
-		Title:     s.tr.T("problems_title"),
-		Panel:     s.tr.T("a11y_panel"),
-		Counts:    s.tr.TF("problems_counts", map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings}),
-		Empty:     s.tr.T("problems_empty"),
-		TestsOnly: s.tr.T("problems_tests_only"),
-		More:      s.tr.TF("problems_more", map[string]any{"N": s.probs.Dropped}),
-		Error:     s.tr.T("severity_error"),
-		Warning:   s.tr.T("severity_warning"),
-		Info:      s.tr.T("severity_info"),
-		Message:   s.problemMessage,
-		Tool:      s.problemTool,
+		Title:      s.tr.T("problems_title"),
+		Panel:      s.tr.T("a11y_panel"),
+		Counts:     s.tr.TF("problems_counts", map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings}),
+		Empty:      s.tr.T("problems_empty"),
+		TestsOnly:  s.tr.T("problems_tests_only"),
+		EmptyTests: s.tr.T("problems_empty_tests"),
+		More:       s.tr.TF("problems_more", map[string]any{"N": s.probs.Dropped}),
+		Error:      s.tr.T("severity_error"),
+		Warning:    s.tr.T("severity_warning"),
+		Info:       s.tr.T("severity_info"),
+		Message:    s.problemMessage,
+		Tool:       s.problemTool,
 	}
 }
 
@@ -214,11 +216,7 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 				}
 				if ev.Position.Y < float32(p.headerH) {
 					if ev.Position.X >= float32(p.filterX) {
-						if l.Filtered() {
-							l.SetFilter(nil)
-						} else {
-							l.SetFilter(isTestProblem)
-						}
+						toggleTestsOnly(l)
 						p.reset()
 					}
 					continue
@@ -281,7 +279,11 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	label(p.filterX, 0, toggleW-pad, mark+tx.TestsOnly, st.GutterText)
 
 	if l.Len() == 0 {
-		label(pad, p.headerH, size.X-2*pad, tx.Empty, st.GutterText)
+		empty := tx.Empty
+		if l.Filtered() {
+			empty = tx.EmptyTests
+		}
+		label(pad, p.headerH, size.X-2*pad, empty, st.GutterText)
 		return layout.Dimensions{Size: size}
 	}
 	sevW := gtx.Dp(90)
@@ -333,3 +335,42 @@ func rowText(d problems.Problem, message, toolOf func(problems.Problem) string) 
 
 // isTestProblem says a problem is the result of a 6502 test or a game test.
 func isTestProblem(d problems.Problem) bool { return d.Tool == "6502 test" || d.Tool == "game test" }
+
+// toggleTestsOnly switches the list between all problems and test results.
+func toggleTestsOnly(l *problems.List) {
+	if l.Filtered() {
+		l.SetFilter(nil)
+	} else {
+		l.SetFilter(isTestProblem)
+	}
+}
+
+// toggleTestsOnly is the command "Problems: Tests Only": it opens the panel
+// and flips the filter.
+func (s *state) toggleTestsOnly() {
+	s.panel.visible, s.panel.auto = true, false
+	toggleTestsOnly(s.probs)
+	s.panel.reset()
+}
+
+// problemCounts is the count line of the Problems header; with test results
+// in the list it also tells how many passed and failed, so the "Tests only"
+// filter is not needed to see the outcome.
+func (s *state) problemCounts() string {
+	out := s.tr.TF("problems_counts", map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings})
+	pass, fail := 0, 0
+	s.probs.Each(func(p problems.Problem) {
+		if !isTestProblem(p) {
+			return
+		}
+		if p.Severity == toolchain.Info {
+			pass++
+		} else {
+			fail++
+		}
+	})
+	if pass+fail > 0 {
+		out += "   " + s.tr.TF("problems_tests_badge", map[string]any{"Pass": pass, "Fail": fail})
+	}
+	return out
+}

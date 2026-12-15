@@ -41,7 +41,9 @@ const (
 	// confirms through the API that it ran.
 	CmdCheckUltimate  Command = "ultimate.check"
 	CmdToggleProblems Command = "problems.toggle"
-	CmdTogglePreview  Command = "preview.toggle"
+	// CmdProblemsTestsOnly shows only the test results in the Problems panel.
+	CmdProblemsTestsOnly Command = "problems.testsOnly"
+	CmdTogglePreview     Command = "preview.toggle"
 	// CmdPreviewOptimize opens the menu of optimisation levels of the 6502
 	// panel of a C file.
 	CmdPreviewOptimize Command = "preview.optimize"
@@ -436,7 +438,7 @@ var AllCommands = []Command{
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewFoldComments, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl,
 	CmdThemeSystem, CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
-	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditUndoBulk, CmdEditUndoDelete, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
+	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditUndoBulk, CmdEditUndoDelete, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdProblemsTestsOnly, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard, CmdSIDAddToProject,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdGoRefNext, CmdGoRefPrev, CmdTabNext, CmdTabPrev, CmdTabOrderNext, CmdTabOrderPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,

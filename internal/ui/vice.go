@@ -453,7 +453,7 @@ func snapColumns(cols int) snapCols {
 	c.cName = c.wTime
 	c.wName = 26
 	c.cNote = c.cName + c.wName + 1
-	c.cAct = max(cols-15, c.cNote+10)
+	c.cAct = max(cols-17, c.cNote+10) // two columns of margin at the right edge
 	c.wNote = c.cAct - c.cNote - 1
 	return c
 }

@@ -77,7 +77,9 @@ type gfxState struct {
 	tabs []*gfxTab
 	cur  *gfxTab // the tab being shown; nil: the code
 	ask  *askStrip
-	imp  *importDlg
+	// askQueue holds the questions that wait for the shown one.
+	askQueue []*askStrip
+	imp      *importDlg
 
 	// impPrefs are the choices of the last import dialog (this session).
 	impPrefs impPrefs
@@ -578,11 +580,24 @@ func (s *state) ask(label, initial string, buttons []askButton, submit func(stri
 	a.ed.SingleLine, a.ed.Submit = true, true
 	a.ed.SetText(initial)
 	a.ed.SetCaret(len(initial), len(initial))
+	if cur := s.gfx.ask; cur != nil && !cur.hasText && !a.hasText && len(cur.buttons) > 0 && len(a.buttons) > 0 && len(s.gfx.askQueue) < maxAskQueue {
+		// A second question waits for the answer to the first.
+		s.gfx.askQueue = append(s.gfx.askQueue, a)
+		return
+	}
 	s.gfx.ask = a
+	s.gfx.askQueue = nil
 }
+
+// maxAskQueue is how many questions may wait behind the shown one.
+const maxAskQueue = 4
 
 func (s *state) closeAsk() {
 	s.gfx.ask = nil
+	if q := s.gfx.askQueue; len(q) > 0 {
+		s.gfx.ask, s.gfx.askQueue = q[0], q[1:]
+		return
+	}
 	s.refocus()
 }
 
@@ -613,6 +628,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 	}
 	fieldH := h
 	h += hintH
+	stacked, btnPos, h := s.askButtonsLayout(gtx, a, h)
 	size := image.Pt(gtx.Constraints.Max.X, h)
 	paint.FillShape(gtx.Ops, tok().Chrome, clip.Rect{Max: size}.Op())
 
@@ -680,7 +696,13 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		st.Pop()
 		return x + d.Size.X + gtx.Dp(8)
 	}
-	x = lbl(a.label, x)
+	if stacked {
+		st := op.Offset(image.Pt(gtx.Dp(8), gtx.Dp(6))).Push(gtx.Ops)
+		s.askHintLayout(gtx, a.label, true)
+		st.Pop()
+	} else {
+		x = lbl(a.label, x)
+	}
 	if a.hasText {
 		width := 420
 		if len(a.buttons) > 0 && !a.wide {
@@ -707,8 +729,13 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		x = r.Max.X + gtx.Dp(8)
 	}
 	for i, b := range a.buttons {
-		w := gtx.Dp(unit.Dp(len([]rune(b.label))*7 + 18))
-		r := image.Rect(x, gtx.Dp(3), x+w, h-gtx.Dp(3))
+		w := s.askBtnW(gtx, b)
+		r := image.Rect(x, gtx.Dp(3), x+w, gtx.Dp(25))
+		if stacked {
+			r = image.Rect(btnPos[i].X, btnPos[i].Y+gtx.Dp(3), btnPos[i].X+w, btnPos[i].Y+gtx.Dp(25))
+		} else if hintH > 0 {
+			r.Max.Y = h - gtx.Dp(3)
+		}
 		hit := s.askHit(i)
 		st := op.Offset(r.Min).Push(gtx.Ops)
 		for {
@@ -741,6 +768,47 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		x = r.Max.X + gtx.Dp(4)
 	}
 	return layout.Dimensions{Size: size}
+}
+
+// askButtonsLayout places the buttons of a question without a text field. They
+// share a row with the label when all fit. Otherwise the label wraps over the
+// full width and the buttons go on rows below, so they never leave the strip.
+// It returns whether the strip is stacked, the button positions and the new
+// strip height.
+func (s *state) askButtonsLayout(gtx layout.Context, a *askStrip, h int) (bool, []image.Point, int) {
+	if a.hasText || len(a.buttons) == 0 {
+		return false, nil, h
+	}
+	total := gtx.Dp(8)
+	m := op.Record(gtx.Ops)
+	g := gtx
+	g.Constraints.Min = image.Point{}
+	l := material.Label(s.th, unit.Sp(12), a.label)
+	l.MaxLines = 1
+	total += l.Layout(g).Size.X + gtx.Dp(8)
+	m.Stop()
+	for _, b := range a.buttons {
+		total += s.askBtnW(gtx, b) + gtx.Dp(4)
+	}
+	if total <= gtx.Constraints.Max.X {
+		return false, nil, h
+	}
+	var pos []image.Point
+	x, y := gtx.Dp(8), s.askHintLayout(gtx, a.label, false).Size.Y+gtx.Dp(6)
+	for _, b := range a.buttons {
+		w := s.askBtnW(gtx, b)
+		if x+w > gtx.Constraints.Max.X-gtx.Dp(8) && x > gtx.Dp(8) {
+			x, y = gtx.Dp(8), y+gtx.Dp(28)
+		}
+		pos = append(pos, image.Pt(x, y))
+		x += w + gtx.Dp(4)
+	}
+	return true, pos, y + gtx.Dp(28)
+}
+
+// askBtnW is the width of an ask strip button.
+func (s *state) askBtnW(gtx layout.Context, b askButton) int {
+	return gtx.Dp(unit.Dp(len([]rune(b.label))*7 + 18))
 }
 
 func (s *state) askHit(i int) *askTag {

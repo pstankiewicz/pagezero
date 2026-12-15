@@ -68,11 +68,11 @@ func TestRunGameTestJobErrors(t *testing.T) {
 	if err := os.WriteFile(prg, []byte{1, 8, 0}, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	probs, pass, fail := runGameTestJob(context.Background(), gametest.Env{}, root, prg, []string{"tests/bad.gametest.toml"}, 100, 1<<20)
+	probs, pass, fail := runGameTestJob(context.Background(), gametest.Env{}, root, prg, []string{"tests/bad.gametest.toml"}, 100, 1<<20, func(err error) string { return err.Error() })
 	if pass != 0 || fail != 1 || len(probs) != 1 || probs[0].Key != "gt_err" || probs[0].Severity != toolchain.Error {
 		t.Fatalf("%d %d %+v", pass, fail, probs)
 	}
-	probs, _, fail = runGameTestJob(context.Background(), gametest.Env{}, root, filepath.Join(root, "none.prg"), nil, 100, 1<<20)
+	probs, _, fail = runGameTestJob(context.Background(), gametest.Env{}, root, filepath.Join(root, "none.prg"), nil, 100, 1<<20, func(err error) string { return err.Error() })
 	if fail != 1 || len(probs) != 1 {
 		t.Fatalf("%d %+v", fail, probs)
 	}
@@ -138,5 +138,22 @@ func TestRecordGameRefusals(t *testing.T) {
 	h.waitFor("the build", func() bool { return !h.s.gt.recBuild })
 	if h.s.gt.rec != nil || !strings.HasPrefix(h.s.status, "Record Game Test: the build did not succeed") || !strings.Contains(h.s.status, "Build failed") {
 		t.Fatalf("status %q, recording %v", h.s.status, h.s.gt.rec != nil)
+	}
+}
+
+// A game test file that cannot be read shows the reason in the UI language,
+// not the English text of the operating system.
+func TestGameTestErrorRowIsTranslated(t *testing.T) {
+	pl, err := i18n.New("pl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &state{tr: pl}
+	probs, _, fail := runGameTestJob(context.Background(), gametest.Env{}, t.TempDir(), filepath.Join(t.TempDir(), "none.prg"), nil, 100, 1<<20, st.osErrText)
+	if fail != 1 || len(probs) != 1 {
+		t.Fatalf("%d %+v", fail, probs)
+	}
+	if got := probs[0].ArgList(); len(got) < 2 || strings.Contains(got[1], "no such file") || got[1] != pl.T("err_edit_missing") {
+		t.Fatalf("%q", got)
 	}
 }
