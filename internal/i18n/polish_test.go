@@ -220,7 +220,7 @@ func TestPolishSpriteSpelling(t *testing.T) {
 
 // TestPolishGitTermsAreConsistent pins one term per Git concept in the Polish
 // texts: stash (never "schowek", which is the clipboard), scal- for merge,
-// wyślij for push.
+// wypchnij for push.
 func TestPolishGitTermsAreConsistent(t *testing.T) {
 	m, err := messageIDs("pl")
 	if err != nil || len(m) == 0 {
@@ -241,7 +241,7 @@ func TestPolishGitTermsAreConsistent(t *testing.T) {
 			continue
 		}
 		low := strings.ToLower(s)
-		for _, bad := range []string{"schowek", "schowk", "wypchn", "merge lub", "merge "} {
+		for _, bad := range []string{"schowek", "schowk", "wyślij", "wysłan", "wysłano", "merge lub", "merge "} {
 			if strings.Contains(low, bad) {
 				t.Errorf("%s: %q uses %q, which is not the agreed term", id, s, bad)
 			}
