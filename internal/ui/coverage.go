@@ -166,6 +166,18 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	// next one stops it and reads the result.
 	startOK := live && !cs.Busy && s.dbgStatus.Profile.Mode != ide.ProfileSampling
 	start := dockBtn{label: s.tr.T("cov_btn_record"), on: running, enabled: running && live && !cs.Busy || !running && startOK, tip: s.tr.T("cov_resets")}
+	recReason := ""
+	if !start.enabled {
+		switch {
+		case !live:
+			recReason = s.tr.T("prof_off_nosession")
+		case cs.Busy:
+			recReason = s.tr.T("prof_busy")
+		default:
+			recReason = s.tr.T("cov_off_sampling")
+		}
+		start.tip = recReason
+	}
 	start.act = func() {
 		if dbg == nil {
 			return
@@ -178,7 +190,7 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	}
 	sr := s.drawDockBtn(pp, image.Pt(0, 0), start)
 	col := (sr.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
-	col = s.button(pp, 0, col, s.tr.T("cov_btn_clear"), rep != nil || running, s.coverageClear)
+	col = s.offButton(pp, 0, col, s.tr.T("cov_btn_clear"), rep != nil || running, s.tr.T("cov_off_nodata"), s.coverageClear)
 	status, c := "", tok().TextSecondary
 	switch {
 	case cs.Err != "":
@@ -205,6 +217,9 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 		if !running {
 			status += " " + s.tr.T("cov_resets_short")
 		}
+	}
+	if status == "" {
+		status = recReason // no other text: say why Record is off, visibly
 	}
 	pp.cols(0, 0, col+1, status, c)
 	if rep == nil {
