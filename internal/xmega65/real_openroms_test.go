@@ -59,7 +59,7 @@ func TestRealOpenROMsRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = p.Stop() })
+	guardEmulator(t, p)
 	select {
 	case <-p.Exited():
 	case <-time.After(30 * time.Second):
@@ -96,7 +96,7 @@ func TestRealOpenROMsDebug(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = p.Stop() })
+	guardEmulator(t, p)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	m, err := DialMonitor(ctx, tr, p.Exited())

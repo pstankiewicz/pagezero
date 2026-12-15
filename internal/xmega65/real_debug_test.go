@@ -12,6 +12,17 @@ import (
 	"pagezero/internal/debugger"
 )
 
+// guardEmulator ends p when the test ends, however it ends, and after a
+// watchdog time that is far below go test's own timeout (which kills the
+// test binary without running any Cleanup and used to orphan the emulator
+// at 100 % CPU). A killed emulator makes a stuck test fail instead of hang.
+func guardEmulator(t *testing.T, p *Process) {
+	t.Helper()
+	t.Cleanup(func() { _ = p.Stop() })
+	w := time.AfterFunc(2*time.Minute, func() { _ = p.Stop() })
+	t.Cleanup(func() { w.Stop() })
+}
+
 // realXemu starts the real xmega65 headless with a debug monitor, in its own
 // settings folder (XEMU_PREF_DIR) and with a virtual SD card from an empty
 // folder: nothing of the user's Xemu is read or written. It needs
@@ -54,7 +65,7 @@ func realXemu(t *testing.T) (*Process, *Monitor, Transport) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = p.Stop() })
+	guardEmulator(t, p)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	m, err := DialMonitor(ctx, tr, p.Exited())
