@@ -141,6 +141,12 @@ func TestViceBarAndResume(t *testing.T) {
 	if h.s.lastJob != jobRebuild {
 		t.Fatalf("the Run did not start again: last job %v", h.s.lastJob)
 	}
+	// The restarted job builds in the background and writes into the
+	// project; let it finish so nothing writes while TempDir is removed.
+	h.waitFor("the restarted build", func() bool {
+		st := h.s.ctl.Status()
+		return st.Seq > 0 && !st.Busy
+	})
 }
 
 func TestViceBarDismiss(t *testing.T) {

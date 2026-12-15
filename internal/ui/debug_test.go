@@ -512,7 +512,19 @@ func TestDebugToHereNoCodeMessageSurvives(t *testing.T) {
 		t.Fatalf("Debug to Here did not start: %q", s.status)
 	}
 	want := s.tr.TF("status_debug_to_nocode", map[string]any{"Line": 2})
-	h.waitFor("the no-code message", func() bool { h.frame(); return s.status == want })
+	// The message is on the status bar for the frame that sees the session
+	// start: a later status change (a stop, the program running) replaces it,
+	// as it should. Look after every single frame; a waitFor that runs one
+	// frame itself and one more in its condition can miss it on a loaded
+	// machine when a status change lands between the two.
+	deadline := time.Now().Add(30 * time.Second)
+	for s.status != want {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for the no-code message; status %q", s.status)
+		}
+		h.frame()
+		time.Sleep(time.Millisecond)
+	}
 	for range 5 {
 		h.frame()
 	}
