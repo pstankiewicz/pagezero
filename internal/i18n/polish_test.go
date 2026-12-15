@@ -127,8 +127,6 @@ var sameInPolish = map[string]bool{
 	"diag_in_file":                true,
 	"menu_git":                    true,
 	"git_title":                   true,
-	"git_btn_fetch":               true,
-	"git_btn_pull":                true,
 	"git_commit_title":            true,
 	"git_tab_stash":               true,
 	"git_btn_stash_pop":           true,
@@ -247,6 +245,13 @@ func TestPolishGitTermsAreConsistent(t *testing.T) {
 		}
 		// A button or command that is a verb says "wypchnij", not "push"; the
 		// noun in a sentence ("Push odrzucony") may stay.
+		// The Fetch and Pull buttons carry the same verb as their menu items.
+		if id == "git_btn_pull" && !strings.HasPrefix(msgs["cmd_git_pull"], s) {
+			t.Errorf("%s: %q does not match the menu %q", id, s, msgs["cmd_git_pull"])
+		}
+		if id == "git_btn_fetch" && !strings.HasPrefix(msgs["cmd_git_fetch"], s) {
+			t.Errorf("%s: %q does not match the menu %q", id, s, msgs["cmd_git_fetch"])
+		}
 		if id == "git_btn_push" || id == "git_btn_commit_push" {
 			if strings.HasPrefix(low, "push") || strings.HasSuffix(low, " push") {
 				t.Errorf("%s: %q should say wypchnij", id, s)

@@ -538,13 +538,17 @@ func (s *state) expDeleteTargets(n *node) []*node {
 		}
 		out = append(out, c)
 	}
+	// Linear: remember the selected nodes, then walk each parent chain once.
+	// The tree's parent links give the same answer as comparing path prefixes.
+	selected := make(map[*node]bool, len(out))
+	for _, c := range out {
+		selected[c] = true
+	}
 	var kept []*node
 	for _, c := range out {
 		inside := false
-		ck := ide.PathKey(c.path)
-		for _, o := range out {
-			ok := ide.PathKey(o.path)
-			if o != c && strings.HasPrefix(ck, ok+string(filepath.Separator)) {
+		for p := c.parent; p != nil; p = p.parent {
+			if selected[p] {
 				inside = true
 				break
 			}
@@ -592,6 +596,46 @@ func plCount(n int) int {
 		return 1
 	}
 	return 2
+}
+
+// dropDeleted takes deleted nodes out of the multiple selection, so a later
+// Delete does not retry them. A selected row that is gone moves to the first
+// row that is still selected, or else to the parent folder.
+func (s *state) dropDeleted(gone []*node) {
+	e := &s.exp
+	for _, n := range gone {
+		delete(e.multi, n)
+	}
+	if len(e.multi) == 0 {
+		e.multi = nil
+	}
+	if len(gone) == 0 {
+		return
+	}
+	isGone := func(n *node) bool {
+		for _, g := range gone {
+			if g == n {
+				return true
+			}
+		}
+		return false
+	}
+	if e.anchor != nil && isGone(e.anchor) {
+		e.anchor = nil
+	}
+	if e.sel != nil && !isGone(e.sel) {
+		return
+	}
+	e.sel = nil
+	for _, r := range e.rows {
+		if e.multi[r.n] {
+			e.sel = r.n
+			return
+		}
+	}
+	if p := gone[0].parent; p != nil && s.expContains(p) {
+		e.sel = p
+	}
 }
 
 // expDeleteNodes moves nodes to the trash after one question. Unsaved tabs
@@ -649,12 +693,7 @@ func (s *state) expDeleteNodes(nodes []*node) {
 			for _, dir := range uniqueDirs(dirs) {
 				s.expReload(dir)
 			}
-			for _, n := range names { // the deleted rows are no longer selected
-				delete(s.exp.multi, n)
-			}
-			if len(s.exp.multi) == 0 {
-				s.exp.multi = nil
-			}
+			s.dropDeleted(names)
 			var undo func() error
 			if len(undos) > 0 {
 				undo = groupUndo(undos)
@@ -668,6 +707,10 @@ func (s *state) expDeleteNodes(nodes []*node) {
 		}
 		if firstErr != nil {
 			s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(firstErr)})
+			if len(ok) == 0 { // nothing went: warn the same way a partial failure does
+				s.notify(notice{kind: toastWarning, key: "trash", text: s.tr.TF("explorer_delete_failed", map[string]any{
+					"Failed": failed, "First": firstFail.name, "Err": s.fileErrText(firstErr)})})
+			}
 		}
 		if len(noTrash) == 0 {
 			return
@@ -693,6 +736,7 @@ func (s *state) expDeleteNodes(nodes []*node) {
 				for _, dir := range uniqueDirs(dirs) {
 					s.expReload(dir)
 				}
+				s.dropDeleted(gone)
 				if len(gone) > 0 {
 					s.status = s.tr.TF("explorer_deleted_permanent", map[string]any{"Name": s.deleteLabel(gone)})
 				}
@@ -939,7 +983,15 @@ func (s *state) trashToast(nodes []*node, undo func() error, reopen []string, un
 	}
 	if note.failed > 0 {
 		kind = toastWarning
-		text = s.tr.TF("explorer_deleted_partial", map[string]any{"Name": label, "Failed": note.failed, "First": note.first, "Err": note.err})
+		args := map[string]any{"Name": label, "Failed": note.failed, "First": note.first, "Err": note.err, "NoUndo": note.noUndo}
+		switch {
+		case undo == nil:
+			text = s.tr.TF("explorer_deleted_partial_no_undo", args)
+		case note.noUndo > 0:
+			text = s.tr.TF("explorer_deleted_partial_some_no_undo", args)
+		default:
+			text = s.tr.TF("explorer_deleted_partial", args)
+		}
 	}
 	if undo != nil {
 		var dirs []string
