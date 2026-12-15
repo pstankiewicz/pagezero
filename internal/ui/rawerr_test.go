@@ -13,7 +13,6 @@ import (
 // it is not shown at all. A new use must be checked the same way (translate
 // it with a message key, as errText does) and then added here.
 var rawErrorUses = map[string]int{
-	"commands.go":     2,
 	"diagmsg.go":      1,
 	"debug_editor.go": 2, // checkText: the condition and log template checkers name the wrong character or field in English
 	"diskcmd.go":      1, // the last resort of diskErr, after every known disk error has its own message
@@ -55,16 +54,7 @@ func TestNoNewRawErrorTextsInTheUI(t *testing.T) {
 // inside a translated sentence: pass s.osErrText(err), or an own message key,
 // instead. The files below are fixed on other branches (the owner of each
 // removes its entry when it merges); no other file may have a use.
-var rawErrorArgUses = map[string]int{
-	"asminfo.go":   1,
-	"commands.go":  3,
-	"filedrop.go":  1,
-	"findfiles.go": 1,
-	"encwin.go":    2,
-	"exwin.go":     3,
-	"guide.go":     1,
-	"language.go":  2,
-}
+var rawErrorArgUses = map[string]int{}
 
 func TestNoErrorPassedRawToAMessage(t *testing.T) {
 	files, err := filepath.Glob("*.go")

@@ -215,7 +215,7 @@ func projectProblems(err error) []problems.Problem {
 	if errors.As(err, &ve) {
 		ps := make([]problems.Problem, len(ve.Issues))
 		for i, is := range ve.Issues {
-			ps[i] = problems.Problem{File: project.FileName, Severity: toolchain.Error, Message: is.String(), Tool: "pagezero", Key: is.Key, Arg: is.Arg}
+			ps[i] = problems.Problem{File: project.FileName, Severity: toolchain.Error, Message: is.String(), Tool: "pagezero", Key: is.Key, Arg: is.Arg, Line: is.Line, Col: is.Col}
 		}
 		return ps
 	}

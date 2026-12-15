@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"pagezero/internal/ide"
+	"pagezero/internal/project"
 )
 
 func TestOsErrTextHasNoSystemText(t *testing.T) {
@@ -86,5 +87,14 @@ func TestSettingsNotSavedIsLocalised(t *testing.T) {
 	s.setUILanguage("pl", true)
 	if s.status == "" || strings.Contains(s.status, blocker) || strings.Contains(s.status, "not a directory") {
 		t.Errorf("status %q shows the system text", s.status)
+	}
+}
+
+// A mistake in pagezero.toml keeps its position in Problems.
+func TestProjectProblemsKeepLineAndColumn(t *testing.T) {
+	err := &project.ValidationError{Issues: []project.Issue{{Message: "bad", Line: 3, Col: 7}}}
+	ps := projectProblems(err)
+	if len(ps) != 1 || ps[0].Line != 3 || ps[0].Col != 7 {
+		t.Errorf("problems %+v", ps)
 	}
 }
