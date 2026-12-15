@@ -200,7 +200,12 @@ func TestFolderWithoutProjectOffersToml(t *testing.T) {
 	if err != nil || !strings.Contains(string(b), "main.asm") || strings.Contains(string(b), "exe") {
 		t.Fatalf("file %q, %v", b, err)
 	}
-	h.waitFor("the build", func() bool { return h.s.lastJob == jobBuild && h.s.ctl.Status().Seq > 0 })
+	// Let the build finish, so nothing writes into build/ while TempDir is
+	// removed.
+	h.waitFor("the build", func() bool {
+		st := h.s.ctl.Status()
+		return h.s.lastJob == jobBuild && st.Seq > 0 && !st.Busy
+	})
 }
 
 func TestFolderWithoutProjectNoSource(t *testing.T) {

@@ -133,13 +133,41 @@ func recentRecycleEntries(vol string, notBefore time.Time) []recycleEntry {
 // bin of its own (a subst drive): the shell recorded the real path on the
 // real drive, so the recent entries of every drive are searched for the one
 // that has the same file name in a folder of the same name. It answers only
-// when exactly one entry fits (see pickRecycleByName).
+// when exactly one entry fits (see pickRecycleByName). Only fixed drives are
+// read: a disconnected network drive or a sleeping card reader could block
+// the UI thread for seconds.
 func findRecycleAnyDrive(orig string, notBefore time.Time) (recycleEntry, bool) {
 	var all []recycleEntry
-	for c := 'A'; c <= 'Z'; c++ {
-		all = append(all, recentRecycleEntries(string(c)+":", notBefore)...)
+	for _, vol := range fixedDrives() {
+		all = append(all, recentRecycleEntries(vol, notBefore)...)
 	}
 	return pickRecycleByName(all, orig, notBefore)
+}
+
+// driveFixed is DRIVE_FIXED of GetDriveTypeW.
+const driveFixed = 3
+
+// fixedDrives lists the fixed local drives ("C:", ...) from the logical drive
+// mask; the type of a drive is asked without touching its media.
+func fixedDrives() []string {
+	k := syscall.NewLazyDLL("kernel32.dll")
+	mask, _, _ := k.NewProc("GetLogicalDrives").Call()
+	typ := k.NewProc("GetDriveTypeW")
+	var out []string
+	for i := 0; i < 26; i++ {
+		if mask&(1<<uint(i)) == 0 {
+			continue
+		}
+		vol := string(rune('A'+i)) + ":"
+		root, err := syscall.UTF16PtrFromString(vol + `\`)
+		if err != nil {
+			continue
+		}
+		if r, _, _ := typ.Call(uintptr(unsafe.Pointer(root))); r == driveFixed {
+			out = append(out, vol)
+		}
+	}
+	return out
 }
 
 // restoreRecycle moves the item of ent back to dst. MoveFileW fails when dst

@@ -361,16 +361,12 @@ func TestDebugToHereKeepsABreakpointTheUserSet(t *testing.T) {
 	}
 }
 
-func TestDebugToHereRemovedWhenTheSessionEndsUnhit(t *testing.T) {
+func TestDebugToHereRemovedWhenTheProgramStopsElsewhere(t *testing.T) {
 	r := newDebugRig(t)
 	r.s.debugToHere(r.s.cur, 3)
 	r.waitFor("debug session", func() bool { return r.s.dbg != nil && !r.s.ctl.Status().Busy })
-	r.stopAt(1) // another line
-	if !sameInts(r.bpLines(), []int{3}) {
-		t.Fatalf("breakpoints %v", r.bpLines())
-	}
-	r.press(key.NameF5, key.ModShift)
-	r.waitFor("session end", func() bool { r.frame(); return r.s.dbg == nil && len(r.bpLines()) == 0 })
+	r.stopAt(1) // another line: the one-shot is not kept for later
+	r.waitFor("one-shot removed", func() bool { r.frame(); return r.s.oneShot == nil && len(r.bpLines()) == 0 })
 }
 
 func TestMemoryByteMenuAddsWatchAndBreakpoint(t *testing.T) {

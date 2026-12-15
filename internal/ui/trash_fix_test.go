@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/io/key"
+
 	"pagezero/internal/ide"
 )
 
@@ -134,5 +136,54 @@ func TestUndoDeleteListSubmenu(t *testing.T) {
 	items[1].act()
 	if n != 1 || len(s.trashStack) != 1 || s.trashStack[0] != b {
 		t.Fatalf("undo of the older entry: n=%d stack=%d", n, len(s.trashStack))
+	}
+}
+
+// A modified disk (or picture, or hex) tab is warned about, and the modal
+// says the changes cannot be restored.
+func TestDeleteDirtyDiskTabWarns(t *testing.T) {
+	root, _ := diskFixture(t)
+	ide.TrashHook = func(p string) error { return os.Rename(p, p+".trashed") }
+	defer func() { ide.TrashHook = nil }()
+	h := newHarness(t, root, nil)
+	h.waitTree()
+	s := h.s
+	img := filepath.Join(root, "game.d64")
+	if !s.openPath(img) {
+		t.Fatalf("not opened: %s", s.status)
+	}
+	h.frame()
+	d := s.disk.cur
+	h.press(key.NameDownArrow, 0)
+	s.diskRenameDisk(d)
+	s.gfx.ask.submit("My Disk")
+	if !d.modified() {
+		t.Fatal("the disk is not modified")
+	}
+	if got := s.dirtyPathsUnder(img); len(got) != 1 || got[0] != img {
+		t.Fatalf("dirty %v", got)
+	}
+	if got := s.dirtyPathsUnder(root); len(got) != 1 {
+		t.Fatalf("dirty under the folder %v", got)
+	}
+	s.sess.TrashNoAsk = true
+	s.expDelete(s.expFind(img))
+	if s.modal == nil || !strings.Contains(s.modal.msg, "unsaved") || !strings.Contains(s.modal.msg, s.tr.T("explorer_delete_unsaved_lost")) {
+		t.Fatalf("no warning with the lost-changes line: %+v", s.modal)
+	}
+}
+
+func TestDeletePermanentSaysSo(t *testing.T) {
+	root := demoProject(t)
+	ide.TrashHook = func(string) error { return ide.ErrNoTrash }
+	defer func() { ide.TrashHook = nil }()
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	s.sess.TrashNoAsk = true
+	s.expDelete(s.expFind(filepath.Join(root, "readme.txt")))
+	s.answerModal(0) // Delete
+	if want := s.tr.TF("explorer_deleted_permanent", map[string]any{"Name": "readme.txt"}); s.status != want {
+		t.Fatalf("status %q, want %q", s.status, want)
 	}
 }

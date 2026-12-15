@@ -3,12 +3,14 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"pagezero/internal/i18n"
+	"pagezero/internal/ide"
 	"pagezero/internal/project"
 )
 
@@ -132,5 +134,16 @@ func TestBrokenProjectToastOpensPagezeroToml(t *testing.T) {
 	acts[0].act()
 	if h.s.docByPath(filepath.Join(root, "pagezero.toml")) == nil {
 		t.Fatal("pagezero.toml was not opened")
+	}
+}
+
+func TestUnreadableProjectToastHasNoOpenAction(t *testing.T) {
+	root := demoProject(t)
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	s.applyWorkspace(ide.Workspace{Root: root, Err: fs.ErrPermission})
+	if acts := toastActLabels(s, "toml-edit"); len(acts) != 0 {
+		t.Fatalf("an unreadable folder offers %+v", acts)
 	}
 }

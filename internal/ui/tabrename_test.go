@@ -121,15 +121,15 @@ func TestDeleteClosesEveryTabKind(t *testing.T) {
 	s := h.s
 	sub := filepath.Join(root, "sub")
 	// One file at a time, then the folder with the rest.
-	s.finishDelete(&node{path: filepath.Join(sub, "data.bin"), name: "data.bin"}, nil)
+	s.finishDelete(&node{path: filepath.Join(sub, "data.bin"), name: "data.bin"}, nil, false)
 	if _, ok := tabPaths(s)["hex"]; ok {
 		t.Error("the hex tab stayed")
 	}
-	s.finishDelete(&node{path: filepath.Join(sub, "level.ctm"), name: "level.ctm"}, nil)
+	s.finishDelete(&node{path: filepath.Join(sub, "level.ctm"), name: "level.ctm"}, nil, false)
 	if _, ok := tabPaths(s)["gfx"]; ok {
 		t.Error("the graphics tab stayed")
 	}
-	s.finishDelete(&node{path: sub, name: "sub"}, nil)
+	s.finishDelete(&node{path: sub, name: "sub"}, nil, false)
 	if _, ok := tabPaths(s)["disk"]; ok || len(s.disk.models) != 0 {
 		t.Errorf("the disk tab stayed: %d images", len(s.disk.models))
 	}

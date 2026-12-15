@@ -527,7 +527,7 @@ func (s *state) expDelete(n *node) {
 			return // the user said No to the system's question: nothing more
 		}
 		if !errors.Is(err, ide.ErrNoTrash) {
-			s.finishDelete(n, err)
+			s.finishDelete(n, err, false)
 			if err == nil {
 				s.trashToast(n, undo, open, unsaved)
 			}
@@ -535,7 +535,7 @@ func (s *state) expDelete(n *node) {
 		}
 		// No trash here: delete for good only if the user says so.
 		s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_permanent", map[string]any{"Name": n.name}),
-			modalBtn{label: s.tr.T("btn_delete"), danger: true, act: func() { s.finishDelete(n, ide.Remove(root, n.path)) }},
+			modalBtn{label: s.tr.T("btn_delete"), danger: true, act: func() { s.finishDelete(n, ide.Remove(root, n.path), true) }},
 			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 	}
 	dirty := s.dirtyPathsUnder(n.path)
@@ -555,6 +555,12 @@ func (s *state) expDelete(n *node) {
 	msg := s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name})
 	if len(dirty) > 0 {
 		msg += "\n\n" + s.tr.TF("explorer_delete_unsaved", map[string]any{"Count": len(dirty), "Name": filepath.Base(dirty[0])})
+		for _, p := range dirty {
+			if s.docByPath(p) == nil { // a picture, disk or hex tab: no Undo restores it
+				msg += "\n\n" + s.tr.T("explorer_delete_unsaved_lost")
+				break
+			}
+		}
 	}
 	s.showModal(s.tr.T("explorer_delete_title"), msg, btns...)
 }
@@ -575,17 +581,24 @@ func (s *state) unsavedTextsUnder(path string) map[string][]byte {
 }
 
 // dirtyPathsUnder lists the open files at or below path that have unsaved
-// edits; deleting them closes their tabs and the edits are gone.
+// edits (code, graphics, disk and hex tabs); deleting them closes their tabs
+// and the edits are gone.
 func (s *state) dirtyPathsUnder(path string) []string {
 	key := ide.PathKey(path)
 	var out []string
-	for _, d := range s.docs {
-		if d.doc.Path == "" || s.tabsOf(d) == 0 || !d.doc.Buf.Modified() {
-			continue
-		}
-		k := ide.PathKey(d.doc.Path)
-		if k == key || strings.HasPrefix(k, key+string(filepath.Separator)) {
-			out = append(out, d.doc.Path)
+	seen := map[string]bool{}
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			p := t.path()
+			if p == "" || !t.modified() {
+				continue
+			}
+			k := ide.PathKey(p)
+			if seen[k] || (k != key && !strings.HasPrefix(k, key+string(filepath.Separator))) {
+				continue
+			}
+			seen[k] = true
+			out = append(out, p)
 		}
 	}
 	return out
@@ -689,13 +702,17 @@ func (s *state) trashToast(n *node, undo func() error, reopen []string, unsaved 
 	s.notify(notice{kind: toastSuccess, key: "trash", text: s.tr.TF("explorer_deleted", map[string]any{"Name": n.name}), acts: acts})
 }
 
-func (s *state) finishDelete(n *node, err error) {
+func (s *state) finishDelete(n *node, err error, permanent bool) {
 	if err != nil {
 		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
 		return
 	}
 	s.closePath(n.path)
 	s.expReload(filepath.Dir(n.path))
+	if permanent {
+		s.status = s.tr.TF("explorer_deleted_permanent", map[string]any{"Name": n.name})
+		return
+	}
 	s.status = s.tr.TF("explorer_deleted", map[string]any{"Name": n.name})
 }
 

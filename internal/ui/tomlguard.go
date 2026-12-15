@@ -126,3 +126,11 @@ func tomlErrPos(err error) (line, col int) {
 	}
 	return line, col
 }
+
+// isTomlErr is true when err is a mistake in the text of pagezero.toml (a
+// syntax error or a validation issue), so that opening the file helps.
+func isTomlErr(err error) bool {
+	var pe toml.ParseError
+	var ve *project.ValidationError
+	return errors.As(err, &pe) || errors.As(err, &ve)
+}

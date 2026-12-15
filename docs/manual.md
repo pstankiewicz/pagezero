@@ -2350,7 +2350,8 @@ The one exception is the menu bar on a Mac, which is the system's.
   - At the left the state, with an icon: Ready (or No project), Building
     with a turning circle (it turns only while work runs), Starting VICE,
     Running in VICE, Built in 180 ms, Build failed, the debugger's state
-    (Running, Stopped at $0803, Stopped in drive 8 at $0501), Recording game
+    (Running, Paused at $0803, Paused in drive 8 at $0501; Pause and a
+    breakpoint both say Paused, Stop ends the session), Recording game
     test. Next to it the counts of errors and warnings; a click opens the
     Problems panel (so does a click on Build failed).
   - In the middle the latest message (what was saved, why something was
@@ -2459,7 +2460,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   Right-click: new file, new folder, rename, duplicate (`name copy.ext`, for a
   folder with its contents), delete (to the trash where possible, otherwise
   after a confirmation; `Move to Trash, Don't Ask Again` skips the question
-  from then on, and a toast with `Undo` brings the item back, never over a file that is there now (on Windows it finds the item in your Recycle Bin folder on its drive; a network share has no Undo, and an item that is no longer in the bin is reported). If you answer No to the system's own "delete permanently?" warning, nothing happens and nothing more is asked. If the file has unsaved edits in an open tab, the question says so and is asked even after "don't ask again"; the delete closes the tab, and `Undo` (or `Edit > Undo Delete`) reopens it with the unsaved text, still unsaved. Without an Undo (a network share) those edits are lost. `Edit > Undo Delete of...` lists the last ten deletes, newest first, and undoes the one you pick. A project that fails to load shows a toast with `Open pagezero.toml`, which opens the file at the mistake. If `Undo` fails because a file of that name exists again, the entry stays in `Edit > Undo Delete`: rename the new file and try again. On Windows an item that is too big for the bin, or on a drive without one, is never deleted for good unasked: you get the "delete permanently?" question, and a file that another program holds open says it is in use. Undo also reopens the tabs the delete closed. `Edit > Undo Delete` does the same for the last ten deletes, newest first, so a second delete does not lose the Undo of the first (the list lives in memory: after a restart an item is only in the OS trash, and you restore it from there) and, after "don't ask", `Ask again` turns the question on; the same switch is the
+  from then on, and a toast with `Undo` brings the item back, never over a file that is there now (on Windows it finds the item in your Recycle Bin folder on its drive; a network share has no Undo, and an item that is no longer in the bin is reported). If you answer No to the system's own "delete permanently?" warning, nothing happens and nothing more is asked. If the file has unsaved edits in an open tab, the question says so and is asked even after "don't ask again"; the delete closes the tab, and `Undo` (or `Edit > Undo Delete`) reopens it with the unsaved text, still unsaved. Unsaved changes in picture, disk image and hex tabs are warned about too, but `Undo` cannot restore them: the question says they are lost. Without an Undo (a network share) text edits are lost as well; when a file is deleted for good, the status says "deleted permanently". `Edit > Undo Delete of...` lists the last ten deletes, newest first, and undoes the one you pick. A project that fails to load because of a mistake in `pagezero.toml` shows a toast with `Open pagezero.toml`, which opens the file at the mistake (other load errors, such as an unreadable folder, have no such button). If `Undo` fails because a file of that name exists again, the entry stays in `Edit > Undo Delete`: rename the new file and try again. On Windows an item that is too big for the bin, or on a drive without one, is never deleted for good unasked: you get the "delete permanently?" question, and a file that another program holds open says it is in use. Undo also reopens the tabs the delete closed. `Edit > Undo Delete` does the same for the last ten deletes, newest first, so a second delete does not lose the Undo of the first (the list lives in memory: after a restart an item is only in the OS trash, and you restore it from there) and, after "don't ask", `Ask again` turns the question on; the same switch is the
   Settings row `Ask before moving to Trash`), reveal in Finder or Explorer, copy path, refresh. The
   context menu of the root folder also has `Close Folder` (the same as
   `File > Close Folder` and the command palette): it asks about unsaved files,
@@ -2949,7 +2950,8 @@ has the keyboard:
 - These keys stay the IDE's:
   - `Ctrl+S` (save) and `Ctrl+Space` (completion);
   - Ctrl with Alt, because Ctrl+Alt is AltGr on Windows and types Polish
-    letters;
+    letters (the Linux keys of the window-manager commands, Ctrl+Alt+U and
+    so on, are the one exception: Linux has no AltGr on Ctrl+Alt);
   - Ctrl with a digit, and the function keys (`Ctrl+Tab`, `Ctrl+F5`, F5,
     F9 ...).
 - **Ctrl+Shift+letter runs the IDE command of Ctrl+letter.** This works
@@ -3625,7 +3627,8 @@ hide the debug panels):
 - Step Over, Step Into, Step Out and Run to Cursor;
 - Apply Changes (the same as Alt+F5; on while the program runs);
 - Step Back, Step Back Over and Run Back, when the session records a timeline
-  for reverse debugging;
+  for reverse debugging (Step Back is Ctrl+Alt+I on Linux; the other two keep
+  their Alt+Shift keys);
 - Computer / Drive 8, when the program can be debugged in the drive (see
   "Debugging drive code");
 - at the right end a button that shows or hides the debug panels.
@@ -3852,8 +3855,8 @@ reports cycles, raster lines and frames (the average over
 PageZero records a VICE snapshot at every stop and every second while the
 program runs, and can go back:
 
-- `Debug > Step Back` (Alt+F11; JetBrains keymap Alt+Shift+F7; macOS
-  Cmd+Alt+Shift+I) undoes one instruction; in a BASIC program it goes back to
+- `Debug > Step Back` (Alt+F11; JetBrains keymap Alt+Shift+F7; Ctrl+Alt+I on
+  Linux, where the window manager takes Alt+F11; macOS Cmd+Alt+Shift+I) undoes one instruction; in a BASIC program it goes back to
   the start of the previous line.
 - `Debug > Reverse > Undo Last Step` (Alt+Shift+F11, Cmd+Alt+Shift+U on a Mac; the Undo Step button of
   the debug toolbar) goes back to the stop before the current one, however far
@@ -5444,7 +5447,8 @@ itself.
 The default keymap is VS Code style. In the tables, **Mod** is Cmd on a Mac and
 Ctrl on Windows and Linux. A key written with Ctrl is the real Ctrl key on
 Windows and Linux; on a Mac see the table after this one. Ctrl+Alt is avoided
-for new bindings because Windows treats it as AltGr (Polish letters).
+for new bindings because Windows treats it as AltGr (Polish letters); only the
+Linux keys listed in the Linux section below use it.
 
 Many keys are Alt+Shift+letter or digit on Windows and Linux. When two keyboard
 layouts are installed, Windows switches the input language on Alt+Shift pressed
@@ -5705,7 +5709,8 @@ start-up errors there (on Windows there is no console window).
   "ntsc"`.** The named key has a wrong value; fix the file. A project error
   names the key in `pagezero.toml`.
 - **Keyboard: Alt+Gr letters.** Ctrl+Alt is not used for shortcuts that matter
-  on Windows, so Polish letters can be typed.
+  on Windows, so Polish letters can be typed (the Linux-only Ctrl+Alt keys are
+  not active on Windows).
 - **PageZero closed by itself (a crash).** The Go stack of the crash is
   appended to `crash.log` in the PageZero folder (macOS:
   `~/Library/Application Support/pagezero`, Windows: `%AppData%\pagezero`,

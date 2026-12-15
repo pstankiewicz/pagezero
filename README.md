@@ -140,14 +140,15 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.3.0** (2026-12-12); see the
-[changelog](CHANGELOG.md). 1.3 adds a new interface (themes including
-light and Solarized, Lucide icons, a toolbar, a grouped debugger dock, notifications),
-the Plus/4, C128, Commander X16 and MEGA65 as targets, reverse debugging, code coverage,
-Apply Changes to Running Program, tape writing, guest languages that run inside the
-emulator (COMAL 80, Logo, durexForth, Pascal), a built-in C64 encyclopedia and an example
-library. Not done yet: Apple notarization and
-Windows code signing. The manual's last section,
+Version **1.4.0** (2026-12-15); see the
+[changelog](CHANGELOG.md). 1.4 is a polish and usability release: Rename Symbol
+(assembly, C and BASIC variables), a command palette with prefixes, a References
+panel, Replace in Files with undo, a split Git History view, editable memory and a
+dock splitter in the debugger, Debug to Here, Frame Capture, a reworked start screen,
+New Project, Settings and Tools window, Undo Delete, and a Ctrl+Tab list of recent tabs.
+Not done yet: Apple notarization and
+Windows code signing. The Windows Recycle Bin undo, the Linux Ctrl+Alt keys and the
+Ctrl+Tab switcher on Windows and Linux were not tried on real systems. The manual's last section,
 [What was and was not verified](docs/manual.md#25-what-was-and-was-not-verified),
 says which parts were tried on real systems and tools.
 
