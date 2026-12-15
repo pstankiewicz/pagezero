@@ -5829,5 +5829,5 @@ failed assertion. The format, the method and the limits are in
 View > Panels > Problems: Tests Only (also in the palette and the checkbox in the
 Problems header) lists only test results. With no results the panel says "No
 test results". A build that fails turns the filter off so its errors show. On
-Linux, Snapshot Save and Restore also have Alt+Shift+Z and Alt+Shift+R, and
-Step Back Alt+Shift+B (JetBrains keymap: Run to Cursor Alt+Shift+T).
+Linux, Snapshot Save and Restore also have Alt+Shift+H and Alt+Shift+R, and
+Step Back Alt+Shift+I (JetBrains keymap: Run to Cursor Alt+Shift+T).

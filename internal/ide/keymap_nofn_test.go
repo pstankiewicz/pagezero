@@ -77,3 +77,21 @@ func checkNoFnKeys(t *testing.T) {
 		}
 	}
 }
+
+// The Linux Alt+Shift letters never take a chord the Vim mode hands out as an
+// alternate key (Alt+Shift+Z is Undo there, Alt+Shift+J the debug panels).
+func TestLinuxKeysDoNotClashWithVimAlternates(t *testing.T) {
+	defer func() { linuxDesktopKeys = runtime.GOOS == "linux" }()
+	linuxDesktopKeys = false
+	for _, name := range []string{"vscode", "jetbrains"} {
+		base, _ := PresetFor(name, false)
+		for _, b := range linuxWMKeys(name) {
+			if c, ok := base.VimAlt(b.Name, alt|shift); ok {
+				t.Errorf("%s: Vim uses Alt+Shift+%s for %s", name, b.Name, c)
+			}
+			if c, ok := base.VimAlt(b.Name, alt); ok && c == b.Command {
+				t.Errorf("%s: Vim Alt+%s is %s", name, b.Name, c)
+			}
+		}
+	}
+}

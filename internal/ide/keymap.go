@@ -76,13 +76,13 @@ var linuxDesktopKeys = runtime.GOOS == "linux"
 func linuxWMKeys(name string) []Binding {
 	b := []Binding{
 		{CmdApplyChanges, "U", alt | shift, false},
-		{CmdSnapshotSave, "Z", alt | shift, false},
+		{CmdSnapshotSave, "H", alt | shift, false},
 		{CmdSnapshotRestore, "R", alt | shift, false},
 	}
 	if name == PresetJetBrains {
 		return append(b, Binding{CmdRunToCursor, "T", alt | shift, false})
 	}
-	return append(b, Binding{CmdStepBack, "B", alt | shift, false})
+	return append(b, Binding{CmdStepBack, "I", alt | shift, false})
 }
 
 // The default preset is VS Code's.
