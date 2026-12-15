@@ -21,6 +21,7 @@ type renameJob struct {
 	off          int // the byte offset of the caret, where a BASIC variable is looked for
 	rel, lang    string
 	old, newName string
+	label        string // the New-name prompt, to ask again after a refusal
 	ch           chan renameResult
 }
 
@@ -138,7 +139,7 @@ func (s *state) renameFrame() {
 	case r := <-j.ch:
 		s.renJob = nil
 		if r.err != nil {
-			s.status = s.renameRefusal(r.err, j)
+			s.refuseRename(r.err, j)
 			return
 		}
 		s.status = ""
@@ -159,7 +160,7 @@ func (s *state) askRenameName(j *renameJob, p *ide.RenamePlan) {
 	}
 	label := s.tr.TF("rename_prompt", map[string]any{"Name": old, "Count": len(p.Refs), "Files": len(p.Files)})
 	s.ask(label, old, nil, func(text string) {
-		s.startRename(&renameJob{step: 2, line: j.line, off: j.off, rel: j.rel, lang: j.lang, old: old, newName: text})
+		s.startRename(&renameJob{step: 2, line: j.line, off: j.off, rel: j.rel, lang: j.lang, old: old, newName: text, label: label})
 	})
 }
 
@@ -289,6 +290,24 @@ func renameBuffer(ed *view.Editor, p *ide.RenamePlan, file string) int {
 	return ed.ReplaceSpans(rs)
 }
 
+// renameReplaceAct is the toast action that opens Replace in Files with the
+// word already in the Find field; nil when there is no project or no word.
+func (s *state) renameReplaceAct(lang, word string) []toastAct {
+	if word == "" || s.exp.rootPath() == "" {
+		return nil
+	}
+	return []toastAct{{label: s.tr.T("rename_open_replace"), primary: true, act: func() {
+		s.openFind(true, true)
+		// Whole word, so renaming I or A leaves the keywords and the
+		// other names alone; BASIC ignores case.
+		if lang == symidx.LangBasic {
+			s.fb.opts.Word, s.fb.opts.Case = true, false
+		}
+		s.fb.find.SetText(word)
+		s.findChanged()
+	}}}
+}
+
 // renameUnsupported says Rename Symbol does not work in this language (BASIC
 // has its own message) and offers Replace in Files with the word at the caret
 // already in the Find field.
@@ -298,20 +317,28 @@ func (s *state) renameUnsupported(lang, word string) {
 	} else {
 		s.status = s.tr.T("rename_err_lang")
 	}
-	n := notice{kind: toastInfo, key: "rename_lang", text: s.status}
-	if word != "" && s.exp.rootPath() != "" {
-		n.acts = []toastAct{{label: s.tr.T("rename_open_replace"), primary: true, act: func() {
-			s.openFind(true, true)
-			// Whole word, so renaming I or A leaves the keywords and the
-			// other names alone; BASIC ignores case.
-			if lang == symidx.LangBasic {
-				s.fb.opts.Word, s.fb.opts.Case = true, false
-			}
-			s.fb.find.SetText(word)
-			s.findChanged()
-		}}}
+	s.notify(notice{kind: toastInfo, key: "rename_lang", text: s.status, acts: s.renameReplaceAct(lang, word)})
+}
+
+// refuseRename shows why a rename was refused. A refusal of the typed name
+// opens the New-name strip again with the name kept and the reason under it;
+// otherwise the reason is a toast, with Replace in Files where that is the
+// way out.
+func (s *state) refuseRename(err error, j *renameJob) {
+	msg := s.renameRefusal(err, j)
+	s.status = msg
+	if j.step == 2 && j.label != "" && !errors.Is(err, ide.ErrRenameDialect) && !errors.Is(err, ide.ErrRenameUnknown) && !errors.Is(err, ide.ErrRenameLang) {
+		s.ask(j.label, j.newName, nil, func(text string) {
+			s.startRename(&renameJob{step: 2, line: j.line, off: j.off, rel: j.rel, lang: j.lang, old: j.old, newName: text, label: j.label})
+		})
+		s.gfx.ask.hint = msg
+		return
 	}
-	s.notify(n)
+	var acts []toastAct
+	if j.lang == symidx.LangBasic && (errors.Is(err, ide.ErrRenameDialect) || errors.Is(err, ide.ErrRenameSigChars)) {
+		acts = s.renameReplaceAct(j.lang, j.old)
+	}
+	s.notify(notice{kind: toastWarning, key: "rename_refused", text: msg, acts: acts})
 }
 
 // renameRefusal is the message for a refused rename.

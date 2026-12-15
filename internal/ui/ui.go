@@ -129,7 +129,8 @@ const (
 
 // state is the window's UI state.
 type state struct {
-	mruWalking bool // a Ctrl+Tab step is activating a tab: the recent order stays
+	mruWalking bool        // a Ctrl+Tab step is activating a tab: the recent order stays
+	mruSw      mruSwitcher // the Ctrl+Tab overlay of the recent tabs
 	// The VICE snapshots of the project, read again when snapDirty.
 	snaps     []snapshot.Entry
 	snapsErr  error
@@ -774,6 +775,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutShell(gtx)
 	// Toasts float over the shell, under the menus, windows and dialogs.
 	s.layoutToasts(gtx)
+	s.layoutMRUSwitcher(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
 	s.layoutPetPicker(gtx)

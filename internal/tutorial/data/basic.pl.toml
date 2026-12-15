@@ -1,8 +1,8 @@
 id = "basic"
 kind = "basic"
 order = 2
-title = "BASIC: powitanie, kolory, pętle i duszek"
-summary = "Cztery krótkie rozdziały w BASIC V2: wypisz tekst, zmień kolor ramki, zapętl program i pokaż duszka na ekranie."
+title = "BASIC: powitanie, kolory, pętle i sprite"
+summary = "Cztery krótkie rozdziały w BASIC V2: wypisz tekst, zmień kolor ramki, zapętl program i pokaż sprite'a na ekranie."
 
 [[step]]
 chapter = "1. Powitanie"
@@ -76,9 +76,9 @@ kind = "run"
 text = "Program został uruchomiony"
 
 [[step]]
-chapter = "4. Duszek"
-title = "Zrób kształt duszka"
-text = """Duszek to obrazek 24 na 21 punktów, czyli 63 bajty, który układ VIC rysuje w dowolnym miejscu. Umieść kształt pod adresem 12288 (pełny kwadrat), powiedz duszkowi 0, gdzie jest (blok 192 = 12288 / 64), nadaj mu kolor i miejsce, i włącz go:
+chapter = "4. Sprite"
+title = "Zrób kształt sprite'a"
+text = """Sprite to obrazek 24 na 21 punktów, czyli 63 bajty, który układ VIC rysuje w dowolnym miejscu. Umieść kształt pod adresem 12288 (pełny kwadrat), powiedz sprite'owi 0, gdzie jest (blok 192 = 12288 / 64), nadaj mu kolor i miejsce, i włącz go:
 
 100 for i=0 to 62:poke 12288+i,255:next i
 110 poke 2040,192
@@ -92,7 +92,7 @@ solution = """100 for i=0 to 62:poke 12288+i,255:next i
 140 poke 53269,1"""
 [step.goal]
 kind = "text"
-text = "Program włącza duszka 0 (POKE 53269)"
+text = "Program włącza sprite'a 0 (POKE 53269)"
 
 [[step]]
 title = "Zbuduj i uruchom"
@@ -102,8 +102,8 @@ kind = "run"
 text = "Program został uruchomiony"
 
 [[step]]
-title = "Sprawdź duszka z zewnątrz"
-text = "Gdy emulator działa, PageZero czyta pamięć $D015 (53269): rejestr z przełącznikami duszków. Wartość 1 znaczy, że duszek 0 jest włączony."
+title = "Sprawdź sprite'a z zewnątrz"
+text = "Gdy emulator działa, PageZero czyta pamięć $D015 (53269): rejestr z przełącznikami sprite'ów. Wartość 1 znaczy, że sprite 0 jest włączony."
 [step.goal]
 kind = "mem"
 addr = 53269

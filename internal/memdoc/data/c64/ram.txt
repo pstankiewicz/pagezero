@@ -286,7 +286,7 @@ pl Osiem bajtów, których system nie używa.
 
 @ ram 033C-03FB TBUFFR buf
 en The cassette buffer (192 bytes), used while a tape is read or written. Programs that do not use the tape often keep small machine code routines or sprite data here.
-pl Bufor kasetowy (192 bajty), używany przy odczycie i zapisie taśmy. Programy niekorzystające z taśmy często trzymają tu krótkie procedury lub dane duszków.
+pl Bufor kasetowy (192 bajty), używany przy odczycie i zapisie taśmy. Programy niekorzystające z taśmy często trzymają tu krótkie procedury lub dane sprite'ów.
 
 @ ram 03FC-03FF - unused
 en Four bytes that the system does not use.
@@ -302,7 +302,7 @@ pl 24 bajty za macierzą ekranu, które nie należą do żadnej komórki; wolne 
 
 @ ram 07F8-07FF SPNTRN sprptr
 en The sprite data pointers of the default screen: byte n gives the data of sprite n, as the value times 64 inside the current VIC-II bank. For example, 13 at $07F8 puts sprite 0 at $0340.
-pl Wskaźniki danych duszków domyślnego ekranu: bajt n daje dane duszka n jako wartość razy 64 wewnątrz bieżącego banku VIC-II. Na przykład 13 pod $07F8 ustawia duszka 0 pod $0340.
+pl Wskaźniki danych sprite'ów domyślnego ekranu: bajt n daje dane sprite'a n jako wartość razy 64 wewnątrz bieżącego banku VIC-II. Na przykład 13 pod $07F8 ustawia sprite'a 0 pod $0340.
 
 @ ram 0800 - sys
 en The byte before the BASIC program: it must be 0, or BASIC refuses the program.

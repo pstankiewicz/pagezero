@@ -265,6 +265,9 @@ func (s *state) handleKeys(gtx layout.Context) {
 		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})
 	}
+	for _, f := range s.mruKeyFilters() {
+		fs = append(fs[:len(fs):len(fs)], f)
+	}
 	if s.vimShiftActive(gtx) {
 		fs = append(fs[:len(fs):len(fs)], vimShiftFilters...)
 		fs = append(fs, s.keymap.VimAltFilters()...)
@@ -278,7 +281,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if !ok {
 			continue
 		}
-		if s.altKeys(ke) {
+		if s.altKeys(ke) || s.mruKey(ke) {
 			continue
 		}
 		if s.modal != nil || s.np.open || s.exw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {

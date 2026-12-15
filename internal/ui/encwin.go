@@ -614,7 +614,7 @@ func (s *state) encOpenStep(step string) {
 			return
 		}
 		if err := e.Extract(step, dir); err != nil {
-			s.status = s.tr.TF("enc_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("enc_error", map[string]any{"Err": s.osErrText(err)})
 			return
 		}
 		s.enc.open = false
@@ -653,7 +653,7 @@ func (s *state) encRunStep(step string) {
 		if err == ide.ErrBusy {
 			s.status = s.tr.T("status_build_busy")
 		} else {
-			s.status = s.tr.TF("enc_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("enc_error", map[string]any{"Err": s.osErrText(err)})
 		}
 		return
 	}

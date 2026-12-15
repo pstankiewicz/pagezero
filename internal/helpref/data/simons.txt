@@ -218,7 +218,7 @@ ex:
 = design
 syn: DESIGN n, address
 en: Starts the definition of a sprite (n = 0 or 1) or of a character (n = 2 or 3) at an address; odd values are the multicolour kind. The lines of the shape follow, each starting with @.
-pl: Rozpoczyna definicję duszka (n = 0 lub 1) albo znaku (n = 2 lub 3) pod adresem; wartości nieparzyste to rodzaj multicolor. Linie kształtu następują dalej, każda zaczyna się od @.
+pl: Rozpoczyna definicję sprite'a (n = 0 lub 1) albo znaku (n = 2 lub 3) pod adresem; wartości nieparzyste to rodzaj multicolor. Linie kształtu następują dalej, każda zaczyna się od @.
 err.en: DESIGN and @ belong together: the one without the other is an error. TSB also takes 5 and 7 for its own variants.
 err.pl: DESIGN i @ należą do siebie: jedno bez drugiego to błąd. TSB zna też 5 i 7 dla własnych wariantów.
 ex:
@@ -228,7 +228,7 @@ ex:
 = @
 syn: @ pattern
 en: One line of the shape that DESIGN defines. A sprite line has 24 characters (12 in multicolour) and a character line 8 (4 in multicolour); a dot is an empty pixel, A to D are the colours.
-pl: Jedna linia kształtu definiowanego przez DESIGN. Linia duszka ma 24 znaki (12 w multicolor), a linia znaku 8 (4 w multicolor); kropka to pusty piksel, A do D to kolory.
+pl: Jedna linia kształtu definiowanego przez DESIGN. Linia sprite'a ma 24 znaki (12 w multicolor), a linia znaku 8 (4 w multicolor); kropka to pusty piksel, A do D to kolory.
 err.en: Every space counts, except at the end of the line. Too few or too many characters make the definition wrong.
 err.pl: Każda spacja się liczy, oprócz tych na końcu linii. Za mało lub za dużo znaków psuje definicję.
 ex:
@@ -238,9 +238,9 @@ ex:
 = mob set
 syn: MOB SET n, block, colour, priority, resolution
 en: Switches on sprite n (0 to 7) with the shape in the 64-byte block, a colour, a priority (0 or 1) and a resolution (0 hires, 1 multicolour). TSB adds a size and a speed as optional parameters.
-pl: Włącza duszka n (0 do 7) z kształtem w 64-bajtowym bloku, kolorem, priorytetem (0 lub 1) i rozdzielczością (0 hires, 1 multicolor). TSB dodaje opcjonalnie rozmiar i prędkość.
+pl: Włącza sprite'a n (0 do 7) z kształtem w 64-bajtowym bloku, kolorem, priorytetem (0 lub 1) i rozdzielczością (0 hires, 1 multicolor). TSB dodaje opcjonalnie rozmiar i prędkość.
 err.en: The block number is the address divided by 64. The sprite shows nowhere until MMOB or RLOCMOB gives it a position.
-err.pl: Numer bloku to adres podzielony przez 64. Duszek nie jest nigdzie widoczny, dopóki MMOB lub RLOCMOB nie nada mu pozycji.
+err.pl: Numer bloku to adres podzielony przez 64. Sprite nie jest nigdzie widoczny, dopóki MMOB lub RLOCMOB nie nada mu pozycji.
 ex:
   10 design 0,12288
   20 @ AAAAAAAAAAAAAAAAAAAAAAAA
@@ -249,9 +249,9 @@ ex:
 = mob off
 syn: MOB OFF n
 en: Switches sprite n (0 to 7) off.
-pl: Wyłącza duszka n (0 do 7).
+pl: Wyłącza sprite'a n (0 do 7).
 err.en: In TSB the word is MOB, and it also switches a sprite on (MOB ON n).
-err.pl: W TSB słowo to MOB i także włącza duszka (MOB ON n).
+err.pl: W TSB słowo to MOB i także włącza sprite'a (MOB ON n).
 ex:
   10 mob set 0,192,1,0,0
   20 wait 198,255
@@ -259,33 +259,33 @@ ex:
 = mmob
 syn: MMOB n, x1, y1, x2, y2, size, speed
 en: Moves sprite n from a start to a target position at a speed (0 to 255) and sets its size (0 to 3). The positions go to 511 in x and 255 in y.
-pl: Przesuwa duszka n z pozycji początkowej do docelowej z prędkością (0 do 255) i ustawia jego rozmiar (0 do 3). Pozycje sięgają 511 w x i 255 w y.
+pl: Przesuwa sprite'a n z pozycji początkowej do docelowej z prędkością (0 do 255) i ustawia jego rozmiar (0 do 3). Pozycje sięgają 511 w x i 255 w y.
 err.en: The sprite must have been switched on with MOB SET first.
-err.pl: Duszek musi być wcześniej włączony przez MOB SET.
+err.pl: Sprite musi być wcześniej włączony przez MOB SET.
 ex:
   10 mob set 0,192,1,0,0
   20 mmob 0,24,50,200,150,0,100
 = rlocmob
 syn: RLOCMOB n, x, y, size, speed
 en: Moves sprite n from where it is now to a target position at a speed; the size is 0 to 3.
-pl: Przesuwa duszka n z miejsca, w którym jest, do pozycji docelowej z prędkością; rozmiar to 0 do 3.
+pl: Przesuwa sprite'a n z miejsca, w którym jest, do pozycji docelowej z prędkością; rozmiar to 0 do 3.
 err.en: Like MMOB, but without the start position, so it fits a sprite that already sits somewhere.
-err.pl: Jak MMOB, ale bez pozycji startowej, więc pasuje do duszka, który już gdzieś stoi.
+err.pl: Jak MMOB, ale bez pozycji startowej, więc pasuje do sprite'a, który już gdzieś stoi.
 ex:
   10 mob set 0,192,1,0,0
   20 rlocmob 0,200,150,0,100
 = cmob
 syn: CMOB colour1, colour2
 en: Sets the two extra colours that all multicolour sprites share ($D025 and $D026).
-pl: Ustawia dwa dodatkowe kolory wspólne dla wszystkich duszków multicolor ($D025 i $D026).
+pl: Ustawia dwa dodatkowe kolory wspólne dla wszystkich sprite'ów multicolor ($D025 i $D026).
 err.en: Each sprite has its own main colour from MOB SET; CMOB changes the shared ones for all of them at once.
-err.pl: Każdy duszek ma swój kolor główny z MOB SET; CMOB zmienia wspólne dla wszystkich naraz.
+err.pl: Każdy sprite ma swój kolor główny z MOB SET; CMOB zmienia wspólne dla wszystkich naraz.
 ex:
   10 cmob 2,7
 = detect
 syn: DETECT n
 en: Prepares the check of collisions: 0 for sprite against sprite, 1 for sprite against the background. CHECK reads the result.
-pl: Przygotowuje sprawdzanie kolizji: 0 dla duszek z duszkiem, 1 dla duszka z tłem. CHECK odczytuje wynik.
+pl: Przygotowuje sprawdzanie kolizji: 0 dla sprite z sprite'em, 1 dla sprite'a z tłem. CHECK odczytuje wynik.
 err.en: The value is not checked, so a wrong one only gives wrong results.
 err.pl: Wartość nie jest sprawdzana, więc zła daje tylko złe wyniki.
 ex:
@@ -294,7 +294,7 @@ ex:
 = check
 syn: CHECK(n) or CHECK(n1, n2)
 en: Reads a collision that DETECT prepared. One argument asks about sprite against background, two about two sprites.
-pl: Odczytuje kolizję przygotowaną przez DETECT. Jeden argument pyta o duszka z tłem, dwa o dwa duszki.
+pl: Odczytuje kolizję przygotowaną przez DETECT. Jeden argument pyta o sprite'a z tłem, dwa o dwa sprite'y.
 err.en: The result is inverted: 1 means no collision and 0 means the collision happened.
 err.pl: Wynik jest odwrócony: 1 oznacza brak kolizji, a 0 że kolizja zaszła.
 ex:

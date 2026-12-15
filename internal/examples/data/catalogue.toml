@@ -31,9 +31,9 @@ language = "asm"
 topics = ["sprites", "input"]
 main = "src/main.asm"
 title_en = "Sprite and joystick"
-title_pl = "Duszek i joystick"
+title_pl = "Sprite i joystick"
 desc_en = "Move a sprite with the joystick in port 2."
-desc_pl = "Poruszanie duszkiem joystickiem w porcie 2."
+desc_pl = "Poruszanie sprite'em joystickiem w porcie 2."
 
 [[example]]
 id = "sprite-multiplexer"
@@ -42,9 +42,9 @@ language = "asm"
 topics = ["sprites", "raster", "interrupt"]
 main = "src/main.asm"
 title_en = "Sprite multiplexer"
-title_pl = "Multiplekser duszków"
+title_pl = "Multiplekser sprite'ów"
 desc_en = "16 sprites on screen with 8 hardware sprites."
-desc_pl = "16 duszków na ekranie z użyciem 8 sprzętowych."
+desc_pl = "16 sprite'ów na ekranie z użyciem 8 sprzętowych."
 
 [[example]]
 id = "smooth-scroller"
@@ -187,9 +187,9 @@ topics = ["sprites"]
 needs = ""
 main = "src/main.bas"
 title_en = "A sprite in BASIC"
-title_pl = "Duszek w BASIC-u"
+title_pl = "Sprite w BASIC-u"
 desc_en = "A ball sprite from data lines, bouncing around the screen."
-desc_pl = "Duszek-piłka z linii data, odbijający się po ekranie."
+desc_pl = "Sprite-piłka z linii data, odbijający się po ekranie."
 
 [[example]]
 id = "basic-sound"
@@ -223,9 +223,9 @@ topics = ["sprites", "text"]
 needs = "cc65"
 main = "src/main.c"
 title_en = "C with cc65: hello and a sprite"
-title_pl = "C z cc65: hello i duszek"
+title_pl = "C z cc65: hello i sprite"
 desc_en = "Text output with conio and a sprite moved through the VIC structure."
-desc_pl = "Tekst przez conio i duszek poruszany przez strukturę VIC."
+desc_pl = "Tekst przez conio i sprite poruszany przez strukturę VIC."
 
 [[example]]
 id = "x16-vera-text"

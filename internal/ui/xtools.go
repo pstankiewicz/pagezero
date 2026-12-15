@@ -182,6 +182,16 @@ func (s *state) openTools(id string) {
 // under their own title, then the others; the filter keeps the tools whose
 // name, ID or program contains its text (any case). A selection that the
 // filter hides moves to the first tool shown.
+// toolName is the name of a tool in the UI's language: a few names are
+// words ("C64 ROMs (from VICE)") and have a message "xt_name_<id>"; product
+// names stay as they are.
+func (s *state) toolName(t extools.Tool) string {
+	if n := s.tr.T("xt_name_" + t.ID); n != "xt_name_"+t.ID {
+		return n
+	}
+	return t.Name
+}
+
 func (x *xtUI) rebuildRows(required []string) {
 	q := strings.ToLower(strings.TrimSpace(x.filter.Text()))
 	if len(q) > 100 {
@@ -268,7 +278,7 @@ func (s *state) closeTools() {
 		if x.retry.tool != viceToolID {
 			name := x.retry.tool
 			if tl, ok := extools.ByID(name); ok {
-				name = tl.Name
+				name = s.toolName(tl)
 			}
 			s.status = s.tr.TF("status_tool_job_cancelled", map[string]any{"Name": name})
 		}
@@ -316,7 +326,11 @@ func (s *state) xtRecheck() {
 	x := s.xtInit()
 	x.gen++
 	gen := x.gen
-	x.states = map[string]extools.State{}
+	// The last results stay on the rows until the new check replaces them,
+	// so reopening the window is not a wall of "checking".
+	if x.states == nil {
+		x.states = map[string]extools.State{}
+	}
 	x.pending = len(x.tools)
 	env := extools.Env{Settings: s.userSettings(), GOOS: x.goos}
 	tools := append([]extools.Tool(nil), x.tools...)
@@ -379,7 +393,7 @@ func (s *state) xtDetails(t extools.Tool) []string {
 		var names []string
 		for _, n := range t.Needs {
 			if nt, ok := extools.ByID(n); ok {
-				names = append(names, nt.Name)
+				names = append(names, s.toolName(nt))
 			}
 		}
 		lines = append(lines, s.tr.TF("xt_needs", map[string]any{"Names": strings.Join(names, ", ")}))
@@ -456,7 +470,7 @@ func (s *state) xtConfirmText(t extools.Tool, r extools.Recipe) string {
 	for _, c := range r.Commands() {
 		cmds = append(cmds, extools.Display(c))
 	}
-	data := map[string]any{"Name": t.Name, "Licence": t.Licence, "Command": strings.Join(cmds, "\n"), "Key": string(t.Setting)}
+	data := map[string]any{"Name": s.toolName(t), "Licence": t.Licence, "Command": strings.Join(cmds, "\n"), "Key": string(t.Setting)}
 	switch {
 	case r.Method == extools.Download:
 		dir, err := s.xt.toolsDir()
@@ -484,7 +498,7 @@ func (s *state) xtConfirmText(t extools.Tool, r extools.Recipe) string {
 
 // xtAskInstall shows what will happen and waits for the user.
 func (s *state) xtAskInstall(t extools.Tool, r extools.Recipe) {
-	title := s.tr.TF("xt_confirm_title", map[string]any{"Name": t.Name})
+	title := s.tr.TF("xt_confirm_title", map[string]any{"Name": s.toolName(t)})
 	msg := s.xtConfirmText(t, r)
 	if !r.Method.Runs() {
 		var cmds []string
@@ -517,7 +531,7 @@ func (s *state) xtInstall(t extools.Tool, r extools.Recipe) {
 	if x.busy {
 		return
 	}
-	x.busy, x.note = true, s.tr.TF("xt_installing", map[string]any{"Name": t.Name})
+	x.busy, x.note = true, s.tr.TF("xt_installing", map[string]any{"Name": s.toolName(t)})
 	x.log.Reset()
 	ctx, cancel := context.WithCancel(context.Background())
 	x.cancel = cancel
@@ -566,7 +580,7 @@ func (s *state) xtInstalled(t extools.Tool, r extools.Recipe, bin, dest string, 
 			acts: []toastAct{{label: s.tr.T("toast_show_log"), act: func() { s.openTools(id) }, primary: true}}})
 		return
 	}
-	x.note = s.tr.TF("xt_installed", map[string]any{"Name": t.Name})
+	x.note = s.tr.TF("xt_installed", map[string]any{"Name": s.toolName(t)})
 	s.notify(notice{kind: toastSuccess, key: "tools", text: x.note})
 	if bin != "" {
 		s.xtSetPath(t, bin)
@@ -809,7 +823,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 		if i == x.sel {
 			fill(gtx, rr, tok().Selection)
 		}
-		s.drawText(gtx, image.Pt(x0, ty), tl.Name, bodySp, tok().Text, nameW)
+		s.drawText(gtx, image.Pt(x0, ty), s.toolName(tl), bodySp, tok().Text, nameW)
 		txt, good := s.xtStateText(tl)
 		col := tok().TextSecondary
 		if good {

@@ -326,16 +326,23 @@ func (s *state) stepMRU(dir int) {
 		return
 	}
 	now := time.Now()
-	if g.active >= 0 && g.active < len(g.tabs) && (g.mruAt.IsZero() || now.Sub(g.mruAt) > mruWalkWindow) {
+	// A walk goes on while Ctrl is held (the switcher shows) or, when the
+	// window does not report Ctrl, within mruWalkWindow of the last press.
+	live := !g.mruAt.IsZero() && (s.mruSw.on && s.mruSw.ctrl || now.Sub(g.mruAt) <= mruWalkWindow)
+	if g.active >= 0 && g.active < len(g.tabs) && !live {
 		g.mruSync()
 		g.touchMRU(g.tabs[g.active])
 		g.mruIdx = 0
+		s.mruSw.steps = 0
+		s.mruSw.since = now
 	} else {
 		g.mruSync()
 	}
 	n := len(g.mru)
 	g.mruIdx = ((g.mruIdx+dir)%n + n) % n
 	g.mruAt = now
+	s.mruSw.on, s.mruSw.g = true, g
+	s.mruSw.steps++
 	target := g.mru[g.mruIdx]
 	for i, t := range g.tabs {
 		if t == target {
