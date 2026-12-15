@@ -3,30 +3,237 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
 
-// rawErrorUses is how many times each UI file calls Error() on an error. A
-// raw error text is English; each use below was checked: it shows the text of
-// an external tool, of the operating system or of a file the user wrote, or
-// it is not shown at all. A new use must be checked the same way (translate
-// it with a message key, as errText does) and then added here.
-var rawErrorUses = map[string]int{
-	"commands.go":     2,
-	"diagmsg.go":      1,
-	"debug_editor.go": 2, // checkText: the condition and log template checkers name the wrong character or field in English
-	"diskcmd.go":      1, // the last resort of diskErr, after every known disk error has its own message
-	"errtext.go":      1, // osErrText: an error that is not about files keeps its own text
-	"find.go":         1,
-	"gfx_import.go":   1,
-	"mega65_debug.go": 4, // keys of the translation table of the MEGA65 breakpoint refusals, never shown
-	"gitpanel.go":     2, // the text of git itself, or of the system when git cannot start
-	"memmap.go":       1,
-	"music.go":        2,
-	"preview.go":      3,
-	"prgproject.go":   1, // the text of the OS or of the build tool
-	"sid_panel.go":    2,
+// The UI must not show the English text of an error inside a translated
+// sentence. Three kinds of site are caught, per line of code (not per file, so
+// swapping a checked use for a new one in the same file is seen):
+//
+//   - err.Error() (any call of Error() with no arguments),
+//   - fmt.Sprint/Sprintf/Sprintln with an error among the arguments,
+//   - an entry of a message argument map ("Key": value) whose value is a bare
+//     error-like name or field, or an fmt call, for an error-like key or an
+//     error-like value (err, st.Err, e ...), whatever the key is called.
+//
+// rawErrorSites lists the sites that were checked: each shows the text of an
+// external tool, of the operating system for a file the user wrote, a message
+// key, or nothing at all. The key is "file: trimmed line". A new site must be
+// checked the same way (translate it with a message key, as osErrText does)
+// and then added here with the reason.
+var rawErrorSites = map[string]rawSite{
+	"assist.go: b.WriteString(\"\\n\\n\" + s.tr.TF(\"assist_help_why\", map[string]any{\"Why\": why}))": {1, "a reason made by the assistant tables"},
+	"commands.go: l := err.Error()": {1, "the message of a project load error (Problems row), shown with its line and column"},
+	"commands.go: return []problems.Problem{{File: project.FileName, Severity: toolchain.Error, Message: err.Error(), Tool: \"pagezero\"}}": {1, "the message of a project load error (Problems row), shown with its line and column"},
+	"coverage.go: status, c = s.tr.TF(\"cov_error\", map[string]any{\"Err\": cs.Err}), tok().Error":                                         {1, "the string was made by a tool or a checker, not by the OS"},
+	"csupport.go: s.status = s.tr.TF(\"c_check_unavailable\", map[string]any{\"Err\": why})":                                                {1, "the string was made by a tool or a checker, not by the OS"},
+	"debug_editor.go: t := strings.TrimPrefix(err.Error(), binmon.ErrCondition.Error()+\": \")":                                             {1, "checkText: the condition and log template checkers name the wrong character or field in English"},
+	"diagmsg.go: return err.Error()": {1, "the text of a build tool diagnostic"},
+	"diskcmd.go: return err.Error()": {1, "the last resort of diskErr, after every known disk error has its own message"},
+	"dock_heatgfx.go: pp.cols(0, 6, x, s.tr.TF(\"dbg_read_error\", map[string]any{\"Err\": msg}), tok().Error)":         {1, "debugger texts"},
+	"dock_history.go: pp.text(0, 0, r.Dx(), s.tr.TF(\"dbg_history_error\", map[string]any{\"Err\": msg}), tok().Error)": {1, "debugger texts"},
+	"dock_panels.go: pp.text(0, 0, r.Dx(), s.tr.TF(\"dbg_read_error\", map[string]any{\"Err\": msg}), tok().Error)":     {1, "debugger texts"},
+	"dock_variables.go: head(s.tr.TF(\"dbg_vars_section_error\", map[string]any{\"Name\": text, \"Err\": msg}))":        {1, "debugger texts"},
+	"errtext.go: return err.Error()": {1, "osErrText: an error that is not about files keeps its own text"},
+	"find.go: t := err.Error()":      {1, "the message of a bad search pattern"},
+	"gfx_import.go: s.label(gtx, d.loadErr.Error(), image.Pt(gtx.Dp(8), y), tok().Error, 13)":                    {1, "the text of the image decoder"},
+	"gitpanel.go: gp.state, gp.errText = gpsError, gitrepo.Clean(err.Error())":                                   {1, "the text of git itself, or of the system when git cannot start"},
+	"gitpanel.go: return gitrepo.Clean(err.Error())":                                                             {1, "the text of git itself, or of the system when git cannot start"},
+	"gitpanel.go: return s.tr.TF(\"git_err_auth\", map[string]any{\"Msg\": ge.Msg})":                             {1, "the text of git itself, or of the system when git cannot start"},
+	"gitpanel.go: return s.tr.TF(\"git_err_hostkey\", map[string]any{\"Msg\": ge.Msg})":                          {1, "the text of git itself, or of the system when git cannot start"},
+	"lsp.go: s.status = s.tr.TF(\"lsp_msg_failed\", map[string]any{\"Detail\": st.Detail})":                      {1, "the text of the language server"},
+	"lsp.go: s.status = s.tr.TF(\"lsp_msg_restarting\", map[string]any{\"Detail\": st.Detail})":                  {1, "the text of the language server"},
+	"measure.go: return s.tr.TF(\"status_measure_failed\", map[string]any{\"Name\": name, \"Err\": m.Err})":      {1, "the string was made by a tool or a checker, not by the OS"},
+	"mega65_debug.go: case xmega65.ErrManyAddrs.Error():":                                                        {1, "keys of the translation table of the MEGA65 breakpoint refusals, never shown"},
+	"mega65_debug.go: case xmega65.ErrNoConditions.Error():":                                                     {1, "keys of the translation table of the MEGA65 breakpoint refusals, never shown"},
+	"mega65_debug.go: case xmega65.ErrNoLogpoints.Error():":                                                      {1, "keys of the translation table of the MEGA65 breakpoint refusals, never shown"},
+	"mega65_debug.go: case xmega65.ErrOneBreakpoint.Error():":                                                    {1, "keys of the translation table of the MEGA65 breakpoint refusals, never shown"},
+	"memdoc.go: d := map[string]any{\"Name\": name, \"Detail\": r.Detail}":                                       {1, "the text of the memory document parser"},
+	"memmap.go: return err.Error()":                                                                              {1, "the text of the memory map parser"},
+	"music.go: m.note = s.tr.TF(\"music_export_failed\", map[string]any{\"Err\": reason})":                       {1, "the text of the exporter or the SID parser"},
+	"music.go: m.note = s.tr.TF(\"music_reloc_failed\", map[string]any{\"Err\": rf.Reason + detail})":            {1, "the text of the exporter or the SID parser"},
+	"music.go: reason := r.err.Error()":                                                                          {1, "the text of the exporter or the SID parser"},
+	"music.go: return err.Error()":                                                                               {1, "the text of the exporter or the SID parser"},
+	"music_sfx.go: return s.tr.TF(\"sfx_file_problem\", map[string]any{\"File\": sfxFileRel, \"Problem\": msg})": {1, "the text of the sound effect checker"},
+	"preview.go: return err.Error()":                                                                             {1, "the text of the build tool"},
+	"preview.go: return s.tr.TF(\"preview_error\", map[string]any{\"Err\": pvLine(p.cmpOut.Err.Error())}), errc": {1, "the text of the build tool"},
+	"preview.go: return s.tr.TF(\"preview_error\", map[string]any{\"Err\": pvLine(p.out.Err.Error())}), errc":    {1, "the text of the build tool"},
+	"prgproject.go: return err.Error()":                                                                          {1, "the text of the OS or of the build tool"},
+	"profile.go: pp.cols(0, 0, col+1, s.tr.TF(\"tl_error\", map[string]any{\"Err\": ts.Err}), tok().Error)":      {1, "the string was made by a tool or a checker, not by the OS"},
+	"profile.go: status, c = s.tr.TF(\"prof_error\", map[string]any{\"Err\": ps.Err}), tok().Error":              {1, "the string was made by a tool or a checker, not by the OS"},
+	"scripts.go: msg = s.tr.TF(\"script_read_error\", map[string]any{\"Err\": e.Msg})":                           {1, "the message of a Lua script error"},
+	"scripts.go: s.status = s.tr.TF(\"scripts_errors\", map[string]any{\"N\": nerr})":                            {1, "the message of a Lua script error"},
+	"shell.go: s.status = s.tr.TF(\"error_open\", map[string]any{\"Name\": abs, \"Err\": text})":                 {1, "text is already a translated message"},
+	"shell.go: s.status = s.tr.TF(\"keymap_warning\", map[string]any{\"Msg\": warn[0], \"N\": len(warn)})":       {1, "text is already a translated message"},
+	"sid_hvsc.go: p.at(0, 0, 0, s.tr.TF(\"sid_hv_failed\", map[string]any{\"Err\": h.err}), tok().Error)":        {1, "the string was made by a tool or a checker, not by the OS"},
+	"sid_panel.go: return strings.TrimPrefix(err.Error(), sentinel.Error()+\": \")":                              {1, "sentinel text of the SID loader, trimmed"},
+	"ui.go: s.status = s.tr.TF(\"keymap_warning\", map[string]any{\"Msg\": warn[0], \"N\": len(warn)})":          {1, "the keymap warning, made by the keymap checker"},
+	"vicline.go: info, ic = s.tr.TF(\"vic_error\", map[string]any{\"Err\": vs.Err}), tok().Error":                {1, "the string was made by a tool or a checker, not by the OS"},
+	"vim.go: return s.tr.TF(\"vim_problem_toml\", map[string]any{\"Key\": p.Key, \"Msg\": what})":                {1, "the text of the vimrc parser, translated before"},
+	"vim.go: return s.tr.TF(\"vim_problem_vimrc\", map[string]any{\"Line\": p.Line, \"Msg\": what})":             {1, "the text of the vimrc parser, translated before"},
+	"xtools.go: lines = append(lines, s.tr.TF(\"xt_problem\", map[string]any{\"Detail\": st.Detail}))":           {1, "the text of an external tool"},
+}
+
+type rawSite struct {
+	n   int
+	why string
+}
+
+// rawErrorSiteKeys lists the flagged sites of src as "file: line".
+func rawErrorSiteKeys(file, src string) []string {
+	lines := strings.Split(src, "\n")
+	flagged := map[int]bool{}
+	for i, ln := range lines {
+		t := strings.TrimSpace(ln)
+		if strings.HasPrefix(t, "//") {
+			continue
+		}
+		if strings.Contains(t, ".Error()") {
+			flagged[i] = true
+		}
+		if j := strings.Index(t, "fmt.Sprint"); j >= 0 && hasErrWord(callArgs(t[j:])) {
+			flagged[i] = true
+		}
+	}
+	for _, at := range rawMapEntries(src) {
+		line := strings.Count(src[:at], "\n")
+		flagged[line] = true
+	}
+	var out []string
+	for i := range flagged {
+		out = append(out, file+": "+strings.TrimSpace(lines[i]))
+	}
+	sort.Strings(out)
+	return out
+}
+
+// callArgs returns the text of the parentheses that follow the first "(" of s.
+func callArgs(s string) string {
+	i := strings.IndexByte(s, '(')
+	if i < 0 {
+		return ""
+	}
+	depth := 0
+	for j := i; j < len(s); j++ {
+		switch s[j] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return s[i+1 : j]
+			}
+		}
+	}
+	return s[i+1:]
+}
+
+// hasErrWord reports whether s names an error value: err, e, or a field or
+// variable ending in Err/err/Error.
+func hasErrWord(s string) bool {
+	for _, w := range splitWords(s) {
+		if isErrName(w) {
+			return true
+		}
+	}
+	return false
+}
+
+func splitWords(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool {
+		return !(r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
+	})
+}
+
+func isErrName(w string) bool {
+	l := strings.ToLower(w)
+	return l == "err" || l == "error" || strings.HasSuffix(l, "err") || strings.HasSuffix(l, "error")
+}
+
+var errLikeKeys = map[string]bool{"err": true, "error": true, "reason": true, "msg": true, "message": true,
+	"detail": true, "details": true, "why": true, "problem": true}
+
+// rawMapEntries returns the offsets of the entries of map[string]any literals
+// in src that pass a raw error-like value.
+func rawMapEntries(src string) []int {
+	var out []int
+	const open = "map[string]any{"
+	for i := 0; ; {
+		j := strings.Index(src[i:], open)
+		if j < 0 {
+			return out
+		}
+		p := i + j + len(open)
+		i = p
+		for p < len(src) {
+			for p < len(src) && strings.ContainsRune(" \t\r\n,", rune(src[p])) {
+				p++
+			}
+			if p >= len(src) || src[p] != '"' {
+				break
+			}
+			ke := strings.IndexByte(src[p+1:], '"')
+			if ke < 0 {
+				break
+			}
+			key := src[p+1 : p+1+ke]
+			p += ke + 2
+			if p >= len(src) || src[p] != ':' {
+				break
+			}
+			p++
+			start, depth := p, 0
+			inStr := false
+			for p < len(src) {
+				c := src[p]
+				if inStr {
+					if c == '\\' {
+						p++
+					} else if c == '"' {
+						inStr = false
+					}
+				} else if c == '"' {
+					inStr = true
+				} else if c == '(' || c == '[' || c == '{' {
+					depth++
+				} else if c == ')' || c == ']' {
+					depth--
+				} else if c == '}' {
+					if depth == 0 {
+						break
+					}
+					depth--
+				} else if c == ',' && depth == 0 {
+					break
+				}
+				p++
+			}
+			if rawEntry(key, strings.TrimSpace(src[start:p])) {
+				out = append(out, start)
+			}
+		}
+	}
+}
+
+// rawEntry tells whether the value of a message argument can be a raw error
+// text.
+func rawEntry(key, expr string) bool {
+	if expr == "" || strings.Contains(expr, ".Error()") {
+		return strings.Contains(expr, ".Error()")
+	}
+	if strings.HasPrefix(expr, "fmt.") {
+		return errLikeKeys[strings.ToLower(key)] || hasErrWord(expr)
+	}
+	if strings.ContainsAny(expr, `("`) {
+		return false // a call (s.osErrText, firstLine), a literal or a key
+	}
+	last := expr
+	if k := strings.LastIndexByte(expr, '.'); k >= 0 {
+		last = expr[k+1:]
+	}
+	return isErrName(last) || errLikeKeys[strings.ToLower(key)]
 }
 
 func TestNoNewRawErrorTextsInTheUI(t *testing.T) {
@@ -34,6 +241,7 @@ func TestNoNewRawErrorTextsInTheUI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	got := map[string]int{}
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
@@ -42,104 +250,46 @@ func TestNoNewRawErrorTextsInTheUI(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n := strings.Count(string(b), ".Error()"); n != rawErrorUses[f] {
-			t.Errorf("%s calls Error() %d times, the checked list has %d: show a translated message instead, or check the new use and update rawErrorUses", f, n, rawErrorUses[f])
+		for _, k := range rawErrorSiteKeys(f, string(b)) {
+			got[k]++
+		}
+	}
+	for k, n := range got {
+		if rawErrorSites[k].n != n {
+			t.Errorf("unchecked raw error site (%d, allowed %d): %s\n\tshow a translated message (s.osErrText, a message key), or check it and add it to rawErrorSites with the reason", n, rawErrorSites[k].n, k)
+		}
+	}
+	for k := range rawErrorSites {
+		if got[k] == 0 {
+			t.Errorf("rawErrorSites has a stale entry (the code is gone or changed): %s", k)
 		}
 	}
 }
 
-// rawErrorArgUses is how many times each UI file passes a bare value as the
-// "Err" argument of a message ("Err": err, "Err": st.Err, "Err": fmt.Sprint(err)).
-// Printing an error that way shows the English text of the operating system or
-// of a library ("open /x: permission denied") inside a translated sentence:
-// pass s.osErrText(err), or an own message key, instead. A bare value that is
-// already a string made by a tool or a checker (never an OS error) is allowed
-// below, each entry checked. The track B group is fixed on its branch
-// (its owner removes the entries when it merges).
-var rawErrorArgUses = map[string]int{
-	// track B (debugger and game tests), fixed on its branch
-	"gametests.go":    1,                                                                    // fmt.Sprint(err)
-	"dock_heatgfx.go": 1, "dock_history.go": 1, "dock_panels.go": 1, "dock_variables.go": 1, // msg: debugger texts
-	"shell.go": 1, // text is already a translated message
-	// strings that the tool or checker made, not OS errors
-	"coverage.go": 1,
-	"csupport.go": 1,
-	"measure.go":  1,
-	"profile.go":  2,
-	"sid_hvsc.go": 1,
-	"vicline.go":  1,
-	"scripts.go":  1, // the message of a Lua script error
-	"music.go":    2, // reason and rf.Reason: text of the exporter
-}
-
-// rawErrorArgs counts the "Err" arguments of src whose value is a bare name,
-// a field or an fmt call: no translating call wraps them.
-func rawErrorArgs(src string) int {
-	n := 0
-	const marker = `"Err": `
-	for i := 0; ; {
-		j := strings.Index(src[i:], marker)
-		if j < 0 {
-			return n
-		}
-		i += j + len(marker)
-		depth, end := 0, i
-		for end < len(src) {
-			c := src[end]
-			if c == '(' || c == '[' || c == '{' {
-				depth++
-			} else if c == ')' || c == ']' {
-				depth--
-			} else if c == '}' && depth == 0 || c == ',' && depth == 0 || c == '\n' {
-				break
-			} else if c == '}' {
-				depth--
-			}
-			end++
-		}
-		expr := strings.TrimSpace(src[i:end])
-		switch {
-		case strings.HasPrefix(expr, "fmt."):
-			n++
-		case strings.ContainsAny(expr, `("`):
-			// a call (s.osErrText, s.diskErr, firstLine) or a literal or a message key
-		default:
-			n++
-		}
-	}
-}
-
-func TestNoErrorPassedRawToAMessage(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if n := rawErrorArgs(string(b)); n != rawErrorArgUses[f] {
-			t.Errorf("%s passes a bare value as Err %d times, allowed %d: use s.osErrText(err) or a message key", f, n, rawErrorArgUses[f])
-		}
-	}
-}
-
-func TestRawErrorArgsScanner(t *testing.T) {
+func TestRawErrorScanner(t *testing.T) {
 	cases := map[string]int{
-		`m{"Err": err}`:                        1,
-		`m{"Err": st.Err, "Name": n}`:          1,
-		`m{"Name": n, "Err": fmt.Sprint(err)}`: 1,
-		`m{"Err": s.osErrText(err)}`:           0,
-		`m{"Err": s.tr.T("k")}`:                0,
-		`m{"Err": firstLine(err)}`:             0,
-		`m{"Err": "literal"}`:                  0,
+		`m := map[string]any{"Err": err}`:                        1,
+		`m := map[string]any{"Err": st.Err, "Name": n}`:          1,
+		`m := map[string]any{"Name": n, "Err": fmt.Sprint(err)}`: 1,
+		`m := map[string]any{"Reason": err}`:                     1,
+		`m := map[string]any{"Detail": reason}`:                  1,
+		`m := map[string]any{"Name": lastErr}`:                   1,
+		`m := map[string]any{"Name": x.Err}`:                     1,
+		`m := map[string]any{"Name": err.Error()}`:               1,
+		`x := fmt.Sprintf("%v", err)`:                            1,
+		`x := fmt.Sprint(s.lastErr)`:                             1,
+		`x := err.Error()`:                                       1,
+		`x := fmt.Sprintf("%d", n)`:                              0,
+		`m := map[string]any{"Name": n, "Count": len(xs)}`:       0,
+		`m := map[string]any{"Err": s.osErrText(err)}`:           0,
+		`m := map[string]any{"Err": s.tr.T("k")}`:                0,
+		`m := map[string]any{"Err": firstLine(err)}`:             0,
+		`m := map[string]any{"Err": "literal, with comma"}`:      0,
+		"m := map[string]any{\n\t\"A\": 1,\n\t\"Err\": err,\n}":  1,
+		`// x := err.Error()`:                                    0,
 	}
 	for src, want := range cases {
-		if got := rawErrorArgs(src); got != want {
+		if got := len(rawErrorSiteKeys("f.go", src)); got != want {
 			t.Errorf("%s: %d, want %d", src, got, want)
 		}
 	}
