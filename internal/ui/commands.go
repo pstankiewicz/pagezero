@@ -186,18 +186,22 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		s.probs.Set(projectProblems(ws.Err))
 		// One click to the file, at the mistake: the project is not loaded,
 		// so the path comes from the folder.
-		file := filepath.Join(ws.Root, project.FileName)
-		line, col := tomlErrPos(ws.Err)
-		s.notify(notice{kind: toastError, key: "toml-edit", text: s.status, acts: []toastAct{{
-			label: s.tr.T("toml_open_action"), primary: true,
-			act: func() {
-				if s.openPath(file) {
-					if t := s.fgroup().cur(); t != nil && t.od != nil {
-						gotoPos(t.ed, line-1, col)
+		var acts []toastAct
+		if isTomlErr(ws.Err) { // an unreadable folder has no file to open
+			file := filepath.Join(ws.Root, project.FileName)
+			line, col := tomlErrPos(ws.Err)
+			acts = []toastAct{{
+				label: s.tr.T("toml_open_action"), primary: true,
+				act: func() {
+					if s.openPath(file) {
+						if t := s.fgroup().cur(); t != nil && t.od != nil {
+							gotoPos(t.ed, line-1, col)
+						}
 					}
-				}
-			},
-		}}})
+				},
+			}}
+		}
+		s.notify(notice{kind: toastError, key: "toml-edit", text: s.status, acts: acts})
 		s.panel.reset()
 		s.panel.visible = true
 		return

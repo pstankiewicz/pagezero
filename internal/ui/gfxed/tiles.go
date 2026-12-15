@@ -461,7 +461,7 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	}
 	text(gtx, th, e.tr.TF("gfx_tm_char_info", map[string]any{"Char": hex4(t.char), "N": e.tm.Chars(), "Uses": e.usesText(uc, t.char)}),
 		image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+3), colDim(), 12)
-	text(gtx, th, e.usageSummary(uc, ut), image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+21), colDim(), 12)
+	textW(gtx, th, e.usageSummary(uc, ut), image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+21), colDim(), 12, b.Max.X-t.sheetR.Min.X-2)
 
 	if e.tm.TileSystem() {
 		fill(gtx, t.tileR, e.rgb(int(e.tm.Colours()[gfx.TileBg1])))

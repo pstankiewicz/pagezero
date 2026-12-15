@@ -65,7 +65,7 @@ func TestDiskScreenshots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.s.tr = pl
+	h.s.applyLanguage(pl)
 	h.frame()
 	h.shot(t, dir, "disk-3-polish.png")
 }

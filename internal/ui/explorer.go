@@ -709,11 +709,11 @@ func (s *state) finishDelete(n *node, err error, permanent bool) {
 	}
 	s.closePath(n.path)
 	s.expReload(filepath.Dir(n.path))
-	key := "explorer_deleted"
 	if permanent {
-		key = "explorer_deleted_permanent"
+		s.status = s.tr.TF("explorer_deleted_permanent", map[string]any{"Name": n.name})
+		return
 	}
-	s.status = s.tr.TF(key, map[string]any{"Name": n.name})
+	s.status = s.tr.TF("explorer_deleted", map[string]any{"Name": n.name})
 }
 
 func (s *state) expReveal(n *node) {

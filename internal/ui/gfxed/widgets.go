@@ -88,12 +88,21 @@ func outline(gtx layout.Context, r image.Rectangle, c color.NRGBA, w int) {
 
 // text draws a single line of text with its top left corner at p.
 func text(gtx layout.Context, th *material.Theme, s string, p image.Point, c color.NRGBA, size float32) {
+	textW(gtx, th, s, p, c, size, 0)
+}
+
+// textW is text that is cut at maxW pixels (0: no limit), so it cannot run
+// under the next panel.
+func textW(gtx layout.Context, th *material.Theme, s string, p image.Point, c color.NRGBA, size float32, maxW int) {
 	defer op.Offset(p).Push(gtx.Ops).Pop()
 	l := material.Label(th, unit.Sp(size), s)
 	l.Color = c
 	l.MaxLines = 1
 	g := gtx
 	g.Constraints.Min = image.Point{}
+	if maxW > 0 {
+		g.Constraints.Max.X = min(g.Constraints.Max.X, maxW)
+	}
 	l.Layout(g)
 }
 

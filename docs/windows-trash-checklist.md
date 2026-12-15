@@ -25,7 +25,7 @@ throwaway project.
    work.
 8. `subst` drive (untested, by reading only): `subst S: C:\work`, open the
    project as `S:\proj`, delete a file and press `Undo`. The bin entry is
-   found by file and folder name; with two equal candidates there is no Undo
+   found by file and folder name among the fixed drives only (network drives and card readers are never read, so the click cannot hang); with two equal candidates there is no Undo
    button, which is the safe outcome.
 9. UNC path (`\\server\share\proj`): delete works; there is no Undo button
    (a network share has no Recycle Bin of its own).
