@@ -381,7 +381,7 @@ func (s *state) lspShowCompletion(r *complRes) {
 			return
 		}
 		if r.err != nil {
-			s.status = s.tr.TF("lsp_complete_failed", map[string]any{"Err": r.err})
+			s.status = s.tr.TF("lsp_complete_failed", map[string]any{"Err": s.osErrText(r.err)})
 		} else {
 			s.status = s.tr.T("lsp_no_completions")
 		}

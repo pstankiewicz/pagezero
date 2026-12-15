@@ -817,7 +817,7 @@ func (s *state) openFolderThen(dir string, then func()) {
 		default:
 			text = s.tr.T("folder_unavailable")
 		}
-		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(text)})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": text})
 		// A folder that is gone does not stay in the recent list; one on a
 		// drive or share that is not there may come back, so it stays.
 		if drop && s.sess != nil {

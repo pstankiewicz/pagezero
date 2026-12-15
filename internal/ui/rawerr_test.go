@@ -49,13 +49,66 @@ func TestNoNewRawErrorTextsInTheUI(t *testing.T) {
 	}
 }
 
-// rawErrorArgUses is how many times each UI file passes an error itself
-// ("Err": err) to a message. Printing an error with %v shows the English text
-// of the operating system or of a library ("open /x: permission denied")
-// inside a translated sentence: pass s.osErrText(err), or an own message key,
-// instead. The files below are fixed on other branches (the owner of each
-// removes its entry when it merges); no other file may have a use.
-var rawErrorArgUses = map[string]int{}
+// rawErrorArgUses is how many times each UI file passes a bare value as the
+// "Err" argument of a message ("Err": err, "Err": st.Err, "Err": fmt.Sprint(err)).
+// Printing an error that way shows the English text of the operating system or
+// of a library ("open /x: permission denied") inside a translated sentence:
+// pass s.osErrText(err), or an own message key, instead. A bare value that is
+// already a string made by a tool or a checker (never an OS error) is allowed
+// below, each entry checked. The track B group is fixed on its branch
+// (its owner removes the entries when it merges).
+var rawErrorArgUses = map[string]int{
+	// track B (debugger and game tests), fixed on its branch
+	"gametests.go":    1,                                                                    // fmt.Sprint(err)
+	"dock_heatgfx.go": 1, "dock_history.go": 1, "dock_panels.go": 1, "dock_variables.go": 1, // msg: debugger texts
+	"shell.go": 1, // text is already a translated message
+	// strings that the tool or checker made, not OS errors
+	"coverage.go": 1,
+	"csupport.go": 1,
+	"measure.go":  1,
+	"profile.go":  2,
+	"sid_hvsc.go": 1,
+	"vicline.go":  1,
+	"scripts.go":  1, // the message of a Lua script error
+	"music.go":    2, // reason and rf.Reason: text of the exporter
+}
+
+// rawErrorArgs counts the "Err" arguments of src whose value is a bare name,
+// a field or an fmt call: no translating call wraps them.
+func rawErrorArgs(src string) int {
+	n := 0
+	const marker = `"Err": `
+	for i := 0; ; {
+		j := strings.Index(src[i:], marker)
+		if j < 0 {
+			return n
+		}
+		i += j + len(marker)
+		depth, end := 0, i
+		for end < len(src) {
+			c := src[end]
+			if c == '(' || c == '[' || c == '{' {
+				depth++
+			} else if c == ')' || c == ']' {
+				depth--
+			} else if c == '}' && depth == 0 || c == ',' && depth == 0 || c == '\n' {
+				break
+			} else if c == '}' {
+				depth--
+			}
+			end++
+		}
+		expr := strings.TrimSpace(src[i:end])
+		switch {
+		case strings.HasPrefix(expr, "fmt."):
+			n++
+		case strings.ContainsAny(expr, `("`):
+			// a call (s.osErrText, s.diskErr, firstLine) or a literal or a message key
+		default:
+			n++
+		}
+	}
+}
 
 func TestNoErrorPassedRawToAMessage(t *testing.T) {
 	files, err := filepath.Glob("*.go")
@@ -70,10 +123,25 @@ func TestNoErrorPassedRawToAMessage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		src := string(b)
-		n := strings.Count(src, `"Err": err}`) + strings.Count(src, `"Err": err,`)
-		if n != rawErrorArgUses[f] {
-			t.Errorf("%s passes an error raw to a message %d times, allowed %d: use s.osErrText(err) or a message key", f, n, rawErrorArgUses[f])
+		if n := rawErrorArgs(string(b)); n != rawErrorArgUses[f] {
+			t.Errorf("%s passes a bare value as Err %d times, allowed %d: use s.osErrText(err) or a message key", f, n, rawErrorArgUses[f])
+		}
+	}
+}
+
+func TestRawErrorArgsScanner(t *testing.T) {
+	cases := map[string]int{
+		`m{"Err": err}`:                        1,
+		`m{"Err": st.Err, "Name": n}`:          1,
+		`m{"Name": n, "Err": fmt.Sprint(err)}`: 1,
+		`m{"Err": s.osErrText(err)}`:           0,
+		`m{"Err": s.tr.T("k")}`:                0,
+		`m{"Err": firstLine(err)}`:             0,
+		`m{"Err": "literal"}`:                  0,
+	}
+	for src, want := range cases {
+		if got := rawErrorArgs(src); got != want {
+			t.Errorf("%s: %d, want %d", src, got, want)
 		}
 	}
 }

@@ -391,7 +391,7 @@ func (s *state) layoutDiskList(gtx layout.Context, t *diskTab, r image.Rectangle
 	if len(t.ents) == 0 {
 		msg := s.tr.T("disk_empty")
 		if t.entErr != nil {
-			msg = s.tr.TF("disk_damaged", map[string]any{"Err": t.entErr})
+			msg = s.tr.TF("disk_damaged", map[string]any{"Err": s.diskErr(t.entErr)})
 		}
 		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Min.Y+pad), msg, shellTextSp, tok().TextSecondary, r.Dx()-2*pad)
 		return
