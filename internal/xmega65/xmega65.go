@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -131,20 +132,31 @@ func Launch(cfg Config) (*Process, error) {
 	}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 2 * time.Second
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("xmega65: %w", err)
-	}
+	prepare(cmd)
 	p := &Process{cmd: cmd, out: out, exited: make(chan struct{})}
-	runningMu.Lock()
-	running[p] = true
-	runningMu.Unlock()
+	// Start and wait from one goroutine pinned to its OS thread: on Linux
+	// the parent-death signal belongs to the thread that forked.
+	started := make(chan error, 1)
 	go func() {
+		runtime.LockOSThread()
+		if err := cmd.Start(); err != nil {
+			started <- err
+			close(p.exited)
+			return
+		}
+		runningMu.Lock()
+		running[p] = true
+		runningMu.Unlock()
+		started <- nil
 		p.waitErr = cmd.Wait()
 		runningMu.Lock()
 		delete(running, p)
 		runningMu.Unlock()
 		close(p.exited)
 	}()
+	if err := <-started; err != nil {
+		return nil, fmt.Errorf("xmega65: %w", err)
+	}
 	return p, nil
 }
 
@@ -157,7 +169,7 @@ func (p *Process) Stop() error {
 			return
 		default:
 		}
-		_ = p.cmd.Process.Kill()
+		killTree(p.cmd)
 		select {
 		case <-p.exited:
 		case <-time.After(5 * time.Second):
