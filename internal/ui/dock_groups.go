@@ -959,6 +959,9 @@ func (s *state) panelActs(t dockTab, dst []dockAct) []dockAct {
 			dockAct{id: actMemGoto, icon: icons.Search, enabled: live},
 			dockAct{id: actMemBytes, icon: icons.Keyboard, enabled: stopped && d.snap.DriveUnit == 0})
 	case tabWatch, tabVariables:
+		if t == tabWatch && len(s.ctl.Watches.List()) == 0 {
+			break // the empty state has the same button in the middle
+		}
 		dst = append(dst, dockAct{id: actWatchAdd, icon: icons.Plus, enabled: live})
 	case tabPoints:
 		dst = append(dst, dockAct{id: actPointAdd, icon: icons.Plus, enabled: stopped})

@@ -38,9 +38,9 @@ func (s *state) osErrText(err error) string {
 		return s.tr.T("err_edit_denied")
 	case errors.Is(err, fs.ErrExist):
 		return s.tr.T("err_file_exists")
-	case errors.As(err, &en) && en == syscall.ENOSPC:
+	case errors.As(err, &en) && errnoDiskFull(en):
 		return s.tr.T("err_file_full")
-	case errors.As(err, &en) && en == syscall.EROFS:
+	case errors.As(err, &en) && errnoReadOnly(en):
 		return s.tr.T("err_file_readonly")
 	}
 	var pe *fs.PathError

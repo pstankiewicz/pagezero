@@ -517,11 +517,12 @@ func (s *state) expDelete(n *node) {
 	}
 	root := s.exp.root.path
 	trash := func() {
+		open := s.openPathsUnder(n.path) // tabs that the delete closes
 		undo, err := ide.MoveToTrashUndo(root, n.path)
 		if !errors.Is(err, ide.ErrNoTrash) {
 			s.finishDelete(n, err)
 			if err == nil {
-				s.trashToast(n, undo)
+				s.trashToast(n, undo, open)
 			}
 			return
 		}
@@ -546,19 +547,73 @@ func (s *state) expDelete(n *node) {
 	s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name}), btns...)
 }
 
+// trashStackMax is how many deletes Edit > Undo Delete remembers.
+const trashStackMax = 10
+
+// trashEntry is one delete that can be undone.
+type trashEntry struct {
+	name   string
+	dir    string
+	undo   func() error
+	reopen []string // the tabs the delete closed
+}
+
+// undoLastDelete undoes the newest delete that is still remembered.
+func (s *state) undoLastDelete() {
+	if n := len(s.trashStack); n > 0 {
+		s.undoDelete(s.trashStack[n-1])
+	}
+}
+
+// undoDelete puts e back and forgets it, whether it worked or not (the item
+// is then restored, or no longer in the trash).
+func (s *state) undoDelete(e *trashEntry) {
+	for i, x := range s.trashStack {
+		if x == e {
+			s.trashStack = append(s.trashStack[:i:i], s.trashStack[i+1:]...)
+			break
+		}
+	}
+	if err := e.undo(); err != nil {
+		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
+		return
+	}
+	s.expReload(e.dir)
+	for _, p := range e.reopen { // the tabs the delete closed come back
+		if od, err := s.openFile(p); err == nil {
+			s.show(od)
+		}
+	}
+	s.status = s.tr.TF("explorer_trash_restored", map[string]any{"Name": e.name})
+}
+
+// openPathsUnder lists the files of open documents at or below path.
+func (s *state) openPathsUnder(path string) []string {
+	key := ide.PathKey(path)
+	var out []string
+	for _, d := range s.docs {
+		if d.doc.Path == "" || s.tabsOf(d) == 0 {
+			continue
+		}
+		k := ide.PathKey(d.doc.Path)
+		if k == key || strings.HasPrefix(k, key+string(filepath.Separator)) {
+			out = append(out, d.doc.Path)
+		}
+	}
+	return out
+}
+
 // trashToast tells that n went to the trash and offers to bring it back
 // (where the system allows it) and, after "don't ask again", to ask again.
-func (s *state) trashToast(n *node, undo func() error) {
+func (s *state) trashToast(n *node, undo func() error, reopen []string) {
 	var acts []toastAct
 	if undo != nil {
-		acts = append(acts, toastAct{label: s.tr.T("explorer_trash_undo"), primary: true, act: func() {
-			if err := undo(); err != nil {
-				s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
-				return
-			}
-			s.expReload(filepath.Dir(n.path))
-			s.status = s.tr.TF("explorer_trash_restored", map[string]any{"Name": n.name})
-		}})
+		e := &trashEntry{name: n.name, dir: filepath.Dir(n.path), undo: undo, reopen: reopen}
+		s.trashStack = append(s.trashStack, e)
+		if len(s.trashStack) > trashStackMax {
+			s.trashStack = s.trashStack[len(s.trashStack)-trashStackMax:]
+		}
+		acts = append(acts, toastAct{label: s.tr.T("explorer_trash_undo"), primary: true, act: func() { s.undoDelete(e) }})
 	}
 	if s.sess != nil && s.sess.TrashNoAsk {
 		acts = append(acts, toastAct{label: s.tr.T("explorer_trash_ask_again"), act: func() {

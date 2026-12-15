@@ -251,7 +251,7 @@ func (s *state) exPreviewLines() []string {
 	w.prevKey, w.preview = k, nil
 	fl, err := examples.Files(e.ID)
 	if err != nil {
-		w.preview = []string{s.tr.TF("examples_error", map[string]any{"Err": err})}
+		w.preview = []string{s.tr.TF("examples_error", map[string]any{"Err": s.osErrText(err)})}
 		return w.preview
 	}
 	want := "README.md"
@@ -345,7 +345,7 @@ func (s *state) exOpenAsProject() {
 			return
 		}
 		if err := examples.Extract(id, dir); err != nil {
-			s.status = s.tr.TF("examples_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("examples_error", map[string]any{"Err": s.osErrText(err)})
 			return
 		}
 		s.exw.open = false
@@ -379,7 +379,7 @@ func (s *state) exRun() {
 		err = examples.Extract(id, dir)
 	}
 	if err != nil {
-		s.status = s.tr.TF("examples_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("examples_error", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	s.exRemember()

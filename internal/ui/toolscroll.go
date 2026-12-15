@@ -35,7 +35,7 @@ func (s *state) computeScroller(td *toolDlg) {
 		PadStart: ps, PadEnd: pe, Terminator: -1}
 	preview, err := tools.Convert(spec)
 	if err != nil {
-		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": err}), true
+		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": s.osErrText(err)}), true
 		return
 	}
 	td.codes = preview
@@ -49,7 +49,7 @@ func (s *state) computeScroller(td *toolDlg) {
 	}
 	b, err := tools.Convert(spec)
 	if err != nil {
-		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": err}), true
+		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": s.osErrText(err)}), true
 		return
 	}
 	vals := make([]int, len(b))

@@ -321,7 +321,7 @@ func (s *state) editAtCaret() {
 		if errors.Is(err, source.ErrNoData) {
 			s.status = s.tr.T("gfx_no_data")
 		} else {
-			s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": s.osErrText(err)})
 		}
 		return
 	}
@@ -347,7 +347,7 @@ func (s *state) openSource(od *openDoc, blk *source.Block, d source.Dialect, c g
 	}
 	ed, link, err := s.newSrcEditor(od, blk, d, c)
 	if err != nil {
-		s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	name := blk.Segments[blk.Caret].Label
@@ -395,7 +395,7 @@ func (s *state) syncLink(t *gfxTab) {
 		t.ed.OnCommit = nil
 		t.ed.SetStatus(s.tr.T("gfx_link_lost"))
 	default:
-		t.ed.SetStatus(s.tr.TF("gfx_data_error", map[string]any{"Err": err}))
+		t.ed.SetStatus(s.tr.TF("gfx_data_error", map[string]any{"Err": s.osErrText(err)}))
 	}
 }
 
@@ -416,7 +416,7 @@ func (s *state) editBinary(od *openDoc, ref source.BinaryRef) {
 	}
 	abs, err := source.ResolveBinary(s.ws.Project, rel, ref)
 	if err != nil {
-		s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	// A part of a tile export opens the CharPad project it comes from.
@@ -435,7 +435,7 @@ func (s *state) editBinary(od *openDoc, ref source.BinaryRef) {
 	}
 	data, err := source.ReadBinary(abs, ref)
 	if err != nil {
-		s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	choices := gfxed.Choices(len(data))
@@ -443,12 +443,12 @@ func (s *state) editBinary(od *openDoc, ref source.BinaryRef) {
 		fi := gfxed.FileInfo{Format: gfxed.FormatBin}
 		model, err := gfxed.BuildBin(&fi, data, c)
 		if err != nil {
-			s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": s.osErrText(err)})
 			return
 		}
 		ed, err := gfxed.NewEditor(s.tr, model)
 		if err != nil {
-			s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": s.osErrText(err)})
 			return
 		}
 		ed.File = fi

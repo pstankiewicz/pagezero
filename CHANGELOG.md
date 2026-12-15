@@ -12,13 +12,29 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Git Fetch and Pull have global keys: Alt+Shift+, and Alt+Shift+; (Cmd+Alt+, and Cmd+Alt+; on a Mac), in both presets.
+- Edit > Undo Delete brings back the last of the ten most recent deletes to the trash (its title names the item), so a second delete no longer loses the first Undo. The disk tab shows a line with its keys under the header.
+- Audit 6, area B: a question strip with long text (a refused Apply Changes) wraps its text and puts the buttons on rows below, so they are always visible; "Problems: Tests Only" is a command (palette, View menu) and an empty filtered list says "No test results"; a failed build turns the filter off; on Linux Apply Changes, Snapshot Save and Restore and Step Back (JetBrains: Run to Cursor) also have Alt+Shift+U, H, R, I (T), because the window managers of GNOME, KDE and Xfce take Alt+F5 to Alt+F11; Windows keeps the F-keys.
+- Audit 6, area B, more: the VIC lines hover line wraps in a narrow dock; the Problems header shows "Tests: N passed, M failed"; a second question waits for the first instead of replacing it; the Watch tab does not show Add expression twice; the Snapshots tab keeps a right margin; the keymap template names the debug commands. Linux keys use Alt+Shift+U, H, R, I (T) so they do not meet the Vim mode alternates.
+- Audit 6, area B fixes: the Polish UI says "snapshot" everywhere and the profiler button is "Pokaż dotychczasowy"; Run 6502 Tests is "Run Tests"; the Run, Debug and Build toolbar buttons work in a folder without pagezero.toml; Run to Cursor says why it did nothing; game test error rows and the debug stop status follow the UI language; shorter Apply refusal and VIC lines texts.
+
 - Rename Symbol works on BASIC variables (BASIC V2, Simons' BASIC, TSB, BASIC 3.5 and 7.0, Commander X16 BASIC and MEGA65 BASIC 65): variables are told apart the way the ROM does (first two letters, type suffix, array or not), keywords inside unspaced text are respected, and all BASIC files of the project change in one undo step. New names that hold a keyword or collide with another variable are refused with a reason; spellings that share an identity (`SC` and `SCARE`) change together after a confirmation. On the X16 and in BASIC 65 `$FF` and `%1010` are numbers, not variables, and names next to `&` or `@` are never changed; BASIC 65 refuses when two names agree on their first two letters but differ after them, because it is not certain whether the ROM tells them apart.
+- Ctrl+Tab shows a small list of the recent tabs while Ctrl is held; the walk goes on however slowly you press Tab, letting go of Ctrl keeps the tab, Enter keeps it too and Escape goes back to where you started.
 - Next Tab and Previous Tab (Ctrl+PageDown and Ctrl+PageUp; Cmd+Alt+] and Cmd+Alt+[ on a Mac) step through the tabs in strip order; Ctrl+Tab still walks by recent use.
 
 - Fold All Comments has a key: Ctrl+K then Ctrl+8 (Cmd+K then Cmd+8 on a Mac) in both presets, shown in the View menu.
 
 ### Fixed
 
+- A refused Rename Symbol (BASIC reasons included) is a toast, with a Replace in Files button where that is the way out; when the typed new name is refused, the New-name strip stays open with the name and the reason under it.
+- File errors in the status line of Go to File, file drop, opening from the start screen and tabs, the Encyclopedia, Examples and "settings not saved" are in the UI language, without the English operating system text.
+- The Tools window names the C64 ROMs row in the UI language, and keeps the last result of every row while a new check runs instead of showing "checking" everywhere.
+- Polish texts say "sprite" (as the Encyclopedia and the menus do) instead of "duszek" in the tutorials, BASIC and memory help and the examples.
+- Windows: deleting to the Recycle Bin never deletes for good without asking any more. The shell now warns when an item is too big for the bin or its drive has none, and the existing "delete permanently?" question appears. A file locked by another program says it is in use instead of offering a permanent delete. When the item cannot be found in the bin there is no Undo button. The bin search reads only your own bin folder and only the entries of the last seconds. Not tried on a real Windows machine.
+- Undo after a delete reopens the tabs the delete closed. Reloading a file that something else changed on disk (an export, the machine or drive code edit) no longer leaves the old text on the undo stack.
+- Messages that showed the English text of the system or a library inside a translated sentence (open, settings, SFX, graphics import, pack and port, tools) now say the reason in the UI language. A broken `pagezero.toml` says "line L, column C" in the UI language instead of the library text. A test now fails when a new message passes a raw error.
+- A refused edit of `pagezero.toml` (machine, drive code) has an "Open pagezero.toml" button that opens the file at the mistake.
+- Git: the panel buttons that open a question end in "…" like the rest; the quick Stash button reads "Stash now"; a refused push of an amended commit says that a force push is needed (and that PageZero does not do it). Run disk on a project for another machine says why. Disk Import takes several comma separated project paths. A full or write-protected disk on Windows is named in save errors.
 - Windows: the Undo toast after a delete now works. It restores that exact item from the Recycle Bin to its path, refuses when something already has that name, and says so when the item is gone from the bin (not yet tried on a real Windows machine).
 - A TOML mistake in `pagezero.toml` that blocks a toolbar edit (machine, drive code, settings) now names its line and column instead of a generic message.
 - Explorer: when a new or renamed name is refused, the reason shows on a line under the field (not only in the status bar) and goes away when you type.

@@ -129,6 +129,11 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_rename")
 	case ide.CmdEditUndoBulk:
 		return s.tr.T("cmd_edit_undoBulk")
+	case ide.CmdEditUndoDelete:
+		if n := len(s.trashStack); n > 0 {
+			return s.tr.TF("cmd_edit_undoDelete_name", map[string]any{"Name": s.trashStack[n-1].name})
+		}
+		return s.tr.T("cmd_edit_undoDelete")
 	case ide.CmdEditVim:
 		return s.tr.T("cmd_edit_vim")
 	case ide.CmdEditAutoNumber:
@@ -161,6 +166,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_preview_toggle")
 	case ide.CmdPreviewOptimize:
 		return s.tr.T("cmd_preview_optimize")
+	case ide.CmdProblemsTestsOnly:
+		return s.tr.T("cmd_problems_tests_only")
 	case ide.CmdToggleProblems:
 		return s.tr.T("cmd_problems_toggle")
 	case ide.CmdNextProblem:

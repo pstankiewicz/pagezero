@@ -115,7 +115,7 @@ func (s *state) dropPaths(paths []string) {
 		st, err := os.Stat(p)
 		switch {
 		case err != nil:
-			s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(p), "Err": err})
+			s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 		case st.IsDir():
 			if folder == "" {
 				folder = p

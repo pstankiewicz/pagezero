@@ -129,7 +129,8 @@ const (
 
 // state is the window's UI state.
 type state struct {
-	mruWalking bool // a Ctrl+Tab step is activating a tab: the recent order stays
+	mruWalking bool        // a Ctrl+Tab step is activating a tab: the recent order stays
+	mruSw      mruSwitcher // the Ctrl+Tab overlay of the recent tabs
 	// The VICE snapshots of the project, read again when snapDirty.
 	snaps     []snapshot.Entry
 	snapsErr  error
@@ -278,25 +279,26 @@ type state struct {
 	disk diskState
 
 	// The window shell.
-	cfg     *ide.UserConfig
-	keymap  *ide.Keymap
-	sess    *ide.SavedSession
-	grid    grid
-	exp     projectTree
-	menu    menuState
-	nm      nativeMenu // the system's menu bar (macOS)
-	pal     palette
-	scr     scriptState               // user scripts (scripts.go)
-	binReq  bool                      // the hex tab takes the keyboard on the next frame
-	toolMem map[string][]toolMemField // the last values of the tool dialogs, this session
-	td      *toolDlg                  // the open tool dialog (tables, gradients, text, calculator)
-	lint    []problems.Problem        // findings of the 6502 performance lint
-	asmt    asmTestState              // the 6502 unit tests
-	gt      gameTestState             // the recorded-input game tests
-	sym     symState
-	refJob  *refJob
-	renJob  *renameJob
-	bulk    *bulkUndo // the last Replace in Files or Rename, for its undo
+	cfg        *ide.UserConfig
+	keymap     *ide.Keymap
+	sess       *ide.SavedSession
+	grid       grid
+	exp        projectTree
+	menu       menuState
+	nm         nativeMenu // the system's menu bar (macOS)
+	pal        palette
+	scr        scriptState               // user scripts (scripts.go)
+	binReq     bool                      // the hex tab takes the keyboard on the next frame
+	toolMem    map[string][]toolMemField // the last values of the tool dialogs, this session
+	td         *toolDlg                  // the open tool dialog (tables, gradients, text, calculator)
+	lint       []problems.Problem        // findings of the 6502 performance lint
+	asmt       asmTestState              // the 6502 unit tests
+	gt         gameTestState             // the recorded-input game tests
+	sym        symState
+	refJob     *refJob
+	renJob     *renameJob
+	bulk       *bulkUndo     // the last Replace in Files or Rename, for its undo
+	trashStack []*trashEntry // the last deletes to the trash that Undo Delete can bring back
 	// infoOverride replaces the build's address map in tests.
 	infoOverride *debuginfo.Info
 	fresh        map[string]freshEntry
@@ -405,7 +407,7 @@ func newState(opts Options, wake func()) *state {
 		s.keymap = km
 		switch {
 		case err != nil:
-			s.status = s.tr.TF("keymap_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("keymap_error", map[string]any{"Err": s.osErrText(err)})
 		case len(warn) > 0:
 			s.status = s.tr.TF("keymap_warning", map[string]any{"Msg": warn[0], "N": len(warn)})
 		}
@@ -572,7 +574,7 @@ func (s *state) open(path string, b *Bench) {
 		t0 := time.Now()
 		d, err := document.Open(path)
 		if err != nil {
-			s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": err})
+			s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": s.osErrText(err)})
 		} else {
 			doc = d
 			if b != nil && d.HL != nil {
@@ -636,7 +638,7 @@ func (s *state) setMinimap(on, save bool) {
 		return // without a config folder nothing is written (tests)
 	}
 	if err := settings.SetEditorMinimap(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 	}
 }
 
@@ -773,6 +775,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutShell(gtx)
 	// Toasts float over the shell, under the menus, windows and dialogs.
 	s.layoutToasts(gtx)
+	s.layoutMRUSwitcher(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
 	s.layoutPetPicker(gtx)

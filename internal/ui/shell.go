@@ -114,6 +114,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoRefPrev, func() { s.stepRef(-1) })
 	d.On(ide.CmdEditRename, s.askRename)
 	d.On(ide.CmdEditUndoBulk, s.undoBulk)
+	d.On(ide.CmdEditUndoDelete, s.undoLastDelete)
 	d.On(ide.CmdTabNext, func() { s.stepMRU(1) })
 	d.On(ide.CmdTabPrev, func() { s.stepMRU(-1) })
 	d.On(ide.CmdTabOrderNext, func() { s.stepTabOrder(1) })
@@ -212,7 +213,7 @@ func (s *state) reloadKeymap() {
 	s.setFilters()
 	switch {
 	case err != nil:
-		s.status = s.tr.TF("keymap_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("keymap_error", map[string]any{"Err": s.osErrText(err)})
 	case len(warn) > 0:
 		s.status = s.tr.TF("keymap_warning", map[string]any{"Msg": warn[0], "N": len(warn)})
 	default:
@@ -264,6 +265,9 @@ func (s *state) handleKeys(gtx layout.Context) {
 		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})
 	}
+	for _, f := range s.mruKeyFilters() {
+		fs = append(fs[:len(fs):len(fs)], f)
+	}
 	if s.vimShiftActive(gtx) {
 		fs = append(fs[:len(fs):len(fs)], vimShiftFilters...)
 		fs = append(fs, s.keymap.VimAltFilters()...)
@@ -277,7 +281,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if !ok {
 			continue
 		}
-		if s.altKeys(ke) {
+		if s.altKeys(ke) || s.mruKey(ke) {
 			continue
 		}
 		if s.modal != nil || s.np.open || s.exw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
@@ -620,7 +624,7 @@ func (s *state) saveSession() {
 		s.sess.SetWorkspace(root, s.snapshot())
 	}
 	if err := ide.SaveSession(s.cfg.SessionPath(), s.sess); err != nil {
-		s.status = s.tr.TF("error_session", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_session", map[string]any{"Err": s.osErrText(err)})
 	}
 }
 
@@ -799,7 +803,7 @@ func openFailure(abs string, st os.FileInfo, err error) (why int, drop bool) {
 func (s *state) openFolderThen(dir string, then func()) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": dir, "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": dir, "Err": s.osErrText(err)})
 		return
 	}
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
@@ -813,7 +817,7 @@ func (s *state) openFolderThen(dir string, then func()) {
 		default:
 			text = s.tr.T("folder_unavailable")
 		}
-		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(text)})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": text})
 		// A folder that is gone does not stay in the recent list; one on a
 		// drive or share that is not there may come back, so it stays.
 		if drop && s.sess != nil {

@@ -442,7 +442,7 @@ ex:
 = bump
 syn: BUMP(type)
 en: BASIC 7.0: tells which sprites have collided since the last call: type 1 for sprite against sprite, 2 for sprite against background. The result is a bit mask of the sprites.
-pl: BASIC 7.0: podaje, które duszki zderzyły się od ostatniego wywołania: typ 1 to duszek z duszkiem, 2 to duszek z tłem. Wynik to maska bitowa duszków.
+pl: BASIC 7.0: podaje, które sprite'y zderzyły się od ostatniego wywołania: typ 1 to sprite z sprite'em, 2 to sprite z tłem. Wynik to maska bitowa sprite'ów.
 err.en: Reading it clears it.
 err.pl: Odczyt go zeruje.
 ex:
@@ -458,23 +458,23 @@ ex:
 = rsppos
 syn: RSPPOS(sprite, n)
 en: BASIC 7.0: the position of a sprite: n 0 gives X, 1 gives Y, 2 the speed.
-pl: BASIC 7.0: pozycja duszka: n 0 daje X, 1 daje Y, 2 prędkość.
+pl: BASIC 7.0: pozycja sprite'a: n 0 daje X, 1 daje Y, 2 prędkość.
 err.en: Sprites are numbered 1 to 8.
-err.pl: Duszki są numerowane 1 do 8.
+err.pl: Sprite'y są numerowane 1 do 8.
 ex:
   10 print rsppos(1,0)
 = rsprite
 syn: RSPRITE(sprite, n)
 en: BASIC 7.0: a property of a sprite: 0 on or off, 1 colour, 2 priority, 3 x expansion, 4 y expansion, 5 multicolour.
-pl: BASIC 7.0: właściwość duszka: 0 włączony lub nie, 1 kolor, 2 priorytet, 3 powiększenie w X, 4 w Y, 5 wielokolor.
+pl: BASIC 7.0: właściwość sprite'a: 0 włączony lub nie, 1 kolor, 2 priorytet, 3 powiększenie w X, 4 w Y, 5 wielokolor.
 err.en: Sprites are numbered 1 to 8.
-err.pl: Duszki są numerowane 1 do 8.
+err.pl: Sprite'y są numerowane 1 do 8.
 ex:
   10 print rsprite(1,1)
 = rspcolor
 syn: RSPCOLOR(n)
 en: BASIC 7.0: the multicolour of the sprites: 1 gives the first, 2 the second one.
-pl: BASIC 7.0: kolory wielokolorowe duszków: 1 daje pierwszy, 2 drugi.
+pl: BASIC 7.0: kolory wielokolorowe sprite'ów: 1 daje pierwszy, 2 drugi.
 err.en: n must be 1 or 2.
 err.pl: n musi być 1 lub 2.
 ex:
@@ -539,16 +539,16 @@ ex:
 = movspr
 syn: MOVSPR n, x, y | n, x;y | n, angle#speed
 en: BASIC 7.0: puts a sprite at a position, moves it by a distance or by an angle, or sets it moving at a speed.
-pl: BASIC 7.0: ustawia duszka w miejscu, przesuwa o odległość lub kąt albo puszcza z prędkością.
+pl: BASIC 7.0: ustawia sprite'a w miejscu, przesuwa o odległość lub kąt albo puszcza z prędkością.
 err.en: The sprite must be switched on with SPRITE.
-err.pl: Duszek musi być włączony przez SPRITE.
+err.pl: Sprite musi być włączony przez SPRITE.
 ex:
   10 sprite 1,1,2
   20 movspr 1,100,100
 = sprite
 syn: SPRITE n[, on, colour, priority, xexp, yexp, mode]
 en: BASIC 7.0: switches a sprite on or off and sets its colour, priority, expansion and multicolour mode.
-pl: BASIC 7.0: włącza lub wyłącza duszka i ustawia jego kolor, priorytet, powiększenie i tryb wielokolorowy.
+pl: BASIC 7.0: włącza lub wyłącza sprite'a i ustawia jego kolor, priorytet, powiększenie i tryb wielokolorowy.
 err.en: The shape comes from SPRDEF or SPRSAV.
 err.pl: Kształt pochodzi z SPRDEF lub SPRSAV.
 ex:
@@ -556,7 +556,7 @@ ex:
 = sprcolor
 syn: SPRCOLOR c1, c2
 en: BASIC 7.0: sets the two multicolour colours shared by all sprites.
-pl: BASIC 7.0: ustawia dwa kolory wielokolorowe wspólne dla wszystkich duszków.
+pl: BASIC 7.0: ustawia dwa kolory wielokolorowe wspólne dla wszystkich sprite'ów.
 err.en: Colours are 1 to 16.
 err.pl: Kolory to 1 do 16.
 ex:
@@ -671,15 +671,15 @@ ex:
 = sprsav
 syn: SPRSAV source, destination
 en: BASIC 7.0: copies a sprite shape between a sprite (1 to 8) and a string.
-pl: BASIC 7.0: kopiuje kształt duszka między duszkiem (1 do 8) a łańcuchem.
+pl: BASIC 7.0: kopiuje kształt sprite'a między sprite'em (1 do 8) a łańcuchem.
 err.en: A sprite shape string is 64 characters long.
-err.pl: Łańcuch z kształtem duszka ma 64 znaki.
+err.pl: Łańcuch z kształtem sprite'a ma 64 znaki.
 ex:
   10 sprsav 1,a$
 = collision
 syn: COLLISION type[, line]
 en: BASIC 7.0: sends the program to a line when sprites collide (type 1 sprite-sprite, 2 sprite-background, 3 light pen). Without a line it is switched off.
-pl: BASIC 7.0: wysyła program do linii przy zderzeniu duszków (typ 1 duszek-duszek, 2 duszek-tło, 3 pióro świetlne). Bez linii wyłącza obsługę.
+pl: BASIC 7.0: wysyła program do linii przy zderzeniu sprite'ów (typ 1 sprite-sprite, 2 sprite-tło, 3 pióro świetlne). Bez linii wyłącza obsługę.
 err.en: End the handler with RETURN.
 err.pl: Zakończ obsługę przez RETURN.
 ex:
@@ -729,7 +729,7 @@ ex:
 = sprdef
 syn: SPRDEF
 en: BASIC 7.0: starts the sprite editor on the screen.
-pl: BASIC 7.0: uruchamia edytor duszków na ekranie.
+pl: BASIC 7.0: uruchamia edytor sprite'ów na ekranie.
 err.en: It cannot be started from a running program that needs the screen.
 err.pl: Nie nadaje się do programu, który potrzebuje ekranu.
 ex:

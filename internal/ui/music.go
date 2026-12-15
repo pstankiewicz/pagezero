@@ -394,7 +394,7 @@ func (s *state) musicErr(err error) string {
 	case errors.Is(err, music.ErrTooBig):
 		return s.tr.T("music_err_big")
 	}
-	return s.tr.TF("music_err_bad", map[string]any{"Err": err})
+	return s.tr.TF("music_err_bad", map[string]any{"Err": s.osErrText(err)})
 }
 
 // ---- inserting code ----
@@ -592,7 +592,7 @@ func (s *state) musicTrackerProblem(err error) string {
 	if errors.Is(err, music.ErrNoExportArgs) {
 		return s.tr.T("music_no_export_args")
 	}
-	return s.tr.TF("music_tracker_failed", map[string]any{"Err": err})
+	return s.tr.TF("music_tracker_failed", map[string]any{"Err": s.osErrText(err)})
 }
 
 // offerTrackerTools shows the note of a tracker that is not set up as a toast
@@ -765,7 +765,7 @@ func (s *state) musicJobDone(job *musicJob, r musicResult) {
 			if errors.As(r.err, &rf) {
 				m.note = s.tr.TF("music_reloc_failed", map[string]any{"Err": rf.Reason + detail})
 			} else {
-				m.note = s.tr.TF("music_reloc_failed", map[string]any{"Err": r.err})
+				m.note = s.tr.TF("music_reloc_failed", map[string]any{"Err": s.osErrText(r.err)})
 			}
 			return
 		}

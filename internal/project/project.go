@@ -454,8 +454,11 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	if err != nil {
 		var pe toml.ParseError
 		if errors.As(err, &pe) {
-			arg := fmt.Sprintf("line %d: %s", pe.Position.Line, pe.Message)
-			return nil, &ValidationError{Issues: []Issue{{Message: arg, Key: "prj_syntax", Arg: arg, Line: pe.Position.Line, Col: pe.Position.Col}}}
+			msg := fmt.Sprintf("line %d: %s", pe.Position.Line, pe.Message)
+			// Arg is "line:column" for the UI to say in its own language; the
+			// English text of the TOML library stays in Message only.
+			arg := fmt.Sprintf("%d:%d", pe.Position.Line, pe.Position.Col)
+			return nil, &ValidationError{Issues: []Issue{{Message: msg, Key: "prj_syntax", Arg: arg, Line: pe.Position.Line, Col: pe.Position.Col}}}
 		}
 		return nil, &ValidationError{Issues: []Issue{{Message: err.Error(), Key: "prj_syntax", Arg: err.Error()}}}
 	}

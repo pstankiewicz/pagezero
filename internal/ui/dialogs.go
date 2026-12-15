@@ -195,7 +195,7 @@ func (s *state) pollDialogs() {
 		switch {
 		case errors.Is(r.err, gioexp.ErrUserDecline):
 		case r.err != nil:
-			s.status = s.tr.TF("error_dialog", map[string]any{"Err": r.err})
+			s.status = s.tr.TF("error_dialog", map[string]any{"Err": s.osErrText(r.err)})
 		case r.then != nil && r.path != "":
 			r.then(r.path)
 		case r.thenN != nil && len(r.paths) > 0:

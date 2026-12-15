@@ -300,3 +300,29 @@ func TestViceBarInstallsDirectly(t *testing.T) {
 		t.Errorf("selected %s", tl.ID)
 	}
 }
+
+// The ROM row is a phrase, so it is named in the UI's language; a product
+// name stays as it is.
+func TestToolNameIsLocalised(t *testing.T) {
+	h := newUXBarRig(t, "pl")
+	rom, _ := extools.ByID("vice_roms")
+	if got := h.s.toolName(rom); got == rom.Name || !strings.Contains(got, "VICE") {
+		t.Errorf("vice_roms name %q", got)
+	}
+	acme, _ := extools.ByID("acme")
+	if got := h.s.toolName(acme); got != "ACME" {
+		t.Errorf("acme name %q", got)
+	}
+}
+
+// A new check keeps the last result on the row until it is replaced.
+func TestToolsRecheckKeepsLastResult(t *testing.T) {
+	s, _ := testToolsState(t)
+	s.openTools("")
+	x := &s.xt
+	x.states["acme"] = extools.State{Status: extools.Found, Version: "0.97"}
+	s.xtRecheck()
+	if _, ok := x.states["acme"]; !ok {
+		t.Error("the last result was dropped by a new check")
+	}
+}

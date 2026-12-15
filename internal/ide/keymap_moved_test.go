@@ -25,7 +25,7 @@ func TestDesktopKeysMoved(t *testing.T) {
 }
 
 func TestGitCommitStageAllPushHaveKeys(t *testing.T) {
-	want := map[Command]key.Name{CmdGitCommit: "C", CmdGitStageAll: "A", CmdGitPush: "P"}
+	want := map[Command]key.Name{CmdGitCommit: "C", CmdGitStageAll: "A", CmdGitPush: "P", CmdGitFetch: ",", CmdGitPull: ";"}
 	for _, pc := range presetCases() {
 		wantMods := alt | shift
 		if pc.mac {

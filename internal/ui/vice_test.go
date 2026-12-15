@@ -397,10 +397,10 @@ func TestSnapshotTimeColumnFitsItsText(t *testing.T) {
 func TestReloadFixSaysWhatToChange(t *testing.T) {
 	r := newDebugRig(t)
 	for reason, want := range map[ide.ReloadReason]string{
-		ide.ReloadPC:          "leaves $0801",
-		ide.ReloadIRQ:         "leaves $0801",
-		ide.ReloadWritable:    "writes to",
-		ide.ReloadRuntimeData: "writes to",
+		ide.ReloadPC:          "leaves that code",
+		ide.ReloadIRQ:         "leaves that code",
+		ide.ReloadWritable:    "out of that segment",
+		ide.ReloadRuntimeData: "out of that segment",
 		ide.ReloadBASIC:       "edited BASIC",
 		ide.ReloadPacked:      "new build",
 		ide.ReloadNoImage:     "new image",

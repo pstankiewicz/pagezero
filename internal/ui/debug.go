@@ -112,6 +112,7 @@ func (s *state) runToCursor() {
 	}
 	rel := s.relPath(s.cur)
 	if rel == "" {
+		s.status = s.tr.T("status_bp_no_file")
 		return
 	}
 	line, _ := s.ed.Caret()

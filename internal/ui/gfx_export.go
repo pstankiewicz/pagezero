@@ -206,7 +206,7 @@ func (s *state) newTilesFrom(text string, tw, th int, charset bool) {
 		ed, err = gfxed.NewTiles(s.tr, gfx.TileHires, tw, th, mw, mh)
 	}
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": text, "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": text, "Err": s.osErrText(err)})
 		return
 	}
 	ed.Name = s.tr.T("gfx_kind_tiles")
@@ -230,7 +230,7 @@ func (s *state) askNewTiles() {
 		}
 		ed, err := gfxed.NewTiles(s.tr, gfx.TileHires, tw, th, mw, mh)
 		if err != nil {
-			s.status = s.tr.TF("error_open", map[string]any{"Name": text, "Err": err})
+			s.status = s.tr.TF("error_open", map[string]any{"Name": text, "Err": s.osErrText(err)})
 			return
 		}
 		ed.Name = s.tr.T("gfx_kind_tiles")
@@ -255,7 +255,7 @@ func (s *state) askNewFLI() {
 		return askButton{label: label, act: func() {
 			ed, err := f()
 			if err != nil {
-				s.status = s.tr.TF("error_open", map[string]any{"Name": label, "Err": err})
+				s.status = s.tr.TF("error_open", map[string]any{"Name": label, "Err": s.osErrText(err)})
 				return
 			}
 			ed.Name = label
@@ -297,7 +297,7 @@ func (s *state) askConvertFLI() {
 		btns = append(btns, askButton{label: o.name, act: func() {
 			ed, bad, err := v.ConvertTo(o.to)
 			if err != nil {
-				s.status = s.tr.TF("gfx_convert_failed", map[string]any{"Err": err})
+				s.status = s.tr.TF("gfx_convert_failed", map[string]any{"Err": s.osErrText(err)})
 				return
 			}
 			ed.Name = strings.TrimSuffix(t.ed.Name, filepath.Ext(t.ed.Name)) + " " + o.name

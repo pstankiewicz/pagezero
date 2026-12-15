@@ -37,6 +37,7 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdTestUltimate, s.testUltimate)
 	s.disp.On(ide.CmdCheckUltimate, s.checkUltimate)
 	s.disp.On(ide.CmdToggleProblems, s.toggleProblems)
+	s.disp.On(ide.CmdProblemsTestsOnly, s.toggleTestsOnly)
 	s.disp.On(ide.CmdTogglePreview, s.togglePreview)
 	s.disp.On(ide.CmdPreviewOptimize, s.previewOptMenu)
 	s.disp.On(ide.CmdNextProblem, func() { s.stepProblem(true) })
@@ -99,6 +100,9 @@ func (s *state) poll() {
 	if st.DiagSeq != s.diagSeq {
 		s.diagSeq = st.DiagSeq
 		s.probs.Set(st.Diagnostics)
+		if st.Kind == ide.KindBuildFailed && s.probs.Filtered() {
+			s.probs.SetFilter(nil) // a failed build must not hide its errors
+		}
 		s.panel.reset()
 		switch {
 		case st.Errors > 0 && !s.panel.visible:
@@ -199,7 +203,7 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		// A project folder: show its first source, unless the user has
 		// begun working in the meantime.
 		if od, err := s.openFile(ws.File); err != nil {
-			s.status = s.tr.TF("error_open", map[string]any{"Name": ws.File, "Err": err})
+			s.status = s.tr.TF("error_open", map[string]any{"Name": ws.File, "Err": s.osErrText(err)})
 		} else {
 			s.replacePristine(od)
 			s.show(od)
@@ -215,7 +219,7 @@ func projectProblems(err error) []problems.Problem {
 	if errors.As(err, &ve) {
 		ps := make([]problems.Problem, len(ve.Issues))
 		for i, is := range ve.Issues {
-			ps[i] = problems.Problem{File: project.FileName, Severity: toolchain.Error, Message: is.String(), Tool: "pagezero", Key: is.Key, Arg: is.Arg}
+			ps[i] = problems.Problem{File: project.FileName, Severity: toolchain.Error, Message: is.String(), Tool: "pagezero", Key: is.Key, Arg: is.Arg, Line: is.Line, Col: is.Col}
 		}
 		return ps
 	}
@@ -686,13 +690,13 @@ func (s *state) jump(p problems.Problem) bool {
 		var err error
 		abs, err = s.ws.Project.Resolve(p.File)
 		if err != nil {
-			s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": err})
+			s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": s.osErrText(err)})
 			return false
 		}
 	}
 	od, err := s.openFile(abs)
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": s.osErrText(err)})
 		return false
 	}
 	s.show(od)

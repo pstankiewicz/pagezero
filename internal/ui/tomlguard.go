@@ -1,10 +1,13 @@
 package ui
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/BurntSushi/toml"
 
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/project"
@@ -66,6 +69,7 @@ func (s *state) docReloaded(path string) {
 	if _, err := buf.Edit(0, buf.Len(), []byte(text), buffer.Other); err != nil {
 		return
 	}
+	buf.ClearHistory() // Undo must not bring the old text back as an unsaved change
 	buf.MarkSaved()
 	if hl := od.ed.HL; hl != nil {
 		hl.Reset()
@@ -87,4 +91,31 @@ func (s *state) writeBlocked(abs string) string {
 		}
 	}
 	return ""
+}
+
+// tomlFailed shows why an edit of pagezero.toml was refused and offers to open
+// the file, at the mistake when err names one (a TOML syntax error).
+func (s *state) tomlFailed(text string, err error) {
+	s.status = text
+	if s.ws.Project == nil {
+		return
+	}
+	line, col := 1, 0
+	var pe toml.ParseError
+	var ve *project.ValidationError
+	switch {
+	case errors.As(err, &pe):
+		line, col = pe.Position.Line, max(pe.Position.Col-1, 0)
+	case errors.As(err, &ve):
+		for _, is := range ve.Issues {
+			if is.Key == "prj_syntax" && is.Line > 0 {
+				line, col = is.Line, max(is.Col-1, 0)
+				break
+			}
+		}
+	}
+	s.notify(notice{kind: toastError, key: "toml-edit", text: text, acts: []toastAct{{
+		label: s.tr.T("toml_open_action"), primary: true,
+		act: func() { s.openFileLine(project.FileName, line, col) },
+	}}})
 }

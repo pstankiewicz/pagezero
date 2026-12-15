@@ -10,143 +10,143 @@ mirror io DD00 DDFF 10 CIA 2
 
 @ io D000 SP0X reg:rw
 en X position of sprite 0, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
-pl Pozycja X duszka 0, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+pl Pozycja X sprite'a 0, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
 b 7-0 X
 en X position, low 8 bits.
 pl Pozycja X, młodsze 8 bitów.
 
 @ io D001 SP0Y reg:rw
 en Y position of sprite 0. Y=50 is the top line of the 25-row screen.
-pl Pozycja Y duszka 0. Y=50 to górny wiersz ekranu 25-wierszowego.
+pl Pozycja Y sprite'a 0. Y=50 to górny wiersz ekranu 25-wierszowego.
 b 7-0 Y
 en Y position (0-255).
 pl Pozycja Y (0-255).
 
 @ io D002 SP1X reg:rw
 en X position of sprite 1, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
-pl Pozycja X duszka 1, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+pl Pozycja X sprite'a 1, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
 b 7-0 X
 en X position, low 8 bits.
 pl Pozycja X, młodsze 8 bitów.
 
 @ io D003 SP1Y reg:rw
 en Y position of sprite 1. Y=50 is the top line of the 25-row screen.
-pl Pozycja Y duszka 1. Y=50 to górny wiersz ekranu 25-wierszowego.
+pl Pozycja Y sprite'a 1. Y=50 to górny wiersz ekranu 25-wierszowego.
 b 7-0 Y
 en Y position (0-255).
 pl Pozycja Y (0-255).
 
 @ io D004 SP2X reg:rw
 en X position of sprite 2, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
-pl Pozycja X duszka 2, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+pl Pozycja X sprite'a 2, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
 b 7-0 X
 en X position, low 8 bits.
 pl Pozycja X, młodsze 8 bitów.
 
 @ io D005 SP2Y reg:rw
 en Y position of sprite 2. Y=50 is the top line of the 25-row screen.
-pl Pozycja Y duszka 2. Y=50 to górny wiersz ekranu 25-wierszowego.
+pl Pozycja Y sprite'a 2. Y=50 to górny wiersz ekranu 25-wierszowego.
 b 7-0 Y
 en Y position (0-255).
 pl Pozycja Y (0-255).
 
 @ io D006 SP3X reg:rw
 en X position of sprite 3, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
-pl Pozycja X duszka 3, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+pl Pozycja X sprite'a 3, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
 b 7-0 X
 en X position, low 8 bits.
 pl Pozycja X, młodsze 8 bitów.
 
 @ io D007 SP3Y reg:rw
 en Y position of sprite 3. Y=50 is the top line of the 25-row screen.
-pl Pozycja Y duszka 3. Y=50 to górny wiersz ekranu 25-wierszowego.
+pl Pozycja Y sprite'a 3. Y=50 to górny wiersz ekranu 25-wierszowego.
 b 7-0 Y
 en Y position (0-255).
 pl Pozycja Y (0-255).
 
 @ io D008 SP4X reg:rw
 en X position of sprite 4, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
-pl Pozycja X duszka 4, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+pl Pozycja X sprite'a 4, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
 b 7-0 X
 en X position, low 8 bits.
 pl Pozycja X, młodsze 8 bitów.
 
 @ io D009 SP4Y reg:rw
 en Y position of sprite 4. Y=50 is the top line of the 25-row screen.
-pl Pozycja Y duszka 4. Y=50 to górny wiersz ekranu 25-wierszowego.
+pl Pozycja Y sprite'a 4. Y=50 to górny wiersz ekranu 25-wierszowego.
 b 7-0 Y
 en Y position (0-255).
 pl Pozycja Y (0-255).
 
 @ io D00A SP5X reg:rw
 en X position of sprite 5, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
-pl Pozycja X duszka 5, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+pl Pozycja X sprite'a 5, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
 b 7-0 X
 en X position, low 8 bits.
 pl Pozycja X, młodsze 8 bitów.
 
 @ io D00B SP5Y reg:rw
 en Y position of sprite 5. Y=50 is the top line of the 25-row screen.
-pl Pozycja Y duszka 5. Y=50 to górny wiersz ekranu 25-wierszowego.
+pl Pozycja Y sprite'a 5. Y=50 to górny wiersz ekranu 25-wierszowego.
 b 7-0 Y
 en Y position (0-255).
 pl Pozycja Y (0-255).
 
 @ io D00C SP6X reg:rw
 en X position of sprite 6, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
-pl Pozycja X duszka 6, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+pl Pozycja X sprite'a 6, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
 b 7-0 X
 en X position, low 8 bits.
 pl Pozycja X, młodsze 8 bitów.
 
 @ io D00D SP6Y reg:rw
 en Y position of sprite 6. Y=50 is the top line of the 25-row screen.
-pl Pozycja Y duszka 6. Y=50 to górny wiersz ekranu 25-wierszowego.
+pl Pozycja Y sprite'a 6. Y=50 to górny wiersz ekranu 25-wierszowego.
 b 7-0 Y
 en Y position (0-255).
 pl Pozycja Y (0-255).
 
 @ io D00E SP7X reg:rw
 en X position of sprite 7, bits 0-7. Bit 8 is in $D010. X=24 is the left edge of the 40-column screen; the visible range is 24-343 on the 320-pixel screen.
-pl Pozycja X duszka 7, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
+pl Pozycja X sprite'a 7, bity 0-7. Bit 8 jest w $D010. X=24 to lewa krawędź ekranu 40-kolumnowego; widoczny zakres to 24-343 przy ekranie 320 pikseli.
 b 7-0 X
 en X position, low 8 bits.
 pl Pozycja X, młodsze 8 bitów.
 
 @ io D00F SP7Y reg:rw
 en Y position of sprite 7. Y=50 is the top line of the 25-row screen.
-pl Pozycja Y duszka 7. Y=50 to górny wiersz ekranu 25-wierszowego.
+pl Pozycja Y sprite'a 7. Y=50 to górny wiersz ekranu 25-wierszowego.
 b 7-0 Y
 en Y position (0-255).
 pl Pozycja Y (0-255).
 
 @ io D010 MSIGX reg:rw
 en The ninth bit of the X position of every sprite: bit n belongs to sprite n. Sprite X is a 9-bit value, 0-511.
-pl Dziewiąty bit pozycji X każdego duszka: bit n należy do duszka n. Pozycja X duszka to wartość 9-bitowa, 0-511.
+pl Dziewiąty bit pozycji X każdego sprite'a: bit n należy do sprite'a n. Pozycja X sprite'a to wartość 9-bitowa, 0-511.
 b 7 MSB7
 en Bit 8 of the X position of sprite 7: 1 adds 256.
-pl Bit 8 pozycji X duszka 7: 1 dodaje 256.
+pl Bit 8 pozycji X sprite'a 7: 1 dodaje 256.
 b 6 MSB6
 en Bit 8 of the X position of sprite 6: 1 adds 256.
-pl Bit 8 pozycji X duszka 6: 1 dodaje 256.
+pl Bit 8 pozycji X sprite'a 6: 1 dodaje 256.
 b 5 MSB5
 en Bit 8 of the X position of sprite 5: 1 adds 256.
-pl Bit 8 pozycji X duszka 5: 1 dodaje 256.
+pl Bit 8 pozycji X sprite'a 5: 1 dodaje 256.
 b 4 MSB4
 en Bit 8 of the X position of sprite 4: 1 adds 256.
-pl Bit 8 pozycji X duszka 4: 1 dodaje 256.
+pl Bit 8 pozycji X sprite'a 4: 1 dodaje 256.
 b 3 MSB3
 en Bit 8 of the X position of sprite 3: 1 adds 256.
-pl Bit 8 pozycji X duszka 3: 1 dodaje 256.
+pl Bit 8 pozycji X sprite'a 3: 1 dodaje 256.
 b 2 MSB2
 en Bit 8 of the X position of sprite 2: 1 adds 256.
-pl Bit 8 pozycji X duszka 2: 1 dodaje 256.
+pl Bit 8 pozycji X sprite'a 2: 1 dodaje 256.
 b 1 MSB1
 en Bit 8 of the X position of sprite 1: 1 adds 256.
-pl Bit 8 pozycji X duszka 1: 1 dodaje 256.
+pl Bit 8 pozycji X sprite'a 1: 1 dodaje 256.
 b 0 MSB0
 en Bit 8 of the X position of sprite 0: 1 adds 256.
-pl Bit 8 pozycji X duszka 0: 1 dodaje 256.
+pl Bit 8 pozycji X sprite'a 0: 1 dodaje 256.
 
 @ io D011 SCROLY reg:rw
 en Control register 1: vertical scroll, screen height, display enable, bitmap and extended colour modes, and bit 8 of the raster line.
@@ -193,31 +193,31 @@ pl Pozycja Y.
 
 @ io D015 SPENA reg:rw
 en Sprite enable: bit n turns sprite n on.
-pl Włączenie duszków: bit n włącza duszka n.
+pl Włączenie sprite'ów: bit n włącza sprite'a n.
 b 7 SPR7
 en 1 shows sprite 7.
-pl 1 pokazuje duszka 7.
+pl 1 pokazuje sprite'a 7.
 b 6 SPR6
 en 1 shows sprite 6.
-pl 1 pokazuje duszka 6.
+pl 1 pokazuje sprite'a 6.
 b 5 SPR5
 en 1 shows sprite 5.
-pl 1 pokazuje duszka 5.
+pl 1 pokazuje sprite'a 5.
 b 4 SPR4
 en 1 shows sprite 4.
-pl 1 pokazuje duszka 4.
+pl 1 pokazuje sprite'a 4.
 b 3 SPR3
 en 1 shows sprite 3.
-pl 1 pokazuje duszka 3.
+pl 1 pokazuje sprite'a 3.
 b 2 SPR2
 en 1 shows sprite 2.
-pl 1 pokazuje duszka 2.
+pl 1 pokazuje sprite'a 2.
 b 1 SPR1
 en 1 shows sprite 1.
-pl 1 pokazuje duszka 1.
+pl 1 pokazuje sprite'a 1.
 b 0 SPR0
 en 1 shows sprite 0.
-pl 1 pokazuje duszka 0.
+pl 1 pokazuje sprite'a 0.
 
 @ io D016 SCROLX reg:rw
 en Control register 2: horizontal scroll, screen width and multicolour mode.
@@ -240,31 +240,31 @@ pl Drobne przewijanie poziome, 0-7 pikseli.
 
 @ io D017 YXPAND reg:rw
 en Sprite double height: bit n doubles the height of sprite n.
-pl Podwójna wysokość duszków: bit n podwaja wysokość duszka n.
+pl Podwójna wysokość sprite'ów: bit n podwaja wysokość sprite'a n.
 b 7 YEXP7
 en 1 doubles the height of sprite 7.
-pl 1 podwaja wysokość duszka 7.
+pl 1 podwaja wysokość sprite'a 7.
 b 6 YEXP6
 en 1 doubles the height of sprite 6.
-pl 1 podwaja wysokość duszka 6.
+pl 1 podwaja wysokość sprite'a 6.
 b 5 YEXP5
 en 1 doubles the height of sprite 5.
-pl 1 podwaja wysokość duszka 5.
+pl 1 podwaja wysokość sprite'a 5.
 b 4 YEXP4
 en 1 doubles the height of sprite 4.
-pl 1 podwaja wysokość duszka 4.
+pl 1 podwaja wysokość sprite'a 4.
 b 3 YEXP3
 en 1 doubles the height of sprite 3.
-pl 1 podwaja wysokość duszka 3.
+pl 1 podwaja wysokość sprite'a 3.
 b 2 YEXP2
 en 1 doubles the height of sprite 2.
-pl 1 podwaja wysokość duszka 2.
+pl 1 podwaja wysokość sprite'a 2.
 b 1 YEXP1
 en 1 doubles the height of sprite 1.
-pl 1 podwaja wysokość duszka 1.
+pl 1 podwaja wysokość sprite'a 1.
 b 0 YEXP0
 en 1 doubles the height of sprite 0.
-pl 1 podwaja wysokość duszka 0.
+pl 1 podwaja wysokość sprite'a 0.
 
 @ io D018 VMCSB reg:rw
 en Memory pointers: where the screen matrix and the character set (or bitmap) are, inside the 16 KB VIC-II bank chosen in $DD00.
@@ -293,10 +293,10 @@ en Light pen input went low.
 pl Wejście pióra świetlnego przeszło w stan niski.
 b 2 IMMC
 en A sprite collided with another sprite (see $D01E).
-pl Duszek zderzył się z innym duszkiem (patrz $D01E).
+pl Sprite zderzył się z innym sprite'em (patrz $D01E).
 b 1 IMBC
 en A sprite collided with background graphics (see $D01F).
-pl Duszek zderzył się z grafiką tła (patrz $D01F).
+pl Sprite zderzył się z grafiką tła (patrz $D01F).
 b 0 IRST
 en The raster reached the line set in $D012 and $D011.
 pl Raster dotarł do linii ustawionej w $D012 i $D011.
@@ -312,153 +312,153 @@ en Enable the light pen interrupt.
 pl Włącza przerwanie pióra świetlnego.
 b 2 EMMC
 en Enable the sprite-sprite collision interrupt.
-pl Włącza przerwanie kolizji duszek-duszek.
+pl Włącza przerwanie kolizji sprite-sprite.
 b 1 EMBC
 en Enable the sprite-background collision interrupt.
-pl Włącza przerwanie kolizji duszek-tło.
+pl Włącza przerwanie kolizji sprite-tło.
 b 0 ERST
 en Enable the raster interrupt.
 pl Włącza przerwanie rastrowe.
 
 @ io D01B SPBGPR reg:rw
 en Sprite priority: bit n puts sprite n behind the foreground pixels of text and bitmap graphics.
-pl Priorytet duszków: bit n umieszcza duszka n za pikselami pierwszego planu tekstu i bitmapy.
+pl Priorytet sprite'ów: bit n umieszcza sprite'a n za pikselami pierwszego planu tekstu i bitmapy.
 b 7 BEHIND7
 en 1 puts sprite 7 behind the foreground.
-pl 1 umieszcza duszka 7 za pierwszym planem.
+pl 1 umieszcza sprite'a 7 za pierwszym planem.
 b 6 BEHIND6
 en 1 puts sprite 6 behind the foreground.
-pl 1 umieszcza duszka 6 za pierwszym planem.
+pl 1 umieszcza sprite'a 6 za pierwszym planem.
 b 5 BEHIND5
 en 1 puts sprite 5 behind the foreground.
-pl 1 umieszcza duszka 5 za pierwszym planem.
+pl 1 umieszcza sprite'a 5 za pierwszym planem.
 b 4 BEHIND4
 en 1 puts sprite 4 behind the foreground.
-pl 1 umieszcza duszka 4 za pierwszym planem.
+pl 1 umieszcza sprite'a 4 za pierwszym planem.
 b 3 BEHIND3
 en 1 puts sprite 3 behind the foreground.
-pl 1 umieszcza duszka 3 za pierwszym planem.
+pl 1 umieszcza sprite'a 3 za pierwszym planem.
 b 2 BEHIND2
 en 1 puts sprite 2 behind the foreground.
-pl 1 umieszcza duszka 2 za pierwszym planem.
+pl 1 umieszcza sprite'a 2 za pierwszym planem.
 b 1 BEHIND1
 en 1 puts sprite 1 behind the foreground.
-pl 1 umieszcza duszka 1 za pierwszym planem.
+pl 1 umieszcza sprite'a 1 za pierwszym planem.
 b 0 BEHIND0
 en 1 puts sprite 0 behind the foreground.
-pl 1 umieszcza duszka 0 za pierwszym planem.
+pl 1 umieszcza sprite'a 0 za pierwszym planem.
 
 @ io D01C SPMC reg:rw
 en Sprite multicolour: bit n selects multicolour mode for sprite n.
-pl Wielokolorowość duszków: bit n wybiera tryb wielokolorowy dla duszka n.
+pl Wielokolorowość sprite'ów: bit n wybiera tryb wielokolorowy dla sprite'a n.
 b 7 MC7
 en 1 makes sprite 7 multicolour (two bits per pixel, half the horizontal resolution).
-pl 1 czyni duszka 7 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+pl 1 czyni sprite'a 7 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
 b 6 MC6
 en 1 makes sprite 6 multicolour (two bits per pixel, half the horizontal resolution).
-pl 1 czyni duszka 6 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+pl 1 czyni sprite'a 6 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
 b 5 MC5
 en 1 makes sprite 5 multicolour (two bits per pixel, half the horizontal resolution).
-pl 1 czyni duszka 5 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+pl 1 czyni sprite'a 5 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
 b 4 MC4
 en 1 makes sprite 4 multicolour (two bits per pixel, half the horizontal resolution).
-pl 1 czyni duszka 4 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+pl 1 czyni sprite'a 4 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
 b 3 MC3
 en 1 makes sprite 3 multicolour (two bits per pixel, half the horizontal resolution).
-pl 1 czyni duszka 3 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+pl 1 czyni sprite'a 3 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
 b 2 MC2
 en 1 makes sprite 2 multicolour (two bits per pixel, half the horizontal resolution).
-pl 1 czyni duszka 2 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+pl 1 czyni sprite'a 2 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
 b 1 MC1
 en 1 makes sprite 1 multicolour (two bits per pixel, half the horizontal resolution).
-pl 1 czyni duszka 1 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+pl 1 czyni sprite'a 1 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
 b 0 MC0
 en 1 makes sprite 0 multicolour (two bits per pixel, half the horizontal resolution).
-pl 1 czyni duszka 0 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
+pl 1 czyni sprite'a 0 wielokolorowym (dwa bity na piksel, połowa rozdzielczości poziomej).
 
 @ io D01D XXPAND reg:rw
 en Sprite double width: bit n doubles the width of sprite n.
-pl Podwójna szerokość duszków: bit n podwaja szerokość duszka n.
+pl Podwójna szerokość sprite'ów: bit n podwaja szerokość sprite'a n.
 b 7 XEXP7
 en 1 doubles the width of sprite 7.
-pl 1 podwaja szerokość duszka 7.
+pl 1 podwaja szerokość sprite'a 7.
 b 6 XEXP6
 en 1 doubles the width of sprite 6.
-pl 1 podwaja szerokość duszka 6.
+pl 1 podwaja szerokość sprite'a 6.
 b 5 XEXP5
 en 1 doubles the width of sprite 5.
-pl 1 podwaja szerokość duszka 5.
+pl 1 podwaja szerokość sprite'a 5.
 b 4 XEXP4
 en 1 doubles the width of sprite 4.
-pl 1 podwaja szerokość duszka 4.
+pl 1 podwaja szerokość sprite'a 4.
 b 3 XEXP3
 en 1 doubles the width of sprite 3.
-pl 1 podwaja szerokość duszka 3.
+pl 1 podwaja szerokość sprite'a 3.
 b 2 XEXP2
 en 1 doubles the width of sprite 2.
-pl 1 podwaja szerokość duszka 2.
+pl 1 podwaja szerokość sprite'a 2.
 b 1 XEXP1
 en 1 doubles the width of sprite 1.
-pl 1 podwaja szerokość duszka 1.
+pl 1 podwaja szerokość sprite'a 1.
 b 0 XEXP0
 en 1 doubles the width of sprite 0.
-pl 1 podwaja szerokość duszka 0.
+pl 1 podwaja szerokość sprite'a 0.
 
 @ io D01E SPSPCL reg:ro
 en Sprite-sprite collision: bit n is set when sprite n overlapped another sprite. Reading clears the register, so read it once and keep the value.
-pl Kolizja duszek-duszek: bit n jest ustawiany, gdy duszek n nakrył inny duszek. Odczyt zeruje rejestr, więc odczytaj go raz i zachowaj wartość.
+pl Kolizja sprite-sprite: bit n jest ustawiany, gdy sprite n nakrył inny sprite. Odczyt zeruje rejestr, więc odczytaj go raz i zachowaj wartość.
 b 7 HIT7
 en Sprite 7 collided with another sprite.
-pl Duszek 7 zderzył się z innym duszkiem.
+pl Sprite 7 zderzył się z innym sprite'em.
 b 6 HIT6
 en Sprite 6 collided with another sprite.
-pl Duszek 6 zderzył się z innym duszkiem.
+pl Sprite 6 zderzył się z innym sprite'em.
 b 5 HIT5
 en Sprite 5 collided with another sprite.
-pl Duszek 5 zderzył się z innym duszkiem.
+pl Sprite 5 zderzył się z innym sprite'em.
 b 4 HIT4
 en Sprite 4 collided with another sprite.
-pl Duszek 4 zderzył się z innym duszkiem.
+pl Sprite 4 zderzył się z innym sprite'em.
 b 3 HIT3
 en Sprite 3 collided with another sprite.
-pl Duszek 3 zderzył się z innym duszkiem.
+pl Sprite 3 zderzył się z innym sprite'em.
 b 2 HIT2
 en Sprite 2 collided with another sprite.
-pl Duszek 2 zderzył się z innym duszkiem.
+pl Sprite 2 zderzył się z innym sprite'em.
 b 1 HIT1
 en Sprite 1 collided with another sprite.
-pl Duszek 1 zderzył się z innym duszkiem.
+pl Sprite 1 zderzył się z innym sprite'em.
 b 0 HIT0
 en Sprite 0 collided with another sprite.
-pl Duszek 0 zderzył się z innym duszkiem.
+pl Sprite 0 zderzył się z innym sprite'em.
 
 @ io D01F SPBGCL reg:ro
 en Sprite-background collision: bit n is set when sprite n overlapped foreground graphics. Reading clears the register.
-pl Kolizja duszek-tło: bit n jest ustawiany, gdy duszek n nakrył grafikę pierwszego planu. Odczyt zeruje rejestr.
+pl Kolizja sprite-tło: bit n jest ustawiany, gdy sprite n nakrył grafikę pierwszego planu. Odczyt zeruje rejestr.
 b 7 HIT7
 en Sprite 7 collided with the background.
-pl Duszek 7 zderzył się z tłem.
+pl Sprite 7 zderzył się z tłem.
 b 6 HIT6
 en Sprite 6 collided with the background.
-pl Duszek 6 zderzył się z tłem.
+pl Sprite 6 zderzył się z tłem.
 b 5 HIT5
 en Sprite 5 collided with the background.
-pl Duszek 5 zderzył się z tłem.
+pl Sprite 5 zderzył się z tłem.
 b 4 HIT4
 en Sprite 4 collided with the background.
-pl Duszek 4 zderzył się z tłem.
+pl Sprite 4 zderzył się z tłem.
 b 3 HIT3
 en Sprite 3 collided with the background.
-pl Duszek 3 zderzył się z tłem.
+pl Sprite 3 zderzył się z tłem.
 b 2 HIT2
 en Sprite 2 collided with the background.
-pl Duszek 2 zderzył się z tłem.
+pl Sprite 2 zderzył się z tłem.
 b 1 HIT1
 en Sprite 1 collided with the background.
-pl Duszek 1 zderzył się z tłem.
+pl Sprite 1 zderzył się z tłem.
 b 0 HIT0
 en Sprite 0 collided with the background.
-pl Duszek 0 zderzył się z tłem.
+pl Sprite 0 zderzył się z tłem.
 
 @ io D020 EXTCOL reg:rw
 en Border colour.
@@ -512,7 +512,7 @@ pl Nieużywane; odczyt daje 1.
 
 @ io D025 SPMC0 reg:rw
 en Sprite multicolour 0: the colour shared by all multicolour sprites for the bit pair %01.
-pl Kolor wielokolorowy duszków 0: wspólny dla wszystkich duszków wielokolorowych dla pary bitów %01.
+pl Kolor wielokolorowy sprite'ów 0: wspólny dla wszystkich sprite'ów wielokolorowych dla pary bitów %01.
 b 3-0 COLOR
 en Colour 0-15.
 pl Kolor 0-15.
@@ -522,7 +522,7 @@ pl Nieużywane; odczyt daje 1.
 
 @ io D026 SPMC1 reg:rw
 en Sprite multicolour 1: the colour shared by all multicolour sprites for the bit pair %11.
-pl Kolor wielokolorowy duszków 1: wspólny dla wszystkich duszków wielokolorowych dla pary bitów %11.
+pl Kolor wielokolorowy sprite'ów 1: wspólny dla wszystkich sprite'ów wielokolorowych dla pary bitów %11.
 b 3-0 COLOR
 en Colour 0-15.
 pl Kolor 0-15.
@@ -532,7 +532,7 @@ pl Nieużywane; odczyt daje 1.
 
 @ io D027 SP0COL reg:rw
 en Colour of sprite 0.
-pl Kolor duszka 0.
+pl Kolor sprite'a 0.
 b 3-0 COLOR
 en Colour 0-15.
 pl Kolor 0-15.
@@ -542,7 +542,7 @@ pl Nieużywane; odczyt daje 1.
 
 @ io D028 SP1COL reg:rw
 en Colour of sprite 1.
-pl Kolor duszka 1.
+pl Kolor sprite'a 1.
 b 3-0 COLOR
 en Colour 0-15.
 pl Kolor 0-15.
@@ -552,7 +552,7 @@ pl Nieużywane; odczyt daje 1.
 
 @ io D029 SP2COL reg:rw
 en Colour of sprite 2.
-pl Kolor duszka 2.
+pl Kolor sprite'a 2.
 b 3-0 COLOR
 en Colour 0-15.
 pl Kolor 0-15.
@@ -562,7 +562,7 @@ pl Nieużywane; odczyt daje 1.
 
 @ io D02A SP3COL reg:rw
 en Colour of sprite 3.
-pl Kolor duszka 3.
+pl Kolor sprite'a 3.
 b 3-0 COLOR
 en Colour 0-15.
 pl Kolor 0-15.
@@ -572,7 +572,7 @@ pl Nieużywane; odczyt daje 1.
 
 @ io D02B SP4COL reg:rw
 en Colour of sprite 4.
-pl Kolor duszka 4.
+pl Kolor sprite'a 4.
 b 3-0 COLOR
 en Colour 0-15.
 pl Kolor 0-15.
@@ -582,7 +582,7 @@ pl Nieużywane; odczyt daje 1.
 
 @ io D02C SP5COL reg:rw
 en Colour of sprite 5.
-pl Kolor duszka 5.
+pl Kolor sprite'a 5.
 b 3-0 COLOR
 en Colour 0-15.
 pl Kolor 0-15.
@@ -592,7 +592,7 @@ pl Nieużywane; odczyt daje 1.
 
 @ io D02D SP6COL reg:rw
 en Colour of sprite 6.
-pl Kolor duszka 6.
+pl Kolor sprite'a 6.
 b 3-0 COLOR
 en Colour 0-15.
 pl Kolor 0-15.
@@ -602,7 +602,7 @@ pl Nieużywane; odczyt daje 1.
 
 @ io D02E SP7COL reg:rw
 en Colour of sprite 7.
-pl Kolor duszka 7.
+pl Kolor sprite'a 7.
 b 3-0 COLOR
 en Colour 0-15.
 pl Kolor 0-15.

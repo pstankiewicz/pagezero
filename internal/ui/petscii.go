@@ -94,7 +94,7 @@ func (s *state) setAutoNumber(on, save bool) {
 	s.restyleEditors()
 	if save && s.cfg != nil {
 		if err := settings.SetEditorAutoNumber(s.cfg.SettingsPath(), on); err != nil {
-			s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+			s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 		}
 	}
 	if on {
@@ -109,7 +109,7 @@ func (s *state) setPixelFont(on, save bool) {
 	s.restyleEditors()
 	if save && s.cfg != nil {
 		if err := settings.SetEditorPixelFont(s.cfg.SettingsPath(), on); err != nil {
-			s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+			s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 		}
 	}
 }
@@ -119,7 +119,7 @@ func (s *state) setPetsciiGlyphs(on, save bool) {
 	s.restyleEditors()
 	if save && s.cfg != nil {
 		if err := settings.SetEditorPetsciiGlyphs(s.cfg.SettingsPath(), on); err != nil {
-			s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+			s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 		}
 	}
 }

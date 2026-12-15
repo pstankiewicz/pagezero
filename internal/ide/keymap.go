@@ -52,10 +52,37 @@ const (
 // presetBindings returns the bindings of a preset for macOS (mac) or for
 // Windows and Linux.
 func presetBindings(name string, mac bool) []Binding {
+	var b []Binding
 	if name == PresetJetBrains {
-		return jetbrainsBindings(mac)
+		b = jetbrainsBindings(mac)
+	} else {
+		b = vscodeBindings(mac)
 	}
-	return vscodeBindings(mac)
+	if !mac && linuxDesktopKeys {
+		// First, so the menus show them; the Alt+F-key stays as a second key.
+		b = append(linuxWMKeys(name), b...)
+	}
+	return b
+}
+
+// linuxDesktopKeys says PageZero runs on Linux. The window managers of
+// GNOME, KDE and Xfce take Alt+F5 to Alt+F11 for the window (restore, move,
+// resize, minimise, maximise, full screen), so those keys rarely reach the
+// program there. Variable so that the tests can check both worlds.
+var linuxDesktopKeys = runtime.GOOS == "linux"
+
+// linuxWMKeys are Alt+Shift letters for the commands whose Alt+F-key a Linux
+// window manager is likely to take. Windows keeps the F-keys.
+func linuxWMKeys(name string) []Binding {
+	b := []Binding{
+		{CmdApplyChanges, "U", alt | shift, false},
+		{CmdSnapshotSave, "H", alt | shift, false},
+		{CmdSnapshotRestore, "R", alt | shift, false},
+	}
+	if name == PresetJetBrains {
+		return append(b, Binding{CmdRunToCursor, "T", alt | shift, false})
+	}
+	return append(b, Binding{CmdStepBack, "I", alt | shift, false})
 }
 
 // The default preset is VS Code's.
@@ -190,6 +217,8 @@ func vscodeBase(mac bool) []Binding {
 		Binding{CmdGitCommit, "C", gitMods(mac), false},
 		Binding{CmdGitStageAll, "A", gitMods(mac), false},
 		Binding{CmdGitPush, "P", gitMods(mac), false},
+		Binding{CmdGitFetch, ",", gitMods(mac), false},
+		Binding{CmdGitPull, ";", gitMods(mac), false},
 		// SID player: play or pause, stop (the same modifiers as Git).
 		Binding{CmdSIDPlayPause, "M", gitMods(mac), false},
 		Binding{CmdSIDStop, "S", gitMods(mac), false},
@@ -260,6 +289,9 @@ func dockKeys(mac bool) []Binding {
 	// Raster (the modifiers of the other debug keys). The chords are free in
 	// both presets and on every system (keymap_nofn_test.go).
 	// (Cmd+J is the editor's on a Mac, so the dock takes Cmd+Alt+Shift+J.)
+	// Note: Cmd+Alt+Shift+V is "Paste and Match Style" in AppKit apps with an
+	// Edit menu. Gio has none, so the key reaches the window; check it again if
+	// a native Edit menu is ever added.
 	toggle, dbgMods := ctrl, alt|shift
 	if mac {
 		toggle, dbgMods = cmd|alt|shift, cmd|alt|shift
@@ -482,6 +514,8 @@ func jetbrainsBase(mac bool) []Binding {
 		{CmdGitCommit, "C", gitMods(mac), false},
 		{CmdGitStageAll, "A", gitMods(mac), false},
 		{CmdGitPush, "P", gitMods(mac), false},
+		{CmdGitFetch, ",", gitMods(mac), false},
+		{CmdGitPull, ";", gitMods(mac), false},
 		{CmdViewCloseGroup, "X", gitMods(mac), false},
 		{CmdSIDPlayPause, "M", gitMods(mac), false},
 		{CmdSIDStop, "S", gitMods(mac), false},
@@ -639,9 +673,9 @@ func Preset(name string) (*Keymap, bool) { return PresetFor(name, runtime.GOOS =
 func PresetFor(name string, mac bool) (*Keymap, bool) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "", PresetVSCode, "vs code", "code":
-		return newKeymapFor(vscodeBindings(mac), mac), true
+		return newKeymapFor(presetBindings(PresetVSCode, mac), mac), true
 	case PresetJetBrains, "intellij":
-		return newKeymapFor(jetbrainsBindings(mac), mac), true
+		return newKeymapFor(presetBindings(PresetJetBrains, mac), mac), true
 	}
 	return nil, false
 }
@@ -1000,7 +1034,12 @@ preset = "vscode"
 # git.stageAll, git.unstageAll, git.fetch, git.pull, git.push, git.branches,
 # git.newBranch, git.merge, git.history, git.tags, git.newTag, git.pushTags,
 # git.rebase, git.submodules, git.submodulesUpdate, git.stash, git.stashes, git.stageHunk, git.unstageHunk, git.discardHunk,
-# git.continue, git.abort, git.init, git.clone
+# git.continue, git.abort, git.init, git.clone,
+# run.restart, run.applyChanges, run.applyChangesJump, pause, stepFrame,
+# debugToCursor, runToRaster, debug.stepBack, debug.stepBackOver,
+# debug.runBack, debug.undoLastStep, debug.livePreview, debug.panels.toggle,
+# vice.toggleSound, snapshot.save, snapshot.restore, snapshot.list,
+# test.run, test.clear, test.recordGame, problems.testsOnly, machine.menu
 `
 
 // ParseKeymap builds a keymap from the text of keymap.toml. An entry it

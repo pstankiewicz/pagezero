@@ -557,7 +557,7 @@ func (s *state) applyImport() {
 	cur := s.curGfx()
 	if cur != nil && cur.ed.Kind == t.kind && s.sameTarget(cur.ed, t) {
 		if err := cur.ed.Edit(func() error { return s.fillEditor(cur.ed, res, t) }); err != nil {
-			s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": err})
+			s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": s.osErrText(err)})
 			return
 		}
 		s.status = s.tr.TF("gfx_import_applied", map[string]any{"Error": formatErr(res.errv)})
@@ -565,7 +565,7 @@ func (s *state) applyImport() {
 	}
 	ed, err := s.newImported(res, t)
 	if err != nil {
-		s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	ed.Name = strings.TrimSuffix(filepath.Base(d.path), filepath.Ext(d.path))
@@ -954,7 +954,7 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 	case d.busy:
 		msg = tr.T("gfx_import_converting")
 	case d.res != nil && d.res.err != nil:
-		msg = s.tr.TF("gfx_import_failed", map[string]any{"Err": d.res.err})
+		msg = s.tr.TF("gfx_import_failed", map[string]any{"Err": s.osErrText(d.res.err)})
 	case d.res != nil && len(d.res.sheet) > 0:
 		msg = s.tr.TF("gfx_import_sheet_result", map[string]any{"N": len(d.res.sheet), "Cols": d.res.cols, "Rows": d.res.rows, "Error": formatErr(d.res.errv)})
 	case d.res != nil && d.res.tiles != nil:

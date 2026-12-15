@@ -33,6 +33,7 @@ func answer(t *testing.T, h *harness, word string) {
 	}
 	for _, b := range a.buttons {
 		if strings.Contains(strings.ToLower(b.label), word) {
+			h.s.closeAsk() // the strip closes before the action runs, as on a click
 			b.act()
 			return
 		}

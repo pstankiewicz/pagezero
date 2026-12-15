@@ -108,7 +108,7 @@ func (s *state) applyTilesImport(res *importResult, path string) {
 	if cur := s.curGfx(); cur != nil && cur.ed.Kind == gfxed.KindTiles {
 		rep, err := cur.ed.ImportPicture(tr.pix, 320, 200, tr.opts)
 		if err != nil {
-			s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": err})
+			s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": s.osErrText(err)})
 			return
 		}
 		s.status = gfxed.ImportSummary(s.tr, rep)
@@ -117,12 +117,12 @@ func (s *state) applyTilesImport(res *importResult, path string) {
 	tp := defaultTileParams
 	m, rep, err := gfxed.NewTilesFromPicture(tr.pix, 320, 200, tp.tw, tp.th, tp.method, tr.opts)
 	if err != nil {
-		s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	ed, err := gfxed.NewEditor(s.tr, m)
 	if err != nil {
-		s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	ed.Name = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))

@@ -126,7 +126,7 @@ func (s *state) beginTutorialDefault(id, dir string) {
 	s.showModal(s.tr.T("tut_again_title"), s.tr.TF("tut_again", map[string]any{"Dir": dir}),
 		modalBtn{label: s.tr.T("tut_again_btn"), danger: true, act: func() {
 			if err := os.RemoveAll(dir); err != nil {
-				s.status = s.tr.TF("tut_error", map[string]any{"Err": err})
+				s.status = s.tr.TF("tut_error", map[string]any{"Err": s.osErrText(err)})
 				return
 			}
 			s.beginTutorial(id, dir)
@@ -182,7 +182,7 @@ func dirFree(dir string) bool {
 func (s *state) beginTutorial(id, dir string) {
 	tu, err := tutorial.Load(id, s.tr.Language().String())
 	if err != nil {
-		s.status = s.tr.TF("tut_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("tut_error", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	abs, err := filepath.Abs(dir)
@@ -195,7 +195,7 @@ func (s *state) beginTutorial(id, dir string) {
 		return
 	}
 	if err := os.MkdirAll(abs, 0o755); err != nil {
-		s.status = s.tr.TF("tut_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("tut_error", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	for _, f := range tu.Files("tutorial-" + id) {
@@ -210,7 +210,7 @@ func (s *state) beginTutorial(id, dir string) {
 			}
 		}
 		if err != nil {
-			s.status = s.tr.TF("tut_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("tut_error", map[string]any{"Err": s.osErrText(err)})
 			return
 		}
 	}

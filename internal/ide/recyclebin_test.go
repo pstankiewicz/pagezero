@@ -2,6 +2,8 @@ package ide
 
 import (
 	"encoding/binary"
+	"errors"
+	"io/fs"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -79,5 +81,72 @@ func TestPickRecycleEntry(t *testing.T) {
 	}
 	if _, ok := pickRecycleEntry(es, `C:\P\missing`, t0); ok {
 		t.Error("matched a missing path")
+	}
+}
+
+func TestShellTrashError(t *testing.T) {
+	cases := []struct {
+		code    uint32
+		aborted bool
+		want    error
+	}{
+		{0, false, nil},
+		{0, true, ErrNoTrash}, // the user said No to the shell's warning
+		{shOpCancelled, false, ErrNoTrash},
+		{shNameTooLong, false, ErrNoTrash},
+		{shPathTooDeep, false, ErrNoTrash},
+		{win32Sharing, false, ErrInUse},
+		{win32Lock, false, ErrInUse},
+		{win32AccessDeny, false, ErrInUse},
+		{shAccessDenied, false, ErrInUse},
+	}
+	for _, c := range cases {
+		if got := shellTrashError(c.code, c.aborted); !errors.Is(got, c.want) || (c.want == nil) != (got == nil) {
+			t.Errorf("code 0x%x aborted=%v: got %v, want %v", c.code, c.aborted, got, c.want)
+		}
+	}
+	// An unknown code is neither "no trash" (no delete-for-good prompt) nor in use.
+	got := shellTrashError(0x1234, false)
+	if got == nil || errors.Is(got, ErrNoTrash) || errors.Is(got, ErrInUse) {
+		t.Errorf("unknown code: %v", got)
+	}
+}
+
+type fakeEnt struct {
+	name string
+	dir  bool
+	mod  time.Time
+}
+
+func (f fakeEnt) Name() string               { return f.name }
+func (f fakeEnt) IsDir() bool                { return f.dir }
+func (f fakeEnt) Type() fs.FileMode          { return 0 }
+func (f fakeEnt) Info() (fs.FileInfo, error) { return fakeInfo(f), nil }
+
+type fakeInfo fakeEnt
+
+func (f fakeInfo) Name() string       { return f.name }
+func (f fakeInfo) Size() int64        { return 0 }
+func (f fakeInfo) Mode() fs.FileMode  { return 0 }
+func (f fakeInfo) ModTime() time.Time { return f.mod }
+func (f fakeInfo) IsDir() bool        { return f.dir }
+func (f fakeInfo) Sys() any           { return nil }
+
+func TestRecentRecycleFiles(t *testing.T) {
+	now := time.Now()
+	ents := []fs.DirEntry{
+		fakeEnt{name: "$IOLD.txt", mod: now.Add(-time.Hour)},
+		fakeEnt{name: "$RNEW.txt", mod: now},
+		fakeEnt{name: "$IA.txt", mod: now.Add(-2 * time.Second)},
+		fakeEnt{name: "$IB.txt", mod: now.Add(-1 * time.Second)},
+		fakeEnt{name: "$IDIR", dir: true, mod: now},
+		fakeEnt{name: "desktop.ini", mod: now},
+	}
+	got := recentRecycleFiles(ents, now.Add(-5*time.Second), 10)
+	if len(got) != 2 || got[0] != "$IB.txt" || got[1] != "$IA.txt" {
+		t.Fatalf("got %v", got)
+	}
+	if got := recentRecycleFiles(ents, now.Add(-5*time.Second), 1); len(got) != 1 || got[0] != "$IB.txt" {
+		t.Fatalf("limit: %v", got)
 	}
 }

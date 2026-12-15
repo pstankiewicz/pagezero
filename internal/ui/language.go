@@ -17,12 +17,19 @@ func (s *state) langIs(base string) bool {
 // bar, the open command palette). Everything else asks s.tr on each frame.
 func (s *state) applyLanguage(tr *i18n.Localizer) {
 	old := s.tr
+	// The debug status is made of several messages that the reword cannot
+	// take apart again; it is described anew in the new language.
+	dst := s.ctl.Status().Debug
+	wasDebug := dst.Active && s.status == s.describeDebug(dst)
 	s.tr = tr
 	s.initMenu()
 	// Texts worded when they were made are worded again in the new language
 	// (a text that is not one of ours, such as a tool's output, stays).
 	rw := func(p *string) { *p = old.Reword(*p, tr) }
 	rw(&s.status)
+	if wasDebug {
+		s.status = s.describeDebug(dst)
+	}
 	if m := s.modal; m != nil {
 		rw(&m.title)
 		rw(&m.msg)
@@ -75,7 +82,7 @@ func (s *state) applyLanguage(tr *i18n.Localizer) {
 func (s *state) setUILanguage(tag string, save bool) {
 	tr, err := i18n.New(tag)
 	if err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	s.applyLanguage(tr)
@@ -83,7 +90,7 @@ func (s *state) setUILanguage(tag string, save bool) {
 		return // without a config folder nothing is written (tests)
 	}
 	if err := settings.SetUILanguage(s.cfg.SettingsPath(), tag); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 	}
 	s.langSig = s.settingsSig()
 }
