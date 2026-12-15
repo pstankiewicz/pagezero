@@ -4457,8 +4457,8 @@ their bits more widely; the status bar gives their number.
 
 `.ctm` files of CharPad versions 1 to 7 open as a tile/map editor
 (`Tools > New Tile/Map Project...` makes a new one: type tile size and map size
-such as `4x4 40x25`, or press a preset button `1x1`, `2x1`, `1x2`, `2x2` or
-`4x4` (the map size is taken from the text, 40x25 without one); `Custom size`
+such as `4x4 40x25`, or press a preset button `1x1`, `2x1`, `1x2`, `2x2`,
+`4x2`, `2x4` or `4x4` (the map size is taken from the text, 40x25 without one); `Custom size`
 sends the typed sizes, any N x M is allowed). Four areas:
 
 - **Character** (left): the pixels of the selected character, drawn with the
