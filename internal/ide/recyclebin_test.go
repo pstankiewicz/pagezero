@@ -91,8 +91,8 @@ func TestShellTrashError(t *testing.T) {
 		want    error
 	}{
 		{0, false, nil},
-		{0, true, ErrNoTrash}, // the user said No to the shell's warning
-		{shOpCancelled, false, ErrNoTrash},
+		{shOpCancelled, false, ErrCancelled},
+		{0, true, ErrCancelled}, // the user said No to the shell's warning,
 		{shNameTooLong, false, ErrNoTrash},
 		{shPathTooDeep, false, ErrNoTrash},
 		{win32Sharing, false, ErrInUse},
@@ -107,7 +107,7 @@ func TestShellTrashError(t *testing.T) {
 	}
 	// An unknown code is neither "no trash" (no delete-for-good prompt) nor in use.
 	got := shellTrashError(0x1234, false)
-	if got == nil || errors.Is(got, ErrNoTrash) || errors.Is(got, ErrInUse) {
+	if got == nil || errors.Is(got, ErrNoTrash) || errors.Is(got, ErrInUse) || !errors.Is(got, ErrTrashFailed) {
 		t.Errorf("unknown code: %v", got)
 	}
 }

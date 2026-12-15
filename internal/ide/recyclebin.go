@@ -19,6 +19,10 @@ var ErrNotInTrash = errors.New("not found in the trash")
 // trash": deleting for good would fail the same way, so nothing is offered.
 var ErrInUse = errors.New("the item is in use or access was denied")
 
+// ErrTrashFailed is returned for a shell code this program does not know. It
+// carries only the code; the UI writes the sentence in its own language.
+var ErrTrashFailed = errors.New("moving to the trash failed")
+
 // Result codes of SHFileOperationW (the DE_* values and Win32 errors it
 // returns) that matter here.
 const (
@@ -35,23 +39,26 @@ const (
 
 // shellTrashError maps the result of SHFileOperationW to an error. ErrNoTrash
 // is only for "the shell would not or could not recycle this" (too long a
-// path, an answer of No to its warning that the item would be deleted for
-// good): the caller then asks the user before deleting for good. A locked or
-// refused item is ErrInUse, and any other code is a plain error.
+// path): the caller then asks the user before deleting for good. An answer
+// of No to the shell's own "delete permanently?" warning (or a cancel) is
+// ErrCancelled: the user already decided, so nothing more is asked. A locked
+// or refused item is ErrInUse, and any other code wraps ErrTrashFailed.
 func shellTrashError(code uint32, aborted bool) error {
 	if code == 0 {
 		if aborted {
-			return ErrNoTrash
+			return ErrCancelled
 		}
 		return nil
 	}
 	switch code {
-	case shOpCancelled, shPathTooDeep, shInvalidFiles, shNameTooLong, shUnknownError:
+	case shOpCancelled:
+		return ErrCancelled
+	case shPathTooDeep, shInvalidFiles, shNameTooLong, shUnknownError:
 		return ErrNoTrash
 	case shAccessDenied, win32AccessDeny, win32Sharing, win32Lock:
 		return ErrInUse
 	}
-	return fmt.Errorf("shell file operation failed (code 0x%x)", code)
+	return fmt.Errorf("%w (shell code 0x%x)", ErrTrashFailed, code)
 }
 
 // maxRecycleCandidates bounds how many $I files one search opens.
