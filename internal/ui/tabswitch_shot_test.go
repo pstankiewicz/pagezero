@@ -50,6 +50,13 @@ func TestTabSwitcherShots(t *testing.T) {
 				r.settle(3)
 				r.shot(t, dir, fmt.Sprintf("tabswitch-%s-%d.png", lang, w))
 			}
+			// Walking past the eighth row scrolls the list.
+			for i := 0; i < 6; i++ {
+				s.stepMRU(1)
+			}
+			r.size = image.Pt(1280, 700)
+			r.settle(3)
+			r.shot(t, dir, fmt.Sprintf("tabswitch-%s-deep.png", lang))
 			s.mruKey(key.Event{Name: key.NameCtrl, State: key.Release})
 		})
 	}
@@ -80,5 +87,13 @@ func TestTabSwitcherLeavesEscapeAndEnter(t *testing.T) {
 	}
 	if got := strings.Join(names, ","); !strings.Contains(got, string(key.NameEscape)) || !strings.Contains(got, string(key.NameReturn)) {
 		t.Fatalf("walk filters: %s", got)
+	}
+}
+
+// The switcher says how many tabs it hides.
+func TestTabSwitcherMoreHint(t *testing.T) {
+	s, _ := testToolsState(t)
+	if got := s.tr.TF("tabswitch_more", map[string]any{"N": 2}); got != "+2 more" {
+		t.Fatalf("hint %q", got)
 	}
 }
