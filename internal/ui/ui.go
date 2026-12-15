@@ -405,7 +405,7 @@ func newState(opts Options, wake func()) *state {
 		s.keymap = km
 		switch {
 		case err != nil:
-			s.status = s.tr.TF("keymap_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("keymap_error", map[string]any{"Err": s.osErrText(err)})
 		case len(warn) > 0:
 			s.status = s.tr.TF("keymap_warning", map[string]any{"Msg": warn[0], "N": len(warn)})
 		}
@@ -572,7 +572,7 @@ func (s *state) open(path string, b *Bench) {
 		t0 := time.Now()
 		d, err := document.Open(path)
 		if err != nil {
-			s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": err})
+			s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": s.osErrText(err)})
 		} else {
 			doc = d
 			if b != nil && d.HL != nil {
@@ -636,7 +636,7 @@ func (s *state) setMinimap(on, save bool) {
 		return // without a config folder nothing is written (tests)
 	}
 	if err := settings.SetEditorMinimap(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 	}
 }
 

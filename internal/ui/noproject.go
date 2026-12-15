@@ -35,7 +35,7 @@ func (s *state) offerProjectFile(kind jobKind) bool {
 		s.status = s.tr.T("noproj_ambiguous")
 		return true
 	case err != nil:
-		s.status = s.tr.TF("noproj_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("noproj_error", map[string]any{"Err": s.osErrText(err)})
 		return true
 	}
 	s.showModal(s.tr.T("noproj_title"), s.tr.TF("noproj_message", map[string]any{"File": filepath.ToSlash(src), "Name": project.FileName}),
@@ -48,7 +48,7 @@ func (s *state) offerProjectFile(kind jobKind) bool {
 // starts the job that asked for it.
 func (s *state) createProjectFile(root string, kind jobKind) {
 	if _, err := ide.WriteDefaultProject(root); err != nil {
-		s.status = s.tr.TF("noproj_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("noproj_error", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	s.afterLoad = func() { s.startJob(kind) }

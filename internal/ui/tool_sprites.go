@@ -113,7 +113,7 @@ func (s *state) spriteFail(td *toolDlg, err error) {
 	if errors.As(err, &ce) && td.ed != nil {
 		td.note = s.tr.TF("gfx_refused", map[string]any{"Why": td.ed.RuleText(ce)})
 	} else {
-		td.note = s.tr.TF("tool_error", map[string]any{"Err": err})
+		td.note = s.tr.TF("tool_error", map[string]any{"Err": s.osErrText(err)})
 	}
 	td.err = true
 }

@@ -170,7 +170,7 @@ func (s *state) newProjectError(err error) string {
 	case errors.Is(err, templates.ErrExists):
 		return s.tr.T("newproj_err_exists")
 	}
-	return s.tr.TF("newproj_err_other", map[string]any{"Err": err})
+	return s.tr.TF("newproj_err_other", map[string]any{"Err": s.osErrText(err)})
 }
 
 // createProject makes the project and opens it. On a mistake the dialog

@@ -106,6 +106,7 @@ type gitPanel struct {
 	msel, mtop   int
 	msg          widget.Editor
 	amend        bool
+	amendedPush  bool // the push that follows is of an amended commit
 	commitFocus  bool
 	note         string
 	noteBad      bool
@@ -384,6 +385,9 @@ func (gp *gitPanel) buildRows() {
 
 // ---- running operations ----
 
+// amendedPushMsg marks a refused push of an amended commit.
+const amendedPushMsg = "amended commit"
+
 // gitErrText says what went wrong in the words of the window.
 func (s *state) gitErrText(err error) string {
 	var ge *gitrepo.Error
@@ -392,6 +396,9 @@ func (s *state) gitErrText(err error) string {
 	}
 	if ge.Reason == "diverged" {
 		return s.tr.T("git_err_diverged")
+	}
+	if ge.Reason == "behind" && ge.Msg == amendedPushMsg {
+		return s.tr.T("git_err_push_amended")
 	}
 	if ge.Reason == "behind" {
 		return s.tr.T("git_err_push_behind")
@@ -752,6 +759,7 @@ func (s *state) gitCommitRun(msg string, amend, all, recheck, push bool) {
 		gp.msg.SetText("")
 		gp.amend = false
 		if push {
+			gp.amendedPush = amend
 			s.gitPush()
 			return
 		}
@@ -870,11 +878,20 @@ func (s *state) gitPush() {
 		return
 	}
 	branch, up := st.Branch, st.Upstream != ""
+	amended := s.gp.amendedPush
+	s.gp.amendedPush = false
 	s.gitJob("push", s.tr.T("git_ok_push"), true, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 		err := c.Push(ctx, branch, up)
 		if gitReason(err) == "behind" {
 			// Learn how far behind the branch is, for the banner.
 			_ = c.Fetch(ctx)
+			var ge *gitrepo.Error
+			if amended && errors.As(err, &ge) {
+				// The remote has the commit that Amend replaced: it needs a force push.
+				d := *ge
+				d.Msg = amendedPushMsg
+				err = &d
+			}
 		}
 		return noValue(err)
 	}, nil)

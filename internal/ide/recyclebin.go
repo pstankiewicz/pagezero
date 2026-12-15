@@ -3,6 +3,8 @@ package ide
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"io/fs"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -11,6 +13,84 @@ import (
 // ErrNotInTrash is returned by an undo when the item is no longer in the
 // trash (it was restored, emptied or never found there).
 var ErrNotInTrash = errors.New("not found in the trash")
+
+// ErrInUse is returned when the trash move failed because the item is locked
+// or refused (a file VICE or a virus scanner holds open). It is not "no
+// trash": deleting for good would fail the same way, so nothing is offered.
+var ErrInUse = errors.New("the item is in use or access was denied")
+
+// Result codes of SHFileOperationW (the DE_* values and Win32 errors it
+// returns) that matter here.
+const (
+	shOpCancelled   = 0x75
+	shAccessDenied  = 0x78
+	shPathTooDeep   = 0x79
+	shInvalidFiles  = 0x7C
+	shNameTooLong   = 0x81
+	shUnknownError  = 0x402
+	win32AccessDeny = 5
+	win32Sharing    = 32
+	win32Lock       = 33
+)
+
+// shellTrashError maps the result of SHFileOperationW to an error. ErrNoTrash
+// is only for "the shell would not or could not recycle this" (too long a
+// path, an answer of No to its warning that the item would be deleted for
+// good): the caller then asks the user before deleting for good. A locked or
+// refused item is ErrInUse, and any other code is a plain error.
+func shellTrashError(code uint32, aborted bool) error {
+	if code == 0 {
+		if aborted {
+			return ErrNoTrash
+		}
+		return nil
+	}
+	switch code {
+	case shOpCancelled, shPathTooDeep, shInvalidFiles, shNameTooLong, shUnknownError:
+		return ErrNoTrash
+	case shAccessDenied, win32AccessDeny, win32Sharing, win32Lock:
+		return ErrInUse
+	}
+	return fmt.Errorf("shell file operation failed (code 0x%x)", code)
+}
+
+// maxRecycleCandidates bounds how many $I files one search opens.
+const maxRecycleCandidates = 64
+
+// recentRecycleFiles returns the names of the $I entries of dir modified at
+// or after notBefore, newest first, at most max. A $I file is written when the
+// item is deleted, so only the last few seconds matter and a bin with
+// thousands of old entries costs no file reads.
+func recentRecycleFiles(ents []fs.DirEntry, notBefore time.Time, max int) []string {
+	type item struct {
+		name string
+		mod  time.Time
+	}
+	var got []item
+	for _, e := range ents {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), "$I") {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil || fi.ModTime().Before(notBefore) {
+			continue
+		}
+		got = append(got, item{e.Name(), fi.ModTime()})
+	}
+	for i := 1; i < len(got); i++ { // insertion sort: the list is short
+		for j := i; j > 0 && got[j].mod.After(got[j-1].mod); j-- {
+			got[j], got[j-1] = got[j-1], got[j]
+		}
+	}
+	if len(got) > max {
+		got = got[:max]
+	}
+	names := make([]string, len(got))
+	for i, g := range got {
+		names[i] = g.name
+	}
+	return names
+}
 
 // The Windows Recycle Bin keeps each deleted item as a pair in
 // <volume>\$Recycle.Bin\<SID>: "$R<id><ext>" is the item and "$I<id><ext>"

@@ -280,3 +280,11 @@ func (b *Buffer) Seal() {
 		b.undo[len(b.undo)-1].kind = Other
 	}
 }
+
+// ClearHistory forgets every undo and redo step. The text stays and counts as
+// saved. It is for text that something else replaced on disk, where undoing
+// would bring back the old text as an unsaved change.
+func (b *Buffer) ClearHistory() {
+	b.undo, b.redo = nil, nil
+	b.clean = 0
+}

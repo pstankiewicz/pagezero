@@ -77,7 +77,7 @@ func (s *state) openBin(path string, disasm bool) bool {
 	}
 	doc, err := tools.OpenHex(path)
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": s.osErrText(err)})
 		return false
 	}
 	bt := &binTab{doc: doc, cpu: s.cpuVariant()}
@@ -591,7 +591,7 @@ func (s *state) binChar(t *binTab, ke key.Event, short bool) {
 		return
 	}
 	if err := t.doc.SetNibble(t.cur, t.nib == 0, byte(v)); err != nil {
-		s.status = s.tr.TF("tool_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("tool_error", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	if t.nib == 0 {

@@ -517,11 +517,12 @@ func (s *state) expDelete(n *node) {
 	}
 	root := s.exp.root.path
 	trash := func() {
+		open := s.openPathsUnder(n.path) // tabs that the delete closes
 		undo, err := ide.MoveToTrashUndo(root, n.path)
 		if !errors.Is(err, ide.ErrNoTrash) {
 			s.finishDelete(n, err)
 			if err == nil {
-				s.trashToast(n, undo)
+				s.trashToast(n, undo, open)
 			}
 			return
 		}
@@ -546,9 +547,25 @@ func (s *state) expDelete(n *node) {
 	s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name}), btns...)
 }
 
+// openPathsUnder lists the files of open documents at or below path.
+func (s *state) openPathsUnder(path string) []string {
+	key := ide.PathKey(path)
+	var out []string
+	for _, d := range s.docs {
+		if d.doc.Path == "" || s.tabsOf(d) == 0 {
+			continue
+		}
+		k := ide.PathKey(d.doc.Path)
+		if k == key || strings.HasPrefix(k, key+string(filepath.Separator)) {
+			out = append(out, d.doc.Path)
+		}
+	}
+	return out
+}
+
 // trashToast tells that n went to the trash and offers to bring it back
 // (where the system allows it) and, after "don't ask again", to ask again.
-func (s *state) trashToast(n *node, undo func() error) {
+func (s *state) trashToast(n *node, undo func() error, reopen []string) {
 	var acts []toastAct
 	if undo != nil {
 		acts = append(acts, toastAct{label: s.tr.T("explorer_trash_undo"), primary: true, act: func() {
@@ -557,6 +574,11 @@ func (s *state) trashToast(n *node, undo func() error) {
 				return
 			}
 			s.expReload(filepath.Dir(n.path))
+			for _, p := range reopen { // the tabs the delete closed come back
+				if od, err := s.openFile(p); err == nil {
+					s.show(od)
+				}
+			}
 			s.status = s.tr.TF("explorer_trash_restored", map[string]any{"Name": n.name})
 		}})
 	}

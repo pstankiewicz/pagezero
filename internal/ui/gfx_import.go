@@ -557,7 +557,7 @@ func (s *state) applyImport() {
 	cur := s.curGfx()
 	if cur != nil && cur.ed.Kind == t.kind && s.sameTarget(cur.ed, t) {
 		if err := cur.ed.Edit(func() error { return s.fillEditor(cur.ed, res, t) }); err != nil {
-			s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": err})
+			s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": s.osErrText(err)})
 			return
 		}
 		s.status = s.tr.TF("gfx_import_applied", map[string]any{"Error": formatErr(res.errv)})
@@ -565,7 +565,7 @@ func (s *state) applyImport() {
 	}
 	ed, err := s.newImported(res, t)
 	if err != nil {
-		s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	ed.Name = strings.TrimSuffix(filepath.Base(d.path), filepath.Ext(d.path))

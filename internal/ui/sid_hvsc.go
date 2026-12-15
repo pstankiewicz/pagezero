@@ -372,7 +372,7 @@ func (s *state) hvscPlay() {
 func (s *state) hvscChoose() {
 	s.ask1(s.dlg.chooseFolder, func(p string) {
 		if err := s.ctl.SetHVSCPath(p); err != nil {
-			s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+			s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 			return
 		}
 		s.sid.hv.docsDone = false

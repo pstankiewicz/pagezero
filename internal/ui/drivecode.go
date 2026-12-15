@@ -69,10 +69,10 @@ func (s *state) setDriveCodeFile(rel string) {
 	on := !p.IsDriveCode(rel)
 	switch err := project.SetDriveCode(p.Root, rel, on); {
 	case errors.Is(err, project.ErrUnsafeEdit):
-		s.status = s.tr.T("status_drivecode_unsafe")
+		s.tomlFailed(s.tr.T("status_drivecode_unsafe"), err)
 		return
 	case err != nil:
-		s.status = s.tr.TF("status_drivecode_failed", map[string]any{"Err": s.fileEditErr(err)})
+		s.tomlFailed(s.tr.TF("status_drivecode_failed", map[string]any{"Err": s.fileEditErr(err)}), err)
 		return
 	}
 	s.tomlEdited()

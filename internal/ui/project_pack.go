@@ -129,7 +129,7 @@ func (s *state) portCheck(then func([]portable.Issue)) {
 		is, err := portable.Check(root)
 		return func() {
 			if err != nil {
-				s.status = s.tr.TF("status_port_failed", map[string]any{"Err": err})
+				s.status = s.tr.TF("status_port_failed", map[string]any{"Err": s.osErrText(err)})
 				return
 			}
 			s.pk.issues = is
@@ -176,7 +176,7 @@ func (s *state) portFixSelected() {
 		return
 	}
 	if err := portable.ApplyFix(s.ws.Project.Root, it); err != nil {
-		s.status = s.tr.TF("status_port_fix_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("status_port_fix_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	s.afterPortFix(1)
@@ -188,7 +188,7 @@ func (s *state) portFixAll() {
 	}
 	n, err := portable.FixAll(s.ws.Project.Root, s.pk.issues)
 	if err != nil {
-		s.status = s.tr.TF("status_port_fix_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("status_port_fix_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	s.afterPortFix(n)
@@ -246,7 +246,7 @@ func (s *state) doExport(root, out, name string) {
 		res, err := pzpack.ExportFile(root, out, name)
 		return func() {
 			if err != nil {
-				s.status = s.tr.TF("status_pack_export_failed", map[string]any{"Err": err})
+				s.status = s.tr.TF("status_pack_export_failed", map[string]any{"Err": s.osErrText(err)})
 				return
 			}
 			s.tut.exports++
@@ -272,7 +272,7 @@ func (s *state) doImport(pkg, dest string) {
 			case errors.Is(err, pzpack.ErrNotEmpty):
 				s.status = s.tr.T("status_pack_not_empty")
 			case err != nil:
-				s.status = s.tr.TF("status_pack_import_failed", map[string]any{"Err": err})
+				s.status = s.tr.TF("status_pack_import_failed", map[string]any{"Err": s.osErrText(err)})
 			default:
 				s.status = s.tr.TF("status_pack_imported", map[string]any{"Name": man.Name, "Files": len(man.Files)})
 				s.openFolderPath(dest)

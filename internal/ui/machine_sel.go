@@ -110,10 +110,10 @@ func (s *state) setMachine(id, expansion string) {
 	}
 	switch err := project.SetMachine(p.Root, id, expansion); {
 	case errors.Is(err, project.ErrUnsafeEdit):
-		s.status = s.tr.T("tb_machine_unsafe")
+		s.tomlFailed(s.tr.T("tb_machine_unsafe"), err)
 		return
 	case err != nil:
-		s.status = s.tr.TF("tb_machine_failed", map[string]any{"Err": s.fileEditErr(err)})
+		s.tomlFailed(s.tr.TF("tb_machine_failed", map[string]any{"Err": s.fileEditErr(err)}), err)
 		return
 	}
 	s.tomlEdited()

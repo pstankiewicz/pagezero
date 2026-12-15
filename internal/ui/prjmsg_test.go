@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,5 +81,42 @@ func TestToolMessagesNameTheSettingsFileSection(t *testing.T) {
 				t.Errorf("%s %s: %q", lang, k, got)
 			}
 		}
+	}
+}
+
+// A broken pagezero.toml says where the mistake is, in the UI's language, and
+// never shows the English text of the TOML library.
+func TestSyntaxIssueNamesLineAndColumn(t *testing.T) {
+	_, err := project.Parse([]byte("name = \"x\"\nmachine = = 3\n"), t.TempDir())
+	var ve *project.ValidationError
+	if !errors.As(err, &ve) || len(ve.Issues) != 1 {
+		t.Fatalf("err %v", err)
+	}
+	is := ve.Issues[0]
+	pl, err := i18n.New("pl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &state{tr: pl}
+	got, ok := s.keyedMessage(is.Key, is.Arg)
+	want := fmt.Sprintf("linii %d, kolumnie %d", is.Line, is.Col)
+	if !ok || !strings.Contains(got, want) || is.Line != 2 || strings.Contains(got, "expected") {
+		t.Fatalf("got %q, want it to contain %q (line %d col %d)", got, want, is.Line, is.Col)
+	}
+}
+
+func TestTomlFailedOffersToOpenTheFile(t *testing.T) {
+	root := demoProject(t)
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitTree()
+	s := h.s
+	s.tomlFailed("could not change", errors.New("other"))
+	acts := toastActLabels(s, "toml-edit")
+	if len(acts) != 1 || acts[0].label != s.tr.T("toml_open_action") {
+		t.Fatalf("acts %+v", acts)
+	}
+	acts[0].act()
+	if od := s.tomlDoc(); od == nil {
+		t.Fatal("pagezero.toml was not opened")
 	}
 }
