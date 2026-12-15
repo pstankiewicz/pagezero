@@ -20,7 +20,6 @@ var rawErrorUses = map[string]int{
 	"errtext.go":      1, // osErrText: an error that is not about files keeps its own text
 	"find.go":         1,
 	"gfx_import.go":   1,
-	"gametests.go":    5, // the text of the OS, of VICE or of a test file the user wrote
 	"mega65_debug.go": 4, // keys of the translation table of the MEGA65 breakpoint refusals, never shown
 	"gitpanel.go":     2, // the text of git itself, or of the system when git cannot start
 	"memmap.go":       1,
