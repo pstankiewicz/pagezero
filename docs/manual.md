@@ -2350,7 +2350,8 @@ The one exception is the menu bar on a Mac, which is the system's.
   - At the left the state, with an icon: Ready (or No project), Building
     with a turning circle (it turns only while work runs), Starting VICE,
     Running in VICE, Built in 180 ms, Build failed, the debugger's state
-    (Running, Stopped at $0803, Stopped in drive 8 at $0501), Recording game
+    (Running, Paused at $0803, Paused in drive 8 at $0501; Pause and a
+    breakpoint both say Paused, Stop ends the session), Recording game
     test. Next to it the counts of errors and warnings; a click opens the
     Problems panel (so does a click on Build failed).
   - In the middle the latest message (what was saved, why something was
@@ -2949,7 +2950,8 @@ has the keyboard:
 - These keys stay the IDE's:
   - `Ctrl+S` (save) and `Ctrl+Space` (completion);
   - Ctrl with Alt, because Ctrl+Alt is AltGr on Windows and types Polish
-    letters;
+    letters (the Linux keys of the window-manager commands, Ctrl+Alt+U and
+    so on, are the one exception: Linux has no AltGr on Ctrl+Alt);
   - Ctrl with a digit, and the function keys (`Ctrl+Tab`, `Ctrl+F5`, F5,
     F9 ...).
 - **Ctrl+Shift+letter runs the IDE command of Ctrl+letter.** This works
@@ -3625,7 +3627,8 @@ hide the debug panels):
 - Step Over, Step Into, Step Out and Run to Cursor;
 - Apply Changes (the same as Alt+F5; on while the program runs);
 - Step Back, Step Back Over and Run Back, when the session records a timeline
-  for reverse debugging;
+  for reverse debugging (Step Back is Ctrl+Alt+I on Linux; the other two keep
+  their Alt+Shift keys);
 - Computer / Drive 8, when the program can be debugged in the drive (see
   "Debugging drive code");
 - at the right end a button that shows or hides the debug panels.
@@ -3852,8 +3855,8 @@ reports cycles, raster lines and frames (the average over
 PageZero records a VICE snapshot at every stop and every second while the
 program runs, and can go back:
 
-- `Debug > Step Back` (Alt+F11; JetBrains keymap Alt+Shift+F7; macOS
-  Cmd+Alt+Shift+I) undoes one instruction; in a BASIC program it goes back to
+- `Debug > Step Back` (Alt+F11; JetBrains keymap Alt+Shift+F7; Ctrl+Alt+I on
+  Linux, where the window manager takes Alt+F11; macOS Cmd+Alt+Shift+I) undoes one instruction; in a BASIC program it goes back to
   the start of the previous line.
 - `Debug > Reverse > Undo Last Step` (Alt+Shift+F11, Cmd+Alt+Shift+U on a Mac; the Undo Step button of
   the debug toolbar) goes back to the stop before the current one, however far
@@ -5444,7 +5447,8 @@ itself.
 The default keymap is VS Code style. In the tables, **Mod** is Cmd on a Mac and
 Ctrl on Windows and Linux. A key written with Ctrl is the real Ctrl key on
 Windows and Linux; on a Mac see the table after this one. Ctrl+Alt is avoided
-for new bindings because Windows treats it as AltGr (Polish letters).
+for new bindings because Windows treats it as AltGr (Polish letters); only the
+Linux keys listed in the Linux section below use it.
 
 Many keys are Alt+Shift+letter or digit on Windows and Linux. When two keyboard
 layouts are installed, Windows switches the input language on Alt+Shift pressed
@@ -5705,7 +5709,8 @@ start-up errors there (on Windows there is no console window).
   "ntsc"`.** The named key has a wrong value; fix the file. A project error
   names the key in `pagezero.toml`.
 - **Keyboard: Alt+Gr letters.** Ctrl+Alt is not used for shortcuts that matter
-  on Windows, so Polish letters can be typed.
+  on Windows, so Polish letters can be typed (the Linux-only Ctrl+Alt keys are
+  not active on Windows).
 - **PageZero closed by itself (a crash).** The Go stack of the crash is
   appended to `crash.log` in the PageZero folder (macOS:
   `~/Library/Application Support/pagezero`, Windows: `%AppData%\pagezero`,

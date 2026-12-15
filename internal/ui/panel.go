@@ -30,6 +30,7 @@ const panelRows = 8
 // built only while the panel is visible.
 type panelText struct {
 	Title, Counts, Empty, More string
+	CountsShort                string // the counts in a form for a narrow panel
 	TestsOnly                  string // the toggle that lists only the test results
 	EmptyTests                 string // the list is empty with the tests-only filter on
 	Panel                      string // the accessible role word, "panel"
@@ -111,6 +112,8 @@ type problemsPanel struct {
 	activated int
 
 	top int // first visible row
+	// counts is the count text the header drew last (a test reads it).
+	counts string
 	// filterX is where the "Tests only" toggle starts in the header.
 	filterX int
 	// hoverToggle says the pointer is on the toggle since hoverSince; the
@@ -159,18 +162,19 @@ func (s *state) toggleTip(gtx layout.Context, size image.Point) {
 
 func (s *state) panelText() panelText {
 	return panelText{
-		Title:      s.tr.T("problems_title"),
-		Panel:      s.tr.T("a11y_panel"),
-		Counts:     s.tr.TF("problems_counts", map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings}),
-		Empty:      s.tr.T("problems_empty"),
-		TestsOnly:  s.tr.T("problems_tests_only"),
-		EmptyTests: s.tr.T("problems_empty_tests"),
-		More:       s.tr.TF("problems_more", map[string]any{"N": s.probs.Dropped}),
-		Error:      s.tr.T("severity_error"),
-		Warning:    s.tr.T("severity_warning"),
-		Info:       s.tr.T("severity_info"),
-		Message:    s.problemMessage,
-		Tool:       s.problemTool,
+		Title:       s.tr.T("problems_title"),
+		Panel:       s.tr.T("a11y_panel"),
+		Counts:      s.problemCounts(false),
+		CountsShort: s.problemCounts(true),
+		Empty:       s.tr.T("problems_empty"),
+		TestsOnly:   s.tr.T("problems_tests_only"),
+		EmptyTests:  s.tr.T("problems_empty_tests"),
+		More:        s.tr.TF("problems_more", map[string]any{"N": s.probs.Dropped}),
+		Error:       s.tr.T("severity_error"),
+		Warning:     s.tr.T("severity_warning"),
+		Info:        s.tr.T("severity_info"),
+		Message:     s.problemMessage,
+		Tool:        s.problemTool,
 	}
 }
 
@@ -288,19 +292,30 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 			textSpy(txt)
 		}
 		lb := material.Label(th, unit.Sp(12), txt)
-		lb.Color, lb.MaxLines = c, 1
+		lb.Color, lb.MaxLines, lb.Truncator = c, 1, "…"
 		cgtx := gtx
 		cgtx.Constraints = layout.Exact(image.Pt(max(w, 1), p.rowH))
 		defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(y)))).Push(gtx.Ops).Pop()
 		lb.Layout(cgtx)
 	}
 	pad := gtx.Dp(8)
-	label(pad, 0, size.X/3, tx.Title, st.Kinds[syntax.Plain])
-	counts := tx.Counts
+	// The counts start right after the title, so a narrow panel keeps room
+	// for the test badge; when the long form does not fit, the short one is
+	// used, and what still does not fit ends with an ellipsis.
+	titleW := textWidth(gtx, th, unit.Sp(12), tx.Title)
+	countsX := pad + titleW + 2*pad
+	label(pad, 0, titleW+pad, tx.Title, st.Kinds[syntax.Plain])
+	counts, short := tx.Counts, tx.CountsShort
 	if l.Dropped > 0 {
 		counts += "   " + tx.More
+		short += "   " + tx.More
 	}
-	label(size.X/3, 0, max(p.filterX-size.X/3-pad, 1), counts, st.GutterText)
+	countsW := max(p.filterX-countsX-pad, 1)
+	if textWidth(gtx, th, unit.Sp(12), counts) > countsW && short != "" {
+		counts = short
+	}
+	p.counts = counts
+	label(countsX, 0, countsW, counts, st.GutterText)
 	mark := "[ ] "
 	if l.Filtered() {
 		mark = "[x] "
@@ -385,8 +400,12 @@ func (s *state) toggleTestsOnly() {
 // problemCounts is the count line of the Problems header; with test results
 // in the list it also tells how many passed and failed, so the "Tests only"
 // filter is not needed to see the outcome.
-func (s *state) problemCounts() string {
-	out := s.tr.TF("problems_counts", map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings})
+func (s *state) problemCounts(short bool) string {
+	key, badge := "problems_counts", "problems_tests_badge"
+	if short {
+		key, badge = "problems_counts_short", "problems_tests_badge_short"
+	}
+	out := s.tr.TF(key, map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings})
 	pass, fail := 0, 0
 	s.probs.Each(func(p problems.Problem) {
 		if !isTestProblem(p) {
@@ -399,7 +418,19 @@ func (s *state) problemCounts() string {
 		}
 	})
 	if pass+fail > 0 {
-		out += "   " + s.tr.TF("problems_tests_badge", map[string]any{"Pass": pass, "Fail": fail})
+		out += "   " + s.tr.TF(badge, map[string]any{"Pass": pass, "Fail": fail})
 	}
 	return out
+}
+
+// textWidth is the width in pixels of one line of text at the size sp.
+func textWidth(gtx layout.Context, th *material.Theme, sp unit.Sp, txt string) int {
+	lb := material.Label(th, sp, txt)
+	lb.MaxLines = 1
+	g := gtx
+	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
+	m := op.Record(gtx.Ops)
+	d := lb.Layout(g)
+	m.Stop()
+	return d.Size.X
 }

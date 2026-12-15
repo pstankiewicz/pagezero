@@ -587,8 +587,14 @@ func (s *state) ask(label, initial string, buttons []askButton, submit func(stri
 	if s.askIsShownOrQueued(label, buttons) {
 		return
 	}
-	if cur := s.gfx.ask; cur != nil && !cur.hasText && !a.hasText && len(cur.buttons) > 0 && len(a.buttons) > 0 && len(s.gfx.askQueue) < maxAskQueue {
-		// A second question waits for the answer to the first.
+	if cur := s.gfx.ask; cur != nil && !cur.hasText && !a.hasText && len(cur.buttons) > 0 && len(a.buttons) > 0 {
+		// A second question waits for the answer to the first. When the
+		// queue is full the new one is refused (and said so); the shown and
+		// the waiting ones stay.
+		if len(s.gfx.askQueue) >= maxAskQueue {
+			s.status = s.tr.T("ask_overflow_ignored")
+			return
+		}
 		s.gfx.askQueue = append(s.gfx.askQueue, a)
 		return
 	}
@@ -602,7 +608,19 @@ func (s *state) askIsShownOrQueued(label string, buttons []askButton) bool {
 	if len(buttons) == 0 {
 		return false
 	}
-	same := func(a *askStrip) bool { return a != nil && !a.hasText && a.label == label }
+	same := func(a *askStrip) bool {
+		if a == nil || a.hasText || a.label != label || len(a.buttons) != len(buttons) {
+			return false
+		}
+		// Same words on the same buttons: a different question that shares
+		// a label (another file) has other button texts or none to compare.
+		for i := range buttons {
+			if a.buttons[i].label != buttons[i].label {
+				return false
+			}
+		}
+		return true
+	}
 	if same(s.gfx.ask) {
 		return true
 	}
@@ -635,7 +653,7 @@ func (s *state) askLabel(a *askStrip) string {
 	return a.label
 }
 
-// askEnterGuard is how long Enter is ignored after a queued question appears.
+// askEnterGuard is how long Enter and Escape are ignored after a queued question appears.
 const askEnterGuard = 300 * time.Millisecond
 
 // maxAskQueue is how many questions may wait behind the shown one.
@@ -689,6 +707,11 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 			break
 		}
 		if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
+			// Like Enter, Escape is ignored for a moment on a question that
+			// just came from the queue, so a double tap does not cancel two.
+			if !a.promoted.IsZero() && time.Since(a.promoted) < askEnterGuard {
+				continue
+			}
 			s.closeAsk()
 			return layout.Dimensions{Size: size}
 		}
