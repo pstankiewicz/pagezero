@@ -15,6 +15,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// shFileOp is SHFILEOPSTRUCTW in its 64-bit layout (Go alignment equals it).
+// A 32-bit build would need the packed layout, so it is refused at compile time.
+const _ = uint(unsafe.Sizeof(uintptr(0)) - 8)
+
 // shFileOp is SHFILEOPSTRUCTW.
 type shFileOp struct {
 	Hwnd         uintptr
@@ -58,6 +62,15 @@ func trashUndo(path string) (func() error, error) {
 		return nil, nil
 	}
 	ent, ok := findRecycle(vol, abs, start)
+	if !ok {
+		// The shell records the resolved path when the project was reached
+		// through a junction, a subst drive or a short 8.3 name.
+		if r, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
+			if alt := filepath.Join(r, filepath.Base(abs)); !strings.EqualFold(alt, abs) {
+				ent, ok = findRecycle(filepath.VolumeName(alt), alt, start)
+			}
+		}
+	}
 	if !ok {
 		return nil, nil // moved, but not found: no Undo button that cannot work
 	}

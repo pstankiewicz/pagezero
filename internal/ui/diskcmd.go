@@ -397,6 +397,9 @@ func (s *state) diskImportDialog(t *diskTab) {
 	s.askImportPath(func(ps []string) { s.diskImportMany(t, ps) })
 }
 
+// maxImportPaths bounds how many comma separated paths one import question takes.
+const maxImportPaths = 64
+
 // askImportPath asks which host files to import into a disk image and calls
 // do with them. With a project open the question takes the path of a file of
 // the project (a typed name is relative to the project folder) and Browse
@@ -414,16 +417,30 @@ func (s *state) askImportPath(do func(paths []string)) {
 		start = "assets/"
 	}
 	s.ask(s.tr.T("disk_import_prompt"), start, []askButton{{label: s.tr.T("newproj_browse"), act: browse}}, func(text string) {
-		abs, err := s.resolveUserPath(text)
-		if err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
+		var paths []string
+		for _, part := range strings.Split(text, ",") {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			if len(paths) >= maxImportPaths {
+				break
+			}
+			abs, err := s.resolveUserPath(part)
+			if err != nil {
+				s.status = s.tr.TF("error_save", map[string]any{"Name": part, "Err": s.osErrText(err)})
+				return
+			}
+			if st, err := os.Stat(abs); err != nil || st.IsDir() {
+				s.status = s.tr.TF("disk_import_not_file", map[string]any{"Name": part})
+				return
+			}
+			paths = append(paths, abs)
+		}
+		if len(paths) == 0 {
 			return
 		}
-		if st, err := os.Stat(abs); err != nil || st.IsDir() {
-			s.status = s.tr.TF("disk_import_not_file", map[string]any{"Name": text})
-			return
-		}
-		do([]string{abs})
+		do(paths)
 	})
 	s.gfx.ask.wide = true
 }

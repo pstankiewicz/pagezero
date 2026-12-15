@@ -2040,7 +2040,7 @@ sid_hv_docs_missing = "Nie znaleziono DOCUMENTS/STIL.txt lub Songlengths.md5: ko
 
 # Obrazy dysków i taśmy
 disk_btn_import = "Importuj…"
-disk_import_prompt = "Importuj plik projektu (jego ścieżka) albo Przeglądaj:"
+disk_import_prompt = "Importuj pliki projektu (ścieżki oddzielone przecinkami) albo Przeglądaj:"
 disk_import_not_file = "{{.Name}} nie jest plikiem."
 disk_btn_export = "Eksportuj…"
 disk_btn_rename = "Zmień nazwę"

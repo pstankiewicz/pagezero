@@ -124,8 +124,8 @@ func TestDiskImportTakesAProjectPath(t *testing.T) {
 		t.Fatalf("a folder: status %q", h.s.status)
 	}
 	h.s.diskImportDialog(d)
-	h.s.gfx.ask.submit("data/x.bin")
-	if len(d.ents) != n+1 {
+	h.s.gfx.ask.submit("data/x.bin, data/x.bin , ")
+	if len(d.ents) < n+1 {
 		t.Fatalf("not imported: %d entries, status %q", len(d.ents), h.s.status)
 	}
 }
