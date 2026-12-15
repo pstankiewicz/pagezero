@@ -401,11 +401,11 @@ func (s *state) toggleTestsOnly() {
 // in the list it also tells how many passed and failed, so the "Tests only"
 // filter is not needed to see the outcome.
 func (s *state) problemCounts(short bool) string {
-	key, badge := "problems_counts", "problems_tests_badge"
+	c := map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings}
+	out := s.tr.TF("problems_counts", c)
 	if short {
-		key, badge = "problems_counts_short", "problems_tests_badge_short"
+		out = s.tr.TF("problems_counts_short", c)
 	}
-	out := s.tr.TF(key, map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings})
 	pass, fail := 0, 0
 	s.probs.Each(func(p problems.Problem) {
 		if !isTestProblem(p) {
@@ -418,7 +418,12 @@ func (s *state) problemCounts(short bool) string {
 		}
 	})
 	if pass+fail > 0 {
-		out += "   " + s.tr.TF(badge, map[string]any{"Pass": pass, "Fail": fail})
+		n := map[string]any{"Pass": pass, "Fail": fail}
+		if short {
+			out += "   " + s.tr.TF("problems_tests_badge_short", n)
+		} else {
+			out += "   " + s.tr.TF("problems_tests_badge", n)
+		}
 	}
 	return out
 }
