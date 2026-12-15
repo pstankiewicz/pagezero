@@ -251,6 +251,9 @@ func TestToolsResumeForAnyTool(t *testing.T) {
 	if s.xt.open {
 		t.Error("the Tools window stays open over the job")
 	}
+	// The job writes into the project; let it finish before the temp
+	// folder is removed.
+	h.waitFor("the job to end", func() bool { return !s.ctl.Status().Busy && !s.ctl.Status().Running })
 }
 
 // Closing the window with the tool still missing drops the waiting job.

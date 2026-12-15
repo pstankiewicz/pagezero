@@ -290,15 +290,16 @@ func dockKeys(mac bool) []Binding {
 	for i, c := range GroupCommands {
 		out = append(out, Binding{c, key.Name(string(rune('1' + i))), mods, false})
 	}
-	// Commands that had no key: the debug dock (Ctrl+J), Run on Ultimate
+	// Commands that had no key: the debug dock (Alt+Shift+J), Run on Ultimate
 	// and Record Game Test (the Git modifiers), Live Preview and Run to
 	// Raster (the modifiers of the other debug keys). The chords are free in
 	// both presets and on every system (keymap_nofn_test.go).
-	// (Cmd+J is the editor's on a Mac, so the dock takes Cmd+Alt+Shift+J.)
+	// (Ctrl+J and Cmd+J are the editor's, so the dock takes Alt+Shift+J, or
+	// Cmd+Alt+Shift+J on a Mac.)
 	// Note: Cmd+Alt+Shift+V is "Paste and Match Style" in AppKit apps with an
 	// Edit menu. Gio has none, so the key reaches the window; check it again if
 	// a native Edit menu is ever added.
-	toggle, dbgMods := ctrl, alt|shift
+	toggle, dbgMods := alt|shift, alt|shift
 	if mac {
 		toggle, dbgMods = cmd|alt|shift, cmd|alt|shift
 	}
