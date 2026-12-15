@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Undo Delete puts back the unsaved text of a tab that the delete closed (the tab returns still modified); `Edit > Undo Delete of...` lists the last ten deletes; a project that fails to load shows an `Open pagezero.toml` toast at the mistake; on Windows the trash undo finds the bin entry of a path on a `subst` drive (untested on Windows); a manual Windows checklist is in `docs/windows-trash-checklist.md`.
+
 - Audit 7, area C: on Windows, answering No to the system's "delete permanently?" warning cancels quietly instead of asking a second time (new `ErrCancelled`); Undo Delete keeps its entry when the restore fails because the name is taken again or access is denied, so it can be retried; deleting a file with unsaved edits in an open tab says so in the confirm text and always asks, even after "don't ask again"; an unknown shell code of the trash move is a translated message; the game-test recorder no longer shows the raw OS text of a write error.
 - The raw error guard (`rawerr_test.go`) now checks per code line (not per file) every message argument with a bare error-like value whatever its key, `fmt.Sprint*` with an error and `Error()`, and fails on stale allowlist entries.
 - Git button labels use sentence case ("Delete tag...", "Drop stash...", "Commit and push"); the Git panel Push, Pull and Fetch buttons show their keys in a tooltip.
