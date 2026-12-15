@@ -1,6 +1,6 @@
 # Handover
 
-State of PageZero as of 2026-12-15 (branch `f20-release`), for whoever continues the work. Read this
+State of PageZero as of 2026-12-15 (branch `f24-release`), for whoever continues the work. Read this
 file, [`CLAUDE.md`](../CLAUDE.md) (working rules) and
 [`docs/spec-en.md`](spec-en.md) (or the original [`spec-pl.md`](spec-pl.md))
 first. User-facing facts are in the [manual](manual.md) and the
@@ -27,14 +27,15 @@ first. User-facing facts are in the [manual](manual.md) and the
   repository is public.
 - **1.4.0 is prepared, not tagged or published** (that is the owner's step).
   `baseVersion` in `tools/release/util.go` is `1.4.0` and `CHANGELOG.md` has
-  the `[1.4.0] - 2026-12-15` section. It was integrated on `f20-int` from
-  `f20-*` branches: Rename Symbol (labels, scopes and BASIC variables), the
+  the `[1.4.0] - 2026-12-15` section. It was integrated through the `f20-int` to
+  `f23-int` branches (from `f20-*` to `f23-*` branches) and prepared on
+  `f24-release`: Rename Symbol (labels, scopes and BASIC variables), the
   palette with prefixes, References panel, Replace in Files undo, Git History
   split view, editable Memory tab, dock splitter, Undo Delete, Ctrl+Tab recent
-  tab list, a reworked start screen, Settings and Tools window, and eight
+  tab list, a reworked start screen, Settings and Tools window, and eleven
   audit rounds of fixes. Not tried on real systems: the Windows Recycle Bin
   undo and the `subst` drive fallback (checklist in
-  `docs/windows-trash-checklist.md`), the Linux Ctrl+Alt keys (window managers
+  `docs/windows-trash-checklist.md`), the volume trash on a second drive, the Linux Ctrl+Alt keys (window managers
   take Alt+F-keys and Alt+Shift letters) and the Ctrl+Tab switcher on Windows
   and Linux.
 - **1.3** was integrated on `f13-int` from `f13-*` branches: the UX
@@ -440,7 +441,7 @@ are merged into `main` through `release-1.0`.
 | 1.1 | `release-1.1`: tutorial, native macOS menu bar, Polish menus, drop of files, smoke harness (`f11-*` branches) |
 | 1.2 | `release-1.2`: `f12-*` branches merged (tiles, Vim keys, word wrap, heat map, gfx formats, Ultimate keychain, shared assembly, 6502 tests, VIC-20, Git, cartridges, accessibility, Lua scripts, verify, docs) |
 | 1.3 | `f13-int` then `release-1.3`: `f13-*` branches (UX modernisation, Plus/4, C128, X16, MEGA65, reverse debugging, coverage, Apply Changes, tapes, guest languages, encyclopedia, examples) |
-| 1.4 | `f20-int` then `f20-release`: `f20-*` branches (usability audits 1 to 8, Rename Symbol, palette, References, Replace in Files undo, Undo Delete, Ctrl+Tab list) |
+| 1.4 | `f20-int` ... `f23-int` then `f24-release`: `f20-*` to `f23-*` branches (usability audits 1 to 11, Rename Symbol, palette, References, Replace in Files undo, Undo Delete, Ctrl+Tab list) |
 
 The phase gates and what each branch held in detail are in the Git history
 (`git log --merges`). Old `ci-fix-m*` and `worktree-agent-*` branches are

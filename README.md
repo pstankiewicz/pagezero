@@ -147,7 +147,7 @@ panel, Replace in Files with undo, a split Git History view, editable memory and
 dock splitter in the debugger, Debug to Here, Frame Capture, a reworked start screen,
 New Project, Settings and Tools window, Undo Delete, and a Ctrl+Tab list of recent tabs.
 Not done yet: Apple notarization and
-Windows code signing. The Windows Recycle Bin undo, the Linux Ctrl+Alt keys and the
+Windows code signing. The Windows Recycle Bin undo, the volume trash on a second drive, the Linux Ctrl+Alt keys and the
 Ctrl+Tab switcher on Windows and Linux were not tried on real systems. The manual's last section,
 [What was and was not verified](docs/manual.md#25-what-was-and-was-not-verified),
 says which parts were tried on real systems and tools.
