@@ -136,7 +136,6 @@ var sameInPolish = map[string]bool{
 	"git_tag_kind":                true,
 	"git_stash_kind":              true,
 	"git_btn_rebase":              true,
-	"git_btn_pull_merge":          true,
 	"git_btn_pull_rebase":         true,
 	"git_mod_ok":                  true,
 	"git_rebase_title":            true,
@@ -214,6 +213,37 @@ func TestPolishSpriteSpelling(t *testing.T) {
 		for _, bad := range []string{"sprajt", "duszek", "duszk"} {
 			if strings.Contains(low, bad) {
 				t.Errorf("%s: %q contains %q, use sprite", k, v, bad)
+			}
+		}
+	}
+}
+
+// TestPolishGitTermsAreConsistent pins one term per Git concept in the Polish
+// texts: stash (never "schowek", which is the clipboard), scal- for merge,
+// wypchnij for push.
+func TestPolishGitTermsAreConsistent(t *testing.T) {
+	m, err := messageIDs("pl")
+	if err != nil || len(m) == 0 {
+		t.Fatal(err)
+	}
+	var i int
+	for j, f := range localeFiles {
+		if f.name == "pl" {
+			i = j
+		}
+	}
+	msgs, err := readLocale(i)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, s := range msgs {
+		if !strings.HasPrefix(id, "git_") && !strings.HasPrefix(id, "cmd_git_") {
+			continue
+		}
+		low := strings.ToLower(s)
+		for _, bad := range []string{"schowek", "schowk", "wyślij", "wysłan", "wysłano", "merge lub", "merge "} {
+			if strings.Contains(low, bad) {
+				t.Errorf("%s: %q uses %q, which is not the agreed term", id, s, bad)
 			}
 		}
 	}

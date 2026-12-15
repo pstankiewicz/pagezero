@@ -250,3 +250,23 @@ func TestCommandTitlesUseOneEllipsis(t *testing.T) {
 		}
 	}
 }
+
+// TestNoAsciiEllipsis checks that a message ends or starts with the single
+// character "…", not three dots. Three dots inside a message stay where they
+// are syntax (BASIC keywords, "mem[...]").
+func TestNoAsciiEllipsis(t *testing.T) {
+	for i, f := range localeFiles {
+		m, err := readLocale(i)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for id, s := range m {
+			if strings.HasPrefix(id, "basic_kw_") {
+				continue // BASIC syntax
+			}
+			if strings.HasSuffix(s, "...") || strings.HasPrefix(s, "...") {
+				t.Errorf("%s: message %q uses three dots: %q", f.name, id, s)
+			}
+		}
+	}
+}

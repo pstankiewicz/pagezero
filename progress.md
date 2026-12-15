@@ -28,3 +28,5 @@ See task_plan.md.
 - 2026-12-15: audit 7 fixes merged (A, B, C, two load-flaky tests); full verify OK: start 375 ms, RAM 60/104 MB, idle CPU 0.02 %, binary 25.9 MB.
 - 2026-12-15: audit 8 done (docs/audit/audit8-area-*.md): A 0 bugs/3 problems/3 proposals, B 0/4/3, C 1/6/2. Fix round f20-fix-a/b/c started.
 - 2026-12-15: audit 8 fixes merged in f20-int; 1.4.0 prepared on f20-release (not tagged). Full verify green except one noisy cold start (401.7 ms); A/B rerun release vs main 328-348 ms vs 330-336 ms. Owner: audit 9 next, tag 1.4.0 only after a clean audit.
+- 2026-12-15: audit 9 done (docs/audit/audit9-area-*.md): A 0 bugs/1 problem/2 proposals, B 0/1/3, C 0/3/8. Fix round f21-fix-a/b/c started.
+- 2026-12-15: audit 9 fixes merged in f21-int (A, B, C plus review fixes: Polish push = wypchnij, volume trash refuses symlinks and foreign owners). Full verify+bench green (5979 tests, race 1507). Untested on real OS: Windows bin wording, volume trash on a second disk. Audit 10 next.

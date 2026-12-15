@@ -232,6 +232,7 @@ type Editor struct {
 	// Set by the last layout.
 	lineH, gutterW, markW, bulbW, visLines, visCols int
 	advance                                         fixed.Int26_6
+	infoOff                                         bool          // the info columns are hidden: the text area is too narrow
 	gutAdv                                          fixed.Int26_6 // the text font's advance, for the gutter
 	cellCols                                        int           // columns of a PETSCII cell
 	metricsFor                                      unit.Metric
@@ -679,10 +680,17 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		e.bulbW = e.lineH * 3 / 4
 	}
 	foldW := e.foldColW()
+	e.infoOff = false
 	infoW := e.infoW()
 	e.gutterW = e.markW + e.bulbW + (digits+2)*int(e.gutAdv)/64 + gtx.Dp(8) + foldW + infoW
 	e.mmSetup(gtx)
 	textW := e.size.X - e.mm.w
+	if infoW > 0 && !infoFits(textW, e.gutterW, int(e.advance)) {
+		// Too narrow for code next to the info columns: drop them.
+		e.infoOff = true
+		e.gutterW -= infoW
+		infoW = 0
+	}
 	e.visLines = max(e.size.Y/e.lineH, 1)
 	e.visCols = max((textW-e.gutterW)*64/int(e.advance), 1)
 	e.wrapSync()

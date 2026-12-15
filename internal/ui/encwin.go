@@ -25,6 +25,7 @@ import (
 	"pagezero/internal/helpref"
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
+	"pagezero/internal/ui/kit"
 )
 
 // The Encyclopedia window (Help > Encyclopedia, the palette, and the
@@ -93,7 +94,14 @@ type encWin struct {
 	rowsFor string // cur + language + columns the rows were made for
 	top     int
 	page    int // rows of the last frame's view
-	imgs    map[string]*encPic
+
+	// The result list: its first visible row, the wheel remainder and the
+	// selection the offset was last fitted to.
+	listTop, listSeen int
+	listAcc           float32
+	listArea          hit
+
+	imgs map[string]*encPic
 
 	runDir string // the temporary folder of the last Run step
 
@@ -183,6 +191,7 @@ func (w *encWin) refilter() {
 	q := strings.TrimSpace(w.search.Text())
 	tag := w.tags[min(w.tag, len(w.tags)-1)]
 	w.shown = w.shown[:0]
+	w.listSeen = -1 // fit the list to the selection again
 	ok := func(e *encyclopedia.Entry) bool {
 		if tag == "" {
 			return true
@@ -227,6 +236,23 @@ func (w *encWin) selectShown(i int) {
 	if w.shown[i].ID != w.cur {
 		w.cur, w.top = w.shown[i].ID, 0
 	}
+}
+
+// fitList returns the first visible row of a list with per rows in view. The
+// offset moves with the mouse wheel; it follows the selection only when the
+// selection has moved since the last call. The offset stays in range.
+func (w *encWin) fitList(per int) int {
+	per = max(per, 1)
+	if w.sel != w.listSeen {
+		w.listSeen = w.sel
+		if w.sel < w.listTop {
+			w.listTop = w.sel
+		} else if w.sel >= w.listTop+per {
+			w.listTop = w.sel - per + 1
+		}
+	}
+	w.listTop = min(max(w.listTop, 0), max(len(w.shown)-per, 0))
+	return w.listTop
 }
 
 // follow shows a linked entry and remembers the one shown for Back.
@@ -813,10 +839,17 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 	y2 += btnH + gap
 	lr := image.Rect(x0, y2, x0+listW-gap, box.Max.Y-pad)
 	outline(gtx, lr, tok().Border)
-	first := 0
-	if per := lr.Dy() / rowH; w.sel >= per && per > 0 {
-		first = w.sel - per + 1
+	per := max(lr.Dy()/rowH, 1)
+	for _, pe := range areaS(gtx, &w.listArea, lr, pointer.Scroll, pointer.CursorDefault, sem{}) {
+		if pe.Kind == pointer.Scroll {
+			w.listAcc += pe.Scroll.Y
+			if d := int(w.listAcc) / rowH; d != 0 {
+				w.listTop += d
+				w.listAcc -= float32(d * rowH)
+			}
+		}
 	}
+	first := w.fitList(per)
 	ry := lr.Min.Y
 	for i := first; i < len(w.shown) && ry+rowH <= lr.Max.Y; i++ {
 		e := w.shown[i]
@@ -834,6 +867,15 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 		tw := r.Dx() - gtx.Dp(8)
 		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+s.vcenter(gtx, bodySp, rowH)), s.ellipsizeW(gtx, t, bodySp, tw), bodySp, tok().Text, tw)
 		ry += rowH
+	}
+	if n := len(w.shown); n > per {
+		// The thin scroll bar of the other lists.
+		trackH := lr.Dy()
+		thumbH := max(trackH*per/n, gtx.Dp(16))
+		thumbY := lr.Min.Y + (trackH-thumbH)*first/max(n-per, 1)
+		bx := lr.Max.X - gtx.Dp(5)
+		kit.FillRRect(gtx.Ops, image.Rect(bx, lr.Min.Y, bx+gtx.Dp(3), lr.Max.Y), gtx.Dp(2), tok().Selection)
+		kit.FillRRect(gtx.Ops, image.Rect(bx, thumbY, bx+gtx.Dp(3), thumbY+thumbH), gtx.Dp(2), tok().TextSecondary)
 	}
 	if len(w.shown) == 0 {
 		s.drawText(gtx, image.Pt(lr.Min.X+gtx.Dp(6), lr.Min.Y+gtx.Dp(6)), s.tr.T("enc_none"), bodySp, tok().TextSecondary, lr.Dx())

@@ -156,3 +156,33 @@ func TestEncTargetNeverReusesAFullFolder(t *testing.T) {
 		t.Errorf("full folder: %q", got)
 	}
 }
+
+func TestEncListOffsetFollowsSelectionOnlyWhenMoved(t *testing.T) {
+	w := &encWin{}
+	for i := 0; i < 30; i++ {
+		w.shown = append(w.shown, nil)
+	}
+	if got := w.fitList(9); got != 0 {
+		t.Fatalf("first %d", got)
+	}
+	w.listTop = 12 // the wheel
+	if got := w.fitList(9); got != 12 {
+		t.Fatalf("wheel offset lost: %d", got)
+	}
+	w.listTop = 100
+	if got := w.fitList(9); got != 21 {
+		t.Fatalf("not clamped: %d", got)
+	}
+	w.listTop = -5
+	if got := w.fitList(9); got != 0 {
+		t.Fatalf("not clamped low: %d", got)
+	}
+	w.sel = 15 // keys moved the selection below the view
+	if got := w.fitList(9); got != 7 {
+		t.Fatalf("selection not kept visible: %d", got)
+	}
+	w.sel = 2 // and above it
+	if got := w.fitList(9); got != 2 {
+		t.Fatalf("selection above: %d", got)
+	}
+}
