@@ -307,6 +307,9 @@ func (s *state) reloadWhy(info ide.ReloadInfo) string {
 	case ide.ReloadIRQ:
 		return s.tr.TF("reload_why_irq", data)
 	case ide.ReloadWritable:
+		if info.Detail == "" {
+			return s.tr.TF("reload_why_writable_anon", data)
+		}
 		return s.tr.TF("reload_why_writable", data)
 	case ide.ReloadRuntimeData:
 		return s.tr.TF("reload_why_runtime", data)
