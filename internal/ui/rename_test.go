@@ -202,6 +202,16 @@ func TestRenameBasicX16AndBASIC65(t *testing.T) {
 	if h.s.gfx.ask != nil || h.s.modal != nil || !strings.Contains(h.s.status, "BASIC 65") {
 		t.Errorf("basic65: modal %v status %q", h.s.modal, h.s.status)
 	}
+	// The refusal is a toast with the Replace in Files way out.
+	var tt *toast
+	for _, x := range h.s.toasts.list {
+		if x.key == "rename_refused" {
+			tt = x
+		}
+	}
+	if tt == nil || len(tt.acts) == 0 {
+		t.Errorf("basic65: refusal toast %+v", tt)
+	}
 }
 
 func basicRenameUI(t *testing.T) *harness {
@@ -249,11 +259,17 @@ func TestRenameBasicRefusals(t *testing.T) {
 	if h.s.modal != nil || !strings.Contains(h.s.status, "keyword") {
 		t.Errorf("keyword: modal %v status %q", h.s.modal, h.s.status)
 	}
+	// The New-name strip is open again with the typed name and the reason.
+	if a := h.s.gfx.ask; a == nil || a.ed.Text() != "PRINTX" || !strings.Contains(a.hint, "keyword") {
+		t.Errorf("keyword: strip not kept open with the reason: %+v", a)
+	}
+	h.s.closeAsk()
 	h.s.status = ""
 	h.rename("I")
 	if h.s.modal != nil || !strings.Contains(h.s.status, "already used") {
 		t.Errorf("collision: modal %v status %q", h.s.modal, h.s.status)
 	}
+	h.s.closeAsk()
 	h.s.status = ""
 	h.at("PRINT")
 	h.s.askRename()
