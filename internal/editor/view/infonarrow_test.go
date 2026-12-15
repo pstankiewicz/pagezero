@@ -27,4 +27,7 @@ func TestInfoColumnsHiddenWhenNarrow(t *testing.T) {
 	if h.ed.visCols < minCodeCh {
 		t.Fatalf("visCols %d < %d", h.ed.visCols, minCodeCh)
 	}
+	if minCodeCh < 60 {
+		t.Fatalf("minCodeCh %d, want at least 60", minCodeCh)
+	}
 }
