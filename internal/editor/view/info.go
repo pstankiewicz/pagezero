@@ -40,9 +40,20 @@ const (
 	hexDigitsLow = "0123456789abcdef"
 )
 
+// minCodeCh is the least number of characters the text area must keep; the
+// info columns are hidden for the time when they would leave less.
+const minCodeCh = 40
+
+// infoFits reports whether the info columns leave at least minCodeCh
+// characters for code: textW is the width right of the minimap and gutterW the
+// gutter width with the columns.
+func infoFits(textW, gutterW, advance int) bool {
+	return (textW-gutterW)*64 >= minCodeCh*advance
+}
+
 // infoW is the width in pixels of the info columns; 0 when they are off.
 func (e *Editor) infoW() int {
-	if e.Info == nil {
+	if e.Info == nil || e.infoOff {
 		return 0
 	}
 	return infoWidthCh * int(e.gutAdv) / 64

@@ -1,0 +1,30 @@
+package view
+
+import (
+	"image"
+	"testing"
+)
+
+func TestInfoColumnsHiddenWhenNarrow(t *testing.T) {
+	h := newHarness(t, "lda #1\nrts\n")
+	h.ed.Info = func(line int) InfoCell { return InfoCell{OK: true, Addr: 0x1000, Bytes: 2, Cycles: 2} }
+
+	h.size = image.Pt(300, 400)
+	h.frame()
+	if h.ed.infoW() != 0 || !h.ed.infoOff {
+		t.Fatalf("narrow: infoW %d off %v, want hidden", h.ed.infoW(), h.ed.infoOff)
+	}
+	narrowGutter := h.ed.gutterW
+
+	h.size = image.Pt(1200, 400)
+	h.frame()
+	if h.ed.infoW() == 0 || h.ed.infoOff {
+		t.Fatalf("wide: infoW %d off %v, want shown", h.ed.infoW(), h.ed.infoOff)
+	}
+	if h.ed.gutterW <= narrowGutter {
+		t.Fatalf("gutter %d should be wider than %d with the info columns", h.ed.gutterW, narrowGutter)
+	}
+	if h.ed.visCols < minCodeCh {
+		t.Fatalf("visCols %d < %d", h.ed.visCols, minCodeCh)
+	}
+}
