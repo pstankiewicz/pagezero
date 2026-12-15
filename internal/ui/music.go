@@ -788,7 +788,7 @@ func (s *state) musicJobDone(job *musicJob, r musicResult) {
 	case "export":
 		if r.err != nil {
 			var ee *music.ExportError
-			reason := r.err.Error()
+			reason := s.osErrText(r.err)
 			if errors.As(r.err, &ee) {
 				reason = ee.Reason + detail
 			} else if errors.Is(r.err, music.ErrNoExportArgs) {
@@ -1131,7 +1131,7 @@ func (s *state) musicErrShort(err error) string {
 	case errors.Is(err, music.ErrBASIC), errors.Is(err, music.ErrMUS), errors.Is(err, music.ErrNotSID), errors.Is(err, music.ErrTooBig):
 		return s.musicErr(err)
 	}
-	return err.Error()
+	return s.osErrText(err)
 }
 
 // ---- input ----

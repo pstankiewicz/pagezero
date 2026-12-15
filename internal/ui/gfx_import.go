@@ -998,7 +998,7 @@ func (s *state) layoutImportList(gtx layout.Context, d *importDlg, size image.Po
 	case d.loading:
 		s.label(gtx, tr.T("gfx_import_loading"), image.Pt(gtx.Dp(8), y), tok().Text, 13)
 	case d.loadErr != nil:
-		s.label(gtx, d.loadErr.Error(), image.Pt(gtx.Dp(8), y), tok().Error, 13)
+		s.label(gtx, s.osErrText(d.loadErr), image.Pt(gtx.Dp(8), y), tok().Error, 13)
 	default:
 		s.label(gtx, tr.T("gfx_import_choose"), image.Pt(gtx.Dp(8), y), tok().TextSecondary, 13)
 	}
