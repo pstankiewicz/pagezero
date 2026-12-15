@@ -186,21 +186,20 @@ func TestRenameKeyWithoutFnOnAMac(t *testing.T) {
 	}
 }
 
-func TestRenameInUnsupportedBasicOffersReplaceInFiles(t *testing.T) {
-	h := memProject(t, "en", map[string]string{"main.bas": "#dialect x16\n10 let count=1\n20 print count\n"}, "main.bas")
-	h.frame()
-	h.s.fgroup().cur().ed.SetCaret(21)
-	h.s.askRename()
-	if !strings.Contains(h.s.status, "this BASIC") {
-		t.Fatalf("status %q", h.s.status)
+func TestRenameBasicX16AndBASIC65(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.bas": "#dialect x16\n10 let count=$ff:print count\n"}, "main.bas")
+	h.waitSymbols()
+	h.at("count=")
+	h.rename("qq")
+	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "2 use(s) in 1 file(s)") {
+		t.Fatalf("x16: modal %+v status %q", h.s.modal, h.s.status)
 	}
-	tt := h.s.toastByKey("rename_lang")
-	if tt == nil || len(tt.acts) != 1 {
-		t.Fatal("no Replace in Files action")
-	}
-	tt.acts[0].act()
-	if !h.s.fb.open || !h.s.fb.files || h.s.fb.find.Text() != "count" {
-		t.Errorf("find open %v files %v text %q", h.s.fb.open, h.s.fb.files, h.s.fb.find.Text())
+	h = memProject(t, "en", map[string]string{"main.bas": "#dialect basic65\n10 let scare=1:sc=2\n"}, "main.bas")
+	h.waitSymbols()
+	h.at("sc=")
+	h.rename("zz")
+	if h.s.modal != nil || !strings.Contains(h.s.status, "BASIC 65") {
+		t.Errorf("basic65: modal %v status %q", h.s.modal, h.s.status)
 	}
 }
 
