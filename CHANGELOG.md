@@ -31,7 +31,7 @@ PageZero 1.4.0 is a polish and usability release. It adds Rename Symbol for asse
 - Problems panel: a "Tests only" toggle lists only the 6502 and game test results.
 - Keys: Sound toggle (Alt+Shift+E, Cmd+Alt+Shift+M), and Pause and Step Frame in the JetBrains preset on Windows and Linux (Alt+Shift+D, Alt+Shift+L). Record Game Test is Cmd+Alt+Shift+C on a Mac (Cmd+Alt+W is the system's Close All).
 - Heat map, Changes layer: follows the live preview setting like Watch (no RAM reads while running when it is off), with the same hint and button.
-- Keys: Toggle Debug Dock (Ctrl+J), Run on Ultimate, Record Game Test, Live Preview, Run to Raster; Cmd+Alt+Shift keys for Toggle Breakpoint and Run to Cursor on a Mac.
+- Keys: Toggle Debug Dock (Alt+Shift+J), Run on Ultimate, Record Game Test, Live Preview, Run to Raster; Cmd+Alt+Shift keys for Toggle Breakpoint and Run to Cursor on a Mac.
 - The registers column collapses per panel.
 - Build menu: one Machine row (the machine command is its first row).
 - The Encyclopedia window and the entry it shows are kept in the session: it opens again on the same entry at the next start.
