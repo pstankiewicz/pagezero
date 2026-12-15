@@ -1030,7 +1030,12 @@ preset = "vscode"
 # git.stageAll, git.unstageAll, git.fetch, git.pull, git.push, git.branches,
 # git.newBranch, git.merge, git.history, git.tags, git.newTag, git.pushTags,
 # git.rebase, git.submodules, git.submodulesUpdate, git.stash, git.stashes, git.stageHunk, git.unstageHunk, git.discardHunk,
-# git.continue, git.abort, git.init, git.clone
+# git.continue, git.abort, git.init, git.clone,
+# run.restart, run.applyChanges, run.applyChangesJump, pause, stepFrame,
+# debugToCursor, runToRaster, debug.stepBack, debug.stepBackOver,
+# debug.runBack, debug.undoLastStep, debug.livePreview, debug.panels.toggle,
+# vice.toggleSound, snapshot.save, snapshot.restore, snapshot.list,
+# test.run, test.clear, test.recordGame, problems.testsOnly, machine.menu
 `
 
 // ParseKeymap builds a keymap from the text of keymap.toml. An entry it

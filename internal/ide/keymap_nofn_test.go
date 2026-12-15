@@ -2,6 +2,7 @@ package ide
 
 import (
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -92,6 +93,17 @@ func TestLinuxKeysDoNotClashWithVimAlternates(t *testing.T) {
 			if c, ok := base.VimAlt(b.Name, alt); ok && c == b.Command {
 				t.Errorf("%s: Vim Alt+%s is %s", name, b.Name, c)
 			}
+		}
+	}
+}
+
+// Every command of the debug keys is named in the template of keymap.toml.
+func TestKeymapTemplateNamesDebugCommands(t *testing.T) {
+	for _, c := range []Command{CmdRestartProgram, CmdApplyChanges, CmdPause, CmdStepFrame, CmdDebugToCursor, CmdRunToRaster,
+		CmdStepBack, CmdStepBackOver, CmdRunBack, CmdUndoLastStep, CmdLivePreview, CmdToggleDebugDock, CmdToggleViceSound,
+		CmdSnapshotSave, CmdSnapshotRestore, CmdAsmTestRun, CmdGameTestRecord, CmdProblemsTestsOnly, CmdMachineMenu} {
+		if !strings.Contains(KeymapTemplate, string(c)) {
+			t.Errorf("%s is not in the keymap template", c)
 		}
 	}
 }
