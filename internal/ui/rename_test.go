@@ -197,8 +197,9 @@ func TestRenameBasicX16AndBASIC65(t *testing.T) {
 	h = memProject(t, "en", map[string]string{"main.bas": "#dialect basic65\n10 let scare=1:sc=2\n"}, "main.bas")
 	h.waitSymbols()
 	h.at("sc=")
-	h.rename("zz")
-	if h.s.modal != nil || !strings.Contains(h.s.status, "BASIC 65") {
+	h.s.askRename()
+	h.waitFor("the refusal", func() bool { return h.s.status != "" && !strings.Contains(h.s.status, "Looking") })
+	if h.s.gfx.ask != nil || h.s.modal != nil || !strings.Contains(h.s.status, "BASIC 65") {
 		t.Errorf("basic65: modal %v status %q", h.s.modal, h.s.status)
 	}
 }
