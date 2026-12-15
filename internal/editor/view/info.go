@@ -42,7 +42,7 @@ const (
 
 // minCodeCh is the least number of characters the text area must keep; the
 // info columns are hidden for the time when they would leave less.
-const minCodeCh = 40
+const minCodeCh = 60
 
 // infoFits reports whether the info columns leave at least minCodeCh
 // characters for code: textW is the width right of the minimap and gutterW the

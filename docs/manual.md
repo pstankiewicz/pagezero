@@ -548,7 +548,7 @@ default_compiler = ""         # "auto", "cc65", "oscar64" or "llvm-mos"
 
 [editor]
 minimap = false
-asm_info = true               # address, cycles and bytes in the gutter of assembler files (hidden while the text area is under 40 characters wide)
+asm_info = true               # address, cycles and bytes in the gutter of assembler files (hidden while the text area is under 60 characters wide)
 git_markers = true            # added, modified, deleted lines in the gutter
 pixel_font = false            # the built-in C64-style font
 petscii_glyphs = true         # {clr} and friends in strings as C64 characters
@@ -2460,10 +2460,56 @@ The one exception is the menu bar on a Mac, which is the system's.
   Refresh. A new name and a rename are typed in the tree itself (Enter
   accepts, Esc cancels; a refused name keeps the field open and says why).
   Right-click: new file, new folder, rename, duplicate (`name copy.ext`, for a
-  folder with its contents), delete (to the trash where possible, otherwise
-  after a confirmation; `Move to Trash, Don't Ask Again` skips the question
-  from then on, and a toast with `Undo` brings the item back (on macOS and Linux an item on another drive goes to that drive's own trash, `.Trashes/<uid>` or `.Trash-<uid>`; "the trash is not available" is asked only when no trash can be made there, and a permission error is shown as such), never over a file that is there now (on Windows it finds the item in your Recycle Bin folder on its drive; a network share has no Undo, and an item that is no longer in the bin is reported). If you answer No to the system's own "delete permanently?" warning, nothing happens and nothing more is asked. If the file has unsaved edits in an open tab, the question says so and is asked even after "don't ask again"; the delete closes the tab, and `Undo` (or `Edit > Undo Delete`) reopens it with the unsaved text, still unsaved. Unsaved changes in picture, disk image and hex tabs are warned about too, but `Undo` cannot restore them: the question says they are lost. When the delete says that changes are lost, `Cancel` is the default button, so Enter does not confirm the loss. Without an Undo (a network share, an item the Recycle Bin did not list, or an item the system deleted for good after its own warning) text edits are lost as well, and the status says "Deleted X, no Undo"; when PageZero itself deletes for good, it says "deleted permanently". A selection of several explorer rows (Shift or Ctrl/Cmd click) is deleted together by `Delete` or the context menu: one question names the count and the first names, unsaved tabs of every item are warned about, and one `Undo` brings all of them back. `Edit > Undo Delete of…` lists the last ten deletes, newest first, with the folder after the name when the item was not in the project root ("main.asm (src/lib)"), and undoes the one you pick. A project that fails to load because of a mistake in `pagezero.toml` shows a toast with `Open pagezero.toml`, which opens the file at the mistake (the line of the syntax error, or of the key that a validation message names) (other load errors, such as an unreadable folder, have no such button). If `Undo` fails because a file of that name exists again, the entry stays in `Edit > Undo Delete`: rename the new file and try again. On Windows an item that is too big for the bin, or on a drive without one, is never deleted for good unasked: you get the "delete permanently?" question, and a file that another program holds open says it is in use. Undo also reopens the tabs the delete closed (code, picture, disk image and hex tabs). `Edit > Undo Delete` does the same for the last ten deletes, newest first, so a second delete does not lose the Undo of the first (the list lives in memory: after a restart an item is only in the OS trash, and you restore it from there) and, after "don't ask", `Ask again` turns the question on; the same switch is the
-  Settings row `Ask before moving to Trash`), reveal in Finder or Explorer, copy path, refresh. The
+  folder with its contents), delete, reveal in Finder or Explorer, copy path,
+  refresh. Delete works like this:
+
+  - Trash: the item goes to the trash where possible, otherwise after a
+    confirmation. `Move to Trash, Don't Ask Again` skips the question from
+    then on; `Ask again` turns it back on, and the same switch is the
+    Settings row `Ask before moving to Trash`. A toast with `Undo` brings
+    the item back (on macOS and Linux an item on another drive goes to that
+    drive's own trash, `.Trashes/<uid>` or `.Trash-<uid>`; "the trash is not
+    available" is asked only when no trash can be made there, and a
+    permission error is shown as such), never over a file that is there now
+    (on Windows it finds the item in your Recycle Bin folder on its drive; a
+    network share has no Undo, and an item that is no longer in the bin is
+    reported).
+  - System warning: If you answer No to the system's own "delete
+    permanently?" warning, nothing happens and nothing more is asked.
+  - Unsaved tabs: If the file has unsaved edits in an open tab, the question
+    says so and is asked even after "don't ask again"; the delete closes the
+    tab, and `Undo` (or `Edit > Undo Delete`) reopens it with the unsaved
+    text, still unsaved. Unsaved changes in picture, disk image and hex tabs
+    are warned about too, but `Undo` cannot restore them: the question says
+    they are lost. When the delete says that changes are lost, `Cancel` is
+    the default button, so Enter does not confirm the loss.
+  - No Undo: Without an Undo (a network share, an item the Recycle Bin did
+    not list, or an item the system deleted for good after its own warning)
+    text edits are lost as well, and the status says "Deleted X, no Undo";
+    when PageZero itself deletes for good, it says "deleted permanently".
+  - Several rows: A selection of several explorer rows (Shift or Ctrl/Cmd
+    click) is deleted together by `Delete` or the context menu: one question
+    names the count and the first names, unsaved tabs of every item are
+    warned about, and one `Undo` brings all of them back.
+  - Undo Delete list: `Edit > Undo Delete of…` lists the last ten deletes,
+    newest first, with the folder after the name when the item was not in
+    the project root ("main.asm (src/lib)"), and undoes the one you pick, so
+    a second delete does not lose the Undo of the first (the list lives in memory: after a restart an item
+    is only in the OS trash, and you restore it from there). If `Undo` fails
+    because a file of that name exists again, the entry stays in `Edit >
+    Undo Delete`: rename the new file and try again.
+  - Windows: On Windows an item that is too big for the bin, or on a drive
+    without one, is never deleted for good unasked: you get the "delete
+    permanently?" question, and a file that another program holds open says
+    it is in use. Undo also reopens the tabs the delete closed (code,
+    picture, disk image and hex tabs).
+  - Project load errors: A project that fails to load because of a mistake
+    in `pagezero.toml` shows a toast with `Open pagezero.toml`, which opens
+    the file at the mistake (the line of the syntax error, or of the key
+    that a validation message names) (other load errors, such as an
+    unreadable folder, have no such button).
+
+  The
   context menu of the root folder also has `Close Folder` (the same as
   `File > Close Folder` and the command palette): it asks about unsaved files,
   closes the tabs and the project, and leaves the IDE as at a first start with
