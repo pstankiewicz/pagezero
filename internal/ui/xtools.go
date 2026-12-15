@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"gioui.org/io/clipboard"
 	"gioui.org/io/event"
@@ -38,6 +39,9 @@ type xtBtn struct {
 	act   func()
 }
 
+// xtCheckingDelay is how long a scan runs before the title shows it.
+const xtCheckingDelay = 400 * time.Millisecond
+
 // xtRow is a row of the list: a group title (tool < 0) or a tool (an index
 // into xtUI.tools).
 type xtRow struct {
@@ -62,10 +66,12 @@ type xtUI struct {
 	states  map[string]extools.State
 	gen     int // the generation of the running checks; older answers are dropped
 	pending int
-	sel     int
-	top     int
-	focus   bool
-	note    string
+	// scanSince is when the running scan began (the note shows after a wait).
+	scanSince time.Time
+	sel       int
+	top       int
+	focus     bool
+	note      string
 
 	tag, scrim, box, list hit
 	btnHits               []*hit
@@ -332,6 +338,7 @@ func (s *state) xtRecheck() {
 		x.states = map[string]extools.State{}
 	}
 	x.pending = len(x.tools)
+	x.scanSince = time.Now()
 	env := extools.Env{Settings: s.userSettings(), GOOS: x.goos}
 	tools := append([]extools.Tool(nil), x.tools...)
 	check := x.check
@@ -769,11 +776,17 @@ func (s *state) layoutTools(gtx layout.Context) {
 	_ = areaS(gtx, &x.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("xt_title")))
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 	x0, y := box.Min.X+pad, box.Min.Y+pad
-	title := s.tr.T("xt_title")
+	s.drawText(gtx, image.Pt(x0, y), s.tr.T("xt_title"), titleSp, tok().Text, innerW)
+	// The scan note sits at the right end, after a short wait, so the
+	// title does not move and a quick scan shows nothing.
 	if x.pending > 0 {
-		title += "  " + s.tr.T("xt_checking")
+		if wait := xtCheckingDelay - gtx.Now.Sub(x.scanSince); wait > 0 {
+			gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
+		} else {
+			note := s.tr.T("xt_checking")
+			s.drawText(gtx, image.Pt(x0+innerW-s.textW(gtx, note, shellTextSp), y+s.textH(gtx, titleSp)-s.textH(gtx, shellTextSp)), note, shellTextSp, tok().TextSecondary, 0)
+		}
 	}
-	s.drawText(gtx, image.Pt(x0, y), title, titleSp, tok().Text, innerW)
 	y += s.textH(gtx, titleSp) + gap
 
 	// The filter box.

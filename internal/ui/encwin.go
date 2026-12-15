@@ -675,12 +675,44 @@ func (s *state) encButton(gtx layout.Context, h *hit, r image.Rectangle, label s
 // than half of the column it sits in.
 const encPanelDp = 360
 
+// encLowDp is the height of the space below which the panel takes 60%.
+const encLowDp = 650
+
+// encPanelHeight is the height of the panel: 360 dp, at most half of the
+// space, but 60% of it in a low window, so the article keeps room to read.
+func encPanelHeight(gtx layout.Context) int {
+	maxY := gtx.Constraints.Max.Y
+	if maxY < gtx.Dp(encLowDp) {
+		return min(gtx.Dp(encPanelDp), maxY*6/10)
+	}
+	return min(gtx.Dp(encPanelDp), maxY/2)
+}
+
+// ellipsizeW cuts txt to fit maxW pixels and ends it with "…", so a cut
+// title shows that it is cut. A text that fits is returned as it is.
+func (s *state) ellipsizeW(gtx layout.Context, txt string, size unit.Sp, maxW int) string {
+	if maxW <= 0 || s.textW(gtx, txt, size) <= maxW {
+		return txt
+	}
+	r := []rune(txt)
+	lo, hi := 0, len(r) // the longest prefix that fits with the ellipsis
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if s.textW(gtx, strings.TrimRight(string(r[:mid]), " ")+"…", size) <= maxW {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	return strings.TrimRight(string(r[:lo]), " ") + "…"
+}
+
 // layoutEncyclopedia draws the encyclopedia as a bottom panel (it is not
 // modal: the editor above keeps working, so a snippet can be compared with
 // the code). It draws and handles input only while open.
 func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 	w := &s.enc
-	win := image.Pt(gtx.Constraints.Max.X, min(gtx.Dp(encPanelDp), gtx.Constraints.Max.Y/2))
+	win := image.Pt(gtx.Constraints.Max.X, encPanelHeight(gtx))
 	if !w.open {
 		return layout.Dimensions{}
 	}
@@ -799,7 +831,8 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 		if e.ID == w.cur {
 			fill(gtx, r, tok().Selection)
 		}
-		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+s.vcenter(gtx, bodySp, rowH)), t, bodySp, tok().Text, r.Dx()-gtx.Dp(8))
+		tw := r.Dx() - gtx.Dp(8)
+		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+s.vcenter(gtx, bodySp, rowH)), s.ellipsizeW(gtx, t, bodySp, tw), bodySp, tok().Text, tw)
 		ry += rowH
 	}
 	if len(w.shown) == 0 {
