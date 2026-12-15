@@ -32,7 +32,7 @@ text = "The program was run"
 
 [[step]]
 title = "A breakpoint in the loop"
-text = "Stop the program ({key:stop}). Put a breakpoint on the line lda table,x: click in the gutter next to it, or press {key:breakpoint.toggle} with the caret on it."
+text = "Stop the program ({key:stop}). Put a breakpoint on the line lda table,x: click in the gutter next to it, or press {key:breakpoint.toggle} with the cursor on it."
 [step.goal]
 kind = "breakpoints"
 text = "A breakpoint is set"

@@ -26,7 +26,7 @@ synthetic data.*
 
 | Area | What you get |
 | --- | --- |
-| **Editor** | Syntax colouring, multiple carets, folding, minimap, split views, command palette, C64 font and PETSCII input, a 6502 preview with cycle counts, a memory map |
+| **Editor** | Syntax colouring, multiple cursors, folding, minimap, split views, command palette, C64 font and PETSCII input, a 6502 preview with cycle counts, a memory map |
 | **Vim mode** | Optional modal editing: motions, operators, registers, macros, `:` commands |
 | **Scripts and tests** | Lua scripts that add editor commands (sandboxed); 6502 unit tests without VICE |
 | **Languages and assemblers** | VIC-20 projects (`xvic`, RAM expansions); BASIC V2, structured BASIC, Simons' BASIC and TSB; a built-in 6502 assembler (zpasm); ACME, 64tass, KickAssembler and ca65; C with cc65, oscar64 and llvm-mos; Prog8 |

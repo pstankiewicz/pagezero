@@ -159,7 +159,7 @@ text = "src/main.asm puts sprite.bin at $2000 with !binary"
 
 [[step]]
 title = "Draw the sprite"
-text = """Put the caret on the !binary line and press {key:gfx.editAtCaret} (Tools > Edit Data at Caret in Graphics Editor). The sprite editor opens on sprite.bin. Click squares to draw, for example a ball or a face. Every change is saved to the file at once.
+text = """Put the cursor on the !binary line and press {key:gfx.editAtCaret} (Tools > Edit Data at Cursor in Graphics Editor). The sprite editor opens on sprite.bin. Click squares to draw, for example a ball or a face. Every change is saved to the file at once.
 
 Close the editor tab when you are happy with it."""
 [step.goal]
@@ -197,7 +197,7 @@ chapter = "3. Music"
 title = "The tune"
 text = """Open src/music.asm from the explorer and read it. It is a tune made for this tutorial and two routines: music_init sets the SID chip up, music_play must run once per frame (50 times a second) and plays the next note when it is time. Your project's licence covers it.
 
-Another tune? Drag a .sid file into PageZero, or use Music > Add Tune to Project, then Music > Insert Player Code at Caret: it writes the init and play calls for the tune's own addresses. Here we use the tune in the project.
+Another tune? Drag a .sid file into PageZero, or use Music > Add Tune to Project, then Music > Insert Player Code at Cursor: it writes the init and play calls for the tune's own addresses. Here we use the tune in the project.
 
 Choose Next when you have read it."""
 [step.goal]
@@ -311,7 +311,7 @@ text = "The note counter at $C000 changes in the running machine"
 [[step]]
 chapter = "4. The debugger"
 title = "A breakpoint in the interrupt"
-text = """Click in the gutter next to the jsr music_play line, or put the caret on it and press {key:breakpoint.toggle}. A red dot marks the line: the program will stop there each time the interrupt runs."""
+text = """Click in the gutter next to the jsr music_play line, or put the cursor on it and press {key:breakpoint.toggle}. A red dot marks the line: the program will stop there each time the interrupt runs."""
 [step.goal]
 kind = "breakpoints"
 text = "A breakpoint is set"
@@ -347,7 +347,7 @@ text = "You stepped once"
 
 [[step]]
 title = "Change a pixel while it runs"
-text = """Remove the breakpoint ({key:breakpoint.toggle} on its line) and choose Continue so the program runs again. Then put the caret on the !binary line, press {key:gfx.editAtCaret}, switch Live in VICE on and type sprite as the address (the label of your sprite). Click a pixel in the top left corner: the sprite on the C64 changes while it moves."""
+text = """Remove the breakpoint ({key:breakpoint.toggle} on its line) and choose Continue so the program runs again. Then put the cursor on the !binary line, press {key:gfx.editAtCaret}, switch Live in VICE on and type sprite as the address (the label of your sprite). Click a pixel in the top left corner: the sprite on the C64 changes while it moves."""
 [step.goal]
 kind = "memchange"
 addr = 8192

@@ -259,7 +259,11 @@ func (s *state) rightSegs() (segs []sbSeg, vm *vim.Machine, msg string) {
 		}
 		if n := s.ed.CaretCount(); n > 1 {
 			// Several carets: say how many; a click goes back to one.
-			c := text("carets", s.tr.TF("status_carets", map[string]any{"N": n}), 7)
+			msg := s.tr.TF("status_carets", map[string]any{"N": n})
+			if plCount(n) == 2 {
+				msg = s.tr.TF("status_carets_many", map[string]any{"N": n})
+			}
+			c := text("carets", msg, 7)
 			c.tip, c.keys = s.tr.T("sb_carets_tip"), s.shortcut(ide.CmdEditCollapseCarets)
 			c.act = func() { s.disp.Do(ide.CmdEditCollapseCarets) }
 			segs = append(segs, c)
