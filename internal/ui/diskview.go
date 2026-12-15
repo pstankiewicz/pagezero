@@ -257,6 +257,14 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 		headH += rowH
 	}
 
+	// One line of keys for people who never hover over a button.
+	{
+		band := image.Rect(0, headH, size.X, headH+rowH)
+		fill(gtx, band, tok().Base)
+		s.drawText(gtx, image.Pt(pad, band.Min.Y+s.vcenter(gtx, shellTextSp, rowH)), s.tr.T("disk_keys_legend"), shellTextSp, tok().TextSecondary, size.X-2*pad)
+		headH += rowH
+	}
+
 	// Toolbar: buttons that do not fit in a row go to the next one, so none
 	// is ever lost in a narrow pane.
 	btns := s.diskBtns(t)
