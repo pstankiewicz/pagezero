@@ -539,9 +539,9 @@ func (s *state) settingsValue(r setRow) string {
 		}
 		return s.themeName(tok())
 	case setMotion:
-		yes := s.tr.T("settings_motion_off")
+		yes := s.tr.T("settings_off")
 		if s.motionReduced() {
-			yes = s.tr.T("settings_motion_on")
+			yes = s.tr.T("settings_on")
 		}
 		if s.motionMode == settings.MotionSystem {
 			return s.tr.TF("settings_motion_system", map[string]any{"State": yes})

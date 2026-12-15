@@ -146,7 +146,7 @@ func (s *state) layoutMRUSwitcher(gtx layout.Context) {
 		return
 	}
 	r := image.Rect(0, 0, width, rows*rowH+2*padY)
-	r = r.Add(image.Pt((win.X-width)/3, max((win.Y-r.Dy())/3, 0)))
+	r = r.Add(image.Pt((win.X-width)/2, max((win.Y-r.Dy())/3, 0)))
 	kit.FillRRect(gtx.Ops, r.Inset(-1), gtx.Dp(theme.Space1)+1, tok().Border)
 	kit.FillRRect(gtx.Ops, r, gtx.Dp(theme.Space1), tok().Overlay)
 	for i, title := range titles {

@@ -358,7 +358,9 @@ func (s *state) xtRecheck() {
 func (s *state) xtStateText(t extools.Tool) (string, bool) {
 	st, ok := s.xt.states[t.ID]
 	if !ok {
-		return s.tr.T("xt_state_checking"), false
+		// No result yet: the title says "checking", the row stays empty
+		// instead of repeating the word on every line.
+		return "", false
 	}
 	switch st.Status {
 	case extools.Found:

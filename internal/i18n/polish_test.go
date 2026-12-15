@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/BurntSushi/toml"
@@ -197,6 +198,23 @@ func TestPolishIsTranslated(t *testing.T) {
 	for k := range sameInPolish {
 		if v, ok := en[k]; !ok || pl[k] != v {
 			t.Errorf("sameInPolish lists %s, which is translated or gone", k)
+		}
+	}
+}
+
+// TestPolishSpriteSpelling guards the owner's wording: Polish keeps the
+// loanword "sprite" and never uses "sprajt" or "duszek".
+func TestPolishSpriteSpelling(t *testing.T) {
+	m := map[string]string{}
+	if _, err := toml.DecodeFile("locales/pl.toml", &m); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range m {
+		low := strings.ToLower(v)
+		for _, bad := range []string{"sprajt", "duszek", "duszk"} {
+			if strings.Contains(low, bad) {
+				t.Errorf("%s: %q contains %q, use sprite", k, v, bad)
+			}
 		}
 	}
 }
