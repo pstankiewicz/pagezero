@@ -477,7 +477,7 @@ func TestStatusBarShowsCaretCount(t *testing.T) {
 	h.frame()
 	h.s.runCommand(ide.CmdEditFindSelectAll)
 	g, ok := has()
-	if !ok || g.text != "2 carets" {
+	if !ok || g.text != "2 cursors" {
 		t.Fatalf("part %+v %v", g, ok)
 	}
 	g.act()

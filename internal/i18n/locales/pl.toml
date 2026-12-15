@@ -2,6 +2,7 @@
 window_title = "PageZero"
 untitled = "Bez nazwy"
 status_carets = "{{.N}} kursory"
+status_carets_many = "{{.N}} kursorów"
 sb_carets_tip = "Kliknij, by zostawić jeden kursor"
 status_position = "Wiersz {{.Line}}, kol. {{.Col}}"
 status_modified = "Zmieniony"

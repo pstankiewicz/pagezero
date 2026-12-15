@@ -1034,10 +1034,10 @@ runs are not watched; the debugger stops at the same places by itself.
 
 ### 7.8 Help pages, hints and tutorials
 
-**Help pages with an example.** Press **F1** with the caret on a BASIC keyword,
+**Help pages with an example.** Press **F1** with the cursor on a BASIC keyword,
 a 6502 mnemonic (also an undocumented one), an assembler directive or a word
 of the oscar64 or Prog8 library. The help panel shows what it does, its syntax,
-the common errors and an example. The panel follows the caret while it is
+the common errors and an example. The panel follows the cursor while it is
 open: move to another word and the page changes (a word without a page leaves
 it as it is). F1 again closes the panel. For a BASIC keyword the page also has the
 token value and the abbreviation (`pO` is P and Shift+O; it is the one the C64 itself takes, so `pO` is POKE and `pR` is PRINT#); the words of Simons' BASIC and TSB have pages in files of those dialects, also the `$`, `%` and `@` signs; for an opcode a
@@ -1046,7 +1046,7 @@ table of the addressing modes with the opcode byte, the size, the cycles
 for example `JMP ($xxFF)`. Directives are looked up in the assembler of the
 target (ACME, 64tass, KickAssembler, ca65 or DASM; the one the text looks like
 when the target names none). The header of the panel has **Insert example**
-(also Help > Insert Example at Caret): it pastes the example at the caret, with
+(also Help > Insert Example at Cursor): it pastes the example at the cursor, with
 the directives written for the assembler of the file. On a memory address F1
 still opens the memory cell, as in [section 13](#13-documentation-of-every-memory-cell). F1 on the `*` of `* = address` opens the page of the origin directive, and hovering a directive shows its page. DASM directives are offered in completion. The help panel remembers in the session whether it was open. On a Mac, where F1 needs Fn, Cmd+/ does the same as F1 in both keymaps.
 
@@ -1132,7 +1132,7 @@ sprite file (`src/sprite.bin`, 64 bytes), and walks through:
 2. switching sprite 0 on, then including the sprite file at `$2000` with
    `!binary` (a sprite address is a multiple of 64; the pointer at `$07F8`
    holds `$2000 / 64 = $80`);
-3. drawing the sprite: the caret on the `!binary` line and the key of Tools > Edit Data at Caret in
+3. drawing the sprite: the cursor on the `!binary` line and the key of Tools > Edit Data at Cursor in
    Graphics Editor (F4 on Windows and Linux) open the
    sprite editor on the file, and every change is saved to it at once; the step
    is done when the file has pixels in it;
@@ -1140,11 +1140,11 @@ sprite file (`src/sprite.bin`, 64 bytes), and walks through:
 5. the tune: `music_init` once, `music_play` once per frame from a raster
    interrupt (the step checks that the player's counter at `$C000` changes in
    the running machine). To use your own tune, drag a `.sid` file in or use
-   Music > Add Tune to Project and Music > Insert Player Code at Caret (15.4);
+   Music > Add Tune to Project and Music > Insert Player Code at Cursor (15.4);
 6. debugging: a breakpoint on the `jsr music_play` line, Debug (the key shown in the Debug menu), the stop
    in the interrupt, the I/O tab with the sprite registers `$D000`, `$D001`,
    `$D015`, `$D027`, and a step;
-7. changing a pixel live: remove the breakpoint, continue, the Edit Data at Caret key on the
+7. changing a pixel live: remove the breakpoint, continue, the Edit Data at Cursor key on the
    `!binary` line, **Live in VICE** with the address `sprite`, and click a
    pixel (the step is done when the first byte of the sprite in VICE changes);
 8. File > Export Project Package (`.pzproj`).
@@ -1217,7 +1217,7 @@ linked entry; **Back** returns. Screenshots show the step running in VICE.
 Every code block is the whole source of a step, and every step is a small
 project that builds with the built-in assembler. Under each block:
 
-- **Insert at cursor** puts the code at the caret of the editor shown; the
+- **Insert at cursor** puts the code at the cursor of the editor shown; the
   panel stays open.
 - **Open step as project** asks for a folder (an empty folder is used as it
   is, a folder with files gets the subfolder `pagezero-<entry>-<step>`), writes
@@ -2360,7 +2360,7 @@ The one exception is the menu bar on a Mac, which is the system's.
     refused, why the debugger stopped: "Reason: breakpoint src/main.asm:2",
     with no address, which the left part has), unless the left part says the
     same.
-  - At the right the caret's line and column (a click opens Go to Line),
+  - At the right the cursor's line and column (a click opens Go to Line),
     the line endings, the language (and the Vim mode), the memory the last
     build fills (`$0801–$08A0 · 160 B`; a click shows the memory map) and the
     Git branch of the folder (a click opens the Git panel). The branch is
@@ -2377,7 +2377,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   long), sometimes a detail, up to two buttons and a close button (x). What
   becomes a notification:
   - a build with errors but no Problems panel to show them (**Show Problems**;
-    a failed build normally opens the panel and puts the caret on the first
+    a failed build normally opens the panel and puts the cursor on the first
     error, and then no notification repeats it); it closes when a build
     succeeds. A build that took longer than two seconds says it is done;
   - the emulator stopping unexpectedly, and a build that could not run
@@ -2390,7 +2390,7 @@ The one exception is the menu bar on a Mac, which is the system's.
     Log**);
   - the hints of the next step (**Don't show again**).
 
-  Short messages (saved, refused, the caret's help) stay in the status bar.
+  Short messages (saved, refused, the cursor's help) stay in the status bar.
   Information and success notifications close after five seconds, warnings
   after eight; errors and hints stay until closed. While the pointer is over
   the notifications or they have the keyboard, none closes. `View > Focus
@@ -2538,7 +2538,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   Down, Copy Path and Reveal in File Manager.
 - **Split view:** up to four groups in a 2 by 2 grid (`View > Split Right`,
   `Split Down`, `Close Editor Group` (Alt+Shift+X, Cmd+Alt+X on a Mac), `Focus Group 1..4`). The same document may
-  be in two groups with its own caret.
+  be in two groups with its own cursor.
 - **Session:** open tabs, the split, the sidebar and the panel sizes are
   restored when you start again (missing files are skipped).
 - **Recent files and folders:** `File > Open Recent`, or `File > Open Recent...`
@@ -2551,9 +2551,9 @@ The one exception is the menu bar on a Mac, which is the system's.
 
 - Piece-table buffer, unlimited undo, large files, line endings (LF, CRLF) kept
   as the file has them.
-- Multiple carets (Mod+D adds the next occurrence, Mod+Shift+L all
-  occurrences, Alt+Up/Down add a caret above or below, Esc goes back to
-  one; with more than one the status bar says "3 carets" and a click on it
+- Multiple cursors (Mod+D adds the next occurrence, Mod+Shift+L all
+  occurrences, Alt+Up/Down add a cursor above or below, Esc goes back to
+  one; with more than one the status bar says "3 cursors" and a click on it
   goes back to one), column selection, code folding (Mod+Shift+[ and ], Mod+K Mod+0 and
   Mod+K Mod+J for all), a minimap (`View > Show Minimap`), auto-indent.
   In assembly files a fold is a routine (a global label at the start of a line,
@@ -2570,7 +2570,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   `"text"` (the default) wraps plain text and Markdown files and not code,
   `"on"` wraps every file, `"off"` none. While wrapping:
   - Up and Down move by screen row, and so do Page Up and Page Down, the
-    wheel, and Add Caret Above and Below.
+    wheel, and Add Cursor Above and Below.
   - Home goes to the start of the row, a second Home to the first non-blank
     of the line (then its start); End goes to the end of the row, a second
     End to the end of the line (as in VS Code).
@@ -2582,7 +2582,7 @@ The one exception is the menu bar on a Mac, which is the system's.
     move by screen row.
   - The minimap keeps one row per line.
 - Without word wrap, long lines scroll sideways: swipe sideways on a
-  trackpad, or hold Shift and turn the wheel. The caret is always kept in
+  trackpad, or hold Shift and turn the wheel. The cursor is always kept in
   view, with a few columns of margin (typing, arrows, Home and End, search,
   go to line, jump to an error). The line numbers and the other gutter
   columns stay in place. Dragging a selection past the left or right edge
@@ -2590,7 +2590,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   top or bottom edge). Every split view has its
   own position, and a tab keeps it while you look at another tab. You can
   scroll as far right as the widest line seen so far (the lines on screen and
-  the caret's line); scroll down to bring a wider line into range. The first
+  the cursor's line); scroll down to bring a wider line into range. The first
   line and column of each tab are saved with the session and restored (kept
   within the file if it has become shorter).
 - Syntax colouring for BASIC V2 and dialects, structured BASIC, assembler and
@@ -2651,7 +2651,7 @@ The one exception is the menu bar on a Mac, which is the system's.
     a label, constant, macro or function in all the files of the program, in
     assembly and C files. F2 in the file tree still renames the file. It uses
     the same search as Find References, so comments and strings stay as they are
-    (and so does a C `#include <name.h>`). Put the caret on the name, press F2,
+    (and so does a C `#include <name.h>`). Put the cursor on the name, press F2,
     and edit the name in the strip below the editor. PageZero checks the new name
     (letters, digits and underscores; not a mnemonic, register or keyword) and
     refuses a name that is already used in the program. It then says how many uses
@@ -2671,7 +2671,7 @@ The one exception is the menu bar on a Mac, which is the system's.
     and C variables. On a Mac Rename Symbol is also Cmd+Alt+R (Cmd+Alt+V in the
     JetBrains keymap, where Cmd+Alt+R is Resume Program), so no Fn is needed.
     **BASIC variables** are renamed too (BASIC V2, Simons' BASIC, TSB, BASIC 3.5
-    and 7.0, X16 BASIC and BASIC 65). Put the caret on a variable and press F2. The rename follows the
+    and 7.0, X16 BASIC and BASIC 65). Put the cursor on a variable and press F2. The rename follows the
     ROM: a variable is told apart by its first two letters, its type suffix
     (`A`, `A$` and `A%` are three variables) and whether it is an array (`A(`
     is another variable than `A`), and keywords are found inside unspaced text
@@ -2768,7 +2768,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   Formatting on save is not offered.
 
 **Find and replace in the editor.** Mod+F opens the find bar under the editors.
-It starts with the selection (one line) or the word at the caret, selects the
+It starts with the selection (one line) or the word at the cursor, selects the
 first match as you type, and shows the match count ("3 of 17", "17+" when there
 are more than 10000). All matches on screen are highlighted, and the minimap
 (if shown) gets a tick for every line with a match.
@@ -2804,8 +2804,8 @@ are more than 10000). All matches on screen are highlighted, and the minimap
 - **In selection:** with several lines selected when you open the bar, the
   search stays inside that part (the part follows your edits). The `In
   selection` button turns it on or off.
-- **Carets:** `All` or Alt+Enter in the bar (`Selection > Select All Matches`)
-  puts a caret on every match, so you can type over all of them.
+- **Cursors:** `All` or Alt+Enter in the bar (`Selection > Select All Matches`)
+  puts a cursor on every match, so you can type over all of them.
 - Esc closes the bar and removes the highlight. The find keys (Mod+F, Mod+H,
   F3, Shift+F3, Mod+Shift+F) work wherever the keyboard is, also in the find
   fields and in the results list, and they first close a menu, the command
@@ -2867,7 +2867,7 @@ the mode is off, nothing of it is loaded.
   command line and operator-pending.
   - The status bar shows the mode (`NORMAL`, `-- INSERT --` ...), the keys of
     the command being typed, and `recording @q` while a macro is recorded.
-  - The caret is a block in normal and visual mode, a bar in insert mode, and
+  - The cursor is a block in normal and visual mode, a bar in insert mode, and
     an underline in replace and operator-pending mode.
 - **Motions and text objects:**
   - `h j k l w b e W B E ge 0 ^ $ f t F T ; , % gg G { } ( ) H M L * # n N`
@@ -2899,12 +2899,12 @@ the mode is off, nothing of it is loaded.
       blank lines; every line gets the indent of the first one; a comment
       leader (`;`, `;;`, `//`) stays in front of every line of its
       paragraph, and a change of leader starts a new paragraph. `joinspaces`
-      is honoured. The caret goes to the last formatted line. `gw` is the
-      same and keeps the caret on the same text.
+      is honoured. The cursor goes to the last formatted line. `gw` is the
+      same and keeps the cursor on the same text.
     - `zf{motion}` (also on a selection) makes a fold of the lines and closes
       it; `zF` does it for `[count]` lines and `:{range}fold` for a range. It
       needs at least two lines. `zo zc za zR zM` work on it as on the other
-      folds, `zd` deletes the fold at the caret and `zE` deletes all folds
+      folds, `zd` deletes the fold at the cursor and `zE` deletes all folds
       made by hand. The folds made by hand live as long as the tab is open
       (they are not in the saved session).
   - The text objects `iw aw iW aW is as ip ap i" a" i' a' i` a` i( a( ib
@@ -2959,7 +2959,7 @@ the mode is off, nothing of it is loaded.
       10.
     - `:dis $c000` (or a label) shows the address in the memory view of a
       debug session.
-    - `:help` (and `K`) is the help of the word at the caret. `gd` goes to
+    - `:help` (and `K`) is the help of the word at the cursor. `gd` goes to
       the definition.
   - Every palette command is also `:name`, with its identifier from section
     19 (for example `:view.minimap`, `:git.compare`).
@@ -2968,14 +2968,14 @@ the mode is off, nothing of it is loaded.
 - **C64 objects:**
   - `il` and `al` are a BASIC line without and with its line number.
   - `ib` and `ab` are a block of data lines (`!byte`, `.byte`, `!text`,
-    `.word`, BASIC `DATA` ...) around the caret; `ab` adds the empty lines
+    `.word`, BASIC `DATA` ...) around the cursor; `ab` adds the empty lines
     after it. In Vim `ib` means `i(`; in PageZero it is the data block, so use
     `i(` or `i)` for parentheses.
   - `]l` and `[l` go to the next and previous label.
   - `Ctrl-A` and `Ctrl-X` count `$hex`, `%bin`, `0x`, `0b` and decimal
     numbers up and down, and keep the number of digits.
 - **With the rest of the IDE:**
-  - Multiple carets, folding (`zo zc za zR zM zv zf zF zd zE`), the split groups, the
+  - Multiple cursors, folding (`zo zc za zR zM zv zf zF zd zE`), the split groups, the
     find bar and the completion popup work. In insert mode `Ctrl-N` and
     `Ctrl-P` move in the popup.
   - Visual block `I` and `A` type at every line.
@@ -3228,7 +3228,7 @@ offers `Push`, and the branch line of the panel shows the new ahead and behind
 counts.
 
 **Hunks and lines.** A diff opened from the Changes tab is a normal tab with
-red and green marks in the gutter. With the caret in a hunk, `Git > Stage
+red and green marks in the gutter. With the cursor in a hunk, `Git > Stage
 Hunk or Selected Lines`, `Unstage Hunk or Selected Lines` or `Discard Hunk or
 Selected Lines` (commands `git.stageHunk`, `git.unstageHunk`,
 `git.discardHunk`) act on that hunk. With a selection they act only on the
@@ -3282,8 +3282,8 @@ Rebase`, or `Abort` (after a confirmation) to go back.
 Both`; a click replaces the block with that side (one undo step). The status
 bar counts the conflicts (a click goes to the next one). `Git > Next Merge
 Conflict` and `Previous Merge Conflict` (Alt+Shift+8 and Alt+Shift+7, Cmd+Alt
-on a Mac) move the caret from block to block and wrap around; `Accept Current Change`, `Accept Incoming Change` and `Accept
-Both Changes` work on the block at the caret. They are also in the command
+on a Mac) move the cursor from block to block and wrap around; `Accept Current Change`, `Accept Incoming Change` and `Accept
+Both Changes` work on the block at the cursor. They are also in the command
 palette.
 
 **No repository.** In a folder that is not a repository the panel offers
@@ -3348,7 +3348,7 @@ instruction address (not on the source line; it is listed as `$C002` in the
 Breakpoints tab and saved with the others). After a rebuild it follows its
 source line to the new address; when that line has no code any more the
 breakpoint stays where it was and is dimmed, a click on a row
-moves the caret, hover on a row shows its cycles and, for the cc65 runtime,
+moves the cursor, hover on a row shows its cycles and, for the cc65 runtime,
 the routine's description, a Compare button for the same function built by
 different C compilers, and for C a per-tab optimisation level (`View > 6502
 Preview Optimisation`). Built-in providers (assembler, BASIC) compile live.
@@ -3394,7 +3394,7 @@ Press Ctrl+Shift+T. The Problems panel lists one row per test:
 
 Change `cycles<=30` to `cycles<=20` and run again. The row turns into an error:
 `Test "adds two words" failed (26 cycles): cycles = 26, expected <= 20`. A click
-on a row (or F8) puts the caret on the test's line. `Build > Clear 6502 Test
+on a row (or F8) puts the cursor on the test's line. `Build > Clear 6502 Test
 Results` removes the rows.
 
 Every `@test` line has a small triangle in the breakpoint column of the gutter.
@@ -3624,7 +3624,7 @@ and the one of the breakpoint column (right-click on the dot or the empty
 column) have debug items:
 
 - *Run to Here* runs the stopped program to that line (the line of the
-  caret, or of the clicked row in the column);
+  cursor, or of the clicked row in the column);
 - *Debug to Here* (when no session runs; also `Debug > Debug to Cursor`, Ctrl+Shift+F9 or
   Cmd+Alt+T on a Mac, and the palette) builds, starts a debug session and stops at that line. It sets
   a one-shot breakpoint that is removed when the program stops on it (or the
@@ -3639,10 +3639,10 @@ column) have debug items:
   logpoint has its own mark in the gutter, a triangle (hollow when disabled);
   an empty text clears the message;
 - *Add to Watch* (editor menu) adds the selection, or the symbol, number or
-  word at the caret, as a watch expression of the project; the status line
+  word at the cursor, as a watch expression of the project; the status line
   says so and the Watch panel is shown;
 - *Break When Changed* (editor menu, with a session) sets a write watchpoint
-  on the address of the symbol or number at the caret; the status line says
+  on the address of the symbol or number at the cursor; the status line says
   so and the Breakpoints panel is shown.
 
 In the Memory tab a right-click on a byte (hex or character) opens a menu
@@ -3899,7 +3899,7 @@ the workspace. In a narrow window (under 110 columns) the registers give way on
 the Heat map and Graphics panels so that the picture and its settings fit.
 
 **Measuring.** `Debug > Reset Stopwatch` and the cycle stopwatch show cycles,
-raster lines and frames between stops. `Debug > Measure Function` (caret on a
+raster lines and frames between stops. `Debug > Measure Function` (cursor on a
 function or label) runs it with a breakpoint at its entry and its RTS and
 reports cycles, raster lines and frames (the average over
 `debug.measure_calls` calls); F6 cancels.
@@ -3924,7 +3924,7 @@ program runs, and can go back:
   JSR) or an interrupt that has just ended; elsewhere it is Step Back.
 - `Debug > Run Back to Cursor or Breakpoint` (Alt+Shift+F5; JetBrains
   Alt+Shift+F9; macOS Cmd+Alt+Shift+R) goes back to the last time the
-  program was about to run the caret's line or hit an enabled breakpoint or
+  program was about to run the cursor's line or hit an enabled breakpoint or
   watchpoint. It searches at most about 20 seconds of C64 time back. With a
   load or store watchpoint, a condition or a BASIC line breakpoint enabled it
   has to stop at every hit on the way and is much slower in a busy loop.
@@ -4176,7 +4176,7 @@ I/O) with the meaning of every bit of a register and the role of a cell in each
 
 It is reached from any reference to an address, in every language:
 
-- **F1** with the caret on a number, a name, a label or a keyword opens the
+- **F1** with the cursor on a number, a name, a label or a keyword opens the
   help panel with the full documentation (table of register bits, the eight
   `$01` settings with the power-on one in bold);
 - **hover** shows a short form;
@@ -4260,8 +4260,8 @@ The C64 colours in the canvas, the swatches and the thumbnails are always the
 palette's own; only the chrome around them follows the theme. Nothing is
 drawn while you do not use the editor.
 
-- **Edit data in source** (`Tools > Edit Data at Caret in Graphics Editor`, F4):
-  put the caret in a `!byte` block, a C array or BASIC `DATA`, edit it
+- **Edit data in source** (`Tools > Edit Data at Cursor in Graphics Editor`, F4):
+  put the cursor in a `!byte` block, a C array or BASIC `DATA`, edit it
   graphically, and the change is written back to the same text with the
   directive, number format and comments kept (one undo step of the text). A
   `!binary` or `.incbin` reference edits the binary file itself.
@@ -4284,7 +4284,7 @@ drawn while you do not use the editor.
     shared, so those of the first frame are used.
   - `Apply` of a new sprite set or bitmap opens the Save strip with
     `assets/<picture name>.spd` (`.koa` for a multicolour bitmap, `.art` for a
-    hires one). After the save the toast offers `Insert !binary at caret`; for
+    hires one). After the save the toast offers `Insert !binary at cursor`; for
     a bitmap in a C64 project it also offers `Show in VICE`, which writes the
     program that displays the picture to `build/<name>.prg` and starts it. An
     import into an editor that is already open changes that editor and does
@@ -4300,7 +4300,7 @@ drawn while you do not use the editor.
   the screen memory address (the pointers are at `screen + $03F8`), the first
   hardware sprite, a name and the syntax (the current file's by default; the
   assemblers, C and BASIC). The pointer of a sprite is its address inside the
-  bank divided by 64. `Insert` puts the text at the caret of the code file you
+  bank divided by 64. `Insert` puts the text at the cursor of the code file you
   last edited (also while the sprite tab is shown) and `Copy` copies it. A
   file name in the last field also writes the table there (`.bin` raw bytes,
   `.c` and `.h` a C array, anything else assembler lines). A block that is not
@@ -4324,7 +4324,7 @@ drawn while you do not use the editor.
   written to `$D010`) and hands out the next sprite at once when the interrupt
   runs on a raster line of 256 or more. Fill in
   the field `New file` to write it to a new project file (never over an
-  existing one) and open it, else it is inserted at the caret.
+  existing one) and open it, else it is inserted at the cursor.
 
 ### 14.1 FLI pictures
 
@@ -4692,13 +4692,13 @@ shown on it in the list; the wheel scrolls the graph and the list.
 - After `Export Graphics as Program (.prg)` the toast has `Run in VICE`
   (C64 projects): it starts the exported program without building. After
   `Export Tiles as .bin Files` (and the plain base-name export) it has
-  `Insert !binary at caret`; `Tools > Insert !binary Line of the Last Export
-  at Caret` does the same from the menu. The line is for the assembler that
+  `Insert !binary at cursor`; `Tools > Insert !binary Line of the Last Export
+  at Cursor` does the same from the menu. The line is for the assembler that
   builds the shown source (ACME `!binary`, 64tass `.binary`, KickAssembler
   `.import binary`, ca65 `.incbin`, Prog8 `%asmbinary`) with the path seen
   from that source; a file outside the project is refused. After
   `Export Text Screen as Assembly` the toast has `Insert include line at
-  caret`: `!source` (ACME), `.include` (64tass, ca65), `#import` (KickAssembler)
+  cursor`: `!source` (ACME), `.include` (64tass, ca65), `#import` (KickAssembler)
   or `include` (DASM) with the path seen from the shown source.
 - `Tools > Export Graphics as Program (.prg)` works for every kind: bitmaps,
   charsets (shown as a 16x16 screen), text screens (the selected font becomes
@@ -4738,8 +4738,8 @@ asset while another tab shows it.
 The `Tools` menu has eight small tools. They are built in and need nothing
 installed. The first five open a dialog: move between the fields with Tab or
 the arrow keys, press Space or the left and right arrows (or click) on a
-choice, and watch the preview change as you type. Enter or `Insert at caret`
-puts the result into the code at the caret, as one undo step, in the syntax
+choice, and watch the preview change as you type. Enter or `Insert at cursor`
+puts the result into the code at the cursor, as one undo step, in the syntax
 of the file you are editing (ACME, 64tass, KickAssembler, ca65, DASM, C or
 BASIC `DATA` lines; the `Syntax` field can pick another one). `Copy` puts it on
 the clipboard and Esc closes the dialog. Numbers in the fields can be
@@ -4784,9 +4784,9 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   and friends. `cia(50)` is the CIA timer latch for 50 Hz, `sid(a4)` the SID
   frequency register of a note (note names like `c#3` and `eb2` are pitches in
   Hz; PAL or NTSC clock is a choice). It starts with the number selected in the
-  editor, or the one under the caret. Enter copies the hex value to the
+  editor, or the one under the cursor. Enter copies the hex value to the
   clipboard and never changes your code; `Copy hex`, `Copy dec` and `Copy bin`
-  copy one base, and `Insert at caret` puts the value into the code in the
+  copy one base, and `Insert at cursor` puts the value into the code in the
   base chosen with `Insert as` (hex or dec). It has the key `Alt+Shift+Y`
   (`Cmd+Alt+Y` on a Mac). The fields of the table, gradient, text and
   scroller tools are kept until you quit.
@@ -4908,10 +4908,10 @@ starts from a fresh state: global variables are not kept between runs.
 | `pz.command(id, title, fn)` | registers a command: `id` is 1 to 40 letters, digits, `_`, `-` or `.`, unique in the script; `title` is what the palette shows; `fn` runs when the command is chosen. At most 32 per script. |
 | `pz.text()` | the whole text of the shown file |
 | `pz.set_text(s)` | replaces the whole text |
-| `pz.selection()` | the selected text, its first and its last position; with nothing selected, `""`, the caret position and one less |
-| `pz.replace_selection(s)` | replaces the selection (or inserts at the caret) and selects the new text |
-| `pz.insert(s)` | inserts at the caret (replacing the selection) and puts the caret after it |
-| `pz.caret()` | the caret's line and column, both from 1 (the column counts bytes) |
+| `pz.selection()` | the selected text, its first and its last position; with nothing selected, `""`, the cursor position and one less |
+| `pz.replace_selection(s)` | replaces the selection (or inserts at the cursor) and selects the new text |
+| `pz.insert(s)` | inserts at the cursor (replacing the selection) and puts the cursor after it |
+| `pz.caret()` | the cursor's line and column, both from 1 (the column counts bytes) |
 | `pz.file()` | the shown file's path in the project (`src/main.asm`), its name when it is outside the project, or `nil` |
 | `pz.status(msg)` | shows a message in the status bar when the command ends |
 | `pz.read_file(path)` | the text of a project file (at most 4 MB), or `nil` and a message |
@@ -5052,11 +5052,11 @@ opens the Tools window at that tracker.
 and `View > SID > SID: Add Tune to Project and Insert Player`) takes the tune
 you are listening to or have selected, copies it to `music/` (a name that is
 free; the same tune twice is one entry), lists it in the project file and
-writes the include lines and the player code at the caret of the shown source,
+writes the include lines and the player code at the cursor of the shown source,
 for its assembler, with the load address of the tune. Then build.
 
 `Music` menu: `Toggle Music Panel`, `Toggle Sound Effects Editor`, `Add Tune to
-Project`, `Insert Tune Include at Caret`, `Insert Player Code at Caret`,
+Project`, `Insert Tune Include at Cursor`, `Insert Player Code at Cursor`,
 `Relocate Tune with sidreloc`, `Open Song in Tracker`, `Export Tracker Song and
 Rebuild`, `Set SID Chips for VICE`, `Export Sound Effects Player`. The Music
 panel has the tabs Tunes and Effects; keys in the Tunes tab are `A` add, `I`
@@ -5077,9 +5077,9 @@ tracker = "goattracker"       # goattracker, sidwizard or cheesecutter
 `Add Tune to Project` takes the `.sid` selected in the explorer (or a path),
 copies it into `music/` when it lies outside the project, and appends the
 entry. The tune shows in the memory map, and the Music panel checks it against
-code, other tunes and ROM areas. `Insert Tune Include at Caret` writes the
+code, other tunes and ROM areas. `Insert Tune Include at Cursor` writes the
 lines that put the tune at its load address and skip its header, and `Insert
-Player Code at Caret` writes code that calls init and play from a raster
+Player Code at Cursor` writes code that calls init and play from a raster
 interrupt. The language follows the target: zpasm and ACME, 64tass,
 KickAssembler, ca65, cc65 C or Prog8.
 
@@ -5532,7 +5532,7 @@ switches on your machine, turn off the hotkey in the Windows language settings
 | Alt+Shift+M, Alt+Shift+S | SID Play or Pause, SID Stop |
 | Alt+Shift+X (Cmd+Alt+X) | Close Editor Group |
 | F8, Shift+F8 | Next, Previous Problem |
-| F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
+| F4, Shift+F4 | Edit Data at Cursor in Graphics Editor, Import Picture |
 | Mod+N, Mod+O | New File, Open File |
 | Mod+S, Mod+Shift+S | Save, Save As |
 | Mod+W | Close Tab |
@@ -5548,7 +5548,7 @@ switches on your machine, turn off the hotkey in the Windows language settings
 | Alt+Enter in the find bar | Select All Matches |
 | Mod+Shift+F | Find in Files |
 | Esc | Close the find bar |
-| Alt+Up, Alt+Down, Esc | Add Caret Above, Below, Single Caret |
+| Alt+Up, Alt+Down, Esc | Add Cursor Above, Below, Single Cursor |
 | Mod+Shift+[, Mod+Shift+] | Fold, Unfold |
 | Mod+K then Mod+0, Mod+K then Mod+J | Fold All, Unfold All |
 | Mod+K then Mod+8 | Fold All Comments |
@@ -5563,7 +5563,7 @@ switches on your machine, turn off the hotkey in the Windows language settings
 | F2 | Rename Symbol (in the editor; F2 in the tree renames the file) |
 | Mod+\, Mod+Shift+\ | Split Right, Split Down |
 | Mod+1 to Mod+4 | Focus Group 1 to 4 |
-| F1 | Help on the word at the caret |
+| F1 | Help on the word at the cursor |
 | Mod+. | Quick Fix (BASIC assistant) |
 | Shift+F10 | Show Context Menu |
 | Alt+F10 (also a tap of Alt on Windows and Linux) | Focus Menu Bar (Windows and Linux) |
@@ -5611,7 +5611,7 @@ from the table above:
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
 | Cmd+U | Ctrl+Shift+T | Run 6502 Tests |
-| Cmd+Alt+Up, Cmd+Alt+Down | Alt+Up, Alt+Down | Add Caret Above, Below |
+| Cmd+Alt+Up, Cmd+Alt+Down | Alt+Up, Alt+Down | Add Cursor Above, Below |
 | Cmd+Alt+Z | Alt+Z | Word Wrap |
 
 In the JetBrains keymap on a Mac, Cmd takes the place of Ctrl as in IntelliJ's

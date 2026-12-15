@@ -270,3 +270,18 @@ func TestNoAsciiEllipsis(t *testing.T) {
 		}
 	}
 }
+
+// TestEnglishSaysCursorNotCaret keeps the UI wording to "cursor": no value
+// in en.toml may say "caret". Key names are not user-visible and may keep it.
+func TestEnglishSaysCursorNotCaret(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("locales", "en.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, l := range strings.Split(string(b), "\n") {
+		_, v, ok := strings.Cut(l, "=")
+		if ok && strings.Contains(strings.ToLower(v), "caret") {
+			t.Errorf("en.toml:%d: user-visible \"caret\", say \"cursor\": %s", i+1, l)
+		}
+	}
+}
