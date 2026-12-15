@@ -13,6 +13,7 @@ import (
 // it is not shown at all. A new use must be checked the same way (translate
 // it with a message key, as errText does) and then added here.
 var rawErrorUses = map[string]int{
+	"commands.go":     2,
 	"diagmsg.go":      1,
 	"debug_editor.go": 2, // checkText: the condition and log template checkers name the wrong character or field in English
 	"diskcmd.go":      1, // the last resort of diskErr, after every known disk error has its own message
