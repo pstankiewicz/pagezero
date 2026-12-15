@@ -100,7 +100,17 @@ func (s *state) tomlFailed(text string, err error) {
 	if s.ws.Project == nil {
 		return
 	}
-	line, col := 1, 0
+	line, col := tomlErrPos(err)
+	s.notify(notice{kind: toastError, key: "toml-edit", text: text, acts: []toastAct{{
+		label: s.tr.T("toml_open_action"), primary: true,
+		act: func() { s.openFileLine(project.FileName, line, col) },
+	}}})
+}
+
+// tomlErrPos is the line (1-based) and column (0-based) of the mistake that
+// err names in pagezero.toml, or the start of the file.
+func tomlErrPos(err error) (line, col int) {
+	line, col = 1, 0
 	var pe toml.ParseError
 	var ve *project.ValidationError
 	switch {
@@ -114,8 +124,5 @@ func (s *state) tomlFailed(text string, err error) {
 			}
 		}
 	}
-	s.notify(notice{kind: toastError, key: "toml-edit", text: text, acts: []toastAct{{
-		label: s.tr.T("toml_open_action"), primary: true,
-		act: func() { s.openFileLine(project.FileName, line, col) },
-	}}})
+	return line, col
 }

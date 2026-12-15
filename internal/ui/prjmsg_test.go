@@ -120,3 +120,17 @@ func TestTomlFailedOffersToOpenTheFile(t *testing.T) {
 		t.Fatal("pagezero.toml was not opened")
 	}
 }
+
+func TestBrokenProjectToastOpensPagezeroToml(t *testing.T) {
+	root := writeProject(t, map[string]string{"pagezero.toml": "name = \"demo\"\n[[targets\nx = 1\n", "main.asm": "nop\n"})
+	h := newHarnessOpts(t, Options{Path: root})
+	h.waitFor("problems", func() bool { return h.s.probs.Len() > 0 })
+	acts := toastActLabels(h.s, "toml-edit")
+	if len(acts) == 0 {
+		t.Fatal("no Open pagezero.toml action on the load failure")
+	}
+	acts[0].act()
+	if h.s.docByPath(filepath.Join(root, "pagezero.toml")) == nil {
+		t.Fatal("pagezero.toml was not opened")
+	}
+}

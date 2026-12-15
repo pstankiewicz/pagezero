@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"os"
+	"pagezero/internal/i18n"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -894,5 +895,30 @@ func TestDiskBuiltByTargetAndAddToTarget(t *testing.T) {
 	}
 	if got := h.s.diskTargetItems(&node{name: "data", path: filepath.Join(root, "data"), dir: true}); len(got) != 0 {
 		t.Error("a folder was offered")
+	}
+}
+
+// TestDiskToolbarWrapsInPolish checks that the longer Polish labels never run
+// past the pane: what does not fit in a row goes to the next one.
+func TestDiskToolbarWrapsInPolish(t *testing.T) {
+	pl, err := i18n.New("pl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var btns []diskBtn
+	for i, id := range []string{"run", "run_disk", "back", "import", "export", "rename", "delete", "undo", "redo", "save", "up", "down", "sep", "new", "name", "id", "type", "lock"} {
+		btns = append(btns, diskBtn{id: id, label: pl.T("disk_btn_" + id), group: i / 4})
+	}
+	textW := func(l string) int { return len([]rune(l)) * 7 }
+	for _, width := range []int{600, 1020, 1280} {
+		places := diskBarPlaces(btns, width, 8, 4, textW)
+		for i, p := range places {
+			if p.x+p.w > width {
+				t.Errorf("width %d: button %q ends at %d", width, btns[i].label, p.x+p.w)
+			}
+		}
+		if width == 600 && places[len(places)-1].row == 0 {
+			t.Errorf("width 600: no wrap")
+		}
 	}
 }

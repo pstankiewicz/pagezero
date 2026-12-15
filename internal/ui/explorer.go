@@ -1,10 +1,13 @@
 package ui
 
 import (
+	"bytes"
 	"errors"
 	"image"
 	"image/color"
 	"io"
+	"io/fs"
+	"pagezero/internal/editor/buffer"
 	"pagezero/internal/theme"
 	"path/filepath"
 	"strings"
@@ -518,11 +521,15 @@ func (s *state) expDelete(n *node) {
 	root := s.exp.root.path
 	trash := func() {
 		open := s.openPathsUnder(n.path) // tabs that the delete closes
+		unsaved := s.unsavedTextsUnder(n.path)
 		undo, err := ide.MoveToTrashUndo(root, n.path)
+		if errors.Is(err, ide.ErrCancelled) {
+			return // the user said No to the system's question: nothing more
+		}
 		if !errors.Is(err, ide.ErrNoTrash) {
 			s.finishDelete(n, err)
 			if err == nil {
-				s.trashToast(n, undo, open)
+				s.trashToast(n, undo, open, unsaved)
 			}
 			return
 		}
@@ -531,12 +538,13 @@ func (s *state) expDelete(n *node) {
 			modalBtn{label: s.tr.T("btn_delete"), danger: true, act: func() { s.finishDelete(n, ide.Remove(root, n.path)) }},
 			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 	}
-	if s.sess != nil && s.sess.TrashNoAsk {
+	dirty := s.dirtyPathsUnder(n.path)
+	if s.sess != nil && s.sess.TrashNoAsk && len(dirty) == 0 {
 		trash()
 		return
 	}
 	btns := []modalBtn{{label: s.tr.T("btn_move_to_trash"), def: true, act: trash}}
-	if s.sess != nil {
+	if s.sess != nil && len(dirty) == 0 {
 		btns = append(btns, modalBtn{label: s.tr.T("btn_trash_no_ask"), act: func() {
 			s.sess.TrashNoAsk = true
 			s.touch()
@@ -544,7 +552,43 @@ func (s *state) expDelete(n *node) {
 		}})
 	}
 	btns = append(btns, modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
-	s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name}), btns...)
+	msg := s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name})
+	if len(dirty) > 0 {
+		msg += "\n\n" + s.tr.TF("explorer_delete_unsaved", map[string]any{"Count": len(dirty), "Name": filepath.Base(dirty[0])})
+	}
+	s.showModal(s.tr.T("explorer_delete_title"), msg, btns...)
+}
+
+// unsavedTextsUnder is the text of the open files at or below path that have
+// unsaved edits, by path.
+func (s *state) unsavedTextsUnder(path string) map[string][]byte {
+	var out map[string][]byte
+	for _, p := range s.dirtyPathsUnder(path) {
+		if d := s.docByPath(p); d != nil {
+			if out == nil {
+				out = map[string][]byte{}
+			}
+			out[p] = d.doc.Buf.Bytes()
+		}
+	}
+	return out
+}
+
+// dirtyPathsUnder lists the open files at or below path that have unsaved
+// edits; deleting them closes their tabs and the edits are gone.
+func (s *state) dirtyPathsUnder(path string) []string {
+	key := ide.PathKey(path)
+	var out []string
+	for _, d := range s.docs {
+		if d.doc.Path == "" || s.tabsOf(d) == 0 || !d.doc.Buf.Modified() {
+			continue
+		}
+		k := ide.PathKey(d.doc.Path)
+		if k == key || strings.HasPrefix(k, key+string(filepath.Separator)) {
+			out = append(out, d.doc.Path)
+		}
+	}
+	return out
 }
 
 // trashStackMax is how many deletes Edit > Undo Delete remembers.
@@ -556,6 +600,9 @@ type trashEntry struct {
 	dir    string
 	undo   func() error
 	reopen []string // the tabs the delete closed
+	// unsaved is the text of the tabs that had unsaved edits, by path: Undo
+	// Delete puts it back into the reopened tab, still unsaved.
+	unsaved map[string][]byte
 }
 
 // undoLastDelete undoes the newest delete that is still remembered.
@@ -565,26 +612,40 @@ func (s *state) undoLastDelete() {
 	}
 }
 
-// undoDelete puts e back and forgets it, whether it worked or not (the item
-// is then restored, or no longer in the trash).
+// undoDelete puts e back and forgets it once that worked or the item is no
+// longer in the trash. A failure the user can fix (the name is taken again,
+// access denied) keeps the entry so Undo Delete can be tried again.
 func (s *state) undoDelete(e *trashEntry) {
-	for i, x := range s.trashStack {
-		if x == e {
-			s.trashStack = append(s.trashStack[:i:i], s.trashStack[i+1:]...)
-			break
+	err := e.undo()
+	if err == nil || errors.Is(err, ide.ErrNotInTrash) || !undoRetryable(err) {
+		for i, x := range s.trashStack {
+			if x == e {
+				s.trashStack = append(s.trashStack[:i:i], s.trashStack[i+1:]...)
+				break
+			}
 		}
 	}
-	if err := e.undo(); err != nil {
+	if err != nil {
 		s.status = s.tr.TF("explorer_error", map[string]any{"Err": s.fileErrText(err)})
 		return
 	}
 	s.expReload(e.dir)
 	for _, p := range e.reopen { // the tabs the delete closed come back
 		if od, err := s.openFile(p); err == nil {
+			if text, ok := e.unsaved[p]; ok && !bytes.Equal(text, od.doc.Buf.Bytes()) {
+				_, _ = od.doc.Buf.Edit(0, od.doc.Buf.Len(), text, buffer.Other)
+			}
 			s.show(od)
 		}
 	}
 	s.status = s.tr.TF("explorer_trash_restored", map[string]any{"Name": e.name})
+}
+
+// undoRetryable tells whether a failed undo may work later, after the user
+// renames the clashing file or fixes the permission.
+func undoRetryable(err error) bool {
+	return errors.Is(err, ide.ErrExists) || errors.Is(err, fs.ErrExist) ||
+		errors.Is(err, fs.ErrPermission) || errors.Is(err, ide.ErrInUse)
 }
 
 // openPathsUnder lists the files of open documents at or below path.
@@ -605,10 +666,10 @@ func (s *state) openPathsUnder(path string) []string {
 
 // trashToast tells that n went to the trash and offers to bring it back
 // (where the system allows it) and, after "don't ask again", to ask again.
-func (s *state) trashToast(n *node, undo func() error, reopen []string) {
+func (s *state) trashToast(n *node, undo func() error, reopen []string, unsaved map[string][]byte) {
 	var acts []toastAct
 	if undo != nil {
-		e := &trashEntry{name: n.name, dir: filepath.Dir(n.path), undo: undo, reopen: reopen}
+		e := &trashEntry{name: n.name, dir: filepath.Dir(n.path), undo: undo, reopen: reopen, unsaved: unsaved}
 		s.trashStack = append(s.trashStack, e)
 		if len(s.trashStack) > trashStackMax {
 			s.trashStack = s.trashStack[len(s.trashStack)-trashStackMax:]
