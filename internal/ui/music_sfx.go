@@ -329,7 +329,7 @@ func (s *state) sfxSave() {
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	text := sfx.Format(f.bank)
@@ -350,7 +350,7 @@ func (s *state) sfxSave() {
 		}
 	}
 	if err != nil {
-		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	f.dirty = false
@@ -380,7 +380,7 @@ func (s *state) sfxExport() {
 	rel := "music/sfx_player" + sfxExt[f.target]
 	abs, err := p.Resolve(rel)
 	if err != nil {
-		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	out, err := sfx.Export(f.bank, sfx.Options{Target: f.target, Clock: s.sfxClock(), AutoPlay: -1})
@@ -402,11 +402,11 @@ func (s *state) sfxExport() {
 		out = strings.ReplaceAll(out, "\n", "\r\n")
 	}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	if err := os.WriteFile(abs, []byte(out), 0o644); err != nil {
-		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	s.expRefresh()
@@ -423,7 +423,7 @@ func (s *state) sfxExportErr(err error) string {
 	case errors.As(err, &pe) && len(pe.Problems) > 0:
 		return s.sfxProblemText(pe.Problems[0])
 	}
-	return s.tr.TF("sfx_export_failed", map[string]any{"Err": err})
+	return s.tr.TF("sfx_export_failed", map[string]any{"Err": s.osErrText(err)})
 }
 
 // ---- audition ----
@@ -440,13 +440,13 @@ func (s *state) sfxAudition() {
 	}
 	dev, err := audio.New(audio.Config{})
 	if err != nil {
-		m.note = s.tr.TF("sfx_no_audio", map[string]any{"Err": err})
+		m.note = s.tr.TF("sfx_no_audio", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	a, err := sfx.StartAudition(f.bank, f.sel, s.sfxClock(), dev)
 	if err != nil {
 		dev.Close()
-		m.note = s.tr.TF("sfx_audition_failed", map[string]any{"Err": err})
+		m.note = s.tr.TF("sfx_audition_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	f.play = a

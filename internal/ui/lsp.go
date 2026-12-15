@@ -105,7 +105,7 @@ func (s *state) lspEnsure() bool {
 	if err != nil {
 		// Without a configured program a missing clangd is no news.
 		if set.Tools.Clangd != "" && !errors.Is(err, ide.ErrLSPDisabled) {
-			s.status = s.tr.TF("lsp_msg_cannot_start", map[string]any{"Err": err})
+			s.status = s.tr.TF("lsp_msg_cannot_start", map[string]any{"Err": s.osErrText(err)})
 		}
 		return false
 	}

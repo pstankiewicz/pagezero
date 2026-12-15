@@ -1,5 +1,7 @@
 package ui
 
+import "fmt"
+
 // prjMessage translates the problems of the project file, of paths, of disk
 // images and of builds (keys prj_*, path_*, disk_*, bld_*). Each ID is written
 // out so the locale check can see it is used. ok is false for a key that is
@@ -36,7 +38,11 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 	case "path_symlink":
 		return s.tr.TF("path_symlink", args), true
 	case "prj_syntax":
-		return s.tr.TF("prj_syntax", args), true
+		var line, col int
+		if n, _ := fmt.Sscanf(arg, "%d:%d", &line, &col); n == 2 && line > 0 && col > 0 {
+			return s.tr.TF("prj_syntax_at", map[string]any{"Line": line, "Col": col}), true
+		}
+		return s.tr.T("prj_syntax_plain"), true
 	case "prj_open":
 		return s.tr.TF("prj_open", args), true
 	case "prj_too_big":

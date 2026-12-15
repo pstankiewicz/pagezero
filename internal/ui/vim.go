@@ -60,7 +60,7 @@ func (s *state) vimShared() *vim.Shared {
 		probs, err := sh.LoadConfig(path)
 		switch {
 		case err != nil:
-			s.status = s.tr.TF("vim_config_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("vim_config_error", map[string]any{"Err": s.osErrText(err)})
 		case len(probs) > 0:
 			s.status = s.tr.TF("vim_config_problems", map[string]any{"N": len(probs), "First": s.vimProblemText(probs[0])})
 		}
@@ -114,7 +114,7 @@ func (s *state) setVim(on, save bool) {
 		return
 	}
 	if err := settings.SetEditorVim(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 	}
 }
 
@@ -496,7 +496,7 @@ func (s *state) vimEdit(od *openDoc, c vim.Command) {
 func (s *state) vimReload(od *openDoc) {
 	data, err := readFileCapped(od.doc.Path)
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": od.doc.Name(), "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": od.doc.Name(), "Err": s.osErrText(err)})
 		return
 	}
 	data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
@@ -644,7 +644,7 @@ func (s *state) vimRenumber(t *tab, args string) {
 	}
 	out, err := basic.Renumber(t.od.doc.Buf.Bytes(), start, step)
 	if err != nil {
-		s.status = s.tr.TF("vim_renumber_failed", map[string]any{"Err": err})
+		s.status = s.tr.TF("vim_renumber_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
 	t.ed.SetText(out)

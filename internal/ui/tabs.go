@@ -1012,7 +1012,7 @@ func (s *state) openPath(path string) bool {
 	path = filepath.Clean(path)
 	st, err := os.Stat(path)
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": s.osErrText(err)})
 		return false
 	}
 	if st.IsDir() {
@@ -1038,7 +1038,7 @@ func (s *state) openPath(path string) bool {
 	}
 	od, err := s.openFile(path)
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": s.osErrText(err)})
 		return false
 	}
 	s.replacePristine(od)

@@ -440,7 +440,7 @@ func (s *state) xtButtons() []xtBtn {
 	if t.Homepage != "" {
 		out = append(out, xtBtn{s.tr.T("xt_btn_homepage"), func() {
 			if err := x.openURL(t.Homepage); err != nil {
-				x.note = s.tr.TF("xt_failed", map[string]any{"Err": err})
+				x.note = s.tr.TF("xt_failed", map[string]any{"Err": s.osErrText(err)})
 			}
 		}})
 	}
@@ -597,7 +597,7 @@ func (s *state) xtAskQuarantine(dest string) {
 	s.showModal(s.tr.T("xt_quarantine_title"), s.tr.TF("xt_quarantine_message", map[string]any{"Dir": dest}),
 		modalBtn{label: s.tr.T("xt_quarantine_remove"), act: func() {
 			if err := extools.ClearQuarantine(dest); err != nil {
-				s.xt.note = s.tr.TF("xt_failed", map[string]any{"Err": err})
+				s.xt.note = s.tr.TF("xt_failed", map[string]any{"Err": s.osErrText(err)})
 			}
 			s.xtRecheck()
 		}},
@@ -621,7 +621,7 @@ func (s *state) xtSetPath(t extools.Tool, p string) bool {
 		return false
 	}
 	if err := settings.SetPath(s.cfg.SettingsPath(), string(t.Setting), p); err != nil {
-		x.note = s.tr.TF("xt_failed", map[string]any{"Err": err})
+		x.note = s.tr.TF("xt_failed", map[string]any{"Err": s.osErrText(err)})
 		return false
 	}
 	x.note = s.tr.TF("xt_saved", map[string]any{"Key": string(t.Setting), "Path": p})

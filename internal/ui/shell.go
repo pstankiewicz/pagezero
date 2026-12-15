@@ -212,7 +212,7 @@ func (s *state) reloadKeymap() {
 	s.setFilters()
 	switch {
 	case err != nil:
-		s.status = s.tr.TF("keymap_error", map[string]any{"Err": err})
+		s.status = s.tr.TF("keymap_error", map[string]any{"Err": s.osErrText(err)})
 	case len(warn) > 0:
 		s.status = s.tr.TF("keymap_warning", map[string]any{"Msg": warn[0], "N": len(warn)})
 	default:
@@ -620,7 +620,7 @@ func (s *state) saveSession() {
 		s.sess.SetWorkspace(root, s.snapshot())
 	}
 	if err := ide.SaveSession(s.cfg.SessionPath(), s.sess); err != nil {
-		s.status = s.tr.TF("error_session", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_session", map[string]any{"Err": s.osErrText(err)})
 	}
 }
 
@@ -799,7 +799,7 @@ func openFailure(abs string, st os.FileInfo, err error) (why int, drop bool) {
 func (s *state) openFolderThen(dir string, then func()) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": dir, "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": dir, "Err": s.osErrText(err)})
 		return
 	}
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {

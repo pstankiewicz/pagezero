@@ -33,7 +33,7 @@ func (s *state) applyTheme(id string, save bool) {
 		return // without a config folder nothing is written (tests)
 	}
 	if err := settings.SetUITheme(s.cfg.SettingsPath(), id); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 	}
 	s.langSig = s.settingsSig()
 }
@@ -165,7 +165,7 @@ func (s *state) applyMotion(mode string, save bool) {
 		return
 	}
 	if err := settings.SetUIReduceMotion(s.cfg.SettingsPath(), s.motionMode); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 	}
 	s.langSig = s.settingsSig()
 }

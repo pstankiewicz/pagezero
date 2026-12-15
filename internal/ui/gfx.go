@@ -320,7 +320,7 @@ func (s *state) openGfxFileAsk(path string, ask bool) {
 	}
 	abs, err := s.resolveUserPath(path)
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": s.osErrText(err)})
 		return
 	}
 	if !gfxed.IsGraphicsFile(abs) {
@@ -367,7 +367,7 @@ func (s *state) openGfxFileAsk(path string, ask bool) {
 
 func (s *state) finishOpen(abs string, ed *gfxed.Editor, err error) {
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(abs), "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(abs), "Err": s.osErrText(err)})
 		return
 	}
 	t := s.addGfx(ed)

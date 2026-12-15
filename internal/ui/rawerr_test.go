@@ -48,3 +48,41 @@ func TestNoNewRawErrorTextsInTheUI(t *testing.T) {
 		}
 	}
 }
+
+// rawErrorArgUses is how many times each UI file passes an error itself
+// ("Err": err) to a message. Printing an error with %v shows the English text
+// of the operating system or of a library ("open /x: permission denied")
+// inside a translated sentence: pass s.osErrText(err), or an own message key,
+// instead. The files below are fixed on other branches (the owner of each
+// removes its entry when it merges); no other file may have a use.
+var rawErrorArgUses = map[string]int{
+	"asminfo.go":   1,
+	"commands.go":  3,
+	"filedrop.go":  1,
+	"findfiles.go": 1,
+	"encwin.go":    2,
+	"exwin.go":     3,
+	"guide.go":     1,
+	"language.go":  2,
+}
+
+func TestNoErrorPassedRawToAMessage(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := string(b)
+		n := strings.Count(src, `"Err": err}`) + strings.Count(src, `"Err": err,`)
+		if n != rawErrorArgUses[f] {
+			t.Errorf("%s passes an error raw to a message %d times, allowed %d: use s.osErrText(err) or a message key", f, n, rawErrorArgUses[f])
+		}
+	}
+}

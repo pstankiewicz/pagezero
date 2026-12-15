@@ -59,9 +59,9 @@ func (s *state) diskErr(err error) string {
 	case errors.Is(err, disk.ErrRELFull):
 		return s.tr.T("disk_err_rel_full")
 	case errors.Is(err, disk.ErrRELDamage):
-		return s.tr.TF("disk_damaged", map[string]any{"Err": err})
+		return s.tr.TF("disk_damaged", map[string]any{"Err": s.osErrText(err)})
 	case errors.Is(err, disk.ErrDamaged), errors.Is(err, disk.ErrBadImage), errors.Is(err, disk.ErrTooBig):
-		return s.tr.TF("disk_damaged", map[string]any{"Err": err})
+		return s.tr.TF("disk_damaged", map[string]any{"Err": s.osErrText(err)})
 	}
 	if k := disk.Problem(err); k != nil && k.Key != disk.KeyOtherProbl {
 		if txt, ok := s.keyedMessage(k.Key, k.Arg); ok {

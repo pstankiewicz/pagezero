@@ -65,7 +65,7 @@ func (s *state) doImportForeign(file, dest string) {
 			case errors.Is(err, foreignproj.ErrTargetInSrc):
 				s.status = s.tr.T("status_import_inside")
 			case err != nil:
-				s.status = s.tr.TF("status_import_failed", map[string]any{"Err": err})
+				s.status = s.tr.TF("status_import_failed", map[string]any{"Err": s.osErrText(err)})
 			default:
 				msg := s.tr.TF("status_import_done", map[string]any{"Name": res.Name, "Warnings": len(res.Warnings)})
 				s.status = msg
