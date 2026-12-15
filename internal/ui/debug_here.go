@@ -67,7 +67,7 @@ func (s *state) dropOneShot() {
 }
 
 // followOneShot runs every frame while a Debug to Here waits: it removes the
-// breakpoint when the program stopped on its line, or when the session
+// breakpoint at the first stop (on its line or on another breakpoint), or when the session
 // never came or is over.
 func (s *state) followOneShot(ds ide.DebugStatus, busy bool) {
 	one := s.oneShot
@@ -87,7 +87,10 @@ func (s *state) followOneShot(ds ide.DebugStatus, busy bool) {
 			}
 		}
 		one.sawLive = true
-		if ds.Stopped() && ds.Stop != nil && ds.Stop.HasLine && ds.Stop.File == one.file && ds.Stop.Line == one.line {
+		if ds.Stopped() {
+			// The first stop of any kind ends the one-shot: on its own
+			// line it did its job, on another breakpoint it must not stay
+			// behind in the gutter and the saved session.
 			s.dropOneShot()
 		}
 	case one.sawLive:

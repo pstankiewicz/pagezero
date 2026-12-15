@@ -108,7 +108,7 @@ func TestProblemsHeaderCountsTests(t *testing.T) {
 		if on {
 			r.s.probs.SetFilter(isTestProblem)
 		}
-		if got := r.s.problemCounts(); !strings.Contains(got, want) {
+		if got := r.s.problemCounts(false); !strings.Contains(got, want) {
 			t.Fatalf("filter %v: %q lacks %q", on, got, want)
 		}
 	}

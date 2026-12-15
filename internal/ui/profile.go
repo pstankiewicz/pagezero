@@ -260,12 +260,30 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 			dbg.ProfileStop()
 		}
 	}
+	if !prof.enabled {
+		prof.tip = s.profOffTip(live, ps.Busy, true)
+	}
+	// off gives the reason a disabled button is off (its tooltip).
+	off := func(label string, enabled bool, reason string, act func()) dockBtn {
+		b := dockBtn{label: label, enabled: enabled, act: act}
+		if !enabled {
+			b.tip = reason
+		}
+		return b
+	}
+	countingReason := s.profOffTip(live, ps.Busy, ps.Mode == ide.ProfileCounting)
 	pr := s.drawDockBtn(pp, image.Pt(0, 0), prof)
 	col := (pr.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
-	col = s.button(pp, 0, col, s.tr.T("prof_btn_reset"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, func() { s.profileStart(dbg) })
-	col = s.button(pp, 0, col, s.tr.T("prof_btn_snapshot"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, call((*ide.Debug).ProfileSnapshot))
-	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), a != nil, s.profileClear)
-	col = s.button(pp, 0, col, s.tr.T("prof_btn_csv"), a != nil, s.copyProfileCSV)
+	nodata := s.tr.T("prof_off_nodata")
+	for _, b := range []dockBtn{
+		off(s.tr.T("prof_btn_reset"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, countingReason, func() { s.profileStart(dbg) }),
+		off(s.tr.T("prof_btn_snapshot"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, countingReason, call((*ide.Debug).ProfileSnapshot)),
+		off(s.tr.T("prof_btn_clear"), a != nil, nodata, s.profileClear),
+		off(s.tr.T("prof_btn_csv"), a != nil, nodata, s.copyProfileCSV),
+	} {
+		r := s.drawDockBtn(pp, image.Pt(col*d.cw, 0), b)
+		col = (r.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
+	}
 	status, c := "", tok().TextSecondary
 	switch {
 	case ps.Err != "":
@@ -597,4 +615,18 @@ func debugInfo(d *ide.Debug) *debuginfo.Info {
 // lower case.
 func joinNote(status, note string) string {
 	return strings.TrimSuffix(status, ".") + ", " + note
+}
+
+// profOffTip is the reason a profiler button is off: no session, a busy
+// profiler, or (counting false) a profiler that is not counting.
+func (s *state) profOffTip(live, busy, counting bool) string {
+	switch {
+	case !live:
+		return s.tr.T("prof_off_nosession")
+	case busy:
+		return s.tr.T("prof_busy")
+	case !counting:
+		return s.tr.T("prof_off_notcounting")
+	}
+	return ""
 }
