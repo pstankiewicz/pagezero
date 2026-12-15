@@ -186,6 +186,10 @@ func (s *state) layoutStart(gtx layout.Context) {
 			if k := s.shortcut(cmd); k != "" {
 				kw := s.textW(gtx, k, tabTextSp)
 				c := tok().TextSecondary
+				if primary {
+					// On the accent fill the dim colour is hard to read.
+					_, c, _ = kit.Colors(kit.Look{Variant: kit.Primary})
+				}
 				s.drawText(gtx, image.Pt(x+w-kw-gtx.Dp(12), y+s.vcenter(gtx, tabTextSp, btnH)), k, tabTextSp, c, kw)
 			}
 		}
