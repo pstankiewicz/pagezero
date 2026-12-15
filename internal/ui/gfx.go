@@ -77,7 +77,9 @@ type gfxState struct {
 	tabs []*gfxTab
 	cur  *gfxTab // the tab being shown; nil: the code
 	ask  *askStrip
-	imp  *importDlg
+	// askQueue holds the questions that wait for the shown one.
+	askQueue []*askStrip
+	imp      *importDlg
 
 	// impPrefs are the choices of the last import dialog (this session).
 	impPrefs impPrefs
@@ -578,11 +580,24 @@ func (s *state) ask(label, initial string, buttons []askButton, submit func(stri
 	a.ed.SingleLine, a.ed.Submit = true, true
 	a.ed.SetText(initial)
 	a.ed.SetCaret(len(initial), len(initial))
+	if cur := s.gfx.ask; cur != nil && !cur.hasText && !a.hasText && len(cur.buttons) > 0 && len(a.buttons) > 0 && len(s.gfx.askQueue) < maxAskQueue {
+		// A second question waits for the answer to the first.
+		s.gfx.askQueue = append(s.gfx.askQueue, a)
+		return
+	}
 	s.gfx.ask = a
+	s.gfx.askQueue = nil
 }
+
+// maxAskQueue is how many questions may wait behind the shown one.
+const maxAskQueue = 4
 
 func (s *state) closeAsk() {
 	s.gfx.ask = nil
+	if q := s.gfx.askQueue; len(q) > 0 {
+		s.gfx.ask, s.gfx.askQueue = q[0], q[1:]
+		return
+	}
 	s.refocus()
 }
 

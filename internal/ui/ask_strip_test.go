@@ -113,3 +113,25 @@ func TestProblemsHeaderCountsTests(t *testing.T) {
 		}
 	}
 }
+
+// A second question waits for the first instead of replacing it.
+func TestAskQueuesSecondQuestion(t *testing.T) {
+	r := newDebugRig(t)
+	var got []string
+	mk := func(name string) []askButton {
+		return []askButton{{label: name, act: func() { got = append(got, name) }}}
+	}
+	r.s.ask("one", "", mk("A"), nil)
+	r.s.ask("two", "", mk("B"), nil)
+	if r.s.gfx.ask.label != "one" {
+		t.Fatalf("shown %q", r.s.gfx.ask.label)
+	}
+	r.s.closeAsk()
+	if r.s.gfx.ask == nil || r.s.gfx.ask.label != "two" {
+		t.Fatal("the second question did not follow")
+	}
+	r.s.closeAsk()
+	if r.s.gfx.ask != nil {
+		t.Fatal("a question is left")
+	}
+}
