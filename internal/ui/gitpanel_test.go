@@ -917,3 +917,29 @@ func TestGitPanelRebaseSubmodulesAndHostKey(t *testing.T) {
 		}
 	}
 }
+
+// TestGitFetchPullHaveKeys: the keys of Fetch and Pull exist for the menus
+// and the panel tooltips (which read s.shortcut).
+func TestGitFetchPullHaveKeys(t *testing.T) {
+	h := newHarnessOpts(t, Options{Path: demoProject(t)})
+	for _, c := range []ide.Command{ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush} {
+		if h.s.shortcut(c) == "" {
+			t.Errorf("no key text for %s", c)
+		}
+	}
+}
+
+func TestGitLabelsAreSentenceCase(t *testing.T) {
+	tr, err := i18n.New("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"git_btn_delete_tag", "git_btn_drop_stash", "git_btn_new_tag", "git_btn_commit_push", "git_btn_commit_all", "git_btn_save_commit", "git_btn_commit_unsaved"} {
+		f := strings.Fields(tr.T(k))
+		for _, w := range f[1:] {
+			if w[0] >= 'A' && w[0] <= 'Z' {
+				t.Errorf("%s = %q: capital after the first word", k, tr.T(k))
+			}
+		}
+	}
+}

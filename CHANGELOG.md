@@ -10,6 +10,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Audit 7, area C: on Windows, answering No to the system's "delete permanently?" warning cancels quietly instead of asking a second time (new `ErrCancelled`); Undo Delete keeps its entry when the restore fails because the name is taken again or access is denied, so it can be retried; deleting a file with unsaved edits in an open tab says so in the confirm text and always asks, even after "don't ask again"; an unknown shell code of the trash move is a translated message; the game-test recorder no longer shows the raw OS text of a write error.
+- The raw error guard (`rawerr_test.go`) now checks per code line (not per file) every message argument with a bare error-like value whatever its key, `fmt.Sprint*` with an error and `Error()`, and fails on stale allowlist entries.
+- Git button labels use sentence case ("Delete tag...", "Drop stash...", "Commit and push"); the Git panel Push, Pull and Fetch buttons show their keys in a tooltip.
+- Disk import accepts a quoted path with a comma (`"a,b.prg"`); the question says so. A Polish disk screenshot test shows the toolbar wrapping to a second row at 1280 px.
+
 ### Added
 
 - Git Fetch and Pull have global keys: Alt+Shift+, and Alt+Shift+; (Cmd+Alt+, and Cmd+Alt+; on a Mac), in both presets.

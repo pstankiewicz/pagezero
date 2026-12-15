@@ -418,7 +418,7 @@ func (s *state) askImportPath(do func(paths []string)) {
 	}
 	s.ask(s.tr.T("disk_import_prompt"), start, []askButton{{label: s.tr.T("newproj_browse"), act: browse}}, func(text string) {
 		var paths []string
-		for _, part := range strings.Split(text, ",") {
+		for _, part := range splitImportPaths(text) {
 			part = strings.TrimSpace(part)
 			if part == "" {
 				continue
@@ -529,4 +529,25 @@ func (s *state) diskMenu(t *diskTab, i int, at image.Point) {
 		menuItem{sep: true},
 		menuItem{label: s.tr.T("disk_btn_delete"), disabled: !w, act: func() { s.diskDelete(t) }})
 	s.openContext(items, at)
+}
+
+// splitImportPaths splits the typed import paths at commas. A name that has a
+// comma itself is put in double quotes ("a,b.prg"); the quotes are dropped.
+// An unclosed quote runs to the end of the text.
+func splitImportPaths(text string) []string {
+	var out []string
+	var cur strings.Builder
+	quoted := false
+	for _, r := range text {
+		switch {
+		case r == '"':
+			quoted = !quoted
+		case r == ',' && !quoted:
+			out = append(out, cur.String())
+			cur.Reset()
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	return append(out, cur.String())
 }

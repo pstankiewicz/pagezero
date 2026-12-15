@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"pagezero/internal/ide"
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 	"strings"
@@ -430,13 +431,19 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		label string
 		on    bool
 		act   func()
+		cmd   ide.Command // the command whose key the tooltip shows, if any
 	}
-	add := func(label string, on bool, act func()) {
-		btns = append(btns, struct {
+	add := func(label string, on bool, act func(), cmd ...ide.Command) {
+		b := struct {
 			label string
 			on    bool
 			act   func()
-		}{label, on, act})
+			cmd   ide.Command
+		}{label: label, on: on, act: act}
+		if len(cmd) > 0 {
+			b.cmd = cmd[0]
+		}
+		btns = append(btns, b)
 	}
 	switch {
 	case busy:
@@ -445,19 +452,48 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		}
 	case ok:
 		add(s.tr.T("git_btn_refresh"), true, func() { gp.dirty = true })
-		add(s.tr.T("git_btn_push"), true, s.gitPush)
-		add(s.tr.T("git_btn_pull"), true, s.gitPull)
-		add(s.tr.T("git_btn_fetch"), true, s.gitFetch)
+		add(s.tr.T("git_btn_push"), true, s.gitPush, ide.CmdGitPush)
+		add(s.tr.T("git_btn_pull"), true, s.gitPull, ide.CmdGitPull)
+		add(s.tr.T("git_btn_fetch"), true, s.gitFetch, ide.CmdGitFetch)
 	}
 	total := 0
 	for _, b := range btns {
 		total += s.btnW(gtx, btnSpec{label: b.label, size: kit.Small}) + gtx.Dp(4)
 	}
 	bx := rx - total
+	type gitTip struct {
+		st         *btnState
+		r          image.Rectangle
+		name, keys string
+	}
+	var tips []gitTip
 	infoMax := bx - x - pad
 	for i := len(btns) - 1; i >= 0; i-- {
 		b := btns[i]
+		if k := s.shortcut(b.cmd); b.cmd != "" && k != "" {
+			// The key of the command, shown after the pointer rests on the
+			// button (the panel hit-tests by hand, so it keeps its own state).
+			w := s.btnW(gtx, btnSpec{label: b.label, size: kit.Small})
+			r := image.Rect(bx, gtx.Dp(1), bx+w, rowH-gtx.Dp(1))
+			if gp.tips == nil {
+				gp.tips = map[string]*btnState{}
+			}
+			st := gp.tips[b.label]
+			if st == nil {
+				st = new(btnState)
+				gp.tips[b.label] = st
+			}
+			in := gp.mouseIn && gp.mouse.In(r)
+			if in && !st.hover {
+				st.since = gtx.Now
+			}
+			st.hover = in
+			tips = append(tips, gitTip{st, r, b.label, k})
+		}
 		bx = button(bx, 0, b.label, b.on, b.act)
+	}
+	for _, tp := range tips { // after every button, so none paints over a tip
+		s.hoverTip(gtx, tp.st, tp.r, tp.name, tp.keys, false)
 	}
 	if busy {
 		text(x, 1, max(infoMax, 0), s.tr.TF("git_working", map[string]any{"Op": busyName}), tok().Accent)

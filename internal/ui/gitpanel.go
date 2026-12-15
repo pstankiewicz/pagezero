@@ -74,6 +74,7 @@ type gitPanel struct {
 	// hover look of its buttons.
 	mouse    image.Point
 	mouseIn  bool
+	tips     map[string]*btnState // tooltip state of the header buttons, by label
 	focusReq bool
 	closeReq bool
 	tab      gitTab

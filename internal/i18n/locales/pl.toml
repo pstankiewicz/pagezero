@@ -2045,7 +2045,7 @@ sid_hv_docs_missing = "Nie znaleziono DOCUMENTS/STIL.txt lub Songlengths.md5: ko
 
 # Obrazy dysków i taśmy
 disk_btn_import = "Importuj…"
-disk_import_prompt = "Importuj pliki projektu (ścieżki oddzielone przecinkami) albo Przeglądaj:"
+disk_import_prompt = "Importuj pliki projektu (ścieżki oddzielone przecinkami; nazwę z przecinkiem ujmij w cudzysłów) albo Przeglądaj:"
 disk_keys_legend = "Klawisze: Enter uruchom, R uruchom dysk, I import, E eksport, {{.Rename}} zmień nazwę, {{.Delete}} usuń"
 disk_import_not_file = "{{.Name}} nie jest plikiem."
 disk_btn_export = "Eksportuj…"
@@ -2764,7 +2764,7 @@ git_btn_fetch = "Fetch"
 git_btn_pull = "Pull"
 git_btn_push = "Push"
 git_btn_commit = "Zatwierdź"
-git_btn_commit_push = "Zatwierdź i Push"
+git_btn_commit_push = "Zatwierdź i push"
 git_btn_clone = "Klonuj…"
 git_btn_init = "Utwórz repozytorium"
 git_btn_trust = "Zaufaj folderowi…"
