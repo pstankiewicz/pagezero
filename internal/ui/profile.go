@@ -266,17 +266,13 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	// off gives the reason a disabled button is off (its tooltip).
 	off := offBtn
 	countingReason := s.profOffTip(live, ps.Busy, ps.Mode == ide.ProfileCounting)
-	pr := s.drawDockBtn(pp, image.Pt(0, 0), prof)
-	col := (pr.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
 	nodata := s.tr.T("prof_off_nodata")
-	for _, b := range []dockBtn{
+	btns := []dockBtn{
+		prof,
 		off(s.tr.T("prof_btn_reset"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, countingReason, func() { s.profileStart(dbg) }),
 		off(s.tr.T("prof_btn_snapshot"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, countingReason, call((*ide.Debug).ProfileSnapshot)),
 		off(s.tr.T("prof_btn_clear"), a != nil, nodata, s.profileClear),
 		off(s.tr.T("prof_btn_csv"), a != nil, nodata, s.copyProfileCSV),
-	} {
-		r := s.drawDockBtn(pp, image.Pt(col*d.cw, 0), b)
-		col = (r.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
 	}
 	status, c := "", tok().TextSecondary
 	switch {
@@ -309,15 +305,24 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 			status = s.tr.T("prof_off_nosession")
 		}
 	}
-	pp.cols(0, 0, col+1, status, c)
+	// The buttons wrap onto further rows in a narrow dock, the status follows
+	// the last one (on a row of its own when it does not fit). Without a result
+	// a status wider than the dock wraps on rows of its own.
+	nrows := 1
+	if a == nil && s.monoW(pp.gtx, status, pp.size) > r.Dx() {
+		nrows = s.buttonRow(pp, r.Dx(), btns, "", c)
+		nrows += s.hint(pp, nrows, r.Dx(), status, c)
+	} else {
+		nrows = s.buttonRow(pp, r.Dx(), btns, status, c)
+	}
+	extra := nrows - 1
 
 	if a == nil {
 		// The hint wraps on rows of its own, so it is whole in a narrow dock.
-		for i, l := range wrapCols(s.tr.T("prof_none"), max(r.Dx()/d.cw-1, 10)) {
-			pp.text(0, (1+i)*d.rowH, r.Dx(), l, tok().TextSecondary)
-		}
+		s.hint(pp, nrows, r.Dx(), s.tr.T("prof_none"), tok().TextSecondary)
 		return
 	}
+	pp = pp.at(image.Pt(0, extra*d.rowH)) // the rest of the tab moves below the buttons
 	// Column headers; a click sorts.
 	// The numbers are right aligned: end is the column after the last character.
 	heads := []struct {
@@ -346,7 +351,7 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	}
 	s.profileLegend(pp, r.Dx())
 	rows := sortedHot(a.Hot, d.profSort, d.profDesc)
-	visible := d.rows() - 2
+	visible := max(d.rows()-2-extra, 1)
 	top := min(d.top[tabProfile], max(len(rows)-visible, 0))
 	d.top[tabProfile] = top
 	for i := 0; i < visible && top+i < len(rows); i++ {
@@ -470,8 +475,12 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	ts := s.dbgStatus.Timeline
 	live := dbg != nil
 	capReason := s.captureOffReason(live, ts.Busy || s.dbgStatus.VIC.Busy)
+	other := ""
+	if s.dbgStatus.VIC.Busy {
+		other = s.tr.T("off_other_running_vic")
+	}
 	col := s.offButton(pp, 0, 0, s.tr.T("tl_btn_capture"), capReason == "", capReason, s.captureFrame)
-	col = s.offButton(pp, 0, col, s.tr.T("tl_btn_cancel"), live && ts.Busy, s.cancelOffReason(live), func() { dbg.CancelTimeline() })
+	col = s.offButton(pp, 0, col, s.tr.T("tl_btn_cancel"), live && ts.Busy, s.cancelOffReason(live, other), func() { dbg.CancelTimeline() })
 	tl := s.keep.tl
 	col = s.offButton(pp, 0, col, s.tr.T("prof_btn_clear"), tl != nil, s.tr.T("tl_off_nodata"), s.timelineClear)
 	if tl != nil {
@@ -503,7 +512,7 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 		pp.cols(0, 0, col+1, capReason, tok().TextSecondary)
 	}
 	if tl == nil {
-		pp.text(0, d.rowH, r.Dx(), s.tr.T("tl_none"), tok().TextSecondary)
+		s.hint(pp, 1, r.Dx(), s.tr.T("tl_none"), tok().TextSecondary)
 		return
 	}
 	v := d.timelineFor(tl, s.keep.tlGen)

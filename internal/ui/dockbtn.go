@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"strings"
 
 	"gioui.org/op"
 
@@ -155,10 +156,15 @@ func (s *state) captureOffReason(live, busy bool) string {
 	return ""
 }
 
-// cancelOffReason says why Cancel is off.
-func (s *state) cancelOffReason(live bool) string {
-	if !live {
+// cancelOffReason says why Cancel is off. other is the text for a running
+// capture of the other tab (which this Cancel does not cancel), "" when none
+// runs there.
+func (s *state) cancelOffReason(live bool, other string) string {
+	switch {
+	case !live:
 		return s.tr.T("prof_off_nosession")
+	case other != "":
+		return other
 	}
 	return s.tr.T("off_nothing_running")
 }
@@ -192,4 +198,50 @@ func (s *state) buttonRow(pp *dockPainter, w int, btns []dockBtn, info string, i
 		pp.text(x, row*d.rowH, max(w-x, 0), info, infoC)
 	}
 	return row + 1
+}
+
+// wrapPx breaks a text into lines at spaces so that each line, measured in the
+// dock's font, is at most w pixels wide (a word wider than that is cut). The
+// glyphs are drawn a little wider than the character width the grid uses, so
+// counting characters is not safe.
+func (s *state) wrapPx(pp *dockPainter, text string, w int) []string {
+	w = max(w-pp.gtx.Dp(2), 1)
+	wid := func(t string) int { return s.monoW(pp.gtx, t, pp.size) }
+	var out []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		for wid(word) > w && len([]rune(word)) > 1 {
+			if line != "" {
+				out, line = append(out, line), ""
+			}
+			wr := []rune(word)
+			k := 1
+			for k < len(wr) && wid(string(wr[:k+1])) <= w {
+				k++
+			}
+			out, word = append(out, string(wr[:k])), string(wr[k:])
+		}
+		switch {
+		case line == "":
+			line = word
+		case wid(line+" "+word) <= w:
+			line += " " + word
+		default:
+			out, line = append(out, line), word
+		}
+	}
+	if line != "" {
+		out = append(out, line)
+	}
+	return out
+}
+
+// hint draws a text wrapped to the area's width on rows from row on and
+// returns the number of rows used.
+func (s *state) hint(pp *dockPainter, row, w int, text string, c color.NRGBA) int {
+	lines := s.wrapPx(pp, text, w)
+	for i, l := range lines {
+		pp.text(0, (row+i)*s.dbg.rowH, w, l, c)
+	}
+	return len(lines)
 }

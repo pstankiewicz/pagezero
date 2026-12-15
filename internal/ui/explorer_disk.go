@@ -471,7 +471,7 @@ func (s *state) expDiskMenu(n *node, at image.Point) {
 			}},
 			menuItem{sep: true},
 			menuItem{label: s.tr.T("explorer_rename"), act: func() { s.expRename(n) }},
-			menuItem{label: s.tr.T("explorer_delete"), act: func() { s.expDelete(n) }},
+			menuItem{label: s.deleteMenuLabel(n), act: func() { s.expDelete(n) }},
 			menuItem{sep: true},
 			menuItem{label: s.tr.T("explorer_reveal"), act: func() { s.expReveal(n) }},
 			menuItem{label: s.tr.T("explorer_copy_path"), act: func() { s.copyPath(n.path) }})

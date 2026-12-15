@@ -2452,7 +2452,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   with a prefix character but finds nothing in that mode is searched among the
   file names too, so `$boot.asm` still finds the file. At most 60 results are
   shown.
-- **Explorer** (left, Ctrl/Cmd+B toggles it; in a window narrower than 600
+- **Explorer** (left, Ctrl/Cmd+B toggles it; in a window narrower than 720
   px it collapses by itself and returns when the window is wider, and the
   toggle shows it for the moment): the project tree, folders first,
   loaded when a folder opens. Arrow keys, Enter, Left and Right. The header
