@@ -179,6 +179,36 @@ func pickRecycleEntry(entries []recycleEntry, orig string, notBefore time.Time) 
 	return best, found
 }
 
+// pickRecycleByName is the fallback of pickRecycleEntry for a path whose drive
+// is not the one the shell recorded (a subst drive): an entry counts when its
+// file name and the name of its folder equal those of orig and it was deleted
+// at or after notBefore. It never guesses: with two or more such entries it
+// finds none.
+func pickRecycleByName(entries []recycleEntry, orig string, notBefore time.Time) (recycleEntry, bool) {
+	base, dir := recycleBase(orig)
+	var got recycleEntry
+	n := 0
+	for _, e := range entries {
+		b, d := recycleBase(e.Path)
+		if e.Deleted.Before(notBefore) || b != base || d != dir {
+			continue
+		}
+		got = e
+		n++
+	}
+	return got, n == 1
+}
+
+// recycleBase is the lower-case file name of p and the name of its folder.
+func recycleBase(p string) (base, dir string) {
+	parts := strings.Split(strings.TrimRight(strings.ReplaceAll(p, "/", `\`), `\`), `\`)
+	base = strings.ToLower(parts[len(parts)-1])
+	if len(parts) > 1 {
+		dir = strings.ToLower(parts[len(parts)-2])
+	}
+	return base, dir
+}
+
 func recycleKey(p string) string {
 	p = strings.ReplaceAll(p, "/", `\`)
 	for len(p) > 3 && strings.HasSuffix(p, `\`) {

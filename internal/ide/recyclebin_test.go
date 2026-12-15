@@ -150,3 +150,23 @@ func TestRecentRecycleFiles(t *testing.T) {
 		t.Fatalf("limit: %v", got)
 	}
 }
+
+func TestPickRecycleByName(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	mk := func(p string, off time.Duration) recycleEntry {
+		return recycleEntry{ID: p, Path: p, Deleted: t0.Add(off)}
+	}
+	subst := `S:\proj\Main.ASM`
+	one := []recycleEntry{mk(`C:\work\proj\main.asm`, time.Second), mk(`C:\work\other\main.asm`, time.Second), mk(`C:\work\proj\old.asm`, time.Second)}
+	if e, ok := pickRecycleByName(one, subst, t0); !ok || e.Path != `C:\work\proj\main.asm` {
+		t.Fatalf("single match: %+v %v", e, ok)
+	}
+	two := append(one, mk(`D:\x\proj\main.asm`, 2*time.Second))
+	if _, ok := pickRecycleByName(two, subst, t0); ok {
+		t.Fatal("two candidates must find none")
+	}
+	old := []recycleEntry{mk(`C:\work\proj\main.asm`, -time.Hour)}
+	if _, ok := pickRecycleByName(old, subst, t0); ok {
+		t.Fatal("an old entry matched")
+	}
+}
