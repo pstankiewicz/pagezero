@@ -52,10 +52,37 @@ const (
 // presetBindings returns the bindings of a preset for macOS (mac) or for
 // Windows and Linux.
 func presetBindings(name string, mac bool) []Binding {
+	var b []Binding
 	if name == PresetJetBrains {
-		return jetbrainsBindings(mac)
+		b = jetbrainsBindings(mac)
+	} else {
+		b = vscodeBindings(mac)
 	}
-	return vscodeBindings(mac)
+	if !mac && linuxDesktopKeys {
+		// First, so the menus show them; the Alt+F-key stays as a second key.
+		b = append(linuxWMKeys(name), b...)
+	}
+	return b
+}
+
+// linuxDesktopKeys says PageZero runs on Linux. The window managers of
+// GNOME, KDE and Xfce take Alt+F5 to Alt+F11 for the window (restore, move,
+// resize, minimise, maximise, full screen), so those keys rarely reach the
+// program there. Variable so that the tests can check both worlds.
+var linuxDesktopKeys = runtime.GOOS == "linux"
+
+// linuxWMKeys are Alt+Shift letters for the commands whose Alt+F-key a Linux
+// window manager is likely to take. Windows keeps the F-keys.
+func linuxWMKeys(name string) []Binding {
+	b := []Binding{
+		{CmdApplyChanges, "U", alt | shift, false},
+		{CmdSnapshotSave, "Z", alt | shift, false},
+		{CmdSnapshotRestore, "R", alt | shift, false},
+	}
+	if name == PresetJetBrains {
+		return append(b, Binding{CmdRunToCursor, "T", alt | shift, false})
+	}
+	return append(b, Binding{CmdStepBack, "B", alt | shift, false})
 }
 
 // The default preset is VS Code's.
@@ -260,6 +287,9 @@ func dockKeys(mac bool) []Binding {
 	// Raster (the modifiers of the other debug keys). The chords are free in
 	// both presets and on every system (keymap_nofn_test.go).
 	// (Cmd+J is the editor's on a Mac, so the dock takes Cmd+Alt+Shift+J.)
+	// Note: Cmd+Alt+Shift+V is "Paste and Match Style" in AppKit apps with an
+	// Edit menu. Gio has none, so the key reaches the window; check it again if
+	// a native Edit menu is ever added.
 	toggle, dbgMods := ctrl, alt|shift
 	if mac {
 		toggle, dbgMods = cmd|alt|shift, cmd|alt|shift
@@ -639,9 +669,9 @@ func Preset(name string) (*Keymap, bool) { return PresetFor(name, runtime.GOOS =
 func PresetFor(name string, mac bool) (*Keymap, bool) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "", PresetVSCode, "vs code", "code":
-		return newKeymapFor(vscodeBindings(mac), mac), true
+		return newKeymapFor(presetBindings(PresetVSCode, mac), mac), true
 	case PresetJetBrains, "intellij":
-		return newKeymapFor(jetbrainsBindings(mac), mac), true
+		return newKeymapFor(presetBindings(PresetJetBrains, mac), mac), true
 	}
 	return nil, false
 }

@@ -1,10 +1,44 @@
 package ide
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 // No chord is bound to two commands in any preset, and on a Mac the debug
 // commands that have F-keys also have keys without Fn, shown first.
 func TestNoFnKeysAndNoCollisions(t *testing.T) {
+	for _, linux := range []bool{false, true} {
+		linuxDesktopKeys = linux
+		checkNoFnKeys(t)
+	}
+	linuxDesktopKeys = runtime.GOOS == "linux"
+}
+
+// On Linux the commands whose Alt+F-key the window managers take have an
+// Alt+Shift letter first; Windows keeps the F-keys.
+func TestLinuxAltFKeyAlternatives(t *testing.T) {
+	defer func() { linuxDesktopKeys = runtime.GOOS == "linux" }()
+	for _, name := range []string{"vscode", "jetbrains"} {
+		linuxDesktopKeys = true
+		lin, _ := PresetFor(name, false)
+		linuxDesktopKeys = false
+		win, _ := PresetFor(name, false)
+		for _, c := range []Command{CmdApplyChanges, CmdSnapshotSave, CmdSnapshotRestore} {
+			l, w := lin.Keys(c), win.Keys(c)
+			if len(l) < 2 || l[0].Modifiers != alt|shift || l[1] != w[0] {
+				t.Errorf("%s %s: linux %v windows %v", name, c, l, w)
+			}
+		}
+		for _, k := range lin.Bindings() {
+			if k.Modifiers&alt != 0 && k.Modifiers&shift == 0 && k.Name == "F5" && k.Command != CmdApplyChanges {
+				t.Errorf("%s: unexpected %v", name, k)
+			}
+		}
+	}
+}
+
+func checkNoFnKeys(t *testing.T) {
 	for _, name := range []string{"vscode", "jetbrains"} {
 		for _, mac := range []bool{true, false} {
 			binds := presetBindings(name, mac)

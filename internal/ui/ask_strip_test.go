@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"strings"
 	"testing"
 
 	"gioui.org/layout"
@@ -71,5 +72,22 @@ func TestProblemsTestsOnlyCommand(t *testing.T) {
 	r.s.disp.Do(ide.CmdProblemsTestsOnly)
 	if r.s.probs.Filtered() {
 		t.Fatal("second use must turn the filter off")
+	}
+}
+
+// The status of a debug stop is worded again after a language switch.
+func TestDebugStatusFollowsLanguage(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.s.poll()
+	st := r.s.ctl.Status().Debug
+	r.s.status = r.s.describeDebug(st)
+	pl, err := i18n.New("pl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.s.applyLanguage(pl)
+	if got := r.s.status; strings.Contains(got, "Reason:") || got != r.s.describeDebug(st) {
+		t.Fatalf("status %q", got)
 	}
 }

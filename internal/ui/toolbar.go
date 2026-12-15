@@ -62,7 +62,7 @@ func (s *state) toolbarItems() []dbgItem {
 		return s.debugBarItems()
 	}
 	st := s.ctl.Status()
-	idle := s.wsLoaded && s.ws.Project != nil && !st.Busy && s.gt.rec == nil
+	idle := (s.wsLoaded && s.ws.Project != nil || s.folderWithoutProject()) && !st.Busy && s.gt.rec == nil
 	why := ""
 	if s.gt.rec != nil {
 		why = s.tr.T("why_recording")
