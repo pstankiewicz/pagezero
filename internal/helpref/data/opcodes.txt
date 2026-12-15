@@ -413,7 +413,7 @@ syn: ORA operand
 en: Bitwise OR of A and the operand: it sets the bits that are 1 in the operand.
 pl: Suma bitowa A i argumentu: ustawia bity równe 1 w argumencie.
 err.en: Used to switch bits on: LDA $D015, ORA #1, STA $D015 enables sprite 0. Only N and Z change.
-err.pl: Służy do włączania bitów: LDA $D015, ORA #1, STA $D015 włącza duszka 0. Zmieniają się tylko N i Z.
+err.pl: Służy do włączania bitów: LDA $D015, ORA #1, STA $D015 włącza sprite'a 0. Zmieniają się tylko N i Z.
 ex:
           lda $d015
           ora #$01

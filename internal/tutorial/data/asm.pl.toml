@@ -1,8 +1,8 @@
 id = "asm"
 kind = "asm"
 order = 3
-title = "Asembler: migająca ramka, pasek rastra, duszek, debugger"
-summary = "Cztery rozdziały w asemblerze 6502 z wbudowanym asemblerem: miganie ramką, pasek rastra z przerwaniem, ruch duszka i praca z debuggerem."
+title = "Asembler: migająca ramka, pasek rastra, sprite, debugger"
+summary = "Cztery rozdziały w asemblerze 6502 z wbudowanym asemblerem: miganie ramką, pasek rastra z przerwaniem, ruch sprite'a i praca z debuggerem."
 
 [[step]]
 chapter = "1. Migająca ramka"
@@ -177,9 +177,9 @@ mask = 15
 text = "Pamięć $D01A zawiera 1 w działającej maszynie"
 
 [[step]]
-chapter = "3. Duszek"
-title = "Włącz duszka"
-text = """Zastąp program. Najpierw kształt duszka: 63 bajty $FF pod $2000 (pełny kwadrat), wskaźnik 128 = $2000 / 64 w $07F8, potem pozycja, włączenie i pętla, która porusza duszka raz na ramkę:
+chapter = "3. Sprite"
+title = "Włącz sprite'a"
+text = """Zastąp program. Najpierw kształt sprite'a: 63 bajty $FF pod $2000 (pełny kwadrat), wskaźnik 128 = $2000 / 64 w $07F8, potem pozycja, włączenie i pętla, która porusza sprite'a raz na ramkę:
 
         ldx #62
 fill    lda #$ff
@@ -217,7 +217,7 @@ loop    lda $d012
 """
 [step.goal]
 kind = "text"
-text = "Program włącza duszka 0 i porusza go przez INC $D000"
+text = "Program włącza sprite'a 0 i porusza go przez INC $D000"
 
 [[step]]
 title = "Zbuduj i uruchom"
@@ -227,8 +227,8 @@ kind = "run"
 text = "Program został uruchomiony"
 
 [[step]]
-title = "Duszek włączony?"
-text = "Sprawdzenie czyta $D015 z maszyny. 1 oznacza, że duszek 0 jest włączony."
+title = "Sprite włączony?"
+text = "Sprawdzenie czyta $D015 z maszyny. 1 oznacza, że sprite 0 jest włączony."
 [step.goal]
 kind = "mem"
 addr = 53269

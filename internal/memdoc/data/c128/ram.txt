@@ -232,7 +232,7 @@ pl Nieużywana końcówka pamięci ekranu.
 
 @ ram 07F8-07FF SPRPTR sprptr
 en Sprite pointers of the 40-column screen: the data block of each of the 8 sprites, in 64-byte steps of the VIC-IIe bank.
-pl Wskaźniki duszków ekranu 40-kolumnowego: blok danych każdego z 8 duszków, w krokach po 64 bajty banku VIC-IIe.
+pl Wskaźniki sprite'ów ekranu 40-kolumnowego: blok danych każdego z 8 sprite'ów, w krokach po 64 bajty banku VIC-IIe.
 
 @ ram 0800-09FF - sys
 en BASIC run-time stack: FOR, GOSUB and DO frames.
@@ -244,7 +244,7 @@ pl Obszar systemowy: zmienne KERNAL-a i edytora, bufor magnetofonu i startu z dy
 
 @ ram 0E00-0FFF - buf
 en Sprite shapes of BASIC 7.0 (SPRDEF, SPRSAV): 8 sprites of 64 bytes.
-pl Kształty duszków BASIC-a 7.0 (SPRDEF, SPRSAV): 8 duszków po 64 bajty.
+pl Kształty sprite'ów BASIC-a 7.0 (SPRDEF, SPRSAV): 8 sprite'ów po 64 bajty.
 
 @ ram 1000-10FF - buf
 en Function key definitions (KEY).

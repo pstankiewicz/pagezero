@@ -233,7 +233,7 @@ func (s *state) jumpToHit(r ffRow) {
 	h := fr.Hits[r.hit]
 	od, err := s.openFile(fr.Path)
 	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": fr.Rel, "Err": err})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": fr.Rel, "Err": s.osErrText(err)})
 		return
 	}
 	s.show(od)

@@ -22,9 +22,9 @@ ex:
 = mob
 syn: MOB ON n | MOB OFF n
 en: Switches sprite n (0 to 7) on or off by its enable bit.
-pl: Włącza lub wyłącza duszka n (0 do 7) przez jego bit aktywacji.
+pl: Włącza lub wyłącza sprite'a n (0 do 7) przez jego bit aktywacji.
 err.en: The sprite must be set up with MOB SET first. Simons' BASIC has the separate word MOB OFF.
-err.pl: Duszek musi być wcześniej ustawiony przez MOB SET. Simons' BASIC ma osobne słowo MOB OFF.
+err.pl: Sprite musi być wcześniej ustawiony przez MOB SET. Simons' BASIC ma osobne słowo MOB OFF.
 ex:
   10 mob set 0,192,1,0,0
   20 mob on 0
@@ -57,9 +57,9 @@ ex:
 = mobcol
 syn: MOBCOL n, colour
 en: Sets the main colour of sprite n (0 to 7) to a colour 0 to 15. It took the place of DISAPA in TSBneo.
-pl: Ustawia główny kolor duszka n (0 do 7) na kolor 0 do 15. W TSBneo zajęło miejsce DISAPA.
+pl: Ustawia główny kolor sprite'a n (0 do 7) na kolor 0 do 15. W TSBneo zajęło miejsce DISAPA.
 err.en: A number above 7 for the sprite is a ?BAD MODE ERROR.
-err.pl: Numer duszka powyżej 7 daje ?BAD MODE ERROR.
+err.pl: Numer sprite'a powyżej 7 daje ?BAD MODE ERROR.
 ex:
   10 mobcol 0,2
 = monitor

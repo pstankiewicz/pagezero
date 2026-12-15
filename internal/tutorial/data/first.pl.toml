@@ -1,8 +1,8 @@
 id = "first"
 kind = "asm"
 order = 1
-title = "Twój pierwszy projekt: duszek, melodia i debugger"
-summary = "Cały mały projekt od zera we wbudowanym asemblerze: narysuj duszka, dołącz go do kodu, zagraj melodię z przerwania rastra, uruchom w VICE, zdebuguj, zmień piksel na żywo i zapisz projekt jako jeden plik. Potrzebny jest tylko VICE."
+title = "Twój pierwszy projekt: sprite, melodia i debugger"
+summary = "Cały mały projekt od zera we wbudowanym asemblerze: narysuj sprite'a, dołącz go do kodu, zagraj melodię z przerwania rastra, uruchom w VICE, zdebuguj, zmień piksel na żywo i zapisz projekt jako jeden plik. Potrzebny jest tylko VICE."
 
 [[file]]
 path = "src/music.asm"
@@ -98,7 +98,7 @@ zeros = 64
 [[step]]
 chapter = "1. Projekt"
 title = "Co jest w projekcie"
-text = """PageZero zrobił dla Ciebie mały projekt. Zajrzyj do eksploratora po lewej: src/main.asm jest otwarty (to zalążek w BASIC-u, który uruchamia program przez SYS 2061), src/music.asm to krótka melodia z odtwarzaczem, a src/sprite.bin to pusty duszek: 64 bajty zer, które czekają na Twój rysunek.
+text = """PageZero zrobił dla Ciebie mały projekt. Zajrzyj do eksploratora po lewej: src/main.asm jest otwarty (to zalążek w BASIC-u, który uruchamia program przez SYS 2061), src/music.asm to krótka melodia z odtwarzaczem, a src/sprite.bin to pusty sprite: 64 bajty zer, które czekają na Twój rysunek.
 
 Projekt używa wbudowanego asemblera, więc poza VICE nic nie jest potrzebne. Zbuduj go raz ({key:build} albo Budowanie > Zbuduj), żeby zobaczyć, że zalążek się składa."""
 [step.goal]
@@ -106,11 +106,11 @@ kind = "build"
 text = "Budowanie się udaje"
 
 [[step]]
-chapter = "2. Duszek"
-title = "Włącz duszka"
-text = """Duszek (sprite) to obrazek 24 na 21, który układ VIC rysuje nad ekranem. Jest ich osiem; użyjesz duszka 0. Jego obrazek będzie pod $2000, a wskaźnik pod $07F8 mówi, gdzie: $2000 / 64 = 128 = $80. Wpisz ustawienia na końcu src/main.asm:
+chapter = "2. Sprite"
+title = "Włącz sprite'a"
+text = """Sprite (sprite) to obrazek 24 na 21, który układ VIC rysuje nad ekranem. Jest ich osiem; użyjesz sprite'a 0. Jego obrazek będzie pod $2000, a wskaźnik pod $07F8 mówi, gdzie: $2000 / 64 = 128 = $80. Wpisz ustawienia na końcu src/main.asm:
 
-start   lda #$80        ; dane duszka pod $2000
+start   lda #$80        ; dane sprite'a pod $2000
         sta $07f8
         lda #7
         sta $d027       ; kolor: żółty
@@ -119,7 +119,7 @@ start   lda #$80        ; dane duszka pod $2000
         lda #100
         sta $d001       ; pozycja Y
         lda #1
-        sta $d015       ; włącz duszka 0
+        sta $d015       ; włącz sprite'a 0
 loop    jmp loop
 
 Ostatni wiersz czeka w nieskończoność, żeby program żył. {key:help.symbol} na LDA lub STA otwiera ich opis."""
@@ -138,11 +138,11 @@ loop    jmp loop
 [step.goal]
 kind = "text"
 file = "src/main.asm"
-text = "Wskaźnik $07F8 jest ustawiony, a duszek 0 włączony w src/main.asm"
+text = "Wskaźnik $07F8 jest ustawiony, a sprite 0 włączony w src/main.asm"
 
 [[step]]
-title = "Dołącz plik duszka"
-text = """Obrazek ma trafić do programu pod $2000. Adres duszka musi być wielokrotnością 64: tu 128 * 64 = $2000. Dopisz na końcu pliku:
+title = "Dołącz plik sprite'a"
+text = """Obrazek ma trafić do programu pod $2000. Adres sprite'a musi być wielokrotnością 64: tu 128 * 64 = $2000. Dopisz na końcu pliku:
 
         * = $2000       ; 128 * 64
 sprite  !binary "sprite.bin"
@@ -158,8 +158,8 @@ file = "src/main.asm"
 text = "src/main.asm wkłada sprite.bin pod $2000 przez !binary"
 
 [[step]]
-title = "Narysuj duszka"
-text = """Ustaw kursor w wierszu z !binary i naciśnij {key:gfx.editAtCaret} (Narzędzia > Edytuj dane pod kursorem w edytorze grafiki). Edytor duszków otworzy sprite.bin. Klikaj kwadraty, żeby rysować, na przykład kulkę albo buźkę. Każda zmiana od razu zapisuje się w pliku.
+title = "Narysuj sprite'a"
+text = """Ustaw kursor w wierszu z !binary i naciśnij {key:gfx.editAtCaret} (Narzędzia > Edytuj dane pod kursorem w edytorze grafiki). Edytor sprite'ów otworzy sprite.bin. Klikaj kwadraty, żeby rysować, na przykład kulkę albo buźkę. Każda zmiana od razu zapisuje się w pliku.
 
 Zamknij kartę edytora, gdy rysunek Ci się podoba."""
 [step.goal]
@@ -178,14 +178,14 @@ text = "Budowanie się udaje"
 
 [[step]]
 title = "Uruchom w VICE"
-text = "Uruchom przez {key:run} (Budowanie > Zbuduj i uruchom). VICE startuje, a Twój duszek stoi na ekranie."
+text = "Uruchom przez {key:run} (Budowanie > Zbuduj i uruchom). VICE startuje, a Twój sprite stoi na ekranie."
 [step.goal]
 kind = "run"
 text = "Program został uruchomiony"
 
 [[step]]
-title = "Czy duszek jest włączony?"
-text = "PageZero czyta $D015 z działającej maszyny. Jedynka oznacza, że duszek 0 jest włączony."
+title = "Czy sprite jest włączony?"
+text = "PageZero czyta $D015 z działającej maszyny. Jedynka oznacza, że sprite 0 jest włączony."
 [step.goal]
 kind = "mem"
 addr = 53269
@@ -206,10 +206,10 @@ text = "Wybierz Next, gdy obejrzysz melodię"
 
 [[step]]
 title = "Graj z przerwania rastra"
-text = """Wołaj music_play raz na ramkę z przerwania rastra, tak jak robi to C64: VIC woła Twoją procedurę, gdy promień dojdzie do wybranej linii. Zastąp swój kod pod zalążkiem całym programem (duszek zostaje):
+text = """Wołaj music_play raz na ramkę z przerwania rastra, tak jak robi to C64: VIC woła Twoją procedurę, gdy promień dojdzie do wybranej linii. Zastąp swój kod pod zalążkiem całym programem (sprite zostaje):
 
 start   sei
-        lda #$80       ; dane duszka pod $2000
+        lda #$80       ; dane sprite'a pod $2000
         sta $07f8
         lda #7
         sta $d027
@@ -239,7 +239,7 @@ loop    jmp loop
 irq     lda #$01
         sta $d019       ; potwierdź
         jsr music_play
-        inc $d000       ; rusz duszka
+        inc $d000       ; rusz sprite'a
         jmp $ea81
 
         !source "music.asm"
@@ -247,7 +247,7 @@ irq     lda #$01
         * = $2000
 sprite  !binary "sprite.bin"
 
-KERNAL woła adres z $0314/$0315 przy każdym przerwaniu, więc kierujesz ten wektor na irq i wychodzisz przez $EA81, który odtwarza rejestry. Zapis $1b do $D011 zeruje bit 8 linii rastra: bez niego linia 250 może nigdy nie nadejść. Przerwanie gra melodię i przesuwa duszka o piksel na ramkę. Możesz użyć Insert solution."""
+KERNAL woła adres z $0314/$0315 przy każdym przerwaniu, więc kierujesz ten wektor na irq i wychodzisz przez $EA81, który odtwarza rejestry. Zapis $1b do $D011 zeruje bit 8 linii rastra: bez niego linia 250 może nigdy nie nadejść. Przerwanie gra melodię i przesuwa sprite'a o piksel na ramkę. Możesz użyć Insert solution."""
 replace = true
 solution = """start   sei
         lda #$80
@@ -291,11 +291,11 @@ sprite  !binary "sprite.bin"
 [step.goal]
 kind = "text"
 file = "src/main.asm"
-text = "Przerwanie woła music_play, music.asm jest dołączony, a plik duszka nadal jest"
+text = "Przerwanie woła music_play, music.asm jest dołączony, a plik sprite'a nadal jest"
 
 [[step]]
 title = "Zbuduj i uruchom"
-text = "Zbuduj i uruchom ({key:run}). Duszek się porusza i gra melodia; dźwięk idzie z VICE, więc podgłośnij trochę."
+text = "Zbuduj i uruchom ({key:run}). Sprite się porusza i gra melodia; dźwięk idzie z VICE, więc podgłośnij trochę."
 [step.goal]
 kind = "run"
 text = "Program został uruchomiony"
@@ -331,8 +331,8 @@ kind = "breakpoint"
 text = "Program zatrzymał się na Twojej pułapce"
 
 [[step]]
-title = "Rejestry duszka"
-text = """Kliknij kartę I/O w panelu. Wiersze VIC-II to rejestry układu graficznego: $D000 i $D001 to pozycja duszka 0, $D015 włącza duszki, $D027 to kolor. Kliknij wiersz z plusem, żeby zobaczyć jego bity. {key:help.symbol} na adresie rejestru w kodzie otwiera jego opis."""
+title = "Rejestry sprite'a"
+text = """Kliknij kartę I/O w panelu. Wiersze VIC-II to rejestry układu graficznego: $D000 i $D001 to pozycja sprite'a 0, $D015 włącza sprite'y, $D027 to kolor. Kliknij wiersz z plusem, żeby zobaczyć jego bity. {key:help.symbol} na adresie rejestru w kodzie otwiera jego opis."""
 [step.goal]
 kind = "panel"
 match = "io"
@@ -347,11 +347,11 @@ text = "Zrobiłeś jeden krok"
 
 [[step]]
 title = "Zmień piksel w biegu"
-text = """Usuń pułapkę ({key:breakpoint.toggle} w jej wierszu) i wybierz Continue, żeby program znów biegł. Potem ustaw kursor w wierszu z !binary, naciśnij {key:gfx.editAtCaret}, włącz Live in VICE i wpisz sprite jako adres (etykieta Twojego duszka). Kliknij piksel w lewym górnym rogu: duszek na C64 zmienia się w trakcie ruchu."""
+text = """Usuń pułapkę ({key:breakpoint.toggle} w jej wierszu) i wybierz Continue, żeby program znów biegł. Potem ustaw kursor w wierszu z !binary, naciśnij {key:gfx.editAtCaret}, włącz Live in VICE i wpisz sprite jako adres (etykieta Twojego sprite'a). Kliknij piksel w lewym górnym rogu: sprite na C64 zmienia się w trakcie ruchu."""
 [step.goal]
 kind = "memchange"
 addr = 8192
-text = "Pierwszy bajt duszka pod $2000 zmienia się w działającej maszynie"
+text = "Pierwszy bajt sprite'a pod $2000 zmienia się w działającej maszynie"
 
 [[step]]
 chapter = "5. Zapis projektu"
@@ -363,7 +363,7 @@ text = "Paczka .pzproj została zapisana"
 
 [[step]]
 title = "Gotowe"
-text = """Zrobiłeś projekt z niczego: duszek, którego narysowałeś, melodię, przerwanie, sesję debuggera i paczkę. Co dalej: czytaj dżojstik z $DC00 w przerwaniu i ruszaj nim duszka (bit 0 góra, 1 dół, 2 lewo, 3 prawo, 0 znaczy wciśnięty), narysuj więcej duszków albo zrób własny dźwięk w edytorze efektów dźwiękowych.
+text = """Zrobiłeś projekt z niczego: sprite, którego narysowałeś, melodię, przerwanie, sesję debuggera i paczkę. Co dalej: czytaj dżojstik z $DC00 w przerwaniu i ruszaj nim sprite'a (bit 0 góra, 1 dół, 2 lewo, 3 prawo, 0 znaczy wciśnięty), narysuj więcej sprite'ów albo zrób własny dźwięk w edytorze efektów dźwiękowych.
 
 Wybierz Next, żeby skończyć."""
 [step.goal]

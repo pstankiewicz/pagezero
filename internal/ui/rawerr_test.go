@@ -55,16 +55,7 @@ func TestNoNewRawErrorTextsInTheUI(t *testing.T) {
 // inside a translated sentence: pass s.osErrText(err), or an own message key,
 // instead. The files below are fixed on other branches (the owner of each
 // removes its entry when it merges); no other file may have a use.
-var rawErrorArgUses = map[string]int{
-	"asminfo.go":   1,
-	"commands.go":  3,
-	"filedrop.go":  1,
-	"findfiles.go": 1,
-	"encwin.go":    2,
-	"exwin.go":     3,
-	"guide.go":     1,
-	"language.go":  2,
-}
+var rawErrorArgUses = map[string]int{}
 
 func TestNoErrorPassedRawToAMessage(t *testing.T) {
 	files, err := filepath.Glob("*.go")

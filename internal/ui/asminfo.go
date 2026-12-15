@@ -96,7 +96,7 @@ func (s *state) setAsmInfo(on, save bool) {
 		return
 	}
 	if err := settings.SetEditorAsmInfo(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
 	}
 }
 

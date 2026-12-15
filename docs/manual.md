@@ -2473,7 +2473,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   both), and the toast has `Move back`. Open tabs follow the moved files;
   `pagezero.toml` and the sources are not edited, so fix paths there yourself.
 - **Tabs:** one per document, with a change marker, a close button, middle
-  click to close, Ctrl+Tab to switch to the previously shown tab (quick presses walk further back through the recent tabs, Ctrl+Shift+Tab walks forward; the commands are `Next Recent Tab` and `Previous Recent Tab`). Ctrl+PageDown and Ctrl+PageUp (Cmd+Alt+] and Cmd+Alt+[ on a Mac) go to the next and previous tab in the order of the strip, wrapping round (`Next Tab`, `Previous Tab`). Closing a changed
+  click to close, Ctrl+Tab to switch to the previously shown tab (a small list of the recent tabs shows while Ctrl is held; every press of Tab walks one tab further back however slowly you press, Ctrl+Shift+Tab walks forward; letting go of Ctrl or Enter keeps the tab, Escape goes back to where you started; the commands are `Next Recent Tab` and `Previous Recent Tab`). Ctrl+PageDown and Ctrl+PageUp (Cmd+Alt+] and Cmd+Alt+[ on a Mac) go to the next and previous tab in the order of the strip, wrapping round (`Next Tab`, `Previous Tab`). Closing a changed
   tab asks to save. Graphics editors are tabs as well. When the tabs of a
   group do not fit, the strip scrolls: turn the mouse wheel or swipe
   sideways over it, or click the `<` and `>` arrows at its ends; the tab you
