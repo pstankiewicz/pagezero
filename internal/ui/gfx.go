@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -563,6 +564,9 @@ type askStrip struct {
 	submit       func(string)
 	buttons      []askButton
 	focus        bool
+	// promoted is when a queued question became the shown one; Enter is
+	// ignored for a moment after that, so a double tap does not answer it.
+	promoted time.Time
 	// hint is a line of help after the field (the syntax, with an example).
 	hint string
 	// allowEmpty sends an empty text too (it clears a value).
@@ -580,6 +584,9 @@ func (s *state) ask(label, initial string, buttons []askButton, submit func(stri
 	a.ed.SingleLine, a.ed.Submit = true, true
 	a.ed.SetText(initial)
 	a.ed.SetCaret(len(initial), len(initial))
+	if s.askIsShownOrQueued(label, buttons) {
+		return
+	}
 	if cur := s.gfx.ask; cur != nil && !cur.hasText && !a.hasText && len(cur.buttons) > 0 && len(a.buttons) > 0 && len(s.gfx.askQueue) < maxAskQueue {
 		// A second question waits for the answer to the first.
 		s.gfx.askQueue = append(s.gfx.askQueue, a)
@@ -589,6 +596,48 @@ func (s *state) ask(label, initial string, buttons []askButton, submit func(stri
 	s.gfx.askQueue = nil
 }
 
+// askIsShownOrQueued reports whether the same chooser question is already
+// shown or waiting, so pressing a command twice does not ask twice.
+func (s *state) askIsShownOrQueued(label string, buttons []askButton) bool {
+	if len(buttons) == 0 {
+		return false
+	}
+	same := func(a *askStrip) bool { return a != nil && !a.hasText && a.label == label }
+	if same(s.gfx.ask) {
+		return true
+	}
+	for _, q := range s.gfx.askQueue {
+		if same(q) {
+			return true
+		}
+	}
+	return false
+}
+
+// askWithLabel finds the shown or a waiting chooser question by its label.
+func (s *state) askWithLabel(label string) *askStrip {
+	if a := s.gfx.ask; a != nil && !a.hasText && a.label == label {
+		return a
+	}
+	for _, q := range s.gfx.askQueue {
+		if !q.hasText && q.label == label {
+			return q
+		}
+	}
+	return nil
+}
+
+// askLabel is the text of a question; the shown one tells how many wait.
+func (s *state) askLabel(a *askStrip) string {
+	if n := len(s.gfx.askQueue); n > 0 && a == s.gfx.ask {
+		return a.label + " " + s.tr.TF("ask_waiting", map[string]any{"N": n})
+	}
+	return a.label
+}
+
+// askEnterGuard is how long Enter is ignored after a queued question appears.
+const askEnterGuard = 300 * time.Millisecond
+
 // maxAskQueue is how many questions may wait behind the shown one.
 const maxAskQueue = 4
 
@@ -596,6 +645,7 @@ func (s *state) closeAsk() {
 	s.gfx.ask = nil
 	if q := s.gfx.askQueue; len(q) > 0 {
 		s.gfx.ask, s.gfx.askQueue = q[0], q[1:]
+		s.gfx.ask.promoted = time.Now()
 		return
 	}
 	s.refocus()
@@ -650,6 +700,9 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 				break
 			}
 			if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
+				if !a.promoted.IsZero() && time.Since(a.promoted) < askEnterGuard {
+					continue
+				}
 				act := a.buttons[0].act
 				s.closeAsk()
 				act()
@@ -698,10 +751,10 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 	}
 	if stacked {
 		st := op.Offset(image.Pt(gtx.Dp(8), gtx.Dp(6))).Push(gtx.Ops)
-		s.askHintLayout(gtx, a.label, true)
+		s.askHintLayout(gtx, s.askLabel(a), true)
 		st.Pop()
 	} else {
-		x = lbl(a.label, x)
+		x = lbl(s.askLabel(a), x)
 	}
 	if a.hasText {
 		width := 420
@@ -783,7 +836,7 @@ func (s *state) askButtonsLayout(gtx layout.Context, a *askStrip, h int) (bool, 
 	m := op.Record(gtx.Ops)
 	g := gtx
 	g.Constraints.Min = image.Point{}
-	l := material.Label(s.th, unit.Sp(12), a.label)
+	l := material.Label(s.th, unit.Sp(12), s.askLabel(a))
 	l.MaxLines = 1
 	total += l.Layout(g).Size.X + gtx.Dp(8)
 	m.Stop()
@@ -794,7 +847,7 @@ func (s *state) askButtonsLayout(gtx layout.Context, a *askStrip, h int) (bool, 
 		return false, nil, h
 	}
 	var pos []image.Point
-	x, y := gtx.Dp(8), s.askHintLayout(gtx, a.label, false).Size.Y+gtx.Dp(6)
+	x, y := gtx.Dp(8), s.askHintLayout(gtx, s.askLabel(a), false).Size.Y+gtx.Dp(6)
 	for _, b := range a.buttons {
 		w := s.askBtnW(gtx, b)
 		if x+w > gtx.Constraints.Max.X-gtx.Dp(8) && x > gtx.Dp(8) {

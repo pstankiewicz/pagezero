@@ -76,8 +76,11 @@ func (s *state) askApplyRefused(r ide.ReloadInfo) {
 		btns = append(btns, askButton{label: s.tr.T("apply_btn_force"), act: func() { s.applyChanges(opt) }})
 	}
 	btns = append(btns, askButton{label: s.tr.T("apply_btn_cancel"), act: func() {}})
-	s.ask(s.tr.TF("apply_ask_refused", map[string]any{"Why": s.reloadWhy(r), "Fix": s.reloadFix(r)}), "", btns, nil)
-	s.gfx.ask.enterDefault = true // Enter restarts, the first button
+	label := s.tr.TF("apply_ask_refused", map[string]any{"Why": s.reloadWhy(r), "Fix": s.reloadFix(r)})
+	s.ask(label, "", btns, nil)
+	if a := s.askWithLabel(label); a != nil {
+		a.enterDefault = true // Enter restarts, the first button
+	}
 }
 
 // restartProgram resets the emulator and runs the last program again; with
@@ -307,6 +310,9 @@ func (s *state) reloadWhy(info ide.ReloadInfo) string {
 	case ide.ReloadIRQ:
 		return s.tr.TF("reload_why_irq", data)
 	case ide.ReloadWritable:
+		if info.Detail == "" {
+			return s.tr.TF("reload_why_writable_anon", data)
+		}
 		return s.tr.TF("reload_why_writable", data)
 	case ide.ReloadRuntimeData:
 		return s.tr.TF("reload_why_runtime", data)

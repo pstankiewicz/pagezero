@@ -410,3 +410,35 @@ func TestProblemsPanelTestsOnlyToggle(t *testing.T) {
 		t.Fatalf("filter not cleared: len %d", s.probs.Len())
 	}
 }
+
+// Resting the pointer on the "Tests only" toggle shows a tooltip with the
+// command name, so the command can be found from the panel.
+func TestProblemsToggleTooltip(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	s.probs.Set([]problems.Problem{{File: "a.asm", Line: 1, Severity: toolchain.Error, Tool: "acme", Message: "bad"}})
+	s.panel.visible = true
+	old := tipDelay
+	tipDelay = 0
+	defer func() { tipDelay = old }()
+	var names []string
+	tipSpy = func(name, keys string) { names = append(names, name) }
+	defer func() { tipSpy = nil }()
+	h.frame()
+	h.frame()
+	rows := s.panel.headerH + panelRows*s.panel.rowH
+	y := h.size.Y - 24 - rows + s.panel.headerH/2
+	h.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse,
+		Position: f32.Pt(float32(s.mainOrg.X+s.panel.filterX+10), float32(y))})
+	h.frame()
+	h.frame()
+	found := false
+	for _, n := range names {
+		if n == s.cmdTitle(ide.CmdProblemsTestsOnly) {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no tooltip for the toggle, saw %q", names)
+	}
+}

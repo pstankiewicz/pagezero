@@ -6,6 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 
 	"pagezero/internal/ide"
 	"pagezero/internal/vicline"
@@ -251,5 +256,26 @@ func TestVicNarrowButtonsAreIconButtonsWithTips(t *testing.T) {
 		if b.icon == icons.None || b.tip != b.label {
 			t.Errorf("%s: icon %v tip %q", b.label, b.icon, b.tip)
 		}
+	}
+}
+
+// Icon buttons are square: five of them with long Polish labels (the tips)
+// still fit on one row of a narrow dock.
+func TestButtonRowIconButtonsIgnoreLabelWidth(t *testing.T) {
+	r := newDockRig(t, image.Pt(640, 700))
+	s := r.s
+	d := s.dbg
+	r.frame()
+	ops := new(op.Ops)
+	gtx := layout.Context{Ops: ops, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Now: time.Now(),
+		Constraints: layout.Exact(image.Pt(640, 300))}
+	d.metric = unit.Metric{}
+	d.measure(gtx, s.th, unit.Sp(12))
+	pp := &dockPainter{gtx: gtx, th: s.th, d: d, size: unit.Sp(12)}
+	btns := []dockBtn{{label: "Przechwyć klatkę"}, {label: "Anuluj"}, {label: "Wyczyść"}, {label: "Tylko zapisy"}, {label: "Kopiuj tabelę"}}
+	vicNarrowButtons(btns, true)
+	w := 5*(d.rowH-2) + 4*gtx.Dp(dockBtnGapDp) + 2
+	if rows := s.buttonRow(pp, w, btns, "", tok().Text); rows != 1 {
+		t.Errorf("icon buttons took %d rows, want 1", rows)
 	}
 }

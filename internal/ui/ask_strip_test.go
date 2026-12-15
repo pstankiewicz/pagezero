@@ -135,3 +135,49 @@ func TestAskQueuesSecondQuestion(t *testing.T) {
 		t.Fatal("a question is left")
 	}
 }
+
+func TestAskQueueDedupeCountAndGuard(t *testing.T) {
+	r := newDebugRig(t)
+	s := r.s
+	btn := []askButton{{label: "OK", act: func() {}}}
+	s.ask("First?", "", btn, nil)
+	s.ask("First?", "", btn, nil) // same question: dropped
+	s.ask("Second?", "", btn, nil)
+	s.ask("Second?", "", btn, nil)
+	if n := len(s.gfx.askQueue); n != 1 {
+		t.Fatalf("queue length %d, want 1", n)
+	}
+	if lbl := s.askLabel(s.gfx.ask); !strings.Contains(lbl, "+1") {
+		t.Errorf("label %q lacks the waiting count", lbl)
+	}
+	s.closeAsk()
+	if s.gfx.ask == nil || s.gfx.ask.label != "Second?" {
+		t.Fatal("second question not promoted")
+	}
+	if s.gfx.ask.promoted.IsZero() {
+		t.Error("promoted time not set, Enter guard is off")
+	}
+	if lbl := s.askLabel(s.gfx.ask); lbl != "Second?" {
+		t.Errorf("label %q, want no count", lbl)
+	}
+}
+
+func TestReloadWhyWritableWithoutName(t *testing.T) {
+	r := newDebugRig(t)
+	got := r.s.reloadWhy(ide.ReloadInfo{Reason: ide.ReloadWritable, At: 0x0820})
+	if strings.Contains(got, "segment ,") || strings.Contains(got, "segmencie,") {
+		t.Errorf("empty segment name leaks into %q", got)
+	}
+}
+
+func TestRunToCursorNoFileText(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := tr.T("status_cursor_no_file"); got == "status_cursor_no_file" || got == tr.T("status_bp_no_file") {
+			t.Errorf("%s: Run to Cursor text %q is missing or the breakpoint text", lang, got)
+		}
+	}
+}

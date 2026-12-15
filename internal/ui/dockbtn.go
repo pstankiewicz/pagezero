@@ -125,6 +125,9 @@ func (s *state) buttonRow(pp *dockPainter, w int, btns []dockBtn, info string, i
 	x, row := 0, 0
 	for _, b := range btns {
 		bw := s.dockBtnW(pp, b.label)
+		if b.icon != icons.None {
+			bw = s.dockBtnW(pp, "") // an icon button is square, whatever its label
+		}
 		if x > 0 && x+bw > w {
 			x, row = 0, row+1
 		}
