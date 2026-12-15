@@ -291,7 +291,13 @@ func TestNativeMenuRows(t *testing.T) {
 	if quit.title != "Quit PageZero" || quit.key != "q" || quit.mods != nsCommand || !quit.perform {
 		t.Errorf("quit row %+v", quit)
 	}
-	if s := rows[rowOf(rows, ide.CmdSettingsOpen)]; s.key != "," || s.mods != nsCommand || !s.perform {
+	// Settings shows its own binding (Cmd+, on a Mac, Ctrl+, elsewhere, where
+	// the fake backend runs with the keymap of that system).
+	wantMods := uint(nsCommand)
+	if bs := h.s.keymap.Keys(ide.CmdSettingsOpen); len(bs) > 0 {
+		_, wantMods, _ = nsKeyEquivalent(bs[0].Name, bs[0].Modifiers)
+	}
+	if s := rows[rowOf(rows, ide.CmdSettingsOpen)]; s.key != "," || s.mods != wantMods || !s.perform {
 		t.Errorf("settings row %+v", s)
 	}
 	// The drawn bar is gone; the command that focuses it is off.

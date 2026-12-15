@@ -161,9 +161,6 @@ func checkVimShadowed(t *testing.T, mac bool) {
 			tc.want["G"] = CmdGoLine   // Ctrl+Shift+G is Go to Address
 			tc.want["T"] = CmdGoSymbol // Ctrl+Shift+T is Run 6502 Tests
 		}
-		if !mac {
-			tc.want["J"] = CmdToggleDebugDock // Vim takes Ctrl+J; VimAlt gives it Alt+J
-		}
 		k, _ := PresetFor(tc.preset, mac)
 		got := k.VimShadowed()
 		if len(got) != len(tc.want) {

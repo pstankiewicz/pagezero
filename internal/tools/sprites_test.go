@@ -210,6 +210,9 @@ func TestGeneratedSpriteCodeAssembles(t *testing.T) {
 		}
 		sizes = append(sizes, len(b))
 	}
+	if len(sizes) == 0 {
+		t.Skip("no assembler (acme, 64tass, ca65+ld65) on PATH")
+	}
 	for _, n := range sizes[1:] {
 		if n != sizes[0] {
 			t.Errorf("the assemblers disagree on the size: %v", sizes)

@@ -482,9 +482,14 @@ func TestLocateTrackerSavesAndStarts(t *testing.T) {
 	}
 	h.s.dlg.chooseFile = func() (string, error) { return tracker, nil }
 	locate.act()
+	// The fake tracker rewrites the song and exits at once, so the "started"
+	// note can be replaced by the song-changed note, and the session cleared,
+	// between two frames (it is on Linux). The song is the proof it ran.
+	song := filepath.Join(h.s.ws.Project.Root, "music", "a.sng")
 	h.waitFor("the tracker", func() bool {
 		h.frame()
-		return h.s.mus.sess != nil || strings.Contains(h.s.mus.note, "GoatTracker") && !strings.Contains(h.s.mus.note, "not set up")
+		b, _ := os.ReadFile(song)
+		return strings.TrimSpace(string(b)) == "saved"
 	})
 	set, _, err := settings.Load(h.s.cfg.SettingsPath())
 	if err != nil || set.Trackers["goattracker"].Program != tracker {
