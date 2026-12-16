@@ -355,16 +355,34 @@ func (s *Breakpoints) InFile(file string, dst map[int]Breakpoint) map[int]Breakp
 	return dst
 }
 
+// ShiftedLine says where the 1-based line of a file goes when an edit changes
+// its text, and whether it survives: a line the edit deleted is gone; one on
+// the line where the edit began stays there, except when the edit pushed that
+// line down (Enter at the start of it). Breakpoints and bookmarks follow
+// their lines with it.
+func ShiftedLine(line int, e buffer.Edit) (to int, kept bool) {
+	first := e.Line + 1 // 1-based line the edit begins on
+	switch {
+	case e.LineStart && e.Removed == 0:
+		if line >= first {
+			return line + e.Inserted, true
+		}
+		return line, true
+	case line <= first:
+		return line, true
+	case line <= first+e.Removed:
+		return 0, false // joined into the first line: gone
+	}
+	return line + e.Inserted - e.Removed, true
+}
+
 // Shift moves the breakpoints of a file after an edit of its text, so that
 // they stay on the lines they were set on. A breakpoint on a line that the
-// edit deleted is dropped; one on the line where the edit began stays there,
-// except when the edit pushed that line down (Enter at the start of it).
+// edit deleted is dropped (see [ShiftedLine]).
 func (s *Breakpoints) Shift(file string, e buffer.Edit) {
 	file = norm(file)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	first := e.Line + 1 // 1-based line the edit begins on
-	delta := e.Inserted - e.Removed
 	changed := false
 	out := s.items[:0]
 	for _, b := range s.items {
@@ -372,18 +390,13 @@ func (s *Breakpoints) Shift(file string, e buffer.Edit) {
 			out = append(out, b)
 			continue
 		}
-		switch {
-		case e.LineStart && e.Removed == 0:
-			if b.Line >= first {
-				b.Line += e.Inserted
-				changed = true
-			}
-		case b.Line <= first:
-		case b.Line <= first+e.Removed:
+		to, kept := ShiftedLine(b.Line, e)
+		if !kept {
 			changed = true
-			continue // joined into the first line: gone
-		default:
-			b.Line += delta
+			continue
+		}
+		if to != b.Line {
+			b.Line = to
 			changed = true
 		}
 		out = append(out, b)

@@ -187,6 +187,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				} else {
 					s.toggleBreakpoint(od, ev.Line+1)
 				}
+			case view.BookmarkClick:
+				s.toggleBookmark(od, ev.Line+1)
 			case view.GutterContext:
 				if items := s.gutterMenu(od, ev.Line); len(items) > 0 {
 					s.openContext(items, g.orgPx.Add(image.Pt(0, g.bodyDy)).Add(ev.At))

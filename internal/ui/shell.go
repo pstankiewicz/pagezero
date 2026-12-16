@@ -116,6 +116,12 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoReferences, s.langReferences)
 	d.On(ide.CmdGoRefNext, func() { s.stepRef(1) })
 	d.On(ide.CmdGoRefPrev, func() { s.stepRef(-1) })
+	d.On(ide.CmdEditToggleBookmark, s.toggleBookmarkAtCaret)
+	d.On(ide.CmdEditNameBookmark, s.nameBookmarkAtCaret)
+	d.On(ide.CmdEditClearBookmarks, s.clearBookmarks)
+	d.On(ide.CmdViewBookmarks, s.showBookmarks)
+	d.On(ide.CmdGoNextBookmark, func() { s.stepBookmark(1) })
+	d.On(ide.CmdGoPrevBookmark, func() { s.stepBookmark(-1) })
 	d.On(ide.CmdEditRename, s.askRename)
 	s.registerSnippetCommands()
 	d.On(ide.CmdEditUndoBulk, s.undoBulk)
@@ -510,6 +516,13 @@ func (s *state) layoutShell(gtx layout.Context) {
 				return d
 			}))
 		}
+		if s.bm.visible {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutBookmarks(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
 		if s.gp.visible {
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutGit(gtx)
@@ -603,6 +616,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 	}
 	ws.Expanded = s.exp.openDirs()
 	ws.Breakpoints = s.ctl.Breakpoints.Export()
+	ws.Bookmarks = s.ctl.Bookmarks.Export()
 	ws.Watches = s.ctl.Watches.Export()
 	ws.DataMarks = s.ctl.DataMarks.Export()
 	s.captureView()
@@ -842,6 +856,7 @@ func (s *state) openFolderThen(dir string, then func()) {
 	s.askUnsaved(func() {
 		s.saveSession()
 		s.ctl.Breakpoints.Restore(nil)
+		s.ctl.Bookmarks.Restore(nil)
 		s.ctl.Watches.Restore(nil)
 		s.ctl.DataMarks.Restore(nil)
 		s.view = nil
@@ -868,6 +883,7 @@ func (s *state) closeFolder() {
 	s.askUnsaved(func() {
 		s.saveSession() // the folder's own state, for when it is opened again
 		s.ctl.Breakpoints.Restore(nil)
+		s.ctl.Bookmarks.Restore(nil)
 		s.ctl.Watches.Restore(nil)
 		s.ctl.DataMarks.Restore(nil)
 		s.view = nil

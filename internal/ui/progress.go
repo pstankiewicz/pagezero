@@ -74,6 +74,13 @@ func (s *state) tasks() []task {
 		}
 		out = append(out, t)
 	}
+	if a := &s.anim; a.running {
+		frac := -1.0
+		if a.totalMs > 0 {
+			frac = min(float64(a.elapsedMs.Load())/float64(a.totalMs), 1)
+		}
+		out = append(out, task{id: "capture", label: s.tr.TF("task_capture", map[string]any{"Frames": s.animFrames(int(a.frames.Load()))}), frac: frac, cancel: a.discard})
+	}
 	if h := &s.sid.hv; h.state == hvscBuilding {
 		out = append(out, task{id: "hvsc", label: s.tr.TF("sid_hv_indexing", map[string]any{"N": h.progress.Load()}), frac: -1, cancel: s.hvscRelease})
 	}

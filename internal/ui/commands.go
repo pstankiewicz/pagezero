@@ -173,6 +173,7 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 	if rs != nil {
 		s.ctl.Breakpoints.Restore(rs.Breakpoints)
 		s.ctl.Watches.Restore(rs.Watches)
+		s.ctl.Bookmarks.Restore(rs.Bookmarks)
 		s.ctl.DataMarks.Restore(rs.DataMarks)
 		s.view = rs.DebugView
 		s.tbar.pin, s.tbar.ultimate = rs.Target, rs.RunUltimate

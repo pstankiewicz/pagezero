@@ -159,6 +159,13 @@ const (
 	// writes of a frame, one after the other. It has no default key.
 	CmdCaptureFrame Command = "debug.captureFrame"
 
+	// CmdRecordCapture asks how long and how fast, then records the running
+	// program as an animated GIF or a PNG sequence in the background;
+	// CmdStopCapture ends the recording early and keeps what was captured.
+	// They have no default key.
+	CmdRecordCapture Command = "debug.recordCapture"
+	CmdStopCapture   Command = "debug.stopCapture"
+
 	// The VIC-II frame view: record one frame of VIC register writes and
 	// show them per raster line with the code that made them; drop the
 	// result; copy it as text. They have no default key.
@@ -290,6 +297,18 @@ const (
 	// user's snippet file of that language.
 	CmdEditInsertSnippet Command = "edit.insertSnippet"
 	CmdEditOpenSnippets  Command = "edit.openSnippets"
+
+	// Bookmarks: CmdEditToggleBookmark marks the caret's line or takes the
+	// mark away, CmdEditNameBookmark does the same with a name asked for,
+	// CmdEditClearBookmarks removes them all (with an Undo), CmdViewBookmarks
+	// shows the list, and CmdGoNextBookmark and CmdGoPrevBookmark jump through
+	// the bookmarks of all files, round the ends.
+	CmdEditToggleBookmark Command = "edit.toggleBookmark"
+	CmdEditNameBookmark   Command = "edit.nameBookmark"
+	CmdEditClearBookmarks Command = "edit.clearBookmarks"
+	CmdViewBookmarks      Command = "view.bookmarks"
+	CmdGoNextBookmark     Command = "go.nextBookmark"
+	CmdGoPrevBookmark     Command = "go.prevBookmark"
 
 	// Find and replace. The find bar works on the shown editor; the two "in
 	// files" commands search the project folder.
@@ -464,13 +483,14 @@ var AllCommands = []Command{
 	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets, CmdEditInsertSnippet, CmdEditOpenSnippets,
+	CmdEditToggleBookmark, CmdEditNameBookmark, CmdEditClearBookmarks, CmdViewBookmarks,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewFoldComments, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewStickyScroll, CmdViewBreadcrumbs, CmdGoBreadcrumbs, CmdViewLanguageEn, CmdViewLanguagePl,
 	CmdThemeSystem, CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
 	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditUndoBulk, CmdEditUndoDelete, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdProblemsTestsOnly, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard, CmdSIDAddToProject,
-	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdGoRefNext, CmdGoRefPrev, CmdTabNext, CmdTabPrev, CmdTabOrderNext, CmdTabOrderPrev, CmdNextProblem, CmdPrevProblem,
+	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdGoRefNext, CmdGoRefPrev, CmdGoNextBookmark, CmdGoPrevBookmark, CmdTabNext, CmdTabPrev, CmdTabOrderNext, CmdTabOrderPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource, CmdBuildComparePackers,
 	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdDebugToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
@@ -478,7 +498,7 @@ var AllCommands = []Command{
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
-	CmdCaptureFrame, CmdDriveCodeToggle, CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
+	CmdCaptureFrame, CmdRecordCapture, CmdStopCapture, CmdDriveCodeToggle, CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
 	CmdViewScratchpad, CmdScratchpadRun, CmdScratchpadReset, CmdScratchpadCopy, CmdScratchpadSymbols,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers, CmdGfxD018,

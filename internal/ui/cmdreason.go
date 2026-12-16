@@ -11,6 +11,12 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.tr.T("why_recording")
 	}
 	switch c {
+	case ide.CmdEditToggleBookmark, ide.CmdEditNameBookmark:
+		if t := s.fgroup().cur(); t != nil && t.od != nil {
+			return s.tr.T("why_bookmark_nofile")
+		}
+	case ide.CmdGoNextBookmark, ide.CmdGoPrevBookmark, ide.CmdEditClearBookmarks:
+		return s.tr.T("why_no_bookmarks")
 	case ide.CmdEditInsertSnippet:
 		if t := s.fgroup().cur(); t != nil && t.od != nil {
 			return s.tr.T("why_snippet_here")
@@ -69,6 +75,11 @@ func (s *state) specificReason(c ide.Command) string {
 	case ide.CmdBuildComparePackers:
 		_, msg := s.packCmpWhy()
 		return msg
+	case ide.CmdRecordCapture:
+		_, msg := s.animWhy()
+		return msg
+	case ide.CmdStopCapture:
+		return s.tr.T("cap_why_not_running")
 	case ide.CmdPrgExportListing, ide.CmdPrgExportSource:
 		return s.tr.T("why_needs_prg")
 	case ide.CmdPreviewOptimize:

@@ -115,3 +115,4 @@ file-plus
 folder-plus
 chevrons-down-up
 book-open
+bookmark

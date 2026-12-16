@@ -245,6 +245,7 @@ func (s *state) syncCur() {
 func (s *state) newView(od *openDoc) *view.Editor {
 	e := s.newEditor(od)
 	e.Marks = func(line int) view.Mark { return s.markFor(od, line) }
+	e.Bookmark = func(line int) bool { return s.bookmarkAt(od, line) }
 	return e
 }
 

@@ -3566,6 +3566,47 @@ ${2:loop}
   Problems panel with the file and the line, the other snippets still load.
 - Not supported: variables such as `$TM_FILENAME`, tab stops inside a default text.
 
+### 9.3 Bookmarks
+
+A bookmark marks a line you want to come back to. It can have a name.
+
+**Commands.** `Edit > Toggle Bookmark` (Alt+Shift+H, Cmd+Alt+Shift+H on a Mac)
+marks the cursor's line or takes the mark away. `Edit > Name Bookmark…` asks for
+a name in the strip above the editor and makes the bookmark, or renames the one
+on the line. `Go > Next Bookmark` and `Previous Bookmark` (Alt+Shift+] and
+Alt+Shift+[, Cmd+Alt+Shift+] and [ on a Mac) jump through the bookmarks of all
+files, in the order of file path and line, and go round at the ends.
+`View > Panels > Bookmarks` shows the list. `Edit > Clear Bookmarks` removes all
+of them; a toast offers Undo. Name, Clear and the list have no key. The keys are
+the same in the Default, VS Code and JetBrains keymaps, and the Vim mode leaves
+them alone (Vim marks stay Vim's). All six commands are in the command palette,
+and a right click in the gutter has Toggle Bookmark and Name Bookmark.
+
+**In the editor.** A bookmarked line shows a bookmark icon in a gutter column
+between the breakpoint and lightbulb columns and the line numbers; a click on
+the column toggles the bookmark. The minimap shows a bar in the colour of the
+theme's bookmark token.
+
+**The list.** It shows the file and line, the name and the text of the line.
+A click selects a row, Enter or a double click goes there and keeps the list
+open, Delete removes the bookmark (a toast offers Undo), F2 or the pencil
+button renames it, Esc closes the list. In a narrow window the list shows the
+name, or the line text when there is no name. With no bookmarks the list says
+how to add one and names the key.
+
+**Moving with the text.** A bookmark follows its line when lines are inserted
+or deleted above it, as breakpoints do. When an edit deletes the line, the
+bookmark goes and the status line says so. Undoing the deletion does not bring
+it back.
+
+**Kept per project.** The bookmarks of a project are saved in PageZero's
+session file (in your PageZero folder, not in the project and never in
+`pagezero.toml`), with the other state of the project, and come back when you
+open it. At most 500 are kept; a damaged entry, a path that leaves the project
+folder and an absolute path are dropped when the file is read. A file outside
+the project, or any file when no folder is open, can be bookmarked too, for the
+session only.
+
 ## 10. The 6502 panel, memory map and gutter
 
 **Assembler gutter.** In assembler files the gutter shows each line's address,
@@ -4344,6 +4385,35 @@ cycles to a frame; the registers shown are those of the stop until the next
 one. Drive memory cannot be edited. The C64 side and the drive code may not
 use the same addresses for their own lines in one build: an address belongs
 to one line.
+
+### 11.z Record Animation
+
+`Debug > Record Animation…` (`debug.recordCapture`, also in the command
+palette) records the screen of the running program as an **animated GIF** or a
+**sequence of PNG files**. A question asks for the length (1 to 30 seconds,
+the box remembers your last choice and starts at 3 s, the frames per second (50, 25 or 10 on a PAL machine; 60, 30 or 10 on
+NTSC), the format and whether to keep or crop the border. The recording runs
+in the background: the status bar shows the frames and the time, and Cancel
+throws the recording away. `Debug > Stop Recording Animation`
+(`debug.stopCapture`) ends it early and keeps what was captured. When it is
+done a toast says how many frames, how long, the real rate and the file size,
+with **Show** to reveal the file or folder. Neither command has a default key.
+
+Files go to `build/captures/` of the project (`capture-<date>-<time>.gif`, or a
+folder `capture-<date>-<time>/` with `frame-0001.png`, `frame-0002.png`, ...).
+Without a project a save dialog asks where; a PNG sequence then goes to a
+folder named `<name>-frames`.
+
+The command needs a VICE session of a C64 or C128 with the program running (not
+stopped at a breakpoint). It reads the screen through the emulator's monitor,
+which stops the machine for a moment at every frame, so the rate you pick is a
+wish: the real rate is lower and the toast tells it. Every frame is stamped with
+the real time it was grabbed at, so the GIF plays at the speed of the program,
+but the program itself runs a little uneven while it is recorded. A GIF delay is
+at least 2 centiseconds. Frames are streamed to the file, so memory use stays
+low; a GIF stores only the part of the picture that changed. A recording ends
+and is kept at 64 MB of output, at 250 million pixels in all frames (use a lower
+rate or crop the border) or at 3600 frames. The colours are the Pepto palette.
 
 ### 11.x VIC lines
 
@@ -5842,6 +5912,8 @@ switches on your machine, turn off the hotkey in the Windows language settings
 | Alt+Shift+M, Alt+Shift+S | SID Play or Pause, SID Stop |
 | Alt+Shift+X (Cmd+Alt+X) | Close Editor Group |
 | F8, Shift+F8 | Next, Previous Problem |
+| Alt+Shift+H (Cmd+Alt+Shift+H on a Mac) | Toggle Bookmark |
+| Alt+Shift+], Alt+Shift+[ (Cmd+Alt+Shift+] and [ on a Mac) | Next, Previous Bookmark |
 | F4, Shift+F4 | Edit Data at Cursor in Graphics Editor, Import Picture |
 | Mod+N, Mod+O | New File, Open File |
 | Mod+S, Mod+Shift+S | Save, Save As |

@@ -12,6 +12,7 @@ import (
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/profiler"
+	"pagezero/internal/vice/binmon"
 	"pagezero/internal/vicline"
 )
 
@@ -66,6 +67,13 @@ type Session struct {
 	// LineStep makes CanStepLine true: the program is on a line of a language
 	// with a line map.
 	LineStep bool
+	// Display is what Screen returns (a different picture each time when
+	// ScreenFn is set) and ScreenErr what it fails with; Screens counts the
+	// grabs.
+	Display   binmon.Display
+	ScreenFn  func(n int) binmon.Display
+	ScreenErr error
+	Screens   int
 	// HaltPC is the PC WithHalted reports while the program runs (a stopped
 	// program reports the PC of its stop).
 	HaltPC uint16
@@ -636,4 +644,18 @@ func (s *Session) Points() []debugger.Point {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]debugger.Point(nil), s.points...)
+}
+
+// Screen grabs the screen: Display, or what ScreenFn makes for the n-th grab.
+func (s *Session) Screen(ctx context.Context) (binmon.Display, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ScreenErr != nil {
+		return binmon.Display{}, s.ScreenErr
+	}
+	s.Screens++
+	if s.ScreenFn != nil {
+		return s.ScreenFn(s.Screens), nil
+	}
+	return s.Display, nil
 }
