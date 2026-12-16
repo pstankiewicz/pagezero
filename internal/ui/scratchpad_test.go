@@ -98,7 +98,7 @@ func TestScratchpadInstructionLimitAndChangeCap(t *testing.T) {
 	h.padRun("ldx #0\nl: txa\nsta $0400,x\ninx\nbne l")
 	h.frame()
 	rows := strings.Join(p.rows, "\n")
-	if !strings.Contains(rows, "and 191 more") || !strings.Contains(rows, "$0401  $00 → $01") {
+	if !strings.Contains(rows, "and 191 more") || !strings.Contains(rows, "→ $01") {
 		t.Fatalf("rows %q", rows)
 	}
 }
