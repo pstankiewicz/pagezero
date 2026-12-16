@@ -1,0 +1,546 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"pagezero/internal/build"
+	"pagezero/internal/ide"
+	"pagezero/internal/project"
+	"pagezero/internal/settings"
+	"pagezero/internal/vice"
+)
+
+const (
+	goodSrc = `* = $0801
+start   lda #1
+        sta $d020
+        rts
+; @test "stores one" call start expect a=1 mem[$d020]=1 cycles<=20
+; @test "slow check" call start expect cycles<=2
+`
+	passSrc = `* = $0801
+start   lda #1
+        rts
+; @test "loads one" call start expect a=1
+`
+	tomlOne = "name = \"demo\"\n[[targets]]\nname = \"main\"\nsources = [\"src/main.asm\"]\n"
+)
+
+// mkProject writes a project folder.
+func mkProject(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	for name, body := range files {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+// exec runs a command with the default settings and captures both streams.
+func exec(t *testing.T, env Env, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	var so, se bytes.Buffer
+	env.Stdout, env.Stderr = &so, &se
+	if env.LoadSettings == nil {
+		env.LoadSettings = func() (settings.Settings, error) { return settings.Default(), nil }
+	}
+	code = Main(args, env)
+	return code, so.String(), se.String()
+}
+
+func TestIsCommand(t *testing.T) {
+	for _, c := range []string{"build", "test", "run", "help"} {
+		if !IsCommand(c) {
+			t.Errorf("%s is not a command", c)
+		}
+	}
+	for _, c := range []string{"", "-version", "./build", "Build", "mcp"} {
+		if IsCommand(c) {
+			t.Errorf("%q is a command", c)
+		}
+	}
+}
+
+func TestHelpListsTheCommands(t *testing.T) {
+	for _, args := range [][]string{{"help"}, {"help", "build"}, {"help", "test"}, {"help", "run"}} {
+		code, out, errOut := exec(t, Env{}, args...)
+		if code != ExitOK || errOut != "" {
+			t.Fatalf("%v: code %d, stderr %q", args, code, errOut)
+		}
+		if len(args) == 1 {
+			for _, want := range []string{"pagezero build", "pagezero test", "pagezero run", "Exit codes"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("help lacks %q:\n%s", want, out)
+				}
+			}
+		} else if !strings.Contains(out, "usage: pagezero "+args[1]) || !strings.Contains(out, "-target") {
+			t.Errorf("%v: %q", args, out)
+		}
+	}
+	if code, _, errOut := exec(t, Env{}, "help", "nope"); code != ExitUsage || !strings.Contains(errOut, `unknown command "nope"`) {
+		t.Errorf("help nope: %d %q", code, errOut)
+	}
+}
+
+func TestUsageErrors(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "no command"},
+		{[]string{"frobnicate"}, `unknown command "frobnicate"`},
+		{[]string{"build", "-nope"}, `unknown flag "-nope"`},
+		{[]string{"build", "a", "b"}, "more than one project folder"},
+		{[]string{"test", "-json=maybe"}, "invalid boolean"},
+		{[]string{"run", "-json"}, "unknown flag"}, // run has no -json
+		{[]string{"build", "-target"}, "needs an argument"},
+	} {
+		code, out, errOut := exec(t, Env{}, c.args...)
+		if code != ExitUsage || out != "" || !strings.Contains(errOut, c.want) || !strings.Contains(errOut, "pagezero help") {
+			t.Errorf("%v: code %d, stdout %q, stderr %q", c.args, code, out, errOut)
+		}
+	}
+}
+
+func TestParseKeepsFlagsAndFolderInAnyOrder(t *testing.T) {
+	c := &cmd{env: Env{Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}}
+	for _, args := range [][]string{
+		{"-json", "-target", "x", "dir"},
+		{"dir", "-json", "-target", "x"},
+		{"-target=x", "dir", "-json"},
+		{"-json", "-target", "x", "--", "dir"},
+	} {
+		o, _, ok := c.parse("build", args)
+		if !ok || o.dir != "dir" || o.target != "x" || !o.json {
+			t.Errorf("%v: %+v ok=%v", args, o, ok)
+		}
+	}
+	// after "--" a name that looks like a flag is the folder
+	if o, _, ok := c.parse("build", []string{"--", "-odd"}); !ok || o.dir != "-odd" {
+		t.Errorf("-- -odd: %+v", o)
+	}
+}
+
+func TestBuildTextAndJSON(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	code, out, errOut := exec(t, Env{}, "build", root)
+	if code != ExitOK || errOut != "" || !strings.Contains(out, "main: built build/main.prg, 8 bytes (zpasm") {
+		t.Fatalf("build: %d %q %q", code, out, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(root, "build", "main.prg")); err != nil {
+		t.Fatal(err)
+	}
+	// the second build has nothing to do, as in the IDE
+	if code, out, _ := exec(t, Env{}, "build", root); code != ExitOK || !strings.Contains(out, "main: up to date, build/main.prg.") {
+		t.Fatalf("second build: %d %q", code, out)
+	}
+	// -rebuild builds again
+	if _, out, _ := exec(t, Env{}, "build", root, "-rebuild"); !strings.Contains(out, "built build/main.prg") {
+		t.Fatalf("rebuild: %q", out)
+	}
+
+	code, out, _ = exec(t, Env{}, "build", "-json", root)
+	var doc buildDoc
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("not one JSON document: %v\n%s", err, out)
+	}
+	if strings.Count(strings.TrimSpace(out), "\n") != 0 {
+		t.Errorf("JSON is more than one line: %q", out)
+	}
+	if code != ExitOK || !doc.OK || doc.Command != "build" || doc.Target != "main" || doc.Output != "build/main.prg" ||
+		doc.Size != 8 || doc.LoadAddress == nil || *doc.LoadAddress != 0x801 || doc.Tool != "zpasm" ||
+		doc.Language != "asm" || !doc.UpToDate || doc.Problems == nil || len(doc.Problems) != 0 {
+		t.Fatalf("code %d doc %+v", code, doc)
+	}
+	// every key of the schema the manual lists
+	var keys map[string]any
+	_ = json.Unmarshal([]byte(out), &keys)
+	for _, k := range []string{"command", "ok", "project", "target", "profile", "language", "tool", "output", "size",
+		"load_address", "up_to_date", "errors", "warnings", "problems"} {
+		if _, ok := keys[k]; !ok {
+			t.Errorf("key %q missing in %s", k, out)
+		}
+	}
+}
+
+func TestBuildFailureAndProblemFormat(t *testing.T) {
+	root := mkProject(t, map[string]string{
+		"pagezero.toml": "[[targets]]\nname = \"main\"\nsources = [\"src/main.asm\"]\n",
+		"src/main.asm":  "* = $0801\r\n        lda #$zz\r\n        rts\r\n", // CRLF
+	})
+	code, out, _ := exec(t, Env{}, "build", root)
+	if code != ExitFailed {
+		t.Fatalf("code %d", code)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) < 2 || !strings.HasPrefix(lines[0], "src/main.asm:2:") || !strings.Contains(lines[0], ": error: ") ||
+		strings.ContainsRune(out, '\r') || !strings.Contains(lines[len(lines)-1], "main: build failed, ") {
+		t.Fatalf("output:\n%s", out)
+	}
+	code, out, _ = exec(t, Env{}, "build", "-json", root)
+	var doc buildDoc
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if code != ExitFailed || doc.OK || doc.Errors == 0 || len(doc.Problems) == 0 || doc.Output != "" ||
+		doc.Problems[0].File != "src/main.asm" || doc.Problems[0].Line != 2 || doc.Problems[0].Severity != "error" {
+		t.Fatalf("code %d doc %+v", code, doc)
+	}
+}
+
+func TestProjectProblemsExitTwo(t *testing.T) {
+	empty := t.TempDir()
+	broken := mkProject(t, map[string]string{"pagezero.toml": "[[targets]]\nname = \"main\"\nexe = \"/bin/sh\"\nsources = [\"a.asm\"]\n"})
+	good := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"no folder", []string{"build", filepath.Join(empty, "nope")}, "does not exist"},
+		{"no project", []string{"build", empty}, "There is no pagezero.toml"},
+		{"broken toml", []string{"build", broken}, "pagezero.toml: error: "},
+		{"unknown target", []string{"build", good, "-target", "other"}, `no target "other". Targets: main.`},
+		{"a file", []string{"build", filepath.Join(good, "src", "main.asm")}, "is a file"},
+		{"test, no project", []string{"test", empty}, "There is no pagezero.toml"},
+		{"run, no project", []string{"run", empty}, "There is no pagezero.toml"},
+	} {
+		code, out, errOut := exec(t, Env{}, c.args...)
+		if code != ExitUsage || !strings.Contains(out+errOut, c.want) {
+			t.Errorf("%s: code %d, %q %q", c.name, code, out, errOut)
+		}
+	}
+	// the JSON mode answers with a document too
+	code, out, _ := exec(t, Env{}, "build", "-json", empty)
+	var doc buildDoc
+	if err := json.Unmarshal([]byte(out), &doc); err != nil || code != ExitUsage || doc.OK || len(doc.Problems) != 1 {
+		t.Errorf("json: %d %q %v", code, out, err)
+	}
+	// pagezero.toml itself names the project
+	if code, _, _ := exec(t, Env{}, "build", filepath.Join(good, project.FileName)); code != ExitOK {
+		t.Errorf("a path to pagezero.toml: %d", code)
+	}
+}
+
+func TestCurrentDirectoryIsTheDefault(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	code, out, _ := exec(t, Env{Getwd: func() (string, error) { return root, nil }}, "build")
+	if code != ExitOK || !strings.Contains(out, "built build/main.prg") {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestTargetOption(t *testing.T) {
+	root := mkProject(t, map[string]string{
+		"pagezero.toml": "[[targets]]\nname = \"one\"\nsources = [\"a.asm\"]\n[[targets]]\nname = \"two\"\nsources = [\"b.asm\"]\n",
+		"a.asm":         "* = $0801\n rts\n",
+		"b.asm":         "* = $0900\n rts\n",
+	})
+	if _, out, _ := exec(t, Env{}, "build", root); !strings.Contains(out, "one: built build/one.prg") {
+		t.Errorf("default target: %q", out)
+	}
+	if _, out, _ := exec(t, Env{}, "build", "-target", "two", root); !strings.Contains(out, "two: built build/two.prg") {
+		t.Errorf("-target two: %q", out)
+	}
+}
+
+func TestBuildRespectsTrust(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	var got []bool
+	env := func(trusted bool) Env {
+		return Env{
+			LoadSettings: func() (settings.Settings, error) {
+				s := settings.Default()
+				if trusted {
+					c, err := settings.CanonicalFolder(root)
+					if err != nil {
+						t.Fatal(err)
+					}
+					s.Trust.Folders = []string{c}
+				}
+				return s, nil
+			},
+			Build: func(_ context.Context, _ *project.Project, _ string, o build.Options) (*build.Result, error) {
+				got = append(got, o.Trusted)
+				if !o.Trusted {
+					return nil, build.ErrNeedsTrust
+				}
+				return &build.Result{Target: "main", OK: true}, nil
+			},
+		}
+	}
+	code, out, _ := exec(t, env(false), "build", root)
+	if code != ExitUsage || !strings.Contains(out, "File > Trust Project Folder") || !strings.Contains(out, "not trusted") {
+		t.Fatalf("untrusted: %d %q", code, out)
+	}
+	code, out, _ = exec(t, env(false), "build", "-json", root)
+	var doc buildDoc
+	if err := json.Unmarshal([]byte(out), &doc); err != nil || code != ExitUsage || doc.OK || !strings.Contains(doc.Error, "Trust Project Folder") {
+		t.Fatalf("untrusted json: %d %q", code, out)
+	}
+	if code, _, _ := exec(t, env(true), "build", root); code != ExitOK {
+		t.Fatalf("trusted: %d", code)
+	}
+	if len(got) != 3 || got[0] || got[1] || !got[2] {
+		t.Errorf("Trusted options %v", got)
+	}
+}
+
+func TestBuildToolMissingSaysTheNextStep(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	env := Env{Build: func(context.Context, *project.Project, string, build.Options) (*build.Result, error) {
+		return nil, build.ErrToolMissing
+	}}
+	code, out, _ := exec(t, env, "build", root)
+	if code != ExitFailed || !strings.Contains(out, "choose Tools") {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestBuildCancelled(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	code, out, _ := exec(t, Env{Ctx: ctx}, "build", root)
+	if code != ExitSignal || !strings.Contains(out, "Cancelled.") {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestSettingsErrorIsAProjectError(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	env := Env{LoadSettings: func() (settings.Settings, error) { return settings.Default(), errors.New("settings: bad") }}
+	code, out, _ := exec(t, env, "build", root)
+	if code != ExitUsage || !strings.Contains(out, "settings file cannot be read") {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestTestPassAndFail(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	code, out, errOut := exec(t, Env{}, "test", root)
+	if code != ExitFailed || errOut != "" {
+		t.Fatalf("code %d %q", code, errOut)
+	}
+	for _, want := range []string{
+		`src/main.asm:5:3: info: Test "stores one" passed in `,
+		`src/main.asm:6:3: error: Test "slow check" failed after `,
+		"cycles = ",
+		"6502 tests: 1 passed, 1 failed, 0 need ROMs.",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+
+	code, out, _ = exec(t, Env{}, "test", "-json", root)
+	var doc testDoc
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if code != ExitFailed || doc.OK || doc.Passed != 1 || doc.Failed != 1 || len(doc.Tests) != 2 || doc.Command != "test" {
+		t.Fatalf("code %d doc %+v", code, doc)
+	}
+	if r := doc.Tests[0]; r.Name != "stores one" || r.Status != "pass" || r.File != "src/main.asm" || r.Line != 5 || r.Cycles == 0 {
+		t.Errorf("row 0: %+v", r)
+	}
+	if r := doc.Tests[1]; r.Status != "fail" || !strings.Contains(r.Message, "failed") {
+		t.Errorf("row 1: %+v", r)
+	}
+
+	// -run picks tests by a part of the name, in any case
+	code, out, _ = exec(t, Env{}, "test", root, "-run", "STORES")
+	if code != ExitOK || !strings.Contains(out, "6502 tests: 1 passed, 0 failed") || strings.Contains(out, "slow check") {
+		t.Fatalf("-run: %d %q", code, out)
+	}
+}
+
+func TestTestAllPass(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": passSrc})
+	code, out, _ := exec(t, Env{}, "test", root)
+	if code != ExitOK || !strings.Contains(out, "1 passed, 0 failed") {
+		t.Fatalf("%d %q", code, out)
+	}
+	code, out, _ = exec(t, Env{}, "test", "-json", root)
+	var doc testDoc
+	if err := json.Unmarshal([]byte(out), &doc); err != nil || code != ExitOK || !doc.OK || doc.Problems == nil {
+		t.Fatalf("%d %v %s", code, err, out)
+	}
+}
+
+func TestTestWithoutTestsAndWithBadDirective(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": "* = $0801\n rts\n"})
+	if code, out, _ := exec(t, Env{}, "test", root); code != ExitOK || !strings.Contains(out, "No tests found") {
+		t.Fatalf("no tests: %d %q", code, out)
+	}
+	bad := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": "* = $0801\ngo rts\n; @test \"x\" jump go\n"})
+	code, out, _ := exec(t, Env{}, "test", bad)
+	if code != ExitFailed || !strings.Contains(out, "src/main.asm:3:") || !strings.Contains(out, "error") {
+		t.Fatalf("bad directive: %d %q", code, out)
+	}
+}
+
+func TestTestBrokenSourceFailsTheBuild(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": "* = $0801\n lda #$zz\n; @test \"x\" call start\n"})
+	code, out, _ := exec(t, Env{}, "test", root)
+	if code != ExitFailed || !strings.Contains(out, "src/main.asm:2:") || !strings.Contains(out, "cannot run") {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestOneLine(t *testing.T) {
+	if got := oneLine("a\r\nb\tc\x00d  e\n", 100); got != "a b c d e" {
+		t.Errorf("%q", got)
+	}
+	if got := oneLine(strings.Repeat("x", 50), 10); got != "xxxxxxxxxx..." {
+		t.Errorf("%q", got)
+	}
+	if got := oneLine(strings.Repeat("é", 50), 11); !strings.HasSuffix(got, "...") || strings.ContainsRune(got, '\ufffd') {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestProblemString(t *testing.T) {
+	for _, c := range []struct {
+		p    Problem
+		want string
+	}{
+		{Problem{File: "src/a.asm", Line: 3, Col: 4, Severity: "error", Message: "m"}, "src/a.asm:3:4: error: m"},
+		{Problem{File: "src/a.asm", Line: 3, Severity: "warning", Message: "m"}, "src/a.asm:3: warning: m"},
+		{Problem{File: "a.asm", Severity: "info", Message: "m"}, "a.asm: info: m"},
+		{Problem{Severity: "error", Message: "m"}, "error: m"},
+	} {
+		if got := c.p.String(); got != c.want {
+			t.Errorf("%q, want %q", got, c.want)
+		}
+	}
+}
+
+// fakeSession is an emulator that ends when told to.
+type fakeSession struct {
+	done chan struct{}
+	once sync.Once
+	err  error
+}
+
+func (s *fakeSession) Stop() error             { s.once.Do(func() { close(s.done) }); return nil }
+func (s *fakeSession) Exited() <-chan struct{} { return s.done }
+func (s *fakeSession) ExitErr() error          { return s.err }
+func (s *fakeSession) Output() string          { return "" }
+
+// fakeVICE writes a file that passes for the emulator program.
+func fakeVICE(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script tools")
+	}
+	p := filepath.Join(t.TempDir(), "x64sc")
+	if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// runEnv makes the environment of a run with a fake emulator that ends after
+// life (or with Stop).
+func runEnv(t *testing.T, set settings.Settings, life time.Duration, exitErr error, launched *[]vice.Program) Env {
+	t.Helper()
+	return Env{
+		LoadSettings: func() (settings.Settings, error) { return set, nil },
+		NewController: func(wake func()) *ide.Controller {
+			deps := ide.Deps{
+				LoadSettings: func() (settings.Settings, error) { return set, nil },
+				SettingsPath: func() (string, error) { return "settings.toml", nil },
+				Build:        build.Build,
+				Launch: func(_ context.Context, _ vice.Config, prog vice.Program) (ide.Session, error) {
+					*launched = append(*launched, prog)
+					s := &fakeSession{done: make(chan struct{}), err: exitErr}
+					if life > 0 {
+						time.AfterFunc(life, func() { _ = s.Stop() })
+					}
+					return s, nil
+				},
+				Shutdown: func() error { return nil },
+			}
+			return ide.NewController(deps, wake)
+		},
+	}
+}
+
+func TestRunBuildsLaunchesAndWaits(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	set := settings.Default()
+	set.Vice = map[string]string{"c64": fakeVICE(t)}
+	var launched []vice.Program
+	code, out, errOut := exec(t, runEnv(t, set, 150*time.Millisecond, nil, &launched), "run", root)
+	if code != ExitOK || errOut != "" {
+		t.Fatalf("%d %q %q", code, out, errOut)
+	}
+	if len(launched) != 1 || !strings.HasSuffix(filepath.ToSlash(launched[0].Path), "build/main.prg") {
+		t.Fatalf("launched %+v", launched)
+	}
+	if !strings.Contains(out, "main: built build/main.prg") || !strings.Contains(out, "main is running in VICE") {
+		t.Errorf("output %q", out)
+	}
+}
+
+func TestRunStopsOnCancel(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	set := settings.Default()
+	set.Vice = map[string]string{"c64": fakeVICE(t)}
+	var launched []vice.Program
+	env := runEnv(t, set, 0, nil, &launched) // the emulator never ends by itself
+	ctx, cancel := context.WithCancel(context.Background())
+	env.Ctx = ctx
+	time.AfterFunc(300*time.Millisecond, cancel)
+	code, out, _ := exec(t, env, "run", root)
+	if code != ExitSignal || !strings.Contains(out, "Stopped.") {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestRunCrashedEmulator(t *testing.T) {
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	set := settings.Default()
+	set.Vice = map[string]string{"c64": fakeVICE(t)}
+	var launched []vice.Program
+	code, out, _ := exec(t, runEnv(t, set, 100*time.Millisecond, errors.New("exit status 1"), &launched), "run", root)
+	if code != ExitFailed || !strings.Contains(out, "The emulator ended with an error.") {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestRunBuildFailureAndMissingVICE(t *testing.T) {
+	bad := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": " lda #$zz\n"})
+	var launched []vice.Program
+	set := settings.Default()
+	set.Vice = map[string]string{"c64": fakeVICE(t)}
+	code, out, _ := exec(t, runEnv(t, set, time.Millisecond, nil, &launched), "run", bad)
+	if code != ExitFailed || len(launched) != 0 || !strings.Contains(out, "src/main.asm:1:") || !strings.Contains(out, "build failed") {
+		t.Fatalf("build failure: %d %q", code, out)
+	}
+
+	good := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	set = settings.Default()
+	set.Vice = map[string]string{"c64": filepath.Join(t.TempDir(), "missing-vice")}
+	code, out, _ = exec(t, runEnv(t, set, time.Millisecond, nil, &launched), "run", good)
+	if code != ExitFailed || len(launched) != 0 || !strings.Contains(out, "VICE is not set. Open PageZero, choose Tools") {
+		t.Fatalf("no VICE: %d %q", code, out)
+	}
+}

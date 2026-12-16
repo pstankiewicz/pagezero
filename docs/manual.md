@@ -25,6 +25,7 @@ Contents:
     - 3.1 [macOS](#31-macos)
     - 3.2 [Windows](#32-windows)
     - 3.3 [Linux](#33-linux)
+    - 3.4 [Command line](#34-command-line)
 4. [A first session](#4-a-first-session)
 5. [VICE and the ROMs](#5-vice-and-the-roms)
 6. [Settings](#6-settings)
@@ -292,6 +293,117 @@ If your system has no FUSE, run it with `--appimage-extract-and-run`.
 On every Linux package the program uses the graphics libraries of your system
 (X11 or Wayland, OpenGL ES / EGL or Vulkan), so working graphics drivers are
 needed.
+
+### 3.4 Command line
+
+PageZero builds, tests and runs a project without opening a window. This is
+for Makefiles, scripts and a local check before a commit. The commands use the
+same build, 6502 test and launch code as the IDE, so a result on the command
+line is the result in the IDE.
+
+    pagezero build [project-dir] [-target name] [-rebuild] [-json]
+    pagezero test  [project-dir] [-target name] [-run pattern] [-json]
+    pagezero run   [project-dir] [-target name]
+    pagezero help [command]
+
+`project-dir` is the folder that holds `pagezero.toml` (or the path of that
+file); it defaults to the current folder. Flags and the folder may come in any
+order. A folder that is called `build`, `test`, `run` or `help` opens in the
+window as `pagezero ./build`. `pagezero -h` lists the commands too, and
+`-version` and the other flags of the window mode work as before.
+
+- `build` builds the target (the first one unless `-target` names another)
+  the way `Build > Build` does, including the incremental build: when
+  nothing changed it says "up to date". `-rebuild` builds again anyway.
+  The program goes to the target's `output`, `build/<name>.prg` by default.
+- `test` runs the 6502 unit tests ([section 10.1](#101-6502-unit-tests)) of
+  the assembler sources of the project on the built-in 6502 core, without
+  VICE. Without `-target` it takes every target that has an assembler source.
+  A project that the built-in assembler cannot read (KickAssembler, ca65,
+  DASM) is built first, and the tests run on that program, as in the IDE.
+  `-run pattern` runs only the tests whose name contains the pattern (any case).
+  Tests that call into the BASIC or KERNAL need the ROMs of your VICE
+  ([section 5](#5-vice-and-the-roms)); without them such a test is a warning,
+  not a failure. A project without tests is not an error: the command says
+  "No tests found". The game tests of the IDE need VICE and are not run here.
+- `run` builds, starts VICE for the project's machine the way `Build > Build
+  and Run` does (a BASIC or machine code program is watched for run time
+  errors by the same code) and waits until the emulator ends, because the
+  emulator is a child of the command and ends with it. Close the emulator or
+  press Ctrl+C. There is no debugger. Put `&` after the command in a shell to
+  go on working. The emulator and its ROMs come from your settings, as in
+  the IDE; if it is not set the command says so and asks you to open
+  PageZero and choose Tools.
+
+**Output.** Messages of the tools come as one line each:
+
+    src/main.asm:12:5: error: unknown opcode "ldaa"
+    src/main.asm:30: warning: label "tmp" is never used
+    pagezero.toml: error: targets.bogus: unknown key
+
+The file is relative to the project and uses forward slashes on every system;
+the line and the column are left out when the tool gave none. After the
+problems comes one summary line (`main: built build/main.prg, 8 bytes (zpasm,
+debug profile, loads at $0801).`, `main: build failed, 2 errors, 0 warnings.`,
+`6502 tests: 1 passed, 1 failed, 0 need ROMs.`). Everything goes to the
+standard output; arguments that make no sense go to the standard error. The
+text of a message is cut at 1000 characters and a command prints at most 1000
+problems.
+
+**Exit codes.**
+
+- 0: the command did its work (the build succeeded, no test failed, the
+  emulator ended normally).
+- 1: the build or a test failed, a tool the build needs is missing (the message
+  says to open PageZero and choose Tools), or the emulator ended with an error.
+- 2: the command or the project cannot be used: wrong arguments, no
+  `pagezero.toml`, a mistake in `pagezero.toml`, an unknown target, a settings
+  file that cannot be read, or an untrusted folder (below).
+- 130: ended with Ctrl+C or a termination signal.
+
+**JSON.** With `-json` the command prints one JSON document on one line
+instead of the text, and the exit code is the same. The fields of
+`pagezero build -json`:
+
+- `command` ("build"), `ok` (true when the build succeeded)
+- `project` (absolute folder), `target`, `profile` ("debug" or "release"),
+  `language` ("asm", "basic", ...), `tool` (the assembler or compiler)
+- `output` (the program, relative to the project), `size` (bytes),
+  `load_address` (a number; only for a successful build of a program)
+- `up_to_date` (true when nothing was built because nothing changed)
+- `duration_ms`, `errors`, `warnings` (counts)
+- `error`: set when the build could not start at all (a missing tool, an
+  untrusted folder); the text names the next step
+- `problems`: a list (empty when there are none) of objects with `file`,
+  `line`, `col` (left out when unknown), `severity` ("error", "warning" or
+  "info"), `message` and `tool`
+
+`pagezero test -json` has `command` ("test"), `ok`, `project`, `target`
+(only when `-target` was given), `passed`, `failed`, `needs_rom` (counts),
+`errors` (problems of severity error: directives that cannot be read, errors
+of a build), `error`, `tests` and `problems`. Each entry of `tests` has
+`name`, `file`, `line`, `col`, `status` ("pass", "fail", "error" when the
+routine did not return, or "needs-rom"), `cycles` and `message` (the same text
+the text mode prints). `problems` has the same objects as in the build
+document. A project that cannot be loaded gives a document with `ok` false and
+the problems of `pagezero.toml`, and exit code 2.
+
+**Trusted folders.** The command line follows the rules of the IDE
+([section 18](#18-trusted-folders)). A KickAssembler or TRSE build runs
+programs named by the sources, so in a folder that is not trusted the command
+stops with exit code 2 and says: open the folder in PageZero and choose
+`File > Trust Project Folder`, then run the command again. The command line has
+no flag to trust a folder, because trusting is saved in your settings and is
+your decision to make in the window. ACME, 64tass, zpasm, cc65 and the other
+builds that run no project code need no trust.
+
+**Windows.** The Windows program is a window program, so a console does not
+wait for it and the exit code is not passed on: in `cmd` use
+`start /wait pagezero build`, and in PowerShell
+`Start-Process -Wait -NoNewWindow pagezero -ArgumentList build` (or
+`& pagezero build | Out-Host`). The output goes to the console that started
+the program, or to a file or pipe when you redirect it. This part was not
+tried on a real Windows system.
 
 ## 4. A first session
 

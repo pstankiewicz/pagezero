@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Command-line mode without a window: `pagezero build`, `pagezero test` and `pagezero run` (and `pagezero help`) build a project, run its 6502 unit tests and run it in the emulator with the same code as the IDE, for Makefiles, scripts and local CI. Problems print as `file:line:col: severity: message` or, with `-json`, as one JSON document; exit codes are 0 ok, 1 build or tests failed, 2 usage or project error. A folder that is not trusted is refused for KickAssembler and TRSE builds, as in the IDE. See manual section 3.4. On Windows the release program is a window program, so `cmd` and PowerShell do not wait for it; use `start /wait` (see the manual).
 - New Tile/Map Project has presets 4x2 and 2x4 (1x1, 2x1, 1x2, 2x2, 4x2, 2x4, 4x4); the buttons wrap onto a second row in a narrow window.
 
 ### Changed
