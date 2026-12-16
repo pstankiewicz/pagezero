@@ -127,8 +127,8 @@ func (s *state) varsReload(write bool) {
 	}
 	v.busy = true
 	p := s.ws.Project
-	set := s.userSettings()
 	s.bg(func() func() {
+		set := s.userSettings() // read here, off the UI thread
 		var r *pzbuild.VarsResult
 		if write {
 			r = pzbuild.RegenerateVars(p, set)

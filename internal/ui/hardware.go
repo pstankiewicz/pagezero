@@ -33,6 +33,7 @@ type hwUI struct {
 	at              time.Time
 	d64copy, cbmctl bool
 	portSet         bool
+	sdFolder        string
 }
 
 const hwToolsTTL = 5 * time.Second
@@ -60,7 +61,7 @@ func (s *state) hwRefresh() {
 		_, e1 := settings.Resolve(set.Tools.D64Copy, "d64copy")
 		_, e2 := settings.Resolve(set.Tools.CbmCtrl, "cbmctrl")
 		h.mu.Lock()
-		h.d64copy, h.cbmctl, h.portSet = e1 == nil, e2 == nil, set.Hardware.TeensyROMPort != ""
+		h.d64copy, h.cbmctl, h.portSet, h.sdFolder = e1 == nil, e2 == nil, set.Hardware.TeensyROMPort != "", set.Hardware.SDFolder
 		if gen == h.gen {
 			h.at = time.Now()
 		}
@@ -219,14 +220,22 @@ func (s *state) hwBackground(f func() error) {
 	s.poll()
 }
 
+// hwSDFolder is the card folder of the settings (cached, no disk read).
+func (s *state) hwSDFolder() string {
+	s.hwRefresh()
+	s.hw.mu.Lock()
+	defer s.hw.mu.Unlock()
+	return s.hw.sdFolder
+}
+
 // copyToSD asks for the card folder (or takes the one of the settings) and
 // starts the job.
 func (s *state) copyToSD() {
-	if f := s.userSettings().Hardware.SDFolder; f != "" {
-		if fi, err := os.Stat(f); err == nil && fi.IsDir() {
-			s.startHardware(ide.HWSDCard, f)
-			return
-		}
+	// The folder comes from the cache: no disk read on the click. A folder
+	// that is gone is reported by the job, which checks it off the UI thread.
+	if f := s.hwSDFolder(); f != "" {
+		s.startHardware(ide.HWSDCard, f)
+		return
 	}
 	s.ask1(s.dlg.chooseFolder, func(p string) {
 		if p != "" {

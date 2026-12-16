@@ -208,3 +208,26 @@ func TestHardwareInterruptedDiskWriteText(t *testing.T) {
 		}
 	}
 }
+
+// The click on Copy to SD Card takes the folder from the cache and does not
+// read the settings file on the UI thread (ux-principles 3.2).
+func TestHardwareSDFolderClickDoesNoFileIO(t *testing.T) {
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+	s := h.s
+	dir := t.TempDir()
+	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "sd_folder", dir); err != nil {
+		t.Fatal(err)
+	}
+	s.hwInvalidate()
+	h.waitFor("folder cache", func() bool { h.frame(); return s.hwSDFolder() == dir })
+	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "sd_folder", ""); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 20; i++ {
+		if got := s.hwSDFolder(); got != dir {
+			t.Fatalf("hwSDFolder read the settings file: %q", got)
+		}
+	}
+	s.hwInvalidate()
+	h.waitFor("reload", func() bool { h.frame(); return s.hwSDFolder() == "" })
+}

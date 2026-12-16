@@ -339,10 +339,10 @@ func (s *state) xtRecheck() {
 	}
 	x.pending = len(x.tools)
 	x.scanSince = time.Now()
-	env := extools.Env{Settings: s.userSettings(), GOOS: x.goos}
 	tools := append([]extools.Tool(nil), x.tools...)
 	check := x.check
 	go func() {
+		env := extools.Env{Settings: s.userSettings(), GOOS: x.goos}
 		defer func() { _ = recover() }()
 		for _, t := range tools {
 			st := check(context.Background(), t, env)
@@ -600,9 +600,9 @@ func (s *state) xtInstalled(t extools.Tool, r extools.Recipe, bin, dest string, 
 	}
 	// A package manager: look again; a tool outside PATH (a keg-only
 	// formula, a winget portable package) is saved when found.
-	env := extools.Env{Settings: s.userSettings(), GOOS: x.goos}
 	check := x.check
 	go func() {
+		env := extools.Env{Settings: s.userSettings(), GOOS: x.goos}
 		st := check(context.Background(), t, env)
 		s.xtPost(func() {
 			if st.Unsaved && st.Path != "" {
