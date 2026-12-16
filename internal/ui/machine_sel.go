@@ -174,5 +174,7 @@ func (s *state) setVideo(v string) {
 		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.fileEditErr(err)})
 		return
 	}
+	ntsc := v == "ntsc"
+	s.uiFlagsSet(func(h *hwUI) { h.ntsc = ntsc })
 	s.status = s.tr.TF("tb_video_changed", map[string]any{"Video": videoLabel(v)})
 }

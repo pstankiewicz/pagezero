@@ -111,14 +111,16 @@ func (g *Graph) Layout(limit int) *Layout {
 	for _, id := range g.Order[:limit] {
 		cols[layer[id]] = append(cols[layer[id]], id)
 	}
-	setRows := func() {
-		for _, c := range cols {
-			for r, id := range c {
-				l.Row[id] = r
-			}
+	// setRows records the rows of one column; a sweep touches each column
+	// once, so it stays linear in the nodes.
+	setRows := func(c []int) {
+		for r, id := range c {
+			l.Row[id] = r
 		}
 	}
-	setRows()
+	for _, c := range cols {
+		setRows(c)
+	}
 	// Barycentre sweeps.
 	bary := func(id int, in bool) (float64, bool) {
 		sum, k := 0.0, 0
@@ -159,11 +161,11 @@ func (g *Graph) Layout(limit int) *Layout {
 	for round := 0; round < 4; round++ {
 		for i := 1; i < len(cols); i++ {
 			sortCol(cols[i], true)
-			setRows()
+			setRows(cols[i])
 		}
 		for i := len(cols) - 2; i >= 0; i-- {
 			sortCol(cols[i], false)
-			setRows()
+			setRows(cols[i])
 		}
 	}
 	for _, c := range cols {

@@ -830,7 +830,7 @@ func (s *state) drawSIDDiff(gtx layout.Context, d *assetdiff.SIDDiff, body image
 		if n < 0 {
 			return ""
 		}
-		return s.tr.TF("av_sid_bytes", map[string]any{"N": n})
+		return s.bytesText(n)
 	}
 	row(s.tr.T("av_f_size"), size(d.OldData), size(d.NewData), d.OldData != d.NewData || d.DataBytes > 0)
 	if d.DataBytes > 0 {

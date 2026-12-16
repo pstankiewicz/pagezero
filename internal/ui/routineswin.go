@@ -298,7 +298,7 @@ func (s *state) rtBlocks(r routines.Routine, d routines.Dialect, zp int) []rtBlo
 				rtBlock{text: s.tr.T("routines_out") + ": " + f.Out(lang)},
 				rtBlock{text: s.tr.T("routines_clobbers") + ": " + f.Clobbers})
 			for _, c := range f.Cycles {
-				bl = append(bl, rtBlock{text: s.tr.TF("routines_cycles", map[string]any{"N": c.N, "What": c.Label(lang)}), dim: true})
+				bl = append(bl, rtBlock{text: s.tr.TF("routines_cycles", map[string]any{"Cycles": s.plural("cycles", c.N), "What": c.Label(lang)}), dim: true})
 			}
 			if f.Template {
 				bl = append(bl, rtBlock{text: s.tr.T("routines_template"), dim: true})

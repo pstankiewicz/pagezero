@@ -737,7 +737,12 @@ func (s *state) layoutTools(gtx layout.Context) {
 	boxW := min(gtx.Dp(760), win.X-2*gtx.Dp(20))
 	innerW := boxW - 2*pad
 	t, _ := x.selected()
-	details := s.xtDetails(t)
+	// The detail lines wrap by measured width (up to four lines each), so the
+	// text that says where to get a tool is never cut.
+	var details []string
+	for _, l := range s.xtDetails(t) {
+		details = append(details, s.wrapW(gtx, l, bodySp, innerW, 4)...)
+	}
 	btns := s.xtButtons()
 
 	// The buttons, wrapped into rows.
@@ -851,7 +856,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 	}
 	y += gap
 	for _, l := range details {
-		s.drawText(gtx, image.Pt(x0, y), l, bodySp, tok().Text, innerW)
+		s.drawText(gtx, image.Pt(x0, y), l, bodySp, tok().Text, innerW+gtx.Dp(2))
 		y += lineH
 	}
 	y += gap

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,6 +35,9 @@ type hwUI struct {
 	d64copy, cbmctl bool
 	portSet         bool
 	sdFolder        string
+	ntsc, livePrev  bool // [emulator] video and [debug] live_preview, for cmdState and the check marks
+	liveHzOn        int  // the live preview rate when the preview is on
+	hotReload       bool // [run] hot_reload_on_save
 }
 
 const hwToolsTTL = 5 * time.Second
@@ -63,6 +67,10 @@ func (s *state) hwRefresh() {
 		h.mu.Lock()
 		h.d64copy, h.cbmctl, h.portSet, h.sdFolder = e1 == nil, e2 == nil, set.Hardware.TeensyROMPort != "", set.Hardware.SDFolder
 		if gen == h.gen {
+			h.ntsc, h.livePrev = set.Emulator.NTSC(), set.Debug.LivePreview
+			on := set.Debug
+			on.LivePreview = true
+			h.liveHzOn, h.hotReload = on.LiveHz(), set.Run.HotReloadOnSave
 			h.at = time.Now()
 		}
 		h.loading = false
@@ -87,6 +95,44 @@ func (s *state) hwTools() (d64copy, cbmctrl bool) {
 	s.hw.mu.Lock()
 	defer s.hw.mu.Unlock()
 	return s.hw.d64copy, s.hw.cbmctl
+}
+
+// uiFlags gives the video standard and the live preview flag for cmdState and
+// the check marks (cached: the UI thread never reads the settings file).
+func (s *state) uiFlags() (ntsc, livePreview bool) {
+	s.hwRefresh()
+	s.hw.mu.Lock()
+	defer s.hw.mu.Unlock()
+	return s.hw.ntsc, s.hw.livePrev
+}
+
+// liveHz is the live preview rate (0 when it is off), from the cache.
+func (s *state) liveHz() int {
+	s.hwRefresh()
+	s.hw.mu.Lock()
+	defer s.hw.mu.Unlock()
+	if !s.hw.livePrev {
+		return 0
+	}
+	return s.hw.liveHzOn
+}
+
+// uiFlagsSet records a value just written to the settings file, so the next
+// frame shows it before the background reload comes back, and asks for a
+// reload.
+func (s *state) uiFlagsSet(set func(h *hwUI)) {
+	s.hw.mu.Lock()
+	set(&s.hw)
+	s.hw.mu.Unlock()
+	s.hwInvalidate()
+}
+
+// hotReloadOn says [run] hot_reload_on_save is on (cached).
+func (s *state) hotReloadOn() bool {
+	s.hwRefresh()
+	s.hw.mu.Lock()
+	defer s.hw.mu.Unlock()
+	return s.hw.hotReload
 }
 
 // hwPortSet says the TeensyROM port is set (cached, no disk read).
@@ -272,7 +318,7 @@ func hwPercent(h ide.HWStatus) int {
 func (s *state) hwText(h ide.HWStatus) string {
 	name := filepath.Base(h.Path)
 	d := map[string]any{"Port": h.Detail, "Version": h.Version, "Path": h.Path, "Name": name, "Drive": h.Drive,
-		"Percent": hwPercent(h), "Blocks": h.Done, "Device": s.hwDevice(h.Kind), "Type": h.Version, "Kind": h.Detail}
+		"Percent": hwPercent(h), "Blocks": s.plural("blocks", h.Done), "Device": s.hwDevice(h.Kind), "Type": h.Version, "Kind": h.Detail}
 	switch h.Stage {
 	case ide.HWTesting:
 		if h.Kind == ide.HWDisk1541 {
@@ -340,7 +386,9 @@ func (s *state) hwErrText(err error) string {
 	}
 	var de *teensyrom.DeviceError
 	var te *opencbm.ToolError
-	q := func(t string) map[string]any { return map[string]any{"Text": capText(t, 200)} }
+	q := func(t string) map[string]any {
+		return map[string]any{"Text": strings.TrimRight(capText(t, 200), ". \t")}
+	}
 	switch {
 	case errors.As(err, &de):
 		return s.tr.TF("hw_err_device", q(de.Text))

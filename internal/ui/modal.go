@@ -265,7 +265,10 @@ func (s *state) layoutModal(gtx layout.Context) {
 	chipH := gtx.Dp(26)
 	optsH := 0
 	if len(m.opts) > 0 {
-		optsH = len(m.opts)*(chipH+gtx.Dp(6)) + gap
+		optsH = gap
+		for _, o := range m.opts {
+			optsH += s.modalOptLines(gtx, o, s.modalOptLabelW(gtx, m), innerW).rows * (chipH + gtx.Dp(6))
+		}
 	}
 	boxH := pad + titleH + gap + md.Size.Y + listH + optsH + gap*2 + btnH + pad
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/3, 0), (win.X+boxW)/2, max((win.Y-boxH)/3, 0)+boxH)
@@ -328,7 +331,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 	}
 
 	if len(m.opts) > 0 {
-		s.layoutModalOpts(gtx, m, image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap+listH), chipH)
+		s.layoutModalOpts(gtx, m, image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap+listH), chipH, innerW)
 	}
 
 	// Buttons, right-aligned.
@@ -366,22 +369,53 @@ func (s *state) layoutModal(gtx layout.Context) {
 // def is the box's default button.
 func (m *modalState) def() int { return modalDefault(m.btns) }
 
-// layoutModalOpts draws the rows of choices of a modal at p: the label at
-// the left and a button for each choice, the picked one in the primary look.
-func (s *state) layoutModalOpts(gtx layout.Context, m *modalState, p image.Point, chipH int) {
-	bodySp := unit.Sp(13)
+// modalOptLabelW is the width of the label column of the choice rows.
+func (s *state) modalOptLabelW(gtx layout.Context, m *modalState) int {
 	labelW := 0
 	for _, o := range m.opts {
-		labelW = max(labelW, s.textW(gtx, o.label, bodySp))
+		labelW = max(labelW, s.textW(gtx, o.label, unit.Sp(13)))
 	}
-	labelW += gtx.Dp(12)
+	return labelW + gtx.Dp(12)
+}
+
+// optPlace is where the choices of a row go: the line of each choice, the
+// x of each (from the left edge of the row) and the number of lines.
+type optPlace struct {
+	line, x []int
+	rows    int
+}
+
+// modalOptLines puts the choices of a row side by side after the label and
+// wraps them to the next line (indented under the first choice) when the
+// next one would pass innerW (ux-principles 5.3: button rows wrap).
+func (s *state) modalOptLines(gtx layout.Context, o *modalOpt, labelW, innerW int) optPlace {
+	p := optPlace{line: make([]int, len(o.choices)), x: make([]int, len(o.choices)), rows: 1}
+	x, line := labelW, 0
+	for i, c := range o.choices {
+		cw := s.textW(gtx, c, unit.Sp(13)) + 2*gtx.Dp(12)
+		if x > labelW && x+cw > innerW {
+			x, line = labelW, line+1
+		}
+		p.line[i], p.x[i] = line, x
+		x += cw + gtx.Dp(6)
+	}
+	p.rows = line + 1
+	return p
+}
+
+// layoutModalOpts draws the rows of choices of a modal at p: the label at
+// the left and a button for each choice, the picked one in the primary look.
+func (s *state) layoutModalOpts(gtx layout.Context, m *modalState, p image.Point, chipH, innerW int) {
+	bodySp := unit.Sp(13)
+	labelW := s.modalOptLabelW(gtx, m)
 	y := p.Y
 	for oi, o := range m.opts {
 		s.drawText(gtx, image.Pt(p.X, y+s.vcenter(gtx, bodySp, chipH)), o.label, bodySp, tok().Text, labelW)
-		x := p.X + labelW
+		pl := s.modalOptLines(gtx, o, labelW, innerW)
 		for ci, c := range o.choices {
 			cw := s.textW(gtx, c, bodySp) + 2*gtx.Dp(12)
-			r := image.Rect(x, y, x+cw, y+chipH)
+			x, cy := p.X+pl.x[ci], y+pl.line[ci]*(chipH+gtx.Dp(6))
+			r := image.Rect(x, cy, x+cw, cy+chipH)
 			for _, pe := range areaS(gtx, o.hits[ci], r, pointer.Press, pointer.CursorPointer, sem{role: roleButton, label: o.label + ": " + c, selected: o.sel == ci}) {
 				if pe.Kind == pointer.Press {
 					o.sel, m.osel = ci, oi
@@ -393,8 +427,7 @@ func (s *state) layoutModalOpts(gtx layout.Context, m *modalState, p image.Point
 				v = kit.Primary
 			}
 			s.paintBtn(gtx, r, btnSpec{label: c, textSp: bodySp, variant: v, focused: m.osel == oi && o.sel == ci, noTip: true}, false, false)
-			x += cw + gtx.Dp(6)
 		}
-		y += chipH + gtx.Dp(6)
+		y += pl.rows * (chipH + gtx.Dp(6))
 	}
 }

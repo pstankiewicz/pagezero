@@ -164,3 +164,15 @@ func TestNewProjectBadgeAndPathLine(t *testing.T) {
 	}
 	h.frame() // draws without trouble
 }
+
+// The Trackmo description does not repeat what the "Building needs" line
+// says (A13-S1).
+func TestTrackmoDescDoesNotRepeatNeeds(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := flowHarness(t, lang)
+		desc := h.s.templateDesc("trackmo")
+		if strings.Contains(strings.ToLower(desc), "needs") || strings.Contains(desc, "Wymaga") || strings.Contains(desc, "malutk") || strings.Count(desc, "spin") > 0 {
+			t.Errorf("%s: %q", lang, desc)
+		}
+	}
+}

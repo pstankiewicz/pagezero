@@ -174,6 +174,10 @@ var textSpy func(string)
 // its position (in the transform of the caller).
 var textPosSpy func(string, image.Point)
 
+// textClipSpy (tests) is told of every text drawn into a width it does not
+// fit, so Gio would cut it with an ellipsis.
+var textClipSpy func(string)
+
 // drawText draws one line of text with its top left at p, clipped to maxW
 // pixels wide (the whole text when maxW <= 0). It returns the width drawn.
 func (s *state) drawText(gtx layout.Context, p image.Point, txt string, size unit.Sp, c color.NRGBA, maxW int) int {
@@ -185,6 +189,9 @@ func (s *state) drawText(gtx layout.Context, p image.Point, txt string, size uni
 	}
 	if textSpy != nil {
 		textSpy(txt)
+	}
+	if textClipSpy != nil && maxW > 0 && s.textW(gtx, txt, size) > maxW {
+		textClipSpy(txt)
 	}
 	lb := material.Label(s.th, size, txt)
 	lb.Color, lb.MaxLines = c, 1

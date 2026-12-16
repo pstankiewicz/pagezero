@@ -206,6 +206,17 @@ func usedIDs(root string) (map[string]bool, error) {
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if ok && sel.Sel.Name == "plural" && len(call.Args) == 2 {
+				// plural("base", n) uses base_one, base_few and base_many.
+				if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+					if base, err := strconv.Unquote(lit.Value); err == nil {
+						for _, suf := range []string{"_one", "_few", "_many"} {
+							used[base+suf] = true
+						}
+					}
+				}
+				return true
+			}
 			if !ok || (sel.Sel.Name != "T" || len(call.Args) != 1) && (sel.Sel.Name != "TF" || len(call.Args) != 2) {
 				return true
 			}

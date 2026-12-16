@@ -56,6 +56,8 @@ type flowState struct {
 	zoom       float32
 	panX, panY float32
 	fitReq     bool
+	fitAll     bool        // the fit was asked for: it may go below the readable zoom
+	outside    int         // routines outside the canvas in the last frame (the hint in the header)
 	touched    bool        // the user zoomed or panned since the graph came
 	fitSize    image.Point // the canvas size of the last fit
 	focusReq   bool
@@ -252,7 +254,7 @@ func (s *state) flowReload() {
 				f.sel = -1
 			}
 			f.matches, f.matchAt = nil, 0
-			f.fitReq, f.touched = true, false
+			f.fitReq, f.touched, f.fitAll = true, false, false
 			f.sideTop = 0
 			s.flowMeasure()
 			s.flowFilterChanged(false)

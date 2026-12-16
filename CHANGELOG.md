@@ -41,6 +41,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Cancel of a running Record Animation asks first (Keep recording, Stop and save, Throw away) instead of discarding the recording at once.
+- The question of Record Animation (and every question with choice rows) wraps the choices inside the box; the Polish "30 sek." button is no longer cut off.
+- Polish plural forms of "cykl" in the Game Routines help (22 to 24, 32 to 34, 132 to 134 now read "cykle") and of the disk blocks written; the asset diff of a `.sid` uses the shared bytes text. Every plural text is tested for 1 to 135.
+- Polish numbers in the 1.5 views (packer percentages and frames, the X-ray legend, recording rate, sizes) use a decimal comma.
+- The machine selector, the menus and the palette no longer read `settings.toml` for the video standard and the Live Preview check mark; the values are cached and refreshed after a change.
+- Hardware errors: the text of the tool is its own quoted sentence and is left out when empty; the "card folder is not there" reason starts in lower case after "failed:".
+- The Variables Map legend names each group of variables in the colour the grid uses for it.
+- Frame X-ray: the side strip rows and the caption wrap instead of ending in an ellipsis. Flow: edge labels (for example `IRQ 200`) are drawn in full, a fitted graph keeps the node text at 11 sp and is panned from its entry points, and "Show more" is linear in the number of routines. The Tools window wraps the "where to get it" text, and the packers comparison puts the memory warning on its own line.
+- Trackmo template: the description no longer says "needs Spindle" twice; Polish "Dwie małe części".
+- `pagezero test` and the MCP `test` tool print the 6502 test messages as text (in the language of the settings for the command line), not as internal codes such as `t65_label`.
 - `pagezero build` and `pagezero run` follow the language of the settings like `test`: summaries, errors, next steps and the messages PageZero words itself (a missing tool) are in Polish with Polish settings. Compiler output, help texts and the words `error` and `warning` in a problem line stay English.
 - A `[debug] drive_code` list with too many files shows its own message in English and Polish instead of an English fallback.
 - Manual: the contents lists every section and subsection (a test checks it), Game tests and Problems: Tests Only moved into section 10 (10.1a and 10.3), the debugger subsections are numbered 11.1 to 11.3, section 25 lists everything from 1.5 that was not tried, and the Polish and English specifications describe all twenty 1.5 features.

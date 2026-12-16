@@ -230,3 +230,60 @@ func TestAnimCaptureBothLocales(t *testing.T) {
 		}
 	}
 }
+
+// The Cancel of the running task asks before it throws the recording away
+// (A13-P3, ux-principles 4.1).
+func TestAnimCaptureCancelAsksFirst(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.fake.ScreenFn = capDisplay
+	r.recordNow(0, 0)
+	r.waitFor("a frame", func() bool { return r.s.anim.frames.Load() >= 2 })
+	var cancel func()
+	for _, tk := range r.s.tasks() {
+		if tk.id == "capture" {
+			cancel = tk.cancel
+		}
+	}
+	if cancel == nil {
+		t.Fatal("no capture task")
+	}
+	cancel()
+	m := r.s.modal
+	if m == nil || len(m.btns) != 3 {
+		t.Fatalf("modal %+v", m)
+	}
+	if !r.s.anim.running {
+		t.Fatal("the recording stopped before the answer")
+	}
+	// Keep recording is the safe default; Escape and Enter keep it.
+	if def := m.btns[modalDefault(m.btns)]; def.label != r.s.tr.T("cap_cancel_keep") || !def.cancel || def.act != nil {
+		t.Fatalf("default button %+v", def)
+	}
+	r.s.modal = nil
+	// Stop and save keeps the recording.
+	cancel()
+	r.s.modal.btns[1].act()
+	r.waitFor("the end", func() bool { return !r.s.anim.running })
+	files, _ := filepath.Glob(filepath.Join(r.s.ws.Project.Root, "build", "captures", "*"))
+	if len(files) == 0 {
+		t.Errorf("Stop and save kept nothing; status %q", r.s.status)
+	}
+}
+
+func TestAnimCaptureCancelThrowAway(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.fake.ScreenFn = capDisplay
+	r.recordNow(0, 0)
+	r.waitFor("a frame", func() bool { return r.s.anim.frames.Load() >= 2 })
+	r.s.askAnimCancel()
+	if b := r.s.modal.btns[2]; !b.danger || b.label != r.s.tr.T("cap_cancel_discard") {
+		t.Fatalf("button %+v", b)
+	}
+	r.s.modal.btns[2].act()
+	r.waitFor("the end", func() bool { return !r.s.anim.running })
+	if r.s.status != r.s.tr.T("cap_cancelled") {
+		t.Errorf("status %q", r.s.status)
+	}
+}

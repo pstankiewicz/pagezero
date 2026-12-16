@@ -443,6 +443,7 @@ func (s *state) settingsToggle(i int) {
 	}
 	st.note = s.tr.T("settings_saved")
 	st.set = s.userSettings()
+	s.hwInvalidate() // video and live preview are cached for cmdState
 	s.histConfigure(st.set.History)
 }
 

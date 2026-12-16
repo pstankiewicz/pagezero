@@ -13,7 +13,7 @@ import (
 // users use as they are, and texts made of placeholders only. Any other
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
-	"bm_title": true, "panel_name_git": true, "panel_name_scratchpad": true, "flow_timing_toggle": true, "flow_summary": true,
+	"bm_title": true, "routines_cycles": true, "panel_name_git": true, "panel_name_scratchpad": true, "flow_timing_toggle": true, "flow_summary": true,
 	"xray_cell_ba": true, "xray_layer_status": true, "xray_legend_row": true,
 	"vars_owner_basic": true, "vars_legend_kernal": true, "vars_owner_kernal": true,
 	"gfx_new_sprite": true, "av_f_format": true, "av_pane_label": true, "av_item_sprite": true, "gfx_new_charset": true, "gfx_new_charset_mc": true,

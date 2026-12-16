@@ -68,10 +68,7 @@ type statusUI struct {
 	branch, branchDir string
 	branchDirty       bool
 	gitSt             *gitrepo.Status
-	// autoApply is [run] hot_reload_on_save, read once (autoApplyRead) and
-	// again when a session starts.
-	autoApply, autoApplyRead bool
-	sessSeen                 bool
+	sessSeen          bool
 }
 
 func (u *statusUI) stateFor(id string) *btnState {
@@ -91,7 +88,7 @@ func (s *state) statusPoll(st ide.Status) {
 	s.sbar.ctlMsg = s.status
 	if run := s.ctl.SessionRunning(); run != s.sbar.sessSeen {
 		s.sbar.sessSeen = run
-		s.sbar.autoApplyRead = false // the file may have been edited
+		s.hwInvalidate() // the settings file may have been edited
 	}
 	switch st.Kind {
 	case ide.KindBuilt, ide.KindBuildFailed:

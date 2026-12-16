@@ -245,6 +245,7 @@ func (s *state) reloadProject() {
 // userSettings reads the user's settings file; an unreadable one gives the
 // defaults (nothing is set up).
 func (s *state) userSettings() settings.Settings {
+	s.settingsReads.Add(1)
 	if s.cfg == nil {
 		return settings.Default()
 	}

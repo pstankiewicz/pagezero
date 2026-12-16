@@ -67,6 +67,19 @@ func (a *animState) discard() {
 	}
 }
 
+// askAnimCancel is the Cancel of the status bar and the toast while a
+// recording runs. A recording cannot be repeated exactly, so it asks first
+// (ux-principles 4.1); the recording goes on while the question is open.
+func (s *state) askAnimCancel() {
+	if !s.anim.running {
+		return
+	}
+	s.showModal(s.tr.T("cap_cancel_title"), s.tr.T("cap_cancel_msg"),
+		modalBtn{label: s.tr.T("cap_cancel_keep"), def: true, cancel: true},
+		modalBtn{label: s.tr.T("cap_cancel_save"), act: s.stopAnimCapture},
+		modalBtn{label: s.tr.T("cap_cancel_discard"), danger: true, act: s.anim.discard})
+}
+
 func (s *state) registerAnimCapture() {
 	s.anim.last = animChoice{secs: 3, rate: 1}
 	s.disp.On(ide.CmdRecordCapture, s.askAnimCapture)
@@ -259,14 +272,7 @@ func (s *state) stopAnimCapture() {
 
 // bytesText is "N bytes" with the right plural form in both languages.
 func (s *state) bytesText(n int) string {
-	d := map[string]any{"N": n}
-	switch plCount(n) {
-	case 0:
-		return s.tr.TF("bytes_one", d)
-	case 1:
-		return s.tr.TF("bytes_few", d)
-	}
-	return s.tr.TF("bytes_many", d)
+	return s.plural("bytes", n)
 }
 
 // animFrames is "N frames" with the right Polish plural form.
@@ -310,13 +316,13 @@ func (s *state) animDone(o animcap.Options, res animcap.Result, err error) {
 		return
 	}
 	fps := res.FPS()
-	rate := fmt.Sprintf("%.0f", fps)
+	rate := s.decimal(fps, 0)
 	if fps < 10 {
-		rate = fmt.Sprintf("%.1f", fps)
+		rate = s.decimal(fps, 1)
 	}
 	data := map[string]any{
-		"Name": filepath.Base(res.Path), "Frames": s.animFrames(res.Frames), "Secs": fmt.Sprintf("%.1f", res.Elapsed.Seconds()),
-		"FPS": rate, "Size": sizeText(res.Bytes), "Wanted": o.FPS,
+		"Name": filepath.Base(res.Path), "Frames": s.animFrames(res.Frames), "Secs": s.decimal(res.Elapsed.Seconds(), 1),
+		"FPS": rate, "Size": s.num(sizeText(res.Bytes)), "Wanted": o.FPS,
 	}
 	msg := s.tr.TF("cap_done_gif", data)
 	if o.Format == animcap.PNGSeq {

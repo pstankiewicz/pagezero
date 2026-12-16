@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync/atomic"
 
@@ -138,13 +137,10 @@ func (s *state) packCmpDone(target string, rows []packcmp.Row, err error) {
 
 // packRowText is the line of a packer in the result box.
 func (s *state) packRowText(r packcmp.Row) modalRow {
-	data := map[string]any{"Name": r.ID, "Size": r.Size, "Percent": fmt.Sprintf("%.1f", r.Percent),
-		"Cycles": r.Cycles, "Frames": fmt.Sprintf("%.1f", r.Frames), "Text": cleanToolText(r.Detail)}
+	data := map[string]any{"Name": r.ID, "Size": r.Size, "Percent": s.decimal(r.Percent, 1),
+		"Cycles": r.Cycles, "Frames": s.decimal(r.Frames, 1), "Text": cleanToolText(r.Detail)}
 	switch r.Status {
 	case packcmp.OK:
-		if r.Differs {
-			return modalRow{text: s.tr.TF("pc_row_differs", data)}
-		}
 		return modalRow{text: s.tr.TF("pc_row_ok", data)}
 	case packcmp.DataOnly:
 		return modalRow{text: s.tr.TF("pc_row_data", data)}
@@ -183,6 +179,10 @@ func (s *state) showPackCompare(target string, rows []packcmp.Row) {
 	best, bestSize, missing := -1, 0, ""
 	for _, r := range rows {
 		lines = append(lines, s.packRowText(r))
+		if r.Status == packcmp.OK && r.Differs {
+			// The reason for the warning has its own line, so it is never cut.
+			lines = append(lines, modalRow{prefix: "    ", text: s.tr.T("pc_row_differs_note")})
+		}
 		if r.Status == packcmp.Missing && missing == "" {
 			missing = r.ID
 		}

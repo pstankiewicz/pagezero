@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/m6502"
@@ -325,5 +326,24 @@ func TestFromBuild(t *testing.T) {
 	}
 	if got := Build(FromBuild(nil, nil, m6502.NMOS6502)); len(got.Nodes) != 0 {
 		t.Error("nil info")
+	}
+}
+
+// A chain of nearly MaxRoutines routines lays out in linear time: the
+// "Show more" step runs the layout on the UI thread (A13-S7).
+func TestLayoutOfLongChainIsFast(t *testing.T) {
+	g := asmGraph(t, bigSource(3900))
+	if len(g.Nodes) < 3000 {
+		t.Fatalf("nodes %d", len(g.Nodes))
+	}
+	start := time.Now()
+	l := g.Layout(0)
+	d := time.Since(start)
+	if l.Layers < 3000 {
+		t.Fatalf("layers %d", l.Layers)
+	}
+	// The quadratic version took seconds here; linear is a few milliseconds.
+	if d > 200*time.Millisecond {
+		t.Errorf("layout of %d routines took %v", len(g.Nodes), d)
 	}
 }
