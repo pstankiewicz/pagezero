@@ -14,6 +14,7 @@ import (
 	"pagezero/internal/debugger"
 	"pagezero/internal/extools"
 	"pagezero/internal/ide"
+	"pagezero/internal/music"
 	"pagezero/internal/settings"
 )
 
@@ -64,6 +65,15 @@ func TestUIThreadReadsNoSettingsAnywhere(t *testing.T) {
 		}
 	}))
 
+	// No tracker program lookup (a stat or a PATH search) on the UI goroutine.
+	t.Cleanup(music.SetLookupObserver(func() {
+		if goroutineID() == ui {
+			mu.Lock()
+			bad = append(bad, "tracker lookup"+string(debug.Stack()))
+			mu.Unlock()
+		}
+	}))
+
 	for _, c := range ide.AllCommands {
 		s.cmdState(c)
 	}
@@ -82,6 +92,7 @@ func TestUIThreadReadsNoSettingsAnywhere(t *testing.T) {
 	s.musicReloc()
 	s.musicTracker()
 	s.musicExport()
+	s.musicTracker()
 	s.mus.sess, s.mus.sessID = nil, "goattracker"
 	_ = s.sfxClock()
 	s.raiseForStop(&debugger.Stop{Reason: debugger.ReasonBreakpoint})
@@ -143,11 +154,11 @@ func TestUIThreadReadsNoSettingsAnywhere(t *testing.T) {
 	s.pumpBg(func() bool {
 		s.hw.mu.Lock()
 		defer s.hw.mu.Unlock()
-		return !s.hw.loading && s.hw.pend == 0 && !s.mus.trkBusy && s.xt.pending == 0
+		return !s.hw.loading && s.hw.pend == 0 && !s.mus.trkBusy && !s.mus.trkStarting && s.mus.job == nil && s.xt.pending == 0
 	})
 	mu.Lock()
 	defer mu.Unlock()
 	if len(bad) != 0 {
-		t.Fatalf("the UI goroutine read the settings file %d times: %v", len(bad), bad)
+		t.Fatalf("the UI goroutine touched settings or tracker files %d times: %v", len(bad), bad)
 	}
 }
