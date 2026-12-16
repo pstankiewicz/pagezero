@@ -12,6 +12,20 @@ import (
 	"pagezero/internal/ide"
 )
 
+// settleStartup runs frames until the background workers (assembly, git,
+// snippets, project scan) are done and the frame that took their results in
+// asked for nothing more. It waits on the workers' own state, not on a clock.
+func (h *harness) settleStartup() {
+	h.t.Helper()
+	h.waitFor("the start-up workers", func() bool {
+		if h.s.gut.Busy() || h.s.git.Busy() || h.s.snip.ch != nil || h.s.wsCh != nil {
+			return false
+		}
+		_, due := h.router.WakeupTime()
+		return !due
+	})
+}
+
 // Once started and drawn, a window with a project open owes nobody a frame:
 // no timer, ticker, poll or watcher asks for one while nothing happens.
 // (ux-principles section 7: nothing runs while idle.)
@@ -32,10 +46,7 @@ func TestNoWakeWhileIdle(t *testing.T) {
 	h.frame()
 	h.frame()
 	h.waitLoaded()
-	h.frame()
-	// Let the start-up goroutines (snippets, git, scans) finish, then count.
-	time.Sleep(300 * time.Millisecond)
-	h.frame()
+	h.settleStartup()
 	h.frame()
 	h.router.WakeupTime() // the router keeps a request until it is taken
 	wakes.Store(0)
@@ -85,7 +96,7 @@ func TestLateStartupWorkAsksForNoFrame(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	h.waitFor("the first load to start", func() bool { return h.s.snip.started })
-	h.s.snip.ch = nil // not interested in this one
+	h.settleStartup()
 	h.s.snippetsReload()
 	loaded("the snippet load")
 	h.router.WakeupTime()
@@ -110,8 +121,5 @@ func TestLateStartupWorkAsksForNoFrame(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Dir(p), 0o755))
 	must(t, os.WriteFile(p, []byte(snipUserAsm), 0o644))
 	h.s.snippetsReload()
-	loaded("the third snippet load")
-	if wakes.Load() == 0 {
-		t.Fatal("a load that found snippets asked for no frame")
-	}
+	h.waitFor("a wake-up for the snippets", func() bool { return wakes.Load() > 0 })
 }
