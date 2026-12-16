@@ -911,20 +911,29 @@ func (s *state) xraySideRows() []xrayRow {
 	if x.fr == nil {
 		return nil
 	}
-	var rows []xrayRow
+	var rows, cell []xrayRow
+	if x.selOK {
+		cell = append(cell, xrayRow{text: s.tr.T("xray_cell_head"), head: true})
+		for _, d := range s.xrayDescribe(x.selLine, x.selX) {
+			cell = append(cell, xrayRow{text: d})
+		}
+	} else {
+		cell = append(cell, xrayRow{text: s.tr.T("xray_side_hint")})
+	}
+	// Below the grid (a narrow window) only the top of the strip is seen, so
+	// the selected cycle comes first; beside it the legend leads.
+	narrow := x.geo.side.Min.X == 0 && x.geo.side.Min.Y > x.geo.canvas.Min.Y
+	if narrow {
+		rows = append(rows, cell...)
+	}
 	rows = append(rows, xrayRow{text: s.tr.T("xray_legend"), head: true})
 	for o := 0; o < vicii.NumOwners; o++ {
 		n := x.stats.ByOwner[o]
 		rows = append(rows, xrayRow{text: s.tr.TF("xray_legend_row", map[string]any{
 			"Name": s.xrayOwnerName(vicii.Owner(o)), "N": n, "Pct": xrayPercent(n, x.stats.Cycles)}), swatch: o + 1})
 	}
-	if x.selOK {
-		rows = append(rows, xrayRow{text: s.tr.T("xray_cell_head"), head: true})
-		for _, d := range s.xrayDescribe(x.selLine, x.selX) {
-			rows = append(rows, xrayRow{text: d})
-		}
-	} else {
-		rows = append(rows, xrayRow{text: s.tr.T("xray_side_hint")})
+	if !narrow {
+		rows = append(rows, cell...)
 	}
 	rows = append(rows, xrayRow{text: s.tr.T("xray_frame_head"), head: true})
 	rows = append(rows,

@@ -83,6 +83,7 @@ func (f *flowState) filters() []event.Filter {
 
 func (s *state) flowZoomBy(factor float32, around image.Point) {
 	f := &s.flow
+	f.touched = true
 	nz := min(max(f.zoom*factor, flowMinZoom), flowMaxZoom)
 	if nz == f.zoom {
 		return
@@ -163,6 +164,7 @@ func (s *state) flowEvents(gtx layout.Context) {
 				s.flowPress(gtx, pos)
 			case pointer.Drag:
 				if f.drag {
+					f.touched = true
 					f.panX += float32(pos.X) - f.dragLast[0]
 					f.panY += float32(pos.Y) - f.dragLast[1]
 					f.dragLast = [2]float32{float32(pos.X), float32(pos.Y)}
@@ -184,6 +186,7 @@ func (s *state) flowEvents(gtx layout.Context) {
 							s.flowZoomBy(1.15, pos)
 						}
 					} else {
+						f.touched = true
 						f.panX -= ev.Scroll.X
 						f.panY -= ev.Scroll.Y
 					}
@@ -439,8 +442,13 @@ func (s *state) flowCanvas(gtx layout.Context) {
 	}
 	ww := float64(l.Layers)*(flowNodeW+flowGapX) - flowGapX
 	wh := float64(rowsTotal)*(flowNodeH+flowGapY) - flowGapY
+	// A graph nobody moved yet is fitted again when the view's size changes
+	// (the window opens, is resized, the dock grows), so it never opens cut.
+	if !f.touched && f.fitSize != cv.Size() {
+		f.fitReq = true
+	}
 	if f.fitReq && cv.Dx() > 0 && cv.Dy() > 0 {
-		f.fitReq = false
+		f.fitReq, f.fitSize, f.touched = false, cv.Size(), false
 		z := min(float64(cv.Dx()-2*gtx.Dp(12))/(ww*float64(dp)), float64(cv.Dy()-2*gtx.Dp(12))/(wh*float64(dp)))
 		f.zoom = float32(min(max(z, flowMinZoom), 1.2))
 		f.panX = (float32(cv.Dx()) - float32(ww)*dp*f.zoom) / 2
@@ -505,8 +513,12 @@ func (s *state) flowCanvas(gtx layout.Context) {
 			if e.HasRaster {
 				lbl += " " + strconv.Itoa(e.Raster)
 			}
-			mid := image.Pt((p0.X+p1.X)/2, (p0.Y+p1.Y)/2)
-			s.drawText(gtx, mid.Add(image.Pt(gtx.Dp(2), -gtx.Dp(14))), lbl, unit.Sp(10), t.Text, gtx.Dp(90))
+			// The label sits in the gap between the two nodes, never over a
+			// node's border; an edge with no room for it goes without.
+			if lx, lw, ok := flowLabelSpan(p0.X, p1.X, s.textW(gtx, lbl, unit.Sp(10)), gtx.Dp(4), gtx.Dp(24), gtx.Dp(90)); ok {
+				s.drawText(gtx, image.Pt(lx, (p0.Y+p1.Y)/2-gtx.Dp(14)), lbl, unit.Sp(10), t.Text, lw)
+			}
+
 		}
 	}
 	// Nodes.
@@ -891,4 +903,17 @@ func (s *state) flowRowClick(gtx layout.Context, id int) {
 	if double {
 		f.jump = id
 	}
+}
+
+// flowLabelSpan places an edge label of width tw between x0 (the right side of
+// the source node) and x1 (the left side of the target), centred, inside the
+// gap with a margin on both sides. It gives up (ok false) when the gap is
+// narrower than minRoom or the edge runs backwards.
+func flowLabelSpan(x0, x1, tw, margin, minRoom, maxW int) (x, w int, ok bool) {
+	room := x1 - x0 - 2*margin
+	if room < minRoom {
+		return 0, 0, false
+	}
+	w = min(tw, room, maxW)
+	return (x0+x1)/2 - w/2, w, true
 }

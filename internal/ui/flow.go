@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"io"
 	"os"
 	"path/filepath"
@@ -55,6 +56,8 @@ type flowState struct {
 	zoom       float32
 	panX, panY float32
 	fitReq     bool
+	touched    bool        // the user zoomed or panned since the graph came
+	fitSize    image.Point // the canvas size of the last fit
 	focusReq   bool
 	closeReq   bool
 	jump       int // the routine to open in the editor, -1 for none
@@ -249,7 +252,7 @@ func (s *state) flowReload() {
 				f.sel = -1
 			}
 			f.matches, f.matchAt = nil, 0
-			f.fitReq = true
+			f.fitReq, f.touched = true, false
 			f.sideTop = 0
 			s.flowMeasure()
 			s.flowFilterChanged(false)

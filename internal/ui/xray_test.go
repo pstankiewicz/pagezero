@@ -433,3 +433,23 @@ func TestXrayOwnersHaveDistinctPatterns(t *testing.T) {
 		t.Error("a tiny cell has a pattern")
 	}
 }
+
+// In a narrow window the side strip sits below the grid and only its top is
+// seen: the selected cycle leads there; beside the grid the legend leads.
+func TestXraySideShowsSelectedCycleFirstWhenNarrow(t *testing.T) {
+	for _, w := range []int{600, 1280} {
+		h := xrayHarness(t, "en")
+		h.size = image.Pt(w, 760)
+		xrayOpen(t, h)
+		h.s.xraySelect(100, 6, true)
+		h.frame()
+		rows := h.s.xray.geo.rows
+		if len(rows) == 0 {
+			t.Fatal("no rows")
+		}
+		head := h.s.tr.T("xray_cell_head")
+		if narrow := w == 600; (rows[0].text == head) != narrow {
+			t.Errorf("%d: first row %q", w, rows[0].text)
+		}
+	}
+}
