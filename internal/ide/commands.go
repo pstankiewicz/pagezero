@@ -34,8 +34,8 @@ const (
 	// CmdBuildComparePackers builds the target once, packs it with every
 	// installed packer and lists size and unpacking time of each.
 	CmdBuildComparePackers Command = "build.comparePackers"
-	CmdPrgExportSource  Command = "prg.exportSource"
-	CmdStop             Command = "stop"
+	CmdPrgExportSource     Command = "prg.exportSource"
+	CmdStop                Command = "stop"
 	// CmdRunUltimate builds and sends the program to the Ultimate of the
 	// settings; CmdTestUltimate only checks the connection.
 	CmdRunUltimate  Command = "run.ultimate"
