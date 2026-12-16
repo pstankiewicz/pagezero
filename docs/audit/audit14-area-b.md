@@ -64,8 +64,12 @@ manual.md 12.3: the first paragraph ("In a narrow window (under 700 dp) ... a do
 - Manual 17.1 against the code: commands and menu (Build > Real Hardware, menu.go:503), settings names (port, storage, SD folder, drive), allowed extensions (sdcopy.go:42), 16-character names (sdcopy.go:24), Cancel as default button of the disk question (hardware.go:448), Enter/Right/Left stepping of the port.
 - Manual 12.2 and 12.3 otherwise match the code (menu path, 400-routine cap, arrow keys, 700 dp, keys); exceptions are A14-P2 and A14-S3.
 
+## Real-tool runs
+
+`PAGEZERO_VICE_TESTS=1 PAGEZERO_ASM_TOOLS=1 PAGEZERO_C_TOOLS=1 go test ./internal/routines ./internal/vicii ./internal/varalloc ./internal/flow -count=1 -v` with x64sc, acme, cl65 and 64tass installed: 59 PASS lines, no failure; one SKIP (TestRealKickAssembler, no KickAssembler). Routines assemble, the X-ray model matches VICE (vicii/vice_test.go), the allocator output builds (varalloc/real_test.go).
+
 ## Not checked
 
-- Real-tool runs: `PAGEZERO_VICE_TESTS=1 PAGEZERO_ASM_TOOLS=1 PAGEZERO_C_TOOLS=1 go test ./internal/routines ./internal/vicii ./internal/varalloc ./internal/flow` (x64sc, acme, cl65, 64tass installed; no kickass, no exomizer) was started; the result is in the last section if it finished in time. The capture test (internal/ide real_capture_test.go) was not run.
+- Real-tool runs: only the capture test (internal/ide real_capture_test.go) and a real Spindle/packer run were not done; kickass and exomizer are not installed.
 - Real Tab order (the test harness does not do Gio's Tab traversal), screen reader names, 4K and 200 % scale.
 - Asset diff drawing (the synthetic sprites are almost empty), the Tools window rows for Windows and Linux, the Spindle option ranges in manual 8.14 against the validator, manual 8.13 allocator rules against varalloc, hardware (no devices), Windows run.
