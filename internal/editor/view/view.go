@@ -71,7 +71,10 @@ type Style struct {
 	// ValueChanged is the colour of an inline value that changed since the
 	// previous stop (see Editor.InlineVals).
 	ValueChanged color.NRGBA
-	Kinds        [syntax.NumKinds]color.NRGBA
+	// Sticky is the background of the lines pinned by sticky scroll, StickyEdge
+	// the divider under them.
+	Sticky, StickyEdge color.NRGBA
+	Kinds              [syntax.NumKinds]color.NRGBA
 }
 
 // DefaultStyle is a dark theme.
@@ -98,6 +101,8 @@ var DefaultStyle = func() Style {
 		CoverHit:       rgb(0x4caf50),
 		CoverMiss:      rgb(0xd9534f),
 		FindMatch:      color.NRGBA{R: 0xe5, G: 0xc0, B: 0x7b, A: 0x55},
+		Sticky:         rgb(0x22262e),
+		StickyEdge:     rgb(0x3a3f4b),
 	}
 	s.Kinds = [syntax.NumKinds]color.NRGBA{
 		syntax.Plain:       rgb(0xc8ccd4),
@@ -241,11 +246,12 @@ type Editor struct {
 	dragPt image.Point
 	dragAt time.Time
 
-	folds foldState
-	wrap  wrapState
-	find  findState
-	mm    minimap
-	chord bool // Ctrl+K was pressed: the next key completes a chord
+	folds  foldState
+	wrap   wrapState
+	find   findState
+	mm     minimap
+	sticky stickyState
+	chord  bool // Ctrl+K was pressed: the next key completes a chord
 	// MacroRec, when set, is told what the editor handles that a keyboard
 	// macro can repeat (see macro.go). It is not called in the Vim mode.
 	MacroRec  func(macro.Step)
@@ -351,6 +357,7 @@ func (e *Editor) onChange(ed buffer.Edit) {
 	e.shiftFolds(ed)
 	e.shiftFind(ed)
 	e.mmEdited(ed)
+	e.scopesEdited(ed)
 	if e.own == 0 {
 		e.shiftCarets(ed)
 	}
@@ -576,6 +583,7 @@ func (e *Editor) ensureLineVisible() {
 	} else if lv >= tv+e.visLines {
 		e.setTop(e.lineOfVis(lv - e.visLines + 1))
 	}
+	e.stickyClear(line)
 }
 
 // Margins, in columns, kept between the caret and the edge of the text.
@@ -737,6 +745,10 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	e.update(gtx)
 	e.clampTop()
+	e.stickyUpdate()
+	if e.sticky.pending {
+		gtx.Execute(op.InvalidateCmd{At: e.sticky.editAt.Add(scopeDebounce)})
+	}
 
 	defer clip.Rect{Max: e.size}.Push(gtx.Ops).Pop()
 	paint.FillShape(gtx.Ops, e.Style.Background, clip.Rect{Max: e.size}.Op())
@@ -1059,6 +1071,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	} else {
 		e.widest = max(e.widest, seen+1)
 	}
+	e.drawSticky(gtx, tgtx, label, &mats, gutterMat, textW, foldW)
 	if e.cmp != nil {
 		e.refilterCompletion()
 		e.drawCompletion(gtx, tgtx, label, mats[syntax.Plain], gutterMat, textW)

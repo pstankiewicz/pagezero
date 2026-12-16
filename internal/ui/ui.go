@@ -341,8 +341,9 @@ type state struct {
 	asmShare *asmshare.Shared
 
 	// Git change markers in the gutter (see gitmarks.go).
-	gitMarks bool // the [editor] git_markers setting
-	inlay    bool // the [editor] inlay_hints setting
+	gitMarks bool       // the [editor] git_markers setting
+	crumb    crumbState // sticky scroll and breadcrumbs (crumbs.go)
+	inlay    bool       // the [editor] inlay_hints setting
 	// inlineVals is the [debug] inline_values setting; inl holds the values of
 	// the last stop (see inlinevals.go).
 	inlineVals bool
@@ -392,6 +393,7 @@ func newState(opts Options, wake func()) *state {
 	s.asmShare = asmshare.New()
 	s.gut.SetShared(s.asmShare)
 	s.gitMarks = settings.Default().Editor.GitMarkers
+	s.crumb.stickyOn, s.crumb.barOn, s.crumb.hover = settings.Default().Editor.StickyScroll, settings.Default().Editor.Breadcrumbs, -1
 	s.gd.on = settings.Default().Guide.Enabled
 	s.inlay = settings.Default().Editor.InlayHints
 	s.inlineVals = settings.Default().Debug.InlineValues
@@ -402,6 +404,7 @@ func newState(opts Options, wake func()) *state {
 			s.minimap = set.Editor.Minimap
 			s.asmInfo = set.Editor.AsmInfo
 			s.gitMarks = set.Editor.GitMarkers
+			s.crumb.stickyOn, s.crumb.barOn = set.Editor.StickyScroll, set.Editor.Breadcrumbs
 			s.vim.on = set.Editor.Vim
 			s.loadLook(set)
 			s.gd.on = set.Guide.Enabled
@@ -629,6 +632,7 @@ func (s *state) newEditor(od *openDoc) *view.Editor {
 	e.MacroRec = s.macroRecord
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
+	e.SetSticky(s.crumb.stickyOn)
 	e.SetWrap(s.wrapDefault(od.doc.Lang.ID))
 	s.styleEditor(e, od)
 	s.applyVim(e)

@@ -123,6 +123,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_asmInfo")
 	case ide.CmdViewGitMarkers:
 		return s.tr.T("cmd_view_gitMarkers")
+	case ide.CmdViewStickyScroll:
+		return s.tr.T("cmd_view_stickyScroll")
+	case ide.CmdViewBreadcrumbs:
+		return s.tr.T("cmd_view_breadcrumbs")
+	case ide.CmdGoBreadcrumbs:
+		return s.tr.T("cmd_go_breadcrumbs")
 	case ide.CmdThemeSystem:
 		return s.tr.T("cmd_theme_system")
 	case ide.CmdThemePageZeroDark, ide.CmdThemePageZeroLight, ide.CmdThemeSolarizedDark, ide.CmdThemeSolarizedLight,

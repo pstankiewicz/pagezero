@@ -24,6 +24,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 - 6502 scratchpad: `View > Panels > Toggle Scratchpad` opens a bottom panel where you type 6502 instructions (zpasm syntax, labels, `*=`, `.byte`; numbers as `$1F`, `%101`, `0x1F` or decimal) and run them at once on the built-in core, without VICE. Registers and memory stay between entries until Reset. Each run shows A, X, Y, SP, PC, the flags, the cycles and the bytes it changed; assembler errors show inline with line and column. Up and Down walk the history, Copy as source copies the entries, and the labels of the last build can be used. Commands `view.scratchpad`, `scratchpad.run`, `scratchpad.reset`, `scratchpad.copy`, `scratchpad.symbols`. See manual section 10.2.
 
+- Sticky scroll and breadcrumbs: the header lines of the enclosing scopes (global label, `.proc`, macro, `sub`, `proc`, function, Forth word, C function) stay pinned at the top of the editor, at most three, and a click on one jumps to it; a bar above the text shows the project-relative path and the scope chain at the cursor, and a click on a segment lists its neighbours (files in the folder, scopes at that level) with arrows, Enter, Escape and type-to-filter. Toggles `view.stickyScroll` and `view.breadcrumbs` (View > Editor, palette, Settings > Editor; both on by default) and the command `go.breadcrumbs` (Go > Focus Breadcrumbs). See manual section 9.
+
 ### Changed
 
 - The English UI, manual and tutorials say "cursor" instead of "caret" (Add Cursor Above, Single Cursor, Insert … at Cursor); command ids and key settings are unchanged. Polish: the multi-cursor count uses the right plural ("5 kursorów").

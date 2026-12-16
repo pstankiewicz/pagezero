@@ -413,6 +413,7 @@ type machine struct {
 	pindent  int
 	lastNB   int // last line that is not blank
 	out      []Region
+	kinds    []kind // the kind of each region of out
 
 	target int // find only the region starting here; -1 for all
 	found  bool
@@ -423,9 +424,10 @@ func newMachine(r Rules, target int) *machine {
 	return &machine{rules: r, lastNB: -1, target: target}
 }
 
-func (m *machine) emit(start, end int) {
+func (m *machine) emit(start, end int, k kind) {
 	if end > start {
 		m.out = append(m.out, Region{start, end})
+		m.kinds = append(m.kinds, k)
 		if start == m.target {
 			m.found, m.done = true, true
 		}
@@ -456,7 +458,7 @@ func (m *machine) feed(i int, line []byte) {
 		for n := len(m.indents); n > 0 && m.indents[n-1].indent >= li.indent; n-- {
 			e := m.indents[n-1]
 			m.indents = m.indents[:n-1]
-			m.emit(e.start, m.lastNB)
+			m.emit(e.start, m.lastNB, kNone)
 		}
 	}
 	if li.close != kNone || li.open == kLabel || li.open == kZone {
@@ -493,7 +495,7 @@ func (m *machine) closeHint(k kind, i int) {
 	if n := len(m.hints); n > 0 && m.hints[n-1].kind == k {
 		start := m.hints[n-1].start
 		m.hints = m.hints[:n-1]
-		m.emit(start, i-1)
+		m.emit(start, i-1, k)
 	}
 }
 
@@ -503,7 +505,7 @@ func (m *machine) closeLabel() {
 	for n := len(m.hints); n > 0 && m.hints[n-1].kind == kLabel; n = len(m.hints) {
 		start := m.hints[n-1].start
 		m.hints = m.hints[:n-1]
-		m.emit(start, m.lastNB)
+		m.emit(start, m.lastNB, kLabel)
 	}
 }
 
@@ -513,7 +515,7 @@ func (m *machine) closeZone() {
 	if n := len(m.hints); n > 0 && m.hints[n-1].kind == kZone {
 		start := m.hints[n-1].start
 		m.hints = m.hints[:n-1]
-		m.emit(start, m.lastNB)
+		m.emit(start, m.lastNB, kZone)
 	}
 }
 
@@ -521,12 +523,12 @@ func (m *machine) closeZone() {
 func (m *machine) finish() {
 	for n := len(m.indents); n > 0; n-- {
 		e := m.indents[n-1]
-		m.emit(e.start, m.lastNB)
+		m.emit(e.start, m.lastNB, kNone)
 	}
 	m.indents = nil
 	for n := len(m.hints); n > 0; n-- {
 		if e := m.hints[n-1]; e.kind == kZone || e.kind == kLabel {
-			m.emit(e.start, m.lastNB)
+			m.emit(e.start, m.lastNB, e.kind)
 		}
 	}
 	m.hints = nil
