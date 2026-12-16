@@ -540,9 +540,9 @@ func (s *Server) disassemble(ctx context.Context, args json.RawMessage) (result,
 		for st := start0; st < int(addr); st++ {
 			got := m6502.DisassembleWith(mem[st-start0:], uint16(st), int(addr)-st, labels, nil)
 			for i, x := range got {
-				if x.Addr == addr {
-					if i > len(best) {
-						best = got[:i]
+				if int(x.Addr)+x.Size == int(addr) { // this one ends where the address starts
+					if i+1 > len(best) {
+						best = got[:i+1]
 					}
 					break
 				}
