@@ -5071,11 +5071,13 @@ to one line.
 
 `Debug > Record Animation…` (`debug.recordCapture`, also in the command
 palette) records the screen of the running program as an **animated GIF** or a
-**sequence of PNG files**. A question asks for the length (1 to 30 seconds,
-the box remembers your last choice and starts at 3 s, the frames per second (50, 25 or 10 on a PAL machine; 60, 30 or 10 on
-NTSC), the format and whether to keep or crop the border. The recording runs
-in the background: the status bar shows the frames and the time, and Cancel
-throws the recording away. `Debug > Stop Recording Animation`
+**sequence of PNG files**. A question asks for the length (1 to 30 seconds;
+the box remembers your last choice and starts at 3 s), the frames per second
+(50, 25 or 10 on a PAL machine; 60, 30 or 10 on NTSC), the format and whether
+to keep or crop the border. The recording runs in the background: the status
+bar shows the frames and the time. Cancel there asks first, because a
+recording cannot be repeated exactly: **Keep recording**, **Stop and save**
+or **Throw away**. `Debug > Stop Recording Animation`
 (`debug.stopCapture`) ends it early and keeps what was captured. When it is
 done a toast says how many frames, how long, the real rate and the file size,
 with **Show** to reveal the file or folder. Neither command has a default key.
