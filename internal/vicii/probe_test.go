@@ -247,3 +247,5 @@ func TestProbeStableScan(t *testing.T) {
 		}
 	}
 }
+
+func fmtLine(f string, a ...any) string { return fmt.Sprintf(f, a...) }

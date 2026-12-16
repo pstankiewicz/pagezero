@@ -61,7 +61,7 @@ func TimingFor(v Variant) Timing {
 	if v == NTSC {
 		return Timing{
 			Variant: NTSC, Lines: 263, Cycles: 65, ClockHz: 1022727,
-			SpriteP0: 60, RightCSEL0: 56, RightCSEL1: 57, LeftCSEL1: 17, LeftCSEL0: 18,
+			SpriteP0: 59, RightCSEL0: 56, RightCSEL1: 57, LeftCSEL1: 17, LeftCSEL0: 18,
 			VCompare: 65, NewSpriteCycle: 58,
 		}
 	}

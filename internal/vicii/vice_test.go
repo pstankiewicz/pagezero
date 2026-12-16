@@ -143,3 +143,23 @@ func stablePre(v Variant) int {
 	}
 	return 0
 }
+
+// spriteSetup turns on the sprites of mask with their Y at line y.
+func spriteSetup(mask byte, y int) string {
+	s := "        lda #$18\n        sta $d011\n"
+	for n := 0; n < 8; n++ {
+		s += fmtLine("        lda #%d\n        sta $d0%02x\n", y, 1+2*n)
+	}
+	s += fmtLine("        lda #$%02x\n        sta $d015\n", mask)
+	return s
+}
+
+func TestVICESprites(t *testing.T) {
+	for _, v := range []Variant{PAL, NTSC} {
+		for _, mask := range []byte{0xFF, 0x01, 0x04, 0x05, 0x18, 0x81, 0x24} {
+			t.Run(fmtLine("%v/%02x", v, mask), func(t *testing.T) {
+				compareProbe(t, v, probeSourcePre(49, stableDelay(v), stablePre(v), spriteSetup(mask, 52), repeat(sample, probeSamples)))
+			})
+		}
+	}
+}
