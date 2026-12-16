@@ -106,12 +106,24 @@ func probeVICE(t testing.TB, v Variant, src string) probeResult {
 // compareProbe runs a probe on the model and on VICE and reports the
 // differences of the timer differences.
 func compareProbe(t *testing.T, v Variant, src string) (model, real probeResult) {
+	return compareProbeAs(t, v, src, false)
+}
+
+// compareProbeAs compares the tables as they are (raw) or as timer differences.
+func compareProbeAs(t *testing.T, v Variant, src string, raw bool) (model, real probeResult) {
 	t.Helper()
 	model = probeModel(t, v, src, 16)
 	real = probeVICE(t, v, src)
 	bad := 0
 	for i := 0; i < 8; i++ {
-		dm, dr := model.Diff(i), real.Diff(i)
+		var dm, dr [probeSamples - 1]int
+		if raw {
+			for j := range dm {
+				dm[j], dr[j] = int(model.Raw[i][j]), int(real.Raw[i][j])
+			}
+		} else {
+			dm, dr = model.Diff(i), real.Diff(i)
+		}
 		if dm != dr {
 			bad++
 			t.Errorf("trial %d (body at %v in the model)\n model %v\n  VICE %v", i, model.At[i], dm, dr)
@@ -161,5 +173,44 @@ func TestVICESprites(t *testing.T) {
 				compareProbe(t, v, probeSourcePre(49, stableDelay(v), stablePre(v), spriteSetup(mask, 52), repeat(sample, probeSamples)))
 			})
 		}
+	}
+}
+
+// The raster register: when does $D012 change, and when is the raster
+// interrupt flag set. A sampler reads the register every 11 cycles.
+// noBadline sets YSCROLL to 0 so that line 51, where the probe's stable code
+// runs, is no bad line.
+const noBadline = "        lda #$18\n        sta $d011\n"
+
+func TestVICERasterRegister(t *testing.T) {
+	for _, v := range []Variant{PAL, NTSC} {
+		t.Run(v.String(), func(t *testing.T) {
+			body := repeat("        lda $d012\n        sta RES,y\n        iny\n", probeSamples)
+			compareProbeAs(t, v, probeSourcePre(49, stableDelay(v), stablePre(v), noBadline, body), true)
+		})
+	}
+}
+
+func TestVICERasterFlag(t *testing.T) {
+	for _, v := range []Variant{PAL, NTSC} {
+		t.Run(v.String(), func(t *testing.T) {
+			// The compare moves to line 53 before the sampling starts; the
+			// interrupt is on but the handler runs with I set, so only the
+			// flag shows.
+			body := "        lda #$ff\n        sta $d019\n        lda #53\n        sta $d012\n" + repeat("        lda $d019\n        sta RES,y\n        iny\n", probeSamples)
+			compareProbeAs(t, v, probeSourcePre(49, stableDelay(v), stablePre(v), noBadline, body), true)
+		})
+	}
+}
+
+// A bad line made in the middle of a line by a write of YSCROLL (the DMA delay
+// of Bauer 3.14.6): the CPU is held from the next cycle on.
+func TestVICEDMADelay(t *testing.T) {
+	for _, v := range []Variant{PAL, NTSC} {
+		t.Run(v.String(), func(t *testing.T) {
+			setup := "        lda #$18\n        sta $d011\n"
+			body := sample + "        ldx #6\ndly     dex\n        bne dly\n        lda #$1c\n        sta $d011\n" + repeat(sample, probeSamples) + "        lda #$18\n        sta $d011\n"
+			compareProbe(t, v, probeSourcePre(49, stableDelay(v), stablePre(v), setup, body))
+		})
 	}
 }
