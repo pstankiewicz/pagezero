@@ -297,7 +297,7 @@ func hwPercent(h ide.HWStatus) int {
 func (s *state) hwText(h ide.HWStatus) string {
 	name := filepath.Base(h.Path)
 	d := map[string]any{"Port": h.Detail, "Version": h.Version, "Path": h.Path, "Name": name, "Drive": h.Drive,
-		"Percent": hwPercent(h), "Blocks": h.Done, "Device": s.hwDevice(h.Kind), "Type": h.Version, "Kind": h.Detail}
+		"Percent": hwPercent(h), "Blocks": s.plural("blocks", h.Done), "Device": s.hwDevice(h.Kind), "Type": h.Version, "Kind": h.Detail}
 	switch h.Stage {
 	case ide.HWTesting:
 		if h.Kind == ide.HWDisk1541 {
