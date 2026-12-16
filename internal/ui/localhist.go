@@ -65,6 +65,7 @@ type histMsg struct {
 
 type histPanel struct {
 	visible, focusReq, closeReq bool
+	vis                         int // list rows that fit now; 0 means lhRows
 	od                          *openDoc
 	key, name                   string
 	vers                        []localhist.Version
@@ -435,12 +436,25 @@ func (p *histPanel) move(d int) {
 		return
 	}
 	p.sel = min(max(p.sel+d, 0), len(p.vers)-1)
+	p.reveal()
+}
+
+// reveal scrolls the list so that the selected version shows.
+func (p *histPanel) reveal() {
 	if p.sel < p.top {
 		p.top = p.sel
 	}
-	if p.sel >= p.top+lhRows {
-		p.top = p.sel - lhRows + 1
+	if p.sel >= p.top+p.rows() {
+		p.top = p.sel - p.rows() + 1
 	}
+}
+
+// rows is how many list rows fit now.
+func (p *histPanel) rows() int {
+	if p.vis <= 0 {
+		return lhRows
+	}
+	return p.vis
 }
 
 // lfText turns line endings into LF, which is what a buffer holds.
@@ -683,9 +697,9 @@ func (p *histPanel) update(gtx layout.Context, listW int) {
 			case key.NameEnd:
 				p.move(len(p.vers))
 			case key.NamePageUp:
-				p.dtop = max(p.dtop-lhRows, 0)
+				p.dtop = max(p.dtop-p.rows(), 0)
 			case key.NamePageDown:
-				p.dtop += lhRows
+				p.dtop += p.rows()
 			case key.NameLeftArrow:
 				p.dleft = max(p.dleft-8, 0)
 			case key.NameRightArrow:
@@ -736,7 +750,8 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 	p := &s.lh.p
 	p.rowH = gtx.Dp(20)
 	p.headerH = p.rowH + gtx.Dp(8)
-	size := image.Pt(gtx.Constraints.Max.X, p.headerH+lhRows*p.rowH)
+	p.vis = min(max((gtx.Constraints.Max.Y-p.headerH)/p.rowH, 1), lhRows)
+	size := image.Pt(gtx.Constraints.Max.X, p.headerH+p.vis*p.rowH)
 	wide := size.X >= gtx.Dp(760)
 	narrow := size.X < gtx.Dp(560)
 	listW := size.X * 2 / 5
@@ -748,12 +763,13 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 		gtx.Execute(key.FocusCmd{Tag: p})
 	}
 	p.update(gtx, listW)
-	p.top = min(max(p.top, 0), max(len(p.vers)-lhRows, 0))
+	p.top = min(max(p.top, 0), max(len(p.vers)-p.vis, 0))
+	p.reveal()
 	rows := 0
 	if p.diff != nil {
 		rows = len(p.diff)
 	}
-	p.dtop = min(max(p.dtop, 0), max(rows-lhRows, 0))
+	p.dtop = min(max(p.dtop, 0), max(rows-p.vis, 0))
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	st := tok().Editor
@@ -816,7 +832,7 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{Size: size}
 	}
 	now := time.Now()
-	for i := 0; i < lhRows && p.top+i < len(p.vers); i++ {
+	for i := 0; i < p.vis && p.top+i < len(p.vers); i++ {
 		idx := p.top + i
 		v := p.vers[idx]
 		y := p.headerH + i*p.rowH
@@ -840,11 +856,11 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 		label(dx, p.headerH, dw, s.histNote(), tok().TextSecondary)
 	default:
 		longest := 0
-		for i := 0; i < lhRows && p.dtop+i < len(p.diff); i++ {
+		for i := 0; i < p.vis && p.dtop+i < len(p.diff); i++ {
 			longest = max(longest, utf8.RuneCountInString(p.diff[p.dtop+i]))
 		}
 		p.dleft = min(p.dleft, max(longest-1, 0))
-		for i := 0; i < lhRows && p.dtop+i < len(p.diff); i++ {
+		for i := 0; i < p.vis && p.dtop+i < len(p.diff); i++ {
 			l := p.diff[p.dtop+i]
 			label(dx, p.headerH+i*p.rowH, dw, diffCut(l, p.dleft), gitDiffColour(l))
 		}

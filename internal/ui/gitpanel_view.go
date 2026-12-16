@@ -86,8 +86,16 @@ func (gp *gitPanel) showDiverged() bool {
 	return gp.diverged || st.Ahead > 0
 }
 
+// nlist is the number of list rows the panel has now.
+func (gp *gitPanel) nlist() int {
+	if gp.listRows <= 0 {
+		return gitRows
+	}
+	return gp.listRows
+}
+
 func (gp *gitPanel) visibleRows() int {
-	n := gitRows
+	n := gp.nlist()
 	if gp.tab != gitTabChanges {
 		n-- // the row of buttons
 	} else {
@@ -365,7 +373,11 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	gp.zones = gp.zones[:0]
 
 	headH := rowH + gtx.Dp(2)
-	size := image.Pt(gtx.Constraints.Max.X, headH+gitRows*rowH+gitNoteRows*rowH)
+	// A short column shrinks the list, never below four rows (the message
+	// box needs them); the selected row stays in view.
+	gp.listRows = min(max((gtx.Constraints.Max.Y-headH-gitNoteRows*rowH)/rowH, 4), gitRows)
+	gp.reveal()
+	size := image.Pt(gtx.Constraints.Max.X, headH+gp.nlist()*rowH+gitNoteRows*rowH)
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	fill(gtx, image.Rectangle{Max: size}, tok().Base)
 	fill(gtx, image.Rect(0, 0, size.X, headH), tok().Chrome)
@@ -522,7 +534,7 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	}
 
 	// The message line.
-	ny := headH + gitRows*rowH
+	ny := headH + gp.nlist()*rowH
 	fill(gtx, image.Rect(0, ny, size.X, ny+1), tok().Border)
 	c := tok().TextSecondary
 	if gp.noteBad {
@@ -695,11 +707,11 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 	}
 
 	// The commit box at the right.
-	fill(gtx, image.Rect(listW, top, listW+1, top+gitRows*rowH), tok().Border)
+	fill(gtx, image.Rect(listW, top, listW+1, top+gp.nlist()*rowH), tok().Border)
 	bx := listW + pad
 	bw := w - bx - pad
 	text(bx, top, bw, s.tr.T("git_message_label"), tok().TextSecondary)
-	er := image.Rect(bx, top+rowH, bx+bw, top+(gitRows-1)*rowH-gtx.Dp(2))
+	er := image.Rect(bx, top+rowH, bx+bw, top+(gp.nlist()-1)*rowH-gtx.Dp(2))
 	fill(gtx, er, tok().Raised)
 	func() {
 		defer op.Offset(er.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops).Pop()

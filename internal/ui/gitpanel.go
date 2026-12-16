@@ -71,6 +71,9 @@ type gitRow struct {
 
 type gitPanel struct {
 	visible bool
+	// listRows is how many list rows fit in the height the shell gives the
+	// panel; 0 means gitRows.
+	listRows int
 	// mouse is where the pointer is over the panel (mouseIn), for the
 	// hover look of its buttons.
 	mouse    image.Point

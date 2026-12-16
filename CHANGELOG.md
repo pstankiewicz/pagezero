@@ -46,7 +46,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The info columns (address, cycles, bytes) are no longer drawn over the line numbers when the window is too narrow for them.
 - Sticky scroll shows the line number of every pinned row, not only the last.
 - Inline debug values and the changed-value colour keep body-text contrast on the stop line in every theme (new theme token `InlineText`).
-- Stacked bottom panels (Scratchpad, Bookmarks, Local History and the like) leave the editors their tab strip and about five lines at any window size; the panels are cut first.
+- Stacked bottom panels (Scratchpad, Bookmarks, Local History, References, Git) leave the editors their tab strip and about five lines at any window size: the panels get fewer rows and scroll, keep the selected row in view, and a short Scratchpad drops its buttons before its input.
 - The empty snippet list names the language as the status bar does; the Bookmarks panel title is the count alone ("3 bookmarks").
 - A MEGA65 (xemu) or Commander X16 emulator no longer outlives a failed session: it runs in its own process group and Stop ends the whole group; on Linux it also ends when PageZero dies.
 

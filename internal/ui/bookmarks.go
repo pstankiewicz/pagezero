@@ -43,6 +43,9 @@ type bookmarksPanel struct {
 	focusReq bool
 	closeReq bool
 	sel, top int
+	// vis is how many list rows fit in the height the shell gives the panel;
+	// 0 means bmPanelRows.
+	vis int
 	// activated is the row to jump to, or -1; renameReq the row to rename.
 	activated int
 	renameReq bool
@@ -491,9 +494,16 @@ func (p *bookmarksPanel) reveal() {
 	if p.sel < p.top {
 		p.top = p.sel
 	}
-	if p.sel >= p.top+bmPanelRows {
-		p.top = p.sel - bmPanelRows + 1
+	if p.sel >= p.top+p.rows() {
+		p.top = p.sel - p.rows() + 1
 	}
+}
+
+func (p *bookmarksPanel) rows() int {
+	if p.vis <= 0 {
+		return bmPanelRows
+	}
+	return p.vis
 }
 
 func (p *bookmarksPanel) filters() []event.Filter {
@@ -525,9 +535,9 @@ func (p *bookmarksPanel) update(gtx layout.Context) {
 			case key.NameDownArrow:
 				p.move(1)
 			case key.NamePageUp:
-				p.move(-bmPanelRows)
+				p.move(-p.rows())
 			case key.NamePageDown:
-				p.move(bmPanelRows)
+				p.move(p.rows())
 			case key.NameHome:
 				p.move(-len(p.list))
 			case key.NameEnd:
@@ -575,13 +585,15 @@ func (s *state) layoutBookmarks(gtx layout.Context) layout.Dimensions {
 	p := &s.bm
 	p.rowH = gtx.Dp(20)
 	p.headerH = p.rowH + gtx.Dp(8)
-	size := image.Pt(gtx.Constraints.Max.X, p.headerH+bmPanelRows*p.rowH)
+	p.vis = min(max((gtx.Constraints.Max.Y-p.headerH)/p.rowH, 1), bmPanelRows)
+	size := image.Pt(gtx.Constraints.Max.X, p.headerH+p.vis*p.rowH)
 	if p.focusReq {
 		p.focusReq = false
 		gtx.Execute(key.FocusCmd{Tag: p})
 	}
 	p.update(gtx)
-	p.top = min(max(p.top, 0), max(len(p.list)-bmPanelRows, 0))
+	p.top = min(max(p.top, 0), max(len(p.list)-p.vis, 0))
+	p.reveal()
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	st := tok().Editor
@@ -639,7 +651,7 @@ func (s *state) layoutBookmarks(gtx layout.Context) layout.Dimensions {
 	if wide {
 		nameW = min(size.X/4, gtx.Dp(200))
 	}
-	for i := 0; i < bmPanelRows && p.top+i < len(p.list); i++ {
+	for i := 0; i < p.vis && p.top+i < len(p.list); i++ {
 		idx := p.top + i
 		b := p.list[idx]
 		y := p.headerH + i*p.rowH

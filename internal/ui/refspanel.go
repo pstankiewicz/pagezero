@@ -35,6 +35,7 @@ type refRow struct {
 
 type refsPanel struct {
 	visible bool
+	vis     int // list rows that fit now; 0 means panelRows
 	title   string
 	items   []palItem
 	rows    []refRow
@@ -140,9 +141,17 @@ func (r *refsPanel) reveal() {
 			r.top--
 		}
 	}
-	if r.sel >= r.top+panelRows {
-		r.top = r.sel - panelRows + 1
+	if r.sel >= r.top+r.nrows() {
+		r.top = r.sel - r.nrows() + 1
 	}
+}
+
+// nrows is how many list rows fit now.
+func (r *refsPanel) nrows() int {
+	if r.vis <= 0 {
+		return panelRows
+	}
+	return r.vis
 }
 
 func (r *refsPanel) hide() {
@@ -210,11 +219,11 @@ func (r *refsPanel) update(gtx layout.Context) {
 			case key.NameDownArrow:
 				r.move(1)
 			case key.NamePageUp:
-				for range panelRows {
+				for range r.nrows() {
 					r.move(-1)
 				}
 			case key.NamePageDown:
-				for range panelRows {
+				for range r.nrows() {
 					r.move(1)
 				}
 			case key.NameHome:
@@ -253,13 +262,15 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 	r := &s.refs
 	r.rowH = gtx.Dp(20)
 	r.headerH = r.rowH + gtx.Dp(2)
-	size := image.Pt(gtx.Constraints.Max.X, r.headerH+panelRows*r.rowH)
+	r.vis = min(max((gtx.Constraints.Max.Y-r.headerH)/r.rowH, 1), panelRows)
+	size := image.Pt(gtx.Constraints.Max.X, r.headerH+r.vis*r.rowH)
 	if r.focusReq {
 		r.focusReq = false
 		gtx.Execute(key.FocusCmd{Tag: r})
 	}
 	r.update(gtx)
-	r.top = min(max(r.top, 0), max(len(r.rows)-panelRows, 0))
+	r.top = min(max(r.top, 0), max(len(r.rows)-r.vis, 0))
+	r.reveal()
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	st := tok().Editor
@@ -288,7 +299,7 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 	}
 
 	gutW := gtx.Dp(56)
-	for i := 0; i < panelRows && r.top+i < len(r.rows); i++ {
+	for i := 0; i < r.vis && r.top+i < len(r.rows); i++ {
 		idx := r.top + i
 		rw := r.rows[idx]
 		y := r.headerH + i*r.rowH

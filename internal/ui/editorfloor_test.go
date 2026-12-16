@@ -1,7 +1,13 @@
 package ui
 
 import (
+	"fmt"
+	"time"
+
+	"gioui.org/io/key"
+
 	"image"
+	"pagezero/internal/localhist"
 	"testing"
 
 	"pagezero/internal/ide"
@@ -26,5 +32,99 @@ func TestStackedBottomPanelsKeepEditorFloor(t *testing.T) {
 		if min := 150; got < min {
 			t.Errorf("%v: the editors are %d px high, want at least %d", size, got, min)
 		}
+	}
+}
+
+// stackedPanels opens the scratchpad, bookmarks (many) and local history
+// (many versions) together in a 600x600 window.
+func stackedPanels(t *testing.T) *harness {
+	h := bmProject(t, "en")
+	for i := 1; i <= 30; i++ {
+		h.bm().Set("main.asm", i, "")
+	}
+	h.size = image.Pt(600, 600)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	h.s.runCommand(ide.CmdFileLocalHistory)
+	h.frame()
+	h.frame()
+	p := &h.s.lh.p
+	p.vers, p.loaded = nil, true
+	for i := 0; i < 30; i++ {
+		p.vers = append(p.vers, localhist.Version{Time: time.Unix(int64(1000*i), 0), Hash: fmt.Sprint(i), Size: 10 + i})
+	}
+	h.frame()
+	return h
+}
+
+// TestCappedPanelsScrollAtSmallSize checks at 600x600 with three panels open
+// that the cut panels keep the selected row in view whichever way the
+// selection moves, and that the scratchpad input stays inside its panel.
+func TestCappedPanelsScrollAtSmallSize(t *testing.T) {
+	h := stackedPanels(t)
+	bm, lh, pad := &h.s.bm, &h.s.lh.p, &h.s.pad
+	if bm.vis < 1 || bm.vis >= bmPanelRows || lh.vis < 1 || lh.vis >= lhRows {
+		t.Fatalf("rows fit: bookmarks %d (of %d), history %d (of %d): expected a shrunk panel", bm.vis, bmPanelRows, lh.vis, lhRows)
+	}
+	if pad.rects.input.Empty() || pad.rects.input.Max.Y > pad.rects.out.Max.Y {
+		t.Fatalf("scratchpad input %v outside the panel (%v)", pad.rects.input, pad.rects.out)
+	}
+	seen := map[int]bool{}
+	check := func(name string, sel, top, vis int) {
+		t.Helper()
+		if sel < top || sel >= top+vis {
+			t.Fatalf("%s: row %d selected but rows %d..%d show", name, sel, top, top+vis-1)
+		}
+		seen[sel] = true
+	}
+	bm.focusReq = true
+	h.frame()
+	for i := 0; i < 29; i++ {
+		h.press(key.NameDownArrow, 0)
+		h.frame()
+		check("bookmarks down", bm.sel, bm.top, bm.vis)
+	}
+	if bm.sel != 29 {
+		t.Fatalf("bookmarks: reached row %d of 30", bm.sel)
+	}
+	h.press(key.NameHome, 0)
+	h.frame()
+	check("bookmarks home", bm.sel, bm.top, bm.vis)
+	h.press(key.NamePageDown, 0)
+	h.frame()
+	check("bookmarks page down", bm.sel, bm.top, bm.vis)
+
+	lh.focusReq = true
+	h.frame()
+	for i := 0; i < 29; i++ {
+		h.press(key.NameDownArrow, 0)
+		h.frame()
+		check("history down", lh.sel, lh.top, lh.vis)
+	}
+	if lh.sel != 29 {
+		t.Fatalf("history: reached version %d of 30", lh.sel)
+	}
+	// A taller window shows more rows and the selection stays in view.
+	h.size = image.Pt(600, 900)
+	h.frame()
+	check("history after growing", lh.sel, lh.top, lh.vis)
+	h.size = image.Pt(600, 600)
+	h.frame()
+	check("history after shrinking", lh.sel, lh.top, lh.vis)
+}
+
+// TestScratchpadInputStaysInShortPanel checks that a short panel drops the
+// buttons rather than the input.
+func TestScratchpadInputStaysInShortPanel(t *testing.T) {
+	h := padHarness(t)
+	h.size = image.Pt(600, 330)
+	h.frame()
+	h.frame()
+	p := &h.s.pad
+	if !p.rects.run.Empty() {
+		t.Fatalf("buttons still drawn in a short panel: %v", p.rects.run)
+	}
+	if p.rects.input.Empty() || p.rects.input.Max.Y > p.rects.out.Max.Y {
+		t.Fatalf("input %v outside the panel (%v)", p.rects.input, p.rects.out)
 	}
 }
