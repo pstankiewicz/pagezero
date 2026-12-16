@@ -20,6 +20,7 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 	"pagezero/internal/m6502"
+	"pagezero/internal/scratchpad"
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
@@ -276,13 +277,13 @@ func (s *state) padOutput(gtx layout.Context, r image.Rectangle) {
 			text(s.scratchDiag(d), t.Error, 4)
 		}
 	default:
-		y = s.padResult(gtx, r, y, res.out, rowH, text, mono)
+		y = s.padResult(gtx, r, y, res.out, text, mono)
 	}
 	p.contentH = y + p.scroll - r.Min.Y + pad
 }
 
 // padResult draws the machine after a run and returns the y below it.
-func (s *state) padResult(gtx layout.Context, r image.Rectangle, y int, o asmtest.Outcome, rowH int,
+func (s *state) padResult(gtx layout.Context, r image.Rectangle, y int, o asmtest.Outcome,
 	text func(string, color.NRGBA, int), mono func(string, color.NRGBA)) int {
 	t := tok()
 	pad := gtx.Dp(8)
@@ -310,12 +311,12 @@ func (s *state) padResult(gtx layout.Context, r image.Rectangle, y int, o asmtes
 		}
 		s.pad.rows = append(s.pad.rows, strings.TrimSpace(name+" "+val))
 	}
-	h2 := func(v byte) string { return "$" + strings.ToUpper(hex2(v)) }
+	h2 := func(v byte) string { return "$" + hex2(v) }
 	cell("A", h2(o.A), false, false)
 	cell("X", h2(o.X), false, false)
 	cell("Y", h2(o.Y), false, false)
 	cell("SP", h2(o.SP), false, false)
-	cell("PC", "$"+strings.ToUpper(hex4(o.PC)), false, false)
+	cell("PC", "$"+hex4(o.PC), false, false)
 	for _, fl := range [...]struct {
 		n string
 		f m6502.Flags
@@ -323,15 +324,90 @@ func (s *state) padResult(gtx layout.Context, r image.Rectangle, y int, o asmtes
 		cell(fl.n, "", o.P&fl.f != 0, true)
 	}
 	y = f.bottom() + gtx.Dp(6)
-	// Cycles and why the run stopped.
-	yy := y
-	_ = yy
-	sy := y
-	rows := s.padStop(o)
-	save := y
-	_ = save
-	// Reuse the paragraph helpers by setting y through a closure: they draw at
-	// the caller's y, so draw these rows with the same helpers.
-	_ = sy
-	return s.padRest(gtx, r, y, o, rowH, rows, text, mono)
+	// text and mono draw at the caller's y, so hand them over through it.
+	return s.padRest(gtx, r, y, o, text, mono)
+}
+
+// padRest draws the cycles, why the run stopped and the changed bytes.
+func (s *state) padRest(gtx layout.Context, r image.Rectangle, y int, o asmtest.Outcome,
+	text func(string, color.NRGBA, int), mono func(string, color.NRGBA)) int {
+	t := tok()
+	w := r.Dx() - 2*gtx.Dp(8)
+	rowH := s.textH(gtx, shellTextSp) + gtx.Dp(2)
+	p := &s.pad
+	draw := func(txt string, c color.NRGBA, mon bool) {
+		if mon {
+			txt = s.ellipsizeMono(gtx, txt, shellTextSp, w)
+			s.drawTextFont(gtx, image.Pt(r.Min.X+gtx.Dp(8), y), txt, shellTextSp, c, w, true)
+		} else {
+			for _, l := range s.wrapW(gtx, txt, shellTextSp, w, 3) {
+				l = s.ellipsizeW(gtx, l, shellTextSp, w)
+				s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(8), y), l, shellTextSp, c, w)
+				p.rows = append(p.rows, l)
+				y += rowH
+			}
+			return
+		}
+		p.rows = append(p.rows, txt)
+		y += rowH
+	}
+	draw(s.tr.TF("scratch_ran", map[string]any{"Cycles": s.scratchCycles(o.Cycles), "Why": s.padStop(o)}), t.Text, false)
+	if o.NChanges == 0 {
+		draw(s.tr.T("scratch_no_changes"), t.TextSecondary, false)
+		return y
+	}
+	draw(s.tr.TF("scratch_changes", map[string]any{"N": o.NChanges}), t.TextSecondary, false)
+	for _, c := range o.Changes {
+		draw("$"+hex4(c.Addr)+"  $"+hex2(c.Old)+" \u2192 $"+hex2(c.New), t.Changed, true)
+	}
+	if more := o.NChanges - len(o.Changes); more > 0 {
+		draw(s.tr.TF("scratch_more", map[string]any{"N": more}), t.TextSecondary, false)
+	}
+	return y
+}
+
+// padStop says why a run stopped.
+func (s *state) padStop(o asmtest.Outcome) string {
+	d := map[string]any{"PC": "$" + hex4(o.PC), "N": strconv.Itoa(scratchpadLimit)}
+	switch o.Stop {
+	case asmtest.StopRTS:
+		return s.tr.T("scratch_stop_rts")
+	case asmtest.StopBRK:
+		return s.tr.TF("scratch_stop_brk", d)
+	case asmtest.StopJam:
+		return s.tr.TF("scratch_stop_jam", d)
+	case asmtest.StopLimit:
+		return s.tr.TF("scratch_stop_limit", d)
+	case asmtest.StopCanceled:
+		return s.tr.T("scratch_stop_canceled")
+	}
+	return s.tr.T("scratch_stop_end")
+}
+
+const scratchpadLimit = scratchpad.CycleLimit
+
+// scratchDiag is an assembler error in the user's language around the
+// assembler's own (quoted, capped) text.
+func (s *state) scratchDiag(d scratchpad.Diag) string {
+	if d.Kind == scratchpad.KindTooLong {
+		return s.tr.TF("scratch_err_toolong", map[string]any{"N": scratchpad.MaxSource >> 10})
+	}
+	return s.tr.TF("scratch_err", map[string]any{"Line": d.Line, "Col": d.Col, "Text": capText(d.Message, 200)})
+}
+
+// ellipsizeMono cuts a monospaced row to w pixels and ends it with "…".
+func (s *state) ellipsizeMono(gtx layout.Context, txt string, size unit.Sp, w int) string {
+	cw := s.monoW(gtx, "0", size)
+	if cw <= 0 || w <= 0 {
+		return txt
+	}
+	max := w / cw
+	r := []rune(txt)
+	if len(r) <= max {
+		return txt
+	}
+	if max < 2 {
+		return "…"
+	}
+	return string(r[:max-1]) + "…"
 }

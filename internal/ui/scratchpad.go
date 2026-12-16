@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"image"
 	"context"
+	"image"
 	"io"
 	"strconv"
 	"strings"
