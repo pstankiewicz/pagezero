@@ -137,6 +137,7 @@ const (
 
 // state is the window's UI state.
 type state struct {
+	settingsReads atomic.Int64 // calls of userSettings; a test guards the UI-thread paths
 	mruWalking bool        // a Ctrl+Tab step is activating a tab: the recent order stays
 	mruSw      mruSwitcher // the Ctrl+Tab overlay of the recent tabs
 	// The VICE snapshots of the project, read again when snapDirty.

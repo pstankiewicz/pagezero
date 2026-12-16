@@ -34,6 +34,7 @@ type hwUI struct {
 	d64copy, cbmctl bool
 	portSet         bool
 	sdFolder        string
+	ntsc, livePrev  bool // [emulator] video and [debug] live_preview, for cmdState and the check marks
 }
 
 const hwToolsTTL = 5 * time.Second
@@ -63,6 +64,7 @@ func (s *state) hwRefresh() {
 		h.mu.Lock()
 		h.d64copy, h.cbmctl, h.portSet, h.sdFolder = e1 == nil, e2 == nil, set.Hardware.TeensyROMPort != "", set.Hardware.SDFolder
 		if gen == h.gen {
+			h.ntsc, h.livePrev = set.Emulator.NTSC(), set.Debug.LivePreview
 			h.at = time.Now()
 		}
 		h.loading = false
@@ -87,6 +89,29 @@ func (s *state) hwTools() (d64copy, cbmctrl bool) {
 	s.hw.mu.Lock()
 	defer s.hw.mu.Unlock()
 	return s.hw.d64copy, s.hw.cbmctl
+}
+
+// uiFlags gives the video standard and the live preview flag for cmdState and
+// the check marks (cached: the UI thread never reads the settings file).
+func (s *state) uiFlags() (ntsc, livePreview bool) {
+	s.hwRefresh()
+	s.hw.mu.Lock()
+	defer s.hw.mu.Unlock()
+	return s.hw.ntsc, s.hw.livePrev
+}
+
+// uiFlagsSet records a value just written to the settings file, so the next
+// frame shows it before the background reload comes back.
+func (s *state) uiFlagsSet(ntsc, livePreview *bool) {
+	s.hw.mu.Lock()
+	if ntsc != nil {
+		s.hw.ntsc = *ntsc
+	}
+	if livePreview != nil {
+		s.hw.livePrev = *livePreview
+	}
+	s.hw.mu.Unlock()
+	s.hwInvalidate()
 }
 
 // hwPortSet says the TeensyROM port is set (cached, no disk read).

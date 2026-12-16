@@ -1021,7 +1021,8 @@ func (s *state) itemChecked(it menuItem) bool {
 	case ide.CmdToggleSID:
 		return s.sid.visible
 	case ide.CmdLivePreview:
-		return s.userSettings().Debug.LivePreview
+		_, live := s.uiFlags()
+		return live
 	case ide.CmdInlineValues:
 		return s.inlineVals
 	case ide.CmdApplyOnSave:

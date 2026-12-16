@@ -26,11 +26,13 @@ func (s *state) toggleLivePreview() {
 	if s.cfg == nil {
 		return
 	}
-	on := !s.userSettings().Debug.LivePreview
+	_, was := s.uiFlags()
+	on := !was
 	if err := settings.SetDebugLivePreview(s.cfg.SettingsPath(), on); err != nil {
 		s.status = s.tr.TF("settings_failed", map[string]any{"Err": s.errText(err)})
 		return
 	}
+	s.uiFlagsSet(nil, &on)
 	if s.dbg != nil {
 		s.dbg.liveHz = s.userSettings().Debug.LiveHz()
 		s.dbg.memMoved = true
