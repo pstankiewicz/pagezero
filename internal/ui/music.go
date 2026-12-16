@@ -77,18 +77,19 @@ type musicResult struct {
 type musicUI struct {
 	// trkUnset caches whether the tracker trkID has no program set; it is read
 	// again after a second (the settings file is not read every frame).
-	trkID    string
-	trkUnset bool
-	trkBusy  bool // a check of the program is running
-	trkAt    time.Time
-	visible  bool
-	tab      int
-	tag      hit
-	focusReq bool
-	rowH, cw int
-	metric   unit.Metric
-	zones    []zone
-	note     string
+	trkID       string
+	trkUnset    bool
+	trkBusy     bool // a check of the program is running
+	trkStarting bool // the tracker start waits for its program lookup
+	trkAt       time.Time
+	visible     bool
+	tab         int
+	tag         hit
+	focusReq    bool
+	rowH, cw    int
+	metric      unit.Metric
+	zones       []zone
+	note        string
 
 	proj  *project.Project // the project the tunes were read for
 	tunes []tuneRow
@@ -678,21 +679,37 @@ func (s *state) musicTracker() {
 		m.note = s.tr.TF("music_tracker_running", map[string]any{"Name": trackerName(m.sessID)})
 		return
 	}
-	exe, err := music.ProgramFor(s.userSettings(), t.m.Tracker, "program")
-	if err != nil {
-		m.note = s.musicTrackerProblem(err)
-		s.offerTrackerTools(t.m.Tracker)
+	if m.trkStarting {
 		return
 	}
-	sess, err := music.Start(exe, song, tune)
-	if err != nil {
-		m.note = s.musicTrackerProblem(err)
-		return
-	}
-	m.sess, m.sessTune, m.sessID = sess, t.m.File, t.m.Tracker
-	wake := s.wake
-	go func() { <-sess.Done; wake() }()
-	m.note = s.tr.TF("music_tracker_started", map[string]any{"Name": trackerName(t.m.Tracker)})
+	// The program lookup (a file stat or a PATH search) runs off the UI
+	// thread; the tracker starts when it answers.
+	m.trkStarting = true
+	set, id, file := s.userSettings(), t.m.Tracker, t.m.File
+	s.bg(func() func() {
+		exe, err := music.ProgramFor(set, id, "program")
+		return func() {
+			m.trkStarting = false
+			if err != nil {
+				m.note = s.musicTrackerProblem(err)
+				s.offerTrackerTools(id)
+				return
+			}
+			if m.sess != nil && m.sess.Running() {
+				m.note = s.tr.TF("music_tracker_running", map[string]any{"Name": trackerName(m.sessID)})
+				return
+			}
+			sess, err := music.Start(exe, song, tune)
+			if err != nil {
+				m.note = s.musicTrackerProblem(err)
+				return
+			}
+			m.sess, m.sessTune, m.sessID = sess, file, id
+			wake := s.wake
+			go func() { <-sess.Done; wake() }()
+			m.note = s.tr.TF("music_tracker_started", map[string]any{"Name": trackerName(id)})
+		}
+	})
 }
 
 // musicExport runs the exporter of the selected tune's tracker.
@@ -707,10 +724,6 @@ func (s *state) musicExport() {
 		return
 	}
 	set := s.userSettings()
-	if _, err := music.ProgramFor(set, t.m.Tracker, "exporter"); err != nil {
-		m.note = s.musicTrackerProblem(err)
-		return
-	}
 	job := &musicJob{kind: "export", name: t.m.Name, done: make(chan musicResult, 1), start: time.Now()}
 	m.job = job
 	m.note = s.tr.TF("music_exporting", map[string]any{"Name": trackerName(t.m.Tracker)})
@@ -722,6 +735,7 @@ func (s *state) musicExport() {
 			}
 			wake()
 		}()
+		// Export looks the exporter up itself, here and not on the UI thread.
 		out, err := music.Export(context.Background(), set, id, song, tune)
 		job.done <- musicResult{output: out, err: err, rel: rel}
 	}()
@@ -756,16 +770,23 @@ func (s *state) musicOnFocus() {
 		m.note = s.tr.T("music_song_saved_untrusted")
 		return
 	}
-	if _, err := music.ProgramFor(s.userSettings(), m.sessID, "exporter"); err != nil {
-		m.note = s.tr.T("music_song_saved_no_exporter")
-		return
-	}
-	for i, t := range m.tunes {
-		if t.m.File == m.sessTune {
-			m.sel = i
+	// The exporter lookup (a stat or a PATH search) runs off the UI thread.
+	set, id := s.userSettings(), m.sessID
+	s.bg(func() func() {
+		_, err := music.ProgramFor(set, id, "exporter")
+		return func() {
+			if err != nil {
+				m.note = s.tr.T("music_song_saved_no_exporter")
+				return
+			}
+			for i, t := range m.tunes {
+				if t.m.File == m.sessTune {
+					m.sel = i
+				}
+			}
+			s.musicExport()
 		}
-	}
-	s.musicExport()
+	})
 }
 
 // musicFrame runs once a frame, even while the panel is hidden: it takes in a
@@ -826,6 +847,11 @@ func (s *state) musicJobDone(job *musicJob, r musicResult) {
 		if r.err != nil {
 			var ee *music.ExportError
 			reason := s.osErrText(r.err)
+			var ns *music.NotSetError
+			if errors.As(r.err, &ns) {
+				m.note = s.musicTrackerProblem(r.err)
+				return
+			}
 			if errors.As(r.err, &ee) {
 				reason = ee.Reason + detail
 			} else if errors.Is(r.err, music.ErrNoExportArgs) {

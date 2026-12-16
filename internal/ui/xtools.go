@@ -945,13 +945,18 @@ func (x *xtUI) statePath(t extools.Tool) string {
 
 // xtUsePath checks a typed path and saves it as the tool's setting.
 func (s *state) xtUsePath(t extools.Tool, raw string) {
-	p, key, data := xtCheckPath(t, raw)
-	if key != "" {
-		s.xt.note = s.xtPathNote(key, data)
-		return
-	}
-	s.xtSetPath(t, p)
-	s.xt.pathFor = "" // shows what the check finds
+	// The check (a PATH search and a stat) runs off the UI thread.
+	s.bg(func() func() {
+		p, key, data := xtCheckPath(t, raw)
+		return func() {
+			if key != "" {
+				s.xt.note = s.xtPathNote(key, data)
+				return
+			}
+			s.xtSetPath(t, p)
+			s.xt.pathFor = "" // shows what the check finds
+		}
+	})
 }
 
 // xtUsable says a check found the tool and it can be used as it is.

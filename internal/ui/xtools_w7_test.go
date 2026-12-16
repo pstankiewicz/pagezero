@@ -205,6 +205,7 @@ func TestToolsTypedPathSaved(t *testing.T) {
 	s.openTools("acme")
 	tl, _ := s.xt.selected()
 	s.xtUsePath(tl, filepath.Join(dir, "missing"))
+	s.pumpBg(func() bool { return s.xt.note != "" })
 	if !strings.Contains(s.xt.note, "does not exist") {
 		t.Errorf("note %q", s.xt.note)
 	}
@@ -212,6 +213,7 @@ func TestToolsTypedPathSaved(t *testing.T) {
 		t.Errorf("a bad path was saved: %q", set.Tools.Acme)
 	}
 	s.xtUsePath(tl, prog)
+	s.pumpBg(func() bool { return s.xt.pathFor == "" && s.xt.note != "" || s.userSettings().Tools.Acme == prog })
 	s.flushSettings()
 	set, _, err := settings.Load(cfgPath)
 	if err != nil || set.Tools.Acme != prog {
