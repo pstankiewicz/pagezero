@@ -4,3 +4,15 @@ See task_plan.md. Older progress (audits 3-11, release 1.4.0) is in git
 history of this file.
 
 - 2026-12-16: docs/ux-principles.md and docs/roadmap-1-5.md written; f27-int cut from main b5b56816. Wave 1 started.
+- f27-cli merged (CLI build/test/run; run waits for the emulator; Windows GUI exe loses exit code without start /wait).
+- f27-inline merged (87dcf831). Open: KickAss lda.z not recognised; values need the debug dock visible; no real-VICE test; C/Prog8 not covered.
+- Snippets: review asked for the $hex rule (bare $ + one digit not followed by hex = stop) and a merge of f27-int. Started early (independent of editor files): f27-repl (item 6), f27-packers (item 7).
+- f27-snippets merged (verify green on c49f4eda). Open: no visual check of popup; unknown language file names give no warning; choices without popup. Wave 1 done; full bench pending (agents running).
+- f27-repl merged (486c1c16): scratchpad is a bottom panel (debug dock exists only in a session). Open: panel not resizable, no Stop button, not persisted. Started f27-sticky (item 5).
+- f27-packers merged (d3cf6efc): tscrunch, dali SFX; zx0 data only (compare only). Real tools never run; timing model has no ROM/IRQ. Possible load-flaky race test TestHeatChangesLayer. Started f27-capture (item 8). Verify -bench=false of f27-int running.
+- Bookmarks review: icon was written from memory with a false lucide-static header (real file differs); UI-thread disk read of preview text. Sent back for fix + merge of f27-int. Agents also told: never write vendored files from memory.
+- 2026-12-16: verify -bench=false of f27-int d3cf6efc (cli, inline, snippets, scratchpad, packers) green. Bench pending (agents running).
+- Sticky review: Scopes() ~5 ms per keystroke on big files (key p99 budget 8 ms) -> debounce/off keystroke path; PL 'Przyklejone przewijanie' -> 'Sticky scroll'; merge f27-int. Sent back.
+- f27-bookmarks merged (708fbce8): real Lucide icon, background preview reads. Open: Cmd+Alt+Shift keys on macOS untried; rename via ask strip. Started f27-history (item 9). Load-flaky seen: TestAsmLinearLocals.
+- f27-capture merged (5a9bcc64): own streaming GIF writer, PNG sequence; Frame Capture was not a screen grab. Follow-up f27-capture-real: real-VICE test + measured fps.
+- Sticky fixes ok (scopes debounced >2000 lines, 104 us/keystroke at 30k lines; PL 'Sticky scroll'). Merge into f27-int conflicted in code (input.go, menu.go) after bookmarks/capture: sent back to agent.
