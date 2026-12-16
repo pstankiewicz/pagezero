@@ -228,6 +228,15 @@ func (s *state) hwSDFolder() string {
 	return s.hw.sdFolder
 }
 
+// chooseCardFolder asks for the card folder and copies to it.
+func (s *state) chooseCardFolder() {
+	s.ask1(s.dlg.chooseFolder, func(p string) {
+		if p != "" {
+			s.startHardware(ide.HWSDCard, p)
+		}
+	})
+}
+
 // copyToSD asks for the card folder (or takes the one of the settings) and
 // starts the job.
 func (s *state) copyToSD() {
@@ -237,11 +246,7 @@ func (s *state) copyToSD() {
 		s.startHardware(ide.HWSDCard, f)
 		return
 	}
-	s.ask1(s.dlg.chooseFolder, func(p string) {
-		if p != "" {
-			s.startHardware(ide.HWSDCard, p)
-		}
-	})
+	s.chooseCardFolder()
 }
 
 // hwDevice is the name of the hardware in the user's language.
@@ -403,6 +408,10 @@ func (s *state) hwFollow(h ide.HWStatus) {
 	case ide.HWFailed:
 		n := notice{kind: toastError, key: "hardware", text: s.hwText(h)}
 		switch h.Kind {
+		case ide.HWSDCard:
+			if errors.Is(h.Err, sdcopy.ErrNotDir) || errors.Is(h.Err, sdcopy.ErrBadFolder) {
+				n.acts = []toastAct{{label: s.tr.T("hw_choose_folder"), act: s.chooseCardFolder, primary: true}}
+			}
 		case ide.HWTeensyROM:
 			n.acts = []toastAct{{label: s.tr.T("toast_test_connection"), act: func() { s.hwBackground(s.ctl.TestTeensyROM) }, primary: true}}
 		case ide.HWDisk1541:

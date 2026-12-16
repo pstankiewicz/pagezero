@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -230,4 +231,63 @@ func TestHardwareSDFolderClickDoesNoFileIO(t *testing.T) {
 	}
 	s.hwInvalidate()
 	h.waitFor("reload", func() bool { h.frame(); return s.hwSDFolder() == "" })
+}
+
+// Every hardware error names the next step, and a missing card folder offers
+// "Choose Folder..." which asks for a folder after the failed check.
+func TestHardwareErrorsNameTheNextStep(t *testing.T) {
+	errs := []error{teensyrom.ErrMinimal, teensyrom.ErrBusy, teensyrom.ErrNoAnswer, teensyrom.ErrBootWait, teensyrom.ErrTooLarge,
+		teensyrom.ErrBadPath, &teensyrom.DeviceError{Text: "x"}, sdcopy.ErrBadFolder, sdcopy.ErrNotDir, sdcopy.ErrNotFile, sdcopy.ErrKind,
+		opencbm.ErrImage, &opencbm.ToolError{Err: opencbm.ErrNoDrive, Text: "t"}, &opencbm.ToolError{Err: opencbm.ErrFailed, Text: "t"}, os.ErrPermission}
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &state{tr: tr}
+		for _, e := range errs {
+			got := s.hwErrText(e)
+			// A sentence after the reason: at least two sentences.
+			if strings.Count(got, ". ") < 1 && !strings.Contains(got, "; ") && !strings.Contains(got, ". ") {
+				t.Errorf("%s %v: %q names no next step", lang, e, got)
+			}
+		}
+	}
+	tr, _ := i18n.New("en")
+	if got := (&state{tr: tr}).hwErrText(sdcopy.ErrNotDir); !strings.Contains(got, "Insert the card, or choose another folder") {
+		t.Errorf("notdir: %q", got)
+	}
+	tr, _ = i18n.New("pl")
+	if got := (&state{tr: tr}).hwErrText(sdcopy.ErrNotDir); !strings.Contains(got, "Włóż kartę albo wybierz inny folder") {
+		t.Errorf("notdir pl: %q", got)
+	}
+
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+	s := h.s
+	asked := make(chan struct{}, 1)
+	s.dlg.chooseFolder = func() (string, error) { asked <- struct{}{}; return "", nil }
+	s.hwFollow(ide.HWStatus{Kind: ide.HWSDCard, Stage: ide.HWFailed, Err: sdcopy.ErrNotDir, Folder: "/Volumes/GONE"})
+	var act func()
+	for _, tt := range s.toasts.list {
+		for _, a := range tt.acts {
+			if a.label == "Choose Folder…" {
+				act = a.act
+			}
+		}
+	}
+	if act == nil {
+		t.Fatal("no Choose Folder action")
+	}
+	act()
+	h.waitFor("the folder dialog", func() bool { h.frame(); return len(asked) == 1 })
+	// Other failures keep their own actions only.
+	s.toasts.list = nil
+	s.hwFollow(ide.HWStatus{Kind: ide.HWSDCard, Stage: ide.HWFailed, Err: sdcopy.ErrNotFile})
+	for _, tt := range s.toasts.list {
+		for _, a := range tt.acts {
+			if a.label == "Choose Folder…" {
+				t.Error("Choose Folder offered for a file clash")
+			}
+		}
+	}
 }
