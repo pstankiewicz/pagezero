@@ -51,6 +51,7 @@ type refsPanel struct {
 
 	rowH, headerH int
 	closeBtn      btnState
+	chrome        listChrome
 }
 
 // maxRefRows bounds the rows the panel keeps.
@@ -278,6 +279,7 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Max: image.Pt(size.X, r.headerH)}.Op())
 	panelSem(r.title, s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, r)
+	selColor := r.chrome.begin(gtx, r, size)
 
 	label := func(x, y, w int, txt string, c color.NRGBA) {
 		if textSpy != nil {
@@ -304,13 +306,16 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 		rw := r.rows[idx]
 		y := r.headerH + i*r.rowH
 		if rw.item < 0 {
-			label(pad, y, size.X-2*pad, rw.head+"  ("+strconv.Itoa(rw.n)+")", (st.Kinds[syntax.Label]))
+			head := rw.head + "  (" + strconv.Itoa(rw.n) + ")"
+			semOnly(gtx, image.Rect(0, y, size.X, y+r.rowH), sem{label: head})
+			label(pad, y, size.X-2*pad, head, (st.Kinds[syntax.Label]))
 			continue
 		}
 		if idx == r.sel {
-			paint.FillShape(gtx.Ops, st.Selection, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+r.rowH)}.Op())
+			paint.FillShape(gtx.Ops, selColor, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+r.rowH)}.Op())
 		}
 		it := r.items[rw.item]
+		semOnly(gtx, image.Rect(0, y, size.X, y+r.rowH), listRowSem(strconv.Itoa(it.line+1)+", "+it.title, idx == r.sel))
 		label(2*pad, y, gutW, strconv.Itoa(it.line+1), (st.GutterText))
 		label(2*pad+gutW, y, size.X-2*pad-gutW-pad, it.title, (st.Kinds[syntax.Plain]))
 	}
