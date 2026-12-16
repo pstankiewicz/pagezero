@@ -4978,6 +4978,7 @@ hw_done_disk1541 = "Dysk zapisany na stacji {{.Drive}} ({{.Blocks}} bloków). Wy
 hw_failed_teensyrom = "Błąd TeensyROM: {{.Err}}"
 hw_failed_sdcard = "Kopiowanie na kartę nie udało się: {{.Err}}"
 hw_failed_disk1541 = "Zapis dysku nie udał się: {{.Err}}"
+hw_interrupted_disk1541 = "Zapis przerwany. Dysk w napędzie {{.Drive}} może być zapisany częściowo. Zapisz dysk ponownie albo sformatuj go przed użyciem."
 hw_notset_port = "Nie wybrano portu TeensyROM. Otwórz ustawienia i wybierz port."
 hw_notset_folder = "Nie wybrano folderu karty."
 hw_notset_tool = "Nie znaleziono OpenCBM (d64copy). Otwórz narzędzia, by go zainstalować lub wskazać."

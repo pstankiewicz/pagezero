@@ -41,6 +41,7 @@ const (
 	HWWrongKind                      // the build output is not what the hardware takes (Detail is its extension)
 	HWAskReplace                     // the file is on the card; ask before replacing (Path, Source, Folder)
 	HWConfirmDisk                    // ask before overwriting the disk in the drive (Path is the image, Drive)
+	HWInterrupted                    // a disk write was stopped half way: the disk may be incomplete (Drive, Path)
 )
 
 // What a HWNotSet refers to.
@@ -315,6 +316,12 @@ func (c *Controller) WriteDisk(image string) error {
 			}), false)
 		})
 		if err != nil {
+			if ctx.Err() != nil {
+				// d64copy was cut off in the middle of the write.
+				return hw(func(h *HWStatus) {
+					h.Kind, h.Stage, h.Drive, h.Path = HWDisk1541, HWInterrupted, drive, image
+				})
+			}
 			return failed(err)
 		}
 		return hw(func(h *HWStatus) {

@@ -161,7 +161,7 @@ func TestHardwareWriteDiskAndCancel(t *testing.T) {
 	if h.Stage != HWDone || h.Drive != 9 || detected != 9 || written != 9 || h.Done != 683 {
 		t.Errorf("%+v %d %d", h, detected, written)
 	}
-	// A cancelled write ends as cancelled, not as a failure.
+	// A cancelled write is neither a failure nor a plain "cancelled".
 	started := make(chan struct{})
 	r.ctl.deps.Hardware.DiskWrite = func(ctx context.Context, _ opencbm.Tools, _ string, _ int, _ func(opencbm.Progress)) (opencbm.Result, error) {
 		close(started)
@@ -173,8 +173,10 @@ func TestHardwareWriteDiskAndCancel(t *testing.T) {
 	}
 	<-started
 	r.ctl.Stop()
-	if st := r.wait("cancelled", idle); st.Kind != KindCancelled {
-		t.Errorf("status %+v", st)
+	// The disk may be half written: the status says so, it is not a plain
+	// "cancelled".
+	if h := hwDone(r, "interrupted"); h.Stage != HWInterrupted || h.Kind != HWDisk1541 || h.Drive != 9 || h.Err != nil {
+		t.Errorf("status %+v", h)
 	}
 	// A drive that does not answer stops before d64copy runs.
 	r.ctl.deps.Hardware.DiskDetect = func(context.Context, opencbm.Tools, int) (opencbm.Drive, error) {

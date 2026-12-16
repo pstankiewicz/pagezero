@@ -26,7 +26,7 @@ func TestHardwareMessagesBothLocales(t *testing.T) {
 		s := &state{tr: tr, keymap: ide.DefaultKeymap()}
 		var sts []ide.HWStatus
 		for _, k := range []ide.HWKind{ide.HWTeensyROM, ide.HWSDCard, ide.HWDisk1541} {
-			for _, st := range []ide.HWStage{ide.HWTesting, ide.HWTestOK, ide.HWSending, ide.HWDone, ide.HWFailed, ide.HWNotSet, ide.HWWrongKind, ide.HWAskReplace, ide.HWConfirmDisk} {
+			for _, st := range []ide.HWStage{ide.HWTesting, ide.HWTestOK, ide.HWSending, ide.HWDone, ide.HWFailed, ide.HWNotSet, ide.HWWrongKind, ide.HWAskReplace, ide.HWConfirmDisk, ide.HWInterrupted} {
 				sts = append(sts, ide.HWStatus{Kind: k, Stage: st, Path: "/x/a.prg", Detail: ".d64", Version: "v1", Drive: 9, Done: 1, Total: 2, Err: errors.New("x")})
 			}
 		}
@@ -187,4 +187,24 @@ func TestHardwareCmdStateDoesNoFileIO(t *testing.T) {
 	// Invalidating brings the new value in the background.
 	s.hwInvalidate()
 	h.waitFor("reload", func() bool { h.frame(); on, _ := s.cmdState(ide.CmdHWTeensyROM); return !on })
+}
+
+func TestHardwareInterruptedDiskWriteText(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &state{tr: tr, keymap: ide.DefaultKeymap()}
+		got := s.describe(ide.Status{Kind: ide.KindHardware, HW: ide.HWStatus{Kind: ide.HWDisk1541, Stage: ide.HWInterrupted, Drive: 9}})
+		if !strings.Contains(got, "9") || strings.Contains(got, "hw_") || strings.Contains(got, "{{") {
+			t.Errorf("%s: %q", lang, got)
+		}
+		// It names the risk and the next step.
+		for _, w := range map[string][]string{"en": {"half written", "again", "format"}, "pl": {"częściowo", "ponownie", "sformatuj"}}[lang] {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: %q lacks %q", lang, got, w)
+			}
+		}
+	}
 }

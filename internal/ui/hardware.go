@@ -312,6 +312,8 @@ func (s *state) hwText(h ide.HWStatus) string {
 		return s.tr.TF("hw_replace_msg", d)
 	case ide.HWConfirmDisk:
 		return s.tr.TF("hw_disk_msg", d)
+	case ide.HWInterrupted:
+		return s.tr.TF("hw_interrupted_disk1541", d)
 	}
 	return ""
 }
@@ -408,6 +410,10 @@ func (s *state) hwFollow(h ide.HWStatus) {
 		s.notify(n)
 	case ide.HWWrongKind:
 		s.notify(notice{kind: toastError, key: "hardware", text: s.hwText(h)})
+	case ide.HWInterrupted:
+		// The next step is to write the disk again; it asks first, as always.
+		s.notify(notice{kind: toastWarning, key: "hardware", text: s.hwText(h),
+			acts: []toastAct{{label: s.tr.T("hw_disk_btn"), act: func() { s.startHardware(ide.HWDisk1541, "") }, primary: true}}})
 	}
 }
 

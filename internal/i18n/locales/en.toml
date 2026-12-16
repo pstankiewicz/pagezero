@@ -4978,6 +4978,7 @@ hw_done_disk1541 = "Disk written to drive {{.Drive}} ({{.Blocks}} blocks). Remov
 hw_failed_teensyrom = "TeensyROM: {{.Err}}"
 hw_failed_sdcard = "Copy to the card failed: {{.Err}}"
 hw_failed_disk1541 = "Writing the disk failed: {{.Err}}"
+hw_interrupted_disk1541 = "Writing stopped. The disk in drive {{.Drive}} may be half written. Write the disk again, or format it, before you use it."
 hw_notset_port = "No TeensyROM port is set. Open Settings and choose the port."
 hw_notset_folder = "No card folder was chosen."
 hw_notset_tool = "OpenCBM (d64copy) was not found. Open Tools to install or locate it."
