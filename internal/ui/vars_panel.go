@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"slices"
 	"strconv"
 
 	"gioui.org/io/event"
@@ -87,26 +88,55 @@ func (s *state) varsCellColour(l *varalloc.Layout, a int) color.NRGBA {
 	return tok().Raised
 }
 
+// varsLegendEntry is one swatch of the legend.
+type varsLegendEntry struct {
+	txt string
+	col color.NRGBA
+}
+
+// varsLegendEntries are the swatches of the legend: the fixed kinds of cells
+// and one for each group of variables in use, in the colour the grid gives
+// that group (both come from varsGroupColour of the group's index).
+func (s *state) varsLegendEntries(l *varalloc.Layout) []varsLegendEntry {
+	t := tok()
+	out := []varsLegendEntry{
+		{s.tr.T("vars_legend_free"), t.Raised},
+		{s.tr.T("vars_legend_cpu"), t.Border},
+		{s.tr.T("vars_legend_kernal"), theme.Mix(t.Base, t.Hue.Red, 0.55)},
+		{s.tr.T("vars_legend_basic"), theme.Mix(t.Base, t.Hue.Grey, 0.7)},
+	}
+	var seen []int
+	if l != nil {
+		for _, v := range l.Vars {
+			gi := l.GroupIndex(v.Group)
+			if slices.Contains(seen, gi) {
+				continue
+			}
+			seen = append(seen, gi)
+			name := s.tr.T("vars_legend_vars")
+			if g := l.Groups[min(gi, len(l.Groups)-1)]; g != "" {
+				name = g
+			}
+			out = append(out, varsLegendEntry{name, varsGroupColour(gi)})
+		}
+	}
+	if len(seen) == 0 {
+		out = append(out, varsLegendEntry{s.tr.T("vars_legend_vars"), varsGroupColour(0)})
+	}
+	return out
+}
+
 // varsLegend draws (or, with draw false, only measures) what the colours of
 // the grid mean: free, the processor port, KERNAL, BASIC and the user's
 // variables, as swatches with names that wrap by measured width. It returns
 // the height.
-func (s *state) varsLegend(gtx layout.Context, p image.Point, w int, draw bool) int {
+func (s *state) varsLegend(gtx layout.Context, p image.Point, w int, draw bool, l *varalloc.Layout) int {
 	t := tok()
 	lh := s.textH(gtx, varsTextSp)
 	sq := lh - gtx.Dp(4)
 	gap, sep := gtx.Dp(4), gtx.Dp(12)
 	x, y := 0, 0
-	for _, e := range []struct {
-		txt string
-		col color.NRGBA
-	}{
-		{s.tr.T("vars_legend_free"), t.Raised},
-		{s.tr.T("vars_legend_cpu"), t.Border},
-		{s.tr.T("vars_legend_kernal"), theme.Mix(t.Base, t.Hue.Red, 0.55)},
-		{s.tr.T("vars_legend_basic"), theme.Mix(t.Base, t.Hue.Grey, 0.7)},
-		{s.tr.T("vars_legend_vars"), varsGroupColour(0)},
-	} {
+	for _, e := range s.varsLegendEntries(l) {
 		txt := e.txt
 		ew := sq + gap + s.textW(gtx, txt, varsTextSp)
 		if x > 0 && x+ew > w {
@@ -440,7 +470,7 @@ func (s *state) varsBody(gtx layout.Context, body image.Rectangle, l *varalloc.L
 	}
 	// The legend under the grid takes its height from the grid's.
 	legendW := availW + labW
-	legendH := s.varsLegend(gtx, image.Point{}, legendW, false)
+	legendH := s.varsLegend(gtx, image.Point{}, legendW, false, l)
 	availH -= legendH + pad/2
 	cell := max(min(availH, availW)/16, gtx.Dp(4))
 	cell = min(cell, gtx.Dp(24))
@@ -472,7 +502,7 @@ func (s *state) varsBody(gtx layout.Context, body image.Rectangle, l *varalloc.L
 			outline(gtx, r, t.Focus)
 		}
 	}
-	s.varsLegend(gtx, image.Pt(body.Min.X+pad, g.grid.Max.Y+pad/2), legendW, true)
+	s.varsLegend(gtx, image.Pt(body.Min.X+pad, g.grid.Max.Y+pad/2), legendW, true, l)
 	// The list.
 	lx := g.grid.Max.X + 2*pad
 	ly := body.Min.Y

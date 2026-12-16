@@ -307,16 +307,45 @@ func TestVarsMapLegend(t *testing.T) {
 			h.frame()
 			textSpy = nil
 			all := strings.Join(drawn, "\n")
-			for _, k := range []string{"vars_legend_free", "vars_legend_cpu", "vars_legend_kernal", "vars_legend_basic", "vars_legend_vars"} {
+			for _, k := range []string{"vars_legend_free", "vars_legend_cpu", "vars_legend_kernal", "vars_legend_basic"} {
 				txt := h.s.tr.T(k)
 				if txt == k || !strings.Contains(all, txt) {
 					t.Errorf("%s %d: legend entry %q (%q) is not drawn", lang, w, k, txt)
 				}
 			}
+			if !strings.Contains(all, "game") {
+				t.Errorf("%s %d: the group of the variables is not in the legend", lang, w)
+			}
 			g := &h.s.vars.geo
 			if g.grid.Dy() < 16*4 {
 				t.Errorf("%s %d: the grid shrank to %v", lang, w, g.grid)
 			}
+		}
+	}
+}
+
+// The legend names each group of variables in use with the colour the grid
+// gives its cells (A13-P6): "game" is not blue in the legend and green in
+// the grid.
+func TestVarsLegendSwatchMatchesGrid(t *testing.T) {
+	for _, th := range []string{"pagezero-light", "pagezero-dark"} {
+		h := varsHarness(t, "en", uiVars)
+		uxTheme(h, th)
+		h.s.runCommand(ide.CmdViewVarsMap)
+		h.frame()
+		l := h.s.vars.res.Layout
+		cell := h.s.varsCellColour(l, int(l.Vars[0].Addr))
+		var found bool
+		for _, e := range h.s.varsLegendEntries(l) {
+			if e.txt == "game" {
+				found = true
+				if e.col != cell {
+					t.Errorf("%s: swatch %v, grid %v", th, e.col, cell)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: no swatch for the group game", th)
 		}
 	}
 }
