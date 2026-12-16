@@ -31,3 +31,4 @@ history of this file.
 - f27-zpalloc-cc65 merged: cc65 zp vars via zpsym + generated vars.s, proven 2-byte zp store with real cl65.
 - f27-lsp-docs merged (0d48184d): VS Code snippet fixed to glspc settings from its package.json; nvim test of the manual snippet. Started f27-loaders (item 18).
 - f27-dap merged (affab43d): real VICE DAP session test passes; editor configs untested. Removed stale duplicate allocator CHANGELOG entry.
+- f27-flow merged (fb736207). Started f27-vicxray (item 20, go-architect on sonnet, phased).
