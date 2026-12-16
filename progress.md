@@ -28,3 +28,4 @@ history of this file.
 - f27-routines-vice merged (77b7c298): 9 routines pass in real VICE; mouse and real key wiring unverified. OPEN OWNER QUESTION: SID noise test uses -sounddev wav into a temp file (dummy does not clock SID) vs CLAUDE.md rule 'VICE in tests runs with -sounddev dummy'. Started f27-dap (item 16).
 - f27-zpalloc merged (0c78c03c). Follow-up f27-zpalloc-real (real acme/64tass/ca65/cc65). Started f27-flow (item 17).
 - f27-lsp merged (f335aef0): checked by hand in headless nvim 0.12 (hover works). Follow-up f27-lsp-docs (nvim version, VS Code/Zed/Helix snippets checked against docs, nvim test). f27-zpalloc-real merged (fab8a019); follow-up f27-zpalloc-cc65 (zp mode for cc65 via zpsym).
+- f27-zpalloc-cc65 merged: cc65 zp vars via zpsym + generated vars.s, proven 2-byte zp store with real cl65.
