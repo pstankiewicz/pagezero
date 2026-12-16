@@ -2943,8 +2943,12 @@ parts = [
 Other loaders were researched (`docs/loaders.md`). Sparkle 3.4 (BSD-3-Clause)
 has a command line but is not integrated yet; Krill's loader is a source
 library you link into your program, with no command that makes a disk from a
-list of parts. Not tried with a real `spin` here (the test is gated by
-`PAGEZERO_TEST_SPIN`).
+list of parts. Verified on macOS (2026-12-16) with `spin` 3.1 built from the
+official source (with xa 2.4.1) and VICE 3.10: the template builds a disk, a
+bad file name gives `spin: fopen: ...` as parsed, and the disk boots in VICE
+with true drive emulation and part 2 runs (tests gated by `PAGEZERO_TEST_SPIN`
+and `PAGEZERO_VICE_TESTS=1`). Not tried: the Windows download, the Linux
+binaries, data file parts in a real run, `tracks = 40`.
 
 ## 9. The window and the editor
 
