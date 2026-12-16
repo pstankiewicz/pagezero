@@ -37,6 +37,10 @@ const (
 	flowGapY    = 16.0
 	flowMinZoom = 0.15
 	flowMaxZoom = 2.5
+	// flowFitMinZoom is the smallest zoom a fit chooses: the text of a node is
+	// then flowNodeSp (11 sp), so it stays readable; a graph that does not fit
+	// at that zoom starts at its entry points and is panned.
+	flowFitMinZoom = 1.0
 	flowTextSp  = unit.Sp(12)
 	// flowRowMaxLines caps the lines of one wrapped row of the side strip.
 	flowRowMaxLines = 6
@@ -450,9 +454,9 @@ func (s *state) flowCanvas(gtx layout.Context) {
 	if f.fitReq && cv.Dx() > 0 && cv.Dy() > 0 {
 		f.fitReq, f.fitSize, f.touched = false, cv.Size(), false
 		z := min(float64(cv.Dx()-2*gtx.Dp(12))/(ww*float64(dp)), float64(cv.Dy()-2*gtx.Dp(12))/(wh*float64(dp)))
-		f.zoom = float32(min(max(z, flowMinZoom), 1.2))
-		f.panX = (float32(cv.Dx()) - float32(ww)*dp*f.zoom) / 2
-		f.panY = (float32(cv.Dy()) - float32(wh)*dp*f.zoom) / 2
+		f.zoom = float32(min(max(z, flowFitMinZoom), 1.2))
+		f.panX = max((float32(cv.Dx())-float32(ww)*dp*f.zoom)/2, float32(gtx.Dp(12)))
+		f.panY = max((float32(cv.Dy())-float32(wh)*dp*f.zoom)/2, float32(gtx.Dp(12)))
 	}
 	u := dp * f.zoom
 	at := func(x, y float64) image.Point {

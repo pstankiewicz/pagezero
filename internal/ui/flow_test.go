@@ -381,10 +381,23 @@ func TestFlowOpensFitted(t *testing.T) {
 		if len(f.geo.nodes) == 0 {
 			t.Fatal("no nodes")
 		}
-		for id, r := range f.geo.nodes {
-			if !r.In(f.geo.canvas) {
-				t.Errorf("%d: routine %d at %v is outside %v", w, id, r, f.geo.canvas)
+		// The text of a fitted node is at least 11 sp (A13-S4); a graph that
+		// does not fit at that size is panned from its entry points, so the
+		// first routine is inside the canvas.
+		if f.zoom*flowNodeSp < 11 {
+			t.Errorf("%d: node text %v sp", w, f.zoom*flowNodeSp)
+		}
+		if r := f.geo.nodes[flowNode(t, h, "start")]; !r.In(f.geo.canvas) {
+			t.Errorf("%d: the entry routine at %v is outside %v", w, r, f.geo.canvas)
+		}
+		inside := 0
+		for _, r := range f.geo.nodes {
+			if r.In(f.geo.canvas) {
+				inside++
 			}
+		}
+		if w >= 1280 && inside < 2 {
+			t.Errorf("%d: only %d routines inside the canvas", w, inside)
 		}
 	}
 }
