@@ -9,6 +9,7 @@ import (
 
 	"gioui.org/io/key"
 
+	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
 	"pagezero/internal/toolchain"
@@ -257,6 +258,36 @@ func TestVarsMapBothLocalesAndNarrow(t *testing.T) {
 			h.press(key.NameEscape, 0)
 			if h.s.vars.visible {
 				t.Error("Escape did not close the panel")
+			}
+		}
+	}
+}
+
+// "1 byte", "2 bytes" in English; Polish has bajt, bajty and bajtów, also in
+// the texts that carry a byte count (ux-principles 2.2).
+func TestBytesTextPlurals(t *testing.T) {
+	want := map[string]map[int]string{
+		"en": {0: "0 bytes", 1: "1 byte", 2: "2 bytes", 5: "5 bytes"},
+		"pl": {0: "0 bajtów", 1: "1 bajt", 2: "2 bajty", 3: "3 bajty", 5: "5 bajtów", 12: "12 bajtów", 22: "22 bajty"},
+	}
+	for lang, m := range want {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := &harness{s: &state{tr: tr}}
+		for n, w := range m {
+			if got := h.s.bytesText(n); got != w {
+				t.Errorf("%s %d: %q, want %q", lang, n, got, w)
+			}
+		}
+		for _, key := range []string{"vars_cell_var", "routines_zp_bad", "routines_zp_use"} {
+			got := h.s.tr.TF(key, map[string]any{"Name": "x", "Bytes": h.s.bytesText(2), "Group": "g", "Range": "$FB-$FC", "Default": "$FB", "Note": "n"})
+			if strings.Contains(got, "<no value>") || strings.Contains(got, "{{") || strings.Contains(got, "Size") {
+				t.Errorf("%s %s: %q", lang, key, got)
+			}
+			if lang == "pl" && strings.Contains(got, "2 bajtów") {
+				t.Errorf("pl %s: %q", key, got)
 			}
 		}
 	}

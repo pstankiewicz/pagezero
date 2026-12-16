@@ -110,7 +110,7 @@ func (s *state) varsCellLines(l *varalloc.Layout, a int) []string {
 	lines := []string{head}
 	for _, u := range c.Users {
 		v := l.Vars[u]
-		lines = append(lines, s.tr.TF("vars_cell_var", map[string]any{"Name": v.Name, "Size": v.Size, "Group": v.Group}))
+		lines = append(lines, s.tr.TF("vars_cell_var", map[string]any{"Name": v.Name, "Bytes": s.bytesText(v.Size), "Group": v.Group}))
 	}
 	switch {
 	case c.Sys == varalloc.OwnerFree:

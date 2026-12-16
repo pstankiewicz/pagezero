@@ -252,6 +252,18 @@ func (s *state) stopAnimCapture() {
 	s.status = s.tr.T("cap_stopping")
 }
 
+// bytesText is "N bytes" with the right plural form in both languages.
+func (s *state) bytesText(n int) string {
+	d := map[string]any{"N": n}
+	switch plCount(n) {
+	case 0:
+		return s.tr.TF("bytes_one", d)
+	case 1:
+		return s.tr.TF("bytes_few", d)
+	}
+	return s.tr.TF("bytes_many", d)
+}
+
 // animFrames is "N frames" with the right Polish plural form.
 func (s *state) animFrames(n int) string {
 	d := map[string]any{"N": n}
