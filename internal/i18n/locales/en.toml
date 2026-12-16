@@ -4507,6 +4507,9 @@ xt_where_zx0 = "The reference ZX0 compressor comes as source: build it with make
 xt_purpose_tscrunch = "Packs a program into a self-extracting one (Build > Compare Packers shows size and unpack time)."
 xt_purpose_dali = "Packs a program into a self-extracting one with the ZX0 format (bitfire)."
 xt_purpose_zx0 = "Compresses data with the ZX0 format; compared with the packers, not used for pack."
+xt_where_opencbm = "OpenCBM (GPL-2.0-only) drives a real 1541 through a ZoomFloppy or XUM1541 adapter. Install it with Homebrew or apt, or install it from its web page on Windows, then locate d64copy and cbmctrl."
+xt_purpose_d64copy = "Writes a .d64 disk image to a real 1541 (Build > Real Hardware > Write Disk to 1541)."
+xt_purpose_cbmctrl = "Looks for the 1541 on the adapter before and when you test the drive."
 
 cmd_file_localHistory = "Local History…"
 cmd_file_localHistoryRestore = "Restore Local History Version"

@@ -46,6 +46,8 @@ var ToolKeys = []ToolKey{
 	{"tscrunch", "tscrunch"},
 	{"dali", "dali"},
 	{"zx0", "zx0"},
+	{"d64copy", "d64copy"},
+	{"cbmctrl", "cbmctrl"},
 	{"sidreloc", "sidreloc"},
 	{"clangd", "clangd"},
 	{"git", "git"},
@@ -104,6 +106,10 @@ func (s Settings) Tool(id string) string {
 		return t.Dali
 	case "zx0":
 		return t.ZX0
+	case "d64copy":
+		return t.D64Copy
+	case "cbmctrl":
+		return t.CbmCtrl
 	case "sidreloc":
 		return t.Sidreloc
 	case "clangd":

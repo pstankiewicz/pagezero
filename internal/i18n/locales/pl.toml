@@ -4507,6 +4507,9 @@ xt_where_zx0 = "Wzorcowy kompresor ZX0 jest dostępny jako kod źródłowy: zbud
 xt_purpose_tscrunch = "Pakuje program do samorozpakowującego się (Budowanie > Porównaj pakery pokazuje rozmiar i czas rozpakowania)."
 xt_purpose_dali = "Pakuje program do samorozpakowującego się w formacie ZX0 (bitfire)."
 xt_purpose_zx0 = "Kompresuje dane w formacie ZX0; porównywany z pakerami, nie używany w pack."
+xt_where_opencbm = "OpenCBM (GPL-2.0-only) obsługuje prawdziwą stację 1541 przez adapter ZoomFloppy lub XUM1541. Zainstaluj go przez Homebrew lub apt, a w Windows z jego strony, potem wskaż d64copy i cbmctrl."
+xt_purpose_d64copy = "Zapisuje obraz dysku .d64 na prawdziwej stacji 1541 (Build > Prawdziwy sprzęt > Zapisz dysk na 1541)."
+xt_purpose_cbmctrl = "Szuka stacji 1541 na adapterze przed zapisem i przy teście stacji."
 
 cmd_file_localHistory = "Historia lokalna…"
 cmd_file_localHistoryRestore = "Przywróć wersję z historii lokalnej"

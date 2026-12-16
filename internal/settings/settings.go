@@ -117,6 +117,10 @@ type Tools struct {
 	TSCrunch string `toml:"tscrunch"`
 	Dali     string `toml:"dali"`
 	ZX0      string `toml:"zx0"`
+	// D64Copy and CbmCtrl are the OpenCBM programs that write a .d64 to a
+	// real 1541 and look for the drive; empty means the plain name in PATH.
+	D64Copy string `toml:"d64copy"`
+	CbmCtrl string `toml:"cbmctrl"`
 	// DefaultAssembler is "" or "auto", or an assembler ID used when a source
 	// gives no hint (see the toolchain package).
 	DefaultAssembler string `toml:"default_assembler"`
@@ -490,6 +494,8 @@ type Settings struct {
 	Guide    Guide    `toml:"guide"`
 	// Ultimate is the real hardware to run on (user settings only).
 	Ultimate Ultimate `toml:"ultimate"`
+	// Hardware is the real hardware to copy to (user settings only).
+	Hardware Hardware `toml:"hardware"`
 	// Trust lists the folders the user trusts (see AddTrustedFolder). It is
 	// a user setting only: a project file cannot name it.
 	Trust Trust `toml:"trust"`
@@ -649,6 +655,9 @@ func (s Settings) Validate() error {
 	if err := s.Ultimate.validate(); err != nil {
 		return err
 	}
+	if err := s.Hardware.validate(); err != nil {
+		return err
+	}
 	if n := s.Profiler.TimelineCaptures; n < 0 || n > MaxTimelineCaptures {
 		return fmt.Errorf("settings: profiler.timeline_captures %d must be between 0 and %d", n, MaxTimelineCaptures)
 	}
@@ -678,7 +687,7 @@ func (s Settings) Validate() error {
 		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
 		"tools.default_compiler": s.Tools.DefaultCompiler, "tools.clangd": s.Tools.Clangd, "tools.git": s.Tools.Git,
 		"tools.sidreloc": s.Tools.Sidreloc, "tools.exomizer": s.Tools.Exomizer,
-		"tools.tscrunch": s.Tools.TSCrunch, "tools.dali": s.Tools.Dali, "tools.zx0": s.Tools.ZX0,
+		"tools.d64copy": s.Tools.D64Copy, "tools.cbmctrl": s.Tools.CbmCtrl, "tools.tscrunch": s.Tools.TSCrunch, "tools.dali": s.Tools.Dali, "tools.zx0": s.Tools.ZX0,
 	} {
 		if err := checkValue(v); err != nil {
 			return fmt.Errorf("settings: %s: %w", name, err)
