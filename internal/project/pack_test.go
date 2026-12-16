@@ -34,6 +34,27 @@ func TestPackTarget(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+	// The other packers PageZero knows take their own options.
+	for _, body := range []string{
+		"pack = \"tscrunch\"\npack_options = [\"-q\", \"-b\", \"-x2\"]",
+		"pack = \"dali\"\npack_start = 0xC000\npack_options = [\"--small\", \"--effect\", \"--cli\"]",
+	} {
+		if _, err := parse([]byte("[[targets]]\nsources = [\"main.asm\"]\n"+body+"\n"), t.TempDir(), false); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	for name, body := range map[string]string{
+		"tscrunch address":     "pack = \"tscrunch\"\npack_options = [\"-x\"]",
+		"tscrunch dali option": "pack = \"tscrunch\"\npack_options = [\"--small\"]",
+		"dali file":            "pack = \"dali\"\npack_options = [\"--prefix-file\"]",
+		"dali sfx":             "pack = \"dali\"\npack_options = [\"--sfx_plus4\"]",
+		"exomizer dali option": "pack = \"exomizer\"\npack_options = [\"--small\"]",
+		"zx0 is data only":     "pack = \"zx0\"",
+	} {
+		if _, err := parse([]byte("[[targets]]\nsources = [\"main.asm\"]\n"+body+"\n"), t.TempDir(), false); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
 	// A disk target cannot be packed.
 	if _, err := parse([]byte("[[targets]]\nname = \"d\"\noutput = \"build/d.d64\"\npack = \"exomizer\"\n"), t.TempDir(), false); err == nil {
 		t.Error("a disk target was accepted with pack")

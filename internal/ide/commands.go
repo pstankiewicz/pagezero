@@ -31,8 +31,11 @@ const (
 	// CmdPrgExportListing and CmdPrgExportSource export the BASIC listing
 	// and the disassembly of the .prg inspector as source files.
 	CmdPrgExportListing Command = "prg.exportListing"
-	CmdPrgExportSource  Command = "prg.exportSource"
-	CmdStop             Command = "stop"
+	// CmdBuildComparePackers builds the target once, packs it with every
+	// installed packer and lists size and unpacking time of each.
+	CmdBuildComparePackers Command = "build.comparePackers"
+	CmdPrgExportSource     Command = "prg.exportSource"
+	CmdStop                Command = "stop"
 	// CmdRunUltimate builds and sends the program to the Ultimate of the
 	// settings; CmdTestUltimate only checks the connection.
 	CmdRunUltimate  Command = "run.ultimate"
@@ -170,6 +173,15 @@ const (
 	CmdCoverageStop  Command = "coverage.stop"
 	CmdCoverageClear Command = "coverage.clear"
 	CmdViewCoverage  Command = "view.coverage"
+
+	// The 6502 scratchpad: show or hide it, run what is typed in it, reset
+	// its machine, copy the entries as source and use the project's labels.
+	// They have no default key.
+	CmdViewScratchpad    Command = "view.scratchpad"
+	CmdScratchpadRun     Command = "scratchpad.run"
+	CmdScratchpadReset   Command = "scratchpad.reset"
+	CmdScratchpadCopy    Command = "scratchpad.copy"
+	CmdScratchpadSymbols Command = "scratchpad.symbols"
 
 	// The graphics editors: edit the data block at the caret, import a
 	// picture, open a graphics file, and switch between the open editors and
@@ -465,7 +477,7 @@ var AllCommands = []Command{
 	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditUndoBulk, CmdEditUndoDelete, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdProblemsTestsOnly, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard, CmdSIDAddToProject,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdGoRefNext, CmdGoRefPrev, CmdGoNextBookmark, CmdGoPrevBookmark, CmdTabNext, CmdTabPrev, CmdTabOrderNext, CmdTabOrderPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
+	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource, CmdBuildComparePackers,
 	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdDebugToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList, CmdUndoLastStep, CmdLivePreview, CmdApplyOnSave, CmdInlineValues,
@@ -474,6 +486,7 @@ var AllCommands = []Command{
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdCaptureFrame, CmdDriveCodeToggle, CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
+	CmdViewScratchpad, CmdScratchpadRun, CmdScratchpadReset, CmdScratchpadCopy, CmdScratchpadSymbols,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers, CmdGfxD018,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportAsm, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolAnimTable, CmdToolMux, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,

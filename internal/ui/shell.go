@@ -499,6 +499,13 @@ func (s *state) layoutShell(gtx layout.Context) {
 				return d
 			}))
 		}
+		if s.pad.visible {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutScratchpad(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
 		if s.refs.visible {
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutRefs(gtx)

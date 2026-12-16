@@ -11,6 +11,19 @@ import (
 // is a Packer in Settings.Packers.
 const ExomizerID = "exomizer"
 
+// The other packers PageZero knows by name; like exomizer their program is a
+// Tools setting and their command line is made by PageZero.
+const (
+	TSCrunchID = "tscrunch"
+	DaliID     = "dali"
+	ZX0ID      = "zx0"
+)
+
+// KnownPackerID reports whether id is a packer with its own Tools setting.
+func KnownPackerID(id string) bool {
+	return id == ExomizerID || id == TSCrunchID || id == DaliID || id == ZX0ID
+}
+
 // Limits of a Packer.
 const (
 	MaxPackers      = 16
@@ -70,8 +83,8 @@ func (s Settings) validatePackers() error {
 		if !ValidPackerID(id) {
 			return fmt.Errorf("settings: packers.%s: invalid packer ID (lower-case letters, digits, '-' and '_', up to %d)", id, MaxPackerIDLen)
 		}
-		if id == ExomizerID {
-			return fmt.Errorf("settings: packers.%s: exomizer is set with tools.exomizer", id)
+		if KnownPackerID(id) {
+			return fmt.Errorf("settings: packers.%s: %s is set with tools.%s", id, id, id)
 		}
 		p := s.Packers[id]
 		if err := checkValue(p.Program); err != nil {

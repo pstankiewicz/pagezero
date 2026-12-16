@@ -210,7 +210,8 @@ type state struct {
 	panel                  problemsPanel
 	refs                   refsPanel // the references panel
 	bm                     bookmarksPanel
-	bmSeq                  uint64 // the bookmark version the session has
+	bmSeq                  uint64    // the bookmark version the session has
+	pad                    scratchUI // the 6502 scratchpad
 	prev                   previewPanel
 	trust                  trustState
 	mega65Warned           bool     // the Windows network warning of the MEGA65 debugger was accepted in this run
@@ -296,6 +297,7 @@ type state struct {
 	td         *toolDlg                  // the open tool dialog (tables, gradients, text, calculator)
 	lint       []problems.Problem        // findings of the 6502 performance lint
 	asmt       asmTestState              // the 6502 unit tests
+	pcmp       packCmpState              // Compare Packers (packcmp.go)
 	gt         gameTestState             // the recorded-input game tests
 	sym        symState
 	refJob     *refJob
@@ -460,6 +462,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerToolCommands()
 	s.registerAsmTestCommands()
 	s.registerMemmapCommands()
+	s.registerScratchpadCommands()
 	s.registerMusicCommands()
 	s.registerProjectCommands()
 	s.registerSIDCommands()

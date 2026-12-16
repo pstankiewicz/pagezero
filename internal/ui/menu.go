@@ -170,6 +170,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(hasProject || s.folderWithoutProject(), whyProject)
 	case ide.CmdDriveCodeToggle:
 		return gate(code && s.driveCodeFile() != "", whyFile)
+	case ide.CmdBuildComparePackers:
+		why, _ := s.packCmpWhy()
+		return gate(why == "", why)
 	case ide.CmdPrgExportListing:
 		v := s.currentPRG()
 		return gate(v != nil && len(v.info.Listings) > 0, whyGeneric)
@@ -219,6 +222,11 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(on, whyGeneric)
 	case ide.CmdPreviewOptimize:
 		return gate(s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur)), whyGeneric)
+	case ide.CmdViewScratchpad:
+		return gate(true, whyGeneric)
+	case ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols:
+		on, _ := s.scratchCmdState(c)
+		return gate(on, whyGeneric)
 	case ide.CmdToolTable, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc, ide.CmdToolGradient, ide.CmdToolMux:
 		return gate(true, whyGeneric)
 	case ide.CmdToolLint:
@@ -354,7 +362,7 @@ func c64OnlyCommand(c ide.Command) bool {
 	switch c {
 	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject,
 		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxInsertBinary, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI, ide.CmdGfxD018,
-		ide.CmdToolMux:
+		ide.CmdBuildComparePackers, ide.CmdToolMux:
 		return true
 	}
 	return false
@@ -437,7 +445,7 @@ func (s *state) initMenu() {
 				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
 			}
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar), sepItem,
-				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdViewBookmarks, ide.CmdToggleHelp),
+				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdViewBookmarks, ide.CmdViewScratchpad, ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols, ide.CmdToggleHelp),
 				subm(s.tr.T("menu_view_split"), ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup),
 				subm(s.tr.T("menu_view_editor"), ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewFoldComments, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage),
 				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
@@ -454,7 +462,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
-			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound),
+			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdBuildComparePackers),
 				[]menuItem{{label: s.tr.T("menu_build_ultimate"), sub: func() []menuItem {
 					return cmds(ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate)
 				}}}, sepItem,
@@ -949,6 +957,10 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.prev.visible
 	case ide.CmdToggleMemMap:
 		return s.mm.visible
+	case ide.CmdViewScratchpad:
+		return s.pad.visible
+	case ide.CmdScratchpadSymbols:
+		return s.pad.symbols
 	case ide.CmdMusicToggle:
 		return s.mus.visible && s.mus.tab == musicTabTunes
 	case ide.CmdSFXToggle:

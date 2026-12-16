@@ -32,14 +32,17 @@ func checkPack(t *Target, field string, add addFunc) {
 		add(field+".pack_options", "prj_pack_many", fmt.Sprint(MaxPackOptions), "too many packer options (limit %d)", MaxPackOptions)
 		t.PackOptions = t.PackOptions[:MaxPackOptions]
 	}
-	if len(t.PackOptions) > 0 && t.Pack != toolchain.PackExomizer {
-		add(field+".pack_options", "prj_pack_fields", "", "pack_options apply to pack = %q only; other packers are set up in the user settings", toolchain.PackExomizer)
+	if len(t.PackOptions) > 0 && !toolchain.IsSFXPacker(t.Pack) {
+		add(field+".pack_options", "prj_pack_fields", "", "pack_options apply to pack = \"exomizer\", \"tscrunch\" and \"dali\" only; other packers are set up in the user settings")
 		return
 	}
 	for j, o := range t.PackOptions {
-		if !toolchain.ExomizerOption(o) {
+		if !toolchain.PackerOption(t.Pack, o) {
 			add(fmt.Sprintf("%s.pack_options[%d]", field, j), "prj_pack_option", fmt.Sprintf("%q", o), "packer option %q is not allowed in a project file", o)
 		}
+	}
+	if t.Pack == toolchain.PackZX0 {
+		add(field+".pack", "prj_pack_data", "", "zx0 makes data only, not a program that runs; use tscrunch, dali or exomizer")
 	}
 }
 

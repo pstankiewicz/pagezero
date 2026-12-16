@@ -112,6 +112,12 @@ func SettingValue(s settings.Settings, key Setting) string {
 			return t.Sidreloc
 		case "exomizer":
 			return t.Exomizer
+		case "tscrunch":
+			return t.TSCrunch
+		case "dali":
+			return t.Dali
+		case "zx0":
+			return t.ZX0
 		}
 	case table == "vice":
 		return s.Vice[name]

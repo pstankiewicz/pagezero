@@ -57,6 +57,7 @@ Contents:
     - 9.1 [The Git panel](#91-the-git-panel)
 10. [The 6502 panel, memory map and gutter](#10-the-6502-panel-memory-map-and-gutter)
     - 10.1 [6502 unit tests](#101-6502-unit-tests)
+    - 10.2 [The 6502 scratchpad](#102-the-6502-scratchpad)
 11. [Debugger](#11-debugger)
 12. [Profiler and raster timeline](#12-profiler-and-raster-timeline)
 13. [Documentation of every memory cell](#13-documentation-of-every-memory-cell)
@@ -1357,8 +1358,8 @@ until then it uses no memory. The format of the entries is in
 `Tools > Tools and Emulators…` (also in the command palette) lists every
 external program and data file PageZero can use: the VICE emulators (C64,
 VIC-20, Plus/4, C128) and the C64 ROMs of your VICE, the assemblers, the C
-compilers, Prog8, MOSpeed, the Java runtime, exomizer, clangd, git,
-sidreloc, the trackers and their exporters, your HVSC folder, the images of
+compilers, Prog8, MOSpeed, the Java runtime, exomizer, TSCrunch, dali, ZX0,
+clangd, git, sidreloc, the trackers and their exporters, your HVSC folder, the images of
 the BASIC extensions (Simons' BASIC, TSB, TSB Neo) and the images of the
 languages planned for later versions (COMAL 80, C64 Logo, Oxford Pascal,
 Pascal 64, durexForth). The X16's emulator is listed as `x16emu (Commander
@@ -1369,6 +1370,15 @@ of release r49 with its ROM beside the program); on macOS and Linux, take
 the zip for your processor from the project's release page and use Locate.
 When a run needs x16emu and it is not set, the status bar offers **Install or
 Locate…** as for VICE.
+
+The packers: **TSCrunch** (Apache-2.0) can be installed on Windows (the
+pinned x64 release, checked by its SHA-256); its macOS and Linux releases are
+one per processor, so there you download the release for your processor and
+use Locate. **dali** (bitfire, BSD-3-Clause) and the reference **ZX0**
+compressor (BSD-3-Clause) come as source only; build them and use Locate. The
+settings keys are `tools.tscrunch`, `tools.dali` and `tools.zx0`. When a
+build needs a packer that is missing, the message says so and offers Open
+Tools.
 
 Each row shows the state of the tool: **found** (with its version, when the
 tool tells it), **missing**, **too old** (VICE before 3.10, Java before 11)
@@ -1912,9 +1922,9 @@ names only the packer; the program is in your settings.
 [[targets]]
 name = "main"
 sources = ["src/main.asm"]
-pack = "exomizer"             # exomizer, or the ID of a packer in your settings
+pack = "exomizer"             # exomizer, tscrunch, dali, or the ID of a packer in your settings
 pack_start = 0x0810           # optional: where the packed program starts
-pack_options = ["-q", "-p8"]  # optional, exomizer only
+pack_options = ["-q", "-p8"]  # optional, for exomizer, tscrunch and dali
 ```
 
 - With `pack = "exomizer"` PageZero runs `exomizer sfx <start> [options] -o
@@ -1923,6 +1933,22 @@ pack_options = ["-q", "-p8"]  # optional, exomizer only
   only `-q`, `-B`, `-n`, `-x1` to `-x3` and `-p1` to `-p32`: a project cannot pass
   anything that names a file. Set the program in `tools.exomizer` (or put
   `exomizer` in `PATH`).
+- With `pack = "tscrunch"` PageZero runs `tscrunch [options] -x <start> <in>
+  <out>` (TSCrunch 1.3.2: `-x` makes a self-extracting program; `-x2` in
+  `pack_options` puts its decruncher on the stack instead of the zero page).
+  `pack_options` takes only `-q`, `-b` (blank the screen while unpacking) and
+  `-x2`.
+- With `pack = "dali"` PageZero runs `dali [options] --sfx <start> -o <out>
+  <in>` (dali 0.3.5, a ZX0 re-encoder with a C64 decruncher). `pack_options`
+  takes only `--small`, `--effect` and `--cli`.
+- TSCrunch and dali need the address the unpacked program starts at: give
+  `pack_start`, or leave it out and PageZero reads the `SYS` line of the
+  program. A BASIC target has neither, so use exomizer for it. The programs
+  are set in `tools.tscrunch` and `tools.dali` (or in `PATH`); both are shown
+  in the Tools window.
+- ZX0 (the reference `zx0` compressor) writes raw data, not a program that
+  runs, so `pack = "zx0"` is refused; it appears in the comparison below as
+  "data only".
 - Any other packer is set up in `settings.toml` and named by its ID:
 
   ```toml
@@ -1945,6 +1971,34 @@ pack_options = ["-q", "-p8"]  # optional, exomizer only
 - Debug information stays that of the unpacked program: the addresses are
   those after the packer has expanded it. Disk and cartridge targets are not
   packed; pack the programs that go on them.
+
+#### Compare Packers
+
+`Build > Compare Packers…` (also in the command palette) builds the current
+target once, without its packer and in a folder of its own (the program you
+have stays as it is), and packs it with every installed packer: exomizer,
+TSCrunch, dali and ZX0. It runs in the background, with progress in the
+status bar and a Cancel button. The box that follows lists, for each packer,
+the packed size and its share of the original, and for the packers that make
+a program that runs the time it takes to unpack, in cycles and in PAL frames
+(19656 cycles). The time is measured on the built-in 6502 core: the packed
+program runs from its `SYS` address until it reaches the start of the
+original program; after 20 million cycles the row says it did not finish. The
+core has 64 KB of RAM and no ROM, no interrupts and no VIC beyond a moving
+raster line, so a decruncher that calls the KERNAL or waits for something
+else is not measured right. When the memory at the start differs from the
+original program, the row says so. ZX0 is "data only": its size is shown but
+nothing runs. A packer that is not installed is greyed, and **Open Tools**
+takes you to it. Options of the target (`pack_options`) apply to the packer
+named in `pack`.
+
+**Use this packer** (the smallest working program is preselected; Left and
+Right choose another) writes `pack = "<id>"` into the target in
+`pagezero.toml`, keeping the rest of the file, and the toast has **Undo**.
+If the target has `pack_options` of another packer, the file is not changed
+and the message says why. The command needs a machine-code target that
+writes a `.prg`, so it is off for BASIC, disk and cartridge targets and for
+languages that run inside the emulator; the menu and palette say why.
 
 ### 8.6 Incremental build
 
@@ -3664,6 +3718,45 @@ ROMs", and does not fail. PageZero never ships ROMs.
 **Not emulated.** There is no VIC, CIA or SID: the I/O area is plain memory
 (what a test writes there, it reads back), only the raster line `$D012` counts,
 and no interrupt comes.
+
+### 10.2 The 6502 scratchpad
+
+The scratchpad is a bottom panel for trying 6502 code without building a
+project and without VICE. Open it with `View > Panels > Toggle Scratchpad`
+(command `view.scratchpad`, also in the palette). It has no default key.
+
+Type instructions in the field, for example `lda #$01` and then `sta $d020`,
+and press Enter. The entry is assembled with the built-in assembler (64tass
+syntax, so labels, `*=` and `.byte` work) and runs on the built-in 6502 core,
+the machine the 6502 unit tests use (section 10.1): 64 KB of RAM, and the
+BASIC and KERNAL ROMs of your VICE install when it has them; the I/O area is
+plain memory. Shift+Enter adds a line to the entry; Mod+Enter also runs it.
+An entry without `*=` is assembled at `$C000`. Numbers can be written `$1F`,
+`%101`, `0x1F` or in decimal.
+
+An entry runs until it returns with RTS, runs off its end, meets a BRK (which
+is not executed) or a JAM, or uses 1,000,000 cycles; it runs in the
+background, so the window never waits for it. After each run the panel shows
+A, X, Y, SP and PC, the flags N V B D I Z C (lit when set), the cycles used,
+why it stopped, and the memory bytes the run changed as `address old -> new`
+(at most 64 are listed, then "and N more"). The entry's own instruction bytes
+are not listed. Assembler errors show in the panel with line and column. When
+the panel is narrow the buttons and register cells wrap, and long rows end
+with an ellipsis.
+
+The machine is kept from one entry to the next, like a REPL: registers, flags
+and memory carry on. Reset (`scratchpad.reset`) puts it back in its starting
+state. Up and Down in the field walk the history of what you typed (inside a
+multi-line entry they first move the cursor). Copy as source
+(`scratchpad.copy`) puts the entries that ran, and what is typed but not run,
+on the clipboard as source text. Project labels (`scratchpad.symbols`) lets
+entries use the labels of the last successful build as constants. Run, Reset,
+Copy and Project labels say why they are unavailable (for example "Type an
+instruction first") in the menu and the palette. Escape closes the panel.
+
+The core does not emulate the VIC, CIA or SID: a write to `$D020` is stored
+but changes nothing on screen, and code that waits for hardware may run to
+the cycle limit.
 
 ## 11. Debugger
 

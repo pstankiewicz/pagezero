@@ -60,6 +60,8 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.tr.T("why_git_has_repo")
 	case ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:
 		return s.tr.T("why_git_no_repo")
+	case ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols:
+		return s.scratchWhy(c)
 	case ide.CmdSIDPlayPause:
 		return s.tr.T("why_sid_no_tune")
 	case ide.CmdSIDStop:
@@ -70,6 +72,9 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.tr.T("why_no_port_issues")
 	case ide.CmdGameTestStop, ide.CmdGameTestAddAssert:
 		return s.tr.T("why_not_recording")
+	case ide.CmdBuildComparePackers:
+		_, msg := s.packCmpWhy()
+		return msg
 	case ide.CmdPrgExportListing, ide.CmdPrgExportSource:
 		return s.tr.T("why_needs_prg")
 	case ide.CmdPreviewOptimize:

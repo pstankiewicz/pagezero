@@ -238,6 +238,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_rebuild")
 	case ide.CmdRebuildAll:
 		return s.tr.T("cmd_rebuildAll")
+	case ide.CmdBuildComparePackers:
+		return s.tr.T("cmd_build_comparePackers")
 	case ide.CmdPrgExportListing:
 		return s.tr.T("cmd_prg_exportListing")
 	case ide.CmdPrgExportSource:
@@ -388,6 +390,16 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_coverage_clear")
 	case ide.CmdViewCoverage:
 		return s.tr.T("cmd_view_coverage")
+	case ide.CmdViewScratchpad:
+		return s.tr.T("cmd_view_scratchpad")
+	case ide.CmdScratchpadRun:
+		return s.tr.T("cmd_scratchpad_run")
+	case ide.CmdScratchpadReset:
+		return s.tr.T("cmd_scratchpad_reset")
+	case ide.CmdScratchpadCopy:
+		return s.tr.T("cmd_scratchpad_copy")
+	case ide.CmdScratchpadSymbols:
+		return s.tr.T("cmd_scratchpad_symbols")
 	case ide.CmdDriveCodeToggle:
 		return s.driveCodeCmdTitle()
 	case ide.CmdCaptureFrame:
