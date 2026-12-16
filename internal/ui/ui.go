@@ -298,6 +298,7 @@ type state struct {
 	lint       []problems.Problem        // findings of the 6502 performance lint
 	asmt       asmTestState              // the 6502 unit tests
 	pcmp       packCmpState              // Compare Packers (packcmp.go)
+	anim       animState                 // Record Animation (animcapture.go)
 	gt         gameTestState             // the recorded-input game tests
 	sym        symState
 	refJob     *refJob
