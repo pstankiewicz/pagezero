@@ -121,6 +121,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoPrevBookmark, func() { s.stepBookmark(-1) })
 	d.On(ide.CmdEditRename, s.askRename)
 	s.registerSnippetCommands()
+	s.registerMacroCommands()
 	d.On(ide.CmdEditUndoBulk, s.undoBulk)
 	d.On(ide.CmdEditUndoDelete, s.undoLastDelete)
 	d.On(ide.CmdTabNext, func() { s.stepMRU(1) })

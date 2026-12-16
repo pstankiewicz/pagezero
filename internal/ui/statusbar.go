@@ -307,6 +307,9 @@ func (s *state) rightSegs() (segs []sbSeg, vm *vim.Machine, msg string) {
 		segs = append(segs, sbSeg{id: "branch", icon: icons.GitBranch, iconCol: tok().TextSecondary, text: b, keep: 7,
 			tip: s.tr.T("sb_branch_tip"), keys: s.shortcut(ide.CmdGitToggle), act: s.openGitPanel})
 	}
+	if g, ok := s.macroSeg(); ok {
+		segs = append([]sbSeg{g}, segs...)
+	}
 	return segs, vm, msg
 }
 

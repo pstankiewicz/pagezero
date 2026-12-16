@@ -545,6 +545,9 @@ func Canonical(c Command) Command {
 // Dispatcher runs the handler registered for a command.
 type Dispatcher struct {
 	handlers map[Command]func()
+	// Observe, when set, is called with every command before its handler
+	// runs (the keyboard macro recorder).
+	Observe func(Command)
 }
 
 // On registers the handler of a command, replacing an earlier one.
@@ -560,6 +563,9 @@ func (d *Dispatcher) Do(c Command) bool {
 	f, ok := d.handlers[c]
 	if !ok {
 		return false
+	}
+	if d.Observe != nil {
+		d.Observe(c)
 	}
 	f()
 	return true

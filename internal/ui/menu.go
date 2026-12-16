@@ -149,6 +149,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	if en, ok := s.petsciiCmdEnabled(c); ok {
 		return gate(en, whyGeneric)
 	}
+	if slices.Contains(ide.MacroCommands, c) {
+		return gate(s.macroReason(c) == "", whyGeneric)
+	}
 	if s.gt.rec != nil && startsJob(c) {
 		return false, whyRecording
 	}
@@ -435,6 +438,7 @@ func (s *state) initMenu() {
 				[]menuItem{{label: s.tr.T("menu_undo_delete_list"), disabled: len(s.trashStack) < 2, sub: s.undoDeleteItems}}, sepItem,
 				cmds(ide.CmdEditInsertSnippet, ide.CmdEditOpenSnippets), sepItem,
 				cmds(ide.CmdEditToggleBookmark, ide.CmdEditNameBookmark, ide.CmdEditClearBookmarks), sepItem,
+				[]menuItem{{label: s.tr.T("menu_macros"), sub: func() []menuItem { return cmds(ide.MacroCommands...) }}}, sepItem,
 				cmds(ide.CmdEditRename, ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditAutoNumber, ide.CmdEditVim), sepItem,
 				cmds(ide.CmdEditContextMenu, ide.CmdQuickFix))
 		}},
