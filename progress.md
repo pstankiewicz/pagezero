@@ -38,3 +38,5 @@ history of this file.
 - f27-hardware merged: TeensyROM serial (pty test), SD card copy, OpenCBM d64copy; no real hardware tried.
 - f27-vicxray merged (d4c08306): all 20 roadmap items in f27-int.
 - Full verify (with bench) 2026-12-16: all tests pass; bench first run cold start 483 ms (load noise: reruns 272-316 ms, same as v1.4.0). Idle CPU regressed: 0.30-0.76 % vs v1.4.0 0.02-0.10 % (budget 0.5). Agent f27-idle investigating.
+- f27-idle merged (778319e6): no app idle work found (quiet machine: f27-int and v1.4.0 both ~0.02 % idle CPU, 0 fps); spikes are OS window events under load. Added TestNoWakeWhileIdle.
+- Full verify 778319e6: all PASS (test 6519, gioui 111, race 1529); bench SKIPPED (display asleep). Rerun bench with the screen awake.
