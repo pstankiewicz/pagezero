@@ -328,7 +328,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 	}
 
 	if len(m.opts) > 0 {
-		s.layoutModalOpts(gtx, m, image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap), chipH)
+		s.layoutModalOpts(gtx, m, image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap+listH), chipH)
 	}
 
 	// Buttons, right-aligned.

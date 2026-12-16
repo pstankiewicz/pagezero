@@ -39,6 +39,10 @@ func runFakePack(args []string) int {
 	if in == "" && len(args) > 0 {
 		in = args[len(args)-1]
 	}
+	if os.Getenv("FAKE_PACK_POSITIONAL") != "" && len(args) >= 2 {
+		// tscrunch and zx0 style: "... in out"
+		in, out = args[len(args)-2], args[len(args)-1]
+	}
 	if os.Getenv("FAKE_PACK_FAIL") != "" {
 		os.Stderr.WriteString("exomizer 3.1\nerror: cannot pack the input\nWarning: odd\nreduced 12%\n")
 		return 1

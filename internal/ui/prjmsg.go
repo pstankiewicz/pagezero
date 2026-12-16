@@ -315,8 +315,12 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_pack_many", args), true
 	case "prj_pack_option":
 		return s.tr.TF("prj_pack_option", args), true
+	case "prj_pack_data":
+		return s.tr.T("prj_pack_data"), true
 	case "bld_pack_no_exomizer":
 		return s.tr.T("bld_pack_no_exomizer"), true
+	case "bld_pack_no_tool":
+		return s.tr.TF("bld_pack_no_tool", args), true
 	case "bld_pack_unknown":
 		return s.tr.TF("bld_pack_unknown", args), true
 	case "bld_pack_bad_program":
@@ -436,7 +440,9 @@ var prjKeys = []string{
 	"prj_pack_fields",
 	"prj_pack_many",
 	"prj_pack_option",
+	"prj_pack_data",
 	"bld_pack_no_exomizer",
+	"bld_pack_no_tool",
 	"bld_pack_unknown",
 	"bld_pack_bad_program",
 	"bld_pack_no_start",

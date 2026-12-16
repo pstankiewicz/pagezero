@@ -274,6 +274,35 @@ var table = func() []Tool {
 			Recipes: []Recipe{brew("exomizer")},
 		},
 		{
+			// tscrunch makes self-extracting programs. The release has
+			// binaries per processor (macOS arm64 only, Linux amd64
+			// only) and a recipe has no processor, so only the Windows
+			// x64 zip is pinned; elsewhere the user locates it. The tool
+			// has no version flag: its usage text (no arguments) has the
+			// version.
+			ID: "tscrunch", Name: "TSCrunch", Group: GroupSupport, Kind: KindProgram, Setting: "tools.tscrunch", Program: "tscrunch",
+			Probe: execProbe(ParseTSCrunch), Licence: "Apache-2.0", Homepage: "https://github.com/tonysavon/TSCrunch", WhereKey: "xt_where_tscrunch",
+			Recipes: []Recipe{{
+				Method: Download, OS: "windows", Version: "1.3.2", Format: FormatZip,
+				URL:    "https://github.com/tonysavon/TSCrunch/releases/download/1.3.2/tscrunch-1.3.2-windows-amd64.zip",
+				SHA256: "04b7471911d22b5f011450d8cc02351c385e6b942db3d81fbe625e820755187b", Size: 14453,
+				Dir: "tscrunch-1.3.2", Binary: "tscrunch.exe", Verified: ghDigest + "; the zip holds tscrunch.exe",
+			}},
+		},
+		{
+			// dali (bitfire) is source only (packer/dali in the bitfire
+			// repository, BSD-3-Clause, build with make): locate only.
+			// "dali --version" prints its banner and exits.
+			ID: "dali", Name: "dali (bitfire)", Group: GroupSupport, Kind: KindProgram, Setting: "tools.dali", Program: "dali",
+			Probe: execProbe(ParseDali, "--version"), Licence: "BSD-3-Clause", Homepage: "https://github.com/bboxy/bitfire", WhereKey: "xt_where_dali",
+		},
+		{
+			// The reference ZX0 compressor has no release binaries and
+			// no C64 decruncher: locate only, data only (comparison).
+			ID: "zx0", Name: "ZX0 (data only)", Group: GroupSupport, Kind: KindProgram, Setting: "tools.zx0", Program: "zx0",
+			Probe: execProbe(ParseZX0), Licence: "BSD-3-Clause", Homepage: "https://github.com/einar-saukas/ZX0", WhereKey: "xt_where_zx0",
+		},
+		{
 			ID: "clangd", Name: "clangd", Group: GroupSupport, Kind: KindProgram, Setting: "tools.clangd", Program: "clangd",
 			Probe: execProbe(ParseClang, "--version"), Licence: "Apache-2.0 WITH LLVM-exception", Homepage: "https://clangd.llvm.org/",
 			Recipes: []Recipe{clangdBrew,

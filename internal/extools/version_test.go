@@ -72,3 +72,20 @@ func TestCompareVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestParsePackers(t *testing.T) {
+	for _, c := range []struct {
+		f    func(string) string
+		out  string
+		want string
+	}{
+		{ParseTSCrunch, "TSCrunch 1.3.2 - binary cruncher, by Antonio Savona\nUsage: tscrunch [-p]", "1.3.2"},
+		{ParseDali, "dali v0.3.5 - a zx0-reencoder for bitfire by Tobias Bindhammer\n", "0.3.5"},
+		{ParseZX0, "ZX0 v2.2: Optimal data compressor by Einar Saukas\nUsage: zx0", "2.2"},
+		{ParseZX0, "nothing", ""},
+	} {
+		if got := c.f(c.out); got != c.want {
+			t.Errorf("%q: %q, want %q", c.out, got, c.want)
+		}
+	}
+}

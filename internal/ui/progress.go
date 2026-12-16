@@ -66,6 +66,14 @@ func (s *state) tasks() []task {
 		}
 		out = append(out, t)
 	}
+	if c := &s.pcmp; c.running {
+		done, total := c.done.Load(), c.total.Load()
+		t := task{id: "packcmp", label: s.tr.TF("task_packcmp", map[string]any{"Name": c.name()}), frac: -1, cancel: c.stop}
+		if total > 0 {
+			t.frac = float64(done) / float64(total)
+		}
+		out = append(out, t)
+	}
 	if h := &s.sid.hv; h.state == hvscBuilding {
 		out = append(out, task{id: "hvsc", label: s.tr.TF("sid_hv_indexing", map[string]any{"N": h.progress.Load()}), frac: -1, cancel: s.hvscRelease})
 	}
