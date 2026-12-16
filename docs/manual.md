@@ -3761,6 +3761,54 @@ fails at once with its own message and the panel adds a hint. To make it work:
   `%USERPROFILE%\.ssh\known_hosts`). Check the fingerprint with the owner of
   the host first.
 
+**Visual diff of graphics and music files.** When the file of a diff is a
+graphics or music file PageZero can read (sprites `.spd` and raw sprite
+`.bin`, charsets `.64c` and raw `.bin`, bitmaps `.koa` `.kla` `.art` `.hpi`
+`.ocp` and raw `.bin`, FLI and NUFLI files, CharPad `.ctm`, Petmate
+`.petmate` and `.sid`), the diff tab shows the two versions as pictures
+instead of the text. It works wherever the panel shows a diff: a file of
+Changes (the work tree against the index, or the index against HEAD), a file
+of a commit in History (against its first parent), and `Git > Compare with
+HEAD` of an open asset (the work tree against HEAD). The old and the new
+version are read from git in the background, so the text diff shows for a
+moment and the pictures replace it.
+
+- Wide window: `Old`, `New` and `Changes` side by side, each scaled to fit
+  (a whole number of times when it is 1 or more). Narrow window (under about
+  560 dp): one picture at a time with a switch above it.
+- `Changes` shows the new version with the changes marked in the theme's
+  "changed" colour: for sprites the changed pixels and a frame round each
+  changed sprite, for charsets a frame round each changed character, for
+  bitmaps and FLI the changed 8x8 cells, for maps the changed map cells. A
+  bitmap cell whose pixels are the same but whose colour RAM or screen RAM
+  changed has a frame in the "info" colour. For a file that was added or
+  deleted the picture is shown alone.
+- The line above the pictures sums up what changed, for example `12
+  characters changed, 3 sprites changed, map: 41 cells`, and says if the
+  colours or the mode changed.
+- A `.sid` file shows the header fields of both versions side by side (name,
+  author, released, format, load, init and play addresses, songs, speed bits,
+  SID model), the size of the program and how many of its bytes differ.
+- `Git > Toggle Visual Diff of Asset` (`git.toggleVisualDiff`, also the
+  `Text diff` button) switches between the pictures and the text diff.
+  `Next Change in Asset Diff` and `Previous Change in Asset Diff`
+  (`git.nextAssetChange`, `git.prevAssetChange`, also the buttons and the
+  arrow keys when the pictures have the keyboard) select the next or the
+  previous change; it is framed in the `Changes` picture and named in the
+  status line. They have no default keys; bind them in the keymap if you use
+  them often.
+
+When a version cannot be shown (the file type has no reader, a raw `.bin`
+file could be several kinds, a reader refuses the bytes, the two versions are
+not the same kind, a file is over 512 KB, or git cannot give the file), the
+text diff stays and the status line says which version and why. Text screens
+of a Petmate project are shown as colour blocks, because the character font
+comes from the user's VICE; only the first screen of a project is compared.
+A map of more than 1024 pixels in a direction shows its top left part, with
+a note, but the counts cover the whole map. Only the pair of pictures of the
+shown diff is kept; closing the tab releases it. Tried with synthetic files
+only; not tried with large real assets.
+
 Other limits: file names with a backslash, a control character or `.`/`..`
 elements cannot be staged from the panel (on Windows also a colon); the list
 of changes is cut at 5000 files; a diff is cut at 2 MB.

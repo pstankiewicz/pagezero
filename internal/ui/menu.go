@@ -348,6 +348,10 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	case ide.CmdGitUnstageHunk:
 		t := s.fgroup().cur()
 		return gate(t != nil && t.od != nil && t.od.gitDiff != nil && t.od.gitDiff.staged, whyGeneric)
+	case ide.CmdGitToggleVisualDiff:
+		return gate(s.curAssetView() != nil, whyGeneric)
+	case ide.CmdGitNextAssetChange, ide.CmdGitPrevAssetChange:
+		return gate(s.assetCanStep(), whyGeneric)
 	case ide.CmdGitNextConflict, ide.CmdGitPrevConflict:
 		return gate(s.conflictCount() > 0, whyGeneric)
 	case ide.CmdGitAcceptCurrent, ide.CmdGitAcceptIncoming, ide.CmdGitAcceptBoth:
@@ -528,7 +532,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdGitStageHunk, ide.CmdGitUnstageHunk, ide.CmdGitDiscardHunk), sepItem,
 				cmds(ide.CmdGitNextConflict, ide.CmdGitPrevConflict, ide.CmdGitAcceptCurrent, ide.CmdGitAcceptIncoming, ide.CmdGitAcceptBoth), sepItem,
 				cmds(ide.CmdGitContinue, ide.CmdGitAbort), sepItem,
-				cmds(ide.CmdGitCompare), sepItem,
+				cmds(ide.CmdGitCompare, ide.CmdGitToggleVisualDiff, ide.CmdGitNextAssetChange, ide.CmdGitPrevAssetChange), sepItem,
 				cmds(ide.CmdGitInit, ide.CmdGitClone))
 		}},
 		{s.tr.T("menu_tools"), func() []menuItem {
