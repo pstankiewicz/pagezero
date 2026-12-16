@@ -2,12 +2,14 @@ package view
 
 import (
 	"fmt"
+	"image"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/gpu/headless"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 
@@ -227,5 +229,43 @@ func BenchmarkKeystroke30kLines(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		h.typeText("x")
+	}
+}
+
+// TestStickyKeepsEveryLineNumber renders two pinned rows and checks that the
+// gutter of the first one still holds the number, not only the last row.
+func TestStickyKeepsEveryLineNumber(t *testing.T) {
+	h := stickyHarness(t)
+	h.scrollTo(33)
+	if n := len(h.ed.StickyLines()); n < 2 {
+		t.Fatalf("pinned %d lines, want at least 2", n)
+	}
+	w, err := headless.NewWindow(h.size.X, h.size.Y)
+	if err != nil {
+		t.Skipf("no headless GPU context: %v", err)
+	}
+	defer w.Release()
+	h.frame()
+	if err := w.Frame(&h.ops); err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rectangle{Max: w.Size()})
+	if err := w.Screenshot(img); err != nil {
+		t.Fatal(err)
+	}
+	bg := h.ed.Style.Gutter
+	for i := range h.ed.StickyLines() {
+		ink := 0
+		for y := i * h.ed.lineH; y < (i+1)*h.ed.lineH; y++ {
+			for x := 0; x < h.ed.gutterW; x++ {
+				c := img.RGBAAt(x, y)
+				if absDiff(c.R, bg.R)+absDiff(c.G, bg.G)+absDiff(c.B, bg.B) > 60 {
+					ink++
+				}
+			}
+		}
+		if ink == 0 {
+			t.Errorf("pinned row %d has no line number in the gutter", i)
+		}
 	}
 }

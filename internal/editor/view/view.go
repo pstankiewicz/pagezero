@@ -928,7 +928,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 				}
 				nx := e.gutterW - foldW - infoW - gtx.Dp(8) - len(num)*int(e.gutAdv)/64 - int(e.gutAdv)/64
 				e.drawGutterText(tgtx, label, num, float32(nx), y, gutterMat)
-				if e.Info != nil {
+				if e.Info != nil && !e.infoOff {
 					e.drawInfo(tgtx, label, gutterMat, e.Info(ln), y, e.gutterW-foldW)
 				}
 				if folded || fold.Foldable(e.Buf, e.folds.rules, ln) {

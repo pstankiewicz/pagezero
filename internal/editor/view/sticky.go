@@ -237,7 +237,7 @@ func (e *Editor) drawSticky(gtx layout.Context, tgtx layout.Context, label widge
 	infoW := e.infoW()
 	for i, ln := range e.sticky.lines {
 		y := i * e.lineH
-		paint.FillShape(gtx.Ops, e.Style.Gutter, clip.Rect{Max: image.Pt(e.gutterW, y+e.lineH)}.Op())
+		paint.FillShape(gtx.Ops, e.Style.Gutter, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(e.gutterW, y+e.lineH)}.Op())
 		paint.FillShape(gtx.Ops, e.Style.Sticky, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
 		num := itoa(ln + 1)
 		nx := e.gutterW - foldW - infoW - gtx.Dp(8) - len(num)*int(e.gutAdv)/64 - int(e.gutAdv)/64
