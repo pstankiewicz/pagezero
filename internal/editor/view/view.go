@@ -254,6 +254,10 @@ type Editor struct {
 
 	sq  []Squiggle  // scratch for Squiggles
 	cmp *completion // the completion popup, nil when closed
+	// Snippets, when set, gives the snippets that the completion popup lists
+	// besides the owner's items (see CompletionItem.Snippet).
+	Snippets func() []CompletionItem
+	snip     *snipSession // the snippet being filled in, nil for none
 
 	// Scratch buffers reused every frame.
 	line   []byte
@@ -317,6 +321,7 @@ func (e *Editor) onChange(ed buffer.Edit) {
 	if e.wrap.on {
 		e.wrap.idx.edited(ed)
 	}
+	e.snipShift(ed)
 	e.shiftFolds(ed)
 	e.shiftFind(ed)
 	e.mmEdited(ed)
@@ -361,6 +366,7 @@ func (e *Editor) CaretOffset() int { return e.prim().head }
 // SetCaret moves the caret to offset, clears the selection and removes all
 // other carets. A fold that hides the caret is opened.
 func (e *Editor) SetCaret(offset int) {
+	e.snip = nil
 	offset = min(max(offset, 0), e.Buf.Len())
 	e.box = nil
 	e.carets = append(e.carets[:0], cursor{anchor: offset, head: offset, pref: -1, prim: true})

@@ -3,6 +3,7 @@ package view
 import (
 	"image"
 	"image/color"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -15,6 +16,7 @@ import (
 	"gioui.org/widget"
 
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/snippet"
 )
 
 // Squiggle severities, as the owner reports them.
@@ -101,6 +103,9 @@ type CompletionItem struct {
 	Label  string // shown in the list
 	Detail string // shown after the label, dimmed
 	Insert string // inserted in place of the word before the caret
+	// Snippet, when set, is inserted as a snippet (with tab stops) in place
+	// of the word, and Insert is the prefix that selects it.
+	Snippet *snippet.Template
 }
 
 // popupRows is how many candidates the popup shows at once.
@@ -130,6 +135,9 @@ func (e *Editor) ShowCompletion(items []CompletionItem, anchor int) {
 func (e *Editor) ShowCompletionKeep(items []CompletionItem, anchor int, keep string) {
 	if len(e.carets) != 1 || anchor < 0 || anchor > e.CaretOffset() {
 		return
+	}
+	if e.Snippets != nil && (anchor == 0 || e.Buf.ByteAt(anchor-1) != '.') {
+		items = append(slices.Clip(items), e.Snippets()...)
 	}
 	e.cmp = &completion{all: items, anchor: anchor, keep: keep}
 	e.refilterCompletion()
@@ -180,7 +188,7 @@ func (e *Editor) refilterCompletion() {
 	c.typed, c.built = typed, true
 	c.items = c.items[:0]
 	for _, it := range c.all {
-		if (hasPrefixFold(it.Insert, typed) || hasPrefixFold(it.Label, typed)) && it.Insert != typed {
+		if (hasPrefixFold(it.Insert, typed) || hasPrefixFold(it.Label, typed)) && (it.Snippet != nil || it.Insert != typed) {
 			c.items = append(c.items, it)
 		}
 	}
@@ -251,7 +259,9 @@ func (e *Editor) completionKey(ev key.Event) bool {
 		it := c.items[c.sel]
 		caret := e.CaretOffset()
 		e.cmp = nil
-		e.edit(c.anchor, caret, eolText([]byte(it.Insert)), buffer.Other)
+		if it.Snippet == nil || !e.insertSnippetAt(it.Snippet, c.anchor, caret) {
+			e.edit(c.anchor, caret, eolText([]byte(it.Insert)), buffer.Other)
+		}
 	default:
 		return false
 	}

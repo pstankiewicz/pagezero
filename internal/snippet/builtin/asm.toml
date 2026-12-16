@@ -1,0 +1,33 @@
+# Built in. Write your own in snippets/asm.toml; the same prefix replaces these.
+
+[[snippet]]
+prefix = "loop"
+name = "Counted loop with X"
+description = "Runs the body a number of times"
+body = """
+ldx #${1:0}
+${2:loop}
+    $0
+    inx
+    cpx #${3:8}
+    bne ${2:loop}"""
+
+[[snippet]]
+prefix = "irq"
+name = "Raster interrupt setup"
+description = "Sets up a raster IRQ at a raster line"
+body = """
+sei
+lda #<${1:irq}
+sta $$0314
+lda #>${1:irq}
+sta $$0315
+lda #${2:100}
+sta $$d012
+lda $$d011
+and #$$7f
+sta $$d011
+lda #$$01
+sta $$d01a
+cli
+$0"""

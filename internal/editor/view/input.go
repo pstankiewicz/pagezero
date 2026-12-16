@@ -170,6 +170,9 @@ func (e *Editor) update(gtx layout.Context) {
 		case key.Event:
 			e.hoverKey(ev)
 			if ev.State == key.Press {
+				if e.snipKey(ev) {
+					continue
+				}
 				if e.vim.m != nil && e.vimInserting() && e.petsciiKey(ev) {
 					e.dropEdit = true // a PETSCII key typed in insert mode
 					continue
@@ -218,6 +221,7 @@ func (e *Editor) update(gtx layout.Context) {
 	}
 	e.dropEdit = false
 	e.dropTextAt = time.Time{}
+	e.snipCheck()
 	if e.drag == dragText || e.drag == dragBox {
 		if ox, oy := e.dragOver(); ox != 0 || oy != 0 {
 			e.dragStep(gtx)
@@ -833,6 +837,7 @@ func (e *Editor) redo() {
 
 // afterHistory puts the carets where the undone or redone step had them.
 func (e *Editor) afterHistory(at int) {
+	e.snip = nil
 	if e.HL != nil {
 		e.HL.Reset()
 	}
