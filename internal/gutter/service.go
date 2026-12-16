@@ -310,3 +310,21 @@ func Assemble(job Job) *zpasm.Result {
 	}
 	return r
 }
+
+// Analyze assembles the job's document once, like Assemble, and also returns
+// the gutter Snapshot of the assembly (cycles, bytes and symbols). Both are
+// nil when nothing can be assembled; the Snapshot is empty when the sources
+// are over MaxSourceBytes.
+func Analyze(job Job) (*zpasm.Result, *Snapshot) {
+	if job.Project == nil || job.TooBig {
+		return nil, nil
+	}
+	r, c, over := assembleJob(nil, &job, "")
+	if r == nil {
+		return nil, nil
+	}
+	if over {
+		return nil, &Snapshot{Entry: c.Entry, TooBig: true}
+	}
+	return r, newSnapshot(r, c.Entry, 0)
+}

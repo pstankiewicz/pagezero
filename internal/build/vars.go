@@ -28,6 +28,8 @@ type VarsResult struct {
 	Diagnostics []toolchain.Diagnostic
 	// Written lists the files the call changed (project-relative).
 	Written []string
+	// Removed lists generated files of dialects no longer in use.
+	Removed []string
 }
 
 // HasVars says whether the project has a vars file.
@@ -95,6 +97,9 @@ func doVars(p *project.Project, write bool) *VarsResult {
 	outLine := sp.Lines["out"]
 	if outLine == 0 {
 		outLine = 1
+	}
+	if write {
+		removeStaleVars(p, sp.Out, paths, r)
 	}
 	for _, d := range varalloc.Dialects {
 		rel, ok := paths[d]
@@ -192,4 +197,41 @@ func varsStep(p *project.Project) (stop bool, diags []toolchain.Diagnostic) {
 		return false, nil
 	}
 	return varalloc.HasErrors(r.Diagnostics), r.Diagnostics
+}
+
+// removeStaleVars deletes the include files of dialects the project no longer
+// uses (and the plain vars.inc when several dialects now have their own). Only
+// files that carry the generated marker are removed; anything else is yours.
+func removeStaleVars(p *project.Project, out string, current map[string]string, r *VarsResult) {
+	keep := map[string]bool{}
+	for _, rel := range current {
+		keep[rel] = true
+	}
+	cands := []string{out + ".inc", out + ".h"}
+	for _, d := range varalloc.Dialects {
+		if d != "c" {
+			cands = append(cands, out+"."+d+".inc")
+		}
+	}
+	for _, rel := range cands {
+		if keep[rel] {
+			continue
+		}
+		abs, err := p.Resolve(rel)
+		if err != nil {
+			continue
+		}
+		f, err := os.Open(abs)
+		if err != nil {
+			continue
+		}
+		head, _ := io.ReadAll(io.LimitReader(f, 1024))
+		f.Close()
+		if st, err := os.Lstat(abs); err != nil || !st.Mode().IsRegular() || !varalloc.IsGenerated(head) {
+			continue
+		}
+		if os.Remove(abs) == nil {
+			r.Removed = append(r.Removed, rel)
+		}
+	}
 }

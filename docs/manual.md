@@ -479,6 +479,125 @@ rules and the end of the emulator when the server ends are tested with a fake
 emulator and debugger. Running against a real VICE and a real MCP client was not
 tried on this machine.
 
+### 3.6 Other editors (language server)
+
+`pagezero lsp` serves PageZero's language features to other editors over the
+Language Server Protocol (LSP 3.17), on standard input and output. There is no
+network listener. It reads the same code as the window does, so the answers
+are the same ones.
+
+- **Languages:** 6502 assembly (zpasm, ACME, 64tass, KickAssembler, ca65,
+  DASM), BASIC V2 and its dialects, and structured BASIC.
+- **Hover:** the documentation of an address (`$D020`, a name such as `EXTCOL`,
+  a label that stands for an address), instruction help with the flags, bytes
+  and cycles of each addressing mode, directives, BASIC keywords.
+- **Go to definition, references, rename** (with prepare): labels, constants
+  and macros across the files of a program, local and scoped labels within
+  their routine, BASIC line numbers and variables. The refusals are those of
+  Rename Symbol in the window, with their reasons.
+- **Document symbols** (outline) and **workspace symbols**.
+- **Completion:** mnemonics, directives, labels of the project, the KERNAL and
+  I/O register names of the project's machine.
+- **Diagnostics:** while you type (after 300 ms) from the built-in assembler
+  for ACME and 64tass syntax (also for a project that says `zpasm`), and the
+  BASIC checks for BASIC. A file of a KickAssembler, ca65 or DASM project gets
+  no live diagnostics, because the built-in assembler would read it in the
+  wrong syntax. When you save, the project is built and the problems of the
+  build are shown in their files (see Trust below).
+- **Inlay hints** with the cycles and bytes of each line, as the gutter shows
+  them. Off by default; turn them on with `"inlayHints": true` in the
+  initialization options.
+
+**Project.** The folder the editor opens is the project when it holds
+`pagezero.toml`. A file also finds the `pagezero.toml` above it. A file with no
+project gets file-only features (the files in its folder count as its program).
+Positions use UTF-16 as the protocol says; CRLF files and Windows paths
+(`file:///C:/...`) work.
+
+**Trust.** Analysis runs inside the server and starts nothing. A build on save
+runs assemblers and compilers, so it needs a trusted folder, as `pagezero
+build` and `pagezero mcp` do ([section 18](#18-trusted-folders)). In a folder
+that is not trusted the server logs once: open the folder in PageZero and
+choose `File > Trust Project Folder`. The server never trusts a folder.
+
+**Options** (initializationOptions, all optional): `inlayHints` (default
+false), `buildOnSave` (default true), `target` (the target to build on save;
+default the first).
+
+**VS Code.** There is no PageZero extension. Use a generic LSP client
+extension that starts a command for a file pattern (for example "Generic LSP
+Client" or "vscode-glspc") and give it the command and the patterns:
+
+    {
+      "glspc.server.command": "/path/to/pagezero",
+      "glspc.server.commandArguments": ["lsp"],
+      "glspc.server.languageId": ["asm", "basic"],
+      "glspc.server.pattern": "**/*.{asm,s,a,tas,inc,a65,bas,sbas}"
+    }
+
+(The setting names belong to that extension; read its page.) To tell VS Code
+what the files are, add to your settings:
+
+    "files.associations": { "*.asm": "asm", "*.tas": "asm", "*.a65": "asm", "*.bas": "basic" }
+
+**Neovim** (0.8 or later; `vim.lsp.start`):
+
+    vim.filetype.add({ extension = { asm = "asm", tas = "asm", a65 = "asm", bas = "basic", sbas = "basic" } })
+    vim.api.nvim_create_autocmd("FileType", {
+      pattern = { "asm", "basic" },
+      callback = function(args)
+        vim.lsp.start({
+          name = "pagezero",
+          cmd = { "/path/to/pagezero", "lsp" },
+          root_dir = vim.fs.root(args.buf, { "pagezero.toml" }) or vim.fs.dirname(vim.api.nvim_buf_get_name(args.buf)),
+          init_options = { inlayHints = false },
+        })
+      end,
+    })
+
+With nvim-lspconfig, the same as a custom server: `configs.pagezero = {
+default_config = { cmd = { "/path/to/pagezero", "lsp" }, filetypes = { "asm",
+"basic" }, root_dir = lspconfig.util.root_pattern("pagezero.toml") } }`, then
+`lspconfig.pagezero.setup({})`.
+
+**Zed** (`settings.json`; Zed needs a language for the file type, which a
+small extension or the built-in "Assembly" language gives):
+
+    {
+      "languages": { "Assembly": { "language_servers": ["pagezero"] } },
+      "lsp": { "pagezero": { "binary": { "path": "/path/to/pagezero", "arguments": ["lsp"] } } }
+    }
+
+**Helix** (`languages.toml`):
+
+    [language-server.pagezero]
+    command = "/path/to/pagezero"
+    args = ["lsp"]
+
+    [[language]]
+    name = "c64asm"
+    scope = "source.c64asm"
+    file-types = ["asm", "tas", "a65", "inc"]
+    roots = ["pagezero.toml"]
+    comment-token = ";"
+    language-servers = ["pagezero"]
+
+    [[language]]
+    name = "c64basic"
+    scope = "source.c64basic"
+    file-types = ["bas", "sbas"]
+    roots = ["pagezero.toml"]
+    language-servers = ["pagezero"]
+
+On Windows give the full path of `pagezero.exe` (in JSON and Lua, with double
+backslashes or forward slashes). `.s` files belong to ca65 or GNU assembly in
+many editors; map `*.s` to the same language only in projects that use ca65.
+
+**What was and was not verified.** The protocol, every request, positions with
+non-ASCII text and CRLF, Windows paths, the trust rule and the program itself
+over pipes are tested. The setup snippets above were written from the
+documentation of each editor and not tried in the editors on this machine.
+
 ## 4. A first session
 
 1. Install VICE ([section 5](#5-vice-and-the-roms)) and start PageZero.
@@ -2651,8 +2770,8 @@ address = 0xFB                # optional: a fixed address
   unsigned char *)name_ADDR)` (a pointer or an array for `ptr` and `array`).
   The path must stay inside the project. A file without the line
   `Generated by PageZero from vars.toml` is yours and is never overwritten; the
-  build then stops with a problem. Files of a dialect you stopped using are
-  left where they are.
+  build then stops with a problem. Generated files of a dialect you stopped
+  using are removed; files without the marker are never touched.
 - **Problems.** Mistakes appear in the Problems panel with file and line:
   unknown keys, bad values, duplicate names, a full zero page (with the free
   cells and the longest run), overlapping fixed addresses, a fixed address

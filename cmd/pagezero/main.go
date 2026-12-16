@@ -16,6 +16,7 @@ import (
 	"pagezero/internal/crashlog"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
+	"pagezero/internal/lspserver"
 	"pagezero/internal/mcp"
 	"pagezero/internal/settings"
 	"pagezero/internal/sid"
@@ -40,6 +41,11 @@ func main() {
 			out := os.Stdout
 			os.Stdout = os.Stderr
 			os.Exit(mcp.Run(os.Args[2:], os.Stdin, out, os.Stderr, version))
+		}
+		if os.Args[1] == "lsp" {
+			out := os.Stdout
+			os.Stdout = os.Stderr
+			os.Exit(lspserver.Run(os.Args[2:], os.Stdin, out, os.Stderr, version))
 		}
 		os.Exit(cli.Run(os.Args[1:], os.Stdout, os.Stderr))
 	}

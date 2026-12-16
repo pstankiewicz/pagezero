@@ -65,7 +65,7 @@ func exec(t *testing.T, env Env, args ...string) (code int, stdout, stderr strin
 }
 
 func TestIsCommand(t *testing.T) {
-	for _, c := range []string{"build", "test", "run", "mcp", "help"} {
+	for _, c := range []string{"build", "test", "run", "mcp", "lsp", "help"} {
 		if !IsCommand(c) {
 			t.Errorf("%s is not a command", c)
 		}
@@ -84,7 +84,7 @@ func TestHelpListsTheCommands(t *testing.T) {
 			t.Fatalf("%v: code %d, stderr %q", args, code, errOut)
 		}
 		if len(args) == 1 {
-			for _, want := range []string{"pagezero build", "pagezero test", "pagezero run", "pagezero mcp", "Exit codes"} {
+			for _, want := range []string{"pagezero build", "pagezero test", "pagezero run", "pagezero mcp", "pagezero lsp", "Exit codes"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("help lacks %q:\n%s", want, out)
 				}
