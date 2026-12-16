@@ -248,7 +248,7 @@ type state struct {
 	gd   guideUI // the hints (shown as a toast)
 	tut  tutUI   // the tutorials panel
 	exw  exWin   // the examples window
-	rw   rtWin    // the game routines window
+	rw   rtWin   // the game routines window
 	enc  encWin  // the encyclopedia window
 	sid  sidUI   // the SID panel: player, HVSC browser, keyboard
 

@@ -456,9 +456,16 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 			s.barInput(gtx, &w.zp, image.Rect(rc.Min.X+lw+gap, rc.Min.Y, rc.Max.X, rc.Max.Y), zpLabel, !zpOK)
 		}})
 	}
+	viewLabel := s.tr.T("routines_view_code")
+	switch w.view {
+	case rtViewCode:
+		viewLabel = s.tr.T("routines_view_test")
+	case rtViewTest:
+		viewLabel = s.tr.T("routines_view_help")
+	}
 	ctls = append(ctls,
 		button(&w.bDial, s.tr.TF("routines_dialect", map[string]any{"Name": d.Name()}), "", false, func() { w.dial = (w.dial+2)%(len(routines.Dialects())+1) - 1 }),
-		button(&w.bView, s.tr.T([]string{"routines_view_code", "routines_view_test", "routines_view_help"}[w.view]), "", false, func() { w.view, w.top = (w.view+1)%rtViews, 0 }),
+		button(&w.bView, viewLabel, "", false, func() { w.view, w.top = (w.view+1)%rtViews, 0 }),
 		button(&w.bAdd, s.tr.T("routines_add"), addWhy, false, s.rtAdd),
 		button(&w.bInsert, s.tr.T("routines_insert"), insWhy, true, s.rtInsert),
 		button(&w.bClose, s.tr.T("routines_close"), "", false, s.closeRoutines))
