@@ -32,9 +32,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - More packers: `pack = "tscrunch"` and `pack = "dali"` make self-extracting programs next to exomizer, each with its own whitelist of `pack_options` (nothing that names a file); the start comes from `pack_start` or the `SYS` line. TSCrunch, dali and the reference ZX0 compressor are in the Tools window (`tools.tscrunch`, `tools.dali`, `tools.zx0`); only TSCrunch for Windows can be installed (pinned release with SHA-256), the others are located. ZX0 makes data only, so it is not offered for `pack`. Not tried against the real tools on this machine: the command lines come from their usage texts and sources.
 - `Build > Compare Packers…`: builds the target once, packs it with every installed packer in the background (cancellable) and lists size, share and unpack time in cycles and PAL frames, measured on the built-in 6502 core; a row action **Use this packer** writes `pack` into the target with an Undo. See manual section 8.5.
 - New Tile/Map Project has presets 4x2 and 2x4 (1x1, 2x1, 1x2, 2x2, 4x2, 2x4, 4x4); the buttons wrap onto a second row in a narrow window.
-
 - 6502 scratchpad: `View > Panels > Toggle Scratchpad` opens a bottom panel where you type 6502 instructions (zpasm syntax, labels, `*=`, `.byte`; numbers as `$1F`, `%101`, `0x1F` or decimal) and run them at once on the built-in core, without VICE. Registers and memory stay between entries until Reset. Each run shows A, X, Y, SP, PC, the flags, the cycles and the bytes it changed; assembler errors show inline with line and column. Up and Down walk the history, Copy as source copies the entries, and the labels of the last build can be used. Commands `view.scratchpad`, `scratchpad.run`, `scratchpad.reset`, `scratchpad.copy`, `scratchpad.symbols`. See manual section 10.2.
-
 - Sticky scroll and breadcrumbs: the header lines of the enclosing scopes (global label, `.proc`, macro, `sub`, `proc`, function, Forth word, C function) stay pinned at the top of the editor, at most three, and a click on one jumps to it; a bar above the text shows the project-relative path and the scope chain at the cursor, and a click on a segment lists its neighbours (files in the folder, scopes at that level) with arrows, Enter, Escape and type-to-filter. Toggles `view.stickyScroll` and `view.breadcrumbs` (View > Editor, palette, Settings > Editor; both on by default) and the command `go.breadcrumbs` (Go > Focus Breadcrumbs). See manual section 9.
 
 ### Changed
@@ -43,9 +41,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
-- `pagezero test` and the MCP `test` tool print the 6502 test messages as text (in the language of the settings for the command line), not as internal codes such as `t65_label`.
+- `pagezero build` and `pagezero run` follow the language of the settings like `test`: summaries, errors, next steps and the messages PageZero words itself (a missing tool) are in Polish with Polish settings. Compiler output, help texts and the words `error` and `warning` in a problem line stay English.
+- A `[debug] drive_code` list with too many files shows its own message in English and Polish instead of an English fallback.
+- Manual: the contents lists every section and subsection (a test checks it), Game tests and Problems: Tests Only moved into section 10 (10.1a and 10.3), the debugger subsections are numbered 11.1 to 11.3, section 25 lists everything from 1.5 that was not tried, and the Polish and English specifications describe all twenty 1.5 features.
+- `pagezero test` and the MCP `test` tool print the 6502 test messages as text (in the language of the settings for the command line, summary included), not as internal codes such as `t65_label`.
 - A missing tool is reported with the next step ("locate it in the Tools window (Tools > Tools and Emulators) or put it in PATH"), not with a settings key.
-- `pagezero test` follows the language of the settings for every line, summary included.
 - Command line: errors, refusals and failures go to the standard error and results to the standard output; `-json` stays on the standard output and no longer escapes `>`; `help --help`, `<command> --help` and `help <command>` agree and exit 0, also for mcp, lsp and dap.
 - MCP: bad arguments name the argument and the type it needs; a missing project folder says it does not exist; `memory_doc` and `asm_info` work in a folder that is not trusted; the trust refusal shows the whole path (a long one keeps its start and its last folders); results are not HTML-escaped.
 - LSP: one mistake no longer shows two errors at the same position; the more specific message stays.
