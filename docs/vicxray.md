@@ -120,11 +120,11 @@ AEC is high; the CPU is stalled when it wants to read while BA is low.
   outputs, and CIA2 (so no NMI at all).
 - A stub KERNAL: the IRQ vector at `$FFFE` leads to a short handler that
   acknowledges CIA1 and returns; BRK and NMI vectors are present and
-  point to a return. A frame of a real machine runs 60 (NTSC) or 50 (PAL)
-  system IRQs from a CIA1 timer with the latch values `$4025` (PAL) and
-  `$4295` (NTSC); the stub keeps the period and the timing of the entry,
-  but the handler is much shorter than the real ROM one (about 90 cycles
-  less). A program started with `Options.NoSystemIRQ` runs without it.
+  point to a return. The system IRQ comes from CIA1 timer A with the
+  latch values `$4025` (PAL) and `$4295` (NTSC), as the KERNAL sets it up,
+  so the period is right; the stub handler is much shorter than the ROM
+  one, so the cycles a real IRQ would spend in the ROM are not shown.
+  `Options.NoSystemIRQ` leaves the timer off.
 - `LoadPRG`: loads a PRG and starts it, reading a BASIC `SYS` line at
   `$0801` for the start address, or taking an explicit one. The stack
   holds a return address into a wait loop.
@@ -209,6 +209,6 @@ latency and the first-IRQ entry cycles are checked as well.
   analogue effects.
 - Disk, tape, cartridges. The model is given a PRG.
 
-If a program steps outside these assumptions (a ROM call at an unmapped
-address, an interrupt with no handler), the recording stops with a message
-and the view says so.
+A program that calls ROM routines (the real KERNAL or BASIC) lands in the
+stub and does not do what it would do on a machine. The model does not
+detect that; the view's empty state and the manual say so.
