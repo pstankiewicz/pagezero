@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"os"
+	"pagezero/internal/localhist"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -574,6 +575,7 @@ func (s *state) gitDiscard(r gitRow) {
 	s.showModal(s.tr.T("git_discard_title"), msg,
 		modalBtn{label: s.tr.T("git_discard_yes"), danger: true, act: func() {
 			s.gitJob("checkout", s.tr.TF("git_ok_discard", map[string]any{"Name": e.Path}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+				s.histKeepFile(filepath.Join(c.Root, filepath.FromSlash(e.Path)), localhist.ActionDiscard)
 				if untracked {
 					return noValue(c.DiscardUntracked(ctx, []string{e.Path}))
 				}

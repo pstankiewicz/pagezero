@@ -54,6 +54,7 @@ const (
 	setApplySave
 	setTrashAsk // ask before the explorer moves a file to the trash
 	setInlineVals
+	setHistory // keep local history
 )
 
 type setRow struct {
@@ -107,7 +108,7 @@ func settingsRows() []setRow {
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setLivePreview), r(setApplySave),
-		h("settings_cat_more"), r(setTrashAsk), r(setToolsLink), r(setOpenFile),
+		h("settings_cat_more"), r(setTrashAsk), r(setHistory), r(setToolsLink), r(setOpenFile),
 	}
 }
 
@@ -375,6 +376,8 @@ func (s *state) settingsToggle(i int) {
 		s.toggleLivePreview() // refreshes the live rate
 	case setApplySave:
 		s.toggleApplyOnSave() // refreshes the status bar chip
+	case setHistory:
+		err = settings.SetHistoryEnabled(path, !st.set.History.Enabled)
 	case setSound:
 		err = settings.SetEmulatorSound(path, !st.set.Emulator.Sound)
 	case setConfirmExit:
@@ -395,6 +398,7 @@ func (s *state) settingsToggle(i int) {
 	}
 	st.note = s.tr.T("settings_saved")
 	st.set = s.userSettings()
+	s.histConfigure(st.set.History)
 }
 
 // settingsOpenFile closes the dialog and opens settings.toml in the editor;
@@ -434,6 +438,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_cat_more")
 	case setTrashAsk:
 		return s.tr.T("settings_trash_ask")
+	case setHistory:
+		return s.tr.T("settings_history")
 	case setLivePreview:
 		return s.tr.T("settings_live_preview")
 	case setApplySave:
@@ -503,6 +509,8 @@ func (s *state) settingsValue(r setRow) string {
 		return ""
 	case setTrashAsk:
 		return onOff(s.sess == nil || !s.sess.TrashNoAsk)
+	case setHistory:
+		return onOff(st.set.History.Enabled)
 	case setLivePreview:
 		return onOff(st.set.Debug.LivePreview)
 	case setApplySave:

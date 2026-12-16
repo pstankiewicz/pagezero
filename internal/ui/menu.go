@@ -281,6 +281,8 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(code, whyFile)
 	case ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles:
 		return gate(s.exp.rootPath() != "", whyProject)
+	case ide.CmdFileLocalHistory, ide.CmdLocalHistoryRestore, ide.CmdLocalHistoryCompare, ide.CmdLocalHistoryCopy, ide.CmdFileClearLocalHistory:
+		return s.historyCmdState(c)
 	case ide.CmdEditToggleBookmark, ide.CmdEditNameBookmark:
 		t := s.fgroup().cur()
 		return gate(t != nil && t.od != nil && s.bmKey(t.od) != "", whyFile)
@@ -412,7 +414,7 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder),
 				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}},
 				cmds(ide.CmdFileCloseFolder), sepItem,
-				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
+				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll, ide.CmdFileLocalHistory), sepItem,
 				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem,
 				cmds(ide.CmdTrustFolder, ide.CmdUntrustFolder), sepItem,
 				cmds(ide.CmdProjectExport),

@@ -120,6 +120,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoNextBookmark, func() { s.stepBookmark(1) })
 	d.On(ide.CmdGoPrevBookmark, func() { s.stepBookmark(-1) })
 	d.On(ide.CmdEditRename, s.askRename)
+	s.registerHistoryCommands()
 	s.registerSnippetCommands()
 	d.On(ide.CmdEditUndoBulk, s.undoBulk)
 	d.On(ide.CmdEditUndoDelete, s.undoLastDelete)
@@ -516,6 +517,13 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.bm.visible {
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutBookmarks(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
+		if s.lh.p.visible {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutLocalHistory(gtx)
 				below += d.Size.Y
 				return d
 			}))

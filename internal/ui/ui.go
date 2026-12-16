@@ -210,8 +210,10 @@ type state struct {
 	panel                  problemsPanel
 	refs                   refsPanel // the references panel
 	bm                     bookmarksPanel
-	bmSeq                  uint64    // the bookmark version the session has
-	pad                    scratchUI // the 6502 scratchpad
+	lh                     historyState
+	lhPending              chan func() // work for the UI thread from the history jobs
+	bmSeq                  uint64      // the bookmark version the session has
+	pad                    scratchUI   // the 6502 scratchpad
 	prev                   previewPanel
 	trust                  trustState
 	mega65Warned           bool     // the Windows network warning of the MEGA65 debugger was accepted in this run
@@ -377,12 +379,13 @@ func newState(opts Options, wake func()) *state {
 	}
 	s := &state{
 		tr: opts.Tr, langPinned: opts.LangPinned, th: th, focus: true, wake: wake,
-		probs:   problems.New(),
-		ctl:     ide.NewController(deps, wake),
-		cfg:     opts.Config,
-		version: opts.Version,
-		grid:    newGrid(),
-		sess:    ide.NewSession(),
+		probs:     problems.New(),
+		ctl:       ide.NewController(deps, wake),
+		cfg:       opts.Config,
+		version:   opts.Version,
+		grid:      newGrid(),
+		sess:      ide.NewSession(),
+		lhPending: make(chan func(), 16),
 	}
 	s.asmInfo = settings.Default().Editor.AsmInfo
 	s.loadLook(settings.Default())
@@ -403,6 +406,7 @@ func newState(opts Options, wake func()) *state {
 			s.vim.on = set.Editor.Vim
 			s.loadLook(set)
 			s.gd.on = set.Guide.Enabled
+			s.histConfigure(set.History)
 			s.inlay = set.Editor.InlayHints
 			s.inlineVals = set.Debug.InlineValues
 			themeID = set.UI.Theme
@@ -781,6 +785,8 @@ func (s *state) layout(gtx layout.Context) {
 	s.refsFrame()
 	s.refsPanelFrame()
 	s.bookmarksFrame()
+	s.histPendingFrame()
+	s.historyFrame()
 	s.helpFollowFrame()
 	s.renameFrame()
 	s.themePreviewFrame()

@@ -11,6 +11,8 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.tr.T("why_recording")
 	}
 	switch c {
+	case ide.CmdFileLocalHistory, ide.CmdLocalHistoryRestore, ide.CmdLocalHistoryCompare, ide.CmdLocalHistoryCopy:
+		return s.historyWhy(c)
 	case ide.CmdEditToggleBookmark, ide.CmdEditNameBookmark:
 		if t := s.fgroup().cur(); t != nil && t.od != nil {
 			return s.tr.T("why_bookmark_nofile")

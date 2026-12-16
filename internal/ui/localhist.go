@@ -1,0 +1,812 @@
+package ui
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/color"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"gioui.org/f32"
+	"gioui.org/io/clipboard"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+	"gioui.org/widget/material"
+
+	"pagezero/internal/ide"
+	"pagezero/internal/localhist"
+	"pagezero/internal/search"
+	"pagezero/internal/settings"
+	"pagezero/internal/syntax"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
+)
+
+// Local history: the copies of a file kept before PageZero changes it (see
+// package localhist), and the panel that lists them, shows a diff against
+// the text in the editor and restores one as a single undoable edit.
+
+const (
+	lhRows        = 8
+	lhDoubleClick = 400 * time.Millisecond
+)
+
+// historyState is everything of the local history in the shell state.
+type historyState struct {
+	store  *localhist.Store
+	tried  bool
+	off    bool // [history] enabled = false
+	limits localhist.Limits
+	p      histPanel
+}
+
+type histMsg struct {
+	gen     int
+	list    bool
+	vers    []localhist.Version
+	hash    string
+	ver     uint64
+	content []byte
+	diff    []string
+	note    string // "same", "big", "damaged" or ""
+}
+
+type histPanel struct {
+	visible, focusReq, closeReq bool
+	od                          *openDoc
+	key, name                   string
+	vers                        []localhist.Version
+	loaded                      bool
+	sel, top                    int
+	gen                         int
+	msgs                        chan histMsg
+
+	asked              string // hash and buffer version a job was sent for
+	askedVer           uint64
+	haveHash           string
+	haveVer            uint64
+	content            []byte
+	diff               []string
+	note               string
+	dtop, dleft        int
+	restoreReq, cmpReq bool
+	copyReq            bool
+
+	lastRow   int
+	lastClick time.Time
+
+	rowH, headerH                         int
+	closeBtn, restoreBtn, cmpBtn, copyBtn btnState
+}
+
+// histConfigure applies the [history] settings.
+func (s *state) histConfigure(h settings.History) {
+	s.lh.off = !h.Enabled
+	s.lh.limits = localhist.Limits{MaxVersions: h.MaxVersions, MaxDays: h.MaxDays, MaxMB: h.MaxMB}
+	if s.lh.store != nil {
+		s.lh.store.SetLimits(s.lh.limits)
+	}
+}
+
+// histStore returns the store, made on first use in the user's cache folder.
+func (s *state) histStore() *localhist.Store {
+	h := &s.lh
+	if !h.tried {
+		h.tried = true
+		if h.store == nil {
+			if d, err := os.UserCacheDir(); err == nil && d != "" {
+				h.store = localhist.Open(filepath.Join(d, "pagezero", "history"))
+			}
+		}
+		if h.store != nil {
+			h.store.SetLimits(h.limits)
+		}
+	}
+	return h.store
+}
+
+// histKey is the store key of a file; the project root counts.
+func (s *state) histKey(abs string) string { return localhist.Key(s.exp.rootPath(), abs) }
+
+// histName is the name kept with a file's versions.
+func (s *state) histName(abs string) string {
+	if r := s.exp.rootPath(); r != "" {
+		if rel, err := filepath.Rel(r, abs); err == nil && !strings.HasPrefix(rel, "..") {
+			return filepath.ToSlash(rel)
+		}
+	}
+	return abs
+}
+
+// histKeep queues a copy of content for a file.
+func (s *state) histKeep(abs string, data []byte, a localhist.Action) {
+	if s.lh.off || abs == "" {
+		return
+	}
+	if st := s.histStore(); st != nil {
+		st.Add(s.histKey(abs), s.histName(abs), data, a)
+	}
+}
+
+// histKeepFile keeps the text a file has on disk now. It reads a regular
+// file of at most localhist.MaxFileBytes; the write is in the background.
+func (s *state) histKeepFile(abs string, a localhist.Action) {
+	if s.lh.off || abs == "" {
+		return
+	}
+	fi, err := os.Stat(abs)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > localhist.MaxFileBytes {
+		return
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, localhist.MaxFileBytes+1))
+	if err != nil {
+		return
+	}
+	s.histKeep(abs, data, a)
+}
+
+// histKeepBuffer keeps the text of a buffer (unsaved changes too).
+func (s *state) histKeepBuffer(od *openDoc, a localhist.Action) {
+	if s.lh.off || od == nil || od.doc.Path == "" || od.doc.Buf.Len() > localhist.MaxFileBytes {
+		return
+	}
+	var b bytes.Buffer
+	if od.doc.Buf.Encode(&b) == nil {
+		s.histKeep(od.doc.Path, b.Bytes(), a)
+	}
+}
+
+// ---- commands ----
+
+func (s *state) registerHistoryCommands() {
+	d := s.disp
+	d.On(ide.CmdFileLocalHistory, s.showLocalHistory)
+	d.On(ide.CmdLocalHistoryRestore, func() { s.lh.p.restoreReq = true })
+	d.On(ide.CmdLocalHistoryCompare, func() { s.lh.p.cmpReq = true })
+	d.On(ide.CmdLocalHistoryCopy, func() { s.lh.p.copyReq = true })
+	d.On(ide.CmdFileClearLocalHistory, s.askClearHistory)
+}
+
+// historyState says whether a local history command can run, and why not.
+func (s *state) historyCmdState(c ide.Command) (bool, string) {
+	switch c {
+	case ide.CmdFileLocalHistory:
+		t := s.fgroup().cur()
+		return gate(t != nil && t.od != nil && t.od.doc.Path != "", whyFile)
+	case ide.CmdFileClearLocalHistory:
+		return true, ""
+	}
+	return gate(s.historyReason() == "", whyGeneric)
+}
+
+// historyReason is why Restore, Compare or Copy cannot run now; "" when they can.
+func (s *state) historyReason() string {
+	p := &s.lh.p
+	switch {
+	case !p.visible || p.od == nil:
+		return s.tr.T("why_history_open")
+	case !p.loaded || p.sel < 0 || p.sel >= len(p.vers):
+		return s.tr.T("why_history_none")
+	case p.haveHash != p.vers[p.sel].Hash || p.content == nil:
+		return s.tr.T("why_history_loading")
+	}
+	return ""
+}
+
+// historyWhy is the reason text of a refused local history command.
+func (s *state) historyWhy(c ide.Command) string {
+	switch c {
+	case ide.CmdFileLocalHistory:
+		return s.tr.T("why_history_nofile")
+	}
+	return s.historyReason()
+}
+
+func (s *state) showLocalHistory() {
+	t := s.fgroup().cur()
+	if t == nil || t.od == nil || t.od.doc.Path == "" {
+		s.status = s.tr.T("status_lh_nofile")
+		return
+	}
+	p := &s.lh.p
+	p.gen++
+	*p = histPanel{visible: true, focusReq: true, od: t.od, gen: p.gen, msgs: make(chan histMsg, 8), lastRow: -1,
+		key: s.histKey(t.od.doc.Path), name: filepath.Base(t.od.doc.Path)}
+	s.closeMenus()
+	st, gen, ch, key, wake := s.histStore(), p.gen, p.msgs, p.key, s.wake
+	if st == nil {
+		p.loaded = true
+		return
+	}
+	go func() {
+		st.Wait()
+		m := histMsg{gen: gen, list: true, vers: st.Versions(key)}
+		select {
+		case ch <- m:
+		default:
+		}
+		if wake != nil {
+			wake()
+		}
+	}()
+}
+
+func (p *histPanel) hide() {
+	p.visible, p.od, p.vers, p.content, p.diff = false, nil, nil, nil, nil
+	p.gen++
+}
+
+// historyFrame takes in background results and runs the requests of the
+// panel. It runs once per frame and does little when the panel is hidden.
+func (s *state) historyFrame() {
+	p := &s.lh.p
+	if !p.visible {
+		return
+	}
+	if p.closeReq || !s.hasDocument(p.od) {
+		p.closeReq = false
+		p.hide()
+		s.focus = true
+		return
+	}
+	for done := false; !done; {
+		select {
+		case m := <-p.msgs:
+			s.histTake(m)
+		default:
+			done = true
+		}
+	}
+	s.histWantDiff()
+	if p.restoreReq {
+		p.restoreReq = false
+		s.histRestore()
+	}
+	if p.cmpReq {
+		p.cmpReq = false
+		s.histCompare()
+	}
+	if p.copyReq {
+		p.copyReq = false
+		s.histCopy()
+	}
+}
+
+func (s *state) histTake(m histMsg) {
+	p := &s.lh.p
+	if m.gen != p.gen {
+		return
+	}
+	if m.list {
+		p.vers, p.loaded = m.vers, true
+		p.sel, p.top = 0, 0
+		return
+	}
+	p.asked = ""
+	if p.sel < 0 || p.sel >= len(p.vers) || p.vers[p.sel].Hash != m.hash {
+		return
+	}
+	p.haveHash, p.haveVer, p.content, p.diff, p.note = m.hash, m.ver, m.content, m.diff, m.note
+	p.dtop, p.dleft = 0, 0
+	if p.content == nil && m.note == "damaged" {
+		p.content = []byte{} // known, but not usable
+	}
+}
+
+// histWantDiff starts the read and the comparison of the selected version
+// when it, or the text of the editor, changed.
+func (s *state) histWantDiff() {
+	p := &s.lh.p
+	if !p.loaded || p.sel < 0 || p.sel >= len(p.vers) {
+		return
+	}
+	v := p.vers[p.sel]
+	ver := p.od.doc.Buf.Version()
+	if p.haveHash == v.Hash && p.haveVer == ver {
+		return
+	}
+	if p.asked == v.Hash && p.askedVer == ver {
+		return
+	}
+	p.asked, p.askedVer = v.Hash, ver
+	buf := p.od.doc.Buf
+	big := buf.Len() > 2*localhist.MaxFileBytes
+	cur := ""
+	if !big {
+		cur = string(buf.Bytes())
+	}
+	st, key, gen, ch, wake := s.histStore(), p.key, p.gen, p.msgs, s.wake
+	go func() {
+		m := histMsg{gen: gen, hash: v.Hash, ver: ver}
+		data, err := st.Content(key, v)
+		switch {
+		case err != nil:
+			m.note = "damaged"
+		default:
+			m.content = data
+			if len(data) == 0 {
+				m.content = []byte{}
+			}
+			if big {
+				m.note = "big"
+			} else if lines, same, ok := unifiedDiff(string(data), cur); !ok {
+				m.note = "big"
+			} else if same {
+				m.note = "same"
+			} else {
+				m.diff = lines
+			}
+		}
+		select {
+		case ch <- m:
+		default:
+		}
+		if wake != nil {
+			wake()
+		}
+	}()
+}
+
+func (p *histPanel) move(d int) {
+	if len(p.vers) == 0 {
+		return
+	}
+	p.sel = min(max(p.sel+d, 0), len(p.vers)-1)
+	if p.sel < p.top {
+		p.top = p.sel
+	}
+	if p.sel >= p.top+lhRows {
+		p.top = p.sel - lhRows + 1
+	}
+}
+
+// lfText turns line endings into LF, which is what a buffer holds.
+func lfText(b []byte) []byte {
+	if bytes.IndexByte(b, '\r') < 0 {
+		return b
+	}
+	b = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
+	return bytes.ReplaceAll(b, []byte("\r"), []byte("\n"))
+}
+
+// versionWhen is the time of a version for messages.
+func (s *state) versionWhen(v localhist.Version) string {
+	return v.Time.Format("2006-01-02 15:04:05")
+}
+
+// histRestore puts the selected version into the editor as one undoable
+// edit. The text it replaces is kept in the history first.
+func (s *state) histRestore() {
+	p := &s.lh.p
+	if why := s.historyReason(); why != "" {
+		s.status = why
+		return
+	}
+	od, v := p.od, p.vers[p.sel]
+	buf := od.doc.Buf
+	if buf.ReadOnly() {
+		s.status = s.tr.T("status_lh_readonly")
+		return
+	}
+	text := lfText(p.content)
+	if bytes.Equal(text, buf.Bytes()) {
+		s.status = s.tr.T("status_lh_same")
+		return
+	}
+	s.histKeepBuffer(od, localhist.ActionRestore)
+	od.ed.ReplaceSpans([]search.Replacement{{Start: 0, End: buf.Len(), Text: text}})
+	when := s.versionWhen(v)
+	s.status = s.tr.TF("status_lh_restored", map[string]any{"When": when})
+	s.notify(notice{kind: toastSuccess, key: "localhist", text: s.tr.TF("toast_lh_restored", map[string]any{"When": when, "Name": p.name}),
+		acts: []toastAct{{label: s.tr.T("bulk_undo_btn"), primary: true, act: func() {
+			if s.hasDocument(od) {
+				od.ed.UndoStep()
+			}
+		}}}})
+}
+
+// histCompare opens the diff of the selected version against the text in
+// the editor in a read-only tab.
+func (s *state) histCompare() {
+	p := &s.lh.p
+	if why := s.historyReason(); why != "" {
+		s.status = why
+		return
+	}
+	if len(p.diff) == 0 {
+		s.status = s.histNote()
+		return
+	}
+	title := s.tr.TF("lh_diff_title", map[string]any{"Name": p.name, "When": s.versionWhen(p.vers[p.sel])})
+	od := s.gitOpenText(title, strings.Join(p.diff, "\n")+"\n")
+	od.ed.Change = diffMarks(od)
+}
+
+// histCopy copies the text of the selected version.
+func (s *state) histCopy() {
+	p := &s.lh.p
+	if why := s.historyReason(); why != "" {
+		s.status = why
+		return
+	}
+	if s.gtx.Ops != nil {
+		s.gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(string(p.content)))})
+	}
+	s.status = s.tr.T("status_lh_copied")
+}
+
+// histNote is the sentence for a version with no diff lines.
+func (s *state) histNote() string {
+	switch s.lh.p.note {
+	case "same":
+		return s.tr.T("lh_same")
+	case "big":
+		return s.tr.T("lh_diff_big")
+	case "damaged":
+		return s.tr.T("lh_damaged")
+	}
+	return s.tr.T("lh_diff_loading")
+}
+
+// ---- Clear Local History ----
+
+func (s *state) askClearHistory() {
+	st := s.histStore()
+	if st == nil {
+		s.status = s.tr.T("lh_clear_empty")
+		return
+	}
+	go func() {
+		st.Wait()
+		n, files := st.Size()
+		s.lhPending <- func() { s.askClearSized(n, files) }
+		if s.wake != nil {
+			s.wake()
+		}
+	}()
+}
+
+func (s *state) askClearSized(n int64, files int) {
+	if files == 0 {
+		s.status = s.tr.T("lh_clear_empty")
+		return
+	}
+	st := s.histStore()
+	size := histSize(n)
+	s.showModal(s.tr.T("lh_clear_title"), s.tr.TF("lh_clear_msg", map[string]any{"Size": size, "Files": s.histFiles(files)}),
+		modalBtn{label: s.tr.T("lh_clear_yes"), danger: true, act: func() {
+			go func() {
+				_ = st.Clear()
+				s.lhPending <- func() {
+					s.status = s.tr.TF("status_lh_cleared", map[string]any{"Size": size})
+					if s.lh.p.visible {
+						s.lh.p.vers, s.lh.p.sel = nil, 0
+					}
+				}
+				if s.wake != nil {
+					s.wake()
+				}
+			}()
+		}},
+		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+}
+
+// histPendingFrame runs what the background jobs of the history left for
+// the UI thread.
+func (s *state) histPendingFrame() {
+	for {
+		select {
+		case f := <-s.lhPending:
+			f()
+		default:
+			return
+		}
+	}
+}
+
+func (s *state) histFiles(n int) string {
+	data := map[string]any{"N": n}
+	switch plCount(n) {
+	case 0:
+		return s.tr.TF("lh_files_one", data)
+	case 1:
+		return s.tr.TF("lh_files_few", data)
+	}
+	return s.tr.TF("lh_files_many", data)
+}
+
+func (s *state) histCount(n int) string {
+	data := map[string]any{"N": n}
+	switch plCount(n) {
+	case 0:
+		return s.tr.TF("lh_count_one", data)
+	case 1:
+		return s.tr.TF("lh_count_few", data)
+	}
+	return s.tr.TF("lh_count_many", data)
+}
+
+// histSize is a size for the user: bytes, KB or MB.
+func histSize(n int64) string {
+	switch {
+	case n < 1<<10:
+		return fmt.Sprintf("%d B", n)
+	case n < 1<<20:
+		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+}
+
+// histAgo is how long ago a version was kept, short.
+func (s *state) histAgo(t, now time.Time) string {
+	d := now.Sub(t)
+	switch {
+	case d < time.Minute:
+		return s.tr.T("lh_ago_now")
+	case d < time.Hour:
+		return s.tr.TF("lh_ago_min", map[string]any{"N": int(d / time.Minute)})
+	case d < 24*time.Hour:
+		return s.tr.TF("lh_ago_hour", map[string]any{"N": int(d / time.Hour)})
+	}
+	return s.tr.TF("lh_ago_day", map[string]any{"N": int(d / (24 * time.Hour))})
+}
+
+func (s *state) histActionName(a localhist.Action) string {
+	switch a {
+	case localhist.ActionReplace:
+		return s.tr.T("lh_action_replace")
+	case localhist.ActionRename:
+		return s.tr.T("lh_action_rename")
+	case localhist.ActionDiscard:
+		return s.tr.T("lh_action_discard")
+	case localhist.ActionRestore:
+		return s.tr.T("lh_action_restore")
+	}
+	return s.tr.T("lh_action_save")
+}
+
+// ---- the panel ----
+
+func (p *histPanel) filters() []event.Filter {
+	fs := []event.Filter{
+		key.FocusFilter{Target: p},
+		pointer.Filter{Target: p, Kinds: pointer.Press | pointer.Scroll, ScrollX: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
+	}
+	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd,
+		key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameEscape} {
+		fs = append(fs, key.Filter{Focus: p, Name: n})
+	}
+	return fs
+}
+
+func (p *histPanel) update(gtx layout.Context, listW int) {
+	for {
+		ev, ok := gtx.Event(p.filters()...)
+		if !ok {
+			return
+		}
+		switch ev := ev.(type) {
+		case key.Event:
+			if ev.State != key.Press {
+				continue
+			}
+			switch ev.Name {
+			case key.NameUpArrow:
+				p.move(-1)
+			case key.NameDownArrow:
+				p.move(1)
+			case key.NameHome:
+				p.move(-len(p.vers))
+			case key.NameEnd:
+				p.move(len(p.vers))
+			case key.NamePageUp:
+				p.dtop = max(p.dtop-lhRows, 0)
+			case key.NamePageDown:
+				p.dtop += lhRows
+			case key.NameLeftArrow:
+				p.dleft = max(p.dleft-8, 0)
+			case key.NameRightArrow:
+				p.dleft = min(p.dleft+8, maxDiffLeft)
+			case key.NameReturn, key.NameEnter:
+				p.restoreReq = true
+			case key.NameEscape:
+				p.closeReq = true
+			}
+		case pointer.Event:
+			switch ev.Kind {
+			case pointer.Press:
+				gtx.Execute(key.FocusCmd{Tag: p})
+				if ev.Buttons != pointer.ButtonPrimary || p.rowH == 0 || ev.Position.Y < float32(p.headerH) || ev.Position.X >= float32(listW) {
+					continue
+				}
+				row := (ev.Position.Round().Y-p.headerH)/p.rowH + p.top
+				if row < 0 || row >= len(p.vers) {
+					continue
+				}
+				if row == p.lastRow && gtx.Now.Sub(p.lastClick) < lhDoubleClick {
+					p.restoreReq = true
+				}
+				p.sel, p.lastRow, p.lastClick = row, row, gtx.Now
+			case pointer.Scroll:
+				inList := ev.Position.X < float32(listW)
+				switch {
+				case inList && ev.Scroll.Y > 0:
+					p.top += 3
+				case inList && ev.Scroll.Y < 0:
+					p.top -= 3
+				case ev.Scroll.Y > 0:
+					p.dtop += 3
+				case ev.Scroll.Y < 0:
+					p.dtop -= 3
+				}
+				if !inList && ev.Scroll.X != 0 {
+					p.dleft = min(max(p.dleft+int(ev.Scroll.X), 0), maxDiffLeft)
+				}
+			}
+		}
+	}
+}
+
+// layoutHistory draws the panel: the versions at the left, the diff against
+// the editor's text at the right.
+func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
+	p := &s.lh.p
+	p.rowH = gtx.Dp(20)
+	p.headerH = p.rowH + gtx.Dp(8)
+	size := image.Pt(gtx.Constraints.Max.X, p.headerH+lhRows*p.rowH)
+	wide := size.X >= gtx.Dp(760)
+	narrow := size.X < gtx.Dp(560)
+	listW := size.X * 2 / 5
+	if narrow {
+		listW = size.X / 2
+	}
+	if p.focusReq {
+		p.focusReq = false
+		gtx.Execute(key.FocusCmd{Tag: p})
+	}
+	p.update(gtx, listW)
+	p.top = min(max(p.top, 0), max(len(p.vers)-lhRows, 0))
+	rows := 0
+	if p.diff != nil {
+		rows = len(p.diff)
+	}
+	p.dtop = min(max(p.dtop, 0), max(rows-lhRows, 0))
+
+	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	st := tok().Editor
+	title := s.tr.TF("lh_title", map[string]any{"Name": p.name, "Count": s.histCount(len(p.vers))})
+	paint.FillShape(gtx.Ops, st.Background, clip.Rect{Max: size}.Op())
+	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Max: image.Pt(size.X, p.headerH)}.Op())
+	panelSem(title, s.tr.T("a11y_panel")).add(gtx.Ops)
+	event.Op(gtx.Ops, p)
+
+	label := func(x, y, w int, txt string, c color.NRGBA) {
+		if txt == "" || w < 1 {
+			return
+		}
+		if textSpy != nil {
+			textSpy(txt)
+		}
+		lb := material.Label(s.th, unit.Sp(12), txt)
+		lb.Color, lb.MaxLines, lb.Truncator = c, 1, "…"
+		g := gtx
+		g.Constraints = layout.Exact(image.Pt(w, p.rowH))
+		defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(y)))).Push(gtx.Ops).Pop()
+		lb.Layout(g)
+	}
+	pad := gtx.Dp(8)
+	bh := p.headerH - gtx.Dp(6)
+	by := gtx.Dp(3)
+	x := size.X - bh - gtx.Dp(4)
+	btn := func(bs *btnState, ic icons.Icon, text string, off bool, cmd ide.Command, withLabel bool) bool {
+		spec := btnSpec{icon: ic, variant: kit.Ghost, size: kit.Small, tip: text, off: off, cmd: cmd}
+		w := bh
+		if withLabel {
+			spec.label = text
+			w = s.btnW(gtx, spec)
+		}
+		r := image.Rect(x-(w-bh), by, x+bh, by+bh)
+		if withLabel {
+			r = image.Rect(x+bh-w, by, x+bh, by+bh)
+		}
+		x = r.Min.X - gtx.Dp(2) - bh
+		return s.btn(gtx, bs, r, spec)
+	}
+	if btn(&p.closeBtn, icons.X, s.tr.T("lh_close"), false, "", false) {
+		p.closeReq = true
+	}
+	off := s.historyReason() != ""
+	if btn(&p.copyBtn, icons.Copy, s.tr.T("lh_copy"), off, ide.CmdLocalHistoryCopy, wide) {
+		p.copyReq = true
+	}
+	if btn(&p.cmpBtn, icons.ArrowLeftRight, s.tr.T("lh_compare"), off || len(p.diff) == 0, ide.CmdLocalHistoryCompare, wide) {
+		p.cmpReq = true
+	}
+	if btn(&p.restoreBtn, icons.Undo2, s.tr.T("lh_restore"), off, ide.CmdLocalHistoryRestore, wide) {
+		p.restoreReq = true
+	}
+	label(pad, (p.headerH-p.rowH)/2, max(x+bh-pad, 1), title, st.Kinds[syntax.Plain])
+
+	body := image.Rect(0, p.headerH, size.X, size.Y)
+	if len(p.vers) == 0 {
+		s.layoutLocalHistoryEmpty(gtx, body)
+		return layout.Dimensions{Size: size}
+	}
+	now := time.Now()
+	for i := 0; i < lhRows && p.top+i < len(p.vers); i++ {
+		idx := p.top + i
+		v := p.vers[idx]
+		y := p.headerH + i*p.rowH
+		if idx == p.sel {
+			paint.FillShape(gtx.Ops, st.Selection, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(listW, y+p.rowH)}.Op())
+		}
+		ago := s.histAgo(v.Time, now)
+		act := s.histActionName(v.Action)
+		txt := ago + "  " + act + "  " + histSize(int64(v.Size))
+		if !narrow {
+			txt = ago + "  " + v.Time.Format("2006-01-02 15:04") + "  " + act + "  " + histSize(int64(v.Size))
+		}
+		label(pad, y, listW-2*pad, txt, st.Kinds[syntax.Plain])
+	}
+	paint.FillShape(gtx.Ops, tok().Border, clip.Rect{Min: image.Pt(listW, p.headerH), Max: image.Pt(listW+1, size.Y)}.Op())
+	// The diff.
+	dx := listW + 1 + pad/2
+	dw := size.X - dx - pad
+	switch {
+	case p.diff == nil:
+		label(dx, p.headerH, dw, s.histNote(), tok().TextSecondary)
+	default:
+		longest := 0
+		for i := 0; i < lhRows && p.dtop+i < len(p.diff); i++ {
+			longest = max(longest, utf8.RuneCountInString(p.diff[p.dtop+i]))
+		}
+		p.dleft = min(p.dleft, max(longest-1, 0))
+		for i := 0; i < lhRows && p.dtop+i < len(p.diff); i++ {
+			l := p.diff[p.dtop+i]
+			label(dx, p.headerH+i*p.rowH, dw, diffCut(l, p.dleft), gitDiffColour(l))
+		}
+	}
+	return layout.Dimensions{Size: size}
+}
+
+// layoutHistoryEmpty explains when versions are kept.
+func (s *state) layoutLocalHistoryEmpty(gtx layout.Context, r image.Rectangle) {
+	p := &s.lh.p
+	st := tok().Editor
+	is, pad := gtx.Dp(24), gtx.Dp(12)
+	text := s.tr.T("lh_empty")
+	switch {
+	case s.lh.off:
+		text = s.tr.T("lh_empty_off")
+	case !p.loaded:
+		text = s.tr.T("lh_loading")
+	}
+	icons.Draw(gtx.Ops, icons.History, image.Rect(pad, r.Min.Y+gtx.Dp(6), pad+is, r.Min.Y+gtx.Dp(6)+is), st.GutterText)
+	if textSpy != nil {
+		textSpy(text)
+	}
+	x := pad + is + gtx.Dp(8)
+	w := max(r.Dx()-x-pad, gtx.Dp(40))
+	lb := material.Label(s.th, unit.Sp(12), text)
+	lb.Color, lb.MaxLines = st.Kinds[syntax.Plain], 4
+	g := gtx
+	g.Constraints = layout.Constraints{Max: image.Pt(w, p.rowH*4)}
+	defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(r.Min.Y+gtx.Dp(6))))).Push(gtx.Ops).Pop()
+	lb.Layout(g)
+}
