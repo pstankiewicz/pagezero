@@ -181,3 +181,31 @@ func loadProj(t *testing.T, root string) *project.Project {
 func tomlStr(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
+
+func TestVarsRemovesStaleGeneratedFilesOnly(t *testing.T) {
+	p := newProject(t, "[[targets]]\nsources = [\"a.asm\"]\nassembler = \"zpasm-acme\"\n", map[string]string{
+		"a.asm": "nop\n", "vars.toml": "dialects = [\"acme\", \"dasm\"]\n" + varsFile,
+		"build/gen/vars.kickass.inc": "mine = 1\n"})
+	if r := RegenerateVars(p); len(r.Written) != 2 {
+		t.Fatalf("%+v", r)
+	}
+	gen := filepath.Join(p.Root, "build", "gen")
+	if err := os.WriteFile(filepath.Join(p.Root, "vars.toml"), []byte("dialects = [\"acme\"]\n"+varsFile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := RegenerateVars(p)
+	if len(r.Removed) != 2 {
+		t.Fatalf("removed %v (%v)", r.Removed, r.Diagnostics)
+	}
+	for _, n := range []string{"vars.acme.inc", "vars.dasm.inc"} {
+		if _, err := os.Stat(filepath.Join(gen, n)); err == nil && n == "vars.dasm.inc" {
+			t.Errorf("%s was not removed", n)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(gen, "vars.inc")); err != nil {
+		t.Error("the current file is missing")
+	}
+	if _, err := os.Stat(filepath.Join(gen, "vars.kickass.inc")); err != nil {
+		t.Error("a file without the marker was removed")
+	}
+}
