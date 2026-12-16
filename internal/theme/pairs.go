@@ -1,6 +1,9 @@
 package theme
 
-import "image/color"
+import (
+	"image/color"
+	"strconv"
+)
 
 // Pair is a foreground drawn on a background somewhere in the window, with
 // the contrast it needs: AABody for text, AAUI for icons, rings and the
@@ -72,6 +75,17 @@ func UsedPairs(t *Theme) []Pair {
 	add("TextSecondary check edge/Overlay", t.TextSecondary, t.Overlay, AAUI)
 	// Text in the editor's selection and the gutter's current line.
 	add("Plain/Selection", t.Editor.Kinds[0], t.Editor.Selection, AABody)
+	// The Frame X-ray: each owner's cell on the Base of the grid, and the ink
+	// of the marks drawn over every kind of cell (xray.go).
+	owners := XrayOwners(t)
+	for i, c := range owners {
+		add("X-ray owner "+strconv.Itoa(i)+"/Base", c, t.Base, AAUI)
+		add("X-ray mark ink/owner "+strconv.Itoa(i), XrayInk(t, c), c, AAUI)
+	}
+	// The Flow graph's edges on its canvas: plain, vector and selected.
+	add("Flow edge/Base", FlowEdge(t), t.Base, AAUI)
+	add("Flow vector edge/Base", t.Hue.Orange, t.Base, AAUI)
+	add("Flow selected edge/Base", t.Accent, t.Base, AAUI)
 	return ps
 }
 

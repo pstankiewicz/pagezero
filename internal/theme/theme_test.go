@@ -185,3 +185,18 @@ func TestUsedPairs(t *testing.T) {
 		}
 	}
 }
+
+// TestXrayColours: every owner's cell is 3:1 on the grid's Base, the neutral
+// one included, and the ink of the marks reads on every owner's cell.
+func TestXrayColours(t *testing.T) {
+	for _, th := range All() {
+		for i, c := range XrayOwners(th) {
+			if r := Contrast(c, th.Base); r < AAUI {
+				t.Errorf("%s: owner %d on Base %.2f", th.ID, i, r)
+			}
+			if r := Contrast(XrayInk(th, c), c); r < AAUI {
+				t.Errorf("%s: ink on owner %d %.2f", th.ID, i, r)
+			}
+		}
+	}
+}

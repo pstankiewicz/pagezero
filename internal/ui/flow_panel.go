@@ -479,7 +479,7 @@ func (s *state) flowCanvas(gtx layout.Context) {
 	}
 	// Edges first, under the nodes.
 	selEdge := func(e *flow.Edge) bool { return f.sel >= 0 && (e.From == f.sel || e.To == f.sel) }
-	base := theme.Mix(t.Base, t.TextSecondary, 0.7)
+	base := theme.FlowEdge(t)
 	for _, ei := range l.Edges {
 		e := &f.g.Edges[ei]
 		if e.From == e.To {
