@@ -399,20 +399,48 @@ func (s *state) xrayLayerName(i int) string {
 	return s.tr.T("xray_layer_writes")
 }
 
-// xrayColour is the colour of an owner: tokens of the active theme.
+// xrayColour is the colour of an owner: tokens of the active theme, kept at
+// 3:1 on the grid's background (theme.XrayOwners).
 func xrayColour(o vicii.Owner) color.NRGBA {
-	t := tok()
+	c := theme.XrayOwners(tok())
+	if int(o) < len(c) {
+		return c[o]
+	}
+	return c[len(c)-1]
+}
+
+// xrayPattern draws the second cue of an owner, besides its hue: a small
+// shape in the lower right of the cell (a dot for a read, a bar for a write,
+// an upright bar for a bad line, a cross for sprite data, nothing for
+// nobody). It is drawn when the cell is big enough to hold it.
+func xrayPattern(gtx layout.Context, r image.Rectangle, o vicii.Owner, ink color.NRGBA) {
+	for _, pr := range xrayPatternRects(r, o) {
+		fill(gtx, pr, ink)
+	}
+}
+
+// xrayPatternRects is the shape of an owner's pattern in a cell.
+func xrayPatternRects(r image.Rectangle, o vicii.Owner) []image.Rectangle {
+	if r.Dx() < 6 || r.Dy() < 6 {
+		return nil
+	}
+	u := max(r.Dx()/6, 1)
+	vu := max(r.Dy()/6, 1)
+	cx, cy := r.Max.X-3*u, r.Max.Y-3*vu
+	dot := image.Rect(cx-u, cy-vu, cx+u, cy+vu)
+	hbar := image.Rect(cx-2*u, cy-vu/2, cx+2*u, cy+vu/2+1)
+	vbar := image.Rect(cx-u/2, cy-2*vu, cx+u/2+1, cy+2*vu)
 	switch o {
 	case vicii.OwnerCPU:
-		return t.Hue.Green
+		return []image.Rectangle{dot}
 	case vicii.OwnerCPUWrite:
-		return t.Hue.Cyan
+		return []image.Rectangle{hbar}
 	case vicii.OwnerBadline:
-		return t.Hue.Orange
+		return []image.Rectangle{vbar}
 	case vicii.OwnerSprite:
-		return t.Hue.Purple
+		return []image.Rectangle{hbar, vbar}
 	}
-	return theme.Mix(t.Base, t.Hue.Grey, 0.35)
+	return nil
 }
 
 func (s *state) xrayAccess(a vicii.Access) string {
@@ -809,9 +837,14 @@ func (s *state) xrayCanvas(gtx layout.Context) {
 		outline(gtx, cellRect(x.hoverLine, x.hoverX), t.Text)
 	}
 	if x.selOK {
+		// A two-tone ring: an ink that reads on the cell, the accent inside.
 		r := cellRect(x.selLine, x.selX)
-		outline(gtx, r, t.Accent)
+		ink := theme.XrayInk(t, xrayColour(fr.OwnerAt(x.selLine, x.selX)))
+		outline(gtx, r, ink)
 		outline(gtx, r.Inset(1), t.Accent)
+		if r.Dx() > 6 && r.Dy() > 6 {
+			outline(gtx, r.Inset(2), ink)
+		}
 		semOnly(gtx, g.grid, sem{label: s.xrayCellStatus(x.selLine, x.selX)})
 	}
 	g.texts = append(g.texts, s.xrayCellStatus(min(max(x.selLine, 0), tm.Lines-1), min(max(x.selX, 1), tm.Cycles)))
@@ -836,8 +869,11 @@ func (s *state) xrayMarks(gtx layout.Context, l, c0, c1 int) {
 		px := g.grid.Min.X + int(x.panX+float32(c)*g.cw)
 		py := g.grid.Min.Y + int(x.panY+float32(l)*g.ch)
 		r := image.Rect(px, py, px+int(g.cw)-1, py+int(g.ch)-1)
+		o := fr.OwnerAt(l, c+1)
+		ink := theme.XrayInk(t, xrayColour(o))
+		xrayPattern(gtx, r.Inset(bar), o, ink)
 		if x.layers&xraySprites != 0 && (v.Ph1.Kind == vicii.AccP || v.Ph1.Kind == vicii.AccS || v.Ph2.Kind == vicii.AccS) {
-			fill(gtx, image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+bar), t.Text)
+			fill(gtx, image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+bar), ink)
 			g.marks++
 		}
 		if x.layers&xrayBorder != 0 && (v.Has(vicii.FlagMainBorder) || v.Has(vicii.FlagVBorder)) {
@@ -850,7 +886,9 @@ func (s *state) xrayMarks(gtx layout.Context, l, c0, c1 int) {
 		}
 		if x.layers&xrayIRQ != 0 {
 			if v.Has(vicii.FlagRasterIRQ) {
-				outline(gtx, r, t.Hue.Red)
+				// Ink outside, red inside: it reads on every owner's cell.
+				outline(gtx, r, ink)
+				outline(gtx, r.Inset(1), t.Hue.Red)
 				g.marks++
 			}
 			if in := fr.Instr(l, c+1); in != nil && in.Interrupt && in.Start == fr.Rec.FirstCycle+uint64(l*fr.Timing.Cycles+c) {
@@ -873,20 +911,29 @@ func (s *state) xraySideRows() []xrayRow {
 	if x.fr == nil {
 		return nil
 	}
-	var rows []xrayRow
+	var rows, cell []xrayRow
+	if x.selOK {
+		cell = append(cell, xrayRow{text: s.tr.T("xray_cell_head"), head: true})
+		for _, d := range s.xrayDescribe(x.selLine, x.selX) {
+			cell = append(cell, xrayRow{text: d})
+		}
+	} else {
+		cell = append(cell, xrayRow{text: s.tr.T("xray_side_hint")})
+	}
+	// Below the grid (a narrow window) only the top of the strip is seen, so
+	// the selected cycle comes first; beside it the legend leads.
+	narrow := x.geo.side.Min.X == 0 && x.geo.side.Min.Y > x.geo.canvas.Min.Y
+	if narrow {
+		rows = append(rows, cell...)
+	}
 	rows = append(rows, xrayRow{text: s.tr.T("xray_legend"), head: true})
 	for o := 0; o < vicii.NumOwners; o++ {
 		n := x.stats.ByOwner[o]
 		rows = append(rows, xrayRow{text: s.tr.TF("xray_legend_row", map[string]any{
 			"Name": s.xrayOwnerName(vicii.Owner(o)), "N": n, "Pct": xrayPercent(n, x.stats.Cycles)}), swatch: o + 1})
 	}
-	if x.selOK {
-		rows = append(rows, xrayRow{text: s.tr.T("xray_cell_head"), head: true})
-		for _, d := range s.xrayDescribe(x.selLine, x.selX) {
-			rows = append(rows, xrayRow{text: d})
-		}
-	} else {
-		rows = append(rows, xrayRow{text: s.tr.T("xray_side_hint")})
+	if !narrow {
+		rows = append(rows, cell...)
 	}
 	rows = append(rows, xrayRow{text: s.tr.T("xray_frame_head"), head: true})
 	rows = append(rows,
@@ -921,7 +968,9 @@ func (s *state) xraySide(gtx layout.Context) {
 		tx := rr.Min.X + pad
 		if row.swatch > 0 {
 			sw := image.Rect(tx, rr.Min.Y+gtx.Dp(4), tx+gtx.Dp(12), rr.Max.Y-gtx.Dp(4))
-			fill(gtx, sw, xrayColour(vicii.Owner(row.swatch-1)))
+			ow := vicii.Owner(row.swatch - 1)
+			fill(gtx, sw, xrayColour(ow))
+			xrayPattern(gtx, sw, ow, theme.XrayInk(t, xrayColour(ow)))
 			outline(gtx, sw, t.Border)
 			tx += gtx.Dp(18)
 		}

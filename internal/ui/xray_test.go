@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"strings"
 	"testing"
@@ -401,5 +402,54 @@ func TestXraySaveRunsAgain(t *testing.T) {
 	h.s.xraySaved(cur.od)
 	if x.busy || !x.dirty {
 		t.Errorf("hidden: busy %v dirty %v", x.busy, x.dirty)
+	}
+}
+
+// An owner is told by more than its hue: each owner has its own pattern in a
+// cell that is big enough (ux-principles 5.2).
+func TestXrayOwnersHaveDistinctPatterns(t *testing.T) {
+	cell := image.Rect(0, 0, 24, 18)
+	seen := map[string]vicii.Owner{}
+	for o := vicii.OwnerCPU; o <= vicii.OwnerSprite; o++ {
+		rs := xrayPatternRects(cell, o)
+		if len(rs) == 0 {
+			t.Fatalf("owner %d has no pattern", o)
+		}
+		for _, r := range rs {
+			if !r.In(cell) {
+				t.Errorf("owner %d: pattern %v leaves the cell", o, r)
+			}
+		}
+		k := fmt.Sprint(rs)
+		if prev, dup := seen[k]; dup {
+			t.Errorf("owners %d and %d share a pattern", prev, o)
+		}
+		seen[k] = o
+	}
+	if len(xrayPatternRects(cell, vicii.OwnerNone)) != 0 {
+		t.Error("the neutral cell has a pattern")
+	}
+	if len(xrayPatternRects(image.Rect(0, 0, 4, 4), vicii.OwnerCPU)) != 0 {
+		t.Error("a tiny cell has a pattern")
+	}
+}
+
+// In a narrow window the side strip sits below the grid and only its top is
+// seen: the selected cycle leads there; beside the grid the legend leads.
+func TestXraySideShowsSelectedCycleFirstWhenNarrow(t *testing.T) {
+	for _, w := range []int{600, 1280} {
+		h := xrayHarness(t, "en")
+		h.size = image.Pt(w, 760)
+		xrayOpen(t, h)
+		h.s.xraySelect(100, 6, true)
+		h.frame()
+		rows := h.s.xray.geo.rows
+		if len(rows) == 0 {
+			t.Fatal("no rows")
+		}
+		head := h.s.tr.T("xray_cell_head")
+		if narrow := w == 600; (rows[0].text == head) != narrow {
+			t.Errorf("%d: first row %q", w, rows[0].text)
+		}
 	}
 }

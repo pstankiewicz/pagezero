@@ -321,3 +321,70 @@ func TestFlowSaveRebuilds(t *testing.T) {
 	}
 	h.waitFor("the new graph", func() bool { return !f.busy && f.g != old })
 }
+
+// The side strip wraps its prose rows by measured width: the hint holds the
+// only explanation of the keys, and it must be readable whole at every width
+// and in both languages (ux-principles 5.3).
+func TestFlowSideTextWraps(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		for _, w := range []int{600, 1280} {
+			h := flowHarness(t, lang)
+			h.size = image.Pt(w, 760)
+			var drawn []string
+			textSpy = func(x string) { drawn = append(drawn, x) }
+			flowOpen(t, h)
+			h.frame()
+			textSpy = nil
+			f := &h.s.flow
+			gtx := h.gtxNow()
+			side := f.geo.side.Dx() - 2 - 2*gtx.Dp(6)
+			all := strings.Join(drawn, " ")
+			for _, key := range []string{"flow_side_hint", "flow_chain_loops"} {
+				for _, word := range strings.Fields(h.s.tr.T(key)) {
+					if !strings.Contains(all, word) {
+						t.Errorf("%s %d %s: word %q was cut off", lang, w, key, word)
+					}
+				}
+			}
+			for _, d := range drawn {
+				if x := h.s.textW(gtx, d, flowTextSp); strings.Contains(h.s.tr.T("flow_side_hint"), d) && x > side {
+					t.Errorf("%s %d: line %q is %d px, strip text is %d", lang, w, d, x, side)
+				}
+			}
+		}
+	}
+}
+
+// The edge label stays in the gap between two nodes.
+func TestFlowEdgeLabelStaysInTheGap(t *testing.T) {
+	for _, c := range []struct{ x0, x1, tw int }{{100, 164, 40}, {100, 164, 200}, {100, 130, 20}, {100, 300, 90}} {
+		x, w, ok := flowLabelSpan(c.x0, c.x1, c.tw, 4, 24, 90)
+		if !ok {
+			continue
+		}
+		if x < c.x0+4 || x+w > c.x1-4 || w > 90 {
+			t.Errorf("%+v: label %d..%d leaves the gap", c, x, x+w)
+		}
+	}
+	if _, _, ok := flowLabelSpan(200, 100, 40, 4, 24, 90); ok {
+		t.Error("a backwards edge got a label")
+	}
+}
+
+// The graph opens fitted in a narrow window: every routine is inside the canvas.
+func TestFlowOpensFitted(t *testing.T) {
+	for _, w := range []int{600, 1280} {
+		h := flowHarness(t, "pl")
+		h.size = image.Pt(w, 760)
+		flowOpen(t, h)
+		f := &h.s.flow
+		if len(f.geo.nodes) == 0 {
+			t.Fatal("no nodes")
+		}
+		for id, r := range f.geo.nodes {
+			if !r.In(f.geo.canvas) {
+				t.Errorf("%d: routine %d at %v is outside %v", w, id, r, f.geo.canvas)
+			}
+		}
+	}
+}

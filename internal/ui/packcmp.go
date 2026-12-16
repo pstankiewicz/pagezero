@@ -75,7 +75,6 @@ func (s *state) comparePackers() {
 		return
 	}
 	p, name := s.ws.Project, s.buildTarget()
-	set := s.userSettings()
 	trusted := s.trustedBy(p.Root) != ""
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &s.pcmp
@@ -86,6 +85,7 @@ func (s *state) comparePackers() {
 	wake := s.wake
 	s.status = s.tr.TF("pc_started", map[string]any{"Target": name})
 	s.bg(func() func() {
+		set := s.userSettings() // read here, off the UI thread
 		var rows []packcmp.Row
 		built, err := packcmp.BuildTarget(ctx, p, name, func(ctx context.Context, bp *project.Project, target string) (*pzbuild.Result, error) {
 			return s.ctl.BuildOnce(ctx, bp, target, trusted)

@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -26,7 +27,7 @@ func TestHardwareMessagesBothLocales(t *testing.T) {
 		s := &state{tr: tr, keymap: ide.DefaultKeymap()}
 		var sts []ide.HWStatus
 		for _, k := range []ide.HWKind{ide.HWTeensyROM, ide.HWSDCard, ide.HWDisk1541} {
-			for _, st := range []ide.HWStage{ide.HWTesting, ide.HWTestOK, ide.HWSending, ide.HWDone, ide.HWFailed, ide.HWNotSet, ide.HWWrongKind, ide.HWAskReplace, ide.HWConfirmDisk} {
+			for _, st := range []ide.HWStage{ide.HWTesting, ide.HWTestOK, ide.HWSending, ide.HWDone, ide.HWFailed, ide.HWNotSet, ide.HWWrongKind, ide.HWAskReplace, ide.HWConfirmDisk, ide.HWInterrupted} {
 				sts = append(sts, ide.HWStatus{Kind: k, Stage: st, Path: "/x/a.prg", Detail: ".d64", Version: "v1", Drive: 9, Done: 1, Total: 2, Err: errors.New("x")})
 			}
 		}
@@ -77,9 +78,8 @@ func TestHardwareDisabledReasons(t *testing.T) {
 	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "teensyrom_port", testPort()); err != nil {
 		t.Fatal(err)
 	}
-	if on, why := s.cmdState(ide.CmdHWTeensyROM); !on {
-		t.Errorf("teensyrom off: %s", why)
-	}
+	s.hwInvalidate()
+	h.waitFor("port cache", func() bool { h.frame(); on, _ := s.cmdState(ide.CmdHWTeensyROM); return on })
 	// A .prg target is the wrong kind for the disk.
 	on, _ := s.cmdState(ide.CmdHWDisk1541)
 	if on || s.cmdDisabledReason(ide.CmdHWDisk1541) == "" {
@@ -161,4 +161,133 @@ func testPort() string {
 		return "COM3"
 	}
 	return "/dev/ttyACM0"
+}
+
+// cmdState runs for every menu row on every frame: it must not read the
+// settings file (ux-principles 3.2).
+func TestHardwareCmdStateDoesNoFileIO(t *testing.T) {
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+	s := h.s
+	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "teensyrom_port", testPort()); err != nil {
+		t.Fatal(err)
+	}
+	s.hwInvalidate()
+	h.waitFor("port cache", func() bool { h.frame(); on, _ := s.cmdState(ide.CmdHWTeensyROM); return on })
+	// Change the file behind the cache: the answer must not follow at once.
+	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "teensyrom_port", ""); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 50; i++ {
+		if on, _ := s.cmdState(ide.CmdHWTeensyROM); !on {
+			t.Fatal("cmdState read the settings file")
+		}
+		if on, _ := s.cmdState(ide.CmdHWTeensyROMTest); !on {
+			t.Fatal("test command read the settings file")
+		}
+	}
+	// Invalidating brings the new value in the background.
+	s.hwInvalidate()
+	h.waitFor("reload", func() bool { h.frame(); on, _ := s.cmdState(ide.CmdHWTeensyROM); return !on })
+}
+
+func TestHardwareInterruptedDiskWriteText(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &state{tr: tr, keymap: ide.DefaultKeymap()}
+		got := s.describe(ide.Status{Kind: ide.KindHardware, HW: ide.HWStatus{Kind: ide.HWDisk1541, Stage: ide.HWInterrupted, Drive: 9}})
+		if !strings.Contains(got, "9") || strings.Contains(got, "hw_") || strings.Contains(got, "{{") {
+			t.Errorf("%s: %q", lang, got)
+		}
+		// It names the risk and the next step.
+		for _, w := range map[string][]string{"en": {"half written", "again", "format"}, "pl": {"częściowo", "ponownie", "sformatuj"}}[lang] {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: %q lacks %q", lang, got, w)
+			}
+		}
+	}
+}
+
+// The click on Copy to SD Card takes the folder from the cache and does not
+// read the settings file on the UI thread (ux-principles 3.2).
+func TestHardwareSDFolderClickDoesNoFileIO(t *testing.T) {
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+	s := h.s
+	dir := t.TempDir()
+	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "sd_folder", dir); err != nil {
+		t.Fatal(err)
+	}
+	s.hwInvalidate()
+	h.waitFor("folder cache", func() bool { h.frame(); return s.hwSDFolder() == dir })
+	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "sd_folder", ""); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 20; i++ {
+		if got := s.hwSDFolder(); got != dir {
+			t.Fatalf("hwSDFolder read the settings file: %q", got)
+		}
+	}
+	s.hwInvalidate()
+	h.waitFor("reload", func() bool { h.frame(); return s.hwSDFolder() == "" })
+}
+
+// Every hardware error names the next step, and a missing card folder offers
+// "Choose Folder..." which asks for a folder after the failed check.
+func TestHardwareErrorsNameTheNextStep(t *testing.T) {
+	errs := []error{teensyrom.ErrMinimal, teensyrom.ErrBusy, teensyrom.ErrNoAnswer, teensyrom.ErrBootWait, teensyrom.ErrTooLarge,
+		teensyrom.ErrBadPath, &teensyrom.DeviceError{Text: "x"}, sdcopy.ErrBadFolder, sdcopy.ErrNotDir, sdcopy.ErrNotFile, sdcopy.ErrKind,
+		opencbm.ErrImage, &opencbm.ToolError{Err: opencbm.ErrNoDrive, Text: "t"}, &opencbm.ToolError{Err: opencbm.ErrFailed, Text: "t"}, os.ErrPermission}
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &state{tr: tr}
+		for _, e := range errs {
+			got := s.hwErrText(e)
+			// A sentence after the reason: at least two sentences.
+			if strings.Count(got, ". ") < 1 && !strings.Contains(got, "; ") && !strings.Contains(got, ". ") {
+				t.Errorf("%s %v: %q names no next step", lang, e, got)
+			}
+		}
+	}
+	tr, _ := i18n.New("en")
+	if got := (&state{tr: tr}).hwErrText(sdcopy.ErrNotDir); !strings.Contains(got, "Insert the card, or choose another folder") {
+		t.Errorf("notdir: %q", got)
+	}
+	tr, _ = i18n.New("pl")
+	if got := (&state{tr: tr}).hwErrText(sdcopy.ErrNotDir); !strings.Contains(got, "Włóż kartę albo wybierz inny folder") {
+		t.Errorf("notdir pl: %q", got)
+	}
+
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+	s := h.s
+	asked := make(chan struct{}, 1)
+	s.dlg.chooseFolder = func() (string, error) { asked <- struct{}{}; return "", nil }
+	s.hwFollow(ide.HWStatus{Kind: ide.HWSDCard, Stage: ide.HWFailed, Err: sdcopy.ErrNotDir, Folder: "/Volumes/GONE"})
+	var act func()
+	for _, tt := range s.toasts.list {
+		for _, a := range tt.acts {
+			if a.label == "Choose Folder…" {
+				act = a.act
+			}
+		}
+	}
+	if act == nil {
+		t.Fatal("no Choose Folder action")
+	}
+	act()
+	h.waitFor("the folder dialog", func() bool { h.frame(); return len(asked) == 1 })
+	// Other failures keep their own actions only.
+	s.toasts.list = nil
+	s.hwFollow(ide.HWStatus{Kind: ide.HWSDCard, Stage: ide.HWFailed, Err: sdcopy.ErrNotFile})
+	for _, tt := range s.toasts.list {
+		for _, a := range tt.acts {
+			if a.label == "Choose Folder…" {
+				t.Error("Choose Folder offered for a file clash")
+			}
+		}
+	}
 }

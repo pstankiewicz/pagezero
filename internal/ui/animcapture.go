@@ -108,6 +108,11 @@ func (s *state) askAnimCapture() {
 		s.status = msg
 		return
 	}
+	s.showAnimQuestion()
+}
+
+// showAnimQuestion builds the question (length, rate, format, border).
+func (s *state) showAnimQuestion() {
 	last, rates := s.anim.last, s.animRates()
 	secs := &modalOpt{label: s.tr.T("cap_opt_length"), sel: min(last.secs, len(animSeconds)-1)}
 	for _, n := range animSeconds {
@@ -250,6 +255,18 @@ func (s *state) stopAnimCapture() {
 	}
 	s.anim.endEarly()
 	s.status = s.tr.T("cap_stopping")
+}
+
+// bytesText is "N bytes" with the right plural form in both languages.
+func (s *state) bytesText(n int) string {
+	d := map[string]any{"N": n}
+	switch plCount(n) {
+	case 0:
+		return s.tr.TF("bytes_one", d)
+	case 1:
+		return s.tr.TF("bytes_few", d)
+	}
+	return s.tr.TF("bytes_many", d)
 }
 
 // animFrames is "N frames" with the right Polish plural form.

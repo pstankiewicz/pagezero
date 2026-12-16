@@ -29,17 +29,19 @@ import (
 // of them. Nothing is drawn while the panel is hidden.
 
 const (
-	flowPanelDp  = 400
-	flowWideDp   = 820 // dp: below this the lane and the list go under the graph
-	flowNodeW    = 168.0
-	flowNodeH    = 52.0
-	flowGapX     = 64.0
-	flowGapY     = 16.0
-	flowMinZoom  = 0.15
-	flowMaxZoom  = 2.5
-	flowTextSp   = unit.Sp(12)
-	flowNodeSp   = 11.0
-	flowRowGapDp = 2
+	flowPanelDp = 400
+	flowWideDp  = 820 // dp: below this the lane and the list go under the graph
+	flowNodeW   = 168.0
+	flowNodeH   = 52.0
+	flowGapX    = 64.0
+	flowGapY    = 16.0
+	flowMinZoom = 0.15
+	flowMaxZoom = 2.5
+	flowTextSp  = unit.Sp(12)
+	// flowRowMaxLines caps the lines of one wrapped row of the side strip.
+	flowRowMaxLines = 6
+	flowNodeSp      = 11.0
+	flowRowGapDp    = 2
 )
 
 // flowGeo is where things were in the last frame (panel coordinates).
@@ -81,6 +83,7 @@ func (f *flowState) filters() []event.Filter {
 
 func (s *state) flowZoomBy(factor float32, around image.Point) {
 	f := &s.flow
+	f.touched = true
 	nz := min(max(f.zoom*factor, flowMinZoom), flowMaxZoom)
 	if nz == f.zoom {
 		return
@@ -161,6 +164,7 @@ func (s *state) flowEvents(gtx layout.Context) {
 				s.flowPress(gtx, pos)
 			case pointer.Drag:
 				if f.drag {
+					f.touched = true
 					f.panX += float32(pos.X) - f.dragLast[0]
 					f.panY += float32(pos.Y) - f.dragLast[1]
 					f.dragLast = [2]float32{float32(pos.X), float32(pos.Y)}
@@ -182,6 +186,7 @@ func (s *state) flowEvents(gtx layout.Context) {
 							s.flowZoomBy(1.15, pos)
 						}
 					} else {
+						f.touched = true
 						f.panX -= ev.Scroll.X
 						f.panY -= ev.Scroll.Y
 					}
@@ -437,8 +442,13 @@ func (s *state) flowCanvas(gtx layout.Context) {
 	}
 	ww := float64(l.Layers)*(flowNodeW+flowGapX) - flowGapX
 	wh := float64(rowsTotal)*(flowNodeH+flowGapY) - flowGapY
+	// A graph nobody moved yet is fitted again when the view's size changes
+	// (the window opens, is resized, the dock grows), so it never opens cut.
+	if !f.touched && f.fitSize != cv.Size() {
+		f.fitReq = true
+	}
 	if f.fitReq && cv.Dx() > 0 && cv.Dy() > 0 {
-		f.fitReq = false
+		f.fitReq, f.fitSize, f.touched = false, cv.Size(), false
 		z := min(float64(cv.Dx()-2*gtx.Dp(12))/(ww*float64(dp)), float64(cv.Dy()-2*gtx.Dp(12))/(wh*float64(dp)))
 		f.zoom = float32(min(max(z, flowMinZoom), 1.2))
 		f.panX = (float32(cv.Dx()) - float32(ww)*dp*f.zoom) / 2
@@ -477,7 +487,7 @@ func (s *state) flowCanvas(gtx layout.Context) {
 	}
 	// Edges first, under the nodes.
 	selEdge := func(e *flow.Edge) bool { return f.sel >= 0 && (e.From == f.sel || e.To == f.sel) }
-	base := theme.Mix(t.Base, t.TextSecondary, 0.7)
+	base := theme.FlowEdge(t)
 	for _, ei := range l.Edges {
 		e := &f.g.Edges[ei]
 		if e.From == e.To {
@@ -503,8 +513,12 @@ func (s *state) flowCanvas(gtx layout.Context) {
 			if e.HasRaster {
 				lbl += " " + strconv.Itoa(e.Raster)
 			}
-			mid := image.Pt((p0.X+p1.X)/2, (p0.Y+p1.Y)/2)
-			s.drawText(gtx, mid.Add(image.Pt(gtx.Dp(2), -gtx.Dp(14))), lbl, unit.Sp(10), t.Text, gtx.Dp(90))
+			// The label sits in the gap between the two nodes, never over a
+			// node's border; an edge with no room for it goes without.
+			if lx, lw, ok := flowLabelSpan(p0.X, p1.X, s.textW(gtx, lbl, unit.Sp(10)), gtx.Dp(4), gtx.Dp(24), gtx.Dp(90)); ok {
+				s.drawText(gtx, image.Pt(lx, (p0.Y+p1.Y)/2-gtx.Dp(14)), lbl, unit.Sp(10), t.Text, lw)
+			}
+
 		}
 	}
 	// Nodes.
@@ -827,16 +841,34 @@ func (s *state) flowSide(gtx layout.Context) {
 	fill(gtx, r, t.Base)
 	outline(gtx, r, t.Border)
 	g.rows = s.flowSideRows()
-	g.rowH = s.textH(gtx, flowTextSp) + gtx.Dp(flowRowGapDp)*2
+	lh := s.textH(gtx, flowTextSp)
+	gap := gtx.Dp(flowRowGapDp)
+	g.rowH = lh + gap*2
 	pad := gtx.Dp(6)
-	vis := max((r.Dy()-pad)/g.rowH, 1)
-	f.sideTop = min(max(f.sideTop, 0), max(len(g.rows)-vis, 0))
-	for len(f.rowBtns) < vis {
-		f.rowBtns = append(f.rowBtns, btnState{})
+	textW := r.Dx() - 2 - 2*pad
+	// Rows wrap by measured width (ux-principles 5.3); a row is as high as its
+	// lines, so the scroll position counts rows, not pixels.
+	lines := make([][]string, len(g.rows))
+	heights := make([]int, len(g.rows))
+	for i, row := range g.rows {
+		lines[i] = s.wrapW(gtx, row.text, flowTextSp, textW, flowRowMaxLines)
+		heights[i] = len(lines[i])*lh + gap*2
 	}
-	for i := 0; i < vis && f.sideTop+i < len(g.rows); i++ {
+	// The last top row that still fills the strip, so scrolling stops there.
+	maxTop, used := len(g.rows)-1, pad
+	for maxTop >= 0 && used+heights[maxTop] <= r.Dy() {
+		used += heights[maxTop]
+		maxTop--
+	}
+	f.sideTop = min(max(f.sideTop, 0), max(maxTop+1, 0))
+	y := r.Min.Y + pad/2
+	for i := 0; f.sideTop+i < len(g.rows) && y < r.Max.Y; i++ {
 		row := g.rows[f.sideTop+i]
-		rr := image.Rect(r.Min.X+1, r.Min.Y+pad/2+i*g.rowH, r.Max.X-1, r.Min.Y+pad/2+(i+1)*g.rowH)
+		for len(f.rowBtns) <= i {
+			f.rowBtns = append(f.rowBtns, btnState{})
+		}
+		rr := image.Rect(r.Min.X+1, y, r.Max.X-1, y+heights[f.sideTop+i])
+		y = rr.Max.Y
 		col := t.Text
 		if row.head {
 			col = t.Accent
@@ -855,7 +887,9 @@ func (s *state) flowSide(gtx layout.Context) {
 		} else {
 			semOnly(gtx, rr, sem{label: row.text})
 		}
-		s.drawText(gtx, image.Pt(rr.Min.X+pad, rr.Min.Y+gtx.Dp(flowRowGapDp)), row.text, flowTextSp, col, rr.Dx()-2*pad)
+		for k, ln := range lines[f.sideTop+i] {
+			s.drawText(gtx, image.Pt(rr.Min.X+pad, rr.Min.Y+gap+k*lh), ln, flowTextSp, col, rr.Dx()-2*pad)
+		}
 	}
 }
 
@@ -869,4 +903,17 @@ func (s *state) flowRowClick(gtx layout.Context, id int) {
 	if double {
 		f.jump = id
 	}
+}
+
+// flowLabelSpan places an edge label of width tw between x0 (the right side of
+// the source node) and x1 (the left side of the target), centred, inside the
+// gap with a margin on both sides. It gives up (ok false) when the gap is
+// narrower than minRoom or the edge runs backwards.
+func flowLabelSpan(x0, x1, tw, margin, minRoom, maxW int) (x, w int, ok bool) {
+	room := x1 - x0 - 2*margin
+	if room < minRoom {
+		return 0, 0, false
+	}
+	w = min(tw, room, maxW)
+	return (x0+x1)/2 - w/2, w, true
 }

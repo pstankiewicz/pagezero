@@ -147,7 +147,7 @@ func (s *state) rtWhy(add bool) string {
 	case !ok:
 		return s.tr.T("routines_why_none")
 	case !s.rtZPOK(r):
-		return s.tr.TF("routines_zp_bad", map[string]any{"Size": r.ZPSize})
+		return s.tr.TF("routines_zp_bad", map[string]any{"Bytes": s.bytesText(r.ZPSize)})
 	case add && (s.ws.Project == nil || !s.wsLoaded):
 		return s.tr.T("routines_why_project")
 	case !add && s.rtEditor() == nil:
@@ -309,7 +309,7 @@ func (s *state) rtBlocks(r routines.Routine, d routines.Dialect, zp int) []rtBlo
 			bl = append(bl, rtBlock{text: s.tr.T("routines_zp_none")})
 		} else {
 			bl = append(bl, rtBlock{text: s.tr.TF("routines_zp_use", map[string]any{
-				"Range": routines.ZPRange(zp, r.ZPSize), "Size": r.ZPSize, "Default": routines.ZPText(r.ZPDefault), "Note": r.ZPNote(lang)})})
+				"Range": routines.ZPRange(zp, r.ZPSize), "Bytes": s.bytesText(r.ZPSize), "Default": routines.ZPText(r.ZPDefault), "Note": r.ZPNote(lang)})})
 		}
 	}
 	w.blocks = bl
