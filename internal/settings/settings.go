@@ -331,6 +331,11 @@ type Editor struct {
 	// GitMarkers shows the change markers relative to git (added, modified,
 	// deleted lines) in the gutter; on by default.
 	GitMarkers bool `toml:"git_markers"`
+	// StickyScroll pins the headers of the enclosing scopes at the top of the
+	// editor; Breadcrumbs shows the path and scope bar above it. Both are on
+	// by default.
+	StickyScroll bool `toml:"sticky_scroll"`
+	Breadcrumbs  bool `toml:"breadcrumbs"`
 	// PixelFont draws the editor text with the built-in C64-style font.
 	PixelFont bool `toml:"pixel_font"`
 	// PetsciiGlyphs shows {clr}-style escapes and the letters of strings as
@@ -511,7 +516,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, History: History{Enabled: true}, Debug: Debug{ErrorHelp: true, RaiseOnStop: true, InlineValues: true, Rewind: true}}
+>>>>>>> f27-int
 }
 
 // Path returns the location of the settings file for this OS.

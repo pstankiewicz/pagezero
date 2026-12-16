@@ -663,6 +663,8 @@ default_compiler = ""         # "auto", "cc65", "oscar64" or "llvm-mos"
 minimap = false
 asm_info = true               # address, cycles and bytes in the gutter of assembler files (hidden while the text area is under 60 characters wide)
 git_markers = true            # added, modified, deleted lines in the gutter
+sticky_scroll = true          # the headers of the enclosing scopes stay at the top of the editor
+breadcrumbs = true            # the path and scope bar above the text
 pixel_font = false            # the built-in C64-style font
 petscii_glyphs = true         # {clr} and friends in strings as C64 characters
 petscii_charset = "lower"     # "lower" or "upper"
@@ -2732,6 +2734,32 @@ The one exception is the menu bar on a Mac, which is the system's.
   up to the line before the next one, so its local labels stay inside), a
   `.proc`, `.scope`, `.block`, macro, `!zone` or `.if` block, a `{ }` block, or
   a run of deeper-indented lines. A label with nothing after it does not fold.
+- **Sticky scroll** (`View > Editor > Sticky Scroll`, Settings > Editor, on by
+  default): when the top of the view is inside a scope, the header lines of
+  the scopes around it stay pinned at the top of the editor, outermost first,
+  at most three, on a faint background with a line under them. A click on a
+  pinned line puts the cursor on it and shows it. The scopes are the ones
+  folding knows: in assembly a global label (up to the next global label;
+  local and cheap labels are not scopes), `.proc`, `.block`, `.scope`,
+  `.struct`, macros and `!zone`; in structured BASIC `sub`, `proc` and
+  `function`; COMAL `PROC` and `FUNC`; Pascal and Rascal procedures and
+  functions; Forth words; Logo `TO`; and functions, structs and classes of C
+  style `{ }` code. Plain BASIC with line numbers has no scopes. Nothing is
+  pinned while word wrap is on or when the editor is under 10 lines tall.
+  The scopes are found again after an edit, in one pass over the text (files
+  over 40000 lines have none).
+- **Breadcrumbs** (`View > Editor > Show Breadcrumbs`, Settings > Editor, on
+  by default): a thin bar above the text shows the file path relative to the
+  project, folder by folder, then the scopes that hold the cursor. Click a
+  segment to list its neighbours: the files and folders of that folder, or the
+  scopes at that level. The list is the palette's: type to filter, Up and Down
+  to move, Enter to open or jump, Escape to close; choosing a folder lists its
+  contents. `Go > Focus Breadcrumbs` (`go.breadcrumbs`, no default key; bind
+  one in `keymap.toml`) puts the keyboard on the bar: Left and Right move
+  between segments, Enter or Down opens the list, Escape goes back to the
+  text. In a narrow window the middle segments collapse into one "…" segment
+  that lists what it hides, and the last segment is cut with an ellipsis.
+  Screen readers get the bar and each segment by name.
 - **Word wrap** (`View > Word Wrap`, Alt+Z; Cmd+Alt+Z on a Mac): long lines
   are shown on as many rows as they need instead of scrolling sideways. A
   line breaks after a space or a tab; a word wider than the view breaks
@@ -4428,7 +4456,8 @@ folder named `<name>-frames`.
 The command needs a VICE session of a C64 or C128 with the program running (not
 stopped at a breakpoint). It reads the screen through the emulator's monitor,
 which stops the machine for a moment at every frame, so the rate you pick is a
-wish: the real rate is lower and the toast tells it. Every frame is stamped with
+wish: the real rate is lower and the toast tells it. Measured on a Mac with VICE 3.x (x64sc, PAL, border
+kept): asking for 50 fps gave about 46 fps (a frame every 22 ms). Every frame is stamped with
 the real time it was grabbed at, so the GIF plays at the speed of the program,
 but the program itself runs a little uneven while it is recorded. A GIF delay is
 at least 2 centiseconds. Frames are streamed to the file, so memory use stays
