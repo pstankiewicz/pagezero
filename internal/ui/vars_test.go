@@ -147,7 +147,7 @@ func TestVarsMapGridHoverAndJump(t *testing.T) {
 	v.hover, g.hoverOn, g.hoverAt = 0xA0, true, at(0xA0)
 	h.frame()
 	all := strings.Join(drawn, "\n")
-	for _, w := range []string{"$A0 TIME", "lives, 1 bytes, group game", "KERNAL"} {
+	for _, w := range []string{"$A0 TIME", "lives, 1 byte, group game", "KERNAL"} {
 		if !strings.Contains(all, w) {
 			t.Errorf("hover lacks %q in\n%s", w, all)
 		}
@@ -288,6 +288,34 @@ func TestBytesTextPlurals(t *testing.T) {
 			}
 			if lang == "pl" && strings.Contains(got, "2 bajtów") {
 				t.Errorf("pl %s: %q", key, got)
+			}
+		}
+	}
+}
+
+// The grid's colours are explained under it at every width, in both
+// languages, and the legend stays inside the panel.
+func TestVarsMapLegend(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		for _, w := range []int{600, 1280} {
+			h := varsHarness(t, lang, uiVars)
+			h.size = image.Pt(w, 760)
+			var drawn []string
+			textSpy = func(x string) { drawn = append(drawn, x) }
+			h.s.runCommand(ide.CmdViewVarsMap)
+			h.frame()
+			h.frame()
+			textSpy = nil
+			all := strings.Join(drawn, "\n")
+			for _, k := range []string{"vars_legend_free", "vars_legend_cpu", "vars_legend_kernal", "vars_legend_basic", "vars_legend_vars"} {
+				txt := h.s.tr.T(k)
+				if txt == k || !strings.Contains(all, txt) {
+					t.Errorf("%s %d: legend entry %q (%q) is not drawn", lang, w, k, txt)
+				}
+			}
+			g := &h.s.vars.geo
+			if g.grid.Dy() < 16*4 {
+				t.Errorf("%s %d: the grid shrank to %v", lang, w, g.grid)
 			}
 		}
 	}

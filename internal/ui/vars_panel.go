@@ -87,6 +87,42 @@ func (s *state) varsCellColour(l *varalloc.Layout, a int) color.NRGBA {
 	return tok().Raised
 }
 
+// varsLegend draws (or, with draw false, only measures) what the colours of
+// the grid mean: free, the processor port, KERNAL, BASIC and the user's
+// variables, as swatches with names that wrap by measured width. It returns
+// the height.
+func (s *state) varsLegend(gtx layout.Context, p image.Point, w int, draw bool) int {
+	t := tok()
+	lh := s.textH(gtx, varsTextSp)
+	sq := lh - gtx.Dp(4)
+	gap, sep := gtx.Dp(4), gtx.Dp(12)
+	x, y := 0, 0
+	for _, e := range []struct {
+		key string
+		col color.NRGBA
+	}{
+		{"vars_legend_free", t.Raised},
+		{"vars_legend_cpu", t.Border},
+		{"vars_legend_kernal", theme.Mix(t.Base, t.Hue.Red, 0.55)},
+		{"vars_legend_basic", theme.Mix(t.Base, t.Hue.Grey, 0.7)},
+		{"vars_legend_vars", varsGroupColour(0)},
+	} {
+		txt := s.tr.T(e.key)
+		ew := sq + gap + s.textW(gtx, txt, varsTextSp)
+		if x > 0 && x+ew > w {
+			x, y = 0, y+lh+gtx.Dp(2)
+		}
+		if draw {
+			sw := image.Rect(p.X+x, p.Y+y+gtx.Dp(2), p.X+x+sq, p.Y+y+gtx.Dp(2)+sq)
+			fill(gtx, sw, e.col)
+			outline(gtx, sw, t.Border)
+			s.drawText(gtx, image.Pt(p.X+x+sq+gap, p.Y+y), txt, varsTextSp, t.TextSecondary, max(w-x-sq-gap, 0))
+		}
+		x += ew + sep
+	}
+	return y + lh
+}
+
 func (s *state) varsOwnerName(o varalloc.Owner) string {
 	switch o {
 	case varalloc.OwnerCPU:
@@ -402,6 +438,10 @@ func (s *state) varsBody(gtx layout.Context, body image.Rectangle, l *varalloc.L
 	} else {
 		availW = availW * 45 / 100
 	}
+	// The legend under the grid takes its height from the grid's.
+	legendW := availW + labW
+	legendH := s.varsLegend(gtx, image.Point{}, legendW, false)
+	availH -= legendH + pad/2
 	cell := max(min(availH, availW)/16, gtx.Dp(4))
 	cell = min(cell, gtx.Dp(24))
 	gx, gy := body.Min.X+pad+labW, body.Min.Y+labH
@@ -432,11 +472,12 @@ func (s *state) varsBody(gtx layout.Context, body image.Rectangle, l *varalloc.L
 			outline(gtx, r, t.Focus)
 		}
 	}
+	s.varsLegend(gtx, image.Pt(body.Min.X+pad, g.grid.Max.Y+pad/2), legendW, true)
 	// The list.
 	lx := g.grid.Max.X + 2*pad
 	ly := body.Min.Y
 	if narrow {
-		lx, ly = body.Min.X+pad, g.grid.Max.Y+pad
+		lx, ly = body.Min.X+pad, g.grid.Max.Y+pad/2+legendH+pad
 	}
 	g.rowH = s.textH(gtx, varsTextSp) + gtx.Dp(2)
 	g.list = image.Rect(lx, ly, body.Max.X-pad, body.Max.Y)
