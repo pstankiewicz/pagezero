@@ -535,3 +535,31 @@ func TestUpdateNotes(t *testing.T) {
 		t.Errorf("yes: err = %v\n%s", err, out)
 	}
 }
+
+// TestChangelogListsAreContinuous checks that no blank line splits a list of
+// the Unreleased section and that no entry is listed twice.
+func TestChangelogListsAreContinuous(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "CHANGELOG.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	i := strings.Index(text, "## [Unreleased]")
+	j := strings.Index(text, "\n## [1.")
+	if i < 0 || j < i {
+		t.Fatal("no Unreleased section")
+	}
+	lines := strings.Split(text[i:j], "\n")
+	seen := map[string]bool{}
+	for n, l := range lines {
+		if n > 1 && l == "" && strings.HasPrefix(lines[n-1], "- ") && n+1 < len(lines) && strings.HasPrefix(lines[n+1], "- ") {
+			t.Errorf("blank line between two entries: %.60s", lines[n+1])
+		}
+		if strings.HasPrefix(l, "- ") {
+			if seen[l] {
+				t.Errorf("entry listed twice: %.60s", l)
+			}
+			seen[l] = true
+		}
+	}
+}
