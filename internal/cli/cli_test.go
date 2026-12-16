@@ -65,12 +65,12 @@ func exec(t *testing.T, env Env, args ...string) (code int, stdout, stderr strin
 }
 
 func TestIsCommand(t *testing.T) {
-	for _, c := range []string{"build", "test", "run", "help"} {
+	for _, c := range []string{"build", "test", "run", "mcp", "help"} {
 		if !IsCommand(c) {
 			t.Errorf("%s is not a command", c)
 		}
 	}
-	for _, c := range []string{"", "-version", "./build", "Build", "mcp"} {
+	for _, c := range []string{"", "-version", "./build", "Build", "mcpx"} {
 		if IsCommand(c) {
 			t.Errorf("%q is a command", c)
 		}
@@ -84,7 +84,7 @@ func TestHelpListsTheCommands(t *testing.T) {
 			t.Fatalf("%v: code %d, stderr %q", args, code, errOut)
 		}
 		if len(args) == 1 {
-			for _, want := range []string{"pagezero build", "pagezero test", "pagezero run", "Exit codes"} {
+			for _, want := range []string{"pagezero build", "pagezero test", "pagezero run", "pagezero mcp", "Exit codes"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("help lacks %q:\n%s", want, out)
 				}
@@ -92,6 +92,9 @@ func TestHelpListsTheCommands(t *testing.T) {
 		} else if !strings.Contains(out, "usage: pagezero "+args[1]) || !strings.Contains(out, "-target") {
 			t.Errorf("%v: %q", args, out)
 		}
+	}
+	if code, out, _ := exec(t, Env{}, "help", "mcp"); code != ExitOK || !strings.Contains(out, "usage: pagezero mcp [project-dir]") {
+		t.Errorf("help mcp: %d %q", code, out)
 	}
 	if code, _, errOut := exec(t, Env{}, "help", "nope"); code != ExitUsage || !strings.Contains(errOut, `unknown command "nope"`) {
 		t.Errorf("help nope: %d %q", code, errOut)
