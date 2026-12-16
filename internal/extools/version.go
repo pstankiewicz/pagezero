@@ -108,6 +108,15 @@ func ParseExomizer(out string) string {
 	return ""
 }
 
+// ParseTSCrunch reads "TSCrunch 1.3.2 - binary cruncher" from the usage text.
+func ParseTSCrunch(out string) string { return versionAfter(out, "TSCrunch ") }
+
+// ParseDali reads "dali v0.3.5 - a zx0-reencoder" from dali's banner.
+func ParseDali(out string) string { return versionAfter(out, "dali ") }
+
+// ParseZX0 reads "ZX0 v2.2: Optimal data compressor" from the banner.
+func ParseZX0(out string) string { return versionAfter(out, "ZX0 ") }
+
 // ParseGit reads "git version 2.56.1" and "git version 2.56.1.windows.1".
 func ParseGit(out string) string {
 	v := versionAfter(out, "git version ")
