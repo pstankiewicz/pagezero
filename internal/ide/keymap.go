@@ -1054,7 +1054,7 @@ preset = "vscode"
 # git.stageAll, git.unstageAll, git.fetch, git.pull, git.push, git.branches,
 # git.newBranch, git.merge, git.history, git.tags, git.newTag, git.pushTags,
 # git.rebase, git.submodules, git.submodulesUpdate, git.stash, git.stashes, git.stageHunk, git.unstageHunk, git.discardHunk,
-# git.continue, git.abort, git.init, git.clone,
+# git.continue, git.abort, git.init, git.clone, git.toggleVisualDiff, git.nextAssetChange, git.prevAssetChange,
 # run.restart, run.applyChanges, run.applyChangesJump, pause, stepFrame,
 # debugToCursor, runToRaster, debug.stepBack, debug.stepBackOver,
 # debug.runBack, debug.undoLastStep, debug.livePreview, debug.inlineValues, debug.panels.toggle,

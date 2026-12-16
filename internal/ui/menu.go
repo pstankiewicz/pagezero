@@ -351,6 +351,10 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	case ide.CmdGitUnstageHunk:
 		t := s.fgroup().cur()
 		return gate(t != nil && t.od != nil && t.od.gitDiff != nil && t.od.gitDiff.staged, whyGeneric)
+	case ide.CmdGitToggleVisualDiff:
+		return gate(s.curAssetView() != nil, whyGeneric)
+	case ide.CmdGitNextAssetChange, ide.CmdGitPrevAssetChange:
+		return gate(s.assetCanStep(), whyGeneric)
 	case ide.CmdGitNextConflict, ide.CmdGitPrevConflict:
 		return gate(s.conflictCount() > 0, whyGeneric)
 	case ide.CmdGitAcceptCurrent, ide.CmdGitAcceptIncoming, ide.CmdGitAcceptBoth:
@@ -532,7 +536,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdGitStageHunk, ide.CmdGitUnstageHunk, ide.CmdGitDiscardHunk), sepItem,
 				cmds(ide.CmdGitNextConflict, ide.CmdGitPrevConflict, ide.CmdGitAcceptCurrent, ide.CmdGitAcceptIncoming, ide.CmdGitAcceptBoth), sepItem,
 				cmds(ide.CmdGitContinue, ide.CmdGitAbort), sepItem,
-				cmds(ide.CmdGitCompare), sepItem,
+				cmds(ide.CmdGitCompare, ide.CmdGitToggleVisualDiff, ide.CmdGitNextAssetChange, ide.CmdGitPrevAssetChange), sepItem,
 				cmds(ide.CmdGitInit, ide.CmdGitClone))
 		}},
 		{s.tr.T("menu_tools"), func() []menuItem {
@@ -549,7 +553,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdMusicTracker, ide.CmdMusicExport, ide.CmdMusicSIDChips), sepItem, cmds(ide.CmdSFXExport))
 		}},
 		{s.tr.T("menu_help"), func() []menuItem {
-			return cmds(ide.CmdHelpSymbol, ide.CmdHelpInsertExample, ide.CmdHelpTutorials, ide.CmdHelpExamples, ide.CmdHelpEncyclopedia, ide.CmdHelpGuidance, ide.CmdHelpResetHints, ide.CmdHelpNextStep, ide.CmdHelpKeymap, ide.CmdHelpAbout)
+			return cmds(ide.CmdHelpSymbol, ide.CmdHelpInsertExample, ide.CmdHelpTutorials, ide.CmdHelpExamples, ide.CmdHelpEncyclopedia, ide.CmdHelpRoutines, ide.CmdHelpGuidance, ide.CmdHelpResetHints, ide.CmdHelpNextStep, ide.CmdHelpKeymap, ide.CmdHelpAbout)
 		}},
 	}
 	m.titles = make([]string, len(m.tops))

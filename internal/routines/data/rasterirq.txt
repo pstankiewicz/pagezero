@@ -1,0 +1,155 @@
+id: rasterirq
+order: 60
+title.en: Raster IRQ setup (KERNAL on and off)
+title.pl: Ustawienie przerwania rastra (z KERNAL i bez)
+summary.en: Installs a raster interrupt at a chosen line, with the KERNAL kept on or switched off, and takes it down again.
+summary.pl: Instaluje przerwanie rastra na wybranej linii, z zachowanym lub wyłączonym KERNAL, i potrafi je zdjąć.
+tags: raster, irq, vic-ii, interrupt
+zp: size=0 default=$00
+zpnote.en: none
+zpnote.pl: brak
+
+== help.en
+irq_set_k installs a raster interrupt and keeps the KERNAL: your handler is called through the vector at $0314, and it should end with JMP $EA31 (the full KERNAL interrupt: keyboard, cursor, clock) or JMP $EA81 (only pulls the registers and returns; faster, no keyboard). irq_set_ram switches the BASIC and KERNAL ROMs off ($01 = $35, 64 KB of RAM with I/O) and installs the handler at $FFFE; the handler must save A, X and Y itself and end with RTI, as irq_r_handler shows, and an NMI vector is set so that the RESTORE key does nothing.
+
+Both take the handler address in A (low) and X (high), the raster line in Y and bit 8 of the line in the carry (PAL has 312 lines, 0 to 311). They stop the CIA timer interrupts, clear the pending ones and enable the raster interrupt. The interrupt is acknowledged in the handler by writing 1 to $D019; without it the interrupt comes again at once.
+
+The interrupt does not start on exactly the same cycle every time: it waits for the instruction that is running (up to 7 cycles) and for the 7 cycles of the interrupt itself, so a colour change at the start of a handler wobbles by a few cycles. That is fine for game logic, music and for changing the screen mode in the border. A rock-steady line needs the double interrupt technique of the stable raster example.
+
+irq_off puts everything back: the CIA timer interrupt, the KERNAL vector, the ROMs.
+== help.pl
+irq_set_k instaluje przerwanie rastra i zachowuje KERNAL: Twoja procedura jest wołana przez wektor $0314 i powinna kończyć się JMP $EA31 (pełne przerwanie KERNAL: klawiatura, kursor, zegar) albo JMP $EA81 (tylko zdejmuje rejestry i wraca; szybciej, bez klawiatury). irq_set_ram wyłącza ROM-y BASIC i KERNAL ($01 = $35, 64 KB RAM z I/O) i instaluje procedurę pod $FFFE; procedura musi sama zachować A, X i Y i kończyć się RTI, jak pokazuje irq_r_handler, a wektor NMI jest ustawiony tak, że klawisz RESTORE nic nie robi.
+
+Obie biorą adres procedury w A (młodszy bajt) i X (starszy), linię rastra w Y i bit 8 linii w carry (PAL ma 312 linii, 0 do 311). Zatrzymują przerwania timerów CIA, czyszczą oczekujące i włączają przerwanie rastra. Przerwanie potwierdza się w procedurze, zapisując 1 do $D019; bez tego przerwanie wraca natychmiast.
+
+Przerwanie nie startuje za każdym razem w tym samym cyklu: czeka na kończoną instrukcję (do 7 cykli) i 7 cykli samego przerwania, więc zmiana koloru na początku procedury drży o kilka cykli. Dla logiki gry, muzyki i zmiany trybu ekranu w ramce to nie szkodzi. Idealnie stabilna linia wymaga techniki podwójnego przerwania z przykładu stabilnego rastra.
+
+irq_off przywraca wszystko: przerwanie timera CIA, wektor KERNAL, ROM-y.
+
+== routine irq_set_k
+clobbers: A
+in.en: A/X = handler low/high, Y = raster line (low 8 bits), carry = bit 8 of the line
+in.pl: A/X = adres procedury (młodszy/starszy), Y = linia rastra (młodsze 8 bitów), carry = bit 8 linii
+out.en: the raster IRQ is on, the vector at $0314 points to the handler, interrupts are enabled
+out.pl: przerwanie rastra włączone, wektor $0314 wskazuje procedurę, przerwania odblokowane
+cycles: 66 | KERNAL on, line below 256 | line 0 to 255 | linia 0 do 255
+cycles: 67 | KERNAL on, line above 255 | line 256 to 311 | linia 256 do 311
+
+== routine irq_set_ram
+clobbers: A
+in.en: as irq_set_k
+in.pl: jak irq_set_k
+out.en: ROMs off ($01 = $35), the vector at $FFFE points to the handler, NMI vector set to an RTI
+out.pl: ROM-y wyłączone ($01 = $35), wektor $FFFE wskazuje procedurę, wektor NMI ustawiony na RTI
+cycles: 80 | KERNAL off | KERNAL off | bez KERNAL
+
+== routine irq_off
+clobbers: A
+in.en: nothing
+in.pl: nic
+out.en: raster IRQ off, CIA timer IRQ on, $0314 = $EA31, $01 = $37, interrupts enabled
+out.pl: przerwanie rastra wyłączone, przerwanie timera CIA włączone, $0314 = $EA31, $01 = $37, przerwania odblokowane
+cycles: 45 | take it down | always | zawsze
+
+== routine irq_r_handler
+clobbers: none
+in.en: an interrupt (this is a template for your handler)
+in.pl: przerwanie (to szablon Twojej procedury)
+out.en: saves and restores A, X, Y, acknowledges the raster IRQ and returns with RTI
+out.pl: zachowuje i przywraca A, X, Y, potwierdza przerwanie rastra i wraca przez RTI
+template: yes
+
+== code
+irq_set_k                ; A/X = handler, Y = line, carry = line bit 8
+        sei
+        sta $0314
+        stx $0315
+        jmp irq_common
+
+irq_set_ram
+        sei
+        sta $fffe
+        stx $ffff
+        lda #<irq_r_nmi
+        sta $fffa
+        lda #>irq_r_nmi
+        sta $fffb
+        lda #$35         ; RAM and I/O, no ROMs
+        sta $01
+irq_common
+        lda #$7f
+        sta $dc0d        ; no CIA timer interrupts
+        sta $dd0d
+        lda $dc0d        ; clear what is pending
+        lda $dd0d
+        sty $d012        ; raster line, low 8 bits
+        lda $d011
+        and #$7f         ; line bit 8 = 0 ...
+        bcc irq_c8
+        ora #$80         ; ... or 1 (the carry is still the caller's)
+irq_c8
+        sta $d011
+        lda #$01
+        sta $d01a        ; raster interrupt on
+        sta $d019        ; clear a pending one
+        cli
+        rts
+
+irq_off
+        sei
+        lda #$81
+        sta $dc0d        ; CIA timer interrupt on again
+        lda #$00
+        sta $d01a
+        lda #$ff
+        sta $d019
+        lda #$37
+        sta $01
+        lda #<$ea31
+        sta $0314
+        lda #>$ea31
+        sta $0315
+        cli
+        rts
+
+irq_r_handler            ; a handler for the KERNAL-off variant
+        pha
+        txa
+        pha
+        tya
+        pha
+        lda #$01
+        sta $d019        ; acknowledge the raster interrupt
+        ; ... the work of the interrupt goes here ...
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+
+irq_r_nmi                ; RESTORE does nothing
+        rti
+
+== test
+; @test "KERNAL on, line below 256" call irq_set_k a=$34 x=$12 y=$80 c=0 mem[$d011]=$9b expect mem[$0314]=$34,$12 mem[$d012]=$80 mem[$d011]=$1b mem[$d01a]=1 mem[$dc0d]=$7f i=0 cycles=66
+; @test "KERNAL on, line above 255" call irq_set_k a=$34 x=$12 y=$38 c=1 mem[$d011]=$1b expect mem[$d012]=$38 mem[$d011]=$9b i=0 cycles=67
+; @test "KERNAL off" call irq_set_ram a=$34 x=$12 y=$80 c=0 mem[$d011]=$9b expect mem[$fffe]=$34,$12 mem[$01]=$35 mem[$d012]=$80 mem[$d011]=$1b mem[$d01a]=1 mem[$fffa]=<irq_r_nmi,>irq_r_nmi i=0 cycles=80
+; @test "take it down" call irq_off mem[$d01a]=1 mem[$01]=$35 expect mem[$d01a]=0 mem[$01]=$37 mem[$0314]=$31,$ea mem[$dc0d]=$81 i=0 cycles=45
+; @test "handler keeps A X Y" call irq_test_frame mem[$d019]=0 expect a=$11 x=$22 y=$33 mem[$d019]=1
+
+; The test helper pushes the frame an interrupt would push, then runs the
+; handler: its RTI comes back to irq_test_back, which returns to the runner.
+irq_test_frame
+        lda #>irq_test_back
+        pha
+        lda #<irq_test_back
+        pha
+        lda #$00
+        pha
+        lda #$11
+        ldx #$22
+        ldy #$33
+        jmp irq_r_handler
+irq_test_back
+        rts

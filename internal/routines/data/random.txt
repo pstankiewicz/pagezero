@@ -1,0 +1,168 @@
+id: random
+order: 90
+title.en: Random numbers (8 bit LFSR and SID noise)
+title.pl: Liczby losowe (8-bitowy LFSR i szum SID)
+summary.en: A fast pseudo-random byte from a shift register, a number below N without bias, and the SID noise generator as a second source.
+summary.pl: Szybki pseudolosowy bajt z rejestru przesuwnego, liczba mniejsza od N bez przekrzywienia i generator szumu SID jako drugie źródło.
+tags: random, lfsr, sid, noise
+zp: size=3 default=$fb
+zpnote.en: +0 rnd_state (the shift register, never 0), +1 rnd_n and +2 rnd_m (work bytes of rnd_below).
+zpnote.pl: +0 rnd_state (rejestr przesuwny, nigdy 0), +1 rnd_n i +2 rnd_m (bajty robocze rnd_below).
+
+== help.en
+rnd8 is an 8 bit linear feedback shift register: shift right, and when the bit that fell out was 1, exclusive-or the register with $B8. This feedback pattern visits all 255 non-zero values once before it repeats, in a fixed order, so a game that starts from the same seed plays the same way, which is useful for replays and tests. The register must never be 0, because 0 stays 0: rnd_seed turns a 0 into 1. Seed it from something that varies, such as the raster line ($D012) or a counter that runs while the title screen waits for a key.
+
+rnd_below gives a number from 0 to N-1 (N from 1 to 255). It builds the smallest mask of ones that covers N-1 and draws numbers until one is below N. That avoids the bias of taking a remainder; the time is not fixed, on average under two draws.
+
+The SID has a noise generator that can be read as a source at any time: rnd_sid_init starts voice 3 with the noise waveform at the highest pitch and with the gate off, which makes no sound, and rnd_sid reads the upper byte of its output at $D41B. It is a different random stream and it needs no seed, but it only changes with the SID clock.
+== help.pl
+rnd8 to 8-bitowy rejestr przesuwny ze sprzężeniem zwrotnym: przesuń w prawo, a gdy wypadł bit 1, zrób XOR rejestru z $B8. Ten wzór sprzężenia odwiedza wszystkie 255 niezerowych wartości raz, zanim się powtórzy, w stałej kolejności, więc gra startująca z tego samego ziarna gra tak samo, co przydaje się w powtórkach i testach. Rejestr nie może być nigdy 0, bo 0 zostaje 0: rnd_seed zamienia 0 na 1. Zasiej go czymś zmiennym, jak linia rastra ($D012) albo licznik, który chodzi, gdy ekran tytułowy czeka na klawisz.
+
+rnd_below daje liczbę od 0 do N-1 (N od 1 do 255). Buduje najmniejszą maskę jedynek obejmującą N-1 i losuje, aż trafi liczbę mniejszą od N. Unika to przekrzywienia, jakie daje reszta z dzielenia; czas nie jest stały, średnio poniżej dwóch losowań.
+
+SID ma generator szumu, który można czytać w każdej chwili jako źródło: rnd_sid_init uruchamia głos 3 z falą szumu na najwyższej wysokości i z wyłączoną bramką, co nie daje dźwięku, a rnd_sid czyta górny bajt jego wyjścia spod $D41B. To inny strumień losowy i nie potrzebuje ziarna, ale zmienia się tylko z zegarem SID.
+
+== routine rnd_seed
+clobbers: A
+in.en: A = seed (0 is taken as 1)
+in.pl: A = ziarno (0 jest brane jako 1)
+out.en: rnd_state = the seed
+out.pl: rnd_state = ziarno
+cycles: 14 | seed with a value | non-zero seed | niezerowe ziarno
+cycles: 15 | seed with zero | zero seed | zerowe ziarno
+
+== routine rnd8
+clobbers: A
+in.en: rnd_state (set by rnd_seed)
+in.pl: rnd_state (ustawione przez rnd_seed)
+out.en: A = the next byte (1 to 255), also kept in rnd_state
+out.pl: A = następny bajt (1 do 255), zachowany też w rnd_state
+cycles: 18 | bit 1 fell out | bit 1 fell out | wypadł bit 1
+cycles: 17 | bit 0 fell out | bit 0 fell out | wypadł bit 0
+
+== routine rnd_below
+clobbers: A
+in.en: A = N, 1 to 255
+in.pl: A = N, 1 do 255
+out.en: A = a number from 0 to N-1
+out.pl: A = liczba od 0 do N-1
+cycles: 80 | first draw fits | first draw fits | pierwsze losowanie pasuje
+
+== routine rnd_sid_init
+clobbers: A
+in.en: nothing
+in.pl: nic
+out.en: SID voice 3 produces noise (silent, gate off)
+out.pl: głos 3 SID produkuje szum (cicho, bramka wyłączona)
+cycles: 22 | start the noise | always | zawsze
+
+== routine rnd_sid
+clobbers: A
+in.en: nothing
+in.pl: nic
+out.en: A = $D41B, the noise value of voice 3
+out.pl: A = $D41B, wartość szumu głosu 3
+cycles: 10 | read the noise | always | zawsze
+
+== code
+rnd_zp = @ZP@
+rnd_state = rnd_zp       ; the shift register, never 0
+rnd_n = rnd_zp+1         ; work bytes of rnd_below
+rnd_m = rnd_zp+2
+
+rnd_seed                 ; A = seed
+        cmp #0
+        bne rnd_s1
+        lda #1
+rnd_s1
+        sta rnd_state
+        rts
+
+rnd8                     ; A = next byte
+        lda rnd_state
+        lsr
+        bcc rnd_x
+        eor #$b8         ; the feedback taps
+rnd_x
+        sta rnd_state
+        rts
+
+rnd_below                ; A = N, result 0 to N-1
+        sta rnd_n
+        sec
+        sbc #1
+        sta rnd_m
+        lsr
+        ora rnd_m
+        sta rnd_m        ; the mask: ones up to the top bit of N-1
+        lsr
+        lsr
+        ora rnd_m
+        sta rnd_m
+        lsr
+        lsr
+        lsr
+        lsr
+        ora rnd_m
+        sta rnd_m
+rnd_bl1
+        jsr rnd8
+        and rnd_m
+        cmp rnd_n
+        bcs rnd_bl1      ; too big: draw again
+        rts
+
+rnd_sid_init
+        lda #$ff
+        sta $d40e        ; voice 3 frequency, low
+        sta $d40f        ; and high
+        lda #$80
+        sta $d412        ; noise waveform, gate off
+        rts
+
+rnd_sid
+        lda $d41b        ; voice 3 oscillator output
+        rts
+
+== test
+; @test "seed with a value" call rnd_seed a=$5a expect mem[rnd_state]=$5a cycles=14
+; @test "seed with zero" call rnd_seed a=0 expect mem[rnd_state]=1 cycles=15
+; @test "bit 1 fell out" call rnd8 mem[rnd_state]=$01 expect a=$b8 mem[rnd_state]=$b8 cycles=18
+; @test "bit 0 fell out" call rnd8 mem[rnd_state]=$02 expect a=$01 mem[rnd_state]=$01 cycles=17
+; @test "a second step" call rnd8 mem[rnd_state]=$b8 expect a=$5c
+; @test "all 255 values before a repeat" call rnd_period mem[rnd_state]=$01 expect a=255
+; @test "first draw fits" call rnd_below a=10 mem[rnd_state]=$01 expect a=8 mem[rnd_state]=$b8 cycles=80
+; @test "N of 1 is always 0" call rnd_below a=1 mem[rnd_state]=$01 expect a=0
+; @test "N of 255 stays below 255" call rnd_below a=255 mem[rnd_state]=$01 expect a=$b8
+; @test "200 draws below 10" call rnd_range_test mem[rnd_state]=$01 expect a=1
+; @test "start the noise" call rnd_sid_init expect mem[$d40e]=$ff,$ff mem[$d412]=$80 cycles=22
+; @test "read the noise" call rnd_sid mem[$d41b]=$5a expect a=$5a cycles=10
+
+; Test helpers: how many calls bring the register back to where it was, and
+; whether many draws below 10 all are below 10.
+rnd_period
+        lda rnd_state
+        sta rnd_n
+        ldx #0
+rnd_pl
+        jsr rnd8
+        inx
+        cmp rnd_n
+        bne rnd_pl
+        txa
+        rts
+
+rnd_range_test
+        ldy #200
+rnd_rt1
+        lda #10
+        jsr rnd_below
+        cmp #10
+        bcs rnd_rt2
+        dey
+        bne rnd_rt1
+        lda #1
+        rts
+rnd_rt2
+        lda #0
+        rts

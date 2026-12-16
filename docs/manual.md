@@ -1434,6 +1434,64 @@ The encyclopedia is read from the program the first time the window opens;
 until then it uses no memory. The format of the entries is in
 `docs/encyclopedia.md`.
 
+### 7.8c Game routines (`Help > Game Routines...`)
+
+`Help > Game Routines...` (command `help.routines`, also in the palette) opens
+a library of ten ready routines for games, written for PageZero: joystick
+read with fire edge detection (ports 2 and 1), the 1351 mouse (POT registers,
+signed deltas, buttons), a keyboard matrix scan that sees every key at once,
+a sprite position with the X high bit, sprite collisions (the VIC registers
+and a bounding-box check), a raster IRQ setup with the KERNAL kept or
+switched off, a smooth horizontal scroller (`$D016` plus a coarse shift), HUD
+text with colour, random numbers (an 8 bit LFSR and the SID noise) and a BCD
+score with its printing.
+
+- The list on the left has a search box (title, summary, tags and id). Up and
+  Down move in it. The right side shows, with **Show code**, **Show test**
+  and **Show help** (Alt+V, Ctrl+V on a Mac), the help page, the source in
+  the chosen syntax or the unit-test file. The help lists every entry point
+  with its inputs, outputs, the registers it changes, its cycles and the zero
+  page it uses. In a narrow window the list moves above the preview and the
+  buttons wrap.
+- **Syntax** (Alt+D) is taken from the assembler of the target that builds
+  the shown file: ACME and the built-in assembler give ACME, 64tass gives
+  64tass, KickAssembler gives KickAssembler. A target with another assembler
+  (ca65, DASM) has no routines; the window says so and shows ACME. The button
+  cycles through the three syntaxes.
+- **Zero page base** is a field (`$FB`, `0xFB`, `%11111011` or decimal)
+  filled with the routine's default; Tab moves into it. Every zero page byte
+  the routine uses is a constant named from that base, and the help lists the
+  range. A base that does not leave room below `$100`, or below `$02`, is
+  refused with the reason shown under the buttons.
+- **Insert at Cursor** (Enter) puts the routine at the cursor of the shown
+  file, with a comment header that names it, as one undo step, and closes the
+  window. It is disabled, with the reason, when no editable file is shown.
+- **Add as File to Project** (Alt+F) writes `lib/<name>.asm` and
+  `lib/<name>_test.asm` into the project, opens the first and says where the
+  files went. The paths cannot leave the project. When one of the files
+  exists, a question names it and offers Overwrite or Cancel. The test file
+  includes the routine from the folder it is in and holds the `@test` lines:
+  run it with `Build > Run 6502 Tests` (section 10.1). ACME looks for an
+  included file from its working directory, so with a real ACME build the
+  test file is best run from the `lib` folder or assembled by PageZero.
+
+The source of every routine is written once, in 64tass syntax, and written
+out for the other syntaxes by a line converter (labels, constants and the
+`.byte`, `.word` and `.fill` directives; KickAssembler also gets `//`
+comments), so the three texts cannot drift apart. The tests assemble every
+routine in the built-in assembler's ACME and 64tass modes and check that both
+give the same bytes, run every unit test on the built-in core at the default
+zero page and at other bases, and check that the cycle numbers of the help
+are what the core counts. With ACME and 64tass installed they also compare
+the bytes with the real assemblers. The KickAssembler text is checked by a
+test that needs `PAGEZERO_KICKASS_JAR` and a Java and is skipped otherwise.
+
+What was not verified: the routines were not run on a real C64 or in VICE
+(the core has no VIC, CIA or SID, so the unit tests feed the registers as
+plain memory); the 1351 mouse routine, the raster IRQ handlers and the
+scroller are the least tested for that reason. The text is embedded
+deflated (about 15 KB for all ten).
+
 ### 7.9 Tools and emulators
 
 `Tools > Tools and Emulators…` (also in the command palette) lists every
@@ -3658,6 +3716,54 @@ fails at once with its own message and the panel adds a hint. To make it work:
   `ssh-keyscan -H host >> ~/.ssh/known_hosts` (on Windows the file is
   `%USERPROFILE%\.ssh\known_hosts`). Check the fingerprint with the owner of
   the host first.
+
+**Visual diff of graphics and music files.** When the file of a diff is a
+graphics or music file PageZero can read (sprites `.spd` and raw sprite
+`.bin`, charsets `.64c` and raw `.bin`, bitmaps `.koa` `.kla` `.art` `.hpi`
+`.ocp` and raw `.bin`, FLI and NUFLI files, CharPad `.ctm`, Petmate
+`.petmate` and `.sid`), the diff tab shows the two versions as pictures
+instead of the text. It works wherever the panel shows a diff: a file of
+Changes (the work tree against the index, or the index against HEAD), a file
+of a commit in History (against its first parent), and `Git > Compare with
+HEAD` of an open asset (the work tree against HEAD). The old and the new
+version are read from git in the background, so the text diff shows for a
+moment and the pictures replace it.
+
+- Wide window: `Old`, `New` and `Changes` side by side, each scaled to fit
+  (a whole number of times when it is 1 or more). Narrow window (under about
+  560 dp): one picture at a time with a switch above it.
+- `Changes` shows the new version with the changes marked in the theme's
+  "changed" colour: for sprites the changed pixels and a frame round each
+  changed sprite, for charsets a frame round each changed character, for
+  bitmaps and FLI the changed 8x8 cells, for maps the changed map cells. A
+  bitmap cell whose pixels are the same but whose colour RAM or screen RAM
+  changed has a frame in the "info" colour. For a file that was added or
+  deleted the picture is shown alone.
+- The line above the pictures sums up what changed, for example `12
+  characters changed, 3 sprites changed, map: 41 cells`, and says if the
+  colours or the mode changed.
+- A `.sid` file shows the header fields of both versions side by side (name,
+  author, released, format, load, init and play addresses, songs, speed bits,
+  SID model), the size of the program and how many of its bytes differ.
+- `Git > Toggle Visual Diff of Asset` (`git.toggleVisualDiff`, also the
+  `Text diff` button) switches between the pictures and the text diff.
+  `Next Change in Asset Diff` and `Previous Change in Asset Diff`
+  (`git.nextAssetChange`, `git.prevAssetChange`, also the buttons and the
+  arrow keys when the pictures have the keyboard) select the next or the
+  previous change; it is framed in the `Changes` picture and named in the
+  status line. They have no default keys; bind them in the keymap if you use
+  them often.
+
+When a version cannot be shown (the file type has no reader, a raw `.bin`
+file could be several kinds, a reader refuses the bytes, the two versions are
+not the same kind, a file is over 512 KB, or git cannot give the file), the
+text diff stays and the status line says which version and why. Text screens
+of a Petmate project are shown as colour blocks, because the character font
+comes from the user's VICE; only the first screen of a project is compared.
+A map of more than 1024 pixels in a direction shows its top left part, with
+a note, but the counts cover the whole map. Only the pair of pictures of the
+shown diff is kept; closing the tab releases it. Tried with synthetic files
+only; not tried with large real assets.
 
 Other limits: file names with a backslash, a control character or `.`/`..`
 elements cannot be staged from the panel (on Windows also a colon); the list

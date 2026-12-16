@@ -22,3 +22,5 @@ history of this file.
 - f27-mcp merged (5932f0db). Smoke test with the real binary: works, untrusted refused; bug: stdin EOF drops in-flight responses -> f27-mcp-eof. Macros: remerge + manual renumber (9.4 clash) sent back. Started f27-assetdiff (item 13).
 - f27-mcp-eof merged (7be47cd4): real binary now answers all pending calls after EOF (checked by hand).
 - f27-macros merged (c586984e), manual 9.1-9.5 in order. Started f27-zpalloc (item 14).
+- f27-routines merged (edaf918e): 10 routines, ACME/64tass byte-identical to built-in; not run in VICE -> f27-routines-vice. Started f27-lsp (item 15).
+- f27-assetdiff merged (678ca50b). Follow-up f27-assetdiff-fix: real UI paths, Compare with HEAD pair, renames, Petmate font, screen reader names.

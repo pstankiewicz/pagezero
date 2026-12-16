@@ -90,6 +90,7 @@ type openDoc struct {
 	cmpBase  *gitdiff.Base // the text of HEAD a comparison view shows
 	gitDiff  *gitDiffInfo  // set on a tab that shows the diff of a file (gitpanel.go)
 	title    string        // tab title instead of the file name
+	avd      *assetView    // the visual diff of an asset this diff tab can show (assetdiff_ui.go)
 	prg      *prgView      // set for the inspector of a .prg file (see prginspect.go)
 	onFree   func()
 	// hDisk is the text the file had when it was opened or last saved by
@@ -248,6 +249,7 @@ type state struct {
 	gd   guideUI // the hints (shown as a toast)
 	tut  tutUI   // the tutorials panel
 	exw  exWin   // the examples window
+	rw   rtWin   // the game routines window
 	enc  encWin  // the encyclopedia window
 	sid  sidUI   // the SID panel: player, HVSC browser, keyboard
 
@@ -821,6 +823,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutPetPicker(gtx)
 	s.layoutNewProject(gtx)
 	s.layoutExamples(gtx)
+	s.layoutRoutines(gtx)
 	s.layoutSettings(gtx)
 	s.layoutTools(gtx)
 	s.layoutRecords(gtx)

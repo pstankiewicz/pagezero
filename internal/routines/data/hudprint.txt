@@ -1,0 +1,104 @@
+id: hudprint
+order: 80
+title.en: HUD text with colour
+title.pl: Tekst HUD z kolorem
+summary.en: Writes a screen-code string at a column and row of the text screen and sets its colour.
+summary.pl: Zapisuje napis w kodach ekranowych w kolumnie i wierszu ekranu tekstowego i ustawia jego kolor.
+tags: text, hud, screen, colour
+zp: size=7 default=$f0
+zpnote.en: +0 hud_src (text address), +2 hud_dst (screen address), +4 hud_clr (colour RAM address), +6 hud_col (colour).
+zpnote.pl: +0 hud_src (adres tekstu), +2 hud_dst (adres na ekranie), +4 hud_clr (adres w pamięci kolorów), +6 hud_col (kolor).
+
+== help.en
+The screen memory holds screen codes, not PETSCII: A to Z are 1 to 26, the digits are $30 to $39, space is 32. The routine copies a string that ends with $FF to the screen and writes the colour into colour RAM ($D800) for every character, so a score or a message can be put anywhere without the KERNAL.
+
+First hud_at turns a column (X, 0 to 39) and a row (Y, 0 to 24) into the screen address with a table of row starts for a screen at $0400. Then hud_print takes the text address in A (low) and X (high) and the colour 0 to 15 in Y. A text is at most 255 characters.
+
+To write a text in screen codes, use the assembler: ACME has !scr "SCORE", 64tass has .enc "screen" then .text "SCORE", and KickAssembler has .encoding "screencode_upper" then .text "SCORE". Add the $FF byte after it. Inverse characters are the code plus 128, so $FF itself cannot be printed (it is the pi sign, inverse).
+== help.pl
+Pamięć ekranu zawiera kody ekranowe, nie PETSCII: A do Z to 1 do 26, cyfry to $30 do $39, spacja to 32. Procedura kopiuje napis zakończony bajtem $FF na ekran i dla każdego znaku zapisuje kolor w pamięci kolorów ($D800), więc wynik lub komunikat można postawić gdziekolwiek bez KERNAL.
+
+Najpierw hud_at zamienia kolumnę (X, 0 do 39) i wiersz (Y, 0 do 24) na adres w pamięci ekranu za pomocą tablicy początków wierszy dla ekranu pod $0400. Potem hud_print bierze adres tekstu w A (młodszy bajt) i X (starszy) oraz kolor 0 do 15 w Y. Tekst ma najwyżej 255 znaków.
+
+Tekst w kodach ekranowych zapisz asemblerem: ACME ma !scr "SCORE", 64tass ma .enc "screen" i potem .text "SCORE", a KickAssembler ma .encoding "screencode_upper" i potem .text "SCORE". Dodaj za nim bajt $FF. Znaki negatywowe to kod plus 128, więc samego $FF nie da się wypisać (to znak pi, negatyw).
+
+== routine hud_at
+clobbers: A
+in.en: X = column 0 to 39, Y = row 0 to 24
+in.pl: X = kolumna 0 do 39, Y = wiersz 0 do 24
+out.en: hud_dst = $0400 + row * 40 + column
+out.pl: hud_dst = $0400 + wiersz * 40 + kolumna
+cycles: 33 | position without a page carry | no carry | bez przeniesienia
+cycles: 33 | position with a page carry | page carry | z przeniesieniem strony
+
+== routine hud_print
+clobbers: A, Y
+in.en: A/X = address of the text (low/high), Y = colour 0 to 15, hud_dst from hud_at
+in.pl: A/X = adres tekstu (młodszy/starszy), Y = kolor 0 do 15, hud_dst z hud_at
+out.en: the characters are on the screen and in colour RAM
+out.pl: znaki są na ekranie i w pamięci kolorów
+cycles: 188 | print 5 characters | 5 characters | 5 znaków
+
+== code
+hud_zp = @ZP@
+hud_src = hud_zp         ; text address
+hud_dst = hud_zp+2       ; screen address
+hud_clr = hud_zp+4       ; colour RAM address
+hud_col = hud_zp+6       ; colour
+
+hud_at                   ; X = column, Y = row
+        lda hud_row_lo,y
+        sta hud_dst
+        lda hud_row_hi,y
+        sta hud_dst+1
+        txa
+        clc
+        adc hud_dst
+        sta hud_dst
+        bcc hud_at1
+        inc hud_dst+1
+hud_at1
+        rts
+
+hud_print                ; A/X = text, Y = colour
+        sta hud_src
+        stx hud_src+1
+        sty hud_col
+        lda hud_dst      ; colour RAM is $d400 above the screen at $0400
+        sta hud_clr
+        lda hud_dst+1
+        clc
+        adc #$d4
+        sta hud_clr+1
+        ldy #0
+hud_loop
+        lda (hud_src),y
+        cmp #$ff         ; end of the text
+        beq hud_done
+        sta (hud_dst),y
+        lda hud_col
+        sta (hud_clr),y
+        iny
+        bne hud_loop
+hud_done
+        rts
+
+hud_row_lo
+        .byte $00,$28,$50,$78,$a0,$c8,$f0,$18,$40,$68,$90,$b8,$e0
+        .byte $08,$30,$58,$80,$a8,$d0,$f8,$20,$48,$70,$98,$c0
+hud_row_hi
+        .byte $04,$04,$04,$04,$04,$04,$04,$05,$05,$05,$05,$05,$05
+        .byte $06,$06,$06,$06,$06,$06,$06,$07,$07,$07,$07,$07
+
+== test
+; @test "position without a page carry" call hud_at x=5 y=2 expect mem[hud_dst]=$55,$04 cycles=33
+; @test "position with a page carry" call hud_at x=39 y=24 expect mem[hud_dst]=$e7,$07 cycles=33
+; @test "first cell" call hud_at x=0 y=0 expect mem[hud_dst]=$00,$04
+; @test "last row of the page" call hud_at x=2 y=6 expect mem[hud_dst]=$f2,$04
+; @test "print 5 characters" call hud_print a=<hud_msg x=>hud_msg y=7 mem[hud_dst]=$55,$04 expect mem[$0455]=$13,$03,$0f,$12,$05 mem[$d855]=7,7,7,7,7 mem[$045a]=0 mem[hud_clr]=$55,$d8 cycles=188
+; @test "an empty text prints nothing" call hud_print a=<hud_end x=>hud_end y=1 mem[hud_dst]=$00,$04 expect mem[$0400]=$00 mem[$d800]=$00
+
+hud_msg
+        .byte $13,$03,$0f,$12,$05,$ff
+hud_end
+        .byte $ff

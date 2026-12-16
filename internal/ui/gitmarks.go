@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"pagezero/internal/assetdiff"
 	"path/filepath"
 
 	"pagezero/internal/editor/buffer"
@@ -184,6 +185,7 @@ func (s *state) gitSaved(od *openDoc) {
 
 // closeGit forgets the git data of a closed document.
 func (s *state) closeGit(od *openDoc) {
+	od.avd = nil
 	if od.git != nil {
 		s.git.Untrack(od.git)
 		od.git = nil
@@ -196,6 +198,10 @@ func (s *state) closeGit(od *openDoc) {
 // HEAD beside it, with the differences marked. The text is read in the
 // background; the view opens in a later frame (gitCompareWanted).
 func (s *state) compareWithHEAD() {
+	if t := s.fgroup().cur(); t != nil && assetdiff.IsAssetPath(t.path()) {
+		s.assetCompareHEAD(t.path())
+		return
+	}
 	od := s.cur
 	if t := s.fgroup().cur(); t != nil && t.od != nil {
 		od = t.od
