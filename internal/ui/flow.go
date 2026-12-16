@@ -8,7 +8,7 @@ import (
 
 	"gioui.org/widget"
 
-	"pagezero/internal/build"
+	pzbuild "pagezero/internal/build"
 	"pagezero/internal/flow"
 	"pagezero/internal/gutter"
 	"pagezero/internal/ide"
@@ -116,7 +116,7 @@ func (s *state) flowDoc() string {
 		}
 		lang := t.Language
 		if lang == project.LangAuto {
-			lang = build.LanguageOf(t.Sources[0])
+			lang = pzbuild.LanguageOf(t.Sources[0])
 		}
 		if lang != project.LangASM {
 			continue
@@ -131,7 +131,7 @@ func (s *state) flowDoc() string {
 }
 
 // flowBuild is the last build when the graph can come from it.
-func (s *state) flowBuild() *build.Result {
+func (s *state) flowBuild() *pzbuild.Result {
 	r := s.ctl.Status().Result
 	if r != nil && r.OK && r.Debug != nil && r.Output != "" && r.Language == project.LangASM {
 		return r
@@ -263,7 +263,7 @@ func (s *state) flowReload() {
 
 // flowCompute assembles and analyses; it runs off the UI goroutine. why is a
 // message key when there is no graph.
-func flowCompute(job gutter.Job, res *build.Result, cpu m6502.Variant) (g *flow.Graph, tool, why string) {
+func flowCompute(job gutter.Job, res *pzbuild.Result, cpu m6502.Variant) (g *flow.Graph, tool, why string) {
 	if job.Project != nil {
 		if r := gutter.Assemble(job); r != nil && r.OK() && len(r.Items) > 0 {
 			return flow.Build(flow.FromZpasm(r, cpu)), "", ""
