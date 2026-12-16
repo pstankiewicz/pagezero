@@ -28,6 +28,7 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdBuild, func() { s.startJob(jobBuild) })
 	s.disp.On(ide.CmdRebuild, func() { s.startJob(jobRebuild) })
 	s.disp.On(ide.CmdRebuildAll, func() { s.startJob(jobRebuildAll) })
+	s.disp.On(ide.CmdBuildComparePackers, s.comparePackers)
 	s.disp.On(ide.CmdPrgExportListing, s.prgExportListing)
 	s.disp.On(ide.CmdPrgExportSource, s.prgExportSource)
 	s.disp.On(ide.CmdDriveCodeToggle, s.toggleDriveCode)

@@ -222,6 +222,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_rebuild")
 	case ide.CmdRebuildAll:
 		return s.tr.T("cmd_rebuildAll")
+	case ide.CmdBuildComparePackers:
+		return s.tr.T("cmd_build_comparePackers")
 	case ide.CmdPrgExportListing:
 		return s.tr.T("cmd_prg_exportListing")
 	case ide.CmdPrgExportSource:

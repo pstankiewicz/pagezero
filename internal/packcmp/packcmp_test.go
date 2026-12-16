@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/build"
+	"pagezero/internal/project"
 	"pagezero/internal/settings"
 )
 
@@ -194,5 +196,55 @@ func TestClip(t *testing.T) {
 	got := clip("a\x00b\n" + strings.Repeat("x", 500))
 	if len(got) > maxDetail || strings.ContainsAny(got, "\x00\n") {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestBuildTarget(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "pagezero.toml"),
+		[]byte("[[targets]]\nname = \"main\"\nsources = [\"main.asm\"]\npack = \"exomizer\"\npack_options = [\"-q\"]\n\n[[targets]]\nname = \"disk\"\nlanguage = \"basic\"\nsources = [\"b.bas\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := project.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotTarget project.Target
+	good := func(ctx context.Context, bp *project.Project, name string) (*build.Result, error) {
+		tg, _ := bp.Target(name)
+		gotTarget = *tg
+		abs, err := bp.Resolve(tg.Output)
+		if err != nil {
+			return nil, err
+		}
+		_ = os.MkdirAll(filepath.Dir(abs), 0o755)
+		prg := []byte{0x01, 0x08, 0x0B, 0x08, 0x0A, 0x00, 0x9E, '2', '0', '6', '4', 0x00, 0x00, 0x00, 0x60}
+		_ = os.WriteFile(abs, prg, 0o644)
+		return &build.Result{OK: true, Output: abs}, nil
+	}
+	b, err := BuildTarget(context.Background(), p, "main", good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Entry != 2064 || b.HasStart || gotTarget.Pack != "" || len(gotTarget.PackOptions) != 0 ||
+		!strings.Contains(gotTarget.Output, ".pagezero-compare") || len(b.Options["exomizer"]) != 1 {
+		t.Errorf("built %+v, target %+v", b, gotTarget)
+	}
+	if p.Targets[0].Pack != "exomizer" {
+		t.Error("the project was changed")
+	}
+	b.Cleanup()
+	if _, err := os.Stat(filepath.Join(root, "build", ".pagezero-compare")); err == nil {
+		t.Error("files left behind")
+	}
+	if _, err := BuildTarget(context.Background(), p, "disk", good); !errors.Is(err, ErrNotProgram) {
+		t.Errorf("disk: %v", err)
+	}
+	if _, err := BuildTarget(context.Background(), p, "x", good); !errors.Is(err, ErrNoTarget) {
+		t.Errorf("unknown: %v", err)
+	}
+	bad := func(context.Context, *project.Project, string) (*build.Result, error) { return &build.Result{}, nil }
+	if _, err := BuildTarget(context.Background(), p, "main", bad); !errors.Is(err, ErrBuildFailed) {
+		t.Errorf("failed build: %v", err)
 	}
 }
