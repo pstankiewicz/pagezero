@@ -3597,6 +3597,26 @@ preview off, the Memory, Screen and Watch tabs (and the Heat tab with the
 Changes layer, which reads RAM while the program runs) say so and show an eye button
 that turns it on.
 
+**Inline values.** When the program is stopped, the lines within 20 lines of
+the stop line show at their end the values they use, dimmed, in assembly and
+BASIC files: the registers an instruction names (`A=$05`), the byte at the
+address of its operand (`border=$06`), an indexed byte (`tab,X=$55`), a pointer
+and the byte it points to (`(ptr)=$2000→$77` for `lda (ptr),y`, the word for
+`jmp (vec)`), and the simple variables of a BASIC line (`HE%=7`). A value that
+differs from the previous stop is drawn in the theme's "changed" colour. The
+values come with the one snapshot read at each stop (the addresses of all the
+lines are read together, in two rounds at most); nothing is read while the
+program runs, and the values disappear when it runs again and when the session
+ends. They are hidden where the line has no room left, and they need the debug
+dock to be shown, like the registers after the stop line. `Debug > Options >
+Inline Values at Stop` (also in the command palette and under Settings >
+Debugger; `inline_values` under `[debug]`, on by default) turns them on and
+off; it is disabled without a debug session. The command has no default key.
+Only assembly and BASIC are covered; values of a C or Prog8 line are in the
+Locals tab. Drive code shows no values. A debugger of another machine shows
+them when it reads registers and memory the same way; this was only tried with
+the fake debugger in tests, not with a real VICE.
+
 **Frames, raster lines and interrupts.** `Debug > Step One Frame` (F7) runs
 until the raster comes round to its line again and stops there.
 `Debug > Run to Raster Line...` asks for a line (0 to 511, `$` for hex) and

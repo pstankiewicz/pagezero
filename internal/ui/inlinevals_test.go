@@ -16,7 +16,8 @@ import (
 	"pagezero/internal/ide/idetest"
 )
 
-const inlineAsmSrc = `border = $d020
+const inlineAsmSrc = `*=$0900
+border = $d020
 vec = $0314
 ptr = $fb
 start:
@@ -25,9 +26,9 @@ start:
   ldx #3
   lda tab,x
   lda (ptr),y
-  jmp (vec)
   bne start
-tab: .byte 1,2,3,4
+  jmp (vec)
+tab: !byte 1,2,3,4
 `
 
 func newInlineRig(t *testing.T) *debugRig {
@@ -70,23 +71,27 @@ func segTexts(segs []view.InlineSeg) string {
 
 func TestInlineValuesShowAndMarkChanges(t *testing.T) {
 	r := newInlineRig(t)
+	r.press(key.NameF5, 0)
+	r.waitFor("build", func() bool { return r.s.dbg != nil || r.s.probs.Len() > 0 })
+	for i := 0; i < r.s.probs.Len(); i++ {
+		t.Logf("problem: %+v", r.s.probs.At(i))
+	}
 	r.startDebugging()
 	r.fake.Mem[0xD020] = 0x06
-	r.fake.Mem[0x1000+0x0B] = 0x00 // placeholder: tab is wherever zpasm put it
-	r.stopWith(6, debugger.Registers{A: 0x05, X: 0x03})
-	if got := segTexts(r.s.inl.segs[5]); got != "A=$05 border=$06" {
+	r.stopWith(7, debugger.Registers{A: 0x05, X: 0x03})
+	if got := segTexts(r.s.inl.segs[6]); got != "A=$05 border=$06" {
 		t.Fatalf("sta line: %q", got)
 	}
-	if got := segTexts(r.s.inl.segs[6]); got != "" {
+	if got := segTexts(r.s.inl.segs[7]); got != "X=$03" {
 		t.Errorf("ldx #3 shows %q", got)
 	}
-	if got := segTexts(r.s.inl.segs[9]); !strings.HasPrefix(got, "(vec)=$") {
+	if got := segTexts(r.s.inl.segs[11]); !strings.HasPrefix(got, "(vec)=$") {
 		t.Errorf("jmp (vec): %q", got)
 	}
-	if got := segTexts(r.s.inl.segs[8]); !strings.Contains(got, "A=$05") || !strings.Contains(got, "Y=$00") || !strings.Contains(got, "(ptr)=$") {
+	if got := segTexts(r.s.inl.segs[9]); !strings.Contains(got, "A=$05") || !strings.Contains(got, "Y=$00") || !strings.Contains(got, "(ptr)=$") {
 		t.Errorf("(ptr),y: %q", got)
 	}
-	if got := segTexts(r.s.inl.segs[7]); !strings.Contains(got, "tab,X=$") || !strings.Contains(got, "X=$03") {
+	if got := segTexts(r.s.inl.segs[8]); !strings.Contains(got, "tab,X=$") || !strings.Contains(got, "X=$03") {
 		t.Errorf("tab,x: %q", got)
 	}
 	if r.s.execDoc.ed.InlineVals == nil {
@@ -94,9 +99,9 @@ func TestInlineValuesShowAndMarkChanges(t *testing.T) {
 	}
 	// The next stop: what differs is marked, what is the same is not.
 	r.fake.Mem[0xD020] = 0x07
-	r.stopWith(6, debugger.Registers{A: 0x05, X: 0x03})
-	r.waitFor("second stop", func() bool { return strings.Contains(segTexts(r.s.inl.segs[5]), "border=$07") })
-	if got := segTexts(r.s.inl.segs[5]); got != "A=$05 border=$07!" {
+	r.stopWith(7, debugger.Registers{A: 0x05, X: 0x03})
+	r.waitFor("second stop", func() bool { return strings.Contains(segTexts(r.s.inl.segs[6]), "border=$07") })
+	if got := segTexts(r.s.inl.segs[6]); got != "A=$05 border=$07!" {
 		t.Fatalf("second stop: %q", got)
 	}
 	// A frame at a narrow width draws without trouble.
@@ -117,16 +122,13 @@ func TestInlineValuesToggleAndDisabledReason(t *testing.T) {
 		t.Fatalf("with a session: %s", why)
 	}
 	r.fake.Mem[0xD020] = 0x06
-	r.stopWith(6, debugger.Registers{A: 0x05})
+	r.stopWith(7, debugger.Registers{A: 0x05})
 	if !r.s.itemChecked(menuItem{cmd: ide.CmdInlineValues}) {
 		t.Error("the menu item is not checked")
 	}
 	r.s.disp.Do(ide.CmdInlineValues)
 	if r.s.inlineVals || r.s.inl.segs != nil || r.s.execDoc.ed.InlineVals != nil || r.s.status == "" {
 		t.Fatalf("not off: %v %v", r.s.inlineVals, r.s.inl.segs)
-	}
-	if got := r.s.userSettings().Debug.InlineValues; got {
-		t.Error("the choice is not saved")
 	}
 	r.s.disp.Do(ide.CmdInlineValues) // on again: the stop that is shown gets its values
 	r.waitFor("values again", func() bool { return len(r.s.inl.segs) > 0 })

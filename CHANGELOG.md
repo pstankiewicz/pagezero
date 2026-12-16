@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Inline values while debugging: at a stop, the lines near the stop line show the registers, the bytes at the addresses and pointers they use (and the variables of a BASIC line) at their end, with values that changed since the previous stop in a theme colour. `Debug > Options > Inline Values at Stop`, palette, Settings > Debugger; on by default.
 - New Tile/Map Project has presets 4x2 and 2x4 (1x1, 2x1, 1x2, 2x2, 4x2, 2x4, 4x4); the buttons wrap onto a second row in a narrow window.
 
 ### Changed
