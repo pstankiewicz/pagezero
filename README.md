@@ -18,7 +18,7 @@ synthetic data.*
 
 ## Contents
 
-[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
+[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [New in 1.5](#new-in-15) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
 [Requirements](#requirements) · [Documentation](#documentation) ·
 [Building from source](#building-from-source) · [Status](#status) · [Licence](#licence)
 
@@ -76,6 +76,19 @@ Sources and details: [`docs/competition.md`](docs/competition.md).
 | **Localisation** | English and Polish interface; the language follows the system or `-lang` |
 
 The full list, with every menu and setting, is in the [user manual](docs/manual.md).
+
+## New in 1.5
+
+- Use PageZero from a terminal, a Makefile or CI: `pagezero build`, `test` and `run` ([section 3.4](docs/manual.md#34-command-line)).
+- Let an AI agent work on your project over MCP ([3.5](docs/manual.md#35-ai-agents-mcp)), and get hover, go to definition and diagnostics in VS Code, Neovim, Zed or Helix through a language server ([3.6](docs/manual.md#36-other-editors-language-server)) and a debug adapter ([3.7](docs/manual.md#37-debugging-from-other-editors-dap)).
+- In the editor: bookmarks ([9.3](docs/manual.md#93-bookmarks)), local history of every file ([9.4](docs/manual.md#94-local-history)), keyboard macros ([9.5](docs/manual.md#95-keyboard-macros)), snippets with tab stops, and sticky scroll with breadcrumbs.
+- Frame X-ray shows one frame cycle by cycle ([12.3](docs/manual.md#123-the-frame-x-ray)); the Flow view draws the call graph ([12.2](docs/manual.md#122-the-flow-view)); Record Animation saves a GIF of the running program ([11.2](docs/manual.md#112-record-animation)); inline values appear next to the code at a breakpoint.
+- A 6502 scratchpad to try instructions at once ([10.2](docs/manual.md#102-the-6502-scratchpad)) and ten ready routines for games ([7.8c](docs/manual.md#78c-game-routines-help--game-routines)).
+- Builds: a zero page and memory allocator ([8.13](docs/manual.md#813-variables-the-zero-page-and-memory-allocator-varstoml)), more packers and a packer comparison ([8.5](docs/manual.md#85-packing-a-program-exomizer-and-others)), and Spindle trackmo builds ([8.14](docs/manual.md#814-irq-loaders-and-trackmo-builds-spindle)).
+- Send a program to a TeensyROM, copy it to an SD card or write a disk to a real 1541 ([17.1](docs/manual.md#171-teensyrom-sd-cards-and-a-real-1541)).
+- The Git diff shows changed sprites, characters and bitmaps as pictures.
+
+The full list is in the [changelog](CHANGELOG.md).
 
 ## Gallery
 

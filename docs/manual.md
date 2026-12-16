@@ -4402,7 +4402,7 @@ Press Ctrl+Shift+T. The Problems panel lists one row per test:
 
 Change `cycles<=30` to `cycles<=20` and run again. The row turns into an error:
 `Test "adds two words" failed (26 cycles): cycles = 26, expected <= 20`. A click
-on a row (or F8) puts the cursor on the test's line. `Build > Clear 6502 Test
+on a row (or F8) puts the cursor on the test's line. `Build > Clear Test
 Results` removes the rows.
 
 Every `@test` line has a small triangle in the breakpoint column of the gutter.
@@ -7279,8 +7279,8 @@ headless tests and fakes; the points below were not tried on a real system.
   sources that use an allocated address as a literal are not checked.
 - **Record Animation** ([section 11.2](#112-record-animation)): measured only
   against VICE 3.x on macOS (about 46 frames per second when asking for 50).
-  The process groups that end a
-  MEGA65 or X16 emulator on Linux and Windows were compiled only.
+- **Emulator process groups**: the process groups that end a MEGA65 or X16
+  emulator on Linux and Windows were compiled only.
 - **Bookmarks, Local History and macros** (sections [9.3](#93-bookmarks),
   [9.4](#94-local-history), [9.5](#95-keyboard-macros)): the bookmark keys
   with Cmd+Alt+Shift on a Mac were not tried on a real keyboard; Local History

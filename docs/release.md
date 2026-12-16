@@ -16,11 +16,11 @@ them. The exit status is 1 when a requested system failed or was skipped.
 
 `-version X` sets it. By default it comes from
 `git describe --tags --always --dirty`. While the repository has no tags the
-result is `1.4.0-dev+<shortsha>` (with `.dirty` appended for a modified
+result is `X.Y.Z-dev+<shortsha>` (with `.dirty` appended for a modified
 tree); with a tag, the tag without its leading `v`. The value is embedded
 with `-ldflags "-X main.version=..."` and printed by `pagezero -version`.
-The `1.4.0` base is `baseVersion` in `tools/release/util.go`; change it when
-the next release number changes. The `.deb` uses `1.4.0~dev+<sha>` so a
+The `X.Y.Z` base is `baseVersion` in `tools/release/util.go`; change it when
+the next release number changes. The `.deb` uses `X.Y.Z~dev+<sha>` so a
 development build sorts before the release.
 
 ## Prerequisites
@@ -174,14 +174,18 @@ been run once on the publishing machine.
 
 1. Set `baseVersion` in `tools/release/util.go` to the new number.
    Also set the `Version` on the third line of `docs/manual.md`; a test fails
-   when the manual is older than `baseVersion`.
+   when the manual is older than `baseVersion`. Also update the Status
+   section of `README.md` (version, date and the short summary of the release)
+   and the "Current state" list of `docs/HANDOVER.md`; no test checks these
+   two.
 2. `go run ./tools/release -changelog` prints a draft of the commits since the
    last `v*` tag, grouped into Added, Changed, Fixed, Removed and Internal
    (merge commits are skipped; `feat:`/`fix:` and `path:` prefixes and a
    leading verb such as "Add" or "Fix" decide the group). Edit it into a
    `## [X.Y.Z] - YYYY-MM-DD` section of `CHANGELOG.md`, leave an empty
    `## [Unreleased]` above it, and drop the Internal items.
-3. Run the checks below, then commit `CHANGELOG.md` and `baseVersion`. The
+3. Run the checks below, then commit `CHANGELOG.md`, `baseVersion`, the
+   manual version, `README.md` and `docs/HANDOVER.md`. The
    worktree must be clean and HEAD is what gets released. Push the branch
    yourself if you want it on GitHub; the tool never pushes branches.
 4. Build and publish:
