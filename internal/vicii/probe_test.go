@@ -38,7 +38,8 @@ func probeSourcePre(line, delay, pre int, setup, body string) string {
 trial = $fb
 tmp = $fc
 ptr = $fd
-* = $c000
+* = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00
 start   sei
         lda #$35
         sta $01
@@ -66,9 +67,13 @@ start   sei
         sta $d01a
         lda #$ff
         sta $d019
+        lda #$00
+        sta $dc0e
         lda #$ff
         sta $dc04
         sta $dc05
+        lda #$10
+        sta $dc0e
         lda #$01
         sta $dc0e
         cli
@@ -163,31 +168,44 @@ const sample = "        lda $dc04\n        sta RES,y\n        iny\n"
 
 func repeat(s string, n int) string { return strings.Repeat(s, n) }
 
-// probeTables returns the tables of the eight trials, the timer differences
-// between neighbouring samples (mod 256), and the cycle (line, x) of the first
-// instruction of the body in each trial.
-func probeTables(t testing.TB, v Variant, line, delay int, setup, body string, frames int) (tables [8][probeSamples - 1]int, at [8][2]int) {
+// probeResult is what a probe run leaves: the raw table of every trial and the
+// cycle (line, x) at which each trial's body began.
+type probeResult struct {
+	Raw [8][probeSamples]byte
+	At  [8][2]int
+}
+
+// Diff returns the timer differences between neighbouring samples of a trial
+// (the timer counts down, so the cycles between two samples are a-b mod 256).
+func (r *probeResult) Diff(trial int) [probeSamples - 1]int {
+	var d [probeSamples - 1]int
+	for j := range d {
+		d[j] = int(r.Raw[trial][j]-r.Raw[trial][j+1]) & 0xFF
+	}
+	return d
+}
+
+// probeModel runs the probe program on the model.
+func probeModel(t testing.TB, v Variant, src string, frames int) probeResult {
 	t.Helper()
-	m, lab := run(t, v, probeSource(line, delay, setup, body), 0, frames)
+	m, lab := run(t, v, src, 0, frames)
+	if m.RAM[probeDone] != 1 {
+		t.Fatalf("the probe did not finish in %d frames", frames)
+	}
+	var r probeResult
 	for i := 0; i < 8; i++ {
-		for j := 0; j < probeSamples-1; j++ {
-			a, b := m.RAM[probeRes+i*probeSamples+j], m.RAM[probeRes+i*probeSamples+j+1]
-			tables[i][j] = int(a-b) & 0xFF // the timer counts down
-		}
+		copy(r.Raw[i][:], m.RAM[probeRes+i*probeSamples:])
 	}
 	n := 0
 	for i := range m.rec.Instrs {
 		in := &m.rec.Instrs[i]
 		if in.PC == uint16(lab["bodystart"]) && n < 8 {
 			c := m.rec.Cycles[in.Start-m.rec.FirstCycle]
-			at[n] = [2]int{int(c.VIC.Line), int(c.VIC.X)}
+			r.At[n] = [2]int{int(c.VIC.Line), int(c.VIC.X)}
 			n++
 		}
 	}
-	if m.RAM[probeDone] != 1 {
-		t.Fatalf("the probe did not finish in %d frames", frames)
-	}
-	return
+	return r
 }
 
 // irq1Entries returns the cycles (x) at which the first interrupt of a frame
