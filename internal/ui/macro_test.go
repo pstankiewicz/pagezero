@@ -311,6 +311,13 @@ func TestMacroManageRenameDelete(t *testing.T) {
 		b, err := os.ReadFile(h.s.macroPath())
 		return err == nil && strings.Contains(string(b), "Two") && !strings.Contains(string(b), "Uno")
 	})
+	// Every writer goroutine has run (or skipped itself) once the newest
+	// version is done and the mutex is free.
+	h.waitFor("the writers", func() bool {
+		h.s.mac.ioMu.Lock()
+		defer h.s.mac.ioMu.Unlock()
+		return *h.s.mac.ioDone == h.s.mac.ioVer
+	})
 }
 
 func TestMacroPolishAndPlurals(t *testing.T) {
