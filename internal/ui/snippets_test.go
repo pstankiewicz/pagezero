@@ -8,6 +8,7 @@ import (
 
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
+	"pagezero/internal/lang"
 	"pagezero/internal/problems"
 	"pagezero/internal/snippet"
 	"pagezero/internal/toolchain"
@@ -192,4 +193,19 @@ func TestSnippetMessagesInBothLocales(t *testing.T) {
 
 func snippetProblem(key string) problems.Problem {
 	return problems.Problem{Tool: snippetTool, Key: key, Arg: "pfx\x1f3\x1f4"}
+}
+
+// TestEmptySnippetListNamesTheLanguage checks that the empty list shows the
+// language's display name, as the status bar does, not its id.
+func TestEmptySnippetListNamesTheLanguage(t *testing.T) {
+	h, _ := snippetWindow(t, nil, nil)
+	h.s.cur.doc.Lang = lang.Language{ID: "zz-id", Name: "Zed Language"}
+	h.s.ed.SetCaret(h.s.ed.Buf.Len())
+	h.s.runCommand(ide.CmdEditInsertSnippet)
+	if !h.s.pal.open || len(h.s.pal.items) != 1 {
+		t.Fatalf("palette open %v, rows %d", h.s.pal.open, len(h.s.pal.items))
+	}
+	if got := h.s.pal.items[0].title; !strings.Contains(got, "Zed Language") || strings.Contains(got, "zz-id") {
+		t.Fatalf("empty list says %q", got)
+	}
 }
