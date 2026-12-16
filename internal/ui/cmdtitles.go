@@ -6,6 +6,10 @@ import "pagezero/internal/ide"
 // literal, so the translation checks can see it is used.
 func (s *state) cmdTitle(c ide.Command) string {
 	switch c {
+	case ide.CmdViewFlow:
+		return s.tr.T("cmd_view_flow")
+	case ide.CmdFlowRefresh:
+		return s.tr.T("cmd_flow_refresh")
 	case ide.CmdViewVarsMap:
 		return s.tr.T("cmd_view_varsMap")
 	case ide.CmdProjectAllocateVars:
