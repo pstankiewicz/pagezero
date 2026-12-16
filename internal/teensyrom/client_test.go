@@ -23,7 +23,7 @@ type pipePort struct{ net.Conn }
 // document and answers as the firmware sources do.
 type fakeTR struct {
 	t    *testing.T
-	c    net.Conn
+	c    io.ReadWriter
 	mu   sync.Mutex
 	done chan struct{}
 
@@ -40,10 +40,16 @@ type fakeTR struct {
 
 func newFake(t *testing.T) (*fakeTR, Port) {
 	a, b := net.Pipe()
-	f := &fakeTR{t: t, c: b, done: make(chan struct{}), version: "v0.7.2", files: map[string][]byte{}}
-	go f.serve()
+	f := newFakeOn(t, b)
 	t.Cleanup(func() { a.Close(); b.Close(); <-f.done })
 	return f, pipePort{a}
+}
+
+// newFakeOn runs a fake cartridge on the given stream.
+func newFakeOn(t *testing.T, rw io.ReadWriter) *fakeTR {
+	f := &fakeTR{t: t, c: rw, done: make(chan struct{}), version: "v0.7.2", files: map[string][]byte{}}
+	go f.serve()
+	return f
 }
 
 func (f *fakeTR) u16() (uint16, bool) {

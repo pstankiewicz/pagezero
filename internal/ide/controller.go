@@ -984,6 +984,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	watchedMC := job.Run && !job.Debug && mach.IsC64() && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
 		strings.EqualFold(filepath.Ext(res.Output), ".prg")
 	cfg.JamMonitor = watchedMC
+	// A disk written by an IRQ loader runs code on the drive: true drive
+	// emulation on, and a fresh emulator (the drive keeps its state).
+	cfg.TrueDrive = res.Loader != ""
 	// A watched run and a debug session start VICE without the program and
 	// autostart it through the monitor once their checkpoints are set; a PRG
 	// is injected then too, as at launch, not loaded from the emulated
@@ -1005,7 +1008,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// through the monitor instead.
 	sig := launchSig(cfg, res, loader)
 	var reused *live
-	if (set.Emulator.Reuse || job.Restart) && !job.Debug && loader == "" && !isCartRun(res) && res.Guest == nil && c.deps.StartProgram != nil {
+	if (set.Emulator.Reuse || job.Restart) && !job.Debug && loader == "" && res.Loader == "" && !isCartRun(res) && res.Guest == nil && c.deps.StartProgram != nil {
 		if l := c.reusable(); l != nil && l.sig == sig {
 			reused = l
 		}

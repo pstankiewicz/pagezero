@@ -121,6 +121,9 @@ type Tools struct {
 	// real 1541 and look for the drive; empty means the plain name in PATH.
 	D64Copy string `toml:"d64copy"`
 	CbmCtrl string `toml:"cbmctrl"`
+	// Spindle is the spin program of Spindle (a disk target with loader =
+	// "spindle"); empty means "spin" in PATH.
+	Spindle string `toml:"spindle"`
 	// DefaultAssembler is "" or "auto", or an assembler ID used when a source
 	// gives no hint (see the toolchain package).
 	DefaultAssembler string `toml:"default_assembler"`
@@ -687,7 +690,8 @@ func (s Settings) Validate() error {
 		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
 		"tools.default_compiler": s.Tools.DefaultCompiler, "tools.clangd": s.Tools.Clangd, "tools.git": s.Tools.Git,
 		"tools.sidreloc": s.Tools.Sidreloc, "tools.exomizer": s.Tools.Exomizer,
-		"tools.d64copy": s.Tools.D64Copy, "tools.cbmctrl": s.Tools.CbmCtrl, "tools.tscrunch": s.Tools.TSCrunch, "tools.dali": s.Tools.Dali, "tools.zx0": s.Tools.ZX0,
+		"tools.d64copy": s.Tools.D64Copy, "tools.cbmctrl": s.Tools.CbmCtrl,
+		"tools.tscrunch": s.Tools.TSCrunch, "tools.dali": s.Tools.Dali, "tools.zx0": s.Tools.ZX0, "tools.spindle": s.Tools.Spindle,
 	} {
 		if err := checkValue(v); err != nil {
 			return fmt.Errorf("settings: %s: %w", name, err)

@@ -122,6 +122,8 @@ func SettingValue(s settings.Settings, key Setting) string {
 			return t.D64Copy
 		case "cbmctrl":
 			return t.CbmCtrl
+		case "spindle":
+			return t.Spindle
 		}
 	case table == "vice":
 		return s.Vice[name]

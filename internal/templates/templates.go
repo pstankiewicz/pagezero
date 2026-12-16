@@ -80,6 +80,7 @@ var all = []Template{
 	{ID: "pascal-hello", dir: "pascal-hello", Needs: "the Oxford Pascal disk"},
 	{ID: "rascal", dir: "rascal", Needs: "trse"},
 	{ID: "intro", dir: "intro"},
+	{ID: "trackmo", dir: "trackmo", Needs: "Spindle (spin)"},
 	{ID: "cart-8k", dir: "cart-8k"},
 	{ID: "cart-easyflash", dir: "cart-easyflash"},
 	{ID: "vic20-asm", dir: "vic20-asm", Machine: machine.VIC20ID},
