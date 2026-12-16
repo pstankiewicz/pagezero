@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"pagezero/internal/ide"
@@ -21,29 +22,79 @@ import (
 type hwUI struct {
 	job    ide.HWKind // the hardware of the job startJob is about to make
 	folder string     // the card folder of that job
-	// toolsAt and tools cache the look for d64copy and cbmctrl: the menu asks
-	// on every frame and the look touches the file system.
-	toolsAt         time.Time
+
+	// The menu and the palette ask cmdState for every row on every frame, and
+	// the answers need the settings file and the PATH. The UI thread never
+	// touches the disk for them: a goroutine fills this cache (mu guards it)
+	// and cmdState reads it. Until the first answer arrives nothing is set.
+	mu              sync.Mutex
+	loading         bool
+	gen             int // bumped by hwInvalidate: a load that started before it is stale
+	at              time.Time
 	d64copy, cbmctl bool
+	portSet         bool
 }
 
 const hwToolsTTL = 5 * time.Second
 
-// hwTools says whether d64copy and cbmctrl can be found (cached).
-func (s *state) hwTools() (d64copy, cbmctrl bool) {
+// hwRefresh starts a reload of the cache in the background when it is older
+// than hwToolsTTL (or was invalidated). It never blocks.
+func (s *state) hwRefresh() {
 	h := &s.hw
-	if time.Since(h.toolsAt) > hwToolsTTL || h.toolsAt.IsZero() {
-		set := s.userSettings()
+	h.mu.Lock()
+	if h.loading || (!h.at.IsZero() && time.Since(h.at) <= hwToolsTTL) {
+		h.mu.Unlock()
+		return
+	}
+	h.loading = true
+	gen := h.gen
+	h.mu.Unlock()
+	cfg, wake := s.cfg, s.wake
+	go func() {
+		set := settings.Default()
+		if cfg != nil {
+			if got, _, err := settings.Load(cfg.SettingsPath()); err == nil {
+				set = got
+			}
+		}
 		_, e1 := settings.Resolve(set.Tools.D64Copy, "d64copy")
 		_, e2 := settings.Resolve(set.Tools.CbmCtrl, "cbmctrl")
-		h.d64copy, h.cbmctl, h.toolsAt = e1 == nil, e2 == nil, time.Now()
-	}
-	return h.d64copy, h.cbmctl
+		h.mu.Lock()
+		h.d64copy, h.cbmctl, h.portSet = e1 == nil, e2 == nil, set.Hardware.TeensyROMPort != ""
+		if gen == h.gen {
+			h.at = time.Now()
+		}
+		h.loading = false
+		h.mu.Unlock()
+		if wake != nil {
+			wake()
+		}
+	}()
 }
 
-// hwPortSet says the TeensyROM port is set (cached through the settings
-// load, which is one small file).
-func (s *state) hwPortSet() bool { return s.userSettings().Hardware.TeensyROMPort != "" }
+// hwInvalidate drops the cache after a settings change; the next frame reloads.
+func (s *state) hwInvalidate() {
+	s.hw.mu.Lock()
+	s.hw.at = time.Time{}
+	s.hw.gen++
+	s.hw.mu.Unlock()
+}
+
+// hwTools says whether d64copy and cbmctrl can be found (cached).
+func (s *state) hwTools() (d64copy, cbmctrl bool) {
+	s.hwRefresh()
+	s.hw.mu.Lock()
+	defer s.hw.mu.Unlock()
+	return s.hw.d64copy, s.hw.cbmctl
+}
+
+// hwPortSet says the TeensyROM port is set (cached, no disk read).
+func (s *state) hwPortSet() bool {
+	s.hwRefresh()
+	s.hw.mu.Lock()
+	defer s.hw.mu.Unlock()
+	return s.hw.portSet
+}
 
 // hwOutputKind is the extension of the output of the target a hardware job
 // would build ("" when there is no target).
@@ -397,6 +448,7 @@ func (s *state) hwPortStep(dir int) {
 	}
 	st.note = s.tr.T("settings_saved")
 	st.set = s.userSettings()
+	s.hwInvalidate()
 }
 
 func (s *state) hwStorageValue() string {
@@ -452,6 +504,7 @@ func (s *state) hwSetting(write func() error) {
 	}
 	s.setd.note = s.tr.T("settings_saved")
 	s.setd.set = s.userSettings()
+	s.hwInvalidate()
 }
 
 // hwTestFromSettings runs a test and closes nothing: the toast says the result.

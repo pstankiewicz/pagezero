@@ -77,9 +77,8 @@ func TestHardwareDisabledReasons(t *testing.T) {
 	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "teensyrom_port", testPort()); err != nil {
 		t.Fatal(err)
 	}
-	if on, why := s.cmdState(ide.CmdHWTeensyROM); !on {
-		t.Errorf("teensyrom off: %s", why)
-	}
+	s.hwInvalidate()
+	h.waitFor("port cache", func() bool { h.frame(); on, _ := s.cmdState(ide.CmdHWTeensyROM); return on })
 	// A .prg target is the wrong kind for the disk.
 	on, _ := s.cmdState(ide.CmdHWDisk1541)
 	if on || s.cmdDisabledReason(ide.CmdHWDisk1541) == "" {
@@ -161,4 +160,31 @@ func testPort() string {
 		return "COM3"
 	}
 	return "/dev/ttyACM0"
+}
+
+// cmdState runs for every menu row on every frame: it must not read the
+// settings file (ux-principles 3.2).
+func TestHardwareCmdStateDoesNoFileIO(t *testing.T) {
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+	s := h.s
+	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "teensyrom_port", testPort()); err != nil {
+		t.Fatal(err)
+	}
+	s.hwInvalidate()
+	h.waitFor("port cache", func() bool { h.frame(); on, _ := s.cmdState(ide.CmdHWTeensyROM); return on })
+	// Change the file behind the cache: the answer must not follow at once.
+	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "teensyrom_port", ""); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 50; i++ {
+		if on, _ := s.cmdState(ide.CmdHWTeensyROM); !on {
+			t.Fatal("cmdState read the settings file")
+		}
+		if on, _ := s.cmdState(ide.CmdHWTeensyROMTest); !on {
+			t.Fatal("test command read the settings file")
+		}
+	}
+	// Invalidating brings the new value in the background.
+	s.hwInvalidate()
+	h.waitFor("reload", func() bool { h.frame(); on, _ := s.cmdState(ide.CmdHWTeensyROM); return !on })
 }

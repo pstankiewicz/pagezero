@@ -177,13 +177,24 @@ echo "5 blocks copied."`)
 }
 
 func TestWriteCancel(t *testing.T) {
-	marker := filepath.Join(t.TempDir(), "int")
+	dir := t.TempDir()
+	marker, ready := filepath.Join(dir, "int"), filepath.Join(dir, "ready")
+	// The fake signals readiness only after it installed its trap; the test
+	// cancels once it sees that, so the timing of a loaded machine is moot.
 	tool := fake(t, `trap 'echo got > `+marker+`; exit 1' INT
-echo started
+echo ok > `+ready+`
 while true; do sleep 0.05; done
 `)
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() { time.Sleep(300 * time.Millisecond); cancel() }()
+	defer cancel()
+	go func() {
+		for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			if _, err := os.Stat(ready); err == nil {
+				break
+			}
+		}
+		cancel()
+	}()
 	start := time.Now()
 	_, err := Write(ctx, Tools{D64Copy: tool}, image(t), 8, nil)
 	if !errors.Is(err, context.Canceled) {
