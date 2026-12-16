@@ -52,3 +52,4 @@ history of this file.
 - Audit 13 started (f29-audit-a/b/c from f27-int f4dece3e): re-check of audit 12 + its unchecked parts.
 - Audit 13: A (a7bcbca1) P3 S1 +side; B (2b9c2df2) P8 S8; C partial (46a11928) P5 S3. All fixed: C 7569ed60, A e194b533, B 3e48996c. Full verify 3e48996c with bench: ALL PASS (test 6580, gioui 111, race 1530, bench ok).
 - Audit 14 started (f30-audit-a/b/c from 3e48996c). Carry: settings dialog reads settings after each write on UI thread (pre-1.5); semantic tree loses non-first top-level nodes (Gio or ours?).
+- Audit 14: A (d1f0b119) P3; B (16173c06) P2 S3; C (64bd38dc) P4 S7. BUG 0 everywhere. Fix agents f30-fix-a/-b/-c running.
