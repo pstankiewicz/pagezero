@@ -153,6 +153,7 @@ type Debug struct {
 	gen        uint64
 	err        string
 	logs       []string
+	logTotal   uint64 // logpoint lines ever written (logs keeps the newest)
 	closed     bool
 	charROM    []byte
 	histN      int          // instructions of history to read; 0: the default
@@ -231,6 +232,23 @@ func (d *Debug) Logs() []string {
 	return append([]string(nil), d.logs...)
 }
 
+// LogsSince returns the logpoint lines written after the first n ever
+// written (those the window of Logs still holds) and the number written so
+// far; pass that number to the next call. A reader that polls often sees
+// every line once.
+func (d *Debug) LogsSince(n uint64) ([]string, uint64) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	first := d.logTotal - uint64(len(d.logs))
+	if n < first {
+		n = first
+	}
+	if n >= d.logTotal {
+		return nil, d.logTotal
+	}
+	return append([]string(nil), d.logs[n-first:]...), d.logTotal
+}
+
 // Info is the debug information of the build being debugged; nil for none.
 func (d *Debug) Info() *debuginfo.Info { return d.dinfo() }
 
@@ -257,6 +275,7 @@ func (d *Debug) events() {
 			d.gen++
 		case debugger.EventLog:
 			d.logs = append(d.logs, clip(ev.Message))
+			d.logTotal++
 			if n := len(d.logs); n > maxLogLines {
 				d.logs = append([]string(nil), d.logs[n-maxLogLines:]...)
 			}
@@ -399,6 +418,28 @@ func (d *Debug) StepOut() {
 		d.stepLine(debugger.StepOut)
 	default:
 		d.doRun(d.sess.StepOut)
+	}
+}
+
+// StepInstruction runs exactly one instruction, into a call or over it (a JSR
+// as a whole), even where Step Over and Step Into would go by source line.
+// In a BASIC program it is the same as the line steps. The debug adapter uses
+// it for the instruction granularity of a step.
+func (d *Debug) StepInstruction(over bool) {
+	mode := debugger.StepInto
+	if over {
+		mode = debugger.StepOver
+	}
+	if d.driveStep(mode) {
+		return
+	}
+	switch {
+	case d.basic:
+		d.doRun(d.sess.BasicStep)
+	case over:
+		d.doRun(d.sess.StepOver)
+	default:
+		d.doRun(d.sess.StepInto)
 	}
 }
 

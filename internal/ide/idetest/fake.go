@@ -134,6 +134,13 @@ func (s *Session) StopCycles(pc uint16, cycles, since uint64) {
 	s.mu.Unlock()
 }
 
+// Log makes the session report a logpoint line, as VICE would.
+func (s *Session) Log(message string) {
+	s.mu.Lock()
+	s.sendLocked(debugger.Event{Kind: debugger.EventLog, Message: message})
+	s.mu.Unlock()
+}
+
 // SetRegs sets the registers served at the next stop.
 func (s *Session) SetRegs(r debugger.Registers) {
 	s.mu.Lock()

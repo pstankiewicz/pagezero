@@ -27,6 +27,8 @@ Contents:
     - 3.3 [Linux](#33-linux)
     - 3.4 [Command line](#34-command-line)
     - 3.5 [AI agents (MCP)](#35-ai-agents-mcp)
+    - 3.6 [Other editors (language server)](#36-other-editors-language-server)
+    - 3.7 [Debugging from other editors (DAP)](#37-debugging-from-other-editors-dap)
 4. [A first session](#4-a-first-session)
 5. [VICE and the ROMs](#5-vice-and-the-roms)
 6. [Settings](#6-settings)
@@ -603,6 +605,84 @@ Neovim (when `nvim` is installed). The VS Code setting names, the Zed
 `languages.toml` keys were checked against the official documentation of each
 editor; the Zed and Helix snippets and the VS Code extension were not run
 here.
+
+### 3.7 Debugging from other editors (DAP)
+
+`pagezero dap [project-dir]` is a Debug Adapter Protocol server on standard
+input and output (no network). An editor that speaks DAP starts it, and then
+builds the project, runs it in VICE under PageZero's debugger and shows
+breakpoints, stepping, the call stack, registers, C locals, memory and the
+disassembly. It uses the same code as the window and `pagezero mcp`, so
+conditions, hit counts and logpoints behave as in the IDE. The project folder
+must be trusted (`File > Trust Project Folder` in PageZero); an untrusted
+folder is refused at `launch` with that instruction. VICE and its ROMs come
+from PageZero's settings, and VICE always ends when the session ends (a
+`disconnect`, a `terminate`, the end of the input or a signal).
+
+The flow is the usual one: `initialize`, `launch`, the `initialized` event,
+`setBreakpoints`, `configurationDone`. The build and the start happen at
+`configurationDone`; build problems come as `output` events, and a build that
+fails ends the session. Breakpoints are unverified until the build is done,
+then a `breakpoint` event reports them.
+
+`launch` arguments (all optional): `project` (the folder, default the one given
+on the command line), `target` (default the first), `machine` (must match the
+project's machine, a check only), `stopOnEntry` (pause right after the start)
+and `noDebug` (run without the debugger).
+
+What is supported:
+
+- Breakpoints on source lines, with a condition (a VICE expression such as
+  `A == $20`; with `&&` put each comparison in parentheses), a hit condition
+  (`5`, `== 5`, `>= 5` or `> 5`) and a log message (the logpoint template of
+  the IDE: `x={X:d} border={$d020}`; its output appears in the debug console).
+  Instruction breakpoints take an address, `0x0801` or a label with an offset.
+- `continue`, `next`, `stepIn`, `stepOut` and `pause`, by line or, with the
+  `instruction` granularity, by instruction. A stop for BRK, a jammed CPU or a
+  BASIC error is reported as an exception. BASIC programs step by line.
+- `stackTrace` (the call stack of the IDE), the scopes Registers and (for C)
+  Locals, `setVariable` for registers, `evaluate` (registers, labels, `$addr`,
+  C locals; `expr,w` reads a word), `readMemory`, `writeMemory` (base64, at
+  most 4096 bytes), `disassemble`. There is one thread, `6510`.
+- Not supported: `attach`, step back (the IDE's reverse step needs a recorded
+  timeline that a headless session does not have), watchpoints and
+  `restart`.
+
+Source paths are absolute in DAP; they are mapped to paths in the project, and
+a path outside the project folder is refused. Messages are capped at 1 MB.
+
+**Neovim (nvim-dap)** needs no extension:
+
+```lua
+local dap = require("dap")
+dap.adapters.pagezero = {
+  type = "executable",
+  command = "/path/to/pagezero",
+  args = { "dap" },
+}
+dap.configurations.asm = {
+  { type = "pagezero", request = "launch", name = "PageZero: run in VICE",
+    project = "${workspaceFolder}", stopOnEntry = false },
+}
+```
+
+**Zed** (`.zed/debug.json`) and **Helix** (`languages.toml`) take a command
+the same way: `command = "pagezero"`, `args = ["dap"]`, request `launch`. Check
+the exact keys in their documentation, which changes.
+
+**VS Code** cannot start an arbitrary debug adapter from `launch.json` alone:
+it needs a small extension that registers a debugger type with a
+`DebugAdapterExecutable` (`command: "pagezero"`, `args: ["dap", folder]`) and
+declares the `launch` attributes above in its `package.json`. PageZero does not
+ship one. Generic "DAP client" extensions from the marketplace that run a
+command as the adapter work the same way.
+
+**What was and was not verified.** The protocol, the breakpoint mapping, the
+path and trust rules and the end of VICE on disconnect and on the end of the
+input are tested with a fake debugger. One session was run against a real VICE
+(break on a line, step, read registers, terminate). No real editor was tried:
+the nvim-dap, Zed, Helix and VS Code settings above are not tested.
+
 
 ## 4. A first session
 
