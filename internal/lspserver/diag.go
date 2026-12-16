@@ -178,6 +178,30 @@ func (s *Server) liveDiags(d *doc) []diagnostic {
 			add(d.t.lineRange(x.Line-1, x.Col-1, x.EndCol-1), sev, x.Code, x.Message)
 		}
 	}
+	return dedupeDiags(out)
+}
+
+// dedupeDiags drops a generic error ("syntax error ...") when a more
+// specific error starts at the same position: the assembler may report one
+// mistake twice ("'$' must be followed by hexadecimal digits" and "syntax
+// error: unexpected '$'"). Errors that are equally specific all stay. Order
+// is kept.
+func dedupeDiags(in []diagnostic) []diagnostic {
+	type pos struct{ line, ch int }
+	generic := func(d diagnostic) bool { return strings.HasPrefix(d.Message, "syntax error") }
+	specific := map[pos]bool{}
+	for _, d := range in {
+		if d.Severity == sevError && !generic(d) {
+			specific[pos{d.Range.Start.Line, d.Range.Start.Character}] = true
+		}
+	}
+	out := in[:0:0]
+	for _, d := range in {
+		if d.Severity == sevError && generic(d) && specific[pos{d.Range.Start.Line, d.Range.Start.Character}] {
+			continue
+		}
+		out = append(out, d)
+	}
 	return out
 }
 

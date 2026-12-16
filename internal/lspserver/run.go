@@ -11,11 +11,6 @@ import (
 	"pagezero/internal/cli"
 )
 
-const usage = `usage: pagezero lsp [--stdio] [project-dir]
-Serves PageZero's language features to an editor over the Language Server
-Protocol on standard input and output (no network). The editor names the
-project folder; project-dir is used when it names none.`
-
 // Run is pagezero lsp: args are the arguments after the command name. It
 // serves on in and out until the client exits or the input ends, and returns
 // the exit code. out is the protocol stream; nothing else is written to it.
@@ -24,7 +19,7 @@ func Run(args []string, in io.Reader, out, stderr io.Writer, version string) int
 	for _, a := range args {
 		switch {
 		case a == "-h" || a == "-help" || a == "--help":
-			fmt.Fprintln(stderr, usage)
+			fmt.Fprintln(out, cli.ServerUsage("lsp"))
 			return cli.ExitOK
 		case a == "--stdio" || a == "-stdio":
 			// The only transport; clients such as VS Code add the flag.

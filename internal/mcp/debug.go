@@ -155,7 +155,7 @@ var toolRun = &tool{
 			}
 			out["started"] = false
 			out["message"] = msg
-			b, _ := json.Marshal(out)
+			b, _ := marshal(out)
 			return &toolResult{text: string(b), isError: true}
 		}
 		out["started"] = true

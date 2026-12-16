@@ -348,85 +348,9 @@ func asmTestProblems(results []asmtest.Result, errs []asmtest.ParseError, lone b
 }
 
 // asmTestMessage translates a row of the test runner; ok is false for other
-// rows. Each ID is written out so the locale check can see it is used.
+// rows.
 func (s *state) asmTestMessage(p problems.Problem) (string, bool) {
-	if !strings.HasPrefix(p.Key, "t65_") {
-		return "", false
-	}
-	a := p.ArgList()
-	arg := func(i int) string {
-		if i < len(a) {
-			return a[i]
-		}
-		return ""
-	}
-	d := map[string]any{"Name": arg(0), "Value": p.Arg}
-	switch p.Key {
-	case asmtest.ErrName:
-		return s.tr.T("t65_err_name"), true
-	case asmtest.ErrCall:
-		return s.tr.T("t65_err_call"), true
-	case asmtest.ErrItem:
-		return s.tr.TF("t65_err_item", d), true
-	case asmtest.ErrValue:
-		return s.tr.TF("t65_err_value", d), true
-	case asmtest.ErrLong:
-		return s.tr.TF("t65_err_long", d), true
-	case asmtest.ErrMany:
-		return s.tr.TF("t65_err_many", d), true
-	case asmtest.ErrBytes:
-		return s.tr.TF("t65_err_bytes", d), true
-	case asmtest.ErrTwice:
-		return s.tr.TF("t65_err_twice", d), true
-	case asmtest.ErrPlace:
-		return s.tr.TF("t65_err_place", d), true
-	case asmtest.ErrTooMany:
-		return s.tr.TF("t65_err_items", d), true
-	case asmtest.ErrNoItems:
-		return s.tr.T("t65_err_noitems"), true
-	case "t65_pass":
-		d["Cycles"] = arg(1)
-		return s.tr.TF("t65_pass", d), true
-	case "t65_fail":
-		d["Cycles"] = arg(1)
-		var det []string
-		for i := 2; i+2 < len(a); i += 3 {
-			what := a[i]
-			if what == "cycles" {
-				what = s.tr.T("t65_what_cycles")
-			}
-			det = append(det, s.tr.TF("t65_mismatch", map[string]any{"What": what, "Got": a[i+1], "Want": a[i+2]}))
-		}
-		d["Details"] = strings.Join(det, "; ")
-		return s.tr.TF("t65_fail", d), true
-	case asmtest.CodeLimit:
-		d["Limit"], d["PC"] = arg(1), arg(2)
-		return s.tr.TF("t65_limit", d), true
-	case asmtest.CodeJam:
-		d["Opcode"], d["PC"] = arg(1), arg(2)
-		return s.tr.TF("t65_jam", d), true
-	case asmtest.CodeBRK:
-		d["PC"] = arg(1)
-		return s.tr.TF("t65_brk", d), true
-	case asmtest.CodeEmpty:
-		d["PC"] = arg(1)
-		return s.tr.TF("t65_empty", d), true
-	case asmtest.CodeROM:
-		d["PC"], d["ROM"] = arg(1), arg(2)
-		return s.tr.TF("t65_rom", d), true
-	case asmtest.CodeLabel:
-		d["Label"] = arg(1)
-		return s.tr.TF("t65_label", d), true
-	case asmtest.CodeAmbiguous:
-		d["Label"] = arg(1)
-		return s.tr.TF("t65_ambiguous", d), true
-	case asmtest.CodeRange:
-		d["Text"], d["Num"] = arg(1), arg(2)
-		return s.tr.TF("t65_range", d), true
-	case asmtest.CodeCanceled:
-		return s.tr.TF("t65_canceled", d), true
-	}
-	return "", false
+	return asmtest.Message(s.tr, p)
 }
 
 func (s *state) clearAsmTests() {

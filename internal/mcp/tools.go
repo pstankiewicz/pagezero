@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"pagezero/internal/cli"
@@ -80,7 +83,7 @@ func errResult(text string) *toolResult { return &toolResult{text: text, isError
 // okResult is a successful call with a structured result; the text is the
 // same data as JSON (clients that ignore structuredContent read it).
 func okResult(v any) *toolResult {
-	b, err := json.Marshal(v)
+	b, err := marshal(v)
 	if err != nil {
 		return errResult("Internal error: the result cannot be encoded.")
 	}
@@ -152,12 +155,75 @@ func decode(args json.RawMessage, v any) *toolResult {
 	dec := json.NewDecoder(bytes.NewReader(args))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		return errResult("Bad arguments: " + cli.OneLine(err.Error(), 300) + ". See the inputSchema of the tool.")
+		return errResult(argError(err))
 	}
 	if dec.More() {
 		return errResult("Bad arguments: more than one JSON value.")
 	}
 	return nil
+}
+
+// marshal encodes v as JSON without escaping <, > and &, so texts such as
+// "File > Trust Project Folder" stay readable.
+func marshal(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(buf.Bytes(), "\n"), nil
+}
+
+// argError words a failure to read the arguments of a tool: it names the
+// argument and the type it needs, not a Go error.
+func argError(err error) string {
+	const tail = " See the inputSchema of the tool."
+	var te *json.UnmarshalTypeError
+	if errors.As(err, &te) {
+		got := te.Value
+		switch got {
+		case "number":
+			got = "a number"
+		case "string":
+			got = "a string"
+		case "bool":
+			got = "true or false"
+		case "array":
+			got = "a list"
+		case "object":
+			got = "an object"
+		}
+		want := te.Type.String()
+		switch te.Type.Kind() {
+		case reflect.String:
+			want = "a string"
+		case reflect.Bool:
+			want = "true or false"
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+			want = "an integer"
+		case reflect.Float32, reflect.Float64:
+			want = "a number"
+		case reflect.Struct:
+			want = "an object"
+		case reflect.Slice:
+			want = "a list"
+		}
+		if te.Field == "" {
+			return "Bad arguments: the arguments must be " + want + " (got " + got + ")." + tail
+		}
+		return "Bad arguments: \"" + cli.OneLine(te.Field, 60) + "\" must be " + want + " (got " + got + ")." + tail
+	}
+	msg := err.Error()
+	if name, ok := strings.CutPrefix(msg, "json: unknown field "); ok {
+		return "Bad arguments: there is no argument " + cli.OneLine(name, 80) + " in this tool." + tail
+	}
+	var se *json.SyntaxError
+	if errors.As(err, &se) || strings.Contains(msg, "unexpected EOF") {
+		return "Bad arguments: the arguments are not valid JSON." + tail
+	}
+	return "Bad arguments: " + cli.OneLine(strings.TrimPrefix(msg, "json: "), 200) + "." + tail
 }
 
 // Schema helpers.
@@ -215,9 +281,9 @@ func (s *Server) trust() *toolResult {
 
 // trustText is what an untrusted folder is told: the next step.
 func trustText(root string) string {
-	return "The project folder " + quoteShort(root) + " is not trusted, so this tool is not allowed. " +
+	return "The project folder " + fmt.Sprintf("%q", cli.MiddleEllipsis(root, 160)) + " is not trusted, so this tool is not allowed. " +
 		"Open the folder in PageZero and choose File > Trust Project Folder, then call the tool again. " +
-		"Only project_info works without trust."
+		"Only project_info, memory_doc and asm_info work without trust."
 }
 
 // open loads the project for a tool: it checks the trust rule first. target

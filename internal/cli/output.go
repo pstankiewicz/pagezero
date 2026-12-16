@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"pagezero/internal/toolchain"
 )
@@ -68,7 +70,13 @@ func (c *cmd) printProblems(ps []Problem) {
 			c.out("... and %d more\n", len(ps)-i)
 			break
 		}
-		c.out("%s\n", p)
+		// Errors go to stderr, so a script that keeps only stdout still
+		// sees the results and the terminal still shows the reason.
+		if p.Severity == "error" {
+			c.err("%s\n", p)
+		} else {
+			c.out("%s\n", p)
+		}
 	}
 }
 
@@ -85,12 +93,15 @@ func capProblems(ps []Problem) []Problem {
 
 // printJSON writes one JSON document and a line break.
 func (c *cmd) printJSON(doc any) {
-	b, err := json.Marshal(doc)
-	if err != nil {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false) // "File > Trust" stays readable
+	if err := enc.Encode(doc); err != nil {
 		// Cannot happen with these types; keep the output valid anyway.
-		b = []byte(`{"ok":false,"error":"internal error"}`)
+		buf.Reset()
+		buf.WriteString(`{"ok":false,"error":"internal error"}` + "\n")
 	}
-	c.out("%s\n", b)
+	c.out("%s", buf.Bytes())
 }
 
 // count returns the numbers of errors and warnings.
@@ -112,4 +123,27 @@ func plural(n int, one string) string {
 		return fmt.Sprintf("%d %s", n, one)
 	}
 	return fmt.Sprintf("%d %ss", n, one)
+}
+
+// MiddleEllipsis shortens a path longer than max bytes by cutting out its
+// middle, so the start and the last folders stay visible.
+func MiddleEllipsis(s string, max int) string {
+	if len(s) <= max || max < 12 {
+		return s
+	}
+	head := max / 4
+	tail := max - head - 3
+	for head > 0 && !utf8.RuneStart(s[head]) {
+		head--
+	}
+	cut := len(s) - tail
+	for cut < len(s) && !utf8.RuneStart(s[cut]) {
+		cut++
+	}
+	// Start the tail at a folder boundary when one is near, so the last
+	// folder is whole.
+	if i := strings.IndexAny(s[cut:], `/\`); i > 0 && i < tail/2 {
+		cut += i
+	}
+	return s[:head] + "..." + s[cut:]
 }

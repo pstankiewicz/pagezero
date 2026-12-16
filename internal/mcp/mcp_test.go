@@ -744,3 +744,78 @@ func TestEOFStillAnswersPendingCalls(t *testing.T) {
 	}
 	r.done <- nil
 }
+
+func TestUntrustedLookupsWork(t *testing.T) {
+	r := newRig(t, opts{untrusted: true})
+	r.init()
+	_, isErr, text := r.tool("memory_doc", map[string]any{"address": "$d020"})
+	if isErr || !strings.Contains(text, "D020") && !strings.Contains(strings.ToLower(text), "d020") {
+		t.Errorf("memory_doc untrusted: %v %q", isErr, text)
+	}
+	if _, isErr, text := r.tool("asm_info", map[string]any{"code": "lda #1\nrts"}); isErr {
+		t.Errorf("asm_info untrusted: %q", text)
+	}
+	// What reads the project or runs something is still refused.
+	if _, isErr, text := r.tool("read_file", map[string]any{"path": "src/main.asm"}); !isErr || !strings.Contains(text, "not trusted") {
+		t.Errorf("read_file untrusted: %v %q", isErr, text)
+	}
+}
+
+func TestBadArgumentsNameTheArgument(t *testing.T) {
+	r := newRig(t, opts{})
+	r.init()
+	for _, c := range []struct {
+		tool string
+		args any
+		want string
+	}{
+		{"read_file", map[string]any{"path": 5}, `"path" must be a string (got a number)`},
+		{"read_file", map[string]any{"path": "a", "max_bytes": "x"}, `"max_bytes" must be an integer (got a string)`},
+		{"read_file", map[string]any{"nope": 1}, `there is no argument "nope"`},
+	} {
+		_, isErr, text := r.tool(c.tool, c.args)
+		if !isErr || !strings.Contains(text, c.want) || strings.Contains(text, "Go struct") || strings.Contains(text, "json:") {
+			t.Errorf("%s %v: %v %q", c.tool, c.args, isErr, text)
+		}
+	}
+}
+
+func TestResultsAreNotHTMLEscaped(t *testing.T) {
+	r := newRig(t, opts{untrusted: true})
+	r.init()
+	r.sendRaw(`{"jsonrpc":"2.0","id":77,"method":"tools/call","params":{"name":"build","arguments":{}}}`)
+	line, err := r.out.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(line, "\\u003e") || !strings.Contains(line, "File > Trust Project Folder") {
+		t.Errorf("escaped output: %s", line)
+	}
+}
+
+func TestTrustTextShowsTheEndOfALongPath(t *testing.T) {
+	root := "/Users/someone/" + strings.Repeat("deep/", 60) + "myproject"
+	text := trustText(root)
+	if !strings.Contains(text, `/myproject"`) || strings.Contains(text, strings.Repeat("deep/", 60)) {
+		t.Errorf("%q", text)
+	}
+	short := trustText("/tmp/proj")
+	if !strings.Contains(short, `"/tmp/proj"`) {
+		t.Errorf("%q", short)
+	}
+}
+
+func TestRunMissingFolderAndHelp(t *testing.T) {
+	var out, errOut bytes.Buffer
+	missing := filepath.Join(t.TempDir(), "nonexist")
+	if code := Run([]string{missing}, strings.NewReader(""), &out, &errOut, "t"); code != cli.ExitUsage ||
+		!strings.Contains(errOut.String(), "does not exist") || strings.Contains(errOut.String(), "no pagezero.toml") {
+		t.Errorf("missing: %d %q", code, errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := Run([]string{"--help"}, strings.NewReader(""), &out, &errOut, "t"); code != cli.ExitOK ||
+		out.String() != cli.ServerUsage("mcp")+"\n" || errOut.Len() != 0 {
+		t.Errorf("help: %d %q %q", code, out.String(), errOut.String())
+	}
+}

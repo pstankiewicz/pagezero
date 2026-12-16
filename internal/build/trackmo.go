@@ -32,7 +32,7 @@ func spindleProblem(key, msg, arg string) toolchain.Diagnostic {
 func ResolveSpindle(s settings.Settings) (string, *toolchain.Diagnostic) {
 	p, err := settings.Resolve(s.Tools.Spindle, "spin")
 	if err != nil {
-		d := spindleProblem(KeySpindleNoTool, "Spindle (spin) was not found: set tools.spindle in the settings or put spin in PATH", "spindle")
+		d := spindleProblem(KeySpindleNoTool, "Spindle (spin) was not found: locate it in the Tools window (Tools > Tools and Emulators) or put spin in PATH", "spindle")
 		return "", &d
 	}
 	return p, nil

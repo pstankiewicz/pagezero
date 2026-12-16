@@ -105,7 +105,7 @@ func ResolveProg8(s settings.Settings, p *project.Project, t *project.Target) (t
 	tass, err := settings.Resolve(s.Tools.Tass64, "64tass")
 	if err != nil {
 		return tools, prog8Problem(KeyProg8NoTass,
-			"Prog8 needs 64tass: set tools.64tass in the settings or put 64tass in PATH", "")
+			"Prog8 needs 64tass: locate it in the Tools window (Tools > Tools and Emulators) or put 64tass in PATH", "")
 	}
 	tools.Tass64 = tass
 
@@ -125,7 +125,7 @@ func ResolveProg8(s settings.Settings, p *project.Project, t *project.Target) (t
 		c, err := settings.Resolve(s.Tools.Prog8c, "prog8c")
 		if err != nil {
 			return tools, prog8Problem(KeyProg8NoCompile,
-				"prog8c not found: set tools.prog8c in the settings (the prog8c jar or a prog8c launcher) or put prog8c in PATH", "")
+				"prog8c not found: locate it in the Tools window (Tools > Tools and Emulators) (the prog8c jar or a prog8c launcher) or put prog8c in PATH", "")
 		}
 		tools.Prog8c = c
 	}
@@ -138,7 +138,7 @@ func ResolveProg8(s settings.Settings, p *project.Project, t *project.Target) (t
 			return tools, prog8Problem(KeyProg8BadJava, fmt.Sprintf("tools.java %q is not a working Java runtime", s.Tools.Java), s.Tools.Java)
 		default:
 			return tools, prog8Problem(KeyProg8NoJava,
-				"Prog8 needs Java, and no working Java runtime was found: set tools.java in the settings, set JAVA_HOME or put java in PATH", "")
+				"Prog8 needs Java, and no working Java runtime was found: locate it in the Tools window (Tools > Tools and Emulators), set JAVA_HOME or put java in PATH", "")
 		}
 	}
 	return tools, nil

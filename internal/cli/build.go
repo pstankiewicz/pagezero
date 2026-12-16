@@ -141,9 +141,9 @@ func (c *cmd) build(args []string) int {
 	c.printProblems(out.problems)
 	switch {
 	case out.failure != "":
-		c.out("%s: %s\n", l.target, out.failure)
+		c.err("%s: %s\n", l.target, out.failure)
 	case !doc.OK:
-		c.out("%s: build failed, %s, %s.\n", l.target, plural(doc.Errors, "error"), plural(doc.Warnings, "warning"))
+		c.err("%s: build failed, %s, %s.\n", l.target, plural(doc.Errors, "error"), plural(doc.Warnings, "warning"))
 	case doc.UpToDate:
 		c.out("%s: up to date, %s.\n", l.target, doc.Output)
 	default:

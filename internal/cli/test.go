@@ -72,6 +72,7 @@ func (c *cmd) test(args []string) int {
 	if l == nil {
 		return c.projectFailed("test", o, probs)
 	}
+	c.tr = c.translator(l)
 	doc, rows, exit := c.runTests(l, o.target, o.pattern)
 	if o.json {
 		c.printJSON(doc)
@@ -80,11 +81,11 @@ func (c *cmd) test(args []string) int {
 	c.printProblems(rows)
 	switch {
 	case doc.Error != "":
-		c.out("%s\n", doc.Error)
+		c.err("%s\n", doc.Error)
 	case len(doc.Tests) == 0 && doc.Errors == 0:
-		c.out("No tests found. A test is a comment line in an assembler source: ; @test \"name\" call routine expect ...\n")
+		c.out("%s\n", c.tr.T("cli_test_none"))
 	default:
-		c.out("6502 tests: %d passed, %d failed, %d need ROMs.\n", doc.Passed, doc.Failed, doc.NeedsROM)
+		c.out("%s\n", c.tr.TF("cli_test_done", map[string]any{"Pass": doc.Passed, "Fail": doc.Failed, "ROM": doc.NeedsROM}))
 	}
 	return exit
 }
@@ -109,6 +110,10 @@ func (c *cmd) runTests(l *loaded, target, pattern string) (doc TestDoc, rows []P
 		roms = func() ([]byte, []byte, []byte, error) { return ide.C64ROMsOf(l.set) }
 	}
 	pattern = strings.ToLower(pattern)
+	if c.tr == nil {
+		c.tr = c.translator(l)
+	}
+	tr := c.tr
 	for _, name := range names {
 		t, found := l.p.Target(name)
 		if !found {
@@ -133,6 +138,11 @@ func (c *cmd) runTests(l *loaded, target, pattern string) (doc TestDoc, rows []P
 		perrs = newParseErrors(perrs, seen)
 		results := asmtest.Execute(c.env.Ctx, *prog, tests, roms)
 		trows := asmtest.Problems(results, perrs, false)
+		for i := range trows {
+			if txt, ok := asmtest.Message(tr, trows[i]); ok {
+				trows[i].Message = txt
+			}
+		}
 		ps := problemsOf(trows)
 		for i, r := range results {
 			p := ps[len(perrs)+i]
@@ -158,7 +168,7 @@ func (c *cmd) runTests(l *loaded, target, pattern string) (doc TestDoc, rows []P
 	}
 	doc.Errors, _ = count(doc.Problems)
 	if c.env.Ctx.Err() != nil {
-		doc.Error = "Cancelled."
+		doc.Error = c.tr.T("cli_test_cancelled")
 		exit = ExitSignal
 	} else if doc.Failed > 0 || doc.Errors > 0 {
 		if exit == ExitOK {
@@ -252,18 +262,18 @@ func (c *cmd) testProgram(l *loaded, target, src string) (prog *asmtest.Program,
 	}
 	res := out.res
 	if !res.OK {
-		return nil, nil, out.problems, "The build of target " + quote(target) + " failed, so its tests cannot run.", ExitFailed
+		return nil, nil, out.problems, c.tr.TF("cli_test_build_failed", map[string]any{"Target": quote(target)}), ExitFailed
 	}
 	if res.Language != project.LangASM || !strings.EqualFold(filepath.Ext(res.Output), ".prg") {
 		return nil, nil, nil, "", ExitOK
 	}
 	prg, err := readCapped(res.Output, maxTestPRG)
 	if err != nil {
-		return nil, nil, nil, "Cannot read the program " + quote(rel(l.p, res.Output)) + ": " + oneLine(err.Error(), 300), ExitFailed
+		return nil, nil, nil, c.tr.TF("cli_test_read_failed", map[string]any{"File": quote(rel(l.p, res.Output)), "Err": oneLine(err.Error(), 300)}), ExitFailed
 	}
 	p, err := asmtest.FromPRG(prg, res.Debug)
 	if err != nil {
-		return nil, nil, nil, "The program " + quote(rel(l.p, res.Output)) + " is not a PRG the tests can load.", ExitFailed
+		return nil, nil, nil, c.tr.TF("cli_test_bad_prg", map[string]any{"File": quote(rel(l.p, res.Output))}), ExitFailed
 	}
 	files = []string{src}
 	if res.Debug != nil {

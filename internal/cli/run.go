@@ -98,32 +98,32 @@ func (c *cmd) runFailed(st ide.Status, l *loaded) int {
 	switch st.Kind {
 	case ide.KindBuildFailed:
 		e, w := count(problemsOf(st.Diagnostics))
-		c.out("%s: build failed, %s, %s.\n", l.target, plural(e, "error"), plural(w, "warning"))
+		c.err("%s: build failed, %s, %s.\n", l.target, plural(e, "error"), plural(w, "warning"))
 	case ide.KindCancelled:
 		c.out("Stopped.\n")
 		return ExitSignal
 	case ide.KindError:
-		c.out("%s\n", buildErrText(st.Err, l))
+		c.err("%s\n", buildErrText(st.Err, l))
 		return buildErrCode(st.Err)
 	case ide.KindNoVice:
-		c.out("%s is not set. Open PageZero, choose Tools, and locate it, then run this again.\n", emulatorName(st))
+		c.err("%s is not set. Open PageZero, choose Tools, and locate it, then run this again.\n", emulatorName(st))
 	case ide.KindNoDialect:
-		c.out("This program needs the BASIC extension %s, whose image is not set. Open PageZero, choose Tools, and set it, then run this again.\n",
+		c.err("This program needs the BASIC extension %s, whose image is not set. Open PageZero, choose Tools, and set it, then run this again.\n",
 			quote(st.DialectName))
 	case ide.KindNotC64, ide.KindC64Only:
-		c.out("%s cannot run this program in %s: it needs another machine than the project's. Check the machine and the language of the target.\n",
+		c.err("%s cannot run this program in %s: it needs another machine than the project's. Check the machine and the language of the target.\n",
 			l.target, emulatorName(st))
 	case ide.KindBadSIDChips:
-		c.out("The SID chips of the project cannot be used by the emulator. Check them in PageZero (View > SID).\n")
+		c.err("The SID chips of the project cannot be used by the emulator. Check them in PageZero (View > SID).\n")
 	case ide.KindCrashed:
 		for _, p := range problemsOf(st.Diagnostics) {
 			if p.Tool == "vice" {
-				c.out("%s\n", p)
+				c.err("%s\n", p)
 			}
 		}
-		c.out("The emulator ended with an error.\n")
+		c.err("The emulator ended with an error.\n")
 	default:
-		c.out("The program did not start.\n")
+		c.err("The program did not start.\n")
 	}
 	return ExitFailed
 }
