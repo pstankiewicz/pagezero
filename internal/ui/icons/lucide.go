@@ -105,6 +105,7 @@ const (
 	FolderPlus               // folder-plus
 	ChevronsDownUp           // chevrons-down-up
 	BookOpen                 // book-open
+	Bookmark                 // bookmark
 )
 
 var table = [...]iconData{
@@ -208,6 +209,7 @@ var table = [...]iconData{
 	FolderPlus:          {name: "folder-plus", ops: "SMLSMLSMCLCLCLCLCLCZ", off: 4682, n: 56},
 	ChevronsDownUp:      {name: "chevrons-down-up", ops: "SMLLSMLL", off: 4738, n: 12},
 	BookOpen:            {name: "book-open", ops: "SMLSMCLCLCCLCLCLCCZ", off: 4750, n: 64},
+	Bookmark:            {name: "bookmark", ops: "SMLLLCLCLZ", off: 4814, n: 24},
 }
 
 var coords = [...]int16{
@@ -511,5 +513,7 @@ var coords = [...]int16{
 	12000, 21000, 20001, 19000, 21105, 18999, 22000, 18104, 22000, 17000, 22000, 5000, 22000, 3896, 21105, 3001,
 	20001, 3000, 16000, 3002, 14427, 3002, 12945, 3742, 12000, 5000, 11056, 3741, 9574, 3000, 8000, 3000,
 	4000, 3000, 2895, 3000, 2000, 3895, 2000, 5000, 2000, 17000, 2000, 18104, 2895, 18999, 3999, 19000,
-	8000, 19000, 9574, 19000, 11056, 19741, 12000, 21000, 12944, 19741, 14426, 19000, 16000, 19000,
+	8000, 19000, 9574, 19000, 11056, 19741, 12000, 21000, 12944, 19741, 14426, 19000, 16000, 19000, 19000, 21000,
+	12000, 17000, 5000, 21000, 5000, 5000, 5000, 3895, 5895, 3000, 7000, 3000, 17000, 3000, 18105, 3000,
+	19000, 3895, 19000, 5000, 19000, 21000,
 }

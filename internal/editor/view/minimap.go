@@ -234,6 +234,20 @@ func (e *Editor) mmDraw(gtx layout.Context) {
 	m.op.Add(gtx.Ops)
 	paint.PaintOp{}.Add(gtx.Ops)
 
+	// The bookmarks: a short bar at the left edge of the strip. They are
+	// drawn on top of the cached image, so the image need not be made again
+	// when one is set.
+	if e.Bookmark != nil {
+		line := e.lineOfVis(m.top)
+		for r := 0; r < m.rows && line < e.Buf.Lines(); r++ {
+			if e.Bookmark(line) {
+				bar := clip.Rect{Min: image.Pt(0, r*m.cellH), Max: image.Pt(min(3*m.cell, m.w), (r+1)*m.cellH)}
+				paint.FillShape(gtx.Ops, e.Style.Bookmark, bar.Op())
+			}
+			line = e.nextVisible(line)
+		}
+	}
+
 	// The part of the text on screen.
 	y0 := (e.visIndex(e.top) - m.top) * m.cellH
 	y1 := y0 + e.linesOnScreen()*m.cellH

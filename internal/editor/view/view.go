@@ -65,6 +65,8 @@ type Style struct {
 	FindMatch color.NRGBA
 	// Bulb is the colour of the lightbulb of a line with quick fixes.
 	Bulb color.NRGBA
+	// Bookmark is the colour of the bookmark icon of a bookmarked line.
+	Bookmark color.NRGBA
 	// ValueChanged is the colour of an inline value that changed since the
 	// previous stop (see Editor.InlineVals).
 	ValueChanged color.NRGBA
@@ -81,6 +83,7 @@ var DefaultStyle = func() Style {
 		Selection:      rgb(0x3a4a6b),
 		Caret:          rgb(0xe5c07b),
 		Bulb:           rgb(0xf2c94c),
+		Bookmark:       rgb(0xc678dd),
 		ValueChanged:   rgb(0xd19a66),
 		Breakpoint:     rgb(0xe06c75),
 		Exec:           rgb(0x3b4a2e),
@@ -190,6 +193,12 @@ type Editor struct {
 	// shows a lightbulb there, and a click on it is reported as a BulbClick.
 	// It runs for the visible lines on every frame, so it must be cheap.
 	Bulb func(line int) bool
+	// Bookmark, when set, adds a column to the gutter, after the lightbulb
+	// column, and says whether a 0-based line has a bookmark: such a line
+	// shows a bookmark icon there (and a tick in the minimap), and a click
+	// on the column is reported as a BookmarkClick. It runs for the visible
+	// lines on every frame, so it must be cheap.
+	Bookmark func(line int) bool
 	// Inlay, when set, gives the inlay hint of a 0-based line: a short text
 	// drawn dimmed after the end of the line ("" for none). It runs for the
 	// visible lines on every frame, so it must be cheap and must not block.
@@ -241,15 +250,15 @@ type Editor struct {
 	own      int // >0 while this editor changes the buffer itself
 
 	// Set by the last layout.
-	lineH, gutterW, markW, bulbW, visLines, visCols int
-	advance                                         fixed.Int26_6
-	infoOff                                         bool          // the info columns are hidden: the text area is too narrow
-	gutAdv                                          fixed.Int26_6 // the text font's advance, for the gutter
-	cellCols                                        int           // columns of a PETSCII cell
-	metricsFor                                      unit.Metric
-	size                                            image.Point
-	focused                                         bool
-	reveal                                          bool // scroll to the caret at the next layout
+	lineH, gutterW, markW, bulbW, bmW, visLines, visCols int
+	advance                                              fixed.Int26_6
+	infoOff                                              bool          // the info columns are hidden: the text area is too narrow
+	gutAdv                                               fixed.Int26_6 // the text font's advance, for the gutter
+	cellCols                                             int           // columns of a PETSCII cell
+	metricsFor                                           unit.Metric
+	size                                                 image.Point
+	focused                                              bool
+	reveal                                               bool // scroll to the caret at the next layout
 
 	events []any
 
@@ -696,10 +705,14 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	if e.Bulb != nil {
 		e.bulbW = e.lineH * 3 / 4
 	}
+	e.bmW = 0
+	if e.Bookmark != nil {
+		e.bmW = e.lineH * 3 / 4
+	}
 	foldW := e.foldColW()
 	e.infoOff = false
 	infoW := e.infoW()
-	e.gutterW = e.markW + e.bulbW + (digits+2)*int(e.gutAdv)/64 + gtx.Dp(8) + foldW + infoW
+	e.gutterW = e.markW + e.bulbW + e.bmW + (digits+2)*int(e.gutAdv)/64 + gtx.Dp(8) + foldW + infoW
 	e.mmSetup(gtx)
 	textW := e.size.X - e.mm.w
 	if infoW > 0 && !infoFits(textW, e.gutterW, int(e.advance)) {
@@ -842,6 +855,9 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			}
 			if k == 0 && e.Bulb != nil && e.Bulb(ln) {
 				e.drawBulb(gtx, y)
+			}
+			if k == 0 && e.Bookmark != nil && e.Bookmark(ln) {
+				e.drawBookmark(gtx, y)
 			}
 			if e.Change != nil {
 				m := change

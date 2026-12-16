@@ -558,6 +558,9 @@ type Controller struct {
 	// Breakpoints are the breakpoints of the project session. They outlive
 	// debug sessions; the UI edits them and calls SyncBreakpoints.
 	Breakpoints Breakpoints
+	// Bookmarks are the bookmarks of the window; the UI goroutine alone uses
+	// them.
+	Bookmarks Bookmarks
 	// Watches are the watch expressions of the project session; DataMarks
 	// the ranges the user marked as data, code or text in the disassembly.
 	Watches   Watches
