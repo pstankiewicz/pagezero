@@ -15,7 +15,7 @@ import (
 )
 
 // minRoutines is how many routines the library has at least.
-const minRoutines = 1
+const minRoutines = 10
 
 func all(t *testing.T) []Routine {
 	t.Helper()
@@ -68,6 +68,11 @@ func runTests(t *testing.T, r Routine, d Dialect, zp int) (map[string]asmtest.Re
 		if rr.Status != asmtest.Pass {
 			t.Errorf("%s %s zp=%s: test %q: status %d %s %v cycles %d mismatches %+v",
 				r.ID, d, ZPText(zp), rr.Test.Name, rr.Status, rr.Code, rr.Args, rr.Cycles, rr.Mismatches)
+			for _, m := range rr.Mismatches {
+				if m.What == "cycles" {
+					fixCycles(t, r.ID, rr.Test.Name, int(rr.Cycles))
+				}
+			}
 		}
 	}
 	return out, res
