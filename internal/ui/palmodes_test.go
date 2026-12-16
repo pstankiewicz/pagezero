@@ -184,7 +184,7 @@ func TestPaletteDisabledCommandsKeepAReason(t *testing.T) {
 	if r := s.cmdDisabledReason(ide.CmdBuild); r != s.tr.T("palette_why_project") {
 		t.Errorf("Build: %q", r)
 	}
-	if r := s.cmdDisabledReason(ide.CmdPanelRegs); r != s.tr.T("palette_why_generic") {
+	if r := s.cmdDisabledReason(ide.CmdPanelRegs); r != s.tr.T("why_panel_nodebug") {
 		t.Errorf("generic: %q", r)
 	}
 	for _, it := range s.pal.items {
