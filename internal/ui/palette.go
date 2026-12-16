@@ -75,7 +75,10 @@ type palette struct {
 
 	// The list of references (find references, mode palRefs): the rows, and
 	// the title shown in the input while it is empty.
-	refs     []palItem
+	refs []palItem
+	// preSel is the row (plus one) that a list opened with a chosen row
+	// (the breadcrumbs) keeps through the change event of its first frame.
+	preSel   int
 	refTitle string
 }
 
@@ -332,8 +335,9 @@ func (s *state) layoutPalette(gtx layout.Context) {
 			s.paletteRunSide(p.sel)
 			return
 		case key.NameUpArrow:
-			p.sel = max(p.sel-1, 0)
+			p.sel, p.preSel = max(p.sel-1, 0), 0
 		case key.NameDownArrow:
+			p.preSel = 0
 			p.sel = min(p.sel+1, max(len(p.items)-1, 0))
 		case key.NamePageUp:
 			p.sel = max(p.sel-palRows, 0)
@@ -350,6 +354,10 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		case widget.ChangeEvent:
 			s.refilter()
 			p.sel, p.top = 0, 0
+			if p.preSel > 0 && p.query == "" {
+				p.sel = min(p.preSel-1, max(len(p.items)-1, 0))
+			}
+			p.preSel = 0
 		case widget.SubmitEvent:
 			s.paletteRun(p.sel)
 			return

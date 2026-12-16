@@ -236,16 +236,16 @@ func (s *state) layoutCrumbBar(gtx layout.Context, g *group, t *tab, focused boo
 		}
 		r := image.Rect(x, 2, min(x+sw, w), h-3)
 		c.rect = append(c.rect, r)
-		role := "a11y_crumb_scope"
+		role := s.tr.T("a11y_crumb_scope")
 		switch {
 		case seg.more:
-			role = "a11y_crumb_more"
+			role = s.tr.T("a11y_crumb_more")
 		case seg.path && i == len(segs)-1 && seg.scope < 0 && !seg.menu:
-			role = "a11y_crumb_file"
+			role = s.tr.T("a11y_crumb_file")
 		case seg.path:
-			role = "a11y_crumb_path"
+			role = s.tr.T("a11y_crumb_path")
 		}
-		d := sem{role: roleButton, label: seg.label, desc: s.tr.T(role)}
+		d := sem{role: roleButton, label: seg.label, desc: role}
 		if seg.more {
 			d.label = s.tr.T("a11y_crumb_more_label")
 		}
@@ -333,7 +333,7 @@ func (s *state) openCrumbScopes(t *tab, seg crumbSeg) {
 		items = append(items, palItem{title: name, shortcut: ":" + strconv.Itoa(start+1), enabled: true, run: func() { jumpTo(ed, start) }})
 	}
 	s.openRefs(s.tr.TF("crumb_hint_scope", map[string]any{"Name": owner}), items)
-	s.pal.sel = cur
+	s.pal.sel, s.pal.preSel = cur, cur+1
 }
 
 // jumpTo moves the caret of an editor to the start of a line.
@@ -408,7 +408,7 @@ func (s *state) openCrumbDir(dir, current string) {
 		items = append(items, palItem{title: n, enabled: true, run: func() { s.openPath(filepath.Join(root, filepath.FromSlash(prefix+n))) }})
 	}
 	s.openRefs(hint, items)
-	s.pal.sel = cur
+	s.pal.sel, s.pal.preSel = cur, cur+1
 }
 
 // crumbHeight is the height of the bar for a tab: 0 when it is off, in a
