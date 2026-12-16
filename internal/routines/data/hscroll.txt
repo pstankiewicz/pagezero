@@ -1,0 +1,101 @@
+id: hscroll
+order: 70
+title.en: Smooth horizontal scroll of a text row
+title.pl: Płynne przewijanie poziome wiersza tekstu
+summary.en: Moves a row of characters left one pixel at a time with $D016, and shifts the characters by one cell when the fine scroll wraps.
+summary.pl: Przesuwa wiersz znaków w lewo o jeden punkt przez $D016 i przesuwa znaki o jedną komórkę, gdy drobne przewijanie się zawija.
+tags: scroll, vic-ii, text, d016
+zp: size=2 default=$fb
+zpnote.en: +0 scr_fine (the fine scroll, 7 down to 0), +1 scr_next (the character that enters at the right).
+zpnote.pl: +0 scr_fine (drobne przewijanie, 7 do 0), +1 scr_next (znak, który wchodzi z prawej).
+
+== help.en
+Bits 0 to 2 of $D016 shift the whole screen to the right by 0 to 7 pixels. To scroll left, count the value down from 7 to 0 and, when it wraps from 0 back to 7, move every character one cell to the left in the screen memory: the picture then continues without a jump. Clear bit 3 of $D016 (38 columns) so that the new column is hidden behind the border while it moves in; scr_init does that.
+
+scr_step does one pixel: it counts the fine scroll down, writes it into $D016 (keeping the other bits) and, on the wrap, calls scr_shift. The carry is set when it shifted, which is the moment to put the next character in scr_next for the next shift. scr_shift moves 39 cells of the row at SCR_ROW one place left and writes scr_next into the last cell. Change SCR_ROW to the row you scroll; the colour RAM is not moved, so give the row one colour.
+
+$D016 scrolls everything from the line where it is written to the line where it changes. Write the value just before the first line of the scrolled row and put the normal value back after the last line, with two raster interrupts, so that the status lines stay still. A pixel step per frame is 50 pixels a second on PAL; for more speed call scr_step more than once.
+== help.pl
+Bity 0 do 2 rejestru $D016 przesuwają cały ekran w prawo o 0 do 7 punktów. By przewijać w lewo, odliczaj wartość od 7 do 0, a gdy zawinie się z 0 na 7, przesuń każdy znak w pamięci ekranu o jedną komórkę w lewo: obraz biegnie dalej bez skoku. Wyczyść bit 3 $D016 (38 kolumn), żeby nowa kolumna była schowana za ramką, gdy wjeżdża; robi to scr_init.
+
+scr_step wykonuje jeden punkt: odlicza drobne przewijanie, zapisuje je do $D016 (zachowując pozostałe bity) i przy zawinięciu woła scr_shift. Carry jest ustawione, gdy przesunięto, i to chwila, by wpisać następny znak do scr_next przed kolejnym przesunięciem. scr_shift przesuwa 39 komórek wiersza SCR_ROW o jedno miejsce w lewo i zapisuje scr_next do ostatniej komórki. Zmień SCR_ROW na wiersz, który przewijasz; pamięć kolorów nie jest przesuwana, więc daj wierszowi jeden kolor.
+
+$D016 przewija wszystko od linii, w której go zapisano, do linii, w której się zmieni. Zapisz wartość tuż przed pierwszą linią przewijanego wiersza i przywróć zwykłą po ostatniej, dwoma przerwaniami rastra, by linie statusu stały w miejscu. Punkt na ramkę to 50 punktów na sekundę w PAL; dla większej prędkości wołaj scr_step kilka razy.
+
+== routine scr_init
+clobbers: A
+in.en: nothing
+in.pl: nic
+out.en: scr_fine = 7; $D016 in 38 column mode with scroll 7
+out.pl: scr_fine = 7; $D016 w trybie 38 kolumn z przewinięciem 7
+cycles: 23 | init | always | zawsze
+
+== routine scr_step
+clobbers: A, X
+in.en: scr_next = the character to enter when a shift comes
+in.pl: scr_next = znak, który wjedzie przy przesunięciu
+out.en: $D016 scrolled by one pixel; carry set when the row was shifted by a cell, else clear
+out.pl: $D016 przewinięte o jeden punkt; carry ustawione, gdy wiersz przesunięto o komórkę, inaczej wyczyszczone
+cycles: 39 | one pixel | between shifts | między przesunięciami
+cycles: 692 | pixel with a shift | with a shift | z przesunięciem
+
+== routine scr_shift
+clobbers: A, X
+in.en: scr_next = the character for the last cell
+in.pl: scr_next = znak dla ostatniej komórki
+out.en: the 40 cells of the row at SCR_ROW moved one left, scr_next at the right end
+out.pl: 40 komórek wiersza SCR_ROW przesuniętych o jedną w lewo, scr_next na prawym końcu
+cycles: 646 | shift the row | always | zawsze
+
+== code
+SCR_ROW = $0400+40*12    ; the screen row that scrolls (row 12)
+
+scr_zp = @ZP@
+scr_fine = scr_zp        ; 7 down to 0
+scr_next = scr_zp+1      ; the character that enters at the right
+
+scr_init
+        lda #7
+        sta scr_fine
+        lda $d016
+        and #$f0         ; 38 columns, scroll 0
+        ora #7
+        sta $d016
+        rts
+
+scr_step                 ; one pixel to the left
+        lda scr_fine
+        sec
+        sbc #1
+        and #7           ; 0 wraps to 7
+        sta scr_fine
+        lda $d016
+        and #$f8
+        ora scr_fine
+        sta $d016
+        lda scr_fine
+        cmp #7           ; carry = the fine scroll just wrapped
+        bcc scr_done
+        jsr scr_shift
+        sec
+scr_done
+        rts
+
+scr_shift                ; the row one cell to the left
+        ldx #0
+scr_sh1
+        lda SCR_ROW+1,x
+        sta SCR_ROW,x
+        inx
+        cpx #39
+        bne scr_sh1
+        lda scr_next
+        sta SCR_ROW+39
+        rts
+
+== test
+; @test "init" call scr_init mem[$d016]=$c8 expect mem[scr_fine]=7 mem[$d016]=$c7 cycles=23
+; @test "one pixel" call scr_step mem[scr_fine]=5 mem[$d016]=$c7 expect mem[scr_fine]=4 mem[$d016]=$c4 c=0 cycles=39
+; @test "pixel with a shift" call scr_step mem[scr_fine]=0 mem[scr_next]=$55 mem[$d016]=$c0 mem[SCR_ROW]=1,2,3 mem[SCR_ROW+38]=$26,$27 expect mem[scr_fine]=7 mem[$d016]=$c7 c=1 mem[SCR_ROW]=2,3 mem[SCR_ROW+37]=$26,$27,$55 cycles=692
+; @test "keeps the other bits of $d016" call scr_step mem[scr_fine]=3 mem[$d016]=$18 expect mem[$d016]=$1a
+; @test "shift the row" call scr_shift mem[scr_next]=$aa mem[SCR_ROW]=1,2,3 mem[SCR_ROW+38]=$26,$27 expect mem[SCR_ROW]=2,3 mem[SCR_ROW+37]=$26,$27,$aa cycles=646

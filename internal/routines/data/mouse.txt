@@ -1,0 +1,128 @@
+id: mouse
+order: 20
+title.en: 1351 mouse (proportional)
+title.pl: Mysz 1351 (proporcjonalna)
+summary.en: Reads the two POT registers of the 1351 mouse, gives signed movement since the last read and the two buttons.
+summary.pl: Czyta dwa rejestry POT myszy 1351, daje przesunięcie ze znakiem od ostatniego odczytu i dwa przyciski.
+tags: input, mouse, 1351, sid, pot
+zp: size=5 default=$fb
+zpnote.en: +0 mouse_prev (last X reading), +1 last Y reading, +2 mouse_dx, +3 mouse_dy (signed), +4 mouse_btn (bit 0 left, bit 1 right).
+zpnote.pl: +0 mouse_prev (ostatni odczyt X), +1 ostatni odczyt Y, +2 mouse_dx, +3 mouse_dy (ze znakiem), +4 mouse_btn (bit 0 lewy, bit 1 prawy).
+
+== help.en
+The 1351 sends its position as two analogue values that the SID measures: POTX at $D419 and POTY at $D41A. The value counts up and down as the mouse moves and wraps around, so the program must not use it as a position. Bits 1 to 6 hold the count (bit 0 and bit 7 are noise), so the routine masks with $7E, subtracts the last value and turns the 7 bit difference into a signed number. The result is in counts, the same unit on both axes: positive dx is right, positive dy is the direction the POT value grows (negate it if your sprite moves the wrong way up and down).
+
+Call mouse_select once per frame (or once, when the KERNAL keyboard scan is off) to connect the SID to the port, then wait about 8 raster lines before mouse_update: the POT lines need a few hundred cycles to settle. The counter has 64 steps, so between two calls the mouse may move at most 31 counts in one direction; call mouse_update every frame.
+
+The left button reads like the joystick fire button and the right button like joystick up. The constants MOUSE_SEL (port 2 is $BF, port 1 is $7F) and MOUSE_BTN ($DC00 for port 2, $DC01 for port 1) choose the port.
+
+Not tried on a real 1351: the unit tests prove the arithmetic and the register accesses on the built-in core, which has no SID.
+== help.pl
+1351 wysyła położenie jako dwie wartości analogowe, które mierzy SID: POTX pod $D419 i POTY pod $D41A. Wartość rośnie i maleje, gdy mysz się porusza, i zawija się, więc program nie może jej używać jako położenia. Bity 1 do 6 niosą licznik (bit 0 i bit 7 to szum), dlatego procedura maskuje $7E, odejmuje poprzednią wartość i zamienia 7-bitową różnicę na liczbę ze znakiem. Wynik jest w jednostkach licznika, tych samych na obu osiach: dodatnie dx to w prawo, dodatnie dy to kierunek, w którym rośnie wartość POT (zaneguj je, gdy sprite rusi się w złą stronę w pionie).
+
+Wywołuj mouse_select raz na ramkę (albo raz, gdy skanowanie klawiatury przez KERNAL jest wyłączone), by połączyć SID z portem, i odczekaj około 8 linii rastra przed mouse_update: linie POT potrzebują kilkuset cykli, by się ustalić. Licznik ma 64 kroki, więc między dwoma wywołaniami mysz może przesunąć się najwyżej o 31 zliczeń w jedną stronę; wywołuj mouse_update w każdej ramce.
+
+Lewy przycisk czyta się jak fire joysticka, a prawy jak górę joysticka. Stałe MOUSE_SEL (port 2 to $BF, port 1 to $7F) i MOUSE_BTN ($DC00 dla portu 2, $DC01 dla portu 1) wybierają port.
+
+Nie sprawdzono na prawdziwej 1351: testy jednostkowe dowodzą arytmetyki i dostępów do rejestrów na wbudowanym rdzeniu, który nie ma SID.
+
+== routine mouse_select
+clobbers: A
+in.en: nothing
+in.pl: nic
+out.en: the SID reads the POT lines of the port chosen by MOUSE_SEL
+out.pl: SID czyta linie POT portu wybranego przez MOUSE_SEL
+cycles: 12 | select the port | always | zawsze
+
+== routine mouse_init
+clobbers: A
+in.en: nothing
+in.pl: nic
+out.en: the last readings are taken from the SID, movement and buttons are cleared
+out.pl: ostatnie odczyty wzięte z SID, ruch i przyciski wyczyszczone
+cycles: 35 | init takes the readings | always | zawsze
+
+== routine mouse_update
+clobbers: A, X, Y
+in.en: nothing
+in.pl: nic
+out.en: mouse_dx and mouse_dy = signed movement since the last call (-32 to 31); mouse_btn = buttons
+out.pl: mouse_dx i mouse_dy = przesunięcie ze znakiem od ostatniego wywołania (-32 do 31); mouse_btn = przyciski
+cycles: 133 | no movement | no movement | bez ruchu
+cycles: 134 | move right and up | with movement | z ruchem
+
+== code
+MOUSE_SEL = $bf          ; paddle select for port 2 ($7f for port 1)
+MOUSE_BTN = $dc00        ; buttons of port 2 ($dc01 for port 1)
+
+mouse_zp = @ZP@
+mouse_prev = mouse_zp    ; last readings, X then Y
+mouse_dx = mouse_zp+2    ; movement, X then Y (signed)
+mouse_btn = mouse_zp+4   ; bit 0 left, bit 1 right
+
+mouse_select
+        lda #MOUSE_SEL
+        sta $dc00
+        rts
+
+mouse_init
+        lda $d419
+        and #$7e
+        sta mouse_prev
+        lda $d41a
+        and #$7e
+        sta mouse_prev+1
+        lda #0
+        sta mouse_dx
+        sta mouse_dx+1
+        sta mouse_btn
+        rts
+
+mouse_update
+        lda $d419
+        ldx #0
+        jsr mouse_axis
+        lda $d41a
+        ldx #1
+        jsr mouse_axis
+        lda MOUSE_BTN
+        eor #$ff         ; 1 = pressed
+        tax
+        lsr
+        lsr
+        lsr
+        lsr
+        and #1           ; fire = left button
+        sta mouse_btn
+        txa
+        and #1           ; up = right button
+        asl
+        ora mouse_btn
+        sta mouse_btn
+        rts
+
+mouse_axis               ; A = POT value, X = 0 (x) or 1 (y)
+        and #$7e
+        tay
+        sec
+        sbc mouse_prev,x
+        sty mouse_prev,x
+        and #$7f         ; the count is 7 bits wide
+        cmp #$40
+        bcc mouse_pos
+        ora #$80         ; sign extend
+mouse_pos
+        cmp #$80         ; carry = sign
+        ror              ; arithmetic shift right: counts step by 2
+        sta mouse_dx,x
+        rts
+
+== test
+; @test "select the port" call mouse_select expect mem[$dc00]=$bf cycles=12
+; @test "init takes the readings" call mouse_init mem[$d419]=$25 mem[$d41a]=$13 mem[mouse_dx]=9,9,9 expect mem[mouse_prev]=$24,$12 mem[mouse_dx]=0,0,0 cycles=35
+; @test "no movement" call mouse_update mem[mouse_prev]=$20,$10 mem[$d419]=$20 mem[$d41a]=$10 mem[$dc00]=$ee expect mem[mouse_dx]=0,0 mem[mouse_btn]=3 cycles=133
+; @test "move right and up" call mouse_update mem[mouse_prev]=$20,$10 mem[$d419]=$25 mem[$d41a]=$0c mem[$dc00]=$ff expect mem[mouse_dx]=2,$fe mem[mouse_prev]=$24,$0c mem[mouse_btn]=0 cycles=134
+; @test "wrap forward" call mouse_update mem[mouse_prev]=$7e,$00 mem[$d419]=$02 mem[$d41a]=$00 mem[$dc00]=$ff expect mem[mouse_dx]=2,0
+; @test "wrap backward" call mouse_update mem[mouse_prev]=$02,$00 mem[$d419]=$7e mem[$d41a]=$00 mem[$dc00]=$ff expect mem[mouse_dx]=$fe,0
+; @test "left button only" call mouse_update mem[mouse_prev]=$20,$10 mem[$d419]=$20 mem[$d41a]=$10 mem[$dc00]=$ef expect mem[mouse_btn]=1
+; @test "right button only" call mouse_update mem[mouse_prev]=$20,$10 mem[$d419]=$20 mem[$d41a]=$10 mem[$dc00]=$fe expect mem[mouse_btn]=2

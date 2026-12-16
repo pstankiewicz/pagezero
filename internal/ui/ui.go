@@ -248,6 +248,7 @@ type state struct {
 	gd   guideUI // the hints (shown as a toast)
 	tut  tutUI   // the tutorials panel
 	exw  exWin   // the examples window
+	rw   rtWin   // the game routines window
 	enc  encWin  // the encyclopedia window
 	sid  sidUI   // the SID panel: player, HVSC browser, keyboard
 
@@ -819,6 +820,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutPetPicker(gtx)
 	s.layoutNewProject(gtx)
 	s.layoutExamples(gtx)
+	s.layoutRoutines(gtx)
 	s.layoutSettings(gtx)
 	s.layoutTools(gtx)
 	s.layoutRecords(gtx)
