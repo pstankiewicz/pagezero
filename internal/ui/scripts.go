@@ -333,6 +333,7 @@ func (s *state) scriptSaved(od *openDoc) {
 	s.macroSaved(od)
 	s.varsSaved(od)
 	s.flowSaved(od)
+	s.xraySaved(od)
 	s.bmForget(od)
 	if od != nil && s.isScriptFile(od.doc.Path) {
 		s.scriptsReload(true)

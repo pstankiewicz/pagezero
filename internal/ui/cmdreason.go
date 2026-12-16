@@ -16,6 +16,8 @@ func (s *state) specificReason(c ide.Command) string {
 	switch c {
 	case ide.CmdViewFlow, ide.CmdFlowRefresh:
 		return s.flowReason(c)
+	case ide.CmdDebugFrameXray, ide.CmdXrayRefresh:
+		return s.xrayReason(c)
 	case ide.CmdViewVarsMap, ide.CmdProjectNewVarsFile, ide.CmdProjectAllocateVars:
 		return s.varsReason(c)
 	case ide.CmdEditMacroRecord, ide.CmdEditMacroPlay, ide.CmdEditMacroPlayN, ide.CmdEditMacroSave, ide.CmdEditMacroRun, ide.CmdEditMacroManage:

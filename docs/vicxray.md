@@ -212,3 +212,19 @@ latency and the first-IRQ entry cycles are checked as well.
 A program that calls ROM routines (the real KERNAL or BASIC) lands in the
 stub and does not do what it would do on a machine. The model does not
 detect that; the view's empty state and the manual say so.
+
+## The Frame X-ray view
+
+The view (`internal/ui/xray.go`, `xray_panel.go`) is a bottom panel like the
+Flow view. It builds the program the way the Flow view does (the built-in
+assembler's result for the entry source, else the last build's program file
+and debug information), runs it with `vicii.Record` on a goroutine (progress
+in tenths of a percent, cancel through a context), keeps the one recorded
+frame, and draws the grid from `vicii.Frame` (the owner of each cycle,
+`Frame.Stats`). The source of an instruction comes from the assembler's items
+or from `debuginfo.LineAt`. The colours are theme tokens (`Hue.Green`,
+`Hue.Cyan`, `Hue.Orange`, `Hue.Purple`, `Hue.Grey`); they are not
+contrast-checked as fills in every theme, and no state is carried by colour
+alone (the side list, the status line and the hover text say it in words).
+The view shows the frame number counted from the start of the program (the
+first frame shown is frame 2, because the first frames are start-up).

@@ -307,6 +307,7 @@ type state struct {
 	mac        macroState                // keyboard macros (macro.go)
 	vars       varsState                 // zero page allocator (vars.go)
 	flow       flowState                 // call graph and IRQ chain (flow.go)
+	xray       xrayState                 // one frame cycle by cycle (xray.go)
 	binReq     bool                      // the hex tab takes the keyboard on the next frame
 	toolMem    map[string][]toolMemField // the last values of the tool dialogs, this session
 	td         *toolDlg                  // the open tool dialog (tables, gradients, text, calculator)
@@ -764,6 +765,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.macroPoll()
 	s.varsPoll()
 	s.flowPoll()
+	s.xrayPoll()
 	s.lspPoll()
 	s.assistPoll()
 	s.csPoll()

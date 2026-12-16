@@ -5303,6 +5303,69 @@ sizes. Not tried with the real ACME, 64tass, KickAssembler, ca65 or DASM
 output, nor with a program run in VICE; the vector and raster line detection
 is static and misses values computed at run time.
 
+### 12.3 The Frame X-ray
+
+`Debug > Frame > Frame X-ray` (`debug.frameXray`, also in the command palette)
+opens a bottom panel that draws one frame of your assembly program cycle by
+cycle: one row per raster line and one column per cycle (63 by 312 on PAL, 65
+by 263 on NTSC), coloured by who has the bus. `xray.refresh` ("Refresh Frame
+X-ray") runs the program again. The commands are disabled with a reason when no
+project is open or the project has no assembly program to read.
+
+**It is a model, not VICE.** VICE's monitor can stop the machine and read
+memory but cannot say what the chip did in a given cycle, so PageZero runs the
+program on its own model: the built-in 6502 core and a model of the VIC-II bus
+timing (PAL 6569 and NTSC 6567R8). The panel says so in its first line and in
+the empty state. It shows who has the bus; it draws no pixels, sprites or
+screen. What the model contains and leaves out, its sources and how it was
+checked against VICE are in [`docs/vicxray.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/vicxray.md).
+
+**What is run.** The program comes from the built-in assembler's result for the
+shown assembly file (or the first assembly target), the way the Flow view reads
+it; with an external assembler the program file and debug information of the
+last successful build are used, and the first line says which. The program
+starts at its BASIC `SYS` address, or at its first instruction. The model has
+no KERNAL or BASIC ROM: a program that calls ROM routines does not do on the
+model what it does on a machine. The system interrupt comes from a CIA 1 timer
+as on the machine, but its handler is a short stub. The run is on a goroutine
+with a progress bar; Escape or the button cancels it. It runs again after a
+build, after a save of an assembly file and when you change the frame or the
+chip; a hidden view does no work.
+
+**Colours** (the legend with the cycle counts is in the side list; the same
+words are in the hover text and the status line, so colour is never the only
+sign):
+
+- green: the CPU reads;
+- cyan: the CPU writes (a write is not held while the VIC has the bus; at most
+  three in a row);
+- orange: the CPU is held for a bad line (the three cycles of lead and the 40
+  c-accesses, cycles 12 to 54 on PAL);
+- purple: the CPU is held for sprite DMA;
+- grey: the CPU did not run (it halted on a jam opcode).
+
+**Layers** (buttons and keys 1 to 5): bad lines (a mark at the line number),
+sprites (a stripe on the cycles with sprite pointer and data accesses), border
+(blue for the side border, yellow for the top and bottom border), Raster IRQ
+(a red frame where the raster compare sets its flag and a red bar where an
+interrupt entry starts) and Writes (a dot in the cycle where the CPU writes a
+VIC register).
+
+**Reading a cycle.** Hover a cell for a tooltip, click it (or move with the
+arrow keys) to select it: the side list then shows the line and cycle, the bus
+owner, the VIC's accesses in both halves of the cycle, BA and AEC, the
+instruction and its source line, and the flags and register writes of the
+cycle. Enter, or a double click, opens the source of the instruction at the
+cycle (a cycle with no source line says so).
+
+**Keys** (with the panel focused): arrows move the selected cycle (Shift: ten
+at a time), Home and End go to the first and last cycle of the line, Page Up
+and Page Down show the previous and the next frame (frames count from the
+start of the program; the first is frame 2, after the start-up), T switches
+PAL and NTSC, 1 to 5 switch the layers, + and - zoom, 0 fits the width, Escape
+cancels a run or closes the panel. The wheel pans, Cmd or Ctrl and the wheel
+zoom, and dragging pans.
+
 ## 13. Documentation of every memory cell
 
 PageZero has built-in, offline documentation of all 65536 addresses of the
@@ -7056,6 +7119,17 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   server; this includes the reset-and-run check), the Windows Credential
   Manager backend (cross-built only), Simons' BASIC and TSB images, the editors of GoatTracker and
   CheeseCutter, SID-Wizard.
+- The **Frame X-ray** (section 12.3) runs on a model of the VIC-II bus timing,
+  not on VICE. The model was compared with real VICE 3.x `x64sc` on macOS (PAL
+  and NTSC, with `-sounddev dummy`) for the bad line stall, sprite DMA with
+  seven sprite masks, the change time of `$D012`, the raster flag, the DMA
+  delay of a mid-line YSCROLL write, the double-IRQ stable raster and the side
+  border opening (screenshots), all agreeing cycle for cycle; see
+  `docs/vicxray.md` for the gated test and for what the model does not cover
+  (pixels, collisions, the late-BA data values, NMI, CIA 2, the real KERNAL,
+  the NTSC vertical border cycle). The panel itself was driven by headless
+  tests only; no one looked at it by hand on a real desktop. The colours are
+  theme tokens that were not contrast-checked as fills in every theme.
 - Real keyboard and mouse input in the window was driven only by headless
   tests that send synthetic events. No one has tried it by hand on a real
   desktop, so expect input details (shortcuts the system keeps for itself,
