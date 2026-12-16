@@ -39,6 +39,12 @@ func (d Dialect) String() string {
 	return "acme"
 }
 
+// IsTass64Directive reports whether name (with its leading dot, as in
+// ".byte") is a directive of the 64tass dialect.
+func IsTass64Directive(name string) bool {
+	return len(name) > 1 && name[0] == '.' && isDirectiveName(name)
+}
+
 // ParseDialect converts "acme" or "64tass" to a Dialect.
 func ParseDialect(s string) (Dialect, bool) {
 	switch strings.ToLower(s) {
