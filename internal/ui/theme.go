@@ -26,7 +26,8 @@ func (s *state) applyTheme(id string, save bool) {
 	s.themeCommitted, s.themePreview = t, ""
 	changed := theme.Use(t)
 	s.styleTheme()
-	if changed && s.wake != nil {
+	// Before the first frame the window draws the theme anyway.
+	if changed && s.wake != nil && s.drawn {
 		s.wake()
 	}
 	if !save || s.cfg == nil {

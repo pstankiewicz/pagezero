@@ -94,12 +94,16 @@ func (s *state) snippetsReload() {
 	ch := make(chan snipLoad, 1)
 	sn.ch = ch
 	wake := s.wake
+	// A load that finds no files, where none were known, changes nothing the
+	// window shows: it asks for no frame. The next frame, whatever its cause,
+	// takes the result in.
+	had := len(sn.probs) > 0 || (sn.set != nil && (len(sn.set.User) > 0 || len(sn.set.Project) > 0))
 	go func() {
 		var r snipLoad
 		defer func() {
 			_ = recover() // a bug here must not take the IDE down
 			ch <- r
-			if wake != nil {
+			if wake != nil && (had || len(r.user) > 0 || len(r.proj) > 0 || len(r.issues) > 0) {
 				wake()
 			}
 		}()
