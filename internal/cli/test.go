@@ -14,8 +14,8 @@ import (
 	"pagezero/internal/project"
 )
 
-// testRow is one test of the JSON document of pagezero test -json.
-type testRow struct {
+// TestRow is one test of the JSON document of pagezero test -json.
+type TestRow struct {
 	Name string `json:"name"`
 	File string `json:"file,omitempty"`
 	Line int    `json:"line,omitempty"`
@@ -27,8 +27,8 @@ type testRow struct {
 	Message string `json:"message"`
 }
 
-// testDoc is the JSON document of pagezero test -json.
-type testDoc struct {
+// TestDoc is the JSON document of pagezero test -json.
+type TestDoc struct {
 	Command string `json:"command"` // "test"
 	OK      bool   `json:"ok"`
 	Project string `json:"project,omitempty"`
@@ -41,7 +41,7 @@ type testDoc struct {
 	// not be read and errors of the build.
 	Errors   int       `json:"errors"`
 	Error    string    `json:"error,omitempty"`
-	Tests    []testRow `json:"tests"`
+	Tests    []TestRow `json:"tests"`
 	Problems []Problem `json:"problems"`
 }
 
@@ -72,23 +72,43 @@ func (c *cmd) test(args []string) int {
 	if l == nil {
 		return c.projectFailed("test", o, probs)
 	}
+	doc, rows, exit := c.runTests(l, o.target, o.pattern)
+	if o.json {
+		c.printJSON(doc)
+		return exit
+	}
+	c.printProblems(rows)
+	switch {
+	case doc.Error != "":
+		c.out("%s\n", doc.Error)
+	case len(doc.Tests) == 0 && doc.Errors == 0:
+		c.out("No tests found. A test is a comment line in an assembler source: ; @test \"name\" call routine expect ...\n")
+	default:
+		c.out("6502 tests: %d passed, %d failed, %d need ROMs.\n", doc.Passed, doc.Failed, doc.NeedsROM)
+	}
+	return exit
+}
+
+// runTests runs the 6502 tests of one target (every target when target is
+// empty) whose names contain pattern, and returns the JSON document, every
+// row in the order of the text output, and the exit code.
+func (c *cmd) runTests(l *loaded, target, pattern string) (doc TestDoc, rows []Problem, exit int) {
 	var names []string
-	if o.target != "" {
+	if target != "" {
 		names = []string{l.target}
 	} else {
 		for _, t := range l.p.Targets {
 			names = append(names, t.Name)
 		}
 	}
-	doc := testDoc{Command: "test", Project: l.p.Root, Target: o.target, Tests: []testRow{}}
-	var rows []Problem // every row in the order of the text output
-	exit := ExitOK
+	doc = TestDoc{Command: "test", Project: l.p.Root, Target: target, Tests: []TestRow{}}
+	exit = ExitOK
 	seen := map[testKey]bool{}
 	var roms func() ([]byte, []byte, []byte, error)
 	if l.p.IsC64() {
 		roms = func() ([]byte, []byte, []byte, error) { return ide.C64ROMsOf(l.set) }
 	}
-	pattern := strings.ToLower(o.pattern)
+	pattern = strings.ToLower(pattern)
 	for _, name := range names {
 		t, found := l.p.Target(name)
 		if !found {
@@ -116,7 +136,7 @@ func (c *cmd) test(args []string) int {
 		ps := problemsOf(trows)
 		for i, r := range results {
 			p := ps[len(perrs)+i]
-			doc.Tests = append(doc.Tests, testRow{Name: r.Test.Name, File: r.Test.File, Line: r.Test.Line, Col: r.Test.Col,
+			doc.Tests = append(doc.Tests, TestRow{Name: r.Test.Name, File: r.Test.File, Line: r.Test.Line, Col: r.Test.Col,
 				Status: statusName(r.Status), Cycles: r.Cycles, Message: p.Message})
 		}
 		for _, p := range ps[:len(perrs)] {
@@ -147,20 +167,7 @@ func (c *cmd) test(args []string) int {
 	}
 	doc.OK = exit == ExitOK
 	doc.Problems = capProblems(doc.Problems)
-	if o.json {
-		c.printJSON(doc)
-		return exit
-	}
-	c.printProblems(rows)
-	switch {
-	case doc.Error != "":
-		c.out("%s\n", doc.Error)
-	case len(doc.Tests) == 0 && doc.Errors == 0:
-		c.out("No tests found. A test is a comment line in an assembler source: ; @test \"name\" call routine expect ...\n")
-	default:
-		c.out("6502 tests: %d passed, %d failed, %d need ROMs.\n", doc.Passed, doc.Failed, doc.NeedsROM)
-	}
-	return exit
+	return doc, rows, exit
 }
 
 // testKey names a test, or a directive that could not be read, by its place.

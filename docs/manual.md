@@ -26,6 +26,7 @@ Contents:
     - 3.2 [Windows](#32-windows)
     - 3.3 [Linux](#33-linux)
     - 3.4 [Command line](#34-command-line)
+    - 3.5 [AI agents (MCP)](#35-ai-agents-mcp)
 4. [A first session](#4-a-first-session)
 5. [VICE and the ROMs](#5-vice-and-the-roms)
 6. [Settings](#6-settings)
@@ -405,6 +406,78 @@ wait for it and the exit code is not passed on: in `cmd` use
 `& pagezero build | Out-Host`). The output goes to the console that started
 the program, or to a file or pipe when you redirect it. This part was not
 tried on a real Windows system.
+
+### 3.5 AI agents (MCP)
+
+`pagezero mcp [project-dir]` serves one project to an AI agent over the Model
+Context Protocol (MCP): the agent can read and write the project's files,
+build, run the 6502 unit tests, run the program in VICE and look at it with the
+debugger. It speaks JSON-RPC 2.0 on standard input and output (one message per
+line, MCP revision 2025-06-18; 2025-03-26 and 2024-11-05 are accepted too).
+There is no network listener. The server ends, and VICE with it, when the
+agent closes the pipe, when the agent program ends, or on Ctrl+C. Standard
+output carries the protocol only; messages for you go to standard error.
+
+**Register it in Claude Code:**
+
+    claude mcp add pagezero -- /path/to/pagezero mcp /path/to/project
+
+**Other MCP clients** take a JSON configuration with a command and arguments;
+the usual shape is
+
+    {
+      "mcpServers": {
+        "pagezero": {
+          "command": "/path/to/pagezero",
+          "args": ["mcp", "/path/to/project"]
+        }
+      }
+    }
+
+On Windows use the full path of `pagezero.exe` and double backslashes in JSON.
+The project folder is the one that holds `pagezero.toml` (or the path of that
+file); it defaults to the folder the client starts the program in.
+
+**Trust.** The folder must be trusted, as for the command line
+([section 18](#18-trusted-folders)). In a folder that is not trusted every tool
+except `project_info` returns an error that says: open the folder in PageZero
+and choose `File > Trust Project Folder`, then call the tool again. The server
+never trusts a folder by itself, and the agent has no tool for it.
+
+**Tools.**
+
+- `project_info`: name, machine, targets, source languages, and whether the
+  folder is trusted.
+- `list_files`, `read_file`: the files of the project (at most 2000 entries; a
+  read returns up to 256 KiB of text, binary files are refused).
+- `write_file`: creates or replaces a text file (up to 512 KiB) atomically. A
+  file that used CRLF keeps it. `pagezero.toml` is checked first and refused when
+  it does not load, which includes every key that names a program or a command
+  line, or when it adds a `prog8c` jar. Files that can be run (`.exe`, `.sh`,
+  `.bat`, `.jar`, `.lua` and similar) and the `.git` folder are refused. The
+  replaced text is not kept, so read the file first when it matters.
+- `build` and `test`: the same code as `pagezero build` and `pagezero test`
+  ([section 3.4](#34-command-line)); the result has the problems as a list with
+  file, line, column, severity and message.
+- `memory_doc`: the documentation of an address (as the hover in the editor
+  shows it). `asm_info`: assembles up to 16 KiB of 6502 code with the built-in
+  assembler and reports bytes and cycles of every instruction.
+- `run` builds and starts the program in VICE under the debugger (`debug`
+  false: a plain run); `stop`, `pause`, `resume`, `registers`, `read_memory`
+  (1 to 4096 bytes), `set_breakpoint` and `clear_breakpoint` (an address or a
+  file and a line; they may be set before `run`), `step` (into, over, out) and
+  `wait_stop` (up to 30 seconds). One program runs at a time.
+
+Every path is relative to the project with forward slashes. Paths with `..`,
+absolute paths, drive letters and symbolic links that lead out of the project
+are refused. No tool runs a command or a script, and the agent cannot change
+which emulator or tools are used: those come from your settings. Messages are
+capped (1 MB per message; long results are cut).
+
+**What was and was not verified.** The protocol, every tool, the path and trust
+rules and the end of the emulator when the server ends are tested with a fake
+emulator and debugger. Running against a real VICE and a real MCP client was not
+tried on this machine.
 
 ## 4. A first session
 
