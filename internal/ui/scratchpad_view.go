@@ -266,8 +266,8 @@ func (s *state) padOutput(gtx layout.Context, r image.Rectangle) {
 		mono("sta $d020", t.Text)
 		y += gtx.Dp(4)
 		text(s.tr.T("scratch_empty_3"), t.TextSecondary, 4)
-	case res.fail != "":
-		text(s.tr.TF("scratch_internal", map[string]any{"Text": capText(res.fail, 200)}), t.Error, 4)
+	case res.fail:
+		text(s.tr.T("scratch_internal"), t.Error, 4)
 	case !res.ok:
 		for i, d := range res.diags {
 			if i == 8 {

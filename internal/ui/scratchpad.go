@@ -35,7 +35,7 @@ type padResult struct {
 	out   asmtest.Outcome
 	ok    bool // out is valid
 	diags []scratchpad.Diag
-	fail  string // the run itself failed (a bug): the text of the panic
+	fail  bool // the run itself failed (a bug)
 }
 
 // scratchUI is the state of the scratchpad panel.
@@ -195,13 +195,10 @@ func (s *state) scratchRun() {
 	s.bg(func() (done func()) {
 		defer func() {
 			if r := recover(); r != nil {
-				text := "internal error"
-				if e, ok := r.(error); ok {
-					text = e.Error()
-				}
+				_ = r
 				done = func() {
 					p.running = false
-					p.res = &padResult{fail: text}
+					p.res = &padResult{fail: true}
 				}
 			}
 		}()
