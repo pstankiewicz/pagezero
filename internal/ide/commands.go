@@ -336,6 +336,13 @@ const (
 	// CmdViewGitMarkers shows or hides the change markers relative to git
 	// HEAD in the gutter.
 	CmdViewGitMarkers Command = "view.gitMarkers"
+	// CmdViewStickyScroll pins the header lines of the enclosing scopes at
+	// the top of the editor; CmdViewBreadcrumbs shows the bar with the file
+	// path and the scope chain above the text; CmdGoBreadcrumbs puts the
+	// keyboard on that bar (no default key).
+	CmdViewStickyScroll Command = "view.stickyScroll"
+	CmdViewBreadcrumbs  Command = "view.breadcrumbs"
+	CmdGoBreadcrumbs    Command = "go.breadcrumbs"
 	// CmdViewLanguageEn and CmdViewLanguagePl switch the interface language
 	// at once and write it to "[ui] language" in the settings file.
 	CmdViewLanguageEn Command = "view.languageEn"
@@ -456,7 +463,7 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets, CmdEditInsertSnippet, CmdEditOpenSnippets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewFoldComments, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewFoldComments, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewStickyScroll, CmdViewBreadcrumbs, CmdGoBreadcrumbs, CmdViewLanguageEn, CmdViewLanguagePl,
 	CmdThemeSystem, CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
 	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditUndoBulk, CmdEditUndoDelete, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdProblemsTestsOnly, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard, CmdSIDAddToProject,

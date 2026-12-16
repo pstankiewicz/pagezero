@@ -159,7 +159,7 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 		t.ed.FilePath = od.doc.Path
 		t.ed.SemanticLabel = s.tabTitle(t)
 		s.assistBulb(od, t.ed)
-		t.ed.Layout(gtx)
+		s.layoutEditor(gtx, g, t, focused)
 		for _, ev := range t.ed.Events() {
 			switch ev := ev.(type) {
 			case view.VimCommandEvent:
