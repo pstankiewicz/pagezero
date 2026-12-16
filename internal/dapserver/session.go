@@ -209,18 +209,20 @@ func (s *Server) output(category, text string) {
 	s.out.event("output", map[string]any{"category": category, "output": text})
 }
 
-// terminated tells the client the program ended, once.
-func (s *Server) terminated() {
+// terminated tells the client the program ended, once. code is the exit code
+// of the "exited" event: 0 for a normal end, 1 when the build failed or the
+// program did not start.
+func (s *Server) terminated(code int) {
 	s.termOnce.Do(func() {
-		s.out.event("exited", map[string]any{"exitCode": 0})
+		s.out.event("exited", map[string]any{"exitCode": code})
 		s.out.event("terminated", nil)
 	})
 }
 
 // programEnded reports the end of a program the client did not ask to end.
-func (s *Server) programEnded() {
+func (s *Server) programEnded(code int) {
 	if !s.ending.Load() {
-		s.terminated()
+		s.terminated(code)
 	}
 }
 
@@ -259,7 +261,7 @@ func (s *Server) monitor(ctx context.Context, ctl *ide.Controller, ses *session)
 			msg = "The program did not start."
 		}
 		s.output("stderr", msg)
-		s.programEnded()
+		s.programEnded(1)
 		return
 	}
 	ses.built.Store(true)
@@ -293,10 +295,12 @@ func (s *Server) monitor(ctx context.Context, ctl *ide.Controller, ses *session)
 			}
 		}
 		if !st.Running || (ses.debug && (d == nil || !d.Status().Active)) {
+			code := 0
 			if st.Err != nil {
 				s.output("stderr", cli.OneLine(st.Err.Error(), 300))
+				code = 1
 			}
-			s.programEnded()
+			s.programEnded(code)
 			return
 		}
 		if !next() {
@@ -347,7 +351,7 @@ func (s *Server) endProgram(ctx context.Context) {
 
 func (s *Server) terminate(ctx context.Context, args json.RawMessage) (result, error) {
 	s.endProgram(ctx)
-	return result{after: []func(){s.terminated}}, nil
+	return result{after: []func(){func() { s.terminated(0) }}}, nil
 }
 
 func (s *Server) disconnect(ctx context.Context, args json.RawMessage) (result, error) {
