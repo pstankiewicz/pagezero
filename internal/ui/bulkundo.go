@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"path/filepath"
+
+	"pagezero/internal/localhist"
 	"pagezero/internal/search"
 )
 
@@ -35,11 +38,17 @@ type bulkUndo struct {
 	docs  []bulkDoc
 	size  int
 	lost  int // files rewritten that the record could not keep
+	// keep, when set, gets the text of a closed file before it is rewritten
+	// (the local history).
+	keep func(rel string, before []byte)
 }
 
 // addFile records a rewritten closed file. A file already in the record keeps
 // its first text and takes the new checksum.
 func (u *bulkUndo) addFile(rel string, before []byte, wrote [32]byte) {
+	if u.keep != nil {
+		u.keep(rel, before)
+	}
 	for i := range u.files {
 		if u.files[i].rel == rel {
 			u.files[i].wrote = wrote
@@ -92,6 +101,13 @@ func (s *state) beginBulk(kind, root string, keep bool) *bulkUndo {
 		return s.bulk
 	}
 	s.bulk = &bulkUndo{kind: kind, root: root}
+	act := localhist.ActionReplace
+	if kind == "rename" {
+		act = localhist.ActionRename
+	}
+	s.bulk.keep = func(rel string, before []byte) {
+		s.histKeep(filepath.Join(root, filepath.FromSlash(rel)), before, act)
+	}
 	return s.bulk
 }
 

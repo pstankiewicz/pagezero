@@ -92,6 +92,13 @@ type openDoc struct {
 	title    string        // tab title instead of the file name
 	prg      *prgView      // set for the inspector of a .prg file (see prginspect.go)
 	onFree   func()
+	// hDisk is the text the file had when it was opened or last saved by
+	// this window, with the stat (hMod, hSize) it had then: the local
+	// history keeps it before the next save, so a save reads nothing. It is
+	// dropped when the document is freed.
+	hDisk []byte
+	hMod  time.Time
+	hSize int64
 	// The language features of the document (see langprov.go).
 	lp     langedit.Provider
 	lpLang string // the language the provider is for
@@ -210,8 +217,10 @@ type state struct {
 	panel                  problemsPanel
 	refs                   refsPanel // the references panel
 	bm                     bookmarksPanel
-	bmSeq                  uint64    // the bookmark version the session has
-	pad                    scratchUI // the 6502 scratchpad
+	lh                     historyState
+	lhPending              chan func() // work for the UI thread from the history jobs
+	bmSeq                  uint64      // the bookmark version the session has
+	pad                    scratchUI   // the 6502 scratchpad
 	prev                   previewPanel
 	trust                  trustState
 	mega65Warned           bool     // the Windows network warning of the MEGA65 debugger was accepted in this run
@@ -379,12 +388,13 @@ func newState(opts Options, wake func()) *state {
 	}
 	s := &state{
 		tr: opts.Tr, langPinned: opts.LangPinned, th: th, focus: true, wake: wake,
-		probs:   problems.New(),
-		ctl:     ide.NewController(deps, wake),
-		cfg:     opts.Config,
-		version: opts.Version,
-		grid:    newGrid(),
-		sess:    ide.NewSession(),
+		probs:     problems.New(),
+		ctl:       ide.NewController(deps, wake),
+		cfg:       opts.Config,
+		version:   opts.Version,
+		grid:      newGrid(),
+		sess:      ide.NewSession(),
+		lhPending: make(chan func(), 16),
 	}
 	s.asmInfo = settings.Default().Editor.AsmInfo
 	s.loadLook(settings.Default())
@@ -407,6 +417,7 @@ func newState(opts Options, wake func()) *state {
 			s.vim.on = set.Editor.Vim
 			s.loadLook(set)
 			s.gd.on = set.Guide.Enabled
+			s.histConfigure(set.History)
 			s.inlay = set.Editor.InlayHints
 			s.inlineVals = set.Debug.InlineValues
 			themeID = set.UI.Theme
@@ -616,7 +627,8 @@ func (s *state) add(d *document.Document) *openDoc {
 	od.ed = s.newEditor(od)
 	od.ed.Marks = func(line int) view.Mark { return s.markFor(od, line) }
 	od.ed.Bookmark = func(line int) bool { return s.bookmarkAt(od, line) }
-	od.onFree = func() { s.closeGit(od) }
+	od.onFree = func() { s.closeGit(od); od.hDisk = nil }
+	s.histTrack(od)
 	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e); s.shiftBookmarks(od, e) })
 	s.docs = append(s.docs, od)
 	return od
@@ -786,6 +798,8 @@ func (s *state) layout(gtx layout.Context) {
 	s.refsFrame()
 	s.refsPanelFrame()
 	s.bookmarksFrame()
+	s.histPendingFrame()
+	s.historyFrame()
 	s.helpFollowFrame()
 	s.renameFrame()
 	s.themePreviewFrame()
