@@ -32,7 +32,7 @@ const (
 )
 
 // Commands are the names that start the command-line mode.
-var Commands = []string{"build", "test", "run", "mcp", "help"}
+var Commands = []string{"build", "test", "run", "mcp", "dap", "help"}
 
 // IsCommand reports whether the first argument of the program names a
 // command. A folder with such a name is opened as ./build.
@@ -56,6 +56,10 @@ const UsageText = `commands (no window opens):
   pagezero mcp   [project-dir]
       Serve the project to an AI agent over the Model Context Protocol on
       standard input and output (no network). See the manual, section 3.5.
+  pagezero dap   [project-dir]
+      Debug the project in VICE from VS Code, Neovim, Zed or another editor
+      over the Debug Adapter Protocol on standard input and output (no
+      network). See the manual, section 3.7.
   pagezero help [command]
 
 The project directory defaults to the current directory. Problems print as
@@ -107,6 +111,9 @@ func Main(args []string, env Env) int {
 		// The program starts the server itself (package mcp, which needs
 		// this one); here it has no meaning.
 		return c.usageError("mcp is not available in this build")
+	case "dap":
+		// Started by the program itself, like mcp (package dapserver).
+		return c.usageError("dap is not available in this build")
 	case "help":
 		return c.help(args[1:])
 	}
@@ -157,6 +164,10 @@ func (c *cmd) help(args []string) int {
 		}
 		if args[0] == "mcp" {
 			c.out("usage: pagezero mcp [project-dir]\n")
+			return ExitOK
+		}
+		if args[0] == "dap" {
+			c.out("usage: pagezero dap [project-dir]\n")
 			return ExitOK
 		}
 		fs, _ := newFlags(args[0])
