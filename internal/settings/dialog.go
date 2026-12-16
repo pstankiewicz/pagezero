@@ -43,6 +43,9 @@ var ToolKeys = []ToolKey{
 	{"prog8c", "prog8c"},
 	{"trse", "trse"},
 	{"exomizer", "exomizer"},
+	{"tscrunch", "tscrunch"},
+	{"dali", "dali"},
+	{"zx0", "zx0"},
 	{"sidreloc", "sidreloc"},
 	{"clangd", "clangd"},
 	{"git", "git"},
@@ -95,6 +98,12 @@ func (s Settings) Tool(id string) string {
 		return t.Trse
 	case "exomizer":
 		return t.Exomizer
+	case "tscrunch":
+		return t.TSCrunch
+	case "dali":
+		return t.Dali
+	case "zx0":
+		return t.ZX0
 	case "sidreloc":
 		return t.Sidreloc
 	case "clangd":

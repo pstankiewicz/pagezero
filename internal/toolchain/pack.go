@@ -11,8 +11,36 @@ import (
 // the tool printed; the build runs it. The program always comes from the
 // user's settings, never from a project.
 
-// PackExomizer is the ID of the built-in exomizer support.
-const PackExomizer = "exomizer"
+// The IDs of the packers PageZero knows. exomizer, tscrunch and dali make a
+// self-extracting C64 program (an SFX) and can be named by pack = in a target.
+// zx0 makes raw data only (the reference compressor has no C64 decruncher):
+// it appears in the comparison of packers, never in pack =.
+const (
+	PackExomizer = "exomizer"
+	PackTSCrunch = "tscrunch"
+	PackDali     = "dali"
+	PackZX0      = "zx0"
+)
+
+// KnownPackers lists the IDs of the packers a target may name besides the
+// packers of the user's settings, in the order the comparison shows them.
+var KnownPackers = []string{PackExomizer, PackTSCrunch, PackDali}
+
+// IsSFXPacker reports whether id is a packer that PageZero knows and that
+// makes a self-extracting program.
+func IsSFXPacker(id string) bool {
+	for _, k := range KnownPackers {
+		if k == id {
+			return true
+		}
+	}
+	return false
+}
+
+// NeedsStart reports whether the packer's command line must carry the
+// address the unpacked program starts at (tscrunch and dali). Without
+// pack_start the build reads the SYS line of the program (SysAddress).
+func NeedsStart(id string) bool { return id == PackTSCrunch || id == PackDali }
 
 // Limits of what is read and made for a packing step.
 const (
@@ -47,9 +75,84 @@ func ExomizerOption(opt string) bool {
 	return false
 }
 
+// TSCrunchOption reports whether a project may pass opt to tscrunch. Only
+// switches that do not name a file or an address are allowed:
+//
+//	-q   quiet
+//	-b   blank the screen while the program unpacks
+//	-x2  the decruncher runs from the stack instead of the zero page (it
+//	     takes the place of -x, which PageZero always gives)
+func TSCrunchOption(opt string) bool {
+	switch opt {
+	case "-q", "-b", "-x2":
+		return true
+	}
+	return false
+}
+
+// DaliOption reports whether a project may pass opt to dali: --small (a
+// decruncher in the zero page), --effect (a simple decrunch effect) and
+// --cli (a CLI after the decrunch instead of the SEI). Switches that name a
+// file, an address or another machine are not allowed.
+func DaliOption(opt string) bool {
+	switch opt {
+	case "--small", "--effect", "--cli":
+		return true
+	}
+	return false
+}
+
+// PackerOption reports whether a project may pass opt to the packer id (the
+// IDs of KnownPackers; any other ID has no options).
+func PackerOption(id, opt string) bool {
+	switch id {
+	case PackExomizer:
+		return ExomizerOption(opt)
+	case PackTSCrunch:
+		return TSCrunchOption(opt)
+	case PackDali:
+		return DaliOption(opt)
+	}
+	return false
+}
+
+// SysAddress reads the address of the first SYS statement of the first BASIC
+// line of a program file (the two load address bytes, then the line: link,
+// number, tokens). It is how the stub of a machine-code program, or of an
+// SFX, says where the program starts. ok is false when the line has no SYS
+// with a number.
+func SysAddress(prg []byte) (addr int, ok bool) {
+	if len(prg) < 2+4+2 {
+		return 0, false
+	}
+	line := prg[2+4:]
+	if len(line) > 40 {
+		line = line[:40]
+	}
+	for i := 0; i < len(line) && line[i] != 0; i++ {
+		if line[i] != 0x9E { // the SYS token
+			continue
+		}
+		j := i + 1
+		for j < len(line) && line[j] == ' ' {
+			j++
+		}
+		n, digits := 0, 0
+		for j < len(line) && line[j] >= '0' && line[j] <= '9' && digits < 6 {
+			n, digits, j = n*10+int(line[j]-'0'), digits+1, j+1
+		}
+		if digits == 0 || n > 0xFFFF {
+			return 0, false
+		}
+		return n, true
+	}
+	return 0, false
+}
+
 // PackRequest describes one packing step.
 type PackRequest struct {
-	// ID is "exomizer" or the ID of a packer of the settings.
+	// ID is one of KnownPackers, "zx0" (comparison only) or the ID of a
+	// packer of the settings.
 	ID string
 	// In is the PRG to pack and Out the file to write (absolute, different).
 	In, Out string
@@ -59,7 +162,7 @@ type PackRequest struct {
 	Start    int
 	HasStart bool
 	Basic    bool // the program is BASIC: exomizer sfx basic
-	// Options are the exomizer options of the project (ExomizerOption).
+	// Options are the options of the project for the packer (PackerOption).
 	Options []string
 	// Program and Args are the user's packer (not for exomizer): Args hold
 	// {in}, {out} and {start}.
@@ -71,9 +174,10 @@ type PackRequest struct {
 // placeholders take it.
 func StartArg(addr int) string { return fmt.Sprintf("0x%04X", addr&0xFFFF) }
 
-// PlanPack makes the command of a packing step. program is the absolute path
+// PlanPack makes the command of a packing step. exomizer is the absolute path
 // of exomizer for the "exomizer" ID; for another ID the request carries its
-// program. It never starts anything.
+// program (the programs of tscrunch, dali and zx0 come from the settings
+// like exomizer's). It never starts anything.
 func PlanPack(req PackRequest, exomizer string) (Plan, error) {
 	if !filepath.IsAbs(req.In) || !filepath.IsAbs(req.Out) || req.In == req.Out {
 		return Plan{}, fmt.Errorf("toolchain: pack: input and output must be different absolute paths")
@@ -102,6 +206,10 @@ func PlanPack(req PackRequest, exomizer string) (Plan, error) {
 			Kind:  Kind(PackExomizer),
 			Steps: []Command{{Path: exomizer, Args: args, Dir: dir, Tool: PackExomizer}},
 		}, nil
+	}
+	switch req.ID {
+	case PackTSCrunch, PackDali, PackZX0:
+		return planKnown(req, dir)
 	}
 	if !filepath.IsAbs(req.Program) {
 		return Plan{}, fmt.Errorf("toolchain: packer %q: program path %q is not absolute", req.ID, req.Program)
@@ -175,4 +283,48 @@ func sanitize(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// planKnown makes the command of tscrunch, dali or zx0. The command lines are
+// the ones of the tools' own usage texts (tscrunch 1.3.2 "tscrunch [-p] [-i]
+// [-q] [-x[2] $addr] infile outfile", dali 0.3.5 "dali [options] input" with
+// "--sfx addr" and "-o file", ZX0 2.2 "zx0 [-f] input [output.zx0]").
+//
+//	tscrunch [-q] [-b] -x|-x2 0xADDR in out   self-extracting PRG
+//	dali [--small] [--effect] [--cli] --sfx 0xADDR -o out in
+//	zx0 -f in out                              raw data (the caller strips the load address)
+func planKnown(req PackRequest, dir string) (Plan, error) {
+	if !filepath.IsAbs(req.Program) {
+		return Plan{}, fmt.Errorf("toolchain: packer %q: program path %q is not absolute", req.ID, req.Program)
+	}
+	for _, o := range req.Options {
+		if !PackerOption(req.ID, o) {
+			return Plan{}, fmt.Errorf("toolchain: %s option %q is not allowed", req.ID, o)
+		}
+	}
+	if NeedsStart(req.ID) && !req.HasStart {
+		return Plan{}, fmt.Errorf("toolchain: packer %q needs a start address: set pack_start in the target", req.ID)
+	}
+	var args []string
+	switch req.ID {
+	case PackTSCrunch:
+		sfx := "-x"
+		for _, o := range req.Options {
+			if o == "-x2" {
+				sfx = "-x2"
+			} else {
+				args = append(args, o)
+			}
+		}
+		args = append(args, sfx, StartArg(req.Start), req.In, req.Out)
+	case PackDali:
+		args = append(args, req.Options...)
+		args = append(args, "--sfx", StartArg(req.Start), "-o", req.Out, req.In)
+	case PackZX0:
+		args = []string{"-f", req.In, req.Out}
+	}
+	return Plan{
+		Kind:  Kind(req.ID),
+		Steps: []Command{{Path: req.Program, Args: args, Dir: dir, Tool: req.ID}},
+	}, nil
 }
