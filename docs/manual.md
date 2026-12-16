@@ -7216,4 +7216,61 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   desktop, so expect input details (shortcuts the system keeps for itself,
   input methods, touchpad gestures) to differ.
 
+**Version 1.5 additions.** These were tested by the developers on macOS with
+headless tests and fakes; the points below were not tried on a real system.
+
+- **Command line** (`pagezero build`, `test`, `run`): run on macOS. The Windows behaviour (the window program that `cmd` and
+  PowerShell do not wait for, `start /wait`) was not run on Windows.
+- **MCP server** ([section 3.5](#35-ai-agents-mcp)): tested with scripted
+  clients and a fake emulator and debugger. No real AI agent was connected
+  and the emulator side was not run against a real VICE.
+- **Language server** ([section 3.6](#36-other-editors-language-server)): the
+  Neovim snippet is run by a headless Neovim test. VS Code, Zed and Helix
+  were never run; their snippets were only checked against the editors'
+  documentation.
+- **Debug adapter** ([section 3.7](#37-debugging-from-other-editors-dap)):
+  tested with a fake debugger and one session against a real VICE. No editor
+  was tried (VS Code, nvim-dap, Zed, Helix).
+- **Packers** ([section 8.5](#85-packing-a-program-exomizer-and-others)):
+  TSCrunch, dali and ZX0 were never run for real; the command lines come from
+  their usage texts and sources. The Compare Packers times are measured on the
+  built-in 6502 core, a model without ROM, interrupts or I/O, so a packer that
+  depends on them is timed approximately.
+- **Spindle and trackmo builds** ([section 8.14](#814-irq-loaders-and-trackmo-builds-spindle)):
+  `spin` 3.1 was run for real on macOS only (built from source, with VICE
+  3.10). The Windows download, the Linux binaries, data file parts in a real
+  run and `tracks = 40` were not tried. Sparkle and Krill's loader are not
+  integrated.
+- **Game routines** ([section 7.8c](#78c-game-routines-help--game-routines)):
+  nine of the ten were run in VICE; the 1351 mouse routine was not (VICE
+  takes the mouse from the host). The wiring of real keys and a real mouse is
+  unverified, as is anything on a real C64.
+- **Real hardware** ([section 17.1](#171-teensyrom-sd-cards-and-a-real-1541)):
+  no real TeensyROM, SD card or 1541 was tried (see the list above). The
+  serial port code for Windows and Linux was compiled but not run; Kung Fu
+  Flash's USB transfer is not implemented.
+- **Frame X-ray and the Flow view** ([section 12.2](#122-the-flow-view),
+  [12.3](#123-the-frame-x-ray)): the X-ray is a model, checked against VICE as
+  described above. The Flow view was tested with synthetic sources only, not
+  with the real external assemblers or a program in VICE.
+- **Visual Git diff** ([section 9.1](#91-the-git-panel)): tried with
+  synthetic files only, not with large real assets.
+- **Zero page allocator** ([section 8.13](#813-variables-the-zero-page-and-memory-allocator-varstoml)):
+  checked with the built-in assembler and, when asked, with the real ACME,
+  64tass, ca65 and cc65. KickAssembler, DASM and oscar64 were not tried, and
+  sources that use an allocated address as a literal are not checked.
+- **Record Animation** ([section 11.2](#112-record-animation)): measured only
+  against VICE 3.x on macOS (about 46 frames per second when asking for 50).
+  The process groups that end a
+  MEGA65 or X16 emulator on Linux and Windows were compiled only.
+- **Bookmarks, Local History and macros** (sections [9.3](#93-bookmarks),
+  [9.4](#94-local-history), [9.5](#95-keyboard-macros)): the bookmark keys
+  with Cmd+Alt+Shift on a Mac were not tried on a real keyboard; Local History
+  after a Git discard was not tested against a real repository; mouse-driven
+  selections in macros were not tried by hand.
+- **Snippets, inline values, sticky scroll, breadcrumbs, the 6502 scratchpad
+  and the Compare Packers, Flow, Variables Map and Local History panels** were
+  driven by headless tests with synthetic events; no one looked at them by
+  hand on a real desktop (see the item on real keyboard and mouse input above).
+
 Report problems with the version, the system and the message text.
