@@ -74,11 +74,13 @@ func TestThemeExplicitChoiceKept(t *testing.T) {
 	}
 	h := newHarnessOpts(t, Options{Config: cfg})
 	h.s.disp.Do(ide.CmdThemeSystem)
+	h.s.flushSettings()
 	set, _, err := settings.Load(cfg.SettingsPath())
 	if err != nil || set.UI.Theme != theme.SystemID {
 		t.Fatalf("saved %q, %v", set.UI.Theme, err)
 	}
 	h.s.disp.Do(ide.CmdThemeNord)
+	h.s.flushSettings()
 	if set, _, _ = settings.Load(cfg.SettingsPath()); set.UI.Theme != "nord" || h.s.themeSystem {
 		t.Fatalf("saved %q", set.UI.Theme)
 	}

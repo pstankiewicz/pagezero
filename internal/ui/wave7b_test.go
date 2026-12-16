@@ -89,6 +89,7 @@ func TestMemoryPageAndHomeEndKeys(t *testing.T) {
 func TestLivePreviewAndAutoApplyToggles(t *testing.T) {
 	h := errorHelpRig(t)
 	s := h.s
+	t.Cleanup(s.flushSettings)
 	if s.userSettings().Debug.LivePreview || s.autoApplyOn() {
 		t.Fatal("both are on by default")
 	}

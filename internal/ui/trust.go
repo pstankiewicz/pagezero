@@ -74,7 +74,23 @@ func (s *state) trustRecheck() {
 	if !s.trust.known || s.settingsSig() == s.trust.sig {
 		return
 	}
-	s.trustChanged()
+	if s.cfg == nil {
+		s.trustChanged()
+		return
+	}
+	// The file was edited by hand: read it off the UI thread, make it the
+	// snapshot, then follow the new trust list.
+	path := s.cfg.SettingsPath()
+	s.trust.sig = s.settingsSig() // one reload per edit
+	s.bg(func() func() {
+		set, _, err := settings.Load(path)
+		return func() {
+			if err == nil {
+				s.snapshotSet(set)
+			}
+			s.trustChanged()
+		}
+	})
 }
 
 // trustedBy returns the trusted entry that covers a folder, or "".

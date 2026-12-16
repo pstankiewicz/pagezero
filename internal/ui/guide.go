@@ -149,9 +149,9 @@ func (s *state) setGuide(on, save bool) {
 	if !save || s.cfg == nil {
 		return
 	}
-	if err := settings.SetGuideEnabled(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(nil, func() error { return settings.SetGuideEnabled(path, on) },
+		func() { s.setGuide(!on, false) }, nil)
 }
 
 // resetGuide shows all the hints again, also those hidden for good.

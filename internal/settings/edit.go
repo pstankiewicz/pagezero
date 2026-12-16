@@ -163,6 +163,7 @@ func setEditorBool(path, key string, on bool) error {
 // none), lets f change its text and writes the result atomically. Nothing is
 // written when f fails.
 func editSettingsText(path string, f func(text string) (string, error)) error {
+	observeWrite(path)
 	var data []byte
 	fh, err := os.Open(path)
 	switch {
@@ -204,6 +205,7 @@ func editSettingsText(path string, f func(text string) (string, error)) error {
 		os.Remove(name)
 		return fmt.Errorf("settings: %w", err)
 	}
+	notifyWritten(path, out)
 	return nil
 }
 

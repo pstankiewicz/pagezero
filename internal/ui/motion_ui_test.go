@@ -272,6 +272,7 @@ func TestReduceMotionSetting(t *testing.T) {
 	}
 	s.langSig = fileSig{}
 	s.languageRecheck()
+	s.pumpBg(func() bool { return s.motionMode == settings.MotionReduce })
 	if s.motionMode != settings.MotionReduce || !motion.Reduced() {
 		t.Fatalf("read back %q", s.motionMode)
 	}

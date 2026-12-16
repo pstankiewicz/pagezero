@@ -550,6 +550,7 @@ func LoadDefault() (Settings, []string, error) {
 // The second result lists unknown keys (dotted names) found in the file; they
 // are not an error so that an older build can read a newer file.
 func Load(path string) (Settings, []string, error) {
+	observeLoad(path)
 	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Default(), nil, nil

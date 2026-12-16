@@ -38,10 +38,15 @@ const (
 	flowGapY    = 16.0
 	flowMinZoom = 0.15
 	flowMaxZoom = 2.5
-	// flowFitMinZoom is the smallest zoom a fit chooses: the text of a node is
-	// then flowNodeSp (11 sp), so it stays readable; a graph that does not fit
-	// at that zoom starts at its entry points and is panned.
-	flowFitMinZoom = 1.0
+	// flowReadableSp is the smallest text size at which a graph opens fitted.
+	// 9 sp is still easy to read on a laptop screen (the text of a node is
+	// flowNodeSp at zoom 1.0, so the smallest zoom is 9/11); below it a node's
+	// lines are hard to tell apart, and the graph opens at 1.0 instead.
+	flowReadableSp = 9.0
+	// flowFitMinZoom is the smallest zoom the automatic fit at open chooses.
+	// A graph that does not fit at that zoom starts at zoom 1.0 at its entry
+	// points and is panned; the hint then offers Fit, which shows it all.
+	flowFitMinZoom = flowReadableSp / flowNodeSp
 	flowTextSp     = unit.Sp(12)
 	// flowRowMaxLines caps the lines of one wrapped row of the side strip.
 	flowRowMaxLines = 6
@@ -57,6 +62,7 @@ type flowGeo struct {
 	side     image.Rectangle
 	nodes    map[int]image.Rectangle
 	more     image.Rectangle
+	hint     image.Rectangle // the "outside the view" button
 	laneHits []flowLaneHit
 	rows     []flowRow
 	rowH     int
@@ -82,6 +88,12 @@ func (f *flowState) filters() []event.Filter {
 	}
 	for _, n := range []key.Name{key.NameEscape, key.NameReturn, key.NameEnter, key.NameDownArrow, key.NameUpArrow} {
 		fs = append(fs, key.Filter{Focus: &f.filter, Name: n})
+	}
+	// The "outside the view" hint is a button: it takes the focus and Enter or
+	// Space runs Fit.
+	fs = append(fs, key.FocusFilter{Target: &f.hintBtn.tag})
+	for _, n := range []key.Name{key.NameReturn, key.NameEnter, key.NameSpace, key.NameEscape} {
+		fs = append(fs, key.Filter{Focus: &f.hintBtn.tag, Name: n})
 	}
 	return fs
 }
@@ -111,6 +123,15 @@ func (s *state) flowEvents(gtx layout.Context) {
 		switch ev := ev.(type) {
 		case key.Event:
 			if ev.State != key.Press {
+				continue
+			}
+			if gtx.Focused(&f.hintBtn.tag) {
+				switch ev.Name {
+				case key.NameReturn, key.NameEnter, key.NameSpace:
+					f.fitReq, f.fitAll = true, true
+				case key.NameEscape:
+					gtx.Execute(key.FocusCmd{Tag: &f.tag})
+				}
 				continue
 			}
 			if gtx.Focused(&f.filter) {
@@ -374,6 +395,23 @@ func (s *state) layoutFlow(gtx layout.Context) layout.Dimensions {
 			s.drawText(gtx, image.Pt(pad, y+i*lh), ln, flowTextSp, t.Accent, W-2*pad)
 		}
 		g.texts = append(g.texts, hint)
+		// The hint is a button: a click or Enter runs Fit.
+		hr := image.Rect(pad, y, W-pad, y+len(lines)*lh)
+		g.hint = hr
+		if f.focusHint {
+			f.focusHint = false
+			gtx.Execute(key.FocusCmd{Tag: &f.hintBtn.tag})
+		}
+		d := sem{role: roleButton, label: hint, desc: s.tr.T("flow_fit")}
+		if s.pressArea(gtx, &f.hintBtn, hr, false, d) {
+			gtx.Execute(key.FocusCmd{Tag: &f.hintBtn.tag})
+			f.fitReq, f.fitAll = true, true
+		}
+		if gtx.Focused(&f.hintBtn.tag) {
+			outline(gtx, hr.Inset(-gtx.Dp(2)), t.Accent)
+		} else if f.hintBtn.hover {
+			fill(gtx, image.Rect(hr.Min.X, hr.Max.Y-gtx.Dp(1), hr.Max.X, hr.Max.Y), t.Accent)
+		}
 		y += len(lines)*lh + gap
 	}
 
@@ -467,11 +505,13 @@ func (s *state) flowCanvas(gtx layout.Context) {
 	if f.fitReq && cv.Dx() > 0 && cv.Dy() > 0 {
 		f.fitReq, f.fitSize, f.touched = false, cv.Size(), false
 		z := min(float64(cv.Dx()-2*gtx.Dp(12))/(ww*float64(dp)), float64(cv.Dy()-2*gtx.Dp(12))/(wh*float64(dp)))
-		floor := flowFitMinZoom
-		if f.fitAll {
-			floor = flowMinZoom // asked for: show all of the graph
+		switch {
+		case f.fitAll:
+			z = max(z, flowMinZoom) // asked for: show all of the graph
+		case z < flowFitMinZoom:
+			z = 1.0 // too small to read: open at full size from the entry points
 		}
-		f.zoom = float32(min(max(z, floor), 1.2))
+		f.zoom = float32(min(z, 1.2))
 		f.panX = max((float32(cv.Dx())-float32(ww)*dp*f.zoom)/2, float32(gtx.Dp(12)))
 		f.panY = max((float32(cv.Dy())-float32(wh)*dp*f.zoom)/2, float32(gtx.Dp(12)))
 	}

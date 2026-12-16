@@ -62,9 +62,9 @@ func (s *state) setGitMarkers(on, save bool) {
 	if !save || s.cfg == nil {
 		return
 	}
-	if err := settings.SetEditorGitMarkers(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Editor.GitMarkers = on }, func() error { return settings.SetEditorGitMarkers(path, on) },
+		func() { s.setGitMarkers(!on, false) }, nil)
 }
 
 // gitTrack returns the handle of a document, made and asked for its base

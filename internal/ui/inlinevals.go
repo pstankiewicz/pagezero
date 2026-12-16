@@ -67,9 +67,9 @@ func (s *state) setInlineValues(on, save bool) {
 	if !save || s.cfg == nil {
 		return
 	}
-	if err := settings.SetDebugInlineValues(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(nil, func() error { return settings.SetDebugInlineValues(path, on) },
+		func() { s.setInlineValues(!on, false) }, nil)
 }
 
 // inlineKind says which sort of source a document is for the values.

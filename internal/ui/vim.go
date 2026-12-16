@@ -113,9 +113,9 @@ func (s *state) setVim(on, save bool) {
 	if !save || s.cfg == nil {
 		return
 	}
-	if err := settings.SetEditorVim(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Editor.Vim = on }, func() error { return settings.SetEditorVim(path, on) },
+		func() { s.setVim(!on, false) }, nil)
 }
 
 // vimNotice says once, the first time the Vim mode is turned on, which keys

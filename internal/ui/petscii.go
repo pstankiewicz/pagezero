@@ -93,9 +93,9 @@ func (s *state) setAutoNumber(on, save bool) {
 	s.look.autoNumber = on
 	s.restyleEditors()
 	if save && s.cfg != nil {
-		if err := settings.SetEditorAutoNumber(s.cfg.SettingsPath(), on); err != nil {
-			s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-		}
+		path := s.cfg.SettingsPath()
+		s.saveSetting(func(x *settings.Settings) { x.Editor.AutoNumber = on }, func() error { return settings.SetEditorAutoNumber(path, on) },
+			func() { s.setAutoNumber(!on, false) }, nil)
 	}
 	if on {
 		s.status = s.tr.T("status_autonumber_on")
@@ -108,9 +108,9 @@ func (s *state) setPixelFont(on, save bool) {
 	s.look.pixelFont = on
 	s.restyleEditors()
 	if save && s.cfg != nil {
-		if err := settings.SetEditorPixelFont(s.cfg.SettingsPath(), on); err != nil {
-			s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-		}
+		path := s.cfg.SettingsPath()
+		s.saveSetting(func(x *settings.Settings) { x.Editor.PixelFont = on }, func() error { return settings.SetEditorPixelFont(path, on) },
+			func() { s.setPixelFont(!on, false) }, nil)
 	}
 }
 
@@ -118,9 +118,9 @@ func (s *state) setPetsciiGlyphs(on, save bool) {
 	s.look.petsciiGlyphs = on
 	s.restyleEditors()
 	if save && s.cfg != nil {
-		if err := settings.SetEditorPetsciiGlyphs(s.cfg.SettingsPath(), on); err != nil {
-			s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-		}
+		path := s.cfg.SettingsPath()
+		s.saveSetting(func(x *settings.Settings) { x.Editor.PetsciiGlyphs = on }, func() error { return settings.SetEditorPetsciiGlyphs(path, on) },
+			func() { s.setPetsciiGlyphs(!on, false) }, nil)
 	}
 }
 

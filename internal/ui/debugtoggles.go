@@ -28,11 +28,9 @@ func (s *state) toggleLivePreview() {
 	}
 	_, was := s.uiFlags()
 	on := !was
-	if err := settings.SetDebugLivePreview(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("settings_failed", map[string]any{"Err": s.errText(err)})
-		return
-	}
-	s.uiFlagsSet(func(h *hwUI) { h.livePrev = on })
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Debug.LivePreview = on },
+		func() error { return settings.SetDebugLivePreview(path, on) }, nil, nil)
 	if s.dbg != nil {
 		s.dbg.liveHz = s.liveHz()
 		s.dbg.memMoved = true
@@ -50,11 +48,9 @@ func (s *state) toggleApplyOnSave() {
 		return
 	}
 	on := !s.hotReloadOn()
-	if err := settings.SetRunHotReloadOnSave(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("settings_failed", map[string]any{"Err": s.errText(err)})
-		return
-	}
-	s.uiFlagsSet(func(h *hwUI) { h.hotReload = on })
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Run.HotReloadOnSave = on },
+		func() error { return settings.SetRunHotReloadOnSave(path, on) }, nil, nil)
 	if on {
 		s.status = s.tr.T("status_apply_on_save_on")
 	} else {

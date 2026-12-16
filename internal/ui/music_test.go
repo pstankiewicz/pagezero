@@ -243,6 +243,7 @@ func writeSettings(t *testing.T, h *harness, text string) {
 	if err := os.WriteFile(h.s.cfg.SettingsPath(), []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	h.s.settingsNow()
 	// The trust list is read through the same loader the window uses.
 	path := h.s.cfg.SettingsPath()
 	h.s.lsp.load = func() (settings.Settings, error) {

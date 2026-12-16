@@ -95,9 +95,9 @@ func (s *state) setAsmInfo(on, save bool) {
 	if !save || s.cfg == nil {
 		return
 	}
-	if err := settings.SetEditorAsmInfo(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Editor.AsmInfo = on }, func() error { return settings.SetEditorAsmInfo(path, on) },
+		func() { s.setAsmInfo(!on, false) }, nil)
 }
 
 // gutterFrame runs once per frame, before the layout.
