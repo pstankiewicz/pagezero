@@ -26,4 +26,3 @@ history of this file.
 - f27-assetdiff merged (678ca50b). Follow-up f27-assetdiff-fix: real UI paths, Compare with HEAD pair, renames, Petmate font, screen reader names.
 - f27-assetdiff-fix merged (b0327a72).
 - f27-routines-vice merged (77b7c298): 9 routines pass in real VICE; mouse and real key wiring unverified. OPEN OWNER QUESTION: SID noise test uses -sounddev wav into a temp file (dummy does not clock SID) vs CLAUDE.md rule 'VICE in tests runs with -sounddev dummy'. Started f27-dap (item 16).
-- f27-zpalloc merged (0c78c03c). Follow-up f27-zpalloc-real (real acme/64tass/ca65/cc65). Started f27-flow (item 17).
