@@ -179,7 +179,30 @@ func (c *cmd) usageError(msg string) int {
 	return ExitUsage
 }
 
+// ServerUsage is the help text of the protocol servers mcp, lsp and dap, the
+// same for pagezero help <command> and for <command> -h. It is empty for any
+// other name.
+func ServerUsage(name string) string {
+	switch name {
+	case "mcp":
+		return "usage: pagezero mcp [-h] [project-dir]\nServes the project to an AI agent over the Model Context Protocol on standard\ninput and output (no network). See the manual, section 3.5."
+	case "lsp":
+		return "usage: pagezero lsp [--stdio] [-h] [project-dir]\nServes PageZero's language features to an editor over the Language Server\nProtocol on standard input and output (no network). The editor names the\nproject folder; project-dir is used when it names none. See the manual,\nsection 3.6."
+	case "dap":
+		return "usage: pagezero dap [-h] [project-dir]\nDebugs the project in VICE over the Debug Adapter Protocol on standard input\nand output (no network). See the manual, section 3.7."
+	}
+	return ""
+}
+
+// NoFolderText is what a project folder that does not exist is told.
+func NoFolderText(dir string) string {
+	return "The folder " + quote(dir) + " does not exist. Give the folder that holds " + project.FileName + "."
+}
+
 func (c *cmd) help(args []string) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "-help" || args[0] == "--help") {
+		args = nil
+	}
 	if len(args) > 1 {
 		return c.usageError("help takes at most one command name")
 	}
@@ -187,16 +210,8 @@ func (c *cmd) help(args []string) int {
 		if !IsCommand(args[0]) || args[0] == "help" {
 			return c.usageError("unknown command " + quote(args[0]))
 		}
-		if args[0] == "mcp" {
-			c.out("usage: pagezero mcp [project-dir]\n")
-			return ExitOK
-		}
-		if args[0] == "dap" {
-			c.out("usage: pagezero dap [project-dir]\n")
-			return ExitOK
-		}
-		if args[0] == "lsp" {
-			c.out("usage: pagezero lsp [--stdio] [project-dir]\n")
+		if u := ServerUsage(args[0]); u != "" {
+			c.out("%s\n", u)
 			return ExitOK
 		}
 		fs, _ := newFlags(args[0])
@@ -332,7 +347,7 @@ func (c *cmd) open(o *options) (*loaded, []Problem) {
 	}
 	switch {
 	case err != nil:
-		return fail("The folder " + quote(dir) + " does not exist. Give the folder that holds " + project.FileName + ".")
+		return fail(NoFolderText(dir))
 	case !st.IsDir():
 		return fail(quote(dir) + " is a file. Give the project folder that holds " + project.FileName + ".")
 	}
@@ -387,7 +402,7 @@ func projectProblems(err error) []Problem {
 // trustMessage is what an untrusted folder is told: the next step.
 func trustMessage(root string) string {
 	return "This build runs programs named by the project's sources (KickAssembler or TRSE), so it needs a trusted folder, and " +
-		quote(root) + " is not trusted. Open the folder in PageZero and choose File > Trust Project Folder, then run the command again."
+		quote(MiddleEllipsis(root, 160)) + " is not trusted. Open the folder in PageZero and choose File > Trust Project Folder, then run the command again."
 }
 
 // oneLine makes text from outside fit one line: line breaks and control

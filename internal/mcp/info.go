@@ -64,7 +64,7 @@ func (a addr) parse(in *ide.Debug) (uint16, *toolResult) {
 var toolProjectInfo = &tool{
 	name: "project_info", title: "Project information", readOnly: true, open: true,
 	description: "Describe the project: name, machine, targets (language, sources, output), source languages, and whether the " +
-		"folder is trusted. Works without trust; every other tool needs it.",
+		"folder is trusted. Works without trust, like memory_doc and asm_info; every other tool needs it.",
 	schema: obj(map[string]any{}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct{}
@@ -83,7 +83,7 @@ var toolProjectInfo = &tool{
 		_ = set
 		info := map[string]any{"root": root, "trusted": trusted}
 		if !trusted {
-			info["how_to_trust"] = "Open the folder in PageZero and choose File > Trust Project Folder. Until then every tool except project_info is refused."
+			info["how_to_trust"] = "Open the folder in PageZero and choose File > Trust Project Folder. Until then only project_info, memory_doc and asm_info work."
 		}
 		p, err := project.Load(root)
 		if err != nil {
@@ -156,7 +156,7 @@ func projectLoadError(err error) string {
 }
 
 var toolMemoryDoc = &tool{
-	name: "memory_doc", title: "Documentation of an address", readOnly: true,
+	name: "memory_doc", title: "Documentation of an address", readOnly: true, open: true,
 	description: "The documentation of a memory address of the project's machine: the register or variable name, the chip, " +
 		"what each bit does, and what the CPU sees there for each processor port setting (the built-in memory map).",
 	schema: obj(map[string]any{
@@ -169,15 +169,19 @@ var toolMemoryDoc = &tool{
 		if r := decode(args, &a); r != nil {
 			return r
 		}
-		ws, r := s.open("")
-		if r != nil {
-			return r
-		}
 		v, r := a.Address.parse(nil)
 		if r != nil {
 			return r
 		}
-		id := machineID(ws.Project())
+		// A lookup: it runs nothing, so it needs no trust. The machine comes
+		// from pagezero.toml as project_info reads it; the C64 when the file
+		// cannot be loaded.
+		id := machine.C64.ID
+		if root, err := Root(s.cfg.Dir); err == nil {
+			if p, err := project.Load(root); err == nil {
+				id = machineID(p)
+			}
+		}
 		set, ok := memdoc.For(id)
 		if !ok {
 			return errResult("There is no memory documentation for the machine " + quoteShort(id) + ".")
@@ -196,7 +200,7 @@ var toolMemoryDoc = &tool{
 }
 
 var toolAsmInfo = &tool{
-	name: "asm_info", title: "Cycles and bytes of 6502 code", readOnly: true,
+	name: "asm_info", title: "Cycles and bytes of 6502 code", readOnly: true, open: true,
 	description: "Assemble a few lines of 6502 code with the built-in assembler (ACME or 64tass syntax) and report, for each " +
 		"instruction, its address, bytes, mnemonic and cycles (\"4+\" means one more cycle when a page is crossed; \"2+\" for a " +
 		"branch: one more when taken, two when taken across a page), and the totals. The code starts at $C000 unless it sets *=.",
@@ -212,9 +216,6 @@ var toolAsmInfo = &tool{
 			CPU     string `json:"cpu"`
 		}
 		if r := decode(args, &a); r != nil {
-			return r
-		}
-		if r := s.trust(); r != nil {
 			return r
 		}
 		if len(a.Code) > 16<<10 {

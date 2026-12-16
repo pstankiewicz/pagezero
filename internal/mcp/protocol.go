@@ -84,7 +84,7 @@ type transport struct {
 }
 
 func (t *transport) send(v any) {
-	b, err := json.Marshal(v)
+	b, err := marshal(v)
 	if err != nil {
 		b = []byte(`{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"internal error"}}`)
 	}
@@ -95,7 +95,7 @@ func (t *transport) send(v any) {
 }
 
 func (t *transport) result(id json.RawMessage, v any) {
-	b, err := json.Marshal(v)
+	b, err := marshal(v)
 	if err != nil {
 		t.fail(id, codeInternal, "internal error")
 		return

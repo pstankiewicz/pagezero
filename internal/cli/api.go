@@ -69,7 +69,7 @@ func (w *Workspace) Test(all bool, pattern string) TestDoc {
 func (w *Workspace) DescribeRun(st ide.Status) string {
 	var buf bytes.Buffer
 	c := &cmd{env: w.c.env}
-	c.env.Stdout = &buf
+	c.env.Stdout, c.env.Stderr = &buf, &buf
 	switch st.Kind {
 	case ide.KindBuildFailed, ide.KindCancelled, ide.KindError, ide.KindNoVice, ide.KindNoDialect,
 		ide.KindNotC64, ide.KindC64Only, ide.KindBadSIDChips, ide.KindCrashed:

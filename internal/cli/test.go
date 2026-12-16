@@ -80,7 +80,7 @@ func (c *cmd) test(args []string) int {
 	c.printProblems(rows)
 	switch {
 	case doc.Error != "":
-		c.out("%s\n", doc.Error)
+		c.err("%s\n", doc.Error)
 	case len(doc.Tests) == 0 && doc.Errors == 0:
 		c.out("No tests found. A test is a comment line in an assembler source: ; @test \"name\" call routine expect ...\n")
 	default:

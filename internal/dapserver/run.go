@@ -20,7 +20,7 @@ func Run(args []string, in io.Reader, out, stderr io.Writer, version string) int
 	for _, a := range args {
 		switch {
 		case a == "-h" || a == "-help" || a == "--help":
-			fmt.Fprintln(stderr, "usage: pagezero dap [project-dir]\nServes the Debug Adapter Protocol on standard input and output.")
+			fmt.Fprintln(out, cli.ServerUsage("dap"))
 			return cli.ExitOK
 		case len(a) > 0 && a[0] == '-' && a != "-":
 			fmt.Fprintf(stderr, "pagezero dap: unknown flag %q\n", a)
@@ -37,8 +37,8 @@ func Run(args []string, in io.Reader, out, stderr io.Writer, version string) int
 		fmt.Fprintln(stderr, "pagezero dap: cannot tell the project folder:", err)
 		return cli.ExitUsage
 	}
-	if _, err := os.Stat(root + string(os.PathSeparator) + "pagezero.toml"); err != nil {
-		fmt.Fprintf(stderr, "pagezero dap: there is no pagezero.toml in %q. Give the project folder.\n", root)
+	if msg := mcp.CheckRoot(dir, root); msg != "" {
+		fmt.Fprintln(stderr, "pagezero dap:", msg)
 		return cli.ExitUsage
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
