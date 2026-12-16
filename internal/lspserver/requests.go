@@ -91,11 +91,16 @@ func (s *Server) definitionReq(raw json.RawMessage) (any, *rpcError) {
 }
 
 func (s *Server) referencesReq(raw json.RawMessage) (any, *rpcError) {
-	var p textDocumentPosition
+	var p struct {
+		textDocumentPosition
+		Context struct {
+			IncludeDeclaration *bool `json:"includeDeclaration"`
+		} `json:"context"`
+	}
 	if e := decode(raw, &p); e != nil {
 		return nil, e
 	}
-	d, off := s.lookup(p)
+	d, off := s.lookup(p.textDocumentPosition)
 	if d == nil {
 		return nil, nil
 	}
@@ -128,6 +133,19 @@ func (s *Server) referencesReq(raw json.RawMessage) (any, *rpcError) {
 	out := make([]location, 0, len(refs))
 	for _, r := range refs {
 		out = append(out, location{URI: d.uri, Range: d.t.colRange(r.Line, r.Col, r.Col+tokenLen(d.t.lineString(r.Line), r.Col))})
+	}
+	if p.Context.IncludeDeclaration == nil || *p.Context.IncludeDeclaration {
+		// The provider lists the uses; the definition belongs to the answer.
+		if loc, why := pv.Definition(d.t, off); why == langedit.ReasonNone {
+			rg := d.t.colRange(loc.Line, loc.Col, loc.Col+tokenLen(d.t.lineString(loc.Line), loc.Col))
+			have := false
+			for _, o := range out {
+				have = have || o.Range == rg
+			}
+			if !have {
+				out = append(out, location{URI: d.uri, Range: rg})
+			}
+		}
 	}
 	return out, nil
 }
@@ -373,10 +391,10 @@ func (s *Server) workspaceSymbolReq(raw json.RawMessage) (any, *rpcError) {
 	out := []symbolInformation{}
 	texts := map[string]*text{}
 	for _, pr := range s.projs {
-		if !pr.hasProject() || !pr.started {
+		if !pr.hasProject() {
 			continue
 		}
-		x := s.indexNow(pr)
+		x := s.readyIndex(pr)
 		if x == nil {
 			continue
 		}
@@ -412,6 +430,7 @@ func (s *Server) completionReq(raw json.RawMessage) (any, *rpcError) {
 	if pv == nil {
 		return []completionItem{}, nil
 	}
+	s.readyIndex(d.pr) // the project's names are part of the answer
 	c, ok := pv.Complete(d.t, off)
 	if !ok || c.Anchor < 0 || c.Anchor > off {
 		return []completionItem{}, nil
