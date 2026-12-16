@@ -52,10 +52,11 @@ Totals of this audit: BUG 0, PROBLEM 2, PROPOSAL 7.
   Content-Length (16 MB cap), bad Content-Length and a cut message end with a clear stderr line and exit 1. `TestManualNeovimSnippet` passes, so the manual's Neovim snippet works with real nvim.
 - DAP: initialize, launch, initialized event, setBreakpoints (unverified first, then `changed` with verified true; a line without code says so), configurationDone, stopped(breakpoint), threads, stackTrace (with KERNAL frames), scopes, variables (registers), evaluate (`A`, `$d020`),
   next, stepIn, pause, an unknown request (success=false with text), disconnect with terminateDebuggee: response, exit 0, no VICE of mine left. An untrusted launch is refused with the File > Trust text (internal/dapserver/session.go:91).
+- `go test ./internal/i18n` passes; `GOOS=windows go vet ./internal/cli ./internal/mcp ./internal/lspserver ./internal/dapserver` is clean.
 - New Project dialog (dark EN, light PL at 800x600): all 27 templates are listed in groups (C64, VIC-20, Plus/4, C128, Commander X16, MEGA65), Trackmo is present, the scroll works, the description wraps and ends with an ellipsis, Polish group names are translated.
 
 ## Not checked (ran out of turns)
 
 - Menus (all commands reachable, duplicate keys, items without a disabled reason), the palette, the Settings dialog with the new categories, the Tools window in both languages and both themes (the shots were rendered, only two were viewed).
-- `go test ./internal/i18n`, README comparison table against reality, manual table of contents against sections, CHANGELOG Unreleased completeness, spec-en against spec-pl for the 1.5 items.
-- The Windows build of the CLI (`GOOS=windows go vet` was not run) and what the window does when `pagezero <typo>` is given (a word that is not a command opens the window with that file name by design, cli.go:34).
+- README comparison table against reality, manual table of contents against sections, CHANGELOG Unreleased completeness, spec-en against spec-pl for the 1.5 items.
+- What the window does when `pagezero <typo>` is given (a word that is not a command opens the window with that file name by design, cli.go:34).
