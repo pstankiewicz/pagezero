@@ -539,9 +539,7 @@ func TestSessionFlow(t *testing.T) {
 	if sv["value"] != "$7F (127)" {
 		t.Fatalf("setVariable %v", sv)
 	}
-	if r.dbg.Count("SetRegister A 127") != 1 {
-		t.Fatalf("calls %v", r.dbg.Calls())
-	}
+	r.waitCall("SetRegister A 127", 1)
 	r.fails("setVariable", map[string]any{"variablesReference": refRegisters, "name": "A", "value": "$1234"})
 	r.fails("setVariable", map[string]any{"variablesReference": refRegisters, "name": "Q", "value": "1"})
 
@@ -572,9 +570,7 @@ func TestSessionFlow(t *testing.T) {
 	r.fails("stackTrace", map[string]any{"threadId": 1})
 	r.fails("readMemory", map[string]any{"memoryReference": "$0801", "count": 1})
 	r.ok("pause", map[string]any{"threadId": 1})
-	if r.dbg.Count("Pause") != 1 {
-		t.Fatalf("calls %v", r.dbg.Calls())
-	}
+	r.waitCall("Pause", 1)
 	r.dbg.StopAt(0x0808, debugger.ReasonPause, "src/main.asm", 4)
 	if st := r.event("stopped"); st["reason"] != "pause" {
 		t.Fatalf("pause stop %v", st)
