@@ -1,0 +1,100 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"pagezero/internal/cli"
+)
+
+var toolBuild = &tool{
+	name: "build", title: "Build a target",
+	description: "Build a target of the project the way Build > Build does (incremental: it says up_to_date when nothing changed). " +
+		"Returns ok, the output file, its size and load address, and the problems (errors and warnings) with file, line and column.",
+	schema: obj(map[string]any{
+		"target":  strProp("Target name. Default: the first target.", 100),
+		"rebuild": boolProp("Build again even when nothing changed."),
+	}),
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		var a struct {
+			Target  string `json:"target"`
+			Rebuild bool   `json:"rebuild"`
+		}
+		if r := decode(args, &a); r != nil {
+			return r
+		}
+		ws, r := s.openWith(ctx, a.Target)
+		if r != nil {
+			return r
+		}
+		doc := ws.Build(a.Rebuild)
+		if ctx.Err() != nil {
+			return errResult("Cancelled.")
+		}
+		res := okResult(doc)
+		if !doc.OK {
+			res.isError = false // a failed build is a result the agent works on
+		}
+		return res
+	},
+}
+
+var toolTest = &tool{
+	name: "test", title: "Run the 6502 unit tests",
+	description: "Run the 6502 unit tests (the \"; @test\" comment lines of the assembler sources) on the built-in 6502 core, " +
+		"without VICE, as pagezero test does. Returns the passed, failed and needs_rom counts, one row per test and the problems.",
+	schema: obj(map[string]any{
+		"target":  strProp("Target name. Default: every target that has an assembler source.", 100),
+		"pattern": strProp("Run only the tests whose name contains this text (any case).", 200),
+	}),
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		var a struct {
+			Target  string `json:"target"`
+			Pattern string `json:"pattern"`
+		}
+		if r := decode(args, &a); r != nil {
+			return r
+		}
+		ws, r := s.openWith(ctx, a.Target)
+		if r != nil {
+			return r
+		}
+		doc := ws.Test(a.Target == "", a.Pattern)
+		if ctx.Err() != nil {
+			return errResult("Cancelled.")
+		}
+		return okResult(doc)
+	},
+}
+
+// openWith is open with the context of the call as the context of the build
+// and test code, so a cancelled call stops them.
+func (s *Server) openWith(ctx context.Context, target string) (*cli.Workspace, *toolResult) {
+	if strings.TrimSpace(target) != target || len(target) > 100 {
+		return nil, errResult("Bad target name.")
+	}
+	env := s.cfg.Env
+	env.Ctx = ctx
+	if r := s.trust(); r != nil {
+		return nil, r
+	}
+	ws, probs := cli.Open(s.cfg.Dir, target, env)
+	if ws == nil {
+		return nil, errResult(problemText(probs))
+	}
+	return ws, nil
+}
+
+func problemText(probs []cli.Problem) string {
+	var b strings.Builder
+	b.WriteString("The project cannot be used:\n")
+	for i, p := range probs {
+		if i == 20 {
+			b.WriteString("... and more\n")
+			break
+		}
+		b.WriteString(p.String() + "\n")
+	}
+	return strings.TrimSpace(b.String())
+}

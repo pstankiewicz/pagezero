@@ -18,3 +18,6 @@ history of this file.
 - Sticky fixes ok (scopes debounced >2000 lines, 104 us/keystroke at 30k lines; PL 'Sticky scroll'). Merge into f27-int conflicted in code (input.go, menu.go) after bookmarks/capture: sent back to agent.
 - f27-capture-real merged (dbda2fe8): TestRealRecordAnimation passes; ~46 fps for 50 requested (21.8 ms/frame). Started f27-macros (item 10).
 - f27-sticky merged (3af6e604). Started f27-mcp (item 11).
+- f27-history merged (8d0dd8f9): pre-save text kept in memory (stat only on UI thread), discardHunk keeps a version (untested). Started f27-routines (item 12).
+- f27-mcp merged (5932f0db). Smoke test with the real binary: works, untrusted refused; bug: stdin EOF drops in-flight responses -> f27-mcp-eof. Macros: remerge + manual renumber (9.4 clash) sent back. Started f27-assetdiff (item 13).
+- f27-mcp-eof merged (7be47cd4): real binary now answers all pending calls after EOF (checked by hand).

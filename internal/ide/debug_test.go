@@ -160,3 +160,36 @@ func TestDebugEmulatorCrashEndsTheSession(t *testing.T) {
 		t.Fatal("the crash was not reported as a problem")
 	}
 }
+
+func TestDebugReadsRegistersAndMemory(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 end\n"}, basicProject)
+	fake := idetest.New()
+	fake.Mem[0x0400], fake.Mem[0x0401] = 0x41, 0x42
+	r.attachFn = func(debugger.Options) (DebugSession, error) { return fake, nil }
+	r.startDebug()
+	r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy })
+	d := r.ctl.Debug()
+	if _, err := d.ReadMemory(0x400, 2); !errors.Is(err, ErrNoSession) {
+		t.Fatalf("running program: %v", err)
+	}
+	if _, err := d.Registers(); !errors.Is(err, ErrNoSession) {
+		t.Fatalf("running program: %v", err)
+	}
+	fake.StopAt(0xA7D8, debugger.ReasonBreakpoint, "a.bas", 1)
+	r.wait("stop", func(st Status) bool { return st.Debug.Stopped() })
+	b, err := d.ReadMemory(0x400, 2)
+	if err != nil || len(b) != 2 || b[0] != 0x41 || b[1] != 0x42 {
+		t.Fatalf("read %x, %v", b, err)
+	}
+	if regs, err := d.Registers(); err != nil || regs.PC != 0xA7D8 {
+		t.Fatalf("registers %+v, %v", regs, err)
+	}
+	for _, c := range []struct {
+		addr uint16
+		n    int
+	}{{0, 0}, {0, MaxReadMemory + 1}, {0xFFFF, 2}} {
+		if _, err := d.ReadMemory(c.addr, c.n); err == nil {
+			t.Errorf("read %04x+%d: no error", c.addr, c.n)
+		}
+	}
+}
