@@ -717,3 +717,30 @@ func TestRunArguments(t *testing.T) {
 		t.Fatalf("code %d, output %q", code, out.String())
 	}
 }
+
+func TestEOFStillAnswersPendingCalls(t *testing.T) {
+	r := newRig(t, opts{})
+	r.init()
+	for i := 1; i <= 3; i++ {
+		r.sendRaw(`{"jsonrpc":"2.0","id":` + itoa(100+i) + `,"method":"tools/call","params":{"name":"build","arguments":{}}}`)
+	}
+	r.sendRaw(`{"jsonrpc":"2.0","id":200,"method":"tools/call","params":{"name":"test","arguments":{}}}`)
+	r.in.Close() // stdin EOF at once
+	seen := map[string]bool{}
+	for i := 0; i < 4; i++ {
+		x := r.read()
+		if x.Error != nil || len(x.Result) == 0 {
+			t.Fatalf("answer %d: %+v", i, x)
+		}
+		seen[string(x.ID)] = true
+	}
+	if len(seen) != 4 || !seen["101"] || !seen["200"] {
+		t.Fatalf("answers %v", seen)
+	}
+	select {
+	case <-r.done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("the server did not end")
+	}
+	r.done <- nil
+}

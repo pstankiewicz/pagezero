@@ -47,6 +47,8 @@ func (s *Server) wait(ctx context.Context, timeout time.Duration, cond func() bo
 		case <-tick.C:
 		case <-deadline.C:
 			return cond()
+		case <-s.drain:
+			return cond() // the input ended: answer with what there is
 		case <-ctx.Done():
 			return false
 		}
