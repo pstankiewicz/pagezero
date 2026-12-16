@@ -1,7 +1,10 @@
 package ui
 
 import (
+	"path/filepath"
+
 	"context"
+	"pagezero/internal/localhist"
 	"strings"
 
 	"pagezero/internal/editor/buffer"
@@ -224,6 +227,9 @@ func (s *state) gitHunkAction(mode gitrepo.PatchMode) {
 	od := t.od
 	run := func() {
 		s.gitJob("apply", s.tr.T("git_ok_hunk"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+			if mode == gitrepo.PatchDiscard {
+				s.histKeepFile(filepath.Join(c.Root, filepath.FromSlash(path)), localhist.ActionDiscard)
+			}
 			for _, p := range patches {
 				if err := c.ApplyPatch(ctx, p, mode); err != nil {
 					return nil, err

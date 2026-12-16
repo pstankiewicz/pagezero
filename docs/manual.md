@@ -684,6 +684,12 @@ basic_keyword_case = "lower"  # "lower", "upper" or "keep"
 [git]                         # the Git panel (section 9.1)
 pull = "ff-only"              # "ff-only" (default), "rebase" or "merge"
 
+[history]                     # the local history (section 9.4)
+enabled = true                # false: keep no versions of saved files
+max_versions = 50             # per file
+max_days = 30                 # older versions are dropped
+max_mb = 200                  # all files together; the oldest versions go first
+
 [lsp]                         # clangd for C
 disabled = false
 idle_seconds = 60             # stop clangd this long after the last C file closed
@@ -3607,6 +3613,49 @@ folder and an absolute path are dropped when the file is read. A file outside
 the project, or any file when no folder is open, can be bookmarked too, for the
 session only.
 
+### 9.4 Local history
+
+`File > Local History…` (command `file.localHistory`, also in the right-click
+menu of a tab and in the command palette) opens a panel under the editor with
+the older versions of the shown file. It works without Git and without a
+project.
+
+**When a version is kept.** PageZero keeps the text a file had before it
+changes it: on every save (and Save As over an existing file), and before
+Replace in Files, Rename Symbol, a Git discard (`Discard` in the Changes tab)
+and a Restore from the history itself. A save of text that equals the newest
+version adds nothing. Binary files (a zero byte near the start) and files over
+2 MB are skipped. The copies are written in the background, so saving never
+waits for them. A save keeps the text that was on disk, so the version you are
+editing now is not in the list until the next change.
+
+**The panel.** Versions are listed newest first with their age, the date, the
+action that made them (Save, Replace in Files, Rename, Git discard, Restore)
+and their size. Select one to see a diff against the text in the editor at the
+right (red lines are in that version only, green lines are in the editor now);
+Up and Down move, PageUp and PageDown scroll the diff, Left and Right scroll it
+sideways. `Restore` (Enter or a double click) puts that version into the editor
+as one edit: Undo takes it back, and a toast offers `Undo`. The file on disk is
+not written until you save, and the text you replaced is kept as a new version
+first. `Compare with Current` opens the diff in a read-only tab, `Copy` puts
+the version on the clipboard. These are also the commands
+`file.localHistoryRestore`, `file.localHistoryCompare` and
+`file.localHistoryCopy`. A file that has no name yet has no history. Deleted
+files come back with `Edit > Undo Delete` ([section 9](#9-the-window-and-the-editor)), not from here.
+
+**Settings and limits.** `File > Settings`, row `Keep local history`, turns it
+on or off; `[history]` in `settings.toml` ([section 6](#6-settings)) sets `max_versions`
+(per file, 50), `max_days` (30) and `max_mb` (all files together, 200); the
+oldest versions go first. `File > Local History Actions > Clear Local History…`
+deletes everything after a question that names the size.
+
+**Where it is kept.** In the cache folder of PageZero ([section 21](#21-where-files-live)), under
+`history`, one folder per file named by a hash of the project path and the
+relative path (a file outside a project: its full path). Windows paths and
+CRLF text are kept as they are. A damaged index or copy is ignored, never
+shown. The operating system may empty a cache folder; the history then starts
+again.
+
 ## 10. The 6502 panel, memory map and gutter
 
 **Assembler gutter.** In assembler files the gutter shows each line's address,
@@ -6101,7 +6150,7 @@ key (section 19).
 | What | macOS | Windows | Linux |
 | --- | --- | --- | --- |
 | Settings, `keymap.toml`, `vim.toml`, `session.json`, your `scripts` and `snippets` folders | `~/Library/Application Support/pagezero/` | `%AppData%\pagezero\` | `~/.config/pagezero/` (`$XDG_CONFIG_HOME`) |
-| Cache (HVSC index, clangd flags) | `~/Library/Caches/pagezero/` | `%LocalAppData%\pagezero\` | `~/.cache/pagezero/` (`$XDG_CACHE_HOME`) |
+| Cache (HVSC index, clangd flags, local history in `history/`) | `~/Library/Caches/pagezero/` | `%LocalAppData%\pagezero\` | `~/.cache/pagezero/` (`$XDG_CACHE_HOME`) |
 | Tools installed by the Tools window ([7.9](#79-tools-and-emulators)) | `~/Library/Application Support/pagezero/tools/` | `%LocalAppData%\pagezero\tools\` | `~/.local/share/pagezero/tools/` (`$XDG_DATA_HOME`) |
 | The program | `/Applications/PageZero.app` | where you unzipped it, or `%LOCALAPPDATA%\Programs\PageZero` | `/usr/bin/pagezero` (deb) or where you put it |
 

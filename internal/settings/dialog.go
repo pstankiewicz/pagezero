@@ -231,3 +231,11 @@ func SetRunHotReloadOnSave(path string, on bool) error {
 		return setTableKey(text, "run", "hot_reload_on_save", fmt.Sprint(on)), nil
 	})
 }
+
+// SetHistoryEnabled writes "enabled" in the [history] table, touching only
+// that line.
+func SetHistoryEnabled(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "history", "enabled", fmt.Sprint(on)), nil
+	})
+}
