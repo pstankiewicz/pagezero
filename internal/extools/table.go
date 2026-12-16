@@ -308,6 +308,20 @@ var table = func() []Tool {
 			Probe: execProbe(ParseZX0), Licence: "BSD-3-Clause", Homepage: "https://github.com/einar-saukas/ZX0", WhereKey: "xt_where_zx0",
 		},
 		{
+			// OpenCBM (GPL-2.0-only): d64copy writes a .d64 to a real 1541
+			// through a ZoomFloppy or XUM1541, cbmctrl looks for the drive.
+			// Homebrew and Debian/Ubuntu package it; Windows has an
+			// installer only (locate).
+			ID: "d64copy", Name: "d64copy (OpenCBM)", Group: GroupSupport, Kind: KindProgram, Setting: "tools.d64copy", Program: "d64copy",
+			Probe: execProbe(ParseD64Copy, "--version"), Licence: "GPL-2.0-only", Homepage: "https://opencbm.gitlab.io/opencbm/", WhereKey: "xt_where_opencbm",
+			Recipes: []Recipe{brew("opencbm"), apt(debianPkg+"; "+ubuntuPkg, "opencbm")},
+		},
+		{
+			ID: "cbmctrl", Name: "cbmctrl (OpenCBM)", Group: GroupSupport, Kind: KindProgram, Setting: "tools.cbmctrl", Program: "cbmctrl",
+			Probe: execProbe(ParseCbmCtrl, "--version"), Licence: "GPL-2.0-only", Homepage: "https://opencbm.gitlab.io/opencbm/", WhereKey: "xt_where_opencbm",
+			Recipes: []Recipe{brew("opencbm"), apt(debianPkg+"; "+ubuntuPkg, "opencbm")},
+		},
+		{
 			// Spindle (lft) links a trackmo into a .d64 with an IRQ loader.
 			// The 3.1 archive has prebuilt spin for Windows (32-bit) and
 			// Linux x86_64 and none for macOS (build from source, needs xa),

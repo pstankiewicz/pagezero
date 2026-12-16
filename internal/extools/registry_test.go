@@ -193,3 +193,21 @@ func TestMEGA65ROMLocateOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenCBMVersions(t *testing.T) {
+	if got := ParseD64Copy("d64copy 0.4.99.104\n"); got != "0.4.99.104" {
+		t.Errorf("d64copy: %q", got)
+	}
+	if got := ParseCbmCtrl("cbmctrl version 0.4.99.104, built on Jun 19 2025\n"); got != "0.4.99.104," && got != "0.4.99.104" {
+		t.Errorf("cbmctrl: %q", got)
+	}
+	if ParseD64Copy("command not found") != "" || ParseCbmCtrl("") != "" {
+		t.Error("garbage parsed")
+	}
+	for _, id := range []string{"d64copy", "cbmctrl"} {
+		tl, ok := ByID(id)
+		if !ok || tl.Setting == "" || len(tl.RecipesFor("darwin")) == 0 {
+			t.Errorf("%s: %+v", id, tl)
+		}
+	}
+}

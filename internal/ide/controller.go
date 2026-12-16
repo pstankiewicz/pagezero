@@ -84,6 +84,9 @@ type Deps struct {
 	UltimateVersion func(ctx context.Context, cfg ultimate.Config) (string, error)
 	// UltimateCheck resets the machine and runs a tiny program on it.
 	UltimateCheck func(ctx context.Context, cfg ultimate.Config) (string, error)
+	// Hardware holds the calls to a TeensyROM, a card folder and OpenCBM; nil
+	// fields mean the real ones (see hardware.go).
+	Hardware HardwareDeps
 	// Secrets is the credential store of the Ultimate password. Nil means
 	// none: the password stays where the settings file has it. DefaultDeps
 	// sets the system store.
@@ -321,6 +324,10 @@ type Job struct {
 	// Ultimate sends the built file to the Ultimate set in the user settings
 	// instead of starting VICE. It cannot be combined with Debug.
 	Ultimate bool
+	// Hardware sends the built file to real hardware other than an Ultimate
+	// (see hardware.go); HWFolder is the card folder of HWSDCard.
+	Hardware HWKind
+	HWFolder string
 	// Rebuild builds the target again even when its inputs did not change
 	// (the incremental build cache is ignored, then refreshed).
 	Rebuild bool
@@ -383,6 +390,7 @@ const (
 	KindSnapshotRestored      // a VICE snapshot was restored, Status.Snapshot
 	KindSnapshotFailed        // saving or restoring a snapshot failed, Status.Err
 	KindC64Only               // the project is for another machine and asked for what only a C64 does (Status.C64Only, MachineName)
+	KindHardware              // something with real hardware happened, Status.HW says what
 	KindReloadRefused         // Apply Changes found the change unsafe and wrote nothing (the program runs on), Status.Reload.Reason says why
 )
 
@@ -392,6 +400,7 @@ const (
 	C64OnlyDialect    = "dialect"     // a BASIC extension (Status.DialectName)
 	C64OnlyBasicDebug = "basic-debug" // debugging a BASIC program
 	C64OnlyUltimate   = "ultimate"    // sending to an Ultimate
+	C64OnlyHardware   = "hardware"    // sending to a TeensyROM or writing a 1541 disk
 	C64OnlyNotPRG     = "not-prg"     // running a disk image or cartridge in x16emu or xmega65, which take a PRG
 	C64OnlyMEGA65Net  = "mega65-net"  // debugging in xmega65 on Windows without the user's consent to its network port
 )
@@ -437,6 +446,9 @@ type Status struct {
 
 	// For KindNoVice: the settings key ("vice.c64") and the settings file.
 	SettingsKey, SettingsPath string
+
+	// For KindHardware: what happened (see hardware.go).
+	HW HWStatus
 
 	// For KindSent: what was sent. For KindTestOK: the API version.
 	Sent    ultimate.Kind
@@ -722,6 +734,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			return func(st *Status) { st.Kind = KindC64Only; st.C64Only = C64OnlyUltimate; st.MachineName = name }
 		}
 	}
+	if job.Hardware != "" {
+		job.Run, job.Debug, job.Ultimate = false, false, false
+		if k := c.hardwareRefused(job); k != nil {
+			return k
+		}
+	}
 	set, err := c.deps.LoadSettings()
 	if err != nil {
 		return fail(err)
@@ -808,6 +826,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		st.Diagnostics = res.Diagnostics
 		st.DiagSeq++
 		st.Errors, st.Warnings = errs, warns
+	}
+	if job.Hardware != "" && res.OK {
+		c.publish(built, false)
+		return c.sendHardware(ctx, set, job, res)
 	}
 	if job.Ultimate && res.OK {
 		c.publish(built, false)

@@ -192,3 +192,9 @@ func versionParts(v string) []int {
 	}
 	return out
 }
+
+// ParseD64Copy reads "d64copy 0.4.99.104" from "d64copy --version".
+func ParseD64Copy(out string) string { return versionAfter(out, "d64copy ") }
+
+// ParseCbmCtrl reads "cbmctrl version 0.4.99.104, built on Jun 19 2025".
+func ParseCbmCtrl(out string) string { return versionAfter(out, "version ") }

@@ -225,6 +225,7 @@ type state struct {
 	prev                   previewPanel
 	trust                  trustState
 	mega65Warned           bool     // the Windows network warning of the MEGA65 debugger was accepted in this run
+	hw                     hwUI     // real hardware: the next job's target, cached checks
 	lastJob                jobKind  // the kind of the last build, run or debug asked for
 	mm                     memmapUI // the memory map panel
 	mus                    musicUI  // the music panel (music.go)

@@ -10,6 +10,9 @@ func (s *state) specificReason(c ide.Command) string {
 	if s.gt.rec != nil && startsJob(c) {
 		return s.tr.T("why_recording")
 	}
+	if r := s.hardwareReason(c); r != "" {
+		return r
+	}
 	switch c {
 	case ide.CmdViewFlow, ide.CmdFlowRefresh:
 		return s.flowReason(c)
