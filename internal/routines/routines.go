@@ -75,6 +75,9 @@ type Func struct {
 	OutEN    string
 	OutPL    string
 	Cycles   []CycleRow
+	// Template marks a routine that is a starting point for the user's own
+	// code (an interrupt handler): its cost is the user's, so it has no cycles.
+	Template bool
 }
 
 // In returns what the routine takes, in lang.
@@ -295,6 +298,8 @@ func Parse(text string) (Routine, error) {
 					f.OutEN = v
 				case "out.pl":
 					f.OutPL = v
+				case "template":
+					f.Template = v == "yes"
 				case "cycles":
 					p := strings.Split(v, "|")
 					if len(p) != 4 {
@@ -331,8 +336,8 @@ func (r Routine) check() error {
 		return fmt.Errorf("%s: code and test are needed", r.ID)
 	case len(r.Funcs) == 0:
 		return fmt.Errorf("%s: no routine entry", r.ID)
-	case r.ZPSize > 0 && !strings.Contains(r.Code, ZPPlaceholder):
-		return fmt.Errorf("%s: uses zero page but has no %s", r.ID, ZPPlaceholder)
+	case r.ZPSize > 0 && r.ZPConst() == "":
+		return fmt.Errorf("%s: uses zero page but has no \"name = %s\" line", r.ID, ZPPlaceholder)
 	case r.ZPSize > 0 && ValidZP(r, r.ZPDefault) != nil:
 		return fmt.Errorf("%s: bad default zero page address", r.ID)
 	}

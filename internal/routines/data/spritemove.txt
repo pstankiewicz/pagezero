@@ -1,0 +1,95 @@
+id: spritemove
+order: 40
+title.en: Sprite position with the X high bit
+title.pl: Pozycja sprite'a z bitem MSB współrzędnej X
+summary.en: Keeps a sprite at a 9 bit X and an 8 bit Y, moves X by a signed step and writes the VIC registers including $D010.
+summary.pl: Trzyma sprite'a na 9-bitowym X i 8-bitowym Y, przesuwa X o krok ze znakiem i zapisuje rejestry VIC razem z $D010.
+tags: sprite, vic-ii, movement
+zp: size=3 default=$fb
+zpnote.en: +0 spr_xl (X bits 0 to 7), +1 spr_xh (X bit 8, 0 or 1), +2 spr_y.
+zpnote.pl: +0 spr_xl (bity 0 do 7 współrzędnej X), +1 spr_xh (bit 8 X, 0 lub 1), +2 spr_y.
+
+== help.en
+The VIC-II has one byte of X position per sprite at $D000, $D002, ... and a ninth bit for all eight sprites in $D010 (bit n for sprite n). The visible screen starts at X = 24 and ends at X = 343, so a sprite needs the ninth bit to reach the right half. This routine keeps the position in three zero page bytes, so the program can work with 9 bit X in one place and write it out per sprite.
+
+spr_addx adds a signed step (-128 to 127) to X and keeps it in 0 to 511. spr_place takes the sprite number in X and writes the X low byte, Y and the right bit of $D010, without touching the other sprites' bits. Visible area: X 24 to 343, Y 50 to 249 for a 25 row screen (a sprite is 24 wide and 21 high).
+
+Call spr_place after every change, or once per frame. To move several sprites keep one set of three bytes per sprite and copy it to spr_xl before the call. spr_addx does not stop at the edges: compare spr_xh and spr_xl yourself where the screen ends.
+== help.pl
+VIC-II ma po jednym bajcie położenia X na sprite'a pod $D000, $D002, ... i dziewiąty bit dla wszystkich ośmiu sprite'ów w $D010 (bit n dla sprite'a n). Widoczny ekran zaczyna się od X = 24 i kończy na X = 343, więc sprite potrzebuje dziewiątego bitu, by dojść do prawej połowy. Procedura trzyma położenie w trzech bajtach zero page, więc program liczy 9-bitowy X w jednym miejscu i zapisuje go osobno dla każdego sprite'a.
+
+spr_addx dodaje krok ze znakiem (-128 do 127) do X i trzyma go w 0 do 511. spr_place bierze numer sprite'a w X i zapisuje młodszy bajt X, Y i właściwy bit $D010, nie ruszając bitów pozostałych sprite'ów. Obszar widoczny: X 24 do 343, Y 50 do 249 przy ekranie 25 wierszy (sprite ma 24 punkty szerokości i 21 wysokości).
+
+Wołaj spr_place po każdej zmianie albo raz na ramkę. By ruszać kilka sprite'ów, trzymaj po trzy bajty na sprite'a i kopiuj je do spr_xl przed wywołaniem. spr_addx nie zatrzymuje się na brzegach: porównaj spr_xh i spr_xl samodzielnie tam, gdzie kończy się ekran.
+
+== routine spr_addx
+clobbers: A, Y
+in.en: A = signed step, -128 to 127
+in.pl: A = krok ze znakiem, -128 do 127
+out.en: spr_xh:spr_xl = X plus the step, modulo 512
+out.pl: spr_xh:spr_xl = X plus krok, modulo 512
+cycles: 31 | step forward over 255 | step forward | krok w przód
+cycles: 32 | step back over 0 | step back | krok w tył
+
+== routine spr_place
+clobbers: A, Y
+in.en: X = sprite number 0 to 7; spr_xl, spr_xh, spr_y = position
+in.pl: X = numer sprite'a 0 do 7; spr_xl, spr_xh, spr_y = położenie
+out.en: the sprite's X, Y and bit of $D010 are written
+out.pl: X, Y sprite'a i jego bit w $D010 zapisane
+cycles: 46 | place with X high bit set | X bit 8 set | bit 8 X ustawiony
+cycles: 47 | place with X high bit clear | X bit 8 clear | bit 8 X wyczyszczony
+
+== code
+spr_zp = @ZP@
+spr_xl = spr_zp
+spr_xh = spr_zp+1
+spr_y = spr_zp+2
+
+spr_addx                 ; A = signed step
+        ldy #0
+        cmp #$80
+        bcc spr_ax1
+        dey              ; negative: the high byte of the step is $ff
+spr_ax1
+        clc
+        adc spr_xl
+        sta spr_xl
+        tya
+        adc spr_xh
+        and #1           ; 9 bits
+        sta spr_xh
+        rts
+
+spr_place                ; X = sprite number
+        txa
+        asl
+        tay              ; Y = 2 * sprite
+        lda spr_xl
+        sta $d000,y
+        lda spr_y
+        sta $d001,y
+        lda spr_bit,x
+        ldy spr_xh
+        bne spr_set
+        eor #$ff
+        and $d010        ; X bit 8 off
+        sta $d010
+        rts
+spr_set
+        ora $d010        ; X bit 8 on
+        sta $d010
+        rts
+
+spr_bit
+        .byte $01,$02,$04,$08,$10,$20,$40,$80
+
+== test
+; @test "step forward over 255" call spr_addx a=4 mem[spr_xl]=$fe,$00 expect mem[spr_xl]=$02,$01 cycles=31
+; @test "step back over 0" call spr_addx a=$fd mem[spr_xl]=$01,$01 expect mem[spr_xl]=$fe,$00 cycles=32
+; @test "step wraps at 512" call spr_addx a=2 mem[spr_xl]=$ff,$01 expect mem[spr_xl]=$01,$00
+; @test "step of zero" call spr_addx a=0 mem[spr_xl]=$40,$01 expect mem[spr_xl]=$40,$01
+; @test "step of -128" call spr_addx a=$80 mem[spr_xl]=$90,$00 expect mem[spr_xl]=$10,$00
+; @test "place with X high bit set" call spr_place x=3 mem[spr_xl]=$40,$01,$80 mem[$d010]=$01 expect mem[$d006]=$40,$80 mem[$d010]=$09 cycles=46
+; @test "place with X high bit clear" call spr_place x=3 mem[spr_xl]=$40,$00,$80 mem[$d010]=$ff expect mem[$d006]=$40,$80 mem[$d010]=$f7 cycles=47
+; @test "sprite 0 does not touch the others" call spr_place x=0 mem[spr_xl]=$10,$00,$33 mem[$d010]=$fe expect mem[$d000]=$10,$33 mem[$d010]=$fe

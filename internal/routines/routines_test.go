@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -84,7 +85,7 @@ func TestEmbeddedDataIsValid(t *testing.T) {
 			t.Errorf("%s has no tags", r.ID)
 		}
 		for _, f := range r.Funcs {
-			if f.InEN == "" || f.InPL == "" || f.OutEN == "" || f.OutPL == "" || f.Clobbers == "" || len(f.Cycles) == 0 {
+			if f.InEN == "" || f.InPL == "" || f.OutEN == "" || f.OutPL == "" || f.Clobbers == "" || len(f.Cycles) == 0 && !f.Template {
 				t.Errorf("%s %s: incomplete entry %+v", r.ID, f.Label, f)
 			}
 		}
@@ -136,6 +137,7 @@ func TestHelpCyclesMatchTheCore(t *testing.T) {
 						t.Errorf("%s: help names the test %q, which does not exist", f.Label, c.Test)
 					case int(rr.Cycles) != c.N:
 						t.Errorf("%s: help says %d cycles for %q, the core counts %d", f.Label, c.N, c.Test, rr.Cycles)
+						fixCycles(t, r.ID, c.Test, int(rr.Cycles))
 					}
 					if c.LabelEN == "" || c.LabelPL == "" {
 						t.Errorf("%s: a cycles row without text", f.Label)
@@ -360,5 +362,32 @@ func TestDialectFor(t *testing.T) {
 	}
 	if _, ok := DialectFor("ca65"); ok {
 		t.Error("ca65 has no routines")
+	}
+}
+
+// fixCycles writes a measured number into the data file when
+// PAGEZERO_ROUTINES_FIX=1: the "cycles:" row and the cycles=N of the @test
+// line of that test. Run go run ./tools/zdata afterwards.
+func fixCycles(t *testing.T, id, test string, n int) {
+	if os.Getenv("PAGEZERO_ROUTINES_FIX") != "1" {
+		return
+	}
+	path := filepath.Join("data", id+".txt")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(b), "\n")
+	for i, ln := range lines {
+		switch {
+		case strings.HasPrefix(ln, "cycles: ") && strings.Contains(ln, "| "+test+" |"):
+			lines[i] = "cycles: " + strconv.Itoa(n) + ln[strings.Index(ln, " |"):]
+		case strings.HasPrefix(ln, "; @test \""+test+"\" ") && strings.Contains(ln, " cycles="):
+			j := strings.LastIndex(ln, " cycles=")
+			lines[i] = ln[:j] + " cycles=" + strconv.Itoa(n)
+		}
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

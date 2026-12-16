@@ -128,19 +128,16 @@ func Header(r Routine, d Dialect, zp int) string {
 	return b.String()
 }
 
-// zpLabel is the name of the constant that holds the zero page base: the
+// ZPConst is the name of the constant that holds the zero page base: the
 // first "name = @ZP@" line of the code.
-func (r Routine) zpLabel() string {
+func (r Routine) ZPConst() string {
 	for _, ln := range strings.Split(r.Code, "\n") {
 		if i := strings.Index(ln, "= "+ZPPlaceholder); i > 0 {
-			return strings.TrimSuffix(strings.TrimSpace(ln[:i]), "_zp")
+			return strings.TrimSpace(ln[:i])
 		}
 	}
-	return r.ID
+	return ""
 }
-
-// ZPConst is the name of the constant that holds the zero page base.
-func (r Routine) ZPConst() string { return r.zpLabel() + "_zp" }
 
 // Source is the text of the routine in dialect d with the zero page at zp:
 // a comment header, then the code. It is what Insert at Cursor puts in the
