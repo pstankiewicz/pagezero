@@ -273,6 +273,11 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(code, whyFile)
 	case ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles:
 		return gate(s.exp.rootPath() != "", whyProject)
+	case ide.CmdEditToggleBookmark, ide.CmdEditNameBookmark:
+		t := s.fgroup().cur()
+		return gate(t != nil && t.od != nil && s.bmKey(t.od) != "", whyFile)
+	case ide.CmdGoNextBookmark, ide.CmdGoPrevBookmark, ide.CmdEditClearBookmarks:
+		return gate(s.ctl.Bookmarks.Len() > 0, whyGeneric)
 	case ide.CmdGoRefNext, ide.CmdGoRefPrev:
 		return gate(s.refs.visible && len(s.refs.rows) > 1, whyGeneric)
 	case ide.CmdEditUndoBulk:
@@ -416,6 +421,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles, ide.CmdEditUndoBulk, ide.CmdEditUndoDelete),
 				[]menuItem{{label: s.tr.T("menu_undo_delete_list"), disabled: len(s.trashStack) < 2, sub: s.undoDeleteItems}}, sepItem,
 				cmds(ide.CmdEditInsertSnippet, ide.CmdEditOpenSnippets), sepItem,
+				cmds(ide.CmdEditToggleBookmark, ide.CmdEditNameBookmark, ide.CmdEditClearBookmarks), sepItem,
 				cmds(ide.CmdEditRename, ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditAutoNumber, ide.CmdEditVim), sepItem,
 				cmds(ide.CmdEditContextMenu, ide.CmdQuickFix))
 		}},
@@ -431,7 +437,7 @@ func (s *state) initMenu() {
 				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
 			}
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar), sepItem,
-				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp),
+				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdViewBookmarks, ide.CmdToggleHelp),
 				subm(s.tr.T("menu_view_split"), ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup),
 				subm(s.tr.T("menu_view_editor"), ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewFoldComments, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage),
 				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
@@ -444,7 +450,7 @@ func (s *state) initMenu() {
 				}}}, sepItem, cmds(ide.CmdViewMenu))
 		}},
 		{s.tr.T("menu_go"), func() []menuItem {
-			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoSymbol, ide.CmdGoLine, ide.CmdGoAddress, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdGoRefNext, ide.CmdGoRefPrev), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev, ide.CmdTabOrderNext, ide.CmdTabOrderPrev), sepItem,
+			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoSymbol, ide.CmdGoLine, ide.CmdGoAddress, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdGoRefNext, ide.CmdGoRefPrev, ide.CmdGoNextBookmark, ide.CmdGoPrevBookmark), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev, ide.CmdTabOrderNext, ide.CmdTabOrderPrev), sepItem,
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {

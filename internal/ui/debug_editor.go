@@ -36,10 +36,11 @@ func (s *state) debugMenuItems(c *menuCtx) []menuItem {
 // gutterMenu is the context menu of the breakpoint column for a 0-based line.
 func (s *state) gutterMenu(od *openDoc, line int) []menuItem {
 	if s.relPath(od) == "" {
-		return nil
+		return s.bookmarkMenu(od, line)
 	}
 	return join(
 		[]menuItem{{label: s.tr.T("dbg_ctx_toggle_bp"), act: func() { s.toggleBreakpoint(od, line+1) }}},
+		s.bookmarkMenu(od, line),
 		s.debugItems(od, line+1, "", hoverTarget{})[:gutterDebugItems])
 }
 
