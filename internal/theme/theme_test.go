@@ -109,6 +109,14 @@ func TestContrast(t *testing.T) {
 		ps = append(ps,
 			pair{"Plain/Selection", e.Kinds[syntax.Plain], e.Selection, AABody},
 			pair{"GutterText/Gutter", e.GutterText, e.Gutter, AAUI},
+			pair{"InlineText/Background", e.InlineText, e.Background, AABody},
+			pair{"InlineText/CurrentLine", e.InlineText, e.CurrentLine, AABody},
+			pair{"InlineText/Exec", e.InlineText, e.Exec, AABody},
+			pair{"InlineText/ExecDrive", e.InlineText, e.ExecDrive, AABody},
+			pair{"ValueChanged/Background", e.ValueChanged, e.Background, AABody},
+			pair{"ValueChanged/CurrentLine", e.ValueChanged, e.CurrentLine, AABody},
+			pair{"ValueChanged/Exec", e.ValueChanged, e.Exec, AABody},
+			pair{"ValueChanged/ExecDrive", e.ValueChanged, e.ExecDrive, AABody},
 			pair{"Caret/Background", e.Caret, e.Background, AAUI})
 		for _, p := range ps {
 			if r := Contrast(p.fg, p.bg); r < p.min {

@@ -52,6 +52,10 @@ type Style struct {
 	// debugger stopped on. ExecDrive is that line's colour when it is a
 	// disk drive's position, and DriveArrow the colour of its arrow.
 	Breakpoint, Exec, ExecDrive, DriveArrow color.NRGBA
+	// InlineText is the colour of the inline debug values and the hints at
+	// the line end; unlike GutterText it keeps body contrast on the stop
+	// line. Unset, GutterText is used.
+	InlineText color.NRGBA
 	// ChangeAdded, ChangeModified and ChangeDeleted are the colours of the
 	// change markers of the gutter.
 	ChangeAdded, ChangeModified, ChangeDeleted color.NRGBA
@@ -83,6 +87,7 @@ var DefaultStyle = func() Style {
 		Background:     rgb(0x1d1f26),
 		Gutter:         rgb(0x1a1c22),
 		GutterText:     rgb(0x5c6370),
+		InlineText:     rgb(0x8a93a3),
 		CurrentLine:    rgb(0x252830),
 		Selection:      rgb(0x3a4a6b),
 		Caret:          rgb(0xe5c07b),
@@ -761,6 +766,10 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	gutterMat := material(gtx, e.Style.GutterText)
 	changedMat := material(gtx, e.Style.ValueChanged)
+	inlineMat := gutterMat
+	if e.Style.InlineText.A != 0 {
+		inlineMat = material(gtx, e.Style.InlineText)
+	}
 	e.lensHits = e.lensHits[:0]
 	paint.FillShape(gtx.Ops, e.Style.Gutter, clip.Rect{Max: image.Pt(e.gutterW, e.size.Y)}.Op())
 
@@ -928,7 +937,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 				}
 				nx := e.gutterW - foldW - infoW - gtx.Dp(8) - len(num)*int(e.gutAdv)/64 - int(e.gutAdv)/64
 				e.drawGutterText(tgtx, label, num, float32(nx), y, gutterMat)
-				if e.Info != nil {
+				if e.Info != nil && !e.infoOff {
 					e.drawInfo(tgtx, label, gutterMat, e.Info(ln), y, e.gutterW-foldW)
 				}
 				if folded || fold.Foldable(e.Buf, e.folds.rules, ln) {
@@ -976,7 +985,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 						note = e.ExecNote
 					}
 					x0 := float32(e.gutterW) + e.colX(e.colOf[len(e.line)]) + 2*float32(e.advance)/64
-					e.drawInline(tgtx, label, segs, note, x0, y, textW, gutterMat, changedMat)
+					e.drawInline(tgtx, label, segs, note, x0, y, textW, inlineMat, changedMat)
 					hintDone = true
 				}
 			}
@@ -989,7 +998,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 				}
 				if hint != "" {
 					x := float32(e.gutterW) + e.colX(e.colOf[len(e.line)]) + 2*float32(e.advance)/64
-					e.drawText(tgtx, label, hint, x, y, gutterMat)
+					e.drawText(tgtx, label, hint, x, y, inlineMat)
 				}
 			}
 

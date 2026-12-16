@@ -129,47 +129,58 @@ func (s *state) layoutScratchpad(gtx layout.Context) layout.Dimensions {
 	}
 	y += bh + gap
 
-	// The buttons, wrapped to the width.
-	x, rowTop := pad, y
-	place := func(w int) image.Rectangle {
-		if x > pad && x+w > W-pad {
-			x, rowTop = pad, rowTop+bh+gap
-		}
-		r := image.Rect(x, rowTop, x+w, rowTop+bh)
-		x += w + gap
-		return r
-	}
-	enabled := func(c ide.Command) bool { on, _ := s.scratchCmdState(c); return on }
-	spec := func(label string, ic icons.Icon, c ide.Command, v kit.Variant) btnSpec {
-		return btnSpec{label: label, icon: ic, cmd: c, variant: v, size: kit.Small, off: !enabled(c), tip: label}
-	}
-	runB := spec(s.tr.T("scratch_run"), icons.Play, ide.CmdScratchpadRun, kit.Primary)
-	resetB := spec(s.tr.T("scratch_reset"), icons.RotateCcw, ide.CmdScratchpadReset, kit.Secondary)
-	copyB := spec(s.tr.T("scratch_copy"), icons.Copy, ide.CmdScratchpadCopy, kit.Secondary)
-	p.rects.run = place(s.btnW(gtx, runB))
-	if s.btn(gtx, &p.btnRun, p.rects.run, runB) {
-		s.scratchRun()
-	}
-	p.rects.reset = place(s.btnW(gtx, resetB))
-	if s.btn(gtx, &p.btnReset, p.rects.reset, resetB) {
-		s.scratchReset()
-	}
-	p.rects.copy = place(s.btnW(gtx, copyB))
-	if s.btn(gtx, &p.btnCopy, p.rects.copy, copyB) {
-		s.scratchCopy()
-	}
-	symLabel := s.tr.T("scratch_symbols")
-	symOff := !enabled(ide.CmdScratchpadSymbols)
-	sym := place(gtx.Dp(kit.CheckSize) + gtx.Dp(theme.Space2) + s.textW(gtx, symLabel, shellTextSp))
-	p.rects.sym = sym
-	if clicked, _ := s.checkbox(gtx, &p.btnSym, sym.Min, bh, symLabel, p.symbols, symOff); clicked {
-		s.disp.Do(ide.CmdScratchpadSymbols)
-	}
-	y = rowTop + bh + gap
-
-	// The input.
+	// A short panel drops the buttons (the commands stay in the menus and the
+	// palette), so that the input and a line of output always show: that is
+	// when the buttons, wrapped to the width, would push them out.
 	lineH := gtx.Sp(findTextSp) + gtx.Sp(findTextSp)/3
 	inH := padInputLines*lineH + gtx.Dp(8)
+	btnsW := s.btnW(gtx, btnSpec{label: s.tr.T("scratch_run"), icon: icons.Play, variant: kit.Primary, size: kit.Small}) +
+		s.btnW(gtx, btnSpec{label: s.tr.T("scratch_reset"), icon: icons.RotateCcw, variant: kit.Secondary, size: kit.Small}) +
+		s.btnW(gtx, btnSpec{label: s.tr.T("scratch_copy"), icon: icons.Copy, variant: kit.Secondary, size: kit.Small}) +
+		gtx.Dp(kit.CheckSize) + gtx.Dp(theme.Space2) + s.textW(gtx, s.tr.T("scratch_symbols"), shellTextSp) + 4*gap
+	btnRows := 2 + btnsW/max(W-2*pad, 1) // one more than the least, for the wrapping
+	p.rects.run, p.rects.reset, p.rects.copy, p.rects.sym = image.Rectangle{}, image.Rectangle{}, image.Rectangle{}, image.Rectangle{}
+	if H >= y+btnRows*(bh+gap)+inH+gap+lineH {
+		// The buttons, wrapped to the width.
+		x, rowTop := pad, y
+		place := func(w int) image.Rectangle {
+			if x > pad && x+w > W-pad {
+				x, rowTop = pad, rowTop+bh+gap
+			}
+			r := image.Rect(x, rowTop, x+w, rowTop+bh)
+			x += w + gap
+			return r
+		}
+		enabled := func(c ide.Command) bool { on, _ := s.scratchCmdState(c); return on }
+		spec := func(label string, ic icons.Icon, c ide.Command, v kit.Variant) btnSpec {
+			return btnSpec{label: label, icon: ic, cmd: c, variant: v, size: kit.Small, off: !enabled(c), tip: label}
+		}
+		runB := spec(s.tr.T("scratch_run"), icons.Play, ide.CmdScratchpadRun, kit.Primary)
+		resetB := spec(s.tr.T("scratch_reset"), icons.RotateCcw, ide.CmdScratchpadReset, kit.Secondary)
+		copyB := spec(s.tr.T("scratch_copy"), icons.Copy, ide.CmdScratchpadCopy, kit.Secondary)
+		p.rects.run = place(s.btnW(gtx, runB))
+		if s.btn(gtx, &p.btnRun, p.rects.run, runB) {
+			s.scratchRun()
+		}
+		p.rects.reset = place(s.btnW(gtx, resetB))
+		if s.btn(gtx, &p.btnReset, p.rects.reset, resetB) {
+			s.scratchReset()
+		}
+		p.rects.copy = place(s.btnW(gtx, copyB))
+		if s.btn(gtx, &p.btnCopy, p.rects.copy, copyB) {
+			s.scratchCopy()
+		}
+		symLabel := s.tr.T("scratch_symbols")
+		symOff := !enabled(ide.CmdScratchpadSymbols)
+		sym := place(gtx.Dp(kit.CheckSize) + gtx.Dp(theme.Space2) + s.textW(gtx, symLabel, shellTextSp))
+		p.rects.sym = sym
+		if clicked, _ := s.checkbox(gtx, &p.btnSym, sym.Min, bh, symLabel, p.symbols, symOff); clicked {
+			s.disp.Do(ide.CmdScratchpadSymbols)
+		}
+		y = rowTop + bh + gap
+	}
+
+	// The input.
 	in := image.Rect(pad, y, W-pad, y+inH)
 	p.rects.input = in
 	s.padInput(gtx, in)

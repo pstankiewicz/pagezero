@@ -260,7 +260,11 @@ func (s *state) insertSnippetList() {
 	}
 	if len(items) == 0 {
 		// An empty list says how to fill it and offers the command.
-		items = []palItem{{title: s.tr.TF("snip_list_empty", map[string]any{"Lang": od.doc.Lang.ID}), enabled: true, run: s.openSnippets}}
+		name := od.doc.Lang.Name
+		if name == "" {
+			name = s.tr.T("lang_plain_text")
+		}
+		items = []palItem{{title: s.tr.TF("snip_list_empty", map[string]any{"Lang": name}), enabled: true, run: s.openSnippets}}
 	}
 	s.openRefs(s.tr.T("snip_list_hint"), items)
 }

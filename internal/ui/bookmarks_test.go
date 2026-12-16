@@ -253,3 +253,15 @@ func TestBookmarkPreviewLoadsInTheBackground(t *testing.T) {
 		t.Fatalf("preview %q", got)
 	}
 }
+
+// TestBookmarkTitleDoesNotRepeat checks that the panel title is the count
+// alone: the panel's own name is not said twice.
+func TestBookmarkTitleDoesNotRepeat(t *testing.T) {
+	for lang, want := range map[string]string{"en": "3 bookmarks", "pl": "3 zakładki"} {
+		h := bmProject(t, lang)
+		got := h.s.tr.TF("bm_title", map[string]any{"Count": h.s.bmCount(3)})
+		if got != want {
+			t.Errorf("%s: title %q, want %q", lang, got, want)
+		}
+	}
+}
