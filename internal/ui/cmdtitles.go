@@ -6,6 +6,21 @@ import "pagezero/internal/ide"
 // literal, so the translation checks can see it is used.
 func (s *state) cmdTitle(c ide.Command) string {
 	switch c {
+	case ide.CmdEditMacroRecord:
+		if s.mac.rec {
+			return s.tr.T("cmd_edit_macroStop")
+		}
+		return s.tr.T("cmd_edit_macroRecord")
+	case ide.CmdEditMacroPlay:
+		return s.tr.T("cmd_edit_macroPlay")
+	case ide.CmdEditMacroPlayN:
+		return s.tr.T("cmd_edit_macroPlayN")
+	case ide.CmdEditMacroSave:
+		return s.tr.T("cmd_edit_macroSave")
+	case ide.CmdEditMacroRun:
+		return s.tr.T("cmd_edit_macroRun")
+	case ide.CmdEditMacroManage:
+		return s.tr.T("cmd_edit_macroManage")
 	case ide.CmdFileNew:
 		return s.tr.T("cmd_file_new")
 	case ide.CmdFileNewProject:

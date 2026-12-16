@@ -301,6 +301,7 @@ type state struct {
 	pal        palette
 	scr        scriptState               // user scripts (scripts.go)
 	snip       snipState                 // snippets (snippets.go)
+	mac        macroState                // keyboard macros (macro.go)
 	binReq     bool                      // the hex tab takes the keyboard on the next frame
 	toolMem    map[string][]toolMemField // the last values of the tool dialogs, this session
 	td         *toolDlg                  // the open tool dialog (tables, gradients, text, calculator)
@@ -640,6 +641,7 @@ func (s *state) newEditor(od *openDoc) *view.Editor {
 	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
 	e.Heat = func(line int) float32 { return s.heatAt(od, line) }
 	e.Coverage = func(line int) view.CoverMark { return s.coverAt(od, line) }
+	e.MacroRec = s.macroRecord
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
 	e.SetSticky(s.crumb.stickyOn)
@@ -754,6 +756,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.poll()
 	s.scriptsPoll()
 	s.snipPoll()
+	s.macroPoll()
 	s.lspPoll()
 	s.assistPoll()
 	s.csPoll()
@@ -770,6 +773,7 @@ func (s *state) layout(gtx layout.Context) {
 		s.edQueue = s.edQueue[1:]
 		f()
 	}
+	s.macroTick()
 	startOn := s.startScreenOn()
 	if startOn && !s.start.shown {
 		s.start.focusReq = true

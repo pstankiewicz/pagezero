@@ -6,6 +6,7 @@ import (
 	"gioui.org/io/key"
 
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/macro"
 	"pagezero/internal/snippet"
 )
 
@@ -50,7 +51,11 @@ func (e *Editor) SnippetOK() bool {
 // cursors are dropped. It reports whether it inserted.
 func (e *Editor) InsertSnippet(t *snippet.Template) bool {
 	p := e.prim()
-	return e.insertSnippetAt(t, p.lo(), p.hi())
+	if !e.insertSnippetAt(t, p.lo(), p.hi()) {
+		return false
+	}
+	e.macroCompletion(macro.KindSnippet, t.Body, 0)
+	return true
 }
 
 func (e *Editor) insertSnippetAt(t *snippet.Template, start, end int) bool {

@@ -3729,6 +3729,76 @@ CRLF text are kept as they are. A damaged index or copy is ignored, never
 shown. The operating system may empty a cache folder; the history then starts
 again.
 
+### 9.5 Keyboard macros
+
+Outside the Vim mode (which keeps its own `q` registers) PageZero records a
+sequence of editor actions and plays it back. Everything is under
+**Edit > Macros** and in the command palette:
+
+- **Record Macro** (`edit.macroRecord`) starts the recording; the status bar
+  shows a red dot and "Recording macro". The same command (now **Stop
+  Recording Macro**) or a click on that mark stops it. Escape does not stop
+  it, because Escape is an editor key.
+- **Play Macro** (`edit.macroPlay`) plays the last recorded macro.
+- **Play Macro Several Times…** (`edit.macroPlayN`) asks for N (1 to 100000), or
+  you press **Until end of file**: the macro repeats until a play changes
+  nothing or the cursor does not move down to a later line (so a macro that
+  ends with Down walks the file). Playing runs in the background with a
+  "Playing macro" mark in the status bar; click it or press Escape to stop.
+- **Save Macro…** (`edit.macroSave`) keeps the last macro under a name,
+  **Play Saved Macro…** (`edit.macroRun`) picks one from a list and
+  **Manage Macros…** (`edit.macroManage`) renames or deletes them.
+
+Recorded: keys the editor handles (cursor moves, selections, Enter, Tab,
+Backspace, Delete, Ctrl or Cmd+D and the other multiple-cursor keys), typed text
+and IME commits (typed characters become one step), pasted text (the text is
+kept, not the clipboard), an accepted completion or snippet (with the typing
+into its tab stops), and the editor commands of the menus: Cut, Copy, Select
+All, the multiple-cursor commands, Find Next, Find Previous and Select All
+Matches (with the search text and the options Case, Word and Regex, so the
+macro finds its own text), folding and Toggle Bookmark. Not recorded: other
+window, panel and menu commands, mouse clicks and selections, undo and redo,
+save, and the completion key. The status line says "Not recorded in the
+macro: …" the first time one is skipped. Every play (and every repeat of "N
+times") is one undo step.
+
+The commands are off, with the reason shown in the menu and the palette, when
+no text is open, the text is read only, nothing is recorded or saved yet, or
+the Vim mode is on.
+
+Saved macros are in `macros.toml` in the settings folder, a readable list of
+steps:
+
+```toml
+[[macro]]
+name = "Comment the line"
+
+[[macro.step]]
+kind = "key"
+key = "Home"
+
+[[macro.step]]
+kind = "text"
+text = "; "
+```
+
+Step kinds are `key` (`Mod` is Cmd on a Mac and Ctrl elsewhere, so a macro
+works on every system), `text`, `paste`, `insert` and `snippet` (`back` bytes
+before the cursor are replaced) and `cmd` (an editor command id from the list
+above, for find with `text` and `opts = "case,word,regex"`). A macro never runs
+a program or a script: a `cmd` step that names anything else is refused. The
+file is capped (1 MB, 200 macros, 5000 steps each); a macro with a mistake is
+left out and listed in the Problems panel (a click opens the file), and the
+file is kept as `macros.toml.bak` before PageZero writes it again.
+
+There are no default keys for these commands: the usual keys are taken in at
+least one of the Default, VS Code and JetBrains presets or by the system. Bind
+the commands in `keymap.toml` if you use them often, for example
+`"Mod+Alt+R" = "edit.macroRecord"`.
+
+Not verified by hand on a real window: mouse-driven selections are not
+recorded, and Cut and Copy in a macro use the real clipboard.
+
 ## 10. The 6502 panel, memory map and gutter
 
 **Assembler gutter.** In assembler files the gutter shows each line's address,

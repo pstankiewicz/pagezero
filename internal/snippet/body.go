@@ -44,6 +44,9 @@ type Stop struct {
 type Template struct {
 	Text  string
 	Stops []Stop
+	// Body is the source the template was parsed from (a keyboard macro
+	// keeps it to insert the snippet again).
+	Body string
 }
 
 // ErrBody is the type of errors of ParseBody; Col is the 1-based byte column
@@ -79,7 +82,9 @@ func ParseBody(body string) (*Template, error) {
 	if err := p.run(); err != nil {
 		return nil, err
 	}
-	return p.build(), nil
+	t := p.build()
+	t.Body = body
+	return t, nil
 }
 
 type bodyParser struct {

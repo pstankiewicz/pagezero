@@ -16,6 +16,7 @@ import (
 	"gioui.org/widget"
 
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/macro"
 	"pagezero/internal/snippet"
 )
 
@@ -259,8 +260,11 @@ func (e *Editor) completionKey(ev key.Event) bool {
 		it := c.items[c.sel]
 		caret := e.CaretOffset()
 		e.cmp = nil
-		if it.Snippet == nil || !e.insertSnippetAt(it.Snippet, c.anchor, caret) {
+		if it.Snippet != nil && e.insertSnippetAt(it.Snippet, c.anchor, caret) {
+			e.macroCompletion(macro.KindSnippet, it.Snippet.Body, caret-c.anchor)
+		} else {
 			e.edit(c.anchor, caret, eolText([]byte(it.Insert)), buffer.Other)
+			e.macroCompletion(macro.KindInsert, it.Insert, caret-c.anchor)
 		}
 	default:
 		return false
