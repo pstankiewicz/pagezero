@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"gioui.org/io/event"
-	"gioui.org/op/clip"
 	"gioui.org/io/transfer"
+	"gioui.org/op/clip"
 )
 
 // Files dropped on the window.
