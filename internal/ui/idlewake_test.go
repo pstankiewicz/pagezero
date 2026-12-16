@@ -10,6 +10,7 @@ import (
 
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
+	"pagezero/internal/settings"
 )
 
 // settleStartup runs frames until the background workers (assembly, git,
@@ -158,5 +159,71 @@ func TestNoWakeWhileIdleNewViews(t *testing.T) {
 		if _, ok := h.router.WakeupTime(); ok {
 			t.Errorf("%s: a frame is due while idle", c.name)
 		}
+	}
+}
+
+// A window with a settings file asks for no frame while idle, past the
+// refresh interval of the settings cache, and when the window loses and gets
+// the focus with the file unchanged: the reload finds what is shown already.
+func TestNoWakeWhileIdleWithSettingsFile(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "name = \"demo\"\n[[targets]]\nsources = [\"src/main.asm\"]\n",
+		"src/main.asm":  "start:\n  \n",
+	})
+	tr, err := i18n.New("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &ide.UserConfig{Dir: filepath.Join(t.TempDir(), "cfg")}
+	if err := settings.SetEmulatorVideo(cfg.SettingsPath(), "ntsc"); err != nil {
+		t.Fatal(err)
+	}
+	var wakes atomic.Int64
+	h := &harness{t: t, size: image.Pt(1000, 700)}
+	h.s = newState(Options{Tr: tr, Path: root, Config: cfg}, func() { wakes.Add(1) })
+	t.Cleanup(h.s.scriptsShutdown)
+	h.frame()
+	h.waitLoaded()
+	h.settleStartup()
+	// Take in the first settings load and the work a focus starts.
+	h.waitFor("the settings load", func() bool { n, _ := h.s.uiFlags(); return n })
+	h.s.onFocus()
+	// Take in every start-up and focus result: frames until half a second
+	// passes without a wake-up.
+	for quiet, n := 0, 0; quiet < 2; n++ {
+		if n > 100 {
+			t.Fatal("the window never went quiet")
+		}
+		wakes.Store(0)
+		time.Sleep(500 * time.Millisecond)
+		h.frame()
+		if wakes.Load() == 0 {
+			quiet++
+		} else {
+			quiet = 0
+		}
+	}
+	h.router.WakeupTime()
+	wakes.Store(0)
+	// Past the cache's refresh interval, with frames drawn only when asked for.
+	end := time.Now().Add(hwToolsTTL + 1500*time.Millisecond)
+	for time.Now().Before(end) {
+		time.Sleep(100 * time.Millisecond)
+		if wakes.Load() > 0 {
+			break
+		}
+		h.frame() // the shell calls the cache on every frame
+	}
+	h.s.hwRefresh()
+	time.Sleep(300 * time.Millisecond)
+	if n := wakes.Load(); n != 0 {
+		t.Fatalf("%d wake-ups from the settings cache with an unchanged file", n)
+	}
+	// Focus out and in with the file unchanged: the recheck reads nothing new.
+	h.s.hwInvalidate()
+	h.frame()
+	time.Sleep(300 * time.Millisecond)
+	if n := wakes.Load(); n != 0 {
+		t.Fatalf("%d wake-ups for a reload that found nothing new", n)
 	}
 }

@@ -72,6 +72,14 @@ func (s *state) hwRefresh() {
 		_, e1 := settings.Resolve(set.Tools.D64Copy, "d64copy")
 		_, e2 := settings.Resolve(set.Tools.CbmCtrl, "cbmctrl")
 		h.mu.Lock()
+		type shown struct {
+			d64, cbm, port bool
+			sd             string
+			ntsc, live     bool
+			hz             int
+			hot            bool
+		}
+		was := shown{h.d64copy, h.cbmctl, h.portSet, h.sdFolder, h.ntsc, h.livePrev, h.liveHzOn, h.hotReload}
 		h.d64copy, h.cbmctl, h.portSet, h.sdFolder = e1 == nil, e2 == nil, set.Hardware.TeensyROMPort != "", set.Hardware.SDFolder
 		if gen == h.gen && h.pend == 0 {
 			h.ntsc, h.livePrev = set.Emulator.NTSC(), set.Debug.LivePreview
@@ -82,8 +90,11 @@ func (s *state) hwRefresh() {
 			h.at = time.Now()
 		}
 		h.loading = false
+		now := shown{h.d64copy, h.cbmctl, h.portSet, h.sdFolder, h.ntsc, h.livePrev, h.liveHzOn, h.hotReload}
 		h.mu.Unlock()
-		if wake != nil {
+		// A reload that finds what the screen already shows asks for no frame
+		// (ux-principles 7.2: an idle window owes nobody a redraw).
+		if wake != nil && now != was {
 			wake()
 		}
 	}()
