@@ -414,7 +414,10 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder),
 				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}},
 				cmds(ide.CmdFileCloseFolder), sepItem,
-				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll, ide.CmdFileLocalHistory), sepItem,
+				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
+				cmds(ide.CmdFileLocalHistory), []menuItem{{label: s.tr.T("menu_local_history"), sub: func() []menuItem {
+					return cmds(ide.CmdLocalHistoryRestore, ide.CmdLocalHistoryCompare, ide.CmdLocalHistoryCopy, ide.CmdFileClearLocalHistory)
+				}}}, sepItem,
 				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem,
 				cmds(ide.CmdTrustFolder, ide.CmdUntrustFolder), sepItem,
 				cmds(ide.CmdProjectExport),
