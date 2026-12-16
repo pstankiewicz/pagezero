@@ -214,12 +214,12 @@ func TestAnimCaptureBothLocales(t *testing.T) {
 		t.Fatal(err)
 	}
 	en := r.s.tr
-	for name, tr := range map[string]*i18n.Translator{"en": en, "pl": pl} {
+	for name, tr := range map[string]*i18n.Localizer{"en": en, "pl": pl} {
 		r.s.tr = tr
 		if r.s.cmdDisabledReason(ide.CmdRecordCapture) != tr.T("cap_why_session") {
 			t.Errorf("%s: reason %q", name, r.s.cmdDisabledReason(ide.CmdRecordCapture))
 		}
-		if r.s.commandTitle(ide.CmdRecordCapture) != tr.T("cmd_record_capture") {
+		if r.s.cmdTitle(ide.CmdRecordCapture) != tr.T("cmd_record_capture") {
 			t.Errorf("%s: title", name)
 		}
 	}
