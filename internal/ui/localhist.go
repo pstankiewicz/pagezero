@@ -65,6 +65,7 @@ type histMsg struct {
 
 type histPanel struct {
 	visible, focusReq, closeReq bool
+	chrome                      listChrome
 	vis                         int // list rows that fit now; 0 means lhRows
 	od                          *openDoc
 	key, name                   string
@@ -778,6 +779,7 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Max: image.Pt(size.X, p.headerH)}.Op())
 	panelSem(title, s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, p)
+	selColor := p.chrome.begin(gtx, p, size)
 
 	label := func(x, y, w int, txt string, c color.NRGBA) {
 		if txt == "" || w < 1 {
@@ -837,7 +839,7 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 		v := p.vers[idx]
 		y := p.headerH + i*p.rowH
 		if idx == p.sel {
-			paint.FillShape(gtx.Ops, st.Selection, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(listW, y+p.rowH)}.Op())
+			paint.FillShape(gtx.Ops, selColor, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(listW, y+p.rowH)}.Op())
 		}
 		ago := s.histAgo(v.Time, now)
 		act := s.histActionName(v.Action)
@@ -845,6 +847,7 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 		if !narrow {
 			txt = ago + "  " + v.Time.Format("2006-01-02 15:04") + "  " + act + "  " + s.num(histSize(int64(v.Size)))
 		}
+		semOnly(gtx, image.Rect(0, y, listW, y+p.rowH), listRowSem(txt, idx == p.sel))
 		label(pad, y, listW-2*pad, txt, st.Kinds[syntax.Plain])
 	}
 	paint.FillShape(gtx.Ops, tok().Border, clip.Rect{Min: image.Pt(listW, p.headerH), Max: image.Pt(listW+1, size.Y)}.Op())

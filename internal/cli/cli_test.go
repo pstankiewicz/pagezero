@@ -676,3 +676,68 @@ func TestTestOutputIsPolishWithPolishSettings(t *testing.T) {
 		}
 	}
 }
+
+// TestBuildOutputIsPolishWithPolishSettings checks that build speaks the
+// language of the settings like test does. The settings are injected and HOME
+// points to an empty folder, so the real configuration is never read.
+func TestBuildOutputIsPolishWithPolishSettings(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	pl := Env{LoadSettings: func() (settings.Settings, error) {
+		var set settings.Settings
+		set.UI.Language = "pl"
+		return set, nil
+	}}
+	englishOnly := []string{"built ", "build failed", "up to date", "does not exist", "There is no", "Open PageZero", "errors:", "warning", "has no target", "Stopped"}
+	check := func(what, out string, want string) {
+		t.Helper()
+		if !strings.Contains(out, want) {
+			t.Errorf("%s: lacks %q:\n%s", what, want, out)
+		}
+		for _, en := range englishOnly {
+			if strings.Contains(out, en) {
+				t.Errorf("%s: English text %q remains:\n%s", what, en, out)
+			}
+		}
+	}
+	ok := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": passSrc})
+	_, out := execBoth(t, pl, "build", ok)
+	check("built", out, "zbudowano build/main.prg")
+	_, out = execBoth(t, pl, "build", ok)
+	check("up to date", out, "bez zmian")
+	bad := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": "* = $0801\n lda #$zz\n"})
+	_, out = execBoth(t, pl, "build", bad)
+	check("failed", out, "budowanie nie powiodło się, błędy: 2, ostrzeżenia: 0")
+	_, out = execBoth(t, pl, "build", filepath.Join(t.TempDir(), "none"))
+	check("no folder", out, "nie istnieje")
+	_, out = execBoth(t, pl, "build", t.TempDir())
+	check("no project", out, "nie ma pliku pagezero.toml")
+	_, out = execBoth(t, pl, "build", "-target", "zzz", ok)
+	check("no target", out, "nie ma celu")
+	// The same project in English still speaks English.
+	_, out = execBoth(t, Env{}, "build", bad)
+	if !strings.Contains(out, "build failed, errors: 2, warnings: 0") {
+		t.Errorf("English settings:\n%s", out)
+	}
+}
+
+func TestPolishCounts(t *testing.T) {
+	c := &cmd{}
+	c.tr = c.translator(&loaded{set: func() settings.Settings { s := settings.Default(); s.UI.Language = "pl"; return s }()})
+	for n, want := range map[int]string{1: "1 bajt", 2: "2 bajty", 5: "5 bajtów", 12: "12 bajtów", 22: "22 bajty"} {
+		if got := c.count("byte", n); got != want {
+			t.Errorf("%d: %q want %q", n, got, want)
+		}
+	}
+	if got := c.count("warning", 3); got != "ostrzeżenia: 3" {
+		t.Error(got)
+	}
+	// A keyed tool message is worded in Polish.
+	if got := c.keyedText("bld_spindle_no_tool", "spindle"); !strings.Contains(got, "Nie znaleziono Spindle") {
+		t.Errorf("keyed text %q", got)
+	}
+	if got := c.keyedText("no_such_key_x", "v"); got != "" {
+		t.Errorf("unknown key gave %q", got)
+	}
+}

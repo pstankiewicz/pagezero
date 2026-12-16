@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -22,6 +23,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
+	"pagezero/internal/toolchain"
 )
 
 // Exit codes of the commands.
@@ -170,6 +172,44 @@ func (c *cmd) translator(l *loaded) *i18n.Localizer {
 	}
 	tr, _ := i18n.New("en")
 	return tr
+}
+
+// T and TF word a text of the command line in the language of the settings
+// (English until a command has read them).
+func (c *cmd) T(id string) string {
+	return c.TF(id, nil)
+}
+
+func (c *cmd) TF(id string, data map[string]any) string {
+	if c.tr == nil {
+		c.tr = c.translator(nil)
+	}
+	return c.tr.TF(id, data)
+}
+
+// plCount is 0 for the Polish singular, 1 for the "few" form, 2 for "many".
+func plCount(n int) int {
+	switch {
+	case n == 1:
+		return 0
+	case n%10 >= 2 && n%10 <= 4 && (n%100 < 12 || n%100 > 14):
+		return 1
+	}
+	return 2
+}
+
+// count words the error and warning counts ("errors: 2") and a byte count
+// with the right plural.
+func (c *cmd) count(kind string, n int) string {
+	d := map[string]any{"N": n}
+	i := plCount(n)
+	switch kind {
+	case "error":
+		return c.TF("cli_errors_n", d)
+	case "warning":
+		return c.TF("cli_warnings_n", d)
+	}
+	return [3]string{c.TF("bytes_one", d), c.TF("bytes_few", d), c.TF("bytes_many", d)}[i]
 }
 
 func (c *cmd) out(format string, a ...any) { fmt.Fprintf(c.env.Stdout, format, a...) }
@@ -330,17 +370,22 @@ func (c *cmd) open(o *options) (*loaded, []Problem) {
 	fail := func(msg string) (*loaded, []Problem) {
 		return nil, []Problem{{Severity: "error", Message: msg}}
 	}
+	// The settings come first, so every text that follows speaks their language.
+	set, setErr := c.env.LoadSettings()
+	if setErr == nil {
+		c.tr = c.translator(&loaded{set: set})
+	}
 	dir := o.dir
 	if dir == "" {
 		wd, err := c.env.Getwd()
 		if err != nil {
-			return fail("Cannot tell the current directory: " + oneLine(err.Error(), 300) + ". Give the project folder as an argument.")
+			return fail(c.TF("cli_open_no_cwd", map[string]any{"Err": oneLine(err.Error(), 300)}))
 		}
 		dir = wd
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
-		return fail("Bad project folder " + quote(dir) + ".")
+		return fail(c.TF("cli_open_bad_folder", map[string]any{"Dir": quote(dir)}))
 	}
 	st, err := os.Stat(abs)
 	if err == nil && !st.IsDir() && strings.EqualFold(filepath.Base(abs), project.FileName) {
@@ -349,17 +394,16 @@ func (c *cmd) open(o *options) (*loaded, []Problem) {
 	}
 	switch {
 	case err != nil:
-		return fail(NoFolderText(dir))
+		return fail(c.TF("cli_open_no_folder", map[string]any{"Dir": quote(dir), "File": project.FileName}))
 	case !st.IsDir():
-		return fail(quote(dir) + " is a file. Give the project folder that holds " + project.FileName + ".")
+		return fail(c.TF("cli_open_is_file", map[string]any{"Dir": quote(dir), "File": project.FileName}))
 	}
 	ws := ide.Discover(abs)
 	if ws.Err != nil {
 		return nil, projectProblems(ws.Err)
 	}
 	if ws.Project == nil {
-		return fail("There is no " + project.FileName + " in " + quote(abs) +
-			". Run the command in a project folder, or create the project in PageZero (File > New Project).")
+		return fail(c.TF("cli_open_no_project", map[string]any{"File": project.FileName, "Dir": quote(abs)}))
 	}
 	p := ws.Project
 	target := o.target
@@ -370,15 +414,13 @@ func (c *cmd) open(o *options) (*loaded, []Problem) {
 		for _, t := range p.Targets {
 			names = append(names, t.Name)
 		}
-		return fail("The project has no target " + quote(target) + ". Targets: " + strings.Join(names, ", ") + ".")
+		return fail(c.TF("cli_open_no_target", map[string]any{"Target": quote(target), "Names": strings.Join(names, ", ")}))
 	}
 	if target == "" {
-		return fail(project.FileName + " has no target. Add a [[targets]] entry to it.")
+		return fail(c.TF("cli_open_target_none", map[string]any{"File": project.FileName}))
 	}
-	set, err := c.env.LoadSettings()
-	if err != nil {
-		return fail("PageZero's settings file cannot be read: " + oneLine(err.Error(), 300) +
-			". Open PageZero and check File > Settings.")
+	if setErr != nil {
+		return fail(c.TF("cli_open_settings", map[string]any{"Err": oneLine(setErr.Error(), 300)}))
 	}
 	return &loaded{p: p, target: target, set: set, trusted: set.Trusts(p.Root)}, nil
 }
@@ -402,9 +444,8 @@ func projectProblems(err error) []Problem {
 }
 
 // trustMessage is what an untrusted folder is told: the next step.
-func trustMessage(root string) string {
-	return "This build runs programs named by the project's sources (KickAssembler or TRSE), so it needs a trusted folder, and " +
-		quote(MiddleEllipsis(root, 160)) + " is not trusted. Open the folder in PageZero and choose File > Trust Project Folder, then run the command again."
+func (c *cmd) trustMessage(root string) string {
+	return c.TF("cli_trust", map[string]any{"Root": quote(MiddleEllipsis(root, 160))})
 }
 
 // oneLine makes text from outside fit one line: line breaks and control
@@ -431,4 +472,25 @@ func oneLine(s string, max int) string {
 		b.WriteRune(r)
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// keyedText words a message PageZero reports itself (a missing tool) in the
+// language of the settings: key is the ID of a locale entry whose {{.Value}}
+// is arg. It is "" when the key is unknown or needs more than one value.
+func (c *cmd) keyedText(key, arg string) string {
+	if key == "" {
+		return ""
+	}
+	if c.tr == nil {
+		c.tr = c.translator(nil)
+	}
+	data := map[string]any{"Value": arg}
+	for i, a := range strings.Split(arg, toolchain.ArgSep) {
+		data["Arg"+strconv.Itoa(i+1)] = a
+	}
+	txt := c.tr.TF(key, data)
+	if txt == key || strings.Contains(txt, "<no value>") || strings.Contains(txt, "{{") {
+		return ""
+	}
+	return oneLine(txt, maxMessage)
 }

@@ -65,6 +65,7 @@ type bookmarksPanel struct {
 	lastClick time.Time
 
 	rowH, headerH                            int
+	chrome                                   listChrome
 	closeBtn, renameBtn, removeBtn, clearBtn btnState
 }
 
@@ -602,6 +603,7 @@ func (s *state) layoutBookmarks(gtx layout.Context) layout.Dimensions {
 	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Max: image.Pt(size.X, p.headerH)}.Op())
 	panelSem(title, s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, p)
+	selColor := p.chrome.begin(gtx, p, size)
 
 	label := func(x, y, w int, txt string, c color.NRGBA) {
 		if txt == "" || w < 1 {
@@ -656,8 +658,9 @@ func (s *state) layoutBookmarks(gtx layout.Context) layout.Dimensions {
 		b := p.list[idx]
 		y := p.headerH + i*p.rowH
 		if idx == p.sel {
-			paint.FillShape(gtx.Ops, st.Selection, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+p.rowH)}.Op())
+			paint.FillShape(gtx.Ops, selColor, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+p.rowH)}.Op())
 		}
+		semOnly(gtx, image.Rect(0, y, size.X, y+p.rowH), listRowSem(s.bmRowLabel(b), idx == p.sel))
 		ic := p.rowH - gtx.Dp(6)
 		icons.Draw(gtx.Ops, icons.Bookmark, image.Rect(pad, y+gtx.Dp(3), pad+ic, y+gtx.Dp(3)+ic), st.Bookmark)
 		cx := pad + ic + gtx.Dp(6)
@@ -677,6 +680,18 @@ func (s *state) layoutBookmarks(gtx layout.Context) layout.Dimensions {
 		label(cx, y, size.X-cx-pad, txt, c)
 	}
 	return layout.Dimensions{Size: size}
+}
+
+// bmRowLabel is the text a screen reader gets for a bookmark row: where it
+// is, then its name (or, without one, the line).
+func (s *state) bmRowLabel(b ide.Bookmark) string {
+	if b.Name != "" {
+		return bmWhere(b) + ", " + b.Name
+	}
+	if prev := s.bmPreview(b); prev != "" {
+		return bmWhere(b) + ", " + prev
+	}
+	return bmWhere(b)
 }
 
 // layoutBookmarksEmpty explains what fills the list, with the key.

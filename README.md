@@ -70,8 +70,8 @@ Sources and details: [`docs/competition.md`](docs/competition.md).
 | **Debugger and VICE** | Source-level debugging over VICE's binary monitor: breakpoints, stepping, registers, memory, call stack, variables, watches, history; a profiler and a raster timeline |
 | **Graphics** | Sprite, character, bitmap, FLI and NUFLI, tile/map (CharPad) and screen editors; a sprite multiplexer; exports as programs, C or bytes |
 | **Music and SID** | A SID player with a built-in engine, an HVSC browser, a SID keyboard, tracker integration, a sound effects editor, SID register view while debugging |
-| **Disks and cartridges** | `.d64`, `.d71`, `.d81` images, tapes (read), `.crt` cartridges, a `.prg` inspector; Ultimate 64 and 1541 Ultimate II+ support |
-| **Projects and Git** | `pagezero.toml` projects with targets and templates, incremental builds, packers (exomizer), `.pzproj` export, a Git panel (status, stage, commit, branches, history) |
+| **Disks and cartridges** | `.d64`, `.d71`, `.d81` images, tapes, `.crt` cartridges, a `.prg` inspector; Ultimate 64 and 1541 Ultimate II+ support |
+| **Projects and Git** | `pagezero.toml` projects with targets and templates, incremental builds, packers (exomizer, TSCrunch, dali), `.pzproj` export, a Git panel (status, stage, commit, branches, history) |
 | **Assistants and tutorials** | A BASIC assistant, a machine code assistant, built-in help pages and step-by-step tutorials |
 | **Localisation** | English and Polish interface; the language follows the system or `-lang` |
 

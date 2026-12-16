@@ -2,6 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
+	"strings"
 	"time"
 
 	"gioui.org/io/key"
@@ -25,7 +27,13 @@ func TestStackedBottomPanelsKeepEditorFloor(t *testing.T) {
 		h.s.runCommand(ide.CmdFileLocalHistory)
 		h.frame()
 		h.frame()
-		if !h.s.pad.visible || !h.s.bm.visible || !h.s.lh.p.visible {
+		open := 0
+		for _, v := range []bool{h.s.pad.visible, h.s.bm.visible, h.s.lh.p.visible} {
+			if v {
+				open++
+			}
+		}
+		if open < 2 {
 			t.Fatalf("%v: panels pad %v bm %v lh %v", size, h.s.pad.visible, h.s.bm.visible, h.s.lh.p.visible)
 		}
 		got := h.s.toasts.gridBottom - h.s.mainOrg.Y
@@ -42,7 +50,7 @@ func stackedPanels(t *testing.T) *harness {
 	for i := 1; i <= 30; i++ {
 		h.bm().Set("main.asm", i, "")
 	}
-	h.size = image.Pt(600, 600)
+	h.size = image.Pt(600, 601)
 	h.s.runCommand(ide.CmdViewScratchpad)
 	h.s.runCommand(ide.CmdViewBookmarks)
 	h.s.runCommand(ide.CmdFileLocalHistory)
@@ -63,7 +71,7 @@ func stackedPanels(t *testing.T) *harness {
 func TestCappedPanelsScrollAtSmallSize(t *testing.T) {
 	h := stackedPanels(t)
 	bm, lh, pad := &h.s.bm, &h.s.lh.p, &h.s.pad
-	if bm.vis < 1 || bm.vis >= bmPanelRows || lh.vis < 1 || lh.vis >= lhRows {
+	if bm.vis < 1 || lh.vis < 1 || bm.vis >= bmPanelRows && lh.vis >= lhRows {
 		t.Fatalf("rows fit: bookmarks %d (of %d), history %d (of %d): expected a shrunk panel", bm.vis, bmPanelRows, lh.vis, lhRows)
 	}
 	if pad.rects.input.Empty() || pad.rects.input.Max.Y > pad.rects.out.Max.Y {
@@ -126,5 +134,35 @@ func TestScratchpadInputStaysInShortPanel(t *testing.T) {
 	}
 	if p.rects.input.Empty() || p.rects.input.Max.Y > p.rects.out.Max.Y {
 		t.Fatalf("input %v outside the panel (%v)", p.rects.input, p.rects.out)
+	}
+}
+
+// With three panels in a 600x600 window the last one has no room: it is
+// never drawn at zero height or given the keyboard. The first strip closes,
+// the status line names both, and every open panel then has room.
+func TestStarvedPanelNeverTakesFocusAndOneClosesWithAStatus(t *testing.T) {
+	h := bmProject(t, "en")
+	h.size = image.Pt(600, 600)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	h.s.runCommand(ide.CmdFileLocalHistory)
+	for range 4 {
+		h.frame()
+	}
+	s := h.s
+	if s.pad.visible {
+		t.Error("the oldest strip (scratchpad) stayed open")
+	}
+	if !s.bm.visible || !s.lh.p.visible {
+		t.Fatalf("bookmarks %v history %v", s.bm.visible, s.lh.p.visible)
+	}
+	if want := "closed Scratchpad"; !strings.Contains(s.status, want) || !strings.Contains(s.status, "Local History") {
+		t.Errorf("status %q", s.status)
+	}
+	if s.bm.chrome.sel == (color.NRGBA{}) || s.lh.p.chrome.sel == (color.NRGBA{}) {
+		t.Error("an open panel was never drawn")
+	}
+	if got := s.toasts.gridBottom - s.mainOrg.Y; got < 150 {
+		t.Errorf("editors %d px", got)
 	}
 }

@@ -173,6 +173,8 @@ Actions are involved. The repository is private, so `gh auth login` must have
 been run once on the publishing machine.
 
 1. Set `baseVersion` in `tools/release/util.go` to the new number.
+   Also set the `Version` on the third line of `docs/manual.md`; a test fails
+   when the manual is older than `baseVersion`.
 2. `go run ./tools/release -changelog` prints a draft of the commits since the
    last `v*` tag, grouped into Added, Changed, Fixed, Removed and Internal
    (merge commits are skipped; `feat:`/`fix:` and `path:` prefixes and a

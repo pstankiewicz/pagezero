@@ -13,6 +13,9 @@ func (s *state) specificReason(c ide.Command) string {
 	if r := s.hardwareReason(c); r != "" {
 		return r
 	}
+	if r := s.moreReason(c); r != "" {
+		return r
+	}
 	switch c {
 	case ide.CmdViewFlow, ide.CmdFlowRefresh:
 		return s.flowReason(c)

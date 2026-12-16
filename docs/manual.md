@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.1.0. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.5.0. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -44,25 +44,51 @@ Contents:
     - 7.6 [The BASIC assistant](#76-the-basic-assistant)
     - 7.7 [The machine code assistant](#77-the-machine-code-assistant)
     - 7.8 [Help pages, hints and tutorials](#78-help-pages-hints-and-tutorials)
+    - 7.8a [The example library (`Help > Examples...`)](#78a-the-example-library-help--examples)
+    - 7.8b [Encyclopedia](#78b-encyclopedia)
+    - 7.8c [Game routines (`Help > Game Routines...`)](#78c-game-routines-help--game-routines)
     - 7.9 [Tools and emulators](#79-tools-and-emulators)
+    - 7.10 [durexForth and languages that run inside the C64](#710-durexforth-and-languages-that-run-inside-the-c64)
+        - [Commodore 64 Logo](#commodore-64-logo)
+    - 7.11 [COMAL 80](#711-comal-80)
+    - 7.12 [Pascal (Oxford Pascal and Pascal 64)](#712-pascal-oxford-pascal-and-pascal-64)
 8. [Projects (`pagezero.toml`)](#8-projects-pagezerotoml)
     - 8.1 [Top level](#81-top-level)
     - 8.2 [Targets](#82-targets)
     - 8.3 [Templates](#83-templates)
     - 8.4 [Building](#84-building)
     - 8.5 [Packing a program (exomizer and others)](#85-packing-a-program-exomizer-and-others)
+        - [Compare Packers](#compare-packers)
     - 8.6 [Incremental build](#86-incremental-build)
     - 8.7 [One file for a project (`.pzproj`) and portability](#87-one-file-for-a-project-pzproj-and-portability)
     - 8.8 [VIC-20 projects](#88-vic-20-projects)
     - 8.9 [Plus/4 and C128 projects](#89-plus4-and-c128-projects)
     - 8.10 [Commander X16 projects](#810-commander-x16-projects)
+    - 8.11 [MEGA65 projects](#811-mega65-projects)
+        - [Debugging on the MEGA65](#debugging-on-the-mega65)
+    - 8.12 [Moving from C64 Studio or CBM prg Studio](#812-moving-from-c64-studio-or-cbm-prg-studio)
+    - 8.13 [Variables: the zero page and memory allocator (`vars.toml`)](#813-variables-the-zero-page-and-memory-allocator-varstoml)
+    - 8.14 [IRQ loaders and trackmo builds (Spindle)](#814-irq-loaders-and-trackmo-builds-spindle)
 9. [The window and the editor](#9-the-window-and-the-editor)
     - 9.1 [The Git panel](#91-the-git-panel)
+    - 9.2 [Snippets](#92-snippets)
+    - 9.3 [Bookmarks](#93-bookmarks)
+    - 9.4 [Local history](#94-local-history)
+    - 9.5 [Keyboard macros](#95-keyboard-macros)
 10. [The 6502 panel, memory map and gutter](#10-the-6502-panel-memory-map-and-gutter)
     - 10.1 [6502 unit tests](#101-6502-unit-tests)
+    - 10.1a [Game tests (recorded input)](#101a-game-tests-recorded-input)
     - 10.2 [The 6502 scratchpad](#102-the-6502-scratchpad)
+    - 10.3 [Problems: Tests Only](#103-problems-tests-only)
 11. [Debugger](#11-debugger)
+    - 11.1 [Debugging drive code](#111-debugging-drive-code)
+    - 11.2 [Record Animation](#112-record-animation)
+    - 11.3 [VIC lines](#113-vic-lines)
 12. [Profiler and raster timeline](#12-profiler-and-raster-timeline)
+    - 12.0 [Small debug comforts](#120-small-debug-comforts)
+    - 12.1 [Code coverage](#121-code-coverage)
+    - 12.2 [The Flow view](#122-the-flow-view)
+    - 12.3 [The Frame X-ray](#123-the-frame-x-ray)
 13. [Documentation of every memory cell](#13-documentation-of-every-memory-cell)
 14. [Graphics editors](#14-graphics-editors)
     - 14.1 [FLI pictures](#141-fli-pictures)
@@ -89,9 +115,11 @@ Contents:
     - 16.3 [The `.prg` inspector](#163-the-prg-inspector)
     - 16.4 [Open .prg as Project](#164-open-prg-as-project)
 17. [Ultimate 64 and 1541 Ultimate II+](#17-ultimate-64-and-1541-ultimate-ii)
+    - 17.1 [TeensyROM, SD cards and a real 1541](#171-teensyrom-sd-cards-and-a-real-1541)
 18. [Trusted folders](#18-trusted-folders)
 19. [Keyboard shortcuts](#19-keyboard-shortcuts)
 20. [Language of the interface (English and Polish)](#20-language-of-the-interface-english-and-polish)
+    - 20.1 [Accessibility (screen readers)](#201-accessibility-screen-readers)
 21. [Where files live](#21-where-files-live)
 22. [Troubleshooting](#22-troubleshooting)
 23. [Uninstalling](#23-uninstalling)
@@ -396,6 +424,13 @@ routine did not return, or "needs-rom"), `cycles` and `message` (the same text
 the text mode prints). `problems` has the same objects as in the build
 document. A project that cannot be loaded gives a document with `ok` false and
 the problems of `pagezero.toml`, and exit code 2.
+
+**Language.** `build`, `test` and `run` word their summaries, errors and
+next steps in the language of the settings (`[ui] language`, section 20):
+Polish settings give Polish text. The help text of the commands stays English,
+and so do the messages of the compilers and tools themselves, the words
+`error` and `warning` in a problem line (the line format is the same in every
+language) and the JSON field names.
 
 **Trusted folders.** The command line follows the rules of the IDE
 ([section 18](#18-trusted-folders)). A KickAssembler or TRSE build runs
@@ -1631,7 +1666,7 @@ project that builds with the built-in assembler. Under each block:
   open project is not changed.
 
 The evolution table compares the steps: the cycles the routine takes (the
-same number the step's `; @test` line checks with Run 6502 Tests), the
+same number the step's `; @test` line checks with Run Tests), the
 cycles of one pass of its loop as the gutter adds them up, and its size in
 bytes. Entries about speed that the unit-test CPU cannot measure, such as a
 disk loader, add a Bytes/s column measured in VICE. The numbers are checked
@@ -1682,7 +1717,7 @@ score with its printing.
   files went. The paths cannot leave the project. When one of the files
   exists, a question names it and offers Overwrite or Cancel. The test file
   includes the routine from the folder it is in and holds the `@test` lines:
-  run it with `Build > Run 6502 Tests` (section 10.1). ACME looks for an
+  run it with `Build > Run Tests` (section 10.1). ACME looks for an
   included file from its working directory, so with a real ACME build the
   test file is best run from the `lib` folder or assembled by PageZero.
 
@@ -2168,7 +2203,7 @@ Turbo Rascal SE are cross compilers); Turbo Rascal is supported through TRSE
 A project is a folder with a `pagezero.toml` file. Commands that edit that
 file for you (`Add to build target`, the tile export, adding music, the SID
 chips) refuse while its tab has unsaved changes, and reload the tab when it is
-open and saved. `Build > Machine and Target Menu` (Alt+Shift+6, Cmd+Alt+6 on a
+open and saved. `Build > Machine > Open Machine Selector` (Alt+Shift+6, Cmd+Alt+6 on a
 Mac) opens the toolbar selector's menu from the keyboard. Open the folder with
 `File > Open Folder`. The file says what to build; it can never name a
 program, an option string or a place outside the folder. Unknown keys are
@@ -2767,7 +2802,7 @@ details and the protocol: [`docs/mega65-debug.md`](https://github.com/pstankiewi
 
 ### 8.12 Moving from C64 Studio or CBM prg Studio
 
-`File > Import > C64 Studio / CBM prg Studio...` (command
+`File > Import > Import from C64 Studio / CBM prg Studio...` (command
 `file.importProject`; the submenu also holds the project package and Open .prg
 as Project) turns a project of one of these IDEs into a PageZero project.
 Pick the project file; a question then offers a new folder next to the
@@ -3104,7 +3139,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   session is saved, VICE is stopped and PageZero ends (on a Mac too).
 - **Dropping files** from Finder, Explorer or a Linux file manager onto the
   window:
-  - a `.sid` is added to the project's music, like `Music > Add Tune`;
+  - a `.sid` is added to the project's music, like `Music > Add Tune to Project`;
   - a text or source file opens in a tab, as with `File > Open` (also from
     outside the project; a disk image, `.prg` or graphics file opens in its
     own view);
@@ -3750,7 +3785,7 @@ command's identifier) and the palette. With the VS Code keymap:
 | Ctrl+N | New File | New Project | Alt+N | `:enew`, `File > New File` |
 | Ctrl+O | Open File | Open Folder | Alt+O | `:file.open`, `File > Open File` |
 | Ctrl+P | Go to File | Command Palette | Alt+P | `:go.quickOpen` |
-| Ctrl+T | Go to Symbol in Project | Run 6502 Tests | Alt+T | `:go.symbol` |
+| Ctrl+T | Go to Symbol in Project | Run Tests | Alt+T | `:go.symbol` |
 | Ctrl+Z | Undo | Redo | Alt+Shift+Z (Alt+Z is Word Wrap) | `u` (Vim undo), `Edit > Undo` |
 
 Go to Line is on Alt+G in Vim mode; `:42` and `42G` also jump to a line
@@ -3766,7 +3801,7 @@ Ctrl+letter (Copy, Paste, Cut, Go to Definition on Ctrl+Shift+B ...). These keys
 | Ctrl+G | Go to Line | Go to Address | Alt+G | `:N` or `NG` (Vim), `:go.line` |
 | Ctrl+N | New File | Go to File | Alt+N | `:enew`, `File > New File` |
 | Ctrl+R | Replace | Replace in Files | Alt+R | `:s`, `:edit.replace` |
-| Ctrl+T | Go to Symbol in Project | Run 6502 Tests | Alt+T | `:go.symbol` |
+| Ctrl+T | Go to Symbol in Project | Run Tests | Alt+T | `:go.symbol` |
 | Ctrl+Z | Undo | Redo | Alt+Shift+Z | `u`, `Edit > Undo` |
 
 In both keymaps:
@@ -4337,7 +4372,7 @@ drag to move a segment. Tunes of the project and cartridge banks appear in it.
 
 ### 10.1 6502 unit tests
 
-`Build > Run 6502 Tests` (Ctrl+Shift+T, Cmd+U on a Mac) tests routines of your
+`Build > Run Tests` (Ctrl+Shift+T, Cmd+U on a Mac) tests routines of your
 assembler program without VICE. A test is one comment line in the source. The
 IDE runs the routine on its own 6502 core and compares what it leaves behind.
 (The key is not Ctrl+Shift+U on Windows and Linux because IBus and GTK take
@@ -4375,7 +4410,7 @@ A click on it runs that one test (the others keep their rows). The triangle
 becomes a filled green one after a pass and a red one with a bar at its tip
 after a failure or when the test needs the ROMs. A line that has a breakpoint
 shows the breakpoint instead, and a click there toggles the breakpoint. The
-icons go away with `Clear 6502 Test Results`, and when you edit the file (a result belongs to the text that ran, so the run triangle comes back). `Run 6502 Tests` works from any file of the project: when no assembler file is shown it uses an open one, or opens the first assembler source of the build target.
+icons go away with `Clear Test Results`, and when you edit the file (a result belongs to the text that ran, so the run triangle comes back). `Run Tests` works from any file of the project: when no assembler file is shown it uses an open one, or opens the first assembler source of the build target.
 
 **The format.** A comment that starts with `;` (ACME, 64tass, ca65, DASM) or
 `//` (KickAssembler), then `@test`, the name in quotes, `call` and the routine,
@@ -4428,6 +4463,22 @@ ROMs", and does not fail. PageZero never ships ROMs.
 (what a test writes there, it reads back), only the raster line `$D012` counts,
 and no interrupt comes.
 
+### 10.1a Game tests (recorded input)
+
+`Build > Record Game Test` builds the project (as Run does), starts the
+program in VICE and records your joystick and typed keys frame by frame; play
+with the joystick keys set up in VICE. The emulator runs without sound while it
+records (and while tests replay), and a VICE the IDE was running is stopped
+first. While it records, the toolbar shows a red `Stop Recording` button (also
+when the toolbar is hidden) and an `Add assertion` button, the same as the two
+Build menu commands. `Stop Recording` writes `tests/play.gametest.toml` (the
+status bar says where) and opens it. Add assertions (`Build > Add Screen Assertion to
+Recording`, or by hand: memory, screen text, registers, PC range at a frame) and
+run them with Ctrl+Shift+T together with the 6502 unit tests: each file is
+replayed in VICE and the Problems panel shows the frame and the difference of a
+failed assertion. The format, the method and the limits are in
+[game-tests.md](game-tests.md). Caps are in `[gametest]` of the settings.
+
 ### 10.2 The 6502 scratchpad
 
 The scratchpad is a bottom panel for trying 6502 code without building a
@@ -4466,6 +4517,12 @@ instruction first") in the menu and the palette. Escape closes the panel.
 The core does not emulate the VIC, CIA or SID: a write to `$D020` is stored
 but changes nothing on screen, and code that waits for hardware may run to
 the cycle limit.
+
+### 10.3 Problems: Tests Only
+
+View > Panels > Problems: Tests Only (also in the palette and the checkbox in the
+Problems header) lists only test results. With no results the panel says "No
+test results". A build that fails turns the filter off so its errors show.
 
 ## 11. Debugger
 
@@ -4595,6 +4652,11 @@ disk or cartridge image need Restart Program (or Run again); a moved label, a
 changed load address, size or segments are a layout change, which Restart
 Program picks up; a CPU inside the changed code means Continue until it leaves
 and apply again. Enter on the strip takes Restart Program.
+
+When several questions come at once (for example Apply Changes pressed twice),
+the strip shows the first and "(+N waiting)"; a question that is already
+shown or waiting is not asked again, and Enter is ignored for a moment after
+the next question appears so a double tap does not answer it.
 
 **Live preview.** With `live_preview = true` under `[debug]` in `settings.toml`
 the Memory, Screen and Watch tabs stay current while the program runs, at
@@ -4989,7 +5051,7 @@ function until its epilogue.
 Optimised builds cannot step into calls the compiler inlined. DASM has no debug
 information. A debugger cannot see which cartridge bank is switched in.
 
-### 11.y Debugging drive code
+### 11.1 Debugging drive code
 
 A fast loader or a disk copier runs part of its code inside the 1541: the C64
 sends it to the drive's RAM with `M-W` and starts it with `M-E`. PageZero can
@@ -5002,7 +5064,7 @@ tab; it reads `Unmark...` for a marked file). PageZero writes the name into
 `pagezero.toml` with a minimal edit (comments and line ends stay) and reloads
 the project; a list it cannot edit safely (spread over several lines) is
 left alone and the status bar says to edit it by hand. The mark counts from
-the next debug session. `Debug > Drive 8 (1541) > Switch Debug Target` (and
+the next debug session. `Debug > Drive 8 (1541) > Switch Debug Target (Computer or Drive)` (and
 the Computer / Drive 8 buttons of the debug bar) pick the CPU the debugger
 shows. The program itself uploads and starts the drive code (`M-W`, `M-E`).
 By hand, the same is:
@@ -5067,7 +5129,7 @@ one. Drive memory cannot be edited. The C64 side and the drive code may not
 use the same addresses for their own lines in one build: an address belongs
 to one line.
 
-### 11.z Record Animation
+### 11.2 Record Animation
 
 `Debug > Record Animation…` (`debug.recordCapture`, also in the command
 palette) records the screen of the running program as an **animated GIF** or a
@@ -5099,15 +5161,15 @@ low; a GIF stores only the part of the picture that changed. A recording ends
 and is kept at 64 MB of output, at 250 million pixels in all frames (use a lower
 rate or crop the border) or at 3600 frames. The colours are the Pepto palette.
 
-### 11.x VIC lines
+### 11.3 VIC lines
 
 The dock tab **VIC lines** shows what the VIC-II is told on every raster line
 of one frame, and which code told it. It works in a VICE C64 or C128 session
 only; on the VIC-20, Plus/4, X16 and MEGA65 the tab is absent and the command
 says so. `Capture frame` (`debug.captureFrame`; the button of this tab and of Raster
-timeline, `Debug > Frame Capture`, the command palette) records the raster
+timeline, `Debug > Frame Capture (Raster and VIC-II)`, the command palette) records the raster
 timeline and then this table in one go, on a machine without a VIC-II only the
-timeline; the status bar says it is capturing. `Debug > Frame Capture >
+timeline; the status bar says it is capturing. `Debug > Frame Capture (Raster and VIC-II) >
 Capture VIC-II Frame` (`debug.captureVICFrame`) alone runs the program for one frame with a watchpoint on every
 store to $D000-$D3FF: each write stops the program for a moment, so the frame
 is exact but not real time. Your own breakpoints are off meanwhile and the
@@ -5153,7 +5215,7 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
   without `prof` the profile is sampled from the CPU history and says
   "Sampled". Cycles that the VIC steals are not in the counts.
 - **Raster timeline:** `Capture frame` (it also records the VIC lines, see
-  [section 11.x](#11x-vic-lines)); `Capture Raster Timeline` alone stops the program briefly
+  [section 11.3](#113-vic-lines)); `Capture Raster Timeline` alone stops the program briefly
   several times (`profiler.timeline_captures`, default 4) and draws, for one
   frame, which routine occupies which raster lines (312 PAL, 263 NTSC), cycle
   exact (needs VICE 3.10). Hover shows the routine and its lines; a click opens
@@ -5509,7 +5571,7 @@ drawn while you do not use the editor.
   an address (or a label of the last build), and each change is written to the
   emulator's memory.
 - **Export as PNG** (`Tools > Export Graphics as PNG...`).
-- **Sprite pointers** (`Tools > Sprite Pointers...`, for a sprite set): a tool
+- **Sprite pointers** (`Tools > Export Sprite Pointers...`, for a sprite set): a tool
   dialog with its own fields: the address of the sprite blocks (a multiple of
   64, all in one 16 KB VIC bank; a label works), what to write (the pointer
   table, one `lda #`/`sta` pair per sprite, or the table with a copy loop),
@@ -5903,7 +5965,7 @@ shown on it in the list; the wheel scrolls the graph and the list.
   multiplexer skeleton still refuses an existing file. `Show in VICE` writes
   `build/<name>-view.prg`, so a program of the project with the same name is
   not touched.
-  After an insert, and after `SID > Add to Project`, the source that received
+  After an insert, and after `View > SID > SID: Add Tune to Project and Insert Player`, the source that received
   the text is shown.
 - After `Export Graphics as Program (.prg)` the toast has `Run in VICE`
   (C64 projects): it starts the exported program without building. After
@@ -6791,7 +6853,7 @@ switches on your machine, turn off the hotkey in the Windows language settings
 | F9 | Toggle Breakpoint |
 | F10, F11, Shift+F11, Ctrl+F10 | Step Over, Step Into, Step Out, Run to Cursor |
 | Mod+Shift+M | Toggle Problems |
-| Ctrl+Shift+T (Cmd+U on a Mac) | Run 6502 Tests |
+| Ctrl+Shift+T (Cmd+U on a Mac) | Run Tests |
 | Ctrl+Shift+G | Toggle Git Panel |
 | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
 | Alt+Shift+, and Alt+Shift+; | Git Fetch, Git Pull |
@@ -6878,7 +6940,7 @@ from the table above:
 | Cmd+Alt+X | Alt+Shift+X | Close Editor Group |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
-| Cmd+U | Ctrl+Shift+T | Run 6502 Tests |
+| Cmd+U | Ctrl+Shift+T | Run Tests |
 | Cmd+Alt+Up, Cmd+Alt+Down | Alt+Up, Alt+Down | Add Cursor Above, Below |
 | Cmd+Alt+Z | Alt+Z | Word Wrap |
 
@@ -6913,6 +6975,13 @@ A key is written like `Ctrl+Shift+P`; `Mod` is the platform's shortcut key.
 Command identifiers (`build`, `run`, `stop`, `debug`, `stepOver`,
 `breakpoint.toggle`, `sid.toggle`, ...) are never translated, so the file works
 in every language; the file's template lists them.
+
+On Linux, where the window managers take Alt+F5 to Alt+F11, Apply Changes also
+has Ctrl+Alt+U, Snapshot Save and Restore Ctrl+Alt+H and Ctrl+Alt+R, Step Back
+Ctrl+Alt+I and Focus Menu Bar Ctrl+Alt+M (JetBrains keymap: Run to Cursor
+Ctrl+Alt+C, Go to References Ctrl+Alt+F; its menu key stays F10). They are not
+Alt+Shift letters, because many Linux setups switch the keyboard layout on
+Alt+Shift; a key your desktop still takes can be rebound in `keymap.toml`.
 
 ## 20. Language of the interface (English and Polish)
 
@@ -6955,8 +7024,11 @@ button asks first, as always) or format it.
 
 PageZero describes its widgets to assistive technology: every menu, menu
 item, tab, project tree row, button, check box, text field, dialog, panel
-and the status bar has a role and a name, and the names follow the language
-of the interface (section 20). Nothing changes on screen.
+and the status bar, and every row of the Bookmarks, Local History and
+References lists, has a role and a name, and the names follow the language
+of the interface (section 20). The three lists also show where the keyboard
+is: a coloured edge on the panel and the full selection colour while the list
+has the keys, a dimmer selection when it has not.
 
 What reaches your screen reader depends on the system, because PageZero is
 drawn with Gio, which hands these descriptions to the operating system only
@@ -7157,37 +7229,61 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   desktop, so expect input details (shortcuts the system keeps for itself,
   input methods, touchpad gestures) to differ.
 
+**Version 1.5 additions.** These were tested by the developers on macOS with
+headless tests and fakes; the points below were not tried on a real system.
+
+- **Command line** (`pagezero build`, `test`, `run`): run on macOS. The Windows behaviour (the window program that `cmd` and
+  PowerShell do not wait for, `start /wait`) was not run on Windows.
+- **MCP server** ([section 3.5](#35-ai-agents-mcp)): tested with scripted
+  clients and a fake emulator and debugger. No real AI agent was connected
+  and the emulator side was not run against a real VICE.
+- **Language server** ([section 3.6](#36-other-editors-language-server)): the
+  Neovim snippet is run by a headless Neovim test. VS Code, Zed and Helix
+  were never run; their snippets were only checked against the editors'
+  documentation.
+- **Debug adapter** ([section 3.7](#37-debugging-from-other-editors-dap)):
+  tested with a fake debugger and one session against a real VICE. No editor
+  was tried (VS Code, nvim-dap, Zed, Helix).
+- **Packers** ([section 8.5](#85-packing-a-program-exomizer-and-others)):
+  TSCrunch, dali and ZX0 were never run for real; the command lines come from
+  their usage texts and sources. The Compare Packers times are measured on the
+  built-in 6502 core, a model without ROM, interrupts or I/O, so a packer that
+  depends on them is timed approximately.
+- **Spindle and trackmo builds** ([section 8.14](#814-irq-loaders-and-trackmo-builds-spindle)):
+  `spin` 3.1 was run for real on macOS only (built from source, with VICE
+  3.10). The Windows download, the Linux binaries, data file parts in a real
+  run and `tracks = 40` were not tried. Sparkle and Krill's loader are not
+  integrated.
+- **Game routines** ([section 7.8c](#78c-game-routines-help--game-routines)):
+  nine of the ten were run in VICE; the 1351 mouse routine was not (VICE
+  takes the mouse from the host). The wiring of real keys and a real mouse is
+  unverified, as is anything on a real C64.
+- **Real hardware** ([section 17.1](#171-teensyrom-sd-cards-and-a-real-1541)):
+  no real TeensyROM, SD card or 1541 was tried (see the list above). The
+  serial port code for Windows and Linux was compiled but not run; Kung Fu
+  Flash's USB transfer is not implemented.
+- **Frame X-ray and the Flow view** ([section 12.2](#122-the-flow-view),
+  [12.3](#123-the-frame-x-ray)): the X-ray is a model, checked against VICE as
+  described above. The Flow view was tested with synthetic sources only, not
+  with the real external assemblers or a program in VICE.
+- **Visual Git diff** ([section 9.1](#91-the-git-panel)): tried with
+  synthetic files only, not with large real assets.
+- **Zero page allocator** ([section 8.13](#813-variables-the-zero-page-and-memory-allocator-varstoml)):
+  checked with the built-in assembler and, when asked, with the real ACME,
+  64tass, ca65 and cc65. KickAssembler, DASM and oscar64 were not tried, and
+  sources that use an allocated address as a literal are not checked.
+- **Record Animation** ([section 11.2](#112-record-animation)): measured only
+  against VICE 3.x on macOS (about 46 frames per second when asking for 50).
+  The process groups that end a
+  MEGA65 or X16 emulator on Linux and Windows were compiled only.
+- **Bookmarks, Local History and macros** (sections [9.3](#93-bookmarks),
+  [9.4](#94-local-history), [9.5](#95-keyboard-macros)): the bookmark keys
+  with Cmd+Alt+Shift on a Mac were not tried on a real keyboard; Local History
+  after a Git discard was not tested against a real repository; mouse-driven
+  selections in macros were not tried by hand.
+- **Snippets, inline values, sticky scroll, breadcrumbs, the 6502 scratchpad
+  and the Compare Packers, Flow, Variables Map and Local History panels** were
+  driven by headless tests with synthetic events; no one looked at them by
+  hand on a real desktop (see the item on real keyboard and mouse input above).
+
 Report problems with the version, the system and the message text.
-
-### 10.1a Game tests (recorded input)
-
-`Build > Record Game Test` builds the project (as Run does), starts the
-program in VICE and records your joystick and typed keys frame by frame; play
-with the joystick keys set up in VICE. The emulator runs without sound while it
-records (and while tests replay), and a VICE the IDE was running is stopped
-first. While it records, the toolbar shows a red `Stop Recording` button (also
-when the toolbar is hidden) and an `Add assertion` button, the same as the two
-Build menu commands. `Stop Recording` writes `tests/play.gametest.toml` (the
-status bar says where) and opens it. Add assertions (`Build > Add Screen Assertion to
-Recording`, or by hand: memory, screen text, registers, PC range at a frame) and
-run them with Ctrl+Shift+T together with the 6502 unit tests: each file is
-replayed in VICE and the Problems panel shows the frame and the difference of a
-failed assertion. The format, the method and the limits are in
-[game-tests.md](game-tests.md). Caps are in `[gametest]` of the settings.
-
-## Problems: Tests Only
-
-View > Panels > Problems: Tests Only (also in the palette and the checkbox in the
-Problems header) lists only test results. With no results the panel says "No
-test results". A build that fails turns the filter off so its errors show. On
-Linux, where the window managers take Alt+F5 to Alt+F11, Apply Changes also
-has Ctrl+Alt+U, Snapshot Save and Restore Ctrl+Alt+H and Ctrl+Alt+R, Step Back
-Ctrl+Alt+I and Focus Menu Bar Ctrl+Alt+M (JetBrains keymap: Run to Cursor
-Ctrl+Alt+C, Go to References Ctrl+Alt+F; its menu key stays F10). They are not
-Alt+Shift letters, because many Linux setups switch the keyboard layout on
-Alt+Shift; a key your desktop still takes can be rebound in `keymap.toml`.
-
-When several questions come at once (for example Apply Changes pressed twice),
-the strip shows the first and "(+N waiting)"; a question that is already
-shown or waiting is not asked again, and Enter is ignored for a moment after
-the next question appears so a double tap does not answer it.
