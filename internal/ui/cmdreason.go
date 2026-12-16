@@ -11,6 +11,8 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.tr.T("why_recording")
 	}
 	switch c {
+	case ide.CmdViewVarsMap, ide.CmdProjectNewVarsFile, ide.CmdProjectAllocateVars:
+		return s.varsReason(c)
 	case ide.CmdEditMacroRecord, ide.CmdEditMacroPlay, ide.CmdEditMacroPlayN, ide.CmdEditMacroSave, ide.CmdEditMacroRun, ide.CmdEditMacroManage:
 		return s.macroReason(c)
 	case ide.CmdFileLocalHistory, ide.CmdLocalHistoryRestore, ide.CmdLocalHistoryCompare, ide.CmdLocalHistoryCopy:

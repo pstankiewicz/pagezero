@@ -126,6 +126,7 @@ func (s *state) registerShellCommands() {
 	s.registerHistoryCommands()
 	s.registerSnippetCommands()
 	s.registerMacroCommands()
+	s.registerVarsCommands()
 	d.On(ide.CmdEditUndoBulk, s.undoBulk)
 	d.On(ide.CmdEditUndoDelete, s.undoLastDelete)
 	d.On(ide.CmdTabNext, func() { s.stepMRU(1) })
@@ -507,6 +508,13 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.pad.visible {
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutScratchpad(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
+		if s.vars.visible {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutVarsMap(gtx)
 				below += d.Size.Y
 				return d
 			}))
