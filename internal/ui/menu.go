@@ -7,6 +7,7 @@ import (
 	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"runtime"
+	"slices"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
