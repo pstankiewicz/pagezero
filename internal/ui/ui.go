@@ -336,9 +336,13 @@ type state struct {
 	// Git change markers in the gutter (see gitmarks.go).
 	gitMarks bool // the [editor] git_markers setting
 	inlay    bool // the [editor] inlay_hints setting
-	git      *gitdiff.Service
-	cmpWant  *openDoc // a comparison with HEAD was asked for this document
-	gp       gitPanel // the Git panel (gitpanel.go)
+	// inlineVals is the [debug] inline_values setting; inl holds the values of
+	// the last stop (see inlinevals.go).
+	inlineVals bool
+	inl        inlineState
+	git        *gitdiff.Service
+	cmpWant    *openDoc // a comparison with HEAD was asked for this document
+	gp         gitPanel // the Git panel (gitpanel.go)
 
 	closeWindow func()
 	// raiseWindow brings the window to the front (nil in tests); a window
@@ -383,6 +387,7 @@ func newState(opts Options, wake func()) *state {
 	s.gitMarks = settings.Default().Editor.GitMarkers
 	s.gd.on = settings.Default().Guide.Enabled
 	s.inlay = settings.Default().Editor.InlayHints
+	s.inlineVals = settings.Default().Debug.InlineValues
 	s.git = gitdiff.New(wake, s.gitProgram)
 	themeID, motionMode := "", settings.MotionSystem
 	if deps.LoadSettings != nil {
@@ -394,6 +399,7 @@ func newState(opts Options, wake func()) *state {
 			s.loadLook(set)
 			s.gd.on = set.Guide.Enabled
 			s.inlay = set.Editor.InlayHints
+			s.inlineVals = set.Debug.InlineValues
 			themeID = set.UI.Theme
 			motionMode = set.UI.Motion()
 		}

@@ -56,6 +56,9 @@ type Request struct {
 	// (the live preview, the Watch tab): every read stops the program for a moment, so the UI
 	// asks only at the rate of the user's setting.
 	Live bool
+	// Inline asks for the values of the lines near the stop (see
+	// inlinevals.go): read together, once per request, after the registers.
+	Inline []InlineSpan
 }
 
 // The parts of a snapshot added after the first panels: the watch
@@ -161,6 +164,9 @@ type Snapshot struct {
 	// SID holds the registers of the SID chips asked for with WantSID.
 	SID    []SIDRegs
 	Points []debugger.Point
+	// Inline holds the values of Request.Inline, in the same order (at most
+	// MaxInlineSpans).
+	Inline []InlineVal
 	// History is the execution history before the stop, newest first. It is
 	// empty with HistoryNone set when the debugger has no source for it (the
 	// emulator was started without its text monitor).
@@ -206,6 +212,9 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 	}
 	if req.Want&WantPoints != 0 {
 		snap.Points = d.sess.Points()
+	}
+	if len(req.Inline) > 0 && snap.Errs[WantRegs] == "" {
+		d.fetchInline(ctx, req.Inline, snap.Regs, &snap)
 	}
 	if req.Want&WantStack != 0 {
 		d.fetchStack(ctx, &snap)

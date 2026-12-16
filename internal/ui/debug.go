@@ -240,6 +240,7 @@ func (s *state) pollDebug() {
 	s.keepSync(ds, st.Result)
 	if !ds.Active {
 		s.wasActive = false
+		s.inlineEnd()
 		if s.dbg != nil {
 			s.clearExec()
 			if !s.keep.any() {
@@ -286,6 +287,7 @@ func (s *state) pollDebug() {
 		} else if snap.Gen == ds.Gen && ds.Stopped() {
 			d.liveSnap = false
 			s.setExecNote(snap)
+			s.fillInline(snap)
 			d.snap, d.have = *snap, true
 			d.regs.invalidate()
 			d.takeHeatGfx(snap)
@@ -324,6 +326,7 @@ func (s *state) pollDebug() {
 		} else {
 			d.have = d.have && d.liveSnap && s.liveTab()
 			s.clearExec()
+			s.inlineHide()
 		}
 	}
 	s.liveTick()
@@ -406,6 +409,7 @@ func (s *state) showStop(st *debugger.Stop) {
 		s.setExec(st.File, st.Line, st.HasDrive)
 	} else {
 		s.clearExec()
+		s.inlineHide()
 		s.dbg.tab = tabDisasm
 		s.dbg.hidden = false
 	}
@@ -426,6 +430,13 @@ func (s *state) showSource(file string, line int) bool {
 // setExec marks the stop line in the document of file; drive says that it is
 // a disk drive's position.
 func (s *state) setExec(file string, line int, drive bool) {
+	// The values of the previous stop stay until the new ones replace them (no
+	// flicker while stepping), unless the stop is in another file.
+	defer func() {
+		if s.execDoc == nil || s.inl.segsOD != s.execDoc {
+			s.inlineHide()
+		}
+	}()
 	s.clearExec()
 	if s.ws.Project == nil {
 		return
