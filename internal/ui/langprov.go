@@ -234,26 +234,7 @@ func (s *state) langGoto(od *openDoc, ed *view.Editor, off int) {
 func symWordAt(od *openDoc, off int) string {
 	buf := od.doc.Buf
 	line, col := buf.LineOf(off)
-	text := buf.Line(line, nil)
-	if len(text) > symidx.MaxLine {
-		return ""
-	}
-	asmLang := symidx.LangOf(od.doc.Path) == symidx.LangAsm
-	isCh := func(c byte) bool {
-		return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80 || asmLang && (c == '.' || c == '@')
-	}
-	col = min(col, len(text))
-	i, j := col, col
-	for i > 0 && isCh(text[i-1]) {
-		i--
-	}
-	for j < len(text) && isCh(text[j]) {
-		j++
-	}
-	if i == j || text[i] >= '0' && text[i] <= '9' {
-		return ""
-	}
-	return string(text[i:j])
+	return symidx.WordAt(buf.Line(line, nil), col, symidx.LangOf(od.doc.Path) == symidx.LangAsm)
 }
 
 // projectDefinition goes to the definition of the name at off through the
