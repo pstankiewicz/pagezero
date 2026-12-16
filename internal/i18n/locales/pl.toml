@@ -4425,7 +4425,7 @@ scratch_err_toolong = "Wpis jest za długi (najwyżej {{.N}} KB)."
 scratch_internal = "Uruchomienie się nie powiodło. Zresetuj scratchpad i spróbuj ponownie."
 
 # Sticky scroll and breadcrumbs
-cmd_view_stickyScroll = "Sticky scroll"
+cmd_view_stickyScroll = "Sticky Scroll"
 cmd_view_breadcrumbs = "Pokaż ścieżkę nawigacji"
 cmd_go_breadcrumbs = "Przejdź do ścieżki nawigacji"
 settings_sticky = "Sticky scroll"
