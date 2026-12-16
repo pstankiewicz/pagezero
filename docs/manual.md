@@ -524,23 +524,25 @@ choose `File > Trust Project Folder`. The server never trusts a folder.
 false), `buildOnSave` (default true), `target` (the target to build on save;
 default the first).
 
-**VS Code.** There is no PageZero extension. Use a generic LSP client
-extension that starts a command for a file pattern (for example "Generic LSP
-Client" or "vscode-glspc") and give it the command and the patterns:
+**VS Code.** There is no PageZero extension. Install the generic extension
+"Generic LSP Client" (`llllvvuu.llllvvuu-glspc`, repository
+`llllvvuu/vscode-glspc`) and set its options. Its setting names, taken from
+its `package.json`, are `glspc.serverCommand`, `glspc.serverCommandArguments`,
+`glspc.languageId` and `glspc.initializationOptions`:
 
     {
-      "glspc.server.command": "/path/to/pagezero",
-      "glspc.server.commandArguments": ["lsp"],
-      "glspc.server.languageId": ["asm", "basic"],
-      "glspc.server.pattern": "**/*.{asm,s,a,tas,inc,a65,bas,sbas}"
+      "glspc.serverCommand": "/path/to/pagezero",
+      "glspc.serverCommandArguments": ["lsp"],
+      "glspc.languageId": "asm",
+      "files.associations": { "*.asm": "asm", "*.tas": "asm", "*.a65": "asm", "*.inc": "asm" }
     }
 
-(The setting names belong to that extension; read its page.) To tell VS Code
-what the files are, add to your settings:
+The extension serves one language ID. For BASIC, install a second copy of it
+as its README describes ("Multiple LSP Servers") with `"glspc.languageId":
+"basic"` and `"files.associations": { "*.bas": "basic" }`. If the program is
+not found, see its README on `PATH` (`glspc.environmentVariables`).
 
-    "files.associations": { "*.asm": "asm", "*.tas": "asm", "*.a65": "asm", "*.bas": "basic" }
-
-**Neovim** (0.8 or later; `vim.lsp.start`):
+**Neovim** (0.10 or later, for `vim.fs.root`; `vim.lsp.start`):
 
     vim.filetype.add({ extension = { asm = "asm", tas = "asm", a65 = "asm", bas = "basic", sbas = "basic" } })
     vim.api.nvim_create_autocmd("FileType", {
@@ -595,8 +597,12 @@ many editors; map `*.s` to the same language only in projects that use ca65.
 
 **What was and was not verified.** The protocol, every request, positions with
 non-ASCII text and CRLF, Windows paths, the trust rule and the program itself
-over pipes are tested. The setup snippets above were written from the
-documentation of each editor and not tried in the editors on this machine.
+over pipes are tested. The Neovim snippet is run by a test in headless
+Neovim (when `nvim` is installed). The VS Code setting names, the Zed
+`lsp.<name>.binary` and `language_servers` settings and the Helix
+`languages.toml` keys were checked against the official documentation of each
+editor; the Zed and Helix snippets and the VS Code extension were not run
+here.
 
 ## 4. A first session
 
