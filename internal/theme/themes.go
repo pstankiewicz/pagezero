@@ -151,7 +151,10 @@ func build(s spec) *Theme {
 
 	// The editor.
 	bg, cur := rgb(s.edBg), rgb(s.currentLine)
-	code := []color.NRGBA{bg, cur}
+	// The lines pinned by sticky scroll sit on a faint tint of the accent;
+	// code keeps AA on it too.
+	sticky := Mix(bg, rgb(s.accent), 0.07)
+	code := []color.NRGBA{bg, cur, sticky}
 	kind := func(c uint32) color.NRGBA { return ensure(rgb(c), AABody, s.dark, code...) }
 	tint := 0.22
 	if !s.dark {
@@ -184,6 +187,7 @@ func build(s spec) *Theme {
 		fm.A = 0x60
 	}
 	e.FindMatch = fm
+	e.Sticky, e.StickyEdge = sticky, t.Border
 	e.Kinds = [syntax.NumKinds]color.NRGBA{
 		syntax.Plain:       kind(s.text),
 		syntax.Keyword:     kind(s.purple),

@@ -330,6 +330,10 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 	pt := ev.Position.Round()
 	switch ev.Kind {
 	case pointer.Move:
+		if _, ok := e.stickyAt(pt); ok {
+			e.HideHover()
+			return
+		}
 		e.hoverMove(pt, gtx.Now)
 		if e.hov.armed {
 			gtx.Execute(op.InvalidateCmd{At: e.hov.due})
@@ -338,6 +342,15 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 		e.HideHover()
 	case pointer.Press:
 		e.HideHover()
+		if line, ok := e.stickyAt(pt); ok {
+			// A click on a pinned line goes to its scope.
+			if ev.Buttons == pointer.ButtonPrimary {
+				gtx.Execute(key.FocusCmd{Tag: e})
+				e.cmp = nil
+				e.JumpToLine(line)
+			}
+			return
+		}
 		if ev.Buttons == pointer.ButtonSecondary && e.Marks != nil && pt.X < e.markW {
 			if line := e.lineAtRow(max(pt.Y, 0) / e.lineH); line < e.Buf.Lines() {
 				gtx.Execute(key.FocusCmd{Tag: e})

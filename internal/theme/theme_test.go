@@ -103,7 +103,8 @@ func TestContrast(t *testing.T) {
 		for k := syntax.Kind(0); k < syntax.NumKinds; k++ {
 			ps = append(ps,
 				pair{fmt.Sprintf("Kind%d/Background", k), e.Kinds[k], e.Background, AABody},
-				pair{fmt.Sprintf("Kind%d/CurrentLine", k), e.Kinds[k], e.CurrentLine, AABody})
+				pair{fmt.Sprintf("Kind%d/CurrentLine", k), e.Kinds[k], e.CurrentLine, AABody},
+				pair{fmt.Sprintf("Kind%d/Sticky", k), e.Kinds[k], e.Sticky, AABody})
 		}
 		ps = append(ps,
 			pair{"Plain/Selection", e.Kinds[syntax.Plain], e.Selection, AABody},
