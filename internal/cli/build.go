@@ -1,0 +1,184 @@
+package cli
+
+import (
+	"errors"
+	"path/filepath"
+	"strconv"
+
+	"pagezero/internal/build"
+	"pagezero/internal/build/builtin"
+	"pagezero/internal/project"
+	"pagezero/internal/toolchain"
+)
+
+// buildDoc is the JSON document of pagezero build -json. See the manual,
+// section "Command line", for the meaning of the fields.
+type buildDoc struct {
+	Command string `json:"command"` // "build"
+	OK      bool   `json:"ok"`
+	Project string `json:"project,omitempty"` // absolute path of the project folder
+	Target  string `json:"target,omitempty"`
+	Profile string `json:"profile,omitempty"`
+	// Language is the language the target was built as ("asm", "basic", ...).
+	Language string `json:"language,omitempty"`
+	Tool     string `json:"tool,omitempty"`
+	// Output is the program, relative to the project with forward slashes.
+	Output      string `json:"output,omitempty"`
+	Size        int    `json:"size,omitempty"`
+	LoadAddress *int   `json:"load_address,omitempty"`
+	UpToDate    bool   `json:"up_to_date,omitempty"`
+	DurationMS  int64  `json:"duration_ms,omitempty"`
+	Errors      int    `json:"errors"`
+	Warnings    int    `json:"warnings"`
+	// Error says why the build could not even start (a missing tool, an
+	// untrusted folder).
+	Error    string    `json:"error,omitempty"`
+	Problems []Problem `json:"problems"`
+}
+
+// buildOutcome is what building one target gave.
+type buildOutcome struct {
+	res      *build.Result // nil when the build could not start
+	problems []Problem
+	// failure is the message of a build that could not start, "" otherwise.
+	failure string
+	code    int
+}
+
+// buildTarget builds the target the way the IDE's Build command does: the
+// same options, the built-in compilers, the user's settings and the trusted
+// folders.
+func (c *cmd) buildTarget(l *loaded, rebuild bool) buildOutcome {
+	opts := build.Options{Settings: l.set, Compilers: builtin.Compilers(), Trusted: l.trusted,
+		Incremental: true, Rebuild: rebuild}
+	res, err := c.env.Build(c.env.Ctx, l.p, l.target, opts)
+	if c.env.Ctx.Err() != nil {
+		return buildOutcome{failure: "Cancelled.", code: ExitSignal}
+	}
+	if err != nil {
+		return buildOutcome{failure: buildErrText(err, l), code: buildErrCode(err)}
+	}
+	out := buildOutcome{res: res, problems: problemsOf(res.Diagnostics)}
+	if !res.OK {
+		out.code = ExitFailed
+	}
+	return out
+}
+
+// buildErrCode is the exit code of a build that could not start: an
+// untrusted folder is a usage problem, a missing tool a failed build.
+func buildErrCode(err error) int {
+	if errors.Is(err, build.ErrNeedsTrust) {
+		return ExitUsage
+	}
+	return ExitFailed
+}
+
+// buildErrText words an error of build.Build with the next step.
+func buildErrText(err error, l *loaded) string {
+	var cp *toolchain.CompilerProblem
+	switch {
+	case errors.Is(err, build.ErrNeedsTrust):
+		return trustMessage(l.p.Root)
+	case errors.Is(err, build.ErrToolMissing), errors.Is(err, build.ErrNoCompiler), errors.Is(err, build.ErrCompilerMissing),
+		errors.As(err, &cp):
+		return oneLine(err.Error(), maxMessage) + ". Open PageZero, choose Tools, and locate the program, or put it on your PATH."
+	case errors.Is(err, build.ErrNoAssembler):
+		return oneLine(err.Error(), maxMessage) + ". Name the assembler in the target (assembler = \"acme\", for example)."
+	}
+	return oneLine(err.Error(), maxMessage)
+}
+
+// rel is a path as the outputs show it: inside the project relative to it
+// with forward slashes, else as it is.
+func rel(p *project.Project, abs string) string {
+	if abs == "" {
+		return ""
+	}
+	if r, ok := p.Rel(abs); ok {
+		return r
+	}
+	return filepath.ToSlash(abs)
+}
+
+// build is the command pagezero build.
+func (c *cmd) build(args []string) int {
+	o, code, ok := c.parse("build", args)
+	if !ok {
+		return code
+	}
+	l, probs := c.open(o)
+	if l == nil {
+		return c.projectFailed("build", o, probs)
+	}
+	out := c.buildTarget(l, o.rebuild)
+	doc := buildDoc{Command: "build", Project: l.p.Root, Target: l.target, Problems: capProblems(out.problems)}
+	doc.Errors, doc.Warnings = count(out.problems)
+	if r := out.res; r != nil {
+		doc.OK = r.OK
+		doc.Profile, doc.Language, doc.Tool = r.Profile, string(r.Language), r.Tool
+		doc.DurationMS = r.Duration.Milliseconds()
+		if r.OK {
+			doc.Output, doc.Size, doc.UpToDate = rel(l.p, r.Output), r.Size, r.Skipped
+			if r.LoadAddress != 0 {
+				la := int(r.LoadAddress)
+				doc.LoadAddress = &la
+			}
+		}
+	}
+	doc.Error = out.failure
+	if o.json {
+		c.printJSON(doc)
+		return out.code
+	}
+	c.printProblems(out.problems)
+	switch {
+	case out.failure != "":
+		c.out("%s: %s\n", l.target, out.failure)
+	case !doc.OK:
+		c.out("%s: build failed, %s, %s.\n", l.target, plural(doc.Errors, "error"), plural(doc.Warnings, "warning"))
+	case doc.UpToDate:
+		c.out("%s: up to date, %s.\n", l.target, doc.Output)
+	default:
+		c.out("%s: built %s, %s (%s).\n", l.target, doc.Output, plural(doc.Size, "byte"), builtWith(doc))
+	}
+	return out.code
+}
+
+// builtWith says which tool built what, for the summary line.
+func builtWith(d buildDoc) string {
+	s := d.Tool
+	if s == "" {
+		s = string(d.Language)
+	}
+	if d.Profile != "" {
+		s += ", " + d.Profile + " profile"
+	}
+	if d.LoadAddress != nil {
+		s += ", loads at $" + hex4(*d.LoadAddress)
+	}
+	return s
+}
+
+func hex4(n int) string {
+	s := strconv.FormatInt(int64(n), 16)
+	for len(s) < 4 {
+		s = "0" + s
+	}
+	return s
+}
+
+// projectFailed prints a project that cannot be used, as problems (text) or
+// as a document (JSON), and returns the exit code.
+func (c *cmd) projectFailed(command string, o *options, probs []Problem) int {
+	if o.json {
+		if command == "build" {
+			c.printJSON(buildDoc{Command: command, Problems: capProblems(probs), Errors: len(probs)})
+		} else {
+			c.printJSON(testDoc{Command: command, Problems: capProblems(probs), Tests: []testRow{}, Errors: len(probs)})
+		}
+		return ExitUsage
+	}
+	c.printProblems(probs)
+	return ExitUsage
+}

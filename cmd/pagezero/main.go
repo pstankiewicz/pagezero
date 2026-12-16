@@ -12,6 +12,7 @@ import (
 	"gioui.org/app"
 
 	"pagezero/internal/audio"
+	"pagezero/internal/cli"
 	"pagezero/internal/crashlog"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
@@ -28,6 +29,12 @@ import (
 var version = "dev"
 
 func main() {
+	// The command-line mode (build, test, run, help) needs no window and none
+	// of the setup below.
+	if len(os.Args) > 1 && cli.IsCommand(os.Args[1]) {
+		attachConsole()
+		os.Exit(cli.Run(os.Args[1:], os.Stdout, os.Stderr))
+	}
 	start := time.Now()
 
 	benchStartup := flag.Bool("bench-startup", false, "exit after the first frame and write a bench report (for the budget harness)")
@@ -42,7 +49,11 @@ func main() {
 	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: [ui] language in settings.toml, else the system")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: pagezero [flags] [file | project folder]")
+		fmt.Fprintln(flag.CommandLine.Output(), "       pagezero <command> ...")
+		fmt.Fprintln(flag.CommandLine.Output())
 		flag.PrintDefaults()
+		fmt.Fprintln(flag.CommandLine.Output())
+		fmt.Fprintln(flag.CommandLine.Output(), cli.UsageText)
 	}
 	flag.Parse()
 	if *showVersion {
