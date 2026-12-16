@@ -106,31 +106,42 @@ func TestRealCCompiler(t *testing.T) {
 		t.Skip("set PAGEZERO_C_TOOLS=1 to run this test with the real C compilers")
 	}
 	l := realLayout(t)
-	const mainC = "#include \"vars.h\"\nint main(void)\n{\n    va = 3;\n    p = (unsigned char *)buf;\n    w = w + va;\n    tab[2] = *p + (unsigned char)(buf_ADDR & 0xFF);\n    buf[1] = tab[2];\n    return w + va;\n}\n"
+	const mainC = "#include \"vars.h\"\nint main(void)\n{\n    va = 3;\n    p = buf;\n    w = w + va;\n    tab[2] = *p;\n    buf[1] = tab[2];\n    return w + va;\n}\n"
 	t.Run("cc65", func(t *testing.T) {
 		if _, err := exec.LookPath("cl65"); err != nil {
 			t.Skip("cl65 is not installed")
 		}
 		dir := t.TempDir()
-		for n, s := range map[string]string{"vars.h": string(Generate(l, "c")), "main.c": mainC} {
+		for n, s := range map[string]string{"vars.h": string(Generate(l, "cc65")), "vars.s": string(GenerateCC65Asm(l)), "main.c": mainC} {
 			if err := os.WriteFile(filepath.Join(dir, n), []byte(s), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
+		runIn(t, dir, "cl65", "-t", "c64", "-l", "out.lst", "-m", "out.map", "-o", "out.prg", "main.c", "vars.s")
+		// The compiler's own assembly, assembled with a listing: a store to
+		// the zero page variable is two bytes (85 rr: the zero page opcode and one relocated byte), not three (8D rr rr).
 		runIn(t, dir, "cl65", "-t", "c64", "-S", "-o", "main.s", "main.c")
-		asm, _ := os.ReadFile(filepath.Join(dir, "main.s"))
-		// cc65 reaches the variables through their addresses (as absolute
-		// accesses: it does not use zero page mode for a cast constant).
-		for _, w := range []string{"$0002"} {
-			if !strings.Contains(string(asm), w) {
-				t.Errorf("no %s in the generated assembly", w)
+		runIn(t, dir, "ca65", "-t", "c64", "-l", "main.lst", "-o", "main.o", "main.s")
+		lst, _ := os.ReadFile(filepath.Join(dir, "main.lst"))
+		zpStore := false
+		for _, ln := range strings.Split(string(lst), "\n") {
+			if strings.Contains(ln, "sta") && strings.Contains(ln, "_va") {
+				zpStore = true
+				if !strings.Contains(ln, " 85 rr ") {
+					t.Errorf("a store to va is not a zero page instruction: %q", ln)
+				}
 			}
 		}
-		runIn(t, dir, "cl65", "-t", "c64", "-o", "out.prg", "main.c")
+		if !zpStore {
+			t.Fatalf("no store to _va in the listing:\n%s", lst)
+		}
+		if mp, _ := os.ReadFile(filepath.Join(dir, "out.map")); !strings.Contains(string(mp), "_va") || !strings.Contains(string(mp), "000002") {
+			t.Errorf("the map does not have _va at 2:\n%s", mp)
+		}
 	})
 	t.Run("oscar64", func(t *testing.T) {
 		if _, err := exec.LookPath("oscar64"); err != nil {
-			t.Skip("oscar64 is not installed")
+			t.Skip("oscar64 is not installed; its #define header is not checked with the real tool")
 		}
 	})
 }

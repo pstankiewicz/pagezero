@@ -78,6 +78,8 @@ type CompileResult struct {
 // Options controls a build.
 type Options struct {
 	Settings settings.Settings
+	// vars is what the variables pre-step made (set by Build).
+	vars *VarsResult
 	// Profile is "debug" or "release"; empty uses the project's default.
 	Profile string
 	// Timeout bounds the external tools (default toolchain.DefaultTimeout).
@@ -201,10 +203,11 @@ func ResolvePrograms(s settings.Settings) toolchain.Programs {
 // its variables and writes the include files (see vars.go); mistakes in the
 // file stop the build, its warnings join the result.
 func Build(ctx context.Context, p *project.Project, targetName string, opts Options) (*Result, error) {
-	stop, vd := varsStep(p)
+	stop, vd, vars := varsStep(p, opts.Settings)
 	if stop {
 		return &Result{Target: targetName, Diagnostics: vd}, nil
 	}
+	opts.vars = vars
 	res, err := buildTarget(ctx, p, targetName, opts)
 	if res != nil && len(vd) > 0 {
 		res.Diagnostics = append(vd, res.Diagnostics...)

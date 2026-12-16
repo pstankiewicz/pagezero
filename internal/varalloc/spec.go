@@ -657,4 +657,10 @@ func HasErrors(ds []toolchain.Diagnostic) bool {
 }
 
 // Dialects are the include file formats, in the order they are written.
-var Dialects = []string{"acme", "64tass", "kickass", "ca65", "dasm", "c"}
+//
+// "c" is the header for oscar64 and llvm-mos (#define forms that reach the
+// variables through their addresses: neither compiler documents a way to
+// declare a zero page symbol from a header, so no zero page mode is promised).
+// "cc65" is a header with extern declarations and #pragma zpsym, plus a ca65
+// file that defines the symbols, so cc65 uses zero page addressing.
+var Dialects = []string{"acme", "64tass", "kickass", "ca65", "dasm", "c", "cc65"}

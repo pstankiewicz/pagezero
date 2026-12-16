@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -18,7 +19,7 @@ const markerHead = 1024
 
 // Ext is the extension of the include file of a dialect.
 func Ext(dialect string) string {
-	if dialect == "c" {
+	if dialect == "c" || dialect == "cc65" {
 		return ".h"
 	}
 	return ".inc"
@@ -26,11 +27,12 @@ func Ext(dialect string) string {
 
 // Paths names the include file of each dialect, relative to the project:
 // the base name out with ".inc" when there is one assembler dialect, with
-// ".<dialect>.inc" when there are several, and ".h" for C.
+// ".<dialect>.inc" when there are several, and ".h" for C. When both C
+// dialects are in use the cc65 header is ".cc65.h".
 func Paths(out string, dialects []string) map[string]string {
-	asm := 0
+	asm, both := 0, slices.Contains(dialects, "c") && slices.Contains(dialects, "cc65")
 	for _, d := range dialects {
-		if d != "c" {
+		if d != "c" && d != "cc65" {
 			asm++
 		}
 	}
@@ -39,6 +41,10 @@ func Paths(out string, dialects []string) map[string]string {
 		switch {
 		case d == "c":
 			m[d] = out + ".h"
+		case d == "cc65" && both:
+			m[d] = out + ".cc65.h"
+		case d == "cc65":
+			m[d] = out + ".h"
 		case asm == 1:
 			m[d] = out + ".inc"
 		default:
@@ -46,6 +52,14 @@ func Paths(out string, dialects []string) map[string]string {
 		}
 	}
 	return m
+}
+
+// CC65AsmPath is the ca65 file that goes with the cc65 header of Paths.
+func CC65AsmPath(out string, dialects []string) string {
+	if slices.Contains(dialects, "c") {
+		return out + ".cc65.s"
+	}
+	return out + ".s"
 }
 
 func ctype(v *Var) string {
@@ -62,6 +76,9 @@ func ctype(v *Var) string {
 // and lists the variables in declaration order, with a comment on each.
 func Generate(l *Layout, dialect string) []byte {
 	var b strings.Builder
+	if dialect == "cc65" {
+		return generateCC65(l)
+	}
 	cm := ";"
 	switch dialect {
 	case "kickass":
@@ -251,4 +268,62 @@ type = "array 1000"
 kind = "ram"
 # address = 0xC400      # a fixed address; leave it out to let PageZero choose
 `
+}
+
+// cc65Decl is the extern declaration of a variable for cc65.
+func cc65Decl(v *Var) string {
+	switch v.Type {
+	case "word":
+		return "unsigned int " + v.Name
+	case "ptr":
+		return "unsigned char *" + v.Name
+	case "array", "bytes":
+		return fmt.Sprintf("unsigned char %s[%d]", v.Name, v.Size)
+	}
+	return "unsigned char " + v.Name
+}
+
+// generateCC65 writes the header for cc65: an extern declaration of every
+// variable, and #pragma zpsym for those in the zero page, so the compiler
+// uses zero page addressing. The symbols are defined by the ca65 file of
+// GenerateCC65Asm, which the build adds to the link.
+func generateCC65(l *Layout) []byte {
+	var b strings.Builder
+	b.WriteString("/*\n * " + Marker + ", do not edit (change " + FileName + ").\n")
+	b.WriteString(" * The variables are defined in the generated ca65 file that the build\n * links with the program (symbols _name).\n */\n")
+	b.WriteString("#ifndef PZ_VARS_H\n#define PZ_VARS_H\n\n")
+	for i := range l.Vars {
+		v := &l.Vars[i]
+		if !v.Placed {
+			continue
+		}
+		fmt.Fprintf(&b, "#define %s_ADDR %su /* %s */\n", v.Name, "0x"+strings.TrimPrefix(addrText(v.Kind, v.Addr), "$"), v.Kind)
+		fmt.Fprintf(&b, "extern %s;\n", cc65Decl(v))
+		if v.Kind == ZP {
+			fmt.Fprintf(&b, "#pragma zpsym (\"%s\");\n", v.Name)
+		}
+	}
+	b.WriteString("\n#endif\n")
+	return []byte(b.String())
+}
+
+// GenerateCC65Asm writes the ca65 file that defines the variables for cc65:
+// zero page ones with .exportzp, the others with .export. cc65 puts an
+// underscore in front of the names of C symbols.
+func GenerateCC65Asm(l *Layout) []byte {
+	var b strings.Builder
+	b.WriteString("; " + Marker + ", do not edit (change " + FileName + ").\n")
+	b.WriteString("; The variables of the C header, as cc65 names them (with an underscore).\n\n")
+	for i := range l.Vars {
+		v := &l.Vars[i]
+		if !v.Placed {
+			continue
+		}
+		dir := ".export"
+		if v.Kind == ZP {
+			dir = ".exportzp"
+		}
+		fmt.Fprintf(&b, "%s _%s = %s\n", dir, v.Name, addrText(v.Kind, v.Addr))
+	}
+	return []byte(b.String())
 }
