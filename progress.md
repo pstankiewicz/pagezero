@@ -41,3 +41,6 @@ history of this file.
 - f27-idle merged (778319e6): no app idle work found (quiet machine: f27-int and v1.4.0 both ~0.02 % idle CPU, 0 fps); spikes are OS window events under load. Added TestNoWakeWhileIdle.
 - Full verify 778319e6: all PASS (test 6519, gioui 111, race 1529); bench SKIPPED (display asleep). Rerun bench with the screen awake.
 - Bench 2026-12-16 (screen awake, 778319e6): all budgets ok except idle CPU, which is intermittent: 2 of 12 runs over (0.81 %, 1.36 % with 0.10 fps = one stray frame); other runs 0.03-0.12 %. v1.4.0 in the same interleaved runs: 0.03 % every time. Suspect: startup wakes (applyTheme, snippetsReload) landing in the idle window when startup is slow. Not fixed.
+- f27-idle2 merged: no wake for unchanged theme before first frame or empty snippet load. Remaining idle spikes are OS window events (both builds).
+- f27-idle3 merged (62dc876a): idle wake tests settle on gutter/gitdiff Busy(), 100/100 and 40/40 race passes.
+- Full verify 62dc876a with bench: ALL PASS (test 6520, gioui 111, race 1529, bench ok).
