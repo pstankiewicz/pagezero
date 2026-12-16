@@ -1,0 +1,436 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"pagezero/internal/cli"
+	"pagezero/internal/debugger"
+	"pagezero/internal/ide"
+	"pagezero/internal/project"
+)
+
+// runState is the emulator session of the server: one controller, made when
+// a tool first needs it, and ended with the server.
+type runState struct {
+	ctl  *ide.Controller
+	wake chan struct{}
+}
+
+// shutdownRun ends the emulator and the debugger. It runs when the server
+// ends, whatever the reason, so VICE never outlives the process.
+func (s *Server) shutdownRun() {
+	s.cmu.Lock()
+	ctl := s.ctl
+	s.cmu.Unlock()
+	if ctl != nil {
+		ctl.Shutdown()
+	}
+}
+
+// wait polls cond until it holds, the timeout passes or ctx ends. It wakes
+// when the controller says its status changed.
+func (s *Server) wait(ctx context.Context, timeout time.Duration, cond func() bool) bool {
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if cond() {
+			return true
+		}
+		select {
+		case <-s.wake:
+		case <-tick.C:
+		case <-deadline.C:
+			return cond()
+		case <-ctx.Done():
+			return false
+		}
+	}
+}
+
+const noSession = "There is no debug session. Call run first (it starts the program under the debugger unless debug is false)."
+
+// session returns the debug session, or the refusal.
+func (s *Server) session() (*ide.Debug, *toolResult) {
+	if r := s.trust(); r != nil {
+		return nil, r
+	}
+	d := s.controller().Debug()
+	if d == nil || !d.Status().Active {
+		return nil, errResult(noSession)
+	}
+	return d, nil
+}
+
+// regsJSON is the registers as the tools show them.
+func regsJSON(r debugger.Registers) map[string]any {
+	return map[string]any{
+		"a": r.A, "x": r.X, "y": r.Y, "sp": r.SP, "pc": r.PC, "p": r.P, "flags": r.FlagString(),
+		"pc_hex": fmt.Sprintf("$%04X", r.PC),
+	}
+}
+
+// stateJSON describes the debug session: running or stopped, and where.
+func stateJSON(d *ide.Debug) map[string]any {
+	st := d.Status()
+	m := map[string]any{"state": strings.ToLower(st.State.String())}
+	if st.Err != "" {
+		m["error"] = cli.OneLine(st.Err, 300)
+	}
+	if st.Stopped() && st.Stop != nil {
+		sp := st.Stop
+		m["reason"] = sp.Reason.String()
+		m["pc"] = fmt.Sprintf("$%04X", sp.PC)
+		if sp.HasLine {
+			m["file"], m["line"] = sp.File, sp.Line
+		}
+		m["registers"] = regsJSON(sp.Registers)
+	}
+	return m
+}
+
+func stopSeq(d *ide.Debug) uint64 {
+	if sp := d.Status().Stop; sp != nil {
+		return sp.Seq
+	}
+	return 0
+}
+
+var toolRun = &tool{
+	name: "run", title: "Build and run in VICE",
+	description: "Build the target and start it in the emulator, as Build and Run does. By default the program runs under the " +
+		"debugger, so breakpoints, pause, registers, memory and step work; with debug false it only runs. Only one program runs at a " +
+		"time (call stop first). The emulator ends when this server ends. VICE and its ROMs come from PageZero's settings.",
+	schema: obj(map[string]any{
+		"target": strProp("Target name. Default: the first target.", 100),
+		"debug":  boolProp("Run under the debugger. Default true."),
+	}),
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		a := struct {
+			Target string `json:"target"`
+			Debug  *bool  `json:"debug"`
+		}{}
+		if r := decode(args, &a); r != nil {
+			return r
+		}
+		debug := a.Debug == nil || *a.Debug
+		ws, r := s.openWith(ctx, a.Target)
+		if r != nil {
+			return r
+		}
+		ctl := s.controller()
+		if st := ctl.Status(); st.Busy || st.Running {
+			return errResult("A program is already running or being built. Call stop first.")
+		}
+		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted()}
+		if err := ctl.Start(job); err != nil {
+			return errResult("Cannot start: " + cli.OneLine(err.Error(), 300))
+		}
+		if !s.wait(ctx, 5*time.Minute, func() bool { return !ctl.Status().Busy }) {
+			ctl.Stop()
+			return errResult("Cancelled or timed out while building and starting.")
+		}
+		st := ctl.Status()
+		out := map[string]any{"target": ws.Target(), "debug": debug}
+		if st.Result != nil {
+			out["problems"] = cli.ProblemsOf(st.Result.Diagnostics)
+			if st.Result.OK {
+				if rel, ok := ws.Project().Rel(st.Result.Output); ok {
+					out["output"] = rel
+				}
+				out["size"] = st.Result.Size
+			}
+		}
+		if st.Kind != ide.KindRunning || !st.Running {
+			msg := ws.DescribeRun(st)
+			if msg == "" {
+				msg = "The program did not start."
+			}
+			out["started"] = false
+			out["message"] = msg
+			b, _ := json.Marshal(out)
+			return &toolResult{text: string(b), isError: true}
+		}
+		out["started"] = true
+		if debug {
+			if d := ctl.Debug(); d != nil {
+				out["session"] = stateJSON(d)
+			}
+		}
+		return okResult(out)
+	},
+}
+
+var toolStop = &tool{
+	name: "stop", title: "Stop the program and the emulator", destructive: true,
+	description: "End the running program and close the emulator and the debugger. Does nothing when nothing runs.",
+	schema:      obj(map[string]any{}),
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		var a struct{}
+		if r := decode(args, &a); r != nil {
+			return r
+		}
+		if r := s.trust(); r != nil {
+			return r
+		}
+		ctl := s.controller()
+		if !ctl.Stop() {
+			return okResult(map[string]any{"stopped": false, "message": "Nothing was running."})
+		}
+		ended := s.wait(ctx, 10*time.Second, func() bool { st := ctl.Status(); return !st.Busy && !st.Running && !st.Debug.Active })
+		return okResult(map[string]any{"stopped": ended})
+	},
+}
+
+var toolPause = &tool{
+	name: "pause", title: "Pause the program", destructive: false,
+	description: "Stop the running program where it is and report the registers and the source line. Needs a debug session.",
+	schema:      obj(map[string]any{}),
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		var a struct{}
+		if r := decode(args, &a); r != nil {
+			return r
+		}
+		d, r := s.session()
+		if r != nil {
+			return r
+		}
+		if !d.Status().Stopped() {
+			d.Pause()
+			s.wait(ctx, 5*time.Second, func() bool { return d.Status().Stopped() })
+		}
+		return okResult(stateJSON(d))
+	},
+}
+
+var toolResume = &tool{
+	name: "resume", title: "Resume the program",
+	description: "Let a stopped program run on until the next breakpoint. Use wait_stop to wait for the next stop.",
+	schema:      obj(map[string]any{}),
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		var a struct{}
+		if r := decode(args, &a); r != nil {
+			return r
+		}
+		d, r := s.session()
+		if r != nil {
+			return r
+		}
+		if d.Status().Stopped() {
+			prev := stopSeq(d)
+			d.Continue()
+			s.wait(ctx, 3*time.Second, func() bool { st := d.Status(); return !st.Stopped() || stopSeq(d) != prev })
+		}
+		return okResult(stateJSON(d))
+	},
+}
+
+var toolRegisters = &tool{
+	name: "registers", title: "Read the registers", readOnly: true,
+	description: "Read A, X, Y, SP, PC and the status flags of the stopped program. The program must be stopped (pause or a breakpoint).",
+	schema:      obj(map[string]any{}),
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		var a struct{}
+		if r := decode(args, &a); r != nil {
+			return r
+		}
+		d, r := s.session()
+		if r != nil {
+			return r
+		}
+		regs, err := d.Registers()
+		if err != nil {
+			return errResult("Cannot read the registers: " + cli.OneLine(err.Error(), 200) + ". Pause the program first.")
+		}
+		return okResult(regsJSON(regs))
+	},
+}
+
+var toolReadMemory = &tool{
+	name: "read_memory", title: "Read memory", readOnly: true,
+	description: "Read up to 4096 bytes of the CPU's view of memory from the stopped program (RAM, ROM and I/O as the CPU sees them now). " +
+		"The program must be stopped. Returns a hex string and a dump.",
+	schema: obj(map[string]any{
+		"address": addrProp("First address."),
+		"length":  intProp("Number of bytes, 1 to 4096.", 1, ide.MaxReadMemory),
+	}, "address", "length"),
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		var a struct {
+			Address addr `json:"address"`
+			Length  int  `json:"length"`
+		}
+		if r := decode(args, &a); r != nil {
+			return r
+		}
+		d, r := s.session()
+		if r != nil {
+			return r
+		}
+		v, r := a.Address.parse(d)
+		if r != nil {
+			return r
+		}
+		if a.Length < 1 || a.Length > ide.MaxReadMemory || int(v)+a.Length > 0x10000 {
+			return errResult("length must be 1 to 4096 and the range must end at $FFFF or below.")
+		}
+		data, err := d.ReadMemory(v, a.Length)
+		if err != nil {
+			return errResult("Cannot read memory: " + cli.OneLine(err.Error(), 200) + ". Pause the program first.")
+		}
+		var dump strings.Builder
+		for i := 0; i < len(data); i += 16 {
+			fmt.Fprintf(&dump, "$%04X:", int(v)+i)
+			for _, b := range data[i:min(i+16, len(data))] {
+				fmt.Fprintf(&dump, " %02X", b)
+			}
+			dump.WriteByte('\n')
+		}
+		return textResult(dump.String(), map[string]any{"address": int(v), "length": len(data), "hex": fmt.Sprintf("%x", data), "dump": dump.String()})
+	},
+}
+
+// bpArgs are the arguments of the breakpoint tools: an address, or a file
+// and a line.
+type bpArgs struct {
+	Address *addr  `json:"address"`
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+}
+
+var bpSchema = obj(map[string]any{
+	"address": addrProp("Instruction address (use this or file and line)."),
+	"file":    strProp("Source file relative to the project (with line).", maxPathArg),
+	"line":    intProp("1-based source line (with file).", 1, 1000000),
+})
+
+// setBreakpoint adds or removes a breakpoint and reports whether one exists
+// now. Without a running session the breakpoint is kept for the next run.
+func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
+	var a bpArgs
+	if r := decode(args, &a); r != nil {
+		return r
+	}
+	ws, r := s.open("")
+	if r != nil {
+		return r
+	}
+	ctl := s.controller()
+	ctl.Breakpoints.SetProject(ws.Project())
+	var where string
+	var exists bool
+	var toggle func() bool
+	switch {
+	case a.Address != nil && a.File == "" && a.Line == 0:
+		v, r := a.Address.parse(ctl.Debug())
+		if r != nil {
+			return r
+		}
+		_, exists = ctl.Breakpoints.GetAddr(v)
+		toggle = func() bool { return ctl.ToggleBreakpointAddr(v) }
+		where = fmt.Sprintf("$%04X", v)
+	case a.Address == nil && a.File != "" && a.Line > 0:
+		file := strings.ReplaceAll(a.File, `\`, "/")
+		if err := project.CheckRelPath(file); err != nil {
+			return errResult("The file must be a path inside the project: " + cli.OneLine(err.Error(), 200))
+		}
+		_, exists = ctl.Breakpoints.Get(file, a.Line)
+		toggle = func() bool { return ctl.ToggleBreakpoint(file, a.Line) }
+		where = fmt.Sprintf("%s:%d", file, a.Line)
+	default:
+		return errResult("Give an address, or a file and a line (not both).")
+	}
+	if exists != want {
+		toggle()
+	}
+	return okResult(map[string]any{"location": where, "set": want, "breakpoints": ctl.Breakpoints.Len()})
+}
+
+var toolSetBreakpoint = &tool{
+	name: "set_breakpoint", title: "Set a breakpoint",
+	description: "Set a breakpoint on an address or on a source line (file and line). It works before run too: it is kept and applied when the program starts. Setting an existing one changes nothing.",
+	schema:      bpSchema,
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		return s.setBreakpoint(args, true)
+	},
+}
+
+var toolClearBreakpoint = &tool{
+	name: "clear_breakpoint", title: "Clear a breakpoint",
+	description: "Remove the breakpoint on an address or on a source line. Clearing one that is not set changes nothing.",
+	schema:      bpSchema,
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		return s.setBreakpoint(args, false)
+	},
+}
+
+var toolStep = &tool{
+	name: "step", title: "Step the program",
+	description: "Run one step of the stopped program: into (one instruction or line, entering calls), over (a call as a whole) or out " +
+		"(until the routine returns). Returns the new stop with registers and source line.",
+	schema: obj(map[string]any{"mode": enumProp("Kind of step. Default over.", "into", "over", "out")}),
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		var a struct {
+			Mode string `json:"mode"`
+		}
+		if r := decode(args, &a); r != nil {
+			return r
+		}
+		d, r := s.session()
+		if r != nil {
+			return r
+		}
+		if !d.Status().Stopped() {
+			return errResult("The program is running. Call pause first, or wait_stop.")
+		}
+		prev := stopSeq(d)
+		switch a.Mode {
+		case "into":
+			d.StepInto()
+		case "", "over":
+			d.StepOver()
+		case "out":
+			d.StepOut()
+		default:
+			return errResult("mode is into, over or out.")
+		}
+		s.wait(ctx, 10*time.Second, func() bool { return d.Status().Stopped() && stopSeq(d) != prev })
+		return okResult(stateJSON(d))
+	},
+}
+
+var toolWaitStop = &tool{
+	name: "wait_stop", title: "Wait for the program to stop", readOnly: true,
+	description: "Wait until the running program stops (a breakpoint, a run time error) or the timeout passes (at most 30 s). " +
+		"Returns the state; timed_out says the program still runs.",
+	schema: obj(map[string]any{"timeout_seconds": intProp("How long to wait, 1 to 30. Default 10.", 1, 30)}),
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		var a struct {
+			Timeout int `json:"timeout_seconds"`
+		}
+		if r := decode(args, &a); r != nil {
+			return r
+		}
+		if a.Timeout < 0 || a.Timeout > 30 {
+			return errResult("timeout_seconds is 1 to 30.")
+		}
+		if a.Timeout == 0 {
+			a.Timeout = 10
+		}
+		d, r := s.session()
+		if r != nil {
+			return r
+		}
+		got := s.wait(ctx, time.Duration(a.Timeout)*time.Second, func() bool {
+			st := d.Status()
+			return st.Stopped() || !st.Active || st.State == debugger.Exited
+		})
+		m := stateJSON(d)
+		m["timed_out"] = !got
+		return okResult(m)
+	},
+}

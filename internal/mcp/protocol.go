@@ -150,6 +150,7 @@ type Server struct {
 // NewServer makes a server that writes to out.
 func NewServer(cfg Config, out io.Writer) *Server {
 	s := &Server{cfg: cfg.withDefaults(), out: transport{w: out}, sem: make(chan struct{}, 1), cancels: map[string]context.CancelFunc{}}
+	s.wake = make(chan struct{}, 1)
 	return s
 }
 
