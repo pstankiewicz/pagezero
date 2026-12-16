@@ -7,7 +7,7 @@ Screenshots: no shot test exists for any 1.5 view, so I used a temporary test (n
 
 ## Key findings (read first)
 
-Totals of this audit so far: BUG 0, PROBLEM 4, PROPOSAL 4.
+Totals of this audit so far: BUG 0, PROBLEM 5, PROPOSAL 4.
 
 1. The 1.5 features pass their tests and the real-tool runs that can run here (VICE x64sc comparison of the X-ray model, real record animation, real ACME, 64tass, ca65 and cl65 for the zero page allocator).
 2. A12-P2 and A12-P3 are rule violations seen in code and screenshots: disk reads on the UI thread in the hardware command states, and Flow side texts cut off with an ellipsis instead of wrapping.
@@ -26,6 +26,9 @@ flow_panel.go:747 and :760 (rows `flow_side_hint`, `flow_chain_loops`), drawn on
 
 ### A12-P4 PROBLEM (M) X-ray and Flow marks have no contrast check and some are nearly invisible
 internal/ui/xray_panel.go:407-415 (owner colours), :817-857 (marks), flow_panel.go:480-496 (edges). `theme.UsedPairs` does not list these pairs. I measured them for all seven shipped themes (temporary test, removed). Owner cells use Green, Cyan, Orange, Purple and a grey mix: against Base they are 5.2 to 8.2, except the neutral "other" cell, 1.6 to 1.9 (below 3 for a graphic). Between each other they have luminance contrast of about 1.0, so the owner is told by hue only (the colour legend and the hover text carry the names). The marks drawn on top: the raster IRQ outline (Hue.Red) on a CPU-read cell is 1.0 in pagezero-light, solarized-light and solarized-dark and 1.1 to 1.6 in the others; the selection ring (Accent) on a CPU-read cell is 1.0 to 1.3 in every theme; the sprite bar (Text) on a Purple cell is 1.1 to 1.8 in the dark themes and Solarized. In pagezero-light-en-xray-1280 the selected cell at line 100 can hardly be found. Flow edges (TextSecondary mixed 0.7 into Base) are 3.0 to 4.1 against Base, fine. Fix: add these pairs to `UsedPairs` with AAUI, draw marks with a two-tone outline (Text over Base) or a thicker ring, and give each owner a second cue (a pattern or a letter at large zoom).
+
+### A12-P5 PROBLEM (S) Wrong Polish plural of "bajt" in the Game Routines window
+pl.toml:4775 `routines_zp_bad` and :4797 `routines_zp_use` write "{{.Size}} bajtów" for the zero page size of a routine. The library has routines with size 2 (two routines) and 3 (three), so the window says "2 bajtów" and "3 bajtów" where Polish needs "bajty" (2-4), and "bajtów" only for 5 or more. ux-principles 2.2. Fix: use "B" as the Vars Map and the packer rows do, or use the shared plural helper (as animFrames does, animcapture.go:255).
 
 ### A12-S1 PROPOSAL (S) "1 bytes" in the English hover of the Variables Map
 internal/i18n/locales/en.toml:4735 `vars_cell_var = "{{.Name}}, {{.Size}} bytes, group {{.Group}}"` is used for every variable, so a 1-byte variable reads "lives, 1 bytes, group game". Polish uses the abbreviation "B" and is fine. Fix: use "B" in English too, or split into `_one` and `_many` keys like `status_carets`.
@@ -51,5 +54,5 @@ At 600 dp the X-ray side column goes below the grid and the dock height shows on
 - Packers comparison dialog row texts exist in both locales with Polish "B" and "%" and no raw keys (TestComparePackersTextsInBothLocales).
 
 ## Not checked
-- Screenshots of Game Routines, Compare Packers, Settings > Real hardware, Tools window and New Project (Trackmo) were generated but not viewed; the visual Git asset diff and the Record Animation question were not rendered.
-- Keyboard-only use and focus order of the new dialogs, screen reader names of the Flow and X-ray canvases, 4K layout, idle CPU of Flow and X-ray while visible, linear-time review of the Flow layout and the packer comparison, Windows path handling in sdcopy and teensyrom, the Polish plural forms of `routines_cycles` and `routines_zp_bad` ("1 cykli", "2 bajtów"), whether the Cancel of Record Animation (which discards the recording without a question) needs one, manual and CHANGELOG accuracy against the code, the Spindle project template and its New Project dialog, `git.toggleVisualDiff` keys, Copy to SD Card on a real card, TeensyROM and OpenCBM on real hardware (fakes only), spin and the packers (not installed).
+- Screenshots of Game Routines, Compare Packers, Tools window and New Project (Trackmo) were generated (Settings > Real hardware in PL at 1280 px was viewed: the category and its six rows fit and are translated) but not viewed; the visual Git asset diff and the Record Animation question were not rendered.
+- Keyboard-only use and focus order of the new dialogs, screen reader names of the Flow and X-ray canvases, 4K layout, idle CPU of Flow and X-ray while visible, linear-time review of the Flow layout and the packer comparison, Windows path handling in sdcopy and teensyrom, the Polish plural of `routines_cycles` ("{{.N}} cykli", counts not checked), whether the Cancel of Record Animation (which discards the recording without a question) needs one, manual and CHANGELOG accuracy against the code, the Spindle project template and its New Project dialog, `git.toggleVisualDiff` keys, Copy to SD Card on a real card, TeensyROM and OpenCBM on real hardware (fakes only), spin and the packers (not installed).
