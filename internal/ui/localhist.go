@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -159,6 +160,72 @@ func (s *state) histKeepFile(abs string, a localhist.Action) {
 		return
 	}
 	s.histKeep(abs, data, a)
+}
+
+// histKeepFileBG is histKeepFile for the UI thread: it stats and opens the
+// file at once (the open handle outlives a rename over the file) and reads
+// it in the background. Windows cannot rename over an open file, so there
+// it reads at once.
+func (s *state) histKeepFileBG(abs string, a localhist.Action) {
+	if s.lh.off || abs == "" {
+		return
+	}
+	if runtime.GOOS == "windows" {
+		s.histKeepFile(abs, a)
+		return
+	}
+	fi, err := os.Stat(abs)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > localhist.MaxFileBytes {
+		return
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		return
+	}
+	go func() {
+		defer f.Close()
+		data, err := io.ReadAll(io.LimitReader(f, localhist.MaxFileBytes+1))
+		if err == nil {
+			s.histKeep(abs, data, a)
+		}
+	}()
+}
+
+// histTrack remembers the text the file has on disk now (the buffer that was
+// just opened or saved) and its stat. A file that is too big is not tracked.
+func (s *state) histTrack(od *openDoc) {
+	od.hDisk = nil
+	if s.lh.off || od.doc.Path == "" || od.doc.Buf.Len() > localhist.MaxFileBytes {
+		return
+	}
+	fi, err := os.Stat(od.doc.Path)
+	if err != nil || !fi.Mode().IsRegular() {
+		return
+	}
+	var b bytes.Buffer
+	if od.doc.Buf.Encode(&b) == nil {
+		od.hDisk, od.hMod, od.hSize = b.Bytes(), fi.ModTime(), fi.Size()
+	}
+}
+
+// histBeforeSave keeps the text a save is about to replace. It is the text
+// the window saw last; only when the file changed on disk behind its back
+// (or was never tracked) the file is read too, in the background, and both
+// are kept.
+func (s *state) histBeforeSave(od *openDoc) {
+	if s.lh.off || od.doc.Path == "" {
+		return
+	}
+	fi, err := os.Stat(od.doc.Path)
+	if err != nil {
+		return // a new file: nothing to keep
+	}
+	if od.hDisk != nil {
+		s.histKeep(od.doc.Path, od.hDisk, localhist.ActionSave)
+	}
+	if od.hDisk == nil || !fi.ModTime().Equal(od.hMod) || fi.Size() != od.hSize {
+		s.histKeepFileBG(od.doc.Path, localhist.ActionSave)
+	}
 }
 
 // histKeepBuffer keeps the text of a buffer (unsaved changes too).

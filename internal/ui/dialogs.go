@@ -232,12 +232,13 @@ func (s *state) saveAsDoc(od *openDoc, then func()) {
 		}
 		return s.dlg.saveFile(name)
 	}, func(p string) {
-		s.histKeepFile(filepath.Clean(p), localhist.ActionSave) // a file Save As overwrites
+		s.histKeepFileBG(filepath.Clean(p), localhist.ActionSave) // a file Save As overwrites
 		if err := od.doc.SaveAs(filepath.Clean(p)); err != nil {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 			return
 		}
 		s.afterSaveAs(od)
+		s.histTrack(od)
 		s.status = s.tr.T("status_saved")
 		s.recordRecent(p, false)
 		s.expReloadFor(p)
@@ -274,12 +275,13 @@ func (s *state) saveDoc(od *openDoc) bool {
 		s.saveAsDoc(od, nil)
 		return false
 	}
-	s.histKeepFile(od.doc.Path, localhist.ActionSave) // the text the save replaces
+	s.histBeforeSave(od) // the text the save replaces, known without a read
 	if err := od.doc.Save(); err != nil {
 		s.status = s.tr.TF("error_save", map[string]any{"Name": od.doc.Name(), "Err": s.osErrText(err)})
 		return false
 	}
 	s.status = s.tr.T("status_saved")
+	s.histTrack(od)
 	s.gitSaved(od)
 	s.csCheckOnSave(od)
 	s.rascalCheckOnSave(od)

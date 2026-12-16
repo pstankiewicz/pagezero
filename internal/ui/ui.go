@@ -92,6 +92,13 @@ type openDoc struct {
 	title    string        // tab title instead of the file name
 	prg      *prgView      // set for the inspector of a .prg file (see prginspect.go)
 	onFree   func()
+	// hDisk is the text the file had when it was opened or last saved by
+	// this window, with the stat (hMod, hSize) it had then: the local
+	// history keeps it before the next save, so a save reads nothing. It is
+	// dropped when the document is freed.
+	hDisk []byte
+	hMod  time.Time
+	hSize int64
 	// The language features of the document (see langprov.go).
 	lp     langedit.Provider
 	lpLang string // the language the provider is for
@@ -617,7 +624,8 @@ func (s *state) add(d *document.Document) *openDoc {
 	od.ed = s.newEditor(od)
 	od.ed.Marks = func(line int) view.Mark { return s.markFor(od, line) }
 	od.ed.Bookmark = func(line int) bool { return s.bookmarkAt(od, line) }
-	od.onFree = func() { s.closeGit(od) }
+	od.onFree = func() { s.closeGit(od); od.hDisk = nil }
+	s.histTrack(od)
 	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e); s.shiftBookmarks(od, e) })
 	s.docs = append(s.docs, od)
 	return od

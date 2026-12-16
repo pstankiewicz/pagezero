@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"gioui.org/io/key"
 
@@ -252,5 +253,46 @@ func TestLocalHistoryBulkEditsKeepBeforeText(t *testing.T) {
 		if len(vs) != 1 || vs[0].Action != want {
 			t.Fatalf("%s: %+v", kind, vs)
 		}
+	}
+}
+
+func TestLocalHistorySaveReadsNothingAndTracksDisk(t *testing.T) {
+	h := lhProject(t, "en")
+	od := h.s.doc
+	if len(h.s.cur.hDisk) == 0 || h.s.cur.hSize == 0 {
+		t.Fatal("the opened text is not tracked")
+	}
+	h.lhSave("one\n")
+	if string(h.s.cur.hDisk) != "one\n" {
+		t.Fatalf("not tracked after save: %q", h.s.cur.hDisk)
+	}
+	_ = od
+	// Closing the document releases the text.
+	cur := h.s.cur
+	cur.free()
+	if cur.hDisk != nil {
+		t.Fatal("text kept after close")
+	}
+}
+
+func TestLocalHistoryChangedBehindBackKeepsBoth(t *testing.T) {
+	h := lhProject(t, "en")
+	known := string(h.s.cur.hDisk)
+	if err := os.WriteFile(h.s.doc.Path, []byte("outside\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Make sure the stat differs even on a coarse clock.
+	h.s.cur.hSize++
+	h.lhSave("mine\n")
+	time.Sleep(50 * time.Millisecond)
+	h.s.histStore().Wait()
+	vs := h.s.histStore().Versions(h.s.histKey(h.s.doc.Path))
+	got := map[string]bool{}
+	for _, v := range vs {
+		c, _ := h.s.histStore().Content(h.s.histKey(h.s.doc.Path), v)
+		got[string(c)] = true
+	}
+	if len(vs) != 2 || !got[known] || !got["outside\n"] {
+		t.Fatalf("%d versions %v", len(vs), got)
 	}
 }
