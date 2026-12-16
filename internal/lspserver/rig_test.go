@@ -206,7 +206,9 @@ func (r *rig) waitNote(method string, ok func(params json.RawMessage) bool) json
 	}
 }
 
-func (r *rig) uri(rel string) string { return pathToURI(filepath.Join(r.root, filepath.FromSlash(rel))) }
+func (r *rig) uri(rel string) string {
+	return pathToURI(filepath.Join(r.root, filepath.FromSlash(rel)))
+}
 
 func (r *rig) open(rel, langID, text string) string {
 	u := r.uri(rel)
