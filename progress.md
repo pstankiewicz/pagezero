@@ -36,3 +36,5 @@ history of this file.
 - f27-loaders merged (62809767): Spindle 3.1 (MIT) integrated; Sparkle (format needs PDF manual) and Krill (library, no disk builder) not. Follow-up f27-loaders-real: build spin in temp dir, real tests + VICE.
 - f27-loaders-real merged: real spin 3.1 (built in temp dir) + VICE boot test pass on macOS.
 - f27-hardware merged: TeensyROM serial (pty test), SD card copy, OpenCBM d64copy; no real hardware tried.
+- f27-vicxray merged (d4c08306): all 20 roadmap items in f27-int.
+- Full verify (with bench) 2026-12-16: all tests pass; bench first run cold start 483 ms (load noise: reruns 272-316 ms, same as v1.4.0). Idle CPU regressed: 0.30-0.76 % vs v1.4.0 0.02-0.10 % (budget 0.5). Agent f27-idle investigating.
