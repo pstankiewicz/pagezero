@@ -263,6 +263,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("bld_too_large", args), true
 	case "bld_nothing":
 		return s.tr.T("bld_nothing"), true
+	case "bld_zpasm_assumed_acme":
+		return s.tr.TF("bld_zpasm_assumed_acme", args), true
 	case "bld_not_c_source":
 		return s.tr.TF("bld_not_c_source", args), true
 	case "bld_include_dir":
@@ -497,6 +499,7 @@ var prjKeys = []string{
 	"bld_input_big",
 	"bld_too_large",
 	"bld_nothing",
+	"bld_zpasm_assumed_acme",
 	"bld_not_c_source",
 	"bld_include_dir",
 }

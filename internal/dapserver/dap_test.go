@@ -444,6 +444,7 @@ func TestBuildProblemsEndTheSession(t *testing.T) {
 	r.ok("launch", map[string]any{})
 	r.ok("configurationDone", nil)
 	var text strings.Builder
+	exit := -1.0
 	for {
 		m := r.recv()
 		if m.Type != "event" {
@@ -452,12 +453,18 @@ func TestBuildProblemsEndTheSession(t *testing.T) {
 		if m.Event == "output" {
 			text.WriteString(m.body(t)["output"].(string))
 		}
+		if m.Event == "exited" {
+			exit, _ = m.body(t)["exitCode"].(float64)
+		}
 		if m.Event == "terminated" {
 			break
 		}
 	}
 	if !strings.Contains(text.String(), "src/main.asm") {
 		t.Fatalf("no problem reported: %q", text.String())
+	}
+	if exit != 1 {
+		t.Fatalf("exitCode after a failed build = %v, want 1", exit)
 	}
 }
 
@@ -925,6 +932,9 @@ func TestVICEEndsTheSession(t *testing.T) {
 	r := newRig(t, opts{})
 	r.start(map[string]any{})
 	r.emu.Stop() // the user closes the VICE window
+	if code := r.event("exited")["exitCode"]; code != 0.0 {
+		t.Fatalf("exitCode after a normal end = %v, want 0", code)
+	}
 	r.event("terminated")
 }
 
