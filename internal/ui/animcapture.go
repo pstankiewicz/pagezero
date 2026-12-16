@@ -67,6 +67,19 @@ func (a *animState) discard() {
 	}
 }
 
+// askAnimCancel is the Cancel of the status bar and the toast while a
+// recording runs. A recording cannot be repeated exactly, so it asks first
+// (ux-principles 4.1); the recording goes on while the question is open.
+func (s *state) askAnimCancel() {
+	if !s.anim.running {
+		return
+	}
+	s.showModal(s.tr.T("cap_cancel_title"), s.tr.T("cap_cancel_msg"),
+		modalBtn{label: s.tr.T("cap_cancel_keep"), def: true, cancel: true},
+		modalBtn{label: s.tr.T("cap_cancel_save"), act: s.stopAnimCapture},
+		modalBtn{label: s.tr.T("cap_cancel_discard"), danger: true, act: s.anim.discard})
+}
+
 func (s *state) registerAnimCapture() {
 	s.anim.last = animChoice{secs: 3, rate: 1}
 	s.disp.On(ide.CmdRecordCapture, s.askAnimCapture)
