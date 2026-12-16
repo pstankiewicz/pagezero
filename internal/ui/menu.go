@@ -153,6 +153,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	if slices.Contains(ide.FlowCommands, c) {
 		return gate(s.flowReason(c) == "", whyGeneric)
 	}
+	if slices.Contains(ide.XrayCommands, c) {
+		return gate(s.xrayReason(c) == "", whyGeneric)
+	}
 	if slices.Contains(ide.VarsCommands, c) {
 		return gate(s.varsReason(c) == "", whyGeneric)
 	}
@@ -527,7 +530,7 @@ func (s *state) initMenu() {
 				sub(s.tr.T("menu_debug_snapshots"), ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList),
 				sub(s.tr.T("menu_debug_stopwatch"), ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel),
 				sub(s.tr.T("menu_debug_profiler"), ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV),
-				sub(s.tr.T("menu_debug_frame"), ide.CmdCaptureFrame, ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear, ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear),
+				sub(s.tr.T("menu_debug_frame"), ide.CmdCaptureFrame, ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear, ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear, ide.CmdDebugFrameXray, ide.CmdXrayRefresh),
 				cmds(ide.CmdRecordCapture, ide.CmdStopCapture),
 				sub(s.tr.T("menu_debug_coverage"), ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear), sepItem,
 				sub(s.tr.T("menu_debug_options"), ide.CmdLivePreview, ide.CmdInlineValues, ide.CmdApplyOnSave), sepItem,
@@ -1001,6 +1004,8 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.vars.visible
 	case ide.CmdViewFlow:
 		return s.flow.visible
+	case ide.CmdDebugFrameXray:
+		return s.xray.visible
 	case ide.CmdScratchpadSymbols:
 		return s.pad.symbols
 	case ide.CmdMusicToggle:

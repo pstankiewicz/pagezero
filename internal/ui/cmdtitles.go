@@ -10,6 +10,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_flow")
 	case ide.CmdFlowRefresh:
 		return s.tr.T("cmd_flow_refresh")
+	case ide.CmdDebugFrameXray:
+		return s.tr.T("cmd_debug_frame_xray")
+	case ide.CmdXrayRefresh:
+		return s.tr.T("cmd_xray_refresh")
 	case ide.CmdViewVarsMap:
 		return s.tr.T("cmd_view_varsMap")
 	case ide.CmdProjectAllocateVars:
