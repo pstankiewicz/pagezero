@@ -5302,8 +5302,9 @@ shown, and the side list says so.
   order (so all of them can be reached), Right goes to the nearest routine the
   selection leads to, Left to the nearest one that leads to it.
 - Drag to pan, the wheel pans, Ctrl or Cmd with the wheel zooms, `+` and `-`
-  zoom, `0` or `F` fits the graph to the panel. The buttons in the header do
-  the same. Escape closes the panel.
+  zoom, `0` or `F` fits the graph to the panel (never smaller than the zoom
+  where a routine's text is 11 sp: a larger graph starts at its entry points
+  and you pan to the rest). The buttons in the header do the same. Escape closes the panel.
 - The filter field highlights routines by name or file and selects the first;
   Enter in it goes to the next match.
 
