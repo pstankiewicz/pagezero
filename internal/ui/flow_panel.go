@@ -29,17 +29,19 @@ import (
 // of them. Nothing is drawn while the panel is hidden.
 
 const (
-	flowPanelDp  = 400
-	flowWideDp   = 820 // dp: below this the lane and the list go under the graph
-	flowNodeW    = 168.0
-	flowNodeH    = 52.0
-	flowGapX     = 64.0
-	flowGapY     = 16.0
-	flowMinZoom  = 0.15
-	flowMaxZoom  = 2.5
-	flowTextSp   = unit.Sp(12)
-	flowNodeSp   = 11.0
-	flowRowGapDp = 2
+	flowPanelDp = 400
+	flowWideDp  = 820 // dp: below this the lane and the list go under the graph
+	flowNodeW   = 168.0
+	flowNodeH   = 52.0
+	flowGapX    = 64.0
+	flowGapY    = 16.0
+	flowMinZoom = 0.15
+	flowMaxZoom = 2.5
+	flowTextSp  = unit.Sp(12)
+	// flowRowMaxLines caps the lines of one wrapped row of the side strip.
+	flowRowMaxLines = 6
+	flowNodeSp      = 11.0
+	flowRowGapDp    = 2
 )
 
 // flowGeo is where things were in the last frame (panel coordinates).
@@ -827,16 +829,34 @@ func (s *state) flowSide(gtx layout.Context) {
 	fill(gtx, r, t.Base)
 	outline(gtx, r, t.Border)
 	g.rows = s.flowSideRows()
-	g.rowH = s.textH(gtx, flowTextSp) + gtx.Dp(flowRowGapDp)*2
+	lh := s.textH(gtx, flowTextSp)
+	gap := gtx.Dp(flowRowGapDp)
+	g.rowH = lh + gap*2
 	pad := gtx.Dp(6)
-	vis := max((r.Dy()-pad)/g.rowH, 1)
-	f.sideTop = min(max(f.sideTop, 0), max(len(g.rows)-vis, 0))
-	for len(f.rowBtns) < vis {
-		f.rowBtns = append(f.rowBtns, btnState{})
+	textW := r.Dx() - 2 - 2*pad
+	// Rows wrap by measured width (ux-principles 5.3); a row is as high as its
+	// lines, so the scroll position counts rows, not pixels.
+	lines := make([][]string, len(g.rows))
+	heights := make([]int, len(g.rows))
+	for i, row := range g.rows {
+		lines[i] = s.wrapW(gtx, row.text, flowTextSp, textW, flowRowMaxLines)
+		heights[i] = len(lines[i])*lh + gap*2
 	}
-	for i := 0; i < vis && f.sideTop+i < len(g.rows); i++ {
+	// The last top row that still fills the strip, so scrolling stops there.
+	maxTop, used := len(g.rows)-1, pad
+	for maxTop >= 0 && used+heights[maxTop] <= r.Dy() {
+		used += heights[maxTop]
+		maxTop--
+	}
+	f.sideTop = min(max(f.sideTop, 0), max(maxTop+1, 0))
+	y := r.Min.Y + pad/2
+	for i := 0; f.sideTop+i < len(g.rows) && y < r.Max.Y; i++ {
 		row := g.rows[f.sideTop+i]
-		rr := image.Rect(r.Min.X+1, r.Min.Y+pad/2+i*g.rowH, r.Max.X-1, r.Min.Y+pad/2+(i+1)*g.rowH)
+		for len(f.rowBtns) <= i {
+			f.rowBtns = append(f.rowBtns, btnState{})
+		}
+		rr := image.Rect(r.Min.X+1, y, r.Max.X-1, y+heights[f.sideTop+i])
+		y = rr.Max.Y
 		col := t.Text
 		if row.head {
 			col = t.Accent
@@ -855,7 +875,9 @@ func (s *state) flowSide(gtx layout.Context) {
 		} else {
 			semOnly(gtx, rr, sem{label: row.text})
 		}
-		s.drawText(gtx, image.Pt(rr.Min.X+pad, rr.Min.Y+gtx.Dp(flowRowGapDp)), row.text, flowTextSp, col, rr.Dx()-2*pad)
+		for k, ln := range lines[f.sideTop+i] {
+			s.drawText(gtx, image.Pt(rr.Min.X+pad, rr.Min.Y+gap+k*lh), ln, flowTextSp, col, rr.Dx()-2*pad)
+		}
 	}
 }
 

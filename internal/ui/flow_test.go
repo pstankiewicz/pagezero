@@ -321,3 +321,36 @@ func TestFlowSaveRebuilds(t *testing.T) {
 	}
 	h.waitFor("the new graph", func() bool { return !f.busy && f.g != old })
 }
+
+// The side strip wraps its prose rows by measured width: the hint holds the
+// only explanation of the keys, and it must be readable whole at every width
+// and in both languages (ux-principles 5.3).
+func TestFlowSideTextWraps(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		for _, w := range []int{600, 1280} {
+			h := flowHarness(t, lang)
+			h.size = image.Pt(w, 760)
+			var drawn []string
+			textSpy = func(x string) { drawn = append(drawn, x) }
+			flowOpen(t, h)
+			h.frame()
+			textSpy = nil
+			f := &h.s.flow
+			gtx := h.gtxNow()
+			side := f.geo.side.Dx() - 2 - 2*gtx.Dp(6)
+			all := strings.Join(drawn, " ")
+			for _, key := range []string{"flow_side_hint", "flow_chain_loops"} {
+				for _, word := range strings.Fields(h.s.tr.T(key)) {
+					if !strings.Contains(all, word) {
+						t.Errorf("%s %d %s: word %q was cut off", lang, w, key, word)
+					}
+				}
+			}
+			for _, d := range drawn {
+				if x := h.s.textW(gtx, d, flowTextSp); strings.Contains(h.s.tr.T("flow_side_hint"), d) && x > side {
+					t.Errorf("%s %d: line %q is %d px, strip text is %d", lang, w, d, x, side)
+				}
+			}
+		}
+	}
+}
