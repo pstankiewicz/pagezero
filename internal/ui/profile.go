@@ -35,6 +35,7 @@ func (s *state) registerProfileCommands() {
 	s.disp.On(ide.CmdTimelineCancel, s.withProfiler(func(d *ide.Debug) { d.CancelTimeline() }))
 	s.disp.On(ide.CmdTimelineClear, s.timelineClear)
 	s.disp.On(ide.CmdCaptureFrame, s.captureFrame)
+	s.registerAnimCapture()
 	s.registerCoverageCommands()
 	s.registerVICCommands()
 }

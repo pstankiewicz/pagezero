@@ -77,6 +77,11 @@ func (s *state) specificReason(c ide.Command) string {
 	case ide.CmdBuildComparePackers:
 		_, msg := s.packCmpWhy()
 		return msg
+	case ide.CmdRecordCapture:
+		_, msg := s.animWhy()
+		return msg
+	case ide.CmdStopCapture:
+		return s.tr.T("cap_why_not_running")
 	case ide.CmdPrgExportListing, ide.CmdPrgExportSource:
 		return s.tr.T("why_needs_prg")
 	case ide.CmdPreviewOptimize:

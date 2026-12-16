@@ -414,6 +414,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.driveCodeCmdTitle()
 	case ide.CmdCaptureFrame:
 		return s.tr.T("cmd_capture_frame")
+	case ide.CmdRecordCapture:
+		return s.tr.T("cmd_record_capture")
+	case ide.CmdStopCapture:
+		return s.tr.T("cmd_stop_capture")
 	case ide.CmdTimelineCapture:
 		return s.tr.T("cmd_timeline_capture")
 	case ide.CmdTimelineClear:

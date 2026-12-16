@@ -4407,6 +4407,35 @@ one. Drive memory cannot be edited. The C64 side and the drive code may not
 use the same addresses for their own lines in one build: an address belongs
 to one line.
 
+### 11.z Record Animation
+
+`Debug > Record Animation…` (`debug.recordCapture`, also in the command
+palette) records the screen of the running program as an **animated GIF** or a
+**sequence of PNG files**. A question asks for the length (1 to 30 seconds,
+the box remembers your last choice and starts at 3 s, the frames per second (50, 25 or 10 on a PAL machine; 60, 30 or 10 on
+NTSC), the format and whether to keep or crop the border. The recording runs
+in the background: the status bar shows the frames and the time, and Cancel
+throws the recording away. `Debug > Stop Recording Animation`
+(`debug.stopCapture`) ends it early and keeps what was captured. When it is
+done a toast says how many frames, how long, the real rate and the file size,
+with **Show** to reveal the file or folder. Neither command has a default key.
+
+Files go to `build/captures/` of the project (`capture-<date>-<time>.gif`, or a
+folder `capture-<date>-<time>/` with `frame-0001.png`, `frame-0002.png`, ...).
+Without a project a save dialog asks where; a PNG sequence then goes to a
+folder named `<name>-frames`.
+
+The command needs a VICE session of a C64 or C128 with the program running (not
+stopped at a breakpoint). It reads the screen through the emulator's monitor,
+which stops the machine for a moment at every frame, so the rate you pick is a
+wish: the real rate is lower and the toast tells it. Every frame is stamped with
+the real time it was grabbed at, so the GIF plays at the speed of the program,
+but the program itself runs a little uneven while it is recorded. A GIF delay is
+at least 2 centiseconds. Frames are streamed to the file, so memory use stays
+low; a GIF stores only the part of the picture that changed. A recording ends
+and is kept at 64 MB of output, at 250 million pixels in all frames (use a lower
+rate or crop the border) or at 3600 frames. The colours are the Pepto palette.
+
 ### 11.x VIC lines
 
 The dock tab **VIC lines** shows what the VIC-II is told on every raster line
