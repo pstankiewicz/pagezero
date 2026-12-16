@@ -787,6 +787,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 		g.Constraints = layout.Exact(image.Pt(fw, p.rowH))
 		func() {
 			defer op.Offset(image.Pt(x+lw, y2)).Push(gtx.Ops).Pop()
+			p.iter.SemanticLabel = s.tr.T("preview_iter")
 			ed := material.Editor(s.th, &p.iter, "1")
 			ed.TextSize = shellTextSp
 			ed.Font = view.MonoFont

@@ -88,8 +88,12 @@ type settingsUI struct {
 	// armed is false after the dialog opens: Enter, Space, Left and Right
 	// then only arm it, so a stray key cannot flip the selected row (the
 	// language). A selection by arrow key or click arms it.
-	armed bool
-	query string // the search text: only rows whose name has it show
+	armed  bool
+	loaded bool          // the file has been read for this opening
+	last   chan struct{} // closed when the latest background write is done
+	pend   int           // background writes not finished
+	gen    int           // counts the openings; a late read of an older one is dropped
+	query  string        // the search text: only rows whose name has it show
 }
 
 const setVisible = 12
@@ -188,9 +192,61 @@ func (s *state) closeSettings() {
 	s.refocus()
 }
 
-// settingsReload reads the file again.
+// settingsReload reads the file once, on a goroutine, when the dialog opens.
+// Until it arrives the dialog shows the defaults and ignores value changes.
+// After that the dialog patches its own copy on every change and never
+// reads the file again (ux-principles 3.2).
 func (s *state) settingsReload() {
-	s.setd.set = s.userSettings()
+	st := &s.setd
+	st.loaded = false
+	st.gen++
+	gen := st.gen
+	s.bg(func() func() {
+		set := s.userSettings()
+		return func() {
+			if st.gen != gen {
+				return
+			}
+			st.set, st.loaded = set, true
+		}
+	})
+}
+
+// settingsWrite applies a value change at once to the dialog's copy and
+// writes the file on a goroutine. A failed write puts the old copy back and
+// says why.
+func (s *state) settingsWrite(patch func(*settings.Settings), write func() error) {
+	st := &s.setd
+	old := st.set
+	patch(&st.set)
+	st.note = s.tr.T("settings_saved")
+	s.histConfigure(st.set.History)
+	gen := st.gen
+	st.pend++
+	// Writes run one after the other in the order of the key presses: each
+	// reads, edits and renames the file.
+	prev, done := st.last, make(chan struct{})
+	st.last = done
+	s.bg(func() func() {
+		if prev != nil {
+			<-prev
+		}
+		err := func() error {
+			defer close(done)
+			return write()
+		}()
+		return func() {
+			st.pend--
+			if err != nil {
+				if st.gen == gen {
+					st.set = old
+				}
+				s.settingsErr(err)
+				s.histConfigure(st.set.History)
+			}
+			s.hwInvalidate() // video and live preview are cached for cmdState
+		}
+	})
 }
 
 func (s *state) settingsSelect(i int) {
@@ -235,7 +291,6 @@ func (s *state) settingsSelect(i int) {
 		st.top = st.sel - room + 1
 	}
 	st.note = ""
-	s.settingsReload()
 }
 
 // settingsOpenTools closes the dialog and opens the Tools window.
@@ -274,13 +329,13 @@ func (s *state) settingsStep(dir int) {
 		case setWrap:
 			// Back is two steps forward: text, on, off.
 			m := wrapModeNext(wrapModeNext(wrapModeOf(st.set.Editor.WordWrap)))
-			if err := settings.SetEditorWordWrap(s.cfg.SettingsPath(), m); err != nil {
-				s.settingsErr(err)
+			if !st.loaded {
 				return
 			}
+			path := s.cfg.SettingsPath()
 			s.look.wordWrap = m
-			st.note = s.tr.T("settings_saved")
-			st.set = s.userSettings()
+			s.settingsWrite(func(x *settings.Settings) { x.Editor.WordWrap = m },
+				func() error { return settings.SetEditorWordWrap(path, m) })
 			return
 		case setHWPort:
 			s.hwPortStep(-1)
@@ -349,7 +404,14 @@ func (s *state) settingsToggle(i int) {
 		return
 	}
 	path := s.cfg.SettingsPath()
-	var err error
+	var patch func(*settings.Settings)
+	var write func() error
+	if !st.loaded && st.rows[i].kind != setLang && st.rows[i].kind != setTheme && st.rows[i].kind != setMotion {
+		switch st.rows[i].kind {
+		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin:
+			return // the file has not been read yet
+		}
+	}
 	switch st.rows[i].kind {
 	case setLang:
 		tag := "en"
@@ -376,25 +438,33 @@ func (s *state) settingsToggle(i int) {
 		st.note = ""
 		return
 	case setVideo:
-		v := "ntsc"
+		v := "pal"
 		if !st.set.Emulator.NTSC() {
-			err = settings.SetEmulatorVideo(path, v)
-		} else {
-			err = settings.SetEmulatorVideo(path, "pal")
+			v = "ntsc"
 		}
+		patch = func(x *settings.Settings) { x.Emulator.Video = v }
+		write = func() error { return settings.SetEmulatorVideo(path, v) }
 	case setWarp:
-		err = settings.SetEmulatorWarp(path, !st.set.Emulator.WarpUntilStart)
+		v := !st.set.Emulator.WarpUntilStart
+		patch = func(x *settings.Settings) { x.Emulator.WarpUntilStart = v }
+		write = func() error { return settings.SetEmulatorWarp(path, v) }
 	case setFastGuest:
-		err = settings.SetEmulatorFastGuestBoot(path, !st.set.Emulator.FastGuestBoot)
+		v := !st.set.Emulator.FastGuestBoot
+		patch = func(x *settings.Settings) { x.Emulator.FastGuestBoot = v }
+		write = func() error { return settings.SetEmulatorFastGuestBoot(path, v) }
 	case setErrHelp:
-		err = settings.SetDebugErrorHelp(path, !st.set.Debug.ErrorHelp)
+		v := !st.set.Debug.ErrorHelp
+		patch = func(x *settings.Settings) { x.Debug.ErrorHelp = v }
+		write = func() error { return settings.SetDebugErrorHelp(path, v) }
 	case setWrap:
 		mode := wrapModeNext(wrapModeOf(st.set.Editor.WordWrap))
-		if err = settings.SetEditorWordWrap(path, mode); err == nil {
-			s.look.wordWrap = mode // new tabs follow it at once
-		}
+		s.look.wordWrap = mode // new tabs follow it at once
+		patch = func(x *settings.Settings) { x.Editor.WordWrap = mode }
+		write = func() error { return settings.SetEditorWordWrap(path, mode) }
 	case setRaise:
-		err = settings.SetDebugRaiseOnStop(path, !st.set.Debug.RaiseOnStop)
+		v := !st.set.Debug.RaiseOnStop
+		patch = func(x *settings.Settings) { x.Debug.RaiseOnStop = v }
+		write = func() error { return settings.SetDebugRaiseOnStop(path, v) }
 	case setVim:
 		s.setVim(!s.vim.on, true)
 	case setInlay:
@@ -419,32 +489,41 @@ func (s *state) settingsToggle(i int) {
 		s.setAutoNumber(!s.look.autoNumber, true)
 	case setLivePreview:
 		s.toggleLivePreview() // refreshes the live rate
+		_, st.set.Debug.LivePreview = s.uiFlags()
 	case setApplySave:
 		s.toggleApplyOnSave() // refreshes the status bar chip
+		st.set.Run.HotReloadOnSave = s.hotReloadOn()
 	case setHistory:
-		err = settings.SetHistoryEnabled(path, !st.set.History.Enabled)
+		v := !st.set.History.Enabled
+		patch = func(x *settings.Settings) { x.History.Enabled = v }
+		write = func() error { return settings.SetHistoryEnabled(path, v) }
 	case setSound:
-		err = settings.SetEmulatorSound(path, !st.set.Emulator.Sound)
+		v := !st.set.Emulator.Sound
+		patch = func(x *settings.Settings) { x.Emulator.Sound = v }
+		write = func() error { return settings.SetEmulatorSound(path, v) }
 	case setConfirmExit:
-		err = settings.SetEmulatorConfirmOnExit(path, !st.set.Emulator.ConfirmOnExit)
+		v := !st.set.Emulator.ConfirmOnExit
+		patch = func(x *settings.Settings) { x.Emulator.ConfirmOnExit = v }
+		write = func() error { return settings.SetEmulatorConfirmOnExit(path, v) }
 	case setReuse:
-		err = settings.SetEmulatorReuse(path, !st.set.Emulator.Reuse)
+		v := !st.set.Emulator.Reuse
+		patch = func(x *settings.Settings) { x.Emulator.Reuse = v }
+		write = func() error { return settings.SetEmulatorReuse(path, v) }
 	case setRememberWin:
-		err = settings.SetEmulatorRememberWindow(path, !st.set.Emulator.RememberWindow)
+		v := !st.set.Emulator.RememberWindow
+		patch = func(x *settings.Settings) { x.Emulator.RememberWindow = v }
+		write = func() error { return settings.SetEmulatorRememberWindow(path, v) }
 	case setToolsLink:
 		s.settingsOpenTools()
 		return
 	default:
 		return
 	}
-	if err != nil {
-		s.settingsErr(err)
+	if write == nil {
+		st.note = s.tr.T("settings_saved")
 		return
 	}
-	st.note = s.tr.T("settings_saved")
-	st.set = s.userSettings()
-	s.hwInvalidate() // video and live preview are cached for cmdState
-	s.histConfigure(st.set.History)
+	s.settingsWrite(patch, write)
 }
 
 // settingsOpenFile closes the dialog and opens settings.toml in the editor;

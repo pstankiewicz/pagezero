@@ -163,3 +163,30 @@ func TestSemanticsLabelsAreTranslated(t *testing.T) {
 	}
 	_ = s
 }
+
+// The semantic tree has one root, every other node has a parent, and every
+// node lies inside the window.
+func TestSemanticTreeHasOneRootInsideTheWindow(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.asm": "start lda #1\n rts\n"}, "main.asm")
+	h.frame()
+	nodes := h.semNodes()
+	if len(nodes) < 10 {
+		t.Fatalf("only %d nodes", len(nodes))
+	}
+	roots := 0
+	win := image.Rectangle{Max: h.size}
+	for i, n := range nodes {
+		if n.ParentID == 0 {
+			roots++
+			if i != 0 {
+				t.Errorf("node %d %q is a root but not the first", i, n.Desc.Label)
+			}
+		}
+		if b := n.Desc.Bounds; i > 0 && !b.In(win) { // node 0 is Gio's unbounded root
+			t.Errorf("node %q %q has bounds %v outside the window %v", n.Desc.Label, n.Desc.Description, b, win)
+		}
+	}
+	if roots != 1 {
+		t.Errorf("%d nodes without a parent, want 1", roots)
+	}
+}

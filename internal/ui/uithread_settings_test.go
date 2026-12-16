@@ -3,6 +3,8 @@ package ui
 import (
 	"testing"
 
+	"gioui.org/io/key"
+
 	"pagezero/internal/ide"
 	"pagezero/internal/settings"
 )
@@ -57,6 +59,30 @@ func TestUIThreadReadsNoSettings(t *testing.T) {
 	if got := s.settingsReads.Load() - before; got != 0 {
 		t.Fatalf("a toggle read the settings %d times", got)
 	}
+	// The settings dialog reads the file once when it opens, then never on
+	// the UI thread: arrow keys and toggles patch its own copy.
+	s.runCommand(ide.CmdSettingsOpen)
+	h.settleSettings()
+	before = s.settingsReads.Load()
+	for i := 0; i < 10; i++ {
+		h.press(key.NameDownArrow, 0)
+	}
+	for _, k := range []int{setVideo, setWarp, setSound, setHistory, setWrap} {
+		s.settingsSelect(settingsRowOf(t, s, k))
+		h.press(key.NameReturn, 0)
+		h.press(key.NameRightArrow, 0)
+	}
+	for i := 0; i < 3; i++ {
+		h.frame()
+	}
+	if got := s.settingsReads.Load() - before; got != 0 {
+		t.Fatalf("the settings dialog read the file %d times after it opened", got)
+	}
+	h.settleSettings()
+	if got := s.settingsReads.Load() - before; got != 0 {
+		t.Fatalf("a dialog write read the file %d times", got)
+	}
+	s.closeSettings()
 	if !s.hotReloadOn() {
 		t.Fatal("Apply on save did not turn on")
 	}
@@ -69,4 +95,11 @@ func TestUIThreadReadsNoSettings(t *testing.T) {
 	if !s.itemChecked(menuItem{cmd: ide.CmdLivePreview}) {
 		t.Fatal("live preview is not checked")
 	}
+}
+
+// settleSettings runs frames until the dialog has read the file and every
+// background write has finished.
+func (h *harness) settleSettings() {
+	h.t.Helper()
+	h.waitFor("the settings dialog to settle", func() bool { return h.s.setd.loaded && h.s.setd.pend == 0 })
 }

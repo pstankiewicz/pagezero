@@ -499,9 +499,9 @@ func (s *state) finishReplaceInFiles(d replaceDone) {
 			}
 		}
 	}
-	text := s.tr.TF("findfiles_done", map[string]any{"Matches": n, "Files": files})
+	text := s.tr.TF("findfiles_done", map[string]any{"Matches": s.plural("findfiles_matches", n), "Files": s.plural("findfiles_files", files)})
 	if skipped > 0 {
-		text = s.tr.TF("findfiles_done_skipped", map[string]any{"Matches": n, "Files": files, "Skipped": skipped})
+		text = s.tr.TF("findfiles_done_skipped", map[string]any{"Matches": s.plural("findfiles_matches", n), "Files": s.plural("findfiles_files", files), "Skipped": skipped})
 	}
 	s.bulkToast(text)
 	s.startFiles() // list what is left
@@ -594,7 +594,7 @@ func (s *state) replaceFileHits(r ffRow) {
 			}
 		}
 	}
-	s.status = s.tr.TF("findfiles_file_done", map[string]any{"Matches": n, "Name": fr.Rel})
+	s.status = s.tr.TF("findfiles_file_done", map[string]any{"Matches": s.plural("findfiles_matches", n), "Name": fr.Rel})
 	s.startFiles()
 }
 

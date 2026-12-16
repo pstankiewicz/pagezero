@@ -33,7 +33,7 @@ func TestRaiseOnStopCanBeTurnedOff(t *testing.T) {
 	h := errorHelpRig(t)
 	s := h.s
 	s.runCommand("settings.open")
-	h.frame()
+	h.settleSettings()
 	row := -1
 	for i, r := range s.setd.rows {
 		if r.kind == setRaise {
@@ -47,6 +47,7 @@ func TestRaiseOnStopCanBeTurnedOff(t *testing.T) {
 		t.Fatalf("value %q, want on", got)
 	}
 	s.settingsToggle(row)
+	h.settleSettings()
 	if s.userSettings().Debug.RaiseOnStop {
 		t.Fatal("toggle did not write raise_on_stop = false")
 	}

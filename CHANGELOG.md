@@ -41,6 +41,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- The Settings dialog no longer reads or writes `settings.toml` on the UI thread: it reads the file once when it opens (in the background), keeps its own copy up to date on every change and writes in the background, in order. Arrow keys and toggles never touch the disk.
+- The semantic tree (accessibility) has one root again: the file drop handler sat on the window's root area and made the root drop out, so only the first top-level node had children. Text labels no longer report a box a million pixels wide; their bounds are the size of the line.
+- English messages say "Replaced 1 match" and "Replaced 3 matches in 2 files"; Polish uses the right forms (1 trafienie, 2 trafienia, 5 trafień; w 1 pliku, w 2 plikach) in Replace All, Replace in Files and Replace in one file.
 - Cancel of a running Record Animation asks first (Keep recording, Stop and save, Throw away) instead of discarding the recording at once.
 - The question of Record Animation (and every question with choice rows) wraps the choices inside the box; the Polish "30 sek." button is no longer cut off.
 - Polish plural forms of "cykl" in the Game Routines help (22 to 24, 32 to 34, 132 to 134 now read "cykle") and of the disk blocks written; the asset diff of a `.sid` uses the shared bytes text. Every plural text is tested for 1 to 135.

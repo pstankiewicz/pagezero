@@ -73,16 +73,16 @@ func TestDimmedSelectionDiffersFromBackground(t *testing.T) {
 	}
 }
 
-// spyRows returns the row descriptions (buttons) a frame adds.
+// spyRows returns the row descriptions (buttons) of the semantic tree of a
+// frame.
 func spyRows(h *harness) []sem {
+	h.frame()
 	var rows []sem
-	semSpy = func(d sem) {
-		if d.role == roleButton {
-			rows = append(rows, d)
+	for _, n := range h.semNodes() {
+		if n.Desc.Class == roleButton {
+			rows = append(rows, sem{role: roleButton, label: n.Desc.Label, selected: n.Desc.Selected})
 		}
 	}
-	defer func() { semSpy = nil }()
-	h.frame()
 	return rows
 }
 

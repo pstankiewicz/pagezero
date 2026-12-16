@@ -250,12 +250,13 @@ func (s *state) drawTextFont(gtx layout.Context, p image.Point, txt string, size
 	lb.Color, lb.MaxLines, lb.Font = c, 1, view.MonoFont
 	g := gtx
 	g.Constraints.Min = image.Point{}
-	g.Constraints.Max = image.Pt(1<<20, 1<<16)
-	defer op.Offset(p).Push(gtx.Ops).Pop()
-	if maxW > 0 {
-		g.Constraints.Max.X = maxW
-		defer clip.Rect{Max: image.Pt(maxW, 1<<16)}.Push(gtx.Ops).Pop()
+	box := image.Pt(maxW, s.lineBox(gtx, size))
+	if maxW <= 0 {
+		box.X = measureLineFont(gtx, s.th, view.MonoFont, txt, size) + 2
 	}
+	g.Constraints.Max = box
+	defer op.Offset(p).Push(gtx.Ops).Pop()
+	defer clip.Rect{Max: box}.Push(gtx.Ops).Pop()
 	return lb.Layout(g).Size.X
 }
 

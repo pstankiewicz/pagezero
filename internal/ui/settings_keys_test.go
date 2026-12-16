@@ -22,6 +22,7 @@ func TestSettingsDialogKeyboard(t *testing.T) {
 		h.frame()
 		return !s.setd.focus
 	})
+	h.settleSettings()
 	if !s.setd.open {
 		t.Fatal("not open")
 	}
@@ -37,16 +38,20 @@ func TestSettingsDialogKeyboard(t *testing.T) {
 	if s.setd.sel != vid {
 		t.Fatalf("selected %d, want %d", s.setd.sel, vid)
 	}
+	h.settleSettings()
 	was := s.userSettings().Emulator.NTSC()
 	h.press(key.NameReturn, 0)
+	h.settleSettings()
 	if s.userSettings().Emulator.NTSC() == was {
 		t.Error("Enter did not change the video standard")
 	}
 	h.press(key.NameSpace, 0)
+	h.settleSettings()
 	if s.userSettings().Emulator.NTSC() != was {
 		t.Error("Space did not change it back")
 	}
 	h.press(key.NameRightArrow, 0)
+	h.settleSettings()
 	if s.userSettings().Emulator.NTSC() == was {
 		t.Error("Right did not change it")
 	}
@@ -100,6 +105,7 @@ func TestSettingsWordWrapRow(t *testing.T) {
 		h.frame()
 		return !s.setd.focus
 	})
+	h.settleSettings()
 	row := -1
 	for i, r := range s.setd.rows {
 		if r.kind == setWrap {
@@ -114,18 +120,22 @@ func TestSettingsWordWrapRow(t *testing.T) {
 		t.Fatalf("start value %q", got)
 	}
 	h.press(key.NameReturn, 0)
+	h.settleSettings()
 	if got := s.userSettings().Editor.WordWrap; got != "on" || !s.wrapDefault("asm") {
 		t.Fatalf("after one step: %q, asm wraps %v", got, s.wrapDefault("asm"))
 	}
 	h.press(key.NameRightArrow, 0)
+	h.settleSettings()
 	if got := s.userSettings().Editor.WordWrap; got != "off" || s.wrapDefault("text") {
 		t.Fatalf("after two steps: %q, text wraps %v", got, s.wrapDefault("text"))
 	}
 	h.press(key.NameSpace, 0)
+	h.settleSettings()
 	if got := s.userSettings().Editor.WordWrap; got != "text" || !s.wrapDefault("text") || s.wrapDefault("asm") {
 		t.Fatalf("after three steps: %q", got)
 	}
 	h.press(key.NameLeftArrow, 0)
+	h.settleSettings()
 	if got := s.userSettings().Editor.WordWrap; got != "off" {
 		t.Fatalf("Left from text: %q", got)
 	}
@@ -193,6 +203,7 @@ func TestSettingsEditorAndEmulatorRows(t *testing.T) {
 	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
 	s := h.s
 	s.openSettings()
+	h.settleSettings()
 	s.setd.set = s.userSettings()
 	inlay, minimap := s.inlay, s.minimap
 	s.settingsToggle(settingsRowOf(t, s, setInlay))
@@ -200,6 +211,7 @@ func TestSettingsEditorAndEmulatorRows(t *testing.T) {
 	s.settingsToggle(settingsRowOf(t, s, setVim))
 	s.settingsToggle(settingsRowOf(t, s, setReuse))
 	s.settingsToggle(settingsRowOf(t, s, setConfirmExit))
+	h.settleSettings()
 	set := s.userSettings()
 	if s.inlay == inlay || set.Editor.InlayHints != s.inlay {
 		t.Errorf("inlay %v, file %v", s.inlay, set.Editor.InlayHints)
