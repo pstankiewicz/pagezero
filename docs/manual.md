@@ -1486,10 +1486,26 @@ are what the core counts. With ACME and 64tass installed they also compare
 the bytes with the real assemblers. The KickAssembler text is checked by a
 test that needs `PAGEZERO_KICKASS_JAR` and a Java and is skipped otherwise.
 
-What was not verified: the routines were not run on a real C64 or in VICE
-(the core has no VIC, CIA or SID, so the unit tests feed the registers as
-plain memory); the 1351 mouse routine, the raster IRQ handlers and the
-scroller are the least tested for that reason. The text is embedded
+Real VICE (x64sc, `-sounddev dummy`, opt-in with `PAGEZERO_VICE_TESTS=1`
+`go test ./internal/routines -run VICE`): each routine except the mouse runs
+in a small demo program and the test reads the result from the machine. The
+raster IRQ handler runs about 50 times a second and starts within three lines
+of the set line (KERNAL on at line 100, KERNAL off at line 150, and line 260
+through the carry); the scroller steps `$D016` through 6 to 0 and 7 and moves
+the row of characters by two cells in 16 steps; the HUD text and its colours
+land in screen and colour RAM; the LFSR gives the same bytes as the model and
+`rnd_below` stays in range; joystick presses are seen once per press (the
+state is written into CIA 1 as the game tests do); the sprite X high bit in
+`$D010` is right across 255 and 256 and leaves other sprites' bits alone; the
+collision latches show sprite-sprite and sprite-background hits; the BCD
+score prints `001624` and leaves the decimal and interrupt flags as they were.
+Two limits: the SID noise check uses VICE's silent `wav` device, because the
+`dummy` device does not clock the SID, so voice 3 reads never change; and the
+keyboard scan is checked by making port B an output so that `$DC01` reads
+back what the test writes, which proves the loop and the key lookup but not
+the wiring of real keys. Not verified: the 1351 mouse routine (VICE emulates
+the mouse from the host mouse only, which a test cannot move; the unit tests
+prove its arithmetic) and anything on a real C64. The text is embedded
 deflated (about 15 KB for all ten).
 
 ### 7.9 Tools and emulators
