@@ -202,7 +202,7 @@ func (s *state) settingsReload() {
 	st.gen++
 	gen := st.gen
 	s.bg(func() func() {
-		set := s.userSettings()
+		set := s.loadSettingsFile()
 		return func() {
 			if st.gen != gen {
 				return
@@ -223,28 +223,15 @@ func (s *state) settingsWrite(patch func(*settings.Settings), write func() error
 	s.histConfigure(st.set.History)
 	gen := st.gen
 	st.pend++
-	// Writes run one after the other in the order of the key presses: each
-	// reads, edits and renames the file.
-	prev, done := st.last, make(chan struct{})
-	st.last = done
-	s.bg(func() func() {
-		if prev != nil {
-			<-prev
+	s.saveSetting(patch, write, func() {
+		if st.gen == gen {
+			st.set = old
 		}
-		err := func() error {
-			defer close(done)
-			return write()
-		}()
-		return func() {
-			st.pend--
-			if err != nil {
-				if st.gen == gen {
-					st.set = old
-				}
-				s.settingsErr(err)
-				s.histConfigure(st.set.History)
-			}
-			s.hwInvalidate() // video and live preview are cached for cmdState
+	}, func(err error) {
+		st.pend--
+		if err != nil {
+			s.settingsErr(err)
+			s.histConfigure(st.set.History)
 		}
 	})
 }

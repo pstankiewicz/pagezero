@@ -436,6 +436,10 @@ func newState(opts Options, wake func()) *state {
 	s.applyTheme(themeID, false)
 	s.applyMotion(motionMode, false)
 	s.lsp.load = deps.LoadSettings
+	if s.cfg != nil && opts.Deps == nil {
+		// Everything after the first frame reads the snapshot, never the disk.
+		s.lsp.load = func() (settings.Settings, error) { return s.userSettings(), nil }
+	}
 	s.keymap = ide.DefaultKeymap()
 	if s.cfg != nil {
 		km, warn, err := ide.LoadKeymap(s.cfg.KeymapPath())
@@ -678,9 +682,9 @@ func (s *state) setMinimap(on, save bool) {
 	if !save || s.cfg == nil {
 		return // without a config folder nothing is written (tests)
 	}
-	if err := settings.SetEditorMinimap(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Editor.Minimap = on }, func() error { return settings.SetEditorMinimap(path, on) },
+		func() { s.setMinimap(!on, false) }, nil)
 }
 
 // setLanguage tells every view of a document its language (after Save As).

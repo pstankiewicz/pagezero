@@ -212,6 +212,7 @@ func TestToolsTypedPathSaved(t *testing.T) {
 		t.Errorf("a bad path was saved: %q", set.Tools.Acme)
 	}
 	s.xtUsePath(tl, prog)
+	s.flushSettings()
 	set, _, err := settings.Load(cfgPath)
 	if err != nil || set.Tools.Acme != prog {
 		t.Errorf("acme %q (%v), want %q", set.Tools.Acme, err, prog)

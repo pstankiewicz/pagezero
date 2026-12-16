@@ -43,9 +43,9 @@ func (s *state) setInlay(on, save bool) {
 	if !save || s.cfg == nil {
 		return
 	}
-	if err := settings.SetEditorInlayHints(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Editor.InlayHints = on }, func() error { return settings.SetEditorInlayHints(path, on) },
+		func() { s.setInlay(!on, false) }, nil)
 }
 
 // inlayEligible says the hints are on for the document's language.

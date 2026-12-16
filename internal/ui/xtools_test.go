@@ -208,6 +208,7 @@ func TestToolsPackageManagerInstall(t *testing.T) {
 	if len(ran) != 1 || ran[0] != "/opt/homebrew/bin/brew install llvm" {
 		t.Errorf("ran %q", ran)
 	}
+	s.flushSettings()
 	set, _, err := settings.Load(cfgPath)
 	if err != nil || set.Tools.Clangd != keg {
 		t.Errorf("clangd setting %q %v", set.Tools.Clangd, err)
@@ -239,6 +240,7 @@ func TestToolsDownloadInstall(t *testing.T) {
 	s.openTools("dasm")
 	s.xtInstall(tl, r)
 	waitXT(t, s, func() bool { return !s.xt.busy && strings.HasPrefix(s.xt.note, "Saved") })
+	s.flushSettings()
 	set, _, err := settings.Load(cfgPath)
 	if want := filepath.Join(tools, "dasm-2.20.18", "dasm"); err != nil || set.Tools.Dasm != want {
 		t.Errorf("dasm setting %q, want %q (%v)", set.Tools.Dasm, want, err)

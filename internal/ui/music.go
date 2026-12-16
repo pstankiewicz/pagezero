@@ -658,10 +658,12 @@ func (s *state) trackerUnset(id string) bool {
 func (s *state) musicLocateTracker(tool extools.Tool) {
 	s.xtInit()
 	s.ask1(s.dlg.chooseFile, func(p string) {
-		if s.xtSetPath(tool, p) {
-			s.mus.trkAt = time.Time{}
-			s.musicTracker()
-		}
+		s.xtSetPathThen(tool, p, func(ok bool) {
+			if ok {
+				s.mus.trkAt = time.Time{}
+				s.musicTracker()
+			}
+		})
 	})
 }
 

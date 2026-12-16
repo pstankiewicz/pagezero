@@ -85,6 +85,7 @@ func TestSettingsNotSavedIsLocalised(t *testing.T) {
 	}
 	s.cfg = &ide.UserConfig{Dir: filepath.Join(blocker, "cfg")}
 	s.setUILanguage("pl", true)
+	s.pumpBg(func() bool { return s.status != "" })
 	if s.status == "" || strings.Contains(s.status, blocker) || strings.Contains(s.status, "not a directory") {
 		t.Errorf("status %q shows the system text", s.status)
 	}

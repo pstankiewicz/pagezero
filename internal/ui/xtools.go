@@ -638,18 +638,32 @@ func (s *state) xtHasPath(t extools.Tool) bool {
 
 // xtSetPath writes the tool's settings key and checks again; it says whether the path was saved.
 func (s *state) xtSetPath(t extools.Tool, p string) bool {
+	return s.xtSetPathThen(t, p, nil)
+}
+
+// xtSetPathThen is xtSetPath with a step to run once the write has ended; it
+// gets the result. The file is written on a goroutine, so the check that
+// follows (and then) waits for it. The return value says only that a write
+// was started.
+func (s *state) xtSetPathThen(t extools.Tool, p string, then func(ok bool)) bool {
 	x := &s.xt
 	if s.cfg == nil {
 		x.note = s.tr.T("xt_no_settings")
 		return false
 	}
-	if err := settings.SetPath(s.cfg.SettingsPath(), string(t.Setting), p); err != nil {
-		x.note = s.tr.TF("xt_failed", map[string]any{"Err": s.osErrText(err)})
-		return false
-	}
-	x.note = s.tr.TF("xt_saved", map[string]any{"Key": string(t.Setting), "Path": p})
-	s.reloadTrust()
-	s.xtRecheck()
+	path, key := s.cfg.SettingsPath(), string(t.Setting)
+	x.note = s.tr.TF("xt_saved", map[string]any{"Key": key, "Path": p})
+	s.saveSetting(nil, func() error { return settings.SetPath(path, key, p) }, nil, func(err error) {
+		if err != nil {
+			x.note = s.tr.TF("xt_failed", map[string]any{"Err": s.osErrText(err)})
+		} else {
+			s.reloadTrust()
+			s.xtRecheck()
+		}
+		if then != nil {
+			then(err == nil)
+		}
+	})
 	return true
 }
 

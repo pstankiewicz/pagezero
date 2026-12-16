@@ -3,7 +3,9 @@ package ui
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"sync"
 	"testing"
@@ -40,8 +42,8 @@ func TestUIThreadReadsNoSettingsAnywhere(t *testing.T) {
 	})
 	s := h.s
 	writeSettings(t, h, "[emulator]\nvideo = \"ntsc\"\n[debug]\nraise_on_stop = true\nerror_help = true\n")
+	s.lsp.load = func() (settings.Settings, error) { return s.userSettings(), nil }
 	t.Setenv("PATH", t.TempDir())
-	t.Cleanup(settings.SetExtraDirs(func() []string { return nil }))
 	s.raiseWindow = func() {}
 
 	ui := goroutineID()
@@ -50,7 +52,14 @@ func TestUIThreadReadsNoSettingsAnywhere(t *testing.T) {
 	t.Cleanup(settings.SetLoadObserver(func(path string) {
 		if goroutineID() == ui {
 			mu.Lock()
-			bad = append(bad, path)
+			bad = append(bad, "read "+path+string(debug.Stack()))
+			mu.Unlock()
+		}
+	}))
+	t.Cleanup(settings.SetWriteObserver(func(path string) {
+		if goroutineID() == ui {
+			mu.Lock()
+			bad = append(bad, "write "+path+string(debug.Stack()))
 			mu.Unlock()
 		}
 	}))
@@ -85,8 +94,40 @@ func TestUIThreadReadsNoSettingsAnywhere(t *testing.T) {
 	if !s.userSettings().Emulator.NTSC() || !s.userSettings().Debug.RaiseOnStop {
 		t.Fatal("the snapshot does not hold the file")
 	}
-	if err := settings.SetEmulatorVideo(s.cfg.SettingsPath(), "pal"); err != nil || s.userSettings().Emulator.NTSC() {
-		t.Fatalf("a write did not replace the snapshot: %v", err)
+	// Every write goes through the background writer: the snapshot shows the
+	// value in the same frame, the file follows, and the UI goroutine writes
+	// nothing.
+	s.setVideo("pal")
+	if s.userSettings().Emulator.NTSC() {
+		t.Fatal("the snapshot did not take the video standard at once")
+	}
+	s.toggleLivePreview()
+	s.toggleApplyOnSave()
+	s.setAutoNumber(false, true)
+	s.setMinimap(true, true)
+	s.setVim(false, true)
+	s.setGuide(false, true)
+	s.applyTheme("nord", true)
+	s.applyMotion("on", true)
+	s.setUILanguage("pl", true)
+	if tool, ok := extools.BySetting("images.comal80"); ok {
+		s.xtSetPath(tool, filepath.Join(t.TempDir(), "x.d64"))
+	}
+	s.openSettings()
+	s.pumpBg(func() bool { return s.setd.loaded })
+	if !s.userSettings().Debug.LivePreview {
+		t.Fatal("the snapshot lost the live preview")
+	}
+	s.settingsToggle(s.setd.sel)
+	// Wait for the queue to drain, then compare the file with the snapshot.
+	s.pumpBg(func() bool { s.hw.mu.Lock(); defer s.hw.mu.Unlock(); return s.hw.pend == 0 })
+	raw, rerr := os.ReadFile(s.cfg.SettingsPath())
+	disk, _, err := settings.Parse(raw)
+	if rerr != nil {
+		t.Fatal(rerr)
+	}
+	if err != nil || disk.Emulator.NTSC() || !disk.Debug.LivePreview || disk.UI.Theme != "nord" || disk.Editor.Minimap != true {
+		t.Fatalf("the file does not hold the writes: %v %+v", err, disk.UI)
 	}
 	s.langSig = fileSig{}
 	if err := os.WriteFile(s.cfg.SettingsPath(), []byte("[ui]\nlanguage = \"en\"\n"), 0o600); err != nil {
@@ -98,6 +139,12 @@ func TestUIThreadReadsNoSettingsAnywhere(t *testing.T) {
 		h.frame()
 	}
 
+	// Let the background checks end before the test puts the globals back.
+	s.pumpBg(func() bool {
+		s.hw.mu.Lock()
+		defer s.hw.mu.Unlock()
+		return !s.hw.loading && s.hw.pend == 0 && !s.mus.trkBusy && s.xt.pending == 0
+	})
 	mu.Lock()
 	defer mu.Unlock()
 	if len(bad) != 0 {

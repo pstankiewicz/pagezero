@@ -11,6 +11,7 @@ var observers struct {
 	next int
 	subs map[int]func(path, text string)
 	load func(path string)
+	write func(path string)
 }
 
 // Subscribe calls f after every successful write of a settings file by this
@@ -63,6 +64,31 @@ func SetLoadObserver(f func(path string)) (restore func()) {
 func observeLoad(path string) {
 	observers.mu.Lock()
 	f := observers.load
+	observers.mu.Unlock()
+	if f != nil {
+		f(path)
+	}
+}
+
+// SetWriteObserver makes every write of a settings file call f with the path
+// before the file is read for the edit (tests use it to find writes on a
+// thread that must not touch the disk). The returned function puts the
+// previous observer back.
+func SetWriteObserver(f func(path string)) (restore func()) {
+	observers.mu.Lock()
+	prev := observers.write
+	observers.write = f
+	observers.mu.Unlock()
+	return func() {
+		observers.mu.Lock()
+		observers.write = prev
+		observers.mu.Unlock()
+	}
+}
+
+func observeWrite(path string) {
+	observers.mu.Lock()
+	f := observers.write
 	observers.mu.Unlock()
 	if f != nil {
 		f(path)

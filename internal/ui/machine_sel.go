@@ -170,11 +170,8 @@ func (s *state) setVideo(v string) {
 	if s.cfg == nil {
 		return
 	}
-	if err := settings.SetEmulatorVideo(s.cfg.SettingsPath(), v); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.fileEditErr(err)})
-		return
-	}
-	ntsc := v == "ntsc"
-	s.uiFlagsSet(func(h *hwUI) { h.ntsc = ntsc })
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Emulator.Video = v },
+		func() error { return settings.SetEmulatorVideo(path, v) }, nil, nil)
 	s.status = s.tr.TF("tb_video_changed", map[string]any{"Video": videoLabel(v)})
 }

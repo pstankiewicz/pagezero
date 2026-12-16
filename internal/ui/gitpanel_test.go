@@ -419,6 +419,7 @@ func TestGitPanelPullStrategyFromSettings(t *testing.T) {
 	if err := os.WriteFile(cfg.SettingsPath(), []byte("[git]\npull = \"rebase\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	s.settingsNow()
 	s.gitPull()
 	h.gitReady(func() bool { return gp.st != nil && gp.st.Behind == 0 && gp.st.Ahead == 1 && h.gitIdle() }, "the rebase pull")
 	if got := cli(t, prog, root, "log", "--format=%s", "-n", "2"); got != "local side\nremote side\n" {

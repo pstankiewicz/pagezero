@@ -26,6 +26,7 @@ func TestLanguageSwitchAtRuntime(t *testing.T) {
 	if s.menu.titles[0] != "Plik" || !s.langIs("pl") {
 		t.Fatalf("after command: %v", s.menu.titles)
 	}
+	s.flushSettings()
 	set, _, err := settings.Load(cfg.SettingsPath())
 	if err != nil || set.UI.Language != "pl" {
 		t.Fatalf("saved %q, %v", set.UI.Language, err)

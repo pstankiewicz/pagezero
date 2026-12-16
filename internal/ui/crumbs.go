@@ -458,9 +458,9 @@ func (s *state) setStickyScroll(on, save bool) {
 	if !save || s.cfg == nil {
 		return
 	}
-	if err := settings.SetEditorStickyScroll(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Editor.StickyScroll = on }, func() error { return settings.SetEditorStickyScroll(path, on) },
+		func() { s.setStickyScroll(!on, false) }, nil)
 }
 
 // setBreadcrumbs shows or hides the breadcrumb bar.
@@ -472,9 +472,9 @@ func (s *state) setBreadcrumbs(on, save bool) {
 	if !save || s.cfg == nil {
 		return
 	}
-	if err := settings.SetEditorBreadcrumbs(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Editor.Breadcrumbs = on }, func() error { return settings.SetEditorBreadcrumbs(path, on) },
+		func() { s.setBreadcrumbs(!on, false) }, nil)
 }
 
 // focusBreadcrumbs puts the keyboard on the bar; a hidden bar is shown.

@@ -42,6 +42,8 @@ type hwUI struct {
 	snapOK          bool              // snap holds a loaded file
 	subPath         string            // the settings file the subscription follows
 	unsub           func()
+	pend            int           // settings writes queued or running (UI thread)
+	wlast           chan struct{} // closed when the latest queued write is done
 }
 
 const hwToolsTTL = 5 * time.Second
@@ -71,7 +73,7 @@ func (s *state) hwRefresh() {
 		_, e2 := settings.Resolve(set.Tools.CbmCtrl, "cbmctrl")
 		h.mu.Lock()
 		h.d64copy, h.cbmctl, h.portSet, h.sdFolder = e1 == nil, e2 == nil, set.Hardware.TeensyROMPort != "", set.Hardware.SDFolder
-		if gen == h.gen {
+		if gen == h.gen && h.pend == 0 {
 			h.ntsc, h.livePrev = set.Emulator.NTSC(), set.Debug.LivePreview
 			on := set.Debug
 			on.LivePreview = true
@@ -115,7 +117,7 @@ func (s *state) hwSubscribe() {
 		}
 		set, _, err := settings.Parse([]byte(text))
 		h.mu.Lock()
-		if err == nil {
+		if err == nil && h.pend <= 1 { // a later queued write is already in the snapshot
 			h.snap, h.snapOK = set, true
 			h.ntsc, h.livePrev = set.Emulator.NTSC(), set.Debug.LivePreview
 			h.hotReload = set.Run.HotReloadOnSave

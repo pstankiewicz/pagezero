@@ -89,10 +89,12 @@ func (s *state) setUILanguage(tag string, save bool) {
 	if !save || s.cfg == nil {
 		return // without a config folder nothing is written (tests)
 	}
-	if err := settings.SetUILanguage(s.cfg.SettingsPath(), tag); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
-	s.langSig = s.settingsSig()
+	path := s.cfg.SettingsPath()
+	old := s.tr
+	s.saveSetting(func(x *settings.Settings) { x.UI.Language = tag },
+		func() error { return settings.SetUILanguage(path, tag) },
+		func() { s.applyLanguage(old) },
+		func(error) { s.langSig = s.settingsSig() }) // our own write is not an edit by hand
 }
 
 // languageRecheck follows an edit of "[ui] language" and "[ui] theme" in the
@@ -116,7 +118,7 @@ func (s *state) languageRecheck() {
 			return func() {}
 		}
 		return func() {
-			s.hwInvalidate()
+			s.snapshotSet(set)
 			s.applyFileSettings(set)
 		}
 	})

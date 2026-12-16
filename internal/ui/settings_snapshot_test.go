@@ -41,3 +41,12 @@ func (s *state) pumpBg(done func() bool, limit ...time.Duration) {
 func (s *state) pumpFor(d time.Duration) {
 	s.pumpBg(func() bool { return false }, d)
 }
+
+// flushSettings waits until the queued settings writes have reached the file.
+func (s *state) flushSettings() {
+	s.pumpBg(func() bool {
+		s.hw.mu.Lock()
+		defer s.hw.mu.Unlock()
+		return s.hw.pend == 0
+	})
+}
