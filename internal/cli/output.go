@@ -45,6 +45,21 @@ func problemsOf(ds []toolchain.Diagnostic) []Problem {
 	return out
 }
 
+// problems is problemsOf with the messages PageZero words itself (a missing
+// tool) in the language of the settings.
+func (c *cmd) problems(ds []toolchain.Diagnostic) []Problem {
+	out := problemsOf(ds)
+	for i, d := range ds {
+		if t := c.keyedText(d.Key, d.Arg); t != "" && i < len(out) {
+			if d.File == "" && d.Where != "" {
+				t = oneLine(d.Where, 300) + ": " + t
+			}
+			out[i].Message = t
+		}
+	}
+	return out
+}
+
 // String is the text form: file:line:col: severity: message. A part that is
 // unknown is left out.
 func (p Problem) String() string {
@@ -115,14 +130,6 @@ func count(ps []Problem) (errs, warns int) {
 		}
 	}
 	return errs, warns
-}
-
-// plural writes "1 error", "2 errors".
-func plural(n int, one string) string {
-	if n == 1 {
-		return fmt.Sprintf("%d %s", n, one)
-	}
-	return fmt.Sprintf("%d %ss", n, one)
 }
 
 // MiddleEllipsis shortens a path longer than max bytes by cutting out its
