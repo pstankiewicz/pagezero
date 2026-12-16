@@ -51,6 +51,9 @@ func (s *state) problemMessage(d problems.Problem) string {
 	if txt, ok := s.macroMessage(d); ok {
 		return txt
 	}
+	if txt, ok := s.varsMessage(d); ok {
+		return txt
+	}
 	if txt, ok := s.asmTestMessage(d); ok {
 		return txt
 	}

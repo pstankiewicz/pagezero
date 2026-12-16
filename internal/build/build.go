@@ -197,8 +197,22 @@ func ResolvePrograms(s settings.Settings) toolchain.Programs {
 	return p
 }
 
-// Build builds the named target.
+// Build builds the named target. A project with a vars.toml first allocates
+// its variables and writes the include files (see vars.go); mistakes in the
+// file stop the build, its warnings join the result.
 func Build(ctx context.Context, p *project.Project, targetName string, opts Options) (*Result, error) {
+	stop, vd := varsStep(p)
+	if stop {
+		return &Result{Target: targetName, Diagnostics: vd}, nil
+	}
+	res, err := buildTarget(ctx, p, targetName, opts)
+	if res != nil && len(vd) > 0 {
+		res.Diagnostics = append(vd, res.Diagnostics...)
+	}
+	return res, err
+}
+
+func buildTarget(ctx context.Context, p *project.Project, targetName string, opts Options) (*Result, error) {
 	start := time.Now()
 	t, ok := p.Target(targetName)
 	if !ok {
