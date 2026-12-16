@@ -4531,7 +4531,7 @@ scratch_err_toolong = "The entry is too long (at most {{.N}} KB)."
 scratch_internal = "The run failed. Reset the scratchpad and try again."
 
 # Sticky scroll and breadcrumbs
-cmd_view_stickyScroll = "Sticky Scroll"
+cmd_view_stickyScroll = "Sticky scroll"
 cmd_view_breadcrumbs = "Show Breadcrumbs"
 cmd_go_breadcrumbs = "Focus Breadcrumbs"
 settings_sticky = "Sticky scroll"

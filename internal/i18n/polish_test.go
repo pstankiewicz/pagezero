@@ -264,3 +264,24 @@ func TestPolishGitTermsAreConsistent(t *testing.T) {
 		}
 	}
 }
+
+// TestPolishTermChoices pins the owner's term decisions: "procedura" (never
+// "rutyna"), "badline" as a loanword (never "bad linie"), and "Sticky scroll"
+// with a lower-case s.
+func TestPolishTermChoices(t *testing.T) {
+	m := map[string]string{}
+	if _, err := toml.DecodeFile("locales/pl.toml", &m); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range m {
+		low := strings.ToLower(v)
+		for _, bad := range []string{"rutyn", "duszk", "bad lin"} {
+			if strings.Contains(low, bad) {
+				t.Errorf("%s: %q contains %q", k, v, bad)
+			}
+		}
+		if strings.Contains(v, "Sticky Scroll") {
+			t.Errorf("%s: %q contains \"Sticky Scroll\", write \"Sticky scroll\"", k, v)
+		}
+	}
+}
