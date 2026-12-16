@@ -357,6 +357,7 @@ func (s *state) macroTick() {
 func (s *state) macroOnce(j *macroJob) bool {
 	ed := j.ed
 	ver, carets := ed.Buf.Version(), ed.Carets()
+	line0, _ := ed.Caret()
 	mark := ed.MacroBegin()
 	ok := true
 	for _, st := range j.steps {
@@ -378,8 +379,9 @@ func (s *state) macroOnce(j *macroJob) bool {
 	}
 	changed := ed.Buf.Version() != ver
 	moved := !slices.Equal(ed.Carets(), carets)
+	line1, _ := ed.Caret()
 	switch {
-	case j.toEOF && (!changed || !moved):
+	case j.toEOF && (!changed || line1 <= line0):
 		s.mac.play = nil
 		s.status = s.tr.TF("macro_played_eof", map[string]any{"Times": s.macroTimes(j.done)})
 		return false
@@ -622,14 +624,14 @@ func (s *state) macroLoad(ch chan macroLoad) {
 		f, err := os.Open(path)
 		if err != nil {
 			if !errors.Is(err, os.ErrNotExist) {
-				r.issues = []macro.Issue{{Line: 1, Key: "macro_read", Arg: clipText(err.Error(), 100), Msg: err.Error()}}
+				r.issues = []macro.Issue{{Line: 1, Key: "macro_read", Msg: "cannot read the file"}}
 			}
 			return
 		}
 		defer f.Close()
 		data, err := io.ReadAll(io.LimitReader(f, macro.MaxFile+1))
 		if err != nil {
-			r.issues = []macro.Issue{{Line: 1, Key: "macro_read", Arg: clipText(err.Error(), 100), Msg: err.Error()}}
+			r.issues = []macro.Issue{{Line: 1, Key: "macro_read", Msg: "cannot read the file"}}
 			return
 		}
 		r.ms, r.issues = macro.Parse(data)
