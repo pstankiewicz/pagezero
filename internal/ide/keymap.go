@@ -1049,7 +1049,7 @@ preset = "vscode"
 # git.continue, git.abort, git.init, git.clone,
 # run.restart, run.applyChanges, run.applyChangesJump, pause, stepFrame,
 # debugToCursor, runToRaster, debug.stepBack, debug.stepBackOver,
-# debug.runBack, debug.undoLastStep, debug.livePreview, debug.panels.toggle,
+# debug.runBack, debug.undoLastStep, debug.livePreview, debug.inlineValues, debug.panels.toggle,
 # vice.toggleSound, snapshot.save, snapshot.restore, snapshot.list,
 # test.run, test.clear, test.recordGame, problems.testsOnly, machine.menu
 `

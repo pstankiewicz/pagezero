@@ -98,6 +98,7 @@ func (s *state) request() ide.Request {
 			r.HistoryLen = dbg.HistoryLength()
 		}
 	}
+	s.inlinePlan(&r)
 	return r
 }
 

@@ -53,6 +53,7 @@ const (
 	setLivePreview
 	setApplySave
 	setTrashAsk // ask before the explorer moves a file to the trash
+	setInlineVals
 )
 
 type setRow struct {
@@ -105,7 +106,7 @@ func settingsRows() []setRow {
 		h("settings_cat_appearance"), r(setLang), r(setTheme), r(setMotion),
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
-		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setLivePreview), r(setApplySave),
+		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setLivePreview), r(setApplySave),
 		h("settings_cat_more"), r(setTrashAsk), r(setToolsLink), r(setOpenFile),
 	}
 }
@@ -356,6 +357,8 @@ func (s *state) settingsToggle(i int) {
 		s.setVim(!s.vim.on, true)
 	case setInlay:
 		s.setInlay(!s.inlay, true)
+	case setInlineVals:
+		s.setInlineValues(!s.inlineVals, true)
 	case setMinimap:
 		s.setMinimap(!s.minimap, true)
 	case setAsmInfo:
@@ -479,6 +482,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_wrap")
 	case setRaise:
 		return s.tr.T("settings_raise_on_stop")
+	case setInlineVals:
+		return s.tr.T("settings_inline_values")
 	case setToolsLink:
 		return s.tr.T("settings_tools")
 	}
@@ -506,6 +511,8 @@ func (s *state) settingsValue(r setRow) string {
 		return onOff(s.vim.on)
 	case setInlay:
 		return onOff(s.inlay)
+	case setInlineVals:
+		return onOff(s.inlineVals)
 	case setMinimap:
 		return onOff(s.minimap)
 	case setAsmInfo:

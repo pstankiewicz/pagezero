@@ -165,6 +165,7 @@ func build(s spec) *Theme {
 		Selection:      t.Selection,
 		Caret:          ensure(rgb(s.caret), AAUI, s.dark, bg, cur),
 		Bulb:           kind(s.yellow),
+		ValueChanged:   kind(s.orange),
 		Breakpoint:     kind(s.red),
 		Exec:           Mix(bg, rgb(s.green), tint),
 		ExecDrive:      Mix(bg, rgb(s.cyan), tint),

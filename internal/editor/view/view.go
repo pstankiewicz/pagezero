@@ -64,8 +64,11 @@ type Style struct {
 	// translucent, so the selection and the current line show through.
 	FindMatch color.NRGBA
 	// Bulb is the colour of the lightbulb of a line with quick fixes.
-	Bulb  color.NRGBA
-	Kinds [syntax.NumKinds]color.NRGBA
+	Bulb color.NRGBA
+	// ValueChanged is the colour of an inline value that changed since the
+	// previous stop (see Editor.InlineVals).
+	ValueChanged color.NRGBA
+	Kinds        [syntax.NumKinds]color.NRGBA
 }
 
 // DefaultStyle is a dark theme.
@@ -78,6 +81,7 @@ var DefaultStyle = func() Style {
 		Selection:      rgb(0x3a4a6b),
 		Caret:          rgb(0xe5c07b),
 		Bulb:           rgb(0xf2c94c),
+		ValueChanged:   rgb(0xd19a66),
 		Breakpoint:     rgb(0xe06c75),
 		Exec:           rgb(0x3b4a2e),
 		ExecDrive:      rgb(0x1f4249),
@@ -195,6 +199,13 @@ type Editor struct {
 	// each reported as a LensClick. It runs for the visible lines on every
 	// frame, so it must be cheap and must not block.
 	Lens func(line int) []string
+	// InlineVals, when set, gives the values a 0-based line uses while the
+	// program is stopped: short texts drawn after the end of the line, in
+	// place of its inlay hint, a changed one in Style.ValueChanged. A text
+	// that does not fit in the width is left out with the ones after it. It
+	// runs for the visible lines on every frame, so it must be cheap and must
+	// not block.
+	InlineVals func(line int) []InlineSeg
 	// ExecNote is a short text drawn dimmed after the end of the Exec line
 	// (the registers at a stop), in place of its inlay hint; "" for none.
 	ExecNote string
@@ -712,6 +723,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		mats[k] = material(gtx, e.Style.Kinds[k])
 	}
 	gutterMat := material(gtx, e.Style.GutterText)
+	changedMat := material(gtx, e.Style.ValueChanged)
 	e.lensHits = e.lensHits[:0]
 	paint.FillShape(gtx.Ops, e.Style.Gutter, clip.Rect{Max: image.Pt(e.gutterW, e.size.Y)}.Op())
 
@@ -916,7 +928,19 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			if len(e.sq) > 0 {
 				e.drawSquiggles(gtx, lo, hi, g.last, y, textW)
 			}
-			if g.last && (e.Inlay != nil || e.ExecNote != "") && !folded {
+			hintDone := false
+			if g.last && e.InlineVals != nil && !folded {
+				if segs := e.InlineVals(ln); len(segs) > 0 {
+					note := ""
+					if e.ExecNote != "" && ln+1 == e.Exec {
+						note = e.ExecNote
+					}
+					x0 := float32(e.gutterW) + e.colX(e.colOf[len(e.line)]) + 2*float32(e.advance)/64
+					e.drawInline(tgtx, label, segs, note, x0, y, textW, gutterMat, changedMat)
+					hintDone = true
+				}
+			}
+			if g.last && !hintDone && (e.Inlay != nil || e.ExecNote != "") && !folded {
 				hint := ""
 				if e.ExecNote != "" && ln+1 == e.Exec {
 					hint = e.ExecNote
