@@ -132,7 +132,10 @@ type Result struct {
 	// of the earlier build were reused (see Options.Incremental).
 	Skipped bool
 	// Files and BlocksFree describe a disk target's image.
-	Files      int
+	Files int
+	// Loader is the IRQ loader that wrote a disk target ("spindle"); the run
+	// then needs true drive emulation.
+	Loader     string
 	BlocksFree int
 	// Banks and Cart describe a cartridge target's image.
 	Banks int

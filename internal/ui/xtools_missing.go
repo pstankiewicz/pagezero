@@ -52,6 +52,7 @@ var missingKeyTool = map[string]string{
 	pzbuild.KeyMoSpeedNoJava:  "java",
 	pzbuild.KeyMoSpeedBadJava: "java",
 	"bld_pack_no_exomizer":    "exomizer",
+	pzbuild.KeySpindleNoTool:  "spindle",
 }
 
 func compilerProblemTool(cp *toolchain.CompilerProblem) string {

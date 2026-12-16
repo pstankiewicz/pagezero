@@ -87,6 +87,9 @@ func requiredTools(p *project.Project) []string {
 		case project.LangPascal:
 			add("oxford_pascal")
 		}
+		if t.Loader == project.LoaderSpindle {
+			add("spindle")
+		}
 		switch t.Pack {
 		case "exomizer", "tscrunch", "dali":
 			add(t.Pack)

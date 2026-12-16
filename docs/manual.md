@@ -1719,7 +1719,7 @@ deflated (about 15 KB for all ten).
 external program and data file PageZero can use: the VICE emulators (C64,
 VIC-20, Plus/4, C128) and the C64 ROMs of your VICE, the assemblers, the C
 compilers, Prog8, MOSpeed, the Java runtime, exomizer, TSCrunch, dali, ZX0,
-clangd, git, sidreloc, the trackers and their exporters, your HVSC folder, the images of
+clangd, git, sidreloc, Spindle (`spin`, [section 8.14](#814-irq-loaders-and-trackmo-builds-spindle)), the trackers and their exporters, your HVSC folder, the images of
 the BASIC extensions (Simons' BASIC, TSB, TSB Neo) and the images of the
 languages planned for later versions (COMAL 80, C64 Logo, Oxford Pascal,
 Pascal 64, durexForth). The X16's emulator is listed as `x16emu (Commander
@@ -2215,6 +2215,7 @@ Other keys of a target:
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
 | `pack`, `pack_start`, `pack_options` | targets that write a `.prg` | pack the program after the build, [section 8.5](#85-packing-a-program-exomizer-and-others) |
 | `disk_name`, `disk_id`, `tracks`, `programs`, `files`, `tape_ntsc` | disk and tape targets (the output `.d64`, `.d71`, `.d81`, `.t64` or `.tap`) | [section 16.1](#161-disk-images-d64-d71-d81-and-tapes-t64-tap) |
+| `loader`, `parts`, `entry`, `resident_page`, `buffer_page`, `zero_page`, `squeeze` | disk targets with an IRQ loader | [section 8.14](#814-irq-loaders-and-trackmo-builds-spindle) |
 | `cart_type`, `cart_name`, `chips` | cartridge targets | [section 16.2](#162-cartridges-crt) |
 
 All paths are inside the project folder; `..`, absolute paths and links
@@ -2242,6 +2243,7 @@ chooser (Tab no longer opens it by itself).
 | C with cc65, oscar64 or llvm-mos | that compiler |
 | Prog8 | prog8c and Java |
 | Intro with music and a logo | nothing |
+| Trackmo (multi-part demo) | Spindle's `spin` ([section 8.14](#814-irq-loaders-and-trackmo-builds-spindle)) |
 | 8K cartridge, EasyFlash cartridge with two banks | nothing |
 | VIC-20 machine code (hello), with a choice of RAM expansion | nothing (VICE's `xvic` to run) |
 | Plus/4 BASIC 3.5 (bouncing ball), Plus/4 machine code (hello) | nothing (VICE's `xplus4` to run) |
@@ -2885,6 +2887,68 @@ address = 0xFB                # optional: a fixed address
 
 Not done: the allocator does not look for sources that use an allocated zero
 page address as a literal number.
+
+### 8.14 IRQ loaders and trackmo builds (Spindle)
+
+A trackmo is a demo in several parts that load from the disk while the
+previous part keeps running. Spindle (lft, MIT licence) links the parts into
+a `.d64` with an IRQ loader: the boot program loads the first part, and the
+demo loads each next part with `jsr $0200` (the loader's resident page). Set
+up the tool first: `Tools > Tools and Emulators…`, "Spindle (spin)" (Install
+on Windows; on Linux the 3.1 archive has `spin` for x86_64 and i386 in
+`prebuilt-binaries`, on macOS build it with `make` in `src`, which needs the
+`xa` assembler; then Locate). The path is `tools.spindle` in your settings.
+
+```toml
+[[targets]]
+name = "demo"
+language = "disk"
+loader = "spindle"
+tracks = 40                   # 35 (default) or 40
+parts = [
+  { target = "intro" },       # loaded by the boot program, started at its load address
+  { file = "data/music.sid", load = 0x1000, offset = 0x7e, with_previous = true },
+  { target = "part2" },       # the first loader call of the demo
+]
+# optional: entry = 0x0810, resident_page = 0x02, buffer_page = 0x03,
+# zero_page = 0xf4, squeeze = true, disk_name, disk_id
+```
+
+- A part is a `target` (any target that writes a `.prg`; it is built first and
+  loaded at its own load address) or a `file` of the project. A file is loaded
+  at `load` (0 or left out: the first two bytes of the file, as in a PRG),
+  taking `length` bytes from `offset` (0: to the end).
+- Parts are loaded in order. The first part is loaded by the boot program;
+  every later part is one loader call. `with_previous = true` loads a part in
+  the same call as the part before it (the first part cannot have it). The
+  boot program jumps to `entry`, or to the load address of the first part.
+- `resident_page` and `buffer_page` are pages (2 to 255, not `$D0-$DF`, not the
+  boot program's `$08-$09`, different from each other), `zero_page` the start
+  of the five zero page bytes the loader uses (2 to 251). Your code must keep
+  the resident page and, between loader calls only, may use the others.
+- The build writes the script to `build/<target>.spin` and runs `spin -v -o
+  <temporary file> ... <script>` in the project folder, with project-relative
+  paths; the disk replaces the output only when `spin` succeeded. What `spin`
+  prints goes to the Output panel (at most 64 KB); its `spin: message` lines
+  become errors in the Problems panel, and a file it cannot open is a link to
+  that file. **Stop** ends it.
+- Run starts the disk in VICE with true drive emulation on (`-drive8truedrive`);
+  Spindle runs code on the drive's CPU, so it does not work without it.
+  Options in your settings come after and win.
+- A loader disk lists parts, not `programs` or `files`; it is a `.d64` only.
+  Seek labels, directory art, several disk sides and the `pefchain` effect
+  framework of Spindle are not exposed; use `spin` by hand for those.
+- The template "Trackmo (multi-part demo)" is two tiny parts and this target.
+
+Other loaders were researched (`docs/loaders.md`). Sparkle 3.4 (BSD-3-Clause)
+has a command line but is not integrated yet; Krill's loader is a source
+library you link into your program, with no command that makes a disk from a
+list of parts. Verified on macOS (2026-12-16) with `spin` 3.1 built from the
+official source (with xa 2.4.1) and VICE 3.10: the template builds a disk, a
+bad file name gives `spin: fopen: ...` as parsed, and the disk boots in VICE
+with true drive emulation and part 2 runs (tests gated by `PAGEZERO_TEST_SPIN`
+and `PAGEZERO_VICE_TESTS=1`). Not tried: the Windows download, the Linux
+binaries, data file parts in a real run, `tracks = 40`.
 
 ## 9. The window and the editor
 
@@ -6544,6 +6608,56 @@ no keychain support: the password stays in the settings file as plain text,
 so use one that you use nowhere else, and the status line says so. Only addresses on the local network are accepted, over
 plain HTTP. This was tested only against a fake server ([section 25](#25-what-was-and-was-not-verified)).
 
+### 17.1 TeensyROM, SD cards and a real 1541
+
+Three more ways to put a build on real hardware, all in `Build > Real
+Hardware` and in the command palette. They are set in `Settings > Real
+hardware` (the keys are in `settings.toml`, table `[hardware]`; a project file
+never names a port, a folder or a program). The sources of every protocol and
+command line are in [`docs/hardware.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/hardware.md).
+None of this was tried on the real hardware ([section 25](#25-what-was-and-was-not-verified)).
+
+- **Send to TeensyROM** (`hardware.teensyrom`) builds the target and sends
+  the `.prg` over the USB serial port of a TeensyROM cartridge, then starts
+  it. In Settings choose the **TeensyROM port** (Enter or Right steps through
+  the ports found now, Left steps back; the usbmodem or ttyACM or COM ports)
+  and, when needed, **TeensyROM stores files on** (SD card, the default, or
+  USB drive). PageZero puts the file in `/PageZero/` on that storage (a file
+  of an earlier send is replaced) and launches it. **Test TeensyROM
+  Connection** (`hardware.teensyromTest`) asks the cartridge for its firmware
+  and version. The cartridge must show its menu (not the minimal firmware, not
+  a running program that blocks commands); the messages say so. Only a
+  `.prg` is sent; a cartridge or disk image is not.
+- **Copy to SD Card…** (`hardware.sdcard`) writes the build output (`.prg`,
+  `.crt`, `.d64`, `.d71`, `.d81`, `.g64`, `.t64`, `.tap`) to a folder you
+  choose, normally the root of the mounted card of a Kung Fu Flash, an SD2IEC
+  or a Pi1541. The name is made safe (letters, digits, `-` and `_`, at most 16
+  characters, no spaces). A file of that name already on the card is replaced
+  only after you say yes. The write goes through a temporary file, so a pulled
+  card never holds half a program. When it is done, eject the card in your
+  system before you pull it out. With **SD card folder** set in Settings the
+  dialog is skipped. Kung Fu Flash also has a USB port with the EasyFlash 3
+  protocol; PageZero does not use it (its only host program is
+  `ef3usb` from the Kung Fu Flash repository, see `docs/hardware.md`).
+- **Write Disk to 1541…** (`hardware.disk1541`) writes the `.d64` of a disk
+  target to a real 1541 through a ZoomFloppy or another OpenCBM adapter, with
+  `d64copy` of your OpenCBM installation (and `cbmctrl detect` to look for
+  the drive first). `d64copy` and `cbmctrl` are in the Tools window (install
+  with Homebrew `opencbm` on macOS, apt `opencbm` on Debian and Ubuntu; on
+  Windows install OpenCBM from its web page and use Locate). The drive number
+  (8 to 11) is in Settings. Before it writes, a question names the drive and
+  says the disk in it will be overwritten (the default button is Cancel).
+  The progress shows in the status bar; Stop cancels (d64copy then resets
+  the bus). **Test 1541 Drive** (`hardware.driveTest`) runs `cbmctrl detect`.
+  The exit status of `d64copy` is not trusted (it is 0 after a failed
+  copy); the copy counts as done only when `d64copy` reports the blocks it
+  copied and no fatal message.
+
+A command that cannot run says why in the menu, the palette and the status
+line: no port chosen, OpenCBM not set up, or a target that builds another kind
+of file. TeensyROM and the 1541 are C64 hardware, so they are off in projects
+of other machines; the card copy works for every machine.
+
 ## 18. Trusted folders
 
 Some features run a program on files of the folder you opened: a
@@ -6931,6 +7045,13 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   Xemu master e2a668f built from source. The MEGA65 ROM
   itself (`MEGA65.ROM`) was not available, so BASIC 65 programs and the
   templates were not run in the emulator, and no real MEGA65 was tried.
+- **Not tested with the real hardware:** TeensyROM (the protocol framing was
+  tested against a fake cartridge written from the documented protocol; the
+  serial port code for macOS, Linux and Windows was only compiled), the SD
+  card copy (tested on temporary folders, not on a real card or a Windows
+  drive letter), and writing a disk to a real 1541 with OpenCBM (tested with
+  fake `d64copy` and `cbmctrl` scripts that print what the OpenCBM sources
+  print). See [section 17](#17-ultimate-64-and-1541-ultimate-ii).
 - **Not tested with the real thing:** Ultimate 64 and U2+ (only a fake
   server; this includes the reset-and-run check), the Windows Credential
   Manager backend (cross-built only), Simons' BASIC and TSB images, the editors of GoatTracker and

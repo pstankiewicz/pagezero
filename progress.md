@@ -32,3 +32,7 @@ history of this file.
 - f27-lsp-docs merged (0d48184d): VS Code snippet fixed to glspc settings from its package.json; nvim test of the manual snippet. Started f27-loaders (item 18).
 - f27-dap merged (affab43d): real VICE DAP session test passes; editor configs untested. Removed stale duplicate allocator CHANGELOG entry.
 - f27-flow merged (fb736207). Started f27-vicxray (item 20, go-architect on sonnet, phased).
+- Owner 2026-12-16: allowed -sounddev wav into a temp folder for the SID noise test; CLAUDE.md updated.
+- f27-loaders merged (62809767): Spindle 3.1 (MIT) integrated; Sparkle (format needs PDF manual) and Krill (library, no disk builder) not. Follow-up f27-loaders-real: build spin in temp dir, real tests + VICE.
+- f27-loaders-real merged: real spin 3.1 (built in temp dir) + VICE boot test pass on macOS.
+- f27-hardware merged: TeensyROM serial (pty test), SD card copy, OpenCBM d64copy; no real hardware tried.

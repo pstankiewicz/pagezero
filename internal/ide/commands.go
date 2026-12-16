@@ -44,6 +44,13 @@ const (
 	// confirms through the API that it ran.
 	CmdCheckUltimate  Command = "ultimate.check"
 	CmdToggleProblems Command = "problems.toggle"
+	// Real hardware (hardware.go): send to a TeensyROM, copy to a card
+	// folder, write a .d64 to a 1541, and test the two connections.
+	CmdHWTeensyROM     Command = "hardware.teensyrom"
+	CmdHWSDCard        Command = "hardware.sdcard"
+	CmdHWDisk1541      Command = "hardware.disk1541"
+	CmdHWTeensyROMTest Command = "hardware.teensyromTest"
+	CmdHWDriveTest     Command = "hardware.driveTest"
 	// CmdProblemsTestsOnly shows only the test results in the Problems panel.
 	CmdProblemsTestsOnly Command = "problems.testsOnly"
 	CmdTogglePreview     Command = "preview.toggle"
@@ -504,7 +511,7 @@ var AllCommands = []Command{
 	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditUndoBulk, CmdEditUndoDelete, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdProblemsTestsOnly, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard, CmdSIDAddToProject,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdGoRefNext, CmdGoRefPrev, CmdGoNextBookmark, CmdGoPrevBookmark, CmdTabNext, CmdTabPrev, CmdTabOrderNext, CmdTabOrderPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource, CmdBuildComparePackers,
+	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdHWTeensyROM, CmdHWSDCard, CmdHWDisk1541, CmdHWTeensyROMTest, CmdHWDriveTest, CmdPrgExportListing, CmdPrgExportSource, CmdBuildComparePackers,
 	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdDebugToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList, CmdUndoLastStep, CmdLivePreview, CmdApplyOnSave, CmdInlineValues,

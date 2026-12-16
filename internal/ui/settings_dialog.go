@@ -6,6 +6,7 @@ import (
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/kit"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -57,6 +58,12 @@ const (
 	setTrashAsk // ask before the explorer moves a file to the trash
 	setInlineVals
 	setHistory // keep local history
+	setHWPort  // the TeensyROM's serial port
+	setHWStorage
+	setHWDrive
+	setHWFolder
+	setHWTestTeensy
+	setHWTestDrive
 )
 
 type setRow struct {
@@ -110,6 +117,7 @@ func settingsRows() []setRow {
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setLivePreview), r(setApplySave),
+		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
 		h("settings_cat_more"), r(setTrashAsk), r(setHistory), r(setToolsLink), r(setOpenFile),
 	}
 }
@@ -274,6 +282,15 @@ func (s *state) settingsStep(dir int) {
 			st.note = s.tr.T("settings_saved")
 			st.set = s.userSettings()
 			return
+		case setHWPort:
+			s.hwPortStep(-1)
+			return
+		case setHWDrive:
+			s.hwDriveStep(-1)
+			return
+		case setHWFolder:
+			s.hwFolderAct(true)
+			return
 		case setMotion:
 			prev := map[string]string{settings.MotionSystem: settings.MotionFull, settings.MotionFull: settings.MotionReduce, settings.MotionReduce: settings.MotionSystem}[s.motionMode]
 			if prev == "" {
@@ -293,6 +310,28 @@ func (s *state) settingsToggle(i int) {
 	if i < len(st.rows) && st.rows[i].kind == setToolsLink {
 		s.settingsOpenTools()
 		return
+	}
+	if i < len(st.rows) && s.cfg != nil {
+		switch st.rows[i].kind {
+		case setHWPort:
+			s.hwPortStep(1)
+			return
+		case setHWStorage:
+			s.hwStorageToggle()
+			return
+		case setHWDrive:
+			s.hwDriveStep(1)
+			return
+		case setHWFolder:
+			s.hwFolderAct(false)
+			return
+		case setHWTestTeensy:
+			s.hwTestFromSettings(false)
+			return
+		case setHWTestDrive:
+			s.hwTestFromSettings(true)
+			return
+		}
 	}
 	if i < len(st.rows) && st.rows[i].kind == setOpenFile {
 		s.settingsOpenFile()
@@ -440,8 +479,22 @@ func (s *state) settingsLabel(r setRow) string {
 			return s.tr.T("settings_cat_emulator")
 		case "settings_cat_debugger":
 			return s.tr.T("settings_cat_debugger")
+		case "settings_cat_hardware":
+			return s.tr.T("settings_cat_hardware")
 		}
 		return s.tr.T("settings_cat_more")
+	case setHWPort:
+		return s.tr.T("settings_hw_port")
+	case setHWStorage:
+		return s.tr.T("settings_hw_storage")
+	case setHWDrive:
+		return s.tr.T("settings_hw_drive")
+	case setHWFolder:
+		return s.tr.T("settings_hw_folder")
+	case setHWTestTeensy:
+		return s.tr.T("settings_hw_test_teensyrom")
+	case setHWTestDrive:
+		return s.tr.T("settings_hw_test_drive")
 	case setTrashAsk:
 		return s.tr.T("settings_trash_ask")
 	case setHistory:
@@ -517,6 +570,16 @@ func (s *state) settingsValue(r setRow) string {
 	switch r.kind {
 	case setHeader:
 		return ""
+	case setHWPort:
+		return s.hwPortValue()
+	case setHWStorage:
+		return s.hwStorageValue()
+	case setHWDrive:
+		return strconv.Itoa(st.set.Hardware.DriveNumber())
+	case setHWFolder:
+		return s.hwFolderValue()
+	case setHWTestTeensy, setHWTestDrive:
+		return s.tr.T("settings_hw_test_value")
 	case setTrashAsk:
 		return onOff(s.sess == nil || !s.sess.TrashNoAsk)
 	case setHistory:
