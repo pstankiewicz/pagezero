@@ -265,7 +265,7 @@ func (s *state) pollDebug() {
 			s.dbg.tab = tabVars
 		}
 		s.dbg.gen = ds.Gen
-		s.dbg.liveHz = s.userSettings().Debug.LiveHz()
+		s.dbg.liveHz = s.liveHz()
 		if s.view != nil {
 			s.dbg.hg.apply(*s.view)
 		}

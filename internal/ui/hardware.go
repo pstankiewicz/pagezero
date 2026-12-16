@@ -36,6 +36,8 @@ type hwUI struct {
 	portSet         bool
 	sdFolder        string
 	ntsc, livePrev  bool // [emulator] video and [debug] live_preview, for cmdState and the check marks
+	liveHzOn        int  // the live preview rate when the preview is on
+	hotReload       bool // [run] hot_reload_on_save
 }
 
 const hwToolsTTL = 5 * time.Second
@@ -66,6 +68,9 @@ func (s *state) hwRefresh() {
 		h.d64copy, h.cbmctl, h.portSet, h.sdFolder = e1 == nil, e2 == nil, set.Hardware.TeensyROMPort != "", set.Hardware.SDFolder
 		if gen == h.gen {
 			h.ntsc, h.livePrev = set.Emulator.NTSC(), set.Debug.LivePreview
+			on := set.Debug
+			on.LivePreview = true
+			h.liveHzOn, h.hotReload = on.LiveHz(), set.Run.HotReloadOnSave
 			h.at = time.Now()
 		}
 		h.loading = false
@@ -101,18 +106,33 @@ func (s *state) uiFlags() (ntsc, livePreview bool) {
 	return s.hw.ntsc, s.hw.livePrev
 }
 
-// uiFlagsSet records a value just written to the settings file, so the next
-// frame shows it before the background reload comes back.
-func (s *state) uiFlagsSet(ntsc, livePreview *bool) {
+// liveHz is the live preview rate (0 when it is off), from the cache.
+func (s *state) liveHz() int {
+	s.hwRefresh()
 	s.hw.mu.Lock()
-	if ntsc != nil {
-		s.hw.ntsc = *ntsc
+	defer s.hw.mu.Unlock()
+	if !s.hw.livePrev {
+		return 0
 	}
-	if livePreview != nil {
-		s.hw.livePrev = *livePreview
-	}
+	return s.hw.liveHzOn
+}
+
+// uiFlagsSet records a value just written to the settings file, so the next
+// frame shows it before the background reload comes back, and asks for a
+// reload.
+func (s *state) uiFlagsSet(set func(h *hwUI)) {
+	s.hw.mu.Lock()
+	set(&s.hw)
 	s.hw.mu.Unlock()
 	s.hwInvalidate()
+}
+
+// hotReloadOn says [run] hot_reload_on_save is on (cached).
+func (s *state) hotReloadOn() bool {
+	s.hwRefresh()
+	s.hw.mu.Lock()
+	defer s.hw.mu.Unlock()
+	return s.hw.hotReload
 }
 
 // hwPortSet says the TeensyROM port is set (cached, no disk read).

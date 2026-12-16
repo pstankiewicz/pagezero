@@ -175,6 +175,6 @@ func (s *state) setVideo(v string) {
 		return
 	}
 	ntsc := v == "ntsc"
-	s.uiFlagsSet(&ntsc, nil)
+	s.uiFlagsSet(func(h *hwUI) { h.ntsc = ntsc })
 	s.status = s.tr.TF("tb_video_changed", map[string]any{"Video": videoLabel(v)})
 }

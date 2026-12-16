@@ -32,9 +32,9 @@ func (s *state) toggleLivePreview() {
 		s.status = s.tr.TF("settings_failed", map[string]any{"Err": s.errText(err)})
 		return
 	}
-	s.uiFlagsSet(nil, &on)
+	s.uiFlagsSet(func(h *hwUI) { h.livePrev = on })
 	if s.dbg != nil {
-		s.dbg.liveHz = s.userSettings().Debug.LiveHz()
+		s.dbg.liveHz = s.liveHz()
 		s.dbg.memMoved = true
 	}
 	if on {
@@ -49,12 +49,12 @@ func (s *state) toggleApplyOnSave() {
 	if s.cfg == nil {
 		return
 	}
-	on := !s.userSettings().Run.HotReloadOnSave
+	on := !s.hotReloadOn()
 	if err := settings.SetRunHotReloadOnSave(s.cfg.SettingsPath(), on); err != nil {
 		s.status = s.tr.TF("settings_failed", map[string]any{"Err": s.errText(err)})
 		return
 	}
-	s.sbar.autoApply, s.sbar.autoApplyRead = on, true
+	s.uiFlagsSet(func(h *hwUI) { h.hotReload = on })
 	if on {
 		s.status = s.tr.T("status_apply_on_save_on")
 	} else {
@@ -66,10 +66,7 @@ func (s *state) toggleApplyOnSave() {
 // once and again whenever a session starts or the toggle changes it, not in
 // every frame.
 func (s *state) autoApplyOn() bool {
-	if !s.sbar.autoApplyRead {
-		s.sbar.autoApply, s.sbar.autoApplyRead = s.userSettings().Run.HotReloadOnSave, true
-	}
-	return s.sbar.autoApply
+	return s.hotReloadOn()
 }
 
 // autoApplySeg is the status bar's chip while Apply Changes runs on every

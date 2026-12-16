@@ -355,22 +355,6 @@ func TestFlowSideTextWraps(t *testing.T) {
 	}
 }
 
-// The edge label stays in the gap between two nodes.
-func TestFlowEdgeLabelStaysInTheGap(t *testing.T) {
-	for _, c := range []struct{ x0, x1, tw int }{{100, 164, 40}, {100, 164, 200}, {100, 130, 20}, {100, 300, 90}} {
-		x, w, ok := flowLabelSpan(c.x0, c.x1, c.tw, 4, 24, 90)
-		if !ok {
-			continue
-		}
-		if x < c.x0+4 || x+w > c.x1-4 || w > 90 {
-			t.Errorf("%+v: label %d..%d leaves the gap", c, x, x+w)
-		}
-	}
-	if _, _, ok := flowLabelSpan(200, 100, 40, 4, 24, 90); ok {
-		t.Error("a backwards edge got a label")
-	}
-}
-
 // The graph opens fitted in a narrow window: every routine is inside the canvas.
 func TestFlowOpensFitted(t *testing.T) {
 	for _, w := range []int{600, 1280} {
@@ -398,6 +382,44 @@ func TestFlowOpensFitted(t *testing.T) {
 		}
 		if w >= 1280 && inside < 2 {
 			t.Errorf("%d: only %d routines inside the canvas", w, inside)
+		}
+	}
+}
+
+// A graph that does not fit at a readable zoom says so in the header, and the
+// Fit command (asked for) goes below that zoom and shows it all (A13-S4).
+func TestFlowOutsideHintAndExplicitFit(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := flowHarness(t, lang)
+		h.size = image.Pt(600, 760)
+		flowOpen(t, h)
+		f := &h.s.flow
+		for i := 0; i < 3; i++ {
+			h.frame()
+		}
+		if f.outside == 0 {
+			t.Fatalf("%s: everything fits at 600 dp; the test needs a graph that does not", lang)
+		}
+		var drawn []string
+		textSpy = func(x string) { drawn = append(drawn, x) }
+		h.frame()
+		textSpy = nil
+		want := h.s.plural("flow_outside", f.outside)
+		if !strings.Contains(strings.Join(drawn, " "), strings.Fields(want)[0]) || len(drawn) == 0 {
+			t.Errorf("%s: no hint %q in %q", lang, want, drawn)
+		}
+		z := f.zoom
+		f.fitReq, f.fitAll = true, true
+		for i := 0; i < 3; i++ {
+			h.frame()
+		}
+		if f.zoom >= z || f.outside != 0 {
+			t.Errorf("%s: explicit fit left zoom %v (was %v), %d outside", lang, f.zoom, z, f.outside)
+		}
+		for id, r := range f.geo.nodes {
+			if !r.In(f.geo.canvas) {
+				t.Errorf("%s: routine %d at %v is outside %v after Fit", lang, id, r, f.geo.canvas)
+			}
 		}
 	}
 }

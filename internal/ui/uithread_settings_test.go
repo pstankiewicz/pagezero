@@ -43,6 +43,23 @@ func TestUIThreadReadsNoSettings(t *testing.T) {
 	if got := s.settingsReads.Load() - before; got != 0 {
 		t.Fatalf("the UI thread read the settings %d times", got)
 	}
+	// The toggles and the video choice read no settings file either, before or
+	// after they write (ux-principles 3.3).
+	before = s.settingsReads.Load()
+	s.toggleLivePreview()
+	s.toggleLivePreview()
+	s.toggleApplyOnSave()
+	s.setVideo("pal")
+	s.setVideo("ntsc")
+	for i := 0; i < 3; i++ {
+		h.frame()
+	}
+	if got := s.settingsReads.Load() - before; got != 0 {
+		t.Fatalf("a toggle read the settings %d times", got)
+	}
+	if !s.hotReloadOn() {
+		t.Fatal("Apply on save did not turn on")
+	}
 	if on, _ := s.cmdState(ide.VideoCommands[1].Cmd); !on {
 		t.Fatal("NTSC command is off")
 	}
