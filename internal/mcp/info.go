@@ -189,7 +189,7 @@ var toolMemoryDoc = &tool{
 		cell := set.Cell(v)
 		md := set.Markdown(cell, memdoc.Options{Lang: "en", L: memdoc.Labels{Tr: func(id string, data map[string]any) string { return loc.TF(id, data) }}})
 		return textResult(md, map[string]any{
-			"address": int(v), "hex": "$" + memdoc.Hex4(v), "machine": id, "name": cell.Name(), "chip": cell.Chip,
+			"address": int(v), "hex": memdoc.Hex4(v), "machine": id, "name": cell.Name(), "chip": cell.Chip,
 			"markdown": md,
 		})
 	},
@@ -264,7 +264,7 @@ var toolAsmInfo = &tool{
 			for _, b := range it.Bytes {
 				hex = append(hex, fmt.Sprintf("%02X", b))
 			}
-			rw := row{Line: it.Line - 1, Address: "$" + memdoc.Hex4(uint16(it.Addr)), Bytes: strings.Join(hex, " ")}
+			rw := row{Line: it.Line - 1, Address: memdoc.Hex4(uint16(it.Addr)), Bytes: strings.Join(hex, " ")}
 			if it.Kind == zpasm.ItemInstr {
 				rw.Mnemonic, rw.Cycles = it.Mnemonic, it.CyclesText()
 				totalCycles += it.Cycles
