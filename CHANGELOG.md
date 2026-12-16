@@ -43,6 +43,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Audit 12 fixes for the 1.5 views and tools. The Real Hardware commands no longer read `settings.toml` on the UI thread (the menu and the palette read a cache that a background load refreshes and that a settings change invalidates). The Flow side strip wraps its text instead of cutting it with an ellipsis, the graph is fitted again when the view's size changes until you move it, and edge labels stay in the gap between two routines. Frame X-ray and Flow colours are in the theme contrast tests: the owner cells (the neutral one included) are 3:1 on the grid, marks are drawn two-tone with an ink that reads on every cell, and each owner has a second cue (a small dot, bar, upright bar or cross in the cell; the legend swatches show it too). In a narrow window the X-ray side strip leads with the selected cycle. Byte counts say "1 byte" and use the Polish forms bajt, bajty and bajtów in the Variables Map and Game Routines. The Variables Map shows a colour legend under the grid. A cancelled disk write to a 1541 now warns that the disk may be half written and offers writing it again (it asks first). `TestWriteCancel` no longer depends on timing.
 - A MEGA65 (xemu) or Commander X16 emulator no longer outlives a failed session: it runs in its own process group and Stop ends the whole group; on Linux it also ends when PageZero dies.
 
 ## [1.4.0] - 2026-12-15

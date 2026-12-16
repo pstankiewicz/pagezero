@@ -2888,6 +2888,9 @@ address = 0xFB                # optional: a fixed address
 Not done: the allocator does not look for sources that use an allocated zero
 page address as a literal number.
 
+The grid has a legend under it: free cells, `$00/$01` (the processor port),
+KERNAL, BASIC (when kept) and your variables.
+
 ### 8.14 IRQ loaders and trackmo builds (Spindle)
 
 A trackmo is a demo in several parts that load from the disk while the
@@ -5305,6 +5308,11 @@ is static and misses values computed at run time.
 
 ### 12.3 The Frame X-ray
 
+In a narrow window (under 700 dp) the side list sits below the grid and
+starts with the selected cycle. Besides its colour each owner has a pattern in
+the cell when the cell is big enough: a dot for a CPU read, a bar for a write,
+an upright bar for a bad line and a cross for sprite data.
+
 `Debug > Frame Capture (Raster and VIC-II) > Frame X-ray` (`debug.frameXray`, also in the command palette)
 opens a bottom panel that draws one frame of your assembly program cycle by
 cycle: one row per raster line and one column per cycle (63 by 312 on PAL, 65
@@ -6928,6 +6936,11 @@ in both.
   (right-click the shortcut > Properties). macOS:
   `/Applications/PageZero.app/Contents/MacOS/pagezero -lang pl`.
 - An unknown language falls back to English.
+
+**Stopping a disk write.** Cancel interrupts `d64copy` in the middle of the
+write, so the disk in the drive may be half written. The status line and a
+warning toast say so and name the next step: write the disk again (the toast
+button asks first, as always) or format it.
 
 ### 20.1 Accessibility (screen readers)
 

@@ -108,6 +108,11 @@ func (s *state) askAnimCapture() {
 		s.status = msg
 		return
 	}
+	s.showAnimQuestion()
+}
+
+// showAnimQuestion builds the question (length, rate, format, border).
+func (s *state) showAnimQuestion() {
 	last, rates := s.anim.last, s.animRates()
 	secs := &modalOpt{label: s.tr.T("cap_opt_length"), sel: min(last.secs, len(animSeconds)-1)}
 	for _, n := range animSeconds {
