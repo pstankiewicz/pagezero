@@ -35,7 +35,7 @@ func TestRuntimeErrorHelpCanBeTurnedOff(t *testing.T) {
 	h := errorHelpRig(t)
 	s := h.s
 	s.runCommand("settings.open")
-	h.frame()
+	h.settleSettings()
 	row := -1
 	for i, r := range s.setd.rows {
 		if r.kind == setErrHelp {
@@ -49,6 +49,7 @@ func TestRuntimeErrorHelpCanBeTurnedOff(t *testing.T) {
 		t.Fatalf("value %q, want on", got)
 	}
 	s.settingsToggle(row)
+	h.settleSettings()
 	if set := s.userSettings(); set.Debug.ErrorHelp {
 		t.Fatal("toggle did not write error_help = false")
 	}
@@ -73,8 +74,9 @@ func TestRuntimeErrorHelpCanBeTurnedOff(t *testing.T) {
 
 	// And on again.
 	s.runCommand("settings.open")
-	h.frame()
+	h.settleSettings()
 	s.settingsToggle(row)
+	h.settleSettings()
 	if !s.userSettings().Debug.ErrorHelp {
 		t.Fatal("toggle did not turn it on")
 	}
