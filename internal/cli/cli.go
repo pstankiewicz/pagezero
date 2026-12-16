@@ -18,6 +18,7 @@ import (
 	"syscall"
 
 	"pagezero/internal/build"
+	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
@@ -149,6 +150,24 @@ func (env Env) withDefaults() Env {
 // cmd is one invocation.
 type cmd struct {
 	env Env
+	// english forces English texts (the MCP tools); otherwise the language
+	// of the user's settings counts, and English when it is not set.
+	english bool
+}
+
+// translator is the localizer of the texts that come from the IDE's
+// translations (the 6502 test rows). It never fails: when a language cannot
+// be loaded, English is used.
+func (c *cmd) translator(l *loaded) *i18n.Localizer {
+	tag := "en"
+	if !c.english && l != nil && l.set.UI.Language != "" {
+		tag = l.set.UI.Language
+	}
+	if tr, err := i18n.New(tag); err == nil {
+		return tr
+	}
+	tr, _ := i18n.New("en")
+	return tr
 }
 
 func (c *cmd) out(format string, a ...any) { fmt.Fprintf(c.env.Stdout, format, a...) }

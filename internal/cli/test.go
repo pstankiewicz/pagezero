@@ -109,6 +109,7 @@ func (c *cmd) runTests(l *loaded, target, pattern string) (doc TestDoc, rows []P
 		roms = func() ([]byte, []byte, []byte, error) { return ide.C64ROMsOf(l.set) }
 	}
 	pattern = strings.ToLower(pattern)
+	tr := c.translator(l)
 	for _, name := range names {
 		t, found := l.p.Target(name)
 		if !found {
@@ -133,6 +134,11 @@ func (c *cmd) runTests(l *loaded, target, pattern string) (doc TestDoc, rows []P
 		perrs = newParseErrors(perrs, seen)
 		results := asmtest.Execute(c.env.Ctx, *prog, tests, roms)
 		trows := asmtest.Problems(results, perrs, false)
+		for i := range trows {
+			if txt, ok := asmtest.Message(tr, trows[i]); ok {
+				trows[i].Message = txt
+			}
+		}
 		ps := problemsOf(trows)
 		for i, r := range results {
 			p := ps[len(perrs)+i]

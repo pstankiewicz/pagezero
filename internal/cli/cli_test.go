@@ -345,8 +345,8 @@ func TestTestPassAndFail(t *testing.T) {
 		t.Fatalf("code %d %q", code, errOut)
 	}
 	for _, want := range []string{
-		`src/main.asm:5:3: info: Test "stores one" passed in `,
-		`src/main.asm:6:3: error: Test "slow check" failed after `,
+		`src/main.asm:5:3: info: Test "stores one" passed (`,
+		`src/main.asm:6:3: error: Test "slow check" failed (`,
 		"cycles = ",
 		"6502 tests: 1 passed, 1 failed, 0 need ROMs.",
 	} {
@@ -548,5 +548,32 @@ func TestRunBuildFailureAndMissingVICE(t *testing.T) {
 	code, out, _ = exec(t, runEnv(t, set, time.Millisecond, nil, &launched), "run", good)
 	if code != ExitFailed || len(launched) != 0 || !strings.Contains(out, "VICE is not set. Open PageZero, choose Tools") {
 		t.Fatalf("no VICE: %d %q", code, out)
+	}
+}
+
+func TestTestMessagesAreText(t *testing.T) {
+	src := "* = $0801\nstart rts\n; @test \"nolabel\" call nope\n; @test \"oops\" cal start\n"
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": src})
+	code, out, _ := exec(t, Env{}, "test", root)
+	if code != ExitFailed {
+		t.Fatalf("code %d", code)
+	}
+	for _, want := range []string{`the label nope is not in the program`, "6502 test: cal is not known; use a="} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "t65_") {
+		t.Errorf("an internal code reached the output:\n%s", out)
+	}
+	// The language of the settings counts.
+	pl := Env{LoadSettings: func() (settings.Settings, error) {
+		var set settings.Settings
+		set.UI.Language = "pl"
+		return set, nil
+	}}
+	_, out, _ = exec(t, pl, "test", root)
+	if strings.Contains(out, "t65_") || strings.Contains(out, "is not in the program") {
+		t.Errorf("Polish settings, English or raw output:\n%s", out)
 	}
 }

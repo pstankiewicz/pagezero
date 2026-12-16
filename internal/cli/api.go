@@ -57,7 +57,9 @@ func (w *Workspace) Test(all bool, pattern string) TestDoc {
 	if all {
 		target = ""
 	}
-	doc, _, _ := w.c.runTests(w.l, target, pattern)
+	// The MCP tools speak English, whatever the language of the IDE.
+	c := &cmd{env: w.c.env, english: true}
+	doc, _, _ := c.runTests(w.l, target, pattern)
 	return doc
 }
 
