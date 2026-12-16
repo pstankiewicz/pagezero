@@ -459,6 +459,16 @@ const (
 	// CmdQuickFix opens the quick fixes of the problem at the caret (the
 	// BASIC assistant's), like a click on the lightbulb of the line.
 	CmdQuickFix Command = "edit.quickFix"
+
+	// Local history: CmdFileLocalHistory lists the kept versions of the
+	// shown file (see package localhist). Restore, Compare and Copy act on
+	// the version selected there; CmdFileClearLocalHistory deletes the whole
+	// history after a question.
+	CmdFileLocalHistory      Command = "file.localHistory"
+	CmdLocalHistoryRestore   Command = "file.localHistoryRestore"
+	CmdLocalHistoryCompare   Command = "file.localHistoryCompare"
+	CmdLocalHistoryCopy      Command = "file.localHistoryCopy"
+	CmdFileClearLocalHistory Command = "file.clearLocalHistory"
 )
 
 // AllCommands lists every command in the order the palette shows them when
@@ -470,6 +480,7 @@ var AllCommands = []Command{
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets, CmdEditInsertSnippet, CmdEditOpenSnippets,
 	CmdEditToggleBookmark, CmdEditNameBookmark, CmdEditClearBookmarks, CmdViewBookmarks,
+	CmdFileLocalHistory, CmdLocalHistoryRestore, CmdLocalHistoryCompare, CmdLocalHistoryCopy, CmdFileClearLocalHistory,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewFoldComments, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl,
