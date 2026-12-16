@@ -647,3 +647,32 @@ func TestMiddleEllipsis(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestTestOutputIsPolishWithPolishSettings(t *testing.T) {
+	pl := Env{LoadSettings: func() (settings.Settings, error) {
+		var set settings.Settings
+		set.UI.Language = "pl"
+		return set, nil
+	}}
+	root := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": goodSrc})
+	_, out := execBoth(t, pl, "test", root)
+	if !strings.Contains(out, "Testy 6502: zaliczone 1, niezaliczone 1") {
+		t.Errorf("summary not Polish:\n%s", out)
+	}
+	none := mkProject(t, map[string]string{"pagezero.toml": tomlOne, "src/main.asm": "* = $0801\n rts\n"})
+	_, out = execBoth(t, pl, "test", none)
+	if !strings.Contains(out, "Nie znaleziono testów") {
+		t.Errorf("no-tests line not Polish:\n%s", out)
+	}
+	for _, en := range []string{"No tests found", "6502 tests:", "passed", "failed (", "Cancelled", "cannot run"} {
+		if strings.Contains(out, en) {
+			t.Errorf("English text %q remains:\n%s", en, out)
+		}
+	}
+	_, out = execBoth(t, pl, "test", root)
+	for _, en := range []string{"6502 tests:", " passed (", "need ROMs", "expected"} {
+		if strings.Contains(out, en) {
+			t.Errorf("English text %q remains:\n%s", en, out)
+		}
+	}
+}

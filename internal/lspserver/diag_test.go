@@ -28,4 +28,14 @@ func TestDedupeDiagsKeepsTheSpecificOne(t *testing.T) {
 	if out := dedupeDiags(in2); len(out) != 1 || strings.HasPrefix(out[0].Message, "syntax error") {
 		t.Errorf("%+v", out)
 	}
+	// Equally specific errors at one position all stay.
+	in3 := []diagnostic{
+		{Range: at(2, 2), Severity: sevError, Message: "first specific"},
+		{Range: at(2, 2), Severity: sevError, Message: "second specific"},
+		{Range: at(5, 0), Severity: sevError, Message: "syntax error: a"},
+		{Range: at(5, 0), Severity: sevError, Message: "syntax error: b"},
+	}
+	if out := dedupeDiags(in3); len(out) != 4 {
+		t.Errorf("%+v", out)
+	}
 }

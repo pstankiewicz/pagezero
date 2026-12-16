@@ -153,6 +153,8 @@ type cmd struct {
 	// english forces English texts (the MCP tools); otherwise the language
 	// of the user's settings counts, and English when it is not set.
 	english bool
+	// tr is the localizer of the texts of pagezero test, set when it runs.
+	tr *i18n.Localizer
 }
 
 // translator is the localizer of the texts that come from the IDE's
