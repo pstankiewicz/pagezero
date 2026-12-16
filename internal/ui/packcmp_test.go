@@ -6,8 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/extools"
 	"pagezero/internal/ide"
 	"pagezero/internal/packcmp"
+	"pagezero/internal/toolchain"
 )
 
 func newPackRig(t *testing.T, toml string) *harness {
@@ -151,4 +153,32 @@ func inMenu(s *state, title string, c ide.Command) bool {
 		}
 	}
 	return false
+}
+
+func TestPackersInTheToolsWindow(t *testing.T) {
+	h := newPackRig(t, "[[targets]]\nname = \"main\"\nsources = [\"a.asm\"]\npack = \"dali\"\npack_start = 0xC000\n")
+	got := strings.Join(requiredTools(h.s.ws.Project), ",")
+	if !strings.Contains(got, "dali") || strings.Contains(got, "tscrunch") {
+		t.Errorf("required: %s", got)
+	}
+	st := ide.Status{Kind: ide.KindBuildFailed, Diagnostics: []toolchain.Diagnostic{{Key: "bld_pack_no_tool", Arg: "tscrunch"}}}
+	if id := missingTool(st); id != "tscrunch" {
+		t.Errorf("missing tool %q", id)
+	}
+	for _, id := range []string{"tscrunch", "dali", "zx0"} {
+		tl, ok := extools.ByID(id)
+		if !ok || tl.Setting != extools.Setting("tools."+id) {
+			t.Errorf("%s: %+v", id, tl)
+		}
+	}
+	// only the pinned Windows release can be installed
+	tl, _ := extools.ByID("tscrunch")
+	if len(tl.Recipes) != 1 || tl.Recipes[0].OS != "windows" || tl.Recipes[0].SHA256 == "" {
+		t.Errorf("recipes %+v", tl.Recipes)
+	}
+	for _, id := range []string{"dali", "zx0"} {
+		if tl, _ := extools.ByID(id); len(tl.Recipes) != 0 {
+			t.Errorf("%s must be locate only", id)
+		}
+	}
 }
