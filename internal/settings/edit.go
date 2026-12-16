@@ -89,6 +89,16 @@ func SetEditorGitMarkers(path string, on bool) error {
 	return setEditorBool(path, "git_markers", on)
 }
 
+// SetEditorStickyScroll writes "sticky_scroll = on" in the [editor] table.
+func SetEditorStickyScroll(path string, on bool) error {
+	return setEditorBool(path, "sticky_scroll", on)
+}
+
+// SetEditorBreadcrumbs writes "breadcrumbs = on" in the [editor] table.
+func SetEditorBreadcrumbs(path string, on bool) error {
+	return setEditorBool(path, "breadcrumbs", on)
+}
+
 // SetEditorPixelFont writes "pixel_font = on" in the [editor] table.
 func SetEditorPixelFont(path string, on bool) error {
 	return setEditorBool(path, "pixel_font", on)

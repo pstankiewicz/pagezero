@@ -42,6 +42,8 @@ const (
 	setMinimap
 	setAsmInfo
 	setGitMarks
+	setSticky
+	setCrumbs
 	setPixelFont
 	setPetscii
 	setAutoNum
@@ -104,7 +106,7 @@ func settingsRows() []setRow {
 	r := func(k int) setRow { return setRow{kind: k} }
 	return []setRow{
 		h("settings_cat_appearance"), r(setLang), r(setTheme), r(setMotion),
-		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setPixelFont), r(setPetscii), r(setAutoNum),
+		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setLivePreview), r(setApplySave),
 		h("settings_cat_more"), r(setTrashAsk), r(setToolsLink), r(setOpenFile),
@@ -365,6 +367,10 @@ func (s *state) settingsToggle(i int) {
 		s.setAsmInfo(!s.asmInfo, true)
 	case setGitMarks:
 		s.setGitMarkers(!s.gitMarks, true)
+	case setSticky:
+		s.setStickyScroll(!s.crumb.stickyOn, true)
+	case setCrumbs:
+		s.setBreadcrumbs(!s.crumb.barOn, true)
 	case setPixelFont:
 		s.setPixelFont(!s.look.pixelFont, true)
 	case setPetscii:
@@ -448,6 +454,10 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_asm_info")
 	case setGitMarks:
 		return s.tr.T("settings_git_marks")
+	case setSticky:
+		return s.tr.T("settings_sticky")
+	case setCrumbs:
+		return s.tr.T("settings_crumbs")
 	case setPixelFont:
 		return s.tr.T("settings_pixel_font")
 	case setPetscii:
@@ -519,6 +529,10 @@ func (s *state) settingsValue(r setRow) string {
 		return onOff(s.asmInfo)
 	case setGitMarks:
 		return onOff(s.gitMarks)
+	case setSticky:
+		return onOff(s.crumb.stickyOn)
+	case setCrumbs:
+		return onOff(s.crumb.barOn)
 	case setPixelFont:
 		return onOff(s.look.pixelFont)
 	case setPetscii:
