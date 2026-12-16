@@ -159,6 +159,13 @@ const (
 	// writes of a frame, one after the other. It has no default key.
 	CmdCaptureFrame Command = "debug.captureFrame"
 
+	// CmdRecordCapture asks how long and how fast, then records the running
+	// program as an animated GIF or a PNG sequence in the background;
+	// CmdStopCapture ends the recording early and keeps what was captured.
+	// They have no default key.
+	CmdRecordCapture Command = "debug.recordCapture"
+	CmdStopCapture   Command = "debug.stopCapture"
+
 	// The VIC-II frame view: record one frame of VIC register writes and
 	// show them per raster line with the code that made them; drop the
 	// result; copy it as text. They have no default key.
@@ -471,7 +478,7 @@ var AllCommands = []Command{
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
-	CmdCaptureFrame, CmdDriveCodeToggle, CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
+	CmdCaptureFrame, CmdRecordCapture, CmdStopCapture, CmdDriveCodeToggle, CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
 	CmdViewScratchpad, CmdScratchpadRun, CmdScratchpadReset, CmdScratchpadCopy, CmdScratchpadSymbols,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers, CmdGfxD018,
