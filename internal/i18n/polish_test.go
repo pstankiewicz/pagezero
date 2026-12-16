@@ -15,7 +15,7 @@ import (
 var sameInPolish = map[string]bool{
 	"flow_timing_toggle": true, "flow_summary": true,
 	"xray_cell_ba": true, "xray_layer_status": true, "xray_legend_row": true,
-	"vars_owner_basic": true, "vars_owner_kernal": true,
+	"vars_owner_basic": true, "vars_legend_kernal": true, "vars_owner_kernal": true,
 	"gfx_new_sprite": true, "av_f_format": true, "av_pane_label": true, "av_item_sprite": true, "gfx_new_charset": true, "gfx_new_charset_mc": true,
 	"gfx_tm_tag_l": true, "start_title": true,
 	"task_git": true, "settings_cat_debugger": true, "settings_cat_emulator": true, "snap_default_name": true,

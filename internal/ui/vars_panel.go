@@ -98,16 +98,16 @@ func (s *state) varsLegend(gtx layout.Context, p image.Point, w int, draw bool) 
 	gap, sep := gtx.Dp(4), gtx.Dp(12)
 	x, y := 0, 0
 	for _, e := range []struct {
-		key string
+		txt string
 		col color.NRGBA
 	}{
-		{"vars_legend_free", t.Raised},
-		{"vars_legend_cpu", t.Border},
-		{"vars_legend_kernal", theme.Mix(t.Base, t.Hue.Red, 0.55)},
-		{"vars_legend_basic", theme.Mix(t.Base, t.Hue.Grey, 0.7)},
-		{"vars_legend_vars", varsGroupColour(0)},
+		{s.tr.T("vars_legend_free"), t.Raised},
+		{s.tr.T("vars_legend_cpu"), t.Border},
+		{s.tr.T("vars_legend_kernal"), theme.Mix(t.Base, t.Hue.Red, 0.55)},
+		{s.tr.T("vars_legend_basic"), theme.Mix(t.Base, t.Hue.Grey, 0.7)},
+		{s.tr.T("vars_legend_vars"), varsGroupColour(0)},
 	} {
-		txt := s.tr.T(e.key)
+		txt := e.txt
 		ew := sq + gap + s.textW(gtx, txt, varsTextSp)
 		if x > 0 && x+ew > w {
 			x, y = 0, y+lh+gtx.Dp(2)
