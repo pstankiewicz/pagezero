@@ -2,12 +2,15 @@ package view
 
 import (
 	"image"
+	"time"
 
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/widget"
+
+	"pagezero/internal/editor/buffer"
 
 	"pagezero/internal/editor/fold"
 	"pagezero/internal/syntax"
@@ -30,8 +33,23 @@ const (
 	stickyMinLines = 10
 )
 
+// A text of more lines than scopeDebounceLines keeps its old scopes, moved
+// with the edits, until scopeDebounce after the last edit: finding the scopes
+// again costs a few milliseconds there, too much for a keystroke.
+const (
+	scopeDebounceLines = 2000
+	scopeDebounce      = 150 * time.Millisecond
+)
+
 type stickyState struct {
 	on bool
+
+	// have says scopes was computed once; editAt is the time of the last edit;
+	// pending says a frame used stale scopes and one is due after the pause;
+	// runs counts the computations (for tests).
+	have, pending bool
+	editAt        time.Time
+	runs          int
 
 	scopes   []fold.Scope
 	scopesOK bool
@@ -57,16 +75,41 @@ func (e *Editor) Sticky() bool { return e.sticky.on }
 // outermost first (0-based).
 func (e *Editor) StickyLines() []int { return e.sticky.lines }
 
-// scopesEdited forgets the scopes after an edit of the buffer.
-func (e *Editor) scopesEdited() { e.sticky.scopesOK = false }
+// scopesEdited marks the scopes stale after an edit of the buffer and moves
+// them with the lines the edit adds or removes, so that the old list stays
+// usable until it is computed again.
+func (e *Editor) scopesEdited(ed buffer.Edit) {
+	s := &e.sticky
+	s.scopesOK = false
+	s.editAt = time.Now()
+	if delta := ed.Inserted - ed.Removed; delta != 0 && s.have {
+		L, R := ed.Line, ed.Removed
+		for i := range s.scopes {
+			sc := &s.scopes[i]
+			switch {
+			case sc.End < L:
+			case sc.Start > L+R, sc.Start == L && ed.LineStart:
+				sc.Start += delta
+				sc.End += delta
+			default: // the edit is in the scope
+				sc.End = max(sc.End+delta, sc.Start)
+			}
+		}
+	}
+}
 
 // Scopes returns the scopes of the text (see package fold), computed again
 // after an edit. The result is valid until the next edit.
 func (e *Editor) Scopes() []fold.Scope {
 	s := &e.sticky
 	if !s.scopesOK {
+		if s.have && e.Buf.Lines() > scopeDebounceLines && time.Since(s.editAt) < scopeDebounce {
+			s.pending = true
+			return s.scopes
+		}
 		s.scopes = fold.Scopes(e.Buf, e.folds.rules)
-		s.scopesOK = true
+		s.scopesOK, s.have, s.pending = true, true, false
+		s.runs++
 	}
 	return s.scopes
 }
@@ -109,7 +152,7 @@ func (e *Editor) stickyUpdate() {
 			break
 		}
 		sc := list[s.chain[k]]
-		if sc.Start >= ln || len(s.lines) > 0 && sc.Start <= s.lines[len(s.lines)-1] {
+		if sc.Start >= ln || sc.Start < 0 || len(s.lines) > 0 && sc.Start <= s.lines[len(s.lines)-1] {
 			break
 		}
 		s.lines = append(s.lines, sc.Start)

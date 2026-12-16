@@ -342,7 +342,7 @@ func (e *Editor) onChange(ed buffer.Edit) {
 	e.shiftFolds(ed)
 	e.shiftFind(ed)
 	e.mmEdited(ed)
-	e.scopesEdited()
+	e.scopesEdited(ed)
 	if e.own == 0 {
 		e.shiftCarets(ed)
 	}
@@ -727,6 +727,9 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	e.update(gtx)
 	e.clampTop()
 	e.stickyUpdate()
+	if e.sticky.pending {
+		gtx.Execute(op.InvalidateCmd{At: e.sticky.editAt.Add(scopeDebounce)})
+	}
 
 	defer clip.Rect{Max: e.size}.Push(gtx.Ops).Pop()
 	paint.FillShape(gtx.Ops, e.Style.Background, clip.Rect{Max: e.size}.Op())

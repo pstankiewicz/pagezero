@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"gioui.org/f32"
 	"gioui.org/io/key"
@@ -175,3 +176,56 @@ func TestStickyIdleDrawsNothingNew(t *testing.T) {
 }
 
 var _ = buffer.New
+
+func bigAsm(n int) string {
+	var b strings.Builder
+	for i := 0; i < n/4; i++ {
+		fmt.Fprintf(&b, "label%d:\n  lda #%d\n  sta $d020\n  rts\n", i, i%256)
+	}
+	return b.String()
+}
+
+func TestKeystrokeDoesNotRecomputeScopes(t *testing.T) {
+	h := newHarness(t, bigAsm(30000))
+	h.ed.SetLanguage("asm")
+	h.ed.SetSticky(true)
+	h.frame()
+	h.scrollTo(100)
+	runs := h.ed.sticky.runs
+	if runs == 0 {
+		t.Fatal("scopes never computed")
+	}
+	h.ed.SetCaret(h.ed.Buf.LineStart(50))
+	h.typeText("x")
+	h.typeText("y")
+	if h.ed.sticky.runs != runs {
+		t.Fatalf("a keystroke recomputed the scopes (%d runs)", h.ed.sticky.runs-runs)
+	}
+	if !h.ed.sticky.pending {
+		t.Fatal("no recompute is due after the pause")
+	}
+	// A new line moves the stale scopes with the text.
+	before := h.ed.Scopes()[30].Start
+	h.typeText("\n")
+	if got := h.ed.Scopes()[30].Start; got != before+1 {
+		t.Fatalf("scope start %d, want %d", got, before+1)
+	}
+	time.Sleep(scopeDebounce + 20*time.Millisecond)
+	h.frame()
+	if h.ed.sticky.runs != runs+1 || h.ed.sticky.pending {
+		t.Fatalf("not recomputed after the pause: runs %d pending %v", h.ed.sticky.runs-runs, h.ed.sticky.pending)
+	}
+}
+
+func BenchmarkKeystroke30kLines(b *testing.B) {
+	h := newHarness(b, bigAsm(30000))
+	h.ed.SetLanguage("asm")
+	h.ed.SetSticky(true)
+	h.frame()
+	h.scrollTo(100)
+	h.ed.SetCaret(h.ed.Buf.LineStart(50))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		h.typeText("x")
+	}
+}

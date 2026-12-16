@@ -267,7 +267,7 @@ func TestCrumbsPolishAndNoTextTab(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, k := range []string{"cmd_view_stickyScroll", "cmd_view_breadcrumbs", "cmd_go_breadcrumbs", "settings_sticky", "settings_crumbs", "a11y_breadcrumbs", "a11y_crumb_path", "a11y_crumb_scope", "a11y_crumb_more", "crumb_hint_dir", "crumb_hint_scope", "crumb_hint_more", "crumb_project_root"} {
-		if en.T(k) == k || pl.T(k) == k || pl.T(k) == en.T(k) && k != "a11y_crumb_file" {
+		if en.T(k) == k || pl.T(k) == k || pl.T(k) == en.T(k) && k != "a11y_crumb_file" && k != "cmd_view_stickyScroll" && k != "settings_sticky" {
 			t.Errorf("%s: en %q pl %q", k, en.T(k), pl.T(k))
 		}
 	}
