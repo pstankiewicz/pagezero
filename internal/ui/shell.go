@@ -453,7 +453,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 			// The SID panel takes the whole column; the editor waits.
 			children = []layout.FlexChild{layout.Flexed(1, s.layoutSID)}
 		}
-		rigid := capPanels(size.Y, gtx.Dp(editorFloorDp))
+		rigid, capped := capPanels(size.Y, gtx.Dp(editorFloorDp))
 		mid := 0 // the height of the strips between the editors and the dock
 		track := func(f func(layout.Context) layout.Dimensions) layout.FlexChild {
 			return rigid(func(gtx layout.Context) layout.Dimensions {
@@ -510,7 +510,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 			}))
 		}
 		if s.pad.visible {
-			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutScratchpad(gtx)
 				below += d.Size.Y
 				return d
@@ -538,28 +538,28 @@ func (s *state) layoutShell(gtx layout.Context) {
 			}))
 		}
 		if s.refs.visible {
-			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutRefs(gtx)
 				below += d.Size.Y
 				return d
 			}))
 		}
 		if s.bm.visible {
-			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutBookmarks(gtx)
 				below += d.Size.Y
 				return d
 			}))
 		}
 		if s.lh.p.visible {
-			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutLocalHistory(gtx)
 				below += d.Size.Y
 				return d
 			}))
 		}
 		if s.gp.visible {
-			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutGit(gtx)
 				below += d.Size.Y
 				return d
@@ -1016,13 +1016,22 @@ func dropPath(list []string, drop ...string) []string {
 // however many panels are open: about five lines of code.
 const editorFloorDp = 150
 
-// capPanels makes the rigid strips under the editors: together they leave the
-// editors floor pixels of the column's height colH. A strip that does not fit
-// is cut at the bottom, and the ones after it are cut to nothing.
-func capPanels(colH, floor int) func(func(layout.Context) layout.Dimensions) layout.FlexChild {
+// capPanels makes the rigid strips under the editors. Both kinds count in the
+// height used; the capped ones also leave the editors floor pixels of the
+// column's height colH: a capped strip that does not fit is cut at the bottom
+// and the ones after it are cut to nothing. The panels the user resizes
+// themselves, and the dock, are not capped.
+func capPanels(colH, floor int) (plain, capped func(func(layout.Context) layout.Dimensions) layout.FlexChild) {
 	floor = min(floor, colH/2)
 	used := 0
-	return func(w func(layout.Context) layout.Dimensions) layout.FlexChild {
+	plain = func(w func(layout.Context) layout.Dimensions) layout.FlexChild {
+		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			d := w(gtx)
+			used += d.Size.Y
+			return d
+		})
+	}
+	capped = func(w func(layout.Context) layout.Dimensions) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			avail := max(colH-floor-used, 0)
 			g := gtx
@@ -1040,4 +1049,5 @@ func capPanels(colH, floor int) func(func(layout.Context) layout.Dimensions) lay
 			return d
 		})
 	}
+	return plain, capped
 }
