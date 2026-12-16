@@ -377,6 +377,7 @@ type state struct {
 
 	sessTimer *time.Timer
 	sessDue   atomic.Bool
+	drawn     bool // the first frame has been laid out
 	sessDirty bool
 	restore   *ide.WorkspaceState // what to open once the workspace is known
 }
@@ -758,6 +759,7 @@ func (s *state) windowTitle() string {
 
 func (s *state) layout(gtx layout.Context) {
 	s.gtx = gtx
+	s.drawn = true
 	defer func() { s.gtx = layout.Context{} }()
 	s.poll()
 	s.scriptsPoll()

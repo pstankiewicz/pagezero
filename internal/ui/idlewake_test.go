@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pagezero/internal/i18n"
+	"pagezero/internal/ide"
 )
 
 // Once started and drawn, a window with a project open owes nobody a frame:
@@ -45,5 +46,72 @@ func TestNoWakeWhileIdle(t *testing.T) {
 	}
 	if _, ok := h.router.WakeupTime(); ok {
 		t.Fatal("a frame is due in an idle window")
+	}
+}
+
+// Start-up work that ends late (a slow or loaded machine) must not ask for a
+// frame when its result changes nothing on screen: the bench's idle window,
+// and a user's idle window, would pay a whole frame for it.
+func TestLateStartupWorkAsksForNoFrame(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "name = \"demo\"\n[[targets]]\nsources = [\"src/main.asm\"]\n",
+		"src/main.asm":  "start:\n  \n",
+	})
+	tr, err := i18n.New("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &ide.UserConfig{Dir: filepath.Join(t.TempDir(), "cfg")}
+	var wakes atomic.Int64
+	h := &harness{t: t, size: image.Pt(1000, 700)}
+	h.s = newState(Options{Tr: tr, Path: root, Config: cfg}, func() { wakes.Add(1) })
+	t.Cleanup(h.s.scriptsShutdown)
+	// The theme is applied before the first frame, which draws it anyway.
+	if n := wakes.Load(); n != 0 {
+		t.Fatalf("%d wake-ups before the first frame", n)
+	}
+	h.frame()
+	h.waitLoaded()
+	// the load ends on its own goroutine, without a frame to take it in
+	loaded := func(what string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for len(h.s.snip.ch) != 1 {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s", what)
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	h.waitFor("the first load to start", func() bool { return h.s.snip.started })
+	h.s.snip.ch = nil // not interested in this one
+	h.s.snippetsReload()
+	loaded("the snippet load")
+	h.router.WakeupTime()
+	wakes.Store(0)
+
+	// A theme that is already in use asks for nothing.
+	h.s.applyTheme(h.s.themeCommitted.ID, false)
+	// A reload that finds no snippet files, where none were known, asks for
+	// nothing either; the next frame takes the result in.
+	h.s.snippetsReload()
+	loaded("the second snippet load")
+	if n := wakes.Load(); n != 0 {
+		t.Fatalf("%d wake-ups for results that change nothing", n)
+	}
+	h.frame()
+	if h.s.snip.ch != nil {
+		t.Fatal("the next frame did not take the snippet load in")
+	}
+
+	// A load that finds a snippet does ask for a frame.
+	p := filepath.Join(h.s.userSnippetDir(), "asm.toml")
+	must(t, os.MkdirAll(filepath.Dir(p), 0o755))
+	must(t, os.WriteFile(p, []byte(snipUserAsm), 0o644))
+	h.s.snippetsReload()
+	loaded("the third snippet load")
+	if wakes.Load() == 0 {
+		t.Fatal("a load that found snippets asked for no frame")
 	}
 }
