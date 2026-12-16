@@ -438,6 +438,27 @@ type Git struct {
 	Pull string `toml:"pull"`
 }
 
+// History holds the local history: the copies of a file kept before a save
+// or a change PageZero makes (see package localhist). The history is in
+// PageZero's own cache folder, never in a project.
+type History struct {
+	// Enabled turns the history on (the default).
+	Enabled bool `toml:"enabled"`
+	// MaxVersions is how many versions are kept per file; MaxDays how long;
+	// MaxMB how much all files take together. 0 means the default (50, 30
+	// days, 200 MB).
+	MaxVersions int `toml:"max_versions"`
+	MaxDays     int `toml:"max_days"`
+	MaxMB       int `toml:"max_mb"`
+}
+
+// Bounds of the [history] numbers.
+const (
+	MaxHistoryVersions = 1000
+	MaxHistoryDays     = 3650
+	MaxHistoryMB       = 20000
+)
+
 // Run holds how runs in the emulator behave.
 type Run struct {
 	// HotReloadOnSave applies the changes of a saved project file to the
@@ -459,6 +480,7 @@ type Settings struct {
 	Format   Format   `toml:"format"`
 	SID      SID      `toml:"sid"`
 	Git      Git      `toml:"git"`
+	History  History  `toml:"history"`
 	LSP      LSP      `toml:"lsp"`
 	Guide    Guide    `toml:"guide"`
 	// Ultimate is the real hardware to run on (user settings only).
@@ -489,7 +511,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true, RaiseOnStop: true, InlineValues: true, Rewind: true}}
+	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, History: History{Enabled: true}, Debug: Debug{ErrorHelp: true, RaiseOnStop: true, InlineValues: true, Rewind: true}}
 }
 
 // Path returns the location of the settings file for this OS.
@@ -601,6 +623,15 @@ func (s Settings) Validate() error {
 	}
 	if n := s.Debug.HistoryLength; n < 0 || n > MaxHistoryLength {
 		return fmt.Errorf("settings: debug.history_length %d must be between 0 and %d", n, MaxHistoryLength)
+	}
+	if n := s.History.MaxVersions; n < 0 || n > MaxHistoryVersions {
+		return fmt.Errorf("settings: history.max_versions %d must be between 0 and %d", n, MaxHistoryVersions)
+	}
+	if n := s.History.MaxDays; n < 0 || n > MaxHistoryDays {
+		return fmt.Errorf("settings: history.max_days %d must be between 0 and %d", n, MaxHistoryDays)
+	}
+	if n := s.History.MaxMB; n < 0 || n > MaxHistoryMB {
+		return fmt.Errorf("settings: history.max_mb %d must be between 0 and %d", n, MaxHistoryMB)
 	}
 	switch strings.ToLower(s.Git.Pull) {
 	case "", "ff-only", "rebase", "merge":

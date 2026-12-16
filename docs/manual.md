@@ -682,6 +682,12 @@ basic_keyword_case = "lower"  # "lower", "upper" or "keep"
 [git]                         # the Git panel (section 9.1)
 pull = "ff-only"              # "ff-only" (default), "rebase" or "merge"
 
+[history]                     # the local history (section 9.4)
+enabled = true                # false: keep no versions of saved files
+max_versions = 50             # per file
+max_days = 30                 # older versions are dropped
+max_mb = 200                  # all files together; the oldest versions go first
+
 [lsp]                         # clangd for C
 disabled = false
 idle_seconds = 60             # stop clangd this long after the last C file closed

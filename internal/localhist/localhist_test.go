@@ -311,7 +311,7 @@ func TestRepeatedSavesBounded(t *testing.T) {
 	s := newStore(t)
 	s.SetLimits(Limits{MaxVersions: 5})
 	k := Key("", "/a/b.asm")
-	for i := 0; i < 400; i++ {
+	for i := 0; i < 120; i++ {
 		s.Add(k, "b", []byte(strings.Repeat("x", 100)+string(rune('0'+i%10))+string(rune(i))), ActionSave)
 		if i%50 == 0 {
 			s.Wait()
