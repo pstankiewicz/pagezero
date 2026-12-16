@@ -370,3 +370,106 @@ func TestAssetDiffResultsStayBounded(t *testing.T) {
 		t.Fatalf("%d bytes", r.Bytes())
 	}
 }
+
+// The History tab: select the commit, the file, and use the panel's own
+// "open in tab" action.
+func openHistoryAsset(t *testing.T, h *harness, cfg *ide.UserConfig, root, file string) *assetView {
+	t.Helper()
+	s := h.s
+	h.showGit(cfg, root)
+	s.showGitTab(gitTabHistory)
+	gp := &s.gp
+	h.gitReady(func() bool { return len(gp.commits) > 0 }, "the commits")
+	gp.csel = 0
+	h.gitReady(func() bool { h.frame(); return gp.hd.d != nil && gp.hd.hash == gp.commits[0].Hash }, "the commit detail")
+	idx := -1
+	for i, f := range gp.hd.d.Files {
+		if f.Path == file {
+			idx = i + 1
+		}
+	}
+	if idx < 0 {
+		t.Fatalf("no %s in %+v", file, gp.hd.d.Files)
+	}
+	gp.hd.sel = idx
+	s.gitOpenHistFile()
+	h.gitReady(func() bool { return s.cur != nil && s.cur.avd != nil }, "the history tab")
+	return s.cur.avd
+}
+
+func TestAssetDiffHistoryRowOpensVisualDiff(t *testing.T) {
+	root, prog := assetRepo(t)
+	cli(t, prog, root, "add", "-A")
+	cli(t, prog, root, "commit", "-qm", "more sprites")
+	h, cfg := gitWindow(t, root)
+	av := openHistoryAsset(t, h, cfg, root, "hero.spd")
+	h.gitReady(func() bool { return av.res != nil }, "the comparison")
+	if !av.visual || av.res.Counts.Sprites != 2 || !strings.Contains(h.s.assetHow(av.src), "parent") {
+		t.Fatalf("%+v %q", av.res.Counts, h.s.assetHow(av.src))
+	}
+}
+
+func TestAssetDiffHistoryRenameComparesOldPath(t *testing.T) {
+	root, prog := assetRepo(t)
+	cli(t, prog, root, "add", "-A")
+	cli(t, prog, root, "commit", "-qm", "more sprites")
+	cli(t, prog, root, "mv", "hero.spd", "villain.spd")
+	cli(t, prog, root, "commit", "-qm", "rename")
+	h, cfg := gitWindow(t, root)
+	av := openHistoryAsset(t, h, cfg, root, "villain.spd")
+	h.gitReady(func() bool { return av.res != nil }, "the comparison")
+	if av.src.oldPath != "hero.spd" || av.res.Added || !av.res.Same {
+		t.Fatalf("old path %q added=%v same=%v", av.src.oldPath, av.res.Added, av.res.Same)
+	}
+}
+
+func TestAssetDiffCompareWithHEADUsesHEADForPicturesAndText(t *testing.T) {
+	root, prog := assetRepo(t)
+	// Stage the change, then change the file again: the index differs from
+	// both HEAD and the work tree.
+	cli(t, prog, root, "add", "hero.spd")
+	if err := os.WriteFile(filepath.Join(root, "hero.spd"), assetSPD(t, 0, 1, 2, 3), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	if !s.openPath(filepath.Join(root, "hero.spd")) {
+		t.Fatal("open")
+	}
+	s.disp.Do(ide.CmdGitCompare)
+	h.gitReady(func() bool { c := s.curAssetView(); return c != nil && c.res != nil }, "the HEAD comparison")
+	c := s.curAssetView()
+	if c.res.Counts.Sprites != 3 || s.assetHow(c.src) != "Comparing HEAD with the work tree" {
+		t.Fatalf("%+v %q", c.res.Counts, s.assetHow(c.src))
+	}
+	text := string(s.cur.doc.Buf.Bytes())
+	if strings.Contains(text, "No changes") {
+		t.Fatalf("the text compares HEAD with the work tree too: %q", text)
+	}
+}
+
+func TestAssetDiffChangesRowStagedHowAndPolish(t *testing.T) {
+	root, prog := assetRepo(t)
+	cli(t, prog, root, "add", "hero.spd")
+	h, cfg := gitWindow(t, root)
+	h.showGit(cfg, root)
+	s := h.s
+	for i, r := range s.gp.rows {
+		if !r.header && r.group == ggStaged && r.e.Path == "hero.spd" {
+			s.gp.sel = i
+		}
+	}
+	s.gitOpenDiff(s.gp.rows[s.gp.sel])
+	h.gitReady(func() bool { return s.cur != nil && s.cur.avd != nil && s.cur.avd.res != nil }, "the staged comparison")
+	av := s.cur.avd
+	if av.src.how != "staged" || av.res.Counts.Sprites != 2 {
+		t.Fatalf("%+v", av.src)
+	}
+	tr, _ := i18n.New("pl")
+	s.tr = tr
+	if s.assetHow(av.src) == "" || !strings.Contains(s.assetHow(av.src), "HEAD") {
+		t.Fatal(s.assetHow(av.src))
+	}
+	h.frame()
+}

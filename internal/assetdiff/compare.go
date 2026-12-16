@@ -5,6 +5,8 @@ import (
 	"image"
 	"image/color"
 
+	"pagezero/internal/c64/petscii"
+	"pagezero/internal/c64/pixfont"
 	"pagezero/internal/c64/screen"
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/gfxfile"
@@ -66,9 +68,9 @@ type Note uint8
 // The notes.
 const (
 	NoteNone Note = iota
-	// NoteFirstScreen: a Petmate project with several screens; only the first
-	// is compared.
-	NoteFirstScreen
+	// NoteScreens: a Petmate project with several screens; ChangedScreens
+	// names the ones that differ and the pictures show screen Shown.
+	NoteScreens
 	// NoteCropped: a big map; the pictures show its top left part.
 	NoteCropped
 )
@@ -90,7 +92,11 @@ type Result struct {
 	Note   Note
 	// Screens is the number of screens of a Petmate project.
 	Screens int
-	SID     *SIDDiff
+	// ChangedScreens are the screens (counted from 0) of a Petmate project
+	// that differ; Shown is the one the pictures show.
+	ChangedScreens []int
+	Shown          int
+	SID            *SIDDiff
 	// Same says nothing differs in what the window shows.
 	Same bool
 }
@@ -125,9 +131,6 @@ func Compare(old, cur *Asset) (*Result, error) {
 	r := &Result{Kind: ref.Kind, Added: old == nil, Removed: cur == nil, Screens: ref.Screens}
 	if old != nil && cur != nil && old.Screens != cur.Screens {
 		r.Screens = max(old.Screens, cur.Screens)
-	}
-	if r.Screens > 1 {
-		r.Note = NoteFirstScreen
 	}
 	var err error
 	switch ref.Kind {
@@ -553,27 +556,32 @@ func tileDiffers(a, b *gfx.TileMap, i, tw, th int) bool {
 
 // ---- text screens (Petmate) ----
 
-func textScreen(a *Asset) *gfx.TextScreen {
+func petScreens(a *Asset) []PetScreen {
 	if a == nil {
 		return nil
 	}
-	t, _ := a.Model.(*gfx.TextScreen)
-	return t
+	return a.Petmate
 }
 
-// screenPicture shows a screen as blocks: the background, and a block of
-// the colour of every cell that is not a space. The editors draw the
-// characters with the ROM font of the user's VICE, which this package does
-// not have.
-func screenPicture(s *gfx.TextScreen) *image.NRGBA {
+// screenPicture draws a screen with the built-in pixel font of the editor
+// (no ROM data): every cell in its colour on the background.
+func screenPicture(ps PetScreen) *image.NRGBA {
+	s := ps.Screen
 	img := newImage(gfx.Cols*8, gfx.Rows*8)
 	bg := s.Background(0)
 	for cy := 0; cy < gfx.Rows; cy++ {
 		for cx := 0; cx < gfx.Cols; cx++ {
 			c, _ := s.Cell(cx, cy)
+			r, rev := petscii.ScreenCode(c.Code, ps.Lower)
+			g, ok := pixfont.Glyph(r)
+			if !ok {
+				g = pixfont.Bitmap{}
+			}
+			if rev {
+				g = g.Reverse()
+			}
 			putPix(img, cx*8, cy*8, 8, 8, func(i int) int {
-				x, y := i%8, i/8
-				if c.Code != 32 && x >= 1 && x < 7 && y >= 1 && y < 7 {
+				if g[i/8]>>(7-i%8)&1 == 1 {
 					return int(c.Colour)
 				}
 				return int(bg)
@@ -584,38 +592,75 @@ func screenPicture(s *gfx.TextScreen) *image.NRGBA {
 }
 
 func compareScreens(r *Result, old, cur *Asset) error {
-	so, sn := textScreen(old), textScreen(cur)
-	if so != nil {
-		r.Old = screenPicture(so)
-	}
-	if sn != nil {
-		r.New = screenPicture(sn)
-	}
-	r.Size = union(r.Old, r.New)
-	if so == nil || sn == nil {
+	po, pn := petScreens(old), petScreens(cur)
+	n := max(len(po), len(pn))
+	at := func(p []PetScreen, i int) *gfx.TextScreen {
+		if i < len(p) {
+			return p[i].Screen
+		}
 		return nil
 	}
-	for cy := 0; cy < gfx.Rows; cy++ {
-		for cx := 0; cx < gfx.Cols; cx++ {
-			a, _ := so.Cell(cx, cy)
-			b, _ := sn.Cell(cx, cy)
-			if a != b {
-				r.Counts.ScreenCells++
-				r.add(Item{Kind: ItemScreen, A: cx, B: cy, R: image.Rect(cx*8, cy*8, cx*8+8, cy*8+8)})
+	r.Shown = -1
+	for i := 0; i < n && old != nil && cur != nil; i++ {
+		a, b := at(po, i), at(pn, i)
+		if a == nil || b == nil {
+			if (a == nil) != (b == nil) {
+				r.ChangedScreens = append(r.ChangedScreens, i)
+			}
+			continue
+		}
+		var items []Item
+		cells := 0
+		for cy := 0; cy < gfx.Rows; cy++ {
+			for cx := 0; cx < gfx.Cols; cx++ {
+				x, _ := a.Cell(cx, cy)
+				y, _ := b.Cell(cx, cy)
+				if x != y {
+					cells++
+					items = append(items, Item{Kind: ItemScreen, A: cx, B: cy, R: image.Rect(cx*8, cy*8, cx*8+8, cy*8+8)})
+				}
+			}
+		}
+		colours := a.Border() != b.Border() || a.Mode() != b.Mode()
+		for k := 0; k < 4; k++ {
+			colours = colours || a.Background(k) != b.Background(k)
+		}
+		if cells == 0 && !colours {
+			continue
+		}
+		r.ChangedScreens = append(r.ChangedScreens, i)
+		r.Counts.ScreenCells += cells
+		if colours {
+			r.Counts.Colours = true
+		}
+		if r.Shown < 0 {
+			r.Shown = i
+			for _, it := range items {
+				r.add(it)
+			}
+			if colours {
+				r.add(Item{Kind: ItemColours})
 			}
 		}
 	}
-	if so.Border() != sn.Border() || so.Mode() != sn.Mode() {
-		r.Counts.Colours = true
-		r.add(Item{Kind: ItemColours})
+	if r.Shown < 0 {
+		r.Shown = 0
+	}
+	if n > 1 && len(r.ChangedScreens) > 0 {
+		r.Note = NoteScreens
+	}
+	shown := func(p []PetScreen) *image.NRGBA {
+		if r.Shown < len(p) && p[r.Shown].Screen != nil {
+			return screenPicture(p[r.Shown])
+		}
 		return nil
 	}
-	for i := 0; i < 4; i++ {
-		if so.Background(i) != sn.Background(i) {
-			r.Counts.Colours = true
-			r.add(Item{Kind: ItemColours})
-			break
-		}
+	if old != nil {
+		r.Old = shown(po)
 	}
+	if cur != nil {
+		r.New = shown(pn)
+	}
+	r.Size = union(r.Old, r.New)
 	return nil
 }

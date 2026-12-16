@@ -92,9 +92,18 @@ type Asset struct {
 	// Screens is the number of screens of a Petmate project (Model is the
 	// first).
 	Screens int
+	// Petmate holds every screen of a Petmate project that is a 40x25 text
+	// screen (nil for one that is not), for the comparison of all of them.
+	Petmate []PetScreen
 	SID     *sid.Tune
 	// Size is the size of the file.
 	Size int
+}
+
+// PetScreen is a screen of a Petmate project and the character set it uses.
+type PetScreen struct {
+	Screen *gfx.TextScreen
+	Lower  bool
 }
 
 // KindOfPath says which kind of asset the extension names. A .bin file is
@@ -214,6 +223,13 @@ func Decode(path string, data []byte) (*Asset, error) {
 			}
 			a.Screens = len(screens)
 			a.Model, err = screens[0].ToTextScreen()
+			for _, ps := range screens {
+				t, e := ps.ToTextScreen()
+				if e != nil {
+					t = nil
+				}
+				a.Petmate = append(a.Petmate, PetScreen{Screen: t, Lower: ps.Charset == "lower"})
+			}
 		}
 	case KindSID:
 		a.SID, err = sid.Parse(data)

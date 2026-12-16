@@ -16,7 +16,9 @@ type CommitFile struct {
 	Path string
 	// Status is A (added), D (deleted), R (renamed) or M (anything else).
 	Status byte
-	Lines  []string
+	// OldPath is the name before a rename ("" otherwise or when quoted).
+	OldPath string
+	Lines   []string
 }
 
 // CommitDetail is a commit split into its message and its files.
@@ -70,6 +72,10 @@ func ParseCommitDetail(hash, text string, truncated bool) *CommitDetail {
 			cur.Status = 'A'
 		case strings.HasPrefix(l, "deleted file mode"):
 			cur.Status = 'D'
+		case strings.HasPrefix(l, "rename from "):
+			if p := l[len("rename from "):]; p != "" && !strings.HasPrefix(p, `"`) {
+				cur.OldPath = p
+			}
 		case strings.HasPrefix(l, "rename to "):
 			cur.Status = 'R'
 			if p := l[len("rename to "):]; p != "" && !strings.HasPrefix(p, `"`) {
