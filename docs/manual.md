@@ -5305,7 +5305,7 @@ is static and misses values computed at run time.
 
 ### 12.3 The Frame X-ray
 
-`Debug > Frame > Frame X-ray` (`debug.frameXray`, also in the command palette)
+`Debug > Frame Capture (Raster and VIC-II) > Frame X-ray` (`debug.frameXray`, also in the command palette)
 opens a bottom panel that draws one frame of your assembly program cycle by
 cycle: one row per raster line and one column per cycle (63 by 312 on PAL, 65
 by 263 on NTSC), coloured by who has the bus. `xray.refresh` ("Refresh Frame
