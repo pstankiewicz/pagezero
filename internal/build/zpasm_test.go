@@ -186,6 +186,11 @@ func TestBuildZPAsmNamesTheAssumedDialect(t *testing.T) {
 	if d.Key != "bld_zpasm_assumed_acme" || d.Arg != ".byte" || !strings.Contains(d.Message, "ACME") || !strings.Contains(d.Message, "assembler = \"64tass\"") {
 		t.Fatalf("diagnostic = %+v", d)
 	}
+	// at column 1 ACME reads the directive as a label: same message
+	r = build("* = $0801\n.byte 1,2\n")
+	if r.OK || len(r.Diagnostics) == 0 || r.Diagnostics[0].Key != "bld_zpasm_assumed_acme" || r.Diagnostics[0].Arg != ".byte" {
+		t.Fatalf("column 1: %+v", r.Diagnostics)
+	}
 	// an ACME sign was there: the plain syntax error stays
 	r = build("!to \"x.prg\"\n* = $0801\n  .byte 1\n")
 	if r.OK || len(r.Diagnostics) == 0 || r.Diagnostics[0].Key != "" {
