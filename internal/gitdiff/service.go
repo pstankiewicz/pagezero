@@ -306,3 +306,11 @@ func (s *Service) process(h *Handle, req *request) {
 		s.wake()
 	}
 }
+
+// Busy reports whether a worker runs, a request waits or a touch is not yet taken. When it is false,
+// every wake-up of finished work has been made (tests settle on it).
+func (s *Service) Busy() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running || len(s.queue) > 0 || len(s.touched) > 0 || s.due
+}
