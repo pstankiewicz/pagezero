@@ -37,6 +37,7 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdRunUltimate, func() { s.startJob(jobUltimate) })
 	s.disp.On(ide.CmdTestUltimate, s.testUltimate)
 	s.disp.On(ide.CmdCheckUltimate, s.checkUltimate)
+	s.hardwareCommands()
 	s.disp.On(ide.CmdToggleProblems, s.toggleProblems)
 	s.disp.On(ide.CmdProblemsTestsOnly, s.toggleTestsOnly)
 	s.disp.On(ide.CmdTogglePreview, s.togglePreview)
@@ -256,6 +257,7 @@ const (
 	jobUltimate
 	jobRebuild    // build the target again even when nothing changed
 	jobRebuildAll // build every target of the project again
+	jobHardware   // build, then send to real hardware (hardware.go)
 )
 
 // startJob saves the open files and starts a build, a build and run, or a
@@ -320,6 +322,7 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 		return
 	}
 	job := ide.Job{MEGA65Network: netOK, Project: s.ws.Project, Target: s.buildTarget(), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
+		Hardware: s.hwJobKind(kind), HWFolder: s.hw.folder,
 		Rebuild: kind == jobRebuild || kind == jobRebuildAll, RebuildAll: kind == jobRebuildAll,
 		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
 	s.lastJob = kind
@@ -544,8 +547,12 @@ func (s *state) describe(st ide.Status) string {
 			return s.tr.T("status_mega65_openroms")
 		case ide.C64OnlyMEGA65Net:
 			return s.tr.T("status_mega65_net_refused")
+		case ide.C64OnlyHardware:
+			return s.tr.TF("status_c64_only_hardware", data)
 		}
 		return s.tr.TF("status_c64_only_ultimate", data)
+	case ide.KindHardware:
+		return s.hwText(st.HW)
 	case ide.KindNoDialect:
 		path := st.SettingsPath
 		if path == "" {

@@ -27,7 +27,7 @@ func (s *state) cmdCategory(c ide.Command) string {
 		return s.tr.T("menu_view")
 	case "go", "tab":
 		return s.tr.T("menu_go")
-	case "build", "rebuild", "rebuildAll", "run", "stop", "prg", "ultimate", "test":
+	case "build", "rebuild", "rebuildAll", "run", "stop", "prg", "ultimate", "hardware", "test":
 		return s.tr.T("menu_build")
 	case "debug", "continue", "pause", "stepOver", "stepInto", "stepOut", "stepFrame", "runToCursor", "debugToCursor", "runToRaster",
 		"stopOn", "breakpoint", "snapshot", "stopwatch", "measure", "profile", "timeline", "coverage", "vice":

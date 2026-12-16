@@ -289,6 +289,16 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_run")
 	case ide.CmdStop:
 		return s.tr.T("cmd_stop")
+	case ide.CmdHWTeensyROM:
+		return s.tr.T("cmd_hw_teensyrom")
+	case ide.CmdHWSDCard:
+		return s.tr.T("cmd_hw_sdcard")
+	case ide.CmdHWDisk1541:
+		return s.tr.T("cmd_hw_disk1541")
+	case ide.CmdHWTeensyROMTest:
+		return s.tr.T("cmd_hw_teensyrom_test")
+	case ide.CmdHWDriveTest:
+		return s.tr.T("cmd_hw_drive_test")
 	case ide.CmdRunUltimate:
 		return s.tr.T("cmd_run_ultimate")
 	case ide.CmdTestUltimate:

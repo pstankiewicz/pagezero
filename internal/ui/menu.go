@@ -168,6 +168,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	if on, why, ok := s.machineCmdState(c); ok {
 		return gate(on, why)
 	}
+	if on, why, ok := s.hardwareCmdState(c); ok {
+		return gate(on, why)
+	}
 	switch c {
 	case ide.CmdMachineMenu:
 		return gate(hasProject, whyProject)
@@ -383,7 +386,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 // machine.
 func c64OnlyCommand(c ide.Command) bool {
 	switch c {
-	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject,
+	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdHWTeensyROM, ide.CmdHWDisk1541, ide.CmdHWTeensyROMTest, ide.CmdHWDriveTest, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject,
 		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxInsertBinary, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI, ide.CmdGfxD018,
 		ide.CmdBuildComparePackers, ide.CmdToolMux:
 		return true
@@ -493,6 +496,8 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdBuildComparePackers),
 				[]menuItem{{label: s.tr.T("menu_build_ultimate"), sub: func() []menuItem {
 					return cmds(ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate)
+				}}, {label: s.tr.T("menu_build_hardware"), sub: func() []menuItem {
+					return cmds(ide.CmdHWTeensyROM, ide.CmdHWSDCard, ide.CmdHWDisk1541, ide.CmdHWTeensyROMTest, ide.CmdHWDriveTest)
 				}}}, sepItem,
 				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear, ide.CmdGameTestRecord, ide.CmdGameTestStop, ide.CmdGameTestAddAssert), sepItem,
 				// One row: the submenu; the command that opens the same menu
