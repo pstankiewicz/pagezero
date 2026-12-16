@@ -15,6 +15,11 @@ const (
 	fedoraPkg = "mdapi.fedoraproject.org (rawhide)"
 	ghDigest  = "downloaded; SHA-256 matches the GitHub release digest"
 
+	spindleURL      = "https://hd0.linusakesson.net/files/spindle-3.1.zip"
+	spindleSHA      = "4abbf757ed550d1da7aac3d9f04cf10566a1f6e9079780e02f84cfd4a164431b"
+	spindleSize     = 977096
+	spindleVerified = "downloaded from the official page; SHA-256 measured on the download (the site gives none)"
+
 	maxImage = 4 << 20   // a cartridge or disk image
 	maxJar   = 256 << 20 // a jar
 )
@@ -301,6 +306,25 @@ var table = func() []Tool {
 			// no C64 decruncher: locate only, data only (comparison).
 			ID: "zx0", Name: "ZX0 (data only)", Group: GroupSupport, Kind: KindProgram, Setting: "tools.zx0", Program: "zx0",
 			Probe: execProbe(ParseZX0), Licence: "BSD-3-Clause", Homepage: "https://github.com/einar-saukas/ZX0", WhereKey: "xt_where_zx0",
+		},
+		{
+			// Spindle (lft) links a trackmo into a .d64 with an IRQ loader.
+			// The 3.1 archive has prebuilt spin for Windows (32-bit) and
+			// Linux x86_64 and none for macOS (build from source, needs xa),
+			// so only the Windows zip is pinned (a recipe has no processor,
+			// and the Linux binaries are x86_64 and i386 only); on Linux
+			// and macOS the user locates spin.
+			// "spin -V" prints the version on stderr and exits 0.
+			ID: "spindle", Name: "Spindle (spin)", Group: GroupSupport, Kind: KindProgram, Setting: "tools.spindle", Program: "spin",
+			Probe: execProbe(ParseSpindle, "-V"), Licence: "MIT", Homepage: "https://www.linusakesson.net/software/spindle/", WhereKey: "xt_where_spindle",
+			Recipes: []Recipe{
+				{
+					Method: Download, OS: "windows", Version: "3.1", Format: FormatZip,
+					URL:    spindleURL,
+					SHA256: spindleSHA, Size: spindleSize,
+					Dir: "spindle-3.1", Binary: "spindle-3.1/prebuilt-binaries/windows/spin.exe", Verified: spindleVerified,
+				},
+			},
 		},
 		{
 			ID: "clangd", Name: "clangd", Group: GroupSupport, Kind: KindProgram, Setting: "tools.clangd", Program: "clangd",
