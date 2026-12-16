@@ -21,6 +21,7 @@ import (
 
 	"pagezero/internal/c64/pettext"
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/macro"
 )
 
 // maxPaste bounds text taken from the clipboard.
@@ -174,6 +175,7 @@ func (e *Editor) update(gtx layout.Context) {
 			e.hoverKey(ev)
 			if ev.State == key.Press {
 				if e.snipKey(ev) {
+					e.macroKey(ev)
 					continue
 				}
 				if e.vim.m != nil && e.vimInserting() && e.petsciiKey(ev) {
@@ -189,9 +191,12 @@ func (e *Editor) update(gtx layout.Context) {
 				}
 				if e.petsciiKey(ev) {
 					e.dropEdit = true
+					e.macroSkip("petscii")
 					continue
 				}
+				e.recKey = true
 				e.command(gtx, ev)
+				e.recKey = false
 			}
 		case key.EditEvent:
 			if e.dropEdit || !e.dropTextAt.IsZero() && e.dropTextAt.Equal(gtx.Now) {
@@ -205,6 +210,11 @@ func (e *Editor) update(gtx layout.Context) {
 			// selections, whatever range the event names.
 			e.box = nil
 			e.HideHover()
+			if macroTextOK(ev.Text) {
+				e.macroEmit(macro.Step{Kind: macro.KindText, Text: ev.Text})
+			} else if ev.Text != "" {
+				e.macroSkip("long")
+			}
 			kind := buffer.Typing
 			if strings.ContainsRune(ev.Text, '\n') {
 				kind = buffer.Other
@@ -216,6 +226,11 @@ func (e *Editor) update(gtx layout.Context) {
 			data, err := io.ReadAll(io.LimitReader(r, maxPaste))
 			r.Close()
 			if err == nil && !e.vimPaste(gtx, data) {
+				if macroTextOK(string(data)) {
+					e.macroEmit(macro.Step{Kind: macro.KindPaste, Text: string(data)})
+				} else if len(data) > 0 {
+					e.macroSkip("long")
+				}
 				e.pasteText(data)
 			}
 		case pointer.Event:
@@ -435,6 +450,7 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 
 // pressText handles a primary-button press in the text area.
 func (e *Editor) pressText(mods key.Modifiers, pt image.Point) {
+	e.macroSkip("mouse")
 	alt, shift := mods.Contain(key.ModAlt), mods.Contain(key.ModShift)
 	e.drag = dragText
 	e.dragPt, e.dragAt = pt, time.Time{}
@@ -483,11 +499,17 @@ func (e *Editor) command(gtx layout.Context, ev key.Event) {
 	arrow := ev.Name == key.NameLeftArrow || ev.Name == key.NameRightArrow || ev.Name == key.NameUpArrow || ev.Name == key.NameDownArrow
 
 	if ev.Name == key.NameSpace && ev.Modifiers == key.ModCtrl {
+		if e.recKey {
+			e.macroSkip("completion")
+		}
 		e.events = append(e.events, CompleteEvent{})
 		return
 	}
 	if e.cmp != nil && e.completionKey(ev) {
 		return
+	}
+	if e.recKey {
+		e.macroKey(ev)
 	}
 	if e.chord {
 		e.chord = false

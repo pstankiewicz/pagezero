@@ -16,4 +16,3 @@ history of this file.
 - f27-bookmarks merged (708fbce8): real Lucide icon, background preview reads. Open: Cmd+Alt+Shift keys on macOS untried; rename via ask strip. Started f27-history (item 9). Load-flaky seen: TestAsmLinearLocals.
 - f27-capture merged (5a9bcc64): own streaming GIF writer, PNG sequence; Frame Capture was not a screen grab. Follow-up f27-capture-real: real-VICE test + measured fps.
 - Sticky fixes ok (scopes debounced >2000 lines, 104 us/keystroke at 30k lines; PL 'Sticky scroll'). Merge into f27-int conflicted in code (input.go, menu.go) after bookmarks/capture: sent back to agent.
-- f27-capture-real merged (dbda2fe8): TestRealRecordAnimation passes; ~46 fps for 50 requested (21.8 ms/frame). Started f27-macros (item 10).

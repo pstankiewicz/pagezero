@@ -29,6 +29,7 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/fold"
 	"pagezero/internal/editor/vim"
+	"pagezero/internal/macro"
 	"pagezero/internal/syntax"
 )
 
@@ -240,14 +241,19 @@ type Editor struct {
 	dragPt image.Point
 	dragAt time.Time
 
-	folds    foldState
-	wrap     wrapState
-	find     findState
-	mm       minimap
-	chord    bool // Ctrl+K was pressed: the next key completes a chord
-	drag     dragMode
-	unlisten func()
-	own      int // >0 while this editor changes the buffer itself
+	folds foldState
+	wrap  wrapState
+	find  findState
+	mm    minimap
+	chord bool // Ctrl+K was pressed: the next key completes a chord
+	// MacroRec, when set, is told what the editor handles that a keyboard
+	// macro can repeat (see macro.go). It is not called in the Vim mode.
+	MacroRec  func(macro.Step)
+	recKey    bool // update is handling a key press: command may record it
+	replaying bool // a macro is being played: edits never merge, nothing is recorded
+	drag      dragMode
+	unlisten  func()
+	own       int // >0 while this editor changes the buffer itself
 
 	// Set by the last layout.
 	lineH, gutterW, markW, bulbW, bmW, visLines, visCols int
