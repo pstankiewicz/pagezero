@@ -305,6 +305,13 @@ func dockKeys(mac bool) []Binding {
 	}
 	out = append(out,
 		Binding{CmdToggleDebugDock, "J", toggle, false},
+		// Bookmarks: toggle, next, previous. Cmd+Alt+H is Hide Others on a
+		// Mac and the Cmd+Alt letters are taken, so they use the debug
+		// modifiers; Alt+Shift+[ and ] are free on Windows and Linux, and
+		// Vim takes none of them. Name, Clear and the list have no key.
+		Binding{CmdEditToggleBookmark, "H", dbgMods, false},
+		Binding{CmdGoNextBookmark, "]", dbgMods, false},
+		Binding{CmdGoPrevBookmark, "[", dbgMods, false},
 		Binding{CmdRunUltimate, "Q", gitMods(mac), false},
 		Binding{CmdGameTestRecord, recordKey(mac), recordMods(mac), false},
 		Binding{CmdLivePreview, "V", dbgMods, false},
@@ -1038,7 +1045,8 @@ preset = "vscode"
 # view.pixelFont, view.petsciiGlyphs,
 # edit.petsciiKeys, edit.petsciiPicker, edit.format, edit.vim, git.compare,
 # edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,
-# edit.addCaretBelow, edit.collapseCarets, edit.insertSnippet, edit.openSnippets, edit.find, edit.replace,
+# edit.addCaretBelow, edit.collapseCarets, edit.insertSnippet, edit.openSnippets, edit.toggleBookmark, edit.nameBookmark,
+# edit.clearBookmarks, view.bookmarks, go.nextBookmark, go.prevBookmark, edit.find, edit.replace,
 # edit.findNext, edit.findPrev, edit.findSelectAll, edit.findCase,
 # edit.findWord, edit.findRegex, edit.findInSelection, edit.findPreserveCase, edit.findInFiles,
 # edit.replaceInFiles, go.quickOpen, go.symbol, go.line, go.address, go.basicLine, go.definition, go.references, tab.next, tab.prev, gfx.editAtCaret, gfx.import,

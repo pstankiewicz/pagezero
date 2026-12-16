@@ -209,6 +209,8 @@ type state struct {
 	probs                  *problems.List
 	panel                  problemsPanel
 	refs                   refsPanel // the references panel
+	bm                     bookmarksPanel
+	bmSeq                  uint64    // the bookmark version the session has
 	pad                    scratchUI // the 6502 scratchpad
 	prev                   previewPanel
 	trust                  trustState
@@ -609,8 +611,9 @@ func (s *state) add(d *document.Document) *openDoc {
 	od := &openDoc{doc: d}
 	od.ed = s.newEditor(od)
 	od.ed.Marks = func(line int) view.Mark { return s.markFor(od, line) }
+	od.ed.Bookmark = func(line int) bool { return s.bookmarkAt(od, line) }
 	od.onFree = func() { s.closeGit(od) }
-	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e) })
+	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e); s.shiftBookmarks(od, e) })
 	s.docs = append(s.docs, od)
 	return od
 }
@@ -777,6 +780,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.gutterFrame()
 	s.refsFrame()
 	s.refsPanelFrame()
+	s.bookmarksFrame()
 	s.helpFollowFrame()
 	s.renameFrame()
 	s.themePreviewFrame()

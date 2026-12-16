@@ -46,6 +46,9 @@ type (
 		Line int
 		At   image.Point
 	}
+	// BookmarkClick reports a click in the bookmark column of a line
+	// (0-based).
+	BookmarkClick struct{ Line int }
 	// LensClick reports a click on an action chip (see Editor.Lens) of a line
 	// (0-based); Index is the position of the label in the list.
 	LensClick struct{ Line, Index int }
@@ -338,7 +341,7 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 		e.HideHover()
 	case pointer.Press:
 		e.HideHover()
-		if ev.Buttons == pointer.ButtonSecondary && e.Marks != nil && pt.X < e.markW {
+		if ev.Buttons == pointer.ButtonSecondary && (e.Marks != nil && pt.X < e.markW || e.inBookmarkCol(pt.X)) {
 			if line := e.lineAtRow(max(pt.Y, 0) / e.lineH); line < e.Buf.Lines() {
 				gtx.Execute(key.FocusCmd{Tag: e})
 				e.events = append(e.events, GutterContext{Line: line, At: pt})
@@ -375,6 +378,13 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 			row := max(pt.Y, 0) / e.lineH
 			if line := e.lineAtRow(row); line < e.Buf.Lines() && e.Bulb(line) {
 				e.events = append(e.events, BulbClick{Line: line, At: image.Pt(e.markW, (row+1)*e.lineH)})
+			}
+			return
+		}
+		if e.inBookmarkCol(pt.X) {
+			// A click in the bookmark column does not move the caret.
+			if line := e.lineAtRow(max(pt.Y, 0) / e.lineH); line < e.Buf.Lines() {
+				e.events = append(e.events, BookmarkClick{Line: line})
 			}
 			return
 		}

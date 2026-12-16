@@ -11,6 +11,12 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.tr.T("why_recording")
 	}
 	switch c {
+	case ide.CmdEditToggleBookmark, ide.CmdEditNameBookmark:
+		if t := s.fgroup().cur(); t != nil && t.od != nil {
+			return s.tr.T("why_bookmark_nofile")
+		}
+	case ide.CmdGoNextBookmark, ide.CmdGoPrevBookmark, ide.CmdEditClearBookmarks:
+		return s.tr.T("why_no_bookmarks")
 	case ide.CmdEditInsertSnippet:
 		if t := s.fgroup().cur(); t != nil && t.od != nil {
 			return s.tr.T("why_snippet_here")

@@ -208,6 +208,18 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_go_definition")
 	case ide.CmdGoReferences:
 		return s.tr.T("cmd_go_references")
+	case ide.CmdEditToggleBookmark:
+		return s.tr.T("cmd_edit_toggleBookmark")
+	case ide.CmdEditNameBookmark:
+		return s.tr.T("cmd_edit_nameBookmark")
+	case ide.CmdEditClearBookmarks:
+		return s.tr.T("cmd_edit_clearBookmarks")
+	case ide.CmdViewBookmarks:
+		return s.tr.T("cmd_view_bookmarks")
+	case ide.CmdGoNextBookmark:
+		return s.tr.T("cmd_go_nextBookmark")
+	case ide.CmdGoPrevBookmark:
+		return s.tr.T("cmd_go_prevBookmark")
 	case ide.CmdGoRefNext:
 		return s.tr.T("cmd_go_refNext")
 	case ide.CmdGoRefPrev:
