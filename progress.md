@@ -54,3 +54,5 @@ history of this file.
 - Audit 14 started (f30-audit-a/b/c from 3e48996c). Carry: settings dialog reads settings after each write on UI thread (pre-1.5); semantic tree loses non-first top-level nodes (Gio or ours?).
 - Audit 14: A (d1f0b119) P3; B (16173c06) P2 S3; C (64bd38dc) P4 S7. BUG 0 everywhere. Fix agents f30-fix-a/-b/-c running.
 - Audit 14 fixes merged: A 7e8f7f9a, C 834f24ae, B aee2acf5. Full verify aee2acf5: tests PASS (6587/111/1530) but bench idle CPU OVER (1.41 %); interleaved vs 3e48996c confirms regression (2 of 3 runs over, 1.1 fps). Sent back to the B agent (f30-fix-b2).
+- f30-fix-b2 merged (9cbdbedb): settings reload wakes only on visible change; idle 0.02-0.04 % vs prev 0.02-0.03 %. Full verify 9cbdbedb with bench: ALL PASS (6588/111/1530).
+- Audit 15 started (f31-audit-a/b/c). Carry: tracker ProgramFor stat on click (UI thread), startup settings read.
