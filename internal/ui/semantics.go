@@ -127,20 +127,12 @@ func semOnly(gtx layout.Context, r image.Rectangle, d sem) {
 	if !d.set() {
 		return
 	}
-	if semSpy != nil {
-		semSpy(d)
-	}
 	st := op.Offset(r.Min).Push(gtx.Ops)
 	cl := clip.Rect{Max: r.Size()}.Push(gtx.Ops)
 	d.add(gtx.Ops)
 	cl.Pop()
 	st.Pop()
 }
-
-// semSpy, when set (tests only), sees every description semOnly adds. The
-// headless router's tree does not list the children of a node that is not
-// the first top level one, so a test reads the rows from here.
-var semSpy func(sem)
 
 // panelSem describes a dock-like panel drawn with one pointer area: the
 // parts inside it are hit-tested by hand and have no nodes of their own.

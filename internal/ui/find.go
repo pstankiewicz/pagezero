@@ -351,7 +351,7 @@ func (s *state) findReplaceAll() {
 	if n == 0 {
 		b.note = s.tr.T("find_none")
 	} else {
-		b.note = s.tr.TF("find_replaced", map[string]any{"N": n})
+		b.note = s.plural("find_replaced", n)
 	}
 	s.status = b.note
 }
