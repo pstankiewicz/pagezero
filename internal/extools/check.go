@@ -118,6 +118,8 @@ func SettingValue(s settings.Settings, key Setting) string {
 			return t.Dali
 		case "zx0":
 			return t.ZX0
+		case "spindle":
+			return t.Spindle
 		}
 	case table == "vice":
 		return s.Vice[name]

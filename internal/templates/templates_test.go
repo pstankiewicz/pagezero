@@ -12,6 +12,7 @@ import (
 	"pagezero/internal/build"
 	"pagezero/internal/build/builtin"
 	"pagezero/internal/project"
+	"pagezero/internal/settings"
 	"pagezero/internal/templates"
 	"pagezero/internal/toolchain"
 )
@@ -33,7 +34,7 @@ func create(t *testing.T, id string) *project.Project {
 }
 
 func TestEveryTemplateInstantiatesAndLoads(t *testing.T) {
-	if len(templates.All()) != 26 {
+	if len(templates.All()) != 27 {
 		t.Fatalf("%d templates", len(templates.All()))
 	}
 	for _, tpl := range templates.All() {
@@ -375,5 +376,39 @@ func TestAsmIrqHasADiskTarget(t *testing.T) {
 	}
 	if st, err := os.Stat(filepath.Join(p.Root, "build", "disk.d64")); err != nil || st.Size() < 174848 {
 		t.Errorf("image: %v", err)
+	}
+}
+
+// The trackmo template: the parts build with the built-in assembler at the
+// addresses the loader call relies on, and the disk target names Spindle.
+func TestTrackmoTemplate(t *testing.T) {
+	p := create(t, "trackmo")
+	tg, ok := p.Target("demo")
+	if !ok || tg.Loader != "spindle" || len(tg.Parts) != 2 || tg.Output != "build/demo.d64" {
+		t.Fatalf("demo target: %+v", tg)
+	}
+	for name, load := range map[string]uint16{"intro": 0x0800, "part2": 0x2000} {
+		res, err := build.Build(context.Background(), p, name, build.Options{Compilers: builtin.Compilers(), Programs: &toolchain.Programs{}})
+		if err != nil || !res.OK || len(res.Diagnostics) != 0 {
+			t.Fatalf("%s: %v %+v", name, err, res)
+		}
+		if res.LoadAddress != load {
+			t.Errorf("%s loads at $%04X, want $%04X", name, res.LoadAddress, load)
+		}
+	}
+}
+
+// With a real spin (PAGEZERO_TEST_SPIN) the whole disk is built.
+func TestTrackmoTemplateRealSpin(t *testing.T) {
+	prog := os.Getenv("PAGEZERO_TEST_SPIN")
+	if prog == "" {
+		t.Skip("set PAGEZERO_TEST_SPIN to the path of a real spin to run this test")
+	}
+	p := create(t, "trackmo")
+	s := settings.Default()
+	s.Tools.Spindle = prog
+	res, err := build.Build(context.Background(), p, "demo", build.Options{Settings: s, Compilers: builtin.Compilers(), Programs: &toolchain.Programs{}})
+	if err != nil || !res.OK {
+		t.Fatalf("%v %+v", err, res)
 	}
 }

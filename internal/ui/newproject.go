@@ -338,6 +338,8 @@ func (s *state) templateTitle(id string) string {
 		return s.tr.T("template_rascal_title")
 	case "intro":
 		return s.tr.T("template_intro_title")
+	case "trackmo":
+		return s.tr.T("template_trackmo_title")
 	case "cart-8k":
 		return s.tr.T("template_cart_8k_title")
 	case "cart-easyflash":
@@ -396,6 +398,8 @@ func (s *state) templateDesc(id string) string {
 		return s.tr.T("template_rascal_desc")
 	case "intro":
 		return s.tr.T("template_intro_desc")
+	case "trackmo":
+		return s.tr.T("template_trackmo_desc")
 	case "cart-8k":
 		return s.tr.T("template_cart_8k_desc")
 	case "cart-easyflash":
