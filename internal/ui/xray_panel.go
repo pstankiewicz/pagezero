@@ -638,9 +638,13 @@ func (s *state) layoutXray(gtx layout.Context) layout.Dimensions {
 	}
 	y += bh + gap
 	info := s.xrayInfoText()
-	s.drawText(gtx, image.Pt(pad, y+s.vcenter(gtx, xrayTextSp, bh)), info, xrayTextSp, t.TextSecondary, W-2*pad)
+	infoLines := s.wrapW(gtx, info, xrayTextSp, W-2*pad, 2)
+	ilh := s.textH(gtx, xrayTextSp)
+	for i, ln := range infoLines {
+		s.drawText(gtx, image.Pt(pad, y+s.vcenter(gtx, xrayTextSp, bh)+i*ilh), ln, xrayTextSp, t.TextSecondary, W-2*pad)
+	}
 	g.texts = append(g.texts, info)
-	y += bh + gap/2
+	y += bh + gap/2 + max(len(infoLines)-1, 0)*ilh
 
 	body := image.Rect(0, y, W, H)
 	sideW := gtx.Dp(290)
@@ -905,6 +909,9 @@ func (s *state) xrayMarks(gtx layout.Context, l, c0, c1 int) {
 	}
 }
 
+// xrayRowMaxLines caps the lines of one wrapped row of the side strip.
+const xrayRowMaxLines = 6
+
 // xraySideRows lists what the side strip shows.
 func (s *state) xraySideRows() []xrayRow {
 	x := &s.xray
@@ -953,13 +960,32 @@ func (s *state) xraySide(gtx layout.Context) {
 	fill(gtx, r, t.Base)
 	outline(gtx, r, t.Border)
 	g.rows = s.xraySideRows()
-	g.rowH = s.textH(gtx, xrayTextSp) + gtx.Dp(2)*2
+	lh := s.textH(gtx, xrayTextSp)
+	g.rowH = lh + gtx.Dp(2)*2
 	pad := gtx.Dp(6)
-	vis := max((r.Dy()-pad)/g.rowH, 1)
-	x.sideTop = min(max(x.sideTop, 0), max(len(g.rows)-vis, 0))
-	for i := 0; i < vis && x.sideTop+i < len(g.rows); i++ {
-		row := g.rows[x.sideTop+i]
-		rr := image.Rect(r.Min.X+1, r.Min.Y+pad/2+i*g.rowH, r.Max.X-1, r.Min.Y+pad/2+(i+1)*g.rowH)
+	// Rows wrap by measured width (ux-principles 5.3); the scroll position
+	// counts rows. A swatch row has less room for its text.
+	lines := make([][]string, len(g.rows))
+	heights := make([]int, len(g.rows))
+	for i, row := range g.rows {
+		w := r.Dx() - 2 - 2*pad
+		if row.swatch > 0 {
+			w -= gtx.Dp(18)
+		}
+		lines[i] = s.wrapW(gtx, row.text, xrayTextSp, w, xrayRowMaxLines)
+		heights[i] = len(lines[i])*lh + gtx.Dp(2)*2
+	}
+	maxTop, used := len(g.rows)-1, pad
+	for maxTop >= 0 && used+heights[maxTop] <= r.Dy() {
+		used += heights[maxTop]
+		maxTop--
+	}
+	x.sideTop = min(max(x.sideTop, 0), max(maxTop+1, 0))
+	y := r.Min.Y + pad/2
+	for i := x.sideTop; i < len(g.rows) && y < r.Max.Y; i++ {
+		row := g.rows[i]
+		rr := image.Rect(r.Min.X+1, y, r.Max.X-1, y+heights[i])
+		y = rr.Max.Y
 		col := t.Text
 		if row.head {
 			col = t.Accent
@@ -967,7 +993,7 @@ func (s *state) xraySide(gtx layout.Context) {
 		semOnly(gtx, rr, sem{label: row.text})
 		tx := rr.Min.X + pad
 		if row.swatch > 0 {
-			sw := image.Rect(tx, rr.Min.Y+gtx.Dp(4), tx+gtx.Dp(12), rr.Max.Y-gtx.Dp(4))
+			sw := image.Rect(tx, rr.Min.Y+gtx.Dp(4), tx+gtx.Dp(12), rr.Min.Y+gtx.Dp(4)+lh-gtx.Dp(4))
 			ow := vicii.Owner(row.swatch - 1)
 			fill(gtx, sw, xrayColour(ow))
 			xrayPattern(gtx, sw, ow, theme.XrayInk(t, xrayColour(ow)))
@@ -975,7 +1001,9 @@ func (s *state) xraySide(gtx layout.Context) {
 			tx += gtx.Dp(18)
 		}
 		g.texts = append(g.texts, row.text)
-		s.drawText(gtx, image.Pt(tx, rr.Min.Y+gtx.Dp(2)), row.text, xrayTextSp, col, rr.Max.X-tx-pad)
+		for li, ln := range lines[i] {
+			s.drawText(gtx, image.Pt(tx, rr.Min.Y+gtx.Dp(2)+li*lh), ln, xrayTextSp, col, rr.Max.X-tx-pad)
+		}
 	}
 }
 

@@ -488,6 +488,7 @@ func (s *state) flowCanvas(gtx layout.Context) {
 	// Edges first, under the nodes.
 	selEdge := func(e *flow.Edge) bool { return f.sel >= 0 && (e.From == f.sel || e.To == f.sel) }
 	base := theme.FlowEdge(t)
+	var labels []flowLabel
 	for _, ei := range l.Edges {
 		e := &f.g.Edges[ei]
 		if e.From == e.To {
@@ -513,12 +514,10 @@ func (s *state) flowCanvas(gtx layout.Context) {
 			if e.HasRaster {
 				lbl += " " + strconv.Itoa(e.Raster)
 			}
-			// The label sits in the gap between the two nodes, never over a
-			// node's border; an edge with no room for it goes without.
-			if lx, lw, ok := flowLabelSpan(p0.X, p1.X, s.textW(gtx, lbl, unit.Sp(10)), gtx.Dp(4), gtx.Dp(24), gtx.Dp(90)); ok {
-				s.drawText(gtx, image.Pt(lx, (p0.Y+p1.Y)/2-gtx.Dp(14)), lbl, unit.Sp(10), t.Text, lw)
-			}
-
+			// The label is drawn after the nodes, centred over the edge on a
+			// backing, so it is never cut: the vector it names is the one place
+			// that says what the edge is.
+			labels = append(labels, flowLabel{lbl, image.Pt((p0.X+p1.X)/2, (p0.Y+p1.Y)/2)})
 		}
 	}
 	// Nodes.
@@ -528,6 +527,13 @@ func (s *state) flowCanvas(gtx layout.Context) {
 			continue
 		}
 		s.flowNode(gtx, id, r)
+	}
+	lsp := unit.Sp(10)
+	for _, lb := range labels {
+		w, h := s.textW(gtx, lb.text, lsp), s.textH(gtx, lsp)
+		bx := image.Rect(lb.at.X-w/2-gtx.Dp(3), lb.at.Y-gtx.Dp(14), lb.at.X+w/2+gtx.Dp(3), lb.at.Y-gtx.Dp(14)+h+gtx.Dp(2))
+		fill(gtx, bx, t.Base)
+		s.drawText(gtx, image.Pt(bx.Min.X+gtx.Dp(3), bx.Min.Y+gtx.Dp(1)), lb.text, lsp, t.Text, w+gtx.Dp(2))
 	}
 	if l.Hidden > 0 {
 		x, y := 0.0, float64(l.Rows)*(flowNodeH+flowGapY)
@@ -540,6 +546,12 @@ func (s *state) flowCanvas(gtx layout.Context) {
 		s.drawText(gtx, r.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(4))), txt, flowTextSp, t.Text, r.Dx()-gtx.Dp(8))
 		g.texts = append(g.texts, txt)
 	}
+}
+
+// flowLabel is the text of an edge and the middle of the edge.
+type flowLabel struct {
+	text string
+	at   image.Point
 }
 
 // flowNode draws one routine.
