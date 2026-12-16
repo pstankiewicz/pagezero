@@ -207,7 +207,7 @@ func TestLocalHistoryClearAsksWithSize(t *testing.T) {
 	h := lhProject(t, "en")
 	h.lhSave("one\n")
 	h.s.runCommand(ide.CmdFileClearLocalHistory)
-	h.waitFor("question", func() bool { h.frame(); return h.s.modal.title != "" })
+	h.waitFor("question", func() bool { h.frame(); return h.s.modal != nil && h.s.modal.title != "" })
 	if !strings.Contains(h.s.modal.msg, " B") || !strings.Contains(h.s.modal.msg, "1 file") {
 		t.Fatalf("%q", h.s.modal.msg)
 	}
