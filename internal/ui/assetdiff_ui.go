@@ -42,7 +42,9 @@ type assetRef struct {
 // assetSrc is what to compare.
 type assetSrc struct {
 	oldPath, path string // oldPath is the name of the old version (a rename)
-	old, cur      assetRef
+	// how names the pair for the header: head, index, staged, commit, new.
+	how, hash string
+	old, cur  assetRef
 }
 
 // assetView is the visual diff kept by a diff tab.
@@ -468,6 +470,23 @@ func (s *state) assetSummary(r *assetdiff.Result) string {
 	return strings.Join(parts, ", ")
 }
 
+// assetHow says which two versions the pictures compare.
+func (s *state) assetHow(src assetSrc) string {
+	switch src.how {
+	case "head":
+		return s.tr.T("av_cmp_head")
+	case "index":
+		return s.tr.T("av_cmp_index")
+	case "staged":
+		return s.tr.T("av_cmp_staged")
+	case "new":
+		return s.tr.T("av_cmp_new")
+	case "commit":
+		return s.tr.TF("av_cmp_commit", map[string]any{"Hash": src.hash})
+	}
+	return ""
+}
+
 // assetItemText names the selected change for the status line.
 func (s *state) assetItemText(av *assetView) string {
 	if av.res == nil || av.sel < 0 || av.sel >= len(av.res.Items) {
@@ -500,8 +519,12 @@ func (s *state) assetItemText(av *assetView) string {
 
 func (s *state) assetNote(r *assetdiff.Result) string {
 	switch r.Note {
-	case assetdiff.NoteFirstScreen:
-		return s.tr.TF("av_note_first_screen", map[string]any{"N": r.Screens})
+	case assetdiff.NoteScreens:
+		var l []string
+		for _, i := range r.ChangedScreens {
+			l = append(l, strconv.Itoa(i+1))
+		}
+		return s.tr.TF("av_note_screens", map[string]any{"List": strings.Join(l, ", "), "Shown": r.Shown + 1})
 	case assetdiff.NoteCropped:
 		return s.tr.T("av_note_cropped")
 	}
@@ -571,6 +594,9 @@ func (s *state) layoutAssetDiff(gtx layout.Context, od *openDoc, focused bool) l
 			s.drawText(gtx, image.Pt(pad, y), l, sp, c, w)
 			y += lineH
 		}
+	}
+	if h := s.assetHow(av.src); h != "" {
+		text(h, tok().TextSecondary)
 	}
 	text(s.assetSummary(r), tok().Text)
 	if len(r.Items) > 0 && av.sel >= 0 {
@@ -717,6 +743,7 @@ func (s *state) assetPictures(gtx layout.Context, av *assetView, body image.Rect
 		}
 		area := image.Rect(p.Min.X, p.Min.Y+labelH, p.Max.X, p.Max.Y)
 		fill(gtx, area, tok().Raised)
+		semOnly(gtx, area, sem{role: roleGroup, label: s.tr.TF("av_pane_label", map[string]any{"Pane": labels[i], "Name": av.name}), desc: s.assetSummary(av.res)})
 		s.assetPane(gtx, av, i, area)
 	}
 }
@@ -816,7 +843,7 @@ func assetSrcOfEntry(e gitrepo.Entry, grp gitGroup) (assetSrc, bool) {
 	src := assetSrc{path: e.Path}
 	switch grp {
 	case ggStaged:
-		src.old, src.cur = assetRef{rev: gitrepo.RevHEAD}, assetRef{rev: gitrepo.RevIndex}
+		src.old, src.cur, src.how = assetRef{rev: gitrepo.RevHEAD}, assetRef{rev: gitrepo.RevIndex}, "staged"
 		if e.Orig != "" {
 			src.oldPath = e.Orig
 		}
@@ -824,9 +851,9 @@ func assetSrcOfEntry(e gitrepo.Entry, grp gitGroup) (assetSrc, bool) {
 			src.old = assetRef{none: true}
 		}
 	case ggUnstaged:
-		src.old, src.cur = assetRef{rev: gitrepo.RevIndex}, assetRef{disk: true}
+		src.old, src.cur, src.how = assetRef{rev: gitrepo.RevIndex}, assetRef{disk: true}, "index"
 	case ggUntracked:
-		src.old, src.cur = assetRef{none: true}, assetRef{disk: true}
+		src.old, src.cur, src.how = assetRef{none: true}, assetRef{disk: true}, "new"
 	default:
 		return src, false
 	}
@@ -852,7 +879,7 @@ func (s *state) assetCompareHEAD(abs string) {
 	rel = filepath.ToSlash(rel)
 	title := s.tr.TF("git_head_title", map[string]any{"Name": filepath.Base(abs)})
 	s.gitJob("diff", "", false, func(ctx context.Context, cl *gitrepo.Client) (any, error) {
-		t, trunc, err := cl.Diff(ctx, []string{rel}, false)
+		t, trunc, err := cl.DiffHead(ctx, rel)
 		return gitTrunc(t, trunc), err
 	}, func(v any) {
 		t, _ := v.(string)
@@ -860,6 +887,6 @@ func (s *state) assetCompareHEAD(abs string) {
 			t = s.tr.T("git_diff_empty")
 		}
 		od := s.gitOpenText(title, t)
-		s.attachAssetDiff(od, assetSrc{path: rel, old: assetRef{rev: gitrepo.RevHEAD}, cur: assetRef{disk: true}})
+		s.attachAssetDiff(od, assetSrc{path: rel, old: assetRef{rev: gitrepo.RevHEAD}, cur: assetRef{disk: true}, how: "head"})
 	})
 }

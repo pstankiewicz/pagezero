@@ -151,9 +151,9 @@ func (s *state) gitOpenHistFile() {
 	}
 	od := s.gitOpenText(title, strings.Join(lines, "\n")+"\n")
 	if h.sel > 0 && h.sel <= len(h.d.Files) {
-		if f := h.d.Files[h.sel-1]; f.Status != 'R' {
-			s.attachAssetDiff(od, assetSrc{path: f.Path, old: assetRef{rev: h.hash + "^"}, cur: assetRef{rev: h.hash}})
-		}
+		f := h.d.Files[h.sel-1]
+		src := assetSrc{path: f.Path, oldPath: f.OldPath, old: assetRef{rev: h.hash + "^"}, cur: assetRef{rev: h.hash}, how: "commit", hash: gitrepo.Commit{Hash: h.hash}.Short()}
+		s.attachAssetDiff(od, src)
 	}
 }
 

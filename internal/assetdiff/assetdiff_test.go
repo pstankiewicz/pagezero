@@ -294,7 +294,7 @@ func TestPetmateScreens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Counts.ScreenCells != 1 || r.Items[0].A != 5 || r.Items[0].B != 3 || r.Note != NoteFirstScreen || r.Screens != 2 {
+	if r.Counts.ScreenCells != 2 || r.Items[0].A != 5 || r.Items[0].B != 3 || r.Note != NoteScreens || r.Screens != 2 || len(r.ChangedScreens) != 2 || r.ChangedScreens[1] != 1 || r.Shown != 0 {
 		t.Fatalf("%+v %+v note %v screens %d", r.Counts, r.Items, r.Note, r.Screens)
 	}
 }
@@ -420,5 +420,39 @@ func TestItemCap(t *testing.T) {
 	}
 	if r.Counts.MapCells != 24000 || len(r.Items) != MaxItems {
 		t.Fatalf("%d %d", r.Counts.MapCells, len(r.Items))
+	}
+}
+
+func TestPetmateOnlySecondScreenChangedAndFont(t *testing.T) {
+	one := gfx.NewTextScreen(gfx.TextStandard)
+	two := gfx.NewTextScreen(gfx.TextStandard)
+	_ = two.SetCell(1, 1, gfx.Cell{Code: 1, Colour: 7})
+	mk := func(second *gfx.TextScreen) []byte {
+		b, err := gfxfile.WritePetmate([]gfxfile.PetmateScreen{gfxfile.PetmateFromText(one, "a", "upper"), gfxfile.PetmateFromText(second, "b", "upper")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	r, err := Compare(mustDecode(t, "s.petmate", mk(gfx.NewTextScreen(gfx.TextStandard))), mustDecode(t, "s.petmate", mk(two)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.ChangedScreens) != 1 || r.ChangedScreens[0] != 1 || r.Shown != 1 || r.Counts.ScreenCells != 1 {
+		t.Fatalf("%+v", r)
+	}
+	// Screen code 1 is drawn as a letter in the colour of the cell: pixels of
+	// colour 7 (yellow) exist in cell (1,1) and nowhere else.
+	yellow := pal[7]
+	n := 0
+	for y := 8; y < 16; y++ {
+		for x := 8; x < 16; x++ {
+			if r.New.NRGBAAt(x, y) == yellow {
+				n++
+			}
+		}
+	}
+	if n == 0 || n == 64 || r.Old.NRGBAAt(9, 9) == yellow {
+		t.Fatalf("a glyph, not a block: %d yellow pixels", n)
 	}
 }
