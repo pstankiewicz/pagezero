@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"time"
 
 	"pagezero/internal/settings"
@@ -41,7 +42,7 @@ func (s *state) saveSetting(patch func(*settings.Settings), write func() error, 
 		}
 		err := func() error {
 			defer close(fin)
-			return write()
+			return safeWrite(write)
 		}()
 		return func() {
 			h.mu.Lock()
@@ -59,6 +60,33 @@ func (s *state) saveSetting(patch func(*settings.Settings), write func() error, 
 			}
 		}
 	})
+}
+
+// safeWrite runs write and turns a panic into an error, so the result closure
+// of saveSetting still runs and h.pend stays balanced.
+func safeWrite(write func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("settings: write failed: %v", r)
+		}
+	}()
+	return write()
+}
+
+// settingsFlush waits until the settings writes queued so far have ended, at
+// most d. The window close calls it so a toggle right before it is not lost.
+func (s *state) settingsFlush(d time.Duration) {
+	h := &s.hw
+	h.mu.Lock()
+	last := h.wlast
+	h.mu.Unlock()
+	if last == nil {
+		return
+	}
+	select {
+	case <-last:
+	case <-time.After(d):
+	}
 }
 
 // snapshotSet makes set, read from the file after an edit by hand, the

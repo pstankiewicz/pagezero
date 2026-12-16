@@ -89,11 +89,12 @@ type settingsUI struct {
 	// then only arm it, so a stray key cannot flip the selected row (the
 	// language). A selection by arrow key or click arms it.
 	armed  bool
-	loaded bool          // the file has been read for this opening
-	last   chan struct{} // closed when the latest background write is done
-	pend   int           // background writes not finished
-	gen    int           // counts the openings; a late read of an older one is dropped
-	query  string        // the search text: only rows whose name has it show
+	loaded bool              // the file has been read for this opening
+	disk   settings.Settings // what the file holds: the read, plus the writes that succeeded
+	last   chan struct{}     // closed when the latest background write is done
+	pend   int               // background writes not finished
+	gen    int               // counts the openings; a late read of an older one is dropped
+	query  string            // the search text: only rows whose name has it show
 }
 
 const setVisible = 12
@@ -207,17 +208,17 @@ func (s *state) settingsReload() {
 			if st.gen != gen {
 				return
 			}
-			st.set, st.loaded = set, true
+			st.set, st.disk, st.loaded = set, set, true
 		}
 	})
 }
 
 // settingsWrite applies a value change at once to the dialog's copy and
-// writes the file on a goroutine. A failed write puts the old copy back and
-// says why.
+// writes the file on a goroutine. A failed write puts back what the file
+// holds (not a copy taken before the toggle: two failed writes in a row would
+// then leave the dialog showing a value the file does not have) and says why.
 func (s *state) settingsWrite(patch func(*settings.Settings), write func() error) {
 	st := &s.setd
-	old := st.set
 	patch(&st.set)
 	st.note = s.tr.T("settings_saved")
 	s.histConfigure(st.set.History)
@@ -225,10 +226,13 @@ func (s *state) settingsWrite(patch func(*settings.Settings), write func() error
 	st.pend++
 	s.saveSetting(patch, write, func() {
 		if st.gen == gen {
-			st.set = old
+			st.set = st.disk
 		}
 	}, func(err error) {
 		st.pend--
+		if err == nil && st.gen == gen {
+			patch(&st.disk)
+		}
 		if err != nil {
 			s.settingsErr(err)
 			s.histConfigure(st.set.History)
