@@ -162,7 +162,9 @@ type assetErr struct {
 	err  error
 }
 
-func (e *assetErr) Error() string { return e.side + ": " + e.err.Error() }
+func (e *assetErr) Error() string { return "assetdiff: cannot read the " + e.side + " version" }
+
+func (e *assetErr) Unwrap() error { return e.err }
 
 func sideErr(err error, side string) error {
 	var e *assetdiff.Error
