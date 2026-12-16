@@ -5,7 +5,7 @@ Projects: a small zpasm project with 4 `; @test` lines, the trackmo and prog8 te
 
 ## Key findings (read first)
 
-Totals of this audit: BUG 0, PROBLEM 4, PROPOSAL 3. PARTIAL: see "Not checked".
+Totals of this audit: BUG 0, PROBLEM 5, PROPOSAL 3. PARTIAL: see "Not checked".
 
 - All 9 audit-12 area C items are Fixed, none regressed.
 - Every command id named in the manual and CHANGELOG exists in the code (136 ids checked); the bookmark keys in manual section 19 match internal/ide/keymap.go:312-314. No manual or README link `(#anchor)` is broken, no heading anchor is duplicated.
@@ -41,6 +41,9 @@ No regressions seen.
 - PROBLEM-3 The manual says `Version 1.1.0` in its second line (docs/manual.md:3) while the program is 1.4.0 (README Status) and 1.5 is coming. Fix: say the version at release time, or drop the line. Size S.
 - PROBLEM-4 The heading `### 10.1a Game tests (recorded input)` (line 7159) and `## Problems: Tests Only` (line 7175, an unnumbered H2) sit after section 25 and show up as part of "What was and was not verified"; the content of both belongs to section 10 (6502 tests, Problems panel) and the second one is not in the contents.
   Fix: move both blocks into section 10 (10.1a after 10.1). Size S.
+- PROBLEM-5 docs/spec-en.md and docs/spec-pl.md have the same structure (400 lines each, 17 headings each) and both name `pagezero build|mcp|lsp|dap` and keyboard macros, but neither mentions most other 1.5 items (counted by grep, same in both): snippets,
+  local history, Frame X-ray, Spindle and trackmo builds, TeensyROM and SD card, the zero page allocator, TSCrunch/dali, the 6502 scratchpad. Also out of step: `flow` is in the English spec twice and not in the Polish one, and "animat" appears 6 times in en and 0 in pl; the Polish one has the game routines (10 matches), the English none;
+  a bookmark line in pl (line 115) has no English match. CLAUDE.md says to keep spec-en in sync with spec-pl. Fix: add the 1.5 items to both and align the mismatches above. Size M.
 - PROPOSAL-1 The command line speaks English for everything except `test` when the settings say Polish: `pagezero build` prints `main: built build/main.prg, 8 bytes (zpasm, ...)`, `main: build failed, 1 error, 0 warnings.` and the tool-missing text in English (seen with `[ui] language = "pl"`). The CHANGELOG says the test output follows the settings; build and run do not.
   Principle 2.1 asks for Polish locales for UI strings; for a terminal this is a choice. Decide and write it down (manual 3.4), or translate the summary lines. Size S to M.
 - PROPOSAL-2 internal/project/debug.go:45 uses the key `prj_drive_code_many`, which is in neither locale (the `[debug] drive_code` list longer than the limit). I did not check what the UI shows for an unknown key (the English `Message` is probably the fallback), so the effect is unverified. Add the key to en.toml and pl.toml. Size S.
@@ -54,8 +57,8 @@ No regressions seen.
 
 ## Not checked (ran out of turns)
 
-- docs/spec-en.md against docs/spec-pl.md (structure and 1.5 items).
-- THIRD_PARTY_NOTICES.md entries for 1.5 (Lucide icons, Spindle, TSCrunch, dali, ZX0 data).
-- Polish loanword consistency (Sticky scroll, snippet, breakpoint, trackmo) in pl.toml.
+- THIRD_PARTY_NOTICES.md: only looked that a Lucide section exists (line 251) and that Spindle, TSCrunch, dali and ZX0 are not named (they are downloaded tools, not vendored, as far as I know; not verified); whether every 1.5 icon is listed was not checked.
+- Spec sync: only keyword counts, no full read.
+- Polish loanwords: seen only that pl.toml says `snippet`/`snippetów` and `Trackmo (demo wieloczęściowe)`; Sticky scroll and breakpoint not looked at.
 - README comparison table, row by row, against the code; menu paths named in the manual (`Build > Real Hardware`, `Edit > Macros`, ...) against the menu code; whether every disabled menu item has a reason.
 - Windows behaviour (reading only, none verified).
