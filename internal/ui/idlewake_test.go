@@ -123,3 +123,40 @@ func TestLateStartupWorkAsksForNoFrame(t *testing.T) {
 	h.s.snippetsReload()
 	h.waitFor("a wake-up for the snippets", func() bool { return wakes.Load() > 0 })
 }
+
+// Flow, X-ray and the Variables Map, visible and unchanged, ask for no frame
+// (A13-S6, ux-principles 7.2).
+func TestNoWakeWhileIdleNewViews(t *testing.T) {
+	cases := []struct {
+		name string
+		open func() *harness
+	}{
+		{"flow", func() *harness { h := flowHarness(t, "en"); flowOpen(t, h); return h }},
+		{"xray", func() *harness { h := xrayHarness(t, "en"); xrayOpen(t, h); return h }},
+		{"vars", func() *harness {
+			h := varsHarness(t, "en", uiVars)
+			h.s.runCommand(ide.CmdViewVarsMap)
+			h.frame()
+			return h
+		}},
+	}
+	for _, c := range cases {
+		h := c.open()
+		for i := 0; i < 3; i++ {
+			h.frame()
+		}
+		h.settleStartup()
+		h.frame()
+		var wakes atomic.Int64
+		h.s.wake = func() { wakes.Add(1) }
+		h.router.WakeupTime()
+		time.Sleep(700 * time.Millisecond)
+		h.frame()
+		if n := wakes.Load(); n != 0 {
+			t.Errorf("%s: %d wake-ups while idle", c.name, n)
+		}
+		if _, ok := h.router.WakeupTime(); ok {
+			t.Errorf("%s: a frame is due while idle", c.name)
+		}
+	}
+}
