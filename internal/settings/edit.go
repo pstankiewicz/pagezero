@@ -204,6 +204,7 @@ func editSettingsText(path string, f func(text string) (string, error)) error {
 		os.Remove(name)
 		return fmt.Errorf("settings: %w", err)
 	}
+	notifyWritten(path, out)
 	return nil
 }
 

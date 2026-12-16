@@ -107,10 +107,24 @@ func (s *state) languageRecheck() {
 		return
 	}
 	s.langSig = sig
-	set, _, err := settings.Load(s.cfg.SettingsPath())
-	if err != nil {
-		return
-	}
+	// The file changed by hand: read it off the UI thread, replace the
+	// settings snapshot, and apply what the UI follows.
+	path := s.cfg.SettingsPath()
+	s.bg(func() func() {
+		set, _, err := settings.Load(path)
+		if err != nil {
+			return func() {}
+		}
+		return func() {
+			s.hwInvalidate()
+			s.applyFileSettings(set)
+		}
+	})
+}
+
+// applyFileSettings applies the language, theme and motion of settings read
+// from the file after an edit by hand.
+func (s *state) applyFileSettings(set settings.Settings) {
 	s.applyTheme(set.UI.Theme, false) // "[ui] theme" edited by hand
 	s.applyMotion(set.UI.Motion(), false)
 	if s.langPinned {

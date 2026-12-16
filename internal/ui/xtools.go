@@ -342,7 +342,7 @@ func (s *state) xtRecheck() {
 	tools := append([]extools.Tool(nil), x.tools...)
 	check, goos := x.check, x.goos
 	go func() {
-		env := extools.Env{Settings: s.userSettings(), GOOS: goos}
+		env := extools.Env{Settings: s.loadSettingsFile(), GOOS: goos}
 		defer func() { _ = recover() }()
 		for _, t := range tools {
 			st := check(context.Background(), t, env)
@@ -602,7 +602,7 @@ func (s *state) xtInstalled(t extools.Tool, r extools.Recipe, bin, dest string, 
 	// formula, a winget portable package) is saved when found.
 	check, goos := x.check, x.goos
 	go func() {
-		env := extools.Env{Settings: s.userSettings(), GOOS: goos}
+		env := extools.Env{Settings: s.loadSettingsFile(), GOOS: goos}
 		st := check(context.Background(), t, env)
 		s.xtPost(func() {
 			if st.Unsaved && st.Path != "" {

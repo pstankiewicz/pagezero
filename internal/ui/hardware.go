@@ -35,9 +35,13 @@ type hwUI struct {
 	d64copy, cbmctl bool
 	portSet         bool
 	sdFolder        string
-	ntsc, livePrev  bool // [emulator] video and [debug] live_preview, for cmdState and the check marks
-	liveHzOn        int  // the live preview rate when the preview is on
-	hotReload       bool // [run] hot_reload_on_save
+	ntsc, livePrev  bool              // [emulator] video and [debug] live_preview, for cmdState and the check marks
+	liveHzOn        int               // the live preview rate when the preview is on
+	hotReload       bool              // [run] hot_reload_on_save
+	snap            settings.Settings // the whole settings file in memory (see userSettings)
+	snapOK          bool              // snap holds a loaded file
+	subPath         string            // the settings file the subscription follows
+	unsub           func()
 }
 
 const hwToolsTTL = 5 * time.Second
@@ -45,6 +49,7 @@ const hwToolsTTL = 5 * time.Second
 // hwRefresh starts a reload of the cache in the background when it is older
 // than hwToolsTTL (or was invalidated). It never blocks.
 func (s *state) hwRefresh() {
+	s.hwSubscribe()
 	h := &s.hw
 	h.mu.Lock()
 	if h.loading || (!h.at.IsZero() && time.Since(h.at) <= hwToolsTTL) {
@@ -71,6 +76,7 @@ func (s *state) hwRefresh() {
 			on := set.Debug
 			on.LivePreview = true
 			h.liveHzOn, h.hotReload = on.LiveHz(), set.Run.HotReloadOnSave
+			h.snap, h.snapOK = set, true
 			h.at = time.Now()
 		}
 		h.loading = false
@@ -79,6 +85,48 @@ func (s *state) hwRefresh() {
 			wake()
 		}
 	}()
+}
+
+// hwSubscribe keeps the settings snapshot current: every edit made through the
+// settings package replaces it with the text that was written (no disk read),
+// and a reload follows for the cached tool checks. It follows s.cfg, so a
+// changed settings path starts a new subscription and a new load.
+func (s *state) hwSubscribe() {
+	if s.cfg == nil {
+		return
+	}
+	path := s.cfg.SettingsPath()
+	h := &s.hw
+	h.mu.Lock()
+	if h.subPath == path {
+		h.mu.Unlock()
+		return
+	}
+	cancel := h.unsub
+	h.subPath, h.snapOK, h.at = path, false, time.Time{}
+	h.gen++
+	h.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	unsub := settings.Subscribe(func(p, text string) {
+		if p != path {
+			return
+		}
+		set, _, err := settings.Parse([]byte(text))
+		h.mu.Lock()
+		if err == nil {
+			h.snap, h.snapOK = set, true
+			h.ntsc, h.livePrev = set.Emulator.NTSC(), set.Debug.LivePreview
+			h.hotReload = set.Run.HotReloadOnSave
+		}
+		h.at = time.Time{}
+		h.gen++
+		h.mu.Unlock()
+	})
+	h.mu.Lock()
+	h.unsub = unsub
+	h.mu.Unlock()
 }
 
 // hwInvalidate drops the cache after a settings change; the next frame reloads.

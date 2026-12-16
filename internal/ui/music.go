@@ -79,6 +79,7 @@ type musicUI struct {
 	// again after a second (the settings file is not read every frame).
 	trkID    string
 	trkUnset bool
+	trkBusy  bool // a check of the program is running
 	trkAt    time.Time
 	visible  bool
 	tab      int
@@ -242,9 +243,27 @@ func (s *state) reloadProject() {
 	s.musicLoad(true)
 }
 
-// userSettings reads the user's settings file; an unreadable one gives the
-// defaults (nothing is set up).
+// userSettings gives the user's settings from the in-memory snapshot (the
+// defaults until the first load ends). It never touches the disk, so the UI
+// thread may call it anywhere. A write through the settings package replaces
+// the snapshot at once; an edit of the file by hand is seen by the next
+// reload (hwRefresh, languageRecheck).
 func (s *state) userSettings() settings.Settings {
+	if s.cfg == nil {
+		return settings.Default()
+	}
+	s.hwRefresh()
+	s.hw.mu.Lock()
+	defer s.hw.mu.Unlock()
+	if !s.hw.snapOK {
+		return settings.Default()
+	}
+	return s.hw.snap
+}
+
+// loadSettingsFile reads the settings file now. Only a goroutine other than
+// the UI one may call it; the result is current but costs a disk read.
+func (s *state) loadSettingsFile() settings.Settings {
 	s.settingsReads.Add(1)
 	if s.cfg == nil {
 		return settings.Default()
@@ -609,12 +628,27 @@ func (s *state) offerTrackerTools(id string) {
 	s.notify(notice{kind: toastError, key: "tracker", text: s.mus.note, acts: acts})
 }
 
-// trackerUnset says the tracker has no program that can be found.
+// trackerUnset says the tracker has no program that can be found. The answer
+// comes from a check that runs off the UI thread (a file stat or a PATH
+// search) at most once a second while the song line is drawn; until the first
+// answer the tracker counts as set.
 func (s *state) trackerUnset(id string) bool {
 	m := &s.mus
-	if m.trkID != id || time.Since(m.trkAt) > time.Second {
-		_, err := music.ProgramFor(s.userSettings(), id, "program")
-		m.trkID, m.trkUnset, m.trkAt = id, err != nil, time.Now()
+	if m.trkID != id {
+		m.trkID, m.trkUnset, m.trkAt, m.trkBusy = id, false, time.Time{}, false
+	}
+	if !m.trkBusy && time.Since(m.trkAt) > time.Second {
+		m.trkBusy = true
+		set := s.userSettings()
+		s.bg(func() func() {
+			_, err := music.ProgramFor(set, id, "program")
+			return func() {
+				m.trkBusy = false
+				if m.trkID == id {
+					m.trkUnset, m.trkAt = err != nil, time.Now()
+				}
+			}
+		})
 	}
 	return m.trkUnset
 }
