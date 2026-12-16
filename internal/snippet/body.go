@@ -8,7 +8,11 @@ import (
 
 // Body syntax, a subset of VS Code's:
 //
-//	$1  ${1}         a tab stop; the same number is a mirror and is edited together
+//	$1  ${1}         a tab stop; the same number is a mirror and is edited together.
+//	                 A bare $n is a tab stop only when ONE digit follows the
+//	                 dollar sign and no hex digit comes after it: $1, $0, "$1,x"
+//	                 are stops; $0400, $20, $1A, $D020 are text (hex addresses).
+//	                 ${12} works for any number, so stops of 10 and more need braces.
 //	${1:default}     a tab stop with default text
 //	${1|a,b,c|}      a tab stop with choices; the first one is inserted
 //	$0               where the caret ends up (the end of the body by default)
@@ -16,8 +20,7 @@ import (
 //	\$ \\ \}         escapes (inside ${1|...|} also \, and \|)
 //
 // A "$" that is followed by anything else is an ordinary dollar sign, so
-// "$d020" is text. The digits of "$0400" are a tab stop and "400": write
-// "$$0400" for such an address.
+// C64 hex such as "$d020", "$0400" and "$20" needs no escape.
 
 // Body limits.
 const (
@@ -117,7 +120,7 @@ func (p *bodyParser) run() error {
 		case c == '$' && p.pos+1 < len(s) && s[p.pos+1] == '$':
 			p.buf = append(p.buf, '$')
 			p.pos += 2
-		case c == '$' && p.pos+1 < len(s) && isDigit(s[p.pos+1]):
+		case c == '$' && p.pos+1 < len(s) && isDigit(s[p.pos+1]) && (p.pos+2 >= len(s) || !isHex(s[p.pos+2])):
 			start := p.pos
 			p.pos++
 			n, err := p.number(start)
@@ -142,6 +145,8 @@ func (p *bodyParser) run() error {
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
+func isHex(c byte) bool { return isDigit(c) || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
+
 // number reads the digits at pos.
 func (p *bodyParser) number(start int) (int, error) {
 	n := 0
@@ -149,7 +154,7 @@ func (p *bodyParser) number(start int) (int, error) {
 		n = n*10 + int(p.src[p.pos]-'0')
 		p.pos++
 		if n > MaxStopNum {
-			return 0, p.fail(start, "number", fmt.Sprintf("tab stop number over %d (write $$ for a dollar sign before digits)", MaxStopNum))
+			return 0, p.fail(start, "number", fmt.Sprintf("tab stop number over %d ", MaxStopNum))
 		}
 	}
 	return n, nil

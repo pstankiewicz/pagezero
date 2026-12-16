@@ -276,8 +276,9 @@ const snippetTemplate = `# PageZero snippets for this language. Type the prefix,
 # the completion list, or run Edit > Insert Snippet. Save the file to load it.
 #
 # Body: $1 ${1:default} ${1|a,b,c|} are tab stops (Tab moves on; the same
-# number is edited together); $0 is where the caret ends. Write $$ for a
-# dollar sign: $$d020, and $$0400 (digits after a dollar sign are a tab stop).
+# number is edited together); $0 is where the caret ends. A bare $1 is a tab
+# stop only with one digit and no hex digit after it, so $0400, $20 and $d020
+# are plain text; write ${10} for stops of 10 and more.
 #
 # [[snippet]]
 # prefix = "fill"
@@ -287,7 +288,7 @@ const snippetTemplate = `# PageZero snippets for this language. Type the prefix,
 # ldx #0
 # lda #${1:32}
 # ${2:fill}
-#     sta $$0400,x
+#     sta $0400,x
 #     inx
 #     bne ${2:fill}
 # $0"""

@@ -3360,10 +3360,13 @@ ${2:loop}
   a later one replaces the earlier. PageZero has a few built in for assembly
   (`loop`, `irq`) and BASIC (`for`).
 - Body: `$1` or `${1}` a tab stop, `${1:text}` with a default text, `${1|a,b,c|}`
-  with choices (the first is inserted), `$0` the final cursor. `$$` is a dollar
-  sign. `\$`, `\\` and `\}` also work, as in VS Code. A `$` before a letter is
-  text, so `$d020` needs no escape, but digits after a dollar sign are a tab
-  stop: write `$$0400`, not `$0400`. `body` may also be a list of lines.
+  with choices (the first is inserted), `$0` the final cursor. A bare `$n` is a
+  tab stop only when exactly one digit follows the dollar sign and no hex digit
+  comes after it: `$1`, `$0`, `$1,x` are stops, while `$0400`, `$20`, `$1A` and
+  `$D020` are plain text, so C64 hex needs no escape. The braced forms work for
+  every number, so use them for stops 10 and above (`${12}`). `$$` is a literal
+  dollar sign, and `\$`, `\\` and `\}` also work, as in VS Code. `body` may also be
+  a list of lines.
 - Limits: a file up to 256 KB and 500 snippets, a body up to 16 KB, 64 files
   per folder. A mistake in a file (bad TOML, a bad body) is listed in the
   Problems panel with the file and the line, the other snippets still load.

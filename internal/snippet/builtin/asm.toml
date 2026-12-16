@@ -19,15 +19,15 @@ description = "Sets up a raster IRQ at a raster line"
 body = """
 sei
 lda #<${1:irq}
-sta $$0314
+sta $0314
 lda #>${1:irq}
-sta $$0315
+sta $0315
 lda #${2:100}
-sta $$d012
-lda $$d011
-and #$$7f
-sta $$d011
-lda #$$01
-sta $$d01a
+sta $d012
+lda $d011
+and #$7f
+sta $d011
+lda #$01
+sta $d01a
 cli
 $0"""

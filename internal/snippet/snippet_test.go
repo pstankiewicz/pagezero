@@ -54,6 +54,27 @@ func TestBodyStops(t *testing.T) {
 	}
 }
 
+func TestBodyHexIsText(t *testing.T) {
+	for _, body := range []string{"lda $20", "sta $0400,x", "and #$1A", "sta $D020", "lda $02", "jmp $1000", "x $12"} {
+		tpl := mustBody(t, body)
+		if tpl.Text != body || len(tpl.Stops) != 1 {
+			t.Errorf("%q became %q with %d stops", body, tpl.Text, len(tpl.Stops))
+		}
+	}
+	for body, n := range map[string]int{"a $1 b": 2, "a $1,x": 2, "a $1": 2, "$1": 2, "$1\n": 2, "a $0 $1": 2, "${12} $1": 3} {
+		if got := len(mustBody(t, body).Stops); got != n {
+			t.Errorf("%q has %d stops, want %d", body, got, n)
+		}
+	}
+	tpl := mustBody(t, "sta $0400,x\nlda #$1 $0")
+	if tpl.Text != "sta $0400,x\nlda # " {
+		t.Errorf("text %q", tpl.Text)
+	}
+	if got := mustBody(t, "${12:x}").Stops[0].N; got != 12 {
+		t.Errorf("stop %d", got)
+	}
+}
+
 func TestBodyMirrorsShareDefault(t *testing.T) {
 	// The first default wins and every place gets it, also one before it.
 	tpl := mustBody(t, "$1-${1:foo}-${1}")
@@ -109,7 +130,7 @@ func TestBodyErrors(t *testing.T) {
 		"${1|a,b":         "missing_choice_end",
 		"${1:a$2}":        "nested",
 		"${1;}":           "after_number",
-		"$1000":           "number",
+		"${1000}":         "number",
 		"line\nline ${1x": "after_number",
 	}
 	for body, code := range cases {
