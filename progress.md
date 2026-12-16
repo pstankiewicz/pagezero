@@ -24,3 +24,4 @@ history of this file.
 - f27-macros merged (c586984e), manual 9.1-9.5 in order. Started f27-zpalloc (item 14).
 - f27-routines merged (edaf918e): 10 routines, ACME/64tass byte-identical to built-in; not run in VICE -> f27-routines-vice. Started f27-lsp (item 15).
 - f27-assetdiff merged (678ca50b). Follow-up f27-assetdiff-fix: real UI paths, Compare with HEAD pair, renames, Petmate font, screen reader names.
+- f27-assetdiff-fix merged (b0327a72).
