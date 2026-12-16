@@ -1666,7 +1666,7 @@ project that builds with the built-in assembler. Under each block:
   open project is not changed.
 
 The evolution table compares the steps: the cycles the routine takes (the
-same number the step's `; @test` line checks with Run 6502 Tests), the
+same number the step's `; @test` line checks with Run Tests), the
 cycles of one pass of its loop as the gutter adds them up, and its size in
 bytes. Entries about speed that the unit-test CPU cannot measure, such as a
 disk loader, add a Bytes/s column measured in VICE. The numbers are checked
@@ -1717,7 +1717,7 @@ score with its printing.
   files went. The paths cannot leave the project. When one of the files
   exists, a question names it and offers Overwrite or Cancel. The test file
   includes the routine from the folder it is in and holds the `@test` lines:
-  run it with `Build > Run 6502 Tests` (section 10.1). ACME looks for an
+  run it with `Build > Run Tests` (section 10.1). ACME looks for an
   included file from its working directory, so with a real ACME build the
   test file is best run from the `lib` folder or assembled by PageZero.
 
@@ -2203,7 +2203,7 @@ Turbo Rascal SE are cross compilers); Turbo Rascal is supported through TRSE
 A project is a folder with a `pagezero.toml` file. Commands that edit that
 file for you (`Add to build target`, the tile export, adding music, the SID
 chips) refuse while its tab has unsaved changes, and reload the tab when it is
-open and saved. `Build > Machine and Target Menu` (Alt+Shift+6, Cmd+Alt+6 on a
+open and saved. `Build > Machine > Open Machine Selector` (Alt+Shift+6, Cmd+Alt+6 on a
 Mac) opens the toolbar selector's menu from the keyboard. Open the folder with
 `File > Open Folder`. The file says what to build; it can never name a
 program, an option string or a place outside the folder. Unknown keys are
@@ -2802,7 +2802,7 @@ details and the protocol: [`docs/mega65-debug.md`](https://github.com/pstankiewi
 
 ### 8.12 Moving from C64 Studio or CBM prg Studio
 
-`File > Import > C64 Studio / CBM prg Studio...` (command
+`File > Import > Import from C64 Studio / CBM prg Studio...` (command
 `file.importProject`; the submenu also holds the project package and Open .prg
 as Project) turns a project of one of these IDEs into a PageZero project.
 Pick the project file; a question then offers a new folder next to the
@@ -3139,7 +3139,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   session is saved, VICE is stopped and PageZero ends (on a Mac too).
 - **Dropping files** from Finder, Explorer or a Linux file manager onto the
   window:
-  - a `.sid` is added to the project's music, like `Music > Add Tune`;
+  - a `.sid` is added to the project's music, like `Music > Add Tune to Project`;
   - a text or source file opens in a tab, as with `File > Open` (also from
     outside the project; a disk image, `.prg` or graphics file opens in its
     own view);
@@ -3785,7 +3785,7 @@ command's identifier) and the palette. With the VS Code keymap:
 | Ctrl+N | New File | New Project | Alt+N | `:enew`, `File > New File` |
 | Ctrl+O | Open File | Open Folder | Alt+O | `:file.open`, `File > Open File` |
 | Ctrl+P | Go to File | Command Palette | Alt+P | `:go.quickOpen` |
-| Ctrl+T | Go to Symbol in Project | Run 6502 Tests | Alt+T | `:go.symbol` |
+| Ctrl+T | Go to Symbol in Project | Run Tests | Alt+T | `:go.symbol` |
 | Ctrl+Z | Undo | Redo | Alt+Shift+Z (Alt+Z is Word Wrap) | `u` (Vim undo), `Edit > Undo` |
 
 Go to Line is on Alt+G in Vim mode; `:42` and `42G` also jump to a line
@@ -3801,7 +3801,7 @@ Ctrl+letter (Copy, Paste, Cut, Go to Definition on Ctrl+Shift+B ...). These keys
 | Ctrl+G | Go to Line | Go to Address | Alt+G | `:N` or `NG` (Vim), `:go.line` |
 | Ctrl+N | New File | Go to File | Alt+N | `:enew`, `File > New File` |
 | Ctrl+R | Replace | Replace in Files | Alt+R | `:s`, `:edit.replace` |
-| Ctrl+T | Go to Symbol in Project | Run 6502 Tests | Alt+T | `:go.symbol` |
+| Ctrl+T | Go to Symbol in Project | Run Tests | Alt+T | `:go.symbol` |
 | Ctrl+Z | Undo | Redo | Alt+Shift+Z | `u`, `Edit > Undo` |
 
 In both keymaps:
@@ -4372,7 +4372,7 @@ drag to move a segment. Tunes of the project and cartridge banks appear in it.
 
 ### 10.1 6502 unit tests
 
-`Build > Run 6502 Tests` (Ctrl+Shift+T, Cmd+U on a Mac) tests routines of your
+`Build > Run Tests` (Ctrl+Shift+T, Cmd+U on a Mac) tests routines of your
 assembler program without VICE. A test is one comment line in the source. The
 IDE runs the routine on its own 6502 core and compares what it leaves behind.
 (The key is not Ctrl+Shift+U on Windows and Linux because IBus and GTK take
@@ -4410,7 +4410,7 @@ A click on it runs that one test (the others keep their rows). The triangle
 becomes a filled green one after a pass and a red one with a bar at its tip
 after a failure or when the test needs the ROMs. A line that has a breakpoint
 shows the breakpoint instead, and a click there toggles the breakpoint. The
-icons go away with `Clear 6502 Test Results`, and when you edit the file (a result belongs to the text that ran, so the run triangle comes back). `Run 6502 Tests` works from any file of the project: when no assembler file is shown it uses an open one, or opens the first assembler source of the build target.
+icons go away with `Clear Test Results`, and when you edit the file (a result belongs to the text that ran, so the run triangle comes back). `Run Tests` works from any file of the project: when no assembler file is shown it uses an open one, or opens the first assembler source of the build target.
 
 **The format.** A comment that starts with `;` (ACME, 64tass, ca65, DASM) or
 `//` (KickAssembler), then `@test`, the name in quotes, `call` and the routine,
@@ -5064,7 +5064,7 @@ tab; it reads `Unmark...` for a marked file). PageZero writes the name into
 `pagezero.toml` with a minimal edit (comments and line ends stay) and reloads
 the project; a list it cannot edit safely (spread over several lines) is
 left alone and the status bar says to edit it by hand. The mark counts from
-the next debug session. `Debug > Drive 8 (1541) > Switch Debug Target` (and
+the next debug session. `Debug > Drive 8 (1541) > Switch Debug Target (Computer or Drive)` (and
 the Computer / Drive 8 buttons of the debug bar) pick the CPU the debugger
 shows. The program itself uploads and starts the drive code (`M-W`, `M-E`).
 By hand, the same is:
@@ -5165,9 +5165,9 @@ The dock tab **VIC lines** shows what the VIC-II is told on every raster line
 of one frame, and which code told it. It works in a VICE C64 or C128 session
 only; on the VIC-20, Plus/4, X16 and MEGA65 the tab is absent and the command
 says so. `Capture frame` (`debug.captureFrame`; the button of this tab and of Raster
-timeline, `Debug > Frame Capture`, the command palette) records the raster
+timeline, `Debug > Frame Capture (Raster and VIC-II)`, the command palette) records the raster
 timeline and then this table in one go, on a machine without a VIC-II only the
-timeline; the status bar says it is capturing. `Debug > Frame Capture >
+timeline; the status bar says it is capturing. `Debug > Frame Capture (Raster and VIC-II) >
 Capture VIC-II Frame` (`debug.captureVICFrame`) alone runs the program for one frame with a watchpoint on every
 store to $D000-$D3FF: each write stops the program for a moment, so the frame
 is exact but not real time. Your own breakpoints are off meanwhile and the
@@ -5568,7 +5568,7 @@ drawn while you do not use the editor.
   an address (or a label of the last build), and each change is written to the
   emulator's memory.
 - **Export as PNG** (`Tools > Export Graphics as PNG...`).
-- **Sprite pointers** (`Tools > Sprite Pointers...`, for a sprite set): a tool
+- **Sprite pointers** (`Tools > Export Sprite Pointers...`, for a sprite set): a tool
   dialog with its own fields: the address of the sprite blocks (a multiple of
   64, all in one 16 KB VIC bank; a label works), what to write (the pointer
   table, one `lda #`/`sta` pair per sprite, or the table with a copy loop),
@@ -5962,7 +5962,7 @@ shown on it in the list; the wheel scrolls the graph and the list.
   multiplexer skeleton still refuses an existing file. `Show in VICE` writes
   `build/<name>-view.prg`, so a program of the project with the same name is
   not touched.
-  After an insert, and after `SID > Add to Project`, the source that received
+  After an insert, and after `View > SID > SID: Add Tune to Project and Insert Player`, the source that received
   the text is shown.
 - After `Export Graphics as Program (.prg)` the toast has `Run in VICE`
   (C64 projects): it starts the exported program without building. After
@@ -6850,7 +6850,7 @@ switches on your machine, turn off the hotkey in the Windows language settings
 | F9 | Toggle Breakpoint |
 | F10, F11, Shift+F11, Ctrl+F10 | Step Over, Step Into, Step Out, Run to Cursor |
 | Mod+Shift+M | Toggle Problems |
-| Ctrl+Shift+T (Cmd+U on a Mac) | Run 6502 Tests |
+| Ctrl+Shift+T (Cmd+U on a Mac) | Run Tests |
 | Ctrl+Shift+G | Toggle Git Panel |
 | Alt+Shift+C, Alt+Shift+A, Alt+Shift+P | Git Commit, Stage All Changes, Push |
 | Alt+Shift+, and Alt+Shift+; | Git Fetch, Git Pull |
@@ -6937,7 +6937,7 @@ from the table above:
 | Cmd+Alt+X | Alt+Shift+X | Close Editor Group |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
-| Cmd+U | Ctrl+Shift+T | Run 6502 Tests |
+| Cmd+U | Ctrl+Shift+T | Run Tests |
 | Cmd+Alt+Up, Cmd+Alt+Down | Alt+Up, Alt+Down | Add Cursor Above, Below |
 | Cmd+Alt+Z | Alt+Z | Word Wrap |
 
