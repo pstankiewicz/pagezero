@@ -35,6 +35,11 @@ original) for the spec.
   Do not change how the bench measures. Usability comes before tight numbers,
   but there must be no memory leaks: keep the soak tests passing.
 
+## UX rules
+
+- Every interface change follows `docs/ux-principles.md`. Agents read it
+  before they start, and reviews check each diff against it.
+
 ## Code rules
 
 - No regexes that can go quadratic. Prefer hand-written scanners and keep
