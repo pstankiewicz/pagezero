@@ -41,7 +41,7 @@ const (
 	// then flowNodeSp (11 sp), so it stays readable; a graph that does not fit
 	// at that zoom starts at its entry points and is panned.
 	flowFitMinZoom = 1.0
-	flowTextSp  = unit.Sp(12)
+	flowTextSp     = unit.Sp(12)
 	// flowRowMaxLines caps the lines of one wrapped row of the side strip.
 	flowRowMaxLines = 6
 	flowNodeSp      = 11.0
