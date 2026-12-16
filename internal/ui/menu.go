@@ -219,6 +219,11 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(on, whyGeneric)
 	case ide.CmdPreviewOptimize:
 		return gate(s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur)), whyGeneric)
+	case ide.CmdViewScratchpad:
+		return gate(true, whyGeneric)
+	case ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols:
+		on, _ := s.scratchCmdState(c)
+		return gate(on, whyGeneric)
 	case ide.CmdToolTable, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc, ide.CmdToolGradient, ide.CmdToolMux:
 		return gate(true, whyGeneric)
 	case ide.CmdToolLint:
@@ -425,7 +430,7 @@ func (s *state) initMenu() {
 				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
 			}
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar), sepItem,
-				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp),
+				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdViewScratchpad, ide.CmdToggleHelp),
 				subm(s.tr.T("menu_view_split"), ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup),
 				subm(s.tr.T("menu_view_editor"), ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewFoldComments, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage),
 				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
@@ -937,6 +942,10 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.prev.visible
 	case ide.CmdToggleMemMap:
 		return s.mm.visible
+	case ide.CmdViewScratchpad:
+		return s.pad.visible
+	case ide.CmdScratchpadSymbols:
+		return s.pad.symbols
 	case ide.CmdMusicToggle:
 		return s.mus.visible && s.mus.tab == musicTabTunes
 	case ide.CmdSFXToggle:

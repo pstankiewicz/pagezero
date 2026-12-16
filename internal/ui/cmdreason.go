@@ -46,6 +46,8 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.tr.T("why_git_has_repo")
 	case ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:
 		return s.tr.T("why_git_no_repo")
+	case ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols:
+		return s.scratchWhy(c)
 	case ide.CmdSIDPlayPause:
 		return s.tr.T("why_sid_no_tune")
 	case ide.CmdSIDStop:

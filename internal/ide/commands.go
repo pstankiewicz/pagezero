@@ -171,6 +171,15 @@ const (
 	CmdCoverageClear Command = "coverage.clear"
 	CmdViewCoverage  Command = "view.coverage"
 
+	// The 6502 scratchpad: show or hide it, run what is typed in it, reset
+	// its machine, copy the entries as source and use the project's labels.
+	// They have no default key.
+	CmdViewScratchpad    Command = "view.scratchpad"
+	CmdScratchpadRun     Command = "scratchpad.run"
+	CmdScratchpadReset   Command = "scratchpad.reset"
+	CmdScratchpadCopy    Command = "scratchpad.copy"
+	CmdScratchpadSymbols Command = "scratchpad.symbols"
+
 	// The graphics editors: edit the data block at the caret, import a
 	// picture, open a graphics file, and switch between the open editors and
 	// the code. CmdGfxNextTab and CmdGfxCloseTab are the tab commands under
@@ -455,6 +464,7 @@ var AllCommands = []Command{
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdCaptureFrame, CmdDriveCodeToggle, CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
+	CmdViewScratchpad, CmdScratchpadRun, CmdScratchpadReset, CmdScratchpadCopy, CmdScratchpadSymbols,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers, CmdGfxD018,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportAsm, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolAnimTable, CmdToolMux, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
