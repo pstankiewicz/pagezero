@@ -51,9 +51,12 @@ type bookmarksPanel struct {
 
 	list    []ide.Bookmark
 	listSeq uint64
-	// disk holds the text of lines of files that are not open, by
-	// "file:line", read when the list is made.
-	disk map[string]string
+	// files holds the lines of files that are not open, read in the
+	// background (nil until they arrive); loads brings them back. gen says
+	// which showing of the list a load belongs to.
+	files map[string]*[]string
+	loads chan bmLoad
+	gen   int
 
 	lastRow   int
 	lastClick time.Time
@@ -295,6 +298,7 @@ func (s *state) bookmarksFrame() {
 		s.focus = true
 		return
 	}
+	s.bmTake()
 	if seq != p.listSeq {
 		s.bmRebuild()
 	}
@@ -330,7 +334,40 @@ func (s *state) bookmarksFrame() {
 }
 
 func (p *bookmarksPanel) hide() {
-	p.visible, p.list, p.disk = false, nil, nil
+	p.visible, p.list, p.files = false, nil, nil
+	p.gen++
+}
+
+// bmLoad is the text of a file read in the background.
+type bmLoad struct {
+	gen   int
+	key   string
+	lines []string
+}
+
+// bmReadLines reads the lines of a small file; a variable so a test can
+// hold the read back.
+var bmReadLines = readSmallLines
+
+// readSmallLines reads the lines of a regular file up to bmFileMax bytes, or
+// returns nil.
+func readSmallLines(path string) []string {
+	if fi, err := os.Stat(path); err != nil || fi.Size() > bmFileMax || !fi.Mode().IsRegular() {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	return strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+}
+
+// bmForget drops what was read of a file (it was saved).
+func (s *state) bmForget(od *openDoc) {
+	if s.bm.files != nil {
+		delete(s.bm.files, s.bmKey(od))
+		s.bm.listSeq = ^uint64(0) // read it again at the next frame
+	}
 }
 
 func (p *bookmarksPanel) selected() (ide.Bookmark, bool) {
@@ -349,57 +386,76 @@ func (s *state) showBookmarks() {
 	s.closeMenus()
 }
 
-// bmRebuild makes the list again and reads the lines of files that are not
-// open (small files only).
+// bmRebuild makes the list again and starts the background reads of the
+// files that are not open (small files only). The UI never waits on the
+// disk: a row has no line text until its file arrives.
 func (s *state) bmRebuild() {
 	p := &s.bm
 	p.list = s.ctl.Bookmarks.List()
 	p.listSeq = s.ctl.Bookmarks.Seq()
 	p.sel = min(max(p.sel, 0), max(len(p.list)-1, 0))
-	p.disk = map[string]string{}
+	if p.files == nil {
+		p.files = map[string]*[]string{}
+	}
+	if p.loads == nil {
+		p.loads = make(chan bmLoad, 32)
+	}
 	open := map[string]bool{}
 	for _, od := range s.docs {
 		open[s.bmKey(od)] = true
 	}
-	files := map[string][]string{}
 	for _, b := range p.list {
-		if open[b.File] {
+		if _, ok := p.files[b.File]; ok || open[b.File] {
 			continue
 		}
-		if _, ok := files[b.File]; !ok {
-			files[b.File] = s.bmReadFile(b.File)
+		path := s.bmPath(b.File)
+		if path == "" {
+			continue
 		}
-		if ls := files[b.File]; b.Line-1 < len(ls) {
-			p.disk[bmDiskKey(b)] = ls[b.Line-1]
+		p.files[b.File] = nil // asked for
+		gen, key, ch, wake := p.gen, b.File, p.loads, s.wake
+		go func() {
+			l := bmLoad{gen: gen, key: key, lines: bmReadLines(path)}
+			select {
+			case ch <- l:
+			default: // the list was closed and nobody reads: drop it
+			}
+			if wake != nil {
+				wake()
+			}
+		}()
+	}
+}
+
+// bmTake takes in the files read in the background.
+func (s *state) bmTake() {
+	p := &s.bm
+	for {
+		select {
+		case l := <-p.loads:
+			if _, asked := p.files[l.key]; asked && l.gen == p.gen {
+				ls := l.lines
+				p.files[l.key] = &ls
+			}
+		default:
+			return
 		}
 	}
 }
 
-func bmDiskKey(b ide.Bookmark) string { return b.File + ":" + itoaInt(b.Line) }
-
-// bmReadFile reads the lines of a small file, or nil.
-func (s *state) bmReadFile(key string) []string {
-	path := ""
+// bmPath is the file of a bookmark key on disk, or "".
+func (s *state) bmPath(key string) string {
 	if ide.IsAbsBookmarkFile(key) {
-		path = filepath.FromSlash(key)
-	} else if s.ws.Project != nil {
-		abs, err := s.ws.Project.Resolve(key)
-		if err != nil {
-			return nil
-		}
-		path = abs
+		return filepath.FromSlash(key)
 	}
-	if path == "" {
-		return nil
+	if s.ws.Project == nil {
+		return ""
 	}
-	if fi, err := os.Stat(path); err != nil || fi.Size() > bmFileMax || !fi.Mode().IsRegular() {
-		return nil
-	}
-	data, err := os.ReadFile(path)
+	abs, err := s.ws.Project.Resolve(key)
 	if err != nil {
-		return nil
+		return ""
 	}
-	return strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	return abs
 }
 
 // bmPreview is the text of the bookmarked line, trimmed.
@@ -415,7 +471,9 @@ func (s *state) bmPreview(b ide.Bookmark) string {
 		}
 	}
 	if !found {
-		text = s.bm.disk[bmDiskKey(b)]
+		if ls := s.bm.files[b.File]; ls != nil && b.Line >= 1 && b.Line-1 < len(*ls) {
+			text = (*ls)[b.Line-1]
+		}
 	}
 	text = strings.TrimSpace(strings.ReplaceAll(text, "\t", " "))
 	if r := []rune(text); len(r) > bmPreviewMax {

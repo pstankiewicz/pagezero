@@ -225,3 +225,31 @@ func TestBookmarkGutterMenuAndClick(t *testing.T) {
 		t.Fatal("bookmarkAt")
 	}
 }
+
+// The list never waits on the disk: a row has no line text until the
+// background read of its file is done, then the window is woken.
+func TestBookmarkPreviewLoadsInTheBackground(t *testing.T) {
+	h := bmProject(t, "en")
+	h.bm().Toggle("lib/util.asm", 2) // not open
+	release := make(chan struct{})
+	old := bmReadLines
+	bmReadLines = func(path string) []string {
+		<-release
+		return readSmallLines(path)
+	}
+	defer func() { bmReadLines = old }()
+	woken := make(chan struct{}, 4)
+	h.s.wake = func() { woken <- struct{}{} }
+	h.s.runCommand(ide.CmdViewBookmarks) // returns although the read is held back
+	h.frame()
+	b, _ := h.bm().Get("lib/util.asm", 2)
+	if got := h.s.bmPreview(b); got != "" {
+		t.Fatalf("preview before the read: %q", got)
+	}
+	close(release)
+	<-woken
+	h.frame()
+	if got := h.s.bmPreview(b); got != "iny" {
+		t.Fatalf("preview %q", got)
+	}
+}
