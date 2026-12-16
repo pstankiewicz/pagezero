@@ -47,3 +47,4 @@ history of this file.
 
 ## Audit loop for 1.5 (owner 2026-12-16: audit until clean, then release 1.5.0 and push to GitHub)
 - Audit 12 started: A editor features (f28-audit-a), B tools/views (f28-audit-b), C CLI/MCP/LSP/DAP + whole app + docs (f28-audit-c). Reports in docs/audit/audit12-area-*.md.
+- Audit 12 results: A (47c4062c) BUG 2 PROBLEM 1 PROPOSAL 3; B partial (e17016f2) PROBLEM 5 PROPOSAL 4; C partial (44375654) PROBLEM 2 PROPOSAL 7. Fix agents f28-fix-a/-b/-c running. Not yet audited (carry to audit 13): menus/palette/Settings/Tools, README table, manual TOC, CHANGELOG, spec sync; keyboard/focus/screen reader of 1.5 dialogs; 4K; idle with Flow/X-ray open; Windows paths in sdcopy/teensyrom; Tools URLs.
