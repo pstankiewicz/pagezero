@@ -7,10 +7,10 @@ import "sync"
 // that was written, so it never has to read the file again to see its own
 // change. A test installs a load observer to see who reads the file.
 var observers struct {
-	mu   sync.Mutex
-	next int
-	subs map[int]func(path, text string)
-	load func(path string)
+	mu    sync.Mutex
+	next  int
+	subs  map[int]func(path, text string)
+	load  func(path string)
 	write func(path string)
 }
 
