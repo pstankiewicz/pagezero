@@ -6952,8 +6952,11 @@ button asks first, as always) or format it.
 
 PageZero describes its widgets to assistive technology: every menu, menu
 item, tab, project tree row, button, check box, text field, dialog, panel
-and the status bar has a role and a name, and the names follow the language
-of the interface (section 20). Nothing changes on screen.
+and the status bar, and every row of the Bookmarks, Local History and
+References lists, has a role and a name, and the names follow the language
+of the interface (section 20). The three lists also show where the keyboard
+is: a coloured edge on the panel and the full selection colour while the list
+has the keys, a dimmer selection when it has not.
 
 What reaches your screen reader depends on the system, because PageZero is
 drawn with Gio, which hands these descriptions to the operating system only

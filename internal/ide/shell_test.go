@@ -494,3 +494,26 @@ func TestSessionKeepsEveryTabField(t *testing.T) {
 		}
 	}
 }
+
+// The Default preset (the empty name, which is the VS Code one) has no
+// duplicate key on macOS and on Windows/Linux, built through PresetFor as the
+// app does at start.
+func TestDefaultPresetHasNoDuplicateKeys(t *testing.T) {
+	for _, mac := range []bool{false, true} {
+		km, ok := PresetFor("", mac)
+		if !ok {
+			t.Fatal("no default preset")
+		}
+		seen := map[chord]Command{}
+		for _, b := range km.Bindings() {
+			c := chord{b.Name, b.Modifiers}
+			if prev, dup := seen[c]; dup {
+				t.Errorf("default (mac=%v): %s and %s share %s", mac, prev, b.Command, FormatKey(b.Name, b.Modifiers, mac))
+			}
+			seen[c] = b.Command
+		}
+		if len(seen) == 0 {
+			t.Errorf("default (mac=%v) has no bindings", mac)
+		}
+	}
+}
