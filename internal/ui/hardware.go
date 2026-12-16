@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -365,7 +366,9 @@ func (s *state) hwErrText(err error) string {
 	}
 	var de *teensyrom.DeviceError
 	var te *opencbm.ToolError
-	q := func(t string) map[string]any { return map[string]any{"Text": capText(t, 200)} }
+	q := func(t string) map[string]any {
+		return map[string]any{"Text": strings.TrimRight(capText(t, 200), ". \t")}
+	}
 	switch {
 	case errors.As(err, &de):
 		return s.tr.TF("hw_err_device", q(de.Text))

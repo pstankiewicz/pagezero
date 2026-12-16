@@ -291,3 +291,35 @@ func TestHardwareErrorsNameTheNextStep(t *testing.T) {
 		}
 	}
 }
+
+// The tool's text stands as its own quoted sentence, and without a text the
+// sentence is gone, with no double space (A13-P5).
+func TestHardwareToolTextIsItsOwnSentence(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &state{tr: tr}
+		for _, base := range []error{opencbm.ErrNoDrive, opencbm.ErrFailed} {
+			with := s.hwErrText(&opencbm.ToolError{Err: base, Text: "no drive found."})
+			if !strings.Contains(with, "“no drive found”.") && !strings.Contains(with, "„no drive found”.") {
+				t.Errorf("%s %v: tool text not quoted as a sentence: %q", lang, base, with)
+			}
+			if strings.Contains(with, "found.”") || strings.Contains(with, "found..") {
+				t.Errorf("%s %v: stop inside the quote: %q", lang, base, with)
+			}
+			without := s.hwErrText(&opencbm.ToolError{Err: base})
+			if strings.Contains(without, "  ") || strings.Contains(without, "“") || strings.Contains(without, "„") || strings.Contains(without, "{{") {
+				t.Errorf("%s %v: %q", lang, base, without)
+			}
+			bare := s.hwErrText(base)
+			if bare != without {
+				t.Errorf("%s %v: bare %q differs from empty text %q", lang, base, bare, without)
+			}
+		}
+		if got := s.hwErrText(sdcopy.ErrNotDir); got == "" || got[0] >= 'A' && got[0] <= 'Z' || strings.HasPrefix(got, "F") {
+			t.Errorf("%s notdir starts with a capital: %q", lang, got)
+		}
+	}
+}
