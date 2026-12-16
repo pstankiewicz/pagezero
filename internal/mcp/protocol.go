@@ -24,6 +24,7 @@ import (
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // Protocol versions the server speaks, newest first. A client that asks for
@@ -36,6 +37,10 @@ const (
 	MaxMessage = 1 << 20
 	// maxPending is how many tool calls may be in progress at once.
 	maxPending = 8
+	// drainGrace is how long a wait for the emulator goes on after the input
+	// ended; drainCap bounds the answers of all calls in progress.
+	drainGrace = 2 * time.Second
+	drainCap   = 10 * time.Second
 )
 
 // JSON-RPC error codes.
@@ -140,6 +145,7 @@ type Server struct {
 	initialized atomic.Bool
 	pending     atomic.Int32
 	sem         chan struct{} // one tool at a time
+	drain       chan struct{} // closed shortly after the input ended
 
 	cmu      sync.Mutex
 	cancels  map[string]context.CancelFunc // by request ID
@@ -151,6 +157,7 @@ type Server struct {
 func NewServer(cfg Config, out io.Writer) *Server {
 	s := &Server{cfg: cfg.withDefaults(), out: transport{w: out}, sem: make(chan struct{}, 1), cancels: map[string]context.CancelFunc{}}
 	s.wake = make(chan struct{}, 1)
+	s.drain = make(chan struct{})
 	return s
 }
 
@@ -185,7 +192,19 @@ func (s *Server) Serve(ctx context.Context, in io.Reader) error {
 		}
 	}()
 	defer func() {
-		cancel() // ends the calls in progress
+		// The input ended: the calls in progress still answer. Waits for
+		// the emulator end after a short grace, and everything is cut after
+		// drainCap.
+		timer := time.AfterFunc(drainGrace, func() { close(s.drain) })
+		done := make(chan struct{})
+		go func() { s.wg.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(drainCap):
+		case <-ctx.Done():
+		}
+		timer.Stop()
+		cancel() // ends the calls still in progress
 		s.wg.Wait()
 		s.Close()
 	}()
