@@ -13,6 +13,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 ### Added
 
 - User snippets with tab stops: `snippets/<language>.toml` in PageZero's folder and in `.pagezero/snippets/` of a project, with `$1`, `${1:default}`, `${1|a,b|}`, `$0` and mirrored stops. Snippets appear in the completion list and in `Edit > Insert Snippet…`; `Edit > Edit Snippets…` opens or makes your file. Tab and Shift+Tab move between stops; a few assembly and BASIC snippets are built in. Mistakes in a file show in the Problems panel.
+- Command-line mode without a window: `pagezero build`, `pagezero test` and `pagezero run` (and `pagezero help`) build a project, run its 6502 unit tests and run it in the emulator with the same code as the IDE, for Makefiles, scripts and local CI. Problems print as `file:line:col: severity: message` or, with `-json`, as one JSON document; exit codes are 0 ok, 1 build or tests failed, 2 usage or project error. A folder that is not trusted is refused for KickAssembler and TRSE builds, as in the IDE. See manual section 3.4. On Windows the release program is a window program, so `cmd` and PowerShell do not wait for it; use `start /wait` (see the manual).
+- Inline values while debugging: at a stop, the lines near the stop line show the registers, the bytes at the addresses and pointers they use (and the variables of a BASIC line) at their end, with values that changed since the previous stop in a theme colour. `Debug > Options > Inline Values at Stop`, palette, Settings > Debugger; on by default.
 - New Tile/Map Project has presets 4x2 and 2x4 (1x1, 2x1, 1x2, 2x2, 4x2, 2x4, 4x4); the buttons wrap onto a second row in a narrow window.
 
 ### Changed

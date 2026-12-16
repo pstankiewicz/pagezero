@@ -18,9 +18,46 @@ synthetic data.*
 
 ## Contents
 
-[Features](#features) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
+[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
 [Requirements](#requirements) · [Documentation](#documentation) ·
 [Building from source](#building-from-source) · [Status](#status) · [Licence](#licence)
+
+## PageZero and other C64 tools
+
+✅ yes · ◐ partly · ❌ not found in the tool's documentation
+
+| | **PageZero** | C64 Studio | CBM prg Studio | VS64 (VS Code) | Retro Debugger | TRSE | C64 Dev Machine |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| Native on macOS, Windows and Linux (also arm64) | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Free and open source | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ | ❌ |
+| Six assemblers, three C compilers, Prog8 and BASIC dialects in one IDE | ✅ | ◐ | ◐ | ◐ | ❌ | ❌ | ❌ |
+| Source-level debugger in VICE | ✅ | ✅ | ◐ | ✅ | ◐ | ◐ | ❌ |
+| Step back (reverse debugging) | ✅ | ❌ | ❌ | ❌ | ◐ | ❌ | ❌ |
+| Profiler and raster timeline | ✅ | ❌ | ❌ | ❌ | ◐ | ❌ | ❌ |
+| Live cycles and bytes of every line, without a build | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ◐ |
+| Every one of the 65536 memory cells explained on hover | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 6502 unit tests without an emulator | ✅ | ❌ | ❌ | ◐ | ❌ | ❌ | ❌ |
+| Code coverage in the gutter | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Game tests from recorded joystick and keys | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Debugging 1541 drive code | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
+| Sprite, character, bitmap and map editors | ✅ | ✅ | ✅ | ❌ | ◐ | ✅ | ✅ |
+| FLI and NUFLI editors | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| SID player, HVSC browser and tracker integration | ✅ | ❌ | ◐ | ❌ | ❌ | ◐ | ◐ |
+| D64, D71, D81, tapes and cartridges | ✅ | ✅ | ◐ | ❌ | ◐ | ◐ | ◐ |
+| Ultimate 64 and 1541 Ultimate II+ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Built-in Git panel | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Vim mode, VS Code and JetBrains keymaps | ✅ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| VIC-20, Plus/4, C128, Commander X16 and MEGA65 | ✅ | ◐ | ◐ | ◐ | ❌ | ◐ | ❌ |
+| Encyclopedia of C64 techniques with runnable code | ✅ | ❌ | ❌ | ❌ | ❌ | ◐ | ◐ |
+| Tutorials that check the running machine | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ◐ |
+| Screen reader support | ✅ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| Imports C64 Studio and CBM prg Studio projects | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Built-in emulator (no VICE needed) | ❌ | ❌ | ◐ | ❌ | ✅ | ✅ | ✅ |
+
+The other tools' columns come from their web pages and manuals as of
+December 2026, not from running them; a ❌ means we did not find the feature
+there, not that it is proven missing. Corrections are welcome: open an issue.
+Sources and details: [`docs/competition.md`](docs/competition.md).
 
 ## Features
 

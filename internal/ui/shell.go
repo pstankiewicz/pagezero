@@ -87,6 +87,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdViewWordWrap, s.toggleWrap)
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
 	d.On(ide.CmdViewInlayHints, func() { s.setInlay(!s.inlay, true) })
+	d.On(ide.CmdInlineValues, func() { s.setInlineValues(!s.inlineVals, true) })
 	d.On(ide.CmdViewGitMarkers, func() { s.setGitMarkers(!s.gitMarks, true) })
 	d.On(ide.CmdViewLanguageEn, func() { s.setUILanguage("en", true) })
 	d.On(ide.CmdViewLanguagePl, func() { s.setUILanguage("pl", true) })

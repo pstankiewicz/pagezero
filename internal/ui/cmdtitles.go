@@ -262,6 +262,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_debug_undoLastStep")
 	case ide.CmdLivePreview:
 		return s.tr.T("cmd_debug_livePreview")
+	case ide.CmdInlineValues:
+		return s.tr.T("cmd_debug_inlineValues")
 	case ide.CmdApplyOnSave:
 		return s.tr.T("cmd_run_applyOnSave")
 	case ide.CmdRewindList:
