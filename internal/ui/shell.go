@@ -127,6 +127,7 @@ func (s *state) registerShellCommands() {
 	s.registerSnippetCommands()
 	s.registerMacroCommands()
 	s.registerVarsCommands()
+	s.registerFlowCommands()
 	d.On(ide.CmdEditUndoBulk, s.undoBulk)
 	d.On(ide.CmdEditUndoDelete, s.undoLastDelete)
 	d.On(ide.CmdTabNext, func() { s.stepMRU(1) })
@@ -516,6 +517,13 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.vars.visible {
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutVarsMap(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
+		if s.flow.visible {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutFlow(gtx)
 				below += d.Size.Y
 				return d
 			}))

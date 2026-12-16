@@ -5156,6 +5156,89 @@ that ran. The commands are also in the palette; they have no default key.
   a second; the program goes on afterwards.
   attributed to the tune.
 
+### 12.2 The Flow view
+
+`View > Panels > Flow` (`view.flow`, also in the command palette) opens a
+bottom panel with the call graph of an assembly program and the chain of its
+raster interrupts. `flow.refresh` ("Refresh Flow") builds the graph again.
+The command is disabled with a reason when no project is open, or when the
+project has no assembly file or assembly build to read ("Flow needs an
+assembly program ...").
+
+**What is read.** The graph comes from the built-in assembler's result for the
+shown assembly file (or the source of the first assembly target), including
+unsaved edits, the way the gutter columns are made. When the built-in
+assembler cannot read the program (an external assembler such as KickAssembler
+or ca65, or errors in the source), the program file and the debug information
+of the last successful build are used instead; the line above the graph says
+which source was used ("Source: built-in assembler, main.asm" or "Source: last
+build with ..."). From the build, bytes that the address map marks as data are
+skipped; ACME and some others do not mark data, so data inside code can show
+up as odd instructions. The graph is built on a goroutine when the view opens,
+after a build and after a save of an assembly file while the view is open; a
+hidden view does no work.
+
+**Routines.** A routine is a global label that is the target of a `JSR`, the
+program start (the `SYS` target of a BASIC stub at `$0801`, else the first
+instruction), the target of an interrupt vector store, or the target of a
+`JMP` that no code falls into (it follows an `RTS`, `RTI` or `JMP`, or a gap).
+A routine runs from its label to the next one. Bytes and cycles are the sums
+over its instructions; cycles are the base counts, every instruction counted
+once, so a loop is not multiplied.
+
+**Edges.**
+- A solid line is a `JSR`.
+- A dashed line is a `JMP` to another routine (a tail call).
+- A thick orange line is "sets the vector": the routine stores the address of
+  a handler in `$0314/$0315` (KERNAL IRQ), `$0316/$0317` (BRK), `$0318/$0319`
+  (KERNAL NMI), `$FFFE/$FFFF` (hardware IRQ) or `$FFFA/$FFFB` (hardware NMI).
+  The address is found from immediate loads (`lda #<irq`, `ldx #>irq`, also
+  through `tax`, `tay`, `txa`, `tya`) followed by the stores. A store of only
+  the low byte (handlers in one page) takes the high byte from the latest
+  earlier store to the same vector. A vector set to an address outside the
+  program (for example `$EA31`) is shown as a routine outside the program.
+  Calls through a pointer, `JMP (addr)`, indexed stores and values computed at
+  run time are not followed.
+
+**Layout.** Routines are in columns from the entry points on the left, by the
+longest path with the edges that close a cycle left out, ordered in each
+column by the average row of the neighbours. The layout is the same every
+time. At most 400 routines are shown; a box "More routines: N" at the bottom
+shows 400 more (click it, or press Enter with nothing selected). Finding a
+routine that is hidden shows it.
+
+**Interrupt chain.** The strip on the right is one video frame (PAL 312 lines,
+NTSC 263; the PAL/NTSC button switches). Each handler is a mark at the raster
+line the installing code stored in `$D012` (the store nearest to the vector
+store in the same routine; bit 8 from the nearest `$D011` store, else the
+latest earlier one), in the order the handlers chain, for example
+"1. irq1 50", "2. irq2 200". When a raster timeline of the current build exists
+(Profile), the measured first and last line of each handler is drawn as a bar
+on the strip and written next to its mark. A timeline of an older build is not
+shown, and the side list says so.
+
+**Using it.**
+- Click selects a routine; double click, or Enter, opens its source at the
+  label. The side list shows the selected routine's role, file and line, bytes
+  and cycles, measured lines, and every edge into and out of it; clicking a
+  row selects that routine, so every routine and every edge can be reached
+  without the graph. With nothing selected the list shows the interrupt chains.
+- Arrow keys: Up and Down go to the previous and next routine in reading
+  order (so all of them can be reached), Right goes to the nearest routine the
+  selection leads to, Left to the nearest one that leads to it.
+- Drag to pan, the wheel pans, Ctrl or Cmd with the wheel zooms, `+` and `-`
+  zoom, `0` or `F` fits the graph to the panel. The buttons in the header do
+  the same. Escape closes the panel.
+- The filter field highlights routines by name or file and selects the first;
+  Enter in it goes to the next match.
+
+*What was and was not verified.* Tested with synthetic sources (calls, tail
+calls, KERNAL and hardware vectors, chained raster handlers with `$D012` and
+`$D011`), a synthetic raster timeline, and both locales at narrow and wide
+sizes. Not tried with the real ACME, 64tass, KickAssembler, ca65 or DASM
+output, nor with a program run in VICE; the vector and raster line detection
+is static and misses values computed at run time.
+
 ## 13. Documentation of every memory cell
 
 PageZero has built-in, offline documentation of all 65536 addresses of the
