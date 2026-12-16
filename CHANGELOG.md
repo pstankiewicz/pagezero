@@ -43,6 +43,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- `pagezero test` and the MCP `test` tool print the 6502 test messages as text (in the language of the settings for the command line), not as internal codes such as `t65_label`.
+- A missing tool is reported with the next step ("locate it in the Tools window (Tools > Tools and Emulators) or put it in PATH"), not with a settings key.
+- Command line: errors, refusals and failures go to the standard error and results to the standard output; `-json` stays on the standard output and no longer escapes `>`; `help --help`, `<command> --help` and `help <command>` agree and exit 0, also for mcp, lsp and dap.
+- MCP: bad arguments name the argument and the type it needs; a missing project folder says it does not exist; `memory_doc` and `asm_info` work in a folder that is not trusted; the trust refusal shows the whole path (a long one keeps its start and its last folders); results are not HTML-escaped.
+- LSP: one mistake no longer shows two errors at the same position; the more specific message stays.
 - A MEGA65 (xemu) or Commander X16 emulator no longer outlives a failed session: it runs in its own process group and Stop ends the whole group; on Linux it also ends when PageZero dies.
 
 ## [1.4.0] - 2026-12-15

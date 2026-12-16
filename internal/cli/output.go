@@ -1,12 +1,12 @@
 package cli
 
 import (
-	"unicode/utf8"
 	"bytes"
 	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"pagezero/internal/toolchain"
 )

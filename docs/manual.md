@@ -349,8 +349,13 @@ The file is relative to the project and uses forward slashes on every system;
 the line and the column are left out when the tool gave none. After the
 problems comes one summary line (`main: built build/main.prg, 8 bytes (zpasm,
 debug profile, loads at $0801).`, `main: build failed, 2 errors, 0 warnings.`,
-`6502 tests: 1 passed, 1 failed, 0 need ROMs.`). Everything goes to the
-standard output; arguments that make no sense go to the standard error. The
+`6502 tests: 1 passed, 1 failed, 0 need ROMs.`). Results go to the standard
+output. Lines with severity `error`, the reason a command could not start and
+arguments that make no sense go to the standard error, so `pagezero build >
+log` still shows the reason on the terminal; `-json` always goes to the
+standard output. Test messages are in English unless the language in the
+settings says otherwise. `pagezero <command> -h` and `pagezero help <command>`
+print the same help on the standard output. The
 text of a message is cut at 1000 characters and a command prints at most 1000
 problems.
 
@@ -442,7 +447,8 @@ file); it defaults to the folder the client starts the program in.
 
 **Trust.** The folder must be trusted, as for the command line
 ([section 18](#18-trusted-folders)). In a folder that is not trusted every tool
-except `project_info` returns an error that says: open the folder in PageZero
+except `project_info`, `memory_doc` and `asm_info` (they read no project file
+and run nothing) returns an error that says: open the folder in PageZero
 and choose `File > Trust Project Folder`, then call the tool again. The server
 never trusts a folder by itself, and the agent has no tool for it.
 
