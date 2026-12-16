@@ -229,66 +229,65 @@ func (s *state) varsMessage(d problems.Problem) (string, bool) {
 			data["Desc"] = text
 		}
 	}
-	t := s.tr.TF
 	switch d.Key {
 	case "var_toml":
-		return t("var_toml", data), true
+		return s.tr.TF("var_toml", data), true
 	case "var_too_big":
-		return t("var_too_big", data), true
+		return s.tr.TF("var_too_big", data), true
 	case "var_too_many":
-		return t("var_too_many", data), true
+		return s.tr.TF("var_too_many", data), true
 	case "var_unknown_key":
-		return t("var_unknown_key", data), true
+		return s.tr.TF("var_unknown_key", data), true
 	case "var_forbidden_key":
-		return t("var_forbidden_key", data), true
+		return s.tr.TF("var_forbidden_key", data), true
 	case "var_bad_value":
-		return t("var_bad_value", data), true
+		return s.tr.TF("var_bad_value", data), true
 	case "var_missing":
-		return t("var_missing", data), true
+		return s.tr.TF("var_missing", data), true
 	case "var_bad_name":
-		return t("var_bad_name", data), true
+		return s.tr.TF("var_bad_name", data), true
 	case "var_dup_name":
-		return t("var_dup_name", data), true
+		return s.tr.TF("var_dup_name", data), true
 	case "var_bad_type":
-		return t("var_bad_type", data), true
+		return s.tr.TF("var_bad_type", data), true
 	case "var_size_conflict":
-		return t("var_size_conflict", data), true
+		return s.tr.TF("var_size_conflict", data), true
 	case "var_bad_kind":
-		return t("var_bad_kind", data), true
+		return s.tr.TF("var_bad_kind", data), true
 	case "var_zp_range":
-		return t("var_zp_range", data), true
+		return s.tr.TF("var_zp_range", data), true
 	case "var_ram_in_zp":
-		return t("var_ram_in_zp", data), true
+		return s.tr.TF("var_ram_in_zp", data), true
 	case "var_ram_no_range":
-		return t("var_ram_no_range", data), true
+		return s.tr.TF("var_ram_no_range", data), true
 	case "var_ram_outside":
-		return t("var_ram_outside", data), true
+		return s.tr.TF("var_ram_outside", data), true
 	case "var_addr_end":
-		return t("var_addr_end", data), true
+		return s.tr.TF("var_addr_end", data), true
 	case "var_overlap":
-		return t("var_overlap", data), true
+		return s.tr.TF("var_overlap", data), true
 	case "var_clash":
-		return t("var_clash", data), true
+		return s.tr.TF("var_clash", data), true
 	case "var_cpu_port":
-		return t("var_cpu_port", data), true
+		return s.tr.TF("var_cpu_port", data), true
 	case "var_zp_full":
-		return t("var_zp_full", data), true
+		return s.tr.TF("var_zp_full", data), true
 	case "var_ram_full":
-		return t("var_ram_full", data), true
+		return s.tr.TF("var_ram_full", data), true
 	case "var_machine":
-		return t("var_machine", data), true
+		return s.tr.TF("var_machine", data), true
 	case "var_group_unused":
-		return t("var_group_unused", data), true
+		return s.tr.TF("var_group_unused", data), true
 	case "var_no_dialect":
-		return t("var_no_dialect", data), true
+		return s.tr.TF("var_no_dialect", data), true
 	case "var_path":
-		return t("var_path", data), true
+		return s.tr.TF("var_path", data), true
 	case "var_foreign":
-		return t("var_foreign", data), true
+		return s.tr.TF("var_foreign", data), true
 	case "var_write":
-		return t("var_write", data), true
+		return s.tr.TF("var_write", data), true
 	case "var_read":
-		return t("var_read", data), true
+		return s.tr.TF("var_read", data), true
 	}
 	return "", false
 }

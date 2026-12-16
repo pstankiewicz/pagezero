@@ -13,6 +13,7 @@ import (
 // users use as they are, and texts made of placeholders only. Any other
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
+	"vars_owner_basic": true, "vars_owner_kernal": true,
 	"gfx_new_sprite": true, "av_f_format": true, "av_item_sprite": true, "gfx_new_charset": true, "gfx_new_charset_mc": true,
 	"gfx_tm_tag_l": true, "start_title": true,
 	"task_git": true, "settings_cat_debugger": true, "settings_cat_emulator": true, "snap_default_name": true,
