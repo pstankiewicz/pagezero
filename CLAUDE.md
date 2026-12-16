@@ -50,7 +50,7 @@ original) for the spec.
   Paths from projects never escape the project root.
 - Project files never name programs to run.
 - Monitors and sockets listen on 127.0.0.1 only.
-- VICE in tests runs with `-sounddev dummy`.
+- VICE in tests runs with `-sounddev dummy`. Exception (owner, 2026-12-16): a test that must read the SID (dummy does not clock it) may use `-sounddev wav` writing into a temp folder.
 - Screenshots show only the app's own window, built from synthetic data, and
   are checked for personal data.
 - Code ported from the C64 Studio plugin (MIT) gets an attribution in
