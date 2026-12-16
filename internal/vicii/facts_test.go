@@ -36,7 +36,7 @@ func TestTickWalksTheFrame(t *testing.T) {
 	}
 }
 
-const nopLoop = `* = $c000
+const nopLoopSrc = `* = $c000
 start sei
 loop  nop
       jmp loop
@@ -60,7 +60,7 @@ func stalledIn(m *Machine, line int) (first, last, n int) {
 // first c-access in 15) to cycle 54: 40 c-accesses and 3 cycles of lead, 43 in
 // all; the CPU has 20 of the 63 cycles (Bauer 3.5, 3.6.3).
 func TestBadlineStun(t *testing.T) {
-	m, _ := run(t, PAL, nopLoop, 2, 1)
+	m, _ := run(t, PAL, nopLoopSrc, 2, 1)
 	if m.WriteInAEC != 0 {
 		t.Errorf("%d writes came while AEC was low", m.WriteInAEC)
 	}
