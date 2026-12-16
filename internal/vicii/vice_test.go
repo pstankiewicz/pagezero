@@ -263,12 +263,17 @@ func compareBorder(t *testing.T, v Variant, cases []borderCase) {
 	vs.waitFlag(borderStarted, 60*time.Second)
 	time.Sleep(2 * time.Second)
 	rows := vs.grabRows()
-	// The program's first line is line 52; the grab shows line y in row y-1
-	// (the first row of the display window, line 51, is row 50).
+	// The program's first line is line 52. The grab shows line y in row
+	// y-1 on PAL (the first row of the display window, line 51, is row 50)
+	// and in row y-20 on NTSC (measured, see docs/vicxray.md).
+	off := 1
+	if v == NTSC {
+		off = 20
+	}
 	for i, c := range cases {
 		line := 52 + i
 		want := modelShape(m, line)
-		got := imageShape(rows[line-1], 2, 1)
+		got := imageShape(rows[line-off], 2, 1)
 		if want != got {
 			t.Errorf("line %d (%s): model %+v, VICE %+v", line, c.Name, want, got)
 		}

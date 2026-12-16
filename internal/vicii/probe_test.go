@@ -225,27 +225,4 @@ func irq1Entries(m *Machine, line int) map[int]bool {
 	return set
 }
 
-func TestProbeStableScan(t *testing.T) {
-	for _, v := range []Variant{PAL, NTSC} {
-		for pre := 0; pre <= 4; pre++ {
-			for delay := 3; delay <= 30; delay++ {
-				m, lab := run(t, v, probeSourcePre(49, delay, pre, "", repeat(sample, 8)), 0, 12)
-				seen := map[string]bool{}
-				var pos string
-				for i := range m.rec.Instrs {
-					in := &m.rec.Instrs[i]
-					if in.PC == uint16(lab["stable"]) {
-						c := m.rec.Cycles[in.Start-m.rec.FirstCycle]
-						pos = fmt.Sprintf("%d:%d", c.VIC.Line, c.VIC.X)
-						seen[pos] = true
-					}
-				}
-				if len(seen) == 1 {
-					t.Logf("%v pre %d delay %d: stable at %s; first interrupt at %v", v, pre, delay, pos, irq1Entries(m, 49))
-				}
-			}
-		}
-	}
-}
-
 func fmtLine(f string, a ...any) string { return fmt.Sprintf(f, a...) }
