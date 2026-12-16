@@ -57,6 +57,11 @@ const (
 	CmdGitRebase           Command = "git.rebase"
 	CmdGitSubmodules       Command = "git.submodules"
 	CmdGitSubmodulesUpdate Command = "git.submodulesUpdate"
+	// The visual diff of graphics and music files: toggle it against the
+	// text diff, and step between the changes it shows.
+	CmdGitToggleVisualDiff Command = "git.toggleVisualDiff"
+	CmdGitNextAssetChange  Command = "git.nextAssetChange"
+	CmdGitPrevAssetChange  Command = "git.prevAssetChange"
 )
 
 // GitCommands lists them in menu order.
@@ -69,6 +74,7 @@ var GitCommands = []Command{
 	CmdGitNextConflict, CmdGitPrevConflict, CmdGitAcceptCurrent, CmdGitAcceptIncoming, CmdGitAcceptBoth,
 	CmdGitContinue, CmdGitAbort, CmdGitInit, CmdGitClone,
 	CmdGitRebase, CmdGitSubmodules, CmdGitSubmodulesUpdate,
+	CmdGitToggleVisualDiff, CmdGitNextAssetChange, CmdGitPrevAssetChange,
 }
 
 func init() { AllCommands = append(AllCommands, GitCommands...) }

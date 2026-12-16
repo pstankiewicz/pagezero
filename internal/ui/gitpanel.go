@@ -623,6 +623,9 @@ func (s *state) gitOpenDiff(r gitRow) {
 			if grp != ggUntracked && grp != ggConflict {
 				od.gitDiff = &gitDiffInfo{path: e.Path, staged: grp == ggStaged}
 			}
+			if src, ok := assetSrcOfEntry(e, grp); ok {
+				s.attachAssetDiff(od, src)
+			}
 		}
 	})
 }
