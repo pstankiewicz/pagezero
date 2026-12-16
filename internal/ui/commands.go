@@ -702,6 +702,9 @@ func (s *state) afterPanel(gtx layout.Context) {
 func (s *state) jump(p problems.Problem) bool {
 	abs, ok := s.scriptProblemPath(p)
 	if !ok {
+		abs, ok = s.snippetProblemPath(p)
+	}
+	if !ok {
 		if p.File == "" || s.ws.Project == nil {
 			return false
 		}

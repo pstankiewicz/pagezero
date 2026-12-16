@@ -158,6 +158,7 @@ var sameInPolish = map[string]bool{
 	"dbg_badge_label":             true,
 	"dbg_group_cpu":               true,
 	"dbg_raster_label":            true,
+	"snip_detail":                 true,
 	"tool_error":                  true,
 	"tbl_off":                     true,
 	"txt_petscii":                 true,

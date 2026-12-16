@@ -268,6 +268,12 @@ const (
 	CmdEditAddCaretBelow        Command = "edit.addCaretBelow"
 	CmdEditCollapseCarets       Command = "edit.collapseCarets"
 
+	// CmdEditInsertSnippet lists the snippets of the file's language and
+	// inserts the chosen one; CmdEditOpenSnippets opens (and first makes) the
+	// user's snippet file of that language.
+	CmdEditInsertSnippet Command = "edit.insertSnippet"
+	CmdEditOpenSnippets  Command = "edit.openSnippets"
+
 	// Find and replace. The find bar works on the shown editor; the two "in
 	// files" commands search the project folder.
 	CmdEditFind             Command = "edit.find"
@@ -433,7 +439,7 @@ var AllCommands = []Command{
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,
-	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
+	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets, CmdEditInsertSnippet, CmdEditOpenSnippets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewFoldComments, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl,

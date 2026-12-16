@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- User snippets with tab stops: `snippets/<language>.toml` in PageZero's folder and in `.pagezero/snippets/` of a project, with `$1`, `${1:default}`, `${1|a,b|}`, `$0` and mirrored stops. Snippets appear in the completion list and in `Edit > Insert Snippet…`; `Edit > Edit Snippets…` opens or makes your file. Tab and Shift+Tab move between stops; a few assembly and BASIC snippets are built in. Mistakes in a file show in the Problems panel.
 - New Tile/Map Project has presets 4x2 and 2x4 (1x1, 2x1, 1x2, 2x2, 4x2, 2x4, 4x4); the buttons wrap onto a second row in a narrow window.
 
 ### Changed

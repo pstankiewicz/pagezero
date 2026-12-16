@@ -250,6 +250,11 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(k == gfxed.KindFLI || k == gfxed.KindNUFLI, whyGfx)
 	case ide.CmdGfxExportBins:
 		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindTiles, whyGfx)
+	case ide.CmdEditInsertSnippet:
+		t := s.fgroup().cur()
+		return gate(t != nil && t.od != nil && t.ed.SnippetOK(), whyFile)
+	case ide.CmdEditOpenSnippets:
+		return gate(code && s.userSnippetDir() != "", whyFile)
 	case ide.CmdEditUndo:
 		if t := s.fgroup().cur(); t != nil && t.dt != nil {
 			return gate(t.dt.writable() && len(t.dt.undo) > 0, whyGeneric)
@@ -410,6 +415,7 @@ func (s *state) initMenu() {
 					ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindPreserveCase), sepItem,
 				cmds(ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles, ide.CmdEditUndoBulk, ide.CmdEditUndoDelete),
 				[]menuItem{{label: s.tr.T("menu_undo_delete_list"), disabled: len(s.trashStack) < 2, sub: s.undoDeleteItems}}, sepItem,
+				cmds(ide.CmdEditInsertSnippet, ide.CmdEditOpenSnippets), sepItem,
 				cmds(ide.CmdEditRename, ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditAutoNumber, ide.CmdEditVim), sepItem,
 				cmds(ide.CmdEditContextMenu, ide.CmdQuickFix))
 		}},

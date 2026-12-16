@@ -11,6 +11,14 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.tr.T("why_recording")
 	}
 	switch c {
+	case ide.CmdEditInsertSnippet:
+		if t := s.fgroup().cur(); t != nil && t.od != nil {
+			return s.tr.T("why_snippet_here")
+		}
+	case ide.CmdEditOpenSnippets:
+		if s.userSnippetDir() == "" && s.fgroup().cur() != nil {
+			return s.tr.T("why_snippet_nodir")
+		}
 	case ide.CmdFileCloseFolder:
 		return s.tr.T("why_no_folder")
 	case ide.CmdFileSaveAll:

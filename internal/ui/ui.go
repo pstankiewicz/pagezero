@@ -288,6 +288,7 @@ type state struct {
 	nm         nativeMenu // the system's menu bar (macOS)
 	pal        palette
 	scr        scriptState               // user scripts (scripts.go)
+	snip       snipState                 // snippets (snippets.go)
 	binReq     bool                      // the hex tab takes the keyboard on the next frame
 	toolMem    map[string][]toolMemField // the last values of the tool dialogs, this session
 	td         *toolDlg                  // the open tool dialog (tables, gradients, text, calculator)
@@ -723,6 +724,7 @@ func (s *state) layout(gtx layout.Context) {
 	defer func() { s.gtx = layout.Context{} }()
 	s.poll()
 	s.scriptsPoll()
+	s.snipPoll()
 	s.lspPoll()
 	s.assistPoll()
 	s.csPoll()
