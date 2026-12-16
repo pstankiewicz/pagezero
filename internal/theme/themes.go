@@ -160,6 +160,10 @@ func build(s spec) *Theme {
 	if !s.dark {
 		tint = 0.18
 	}
+	exec, execDrive := Mix(bg, rgb(s.green), tint), Mix(bg, rgb(s.cyan), tint)
+	// Inline debug values sit on the editor background, the current line and
+	// the stop line tints, so they are AA body text on all of them.
+	inlineBgs := []color.NRGBA{bg, cur, exec, execDrive}
 	e := view.Style{
 		Background:     bg,
 		Gutter:         rgb(s.gutter),
@@ -169,10 +173,11 @@ func build(s spec) *Theme {
 		Caret:          ensure(rgb(s.caret), AAUI, s.dark, bg, cur),
 		Bulb:           kind(s.yellow),
 		Bookmark:       kind(s.purple),
-		ValueChanged:   kind(s.orange),
+		InlineText:     ensure(rgb(s.gutterText), AABody, s.dark, inlineBgs...),
+		ValueChanged:   ensure(kind(s.orange), AABody, s.dark, inlineBgs...),
 		Breakpoint:     kind(s.red),
-		Exec:           Mix(bg, rgb(s.green), tint),
-		ExecDrive:      Mix(bg, rgb(s.cyan), tint),
+		Exec:           exec,
+		ExecDrive:      execDrive,
 		DriveArrow:     kind(s.cyan),
 		ChangeAdded:    kind(s.green),
 		ChangeModified: kind(s.blue),
