@@ -6544,6 +6544,56 @@ no keychain support: the password stays in the settings file as plain text,
 so use one that you use nowhere else, and the status line says so. Only addresses on the local network are accepted, over
 plain HTTP. This was tested only against a fake server ([section 25](#25-what-was-and-was-not-verified)).
 
+### 17.1 TeensyROM, SD cards and a real 1541
+
+Three more ways to put a build on real hardware, all in `Build > Real
+Hardware` and in the command palette. They are set in `Settings > Real
+hardware` (the keys are in `settings.toml`, table `[hardware]`; a project file
+never names a port, a folder or a program). The sources of every protocol and
+command line are in [`docs/hardware.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/hardware.md).
+None of this was tried on the real hardware ([section 25](#25-what-was-and-was-not-verified)).
+
+- **Send to TeensyROM** (`hardware.teensyrom`) builds the target and sends
+  the `.prg` over the USB serial port of a TeensyROM cartridge, then starts
+  it. In Settings choose the **TeensyROM port** (Enter or Right steps through
+  the ports found now, Left steps back; the usbmodem or ttyACM or COM ports)
+  and, when needed, **TeensyROM stores files on** (SD card, the default, or
+  USB drive). PageZero puts the file in `/PageZero/` on that storage (a file
+  of an earlier send is replaced) and launches it. **Test TeensyROM
+  Connection** (`hardware.teensyromTest`) asks the cartridge for its firmware
+  and version. The cartridge must show its menu (not the minimal firmware, not
+  a running program that blocks commands); the messages say so. Only a
+  `.prg` is sent; a cartridge or disk image is not.
+- **Copy to SD Card…** (`hardware.sdcard`) writes the build output (`.prg`,
+  `.crt`, `.d64`, `.d71`, `.d81`, `.g64`, `.t64`, `.tap`) to a folder you
+  choose, normally the root of the mounted card of a Kung Fu Flash, an SD2IEC
+  or a Pi1541. The name is made safe (letters, digits, `-` and `_`, at most 16
+  characters, no spaces). A file of that name already on the card is replaced
+  only after you say yes. The write goes through a temporary file, so a pulled
+  card never holds half a program. When it is done, eject the card in your
+  system before you pull it out. With **SD card folder** set in Settings the
+  dialog is skipped. Kung Fu Flash also has a USB port with the EasyFlash 3
+  protocol; PageZero does not use it (its only host program is
+  `ef3usb` from the Kung Fu Flash repository, see `docs/hardware.md`).
+- **Write Disk to 1541…** (`hardware.disk1541`) writes the `.d64` of a disk
+  target to a real 1541 through a ZoomFloppy or another OpenCBM adapter, with
+  `d64copy` of your OpenCBM installation (and `cbmctrl detect` to look for
+  the drive first). `d64copy` and `cbmctrl` are in the Tools window (install
+  with Homebrew `opencbm` on macOS, apt `opencbm` on Debian and Ubuntu; on
+  Windows install OpenCBM from its web page and use Locate). The drive number
+  (8 to 11) is in Settings. Before it writes, a question names the drive and
+  says the disk in it will be overwritten (the default button is Cancel).
+  The progress shows in the status bar; Stop cancels (d64copy then resets
+  the bus). **Test 1541 Drive** (`hardware.driveTest`) runs `cbmctrl detect`.
+  The exit status of `d64copy` is not trusted (it is 0 after a failed
+  copy); the copy counts as done only when `d64copy` reports the blocks it
+  copied and no fatal message.
+
+A command that cannot run says why in the menu, the palette and the status
+line: no port chosen, OpenCBM not set up, or a target that builds another kind
+of file. TeensyROM and the 1541 are C64 hardware, so they are off in projects
+of other machines; the card copy works for every machine.
+
 ## 18. Trusted folders
 
 Some features run a program on files of the folder you opened: a
@@ -6931,6 +6981,13 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   Xemu master e2a668f built from source. The MEGA65 ROM
   itself (`MEGA65.ROM`) was not available, so BASIC 65 programs and the
   templates were not run in the emulator, and no real MEGA65 was tried.
+- **Not tested with the real hardware:** TeensyROM (the protocol framing was
+  tested against a fake cartridge written from the documented protocol; the
+  serial port code for macOS, Linux and Windows was only compiled), the SD
+  card copy (tested on temporary folders, not on a real card or a Windows
+  drive letter), and writing a disk to a real 1541 with OpenCBM (tested with
+  fake `d64copy` and `cbmctrl` scripts that print what the OpenCBM sources
+  print). See [section 17](#17-ultimate-64-and-1541-ultimate-ii).
 - **Not tested with the real thing:** Ultimate 64 and U2+ (only a fake
   server; this includes the reset-and-run check), the Windows Credential
   Manager backend (cross-built only), Simons' BASIC and TSB images, the editors of GoatTracker and
