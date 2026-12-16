@@ -156,7 +156,7 @@ func TestBuildTextAndJSON(t *testing.T) {
 	}
 
 	code, out, _ = exec(t, Env{}, "build", "-json", root)
-	var doc buildDoc
+	var doc BuildDoc
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatalf("not one JSON document: %v\n%s", err, out)
 	}
@@ -194,7 +194,7 @@ func TestBuildFailureAndProblemFormat(t *testing.T) {
 		t.Fatalf("output:\n%s", out)
 	}
 	code, out, _ = exec(t, Env{}, "build", "-json", root)
-	var doc buildDoc
+	var doc BuildDoc
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestProjectProblemsExitTwo(t *testing.T) {
 	}
 	// the JSON mode answers with a document too
 	code, out, _ := exec(t, Env{}, "build", "-json", empty)
-	var doc buildDoc
+	var doc BuildDoc
 	if err := json.Unmarshal([]byte(out), &doc); err != nil || code != ExitUsage || doc.OK || len(doc.Problems) != 1 {
 		t.Errorf("json: %d %q %v", code, out, err)
 	}
@@ -290,7 +290,7 @@ func TestBuildRespectsTrust(t *testing.T) {
 		t.Fatalf("untrusted: %d %q", code, out)
 	}
 	code, out, _ = exec(t, env(false), "build", "-json", root)
-	var doc buildDoc
+	var doc BuildDoc
 	if err := json.Unmarshal([]byte(out), &doc); err != nil || code != ExitUsage || doc.OK || !strings.Contains(doc.Error, "Trust Project Folder") {
 		t.Fatalf("untrusted json: %d %q", code, out)
 	}
@@ -350,7 +350,7 @@ func TestTestPassAndFail(t *testing.T) {
 	}
 
 	code, out, _ = exec(t, Env{}, "test", "-json", root)
-	var doc testDoc
+	var doc TestDoc
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -378,7 +378,7 @@ func TestTestAllPass(t *testing.T) {
 		t.Fatalf("%d %q", code, out)
 	}
 	code, out, _ = exec(t, Env{}, "test", "-json", root)
-	var doc testDoc
+	var doc TestDoc
 	if err := json.Unmarshal([]byte(out), &doc); err != nil || code != ExitOK || !doc.OK || doc.Problems == nil {
 		t.Fatalf("%d %v %s", code, err, out)
 	}

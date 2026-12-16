@@ -1,0 +1,84 @@
+package cli
+
+import (
+	"bytes"
+
+	"pagezero/internal/ide"
+	"pagezero/internal/project"
+	"pagezero/internal/settings"
+	"pagezero/internal/toolchain"
+)
+
+// Workspace is a project opened for a caller that is not the command line,
+// the MCP server. It runs the same build and test code as the commands, with
+// the same trusted-folder rules, and returns the documents the -json output
+// prints instead of printing them.
+type Workspace struct {
+	c *cmd
+	l *loaded
+}
+
+// Open loads the project in dir (the folder or its pagezero.toml) and picks
+// the target ("" is the first). On failure the problems say what is wrong.
+// The settings are read again by every Open, so a change of the trusted
+// folders counts at once.
+func Open(dir, target string, env Env) (*Workspace, []Problem) {
+	c := &cmd{env: env.withDefaults()}
+	l, probs := c.open(&options{dir: dir, target: target})
+	if l == nil {
+		return nil, probs
+	}
+	return &Workspace{c: c, l: l}, nil
+}
+
+// Project is the loaded project.
+func (w *Workspace) Project() *project.Project { return w.l.p }
+
+// Target is the name of the target the workspace works on.
+func (w *Workspace) Target() string { return w.l.target }
+
+// Settings are the user's settings as read by Open.
+func (w *Workspace) Settings() settings.Settings { return w.l.set }
+
+// Trusted says whether the user trusts the project folder.
+func (w *Workspace) Trusted() bool { return w.l.trusted }
+
+// Build builds the target the way pagezero build does.
+func (w *Workspace) Build(rebuild bool) BuildDoc {
+	doc, _ := w.c.buildReport(w.l, rebuild)
+	return doc
+}
+
+// Test runs the 6502 tests the way pagezero test does: of the target of the
+// workspace, or of every target when all is set. Only the tests whose name
+// contains pattern run (any case).
+func (w *Workspace) Test(all bool, pattern string) TestDoc {
+	target := w.l.target
+	if all {
+		target = ""
+	}
+	doc, _, _ := w.c.runTests(w.l, target, pattern)
+	return doc
+}
+
+// DescribeRun words why a run that went through the controller did not start
+// or ended badly, as pagezero run says it. It is empty for a run that is
+// going well.
+func (w *Workspace) DescribeRun(st ide.Status) string {
+	var buf bytes.Buffer
+	c := &cmd{env: w.c.env}
+	c.env.Stdout = &buf
+	switch st.Kind {
+	case ide.KindBuildFailed, ide.KindCancelled, ide.KindError, ide.KindNoVice, ide.KindNoDialect,
+		ide.KindNotC64, ide.KindC64Only, ide.KindBadSIDChips, ide.KindCrashed:
+		c.runFailed(st, w.l)
+	}
+	return oneLine(buf.String(), 4*maxMessage)
+}
+
+// ProblemsOf converts the diagnostics of a tool to problems, as the commands
+// print them.
+func ProblemsOf(ds []toolchain.Diagnostic) []Problem { return capProblems(problemsOf(ds)) }
+
+// OneLine makes text from outside fit one line, cut after max bytes.
+func OneLine(s string, max int) string { return oneLine(s, max) }

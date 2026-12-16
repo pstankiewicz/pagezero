@@ -11,9 +11,9 @@ import (
 	"pagezero/internal/toolchain"
 )
 
-// buildDoc is the JSON document of pagezero build -json. See the manual,
+// BuildDoc is the JSON document of pagezero build -json. See the manual,
 // section "Command line", for the meaning of the fields.
-type buildDoc struct {
+type BuildDoc struct {
 	Command string `json:"command"` // "build"
 	OK      bool   `json:"ok"`
 	Project string `json:"project,omitempty"` // absolute path of the project folder
@@ -101,18 +101,11 @@ func rel(p *project.Project, abs string) string {
 	return filepath.ToSlash(abs)
 }
 
-// build is the command pagezero build.
-func (c *cmd) build(args []string) int {
-	o, code, ok := c.parse("build", args)
-	if !ok {
-		return code
-	}
-	l, probs := c.open(o)
-	if l == nil {
-		return c.projectFailed("build", o, probs)
-	}
-	out := c.buildTarget(l, o.rebuild)
-	doc := buildDoc{Command: "build", Project: l.p.Root, Target: l.target, Problems: capProblems(out.problems)}
+// buildReport builds the target of l and describes the result as the JSON
+// document of pagezero build -json.
+func (c *cmd) buildReport(l *loaded, rebuild bool) (BuildDoc, buildOutcome) {
+	out := c.buildTarget(l, rebuild)
+	doc := BuildDoc{Command: "build", Project: l.p.Root, Target: l.target, Problems: capProblems(out.problems)}
 	doc.Errors, doc.Warnings = count(out.problems)
 	if r := out.res; r != nil {
 		doc.OK = r.OK
@@ -127,6 +120,20 @@ func (c *cmd) build(args []string) int {
 		}
 	}
 	doc.Error = out.failure
+	return doc, out
+}
+
+// build is the command pagezero build.
+func (c *cmd) build(args []string) int {
+	o, code, ok := c.parse("build", args)
+	if !ok {
+		return code
+	}
+	l, probs := c.open(o)
+	if l == nil {
+		return c.projectFailed("build", o, probs)
+	}
+	doc, out := c.buildReport(l, o.rebuild)
 	if o.json {
 		c.printJSON(doc)
 		return out.code
@@ -146,7 +153,7 @@ func (c *cmd) build(args []string) int {
 }
 
 // builtWith says which tool built what, for the summary line.
-func builtWith(d buildDoc) string {
+func builtWith(d BuildDoc) string {
 	s := d.Tool
 	if s == "" {
 		s = string(d.Language)
@@ -173,9 +180,9 @@ func hex4(n int) string {
 func (c *cmd) projectFailed(command string, o *options, probs []Problem) int {
 	if o.json {
 		if command == "build" {
-			c.printJSON(buildDoc{Command: command, Problems: capProblems(probs), Errors: len(probs)})
+			c.printJSON(BuildDoc{Command: command, Problems: capProblems(probs), Errors: len(probs)})
 		} else {
-			c.printJSON(testDoc{Command: command, Problems: capProblems(probs), Tests: []testRow{}, Errors: len(probs)})
+			c.printJSON(TestDoc{Command: command, Problems: capProblems(probs), Tests: []TestRow{}, Errors: len(probs)})
 		}
 		return ExitUsage
 	}

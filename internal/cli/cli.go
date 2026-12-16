@@ -32,7 +32,7 @@ const (
 )
 
 // Commands are the names that start the command-line mode.
-var Commands = []string{"build", "test", "run", "help"}
+var Commands = []string{"build", "test", "run", "mcp", "help"}
 
 // IsCommand reports whether the first argument of the program names a
 // command. A folder with such a name is opened as ./build.
@@ -53,6 +53,9 @@ const UsageText = `commands (no window opens):
       Run the 6502 unit tests (the "; @test" lines of the assembler sources).
   pagezero run   [project-dir] [-target name]
       Build, then run the program in the emulator and wait until it ends.
+  pagezero mcp   [project-dir]
+      Serve the project to an AI agent over the Model Context Protocol on
+      standard input and output (no network). See the manual, section 3.5.
   pagezero help [command]
 
 The project directory defaults to the current directory. Problems print as
@@ -88,6 +91,30 @@ func Run(args []string, stdout, stderr io.Writer) int {
 // Main runs the command args[0] (build, test, run or help) and returns the
 // exit code.
 func Main(args []string, env Env) int {
+	env = env.withDefaults()
+	c := &cmd{env: env}
+	if len(args) == 0 {
+		return c.usageError("no command given")
+	}
+	switch args[0] {
+	case "build":
+		return c.build(args[1:])
+	case "test":
+		return c.test(args[1:])
+	case "run":
+		return c.run(args[1:])
+	case "mcp":
+		// The program starts the server itself (package mcp, which needs
+		// this one); here it has no meaning.
+		return c.usageError("mcp is not available in this build")
+	case "help":
+		return c.help(args[1:])
+	}
+	return c.usageError("unknown command " + quote(args[0]))
+}
+
+// withDefaults fills in what env leaves nil with the real thing.
+func (env Env) withDefaults() Env {
 	if env.Getwd == nil {
 		env.Getwd = os.Getwd
 	}
@@ -103,21 +130,7 @@ func Main(args []string, env Env) int {
 	if env.Ctx == nil {
 		env.Ctx = context.Background()
 	}
-	c := &cmd{env: env}
-	if len(args) == 0 {
-		return c.usageError("no command given")
-	}
-	switch args[0] {
-	case "build":
-		return c.build(args[1:])
-	case "test":
-		return c.test(args[1:])
-	case "run":
-		return c.run(args[1:])
-	case "help":
-		return c.help(args[1:])
-	}
-	return c.usageError("unknown command " + quote(args[0]))
+	return env
 }
 
 // cmd is one invocation.
@@ -141,6 +154,10 @@ func (c *cmd) help(args []string) int {
 	if len(args) == 1 {
 		if !IsCommand(args[0]) || args[0] == "help" {
 			return c.usageError("unknown command " + quote(args[0]))
+		}
+		if args[0] == "mcp" {
+			c.out("usage: pagezero mcp [project-dir]\n")
+			return ExitOK
 		}
 		fs, _ := newFlags(args[0])
 		c.out("usage: pagezero %s [project-dir]%s\n", args[0], flagSummary(fs))
