@@ -429,3 +429,30 @@ func TestGeneratedAssembles(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateCC65(t *testing.T) {
+	l, _ := load(t, sample)
+	h := string(Generate(l, "cc65"))
+	for _, w := range []string{"extern unsigned char va;", `#pragma zpsym ("va");`, "extern unsigned char *p;", `#pragma zpsym ("p");`,
+		"extern unsigned char tab[16];", `#pragma zpsym ("tab");`, "extern unsigned char buf[40];", "extern unsigned int w;", "#define va_ADDR 0x02u"} {
+		if !strings.Contains(h, w) {
+			t.Errorf("missing %q in\n%s", w, h)
+		}
+	}
+	if strings.Contains(h, `zpsym ("buf")`) || strings.Contains(h, `zpsym ("w")`) {
+		t.Error("ram variable as zero page symbol")
+	}
+	a := string(GenerateCC65Asm(l))
+	for _, w := range []string{".exportzp _va = $02", ".exportzp _tab = $05", ".export _buf = $C000", ".export _w = $C080"} {
+		if !strings.Contains(a, w) {
+			t.Errorf("missing %q in\n%s", w, a)
+		}
+	}
+	if !IsGenerated([]byte(a)) || !IsGenerated([]byte(h)) {
+		t.Error("marker")
+	}
+	m := Paths("g/v", []string{"c", "cc65"})
+	if m["c"] != "g/v.h" || m["cc65"] != "g/v.cc65.h" || CC65AsmPath("g/v", []string{"c", "cc65"}) != "g/v.cc65.s" || CC65AsmPath("g/v", []string{"cc65"}) != "g/v.s" {
+		t.Fatal(m)
+	}
+}
