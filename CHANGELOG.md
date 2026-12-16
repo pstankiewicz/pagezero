@@ -57,6 +57,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 ### Changed
 
 - Settings: the UI thread no longer reads or writes `settings.toml`. One in-memory snapshot serves every reader and is replaced at once by each change; the file is written by one ordered background writer (a failed write is undone and shown in the status line) and read again in the background when it is edited by hand. The Music view's tracker check runs off the UI thread.
+- Settings writes: after a failed write the Settings dialog shows what the file holds, also after two failed writes in a row; closing the window waits up to 1 second for a settings write that is still running; a panic in a write becomes an error and no longer stops the snapshot from following the file; on Windows the replace of `settings.toml` is tried 3 times (20 ms apart) when another program holds the file for a moment.
 - The English UI, manual and tutorials say "cursor" instead of "caret" (Add Cursor Above, Single Cursor, Insert … at Cursor); command ids and key settings are unchanged. Polish: the multi-cursor count uses the right plural ("5 kursorów").
 
 ### Fixed

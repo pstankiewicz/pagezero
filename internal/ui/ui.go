@@ -555,6 +555,7 @@ func Run(w *app.Window, opts Options) error {
 		s.nativeMenuEvent(ev)
 		switch e := ev.(type) {
 		case app.DestroyEvent:
+			s.settingsFlush(time.Second)
 			s.saveSession()
 			s.cleanRunDir()
 			s.cleanEncRunDir()

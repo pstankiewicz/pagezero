@@ -201,7 +201,7 @@ func editSettingsText(path string, f func(text string) (string, error)) error {
 		os.Remove(name)
 		return fmt.Errorf("settings: %w", err)
 	}
-	if err := os.Rename(name, path); err != nil {
+	if err := renameRetry(name, path); err != nil {
 		os.Remove(name)
 		return fmt.Errorf("settings: %w", err)
 	}
