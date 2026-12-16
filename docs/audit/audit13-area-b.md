@@ -1,12 +1,12 @@
 # Audit 13, area B: tools and views new in 1.5 (f27-int)
 
-Status: PARTIAL (second pass in progress; see "Not checked").
+Status: complete for the scope of the task; the list of what was not checked is at the end.
 
 Method: re-check of the nine audit-12 items by reading code on f27-int (0ff5a874) and looking at the shots of `TestViews15Shots` (PZ_SHOTS, a temp dir outside the repo; EN/PL, light/dark, 600 and 1280; I looked at xray, flow, vars, routines, packcmp, assetdiff, recordanim and newproject-trackmo in several combinations) plus a temporary Tools window shot (tscrunch, d64copy, spindle, dali; not committed). Temporary tests (idle wakes, error texts, Polish plural scan of the routine cycles) were run and removed. Downloads: the TSCrunch 1.3.2 Windows zip and the Spindle 3.1 zip were fetched from the official URLs in the table; size and SHA-256 match the table; the homepages (OpenCBM, bitfire, ZX0, Spindle) answer 200. No code changed.
 
 ## Key findings (read first)
 
-Totals: BUG 0, PROBLEM 8, PROPOSAL 7.
+Totals: BUG 0, PROBLEM 8, PROPOSAL 8.
 
 1. All nine audit-12 items are fixed in the sense of the audit (see the re-check); two have a leftover that is a new item (A13-P1, A13-P6).
 2. A13-P1: cmdState and the menu check marks still read settings.toml on the UI thread for the machine video commands and Live Preview.
@@ -75,6 +75,9 @@ I measured 0 wakes and no due frame in 1.5 s for each (temporary test with the p
 ### A13-S7 PROPOSAL (S) Flow layout does O(layers x nodes) work per sweep
 internal/flow/layout.go:150-160: `setRows()` loops over all columns after every sorted column, so a sweep costs layers x nodes, 8 sweeps. With the cap of 400 routines at open this is small, but "Show more" (`flowMore`, flow_panel.go:236-243, on the UI thread) raises the limit up to MaxRoutines = 4000: a chain of 4000 routines is about 8 x 4000 x 4000 = 128 million steps on the UI thread. Not measured on a real graph. Fix: update the rows of one column only after sorting it (`setRows` for that column), which is linear per sweep.
 
+### A13-S8 PROPOSAL (S) Manual 11.z: a bracket is missing and the sentence runs on
+docs/manual.md:5073-5075: "(1 to 30 seconds, the box remembers your last choice and starts at 3 s, the frames per second (50, 25 or 10 ..." has an unclosed bracket and the line is far over the wrap width of the file. Fix: close the bracket after "3 s". The manual text for Cancel ("Cancel throws the recording away") matches the code, which is why A13-P3 is a design problem and not a doc one.
+
 ## Checked, no issue
 
 - Idle: Flow, X-ray and Variables Map visible and unchanged: 0 wakes, no due frame in 1.5 s.
@@ -82,3 +85,10 @@ internal/flow/layout.go:150-160: `setRows()` loops over all columns after every 
 - Tools table: TSCrunch 1.3.2 Windows zip: the official URL resolves, 14453 bytes and SHA-256 04b74719...187b match, the zip holds tscrunch.exe. Spindle 3.1: the official URL resolves, 977096 bytes and SHA-256 4abbf757...431b match, the zip holds spindle-3.1/prebuilt-binaries/windows/spin.exe (the table's Binary path). The homepages of OpenCBM, bitfire, ZX0 and Spindle answer 200. dali, ZX0 locate only; d64copy and cbmctrl are Homebrew and apt recipes; no personal data in any entry.
 - Record Animation, Game Routines, Compare Packers, asset diff, New Project and Settings > Real hardware render at 600 and 1280 in both themes and both languages with no raw keys, apart from the items above. The asset diff panes in the synthetic shot are nearly empty (the sprite data has few pixels), so the comparison drawing itself was not judged.
 - Routines hint shows "Ctrl+F" on macOS on purpose (exDDMod, exwin.go:42-50).
+- Windows paths (reading, and `GOOS=windows go vet` plus `go test -c` of internal/sdcopy and internal/teensyrom compile): sdcopy accepts drive paths (`E:\`, `e:\games`, `E:/games/c64`) and UNC shares, refuses `\\.\`, `\\?\`, a bare `E:`, relative paths, `..`, streams (`:`), trailing dot or space and wildcards (sdcopy_test.go:44-55); SafeName splits on both separators, reduces the name to `[A-Za-z0-9_-]`, and prefixes CON, PRN, AUX, NUL, COM1-9 and LPT1-9 with an underscore (sdcopy.go:55-100). teensyrom `ValidPortName` accepts COM1 to COM256 and `\\.\COMn`, rejects COM0, COM257, spaces and `/dev/` on Windows; `Open` adds the `\\.\` prefix so COM10 and above work (serial_windows.go:19-25); tests list COM3, com12, `\\.\COM10`, COM256 (client_test.go:362-367).
+- Manual sections 7.8c (Game Routines), 11.z (Record Animation), 12.2, 12.3, 17.1 exist; 7.8c and 11.z agree with the code (keys, buttons, files, Cancel behaviour).
+
+## Not checked
+
+- The Windows tests were not run (compile and vet only; this is a macOS host); the Windows serial code was not run against a real COM port.
+- The drawing of the visual asset diff (the synthetic sprites are nearly empty), keyboard-only use and focus order of the new dialogs, screen reader names, 4K and 200 % scale, Polish plural of other counters in the 1.5 locales beyond `routines_cycles` and bytes, the manual sections 12.2, 12.3, 17.1 and 8.14 line by line against the code, the Tools window rows for every OS (only the macOS list was shot), `brew`/`apt` recipe names (only that the Homebrew formula `opencbm` exists), real TeensyROM, card, drive and spin (none available), the X-ray and Flow with a project of thousands of routines (A13-S7 is by reading only).
