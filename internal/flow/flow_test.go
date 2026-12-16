@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/debuginfo"
 	"pagezero/internal/m6502"
 	"pagezero/internal/zpasm"
 )
@@ -297,5 +298,32 @@ func TestLimitsOnGarbage(t *testing.T) {
 	g := Build(Input{Start: -1})
 	if len(g.Nodes) != 0 || g.Layout(0).Layers != 0 {
 		t.Error("empty")
+	}
+}
+
+// An external assembler's build: the program file and an address map.
+func TestFromBuild(t *testing.T) {
+	r := zpasm.Assemble(zpasm.Options{Dialect: zpasm.ACME, Entry: "main.asm", Files: zpasm.MapSource{"main.asm": callSrc}})
+	if !r.OK() {
+		t.Fatal(r.Diagnostics)
+	}
+	b := debuginfo.NewBuilder(debuginfo.Resolver{Root: t.TempDir()})
+	for _, it := range r.Items {
+		b.AddLine(debuginfo.Line{File: it.File, Line: it.Line, Start: uint32(it.Addr), End: uint32(it.Addr + len(it.Bytes)), Data: it.Kind != zpasm.ItemInstr, Prio: 1})
+	}
+	for _, l := range r.Labels {
+		if l.Addr {
+			b.AddSymbol(debuginfo.Symbol{Name: l.Name, Addr: uint16(l.Value)})
+		}
+	}
+	g := Build(FromBuild(b.Info(), r.PRG(), m6502.NMOS6502))
+	if g.Source != SourceBuild || g.Entry < 0 || g.Nodes[g.Entry].Name != "start" {
+		t.Fatalf("source %v entry %d %v", g.Source, g.Entry, names(g))
+	}
+	if edge(g, "start", "init", EdgeCall) == nil || edge(g, "work", "helper", EdgeJump) == nil {
+		t.Errorf("edges %v", g.Edges)
+	}
+	if got := Build(FromBuild(nil, nil, m6502.NMOS6502)); len(got.Nodes) != 0 {
+		t.Error("nil info")
 	}
 }

@@ -150,6 +150,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	if en, ok := s.petsciiCmdEnabled(c); ok {
 		return gate(en, whyGeneric)
 	}
+	if slices.Contains(ide.FlowCommands, c) {
+		return gate(s.flowReason(c) == "", whyGeneric)
+	}
 	if slices.Contains(ide.VarsCommands, c) {
 		return gate(s.varsReason(c) == "", whyGeneric)
 	}
@@ -470,7 +473,7 @@ func (s *state) initMenu() {
 				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
 			}
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar), sepItem,
-				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdViewBookmarks, ide.CmdViewVarsMap, ide.CmdViewScratchpad, ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols, ide.CmdToggleHelp),
+				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdViewBookmarks, ide.CmdViewVarsMap, ide.CmdViewFlow, ide.CmdFlowRefresh, ide.CmdViewScratchpad, ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols, ide.CmdToggleHelp),
 				subm(s.tr.T("menu_view_split"), ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup),
 				subm(s.tr.T("menu_view_editor"), ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewFoldComments, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewStickyScroll, ide.CmdViewBreadcrumbs),
 				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
@@ -991,6 +994,8 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.pad.visible
 	case ide.CmdViewVarsMap:
 		return s.vars.visible
+	case ide.CmdViewFlow:
+		return s.flow.visible
 	case ide.CmdScratchpadSymbols:
 		return s.pad.symbols
 	case ide.CmdMusicToggle:
