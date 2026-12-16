@@ -425,6 +425,13 @@ the text mode prints). `problems` has the same objects as in the build
 document. A project that cannot be loaded gives a document with `ok` false and
 the problems of `pagezero.toml`, and exit code 2.
 
+**Language.** `build`, `test` and `run` word their summaries, errors and
+next steps in the language of the settings (`[ui] language`, section 20):
+Polish settings give Polish text. The help text of the commands stays English,
+and so do the messages of the compilers and tools themselves, the words
+`error` and `warning` in a problem line (the line format is the same in every
+language) and the JSON field names.
+
 **Trusted folders.** The command line follows the rules of the IDE
 ([section 18](#18-trusted-folders)). A KickAssembler or TRSE build runs
 programs named by the sources, so in a folder that is not trusted the command
