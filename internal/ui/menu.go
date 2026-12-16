@@ -170,6 +170,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(hasProject || s.folderWithoutProject(), whyProject)
 	case ide.CmdDriveCodeToggle:
 		return gate(code && s.driveCodeFile() != "", whyFile)
+	case ide.CmdBuildComparePackers:
+		why, _ := s.packCmpWhy()
+		return gate(why == "", why)
 	case ide.CmdPrgExportListing:
 		v := s.currentPRG()
 		return gate(v != nil && len(v.info.Listings) > 0, whyGeneric)
@@ -356,7 +359,7 @@ func c64OnlyCommand(c ide.Command) bool {
 	switch c {
 	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject,
 		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxInsertBinary, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI, ide.CmdGfxD018,
-		ide.CmdToolMux:
+		ide.CmdBuildComparePackers, ide.CmdToolMux:
 		return true
 	}
 	return false
@@ -455,7 +458,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
-			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound),
+			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdBuildComparePackers),
 				[]menuItem{{label: s.tr.T("menu_build_ultimate"), sub: func() []menuItem {
 					return cmds(ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate)
 				}}}, sepItem,

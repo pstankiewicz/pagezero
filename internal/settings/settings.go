@@ -111,6 +111,12 @@ type Tools struct {
 	// pack = "exomizer"); empty means "exomizer" in PATH. Other packers are
 	// set up in Settings.Packers.
 	Exomizer string `toml:"exomizer"`
+	// TSCrunch, Dali and ZX0 are the programs of the packers of those names
+	// (a target with pack = "tscrunch" or "dali"; zx0 only takes part in
+	// "Compare Packers"); empty means the plain name in PATH.
+	TSCrunch string `toml:"tscrunch"`
+	Dali     string `toml:"dali"`
+	ZX0      string `toml:"zx0"`
 	// DefaultAssembler is "" or "auto", or an assembler ID used when a source
 	// gives no hint (see the toolchain package).
 	DefaultAssembler string `toml:"default_assembler"`
@@ -641,6 +647,7 @@ func (s Settings) Validate() error {
 		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
 		"tools.default_compiler": s.Tools.DefaultCompiler, "tools.clangd": s.Tools.Clangd, "tools.git": s.Tools.Git,
 		"tools.sidreloc": s.Tools.Sidreloc, "tools.exomizer": s.Tools.Exomizer,
+		"tools.tscrunch": s.Tools.TSCrunch, "tools.dali": s.Tools.Dali, "tools.zx0": s.Tools.ZX0,
 	} {
 		if err := checkValue(v); err != nil {
 			return fmt.Errorf("settings: %s: %w", name, err)

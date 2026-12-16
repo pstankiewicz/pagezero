@@ -66,6 +66,9 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.tr.T("why_no_port_issues")
 	case ide.CmdGameTestStop, ide.CmdGameTestAddAssert:
 		return s.tr.T("why_not_recording")
+	case ide.CmdBuildComparePackers:
+		_, msg := s.packCmpWhy()
+		return msg
 	case ide.CmdPrgExportListing, ide.CmdPrgExportSource:
 		return s.tr.T("why_needs_prg")
 	case ide.CmdPreviewOptimize:

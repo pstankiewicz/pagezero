@@ -316,7 +316,7 @@ var toolMarkers = []string{
 	".app/", "/snap/", "/windows/system32",
 }
 
-var toolSuffixes = []string{".exe", ".jar", ".app", "/x64sc", "/x64", "/acme", "/64tass", "/java", "/ca65", "/cl65", "/ld65", "/dasm", "/oscar64", "/exomizer", "/sidreloc", "/c1541"}
+var toolSuffixes = []string{".exe", ".jar", ".app", "/x64sc", "/x64", "/acme", "/64tass", "/java", "/ca65", "/cl65", "/ld65", "/dasm", "/oscar64", "/exomizer", "/tscrunch", "/dali", "/zx0", "/sidreloc", "/c1541"}
 
 func looksLikeTool(low string) bool {
 	norm := strings.ReplaceAll(low, `\`, "/")
