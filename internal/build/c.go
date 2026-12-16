@@ -130,5 +130,5 @@ func chooseCompiler(t *project.Target, s settings.Settings, p toolchain.Programs
 	if av := toolchain.AvailableCompilers(p); len(av) > 0 {
 		return av[0], nil
 	}
-	return "", &toolchain.Keyed{Key: "bld_no_c_compiler", Msg: fmt.Sprintf("%v: no C compiler found (set tools.cc65, tools.llvm_mos or tools.oscar64 in the settings)", ErrNoCompiler), Cause: ErrNoCompiler}
+	return "", &toolchain.Keyed{Key: "bld_no_c_compiler", Msg: fmt.Sprintf("%v: no C compiler found (locate one in the Tools window: Tools > Tools and Emulators)", ErrNoCompiler), Cause: ErrNoCompiler}
 }

@@ -51,10 +51,10 @@ func ResolvePacker(s settings.Settings, id string) (program string, args []strin
 			var d toolchain.Diagnostic
 			if id == settings.ExomizerID {
 				d = packProblem(id, "bld_pack_no_exomizer",
-					"exomizer was not found: set tools.exomizer in the settings or put exomizer in PATH", "")
+					"exomizer was not found: locate it in the Tools window (Tools > Tools and Emulators) or put exomizer in PATH", "")
 			} else {
 				d = packProblem(id, "bld_pack_no_tool",
-					fmt.Sprintf("%s was not found: set tools.%s in the settings or put %s in PATH", id, id, id), id)
+					fmt.Sprintf("%s was not found: locate it in the Tools window (Tools > Tools and Emulators) or put %s in PATH", id, id), id)
 			}
 			return "", nil, &d
 		}
