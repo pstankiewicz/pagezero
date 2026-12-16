@@ -1,0 +1,10 @@
+# Built in. Write your own in snippets/basic.toml; the same prefix replaces these.
+
+[[snippet]]
+prefix = "for"
+name = "FOR loop"
+description = "FOR ... NEXT"
+body = """
+FOR ${1:I}=${2:0} TO ${3:9}
+$0
+NEXT ${1:I}"""

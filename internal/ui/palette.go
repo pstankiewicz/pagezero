@@ -47,6 +47,7 @@ type palItem struct {
 	reason   string // why a disabled row cannot run
 	arg      string // the address of a go-to-address row
 	folder   string // a recent folder to open
+	run      func() // a row that does its own thing (snippets)
 }
 
 type palette struct {
@@ -231,7 +232,9 @@ func (s *state) paletteRun(i int) {
 	case palRefs:
 		p.open = false
 		s.refocus()
-		if it.folder != "" {
+		if it.run != nil {
+			it.run()
+		} else if it.folder != "" {
 			s.openFolderPath(it.folder)
 		} else if it.abs != "" {
 			s.openPath(it.abs)

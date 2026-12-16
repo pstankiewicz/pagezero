@@ -147,6 +147,9 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 			t.ed.CopyExec(od.ed)
 			t.ed.Clamp()
 		}
+		if t.ed.Snippets == nil {
+			t.ed.Snippets = func() []view.CompletionItem { return s.snippetItems(od) }
+		}
 		if t.ed.InfoTip == nil {
 			t.ed.InfoTip = s.infoTipFor(od)
 		}
@@ -171,6 +174,7 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 						s.lspComplete(od, t.ed, ev.Auto)
 					}
 				}
+				s.snippetComplete(od, t.ed, ev.Auto)
 			case view.HoverEvent:
 				s.hover(od, t.ed, ev.Offset)
 			case view.DefinitionEvent:

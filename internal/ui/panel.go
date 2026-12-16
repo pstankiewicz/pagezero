@@ -45,6 +45,9 @@ type panelText struct {
 // problemMessage translates the problems PageZero reports about missing
 // tools. Each ID is written out so the locale check can see it is used.
 func (s *state) problemMessage(d problems.Problem) string {
+	if txt, ok := s.snippetMessage(d); ok {
+		return txt
+	}
 	if txt, ok := s.asmTestMessage(d); ok {
 		return txt
 	}

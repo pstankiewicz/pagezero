@@ -3427,6 +3427,63 @@ Other limits: file names with a backslash, a control character or `.`/`..`
 elements cannot be staged from the panel (on Windows also a colon); the list
 of changes is cut at 5000 files; a diff is cut at 2 MB.
 
+### 9.2 Snippets
+
+A snippet is a piece of text with a prefix. Type the prefix in the editor
+and take the snippet from the completion list (Tab or Enter), or run
+`Edit > Insert Snippet…` and choose one. The completion list marks snippets
+with `snippet:`, the name and a one-line preview of the body. The snippets of
+the file's language are offered; the list ends with the way to add your own.
+
+**Filling it in.** The first tab stop is selected. `Tab` goes to the next stop
+and `Shift+Tab` to the previous one. A number that occurs more than once
+(a mirror) is edited together: typing in one place types in all of them. The
+last stop (`$0`, or the end of the snippet) ends the mode, so does `Esc`, a
+click or a move outside the snippet text, and undo. Insertion is one undo step.
+The lines after the first get the indentation of the line where you inserted
+the snippet, and a file with CRLF line ends stays CRLF. In Vim mode a snippet
+is inserted in insert mode, and `Tab` moves between the stops. On a stop with
+choices, `Up` and `Down` change the choice.
+
+**Your snippets.** `Edit > Edit Snippets…` opens your file for the language of
+the shown file (and makes it, with a commented example, when it does not
+exist). The files are TOML:
+
+```toml
+[[snippet]]
+prefix = "loop"                  # one word
+name = "Counted loop"            # optional
+description = "Runs N times"     # optional
+body = """
+ldx #${1:0}
+${2:loop}
+    $0
+    inx
+    cpx #${3:8}
+    bne ${2:loop}"""
+```
+
+- Where: `snippets/<language>.toml` in PageZero's folder (section 21) and in the
+  project's `.pagezero/snippets/` folder. `<language>` is the language id of the
+  file, such as `asm`, `basic`, `c`, `prog8`; `all.toml` is for every language.
+  Saving a snippet file loads it again. Project snippets are only text, so
+  they need no trust.
+- Order: built-in snippets, then yours, then the project's; the same prefix in
+  a later one replaces the earlier. PageZero has a few built in for assembly
+  (`loop`, `irq`) and BASIC (`for`).
+- Body: `$1` or `${1}` a tab stop, `${1:text}` with a default text, `${1|a,b,c|}`
+  with choices (the first is inserted), `$0` the final cursor. A bare `$n` is a
+  tab stop only when exactly one digit follows the dollar sign and no hex digit
+  comes after it: `$1`, `$0`, `$1,x` are stops, while `$0400`, `$20`, `$1A` and
+  `$D020` are plain text, so C64 hex needs no escape. The braced forms work for
+  every number, so use them for stops 10 and above (`${12}`). `$$` is a literal
+  dollar sign, and `\$`, `\\` and `\}` also work, as in VS Code. `body` may also be
+  a list of lines.
+- Limits: a file up to 256 KB and 500 snippets, a body up to 16 KB, 64 files
+  per folder. A mistake in a file (bad TOML, a bad body) is listed in the
+  Problems panel with the file and the line, the other snippets still load.
+- Not supported: variables such as `$TM_FILENAME`, tab stops inside a default text.
+
 ## 10. The 6502 panel, memory map and gutter
 
 **Assembler gutter.** In assembler files the gutter shows each line's address,
@@ -5849,7 +5906,7 @@ key (section 19).
 
 | What | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| Settings, `keymap.toml`, `vim.toml`, `session.json`, your `scripts` folder | `~/Library/Application Support/pagezero/` | `%AppData%\pagezero\` | `~/.config/pagezero/` (`$XDG_CONFIG_HOME`) |
+| Settings, `keymap.toml`, `vim.toml`, `session.json`, your `scripts` and `snippets` folders | `~/Library/Application Support/pagezero/` | `%AppData%\pagezero\` | `~/.config/pagezero/` (`$XDG_CONFIG_HOME`) |
 | Cache (HVSC index, clangd flags) | `~/Library/Caches/pagezero/` | `%LocalAppData%\pagezero\` | `~/.cache/pagezero/` (`$XDG_CACHE_HOME`) |
 | Tools installed by the Tools window ([7.9](#79-tools-and-emulators)) | `~/Library/Application Support/pagezero/tools/` | `%LocalAppData%\pagezero\tools\` | `~/.local/share/pagezero/tools/` (`$XDG_DATA_HOME`) |
 | The program | `/Applications/PageZero.app` | where you unzipped it, or `%LOCALAPPDATA%\Programs\PageZero` | `/usr/bin/pagezero` (deb) or where you put it |

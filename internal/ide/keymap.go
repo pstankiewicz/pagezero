@@ -1038,7 +1038,7 @@ preset = "vscode"
 # view.pixelFont, view.petsciiGlyphs,
 # edit.petsciiKeys, edit.petsciiPicker, edit.format, edit.vim, git.compare,
 # edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,
-# edit.addCaretBelow, edit.collapseCarets, edit.find, edit.replace,
+# edit.addCaretBelow, edit.collapseCarets, edit.insertSnippet, edit.openSnippets, edit.find, edit.replace,
 # edit.findNext, edit.findPrev, edit.findSelectAll, edit.findCase,
 # edit.findWord, edit.findRegex, edit.findInSelection, edit.findPreserveCase, edit.findInFiles,
 # edit.replaceInFiles, go.quickOpen, go.symbol, go.line, go.address, go.basicLine, go.definition, go.references, tab.next, tab.prev, gfx.editAtCaret, gfx.import,

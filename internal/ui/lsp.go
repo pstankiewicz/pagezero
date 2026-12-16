@@ -270,6 +270,7 @@ func (s *state) lspRefreshDiags() {
 	all = append(all, s.asmt.probs...)
 	all = append(all, s.gt.probs...)
 	all = s.scriptProblems(all)
+	all = append(all, s.snip.probs...)
 	sort.SliceStable(all, func(i, j int) bool { return all[i].File < all[j].File })
 	s.probs.SetExtra(all)
 	s.panel.top = min(s.panel.top, max(s.probs.Len()-panelRows, 0))
