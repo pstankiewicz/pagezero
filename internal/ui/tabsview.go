@@ -141,6 +141,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 		s.layoutGfxTab(gtx, t, focused)
 	case t.bt != nil:
 		s.layoutBinTab(gtx, t.bt, focused)
+	case t.od != nil && t.od.avd != nil && t.od.avd.visual:
+		s.layoutAssetDiff(gtx, t.od, focused)
 	default:
 		od := t.od
 		if t.ed != od.ed {

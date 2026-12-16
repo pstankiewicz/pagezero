@@ -17,13 +17,13 @@ type ItemKind uint8
 // message: a character code, a sprite or tile index, or the column and row
 // of a cell.
 const (
-	ItemChar     ItemKind = iota + 1 // A: the character code
-	ItemSprite                       // A: the sprite index
-	ItemCell                         // A, B: column and row of an 8x8 cell
-	ItemTile                         // A: the tile index
-	ItemMapCell                      // A, B: column and row of a map cell
-	ItemScreen                       // A, B: column and row of a screen cell
-	ItemColours                      // the colours or the mode of the whole asset
+	ItemChar    ItemKind = iota + 1 // A: the character code
+	ItemSprite                      // A: the sprite index
+	ItemCell                        // A, B: column and row of an 8x8 cell
+	ItemTile                        // A: the tile index
+	ItemMapCell                     // A, B: column and row of a map cell
+	ItemScreen                      // A, B: column and row of a screen cell
+	ItemColours                     // the colours or the mode of the whole asset
 )
 
 // Item is one changed thing, in the order the user steps through them.

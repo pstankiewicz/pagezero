@@ -90,6 +90,7 @@ type openDoc struct {
 	cmpBase  *gitdiff.Base // the text of HEAD a comparison view shows
 	gitDiff  *gitDiffInfo  // set on a tab that shows the diff of a file (gitpanel.go)
 	title    string        // tab title instead of the file name
+	avd      *assetView    // the visual diff of an asset this diff tab can show (assetdiff_ui.go)
 	prg      *prgView      // set for the inspector of a .prg file (see prginspect.go)
 	onFree   func()
 	// hDisk is the text the file had when it was opened or last saved by

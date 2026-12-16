@@ -149,7 +149,12 @@ func (s *state) gitOpenHistFile() {
 	if h.sel > 0 && h.sel <= len(h.d.Files) {
 		title = s.tr.TF("git_diff_title", map[string]any{"Name": baseName(h.d.Files[h.sel-1].Path)})
 	}
-	s.gitOpenText(title, strings.Join(lines, "\n")+"\n")
+	od := s.gitOpenText(title, strings.Join(lines, "\n")+"\n")
+	if h.sel > 0 && h.sel <= len(h.d.Files) {
+		if f := h.d.Files[h.sel-1]; f.Status != 'R' {
+			s.attachAssetDiff(od, assetSrc{path: f.Path, old: assetRef{rev: h.hash + "^"}, cur: assetRef{rev: h.hash}})
+		}
+	}
 }
 
 // gitHistWheel scrolls the column under the pointer; false when the pointer
