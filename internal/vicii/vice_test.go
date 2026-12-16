@@ -32,12 +32,25 @@ func viceExe(t testing.TB) string {
 
 // viceSession is a running VICE with a program loaded.
 type viceSession struct {
-	t   testing.TB
-	s   *vice.Session
-	ctx context.Context
+	t      *testing.T
+	s      *vice.Session
+	ctx    context.Context
+	cancel context.CancelFunc
+	closed bool
 }
 
-func startVICE(t testing.TB, v Variant, prg []byte) *viceSession {
+// close ends the session; the tests that start several do not wait for their
+// cleanup (VICE runs one session at a time).
+func (v *viceSession) close() {
+	if v.closed {
+		return
+	}
+	v.closed = true
+	v.cancel()
+	v.s.Stop()
+}
+
+func startVICE(t *testing.T, v Variant, prg []byte) *viceSession {
 	t.Helper()
 	exe := viceExe(t)
 	dir := t.TempDir()
@@ -53,13 +66,13 @@ func startVICE(t testing.TB, v Variant, prg []byte) *viceSession {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Stop() })
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	t.Cleanup(cancel)
+	vs := &viceSession{t: t, s: s, ctx: ctx, cancel: cancel}
+	t.Cleanup(vs.close)
 	if err := s.Client().Autostart(ctx, path, true); err != nil {
 		t.Fatal(err)
 	}
-	return &viceSession{t: t, s: s, ctx: ctx}
+	return vs
 }
 
 func (v *viceSession) mem(start, end uint16) []byte {
@@ -90,10 +103,11 @@ func (v *viceSession) waitFlag(addr uint16, within time.Duration) {
 }
 
 // probeVICE runs the probe program on real VICE and returns its tables.
-func probeVICE(t testing.TB, v Variant, src string) probeResult {
+func probeVICE(t *testing.T, v Variant, src string) probeResult {
 	t.Helper()
 	prg, _ := assemble(t, src)
 	vs := startVICE(t, v, prg)
+	defer vs.close()
 	vs.waitFlag(probeDone, 60*time.Second)
 	res := vs.mem(probeRes, probeRes+8*probeSamples-1)
 	var r probeResult
@@ -211,6 +225,71 @@ func TestVICEDMADelay(t *testing.T) {
 			setup := "        lda #$18\n        sta $d011\n"
 			body := sample + "        ldx #6\ndly     dex\n        bne dly\n        lda #$1c\n        sta $d011\n" + repeat(sample, probeSamples) + "        lda #$18\n        sta $d011\n"
 			compareProbe(t, v, probeSourcePre(49, stableDelay(v), stablePre(v), setup, body))
+		})
+	}
+}
+
+// grabRows returns the rows of the screen of a running VICE, the border colour
+// 2 and the background 1 being the ones of the border program.
+func (v *viceSession) grabRows() [][]byte {
+	v.t.Helper()
+	d, err := v.s.Client().DisplayGet(v.ctx, true)
+	if err != nil {
+		v.t.Fatal(err)
+	}
+	rows := make([][]byte, d.DebugHeight)
+	for y := range rows {
+		rows[y] = d.Pixels[y*int(d.DebugWidth) : (y+1)*int(d.DebugWidth)]
+	}
+	return rows
+}
+
+// borderCase is a raster line of the border test: its writes of $D016.
+type borderCase struct {
+	Name string
+	W    []borderWrite
+}
+
+func compareBorder(t *testing.T, v Variant, cases []borderCase) {
+	var lines [][]borderWrite
+	for _, c := range cases {
+		lines = append(lines, c.W)
+	}
+	src := borderProgram(t, v, lines)
+	m, _ := run(t, v, src, 5, 1)
+	prg, _ := assemble(t, src)
+	vs := startVICE(t, v, prg)
+	defer vs.close()
+	vs.waitFlag(borderStarted, 60*time.Second)
+	time.Sleep(2 * time.Second)
+	rows := vs.grabRows()
+	// The program's first line is line 52; the grab shows line y in row y-1
+	// (the first row of the display window, line 51, is row 50).
+	for i, c := range cases {
+		line := 52 + i
+		want := modelShape(m, line)
+		got := imageShape(rows[line-1], 2, 1)
+		if want != got {
+			t.Errorf("line %d (%s): model %+v, VICE %+v", line, c.Name, want, got)
+		}
+	}
+}
+
+func TestVICEBorder(t *testing.T) {
+	r := func(w int) []borderWrite { return []borderWrite{{w, true}, {w + 4, false}} }
+	l := func(w int) []borderWrite { return []borderWrite{{6, true}, {w, false}} }
+	for _, v := range []Variant{PAL, NTSC} {
+		t.Run(v.String(), func(t *testing.T) {
+			compareBorder(t, v, []borderCase{
+				{"CSEL=0 in 54", r(54)}, {"CSEL=0 in 55", r(55)}, {"CSEL=0 in 56", r(56)}, {"CSEL=0 in 57", r(57)},
+				{"CSEL=1 in 16", l(16)}, {"CSEL=1 in 17", l(17)}, {"CSEL=1 in 18", l(18)},
+			})
+			compareBorder(t, v, []borderCase{
+				{"CSEL=1 in 15", l(15)}, {"CSEL=1 in 19", l(19)},
+				{"both", []borderWrite{{6, true}, {17, false}, {56, true}, {60, false}}},
+				{"CSEL=0 all line", []borderWrite{{6, true}}},
+				{"CSEL=0 in 53", r(53)}, {"CSEL=0 in 56 again", r(56)}, {"normal", nil},
+			})
 		})
 	}
 }
