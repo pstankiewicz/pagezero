@@ -39,7 +39,7 @@ func (c *cmd) run(args []string) int {
 	defer ctl.Shutdown()
 	job := ide.Job{Project: l.p, Target: l.target, Run: true, Trusted: l.trusted}
 	if err := ctl.Start(job); err != nil {
-		c.err("pagezero: cannot start: %s\n", oneLine(err.Error(), 300))
+		c.err("%s\n", c.TF("cli_run_cannot_start", map[string]any{"Err": oneLine(err.Error(), 300)}))
 		return ExitFailed
 	}
 	tick := time.NewTicker(pollEvery)
@@ -49,10 +49,10 @@ func (c *cmd) run(args []string) int {
 		st := ctl.Status()
 		if st.Result != nil && !shown {
 			shown = true
-			ps := problemsOf(st.Result.Diagnostics)
+			ps := c.problems(st.Result.Diagnostics)
 			c.printProblems(ps)
 			if st.Result.OK {
-				c.out("%s: built %s, %s.\n", l.target, rel(l.p, st.Result.Output), plural(st.Result.Size, "byte"))
+				c.out("%s\n", c.TF("cli_run_built", map[string]any{"Target": l.target, "Output": rel(l.p, st.Result.Output), "Size": c.count("byte", st.Result.Size)}))
 			}
 		}
 		if !st.Busy {
@@ -60,7 +60,7 @@ func (c *cmd) run(args []string) int {
 			case ide.KindRunning:
 				if !running {
 					running = true
-					c.out("%s is running in %s. Close the emulator or press Ctrl+C to end.\n", l.target, emulatorName(st))
+					c.out("%s\n", c.TF("cli_run_running", map[string]any{"Target": l.target, "Emu": emulatorName(st)}))
 				}
 				if !st.Running {
 					return ExitOK
@@ -75,7 +75,7 @@ func (c *cmd) run(args []string) int {
 		case <-wake:
 		case <-tick.C:
 		case <-c.env.Ctx.Done():
-			c.out("Stopped.\n")
+			c.out("%s\n", c.T("cli_stopped"))
 			return ExitSignal
 		}
 	}
@@ -97,33 +97,31 @@ func emulatorName(st ide.Status) string {
 func (c *cmd) runFailed(st ide.Status, l *loaded) int {
 	switch st.Kind {
 	case ide.KindBuildFailed:
-		e, w := count(problemsOf(st.Diagnostics))
-		c.err("%s: build failed, %s, %s.\n", l.target, plural(e, "error"), plural(w, "warning"))
+		e, w := count(c.problems(st.Diagnostics))
+		c.err("%s\n", c.TF("cli_build_failed", map[string]any{"Target": l.target, "Errors": c.count("error", e), "Warnings": c.count("warning", w)}))
 	case ide.KindCancelled:
-		c.out("Stopped.\n")
+		c.out("%s\n", c.T("cli_stopped"))
 		return ExitSignal
 	case ide.KindError:
-		c.err("%s\n", buildErrText(st.Err, l))
+		c.err("%s\n", c.buildErrText(st.Err, l))
 		return buildErrCode(st.Err)
 	case ide.KindNoVice:
-		c.err("%s is not set. Open PageZero, choose Tools, and locate it, then run this again.\n", emulatorName(st))
+		c.err("%s\n", c.TF("cli_run_no_emu", map[string]any{"Emu": emulatorName(st)}))
 	case ide.KindNoDialect:
-		c.err("This program needs the BASIC extension %s, whose image is not set. Open PageZero, choose Tools, and set it, then run this again.\n",
-			quote(st.DialectName))
+		c.err("%s\n", c.TF("cli_run_no_dialect", map[string]any{"Name": quote(st.DialectName)}))
 	case ide.KindNotC64, ide.KindC64Only:
-		c.err("%s cannot run this program in %s: it needs another machine than the project's. Check the machine and the language of the target.\n",
-			l.target, emulatorName(st))
+		c.err("%s\n", c.TF("cli_run_wrong_machine", map[string]any{"Target": l.target, "Emu": emulatorName(st)}))
 	case ide.KindBadSIDChips:
-		c.err("The SID chips of the project cannot be used by the emulator. Check them in PageZero (View > SID).\n")
+		c.err("%s\n", c.T("cli_run_bad_sid"))
 	case ide.KindCrashed:
-		for _, p := range problemsOf(st.Diagnostics) {
+		for _, p := range c.problems(st.Diagnostics) {
 			if p.Tool == "vice" {
 				c.err("%s\n", p)
 			}
 		}
-		c.err("The emulator ended with an error.\n")
+		c.err("%s\n", c.T("cli_run_emu_error"))
 	default:
-		c.err("The program did not start.\n")
+		c.err("%s\n", c.T("cli_run_not_started"))
 	}
 	return ExitFailed
 }

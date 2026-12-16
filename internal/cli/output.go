@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -41,6 +40,21 @@ func problemsOf(ds []toolchain.Diagnostic) []Problem {
 			msg = oneLine(d.Where, 300) + ": " + msg
 		}
 		out = append(out, Problem{File: file, Line: d.Line, Col: d.Col, Severity: d.Severity.String(), Message: msg, Tool: d.Tool})
+	}
+	return out
+}
+
+// problems is problemsOf with the messages PageZero words itself (a missing
+// tool) in the language of the settings.
+func (c *cmd) problems(ds []toolchain.Diagnostic) []Problem {
+	out := problemsOf(ds)
+	for i, d := range ds {
+		if t := c.keyedText(d.Key, d.Arg); t != "" && i < len(out) {
+			if d.File == "" && d.Where != "" {
+				t = oneLine(d.Where, 300) + ": " + t
+			}
+			out[i].Message = t
+		}
 	}
 	return out
 }
@@ -115,14 +129,6 @@ func count(ps []Problem) (errs, warns int) {
 		}
 	}
 	return errs, warns
-}
-
-// plural writes "1 error", "2 errors".
-func plural(n int, one string) string {
-	if n == 1 {
-		return fmt.Sprintf("%d %s", n, one)
-	}
-	return fmt.Sprintf("%d %ss", n, one)
 }
 
 // MiddleEllipsis shortens a path longer than max bytes by cutting out its

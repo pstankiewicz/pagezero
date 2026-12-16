@@ -53,12 +53,12 @@ func (c *cmd) buildTarget(l *loaded, rebuild bool) buildOutcome {
 		Incremental: true, Rebuild: rebuild}
 	res, err := c.env.Build(c.env.Ctx, l.p, l.target, opts)
 	if c.env.Ctx.Err() != nil {
-		return buildOutcome{failure: "Cancelled.", code: ExitSignal}
+		return buildOutcome{failure: c.T("cli_test_cancelled"), code: ExitSignal}
 	}
 	if err != nil {
-		return buildOutcome{failure: buildErrText(err, l), code: buildErrCode(err)}
+		return buildOutcome{failure: c.buildErrText(err, l), code: buildErrCode(err)}
 	}
-	out := buildOutcome{res: res, problems: problemsOf(res.Diagnostics)}
+	out := buildOutcome{res: res, problems: c.problems(res.Diagnostics)}
 	if !res.OK {
 		out.code = ExitFailed
 	}
@@ -75,16 +75,19 @@ func buildErrCode(err error) int {
 }
 
 // buildErrText words an error of build.Build with the next step.
-func buildErrText(err error, l *loaded) string {
+func (c *cmd) buildErrText(err error, l *loaded) string {
 	var cp *toolchain.CompilerProblem
+	var keyed *toolchain.Keyed
 	switch {
 	case errors.Is(err, build.ErrNeedsTrust):
-		return trustMessage(l.p.Root)
+		return c.trustMessage(l.p.Root)
+	case errors.As(err, &keyed) && c.keyedText(keyed.Key, keyed.Arg) != "":
+		return c.keyedText(keyed.Key, keyed.Arg)
 	case errors.Is(err, build.ErrToolMissing), errors.Is(err, build.ErrNoCompiler), errors.Is(err, build.ErrCompilerMissing),
 		errors.As(err, &cp):
-		return oneLine(err.Error(), maxMessage) + ". Open PageZero, choose Tools, and locate the program, or put it on your PATH."
+		return oneLine(err.Error(), maxMessage) + c.T("cli_err_locate")
 	case errors.Is(err, build.ErrNoAssembler):
-		return oneLine(err.Error(), maxMessage) + ". Name the assembler in the target (assembler = \"acme\", for example)."
+		return oneLine(err.Error(), maxMessage) + c.T("cli_err_assembler")
 	}
 	return oneLine(err.Error(), maxMessage)
 }
@@ -143,26 +146,26 @@ func (c *cmd) build(args []string) int {
 	case out.failure != "":
 		c.err("%s: %s\n", l.target, out.failure)
 	case !doc.OK:
-		c.err("%s: build failed, %s, %s.\n", l.target, plural(doc.Errors, "error"), plural(doc.Warnings, "warning"))
+		c.err("%s\n", c.TF("cli_build_failed", map[string]any{"Target": l.target, "Errors": c.count("error", doc.Errors), "Warnings": c.count("warning", doc.Warnings)}))
 	case doc.UpToDate:
-		c.out("%s: up to date, %s.\n", l.target, doc.Output)
+		c.out("%s\n", c.TF("cli_build_uptodate", map[string]any{"Target": l.target, "Output": doc.Output}))
 	default:
-		c.out("%s: built %s, %s (%s).\n", l.target, doc.Output, plural(doc.Size, "byte"), builtWith(doc))
+		c.out("%s\n", c.TF("cli_build_built", map[string]any{"Target": l.target, "Output": doc.Output, "Size": c.count("byte", doc.Size), "With": c.builtWith(doc)}))
 	}
 	return out.code
 }
 
 // builtWith says which tool built what, for the summary line.
-func builtWith(d BuildDoc) string {
+func (c *cmd) builtWith(d BuildDoc) string {
 	s := d.Tool
 	if s == "" {
 		s = string(d.Language)
 	}
 	if d.Profile != "" {
-		s += ", " + d.Profile + " profile"
+		s += c.TF("cli_with_profile", map[string]any{"Profile": d.Profile})
 	}
 	if d.LoadAddress != nil {
-		s += ", loads at $" + hex4(*d.LoadAddress)
+		s += c.TF("cli_with_loads", map[string]any{"Addr": hex4(*d.LoadAddress)})
 	}
 	return s
 }
