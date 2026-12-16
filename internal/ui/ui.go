@@ -304,6 +304,7 @@ type state struct {
 	scr        scriptState               // user scripts (scripts.go)
 	snip       snipState                 // snippets (snippets.go)
 	mac        macroState                // keyboard macros (macro.go)
+	vars       varsState                 // zero page allocator (vars.go)
 	binReq     bool                      // the hex tab takes the keyboard on the next frame
 	toolMem    map[string][]toolMemField // the last values of the tool dialogs, this session
 	td         *toolDlg                  // the open tool dialog (tables, gradients, text, calculator)
@@ -759,6 +760,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.scriptsPoll()
 	s.snipPoll()
 	s.macroPoll()
+	s.varsPoll()
 	s.lspPoll()
 	s.assistPoll()
 	s.csPoll()

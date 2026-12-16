@@ -27,6 +27,7 @@ Contents:
     - 3.3 [Linux](#33-linux)
     - 3.4 [Command line](#34-command-line)
     - 3.5 [AI agents (MCP)](#35-ai-agents-mcp)
+    - 3.6 [Other editors (language server)](#36-other-editors-language-server)
     - 3.7 [Debugging from other editors (DAP)](#37-debugging-from-other-editors-dap)
 4. [A first session](#4-a-first-session)
 5. [VICE and the ROMs](#5-vice-and-the-roms)
@@ -480,6 +481,124 @@ rules and the end of the emulator when the server ends are tested with a fake
 emulator and debugger. Running against a real VICE and a real MCP client was not
 tried on this machine.
 
+### 3.6 Other editors (language server)
+
+`pagezero lsp` serves PageZero's language features to other editors over the
+Language Server Protocol (LSP 3.17), on standard input and output. There is no
+network listener. It reads the same code as the window does, so the answers
+are the same ones.
+
+- **Languages:** 6502 assembly (zpasm, ACME, 64tass, KickAssembler, ca65,
+  DASM), BASIC V2 and its dialects, and structured BASIC.
+- **Hover:** the documentation of an address (`$D020`, a name such as `EXTCOL`,
+  a label that stands for an address), instruction help with the flags, bytes
+  and cycles of each addressing mode, directives, BASIC keywords.
+- **Go to definition, references, rename** (with prepare): labels, constants
+  and macros across the files of a program, local and scoped labels within
+  their routine, BASIC line numbers and variables. The refusals are those of
+  Rename Symbol in the window, with their reasons.
+- **Document symbols** (outline) and **workspace symbols**.
+- **Completion:** mnemonics, directives, labels of the project, the KERNAL and
+  I/O register names of the project's machine.
+- **Diagnostics:** while you type (after 300 ms) from the built-in assembler
+  for ACME and 64tass syntax (also for a project that says `zpasm`), and the
+  BASIC checks for BASIC. A file of a KickAssembler, ca65 or DASM project gets
+  no live diagnostics, because the built-in assembler would read it in the
+  wrong syntax. When you save, the project is built and the problems of the
+  build are shown in their files (see Trust below).
+- **Inlay hints** with the cycles and bytes of each line, as the gutter shows
+  them. Off by default; turn them on with `"inlayHints": true` in the
+  initialization options.
+
+**Project.** The folder the editor opens is the project when it holds
+`pagezero.toml`. A file also finds the `pagezero.toml` above it. A file with no
+project gets file-only features (the files in its folder count as its program).
+Positions use UTF-16 as the protocol says; CRLF files and Windows paths
+(`file:///C:/...`) work.
+
+**Trust.** Analysis runs inside the server and starts nothing. A build on save
+runs assemblers and compilers, so it needs a trusted folder, as `pagezero
+build` and `pagezero mcp` do ([section 18](#18-trusted-folders)). In a folder
+that is not trusted the server logs once: open the folder in PageZero and
+choose `File > Trust Project Folder`. The server never trusts a folder.
+
+**Options** (initializationOptions, all optional): `inlayHints` (default
+false), `buildOnSave` (default true), `target` (the target to build on save;
+default the first).
+
+**VS Code.** There is no PageZero extension. Use a generic LSP client
+extension that starts a command for a file pattern (for example "Generic LSP
+Client" or "vscode-glspc") and give it the command and the patterns:
+
+    {
+      "glspc.server.command": "/path/to/pagezero",
+      "glspc.server.commandArguments": ["lsp"],
+      "glspc.server.languageId": ["asm", "basic"],
+      "glspc.server.pattern": "**/*.{asm,s,a,tas,inc,a65,bas,sbas}"
+    }
+
+(The setting names belong to that extension; read its page.) To tell VS Code
+what the files are, add to your settings:
+
+    "files.associations": { "*.asm": "asm", "*.tas": "asm", "*.a65": "asm", "*.bas": "basic" }
+
+**Neovim** (0.8 or later; `vim.lsp.start`):
+
+    vim.filetype.add({ extension = { asm = "asm", tas = "asm", a65 = "asm", bas = "basic", sbas = "basic" } })
+    vim.api.nvim_create_autocmd("FileType", {
+      pattern = { "asm", "basic" },
+      callback = function(args)
+        vim.lsp.start({
+          name = "pagezero",
+          cmd = { "/path/to/pagezero", "lsp" },
+          root_dir = vim.fs.root(args.buf, { "pagezero.toml" }) or vim.fs.dirname(vim.api.nvim_buf_get_name(args.buf)),
+          init_options = { inlayHints = false },
+        })
+      end,
+    })
+
+With nvim-lspconfig, the same as a custom server: `configs.pagezero = {
+default_config = { cmd = { "/path/to/pagezero", "lsp" }, filetypes = { "asm",
+"basic" }, root_dir = lspconfig.util.root_pattern("pagezero.toml") } }`, then
+`lspconfig.pagezero.setup({})`.
+
+**Zed** (`settings.json`; Zed needs a language for the file type, which a
+small extension or the built-in "Assembly" language gives):
+
+    {
+      "languages": { "Assembly": { "language_servers": ["pagezero"] } },
+      "lsp": { "pagezero": { "binary": { "path": "/path/to/pagezero", "arguments": ["lsp"] } } }
+    }
+
+**Helix** (`languages.toml`):
+
+    [language-server.pagezero]
+    command = "/path/to/pagezero"
+    args = ["lsp"]
+
+    [[language]]
+    name = "c64asm"
+    scope = "source.c64asm"
+    file-types = ["asm", "tas", "a65", "inc"]
+    roots = ["pagezero.toml"]
+    comment-token = ";"
+    language-servers = ["pagezero"]
+
+    [[language]]
+    name = "c64basic"
+    scope = "source.c64basic"
+    file-types = ["bas", "sbas"]
+    roots = ["pagezero.toml"]
+    language-servers = ["pagezero"]
+
+On Windows give the full path of `pagezero.exe` (in JSON and Lua, with double
+backslashes or forward slashes). `.s` files belong to ca65 or GNU assembly in
+many editors; map `*.s` to the same language only in projects that use ca65.
+
+**What was and was not verified.** The protocol, every request, positions with
+non-ASCII text and CRLF, Windows paths, the trust rule and the program itself
+over pipes are tested. The setup snippets above were written from the
+documentation of each editor and not tried in the editors on this machine.
 ### 3.7 Debugging from other editors (DAP)
 
 `pagezero dap [project-dir]` is a Debug Adapter Protocol server on standard
@@ -556,6 +675,7 @@ path and trust rules and the end of VICE on disconnect and on the end of the
 input are tested with a fake debugger. One session was run against a real VICE
 (break on a line, step, read registers, terminate). No real editor was tried:
 the nvim-dap, Zed, Helix and VS Code settings above are not tested.
+
 
 ## 4. A first session
 
@@ -2674,6 +2794,81 @@ Absolute and Windows paths (`C:\dev\x.asm`) are shortened when they lie in
 the folder the project recorded for itself, and refused otherwise; so are
 paths with `..`. Files over 16 MB and project files over 4 MB are refused.
 
+### 8.13 Variables: the zero page and memory allocator (`vars.toml`)
+
+A project that keeps its variables in `vars.toml` (next to `pagezero.toml`)
+lets PageZero choose the addresses. You declare each variable by name, size
+and kind; PageZero gives it an address, writes an include file for your
+assembler (and a C header), and warns about clashes. The file holds names,
+numbers and paths only; it never names a program. `Create vars.toml`
+(`project.newVarsFile`, File menu and palette) writes a commented example.
+
+```toml
+keep_kernal = true            # default: cells the KERNAL uses are not given out
+keep_basic  = false           # default: cells BASIC uses are free to use
+ram_start = 0xC000            # the range "ram" variables are placed in
+ram_end   = 0xC7FF
+out = "build/gen/vars"        # base name of the include files (this is the default)
+dialects = ["acme", "c"]      # default: taken from the project's targets
+exclusive = ["menu", "game"]  # groups that never run together may share addresses
+
+[[vars]]
+name = "src"
+type = "ptr"                  # byte, word, ptr, "array 16"; or size = 2
+kind = "zp"                   # zp or ram (required)
+group = "game"                # optional
+address = 0xFB                # optional: a fixed address
+```
+
+- **Types.** `byte` is 1 byte, `word` and `ptr` are 2, `array N` (or
+  `size = N`) is N bytes. A `word` or `ptr` in the zero page never straddles
+  `$FF` and `$00`. Numbers may be written as TOML integers or as strings
+  (`"$C000"`, `"0xC000"`, `"%1010"`). Names use letters, digits and `_`, may
+  not start with a digit and may not be an instruction (or `a`, `x`, `y`).
+- **Allocation.** Variables with a fixed `address` are placed first, then the
+  others in the order of the file, each at the lowest free address, so the
+  result depends on the file only. `$00` and `$01` are never given out. On a
+  C64 the KERNAL cells (`$90-$FA`) are kept by default and the BASIC cells
+  (`$03-$8F` and `$FF`) are free to use, which leaves `$02-$8F` and
+  `$FB-$FF`; set `keep_basic = true` when the program calls BASIC and
+  `keep_kernal = false` when it never uses the KERNAL or its interrupt.
+  `$02` and `$FB-$FE` are free for programs. `zp_start` and `zp_end` narrow the
+  zero page range. The descriptions of the cells are those of the memory
+  documentation (section 13). On other machines only `$00` and `$01` are
+  kept and an Info says so. `ram` variables go into `ram_start`-`ram_end`.
+- **Groups.** Variables of groups named in `exclusive` may share addresses
+  with variables of another group of the list (two game modes that never run
+  at once, like overlays); all others never overlap.
+- **Include files.** Before every build PageZero writes the files again, but
+  only when their text changed, so the incremental build is not disturbed.
+  One assembler dialect gives `build/gen/vars.inc`; several give
+  `vars.<dialect>.inc`; C gives `vars.h`. The dialects (`acme`, `64tass`,
+  `kickass`, `ca65`, `dasm`, `c`) come from the targets, or from `dialects`.
+  Assemblers get equates (`name = $FB`; KickAssembler `.label`, DASM `equ`);
+  the C header gets `#define name_ADDR 0xFBu` and `#define name (*(volatile
+  unsigned char *)name_ADDR)` (a pointer or an array for `ptr` and `array`).
+  The path must stay inside the project. A file without the line
+  `Generated by PageZero from vars.toml` is yours and is never overwritten; the
+  build then stops with a problem. Generated files of a dialect you stopped
+  using are removed; files without the marker are never touched.
+- **Problems.** Mistakes appear in the Problems panel with file and line:
+  unknown keys, bad values, duplicate names, a full zero page (with the free
+  cells and the longest run), overlapping fixed addresses, a fixed address
+  that the KERNAL or BASIC uses while the file keeps it (a warning with the
+  description of the cell), and `$00`/`$01`. A file with mistakes stops the
+  build; warnings do not.
+- **Variables Map.** `View > Panels > Variables Map` (`view.varsMap`, also in
+  the palette) shows the 256 zero page cells as a grid coloured by owner (the
+  groups of your variables, the KERNAL, BASIC, free; shared cells are split),
+  with the hover text of the cell (name, size, group, and what the memory
+  documentation says), and the list of all variables with their addresses. A
+  click on a variable, or Enter on the selected row, opens its declaration in
+  `vars.toml`. `Allocate Variables` (`project.allocateVars`) writes the include
+  files now. An empty panel explains the file and offers `Create vars.toml`.
+
+Not done: the allocator does not look for sources that use an allocated zero
+page address as a literal number.
+
 ## 9. The window and the editor
 
 The window is drawn by PageZero, so it looks the same on all three systems.
@@ -4013,6 +4208,10 @@ the address and size of each line that has code, from the debug information of
 the last build (cc65, oscar64, llvm-mos, prog8c via the 64tass listing); they
 have no cycle column. Above 256 KB of source the live assembly stays empty.
 `View > Show Assembler Info in Gutter` turns it off.
+
+**Variables Map.** The zero page and RAM variables of a project that has a
+`vars.toml` are shown cell by cell in `View > Panels > Variables Map`, next to
+the KERNAL and BASIC cells (see section 8.13).
 
 **6502 panel** (`View > Toggle 6502 Preview`): a panel next to the editor with
 the machine code of the file, its bytes and cycles, and two-way highlighting

@@ -116,3 +116,8 @@ func key(rel string) string {
 	}
 	return rel
 }
+
+// ZPAsmKind is zpasmKind for other packages: the assembler kind zpasm
+// assembles a target with, and false when the target's assembler has its own
+// syntax (KickAssembler, ca65, DASM).
+func ZPAsmKind(assembler string) (toolchain.Kind, bool) { return zpasmKind(assembler) }

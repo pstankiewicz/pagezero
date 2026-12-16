@@ -77,7 +77,7 @@ type rig struct {
 	srv      *Server
 	in       *io.PipeWriter
 	msgs     chan msg
-	events   []msg // events seen while waiting for a response
+	events   []msg         // events seen while waiting for a response
 	done     chan struct{} // closed when Serve returned; err is its result
 	err      error
 	next     int
@@ -169,7 +169,8 @@ func newRig(t *testing.T, o opts) *rig {
 		select {
 		case <-r.done:
 		case <-time.After(10 * time.Second):
-			buf := make([]byte, 1<<20); t.Error("the server did not end\n" + string(buf[:runtime.Stack(buf, true)]))
+			buf := make([]byte, 1<<20)
+			t.Error("the server did not end\n" + string(buf[:runtime.Stack(buf, true)]))
 		}
 	})
 	return r
