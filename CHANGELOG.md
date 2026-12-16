@@ -41,6 +41,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Audit 14 (area B) fixes: the UI thread no longer reads `settings.toml` anywhere (one in-memory snapshot, replaced on every settings write and reloaded in the background when the file changes; the tracker check of the Music view runs off the UI thread); Flow opens fitted when the text stays at 9 sp or larger, otherwise at 1.0 with a hint that is a button running Fit (click, Enter or Space); manual 12.2 and 12.3 corrected.
 - Cancel of a running Record Animation asks first (Keep recording, Stop and save, Throw away) instead of discarding the recording at once.
 - The question of Record Animation (and every question with choice rows) wraps the choices inside the box; the Polish "30 sek." button is no longer cut off.
 - Polish plural forms of "cykl" in the Game Routines help (22 to 24, 32 to 34, 132 to 134 now read "cykle") and of the disk blocks written; the asset diff of a `.sid` uses the shared bytes text. Every plural text is tested for 1 to 135.

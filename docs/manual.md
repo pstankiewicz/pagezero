@@ -5364,9 +5364,14 @@ shown, and the side list says so.
   order (so all of them can be reached), Right goes to the nearest routine the
   selection leads to, Left to the nearest one that leads to it.
 - Drag to pan, the wheel pans, Ctrl or Cmd with the wheel zooms, `+` and `-`
-  zoom, `0` or `F` fits the graph to the panel (never smaller than the zoom
-  where a routine's text is 11 sp: a larger graph starts at its entry points
-  and you pan to the rest). The buttons in the header do the same. Escape closes the panel.
+  zoom. `0`, `F` or the Fit button shows the whole graph, however small the
+  text becomes. The buttons in the header do the same. Escape closes the panel.
+- **On open.** If the whole graph fits with the text of a routine at 9 sp or
+  larger (zoom 0.82 or more; 9 sp is still easy to read, and a smaller size
+  makes the lines of a routine hard to tell apart), it opens fitted. A larger
+  graph opens at zoom 1.0 (text 11 sp) at its entry points, and a line under
+  the header says how many routines are outside the view. That line is a
+  button: click it, or Tab to it and press Enter or Space, and the graph is fitted.
 - The filter field highlights routines by name or file and selects the first;
   Enter in it goes to the next match.
 
@@ -5378,11 +5383,6 @@ output, nor with a program run in VICE; the vector and raster line detection
 is static and misses values computed at run time.
 
 ### 12.3 The Frame X-ray
-
-In a narrow window (under 700 dp) the side list sits below the grid and
-starts with the selected cycle. Besides its colour each owner has a pattern in
-the cell when the cell is big enough: a dot for a CPU read, a bar for a write,
-an upright bar for a bad line and a cross for sprite data.
 
 `Debug > Frame Capture (Raster and VIC-II) > Frame X-ray` (`debug.frameXray`, also in the command palette)
 opens a bottom panel that draws one frame of your assembly program cycle by
@@ -5436,6 +5436,11 @@ owner, the VIC's accesses in both halves of the cycle, BA and AEC, the
 instruction and its source line, and the flags and register writes of the
 cycle. Enter, or a double click, opens the source of the instruction at the
 cycle (a cycle with no source line says so).
+
+In a narrow window (under 700 dp) the side list sits below the grid and
+starts with the selected cycle. Besides its colour each owner has a pattern in
+the cell when the cell is big enough: a dot for a CPU read, a bar for a write,
+an upright bar for a bad line and a cross for sprite data.
 
 **Keys** (with the panel focused): arrows move the selected cycle (Shift: ten
 at a time), Home and End go to the first and last cycle of the line, Page Up
