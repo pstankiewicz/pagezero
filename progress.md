@@ -44,3 +44,6 @@ history of this file.
 - f27-idle2 merged: no wake for unchanged theme before first frame or empty snippet load. Remaining idle spikes are OS window events (both builds).
 - f27-idle3 merged (62dc876a): idle wake tests settle on gutter/gitdiff Busy(), 100/100 and 40/40 race passes.
 - Full verify 62dc876a with bench: ALL PASS (test 6520, gioui 111, race 1529, bench ok).
+
+## Audit loop for 1.5 (owner 2026-12-16: audit until clean, then release 1.5.0 and push to GitHub)
+- Audit 12 started: A editor features (f28-audit-a), B tools/views (f28-audit-b), C CLI/MCP/LSP/DAP + whole app + docs (f28-audit-c). Reports in docs/audit/audit12-area-*.md.
