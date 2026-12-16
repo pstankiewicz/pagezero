@@ -40,3 +40,4 @@ history of this file.
 - Full verify (with bench) 2026-12-16: all tests pass; bench first run cold start 483 ms (load noise: reruns 272-316 ms, same as v1.4.0). Idle CPU regressed: 0.30-0.76 % vs v1.4.0 0.02-0.10 % (budget 0.5). Agent f27-idle investigating.
 - f27-idle merged (778319e6): no app idle work found (quiet machine: f27-int and v1.4.0 both ~0.02 % idle CPU, 0 fps); spikes are OS window events under load. Added TestNoWakeWhileIdle.
 - Full verify 778319e6: all PASS (test 6519, gioui 111, race 1529); bench SKIPPED (display asleep). Rerun bench with the screen awake.
+- Bench 2026-12-16 (screen awake, 778319e6): all budgets ok except idle CPU, which is intermittent: 2 of 12 runs over (0.81 %, 1.36 % with 0.10 fps = one stray frame); other runs 0.03-0.12 %. v1.4.0 in the same interleaved runs: 0.03 % every time. Suspect: startup wakes (applyTheme, snippetsReload) landing in the idle window when startup is slow. Not fixed.
