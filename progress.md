@@ -29,3 +29,4 @@ history of this file.
 - f27-zpalloc merged (0c78c03c). Follow-up f27-zpalloc-real (real acme/64tass/ca65/cc65). Started f27-flow (item 17).
 - f27-lsp merged (f335aef0): checked by hand in headless nvim 0.12 (hover works). Follow-up f27-lsp-docs (nvim version, VS Code/Zed/Helix snippets checked against docs, nvim test). f27-zpalloc-real merged (fab8a019); follow-up f27-zpalloc-cc65 (zp mode for cc65 via zpsym).
 - f27-zpalloc-cc65 merged: cc65 zp vars via zpsym + generated vars.s, proven 2-byte zp store with real cl65.
+- f27-lsp-docs merged (0d48184d): VS Code snippet fixed to glspc settings from its package.json; nvim test of the manual snippet. Started f27-loaders (item 18).
