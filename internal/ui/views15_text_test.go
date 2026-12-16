@@ -2,10 +2,9 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/packcmp"
 	"strings"
 	"testing"
-
-	"pagezero/internal/ide"
 )
 
 // The 1.5 views do not cut meaningful text with an ellipsis (A13-P7, P8, S3,
@@ -53,12 +52,34 @@ func TestViews15NoCutText(t *testing.T) {
 			h = flowHarness(t, lang)
 			h.size = size
 			spy()
-			h.s.runCommand(ide.CmdToolsWindow)
-			h.frame()
-			h.frame()
+			for _, id := range []string{"spindle", "tscrunch", "d64copy", "dali", "zx0"} {
+				h.s.openTools(id)
+				h.frame()
+				h.frame()
+				check("tools " + id)
+			}
 			stop()
-			check("tools")
 			textClipSpy = nil
+		}
+	}
+}
+
+// The packers rows put the reason for a warning on its own line and write
+// numbers with the language's decimal separator (A13-S5).
+func TestPackCompareRowsPolishDecimals(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := flowHarness(t, lang)
+		row := packcmp.Row{ID: "tscrunch", Status: packcmp.OK, Size: 850, Percent: 85.5, Cycles: 10000, Frames: 0.5, Differs: true}
+		got := h.s.packRowText(row).text
+		sep := map[string]string{"en": "85.5", "pl": "85,5"}[lang]
+		if !strings.Contains(got, sep) || !strings.Contains(got, map[string]string{"en": "0.5", "pl": "0,5"}[lang]) {
+			t.Errorf("%s: %q", lang, got)
+		}
+		if strings.Contains(got, "(") {
+			t.Errorf("%s: the note is still in the row: %q", lang, got)
+		}
+		if got := h.s.decimal(12.3, 1); got != map[string]string{"en": "12.3", "pl": "12,3"}[lang] {
+			t.Errorf("%s: decimal %q", lang, got)
 		}
 	}
 }

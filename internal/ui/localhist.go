@@ -569,7 +569,7 @@ func (s *state) askClearSized(n int64, files int) {
 		return
 	}
 	st := s.histStore()
-	size := histSize(n)
+	size := s.num(histSize(n))
 	s.showModal(s.tr.T("lh_clear_title"), s.tr.TF("lh_clear_msg", map[string]any{"Size": size, "Files": s.histFiles(files)}),
 		modalBtn{label: s.tr.T("lh_clear_yes"), danger: true, act: func() {
 			go func() {
@@ -841,9 +841,9 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 		}
 		ago := s.histAgo(v.Time, now)
 		act := s.histActionName(v.Action)
-		txt := ago + "  " + act + "  " + histSize(int64(v.Size))
+		txt := ago + "  " + act + "  " + s.num(histSize(int64(v.Size)))
 		if !narrow {
-			txt = ago + "  " + v.Time.Format("2006-01-02 15:04") + "  " + act + "  " + histSize(int64(v.Size))
+			txt = ago + "  " + v.Time.Format("2006-01-02 15:04") + "  " + act + "  " + s.num(histSize(int64(v.Size)))
 		}
 		label(pad, y, listW-2*pad, txt, st.Kinds[syntax.Plain])
 	}

@@ -937,7 +937,7 @@ func (s *state) xraySideRows() []xrayRow {
 	for o := 0; o < vicii.NumOwners; o++ {
 		n := x.stats.ByOwner[o]
 		rows = append(rows, xrayRow{text: s.tr.TF("xray_legend_row", map[string]any{
-			"Name": s.xrayOwnerName(vicii.Owner(o)), "N": n, "Pct": xrayPercent(n, x.stats.Cycles)}), swatch: o + 1})
+			"Name": s.xrayOwnerName(vicii.Owner(o)), "N": n, "Pct": s.decimal(xrayPercent(n, x.stats.Cycles), -1)}), swatch: o + 1})
 	}
 	if !narrow {
 		rows = append(rows, cell...)

@@ -316,13 +316,13 @@ func (s *state) animDone(o animcap.Options, res animcap.Result, err error) {
 		return
 	}
 	fps := res.FPS()
-	rate := fmt.Sprintf("%.0f", fps)
+	rate := s.decimal(fps, 0)
 	if fps < 10 {
-		rate = fmt.Sprintf("%.1f", fps)
+		rate = s.decimal(fps, 1)
 	}
 	data := map[string]any{
-		"Name": filepath.Base(res.Path), "Frames": s.animFrames(res.Frames), "Secs": fmt.Sprintf("%.1f", res.Elapsed.Seconds()),
-		"FPS": rate, "Size": sizeText(res.Bytes), "Wanted": o.FPS,
+		"Name": filepath.Base(res.Path), "Frames": s.animFrames(res.Frames), "Secs": s.decimal(res.Elapsed.Seconds(), 1),
+		"FPS": rate, "Size": s.num(sizeText(res.Bytes)), "Wanted": o.FPS,
 	}
 	msg := s.tr.TF("cap_done_gif", data)
 	if o.Format == animcap.PNGSeq {
