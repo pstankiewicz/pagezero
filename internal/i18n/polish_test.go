@@ -28,6 +28,7 @@ var sameInPolish = map[string]bool{
 	"a11y_panel":                  true,
 	"a11y_dock":                   true,
 	"a11y_panel_git":              true,
+	"scratch_title":               true,
 	"severity_info":               true,
 	"dbg_tab_io":                  true,
 	"dbg_lbl_log":                 true,

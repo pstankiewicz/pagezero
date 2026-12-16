@@ -209,6 +209,7 @@ type state struct {
 	probs                  *problems.List
 	panel                  problemsPanel
 	refs                   refsPanel // the references panel
+	pad                    scratchUI // the 6502 scratchpad
 	prev                   previewPanel
 	trust                  trustState
 	mega65Warned           bool     // the Windows network warning of the MEGA65 debugger was accepted in this run
@@ -458,6 +459,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerToolCommands()
 	s.registerAsmTestCommands()
 	s.registerMemmapCommands()
+	s.registerScratchpadCommands()
 	s.registerMusicCommands()
 	s.registerProjectCommands()
 	s.registerSIDCommands()

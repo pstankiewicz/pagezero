@@ -17,6 +17,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Inline values while debugging: at a stop, the lines near the stop line show the registers, the bytes at the addresses and pointers they use (and the variables of a BASIC line) at their end, with values that changed since the previous stop in a theme colour. `Debug > Options > Inline Values at Stop`, palette, Settings > Debugger; on by default.
 - New Tile/Map Project has presets 4x2 and 2x4 (1x1, 2x1, 1x2, 2x2, 4x2, 2x4, 4x4); the buttons wrap onto a second row in a narrow window.
 
+- 6502 scratchpad: `View > Panels > Toggle Scratchpad` opens a bottom panel where you type 6502 instructions (zpasm syntax, labels, `*=`, `.byte`; numbers as `$1F`, `%101`, `0x1F` or decimal) and run them at once on the built-in core, without VICE. Registers and memory stay between entries until Reset. Each run shows A, X, Y, SP, PC, the flags, the cycles and the bytes it changed; assembler errors show inline with line and column. Up and Down walk the history, Copy as source copies the entries, and the labels of the last build can be used. Commands `view.scratchpad`, `scratchpad.run`, `scratchpad.reset`, `scratchpad.copy`, `scratchpad.symbols`. See manual section 10.2.
+
 ### Changed
 
 - The English UI, manual and tutorials say "cursor" instead of "caret" (Add Cursor Above, Single Cursor, Insert … at Cursor); command ids and key settings are unchanged. Polish: the multi-cursor count uses the right plural ("5 kursorów").

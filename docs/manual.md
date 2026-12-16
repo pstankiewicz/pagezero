@@ -57,6 +57,7 @@ Contents:
     - 9.1 [The Git panel](#91-the-git-panel)
 10. [The 6502 panel, memory map and gutter](#10-the-6502-panel-memory-map-and-gutter)
     - 10.1 [6502 unit tests](#101-6502-unit-tests)
+    - 10.2 [The 6502 scratchpad](#102-the-6502-scratchpad)
 11. [Debugger](#11-debugger)
 12. [Profiler and raster timeline](#12-profiler-and-raster-timeline)
 13. [Documentation of every memory cell](#13-documentation-of-every-memory-cell)
@@ -3623,6 +3624,45 @@ ROMs", and does not fail. PageZero never ships ROMs.
 **Not emulated.** There is no VIC, CIA or SID: the I/O area is plain memory
 (what a test writes there, it reads back), only the raster line `$D012` counts,
 and no interrupt comes.
+
+### 10.2 The 6502 scratchpad
+
+The scratchpad is a bottom panel for trying 6502 code without building a
+project and without VICE. Open it with `View > Panels > Toggle Scratchpad`
+(command `view.scratchpad`, also in the palette). It has no default key.
+
+Type instructions in the field, for example `lda #$01` and then `sta $d020`,
+and press Enter. The entry is assembled with the built-in assembler (64tass
+syntax, so labels, `*=` and `.byte` work) and runs on the built-in 6502 core,
+the machine the 6502 unit tests use (section 10.1): 64 KB of RAM, and the
+BASIC and KERNAL ROMs of your VICE install when it has them; the I/O area is
+plain memory. Shift+Enter adds a line to the entry; Mod+Enter also runs it.
+An entry without `*=` is assembled at `$C000`. Numbers can be written `$1F`,
+`%101`, `0x1F` or in decimal.
+
+An entry runs until it returns with RTS, runs off its end, meets a BRK (which
+is not executed) or a JAM, or uses 1,000,000 cycles; it runs in the
+background, so the window never waits for it. After each run the panel shows
+A, X, Y, SP and PC, the flags N V B D I Z C (lit when set), the cycles used,
+why it stopped, and the memory bytes the run changed as `address old -> new`
+(at most 64 are listed, then "and N more"). The entry's own instruction bytes
+are not listed. Assembler errors show in the panel with line and column. When
+the panel is narrow the buttons and register cells wrap, and long rows end
+with an ellipsis.
+
+The machine is kept from one entry to the next, like a REPL: registers, flags
+and memory carry on. Reset (`scratchpad.reset`) puts it back in its starting
+state. Up and Down in the field walk the history of what you typed (inside a
+multi-line entry they first move the cursor). Copy as source
+(`scratchpad.copy`) puts the entries that ran, and what is typed but not run,
+on the clipboard as source text. Project labels (`scratchpad.symbols`) lets
+entries use the labels of the last successful build as constants. Run, Reset,
+Copy and Project labels say why they are unavailable (for example "Type an
+instruction first") in the menu and the palette. Escape closes the panel.
+
+The core does not emulate the VIC, CIA or SID: a write to `$D020` is stored
+but changes nothing on screen, and code that waits for hardware may run to
+the cycle limit.
 
 ## 11. Debugger
 

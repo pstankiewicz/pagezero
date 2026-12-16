@@ -23,7 +23,7 @@ func (s *state) cmdCategory(c ide.Command) string {
 		return s.tr.T("settings_title")
 	case "edit":
 		return s.tr.T("menu_edit")
-	case "view", "theme", "problems", "preview", "memmap":
+	case "view", "theme", "problems", "preview", "memmap", "scratchpad":
 		return s.tr.T("menu_view")
 	case "go", "tab":
 		return s.tr.T("menu_go")
