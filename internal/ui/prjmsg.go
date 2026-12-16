@@ -332,7 +332,7 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 	case "bld_pack_big":
 		return s.tr.TF("bld_pack_big", args), true
 	}
-	return "", false
+	return s.loaderMessage(key, args)
 }
 
 // prjKeys lists the keys prjMessage knows (for tests).
