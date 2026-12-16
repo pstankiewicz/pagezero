@@ -57,6 +57,8 @@ type flowState struct {
 	panX, panY float32
 	fitReq     bool
 	fitAll     bool        // the fit was asked for: it may go below the readable zoom
+	hintBtn    btnState    // the hint that runs Fit
+	focusHint  bool        // give the hint the key focus in the next frame (the keyboard test)
 	outside    int         // routines outside the canvas in the last frame (the hint in the header)
 	touched    bool        // the user zoomed or panned since the graph came
 	fitSize    image.Point // the canvas size of the last fit
