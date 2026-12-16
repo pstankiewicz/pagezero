@@ -106,6 +106,7 @@ func TestHardwareSettingsRows(t *testing.T) {
 	s := h.s
 	s.runCommand(ide.CmdSettingsOpen)
 	h.waitFor("dialog", func() bool { h.frame(); return !s.setd.focus })
+	h.settleSettings()
 	for _, k := range []int{setHWPort, setHWStorage, setHWDrive, setHWFolder, setHWTestTeensy, setHWTestDrive} {
 		i := settingsRowOf(t, s, k)
 		r := s.setd.rows[i]
@@ -116,16 +117,23 @@ func TestHardwareSettingsRows(t *testing.T) {
 	drive := settingsRowOf(t, s, setHWDrive)
 	s.settingsSelect(drive)
 	s.settingsToggle(drive)
+	h.settleSettings()
+	h.settleSettings()
 	if s.userSettings().Hardware.DriveNumber() != 9 {
+		h.settleSettings()
 		t.Errorf("drive = %d", s.userSettings().Hardware.DriveNumber())
 	}
 	s.settingsStep(-1)
 	s.settingsStep(-1)
+	h.settleSettings()
+	h.settleSettings()
 	if s.userSettings().Hardware.DriveNumber() != 11 {
+		h.settleSettings()
 		t.Errorf("drive after two steps back = %d", s.userSettings().Hardware.DriveNumber())
 	}
 	st := settingsRowOf(t, s, setHWStorage)
 	s.settingsToggle(st)
+	h.settleSettings()
 	if s.userSettings().Hardware.StorageName() != "usb" {
 		t.Error("storage not usb")
 	}
@@ -134,6 +142,7 @@ func TestHardwareSettingsRows(t *testing.T) {
 	s.settingsSelect(port)
 	s.settingsToggle(port)
 	s.settingsToggle(port)
+	h.settleSettings()
 	_ = s.userSettings().Hardware.TeensyROMPort
 }
 

@@ -10,6 +10,7 @@ import (
 
 	"gioui.org/io/event"
 	"gioui.org/io/transfer"
+	"gioui.org/op/clip"
 )
 
 // Files dropped on the window.
@@ -70,7 +71,11 @@ func fileURIPath(raw, goos string) (string, bool) {
 // dropFrame asks Gio for dropped files and handles what arrives.
 func (s *state) dropFrame() {
 	gtx := s.gtx
+	// The handler sits in a window-sized clip: on Gio's implicit root area it
+	// would make the root drop out of the semantic tree.
+	cl := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
 	event.Op(gtx.Ops, &s.dropTag)
+	cl.Pop()
 	for {
 		ev, ok := gtx.Event(transfer.TargetFilter{Target: &s.dropTag, Type: dropMime})
 		if !ok {

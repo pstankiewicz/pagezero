@@ -120,17 +120,20 @@ func TestSettingsDialogDetectAndSave(t *testing.T) {
 	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
 	s := h.s
 	s.runCommand(ide.CmdSettingsOpen)
+	h.settleSettings()
 	h.frame()
 	if !s.setd.open {
 		t.Fatal("not open")
 	}
 	s.settingsToggle(settingsRowOf(t, s, setVideo))
+	h.settleSettings()
 	if !s.userSettings().Emulator.NTSC() {
 		t.Error("video not switched")
 	}
 	t.Cleanup(func() { theme.Use(nil) })
 	s.settingsToggle(settingsRowOf(t, s, setTheme)) // from "follow the system" to the first
 	s.settingsToggle(settingsRowOf(t, s, setTheme)) // and the next one
+	h.settleSettings()
 	if got := s.userSettings().UI.Theme; got != "pagezero-light" || tok().ID != got {
 		t.Errorf("theme %q, active %q", got, tok().ID)
 	}

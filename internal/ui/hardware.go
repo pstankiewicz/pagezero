@@ -562,13 +562,9 @@ func (s *state) hwPortStep(dir int) {
 		}
 	}
 	next := opts[(i+dir+len(opts))%len(opts)]
-	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "teensyrom_port", next); err != nil {
-		s.settingsErr(err)
-		return
-	}
-	st.note = s.tr.T("settings_saved")
-	st.set = s.userSettings()
-	s.hwInvalidate()
+	path := s.cfg.SettingsPath()
+	s.hwSetting(func(x *settings.Settings) { x.Hardware.TeensyROMPort = next },
+		func() error { return settings.SetHardwareString(path, "teensyrom_port", next) })
 }
 
 func (s *state) hwStorageValue() string {
@@ -583,15 +579,17 @@ func (s *state) hwStorageToggle() {
 	if s.setd.set.Hardware.StorageName() == "usb" {
 		next = "sd"
 	}
-	s.hwSetting(func() error {
-		return settings.SetHardwareString(s.cfg.SettingsPath(), "teensyrom_storage", next)
-	})
+	path := s.cfg.SettingsPath()
+	s.hwSetting(func(x *settings.Settings) { x.Hardware.TeensyROMStorage = next },
+		func() error { return settings.SetHardwareString(path, "teensyrom_storage", next) })
 }
 
 func (s *state) hwDriveStep(dir int) {
 	n := s.setd.set.Hardware.DriveNumber() - 8
 	n = (n+dir+4)%4 + 8
-	s.hwSetting(func() error { return settings.SetHardwareDrive(s.cfg.SettingsPath(), n) })
+	path := s.cfg.SettingsPath()
+	s.hwSetting(func(x *settings.Settings) { x.Hardware.Drive = n },
+		func() error { return settings.SetHardwareDrive(path, n) })
 }
 
 func (s *state) hwFolderValue() string {
@@ -604,27 +602,32 @@ func (s *state) hwFolderValue() string {
 // hwFolderAct chooses the card folder; Left and Right (clear) forget it.
 func (s *state) hwFolderAct(clear bool) {
 	if clear {
-		s.hwSetting(func() error { return settings.SetHardwareString(s.cfg.SettingsPath(), "sd_folder", "") })
+		s.hwFolderSet("")
 		return
 	}
 	s.ask1(s.dlg.chooseFolder, func(p string) {
 		if p != "" {
-			s.hwSetting(func() error { return settings.SetHardwareString(s.cfg.SettingsPath(), "sd_folder", p) })
+			s.hwFolderSet(p)
 		}
 	})
 }
 
-func (s *state) hwSetting(write func() error) {
+func (s *state) hwFolderSet(folder string) {
 	if s.cfg == nil {
 		return
 	}
-	if err := write(); err != nil {
-		s.settingsErr(err)
+	path := s.cfg.SettingsPath()
+	s.hwSetting(func(x *settings.Settings) { x.Hardware.SDFolder = folder },
+		func() error { return settings.SetHardwareString(path, "sd_folder", folder) })
+}
+
+// hwSetting changes a hardware value in the dialog's copy and writes it in
+// the background.
+func (s *state) hwSetting(patch func(*settings.Settings), write func() error) {
+	if s.cfg == nil || !s.setd.loaded {
 		return
 	}
-	s.setd.note = s.tr.T("settings_saved")
-	s.setd.set = s.userSettings()
-	s.hwInvalidate()
+	s.settingsWrite(patch, write)
 }
 
 // hwTestFromSettings runs a test and closes nothing: the toast says the result.

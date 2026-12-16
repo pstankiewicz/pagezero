@@ -1103,13 +1103,21 @@ func (e *Editor) drawText(gtx layout.Context, l widget.Label, s string, x float3
 	e.drawGutterText(gtx, l, s, x, y, mat)
 }
 
+// labelBox bounds the box a label at x is laid out in to the rest of the
+// editor: the area of a label is its box, and the semantic tree takes its
+// bounds from it.
+func (e *Editor) labelBox(gtx layout.Context, x float32) layout.Context {
+	gtx.Constraints.Max.X = max(e.size.X-int(x)-1, 1)
+	return gtx
+}
+
 // drawGutterText draws s with the text font, whatever the editor's font: the
 // gutter keeps its normal spacing with the pixel font on.
 func (e *Editor) drawGutterText(gtx layout.Context, l widget.Label, s string, x float32, y int, mat op.CallOp) {
 	// Center the text vertically in the line.
 	dy := (e.lineH - gtx.Sp(e.TextSize)*13/10) / 2
 	t := op.Affine(f32.AffineId().Offset(f32.Pt(x, float32(y+dy)))).Push(gtx.Ops)
-	l.Layout(gtx, e.Shaper, MonoFont, e.TextSize, s, mat)
+	l.Layout(e.labelBox(gtx, x), e.Shaper, MonoFont, e.TextSize, s, mat)
 	t.Pop()
 }
 
