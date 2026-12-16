@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"gioui.org/f32"
-	"gioui.org/io/pointer"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 
 	"pagezero/internal/editor/buffer"
 )
