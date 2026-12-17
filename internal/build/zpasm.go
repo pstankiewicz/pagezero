@@ -1,6 +1,7 @@
 package build
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -135,7 +136,7 @@ func buildZPAsm(ctx context.Context, p *project.Project, kind toolchain.Kind, t 
 		td := toolchain.Diagnostic{
 			File: d.File, Line: d.Line, Col: d.Col, Severity: sev, Message: d.Message, Tool: "zpasm",
 		}
-		if dir := assumedDialectDirective(assumed, d); dir != "" {
+		if dir := assumedDialectDirective(assumed, d, src); dir != "" {
 			td.Key, td.Arg = "bld_zpasm_assumed_acme", dir
 			td.Message = dir + " is a 64tass directive, but this source has no dialect sign, so it was read as ACME syntax. " +
 				"Add a .cpu line to the source or set assembler = \"64tass\" on the target."
@@ -166,16 +167,44 @@ func buildZPAsm(ctx context.Context, p *project.Project, kind toolchain.Kind, t 
 
 // assumedDialectDirective returns the 64tass directive (".byte") a syntax
 // error of an assumed ACME source is about, or "" for any other diagnostic.
-func assumedDialectDirective(assumed bool, d zpasm.Diagnostic) string {
+// An indented directive is named by the error itself. At column 1 ACME reads
+// it as a label, so the directive comes from the first token of the line.
+func assumedDialectDirective(assumed bool, d zpasm.Diagnostic, src projectSource) string {
 	const prefix = "syntax error: unexpected '"
-	if !assumed || d.Severity != zpasm.SevError || !strings.HasPrefix(d.Message, prefix) || !strings.HasSuffix(d.Message, "'") {
+	if !assumed || d.Severity != zpasm.SevError || !strings.HasPrefix(d.Message, "syntax error") {
 		return ""
 	}
-	name := d.Message[len(prefix) : len(d.Message)-1]
-	if !zpasm.IsTass64Directive(name) {
+	if strings.HasPrefix(d.Message, prefix) && strings.HasSuffix(d.Message, "'") {
+		if name := d.Message[len(prefix) : len(d.Message)-1]; zpasm.IsTass64Directive(name) {
+			return name
+		}
+	}
+	if d.Line < 1 || d.File == "" {
 		return ""
 	}
-	return name
+	data, err := src.ReadFile(d.File)
+	if err != nil {
+		return ""
+	}
+	// find line d.Line without splitting the whole file
+	line, start := 1, 0
+	for line < d.Line {
+		i := bytes.IndexByte(data[start:], '\n')
+		if i < 0 {
+			return ""
+		}
+		start += i + 1
+		line++
+	}
+	rest := data[start:]
+	end := 0
+	for end < len(rest) && rest[end] != ' ' && rest[end] != '\t' && rest[end] != '\r' && rest[end] != '\n' && rest[end] != ';' {
+		end++
+	}
+	if name := string(rest[:end]); name != "" && name[0] == '.' && zpasm.IsTass64Directive(name) {
+		return name
+	}
+	return ""
 }
 
 // writeFileAtomic writes through a temporary file in the same folder.
