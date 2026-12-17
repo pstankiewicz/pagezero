@@ -125,3 +125,29 @@ func TestUltimatePasswordNoKeychain(t *testing.T) {
 		t.Error("the password went to settings.toml")
 	}
 }
+
+// A toast action that opens Settings or Tools closes the open dialog first
+// (one dialog at a time), and is refused while a question is open.
+func TestToastActionsKeepOneDialog(t *testing.T) {
+	h := ultRig(t, &secret.Fake{})
+	s := h.s
+	s.closeSettings()
+	s.openExamples()
+	if !s.exw.open {
+		t.Fatal("examples did not open")
+	}
+	s.openSettingsAct(setUltHost).act()
+	if s.exw.open || !s.setd.open {
+		t.Fatalf("examples %v settings %v", s.exw.open, s.setd.open)
+	}
+	s.openToolsAct("").act()
+	if s.setd.open || !s.xt.open {
+		t.Fatalf("settings %v tools %v", s.setd.open, s.xt.open)
+	}
+	s.closeTools()
+	s.modal = &modalState{}
+	s.openSettingsAct(setUltHost).act()
+	if s.setd.open || s.status != s.tr.T("status_close_dialog_first") {
+		t.Errorf("a question was not respected: settings %v status %q", s.setd.open, s.status)
+	}
+}

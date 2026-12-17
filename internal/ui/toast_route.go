@@ -90,12 +90,48 @@ func (s *state) buildToast(st ide.Status) {
 // openSettingsAct is the toast action "Open Settings" with the row of the
 // given kind selected (the settings file for keys the dialog has no row for).
 func (s *state) openSettingsAct(kind int) toastAct {
-	return toastAct{label: s.tr.T("toast_open_settings"), primary: true, act: func() { s.openSettingsAt(kind) }}
+	return toastAct{label: s.tr.T("toast_open_settings"), primary: true, act: func() {
+		if s.closeDialogsForToast() {
+			s.openSettingsAt(kind)
+		}
+	}}
 }
 
 // openToolsAct is the toast action "Open Tools" with the tool id selected.
 func (s *state) openToolsAct(id string) toastAct {
-	return toastAct{label: s.tr.T("toast_open_tools"), primary: true, act: func() { s.openTools(id) }}
+	return toastAct{label: s.tr.T("toast_open_tools"), primary: true, act: func() {
+		if s.closeDialogsForToast() {
+			s.openTools(id)
+		}
+	}}
+}
+
+// closeDialogsForToast makes room for a dialog that a toast action opens:
+// one dialog at a time (ux-principles 3.3 and 6.2). The windows that hold no
+// answer are closed (focus returns through their close); a question or a
+// tool dialog is never dropped by a click on a toast, so the action is
+// refused and says so, as the palette refuses its commands. It reports
+// whether the action may go on.
+func (s *state) closeDialogsForToast() bool {
+	if s.modal != nil || s.td != nil {
+		s.status = s.tr.T("status_close_dialog_first")
+		return false
+	}
+	switch {
+	case s.setd.open:
+		s.closeSettings()
+	case s.xt.open:
+		s.closeTools()
+	case s.exw.open:
+		s.closeExamples()
+	case s.np.open:
+		s.closeNewProject()
+	case s.rw.open:
+		s.closeRoutines()
+	case s.disk.rel.open:
+		s.closeRelForm()
+	}
+	return true
 }
 
 // mentionsTools reports that a message sends the user to the Tools window
