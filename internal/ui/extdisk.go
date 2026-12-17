@@ -232,3 +232,20 @@ func (s *state) extSaveForce(od *openDoc) {
 	}
 	s.saveDoc(od)
 }
+
+// staleAfterDelete tells the lists built from a build (the flow graph and
+// the X-ray) that a file went away: a visible one is built again, a hidden
+// one at its next opening. The lists that open their files by name (memory
+// map, coverage) say "deleted or moved" in openFileLine instead.
+func (s *state) staleAfterDelete() {
+	if s.flow.visible {
+		s.flowReload()
+	} else {
+		s.flow.dirty = true
+	}
+	if s.xray.visible {
+		s.xrayReload()
+	} else {
+		s.xray.dirty = true
+	}
+}

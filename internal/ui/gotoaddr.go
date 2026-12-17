@@ -1,7 +1,10 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"strconv"
 	"strings"
 
@@ -58,6 +61,11 @@ func (s *state) openFileLine(rel string, line, col int) bool {
 	abs, err := s.ws.Project.Resolve(rel)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": rel, "Err": s.osErrText(err)})
+		return false
+	}
+	if _, err := os.Stat(abs); errors.Is(err, fs.ErrNotExist) {
+		// A list built before the file was deleted or moved still names it.
+		s.status = s.tr.TF("file_gone_rel", map[string]any{"Name": rel})
 		return false
 	}
 	if !s.openPath(abs) {

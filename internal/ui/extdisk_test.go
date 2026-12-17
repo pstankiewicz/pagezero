@@ -207,3 +207,26 @@ func TestExtIdleAsksForNoFrame(t *testing.T) {
 		t.Fatal("a check ran without a focus event")
 	}
 }
+
+// After a delete the flow list still names the file; opening it says so,
+// with the project-relative name and a next step, and the list is marked to
+// be built again.
+func TestFlowOpenAfterDeleteExplainsAndMarksStale(t *testing.T) {
+	h := memProject(t, "en", map[string]string{
+		"main.asm":     "start\n\tnop\n",
+		"lib/util.asm": "util\n\trts\n",
+	}, "main.asm")
+	s := h.s
+	root := s.ws.Project.Root
+	fillHolders(s, root, "lib/util.asm")
+	s.flow.sel = 0
+	must(t, os.RemoveAll(filepath.Join(root, "lib")))
+	s.staleAfterDelete()
+	if !s.flow.dirty || !s.xray.dirty {
+		t.Fatalf("flow dirty %v xray dirty %v", s.flow.dirty, s.xray.dirty)
+	}
+	s.flowOpen(0)
+	if !strings.Contains(s.status, "lib/util.asm") || !strings.Contains(s.status, "Build again") || strings.Contains(s.status, root) {
+		t.Fatalf("status %q", s.status)
+	}
+}
