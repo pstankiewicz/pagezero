@@ -820,6 +820,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &st.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 
 	// The router knows the tag only after the frame that registered its
 	// filters, so the request is repeated until the focus is there.
@@ -911,7 +912,10 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	case st.note != "":
 		foot = st.note
 	case st.edit.active && st.edit.kind == setUltPassword:
-		foot = s.ultPick(s.tr.T("settings_hw_ult_edit_pw_hint"), s.tr.T("settings_hw_ult_edit_pw_hint_linux"))
+		foot = s.tr.T("settings_hw_ult_edit_pw_hint")
+		if st.loaded && !st.pwSupported {
+			foot = s.tr.T("settings_hw_ult_edit_pw_hint_file")
+		}
 	case st.edit.active:
 		foot = s.tr.T("settings_hw_ult_edit_hint")
 	case len(st.rows) == 0:
@@ -948,6 +952,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 	}
 	kit.Card(gtx.Ops, gtx, box)
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad

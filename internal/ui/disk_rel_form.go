@@ -89,6 +89,7 @@ func (s *state) layoutRelForm(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &r.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 	// A click in a field moves the field marker with it (unless a move is
 	// still waiting to be executed).
 	if !r.focus {
@@ -157,6 +158,7 @@ func (s *state) layoutRelForm(gtx layout.Context) {
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &r.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("disk_rel_form_title")))
 	kit.Card(gtx.Ops, gtx, box)
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("disk_rel_form_title"), titleSp, tok().Text, boxW-2*pad)

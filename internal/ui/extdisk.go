@@ -294,7 +294,7 @@ func (s *state) extApply(r extResult) {
 	s.notify(notice{kind: toastWarning, key: "ext:" + r.path, sticky: true,
 		text: s.tr.TF("ext_dirty_toast", map[string]any{"Name": name}),
 		acts: []toastAct{
-			{label: s.tr.T("ext_dirty_reload"), act: func() {
+			{label: s.tr.T("ext_dirty_reload"), danger: true, act: func() {
 				if s.hasDocument(od) && od.doc.Path == r.path {
 					s.histKeepBuffer(od, localhist.ActionDiscard)
 					s.extReload(od, nt, r.now)

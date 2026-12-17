@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -127,5 +128,32 @@ func TestResolveFromStore(t *testing.T) {
 	s, _, _ = Parse([]byte(""))
 	if state, err := s.ResolveUltimatePassword("", empty); err != nil || state != PasswordNone {
 		t.Fatal(state, err)
+	}
+}
+
+func TestPasswordFileSetAndRemove(t *testing.T) {
+	p := writeFile(t, "# mine\n[ultimate]\nhost = \"192.168.1.64\"\n")
+	if err := os.Chmod(p, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetUltimatePasswordFile(p, "hunter2"); err != nil {
+		t.Fatal(err)
+	}
+	s, _, err := Load(p)
+	if err != nil || s.Ultimate.Password != "hunter2" || s.Ultimate.Host != "192.168.1.64" {
+		t.Fatalf("after set: %+v %v", s.Ultimate, err)
+	}
+	if fi, _ := os.Stat(p); fi.Mode().Perm()&0o077 != 0 && runtime.GOOS != "windows" {
+		t.Errorf("mode %v", fi.Mode())
+	}
+	if err := RemoveUltimatePasswordFile(p); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(p)
+	if strings.Contains(string(raw), "hunter2") || !strings.Contains(string(raw), "# mine") {
+		t.Errorf("after remove:\n%s", raw)
+	}
+	if err := SetUltimatePasswordFile(p, "a\nb"); err == nil {
+		t.Error("a password with a newline was accepted")
 	}
 }

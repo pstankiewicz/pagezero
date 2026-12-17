@@ -691,6 +691,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &x.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 	if x.focus {
 		x.focus = false
 		gtx.Execute(key.FocusCmd{Tag: &x.tag})
@@ -801,6 +802,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &x.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("xt_title")))
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("xt_title"), titleSp, tok().Text, innerW)
 	// The scan note sits at the right end, after a short wait, so the

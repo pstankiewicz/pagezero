@@ -324,6 +324,7 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &w.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 	if w.focusReq {
 		w.focusReq = false
 		gtx.Execute(key.FocusCmd{Tag: &w.search})
@@ -410,6 +411,7 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 	box := image.Rect((win.X-boxW)/2, (win.Y-boxH)/2, (win.X+boxW)/2, (win.Y+boxH)/2)
 	_ = areaS(gtx, &w.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("routines_title")))
 	kit.Card(gtx.Ops, gtx, box)
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 	narrow := boxW < gtx.Dp(640)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
