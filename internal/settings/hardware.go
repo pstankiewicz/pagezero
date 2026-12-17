@@ -104,3 +104,26 @@ func SetHardwareDrive(path string, n int) error {
 		return setTableKey(text, "hardware", "drive", fmt.Sprint(n)), nil
 	})
 }
+
+// SetUltimateHost writes ultimate.host ("host" or "host:port"; empty clears
+// it), touching only that line. The address is checked like a file read would
+// check it.
+func SetUltimateHost(path, host string) error {
+	host = strings.TrimSpace(host)
+	if err := (Ultimate{Host: host}).validate(); err != nil {
+		return err
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "ultimate", "host", tomlString(host)), nil
+	})
+}
+
+// SetUltimateTimeout writes ultimate.timeout_seconds (0 means the default).
+func SetUltimateTimeout(path string, seconds int) error {
+	if err := (Ultimate{TimeoutSeconds: seconds}).validate(); err != nil {
+		return err
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "ultimate", "timeout_seconds", fmt.Sprint(seconds)), nil
+	})
+}

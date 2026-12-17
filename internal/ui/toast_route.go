@@ -51,13 +51,21 @@ func (s *state) buildToast(st ide.Status) {
 		s.hwFollow(st.HW)
 	case ide.KindNoUltimate:
 		s.notify(notice{kind: toastError, key: "build", text: s.status,
-			acts: []toastAct{s.openSettingsAct(setOpenFile)}})
+			acts: []toastAct{s.openSettingsAct(setUltHost)}})
 	case ide.KindUltimateFailed:
 		act := toastAct{label: s.tr.T("toast_test_ultimate"), act: s.testUltimate, primary: true}
-		if errors.Is(st.Err, ultimate.ErrUnauth) || errors.Is(st.Err, ultimate.ErrNoAddress) {
-			act = s.openSettingsAct(setOpenFile)
+		acts := []toastAct{act}
+		switch {
+		case errors.Is(st.Err, ultimate.ErrUnauth):
+			acts = []toastAct{s.openSettingsAct(setUltPassword)}
+		case errors.Is(st.Err, ultimate.ErrNoAddress):
+			acts = []toastAct{s.openSettingsAct(setUltHost)}
+		case errors.Is(st.Err, ultimate.ErrTimeout):
+			// The next step is the timeout or the address; the test is second.
+			act.primary = false
+			acts = []toastAct{s.openSettingsAct(setUltTimeout), act}
 		}
-		s.notify(notice{kind: toastError, key: "build", text: s.status, acts: []toastAct{act}})
+		s.notify(notice{kind: toastError, key: "build", text: s.status, acts: acts})
 	case ide.KindNoDialect:
 		// A missing image or ROM: the Tools window locates it.
 		s.notify(notice{kind: toastError, key: "build", text: s.status, acts: []toastAct{s.openToolsAct(s.xt.missing)}})

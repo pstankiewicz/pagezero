@@ -64,6 +64,11 @@ const (
 	setHWFolder
 	setHWTestTeensy
 	setHWTestDrive
+	setUltHost     // the Ultimate's address
+	setUltPassword // its password (kept in the keychain)
+	setUltTimeout
+	setUltClear // removes the password from the keychain
+	setUltTest
 )
 
 type setRow struct {
@@ -97,6 +102,9 @@ type settingsUI struct {
 	pend   int               // background writes not finished
 	gen    int               // counts the openings; a late read of an older one is dropped
 	query  string            // the search text: only rows whose name has it show
+	edit   settingsEdit      // the value being typed in a row (the Ultimate address and password)
+	// pwSupported is whether the system has a keychain for the Ultimate password.
+	pwSupported bool
 }
 
 const setVisible = 12
@@ -112,6 +120,7 @@ func (s *state) openSettings() {
 	st.open, st.focus, st.note = true, true, ""
 	st.hoverRow = -1
 	st.armed, st.query = false, ""
+	st.edit = settingsEdit{}
 	st.sel, st.top = 1, 0 // row 0 is the first category's title
 	s.settingsReload()
 }
@@ -139,6 +148,7 @@ func settingsRows() []setRow {
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setLivePreview), r(setApplySave),
 		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
+			r(setUltHost), r(setUltPassword), r(setUltClear), r(setUltTimeout), r(setUltTest),
 		h("settings_cat_more"), r(setTrashAsk), r(setHistory), r(setToolsLink), r(setOpenFile),
 	}
 }
@@ -220,11 +230,12 @@ func (s *state) settingsReload() {
 	gen := st.gen
 	s.bg(func() func() {
 		set := s.loadSettingsFile()
+		supported := s.settingsLoadPassword(&set)
 		return func() {
 			if st.gen != gen {
 				return
 			}
-			st.set, st.disk, st.loaded = set, set, true
+			st.set, st.disk, st.loaded, st.pwSupported = set, set, true, supported
 		}
 	})
 }
@@ -262,6 +273,9 @@ func (s *state) settingsSelect(i int) {
 		return
 	}
 	i = min(max(i, 0), len(st.rows)-1)
+	if st.edit.active && i != st.sel {
+		s.settingsEditCancel()
+	}
 	// A category title cannot be selected: go on in the direction of travel.
 	dir := 1
 	if i < st.sel {
@@ -353,6 +367,9 @@ func (s *state) settingsStep(dir int) {
 		case setHWFolder:
 			s.hwFolderAct(true)
 			return
+		case setUltTimeout:
+			s.ultTimeoutStep(-1)
+			return
 		case setMotion:
 			prev := map[string]string{settings.MotionSystem: settings.MotionFull, settings.MotionFull: settings.MotionReduce, settings.MotionReduce: settings.MotionSystem}[s.motionMode]
 			if prev == "" {
@@ -392,6 +409,18 @@ func (s *state) settingsToggle(i int) {
 			return
 		case setHWTestDrive:
 			s.hwTestFromSettings(true)
+			return
+		case setUltHost, setUltPassword:
+			s.settingsEditStart(st.rows[i].kind)
+			return
+		case setUltTimeout:
+			s.ultTimeoutStep(1)
+			return
+		case setUltClear:
+			s.ultClearPassword()
+			return
+		case setUltTest:
+			s.testUltimate()
 			return
 		}
 	}
@@ -582,6 +611,16 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_hw_test_teensyrom")
 	case setHWTestDrive:
 		return s.tr.T("settings_hw_test_drive")
+	case setUltHost:
+		return s.tr.T("settings_hw_ult_host")
+	case setUltPassword:
+		return s.tr.T("settings_hw_ult_password")
+	case setUltTimeout:
+		return s.tr.T("settings_hw_ult_timeout")
+	case setUltClear:
+		return s.tr.T("settings_hw_ult_clear")
+	case setUltTest:
+		return s.tr.T("settings_hw_test_ultimate")
 	case setTrashAsk:
 		return s.tr.T("settings_trash_ask")
 	case setHistory:
@@ -665,8 +704,16 @@ func (s *state) settingsValue(r setRow) string {
 		return strconv.Itoa(st.set.Hardware.DriveNumber())
 	case setHWFolder:
 		return s.hwFolderValue()
-	case setHWTestTeensy, setHWTestDrive:
+	case setHWTestTeensy, setHWTestDrive, setUltTest:
 		return s.tr.T("settings_hw_test_value")
+	case setUltHost:
+		return s.ultHostValue()
+	case setUltPassword:
+		return s.ultPasswordValue()
+	case setUltTimeout:
+		return s.ultTimeoutValue()
+	case setUltClear:
+		return s.ultClearValue()
 	case setTrashAsk:
 		return onOff(s.sess == nil || !s.sess.TrashNoAsk)
 	case setHistory:
@@ -793,11 +840,26 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			break
 		}
 		if ee, ok := ev.(key.EditEvent); ok {
+			if st.edit.active {
+				s.settingsEditType(ee.Text)
+				continue
+			}
 			s.settingsType(ee.Text)
 			continue
 		}
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
+			continue
+		}
+		if st.edit.active {
+			switch ke.Name {
+			case key.NameDeleteBackward:
+				s.settingsEditBackspace()
+			case key.NameEscape:
+				s.settingsEditCancel()
+			case key.NameReturn, key.NameEnter:
+				s.settingsEditCommit()
+			}
 			continue
 		}
 		switch ke.Name {
@@ -958,6 +1020,10 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	switch {
 	case st.note != "":
 		s.drawText(gtx, image.Pt(x0, y), st.note, bodySp, tok().TextSecondary, innerW)
+	case st.edit.active && st.edit.kind == setUltPassword:
+		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_hw_ult_edit_pw_hint"), bodySp, tok().TextSecondary, innerW)
+	case st.edit.active:
+		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_hw_ult_edit_hint"), bodySp, tok().TextSecondary, innerW)
 	case len(st.rows) == 0:
 		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_search_none"), bodySp, tok().TextSecondary, innerW)
 	default:
