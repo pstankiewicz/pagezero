@@ -64,6 +64,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- Tab reaches every button in dialogs: New Project (Create, Cancel), Routines, the REL form, the tool dialogs and the Encyclopedia step buttons. Binary, SFX and routine exports keep symbolic links and refuse a link that leaves the project.
 - Screen readers see the window as one app again and get the size of each text line.
 - Messages use real plurals instead of "(s)": "Replaced 1 match", "Replaced 3 matches in 2 files", rename and import warnings, and the README of an imported program. Polish uses the right forms (1 trafienie, 2 trafienia, 5 trafień), and an editor tab is always "zakładka".
 - A `[debug] drive_code` list with too many files shows its own message instead of an English fallback.
