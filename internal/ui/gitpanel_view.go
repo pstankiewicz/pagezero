@@ -101,7 +101,7 @@ func (gp *gitPanel) visibleRows() int {
 		return max(n, 1)
 	} else {
 		if gp.st != nil && gp.st.Operation != "" {
-			n--
+			n -= 1 + gp.opExtra
 		}
 		if gp.showDiverged() {
 			n--
@@ -434,7 +434,17 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	if ok && gp.tab != gitTabChanges {
 		gp.footExtra = wrapExtra(s.gitFootWidths(gtx), gtx.Dp(4), width-pad)
 	}
-	gp.listRows = min(max((gtx.Constraints.Max.Y-headH-gitNoteRows*rowH)/rowH, 4+gp.footExtra), gitRows)
+	gp.opExtra = 0
+	if ok && gp.tab == gitTabChanges && gp.st != nil && gp.st.Operation != "" {
+		// The banner of an operation in progress: its text takes a row of
+		// its own above the buttons when it does not fit beside them.
+		bw := s.btnW(gtx, btnSpec{label: s.tr.T("git_btn_continue"), size: kit.Small}) + s.btnW(gtx, btnSpec{label: s.tr.T("git_btn_abort"), size: kit.Small}) + gtx.Dp(4)
+		msg := s.tr.TF("git_in_progress", map[string]any{"Op": gp.st.Operation})
+		if s.textW(gtx, msg, sp) > width*58/100-2*pad-bw {
+			gp.opExtra = len(s.wrapWords(gtx, msg, width*58/100-2*pad))
+		}
+	}
+	gp.listRows = min(max((gtx.Constraints.Max.Y-headH-gitNoteRows*rowH)/rowH, 4+gp.footExtra+gp.opExtra), gitRows)
 	gp.reveal()
 	size := image.Pt(width, headH+gp.nlist()*rowH+gitNoteRows*rowH)
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
@@ -540,7 +550,29 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	if busy {
 		text(infoX, ctlY+1, max(infoMax, 0), s.tr.TF("git_working", map[string]any{"Op": busyName}), tok().Accent)
 	} else if ok && gp.st != nil {
-		text(infoX+pad, ctlY+1, max(infoMax-pad, 0), s.gitBranchInfo(), tok().Text)
+		info := s.gitBranchInfo()
+		iw := max(infoMax-pad, 0)
+		text(infoX+pad, ctlY+1, iw, info, tok().Text)
+		if s.textW(gtx, info, sp) > iw {
+			// Cut with an ellipsis: the whole line in a tooltip and for a
+			// screen reader.
+			r := image.Rect(infoX+pad, ctlY, infoX+pad+iw, ctlY+rowH)
+			semOnly(gtx, r, sem{label: info})
+			if gp.tips == nil {
+				gp.tips = map[string]*btnState{}
+			}
+			st := gp.tips["\x00branch"]
+			if st == nil {
+				st = new(btnState)
+				gp.tips["\x00branch"] = st
+			}
+			in := gp.mouseIn && gp.mouse.In(r)
+			if in && !st.hover {
+				st.since = gtx.Now
+			}
+			st.hover = in
+			s.hoverTip(gtx, st, r, info, "", false)
+		}
 	}
 
 	top := headH
@@ -658,12 +690,21 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 	listW := w * 58 / 100
 	y0 := top
 	if st := gp.st; st != nil && st.Operation != "" {
-		fill(gtx, image.Rect(0, y0, listW, y0+rowH), tok().Hover)
-		x := button(listW-gtx.Dp(8)-s.textW(gtx, s.tr.T("git_btn_abort"), shellTextSp)-2*gtx.Dp(8)-
-			s.textW(gtx, s.tr.T("git_btn_continue"), shellTextSp)-2*gtx.Dp(8), y0, s.tr.T("git_btn_continue"), true, s.gitContinue)
-		button(x, y0, s.tr.T("git_btn_abort"), true, s.gitAbort)
-		text(pad, y0, max(listW-pad-gtx.Dp(200), 0), s.tr.TF("git_in_progress", map[string]any{"Op": st.Operation}), tok().Symbol)
-		y0 += rowH
+		fill(gtx, image.Rect(0, y0, listW, y0+(1+gp.opExtra)*rowH), tok().Hover)
+		msg := s.tr.TF("git_in_progress", map[string]any{"Op": st.Operation})
+		cw := s.textW(gtx, s.tr.T("git_btn_continue"), shellTextSp) + 2*gtx.Dp(8)
+		aw := s.textW(gtx, s.tr.T("git_btn_abort"), shellTextSp) + 2*gtx.Dp(8)
+		by := y0 + gp.opExtra*rowH
+		x := button(listW-gtx.Dp(8)-aw-cw-gtx.Dp(4), by, s.tr.T("git_btn_continue"), true, s.gitContinue)
+		button(x, by, s.tr.T("git_btn_abort"), true, s.gitAbort)
+		if gp.opExtra > 0 {
+			for i, l := range s.wrapWords(gtx, msg, listW-2*pad) {
+				text(pad, y0+i*rowH, max(listW-2*pad, 0), l, tok().Symbol)
+			}
+		} else {
+			text(pad, y0, max(listW-pad-aw-cw-gtx.Dp(16), 0), msg, tok().Symbol)
+		}
+		y0 += (1 + gp.opExtra) * rowH
 	}
 	if gp.showDiverged() {
 		fill(gtx, image.Rect(0, y0, listW, y0+rowH), tok().Hover)
@@ -1193,3 +1234,26 @@ func (gp *gitPanel) spy(kind string, r image.Rectangle) {
 // gitRectSpy, when set (tests only), sees the rectangle of every tab,
 // button and text the panel draws.
 var gitRectSpy func(kind string, r image.Rectangle)
+
+// wrapWords breaks txt at spaces into lines no wider than w (a word wider
+// than that stays whole on a line of its own).
+func (s *state) wrapWords(gtx layout.Context, txt string, w int) []string {
+	var lines []string
+	cur := ""
+	for _, word := range strings.Fields(txt) {
+		try := word
+		if cur != "" {
+			try = cur + " " + word
+		}
+		if cur != "" && s.textW(gtx, try, shellTextSp) > w {
+			lines = append(lines, cur)
+			cur = word
+			continue
+		}
+		cur = try
+	}
+	if cur != "" {
+		lines = append(lines, cur)
+	}
+	return lines
+}

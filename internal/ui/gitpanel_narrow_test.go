@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"pagezero/internal/i18n"
@@ -43,43 +44,60 @@ func TestGitPanelNarrowNoOverlapNoCut(t *testing.T) {
 	for _, lang := range []string{"en", "pl"} {
 		for _, width := range []int{600, 1280} {
 			h := narrowGitPanel(t, lang, width)
-			for tab := gitTabChanges; tab <= gitTabModules; tab++ {
-				h.s.gp.setTab(tab)
-				var got []item
-				var clipped []string
-				gitRectSpy = func(k string, r image.Rectangle) { got = append(got, item{k, r}) }
-				textClipSpy = func(x string) { clipped = append(clipped, x) }
-				h.frame()
-				h.frame()
-				got = nil
-				h.frame()
-				gitRectSpy, textClipSpy = nil, nil
-				what := fmt.Sprintf("%s %d tab %d", lang, width, tab)
-				for _, c := range clipped {
-					t.Errorf("%s: text does not fit its width: %q", what, c)
+			for _, sc := range []string{"plain", "operation", "diverged", "longbranch"} {
+				st := h.s.gp.st
+				saved := *st
+				switch sc {
+				case "operation":
+					st.Operation = "rebase"
+				case "diverged":
+					st.Upstream, st.HasAB, st.Ahead, st.Behind = "origin/main", true, 1, 2
+				case "longbranch":
+					st.Branch = strings.Repeat("feature/", 7) + "abcd"
+					st.Upstream = "origin/" + st.Branch
 				}
-				nb := 0
-				for i, a := range got {
-					if a.kind == "button" {
-						nb++
-					}
-					if a.r.Min.X < 0 || a.r.Max.X > width {
-						t.Errorf("%s: %s %v leaves the window", what, a.kind, a.r)
-					}
-					for _, b := range got[i+1:] {
-						// Texts sit inside their tab; the texts of a row
-						// meet only their own columns.
-						if a.kind == "text" && b.kind == "text" || a.kind == "tab" && b.kind == "text" || a.kind == "text" && b.kind == "tab" {
-							continue
+				for tab := gitTabChanges; tab <= gitTabModules; tab++ {
+					h.s.gp.setTab(tab)
+					var got []item
+					var clipped []string
+					gitRectSpy = func(k string, r image.Rectangle) { got = append(got, item{k, r}) }
+					textClipSpy = func(x string) { clipped = append(clipped, x) }
+					h.frame()
+					h.frame()
+					got = nil
+					h.frame()
+					gitRectSpy, textClipSpy = nil, nil
+					what := fmt.Sprintf("%s %d %s tab %d", lang, width, sc, tab)
+					for _, c := range clipped {
+						if sc == "longbranch" && strings.Contains(c, "feature/") {
+							continue // the branch line is cut with an ellipsis and has a tooltip
 						}
-						if a.r.Overlaps(b.r) {
-							t.Errorf("%s: %s %v overlaps %s %v", what, a.kind, a.r, b.kind, b.r)
+						t.Errorf("%s: text does not fit its width: %q", what, c)
+					}
+					nb := 0
+					for i, a := range got {
+						if a.kind == "button" {
+							nb++
+						}
+						if a.r.Min.X < 0 || a.r.Max.X > width {
+							t.Errorf("%s: %s %v leaves the window", what, a.kind, a.r)
+						}
+						for _, b := range got[i+1:] {
+							// Texts sit inside their tab; the texts of a row
+							// meet only their own columns.
+							if a.kind == "text" && b.kind == "text" || a.kind == "tab" && b.kind == "text" || a.kind == "text" && b.kind == "tab" {
+								continue
+							}
+							if a.r.Overlaps(b.r) {
+								t.Errorf("%s: %s %v overlaps %s %v", what, a.kind, a.r, b.kind, b.r)
+							}
 						}
 					}
+					if nb < 4 {
+						t.Errorf("%s: only %d buttons drawn", what, nb)
+					}
 				}
-				if nb < 4 {
-					t.Errorf("%s: only %d buttons drawn", what, nb)
-				}
+				*st = saved
 			}
 		}
 	}
