@@ -3161,7 +3161,9 @@ The one exception is the menu bar on a Mac, which is the system's.
   sentence and buttons at the right. The button that loses work or data
   (Don't Save, Delete, Discard) is red and is never the default:
   Enter takes the default button (blue, with the focus ring), Esc cancels,
-  Tab and the arrow keys move the focus. The exception is Replace in Files:
+  Tab and the arrow keys move the focus; Tab reaches every button of the
+  other dialogs too (New Project: Create and Cancel; Routines; the REL form;
+  the tool dialogs; the step buttons of the Encyclopedia). The exception is Replace in Files:
   its Replace button stays red but is the default, so Enter replaces and Esc
   cancels. When a question closes, the keyboard goes back to the
   exact field that had it (the editor, a text field, a list), so you can keep
@@ -6084,6 +6086,8 @@ shown on it in the list; the wheel scrolls the graph and the list.
 - Every export and Save below (and the `.spd`, `.koa` Save and Save As) starts
   its file strip with `assets/` or `build/` and the name of the asset, makes the
   folder when it is missing, and remembers the file for `Insert !binary`.
+  Binary, SFX and routine exports keep symbolic links (the link is written
+  through) and refuse a link that leaves the project.
   A file that exists already is never replaced silently: a question offers
   `Replace` (never the default), `Use <name>-2` (the first free numbered name)
   and `Cancel`, which Enter and Escape choose. Save As onto the asset's own

@@ -372,6 +372,9 @@ func (w *soak) projectCycle(root, empty string, files []string) {
 }
 
 func TestSoakProjectOpenEditClose(t *testing.T) {
+	if soakIsolate(t) {
+		return
+	}
 	cycles := soakCycles(t, 30)
 	root, files := soakProject(t)
 	gitInit(t, root)
@@ -388,6 +391,9 @@ func TestSoakProjectOpenEditClose(t *testing.T) {
 // The editor: a 1 MB file opened in split views, Vim on and off, find and
 // replace, then everything closed again.
 func TestSoakEditorBigFileSplitVimFind(t *testing.T) {
+	if soakIsolate(t) {
+		return
+	}
 	cycles := soakCycles(t, 12)
 	dir := t.TempDir()
 	big := filepath.Join(dir, "big.asm")
@@ -439,6 +445,9 @@ func TestSoakEditorBigFileSplitVimFind(t *testing.T) {
 // dialog opened and closed; the help panel and the tutorials (with a
 // tutorial project started) shown and hidden.
 func TestSoakPanelsGitSettingsHelpTutorial(t *testing.T) {
+	if soakIsolate(t) {
+		return
+	}
 	cycles := soakCycles(t, 12)
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
