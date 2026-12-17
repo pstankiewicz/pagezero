@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"pagezero/internal/extools"
 	"pagezero/internal/i18n"
@@ -90,5 +91,30 @@ func TestCutStatusMessageHasTooltip(t *testing.T) {
 	}
 	if n < 2 { // the bar and the tooltip
 		t.Fatalf("the full text was drawn %d times, want the bar and a tooltip", n)
+	}
+}
+
+// A Settings row whose label or value is cut shows the full text in a
+// tooltip (A17-N2).
+func TestCutSettingsRowHasTooltip(t *testing.T) {
+	h := quietHarness(t)
+	tr, err := i18n.New("pl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.s.tr = tr
+	h.size = image.Pt(420, 760)
+	h.s.openSettings()
+	h.frame()
+	var tips []string
+	tipSpy = func(name, _ string) { tips = append(tips, name) }
+	defer func() { tipSpy = nil }()
+	for i := range h.s.setd.rows {
+		h.s.setd.hoverRow, h.s.setd.hoverAt = i, h.s.setd.hoverAt.Add(-time.Hour)
+		h.frame()
+		h.frame()
+	}
+	if len(tips) == 0 {
+		t.Fatal("no row showed a tooltip at 420 px in Polish")
 	}
 }

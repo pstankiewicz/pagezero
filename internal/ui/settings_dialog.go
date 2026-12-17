@@ -82,6 +82,8 @@ type settingsUI struct {
 	scrim    hit
 	close    hit
 	hits     []*hit    // the rows
+	hoverRow int       // the row under the pointer, -1 for none (a cut row shows a tooltip)
+	hoverAt  time.Time // since when
 	visible  int       // rows shown at once (the last frame's room)
 	lastRow  int       // the row of the last click, for a double click
 	lastAt   time.Time // and when it was
@@ -108,6 +110,7 @@ func (s *state) openSettings() {
 		st.hits = append(st.hits, new(hit))
 	}
 	st.open, st.focus, st.note = true, true, ""
+	st.hoverRow = -1
 	st.armed, st.query = false, ""
 	st.sel, st.top = 1, 0 // row 0 is the first category's title
 	s.settingsReload()
@@ -890,8 +893,14 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			kit.FillRRect(gtx.Ops, rr, gtx.Dp(4), tok().Selection)
 		}
 		right := box.Max.X - pad
-		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press|pointer.Scroll, pointer.CursorPointer,
+		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press|pointer.Scroll|pointer.Enter|pointer.Leave, pointer.CursorPointer,
 			sem{role: roleButton, label: s.settingsLabel(r), desc: s.settingsValue(r), selected: i == st.sel}) {
+			if pe.Kind == pointer.Enter {
+				st.hoverRow, st.hoverAt = i, gtx.Now
+			}
+			if pe.Kind == pointer.Leave && st.hoverRow == i {
+				st.hoverRow = -1
+			}
 			if pe.Kind == pointer.Scroll {
 				wheel(pe)
 			}
@@ -902,7 +911,23 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 		ty := y + s.vcenter(gtx, bodySp, rowH)
 		s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, tok().Text, labelW)
-		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), s.settingsValue(r), bodySp, tok().TextSecondary, right-(x0+labelW+gap))
+		val := s.settingsValue(r)
+		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), val, bodySp, tok().TextSecondary, right-(x0+labelW+gap))
+		lab := s.settingsLabel(r)
+		tip := ""
+		switch {
+		case s.textW(gtx, lab, bodySp) > labelW:
+			tip = lab + ": " + val
+		case s.textW(gtx, val, bodySp) > right-(x0+labelW+gap):
+			tip = val
+		}
+		if st.hoverRow == i && tip != "" {
+			if wait := tipDelay - gtx.Now.Sub(st.hoverAt); wait > 0 {
+				gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
+			} else {
+				s.tooltip(gtx, image.Rect(x0, y, right, y+rowH), tip, "", false)
+			}
+		}
 		y += rowH
 	}
 	// A scroll bar at the right edge of the rows when there are more rows
