@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -47,6 +49,32 @@ func TestWindowHelpAndErrorsFollowOneLanguage(t *testing.T) {
 		if !strings.Contains(msgs[0], mine[6]) || !strings.Contains(msgs[1], mine[4]) || !strings.Contains(msgs[2], mine[5]) ||
 			!strings.Contains(msgs[2], `"abc"`) || !strings.Contains(msgs[2], `"-bench-keys"`) || !strings.Contains(msgs[3], `"maybe"`) {
 			t.Errorf("%s messages:\n%s", lang, strings.Join(msgs, "\n"))
+		}
+	}
+}
+
+// `pagezero -h` prints the help on standard output and exits 0, so that
+// `pagezero -h | less` shows it; nothing goes to standard error.
+func TestWindowHelpGoesToStdout(t *testing.T) {
+	if os.Getenv("PZ_TEST_MAIN") == "1" {
+		os.Args = []string{"pagezero", os.Getenv("PZ_TEST_FLAG")}
+		main()
+		os.Exit(0)
+	}
+	for _, flag := range []string{"-h", "--help"} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestWindowHelpGoesToStdout$")
+		cmd.Env = append(os.Environ(), "PZ_TEST_MAIN=1", "LC_ALL=en_US.UTF-8", "LANG=en_US.UTF-8", "HOME="+t.TempDir())
+		cmd.Env = append(cmd.Env, "PZ_TEST_FLAG="+flag)
+		var so, se bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &so, &se
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("%s: %v\n%s", flag, err, se.String())
+		}
+		if !strings.Contains(so.String(), "usage:") || !strings.Contains(so.String(), "-version") {
+			t.Errorf("%s: help not on stdout: %q", flag, so.String())
+		}
+		if se.Len() != 0 {
+			t.Errorf("%s: stderr is not empty: %q", flag, se.String())
 		}
 	}
 }
