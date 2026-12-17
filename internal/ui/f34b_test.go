@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/unit"
+
 	"pagezero/internal/ide"
 	"pagezero/internal/ultimate"
 
@@ -93,7 +95,7 @@ func TestMissingSettingMessagesHaveActions(t *testing.T) {
 	for _, lang := range []string{"en", "pl"} {
 		h := langHarness(t, lang)
 		s := h.s
-		for _, k := range []string{"status_mega65_openroms", "ultimate_err_password", "ultimate_err_no_address"} {
+		for _, k := range []string{"status_mega65_openroms", "ultimate_err_password", "ultimate_err_no_address", "ultimate_err_timeout", "status_no_ultimate"} {
 			if m := s.tr.T(k); strings.Contains(m, "images.") || strings.Contains(m, "ultimate.") {
 				t.Errorf("%s: %s shows a raw key: %q", lang, k, m)
 			}
@@ -103,12 +105,14 @@ func TestMissingSettingMessagesHaveActions(t *testing.T) {
 			name string
 			st   ide.Status
 			want string
+			row  int
 		}{
-			{"no ultimate", ide.Status{Kind: ide.KindNoUltimate}, "settings"},
-			{"bad password", ide.Status{Kind: ide.KindUltimateFailed, Err: ultimate.ErrUnauth}, "settings"},
-			{"no address", ide.Status{Kind: ide.KindUltimateFailed, Err: ultimate.ErrNoAddress}, "settings"},
-			{"open roms", ide.Status{Kind: ide.KindC64Only, C64Only: ide.C64OnlyOpenROMs}, "tools"},
-			{"no dialect", ide.Status{Kind: ide.KindNoDialect, DialectName: "BASIC 65"}, "tools"},
+			{"no ultimate", ide.Status{Kind: ide.KindNoUltimate}, "settings", setUltHost},
+			{"bad password", ide.Status{Kind: ide.KindUltimateFailed, Err: ultimate.ErrUnauth}, "settings", setUltPassword},
+			{"no address", ide.Status{Kind: ide.KindUltimateFailed, Err: ultimate.ErrNoAddress}, "settings", setUltHost},
+			{"timeout", ide.Status{Kind: ide.KindUltimateFailed, Err: ultimate.ErrTimeout}, "settings", setUltTimeout},
+			{"open roms", ide.Status{Kind: ide.KindC64Only, C64Only: ide.C64OnlyOpenROMs}, "tools", 0},
+			{"no dialect", ide.Status{Kind: ide.KindNoDialect, DialectName: "BASIC 65"}, "tools", 0},
 		} {
 			s.toasts.list = nil
 			s.setd.open, s.xt.open = false, false
@@ -119,8 +123,8 @@ func TestMissingSettingMessagesHaveActions(t *testing.T) {
 			}
 			last().acts[0].act()
 			if c.want == "settings" {
-				if !s.setd.open || s.setd.rows[s.setd.sel].kind != setOpenFile {
-					t.Errorf("%s %s: Settings not open at the settings file row", lang, c.name)
+				if !s.setd.open || s.setd.rows[s.setd.sel].kind != c.row {
+					t.Errorf("%s %s: Settings not open at row %d", lang, c.name, c.row)
 				}
 			} else if !s.xt.open {
 				t.Errorf("%s %s: Tools not open", lang, c.name)
@@ -144,5 +148,48 @@ func TestRunCommandRefusedWhileDialogOpen(t *testing.T) {
 	s.runCommand(ide.CmdSettingsOpen)
 	if !s.setd.open {
 		t.Fatal("Settings did not open with no dialog")
+	}
+}
+
+// The MEGA65 ROM explanation in the Tools window wraps whole at 600 px, and
+// no raw settings key is shown (B19-P3).
+func TestToolsMega65ROMTextWrapsWithoutKey(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := langHarness(t, lang)
+		s := h.s
+		s.openTools("mega65_rom")
+		h.frame()
+		tl, ok := s.xt.selected()
+		if !ok || tl.ID != "mega65_rom" {
+			t.Fatalf("%s: selected %q", lang, tl.ID)
+		}
+		lines := s.xtDetails(tl)
+		all := strings.Join(lines, " ")
+		if strings.Contains(all, "images.") {
+			t.Errorf("%s: raw key shown: %q", lang, all)
+		}
+		gtx := h.gtxNow()
+		total := 0
+		var shown strings.Builder
+		for _, l := range lines {
+			for _, w := range s.wrapW(gtx, l, unit.Sp(13), h.size.X-2*16-2*20, 8) {
+				total++
+				shown.WriteString(w + " ")
+			}
+		}
+		if strings.Contains(shown.String(), "…") {
+			t.Errorf("%s: explanation cut: %q", lang, shown.String())
+		}
+		var clipped []string
+		textClipSpy = func(x string) { clipped = append(clipped, x) }
+		h.frame()
+		h.frame()
+		textClipSpy = nil
+		for _, c := range clipped {
+			if strings.Contains(c, "Open-ROMs") {
+				t.Errorf("%s: prose cut: %q", lang, c)
+			}
+		}
+		_ = total
 	}
 }

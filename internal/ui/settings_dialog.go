@@ -148,7 +148,7 @@ func settingsRows() []setRow {
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setLivePreview), r(setApplySave),
 		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
-			r(setUltHost), r(setUltPassword), r(setUltClear), r(setUltTimeout), r(setUltTest),
+		r(setUltHost), r(setUltPassword), r(setUltClear), r(setUltTimeout), r(setUltTest),
 		h("settings_cat_more"), r(setTrashAsk), r(setHistory), r(setToolsLink), r(setOpenFile),
 	}
 }

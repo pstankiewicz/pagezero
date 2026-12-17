@@ -386,8 +386,11 @@ func (s *state) xtStateText(t extools.Tool) (string, bool) {
 // xtDetails are the lines under the list for the selected tool.
 func (s *state) xtDetails(t extools.Tool) []string {
 	lines := []string{s.tr.T("xt_purpose_" + t.ID)}
-	lines = append(lines, s.tr.TF("xt_licence", map[string]any{"Licence": t.Licence}),
-		s.tr.TF("xt_key", map[string]any{"Key": string(t.Setting)}))
+	lines = append(lines, s.tr.TF("xt_licence", map[string]any{"Licence": t.Licence}))
+	if t.Probe.Kind != extools.ProbeROM {
+		// Said in words: the settings key is not shown (ux-principles 2.5).
+		lines = append(lines, s.tr.T("xt_key"))
+	}
 	st, ok := s.xt.states[t.ID]
 	if ok && st.Path != "" {
 		if st.Unsaved {
@@ -752,11 +755,12 @@ func (s *state) layoutTools(gtx layout.Context) {
 	boxW := min(gtx.Dp(760), win.X-2*gtx.Dp(20))
 	innerW := boxW - 2*pad
 	t, _ := x.selected()
-	// The detail lines wrap by measured width (up to four lines each), so the
-	// text that says where to get a tool is never cut.
+	// The detail lines wrap by measured width (up to eight lines each: the
+	// MEGA65 ROM note is long), so the text that says where to get a tool is
+	// never cut.
 	var details []string
 	for _, l := range s.xtDetails(t) {
-		details = append(details, s.wrapW(gtx, l, bodySp, innerW, 4)...)
+		details = append(details, s.wrapW(gtx, l, bodySp, innerW, 8)...)
 	}
 	btns := s.xtButtons()
 
