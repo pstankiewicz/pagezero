@@ -685,8 +685,9 @@ What is supported:
   (`5`, `== 5`, `>= 5` or `> 5`) and a log message (the logpoint template of
   the IDE: `x={X:d} border={$d020}`; its output appears in the debug console).
   Instruction breakpoints take an address, `0x0801` or a label with an offset.
-  A condition that VICE refuses is not applied: the breakpoint stays unverified
-  and every `breakpoint` event repeats the reason, until the condition is fixed.
+  A condition, hit condition or log message that cannot be used is not applied:
+  the breakpoint stays unverified, is not set, and every `breakpoint` event
+  repeats the reason, until the setting is fixed.
 - `continue`, `next`, `stepIn`, `stepOut` and `pause`, by line or, with the
   `instruction` granularity, by instruction. A stop for BRK, a jammed CPU or a
   BASIC error is reported as an exception. BASIC programs step by line.

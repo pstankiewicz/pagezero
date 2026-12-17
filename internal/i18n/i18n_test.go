@@ -191,6 +191,13 @@ func usedIDs(root string) (map[string]bool, error) {
 			if p != root && (strings.HasPrefix(name, ".") || name == "testdata" || name == "dist") {
 				return filepath.SkipDir
 			}
+			if p != root {
+				// Another module or checkout nested in the tree (a git worktree
+				// of a parallel session) is not this code.
+				if _, err := os.Stat(filepath.Join(p, "go.mod")); err == nil {
+					return filepath.SkipDir
+				}
+			}
 			return nil
 		}
 		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
