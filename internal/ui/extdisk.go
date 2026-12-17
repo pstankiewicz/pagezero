@@ -2,6 +2,8 @@ package ui
 
 import (
 	"bytes"
+	"hash/fnv"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -23,17 +25,80 @@ type extState struct {
 	sig  fileSig // the stat the text was last in step with (load, save, reload)
 	seen fileSig // the stat a toast was already shown for
 	gone bool    // the file was deleted or renamed outside
+	// hash is the content hash of the file at sig, kept only when the file
+	// system's mtime is coarse (see coarseSig): there a rewrite of the same
+	// size within the same tick leaves the stat as it was, and only the
+	// content tells.
+	hash   uint64
+	hashed bool
 }
 
+// extHashMax bounds what is read to hash a file or to look for a renamed one.
+const extHashMax = 1 << 20
+
+// extRenameScan bounds the directory entries looked at for a renamed file.
+const extRenameScan = 500
+
 // extUI is the window's part: one check runs at a time.
-type extUI struct{ busy bool }
+type extUI struct {
+	busy bool
+	// then is the flow a save is part of (close the tab, quit, Save All); a
+	// save question asked meanwhile takes it, and its answer carries on.
+	then func()
+}
+
+// extResume runs a flow that saves; when a save in it asks a question, the
+// answer continues the flow instead of dropping it.
+func (s *state) extResume(then func()) {
+	s.ext.then = then
+	then()
+	s.ext.then = nil
+}
 
 // extTrack remembers the stat the document's text is in step with.
+// It is the one call every write of the document's file and every (re)load of
+// its text ends with (TestExtEveryWriterTracks walks them).
 func (s *state) extTrack(od *openDoc) {
 	od.ext = extState{}
 	if od.doc.Path != "" {
-		od.ext.sig = statSig(od.doc.Path)
+		s.extStamp(od, statSig(od.doc.Path))
 	}
+}
+
+// extStamp sets the state to "in step with the file at sig".
+func (s *state) extStamp(od *openDoc, sig fileSig) {
+	od.ext = extState{sig: sig}
+	if coarseSig(sig) {
+		if data, err := extReadFile(od.doc.Path); err == nil {
+			od.ext.hash, od.ext.hashed = hashBytes(data), true
+		}
+	}
+}
+
+// coarseSig says whether the mtime of a stat looks rounded to 2 seconds (FAT,
+// some network shares): then an equal stat does not prove an equal file.
+func coarseSig(sig fileSig) bool {
+	return sig.exists && sig.size <= extHashMax && sig.mod.Nanosecond() == 0 && sig.mod.Unix()%2 == 0
+}
+
+func hashBytes(b []byte) uint64 {
+	h := fnv.New64a()
+	_, _ = h.Write(b)
+	return h.Sum64()
+}
+
+// extReadFile reads a file of at most extHashMax bytes.
+func extReadFile(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, extHashMax+1))
+	if err == nil && len(data) > extHashMax {
+		err = io.ErrShortBuffer
+	}
+	return data, err
 }
 
 // statSig stats a path.
@@ -63,6 +128,12 @@ type extJob struct {
 	path string
 	sig  fileSig
 	gone bool
+	// hash is the content hash of the file at sig (hashed: it is known).
+	hash   uint64
+	hashed bool
+	// known is the text the file had at sig, to look for a renamed file by
+	// content; nil when not known.
+	known []byte
 }
 
 type extResult struct {
@@ -71,6 +142,7 @@ type extResult struct {
 	data    []byte
 	vanish  bool
 	changed bool
+	moved   string // the file a vanished one was renamed to (same folder)
 }
 
 // extCheckAll looks at every open file off the UI thread.
@@ -81,7 +153,11 @@ func (s *state) extCheckAll() {
 	var jobs []extJob
 	for _, od := range s.docs {
 		if extWatched(od) {
-			jobs = append(jobs, extJob{od, od.doc.Path, od.ext.sig, od.ext.gone})
+			j := extJob{od: od, path: od.doc.Path, sig: od.ext.sig, gone: od.ext.gone, hash: od.ext.hash, hashed: od.ext.hashed}
+			if od.hDisk != nil && od.hMod.Equal(od.ext.sig.mod) && od.hSize == od.ext.sig.size {
+				j.known = od.hDisk
+			}
+			jobs = append(jobs, j)
 		}
 	}
 	if len(jobs) == 0 {
@@ -95,7 +171,7 @@ func (s *state) extCheckAll() {
 			switch {
 			case !now.exists:
 				if !j.gone && j.sig.exists {
-					res = append(res, extResult{extJob: j, vanish: true})
+					res = append(res, extResult{extJob: j, vanish: true, moved: s.extFindMoved(j)})
 				}
 			case now != j.sig || j.gone:
 				if now.size > document.MaxSize {
@@ -106,6 +182,11 @@ func (s *state) extCheckAll() {
 					continue
 				}
 				res = append(res, extResult{extJob: j, now: now, data: data, changed: true})
+			case j.hashed:
+				// The stat is the same, but it cannot tell on this file system.
+				if data, err := extReadFile(j.path); err == nil && hashBytes(data) != j.hash {
+					res = append(res, extResult{extJob: j, now: now, data: data, changed: true})
+				}
 			}
 		}
 		return func() {
@@ -115,6 +196,56 @@ func (s *state) extCheckAll() {
 			}
 		}
 	})
+}
+
+// extFindMoved looks in the folder of a vanished file for one with the same
+// size and the same content (an outside rename). It runs off the UI thread.
+func (s *state) extFindMoved(j extJob) string {
+	var want uint64
+	switch {
+	case j.known != nil:
+		want = hashBytes(j.known)
+	case j.hashed:
+		want = j.hash
+	default:
+		return ""
+	}
+	if j.sig.size > extHashMax {
+		return ""
+	}
+	dir := filepath.Dir(j.path)
+	f, err := os.Open(dir)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	ents, _ := f.ReadDir(extRenameScan)
+	for _, e := range ents {
+		p := filepath.Join(dir, e.Name())
+		if p == j.path || !e.Type().IsRegular() {
+			continue
+		}
+		if fi, err := e.Info(); err != nil || fi.Size() != j.sig.size {
+			continue
+		}
+		if data, err := extReadFile(p); err == nil && hashBytes(data) == want {
+			return p
+		}
+	}
+	return ""
+}
+
+// extSameText says whether the file just read holds the text the tab is
+// already in step with: a touch, or a rewrite with equal bytes.
+func extSameText(od *openDoc, data []byte) bool {
+	if !od.doc.Buf.Modified() {
+		var b bytes.Buffer
+		return od.doc.Buf.Encode(&b) == nil && bytes.Equal(b.Bytes(), data)
+	}
+	if od.ext.hashed && hashBytes(data) == od.ext.hash {
+		return true
+	}
+	return od.hDisk != nil && od.hMod.Equal(od.ext.sig.mod) && od.hSize == od.ext.sig.size && bytes.Equal(od.hDisk, data)
 }
 
 // extApply takes one result in, unless the document moved on meanwhile.
@@ -127,7 +258,26 @@ func (s *state) extApply(r extResult) {
 	if r.vanish {
 		od.ext.gone, od.ext.sig = true, fileSig{}
 		s.status = s.tr.TF("ext_gone_toast", map[string]any{"Name": name})
-		s.notify(notice{kind: toastWarning, key: "ext:" + r.path, sticky: true, text: s.status})
+		n := notice{kind: toastWarning, key: "ext:" + r.path, sticky: true, text: s.status}
+		if r.moved != "" {
+			to := r.moved
+			n.acts = []toastAct{{label: s.tr.TF("ext_follow", map[string]any{"Name": filepath.Base(to)}), primary: true, act: func() {
+				if s.hasDocument(od) && od.doc.Path == r.path {
+					s.renamePath(r.path, to)
+					s.extStamp(od, statSig(od.doc.Path))
+					s.status = s.tr.TF("ext_followed", map[string]any{"Name": filepath.Base(to)})
+				}
+			}}}
+		}
+		s.notify(n)
+		return
+	}
+	if extSameText(od, r.data) {
+		// A touch or an equal rewrite: nothing to tell.
+		if od.hDisk != nil && bytes.Equal(od.hDisk, r.data) {
+			od.hMod, od.hSize = r.now.mod, r.now.size
+		}
+		s.extStamp(od, r.now)
 		return
 	}
 	nt := buffer.New(r.data)
@@ -178,7 +328,7 @@ func (s *state) extReload(od *openDoc, nt *buffer.Buffer, now fileSig) {
 	}
 	b.SetEOL(nt.EOL())
 	b.MarkSaved()
-	od.ext = extState{sig: now}
+	s.extStamp(od, now)
 	s.histTrack(od)
 	s.gitSaved(od)
 }
@@ -193,10 +343,17 @@ func (s *state) extBlocksSave(od *openDoc) bool {
 	now := statSig(od.doc.Path)
 	name := s.extName(od)
 	args := map[string]any{"Name": name}
+	then := s.ext.then
+	s.ext.then = nil
+	after := func() {
+		if then != nil {
+			s.extResume(then)
+		}
+	}
 	switch {
 	case !now.exists && (od.ext.gone || od.ext.sig.exists):
 		s.showModal(s.tr.T("ext_save_gone_title"), s.tr.TF("ext_save_gone_msg", args),
-			modalBtn{label: s.tr.T("ext_save_gone_yes"), def: true, act: func() { s.extSaveForce(od) }},
+			modalBtn{label: s.tr.T("ext_save_gone_yes"), def: true, act: func() { s.extSaveForce(od, after) }},
 			modalBtn{label: s.tr.T("ext_save_cancel"), cancel: true})
 		return true
 	case now.exists && now != od.ext.sig:
@@ -206,10 +363,11 @@ func (s *state) extBlocksSave(od *openDoc) bool {
 					s.histKeepBuffer(od, localhist.ActionDiscard)
 					s.extReload(od, buffer.New(data), statSig(od.doc.Path))
 					s.status = s.tr.TF("ext_reloaded_lost", args)
+					after()
 				}
 			}},
 			modalBtn{label: s.tr.T("ext_save_newer_yes"), danger: true, act: func() {
-				s.extSaveForce(od) // the save keeps the file it replaces in the history
+				s.extSaveForce(od, after) // the save keeps the file it replaces in the history
 			}},
 			modalBtn{label: s.tr.T("ext_save_cancel"), cancel: true, def: true})
 		return true
@@ -218,7 +376,7 @@ func (s *state) extBlocksSave(od *openDoc) bool {
 }
 
 // extSaveForce saves after the question was answered yes.
-func (s *state) extSaveForce(od *openDoc) {
+func (s *state) extSaveForce(od *openDoc, after func()) {
 	if !s.hasDocument(od) {
 		return
 	}
@@ -227,7 +385,9 @@ func (s *state) extSaveForce(od *openDoc) {
 		// The folder may be gone too; the save reports it.
 		_ = os.MkdirAll(filepath.Dir(od.doc.Path), 0o755)
 	}
-	s.saveDoc(od)
+	if s.saveDoc(od) && after != nil {
+		after()
+	}
 }
 
 // staleAfterDelete tells the lists built from a build (the flow graph and

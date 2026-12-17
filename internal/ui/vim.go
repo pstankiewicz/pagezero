@@ -502,6 +502,8 @@ func (s *state) vimReload(od *openDoc) {
 	data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
 	od.ed.SetText(data)
 	od.doc.Buf.MarkSaved()
+	s.histTrack(od)
+	s.extTrack(od)
 }
 
 // maxVimReload bounds what ":e!" reads.
@@ -566,6 +568,8 @@ func (s *state) vimSaveAs(od *openDoc, name string, bang bool) bool {
 		return false
 	}
 	s.afterSaveAs(od)
+	s.histTrack(od)
+	s.extTrack(od)
 	s.status = s.tr.T("status_saved")
 	s.recordRecent(p, false)
 	s.expReloadFor(p)

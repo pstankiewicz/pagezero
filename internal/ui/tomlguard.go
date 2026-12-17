@@ -76,6 +76,8 @@ func (s *state) docReloaded(path string) {
 		hl.Reset()
 	}
 	od.ed.SetCaret(min(od.ed.CaretOffset(), buf.Len()))
+	s.histTrack(od)
+	s.extTrack(od)
 }
 
 // writeBlocked is the text to show when the file at abs may not be written

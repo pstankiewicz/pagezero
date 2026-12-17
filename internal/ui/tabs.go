@@ -518,11 +518,13 @@ func (s *state) closeTab(g *group, i int) {
 	name := s.tabTitle(t)
 	s.showModal(s.tr.T("modal_unsaved_title"), s.tr.TF("modal_unsaved_close", map[string]any{"Name": name}),
 		modalBtn{label: s.tr.T("btn_save"), def: true, act: func() {
-			if s.saveTab(t) {
-				if j := indexOfTab(g, t); j >= 0 {
-					s.dropTab(g, j)
+			s.extResume(func() {
+				if !s.needsSave(t) || s.saveTab(t) {
+					if j := indexOfTab(g, t); j >= 0 {
+						s.dropTab(g, j)
+					}
 				}
-			}
+			})
 		}},
 		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: func() {
 			if j := indexOfTab(g, t); j >= 0 {
@@ -803,9 +805,11 @@ func (s *state) askUnsaved(then func()) {
 	}
 	s.showModal(s.tr.T("modal_unsaved_title"), unsavedMessage(s.tr, len(names), list),
 		modalBtn{label: s.tr.T("btn_save_all"), def: true, act: func() {
-			if s.saveAll() && len(s.unsavedNames()) == 0 {
-				then()
-			}
+			s.extResume(func() {
+				if s.saveAll() && len(s.unsavedNames()) == 0 {
+					then()
+				}
+			})
 		}},
 		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: then},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true},
