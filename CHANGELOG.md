@@ -21,7 +21,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Snippets with tab stops: your own files in PageZero's folder or in `.pagezero/snippets/` of a project, plus a few built in. They appear in the completion list and in Edit > Insert Snippet. Edit > Edit Snippets opens or makes your file, and mistakes in it show in the Problems panel.
 - Keyboard macros outside the Vim mode: Edit > Macros records, plays, saves and manages macros. Every play is one undo step, and a macro only runs editor steps, never a program or a script. See manual section 9.5.
 - Local history: every save keeps the previous text of the file in PageZero's own cache folder, never in the project. File > Local History lists the versions, shows a diff and restores one as a single undoable edit. The history follows a rename or move of the file. It can be turned off or capped in Settings. See manual section 9.4.
-- Changes made outside the editor: on focus, a changed open file is reloaded, or (with unsaved edits) a toast offers `Keep mine` or `Reload (lose my edits)`. A deleted file keeps its tab marked `(deleted)` (a rename in the same folder offers `Follow the file to <name>`; needs local history), and Save asks before it overwrites a newer file or writes a gone one. See manual 9.6.
+- Changes made outside the editor: on focus, a changed open file is reloaded (keeping its line endings), or with unsaved edits a toast offers `Keep mine` or `Reload`. A deleted file keeps its tab marked `(deleted)`. Save asks before it overwrites a newer file. Build, Run, Apply changes, Save All, `:wq`, quit and tab close carry on after the answer. In-app writes over unsaved edits are refused.
 
 #### Debugging and analysis
 
@@ -43,7 +43,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 #### Hardware
 
 - Build > Real Hardware sends the program to a TeensyROM, copies it to an SD card folder (Kung Fu Flash, SD2IEC, Pi1541) or writes the `.d64` to a real 1541 with OpenCBM tools. Disabled commands say why, and a cancelled disk write warns that the disk may be half written. Kung Fu Flash's USB transfer is not supported. See manual section 17.1.
-- Settings > Real hardware has rows for the Ultimate: address, password (kept in the system keychain, or in the settings file after you agree where there is none; Clear removes it), timeout and Test Ultimate connection. Editing `settings.toml` by hand is only a fallback now. See manual section 17.
+- Settings > Real hardware has rows for the Ultimate: address, password (kept in the system keychain, or in the settings file after you agree where there is none; Clear asks first and removes it; the consent says plain text), timeout and Test Ultimate connection. Editing `settings.toml` by hand is only a fallback now. See manual section 17.
 
 #### Other editors and AI agents
 
@@ -111,7 +111,7 @@ PageZero 1.4.0 is a polish and usability release. It adds Rename Symbol for asse
 - FLI editor: Preview (frame buttons) and Show (editor view, bug columns) are framed groups with headings; a button that is on is filled.
 - The Git Merge and Rebase banner also shows when the header says the branch is both ahead and behind, not only after a refused pull.
 - Open Folder is Alt+Shift+O (Cmd+Shift+Alt+D on a Mac) in both keymaps: Ctrl+Shift+O is Go to Symbol in File in VS Code, and Cmd+Alt+W is AppKit's Close All. Settings has Ctrl+, (Cmd+, on a Mac) in both keymaps.
-- Settings dialog: a scroll bar shows when rows overflow.
+- Settings dialog: a scroll bar shows when rows overflow; Tab and Shift+Tab move through the rows and reach Close.
 - New Project starts on the assembly demo (marked recommended); the tutorial list shows "Start here" and a time for each tutorial.
 - Typing on the start screen shows a hint.
 - Go to File: Mod+Enter opens the file to the side. Explorer Delete offers "Move to Trash, Don't Ask Again". The View menu groups panels, split and editor toggles in submenus.

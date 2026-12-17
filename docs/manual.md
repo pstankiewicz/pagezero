@@ -1080,6 +1080,8 @@ On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
 Typing in the dialog searches the rows (Esc or Backspace clears it); the first Enter, Space, Left or Right after it opens only arms it, so a stray key cannot flip the selected row; Enter, Space or a double click changes a value.
 
+Tab and Shift+Tab move through the rows and on to `Close`, so the dialog can be used without the mouse.
+
 The rows come in categories, each with a title:
 
 - **Appearance**: the language, the colour theme and Reduce motion ("like the
@@ -4393,8 +4395,13 @@ tabs.
   saved it, Save asks `File changed on disk` with `Reload (lose my edits)`,
   `Overwrite` and `Cancel` (the default). `Overwrite` replaces the disk
   version with yours. When you answer `File changed on disk` or `File is
-  gone` with `Overwrite`, `Save as new file` or `Reload`, a quit or a tab
-  close that started the save carries on.
+  gone` with `Overwrite`, `Save as new file` or `Reload`, whatever started
+  the save carries on: a quit, a tab close, Build, Run, Apply Changes, Save All
+  and `:wq`.
+- **Line endings and unsaved edits.** A reload keeps the line endings (LF or
+  CRLF) of the file. A write made by the IDE itself (a rename, a refactoring,
+  a tool that writes a file) over an open tab with unsaved edits is refused
+  with a message, so your edits are never lost.
 
 A file that is touched or rewritten with the same content gives no notice. On
 file systems with 2-second timestamps, a rewrite of the same size is still
@@ -6831,7 +6838,7 @@ You do not have to edit the file: `Settings > Real hardware` has the rows
 connection` and `Clear Ultimate password`. Click a row, type the value, press
 Enter to save or Escape to cancel. The password is hidden while you type and is
 saved in the system keychain, never in the settings file, where the system has
-one; `Clear Ultimate password` removes it. The timeout is in seconds (empty means 10, at most 120),
+one; `Clear Ultimate password` asks first (`Keep` is the default) and then removes it. The timeout is in seconds (empty means 10, at most 120),
 and `Test Ultimate connection` tries the address and password at once. Editing
 `settings.toml` by hand is only a fallback.
 
@@ -6854,11 +6861,11 @@ settings file (write a new one in the file to change it). On Linux there is
 no keychain support yet (it would need a Secret Service keyring such as GNOME
 Keyring or KWallet), so the password can only live in the settings file.
 Enter on the row then asks first: `The password will be saved in the settings
-file, readable by your user account. Save it?` with `Save in settings file`
-and `Don't save`. After a yes the password is written to `settings.toml` as
+file as plain text (not encrypted), readable by your user account. Save it?`
+with `Save in settings file` and `Don't save`. After a yes the password is written to `settings.toml` as
 plain text, with file mode 0600 (only your account can read it), so use one
 that you use nowhere else. The row then shows `in the settings file`, and
-`Clear Ultimate password` removes the line again (if that fails, the message
+`Clear Ultimate password` asks first (`Keep` is the default) and then removes the line again (if that fails, the message
 says to delete the password line by hand). When the device answers 401 (wrong
 password), the toast has `Open Settings`, which opens Settings on the password
 row. Only addresses on the local network are accepted, over

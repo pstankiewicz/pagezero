@@ -229,8 +229,7 @@ func (w *exWin) refilter() {
 		}
 		w.shown = append(w.shown, e)
 	}
-	w.sel = min(w.sel, len(w.shown)-1)
-	w.sel = max(w.sel, 0)
+	w.sel = clampSel(w.sel, len(w.shown))
 	w.prevKey = ""
 }
 
@@ -440,9 +439,9 @@ func (s *state) layoutExamples(gtx layout.Context) {
 			case key.NameEscape:
 				w.ddOn = false
 			case key.NameUpArrow:
-				w.ddSel = max(w.ddSel-1, 0)
+				w.ddSel = clampSel(w.ddSel-1, len(list))
 			case key.NameDownArrow:
-				w.ddSel = min(w.ddSel+1, len(list)-1)
+				w.ddSel = clampSel(w.ddSel+1, len(list))
 			case key.NameReturn, key.NameEnter:
 				s.exPickDD(w.ddSel)
 			}
@@ -453,9 +452,9 @@ func (s *state) layoutExamples(gtx layout.Context) {
 			s.closeExamples()
 			return
 		case key.NameUpArrow:
-			w.sel = max(w.sel-1, 0)
+			w.sel = clampSel(w.sel-1, len(w.shown))
 		case key.NameDownArrow:
-			w.sel = min(w.sel+1, len(w.shown)-1)
+			w.sel = clampSel(w.sel+1, len(w.shown))
 		}
 	}
 	for {
@@ -552,6 +551,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	bottom := box.Max.Y - pad - btnH - gap - noteH
 	lr := image.Rect(x0, y, x0+listW-pad, bottom)
 	outline(gtx, lr, tok().Border)
+	w.sel = clampSel(w.sel, len(w.shown))
 	top := 0
 	if per := lr.Dy() / rowH; w.sel >= per && per > 0 {
 		top = w.sel - per + 1

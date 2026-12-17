@@ -94,7 +94,7 @@ func (w *rtWin) refilter() {
 		}
 		w.shown = append(w.shown, r)
 	}
-	w.sel = max(min(w.sel, len(w.shown)-1), 0)
+	w.sel = clampSel(w.sel, len(w.shown))
 	w.blocksKey, w.top = "", 0
 }
 
@@ -374,9 +374,9 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 			s.closeRoutines()
 			return
 		case key.NameUpArrow:
-			w.sel, w.top = max(w.sel-1, 0), 0
+			w.sel, w.top = clampSel(w.sel-1, len(w.shown)), 0
 		case key.NameDownArrow:
-			w.sel, w.top = max(min(w.sel+1, len(w.shown)-1), 0), 0
+			w.sel, w.top = clampSel(w.sel+1, len(w.shown)), 0
 		case key.NamePageUp:
 			w.top = max(w.top-8, 0)
 		case key.NamePageDown:
