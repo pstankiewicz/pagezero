@@ -57,3 +57,5 @@ history of this file.
 - f30-fix-b2 merged (9cbdbedb): settings reload wakes only on visible change; idle 0.02-0.04 % vs prev 0.02-0.03 %. Full verify 9cbdbedb with bench: ALL PASS (6588/111/1530).
 - Audit 15 started (f31-audit-a/b/c). Carry: tracker ProgramFor stat on click (UI thread), startup settings read.
 - Audit 15: A (f4fe7baa) P2 S2; B (6631e77b) P0 S1; C (bc17829e) P2 S3. BUG 0. Merged fixes: A 8815192e, B da5978ac. After merges: flaky TestSettingsClickOnlySelectsDoubleClickActs (writes after TempDir cleanup) and failing TestToolsTypedPathSaved (async save) -> f31-fix-a2 (harness waits for bg work). Fix C running. Then audit 16.
+- Audit 15 fixes all merged (C ebb26b07, harness e62cde8f). Full verify e62cde8f with bench: ALL PASS (6593/111/1530, bench ok).
+- Audit 16 started (f32-audit-a/b/c). Stop condition: no BUG and no PROBLEM in all three.
