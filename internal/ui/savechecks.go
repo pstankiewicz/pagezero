@@ -37,7 +37,7 @@ func (s *state) saveAsks(od *openDoc) bool {
 			func() { od.roOK = true })
 		return true
 	case od.reloadAt > 0 && od.doc.Buf.UndoLen() < od.reloadAt:
-		s.saveQuestion(od, s.tr.T("save_undo_title"), s.tr.T("save_undo_msg"), s.tr.T("save_undo_yes"),
+		s.saveQuestion(od, s.tr.T("save_undo_title"), s.undoMsg(od), s.tr.T("save_undo_yes"),
 			func() { od.reloadAt = 0 })
 		return true
 	}
@@ -109,4 +109,13 @@ func (s *state) mixedNotice(od *openDoc, mixed bool, eol string) {
 	}
 	od.mixedNoted = true
 	s.notify(notice{kind: toastInfo, key: "mixed-eol", text: s.tr.TF("save_mixed_eol", map[string]any{"EOL": eol})})
+}
+
+// undoMsg is the text of the question before a save over the version that
+// came from outside: it promises the history only when it will keep it.
+func (s *state) undoMsg(od *openDoc) string {
+	if s.histKeeps(od) {
+		return s.tr.T("save_undo_msg")
+	}
+	return s.tr.T("save_undo_msg_off")
 }
