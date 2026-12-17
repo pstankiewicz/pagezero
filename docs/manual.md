@@ -4571,7 +4571,7 @@ Recording`, or by hand: memory, screen text, registers, PC range at a frame) and
 run them with Ctrl+Shift+T together with the 6502 unit tests: each file is
 replayed in VICE and the Problems panel shows the frame and the difference of a
 failed assertion. The format, the method and the limits are in
-[game-tests.md](game-tests.md). Caps are in `[gametest]` of the settings.
+[game-tests.md](https://github.com/pstankiewicz/pagezero/blob/main/docs/game-tests.md). Caps are in `[gametest]` of the settings.
 
 ### 10.2 The 6502 scratchpad
 
