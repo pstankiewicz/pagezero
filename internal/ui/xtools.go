@@ -80,6 +80,7 @@ type xtUI struct {
 	filterSeen             string
 	pathFor                string // the tool the path box shows
 	focusFilter, focusPath bool
+	ring                   dlgRing
 	pathUse                hit
 
 	log    extools.Log
@@ -169,6 +170,7 @@ func (s *state) openTools(id string) {
 		x.btnHits = append(x.btnHits, new(hit))
 	}
 	x.open, x.focus, x.note = true, true, ""
+	x.ring.reset()
 	x.filter.SingleLine, x.pathEd.SingleLine = true, true
 	x.filter.SetText("")
 	x.filterSeen, x.pathFor = "", ""
@@ -712,6 +714,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 		key.Filter{Focus: &x.pathEd, Name: key.NameEscape},
 		key.Filter{Focus: &x.pathEd, Name: key.NameReturn},
 		key.Filter{Focus: &x.pathEd, Name: key.NameEnter})
+	fs = append(fs, x.ring.filters(&x.tag, &x.filter, &x.pathEd)...)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -719,6 +722,9 @@ func (s *state) layoutTools(gtx layout.Context) {
 		}
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
+			continue
+		}
+		if x.ring.handle(gtx, ke) {
 			continue
 		}
 		inPath := gtx.Focused(&x.pathEd)
@@ -818,6 +824,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 	y += s.textH(gtx, titleSp) + gap
 
 	// The filter box.
+	x.ring.field(gtx, &x.filter)
 	s.barInput(gtx, &x.filter, image.Rect(x0, y, x0+innerW, y+btnH), s.tr.T("xt_filter_hint"), false)
 	y += btnH + gap
 
@@ -892,13 +899,14 @@ func (s *state) layoutTools(gtx layout.Context) {
 			x.btnHits = append(x.btnHits, new(hit))
 		}
 		r := p.r.Add(image.Pt(x0, y))
-		s.dialogBtn(gtx, x.btnHits[i], r, p.b.label, bodySp, i == 0 && len(bp) > 1 && !x.busy, p.b.act)
+		s.ringDialogBtn(gtx, &x.ring, x.btnHits[i], r, p.b.label, bodySp, i == 0 && len(bp) > 1 && !x.busy, p.b.act)
 	}
 	y += (brow + 1) * (btnH + gap)
 	if x.note != "" {
 		s.drawText(gtx, image.Pt(x0, y), x.note, bodySp, tok().TextSecondary, innerW)
 	}
 	y += lineH + gap
+	x.ring.end(gtx)
 	if len(logLines) > 0 {
 		lr := image.Rect(x0, y, box.Max.X-pad, y+logShown*lineH)
 		fill(gtx, lr, tok().Base)
@@ -940,8 +948,9 @@ func (s *state) layoutToolPath(gtx layout.Context, t extools.Tool, r image.Recta
 	label := s.tr.T("xt_btn_use_path")
 	bw := s.textW(gtx, label, bodySp) + 2*gtx.Dp(12)
 	in := image.Rect(r.Min.X, r.Min.Y, r.Max.X-bw-gtx.Dp(8), r.Max.Y)
+	x.ring.field(gtx, &x.pathEd)
 	s.barInput(gtx, &x.pathEd, in, s.tr.T("xt_path_hint"), false)
-	s.dialogBtn(gtx, &x.pathUse, image.Rect(r.Max.X-bw, r.Min.Y, r.Max.X, r.Max.Y), label, bodySp, false, func() { s.xtUsePath(t, x.pathEd.Text()) })
+	s.ringDialogBtn(gtx, &x.ring, &x.pathUse, image.Rect(r.Max.X-bw, r.Min.Y, r.Max.X, r.Max.Y), label, bodySp, false, func() { s.xtUsePath(t, x.pathEd.Text()) })
 }
 
 // statePath is the path last found or saved for t, "" when none.
