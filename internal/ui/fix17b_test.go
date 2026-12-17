@@ -83,14 +83,17 @@ func TestCutStatusMessageHasTooltip(t *testing.T) {
 	textSpy = func(x string) { drawn = append(drawn, x) }
 	h.frame()
 	textSpy = nil
-	n := 0
+	// The bar draws the whole text; the tooltip draws it in wrapped lines.
+	n, bar := 0, 0
 	for _, d := range drawn {
 		if d == long {
+			bar++
+		} else if len(d) > 20 && strings.Contains(long, d) {
 			n++
 		}
 	}
-	if n < 2 { // the bar and the tooltip
-		t.Fatalf("the full text was drawn %d times, want the bar and a tooltip", n)
+	if bar < 1 || n < 1 {
+		t.Fatalf("the bar drew the text %d times and a tooltip %d lines", bar, n)
 	}
 }
 
