@@ -294,3 +294,37 @@ func TestManualVersionNotOlder(t *testing.T) {
 		t.Errorf("manual says version %s, older than baseVersion %s", ver, baseVersion)
 	}
 }
+
+// TestManualHasNoRelativeDocLinks checks that every link to a Markdown file
+// is a full URL: the manual is also shipped as MANUAL.md inside the packages,
+// where the other documents do not exist.
+func TestManualHasNoRelativeDocLinks(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inFence := false
+	for i, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			inFence = !inFence
+		}
+		if inFence {
+			continue
+		}
+		for rest := line; ; {
+			j := strings.Index(rest, "](")
+			if j < 0 {
+				break
+			}
+			rest = rest[j+2:]
+			end := strings.IndexByte(rest, ')')
+			if end < 0 {
+				break
+			}
+			target := rest[:end]
+			if path, _, _ := strings.Cut(target, "#"); strings.HasSuffix(path, ".md") && !strings.Contains(path, "://") {
+				t.Errorf("manual line %d: relative link to %q; use the GitHub URL", i+1, target)
+			}
+		}
+	}
+}

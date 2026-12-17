@@ -64,7 +64,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
-- Screen readers: screen readers see the window as one app again and get the size of each text line.
+- Screen readers see the window as one app again and get the size of each text line.
 - Messages use real plurals instead of "(s)": "Replaced 1 match", "Replaced 3 matches in 2 files", rename and import warnings, and the README of an imported program. Polish uses the right forms (1 trafienie, 2 trafienia, 5 trafień), and an editor tab is always "zakładka".
 - A `[debug] drive_code` list with too many files shows its own message instead of an English fallback.
 - Every greyed command now says why, and Polish commands no longer share a title.
@@ -72,7 +72,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - A message about a missing tool or setting offers Open Settings or Open Tools, and a second dialog can no longer open on top of one that is showing.
 - The command palette, the snippet list and the macro list scroll when they hold more entries than fit, and a line under them counts the entries ("1-8 of 62").
 - The Git panel fits a narrow window: the tabs, the header operations and the buttons wrap, and the branch line has a tooltip.
-- Breakpoints keep their place when a file is renamed or moved in the explorer. A breakpoint whose condition, hit count or log message was refused stays unverified with the reason, and a corrected setting is accepted in the same session.
+- A breakpoint whose condition, hit count or log message was refused stays unverified with the reason, and a corrected setting is accepted in the same session.
 - MEGA65 (xemu) and Commander X16 emulators no longer outlive a failed session: Stop ends the whole process group.
 - The question box wraps its choices, so the Polish "30 sek." button is no longer cut off. The Tools window wraps the "where to get it" text.
 - Toasts are drawn above an open dialog, keep clear of its buttons and wrap in full; a dialog never starts on a destructive button. Ultimate errors say in plain words what is wrong and what to do (refused, unknown host, not a local address, bad port, status code). A panel that has no room says `Not enough room for X: make the window taller or close another panel.`

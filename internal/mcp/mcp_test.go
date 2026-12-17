@@ -806,6 +806,7 @@ func TestTrustTextShowsTheEndOfALongPath(t *testing.T) {
 }
 
 func TestRunMissingFolderAndHelp(t *testing.T) {
+	t.Setenv("LC_ALL", "en_US.UTF-8") // the texts follow the system language
 	var out, errOut bytes.Buffer
 	missing := filepath.Join(t.TempDir(), "nonexist")
 	if code := Run([]string{missing}, strings.NewReader(""), &out, &errOut, "t"); code != cli.ExitUsage ||
