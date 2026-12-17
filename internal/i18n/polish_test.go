@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/BurntSushi/toml"
 )
@@ -283,6 +284,11 @@ func TestPolishTermChoices(t *testing.T) {
 				t.Errorf("%s: %q contains %q", k, v, bad)
 			}
 		}
+		// An editor tab is a "zakładka" (a bookmark is a "zakładka w kodzie");
+		// "karta" stays only for a memory card (karta SD).
+		if hasKartWord(low) && !strings.Contains(k, "hw_") && !strings.HasPrefix(k, "xt_where_") {
+			t.Errorf("%s: %q uses \"karta\" for a tab, write \"zakładka\"", k, v)
+		}
 		if strings.Contains(v, "Sticky Scroll") {
 			t.Errorf("%s: %q contains \"Sticky Scroll\", write \"Sticky scroll\"", k, v)
 		}
@@ -322,4 +328,14 @@ func TestPolishBookmarksAreNotTabs(t *testing.T) {
 	if seen < 20 {
 		t.Fatalf("only %d bookmark messages found", seen)
 	}
+}
+
+// hasKartWord says whether s has a word "karta" (any form), not "kartridż".
+func hasKartWord(s string) bool {
+	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if strings.HasPrefix(w, "kart") && !strings.HasPrefix(w, "kartri") {
+			return true
+		}
+	}
+	return false
 }
