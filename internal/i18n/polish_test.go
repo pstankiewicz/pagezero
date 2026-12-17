@@ -13,7 +13,7 @@ import (
 // users use as they are, and texts made of placeholders only. Any other
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
-	"bm_title": true, "routines_cycles": true, "panel_name_git": true, "panel_name_scratchpad": true, "flow_timing_toggle": true, "flow_summary": true,
+	"bm_title": true, "routines_cycles": true, "panel_name_git": true, "panel_name_scratchpad": true, "flow_timing_toggle": true, "flow_summary": true, "flow_lane_title": true,
 	"xray_cell_ba": true, "xray_layer_status": true, "xray_legend_row": true,
 	"vars_owner_basic": true, "vars_legend_kernal": true, "vars_owner_kernal": true,
 	"gfx_new_sprite": true, "av_f_format": true, "av_pane_label": true, "av_item_sprite": true, "gfx_new_charset": true, "gfx_new_charset_mc": true,
@@ -275,7 +275,10 @@ func TestPolishTermChoices(t *testing.T) {
 	}
 	for k, v := range m {
 		low := strings.ToLower(v)
-		for _, bad := range []string{"rutyn", "duszk", "bad lin"} {
+		// One word each (the one v1.4.0 used most): "strona zerowa" (never "zero
+		// page"), "instrukcja" (never "rozkaz"), "stacja" (never "napęd"), and
+		// a snippet tab stop is no "punkt zatrzymania" (that is a breakpoint).
+		for _, bad := range []string{"rutyn", "duszk", "bad lin", "zero page", "rozkaz", "napęd", "punkt zatrzymania", "punktu zatrzymania", "punktów zatrzymania"} {
 			if strings.Contains(low, bad) {
 				t.Errorf("%s: %q contains %q", k, v, bad)
 			}
@@ -283,5 +286,40 @@ func TestPolishTermChoices(t *testing.T) {
 		if strings.Contains(v, "Sticky Scroll") {
 			t.Errorf("%s: %q contains \"Sticky Scroll\", write \"Sticky scroll\"", k, v)
 		}
+	}
+}
+
+// A code bookmark is a "zakładka w kodzie"; a bare "zakładka" is an editor tab.
+func TestPolishBookmarksAreNotTabs(t *testing.T) {
+	m := map[string]string{}
+	if _, err := toml.DecodeFile("locales/pl.toml", &m); err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for k, v := range m {
+		if !strings.Contains(k, "bookmark") && !strings.Contains(k, "_bm_") && !strings.HasPrefix(k, "bm_") {
+			continue
+		}
+		seen++
+		low := strings.ToLower(v)
+		for i := 0; ; {
+			j := strings.Index(low[i:], "zakład")
+			if j < 0 {
+				break
+			}
+			rest := low[i+j:]
+			i += j + len("zakład")
+			// zakładka, zakładki, zakładkę, zakładek ...
+			word := rest
+			if n := strings.IndexAny(word, " .,:;…!?\"}"); n >= 0 {
+				word = word[:n]
+			}
+			if !strings.HasPrefix(rest[len(word):], " w kodzie") {
+				t.Errorf("%s: %q has %q without \"w kodzie\"", k, v, word)
+			}
+		}
+	}
+	if seen < 20 {
+		t.Fatalf("only %d bookmark messages found", seen)
 	}
 }

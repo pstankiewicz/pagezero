@@ -383,9 +383,11 @@ English.
 The file is relative to the project and uses forward slashes on every system;
 the line and the column are left out when the tool gave none. After the
 problems comes one summary line (`main: built build/main.prg, 8 bytes (zpasm,
-debug profile, loads at $0801).`, `main: build failed, 2 errors, 0 warnings.`,
+debug profile, loads at $0801).`, `main: build failed, errors: 2, warnings: 0.`,
 `6502 tests: 1 passed, 1 failed, 0 need ROMs.`). Results go to the standard
-output. Lines with severity `error`, the reason a command could not start and
+output. Lines with severity `error`, the summary of a failed build (`main:
+build failed, errors: 2, warnings: 0.`, so nothing of a failed build is on the
+standard output), the reason a command could not start and
 arguments that make no sense go to the standard error, so `pagezero build >
 log` still shows the reason on the terminal; `-json` always goes to the
 standard output. Test messages are in English unless the language in the
@@ -4206,7 +4208,8 @@ how to add one and names the key.
 **Moving with the text.** A bookmark follows its line when lines are inserted
 or deleted above it, as breakpoints do. When an edit deletes the line, the
 bookmark goes and the status line says so. Undoing the deletion does not bring
-it back.
+it back. When
+the file is renamed or moved in the explorer, its bookmarks go with it.
 
 **Kept per project.** The bookmarks of a project are saved in PageZero's
 session file (in your PageZero folder, not in the project and never in
@@ -4245,6 +4248,11 @@ the version on the clipboard. These are also the commands
 `file.localHistoryRestore`, `file.localHistoryCompare` and
 `file.localHistoryCopy`. A file that has no name yet has no history. Deleted
 files come back with `Edit > Undo Delete` ([section 9](#9-the-window-and-the-editor)), not from here.
+
+**Renames and moves.** When a file is renamed or moved in the explorer, its
+local history moves with it, in the background, so the old versions are still
+listed under the new name. If the history cannot be moved, a message says so
+and the versions stay under the old name.
 
 **Settings and limits.** `File > Settings`, row `Keep local history`, turns it
 on or off; `[history]` in `settings.toml` ([section 6](#6-settings)) sets `max_versions`

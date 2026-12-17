@@ -17,10 +17,10 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 #### Editor
 
 - Sticky scroll and breadcrumbs: the header lines of the enclosing scopes stay pinned at the top of the editor (at most three; a click jumps to one), and a bar above the text shows the file path and the scope chain at the cursor. A click on a segment lists its neighbours. Both are on by default. See manual section 9.
-- Bookmarks: Edit > Toggle Bookmark (Alt+Shift+H, Cmd+Alt+Shift+H on a Mac), Go > Next Bookmark and Previous Bookmark, and View > Panels > Bookmarks. A gutter icon and a minimap bar mark the lines, and bookmarks follow edits and are kept per project. See manual section 9.3.
+- Bookmarks: Edit > Toggle Bookmark (Alt+Shift+H, Cmd+Alt+Shift+H on a Mac), Go > Next Bookmark and Previous Bookmark, and View > Panels > Bookmarks. A gutter icon and a minimap bar mark the lines, and bookmarks follow edits, renames and moves of the file and are kept per project. See manual section 9.3.
 - Snippets with tab stops: your own files in PageZero's folder or in `.pagezero/snippets/` of a project, plus a few built in. They appear in the completion list and in Edit > Insert Snippet. Edit > Edit Snippets opens or makes your file, and mistakes in it show in the Problems panel.
 - Keyboard macros outside the Vim mode: Edit > Macros records, plays, saves and manages macros. Every play is one undo step, and a macro only runs editor steps, never a program or a script. See manual section 9.5.
-- Local history: every save keeps the previous text of the file in PageZero's own cache folder, never in the project. File > Local History lists the versions, shows a diff and restores one as a single undoable edit. It can be turned off or capped in Settings. See manual section 9.4.
+- Local history: every save keeps the previous text of the file in PageZero's own cache folder, never in the project. File > Local History lists the versions, shows a diff and restores one as a single undoable edit. The history follows a rename or move of the file. It can be turned off or capped in Settings. See manual section 9.4.
 
 #### Debugging and analysis
 
@@ -45,7 +45,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 #### Other editors and AI agents
 
-- `pagezero build`, `pagezero test` and `pagezero run` work without a window, for Makefiles, scripts and local CI. Problems print as `file:line:col: severity: message`, or as JSON with `-json`. Exit codes are 0 ok, 1 failed, 2 usage error. They follow the language of the settings. On Windows use `start /wait` to wait for the result. See manual section 3.4.
+- `pagezero build`, `pagezero test` and `pagezero run` work without a window, for Makefiles, scripts and local CI. Problems print as `file:line:col: severity: message`, or as JSON with `-json`. Exit codes are 0 ok, 1 failed, 2 usage error. They follow the language of the app: `[ui] language` in the settings, else the system language. On Windows use `start /wait` to wait for the result. See manual section 3.4.
 - `pagezero mcp` is a server for AI agents that can read and write project files, build, run the 6502 tests, look up memory documentation and run the program in VICE under the debugger. The folder must be trusted. See manual section 3.5.
 - `pagezero lsp` serves assembly and BASIC to VS Code, Neovim, Zed, Helix and other editors: hover, go to definition, references, rename, completion and live diagnostics. See manual section 3.6.
 - `pagezero dap` lets those editors debug a project in VICE with breakpoints, stepping, call stack, registers and memory. See manual section 3.7.
@@ -66,6 +66,8 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - A `[debug] drive_code` list with too many files shows its own message instead of an English fallback.
 - Every greyed command now says why, and Polish commands no longer share a title.
 - The info columns (address, cycles, bytes) are no longer drawn over the line numbers in a narrow window.
+- The Git panel fits a narrow window: the tabs, the header operations and the buttons wrap, and the branch line has a tooltip.
+- Breakpoints keep their place when a file is renamed or moved in the explorer. A breakpoint whose condition, hit count or log message was refused stays unverified with the reason, and a corrected setting is accepted in the same session.
 - MEGA65 (xemu) and Commander X16 emulators no longer outlive a failed session: Stop ends the whole process group.
 - The question box wraps its choices, so the Polish "30 sek." button is no longer cut off. The Tools window wraps the "where to get it" text.
 - Manual: the contents lists every section and subsection, and the debugger subsections are numbered 11.1 to 11.3.
