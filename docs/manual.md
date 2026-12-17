@@ -367,6 +367,13 @@ window as `pagezero ./build`. `pagezero -h` lists the commands too, and
   the IDE; if it is not set the command says so and asks you to open
   PageZero and choose Tools.
 
+**Language.** The command line speaks the language of the app: the `language`
+key in the `[ui]` table of `settings.toml` (for example `[ui]` then
+`language = "pl"`; a `language` line outside `[ui]` is ignored), else the
+system language (`LC_ALL`, `LC_MESSAGES` or `LANG`, and on macOS and Windows
+the operating system's own setting), else English. The MCP tools always speak
+English.
+
 **Output.** Messages of the tools come as one line each:
 
     src/main.asm:12:5: error: unknown opcode "ldaa"
@@ -678,6 +685,9 @@ What is supported:
   (`5`, `== 5`, `>= 5` or `> 5`) and a log message (the logpoint template of
   the IDE: `x={X:d} border={$d020}`; its output appears in the debug console).
   Instruction breakpoints take an address, `0x0801` or a label with an offset.
+  A condition, hit condition or log message that cannot be used is not applied:
+  the breakpoint stays unverified, is not set, and every `breakpoint` event
+  repeats the reason, until the setting is fixed.
 - `continue`, `next`, `stepIn`, `stepOut` and `pause`, by line or, with the
   `instruction` granularity, by instruction. A stop for BRK, a jammed CPU or a
   BASIC error is reported as an exception. BASIC programs step by line.

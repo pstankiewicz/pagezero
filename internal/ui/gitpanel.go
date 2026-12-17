@@ -74,6 +74,12 @@ type gitPanel struct {
 	// listRows is how many list rows fit in the height the shell gives the
 	// panel; 0 means gitRows.
 	listRows int
+	// footExtra is how many rows beyond the first the buttons under the
+	// list take in a narrow panel.
+	footExtra int
+	// opExtra is how many rows above its buttons the banner of an operation in
+	// progress needs for its text (0 when the text fits beside them).
+	opExtra int
 	// mouse is where the pointer is over the panel (mouseIn), for the
 	// hover look of its buttons.
 	mouse    image.Point

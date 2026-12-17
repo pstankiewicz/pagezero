@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -30,8 +31,9 @@ type session struct {
 	started     bool // configurationDone was handled: the program was started
 	// Breakpoints the client asked for, with the message of the ones that
 	// could not be accepted, by breakpoint id.
-	notes map[int]string
-	built atomic.Bool // the build is done and the program runs: breakpoints are resolved
+	notes   map[int]string
+	notesMu sync.Mutex
+	built   atomic.Bool // the build is done and the program runs: breakpoints are resolved
 }
 
 func (s *Server) session() *session {
@@ -437,4 +439,25 @@ func (s *Server) pause(ctx context.Context, args json.RawMessage) (result, error
 		d.Pause()
 	}
 	return result{}, nil
+}
+
+// setNote remembers why a breakpoint could not be had as asked (nil clears it).
+func (ses *session) setNote(id int, err error) {
+	ses.notesMu.Lock()
+	defer ses.notesMu.Unlock()
+	if err == nil {
+		delete(ses.notes, id)
+		return
+	}
+	ses.notes[id] = err.Error()
+}
+
+// note is the reason set by setNote, as an error, or nil.
+func (ses *session) note(id int) error {
+	ses.notesMu.Lock()
+	defer ses.notesMu.Unlock()
+	if m, ok := ses.notes[id]; ok {
+		return errors.New(m)
+	}
+	return nil
 }

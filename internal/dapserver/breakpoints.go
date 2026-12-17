@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
 	"pagezero/internal/vice/binmon"
 )
@@ -84,6 +85,9 @@ func settingsOf(b srcBP) (ignore int, cond, log string, err error) {
 	if len(b.LogMessage) > 200 {
 		return 0, "", "", errors.New("the log message is longer than 200 characters")
 	}
+	if err := debugger.ValidateLogTemplate(b.LogMessage); err != nil {
+		return 0, "", "", fmt.Errorf("the log message cannot be used: %v", err)
+	}
 	return ignore, cond, b.LogMessage, nil
 }
 
@@ -137,13 +141,24 @@ func (s *Server) setBreakpoints(ctx context.Context, args json.RawMessage) (resu
 			bps.Toggle(file, line)
 		}
 		if serr != nil {
-			// Keep the breakpoint, without the setting that cannot be used.
+			// The breakpoint stays, unverified with the reason, and is not set
+			// (disabled), whatever the setting that cannot be used.
 			ignore, cond, logm = 0, "", ""
+			if _, cerr := binmon.ValidateCondition(b.Condition); cerr != nil {
+				// A refused condition or log template also stays on the
+				// breakpoint, as in the IDE window: the debugger refuses it
+				// and the breakpoint keeps the message.
+				cond = strings.TrimSpace(b.Condition)
+			}
+			if debugger.ValidateLogTemplate(b.LogMessage) != nil {
+				logm = b.LogMessage
+			}
 		}
 		bps.Update(file, line, func(x *ide.Breakpoint) {
-			x.Ignore, x.Condition, x.Log = ignore, cond, logm
+			x.Ignore, x.Condition, x.Log, x.Disabled = ignore, cond, logm, serr != nil
 		})
 		cur, _ := bps.Get(file, line)
+		ses.setNote(cur.ID, serr)
 		out = append(out, s.breakpointBody(ses, cur, serr))
 	}
 	ctl.BreakpointsChanged()
@@ -153,6 +168,9 @@ func (s *Server) setBreakpoints(ctx context.Context, args json.RawMessage) (resu
 // breakpointBody describes a breakpoint for the client.
 func (s *Server) breakpointBody(ses *session, b ide.Breakpoint, problem error) map[string]any {
 	m := map[string]any{"id": b.ID}
+	if problem == nil {
+		problem = ses.note(b.ID) // what the client asked for and could not have
+	}
 	verified := ses.built.Load() && b.Resolved && b.Err == ""
 	msg := ""
 	switch {
@@ -240,11 +258,17 @@ func (s *Server) setInstructionBreakpoints(ctx context.Context, args json.RawMes
 		}
 		if serr != nil {
 			ignore, cond = 0, ""
+			if _, cerr := binmon.ValidateCondition(b.Condition); cerr != nil {
+				cond = strings.TrimSpace(b.Condition)
+			}
 		}
 		if cur, ok := bps.GetAddr(o.addr); ok {
-			bps.UpdateID(cur.ID, func(x *ide.Breakpoint) { x.Ignore, x.Condition, x.Log = ignore, cond, logm })
+			bps.UpdateID(cur.ID, func(x *ide.Breakpoint) {
+				x.Ignore, x.Condition, x.Log, x.Disabled = ignore, cond, logm, serr != nil
+			})
 		}
 		cur, _ := bps.GetAddr(o.addr)
+		ses.setNote(cur.ID, serr)
 		out = append(out, s.breakpointBody(ses, cur, serr))
 	}
 	ctl.BreakpointsChanged()

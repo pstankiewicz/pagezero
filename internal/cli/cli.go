@@ -153,7 +153,8 @@ func (env Env) withDefaults() Env {
 type cmd struct {
 	env Env
 	// english forces English texts (the MCP tools); otherwise the language
-	// of the user's settings counts, and English when it is not set.
+	// counts as in the app: [ui] language, else the system language, else
+	// English.
 	english bool
 	// tr is the localizer of the texts of pagezero test, set when it runs.
 	tr *i18n.Localizer
@@ -164,8 +165,15 @@ type cmd struct {
 // be loaded, English is used.
 func (c *cmd) translator(l *loaded) *i18n.Localizer {
 	tag := "en"
-	if !c.english && l != nil && l.set.UI.Language != "" {
-		tag = l.set.UI.Language
+	if !c.english {
+		// The rule of the app: [ui] language, else the system language.
+		setting := ""
+		if l != nil {
+			setting = l.set.UI.Language
+		}
+		if t := i18n.Choose("", setting); t != "" {
+			tag = t
+		}
 	}
 	if tr, err := i18n.New(tag); err == nil {
 		return tr
