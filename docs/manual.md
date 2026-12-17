@@ -4442,6 +4442,12 @@ says what went wrong when it cannot save:
   offers `Save As` to write the text somewhere else.
 - A file with mixed line endings (LF and CRLF) gives one notice per tab, the
   first time you save it.
+- Every way of saving asks the same questions: Save, Save All, Build, Run,
+  Apply Changes, `:wqall` and `Save all` in the quit dialog. When more than one
+  reason applies to a file (a link that leaves the project, a read-only file, an
+  undo past an outside reload), one question lists them all and one answer
+  covers them. A question stops the flow it belongs to, and the answer carries
+  it on.
 
 A file that is touched or rewritten with the same content gives no notice. For
 a tab without unsaved edits the file is compared with the text of the tab. For
