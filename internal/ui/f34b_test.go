@@ -42,7 +42,7 @@ func TestTooltipWrapsInsideWindow(t *testing.T) {
 			}
 			if strings.Contains(long, d) && len(d) > 20 {
 				lines++
-				if w := h.s.textW(gtx, d, shellTextSp); w > 480*2 || w > h.size.X {
+				if w := h.s.textW(gtx, d, shellTextSp); w > h.size.X-16 {
 					t.Errorf("%s: tooltip line %q is %d px", lang, d, w)
 				}
 			}
