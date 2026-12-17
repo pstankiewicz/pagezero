@@ -6716,7 +6716,7 @@ What is made:
   same bytes).
 - Anything else becomes `src/main.asm` (plus `src/equates.asm`). The BASIC
   stub stays as `!byte` rows with its listing in a comment. The code is found
-  from the entry points: the `SYS` target(s), the load address of a program
+  from the entry points: the `SYS` targets, the load address of a program
   with no stub, the addresses a program stores into the IRQ, BRK and NMI
   vectors (`lda #<irq / sta $0314 / lda #>irq / sta $0315`; those two loads
   are written as `#<irq` and `#>irq`) and, with a trace, every instruction
@@ -6770,6 +6770,15 @@ password = ""              # optional, sent as X-Password; moved to the keychain
 timeout_seconds = 10
 ```
 
+You do not have to edit the file: `Settings > Real hardware` has the rows
+`Ultimate address`, `Ultimate password`, `Ultimate timeout`, `Test Ultimate
+connection` and `Clear Ultimate password`. Click a row, type the value, press
+Enter to save or Escape to cancel. The password is hidden while you type and is
+saved in the system keychain, never in the settings file; `Clear Ultimate
+password` removes it. The timeout is in seconds (empty means 10, at most 120),
+and `Test Ultimate connection` tries the address and password at once. Editing
+`settings.toml` by hand is only a fallback, for example on Linux (see below).
+
 The three Ultimate commands are in the submenu `Build > Ultimate`. While Ultimate
 is the selected target, the Run button of the toolbar reads "Run on Ultimate"
 and sends there. A failed send shows a toast with a "Test connection" button.
@@ -6786,7 +6795,9 @@ On macOS the password is kept in the Keychain and on Windows in the
 Credential Manager. Write it in `password` once; the next time an Ultimate
 command runs, PageZero moves it into the store and removes it from the
 settings file (write a new one in the file to change it). On Linux there is
-no keychain support: the password stays in the settings file as plain text,
+no keychain support yet (it would need a Secret Service keyring such as GNOME
+Keyring or KWallet): the Settings row says so and does not save the
+password. Write it in the settings file instead; it stays there as plain text,
 so use one that you use nowhere else, and the status line says so. Only addresses on the local network are accepted, over
 plain HTTP. This was tested only against a fake server ([section 25](#25-what-was-and-was-not-verified)).
 

@@ -36,11 +36,12 @@ const (
 	ActionRename  Action = "rename"
 	ActionDiscard Action = "discard"
 	ActionRestore Action = "restore"
+	ActionOutside Action = "outside" // the file as another program wrote it
 )
 
 func (a Action) valid() bool {
 	switch a {
-	case ActionSave, ActionReplace, ActionRename, ActionDiscard, ActionRestore:
+	case ActionSave, ActionReplace, ActionRename, ActionDiscard, ActionRestore, ActionOutside:
 		return true
 	}
 	return false

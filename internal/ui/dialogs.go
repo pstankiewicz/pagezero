@@ -239,6 +239,7 @@ func (s *state) saveAsDoc(od *openDoc, then func()) {
 		}
 		s.afterSaveAs(od)
 		s.histTrack(od)
+		s.extTrack(od)
 		s.status = s.tr.T("status_saved")
 		s.recordRecent(p, false)
 		s.expReloadFor(p)
@@ -275,6 +276,9 @@ func (s *state) saveDoc(od *openDoc) bool {
 		s.saveAsDoc(od, nil)
 		return false
 	}
+	if s.extBlocksSave(od) {
+		return false
+	}
 	s.histBeforeSave(od) // the text the save replaces, known without a read
 	if err := od.doc.Save(); err != nil {
 		s.status = s.tr.TF("error_save", map[string]any{"Name": od.doc.Name(), "Err": s.osErrText(err)})
@@ -282,6 +286,7 @@ func (s *state) saveDoc(od *openDoc) bool {
 	}
 	s.status = s.tr.T("status_saved")
 	s.histTrack(od)
+	s.extTrack(od)
 	s.gitSaved(od)
 	s.csCheckOnSave(od)
 	s.rascalCheckOnSave(od)
