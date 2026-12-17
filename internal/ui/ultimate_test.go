@@ -53,3 +53,43 @@ func TestUltimateMessages(t *testing.T) {
 		}
 	}
 }
+
+// The messages of a missing Ultimate address, MEGA65 ROM and image name no
+// config key or file, and say the next step (A17-P3).
+func TestMissingSettingMessagesArePlain(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &state{tr: tr}
+		for _, st := range []ide.Status{
+			{Kind: ide.KindNoUltimate, SettingsKey: "ultimate.host", SettingsPath: "/x/settings.toml"},
+			{Kind: ide.KindNoDialect, MEGA65: true, SettingsKey: "images.mega65_rom", SettingsPath: "/x/settings.toml"},
+			{Kind: ide.KindNoDialect, SettingsKey: "dialects.simons", SettingsPath: "/x/settings.toml", DialectName: "X"},
+		} {
+			got := s.describe(st)
+			for _, bad := range []string{"ultimate.host", "images.", "dialects.", "/x/", "settings.toml", "{{"} {
+				if strings.Contains(got, bad) {
+					t.Errorf("%s %d: %q shows %q", lang, st.Kind, got, bad)
+				}
+			}
+			if !strings.Contains(got, tr.T("tools_window_ref")) && st.Kind != ide.KindNoUltimate {
+				t.Errorf("%s %d: %q gives no way to the Tools window", lang, st.Kind, got)
+			}
+		}
+	}
+	// The Ultimate message comes with a toast that opens Settings.
+	h := quietHarness(t)
+	st := ide.Status{Kind: ide.KindNoUltimate}
+	h.s.status = h.s.describe(st)
+	h.s.buildToast(st)
+	l := h.s.toasts.list
+	if len(l) != 1 || len(l[0].acts) != 1 || l[0].acts[0].label != h.s.tr.T("toast_open_settings") {
+		t.Fatalf("toasts %+v", l)
+	}
+	l[0].acts[0].act()
+	if !h.s.setd.open {
+		t.Fatal("the toast button did not open Settings")
+	}
+}

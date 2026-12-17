@@ -9,6 +9,8 @@ import (
 
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/unit"
 
 	"pagezero/internal/gfx"
 	"pagezero/internal/ui/motion"
@@ -458,6 +460,30 @@ func TestHoverFadesAndEndsIdle(t *testing.T) {
 		h.frame()
 		if at, ok := h.router.WakeupTime(); ok {
 			t.Errorf("reduced=%v: still a frame due at %v after the fade", reduced, at)
+		}
+	}
+}
+
+// The "Show" switches of the FLI editor keep the full width of their labels
+// in a narrow window, in Polish too: the second wraps below the first
+// instead of both being squeezed and cut (A17-P1).
+func TestFLIShowSwitchesAreNotCut(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		for _, w := range []int{600} {
+			h := chromeHarness(t, "ifli", image.Pt(w, 760))
+			tr, err := i18n.New(lang)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.ed.tr = tr
+			h.settle()
+			gtx := layout.Context{Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+			for id, key := range map[string]string{"fedv": "gfx_fli_editor_view", "fbug": "gfx_fli_bug"} {
+				r := h.ed.rects[id]
+				if need := h.ed.textW(gtx, h.th, tr.T(key), ctlSp); r.Dx() < need {
+					t.Errorf("%s %d: %s is %d px wide, its label needs %d", lang, w, id, r.Dx(), need)
+				}
+			}
 		}
 	}
 }

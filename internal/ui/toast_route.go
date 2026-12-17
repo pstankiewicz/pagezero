@@ -48,6 +48,9 @@ func (s *state) buildToast(st ide.Status) {
 		s.notify(notice{kind: toastError, key: "build", text: s.status})
 	case ide.KindHardware:
 		s.hwFollow(st.HW)
+	case ide.KindNoUltimate:
+		s.notify(notice{kind: toastError, key: "build", text: s.status,
+			acts: []toastAct{{label: s.tr.T("toast_open_settings"), act: s.openSettings, primary: true}}})
 	case ide.KindUltimateFailed:
 		s.notify(notice{kind: toastError, key: "build", text: s.status,
 			acts: []toastAct{{label: s.tr.T("toast_test_ultimate"), act: s.testUltimate, primary: true}}})
