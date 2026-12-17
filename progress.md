@@ -74,3 +74,5 @@ history of this file.
 - Audit 22 started (f38-audit-a/b; c after docs c3). Note for 22: docReloaded with CRLF does not call SetEOL.
 - Audit 22: A (eebeb049) BUG1 P1 S3; B (98dddc7b) BUG1 S3; C (d5f9425c) P2 S4. Merged fix A 93894f8d (one reload path keeping EOL, guarded in-app writes, flows continue), a2 4c4ded0a (per-call-site writer allowlist, disk text without history), fix C + fix B 933f2a83 (CLI help in one place, modal refocus to the dialog under it, plain-text consent, Clear asks, Settings Tab), fix D (empty-list clamp, dapserver test). Full verify with bench at 933f2a83: ALL PASS (6739/111/1543).
 - Audit 23 started (f39-audit-a/b/c).
+- Audit 23: A (f138dae0) BUG1 P2 S4; B (8b7bf8ad) P3 S1; C (063b598c) P2 S6. Merged fix C dcbecfb7 (CLI in one language), fix A + c2 9e6585d7 (symlinks, read-only, undo past reload, folder errors, carets kept, window-mode help), fix B 3156b3bc (focus to exact owner, dialog Tab ring), c3 + e 67d40a1c (docs, ring in every dialog + generic test, exporter links), f 5df18d3e (soak tests in own process). Full verify with bench at 5df18d3e: ALL PASS (6789/111/1544).
+- Audit 24 started (f40-audit-a/b/c).
