@@ -8,6 +8,7 @@ import (
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/debuginfo"
+	"pagezero/internal/project"
 )
 
 // stopAt simulates a stop at addr the way a session does: the position comes
@@ -76,5 +77,45 @@ func TestStopInFileThatIsGoneSaysRebuild(t *testing.T) {
 	}
 	if !strings.Contains(h.s.status, "gone.asm") || !strings.Contains(h.s.status, "Rebuild to update the debug info") {
 		t.Fatalf("status %q", h.s.status)
+	}
+}
+
+func TestRenameFolderUpdatesVarsOutAndGameTestSnapshot(t *testing.T) {
+	h, root := tomlRig(t, tomlMain, map[string]string{
+		"src/main.asm":              "nop\n",
+		"src/lib/util.asm":          "rts\n",
+		"gen/start.vsf":             "x",
+		"vars.toml":                 "# vars\nout = \"gen/vars\"\n",
+		"tests/play.gametest.toml":  "snapshot = \"gen/start.vsf\"\nframes = 5\n",
+		"tests/other.gametest.toml": "snapshot = \"keep/start.vsf\"\n",
+	})
+	h.renameInTree(root, "gen", "made")
+	read := func(rel string) string {
+		b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if got := read("vars.toml"); got != "# vars\nout = \"made/vars\"\n" {
+		t.Errorf("vars.toml: %q", got)
+	}
+	if got := read("tests/play.gametest.toml"); got != "snapshot = \"made/start.vsf\"\nframes = 5\n" {
+		t.Errorf("play: %q", got)
+	}
+	if got := read("tests/other.gametest.toml"); got != "snapshot = \"keep/start.vsf\"\n" {
+		t.Errorf("other: %q", got)
+	}
+}
+
+func TestRenamePathsInIsConfinedToTheProject(t *testing.T) {
+	root := writeProject(t, map[string]string{"vars.toml": "out = \"a/v\"\n"})
+	for _, rel := range []string{"../vars.toml", "/etc/passwd", "a//b", `a\b`, ""} {
+		if _, err := project.RenamePathsIn(root, rel, []string{"out"}, "a", "b"); err == nil {
+			t.Errorf("%q accepted", rel)
+		}
+	}
+	if n, err := project.RenamePathsIn(root, "vars.toml", []string{"out"}, "a", "b"); err != nil || n != 1 {
+		t.Fatalf("%d %v", n, err)
 	}
 }

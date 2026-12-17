@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 
 	"pagezero/internal/project"
+	"pagezero/internal/varalloc"
 )
 
 // tomlFollow makes pagezero.toml follow a rename or a move of a file or
@@ -51,6 +54,61 @@ func (s *state) tomlFollow(from, to string) {
 				s.tomlEdited()
 				s.reloadProject()
 				s.status = s.tr.TF("toml_follow_done", map[string]any{"Count": n, "From": relFrom, "To": relTo})
+			}
+		}
+	})
+}
+
+// sideFilesFollow makes the other project files that name project paths
+// follow a rename or a move: the "out" of vars.toml and the "snapshot" of the
+// game tests in tests/. A file with unsaved changes in its tab is left alone.
+// The edits are done off the UI thread.
+func (s *state) sideFilesFollow(from, to string) {
+	p := s.ws.Project
+	if p == nil {
+		return
+	}
+	relFrom, ok1 := p.Rel(from)
+	relTo, ok2 := p.Rel(to)
+	if !ok1 || !ok2 {
+		return
+	}
+	relFrom, relTo = filepath.ToSlash(relFrom), filepath.ToSlash(relTo)
+	root := p.Root
+	type job struct {
+		rel  string
+		keys []string
+	}
+	var jobs []job
+	if _, err := os.Stat(filepath.Join(root, varalloc.FileName)); err == nil {
+		jobs = append(jobs, job{varalloc.FileName, []string{"out"}})
+	}
+	for _, rel := range gameTestFiles(root) {
+		jobs = append(jobs, job{rel, []string{"snapshot"}})
+	}
+	var run []job
+	for _, j := range jobs {
+		if od := s.docByPath(filepath.Join(root, filepath.FromSlash(j.rel))); od != nil && od.doc.Buf.Modified() {
+			continue
+		}
+		run = append(run, j)
+	}
+	if len(run) == 0 {
+		return
+	}
+	s.bg(func() func() {
+		var changed []string
+		for _, j := range run {
+			if n, err := project.RenamePathsIn(root, j.rel, j.keys, relFrom, relTo); err == nil && n > 0 {
+				changed = append(changed, j.rel)
+			}
+		}
+		return func() {
+			for _, rel := range changed {
+				s.docReloaded(filepath.Join(root, filepath.FromSlash(rel)))
+			}
+			if len(changed) > 0 {
+				s.status = s.tr.TF("side_follow_done", map[string]any{"Files": strings.Join(changed, ", "), "From": relFrom, "To": relTo})
 			}
 		}
 	})

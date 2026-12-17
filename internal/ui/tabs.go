@@ -743,6 +743,7 @@ func (s *state) renamePath(from, to string) {
 	s.histMove(from, to)
 	s.debugFollow(from, to)
 	s.tomlFollow(from, to)
+	s.sideFilesFollow(from, to)
 	s.gitDirty()
 	for _, od := range s.docs {
 		if np, ok := moved(od.doc.Path); ok {
