@@ -80,15 +80,15 @@ var (
 )
 
 var runtimeFamilies = []runtimeFamily{
-	{"incsp", digits1to8, "drops %s byte(s) from the C stack (arguments, locals)"},
-	{"decsp", digits1to8, "reserves %s byte(s) on the C stack (locals)"},
+	{"incsp", digits1to8, "drops bytes from the C stack: %s (arguments, locals)"},
+	{"decsp", digits1to8, "reserves bytes on the C stack: %s (locals)"},
 	{"push", []string{"0", "1", "2", "3", "4", "5", "6", "7"}, "pushes the int %s onto the C stack"},
 	{"incax", digits1to8, "adds %s to the int in A / X"},
 	{"decax", digits1to8, "subtracts %s from the int in A / X"},
-	{"aslax", digits1to4, "shifts the int in A / X left by %s bit(s)"},
-	{"asrax", digits1to4, "shifts the signed int in A / X right by %s bit(s)"},
-	{"shlax", digits1to4, "shifts the unsigned int in A / X left by %s bit(s)"},
-	{"shrax", digits1to4, "shifts the unsigned int in A / X right by %s bit(s)"},
+	{"aslax", digits1to4, "shifts the int in A / X left, bits: %s"},
+	{"asrax", digits1to4, "shifts the signed int in A / X right, bits: %s"},
+	{"shlax", digits1to4, "shifts the unsigned int in A / X left, bits: %s"},
+	{"shrax", digits1to4, "shifts the unsigned int in A / X right, bits: %s"},
 	{"mulax", []string{"3", "5", "6", "7", "9", "10"}, "multiplies the int in A / X by %s"},
 	{"bool", []string{"eq", "ne", "lt", "le", "gt", "ge", "ult", "ule", "ugt", "uge"},
 		"turns the flags of the compare before into 0 or 1 in A / X (%s)"},
