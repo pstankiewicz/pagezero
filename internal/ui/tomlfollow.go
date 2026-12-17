@@ -87,11 +87,29 @@ func (s *state) sideFilesFollow(from, to string) {
 		jobs = append(jobs, job{rel, []string{"snapshot"}})
 	}
 	var run []job
+	var skipped []string
 	for _, j := range jobs {
 		if od := s.docByPath(filepath.Join(root, filepath.FromSlash(j.rel))); od != nil && od.doc.Buf.Modified() {
+			// Say so only when the file on disk names the path.
+			if data, err := readCapped(filepath.Join(root, filepath.FromSlash(j.rel)), project.MaxFileSize); err == nil && strings.Contains(strings.ToLower(string(data)), strings.ToLower(relFrom)) {
+				skipped = append(skipped, j.rel)
+			}
 			continue
 		}
 		run = append(run, j)
+	}
+	// vars.toml and the tests folder are found by name only: after a rename
+	// they are no longer read, and the status says so.
+	switch {
+	case strings.EqualFold(relFrom, varalloc.FileName) && !strings.EqualFold(relTo, relFrom):
+		s.status = s.tr.TF("side_follow_moved", map[string]any{"Name": varalloc.FileName})
+	case strings.EqualFold(relFrom, gameTestDir) && !strings.EqualFold(relTo, relFrom):
+		s.status = s.tr.TF("side_follow_moved", map[string]any{"Name": gameTestDir + "/"})
+	}
+	dirty := ""
+	if len(skipped) > 0 {
+		dirty = s.tr.TF("side_follow_dirty", map[string]any{"Files": strings.Join(skipped, ", ")})
+		s.status = dirty
 	}
 	if len(run) == 0 {
 		return
@@ -109,6 +127,9 @@ func (s *state) sideFilesFollow(from, to string) {
 			}
 			if len(changed) > 0 {
 				s.status = s.tr.TF("side_follow_done", map[string]any{"Files": strings.Join(changed, ", "), "From": relFrom, "To": relTo})
+			}
+			if dirty != "" {
+				s.status = dirty // the problem is what the owner must act on
 			}
 		}
 	})
