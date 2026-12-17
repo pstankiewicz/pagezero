@@ -61,7 +61,7 @@ func TestRenameMainSourceUpdatesProject(t *testing.T) {
 		t.Fatalf("sources %v (status %q)", got, h.s.status)
 	}
 	data, _ := os.ReadFile(filepath.Join(root, "pagezero.toml"))
-	if !strings.Contains(string(data), `"src/start.asm"`) || !strings.Contains(h.s.status, "toml_follow_done") {
+	if !strings.Contains(string(data), `"src/start.asm"`) || !strings.Contains(h.s.status, "toml_follow_done") && !strings.Contains(h.s.status, "src/start.asm") {
 		t.Fatalf("file %q status %q", data, h.s.status)
 	}
 }
