@@ -107,7 +107,10 @@ func dialogRigs() map[string]dlgRig {
 		},
 		// The Encyclopedia is a panel, not a window, but has the same ring.
 		"layoutEncyclopedia": {
-			open:   func(h *harness) { h.s.openEncyclopedia("") },
+			open: func(h *harness) {
+				h.s.enc.cat = synthCatalogue(h.t) // not the embedded one: it is process-wide
+				h.s.openEncyclopedia("")
+			},
 			isOpen: func(h *harness) bool { return h.s.enc.open },
 		},
 	}
