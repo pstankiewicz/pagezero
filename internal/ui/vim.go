@@ -539,7 +539,10 @@ func (s *state) vimWrite(od *openDoc, name string, bang bool) bool {
 	}
 	var b bytes.Buffer
 	if err := od.doc.Buf.Encode(&b); err == nil {
-		err = os.WriteFile(p, b.Bytes(), 0o644)
+		err = s.guardedWriteFile(p, b.Bytes(), 0o644)
+		if isWriteRefused(err) {
+			return false // the status line says why
+		}
 		if err == nil {
 			s.status = s.tr.TF("vim_written", map[string]any{"Name": filepath.Base(p)})
 			s.expReloadFor(p)
@@ -561,10 +564,14 @@ func (s *state) vimSaveAs(od *openDoc, name string, bang bool) bool {
 		s.status = s.tr.TF("vim_file_exists", map[string]any{"Name": filepath.Base(p)})
 		return false
 	}
+	if !s.guardSaveAsBefore(od, p) {
+		return false
+	}
 	if err := od.doc.SaveAs(p); err != nil {
 		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 		return false
 	}
+	s.guardSaveAsAfter(od, p)
 	s.afterSaveAs(od)
 	s.histTrack(od)
 	s.extTrack(od)

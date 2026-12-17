@@ -252,7 +252,11 @@ func (s *state) binExport(t *binTab) {
 			name := strings.TrimSuffix(filepath.Base(t.doc.Path), filepath.Ext(t.doc.Path)) + ".asm"
 			s.ask1(func() (string, error) { return s.dlg.saveFile(name) }, func(p string) {
 				src := l.ExportSource(tools.ExportOpts{Dialect: d, Name: filepath.Base(t.doc.Path)})
-				if err := gfxed.WriteFileAtomic(filepath.Clean(p), []byte(src)); err != nil {
+				cp := filepath.Clean(p)
+				if err := s.guardedWrite(cp, func() error { return gfxed.WriteFileAtomic(cp, []byte(src)) }); err != nil {
+					if isWriteRefused(err) {
+						return
+					}
 					s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 					return
 				}

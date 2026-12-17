@@ -104,7 +104,11 @@ func (s *state) coverageDone(rep *coverage.Report) {
 	}
 	data := map[string]any{"Percent": strconv.FormatFloat(rep.Percent(), 'f', 1, 64), "Ran": ran, "Code": code}
 	if p := s.ws.Project; p != nil {
-		if err := writeCoverageFile(p.Root, rep); err != nil {
+		covPath := filepath.Join(p.Root, filepath.FromSlash(coverageFile))
+		if err := s.guardedWrite(covPath, func() error { return writeCoverageFile(p.Root, rep) }); err != nil {
+			if isWriteRefused(err) {
+				return
+			}
 			data["Err"] = err
 			s.status = s.tr.TF("status_cov_write_error", data)
 			return

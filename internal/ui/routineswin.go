@@ -239,13 +239,20 @@ func (s *state) rtWrite(r routines.Routine, files []rtFile, overwrite bool) {
 			if overwrite {
 				flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
 			}
-			var fh *os.File
-			if fh, err = os.OpenFile(abs, flags, 0o644); err == nil {
+			err = s.guardedWrite(abs, func() error {
+				fh, err := os.OpenFile(abs, flags, 0o644)
+				if err != nil {
+					return err
+				}
 				_, err = fh.WriteString(text)
 				if cerr := fh.Close(); err == nil {
 					err = cerr
 				}
-			}
+				return err
+			})
+		}
+		if isWriteRefused(err) {
+			return // the status line says why
 		}
 		if err != nil {
 			if errors.Is(err, os.ErrExist) {

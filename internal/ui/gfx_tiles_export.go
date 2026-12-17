@@ -104,8 +104,7 @@ func (s *state) writeTiles(v *gfxed.Editor, cfg project.Tiles, base string) {
 		return
 	}
 	for _, sf := range tileSetSuffixes() {
-		if msg := s.writeBlocked(base + sf); msg != "" {
-			s.status = msg
+		if !s.guardWriteBefore(base + sf) {
 			return
 		}
 	}
@@ -116,7 +115,7 @@ func (s *state) writeTiles(v *gfxed.Editor, cfg project.Tiles, base string) {
 	s.tomlEdited()
 	files, err := v.ExportTiles(base, cfg)
 	for _, f := range files {
-		s.docReloaded(f)
+		s.guardWriteAfter(f)
 	}
 	if err != nil {
 		fail(err)

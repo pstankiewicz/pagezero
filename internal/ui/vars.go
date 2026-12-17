@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"os"
 	"path/filepath"
 
 	pzbuild "pagezero/internal/build"
@@ -200,7 +199,10 @@ func (s *state) newVarsFile() {
 	}
 	abs, err := s.ws.Project.Resolve(varalloc.FileName)
 	if err == nil {
-		err = os.WriteFile(abs, []byte(varalloc.Example()), 0o644)
+		err = s.guardedWriteFile(abs, []byte(varalloc.Example()), 0o644)
+	}
+	if isWriteRefused(err) {
+		return
 	}
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": varalloc.FileName, "Err": s.osErrText(err)})

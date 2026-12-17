@@ -52,8 +52,15 @@ func (s *state) tomlEdited() {
 // Save cannot write the old text over the new file. It is the one helper
 // every export, replace and edit of a file on disk calls afterwards.
 func (s *state) docReloaded(path string) {
-	od := s.docByPath(path)
-	if od == nil || od.doc.Buf.Modified() {
+	if od := s.docByPath(path); od != nil {
+		s.reloadFromDisk(od)
+	}
+}
+
+// reloadFromDisk is docReloaded for a document that is known: a clean one
+// takes the text of its file (up to maxReload bytes) through reloadDoc.
+func (s *state) reloadFromDisk(od *openDoc) {
+	if od.doc.Buf.Modified() {
 		return
 	}
 	now := statSig(od.doc.Path)
