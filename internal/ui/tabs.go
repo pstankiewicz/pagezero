@@ -65,6 +65,9 @@ func (s *state) tabTitle(t *tab) string {
 	if n == "" {
 		n = s.tr.T("untitled")
 	}
+	if t.od.ext.gone {
+		n += s.tr.T("ext_tab_deleted")
+	}
 	return n
 }
 

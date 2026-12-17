@@ -349,10 +349,14 @@ func (s *state) saveAll() bool {
 		if d.doc.Path == "" || !d.doc.Buf.Modified() {
 			continue
 		}
+		if s.extBlocksSave(d) {
+			return false
+		}
 		if err := d.doc.Save(); err != nil {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": s.osErrText(err)})
 			return false
 		}
+		s.extTrack(d)
 		s.symSaved(d)
 		s.scriptSaved(d)
 	}

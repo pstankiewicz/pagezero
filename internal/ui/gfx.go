@@ -398,10 +398,14 @@ func (s *state) saveGfx(t *gfxTab) {
 			s.status = s.tr.T("error_no_path")
 			return
 		}
+		if s.extBlocksSave(t.link.od) {
+			return
+		}
 		if err := t.link.od.doc.Save(); err != nil {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": t.link.od.doc.Name(), "Err": s.osErrText(err)})
 			return
 		}
+		s.extTrack(t.link.od)
 		s.status = s.tr.T("status_saved")
 	case t.bin != nil:
 		s.status = s.tr.T("gfx_saved_binary")

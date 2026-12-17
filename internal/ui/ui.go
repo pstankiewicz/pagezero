@@ -98,6 +98,7 @@ type openDoc struct {
 	// history keeps it before the next save, so a save reads nothing. It is
 	// dropped when the document is freed.
 	hDisk []byte
+	ext   extState // what the file on disk looked like (extdisk.go)
 	hMod  time.Time
 	hSize int64
 	// The language features of the document (see langprov.go).
@@ -225,6 +226,7 @@ type state struct {
 	pad                    scratchUI   // the 6502 scratchpad
 	prev                   previewPanel
 	trust                  trustState
+	ext                    extUI // outside changes to open files (extdisk.go)
 	mega65Warned           bool     // the Windows network warning of the MEGA65 debugger was accepted in this run
 	hw                     hwUI     // real hardware: the next job's target, cached checks
 	lastJob                jobKind  // the kind of the last build, run or debug asked for
@@ -649,6 +651,7 @@ func (s *state) add(d *document.Document) *openDoc {
 	od.ed.Bookmark = func(line int) bool { return s.bookmarkAt(od, line) }
 	od.onFree = func() { s.closeGit(od); od.hDisk = nil }
 	s.histTrack(od)
+	s.extTrack(od)
 	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e); s.shiftBookmarks(od, e) })
 	s.docs = append(s.docs, od)
 	return od
