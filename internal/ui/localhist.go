@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -50,6 +51,9 @@ type historyState struct {
 	off    bool // [history] enabled = false
 	limits localhist.Limits
 	p      histPanel
+	// mvDone ends when the last move of history entries has ended; the next
+	// move waits for it, so a move and its Undo never overlap.
+	mvDone chan struct{}
 }
 
 type histMsg struct {
@@ -895,4 +899,68 @@ func (s *state) layoutLocalHistoryEmpty(gtx layout.Context, r image.Rectangle) {
 	g.Constraints = layout.Constraints{Max: image.Pt(w, p.rowH*4)}
 	defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(r.Min.Y+gtx.Dp(6))))).Push(gtx.Ops).Pop()
 	lb.Layout(g)
+}
+
+// maxHistMoveFiles bounds how many files of a renamed folder are looked at.
+const maxHistMoveFiles = 50000
+
+// histMove makes the history of a file, or of the files under a folder, follow
+// a rename or a move from the old path to the new one (the files are at the
+// new place already). The work is done off the UI thread. A file whose history
+// cannot be moved keeps its old entries and the status says so.
+func (s *state) histMove(from, to string) {
+	if s.lh.off || from == "" || to == "" {
+		return
+	}
+	st := s.histStore()
+	if st == nil {
+		return
+	}
+	root := s.exp.rootPath()
+	prev := s.lh.mvDone
+	done := make(chan struct{})
+	s.lh.mvDone = done
+	s.bg(func() func() {
+		defer close(done)
+		if prev != nil {
+			<-prev
+		}
+		failed := 0
+		move := func(oldAbs, newAbs string) {
+			name := newAbs
+			if root != "" {
+				if rel, err := filepath.Rel(root, newAbs); err == nil && !strings.HasPrefix(rel, "..") {
+					name = filepath.ToSlash(rel)
+				}
+			}
+			if st.Move(localhist.Key(root, oldAbs), localhist.Key(root, newAbs), name) != nil {
+				failed++
+			}
+		}
+		if fi, err := os.Lstat(to); err == nil && !fi.IsDir() {
+			move(from, to)
+		} else if err == nil {
+			n := 0
+			_ = filepath.WalkDir(to, func(p string, d fs.DirEntry, err error) error {
+				if err != nil || n >= maxHistMoveFiles {
+					return filepath.SkipDir
+				}
+				if d.IsDir() || !d.Type().IsRegular() {
+					return nil
+				}
+				rel, err := filepath.Rel(to, p)
+				if err != nil || strings.HasPrefix(rel, "..") {
+					return nil
+				}
+				n++
+				move(filepath.Join(from, rel), p)
+				return nil
+			})
+		}
+		return func() {
+			if failed > 0 {
+				s.status = s.tr.T("lh_move_failed")
+			}
+		}
+	})
 }

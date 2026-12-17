@@ -740,6 +740,7 @@ func (s *state) renamePath(from, to string) {
 		return "", false
 	}
 	s.moveMarks(from, to)
+	s.histMove(from, to)
 	for _, od := range s.docs {
 		if np, ok := moved(od.doc.Path); ok {
 			od.doc.Path = np
