@@ -352,16 +352,17 @@ func (s *state) reloadDoc(od *openDoc, nt *buffer.Buffer, now fileSig, undoable 
 			q++
 		}
 		od.ed.ReplaceSpans([]search.Replacement{{Start: p, End: len(old) - q, Text: text[p : len(text)-q]}})
+		od.reloadAt = b.UndoLen() // Undo past this point brings back text the disk no longer has
 	}
 	if !undoable {
 		b.ClearHistory()
+		od.reloadAt = 0
 	}
 	b.SetLineEndings(nt.EOL(), nt.Mixed())
 	b.MarkSaved()
 	if hl := od.ed.HL; hl != nil {
 		hl.Reset()
 	}
-	od.ed.SetCaret(min(od.ed.CaretOffset(), b.Len()))
 	s.extStamp(od, now)
 	s.histTrack(od)
 	s.gitSaved(od)

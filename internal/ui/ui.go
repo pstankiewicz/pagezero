@@ -98,6 +98,13 @@ type openDoc struct {
 	// history keeps it before the next save, so a save reads nothing. It is
 	// dropped when the document is freed.
 	hDisk []byte
+	// Answers to the questions of a save, kept for the tab (savechecks.go):
+	// the link target saved to, a read-only file saved over, the undo depth
+	// of the last reload from disk, the mixed-endings notice shown.
+	linkOK     string
+	roOK       bool
+	reloadAt   int
+	mixedNoted bool
 	ext   extState // what the file on disk looked like (extdisk.go)
 	hMod  time.Time
 	hSize int64

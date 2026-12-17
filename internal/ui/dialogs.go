@@ -278,15 +278,18 @@ func (s *state) saveDoc(od *openDoc) bool {
 		s.saveAsDoc(od, nil)
 		return false
 	}
-	if s.extBlocksSave(od) {
+	if s.saveAsks(od) || s.extBlocksSave(od) {
 		return false
 	}
 	s.histBeforeSave(od) // the text the save replaces, known without a read
+	mixed, eol := od.doc.Buf.Mixed(), od.doc.Buf.EOL().String()
 	if err := od.doc.Save(); err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": od.doc.Name(), "Err": s.osErrText(err)})
+		s.saveFailed(od, err)
 		return false
 	}
+	od.reloadAt = 0
 	s.status = s.tr.T("status_saved")
+	s.mixedNotice(od, mixed, eol)
 	s.histTrack(od)
 	s.extTrack(od)
 	s.gitSaved(od)
