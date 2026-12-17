@@ -175,3 +175,26 @@ func TestSoakRetryAndLeak(t *testing.T) {
 		t.Error("leaking goroutines passed")
 	}
 }
+
+// One sample with a big one-time step (the last one too) is noise; the same
+// height held in every later sample is not.
+func TestSeriesCheckSingleStepSample(t *testing.T) {
+	lim := Limits{HeapGrowth: 1000, HeapSlope: 1 << 30, SkipCycles: 2}
+	mk := func(tail ...uint64) Series {
+		s := Series{{Heap: 10000}, {Heap: 10000}, {Heap: 10000}, {Heap: 10010}, {Heap: 10000}}
+		for _, h := range tail {
+			s = append(s, Sample{Heap: h})
+		}
+		return s
+	}
+	f := &fakeTB{}
+	mk(10000, 14000).Check(f, lim)
+	if len(f.errs) != 0 {
+		t.Errorf("a step in the last sample failed: %v", f.errs)
+	}
+	f = &fakeTB{}
+	mk(14000, 14000, 14000).Check(f, lim)
+	if len(f.errs) == 0 {
+		t.Error("a step held by every later sample passed")
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -54,6 +55,8 @@ type historyState struct {
 	// mvDone ends when the last move of history entries has ended; the next
 	// move waits for it, so a move and its Undo never overlap.
 	mvDone chan struct{}
+	// reads counts the background reads that will queue a copy (histKeepFileBG).
+	reads sync.WaitGroup
 }
 
 type histMsg struct {
@@ -123,6 +126,28 @@ func (s *state) histStore() *localhist.Store {
 	return h.store
 }
 
+// histFlush waits, for at most d, until the pending background reads, the
+// moves of entries and the queued writes of the local history have ended, so
+// a save right before quit reaches the disk.
+func (s *state) histFlush(d time.Duration) {
+	done := make(chan struct{})
+	mv, st := s.lh.mvDone, s.lh.store
+	go func() {
+		defer close(done)
+		s.lh.reads.Wait()
+		if mv != nil {
+			<-mv
+		}
+		if st != nil {
+			st.Wait()
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(d):
+	}
+}
+
 // histKey is the store key of a file; the project root counts.
 func (s *state) histKey(abs string) string { return localhist.Key(s.exp.rootPath(), abs) }
 
@@ -188,7 +213,9 @@ func (s *state) histKeepFileBG(abs string, a localhist.Action) {
 	if err != nil {
 		return
 	}
+	s.lh.reads.Add(1)
 	go func() {
+		defer s.lh.reads.Done()
 		defer f.Close()
 		data, err := io.ReadAll(io.LimitReader(f, localhist.MaxFileBytes+1))
 		if err == nil {

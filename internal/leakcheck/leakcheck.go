@@ -345,8 +345,13 @@ func (s Series) Problems(t testing.TB, lim Limits) []string {
 	// Caches fill in the warm-up cycles, by a step that depends on timing:
 	// the growth is measured from the first cycle after them.
 	ref := min(lim.SkipCycles, len(s)-2)
-	if last.Heap > s[ref].Heap+lim.HeapGrowth {
-		out = append(out, fmt.Sprintf("heap grew from %d to %d bytes over %d cycles (limit +%d)", s[ref].Heap, last.Heap, len(s)-1-ref, lim.HeapGrowth))
+	// The end value is the median of the last three samples, not the last
+	// one: a one-time step in a single sample (a GC or cache step of a loaded
+	// machine) must not fail the run, while a leak lifts every later sample
+	// (and the slope above catches it as well).
+	end := lastMedianHeap(s, ref)
+	if end > s[ref].Heap+lim.HeapGrowth {
+		out = append(out, fmt.Sprintf("heap grew from %d to %d bytes over %d cycles (limit +%d)", s[ref].Heap, end, len(s)-1-ref, lim.HeapGrowth))
 	}
 	if slope > lim.HeapSlope {
 		out = append(out, fmt.Sprintf("heap grows by %.0f bytes per cycle (limit %.0f): %v", slope, lim.HeapSlope, heapList(s)))
@@ -365,6 +370,17 @@ func (s Series) Problems(t testing.TB, lim Limits) []string {
 		out = append(out, fmt.Sprintf("child processes went from %d to %d", base.Children, last.Children))
 	}
 	return out
+}
+
+// lastMedianHeap is the median heap of the last three samples after ref.
+func lastMedianHeap(s Series, ref int) uint64 {
+	w := s[max(len(s)-3, ref+1):]
+	h := make([]uint64, len(w))
+	for i, x := range w {
+		h[i] = x.Heap
+	}
+	slices.Sort(h)
+	return h[len(h)/2]
 }
 
 func heapList(s Series) string {
