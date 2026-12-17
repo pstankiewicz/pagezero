@@ -4448,6 +4448,11 @@ says what went wrong when it cannot save:
   undo past an outside reload), one question lists them all and one answer
   covers them. A question stops the flow it belongs to, and the answer carries
   it on.
+- `Save all` in the quit dialog also asks for a name for each new file that
+  was never saved (Untitled), one `Save As` after the other; when all are
+  saved, the quit goes on. Cancel in a `Save As` stops the quit.
+- `:w!` saves a read-only file without asking. It still asks about a link that
+  leaves the project and about a newer version of the file on disk.
 
 A file that is touched or rewritten with the same content gives no notice. For
 a tab without unsaved edits the file is compared with the text of the tab. For

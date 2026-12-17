@@ -2,8 +2,10 @@ package ui
 
 import (
 	"go/ast"
+	"go/importer"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +13,9 @@ import (
 
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
+	"pagezero/internal/editor/vim"
+
+	gioexp "gioui.org/x/explorer"
 )
 
 // outsideLinkRig opens a link of the demo project to a read-only file
@@ -170,41 +175,76 @@ func TestGuardedWriteErrorsArePlain(t *testing.T) {
 	}
 }
 
-// docSaveCalls counts the direct Save calls on a document (x.doc.Save() or
-// doc.Save()) of every function in a source, keyed "file:func".
-func docSaveCalls(fset *token.FileSet, name string, src any, into map[string]int) error {
-	f, err := parser.ParseFile(fset, name, src, 0)
-	if err != nil {
-		return err
-	}
-	for _, decl := range f.Decls {
-		fd, ok := decl.(*ast.FuncDecl)
-		if !ok {
-			continue
+// docSaveCalls counts the Save calls on a *document.Document of every function
+// in a type-checked package, keyed "file:func". The receiver is found by its
+// type, so an alias (d := od.doc; d.Save()) is caught like od.doc.Save().
+func docSaveCalls(fset *token.FileSet, files []*ast.File, info *types.Info, into map[string]int) {
+	for _, f := range files {
+		name := filepath.Base(fset.Position(f.Pos()).Filename)
+		for _, decl := range f.Decls {
+			fd, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			ast.Inspect(fd, func(nd ast.Node) bool {
+				ce, ok := nd.(*ast.CallExpr)
+				if !ok || len(ce.Args) != 0 {
+					return true
+				}
+				fn, ok := ce.Fun.(*ast.SelectorExpr)
+				if !ok || fn.Sel.Name != "Save" {
+					return true
+				}
+				if tv, ok := info.Types[fn.X]; ok && isDocumentType(tv.Type) {
+					into[name+":"+fd.Name.Name]++
+				}
+				return true
+			})
 		}
-		ast.Inspect(fd, func(nd ast.Node) bool {
-			ce, ok := nd.(*ast.CallExpr)
-			if !ok || len(ce.Args) != 0 {
-				return true
-			}
-			fn, ok := ce.Fun.(*ast.SelectorExpr)
-			if !ok || fn.Sel.Name != "Save" {
-				return true
-			}
-			switch x := fn.X.(type) {
-			case *ast.Ident:
-				if x.Name == "doc" {
-					into[name+":"+fd.Name.Name]++
-				}
-			case *ast.SelectorExpr:
-				if x.Sel.Name == "doc" {
-					into[name+":"+fd.Name.Name]++
-				}
-			}
-			return true
-		})
 	}
-	return nil
+}
+
+// isDocumentType says whether t is document.Document or a pointer to it.
+func isDocumentType(t types.Type) bool {
+	if p, ok := t.(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	n, ok := t.(*types.Named)
+	if !ok || n.Obj().Pkg() == nil {
+		return false
+	}
+	return n.Obj().Name() == "Document" && strings.HasSuffix(n.Obj().Pkg().Path(), "/editor/document")
+}
+
+// docImporter loads the document package from source and gives every other
+// import an empty package: type-checking all of Gio from source takes half a
+// minute, and only the type of Document matters here.
+type docImporter struct{ src types.ImporterFrom }
+
+func (d docImporter) Import(path string) (*types.Package, error) {
+	return d.ImportFrom(path, ".", 0)
+}
+
+func (d docImporter) ImportFrom(path, dir string, mode types.ImportMode) (*types.Package, error) {
+	if strings.HasSuffix(path, "/editor/document") {
+		return d.src.ImportFrom(path, dir, mode)
+	}
+	p := types.NewPackage(path, filepath.Base(path))
+	p.MarkComplete()
+	return p, nil
+}
+
+// typeCheck type-checks parsed files with the source of the document package.
+// Other errors are ignored: the receivers that matter come from that package.
+func typeCheck(fset *token.FileSet, files []*ast.File) *types.Info {
+	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}
+	conf := types.Config{
+		Importer:    docImporter{importer.ForCompiler(fset, "source", nil).(types.ImporterFrom)},
+		Error:       func(error) {},
+		FakeImportC: true,
+	}
+	conf.Check("pagezero/internal/ui", fset, files, info)
+	return info
 }
 
 // Every save of an open document goes through saveDoc (its checks, history
@@ -214,16 +254,20 @@ func TestNoSaveOutsideSavePipeline(t *testing.T) {
 	allow := map[string]writerAllow{
 		"dialogs.go:saveDoc": {1, "the pipeline itself"},
 	}
+	fset := token.NewFileSet()
 	ents, err := os.ReadDir(".")
 	must(t, err)
-	counts := map[string]int{}
-	fset := token.NewFileSet()
+	var files []*ast.File
 	for _, e := range ents {
 		n := e.Name()
 		if strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
-			must(t, docSaveCalls(fset, n, nil, counts))
+			f, err := parser.ParseFile(fset, n, nil, 0)
+			must(t, err)
+			files = append(files, f)
 		}
 	}
+	counts := map[string]int{}
+	docSaveCalls(fset, files, typeCheck(fset, files), counts)
 	for _, p := range writerProblems(counts, allow) {
 		t.Error(strings.Replace(p, "writes files directly: use guardedWrite or list it in TestNoUnguardedWriters",
 			"calls Document.Save directly: use saveDoc or list it in TestNoSaveOutsideSavePipeline", 1))
@@ -232,13 +276,101 @@ func TestNoSaveOutsideSavePipeline(t *testing.T) {
 
 func TestNoSaveOutsideSavePipelineCatchesStrayCall(t *testing.T) {
 	const src = `package ui
+import "pagezero/internal/editor/document"
+type openDoc struct{ doc *document.Document }
+type F struct{}
+func (*F) Save() error { return nil }
 func a(od *openDoc) { od.doc.Save() }
-func b(doc *D) { doc.Save() }
+func b(doc *document.Document) { doc.Save() }
 func c(f *F) { f.Save() }
+func d(od *openDoc) { x := od.doc; x.Save() }
+func e(od *openDoc) { var y interface{ Save() error } = od.doc; y.Save() }
 `
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "x.go", src, 0)
+	must(t, err)
+	files := []*ast.File{f}
 	counts := map[string]int{}
-	must(t, docSaveCalls(token.NewFileSet(), "x.go", src, counts))
-	if counts["x.go:a"] != 1 || counts["x.go:b"] != 1 || counts["x.go:c"] != 0 {
+	docSaveCalls(fset, files, typeCheck(fset, files), counts)
+	if counts["x.go:a"] != 1 || counts["x.go:b"] != 1 || counts["x.go:c"] != 0 || counts["x.go:d"] != 1 {
 		t.Fatalf("counts %v", counts)
+	}
+}
+
+// Save all of the quit question asks a name for a new file, then quits.
+func TestQuitSaveAllAsksNameForUntitled(t *testing.T) {
+	h, od, path := extRig(t, "one\n")
+	editDoc(t, od, "named ")
+	h.s.newUntitled()
+	un := h.s.cur
+	_, err := un.doc.Buf.Edit(0, 0, []byte("new\n"), buffer.Other)
+	must(t, err)
+	out := filepath.Join(filepath.Dir(path), "fresh.asm")
+	h.s.dlg.saveFile = func(string) (string, error) { return out, nil }
+	t.Cleanup(func() { h.s.dlg.saveFile = nil })
+	quit := false
+	h.s.askUnsaved(func() { quit = true })
+	answerModal(h, 0) // Save all
+	if quit {
+		t.Fatal("quit before the new file had a name")
+	}
+	h.waitFor("save as", func() bool { return un.doc.Path == out })
+	h.waitFor("quit", func() bool { return quit })
+	if b, _ := os.ReadFile(out); string(b) != "new\n" {
+		t.Fatalf("new file %q", b)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "named one\n" {
+		t.Fatalf("named file %q", b)
+	}
+}
+
+// Cancel in that Save As stops the quit; the named file is saved already.
+func TestQuitSaveAllCancelledSaveAs(t *testing.T) {
+	h, od, path := extRig(t, "one\n")
+	editDoc(t, od, "named ")
+	h.s.newUntitled()
+	un := h.s.cur
+	_, err := un.doc.Buf.Edit(0, 0, []byte("new\n"), buffer.Other)
+	must(t, err)
+	asked := false
+	h.s.dlg.saveFile = func(string) (string, error) { asked = true; return "", gioexp.ErrUserDecline }
+	t.Cleanup(func() { h.s.dlg.saveFile = nil })
+	quit := false
+	h.s.askUnsaved(func() { quit = true })
+	answerModal(h, 0)
+	h.waitFor("dialog", func() bool { return asked && !h.s.dlg.busy })
+	if quit || un.doc.Path != "" || !un.doc.Buf.Modified() {
+		t.Fatal("cancel did not stop the quit")
+	}
+	if b, _ := os.ReadFile(path); string(b) != "named one\n" {
+		t.Fatalf("named file %q", b)
+	}
+}
+
+// ":w!" skips the read-only question; the questions about a link out of the
+// project and an outside change stay.
+func TestVimBangSkipsReadOnlyQuestionOnly(t *testing.T) {
+	h, root := saveRig(t)
+	p := filepath.Join(root, "src", "irq.asm")
+	must(t, os.Chmod(p, 0o444))
+	h.s.openPath(p)
+	od := h.s.docByPath(p)
+	_, err := od.doc.Buf.Edit(0, 0, []byte(";"), buffer.Other)
+	must(t, err)
+	h.s.vimCommand(h.s.fgroup(), h.s.fgroup().cur(), vim.Command{Name: "write", Bang: true})
+	if h.s.modal != nil {
+		t.Fatalf("asked: %q", h.s.modal.msg)
+	}
+	if b, _ := os.ReadFile(p); !strings.HasPrefix(string(b), ";") {
+		t.Fatalf("not saved: %q", b)
+	}
+	// An outside change still asks.
+	_, err = od.doc.Buf.Edit(0, 0, []byte(";"), buffer.Other)
+	must(t, err)
+	must(t, os.Chmod(p, 0o644))
+	extOutside(t, p, "theirs\n")
+	h.s.vimCommand(h.s.fgroup(), h.s.fgroup().cur(), vim.Command{Name: "write", Bang: true})
+	if h.s.modal == nil {
+		t.Fatal("outside change not asked")
 	}
 }
