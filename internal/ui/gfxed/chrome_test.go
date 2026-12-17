@@ -487,3 +487,15 @@ func TestFLIShowSwitchesAreNotCut(t *testing.T) {
 		}
 	}
 }
+
+// At 600 px the FLI, NUFLI and text screen pictures fit the canvas at Fit
+// (A17-N5).
+func TestFitFitsThePictureNarrow(t *testing.T) {
+	for _, k := range []string{"ifli", "screen"} {
+		h := chromeHarness(t, k, image.Pt(600, 760))
+		pw, _ := h.ed.canvasPixels()
+		if c := h.ed.layout.canvas; c.Dx() < pw {
+			t.Errorf("%s: canvas %d px wide, picture %d", k, c.Dx(), pw)
+		}
+	}
+}

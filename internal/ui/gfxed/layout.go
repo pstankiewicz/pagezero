@@ -290,6 +290,11 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 
 	// The canvas, and the properties at the right.
 	side := min(max(body.Dx()*34/100, gtx.Dp(210)), gtx.Dp(290), body.Dx()/2)
+	if pw, _ := e.canvasPixels(); body.Dx()-side < pw {
+		// The picture does not fit at 1x beside the full panel: the panel
+		// gives up width (down to a narrow minimum) so that Fit fits it.
+		side = min(side, max(body.Dx()-pw, gtx.Dp(150)))
+	}
 	e.layout.sideW = side
 	canvas := image.Rect(body.Min.X, body.Min.Y, body.Max.X-side, body.Max.Y)
 	e.layoutCanvas(gtx, th, canvas)
