@@ -3128,6 +3128,10 @@ The one exception is the menu bar on a Mac, which is the system's.
   the notifications or they have the keyboard, none closes. `View > Focus
   Notifications` gives them the keyboard: Tab and the arrow keys move between
   their buttons, Enter presses one, Esc closes the notification.
+  With a dialog open, Focus Notifications says to close the dialog first.
+  Toasts keep clear of dialogs: they are drawn above an open dialog and never
+  hide its buttons, and the keyboard focus of a dialog never starts on a
+  destructive button. The text of a toast wraps in full, however long.
   `View > Dismiss Notifications` closes them all. The status bar leaves out a
   message a notification already shows.
 - **Progress.** A build and an emulator start show a turning circle at the
@@ -6808,7 +6812,7 @@ network (firmware 3.x REST API). There is no debugging on the device.
 ```toml
 [ultimate]
 host = "192.168.1.64"      # host or host:port, default port 80
-password = ""              # optional, sent as X-Password; moved to the keychain on use (not on Linux)
+password = ""              # optional, sent as X-Password; moved to the keychain on use (where there is one)
 timeout_seconds = 10
 ```
 
@@ -6816,10 +6820,10 @@ You do not have to edit the file: `Settings > Real hardware` has the rows
 `Ultimate address`, `Ultimate password`, `Ultimate timeout`, `Test Ultimate
 connection` and `Clear Ultimate password`. Click a row, type the value, press
 Enter to save or Escape to cancel. The password is hidden while you type and is
-saved in the system keychain, never in the settings file; `Clear Ultimate
-password` removes it. The timeout is in seconds (empty means 10, at most 120),
+saved in the system keychain, never in the settings file, where the system has
+one; `Clear Ultimate password` removes it. The timeout is in seconds (empty means 10, at most 120),
 and `Test Ultimate connection` tries the address and password at once. Editing
-`settings.toml` by hand is only a fallback, for example on Linux (see below).
+`settings.toml` by hand is only a fallback.
 
 The three Ultimate commands are in the submenu `Build > Ultimate`. While Ultimate
 is the selected target, the Run button of the toolbar reads "Run on Ultimate"
@@ -6838,9 +6842,16 @@ Credential Manager. Write it in `password` once; the next time an Ultimate
 command runs, PageZero moves it into the store and removes it from the
 settings file (write a new one in the file to change it). On Linux there is
 no keychain support yet (it would need a Secret Service keyring such as GNOME
-Keyring or KWallet): the Settings row says so and does not save the
-password. Write it in the settings file instead; it stays there as plain text,
-so use one that you use nowhere else, and the status line says so. Only addresses on the local network are accepted, over
+Keyring or KWallet), so the password can only live in the settings file.
+Enter on the row then asks first: `The password will be saved in the settings
+file, readable by your user account. Save it?` with `Save in settings file`
+and `Don't save`. After a yes the password is written to `settings.toml` as
+plain text, with file mode 0600 (only your account can read it), so use one
+that you use nowhere else. The row then shows `in the settings file`, and
+`Clear Ultimate password` removes the line again (if that fails, the message
+says to delete the password line by hand). When the device answers 401 (wrong
+password), the toast has `Open Settings`, which opens Settings on the password
+row. Only addresses on the local network are accepted, over
 plain HTTP. This was tested only against a fake server ([section 25](#25-what-was-and-was-not-verified)).
 
 ### 17.1 TeensyROM, SD cards and a real 1541
