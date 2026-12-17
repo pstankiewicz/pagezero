@@ -1,0 +1,17 @@
+# Audit 18, area C (documentation and whole-app consistency; re-check of audit 17 area C)
+
+Worktree, branch f34-audit-c from f27-int (8e1815a3). Read-only except this file. DRAFT, completed below.
+
+## Re-check of audit 17 (area C)
+
+- BUG-1 (a refused condition could not be repaired in the same session): FIXED for the first refusal. Live against real VICE (x64sc with `-sounddev dummy`, temp HOME, `pagezero dap`): condition `BOGUS == 1` (refused by VICE: "VICE did not accept the condition ...", `breakpoint` event after the build), then `setBreakpoints` with `X == 5` on the same line answers `verified: true` and the program stops there (`stopped`, reason breakpoint, frame `loop+4`). Hit condition `often` ("is not a count ...") then `3`: verified, stops. Log message `x={` ("logpoint template has a { without }") then `x={X}`: verified, and `output` events `x=$01`, `x=$02`, ... follow. Window path: `go test ./internal/ide -run 'Refused|Breakpoint'` passes (`TestRefusedBreakpointSettingsCanBeCorrected`: refusal, corrected condition clears `Err`, `AddBreakpoint ... cond="A == 2"` reaches the debugger); `./internal/dapserver` and `./internal/i18n` pass. The repair works in the other direction only partly, see PROBLEM-1.
+- PROBLEM-1 (bookmark and tab both "zakładka"): FIXED. Bookmark strings now say "zakładka w kodzie" in the Edit and Go menus, the View menu, the panel title, `bm_*` (count, close, remove, rename, prompt, empty text), `status_bm_*` and `toast_bm_removed`. Tab strings are unchanged ("Zamknij zakładkę", "Następna zakładka", gfx tabs). No leftover short bookmark form in pl.toml.
+- PROBLEM-2 (`flow_lane_title` "263 linii"): FIXED. `flow_lane_lines_one/few/many` ("1 linia", "263 linie", "312 linii") feed the title; EN has the same three keys (all "lines").
+- PROPOSAL-1 (snippet "punkt zatrzymania"): FIXED. `snip_body_*` say "numer pola", "za dużo pól do wypełnienia", "pole wewnątrz wartości domyślnej". No "punkt zatrzymania" left in snippet strings.
+- PROPOSAL-2 (terms): FIXED for the listed ones. "zero page" is gone from pl.toml ("Baza strony zerowej", "Nie używa strony zerowej.", "Strona zerowa"). "stacja" is used for the 1541 and the drive code everywhere; "napęd" has no hit. "instrukcja" is used everywhere (Flow, X-ray, scratchpad, mc_*, var_bad_name); "rozkaz" has no hit.
+- PROPOSAL-3 (manual 3.4 Output summary text): FIXED. The manual now prints `main: build failed, errors: 2, warnings: 0.` and says the summary of a failed build goes to standard error. One leftover: "Test messages are in English unless the language in the settings says otherwise" contradicts the new Language paragraph (system language counts too), see PROPOSAL-1 below.
+- PROPOSAL-4 (CHANGELOG): FIXED. CLI bullet says "language of the app: `[ui] language` ..., else the system language"; bookmarks and local history bullets mention renames and moves; a bullet for the Git panel at narrow widths exists; a bullet for breakpoints following renames and for repairable settings exists.
+- PROPOSAL-5 (manual 9.3, 9.4 rename sentence): FIXED. 9.3 "its bookmarks go with it"; 9.4 "Renames and moves ... moves with it, in the background ... If the history cannot be moved, a message says so".
+- Manual 3.7 "until the setting is fixed": true for the first refusal, not true when a good setting is edited into a refused one (PROBLEM-1).
+
+Regressed: nothing. Not fixed: nothing from the list; one gap in the new behaviour (PROBLEM-1).
