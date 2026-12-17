@@ -103,3 +103,18 @@ func TestRoutineCycleCountsPolishPlural(t *testing.T) {
 		t.Fatalf("22: %q", got)
 	}
 }
+
+// The Flow lane header says "263 linie" (NTSC) and "312 linii" (PAL).
+func TestFlowLaneTitlePolishPlural(t *testing.T) {
+	tr, err := i18n.New("pl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &state{tr: tr}
+	for n, want := range map[int]string{263: "263 linie", 312: "312 linii"} {
+		got := s.tr.TF("flow_lane_title", map[string]any{"Timing": "PAL", "Lines": s.plural("flow_lane_lines", n)})
+		if got != "PAL, "+want {
+			t.Errorf("%d: %q", n, got)
+		}
+	}
+}

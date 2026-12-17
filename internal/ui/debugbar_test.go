@@ -230,7 +230,7 @@ func TestDebugBarLabelsInPolish(t *testing.T) {
 	r.startDebugging()
 	r.stopDrive(1, 4)
 	seen := barTexts(r.harness)
-	if !seen["Napęd 8 — procesor 1541"] {
+	if !seen["Stacja 8 — procesor 1541"] {
 		t.Errorf("Polish registers title missing: %v", seen)
 	}
 }

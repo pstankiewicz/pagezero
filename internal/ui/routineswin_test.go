@@ -144,7 +144,7 @@ func TestRoutinesDisabledReasonsAndZeroPage(t *testing.T) {
 		t.Fatal("Add as File without a project gave no reason")
 	}
 	s.rw.zp.SetText("$ff")
-	if why := s.rtWhy(false); !strings.Contains(why, "$02") && !strings.Contains(why, "zero page") {
+	if why := s.rtWhy(false); !strings.Contains(why, "$02") && !strings.Contains(why, "strony zerowej") {
 		t.Fatalf("bad zero page gave %q", why)
 	}
 	if _, ok := s.rtZP(s.rw.shown[0]); ok {

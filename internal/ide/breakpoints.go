@@ -249,9 +249,20 @@ func (s *Breakpoints) Update(file string, line int, f func(*Breakpoint)) bool {
 	if i < 0 {
 		return false
 	}
-	f(s.items[i])
+	applyEdit(s.items[i], f)
 	s.seq++
 	return true
+}
+
+// applyEdit runs f on b. A refusal the debugger gave belongs to the settings
+// that were refused: when f changes the condition, the ignore count or the
+// log message, the old refusal is dropped so the new settings are tried.
+func applyEdit(b *Breakpoint, f func(*Breakpoint)) {
+	cond, ignore, log := b.Condition, b.Ignore, b.Log
+	f(b)
+	if b.Condition != cond || b.Ignore != ignore || b.Log != log {
+		b.Err = ""
+	}
 }
 
 // UpdateID is Update for a breakpoint known by its ID, wherever it is now.
@@ -260,7 +271,7 @@ func (s *Breakpoints) UpdateID(id int, f func(*Breakpoint)) bool {
 	defer s.mu.Unlock()
 	for _, b := range s.items {
 		if b.ID == id {
-			f(b)
+			applyEdit(b, f)
 			s.seq++
 			return true
 		}

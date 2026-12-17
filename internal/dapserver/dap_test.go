@@ -498,6 +498,26 @@ func TestRefusedSettingsStayUnverified(t *testing.T) {
 	}
 }
 
+// A breakpoint whose condition the debugger refused is repaired in the same
+// session by sending a corrected condition: it is verified and it stops.
+func TestRefusedConditionCanBeRepaired(t *testing.T) {
+	r := newRig(t, opts{})
+	r.start(map[string]any{}, map[string]any{"line": 2, "condition": "A $$ 1"})
+	src := map[string]any{"path": r.path("src/main.asm")}
+	bad := r.ok("setBreakpoints", map[string]any{"source": src, "breakpoints": []any{map[string]any{"line": 2, "condition": "A $$ 1"}}})
+	if b := bad["breakpoints"].([]any)[0].(map[string]any); b["verified"] != false {
+		t.Fatalf("a refused condition is unverified: %v", b)
+	}
+	good := r.ok("setBreakpoints", map[string]any{"source": src, "breakpoints": []any{map[string]any{"line": 2, "condition": "A == 2"}}})
+	if b := good["breakpoints"].([]any)[0].(map[string]any); b["verified"] != true {
+		t.Fatalf("the corrected condition is verified: %v", b)
+	}
+	r.waitCall(`AddBreakpoint src/main.asm:2 basic=false cond="A == 2"`, 1)
+	if st := r.stopAt(0x0801, debugger.ReasonBreakpoint, 2); st["reason"] != "breakpoint" {
+		t.Fatalf("stopped %v", st)
+	}
+}
+
 func TestSessionFlow(t *testing.T) {
 	r := newRig(t, opts{})
 	r.dbg.SetRegs(debugger.Registers{A: 0x12, X: 3, Y: 4, SP: 0xF0, P: 0x24})
