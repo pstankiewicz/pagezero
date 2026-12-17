@@ -107,6 +107,8 @@ type relUI struct {
 	scrim, box hit
 	prev, next hit
 	write, cls hit
+	ring       dlgRing // Tab ring of the create form
+	recRing    dlgRing // Tab ring of the record editor
 
 	// The create form (disk_rel_form.go): name, record length, records.
 	creating bool
@@ -249,14 +251,16 @@ func (s *state) layoutRecords(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &r.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	defer r.recRing.end(gtx)
 	if r.focus {
 		r.focus = false
-		gtx.Execute(key.FocusCmd{Tag: &r.ed})
+		r.recRing.cur, r.recRing.moved = 0, true
 	}
 	var fs []event.Filter
 	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown} {
 		fs = append(fs, key.Filter{Focus: &r.ed, Name: n})
 	}
+	fs = append(fs, r.recRing.filters(&r.ed)...)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -264,6 +268,9 @@ func (s *state) layoutRecords(gtx layout.Context) {
 		}
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
+			continue
+		}
+		if r.recRing.handle(gtx, ke) {
 			continue
 		}
 		switch ke.Name {
@@ -315,6 +322,7 @@ func (s *state) layoutRecords(gtx layout.Context) {
 	}
 	y += s.textH(gtx, bodySp) + gap // the blank line counted in boxH
 	in := image.Rect(x0, y, box.Max.X-pad, y+fieldH)
+	r.recRing.field(gtx, &r.ed)
 	fill(gtx, in, tok().Base)
 	outline(gtx, in, tok().Focus)
 	func() {
@@ -343,13 +351,15 @@ func (s *state) layoutRecords(gtx layout.Context) {
 		{&r.write, s.tr.T("disk_rec_write"), s.relWrite},
 		{&r.cls, s.tr.T("btn_close"), s.closeRecords},
 	}
-	x := box.Max.X - pad
-	for i := len(btns) - 1; i >= 0; i-- {
-		b := btns[i]
+	x := box.Max.X - pad + gap
+	for _, b := range btns {
+		x -= s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(14) + gap
+	}
+	for _, b := range btns {
 		w := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(14)
-		br := image.Rect(x-w, y, x, y+btnH)
-		x -= w + gap
-		s.dialogBtn(gtx, b.hit, br, b.label, bodySp, b.hit == &r.write, b.act)
+		br := image.Rect(x, y, x+w, y+btnH)
+		x += w + gap
+		s.ringDialogBtn(gtx, &r.recRing, b.hit, br, b.label, bodySp, b.hit == &r.write, b.act)
 		if !r.open {
 			return
 		}

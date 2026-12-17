@@ -102,16 +102,21 @@ func TestNewProjectTabMovesFocus(t *testing.T) {
 	if opened != 0 || s.np.stage != npBrowse {
 		t.Fatalf("after Tab: chooser %d, stage %d", opened, s.np.stage)
 	}
-	// Tab again goes back to the name; Shift+Tab from the name goes to Browse.
-	h.press(key.NameTab, 0)
-	h.frame()
-	if s.np.stage != npName {
-		t.Fatalf("stage %d, want the name", s.np.stage)
+	// Tab goes on to Create, Cancel and back to the name; Shift+Tab from the
+	// name goes to Cancel, and back to Browse.
+	for _, want := range []int{npCreate, npCancel, npName} {
+		h.press(key.NameTab, 0)
+		h.frame()
+		if s.np.stage != want {
+			t.Fatalf("stage %d, want %d", s.np.stage, want)
+		}
 	}
-	h.press(key.NameTab, key.ModShift)
-	h.frame()
-	if s.np.stage != npBrowse {
-		t.Fatalf("Shift+Tab: stage %d", s.np.stage)
+	for _, want := range []int{npCancel, npCreate, npBrowse} {
+		h.press(key.NameTab, key.ModShift)
+		h.frame()
+		if s.np.stage != want {
+			t.Fatalf("Shift+Tab: stage %d, want %d", s.np.stage, want)
+		}
 	}
 	h.press(key.NameReturn, 0)
 	h.waitFor("the chooser", func() bool { return opened == 1 })

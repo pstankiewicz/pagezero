@@ -56,7 +56,7 @@ type newProject struct {
 	// cycles it.
 	exp    int
 	expBtn hit
-	// stage is the control the keyboard is on: npName, npExp or npBrowse.
+	// stage is the control the keyboard is on: npName, npExp, npBrowse, npCreate or npCancel.
 	// Tab moves it; nav takes the keys while it is not the name. expOpen
 	// shows the list of expansions; expRows are its rows.
 	stage    int
@@ -73,6 +73,9 @@ const (
 	npName = iota
 	npExp
 	npBrowse
+	npCreate
+	npCancel
+	npStages // how many controls there are
 )
 
 // npNext is the control after (dir 1) or before (dir -1) the current one;
@@ -80,7 +83,7 @@ const (
 func (np *newProject) npNext(dir int, hasExp bool) int {
 	n := np.stage
 	for {
-		n = (n + dir + 3) % 3
+		n = (n + dir + npStages) % npStages
 		if n != npExp || hasExp {
 			return n
 		}
@@ -277,9 +280,21 @@ func (s *state) npNavKey(gtx layout.Context, ke key.Event, hasExps bool) {
 	case key.NameReturn, key.NameEnter, key.NameSpace:
 		switch {
 		case np.stage == npBrowse:
-			s.browseNewProject()
+			if !s.probeFire(&np.browse) {
+				s.browseNewProject()
+			}
+		case np.stage == npCreate:
+			if !s.probeFire(&np.create) {
+				s.createProject()
+			}
+		case np.stage == npCancel:
+			if !s.probeFire(&np.cancel) {
+				s.closeNewProject()
+			}
 		case np.stage == npExp:
-			np.expOpen = !np.expOpen
+			if !s.probeFire(&np.expBtn) {
+				np.expOpen = !np.expOpen
+			}
 		}
 	}
 }
@@ -660,6 +675,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		s.dialogBtn(gtx, &np.expBtn, er, label, bodySp, false, func() { np.expOpen = !np.expOpen; np.stage = npExp })
 		if np.stage == npExp && gtx.Focused(&np.nav) {
 			outline(gtx, er, tok().Focus)
+			s.probeFocus(&np.expBtn)
 		}
 		if np.expOpen {
 			expDrop = func() { s.npExpList(gtx, exps, er, bodySp) }
@@ -691,6 +707,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	s.dialogBtn(gtx, &np.browse, br, bl, bodySp, false, s.browseNewProject)
 	if np.stage == npBrowse && gtx.Focused(&np.nav) {
 		outline(gtx, br, tok().Focus)
+		s.probeFocus(&np.browse)
 	}
 	pr := image.Rect(x0+labelW, y, br.Min.X-gap, y+fieldH)
 	s.drawText(gtx, image.Pt(pr.Min.X, y+s.vcenter(gtx, bodySp, fieldH)), np.parent, bodySp, tok().Text, pr.Dx())
@@ -718,8 +735,16 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	kr := image.Rect(cr.Min.X-gap-kw, y, cr.Min.X-gap, y+btnH)
 	np.createR, np.cancelR = cr, kr
 	s.dialogBtn(gtx, &np.create, cr, cl, bodySp, true, s.createProject)
+	if np.stage == npCreate && gtx.Focused(&np.nav) {
+		outline(gtx, cr, tok().Focus)
+		s.probeFocus(&np.create)
+	}
 	if np.open {
 		s.dialogBtn(gtx, &np.cancel, kr, kl, bodySp, false, s.closeNewProject)
+		if np.stage == npCancel && gtx.Focused(&np.nav) {
+			outline(gtx, kr, tok().Focus)
+			s.probeFocus(&np.cancel)
+		}
 	}
 	if expDrop != nil {
 		expDrop()
