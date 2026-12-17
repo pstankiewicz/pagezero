@@ -318,9 +318,10 @@ func (s *state) extApply(r extResult) {
 		acts: []toastAct{
 			{label: s.tr.T("ext_dirty_reload"), danger: true, act: func() {
 				if s.hasDocument(od) && od.doc.Path == r.path {
+					kept := s.histKeeps(od)
 					s.histKeepBuffer(od, localhist.ActionDiscard)
 					s.reloadDoc(od, nt, r.now, true)
-					s.status = s.tr.TF("ext_reloaded_lost", map[string]any{"Name": name})
+					s.status = s.reloadedLostMsg(kept, map[string]any{"Name": name})
 				}
 			}},
 			{label: s.tr.T("ext_dirty_keep"), primary: true, act: func() {
@@ -330,6 +331,24 @@ func (s *state) extApply(r extResult) {
 				}
 			}},
 		}})
+}
+
+// saveNewerMsg is the question before a save over a newer file; it says the
+// replaced version is kept only when the local history keeps it.
+func (s *state) saveNewerMsg(od *openDoc, args map[string]any) string {
+	if s.histKeeps(od) {
+		return s.tr.TF("ext_save_newer_msg", args)
+	}
+	return s.tr.TF("ext_save_newer_msg_off", args)
+}
+
+// reloadedLostMsg is the status after a reload that dropped unsaved edits; it
+// says the edits are in the history only when kept is true.
+func (s *state) reloadedLostMsg(kept bool, args map[string]any) string {
+	if kept {
+		return s.tr.TF("ext_reloaded_lost", args)
+	}
+	return s.tr.TF("ext_reloaded_lost_off", args)
 }
 
 // reloadDoc is the one way a document takes the text of its file from disk
@@ -408,12 +427,13 @@ func (s *state) extBlocksSave(od *openDoc) bool {
 			modalBtn{label: s.tr.T("ext_save_cancel"), cancel: true})
 		return true
 	case now.exists && now != od.ext.sig:
-		s.showModal(s.tr.T("ext_save_newer_title"), s.tr.TF("ext_save_newer_msg", args),
+		s.showModal(s.tr.T("ext_save_newer_title"), s.saveNewerMsg(od, args),
 			modalBtn{label: s.tr.T("ext_save_newer_reload"), danger: true, act: func() {
 				if data, err := os.ReadFile(od.doc.Path); err == nil && s.hasDocument(od) {
+					kept := s.histKeeps(od)
 					s.histKeepBuffer(od, localhist.ActionDiscard)
 					s.reloadDoc(od, buffer.New(data), statSig(od.doc.Path), true)
-					s.status = s.tr.TF("ext_reloaded_lost", args)
+					s.status = s.reloadedLostMsg(kept, args)
 					after()
 				}
 			}},

@@ -705,6 +705,7 @@ func TestStdoutIsProtocolOnly(t *testing.T) {
 }
 
 func TestRunArguments(t *testing.T) {
+	t.Setenv("LC_ALL", "en_US.UTF-8") // the texts follow the system language
 	var out, errOut bytes.Buffer
 	if code := Run([]string{"-x"}, strings.NewReader(""), &out, &errOut, "t"); code != cli.ExitUsage {
 		t.Fatalf("code %d", code)

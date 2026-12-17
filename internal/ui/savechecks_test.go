@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/localhist"
 )
 
 // saveRig opens the demo project and one file of it.
@@ -99,6 +100,10 @@ func TestSaveBrokenLinkSaysSo(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "nope.asm")); err == nil {
 		t.Fatal("created the target")
+	}
+	n := h.s.toastByKey("save-fail")
+	if n == nil || len(n.acts) != 1 || n.acts[0].label != h.s.tr.T("save_as_action") || !strings.Contains(n.text, "link to a missing file") {
+		t.Fatalf("toast %+v", n)
 	}
 }
 
@@ -221,4 +226,58 @@ func answerModal(h *harness, i int) {
 	m := h.s.modal
 	h.s.modal = nil
 	m.btns[i].act()
+}
+
+// The messages that promise a kept version say so only when the local
+// history keeps it (on, and the file not over the cap).
+func TestKeptPromiseFollowsLocalHistory(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		h, od, path := extRig(t, "one\n")
+		h.s.lh.off = off
+		extOutside(t, path, "two\n")
+		extFocus(h)
+		if _, ok := od.doc.Buf.Undo(); !ok {
+			t.Fatal("no undo")
+		}
+		if h.s.saveDoc(od) || h.s.modal == nil {
+			t.Fatal("expected the question")
+		}
+		msg := h.s.modal.msg
+		if has := strings.Contains(msg, "kept in local history"); has == off || strings.Contains(msg, "will not be kept") != off {
+			t.Errorf("off=%v: %q", off, msg)
+		}
+		h.s.modal = nil
+
+		// Save over a newer file, with unsaved edits.
+		h2, od2, path2 := extRig(t, "one\n")
+		h2.s.lh.off = off
+		_, err := od2.doc.Buf.Edit(0, 0, []byte("; mine\n"), buffer.Other)
+		must(t, err)
+		extOutside(t, path2, "theirs\n")
+		if h2.s.saveDoc(od2) || h2.s.modal == nil {
+			t.Fatal("expected the question")
+		}
+		msg = h2.s.modal.msg
+		if has := strings.Contains(msg, "local history keeps it"); has == off || strings.Contains(msg, "will not be kept") != off {
+			t.Errorf("newer, off=%v: %q", off, msg)
+		}
+		h2.s.modal.btns[0].act() // Reload (lose my edits)
+		if has := strings.Contains(h2.s.status, "are in local history"); has == off || strings.Contains(h2.s.status, "were not kept") != off {
+			t.Errorf("reload, off=%v: %q", off, h2.s.status)
+		}
+	}
+}
+
+// A file over the history cap is not kept either.
+func TestKeptPromiseFileOverCap(t *testing.T) {
+	h, od, _ := extRig(t, "one\n")
+	if !h.s.histKeeps(od) {
+		t.Fatal("small file with history on must be kept")
+	}
+	big := strings.Repeat("a", localhist.MaxFileBytes+1)
+	_, err := od.doc.Buf.Edit(0, 0, []byte(big), buffer.Other)
+	must(t, err)
+	if h.s.histKeeps(od) || h.s.undoMsg(od) != h.s.tr.T("save_undo_msg_off") {
+		t.Fatal("a file over the cap is not kept")
+	}
 }
