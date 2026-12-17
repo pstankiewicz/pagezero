@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/lang"
@@ -72,21 +73,62 @@ func (d *Document) Name() string {
 	return filepath.Base(d.Path)
 }
 
-// Save writes the document to its path. It writes a temporary file next
-// to the target and renames it, so a failed save never leaves a truncated
-// file, and keeps the file's permissions.
-func (d *Document) Save() error {
-	if d.Path == "" {
-		return errors.New("document: no path")
+// ErrBrokenLink is returned when the path is a symbolic link whose target
+// does not exist: there is no file to save into.
+var ErrBrokenLink = errors.New("document: the link points to a missing file")
+
+// TempError is a failure to create the temporary file next to the target,
+// so the folder is the problem and not the file.
+type TempError struct {
+	Dir string
+	Err error
+}
+
+func (e *TempError) Error() string { return e.Err.Error() }
+func (e *TempError) Unwrap() error { return e.Err }
+
+// ResolveLink returns the file a save of path writes: path itself, or the
+// target when path is a symbolic link (or sits behind one). link reports
+// whether they differ. A link to a missing file gives ErrBrokenLink. Where
+// the system cannot resolve the path (a Windows junction it refuses to
+// follow), the path itself is used.
+func ResolveLink(path string) (target string, link bool, err error) {
+	real, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return real, !sameClean(real, path), nil
 	}
-	mode := os.FileMode(0o644)
-	if st, err := os.Stat(d.Path); err == nil {
-		mode = st.Mode().Perm()
+	if fi, lerr := os.Lstat(path); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if _, serr := os.Stat(path); serr != nil && errors.Is(serr, os.ErrNotExist) {
+			return path, true, ErrBrokenLink
+		}
 	}
-	dir := filepath.Dir(d.Path)
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(d.Path)+".pagezero-*")
+	return path, false, nil
+}
+
+func sameClean(a, b string) bool {
+	if abs, err := filepath.Abs(b); err == nil {
+		b = abs
+	}
+	return filepath.Clean(a) == filepath.Clean(b)
+}
+
+// WriteAtomic writes a file through fill: a temporary file next to the
+// target, renamed over it. A symbolic link at path is followed, so the link
+// stays and its target is replaced. The permissions of an existing file are
+// kept, perm is used for a new one.
+func WriteAtomic(path string, perm os.FileMode, fill func(io.Writer) error) error {
+	target, _, err := ResolveLink(path)
 	if err != nil {
 		return err
+	}
+	mode := perm
+	if st, err := os.Stat(target); err == nil {
+		mode = st.Mode().Perm()
+	}
+	dir := filepath.Dir(target)
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(target)+".pagezero-*")
+	if err != nil {
+		return &TempError{Dir: dir, Err: err}
 	}
 	tmpName := tmp.Name()
 	ok := false
@@ -96,7 +138,7 @@ func (d *Document) Save() error {
 			os.Remove(tmpName)
 		}
 	}()
-	if err := d.Buf.Encode(tmp); err != nil {
+	if err := fill(tmp); err != nil {
 		return err
 	}
 	if err := tmp.Sync(); err != nil {
@@ -108,10 +150,45 @@ func (d *Document) Save() error {
 	if err := os.Chmod(tmpName, mode); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpName, d.Path); err != nil {
+	if runtime.GOOS == "windows" && mode&0o200 == 0 {
+		// Windows refuses to replace a file with the read-only attribute.
+		if err := os.Chmod(target, mode|0o200); err != nil {
+			return err
+		}
+		defer os.Chmod(target, mode)
+	}
+	if err := os.Rename(tmpName, target); err != nil {
 		return err
 	}
 	ok = true
+	return nil
+}
+
+// ReadOnlyFile reports whether the file Save would write has no write
+// permission (the read-only attribute on Windows).
+func (d *Document) ReadOnlyFile() bool {
+	if d.Path == "" {
+		return false
+	}
+	target, _, err := ResolveLink(d.Path)
+	if err != nil {
+		return false
+	}
+	st, err := os.Stat(target)
+	return err == nil && st.Mode().Perm()&0o222 == 0
+}
+
+// Save writes the document to its path. It writes a temporary file next
+// to the target and renames it, so a failed save never leaves a truncated
+// file, and keeps the file's permissions. A symbolic link is kept and its
+// target written.
+func (d *Document) Save() error {
+	if d.Path == "" {
+		return errors.New("document: no path")
+	}
+	if err := WriteAtomic(d.Path, 0o644, d.Buf.Encode); err != nil {
+		return err
+	}
 	d.Buf.MarkSaved()
 	return nil
 }
