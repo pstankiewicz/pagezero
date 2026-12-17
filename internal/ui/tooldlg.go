@@ -49,7 +49,8 @@ type toolDlg struct {
 	title  string
 	fields []*tdField
 	focus  int
-	req    bool // set the focus on the field next frame
+	req    bool    // set the focus on the field next frame
+	ring   dlgRing // Tab walks the fields, then the buttons
 	dirty  bool
 
 	compute func(d *toolDlg)
@@ -622,38 +623,39 @@ func (s *state) layoutTool(gtx layout.Context) {
 			}
 		}
 	}
-	if td.focus >= len(td.fields) {
+	defer td.ring.end(gtx)
+	n := len(td.fields)
+	if td.focus >= n {
 		td.focus = 0
 	}
-	cur := td.fields[td.focus]
-	var ftag event.Tag = &cur.tag
-	if cur.ed != nil {
-		ftag = cur.ed
-	}
 	if td.req {
-		// The tag is known to the router only after it was drawn once: ask
-		// again until the focus is there.
-		if gtx.Focused(ftag) {
-			td.req = false
-		} else {
-			gtx.Execute(key.FocusCmd{Tag: ftag})
-			gtx.Execute(op.InvalidateCmd{})
+		td.req = false
+		td.ring.cur, td.ring.moved = td.focus, true
+	}
+	if td.ring.cur < n {
+		td.focus = td.ring.cur
+	}
+	cur := td.fields[td.focus]
+	var tags []event.Tag
+	fs := []event.Filter{}
+	for _, f := range td.fields {
+		var t event.Tag = &f.tag
+		if f.ed != nil {
+			t = f.ed
+		}
+		tags = append(tags, t)
+		fs = append(fs,
+			key.Filter{Focus: t, Name: key.NameEscape},
+			key.Filter{Focus: t, Name: key.NameUpArrow},
+			key.Filter{Focus: t, Name: key.NameDownArrow})
+		if f.ed == nil {
+			fs = append(fs, key.FocusFilter{Target: t})
+			for _, k := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameSpace, key.NameReturn, key.NameEnter} {
+				fs = append(fs, key.Filter{Focus: t, Name: k})
+			}
 		}
 	}
-	fs := []event.Filter{
-		key.Filter{Focus: ftag, Name: key.NameEscape},
-		key.Filter{Focus: ftag, Name: key.NameTab, Optional: key.ModShift},
-		key.Filter{Focus: ftag, Name: key.NameUpArrow},
-		key.Filter{Focus: ftag, Name: key.NameDownArrow},
-	}
-	if cur.ed == nil {
-		fs = append(fs, key.FocusFilter{Target: ftag})
-	}
-	if cur.ed == nil {
-		for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameSpace, key.NameReturn, key.NameEnter} {
-			fs = append(fs, key.Filter{Focus: ftag, Name: n})
-		}
-	}
+	fs = append(fs, td.ring.filters(tags...)...)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -663,34 +665,38 @@ func (s *state) layoutTool(gtx layout.Context) {
 		if !ok || ke.State != key.Press {
 			continue
 		}
-		n := len(td.fields)
+		if td.ring.handle(gtx, ke) {
+			continue
+		}
+		onField := td.ring.cur < n
 		switch ke.Name {
 		case key.NameEscape:
 			s.closeTool()
 			return
-		case key.NameTab:
-			if ke.Modifiers.Contain(key.ModShift) {
-				td.focus = (td.focus + n - 1) % n
-			} else {
-				td.focus = (td.focus + 1) % n
-			}
-			td.req = true
 		case key.NameUpArrow:
-			td.focus = (td.focus + n - 1) % n
-			td.req = true
+			if onField {
+				td.ring.cur, td.ring.moved = (td.ring.cur+n-1)%n, true
+			}
 		case key.NameDownArrow:
-			td.focus = (td.focus + 1) % n
-			td.req = true
+			if onField {
+				td.ring.cur, td.ring.moved = (td.ring.cur+1)%n, true
+			}
 		case key.NameLeftArrow:
-			cur.idx = (cur.idx + len(cur.opts) - 1) % len(cur.opts)
-			td.dirty = true
+			if onField && cur.ed == nil {
+				cur.idx = (cur.idx + len(cur.opts) - 1) % len(cur.opts)
+				td.dirty = true
+			}
 		case key.NameRightArrow, key.NameSpace:
-			cur.idx = (cur.idx + 1) % len(cur.opts)
-			td.dirty = true
+			if onField && cur.ed == nil {
+				cur.idx = (cur.idx + 1) % len(cur.opts)
+				td.dirty = true
+			}
 		case key.NameReturn, key.NameEnter:
-			s.toolEnter()
-			if s.td == nil {
-				return
+			if onField {
+				s.toolEnter()
+				if s.td == nil {
+					return
+				}
 			}
 		}
 	}
@@ -743,10 +749,14 @@ func (s *state) layoutTool(gtx layout.Context) {
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		}
-		focused := i == td.focus
-		if f.ed != nil && gtx.Focused(f.ed) && !focused {
+		var ftag event.Tag = &f.tag
+		if f.ed != nil {
+			ftag = f.ed
+		}
+		td.ring.field(gtx, ftag)
+		focused := td.ring.cur == i
+		if focused {
 			td.focus = i
-			focused = true
 		}
 		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rowH)), f.key, bodySp, tok().TextSecondary, labelW)
 		in := image.Rect(x0+labelW, y, box.Max.X-pad, y+rowH)
@@ -835,7 +845,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 	for _, b := range btns {
 		bw := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(16)
 		r := image.Rect(bx, y, bx+bw, y+btnH)
-		s.dialogBtn(gtx, b.tag, r, b.label, bodySp, b.tag == &td.bIns && td.kind != "calc" || b.tag == &td.bCopy && td.kind == "calc", b.act)
+		s.ringDialogBtn(gtx, &td.ring, b.tag, r, b.label, bodySp, b.tag == &td.bIns && td.kind != "calc" || b.tag == &td.bCopy && td.kind == "calc", b.act)
 		bx += bw + gap
 		if s.td == nil {
 			return

@@ -46,6 +46,7 @@ type rtWin struct {
 	all, shown []routines.Routine
 	sel        int
 	search, zp widget.Editor
+	ring       dlgRing
 	zpID       string // the routine the zero page field was filled for
 	view       int
 	dial       int // index into routines.Dialects(), -1: from the target
@@ -74,6 +75,7 @@ func (s *state) openRoutines() {
 		}
 	}
 	w.open, w.focusReq, w.dial, w.top = true, true, -1, 0
+	w.ring.reset()
 	w.refilter()
 }
 
@@ -332,6 +334,7 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &w.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
+	defer w.ring.end(gtx)
 	if w.focusReq {
 		w.focusReq = false
 		gtx.Execute(key.FocusCmd{Tag: &w.search})
@@ -349,6 +352,7 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 			fs = append(fs, key.Filter{Focus: tag, Name: n, Required: exDDMod()})
 		}
 	}
+	fs = append(fs, w.ring.filters(&w.search, &w.zp)...)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -356,6 +360,9 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 		}
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
+			continue
+		}
+		if w.ring.handle(gtx, ke) {
 			continue
 		}
 		if ke.Modifiers.Contain(exDDMod()) {
@@ -385,12 +392,6 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 			s.rtInsert()
 			if !w.open {
 				return
-			}
-		case key.NameTab:
-			if gtx.Focused(&w.zp) {
-				gtx.Execute(key.FocusCmd{Tag: &w.search})
-			} else {
-				gtx.Execute(key.FocusCmd{Tag: &w.zp})
 			}
 		}
 	}
@@ -426,6 +427,7 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("routines_title"), titleSp, tok().Text, boxW)
 	y += s.textH(gtx, titleSp) + gap
 	sw := min(gtx.Dp(260), inW)
+	w.ring.field(gtx, &w.search)
 	s.barInput(gtx, &w.search, image.Rect(x0, y, x0+sw, y+btnH), s.tr.T("routines_search"), false)
 	y += btnH + gap
 
@@ -451,7 +453,7 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 			if def {
 				b.variant = kit.Primary
 			}
-			if s.btn(gtx, s.btnFor(h), rc, b) {
+			if s.ringBtn(gtx, &w.ring, h, rc, b) {
 				act()
 			}
 		}}
@@ -462,6 +464,7 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 		lw := s.textW(gtx, zpLabel, smallSp)
 		ctls = append(ctls, ctl{lw + gap + gtx.Dp(80), func(rc image.Rectangle) {
 			s.drawText(gtx, image.Pt(rc.Min.X, rc.Min.Y+s.vcenter(gtx, smallSp, rc.Dy())), zpLabel, smallSp, tok().TextSecondary, lw)
+			w.ring.field(gtx, &w.zp)
 			s.barInput(gtx, &w.zp, image.Rect(rc.Min.X+lw+gap, rc.Min.Y, rc.Max.X, rc.Max.Y), zpLabel, !zpOK)
 		}})
 	}
