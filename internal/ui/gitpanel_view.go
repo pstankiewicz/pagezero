@@ -838,11 +838,11 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 	vis := gp.visibleRows()
 	gp.btop = min(max(gp.btop, 0), max(len(gp.branches)-vis, 0))
 	if len(gp.branches) == 0 {
-		key := "git_no_branches"
+		msg := s.tr.T("git_no_branches")
 		if !gp.branchesRead {
-			key = "git_branches_loading"
+			msg = s.tr.T("git_branches_loading")
 		}
-		text(pad, top, w-2*pad, s.tr.T(key), tok().TextSecondary)
+		text(pad, top, w-2*pad, msg, tok().TextSecondary)
 	}
 	for i := 0; i < vis && gp.btop+i < len(gp.branches); i++ {
 		idx := gp.btop + i
