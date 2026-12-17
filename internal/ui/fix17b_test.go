@@ -68,3 +68,27 @@ func TestToolsDetailsLicenceAndKeySeparate(t *testing.T) {
 		t.Errorf("no line with the key: %q", lines)
 	}
 }
+
+// A status message that the bar cuts shows its full text in a tooltip
+// (A17-N2).
+func TestCutStatusMessageHasTooltip(t *testing.T) {
+	h := quietHarness(t)
+	h.size = image.Pt(600, 760)
+	long := "Bookmark added at src/main.asm:1. The list is in View > Bookmarks, and it keeps every bookmark of the project."
+	h.s.status = long
+	h.s.sbar.hover = "msg"
+	var drawn []string
+	h.frame()
+	textSpy = func(x string) { drawn = append(drawn, x) }
+	h.frame()
+	textSpy = nil
+	n := 0
+	for _, d := range drawn {
+		if d == long {
+			n++
+		}
+	}
+	if n < 2 { // the bar and the tooltip
+		t.Fatalf("the full text was drawn %d times, want the bar and a tooltip", n)
+	}
+}
