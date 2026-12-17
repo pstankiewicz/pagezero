@@ -52,3 +52,34 @@ func TestTooltipWrapsInsideWindow(t *testing.T) {
 		}
 	}
 }
+
+// The Examples window at 600 px: the filters stay inside the dialog, and the
+// README and the Run note wrap instead of ending with an ellipsis
+// (B18-P2, B18-P3).
+func TestExamplesNarrowFiltersAndProseWrap(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := langHarness(t, lang)
+		h.s.openExamples()
+		h.frame()
+		w := &h.s.exw
+		if len(w.shown) == 0 {
+			t.Fatal("no examples")
+		}
+		var clipped []string
+		textClipSpy = func(x string) { clipped = append(clipped, x) }
+		h.frame()
+		h.frame()
+		textClipSpy = nil
+		for i, a := range w.ddAnchor {
+			if a.Max.X > h.size.X-2*16 || a.Min.X < 16 {
+				t.Errorf("%s: filter %d at %v leaves the dialog", lang, i, a)
+			}
+		}
+		note := h.s.tr.T("examples_temp_note")
+		for _, c := range clipped {
+			if c == note || strings.HasPrefix(c, "- ") || strings.HasPrefix(c, "A ") {
+				t.Errorf("%s: prose cut: %q", lang, c)
+			}
+		}
+	}
+}
