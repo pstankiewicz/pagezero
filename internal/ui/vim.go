@@ -17,6 +17,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget/material"
 
+	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/editor/vim"
 	"pagezero/internal/format"
@@ -494,16 +495,13 @@ func (s *state) vimEdit(od *openDoc, c vim.Command) {
 
 // vimReload replaces the text with the file on disk, as one undo step.
 func (s *state) vimReload(od *openDoc) {
+	now := statSig(od.doc.Path)
 	data, err := readFileCapped(od.doc.Path)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": od.doc.Name(), "Err": s.osErrText(err)})
 		return
 	}
-	data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
-	od.ed.SetText(data)
-	od.doc.Buf.MarkSaved()
-	s.histTrack(od)
-	s.extTrack(od)
+	s.reloadDoc(od, buffer.New(data), now, true)
 }
 
 // maxVimReload bounds what ":e!" reads.

@@ -56,6 +56,7 @@ func (s *state) docReloaded(path string) {
 	if od == nil || od.doc.Buf.Modified() {
 		return
 	}
+	now := statSig(od.doc.Path)
 	f, err := os.Open(od.doc.Path)
 	if err != nil {
 		return
@@ -65,19 +66,7 @@ func (s *state) docReloaded(path string) {
 	if err != nil || len(data) > maxReload {
 		return
 	}
-	buf := od.doc.Buf
-	text := strings.ReplaceAll(string(data), "\r\n", "\n")
-	if _, err := buf.Edit(0, buf.Len(), []byte(text), buffer.Other); err != nil {
-		return
-	}
-	buf.ClearHistory() // Undo must not bring the old text back as an unsaved change
-	buf.MarkSaved()
-	if hl := od.ed.HL; hl != nil {
-		hl.Reset()
-	}
-	od.ed.SetCaret(min(od.ed.CaretOffset(), buf.Len()))
-	s.histTrack(od)
-	s.extTrack(od)
+	s.reloadDoc(od, buffer.New(data), now, false)
 }
 
 // writeBlocked is the text to show when the file at abs may not be written

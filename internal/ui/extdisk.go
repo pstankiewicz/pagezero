@@ -65,14 +65,26 @@ func (s *state) extTrack(od *openDoc) {
 	}
 }
 
-// extStamp sets the state to "in step with the file at sig".
+// extStamp sets the state to "in step with the file at sig". On a file system
+// with a coarse mtime the content hash is read off the UI thread and added
+// when it is done, if the file is still the one at sig.
 func (s *state) extStamp(od *openDoc, sig fileSig) {
 	od.ext = extState{sig: sig}
-	if coarseSig(sig) {
-		if data, err := extReadFile(od.doc.Path); err == nil {
-			od.ext.hash, od.ext.hashed = hashBytes(data), true
-		}
+	if !coarseSig(sig) {
+		return
 	}
+	path := od.doc.Path
+	s.bg(func() func() {
+		data, err := extReadFile(path)
+		if err == nil && statSig(path) != sig {
+			err = io.ErrUnexpectedEOF // changed meanwhile: no hash for this stat
+		}
+		return func() {
+			if err == nil && s.hasDocument(od) && od.doc.Path == path && od.ext.sig == sig {
+				od.ext.hash, od.ext.hashed = hashBytes(data), true
+			}
+		}
+	})
 }
 
 // coarseSig says whether the mtime of a stat looks rounded to 2 seconds (FAT,
@@ -283,7 +295,7 @@ func (s *state) extApply(r extResult) {
 	nt := buffer.New(r.data)
 	s.histKeep(r.path, r.data, localhist.ActionOutside)
 	if !od.doc.Buf.Modified() {
-		s.extReload(od, nt, r.now)
+		s.reloadDoc(od, nt, r.now, true)
 		s.status = s.tr.TF("ext_status_reloaded", map[string]any{"Name": name})
 		return
 	}
@@ -297,7 +309,7 @@ func (s *state) extApply(r extResult) {
 			{label: s.tr.T("ext_dirty_reload"), danger: true, act: func() {
 				if s.hasDocument(od) && od.doc.Path == r.path {
 					s.histKeepBuffer(od, localhist.ActionDiscard)
-					s.extReload(od, nt, r.now)
+					s.reloadDoc(od, nt, r.now, true)
 					s.status = s.tr.TF("ext_reloaded_lost", map[string]any{"Name": name})
 				}
 			}},
@@ -310,9 +322,14 @@ func (s *state) extApply(r extResult) {
 		}})
 }
 
-// extReload makes the buffer the text read from disk, touching only the span
-// that differs so the cursors and the scroll position stay where they are.
-func (s *state) extReload(od *openDoc, nt *buffer.Buffer, now fileSig) {
+// reloadDoc is the one way a document takes the text of its file from disk
+// (outside change, ":e!", a reload after the app wrote the file). It touches
+// only the span that differs so the cursors and the scroll position stay
+// where they are, takes the line ending and the mixed mark from the disk
+// text (so a Save keeps the file's style), marks the tab saved and in step
+// with the stat at now. With undoable false the undo history is dropped too,
+// so Undo cannot bring the old text back as an unsaved change.
+func (s *state) reloadDoc(od *openDoc, nt *buffer.Buffer, now fileSig, undoable bool) {
 	b := od.doc.Buf
 	old, text := b.Bytes(), nt.Bytes()
 	if !b.ReadOnly() && !bytes.Equal(old, text) {
@@ -326,8 +343,15 @@ func (s *state) extReload(od *openDoc, nt *buffer.Buffer, now fileSig) {
 		}
 		od.ed.ReplaceSpans([]search.Replacement{{Start: p, End: len(old) - q, Text: text[p : len(text)-q]}})
 	}
-	b.SetEOL(nt.EOL())
+	if !undoable {
+		b.ClearHistory()
+	}
+	b.SetLineEndings(nt.EOL(), nt.Mixed())
 	b.MarkSaved()
+	if hl := od.ed.HL; hl != nil {
+		hl.Reset()
+	}
+	od.ed.SetCaret(min(od.ed.CaretOffset(), b.Len()))
 	s.extStamp(od, now)
 	s.histTrack(od)
 	s.gitSaved(od)
@@ -361,7 +385,7 @@ func (s *state) extBlocksSave(od *openDoc) bool {
 			modalBtn{label: s.tr.T("ext_save_newer_reload"), danger: true, act: func() {
 				if data, err := os.ReadFile(od.doc.Path); err == nil && s.hasDocument(od) {
 					s.histKeepBuffer(od, localhist.ActionDiscard)
-					s.extReload(od, buffer.New(data), statSig(od.doc.Path))
+					s.reloadDoc(od, buffer.New(data), statSig(od.doc.Path), true)
 					s.status = s.tr.TF("ext_reloaded_lost", args)
 					after()
 				}
