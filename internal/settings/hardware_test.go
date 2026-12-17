@@ -67,3 +67,26 @@ func TestHardwareValidation(t *testing.T) {
 		t.Error("defaults")
 	}
 }
+
+func TestSetUltimateHostAndTimeout(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.toml")
+	if err := SetUltimateHost(path, " 192.168.1.64:8080 "); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetUltimateTimeout(path, 30); err != nil {
+		t.Fatal(err)
+	}
+	s, _, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Ultimate.Host != "192.168.1.64:8080" || s.Ultimate.TimeoutSeconds != 30 || s.Ultimate.Password != "" {
+		t.Errorf("%+v", s.Ultimate)
+	}
+	if SetUltimateHost(path, "ftp://x") == nil || SetUltimateTimeout(path, 999) == nil {
+		t.Error("bad values accepted")
+	}
+	if err := SetUltimateHost(path, ""); err != nil {
+		t.Fatal(err)
+	}
+}
