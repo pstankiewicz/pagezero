@@ -556,6 +556,7 @@ func Run(w *app.Window, opts Options) error {
 		switch e := ev.(type) {
 		case app.DestroyEvent:
 			s.settingsFlush(time.Second)
+			s.histFlush(time.Second)
 			s.saveSession()
 			s.cleanRunDir()
 			s.cleanEncRunDir()

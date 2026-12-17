@@ -296,3 +296,19 @@ func TestLocalHistoryChangedBehindBackKeepsBoth(t *testing.T) {
 		t.Fatalf("%d versions %v", len(vs), got)
 	}
 }
+
+// histFlush ends the background read and the queued write, so a save right
+// before quit is on disk when the window closes.
+func TestHistFlushWaitsForReadsAndWrites(t *testing.T) {
+	h := lhProject(t, "")
+	s := h.s
+	abs := filepath.Join(s.exp.rootPath(), "main.asm")
+	if err := os.WriteFile(abs, []byte("lda #7\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.histKeepFileBG(abs, localhist.ActionSave)
+	s.histFlush(5 * time.Second)
+	if n := len(s.lh.store.Versions(s.histKey(abs))); n == 0 {
+		t.Fatal("no version on disk after histFlush")
+	}
+}

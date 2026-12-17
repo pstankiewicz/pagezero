@@ -79,6 +79,7 @@ func (h *harness) ensureFlush() {
 	h.t.Cleanup(func() {
 		s.settingsFlush(5 * time.Second)
 		s.settleBg()
+		s.histFlush(5 * time.Second)
 	})
 }
 
