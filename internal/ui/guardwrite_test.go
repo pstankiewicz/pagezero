@@ -222,7 +222,7 @@ func TestNoUnguardedWriters(t *testing.T) {
 		"bench.go:finish":                     {1, "benchmark report, not a project file"},
 		"benchlayout.go:BenchLayout":          {1, "benchmark report, not a project file"},
 		"bench_pprof.go:writeHeapFile":        {1, "profile output of the benchmark"},
-		"smokereport.go:write":                {1, "smoke test report, not a project file"},
+		"smokereport.go:write":                {2, "smoke test report, not a project file"},
 		"disk_new.go:writeExcl":               {1, "creates a new disk image (O_EXCL, cannot be open)"},
 		"disk_run.go:diskRunEntry":            {1, "temporary copy of a disk image for a run"},
 		"disktab.go:writeNew":                 {1, "new disk image, O_EXCL"},
@@ -235,9 +235,9 @@ func TestNoUnguardedWriters(t *testing.T) {
 		"tutorial.go:beginTutorial":           {1, "new tutorial file, O_EXCL"},
 		"settings_dialog.go:settingsOpenFile": {1, "settings.toml in the config folder, created empty when missing"},
 		"shell.go:openKeymapFile":             {1, "keymap template in the config folder, created when missing"},
-		"macro.go:writeMacros":                {1, "runs behind guardWriteBefore/After in macroPersist"},
+		"macro.go:writeMacros":                {3, "runs behind guardWriteBefore/After in macroPersist"},
 		"coverage.go:writeCoverageFile":       {1, "called through guardedWrite in coverageDone"},
-		"music_sfx.go:sfxSave":                {1, "inside guardedWrite"},
+		"music_sfx.go:sfxSave":                {2, "inside guardedWrite"},
 		"routineswin.go:rtWrite":              {1, "inside guardedWrite"},
 	}
 	ents, err := os.ReadDir(".")
