@@ -43,3 +43,33 @@ func TestScreenNoFontHintWraps(t *testing.T) {
 		}
 	}
 }
+
+// The tile/map captions wrap instead of being cut: every word of both
+// captions is drawn, in lines that fit the window (B18-N2).
+func TestTileCaptionsWrap(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := chromeHarness(t, "tiles", image.Pt(600, 760))
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.ed.tr = tr
+		var drawn []string
+		textSpy = func(s string) { drawn = append(drawn, s) }
+		h.frame()
+		textSpy = nil
+		all := strings.Join(drawn, " ")
+		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+		for _, d := range drawn {
+			if w := h.ed.textW(gtx, h.th, d, 12); w > h.size.X {
+				t.Errorf("%s: %q is %d px", lang, d, w)
+			}
+		}
+		_, ut := h.ed.usage()
+		for _, w := range strings.Fields(tr.TF("gfx_tm_tile_info", map[string]any{"Tile": h.ed.tiles.tile, "N": h.ed.tm.Tiles(), "Name": h.ed.tm.TileName(h.ed.tiles.tile), "Uses": h.ed.usesText(ut, h.ed.tiles.tile)})) {
+			if !strings.Contains(all, w) {
+				t.Errorf("%s: word %q of the tile caption is not drawn", lang, w)
+			}
+		}
+	}
+}

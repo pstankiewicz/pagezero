@@ -403,7 +403,14 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	if e.tm.TileSystem() {
 		tw, thh = e.tm.TileSize()
 	}
-	tileTop := t.sheetR.Max.Y + 62
+	// The two captions wrap; every extra line pushes the tile down.
+	uc0, ut0 := e.usage()
+	capW := b.Dx() - 8
+	extraLines := len(e.wrapLabel(gtx, th, e.tr.TF("gfx_tm_char_info", map[string]any{"Char": hex4(t.char), "N": e.tm.Chars(), "Uses": e.usesText(uc0, t.char)}), capW)) - 1
+	if e.tm.TileSystem() {
+		extraLines += len(e.wrapLabel(gtx, th, e.tr.TF("gfx_tm_tile_info", map[string]any{"Tile": t.tile, "N": e.tm.Tiles(), "Name": e.tm.TileName(t.tile), "Uses": e.usesText(ut0, t.tile)}), capW)) - 1
+	}
+	tileTop := t.sheetR.Max.Y + 62 + max(extraLines, 0)*15
 	t.tileZ = max(1, min(min((b.Dx()-8)/(8*tw), (b.Max.Y-tileTop-22)/(8*thh)), 16))
 	if t.tileZoom > 0 {
 		t.tileZ = min(t.tileZ, t.tileZoom)
@@ -464,20 +471,21 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 			fill(gtx, image.Rectangle{Min: o, Max: o.Add(image.Pt(8*t.sheetZ, 8*t.sheetZ))}, colUnused)
 		}
 	}
-	text(gtx, th, e.tr.TF("gfx_tm_char_info", map[string]any{"Char": hex4(t.char), "N": e.tm.Chars(), "Uses": e.usesText(uc, t.char)}),
-		image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+3), colDim(), 12)
 	avail := b.Max.X - t.sheetR.Min.X - 2
+	// The caption wraps in the panel's width: the counts are the point.
+	extra := e.wrapped(gtx, th, e.tr.TF("gfx_tm_char_info", map[string]any{"Char": hex4(t.char), "N": e.tm.Chars(), "Uses": e.usesText(uc, t.char)}),
+		image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+3), avail, false)
 	usage := e.usageSummaryLevel(uc, ut, 0)
 	for lv := 1; lv < usageLevels && e.textW(gtx, th, usage, 12) > avail; lv++ {
 		usage = e.usageSummaryLevel(uc, ut, lv) // a shorter wording, so no count is cut off
 	}
-	textW(gtx, th, usage, image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+21), colDim(), 12, avail)
+	textW(gtx, th, usage, image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+21+extra), colDim(), 12, avail)
 
 	if e.tm.TileSystem() {
 		fill(gtx, t.tileR, e.rgb(int(e.tm.Colours()[gfx.TileBg1])))
 		drawImage(gtx, t.tileP, t.tileR.Min, float32(t.tileZ), float32(t.tileZ))
-		text(gtx, th, e.tr.TF("gfx_tm_tile_info", map[string]any{"Tile": t.tile, "N": e.tm.Tiles(), "Name": e.tm.TileName(t.tile), "Uses": e.usesText(ut, t.tile)}),
-			image.Pt(b.Min.X+4, tileTop-20), colDim(), 12)
+		e.wrapped(gtx, th, e.tr.TF("gfx_tm_tile_info", map[string]any{"Tile": t.tile, "N": e.tm.Tiles(), "Name": e.tm.TileName(t.tile), "Uses": e.usesText(ut, t.tile)}),
+			image.Pt(b.Min.X+4, tileTop-20), b.Dx()-8, true)
 	} else {
 		text(gtx, th, e.tr.T("gfx_tm_no_tiles"), image.Pt(b.Min.X+4, tileTop-20), colDim(), 12)
 	}
@@ -1860,4 +1868,24 @@ func parseMapSize(s string) (w, h int, ok bool) {
 	w, ok1 := num(s[:i])
 	h, ok2 := num(s[i+1:])
 	return w, h, ok1 && ok2
+}
+
+// wrapped draws s at p in lines no wider than w and returns the height the
+// lines take beyond the first. With up set the block grows upward from p, so
+// the last line stays at p.
+func (e *Editor) wrapped(gtx layout.Context, th *material.Theme, s string, p image.Point, w int, up bool) int {
+	lines := e.wrapLabel(gtx, th, s, max(w, 1))
+	if len(lines) == 0 {
+		return 0
+	}
+	const lh = 15
+	y := p.Y
+	if up {
+		y -= (len(lines) - 1) * lh
+	}
+	for _, l := range lines {
+		text(gtx, th, l, image.Pt(p.X, y), colDim(), 12)
+		y += lh
+	}
+	return (len(lines) - 1) * lh
 }
