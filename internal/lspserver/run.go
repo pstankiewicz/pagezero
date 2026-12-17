@@ -26,14 +26,14 @@ func Run(args []string, in io.Reader, out, stderr io.Writer, version string) int
 		case strings.HasPrefix(a, "--clientProcessId"):
 			// The client ending closes the pipe, which ends the server.
 		case strings.HasPrefix(a, "--socket") || strings.HasPrefix(a, "--port") || strings.HasPrefix(a, "--pipe") || strings.HasPrefix(a, "--node-ipc"):
-			fmt.Fprintf(stderr, "pagezero lsp: %s is not supported: the server talks on standard input and output only\n", strings.SplitN(a, "=", 2)[0])
+			fmt.Fprintln(stderr, "pagezero lsp: "+cli.TF("cli_err_lsp_transport", map[string]any{"Flag": strings.SplitN(a, "=", 2)[0]}))
 			return cli.ExitUsage
 		case len(a) > 0 && a[0] == '-' && a != "-":
-			fmt.Fprintf(stderr, "pagezero lsp: unknown flag %q\n", a)
+			fmt.Fprintln(stderr, cli.ServerFlagError("lsp", a))
 			fmt.Fprintln(stderr, cli.ServerUsage("lsp"))
 			return cli.ExitUsage
 		case dir != "":
-			fmt.Fprintln(stderr, "pagezero lsp: more than one project folder given")
+			fmt.Fprintln(stderr, cli.ServerFoldersError("lsp", dir, a))
 			return cli.ExitUsage
 		default:
 			dir = a

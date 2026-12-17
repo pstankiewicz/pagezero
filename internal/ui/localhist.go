@@ -267,6 +267,13 @@ func (s *state) histBeforeSave(od *openDoc) {
 	}
 }
 
+// histKeeps says whether the local history will keep the versions of a
+// document: it is on and the file is not over the size cap. The messages that
+// promise a kept version are chosen by it.
+func (s *state) histKeeps(od *openDoc) bool {
+	return !s.lh.off && od.doc.Buf.Len() <= localhist.MaxFileBytes
+}
+
 // histKeepBuffer keeps the text of a buffer (unsaved changes too).
 func (s *state) histKeepBuffer(od *openDoc, a localhist.Action) {
 	if s.lh.off || od == nil || od.doc.Path == "" || od.doc.Buf.Len() > localhist.MaxFileBytes {

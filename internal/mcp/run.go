@@ -22,11 +22,11 @@ func Run(args []string, in io.Reader, out, stderr io.Writer, version string) int
 			fmt.Fprintln(out, cli.ServerUsage("mcp"))
 			return cli.ExitOK
 		case len(a) > 0 && a[0] == '-' && a != "-":
-			fmt.Fprintf(stderr, "pagezero mcp: unknown flag %q\n", a)
+			fmt.Fprintln(stderr, cli.ServerFlagError("mcp", a))
 			fmt.Fprintln(stderr, cli.ServerUsage("mcp"))
 			return cli.ExitUsage
 		case dir != "":
-			fmt.Fprintln(stderr, "pagezero mcp: more than one project folder given")
+			fmt.Fprintln(stderr, cli.ServerFoldersError("mcp", dir, a))
 			return cli.ExitUsage
 		default:
 			dir = a
@@ -34,7 +34,7 @@ func Run(args []string, in io.Reader, out, stderr io.Writer, version string) int
 	}
 	root, err := Root(dir)
 	if err != nil {
-		fmt.Fprintln(stderr, "pagezero mcp: cannot tell the project folder:", err)
+		fmt.Fprintln(stderr, "pagezero mcp: "+cli.TF("cli_err_no_root", map[string]any{"Err": err.Error()}))
 		return cli.ExitUsage
 	}
 	if msg := CheckRoot(dir, root); msg != "" {
@@ -64,7 +64,7 @@ func CheckRoot(dir, root string) string {
 		return cli.NoFolderText(shown)
 	}
 	if _, err := os.Stat(root + string(os.PathSeparator) + "pagezero.toml"); err != nil {
-		return fmt.Sprintf("there is no pagezero.toml in %q. Give the project folder.", root)
+		return cli.TF("cli_err_no_toml", map[string]any{"Root": fmt.Sprintf("%q", root), "File": "pagezero.toml"})
 	}
 	return ""
 }

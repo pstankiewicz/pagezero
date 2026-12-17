@@ -25,6 +25,7 @@ func (s *state) saveAsks(od *openDoc) bool {
 	if err != nil {
 		to, _ := os.Readlink(path)
 		s.status = s.tr.TF("save_broken_link", map[string]any{"Name": name, "Target": to})
+		s.saveAsToast(od)
 		return true
 	}
 	args := map[string]any{"Name": name, "Target": target}
@@ -50,7 +51,11 @@ func (s *state) saveAsks(od *openDoc) bool {
 			lines = append(lines, s.tr.TF("save_multi_ro", args))
 		}
 		if askUndo {
-			lines = append(lines, s.tr.T("save_multi_undo"))
+			key := "save_multi_undo"
+			if !s.histKeeps(od) {
+				key += "_off"
+			}
+			lines = append(lines, s.tr.T(key))
 		}
 		s.saveQuestion(od, s.tr.TF("save_multi_title", args), strings.Join(lines, "\n"), s.tr.T("save_multi_yes"),
 			func() {
@@ -71,7 +76,7 @@ func (s *state) saveAsks(od *openDoc) bool {
 		s.saveQuestion(od, s.tr.T("save_ro_title"), s.tr.TF("save_ro_msg", args), s.tr.T("save_ro_yes"),
 			func() { od.roOK = true })
 	default:
-		s.saveQuestion(od, s.tr.T("save_undo_title"), s.tr.T("save_undo_msg"), s.tr.T("save_undo_yes"),
+		s.saveQuestion(od, s.tr.T("save_undo_title"), s.undoMsg(od), s.tr.T("save_undo_yes"),
 			func() { od.reloadAt = 0 })
 	}
 	return true
@@ -125,6 +130,12 @@ func (s *state) saveFailed(od *openDoc, err error) {
 		s.status = s.tr.TF("error_save", map[string]any{"Name": name, "Err": s.osErrText(err)})
 		return
 	}
+	s.saveAsToast(od)
+}
+
+// saveAsToast shows the status text of a failed save as a toast with the
+// Save As action.
+func (s *state) saveAsToast(od *openDoc) {
 	s.notify(notice{kind: toastError, key: "save-fail", text: s.status, acts: []toastAct{{
 		label: s.tr.T("save_as_action"), primary: true,
 		act: func() {
@@ -142,4 +153,13 @@ func (s *state) mixedNotice(od *openDoc, mixed bool, eol string) {
 	}
 	od.mixedNoted = true
 	s.notify(notice{kind: toastInfo, key: "mixed-eol", text: s.tr.TF("save_mixed_eol", map[string]any{"EOL": eol})})
+}
+
+// undoMsg is the text of the question before a save over the version that
+// came from outside: it promises the history only when it will keep it.
+func (s *state) undoMsg(od *openDoc) string {
+	if s.histKeeps(od) {
+		return s.tr.T("save_undo_msg")
+	}
+	return s.tr.T("save_undo_msg_off")
 }

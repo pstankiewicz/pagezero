@@ -48,6 +48,62 @@ func IsCommand(arg string) bool {
 	return false
 }
 
+// Distance is the edit distance (insert, delete, replace, swap of two
+// neighbours) between a and b, counted in runes. It is linear in memory and
+// quadratic only in the two short words it is given.
+func Distance(a, b string) int {
+	x, y := []rune(a), []rune(b)
+	prev2 := make([]int, len(y)+1)
+	prev := make([]int, len(y)+1)
+	cur := make([]int, len(y)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(x); i++ {
+		cur[0] = i
+		for j := 1; j <= len(y); j++ {
+			cost := 1
+			if x[i-1] == y[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+			if i > 1 && j > 1 && x[i-1] == y[j-2] && x[i-2] == y[j-1] {
+				cur[j] = min(cur[j], prev2[j-2]+1)
+			}
+		}
+		prev2, prev, cur = prev, cur, prev2
+	}
+	return prev[len(y)]
+}
+
+// NearCommand returns the command that word is a likely typo of (within edit
+// distance 2), or "". A path-like word (a dot or a separator) is never one.
+func NearCommand(word string) string {
+	if word == "" || len(word) > 16 || strings.ContainsAny(word, "./\\:") {
+		return ""
+	}
+	best, bestD := "", 3
+	for _, c := range Commands {
+		if d := Distance(word, c); d < bestD {
+			best, bestD = c, d
+		}
+	}
+	return best
+}
+
+// TypoHint is the one stderr line for pagezero <word> when no file or folder
+// <word> exists and word is near a command; "" otherwise.
+func TypoHint(word string) string {
+	c := NearCommand(word)
+	if c == "" {
+		return ""
+	}
+	if _, err := os.Lstat(word); err == nil {
+		return ""
+	}
+	return appLocalizer().TF("cli_typo_hint", map[string]any{"Word": quote(word), "Cmd": quote(c)})
+}
+
 // appLocalizer is the localizer of the texts that need no project: the
 // language of the app ([ui] language, else the system, else English).
 func appLocalizer() *i18n.Localizer {
@@ -261,6 +317,16 @@ func serverUsage(tr *i18n.Localizer, name string) string {
 	return ""
 }
 
+// ServerFlagError is the error line of a flag a server does not know.
+func ServerFlagError(name, flag string) string {
+	return "pagezero " + name + ": " + appLocalizer().TF("cli_err_unknown_flag", map[string]any{"Flag": quote(flag)})
+}
+
+// ServerFoldersError is the error line of two project folders given to a server.
+func ServerFoldersError(name, a, b string) string {
+	return "pagezero " + name + ": " + appLocalizer().TF("cli_err_more_folders_server", map[string]any{"A": quote(a), "B": quote(b)})
+}
+
 // NoFolderText is what a project folder that does not exist is told.
 func NoFolderText(dir string) string {
 	return appLocalizer().TF("cli_open_no_folder", map[string]any{"Dir": quote(dir), "File": project.FileName})
@@ -284,15 +350,21 @@ func (c *cmd) help(args []string) int {
 			c.out("%s\n", u)
 			return ExitOK
 		}
-		fs, _ := newFlags(c, args[0])
-		c.out("%s\n", c.TF("cli_usage_cmd", map[string]any{"Name": args[0], "Flags": flagSummary(c, fs)}))
-		fs.VisitAll(func(f *flag.Flag) {
-			c.out("  -%s\n    \t%s\n", f.Name, f.Usage)
-		})
+		c.printUsage(c.env.Stdout, args[0])
 		return ExitOK
 	}
 	c.out("%s\n\n%s\n", c.T("cli_usage_window"), c.T("cli_usage_commands"))
 	return ExitOK
+}
+
+// printUsage writes the usage of the command name (build, test or run) and
+// the description of its flags.
+func (c *cmd) printUsage(w io.Writer, name string) {
+	fs, _ := newFlags(c, name)
+	fmt.Fprintf(w, "%s\n", c.TF("cli_usage_cmd", map[string]any{"Name": name, "Flags": flagSummary(c, fs)}))
+	fs.VisitAll(func(f *flag.Flag) {
+		fmt.Fprintf(w, "  -%s\n    \t%s\n", f.Name, f.Usage)
+	})
 }
 
 // options are the flags of the commands.
@@ -352,7 +424,10 @@ func (c *cmd) parse(name string, args []string) (o *options, code int, ok bool) 
 			if errors.Is(err, flag.ErrHelp) {
 				return o, c.help([]string{name}), false
 			}
-			return o, c.usageError(c.cleanFlagError(name, err)), false
+			// The error line and the usage of the command, like mcp, lsp and dap.
+			c.err("pagezero: %s\n", c.cleanFlagError(name, err))
+			c.printUsage(c.env.Stderr, name)
+			return o, ExitUsage, false
 		}
 		rest := fs.Args()
 		if len(rest) == 0 {

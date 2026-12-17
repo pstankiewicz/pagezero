@@ -396,7 +396,9 @@ above. `pagezero <command> -h`, `pagezero <command> --help` and
 `pagezero help <command>` print the same help on the standard output and exit
 with 0, for every command including `mcp`, `lsp` and `dap`: the help is
 answered before a server starts, so it never waits for input. A flag the
-command does not know prints the usage on the standard error and exits with 2.
+command (`build`, `test`, `run`, `mcp`, `lsp`, `dap`) does not know prints the
+error line and the usage of that command on the standard error and exits with
+2. The window mode prints the error line and a hint to run `pagezero -h`.
 The text of a message is cut at 1000 characters and a command prints at most 1000
 problems.
 
@@ -4390,9 +4392,12 @@ tabs.
 - **Tab with unsaved edits.** A toast says the file changed outside and the
   tab has unsaved edits. `Keep mine` keeps your text, and your next save
   overwrites the disk version without a question (the version found on disk
-  stays in the local history). If the file changes on disk again, the next
+  stays in the local history when it is on; with local history off, or for a
+  file over 2 MB, it is not kept). If the file changes on disk again, the next
   save asks the question below. `Reload (lose my edits)` takes the disk version, and
-  your edits go to the local history first. The toast comes once per change
+  your edits go to the local history first when it is on and the file is at
+  most 2 MB; otherwise they are lost, and the status line says they were not
+  kept. The toast comes once per change
   and stays until you choose.
 - **File deleted or renamed.** The tab keeps your text and its title gets
   `(deleted)`. Save asks `Save as new file here?`; `Save as new file` writes
@@ -4409,7 +4414,9 @@ tabs.
 - **Save over a newer file.** If the file changed outside since you opened or
   saved it, Save asks `File changed on disk` with `Reload (lose my edits)`,
   `Overwrite` and `Cancel` (the default). `Overwrite` replaces the disk
-  version with yours. When you answer `File changed on disk` or `File is
+  version with yours. The question says the replaced version stays in the
+  local history only when it will: with local history off, or for a file over
+  2 MB, it says plainly that the version will not be kept. When you answer `File changed on disk` or `File is
   gone` with `Overwrite`, `Save as new file` or `Reload`, whatever started
   the save carries on: a quit, a tab close, Build, Run, Apply Changes, Save All
   and `:wq`.
@@ -4428,7 +4435,9 @@ says what went wrong when it cannot save:
   rest of that tab's life.
 - If you undo past a reload caused by an outside change and then save, Save
   asks before it overwrites the version that came from outside. That version
-  is kept in the local history ([section 9.4](#94-local-history)).
+  is kept in the local history ([section 9.4](#94-local-history)) when local
+  history is on and the file is at most 2 MB; the question says so, or says
+  the version will not be kept.
 - A save that fails names the folder or the file that is the problem and
   offers `Save As` to write the text somewhere else.
 - A file with mixed line endings (LF and CRLF) gives one notice per tab, the
@@ -4443,9 +4452,9 @@ file with unsaved edits a touch is reported as a change. On file systems with
 2-second timestamps, a rewrite of the same size is still found when the window
 gets the focus.
 
-The version found on disk is kept in the local history
-([section 9.4](#94-local-history)) with the action `Changed outside`, so it
-can be brought back with `Restore`.
+When local history is on (and the file is at most 2 MB), the version found on
+disk is kept in the local history ([section 9.4](#94-local-history)) with the
+action `Changed outside`, so it can be brought back with `Restore`.
 
 ## 10. The 6502 panel, memory map and gutter
 

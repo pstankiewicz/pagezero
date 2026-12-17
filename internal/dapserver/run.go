@@ -23,11 +23,11 @@ func Run(args []string, in io.Reader, out, stderr io.Writer, version string) int
 			fmt.Fprintln(out, cli.ServerUsage("dap"))
 			return cli.ExitOK
 		case len(a) > 0 && a[0] == '-' && a != "-":
-			fmt.Fprintf(stderr, "pagezero dap: unknown flag %q\n", a)
+			fmt.Fprintln(stderr, cli.ServerFlagError("dap", a))
 			fmt.Fprintln(stderr, cli.ServerUsage("dap"))
 			return cli.ExitUsage
 		case dir != "":
-			fmt.Fprintln(stderr, "pagezero dap: more than one project folder given")
+			fmt.Fprintln(stderr, cli.ServerFoldersError("dap", dir, a))
 			return cli.ExitUsage
 		default:
 			dir = a
@@ -35,7 +35,7 @@ func Run(args []string, in io.Reader, out, stderr io.Writer, version string) int
 	}
 	root, err := mcp.Root(dir)
 	if err != nil {
-		fmt.Fprintln(stderr, "pagezero dap: cannot tell the project folder:", err)
+		fmt.Fprintln(stderr, "pagezero dap: "+cli.TF("cli_err_no_root", map[string]any{"Err": err.Error()}))
 		return cli.ExitUsage
 	}
 	if msg := mcp.CheckRoot(dir, root); msg != "" {
