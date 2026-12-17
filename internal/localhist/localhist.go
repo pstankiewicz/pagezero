@@ -628,3 +628,41 @@ func (s *Store) Clear() error {
 	s.total, s.counts = 0, false
 	return first
 }
+
+// ErrMoveTaken is returned by Move when the new key has a history already.
+var ErrMoveTaken = errors.New("localhist: the new key has a history already")
+
+// Move gives the versions of oldKey to newKey (a file was renamed or moved)
+// and keeps name as the name of the file. It first lets the queued writes
+// end. The versions of an unknown oldKey are not an error (nothing moves).
+// When it fails, the old history stays where it was.
+func (s *Store) Move(oldKey, newKey, name string) error {
+	if s == nil || s.dir == "" || !validKey(oldKey) || !validKey(newKey) {
+		return os.ErrInvalid
+	}
+	if oldKey == newKey {
+		return nil
+	}
+	s.Wait()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	from, to := s.keyDir(oldKey), s.keyDir(newKey)
+	if _, err := os.Stat(from); err != nil {
+		return nil
+	}
+	if _, err := os.Stat(to); err == nil {
+		return ErrMoveTaken
+	}
+	if err := os.Rename(from, to); err != nil {
+		return err
+	}
+	if len(name) > maxNameLen {
+		name = name[:maxNameLen]
+	}
+	idx := s.loadIndexLocked(to)
+	if len(idx.Versions) > 0 {
+		idx.Name = name
+		_ = writeIndex(to, idx)
+	}
+	return nil
+}
