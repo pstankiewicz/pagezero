@@ -330,15 +330,15 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 		}
 		s.closeAllTabs()
 	case "wall":
-		if s.saveAll() {
-			s.status = s.tr.T("status_saved")
-		}
+		s.saveAllCmd()
 	case "wqall":
-		s.extResume(func() {
-			if s.saveAll() {
+		var again func()
+		again = func() {
+			if s.saveAllThen(again) {
 				s.closeAllTabs()
 			}
-		})
+		}
+		again()
 	case "edit":
 		s.vimEdit(od, c)
 	case "enew":

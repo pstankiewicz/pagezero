@@ -34,11 +34,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdFilePrgToProject, s.prgProjectStart)
 	d.On(ide.CmdFileSave, s.saveActive)
 	d.On(ide.CmdFileSaveAs, s.saveAsCurrent)
-	d.On(ide.CmdFileSaveAll, func() {
-		if s.saveAll() {
-			s.status = s.tr.T("status_saved")
-		}
-	})
+	d.On(ide.CmdFileSaveAll, s.saveAllCmd)
 	d.On(ide.CmdFileClose, s.closeActive)
 	d.On(ide.CmdFileCloseAll, s.closeAllTabs)
 	d.On(ide.CmdFileCloseFolder, s.closeFolder)
@@ -1098,4 +1094,12 @@ type cappedPanel struct {
 	name  string
 	close func()
 	draw  func(layout.Context) layout.Dimensions
+}
+
+// saveAllCmd is File > Save All; the answer to a "File changed on disk"
+// question carries on with the remaining files.
+func (s *state) saveAllCmd() {
+	if s.saveAllThen(s.saveAllCmd) {
+		s.status = s.tr.T("status_saved")
+	}
 }

@@ -105,7 +105,7 @@ func (s *state) setMachine(id, expansion string) {
 		s.status = msg
 		return
 	}
-	if !s.saveAll() {
+	if !s.saveAllThen(func() { s.setMachine(id, expansion) }) {
 		return
 	}
 	switch err := project.SetMachine(p.Root, id, expansion); {

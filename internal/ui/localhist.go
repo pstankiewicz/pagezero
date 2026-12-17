@@ -228,7 +228,13 @@ func (s *state) histKeepFileBG(abs string, a localhist.Action) {
 // just opened or saved) and its stat. A file that is too big is not tracked.
 func (s *state) histTrack(od *openDoc) {
 	od.hDisk = nil
-	if s.lh.off || od.doc.Path == "" || od.doc.Buf.Len() > localhist.MaxFileBytes {
+	// The text is also what an equal-content touch of the file is compared
+	// with (extSameText), so it is kept with the history off, up to 1 MB.
+	limit := extHashMax
+	if !s.lh.off {
+		limit = localhist.MaxFileBytes
+	}
+	if od.doc.Path == "" || od.doc.Buf.Len() > limit {
 		return
 	}
 	fi, err := os.Stat(od.doc.Path)

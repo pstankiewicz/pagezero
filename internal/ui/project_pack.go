@@ -212,7 +212,7 @@ func (s *state) projectExport() {
 		s.status = s.tr.T("status_pack_no_project")
 		return
 	}
-	if !s.saveAll() {
+	if !s.saveAllThen(s.projectExport) {
 		return
 	}
 	root, name := p.Root, p.Name
