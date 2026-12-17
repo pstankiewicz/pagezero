@@ -315,7 +315,7 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 		return
 	}
 	s.xt.retry.on = false // a new start replaces a job that waited for a tool
-	if !s.saveAll() {
+	if !s.saveAllThen(func() { s.startJobNet(kind, netOK) }) {
 		return
 	}
 	if !netOK && s.mega65NetWarning(kind, func() { s.startJobNet(kind, true) }) {

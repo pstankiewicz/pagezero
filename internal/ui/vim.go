@@ -304,14 +304,17 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 		}
 		s.vimSaveAs(od, c.Args, c.Bang)
 	case "wq", "xit":
-		if c.Args != "" {
-			if !s.vimWrite(od, c.Args, c.Bang) {
+		// The answer to a "File changed on disk" question runs this again.
+		s.extResume(func() {
+			if c.Args != "" {
+				if !s.vimWrite(od, c.Args, c.Bang) {
+					return
+				}
+			} else if (c.Name == "wq" || od.doc.Buf.Modified()) && !s.saveDoc(od) {
 				return
 			}
-		} else if (c.Name == "wq" || od.doc.Buf.Modified()) && !s.saveDoc(od) {
-			return
-		}
-		s.vimQuit(g, t, false)
+			s.vimQuit(g, t, false)
+		})
 	case "quit", "bdelete":
 		s.vimQuit(g, t, c.Bang)
 	case "close":
@@ -331,9 +334,11 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 			s.status = s.tr.T("status_saved")
 		}
 	case "wqall":
-		if s.saveAll() {
-			s.closeAllTabs()
-		}
+		s.extResume(func() {
+			if s.saveAll() {
+				s.closeAllTabs()
+			}
+		})
 	case "edit":
 		s.vimEdit(od, c)
 	case "enew":

@@ -55,6 +55,16 @@ func (s *state) extResume(then func()) {
 	s.ext.then = nil
 }
 
+// saveAllThen is saveAll for a flow that goes on after it (Build, Run, Apply
+// changes): when a save asks "File changed on disk" and the answer lets the
+// save through, again runs the flow from its start. Cancel drops it.
+func (s *state) saveAllThen(again func()) bool {
+	s.ext.then = again
+	ok := s.saveAll()
+	s.ext.then = nil
+	return ok
+}
+
 // extTrack remembers the stat the document's text is in step with.
 // It is the one call every write of the document's file and every (re)load of
 // its text ends with (TestExtEveryWriterTracks walks them).

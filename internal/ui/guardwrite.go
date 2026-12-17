@@ -39,7 +39,7 @@ func (s *state) guardWriteBefore(abs string) bool {
 		s.status = msg
 		return false
 	}
-	s.histKeepFileBG(abs, localhist.ActionReplace)
+	s.histKeepFile(abs, localhist.ActionReplace)
 	return true
 }
 
@@ -72,7 +72,7 @@ func (s *state) guardedWriteSet(paths []string, write func() error) error {
 		}
 	}
 	for _, p := range paths {
-		s.histKeepFileBG(p, localhist.ActionReplace)
+		s.histKeepFile(p, localhist.ActionReplace)
 	}
 	err := write()
 	for _, p := range paths {
@@ -98,7 +98,7 @@ func (s *state) guardSaveAsBefore(od *openDoc, p string) bool {
 		s.status = s.tr.TF("replace_open_dirty", map[string]any{"Name": filepath.Base(p)})
 		return false
 	}
-	s.histKeepFileBG(p, localhist.ActionSave)
+	s.histKeepFile(p, localhist.ActionSave)
 	return true
 }
 
