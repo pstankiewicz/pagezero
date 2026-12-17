@@ -827,16 +827,9 @@ func (s *state) gitUnsavedDocs() []string {
 // (the status says which).
 func (s *state) gitSaveDocs() bool {
 	for _, d := range s.gitRepoDocs() {
-		if s.extBlocksSave(d) {
-			return false
+		if !s.saveDoc(d) {
+			return false // a question or an error; saveDoc says which
 		}
-		if err := d.doc.Save(); err != nil {
-			s.gitNote(s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": s.osErrText(err)}), true)
-			return false
-		}
-		s.extTrack(d)
-		s.symSaved(d)
-		s.scriptSaved(d)
 	}
 	return true
 }

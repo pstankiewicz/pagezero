@@ -338,7 +338,10 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 }
 
 // saveAll writes every changed document that has a file: a build reads the
-// files from disk, and an include may be open in the background.
+// files from disk, and an include may be open in the background. Every
+// document goes through saveDoc, so each one asks what a single Save asks;
+// the first question or error stops the walk, and the answer resumes the
+// flow in s.ext.then.
 func (s *state) saveAll() bool {
 	for _, d := range s.disk.models {
 		if !s.saveDiskModel(d) {
@@ -349,16 +352,9 @@ func (s *state) saveAll() bool {
 		if d.doc.Path == "" || !d.doc.Buf.Modified() {
 			continue
 		}
-		if s.extBlocksSave(d) {
-			return false
+		if !s.saveDoc(d) {
+			return false // a question or an error; the answer resumes the flow
 		}
-		if err := d.doc.Save(); err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": s.osErrText(err)})
-			return false
-		}
-		s.extTrack(d)
-		s.symSaved(d)
-		s.scriptSaved(d)
 	}
 	return true
 }
