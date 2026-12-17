@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 
+	"pagezero/internal/secret"
 	"pagezero/internal/ultimate"
 )
 
@@ -80,11 +81,8 @@ func TestToastClickWithDialogOpen(t *testing.T) {
 // it is edited; a saved password shows the same words whatever its length
 // (B20-N3).
 func TestPasswordMaskLength(t *testing.T) {
-	h := langHarness(t, "en")
+	h := ultRig(t, &secret.Fake{})
 	s := h.s
-	s.openSettings()
-	h.frame()
-	s.setd.pwSupported = true
 	s.settingsSelect(settingsRowOfNoT(s, setUltPassword))
 	s.settingsToggle(s.setd.sel)
 	s.settingsEditType(strings.Repeat("x", 50))
