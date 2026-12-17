@@ -75,6 +75,7 @@ Contents:
     - 9.3 [Bookmarks](#93-bookmarks)
     - 9.4 [Local history](#94-local-history)
     - 9.5 [Keyboard macros](#95-keyboard-macros)
+    - 9.6 [Changes made outside the editor](#96-changes-made-outside-the-editor)
 10. [The 6502 panel, memory map and gutter](#10-the-6502-panel-memory-map-and-gutter)
     - 10.1 [6502 unit tests](#101-6502-unit-tests)
     - 10.1a [Game tests (recorded input)](#101a-game-tests-recorded-input)
@@ -3225,6 +3226,9 @@ The one exception is the menu bar on a Mac, which is the system's.
     are warned about too, but `Undo` cannot restore them: the question says
     they are lost. When the delete says that changes are lost, `Cancel` is
     the default button, so Enter does not confirm the loss.
+  - Changes outside: A file that changes or disappears behind PageZero's back
+    (a `git pull`, another editor) is handled as
+    [section 9.6](#96-changes-made-outside-the-editor) says.
   - No Undo: Without an Undo (a network share, an item the Recycle Bin did
     not list, or an item the system deleted for good after its own warning)
     text edits are lost as well, and the status says "Deleted X, no Undo";
@@ -4247,7 +4251,8 @@ waits for them. A save keeps the text that was on disk, so the version you are
 editing now is not in the list until the next change.
 
 **The panel.** Versions are listed newest first with their age, the date, the
-action that made them (Save, Replace in Files, Rename, Git discard, Restore)
+action that made them (Save, Replace in Files, Rename, Git discard, Restore,
+Changed outside)
 and their size. Select one to see a diff against the text in the editor at the
 right (red lines are in that version only, green lines are in the editor now);
 Up and Down move, PageUp and PageDown scroll the diff, Left and Right scroll it
@@ -4347,6 +4352,35 @@ the commands in `keymap.toml` if you use them often, for example
 
 Not verified by hand on a real window: mouse-driven selections are not
 recorded, and Cut and Copy in a macro use the real clipboard.
+
+### 9.6 Changes made outside the editor
+
+PageZero does not watch the disk all the time. It looks at every open file
+when its window gets the focus again (for example after a `git pull` or a
+change in another editor), and a save looks at its own file first. Only text
+files opened from disk are looked at, not pictures, disk images, diffs or hex
+tabs.
+
+- **Tab without unsaved edits.** The tab follows the disk: the text is
+  reloaded, the cursor and the scroll position stay, and the status line says
+  that the file changed outside the editor and was reloaded.
+- **Tab with unsaved edits.** A toast says the file changed outside and the
+  tab has unsaved edits. `Keep mine` keeps your text; your next save then asks
+  the question below. `Reload (lose my edits)` takes the disk version, and
+  your edits go to the local history first. The toast comes once per change
+  and stays until you choose.
+- **File deleted or renamed.** The tab keeps your text and its title gets
+  `(deleted)`. Save asks `Save as new file here?`; `Save as new file` writes
+  the file again (and the folder, if that is gone too), `Cancel` leaves
+  everything as it is.
+- **Save over a newer file.** If the file changed outside since you opened or
+  saved it, Save asks `File changed on disk` with `Reload (lose my edits)`,
+  `Overwrite` and `Cancel` (the default). `Overwrite` replaces the disk
+  version with yours.
+
+The version found on disk is kept in the local history
+([section 9.4](#94-local-history)) with the action `Changed outside`, so it
+can be brought back with `Restore`.
 
 ## 10. The 6502 panel, memory map and gutter
 
