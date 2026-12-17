@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -144,82 +145,136 @@ func TestSaveAsOverOtherTabReloadsIt(t *testing.T) {
 	}
 }
 
+// writerAllow is an allowed place of direct writes: the exact number of
+// direct write calls in the function, and why they are safe. A new write in an
+// allowed function changes the count and fails the test.
+type writerAllow struct {
+	n      int
+	reason string
+}
+
+// writerCalls are the calls that write a file the app may have open in a tab.
+var writerCalls = map[string]bool{"os.WriteFile": true, "os.Create": true, "os.OpenFile": true, "os.Rename": true,
+	"gfxed.WriteFileAtomic": true, "fsutil.CreateTemp": true}
+
+// countWriters counts the direct write calls of every function in a source,
+// keyed "file:func" (go/ast).
+func countWriters(fset *token.FileSet, name string, src any, into map[string]int) error {
+	f, err := parser.ParseFile(fset, name, src, 0)
+	if err != nil {
+		return err
+	}
+	for _, decl := range f.Decls {
+		fd, ok := decl.(*ast.FuncDecl)
+		if !ok {
+			continue
+		}
+		ast.Inspect(fd, func(nd ast.Node) bool {
+			ce, ok := nd.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			fn, ok := ce.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			x, ok := fn.X.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			call := x.Name + "." + fn.Sel.Name
+			if writerCalls[call] || x.Name == "renameio" {
+				into[name+":"+fd.Name.Name]++
+			}
+			return true
+		})
+	}
+	return nil
+}
+
+// writerProblems compares the counted writes with the allowlist.
+func writerProblems(counts map[string]int, allow map[string]writerAllow) []string {
+	var out []string
+	for key, n := range counts {
+		a, ok := allow[key]
+		switch {
+		case !ok:
+			out = append(out, key+" writes files directly: use guardedWrite or list it in TestNoUnguardedWriters with a count and a reason")
+		case a.n != n:
+			out = append(out, key+": the allowlist says "+strconv.Itoa(a.n)+" direct write call(s), the code has "+strconv.Itoa(n)+": use guardedWrite for the new one")
+		}
+	}
+	for key := range allow {
+		if counts[key] == 0 {
+			out = append(out, key+" is on the allowlist but no longer writes files there; remove or correct it")
+		}
+	}
+	return out
+}
+
 // The writers of internal/ui that may hit a file open in a tab go through
 // guardedWrite (guardwrite.go). A new direct write fails this test unless its
 // call site (file and enclosing function, found with go/ast) is listed with
-// the reason it is safe. Stale entries fail too.
+// the exact number of direct write calls and the reason it is safe. Stale
+// entries fail too.
 func TestNoUnguardedWriters(t *testing.T) {
-	allow := map[string]string{
-		"guardwrite.go:guardedWriteFile":      "the guard itself",
-		"bench.go:finish":                     "benchmark report, not a project file",
-		"benchlayout.go:BenchLayout":          "benchmark report, not a project file",
-		"bench_pprof.go:writeHeapFile":        "profile output of the benchmark",
-		"smokereport.go:write":                "smoke test report, not a project file",
-		"disk_new.go:writeExcl":               "creates a new disk image (O_EXCL, cannot be open)",
-		"disk_run.go:diskRunEntry":            "temporary copy of a disk image for a run",
-		"disktab.go:writeNew":                 "new disk image, O_EXCL",
-		"disktab.go:save":                     "disk image tabs are not text tabs",
-		"binview.go:binExport":                "inside guardedWrite",
-		"gametests.go:writeRecordedTest":      "new test file, O_EXCL",
-		"gitpanel.go:gitInit":                 "new file, O_EXCL",
-		"music.go:copyTune":                   "copy to a new file, O_EXCL",
-		"prginspect.go:createNew":             "new file, O_EXCL",
-		"tutorial.go:beginTutorial":           "new tutorial file, O_EXCL",
-		"settings_dialog.go:settingsOpenFile": "settings.toml in the config folder, created empty when missing",
-		"shell.go:openKeymapFile":             "keymap template in the config folder, created when missing",
-		"macro.go:writeMacros":                "runs behind guardWriteBefore/After in macroPersist",
-		"coverage.go:writeCoverageFile":       "called through guardedWrite in coverageDone",
-		"music_sfx.go:sfxSave":                "inside guardedWrite",
-		"routineswin.go:rtWrite":              "inside guardedWrite",
+	allow := map[string]writerAllow{
+		"bench.go:finish":                     {1, "benchmark report, not a project file"},
+		"benchlayout.go:BenchLayout":          {1, "benchmark report, not a project file"},
+		"bench_pprof.go:writeHeapFile":        {1, "profile output of the benchmark"},
+		"smokereport.go:write":                {2, "smoke test report, not a project file"},
+		"disk_new.go:writeExcl":               {1, "creates a new disk image (O_EXCL, cannot be open)"},
+		"disk_run.go:diskRunEntry":            {1, "temporary copy of a disk image for a run"},
+		"disktab.go:writeNew":                 {1, "new disk image, O_EXCL"},
+		"disktab.go:save":                     {1, "disk image tabs are not text tabs"},
+		"binview.go:binExport":                {1, "inside guardedWrite"},
+		"gametests.go:writeRecordedTest":      {1, "new test file, O_EXCL"},
+		"gitpanel.go:gitInit":                 {1, "new file, O_EXCL"},
+		"music.go:copyTune":                   {1, "copy to a new file, O_EXCL"},
+		"prginspect.go:createNew":             {1, "new file, O_EXCL"},
+		"tutorial.go:beginTutorial":           {1, "new tutorial file, O_EXCL"},
+		"settings_dialog.go:settingsOpenFile": {1, "settings.toml in the config folder, created empty when missing"},
+		"shell.go:openKeymapFile":             {1, "keymap template in the config folder, created when missing"},
+		"macro.go:writeMacros":                {3, "runs behind guardWriteBefore/After in macroPersist"},
+		"coverage.go:writeCoverageFile":       {1, "called through guardedWrite in coverageDone"},
+		"music_sfx.go:sfxSave":                {2, "inside guardedWrite"},
+		"routineswin.go:rtWrite":              {1, "inside guardedWrite"},
 	}
-	calls := map[string]bool{"os.WriteFile": true, "os.Create": true, "os.OpenFile": true, "os.Rename": true,
-		"gfxed.WriteFileAtomic": true, "fsutil.CreateTemp": true}
 	ents, err := os.ReadDir(".")
 	must(t, err)
-	seen := map[string]bool{}
+	counts := map[string]int{}
 	fset := token.NewFileSet()
 	for _, e := range ents {
 		n := e.Name()
-		if !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, n, nil, 0)
-		must(t, err)
-		for _, decl := range f.Decls {
-			fd, ok := decl.(*ast.FuncDecl)
-			if !ok {
-				continue
-			}
-			ast.Inspect(fd, func(nd ast.Node) bool {
-				ce, ok := nd.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				name := ""
-				switch fn := ce.Fun.(type) {
-				case *ast.SelectorExpr:
-					if x, ok := fn.X.(*ast.Ident); ok {
-						name = x.Name + "." + fn.Sel.Name
-					}
-				}
-				if strings.HasPrefix(name, "renameio.") {
-					calls[name] = true
-				}
-				if calls[name] {
-					key := n + ":" + fd.Name.Name
-					seen[key] = true
-					if _, ok := allow[key]; !ok {
-						t.Errorf("%s calls %s directly: use guardedWrite or list %q in TestNoUnguardedWriters with a reason", key, name, key)
-					}
-				}
-				return true
-			})
+		if strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
+			must(t, countWriters(fset, n, nil, counts))
 		}
 	}
-	for k := range allow {
-		if !seen[k] {
-			t.Errorf("%s is on the allowlist but no longer writes files there; remove or correct it", k)
-		}
+	for _, p := range writerProblems(counts, allow) {
+		t.Error(p)
+	}
+}
+
+// A second direct write inside an allowlisted function must fail the check.
+func TestNoUnguardedWritersCatchesExtraCall(t *testing.T) {
+	const src = `package ui
+import "os"
+func sfxSave() {
+	guardedWrite(p, func() error { return os.WriteFile(p, d, 0o644) })
+	os.WriteFile(other, d, 0o644)
+}
+func fresh() { os.Create("x") }
+`
+	counts := map[string]int{}
+	must(t, countWriters(token.NewFileSet(), "x.go", src, counts))
+	allow := map[string]writerAllow{"x.go:sfxSave": {1, "inside guardedWrite"}}
+	got := strings.Join(writerProblems(counts, allow), "\n")
+	if !strings.Contains(got, "x.go:sfxSave: the allowlist says 1") || !strings.Contains(got, "x.go:fresh writes files directly") {
+		t.Fatalf("problems: %q", got)
+	}
+	allow = map[string]writerAllow{"x.go:sfxSave": {2, "r"}, "x.go:fresh": {1, "r"}}
+	if p := writerProblems(counts, allow); len(p) != 0 {
+		t.Fatalf("exact counts should pass: %v", p)
 	}
 }
 

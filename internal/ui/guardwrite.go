@@ -2,9 +2,11 @@ package ui
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 
+	"pagezero/internal/editor/document"
 	"pagezero/internal/localhist"
 )
 
@@ -58,8 +60,20 @@ func (s *state) guardedWrite(abs string, write func() error) error {
 }
 
 // guardedWriteFile is guardedWrite for os.WriteFile.
+// It writes atomically next to the target of a symbolic link and keeps the
+// link; a link that leads out of the project is refused, not followed.
 func (s *state) guardedWriteFile(abs string, data []byte, perm os.FileMode) error {
-	return s.guardedWrite(abs, func() error { return os.WriteFile(abs, data, perm) })
+	target, link, err := document.ResolveLink(abs)
+	if err != nil {
+		return err
+	}
+	if link && s.ws.Project != nil && s.projectFile(abs) && !s.projectHolds(target) {
+		s.status = s.tr.TF("write_link_outside", map[string]any{"Name": filepath.Base(abs), "Target": target})
+		return &writeRefused{msg: s.status}
+	}
+	return s.guardedWrite(abs, func() error {
+		return document.WriteAtomic(abs, perm, func(w io.Writer) error { _, err := w.Write(data); return err })
+	})
 }
 
 // guardedWriteSet is guardedWrite for several files written together: all
