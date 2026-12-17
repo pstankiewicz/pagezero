@@ -24,6 +24,7 @@ func (s *state) saveAsks(od *openDoc) bool {
 	if err != nil {
 		to, _ := os.Readlink(path)
 		s.status = s.tr.TF("save_broken_link", map[string]any{"Name": name, "Target": to})
+		s.saveAsToast(od)
 		return true
 	}
 	args := map[string]any{"Name": name, "Target": target}
@@ -92,6 +93,12 @@ func (s *state) saveFailed(od *openDoc, err error) {
 		s.status = s.tr.TF("error_save", map[string]any{"Name": name, "Err": s.osErrText(err)})
 		return
 	}
+	s.saveAsToast(od)
+}
+
+// saveAsToast shows the status text of a failed save as a toast with the
+// Save As action.
+func (s *state) saveAsToast(od *openDoc) {
 	s.notify(notice{kind: toastError, key: "save-fail", text: s.status, acts: []toastAct{{
 		label: s.tr.T("save_as_action"), primary: true,
 		act: func() {

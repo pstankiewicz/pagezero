@@ -101,6 +101,10 @@ func TestSaveBrokenLinkSaysSo(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "nope.asm")); err == nil {
 		t.Fatal("created the target")
 	}
+	n := h.s.toastByKey("save-fail")
+	if n == nil || len(n.acts) != 1 || n.acts[0].label != h.s.tr.T("save_as_action") || !strings.Contains(n.text, "link to a missing file") {
+		t.Fatalf("toast %+v", n)
+	}
 }
 
 func TestSaveReadOnlyFileAsksOnce(t *testing.T) {
