@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/io/key"
 	"gioui.org/unit"
 
 	"pagezero/internal/ide"
@@ -191,5 +192,38 @@ func TestToolsMega65ROMTextWrapsWithoutKey(t *testing.T) {
 			}
 		}
 		_ = total
+	}
+}
+
+// A long list in the palette (Insert Snippet, Manage Macros) says how many
+// rows there are, and the keys scroll it (B19-N3).
+func TestPaletteLongListShowsCountAndScrolls(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := langHarness(t, lang)
+		s := h.s
+		var items []palItem
+		for i := 0; i < 62; i++ {
+			items = append(items, palItem{title: "snip" + strings.Repeat("x", i%5), enabled: true, run: func() {}})
+		}
+		s.openRefs("hint", items)
+		var drawn []string
+		textPosSpy = func(txt string, _ image.Point) { drawn = append(drawn, txt) }
+		h.frame()
+		textPosSpy = nil
+		want := s.tr.TF("palette_count", map[string]any{"From": 1, "To": palRows, "Total": 62})
+		found := false
+		for _, d := range drawn {
+			found = found || d == want
+		}
+		if !found {
+			t.Errorf("%s: count %q not drawn", lang, want)
+		}
+		for i := 0; i < 20; i++ {
+			h.router.Queue(key.Event{Name: key.NameDownArrow, State: key.Press})
+			h.frame()
+		}
+		if s.pal.sel != 20 || s.pal.top <= 0 {
+			t.Errorf("%s: sel %d top %d after 20 Down", lang, s.pal.sel, s.pal.top)
+		}
 	}
 }

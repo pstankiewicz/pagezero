@@ -407,8 +407,28 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	if hintRow {
 		boxH += rowH
 	}
+	// A list with more rows than fit says so: a scroll bar, and for the
+	// lists without a hint line (snippets, references) a count (B19-N3).
+	more := len(p.items) > palRows
+	countRow := more && !hintRow
+	if countRow {
+		boxH += rowH
+	}
 	box := image.Rect((win.X-boxW)/2, gtx.Dp(40), (win.X+boxW)/2, gtx.Dp(40)+boxH)
-	_ = areaS(gtx, &p.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("a11y_palette")))
+	wheel := func(pe pointer.Event) {
+		if pe.Kind != pointer.Scroll || len(p.items) == 0 {
+			return
+		}
+		step := int(pe.Scroll.Y) / max(rowH, 1)
+		if step == 0 && pe.Scroll.Y != 0 {
+			step = int(sign(pe.Scroll.Y))
+		}
+		p.top = min(max(p.top+step, 0), max(len(p.items)-palRows, 0))
+		p.sel = min(max(p.sel, p.top), p.top+palRows-1)
+	}
+	for _, pe := range areaS(gtx, &p.box, box, pointer.Press|pointer.Scroll, pointer.CursorDefault, s.dlgSem(s.tr.T("a11y_palette"))) {
+		wheel(pe)
+	}
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 
 	// The input.
@@ -471,8 +491,10 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		}
 		it := p.items[idx]
 		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
-		for _, pe := range areaS(gtx, p.hits[i], r, pointer.Press|pointer.Enter, pointer.CursorPointer, sem{role: roleButton, label: it.title, desc: cmp.Or(it.reason, it.shortcut), selected: idx == p.sel, disabled: !it.enabled}) {
+		for _, pe := range areaS(gtx, p.hits[i], r, pointer.Press|pointer.Enter|pointer.Scroll, pointer.CursorPointer, sem{role: roleButton, label: it.title, desc: cmp.Or(it.reason, it.shortcut), selected: idx == p.sel, disabled: !it.enabled}) {
 			switch pe.Kind {
+			case pointer.Scroll:
+				wheel(pe)
 			case pointer.Enter:
 				p.sel = idx
 			case pointer.Press:
@@ -510,6 +532,21 @@ func (s *state) layoutPalette(gtx layout.Context) {
 			}
 			s.drawText(gtx, image.Pt(tx, ty), it.title, palTextSp, c, room)
 		}
+		y += rowH
+	}
+	if more {
+		// The scroll bar at the right edge of the rows.
+		trackTop := box.Min.Y + inputH
+		trackH := y - trackTop
+		thumbH := max(trackH*palRows/len(p.items), gtx.Dp(16))
+		thumbY := trackTop + (trackH-thumbH)*p.top/max(len(p.items)-palRows, 1)
+		bx := box.Max.X - gtx.Dp(6)
+		kit.FillRRect(gtx.Ops, image.Rect(bx, trackTop, bx+gtx.Dp(3), y), gtx.Dp(2), tok().Selection)
+		kit.FillRRect(gtx.Ops, image.Rect(bx, thumbY, bx+gtx.Dp(3), thumbY+thumbH), gtx.Dp(2), tok().TextSecondary)
+	}
+	if countRow {
+		last := min(p.top+palRows, len(p.items))
+		s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, tabTextSp, rowH)), s.tr.TF("palette_count", map[string]any{"From": p.top + 1, "To": last, "Total": len(p.items)}), tabTextSp, tok().TextSecondary, box.Dx()-2*pad)
 		y += rowH
 	}
 	if cut {
