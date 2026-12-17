@@ -151,6 +151,22 @@ func (s *state) ultClearPassword() {
 	if !st.loaded || s.cfg == nil {
 		return
 	}
+	if !s.ultPwStored() && !s.ultPwInFile() {
+		st.note = s.tr.T("settings_hw_ult_clear_none")
+		return
+	}
+	// Removing a saved password cannot be undone: ask once.
+	s.showModal(s.tr.T("settings_hw_ult_pw_clear_title"), s.tr.T("settings_hw_ult_pw_clear_msg"),
+		modalBtn{label: s.tr.T("settings_hw_ult_pw_clear_yes"), danger: true, act: s.ultClearPasswordNow},
+		modalBtn{label: s.tr.T("settings_hw_ult_pw_clear_no"), def: true, cancel: true})
+}
+
+// ultClearPasswordNow removes the password after the answer.
+func (s *state) ultClearPasswordNow() {
+	st := &s.setd
+	if !st.loaded || s.cfg == nil {
+		return
+	}
 	if !s.ultPwStored() && s.ultPwInFile() {
 		path, failMsg := s.cfg.SettingsPath(), s.tr.T("settings_hw_ult_pw_clear_fail")
 		s.settingsWrite(func(x *settings.Settings) { x.Ultimate.Password = "" },
