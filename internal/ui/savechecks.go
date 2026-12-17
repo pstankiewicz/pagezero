@@ -29,15 +29,15 @@ func (s *state) saveAsks(od *openDoc) bool {
 	args := map[string]any{"Name": name, "Target": target}
 	switch {
 	case link && s.ws.Project != nil && od.linkOK != target && s.projectFile(path) && !s.projectHolds(target):
-		s.saveQuestion(od, "save_link_title", s.tr.TF("save_link_msg", args), "save_link_yes",
+		s.saveQuestion(od, s.tr.T("save_link_title"), s.tr.TF("save_link_msg", args), s.tr.T("save_link_yes"),
 			func() { od.linkOK = target })
 		return true
 	case od.doc.ReadOnlyFile() && !od.roOK:
-		s.saveQuestion(od, "save_ro_title", s.tr.TF("save_ro_msg", args), "save_ro_yes",
+		s.saveQuestion(od, s.tr.T("save_ro_title"), s.tr.TF("save_ro_msg", args), s.tr.T("save_ro_yes"),
 			func() { od.roOK = true })
 		return true
 	case od.reloadAt > 0 && od.doc.Buf.UndoLen() < od.reloadAt:
-		s.saveQuestion(od, "save_undo_title", s.tr.T("save_undo_msg"), "save_undo_yes",
+		s.saveQuestion(od, s.tr.T("save_undo_title"), s.tr.T("save_undo_msg"), s.tr.T("save_undo_yes"),
 			func() { od.reloadAt = 0 })
 		return true
 	}
@@ -46,11 +46,11 @@ func (s *state) saveAsks(od *openDoc) bool {
 
 // saveQuestion asks a Yes/Cancel question of a save; yes runs ok and saves
 // again, carrying on the flow the save is part of.
-func (s *state) saveQuestion(od *openDoc, titleKey, msg, yesKey string, ok func()) {
+func (s *state) saveQuestion(od *openDoc, title, msg, yes string, ok func()) {
 	then := s.ext.then
 	s.ext.then = nil
-	s.showModal(s.tr.T(titleKey), msg,
-		modalBtn{label: s.tr.T(yesKey), danger: true, act: func() {
+	s.showModal(title, msg,
+		modalBtn{label: yes, danger: true, act: func() {
 			if !s.hasDocument(od) {
 				return
 			}
