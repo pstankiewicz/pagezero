@@ -634,6 +634,9 @@ func (s *Session) SetPointEnabled(_ context.Context, id int, on bool) error {
 // SetPointCondition implements ide.DebugSession.
 func (s *Session) SetPointCondition(_ context.Context, id int, cond string) error {
 	s.record("SetPointCondition %d %q", id, cond)
+	if _, err := binmon.ValidateCondition(cond); err != nil { // as the real session
+		return err
+	}
 	return s.edit(id, func(p *debugger.Point) { p.Condition = cond })
 }
 
@@ -646,6 +649,11 @@ func (s *Session) SetPointIgnore(id, n int) error {
 // SetPointLog implements ide.DebugSession.
 func (s *Session) SetPointLog(id int, template string) error {
 	s.record("SetPointLog %d %q", id, template)
+	if template != "" {
+		if err := debugger.ValidateLogTemplate(template); err != nil { // as the real session
+			return err
+		}
+	}
 	return s.edit(id, func(p *debugger.Point) { p.Log = template })
 }
 

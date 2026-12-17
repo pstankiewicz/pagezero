@@ -269,6 +269,10 @@ func (s *Server) monitor(ctx context.Context, ctl *ide.Controller, ses *session)
 	ses.built.Store(true)
 	s.reportBreakpoints(ctl, ses)
 	var seq, logs uint64
+	refusals := map[int]string{} // the last refusal told to the client, by breakpoint
+	for _, b := range ctl.Breakpoints.List() {
+		refusals[b.ID] = b.Err
+	}
 	if ses.stopOnEntry && ses.debug {
 		if d := ctl.Debug(); d != nil {
 			d.Pause()
@@ -277,6 +281,7 @@ func (s *Server) monitor(ctx context.Context, ctl *ide.Controller, ses *session)
 	for {
 		st := ctl.Status()
 		d := ctl.Debug()
+		s.reportRefusals(ctl, ses, refusals)
 		if d != nil {
 			lines, total := d.LogsSince(logs)
 			logs = total
