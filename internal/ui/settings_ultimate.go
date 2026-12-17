@@ -110,7 +110,7 @@ func (s *state) settingsEditCommit() {
 		}
 		if !st.pwSupported {
 			st.edit = settingsEdit{}
-			st.note = s.ultText("settings_hw_ult_pw_nostore_err", "settings_hw_ult_pw_nostore_err_linux")
+			st.note = s.ultPick(s.tr.T("settings_hw_ult_pw_nostore_err"), s.tr.T("settings_hw_ult_pw_nostore_err_linux"))
 			return
 		}
 		if len(pw) > 256 {
@@ -178,7 +178,7 @@ func (s *state) ultPasswordValue() string {
 	case st.set.Ultimate.Password != "":
 		return s.tr.T("settings_hw_ult_pw_file")
 	case !st.pwSupported && st.loaded:
-		return s.ultText("settings_hw_ult_pw_nostore", "settings_hw_ult_pw_nostore_linux")
+		return s.ultPick(s.tr.T("settings_hw_ult_pw_nostore"), s.tr.T("settings_hw_ult_pw_nostore_linux"))
 	}
 	return s.tr.T("settings_hw_not_set")
 }
@@ -198,11 +198,11 @@ func (s *state) ultClearValue() string {
 	return s.tr.T("settings_hw_ult_clear_none")
 }
 
-// ultText says the Linux wording of a keychain text on Linux: there the
+// ultPick returns the Linux wording of a keychain text on Linux: there the
 // keychain is a Secret Service keyring that PageZero cannot use yet.
-func (s *state) ultText(key, linuxKey string) string {
+func (s *state) ultPick(general, linux string) string {
 	if runtime.GOOS == "linux" {
-		return s.tr.T(linuxKey)
+		return linux
 	}
-	return s.tr.T(key)
+	return general
 }

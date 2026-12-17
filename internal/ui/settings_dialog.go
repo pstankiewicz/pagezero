@@ -1021,7 +1021,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	case st.note != "":
 		s.drawText(gtx, image.Pt(x0, y), st.note, bodySp, tok().TextSecondary, innerW)
 	case st.edit.active && st.edit.kind == setUltPassword:
-		s.drawText(gtx, image.Pt(x0, y), s.ultText("settings_hw_ult_edit_pw_hint", "settings_hw_ult_edit_pw_hint_linux"), bodySp, tok().TextSecondary, innerW)
+		s.drawText(gtx, image.Pt(x0, y), s.ultPick(s.tr.T("settings_hw_ult_edit_pw_hint"), s.tr.T("settings_hw_ult_edit_pw_hint_linux")), bodySp, tok().TextSecondary, innerW)
 	case st.edit.active:
 		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_hw_ult_edit_hint"), bodySp, tok().TextSecondary, innerW)
 	case len(st.rows) == 0:
