@@ -266,6 +266,7 @@ func TestReduceMotionSetting(t *testing.T) {
 	}
 	h.frame()
 	s.closeSettings()
+	s.settleBg() // the toggles' writes end before the edit by hand
 	// The window reads it back when the file changed (an edit by hand).
 	if err := settings.SetUIReduceMotion(s.cfg.SettingsPath(), settings.MotionReduce); err != nil {
 		t.Fatal(err)

@@ -65,8 +65,9 @@ func newHarness(t *testing.T, path string, deps *ide.Deps) *harness {
 }
 
 func (h *harness) frame() {
-	if !h.flushSet && h.t != nil && h.s != nil {
-		// A settings write runs on a goroutine. Registered at the first frame,
+	if !h.flushSet && h.t != nil && h.s != nil && h.s.hw.wlast != nil {
+		// A settings write runs on a goroutine. Registered at the first frame
+		// after a write was queued (so tests without one keep nothing alive),
 		// after the test made its TempDir, so it runs before the folder is
 		// removed: no write lands in a folder that is being deleted.
 		h.flushSet = true

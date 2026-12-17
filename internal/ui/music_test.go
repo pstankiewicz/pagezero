@@ -335,10 +335,11 @@ func TestTrackerExportOnlyAutomaticInATrustedFolder(t *testing.T) {
 		h.press("T", 0)
 		// The fake tracker ends at once, so the end may be seen by the frame
 		// already (the window does that when a tracker ends).
+		// The tool check behind the key runs in the background: wait for the
+		// start (or the end) to show.
+		h.waitFor("the tracker to start", func() bool { return h.s.mus.sess != nil || h.s.mus.note != "" })
 		if sess := h.s.mus.sess; sess != nil {
 			<-sess.Done
-		} else if h.s.mus.note == "" {
-			t.Fatalf("trusted=%v: the tracker did not start", trusted)
 		}
 		// The window gets the focus again: the save is seen.
 		h.s.musicOnFocus()
