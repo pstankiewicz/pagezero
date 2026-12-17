@@ -666,6 +666,10 @@ func TestMenuMouseAndGreyedItems(t *testing.T) {
 	if outX < 0 || outX >= h.size.X {
 		t.Fatalf("no room outside the popup %v in a window %v", union, h.size)
 	}
+	// Toasts float above the menus and take clicks on their cards.
+	if image.Pt(outX, 400).In(s.toasts.rect) {
+		t.Skip("a toast is under the click point")
+	}
 	h.click(outX, 400)
 	if s.menu.pop != nil {
 		t.Fatal("click outside did not close the menu")
