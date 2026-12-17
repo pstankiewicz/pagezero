@@ -324,6 +324,9 @@ func (x *xtUI) selected() (extools.Tool, bool) {
 	if x.sel < 0 || x.sel >= len(x.tools) {
 		return extools.Tool{}, false
 	}
+	if len(x.rows) == 0 && strings.TrimSpace(x.filter.Text()) != "" {
+		return extools.Tool{}, false // the filter hides every tool: nothing is selected
+	}
 	return x.tools[x.sel], true
 }
 
@@ -448,7 +451,8 @@ func (s *state) xtButtons() []xtBtn {
 	x := &s.xt
 	t, ok := x.selected()
 	if !ok {
-		return nil
+		// Nothing is selected: only the button that acts on every tool stays.
+		return []xtBtn{{s.tr.T("xt_btn_recheck"), s.xtRecheck}}
 	}
 	var out []xtBtn
 	if x.busy {
@@ -763,13 +767,15 @@ func (s *state) layoutTools(gtx layout.Context) {
 	rowH, btnH, lineH := gtx.Dp(22), gtx.Dp(26), s.textH(gtx, bodySp)+gtx.Dp(2)
 	boxW := min(gtx.Dp(760), win.X-2*gtx.Dp(20))
 	innerW := boxW - 2*pad
-	t, _ := x.selected()
+	t, haveSel := x.selected()
 	// The detail lines wrap by measured width (up to eight lines each: the
 	// MEGA65 ROM note is long), so the text that says where to get a tool is
 	// never cut.
 	var details []string
-	for _, l := range s.xtDetails(t) {
-		details = append(details, s.wrapW(gtx, l, bodySp, innerW, 8)...)
+	if haveSel {
+		for _, l := range s.xtDetails(t) {
+			details = append(details, s.wrapW(gtx, l, bodySp, innerW, 8)...)
+		}
 	}
 	btns := s.xtButtons()
 
@@ -796,7 +802,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 	}
 	// The path box shows for a tool that can be located.
 	pathRow := 0
-	if t.Probe.Kind != extools.ProbeROM {
+	if haveSel && t.Probe.Kind != extools.ProbeROM {
 		pathRow = btnH + gap
 	}
 	chrome := pad + s.textH(gtx, titleSp) + gap + btnH + gap + gap + len(details)*lineH + gap + pathRow + (brow+1)*(btnH+gap) + lineH + gap + logH + pad
