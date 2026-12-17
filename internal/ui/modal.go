@@ -33,6 +33,7 @@ type modalBtn struct {
 }
 
 type modalState struct {
+	prev       event.Tag // the focus owner before the question opened
 	title, msg string
 	btns       []modalBtn
 	sel        int
@@ -99,7 +100,13 @@ func (s *state) showModalOpts(title, msg string, opts []*modalOpt, btns ...modal
 func (s *state) showModalFull(title, msg string, rows []modalRow, opts []*modalOpt, btns ...modalBtn) {
 	s.closeMenus()
 	s.pal.open = false
-	m := &modalState{title: title, msg: msg, rows: rows, opts: opts, btns: btns, focus: true, hover: -1}
+	// The focus owner to give back: the one before the first question of a
+	// chain (a button's action may open the next question at once).
+	prev := s.focusNow
+	if s.focusRestore != nil {
+		prev, s.focusRestore = s.focusRestore, nil
+	}
+	m := &modalState{prev: prev, title: title, msg: msg, rows: rows, opts: opts, btns: btns, focus: true, hover: -1}
 	for _, o := range opts {
 		for range o.choices {
 			o.hits = append(o.hits, new(hit))
@@ -109,6 +116,8 @@ func (s *state) showModalFull(title, msg string, rows []modalRow, opts []*modalO
 	for range btns {
 		m.hits = append(m.hits, new(hit))
 	}
+	s.modalTags[1] = s.modalTags[0]
+	s.modalTags[0] = &m.tag
 	s.modal = m
 }
 
@@ -152,7 +161,7 @@ func (s *state) answerModal(i int) {
 		return
 	}
 	s.modal = nil
-	s.refocusUnder()
+	s.focusRestore = m.prev
 	if act := m.btns[i].act; act != nil {
 		act()
 	}
@@ -167,7 +176,36 @@ func (s *state) cancelModal() {
 		}
 	}
 	s.modal = nil
-	s.refocusUnder()
+	s.focusRestore = m.prev
+}
+
+// focusFrame runs at the start of a frame. It tracks who owns the keyboard
+// (never the question box itself), gives the focus back to that owner after
+// a question closed, and when that owner is gone falls back to refocusUnder.
+func (s *state) focusFrame(gtx layout.Context) {
+	if t := s.focusCheck; t != nil {
+		s.focusCheck = nil
+		if !gtx.Source.Focused(t) {
+			s.refocusUnder()
+		}
+	}
+	cur := gtx.Source.FocusTag()
+	isModal := cur != nil && (cur == s.modalTags[0] || cur == s.modalTags[1])
+	if !isModal {
+		s.focusNow = cur
+	}
+	if s.modal == nil && s.focusRestore != nil {
+		t := s.focusRestore
+		s.focusRestore = nil
+		if t == s.modalTags[0] || t == s.modalTags[1] {
+			s.refocusUnder()
+			return
+		}
+		gtx.Execute(key.FocusCmd{Tag: t})
+		s.focusCheck = t
+	} else if s.modal == nil && s.focusRestore == nil && isModal {
+		s.refocusUnder() // a question closed without a known owner
+	}
 }
 
 // refocusUnder gives the keyboard back after a question closed: to the

@@ -197,6 +197,14 @@ func (s Source) Enabled() bool {
 	return s.r != nil && !s.disabled
 }
 
+// FocusTag returns the tag that holds the keyboard focus, or nil.
+func (s Source) FocusTag() event.Tag {
+	if !s.Enabled() {
+		return nil
+	}
+	return s.r.state().keyState.focus
+}
+
 // Focused reports whether tag is focused, according to the most recent
 // [key.FocusEvent] delivered.
 func (s Source) Focused(tag event.Tag) bool {

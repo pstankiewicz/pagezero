@@ -458,3 +458,25 @@ func (s *state) dialogBtn(gtx layout.Context, h *hit, r image.Rectangle, label s
 		act()
 	}
 }
+
+// ringBtn draws a button that is a stop of the dialog's focus ring: it shows
+// the ring when it has the keyboard, and Enter or Space press it. It
+// reports a press.
+func (s *state) ringBtn(gtx layout.Context, ring *dlgRing, h *hit, r image.Rectangle, b btnSpec) bool {
+	pressed := false
+	if !b.off {
+		b.focused, pressed = ring.button(gtx)
+	}
+	return s.btn(gtx, s.btnFor(h), r, b) || pressed
+}
+
+// ringDialogBtn is dialogBtn as a stop of the focus ring.
+func (s *state) ringDialogBtn(gtx layout.Context, ring *dlgRing, h *hit, r image.Rectangle, label string, sp unit.Sp, def bool, act func()) {
+	b := btnSpec{label: label, textSp: sp, noTip: true}
+	if def {
+		b.variant = kit.Primary
+	}
+	if s.ringBtn(gtx, ring, h, r, b) {
+		act()
+	}
+}

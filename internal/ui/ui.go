@@ -145,6 +145,10 @@ const (
 
 // state is the window's UI state.
 type state struct {
+	focusNow      event.Tag    // who held the keyboard at the last frame (never a question box)
+	focusRestore  event.Tag    // the owner a closed question gives the keyboard back to
+	focusCheck    event.Tag    // the owner just asked for focus; verified next frame
+	modalTags     [2]event.Tag // the tags of the last question boxes
 	settingsReads atomic.Int64 // calls of loadSettingsFile; a test guards the UI-thread paths
 	mruWalking    bool         // a Ctrl+Tab step is activating a tab: the recent order stays
 	mruSw         mruSwitcher  // the Ctrl+Tab overlay of the recent tabs
@@ -783,6 +787,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.gtx = gtx
 	s.drawn = true
 	defer func() { s.gtx = layout.Context{} }()
+	s.focusFrame(gtx)
 	s.poll()
 	s.scriptsPoll()
 	s.snipPoll()

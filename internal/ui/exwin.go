@@ -82,6 +82,7 @@ type exWin struct {
 	// each filter's button was drawn, ddRows and ddScrim take the pointer.
 	dd, ddSel int
 	ddOn      bool
+	ring      dlgRing
 	ddAnchor  [3]image.Rectangle
 	ddRows    []*hit
 	ddScrim   hit
@@ -112,6 +113,7 @@ func (s *state) openExamples() {
 		}
 	}
 	w.open, w.focus, w.ddOn = true, true, false
+	w.ring.reset()
 	if !w.restored {
 		w.restored = true
 		s.exRestore()
@@ -387,7 +389,7 @@ func (s *state) exRun() {
 }
 
 func (s *state) exButton(gtx layout.Context, h *hit, r image.Rectangle, label string, sp unit.Sp, def bool, act func()) {
-	s.dialogBtn(gtx, h, r, label, sp, def, act)
+	s.ringDialogBtn(gtx, &s.exw.ring, h, r, label, sp, def, act)
 }
 
 func (s *state) layoutExamples(gtx layout.Context) {
@@ -413,8 +415,9 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	for _, n := range exDDKeys {
 		fs = append(fs, key.Filter{Focus: &w.search, Name: n, Required: exDDMod()})
 	}
-	if w.ddOn {
-		fs = append(fs, key.Filter{Focus: &w.search, Name: key.NameReturn}, key.Filter{Focus: &w.search, Name: key.NameEnter})
+	fs = append(fs, key.Filter{Focus: &w.search, Name: key.NameReturn}, key.Filter{Focus: &w.search, Name: key.NameEnter})
+	if !w.ddOn {
+		fs = append(fs, w.ring.filters(&w.search)...)
 	}
 	for {
 		ev, ok := gtx.Event(fs...)
@@ -423,6 +426,9 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		}
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
+			continue
+		}
+		if !w.ddOn && w.ring.handle(gtx, ke) {
 			continue
 		}
 		if ke.Modifiers.Contain(exDDMod()) {
@@ -450,6 +456,9 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		switch ke.Name {
 		case key.NameEscape:
 			s.closeExamples()
+			return
+		case key.NameReturn, key.NameEnter:
+			s.exOpenAsProject() // Enter runs the default button
 			return
 		case key.NameUpArrow:
 			w.sel = clampSel(w.sel-1, len(w.shown))
@@ -492,6 +501,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	}
 	sr := image.Rect(x0, y, x0+gtx.Dp(240), y+btnH)
 
+	w.ring.field(gtx, &w.search)
 	s.barInput(gtx, &w.search, sr, s.tr.T("examples_search"), false)
 	bx, fy := sr.Max.X+gap, y
 	for i, lab := range []string{s.tr.T("examples_machine"), s.tr.T("examples_language"), s.tr.T("examples_topic")} {
@@ -504,7 +514,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		}
 		r := image.Rect(bx, fy, bx+bw, fy+btnH)
 		w.ddAnchor[i] = r
-		if s.btn(gtx, s.btnFor(&w.bFilter[i]), r, btnSpec{label: label, icon: icons.ChevronDown, textSp: smallSp, noTip: true, on: w.ddOn && w.dd == i}) {
+		if s.ringBtn(gtx, &w.ring, &w.bFilter[i], r, btnSpec{label: label, icon: icons.ChevronDown, textSp: smallSp, noTip: true, on: w.ddOn && w.dd == i}) {
 			if w.ddOn && w.dd == i {
 				w.ddOn = false
 			} else {
@@ -637,6 +647,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 			ny += s.textH(gtx, smallSp)
 		}
 	}
+	w.ring.end(gtx)
 	if w.ddOn {
 		s.layoutExamplesDD(gtx, all, bodySp)
 	}

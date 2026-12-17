@@ -77,14 +77,15 @@ type encPic struct {
 }
 
 type encWin struct {
-	open  bool
-	cat   *encyclopedia.Catalogue
-	shown []*encyclopedia.Entry
-	sel   int    // index into shown
-	cur   string // the entry shown
-	back  []string
-	tags  []string // "" first: all
-	tag   int
+	paneEmpty bool // the last frame drew the empty state in place of an entry
+	open      bool
+	cat       *encyclopedia.Catalogue
+	shown     []*encyclopedia.Entry
+	sel       int    // index into shown
+	cur       string // the entry shown
+	back      []string
+	tags      []string // "" first: all
+	tag       int
 
 	search widget.Editor
 	focus  bool
@@ -903,6 +904,13 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 				w.top -= 3
 			}
 		}
+	}
+	w.paneEmpty = len(w.shown) == 0
+	if w.paneEmpty {
+		// No result: the pane does not keep the last entry, which would read
+		// as an answer to the query.
+		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(8), r.Min.Y+gtx.Dp(8)), s.tr.T("enc_none"), unit.Sp(13), tok().TextSecondary, r.Dx()-gtx.Dp(16))
+		return
 	}
 	if e == nil {
 		return
