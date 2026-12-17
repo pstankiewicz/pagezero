@@ -117,8 +117,11 @@ type projectTree struct {
 	gen     int
 	// pending holds the open folders of the last session (slash paths
 	// relative to the root) until they are met in a listing.
-	pending     map[string]bool
-	pendingSel  string // select this path when it shows up
+	pending    map[string]bool
+	pendingSel string // select this path when it shows up
+	// tomlDone ends when the last edit of pagezero.toml for a rename has
+	// ended; the next one waits for it.
+	tomlDone    chan struct{}
 	lastRefresh time.Time
 }
 
@@ -265,8 +268,11 @@ func (s *state) expRefresh() {
 	walk(e.root)
 }
 
-// expReload lists one folder again.
+// expReload lists one folder again. Every change of the tree (create, rename,
+// move, delete and their undo) ends here, so it also asks the Git panel to
+// look again.
 func (s *state) expReload(dir string) {
+	s.gitDirty()
 	if n := s.expFind(dir); n != nil && n.loaded {
 		s.expLoad(n)
 	}
