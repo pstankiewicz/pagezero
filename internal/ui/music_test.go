@@ -177,7 +177,15 @@ func TestMusicMessagesWhenNotSetUp(t *testing.T) {
 			"en": {"sidreloc is not set up", "GoatTracker 2 is not set up", "exporter of GoatTracker 2 is not set up"},
 			"pl": {"sidreloc nie jest ustawiony", "GoatTracker 2 nie jest ustawiony", "Eksporter GoatTracker 2 nie jest ustawiony"},
 		}[lang]
+		// The tool check behind each key runs in the background: wait for the
+		// note instead of reading it at once.
+		noteHas := func(w string) {
+			for end := time.Now().Add(3 * time.Second); time.Now().Before(end) && !strings.Contains(h.s.mus.note, w); time.Sleep(2 * time.Millisecond) {
+				h.frame()
+			}
+		}
 		h.press("R", 0)
+		noteHas(want[0])
 		if !strings.Contains(h.s.mus.note, want[0]) {
 			t.Errorf("%s reloc: %q", lang, h.s.mus.note)
 		}
@@ -201,6 +209,7 @@ func TestMusicMessagesWhenNotSetUp(t *testing.T) {
 		h.s.mus.focusReq = true
 		h.frame()
 		h.press("T", 0)
+		noteHas(want[1])
 		if !strings.Contains(h.s.mus.note, want[1]) {
 			t.Errorf("%s tracker: %q", lang, h.s.mus.note)
 		}
@@ -218,6 +227,7 @@ func TestMusicMessagesWhenNotSetUp(t *testing.T) {
 		// the missing exporter.
 		_ = os.WriteFile(filepath.Join(h.s.ws.Project.Root, "music", "a.sng"), []byte("x"), 0o644)
 		h.press("E", 0)
+		noteHas(want[2])
 		if !strings.Contains(h.s.mus.note, want[2]) {
 			t.Errorf("%s export: %q", lang, h.s.mus.note)
 		}
@@ -325,10 +335,11 @@ func TestTrackerExportOnlyAutomaticInATrustedFolder(t *testing.T) {
 		h.press("T", 0)
 		// The fake tracker ends at once, so the end may be seen by the frame
 		// already (the window does that when a tracker ends).
+		// The tool check behind the key runs in the background: wait for the
+		// start (or the end) to show.
+		h.waitFor("the tracker to start", func() bool { return h.s.mus.sess != nil || h.s.mus.note != "" })
 		if sess := h.s.mus.sess; sess != nil {
 			<-sess.Done
-		} else if h.s.mus.note == "" {
-			t.Fatalf("trusted=%v: the tracker did not start", trusted)
 		}
 		// The window gets the focus again: the save is seen.
 		h.s.musicOnFocus()
@@ -470,17 +481,18 @@ func TestLocateTrackerSavesAndStarts(t *testing.T) {
 	h.s.toggleMusic(musicTabTunes)
 	h.frame()
 	h.press("T", 0)
+	// The tracker check runs in the background; the toast comes with it.
 	var locate *toastAct
-	for _, tt := range h.s.toasts.list {
-		for i := range tt.acts {
-			if tt.key == "tracker" && tt.acts[i].label == h.s.tr.T("music_act_locate_tracker") {
-				locate = &tt.acts[i]
+	h.waitFor("the Locate tracker action", func() bool {
+		for _, tt := range h.s.toasts.list {
+			for i := range tt.acts {
+				if tt.key == "tracker" && tt.acts[i].label == h.s.tr.T("music_act_locate_tracker") {
+					locate = &tt.acts[i]
+				}
 			}
 		}
-	}
-	if locate == nil {
-		t.Fatal("no Locate tracker action")
-	}
+		return locate != nil
+	})
 	h.s.dlg.chooseFile = func() (string, error) { return tracker, nil }
 	locate.act()
 	// The fake tracker rewrites the song and exits at once, so the "started"

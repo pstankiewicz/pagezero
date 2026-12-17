@@ -37,6 +37,9 @@ type harness struct {
 	// scale is the pixels per dp (0: 1), for HiDPI screenshots; size is
 	// in pixels.
 	scale float32
+	// flushSet is true once the cleanup that ends the settings writes is
+	// registered.
+	flushSet bool
 }
 
 // metric is the harness's scale as a Gio metric.
@@ -62,6 +65,15 @@ func newHarness(t *testing.T, path string, deps *ide.Deps) *harness {
 }
 
 func (h *harness) frame() {
+	if !h.flushSet && h.t != nil && h.s != nil && h.s.hw.wlast != nil {
+		// A settings write runs on a goroutine. Registered at the first frame
+		// after a write was queued (so tests without one keep nothing alive),
+		// after the test made its TempDir, so it runs before the folder is
+		// removed: no write lands in a folder that is being deleted.
+		h.flushSet = true
+		s := h.s
+		h.t.Cleanup(func() { s.settingsFlush(5 * time.Second) })
+	}
 	h.ops.Reset()
 	gtx := layout.Context{
 		Ops:         &h.ops,

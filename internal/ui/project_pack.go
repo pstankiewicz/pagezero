@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"path/filepath"
+	"sync/atomic"
 
 	"pagezero/internal/ide"
 	"pagezero/internal/portable"
@@ -17,6 +18,7 @@ import (
 
 type packState struct {
 	ch     chan func()
+	jobs   atomic.Int64     // jobs started and not yet taken in by pollPack (tests wait on it)
 	issues []portable.Issue // the last check
 }
 
@@ -27,6 +29,7 @@ func (s *state) bg(work func() func()) {
 		s.pk.ch = make(chan func(), 8)
 	}
 	ch, wake := s.pk.ch, s.wake
+	s.pk.jobs.Add(1)
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -50,6 +53,7 @@ func (s *state) pollPack() {
 		select {
 		case f := <-s.pk.ch:
 			f()
+			s.pk.jobs.Add(-1)
 		default:
 			return
 		}
