@@ -25,10 +25,17 @@ func TestInlinePlurals(t *testing.T) {
 		{"pl", "explorer_moved", map[string]any{"Count": 22, "Name": "d"}, "Przeniesiono 22 elementy do d"},
 		{"en", "mc_stack", map[string]any{"Arg1": "f", "Arg2": "1"}, "f pushes 1 more byte than it pulls before it returns: the return address is taken from the wrong place"},
 	}
+	// One Localizer per language, all cases in turn: the message is cached
+	// by the first use, so the form must follow each call's count.
+	locs := map[string]*Localizer{}
 	for _, c := range cases {
-		l, err := New(c.lang)
-		if err != nil {
-			t.Fatal(err)
+		l := locs[c.lang]
+		if l == nil {
+			var err error
+			if l, err = New(c.lang); err != nil {
+				t.Fatal(err)
+			}
+			locs[c.lang] = l
 		}
 		if got := l.TF(c.id, c.data); got != c.want {
 			t.Errorf("%s %s %v: %q, want %q", c.lang, c.id, c.data, got, c.want)

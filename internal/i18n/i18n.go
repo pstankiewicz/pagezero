@@ -180,7 +180,7 @@ func (l *Localizer) TF(id string, data map[string]any) string {
 	if !ok || s == "" {
 		return id
 	}
-	return l.execute(id, expandPlurals(s, data, l.tag), data)
+	return expandPlurals(l.execute(id, s, data), data, l.tag)
 }
 
 // expandPlurals replaces each [[Key:one|other]] (English) or
