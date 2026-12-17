@@ -3192,7 +3192,18 @@ The one exception is the menu bar on a Mac, which is the system's.
   accepts, Esc cancels; a refused name keeps the field open and says why).
   Right-click: new file, new folder, rename, duplicate (`name copy.ext`, for a
   folder with its contents), delete, reveal in Finder or Explorer, copy path,
-  refresh. Delete works like this:
+  refresh. Renaming or moving a file or folder keeps the project together:
+  the paths in `pagezero.toml`, in `vars.toml` and in the game tests follow
+  the new name, and so do bookmarks, breakpoints, the local history of the file
+  and the debug information of a running session. The status line says what
+  was updated ("Updated 2 paths in pagezero.toml: ..."). A file that could not
+  be updated is named, with what to do: a tab with unsaved changes (save or
+  close it, then fix the paths in it by hand), a file that could not be
+  written (the message gives the reason), or `vars.toml` or the `tests/`
+  folder renamed (PageZero reads them from their fixed place only, so rename
+  them back to use them again). When the local history of a file could not
+  follow, its older versions stay under the old name until you rename the file
+  back. Delete works like this:
 
   - Trash: the item goes to the trash where possible, otherwise after a
     confirmation. `Move to Trash, Don't Ask Again` skips the question from
@@ -5068,6 +5079,12 @@ functions, large frames) and llvm-mos locals are shown from the first line of th
 function until its epilogue.
 Optimised builds cannot step into calls the compiler inlined. DASM has no debug
 information. A debugger cannot see which cartridge bank is switched in.
+
+**Renaming files while debugging.** Renaming or moving a file in the explorer
+moves its breakpoints and updates the debug information of the session, so the
+program keeps stopping on the same lines. Paths in `pagezero.toml`, `vars.toml`
+and the game tests are updated too, and the status line says what could not be
+(see the Explorer in section 9).
 
 ### 11.1 Debugging drive code
 

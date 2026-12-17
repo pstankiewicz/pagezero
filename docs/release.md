@@ -87,6 +87,10 @@ about 18.7 MB; the package sizes are checked against 40 MB, and formats that
 were not built are skipped). The bench needs an active display: with the
 screen asleep or locked the app waits for one and the bench times out.
 
+Before the final release run it once with `PZ_RELEASE_ROSETTA=1 go run ./tools/release ...`
+so that the amd64 slice of the universal binary is started too; a release
+built without it has never run that slice.
+
 ### Windows
 
 The binary contains C and C++ (reSIDfp, miniaudio; see `third_party/README.md`),
@@ -183,7 +187,13 @@ been run once on the publishing machine.
    (merge commits are skipped; `feat:`/`fix:` and `path:` prefixes and a
    leading verb such as "Add" or "Fix" decide the group). Edit it into a
    `## [X.Y.Z] - YYYY-MM-DD` section of `CHANGELOG.md`, leave an empty
-   `## [Unreleased]` above it, and drop the Internal items.
+   `## [Unreleased]` above it, and drop the Internal items. The draft is a
+   list of every commit, so it is long and still holds internal commits that
+   the prefixes did not catch (rule changes, loanword lists, audit fixes of
+   the tests). Do not copy it: start from the `## [Unreleased]` section that
+   was kept up to date during development, and use the draft only to find a
+   user-visible change that has no bullet yet. Each bullet is in user
+   language and at most 400 characters.
 3. Run the checks below, then commit `CHANGELOG.md`, `baseVersion`, the
    manual version, `README.md` and `docs/HANDOVER.md`. The
    worktree must be clean and HEAD is what gets released. Push the branch

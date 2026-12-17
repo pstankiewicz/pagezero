@@ -58,14 +58,16 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 - Settings never wait for the disk: the Settings dialog, the menus and the machine selector keep their values in memory and write `settings.toml` in the background. A failed write is undone and shown in the status line, closing the window waits briefly for a write still in progress, and on Windows a file held open by another program is retried.
 - The English UI, manual and tutorials say "cursor" instead of "caret". Command ids and key settings are unchanged.
+- Renaming or moving a file or folder in the explorer updates the paths in `pagezero.toml`, `vars.toml` and the game tests, as well as bookmarks, breakpoints, local history and the debug information. A file that could not be updated is named in the status line with what to do (save or close its tab, fix a path by hand, rename `vars.toml` or `tests/` back). See manual section 9.
 
 ### Fixed
 
 - Screen readers: the accessibility tree has one root again, and text labels report the size of the line.
-- English messages say "Replaced 1 match" and "Replaced 3 matches in 2 files"; Polish uses the right forms (1 trafienie, 2 trafienia, 5 trafień).
+- Messages use real plurals instead of "(s)": "Replaced 1 match", "Replaced 3 matches in 2 files", rename and import warnings, and the README of an imported program. Polish uses the right forms (1 trafienie, 2 trafienia, 5 trafień), and an editor tab is always "zakładka".
 - A `[debug] drive_code` list with too many files shows its own message instead of an English fallback.
 - Every greyed command now says why, and Polish commands no longer share a title.
-- The info columns (address, cycles, bytes) are no longer drawn over the line numbers in a narrow window.
+- The info columns (address, cycles, bytes) are no longer drawn over the line numbers in a narrow window. Tooltips wrap inside the window, and Examples and the editors fit a window 600 px wide.
+- A message about a missing tool or setting offers Open Settings or Open Tools, and a second dialog can no longer open on top of one that is showing.
 - The Git panel fits a narrow window: the tabs, the header operations and the buttons wrap, and the branch line has a tooltip.
 - Breakpoints keep their place when a file is renamed or moved in the explorer. A breakpoint whose condition, hit count or log message was refused stays unverified with the reason, and a corrected setting is accepted in the same session.
 - MEGA65 (xemu) and Commander X16 emulators no longer outlive a failed session: Stop ends the whole process group.
