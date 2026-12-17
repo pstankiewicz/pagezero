@@ -76,3 +76,5 @@ history of this file.
 - Audit 23 started (f39-audit-a/b/c).
 - Audit 23: A (f138dae0) BUG1 P2 S4; B (8b7bf8ad) P3 S1; C (063b598c) P2 S6. Merged fix C dcbecfb7 (CLI in one language), fix A + c2 9e6585d7 (symlinks, read-only, undo past reload, folder errors, carets kept, window-mode help), fix B 3156b3bc (focus to exact owner, dialog Tab ring), c3 + e 67d40a1c (docs, ring in every dialog + generic test, exporter links), f 5df18d3e (soak tests in own process). Full verify with bench at 5df18d3e: ALL PASS (6789/111/1544).
 - Audit 24 started (f40-audit-a/b/c).
+- Audit 24: A (560ea1d0) BUG1 P1 S1; B (e70f5166) P3; C (ccc87e75) P2 S4. Merged fix C cc5b3e46, fix B 58053157, fix A 6eabe569 (every document save through saveDoc, combined question), docs f5490aca. Full verify with bench at 6eabe569: ALL PASS (6809/111/1545).
+- Audit 25 started (f41-audit-a/b/c).
