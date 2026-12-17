@@ -17,6 +17,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget/material"
 
+	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/editor/vim"
 	"pagezero/internal/format"
@@ -303,14 +304,17 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 		}
 		s.vimSaveAs(od, c.Args, c.Bang)
 	case "wq", "xit":
-		if c.Args != "" {
-			if !s.vimWrite(od, c.Args, c.Bang) {
+		// The answer to a "File changed on disk" question runs this again.
+		s.extResume(func() {
+			if c.Args != "" {
+				if !s.vimWrite(od, c.Args, c.Bang) {
+					return
+				}
+			} else if (c.Name == "wq" || od.doc.Buf.Modified()) && !s.saveDoc(od) {
 				return
 			}
-		} else if (c.Name == "wq" || od.doc.Buf.Modified()) && !s.saveDoc(od) {
-			return
-		}
-		s.vimQuit(g, t, false)
+			s.vimQuit(g, t, false)
+		})
 	case "quit", "bdelete":
 		s.vimQuit(g, t, c.Bang)
 	case "close":
@@ -330,9 +334,11 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 			s.status = s.tr.T("status_saved")
 		}
 	case "wqall":
-		if s.saveAll() {
-			s.closeAllTabs()
-		}
+		s.extResume(func() {
+			if s.saveAll() {
+				s.closeAllTabs()
+			}
+		})
 	case "edit":
 		s.vimEdit(od, c)
 	case "enew":
@@ -494,16 +500,13 @@ func (s *state) vimEdit(od *openDoc, c vim.Command) {
 
 // vimReload replaces the text with the file on disk, as one undo step.
 func (s *state) vimReload(od *openDoc) {
+	now := statSig(od.doc.Path)
 	data, err := readFileCapped(od.doc.Path)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": od.doc.Name(), "Err": s.osErrText(err)})
 		return
 	}
-	data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
-	od.ed.SetText(data)
-	od.doc.Buf.MarkSaved()
-	s.histTrack(od)
-	s.extTrack(od)
+	s.reloadDoc(od, buffer.New(data), now, true)
 }
 
 // maxVimReload bounds what ":e!" reads.
@@ -541,7 +544,10 @@ func (s *state) vimWrite(od *openDoc, name string, bang bool) bool {
 	}
 	var b bytes.Buffer
 	if err := od.doc.Buf.Encode(&b); err == nil {
-		err = os.WriteFile(p, b.Bytes(), 0o644)
+		err = s.guardedWriteFile(p, b.Bytes(), 0o644)
+		if isWriteRefused(err) {
+			return false // the status line says why
+		}
 		if err == nil {
 			s.status = s.tr.TF("vim_written", map[string]any{"Name": filepath.Base(p)})
 			s.expReloadFor(p)
@@ -563,10 +569,14 @@ func (s *state) vimSaveAs(od *openDoc, name string, bang bool) bool {
 		s.status = s.tr.TF("vim_file_exists", map[string]any{"Name": filepath.Base(p)})
 		return false
 	}
+	if !s.guardSaveAsBefore(od, p) {
+		return false
+	}
 	if err := od.doc.SaveAs(p); err != nil {
 		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 		return false
 	}
+	s.guardSaveAsAfter(od, p)
 	s.afterSaveAs(od)
 	s.histTrack(od)
 	s.extTrack(od)

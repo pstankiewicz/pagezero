@@ -336,8 +336,11 @@ func (s *state) sfxSave() {
 	if s.doc != nil && s.doc.Buf.EOL().String() == "CRLF" {
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
-	tmp, err := fsutil.CreateTemp(filepath.Dir(path), ".sfx-*.tmp", path)
-	if err == nil {
+	err := s.guardedWrite(path, func() error {
+		tmp, err := fsutil.CreateTemp(filepath.Dir(path), ".sfx-*.tmp", path)
+		if err != nil {
+			return err
+		}
 		_, err = tmp.WriteString(text)
 		if cerr := tmp.Close(); err == nil {
 			err = cerr
@@ -348,6 +351,11 @@ func (s *state) sfxSave() {
 		if err != nil {
 			_ = os.Remove(tmp.Name())
 		}
+		return err
+	})
+	if isWriteRefused(err) {
+		m.note = s.status // the guard says why
+		return
 	}
 	if err != nil {
 		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
@@ -405,7 +413,11 @@ func (s *state) sfxExport() {
 		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
-	if err := os.WriteFile(abs, []byte(out), 0o644); err != nil {
+	if err := s.guardedWriteFile(abs, []byte(out), 0o644); err != nil {
+		if isWriteRefused(err) {
+			m.note = s.status // the guard says why
+			return
+		}
 		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}

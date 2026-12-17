@@ -671,6 +671,9 @@ func (s *state) macroPersist() {
 	if path == "" || m.ioMu == nil {
 		return
 	}
+	if !s.guardWriteBefore(path) {
+		return // macros.toml is open with unsaved edits; the status line says so
+	}
 	backup := len(m.probs) > 0 && !m.backed
 	if backup {
 		m.backed = true
@@ -679,26 +682,24 @@ func (s *state) macroPersist() {
 	snap := slices.Clone(m.saved)
 	m.ioVer++
 	ver, mu, done, errCh := m.ioVer, m.ioMu, m.ioDone, m.errCh
-	wake := s.wake
-	go func() {
-		defer func() { _ = recover() }()
+	s.bg(func() func() {
 		mu.Lock()
 		defer mu.Unlock()
 		if ver < *done {
-			return // a newer write already went through
+			return func() {} // a newer write already went through
 		}
 		*done = ver
 		err := writeMacros(path, snap, backup)
-		if err != nil {
-			select {
-			case errCh <- err:
-			default:
+		return func() {
+			if err != nil {
+				select {
+				case errCh <- err:
+				default:
+				}
 			}
+			s.guardWriteAfter(path) // a clean tab of macros.toml takes the new text
 		}
-		if wake != nil {
-			wake()
-		}
-	}()
+	})
 }
 
 // writeMacros writes the file atomically (a temporary file renamed over it).

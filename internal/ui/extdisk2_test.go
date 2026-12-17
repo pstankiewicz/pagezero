@@ -152,6 +152,10 @@ func TestExtCoarseMtime(t *testing.T) {
 	h2, od2, path2 := extRig(t, "one\n")
 	must(t, os.Chtimes(path2, round, round))
 	h2.s.extTrack(od2)
+	if od2.ext.hashed {
+		t.Fatal("the hash is read off the UI thread")
+	}
+	h2.waitFor("the hash", func() bool { return od2.ext.hashed })
 	if !od2.ext.hashed {
 		t.Fatal("a coarse stat is not hashed")
 	}

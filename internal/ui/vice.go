@@ -34,7 +34,7 @@ func (s *state) applyChanges(opt ide.ReloadOptions) {
 		s.status = s.tr.TF("status_apply_no_session", s.runKeys())
 		return
 	}
-	if !s.saveAll() {
+	if !s.saveAllThen(func() { s.applyChanges(opt) }) {
 		return
 	}
 	switch err := s.ctl.ApplyChanges(opt); {

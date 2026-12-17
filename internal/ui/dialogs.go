@@ -2,7 +2,6 @@ package ui
 
 import (
 	"errors"
-	"pagezero/internal/localhist"
 	"path/filepath"
 	"sync"
 
@@ -232,11 +231,14 @@ func (s *state) saveAsDoc(od *openDoc, then func()) {
 		}
 		return s.dlg.saveFile(name)
 	}, func(p string) {
-		s.histKeepFileBG(filepath.Clean(p), localhist.ActionSave) // a file Save As overwrites
+		if !s.guardSaveAsBefore(od, filepath.Clean(p)) { // also keeps the file Save As overwrites
+			return
+		}
 		if err := od.doc.SaveAs(filepath.Clean(p)); err != nil {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 			return
 		}
+		s.guardSaveAsAfter(od, filepath.Clean(p))
 		s.afterSaveAs(od)
 		s.histTrack(od)
 		s.extTrack(od)
