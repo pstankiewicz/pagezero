@@ -392,9 +392,12 @@ standard output), the reason a command could not start and
 arguments that make no sense go to the standard error, so `pagezero build >
 log` still shows the reason on the terminal; `-json` always goes to the
 standard output. Messages follow the language described under Language
-above. `pagezero <command> -h` and `pagezero help <command>`
-print the same help on the standard output. The
-text of a message is cut at 1000 characters and a command prints at most 1000
+above. `pagezero <command> -h`, `pagezero <command> --help` and
+`pagezero help <command>` print the same help on the standard output and exit
+with 0, for every command including `mcp`, `lsp` and `dap`: the help is
+answered before a server starts, so it never waits for input. A flag the
+command does not know prints the usage on the standard error and exits with 2.
+The text of a message is cut at 1000 characters and a command prints at most 1000
 problems.
 
 **Exit codes.**
@@ -3131,7 +3134,9 @@ The one exception is the menu bar on a Mac, which is the system's.
   With a dialog open, Focus Notifications says to close the dialog first.
   Toasts keep clear of dialogs: they are drawn above an open dialog and never
   hide its buttons, and the keyboard focus of a dialog never starts on a
-  destructive button. The text of a toast wraps in full, however long.
+  destructive button. The one exception is Replace in Files, whose red
+  `Replace` button is the default because the replacement can be undone and a
+  second question for every search would only slow you down. The text of a toast wraps in full, however long.
   `View > Dismiss Notifications` closes them all. The status bar leaves out a
   message a notification already shows.
 - **Progress.** A build and an emulator start show a turning circle at the
@@ -4369,16 +4374,21 @@ tabs.
   reloaded, the cursor and the scroll position stay, and the status line says
   that the file changed outside the editor and was reloaded.
 - **Tab with unsaved edits.** A toast says the file changed outside and the
-  tab has unsaved edits. `Keep mine` keeps your text; your next save then asks
-  the question below. `Reload (lose my edits)` takes the disk version, and
+  tab has unsaved edits. `Keep mine` keeps your text, and your next save
+  overwrites the disk version without a question (the version found on disk
+  stays in the local history). If the file changes on disk again, the next
+  save asks the question below. `Reload (lose my edits)` takes the disk version, and
   your edits go to the local history first. The toast comes once per change
   and stays until you choose.
 - **File deleted or renamed.** The tab keeps your text and its title gets
   `(deleted)`. Save asks `Save as new file here?`; `Save as new file` writes
   the file again (and the folder, if that is gone too), `Cancel` leaves
-  everything as it is. If the file was renamed or moved to a file with the
-  same content, the toast also offers `Follow to <name>`, and the tab then
-  follows the new file.
+  everything as it is. The toast also offers `Follow the file to <name>`
+  (and the tab then follows the new file) only when the file was renamed
+  inside the same folder, the earlier content of the file is known (local
+  history is on and the file is at most 1 MB) and the new name holds the same
+  content. After a move to another folder, or with local history off, you get
+  only the plain "deleted or renamed" notice.
 - **Save over a newer file.** If the file changed outside since you opened or
   saved it, Save asks `File changed on disk` with `Reload (lose my edits)`,
   `Overwrite` and `Cancel` (the default). `Overwrite` replaces the disk

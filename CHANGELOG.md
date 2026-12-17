@@ -21,7 +21,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Snippets with tab stops: your own files in PageZero's folder or in `.pagezero/snippets/` of a project, plus a few built in. They appear in the completion list and in Edit > Insert Snippet. Edit > Edit Snippets opens or makes your file, and mistakes in it show in the Problems panel.
 - Keyboard macros outside the Vim mode: Edit > Macros records, plays, saves and manages macros. Every play is one undo step, and a macro only runs editor steps, never a program or a script. See manual section 9.5.
 - Local history: every save keeps the previous text of the file in PageZero's own cache folder, never in the project. File > Local History lists the versions, shows a diff and restores one as a single undoable edit. The history follows a rename or move of the file. It can be turned off or capped in Settings. See manual section 9.4.
-- Changes made outside the editor: on focus, an open file that changed on disk is reloaded, or (with unsaved edits) a toast offers `Keep mine` or `Reload (lose my edits)`. A deleted file keeps its tab marked `(deleted)` (a rename offers `Follow to <name>`), and Save asks before it overwrites a newer file or writes a gone one. See manual 9.6.
+- Changes made outside the editor: on focus, a changed open file is reloaded, or (with unsaved edits) a toast offers `Keep mine` or `Reload (lose my edits)`. A deleted file keeps its tab marked `(deleted)` (a rename in the same folder offers `Follow the file to <name>`; needs local history), and Save asks before it overwrites a newer file or writes a gone one. See manual 9.6.
 
 #### Debugging and analysis
 
@@ -64,7 +64,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
-- Screen readers: the accessibility tree has one root again, and text labels report the size of the line.
+- Screen readers: screen readers see the window as one app again and get the size of each text line.
 - Messages use real plurals instead of "(s)": "Replaced 1 match", "Replaced 3 matches in 2 files", rename and import warnings, and the README of an imported program. Polish uses the right forms (1 trafienie, 2 trafienia, 5 trafień), and an editor tab is always "zakładka".
 - A `[debug] drive_code` list with too many files shows its own message instead of an English fallback.
 - Every greyed command now says why, and Polish commands no longer share a title.

@@ -30,6 +30,7 @@ func Run(args []string, in io.Reader, out, stderr io.Writer, version string) int
 			return cli.ExitUsage
 		case len(a) > 0 && a[0] == '-' && a != "-":
 			fmt.Fprintf(stderr, "pagezero lsp: unknown flag %q\n", a)
+			fmt.Fprintln(stderr, cli.ServerUsage("lsp"))
 			return cli.ExitUsage
 		case dir != "":
 			fmt.Fprintln(stderr, "pagezero lsp: more than one project folder given")

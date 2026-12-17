@@ -23,6 +23,7 @@ func Run(args []string, in io.Reader, out, stderr io.Writer, version string) int
 			return cli.ExitOK
 		case len(a) > 0 && a[0] == '-' && a != "-":
 			fmt.Fprintf(stderr, "pagezero mcp: unknown flag %q\n", a)
+			fmt.Fprintln(stderr, cli.ServerUsage("mcp"))
 			return cli.ExitUsage
 		case dir != "":
 			fmt.Fprintln(stderr, "pagezero mcp: more than one project folder given")
