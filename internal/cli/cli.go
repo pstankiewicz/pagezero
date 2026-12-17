@@ -230,18 +230,35 @@ func (c *cmd) usageError(msg string) int {
 }
 
 // ServerUsage is the help text of the protocol servers mcp, lsp and dap, the
-// same for pagezero help <command> and for <command> -h. It is empty for any
-// other name.
+// same for pagezero help <command> and for <command> -h, in the language of
+// the app (settings, else the system). It is empty for any other name.
 func ServerUsage(name string) string {
 	switch name {
-	case "mcp":
-		return "usage: pagezero mcp [-h] [project-dir]\nServes the project to an AI agent over the Model Context Protocol on standard\ninput and output (no network). See the manual, section 3.5."
-	case "lsp":
-		return "usage: pagezero lsp [--stdio] [-h] [project-dir]\nServes PageZero's language features to an editor over the Language Server\nProtocol on standard input and output (no network). The editor names the\nproject folder; project-dir is used when it names none. See the manual,\nsection 3.6."
-	case "dap":
-		return "usage: pagezero dap [-h] [project-dir]\nDebugs the project in VICE over the Debug Adapter Protocol on standard input\nand output (no network). See the manual, section 3.7."
+	case "mcp", "lsp", "dap":
+	default:
+		return ""
 	}
-	return ""
+	setting := ""
+	if s, _, err := settings.LoadDefault(); err == nil {
+		setting = s.UI.Language
+	}
+	tag := i18n.Choose("", setting)
+	if tag == "" {
+		tag = "en"
+	}
+	tr, err := i18n.New(tag)
+	if err != nil {
+		if tr, err = i18n.New("en"); err != nil {
+			return ""
+		}
+	}
+	switch name {
+	case "mcp":
+		return tr.T("cli_usage_mcp")
+	case "lsp":
+		return tr.T("cli_usage_lsp")
+	}
+	return tr.T("cli_usage_dap")
 }
 
 // NoFolderText is what a project folder that does not exist is told.

@@ -14,11 +14,8 @@ import (
 	"pagezero/internal/audio"
 	"pagezero/internal/cli"
 	"pagezero/internal/crashlog"
-	"pagezero/internal/dapserver"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
-	"pagezero/internal/lspserver"
-	"pagezero/internal/mcp"
 	"pagezero/internal/settings"
 	"pagezero/internal/sid"
 	"pagezero/internal/ui"
@@ -36,24 +33,13 @@ func main() {
 	// of the setup below.
 	if len(os.Args) > 1 && cli.IsCommand(os.Args[1]) {
 		attachConsole()
-		if os.Args[1] == "mcp" {
-			// Standard output is the protocol and nothing else: anything
-			// that prints by accident goes to standard error.
-			out := os.Stdout
+		// A server's standard output is the protocol and nothing else:
+		// anything that prints by accident goes to standard error.
+		out := os.Stdout
+		if isServer(os.Args[1]) {
 			os.Stdout = os.Stderr
-			os.Exit(mcp.Run(os.Args[2:], os.Stdin, out, os.Stderr, version))
 		}
-		if os.Args[1] == "dap" {
-			out := os.Stdout
-			os.Stdout = os.Stderr
-			os.Exit(dapserver.Run(os.Args[2:], os.Stdin, out, os.Stderr, version))
-		}
-		if os.Args[1] == "lsp" {
-			out := os.Stdout
-			os.Stdout = os.Stderr
-			os.Exit(lspserver.Run(os.Args[2:], os.Stdin, out, os.Stderr, version))
-		}
-		os.Exit(cli.Run(os.Args[1:], os.Stdout, os.Stderr))
+		os.Exit(runCommand(os.Args[1:], os.Stdin, out, os.Stderr, version))
 	}
 	start := time.Now()
 
