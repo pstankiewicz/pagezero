@@ -573,3 +573,43 @@ func (l basicSource) LineAt(number uint16) (string, int, bool) {
 	loc, ok := l.in.LineAt(uint16(rs[0].Start))
 	return loc.File, loc.Line, ok
 }
+
+// MoveFiles follows a rename or a move: the line breakpoints of the file
+// from, or of a file under the folder from, go to the same place under to.
+// Both are project-relative, slash separated. It returns how many moved.
+func (s *Breakpoints) MoveFiles(from, to string) int {
+	from, to = strings.TrimSuffix(norm(from), "/"), strings.TrimSuffix(norm(to), "/")
+	if from == "" || to == "" || from == to {
+		return 0
+	}
+	re := func(f string) (string, bool) {
+		switch {
+		case f == from:
+			return to, true
+		case strings.HasPrefix(f, from+"/"):
+			return to + f[len(from):], true
+		}
+		return f, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, b := range s.items {
+		if b.ByAddr {
+			if nf, ok := re(b.SrcFile); ok {
+				b.SrcFile = nf
+				n++
+			}
+			continue
+		}
+		if nf, ok := re(b.File); ok {
+			b.File = nf
+			n++
+		}
+	}
+	if n > 0 {
+		s.restoreOrder()
+		s.seq++
+	}
+	return n
+}

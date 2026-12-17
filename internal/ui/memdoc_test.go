@@ -36,6 +36,7 @@ func memProject(t *testing.T, lang string, files map[string]string, main string)
 	}
 	h := &harness{t: t, size: image.Pt(1100, 640)}
 	h.s = newState(Options{Tr: tr, Path: root}, func() {})
+	h.ensureFlush()
 	h.frame()
 	h.frame()
 	// The project loads in the background; wait for it.
