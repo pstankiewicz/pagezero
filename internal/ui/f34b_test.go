@@ -128,3 +128,21 @@ func TestMissingSettingMessagesHaveActions(t *testing.T) {
 		}
 	}
 }
+
+// A command run while a dialog is open is refused, so a second dialog
+// cannot open over the first (audit 18 B).
+func TestRunCommandRefusedWhileDialogOpen(t *testing.T) {
+	h := langHarness(t, "en")
+	s := h.s
+	s.openExamples()
+	h.frame()
+	s.runCommand(ide.CmdSettingsOpen)
+	if s.setd.open {
+		t.Fatal("Settings opened over the Examples window")
+	}
+	s.closeExamples()
+	s.runCommand(ide.CmdSettingsOpen)
+	if !s.setd.open {
+		t.Fatal("Settings did not open with no dialog")
+	}
+}
