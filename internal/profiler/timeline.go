@@ -375,3 +375,16 @@ func (t *Timeline) PlayerTime(frame int) (cycles, lines float64, found bool) {
 	}
 	return cycles, cycles / float64(max(t.Timing.CyclesPerLine, 1)), found
 }
+
+// MapFiles renames the files of the routines: f gives the new name of a file
+// and whether it changed.
+func (t *Timeline) MapFiles(f func(string) (string, bool)) {
+	if t == nil {
+		return
+	}
+	for i := range t.Routines {
+		if n, ok := f(t.Routines[i].File); ok {
+			t.Routines[i].File = n
+		}
+	}
+}

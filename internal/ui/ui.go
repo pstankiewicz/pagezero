@@ -324,16 +324,20 @@ type state struct {
 	trashStack []*trashEntry // the last deletes to the trash that Undo Delete can bring back
 	// infoOverride replaces the build's address map in tests.
 	infoOverride *debuginfo.Info
-	fresh        map[string]freshEntry
-	fb           findBar
-	modal        *modalState
-	np           newProject
-	dlg          dialogs
-	prgp         prgProjectState
-	version      string
-	wcache       map[textKey]int
-	btnByHit     map[*hit]*btnState // see btnFor
-	mainOrg      image.Point        // window position of the editor area
+	// followWarn is the warning of the last rename that the owner must act on
+	// (a side file with unsaved edits was left alone); the status of the
+	// rename's background steps keeps it (see followStatus).
+	followWarn string
+	fresh      map[string]freshEntry
+	fb         findBar
+	modal      *modalState
+	np         newProject
+	dlg        dialogs
+	prgp       prgProjectState
+	version    string
+	wcache     map[textKey]int
+	btnByHit   map[*hit]*btnState // see btnFor
+	mainOrg    image.Point        // window position of the editor area
 	// edQueue holds editor commands asked for outside a frame (the editor
 	// needs a layout context); the next frame runs them.
 	edQueue []func()

@@ -277,3 +277,24 @@ func (r *Report) WriteText(w io.Writer) error {
 	_, err := io.WriteString(w, b.String())
 	return err
 }
+
+// MapFiles renames the files of the report: f gives the new name of a file
+// and whether it changed.
+func (r *Report) MapFiles(f func(string) (string, bool)) {
+	if r == nil {
+		return
+	}
+	changed := false
+	for i := range r.Files {
+		if n, ok := f(r.Files[i].Path); ok {
+			r.Files[i].Path, changed = n, true
+		}
+	}
+	if !changed {
+		return
+	}
+	r.idx = make(map[string]int, len(r.Files))
+	for i := range r.Files {
+		r.idx[r.Files[i].Path] = i
+	}
+}

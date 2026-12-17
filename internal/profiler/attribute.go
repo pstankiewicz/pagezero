@@ -312,3 +312,32 @@ func (a *Analysis) CyclesAt(file string, line int) uint64 {
 	}
 	return a.Heat[file][line]
 }
+
+// MapFiles renames the files of the routines and of the line heat: f gives
+// the new name of a file and whether it changed.
+func (a *Analysis) MapFiles(f func(string) (string, bool)) {
+	if a == nil {
+		return
+	}
+	for i := range a.Hot {
+		if n, ok := f(a.Hot[i].File); ok {
+			a.Hot[i].File = n
+		}
+	}
+	var heat map[string]map[int]uint64
+	for k, v := range a.Heat {
+		if n, ok := f(k); ok {
+			if heat == nil {
+				heat = make(map[string]map[int]uint64, len(a.Heat))
+				for k2, v2 := range a.Heat {
+					heat[k2] = v2
+				}
+			}
+			delete(heat, k)
+			heat[n] = v
+		}
+	}
+	if heat != nil {
+		a.Heat = heat
+	}
+}

@@ -721,74 +721,13 @@ func (s *state) closePath(p string) {
 	}
 }
 
-// renamePath follows a rename of a file or folder in the open documents and
-// in the tabs that have a file of their own: graphics, disk images and hex.
+// renamePath is the one rename event: every holder of a file path follows a
+// rename or a move of a file or folder from one path to another (see
+// pathHolders). Undo of a move comes here too, with the two paths swapped.
 func (s *state) renamePath(from, to string) {
-	key := ide.PathKey(from)
-	// moved is the new place of p when p is the renamed file or under it.
-	moved := func(p string) (string, bool) {
-		if p == "" {
-			return "", false
-		}
-		k := ide.PathKey(p)
-		switch {
-		case k == key:
-			return to, true
-		case strings.HasPrefix(k, key+string(filepath.Separator)):
-			return filepath.Join(to, p[len(from)+1:]), true
-		}
-		return "", false
-	}
-	s.moveMarks(from, to)
-	s.histMove(from, to)
-	s.debugFollow(from, to)
-	s.tomlFollow(from, to)
-	s.sideFilesFollow(from, to)
-	s.gitDirty()
-	for _, od := range s.docs {
-		if np, ok := moved(od.doc.Path); ok {
-			od.doc.Path = np
-			od.relProj = nil // the project-relative name is stale
-			od.gitStale = true
-		}
-	}
-	for _, t := range s.gfx.tabs {
-		if t.bin != nil {
-			if np, ok := moved(t.bin.abs); ok {
-				t.bin.abs = np
-			}
-		}
-		if t.link != nil || t.bin != nil {
-			continue
-		}
-		if np, ok := moved(t.ed.File.Path); ok {
-			if t.ed.Name == filepath.Base(t.ed.File.Path) {
-				t.ed.Name = filepath.Base(np)
-			}
-			t.ed.File.Path = np
-		}
-	}
-	for _, m := range s.disk.models {
-		if np, ok := moved(m.path); ok {
-			m.path = np
-		}
-	}
-	for _, g := range s.groups() {
-		for _, t := range g.tabs {
-			if t.bt != nil {
-				if np, ok := moved(t.bt.doc.Path); ok {
-					t.bt.doc.Path = np
-				}
-			}
-			if t.gt != nil && t.gv != nil && t.gv != t.gt.ed && t.gt.link == nil && t.gt.bin == nil {
-				if np, ok := moved(t.gv.File.Path); ok { // the view of another group
-					if t.gv.Name == filepath.Base(t.gv.File.Path) {
-						t.gv.Name = filepath.Base(np)
-					}
-					t.gv.File.Path = np
-				}
-			}
-		}
+	s.followWarn = ""
+	for _, h := range s.pathHolders() {
+		h.follow(from, to)
 	}
 }
 
