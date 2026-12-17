@@ -121,9 +121,9 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"frobnicate"}, `unknown command "frobnicate"`},
 		{[]string{"build", "-nope"}, `unknown flag "-nope"`},
 		{[]string{"build", "a", "b"}, "more than one project folder"},
-		{[]string{"test", "-json=maybe"}, "invalid boolean"},
+		{[]string{"test", "-json=maybe"}, "does not fit"},
 		{[]string{"run", "-json"}, "unknown flag"}, // run has no -json
-		{[]string{"build", "-target"}, "needs an argument"},
+		{[]string{"build", "-target"}, "needs a value"},
 	} {
 		code, out, errOut := exec(t, Env{}, c.args...)
 		if code != ExitUsage || out != "" || !strings.Contains(errOut, c.want) || !strings.Contains(errOut, "pagezero help") {

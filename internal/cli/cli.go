@@ -48,30 +48,34 @@ func IsCommand(arg string) bool {
 	return false
 }
 
-// UsageText lists the commands, for pagezero -h and pagezero help.
-const UsageText = `commands (no window opens):
-  pagezero build [project-dir] [-target name] [-rebuild] [-json]
-      Build a target of the project. Default: the first target.
-  pagezero test  [project-dir] [-target name] [-run pattern] [-json]
-      Run the 6502 unit tests (the "; @test" lines of the assembler sources).
-  pagezero run   [project-dir] [-target name]
-      Build, then run the program in the emulator and wait until it ends.
-  pagezero mcp   [project-dir]
-      Serve the project to an AI agent over the Model Context Protocol on
-      standard input and output (no network). See the manual, section 3.5.
-  pagezero lsp   [project-dir]
-      Serve the project to other editors (VS Code, Neovim, Zed, Helix) over
-      the Language Server Protocol on standard input and output (no network).
-      See the manual, section 3.6.
-  pagezero dap   [project-dir]
-      Debug the project in VICE from VS Code, Neovim, Zed or another editor
-      over the Debug Adapter Protocol on standard input and output (no
-      network). See the manual, section 3.7.
-  pagezero help [command]
+// appLocalizer is the localizer of the texts that need no project: the
+// language of the app ([ui] language, else the system, else English).
+func appLocalizer() *i18n.Localizer {
+	setting := ""
+	if s, _, err := settings.LoadDefault(); err == nil {
+		setting = s.UI.Language
+	}
+	return localizerFor(setting)
+}
 
-The project directory defaults to the current directory. Problems print as
-"file:line:col: severity: message", with the file relative to the project.
-Exit codes: 0 ok, 1 build or tests failed, 2 usage or project error.`
+func localizerFor(setting string) *i18n.Localizer {
+	tag := i18n.Choose("", setting)
+	if tag == "" {
+		tag = "en"
+	}
+	if tr, err := i18n.New(tag); err == nil {
+		return tr
+	}
+	tr, _ := i18n.New("en")
+	return tr
+}
+
+// UsageText lists the commands, for pagezero -h and pagezero help, in the
+// language of the app.
+func UsageText() string { return appLocalizer().T("cli_usage_commands") }
+
+// WindowUsage is the first lines of pagezero -h, in the language of the app.
+func WindowUsage() string { return appLocalizer().T("cli_usage_window") }
 
 // Env is everything the commands need from the outside world. Run fills it
 // with the real thing; tests replace parts of it.
@@ -104,8 +108,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 func Main(args []string, env Env) int {
 	env = env.withDefaults()
 	c := &cmd{env: env}
+	// One language for the whole run: the settings, else the system.
+	if set, err := env.LoadSettings(); err == nil {
+		c.tr = c.translator(&loaded{set: set})
+	}
 	if len(args) == 0 {
-		return c.usageError("no command given")
+		return c.usageError(c.T("cli_err_no_command"))
 	}
 	switch args[0] {
 	case "build":
@@ -117,16 +125,16 @@ func Main(args []string, env Env) int {
 	case "mcp":
 		// The program starts the server itself (package mcp, which needs
 		// this one); here it has no meaning.
-		return c.usageError("mcp is not available in this build")
+		return c.usageError(c.TF("cli_err_not_built", map[string]any{"Name": "mcp"}))
 	case "lsp":
-		return c.usageError("lsp is not available in this build")
+		return c.usageError(c.TF("cli_err_not_built", map[string]any{"Name": "lsp"}))
 	case "dap":
 		// Started by the program itself, like mcp (package dapserver).
-		return c.usageError("dap is not available in this build")
+		return c.usageError(c.TF("cli_err_not_built", map[string]any{"Name": "dap"}))
 	case "help":
 		return c.help(args[1:])
 	}
-	return c.usageError("unknown command " + quote(args[0]))
+	return c.usageError(c.TF("cli_err_unknown_command", map[string]any{"Name": quote(args[0])}))
 }
 
 // withDefaults fills in what env leaves nil with the real thing.
@@ -189,10 +197,15 @@ func (c *cmd) T(id string) string {
 }
 
 func (c *cmd) TF(id string, data map[string]any) string {
+	return c.loc().TF(id, data)
+}
+
+// loc is the localizer of the run.
+func (c *cmd) loc() *i18n.Localizer {
 	if c.tr == nil {
 		c.tr = c.translator(nil)
 	}
-	return c.tr.TF(id, data)
+	return c.tr
 }
 
 // plCount is 0 for the Polish singular, 1 for the "few" form, 2 for "many".
@@ -225,7 +238,7 @@ func (c *cmd) err(format string, a ...any) { fmt.Fprintf(c.env.Stderr, format, a
 
 // usageError says what is wrong with the command line and where the help is.
 func (c *cmd) usageError(msg string) int {
-	c.err("pagezero: %s\nRun \"pagezero help\" for the list of commands.\n", msg)
+	c.err("pagezero: %s\n%s\n", msg, c.T("cli_err_hint"))
 	return ExitUsage
 }
 
@@ -233,37 +246,24 @@ func (c *cmd) usageError(msg string) int {
 // same for pagezero help <command> and for <command> -h, in the language of
 // the app (settings, else the system). It is empty for any other name.
 func ServerUsage(name string) string {
-	switch name {
-	case "mcp", "lsp", "dap":
-	default:
-		return ""
-	}
-	setting := ""
-	if s, _, err := settings.LoadDefault(); err == nil {
-		setting = s.UI.Language
-	}
-	tag := i18n.Choose("", setting)
-	if tag == "" {
-		tag = "en"
-	}
-	tr, err := i18n.New(tag)
-	if err != nil {
-		if tr, err = i18n.New("en"); err != nil {
-			return ""
-		}
-	}
+	return serverUsage(appLocalizer(), name)
+}
+
+func serverUsage(tr *i18n.Localizer, name string) string {
 	switch name {
 	case "mcp":
 		return tr.T("cli_usage_mcp")
 	case "lsp":
 		return tr.T("cli_usage_lsp")
+	case "dap":
+		return tr.T("cli_usage_dap")
 	}
-	return tr.T("cli_usage_dap")
+	return ""
 }
 
 // NoFolderText is what a project folder that does not exist is told.
 func NoFolderText(dir string) string {
-	return "The folder " + quote(dir) + " does not exist. Give the folder that holds " + project.FileName + "."
+	return appLocalizer().TF("cli_open_no_folder", map[string]any{"Dir": quote(dir), "File": project.FileName})
 }
 
 func (c *cmd) help(args []string) int {
@@ -271,23 +271,27 @@ func (c *cmd) help(args []string) int {
 		args = nil
 	}
 	if len(args) > 1 {
-		return c.usageError("help takes at most one command name")
+		return c.usageError(c.T("cli_err_help_args"))
+	}
+	if len(args) == 1 && args[0] == "help" {
+		args = nil
 	}
 	if len(args) == 1 {
-		if !IsCommand(args[0]) || args[0] == "help" {
-			return c.usageError("unknown command " + quote(args[0]))
+		if !IsCommand(args[0]) {
+			return c.usageError(c.TF("cli_err_unknown_command", map[string]any{"Name": quote(args[0])}))
 		}
-		if u := ServerUsage(args[0]); u != "" {
+		if u := serverUsage(c.loc(), args[0]); u != "" {
 			c.out("%s\n", u)
 			return ExitOK
 		}
-		fs, _ := newFlags(args[0])
-		c.out("usage: pagezero %s [project-dir]%s\n", args[0], flagSummary(fs))
-		fs.SetOutput(c.env.Stdout)
-		fs.PrintDefaults()
+		fs, _ := newFlags(c, args[0])
+		c.out("%s\n", c.TF("cli_usage_cmd", map[string]any{"Name": args[0], "Flags": flagSummary(c, fs)}))
+		fs.VisitAll(func(f *flag.Flag) {
+			c.out("  -%s\n    \t%s\n", f.Name, f.Usage)
+		})
 		return ExitOK
 	}
-	c.out("usage: pagezero [flags] [file | project folder]   open the window\n       pagezero <command> ...\n\n%s\n", UsageText)
+	c.out("%s\n\n%s\n", c.T("cli_usage_window"), c.T("cli_usage_commands"))
 	return ExitOK
 }
 
@@ -302,28 +306,28 @@ type options struct {
 
 // newFlags makes the flag set of a command. The returned options are filled
 // by Parse.
-func newFlags(name string) (*flag.FlagSet, *options) {
+func newFlags(c *cmd, name string) (*flag.FlagSet, *options) {
 	o := &options{}
 	fs := flag.NewFlagSet("pagezero "+name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	fs.StringVar(&o.target, "target", "", "the target to use (default: the first target of pagezero.toml)")
+	fs.StringVar(&o.target, "target", "", c.T("cli_flag_target"))
 	switch name {
 	case "build":
-		fs.BoolVar(&o.json, "json", false, "print one JSON document instead of text")
-		fs.BoolVar(&o.rebuild, "rebuild", false, "build even when nothing changed since the last build")
+		fs.BoolVar(&o.json, "json", false, c.T("cli_flag_json"))
+		fs.BoolVar(&o.rebuild, "rebuild", false, c.T("cli_flag_rebuild"))
 	case "test":
-		fs.BoolVar(&o.json, "json", false, "print one JSON document instead of text")
-		fs.StringVar(&o.pattern, "run", "", "run only the tests whose name contains this text (any case)")
+		fs.BoolVar(&o.json, "json", false, c.T("cli_flag_json"))
+		fs.StringVar(&o.pattern, "run", "", c.T("cli_flag_run"))
 	}
 	return fs, o
 }
 
-func flagSummary(fs *flag.FlagSet) string {
+func flagSummary(c *cmd, fs *flag.FlagSet) string {
 	var b strings.Builder
 	fs.VisitAll(func(f *flag.Flag) {
 		b.WriteString(" [-" + f.Name)
 		if _, isBool := f.Value.(interface{ IsBoolFlag() bool }); !isBool {
-			b.WriteString(" value")
+			b.WriteString(" " + c.T("cli_flag_value"))
 		}
 		b.WriteString("]")
 	})
@@ -334,7 +338,7 @@ func flagSummary(fs *flag.FlagSet) string {
 // may come in any order; "--" ends the flags. ok is false when the command
 // must end with the returned code (an error, or -h).
 func (c *cmd) parse(name string, args []string) (o *options, code int, ok bool) {
-	fs, o := newFlags(name)
+	fs, o := newFlags(c, name)
 	var tail []string
 	for i, a := range args {
 		if a == "--" {
@@ -348,7 +352,7 @@ func (c *cmd) parse(name string, args []string) (o *options, code int, ok bool) 
 			if errors.Is(err, flag.ErrHelp) {
 				return o, c.help([]string{name}), false
 			}
-			return o, c.usageError(name + ": " + cleanFlagError(err)), false
+			return o, c.usageError(c.cleanFlagError(name, err)), false
 		}
 		rest := fs.Args()
 		if len(rest) == 0 {
@@ -359,7 +363,7 @@ func (c *cmd) parse(name string, args []string) (o *options, code int, ok bool) 
 	}
 	pos = append(pos, tail...)
 	if len(pos) > 1 {
-		return o, c.usageError(name + ": more than one project folder given (" + quote(pos[0]) + " and " + quote(pos[1]) + ")"), false
+		return o, c.usageError(c.TF("cli_err_more_folders", map[string]any{"Cmd": name, "A": quote(pos[0]), "B": quote(pos[1])})), false
 	}
 	if len(pos) == 1 {
 		o.dir = pos[0]
@@ -367,14 +371,19 @@ func (c *cmd) parse(name string, args []string) (o *options, code int, ok bool) 
 	return o, 0, true
 }
 
-// cleanFlagError turns the flag package's messages into plain ones.
-func cleanFlagError(err error) string {
+// cleanFlagError words the flag package's errors in the language of the run.
+func (c *cmd) cleanFlagError(name string, err error) string {
 	s := err.Error()
-	s = strings.TrimPrefix(s, "flag provided but not defined: ")
-	if s != err.Error() {
-		return "unknown flag " + quote(s)
+	d := map[string]any{"Cmd": name}
+	if f := strings.TrimPrefix(s, "flag provided but not defined: "); f != s {
+		d["Flag"] = quote(f)
+		return c.TF("cli_err_unknown_flag", d)
 	}
-	return s
+	if f := strings.TrimPrefix(s, "flag needs an argument: "); f != s {
+		d["Flag"] = quote(f)
+		return c.TF("cli_err_flag_needs_value", d)
+	}
+	return c.TF("cli_err_flag_bad", d)
 }
 
 // quote shows an argument from the command line in a message.

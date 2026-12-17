@@ -54,12 +54,11 @@ func main() {
 	smokeReport := flag.String("smoke-report", "", "write the window's state (tabs, project, open question) to this JSON file as it changes (for tools/smoke)")
 	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: [ui] language in settings.toml, else the system")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: pagezero [flags] [file | project folder]")
-		fmt.Fprintln(flag.CommandLine.Output(), "       pagezero <command> ...")
+		fmt.Fprintln(flag.CommandLine.Output(), cli.WindowUsage())
 		fmt.Fprintln(flag.CommandLine.Output())
 		flag.PrintDefaults()
 		fmt.Fprintln(flag.CommandLine.Output())
-		fmt.Fprintln(flag.CommandLine.Output(), cli.UsageText)
+		fmt.Fprintln(flag.CommandLine.Output(), cli.UsageText())
 	}
 	flag.Parse()
 	if *showVersion {

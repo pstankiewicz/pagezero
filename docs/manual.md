@@ -440,8 +440,10 @@ the problems of `pagezero.toml`, and exit code 2.
 
 **Language.** `build`, `test` and `run` word their summaries, errors and
 next steps in the language of the settings (`[ui] language`, section 20):
-Polish settings give Polish text. The help text of the commands stays English,
-and so do the messages of the compilers and tools themselves, the words
+Polish settings give Polish text. The same goes for the help text of every
+command (`-h`, `help <command>`) and for the usage errors (an unknown command or
+flag): one language per run, never a mix. The messages of the compilers and
+tools themselves stay as they are, the words
 `error` and `warning` in a problem line (the line format is the same in every
 language) and the JSON field names.
 
