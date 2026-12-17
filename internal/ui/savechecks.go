@@ -51,11 +51,11 @@ func (s *state) saveAsks(od *openDoc) bool {
 			lines = append(lines, s.tr.TF("save_multi_ro", args))
 		}
 		if askUndo {
-			key := "save_multi_undo"
-			if !s.histKeeps(od) {
-				key += "_off"
+			if s.histKeeps(od) {
+				lines = append(lines, s.tr.T("save_multi_undo"))
+			} else {
+				lines = append(lines, s.tr.T("save_multi_undo_off"))
 			}
-			lines = append(lines, s.tr.T(key))
 		}
 		s.saveQuestion(od, s.tr.TF("save_multi_title", args), strings.Join(lines, "\n"), s.tr.T("save_multi_yes"),
 			func() {
