@@ -261,6 +261,16 @@ func serverUsage(tr *i18n.Localizer, name string) string {
 	return ""
 }
 
+// ServerFlagError is the error line of a flag a server does not know.
+func ServerFlagError(name, flag string) string {
+	return "pagezero " + name + ": " + appLocalizer().TF("cli_err_unknown_flag", map[string]any{"Flag": quote(flag)})
+}
+
+// ServerFoldersError is the error line of two project folders given to a server.
+func ServerFoldersError(name, a, b string) string {
+	return "pagezero " + name + ": " + appLocalizer().TF("cli_err_more_folders_server", map[string]any{"A": quote(a), "B": quote(b)})
+}
+
 // NoFolderText is what a project folder that does not exist is told.
 func NoFolderText(dir string) string {
 	return appLocalizer().TF("cli_open_no_folder", map[string]any{"Dir": quote(dir), "File": project.FileName})
