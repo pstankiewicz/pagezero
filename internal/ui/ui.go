@@ -226,7 +226,7 @@ type state struct {
 	pad                    scratchUI   // the 6502 scratchpad
 	prev                   previewPanel
 	trust                  trustState
-	ext                    extUI // outside changes to open files (extdisk.go)
+	ext                    extUI    // outside changes to open files (extdisk.go)
 	mega65Warned           bool     // the Windows network warning of the MEGA65 debugger was accepted in this run
 	hw                     hwUI     // real hardware: the next job's target, cached checks
 	lastJob                jobKind  // the kind of the last build, run or debug asked for
