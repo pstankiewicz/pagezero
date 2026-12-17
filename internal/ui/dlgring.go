@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"image"
+
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"gioui.org/op/clip"
 )
 
 // dlgRing is the keyboard focus ring of a dialog: Tab and Shift+Tab walk
@@ -95,7 +98,10 @@ func (r *dlgRing) button(gtx layout.Context) (focused, pressed bool) {
 
 // end closes a frame of drawing.
 func (r *dlgRing) end(gtx layout.Context) {
-	event.Op(gtx.Ops, &r.park) // the parking tag is on screen, so it can hold the focus
+	// The parking tag is on screen, so it can hold the focus: a 1 px area.
+	cl := clip.Rect{Max: image.Pt(1, 1)}.Push(gtx.Ops)
+	event.Op(gtx.Ops, &r.park)
+	cl.Pop()
 	r.n, r.next, r.fire = r.next, 0, false
 	if r.cur >= r.n {
 		r.cur = 0
