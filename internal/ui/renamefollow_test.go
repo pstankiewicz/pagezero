@@ -47,6 +47,10 @@ func fillHolders(s *state, root, rel string) {
 	s.fb.ff.files = []search.FileResult{{Rel: rel, Path: abs}}
 	s.fb.ff.want = &ffPos{rel: rel, line: 1}
 	s.bulk = &bulkUndo{files: []bulkFile{{rel: rel}}}
+	s.ctl.Bookmarks.Set(rel, 1, "b")
+	if len(s.ctl.Breakpoints.List()) == 0 {
+		s.ctl.Breakpoints.Toggle(rel, 1)
+	}
 }
 
 func TestRenameReachesEveryPathHolder(t *testing.T) {
@@ -74,7 +78,11 @@ func TestRenameReachesEveryPathHolder(t *testing.T) {
 			if ph.paths == nil {
 				continue
 			}
-			for _, p := range ph.paths() {
+			ps := ph.paths()
+			if ph.name == "marks" && len(ps) < 2 {
+				t.Errorf("marks list %v; the bookmark and the breakpoint were not set", ps)
+			}
+			for _, p := range ps {
 				seen++
 				if holdsPath(p, olds...) {
 					t.Errorf("%s still holds %q", ph.name, p)
@@ -184,5 +192,55 @@ func TestSkippedFilesMessageIsPlural(t *testing.T) {
 			}
 			seen[msg] = true
 		}
+	}
+}
+
+// TestRenameDoesNotChangeSharedResults renames while another goroutine reads
+// the profile, timeline and coverage results the way a debug session's
+// readers do; with -race a rename that changes them in place is reported.
+func TestRenameDoesNotChangeSharedResults(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.asm": "nop\n", "inc.asm": "rts\n"}, "main.asm")
+	s := h.s
+	root := s.ws.Project.Root
+	fillHolders(s, root, "inc.asm")
+	a, tl, cov := s.keep.a, s.keep.tl, s.keep.cov
+	stop := make(chan struct{})
+	done := make(chan int)
+	go func() {
+		n := 0
+		for {
+			select {
+			case <-stop:
+				done <- n
+				return
+			default:
+			}
+			for _, hot := range a.Hot {
+				n += len(hot.File)
+			}
+			for f, m := range a.Heat {
+				n += len(f) + len(m)
+			}
+			for _, r := range tl.Routines {
+				n += len(r.File)
+			}
+			for _, f := range cov.Files {
+				n += len(f.Path)
+			}
+			cov.StateOf("inc.asm", 1)
+		}
+	}()
+	names := []string{"inc.asm", "inc2.asm"}
+	for i := 0; i < 50; i++ {
+		from, to := filepath.Join(root, names[i%2]), filepath.Join(root, names[(i+1)%2])
+		s.renamePath(from, to)
+	}
+	close(stop)
+	<-done
+	if a.Hot[0].File != "inc.asm" || tl.Routines[0].File != "inc.asm" || cov.Files[0].Path != "inc.asm" {
+		t.Fatal("a shared result was changed")
+	}
+	if s.keep.a.Hot[0].File != "inc.asm" || s.keep.cov.Files[0].Path != "inc.asm" {
+		t.Fatalf("not back after 50 renames: %q", s.keep.a.Hot[0].File)
 	}
 }

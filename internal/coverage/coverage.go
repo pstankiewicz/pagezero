@@ -278,23 +278,28 @@ func (r *Report) WriteText(w io.Writer) error {
 	return err
 }
 
-// MapFiles renames the files of the report: f gives the new name of a file
-// and whether it changed.
-func (r *Report) MapFiles(f func(string) (string, bool)) {
+// MapFiles returns the report with the files renamed: f gives the new name of
+// a file and whether it changed. The report itself is not changed (it may be
+// shared with other goroutines); r is returned when no file moves.
+func (r *Report) MapFiles(f func(string) (string, bool)) *Report {
 	if r == nil {
-		return
+		return nil
 	}
-	changed := false
+	var files []File
 	for i := range r.Files {
 		if n, ok := f(r.Files[i].Path); ok {
-			r.Files[i].Path, changed = n, true
+			if files == nil {
+				files = append([]File(nil), r.Files...)
+			}
+			files[i].Path = n
 		}
 	}
-	if !changed {
-		return
+	if files == nil {
+		return r
 	}
-	r.idx = make(map[string]int, len(r.Files))
-	for i := range r.Files {
-		r.idx[r.Files[i].Path] = i
+	c := &Report{Files: files, Truncated: r.Truncated, idx: make(map[string]int, len(files))}
+	for i := range files {
+		c.idx[files[i].Path] = i
 	}
+	return c
 }

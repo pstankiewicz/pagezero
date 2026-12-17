@@ -87,10 +87,38 @@ func (s *state) pathHolders() []pathHolder {
 			f(abs, rel)
 		}
 	}
-	add("marks", s.moveMarks, nil)
+	add("marks", s.moveMarks, func() []string {
+		var out []string
+		for _, b := range s.ctl.Bookmarks.List() {
+			out = append(out, b.File)
+		}
+		for _, b := range s.ctl.Breakpoints.List() {
+			out = append(out, b.File)
+		}
+		return out
+	})
+	// The history keeps its versions under keys of the old path; a test reads
+	// them with the store (TestLocalHistoryFollowsFileRename).
 	add("history", s.histMove, nil)
-	add("debug", s.debugFollow, nil)
-	add("toml", s.tomlFollow, nil)
+	add("debug", s.debugFollow, func() []string {
+		var out []string
+		if r := s.ctl.Status().Result; r != nil && r.Debug != nil {
+			out = append(out, r.Debug.Files()...)
+		}
+		if s.infoOverride != nil {
+			out = append(out, s.infoOverride.Files()...)
+		}
+		return out
+	})
+	add("toml", s.tomlFollow, func() []string {
+		var out []string
+		if p := s.ws.Project; p != nil {
+			for _, t := range p.Targets {
+				out = append(out, t.Sources...)
+			}
+		}
+		return out
+	})
 	add("side files", s.sideFilesFollow, nil)
 	add("git", func(string, string) { s.gitDirty() }, nil)
 	add("tabs", mv(s.followTabs), s.tabPaths)
@@ -142,7 +170,7 @@ func (s *state) pathHolders() []pathHolder {
 		}
 		return out
 	})
-	add("coverage", mv(func(_, rel func(string) (string, bool)) { s.keep.cov.MapFiles(rel) }), func() []string {
+	add("coverage", mv(func(_, rel func(string) (string, bool)) { s.keep.cov = s.keep.cov.MapFiles(rel) }), func() []string {
 		var out []string
 		if c := s.keep.cov; c != nil {
 			for _, f := range c.Files {
@@ -152,8 +180,8 @@ func (s *state) pathHolders() []pathHolder {
 		return out
 	})
 	add("profile", mv(func(_, rel func(string) (string, bool)) {
-		s.keep.a.MapFiles(rel)
-		s.keep.tl.MapFiles(rel)
+		s.keep.a = s.keep.a.MapFiles(rel)
+		s.keep.tl = s.keep.tl.MapFiles(rel)
 	}), func() []string {
 		var out []string
 		if a := s.keep.a; a != nil {
@@ -174,10 +202,17 @@ func (s *state) pathHolders() []pathHolder {
 	add("problems", mv(func(_, rel func(string) (string, bool)) {
 		s.probs.MapFiles(rel)
 		for _, ps := range s.probSlices() {
+			var c []problems.Problem // a copy: the old slice may be shared
 			for i := range *ps {
 				if n, ok := rel((*ps)[i].File); ok {
-					(*ps)[i].File = n
+					if c == nil {
+						c = append([]problems.Problem(nil), *ps...)
+					}
+					c[i].File = n
 				}
+			}
+			if c != nil {
+				*ps = c
 			}
 		}
 		for k, v := range s.asmt.markVer {

@@ -313,31 +313,40 @@ func (a *Analysis) CyclesAt(file string, line int) uint64 {
 	return a.Heat[file][line]
 }
 
-// MapFiles renames the files of the routines and of the line heat: f gives
-// the new name of a file and whether it changed.
-func (a *Analysis) MapFiles(f func(string) (string, bool)) {
+// MapFiles returns the analysis with the files of the routines and of the line
+// heat renamed: f gives the new name of a file and whether it changed. The
+// analysis itself is not changed (it may be shared with other goroutines); a
+// is returned when no file moves.
+func (a *Analysis) MapFiles(f func(string) (string, bool)) *Analysis {
 	if a == nil {
-		return
+		return nil
 	}
+	c := *a
+	changed, copied := false, false
 	for i := range a.Hot {
 		if n, ok := f(a.Hot[i].File); ok {
-			a.Hot[i].File = n
-		}
-	}
-	var heat map[string]map[int]uint64
-	for k, v := range a.Heat {
-		if n, ok := f(k); ok {
-			if heat == nil {
-				heat = make(map[string]map[int]uint64, len(a.Heat))
-				for k2, v2 := range a.Heat {
-					heat[k2] = v2
-				}
+			if !copied {
+				c.Hot, copied = append([]Hot(nil), a.Hot...), true
 			}
-			delete(heat, k)
-			heat[n] = v
+			c.Hot[i].File, changed = n, true
 		}
 	}
-	if heat != nil {
-		a.Heat = heat
+	for k := range a.Heat {
+		if _, ok := f(k); ok {
+			c.Heat = make(map[string]map[int]uint64, len(a.Heat))
+			for k2, v := range a.Heat {
+				n, ok := f(k2)
+				if !ok {
+					n = k2
+				}
+				c.Heat[n] = v
+			}
+			changed = true
+			break
+		}
 	}
+	if !changed {
+		return a
+	}
+	return &c
 }
