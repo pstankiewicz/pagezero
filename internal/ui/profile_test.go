@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -377,5 +378,33 @@ func TestJoinNoteNeverStartsASentenceInLowerCase(t *testing.T) {
 		if got := joinNote(in, "from the last debug session"); got != want {
 			t.Errorf("joinNote(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A routine name wider than the Profile table's name column ends with an
+// ellipsis (B18-N3).
+func TestProfileLongNameEndsWithEllipsis(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	addr, _ := basicLineAddr(t, r)
+	r.fake.Prof = &profiler.Profile{Total: 1000, Instrs: []profiler.InstrStat{{Addr: addr, Cycles: 900, Count: 30, Func: addr}}}
+	r.s.disp.Do(ide.CmdProfileStart)
+	r.waitFor("counting", func() bool {
+		return r.s.dbgStatus.Profile.Mode == ide.ProfileCounting && !r.s.dbgStatus.Profile.Busy
+	})
+	r.s.disp.Do(ide.CmdProfileStop)
+	r.waitFor("a result", func() bool { return r.s.dbgStatus.Profile.Analysis != nil })
+	long := "main_loop_with_a_rather_long_routine_name"
+	r.s.dbgStatus.Profile.Analysis.Hot[0].Name = long
+	r.s.dbg.tab = tabProfile
+	r.frame()
+	var drawn []string
+	textSpy = func(x string) { drawn = append(drawn, x) }
+	r.frame()
+	textSpy = nil
+	want := long[:24] + "…"
+	if !slices.Contains(drawn, want) {
+		t.Errorf("no %q among %q", want, drawn)
 	}
 }
