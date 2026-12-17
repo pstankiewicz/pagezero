@@ -820,6 +820,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &st.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 
 	// The router knows the tag only after the frame that registered its
 	// filters, so the request is repeated until the focus is there.
@@ -951,6 +952,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 	}
 	kit.Card(gtx.Ops, gtx, box)
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad

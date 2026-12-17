@@ -179,6 +179,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &m.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 
 	if m.focus {
 		m.focus = false
@@ -274,6 +275,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/3, 0), (win.X+boxW)/2, max((win.Y-boxH)/3, 0)+boxH)
 	_ = areaS(gtx, &m.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(m.title)) // also takes the key focus
 	kit.Card(gtx.Ops, gtx, box)
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	s.drawRunFont(gtx, image.Pt(box.Min.X+pad, box.Min.Y+pad), m.title, titleSp, tok().Text, innerW, font.Font{Typeface: s.th.Face, Weight: font.Bold})
 	func() {

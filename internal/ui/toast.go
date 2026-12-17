@@ -72,6 +72,9 @@ type toastAct struct {
 	label   string
 	act     func()
 	primary bool // the main action: the accent fill
+	// danger marks an action that loses the user's work. The keyboard never
+	// starts on it (Focus Notifications picks the safe primary instead).
+	danger bool
 }
 
 // notice is what a caller says about a toast.
@@ -135,6 +138,11 @@ type toastUI struct {
 	focusReq bool
 	fsel     int
 	rect     image.Rectangle // the stack in the last frame
+	// dlg is the box of the open dialog, set by its layout in this frame
+	// (empty when none): the stack keeps clear of it.
+	dlg image.Rectangle
+	// dlgUsed is the dialog box the last frame kept the stack clear of.
+	dlgUsed image.Rectangle
 	// rightW is the width of the panel at the right edge of the window
 	// (the tutorial), which the stack keeps clear of.
 	rightW int
@@ -255,7 +263,45 @@ func (s *state) focusToasts() {
 		s.status = s.tr.T("toast_none")
 		return
 	}
-	u.focusReq, u.fsel = true, 0
+	if s.dialogOpen() {
+		// A dialog holds the keyboard; its toast buttons work with the mouse.
+		s.status = s.tr.T("status_close_dialog_first")
+		return
+	}
+	u.focusReq, u.fsel = true, u.defaultFocus()
+}
+
+// defaultFocus is the button Focus Notifications starts on: the first
+// primary action that is not destructive, else the first action that is not
+// destructive, else the first button (a toast with only a danger action
+// starts on its close button, so Enter never destroys work).
+func (u *toastUI) defaultFocus() int {
+	bs := u.buttons()
+	first := -1
+	for i, b := range bs {
+		if b.act < 0 {
+			continue
+		}
+		a := b.t.acts[b.act]
+		if a.danger {
+			continue
+		}
+		if a.primary {
+			return i
+		}
+		if first < 0 {
+			first = i
+		}
+	}
+	if first >= 0 {
+		return first
+	}
+	for i, b := range bs {
+		if b.act < 0 {
+			return i
+		}
+	}
+	return 0
 }
 
 // shownToasts returns the visible toasts, newest first.
@@ -388,7 +434,7 @@ const (
 	toastPad   unit.Dp = 12
 	toastGap   unit.Dp = 8
 	toastLine  unit.Dp = 18
-	toastMaxLn         = 3
+	toastMaxLn         = 12
 )
 
 var toastTextSp = unit.Sp(13)
@@ -483,6 +529,8 @@ func (s *state) toastKeys(gtx layout.Context) {
 func (s *state) layoutToasts(gtx layout.Context) {
 	s.toastFrame(gtx)
 	u := &s.toasts
+	dlg := u.dlg
+	u.dlg, u.dlgUsed = image.Rectangle{}, dlg
 	if u.frames < 3 {
 		u.frames++
 	}
@@ -529,7 +577,9 @@ func (s *state) layoutToasts(gtx layout.Context) {
 		bottom = min(bottom, max(gb-margin, total+margin))
 	}
 	top := max(bottom-total, margin)
-	u.rect = image.Rect(right-w, top, right, bottom)
+	u.rect = toastClearOf(image.Rect(right-w, top, right, bottom), dlg, margin)
+	top, bottom = u.rect.Min.Y, u.rect.Max.Y
+	right = u.rect.Max.X
 
 	// The stack is one pointer area holding the cards' buttons, so the
 	// pointer over any part of it pauses the clocks.
@@ -558,6 +608,35 @@ func (s *state) layoutToasts(gtx layout.Context) {
 		y += hs[i] + gap
 	}
 	st.Pop()
+}
+
+// toastReserve is the height at the bottom of the window that a dialog leaves
+// to the toast stack of the last frame (0 when there is none), so a toast
+// never covers the dialog's buttons (ux-principles 3.3, 5.3).
+func (s *state) toastReserve(gtx layout.Context) int {
+	h := s.toasts.rect.Dy()
+	if h <= 0 {
+		return 0
+	}
+	margin := gtx.Dp(theme.Space3)
+	return h + 2*margin + gtx.Dp(statusBarDp)
+}
+
+// toastClearOf moves the stack r so that it does not cover the dialog box
+// dlg: left of it when there is room, else above it, else (a dialog that
+// fills the window) where it was.
+func toastClearOf(r, dlg image.Rectangle, margin int) image.Rectangle {
+	if dlg.Empty() || !r.Overlaps(dlg) {
+		return r
+	}
+	w, h := r.Dx(), r.Dy()
+	if x := dlg.Min.X - margin; x-w >= margin {
+		return image.Rect(x-w, r.Min.Y, x, r.Max.Y)
+	}
+	if y := dlg.Min.Y - margin; y-h >= margin {
+		return image.Rect(r.Min.X, y-h, r.Max.X, y)
+	}
+	return r
 }
 
 // toastLines wraps the text and the detail of a toast for the width w.

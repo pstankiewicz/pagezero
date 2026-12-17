@@ -599,6 +599,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &td.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 
 	// The editors' events: any change recomputes the result.
 	for _, f := range td.fields {
@@ -719,6 +720,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 	box := image.Rect((win.X-boxW)/2, y0, (win.X+boxW)/2, y0+boxH)
 	_ = areaS(gtx, &td.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(td.title))
 	kit.Card(gtx.Ops, gtx, box)
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	// The title is the menu's command without its "…".

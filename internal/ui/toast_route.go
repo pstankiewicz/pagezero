@@ -53,8 +53,11 @@ func (s *state) buildToast(st ide.Status) {
 		s.notify(notice{kind: toastError, key: "build", text: s.status,
 			acts: []toastAct{s.openSettingsAct(setUltHost)}})
 	case ide.KindUltimateFailed:
-		act := toastAct{label: s.tr.T("toast_test_ultimate"), act: s.testUltimate, primary: true}
-		acts := []toastAct{act}
+		// A failure that is not one of the cases below (refused, no route,
+		// a bad answer) is mostly a wrong address: Settings first, the test
+		// second.
+		act := toastAct{label: s.tr.T("toast_test_ultimate"), act: s.testUltimate}
+		acts := []toastAct{s.openSettingsAct(setUltHost), act}
 		switch {
 		case errors.Is(st.Err, ultimate.ErrUnauth):
 			acts = []toastAct{s.openSettingsAct(setUltPassword)}
@@ -62,7 +65,6 @@ func (s *state) buildToast(st ide.Status) {
 			acts = []toastAct{s.openSettingsAct(setUltHost)}
 		case errors.Is(st.Err, ultimate.ErrTimeout):
 			// The next step is the timeout or the address; the test is second.
-			act.primary = false
 			acts = []toastAct{s.openSettingsAct(setUltTimeout), act}
 		}
 		s.notify(notice{kind: toastError, key: "build", text: s.status, acts: acts})
@@ -104,6 +106,12 @@ func (s *state) openToolsAct(id string) toastAct {
 			s.openTools(id)
 		}
 	}}
+}
+
+// dialogOpen reports whether a dialog or a question is open.
+func (s *state) dialogOpen() bool {
+	return s.modal != nil || s.td != nil || s.setd.open || s.xt.open || s.exw.open ||
+		s.np.open || s.rw.open || s.disk.rel.open
 }
 
 // closeDialogsForToast makes room for a dialog that a toast action opens:

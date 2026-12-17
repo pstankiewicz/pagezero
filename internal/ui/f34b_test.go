@@ -112,6 +112,7 @@ func TestMissingSettingMessagesHaveActions(t *testing.T) {
 			{"bad password", ide.Status{Kind: ide.KindUltimateFailed, Err: ultimate.ErrUnauth}, "settings", setUltPassword},
 			{"no address", ide.Status{Kind: ide.KindUltimateFailed, Err: ultimate.ErrNoAddress}, "settings", setUltHost},
 			{"timeout", ide.Status{Kind: ide.KindUltimateFailed, Err: ultimate.ErrTimeout}, "settings", setUltTimeout},
+			{"refused", ide.Status{Kind: ide.KindUltimateFailed, Err: ultimate.ErrRefused}, "settings", setUltHost},
 			{"open roms", ide.Status{Kind: ide.KindC64Only, C64Only: ide.C64OnlyOpenROMs}, "tools", 0},
 			{"no dialect", ide.Status{Kind: ide.KindNoDialect, DialectName: "BASIC 65"}, "tools", 0},
 		} {

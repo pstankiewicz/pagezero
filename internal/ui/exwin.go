@@ -399,6 +399,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &w.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 	if w.focus {
 		w.focus = false
 		gtx.Execute(key.FocusCmd{Tag: &w.search})
@@ -476,6 +477,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	box := image.Rect((win.X-boxW)/2, (win.Y-boxH)/2, (win.X+boxW)/2, (win.Y+boxH)/2)
 	_ = areaS(gtx, &w.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("examples_title")))
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("examples_title"), titleSp, tok().Text, boxW)

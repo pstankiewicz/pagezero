@@ -434,6 +434,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &np.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 
 	if np.focus {
 		np.focus = false
@@ -542,6 +543,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	np.boxR = box
 	_ = areaS(gtx, &np.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("newproj_title")))
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 	// The key tag for the controls after the name needs an area to take the
 	// focus; one pixel at the corner is enough.
 	_ = areaS(gtx, &np.nav, image.Rectangle{Min: box.Min, Max: box.Min.Add(image.Pt(1, 1))}, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("newproj_title")))
