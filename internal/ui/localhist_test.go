@@ -284,6 +284,12 @@ func TestLocalHistoryChangedBehindBackKeepsBoth(t *testing.T) {
 	// Make sure the stat differs even on a coarse clock.
 	h.s.cur.hSize++
 	h.lhSave("mine\n")
+	// The save asks before it replaces a file that changed outside.
+	if h.s.modal == nil {
+		t.Fatal("no question")
+	}
+	h.s.modal.btns[1].act() // Overwrite
+	h.s.modal = nil
 	time.Sleep(50 * time.Millisecond)
 	h.s.histStore().Wait()
 	vs := h.s.histStore().Versions(h.s.histKey(h.s.doc.Path))

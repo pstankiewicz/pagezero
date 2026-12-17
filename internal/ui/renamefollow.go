@@ -110,6 +110,18 @@ func (s *state) pathHolders() []pathHolder {
 		}
 		return out
 	})
+	add("debug here", mv(func(_, rel func(string) (string, bool)) {
+		if one := s.oneShot; one != nil {
+			if n, ok := rel(one.file); ok {
+				one.file = n
+			}
+		}
+	}), func() []string {
+		if one := s.oneShot; one != nil {
+			return []string{one.file}
+		}
+		return nil
+	})
 	add("toml", s.tomlFollow, func() []string {
 		var out []string
 		if p := s.ws.Project; p != nil {

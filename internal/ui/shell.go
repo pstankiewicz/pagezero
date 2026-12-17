@@ -996,6 +996,7 @@ func (s *state) onFocus() {
 	s.themeSync()  // and so may its light or dark look
 	s.expRefresh()
 	s.gitOnFocus()
+	s.extCheckAll()
 	s.sbar.branchDirty = true // the branch may have changed outside
 	s.musicOnFocus()
 }

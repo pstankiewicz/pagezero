@@ -47,6 +47,7 @@ func fillHolders(s *state, root, rel string) {
 	s.fb.ff.files = []search.FileResult{{Rel: rel, Path: abs}}
 	s.fb.ff.want = &ffPos{rel: rel, line: 1}
 	s.bulk = &bulkUndo{files: []bulkFile{{rel: rel}}}
+	s.oneShot = &oneShotBP{file: rel, line: 1, created: true}
 	s.ctl.Bookmarks.Set(rel, 1, "b")
 	if len(s.ctl.Breakpoints.List()) == 0 {
 		s.ctl.Breakpoints.Toggle(rel, 1)
@@ -242,5 +243,27 @@ func TestRenameDoesNotChangeSharedResults(t *testing.T) {
 	}
 	if s.keep.a.Hot[0].File != "inc.asm" || s.keep.cov.Files[0].Path != "inc.asm" {
 		t.Fatalf("not back after 50 renames: %q", s.keep.a.Hot[0].File)
+	}
+}
+
+// A Debug to Here breakpoint made before a rename is still found, and taken
+// away, under the new name.
+func TestRenameMovesTheDebugHereBreakpoint(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.asm": "start\n\tnop\n"}, "main.asm")
+	s := h.s
+	root := s.ws.Project.Root
+	s.ctl.ToggleBreakpoint("main.asm", 2)
+	s.oneShot = &oneShotBP{file: "main.asm", line: 2, created: true}
+	from, to := filepath.Join(root, "main.asm"), filepath.Join(root, "start.asm")
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+	s.renamePath(from, to)
+	if s.oneShot.file != "start.asm" {
+		t.Fatalf("one-shot file %q", s.oneShot.file)
+	}
+	s.dropOneShot()
+	if bs := s.ctl.Breakpoints.List(); len(bs) != 0 {
+		t.Fatalf("breakpoints left: %v", bs)
 	}
 }

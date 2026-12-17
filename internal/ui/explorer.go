@@ -618,6 +618,7 @@ func (s *state) dropDeleted(gone []*node) {
 	if len(gone) == 0 {
 		return
 	}
+	s.staleAfterDelete()
 	isGone := func(n *node) bool {
 		for _, g := range gone {
 			if g == n {
