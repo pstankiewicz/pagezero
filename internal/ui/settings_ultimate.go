@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"runtime"
 	"strings"
 	"unicode/utf8"
@@ -31,6 +32,9 @@ type settingsEdit struct {
 const ultPwMarker = "*"
 
 func (s *state) ultPwStored() bool { return s.setd.set.Ultimate.Secret != "" }
+
+// ultPwInFile is whether the password sits in the settings file.
+func (s *state) ultPwInFile() bool { return s.setd.set.Ultimate.Password != "" }
 
 // settingsLoadPassword runs on the reload goroutine: whether the keychain
 // holds a password.
@@ -108,16 +112,15 @@ func (s *state) settingsEditCommit() {
 			st.edit = settingsEdit{}
 			return
 		}
-		if !st.pwSupported {
-			st.edit = settingsEdit{}
-			st.note = s.ultPick(s.tr.T("settings_hw_ult_pw_nostore_err"), s.tr.T("settings_hw_ult_pw_nostore_err_linux"))
-			return
-		}
 		if len(pw) > 256 {
 			st.note = s.tr.T("settings_hw_ult_pw_bad")
 			return
 		}
 		st.edit = settingsEdit{}
+		if !st.pwSupported {
+			s.askPasswordInFile(path, pw)
+			return
+		}
 		ctl := s.ctl
 		s.settingsWrite(func(x *settings.Settings) { x.Ultimate.Secret = ultPwMarker },
 			func() error { return ctl.SetUltimatePassword(pw) })
@@ -125,10 +128,39 @@ func (s *state) settingsEditCommit() {
 	}
 }
 
-// ultClearPassword removes the password from the keychain.
+// askPasswordInFile asks once whether the password may go to the settings
+// file (a system with no credential store). No means nothing is written. The
+// password lives only in the closure until the answer.
+func (s *state) askPasswordInFile(path, pw string) {
+	st := &s.setd
+	s.showModal(s.tr.T("settings_hw_ult_pw_consent_title"), s.tr.T("settings_hw_ult_pw_consent_msg"),
+		modalBtn{label: s.tr.T("settings_hw_ult_pw_consent_yes"), def: true, act: func() {
+			s.settingsWrite(func(x *settings.Settings) { x.Ultimate.Password = pw },
+				func() error { return settings.SetUltimatePasswordFile(path, pw) })
+			st.note = s.tr.T("settings_hw_ult_pw_saved_file")
+		}},
+		modalBtn{label: s.tr.T("settings_hw_ult_pw_consent_no"), cancel: true, act: func() {
+			st.note = s.tr.T("settings_hw_ult_pw_not_saved")
+		}})
+}
+
+// ultClearPassword removes the password from the keychain, or from the
+// settings file where it lives.
 func (s *state) ultClearPassword() {
 	st := &s.setd
 	if !st.loaded || s.cfg == nil {
+		return
+	}
+	if !s.ultPwStored() && s.ultPwInFile() {
+		path, failMsg := s.cfg.SettingsPath(), s.tr.T("settings_hw_ult_pw_clear_fail")
+		s.settingsWrite(func(x *settings.Settings) { x.Ultimate.Password = "" },
+			func() error {
+				if err := settings.RemoveUltimatePasswordFile(path); err != nil {
+					return errors.New(failMsg)
+				}
+				return nil
+			})
+		st.note = s.tr.T("settings_hw_ult_pw_cleared_file")
 		return
 	}
 	if !s.ultPwStored() {
@@ -195,7 +227,7 @@ func (s *state) ultTimeoutValue() string {
 }
 
 func (s *state) ultClearValue() string {
-	if s.ultPwStored() {
+	if s.ultPwStored() || s.ultPwInFile() {
 		return s.tr.T("settings_hw_ult_clear_value")
 	}
 	return s.tr.T("settings_hw_ult_clear_none")

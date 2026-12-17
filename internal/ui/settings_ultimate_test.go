@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -115,15 +116,70 @@ func TestUltimateSettingsRows(t *testing.T) {
 }
 
 func TestUltimatePasswordNoKeychain(t *testing.T) {
-	h := ultRig(t, secret.Unsupported())
-	s := h.s
-	s.typeInRow(setUltPassword, "s3cret-pw")
-	h.settleSettings()
-	if s.setd.note != s.tr.T("settings_hw_ult_pw_nostore_err") {
-		t.Errorf("note %q", s.setd.note)
+	file := func(h *harness) string {
+		data, _ := os.ReadFile(h.s.cfg.SettingsPath())
+		return string(data)
 	}
-	if data, _ := os.ReadFile(s.cfg.SettingsPath()); strings.Contains(string(data), "s3cret-pw") {
-		t.Error("the password went to settings.toml")
+	t.Run("no", func(t *testing.T) {
+		h := ultRig(t, secret.Unsupported())
+		s := h.s
+		s.typeInRow(setUltPassword, "s3cret-pw")
+		h.settleSettings()
+		if s.modal == nil || s.modal.msg != s.tr.T("settings_hw_ult_pw_consent_msg") {
+			t.Fatalf("no consent question: %+v", s.modal)
+		}
+		if strings.Contains(file(h), "s3cret-pw") {
+			t.Fatal("the password was written before the answer")
+		}
+		s.cancelModal()
+		h.settleSettings()
+		if strings.Contains(file(h), "s3cret-pw") || s.setd.note != s.tr.T("settings_hw_ult_pw_not_saved") {
+			t.Errorf("after No: note %q file %q", s.setd.note, file(h))
+		}
+		s.checkNoPassword(t, "s3cret-pw")
+	})
+	t.Run("yes", func(t *testing.T) {
+		h := ultRig(t, secret.Unsupported())
+		s := h.s
+		s.typeInRow(setUltPassword, "s3cret-pw")
+		s.modal.btns[modalDefault(s.modal.btns)].act()
+		s.modal = nil
+		h.settleSettings()
+		if !strings.Contains(file(h), "s3cret-pw") {
+			t.Fatalf("the password is not in the file:\n%s", file(h))
+		}
+		if fi, err := os.Stat(s.cfg.SettingsPath()); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+			t.Errorf("mode %v %v", fi, err)
+		}
+		row := s.setd.rows[settingsRowOfNoT(s, setUltPassword)]
+		if v := s.settingsValue(row); v != s.tr.T("settings_hw_ult_pw_file") {
+			t.Errorf("row value %q", v)
+		}
+		s.checkNoPassword(t, "s3cret-pw")
+		// Clear removes it from the file.
+		s.settingsSelect(settingsRowOfNoT(s, setUltClear))
+		s.settingsToggle(s.setd.sel)
+		h.settleSettings()
+		if strings.Contains(file(h), "s3cret-pw") {
+			t.Errorf("Clear left it in the file:\n%s", file(h))
+		}
+		if v := s.settingsValue(row); v == s.tr.T("settings_hw_ult_pw_file") {
+			t.Error("the row still says in the file")
+		}
+	})
+}
+
+// checkNoPassword fails when the password shows in the status line, the
+// dialog note or the row values.
+func (s *state) checkNoPassword(t *testing.T, pw string) {
+	t.Helper()
+	if strings.Contains(s.status, pw) || strings.Contains(s.setd.note, pw) {
+		t.Errorf("password in status %q or note %q", s.status, s.setd.note)
+	}
+	for _, r := range s.setd.rows {
+		if strings.Contains(s.settingsValue(r), pw) {
+			t.Errorf("password in a row value")
+		}
 	}
 }
 
@@ -153,16 +209,16 @@ func TestToastActionsKeepOneDialog(t *testing.T) {
 	}
 }
 
-// The Linux keychain texts exist in both languages and name the keyring.
+// The Linux keychain texts exist in both languages.
 func TestUltimateLinuxKeyringTexts(t *testing.T) {
 	for _, lang := range []string{"en", "pl"} {
 		tr, err := i18n.New(lang)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, k := range []string{"settings_hw_ult_pw_nostore_err_linux", "settings_hw_ult_edit_pw_hint_linux"} {
+		for _, k := range []string{"settings_hw_ult_pw_nostore_linux", "settings_hw_ult_edit_pw_hint_file"} {
 			got := tr.T(k)
-			if got == k || !strings.Contains(got, "Secret Service") {
+			if got == k {
 				t.Errorf("%s: %s = %q", lang, k, got)
 			}
 		}

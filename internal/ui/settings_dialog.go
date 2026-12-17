@@ -911,7 +911,10 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	case st.note != "":
 		foot = st.note
 	case st.edit.active && st.edit.kind == setUltPassword:
-		foot = s.ultPick(s.tr.T("settings_hw_ult_edit_pw_hint"), s.tr.T("settings_hw_ult_edit_pw_hint_linux"))
+		foot = s.tr.T("settings_hw_ult_edit_pw_hint")
+		if st.loaded && !st.pwSupported {
+			foot = s.tr.T("settings_hw_ult_edit_pw_hint_file")
+		}
 	case st.edit.active:
 		foot = s.tr.T("settings_hw_ult_edit_hint")
 	case len(st.rows) == 0:
