@@ -48,70 +48,110 @@ func renamedValue(v, from, to string, fold bool) (string, bool) {
 	return to + rest, true
 }
 
-// renameInText rewrites the path strings of the values of pathKeys. Arrays
-// may span lines. A string with a backslash is not a valid project path and
-// is left alone.
+// renameInText rewrites the path strings of the values of pathKeys, in
+// arrays, in inline tables ({ path = "x" }) and over several lines. A string
+// with a backslash is not a valid project path and is left alone. It reads
+// the text once, left to right.
 func renameInText(text, from, to string, fold bool) (string, int) {
-	var b strings.Builder
-	count := 0
-	depth := 0 // open brackets of a path value that goes on in the next line
-	for len(text) > 0 {
-		line := text
-		if i := strings.IndexByte(text, '\n'); i >= 0 {
-			line, text = text[:i+1], text[i+1:]
-		} else {
-			text = ""
-		}
-		active := depth > 0
-		start := 0
-		if !active {
-			t := strings.TrimLeft(line, " \t")
-			k := strings.IndexByte(t, '=')
-			if k > 0 && pathKeys[strings.TrimSpace(t[:k])] {
-				active = true
-				start = len(line) - len(t) + k + 1
+	type frame struct {
+		table bool // an inline table, else an array
+		saved bool // cur before the frame was opened
+	}
+	var (
+		b       strings.Builder
+		stack   []frame
+		cur     bool // the value being read belongs to a path key
+		keyNext = true
+		count   int
+	)
+	i, n := 0, len(text)
+	for i < n {
+		c := text[i]
+		switch {
+		case c == '\n':
+			b.WriteByte(c)
+			i++
+			if len(stack) == 0 {
+				keyNext = true
 			}
-		}
-		if !active {
-			b.WriteString(line)
-			continue
-		}
-		b.WriteString(line[:start])
-		i := start
-	scan:
-		for i < len(line) {
-			switch c := line[i]; c {
-			case '#':
-				break scan
-			case '[':
-				depth++
-			case ']':
-				if depth > 0 {
-					depth--
-				}
-			case '"', '\'':
-				j := i + 1
-				for j < len(line) && line[j] != c {
-					if c == '"' && line[j] == '\\' {
-						j++
-					}
+		case c == '#':
+			j := strings.IndexByte(text[i:], '\n')
+			if j < 0 {
+				j = n - i
+			}
+			b.WriteString(text[i : i+j])
+			i += j
+		case keyNext && len(stack) == 0 && c == '[': // a table header: skip the line
+			j := strings.IndexByte(text[i:], '\n')
+			if j < 0 {
+				j = n - i
+			}
+			b.WriteString(text[i : i+j])
+			i += j
+			cur = false
+		case keyNext && (c == ' ' || c == '\t' || c == '\r' || c == ','):
+			b.WriteByte(c)
+			i++
+		case keyNext && c != '"' && c != '\'' && c != '}':
+			j := i
+			for j < n && text[j] != '=' && text[j] != '\n' {
+				j++
+			}
+			cur = pathKeys[strings.TrimSpace(text[i:j])]
+			keyNext = false
+			if j < n && text[j] == '=' {
+				j++
+			}
+			b.WriteString(text[i:j])
+			i = j
+		case c == '[':
+			stack = append(stack, frame{false, cur})
+			b.WriteByte(c)
+			i++
+		case c == '{':
+			stack = append(stack, frame{true, cur})
+			cur, keyNext = false, true
+			b.WriteByte(c)
+			i++
+		case c == ']' || c == '}':
+			if k := len(stack); k > 0 {
+				cur = stack[k-1].saved
+				stack = stack[:k-1]
+			}
+			keyNext = false
+			b.WriteByte(c)
+			i++
+		case c == ',':
+			if k := len(stack); k > 0 && stack[k-1].table {
+				keyNext = true
+			}
+			b.WriteByte(c)
+			i++
+		case c == '"' || c == '\'':
+			j := i + 1
+			for j < n && text[j] != c && text[j] != '\n' {
+				if c == '"' && text[j] == '\\' {
 					j++
 				}
-				if j >= len(line) {
-					break scan // unterminated: leave the rest
-				}
-				val := line[i+1 : j]
-				if nv, ok := renamedValue(val, from, to, fold); ok && !strings.Contains(val, `\`) {
-					b.WriteString(line[start:i])
-					b.WriteString(string(c) + nv + string(c))
-					start = j + 1
-					count++
-				}
-				i = j
+				j++
 			}
+			if j >= n || text[j] != c {
+				b.WriteString(text[i:j])
+				i = j
+				break
+			}
+			val := text[i+1 : j]
+			if nv, ok := renamedValue(val, from, to, fold); ok && cur && !strings.Contains(val, `\`) {
+				b.WriteString(string(c) + nv + string(c))
+				count++
+			} else {
+				b.WriteString(text[i : j+1])
+			}
+			i = j + 1
+		default:
+			b.WriteByte(c)
 			i++
 		}
-		b.WriteString(line[start:])
 	}
 	return b.String(), count
 }

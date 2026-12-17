@@ -741,10 +741,13 @@ func (s *state) renamePath(from, to string) {
 	}
 	s.moveMarks(from, to)
 	s.histMove(from, to)
+	s.tomlFollow(from, to)
+	s.gitDirty()
 	for _, od := range s.docs {
 		if np, ok := moved(od.doc.Path); ok {
 			od.doc.Path = np
 			od.relProj = nil // the project-relative name is stale
+			od.gitStale = true
 		}
 	}
 	for _, t := range s.gfx.tabs {

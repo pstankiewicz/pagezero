@@ -27,9 +27,10 @@ tracker = "goattracker"
 name = "disk"
 language = "disk"
 output = "build/disk.d64"
-
-[[targets.files]]
-path = "data/x.bin"
+files = [
+  { path = "data/x.bin" }, # keep
+  { name = "data/x.bin", path = 'data/y.bin' },
+]
 `
 
 func TestRenamePaths(t *testing.T) {
@@ -45,7 +46,7 @@ func TestRenamePaths(t *testing.T) {
 	if n, _ := RenamePaths(root, "music/a.sid", "music/b.sid"); n != 1 {
 		t.Fatalf("music n=%d", n)
 	}
-	if n, _ := RenamePaths(root, "data", "assets"); n != 1 {
+	if n, _ := RenamePaths(root, "data", "assets"); n != 2 {
 		t.Fatalf("data n=%d", n)
 	}
 	if n, _ := RenamePaths(root, "src/lib", "x"); n != 0 { // a name that is only a prefix of another
@@ -53,7 +54,7 @@ func TestRenamePaths(t *testing.T) {
 	}
 	data, _ := os.ReadFile(filepath.Join(root, FileName))
 	s := string(data)
-	for _, w := range []string{`"src/start.asm", # entry`, `'src/libs/util.asm'`, `["src/libs"]`, `"music/b.sid"`, `"music/a.sng"`, `"assets/x.bin"`} {
+	for _, w := range []string{`"src/start.asm", # entry`, `'src/libs/util.asm'`, `["src/libs"]`, `"music/b.sid"`, `"music/a.sng"`, `"assets/x.bin" }, # keep`, `name = "data/x.bin", path = 'assets/y.bin'`} {
 		if !strings.Contains(s, w) {
 			t.Errorf("missing %s in\n%s", w, s)
 		}
@@ -77,5 +78,24 @@ func TestRenamePathsRefusesInvalidResult(t *testing.T) {
 	after, _ := os.ReadFile(filepath.Join(root, FileName))
 	if string(before) != string(after) {
 		t.Fatal("file changed")
+	}
+}
+
+func TestRenamePathsLoaderPart(t *testing.T) {
+	root := writeProjectFile(t, loaderBase+`loader = "spindle"
+parts = [
+  { target = "intro" },
+  { file = "data/a.bin", load = 4096 },
+]
+`)
+	if n, err := RenamePaths(root, "data", "res"); err != nil || n != 1 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	p, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Targets[len(p.Targets)-1].Parts[1].File; got != "res/a.bin" {
+		t.Fatalf("part file %q", got)
 	}
 }
