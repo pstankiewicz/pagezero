@@ -294,15 +294,21 @@ func (c *cmd) help(args []string) int {
 			c.out("%s\n", u)
 			return ExitOK
 		}
-		fs, _ := newFlags(c, args[0])
-		c.out("%s\n", c.TF("cli_usage_cmd", map[string]any{"Name": args[0], "Flags": flagSummary(c, fs)}))
-		fs.VisitAll(func(f *flag.Flag) {
-			c.out("  -%s\n    \t%s\n", f.Name, f.Usage)
-		})
+		c.printUsage(c.env.Stdout, args[0])
 		return ExitOK
 	}
 	c.out("%s\n\n%s\n", c.T("cli_usage_window"), c.T("cli_usage_commands"))
 	return ExitOK
+}
+
+// printUsage writes the usage of the command name (build, test or run) and
+// the description of its flags.
+func (c *cmd) printUsage(w io.Writer, name string) {
+	fs, _ := newFlags(c, name)
+	fmt.Fprintf(w, "%s\n", c.TF("cli_usage_cmd", map[string]any{"Name": name, "Flags": flagSummary(c, fs)}))
+	fs.VisitAll(func(f *flag.Flag) {
+		fmt.Fprintf(w, "  -%s\n    \t%s\n", f.Name, f.Usage)
+	})
 }
 
 // options are the flags of the commands.
@@ -362,7 +368,10 @@ func (c *cmd) parse(name string, args []string) (o *options, code int, ok bool) 
 			if errors.Is(err, flag.ErrHelp) {
 				return o, c.help([]string{name}), false
 			}
-			return o, c.usageError(c.cleanFlagError(name, err)), false
+			// The error line and the usage of the command, like mcp, lsp and dap.
+			c.err("pagezero: %s\n", c.cleanFlagError(name, err))
+			c.printUsage(c.env.Stderr, name)
+			return o, ExitUsage, false
 		}
 		rest := fs.Args()
 		if len(rest) == 0 {

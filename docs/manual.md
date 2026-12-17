@@ -396,7 +396,9 @@ above. `pagezero <command> -h`, `pagezero <command> --help` and
 `pagezero help <command>` print the same help on the standard output and exit
 with 0, for every command including `mcp`, `lsp` and `dap`: the help is
 answered before a server starts, so it never waits for input. A flag the
-command does not know prints the usage on the standard error and exits with 2.
+command (`build`, `test`, `run`, `mcp`, `lsp`, `dap`) does not know prints the
+error line and the usage of that command on the standard error and exits with
+2. The window mode prints the error line and a hint to run `pagezero -h`.
 The text of a message is cut at 1000 characters and a command prints at most 1000
 problems.
 

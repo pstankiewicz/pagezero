@@ -126,7 +126,12 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"build", "-target"}, "needs a value"},
 	} {
 		code, out, errOut := exec(t, Env{}, c.args...)
-		if code != ExitUsage || out != "" || !strings.Contains(errOut, c.want) || !strings.Contains(errOut, "pagezero help") {
+		// A flag error prints the usage of the command, the others the hint.
+		hint := "pagezero help"
+		if len(c.args) > 1 && c.args[0] != "help" && c.want != "more than one project folder" {
+			hint = "usage: pagezero " + c.args[0]
+		}
+		if code != ExitUsage || out != "" || !strings.Contains(errOut, c.want) || !strings.Contains(errOut, hint) {
 			t.Errorf("%v: code %d, stdout %q, stderr %q", c.args, code, out, errOut)
 		}
 	}

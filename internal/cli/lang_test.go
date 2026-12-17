@@ -64,7 +64,7 @@ func TestUsageTextsFollowOneLanguage(t *testing.T) {
 			t.Errorf("%s help build:\n%s", lang, out)
 		}
 		_, _, errOut := exec(t, Env{}, "build", "-bogus")
-		if !strings.Contains(errOut, mine[2]) || !strings.Contains(errOut, mine[3]) {
+		if !strings.Contains(errOut, mine[2]) || !strings.Contains(errOut, mine[0]) || !strings.Contains(errOut, mine[4]) {
 			t.Errorf("%s bad flag:\n%s", lang, errOut)
 		}
 	}
