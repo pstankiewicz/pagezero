@@ -468,21 +468,33 @@ func TestBuildProblemsEndTheSession(t *testing.T) {
 	}
 }
 
-// A condition VICE refuses keeps the breakpoint unverified, with the reason,
-// in the event after the build (the debugger refuses it, so it is not set).
-func TestRefusedConditionStaysUnverified(t *testing.T) {
+// A condition, hit condition or log message that cannot be had keeps the
+// breakpoint unverified, with the reason, in the event after the build, and
+// the breakpoint is not set.
+func TestRefusedSettingsStayUnverified(t *testing.T) {
 	r := newRig(t, opts{})
 	r.init()
 	r.ok("launch", map[string]any{})
 	r.event("initialized")
 	src := map[string]any{"path": r.path("src/main.asm")}
-	r.ok("setBreakpoints", map[string]any{"source": src, "breakpoints": []any{map[string]any{"line": 3, "condition": "A $$ 1"}}})
+	r.ok("setBreakpoints", map[string]any{"source": src, "breakpoints": []any{
+		map[string]any{"line": 2, "condition": "A $$ 1"},
+		map[string]any{"line": 3, "hitCondition": "often"},
+		map[string]any{"line": 4, "logMessage": "x={"},
+	}})
 	r.ok("configurationDone", nil)
 	r.emu = <-r.sessions
-	ev := r.event("breakpoint")["breakpoint"].(map[string]any)
-	msg, _ := ev["message"].(string)
-	if ev["verified"] != false || !strings.Contains(msg, "condition") {
-		t.Fatalf("breakpoint event %v", ev)
+	for _, want := range []string{"condition", "hit condition", "log"} {
+		ev := r.event("breakpoint")["breakpoint"].(map[string]any)
+		msg, _ := ev["message"].(string)
+		if ev["verified"] != false || !strings.Contains(msg, want) {
+			t.Fatalf("want a message with %q: %v", want, ev)
+		}
+	}
+	for l := 2; l <= 4; l++ {
+		if b, ok := r.srv.controller().Breakpoints.Get("src/main.asm", l); !ok || !b.Disabled {
+			t.Errorf("line %d: %+v should be kept and not set", l, b)
+		}
 	}
 }
 
