@@ -21,7 +21,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Snippets with tab stops: your own files in PageZero's folder or in `.pagezero/snippets/` of a project, plus a few built in. They appear in the completion list and in Edit > Insert Snippet. Edit > Edit Snippets opens or makes your file, and mistakes in it show in the Problems panel.
 - Keyboard macros outside the Vim mode: Edit > Macros records, plays, saves and manages macros. Every play is one undo step, and a macro only runs editor steps, never a program or a script. See manual section 9.5.
 - Local history: every save keeps the previous text of the file in PageZero's own cache folder, never in the project. File > Local History lists the versions, shows a diff and restores one as a single undoable edit. The history follows a rename or move of the file. It can be turned off or capped in Settings. See manual section 9.4.
-- Changes made outside the editor: when the window gets the focus, an open file that changed on disk is reloaded if the tab has no unsaved edits, or a toast offers `Keep mine` or `Reload (lose my edits)`. A deleted file keeps its tab marked `(deleted)`, and Save asks before it overwrites a newer file or writes a gone one again. See manual section 9.6.
+- Changes made outside the editor: when the window gets the focus, an open file that changed on disk is reloaded if the tab has no unsaved edits, or a toast offers `Keep mine` or `Reload (lose my edits)`. A deleted file keeps its tab marked `(deleted)` (a rename offers `Follow to <name>`), and Save asks before it overwrites a newer file or writes a gone one; quitting carries on after the answer. Same-content rewrites give no notice. See manual 9.6.
 
 #### Debugging and analysis
 
