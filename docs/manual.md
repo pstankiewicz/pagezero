@@ -1621,7 +1621,9 @@ the window.
   keyboard; Ctrl+M, Ctrl+L and Ctrl+T on a Mac, where Option with a letter types a character); "all" clears a filter. The filters and the selected example are
   remembered between sessions. Up and Down move in the list. A line at the
   bottom says that Run works on a temporary copy: use Open as Project... to
-  keep your changes.
+  keep your changes. Tab and Shift+Tab walk the list, the search box, the
+  drop-downs and the buttons; Enter or Space presses the focused button, and
+  Enter in the list opens the example as a project (`Open as Project...`).
 - The right side starts with a screenshot of the example running (a small
   embedded picture of its own output, about 10 KB for all of them). An
   example without one (the X16 example, whose emulator has no screenshot
@@ -1665,7 +1667,9 @@ or `53266`) or mnemonics (`lax`); Polish letters can be typed without
 diacritics. The tag button narrows the list. The mouse wheel scrolls the list
 (a thin scroll bar shows when there are more entries than rows); Up and Down
 move in the list and keep the selection in view,
-Page Up and Page Down scroll the entry, Escape closes the panel. The
+Page Up and Page Down scroll the entry, Escape closes the panel. A search
+with no result clears the entry on the right, so no old entry stays under a
+list that is empty. The
 encyclopedia is a panel under the editor, not a window over it: the editor
 stays usable, so a snippet can be read next to the code it goes into, and the
 panel keeps its last entry while the program runs.
@@ -1777,7 +1781,8 @@ deflated (about 15 KB for all ten).
 ### 7.9 Tools and emulators
 
 `Tools > Tools and Emulators…` (also in the command palette) lists every
-external program and data file PageZero can use: the VICE emulators (C64,
+external program and data file PageZero can use (Tab and Shift+Tab walk its
+buttons; Enter or Space presses the focused one): the VICE emulators (C64,
 VIC-20, Plus/4, C128) and the C64 ROMs of your VICE, the assemblers, the C
 compilers, Prog8, MOSpeed, the Java runtime, exomizer, TSCrunch, dali, ZX0,
 clangd, git, sidreloc, Spindle (`spin`, [section 8.14](#814-irq-loaders-and-trackmo-builds-spindle)), the trackers and their exporters, your HVSC folder, the images of
@@ -3158,7 +3163,9 @@ The one exception is the menu bar on a Mac, which is the system's.
   Enter takes the default button (blue, with the focus ring), Esc cancels,
   Tab and the arrow keys move the focus. The exception is Replace in Files:
   its Replace button stays red but is the default, so Enter replaces and Esc
-  cancels.
+  cancels. When a question closes, the keyboard goes back to the
+  exact field that had it (the editor, a text field, a list), so you can keep
+  typing.
 - **Closing the window** with its close button (the red button on a Mac, the
   X on Windows and Linux, Alt+F4) asks about unsaved files the same way:
   Save, Don't Save or Cancel. Cancel keeps the window open; otherwise the
@@ -4375,7 +4382,8 @@ files opened from disk are looked at, not pictures, disk images, diffs or hex
 tabs.
 
 - **Tab without unsaved edits.** The tab follows the disk: the text is
-  reloaded, the cursor and the scroll position stay, and the status line says
+  reloaded, the cursor (with any extra cursors and selections) and the scroll
+  position stay, and the status line says
   that the file changed outside the editor and was reloaded.
 - **Tab with unsaved edits.** A toast says the file changed outside and the
   tab has unsaved edits. `Keep mine` keeps your text, and your next save
@@ -4407,6 +4415,22 @@ tabs.
   CRLF) of the file. A write made by the IDE itself (a rename, a refactoring,
   a tool that writes a file) over an open tab with unsaved edits is refused
   with a message, so your edits are never lost.
+
+**Saving.** Save asks before it does something that is hard to undo, and
+says what went wrong when it cannot save:
+
+- A file that is a symbolic link is saved through the link: the linked file is
+  written and the link stays a link. When the link points outside the project,
+  Save asks first.
+- A read-only file asks once before it is written; the answer holds for the
+  rest of that tab's life.
+- If you undo past a reload caused by an outside change and then save, Save
+  asks before it overwrites the version that came from outside. That version
+  is kept in the local history ([section 9.4](#94-local-history)).
+- A save that fails names the folder or the file that is the problem and
+  offers `Save As` to write the text somewhere else.
+- A file with mixed line endings (LF and CRLF) gives one notice per tab, the
+  first time you save it.
 
 A file that is touched or rewritten with the same content gives no notice. For
 a tab without unsaved edits the file is compared with the text of the tab. For
