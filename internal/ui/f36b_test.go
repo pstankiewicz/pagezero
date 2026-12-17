@@ -1,14 +1,16 @@
 package ui
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"gioui.org/io/semantic"
 	"image"
 	"net"
 	"os"
 	"strings"
-	"syscall"
 	"testing"
+	"time"
 
 	"pagezero/internal/secret"
 	"pagezero/internal/ultimate"
@@ -20,15 +22,26 @@ func TestUltimateErrorsPlainWords(t *testing.T) {
 	_, perr := ultimate.ParseAddress("10.0.0.1:99999")
 	_, nerr := ultimate.ParseAddress("8.8.8.8")
 	_, aerr := ultimate.ParseAddress("a b")
-	refused := &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+	// A real refused connection: a local port nobody listens on.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+	c, err := ultimate.New(ultimate.Config{Host: addr, Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, refused := c.Version(context.Background())
 	cases := []struct {
 		name string
 		err  error
 		key  string
 	}{
-		{"refused", ultimate.TransportErrForTest(refused), "ultimate_err_refused"},
+		{"refused", refused, "ultimate_err_refused"},
 		{"timeout", ultimate.ErrTimeout, "ultimate_err_timeout"},
-		{"host", ultimate.TransportErrForTest(&net.DNSError{Err: "no such host", Name: "x.invalid"}), "ultimate_err_no_host"},
+		{"host", fmt.Errorf("%w (lookup x.invalid)", ultimate.ErrNoHost), "ultimate_err_no_host"},
 		{"password", ultimate.ErrUnauth, "ultimate_err_password"},
 		{"port", perr, "ultimate_err_bad_port"},
 		{"not local", nerr, "ultimate_err_not_local"},

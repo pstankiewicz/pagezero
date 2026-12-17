@@ -452,6 +452,3 @@ func cleanErr(err error) string {
 	}
 	return clean(err.Error())
 }
-
-// TransportErrForTest exposes transportErr to the tests of other packages.
-func TransportErrForTest(err error) error { return transportErr(err) }
