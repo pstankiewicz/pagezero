@@ -1101,18 +1101,17 @@ func wrapExtra(widths []int, gap, avail int) int {
 // but the changes, whose buttons sit under the message box).
 func (s *state) gitFootItems() []gitFootBtn {
 	gp := &s.gp
-	t := s.tr.T
 	switch gp.tab {
 	case gitTabBranches:
 		has := gp.bsel < len(gp.branches)
 		other := has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current
 		return []gitFootBtn{
-			{t("git_btn_switch"), other, func() { s.gitActivate() }},
-			{t("git_btn_new_branch"), true, s.gitNewBranch},
-			{t("git_btn_merge"), other, s.gitMergeSelected},
-			{t("git_btn_rebase"), other, s.gitRebaseSelected},
-			{t("git_btn_history_of"), has, s.gitHistoryOf},
-			{t("git_btn_delete_branch"), s.gitCanDeleteBranch(), func() {
+			{s.tr.T("git_btn_switch"), other, func() { s.gitActivate() }},
+			{s.tr.T("git_btn_new_branch"), true, s.gitNewBranch},
+			{s.tr.T("git_btn_merge"), other, s.gitMergeSelected},
+			{s.tr.T("git_btn_rebase"), other, s.gitRebaseSelected},
+			{s.tr.T("git_btn_history_of"), has, s.gitHistoryOf},
+			{s.tr.T("git_btn_delete_branch"), s.gitCanDeleteBranch(), func() {
 				if gp.bsel < len(gp.branches) {
 					s.gitDeleteBranch(gp.branches[gp.bsel])
 				}
@@ -1120,37 +1119,37 @@ func (s *state) gitFootItems() []gitFootBtn {
 		}
 	case gitTabTags:
 		return []gitFootBtn{
-			{t("git_btn_new_tag"), true, s.gitNewTag},
-			{t("git_btn_delete_tag"), len(gp.tags) > 0, s.gitDeleteTag},
-			{t("git_btn_push_tags"), true, s.gitPushTags},
+			{s.tr.T("git_btn_new_tag"), true, s.gitNewTag},
+			{s.tr.T("git_btn_delete_tag"), len(gp.tags) > 0, s.gitDeleteTag},
+			{s.tr.T("git_btn_push_tags"), true, s.gitPushTags},
 		}
 	case gitTabStash:
 		has := len(gp.stashes) > 0
 		return []gitFootBtn{
-			{t("git_btn_stash_quick"), true, s.gitStashQuick},
-			{t("git_btn_stash_new"), true, s.gitStashNew},
-			{t("git_btn_stash_apply"), has, func() { s.gitStashOp("apply") }},
-			{t("git_btn_stash_pop"), has, func() { s.gitStashOp("pop") }},
-			{t("git_btn_drop_stash"), has, func() { s.gitStashOp("drop") }},
+			{s.tr.T("git_btn_stash_quick"), true, s.gitStashQuick},
+			{s.tr.T("git_btn_stash_new"), true, s.gitStashNew},
+			{s.tr.T("git_btn_stash_apply"), has, func() { s.gitStashOp("apply") }},
+			{s.tr.T("git_btn_stash_pop"), has, func() { s.gitStashOp("pop") }},
+			{s.tr.T("git_btn_drop_stash"), has, func() { s.gitStashOp("drop") }},
 		}
 	case gitTabModules:
 		return []gitFootBtn{
-			{t("git_btn_mod_update"), true, func() { s.gitSubmodules(false) }},
-			{t("git_btn_mod_update_all"), true, func() { s.gitSubmodules(true) }},
-			{t("git_btn_mod_add"), true, s.gitSubmoduleAdd},
-			{t("git_btn_mod_remove"), len(gp.mods) > 0, s.gitSubmoduleRemove},
+			{s.tr.T("git_btn_mod_update"), true, func() { s.gitSubmodules(false) }},
+			{s.tr.T("git_btn_mod_update_all"), true, func() { s.gitSubmodules(true) }},
+			{s.tr.T("git_btn_mod_add"), true, s.gitSubmoduleAdd},
+			{s.tr.T("git_btn_mod_remove"), len(gp.mods) > 0, s.gitSubmoduleRemove},
 		}
 	case gitTabHistory:
 		has := len(gp.commits) > 0
 		items := []gitFootBtn{
-			{t("git_btn_show_commit"), has, s.gitActivate},
-			{t("git_btn_open_file_diff"), len(gp.hd.lines()) > 0, s.gitOpenHistFile},
-			{t("git_btn_more"), gp.moreCommits, s.gitMoreCommits},
-			{t("git_btn_pick"), has && gp.histRef != "", func() { s.gitPickSelected(false) }},
-			{t("git_btn_revert"), has && gp.histRef == "", func() { s.gitPickSelected(true) }},
+			{s.tr.T("git_btn_show_commit"), has, s.gitActivate},
+			{s.tr.T("git_btn_open_file_diff"), len(gp.hd.lines()) > 0, s.gitOpenHistFile},
+			{s.tr.T("git_btn_more"), gp.moreCommits, s.gitMoreCommits},
+			{s.tr.T("git_btn_pick"), has && gp.histRef != "", func() { s.gitPickSelected(false) }},
+			{s.tr.T("git_btn_revert"), has && gp.histRef == "", func() { s.gitPickSelected(true) }},
 		}
 		if gp.histRef != "" {
-			items = append(items, gitFootBtn{t("git_btn_hist_current"), true, func() { s.gitSetHistoryRef("") }})
+			items = append(items, gitFootBtn{s.tr.T("git_btn_hist_current"), true, func() { s.gitSetHistoryRef("") }})
 		}
 		return items
 	}
