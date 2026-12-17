@@ -390,8 +390,8 @@ build failed, errors: 2, warnings: 0.`, so nothing of a failed build is on the
 standard output), the reason a command could not start and
 arguments that make no sense go to the standard error, so `pagezero build >
 log` still shows the reason on the terminal; `-json` always goes to the
-standard output. Test messages are in English unless the language in the
-settings says otherwise. `pagezero <command> -h` and `pagezero help <command>`
+standard output. Messages follow the language described under Language
+above. `pagezero <command> -h` and `pagezero help <command>`
 print the same help on the standard output. The
 text of a message is cut at 1000 characters and a command prints at most 1000
 problems.

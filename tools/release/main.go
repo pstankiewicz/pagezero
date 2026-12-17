@@ -48,7 +48,7 @@ func main() {
 	publishOnly := flag.Bool("publish-only", false, "publish the existing dist/release/<version>/ without building (needs -version)")
 	updateNotesOnly := flag.Bool("update-notes", false, "rewrite the notes of the already published release (needs -version): CHANGELOG section plus install steps; builds and tags nothing")
 	draft := flag.Bool("draft", true, "publish: create the release as a draft (-draft=false publishes it directly)")
-	prerelease := flag.Bool("prerelease", true, "publish: mark the release as a pre-release (default true for 0.x and pre-release versions)")
+	prerelease := flag.Bool("prerelease", false, "publish: mark the release as a pre-release. Not given: on for 0.x and pre-release versions (1.0.0-rc.1), off for a final release such as 1.5.0; -prerelease=false forces a final release, -prerelease=true a pre-release")
 	yes := flag.Bool("yes", false, "publish: do not ask for confirmation")
 	flag.Parse()
 	if flag.NArg() != 0 {
