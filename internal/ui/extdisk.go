@@ -209,10 +209,7 @@ func (s *state) extBlocksSave(od *openDoc) bool {
 				}
 			}},
 			modalBtn{label: s.tr.T("ext_save_newer_yes"), danger: true, act: func() {
-				if data, err := os.ReadFile(od.doc.Path); err == nil {
-					s.histKeep(od.doc.Path, data, localhist.ActionOutside)
-				}
-				s.extSaveForce(od)
+				s.extSaveForce(od) // the save keeps the file it replaces in the history
 			}},
 			modalBtn{label: s.tr.T("ext_save_cancel"), cancel: true, def: true})
 		return true
