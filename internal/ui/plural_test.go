@@ -57,6 +57,9 @@ func TestPluralKeysRenderTheRightForm(t *testing.T) {
 			if !strings.Contains(m[k], "{{.N}}") {
 				continue
 			}
+			if strings.Count(m[k], "{{.") != strings.Count(m[k], "{{.N}}") {
+				continue // takes other values: pluralWith, see TestWarningMessagesPlural
+			}
 			bases++
 			for n := 1; n <= 135; n++ {
 				want := []string{m[base+"_one"], m[base+"_few"], m[base+"_many"]}[plForm(n)]

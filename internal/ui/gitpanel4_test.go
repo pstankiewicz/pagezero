@@ -196,7 +196,7 @@ func TestGitPanelDivergedPullConflictsSayWhatToDo(t *testing.T) {
 			s.gitPullMerge()
 		}
 		h.gitReady(func() bool { return gp.st != nil && gp.st.Operation != "" && h.gitIdle() }, "the conflict")
-		if !gp.noteBad || !strings.Contains(gp.note, "conflicts in 1 file") {
+		if !gp.noteBad || !strings.Contains(gp.note, "conflicts, files: 1") {
 			t.Fatalf("rebase=%v note %q", rebase, gp.note)
 		}
 		if gp.showDiverged() || len(gp.st.Conflicted) != 1 {

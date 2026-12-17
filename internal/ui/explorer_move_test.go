@@ -25,7 +25,7 @@ func TestExplorerDropMovesFilesAndUndoes(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "loose.asm")); err == nil {
 		t.Fatal("the source is still there")
 	}
-	if !strings.Contains(h.s.status, "Moved 1") {
+	if !strings.Contains(h.s.status, "items: 1") {
 		t.Errorf("status %q", h.s.status)
 	}
 	h.waitFor("the move", func() bool { return len(h.s.toasts.list) > 0 })
