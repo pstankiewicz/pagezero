@@ -109,3 +109,45 @@ func TestPluralGroupsConsistent(t *testing.T) {
 		}
 	}
 }
+
+// Repeated calls of a plural message parse no new template: the cache holds
+// one entry per expansion, and the allocations per call stay small.
+func TestTFPluralTemplateCached(t *testing.T) {
+	l, err := New("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := map[string]any{"Old": "a", "New": "b", "Count": 2, "Files": 1}
+	l.TF("rename_done", data)
+	if n := len(l.plTpl); n != 1 {
+		t.Fatalf("cache has %d entries, want 1", n)
+	}
+	plain := map[string]any{"Old": "a", "New": "b"}
+	l.TF("rename_confirm_title", plain)
+	allocs := testing.AllocsPerRun(200, func() { l.TF("rename_done", data) })
+	if len(l.plTpl) != 1 {
+		t.Errorf("cache grew to %d entries", len(l.plTpl))
+	}
+	// A parse of this template costs well over 100 allocations.
+	if allocs > 40 {
+		t.Errorf("%v allocations per plural TF call", allocs)
+	}
+	for i := 0; i < 3*maxPluralTemplates; i++ {
+		l.TF("rename_done", map[string]any{"Old": "a", "New": "b", "Count": 2, "Files": i % 2})
+	}
+	if len(l.plTpl) > maxPluralTemplates {
+		t.Errorf("cache over its bound: %d", len(l.plTpl))
+	}
+}
+
+func BenchmarkTFPlural(b *testing.B) {
+	l, err := New("en")
+	if err != nil {
+		b.Fatal(err)
+	}
+	data := map[string]any{"Old": "a", "New": "b", "Count": 2, "Files": 1}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		l.TF("rename_done", data)
+	}
+}

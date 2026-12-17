@@ -64,6 +64,9 @@ type Localizer struct {
 	bundle *goi18n.Bundle    // messages with placeholders, added on first use
 	loc    *goi18n.Localizer
 	rw     *rewordIndex // built by the first Reword
+
+	tmu   sync.Mutex
+	plTpl map[string]*texttemplate.Template // parsed plural expansions, by text
 }
 
 // localeTags returns the embedded languages, in the order of localeFiles.
@@ -187,8 +190,8 @@ func (l *Localizer) TF(id string, data map[string]any) string {
 	}
 	// Plural forms are chosen in the template, before any value is put in,
 	// so a value that holds "[[" is never rewritten.
-	t, err := texttemplate.New(id).Parse(expandPlurals(s, data, l.tag))
-	if err != nil {
+	t := l.pluralTemplate(id, expandPlurals(s, data, l.tag))
+	if t == nil {
 		return id
 	}
 	var b strings.Builder
@@ -196,6 +199,29 @@ func (l *Localizer) TF(id string, data map[string]any) string {
 		return id
 	}
 	return b.String()
+}
+
+// maxPluralTemplates bounds the cache of parsed plural expansions. There is
+// one entry per message and plural form, so the real count is far lower.
+const maxPluralTemplates = 1024
+
+// pluralTemplate returns the parsed template for an expanded message text,
+// parsing it only the first time. It returns nil when the text does not parse.
+func (l *Localizer) pluralTemplate(id, text string) *texttemplate.Template {
+	l.tmu.Lock()
+	defer l.tmu.Unlock()
+	if t, ok := l.plTpl[text]; ok {
+		return t
+	}
+	t, err := texttemplate.New(id).Parse(text)
+	if err != nil {
+		t = nil
+	}
+	if l.plTpl == nil || len(l.plTpl) >= maxPluralTemplates {
+		l.plTpl = map[string]*texttemplate.Template{}
+	}
+	l.plTpl[text] = t
+	return t
 }
 
 // expandPlurals replaces each [[Key:one|other]] (English) or
