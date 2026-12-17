@@ -21,6 +21,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Snippets with tab stops: your own files in PageZero's folder or in `.pagezero/snippets/` of a project, plus a few built in. They appear in the completion list and in Edit > Insert Snippet. Edit > Edit Snippets opens or makes your file, and mistakes in it show in the Problems panel.
 - Keyboard macros outside the Vim mode: Edit > Macros records, plays, saves and manages macros. Every play is one undo step, and a macro only runs editor steps, never a program or a script. See manual section 9.5.
 - Local history: every save keeps the previous text of the file in PageZero's own cache folder, never in the project. File > Local History lists the versions, shows a diff and restores one as a single undoable edit. The history follows a rename or move of the file. It can be turned off or capped in Settings. See manual section 9.4.
+- Changes made outside the editor: when the window gets the focus, an open file that changed on disk is reloaded if the tab has no unsaved edits, or a toast offers `Keep mine` or `Reload (lose my edits)`. A deleted file keeps its tab marked `(deleted)`, and Save asks before it overwrites a newer file or writes a gone one again. See manual section 9.6.
 
 #### Debugging and analysis
 
@@ -74,6 +75,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Breakpoints keep their place when a file is renamed or moved in the explorer. A breakpoint whose condition, hit count or log message was refused stays unverified with the reason, and a corrected setting is accepted in the same session.
 - MEGA65 (xemu) and Commander X16 emulators no longer outlive a failed session: Stop ends the whole process group.
 - The question box wraps its choices, so the Polish "30 sek." button is no longer cut off. The Tools window wraps the "where to get it" text.
+- Toasts are drawn above an open dialog, so their buttons stay clickable. Ultimate errors say in plain words what is wrong and what to do (refused, unknown host, not a local address, bad port, status code). A panel that has no room says `Not enough room for X: make the window taller or close another panel.`
 - Manual: the contents lists every section and subsection, and the debugger subsections are numbered 11.1 to 11.3.
 
 ## [1.4.0] - 2026-12-15
