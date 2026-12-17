@@ -103,7 +103,9 @@ type gitPanel struct {
 	// panel offers Merge and Rebase.
 	diverged bool
 
-	branches     []gitrepo.Branch
+	branches []gitrepo.Branch
+	// branchesRead: the Branches tab got its first result since the last reset.
+	branchesRead bool
 	bsel, btop   int
 	commits      []gitrepo.Commit
 	histRef      string // the branch the history shows; "" is the current one
@@ -203,6 +205,7 @@ func (gp *gitPanel) reset(root string) {
 	gp.gen++
 	gp.root, gp.state, gp.client, gp.st, gp.rows = root, gpsUnknown, nil, nil, nil
 	gp.branches, gp.commits, gp.moreCommits, gp.tags, gp.stashes = nil, nil, false, nil, nil
+	gp.branchesRead = false
 	gp.sel, gp.top, gp.bsel, gp.btop, gp.csel, gp.ctop = 0, 0, 0, 0, 0, 0
 	gp.tsel, gp.ttop, gp.ssel, gp.stop = 0, 0, 0, 0
 	gp.mods, gp.msel, gp.mtop = nil, 0, 0
@@ -333,7 +336,7 @@ func (s *state) gitApplyRefresh(gen uint64, tab gitTab, v any, err error) {
 	gp.st = d.st
 	gp.buildRows()
 	if tab == gitTabBranches {
-		gp.branches = d.branches
+		gp.branches, gp.branchesRead = d.branches, true
 		gp.bsel = min(gp.bsel, max(len(gp.branches)-1, 0))
 	}
 	if tab == gitTabHistory {
