@@ -277,7 +277,29 @@ func TestKeptPromiseFileOverCap(t *testing.T) {
 	big := strings.Repeat("a", localhist.MaxFileBytes+1)
 	_, err := od.doc.Buf.Edit(0, 0, []byte(big), buffer.Other)
 	must(t, err)
-	if h.s.histKeeps(od) || h.s.undoMsg(od) != h.s.tr.T("save_undo_msg_off") {
-		t.Fatal("a file over the cap is not kept")
+	if h.s.histKeeps(od) {
+		t.Fatal("a tab text over the cap is not kept")
+	}
+	// The save questions look at the file on disk, not at the tab text.
+	if !h.s.histKeepsFile(od) || h.s.undoMsg(od) != h.s.tr.T("save_undo_msg") {
+		t.Fatal("a small file on disk is kept whatever the tab holds")
+	}
+}
+
+// The save questions follow the file on disk: a large or binary outside
+// version is not kept even when the tab text is small.
+func TestKeptPromiseOutsideVersionLarge(t *testing.T) {
+	h, od, path := extRig(t, "one\n")
+	if !h.s.histKeepsFile(od) {
+		t.Fatal("small file must be kept")
+	}
+	extOutside(t, path, strings.Repeat("a", localhist.MaxFileBytes+1))
+	if h.s.histKeepsFile(od) || h.s.undoMsg(od) != h.s.tr.T("save_undo_msg_off") ||
+		h.s.saveNewerMsg(od, map[string]any{"Name": "inc.asm"}) != h.s.tr.TF("ext_save_newer_msg_off", map[string]any{"Name": "inc.asm"}) {
+		t.Fatal("a large outside version is not kept")
+	}
+	extOutside(t, path, "bin\x00ary")
+	if h.s.histKeepsFile(od) {
+		t.Fatal("a binary outside version is not kept")
 	}
 }

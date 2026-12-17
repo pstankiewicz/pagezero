@@ -51,7 +51,7 @@ func (s *state) saveAsks(od *openDoc) bool {
 			lines = append(lines, s.tr.TF("save_multi_ro", args))
 		}
 		if askUndo {
-			if s.histKeeps(od) {
+			if s.histKeepsFile(od) {
 				lines = append(lines, s.tr.T("save_multi_undo"))
 			} else {
 				lines = append(lines, s.tr.T("save_multi_undo_off"))
@@ -158,7 +158,7 @@ func (s *state) mixedNotice(od *openDoc, mixed bool, eol string) {
 // undoMsg is the text of the question before a save over the version that
 // came from outside: it promises the history only when it will keep it.
 func (s *state) undoMsg(od *openDoc) string {
-	if s.histKeeps(od) {
+	if s.histKeepsFile(od) {
 		return s.tr.T("save_undo_msg")
 	}
 	return s.tr.T("save_undo_msg_off")

@@ -336,7 +336,7 @@ func (s *state) extApply(r extResult) {
 // saveNewerMsg is the question before a save over a newer file; it says the
 // replaced version is kept only when the local history keeps it.
 func (s *state) saveNewerMsg(od *openDoc, args map[string]any) string {
-	if s.histKeeps(od) {
+	if s.histKeepsFile(od) {
 		return s.tr.TF("ext_save_newer_msg", args)
 	}
 	return s.tr.TF("ext_save_newer_msg_off", args)
