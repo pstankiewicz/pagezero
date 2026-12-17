@@ -481,7 +481,13 @@ func (s *state) ringBtn(gtx layout.Context, ring *dlgRing, h *hit, r image.Recta
 
 // ringDialogBtn is dialogBtn as a stop of the focus ring.
 func (s *state) ringDialogBtn(gtx layout.Context, ring *dlgRing, h *hit, r image.Rectangle, label string, sp unit.Sp, def bool, act func()) {
-	b := btnSpec{label: label, textSp: sp, noTip: true}
+	s.ringDialogBtnOff(gtx, ring, h, r, label, sp, def, false, act)
+}
+
+// ringDialogBtnOff is ringDialogBtn that can be disabled: a disabled button
+// is drawn dimmed, is not a stop of the ring and does nothing.
+func (s *state) ringDialogBtnOff(gtx layout.Context, ring *dlgRing, h *hit, r image.Rectangle, label string, sp unit.Sp, def, off bool, act func()) {
+	b := btnSpec{label: label, textSp: sp, noTip: true, off: off}
 	if def {
 		b.variant = kit.Primary
 	}

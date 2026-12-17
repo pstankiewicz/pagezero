@@ -388,8 +388,8 @@ func (s *state) exRun() {
 	s.openFolderThen(dir, func() { s.disp.Do(ide.CmdRun) })
 }
 
-func (s *state) exButton(gtx layout.Context, h *hit, r image.Rectangle, label string, sp unit.Sp, def bool, act func()) {
-	s.ringDialogBtn(gtx, &s.exw.ring, h, r, label, sp, def, act)
+func (s *state) exButton(gtx layout.Context, h *hit, r image.Rectangle, label string, sp unit.Sp, def, off bool, act func()) {
+	s.ringDialogBtnOff(gtx, &s.exw.ring, h, r, label, sp, def, off, act)
 }
 
 func (s *state) layoutExamples(gtx layout.Context) {
@@ -532,16 +532,18 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	if !w.showSrc {
 		vl = s.tr.T("examples_source")
 	}
+	none := len(w.shown) == 0
 	btns := []struct {
 		h     *hit
 		label string
 		def   bool
+		off   bool // acts on the selected example and nothing is selected
 		act   func()
 	}{
-		{&w.bView, vl, false, func() { w.showSrc = !w.showSrc; w.prevKey = "" }},
-		{&w.bOpen, s.tr.T("examples_open"), true, s.exOpenAsProject},
-		{&w.bRun, s.tr.T("examples_run"), false, s.exRun},
-		{&w.bClose, s.tr.T("examples_close"), false, s.closeExamples},
+		{&w.bView, vl, false, none, func() { w.showSrc = !w.showSrc; w.prevKey = "" }},
+		{&w.bOpen, s.tr.T("examples_open"), true, none, s.exOpenAsProject},
+		{&w.bRun, s.tr.T("examples_run"), false, none, s.exRun},
+		{&w.bClose, s.tr.T("examples_close"), false, false, s.closeExamples},
 	}
 	btnsW := 0
 	for _, b := range btns {
@@ -635,7 +637,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	bx = x0
 	for _, b := range btns {
 		bw := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(14)
-		s.exButton(gtx, b.h, image.Rect(bx, by, bx+bw, by+btnH), b.label, bodySp, b.def, b.act)
+		s.exButton(gtx, b.h, image.Rect(bx, by, bx+bw, by+btnH), b.label, bodySp, b.def, b.off, b.act)
 		bx += bw + gap
 	}
 	if noteBeside {

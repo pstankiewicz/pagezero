@@ -436,7 +436,7 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 	btnW := func(label string) int { return s.textW(gtx, label, bodySp) + 2*gtx.Dp(14) }
 	button := func(h *hit, label, why string, def bool, act func()) ctl {
 		return ctl{btnW(label), func(rc image.Rectangle) {
-			b := btnSpec{label: label, textSp: bodySp, off: why != "", noTip: why == ""}
+			b := btnSpec{label: label, textSp: bodySp, off: why != "" || (!have && h == &w.bView), noTip: why == ""}
 			if why != "" {
 				b.tip = label + ": " + why
 			}
