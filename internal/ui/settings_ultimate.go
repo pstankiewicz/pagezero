@@ -94,7 +94,7 @@ func (s *state) settingsEditCommit() {
 		host := strings.TrimSpace(e.text)
 		if host != "" {
 			if _, err := ultimate.ParseAddress(host); err != nil {
-				st.note = s.tr.TF("settings_hw_ult_bad_address", map[string]any{"Err": s.checkText(err)})
+				st.note = s.tr.TF("settings_hw_ult_bad_address", map[string]any{"Err": s.ultimateErr(err)})
 				return
 			}
 		}

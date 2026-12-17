@@ -61,6 +61,18 @@ var (
 	ErrUnauth     = errors.New("ultimate: the device refused the password")
 	ErrBigAnswer  = errors.New("ultimate: the answer of the device is too large")
 	ErrRedirected = errors.New("ultimate: the device answered with a redirect")
+
+	// Kinds of connection failure, wrapped by transportErr.
+	ErrRefused = errors.New("ultimate: the connection was refused")
+	ErrNoHost  = errors.New("ultimate: the host name was not found")
+	ErrNetwork = errors.New("ultimate: the connection failed")
+	// ErrNotLocal is an address outside the local network (typed in, or
+	// found by a host name lookup).
+	ErrNotLocal = errors.New("ultimate: the address is not on the local network")
+	// ErrBadPort is a port that is not a number from 1 to 65535.
+	ErrBadPort = errors.New("ultimate: bad port")
+	// ErrBadAddress is any other address that cannot be used.
+	ErrBadAddress = errors.New("ultimate: bad address")
 )
 
 // Config says where the device is.
@@ -118,7 +130,7 @@ func lanOnly(_, address string, _ syscall.RawConn) error {
 	}
 	a, err := netip.ParseAddr(host)
 	if err != nil || !lanAddr(a) {
-		return errors.New("refusing to connect outside the local network")
+		return ErrNotLocal
 	}
 	return nil
 }
@@ -408,7 +420,24 @@ func transportErr(err error) error {
 	if errors.As(err, &ne) && ne.Timeout() {
 		return ErrTimeout
 	}
-	return fmt.Errorf("ultimate: %s", cleanErr(err))
+	kind := ErrNetwork
+	var de *net.DNSError
+	switch {
+	case errors.Is(err, ErrNotLocal):
+		kind = ErrNotLocal
+	case errors.As(err, &de):
+		kind = ErrNoHost
+	case errors.Is(err, syscall.ECONNREFUSED), isWinRefused(err):
+		kind = ErrRefused
+	}
+	return fmt.Errorf("%w (%s)", kind, cleanErr(err))
+}
+
+// isWinRefused is the Windows form of "connection refused" (WSAECONNREFUSED),
+// which Go does not map to syscall.ECONNREFUSED there.
+func isWinRefused(err error) bool {
+	var en syscall.Errno
+	return errors.As(err, &en) && en == 10061
 }
 
 // cleanErr gives the reason of a transport error without the URL.
@@ -423,3 +452,6 @@ func cleanErr(err error) string {
 	}
 	return clean(err.Error())
 }
+
+// TransportErrForTest exposes transportErr to the tests of other packages.
+func TransportErrForTest(err error) error { return transportErr(err) }
