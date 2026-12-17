@@ -152,7 +152,7 @@ func (s *state) answerModal(i int) {
 		return
 	}
 	s.modal = nil
-	s.refocus()
+	s.refocusUnder()
 	if act := m.btns[i].act; act != nil {
 		act()
 	}
@@ -167,7 +167,31 @@ func (s *state) cancelModal() {
 		}
 	}
 	s.modal = nil
-	s.refocus()
+	s.refocusUnder()
+}
+
+// refocusUnder gives the keyboard back after a question closed: to the
+// dialog that was open under it (the topmost, in drawing order), else to
+// the editor. Dialogs keep their own focus requests, so this asks each one.
+func (s *state) refocusUnder() {
+	switch {
+	case s.td != nil:
+		s.td.req = true
+	case s.disk.rel.open:
+		s.disk.rel.focus = true
+	case s.setd.open:
+		s.setd.focus = true
+	case s.xt.open:
+		s.xt.focus = true
+	case s.rw.open:
+		s.rw.focusReq = true
+	case s.exw.open:
+		s.exw.focus = true
+	case s.np.open:
+		s.np.focus = true
+	default:
+		s.refocus()
+	}
 }
 
 // layoutModal draws the box over the window.

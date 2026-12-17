@@ -86,6 +86,7 @@ type settingsUI struct {
 	focus    bool
 	scrim    hit
 	close    hit
+	onClose  bool      // Tab reached the Close button: Enter and Space press it
 	hits     []*hit    // the rows
 	hoverRow int       // the row under the pointer, -1 for none (a cut row shows a tooltip)
 	hoverAt  time.Time // since when
@@ -119,7 +120,7 @@ func (s *state) openSettings() {
 	}
 	st.open, st.focus, st.note = true, true, ""
 	st.hoverRow = -1
-	st.armed, st.query = false, ""
+	st.armed, st.query, st.onClose = false, "", false
 	st.edit = settingsEdit{}
 	st.sel, st.top = 1, 0 // row 0 is the first category's title
 	s.settingsReload()
@@ -835,6 +836,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	for _, n := range []key.Name{key.NameDeleteBackward, key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace} {
 		fs = append(fs, key.Filter{Focus: &st.keyTag, Name: n})
 	}
+	fs = append(fs, key.Filter{Focus: &st.keyTag, Name: key.NameTab, Optional: key.ModShift})
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -845,6 +847,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 				s.settingsEditType(ee.Text)
 				continue
 			}
+			st.onClose = false
 			s.settingsType(ee.Text)
 			continue
 		}
@@ -863,7 +866,19 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			}
 			continue
 		}
+		if st.onClose {
+			switch ke.Name {
+			case key.NameReturn, key.NameEnter, key.NameSpace:
+				s.closeSettings()
+				return
+			case key.NameTab, key.NameEscape:
+			default:
+				st.onClose = false // any other key leaves the button
+			}
+		}
 		switch ke.Name {
+		case key.NameTab:
+			s.settingsTab(ke.Modifiers&key.ModShift != 0)
 		case key.NameDeleteBackward:
 			if st.query != "" {
 				_, n := utf8.DecodeLastRuneInString(st.query)
@@ -1049,9 +1064,36 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	cl := s.tr.T("btn_close")
 	cw := s.textW(gtx, cl, bodySp) + 2*gtx.Dp(14)
 	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
-	if s.btn(gtx, s.btnFor(&st.close), cr, btnSpec{label: cl, textSp: bodySp, noTip: true}) {
+	if s.btn(gtx, s.btnFor(&st.close), cr, btnSpec{label: cl, textSp: bodySp, noTip: true, focused: st.onClose}) {
 		s.closeSettings()
 		return
+	}
+}
+
+// settingsTab moves through the rows and then the Close button, and back
+// round to the first row, in reading order (Shift+Tab the other way).
+func (s *state) settingsTab(back bool) {
+	st := &s.setd
+	if st.edit.active {
+		return
+	}
+	st.armed = true
+	if st.onClose {
+		st.onClose = false
+		if back {
+			return // back to the last row
+		}
+		s.settingsSelect(0)
+		return
+	}
+	was := st.sel
+	if back {
+		s.settingsSelect(st.sel - 1)
+	} else {
+		s.settingsSelect(st.sel + 1)
+	}
+	if st.sel == was || len(st.rows) == 0 { // no further row: the button
+		st.onClose = true
 	}
 }
 

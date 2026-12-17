@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/io/key"
+
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/secret"
@@ -102,6 +104,10 @@ func TestUltimateSettingsRows(t *testing.T) {
 	// Clear removes it from the keychain.
 	s.settingsSelect(settingsRowOfNoT(s, setUltClear))
 	s.settingsToggle(s.setd.sel)
+	if s.modal == nil {
+		t.Fatal("Clear did not ask")
+	}
+	s.answerModal(0) // Remove
 	h.settleSettings()
 	if _, err := fake.Get(secret.Service, secret.AccountUltimate); err == nil {
 		t.Error("the password is still in the keychain")
@@ -159,6 +165,16 @@ func TestUltimatePasswordNoKeychain(t *testing.T) {
 		// Clear removes it from the file.
 		s.settingsSelect(settingsRowOfNoT(s, setUltClear))
 		s.settingsToggle(s.setd.sel)
+		if s.modal == nil {
+			t.Fatal("Clear did not ask")
+		}
+		s.cancelModal() // Keep
+		if !strings.Contains(file(h), "s3cret-pw") {
+			t.Fatal("Keep removed the password")
+		}
+		s.settingsSelect(settingsRowOfNoT(s, setUltClear))
+		s.settingsToggle(s.setd.sel)
+		s.answerModal(0) // Remove
 		h.settleSettings()
 		if strings.Contains(file(h), "s3cret-pw") {
 			t.Errorf("Clear left it in the file:\n%s", file(h))
@@ -225,5 +241,51 @@ func TestUltimateLinuxKeyringTexts(t *testing.T) {
 		if got := tr.T("settings_hw_ult_seconds"); strings.Contains(got, "sek") {
 			t.Errorf("%s: seconds unit %q", lang, got)
 		}
+	}
+}
+
+// Tab and Shift+Tab walk the Settings rows and then the Close button, in
+// reading order; Enter on Close closes the dialog.
+func TestSettingsTabReachesClose(t *testing.T) {
+	h := ultRig(t, &secret.Fake{})
+	s := h.s
+	n := 0
+	for _, r := range s.setd.rows {
+		if r.kind != setHeader {
+			n++
+		}
+	}
+	first := s.setd.sel
+	if s.setd.rows[first].kind == setHeader {
+		t.Fatal("selection on a header")
+	}
+	for i := 0; i < n; i++ {
+		if s.setd.onClose {
+			t.Fatalf("on Close after %d Tabs, want %d", i, n)
+		}
+		h.press(key.NameTab, 0)
+	}
+	if !s.setd.onClose {
+		t.Fatalf("Close not reached after %d Tabs", n)
+	}
+	h.press(key.NameTab, 0)
+	if s.setd.onClose || s.setd.sel != first {
+		t.Fatalf("Tab from Close: onClose %v sel %d, want the first row %d", s.setd.onClose, s.setd.sel, first)
+	}
+	h.press(key.NameTab, key.ModShift)
+	if !s.setd.onClose {
+		t.Fatal("Shift+Tab from the first row did not reach Close")
+	}
+	h.press(key.NameTab, key.ModShift)
+	if s.setd.onClose {
+		t.Fatal("Shift+Tab from Close stayed on it")
+	}
+	h.press(key.NameTab, key.ModShift)
+	if !s.setd.onClose {
+		t.Fatal("Close not reached again")
+	}
+	h.press(key.NameReturn, 0)
+	if s.setd.open {
+		t.Error("Enter on Close did not close Settings")
 	}
 }
