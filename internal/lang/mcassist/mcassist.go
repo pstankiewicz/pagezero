@@ -107,7 +107,7 @@ var english = map[string]string{
 	"mc_irq_ack_vic":    "the interrupt handler %s never writes $D019: the raster interrupt is not acknowledged and fires again at once",
 	"mc_irq_ack_cia":    "the interrupt handler %s never reads $DC0D: the CIA interrupt is not acknowledged and fires again at once",
 	"mc_irq_rti":        "%s is called by the KERNAL's IRQ routine, which has pushed A, X and Y: RTI leaves them on the stack",
-	"mc_stack":          "%s pushes %s more byte(s) than it pulls before it returns: the return address is taken from the wrong place",
+	"mc_stack":          "%s pushes more bytes than it pulls (by %s) before it returns: the return address is taken from the wrong place",
 	"mc_smc":            "%s changes byte %s of the instruction at %s, which is not an operand byte",
 	"mc_illegal":        "%s is an undocumented opcode, and %s does not assemble it in its default mode",
 	"mc_segment_basic":  "code at %s lies under the BASIC ROM ($A000-$BFFF): the CPU sees the ROM there unless it is switched out with $01",

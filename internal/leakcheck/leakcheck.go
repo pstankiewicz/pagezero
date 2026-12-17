@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"pagezero/internal/plural"
 	"runtime"
 	"runtime/metrics"
 	"slices"
@@ -154,7 +155,7 @@ func Dump(gs []Goroutine) string {
 func (s Snapshot) Check(t testing.TB, timeout time.Duration, allow ...string) {
 	t.Helper()
 	if left := s.Wait(timeout, allow...); len(left) > 0 {
-		t.Errorf("%d goroutine(s) leaked:\n%s", len(left), Dump(left))
+		t.Errorf("%s leaked:\n%s", plural.Count(len(left), "goroutine", "goroutines"), Dump(left))
 	}
 }
 
@@ -170,7 +171,7 @@ func VerifyTestMain(m *testing.M, allow ...string) {
 	code := m.Run()
 	if code == 0 && !testing.Short() {
 		if left := base.Wait(5*time.Second, allow...); len(left) > 0 {
-			fmt.Fprintf(os.Stderr, "leakcheck: %d goroutine(s) outlived the tests:\n%s", len(left), Dump(left))
+			fmt.Fprintf(os.Stderr, "leakcheck: %s outlived the tests:\n%s", plural.Count(len(left), "goroutine", "goroutines"), Dump(left))
 			code = 1
 		}
 	}

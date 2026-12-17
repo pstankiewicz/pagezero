@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	texttemplate "text/template"
+	"unicode"
 
 	goi18n "github.com/nicksnyder/go-i18n/v2/i18n"
 	"golang.org/x/text/language"
@@ -62,6 +64,9 @@ type Localizer struct {
 	bundle *goi18n.Bundle    // messages with placeholders, added on first use
 	loc    *goi18n.Localizer
 	rw     *rewordIndex // built by the first Reword
+
+	tmu   sync.Mutex
+	plTpl map[string]*texttemplate.Template // parsed plural expansions, by text
 }
 
 // localeTags returns the embedded languages, in the order of localeFiles.
@@ -180,16 +185,58 @@ func (l *Localizer) TF(id string, data map[string]any) string {
 	if !ok || s == "" {
 		return id
 	}
-	return expandPlurals(l.execute(id, s, data), data, l.tag)
+	if !strings.Contains(s, "[[") {
+		return l.execute(id, s, data)
+	}
+	// Plural forms are chosen in the template, before any value is put in,
+	// so a value that holds "[[" is never rewritten.
+	t := l.pluralTemplate(id, expandPlurals(s, data, l.tag))
+	if t == nil {
+		return id
+	}
+	var b strings.Builder
+	if err := t.Execute(&b, data); err != nil || b.Len() == 0 {
+		return id
+	}
+	return b.String()
+}
+
+// maxPluralTemplates bounds the cache of parsed plural expansions. There is
+// one entry per message and plural form, so the real count is far lower.
+const maxPluralTemplates = 1024
+
+// pluralTemplate returns the parsed template for an expanded message text,
+// parsing it only the first time. It returns nil when the text does not parse.
+func (l *Localizer) pluralTemplate(id, text string) *texttemplate.Template {
+	l.tmu.Lock()
+	defer l.tmu.Unlock()
+	if t, ok := l.plTpl[text]; ok {
+		return t
+	}
+	t, err := texttemplate.New(id).Parse(text)
+	if err != nil {
+		t = nil
+	}
+	if l.plTpl == nil || len(l.plTpl) >= maxPluralTemplates {
+		l.plTpl = map[string]*texttemplate.Template{}
+	}
+	l.plTpl[text] = t
+	return t
 }
 
 // expandPlurals replaces each [[Key:one|other]] (English) or
-// [[Key:one|few|many]] (Polish) in a message with the form for the number
-// data[Key] has, so one message can hold several counts: "{{.Files}}
+// [[Key:one|few|many]] (Polish) in a message template with the form for the
+// number data[Key] has, so one message can hold several counts: "{{.Files}}
 // [[Files:file|files]]". A form that is missing falls back to the last one.
+// A "[[" that does not start a well-formed group (no key, no colon, no
+// closing "]]") stays as text and the scan goes on after it.
 func expandPlurals(s string, data map[string]any, tag language.Tag) string {
 	if !strings.Contains(s, "[[") {
 		return s
+	}
+	pl := false
+	if base, _ := tag.Base(); base.String() == "pl" {
+		pl = true
 	}
 	var b strings.Builder
 	for {
@@ -197,17 +244,23 @@ func expandPlurals(s string, data map[string]any, tag language.Tag) string {
 		if i < 0 {
 			break
 		}
-		j := strings.Index(s[i:], "]]")
-		colon := strings.IndexByte(s[i:], ':')
-		if j < 0 || colon < 0 || colon > j {
+		j := strings.Index(s[i+2:], "]]")
+		if j < 0 {
 			break
 		}
+		j += i + 2
+		colon := strings.IndexByte(s[i+2:j], ':')
+		if colon < 0 || colon == 0 || !isPluralKey(s[i+2:i+2+colon]) {
+			b.WriteString(s[:i+2])
+			s = s[i+2:]
+			continue
+		}
+		colon += i + 2
 		b.WriteString(s[:i])
-		key := s[i+2 : i+colon]
-		forms := strings.Split(s[i+colon+1:i+j], "|")
-		n, _ := strconv.Atoi(fmt.Sprint(data[key]))
+		forms := strings.Split(s[colon+1:j], "|")
+		n, _ := strconv.Atoi(fmt.Sprint(data[s[i+2:colon]]))
 		idx := 2
-		if base, _ := tag.Base(); base.String() == "pl" {
+		if pl {
 			if n < 0 {
 				n = -n
 			}
@@ -223,10 +276,20 @@ func expandPlurals(s string, data map[string]any, tag language.Tag) string {
 			idx = 1
 		}
 		b.WriteString(forms[min(idx, len(forms)-1)])
-		s = s[i+j+2:]
+		s = s[j+2:]
 	}
 	b.WriteString(s)
 	return b.String()
+}
+
+// isPluralKey says whether k is an identifier (letters, digits, "_").
+func isPluralKey(k string) bool {
+	for _, r := range k {
+		if r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			return false
+		}
+	}
+	return k != ""
 }
 
 // execute fills in the message's placeholders with go-i18n. The message is
