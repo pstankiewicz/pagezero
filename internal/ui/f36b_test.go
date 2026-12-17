@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"gioui.org/io/semantic"
+	"image"
 	"net"
 	"os"
 	"strings"
@@ -71,6 +72,52 @@ func TestToastClickWithDialogOpen(t *testing.T) {
 		}
 		if s.xt.open || s.exw.open {
 			t.Errorf("%s: another dialog stayed open", dlg)
+		}
+	}
+}
+
+// The password row shows one dot per typed character (at most 32) only while
+// it is edited; a saved password shows the same words whatever its length
+// (B20-N3).
+func TestPasswordMaskLength(t *testing.T) {
+	h := langHarness(t, "en")
+	s := h.s
+	s.openSettings()
+	h.frame()
+	s.setd.pwSupported = true
+	s.settingsSelect(settingsRowOfNoT(s, setUltPassword))
+	s.settingsToggle(s.setd.sel)
+	s.settingsEditType(strings.Repeat("x", 50))
+	row := s.setd.rows[s.setd.sel]
+	if v := s.settingsValue(row); strings.Count(v, "•") != 32 || strings.Contains(v, "x") {
+		t.Errorf("value %q", v)
+	}
+	s.settingsEditCancel()
+	if v := s.settingsValue(row); strings.Contains(v, "•") {
+		t.Errorf("value after the edit %q", v)
+	}
+}
+
+// The hint under the Settings rows wraps whole at 420 px (B20-N1).
+func TestSettingsHintWrapsAt420(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := langHarness(t, lang)
+		s := h.s
+		h.size = image.Pt(420, 760)
+		s.openSettings()
+		h.frame()
+		var clipped []string
+		textClipSpy = func(x string) { clipped = append(clipped, x) }
+		h.frame()
+		textClipSpy = nil
+		hint := s.tr.T("settings_change_hint")
+		for _, c := range clipped {
+			if strings.HasPrefix(hint, c) || strings.HasPrefix(c, strings.Fields(hint)[0]) {
+				t.Errorf("%s: hint cut: %q", lang, c)
+			}
+		}
+		if dir := os.Getenv("PZ_SHOTS"); dir != "" {
+			h.shot(t, dir, "f36b-settings-420-"+lang+".png")
 		}
 	}
 }

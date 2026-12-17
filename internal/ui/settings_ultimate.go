@@ -169,7 +169,10 @@ func (s *state) ultHostValue() string {
 func (s *state) ultPasswordValue() string {
 	st := &s.setd
 	if st.edit.active && st.edit.kind == setUltPassword {
-		return strings.Repeat("•", utf8.RuneCountInString(st.edit.text)) + "_"
+		// One dot per typed character, as in any password field, while the
+		// field is open; a long paste shows at most 32. Once saved, the row
+		// says "stored in keychain", whatever the length was.
+		return strings.Repeat("•", min(utf8.RuneCountInString(st.edit.text), 32)) + "_"
 	}
 	switch {
 	case s.ultPwStored():

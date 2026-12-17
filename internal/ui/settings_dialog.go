@@ -905,7 +905,25 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	innerW := boxW - 2*pad
 	// The rows get the room the window leaves: 12 at most, 4 at least; the
 	// dialog scrolls (wheel and keys) when there are more.
-	chrome := pad + s.textH(gtx, titleSp) + gap + s.textH(gtx, bodySp) + gap + gap + s.textH(gtx, bodySp) + gap + btnH + pad
+	// The line under the rows (a note or the hint) wraps, as other prose does.
+	var foot string
+	switch {
+	case st.note != "":
+		foot = st.note
+	case st.edit.active && st.edit.kind == setUltPassword:
+		foot = s.tr.T("settings_hw_ult_edit_pw_hint")
+	case st.edit.active:
+		foot = s.tr.T("settings_hw_ult_edit_hint")
+	case len(st.rows) == 0:
+		foot = s.tr.T("settings_search_none")
+	default:
+		foot = s.tr.T("settings_change_hint")
+	}
+	footLines := s.wrapW(gtx, foot, bodySp, innerW, 4)
+	if len(footLines) == 0 {
+		footLines = []string{""}
+	}
+	chrome := pad + s.textH(gtx, titleSp) + gap + s.textH(gtx, bodySp) + gap + gap + len(footLines)*s.textH(gtx, bodySp) + gap + btnH + pad
 	room := min(max((win.Y-chrome-gtx.Dp(24))/max(rowH, 1), 4), setVisible)
 	st.visible = room
 	rows := min(len(st.rows), room)
@@ -1017,19 +1035,11 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	}
 	y += gap
 
-	switch {
-	case st.note != "":
-		s.drawText(gtx, image.Pt(x0, y), st.note, bodySp, tok().TextSecondary, innerW)
-	case st.edit.active && st.edit.kind == setUltPassword:
-		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_hw_ult_edit_pw_hint"), bodySp, tok().TextSecondary, innerW)
-	case st.edit.active:
-		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_hw_ult_edit_hint"), bodySp, tok().TextSecondary, innerW)
-	case len(st.rows) == 0:
-		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_search_none"), bodySp, tok().TextSecondary, innerW)
-	default:
-		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_change_hint"), bodySp, tok().TextSecondary, innerW)
+	for _, l := range footLines {
+		s.drawText(gtx, image.Pt(x0, y), l, bodySp, tok().TextSecondary, innerW)
+		y += s.textH(gtx, bodySp)
 	}
-	y += s.textH(gtx, bodySp) + gap
+	y += gap
 
 	cl := s.tr.T("btn_close")
 	cw := s.textW(gtx, cl, bodySp) + 2*gtx.Dp(14)
