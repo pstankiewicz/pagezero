@@ -625,8 +625,24 @@ func (s *state) ultimateErr(err error) string {
 		return s.tr.T("ultimate_err_no_address")
 	case errors.Is(err, ultimate.ErrCheckFailed):
 		return s.tr.T("ultimate_err_check_failed")
+	case errors.Is(err, ultimate.ErrRefused):
+		return s.tr.T("ultimate_err_refused")
+	case errors.Is(err, ultimate.ErrNoHost):
+		return s.tr.T("ultimate_err_no_host")
+	case errors.Is(err, ultimate.ErrNotLocal):
+		return s.tr.T("ultimate_err_not_local")
+	case errors.Is(err, ultimate.ErrBadPort):
+		return s.tr.T("ultimate_err_bad_port")
+	case errors.Is(err, ultimate.ErrBadAddress):
+		return s.tr.T("ultimate_err_bad_address")
+	case errors.Is(err, ultimate.ErrNetwork):
+		return s.tr.T("ultimate_err_network")
 	}
-	return firstLine(err)
+	var se *ultimate.StatusError
+	if errors.As(err, &se) {
+		return s.tr.TF("ultimate_err_status", map[string]any{"Code": se.Code})
+	}
+	return s.tr.T("ultimate_err_other")
 }
 
 // firstLine is the first line of an error, bounded: errors from tools can be
