@@ -5305,6 +5305,7 @@ cli_err_more_folders_server = "more than one project folder given ({{.A}} and {{
 cli_err_lsp_transport = "{{.Flag}} is not supported: the server talks on standard input and output only"
 cli_err_no_root = "cannot tell the project folder: {{.Err}}"
 cli_err_no_toml = "there is no {{.File}} in {{.Root}}. Give the project folder."
+cli_typo_hint = "{{.Word}} is not a command. Did you mean {{.Cmd}}? Opening it as a file."
 cli_err_unknown_flag = "unknown flag {{.Flag}}"
 cli_err_flag_needs_value = "the flag {{.Flag}} needs a value"
 cli_err_flag_bad = "the value {{.Value}} does not fit the flag {{.Flag}}"

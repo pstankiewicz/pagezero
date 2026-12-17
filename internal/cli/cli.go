@@ -48,6 +48,62 @@ func IsCommand(arg string) bool {
 	return false
 }
 
+// Distance is the edit distance (insert, delete, replace, swap of two
+// neighbours) between a and b, counted in runes. It is linear in memory and
+// quadratic only in the two short words it is given.
+func Distance(a, b string) int {
+	x, y := []rune(a), []rune(b)
+	prev2 := make([]int, len(y)+1)
+	prev := make([]int, len(y)+1)
+	cur := make([]int, len(y)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(x); i++ {
+		cur[0] = i
+		for j := 1; j <= len(y); j++ {
+			cost := 1
+			if x[i-1] == y[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+			if i > 1 && j > 1 && x[i-1] == y[j-2] && x[i-2] == y[j-1] {
+				cur[j] = min(cur[j], prev2[j-2]+1)
+			}
+		}
+		prev2, prev, cur = prev, cur, prev2
+	}
+	return prev[len(y)]
+}
+
+// NearCommand returns the command that word is a likely typo of (within edit
+// distance 2), or "". A path-like word (a dot or a separator) is never one.
+func NearCommand(word string) string {
+	if word == "" || len(word) > 16 || strings.ContainsAny(word, "./\\:") {
+		return ""
+	}
+	best, bestD := "", 3
+	for _, c := range Commands {
+		if d := Distance(word, c); d < bestD {
+			best, bestD = c, d
+		}
+	}
+	return best
+}
+
+// TypoHint is the one stderr line for pagezero <word> when no file or folder
+// <word> exists and word is near a command; "" otherwise.
+func TypoHint(word string) string {
+	c := NearCommand(word)
+	if c == "" {
+		return ""
+	}
+	if _, err := os.Lstat(word); err == nil {
+		return ""
+	}
+	return appLocalizer().TF("cli_typo_hint", map[string]any{"Word": quote(word), "Cmd": quote(c)})
+}
+
 // appLocalizer is the localizer of the texts that need no project: the
 // language of the app ([ui] language, else the system, else English).
 func appLocalizer() *i18n.Localizer {

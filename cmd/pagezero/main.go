@@ -93,6 +93,12 @@ func main() {
 		return
 	}
 
+	if flag.NArg() == 1 && !bench {
+		if h := cli.TypoHint(flag.Arg(0)); h != "" {
+			fmt.Fprintln(os.Stderr, h)
+		}
+	}
+
 	startCPUProfile()
 
 	// A crash of the app started from the Finder or the Start menu has no

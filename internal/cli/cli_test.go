@@ -746,3 +746,35 @@ func TestPolishCounts(t *testing.T) {
 		t.Errorf("unknown key gave %q", got)
 	}
 }
+
+func TestDistanceAndTypoHint(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{{"build", "build", 0}, {"bild", "build", 1}, {"biuld", "build", 1}, {"tset", "test", 1}, {"", "run", 3}, {"rn", "run", 1}, {"abc", "xyz", 3}} {
+		if got := Distance(c.a, c.b); got != c.want {
+			t.Errorf("Distance(%q, %q) = %d, want %d", c.a, c.b, got, c.want)
+		}
+	}
+	for word, want := range map[string]string{"bild": "build", "tset": "test", "hlep": "help", "ru": "run", "myproject": "", "main.asm": "", "a/build": "", "": ""} {
+		if got := NearCommand(word); got != want {
+			t.Errorf("NearCommand(%q) = %q, want %q", word, got, want)
+		}
+	}
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if h := TypoHint("bild"); h != `"bild" is not a command. Did you mean "build"? Opening it as a file.` {
+		t.Errorf("hint %q", h)
+	}
+	if err := os.Mkdir("bild", 0o755); err != nil { // a folder of that name: no hint
+		t.Fatal(err)
+	}
+	if h := TypoHint("bild"); h != "" {
+		t.Errorf("hint for an existing folder: %q", h)
+	}
+	t.Setenv("LC_ALL", "pl_PL.UTF-8")
+	if h := TypoHint("tset"); !strings.Contains(h, "nie jest poleceniem") || strings.Contains(h, "Did you") {
+		t.Errorf("pl hint %q", h)
+	}
+}

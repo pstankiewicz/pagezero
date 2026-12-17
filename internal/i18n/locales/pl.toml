@@ -5305,6 +5305,7 @@ cli_err_more_folders_server = "podano więcej niż jeden folder projektu ({{.A}}
 cli_err_lsp_transport = "{{.Flag}} nie jest obsługiwane: serwer komunikuje się tylko przez standardowe wejście i wyjście"
 cli_err_no_root = "nie można ustalić folderu projektu: {{.Err}}"
 cli_err_no_toml = "w {{.Root}} nie ma pliku {{.File}}. Podaj folder projektu."
+cli_typo_hint = "{{.Word}} nie jest poleceniem. Czy chodziło o {{.Cmd}}? Otwieram jako plik."
 cli_err_unknown_flag = "nieznana flaga {{.Flag}}"
 cli_err_flag_needs_value = "flaga {{.Flag}} wymaga wartości"
 cli_err_flag_bad = "wartość {{.Value}} nie pasuje do flagi {{.Flag}}"
