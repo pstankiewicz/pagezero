@@ -134,7 +134,7 @@ func TestRenameSideFilesWithUnsavedTabSaysSo(t *testing.T) {
 	h.frame()
 	s.doc.Buf.Edit(0, 0, []byte("# x\n"), 0)
 	h.renameInTree(root, "gen", "made")
-	if want := s.tr.TF("side_follow_dirty", map[string]any{"Files": "tests/play.gametest.toml"}); s.status != want {
+	if want := s.tr.TF("side_follow_dirty", map[string]any{"Files": "tests/play.gametest.toml"}); !strings.Contains(s.status, want) {
 		t.Fatalf("status %q, want %q", s.status, want)
 	}
 	if data, _ := os.ReadFile(filepath.Join(root, "tests", "play.gametest.toml")); !strings.Contains(string(data), "gen/start.vsf") {

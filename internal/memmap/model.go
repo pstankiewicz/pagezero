@@ -271,3 +271,16 @@ func (m *Map) At(addr uint32) int {
 	}
 	return -1
 }
+
+// MapFiles renames the files the segments name: f gives the new name of a
+// file and whether it changed.
+func (m *Map) MapFiles(f func(string) (string, bool)) {
+	if m == nil {
+		return
+	}
+	for i := range m.Segments {
+		if n, ok := f(m.Segments[i].File); ok {
+			m.Segments[i].File = n
+		}
+	}
+}

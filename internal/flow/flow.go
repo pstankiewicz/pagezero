@@ -736,3 +736,21 @@ func SysTarget(img []byte) (int, bool) {
 	}
 	return n, true
 }
+
+// MapFiles renames the files the routines and the edges name: f gives the new
+// name of a file and whether it changed.
+func (g *Graph) MapFiles(f func(string) (string, bool)) {
+	if g == nil {
+		return
+	}
+	for i := range g.Nodes {
+		if n, ok := f(g.Nodes[i].File); ok {
+			g.Nodes[i].File = n
+		}
+	}
+	for i := range g.Edges {
+		if n, ok := f(g.Edges[i].File); ok {
+			g.Edges[i].File = n
+		}
+	}
+}

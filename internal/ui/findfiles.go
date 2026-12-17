@@ -501,7 +501,7 @@ func (s *state) finishReplaceInFiles(d replaceDone) {
 	}
 	text := s.tr.TF("findfiles_done", map[string]any{"Matches": s.plural("findfiles_matches", n), "Files": s.plural("findfiles_files", files)})
 	if skipped > 0 {
-		text = s.tr.TF("findfiles_done_skipped", map[string]any{"Matches": s.plural("findfiles_matches", n), "Files": s.plural("findfiles_files", files), "Skipped": skipped})
+		text = s.pluralWith("findfiles_done_skipped", skipped, map[string]any{"Matches": s.plural("findfiles_matches", n), "Files": s.plural("findfiles_files", files), "Skipped": skipped})
 	}
 	s.bulkToast(text)
 	s.startFiles() // list what is left

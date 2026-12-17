@@ -49,11 +49,11 @@ func (s *state) tomlFollow(from, to string) {
 		return func() {
 			switch {
 			case err != nil:
-				s.status = s.tr.TF("toml_follow_failed", map[string]any{"Err": s.osErrText(err)})
+				s.followStatus(s.tr.TF("toml_follow_failed", map[string]any{"Err": s.osErrText(err)}))
 			case n > 0:
 				s.tomlEdited()
 				s.reloadProject()
-				s.status = s.pluralWith("toml_follow_done", n, map[string]any{"N": n, "From": relFrom, "To": relTo})
+				s.followStatus(s.pluralWith("toml_follow_done", n, map[string]any{"N": n, "From": relFrom, "To": relTo}))
 			}
 		}
 	})
@@ -110,6 +110,7 @@ func (s *state) sideFilesFollow(from, to string) {
 	if len(skipped) > 0 {
 		dirty = s.tr.TF("side_follow_dirty", map[string]any{"Files": strings.Join(skipped, ", ")})
 		s.status = dirty
+		s.followWarn = dirty
 	}
 	if len(run) == 0 {
 		return
@@ -126,11 +127,18 @@ func (s *state) sideFilesFollow(from, to string) {
 				s.docReloaded(filepath.Join(root, filepath.FromSlash(rel)))
 			}
 			if len(changed) > 0 {
-				s.status = s.tr.TF("side_follow_done", map[string]any{"Files": strings.Join(changed, ", "), "From": relFrom, "To": relTo})
-			}
-			if dirty != "" {
-				s.status = dirty // the problem is what the owner must act on
+				s.followStatus(s.tr.TF("side_follow_done", map[string]any{"Files": strings.Join(changed, ", "), "From": relFrom, "To": relTo}))
 			}
 		}
 	})
+}
+
+// followStatus sets the status of a background step of a rename. The steps
+// finish in any order, so the warning of the rename (a side file with unsaved
+// edits was left alone) is added to every message and is never overwritten.
+func (s *state) followStatus(msg string) {
+	if s.followWarn != "" && !strings.Contains(msg, s.followWarn) {
+		msg += " " + s.followWarn
+	}
+	s.status = msg
 }

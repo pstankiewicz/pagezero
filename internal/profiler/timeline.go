@@ -375,3 +375,28 @@ func (t *Timeline) PlayerTime(frame int) (cycles, lines float64, found bool) {
 	}
 	return cycles, cycles / float64(max(t.Timing.CyclesPerLine, 1)), found
 }
+
+// MapFiles returns the timeline with the files of the routines renamed: f
+// gives the new name of a file and whether it changed. The timeline itself is
+// not changed (it may be shared with other goroutines); t is returned when no
+// file moves.
+func (t *Timeline) MapFiles(f func(string) (string, bool)) *Timeline {
+	if t == nil {
+		return nil
+	}
+	var rs []Routine
+	for i := range t.Routines {
+		if n, ok := f(t.Routines[i].File); ok {
+			if rs == nil {
+				rs = append([]Routine(nil), t.Routines...)
+			}
+			rs[i].File = n
+		}
+	}
+	if rs == nil {
+		return t
+	}
+	c := *t
+	c.Routines = rs
+	return &c
+}

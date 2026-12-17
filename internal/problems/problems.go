@@ -208,3 +208,15 @@ func (l *List) Current() (Problem, bool) {
 	}
 	return l.items[l.sel], true
 }
+
+// MapFiles renames the files of all problems: f gives the new name of a file
+// and whether it changed. The order and the selection stay as they are.
+func (l *List) MapFiles(f func(string) (string, bool)) {
+	for _, ps := range [][]Problem{l.base, l.extra, l.items, l.unfiltered} {
+		for i := range ps {
+			if n, ok := f(ps[i].File); ok {
+				ps[i].File = n
+			}
+		}
+	}
+}
