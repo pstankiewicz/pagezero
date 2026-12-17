@@ -117,11 +117,11 @@ type projectTree struct {
 	gen     int
 	// pending holds the open folders of the last session (slash paths
 	// relative to the root) until they are met in a listing.
-	pending     map[string]bool
-	pendingSel  string // select this path when it shows up
+	pending    map[string]bool
+	pendingSel string // select this path when it shows up
 	// tomlDone ends when the last edit of pagezero.toml for a rename has
 	// ended; the next one waits for it.
-	tomlDone chan struct{}
+	tomlDone    chan struct{}
 	lastRefresh time.Time
 }
 
