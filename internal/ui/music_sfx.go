@@ -354,7 +354,7 @@ func (s *state) sfxSave() {
 		return err
 	})
 	if isWriteRefused(err) {
-		m.note = err.Error()
+		m.note = s.status // the guard says why
 		return
 	}
 	if err != nil {
@@ -415,7 +415,7 @@ func (s *state) sfxExport() {
 	}
 	if err := s.guardedWriteFile(abs, []byte(out), 0o644); err != nil {
 		if isWriteRefused(err) {
-			m.note = err.Error()
+			m.note = s.status // the guard says why
 			return
 		}
 		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
