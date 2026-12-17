@@ -502,11 +502,7 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindCheckOK:
 		return s.tr.TF("status_ultimate_check_ok", map[string]any{"Version": st.Version}) + s.passwordNote(st)
 	case ide.KindNoUltimate:
-		path := st.SettingsPath
-		if path == "" {
-			path = "settings.toml"
-		}
-		return s.tr.TF("status_no_ultimate", map[string]any{"Key": st.SettingsKey, "Path": path})
+		return s.tr.T("status_no_ultimate")
 	case ide.KindNoVice:
 		path := st.SettingsPath
 		if path == "" {
@@ -554,11 +550,7 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindHardware:
 		return s.hwText(st.HW)
 	case ide.KindNoDialect:
-		path := st.SettingsPath
-		if path == "" {
-			path = "settings.toml"
-		}
-		data := map[string]any{"Name": st.DialectName, "Key": st.SettingsKey, "Path": path, "Why": s.dialectWhy(st.DialectWhy)}
+		data := map[string]any{"Name": st.DialectName, "Why": s.dialectWhy(st.DialectWhy)}
 		if st.MEGA65 && st.DialectWhy == "" {
 			return s.tr.TF("status_no_mega65_rom", data)
 		}

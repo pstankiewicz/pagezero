@@ -668,9 +668,11 @@ func (s *state) gitLayoutState(gtx layout.Context, top, w int, text gitTextFn, b
 		msg = s.tr.T("git_state_loading")
 	}
 	y := top + rowH/2
-	for _, l := range strings.Split(msg, "\n") {
-		text(pad, y, w-2*pad, l, tok().Text)
-		y += rowH
+	for _, para := range strings.Split(msg, "\n") {
+		for _, l := range s.wrapWords(gtx, para, w-2*pad) {
+			text(pad, y, w-2*pad, l, tok().Text)
+			y += rowH
+		}
 	}
 	y += rowH / 2
 	x := pad
@@ -678,7 +680,11 @@ func (s *state) gitLayoutState(gtx layout.Context, top, w int, text gitTextFn, b
 		x = button(x, y, b[0].(string), true, b[1].(func()))
 	}
 	if gp.state == gpsUntrusted {
-		text(pad, y+rowH+rowH/2, w-2*pad, s.tr.T("git_state_untrusted_hint"), tok().TextSecondary)
+		hy := y + rowH + rowH/2
+		for _, l := range s.wrapWords(gtx, s.tr.T("git_state_untrusted_hint"), w-2*pad) {
+			text(pad, hy, w-2*pad, l, tok().TextSecondary)
+			hy += rowH
+		}
 	}
 }
 
@@ -832,7 +838,11 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 	vis := gp.visibleRows()
 	gp.btop = min(max(gp.btop, 0), max(len(gp.branches)-vis, 0))
 	if len(gp.branches) == 0 {
-		text(pad, top, w-2*pad, s.tr.T("git_no_branches"), tok().TextSecondary)
+		msg := s.tr.T("git_no_branches")
+		if !gp.branchesRead {
+			msg = s.tr.T("git_branches_loading")
+		}
+		text(pad, top, w-2*pad, msg, tok().TextSecondary)
 	}
 	for i := 0; i < vis && gp.btop+i < len(gp.branches); i++ {
 		idx := gp.btop + i

@@ -386,7 +386,8 @@ func (s *state) xtStateText(t extools.Tool) (string, bool) {
 // xtDetails are the lines under the list for the selected tool.
 func (s *state) xtDetails(t extools.Tool) []string {
 	lines := []string{s.tr.T("xt_purpose_" + t.ID)}
-	lines = append(lines, s.tr.TF("xt_licence", map[string]any{"Licence": t.Licence, "Key": string(t.Setting)}))
+	lines = append(lines, s.tr.TF("xt_licence", map[string]any{"Licence": t.Licence}),
+		s.tr.TF("xt_key", map[string]any{"Key": string(t.Setting)}))
 	st, ok := s.xt.states[t.ID]
 	if ok && st.Path != "" {
 		if st.Unsaved {

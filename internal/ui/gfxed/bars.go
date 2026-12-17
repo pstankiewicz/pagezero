@@ -542,10 +542,12 @@ func (e *Editor) fliCtls(cs []ctl) []ctl {
 		cs = append(cs, label(tr.T("gfx_fli_grp_preview")), seg("fva", tr.T("gfx_fli_frame_a"), FLIFrameA), seg("fvb", tr.T("gfx_fli_frame_b"), FLIFrameB),
 			seg("fvm", tr.T("gfx_fli_blend"), FLIBlend), seg("fvf", tr.T("gfx_fli_flicker"), FLIFlicker), ctl{kind: cBreak})
 	}
-	// The two switches are one framed group; a part that is on is filled.
+	// The two switches are separate framed buttons (a part that is on is
+	// filled), so a narrow panel wraps the second below the first instead of
+	// squeezing both labels.
 	opt := func(id, l string, a int, on bool) ctl {
 		c := b(id, cSeg, icons.None, l, actFLIOpt, a)
-		c.on, c.seg = on, 4
+		c.on, c.seg = on, 4+a
 		return c
 	}
 	return e.markCtls(append(cs, label(tr.T("gfx_fli_grp_show")),

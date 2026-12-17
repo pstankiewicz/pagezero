@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -979,6 +980,9 @@ func (s *state) layoutMusic(gtx layout.Context) layout.Dimensions {
 		hint := s.tr.T("music_hint_tunes")
 		if m.tab == musicTabSFX {
 			hint = s.tr.T("music_hint_sfx")
+		} else if utf8.RuneCountInString(hint)*gtx.Sp(12)*6/10 > W-2*pad {
+			// The buttons above show the same keys: a cut row adds nothing.
+			hint = ""
 		}
 		msg, c := hint, tok().TextSecondary
 		if m.note != "" {

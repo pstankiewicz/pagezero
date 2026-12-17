@@ -381,8 +381,13 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	t := &e.tiles
 	t.clamp(e.tm)
 	w := body.Dx()
-	a := image.Rect(body.Min.X, body.Min.Y, body.Min.X+w*24/100, body.Max.Y)
-	b := image.Rect(a.Max.X, body.Min.Y, a.Max.X+w*36/100, body.Max.Y)
+	pa, pb := 24, 36
+	if w < 640 {
+		// A narrow window gives the map half of the width.
+		pa, pb = 20, 30
+	}
+	a := image.Rect(body.Min.X, body.Min.Y, body.Min.X+w*pa/100, body.Max.Y)
+	b := image.Rect(a.Max.X, body.Min.Y, a.Max.X+w*pb/100, body.Max.Y)
 	c := image.Rect(b.Max.X, body.Min.Y, body.Max.X, body.Max.Y)
 	e.layoutCanvas(gtx, th, a)
 
