@@ -48,6 +48,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 #### Other editors and AI agents
 
 - `pagezero build`, `pagezero test` and `pagezero run` work without a window, for Makefiles, scripts and local CI. Problems print as `file:line:col: severity: message`, or as JSON with `-json`. Exit codes are 0 ok, 1 failed, 2 usage error. They follow the language of the app: `[ui] language` in the settings, else the system language. See manual section 3.4.
+- `pagezero -h` prints the help, with the commands, on the standard output. A word that looks like a misspelt command (`pagezero bild`) and is no file or folder prints `"bild" is not a command. Did you mean "build"? Opening it as a file.` and still opens the window. See manual section 3.4.
 - `pagezero mcp` is a server for AI agents that can read and write project files, build, run the 6502 tests, look up memory documentation and run the program in VICE under the debugger. The folder must be trusted. See manual section 3.5.
 - `pagezero lsp` serves assembly and BASIC to VS Code, Neovim, Zed, Helix and other editors: hover, go to definition, references, rename, completion and live diagnostics. See manual section 3.6.
 - `pagezero dap` lets those editors debug a project in VICE with breakpoints, stepping, call stack, registers and memory. See manual section 3.7.
@@ -64,7 +65,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
-- Tab reaches every button in dialogs: New Project (Create, Cancel), Routines, the REL form, the tool dialogs and the Encyclopedia step buttons. Binary, SFX and routine exports keep symbolic links and refuse a link that leaves the project.
+- Tab and Shift+Tab reach every button in dialogs: New Project (Create, Cancel), Routines, the REL form, the tool dialogs, the Encyclopedia step buttons, and Examples, Tools and Emulators, where Enter or Space presses the button. Enter in Examples opens the example as a project.
 - Screen readers see the window as one app again and get the size of each text line.
 - Messages use real plurals instead of "(s)": "Replaced 1 match", "Replaced 3 matches in 2 files", rename and import warnings, and the README of an imported program. Polish uses the right forms (1 trafienie, 2 trafienia, 5 trafień), and an editor tab is always "zakładka".
 - A `[debug] drive_code` list with too many files shows its own message instead of an English fallback.
@@ -78,10 +79,13 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The question box wraps its choices, so the Polish "30 sek." button is no longer cut off. The Tools window wraps the "where to get it" text.
 - Toasts are drawn above an open dialog, keep clear of its buttons and wrap in full; a dialog never starts on a destructive button. Ultimate errors say in plain words what is wrong and what to do (refused, unknown host, not a local address, bad port, status code). A panel that has no room says `Not enough room for X: make the window taller or close another panel.`
 - Manual: the contents lists every section and subsection, and the debugger subsections are numbered 11.1 to 11.3.
-- Saving through a symbolic link writes the linked file and keeps the link; a link that points outside the project asks first. A read-only file asks once before it is written. Save All, Build, Run, Apply and `:wqall` ask the same questions as Save; several at once make one question. `Save all` in the quit dialog asks for a name for new unsaved files, and `:w!` saves a read-only file without asking.
+- Saving through a symbolic link writes the linked file and keeps the link; a link that points outside the project asks first. Binary, SFX and routine exports keep symbolic links and refuse a link that leaves the project. A read-only file asks once before it is written; `:w!` saves it without asking.
+- Save All, Build, Run, Apply and `:wqall` ask the same questions as Save; several at once make one question. `Save all` in the quit dialog asks for a name for new unsaved files.
 - Save after undoing past an outside reload asks before it overwrites the outside version, which stays in the local history. A failed save names the folder or the file and offers Save As. A file with mixed line endings gives one notice per tab.
 - Extra cursors and selections are kept when an open file is reloaded after an outside change.
-- The find bar (replace field, filter, Replace in Files) is reachable by Tab. Buttons that act on a selected item are off when a list is empty. After a question closes, the keyboard returns to the field that had it. Tab and Shift+Tab walk the buttons of Examples and Tools and Emulators, and Enter or Space presses one. Enter in Examples opens the example as a project. An Encyclopedia search with no result clears the entry.
+- The find bar (replace field, filter, Replace in Files) is reachable by Tab.
+- Buttons that act on a selected item are off when a list is empty. An Encyclopedia search with no result clears the entry.
+- After a question closes, the keyboard returns to the field that had it.
 
 ## [1.4.0] - 2026-12-15
 

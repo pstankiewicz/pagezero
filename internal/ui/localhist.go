@@ -267,11 +267,36 @@ func (s *state) histBeforeSave(od *openDoc) {
 	}
 }
 
-// histKeeps says whether the local history will keep the versions of a
-// document: it is on and the file is not over the size cap. The messages that
-// promise a kept version are chosen by it.
+// histKeeps says whether the local history will keep the text of a tab: it is
+// on and the text is not over the size cap. The reload message that promises
+// the discarded edits are kept is chosen by it.
 func (s *state) histKeeps(od *openDoc) bool {
 	return !s.lh.off && od.doc.Buf.Len() <= localhist.MaxFileBytes
+}
+
+// histKeepsFile says whether the local history will keep the version of the
+// file on disk, which is what a save over it replaces: it is on and the file
+// passes the store's own size and binary rule. A file that cannot be read
+// falls back to the tab text.
+func (s *state) histKeepsFile(od *openDoc) bool {
+	if s.lh.off {
+		return false
+	}
+	fi, err := os.Stat(od.doc.Path)
+	if err != nil || !fi.Mode().IsRegular() {
+		return s.histKeeps(od)
+	}
+	if fi.Size() > localhist.MaxFileBytes {
+		return false
+	}
+	f, err := os.Open(od.doc.Path)
+	if err != nil {
+		return s.histKeeps(od)
+	}
+	defer f.Close()
+	head := make([]byte, 8192)
+	n, _ := io.ReadFull(f, head)
+	return localhist.Skip(head[:n]) == ""
 }
 
 // histKeepBuffer keeps the text of a buffer (unsaved changes too).

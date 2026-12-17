@@ -289,6 +289,13 @@ func TestPolishTermChoices(t *testing.T) {
 		if hasKartWord(low) && !strings.Contains(k, "hw_") && !strings.HasPrefix(k, "xt_where_") {
 			t.Errorf("%s: %q uses \"karta\" for a tab, write \"zakładka\"", k, v)
 		}
+		// Local history is "historia lokalna" in every case, never "lokalna
+		// historia" (one word order, as the menu has it).
+		for _, bad := range []string{"lokalna histori", "lokalnej histori", "lokalną histori", "lokalne histori", "lokalnych histori"} {
+			if strings.Contains(low, bad) {
+				t.Errorf("%s: %q contains %q, write \"historia lokalna\"", k, v, bad)
+			}
+		}
 		if strings.Contains(v, "Sticky Scroll") {
 			t.Errorf("%s: %q contains \"Sticky Scroll\", write \"Sticky scroll\"", k, v)
 		}

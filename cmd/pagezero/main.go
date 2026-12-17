@@ -46,7 +46,7 @@ func main() {
 	w := newWindowFlags(os.Stderr)
 	help, err := w.parse(os.Args[1:])
 	if help {
-		w.usage(os.Stderr)
+		w.usage(os.Stdout)
 		return
 	}
 	if err != nil {
