@@ -3,6 +3,7 @@ package zpasm
 import (
 	"fmt"
 	"pagezero/internal/m6502"
+	"pagezero/internal/plural"
 )
 
 var acmeDirs map[string]*dirDef
@@ -558,7 +559,7 @@ func (a *asm) callMacro(stmts []Stmt, i int32, st *Stmt) int32 {
 		argParts = splitArgs(st.Args)
 	}
 	if len(argParts) != len(def.params) {
-		a.errTok(st.OpTok, fmt.Sprintf("macro %s takes %d argument(s), %d given", def.name, len(def.params), len(argParts)))
+		a.errTok(st.OpTok, fmt.Sprintf("macro %s takes %s, %d given", def.name, plural.Count(len(def.params), "argument", "arguments"), len(argParts)))
 		return i + 1
 	}
 	vals := make([]Value, len(argParts))

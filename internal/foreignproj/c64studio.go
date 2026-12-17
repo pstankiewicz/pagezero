@@ -2,6 +2,7 @@ package foreignproj
 
 import (
 	"encoding/binary"
+	"pagezero/internal/plural"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -382,7 +383,7 @@ func convertC64Studio(file string, solution bool) (*Result, error) {
 		if !seen {
 			return nil, ErrFormat
 		}
-		res.mapped("solution %s: %d project(s)", res.Name, len(projects))
+		res.mapped("solution %s: %s", res.Name, plural.Count(len(projects), "project", "projects"))
 	} else {
 		projects = []string{file}
 	}

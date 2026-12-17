@@ -3,6 +3,7 @@ package zpasm
 import (
 	"fmt"
 	"pagezero/internal/m6502"
+	"pagezero/internal/plural"
 	"strings"
 )
 
@@ -547,7 +548,7 @@ func (a *asm) callTassMacro(def *macroDef, st *Stmt) {
 		argParts = splitArgs(st.Args)
 	}
 	if len(argParts) > len(def.params) && len(argParts) > 9 {
-		a.errTok(st.OpTok, fmt.Sprintf("macro %s takes at most %d argument(s), %d given", def.name, len(def.params), len(argParts)))
+		a.errTok(st.OpTok, fmt.Sprintf("macro %s takes at most %s, %d given", def.name, plural.Count(len(def.params), "argument", "arguments"), len(argParts)))
 		return
 	}
 	binds := make(map[string][]Token, len(def.params)+len(argParts)+1)
