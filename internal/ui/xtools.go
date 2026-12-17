@@ -413,10 +413,12 @@ func (s *state) xtDetails(t extools.Tool) []string {
 	}
 	switch {
 	case t.Access == extools.LocateOnly:
-		where := s.tr.T("xt_where_own_copy")
 		if t.WhereKey != "" {
-			where = s.tr.T(t.WhereKey)
+			// A whole paragraph of its own, never pasted into the short sentence.
+			lines = append(lines, s.tr.T(t.WhereKey))
+			break
 		}
+		where := s.tr.T("xt_where_own_copy")
 		lines = append(lines, s.tr.TF("xt_locate_only", map[string]any{"Where": where}))
 	case t.WhereKey != "":
 		lines = append(lines, s.tr.T(t.WhereKey))

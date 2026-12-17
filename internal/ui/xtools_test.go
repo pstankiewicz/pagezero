@@ -333,3 +333,42 @@ func TestToolsStateEmptyUntilChecked(t *testing.T) {
 		t.Fatal("checked row has no state text")
 	}
 }
+
+// The Tools text is built from whole sentences: the MEGA65 ROM shows its
+// paragraph as it is, and no tool has a doubled period in EN or PL.
+func TestToolsTextComposition(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := newState(Options{Tr: tr}, func() {})
+		for _, tl := range extools.All() {
+			for _, l := range s.xtDetails(tl) {
+				if strings.Contains(l, "..") || strings.Contains(l, ". .") {
+					t.Errorf("%s: %s: doubled period in %q", lang, tl.ID, l)
+				}
+			}
+			if tl.ID != "mega65_rom" {
+				continue
+			}
+			lines := s.xtDetails(tl)
+			want := tr.T("xt_where_mega65_rom")
+			found := false
+			for _, l := range lines {
+				if l == want {
+					found = true
+				}
+				if strings.Contains(l, want) && l != want {
+					t.Errorf("%s: paragraph pasted into %q", lang, l)
+				}
+			}
+			if !found {
+				t.Errorf("%s: MEGA65 ROM paragraph not shown as its own line: %q", lang, lines)
+			}
+			if !strings.HasSuffix(want, ".") || strings.HasSuffix(want, "..") {
+				t.Errorf("%s: paragraph must end with one period: %q", lang, want)
+			}
+		}
+	}
+}
