@@ -60,3 +60,5 @@ history of this file.
 - Audit 15 fixes all merged (C ebb26b07, harness e62cde8f). Full verify e62cde8f with bench: ALL PASS (6593/111/1530, bench ok).
 - Audit 16 started (f32-audit-a/b/c). Stop condition: no BUG and no PROBLEM in all three.
 - Audit 16: A (303ea749) P2 S1; B (1429fa60) P1; C (038f2084) S1. BUG 0. Merged: fix A 5d765923 (bookmarks+breakpoints follow renames, harness flush in constructors, user names not reworded), fix C 7b917afa (refused DAP condition stays unverified, CLI follows system language), fix B fb0aa1e1 (Git panel wraps at 600 px). Follow-ups running: a2 local history follows renames; b2 branch tooltip + banners narrow; c2 DAP hit condition/logpoint + TestMessagesUsed flake. Then full verify, audit 17.
+- Audit 16 follow-ups merged: c2 9705e4b8, b2 d47526a7, a2 9ef1b5b9 (local history follows renames), fix-t f3656fb1 (history flush on close + test cleanup; leak check median of last 3). First full verify: RAM no project 75.31 OVER; interleaved bench base e62cde8f 69.3-70.4 vs new 68.7-72.0 MB, so load noise. Rerun f3656fb1: ALL PASS with bench (6605/111/1531).
+- Audit 17 started (f33-audit-a/b/c).
