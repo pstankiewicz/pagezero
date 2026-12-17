@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/extools"
 	"pagezero/internal/i18n"
 )
 
@@ -46,5 +47,24 @@ func TestMacroListEmptyStates(t *testing.T) {
 		if !slices.Contains(drawn, tr.T("palette_no_results")) || strings.Contains(strings.Join(drawn, "|"), tr.T("macro_none_yet")) {
 			t.Errorf("%s: filtered list draws %q", lang, drawn)
 		}
+	}
+}
+
+// The Tools window shows the licence and the settings key on separate lines
+// (A17-N4).
+func TestToolsDetailsLicenceAndKeySeparate(t *testing.T) {
+	h := quietHarness(t)
+	tl, ok := extools.ByID("vice")
+	if !ok {
+		t.Skip("no vice tool")
+	}
+	lines := h.s.xtDetails(tl)
+	for _, l := range lines {
+		if strings.Contains(l, tl.Licence) && strings.Contains(l, string(tl.Setting)) {
+			t.Errorf("licence and key share a line: %q", l)
+		}
+	}
+	if !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, string(tl.Setting)) }) {
+		t.Errorf("no line with the key: %q", lines)
 	}
 }
