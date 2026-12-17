@@ -4372,11 +4372,19 @@ tabs.
 - **File deleted or renamed.** The tab keeps your text and its title gets
   `(deleted)`. Save asks `Save as new file here?`; `Save as new file` writes
   the file again (and the folder, if that is gone too), `Cancel` leaves
-  everything as it is.
+  everything as it is. If the file was renamed or moved to a file with the
+  same content, the toast also offers `Follow to <name>`, and the tab then
+  follows the new file.
 - **Save over a newer file.** If the file changed outside since you opened or
   saved it, Save asks `File changed on disk` with `Reload (lose my edits)`,
   `Overwrite` and `Cancel` (the default). `Overwrite` replaces the disk
-  version with yours.
+  version with yours. When you answer `File changed on disk` or `File is
+  gone` with `Overwrite`, `Save as new file` or `Reload`, a quit or a tab
+  close that started the save carries on.
+
+A file that is touched or rewritten with the same content gives no notice. On
+file systems with 2-second timestamps, a rewrite of the same size is still
+found when the window gets the focus.
 
 The version found on disk is kept in the local history
 ([section 9.4](#94-local-history)) with the action `Changed outside`, so it
