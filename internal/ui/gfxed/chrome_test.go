@@ -499,3 +499,13 @@ func TestFitFitsThePictureNarrow(t *testing.T) {
 		}
 	}
 }
+
+// At 600x760 the map of the tile/map editor gets at least half of the body's
+// width, so it stays usable (A17-N1).
+func TestTileMapUsableNarrow(t *testing.T) {
+	h := chromeHarness(t, "tiles", image.Pt(600, 760))
+	m := h.ed.tiles.mapR
+	if m.Dx() < 230 || m.Dy() < 200 {
+		t.Errorf("map area is %dx%d px", m.Dx(), m.Dy())
+	}
+}
