@@ -70,7 +70,7 @@ func (s *state) comparePackers() {
 		}
 		return
 	}
-	if !s.saveAll() {
+	if !s.saveAllThen(s.comparePackers) {
 		return
 	}
 	p, name := s.ws.Project, s.buildTarget()
@@ -222,7 +222,7 @@ func (s *state) usePacker(target, id string) {
 		s.status = msg
 		return
 	}
-	if !s.saveAll() {
+	if !s.saveAllThen(func() { s.usePacker(target, id) }) {
 		return
 	}
 	prev, err := project.SetTargetPack(p.Root, target, id)

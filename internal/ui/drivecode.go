@@ -63,7 +63,7 @@ func (s *state) setDriveCodeFile(rel string) {
 		s.status = msg
 		return
 	}
-	if !s.saveAll() {
+	if !s.saveAllThen(func() { s.setDriveCodeFile(rel) }) {
 		return
 	}
 	on := !p.IsDriveCode(rel)

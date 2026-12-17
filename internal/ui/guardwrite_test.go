@@ -2,6 +2,9 @@ package ui
 
 import (
 	"bytes"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,59 +145,80 @@ func TestSaveAsOverOtherTabReloadsIt(t *testing.T) {
 }
 
 // The writers of internal/ui that may hit a file open in a tab go through
-// guardedWrite (guardwrite.go). A new direct write in a file not listed here
-// fails: use the guard, or list the file with the reason it is safe.
+// guardedWrite (guardwrite.go). A new direct write fails this test unless its
+// call site (file and enclosing function, found with go/ast) is listed with
+// the reason it is safe. Stale entries fail too.
 func TestNoUnguardedWriters(t *testing.T) {
 	allow := map[string]string{
-		"guardwrite.go":      "the guard itself",
-		"bench.go":           "benchmark report, not a project file",
-		"benchlayout.go":     "benchmark report, not a project file",
-		"bench_pprof.go":     "profile output of the benchmark",
-		"smokereport.go":     "smoke test report, not a project file",
-		"disk_new.go":        "creates a new disk image (O_EXCL, cannot be open)",
-		"disk_run.go":        "temporary copy of a disk image for a run",
-		"disktab.go":         "disk image tabs are not text tabs; new images are O_EXCL",
-		"binview.go":         "hex tab saves its own file; disassembly export goes through guardedWrite",
-		"gametests.go":       "new test files, O_EXCL",
-		"gitpanel.go":        "new file, O_EXCL",
-		"music.go":           "copy to a new file, O_EXCL",
-		"prginspect.go":      "new file, O_EXCL",
-		"tutorial.go":        "new tutorial files, O_EXCL",
-		"settings_dialog.go": "settings.toml in the config folder, created empty when missing",
-		"shell.go":           "keymap template in the config folder, created when missing",
-		"macro.go":           "writeMacros runs behind guardWriteBefore/After in macroPersist",
-		"coverage.go":        "writeCoverageFile is called through guardedWrite",
-		"music_sfx.go":       "the temp file is renamed inside guardedWrite",
-		"routineswin.go":     "the OpenFile call is inside guardedWrite",
+		"guardwrite.go:guardedWriteFile":      "the guard itself",
+		"bench.go:finish":                     "benchmark report, not a project file",
+		"benchlayout.go:BenchLayout":          "benchmark report, not a project file",
+		"bench_pprof.go:writeHeapFile":        "profile output of the benchmark",
+		"smokereport.go:write":                "smoke test report, not a project file",
+		"disk_new.go:writeExcl":               "creates a new disk image (O_EXCL, cannot be open)",
+		"disk_run.go:diskRunEntry":            "temporary copy of a disk image for a run",
+		"disktab.go:writeNew":                 "new disk image, O_EXCL",
+		"disktab.go:save":                     "disk image tabs are not text tabs",
+		"binview.go:binExport":                "inside guardedWrite",
+		"gametests.go:writeRecordedTest":      "new test file, O_EXCL",
+		"gitpanel.go:gitInit":                 "new file, O_EXCL",
+		"music.go:copyTune":                   "copy to a new file, O_EXCL",
+		"prginspect.go:createNew":             "new file, O_EXCL",
+		"tutorial.go:beginTutorial":           "new tutorial file, O_EXCL",
+		"settings_dialog.go:settingsOpenFile": "settings.toml in the config folder, created empty when missing",
+		"shell.go:openKeymapFile":             "keymap template in the config folder, created when missing",
+		"macro.go:writeMacros":                "runs behind guardWriteBefore/After in macroPersist",
+		"coverage.go:writeCoverageFile":       "called through guardedWrite in coverageDone",
+		"music_sfx.go:sfxSave":                "inside guardedWrite",
+		"routineswin.go:rtWrite":              "inside guardedWrite",
 	}
-	calls := []string{"os.WriteFile(", "os.Create(", "os.OpenFile(", "os.Rename(", "WriteFileAtomic(", "renameio.", "fsutil.CreateTemp("}
+	calls := map[string]bool{"os.WriteFile": true, "os.Create": true, "os.OpenFile": true, "os.Rename": true,
+		"gfxed.WriteFileAtomic": true, "fsutil.CreateTemp": true}
 	ents, err := os.ReadDir(".")
 	must(t, err)
 	seen := map[string]bool{}
+	fset := token.NewFileSet()
 	for _, e := range ents {
 		n := e.Name()
 		if !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
 			continue
 		}
-		src, err := os.ReadFile(n)
+		f, err := parser.ParseFile(fset, n, nil, 0)
 		must(t, err)
-		for _, ln := range strings.Split(string(src), "\n") {
-			if tr := strings.TrimSpace(ln); strings.HasPrefix(tr, "//") {
+		for _, decl := range f.Decls {
+			fd, ok := decl.(*ast.FuncDecl)
+			if !ok {
 				continue
 			}
-			for _, c := range calls {
-				if strings.Contains(ln, c) {
-					seen[n] = true
-					if _, ok := allow[n]; !ok {
-						t.Errorf("%s writes a file directly (%s): use guardedWrite or list it in TestNoUnguardedWriters with a reason", n, strings.TrimSpace(ln))
+			ast.Inspect(fd, func(nd ast.Node) bool {
+				ce, ok := nd.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				name := ""
+				switch fn := ce.Fun.(type) {
+				case *ast.SelectorExpr:
+					if x, ok := fn.X.(*ast.Ident); ok {
+						name = x.Name + "." + fn.Sel.Name
 					}
 				}
-			}
+				if strings.HasPrefix(name, "renameio.") {
+					calls[name] = true
+				}
+				if calls[name] {
+					key := n + ":" + fd.Name.Name
+					seen[key] = true
+					if _, ok := allow[key]; !ok {
+						t.Errorf("%s calls %s directly: use guardedWrite or list %q in TestNoUnguardedWriters with a reason", key, name, key)
+					}
+				}
+				return true
+			})
 		}
 	}
-	for n := range allow {
-		if !seen[n] {
-			t.Errorf("%s is on the allowlist but no longer writes files; remove it", n)
+	for k := range allow {
+		if !seen[k] {
+			t.Errorf("%s is on the allowlist but no longer writes files there; remove or correct it", k)
 		}
 	}
 }
@@ -283,5 +307,39 @@ func TestExtStampHashesInBackground(t *testing.T) {
 	h.s.extStamp(od, round)
 	if od.ext.hashed {
 		t.Fatal("hashed on the UI thread")
+	}
+}
+
+// With the local history off, an equal-content touch of a file under a dirty
+// tab is silent.
+func TestExtTouchSilentWithHistoryOff(t *testing.T) {
+	h, od, path := extRig(t, "one\n")
+	h.s.lh.off = true
+	h.s.histTrack(od)
+	if od.hDisk == nil {
+		t.Fatal("disk text not kept with the history off")
+	}
+	_, err := od.doc.Buf.Edit(0, 0, []byte("mine "), buffer.Other)
+	must(t, err)
+	extOutside(t, path, "one\n") // same bytes, newer mtime
+	extFocus(h)
+	if h.s.toastByKey("ext:"+path) != nil {
+		t.Fatal("a touch raised a toast")
+	}
+}
+
+// Save All (menu, :wall) carries on after the question and stops on Cancel.
+func TestSaveAllCmdContinuesAfterOverwrite(t *testing.T) {
+	h, od, path := extRig(t, "one\n")
+	_, err := od.doc.Buf.Edit(0, 0, []byte("; mine\n"), buffer.Other)
+	must(t, err)
+	extOutside(t, path, "theirs\n")
+	h.s.saveAllCmd()
+	if h.s.modal == nil {
+		t.Fatal("expected the question")
+	}
+	h.s.modal.btns[1].act()
+	if od.doc.Buf.Modified() || h.s.status != h.s.tr.T("status_saved") {
+		t.Fatalf("not saved: status %q", h.s.status)
 	}
 }
