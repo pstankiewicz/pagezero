@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/secret"
 	"pagezero/internal/settings"
@@ -149,5 +150,24 @@ func TestToastActionsKeepOneDialog(t *testing.T) {
 	s.openSettingsAct(setUltHost).act()
 	if s.setd.open || s.status != s.tr.T("status_close_dialog_first") {
 		t.Errorf("a question was not respected: settings %v status %q", s.setd.open, s.status)
+	}
+}
+
+// The Linux keychain texts exist in both languages and name the keyring.
+func TestUltimateLinuxKeyringTexts(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range []string{"settings_hw_ult_pw_nostore_err_linux", "settings_hw_ult_edit_pw_hint_linux"} {
+			got := tr.T(k)
+			if got == k || !strings.Contains(got, "Secret Service") {
+				t.Errorf("%s: %s = %q", lang, k, got)
+			}
+		}
+		if got := tr.T("settings_hw_ult_seconds"); strings.Contains(got, "sek") {
+			t.Errorf("%s: seconds unit %q", lang, got)
+		}
 	}
 }

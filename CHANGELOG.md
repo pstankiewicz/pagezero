@@ -42,6 +42,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 #### Hardware
 
 - Build > Real Hardware sends the program to a TeensyROM, copies it to an SD card folder (Kung Fu Flash, SD2IEC, Pi1541) or writes the `.d64` to a real 1541 with OpenCBM tools. Disabled commands say why, and a cancelled disk write warns that the disk may be half written. Kung Fu Flash's USB transfer is not supported. See manual section 17.1.
+- Settings > Real hardware has rows for the Ultimate: address, password (kept in the system keychain; Clear removes it), timeout and Test Ultimate connection. Editing `settings.toml` by hand is only a fallback now. See manual section 17.
 
 #### Other editors and AI agents
 
@@ -68,6 +69,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Every greyed command now says why, and Polish commands no longer share a title.
 - The info columns (address, cycles, bytes) are no longer drawn over the line numbers in a narrow window. Tooltips wrap inside the window, and Examples and the editors fit a window 600 px wide.
 - A message about a missing tool or setting offers Open Settings or Open Tools, and a second dialog can no longer open on top of one that is showing.
+- The command palette, the snippet list and the macro list scroll when they hold more entries than fit, and a line under them counts the entries ("1-8 of 62").
 - The Git panel fits a narrow window: the tabs, the header operations and the buttons wrap, and the branch line has a tooltip.
 - Breakpoints keep their place when a file is renamed or moved in the explorer. A breakpoint whose condition, hit count or log message was refused stays unverified with the reason, and a corrected setting is accepted in the same session.
 - MEGA65 (xemu) and Commander X16 emulators no longer outlive a failed session: Stop ends the whole process group.
