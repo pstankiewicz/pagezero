@@ -6,7 +6,7 @@ Method: branch f40-audit-b from f27-int. Throwaway probes (deleted before the co
 
 ## Key findings (read first)
 
-Totals: BUG 0, PROBLEM 3, PROPOSAL 1.
+Totals: BUG 0, PROBLEM 3, PROPOSAL 0.
 
 1. Audit 23 B: B23-P1 FIXED for the Find in Files bar, Settings, Tools, Examples and Encyclopedia (Git commit field not driven). B23-P2 FIXED, B23-P3 FIXED, B23-N1 FIXED. Regressed: none.
 2. B24-P1 PROBLEM: the find bar cannot be walked by keyboard: Tab does nothing, the replace field, the file filter and the Replace in Files button are mouse only.
