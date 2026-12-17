@@ -76,6 +76,8 @@ type palette struct {
 	// The list of references (find references, mode palRefs): the rows, and
 	// the title shown in the input while it is empty.
 	refs []palItem
+	// refEmpty is said when the list has no rows at all (not when a filter hides them).
+	refEmpty string
 	// preSel is the row (plus one) that a list opened with a chosen row
 	// (the breadcrumbs) keeps through the change event of its first frame.
 	preSel   int
@@ -88,7 +90,7 @@ func (s *state) openRefs(title string, items []palItem) {
 	s.closeMenus()
 	p.open, p.focus = true, true
 	p.mode = palRefs
-	p.refs, p.refTitle = items, title
+	p.refs, p.refTitle, p.refEmpty = items, title, ""
 	p.ed.SetText("")
 	p.query, p.body, p.sel, p.top = "", "", 0, 0
 	s.refilter()
@@ -450,6 +452,9 @@ func (s *state) layoutPalette(gtx layout.Context) {
 			} else if s.sym.idx.Refused() {
 				msg = s.tr.T("too_large_to_index")
 			}
+		}
+		if p.mode == palRefs && len(p.refs) == 0 && p.refEmpty != "" {
+			msg = p.refEmpty
 		}
 		if p.note != "" {
 			msg = p.note

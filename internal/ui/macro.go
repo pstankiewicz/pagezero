@@ -520,6 +520,7 @@ func (s *state) macroRunList() {
 		})
 	}
 	s.openRefs(s.tr.T("macro_run_hint"), items)
+	s.pal.refEmpty = s.tr.T("macro_none_yet")
 }
 
 // macroManageList lists the saved macros; a row asks what to do with it.
@@ -534,6 +535,7 @@ func (s *state) macroManageList() {
 		})
 	}
 	s.openRefs(s.tr.T("macro_manage_hint"), items)
+	s.pal.refEmpty = s.tr.T("macro_none_yet")
 }
 
 func (s *state) macroManageOne(name string) {
