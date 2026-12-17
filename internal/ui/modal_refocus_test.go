@@ -33,17 +33,19 @@ func TestModalReturnsFocusToDialog(t *testing.T) {
 		{"escape", []key.Name{key.NameEscape}},
 	}
 	for _, d := range dialogs {
-		for _, a := range answers {
-			t.Run(d.name+"/"+a.name, func(t *testing.T) {
-				root := writeProject(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
-				h := newHarnessOpts(t, Options{Config: &ide.UserConfig{Dir: t.TempDir()}, Path: filepath.Join(root, "src", "main.asm")})
-				h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.ws.Project != nil })
+		// One window per dialog: many windows in one test run weigh on the
+		// soak tests' heap measurements.
+		t.Run(d.name, func(t *testing.T) {
+			root := writeProject(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+			h := newHarnessOpts(t, Options{Config: &ide.UserConfig{Dir: t.TempDir()}, Path: filepath.Join(root, "src", "main.asm")})
+			h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.ws.Project != nil })
+			for _, a := range answers {
 				d.open(h.s)
 				for range 6 {
 					h.frame()
 				}
 				if !d.isOpen(h.s) {
-					t.Fatal("dialog did not open")
+					t.Fatalf("%s: dialog did not open", a.name)
 				}
 				before := h.text()
 				h.s.showModal("Q", "Question?",
@@ -56,26 +58,26 @@ func TestModalReturnsFocusToDialog(t *testing.T) {
 					h.press(k, 0)
 				}
 				if h.s.modal != nil {
-					t.Fatal("question still open")
+					t.Fatalf("%s: question still open", a.name)
 				}
 				for range 6 {
 					h.frame()
 				}
 				h.typeText("ZZ")
 				if got := h.text(); got != before {
-					t.Fatalf("keys reached the editor: %q", got)
+					t.Fatalf("%s: keys reached the editor: %q", a.name, got)
 				}
 				if !d.isOpen(h.s) {
-					t.Fatal("dialog closed by the keys")
+					t.Fatalf("%s: dialog closed by the keys", a.name)
 				}
 				h.press(key.NameEscape, 0)
 				if d.isOpen(h.s) && d.name == "settings" {
 					h.press(key.NameEscape, 0) // the first one cleared the typed search
 				}
 				if d.isOpen(h.s) {
-					t.Error("Escape did not reach the dialog")
+					t.Fatalf("%s: Escape did not reach the dialog", a.name)
 				}
-			})
-		}
+			}
+		})
 	}
 }
