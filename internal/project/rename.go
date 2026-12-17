@@ -1,6 +1,15 @@
 package project
 
-import "strings"
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"pagezero/internal/fsutil"
+)
 
 // pathKeys are the keys of pagezero.toml whose strings are project-relative
 // paths: sources, include_dirs, output, eapi, [debug] drive_code, a disk
@@ -53,6 +62,11 @@ func renamedValue(v, from, to string, fold bool) (string, bool) {
 // with a backslash is not a valid project path and is left alone. It reads
 // the text once, left to right.
 func renameInText(text, from, to string, fold bool) (string, int) {
+	return renameInTextKeys(text, from, to, fold, pathKeys)
+}
+
+// renameInTextKeys is renameInText for the path strings of the given keys.
+func renameInTextKeys(text, from, to string, fold bool, keys map[string]bool) (string, int) {
 	type frame struct {
 		table bool // an inline table, else an array
 		saved bool // cur before the frame was opened
@@ -97,7 +111,7 @@ func renameInText(text, from, to string, fold bool) (string, int) {
 			for j < n && text[j] != '=' && text[j] != '\n' {
 				j++
 			}
-			cur = pathKeys[strings.TrimSpace(text[i:j])]
+			cur = keys[strings.TrimSpace(text[i:j])]
 			keyNext = false
 			if j < n && text[j] == '=' {
 				j++
@@ -154,4 +168,69 @@ func renameInText(text, from, to string, fold bool) (string, int) {
 		}
 	}
 	return b.String(), count
+}
+
+// RenamePathsIn is RenamePaths for another TOML file of the project (such as
+// vars.toml or a game test): rel is its project-relative slash path and keys
+// the names of the keys whose strings are project paths. The file must lie in
+// the project folder (no "..", no absolute path) and must be a regular file.
+// It returns the number of paths changed (0 writes nothing).
+func RenamePathsIn(root, rel string, keys []string, from, to string) (int, error) {
+	if rel == "" || filepath.IsAbs(rel) || strings.Contains(rel, `\`) {
+		return 0, fmt.Errorf("project: %q is not a project path", rel)
+	}
+	for _, el := range strings.Split(rel, "/") {
+		if el == ".." || el == "" {
+			return 0, fmt.Errorf("project: %q is not a project path", rel)
+		}
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return 0, err
+	}
+	name := filepath.Join(abs, filepath.FromSlash(rel))
+	fi, err := os.Lstat(name)
+	if err != nil {
+		return 0, err
+	}
+	if !fi.Mode().IsRegular() {
+		return 0, fmt.Errorf("project: %s is not a regular file", rel)
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		return 0, err
+	}
+	data, err := io.ReadAll(io.LimitReader(f, MaxFileSize+1))
+	f.Close()
+	if err != nil {
+		return 0, err
+	}
+	if len(data) > MaxFileSize {
+		return 0, fmt.Errorf("project: %s is larger than %d bytes", rel, MaxFileSize)
+	}
+	set := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		set[k] = true
+	}
+	out, n := renameInTextKeys(string(data), from, to, FoldCase(), set)
+	if n == 0 || len(out) > MaxFileSize || bytes.Equal([]byte(out), data) {
+		return 0, nil
+	}
+	tmp, err := fsutil.CreateTemp(filepath.Dir(name), ".pagezero-*.tmp", name)
+	if err != nil {
+		return 0, err
+	}
+	tn := tmp.Name()
+	_, werr := tmp.WriteString(out)
+	if cerr := tmp.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr == nil {
+		werr = os.Rename(tn, name)
+	}
+	if werr != nil {
+		_ = os.Remove(tn)
+		return 0, werr
+	}
+	return n, nil
 }

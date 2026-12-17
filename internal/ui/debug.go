@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -424,7 +425,34 @@ func (s *state) showSource(file string, line int) bool {
 	if s.ws.Project == nil {
 		return false
 	}
-	return s.jump(problems.Problem{File: file, Line: line})
+	if s.jump(problems.Problem{File: file, Line: line}) {
+		return true
+	}
+	if abs, err := s.ws.Project.Resolve(file); err == nil {
+		if _, err := os.Stat(abs); err != nil {
+			// The map is older than the file system: say what to do.
+			s.status = s.tr.TF("status_stop_file_gone", map[string]any{"Name": file})
+		}
+	}
+	return false
+}
+
+// debugFollow makes the address maps name a renamed file or folder by its new
+// path, so stops, breakpoints and the panels keep working until the next
+// build.
+func (s *state) debugFollow(from, to string) {
+	if s.ws.Project == nil {
+		return
+	}
+	rf, ok1 := s.ws.Project.Rel(from)
+	rt, ok2 := s.ws.Project.Rel(to)
+	if !ok1 || !ok2 || rf == "" || rt == "" {
+		return
+	}
+	s.ctl.RenameDebugFile(rf, rt)
+	if s.infoOverride != nil {
+		s.infoOverride.RenameFile(rf, rt)
+	}
 }
 
 // setExec marks the stop line in the document of file; drive says that it is

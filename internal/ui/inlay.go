@@ -25,6 +25,7 @@ type inlayKey struct {
 	ver  uint64
 	snap *gutter.Snapshot
 	info *debuginfo.Info
+	gen  uint64 // info.Generation(): a rename changes the names in the map
 }
 
 // buildInfo is the address map of the last build (or of the debug session).
@@ -136,7 +137,7 @@ func (s *state) mapFileFresh(rel string) bool {
 	if info == nil {
 		return true
 	}
-	st, ok := info.Stamps[rel]
+	st, ok := info.StampOf(rel)
 	if !ok || s.ws.Project == nil {
 		return true
 	}
@@ -159,7 +160,7 @@ func (s *state) mapFileFresh(rel string) bool {
 // inlayFor returns the hint function of a document's view.
 func (s *state) inlayFor(od *openDoc) func(line int) string {
 	return func(line int) string {
-		key := inlayKey{ver: od.doc.Buf.Version(), snap: s.gut.Latest(), info: s.buildInfo()}
+		key := inlayKey{ver: od.doc.Buf.Version(), snap: s.gut.Latest(), info: s.buildInfo(), gen: s.buildInfo().Generation()}
 		if od.inlayCache == nil || od.inlayKey != key || len(od.inlayCache) > 4096 {
 			od.inlayKey, od.inlayCache = key, map[int]string{}
 		}
