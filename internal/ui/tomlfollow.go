@@ -53,7 +53,7 @@ func (s *state) tomlFollow(from, to string) {
 			case n > 0:
 				s.tomlEdited()
 				s.reloadProject()
-				s.status = s.tr.TF("toml_follow_done", map[string]any{"Count": n, "From": relFrom, "To": relTo})
+				s.status = s.pluralWith("toml_follow_done", n, map[string]any{"N": n, "From": relFrom, "To": relTo})
 			}
 		}
 	})

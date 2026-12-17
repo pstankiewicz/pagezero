@@ -45,7 +45,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 #### Other editors and AI agents
 
-- `pagezero build`, `pagezero test` and `pagezero run` work without a window, for Makefiles, scripts and local CI. Problems print as `file:line:col: severity: message`, or as JSON with `-json`. Exit codes are 0 ok, 1 failed, 2 usage error. They follow the language of the app: `[ui] language` in the settings, else the system language. On Windows use `start /wait` to wait for the result. See manual section 3.4.
+- `pagezero build`, `pagezero test` and `pagezero run` work without a window, for Makefiles, scripts and local CI. Problems print as `file:line:col: severity: message`, or as JSON with `-json`. Exit codes are 0 ok, 1 failed, 2 usage error. They follow the language of the app: `[ui] language` in the settings, else the system language. See manual section 3.4.
 - `pagezero mcp` is a server for AI agents that can read and write project files, build, run the 6502 tests, look up memory documentation and run the program in VICE under the debugger. The folder must be trusted. See manual section 3.5.
 - `pagezero lsp` serves assembly and BASIC to VS Code, Neovim, Zed, Helix and other editors: hover, go to definition, references, rename, completion and live diagnostics. See manual section 3.6.
 - `pagezero dap` lets those editors debug a project in VICE with breakpoints, stepping, call stack, registers and memory. See manual section 3.7.

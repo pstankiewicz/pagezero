@@ -192,12 +192,12 @@ func TestParityRuntimeRoutineNames(t *testing.T) {
 func TestParityRuntimeHelp(t *testing.T) {
 	for _, c := range []struct{ name, want string }{
 		{"pushax", "pushes the int in A / X"},
-		{"incsp2", "drops 2 byte(s)"},
-		{"decsp4", "reserves 4 byte(s)"},
+		{"incsp2", "drops 2 bytes"},
+		{"decsp4", "reserves 4 bytes"},
 		{"booleq", "0 or 1 in A / X (eq)"},
 		{"tosmulax", "multiplies"},
 		{"mulax10", "by 10"},
-		{"aslax3", "left by 3"},
+		{"aslax3", "left by 3 bits"},
 		{"incsp9", ""},
 		{"somethingelse", ""},
 		{"", ""},

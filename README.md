@@ -66,7 +66,7 @@ Sources and details: [`docs/competition.md`](docs/competition.md).
 | **Editor** | Syntax colouring, multiple cursors, folding, minimap, split views, command palette, C64 font and PETSCII input, a 6502 preview with cycle counts, a memory map |
 | **Vim mode** | Optional modal editing: motions, operators, registers, macros, `:` commands |
 | **Scripts and tests** | Lua scripts that add editor commands (sandboxed); 6502 unit tests without VICE |
-| **Languages and assemblers** | VIC-20 projects (`xvic`, RAM expansions); BASIC V2, structured BASIC, Simons' BASIC and TSB; a built-in 6502 assembler (zpasm); ACME, 64tass, KickAssembler and ca65; C with cc65, oscar64 and llvm-mos; Prog8 |
+| **Languages and assemblers** | VIC-20 projects (`xvic`, RAM expansions); BASIC V2, structured BASIC, Simons' BASIC and TSB; a built-in 6502 assembler (zpasm); ACME, 64tass, KickAssembler, ca65 and DASM; C with cc65, oscar64 and llvm-mos; Prog8 |
 | **Debugger and VICE** | Source-level debugging over VICE's binary monitor: breakpoints, stepping, registers, memory, call stack, variables, watches, history; a profiler and a raster timeline |
 | **Graphics** | Sprite, character, bitmap, FLI and NUFLI, tile/map (CharPad) and screen editors; a sprite multiplexer; exports as programs, C or bytes |
 | **Music and SID** | A SID player with a built-in engine, an HVSC browser, a SID keyboard, tracker integration, a sound effects editor, SID register view while debugging |
@@ -139,7 +139,7 @@ manual is also inside every package as `MANUAL.md`.
   debugging. PageZero ships no emulator and no ROMs; it uses the ROMs of your
   VICE installation. See [VICE and the ROMs](docs/manual.md#5-vice-and-the-roms).
 - **Optional tools**, only for the languages that need them: ACME, 64tass,
-  KickAssembler (Java), ca65, cc65, oscar64, llvm-mos, Prog8 (Java). BASIC
+  KickAssembler (Java), ca65, DASM, cc65, oscar64, llvm-mos, Prog8 (Java). BASIC
   V2, structured BASIC, the built-in assembler, disk images and the graphics
   editors need nothing else. See
   [Languages and tools](docs/manual.md#7-languages-and-tools).

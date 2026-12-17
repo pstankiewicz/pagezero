@@ -518,6 +518,41 @@ func TestRefusedConditionCanBeRepaired(t *testing.T) {
 	}
 }
 
+// A working breakpoint edited into a setting the debugger refuses is taken
+// out of the emulator: unverified with the reason, an event says so, it does
+// not stop; the corrected setting makes it verified and active again.
+func TestWorkingBreakpointEditedToRefusedSetting(t *testing.T) {
+	r := newRig(t, opts{})
+	r.start(map[string]any{}, map[string]any{"line": 2, "condition": "A == 2"})
+	src := map[string]any{"path": r.path("src/main.asm")}
+	set := func(cond string) map[string]any {
+		res := r.ok("setBreakpoints", map[string]any{"source": src, "breakpoints": []any{map[string]any{"line": 2, "condition": cond}}})
+		return res["breakpoints"].([]any)[0].(map[string]any)
+	}
+	if len(r.dbg.Points()) != 1 {
+		t.Fatalf("points: %+v", r.dbg.Points())
+	}
+	set("A $$ 1")
+	ev := r.event("breakpoint")["breakpoint"].(map[string]any)
+	if ev["verified"] != false || ev["message"] == nil {
+		t.Fatalf("event after the refusal: %v", ev)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(r.dbg.Points()) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the old point is still in the emulator: %+v", r.dbg.Points())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if b := set("A == 3"); b["verified"] != true {
+		t.Fatalf("the corrected condition is verified: %v", b)
+	}
+	r.waitCall(`AddBreakpoint src/main.asm:2 basic=false cond="A == 3"`, 1)
+	if st := r.stopAt(0x0801, debugger.ReasonBreakpoint, 2); st["reason"] != "breakpoint" {
+		t.Fatalf("stopped %v", st)
+	}
+}
+
 func TestSessionFlow(t *testing.T) {
 	r := newRig(t, opts{})
 	r.dbg.SetRegs(debugger.Registers{A: 0x12, X: 3, Y: 4, SP: 0xF0, P: 0x24})

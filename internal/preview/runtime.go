@@ -71,7 +71,7 @@ var runtimeHelp = map[string]string{
 type runtimeFamily struct {
 	prefix   string
 	suffixes []string
-	format   string
+	format   string // %u is the unit, see unit
 }
 
 var (
@@ -80,15 +80,15 @@ var (
 )
 
 var runtimeFamilies = []runtimeFamily{
-	{"incsp", digits1to8, "drops %s byte(s) from the C stack (arguments, locals)"},
-	{"decsp", digits1to8, "reserves %s byte(s) on the C stack (locals)"},
+	{"incsp", digits1to8, "drops %s %u from the C stack (arguments, locals)"},
+	{"decsp", digits1to8, "reserves %s %u on the C stack (locals)"},
 	{"push", []string{"0", "1", "2", "3", "4", "5", "6", "7"}, "pushes the int %s onto the C stack"},
 	{"incax", digits1to8, "adds %s to the int in A / X"},
 	{"decax", digits1to8, "subtracts %s from the int in A / X"},
-	{"aslax", digits1to4, "shifts the int in A / X left by %s bit(s)"},
-	{"asrax", digits1to4, "shifts the signed int in A / X right by %s bit(s)"},
-	{"shlax", digits1to4, "shifts the unsigned int in A / X left by %s bit(s)"},
-	{"shrax", digits1to4, "shifts the unsigned int in A / X right by %s bit(s)"},
+	{"aslax", digits1to4, "shifts the int in A / X left by %s %u"},
+	{"asrax", digits1to4, "shifts the signed int in A / X right by %s %u"},
+	{"shlax", digits1to4, "shifts the unsigned int in A / X left by %s %u"},
+	{"shrax", digits1to4, "shifts the unsigned int in A / X right by %s %u"},
 	{"mulax", []string{"3", "5", "6", "7", "9", "10"}, "multiplies the int in A / X by %s"},
 	{"bool", []string{"eq", "ne", "lt", "le", "gt", "ge", "ult", "ule", "ugt", "uge"},
 		"turns the flags of the compare before into 0 or 1 in A / X (%s)"},
@@ -104,10 +104,23 @@ func RuntimeHelp(name string) (help string, ok bool) {
 	}
 	for _, f := range runtimeFamilies {
 		if arg, found := f.match(name); found {
-			return strings.Replace(f.format, "%s", arg, 1), true
+			return strings.Replace(strings.Replace(f.format, "%s", arg, 1), "%u", f.unit(arg), 1), true
 		}
 	}
 	return "", false
+}
+
+// unit is the noun a count of the family takes ("byte", "bits"), plural
+// unless the count is 1.
+func (f runtimeFamily) unit(arg string) string {
+	u := "bit"
+	if f.prefix == "incsp" || f.prefix == "decsp" {
+		u = "byte"
+	}
+	if arg != "1" {
+		u += "s"
+	}
+	return u
 }
 
 func (f runtimeFamily) match(name string) (arg string, ok bool) {

@@ -574,6 +574,17 @@ func (d *Debug) syncLocked(ctx context.Context) error {
 			first = err
 		}
 	}
+	// refuse records a refused edit of a point that works in VICE: the old
+	// setting must not stay live, so the point is taken out and the
+	// breakpoint ends unverified, with the reason.
+	refuse := func(b Breakpoint, a *applied, err error) {
+		msg := clip(err.Error())
+		d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = msg })
+		if rerr := d.sess.RemovePoint(ctx, a.point); rerr != nil && !errors.Is(rerr, debugger.ErrNoSuchPoint) {
+			keep(rerr)
+		}
+		delete(d.applied, b.ID)
+	}
 	list := d.bps.List()
 	seen := map[int]bool{}
 	for _, b := range list {
@@ -616,12 +627,11 @@ func (d *Debug) syncLocked(ctx context.Context) error {
 		}
 		if b.Condition != a.cond {
 			if err := d.sess.SetPointCondition(ctx, a.point, b.Condition); err != nil {
-				msg := clip(err.Error())
-				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = msg })
-			} else {
-				a.cond = b.Condition
-				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = "" })
+				refuse(b, a, err)
+				continue
 			}
+			a.cond = b.Condition
+			d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = "" })
 		}
 		if b.Ignore != a.ignore {
 			if err := d.sess.SetPointIgnore(a.point, b.Ignore); err != nil {
@@ -632,11 +642,10 @@ func (d *Debug) syncLocked(ctx context.Context) error {
 		}
 		if b.Log != a.log {
 			if err := d.sess.SetPointLog(a.point, b.Log); err != nil {
-				msg := clip(err.Error())
-				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = msg })
-			} else {
-				a.log = b.Log
+				refuse(b, a, err)
+				continue
 			}
+			a.log = b.Log
 		}
 		if b.Disabled != a.disabled {
 			if err := d.sess.SetPointEnabled(ctx, a.point, !b.Disabled); err != nil {

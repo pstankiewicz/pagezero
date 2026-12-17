@@ -205,6 +205,20 @@ func (s *Server) reportBreakpoints(ctl *ide.Controller, ses *session) {
 	}
 }
 
+// reportRefusals sends a breakpoint event for each breakpoint whose refusal
+// by the debugger changed since it was last told: a setting that VICE refused
+// after the request was answered leaves the breakpoint unverified, and a
+// corrected one verified again.
+func (s *Server) reportRefusals(ctl *ide.Controller, ses *session, seen map[int]string) {
+	for _, b := range ctl.Breakpoints.List() {
+		if old, ok := seen[b.ID]; ok && old == b.Err {
+			continue
+		}
+		seen[b.ID] = b.Err
+		s.out.event("breakpoint", map[string]any{"reason": "changed", "breakpoint": s.breakpointBody(ses, b, nil)})
+	}
+}
+
 func (s *Server) setInstructionBreakpoints(ctx context.Context, args json.RawMessage) (result, error) {
 	var a struct {
 		Breakpoints []struct {

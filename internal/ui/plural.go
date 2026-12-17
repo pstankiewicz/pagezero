@@ -9,7 +9,12 @@ import (
 // base_one, base_few and base_many take the count as {{.N}} (Polish: 1, 2-4
 // but not 12-14, and the rest; English repeats the plural for the last two).
 func (s *state) plural(base string, n int) string {
-	d := map[string]any{"N": n}
+	return s.pluralWith(base, n, map[string]any{"N": n})
+}
+
+// pluralWith is plural for a whole sentence: d has the other values the text
+// takes (and N, the count).
+func (s *state) pluralWith(base string, n int, d map[string]any) string {
 	switch plCount(n) {
 	case 0:
 		return s.tr.TF(base+"_one", d)
