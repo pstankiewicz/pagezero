@@ -265,3 +265,116 @@ func TestModalTabReachesEveryButton(t *testing.T) {
 		}
 	}
 }
+
+// listRig is a dialog with a filterable list and buttons that act on the
+// selected row (audit 24 B24-P2, P3): with a filter that matches nothing no
+// such button is enabled, and the detail pane shows no text of the row that
+// was selected before.
+type listRig struct {
+	setup   func(h *harness)
+	filter  func(h *harness, text string)
+	detail  func(h *harness) string // text of the detail pane for the selected row
+	allowed []string                // keys of the labels that do not need a selection
+}
+
+func TestEmptyListDisablesSelectionButtons(t *testing.T) {
+	rigs := map[string]listRig{
+		"examples": {
+			setup:  func(h *harness) { h.s.openExamples() },
+			filter: func(h *harness, q string) { h.s.exw.search.SetText(q) },
+			detail: func(h *harness) string {
+				w := &h.s.exw
+				return w.shown[w.sel].Title(h.s.exLang())
+			},
+			allowed: []string{"examples_close", "examples_machine", "examples_language", "examples_topic"},
+		},
+		"tools": {
+			setup:  func(h *harness) { h.s.openTools("") },
+			filter: func(h *harness, q string) { h.s.xt.filter.SetText(q) },
+			detail: func(h *harness) string {
+				tl, _ := h.s.xt.selected()
+				return h.s.tr.T("xt_purpose_" + tl.ID)
+			},
+			allowed: []string{"xt_btn_recheck"},
+		},
+		"routines": {
+			setup:  func(h *harness) { h.s.openRoutines() },
+			filter: func(h *harness, q string) { h.s.rw.search.SetText(q) },
+			detail: func(h *harness) string {
+				r, _ := h.s.rw.cur()
+				return r.SummaryEN
+			},
+			allowed: []string{"routines_close", "routines_dialect"},
+		},
+		"encyclopedia": {
+			setup: func(h *harness) {
+				h.s.enc.cat = synthCatalogue(h.t)
+				h.s.openEncyclopedia("")
+			},
+			filter: func(h *harness, q string) { h.s.enc.search.SetText(q) },
+			detail: func(h *harness) string {
+				w := &h.s.enc
+				return w.shown[w.sel].Title.In(h.s.encLang())
+			},
+			allowed: []string{"enc_close", "enc_back", "enc_tag"},
+		},
+	}
+	for name, rig := range rigs {
+		t.Run(name, func(t *testing.T) {
+			h := ringHarness(t)
+			h.s.xt.openURL = func(string) error { return nil }
+			bp := newBtnProbe()
+			h.s.probe = bp
+			for range 3 {
+				h.frame()
+			}
+			h.s.probe = nil
+			rig.setup(h)
+			for range 6 {
+				h.frame()
+			}
+			want := rig.detail(h)
+			if want == "" {
+				t.Fatal("the rig has no detail text to look for")
+			}
+			if !drawnTexts(h)[want] && !containsText(drawnTexts(h), want) {
+				t.Fatalf("detail %q is not drawn with a selection", want)
+			}
+			rig.filter(h, "zzzzqqzz")
+			for range 6 {
+				h.frame()
+			}
+			p := newBtnProbe()
+			h.s.probe = p
+			t.Cleanup(func() { h.s.probe = nil })
+			texts := drawnTexts(h)
+			if containsText(texts, want) {
+				t.Errorf("stale detail %q is drawn with nothing selected", want)
+			}
+			for st, label := range p.drawn {
+				if _, ok := bp.drawn[st]; ok {
+					continue // a button of the screen behind the dialog
+				}
+				ok := false
+				for _, k := range rig.allowed {
+					if strings.HasPrefix(label, h.s.tr.TF(k, map[string]any{"Name": ""})) {
+						ok = true
+					}
+				}
+				if !ok {
+					t.Errorf("button %q is enabled with nothing selected", label)
+				}
+			}
+		})
+	}
+}
+
+// containsText reports whether a drawn text holds want.
+func containsText(texts map[string]bool, want string) bool {
+	for t := range texts {
+		if strings.Contains(t, want) {
+			return true
+		}
+	}
+	return false
+}
