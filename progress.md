@@ -72,3 +72,5 @@ history of this file.
 - Audit 21 started (f37-audit-a/b/c).
 - Audit 21: A (a334faff) BUG1 P1 S3; B (5e067334) P3 S4; C (2a723d9d) P2 S3. Merged: fix C 8788612c, fix A 422d1b7a (one disk stamp helper, content compare, follow outside renames, quit continues), c2 3a727012 (docs), fix B 78e93e6b (password without keychain: consent + 0600; toasts clear of dialogs, safe default, full wrap). Full verify 78e93e6b with bench: ALL PASS (6706/111/1541). Docs c3 running (Linux password flow, toast rules).
 - Audit 22 started (f38-audit-a/b; c after docs c3). Note for 22: docReloaded with CRLF does not call SetEOL.
+- Audit 22: A (eebeb049) BUG1 P1 S3; B (98dddc7b) BUG1 S3; C (d5f9425c) P2 S4. Merged fix A 93894f8d (one reload path keeping EOL, guarded in-app writes, flows continue), a2 4c4ded0a (per-call-site writer allowlist, disk text without history), fix C + fix B 933f2a83 (CLI help in one place, modal refocus to the dialog under it, plain-text consent, Clear asks, Settings Tab), fix D (empty-list clamp, dapserver test). Full verify with bench at 933f2a83: ALL PASS (6739/111/1543).
+- Audit 23 started (f39-audit-a/b/c).
