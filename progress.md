@@ -78,3 +78,5 @@ history of this file.
 - Audit 24 started (f40-audit-a/b/c).
 - Audit 24: A (560ea1d0) BUG1 P1 S1; B (e70f5166) P3; C (ccc87e75) P2 S4. Merged fix C cc5b3e46, fix B 58053157, fix A 6eabe569 (every document save through saveDoc, combined question), docs f5490aca. Full verify with bench at 6eabe569: ALL PASS (6809/111/1545).
 - Audit 25 started (f41-audit-a/b/c).
+- Audit 25: A (039231e8) P1 S2; B (5027e87f) P1; C (a5be7480) P1 S5. Merged fix A affc641e, fix C d43d7255 (changelog bullet length test), fix B 43bfe29b (find bar wraps). Full verify with bench at 43bfe29b: ALL PASS (6816/111/1546).
+- Audit 26 started (f42-audit-a/b/c) + dapserver breakpoint test flake fix.
