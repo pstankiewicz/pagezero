@@ -88,28 +88,23 @@ func (e *TempError) Error() string { return e.Err.Error() }
 func (e *TempError) Unwrap() error { return e.Err }
 
 // ResolveLink returns the file a save of path writes: path itself, or the
-// target when path is a symbolic link (or sits behind one). link reports
-// whether they differ. A link to a missing file gives ErrBrokenLink. Where
-// the system cannot resolve the path (a Windows junction it refuses to
-// follow), the path itself is used.
+// target when path is a symbolic link. link reports which. A link to a missing
+// file gives ErrBrokenLink. Where the system cannot resolve the link (a
+// Windows junction or reparse point it refuses to follow), the path itself is
+// used.
 func ResolveLink(path string) (target string, link bool, err error) {
+	fi, err := os.Lstat(path)
+	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		return path, false, nil
+	}
 	real, err := filepath.EvalSymlinks(path)
 	if err == nil {
-		return real, !sameClean(real, path), nil
+		return real, true, nil
 	}
-	if fi, lerr := os.Lstat(path); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
-		if _, serr := os.Stat(path); serr != nil && errors.Is(serr, os.ErrNotExist) {
-			return path, true, ErrBrokenLink
-		}
+	if errors.Is(err, os.ErrNotExist) {
+		return path, true, ErrBrokenLink
 	}
 	return path, false, nil
-}
-
-func sameClean(a, b string) bool {
-	if abs, err := filepath.Abs(b); err == nil {
-		b = abs
-	}
-	return filepath.Clean(a) == filepath.Clean(b)
 }
 
 // WriteAtomic writes a file through fill: a temporary file next to the

@@ -351,7 +351,23 @@ func (s *state) reloadDoc(od *openDoc, nt *buffer.Buffer, now fileSig, undoable 
 		for q < len(old)-p && q < len(text)-p && old[len(old)-1-q] == text[len(text)-1-q] {
 			q++
 		}
+		before := od.ed.Carets()
 		od.ed.ReplaceSpans([]search.Replacement{{Start: p, End: len(old) - q, Text: text[p : len(text)-q]}})
+		// Every cursor and selection stays where it was, moved by the change.
+		oldEnd, newEnd := len(old)-q, len(text)-q
+		at := func(o int) int {
+			switch {
+			case o <= p:
+				return o
+			case o >= oldEnd:
+				return min(o+newEnd-oldEnd, b.Len())
+			}
+			return min(o, newEnd)
+		}
+		for i := range before {
+			before[i] = buffer.Sel{Anchor: at(before[i].Anchor), Head: at(before[i].Head)}
+		}
+		od.ed.SetCarets(before)
 		od.reloadAt = b.UndoLen() // Undo past this point brings back text the disk no longer has
 	}
 	if !undoable {

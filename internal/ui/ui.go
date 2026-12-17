@@ -105,9 +105,9 @@ type openDoc struct {
 	roOK       bool
 	reloadAt   int
 	mixedNoted bool
-	ext   extState // what the file on disk looked like (extdisk.go)
-	hMod  time.Time
-	hSize int64
+	ext        extState // what the file on disk looked like (extdisk.go)
+	hMod       time.Time
+	hSize      int64
 	// The language features of the document (see langprov.go).
 	lp     langedit.Provider
 	lpLang string // the language the provider is for
