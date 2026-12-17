@@ -338,7 +338,10 @@ func TestRecordCaps(t *testing.T) {
 	o.Duration = 10 * time.Second
 	o.MaxBytes = 1 // the first file passes it
 	res, err = Record(context.Background(), o, fakeGrab(&n), nil, nil)
-	if err != nil || res.End != EndSize || res.Frames < 1 || res.Frames > 3 {
+	// The PNG files are written by another goroutine, so how many frames are
+	// grabbed before the loop sees the written bytes depends on the scheduler:
+	// only "at least one, and far fewer than the time allows" holds.
+	if err != nil || res.End != EndSize || res.Frames < 1 || res.Frames > 100 || res.Stored != res.Frames {
 		t.Fatalf("size cap: %+v %v", res, err)
 	}
 }

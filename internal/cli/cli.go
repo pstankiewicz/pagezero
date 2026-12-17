@@ -59,7 +59,7 @@ func appLocalizer() *i18n.Localizer {
 }
 
 func localizerFor(setting string) *i18n.Localizer {
-	tag := i18n.Choose("", setting)
+	tag := i18n.Choose(langPinned, setting)
 	if tag == "" {
 		tag = "en"
 	}
@@ -371,20 +371,62 @@ func (c *cmd) parse(name string, args []string) (o *options, code int, ok bool) 
 	return o, 0, true
 }
 
-// cleanFlagError words the flag package's errors in the language of the run.
+// cleanFlagError words the flag package's errors for the command name.
 func (c *cmd) cleanFlagError(name string, err error) string {
-	s := err.Error()
-	d := map[string]any{"Cmd": name}
-	if f := strings.TrimPrefix(s, "flag provided but not defined: "); f != s {
-		d["Flag"] = quote(f)
-		return c.TF("cli_err_unknown_flag", d)
-	}
-	if f := strings.TrimPrefix(s, "flag needs an argument: "); f != s {
-		d["Flag"] = quote(f)
-		return c.TF("cli_err_flag_needs_value", d)
-	}
-	return c.TF("cli_err_flag_bad", d)
+	return name + ": " + flagErrorWith(c.loc(), err)
 }
+
+// FlagError words an error of the flag package (an unknown flag, a missing
+// value, a value that does not fit) in the language of the app, naming the
+// flag and the bad value.
+func FlagError(err error) string { return flagErrorWith(appLocalizer(), err) }
+
+func flagErrorWith(tr *i18n.Localizer, err error) string {
+	s := err.Error()
+	if f, ok := strings.CutPrefix(s, "flag provided but not defined: "); ok {
+		return tr.TF("cli_err_unknown_flag", map[string]any{"Flag": quote(f)})
+	}
+	if f, ok := strings.CutPrefix(s, "flag needs an argument: "); ok {
+		return tr.TF("cli_err_flag_needs_value", map[string]any{"Flag": quote(f)})
+	}
+	// invalid value "x" for flag -name: reason
+	// invalid boolean value "x" for -name: reason
+	if i := strings.Index(s, `"`); i >= 0 {
+		rest := s[i+1:]
+		if j := strings.LastIndex(rest, `" for `); j >= 0 {
+			val := rest[:j]
+			fl := strings.TrimPrefix(rest[j+len(`" for `):], "flag ")
+			fl, _, _ = strings.Cut(fl, ":")
+			return tr.TF("cli_err_flag_bad", map[string]any{"Flag": quote(fl), "Value": quote(val)})
+		}
+	}
+	return tr.TF("cli_err_flag_bad", map[string]any{"Flag": quote("?"), "Value": quote("?")})
+}
+
+// PrintFlags lists the flags of fs with their descriptions, in the language
+// of the app (the flag package would print its English type names).
+func PrintFlags(w io.Writer, fs *flag.FlagSet) {
+	tr := appLocalizer()
+	fs.VisitAll(func(f *flag.Flag) {
+		v := ""
+		if _, isBool := f.Value.(interface{ IsBoolFlag() bool }); !isBool {
+			v = " " + tr.T("cli_flag_value")
+		}
+		fmt.Fprintf(w, "  -%s%s\n    \t%s\n", f.Name, v, f.Usage)
+	})
+}
+
+// SetLang pins the language of the texts of this package (the -lang flag of
+// the window mode); "" leaves the settings and the system to decide.
+func SetLang(tag string) { langPinned = tag }
+
+var langPinned string
+
+// T and TF word a text of the program's own command line in the
+// language of the app.
+func T(id string) string { return appLocalizer().T(id) }
+
+func TF(id string, data map[string]any) string { return appLocalizer().TF(id, data) }
 
 // quote shows an argument from the command line in a message.
 func quote(s string) string { return "\"" + oneLine(s, 200) + "\"" }
