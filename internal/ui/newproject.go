@@ -467,17 +467,17 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			s.closeNewProject()
 			return
 		case key.NameUpArrow:
-			np.sel, np.reveal = max(np.sel-1, 0), true
+			np.sel, np.reveal = clampSel(np.sel-1, len(np.list)), true
 		case key.NameDownArrow:
-			np.sel, np.reveal = min(np.sel+1, len(np.list)-1), true
+			np.sel, np.reveal = clampSel(np.sel+1, len(np.list)), true
 		case key.NamePageUp:
-			np.sel, np.reveal = max(np.sel-np.page(), 0), true
+			np.sel, np.reveal = clampSel(np.sel-np.page(), len(np.list)), true
 		case key.NamePageDown:
-			np.sel, np.reveal = min(np.sel+np.page(), len(np.list)-1), true
+			np.sel, np.reveal = clampSel(np.sel+np.page(), len(np.list)), true
 		case key.NameHome:
 			np.sel, np.reveal = 0, true
 		case key.NameEnd:
-			np.sel, np.reveal = len(np.list)-1, true
+			np.sel, np.reveal = clampSel(len(np.list)-1, len(np.list)), true
 		case key.NameTab:
 			// Tab leaves the name for the next control; it does not open
 			// the folder chooser (Enter on Browse does).

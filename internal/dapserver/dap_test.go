@@ -529,21 +529,31 @@ func TestWorkingBreakpointEditedToRefusedSetting(t *testing.T) {
 		res := r.ok("setBreakpoints", map[string]any{"source": src, "breakpoints": []any{map[string]any{"line": 2, "condition": cond}}})
 		return res["breakpoints"].([]any)[0].(map[string]any)
 	}
-	if len(r.dbg.Points()) != 1 {
-		t.Fatalf("points: %+v", r.dbg.Points())
+	// The point reaches the emulator after the build event; wait for it.
+	waitPoints := func(n int) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for len(r.dbg.Points()) != n {
+			if time.Now().After(deadline) {
+				t.Fatalf("want %d points in the emulator: %+v", n, r.dbg.Points())
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
 	}
+	waitPoints(1)
 	set("A $$ 1")
-	ev := r.event("breakpoint")["breakpoint"].(map[string]any)
-	if ev["verified"] != false || ev["message"] == nil {
+	// Earlier events may still be queued; take the one about the refusal.
+	var ev map[string]any
+	for {
+		ev = r.event("breakpoint")["breakpoint"].(map[string]any)
+		if ev["verified"] == false {
+			break
+		}
+	}
+	if ev["message"] == nil {
 		t.Fatalf("event after the refusal: %v", ev)
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for len(r.dbg.Points()) != 0 {
-		if time.Now().After(deadline) {
-			t.Fatalf("the old point is still in the emulator: %+v", r.dbg.Points())
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitPoints(0)
 	if b := set("A == 3"); b["verified"] != true {
 		t.Fatalf("the corrected condition is verified: %v", b)
 	}
