@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/ide"
+	"pagezero/internal/ultimate"
+
 	"pagezero/internal/i18n"
 )
 
@@ -79,6 +82,48 @@ func TestExamplesNarrowFiltersAndProseWrap(t *testing.T) {
 		for _, c := range clipped {
 			if c == note || strings.HasPrefix(c, "- ") || strings.HasPrefix(c, "A ") {
 				t.Errorf("%s: prose cut: %q", lang, c)
+			}
+		}
+	}
+}
+
+// Messages about a missing setting say it in plain words, name no config
+// key, and their toast opens the Settings row or Tools entry (B18-P5, N4).
+func TestMissingSettingMessagesHaveActions(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := langHarness(t, lang)
+		s := h.s
+		for _, k := range []string{"status_mega65_openroms", "ultimate_err_password", "ultimate_err_no_address"} {
+			if m := s.tr.T(k); strings.Contains(m, "images.") || strings.Contains(m, "ultimate.") {
+				t.Errorf("%s: %s shows a raw key: %q", lang, k, m)
+			}
+		}
+		last := func() *toast { return s.toasts.list[len(s.toasts.list)-1] }
+		for _, c := range []struct {
+			name string
+			st   ide.Status
+			want string
+		}{
+			{"no ultimate", ide.Status{Kind: ide.KindNoUltimate}, "settings"},
+			{"bad password", ide.Status{Kind: ide.KindUltimateFailed, Err: ultimate.ErrUnauth}, "settings"},
+			{"no address", ide.Status{Kind: ide.KindUltimateFailed, Err: ultimate.ErrNoAddress}, "settings"},
+			{"open roms", ide.Status{Kind: ide.KindC64Only, C64Only: ide.C64OnlyOpenROMs}, "tools"},
+			{"no dialect", ide.Status{Kind: ide.KindNoDialect, DialectName: "BASIC 65"}, "tools"},
+		} {
+			s.toasts.list = nil
+			s.setd.open, s.xt.open = false, false
+			s.buildToast(c.st)
+			if len(s.toasts.list) == 0 || len(last().acts) == 0 {
+				t.Errorf("%s %s: no toast action", lang, c.name)
+				continue
+			}
+			last().acts[0].act()
+			if c.want == "settings" {
+				if !s.setd.open || s.setd.rows[s.setd.sel].kind != setOpenFile {
+					t.Errorf("%s %s: Settings not open at the settings file row", lang, c.name)
+				}
+			} else if !s.xt.open {
+				t.Errorf("%s %s: Tools not open", lang, c.name)
 			}
 		}
 	}

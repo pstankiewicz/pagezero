@@ -116,6 +116,19 @@ func (s *state) openSettings() {
 	s.settingsReload()
 }
 
+// openSettingsAt opens the dialog with the first row of the given kind
+// selected, so a message can point at the setting it is about.
+func (s *state) openSettingsAt(kind int) {
+	s.openSettings()
+	st := &s.setd
+	for i, r := range st.rows {
+		if r.kind == kind {
+			st.sel = i
+			return
+		}
+	}
+}
+
 // settingsRows is the list of the dialog: the categories with their rows.
 func settingsRows() []setRow {
 	h := func(id string) setRow { return setRow{kind: setHeader, title: id} }
