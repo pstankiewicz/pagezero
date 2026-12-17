@@ -237,21 +237,11 @@ func (s *state) rtWrite(r routines.Routine, files []rtFile, overwrite bool) {
 			if eol {
 				text = strings.ReplaceAll(text, "\n", "\r\n")
 			}
-			flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
-			if overwrite {
-				flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+			if _, lerr := os.Lstat(abs); lerr == nil && !overwrite {
+				err = os.ErrExist
+			} else {
+				err = s.guardedWriteFile(abs, []byte(text), 0o644)
 			}
-			err = s.guardedWrite(abs, func() error {
-				fh, err := os.OpenFile(abs, flags, 0o644)
-				if err != nil {
-					return err
-				}
-				_, err = fh.WriteString(text)
-				if cerr := fh.Close(); err == nil {
-					err = cerr
-				}
-				return err
-			})
 		}
 		if isWriteRefused(err) {
 			return // the status line says why

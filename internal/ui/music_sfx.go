@@ -16,7 +16,6 @@ import (
 	"gioui.org/op"
 
 	"pagezero/internal/audio"
-	"pagezero/internal/fsutil"
 	"pagezero/internal/sfx"
 )
 
@@ -336,23 +335,7 @@ func (s *state) sfxSave() {
 	if s.doc != nil && s.doc.Buf.EOL().String() == "CRLF" {
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
-	err := s.guardedWrite(path, func() error {
-		tmp, err := fsutil.CreateTemp(filepath.Dir(path), ".sfx-*.tmp", path)
-		if err != nil {
-			return err
-		}
-		_, err = tmp.WriteString(text)
-		if cerr := tmp.Close(); err == nil {
-			err = cerr
-		}
-		if err == nil {
-			err = os.Rename(tmp.Name(), path)
-		}
-		if err != nil {
-			_ = os.Remove(tmp.Name())
-		}
-		return err
-	})
+	err := s.guardedWriteFile(path, []byte(text), 0o644)
 	if isWriteRefused(err) {
 		m.note = s.status // the guard says why
 		return

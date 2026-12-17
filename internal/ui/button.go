@@ -137,6 +137,12 @@ func (s *state) btnSem(b btnSpec) sem {
 // click. The click acts on the press, as everywhere in the shell.
 func (s *state) btn(gtx layout.Context, st *btnState, r image.Rectangle, b btnSpec) bool {
 	clicked := s.pressArea(gtx, st, r, b.off, s.btnSem(b))
+	if p := s.probe; p != nil && !b.off {
+		p.drawn[st] = b.label
+		if b.focused {
+			p.focused[st] = true
+		}
+	}
 	ht := st.hv.Animate(gtx, st.hover && !b.off)
 	pt := st.pr.Animate(gtx, st.pressed && !b.off)
 	s.paintBtnT(gtx, r, b, st.hover, st.pressed, true, ht, pt)
@@ -467,6 +473,9 @@ func (s *state) ringBtn(gtx layout.Context, ring *dlgRing, h *hit, r image.Recta
 	if !b.off {
 		b.focused, pressed = ring.button(gtx)
 	}
+	if pressed && s.probeFire(h) {
+		pressed = false
+	}
 	return s.btn(gtx, s.btnFor(h), r, b) || pressed
 }
 
@@ -478,5 +487,36 @@ func (s *state) ringDialogBtn(gtx layout.Context, ring *dlgRing, h *hit, r image
 	}
 	if s.ringBtn(gtx, ring, h, r, b) {
 		act()
+	}
+}
+
+// btnProbe is what a test sees of the buttons: the ones drawn (by their
+// state, with the label), the ones that had the keyboard ring and the keys
+// that pressed one. While a probe is set, a key press is only counted: the
+// button's action does not run.
+type btnProbe struct {
+	drawn   map[*btnState]string
+	focused map[*btnState]bool
+	fired   map[*btnState]int
+}
+
+func newBtnProbe() *btnProbe {
+	return &btnProbe{drawn: map[*btnState]string{}, focused: map[*btnState]bool{}, fired: map[*btnState]int{}}
+}
+
+// probeFire counts a keyboard press of the button h and reports whether a
+// probe took it (the action must not run).
+func (s *state) probeFire(h *hit) bool {
+	if s.probe == nil {
+		return false
+	}
+	s.probe.fired[s.btnFor(h)]++
+	return true
+}
+
+// probeFocus tells the probe that the button h has the keyboard.
+func (s *state) probeFocus(h *hit) {
+	if s.probe != nil {
+		s.probe.focused[s.btnFor(h)] = true
 	}
 }

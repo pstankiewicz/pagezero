@@ -280,13 +280,21 @@ func (s *state) npNavKey(gtx layout.Context, ke key.Event, hasExps bool) {
 	case key.NameReturn, key.NameEnter, key.NameSpace:
 		switch {
 		case np.stage == npBrowse:
-			s.browseNewProject()
+			if !s.probeFire(&np.browse) {
+				s.browseNewProject()
+			}
 		case np.stage == npCreate:
-			s.createProject()
+			if !s.probeFire(&np.create) {
+				s.createProject()
+			}
 		case np.stage == npCancel:
-			s.closeNewProject()
+			if !s.probeFire(&np.cancel) {
+				s.closeNewProject()
+			}
 		case np.stage == npExp:
-			np.expOpen = !np.expOpen
+			if !s.probeFire(&np.expBtn) {
+				np.expOpen = !np.expOpen
+			}
 		}
 	}
 }
@@ -667,6 +675,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		s.dialogBtn(gtx, &np.expBtn, er, label, bodySp, false, func() { np.expOpen = !np.expOpen; np.stage = npExp })
 		if np.stage == npExp && gtx.Focused(&np.nav) {
 			outline(gtx, er, tok().Focus)
+			s.probeFocus(&np.expBtn)
 		}
 		if np.expOpen {
 			expDrop = func() { s.npExpList(gtx, exps, er, bodySp) }
@@ -698,6 +707,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	s.dialogBtn(gtx, &np.browse, br, bl, bodySp, false, s.browseNewProject)
 	if np.stage == npBrowse && gtx.Focused(&np.nav) {
 		outline(gtx, br, tok().Focus)
+		s.probeFocus(&np.browse)
 	}
 	pr := image.Rect(x0+labelW, y, br.Min.X-gap, y+fieldH)
 	s.drawText(gtx, image.Pt(pr.Min.X, y+s.vcenter(gtx, bodySp, fieldH)), np.parent, bodySp, tok().Text, pr.Dx())
@@ -727,11 +737,13 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	s.dialogBtn(gtx, &np.create, cr, cl, bodySp, true, s.createProject)
 	if np.stage == npCreate && gtx.Focused(&np.nav) {
 		outline(gtx, cr, tok().Focus)
+		s.probeFocus(&np.create)
 	}
 	if np.open {
 		s.dialogBtn(gtx, &np.cancel, kr, kl, bodySp, false, s.closeNewProject)
 		if np.stage == npCancel && gtx.Focused(&np.nav) {
 			outline(gtx, kr, tok().Focus)
+			s.probeFocus(&np.cancel)
 		}
 	}
 	if expDrop != nil {

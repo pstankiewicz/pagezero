@@ -253,7 +253,7 @@ func (s *state) binExport(t *binTab) {
 			s.ask1(func() (string, error) { return s.dlg.saveFile(name) }, func(p string) {
 				src := l.ExportSource(tools.ExportOpts{Dialect: d, Name: filepath.Base(t.doc.Path)})
 				cp := filepath.Clean(p)
-				if err := s.guardedWrite(cp, func() error { return gfxed.WriteFileAtomic(cp, []byte(src)) }); err != nil {
+				if err := s.guardedWriteFile(cp, []byte(src), 0o644); err != nil {
 					if isWriteRefused(err) {
 						return
 					}

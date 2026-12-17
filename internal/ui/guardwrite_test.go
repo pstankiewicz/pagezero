@@ -227,7 +227,6 @@ func TestNoUnguardedWriters(t *testing.T) {
 		"disk_run.go:diskRunEntry":            {1, "temporary copy of a disk image for a run"},
 		"disktab.go:writeNew":                 {1, "new disk image, O_EXCL"},
 		"disktab.go:save":                     {1, "disk image tabs are not text tabs"},
-		"binview.go:binExport":                {1, "inside guardedWrite"},
 		"gametests.go:writeRecordedTest":      {1, "new test file, O_EXCL"},
 		"gitpanel.go:gitInit":                 {1, "new file, O_EXCL"},
 		"music.go:copyTune":                   {1, "copy to a new file, O_EXCL"},
@@ -237,8 +236,6 @@ func TestNoUnguardedWriters(t *testing.T) {
 		"shell.go:openKeymapFile":             {1, "keymap template in the config folder, created when missing"},
 		"macro.go:writeMacros":                {3, "runs behind guardWriteBefore/After in macroPersist"},
 		"coverage.go:writeCoverageFile":       {1, "called through guardedWrite in coverageDone"},
-		"music_sfx.go:sfxSave":                {2, "inside guardedWrite"},
-		"routineswin.go:rtWrite":              {1, "inside guardedWrite"},
 	}
 	ents, err := os.ReadDir(".")
 	must(t, err)

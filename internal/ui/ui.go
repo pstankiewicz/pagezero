@@ -350,6 +350,7 @@ type state struct {
 	version    string
 	wcache     map[textKey]int
 	btnByHit   map[*hit]*btnState // see btnFor
+	probe      *btnProbe          // tests only: sees every button drawn and every key press on one
 	mainOrg    image.Point        // window position of the editor area
 	// edQueue holds editor commands asked for outside a frame (the editor
 	// needs a layout context); the next frame runs them.
