@@ -26,6 +26,7 @@ func newHarnessOpts(t *testing.T, opts Options) *harness {
 	opts.Tr = tr
 	h := &harness{t: t, size: image.Pt(1100, 640)}
 	h.s = newState(opts, func() {})
+	h.ensureFlush()
 	h.frame()
 	h.frame()
 	h.waitLoaded()

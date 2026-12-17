@@ -58,22 +58,32 @@ func newHarness(t *testing.T, path string, deps *ide.Deps) *harness {
 	}
 	h := &harness{t: t, size: image.Pt(900, 500)}
 	h.s = newState(Options{Tr: tr, Path: path, Deps: deps}, func() {})
+	h.ensureFlush()
 	h.frame()
 	h.frame()
 	h.waitLoaded()
 	return h
 }
 
-func (h *harness) frame() {
-	if !h.flushSet && h.t != nil && h.s != nil && h.s.hw.wlast != nil {
-		// A settings write runs on a goroutine. Registered at the first frame
-		// after a write was queued (so tests without one keep nothing alive),
-		// after the test made its TempDir, so it runs before the folder is
-		// removed: no write lands in a folder that is being deleted.
-		h.flushSet = true
-		s := h.s
-		h.t.Cleanup(func() { s.settingsFlush(5 * time.Second) })
+// ensureFlush registers, once, the cleanup that ends every background job and
+// settings write of the window. It runs before the TempDir of the test is
+// removed (t.TempDir is called first, so its cleanup is registered earlier and
+// runs later), whether or not a frame follows the last write.
+func (h *harness) ensureFlush() {
+	if h.flushSet || h.t == nil || h.s == nil {
+		return
 	}
+	h.flushSet = true
+	h.t.TempDir()
+	s := h.s
+	h.t.Cleanup(func() {
+		s.settingsFlush(5 * time.Second)
+		s.settleBg()
+	})
+}
+
+func (h *harness) frame() {
+	h.ensureFlush()
 	h.ops.Reset()
 	gtx := layout.Context{
 		Ops:         &h.ops,

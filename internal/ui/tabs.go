@@ -739,6 +739,7 @@ func (s *state) renamePath(from, to string) {
 		}
 		return "", false
 	}
+	s.moveMarks(from, to)
 	for _, od := range s.docs {
 		if np, ok := moved(od.doc.Path); ok {
 			od.doc.Path = np
@@ -1135,4 +1136,19 @@ func (s *state) tabMenuItems(g *group, i int) []menuItem {
 			s.revealPath(path)
 		}},
 	}
+}
+
+// moveMarks makes the bookmarks and the line breakpoints follow a rename or a
+// move of a file or folder. Their keys are project-relative; those of files
+// outside the project are absolute paths with slashes.
+func (s *state) moveMarks(from, to string) {
+	if p := s.ws.Project; p != nil {
+		rf, ok1 := p.Rel(from)
+		rt, ok2 := p.Rel(to)
+		if ok1 && ok2 {
+			s.ctl.Bookmarks.MoveFiles(rf, rt)
+			s.ctl.Breakpoints.MoveFiles(rf, rt)
+		}
+	}
+	s.ctl.Bookmarks.MoveFiles(filepath.ToSlash(from), filepath.ToSlash(to))
 }

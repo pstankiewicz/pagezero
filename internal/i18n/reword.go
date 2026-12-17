@@ -23,6 +23,12 @@ func (l *Localizer) Reword(text string, to *Localizer) string {
 
 const maxRewordDepth = 3
 
+// userValue are the placeholders that carry what the user typed or chose: a
+// macro, snippet or bookmark name, a file or folder name. They are never
+// reworded, even when the text equals a message ("One" is a macro name, not
+// the word of the menu).
+var userValue = map[string]bool{"Name": true, "Names": true, "File": true, "Files": true, "Path": true, "Dir": true}
+
 func (l *Localizer) reword(text string, to *Localizer, depth int) string {
 	ix := l.index()
 	if id, ok := ix.plain[text]; ok {
@@ -41,7 +47,7 @@ func (l *Localizer) reword(text string, to *Localizer, depth int) string {
 	}
 	data := make(map[string]any, len(bestArgs))
 	for k, v := range bestArgs {
-		if depth < maxRewordDepth {
+		if depth < maxRewordDepth && !userValue[k] {
 			v = l.reword(v, to, depth+1)
 		}
 		data[k] = v

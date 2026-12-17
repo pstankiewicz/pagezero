@@ -333,3 +333,33 @@ func cleanBookmarks(in []BookmarkState) []BookmarkState {
 	}
 	return out
 }
+
+// MoveFiles follows a rename or a move: the bookmarks of the file from, or of
+// a file under the folder from, go to the same place under to. Both are keys
+// in the form of Bookmark.File. It returns how many moved.
+func (s *Bookmarks) MoveFiles(from, to string) int {
+	from, to = strings.TrimSuffix(norm(from), "/"), strings.TrimSuffix(norm(to), "/")
+	if from == "" || to == "" || from == to {
+		return 0
+	}
+	n := 0
+	for i, b := range s.items {
+		switch {
+		case b.File == from:
+			s.items[i].File = to
+		case strings.HasPrefix(b.File, from+"/"):
+			s.items[i].File = to + b.File[len(from):]
+		default:
+			continue
+		}
+		n++
+	}
+	if n > 0 {
+		sort.SliceStable(s.items, func(i, j int) bool {
+			a, b := s.items[i], s.items[j]
+			return a.File < b.File || a.File == b.File && a.Line < b.Line
+		})
+		s.seq++
+	}
+	return n
+}
