@@ -8,6 +8,7 @@ import (
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/debuginfo"
+	"pagezero/internal/ide"
 	"pagezero/internal/project"
 )
 
@@ -117,5 +118,66 @@ func TestRenamePathsInIsConfinedToTheProject(t *testing.T) {
 	}
 	if n, err := project.RenamePathsIn(root, "vars.toml", []string{"out"}, "a", "b"); err != nil || n != 1 {
 		t.Fatalf("%d %v", n, err)
+	}
+}
+
+func TestRenameSideFilesWithUnsavedTabSaysSo(t *testing.T) {
+	h, root := tomlRig(t, tomlMain, map[string]string{
+		"src/main.asm":             "nop\n",
+		"src/lib/util.asm":         "rts\n",
+		"gen/start.vsf":            "x",
+		"vars.toml":                "out = \"gen/vars\"\n",
+		"tests/play.gametest.toml": "snapshot = \"gen/start.vsf\"\n",
+	})
+	s := h.s
+	s.openPath(filepath.Join(root, "tests", "play.gametest.toml"))
+	h.frame()
+	s.doc.Buf.Edit(0, 0, []byte("# x\n"), 0)
+	h.renameInTree(root, "gen", "made")
+	if want := s.tr.TF("side_follow_dirty", map[string]any{"Files": "tests/play.gametest.toml"}); s.status != want {
+		t.Fatalf("status %q, want %q", s.status, want)
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, "tests", "play.gametest.toml")); !strings.Contains(string(data), "gen/start.vsf") {
+		t.Fatalf("file changed under the tab: %q", data)
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, "vars.toml")); !strings.Contains(string(data), "made/vars") {
+		t.Fatalf("vars.toml: %q", data)
+	}
+}
+
+func TestRenameOfTestsFolderAndVarsTomlSaysTheyAreNotUsed(t *testing.T) {
+	h, root := tomlRig(t, tomlMain, map[string]string{
+		"src/main.asm": "nop\n", "src/lib/util.asm": "rts\n",
+		"vars.toml": "out = \"gen/vars\"\n", "tests/play.gametest.toml": "frames = 5\n",
+	})
+	h.renameInTree(root, "tests", "checks")
+	if want := h.s.tr.TF("side_follow_moved", map[string]any{"Name": "tests/"}); h.s.status != want {
+		t.Fatalf("status %q, want %q", h.s.status, want)
+	}
+	h.renameInTree(root, "vars.toml", "v.toml")
+	if want := h.s.tr.TF("side_follow_moved", map[string]any{"Name": "vars.toml"}); h.s.status != want {
+		t.Fatalf("status %q, want %q", h.s.status, want)
+	}
+}
+
+// A renamed file with unsaved edits keeps them, and Save writes the new path.
+func TestRenamedTabWithUnsavedEditsSavesToNewPath(t *testing.T) {
+	h, root := tomlRig(t, tomlMain, map[string]string{"src/main.asm": "nop\n", "src/lib/util.asm": "rts\n"})
+	s := h.s
+	s.openPath(filepath.Join(root, "src", "lib", "util.asm"))
+	h.frame()
+	s.doc.Buf.Edit(0, 0, []byte("; edit\n"), 0)
+	h.renameInTree(root, "src/lib", "inc")
+	newp := filepath.Join(root, "src", "inc", "util.asm")
+	if s.doc.Path != newp || !s.doc.Buf.Modified() {
+		t.Fatalf("tab path %q modified %v", s.doc.Path, s.doc.Buf.Modified())
+	}
+	s.runCommand(ide.CmdFileSave)
+	data, err := os.ReadFile(newp)
+	if err != nil || string(data) != "; edit\nrts\n" {
+		t.Fatalf("new file %q %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "src", "lib")); err == nil {
+		t.Fatal("save recreated the old folder")
 	}
 }
