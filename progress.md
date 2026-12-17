@@ -66,3 +66,5 @@ history of this file.
 - Audit 18 started (f34-audit-a/b/c).
 - Audit 18: A (332a147a) P1 S2; B (15853ae9) P5 S4; C (de1c4750) P2 S5. BUG 0. Merged: fix A cfce6064 (debug info follows renames; vars.toml out, gametest snapshot), a2 9a592158 (status for skipped side files, warn on tests/ or vars.toml rename), fix B dfdb588a (tooltips wrap, Examples/editors at 600, Open Settings actions, one modal), fix C 084c869f (refused edits leave VICE, tabs "zakładka", real plurals incl. inline [[Key:one|other]]). Removed stray verify-c.txt 27445ed5. Full verify 084c869f with bench: ALL PASS (6648/111/1540).
 - Audit 19 started (f35-audit-a/b/c).
+- Audit 19: A (2b64ac69) P3; B (903f89a5) P3 S3; C (5c0d61c7) P3 S5. BUG 0. Merged: fix B 1525a973 (Ultimate rows, keychain password, toast gate, scrollable lists), fix A dde9488c (one rename event, all path holders, copies not shared mutation), fix C 0b937776 (no "(s)", karc stem, plural templates before substitution + cache, docs). Full verify 0b937776 with bench: ALL PASS (6666/111/1540). Known leftover: PL double period after "samodzielnie" in Tools.
+- Audit 20 started (f36-audit-a/b/c).
