@@ -4389,10 +4389,13 @@ tabs.
   the file again (and the folder, if that is gone too), `Cancel` leaves
   everything as it is. The toast also offers `Follow the file to <name>`
   (and the tab then follows the new file) only when the file was renamed
-  inside the same folder, the earlier content of the file is known (local
-  history is on and the file is at most 1 MB) and the new name holds the same
-  content. After a move to another folder, or with local history off, you get
-  only the plain "deleted or renamed" notice.
+  inside the same folder, the earlier content of the file is known and the new
+  name holds the same content. The content is known when the file is at most
+  1 MB and the tab has the text the file had on disk when it was opened or last
+  saved (this does not need local history), or, on a file system with 2-second
+  timestamps, when PageZero has read the hash of the file. After a move to
+  another folder, or for a file over 1 MB, you get only the plain "deleted or
+  renamed" notice.
 - **Save over a newer file.** If the file changed outside since you opened or
   saved it, Save asks `File changed on disk` with `Reload (lose my edits)`,
   `Overwrite` and `Cancel` (the default). `Overwrite` replaces the disk
@@ -4405,9 +4408,14 @@ tabs.
   a tool that writes a file) over an open tab with unsaved edits is refused
   with a message, so your edits are never lost.
 
-A file that is touched or rewritten with the same content gives no notice. On
-file systems with 2-second timestamps, a rewrite of the same size is still
-found when the window gets the focus.
+A file that is touched or rewritten with the same content gives no notice. For
+a tab without unsaved edits the file is compared with the text of the tab. For
+a tab with unsaved edits it is compared with the text the file had on disk when
+it was opened or last saved (kept for files up to 1 MB, also with local history
+off), or with its hash on file systems with 2-second timestamps; for a larger
+file with unsaved edits a touch is reported as a change. On file systems with
+2-second timestamps, a rewrite of the same size is still found when the window
+gets the focus.
 
 The version found on disk is kept in the local history
 ([section 9.4](#94-local-history)) with the action `Changed outside`, so it
