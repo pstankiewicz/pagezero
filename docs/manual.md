@@ -398,7 +398,12 @@ with 0, for every command including `mcp`, `lsp` and `dap`: the help is
 answered before a server starts, so it never waits for input. A flag the
 command (`build`, `test`, `run`, `mcp`, `lsp`, `dap`) does not know prints the
 error line and the usage of that command on the standard error and exits with
-2. The window mode prints the error line and a hint to run `pagezero -h`.
+2. `pagezero -h` and `--help` print the help of the window mode, with the
+commands, on the standard output and exit with 0. The window mode prints the
+error line and a hint to run `pagezero -h`. When the one folder or file you
+give looks like a misspelt command (`pagezero bild`) and no file or folder of
+that name exists, it prints `"bild" is not a command. Did you mean "build"?
+Opening it as a file.` on the standard error, and the window still opens.
 The text of a message is cut at 1000 characters and a command prints at most 1000
 problems.
 

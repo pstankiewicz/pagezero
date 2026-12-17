@@ -328,3 +328,33 @@ func TestManualHasNoRelativeDocLinks(t *testing.T) {
 		}
 	}
 }
+
+// TestChangelogBulletLength keeps every bullet of the top (Unreleased)
+// section to one topic and at most 400 characters.
+func TestChangelogBulletLength(t *testing.T) {
+	root, err := repoRoot()
+	if err != nil {
+		t.Skip(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "CHANGELOG.md"))
+	if err != nil {
+		t.Skip(err)
+	}
+	sections := 0
+	for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
+		if strings.HasPrefix(line, "## [") {
+			sections++
+			if sections > 1 {
+				break
+			}
+		}
+		if sections == 1 && strings.HasPrefix(line, "- ") {
+			if n := len([]rune(line)); n > 400 {
+				t.Errorf("CHANGELOG bullet is %d characters (limit 400): %.70s...", n, line)
+			}
+		}
+	}
+	if sections == 0 {
+		t.Error("CHANGELOG has no version section")
+	}
+}
