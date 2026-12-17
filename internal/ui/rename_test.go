@@ -42,7 +42,7 @@ func TestRenameSymbolAcrossFilesAndUndo(t *testing.T) {
 	root := h.s.ws.Project.Root
 	h.at("util")
 	h.rename("helper")
-	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "uses: 2, in files: 2") {
+	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "2 uses in 2 files") {
 		t.Fatalf("modal %+v status %q", h.s.modal, h.s.status)
 	}
 	h.s.modal.btns[0].act()
@@ -55,7 +55,7 @@ func TestRenameSymbolAcrossFilesAndUndo(t *testing.T) {
 	if string(b) != "helper\tjsr shared\r\n\trts\r\nshared\trts\r\n" {
 		t.Errorf("closed file: %q", b)
 	}
-	if !strings.Contains(h.s.status, "Renamed util to helper: uses: 2, in files: 2") {
+	if !strings.Contains(h.s.status, "Renamed util to helper: 2 uses in 2 files") {
 		t.Errorf("status %q", h.s.status)
 	}
 	// One undo step brings the buffer back.
@@ -191,7 +191,7 @@ func TestRenameBasicX16AndBASIC65(t *testing.T) {
 	h.waitSymbols()
 	h.at("count=")
 	h.rename("qq")
-	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "uses: 2, in files: 1") {
+	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "2 uses in 1 file") {
 		t.Fatalf("x16: modal %+v status %q", h.s.modal, h.s.status)
 	}
 	h = memProject(t, "en", map[string]string{"main.bas": "#dialect basic65\n10 let scare=1:sc=2\n"}, "main.bas")
@@ -228,7 +228,7 @@ func TestRenameBasicVariableAcrossFilesAndUndo(t *testing.T) {
 	root := h.s.ws.Project.Root
 	h.at("SC=SC")
 	h.rename("TT")
-	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "uses: 4, in files: 2") || !strings.Contains(h.s.modal.msg, "SCARE") {
+	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "4 uses in 2 files") || !strings.Contains(h.s.modal.msg, "SCARE") {
 		t.Fatalf("modal %+v status %q", h.s.modal, h.s.status)
 	}
 	h.s.modal.btns[0].act()

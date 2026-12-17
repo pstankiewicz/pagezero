@@ -59,7 +59,7 @@ func TestVimToggleIsAppliedAndSaved(t *testing.T) {
 	if s.ed.Vim() == nil {
 		t.Fatal("the editor has no Vim mode")
 	}
-	if !strings.Contains(s.status, "vim.toml: problems: 1") || !strings.Contains(s.status, "nope") {
+	if !strings.Contains(s.status, "vim.toml: 1 problem") || !strings.Contains(s.status, "nope") {
 		t.Fatalf("the problem of vim.toml is not shown: %q", s.status)
 	}
 	s.flushSettings()

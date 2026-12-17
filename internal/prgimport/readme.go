@@ -70,8 +70,9 @@ func readme(p *Project, o Options) string {
 		if p.HasEntry {
 			fmt.Fprintf(&b, "- Entry point: $%04X (label `start`).\n", p.Entry)
 		}
-		fmt.Fprintf(&b, "- %d instruction(s), %d byte(s) of code, %d byte(s) of data (%d of them text), %d label(s).\n",
-			p.Stats.Instructions, p.Stats.CodeBytes, p.Stats.DataBytes, p.Stats.TextBytes, p.Stats.Labels)
+		fmt.Fprintf(&b, "- %s, %s of code, %s of data (%d of them text), %s.\n",
+			count(p.Stats.Instructions, "instruction", "instructions"), count(p.Stats.CodeBytes, "byte", "bytes"),
+			count(p.Stats.DataBytes, "byte", "bytes"), p.Stats.TextBytes, count(p.Stats.Labels, "label", "labels"))
 		if p.Traced {
 			b.WriteString("- The program was run in VICE for a while and the instructions that ran were taken as code. Paths that depend on keys, the joystick or timing may not have been taken, so code behind them can still be written as data.\n")
 		} else if o.Traced {
@@ -133,4 +134,12 @@ func dialectLabel(p *Project) string {
 		return "TSBneo"
 	}
 	return "BASIC for the " + p.Machine
+}
+
+// count is "N thing" with the singular for 1.
+func count(n int, one, other string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, one)
+	}
+	return fmt.Sprintf("%d %s", n, other)
 }

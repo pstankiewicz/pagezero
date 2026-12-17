@@ -16,6 +16,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -179,7 +180,53 @@ func (l *Localizer) TF(id string, data map[string]any) string {
 	if !ok || s == "" {
 		return id
 	}
-	return l.execute(id, s, data)
+	return l.execute(id, expandPlurals(s, data, l.tag), data)
+}
+
+// expandPlurals replaces each [[Key:one|other]] (English) or
+// [[Key:one|few|many]] (Polish) in a message with the form for the number
+// data[Key] has, so one message can hold several counts: "{{.Files}}
+// [[Files:file|files]]". A form that is missing falls back to the last one.
+func expandPlurals(s string, data map[string]any, tag language.Tag) string {
+	if !strings.Contains(s, "[[") {
+		return s
+	}
+	var b strings.Builder
+	for {
+		i := strings.Index(s, "[[")
+		if i < 0 {
+			break
+		}
+		j := strings.Index(s[i:], "]]")
+		colon := strings.IndexByte(s[i:], ':')
+		if j < 0 || colon < 0 || colon > j {
+			break
+		}
+		b.WriteString(s[:i])
+		key := s[i+2 : i+colon]
+		forms := strings.Split(s[i+colon+1:i+j], "|")
+		n, _ := strconv.Atoi(fmt.Sprint(data[key]))
+		idx := 2
+		if base, _ := tag.Base(); base.String() == "pl" {
+			if n < 0 {
+				n = -n
+			}
+			switch {
+			case n == 1:
+				idx = 0
+			case n%10 >= 2 && n%10 <= 4 && (n%100 < 12 || n%100 > 14):
+				idx = 1
+			}
+		} else if n == 1 {
+			idx = 0
+		} else {
+			idx = 1
+		}
+		b.WriteString(forms[min(idx, len(forms)-1)])
+		s = s[i+j+2:]
+	}
+	b.WriteString(s)
+	return b.String()
 }
 
 // execute fills in the message's placeholders with go-i18n. The message is
