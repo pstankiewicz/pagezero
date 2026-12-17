@@ -59,6 +59,7 @@ func TestUIThreadReadsNoSettings(t *testing.T) {
 	if got := s.settingsReads.Load() - before; got != 0 {
 		t.Fatalf("a toggle read the settings %d times", got)
 	}
+	s.settleBg() // the dialog reads the file: the writes above must have reached it
 	// The settings dialog reads the file once when it opens, then never on
 	// the UI thread: arrow keys and toggles patch its own copy.
 	s.runCommand(ide.CmdSettingsOpen)
@@ -83,6 +84,7 @@ func TestUIThreadReadsNoSettings(t *testing.T) {
 		t.Fatalf("a dialog write read the file %d times", got)
 	}
 	s.closeSettings()
+	s.settleBg() // the writes and the snapshot reload have ended before the checks
 	if !s.hotReloadOn() {
 		t.Fatal("Apply on save did not turn on")
 	}
