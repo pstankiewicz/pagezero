@@ -333,7 +333,8 @@ func TestPolishBookmarksAreNotTabs(t *testing.T) {
 // hasKartWord says whether s has a word "karta" (any form), not "kartridż".
 func hasKartWord(s string) bool {
 	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) }) {
-		if strings.HasPrefix(w, "kart") && !strings.HasPrefix(w, "kartri") {
+		// "karta" has the forms karta, karty, karcie, kartę, kart.
+		if (strings.HasPrefix(w, "kart") || strings.HasPrefix(w, "karc")) && !strings.HasPrefix(w, "kartri") {
 			return true
 		}
 	}
