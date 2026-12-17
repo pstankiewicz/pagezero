@@ -64,3 +64,5 @@ history of this file.
 - Audit 17 started (f33-audit-a/b/c).
 - Audit 17: A (5c234181) P2; B (eea358de) P3 S6; C (1f40311e) BUG1 P2 S5. Merged: fix C 6a7fc891 (repairable breakpoint settings, PL terms: zakładka w kodzie, strona zerowa, instrukcja, stacja; docs), fix A 68f1d000 (pagezero.toml follows renames, Git refresh), fix B 194cc216 (narrow layouts, plain status messages). Full verify 194cc216 with bench: ALL PASS (6628/111/1535).
 - Audit 18 started (f34-audit-a/b/c).
+- Audit 18: A (332a147a) P1 S2; B (15853ae9) P5 S4; C (de1c4750) P2 S5. BUG 0. Merged: fix A cfce6064 (debug info follows renames; vars.toml out, gametest snapshot), a2 9a592158 (status for skipped side files, warn on tests/ or vars.toml rename), fix B dfdb588a (tooltips wrap, Examples/editors at 600, Open Settings actions, one modal), fix C 084c869f (refused edits leave VICE, tabs "zakładka", real plurals incl. inline [[Key:one|other]]). Removed stray verify-c.txt 27445ed5. Full verify 084c869f with bench: ALL PASS (6648/111/1540).
+- Audit 19 started (f35-audit-a/b/c).
