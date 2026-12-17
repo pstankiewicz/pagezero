@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"strings"
 	"syscall"
 
 	"pagezero/internal/editor/document"
@@ -28,21 +29,57 @@ func (s *state) saveAsks(od *openDoc) bool {
 		return true
 	}
 	args := map[string]any{"Name": name, "Target": target}
+	askLink := link && s.ws.Project != nil && od.linkOK != target && s.projectFile(path) && !s.projectHolds(target)
+	askRO := od.doc.ReadOnlyFile() && !od.roOK
+	askUndo := od.reloadAt > 0 && od.doc.Buf.UndoLen() < od.reloadAt
+	n := 0
+	for _, b := range []bool{askLink, askRO, askUndo} {
+		if b {
+			n++
+		}
+	}
 	switch {
-	case link && s.ws.Project != nil && od.linkOK != target && s.projectFile(path) && !s.projectHolds(target):
+	case n == 0:
+		return false
+	case n > 1:
+		// One question lists every reason; Save answers all of them.
+		var lines []string
+		if askLink {
+			lines = append(lines, s.tr.TF("save_multi_link", args))
+		}
+		if askRO {
+			lines = append(lines, s.tr.TF("save_multi_ro", args))
+		}
+		if askUndo {
+			if s.histKeeps(od) {
+				lines = append(lines, s.tr.T("save_multi_undo"))
+			} else {
+				lines = append(lines, s.tr.T("save_multi_undo_off"))
+			}
+		}
+		s.saveQuestion(od, s.tr.TF("save_multi_title", args), strings.Join(lines, "\n"), s.tr.T("save_multi_yes"),
+			func() {
+				if askLink {
+					od.linkOK = target
+				}
+				if askRO {
+					od.roOK = true
+				}
+				if askUndo {
+					od.reloadAt = 0
+				}
+			})
+	case askLink:
 		s.saveQuestion(od, s.tr.T("save_link_title"), s.tr.TF("save_link_msg", args), s.tr.T("save_link_yes"),
 			func() { od.linkOK = target })
-		return true
-	case od.doc.ReadOnlyFile() && !od.roOK:
+	case askRO:
 		s.saveQuestion(od, s.tr.T("save_ro_title"), s.tr.TF("save_ro_msg", args), s.tr.T("save_ro_yes"),
 			func() { od.roOK = true })
-		return true
-	case od.reloadAt > 0 && od.doc.Buf.UndoLen() < od.reloadAt:
+	default:
 		s.saveQuestion(od, s.tr.T("save_undo_title"), s.undoMsg(od), s.tr.T("save_undo_yes"),
 			func() { od.reloadAt = 0 })
-		return true
 	}
-	return false
+	return true
 }
 
 // saveQuestion asks a Yes/Cancel question of a save; yes runs ok and saves
