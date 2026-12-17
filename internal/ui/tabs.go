@@ -805,15 +805,30 @@ func (s *state) askUnsaved(then func()) {
 	}
 	s.showModal(s.tr.T("modal_unsaved_title"), unsavedMessage(s.tr, len(names), list),
 		modalBtn{label: s.tr.T("btn_save_all"), def: true, act: func() {
-			s.extResume(func() {
-				if s.saveAll() && len(s.unsavedNames()) == 0 {
-					then()
-				}
-			})
+			s.extResume(func() { s.saveAllNamed(then) })
 		}},
 		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: then},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true},
 	)
+}
+
+// saveAllNamed is Save All for a flow that goes on after it (quit, close all):
+// it saves every file with a path, then opens Save As for each new file
+// without one, in turn; when all are saved, then runs. A question, an error or
+// a cancelled Save As stops the flow and leaves the rest as it is.
+func (s *state) saveAllNamed(then func()) {
+	if !s.saveAll() {
+		return
+	}
+	for _, od := range s.docs {
+		if od.doc.Path == "" && od.doc.Buf.Modified() {
+			s.saveAsDoc(od, func() { s.extResume(func() { s.saveAllNamed(then) }) })
+			return
+		}
+	}
+	if len(s.unsavedNames()) == 0 {
+		then()
+	}
 }
 
 // ---- splitting ----

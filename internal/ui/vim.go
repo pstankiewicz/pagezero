@@ -295,6 +295,7 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 			return
 		}
 		if c.Name == "write" || od.doc.Buf.Modified() || od.doc.Path == "" {
+			s.forceReadOnly(od, c.Bang)
 			s.saveDoc(od)
 		}
 	case "saveas":
@@ -536,6 +537,7 @@ func (s *state) vimWrite(od *openDoc, name string, bang bool) bool {
 		return s.vimSaveAs(od, name, bang)
 	}
 	if p == od.doc.Path {
+		s.forceReadOnly(od, bang)
 		return s.saveDoc(od)
 	}
 	if _, err := os.Stat(p); err == nil && !bang {
@@ -556,6 +558,16 @@ func (s *state) vimWrite(od *openDoc, name string, bang bool) bool {
 		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 	}
 	return false
+}
+
+// forceReadOnly makes ":w!" skip the read-only question only. The other save
+// questions stay on purpose: a link that leaves the project and an outside
+// change to the file can lose data or touch a file the user did not mean, and
+// the bang of Vim does not speak for them.
+func (s *state) forceReadOnly(od *openDoc, bang bool) {
+	if bang {
+		od.roOK = true
+	}
 }
 
 // vimSaveAs is ":saveas name".
