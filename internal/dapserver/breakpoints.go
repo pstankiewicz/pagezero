@@ -139,6 +139,12 @@ func (s *Server) setBreakpoints(ctx context.Context, args json.RawMessage) (resu
 		if serr != nil {
 			// Keep the breakpoint, without the setting that cannot be used.
 			ignore, cond, logm = 0, "", ""
+			if _, cerr := binmon.ValidateCondition(b.Condition); cerr != nil {
+				// A refused condition stays on the breakpoint, as in the IDE
+				// window: the debugger refuses it, the breakpoint is not set
+				// and keeps the message until the condition is fixed.
+				cond = strings.TrimSpace(b.Condition)
+			}
 		}
 		bps.Update(file, line, func(x *ide.Breakpoint) {
 			x.Ignore, x.Condition, x.Log = ignore, cond, logm

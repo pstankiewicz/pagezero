@@ -560,6 +560,9 @@ func (s *Session) AddBreakpoint(_ context.Context, spec debugger.BreakpointSpec)
 	if s.Fail != nil {
 		return debugger.Point{}, s.Fail
 	}
+	if _, err := binmon.ValidateCondition(spec.Condition); err != nil { // as the real session
+		return debugger.Point{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := debugger.Point{ID: s.nextID, File: spec.File, Line: spec.Line, Condition: spec.Condition, Ignore: spec.Ignore, Log: spec.Log, Enabled: !spec.Disabled}

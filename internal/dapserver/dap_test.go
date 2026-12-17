@@ -468,6 +468,24 @@ func TestBuildProblemsEndTheSession(t *testing.T) {
 	}
 }
 
+// A condition VICE refuses keeps the breakpoint unverified, with the reason,
+// in the event after the build (the debugger refuses it, so it is not set).
+func TestRefusedConditionStaysUnverified(t *testing.T) {
+	r := newRig(t, opts{})
+	r.init()
+	r.ok("launch", map[string]any{})
+	r.event("initialized")
+	src := map[string]any{"path": r.path("src/main.asm")}
+	r.ok("setBreakpoints", map[string]any{"source": src, "breakpoints": []any{map[string]any{"line": 3, "condition": "A $$ 1"}}})
+	r.ok("configurationDone", nil)
+	r.emu = <-r.sessions
+	ev := r.event("breakpoint")["breakpoint"].(map[string]any)
+	msg, _ := ev["message"].(string)
+	if ev["verified"] != false || !strings.Contains(msg, "condition") {
+		t.Fatalf("breakpoint event %v", ev)
+	}
+}
+
 func TestSessionFlow(t *testing.T) {
 	r := newRig(t, opts{})
 	r.dbg.SetRegs(debugger.Registers{A: 0x12, X: 3, Y: 4, SP: 0xF0, P: 0x24})
