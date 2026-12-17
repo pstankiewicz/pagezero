@@ -370,7 +370,7 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		case !h.Project:
 			nc = tok().TextSecondary
 		}
-		pp.cols(0, row, 0, clipRunes(name, 25), nc)
+		s.cutName(pp, row, 0, name, 25, nc)
 		right := func(end int, t string, c color.NRGBA) { pp.cols(0, row, end-len(t), t, c) }
 		right(37, strconv.FormatUint(h.Cycles, 10), tok().Text)
 		right(45, strconv.FormatFloat(h.Percent, 'f', 1, 64)+"%", tok().Text)
@@ -415,6 +415,20 @@ func (s *state) profileLegend(pp *dockPainter, width int) {
 		pp.fill(image.Rect(x0, d.rowH+d.rowH/4, x1, 2*d.rowH-d.rowH/4), c)
 	}
 	pp.cols(0, 1, (bx+barCols*d.cw)/d.cw+1, hot, tok().TextSecondary)
+}
+
+// cutName draws a routine name in n character cells at a column of a row.
+// A longer name ends with an ellipsis and shows in full in a tooltip.
+func (s *state) cutName(pp *dockPainter, row, col int, name string, n int, c color.NRGBA) {
+	r := []rune(name)
+	if len(r) <= n {
+		pp.cols(0, row, col, name, c)
+		return
+	}
+	pp.cols(0, row, col, string(r[:n-1])+"…", c)
+	d := s.dbg
+	cell := image.Rect(col*d.cw, row*d.rowH, (col+n)*d.cw, (row+1)*d.rowH).Add(pp.org)
+	s.dockTip(pp, cell, d.mouse.In(cell), name)
 }
 
 func clipRunes(s string, n int) string {
@@ -572,7 +586,7 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 		st := v.stats[top+i]
 		row := 7 + i
 		pp.fill(image.Rect(x0, row*d.rowH+3, x0+d.cw, (row+1)*d.rowH-3), routineColor(st.Routine, st.Index))
-		pp.cols(0, row, 3, clipRunes(st.Name, 24), tok().Text)
+		s.cutName(pp, row, 3, st.Name, 24, tok().Text)
 		pp.cols(0, row, 29, strconv.FormatFloat(st.Lines, 'f', 1, 64)+" "+s.tr.T("tl_col_lines"), tok().Text)
 		pp.cols(0, row, 44, strconv.Itoa(int(st.Cycles+0.5))+" "+s.tr.T("tl_col_cycles"), tok().TextSecondary)
 		pp.cols(0, row, 62, strconv.Itoa(st.First)+"-"+strconv.Itoa(st.Last), tok().TextSecondary)

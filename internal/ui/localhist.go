@@ -787,6 +787,9 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 	wide := size.X >= gtx.Dp(760)
 	narrow := size.X < gtx.Dp(560)
 	listW := size.X * 2 / 5
+	if !wide {
+		listW = size.X * 3 / 5 // the version list keeps its size column
+	}
 	if narrow {
 		listW = size.X / 2
 	}

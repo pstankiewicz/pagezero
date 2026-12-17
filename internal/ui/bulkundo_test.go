@@ -31,7 +31,7 @@ func TestReplaceAllUndoRestoresFilesOnDisk(t *testing.T) {
 	root := h.s.exp.rootPath()
 	startReplaceInFiles(h, "start", "begin")
 	h.s.askReplaceInFiles()
-	h.s.modal.btns[0].act()
+	h.s.answerModal(0)
 	h.waitFor("the replacement", func() bool { return strings.HasPrefix(h.s.status, "Replaced") })
 	h.frame()
 	if !h.s.bulkUndoAvailable() {
@@ -64,7 +64,7 @@ func TestReplaceAllUndoLeavesAFileChangedSince(t *testing.T) {
 	root := h.s.exp.rootPath()
 	startReplaceInFiles(h, "start", "begin")
 	h.s.askReplaceInFiles()
-	h.s.modal.btns[0].act()
+	h.s.answerModal(0)
 	h.waitFor("the replacement", func() bool { return strings.HasPrefix(h.s.status, "Replaced") })
 	if err := os.WriteFile(filepath.Join(root, "b.asm"), []byte("edited\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -169,14 +169,14 @@ func TestBulkRecordDroppedOnCloseFolder(t *testing.T) {
 	h := findHarness(t, map[string]string{"irq.asm": "lda start\n"})
 	startReplaceInFiles(h, "start", "begin")
 	h.s.askReplaceInFiles()
-	h.s.modal.btns[0].act()
+	h.s.answerModal(0)
 	h.waitFor("the replacement", func() bool { return strings.HasPrefix(h.s.status, "Replaced") })
 	if !h.s.bulkUndoAvailable() {
 		t.Fatal("no undo after Replace All")
 	}
 	h.s.closeFolder()
 	if h.s.modal != nil {
-		h.s.modal.btns[0].act()
+		h.s.answerModal(0)
 	}
 	if h.s.bulk != nil || h.s.bulkUndoAvailable() {
 		t.Fatal("the bulk record survived Close Folder")

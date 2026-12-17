@@ -861,7 +861,13 @@ func (e *Editor) layoutSheet(gtx layout.Context, th *material.Theme, r image.Rec
 	outline(gtx, cell, colSelect, 1)
 	y := sr.Max.Y + gtx.Dp(4)
 	if e.Kind == KindScreen && e.fontData() == nil {
-		text(gtx, th, e.tr.T("gfx_no_font"), image.Pt(sr.Min.X, y), colDim(), ctlSp)
+		// The hint is an instruction: it wraps in the panel's width.
+		lines := e.wrapLabel(gtx, th, e.tr.T("gfx_no_font"), max(r.Max.X-sr.Min.X, 1))
+		for _, l := range lines {
+			text(gtx, th, l, image.Pt(sr.Min.X, y), colDim(), ctlSp)
+			y += gtx.Dp(16)
+		}
+		return y + gtx.Dp(2)
 	} else {
 		c := label(e.tr.T("gfx_char"))
 		c.num, c.hex = cur, true

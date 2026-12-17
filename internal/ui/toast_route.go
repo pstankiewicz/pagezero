@@ -6,6 +6,7 @@ import (
 
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/ide"
+	"pagezero/internal/ultimate"
 )
 
 // Which messages become toasts. Results of long actions and failures of
@@ -50,10 +51,20 @@ func (s *state) buildToast(st ide.Status) {
 		s.hwFollow(st.HW)
 	case ide.KindNoUltimate:
 		s.notify(notice{kind: toastError, key: "build", text: s.status,
-			acts: []toastAct{{label: s.tr.T("toast_open_settings"), act: s.openSettings, primary: true}}})
+			acts: []toastAct{s.openSettingsAct(setOpenFile)}})
 	case ide.KindUltimateFailed:
-		s.notify(notice{kind: toastError, key: "build", text: s.status,
-			acts: []toastAct{{label: s.tr.T("toast_test_ultimate"), act: s.testUltimate, primary: true}}})
+		act := toastAct{label: s.tr.T("toast_test_ultimate"), act: s.testUltimate, primary: true}
+		if errors.Is(st.Err, ultimate.ErrUnauth) || errors.Is(st.Err, ultimate.ErrNoAddress) {
+			act = s.openSettingsAct(setOpenFile)
+		}
+		s.notify(notice{kind: toastError, key: "build", text: s.status, acts: []toastAct{act}})
+	case ide.KindNoDialect:
+		// A missing image or ROM: the Tools window locates it.
+		s.notify(notice{kind: toastError, key: "build", text: s.status, acts: []toastAct{s.openToolsAct(s.xt.missing)}})
+	case ide.KindC64Only:
+		if st.C64Only == ide.C64OnlyOpenROMs {
+			s.notify(notice{kind: toastError, key: "build", text: s.status, acts: []toastAct{s.openToolsAct("mega65_rom")}})
+		}
 	case ide.KindError:
 		if errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
 			return // a dialog asks
@@ -66,6 +77,17 @@ func (s *state) buildToast(st ide.Status) {
 		}
 		s.notify(n)
 	}
+}
+
+// openSettingsAct is the toast action "Open Settings" with the row of the
+// given kind selected (the settings file for keys the dialog has no row for).
+func (s *state) openSettingsAct(kind int) toastAct {
+	return toastAct{label: s.tr.T("toast_open_settings"), primary: true, act: func() { s.openSettingsAt(kind) }}
+}
+
+// openToolsAct is the toast action "Open Tools" with the tool id selected.
+func (s *state) openToolsAct(id string) toastAct {
+	return toastAct{label: s.tr.T("toast_open_tools"), primary: true, act: func() { s.openTools(id) }}
 }
 
 // mentionsTools reports that a message sends the user to the Tools window

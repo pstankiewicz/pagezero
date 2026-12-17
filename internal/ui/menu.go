@@ -397,9 +397,11 @@ func c64OnlyCommand(c ide.Command) bool {
 	return false
 }
 
-// runCommand runs a command if it is available.
+// runCommand runs a command if it is available. While a dialog takes the
+// input the command is refused (as its keys and the menu are), so a second
+// dialog never opens over the first.
 func (s *state) runCommand(c ide.Command) {
-	if !s.cmdEnabled(c) {
+	if s.nmBlocked() || !s.cmdEnabled(c) {
 		return
 	}
 	if c.IsScript() {
