@@ -68,8 +68,9 @@ func parseTestJSON(r io.Reader, text io.Writer) (testSummary, error) {
 	var sum testSummary
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64<<10), maxLineBytes)
-	out := map[string]string{}     // package + test -> output so far
-	pkgTail := map[string]string{} // package -> last output of the package
+	out := map[string]string{}       // package + test -> output so far
+	pkgTail := map[string]string{}   // package -> last output of the package
+	buildTail := map[string]string{} // package -> build output
 	pkgFailedTests := map[string]int{}
 	pkgDone := map[string]bool{}
 	var pkgOrder []string
@@ -92,7 +93,7 @@ func parseTestJSON(r io.Reader, text io.Writer) (testSummary, error) {
 	failPkg := func(pkg, why string) {
 		sum.FailedPkgs = append(sum.FailedPkgs, pkg)
 		if len(sum.Failures) < maxFailureText {
-			sum.Failures += fmt.Sprintf("--- package %s %s\n%s\n", pkg, why, tail(pkgTail[pkg], 40))
+			sum.Failures += fmt.Sprintf("--- package %s %s\n%s\n", pkg, why, tail(buildTail[pkg]+pkgTail[pkg], 40))
 		}
 	}
 	for sc.Scan() {
@@ -111,6 +112,7 @@ func parseTestJSON(r io.Reader, text io.Writer) (testSummary, error) {
 		if ev.Package == "" && ev.ImportPath != "" {
 			// Build events name the package as "p [p.test]".
 			ev.Package, _, _ = strings.Cut(ev.ImportPath, " [")
+			ev.Package = strings.TrimSuffix(ev.Package, ".test")
 		}
 		if ev.Test != "" {
 			switch ev.Action {
@@ -126,8 +128,14 @@ func parseTestJSON(r io.Reader, text io.Writer) (testSummary, error) {
 		key := ev.Package + "\x00" + ev.Test
 		switch ev.Action {
 		case "build-output":
+			// Linker warnings of a passing package come here too: keep the
+			// text, but do not make the package known by it.
 			io.WriteString(text, ev.Output)
-			appendTail(ev.Package, ev.Output)
+			t := buildTail[ev.Package] + ev.Output
+			if len(t) > maxPkgTail {
+				t = t[len(t)-maxPkgTail:]
+			}
+			buildTail[ev.Package] = t
 		case "output":
 			io.WriteString(text, ev.Output)
 			appendTail(ev.Package, ev.Output)

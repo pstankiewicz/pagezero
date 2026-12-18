@@ -144,7 +144,7 @@ func TestBuildFailure(t *testing.T) {
 {"Action":"output","Package":"p/b","Output":"FAIL\tp/b [build failed]\n"}
 {"Action":"fail","Package":"p/b","Elapsed":0}
 `)
-	if len(sum.FailedPkgs) != 1 || !strings.Contains(sum.Failures, "[build failed]") {
+	if len(sum.FailedPkgs) != 1 || !strings.Contains(sum.Failures, "[build failed]") || !strings.Contains(sum.Failures, "undefined: x") {
 		t.Fatalf("summary %+v failures %q", sum, sum.Failures)
 	}
 }
@@ -194,5 +194,15 @@ func TestNonJSONOutputIsKept(t *testing.T) {
 	sum := parse(t, "go: downloading x\ncannot find package\n{\"Action\":\"pass\",\"Package\":\"p\"}\n")
 	if sum.Failed != 0 || !strings.Contains(sum.Failures, "cannot find package") {
 		t.Fatalf("failures %q", sum.Failures)
+	}
+}
+
+func TestLinkerWarningDoesNotFailAPackage(t *testing.T) {
+	sum := parse(t, `{"ImportPath":"p/ok.test","Action":"build-output","Output":"ld: warning: ignoring duplicate libraries\n"}
+{"Action":"start","Package":"p/ok"}
+{"Action":"pass","Package":"p/ok"}
+`)
+	if len(sum.FailedPkgs) != 0 || sum.Failures != "" {
+		t.Fatalf("summary %+v failures %q", sum, sum.Failures)
 	}
 }
