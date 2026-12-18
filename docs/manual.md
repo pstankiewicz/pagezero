@@ -6208,6 +6208,50 @@ scroll, FLI view and multiplexer panel, and its own keyboard and mouse input.
 Menu commands act on the group that has the focus. Closing one tab keeps the
 asset while another tab shows it.
 
+### 14.7 Keyboard
+
+Every graphics editor (sprites, character sets, bitmaps, FLI and NUFLI
+pictures, text screens and the character canvas of a tile/map project) can be
+used without the mouse. When the canvas has the keyboard it has a focus ring
+and a pixel cursor: two thin rings outside the pixel, so the colour under it
+stays visible in every theme. The status bar shows the cursor, for example
+`Pixel 12,5  cell 1,0`.
+
+- **Move the cursor**: the arrows move it by one pixel (a multicolour pixel is
+  one step), `Shift` with an arrow by one 8x8 cell, `Home` and `End` to the
+  first and last pixel of the row, `PageUp` and `PageDown` to the first and
+  last pixel of the column. The view scrolls to follow the cursor. A click
+  puts the cursor where you clicked. In the map of a tile project that was
+  clicked last, the arrows scroll the map as before.
+- **Draw**: `Space` is the press of the left mouse button at the cursor, with
+  the current tool. The pencil puts the colour of the chosen slot; if the
+  pixel has that colour already, `Space` clears it to the background instead.
+  Hold `Space` and use the arrows to draw a line as you move (the shape tools
+  stretch their shape the same way); let go of `Space` to end it. One
+  `Space` stroke is one undo step, as one mouse stroke is.
+- **Clear**: `Delete` or `Backspace` clears the pixel under the cursor to the
+  background (one undo step). With a selection they clear the selection.
+- **Colour slots**: `1` to `4` (and `5` to `8` where a kind has more slots)
+  choose the slot. In a multicolour character set they are the background,
+  multicolour 1, multicolour 2 and the foreground; in a hires one `1` is the
+  background and `2` the foreground. The tool keys (`B L R O F S`) and the
+  other single keys of the editor are as before.
+- **The buttons**: `Tab` goes from the canvas to the buttons, colour slots,
+  swatches and steppers around it, in the order they are drawn, and
+  `Shift+Tab` goes back. `Tab` on the last one, or `Shift+Tab` on the canvas,
+  leaves the editor for the next or the previous part of the window, so the
+  keyboard is never trapped. `Enter` or `Space` presses the control that has
+  the ring (`Shift+Enter` on a swatch sets the paper of a bitmap); on a stepper
+  (animation speed, scroll values) the arrows change the value. `Escape` goes
+  back to the canvas.
+- **Vim mode and Mac**: in the Vim mode `H J K L` still move the character,
+  sprite or view, the arrows move the cursor. A key with `Cmd` (`Ctrl`) or
+  `Alt` is never taken by the editor, so the window's shortcuts stay.
+- **Mode switch**: `Graphics: Toggle Multicolour` in the command palette
+  switches a character set, or the shown sprite, between hires and
+  multicolour. A bitmap's mode is set when it is made (New Graphics or
+  Convert), so it has no switch.
+
 ## 14b. Programmer's tools
 
 The `Tools` menu has eight small tools. They are built in and need nothing
@@ -6444,50 +6488,6 @@ end)
 
 A project file never names a program to run, and neither does a script:
 there is no way for a script to start one.
-
-### 14.7 Keyboard
-
-Every graphics editor (sprites, character sets, bitmaps, FLI and NUFLI
-pictures, text screens and the character canvas of a tile/map project) can be
-used without the mouse. When the canvas has the keyboard it has a focus ring
-and a pixel cursor: two thin rings outside the pixel, so the colour under it
-stays visible in every theme. The status bar shows the cursor, for example
-`Pixel 12,5  cell 1,0`.
-
-- **Move the cursor**: the arrows move it by one pixel (a multicolour pixel is
-  one step), `Shift` with an arrow by one 8x8 cell, `Home` and `End` to the
-  first and last pixel of the row, `PageUp` and `PageDown` to the first and
-  last pixel of the column. The view scrolls to follow the cursor. A click
-  puts the cursor where you clicked. In the map of a tile project that was
-  clicked last, the arrows scroll the map as before.
-- **Draw**: `Space` is the press of the left mouse button at the cursor, with
-  the current tool. The pencil puts the colour of the chosen slot; if the
-  pixel has that colour already, `Space` clears it to the background instead.
-  Hold `Space` and use the arrows to draw a line as you move (the shape tools
-  stretch their shape the same way); let go of `Space` to end it. One
-  `Space` stroke is one undo step, as one mouse stroke is.
-- **Clear**: `Delete` or `Backspace` clears the pixel under the cursor to the
-  background (one undo step). With a selection they clear the selection.
-- **Colour slots**: `1` to `4` (and `5` to `8` where a kind has more slots)
-  choose the slot. In a multicolour character set they are the background,
-  multicolour 1, multicolour 2 and the foreground; in a hires one `1` is the
-  background and `2` the foreground. The tool keys (`B L R O F S`) and the
-  other single keys of the editor are as before.
-- **The buttons**: `Tab` goes from the canvas to the buttons, colour slots,
-  swatches and steppers around it, in the order they are drawn, and
-  `Shift+Tab` goes back. `Tab` on the last one, or `Shift+Tab` on the canvas,
-  leaves the editor for the next or the previous part of the window, so the
-  keyboard is never trapped. `Enter` or `Space` presses the control that has
-  the ring (`Shift+Enter` on a swatch sets the paper of a bitmap); on a stepper
-  (animation speed, scroll values) the arrows change the value. `Escape` goes
-  back to the canvas.
-- **Vim mode and Mac**: in the Vim mode `H J K L` still move the character,
-  sprite or view, the arrows move the cursor. A key with `Cmd` (`Ctrl`) or
-  `Alt` is never taken by the editor, so the window's shortcuts stay.
-- **Mode switch**: `Graphics: Toggle Multicolour` in the command palette
-  switches a character set, or the shown sprite, between hires and
-  multicolour. A bitmap's mode is set when it is made (New Graphics or
-  Convert), so it has no switch.
 
 ## 15. Music and SID
 
