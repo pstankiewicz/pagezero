@@ -563,8 +563,9 @@ type Controller struct {
 	deps       Deps
 	wake       func()
 
-	mu     sync.Mutex
-	runGen uint64 // grows with every watched BASIC run (basicrun.go)
+	mu      sync.Mutex
+	stopGen uint64 // grows with every Stop and every launch; a late Stopped checks it
+	runGen  uint64 // grows with every watched BASIC run (basicrun.go)
 	// faultGen is the runGen of the last machine code run whose watch
 	// reported an error (machinerun.go): its emulator is not reused.
 	faultGen uint64
@@ -631,6 +632,7 @@ func (c *Controller) Start(job Job) error {
 		return ErrBusy
 	}
 	c.busy = true
+	c.stopGen++ // a Stop still ending its emulator must not publish over this run
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
 	c.mu.Unlock()
@@ -649,6 +651,8 @@ func (c *Controller) Stop() bool {
 	if l != nil {
 		l.byUs.Store(true)
 	}
+	c.stopGen++
+	gen := c.stopGen
 	c.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -662,7 +666,18 @@ func (c *Controller) Stop() bool {
 			c.captureWindow(l)
 			l.closeWatch()
 			_ = l.sess.Stop()
-			c.publish(func(st *Status) { st.Kind = KindStopped; st.Debug = DebugStatus{} }, false)
+			// Only when nothing newer started while the emulator was ending.
+			c.mu.Lock()
+			current := c.stopGen == gen && c.sess == nil
+			c.mu.Unlock()
+			if current {
+				c.publish(func(st *Status) {
+					if c.stopGen == gen {
+						st.Kind = KindStopped
+						st.Debug = DebugStatus{}
+					}
+				}, false)
+			}
 		}()
 	}
 	return cancel != nil || l != nil

@@ -317,3 +317,27 @@ func TestRestartDebugSysWaitShowsAndStopCancels(t *testing.T) {
 		t.Fatalf("status flipped to Running: %+v", st)
 	}
 }
+
+// When the emulator ends by itself while Restart waits for the SYS load, the
+// status keeps what the exit watcher published, not "Cancelled".
+func TestRestartDebugSysWaitEmulatorCrashIsNotCancelled(t *testing.T) {
+	fastSys(t)
+	r := newRig(t, map[string]string{"a.asm": c000Src}, zpasmProject)
+	fake := &lazyLoad{Session: idetest.New()}
+	r.attachFn = func(debugger.Options) (DebugSession, error) { return fake, nil }
+	r.ctl.deps.SysIO = func(Session) (SysIO, error) { return nil, errors.New("unused") }
+	r.startDebug()
+	r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy && st.SysStarted })
+	sess := <-r.sessions
+	if err := r.ctl.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	r.wait("waiting", func(st Status) bool { return st.SysWaiting })
+	sess.end(errors.New("boom"), "vice: crashed")
+	st := r.wait("idle", func(st Status) bool { return !st.Busy })
+	time.Sleep(50 * time.Millisecond)
+	st = r.ctl.Status()
+	if st.Kind != KindCrashed || st.Err == nil || st.Err.Error() != "boom" {
+		t.Fatalf("kind %v err %v", st.Kind, st.Err)
+	}
+}

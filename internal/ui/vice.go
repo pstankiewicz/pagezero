@@ -84,9 +84,13 @@ func (s *state) askApplyRefused(r ide.ReloadInfo) {
 }
 
 // restartProgram resets the emulator and runs the last program again; with
-// no emulator running it is a plain Run.
+// no emulator running it is a plain Run. Open files are saved first, as for
+// Run and Apply Changes.
 func (s *state) restartProgram() {
 	if s.recordingBlocks() {
+		return
+	}
+	if !s.saveAllThen(s.restartProgram) {
 		return
 	}
 	switch err := s.ctl.Restart(); {

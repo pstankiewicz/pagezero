@@ -87,6 +87,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- Restart Program saves the open files first, like Run and Apply Changes, so an unsaved edit is built. A crash or exit of the emulator while a debug Restart waits for the program no longer shows as Cancelled, and a slow Stop no longer replaces the status of a run started right after it with Stopped.
 - A program with no start address gives one Problems entry at its first instruction, an error always in the language of the interface (with or without the editor having looked at the file), where the built-in assembler gave one error per line and "Symbol not defined" for labels that were defined.
 - For a program with no start address the machine code assistant offers the quick fix "Add `*= $c000` at the top".
 - The examples of the opcode and directive pages of the help (F1, Insert example) start with a start address line in the syntax of the assembler, so an example builds in an empty file.

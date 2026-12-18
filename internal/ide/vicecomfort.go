@@ -229,8 +229,13 @@ func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Jo
 	c.mu.Lock()
 	gone = c.sess != l
 	c.mu.Unlock()
-	if ctx.Err() != nil || gone {
-		return func(st *Status) { st.Kind = KindCancelled } // stopped meanwhile
+	if ctx.Err() != nil {
+		return func(st *Status) { st.Kind = KindCancelled } // stopped by the user
+	}
+	if gone {
+		// The emulator ended by itself (closed or crashed); the exit watcher
+		// has published why, so the status is left as it is.
+		return func(*Status) {}
 	}
 	if err != nil {
 		return fail(err)
