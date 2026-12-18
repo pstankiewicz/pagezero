@@ -224,16 +224,16 @@ func (s *state) gitStashOp(op string) {
 			run()
 			return
 		}
-		title, key, yes := "git_stash_dirty_title", "git_stash_dirty_message", "git_stash_dirty_yes"
+		d := map[string]any{"Name": name, "Files": chk.st.Total()}
+		title, msg, yes := s.tr.T("git_stash_dirty_title"), s.tr.TF("git_stash_dirty_message", d), s.tr.T("git_stash_dirty_yes")
 		if op == "pop" {
-			title, key, yes = "git_stash_dirty_pop_title", "git_stash_dirty_pop_message", "git_stash_dirty_pop_yes"
+			title, msg, yes = s.tr.T("git_stash_dirty_pop_title"), s.tr.TF("git_stash_dirty_pop_message", d), s.tr.T("git_stash_dirty_pop_yes")
 		}
-		msg := s.tr.TF(key, map[string]any{"Name": name, "Files": chk.st.Total()})
 		if chk.untracked > 0 {
 			msg += s.tr.TF("git_stash_dirty_untracked", map[string]any{"Untracked": chk.untracked})
 		}
-		s.showModal(s.tr.T(title), msg,
-			modalBtn{label: s.tr.T(yes), act: run},
+		s.showModal(title, msg,
+			modalBtn{label: yes, act: run},
 			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 	})
 }

@@ -426,11 +426,10 @@ func (s *state) gitErrText(err error) string {
 		return s.tr.T("git_err_push_behind")
 	}
 	if op, ok := strings.CutPrefix(ge.Reason, "stash_files:"); ok {
-		key := "git_err_stash_files_apply"
 		if op == "pop" {
-			key = "git_err_stash_files_pop"
+			return s.tr.TF("git_err_stash_files_pop", map[string]any{"Files": ge.Msg})
 		}
-		return s.tr.TF(key, map[string]any{"Files": ge.Msg})
+		return s.tr.TF("git_err_stash_files_apply", map[string]any{"Files": ge.Msg})
 	}
 	if ge.Reason == "conflicts" {
 		return s.tr.TF("git_err_pull_conflicts", map[string]any{"Count": ge.Msg})
