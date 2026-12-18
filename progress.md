@@ -84,3 +84,4 @@ history of this file.
 - 2026-12-18: audits 28 and 29 fixed and merged at 9c422d30 (incl. Gio router retention fix, modal retention fix, DAP and heat flakes, verify names package failures). Keyboard drawing + map keys shipped. Next: full verify with bench, audit 30.
 - audit 31 fixed and merged at c029ed2b (A: SYS start for PRGs without a BASIC line, newest binary copy kept; B: history note, bars mark, palette ranking, help buttons; C: docs, Polish wording, localised missing-start entry, debug SYS status).
 - audits 32 and 33 fixed and merged at 45e931ed; real VICE reuse bug (watch release, fresh emulator after a machine code fault) fixed at d029a53b.
+- audit 34 fixed and merged at d16e37e9 (Restart saves first, SYS wait ends on emulator exit, OnSelection contrast, shared row click helper, CHANGELOG regrouped).
