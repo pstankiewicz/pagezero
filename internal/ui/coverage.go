@@ -240,10 +240,6 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	for i := 0; i < visible && top+i < len(rep.Files); i++ {
 		f := &rep.Files[top+i]
 		row := i + 2
-		pc := strconv.FormatFloat(f.Percent(), 'f', 1, 64) + "%"
-		pp.cols(0, row, 0, clipRunes(f.Path, 48), tok().Text)
-		pp.cols(0, row, 57-len(pc), pc, covColor(f.Percent()))
-		pp.cols(0, row, 59, strconv.Itoa(f.Executed)+"/"+strconv.Itoa(len(f.Lines)), tok().TextSecondary)
 		path := f.Path
 		first := 1
 		for _, l := range f.Lines {
@@ -252,7 +248,11 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 				break
 			}
 		}
-		pp.zone(image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), func() { s.showSource(path, first) })
+		pp.listRow(top+i, len(rep.Files), image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), func() { s.showSource(path, first) })
+		pc := strconv.FormatFloat(f.Percent(), 'f', 1, 64) + "%"
+		pp.cols(0, row, 0, clipRunes(f.Path, 48), tok().Text)
+		pp.cols(0, row, 57-len(pc), pc, covColor(f.Percent()))
+		pp.cols(0, row, 59, strconv.Itoa(f.Executed)+"/"+strconv.Itoa(len(f.Lines)), tok().TextSecondary)
 	}
 }
 

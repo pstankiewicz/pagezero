@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gioui.org/io/key"
 
@@ -348,4 +349,31 @@ func TestVarsLegendSwatchMatchesGrid(t *testing.T) {
 			t.Errorf("%s: no swatch for the group game", th)
 		}
 	}
+}
+
+// A click on a variable selects it; a double click (or Enter) opens its
+// declaration (B34-R1).
+func TestVarsClickSelectsDoubleClickJumps(t *testing.T) {
+	h := varsHarness(t, "en", uiVars)
+	h.s.runCommand(ide.CmdViewVarsMap)
+	h.frame()
+	h.frame()
+	v := &h.s.vars
+	now := time.Now()
+	v.hoverRow, v.hover, v.sel, v.jump = 1, -1, -1, -1
+	h.s.varsClick(now)
+	if v.sel != 1 || v.jump != -1 {
+		t.Fatalf("a single click: sel %d, jump %d", v.sel, v.jump)
+	}
+	h.s.varsClick(now.Add(100 * time.Millisecond))
+	if v.jump != 1 {
+		t.Fatalf("a double click did not jump: %d", v.jump)
+	}
+	v.jump = -1
+	h.s.varsClick(now.Add(time.Second))
+	h.s.varsClick(now.Add(2 * time.Second))
+	if v.jump != -1 {
+		t.Fatalf("two slow clicks jumped: %d", v.jump)
+	}
+	h.press(key.NameReturn, 0)
 }

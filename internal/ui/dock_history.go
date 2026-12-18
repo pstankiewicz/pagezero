@@ -33,7 +33,7 @@ func (s *state) layoutHistory(pp *dockPainter, r image.Rectangle, snap *ide.Snap
 	}
 	if snap.Stop != nil && snap.Stop.Seq != d.histSeq {
 		d.histSeq = snap.Stop.Seq
-		d.top[tabHistory] = 0
+		d.top[tabHistory], d.sel[tabHistory] = 0, 0
 	}
 	pp.cols(0, 0, 0, s.tr.TF("dbg_history_head", map[string]any{"N": len(rows)}), tok().Accent)
 	visible := d.rows() - 1
@@ -42,6 +42,14 @@ func (s *state) layoutHistory(pp *dockPainter, r image.Rectangle, snap *ide.Snap
 	for i := 0; i < visible && top+i < len(rows); i++ {
 		h := rows[top+i]
 		row := i + 1
+		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
+		if h.HasLine {
+			file, line := h.File, h.Line
+			pp.listRow(top+i, len(rows), rr, func() { s.showSource(file, line) })
+		} else {
+			pc := h.PC
+			pp.listRow(top+i, len(rows), rr, func() { s.gotoDisasm(pc) })
+		}
 		pp.cols(0, row, 0, "-"+strconv.Itoa(top+i+1), tok().TextSecondary)
 		pp.cols(0, row, 5, fmt.Sprintf("$%04X", h.PC), tok().TextSecondary)
 		var b strings.Builder
@@ -60,14 +68,6 @@ func (s *state) layoutHistory(pp *dockPainter, r image.Rectangle, snap *ide.Snap
 		}
 		if h.HasLine {
 			pp.cols(0, row, col, h.File+":"+strconv.Itoa(h.Line), tok().TextSecondary)
-		}
-		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
-		if h.HasLine {
-			file, line := h.File, h.Line
-			pp.zone(rr, func() { s.showSource(file, line) })
-		} else {
-			pc := h.PC
-			pp.zone(rr, func() { s.gotoDisasm(pc) })
 		}
 	}
 }

@@ -223,6 +223,7 @@ func sortedHot(hot []profiler.Hot, by profSort, desc bool) []profiler.Hot {
 // sortBy changes the order of the hottest list: the same column again turns
 // it around. The hot columns start with the biggest first.
 func (d *debugUI) sortBy(c profSort) {
+	d.sel[tabProfile] = 0 // the rows change places
 	if d.profSort == c {
 		d.profDesc = !d.profDesc
 		return
@@ -358,6 +359,14 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	for i := 0; i < visible && top+i < len(rows); i++ {
 		h := rows[top+i]
 		row := i + 2
+		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
+		if h.HasLine {
+			file, line := h.File, h.Line
+			pp.listRow(top+i, len(rows), rr, func() { s.showSource(file, line) })
+		} else {
+			addr := h.Addr
+			pp.listRow(top+i, len(rows), rr, func() { s.gotoDisasm(addr) })
+		}
 		name := h.Name
 		nc := tok().Text
 		switch {
@@ -379,14 +388,6 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		}
 		if h.HasLine {
 			pp.cols(0, row, 57, h.File+":"+strconv.Itoa(h.Line), tok().TextSecondary)
-		}
-		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
-		if h.HasLine {
-			file, line := h.File, h.Line
-			pp.zone(rr, func() { s.showSource(file, line) })
-		} else {
-			addr := h.Addr
-			pp.zone(rr, func() { s.gotoDisasm(addr) })
 		}
 	}
 }

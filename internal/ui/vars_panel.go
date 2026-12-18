@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"slices"
 	"strconv"
+	"time"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -275,21 +276,8 @@ func (s *state) varsEvents(gtx layout.Context) {
 			switch ev.Kind {
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: &v.tag})
-				if ev.Buttons == pointer.ButtonPrimary && v.hoverRow >= 0 {
-					// A click selects the row; a double click opens the
-					// declaration, as Enter does.
-					v.sel = v.hoverRow
-					if v.clicks.click(v.hoverRow, gtx.Now) {
-						v.jump = v.hoverRow
-					}
-				}
-				if ev.Buttons == pointer.ButtonPrimary && v.hover >= 0 && s.vars.res != nil && s.vars.res.Layout != nil {
-					if us := s.vars.res.Layout.ZP[v.hover].Users; len(us) > 0 {
-						v.sel = us[0]
-						if v.clicks.click(us[0], gtx.Now) {
-							v.jump = us[0]
-						}
-					}
+				if ev.Buttons == pointer.ButtonPrimary {
+					s.varsClick(gtx.Now)
 				}
 			case pointer.Scroll:
 				switch {
@@ -299,6 +287,27 @@ func (s *state) varsEvents(gtx layout.Context) {
 					v.top -= 3
 				}
 			}
+		}
+	}
+}
+
+// varsClick is a primary click on the row or the grid cell under the pointer.
+// A click selects the row (or the first user of the cell); a double click
+// opens the declaration, as Enter does.
+func (s *state) varsClick(now time.Time) {
+	v := &s.vars
+	pick := func(row int) {
+		v.sel = row
+		if v.clicks.click(row, now) {
+			v.jump = row
+		}
+	}
+	if v.hoverRow >= 0 {
+		pick(v.hoverRow)
+	}
+	if v.hover >= 0 && v.res != nil && v.res.Layout != nil {
+		if us := v.res.Layout.ZP[v.hover].Users; len(us) > 0 {
+			pick(us[0])
 		}
 	}
 }

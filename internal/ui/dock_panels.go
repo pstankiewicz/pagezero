@@ -270,6 +270,15 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 	for i := 0; i < d.rows() && top+i < len(snap.Stack); i++ {
 		row := snap.Stack[top+i]
 		f := row.Frame
+		var act func()
+		if f.HasLine {
+			file, line := f.File, f.Line
+			act = func() { s.showSource(file, line) }
+		} else {
+			pc := f.PC
+			act = func() { s.gotoDisasm(pc) }
+		}
+		pp.listRow(top+i, len(snap.Stack), image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), act)
 		txt := fmt.Sprintf("#%-2d $%04X", top+i, f.PC)
 		pp.cols(0, i, 0, txt, tok().Text)
 		name := row.Label
@@ -281,13 +290,6 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		pp.cols(0, i, 12+len(name)+2, loc, tok().TextSecondary)
 		measure := s.tr.T("dbg_btn_measure")
 		mw := s.dockBtnW(pp, measure) + d.cw/2
-		if f.HasLine {
-			file, line := f.File, f.Line
-			pp.zone(image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.showSource(file, line) })
-		} else {
-			pc := f.PC
-			pp.zone(image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.gotoDisasm(pc) })
-		}
 		// One click measures the routine of the frame (a later zone wins).
 		addr := f.PC
 		if f.HasEntry {

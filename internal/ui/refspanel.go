@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"strconv"
+	"time"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -204,6 +205,17 @@ func (r *refsPanel) filters() []event.Filter {
 	return fs
 }
 
+// click is a primary click at y (panel coordinates): it selects the row; a
+// double click jumps, as Enter does.
+func (r *refsPanel) click(y int, now time.Time) {
+	if row := (y-r.headerH)/r.rowH + r.top; row >= 0 && row < len(r.rows) && r.rows[row].item >= 0 {
+		r.sel = row
+		if r.clicks.click(row, now) {
+			r.activated = row
+		}
+	}
+}
+
 func (r *refsPanel) update(gtx layout.Context) {
 	for {
 		ev, ok := gtx.Event(r.filters()...)
@@ -244,13 +256,7 @@ func (r *refsPanel) update(gtx layout.Context) {
 				if ev.Buttons != pointer.ButtonPrimary || r.rowH == 0 || ev.Position.Y < float32(r.headerH) {
 					continue
 				}
-				if row := (ev.Position.Round().Y-r.headerH)/r.rowH + r.top; row >= 0 && row < len(r.rows) && r.rows[row].item >= 0 {
-					// A click selects the row; a double click jumps, as Enter does.
-					r.sel = row
-					if r.clicks.click(row, gtx.Now) {
-						r.activated = row
-					}
-				}
+				r.click(ev.Position.Round().Y, gtx.Now)
 			case pointer.Scroll:
 				switch {
 				case ev.Scroll.Y > 0:
