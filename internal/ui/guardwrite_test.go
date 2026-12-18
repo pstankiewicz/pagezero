@@ -395,3 +395,50 @@ func TestSaveAllCmdContinuesAfterOverwrite(t *testing.T) {
 		t.Fatalf("not saved: status %q", h.s.status)
 	}
 }
+
+// :wq answered with Reload abandons the write: the tab stays open on the disk
+// text, the file is not rewritten and the status is the reload, not "Saved".
+func TestVimWqAfterReloadDoesNotWrite(t *testing.T) {
+	h, od, path := extRig(t, "one\n")
+	_, err := od.doc.Buf.Edit(0, 0, []byte("; mine\n"), buffer.Other)
+	must(t, err)
+	extOutside(t, path, "theirs\n")
+	g := h.s.fgroup()
+	tab := g.cur()
+	h.s.vimCommand(g, tab, vim.Command{Name: "wq"})
+	if h.s.modal == nil {
+		t.Fatal("expected the question")
+	}
+	before, err := os.Stat(path)
+	must(t, err)
+	h.s.modal.btns[0].act() // Reload
+	if indexOfTab(g, tab) < 0 {
+		t.Fatal(":wq after Reload closed the tab")
+	}
+	if h.s.status == h.s.tr.T("status_saved") {
+		t.Fatal("status says Saved after Reload")
+	}
+	after, err := os.Stat(path)
+	must(t, err)
+	if !after.ModTime().Equal(before.ModTime()) {
+		t.Fatal("the clean reloaded file was rewritten")
+	}
+	if b, _ := os.ReadFile(path); string(b) != "theirs\n" {
+		t.Fatalf("disk %q", b)
+	}
+	if od.doc.Buf.Modified() {
+		t.Fatal("tab dirty after Reload")
+	}
+}
+
+// The "deleted or renamed" text is true for text tabs, disk images and the
+// effects bank: it names no tab and no text.
+func TestExtGoneToastIsNeutral(t *testing.T) {
+	h, _, _ := extRig(t, "one\n")
+	got := h.s.tr.TF("ext_gone_toast", map[string]any{"Name": "x.d64"})
+	for _, bad := range []string{"tab", "text"} {
+		if strings.Contains(strings.ToLower(got), bad) {
+			t.Fatalf("%q mentions %q", got, bad)
+		}
+	}
+}

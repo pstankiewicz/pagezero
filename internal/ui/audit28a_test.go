@@ -255,9 +255,15 @@ func TestSFXSaveAsksReadOnlyOutsideChangeAndKeepsEOL(t *testing.T) {
 	h.s.mus.sfx.bank.Effects[0].Volume = 6
 	h.s.sfxChanged()
 	extOutside(t, p, strings.ReplaceAll(string(mustRead(t, p)), "\n", "\r\n"))
+	if h.s.mus.note == "" {
+		t.Fatal("expected the earlier Saved note")
+	}
 	h.s.sfxSave()
 	if h.s.modal == nil {
 		t.Fatal("no question for the changed file")
+	}
+	if h.s.mus.note != "" {
+		t.Fatalf("stale note beside the question: %q", h.s.mus.note)
 	}
 	answerModal(h, 2-1) // Save anyway
 	got := mustRead(t, p)
