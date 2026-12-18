@@ -176,7 +176,7 @@ func TestSaveAllCmdUntitledAsksSaveAs(t *testing.T) {
 	h.s.dlg.saveFile = func(string) (string, error) { return out, nil }
 	t.Cleanup(func() { h.s.dlg.saveFile = nil })
 	h.s.saveAllCmd()
-	h.waitFor("save as", func() bool { return un.doc.Path == out && h.s.status == "Saved: Untitled" })
+	h.waitFor("save as", func() bool { return un.doc.Path == out && h.s.status == "Saved: fresh.asm" })
 	if b, _ := os.ReadFile(out); string(b) != "; new\n" {
 		t.Fatalf("new file %q", b)
 	}

@@ -53,8 +53,8 @@ func (s *state) registerShellCommands() {
 	edit := func(name key.Name, mods key.Modifiers) func() {
 		return func() { s.editorDo(name, mods) }
 	}
-	d.On(ide.CmdEditUndo, edit("Z", key.ModShortcut))
-	d.On(ide.CmdEditRedo, edit("Z", key.ModShortcut|key.ModShift))
+	d.On(ide.CmdEditUndo, func() { s.editStep(false) })
+	d.On(ide.CmdEditRedo, func() { s.editStep(true) })
 	d.On(ide.CmdEditCut, edit("X", key.ModShortcut))
 	d.On(ide.CmdEditCopy, edit("C", key.ModShortcut))
 	d.On(ide.CmdEditPaste, edit("V", key.ModShortcut))
@@ -170,6 +170,78 @@ func (s *state) editorDo(name key.Name, mods key.Modifiers) {
 	}
 	t.ed.Do(s.gtx, name, mods)
 	s.focus = true
+}
+
+// canStep says whether Edit > Undo (or Redo) has something to do in what the
+// user is working on: the Effects editor when its panel is up, else the
+// shown tab (text, hex, picture or disk image).
+func (s *state) canStep(redo bool) bool {
+	if m := &s.mus; m.visible && m.tab == musicTabSFX {
+		f := &m.sfx
+		return f.bank != nil && len(map[bool][]sfxSnap{false: f.undo, true: f.redo}[redo]) > 0
+	}
+	t := s.fgroup().cur()
+	switch {
+	case t == nil:
+		return false
+	case t.dt != nil:
+		if redo {
+			return t.dt.writable() && len(t.dt.redo) > 0
+		}
+		return t.dt.writable() && len(t.dt.undo) > 0
+	case t.bt != nil:
+		if redo {
+			return t.bt.doc.CanRedo()
+		}
+		return t.bt.doc.CanUndo()
+	case t.gt != nil:
+		if redo {
+			return t.view().CanRedo()
+		}
+		return t.view().CanUndo()
+	case t.od != nil:
+		if redo {
+			return t.od.doc.Buf.RedoLen() > 0
+		}
+		return t.od.doc.Buf.UndoLen() > 0
+	}
+	return false
+}
+
+// editStep is Edit > Undo or Redo for the tab kind that canStep checks.
+func (s *state) editStep(redo bool) {
+	if m := &s.mus; m.visible && m.tab == musicTabSFX {
+		s.sfxUndo(redo)
+		return
+	}
+	t := s.fgroup().cur()
+	switch {
+	case t == nil:
+	case t.bt != nil:
+		var off int
+		var ok bool
+		if redo {
+			off, ok = t.bt.doc.Redo()
+		} else {
+			off, ok = t.bt.doc.Undo()
+			t.bt.disasm = t.bt.disasm && t.bt.doc.IsPRG()
+		}
+		if ok {
+			t.bt.cur = min(off, t.bt.doc.Len()-1)
+		}
+	case t.gt != nil:
+		if redo {
+			t.view().Redo()
+		} else {
+			t.view().Undo()
+		}
+	default:
+		mods := key.ModShortcut
+		if redo {
+			mods |= key.ModShift
+		}
+		s.editorDo("Z", mods)
+	}
 }
 
 // saveActive saves what the focused group shows.
@@ -1103,8 +1175,10 @@ type cappedPanel struct {
 func (s *state) saveAllCmd() {
 	// The same walk as the one before quitting: a new file asks for its name
 	// in turn; Cancel stops the walk.
-	names := s.unsavedNames()
+	items := s.unsavedDirty()
 	s.saveAllNamed(func() {
+		// Named after the walk: a new tab shows the name it was given.
+		names := workNames(items)
 		if len(names) == 0 {
 			s.status = s.tr.T("status_saved")
 			return

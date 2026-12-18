@@ -23,6 +23,7 @@ import (
 	"pagezero/internal/format"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/localhist"
 	"pagezero/internal/settings"
 )
 
@@ -311,6 +312,10 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 				if !s.vimWrite(od, c.Args, c.Bang) {
 					return
 				}
+			} else if od.doc.Path == "" && (c.Name == "wq" || od.doc.Buf.Modified()) {
+				// Save As, then quit (Cancel keeps the tab).
+				s.saveAsDoc(od, func() { s.vimQuit(g, t, false) })
+				return
 			} else if (c.Name == "wq" || od.doc.Buf.Modified()) && !s.saveDoc(od) {
 				return
 			}
@@ -422,6 +427,9 @@ func (s *state) vimQuit(g *group, t *tab, bang bool) {
 	if !bang && s.needsSave(t) {
 		s.status = s.tr.T("vim_unsaved")
 		return
+	}
+	if bang && t.od != nil && s.needsSave(t) {
+		s.histKeepBuffer(t.od, localhist.ActionDiscard)
 	}
 	s.dropTab(g, i)
 }

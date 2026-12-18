@@ -221,6 +221,10 @@ func (s *state) dlgOpenFolder() {
 
 // saveAsDoc asks where to save a document and saves it there.
 func (s *state) saveAsDoc(od *openDoc, then func()) {
+	if od.doc.NotText != "" {
+		s.notTextNotice(od.doc)
+		return
+	}
 	name := od.doc.Name()
 	if name == "" {
 		name = s.tr.T("untitled") + ".asm"
@@ -276,6 +280,10 @@ func (s *state) expReloadFor(path string) { s.expReload(filepath.Dir(path)) }
 func (s *state) saveDoc(od *openDoc) bool {
 	if od.doc.Path == "" {
 		s.saveAsDoc(od, nil)
+		return false
+	}
+	if od.doc.NotText != "" {
+		s.notTextNotice(od.doc) // a text save would change the bytes
 		return false
 	}
 	if s.saveAsks(od) || s.extBlocksSave(od) {

@@ -63,6 +63,8 @@ type history interface {
 	Undo() bool
 	Redo() bool
 	UndoDepth() int
+	UndoSteps() int
+	RedoDepth() int
 	TakeChanges() []gfx.Patch
 	ClearChanges()
 	Bytes(gfx.Part) []byte
@@ -330,6 +332,12 @@ func (e *Editor) Modified() bool { return e.h.UndoDepth() != e.savedDepth }
 
 // Rev changes whenever the asset or what is drawn of it changed.
 func (e *Editor) Rev() int { return e.rev }
+
+// CanUndo says whether Undo has a change to revert.
+func (e *Editor) CanUndo() bool { return e.h.UndoSteps() > 0 }
+
+// CanRedo says whether Redo has a change to apply again.
+func (e *Editor) CanRedo() bool { return e.h.RedoDepth() > 0 }
 
 // Undo reverts the last change.
 func (e *Editor) Undo() bool {
