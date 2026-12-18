@@ -176,6 +176,37 @@ var palQualityBonus = [...]int{
 // A loose match must not beat a much better disabled one.
 const palBand = 16
 
+// Bonuses for a pattern that is the whole title, starts it, or starts a word
+// of it (B35-P2), so ">build" lists Build before "Run Tests" of the Build
+// category and ">stop" lists Stop before "SID: Stop". Each is wider than a
+// quality step and the category never counts.
+const (
+	palTitleExact  = 160
+	palTitlePrefix = 96
+	palTitleWord   = 16
+)
+
+// titleBonus scores how well pattern fits the title alone.
+func titleBonus(pattern, title string) int {
+	if title == "" {
+		return 0
+	}
+	pat := strings.ToLower(strings.TrimSpace(pattern))
+	t := strings.ToLower(title)
+	switch {
+	case pat == "":
+		return 0
+	case t == pat:
+		return palTitleExact
+	case strings.HasPrefix(t, pat):
+		return palTitlePrefix
+	}
+	if _, pos, ok := ide.Fuzzy(pattern, title); ok && ide.MatchQuality(pattern, title, pos) == ide.QualityWordPrefix {
+		return palTitleWord
+	}
+	return 0
+}
+
 // rankCommands scores the commands for pattern: the best of the title and
 // the (penalised) keywords. It returns at most limit, best first.
 func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
@@ -223,6 +254,9 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 				pen = 0
 			}
 			try(p.altEn[i], pen)
+		}
+		if ok {
+			sc += max(titleBonus(pattern, p.titles[i]), titleBonus(pattern, p.altT[i]))
 		}
 		// Letters scattered over a long title are noise ("run" finding
 		// "wyrażenie regularne"): a pattern of three letters or more needs

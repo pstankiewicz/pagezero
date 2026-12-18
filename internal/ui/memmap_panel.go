@@ -256,7 +256,7 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 		w := (len([]rune(label)) + 2) * mm.cw
 		r := image.Rect(x, 1, x+w, rh+1)
 		mmFill(gtx, r, tok().Selection)
-		mm.text(gtx, s.th, x+mm.cw, 1, w, label, tok().Accent)
+		mm.text(gtx, s.th, x+mm.cw, 1, w, label, tok().OnSelection(tok().Accent))
 		mm.chips = append(mm.chips, zone{r: r, act: act})
 		x += w + mm.cw/2
 	}

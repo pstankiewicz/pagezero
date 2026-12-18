@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"image"
+	"image/color"
 	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"runtime"
@@ -510,9 +511,16 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		if idx == p.sel {
 			fill(gtx, r, tok().Selection)
 		}
-		c := tok().Text
+		// Text on the selected row keeps its contrast.
+		on := func(c color.NRGBA) color.NRGBA {
+			if idx == p.sel {
+				return tok().OnSelection(c)
+			}
+			return c
+		}
+		c := on(tok().Text)
 		if !it.enabled {
-			c = tok().TextSecondary
+			c = on(tok().TextSecondary)
 		}
 		ty := y + s.vcenter(gtx, palTextSp, rowH)
 		sw := 0
@@ -522,16 +530,16 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		}
 		if right != "" {
 			sw = s.textW(gtx, right, tabTextSp)
-			s.drawText(gtx, image.Pt(r.Max.X-pad-sw, y+s.vcenter(gtx, tabTextSp, rowH)), right, tabTextSp, tok().TextSecondary, 0)
+			s.drawText(gtx, image.Pt(r.Max.X-pad-sw, y+s.vcenter(gtx, tabTextSp, rowH)), right, tabTextSp, on(tok().TextSecondary), 0)
 		}
 		if p.mode == palFiles {
 			dir, name := filepath.Split(it.title)
 			nw := s.drawText(gtx, image.Pt(r.Min.X+pad, ty), name, palTextSp, c, r.Dx()-2*pad)
-			s.drawText(gtx, image.Pt(r.Min.X+pad+nw+gtx.Dp(8), ty), dir, tabTextSp, tok().TextSecondary, r.Dx()-2*pad-nw-gtx.Dp(8))
+			s.drawText(gtx, image.Pt(r.Min.X+pad+nw+gtx.Dp(8), ty), dir, tabTextSp, on(tok().TextSecondary), r.Dx()-2*pad-nw-gtx.Dp(8))
 		} else {
 			tx, room := r.Min.X+pad, r.Dx()-2*pad-sw-gtx.Dp(12)
 			if it.cat != "" {
-				cw := s.drawText(gtx, image.Pt(tx, ty), it.cat+": ", palTextSp, tok().TextSecondary, room)
+				cw := s.drawText(gtx, image.Pt(tx, ty), it.cat+": ", palTextSp, on(tok().TextSecondary), room)
 				tx, room = tx+cw, room-cw
 			}
 			s.drawText(gtx, image.Pt(tx, ty), it.title, palTextSp, c, room)

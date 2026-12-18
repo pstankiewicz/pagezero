@@ -4025,7 +4025,9 @@ them. Git never runs from a path named in a project file.
 
 In every list of the panel a click selects a row and a double click does what
 Enter does (a branch is switched to after its usual question, a commit is
-shown, a stash is applied).
+shown, a stash shows its patch, a tag shows the tagged commit). A double click
+on the header of a group of changed files does nothing; stage the group with
+its button or Enter.
 
 **Changes.** The files are grouped as Conflicts, Staged, Changes and Untracked.
 Click the box at the left of a file, or press Space, to stage or unstage it; the
@@ -4117,7 +4119,8 @@ remote.
 
 **Stash.** The Stash tab lists stashes. `Stash...` puts the changes away with a
 message (untracked files too, if you choose), then apply, pop or drop one
-(drop asks first). `Stash` puts the changes of the tracked files away at once
+(drop asks first; apply and pop ask first when the working tree has changes,
+and the default answer is Cancel). `Stash` puts the changes of the tracked files away at once
 under the message `WIP`.
 
 **Submodules.** The Submodules tab lists the submodules of the repository, with

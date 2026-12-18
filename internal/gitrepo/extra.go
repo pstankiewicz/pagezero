@@ -180,6 +180,21 @@ func (c *Client) StashPop(ctx context.Context, i int) error { return c.stashOp(c
 // StashDrop deletes an entry.
 func (c *Client) StashDrop(ctx context.Context, i int) error { return c.stashOp(ctx, "drop", i) }
 
+// ShowStash returns the patch of a stash entry (the stat and the diff).
+func (c *Client) ShowStash(ctx context.Context, i int) (string, bool, error) {
+	ref, err := stashRef("show", i)
+	if err != nil {
+		return "", false, err
+	}
+	args := append([]string{"stash", "show", "--stat", "-p"}, diffFlags...)
+	args = append(args, ref, "--")
+	res, err := c.Run(ctx, RunOpts{Limit: MaxDiffBytes, ReadOnly: true}, args...)
+	if err != nil {
+		return "", false, err
+	}
+	return Printable2(res.Stdout), res.Truncated, nil
+}
+
 func (c *Client) stashOp(ctx context.Context, op string, i int) error {
 	ref, err := stashRef(op, i)
 	if err != nil {

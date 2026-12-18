@@ -676,7 +676,11 @@ func (s *state) flowNode(gtx layout.Context, id int, r image.Rectangle) {
 	if n.File != "" {
 		loc = n.File + ":" + strconv.Itoa(n.Line)
 	}
-	s.drawText(gtx, image.Pt(x, yy), loc, sp, t.TextSecondary, w)
+	dim := t.TextSecondary
+	if id == f.sel {
+		dim = t.OnSelection(dim) // the selected routine is filled with Selection
+	}
+	s.drawText(gtx, image.Pt(x, yy), loc, sp, dim, w)
 	yy += lh
 	info := ""
 	switch {
@@ -688,7 +692,7 @@ func (s *state) flowNode(gtx layout.Context, id int, r image.Rectangle) {
 	if n.HasRaster {
 		info = s.tr.TF("flow_node_line", map[string]any{"Line": n.Raster}) + " " + info
 	}
-	s.drawText(gtx, image.Pt(x, yy), info, sp, t.TextSecondary, w)
+	s.drawText(gtx, image.Pt(x, yy), info, sp, dim, w)
 	_ = g
 }
 

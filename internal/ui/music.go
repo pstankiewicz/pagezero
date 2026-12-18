@@ -1077,18 +1077,24 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		if i == m.sel {
 			m.box(gtx, rr, tok().Selection)
 		}
+		onSel := func(c color.NRGBA) color.NRGBA {
+			if i == m.sel {
+				return tok().OnSelection(c)
+			}
+			return c
+		}
 		var line string
 		switch {
 		case t.info == nil:
 			line = s.tr.TF("music_row_bad", map[string]any{"Name": t.m.Name, "Err": s.musicErrShort(t.err)})
-			c = tok().Error
+			c = onSel(tok().Error)
 		case t.info.Play == 0:
 			line = s.tr.TF("music_row_noplay", s.rowArgs(t))
 		default:
 			line = s.tr.TF("music_row", s.rowArgs(t))
 		}
 		if t.info != nil && len(t.conflicts) > 0 {
-			c = tok().Error
+			c = onSel(tok().Error)
 		}
 		m.text(gtx, s.th, pad, ry, W-2*pad, line, c)
 		idx := i
@@ -1180,7 +1186,7 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		w := (len([]rune(a.label)) + 2) * m.cw
 		rr := image.Rect(x, ay, x+w, ay+rh)
 		m.box(gtx, rr, tok().Selection)
-		m.text(gtx, s.th, x+m.cw, ay, w, a.label, tok().Accent)
+		m.text(gtx, s.th, x+m.cw, ay, w, a.label, tok().OnSelection(tok().Accent))
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: act})
 		x += w + m.cw/2
 	}

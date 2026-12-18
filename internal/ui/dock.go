@@ -105,7 +105,14 @@ type debugUI struct {
 
 	top     [numTabs]int // first row shown per tab
 	histSeq uint64       // the stop the history tab was scrolled for
-	memAddr uint16
+	// selSeq is the stop each list tab last drew its rows for: a new stop
+	// resets the selection (B35-R2).
+	selSeq [numTabs]uint64
+	// enterPend says Enter found its row scrolled out of view: the view
+	// moved to it, and pendAct acts on it when the row is drawn.
+	enterPend bool
+	pendAct   func()
+	memAddr   uint16
 	// disAt: the disassembly shows from disAddr, not from PC.
 	disAt   bool
 	disAddr uint16
@@ -368,6 +375,10 @@ func (d *debugUI) winOrg(s *state) image.Point {
 // handle processes the pointer input of the last frame, and h, j, k and l
 // of the Vim mode.
 func (d *debugUI) handle(gtx layout.Context, s *state) {
+	if a := d.pendAct; a != nil {
+		d.pendAct = nil
+		a()
+	}
 	fs := []event.Filter{
 		pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}

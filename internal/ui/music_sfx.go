@@ -761,10 +761,12 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		row := rows[i]
 		rr := image.Rect(0, y, leftW, y+rh)
 		c := tok().Text
+		lc := tok().TextSecondary
 		if i == f.row {
 			m.box(gtx, rr, tok().Selection)
+			lc = tok().OnSelection(lc)
 		}
-		m.text(gtx, s.th, pad, y, 22*m.cw, row.label, tok().TextSecondary)
+		m.text(gtx, s.th, pad, y, 22*m.cw, row.label, lc)
 		m.text(gtx, s.th, pad+22*m.cw, y, leftW-22*m.cw-pad, row.value, c)
 		idx := i
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() {

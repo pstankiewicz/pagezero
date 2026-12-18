@@ -265,6 +265,7 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		s.layoutEmpty(pp, r, icons.Layers, s.tr.T("dbg_stack_empty"), emptyBtn{})
 		return
 	}
+	d.freshStop(tabStack, snap)
 	top := min(d.top[tabStack], max(len(snap.Stack)-d.rows(), 0))
 	d.top[tabStack] = top
 	for i := 0; i < d.rows() && top+i < len(snap.Stack); i++ {
@@ -338,7 +339,9 @@ func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 		}
 		y := i * d.rowH
 		if in.Current {
-			pp.fill(image.Rect(0, y, r.Dx(), y+d.rowH), tok().Selection)
+			row := image.Rect(0, y, r.Dx(), y+d.rowH)
+			pp.fill(row, tok().Selection)
+			pp.lit = row // the text of the PC row keeps its contrast
 			pp.cols(0, i, 0, ">", tok().Changed)
 		}
 		c := tok().Text

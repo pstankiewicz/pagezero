@@ -89,7 +89,8 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The English UI, manual and tutorials say "cursor" instead of "caret". Command ids and key settings are unchanged.
 - Renaming or moving a file or folder in the explorer updates the paths in `pagezero.toml`, `vars.toml` and the game tests, as well as bookmarks, breakpoints, local history and the debug information. A file that could not be updated is named in the status line with what to do (save or close its tab, fix a path by hand, rename `vars.toml` or `tests/` back). See manual section 9.
 - A click on a row selects it and a double click or Enter acts, as in the other lists: Problems (a click opened the file in 1.4), References and the debug dock lists (call stack, history, profile, coverage). The explorer and Find in Files keep single click, as do the code maps of the debug dock (Variables tab symbols, Raster timeline, Frame X-ray, profiler stages, Disassembly, Memory).
-- Git panel rows act on double click as Enter does (open the diff, switch to the branch, show the commit, apply the stash).
+- Git panel rows act on double click as Enter does (open the diff, switch to the branch, show the commit, show the patch of a stash, show the tagged commit). A double click on a group header does nothing. Apply and Pop ask first on a changed tree.
+- In the debug dock a new stop resets the selection of the call stack and coverage, and Enter scrolls a hidden selected row into view before it acts.
 
 ### Fixed
 
@@ -123,7 +124,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - After a question closes, the keyboard returns to the field that had it.
 - Popup menus (quick fix, context menus), the menu bar and the notification stack give the keyboard back to the panel, list or editor that had it.
 - Quick Fix (Ctrl+. or Cmd+.) with the keyboard in the Problems panel offers the fixes of the selected row, not of the cursor line.
-- Coloured text on a selected row (Problems severity, git status letters, menu shortcuts, dock rows) had less than AA contrast in some themes; it now keeps it in all themes.
+- Coloured text on a selected row (Problems severity, git status letters, menu shortcuts, dock rows, the disassembly PC row, explorer, Find in Files, palette, disk and example lists) had less than AA contrast in some themes; it now keeps it in all themes.
 - Toasts no longer cover the buttons of a tool dialog: at a small window height a toast with an action, a warning or an error shrinks to one line below the dialog and Focus Notifications reaches its action, a hint toast waits until the dialog closes, and toasts are drawn above an open dialog and wrap in full. The Table dialog keeps its preview.
 - Settings: Space typed in the search box no longer flips the selected setting; while a search is typed, Space is text only.
 - Labels that are too long for their column wrap onto more lines instead of ending with an ellipsis, in English and Polish: Settings rows and the tool dialogs (Gradient colours, Multiplexer new file).
@@ -138,6 +139,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - A message about a missing tool or setting offers Open Settings or Open Tools, and a second dialog can no longer open on top of one that is showing.
 - The command palette scrolls when it holds more entries than fit, and a line under it counts the entries ("1-8 of 62").
 - The command palette ranks a whole word or a word start (`vic`, `ram`, `rom`) above letters taken from several words, and lists nothing for letters scattered inside words (`lsp`, Polish `dap`). A letters-only query still finds a command by the first letters of its words. In Polish, English words match only at a word start ("build" lists Zbuduj first).
+- A palette command whose title is, or starts with, what you typed ranks first (`build`, `stop`, `rebuild`; Polish `zbuduj`).
 - The command palette ignores Polish diacritics ("przelacz" finds "przełącz").
 - The Git panel fits a narrow window: the tabs, the header operations and the buttons wrap, and the branch line has a tooltip.
 - The question box wraps its choices, so the Polish "30 sek." button is no longer cut off.

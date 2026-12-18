@@ -446,6 +446,9 @@ func (s *state) drawDisasmRow(gtx layout.Context, t *binTab, idx, y, rowH, cw in
 	if ln.Kind != tools.LineCode {
 		c = tok().TextSecondary
 	}
+	if idx >= lo && idx <= hi {
+		c = tok().OnSelection(c)
+	}
 	txt := fmt.Sprintf("$%04X  %-9s %-6s %s", ln.Addr, bs.String(), label, l.Text(ln))
 	s.monoText(gtx, image.Pt(x0, y), txt, sp, c, w)
 }
