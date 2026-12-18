@@ -313,7 +313,7 @@ func (s *state) extApply(r extResult) {
 		return
 	}
 	nt := buffer.New(r.data)
-	s.histKeep(r.path, r.data, localhist.ActionOutside)
+	s.histKeepMode(r.path, r.data, localhist.ActionOutside, true)
 	if !od.doc.Buf.Modified() {
 		if s.reloadDoc(od, nt, r.now, true) {
 			s.status = s.tr.TF("ext_status_reloaded", map[string]any{"Name": name})

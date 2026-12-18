@@ -311,8 +311,9 @@ func (s *state) binRangeSave(t *gfxTab) bool {
 	if s.binAsksAccess(b) {
 		return false
 	}
+	keeps := s.histKeepsBinaryFile(bl.abs)
 	if !bl.kept {
-		s.histKeepFile(bl.abs, localhist.ActionSave)
+		s.histKeepFileMode(bl.abs, localhist.ActionSave, true)
 	}
 	if err := bl.sync(ed); err != nil {
 		ed.SetStatus(s.tr.TF("error_save", map[string]any{"Name": bl.ref.Path, "Err": s.osErrText(err)}))
@@ -320,7 +321,12 @@ func (s *state) binRangeSave(t *gfxTab) bool {
 	}
 	if !bl.kept {
 		bl.kept = true
-		ed.SetStatus(s.tr.TF("gfx_saved_binary_at_once", map[string]any{"Name": bl.ref.Path}))
+		args := map[string]any{"Name": bl.ref.Path}
+		if keeps {
+			ed.SetStatus(s.tr.TF("gfx_saved_binary_at_once", args))
+		} else { // history off or file too big
+			ed.SetStatus(s.tr.TF("gfx_saved_binary_at_once_nohist", args))
+		}
 	}
 	ed.MarkSaved()
 	return true
