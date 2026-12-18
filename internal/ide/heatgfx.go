@@ -32,6 +32,7 @@ type heatState struct {
 	changeOK  bool
 	watching  uint64 // the token of the running poller, 0 for none
 	watchStop context.CancelFunc
+	watchDone chan struct{} // closed when the running poller has returned
 	nextWatch uint64
 	diffMu    sync.Mutex
 
@@ -126,26 +127,35 @@ func (d *Debug) diffRAM(ctx context.Context) error {
 func (d *Debug) WatchChanges(on bool) {
 	h := &d.heat
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	if !on {
-		if h.watchStop != nil {
-			h.watchStop()
-			h.watchStop, h.watching = nil, 0
+		stop, done := h.watchStop, h.watchDone
+		if stop != nil {
+			stop()
+			h.watchStop, h.watching, h.watchDone = nil, 0, nil
+		}
+		h.mu.Unlock()
+		// Wait for a read already in flight, so nothing is read after the
+		// call returns. The poller never calls this and h.mu is free here.
+		if done != nil {
+			<-done
 		}
 		return
 	}
+	defer h.mu.Unlock()
 	if h.watching != 0 || d.sess.State() != debugger.Running {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	h.nextWatch++
 	token := h.nextWatch
-	h.watching, h.watchStop = token, cancel
+	done := make(chan struct{})
+	h.watching, h.watchStop, h.watchDone = token, cancel, done
 	go func() {
+		defer close(done)
 		defer func() {
 			h.mu.Lock()
 			if h.watching == token {
-				h.watching, h.watchStop = 0, nil
+				h.watching, h.watchStop, h.watchDone = 0, nil, nil
 			}
 			h.mu.Unlock()
 		}()
