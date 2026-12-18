@@ -101,7 +101,7 @@ func TestHeatChangesLayer(t *testing.T) {
 	_ = fake.WriteMemory(ctx, debugger.BankRAM, 0x0402, []byte{5})
 	waitCond(t, "the poll to see the change", func() bool { return d.HeatAt(0x0402).Changed == 1 })
 	d.WatchChanges(false)
-	time.Sleep(60 * time.Millisecond) // a read in flight may still end
+	waitWatchEnd(t, d) // a read in flight ends first
 	n := fake.Count("ReadMemory ram")
 	time.Sleep(60 * time.Millisecond)
 	if fake.Count("ReadMemory ram") != n {
@@ -111,7 +111,7 @@ func TestHeatChangesLayer(t *testing.T) {
 	d.WatchChanges(true)
 	fake.StopAt(0x0812, debugger.ReasonStep, "", 0)
 	waitCond(t, "stop", func() bool { s := d.Status(); return s.Stopped() && s.Stop.PC == 0x0812 })
-	time.Sleep(50 * time.Millisecond)
+	waitWatchEnd(t, d)
 	n = fake.Count("ReadMemory ram")
 	time.Sleep(60 * time.Millisecond)
 	if fake.Count("ReadMemory ram") != n {
@@ -147,5 +147,21 @@ func TestHeatWatchStopDoesNotBlock(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if d.HeatAt(0x0402).Changed != 0 {
 		t.Error("a result was applied after the poller was stopped")
+	}
+}
+
+// waitWatchEnd waits until the latest changes poller has returned.
+func waitWatchEnd(t *testing.T, d *Debug) {
+	t.Helper()
+	d.heat.mu.Lock()
+	done := d.heat.lastDone
+	d.heat.mu.Unlock()
+	if done == nil {
+		return
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the poller did not end")
 	}
 }

@@ -33,6 +33,7 @@ type heatState struct {
 	watching  uint64 // the token of the running poller, 0 for none
 	watchStop context.CancelFunc
 	nextWatch uint64
+	lastDone  chan struct{} // closed when the latest poller has returned (tests wait on it)
 	diffMu    sync.Mutex
 
 	// The exact write layer: watchpoints on a chosen range (writecount.go).
@@ -150,9 +151,12 @@ func (d *Debug) WatchChanges(on bool) {
 	h.nextWatch++
 	token := h.nextWatch
 	h.watching, h.watchStop = token, cancel
+	done := make(chan struct{})
+	h.lastDone = done
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
+		defer close(done)
 		defer func() {
 			h.mu.Lock()
 			if h.watching == token {
