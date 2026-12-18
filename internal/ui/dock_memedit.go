@@ -312,7 +312,18 @@ func (s *state) layoutMemRow(pp *dockPainter, snap *ide.Snapshot, row int, ro bo
 		cell(r, d.me.on && d.me.addr == addr && d.me.ascii)
 		pp.zoneMenu(r, func() { s.memClick(addr, true) }, func() []menuItem { return s.memByteMenu(addr) })
 	}
-	pp.text(x, y, 17*d.cw, pe.String(), tok().TextSecondary)
+	pr := []rune(pe.String())
+	cur := -1 // the PETSCII cell under the cursor is filled with Selection
+	if d.me.on && d.me.ascii && d.me.addr >= m.Addr && int(d.me.addr-m.Addr)/16 == row {
+		cur = int(d.me.addr-m.Addr) % 16
+	}
+	if cur < 0 || cur >= len(pr) {
+		pp.text(x, y, 17*d.cw, string(pr), tok().TextSecondary)
+	} else {
+		pp.text(x, y, cur*d.cw, string(pr[:cur]), tok().TextSecondary)
+		pp.text(x+cur*d.cw, y, d.cw, string(pr[cur]), tok().OnSelection(tok().TextSecondary))
+		pp.text(x+(cur+1)*d.cw, y, (17-cur-1)*d.cw, string(pr[cur+1:]), tok().TextSecondary)
+	}
 	pp.text(x+17*d.cw, y, 17*d.cw, sc.String(), tok().TextSecondary)
 }
 

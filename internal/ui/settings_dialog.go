@@ -1066,7 +1066,11 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, tok().Text, labelW)
 		}
 		val := s.settingsValue(r)
-		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), val, bodySp, tok().TextSecondary, right-(x0+labelW+gap))
+		valc := tok().TextSecondary
+		if i == st.sel {
+			valc = tok().OnSelection(valc) // the selected row is filled with Selection
+		}
+		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), val, bodySp, valc, right-(x0+labelW+gap))
 		lab := s.settingsLabel(r)
 		tip := ""
 		switch {
