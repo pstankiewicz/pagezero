@@ -599,6 +599,9 @@ func (q *pointerQueue) hit(areaIdx int, p f32.Point) (bool, pointer.Cursor) {
 }
 
 func (q *pointerQueue) reset() {
+	// Drop the tags of the last frame (see keyQueue.Reset).
+	clear(q.hitTree)
+	clear(q.areas)
 	q.hitTree = q.hitTree[:0]
 	q.areas = q.areas[:0]
 	q.semantic.idsAssigned = false
