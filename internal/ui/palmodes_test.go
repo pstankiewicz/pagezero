@@ -450,3 +450,27 @@ func TestPaletteIgnoresPolishDiacritics(t *testing.T) {
 		t.Errorf("pamięć and pamiec differ: %d", n)
 	}
 }
+
+// B34-R3: "d64" finds the disk image commands and "crt" the cartridge ones,
+// in both languages.
+func TestPaletteDiskAndCartridgeKeywords(t *testing.T) {
+	h := newHarness(t, "", nil)
+	check := func(lang string) {
+		for q, cmds := range map[string][]ide.Command{
+			"d64": {ide.CmdFileNewDisk, ide.CmdHWDisk1541},
+			"crt": {ide.CmdRunUltimate, ide.CmdHWTeensyROM},
+		} {
+			found := palFound(h, q)
+			for _, c := range cmds {
+				if !hasCmd(found, c) {
+					t.Errorf("%s %q does not find %s", lang, q, c)
+				}
+			}
+		}
+	}
+	check("en")
+	h.s.runCommand(ide.CmdViewLanguagePl)
+	h.frame()
+	h.s.pal.cmdsReady = false
+	check("pl")
+}
