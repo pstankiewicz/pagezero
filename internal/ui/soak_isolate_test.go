@@ -28,7 +28,10 @@ func soakIsolate(t *testing.T) (done bool) {
 	}
 	out, err := runSoakChild(t.Name(), nil)
 	if err != nil {
-		t.Fatalf("soak failed in its own process: %v\n%s", err, out)
+		// The cause (panic, FAIL line, leak message) is at the end of the
+		// child's output, and the harness keeps only the start of a test's
+		// output, so the message carries the tail.
+		t.Fatalf("%s failed in its own process (%v); last output of the child:\n%s", t.Name(), err, tail(out, 3000))
 	}
 	t.Logf("soak passed in its own process:\n%s", tail(out, 1500))
 	return true
