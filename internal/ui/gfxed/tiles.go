@@ -1330,7 +1330,7 @@ func (e *Editor) tileCtls(cs []ctl) []ctl {
 		return c
 	}
 	step := func(id, dec, inc string, v, of int, act actFn) ctl {
-		return ctl{id: id, kind: cStep, idDec: dec, idInc: inc, num: v, num2: of, act: act}
+		return ctl{id: id, kind: cStep, idDec: dec, idInc: inc, num: v, num2: of, act: act, join: true}
 	}
 	ver := b("tver", cButton, icons.None, "CTM v", actTile, 0)
 	ver.num = t.Version()
@@ -1350,36 +1350,36 @@ func (e *Editor) tileCtls(cs []ctl) []ctl {
 	// The colours: compact slots, then the 16 colours.
 	cs = e.slotCtls(cs)
 	cs = e.swatchCtls(cs, false)
-	cs = append(cs, ctl{kind: cBreak},
+	cs = append(cs, gap(), ctl{kind: cBreak},
 		label(tr.T("gfx_char")), step("tcl", "tcp", "tcn", e.tiles.char, t.Chars(), actTileChar),
 		tip(b("tca", cIcon, icons.Plus, "", actTile, 1), tr.T("gfx_tm_add_char"), "", 0),
 		tip(b("tcd", cIcon, icons.Trash2, "", actTile, 2), tr.T("gfx_tm_del_char"), "", 0),
-		gap(),
+		softGap(),
 	)
 	if t.TileSystem() {
 		cs = append(cs,
 			label(tr.T("gfx_tm_tile_l")), step("ttl", "ttp", "ttn", e.tiles.tile, t.Tiles(), actTileTile),
 			tip(b("tta", cIcon, icons.Plus, "", actTile, 3), tr.T("gfx_tm_add_tile"), "", 0),
 			tip(b("ttd", cIcon, icons.Trash2, "", actTile, 4), tr.T("gfx_tm_del_tile"), "", 0),
-			gap(),
+			softGap(),
 		)
 	}
 	cs = append(cs,
 		label(tr.T("gfx_tm_width")), step("tmsw", "tmwd", "tmwi", mw, noNum, actTileMapW),
 		label(tr.T("gfx_tm_height")), step("tmsh", "tmhd", "tmhi", mh, noNum, actTileMapH),
 		tip(b("tmfill", cIcon, icons.PaintBucket, "", actTile, 5), tr.T("gfx_tm_fill"), "", 0),
-		gap(),
+		softGap(),
 		label(tr.T("gfx_tm_sheet_z")), step("tszl", "tszd", "tszi", e.tiles.sheetZ, noNum, actSheetZoom),
 		label(tr.T("gfx_tm_tile_z")), step("ttzl", "ttzd", "ttzi", e.tiles.tileZ, noNum, actTileZoom),
 		label(tr.T("gfx_tm_map_z")), step("tmzl", "tmzd", "tmzi", e.tiles.mapZoom, noNum, actMapZoom),
-		gap(),
+		softGap(),
 		tip(b("tmcp", cIcon, icons.Copy, "", actTile, 6), tr.T("gfx_tm_copy_map"), "", 0),
 		tip(b("tmps", cIcon, icons.ClipboardPaste, "", actTile, 7), tr.T("gfx_tm_paste_map"), "", 0),
 		tip(tog(b("tmf40", cButton, icons.Monitor, "40x25", actTile, 8), e.tiles.frame == 1), tr.T("gfx_tm_frame40"), "", 0),
 		tip(tog(b("tmf38", cButton, icons.Monitor, "38x24", actTile, 9), e.tiles.frame == 2), tr.T("gfx_tm_frame38"), "", 0),
 	)
 	if t.TileSystem() {
-		cs = append(cs, gap(),
+		cs = append(cs, softGap(),
 			tip(b("ttcp", cIcon, icons.Copy, "", actTile, 10), tr.T("gfx_tm_tile_copy"), "", 0),
 			tip(b("ttps", cIcon, icons.ClipboardPaste, "", actTile, 11), tr.T("gfx_tm_tile_paste"), "", 0),
 			tip(b("ttdup", cIcon, icons.Layers, "", actTile, 12), tr.T("gfx_tm_tile_dup"), "", 0),
@@ -1390,7 +1390,7 @@ func (e *Editor) tileCtls(cs []ctl) []ctl {
 			tog(b("ttch", cButton, icons.None, tr.T("gfx_tm_tile_chars"), actTile, 17), e.tiles.turnChars),
 		)
 	}
-	return append(cs, gap(), tog(b("topt", cButton, icons.None, tr.T("gfx_tm_optimise"), actTile, 18), e.OptimisePending()))
+	return append(cs, softGap(), tog(b("topt", cButton, icons.None, tr.T("gfx_tm_optimise"), actTile, 18), e.OptimisePending()))
 }
 
 func actTileMode(e *Editor, m int)   { e.setTileMode(gfx.TileMode(m)) }
@@ -1747,9 +1747,9 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, r image.
 		next(lw + gtx.Dp(170))
 		e.field(gtx, th, x, x+lw+gtx.Dp(170), y, h, e.tr.T("gfx_tm_name"), &t.nameEd, e.tr.T("gfx_tm_name_hint"))
 		x += lw + gtx.Dp(170) + gap
-		stepper(ctl{id: "ttag", kind: cStep, idDec: "ttagd", idInc: "ttagi", num: int(tm.TileTag(t.tile)), num2: noNum, act: actTileTag}, e.tr.T("gfx_tm_tag_l"))
+		stepper(ctl{id: "ttag", kind: cStep, idDec: "ttagd", idInc: "ttagi", num: int(tm.TileTag(t.tile)), num2: noNum, act: actTileTag, join: true}, e.tr.T("gfx_tm_tag_l"))
 	}
-	stepper(ctl{id: "tmat", kind: cStep, idDec: "tmatd", idInc: "tmati", num: int(tm.CharAttr(t.char) >> 4), num2: noNum, act: actTileMaterial}, e.tr.T("gfx_tm_material_l"))
+	stepper(ctl{id: "tmat", kind: cStep, idDec: "tmatd", idInc: "tmati", num: int(tm.CharAttr(t.char) >> 4), num2: noNum, act: actTileMaterial, join: true}, e.tr.T("gfx_tm_material_l"))
 
 	// The size of the map, typed as WxH.
 	mw, mh := tm.MapSize()

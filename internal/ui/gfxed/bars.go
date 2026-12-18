@@ -302,6 +302,10 @@ func tip(c ctl, name string, n key.Name, m key.Modifiers) ctl {
 
 func gap() ctl { return ctl{kind: cGap, num: noNum, num2: noNum} }
 
+// softGap spaces the controls like gap but does not end the keyboard group:
+// the controls on both sides are one group of the ring.
+func softGap() ctl { return ctl{kind: cGap, num: noNum, num2: noNum, join: true} }
+
 // label is a dim text.
 func label(s string) ctl { return ctl{kind: cText, label: s, num: noNum, num2: noNum} }
 

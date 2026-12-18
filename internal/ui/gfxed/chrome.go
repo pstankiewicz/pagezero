@@ -86,6 +86,11 @@ type ctl struct {
 	// grp is the group of the keyboard ring the control was drawn in (see
 	// ring.go); set when the control joins the ring.
 	grp int
+	// join: a gap that does not end the group of the ring (softGap), or a
+	// stepper that stays in the group of its neighbours instead of being a
+	// group of its own. In such a group Up and Down move between the
+	// controls, and Left and Right change the value of a stepper.
+	join bool
 }
 
 // ctlNums are the texts of the numbers the chrome shows, made once.
@@ -571,7 +576,7 @@ func (e *Editor) flowAt(gtx layout.Context, th *material.Theme, r image.Rectangl
 			if x > r.Min.X {
 				x += ggap - gap
 			}
-			if draw {
+			if draw && !cs[i].join {
 				e.grp++ // a gap ends a group of the keyboard ring
 			}
 			i++
