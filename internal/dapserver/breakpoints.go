@@ -198,9 +198,13 @@ func (s *Server) breakpointBody(ses *session, b ide.Breakpoint, problem error) m
 }
 
 // reportBreakpoints sends the breakpoints with their state after the build:
-// the client had them unverified until then.
-func (s *Server) reportBreakpoints(ctl *ide.Controller, ses *session) {
+// the client had them unverified until then. It notes in seen the refusal each
+// event carried, so a refusal that comes after this is reported by
+// reportRefusals; seeding seen later, from a second look at the store, would
+// swallow a refusal that arrived in between.
+func (s *Server) reportBreakpoints(ctl *ide.Controller, ses *session, seen map[int]string) {
 	for _, b := range ctl.Breakpoints.List() {
+		seen[b.ID] = b.Err
 		s.out.event("breakpoint", map[string]any{"reason": "changed", "breakpoint": s.breakpointBody(ses, b, nil)})
 	}
 }
