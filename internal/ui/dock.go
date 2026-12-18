@@ -112,7 +112,7 @@ type debugUI struct {
 	// moved to it, and pendAct acts on it when the row is drawn.
 	enterPend bool
 	pendAct   func()
-	memAddr uint16
+	memAddr   uint16
 	// disAt: the disassembly shows from disAddr, not from PC.
 	disAt   bool
 	disAddr uint16

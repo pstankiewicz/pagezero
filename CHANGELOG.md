@@ -88,10 +88,10 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The English UI, manual and tutorials say "cursor" instead of "caret". Command ids and key settings are unchanged.
 - Renaming or moving a file or folder in the explorer updates the paths in `pagezero.toml`, `vars.toml` and the game tests, as well as bookmarks, breakpoints, local history and the debug information. A file that could not be updated is named in the status line with what to do (save or close its tab, fix a path by hand, rename `vars.toml` or `tests/` back). See manual section 9.
 - Problems panel: a click only selects a row; a double click or Enter opens the file at its line. In 1.4 a click opened it.
-- Lists in References, Variables and the debug dock (call stack, history, profile, coverage) select a row on click and act on double click or Enter, as Problems and Bookmarks do. The explorer and Find in Files keep single click.
-- Git panel rows act on double click as Enter does (open the diff, switch to the branch, show the commit, apply the stash).
-- Coloured text on a selected row (Problems severity, git status letters, menu shortcuts) keeps AA contrast in all themes.
-- The palette finds the disk image commands with `d64` and the cartridge commands with `crt`.
+- Lists in References, Variables and the debug dock (call stack, history, profile, coverage) select a row on click and act on double click or Enter (a new stop resets the selection of the stack and coverage; Enter scrolls a hidden selected row into view), as Problems and Bookmarks do. The explorer and Find in Files keep single click.
+- Git panel rows act on double click as Enter does (open the diff, switch to the branch, show the commit, show the patch of a stash, show the tagged commit). A double click on a group header does nothing. Apply and Pop ask first on a changed tree.
+- Coloured text on a selected row (Problems severity, git status letters, menu shortcuts, the disassembly PC row, explorer, Find in Files, palette, disk and example lists) keeps AA contrast in all themes.
+- The palette finds the disk image commands with `d64` and the cartridge commands with `crt`. A command whose title is or starts with what you typed ranks first (`build`, `stop`).
 
 ### Fixed
 

@@ -5,10 +5,12 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
 
+	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
 	"pagezero/internal/m6502"
 )
@@ -58,5 +60,30 @@ func TestDisasmCurrentRowIsLit(t *testing.T) {
 	s.layoutDisasm(pp, image.Rect(0, 0, 640, 300), snap)
 	if want := image.Rect(0, d.rowH, 640, 2*d.rowH); pp.lit != want {
 		t.Errorf("lit %v, want %v", pp.lit, want)
+	}
+}
+
+// B35-R2: a new stop resets the selection of the stack and the coverage
+// tab, and Enter on a selected row that is scrolled out of view scrolls to
+// it and acts on the next frame.
+func TestDockSelectionResetsAndEnterScrolls(t *testing.T) {
+	d := &debugUI{}
+	for _, tab := range []dockTab{tabStack, tabCoverage} {
+		d.sel[tab], d.top[tab] = 4, 3
+		d.freshStop(tab, &ide.Snapshot{Stop: &debugger.Stop{Seq: 7}})
+		if d.sel[tab] != 0 || d.top[tab] != 0 {
+			t.Errorf("tab %v: sel %d top %d after a new stop", tab, d.sel[tab], d.top[tab])
+		}
+		d.sel[tab] = 2
+		d.freshStop(tab, &ide.Snapshot{Stop: &debugger.Stop{Seq: 7}})
+		if d.sel[tab] != 2 {
+			t.Errorf("tab %v: the same stop reset the selection", tab)
+		}
+	}
+	d.tab, d.rowN = tabStack, 10
+	d.sel[tabStack], d.top[tabStack] = 9, 0 // row 8, scrolled out of view
+	d.listKey(key.NameReturn)
+	if d.top[tabStack] != 8 || !d.enterPend {
+		t.Fatalf("Enter: top %d, pending %v", d.top[tabStack], d.enterPend)
 	}
 }
