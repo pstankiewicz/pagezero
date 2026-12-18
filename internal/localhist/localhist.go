@@ -573,8 +573,19 @@ func (s *Store) pruneAllLocked(now time.Time) {
 			}
 		}
 	}
-	if newest != nil && int64(newest.N) > share {
-		share = int64(newest.N)
+	var keepDir, keepHash string
+	var keepT int64
+	if newest != nil {
+		for _, d := range all {
+			for _, v := range d.idx.Versions {
+				if v.B && v.T == newest.T && v.H == newest.H {
+					keepDir, keepHash, keepT = d.dir, v.H, v.T
+				}
+			}
+		}
+		if int64(newest.N) > share {
+			share = int64(newest.N)
+		}
 	}
 	for binSize() > share {
 		var oldest *dirIdx
@@ -594,7 +605,15 @@ func (s *Store) pruneAllLocked(now time.Time) {
 	for total := size(); total > limit; total = size() {
 		var oldest *dirIdx
 		for _, d := range all {
-			if len(d.idx.Versions) > 0 && (oldest == nil || d.idx.Versions[0].T < oldest.idx.Versions[0].T) {
+			if len(d.idx.Versions) == 0 {
+				continue
+			}
+			// The newest binary copy stays even when it alone is over the
+			// whole limit (MaxMB below the size of one copy).
+			if v := d.idx.Versions[0]; d.dir == keepDir && v.B && v.H == keepHash && v.T == keepT {
+				continue
+			}
+			if (oldest == nil || d.idx.Versions[0].T < oldest.idx.Versions[0].T) {
 				oldest = d
 			}
 		}

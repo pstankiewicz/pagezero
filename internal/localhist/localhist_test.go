@@ -444,3 +444,20 @@ func TestAddSafeCopyLargerThanShareSurvives(t *testing.T) {
 		t.Fatalf("the older binary copy stayed: %+v", v)
 	}
 }
+
+// A copy larger than the whole limit (MaxMB 1, copy 1.5 MB) survives its own
+// add: the global size loop does not drop the one just added.
+func TestAddSafeCopyLargerThanWholeLimitSurvives(t *testing.T) {
+	s := newStore(t)
+	s.SetLimits(Limits{MaxMB: 1})
+	d := bytes.Repeat([]byte{7}, 1536<<10)
+	d[0] = 0
+	k := Key("", "/a/a.bin")
+	if !s.AddSafe(k, "a.bin", d, ActionReplace) {
+		t.Fatal("AddSafe refused")
+	}
+	s.Wait()
+	if v := s.Versions(k); len(v) != 1 || !v[0].Binary {
+		t.Fatalf("the copy just added is gone: %+v", v)
+	}
+}
