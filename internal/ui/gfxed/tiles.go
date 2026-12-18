@@ -19,7 +19,9 @@ import (
 
 	"pagezero/internal/c64/screen"
 	"pagezero/internal/gfx"
+	"pagezero/internal/theme"
 	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 )
 
 // The tile/map editor works on a gfx.TileMap (a CharPad project): characters,
@@ -1504,10 +1506,15 @@ func (e *Editor) layoutTileBars(gtx layout.Context, th *material.Theme, r image.
 		// A thin bar at the right edge shows that the bars scroll.
 		th0 := max(vh*vh/nat, gtx.Dp(12))
 		off := (vh - th0) * t.barsScroll / max(nat-vh, 1)
-		fill(gtx, image.Rect(view.Max.X-gtx.Dp(3), view.Min.Y+off, view.Max.X, view.Min.Y+off+th0), colBorder())
+		kit.FillRRect(gtx.Ops, image.Rect(view.Max.X-gtx.Dp(3), view.Min.Y+off, view.Max.X, view.Min.Y+off+th0), gtx.Dp(2), barsMarkColour())
 	}
 	return r.Min.Y + min(nat, vh)
 }
+
+// barsMarkColour is the colour of the scroll mark of the tile/map bars: the
+// shared scroll mark colour (as in the palette, the encyclopedia and the
+// settings).
+func barsMarkColour() color.NRGBA { return theme.Active().TextSecondary }
 
 // tileBarsMax is the largest height the bars of a tile/map project may take
 // from y: what is left leaves the map at least 40 % of the editor or 160 dp
