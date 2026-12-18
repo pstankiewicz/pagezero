@@ -31,7 +31,8 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Closing a `!binary` range tab with a write that waits for an answer asks first.
 - `:w` to the tab's own file through a link or another spelling of its path is a plain save, not a copy.
 - File > Reload from Disk takes the file of the shown tab from disk by choice (text, hex, picture and disk image tabs). A tab with unsaved changes asks first, and discarded text goes to the local history. It is off, with the reason, for a tab with no file. See manual section 9.6.
-- Reload from Disk and `:e!` say the file was reloaded from disk; a changed picture, hex or disk tab says its edits were dropped. Saving a file with mixed line endings says in the status that they were unified.
+- Reload from Disk and `:e!` say the file was reloaded from disk; a changed picture, hex or disk tab says its edits were dropped.
+- Saving a file with mixed line endings says in the status that they were unified.
 - A file that is not text (a zero (NUL) byte anywhere, or a UTF-16 or UTF-32 byte order mark; an empty file is text) opens read-only with a notice and an Open as hex button. Save and Save As are off with the reason, `:w name` refuses, and no save rewrites its bytes. A file that turns binary outside reloads the same way, and one that turns back to text is editable again.
 
 #### Debugging and analysis
@@ -41,8 +42,6 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Inline values while debugging: at a stop, the lines near the stop show the registers and the memory they use at their end, and values that changed are coloured. On by default; Debug > Options > Inline Values at Stop turns it off.
 - Debug > Record Animation records the running program for 1 to 30 seconds as an animated GIF or a PNG sequence in `build/captures/`. It shows progress and can be cancelled or ended early to keep the frames. The real rate is lower than asked and is reported. See manual section 11.2.
 - 6502 scratchpad: View > Panels > Toggle Scratchpad is a bottom panel where you type 6502 instructions and run them at once on the built-in core, without VICE. Registers and memory stay between entries until Reset, and each run shows what it changed. See manual section 10.2.
-- Game routines: Help > Game Routines is a library of ten ready routines (joystick, mouse, keyboard, sprites and collisions, raster IRQ, scroll, HUD text, random numbers, BCD score), each with a help page and a unit test. Insert one at the cursor or add it to the project in the dialect of the target. See manual section 7.8c.
-- Visual Git diff of graphics and music files: a sprite, charset, bitmap, CharPad or Petmate file shows old, new and a marked Changes picture side by side, and a `.sid` file shows its header fields. When a file cannot be shown this way, the text diff opens with the reason. See manual section 9.1.
 
 #### Tools and builds
 
@@ -51,6 +50,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Build > Compare Packers builds the target once, packs it with every installed packer and lists size and unpack time; one click uses the best one for the target.
 - IRQ loaders and trackmo builds: a disk target with `loader = "spindle"` and `parts = [...]` builds a multi-part disk with Spindle, which you install in the Tools window. The New Project dialog has a Trackmo template. See manual section 8.14.
 - Run and Debug start a C64 machine code `.prg` that has no BASIC SYS line (for example at `$c000`, like the help examples) by typing SYS at its load address. The status says it waits for the load, then where it started. A load under ROM, I/O or the system area is refused at once with the reason, and a load not seen in 10 s keeps the Debug session.
+- Game routines: Help > Game Routines is a library of ten ready routines (joystick, mouse, keyboard, sprites and collisions, raster IRQ, scroll, HUD text, random numbers, BCD score), each with a help page and a unit test. Insert one at the cursor or add it to the project in the dialect of the target. See manual section 7.8c.
 
 #### Hardware
 
@@ -75,51 +75,28 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Tile/map projects: the map is a stop of the Tab ring and has a cursor. Arrows move it, Shift+arrows a screen, Home and End go to the first and last cell. Space places with the map tool (hold it and move to paint a stroke, one undo step), Delete clears the cell or the selection, `[` `]` pick the tile, `,` `.` the character, Escape ends a stroke. The status bar shows the cell.
 - The Import Picture page can be used from the keyboard: Tab moves between the rows of choices (a handful of presses) and the arrows inside a row. Enter applies the import, or presses the button that has the ring; Escape closes the page. In the picture list, Down in the path field moves to the list, the arrows choose and Enter opens.
 - Sprite multiplexer panel: the placement list and the raster graph are stops of the Tab ring. Up, Down, Home and End choose a placement (Enter selects its line), Left, Right, Home and End choose a raster line, and the views scroll to the choice.
-- Tile/map projects: the steppers share groups with their buttons (character, tile, map size, zoom, tile fields). Up and Down move between controls, Left and Right change a stepper. Leaving the editor takes 16 Tab presses at most. Their tooltips name the keys. The bars above the map scroll in a low window, so the map keeps its height.
+- Tile/map projects: the steppers share groups with their buttons (character, tile, map size, zoom, tile fields). Up and Down move between controls, Left and Right change a stepper. Leaving the editor takes 16 Tab presses at most. Their tooltips name the keys.
 - Git panel: the message box and the Amend toggle are stops of the Tab ring (list, message box, Amend; Shift+Tab goes back). Escape in the box returns to the list and keeps the text; Space or Enter toggles Amend. On the other tabs Tab and Shift+Tab leave the list for the editor (History walks its files first).
 - `Toggle Amend Last Commit` is a command (Git menu, palette).
+- Tile/map projects: the bars above the map scroll in a low window, so the map keeps its height.
+- Problems panel: a right click opens Go to, Quick Fix (when there is one), Copy Message and Copy All; Ctrl+C or Cmd+C copies the selected message.
+- Visual Git diff of graphics and music files: a sprite, charset, bitmap, CharPad or Petmate file shows old, new and a marked Changes picture side by side, and a `.sid` file shows its header fields. When a file cannot be shown this way, the text diff opens with the reason. See manual section 9.1.
 
 ### Changed
 
 - Settings never wait for the disk: the Settings dialog, the menus and the machine selector keep their values in memory and write `settings.toml` in the background. A failed write is undone and shown in the status line, closing the window waits briefly for a write still in progress, and on Windows a file held open by another program is retried.
 - The English UI, manual and tutorials say "cursor" instead of "caret". Command ids and key settings are unchanged.
 - Renaming or moving a file or folder in the explorer updates the paths in `pagezero.toml`, `vars.toml` and the game tests, as well as bookmarks, breakpoints, local history and the debug information. A file that could not be updated is named in the status line with what to do (save or close its tab, fix a path by hand, rename `vars.toml` or `tests/` back). See manual section 9.
+- Problems panel: a click only selects a row; a double click or Enter opens the file at its line. In 1.4 a click opened it.
 
 ### Fixed
 
-- Restart Program saves the open files first, like Run and Apply Changes, so an unsaved edit is built. A crash or exit of the emulator while a debug Restart waits for the program no longer shows as Cancelled, and a slow Stop no longer replaces the status of a run started right after it with Stopped.
-- A program with no start address gives one Problems entry at its first instruction, an error always in the language of the interface (with or without the editor having looked at the file), where the built-in assembler gave one error per line and "Symbol not defined" for labels that were defined.
-- For a program with no start address the machine code assistant offers the quick fix "Add `*= $c000` at the top".
-- The examples of the opcode and directive pages of the help (F1, Insert example) start with a start address line in the syntax of the assembler, so an example builds in an empty file.
-- Insert example leaves the start address line out when the file has one above the cursor, says so, and scrolls to the example.
-- The Insert example and Encyclopedia buttons of the help are reached with Tab and pressed with Enter or Space.
-- Picture editors (charset, sprites, bitmap, tile map and the rest): Save, Undo and then a new edit now leaves the tab marked as changed, so closing, Save All and Build no longer skip it.
 - A file closed after the Vim mode was on is freed at once. Before, its text and undo history could stay in memory until a later frame (the input router kept the closed editor in arrays it reuses).
-- Toasts no longer cover the buttons of a tool dialog: at a small window height a toast with an action, a warning or an error shrinks to one line below the dialog and Focus Notifications reaches its action, a hint toast waits until the dialog closes, and toasts are drawn above an open dialog and wrap in full. The Table dialog keeps its preview.
+- Picture editors (charset, sprites, bitmap, tile map and the rest): Save, Undo and then a new edit now leaves the tab marked as changed, so closing, Save All and Build no longer skip it.
+- Edit > Undo and Redo follow the shown tab: off for a text tab with nothing to undo, on in hex, picture, disk and Effects tabs that can undo.
+- The find bar (replace field, filter, Replace in Files) is reachable by Tab.
 - Build and Run save every changed tab that has a file, including pictures, hex, disk images and sound effects. A failed save stops the build and says why.
 - File > Save As works in picture, hex and disk image tabs; the tab follows the new file. For a picture that is part of code it is disabled with the reason.
-- Settings: Space typed in the search box no longer flips the selected setting; while a search is typed, Space is text only.
-- Labels that are too long for their column wrap onto more lines instead of ending with an ellipsis, in English and Polish: Settings rows and the tool dialogs (Gradient colours, Multiplexer new file).
-- Tab and Shift+Tab reach every button in dialogs: New Project (Create, Cancel), Routines, the REL form, the tool dialogs, the Encyclopedia step buttons, and Examples, Tools and Emulators, where Enter or Space presses the button. Enter in Examples opens the example as a project.
-- Screen readers see the window as one app again and get the size of each text line.
-- Messages use real plurals instead of "(s)": "Replaced 1 match", "Replaced 3 matches in 2 files", rename and import warnings, and the README of an imported program. Polish uses the right forms (1 trafienie, 2 trafienia, 5 trafień), and an editor tab is always "zakładka".
-- A `[debug] drive_code` list with too many files shows its own message instead of an English fallback.
-- Every greyed command now says why, and Polish commands no longer share a title.
-- The info columns (address, cycles, bytes) are no longer drawn over the line numbers in a narrow window. Tooltips wrap inside the window, and Examples and the editors fit a window 600 px wide.
-- A message about a missing tool or setting offers Open Settings or Open Tools, and a second dialog can no longer open on top of one that is showing.
-- The command palette scrolls when it holds more entries than fit, and a line under it counts the entries ("1-8 of 62").
-- The command palette finds "quit" and "preferences" (Exit, Settings), in English too when the interface is Polish. Keyword and English-title hits rank below title hits, and a loose match never beats a much better greyed one. In Polish, English words match only at a word start ("build" lists Zbuduj first), and scattered letters list nothing.
-- The command palette ranks a whole word or a word start (`vic`, `ram`, `rom`) above letters taken from several words, and lists no row for letters scattered inside words (`lsp`, Polish `dap`). A letters-only query still finds a command by the first letters of its words.
-- Problems panel: a click selects a row, and a double click or Enter jumps to it. A right click opens Go to, Quick Fix (when there is one), Copy Message and Copy All; Ctrl+C or Cmd+C copies the selected message.
-- The command palette ignores Polish diacritics ("przelacz" finds "przełącz").
-- The Git panel fits a narrow window: the tabs, the header operations and the buttons wrap, and the branch line has a tooltip.
-- A breakpoint whose condition, hit count or log message was refused stays unverified with the reason, and a corrected setting is accepted in the same session.
-- MEGA65 (xemu) and Commander X16 emulators no longer outlive a failed session: Stop ends the whole process group.
-- The question box wraps its choices, so the Polish "30 sek." button is no longer cut off. The Tools window wraps the "where to get it" text.
-- A dialog never starts on a destructive button.
-- Ultimate errors say in plain words what is wrong and what to do (refused, unknown host, not a local address, bad port, status code).
-- A panel that has no room says `Not enough room for X: make the window taller or close another panel.`
-- Manual: the contents lists every section and subsection, and the debugger subsections are numbered 11.1 to 11.3.
 - Saving through a symbolic link writes the linked file and keeps the link, in text, picture, hex, disk image, binary, SFX and routine saves. A link that leaves the project asks first (text, picture, hex and disk image tabs) or is refused (binary, SFX and routine exports).
 - A read-only file asks once before it is written, in every save path; `:w!` saves it without asking.
 - Save All, Build, Run, Apply and `:wqall` ask the same questions as Save; several at once make one question.
@@ -128,18 +105,46 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Closing a new Untitled tab with Save, or `:wq` on it, asks for a name and then closes the tab; Cancel keeps it.
 - The unsaved question tells same-named files apart (`main.asm (src)`, `main.asm (lib)`).
 - Save all at quit with a failing Effects save says why in the status line and a toast, and the quit stops.
-- Edit > Undo and Redo follow the shown tab: off for a text tab with nothing to undo, on in hex, picture, disk and Effects tabs that can undo.
-- The find bar (replace field, filter, Replace in Files) is reachable by Tab.
-- Buttons that act on a selected item are off when a list is empty. An Encyclopedia search with no result clears the entry.
-- After a question closes, the keyboard returns to the field that had it.
 - The Effects tab never replaces a `music/effects.sfx` it could not read without asking (Save, Save All, Build, quit); the old file goes to the local history. Its save asks about a read-only file and a file changed outside as other saves do, and keeps the file's own line ending.
 - A picture edited in a `!binary` range asks once before it writes a read-only file and keeps a copy of the file in the local history before the first write, also a file with a zero byte (marked binary).
 - A hex or picture file opened through a link or another spelling of its path opens in the tab that already shows it.
-- Quick Fix (Ctrl+. or Cmd+.) with the keyboard in the Problems panel offers the fixes of the selected row, not of the cursor line.
-- Popup menus (quick fix, context menus), the menu bar and the notification stack give the keyboard back to the panel, list or editor that had it.
-- The INC help example shows its counter in the border colour, and its text says what a run leaves (`lo` is 1, the border white).
+- A program with no start address gives one Problems entry at its first instruction, an error always in the language of the interface (with or without the editor having looked at the file), where the built-in assembler gave one error per line and "Symbol not defined" for labels that were defined.
+- For a program with no start address the machine code assistant offers the quick fix "Add `*= $c000` at the top".
+- A `[debug] drive_code` list with too many files shows its own message instead of an English fallback.
+- A breakpoint whose condition, hit count or log message was refused stays unverified with the reason, and a corrected setting is accepted in the same session.
+- Ultimate errors say in plain words what is wrong and what to do (refused, unknown host, not a local address, bad port, status code).
 - Run time errors are reported on every run when Run reuses the open emulator (the default). Before, the second and later runs of a BASIC or machine code program showed none, because the watch of the previous run kept taking VICE's stop events. A watch that cannot let go starts a fresh emulator.
 - After a machine code run that hit a run time error (a JAM, a stack overflow and the like), Run starts a fresh emulator instead of reusing the broken one, whose program could otherwise trip the next run's checks before it starts.
+- Restart Program saves the open files first, like Run and Apply Changes, so an unsaved edit is built.
+- When the emulator ends or crashes while a run or a debug Restart waits for a machine code program to load, the wait stops at once and the status shows the exit or the crash, not Cancelled or a long Busy.
+- A slow Stop no longer replaces the status of a run started right after it with Stopped.
+- MEGA65 (xemu) and Commander X16 emulators no longer outlive a failed session: Stop ends the whole process group.
+- After a question closes, the keyboard returns to the field that had it.
+- Popup menus (quick fix, context menus), the menu bar and the notification stack give the keyboard back to the panel, list or editor that had it.
+- Quick Fix (Ctrl+. or Cmd+.) with the keyboard in the Problems panel offers the fixes of the selected row, not of the cursor line.
+- Toasts no longer cover the buttons of a tool dialog: at a small window height a toast with an action, a warning or an error shrinks to one line below the dialog and Focus Notifications reaches its action, a hint toast waits until the dialog closes, and toasts are drawn above an open dialog and wrap in full. The Table dialog keeps its preview.
+- Settings: Space typed in the search box no longer flips the selected setting; while a search is typed, Space is text only.
+- Labels that are too long for their column wrap onto more lines instead of ending with an ellipsis, in English and Polish: Settings rows and the tool dialogs (Gradient colours, Multiplexer new file).
+- Tab and Shift+Tab reach every button in dialogs: New Project (Create, Cancel), Routines, the REL form, the tool dialogs, the Encyclopedia step buttons, and Examples, Tools and Emulators, where Enter or Space presses the button. Enter in Examples opens the example as a project.
+- Screen readers see the window as one app again and get the size of each text line.
+- Messages use real plurals instead of "(s)": "Replaced 1 match", "Replaced 3 matches in 2 files", rename and import warnings, and the README of an imported program. Polish uses the right forms (1 trafienie, 2 trafienia, 5 trafień), and an editor tab is always "zakładka".
+- Every greyed command now says why, and Polish commands no longer share a title.
+- The info columns (address, cycles, bytes) are no longer drawn over the line numbers in a narrow window. Tooltips wrap inside the window, and Examples and the editors fit a window 600 px wide.
+- A message about a missing tool or setting offers Open Settings or Open Tools, and a second dialog can no longer open on top of one that is showing.
+- The command palette scrolls when it holds more entries than fit, and a line under it counts the entries ("1-8 of 62").
+- The command palette finds commands by keywords ("quit" and "preferences" find Exit and Settings), in English too when the interface is Polish. A keyword or English-title hit ranks below a title hit, and a loose match never beats a much better greyed one.
+- The command palette ranks a whole word or a word start (`vic`, `ram`, `rom`) above letters taken from several words, and lists nothing for letters scattered inside words (`lsp`, Polish `dap`). A letters-only query still finds a command by the first letters of its words. In Polish, English words match only at a word start ("build" lists Zbuduj first).
+- The command palette ignores Polish diacritics ("przelacz" finds "przełącz").
+- The Git panel fits a narrow window: the tabs, the header operations and the buttons wrap, and the branch line has a tooltip.
+- The question box wraps its choices, so the Polish "30 sek." button is no longer cut off. The Tools window wraps the "where to get it" text.
+- A dialog never starts on a destructive button.
+- A panel that has no room says `Not enough room for X: make the window taller or close another panel.`
+- Buttons that act on a selected item are off when a list is empty. An Encyclopedia search with no result clears the entry.
+- The examples of the opcode and directive pages of the help (F1, Insert example) start with a start address line in the syntax of the assembler, so an example builds in an empty file.
+- Insert example leaves the start address line out when the file has one above the cursor, says so, and scrolls to the example.
+- The Insert example and Encyclopedia buttons of the help are reached with Tab and pressed with Enter or Space.
+- The INC help example shows its counter in the border colour, and its text says what a run leaves (`lo` is 1, the border white).
+- Manual: the contents lists every section and subsection, and the debugger subsections are numbered 11.1 to 11.3.
 
 ## [1.4.0] - 2026-12-15
 

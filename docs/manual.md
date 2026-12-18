@@ -1105,7 +1105,8 @@ On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
 Typing in the dialog searches the rows (Esc or Backspace clears it); the first Enter, Space, Left or Right after it opens only arms it, so a stray key cannot flip the selected row; Enter, Space or a double click changes a value.
 
-Tab and Shift+Tab move through the rows and on to `Close`, so the dialog can be used without the mouse.
+Tab and Shift+Tab move through the rows and on to `Close`, so the dialog can be
+used without the mouse.
 
 The rows come in categories, each with a title:
 
@@ -1463,7 +1464,8 @@ want the help panel to open on every error, turn off "Help on run errors" in
 still opened, underlined and named in the status bar, and the explanation is
 there when you press F1 or open the Quick Fix menu. The program
 goes on to READY as usual; set `basic_error_stop = true` in `[debug]` to
-keep the emulator stopped at the error instead. When Run reuses the emulator, a fresh one starts if the watch of the last run cannot let go of it. In structured BASIC the
+keep the emulator stopped at the error instead. When Run starts a fresh VICE: see
+[section 5](#5-vice-and-the-roms). In structured BASIC the
 error is explained on the compiled listing and shown at your source line,
 without fixes.
 
@@ -1513,8 +1515,8 @@ underlined, and the help panel shows the cause, the registers, the flags and
 the top of the stack. When a fix is known, for example a missing `rts`, the
 Quick Fix menu offers it and the same fix followed by a new run. The mark goes
 away when you edit the file or run again. After such an error the next Run
-starts a fresh VICE instead of reusing the stopped one, and so does a Run when
-the watch of the last run cannot let go of the emulator.
+starts a fresh VICE instead of reusing the stopped one (the reuse rule is in
+[section 5](#5-vice-and-the-roms)).
 
 The watch depends on the default KERNAL vectors: a program that replaces the
 BRK vector, or switches the KERNAL out, is not seen by the BRK check. Debug
@@ -1523,23 +1525,32 @@ runs are not watched; the debugger stops at the same places by itself.
 ### 7.8 Help pages, hints and tutorials
 
 **Help pages with an example.** Press **F1** with the cursor on a BASIC keyword,
-a 6502 mnemonic (also an undocumented one), an assembler directive or a word
-of the oscar64 or Prog8 library. The help panel shows what it does, its syntax,
-the common errors and an example. The panel follows the cursor while it is
-open: move to another word and the page changes (a word without a page leaves
-it as it is). F1 again closes the panel. For a BASIC keyword the page also has the
-token value and the abbreviation (`pO` is P and Shift+O; it is the one the C64 itself takes, so `pO` is POKE and `pR` is PRINT#); the words of Simons' BASIC and TSB have pages in files of those dialects, also the `$`, `%` and `@` signs; for an opcode a
-table of the addressing modes with the opcode byte, the size, the cycles
-(with the page-crossing and branch extras) and the flags, and the pitfalls,
-for example `JMP ($xxFF)`. Directives are looked up in the assembler of the
-target (ACME, 64tass, KickAssembler, ca65 or DASM; the one the text looks like
-when the target names none). The header of the panel has **Insert example**
-(also Help > Insert Example at Cursor): it pastes the example at the cursor, with
-the directives written for the assembler of the file. An opcode or directive example starts with a start
-address line (`* = $c000`, in the syntax of the assembler) so that it builds on its own in an
-empty file; the button leaves that line out when the file has a start address above the cursor, and the status says so. After inserting, the panel scrolls to the example. Tab reaches Insert example and Encyclopedia while the panel has the keys; Enter or Space presses one.
-On a memory address F1
-still opens the memory cell, as in [section 13](#13-documentation-of-every-memory-cell). F1 on the `*` of `* = address` opens the page of the origin directive, and hovering a directive shows its page. DASM directives are offered in completion. The help panel remembers in the session whether it was open. On a Mac, where F1 needs Fn, Cmd+/ does the same as F1 in both keymaps.
+a 6502 mnemonic (also an undocumented one), an assembler directive or a word of
+the oscar64 or Prog8 library. The help panel shows what it does, its syntax, the
+common errors and an example. The panel follows the cursor while it is open:
+move to another word and the page changes (a word without a page leaves it as it
+is). F1 again closes the panel. For a BASIC keyword the page also has the token
+value and the abbreviation (`pO` is P and Shift+O; it is the one the C64 itself
+takes, so `pO` is POKE and `pR` is PRINT#); the words of Simons' BASIC and TSB
+have pages in files of those dialects, also the `$`, `%` and `@` signs; for an
+opcode a table of the addressing modes with the opcode byte, the size, the
+cycles (with the page-crossing and branch extras) and the flags, and the
+pitfalls, for example `JMP ($xxFF)`. Directives are looked up in the assembler
+of the target (ACME, 64tass, KickAssembler, ca65 or DASM; the one the text looks
+like when the target names none). The header of the panel has **Insert example**
+(also Help > Insert Example at Cursor): it pastes the example at the cursor,
+with the directives written for the assembler of the file. An opcode or
+directive example starts with a start address line (`* = $c000`, in the syntax
+of the assembler) so that it builds on its own in an empty file; the button
+leaves that line out when the file has a start address above the cursor, and the
+status says so. After inserting, the panel scrolls to the example. Tab reaches
+Insert example and Encyclopedia while the panel has the keys; Enter or Space
+presses one. On a memory address F1 still opens the memory cell, as in [section
+13](#13-documentation-of-every-memory-cell). F1 on the `*` of `* = address`
+opens the page of the origin directive, and hovering a directive shows its page.
+DASM directives are offered in completion. The help panel remembers in the
+session whether it was open. On a Mac, where F1 needs Fn, Cmd+/ does the same as
+F1 in both keymaps.
 
 **Hints.** A notification (see Notifications in [section 9](#9-the-window-and-the-editor))
 names the next step: start a project, write code, build, run, try the
@@ -1623,8 +1634,8 @@ sprite file (`src/sprite.bin`, 64 bytes), and walks through:
 2. switching sprite 0 on, then including the sprite file at `$2000` with
    `!binary` (a sprite address is a multiple of 64; the pointer at `$07F8`
    holds `$2000 / 64 = $80`);
-3. drawing the sprite: the cursor on the `!binary` line and the key of Tools > Edit Data at Cursor in
-   Graphics Editor (F4 on Windows and Linux) open the
+3. drawing the sprite: the cursor on the `!binary` line and the key of Tools >
+   Edit Data at Cursor in Graphics Editor (F4 on Windows and Linux) open the
    sprite editor on the file, and every change is saved to it at once; the step
    is done when the file has pixels in it;
 4. building and running (the key shown in the Build menu), and a check that `$D015` is 1 in VICE;
@@ -1635,9 +1646,10 @@ sprite file (`src/sprite.bin`, 64 bytes), and walks through:
 6. debugging: a breakpoint on the `jsr music_play` line, Debug (the key shown in the Debug menu), the stop
    in the interrupt, the I/O tab with the sprite registers `$D000`, `$D001`,
    `$D015`, `$D027`, and a step;
-7. changing a pixel live: remove the breakpoint, continue, the Edit Data at Cursor key on the
-   `!binary` line, **Live in VICE** with the address `sprite`, and click a
-   pixel (the step is done when the first byte of the sprite in VICE changes);
+7. changing a pixel live: remove the breakpoint, continue, the Edit Data at
+   Cursor key on the `!binary` line, **Live in VICE** with the address `sprite`,
+   and click a pixel (the step is done when the first byte of the sprite in VICE
+   changes);
 8. File > Export Project Package (`.pzproj`).
 
 ### 7.8a The example library (`Help > Examples...`)
@@ -1816,17 +1828,18 @@ external program and data file PageZero can use (Tab and Shift+Tab walk its
 buttons; Enter or Space presses the focused one): the VICE emulators (C64,
 VIC-20, Plus/4, C128) and the C64 ROMs of your VICE, the assemblers, the C
 compilers, Prog8, MOSpeed, the Java runtime, exomizer, TSCrunch, dali, ZX0,
-clangd, git, sidreloc, Spindle (`spin`, [section 8.14](#814-irq-loaders-and-trackmo-builds-spindle)), the trackers and their exporters, your HVSC folder, the images of
-the BASIC extensions (Simons' BASIC, TSB, TSB Neo) and the images of the
-languages planned for later versions (COMAL 80, C64 Logo, Oxford Pascal,
-Pascal 64, durexForth). The X16's emulator is listed as `x16emu (Commander
-X16)` (settings key `[vice] x16`, licence BSD-2-Clause, release r49 or
-later); its version is read with `x16emu -version`, which prints the release
-and exits without opening a window. Only Windows has a download (the x64 zip
-of release r49 with its ROM beside the program); on macOS and Linux, take
-the zip for your processor from the project's release page and use Locate.
-When a run needs x16emu and it is not set, the status bar offers **Install or
-Locate…** as for VICE.
+clangd, git, sidreloc, Spindle (`spin`, [section
+8.14](#814-irq-loaders-and-trackmo-builds-spindle)), the trackers and their
+exporters, your HVSC folder, the images of the BASIC extensions (Simons' BASIC,
+TSB, TSB Neo) and the images of the languages planned for later versions (COMAL
+80, C64 Logo, Oxford Pascal, Pascal 64, durexForth). The X16's emulator is
+listed as `x16emu (Commander X16)` (settings key `[vice] x16`, licence
+BSD-2-Clause, release r49 or later); its version is read with `x16emu -version`,
+which prints the release and exits without opening a window. Only Windows has a
+download (the x64 zip of release r49 with its ROM beside the program); on macOS
+and Linux, take the zip for your processor from the project's release page and
+use Locate. When a run needs x16emu and it is not set, the status bar offers
+**Install or Locate…** as for VICE.
 
 The packers: **TSCrunch** (Apache-2.0) can be installed on Windows (the
 pinned x64 release, checked by its SHA-256); its macOS and Linux releases are
@@ -2357,9 +2370,11 @@ tools; the ones that need nothing build with the built-in tools.
 - `Build > Build and Run` (Ctrl+F5; Cmd+R on a Mac) builds and starts VICE. If the program is
   an input of a cartridge target, the cartridge is built and run.
 - `Build > Stop` (Shift+F5).
-- Errors and warnings of all tools are collected in the Problems panel
-  (`View > Toggle Problems`, Ctrl/Cmd+Shift+M); F8 and Shift+F8 go to the next
-  and previous problem. A click selects an entry; a double click or Enter opens the file at that line. A right click offers Go to, Quick Fix, Copy Message and Copy All, and Ctrl/Cmd+C copies the selected message.
+- Errors and warnings of all tools are collected in the Problems panel (`View >
+  Toggle Problems`, Ctrl/Cmd+Shift+M); F8 and Shift+F8 go to the next and
+  previous problem. A click selects an entry; a double click or Enter opens the
+  file at that line. A right click offers Go to, Quick Fix, Copy Message and
+  Copy All, and Ctrl/Cmd+C copies the selected message.
 - `Build > Rebuild Target` builds the current target again even when nothing
   changed, and `Build > Rebuild All` builds every target of the project again
   ([section 8.6](#86-incremental-build)).
@@ -2516,12 +2531,13 @@ A project can be moved to another computer as a single file.
   leave the project, names that differ only in letter case, names Windows
   refuses (`CON`, a trailing dot or space, `: * ? " < > |`), links, a program
   named in `pagezero.toml`, mixed line endings, CRLF in shell scripts and
-  makefiles, and a missing `.gitattributes` when files have CRLF. Press
-  **Ctrl+. (Cmd+. on macOS)** on the selected row of the panel (not the cursor
-  line): a portability fix (a path written relative to the file, backslashes
-  turned into slashes, line endings turned into LF) is applied at once; for
-  another row the file opens at its line and the fixes are offered there.
-  `File > Apply Portability Fixes` applies all portability fixes. A fix is made only when the text is still where the check found it.
+  makefiles, and a missing `.gitattributes` when files have CRLF. Press **Ctrl+.
+  (Cmd+. on macOS)** on the selected row of the panel (not the cursor line): a
+  portability fix (a path written relative to the file, backslashes turned into
+  slashes, line endings turned into LF) is applied at once; for another row the
+  file opens at its line and the fixes are offered there. `File > Apply
+  Portability Fixes` applies all portability fixes. A fix is made only when the
+  text is still where the check found it.
 
 A project in a Git repository needs none of this to travel; the check is for
 finding what would break there too.
@@ -3061,12 +3077,12 @@ The one exception is the menu bar on a Mac, which is the system's.
   command that is also in the command palette, and shows the key of the
   keymap in use.
   - On Windows and Linux the bar is at the top of the window. A tap of Alt
-    focuses it, and so does Alt+F10 (F10 in the JetBrains keymap). Arrows,
-    Enter and Esc work. Esc returns the keyboard to
-    what had it before (the editor, the Problems panel, a list). While a menu is open, pointing at another title opens
-    its menu; the row under the pointer and the row chosen with the arrow keys
-    are one highlight. A menu taller than the window scrolls (mouse wheel, or
-    the arrow keys; small arrows show there is more).
+    focuses it, and so does Alt+F10 (F10 in the JetBrains keymap). Arrows, Enter
+    and Esc work. Esc returns the keyboard to what had it before (the editor,
+    the Problems panel, a list). While a menu is open, pointing at another title
+    opens its menu; the row under the pointer and the row chosen with the arrow
+    keys are one highlight. A menu taller than the window scrolls (mouse wheel,
+    or the arrow keys; small arrows show there is more).
   - On a Mac the menus are in the macOS menu bar at the top of the screen,
     with the keys drawn as ⌘, ⌥, ⇧ and ⌃. The window has no menu bar of its
     own. The **PageZero** menu has About PageZero, Settings… (Cmd+,),
@@ -3088,9 +3104,10 @@ The one exception is the menu bar on a Mac, which is the system's.
   "preferences" finds Settings), and it ignores Polish diacritics ("przelacz"
   finds "przełącz"). English words and titles also work in the Polish
   interface; there an English word matches at the start of a word ("build"
-  lists Zbuduj first), and letters scattered over a title alone list nothing
-  or little. A keyword hit ranks below a title hit, and a loose match does not
-  come before a much better match of a greyed command.
+  lists Zbuduj first). A whole word or the start of a word ranks above
+  letters taken from several words, and letters scattered inside words alone
+  list nothing. A keyword hit ranks below a title hit, and a loose match does
+  not come before a much better match of a greyed command.
 - **Toolbar:** one row under the menu bar (on a Mac, where the menus are in
   the system's menu bar, the top row of the window). `View > Show Toolbar`
   hides it; the session remembers that. It has:
@@ -3177,17 +3194,17 @@ The one exception is the menu bar on a Mac, which is the system's.
   - the hints of the next step (**Don't show again**).
 
   Short messages (saved, refused, the cursor's help) stay in the status bar.
-  Information and success notifications close after five seconds, warnings
-  after eight; errors and hints stay until closed. While the pointer is over
-  the notifications or they have the keyboard, none closes. `View > Focus
+  Information and success notifications close after five seconds, warnings after
+  eight; errors and hints stay until closed. While the pointer is over the
+  notifications or they have the keyboard, none closes. `View > Focus
   Notifications` gives them the keyboard: Tab and the arrow keys move between
-  their buttons, Enter presses one, Esc closes the notification.
-  With a dialog open, Focus Notifications says to close the dialog first.
-  Toasts keep clear of dialogs: they are drawn above an open dialog and never
-  hide its buttons, and the keyboard focus of a dialog never starts on a
-  destructive button. The one exception is Replace in Files, whose red
-  `Replace` button is the default because the replacement can be undone and a
-  second question for every search would only slow you down. The text of a toast wraps in full, however long.
+  their buttons, Enter presses one, Esc closes the notification. With a dialog
+  open, Focus Notifications says to close the dialog first. Toasts keep clear of
+  dialogs: they are drawn above an open dialog and never hide its buttons, and
+  the keyboard focus of a dialog never starts on a destructive button. The one
+  exception is Replace in Files, whose red `Replace` button is the default
+  because the replacement can be undone and a second question for every search
+  would only slow you down. The text of a toast wraps in full, however long.
   `View > Dismiss Notifications` closes them all. The status bar leaves out a
   message a notification already shows.
 - **Progress.** A build and an emulator start show a turning circle at the
@@ -3198,18 +3215,17 @@ The one exception is the menu bar on a Mac, which is the system's.
   moving piece when the amount is not known) and **Cancel**. The notification
   closes when the work ends; closing it does not stop the work. Nothing turns
   while nothing runs.
-- **Confirmations** (unsaved changes, delete, discard, replace in files,
-  delete a branch or tag, drop a stash, ...) all look the same: a title, a
-  sentence and buttons at the right. The button that loses work or data
-  (Don't Save, Delete, Discard) is red and is never the default:
-  Enter takes the default button (blue, with the focus ring), Esc cancels,
-  Tab and the arrow keys move the focus; Tab reaches every button of the
-  other dialogs too (New Project: Create and Cancel; Routines; the REL form;
-  the tool dialogs; the step buttons of the Encyclopedia). The exception is Replace in Files:
-  its Replace button stays red but is the default, so Enter replaces and Esc
-  cancels. When a question closes, the keyboard goes back to the
-  exact field that had it (the editor, a text field, a list), so you can keep
-  typing.
+- **Confirmations** (unsaved changes, delete, discard, replace in files, delete
+  a branch or tag, drop a stash, ...) all look the same: a title, a sentence and
+  buttons at the right. The button that loses work or data (Don't Save, Delete,
+  Discard) is red and is never the default: Enter takes the default button
+  (blue, with the focus ring), Esc cancels, Tab and the arrow keys move the
+  focus; Tab reaches every button of the other dialogs too (New Project: Create
+  and Cancel; Routines; the REL form; the tool dialogs; the step buttons of the
+  Encyclopedia). The exception is Replace in Files: its Replace button stays red
+  but is the default, so Enter replaces and Esc cancels. When a question closes,
+  the keyboard goes back to the exact field that had it (the editor, a text
+  field, a list), so you can keep typing.
 - **Closing the window** with its close button (the red button on a Mac, the
   X on Windows and Linux, Alt+F4) asks about unsaved files the same way:
   Save, Don't Save or Cancel. Cancel keeps the window open; otherwise the
@@ -3488,29 +3504,29 @@ The one exception is the menu bar on a Mac, which is the system's.
     assembly and C files. F2 in the file tree still renames the file. It uses
     the same search as Find References, so comments and strings stay as they are
     (and so does a C `#include <name.h>`). Put the cursor on the name, press F2,
-    and edit the name in the strip below the editor. PageZero checks the new name
-    (letters, digits and underscores; not a mnemonic, register or keyword) and
-    refuses a name that is already used in the program. It then says how many uses
-    in how many files change and asks to confirm, with a scrollable list of the
-    uses (file, line, and the line with the name marked; the first 200, then
-    "and K more"). Files open in the editor change
-    as one undo step each and stay unsaved; the other files are written to disk
-    (`Undo Last Replace or Rename in Files`, in the Edit menu, the palette and
-    the toast, puts them and the buffers back in one step; a file edited since
-    is left as it is). A file that changed since the search is
-    skipped and counted in the message. Local labels (`.local`, `@local`, `_local`) are renamed
-    in their routine only: the lines from the global label above to the next
-    global label. Labels defined inside braces, `.proc`, `.scope`, `.block` or
-    a macro are renamed inside that block of the file; a use as `scope.name`
-    refuses the rename. Still refused, with a reason (use Replace in Files):
-    a name defined more than once, a name used in dotted form (`name.field`),
-    and C variables. On a Mac Rename Symbol is also Cmd+Alt+R (Cmd+Alt+V in the
-    JetBrains keymap, where Cmd+Alt+R is Resume Program), so no Fn is needed.
-    **BASIC variables** are renamed too (BASIC V2, Simons' BASIC, TSB, BASIC 3.5
-    and 7.0, X16 BASIC and BASIC 65). Put the cursor on a variable and press F2. The rename follows the
-    ROM: a variable is told apart by its first two letters, its type suffix
-    (`A`, `A$` and `A%` are three variables) and whether it is an array (`A(`
-    is another variable than `A`), and keywords are found inside unspaced text
+    and edit the name in the strip below the editor. PageZero checks the new
+    name (letters, digits and underscores; not a mnemonic, register or keyword)
+    and refuses a name that is already used in the program. It then says how
+    many uses in how many files change and asks to confirm, with a scrollable
+    list of the uses (file, line, and the line with the name marked; the first
+    200, then "and K more"). Files open in the editor change as one undo step
+    each and stay unsaved; the other files are written to disk (`Undo Last
+    Replace or Rename in Files`, in the Edit menu, the palette and the toast,
+    puts them and the buffers back in one step; a file edited since is left as
+    it is). A file that changed since the search is skipped and counted in the
+    message. Local labels (`.local`, `@local`, `_local`) are renamed in their
+    routine only: the lines from the global label above to the next global
+    label. Labels defined inside braces, `.proc`, `.scope`, `.block` or a macro
+    are renamed inside that block of the file; a use as `scope.name` refuses the
+    rename. Still refused, with a reason (use Replace in Files): a name defined
+    more than once, a name used in dotted form (`name.field`), and C variables.
+    On a Mac Rename Symbol is also Cmd+Alt+R (Cmd+Alt+V in the JetBrains keymap,
+    where Cmd+Alt+R is Resume Program), so no Fn is needed. **BASIC variables**
+    are renamed too (BASIC V2, Simons' BASIC, TSB, BASIC 3.5 and 7.0, X16 BASIC
+    and BASIC 65). Put the cursor on a variable and press F2. The rename follows
+    the ROM: a variable is told apart by its first two letters, its type suffix
+    (`A`, `A$` and `A%` are three variables) and whether it is an array (`A(` is
+    another variable than `A`), and keywords are found inside unspaced text
     (`FORI=1TO10` holds `I`; `TOTAL` is `TO` and `TAL`, so it is no variable
     name). Every use in every BASIC file of the project with the same dialect
     changes, the type suffix stays, and comments, `DATA`, strings, line numbers
@@ -3520,17 +3536,17 @@ The one exception is the menu bar on a Mac, which is the system's.
     no keyword (`SCORE` holds `OR`) and not be the variable of another name in
     the project (same first two letters, suffix and array); `TI`, `TI$`, `ST`
     and `DS` are the system's and are refused (on the X16 `TI`, `TI$` and `ST`;
-    in BASIC 65 also `DS`, `DS$`, `EL`, `ER` and `DT$`). One undo step puts everything
-    back. In the X16 and BASIC 65 dialects the words of that BASIC count as
-    keywords (`MODE` holds `MOD` on the X16), `$FF` and `%1010` are numbers and
-    not variables, and a name next to `&` or `@`, or running on from a `$hex`
-    number, is never changed (a rename that could touch it is refused with a
-    reason). The X16 follows BASIC V2 (two significant letters). For BASIC 65
-    it is not certain how many letters count, so a variable is identified by
-    its whole name, and the rename is refused when two names agree on their
-    first two letters but differ after them (`SC` and `SCARE`), or when the new
-    name would do so; use Replace in Files then. Files of another dialect are
-    left alone. Other languages are not supported.
+    in BASIC 65 also `DS`, `DS$`, `EL`, `ER` and `DT$`). One undo step puts
+    everything back. In the X16 and BASIC 65 dialects the words of that BASIC
+    count as keywords (`MODE` holds `MOD` on the X16), `$FF` and `%1010` are
+    numbers and not variables, and a name next to `&` or `@`, or running on from
+    a `$hex` number, is never changed (a rename that could touch it is refused
+    with a reason). The X16 follows BASIC V2 (two significant letters). For
+    BASIC 65 it is not certain how many letters count, so a variable is
+    identified by its whole name, and the rename is refused when two names agree
+    on their first two letters but differ after them (`SC` and `SCARE`), or when
+    the new name would do so; use Replace in Files then. Files of another
+    dialect are left alone. Other languages are not supported.
   - **Go to Address** (Ctrl+Shift+Y; Cmd+Alt+G on a Mac; Ctrl+Shift+G in the JetBrains keymap,
     since the VS Code keymap has the Git panel there) asks for an address in
     any notation the memory documentation reads (`$c000`, `49152`, `0xC000`, `%1100000000000000`,
@@ -4006,23 +4022,23 @@ In another folder it says so and offers `Trust folder...`. Initialising and
 cloning need no trust, since git reads no configuration of the folder for
 them. Git never runs from a path named in a project file.
 
-**Changes.** The files are grouped as Conflicts, Staged, Changes and
-Untracked. Click the box at the left of a file, or press Space, to stage or
-unstage it; the group button stages or unstages the group, `Git > Stage All
-Changes` everything. Enter shows the diff of the file in a read-only tab, `O`
-opens the file and compares it with HEAD, Delete discards the change of a
-file after a confirmation (an untracked file is deleted; this cannot be
-undone). Type a message at the right and press `Commit`; `Amend` replaces the
-last commit (with an empty message it keeps the old one). Tab goes from the
-list to the message box and on to `Amend` (Space or Enter toggles it, or use
-`Git > Toggle Amend Last Commit`); Shift+Tab goes back, and Escape in the box
-returns to the list and keeps the text. On the other tabs Tab and Shift+Tab leave the list for the editor. When nothing is
-staged but tracked files are changed, the button reads `Commit All`: it stages
-the changes of the tracked files (not the untracked ones) and commits them.
-Open files of the repository with unsaved changes are saved first, after one
-question (`Save and Commit` is the default; `Commit Without Saving` commits
-what is on disk). The header shows the branch, the upstream and how far ahead
-or behind you are.
+**Changes.** The files are grouped as Conflicts, Staged, Changes and Untracked.
+Click the box at the left of a file, or press Space, to stage or unstage it; the
+group button stages or unstages the group, `Git > Stage All Changes` everything.
+Enter shows the diff of the file in a read-only tab, `O` opens the file and
+compares it with HEAD, Delete discards the change of a file after a confirmation
+(an untracked file is deleted; this cannot be undone). Type a message at the
+right and press `Commit`; `Amend` replaces the last commit (with an empty
+message it keeps the old one). Tab goes from the list to the message box and on
+to `Amend` (Space or Enter toggles it, or use `Git > Toggle Amend Last Commit`);
+Shift+Tab goes back, and Escape in the box returns to the list and keeps the
+text. On the other tabs Tab and Shift+Tab leave the list for the editor. When
+nothing is staged but tracked files are changed, the button reads `Commit All`:
+it stages the changes of the tracked files (not the untracked ones) and commits
+them. Open files of the repository with unsaved changes are saved first, after
+one question (`Save and Commit` is the default; `Commit Without Saving` commits
+what is on disk). The header shows the branch, the upstream and how far ahead or
+behind you are.
 
 **Fetch, Pull, Push.** Pull is `git pull --ff-only` by default: it only moves
 the branch forward and refuses when the histories diverged. Set `[git] pull =
@@ -4129,12 +4145,12 @@ Rebase`, or `Abort` (after a confirmation) to go back.
 **Conflict markers in the editor.** In a file with `<<<<<<<`, `=======` and
 `>>>>>>>` markers (a `|||||||` base part of the diff3 style is dropped) the
 `<<<<<<<` line shows the chips `Accept Current`, `Accept Incoming` and `Accept
-Both`; a click replaces the block with that side (one undo step). The status
-bar counts the conflicts (a click goes to the next one). `Git > Next Merge
-Conflict` and `Previous Merge Conflict` (Alt+Shift+8 and Alt+Shift+7, Cmd+Alt
-on a Mac) move the cursor from block to block and wrap around; `Accept Current Change`, `Accept Incoming Change` and `Accept
-Both Changes` work on the block at the cursor. They are also in the command
-palette.
+Both`; a click replaces the block with that side (one undo step). The status bar
+counts the conflicts (a click goes to the next one). `Git > Next Merge Conflict`
+and `Previous Merge Conflict` (Alt+Shift+8 and Alt+Shift+7, Cmd+Alt on a Mac)
+move the cursor from block to block and wrap around; `Accept Current Change`,
+`Accept Incoming Change` and `Accept Both Changes` work on the block at the
+cursor. They are also in the command palette.
 
 **No repository.** In a folder that is not a repository the panel offers
 `Initialize repository` (it also writes a default `.gitignore` when there is
@@ -4321,13 +4337,13 @@ menu of a tab and in the command palette) opens a panel under the editor with
 the older versions of the shown file. It works without Git and without a
 project.
 
-**When a version is kept.** PageZero keeps the text a file had before it
-changes it: on every save (and Save As over an existing file), and before
-Replace in Files, Rename Symbol, a Git discard (`Discard` in the Changes tab)
-and a Restore from the history itself. A save of text that equals the newest
-version adds nothing. A text version is not kept for a file with a zero byte
-in the first 8 KB or a file over 2 MB. This is not the same test as the read-only one in section
-9.6: a file with a zero byte only later than 8 KB is read-only, but its
+**When a version is kept.** PageZero keeps the text a file had before it changes
+it: on every save (and Save As over an existing file), and before Replace in
+Files, Rename Symbol, a Git discard (`Discard` in the Changes tab) and a Restore
+from the history itself. A save of text that equals the newest version adds
+nothing. A text version is not kept for a file with a zero byte in the first 8
+KB or a file over 2 MB. This is not the same test as the read-only one in
+section 9.6: a file with a zero byte only later than 8 KB is read-only, but its
 versions are kept. The copies are written in the background, so saving never
 waits for them. A save keeps the text that was on disk, so the version you are
 editing now is not in the list until the next change.
@@ -4354,18 +4370,18 @@ replaces the file's bytes with the version; an open tab of the file reloads.
 
 **The panel.** Versions are listed newest first with their age, the date, the
 action that made them (Save, Replace in Files, Rename, Git discard, Restore,
-Changed outside)
-and their size. Select one to see a diff against the text in the editor at the
-right (red lines are in that version only, green lines are in the editor now);
-Up and Down move, PageUp and PageDown scroll the diff, Left and Right scroll it
-sideways. `Restore` (Enter or a double click) puts that version into the editor
-as one edit: Undo takes it back, and a toast offers `Undo`. The file on disk is
-not written until you save, and the text you replaced is kept as a new version
-first. `Compare with Current` opens the diff in a read-only tab, `Copy` puts
-the version on the clipboard. These are also the commands
+Changed outside) and their size. Select one to see a diff against the text in
+the editor at the right (red lines are in that version only, green lines are in
+the editor now); Up and Down move, PageUp and PageDown scroll the diff, Left and
+Right scroll it sideways. `Restore` (Enter or a double click) puts that version
+into the editor as one edit: Undo takes it back, and a toast offers `Undo`. The
+file on disk is not written until you save, and the text you replaced is kept as
+a new version first. `Compare with Current` opens the diff in a read-only tab,
+`Copy` puts the version on the clipboard. These are also the commands
 `file.localHistoryRestore`, `file.localHistoryCompare` and
 `file.localHistoryCopy`. A file that has no name yet has no history. Deleted
-files come back with `Edit > Undo Delete` ([section 9](#9-the-window-and-the-editor)), not from here.
+files come back with `Edit > Undo Delete` ([section
+9](#9-the-window-and-the-editor)), not from here.
 
 **Renames and moves.** When a file is renamed or moved in the explorer, its
 local history moves with it, in the background, so the old versions are still
@@ -4373,17 +4389,19 @@ listed under the new name. If the history cannot be moved, a message says so
 and the versions stay under the old name.
 
 **Settings and limits.** `File > Settings`, row `Keep local history`, turns it
-on or off; `[history]` in `settings.toml` ([section 6](#6-settings)) sets `max_versions`
-(per file, 50), `max_days` (30) and `max_mb` (all files together, 200); the
-oldest versions go first (the newest binary copy of each file is still kept when it is larger than its share or than `max_mb`, until a newer one of that file replaces it). `File > Local History Actions > Clear Local History…`
+on or off; `[history]` in `settings.toml` ([section 6](#6-settings)) sets
+`max_versions` (per file, 50), `max_days` (30) and `max_mb` (all files together,
+200); the oldest versions go first (the newest binary copy of each file is still
+kept when it is larger than its share or than `max_mb`, until a newer one of
+that file replaces it). `File > Local History Actions > Clear Local History…`
 deletes everything after a question that names the size.
 
-**Where it is kept.** In the cache folder of PageZero ([section 21](#21-where-files-live)), under
-`history`, one folder per file named by a hash of the project path and the
-relative path (a file outside a project: its full path). Windows paths and
-CRLF text are kept as they are. A damaged index or copy is ignored, never
-shown. The operating system may empty a cache folder; the history then starts
-again.
+**Where it is kept.** In the cache folder of PageZero ([section
+21](#21-where-files-live)), under `history`, one folder per file named by a hash
+of the project path and the relative path (a file outside a project: its full
+path). Windows paths and CRLF text are kept as they are. A damaged index or copy
+is ignored, never shown. The operating system may empty a cache folder; the
+history then starts again.
 
 ### 9.5 Keyboard macros
 
@@ -4468,15 +4486,15 @@ picture, hex and disk image tabs opened from disk are looked at, not diffs.
   reloaded, the cursor (with any extra cursors and selections) and the scroll
   position stay, and the status line says
   that the file changed outside the editor and was reloaded.
-- **Tab with unsaved edits.** A toast says the file changed outside and the
-  tab has unsaved edits. `Keep mine` keeps your text, and your next save
-  overwrites the disk version without a question (the version found on disk
-  stays in the local history when it is on; with local history off, or for a
-  file that is too big or binary, it is not kept). If the file changes on disk again, the next
-  save asks the question below. `Reload (lose my edits)` takes the disk version, and
-  your edits go to the local history first when it is on and the file is not
-  too big or binary; otherwise they are lost, and the status line says they were not
-  kept. The toast comes once per change and stays until you choose.
+- **Tab with unsaved edits.** A toast says the file changed outside and the tab
+  has unsaved edits. `Keep mine` keeps your text, and your next save overwrites
+  the disk version without a question (the version found on disk stays in the
+  local history when it is on; with local history off, or for a file that is too
+  big or binary, it is not kept). If the file changes on disk again, the next
+  save asks the question below. `Reload (lose my edits)` takes the disk version,
+  and your edits go to the local history first when it is on and the file is not
+  too big or binary; otherwise they are lost, and the status line says they were
+  not kept. The toast comes once per change and stays until you choose.
 - **The file turned binary.** When the disk file is now binary (not text) and
   the tab has unsaved edits, the toast says so, and `Keep mine` does not make
   the disk version count as seen. Your next save asks `File on disk is now
@@ -4486,7 +4504,8 @@ picture, hex and disk image tabs opened from disk are looked at, not diffs.
   listed, never shown as text, compared or restored. Every other write over a
   binary file (Save As, `:w! name`, `:saveas!`, Replace in Files) keeps such a
   copy too. Binary copies use at most a fifth of the history store and are
-  dropped oldest first (the newest of each file is kept, see section 9.4); when the write queue is full the copy is written at once.
+  dropped oldest first (the newest of each file is kept, see section 9.4); when
+  the write queue is full the copy is written at once.
 - **File deleted or renamed.** The tab keeps your text and its title gets
   `(deleted)`. Save asks `Save as new file here?`; `Save as new file` writes
   the file again (and the folder, if that is gone too), `Cancel` leaves
@@ -4501,13 +4520,13 @@ picture, hex and disk image tabs opened from disk are looked at, not diffs.
   renamed" notice.
 - **Save over a newer file.** If the file changed outside since you opened or
   saved it, Save asks `File changed on disk` with `Reload (lose my edits)`,
-  `Overwrite` and `Cancel` (the default). `Overwrite` replaces the disk
-  version with yours. The question says the replaced version stays in the
-  local history only when it will: with local history off, or for a file that
-  is too big or binary, it says plainly that the version will not be kept. When you answer `File changed on disk` or `File is
-  gone` with `Overwrite`, `Save as new file` or `Reload`, whatever started
-  the save carries on: a quit, a tab close, Build, Run, Apply Changes, Save All
-  and `:wq`.
+  `Overwrite` and `Cancel` (the default). `Overwrite` replaces the disk version
+  with yours. The question says the replaced version stays in the local history
+  only when it will: with local history off, or for a file that is too big or
+  binary, it says plainly that the version will not be kept. When you answer
+  `File changed on disk` or `File is gone` with `Overwrite`, `Save as new file`
+  or `Reload`, whatever started the save carries on: a quit, a tab close, Build,
+  Run, Apply Changes, Save All and `:wq`.
 - **Line endings and unsaved edits.** A reload keeps the line endings (LF or
   CRLF) of the file. A write made by the IDE itself (a rename, a refactoring,
   a tool that writes a file) over an open tab with unsaved edits is refused
@@ -4704,7 +4723,10 @@ A click on it runs that one test (the others keep their rows). The triangle
 becomes a filled green one after a pass and a red one with a bar at its tip
 after a failure or when the test needs the ROMs. A line that has a breakpoint
 shows the breakpoint instead, and a click there toggles the breakpoint. The
-icons go away with `Clear Test Results`, and when you edit the file (a result belongs to the text that ran, so the run triangle comes back). `Run Tests` works from any file of the project: when no assembler file is shown it uses an open one, or opens the first assembler source of the build target.
+icons go away with `Clear Test Results`, and when you edit the file (a result
+belongs to the text that ran, so the run triangle comes back). `Run Tests` works
+from any file of the project: when no assembler file is shown it uses an open
+one, or opens the first assembler source of the build target.
 
 **The format.** A comment that starts with `;` (ACME, 64tass, ca65, DASM) or
 `//` (KickAssembler), then `@test`, the name in quotes, `call` and the routine,
@@ -4759,19 +4781,20 @@ and no interrupt comes.
 
 ### 10.1a Game tests (recorded input)
 
-`Build > Record Game Test` builds the project (as Run does), starts the
-program in VICE and records your joystick and typed keys frame by frame; play
-with the joystick keys set up in VICE. The emulator runs without sound while it
-records (and while tests replay), and a VICE the IDE was running is stopped
-first. While it records, the toolbar shows a red `Stop Recording` button (also
-when the toolbar is hidden) and an `Add assertion` button, the same as the two
-Build menu commands. `Stop Recording` writes `tests/play.gametest.toml` (the
-status bar says where) and opens it. Add assertions (`Build > Add Screen Assertion to
+`Build > Record Game Test` builds the project (as Run does), starts the program
+in VICE and records your joystick and typed keys frame by frame; play with the
+joystick keys set up in VICE. The emulator runs without sound while it records
+(and while tests replay), and a VICE the IDE was running is stopped first. While
+it records, the toolbar shows a red `Stop Recording` button (also when the
+toolbar is hidden) and an `Add assertion` button, the same as the two Build menu
+commands. `Stop Recording` writes `tests/play.gametest.toml` (the status bar
+says where) and opens it. Add assertions (`Build > Add Screen Assertion to
 Recording`, or by hand: memory, screen text, registers, PC range at a frame) and
 run them with Ctrl+Shift+T together with the 6502 unit tests: each file is
 replayed in VICE and the Problems panel shows the frame and the difference of a
 failed assertion. The format, the method and the limits are in
-[game-tests.md](https://github.com/pstankiewicz/pagezero/blob/main/docs/game-tests.md). Caps are in `[gametest]` of the settings.
+[game-tests.md](https://github.com/pstankiewicz/pagezero/blob/main/docs/game-tests.md).
+Caps are in `[gametest]` of the settings.
 
 ### 10.2 The 6502 scratchpad
 
@@ -5357,17 +5380,17 @@ A fast loader or a disk copier runs part of its code inside the 1541: the C64
 sends it to the drive's RAM with `M-W` and starts it with `M-E`. PageZero can
 debug that code at source level.
 
-**Mark the drive code.** Put the drive part in files of its own and assemble
-it at the drive's address. Open the file and use `Debug > Drive 8 (1541) > Mark
+**Mark the drive code.** Put the drive part in files of its own and assemble it
+at the drive's address. Open the file and use `Debug > Drive 8 (1541) > Mark
 File as Drive Code (1541)` (the same row is in the context menu of the file's
 tab; it reads `Unmark...` for a marked file). PageZero writes the name into
 `pagezero.toml` with a minimal edit (comments and line ends stay) and reloads
-the project; a list it cannot edit safely (spread over several lines) is
-left alone and the status bar says to edit it by hand. The mark counts from
-the next debug session. `Debug > Drive 8 (1541) > Switch Debug Target (Computer or Drive)` (and
-the Computer / Drive 8 buttons of the debug bar) pick the CPU the debugger
-shows. The program itself uploads and starts the drive code (`M-W`, `M-E`).
-By hand, the same is:
+the project; a list it cannot edit safely (spread over several lines) is left
+alone and the status bar says to edit it by hand. The mark counts from the next
+debug session. `Debug > Drive 8 (1541) > Switch Debug Target (Computer or
+Drive)` (and the Computer / Drive 8 buttons of the debug bar) pick the CPU the
+debugger shows. The program itself uploads and starts the drive code (`M-W`,
+`M-E`). By hand, the same is:
 
 ```toml
 [debug]
@@ -5452,29 +5475,31 @@ folder named `<name>-frames`.
 The command needs a VICE session of a C64 or C128 with the program running (not
 stopped at a breakpoint). It reads the screen through the emulator's monitor,
 which stops the machine for a moment at every frame, so the rate you pick is a
-wish: the real rate is lower and the toast tells it. Measured on a Mac with VICE 3.x (x64sc, PAL, border
-kept): asking for 50 fps gave about 46 fps (a frame every 22 ms). Every frame is stamped with
-the real time it was grabbed at, so the GIF plays at the speed of the program,
-but the program itself runs a little uneven while it is recorded. A GIF delay is
-at least 2 centiseconds. Frames are streamed to the file, so memory use stays
-low; a GIF stores only the part of the picture that changed. A recording ends
-and is kept at 64 MB of output, at 250 million pixels in all frames (use a lower
-rate or crop the border) or at 3600 frames. The colours are the Pepto palette.
+wish: the real rate is lower and the toast tells it. Measured on a Mac with VICE
+3.x (x64sc, PAL, border kept): asking for 50 fps gave about 46 fps (a frame
+every 22 ms). Every frame is stamped with the real time it was grabbed at, so
+the GIF plays at the speed of the program, but the program itself runs a little
+uneven while it is recorded. A GIF delay is at least 2 centiseconds. Frames are
+streamed to the file, so memory use stays low; a GIF stores only the part of the
+picture that changed. A recording ends and is kept at 64 MB of output, at 250
+million pixels in all frames (use a lower rate or crop the border) or at 3600
+frames. The colours are the Pepto palette.
 
 ### 11.3 VIC lines
 
-The dock tab **VIC lines** shows what the VIC-II is told on every raster line
-of one frame, and which code told it. It works in a VICE C64 or C128 session
-only; on the VIC-20, Plus/4, X16 and MEGA65 the tab is absent and the command
-says so. `Capture frame` (`debug.captureFrame`; the button of this tab and of Raster
-timeline, `Debug > Frame Capture (Raster and VIC-II)`, the command palette) records the raster
-timeline and then this table in one go, on a machine without a VIC-II only the
-timeline; the status bar says it is capturing. `Debug > Frame Capture (Raster and VIC-II) >
-Capture VIC-II Frame` (`debug.captureVICFrame`) alone runs the program for one frame with a watchpoint on every
-store to $D000-$D3FF: each write stops the program for a moment, so the frame
-is exact but not real time. Your own breakpoints are off meanwhile and the
-program runs on afterwards. The capture stops at 2000 writes or 20 seconds
-and then says it was cut short.
+The dock tab **VIC lines** shows what the VIC-II is told on every raster line of
+one frame, and which code told it. It works in a VICE C64 or C128 session only;
+on the VIC-20, Plus/4, X16 and MEGA65 the tab is absent and the command says so.
+`Capture frame` (`debug.captureFrame`; the button of this tab and of Raster
+timeline, `Debug > Frame Capture (Raster and VIC-II)`, the command palette)
+records the raster timeline and then this table in one go, on a machine without
+a VIC-II only the timeline; the status bar says it is capturing. `Debug > Frame
+Capture (Raster and VIC-II) > Capture VIC-II Frame` (`debug.captureVICFrame`)
+alone runs the program for one frame with a watchpoint on every store to
+$D000-$D3FF: each write stops the program for a moment, so the frame is exact
+but not real time. Your own breakpoints are off meanwhile and the program runs
+on afterwards. The capture stops at 2000 writes or 20 seconds and then says it
+was cut short.
 
 The strip at the top has one column per raster line: border colour, background
 colour, and below them a white mark for a line with a register write and a red
@@ -5515,12 +5540,13 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
   without `prof` the profile is sampled from the CPU history and says
   "Sampled". Cycles that the VIC steals are not in the counts.
 - **Raster timeline:** `Capture frame` (it also records the VIC lines, see
-  [section 11.3](#113-vic-lines)); `Capture Raster Timeline` alone stops the program briefly
-  several times (`profiler.timeline_captures`, default 4) and draws, for one
-  frame, which routine occupies which raster lines (312 PAL, 263 NTSC), cycle
-  exact (needs VICE 3.10). Hover shows the routine and its lines; a click opens
-  the source. A routine called `play`, or named after music or a player (or lying in a
-  tune's memory), is shown as the music player with its lines per frame.
+  [section 11.3](#113-vic-lines)); `Capture Raster Timeline` alone stops the
+  program briefly several times (`profiler.timeline_captures`, default 4) and
+  draws, for one frame, which routine occupies which raster lines (312 PAL, 263
+  NTSC), cycle exact (needs VICE 3.10). Hover shows the routine and its lines; a
+  click opens the source. A routine called `play`, or named after music or a
+  player (or lying in a tune's memory), is shown as the music player with its
+  lines per frame.
 - The results stay after the session ends and are cleared with `Clear Profile`
   and `Clear Raster Timeline`, or when the code moves after a rebuild.
 - Tunes of the project are known to the profiler: time in a tune's memory is
@@ -5684,20 +5710,22 @@ is static and misses values computed at run time.
 
 ### 12.3 The Frame X-ray
 
-`Debug > Frame Capture (Raster and VIC-II) > Frame X-ray` (`debug.frameXray`, also in the command palette)
-opens a bottom panel that draws one frame of your assembly program cycle by
-cycle: one row per raster line and one column per cycle (63 by 312 on PAL, 65
-by 263 on NTSC), coloured by who has the bus. `xray.refresh` ("Refresh Frame
-X-ray") runs the program again. The commands are disabled with a reason when no
-project is open or the project has no assembly program to read.
+`Debug > Frame Capture (Raster and VIC-II) > Frame X-ray` (`debug.frameXray`,
+also in the command palette) opens a bottom panel that draws one frame of your
+assembly program cycle by cycle: one row per raster line and one column per
+cycle (63 by 312 on PAL, 65 by 263 on NTSC), coloured by who has the bus.
+`xray.refresh` ("Refresh Frame X-ray") runs the program again. The commands are
+disabled with a reason when no project is open or the project has no assembly
+program to read.
 
-**It is a model, not VICE.** VICE's monitor can stop the machine and read
-memory but cannot say what the chip did in a given cycle, so PageZero runs the
-program on its own model: the built-in 6502 core and a model of the VIC-II bus
-timing (PAL 6569 and NTSC 6567R8). The panel says so in its first line and in
-the empty state. It shows who has the bus; it draws no pixels, sprites or
-screen. What the model contains and leaves out, its sources and how it was
-checked against VICE are in [`docs/vicxray.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/vicxray.md).
+**It is a model, not VICE.** VICE's monitor can stop the machine and read memory
+but cannot say what the chip did in a given cycle, so PageZero runs the program
+on its own model: the built-in 6502 core and a model of the VIC-II bus timing
+(PAL 6569 and NTSC 6567R8). The panel says so in its first line and in the empty
+state. It shows who has the bus; it draws no pixels, sprites or screen. What the
+model contains and leaves out, its sources and how it was checked against VICE
+are in
+[`docs/vicxray.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/vicxray.md).
 
 **What is run.** The program comes from the built-in assembler's result for the
 shown assembly file (or the first assembly target), the way the Flow view reads
@@ -6043,10 +6071,10 @@ their bits more widely; the status bar gives their number.
 
 ![The tile and map editor](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/tilemap.png)
 
-`.ctm` files of CharPad versions 1 to 7 open as a tile/map editor
-(`Tools > New Tile/Map Project...` makes a new one: type tile size and map size
-such as `4x4 40x25`, or press a preset button `1x1`, `2x1`, `1x2`, `2x2`,
-`4x2`, `2x4` or `4x4` (the map size is taken from the text, 40x25 without one); `Custom size`
+`.ctm` files of CharPad versions 1 to 7 open as a tile/map editor (`Tools > New
+Tile/Map Project...` makes a new one: type tile size and map size such as `4x4
+40x25`, or press a preset button `1x1`, `2x1`, `1x2`, `2x2`, `4x2`, `2x4` or
+`4x4` (the map size is taken from the text, 40x25 without one); `Custom size`
 sends the typed sizes, any N x M is allowed). Four areas:
 
 - **Character** (left): the pixels of the selected character, drawn with the
@@ -6258,27 +6286,26 @@ shown on it in the list; the wheel scrolls the graph and the list.
   its file strip with `assets/` or `build/` and the name of the asset, makes the
   folder when it is missing, and remembers the file for `Insert !binary`.
   Binary, SFX and routine exports keep symbolic links (the link is written
-  through) and refuse a link that leaves the project.
-  A file that exists already is never replaced silently: a question offers
-  `Replace` (never the default), `Use <name>-2` (the first free numbered name)
-  and `Cancel`, which Enter and Escape choose. Save As onto the asset's own
-  file does not ask. A tile or charset export writes a set of files
-  (`_chars.bin`, `_attribs.bin`, `_tiles.bin`, `_map.bin`, `_tilecolours.bin`,
-  `_tiletags.bin` and the `.inc` or `.h` file): the question appears when any
-  one of them exists, names the first one it found and covers the whole set.
-  `Use <name>-2` numbers the stem (`hero-2_chars.bin`, `hero-2_map.bin`, ...)
-  and the `out` of the `[[tiles]]` entry in `pagezero.toml` becomes `.../hero-2`.
-  Free names are numbered the same way everywhere (`name-2`, `name-3`), also
-  for disk exports and new graphics files. A file that is open in a tab is
-  refused while the tab has unsaved changes, and a clean tab shows the new
-  text after the write (a file open in a graphics tab must be closed first).
-  The sprite pointers tool inserts its code first and, when
-  a file is named, writes it to a free numbered name if the name is taken; the
-  multiplexer skeleton still refuses an existing file. `Show in VICE` writes
-  `build/<name>-view.prg`, so a program of the project with the same name is
-  not touched.
-  After an insert, and after `View > SID > SID: Add Tune to Project and Insert Player`, the source that received
-  the text is shown.
+  through) and refuse a link that leaves the project. A file that exists already
+  is never replaced silently: a question offers `Replace` (never the default),
+  `Use <name>-2` (the first free numbered name) and `Cancel`, which Enter and
+  Escape choose. Save As onto the asset's own file does not ask. A tile or
+  charset export writes a set of files (`_chars.bin`, `_attribs.bin`,
+  `_tiles.bin`, `_map.bin`, `_tilecolours.bin`, `_tiletags.bin` and the `.inc`
+  or `.h` file): the question appears when any one of them exists, names the
+  first one it found and covers the whole set. `Use <name>-2` numbers the stem
+  (`hero-2_chars.bin`, `hero-2_map.bin`, ...) and the `out` of the `[[tiles]]`
+  entry in `pagezero.toml` becomes `.../hero-2`. Free names are numbered the
+  same way everywhere (`name-2`, `name-3`), also for disk exports and new
+  graphics files. A file that is open in a tab is refused while the tab has
+  unsaved changes, and a clean tab shows the new text after the write (a file
+  open in a graphics tab must be closed first). The sprite pointers tool inserts
+  its code first and, when a file is named, writes it to a free numbered name if
+  the name is taken; the multiplexer skeleton still refuses an existing file.
+  `Show in VICE` writes `build/<name>-view.prg`, so a program of the project
+  with the same name is not touched. After an insert, and after `View > SID >
+  SID: Add Tune to Project and Insert Player`, the source that received the text
+  is shown.
 - After `Export Graphics as Program (.prg)` the toast has `Run in VICE`
   (C64 projects): it starts the exported program without building. After
   `Export Tiles as .bin Files` (and the plain base-name export) it has
@@ -7144,8 +7171,9 @@ You do not have to edit the file: `Settings > Real hardware` has the rows
 connection` and `Clear Ultimate password`. Click a row, type the value, press
 Enter to save or Escape to cancel. The password is hidden while you type and is
 saved in the system keychain, never in the settings file, where the system has
-one; `Clear Ultimate password` asks first (`Keep` is the default) and then removes it. The timeout is in seconds (empty means 10, at most 120),
-and `Test Ultimate connection` tries the address and password at once. Editing
+one; `Clear Ultimate password` asks first (`Keep` is the default) and then
+removes it. The timeout is in seconds (empty means 10, at most 120), and `Test
+Ultimate connection` tries the address and password at once. Editing
 `settings.toml` by hand is only a fallback.
 
 The three Ultimate commands are in the submenu `Build > Ultimate`. While Ultimate
@@ -7160,31 +7188,33 @@ key; bind one in `keymap.toml` (commands `run.ultimate`, `ultimate.test` and
 `ultimate.check`). Shift+F5 cancels a send; it cannot stop a program that
 already runs on the device.
 
-On macOS the password is kept in the Keychain and on Windows in the
-Credential Manager. Write it in `password` once; the next time an Ultimate
-command runs, PageZero moves it into the store and removes it from the
-settings file (write a new one in the file to change it). On Linux there is
-no keychain support yet (it would need a Secret Service keyring such as GNOME
-Keyring or KWallet), so the password can only live in the settings file.
-Enter on the row then asks first: `The password will be saved in the settings
-file as plain text (not encrypted), readable by your user account. Save it?`
-with `Save in settings file` and `Don't save`. After a yes the password is written to `settings.toml` as
-plain text, with file mode 0600 (only your account can read it), so use one
-that you use nowhere else. The row then shows `in the settings file`, and
-`Clear Ultimate password` asks first (`Keep` is the default) and then removes the line again (if that fails, the message
-says to delete the password line by hand). When the device answers 401 (wrong
-password), the toast has `Open Settings`, which opens Settings on the password
-row. Only addresses on the local network are accepted, over
-plain HTTP. This was tested only against a fake server ([section 25](#25-what-was-and-was-not-verified)).
+On macOS the password is kept in the Keychain and on Windows in the Credential
+Manager. Write it in `password` once; the next time an Ultimate command runs,
+PageZero moves it into the store and removes it from the settings file (write a
+new one in the file to change it). On Linux there is no keychain support yet (it
+would need a Secret Service keyring such as GNOME Keyring or KWallet), so the
+password can only live in the settings file. Enter on the row then asks first:
+`The password will be saved in the settings file as plain text (not encrypted),
+readable by your user account. Save it?` with `Save in settings file` and `Don't
+save`. After a yes the password is written to `settings.toml` as plain text,
+with file mode 0600 (only your account can read it), so use one that you use
+nowhere else. The row then shows `in the settings file`, and `Clear Ultimate
+password` asks first (`Keep` is the default) and then removes the line again (if
+that fails, the message says to delete the password line by hand). When the
+device answers 401 (wrong password), the toast has `Open Settings`, which opens
+Settings on the password row. Only addresses on the local network are accepted,
+over plain HTTP. This was tested only against a fake server ([section
+25](#25-what-was-and-was-not-verified)).
 
 ### 17.1 TeensyROM, SD cards and a real 1541
 
-Three more ways to put a build on real hardware, all in `Build > Real
-Hardware` and in the command palette. They are set in `Settings > Real
-hardware` (the keys are in `settings.toml`, table `[hardware]`; a project file
-never names a port, a folder or a program). The sources of every protocol and
-command line are in [`docs/hardware.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/hardware.md).
-None of this was tried on the real hardware ([section 25](#25-what-was-and-was-not-verified)).
+Three more ways to put a build on real hardware, all in `Build > Real Hardware`
+and in the command palette. They are set in `Settings > Real hardware` (the keys
+are in `settings.toml`, table `[hardware]`; a project file never names a port, a
+folder or a program). The sources of every protocol and command line are in
+[`docs/hardware.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/hardware.md).
+None of this was tried on the real hardware ([section
+25](#25-what-was-and-was-not-verified)).
 
 - **Send to TeensyROM** (`hardware.teensyrom`) builds the target and sends
   the `.prg` over the USB serial port of a TeensyROM cartridge, then starts
@@ -7659,8 +7689,9 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
 **Version 1.5 additions.** These were tested by the developers on macOS with
 headless tests and fakes; the points below were not tried on a real system.
 
-- **Command line** (`pagezero build`, `test`, `run`): run on macOS. The Windows behaviour (the window program that `cmd` and
-  PowerShell do not wait for, `start /wait`) was not run on Windows.
+- **Command line** (`pagezero build`, `test`, `run`): run on macOS. The Windows
+  behaviour (the window program that `cmd` and PowerShell do not wait for,
+  `start /wait`) was not run on Windows.
 - **MCP server** ([section 3.5](#35-ai-agents-mcp)): tested with scripted
   clients and a fake emulator and debugger. No real AI agent was connected
   and the emulator side was not run against a real VICE.
@@ -7676,11 +7707,11 @@ headless tests and fakes; the points below were not tried on a real system.
   their usage texts and sources. The Compare Packers times are measured on the
   built-in 6502 core, a model without ROM, interrupts or I/O, so a packer that
   depends on them is timed approximately.
-- **Spindle and trackmo builds** ([section 8.14](#814-irq-loaders-and-trackmo-builds-spindle)):
-  `spin` 3.1 was run for real on macOS only (built from source, with VICE
-  3.10). The Windows download, the Linux binaries, data file parts in a real
-  run and `tracks = 40` were not tried. Sparkle and Krill's loader are not
-  integrated.
+- **Spindle and trackmo builds** ([section
+  8.14](#814-irq-loaders-and-trackmo-builds-spindle)): `spin` 3.1 was run for
+  real on macOS only (built from source, with VICE 3.10). The Windows download,
+  the Linux binaries, data file parts in a real run and `tracks = 40` were not
+  tried. Sparkle and Krill's loader are not integrated.
 - **Game routines** ([section 7.8c](#78c-game-routines-help--game-routines)):
   nine of the ten were run in VICE; the 1351 mouse routine was not (VICE
   takes the mouse from the host). The wiring of real keys and a real mouse is
@@ -7695,10 +7726,11 @@ headless tests and fakes; the points below were not tried on a real system.
   with the real external assemblers or a program in VICE.
 - **Visual Git diff** ([section 9.1](#91-the-git-panel)): tried with
   synthetic files only, not with large real assets.
-- **Zero page allocator** ([section 8.13](#813-variables-the-zero-page-and-memory-allocator-varstoml)):
-  checked with the built-in assembler and, when asked, with the real ACME,
-  64tass, ca65 and cc65. KickAssembler, DASM and oscar64 were not tried, and
-  sources that use an allocated address as a literal are not checked.
+- **Zero page allocator** ([section
+  8.13](#813-variables-the-zero-page-and-memory-allocator-varstoml)): checked
+  with the built-in assembler and, when asked, with the real ACME, 64tass, ca65
+  and cc65. KickAssembler, DASM and oscar64 were not tried, and sources that use
+  an allocated address as a literal are not checked.
 - **Record Animation** ([section 11.2](#112-record-animation)): measured only
   against VICE 3.x on macOS (about 46 frames per second when asking for 50).
 - **Emulator process groups**: the process groups that end a MEGA65 or X16
@@ -7711,12 +7743,12 @@ headless tests and fakes; the points below were not tried on a real system.
 - **Saving and outside changes** (sections [9.4](#94-local-history) and
   [9.6](#96-changes-made-outside-the-editor)): tested on macOS with headless
   tests only. Not run on Windows: saving through a symbolic link (creating a
-  link needs a privilege there). Not run on a FAT or
-  exFAT volume: the check of file times that are only 2 seconds exact. Not run on Linux outside a container.
-  The detection of UTF-16 and UTF-32 files (they open read-only) was tested
-  with generated files only, not with files from real editors. No real `git pull`
-  or other program changed a file while the window was out of focus; the
-  tests change files from the test itself.
+  link needs a privilege there). Not run on a FAT or exFAT volume: the check of
+  file times that are only 2 seconds exact. Not run on Linux outside a
+  container. The detection of UTF-16 and UTF-32 files (they open read-only) was
+  tested with generated files only, not with files from real editors. No real
+  `git pull` or other program changed a file while the window was out of focus;
+  the tests change files from the test itself.
 - **Snippets, inline values, sticky scroll, breadcrumbs, the 6502 scratchpad
   and the Compare Packers, Flow, Variables Map and Local History panels** were
   driven by headless tests with synthetic events; no one looked at them by

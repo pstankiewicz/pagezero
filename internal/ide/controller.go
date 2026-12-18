@@ -1209,6 +1209,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			// The wait for the load runs without c.mon, each monitor call
 			// taking it on its own.
 			sysDone, err = c.startWithSys(ctx, sess, sysT, func() error { return c.deps.StartProgram(ctx, sess, res.Output) })
+			if errors.Is(err, errSysGone) {
+				if mwatch != nil {
+					mwatch.Close()
+				}
+				return c.goneStatus(sess)
+			}
 		} else {
 			err = c.deps.StartProgram(ctx, sess, res.Output)
 			c.mon.Unlock()
@@ -1341,7 +1347,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 				actx, acancel := context.WithTimeout(ctx, callTimeout)
 				defer acancel()
 				return l.dbg.sess.Autostart(actx, res.Output, so)
-			}, c.sysWaiting)
+			}, c.sysWaiting, l.sess.Exited())
 		} else {
 			actx, acancel := context.WithTimeout(ctx, callTimeout)
 			err = l.dbg.sess.Autostart(actx, res.Output, so)
@@ -1349,6 +1355,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		if err != nil {
 			c.endSession()
+			if errors.Is(err, errSysGone) {
+				return c.goneStatus(l.sess)
+			}
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1381,7 +1390,18 @@ func (c *Controller) startWithSys(ctx context.Context, sess Session, t sysTarget
 	}
 	c.mon.Unlock()
 	defer c.mon.Lock()
-	return sysWait(ctx, lockedSysIO{x, &c.mon}, t, c.sysWaiting)
+	return sysWait(ctx, lockedSysIO{x, &c.mon}, t, c.sysWaiting, sess.Exited())
+}
+
+// goneStatus is the status change for an emulator that ended by itself while
+// the program was loading: what the exit watcher publishes for it.
+func (c *Controller) goneStatus(sess Session) func(*Status) {
+	err := sess.ExitErr()
+	if err == nil {
+		return func(st *Status) { st.Kind = KindExited; st.Debug = DebugStatus{}; st.SysWaiting = false }
+	}
+	crashed := c.crashed(err, sess.Output())
+	return func(st *Status) { crashed(st); st.Debug = DebugStatus{}; st.SysWaiting = false }
 }
 
 // sysWaiting tells the status that the program is being waited for.

@@ -2,6 +2,7 @@ package ide
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -225,12 +226,15 @@ func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Jo
 		return fail(ErrNoReload)
 	}
 	d.reloaded(ctx, res)
-	err = c.restartDebug(ctx, d, res, inject)
+	err = c.restartDebug(ctx, d, res, inject, l.sess.Exited())
 	c.mu.Lock()
 	gone = c.sess != l
 	c.mu.Unlock()
 	if ctx.Err() != nil {
 		return func(st *Status) { st.Kind = KindCancelled } // stopped by the user
+	}
+	if errors.Is(err, errSysGone) {
+		return c.goneStatus(l.sess)
 	}
 	if gone {
 		// The emulator ended by itself (closed or crashed); the exit watcher
@@ -248,7 +252,7 @@ func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Jo
 }
 
 // restartDebug starts the program again inside the running debug session.
-func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.Result, inject bool) error {
+func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.Result, inject bool, gone <-chan struct{}) error {
 	ctx, cancel := context.WithTimeout(jobCtx, callTimeout)
 	defer cancel()
 	var err error
@@ -265,7 +269,7 @@ func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.R
 			// what is left of the autostart's.
 			sysDone, err = sysStart(jobCtx, debugSysIO{d.sess}, t, func() error { return d.sess.Autostart(ctx, res.Output, so) }, func() {
 				c.publish(func(st *Status) { st.Kind, st.SysWaiting = KindRunning, true }, false)
-			})
+			}, gone)
 		} else {
 			err = d.sess.Autostart(ctx, res.Output, so)
 		}
