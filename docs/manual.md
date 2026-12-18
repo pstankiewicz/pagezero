@@ -776,12 +776,15 @@ the nvim-dap, Zed, Helix and VS Code settings above are not tested.
    A machine code program that loads somewhere other than $0801 (for example
    `* = $c000`) has no BASIC `SYS` line, so VICE alone would not start it. Run and
    Debug start it for you by typing `SYS 49152` (its load address) once VICE has
-   loaded it, and the status says so. This works for C64 machine code programs
-   built to a `.prg` only. If it is not possible, the status says what to type,
-   or to add a BASIC `SYS` line, or to set the start address with the origin
-   directive of your assembler before the first instruction (`* = $c000` in
-   the built-in one). KickAssembler also has `BasicUpstart2`, which writes the
-   `SYS` line for you.
+   loaded it, and the status says so (it shows that it waits for the load, up to
+   10 seconds). This works for C64 machine code programs built to a `.prg`
+   only. A program that loads under ROM or I/O (`$A000-$BFFF`, `$D000-$FFFF`) or
+   in the zero page, stack or system area (below `$0334`) cannot be started with
+   `SYS`: the status says so at once; move the program to RAM such as `$C000`.
+   In other cases the status says what to type, or to add a BASIC `SYS` line, or
+   to set the start address with the origin directive of your assembler before
+   the first instruction (`* = $c000` in the built-in one). KickAssembler also
+   has `BasicUpstart2`, which writes the `SYS` line for you.
 
 With nothing open, the editor area shows a start screen: New Project, Open
 Folder, Open File, Try an Example, Tutorial, and a list of your recent folders.
@@ -4329,9 +4332,10 @@ before a text save replaces a file that turned binary (`Overwrite` in
 write of a `!binary` range tab, and when another program changes a file to
 binary content. The same size cap applies (2 MB) and nothing is kept when
 local history is off. The binary copies together use at most a fifth of the
-history store, and the oldest go first; the newest binary copy in the whole
-history (of any file) is the exception: it is kept even when it is bigger than
-that share, until a newer binary copy replaces it. Such a version is listed, but it is not shown as text: the
+history store, and the oldest go first. The newest binary copy of each file is
+the exception: it is kept even when it is bigger than that share or than
+`max_mb`, until a newer binary copy of the same file replaces it, so the limit
+is soft for those copies. Such a version is listed, but it is not shown as text: the
 diff area says that the version is a copy of a file that was not text and
 cannot be shown, compared or copied, and `Compare with Current` and `Copy` are
 off for it, with the reason shown. Two buttons work on the exact bytes of such
@@ -4363,7 +4367,7 @@ and the versions stay under the old name.
 **Settings and limits.** `File > Settings`, row `Keep local history`, turns it
 on or off; `[history]` in `settings.toml` ([section 6](#6-settings)) sets `max_versions`
 (per file, 50), `max_days` (30) and `max_mb` (all files together, 200); the
-oldest versions go first (a binary copy larger than its share is still kept, until a newer one replaces it). `File > Local History Actions > Clear Local History…`
+oldest versions go first (the newest binary copy of each file is still kept when it is larger than its share or than `max_mb`, until a newer one of that file replaces it). `File > Local History Actions > Clear Local History…`
 deletes everything after a question that names the size.
 
 **Where it is kept.** In the cache folder of PageZero ([section 21](#21-where-files-live)), under

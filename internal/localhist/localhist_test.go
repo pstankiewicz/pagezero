@@ -363,8 +363,8 @@ func TestAddBinarySafetyCopy(t *testing.T) {
 	}
 }
 
-// Binary safety copies have a bounded share: they evict their own oldest
-// copies and leave the text history alone.
+// Binary safety copies have a bounded share: they evict their own older
+// copies (the newest of a file always stays) and leave the text history alone.
 func TestBinaryShareKeepsTextHistory(t *testing.T) {
 	s := newStore(t)
 	s.SetLimits(Limits{MaxMB: 1}) // binary share: about 200 KB
@@ -376,7 +376,7 @@ func TestBinaryShareKeepsTextHistory(t *testing.T) {
 		s.Now = func() time.Time { return now }
 		blob := bytes.Repeat([]byte{byte(i + 1)}, 100<<10)
 		blob[0] = 0
-		if !s.AddBinary(Key("", "/a/b"+string(rune('0'+i))+".bin"), "b", blob, ActionSave) {
+		if !s.AddBinary(Key("", "/a/b.bin"), "b", blob, ActionSave) {
 			t.Fatal("not queued")
 		}
 		s.Wait()
@@ -384,14 +384,11 @@ func TestBinaryShareKeepsTextHistory(t *testing.T) {
 	if n := len(s.Versions(text)); n != 1 {
 		t.Fatalf("text versions %d, want 1", n)
 	}
-	kept := 0
-	for i := 0; i < 6; i++ {
-		kept += len(s.Versions(Key("", "/a/b"+string(rune('0'+i))+".bin")))
-	}
+	kept := len(s.Versions(Key("", "/a/b.bin")))
 	if kept < 1 || kept > 2 {
 		t.Fatalf("%d binary copies kept, want 1 or 2", kept)
 	}
-	if v := s.Versions(Key("", "/a/b5.bin")); len(v) != 1 {
+	if v := s.Versions(Key("", "/a/b.bin")); len(v) == 0 || v[0].Size != 100<<10 || v[0].Hash == "" {
 		t.Fatalf("newest binary copy lost: %+v", v)
 	}
 }
@@ -440,7 +437,61 @@ func TestAddSafeCopyLargerThanShareSurvives(t *testing.T) {
 	if v := s.Versions(k); len(v) != 1 || !v[0].Binary {
 		t.Fatalf("the copy just added is gone: %+v", v)
 	}
-	if v := s.Versions(old); len(v) != 0 {
-		t.Fatalf("the older binary copy stayed: %+v", v)
+	// The only copy of another file stays too: the limit is soft for the
+	// newest binary copy of each file.
+	if v := s.Versions(old); len(v) != 1 {
+		t.Fatalf("the only copy of another file was dropped: %+v", v)
+	}
+}
+
+// A copy larger than the whole limit (MaxMB 1, copy 1.5 MB) survives its own
+// add: the global size loop does not drop the one just added.
+func TestAddSafeCopyLargerThanWholeLimitSurvives(t *testing.T) {
+	s := newStore(t)
+	s.SetLimits(Limits{MaxMB: 1})
+	d := bytes.Repeat([]byte{7}, 1536<<10)
+	d[0] = 0
+	k := Key("", "/a/a.bin")
+	if !s.AddSafe(k, "a.bin", d, ActionReplace) {
+		t.Fatal("AddSafe refused")
+	}
+	s.Wait()
+	if v := s.Versions(k); len(v) != 1 || !v[0].Binary {
+		t.Fatalf("the copy just added is gone: %+v", v)
+	}
+}
+
+// Two files, a small limit: the bigger, newer copy of B does not remove the
+// only copy of A, but an older binary copy of A goes before its newest.
+func TestPruneKeepsNewestBinaryCopyOfEachFile(t *testing.T) {
+	s := newStore(t)
+	s.SetLimits(Limits{MaxMB: 5}) // binary share: 1 MB
+	mk := func(n int, b byte) []byte {
+		d := bytes.Repeat([]byte{b}, n)
+		d[0] = 0
+		return d
+	}
+	a, b := Key("", "/a/a.bin"), Key("", "/a/b.bin")
+	base := time.Now()
+	at := func(sec int) { s.Now = func() time.Time { return base.Add(time.Duration(sec) * time.Second) } }
+	at(0)
+	s.AddSafe(a, "a.bin", mk(300<<10, 1), ActionReplace)
+	s.Wait()
+	at(1)
+	s.AddSafe(a, "a.bin", mk(300<<10, 2), ActionReplace)
+	s.Wait()
+	at(2)
+	s.AddSafe(b, "b.bin", mk(1536<<10, 3), ActionReplace) // bigger than the share
+	s.Wait()
+	if v := s.Versions(b); len(v) != 1 {
+		t.Fatalf("B lost its copy: %+v", v)
+	}
+	va := s.Versions(a)
+	if len(va) != 1 || !va[0].Binary {
+		t.Fatalf("A must keep exactly its newest copy: %+v", va)
+	}
+	c, err := s.Content(a, va[0])
+	if err != nil || c[1] != 2 {
+		t.Fatalf("A kept the wrong copy: %v", err)
 	}
 }
