@@ -83,6 +83,10 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Save All, Build, Run, Apply and `:wqall` ask the same questions as Save; several at once make one question. `Save all` in the quit dialog asks for a name for new unsaved files.
 - Save after undoing past an outside reload asks before it overwrites the outside version, which stays in the local history. A failed save names the folder or the file and offers Save As. A file with mixed line endings gives one notice per tab.
 - Extra cursors and selections are kept when an open file is reloaded after an outside change.
+- The Effects editor has undo and redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). `N`, `D`, `X`, a changed value, a rename and a click are each one step; 200 steps are kept. See manual section 15.8.
+- Quit, close project, switch project and Close All ask about unsaved sound effects and hex or binary tab edits, not only documents; `Save all` in that question saves them too.
+- File > Save All asks Save As for each new Untitled tab in turn; Cancel stops, and the status line lists the saved names.
+- The message that a replaced version is not kept in local history now says the file is too big or binary.
 - The find bar (replace field, filter, Replace in Files) is reachable by Tab.
 - Buttons that act on a selected item are off when a list is empty. An Encyclopedia search with no result clears the entry.
 - After a question closes, the keyboard returns to the field that had it.
