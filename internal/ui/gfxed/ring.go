@@ -33,6 +33,8 @@ const (
 	grpMeta                        // the name, tag and sizes of a tile
 	grpTileLive                    // live editing of a tile/map project
 	grpMapStop                     // the map of a tile/map project
+	grpMuxList                     // the placements of the multiplexer
+	grpMuxGraph                    // the raster lines of the multiplexer
 )
 
 // ringAdd puts the control into the ring, draws its focus ring when it is
@@ -221,6 +223,10 @@ func (e *Editor) ringKey(gtx layout.Context, ke key.Event) bool {
 			return false
 		}
 		c := e.ringList[e.ring]
+		if c.kind == cMuxList || c.kind == cMuxGraph {
+			e.muxKey(gtx, c.kind, ke.Name)
+			return true
+		}
 		if c.kind == cStep {
 			if c.act != nil && !c.off && ke.Name != key.NameHome && ke.Name != key.NameEnd {
 				d := 1

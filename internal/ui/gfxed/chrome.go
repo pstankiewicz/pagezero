@@ -32,16 +32,18 @@ import (
 type ctlKind uint8
 
 const (
-	cIcon    ctlKind = iota // a square icon button; a toggle when tog
-	cButton                 // a button with a label and an optional icon
-	cSeg                    // one part of a segmented control: parts in a row with the same seg share a frame
-	cStep                   // a stepper: minus, the value, plus (act gets -1 or +1)
-	cText                   // a label
-	cSwatch                 // a C64 colour swatch
-	cSlot                   // a colour slot: its swatch, its name and its colour
-	cGap                    // the end of a group
-	cBreak                  // the end of a line
-	cMapStop                // the map of a tile/map project as a stop of the ring
+	cIcon     ctlKind = iota // a square icon button; a toggle when tog
+	cButton                  // a button with a label and an optional icon
+	cSeg                     // one part of a segmented control: parts in a row with the same seg share a frame
+	cStep                    // a stepper: minus, the value, plus (act gets -1 or +1)
+	cText                    // a label
+	cSwatch                  // a C64 colour swatch
+	cSlot                    // a colour slot: its swatch, its name and its colour
+	cGap                     // the end of a group
+	cBreak                   // the end of a line
+	cMapStop                 // the map of a tile/map project as a stop of the ring
+	cMuxList                 // the placement list of the multiplexer panel as a stop
+	cMuxGraph                // the raster graph of the multiplexer panel as a stop
 )
 
 // actFn is the action of a control; arg is the control's arg (a stepper
