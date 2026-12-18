@@ -99,7 +99,7 @@ type menuState struct {
 	ctx     bool   // pop is a context menu, not a dropdown of the bar
 	// prev is who held the keyboard when a context menu opened; closing the
 	// menu gives it back there (B32-B2), not always to the editor.
-	prev event.Tag
+	prev    event.Tag
 	scrim   hit
 	tag     hit // the keyboard focus tag
 	focus   bool
@@ -378,7 +378,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(ok, whyGeneric)
 	case ide.CmdGitInit:
 		return gate(s.gp.state == gpsNotRepo || s.gp.state == gpsUnknown && s.trustTarget() != "", whyGeneric)
-	case ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:
+	case ide.CmdGitToggleAmend, ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:
 		return gate(s.gp.state == gpsOK || !s.gp.visible, whyGeneric)
 	case ide.CmdSIDPlayPause:
 		return gate(s.sid.sess != nil && s.sid.sess.Tune() != nil, whyGeneric)
@@ -548,7 +548,7 @@ func (s *state) initMenu() {
 		}},
 		{s.tr.T("menu_git"), func() []menuItem {
 			return join(cmds(ide.CmdGitToggle, ide.CmdGitRefresh), sepItem,
-				cmds(ide.CmdGitCommit, ide.CmdGitStageAll, ide.CmdGitUnstageAll), sepItem,
+				cmds(ide.CmdGitCommit, ide.CmdGitToggleAmend, ide.CmdGitStageAll, ide.CmdGitUnstageAll), sepItem,
 				cmds(ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush), sepItem,
 				cmds(ide.CmdGitBranches, ide.CmdGitNewBranch, ide.CmdGitMerge, ide.CmdGitRebase, ide.CmdGitHistory), sepItem,
 				cmds(ide.CmdGitTags, ide.CmdGitNewTag, ide.CmdGitPushTags), sepItem,

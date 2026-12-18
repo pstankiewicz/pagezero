@@ -10,12 +10,14 @@ const (
 	CmdGitRefresh Command = "git.refresh"
 	// CmdGitCommit moves to the commit message of the panel (the commit
 	// itself is the button, or this command again with a message typed).
-	CmdGitCommit     Command = "git.commit"
-	CmdGitStageAll   Command = "git.stageAll"
-	CmdGitUnstageAll Command = "git.unstageAll"
-	CmdGitFetch      Command = "git.fetch"
-	CmdGitPull       Command = "git.pull"
-	CmdGitPush       Command = "git.push"
+	CmdGitCommit Command = "git.commit"
+	// CmdGitToggleAmend turns "amend the last commit" on or off in the panel.
+	CmdGitToggleAmend Command = "git.toggleAmend"
+	CmdGitStageAll    Command = "git.stageAll"
+	CmdGitUnstageAll  Command = "git.unstageAll"
+	CmdGitFetch       Command = "git.fetch"
+	CmdGitPull        Command = "git.pull"
+	CmdGitPush        Command = "git.push"
 	// CmdGitBranches and CmdGitHistory show those tabs of the panel;
 	// CmdGitNewBranch asks for a name and switches to the new branch.
 	CmdGitBranches  Command = "git.branches"
@@ -66,7 +68,7 @@ const (
 
 // GitCommands lists them in menu order.
 var GitCommands = []Command{
-	CmdGitToggle, CmdGitRefresh, CmdGitCommit, CmdGitStageAll, CmdGitUnstageAll,
+	CmdGitToggle, CmdGitRefresh, CmdGitCommit, CmdGitToggleAmend, CmdGitStageAll, CmdGitUnstageAll,
 	CmdGitFetch, CmdGitPull, CmdGitPush,
 	CmdGitBranches, CmdGitNewBranch, CmdGitMerge, CmdGitHistory,
 	CmdGitTags, CmdGitNewTag, CmdGitPushTags, CmdGitStash, CmdGitStashes,

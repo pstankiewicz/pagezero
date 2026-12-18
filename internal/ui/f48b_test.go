@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"pagezero/internal/i18n"
+	"pagezero/internal/ide"
 	"strings"
 	"testing"
 
@@ -85,5 +87,83 @@ func TestToastCloseReturnsFocusToPanel(t *testing.T) {
 	h.press(key.NameUpArrow, 0)
 	if h.s.probs.Selected() == before {
 		t.Fatal("Up did not move the panel selection")
+	}
+}
+
+// The message box and the Amend toggle are stops of the Git panel ring
+// (B32-P1, B32-P2): Tab and Shift+Tab leave the box, Escape goes back to the
+// list and keeps the text, Space on Amend toggles it.
+func TestGitMessageBoxRingAndAmend(t *testing.T) {
+	gitEnvUI(t)
+	root := gitProject(t)
+	h, cfg := gitWindow(t, root)
+	h.showGit(cfg, root)
+	gp := &h.s.gp
+	src := h.router.Source()
+	h.frame()
+	h.frame()
+	if !src.Focused(&gp.tag) {
+		t.Fatal("list not focused")
+	}
+	h.press(key.NameTab, 0)
+	if !src.Focused(&gp.msg) {
+		t.Fatal("Tab from the list did not reach the message box")
+	}
+	gp.msg.SetText("draft")
+	h.press(key.NameEscape, 0)
+	if !src.Focused(&gp.tag) || gp.msg.Text() != "draft" {
+		t.Fatalf("Escape: list focused %v text %q", src.Focused(&gp.tag), gp.msg.Text())
+	}
+	h.press(key.NameTab, 0)
+	h.press(key.NameTab, 0)
+	if !src.Focused(&gp.amendTag) {
+		t.Fatal("Tab from the message box did not reach Amend")
+	}
+	h.press(key.NameSpace, 0)
+	if !gp.amend {
+		t.Fatal("Space did not toggle Amend")
+	}
+	h.press(key.NameTab, key.ModShift)
+	if !src.Focused(&gp.msg) {
+		t.Fatal("Shift+Tab from Amend did not reach the message box")
+	}
+	h.press(key.NameTab, key.ModShift)
+	if !src.Focused(&gp.tag) {
+		t.Fatal("Shift+Tab from the message box did not reach the list")
+	}
+	h.press(key.NameTab, key.ModShift)
+	if !src.Focused(&gp.amendTag) {
+		t.Fatal("Shift+Tab from the list did not reach Amend")
+	}
+	h.press(key.NameTab, 0)
+	if !src.Focused(&gp.tag) {
+		t.Fatal("Tab from Amend did not reach the list")
+	}
+	if gp.msg.Text() != "draft" {
+		t.Fatalf("text %q", gp.msg.Text())
+	}
+}
+
+func TestGitToggleAmendCommand(t *testing.T) {
+	gitEnvUI(t)
+	root := gitProject(t)
+	h, cfg := gitWindow(t, root)
+	h.showGit(cfg, root)
+	if h.s.gp.amend {
+		t.Fatal("amend on at start")
+	}
+	h.s.disp.Do(ide.CmdGitToggleAmend)
+	if !h.s.gp.amend {
+		t.Fatal("command did not turn amend on")
+	}
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.s.tr = tr
+		if h.s.cmdTitle(ide.CmdGitToggleAmend) == "" || strings.HasPrefix(h.s.cmdTitle(ide.CmdGitToggleAmend), "cmd_") {
+			t.Errorf("%s: no title", lang)
+		}
 	}
 }
