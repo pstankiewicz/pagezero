@@ -1,19 +1,21 @@
 # Audit 32, area B: UI and interaction (f27-int)
 
-Status: in progress (draft committed early; see Not checked at the end). Branch f48-audit-b from f27-int (de8abdf8).
+Status: partial (see Not checked). Branch f48-audit-b from f27-int (de8abdf8).
 
 Method: throwaway tests in the ui headless harness (deleted before the final commit), code reading.
 
 ## Key findings (read first)
 
-Totals: BUG 2, PROBLEM 3, PROPOSAL 0.
+Totals: BUG 2, PROBLEM 4, PROPOSAL 0.
 
 1. B32-B1 BUG: Ctrl+. with the keyboard in the Problems panel offers the fixes of the caret line, not of the selected row.
 2. B32-B2 BUG: after the quick fix menu closes (applied or Escape), the keyboard is in the editor, not in the panel. Enter or Down then act on the document (Enter inserts a newline).
 3. B32-P1 PROBLEM: Git panel message box is a keyboard trap (Tab, Shift+Tab, Escape do nothing).
 4. B32-P2 PROBLEM: Git "Amend" toggle is mouse only (no command, no key).
 5. B32-P3 PROBLEM: after the last toast closes, focus goes to the editor, not to the panel that had it.
-6. Checked, fine: git list keys (Space, Delete asks with Cancel default, Esc), focus return after modal to git list and explorer (delete, F2), toast keyboard, Edit undo state follows the document.
+6. B32-P4 PROBLEM: in the Polish palette, English titles are fuzzy-matched loosely: "run" lists "Szukanie: wyrazenie regularne" (score 8) and "Pomoc: procedury do gier" (score -8).
+7. Audit 31 B re-check: B31-P1 FIXED (history note wraps), B31-P2 FIXED (bars mark uses TextSecondary), B31-N1 FIXED (score bands), B31-N2 FIXED (help buttons on the ring, origin note), B31-N3 FIXED (keywords below titles, English words in PL). Regressed: none. The six tests of f47b_test.go pass.
+8. Checked, fine: git list keys (Space, Delete asks with Cancel default, Esc), focus return after modal to git list and explorer (delete, F2), toast keyboard, Edit undo state follows the document.
 
 ## Items
 
@@ -32,6 +34,15 @@ gitpanel_view.go builds Commit, Commit and push, Amend as zones; Commit has git.
 ### B32-P3 PROBLEM (S) Focus after toasts goes to the editor
 Repro: Problems panel focused, Focus Notifications, Escape until the stack is empty: focus is in the editor, Down moves the editor caret. Same pattern as B32-B2: `refocus` knows only the editor. Fix: remember the previous focus tag (shared helper with B32-B2).
 
+### B32-P4 PROBLEM (S) Polish palette: loose English matches
+Probe PL ">run": rows "Uruchom testy" (10), "Szukanie: wyrazenie regularne" (8, English "Find: regular expression" contains r-u-n as a subsequence), "Pomoc: procedury do gier" (-8, negative score). ">build" lists "Eksportuj utwor trackera i zbuduj" (16) before "Zbuduj" (29) because both are in one band and the first is enabled. Titles in the window language ("zapisz", "otworz", "cofnij", "pomoc") are fine. Fix: drop alt (English) matches below a minimum score, or allow the English title only as a prefix or word match. Test: ">run" in PL has no regex row.
+
 ## Not checked
 
-(updated at the end)
+- Dialog Tab rings: only the existing tests (TestEveryDialogButtonIsInTheRing) were relied on, not rerun.
+- 200 % scale outside the tile/map editor.
+- Themes on new controls (history note, help panel focus ring); only the bars mark code was read.
+- Windows/Linux key names in tooltips and menus (by code).
+- Right click and mouse paths in the Problems panel beyond reading the code (right click does nothing in the panel).
+- Real missing-start build was probed (one row, quick fix menu offers "Add *= $c000 at the top" from the editor); the fix was not applied from the panel.
+- Edit menu undo state: only the git message box case (Ctrl+Z there undoes the box text while the menu shows the document's undo state; harmless).
