@@ -797,7 +797,14 @@ func (s *state) notTextNotice(doc *document.Document) {
 
 // notTextMsg says why the document is read-only.
 func (s *state) notTextMsg(doc *document.Document) string {
-	return s.tr.TF("notext_"+doc.NotText, map[string]any{"Name": doc.Name()})
+	args := map[string]any{"Name": doc.Name()}
+	switch doc.NotText {
+	case "utf16":
+		return s.tr.TF("notext_utf16", args)
+	case "utf32":
+		return s.tr.TF("notext_utf32", args)
+	}
+	return s.tr.TF("notext_nul", args)
 }
 
 // dialectWhy says in words why a BASIC extension image is unusable.

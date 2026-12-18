@@ -522,11 +522,11 @@ func (s *state) closeTab(g *group, i int) {
 			s.dropTab(g, j)
 		}
 	}
-	key := "modal_unsaved_close_off"
+	msg := s.tr.TF("modal_unsaved_close_off", map[string]any{"Name": name})
 	if t.od != nil && s.histKeepsDoc(t.od) {
-		key = "modal_unsaved_close"
+		msg = s.tr.TF("modal_unsaved_close", map[string]any{"Name": name})
 	}
-	s.showModal(s.tr.T("modal_unsaved_title"), s.tr.TF(key, map[string]any{"Name": name}),
+	s.showModal(s.tr.T("modal_unsaved_title"), msg,
 		modalBtn{label: s.tr.T("btn_save"), def: true, act: func() {
 			s.extResume(func() {
 				switch {
@@ -852,14 +852,16 @@ func splitDirs(path string) []string {
 // one file gets its own singular wording, several get the count. kept adds
 // that "Don't Save" leaves the text in local history.
 func unsavedMessage(tr *i18n.Localizer, n int, list string, kept bool) string {
-	suffix := "_off"
-	if kept {
-		suffix = ""
+	args := map[string]any{"N": n, "Names": list}
+	switch {
+	case n == 1 && kept:
+		return tr.TF("modal_unsaved_one", args)
+	case n == 1:
+		return tr.TF("modal_unsaved_one_off", args)
+	case kept:
+		return tr.TF("modal_unsaved_many", args)
 	}
-	if n == 1 {
-		return tr.TF("modal_unsaved_one"+suffix, map[string]any{"Names": list})
-	}
-	return tr.TF("modal_unsaved_many"+suffix, map[string]any{"N": n, "Names": list})
+	return tr.TF("modal_unsaved_many_off", args)
 }
 
 // histKeepsDoc says whether discarding the unsaved text of od leaves a copy
