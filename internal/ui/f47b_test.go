@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/io/key"
+
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 )
@@ -121,6 +123,52 @@ func TestPaletteKeywordsRankBelowTitles(t *testing.T) {
 			if len(palRowsOf(h, q)) == 0 {
 				t.Errorf("%q: %q finds nothing", lang, q)
 			}
+		}
+	}
+}
+
+// B31-N2: the buttons of the help panel are stops of the keyboard: Tab
+// reaches them, Enter or Space press them.
+func TestHelpPanelButtonsByKeyboard(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.asm": " inc $d020\n"}, "main.asm")
+	h.at("inc")
+	h.press(key.NameF1, 0)
+	hp := &h.s.help
+	if hp.example == "" || hp.encQuery == "" {
+		t.Fatalf("page has no buttons: %q %q", hp.example, hp.encQuery)
+	}
+	hp.focusReq = true
+	h.frame()
+	h.frame()
+	// Tab: Encyclopedia first (reading order), then Insert example.
+	h.press(key.NameTab, 0)
+	h.press(key.NameTab, 0)
+	before := h.s.doc.Buf.Len()
+	h.press(key.NameSpace, 0)
+	if h.s.doc.Buf.Len() <= before {
+		t.Fatalf("Space on Insert example inserted nothing (status %q)", h.s.status)
+	}
+	if !strings.Contains(string(h.s.doc.Buf.Bytes()), "skip rts") {
+		t.Errorf("text lost: %q", h.s.doc.Buf.Bytes())
+	}
+}
+
+// B31-N2: Insert says when it left the origin line out.
+func TestInsertExampleSaysOriginLeftOut(t *testing.T) {
+	for lang, want := range map[string]string{"en": "left out", "pl": "Pominięto"} {
+		h := memProject(t, lang, map[string]string{"main.asm": "* = $0801\n inc $d020\n"}, "main.asm")
+		h.at("inc")
+		h.press(key.NameF1, 0)
+		h.s.insertHelpExample()
+		if !strings.Contains(h.s.status, want) {
+			t.Errorf("%s: status %q", lang, h.s.status)
+		}
+		h2 := memProject(t, lang, map[string]string{"main.asm": " inc $d020\n"}, "main.asm")
+		h2.at("inc")
+		h2.press(key.NameF1, 0)
+		h2.s.insertHelpExample()
+		if strings.Contains(h2.s.status, want) {
+			t.Errorf("%s: status %q without a cut", lang, h2.s.status)
 		}
 	}
 }

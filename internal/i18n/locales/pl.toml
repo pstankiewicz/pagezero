@@ -3353,6 +3353,7 @@ assist_help_regs = "**Rejestry i stos** w chwili zatrzymania programu:"
 
 help_insert_example = "Wstaw przykład"
 help_example_inserted = "Przykład wstawiono w miejscu kursora."
+help_example_inserted_noorigin = "Przykład wstawiono w miejscu kursora. Pominięto jego wiersz z adresem startowym: plik już ma swój."
 help_no_example = "Ta strona pomocy nie ma przykładu albo nie ma otwartego edytora."
 cmd_help_encyclopedia = "Pomoc: encyklopedia…"
 enc_title = "Encyklopedia"

@@ -274,15 +274,20 @@ func (s *state) insertHelpExample() {
 	ed := t.ed
 	text := s.help.example
 	off := ed.CaretOffset()
+	cut := false
 	if helpref.HasOrigin(string(t.od.doc.Buf.Slice(0, off, nil))) {
 		// the file sets its start address above: the example's own would
 		// start a second block
 		text = helpref.StripOrigin(text)
+		cut = text != s.help.example
 	}
 	if off > 0 && t.od.doc.Buf.Slice(off-1, off, nil)[0] != '\n' {
 		text = "\n" + text
 	}
 	ed.InsertText(text)
 	s.status = s.tr.T("help_example_inserted")
+	if cut {
+		s.status = s.tr.T("help_example_inserted_noorigin")
+	}
 	s.focus = true
 }
