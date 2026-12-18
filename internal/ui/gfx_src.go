@@ -321,11 +321,12 @@ func (s *state) binRangeSave(t *gfxTab) bool {
 	}
 	if !bl.kept {
 		bl.kept = true
-		key := "gfx_saved_binary_at_once"
-		if !keeps {
-			key = "gfx_saved_binary_at_once_nohist" // history off or file too big
+		args := map[string]any{"Name": bl.ref.Path}
+		if keeps {
+			ed.SetStatus(s.tr.TF("gfx_saved_binary_at_once", args))
+		} else { // history off or file too big
+			ed.SetStatus(s.tr.TF("gfx_saved_binary_at_once_nohist", args))
 		}
-		ed.SetStatus(s.tr.TF(key, map[string]any{"Name": bl.ref.Path}))
 	}
 	ed.MarkSaved()
 	return true
