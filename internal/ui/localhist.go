@@ -1006,6 +1006,9 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 		if textSpy != nil {
 			textSpy(txt)
 		}
+		if textClipSpy != nil && s.textW(gtx, txt, unit.Sp(12)) > w {
+			textClipSpy(txt)
+		}
 		lb := material.Label(s.th, unit.Sp(12), txt)
 		lb.Color, lb.MaxLines, lb.Truncator = c, 1, "…"
 		g := gtx
@@ -1077,7 +1080,11 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 	dw := size.X - dx - pad
 	switch {
 	case p.diff == nil:
-		label(dx, p.headerH, dw, s.histNote(), tok().TextSecondary)
+		// A note is prose: it wraps by measured width (a binary version's
+		// note says what the version can do, so it must stay readable).
+		for i, l := range s.wrapW(gtx, s.histNote(), unit.Sp(12), dw, max(p.vis, 1)) {
+			label(dx, p.headerH+i*p.rowH, dw, l, tok().TextSecondary)
+		}
 	default:
 		longest := 0
 		for i := 0; i < p.vis && p.dtop+i < len(p.diff); i++ {
