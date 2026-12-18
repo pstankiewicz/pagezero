@@ -127,8 +127,8 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The Effects tab never replaces a `music/effects.sfx` it could not read without asking (Save, Save All, Build, quit); the old file goes to the local history. Its save asks about a read-only file and a file changed outside as other saves do, and keeps the file's own line ending.
 - A picture edited in a `!binary` range asks once before it writes a read-only file and keeps a copy of the file in the local history before the first write, also a file with a zero byte (marked binary).
 - A hex or picture file opened through a link or another spelling of its path opens in the tab that already shows it.
-- Run and Debug of a machine code program with no BASIC SYS line (for example at `$c000`, like the help examples) start it by typing SYS at its load address; the status says where, or what to type when it cannot.
-- A binary safety copy bigger than the binary share of the local history is no longer pruned by its own add; an older binary copy goes instead. The INC help example now shows its counter in the border colour.
+- Run and Debug of a machine code program with no BASIC SYS line (for example at `$c000`, like the help examples) start it by typing SYS at its load address; the status says it is waiting for the load, then where it started. A program that loads under ROM or I/O, or in the zero page, stack or system area, is told at once that SYS cannot start it. A load that does not show up in 10 s is not an error: Debug keeps its session.
+- A binary safety copy bigger than the binary share of the local history is no longer pruned by its own add; an older binary copy goes instead, also when the history limit is smaller than the copy. The INC help example now shows its counter in the border colour.
 
 ## [1.4.0] - 2026-12-15
 

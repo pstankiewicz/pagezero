@@ -444,12 +444,21 @@ func (s *state) describe(st ide.Status) string {
 		if st.X16 {
 			return s.tr.T("status_x16_launching")
 		}
+		if st.SysWaiting {
+			return s.tr.T("status_sys_waiting")
+		}
 		return s.tr.T("status_launching")
 	case ide.KindRunning:
 		if st.MEGA65 && st.MEGA65Onboarding {
 			return s.tr.T("status_mega65_onboarding")
 		}
 		if st.Debug.Active {
+			if st.SysWaiting {
+				return s.tr.T("status_sys_waiting")
+			}
+			if st.NoStart {
+				return s.runningText(st) + " " + s.describeDebug(st.Debug)
+			}
 			if st.SysStarted {
 				// Said once, with the first status of the session.
 				args := map[string]any{"Hex": fmt.Sprintf("%04X", st.SysStart), "Dec": st.SysStart}
@@ -841,8 +850,10 @@ func (s *state) runningText(st ide.Status) string {
 	switch {
 	case st.SysStarted:
 		return s.tr.TF("status_started_sys", args)
+	case st.NoStart && st.SysUnder:
+		return s.tr.TF("status_sys_under", args)
 	case st.NoStart && st.SysStart != 0:
-		return s.tr.TF("status_not_started_sys", args)
+		return s.tr.TF("status_sys_not_in_memory", args)
 	case st.NoStart:
 		return s.tr.T("status_no_start")
 	}

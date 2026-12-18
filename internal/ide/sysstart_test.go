@@ -31,6 +31,7 @@ type fakeSysIO struct {
 	at      uint16
 	loadAt  int // the read that finds the program (0: never)
 	reads   int
+	writes  []uint16 // addresses written, in order
 	fed     []string
 	failFed error
 }
@@ -42,12 +43,22 @@ func (f *fakeSysIO) ReadMem(_ context.Context, addr uint16, n int) ([]byte, erro
 	if f.loadAt > 0 && f.reads >= f.loadAt {
 		copy(f.mem[f.at:], f.prg)
 	}
-	return append([]byte(nil), f.mem[addr:int(addr)+n]...), nil
+	out := append([]byte(nil), f.mem[addr:int(addr)+n]...)
+	for i := range out {
+		// What the CPU sees: BASIC ROM, I/O and KERNAL cover the RAM there.
+		if a := int(addr) + i; (a >= 0xA000 && a < 0xC000) || a >= 0xD000 {
+			out[i] = 0x60
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeSysIO) WriteMem(_ context.Context, addr uint16, data []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	for i := range data {
+		f.writes = append(f.writes, addr+uint16(i))
+	}
 	copy(f.mem[addr:], data)
 	return nil
 }
@@ -66,7 +77,7 @@ func TestSysStartTypesSysAfterTheLoad(t *testing.T) {
 	x := &fakeSysIO{prg: head, at: 0xC000, loadAt: 3}
 	copy(x.mem[0xC000:], head)
 	launched := false
-	ok, err := sysStart(context.Background(), x, sysTarget{Addr: 0xC000, Head: head, Need: true}, func() error { launched = true; return nil })
+	ok, err := sysStart(context.Background(), x, sysTarget{Addr: 0xC000, Head: head, Need: true}, func() error { launched = true; return nil }, nil)
 	if err != nil || !ok || !launched {
 		t.Fatalf("ok=%v err=%v launched=%v", ok, err, launched)
 	}
@@ -81,7 +92,7 @@ func TestSysStartTypesSysAfterTheLoad(t *testing.T) {
 func TestSysStartGivesUpWhenNothingLoads(t *testing.T) {
 	fastSys(t)
 	x := &fakeSysIO{prg: []byte{1, 2}, at: 0xC000}
-	ok, err := sysStart(context.Background(), x, sysTarget{Addr: 0xC000, Head: []byte{1, 2}, Need: true}, func() error { return nil })
+	ok, err := sysStart(context.Background(), x, sysTarget{Addr: 0xC000, Head: []byte{1, 2}, Need: true}, func() error { return nil }, nil)
 	if err != nil || ok || len(x.fed) != 0 {
 		t.Fatalf("ok=%v err=%v typed %q", ok, err, x.fed)
 	}
@@ -91,7 +102,7 @@ func TestSysStartLaunchError(t *testing.T) {
 	fastSys(t)
 	x := &fakeSysIO{}
 	boom := errors.New("boom")
-	if ok, err := sysStart(context.Background(), x, sysTarget{Addr: 0xC000, Head: []byte{1}}, func() error { return boom }); ok || !errors.Is(err, boom) {
+	if ok, err := sysStart(context.Background(), x, sysTarget{Addr: 0xC000, Head: []byte{1}}, func() error { return boom }, nil); ok || !errors.Is(err, boom) {
 		t.Fatalf("ok=%v err=%v", ok, err)
 	}
 }
@@ -117,14 +128,67 @@ func TestSysTargetOf(t *testing.T) {
 		{"stub.prg", stub, false, false, 0},
 		{"nosys.prg", []byte{0x01, 0x08, 0xA9, 0x00, 0x60}, false, true, 0},
 		{"short.prg", []byte{0x00, 0xC0}, false, true, 0},
+		{"a000.prg", []byte{0x00, 0xA0, 0xEE, 0x09, 0xC0, 0x60}, false, true, 0xA000},
+		{"d000.prg", []byte{0x00, 0xD0, 0xEE, 0x09, 0xC0, 0x60}, false, true, 0xD000},
+		{"e000.prg", []byte{0x00, 0xE0, 0xEE, 0x09, 0xC0, 0x60}, false, true, 0xE000},
+		{"cross.prg", []byte{0xFC, 0x9F, 1, 2, 3, 4, 5, 6, 7, 8}, false, true, 0x9FFC},
+		{"zp.prg", []byte{0x01, 0x00, 0xEE, 0x09, 0xC0, 0x60}, false, true, 0x0001},
+		{"buf.prg", []byte{0x00, 0x03, 0xEE, 0x09, 0xC0, 0x60}, false, true, 0x0300},
+		{"tape.prg", []byte{0x34, 0x03, 0xEE, 0x09, 0xC0, 0x60}, true, false, 0x0334},
+		{"ram9fff.prg", []byte{0xF0, 0x9F, 1, 2, 3, 4, 5, 6, 7, 8}, true, false, 0x9FF0},
+		{"cffc.prg", []byte{0xFC, 0xCF, 1, 2, 3, 4, 5, 6, 7, 8}, false, true, 0xCFFC},
 	} {
 		got := sysTargetOf(write(c.name, c.prg), c64)
-		if got.Need != c.need || got.Hint != c.hint || got.Addr != c.addr {
+		if got.Need != c.need || got.Hint != c.hint || got.Addr != c.addr || got.Under != (c.hint && c.addr != 0) {
 			t.Errorf("%s: %+v", c.name, got)
 		}
 	}
 	if got := sysTargetOf(&build.Result{Language: project.LangBASIC, Output: filepath.Join(dir, "c000.prg")}, c64); got.Need || got.Hint {
 		t.Errorf("a BASIC program: %+v", got)
+	}
+}
+
+// noLoadSession is a debug session whose autostart loads nothing.
+type noLoadSession struct{ *idetest.Session }
+
+func (noLoadSession) Autostart(context.Context, string, debugger.AutostartOptions) error { return nil }
+
+func TestSysStartTimeoutKeepsDebugSession(t *testing.T) {
+	fastSys(t)
+	r := newRig(t, map[string]string{"a.asm": c000Src}, zpasmProject)
+	fake := idetest.New()
+	r.attachFn = func(debugger.Options) (DebugSession, error) { return noLoadSession{fake}, nil }
+	r.ctl.deps.SysIO = func(Session) (SysIO, error) { return nil, errors.New("unused") }
+	r.startDebug()
+	st := r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy })
+	if st.Kind != KindRunning || st.SysStarted || !st.NoStart || st.SysWaiting || st.Err != nil {
+		t.Fatalf("status %+v", st)
+	}
+	if fake.Count("KeyboardFeed") != 0 {
+		t.Fatalf("typed: %q", fake.Calls())
+	}
+	r.ctl.Shutdown()
+}
+
+// A load under ROM or in I/O is told at once: no check byte written, no wait.
+func TestMachineRunUnderROMSaysSoAtOnce(t *testing.T) {
+	for _, org := range []string{"$a000", "$d000", "$e000"} {
+		r := newRig(t, map[string]string{"a.asm": "*=" + org + "\n rts\n"}, zpasmProject)
+		x := &fakeSysIO{at: 0xA000}
+		r.ctl.deps.WatchMachine = func(context.Context, Session, debugger.MachineWatchOptions) (MachineWatcher, error) {
+			return &fakeWatch{}, nil
+		}
+		r.ctl.deps.StartProgram = func(context.Context, Session, string) error { return nil }
+		r.ctl.deps.SysIO = func(Session) (SysIO, error) { return x, nil }
+		begin := time.Now()
+		r.start(true)
+		st := r.wait("running", func(st Status) bool { return st.Kind == KindRunning && !st.Busy })
+		if !st.NoStart || !st.SysUnder || st.SysStarted || time.Since(begin) > 5*time.Second {
+			t.Fatalf("%s: status %+v after %v", org, st, time.Since(begin))
+		}
+		if len(x.writes) != 0 || len(x.fed) != 0 || x.reads != 0 {
+			t.Fatalf("%s: touched the emulator: writes %v reads %d typed %q", org, x.writes, x.reads, x.fed)
+		}
 	}
 }
 

@@ -776,8 +776,12 @@ the nvim-dap, Zed, Helix and VS Code settings above are not tested.
    A machine code program that loads somewhere other than $0801 (for example
    `* = $c000`) has no BASIC `SYS` line, so VICE alone would not start it. Run and
    Debug start it for you by typing `SYS 49152` (its load address) once VICE has
-   loaded it, and the status says so. If that is not possible, the status says
-   what to type, or to add a `SYS` line with `basicupstart`.
+   loaded it, and the status says so (it shows that it waits for the load, up to
+   10 seconds). A program that loads under ROM or I/O (`$A000-$BFFF`,
+   `$D000-$FFFF`) or in the zero page, stack or system area (below `$0334`) cannot
+   be started with `SYS`: the status says so at once, and the program should move
+   to RAM such as `$C000`. In other cases the status says what to type, or to add
+   a `SYS` line with `basicupstart`.
 
 With nothing open, the editor area shows a start screen: New Project, Open
 Folder, Open File, Try an Example, Tutorial, and a list of your recent folders.

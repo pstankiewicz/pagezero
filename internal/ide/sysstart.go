@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"pagezero/internal/build"
@@ -32,7 +33,10 @@ type SysIO interface {
 
 // How the SYS start waits; tests shorten them.
 var (
-	sysLoadWait = 15 * time.Second
+	// sysLoadWait is the budget of the wait for the load. It is its own and
+	// shorter than callTimeout, so a program that never shows up ends in
+	// NoStart, not in a context error.
+	sysLoadWait = 10 * time.Second
 	sysPoll     = 100 * time.Millisecond
 	sysSettle   = 400 * time.Millisecond
 )
@@ -47,6 +51,17 @@ type sysTarget struct {
 	// Need is set when the program must be started by SYS; Hint when it has
 	// no start that PageZero can find or make (the user is told).
 	Need, Hint bool
+	// Under is set (with Hint) when the load address is where SYS cannot
+	// start a program or where the check byte would do harm: Addr is it.
+	Under bool
+}
+
+// sysUnsafe says whether SYS cannot start a program at addr, or writing the
+// check byte there would hit something else than RAM the program owns: zero
+// page, stack, the BASIC input buffer and vectors ($0200-$0333, where the
+// typed SYS line goes), BASIC ROM ($A000-$BFFF) and I/O, KERNAL ($D000-$FFFF).
+func sysUnsafe(addr int) bool {
+	return addr < 0x0334 || (addr >= 0xA000 && addr < 0xC000) || addr >= 0xD000
 }
 
 // sysTargetOf looks at the built PRG of a machine code run on a C64.
@@ -77,20 +92,42 @@ func sysTargetOf(res *build.Result, mach machine.Profile) sysTarget {
 	if int(load)+len(head) > 0x10000 {
 		return sysTarget{Hint: true}
 	}
+	for i := range max(len(head), 1) {
+		if sysUnsafe(int(load) + i) {
+			return sysTarget{Addr: load, Hint: true, Under: true}
+		}
+	}
 	return sysTarget{Addr: load, Head: append([]byte(nil), head...), Need: true}
 }
 
 // sysStart runs launch (which makes VICE load the program) and then types SYS
 // once the program is in memory. It reports whether the program was started.
-func sysStart(ctx context.Context, x SysIO, t sysTarget, launch func() error) (bool, error) {
-	// The load is noticed by the program's first bytes appearing at its
-	// address: put something else there first, so that an earlier run of
-	// the same program does not look like this one.
-	if err := x.WriteMem(ctx, t.Addr, []byte{^t.Head[0]}); err != nil {
+// wait, when set, is called once the program is launched and the wait for the
+// load begins.
+func sysStart(ctx context.Context, x SysIO, t sysTarget, launch func() error, wait func()) (bool, error) {
+	if err := sysArm(ctx, x, t); err != nil {
 		return false, err
 	}
 	if err := launch(); err != nil {
 		return false, err
+	}
+	return sysWait(ctx, x, t, wait)
+}
+
+// sysArm puts a check byte where the program will load: the load is noticed
+// by the program's first bytes appearing at its address, so something else
+// must be there first, or an earlier run of the same program would look like
+// this one.
+func sysArm(ctx context.Context, x SysIO, t sysTarget) error {
+	return x.WriteMem(ctx, t.Addr, []byte{^t.Head[0]})
+}
+
+// sysWait waits for the program to appear in memory, within sysLoadWait,
+// then types SYS. It reports false without an error when the program did not
+// appear in time.
+func sysWait(ctx context.Context, x SysIO, t sysTarget, wait func()) (bool, error) {
+	if wait != nil {
+		wait()
 	}
 	deadline := time.Now().Add(sysLoadWait)
 	for {
@@ -123,6 +160,31 @@ func sysStart(ctx context.Context, x SysIO, t sysTarget, launch func() error) (b
 		return false, err
 	}
 	return true, nil
+}
+
+// lockedSysIO takes mu around each call, so that the wait for the load does
+// not keep the monitor from its other users.
+type lockedSysIO struct {
+	x  SysIO
+	mu sync.Locker
+}
+
+func (l lockedSysIO) ReadMem(ctx context.Context, addr uint16, n int) ([]byte, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.x.ReadMem(ctx, addr, n)
+}
+
+func (l lockedSysIO) WriteMem(ctx context.Context, addr uint16, data []byte) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.x.WriteMem(ctx, addr, data)
+}
+
+func (l lockedSysIO) Feed(ctx context.Context, text string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.x.Feed(ctx, text)
 }
 
 // monitorSysIO is SysIO over the binary monitor of a launched VICE.
@@ -165,7 +227,9 @@ func (m monitorSysIO) Feed(ctx context.Context, text string) error {
 type debugSysIO struct{ d DebugSession }
 
 func (d debugSysIO) ReadMem(ctx context.Context, addr uint16, n int) ([]byte, error) {
-	v, err := d.d.ReadMemory(ctx, "", addr, n)
+	cctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	v, err := d.d.ReadMemory(cctx, "", addr, n)
 	return v.Data, err
 }
 

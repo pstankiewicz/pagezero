@@ -613,7 +613,7 @@ func (s *Store) pruneAllLocked(now time.Time) {
 			if v := d.idx.Versions[0]; d.dir == keepDir && v.B && v.H == keepHash && v.T == keepT {
 				continue
 			}
-			if (oldest == nil || d.idx.Versions[0].T < oldest.idx.Versions[0].T) {
+			if oldest == nil || d.idx.Versions[0].T < oldest.idx.Versions[0].T {
 				oldest = d
 			}
 		}

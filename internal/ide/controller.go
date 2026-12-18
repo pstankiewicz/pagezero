@@ -493,6 +493,11 @@ type Status struct {
 	SysStart   uint16
 	SysStarted bool
 	NoStart    bool
+	// SysUnder is set with NoStart when the program loads where SYS cannot
+	// start it (zero page, stack, ROM, I/O); SysStart is that address.
+	// SysWaiting is set while PageZero waits for the program to load.
+	SysUnder   bool
+	SysWaiting bool
 
 	// X16 is set when the last run went to x16emu (a Commander X16
 	// project) rather than VICE: KindLaunching, KindRunning, KindExited,
@@ -985,7 +990,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		st.X16, st.MEGA65 = false, false
 		st.Runtime = nil
 		st.RuntimeSeq++
-		st.SysStarted, st.NoStart = false, false
+		st.SysStarted, st.NoStart, st.SysUnder, st.SysWaiting = false, false, false, false
 	}, false)
 	sysT := sysTarget{}
 	if c.deps.SysIO != nil && (job.Run || job.Debug) {
@@ -1169,11 +1174,13 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		mwatch := c.startMachineWatch(ctx, sess, res)
 		var err error
 		if sysT.Need && c.deps.SysIO != nil {
+			// The wait for the load runs without c.mon, each monitor call
+			// taking it on its own.
 			sysDone, err = c.startWithSys(ctx, sess, sysT, func() error { return c.deps.StartProgram(ctx, sess, res.Output) })
 		} else {
 			err = c.deps.StartProgram(ctx, sess, res.Output)
+			c.mon.Unlock()
 		}
-		c.mon.Unlock()
 		if err != nil {
 			if mwatch != nil {
 				mwatch.Close()
@@ -1274,7 +1281,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		if l.dbg != nil {
 			st.Debug = l.dbg.Status()
 		}
-		st.SysStart, st.SysStarted = sysT.Addr, sysDone
+		st.SysStart, st.SysStarted, st.SysUnder, st.SysWaiting = sysT.Addr, sysDone, sysT.Under, false
 		st.NoStart = sysT.Hint || (sysT.Need && !sysDone && l.dbg == nil)
 	}, false)
 	if reused == nil {
@@ -1285,23 +1292,27 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	if l.dbg != nil {
 		// Now the program starts: the points are in place.
-		actx, acancel := context.WithTimeout(ctx, callTimeout)
 		so := startOptions(res, mach)
 		so.Inject = loader != ""
 		var err error
 		if res.Language == project.LangCart {
+			actx, acancel := context.WithTimeout(ctx, callTimeout)
 			err = l.dbg.sess.Reset(actx, true)
+			acancel()
 		} else if sysT.Need {
 			// No BASIC SYS line: hold the watchpoints back until the CPU
 			// reaches the load address, then start it there.
 			so.StartAddr, so.HasStartAddr = sysT.Addr, true
-			sysDone, err = sysStart(actx, debugSysIO{l.dbg.sess}, sysT, func() error {
+			sysDone, err = sysStart(ctx, debugSysIO{l.dbg.sess}, sysT, func() error {
+				actx, acancel := context.WithTimeout(ctx, callTimeout)
+				defer acancel()
 				return l.dbg.sess.Autostart(actx, res.Output, so)
-			})
+			}, c.sysWaiting)
 		} else {
+			actx, acancel := context.WithTimeout(ctx, callTimeout)
 			err = l.dbg.sess.Autostart(actx, res.Output, so)
+			acancel()
 		}
-		acancel()
 		if err != nil {
 			c.endSession()
 			if ctx.Err() != nil {
@@ -1311,7 +1322,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		if sysT.Need {
 			c.publish(func(st *Status) {
-				st.SysStart, st.SysStarted, st.NoStart = sysT.Addr, sysDone, !sysDone
+				st.SysStart, st.SysStarted, st.NoStart, st.SysWaiting = sysT.Addr, sysDone, !sysDone, false
 			}, false)
 		}
 	}
@@ -1323,11 +1334,25 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 // did; when the emulator cannot be driven, launch alone runs and the user is
 // told to start the program.
 func (c *Controller) startWithSys(ctx context.Context, sess Session, t sysTarget, launch func() error) (bool, error) {
+	defer c.mon.Unlock() // c.mon is held on entry and not on return
 	x, err := c.deps.SysIO(sess)
 	if err != nil {
 		return false, launch()
 	}
-	return sysStart(ctx, x, t, launch)
+	if err := sysArm(ctx, x, t); err != nil {
+		return false, err
+	}
+	if err := launch(); err != nil {
+		return false, err
+	}
+	c.mon.Unlock()
+	defer c.mon.Lock()
+	return sysWait(ctx, lockedSysIO{x, &c.mon}, t, c.sysWaiting)
+}
+
+// sysWaiting tells the status that the program is being waited for.
+func (c *Controller) sysWaiting() {
+	c.publish(func(st *Status) { st.SysWaiting = true }, false)
 }
 
 // missingDialect says why a program's BASIC extension cannot be loaded.

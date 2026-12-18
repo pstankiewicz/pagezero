@@ -217,14 +217,18 @@ func (c *Controller) restartDebug(d *Debug, res *build.Result, inject bool) erro
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	var err error
+	var t sysTarget
+	sysDone := false
 	if res.Language == project.LangCart {
 		err = d.sess.Reset(ctx, true)
 	} else {
 		so := startOptions(res, d.mach)
 		so.Inject = inject
-		if t := sysTargetOf(res, d.mach); t.Need && !inject && c.deps.SysIO != nil {
+		if t = sysTargetOf(res, d.mach); t.Need && !inject && c.deps.SysIO != nil {
 			so.StartAddr, so.HasStartAddr = t.Addr, true
-			_, err = sysStart(ctx, debugSysIO{d.sess}, t, func() error { return d.sess.Autostart(ctx, res.Output, so) })
+			// The wait for the load has its own budget (sysLoadWait), not
+			// what is left of the autostart's.
+			sysDone, err = sysStart(context.Background(), debugSysIO{d.sess}, t, func() error { return d.sess.Autostart(ctx, res.Output, so) }, c.sysWaiting)
 		} else {
 			err = d.sess.Autostart(ctx, res.Output, so)
 		}
@@ -232,7 +236,14 @@ func (c *Controller) restartDebug(d *Debug, res *build.Result, inject bool) erro
 	if err != nil {
 		return fmt.Errorf("restarting the program: %w", err)
 	}
-	c.publish(func(st *Status) { st.Debug = d.Status() }, false)
+	c.publish(func(st *Status) {
+		st.Debug = d.Status()
+		st.SysWaiting = false
+		if t.Need || t.Hint {
+			st.SysStart, st.SysStarted, st.SysUnder = t.Addr, sysDone, t.Under
+			st.NoStart = t.Hint || !sysDone
+		}
+	}, false)
 	return nil
 }
 
