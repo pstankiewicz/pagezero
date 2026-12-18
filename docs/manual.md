@@ -4400,8 +4400,8 @@ tabs.
   stays in the local history when it is on; with local history off, or for a
   file that is too big or binary, it is not kept). If the file changes on disk again, the next
   save asks the question below. `Reload (lose my edits)` takes the disk version, and
-  your edits go to the local history first when it is on and the file is at
-  most 2 MB; otherwise they are lost, and the status line says they were not
+  your edits go to the local history first when it is on and the file is not
+  too big or binary; otherwise they are lost, and the status line says they were not
   kept. The toast comes once per change
   and stays until you choose.
 - **File deleted or renamed.** The tab keeps your text and its title gets
@@ -4441,8 +4441,8 @@ says what went wrong when it cannot save:
 - If you undo past a reload caused by an outside change and then save, Save
   asks before it overwrites the version that came from outside. That version
   is kept in the local history ([section 9.4](#94-local-history)) when local
-  history is on and the file is at most 2 MB; the question says so, or says
-  the version will not be kept.
+  history is on and the file is not too big or binary; the question says so,
+  or says the version will not be kept.
 - A save that fails names the folder or the file that is the problem and
   offers `Save As` to write the text somewhere else.
 - A file with mixed line endings (LF and CRLF) gives one notice per tab, the
@@ -4457,8 +4457,24 @@ says what went wrong when it cannot save:
   was never saved (Untitled), one `Save As` after the other; when all are
   saved, the quit goes on. Cancel in a `Save As` stops the quit.
 - `File > Save All` does the same: it asks `Save As` for each new Untitled
-  tab in turn, Cancel stops, and the status line lists the saved names (the
-  first four, then `...`).
+  tab in turn, Cancel stops, and after the walk the status line lists the
+  saved names (the first four, then `…`); a new tab shows the name you gave
+  it. Two files with the same name are told apart by the shortest folder that
+  differs, as `main.asm (src)` and `main.asm (lib)`; the unsaved question does
+  the same.
+- Closing a tab with `Save`, and `:wq`, on a new Untitled tab ask `Save As`
+  and then close the tab. Cancel in the `Save As` keeps the tab.
+- `Don't Save` on a text file keeps the discarded text in the local history,
+  as `Reload (lose my edits)` does. The question says so
+  only when it will be kept: not with local history off, for a file that is
+  too big or binary, or for a new Untitled tab, which has no file.
+- If `Save all` in the quit dialog cannot save the sound effects (the folder
+  is not writable, for example), the status line and a toast say why, and the
+  quit stops.
+- A file that is not text (it has zero bytes, or starts with a UTF-16 or
+  UTF-32 byte order mark) opens read-only, with a notice and an `Open as hex`
+  button. Save, Save As and `:w` never write it as text, so its bytes stay as
+  they are. A text file in Latin-1 or another 8-bit set is still text.
 - The question about unsaved work (on quit, close project, switch project and
   Close All) lists documents, picture and disk tabs, hex or binary tabs and the
   sound effects of the Effects tab; `Save all` saves every one of them.
@@ -4476,6 +4492,9 @@ says what went wrong when it cannot save:
   the build and says why. New Untitled tabs are skipped.
 - `:w!` saves a read-only file without asking. It still asks about a link that
   leaves the project and about a newer version of the file on disk.
+- `Edit > Undo` and `Edit > Redo` follow the shown tab: a text tab with
+  nothing to undo has them off, and hex, picture and disk tabs and the
+  Effects editor have them on when they have a step to take back or repeat.
 
 A file that is touched or rewritten with the same content gives no notice. For
 a tab without unsaved edits the file is compared with the text of the tab. For
@@ -4486,7 +4505,7 @@ file with unsaved edits a touch is reported as a change. On file systems with
 2-second timestamps, a rewrite of the same size is still found when the window
 gets the focus.
 
-When local history is on (and the file is at most 2 MB), the version found on
+When local history is on (and the file is not too big or binary), the version found on
 disk is kept in the local history ([section 9.4](#94-local-history)) with the
 action `Changed outside`, so it can be brought back with `Restore`.
 
@@ -5752,6 +5771,13 @@ drawn while you do not use the editor.
 - **Live edit in VICE:** with a running program, enable `Live in VICE`, give
   an address (or a label of the last build), and each change is written to the
   emulator's memory.
+- **Keyboard and palette**: `Tab` and `Shift+Tab` walk the buttons around the
+  canvas (tools, flip, shift, mode switches, colour slots and the 16 swatches),
+  `Enter` or `Space` presses the one with the ring (`Shift+Enter` on a swatch
+  sets the paper of a bitmap), `Escape` goes back to the canvas. The command
+  palette has `Graphics: Shift Left/Right/Up/Down`, `Graphics: Next Colour`,
+  `Graphics: Previous Colour` (the chosen colour slot) and `Graphics: Toggle
+  Multicolour` (character sets).
 - **Export as PNG** (`Tools > Export Graphics as PNG...`).
 - **Sprite pointers** (`Tools > Export Sprite Pointers...`, for a sprite set): a tool
   dialog with its own fields: the address of the sprite blocks (a multiple of

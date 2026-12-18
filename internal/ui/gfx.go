@@ -114,6 +114,28 @@ func (s *state) registerGfxCommands() {
 	s.disp.On(ide.CmdGfxImport, s.startImport)
 	s.disp.On(ide.CmdGfxOpen, s.askOpen)
 	s.disp.On(ide.CmdGfxNextTab, s.nextTab)
+	for c, d := range map[ide.Command]int{ide.CmdGfxShiftLeft: 0, ide.CmdGfxShiftRight: 1, ide.CmdGfxShiftUp: 2, ide.CmdGfxShiftDown: 3} {
+		s.disp.On(c, func() {
+			if t := s.curGfx(); t != nil {
+				t.ed.ShiftBy(d)
+			}
+		})
+	}
+	s.disp.On(ide.CmdGfxColourNext, func() {
+		if t := s.curGfx(); t != nil {
+			t.ed.StepColour(1)
+		}
+	})
+	s.disp.On(ide.CmdGfxColourPrev, func() {
+		if t := s.curGfx(); t != nil {
+			t.ed.StepColour(-1)
+		}
+	})
+	s.disp.On(ide.CmdGfxMulti, func() {
+		if t := s.curGfx(); t != nil {
+			t.ed.ToggleMulti()
+		}
+	})
 	s.disp.On(ide.CmdGfxExportPNG, s.askExportPNG)
 	s.disp.On(ide.CmdGfxD018, s.askD018)
 	s.disp.On(ide.CmdGfxExportPRG, s.askExportPRG)

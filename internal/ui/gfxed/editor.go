@@ -63,6 +63,8 @@ type history interface {
 	Undo() bool
 	Redo() bool
 	UndoDepth() int
+	UndoSteps() int
+	RedoDepth() int
 	TakeChanges() []gfx.Patch
 	ClearChanges()
 	Bytes(gfx.Part) []byte
@@ -192,11 +194,17 @@ type Editor struct {
 	tipSince                                                      time.Time
 	tipCtl                                                        ctl
 	tipR                                                          image.Rectangle
-	tipSet, tipSide, sideNow                                      bool
-	propScroll                                                    int
-	visR                                                          image.Rectangle // where controls can be seen
-	propHit                                                       hit
-	now                                                           time.Time
+	// The keyboard ring of the chrome: Tab walks the controls drawn in the
+	// last frame (ringList), the one at ring (-1: the canvas) shows its
+	// ring and Enter or Space presses it. ringBuild collects this frame's.
+	ring                     int
+	ringList                 []ctl
+	ringBuild                []ctl
+	tipSet, tipSide, sideNow bool
+	propScroll               int
+	visR                     image.Rectangle // where controls can be seen
+	propHit                  hit
+	now                      time.Time
 	// KeyText formats a key for the tooltips with the window's keymap;
 	// nil shows none.
 	KeyText func(key.Name, key.Modifiers) string
@@ -224,7 +232,7 @@ func (e *Editor) Fork() *Editor {
 	if e.owner != nil {
 		o = e.owner
 	}
-	v := &Editor{tr: e.tr, Kind: e.Kind, Name: e.Name, File: e.File,
+	v := &Editor{ring: -1, tr: e.tr, Kind: e.Kind, Name: e.Name, File: e.File,
 		cs: e.cs, ts: e.ts, ss: e.ss, bm: e.bm, tm: e.tm, fl: e.fl, nf: e.nf, h: e.h,
 		LiveAddr: -1, ScreenAddr: e.ScreenAddr, pal: e.pal, ink: e.ink, paper: e.paper, chr: e.chr,
 		hits: map[string]*hit{}, owner: o, shared: o.shared,
@@ -242,7 +250,7 @@ func (e *Editor) Fork() *Editor {
 // NewEditor makes an editor for a model: *gfx.Charset, *gfx.TextScreen,
 // *gfx.SpriteSet or *gfx.Bitmap.
 func NewEditor(tr Translator, model any) (*Editor, error) {
-	e := &Editor{tr: tr, LiveAddr: -1, ScreenAddr: live.ScreenRAM, pal: &screen.Pepto, ink: 1, chr: 1,
+	e := &Editor{ring: -1, tr: tr, LiveAddr: -1, ScreenAddr: live.ScreenRAM, pal: &screen.Pepto, ink: 1, chr: 1,
 		hits: map[string]*hit{}}
 	e.mux.sel, e.mux.line = -1, -1
 	e.shared = &sharedGen{}
@@ -330,6 +338,12 @@ func (e *Editor) Modified() bool { return e.h.UndoDepth() != e.savedDepth }
 
 // Rev changes whenever the asset or what is drawn of it changed.
 func (e *Editor) Rev() int { return e.rev }
+
+// CanUndo says whether Undo has a change to revert.
+func (e *Editor) CanUndo() bool { return e.h.UndoSteps() > 0 }
+
+// CanRedo says whether Redo has a change to apply again.
+func (e *Editor) CanRedo() bool { return e.h.RedoDepth() > 0 }
 
 // Undo reverts the last change.
 func (e *Editor) Undo() bool {

@@ -774,7 +774,33 @@ func (s *state) openFile(path string) (*openDoc, error) {
 	if err != nil {
 		return nil, err
 	}
+	if doc.NotText != "" {
+		s.notTextNotice(doc)
+	}
 	return s.add(doc), nil
+}
+
+// notTextNotice tells that a file opened read-only because a text save would
+// change its bytes, and offers the hex tab.
+func (s *state) notTextNotice(doc *document.Document) {
+	path := doc.Path
+	s.status = s.notTextMsg(doc)
+	s.notify(notice{kind: toastWarning, key: "not-text:" + path, text: s.status, acts: []toastAct{{
+		label: s.tr.T("notext_open_hex"), primary: true,
+		act: func() { s.openBin(path, false) },
+	}}})
+}
+
+// notTextMsg says why the document is read-only.
+func (s *state) notTextMsg(doc *document.Document) string {
+	args := map[string]any{"Name": doc.Name()}
+	switch doc.NotText {
+	case "utf16":
+		return s.tr.TF("notext_utf16", args)
+	case "utf32":
+		return s.tr.TF("notext_utf32", args)
+	}
+	return s.tr.TF("notext_nul", args)
 }
 
 // dialectWhy says in words why a BASIC extension image is unusable.

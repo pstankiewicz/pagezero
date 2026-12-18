@@ -70,6 +70,12 @@ func (e *Editor) filters() []event.Filter {
 		key.Filter{Focus: e, Name: key.NameDeleteBackward},
 		key.Filter{Focus: e, Name: key.NameDeleteForward},
 		key.Filter{Focus: e, Name: key.NameEscape},
+		key.Filter{Focus: e, Name: key.NameTab, Optional: key.ModShift},
+	}
+	if e.ring >= 0 && e.ring < len(e.ringList) {
+		for _, n := range []key.Name{key.NameReturn, key.NameEnter, key.NameSpace} {
+			fs = append(fs, key.Filter{Focus: e, Name: n, Optional: key.ModShift})
+		}
 	}
 	// Shift moves a screen at a time in the map of a tile project.
 	var opt key.Modifiers
@@ -139,6 +145,9 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 		if !ok || ke.State != key.Press {
 			continue
 		}
+		if e.ringKey(gtx, ke) {
+			continue
+		}
 		if e.plainKey(ke) {
 			gtx.Execute(op.InvalidateCmd{})
 			continue
@@ -204,6 +213,8 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 	size := gtx.Constraints.Max
 	rowH := gtx.Dp(26)
 	e.layout.rowH = rowH
+	e.ringList = append(e.ringList[:0], e.ringBuild...)
+	e.ringBuild = e.ringBuild[:0]
 	e.handleKeys(gtx)
 	e.handleAddrEditors(gtx)
 

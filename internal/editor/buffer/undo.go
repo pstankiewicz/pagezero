@@ -233,6 +233,9 @@ func (b *Buffer) Redo() (int, bool) {
 // of the Vim mode, for example).
 func (b *Buffer) UndoLen() int { return len(b.undo) }
 
+// RedoLen returns the number of undone steps that Redo can apply again.
+func (b *Buffer) RedoLen() int { return len(b.redo) }
+
 // JoinSince joins every step recorded after the first n (see UndoLen) into
 // one, which Undo reverts at once. The joined step never merges with later
 // typing. The selections stored with the steps are kept: those before the

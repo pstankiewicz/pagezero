@@ -156,6 +156,10 @@ type toastUI struct {
 	// start-up and raise the peak memory).
 	leaving []*toast
 	frames  int
+	// hidden says the last frame kept the stack back because it could not
+	// be placed clear of the open dialog (a short window): the clocks stop
+	// and the stack shows again when the dialog closes.
+	hidden bool
 }
 
 // notify shows a toast and returns it.
@@ -545,10 +549,10 @@ func (s *state) layoutToasts(gtx layout.Context) {
 		}
 	}
 	if len(u.list) == 0 {
-		u.hover, u.rect = false, image.Rectangle{}
+		u.hover, u.hidden, u.rect = false, false, image.Rectangle{}
 		return
 	}
-	if next := u.tick(gtx.Now, u.hover || u.focused); !next.IsZero() {
+	if next := u.tick(gtx.Now, u.hover || u.focused || u.hidden); !next.IsZero() {
 		gtx.Execute(op.InvalidateCmd{At: next})
 	}
 	shown := u.shown()
@@ -578,6 +582,14 @@ func (s *state) layoutToasts(gtx layout.Context) {
 	}
 	top := max(bottom-total, margin)
 	u.rect = toastClearOf(image.Rect(right-w, top, right, bottom), dlg, margin)
+	u.hidden = false
+	if !dlg.Empty() && u.rect.Overlaps(dlg) && quietStack(shown) {
+		// No room beside or above the dialog: a plain note over its buttons
+		// is worse than a note that waits, so the stack waits (B27-N3).
+		// Toasts with a button, errors and warnings stay where they are.
+		u.rect, u.hidden = image.Rectangle{}, true
+		return
+	}
 	top, bottom = u.rect.Min.Y, u.rect.Max.Y
 	right = u.rect.Max.X
 
@@ -620,6 +632,20 @@ func (s *state) toastReserve(gtx layout.Context) int {
 	}
 	margin := gtx.Dp(theme.Space3)
 	return h + 2*margin + gtx.Dp(statusBarDp)
+}
+
+// quietStack says every toast can wait until a dialog closes: a hint, or a
+// plain note (information or success with no action).
+func quietStack(shown []*toast) bool {
+	for _, t := range shown {
+		if t.hint != "" {
+			continue // a hint of the next step can wait
+		}
+		if len(t.acts) > 0 || (t.kind != toastInfo && t.kind != toastSuccess) {
+			return false
+		}
+	}
+	return true
 }
 
 // toastClearOf moves the stack r so that it does not cover the dialog box

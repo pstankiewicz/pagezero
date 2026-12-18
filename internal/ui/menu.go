@@ -263,8 +263,11 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(true, whyGeneric)
 	case ide.CmdGameTestStop, ide.CmdGameTestAddAssert:
 		return gate(s.gt.rec != nil, whyGeneric)
-	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG:
+	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG,
+		ide.CmdGfxShiftLeft, ide.CmdGfxShiftRight, ide.CmdGfxShiftUp, ide.CmdGfxShiftDown, ide.CmdGfxColourNext, ide.CmdGfxColourPrev:
 		return gate(gfxTab, whyGfx)
+	case ide.CmdGfxMulti:
+		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindCharset, whyGfx)
 	case ide.CmdToolAnimTable, ide.CmdGfxExportPointers:
 		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindSprites, whyGfx)
 	case ide.CmdGfxD018:
@@ -285,15 +288,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	case ide.CmdEditOpenSnippets:
 		return gate(code && s.userSnippetDir() != "", whyFile)
 	case ide.CmdEditUndo:
-		if t := s.fgroup().cur(); t != nil && t.dt != nil {
-			return gate(t.dt.writable() && len(t.dt.undo) > 0, whyGeneric)
-		}
-		return gate(code, whyGeneric)
+		return gate(s.canStep(false), whyGeneric)
 	case ide.CmdEditRedo:
-		if t := s.fgroup().cur(); t != nil && t.dt != nil {
-			return gate(t.dt.writable() && len(t.dt.redo) > 0, whyGeneric)
-		}
-		return gate(code, whyGeneric)
+		return gate(s.canStep(true), whyGeneric)
 	case ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll,
 		ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove, ide.CmdEditAddCaretBelow,
 		ide.CmdEditCollapseCarets, ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev,
@@ -394,6 +391,7 @@ func c64OnlyCommand(c ide.Command) bool {
 	switch c {
 	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdHWTeensyROM, ide.CmdHWDisk1541, ide.CmdHWTeensyROMTest, ide.CmdHWDriveTest, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject,
 		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxInsertBinary, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI, ide.CmdGfxD018,
+		ide.CmdGfxShiftLeft, ide.CmdGfxShiftRight, ide.CmdGfxShiftUp, ide.CmdGfxShiftDown, ide.CmdGfxColourNext, ide.CmdGfxColourPrev, ide.CmdGfxMulti,
 		ide.CmdBuildComparePackers, ide.CmdToolMux:
 		return true
 	}
@@ -561,7 +559,8 @@ func (s *state) initMenu() {
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
 				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,
 				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
-				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdToolAnimTable, ide.CmdToolMux, ide.CmdGfxD018, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportAsm, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary))
+				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdToolAnimTable, ide.CmdToolMux, ide.CmdGfxD018, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportAsm, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary), sepItem,
+				cmds(ide.CmdGfxShiftLeft, ide.CmdGfxShiftRight, ide.CmdGfxShiftUp, ide.CmdGfxShiftDown, ide.CmdGfxColourNext, ide.CmdGfxColourPrev, ide.CmdGfxMulti))
 		}},
 		{s.tr.T("menu_music"), func() []menuItem {
 			return join(cmds(ide.CmdMusicToggle, ide.CmdSFXToggle), sepItem,
