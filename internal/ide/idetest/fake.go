@@ -32,6 +32,8 @@ type Session struct {
 	snaps map[string][0x10000]byte
 	// Mem is the memory every read serves (all banks).
 	Mem [0x10000]byte
+	// ReadGate, when set, makes every ReadMemory block until it is closed.
+	ReadGate chan struct{}
 	// Fail, when set, is returned by the commands that talk to VICE.
 	Fail error
 	// Hist is the execution history History serves, oldest first; HistErr,
@@ -297,6 +299,9 @@ func (s *Session) SetRegister(_ context.Context, name string, value uint16) erro
 // ReadMemory implements ide.DebugSession.
 func (s *Session) ReadMemory(_ context.Context, bank string, addr uint16, n int) (debugger.MemoryView, error) {
 	s.record("ReadMemory %s %04x %d", bank, addr, n)
+	if g := s.ReadGate; g != nil {
+		<-g // a slow monitor: ignores the context until released
+	}
 	if s.Fail != nil {
 		return debugger.MemoryView{}, s.Fail
 	}

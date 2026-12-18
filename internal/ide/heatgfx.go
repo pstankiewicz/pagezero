@@ -33,6 +33,7 @@ type heatState struct {
 	watching  uint64 // the token of the running poller, 0 for none
 	watchStop context.CancelFunc
 	nextWatch uint64
+	lastDone  chan struct{} // closed when the latest poller has returned (tests wait on it)
 	diffMu    sync.Mutex
 
 	// The exact write layer: watchpoints on a chosen range (writecount.go).
@@ -110,11 +111,16 @@ func (d *Debug) diffRAM(ctx context.Context) error {
 		return err
 	}
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	if ctx.Err() != nil {
+		// Cancelled while the read was in flight (the poller was stopped):
+		// the result is stale, apply nothing.
+		return ctx.Err()
+	}
 	if h.prev != nil {
 		h.m.AddChanges(h.prev, cur)
 	}
 	h.prev = cur
-	h.mu.Unlock()
 	return nil
 }
 
@@ -128,6 +134,10 @@ func (d *Debug) WatchChanges(on bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if !on {
+		// Stop never waits: it runs on the UI goroutine, and a read in flight
+		// may sit behind a slow monitor command. Instead the poller applies
+		// nothing once stopped (diffRAM checks under h.mu, which this holds),
+		// and reads no more. Close waits for the goroutine through d.wg.
 		if h.watchStop != nil {
 			h.watchStop()
 			h.watchStop, h.watching = nil, 0
@@ -141,7 +151,12 @@ func (d *Debug) WatchChanges(on bool) {
 	h.nextWatch++
 	token := h.nextWatch
 	h.watching, h.watchStop = token, cancel
+	done := make(chan struct{})
+	h.lastDone = done
+	d.wg.Add(1)
 	go func() {
+		defer d.wg.Done()
+		defer close(done)
 		defer func() {
 			h.mu.Lock()
 			if h.watching == token {
@@ -157,7 +172,7 @@ func (d *Debug) WatchChanges(on bool) {
 				return
 			case <-t.C:
 			}
-			if d.sess.State() != debugger.Running {
+			if ctx.Err() != nil || d.sess.State() != debugger.Running {
 				return
 			}
 			rctx, c := context.WithTimeout(ctx, callTimeout)
