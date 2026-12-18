@@ -42,6 +42,8 @@ type gfxTab struct {
 	bin  *binLink // the binary file range the asset is edited in, or nil
 
 	closeAsked bool // a close of unsaved work was refused once
+
+	fg binFile // what the tab knows of its file on disk (binguard.go)
 }
 
 // title is the text of the tab.
@@ -200,6 +202,9 @@ func (s *state) autoLive(ed *gfxed.Editor) {
 // addGfx adds an editor as a tab and shows it.
 func (s *state) addGfx(ed *gfxed.Editor) *gfxTab {
 	t := &gfxTab{ed: ed}
+	if ed.File.Path != "" {
+		t.fg.track(ed.File.Path)
+	}
 	s.wireGfx(t)
 	s.gfx.tabs = append(s.gfx.tabs, t)
 	s.showGfx(t)
@@ -404,7 +409,11 @@ func (s *state) saveGfx(t *gfxTab) {
 	case t.ed.File.Path == "":
 		s.askSaveGfxAs(t, nil)
 	default:
-		if err := t.ed.SavePath(""); err != nil {
+		b := s.gfxSubject(t)
+		if s.binSaveAsks(b) {
+			return
+		}
+		if err := s.binWrite(b, func() error { return t.ed.SavePath("") }); err != nil {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": t.ed.Name, "Err": s.osErrText(err)})
 			return
 		}
@@ -430,11 +439,19 @@ func (s *state) askSaveGfxAsWith(t *gfxTab, then func(), more func(t *gfxTab, ab
 			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 			return
 		}
+		if t.ed.File.Path != "" && sameFile(abs, t.ed.File.Path) {
+			s.saveGfx(t)
+			if then != nil && !t.ed.Modified() {
+				then()
+			}
+			return
+		}
 		s.confirmReplace(abs, t.ed.File.Path, func(abs string) {
 			if err := t.ed.SavePath(abs); err != nil {
 				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 				return
 			}
+			t.fg.track(abs)
 			s.status = s.tr.T("status_saved")
 			var acts []toastAct
 			if more != nil {

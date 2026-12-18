@@ -337,22 +337,18 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 	s.poll() // show "building" at once
 }
 
-// saveAll writes every changed document that has a file: a build reads the
+// saveAll writes every changed item of the unsaved-work registry that has a
+// file (documents, graphics, hex and disk tabs, effects): a build reads the
 // files from disk, and an include may be open in the background. Every
 // document goes through saveDoc, so each one asks what a single Save asks;
 // the first question or error stops the walk, and the answer resumes the
 // flow in s.ext.then.
 func (s *state) saveAll() bool {
-	for _, d := range s.disk.models {
-		if !s.saveDiskModel(d) {
-			return false
-		}
-	}
-	for _, d := range s.docs {
-		if d.doc.Path == "" || !d.doc.Buf.Modified() {
+	for _, w := range s.unsavedItems() {
+		if !w.Dirty() {
 			continue
 		}
-		if !s.saveDoc(d) {
+		if !w.Save(nil) { // an Untitled item is skipped (reported as done)
 			return false // a question or an error; the answer resumes the flow
 		}
 	}

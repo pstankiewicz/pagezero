@@ -65,6 +65,11 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- Saving a picture, hex or disk image tab keeps a symbolic link (the target is written) and asks once before it writes a read-only file or a link that leaves the project, as a text save does.
+- Picture, hex and disk image tabs notice outside changes: an unchanged tab reloads when the window gets the focus, a tab with unsaved edits asks, and a save over a file that changed outside asks first. The IDE's own writes are refused over a hex or disk tab with unsaved edits.
+- Build and Run save every changed tab that has a file, including pictures, hex, disk images and sound effects. A failed save stops the build and says why.
+- File > Save As works in picture, hex and disk image tabs; the tab follows the new file. For a picture that is part of code it is disabled with the reason.
+
 - Tab and Shift+Tab reach every button in dialogs: New Project (Create, Cancel), Routines, the REL form, the tool dialogs, the Encyclopedia step buttons, and Examples, Tools and Emulators, where Enter or Space presses the button. Enter in Examples opens the example as a project.
 - Screen readers see the window as one app again and get the size of each text line.
 - Messages use real plurals instead of "(s)": "Replaced 1 match", "Replaced 3 matches in 2 files", rename and import warnings, and the README of an imported program. Polish uses the right forms (1 trafienie, 2 trafienia, 5 trafień), and an editor tab is always "zakładka".

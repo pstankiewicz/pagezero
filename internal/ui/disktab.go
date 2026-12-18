@@ -48,6 +48,8 @@ type diskModel struct {
 	undo, redo []diskDelta
 	savedPos   int // len(undo) when saved; -1: no state of the undo list is the saved one
 	views      []*diskTab
+
+	fg binFile // what the model knows of its file on disk (binguard.go)
 }
 
 // diskTab is one view of an open image.
@@ -82,6 +84,19 @@ type diskTab struct {
 
 // newDiskTab reads an image or a tape from a file.
 func newDiskTab(path string) (*diskTab, error) {
+	data, err := readDiskFile(path)
+	if err != nil {
+		return nil, err
+	}
+	d, err := diskTabFrom(path, data)
+	if err == nil {
+		d.fg.track(path)
+	}
+	return d, err
+}
+
+// readDiskFile reads the bytes of an image or a tape (at most disk.MaxContainer).
+func readDiskFile(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -94,11 +109,7 @@ func newDiskTab(path string) (*diskTab, error) {
 	if !st.Mode().IsRegular() || st.Size() > disk.MaxContainer {
 		return nil, disk.ErrTooBig
 	}
-	data, err := io.ReadAll(io.LimitReader(f, disk.MaxContainer+1))
-	if err != nil {
-		return nil, err
-	}
-	return diskTabFrom(path, data)
+	return io.ReadAll(io.LimitReader(f, disk.MaxContainer+1))
 }
 
 func diskTabFrom(path string, data []byte) (*diskTab, error) {

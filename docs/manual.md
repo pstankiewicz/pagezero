@@ -4462,6 +4462,18 @@ says what went wrong when it cannot save:
 - The question about unsaved work (on quit, close project, switch project and
   Close All) lists documents, picture and disk tabs, hex or binary tabs and the
   sound effects of the Effects tab; `Save all` saves every one of them.
+- Picture, hex and disk image tabs are saved with the same care. A link is
+  kept and its target written (a link out of the project asks first), a
+  read-only file asks once, and a save over a file that changed outside asks
+  `File changed on disk`. An unchanged tab follows an outside change by itself
+  when the window gets the focus; a tab with unsaved edits asks `Reload (lose
+  my edits)` or `Keep mine`. These files are binary, so the replaced version
+  is not kept in the local history, and the question says so. `File > Save
+  As` works in these tabs too: the tab follows the new file (a picture that
+  is part of code is saved with the code).
+- Build and Run save every changed tab that has a file: text, picture, hex,
+  disk image and sound effects. A save that fails or needs an answer stops
+  the build and says why. New Untitled tabs are skipped.
 - `:w!` saves a read-only file without asking. It still asks about a link that
   leaves the project and about a newer version of the file on disk.
 

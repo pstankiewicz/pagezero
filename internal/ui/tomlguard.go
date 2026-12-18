@@ -55,6 +55,7 @@ func (s *state) docReloaded(path string) {
 	if od := s.docByPath(path); od != nil {
 		s.reloadFromDisk(od)
 	}
+	s.binReloaded(path)
 }
 
 // reloadFromDisk is docReloaded for a document that is known: a clean one
@@ -87,6 +88,11 @@ func (s *state) writeBlocked(abs string) string {
 	for _, t := range s.gfx.tabs {
 		if t.link == nil && t.bin == nil && t.ed.File.Path != "" && sameFile(t.ed.File.Path, abs) {
 			return s.tr.TF("replace_open_gfx", map[string]any{"Name": filepath.Base(abs)})
+		}
+	}
+	for _, b := range s.binSubjects() {
+		if b.dirty && sameFile(b.path, abs) {
+			return s.tr.TF("replace_open_dirty", map[string]any{"Name": filepath.Base(abs)})
 		}
 	}
 	return ""

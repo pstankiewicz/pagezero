@@ -226,7 +226,7 @@ func TestNoUnguardedWriters(t *testing.T) {
 		"disk_new.go:writeExcl":               {1, "creates a new disk image (O_EXCL, cannot be open)"},
 		"disk_run.go:diskRunEntry":            {1, "temporary copy of a disk image for a run"},
 		"disktab.go:writeNew":                 {1, "new disk image, O_EXCL"},
-		"disktab.go:save":                     {1, "disk image tabs are not text tabs"},
+		"disktab.go:save":                     {1, "disk image tabs: binSaveAsks and binWrite guard it, WriteFileAtomic follows links"},
 		"gametests.go:writeRecordedTest":      {1, "new test file, O_EXCL"},
 		"gitpanel.go:gitInit":                 {1, "new file, O_EXCL"},
 		"music.go:copyTune":                   {1, "copy to a new file, O_EXCL"},

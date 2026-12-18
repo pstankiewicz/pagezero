@@ -137,6 +137,9 @@ func (w sfxWork) Save(func()) bool {
 		return false
 	}
 	w.s.sfxSave()
+	if w.s.mus.sfx.dirty && w.s.mus.note != "" {
+		w.s.status = w.s.mus.note // the Music panel may be hidden
+	}
 	return !w.s.mus.sfx.dirty
 }
 
