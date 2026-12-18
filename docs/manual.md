@@ -2355,7 +2355,7 @@ tools; the ones that need nothing build with the built-in tools.
 - `Build > Stop` (Shift+F5).
 - Errors and warnings of all tools are collected in the Problems panel
   (`View > Toggle Problems`, Ctrl/Cmd+Shift+M); F8 and Shift+F8 go to the next
-  and previous problem, and a click on an entry opens the file at that line.
+  and previous problem. A click selects an entry; a double click or Enter opens the file at that line. A right click offers Go to, Quick Fix, Copy Message and Copy All, and Ctrl/Cmd+C copies the selected message.
 - `Build > Rebuild Target` builds the current target again even when nothing
   changed, and `Build > Rebuild All` builds every target of the project again
   ([section 8.6](#86-incremental-build)).
@@ -3057,7 +3057,8 @@ The one exception is the menu bar on a Mac, which is the system's.
   keymap in use.
   - On Windows and Linux the bar is at the top of the window. A tap of Alt
     focuses it, and so does Alt+F10 (F10 in the JetBrains keymap). Arrows,
-    Enter and Esc work. While a menu is open, pointing at another title opens
+    Enter and Esc work. Esc returns the keyboard to
+    what had it before (the editor, the Problems panel, a list). While a menu is open, pointing at another title opens
     its menu; the row under the pointer and the row chosen with the arrow keys
     are one highlight. A menu taller than the window scrolls (mouse wheel, or
     the arrow keys; small arrows show there is more).
@@ -4008,7 +4009,7 @@ undone). Type a message at the right and press `Commit`; `Amend` replaces the
 last commit (with an empty message it keeps the old one). Tab goes from the
 list to the message box and on to `Amend` (Space or Enter toggles it, or use
 `Git > Toggle Amend Last Commit`); Shift+Tab goes back, and Escape in the box
-returns to the list and keeps the text. When nothing is
+returns to the list and keeps the text. On the other tabs Tab and Shift+Tab leave the list for the editor. When nothing is
 staged but tracked files are changed, the button reads `Commit All`: it stages
 the changes of the tracked files (not the untracked ones) and commits them.
 Open files of the repository with unsaved changes are saved first, after one
