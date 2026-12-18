@@ -218,3 +218,71 @@ func TestGitTabsLetTabLeave(t *testing.T) {
 		}
 	}
 }
+
+func (h *harness) panelRowPos(row int) (int, int) {
+	p := &h.s.panel
+	return p.org.X + 60, p.org.Y + p.headerH + (row-p.top)*p.rowH + p.rowH/2
+}
+
+func (h *harness) panelClick(row int, right bool) {
+	h.t.Helper()
+	x, y := h.panelRowPos(row)
+	if right {
+		h.rightClick(x, y)
+		return
+	}
+	h.click(x, y)
+}
+
+// B33-R1: a click selects a row, a double click jumps to it.
+func TestPanelClickSelectsDoubleClickJumps(t *testing.T) {
+	h := panelFocusedRig(t)
+	h.s.probs.Select(0)
+	h.s.doc.Buf.Bytes() // the editor shows the file with the problems
+	h.s.ed.SetCaret(0)
+	h.panelClick(1, false)
+	if h.s.probs.Selected() != 1 {
+		t.Fatalf("selected %d after a click, want 1", h.s.probs.Selected())
+	}
+	if line, _ := h.s.doc.Buf.LineOf(h.s.ed.CaretOffset()); line != 0 {
+		t.Errorf("a single click moved the cursor to line %d", line+1)
+	}
+	h.panelClick(1, false)
+	want, _ := h.s.probs.Current()
+	if line, _ := h.s.doc.Buf.LineOf(h.s.ed.CaretOffset()); line+1 != want.Line {
+		t.Errorf("double click: cursor on line %d, want %d", line+1, want.Line)
+	}
+}
+
+// B33-R1: the right click menu and Ctrl+C.
+func TestPanelContextMenuAndCopy(t *testing.T) {
+	h := panelFocusedRig(t)
+	h.panelClick(0, true)
+	if h.s.probs.Selected() != 0 {
+		t.Fatalf("right click selected %d", h.s.probs.Selected())
+	}
+	pop := h.s.menu.pop
+	if pop == nil {
+		t.Fatal("no context menu")
+	}
+	var labels []string
+	for _, it := range pop.items {
+		if !it.sep {
+			labels = append(labels, it.label)
+		}
+	}
+	want := []string{"Go to", "Quick Fix", "Copy Message", "Copy All"}
+	if strings.Join(labels, "|") != strings.Join(want, "|") {
+		t.Errorf("items %v, want %v", labels, want)
+	}
+	h.press(key.NameEscape, 0)
+	h.frame()
+	if !h.router.Source().Focused(&h.s.panel) {
+		t.Error("focus did not return to the panel")
+	}
+	h.s.status = ""
+	h.press("C", key.ModShortcut)
+	if h.s.status != "Message copied" {
+		t.Errorf("status after Ctrl+C: %q", h.s.status)
+	}
+}
