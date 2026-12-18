@@ -280,7 +280,8 @@ func TestMapKeyboardAfterAClick(t *testing.T) {
 	}
 }
 
-// B28-N2: leaving a tile/map editor with Tab takes a handful of presses.
+// B28-N2, B29-N3: leaving a tile/map editor with Tab takes a handful of
+// presses (at most 16).
 func TestTileEditorTabLeavesInFewPresses(t *testing.T) {
 	h := manyTiles(t, 2, 2, 4, 20, 12)
 	h.focus()
@@ -292,7 +293,41 @@ func TestTileEditorTabLeavesInFewPresses(t *testing.T) {
 			t.Fatal("Tab does not leave the editor")
 		}
 	}
-	if tabs > 32 || tabs >= n/2 {
+	if tabs > 16 || tabs >= n/2 {
 		t.Fatalf("%d Tab presses for %d stops", tabs, n)
+	}
+}
+
+// B29-N3: the steppers of a tile/map project share groups; Up and Down move
+// between the controls, Left and Right change the value of a stepper.
+func TestTileSteppersShareAGroup(t *testing.T) {
+	h := manyTiles(t, 2, 2, 4, 20, 12)
+	h.goToStop("tcl")
+	e := h.ed
+	lo, hi := e.runOf(e.ring)
+	ids := map[string]bool{}
+	for i := lo; i < hi; i++ {
+		ids[e.ringList[i].id] = true
+	}
+	for _, id := range []string{"tcl", "ttl", "tmsw", "tmsh", "tszl", "ttzl", "tmzl"} {
+		if !ids[id] {
+			t.Errorf("stepper %q is not in the group of tcl", id)
+		}
+	}
+	h.key(key.NameRightArrow, 0)
+	if e.tiles.char != 1 || e.ringList[e.ring].id != "tcl" {
+		t.Fatalf("right: char %d, on %q", e.tiles.char, e.ringList[e.ring].id)
+	}
+	h.key(key.NameLeftArrow, 0)
+	if e.tiles.char != 0 {
+		t.Fatalf("left: char %d", e.tiles.char)
+	}
+	h.key(key.NameDownArrow, 0)
+	if e.ringList[e.ring].id != "tca" || e.tiles.char != 0 {
+		t.Fatalf("down: on %q, char %d", e.ringList[e.ring].id, e.tiles.char)
+	}
+	h.key(key.NameUpArrow, 0)
+	if e.ringList[e.ring].id != "tcl" {
+		t.Fatalf("up: on %q", e.ringList[e.ring].id)
 	}
 }

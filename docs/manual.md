@@ -6307,10 +6307,24 @@ the cursor is a character and the status bar says `Character 12,5`.
   tile, `,` and `.` the previous and next character. `Escape` during a stroke
   ends it (a paint stroke is kept up to where it is, a rectangle or selection
   being dragged is dropped). The status bar shows `Map cell 12,5`.
-- **Import Picture**: after a picture is chosen, `Tab` and `Shift+Tab` walk the
-  buttons of the page (target, palette, dither, fit, background, Apply, Cancel),
-  `Enter` or `Space` presses the one that has the ring, and `Escape` closes
-  the page, as it does in the list of pictures.
+- **Steppers in a group**: a stepper that is the only one in its group
+  (animation speed, the scroll values, `YSCROLL` of the multiplexer) is
+  changed by all four arrows. In a tile/map project the steppers (character,
+  tile, map width and height, the three zooms, the tag and the material) are in
+  the same group as the buttons next to them: `Up` and `Down` (and `Home`,
+  `End`) move between the controls, `Left` and `Right` change the value of
+  a stepper. Leaving a tile/map editor with `Tab` takes at most 16 presses.
+- **Multiplexer panel**: the list of placements and the graph are two stops of
+  the ring. In the list, `Up`, `Down`, `Home` and `End` choose a placement and
+  `Enter` selects the raster line it starts on; in the graph, `Left`, `Right`,
+  `Home` and `End` choose a raster line. Both scroll to the choice.
+- **Import Picture**: the picture list takes the keyboard with `Down` in the
+  path field; `Up`, `Down`, `Home` and `End` choose a picture and `Enter`
+  opens it. After a picture is chosen, the page has a group for each row
+  (target, palette, dither, fit, background and the buttons Apply and
+  Cancel): `Tab` and `Shift+Tab` move between the groups, the arrows inside
+  one. `Enter` applies the import, or presses the button that has the ring;
+  `Space` presses it too, and `Escape` closes the page.
 - **Vim mode and Mac**: in the Vim mode `H J K L` still move the character,
   sprite or view, the arrows move the cursor. A key with `Cmd` (`Ctrl`) or
   `Alt` is never taken by the editor, so the window's shortcuts stay.

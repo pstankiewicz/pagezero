@@ -65,7 +65,9 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Graphics editors, Tab ring: Tab moves between groups of controls (top bar, tools, colours, swatches, options, a stepper) and the arrows move inside a group, which remembers its place. Enter or Space presses a control; the arrows change a stepper. Tab on the last group leaves the editor. The ring keeps its control when the list changes.
 - Graphics palette commands: Graphics: Shift Left, Right, Up and Down, Next and Previous Colour, and Toggle Multicolour (a character set, or the shown sprite between hires and multicolour).
 - Tile/map projects: the map is a stop of the Tab ring and has a cursor. Arrows move it, Shift+arrows a screen, Home and End go to the first and last cell. Space places with the map tool (hold it and move to paint a stroke, one undo step), Delete clears the cell or the selection, `[` `]` pick the tile, `,` `.` the character, Escape ends a stroke. The status bar shows the cell.
-- The Import Picture page can be used from the keyboard: Tab walks the buttons, Enter or Space presses one and Escape closes the page.
+- The Import Picture page can be used from the keyboard: Tab moves between the rows of choices (a handful of presses) and the arrows inside a row. Enter applies the import, or presses the button that has the ring; Escape closes the page. In the picture list, Down in the path field moves to the list, the arrows choose and Enter opens.
+- Sprite multiplexer panel: the placement list and the raster graph are stops of the Tab ring. Up, Down, Home and End choose a placement (Enter selects its line), Left, Right, Home and End choose a raster line, and the views scroll to the choice.
+- Tile/map projects: the steppers share groups with their buttons (character, tile, map size, zoom, tile fields). Up and Down move between controls, Left and Right change a stepper. Leaving the editor takes 16 Tab presses at most.
 
 ### Changed
 

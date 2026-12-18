@@ -33,6 +33,8 @@ const (
 	grpMeta                        // the name, tag and sizes of a tile
 	grpTileLive                    // live editing of a tile/map project
 	grpMapStop                     // the map of a tile/map project
+	grpMuxList                     // the placements of the multiplexer
+	grpMuxGraph                    // the raster lines of the multiplexer
 )
 
 // ringAdd puts the control into the ring, draws its focus ring when it is
@@ -41,7 +43,7 @@ const (
 func (e *Editor) ringAdd(gtx layout.Context, r image.Rectangle, c *ctl, width int) {
 	cc := *c
 	cc.grp = e.grp
-	if c.kind == cStep {
+	if c.kind == cStep && !c.join {
 		cc.grp = -(len(e.ringBuild) + 1) // a stepper is a group of its own
 	}
 	if e.ring == len(e.ringBuild) {
@@ -221,7 +223,27 @@ func (e *Editor) ringKey(gtx layout.Context, ke key.Event) bool {
 			return false
 		}
 		c := e.ringList[e.ring]
-		if c.kind == cStep {
+		if c.kind == cMuxList || c.kind == cMuxGraph {
+			e.muxKey(gtx, c.kind, ke.Name)
+			return true
+		}
+		if c.kind == cStep && c.join {
+			// A stepper among others: Up and Down move between the
+			// controls of the group, Left and Right change the value.
+			switch ke.Name {
+			case key.NameLeftArrow, key.NameRightArrow:
+				if c.act != nil && !c.off {
+					d := 1
+					if ke.Name == key.NameLeftArrow {
+						d = -1
+					}
+					c.act(e, d)
+					gtx.Execute(op.InvalidateCmd{})
+				}
+				return true
+			}
+		}
+		if c.kind == cStep && !c.join {
 			if c.act != nil && !c.off && ke.Name != key.NameHome && ke.Name != key.NameEnd {
 				d := 1
 				if ke.Name == key.NameLeftArrow || ke.Name == key.NameDownArrow {
