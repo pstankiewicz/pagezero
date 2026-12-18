@@ -39,7 +39,8 @@ type modalState struct {
 	sel        int
 	hover      int // the button under the pointer, -1 for none
 	focus      bool
-	tag, scrim hit
+	tag        *hit // its own allocation: a tag that points into the struct would keep the buttons' closures (and the tabs they name) alive after the box closed
+	scrim      hit
 	hits       []*hit
 	// rows is an optional scrollable list under the message (the uses a
 	// rename changes); top is its first visible row.
@@ -106,7 +107,7 @@ func (s *state) showModalFull(title, msg string, rows []modalRow, opts []*modalO
 	if s.focusRestore != nil {
 		prev, s.focusRestore = s.focusRestore, nil
 	}
-	m := &modalState{prev: prev, title: title, msg: msg, rows: rows, opts: opts, btns: btns, focus: true, hover: -1}
+	m := &modalState{tag: new(hit), prev: prev, title: title, msg: msg, rows: rows, opts: opts, btns: btns, focus: true, hover: -1}
 	for _, o := range opts {
 		for range o.choices {
 			o.hits = append(o.hits, new(hit))
@@ -117,7 +118,7 @@ func (s *state) showModalFull(title, msg string, rows []modalRow, opts []*modalO
 		m.hits = append(m.hits, new(hit))
 	}
 	s.modalTags[1] = s.modalTags[0]
-	s.modalTags[0] = &m.tag
+	s.modalTags[0] = m.tag
 	s.modal = m
 }
 
@@ -245,13 +246,13 @@ func (s *state) layoutModal(gtx layout.Context) {
 
 	if m.focus {
 		m.focus = false
-		gtx.Execute(key.FocusCmd{Tag: &m.tag})
+		gtx.Execute(key.FocusCmd{Tag: m.tag})
 	}
 	var fs []event.Filter
 	for _, n := range []key.Name{key.NameEscape, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameTab, key.NameSpace} {
-		fs = append(fs, key.Filter{Focus: &m.tag, Name: n, Optional: key.ModShift})
+		fs = append(fs, key.Filter{Focus: m.tag, Name: n, Optional: key.ModShift})
 	}
-	fs = append(fs, key.FocusFilter{Target: &m.tag})
+	fs = append(fs, key.FocusFilter{Target: m.tag})
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -335,7 +336,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 	}
 	boxH := pad + titleH + gap + md.Size.Y + listH + optsH + gap*2 + btnH + pad
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/3, 0), (win.X+boxW)/2, max((win.Y-boxH)/3, 0)+boxH)
-	_ = areaS(gtx, &m.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(m.title)) // also takes the key focus
+	_ = areaS(gtx, m.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(m.title)) // also takes the key focus
 	kit.Card(gtx.Ops, gtx, box)
 	s.toasts.dlg = s.toasts.dlg.Union(box)
 
