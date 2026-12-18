@@ -137,6 +137,7 @@ func TestHelpPanelButtonsByKeyboard(t *testing.T) {
 	if hp.example == "" || hp.encQuery == "" {
 		t.Fatalf("page has no buttons: %q %q", hp.example, hp.encQuery)
 	}
+	example := hp.example
 	hp.focusReq = true
 	h.frame()
 	h.frame()
@@ -148,8 +149,12 @@ func TestHelpPanelButtonsByKeyboard(t *testing.T) {
 	if h.s.doc.Buf.Len() <= before {
 		t.Fatalf("Space on Insert example inserted nothing (status %q)", h.s.status)
 	}
-	if !strings.Contains(string(h.s.doc.Buf.Bytes()), "skip rts") {
-		t.Errorf("text lost: %q", h.s.doc.Buf.Bytes())
+	// The last line of the example itself, so a new example does not break
+	// this test.
+	lines := strings.Split(strings.TrimSpace(example), "\n")
+	last := strings.TrimSpace(lines[len(lines)-1])
+	if last == "" || !strings.Contains(string(h.s.doc.Buf.Bytes()), last) {
+		t.Errorf("last example line %q not inserted: %q", last, h.s.doc.Buf.Bytes())
 	}
 }
 

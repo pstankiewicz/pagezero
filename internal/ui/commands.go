@@ -450,6 +450,11 @@ func (s *state) describe(st ide.Status) string {
 			return s.tr.T("status_mega65_onboarding")
 		}
 		if st.Debug.Active {
+			if st.SysStarted {
+				// Said once, with the first status of the session.
+				args := map[string]any{"Hex": fmt.Sprintf("%04X", st.SysStart), "Dec": st.SysStart}
+				return s.tr.TF("status_debug_started_sys", args) + " " + s.describeDebug(st.Debug)
+			}
 			return s.describeDebug(st.Debug)
 		}
 		if st.MEGA65 {

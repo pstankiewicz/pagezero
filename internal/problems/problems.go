@@ -91,28 +91,43 @@ func (l *List) merge() {
 		}
 	}
 	l.items = make([]Problem, 0, len(l.base)+len(l.extra))
-	// The assembler's "No start address" error is the one entry for the
-	// missing address; the assistant's warning of the same fault (its quick
-	// fix stays in the editor) is not listed next to it.
+	// A missing start address is listed once. The assembler's error is
+	// English (it is the tool's own text); the assistant's entry for the same
+	// fault is localised and has the quick fix. So when both exist for a file
+	// the assistant's entry stays, with the severity of the error, and the
+	// assembler's line is left out. With no assistant entry (the editor has
+	// not looked yet) the assembler's error is listed.
 	noStart := map[string]bool{}
 	for _, p := range l.base {
 		if p.Tool != noOriginTool && strings.HasPrefix(p.Message, noStartMsg) {
 			noStart[p.File] = true
 		}
 	}
+	isOrigin := func(p Problem) bool { return p.Tool == noOriginTool && p.Key == noOriginKey }
+	hasAssist := map[string]bool{}
+	for _, ps := range [][]Problem{l.base, l.extra} {
+		for _, p := range ps {
+			if isOrigin(p) {
+				hasAssist[p.File] = true
+			}
+		}
+	}
+	promote := func(p Problem) Problem {
+		if isOrigin(p) && noStart[p.File] {
+			p.Severity = toolchain.Error
+		}
+		return p
+	}
 	for _, p := range l.base {
-		if p.Tool == noOriginTool && p.Key == noOriginKey && noStart[p.File] {
+		if p.Tool != noOriginTool && strings.HasPrefix(p.Message, noStartMsg) && hasAssist[p.File] {
 			continue
 		}
 		if p.Key == "" || !live[same{p.File, p.Key, p.Arg, p.Line, p.Col}] {
-			l.items = append(l.items, p)
+			l.items = append(l.items, promote(p))
 		}
 	}
 	for _, p := range l.extra {
-		if p.Tool == noOriginTool && p.Key == noOriginKey && noStart[p.File] {
-			continue
-		}
-		l.items = append(l.items, p)
+		l.items = append(l.items, promote(p))
 	}
 	slices.SortStableFunc(l.items, compare)
 	l.Errors, l.Warnings, l.Infos, l.Dropped = 0, 0, 0, 0
