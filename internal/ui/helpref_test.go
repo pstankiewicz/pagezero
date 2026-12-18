@@ -78,3 +78,21 @@ func TestF1OnDialectSigils(t *testing.T) {
 		}
 	}
 }
+
+// An opcode example inserted into an empty file brings its start address; a
+// file that has one above the caret gets the example without it.
+func TestInsertOpcodeExampleOrigin(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.asm": " inc $d020\n"}, "main.asm")
+	h.at("inc")
+	h.press(key.NameF1, 0)
+	if !strings.HasPrefix(h.s.help.example, "* = $c000\n") {
+		t.Fatalf("example: %q", h.s.help.example)
+	}
+	h2 := memProject(t, "en", map[string]string{"main.asm": "* = $0801\n inc $d020\n"}, "main.asm")
+	h2.at("inc")
+	h2.press(key.NameF1, 0)
+	h2.s.insertHelpExample()
+	if got := string(h2.s.doc.Buf.Bytes()); strings.Count(got, "* =") != 1 {
+		t.Errorf("a second origin was inserted: %q", got)
+	}
+}

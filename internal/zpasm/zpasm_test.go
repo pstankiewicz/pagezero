@@ -210,7 +210,7 @@ func TestErrorPositions(t *testing.T) {
 		{ACME, "* = $1000\n lda \"unterminated\n", 2, 6, "unterminated string"},
 		{ACME, "* = $1000\n !source \"nothere.asm\"\n", 2, 10, "cannot read"},
 		{ACME, "* = $1000\n+nomacro\n", 2, 2, "not defined"},
-		{ACME, " nop\n", 1, 2, "program counter"},
+		{ACME, " nop\n", 1, 2, "start address"},
 		{Tass64, "* = $1000\n .nope\n", 2, 2, "macro nope"},
 		{Tass64, "* = $1000\n .section x\n", 2, 2, "does not support"},
 		{Tass64, "* = $1000\n .byte 256\n", 2, 8, "does not fit"},
@@ -379,5 +379,46 @@ func TestStatementLimit(t *testing.T) {
 	r := Assemble(Options{Dialect: ACME, Entry: "main.asm", Files: MapSource{"main.asm": "* = $1000\n!set x = 0\n!do while 1 {\n!set x = x + 1\n}\n"}, MaxStatements: 1000})
 	if r.OK() || !strings.Contains(diagText(r), "too many statements") {
 		t.Fatalf("diagnostics: %s", diagText(r))
+	}
+}
+
+// A program with no start address gets one error, at the first line that
+// needs it; the labels it defines are not reported as undefined.
+func TestNoStartAddressOneError(t *testing.T) {
+	src := "        inc lo\n        bne skip\n        inc hi\nskip rts\nlo !byte 0\nhi !byte 0\n"
+	for _, d := range []Dialect{ACME, Tass64} {
+		text := src
+		if d == Tass64 {
+			text = strings.ReplaceAll(src, "!byte", ".byte")
+		}
+		r := one(t, d, text)
+		var errs []Diagnostic
+		for _, dg := range r.Diagnostics {
+			if dg.Severity == SevError {
+				errs = append(errs, dg)
+			}
+		}
+		if len(errs) != 1 {
+			t.Fatalf("dialect %v: %d errors: %v", d, len(errs), errs)
+		}
+		e := errs[0]
+		if e.Line != 1 || !strings.Contains(e.Message, "No start address") || !strings.Contains(e.Message, "*= $0801") {
+			t.Errorf("dialect %v: %v", d, e)
+		}
+	}
+	// a real error stays
+	r := one(t, ACME, " nop\n lda nothere\n")
+	n := 0
+	for _, dg := range r.Diagnostics {
+		if strings.Contains(dg.Message, "not defined: nothere") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("the undefined symbol is reported %d times: %v", n, r.Diagnostics)
+	}
+	// with the address the same program builds
+	if r := one(t, ACME, "*= $c000\n"+src); !r.OK() {
+		t.Errorf("with an address: %v", r.Diagnostics)
 	}
 }

@@ -82,6 +82,8 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- A program with no start address gives one Problems entry at its first instruction ("No start address: add `*= $0801`"), where the built-in assembler gave one error per line and "Symbol not defined" for labels that were defined. The machine code assistant offers the quick fix "Add `*= $c000` at the top".
+- The opcode examples of the help (F1, Insert example) start with a start address line in the syntax of the assembler, so a copied example, such as INC, builds in an empty file. Insert example leaves the line out when the file already has one above the cursor.
 - Picture editors (charset, sprites, bitmap, tile map and the rest): Save, Undo and then a new edit now leaves the tab marked as changed, so closing, Save All and Build no longer skip it.
 - A file closed after the Vim mode was on is freed at once. Before, its text and undo history could stay in memory until a later frame (the input router kept the closed editor in arrays it reuses).
 - Toasts no longer cover the buttons of a tool dialog: at a small window height a toast with an action, a warning or an error shrinks to one line below the dialog and Focus Notifications reaches its action, a hint toast waits until the dialog closes, and toasts are drawn above an open dialog and wrap in full. The Table dialog keeps its preview.

@@ -177,8 +177,8 @@ func TestExamplesAssemble(t *testing.T) {
 			d    zpasm.Dialect
 			dial string
 		}{{"acme", zpasm.ACME, ACME}, {"64tass", zpasm.Tass64, Tass}} {
-			src := "* = $c000\n" + exampleOf(e, dl.dial)
-			assembles(t, dl.name+"/"+e.keys[0], src, dl.d)
+			// as copied into an empty file: no other line sets the address
+			assembles(t, dl.name+"/"+e.keys[0], opcodeExample(e, dl.dial), dl.d)
 		}
 	}
 	for _, c := range []struct {

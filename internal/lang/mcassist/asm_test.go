@@ -448,3 +448,32 @@ func TestMessagesHaveEnglish(t *testing.T) {
 		}
 	}
 }
+
+func TestAsmNoOrigin(t *testing.T) {
+	prog := "        inc lo\n        bne skip\n        inc hi\nskip rts\nlo !byte 0\nhi !byte 0\n"
+	runAsmCases(t, []asmCase{
+		{"none", prog, ACME, true, CodeNoOrigin, []int{1}},
+		{"generic", prog, Generic, true, CodeNoOrigin, []int{1}},
+		{"not complete", prog, ACME, false, CodeNoOrigin, nil},
+		{"with origin", "* = $c000\n" + prog, ACME, true, CodeNoOrigin, nil},
+		{"comment first", "; hi\n\n lda #1\n rts\n", ACME, true, CodeNoOrigin, []int{3}},
+		{"only constants", "x = 5\n", ACME, true, CodeNoOrigin, nil},
+		{"ca65", prog, CA65, true, CodeNoOrigin, nil},
+		{"include", "!source \"a.asm\"\n nop\n", ACME, true, CodeNoOrigin, nil},
+	})
+	for d, want := range map[Dialect]string{ACME: "*= $c000", Tass64: "* = $c000", KickAss: "* = $c000"} {
+		fs := Asm([]byte(prog), AsmOptions{Dialect: d, Complete: true})
+		var f *Finding
+		for i := range fs {
+			if fs[i].Code == CodeNoOrigin {
+				f = &fs[i]
+			}
+		}
+		if f == nil || len(f.Fixes) != 1 || len(f.Fixes[0].Edits) != 1 {
+			t.Fatalf("%v: no fix: %v", d, fs)
+		}
+		if e := f.Fixes[0].Edits[0]; e.Start != 0 || e.End != 0 || e.Text != want+"\n" {
+			t.Errorf("%v: edit %+v", d, e)
+		}
+	}
+}

@@ -159,7 +159,7 @@ func acmeAlign(a *asm, c *dctx) int32 {
 		fill = byte(v.i)
 	}
 	if !a.pcSet {
-		a.errTok(st.OpTok, "no program counter defined: use *= first")
+		a.noPC(st.OpTok)
 		return c.i + 1
 	}
 	n := 0
@@ -488,7 +488,7 @@ func acmePseudoPC(a *asm, c *dctx) int32 {
 		return skipBlock(c.stmts, c.i)
 	}
 	if !a.pcSet {
-		a.errTok(st.OpTok, "no program counter defined: use *= first")
+		a.noPC(st.OpTok)
 		return st.End + 1
 	}
 	savedPC, startPhys := a.pc, a.phys
