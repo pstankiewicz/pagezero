@@ -32,7 +32,6 @@ type heatState struct {
 	changeOK  bool
 	watching  uint64 // the token of the running poller, 0 for none
 	watchStop context.CancelFunc
-	watchDone chan struct{} // closed when the running poller has returned
 	nextWatch uint64
 	diffMu    sync.Mutex
 
@@ -111,11 +110,16 @@ func (d *Debug) diffRAM(ctx context.Context) error {
 		return err
 	}
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	if ctx.Err() != nil {
+		// Cancelled while the read was in flight (the poller was stopped):
+		// the result is stale, apply nothing.
+		return ctx.Err()
+	}
 	if h.prev != nil {
 		h.m.AddChanges(h.prev, cur)
 	}
 	h.prev = cur
-	h.mu.Unlock()
 	return nil
 }
 
@@ -127,35 +131,32 @@ func (d *Debug) diffRAM(ctx context.Context) error {
 func (d *Debug) WatchChanges(on bool) {
 	h := &d.heat
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	if !on {
-		stop, done := h.watchStop, h.watchDone
-		if stop != nil {
-			stop()
-			h.watchStop, h.watching, h.watchDone = nil, 0, nil
-		}
-		h.mu.Unlock()
-		// Wait for a read already in flight, so nothing is read after the
-		// call returns. The poller never calls this and h.mu is free here.
-		if done != nil {
-			<-done
+		// Stop never waits: it runs on the UI goroutine, and a read in flight
+		// may sit behind a slow monitor command. Instead the poller applies
+		// nothing once stopped (diffRAM checks under h.mu, which this holds),
+		// and reads no more. Close waits for the goroutine through d.wg.
+		if h.watchStop != nil {
+			h.watchStop()
+			h.watchStop, h.watching = nil, 0
 		}
 		return
 	}
-	defer h.mu.Unlock()
 	if h.watching != 0 || d.sess.State() != debugger.Running {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	h.nextWatch++
 	token := h.nextWatch
-	done := make(chan struct{})
-	h.watching, h.watchStop, h.watchDone = token, cancel, done
+	h.watching, h.watchStop = token, cancel
+	d.wg.Add(1)
 	go func() {
-		defer close(done)
+		defer d.wg.Done()
 		defer func() {
 			h.mu.Lock()
 			if h.watching == token {
-				h.watching, h.watchStop, h.watchDone = 0, nil, nil
+				h.watching, h.watchStop = 0, nil
 			}
 			h.mu.Unlock()
 		}()
@@ -167,7 +168,7 @@ func (d *Debug) WatchChanges(on bool) {
 				return
 			case <-t.C:
 			}
-			if d.sess.State() != debugger.Running {
+			if ctx.Err() != nil || d.sess.State() != debugger.Running {
 				return
 			}
 			rctx, c := context.WithTimeout(ctx, callTimeout)

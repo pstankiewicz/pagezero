@@ -101,6 +101,7 @@ func TestHeatChangesLayer(t *testing.T) {
 	_ = fake.WriteMemory(ctx, debugger.BankRAM, 0x0402, []byte{5})
 	waitCond(t, "the poll to see the change", func() bool { return d.HeatAt(0x0402).Changed == 1 })
 	d.WatchChanges(false)
+	time.Sleep(60 * time.Millisecond) // a read in flight may still end
 	n := fake.Count("ReadMemory ram")
 	time.Sleep(60 * time.Millisecond)
 	if fake.Count("ReadMemory ram") != n {
@@ -115,5 +116,36 @@ func TestHeatChangesLayer(t *testing.T) {
 	time.Sleep(60 * time.Millisecond)
 	if fake.Count("ReadMemory ram") != n {
 		t.Error("the poller kept reading after the program stopped")
+	}
+}
+
+// Stopping the poller does not wait for a read in flight (it runs on the UI
+// goroutine and the monitor may be slow), and the late result changes nothing.
+func TestHeatWatchStopDoesNotBlock(t *testing.T) {
+	d, fake := heatLayerDebug(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req := Request{Want: WantHeat, Heat: HeatRequest{Mode: heat.ModeChanges}}
+	d.Fetch(ctx, req)
+	old := changeEvery
+	changeEvery = 5 * time.Millisecond
+	defer func() { changeEvery = old }()
+	d.Continue()
+	waitCond(t, "running", func() bool { return !d.Status().Stopped() })
+	fake.ReadGate = make(chan struct{})
+	d.WatchChanges(true)
+	waitCond(t, "a read in flight", func() bool { return fake.Count("ReadMemory ram") > 0 })
+	done := make(chan struct{})
+	go func() { d.WatchChanges(false); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("WatchChanges(false) waits for a read in flight")
+	}
+	_ = fake.WriteMemory(ctx, debugger.BankRAM, 0x0402, []byte{9})
+	close(fake.ReadGate) // the slow read ends after the stop
+	time.Sleep(50 * time.Millisecond)
+	if d.HeatAt(0x0402).Changed != 0 {
+		t.Error("a result was applied after the poller was stopped")
 	}
 }
