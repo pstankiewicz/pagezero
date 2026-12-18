@@ -414,3 +414,33 @@ func TestAddSafeFullQueueWritesNow(t *testing.T) {
 		t.Fatalf("versions %+v", vs)
 	}
 }
+
+// A binary safety copy larger than the binary share survives the prune its
+// own add triggers; an older binary copy goes instead.
+func TestAddSafeCopyLargerThanShareSurvives(t *testing.T) {
+	s := newStore(t)
+	s.SetLimits(Limits{MaxMB: 5}) // binary share: 1 MB
+	big := func(b byte) []byte {
+		d := bytes.Repeat([]byte{b}, 1536<<10) // 1.5 MB
+		d[0] = 0
+		return d
+	}
+	k, old := Key("", "/a/a.bin"), Key("", "/a/old.bin")
+	base := time.Now()
+	s.Now = func() time.Time { return base }
+	if !s.AddSafe(old, "old.bin", big(1), ActionReplace) {
+		t.Fatal("AddSafe refused")
+	}
+	s.Wait()
+	s.Now = func() time.Time { return base.Add(time.Second) }
+	if !s.AddSafe(k, "a.bin", big(2), ActionReplace) {
+		t.Fatal("AddSafe refused")
+	}
+	s.Wait()
+	if v := s.Versions(k); len(v) != 1 || !v[0].Binary {
+		t.Fatalf("the copy just added is gone: %+v", v)
+	}
+	if v := s.Versions(old); len(v) != 0 {
+		t.Fatalf("the older binary copy stayed: %+v", v)
+	}
+}
