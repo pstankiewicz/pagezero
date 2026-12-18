@@ -1420,7 +1420,11 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		if it.cmd != "" {
 			if sc := s.shortcut(it.cmd); sc != "" {
 				sw := s.textW(gtx, sc, menuTextSp)
-				s.drawText(gtx, image.Pt(r.Max.X-pad+gtx.Dp(3)-sw, ty), sc, menuTextSp, tok().TextSecondary, 0)
+				sc2 := tok().TextSecondary
+				if p.sel == i && enabled {
+					sc2 = tok().OnSelection(sc2)
+				}
+				s.drawText(gtx, image.Pt(r.Max.X-pad+gtx.Dp(3)-sw, ty), sc, menuTextSp, sc2, 0)
 			}
 		}
 		if it.sub != nil {

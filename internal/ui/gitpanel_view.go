@@ -467,8 +467,14 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	panelSem(s.tr.T("a11y_panel_git"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &gp.tag)
 
+	// selRow is the selected row once it is drawn; text on it keeps AA
+	// contrast against the selection fill.
+	var selRow image.Rectangle
 	text := func(x, y, w int, txt string, c color.NRGBA) {
 		gp.spy("text", image.Rect(x, y, x+min(w, s.textW(gtx, txt, sp)), y+rowH))
+		if y >= selRow.Min.Y && y < selRow.Max.Y {
+			c = tok().OnSelection(c)
+		}
 		s.drawText(gtx, image.Pt(x, y+s.vcenter(gtx, sp, rowH)), txt, sp, c, w)
 	}
 	zone := func(r image.Rectangle, act func()) { gp.zones = append(gp.zones, zoneOf(r, act)) }
@@ -758,6 +764,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		row := image.Rect(0, y, listW, y+rowH)
 		if idx == gp.sel {
 			fill(gtx, row, tok().Selection)
+			selRow = row
 		}
 		if r.header {
 			var name, act string
@@ -877,6 +884,7 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.bsel {
 			fill(gtx, row, tok().Selection)
+			selRow = row
 		}
 		zone(row, func() { gp.bsel = idx })
 		mark := " "
@@ -952,6 +960,7 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 		row := image.Rect(0, y, listW, y+rowH)
 		if idx == gp.csel {
 			fill(gtx, row, tok().Selection)
+			selRow = row
 		}
 		zone(row, func() { gp.csel = idx })
 		x := pad
@@ -981,6 +990,7 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 			row := image.Rect(fx, y, fx+filesW, y+rowH)
 			if idx == hd.sel {
 				fill(gtx, row, tok().Selection)
+				selRow = row
 			}
 			zone(row, func() { hd.selectEntry(idx, vis) })
 			if idx == 0 {
@@ -1057,6 +1067,7 @@ func (s *state) gitLayoutTags(gtx layout.Context, top, w int, text gitTextFn, bu
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.tsel {
 			fill(gtx, row, tok().Selection)
+			selRow = row
 		}
 		zone(row, func() { gp.tsel = idx })
 		kind := s.tr.T("git_tag_light")
@@ -1089,6 +1100,7 @@ func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, b
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.ssel {
 			fill(gtx, row, tok().Selection)
+			selRow = row
 		}
 		zone(row, func() { gp.ssel = idx })
 		text(pad, y, gtx.Dp(80), "stash@{"+itoa(st.Index)+"}", tok().Symbol)
@@ -1115,6 +1127,7 @@ func (s *state) gitLayoutModules(gtx layout.Context, top, w int, text gitTextFn,
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.msel {
 			fill(gtx, row, tok().Selection)
+			selRow = row
 		}
 		zone(row, func() { gp.msel = idx })
 		state, col := s.tr.T("git_mod_ok"), tok().TextSecondary

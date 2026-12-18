@@ -383,8 +383,15 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 		case toolchain.Warning:
 			sev, c = tx.Warning, st.Kinds[syntax.Label]
 		}
+		if idx == l.Selected() {
+			c = tok().OnSelection(c)
+		}
 		label(pad, y, sevW-pad, sev, c)
-		label(sevW, y, size.X-sevW-pad, rowText(d, tx.Message, tx.Tool), st.Kinds[syntax.Plain])
+		mc := st.Kinds[syntax.Plain]
+		if idx == l.Selected() {
+			mc = tok().OnSelection(mc)
+		}
+		label(sevW, y, size.X-sevW-pad, rowText(d, tx.Message, tx.Tool), mc)
 	}
 	return layout.Dimensions{Size: size}
 }
