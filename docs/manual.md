@@ -3477,8 +3477,8 @@ The one exception is the menu bar on a Mac, which is the system's.
   - **Find References** (Shift+F12) searches the file and every file connected
     to it by includes, comments and strings left out, with the text of unsaved
     buffers; it stops at 2000 uses. The uses show in a References panel under
-    the editor, grouped by file. A click or Enter jumps to a use and the list
-    stays, so Down and Enter visit the next one; Esc or the close button
+    the editor, grouped by file. A click selects a use; a double click or Enter
+    jumps to it and the list stays, so Down and Enter visit the next one; Esc or the close button
     closes it. `Go > Next Reference` and `Previous Reference` (Alt+Shift+0 and Alt+Shift+9,
     Cmd+Alt on a Mac; also in the palette) do the same from the editor, wrapping round at the ends, and keep the
     keyboard in the editor.
@@ -4006,10 +4006,14 @@ In another folder it says so and offers `Trust folder...`. Initialising and
 cloning need no trust, since git reads no configuration of the folder for
 them. Git never runs from a path named in a project file.
 
+In every list of the panel a click selects a row and a double click does what
+Enter does (a branch is switched to after its usual question, a commit is
+shown, a stash is applied).
+
 **Changes.** The files are grouped as Conflicts, Staged, Changes and
 Untracked. Click the box at the left of a file, or press Space, to stage or
 unstage it; the group button stages or unstages the group, `Git > Stage All
-Changes` everything. Enter shows the diff of the file in a read-only tab, `O`
+Changes` everything. Enter or a double click shows the diff of the file in a read-only tab, `O`
 opens the file and compares it with HEAD, Delete discards the change of a
 file after a confirmation (an untracked file is deleted; this cannot be
 undone). Type a message at the right and press `Commit`; `Amend` replaces the
@@ -5110,7 +5114,7 @@ also in the next session and after a restart.
 | Panel | What it shows |
 | --- | --- |
 | Registers | the register cards, for a dock too narrow for the registers column (below) |
-| Call stack | JSR return addresses mapped to labels and C functions; `Measure` measures the routine of a row |
+| Call stack | JSR return addresses mapped to labels and C functions; a double click or Enter on a row shows its source or bytes, `Measure` measures the routine of a row |
 | Disassembly | from PC, with source lines and labels |
 | Memory | hex and PETSCII/screen code, editing bytes in place, changes since the last stop |
 | I/O | registers of VIC-II, SID, CIA 1 and 2 and `$01`, broken down into bits |

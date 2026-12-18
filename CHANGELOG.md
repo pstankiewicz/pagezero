@@ -85,6 +85,11 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The English UI, manual and tutorials say "cursor" instead of "caret". Command ids and key settings are unchanged.
 - Renaming or moving a file or folder in the explorer updates the paths in `pagezero.toml`, `vars.toml` and the game tests, as well as bookmarks, breakpoints, local history and the debug information. A file that could not be updated is named in the status line with what to do (save or close its tab, fix a path by hand, rename `vars.toml` or `tests/` back). See manual section 9.
 
+- Lists in References, Variables and the debug dock (call stack, history, profile, coverage) select a row on click and act on double click or Enter, as Problems and Bookmarks do. The explorer and Find in Files keep single click.
+- Git panel rows act on double click as Enter does (open the diff, switch to the branch, show the commit, apply the stash).
+- Coloured text on a selected row (Problems severity, git status letters, menu shortcuts) keeps AA contrast in all themes.
+- The palette finds the disk image commands with `d64` and the cartridge commands with `crt`.
+
 ### Fixed
 
 - A program with no start address gives one Problems entry at its first instruction, an error always in the language of the interface (with or without the editor having looked at the file), where the built-in assembler gave one error per line and "Symbol not defined" for labels that were defined.

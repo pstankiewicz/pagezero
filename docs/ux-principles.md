@@ -88,7 +88,9 @@ the owner and record the decision here; do not break the rule silently.
    Escape cancels, Tab moves in reading order, arrows move in lists.
 2. Focus is always visible and returns where it was after a dialog or a
    panel closes.
-3. Clicking a row selects it; double click or Enter acts on it.
+3. Clicking a row selects it; double click or Enter acts on it. The file
+   explorer and the Find in Files results are exceptions by IDE convention:
+   a single click opens the file or the hit.
 4. Screen readers get names, roles and states for every new control.
 
 ## 7. Fast and light
