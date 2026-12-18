@@ -899,6 +899,9 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		case key.NameDownArrow:
 			s.settingsSelect(st.sel + 1)
 		case key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace:
+			if ke.Name == key.NameSpace && st.query != "" {
+				continue // with a search typed, Space is text only (its edit event adds it)
+			}
 			if !st.armed {
 				st.armed = true // the first key only arms the dialog
 				continue
