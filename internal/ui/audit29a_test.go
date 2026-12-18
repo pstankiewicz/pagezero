@@ -288,7 +288,12 @@ func TestHistorySaveBinaryVersionAs(t *testing.T) {
 	h.s.dlg.saveFile = func(string) (string, error) { return out, nil }
 	t.Cleanup(func() { h.s.dlg.saveFile = nil })
 	h.s.runCommand(ide.CmdLocalHistorySaveAs)
-	h.waitFor("saved", func() bool { h.frame(); h.s.pollPack(); d, err := os.ReadFile(out); return err == nil && string(d) == bin })
+	h.waitFor("saved", func() bool {
+		h.frame()
+		h.s.pollPack()
+		d, err := os.ReadFile(out)
+		return err == nil && string(d) == bin
+	})
 	// Never over the file of the panel.
 	h.s.dlg.saveFile = func(string) (string, error) { return path, nil }
 	before, _ := os.ReadFile(path)

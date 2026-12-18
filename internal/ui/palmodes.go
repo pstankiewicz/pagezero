@@ -111,12 +111,13 @@ func (s *state) palLoadCommands() {
 
 // cmdKeywords are the words besides its title a command is found by in the
 // palette, in the language of the interface ("quit" finds Exit, "preferences"
-// finds Settings). They are the message kw_ and the command id with dots as
-// underscores; most commands have none.
+// finds Settings). Most commands have none.
 func (s *state) cmdKeywords(c ide.Command) string {
-	id := "kw_" + strings.ReplaceAll(string(c), ".", "_")
-	if kw := s.tr.T(id); kw != id {
-		return kw
+	switch c {
+	case ide.CmdFileExit:
+		return s.tr.T("kw_file_exit")
+	case ide.CmdSettingsOpen:
+		return s.tr.T("kw_settings_open")
 	}
 	return ""
 }

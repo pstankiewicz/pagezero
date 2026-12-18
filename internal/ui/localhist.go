@@ -97,7 +97,7 @@ type histPanel struct {
 	lastRow   int
 	lastClick time.Time
 
-	rowH, headerH                         int
+	rowH, headerH                                    int
 	closeBtn, restoreBtn, cmpBtn, copyBtn, saveAsBtn btnState
 }
 
