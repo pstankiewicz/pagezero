@@ -777,11 +777,14 @@ the nvim-dap, Zed, Helix and VS Code settings above are not tested.
    `* = $c000`) has no BASIC `SYS` line, so VICE alone would not start it. Run and
    Debug start it for you by typing `SYS 49152` (its load address) once VICE has
    loaded it, and the status says so (it shows that it waits for the load, up to
-   10 seconds). A program that loads under ROM or I/O (`$A000-$BFFF`,
-   `$D000-$FFFF`) or in the zero page, stack or system area (below `$0334`) cannot
-   be started with `SYS`: the status says so at once, and the program should move
-   to RAM such as `$C000`. In other cases the status says what to type, or to add
-   a `SYS` line with `basicupstart`.
+   10 seconds). This works for C64 machine code programs built to a `.prg`
+   only. A program that loads under ROM or I/O (`$A000-$BFFF`, `$D000-$FFFF`) or
+   in the zero page, stack or system area (below `$0334`) cannot be started with
+   `SYS`: the status says so at once; move the program to RAM such as `$C000`.
+   In other cases the status says what to type, or to add a BASIC `SYS` line, or
+   to set the start address with the origin directive of your assembler before
+   the first instruction (`* = $c000` in the built-in one). KickAssembler also
+   has `BasicUpstart2`, which writes the `SYS` line for you.
 
 With nothing open, the editor area shows a start screen: New Project, Open
 Folder, Open File, Try an Example, Tutorial, and a list of your recent folders.
@@ -1481,8 +1484,8 @@ interrupt (`$D019`, `$DC0D`) or end with `rts`, self-modifying code that
 writes to a bad address, segments over BASIC, I/O or the KERNAL, and
 undocumented opcodes where the assembler does not take them, and a program with
 no start address (the quick fix adds `* = $c000` at the top; the Problems
-panel lists it once, as an error, in the language of the interface, in place of
-the built-in assembler's English line). A target is checked as a
+panel lists it once, as an error, always in the language of the interface;
+the assembler's English line is never shown). A target is checked as a
 whole: names the other files define (also the files it includes) and a CPU
 directive in any of them count for every file, so an undefined label or an
 undocumented opcode is reported in the file that uses it. If an include
@@ -4326,8 +4329,10 @@ before a text save replaces a file that turned binary (`Overwrite` in
 write of a `!binary` range tab, and when another program changes a file to
 binary content. The same size cap applies (2 MB) and nothing is kept when
 local history is off. The binary copies together use at most a fifth of the
-history store, and the oldest go first; the newest binary copy of a file is
-the exception and is always kept. Such a version is listed, but it is not shown as text: the
+history store, and the oldest go first. The newest binary copy of each file is
+the exception: it is kept even when it is bigger than that share or than
+`max_mb`, until a newer binary copy of the same file replaces it, so the limit
+is soft for those copies. Such a version is listed, but it is not shown as text: the
 diff area says that the version is a copy of a file that was not text and
 cannot be shown, compared or copied, and `Compare with Current` and `Copy` are
 off for it, with the reason shown. Two buttons work on the exact bytes of such
@@ -4359,7 +4364,7 @@ and the versions stay under the old name.
 **Settings and limits.** `File > Settings`, row `Keep local history`, turns it
 on or off; `[history]` in `settings.toml` ([section 6](#6-settings)) sets `max_versions`
 (per file, 50), `max_days` (30) and `max_mb` (all files together, 200); the
-oldest versions go first (a binary copy larger than its share is still kept, until a newer one replaces it). `File > Local History Actions > Clear Local History…`
+oldest versions go first (the newest binary copy of each file is still kept when it is larger than its share or than `max_mb`, until a newer one of that file replaces it). `File > Local History Actions > Clear Local History…`
 deletes everything after a question that names the size.
 
 **Where it is kept.** In the cache folder of PageZero ([section 21](#21-where-files-live)), under

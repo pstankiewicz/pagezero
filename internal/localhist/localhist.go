@@ -561,38 +561,27 @@ func (s *Store) pruneAllLocked(now time.Time) {
 		}
 		return n
 	}
-	// The newest binary copy always stays: the add that triggers this prune
-	// promised it (a copy larger than the share would otherwise be the first
-	// to go). The share is at least its size.
+	// The newest binary copy of each file always stays: a restore needs it,
+	// and the add that triggers this prune promised it. The share and the
+	// limit are soft for those copies.
+	protected := func(d *dirIdx, i int) bool {
+		if !d.idx.Versions[i].B {
+			return false
+		}
+		for _, v := range d.idx.Versions[i+1:] {
+			if v.B {
+				return false
+			}
+		}
+		return true
+	}
 	share := limit / binaryShare
-	var newest *diskVersion
-	for _, d := range all {
-		for i, v := range d.idx.Versions {
-			if v.B && (newest == nil || v.T >= newest.T) {
-				newest = &d.idx.Versions[i]
-			}
-		}
-	}
-	var keepDir, keepHash string
-	var keepT int64
-	if newest != nil {
-		for _, d := range all {
-			for _, v := range d.idx.Versions {
-				if v.B && v.T == newest.T && v.H == newest.H {
-					keepDir, keepHash, keepT = d.dir, v.H, v.T
-				}
-			}
-		}
-		if int64(newest.N) > share {
-			share = int64(newest.N)
-		}
-	}
 	for binSize() > share {
 		var oldest *dirIdx
 		oi := -1
 		for _, d := range all {
 			for i, v := range d.idx.Versions {
-				if v.B && (oldest == nil || v.T < oldest.idx.Versions[oi].T) {
+				if v.B && !protected(d, i) && (oldest == nil || v.T < oldest.idx.Versions[oi].T) {
 					oldest, oi = d, i
 				}
 			}
@@ -604,23 +593,22 @@ func (s *Store) pruneAllLocked(now time.Time) {
 	}
 	for total := size(); total > limit; total = size() {
 		var oldest *dirIdx
+		oi := -1
 		for _, d := range all {
-			if len(d.idx.Versions) == 0 {
-				continue
-			}
-			// The newest binary copy stays even when it alone is over the
-			// whole limit (MaxMB below the size of one copy).
-			if v := d.idx.Versions[0]; d.dir == keepDir && v.B && v.H == keepHash && v.T == keepT {
-				continue
-			}
-			if oldest == nil || d.idx.Versions[0].T < oldest.idx.Versions[0].T {
-				oldest = d
+			for i, v := range d.idx.Versions {
+				if protected(d, i) {
+					continue
+				}
+				if oldest == nil || v.T < oldest.idx.Versions[oi].T {
+					oldest, oi = d, i
+				}
+				break // later versions of this file are newer
 			}
 		}
 		if oldest == nil {
 			break
 		}
-		oldest.idx.Versions = oldest.idx.Versions[1:]
+		oldest.idx.Versions = append(oldest.idx.Versions[:oi:oi], oldest.idx.Versions[oi+1:]...)
 	}
 	s.total = 0
 	for _, d := range all {

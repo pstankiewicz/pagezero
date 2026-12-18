@@ -24,7 +24,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Don't Save in the unsaved question keeps the discarded text in the local history, and the question says so only when it will be kept (history on, the file has a path, not too big or binary).
 - Changes made outside the editor: on focus, a changed open file or tab (text, picture, hex, disk image) is reloaded, or with unsaved edits a toast offers `Keep mine` or `Reload`. A deleted file keeps its tab marked `(deleted)`. Save asks before it overwrites a newer file; the outside version stays in the local history. Build, Run, Save All, `:wq`, quit and tab close carry on after the answer.
 - A text tab with unsaved edits whose file turns binary on disk says so. `Keep mine` still asks before a save, which offers Save As and keeps the binary bytes in the local history (marked, never shown as text). A file that another program replaces with binary content is kept there the same way. A picture tab that cannot read the changed file keeps its picture and says so.
-- Every write over a file that is binary on disk (Save As, `:w! name`, `:saveas!`, Replace in Files) first keeps a binary copy in the local history. Binary copies use at most a fifth of the store, oldest first, and are written at once when the write queue is full.
+- Every write over a file that is binary on disk (Save As, `:w! name`, `:saveas!`, Replace in Files) first keeps a binary copy in the local history. Binary copies use at most a fifth of the store, oldest first; the newest copy of each file stays even over the limit. They are written at once when the write queue is full. The newest binary copy of the store stays even when it is bigger than that share, until a newer one replaces it.
 - `:e!` keeps the edits it discards in the local history.
 - `:qa!` quits at once and keeps the dropped text of files in the local history.
 - `:wq!` and `:x!` skip the read-only question like `:w!`.
@@ -84,9 +84,11 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
-- A program with no start address gives one Problems entry at its first instruction, an error in the language of the interface, where the built-in assembler gave one error per line and "Symbol not defined" for labels that were defined.
+- A program with no start address gives one Problems entry at its first instruction, an error always in the language of the interface (with or without the editor having looked at the file), where the built-in assembler gave one error per line and "Symbol not defined" for labels that were defined.
 - For a program with no start address the machine code assistant offers the quick fix "Add `*= $c000` at the top".
-- The examples of the opcode and directive pages of the help (F1, Insert example) start with a start address line in the syntax of the assembler, so an example builds in an empty file. Insert example leaves the line out when the file has one above the cursor, says so, and scrolls to the example. Its button and Encyclopedia are reached with Tab and pressed with Enter or Space.
+- The examples of the opcode and directive pages of the help (F1, Insert example) start with a start address line in the syntax of the assembler, so an example builds in an empty file.
+- Insert example leaves the start address line out when the file has one above the cursor, says so, and scrolls to the example.
+- The Insert example and Encyclopedia buttons of the help are reached with Tab and pressed with Enter or Space.
 - Picture editors (charset, sprites, bitmap, tile map and the rest): Save, Undo and then a new edit now leaves the tab marked as changed, so closing, Save All and Build no longer skip it.
 - A file closed after the Vim mode was on is freed at once. Before, its text and undo history could stay in memory until a later frame (the input router kept the closed editor in arrays it reuses).
 - Toasts no longer cover the buttons of a tool dialog: at a small window height a toast with an action, a warning or an error shrinks to one line below the dialog and Focus Notifications reaches its action, a hint toast waits until the dialog closes, and toasts are drawn above an open dialog and wrap in full. The Table dialog keeps its preview.
@@ -127,8 +129,9 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The Effects tab never replaces a `music/effects.sfx` it could not read without asking (Save, Save All, Build, quit); the old file goes to the local history. Its save asks about a read-only file and a file changed outside as other saves do, and keeps the file's own line ending.
 - A picture edited in a `!binary` range asks once before it writes a read-only file and keeps a copy of the file in the local history before the first write, also a file with a zero byte (marked binary).
 - A hex or picture file opened through a link or another spelling of its path opens in the tab that already shows it.
-- Run and Debug of a machine code program with no BASIC SYS line (for example at `$c000`, like the help examples) start it by typing SYS at its load address; the status says it is waiting for the load, then where it started. A program that loads under ROM or I/O or in the system area is told at once that SYS cannot start it. A load that is not seen in 10 s is not an error: Debug keeps its session.
-- A binary safety copy bigger than the binary share of the local history is no longer pruned by its own add; an older binary copy goes instead, also when the history limit is smaller than the copy. The INC help example now shows its counter in the border colour.
+- Run and Debug of a C64 machine code `.prg` with no BASIC SYS line (for example at `$c000`, like the help examples) start it by typing SYS at its load address; the status says it waits for the load, then where it started. A load under ROM, I/O or the system area is told at once that SYS cannot start it. A load not seen in 10 s keeps the Debug session.
+- The INC help example shows its counter in the border colour, and its text says what a run leaves (`lo` is 1, the border white).
+- A binary safety copy bigger than the history limit is no longer pruned by its own add, and a bigger newer copy of another file no longer removes a file's only binary copy.
 
 ## [1.4.0] - 2026-12-15
 
