@@ -74,12 +74,15 @@ type binSubject struct {
 	// alive says the tab is still open; nil looks the subject up in
 	// binSubjects (the range tabs of a !binary line are not in that list).
 	alive func() bool
+	// picture is set for a graphics tab: a reload that fails says the tab
+	// still shows the previous picture.
+	picture bool
 }
 
 func (b binSubject) name() string { return filepath.Base(b.path) }
 
 func (s *state) gfxSubject(t *gfxTab) binSubject {
-	return binSubject{g: &t.fg, path: t.ed.File.Path, dirty: t.ed.Modified(),
+	return binSubject{g: &t.fg, path: t.ed.File.Path, dirty: t.ed.Modified(), picture: true,
 		reload: func() error { return s.gfxReloadFile(t) },
 		save:   func() bool { s.saveGfx(t); return !t.ed.Modified() }}
 }
@@ -265,7 +268,7 @@ func (s *state) binBlocksSave(b binSubject) bool {
 					return
 				}
 				if err := cur.reload(); err != nil {
-					s.status = s.tr.TF("error_open", map[string]any{"Name": cur.name(), "Err": s.osErrText(err)})
+					s.binReloadFailed(cur, err)
 					return
 				}
 				s.status = s.tr.TF("ext_reloaded_lost_off", args)
@@ -361,7 +364,7 @@ func (s *state) binExtApply(r binResult) {
 	if !b.dirty {
 		if err := b.reload(); err != nil {
 			g.sig, g.gone = r.now, false
-			s.status = s.tr.TF("error_open", map[string]any{"Name": b.name(), "Err": s.osErrText(err)})
+			s.binReloadFailed(b, err)
 			return
 		}
 		s.status = s.tr.TF("ext_status_reloaded", args)
@@ -377,7 +380,7 @@ func (s *state) binExtApply(r binResult) {
 			{label: s.tr.T("ext_dirty_reload"), danger: true, act: func() {
 				if cur, ok := s.binSubjectOf(g); ok && cur.path == r.path {
 					if err := cur.reload(); err != nil {
-						s.status = s.tr.TF("error_open", map[string]any{"Name": cur.name(), "Err": s.osErrText(err)})
+						s.binReloadFailed(cur, err)
 						return
 					}
 					s.status = s.tr.TF("ext_reloaded_lost_off", args)
@@ -556,4 +559,21 @@ func (s *state) diskSaveAs(d *diskModel) {
 			s.notifyWritten(abs, false)
 		})
 	})
+}
+
+// binReloadFailed tells that the file of a tab changed on disk but cannot be
+// read as what the tab holds. The tab keeps what it showed; the raw error is
+// only the detail.
+func (s *state) binReloadFailed(b binSubject, err error) {
+	key := "bin_reload_failed"
+	if b.picture {
+		key = "bin_reload_failed_gfx"
+	}
+	path := b.path
+	s.status = s.tr.TF(key, map[string]any{"Name": b.name(), "Err": s.osErrText(err)})
+	n := notice{kind: toastWarning, key: "ext:" + path, text: s.status}
+	if b.picture {
+		n.acts = []toastAct{{label: s.tr.T("notext_open_hex"), primary: true, act: func() { s.openBin(path, false) }}}
+	}
+	s.notify(n)
 }

@@ -94,6 +94,10 @@ type Version struct {
 	Hash   string // SHA-256 of the content, lower-case hex
 	Size   int
 	Action Action
+	// Binary marks a safety copy of a file that is not text (a NUL in its
+	// first bytes). Readers must not show it as text, diff it or restore it
+	// into a text buffer.
+	Binary bool
 }
 
 type diskVersion struct {
@@ -101,6 +105,7 @@ type diskVersion struct {
 	H string `json:"h"`
 	N int    `json:"n"`
 	A Action `json:"a"`
+	B bool   `json:"b,omitempty"`
 }
 
 type diskIndex struct {
@@ -184,6 +189,7 @@ type job struct {
 	data      []byte
 	action    Action
 	now       time.Time
+	binary    bool // a safety copy of a binary file (AddBinary)
 }
 
 // Store is the history folder.
@@ -235,6 +241,20 @@ func (s *Store) Add(key, name string, data []byte, a Action) bool {
 	if s == nil || s.dir == "" || !validKey(key) || Skip(data) != "" {
 		return false
 	}
+	return s.add(key, name, data, a, false)
+}
+
+// AddBinary is Add for a safety copy of a file that is not text, made right
+// before a write replaces it. It keeps content with a NUL, under the same size
+// cap; the version is marked Binary. The caller says the content is not text.
+func (s *Store) AddBinary(key, name string, data []byte, a Action) bool {
+	if s == nil || s.dir == "" || !validKey(key) || len(data) > MaxFileBytes {
+		return false
+	}
+	return s.add(key, name, data, a, true)
+}
+
+func (s *Store) add(key, name string, data []byte, a Action, binary bool) bool {
 	if !a.valid() {
 		a = ActionSave
 	}
@@ -246,7 +266,7 @@ func (s *Store) Add(key, name string, data []byte, a Action) bool {
 	if s.qbytes+len(data) > MaxQueueBytes {
 		return false
 	}
-	s.queue = append(s.queue, job{key: key, name: name, data: data, action: a, now: s.Now()})
+	s.queue = append(s.queue, job{key: key, name: name, data: data, action: a, now: s.Now(), binary: binary})
 	s.qbytes += len(data)
 	if !s.running {
 		s.running = true
@@ -316,7 +336,7 @@ func (s *Store) write(j job) {
 		added = int64(len(j.data))
 	}
 	idx.Name = j.name
-	idx.Versions = append(idx.Versions, diskVersion{T: j.now.Unix(), H: h, N: len(j.data), A: j.action})
+	idx.Versions = append(idx.Versions, diskVersion{T: j.now.Unix(), H: h, N: len(j.data), A: j.action, B: j.binary})
 	for len(idx.Versions) > s.limits.MaxVersions {
 		idx.Versions = idx.Versions[1:]
 	}
@@ -537,7 +557,7 @@ func (s *Store) Versions(key string) []Version {
 	out := make([]Version, 0, len(idx.Versions))
 	for i := len(idx.Versions) - 1; i >= 0; i-- {
 		v := idx.Versions[i]
-		out = append(out, Version{Time: time.Unix(v.T, 0), Hash: v.H, Size: v.N, Action: v.A})
+		out = append(out, Version{Time: time.Unix(v.T, 0), Hash: v.H, Size: v.N, Action: v.A, Binary: v.B})
 	}
 	return out
 }
