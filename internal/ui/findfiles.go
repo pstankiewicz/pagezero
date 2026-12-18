@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"image"
+	"image/color"
 	"os"
 	"time"
 
@@ -345,6 +346,13 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 		}
 		ty := y + s.vcenter(gtx, findBtnSp, rowH)
 		fr := f.files[r.file]
+		// Text on the selected row keeps its contrast.
+		on := func(c color.NRGBA) color.NRGBA {
+			if idx == f.sel {
+				return tok().OnSelection(c)
+			}
+			return c
+		}
 		canRepl := b.repl && b.tpl != nil && !f.applying && f.st.Done
 		if r.hit < 0 {
 			w := size.X - 2*pad
@@ -360,7 +368,7 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 				}()
 			}
 			name := s.tr.TF("findfiles_file", map[string]any{"Name": fr.Rel, "N": fr.Total})
-			s.drawText(gtx, image.Pt(pad, ty), name, findBtnSp, tok().Symbol, w)
+			s.drawText(gtx, image.Pt(pad, ty), name, findBtnSp, on(tok().Symbol), w)
 			continue
 		}
 		rightEdge := size.X
@@ -382,13 +390,13 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 		h := fr.Hits[r.hit]
 		x := pad + gtx.Dp(14)
 		pos := itoa(h.Line) + ":" + itoa(h.Col)
-		x += s.drawText(gtx, image.Pt(x, ty), pos, findBtnSp, tok().TextSecondary, 0) + gtx.Dp(10)
-		x += s.drawText(gtx, image.Pt(x, ty), h.Text[:h.Lo], findBtnSp, tok().Text, rightEdge-x-pad)
-		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Lo:h.Hi], findBtnSp, tok().Accent, rightEdge-x-pad)
-		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Hi:], findBtnSp, tok().Text, rightEdge-x-pad)
+		x += s.drawText(gtx, image.Pt(x, ty), pos, findBtnSp, on(tok().TextSecondary), 0) + gtx.Dp(10)
+		x += s.drawText(gtx, image.Pt(x, ty), h.Text[:h.Lo], findBtnSp, on(tok().Text), rightEdge-x-pad)
+		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Lo:h.Hi], findBtnSp, on(tok().Accent), rightEdge-x-pad)
+		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Hi:], findBtnSp, on(tok().Text), rightEdge-x-pad)
 		if h.Preview != "" && x < rightEdge-pad {
 			x += gtx.Dp(8)
-			s.drawText(gtx, image.Pt(x, ty), "→ "+h.Preview, findBtnSp, tok().Changed, rightEdge-x-pad)
+			s.drawText(gtx, image.Pt(x, ty), "→ "+h.Preview, findBtnSp, on(tok().Changed), rightEdge-x-pad)
 		}
 	}
 }

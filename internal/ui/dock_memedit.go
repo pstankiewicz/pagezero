@@ -292,6 +292,9 @@ func (s *state) layoutMemRow(pp *dockPainter, snap *ide.Snapshot, row int, ro bo
 		if cur && d.me.half && !d.me.ascii {
 			txt = d.me.halfText()
 		}
+		if cur && !d.me.ascii {
+			c = tok().OnSelection(c) // the cell under the cursor is filled with Selection
+		}
 		pp.text(x, y, 3*d.cw, txt, c)
 		pp.zoneMenu(r, func() { s.memClick(addr, false) }, func() []menuItem { return s.memByteMenu(addr) })
 	}

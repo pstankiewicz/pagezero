@@ -338,7 +338,9 @@ func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 		}
 		y := i * d.rowH
 		if in.Current {
-			pp.fill(image.Rect(0, y, r.Dx(), y+d.rowH), tok().Selection)
+			row := image.Rect(0, y, r.Dx(), y+d.rowH)
+			pp.fill(row, tok().Selection)
+			pp.lit = row // the text of the PC row keeps its contrast
 			pp.cols(0, i, 0, ">", tok().Changed)
 		}
 		c := tok().Text

@@ -813,12 +813,12 @@ func (s *state) drawSIDDiff(gtx layout.Context, d *assetdiff.SIDDiff, body image
 		if y+lh > body.Max.Y {
 			return
 		}
-		c := tok().Text
+		c, lc := tok().Text, tok().TextSecondary
 		if changed {
-			c = tok().Changed
 			fill(gtx, image.Rect(body.Min.X, y, body.Max.X, y+lh), tok().Selection)
+			c, lc = tok().OnSelection(tok().Changed), tok().OnSelection(lc)
 		}
-		s.drawText(gtx, image.Pt(body.Min.X, y), label, sp, tok().TextSecondary, labW)
+		s.drawText(gtx, image.Pt(body.Min.X, y), label, sp, lc, labW)
 		s.drawText(gtx, image.Pt(body.Min.X+labW, y), o, sp, c, colW-gtx.Dp(6))
 		s.drawText(gtx, image.Pt(body.Min.X+labW+colW, y), n, sp, c, colW-gtx.Dp(6))
 		y += lh

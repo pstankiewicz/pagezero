@@ -634,7 +634,11 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 					badge = s.tr.T("newproj_badge_recommended")
 				}
 				bw = s.textW(gtx, badge, descSp) + gtx.Dp(14)
-				s.drawText(gtx, image.Pt(listR.Max.X-bw-gtx.Dp(10), ry+s.vcenter(gtx, descSp, rowH)), badge, descSp, tok().TextSecondary, bw)
+				bc := tok().TextSecondary
+				if vr.idx == np.sel {
+					bc = tok().OnSelection(bc) // the selected row is filled with Selection
+				}
+				s.drawText(gtx, image.Pt(listR.Max.X-bw-gtx.Dp(10), ry+s.vcenter(gtx, descSp, rowH)), badge, descSp, bc, bw)
 			}
 			s.drawText(gtx, image.Pt(x0+gtx.Dp(8), ry+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, tok().Text, innerW-gtx.Dp(8)-bw)
 		}

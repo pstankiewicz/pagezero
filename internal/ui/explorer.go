@@ -1307,12 +1307,15 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 			fill(gtx, r, c)
 		}
 		x := gtx.Dp(6) + rw.depth*indent
-		fg := tok().Text
+		fg, chevC := tok().Text, tok().TextSecondary
 		if rw.n.dim {
 			fg = tok().TextSecondary
 		}
+		if focused && (rw.n == e.sel || e.multi[rw.n]) {
+			fg, chevC = tok().OnSelection(fg), tok().OnSelection(chevC)
+		}
 		if rw.n.dir {
-			chevron(gtx, image.Rect(x, y, x+chev, y+rowH), rw.n.open, tok().TextSecondary)
+			chevron(gtx, image.Rect(x, y, x+chev, y+rowH), rw.n.open, chevC)
 		}
 		x += chev + gtx.Dp(2)
 		ic := image.Rect(x, y+(rowH-chev)/2, x+chev, y+(rowH+chev)/2)
