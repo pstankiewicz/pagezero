@@ -517,7 +517,9 @@ func (s *state) vimReload(od *openDoc) {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": od.doc.Name(), "Err": s.osErrText(err)})
 		return
 	}
-	s.reloadDoc(od, buffer.New(data), now, true)
+	if s.reloadDoc(od, buffer.New(data), now, true) {
+		s.status = s.tr.TF("ext_status_reloaded", map[string]any{"Name": s.extName(od)})
+	}
 }
 
 // maxVimReload bounds what ":e!" reads.

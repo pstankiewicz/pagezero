@@ -2,11 +2,11 @@ package ui
 
 import (
 	"errors"
-	"pagezero/internal/localhist"
 
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/source"
+	"pagezero/internal/localhist"
 	"pagezero/internal/ui/gfxed"
 )
 

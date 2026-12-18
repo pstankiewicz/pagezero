@@ -361,7 +361,7 @@ func (s *state) openGfxFileAsk(path string, ask bool) {
 		return
 	}
 	for _, t := range s.gfx.tabs {
-		if t.link == nil && t.bin == nil && t.ed.File.Path == abs {
+		if t.link == nil && t.bin == nil && t.ed.File.Path != "" && sameFile(t.ed.File.Path, abs) {
 			s.showGfx(t)
 			return
 		}

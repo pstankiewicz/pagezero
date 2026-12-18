@@ -36,6 +36,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdFileSave, s.saveActive)
 	d.On(ide.CmdFileSaveAs, s.saveAsCurrent)
 	d.On(ide.CmdFileSaveAll, s.saveAllCmd)
+	d.On(ide.CmdFileReload, s.reloadCmd)
 	d.On(ide.CmdFileClose, s.closeActive)
 	d.On(ide.CmdFileCloseAll, s.closeAllTabs)
 	d.On(ide.CmdFileCloseFolder, s.closeFolder)

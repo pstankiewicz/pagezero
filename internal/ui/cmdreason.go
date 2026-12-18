@@ -43,6 +43,8 @@ func (s *state) specificReason(c ide.Command) string {
 		}
 	case ide.CmdFileCloseFolder:
 		return s.tr.T("why_no_folder")
+	case ide.CmdFileReload:
+		return s.reloadCmdWhy()
 	case ide.CmdFileSave:
 		if s.curNotText() != nil {
 			return s.tr.T("why_notext_save")
