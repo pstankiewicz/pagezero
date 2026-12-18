@@ -505,13 +505,18 @@ func (e *Editor) StepColour(d int) {
 	e.setSlotColour(((c+d)%16 + 16) % 16)
 }
 
-// ToggleMulti switches a character set between hires and multicolour; it
-// tells whether the kind has the switch.
+// ToggleMulti switches a character set, or the shown sprite, between hires
+// and multicolour; it tells whether the kind has the switch (a bitmap's mode
+// is fixed when it is made).
 func (e *Editor) ToggleMulti() bool {
-	if e.Kind != KindCharset {
+	switch e.Kind {
+	case KindCharset:
+		actCharsetMulti(e, 0)
+	case KindSprites:
+		actSprite(e, 0)
+	default:
 		return false
 	}
-	actCharsetMulti(e, 0)
 	return true
 }
 

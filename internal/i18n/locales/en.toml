@@ -5349,3 +5349,7 @@ notext_nul = "{{.Name}} is not a text file (it contains zero bytes). It is open 
 notext_utf16 = "{{.Name}} is not a plain text file (it is UTF-16). It is open read-only so that its bytes stay as they are."
 notext_utf32 = "{{.Name}} is not a plain text file (it is UTF-32). It is open read-only so that its bytes stay as they are."
 notext_open_hex = "Open as hex"
+
+# Drawing from the keyboard
+gfx_cursor_at = "Pixel {{.X}},{{.Y}}  cell {{.CX}},{{.CY}}"
+gfx_cursor_char = "Character {{.X}},{{.Y}}"

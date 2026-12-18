@@ -70,20 +70,32 @@ func (e *Editor) filters() []event.Filter {
 		key.Filter{Focus: e, Name: key.NameDeleteBackward},
 		key.Filter{Focus: e, Name: key.NameDeleteForward},
 		key.Filter{Focus: e, Name: key.NameEscape},
-		key.Filter{Focus: e, Name: key.NameTab, Optional: key.ModShift},
+		key.Filter{Focus: e, Name: key.NameSpace, Optional: key.ModShift},
+	}
+	// Tab and Shift+Tab are ours between the first and the last stop of the
+	// ring; at the ends they are left out, and the window moves the focus to
+	// the next or the previous pane.
+	last := len(e.ringList) - 1
+	if e.ring < last {
+		fs = append(fs, key.Filter{Focus: e, Name: key.NameTab})
+	}
+	if e.ring >= 0 {
+		fs = append(fs, key.Filter{Focus: e, Name: key.NameTab, Required: key.ModShift})
 	}
 	if e.ring >= 0 && e.ring < len(e.ringList) {
-		for _, n := range []key.Name{key.NameReturn, key.NameEnter, key.NameSpace} {
+		for _, n := range []key.Name{key.NameReturn, key.NameEnter} {
 			fs = append(fs, key.Filter{Focus: e, Name: n, Optional: key.ModShift})
 		}
 	}
-	// Shift moves a screen at a time in the map of a tile project.
+	// The arrows move the pixel cursor (Shift: a cell), or, in the map of a
+	// tile project, scroll it (Shift: a screen).
+	for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow,
+		key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown} {
+		fs = append(fs, key.Filter{Focus: e, Name: n, Optional: key.ModShift})
+	}
 	var opt key.Modifiers
 	if e.Kind == KindTiles {
 		opt = key.ModShift
-		for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameHome, key.NameEnd} {
-			fs = append(fs, key.Filter{Focus: e, Name: n, Optional: key.ModShift})
-		}
 		for _, n := range []key.Name{"[", "]", ",", "."} {
 			fs = append(fs, key.Filter{Focus: e, Name: n})
 		}
@@ -141,11 +153,28 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 		if !ok {
 			return
 		}
+		if fe, ok := ev.(key.FocusEvent); ok {
+			e.focusChanged(fe.Focus)
+			continue
+		}
 		ke, ok := ev.(key.Event)
-		if !ok || ke.State != key.Press {
+		if !ok {
+			continue
+		}
+		if ke.State == key.Release {
+			if ke.Name == key.NameSpace {
+				e.kbdRelease()
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			continue
+		}
+		if ke.State != key.Press {
 			continue
 		}
 		if e.ringKey(gtx, ke) {
+			continue
+		}
+		if e.canvasKey(gtx, ke) {
 			continue
 		}
 		if e.plainKey(ke) {
@@ -196,6 +225,7 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 			}
 			gtx.Execute(op.InvalidateCmd{})
 		case key.NameEscape:
+			e.kbdCancel()
 			e.sel = nil
 		}
 	}
@@ -563,6 +593,19 @@ func (e *Editor) layoutCanvas(gtx layout.Context, th *material.Theme, r image.Re
 	}
 	e.layout.canvas = r
 	e.layout.origin = image.Pt(ox, oy)
+	if e.pcReveal {
+		e.revealCursor(r, z, uw, uh)
+		e.panX = min(max(e.panX, 0), max(iw-r.Dx(), 0))
+		e.panY = min(max(e.panY, 0), max(ih-r.Dy(), 0))
+		ox, oy = r.Min.X-e.panX, r.Min.Y-e.panY
+		if iw < r.Dx() {
+			ox = r.Min.X + (r.Dx()-iw)/2
+		}
+		if ih < r.Dy() {
+			oy = r.Min.Y + (r.Dy()-ih)/2
+		}
+		e.layout.origin = image.Pt(ox, oy)
+	}
 
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
 	fill(gtx, r, colSunken())
@@ -628,6 +671,17 @@ func (e *Editor) layoutCanvas(gtx layout.Context, th *material.Theme, r image.Re
 	}
 	if h := e.hover; h != nil {
 		fill(gtx, image.Rect(px(h.X), py(h.Y), px(h.X+1), py(h.Y+1)), colPreview)
+	}
+	e.drawCursor(gtx, r, px, py)
+}
+
+// focusChanged is the editor gaining or losing the keyboard: it comes in on
+// the canvas and leaves from it, and a stroke made with Space ends when it
+// goes.
+func (e *Editor) focusChanged(on bool) {
+	e.ring = -1
+	if !on {
+		e.kbdCancel()
 	}
 }
 
@@ -714,13 +768,16 @@ func (e *Editor) canvasEvent(gtx layout.Context, ev pointer.Event, r image.Recta
 	case pointer.Press:
 		e.hover = nil
 		gtx.Execute(key.FocusCmd{Tag: e})
+		e.ring = -1
 		if ev.Buttons&(pointer.ButtonPrimary|pointer.ButtonSecondary) == 0 || !inside {
 			return
 		}
+		e.pc = pt
 		e.pressAt(pt, ev.Buttons.Contain(pointer.ButtonSecondary))
 	case pointer.Drag:
 		if e.drawing {
 			e.dragTo(clamp)
+			e.pc = clamp
 		}
 	case pointer.Release:
 		if e.drawing {

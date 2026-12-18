@@ -267,7 +267,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		ide.CmdGfxShiftLeft, ide.CmdGfxShiftRight, ide.CmdGfxShiftUp, ide.CmdGfxShiftDown, ide.CmdGfxColourNext, ide.CmdGfxColourPrev:
 		return gate(gfxTab, whyGfx)
 	case ide.CmdGfxMulti:
-		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindCharset, whyGfx)
+		return gate(gfxTab && (s.curGfx().ed.Kind == gfxed.KindCharset || s.curGfx().ed.Kind == gfxed.KindSprites), whyGfx)
 	case ide.CmdToolAnimTable, ide.CmdGfxExportPointers:
 		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindSprites, whyGfx)
 	case ide.CmdGfxD018:

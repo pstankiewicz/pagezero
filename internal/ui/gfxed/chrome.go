@@ -325,6 +325,12 @@ func (e *Editor) drawCtl(gtx layout.Context, th *material.Theme, r image.Rectang
 		return
 	case cStep:
 		e.drawStep(gtx, th, r, c)
+		if !c.off {
+			if e.ring == len(e.ringBuild) {
+				outline(gtx, r, theme.Active().Focus, max(gtx.Dp(theme.FocusRing), 1))
+			}
+			e.ringBuild = append(e.ringBuild, *c)
+		}
 		return
 	}
 	evs, hover := e.hitArea(gtx, c.id, r)
