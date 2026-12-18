@@ -316,8 +316,12 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(len(s.trashStack) > 0, whyGeneric)
 	case ide.CmdFileSaveAs:
 		t := s.fgroup().cur()
-		return gate(t != nil && !(t.gt != nil && (t.gt.link != nil || t.gt.bin != nil)), whyFile)
-	case ide.CmdFileSave, ide.CmdFileClose, ide.CmdFileCloseAll:
+		return gate(t != nil && !(t.gt != nil && (t.gt.link != nil || t.gt.bin != nil)) && s.curNotText() == nil, whyFile)
+	case ide.CmdFileSave:
+		return gate(s.fgroup().cur() != nil && s.curNotText() == nil, whyFile)
+	case ide.CmdFileReload:
+		return gate(s.reloadCmdWhy() == "", whyFile)
+	case ide.CmdFileClose, ide.CmdFileCloseAll:
 		return gate(s.fgroup().cur() != nil, whyFile)
 	case ide.CmdFileCloseFolder:
 		return gate(s.exp.rootPath() != "", whyProject)
@@ -444,7 +448,7 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileNewDisk, ide.CmdFileOpen, ide.CmdFileOpenFolder),
 				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}},
 				cmds(ide.CmdFileCloseFolder), sepItem,
-				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
+				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll, ide.CmdFileReload), sepItem,
 				cmds(ide.CmdFileLocalHistory), []menuItem{{label: s.tr.T("menu_local_history"), sub: func() []menuItem {
 					return cmds(ide.CmdLocalHistoryRestore, ide.CmdLocalHistoryCompare, ide.CmdLocalHistoryCopy, ide.CmdFileClearLocalHistory)
 				}}}, sepItem,

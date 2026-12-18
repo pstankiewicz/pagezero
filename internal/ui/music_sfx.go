@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -17,6 +18,7 @@ import (
 	"gioui.org/op"
 
 	"pagezero/internal/audio"
+	"pagezero/internal/project"
 	"pagezero/internal/sfx"
 )
 
@@ -46,6 +48,18 @@ type sfxUI struct {
 	undo, redo []sfxSnap
 	// noFile is set when the project has no folder to keep the file in.
 	problem string
+	// bad is set when the file exists but was not read as a bank (a syntax
+	// error, too big, unreadable): the bank shown is the default one, and a
+	// save replaces the file only after the user said so (replaceOK).
+	bad, replaceOK bool
+	// writing is set while the bank writes its own file (the write guard must
+	// not take the bank for another writer).
+	writing bool
+	// asking is set while a save question of this bank is on the screen.
+	asking bool
+	// fg is what the bank knows of its file on disk, for the save questions
+	// and the outside-change check shared with the graphics and hex tabs.
+	fg binFile
 }
 
 // sfxSnap is the bank at one moment.
@@ -137,17 +151,26 @@ func (s *state) sfxOpen() {
 	f.target = sfx.TargetACME
 	f.bank = &sfx.Bank{Effects: []sfx.Effect{sfx.New("effect1")}}
 	f.problem = ""
+	f.bad, f.replaceOK = false, false
 	if path, ok := s.sfxPath(); ok {
-		if b, err := readLimited(path, sfx.MaxFileSize); err == nil {
+		b, err := readLimited(path, sfx.MaxFileSize)
+		switch {
+		case err == nil:
 			bank, perr := sfx.Parse(b)
 			var pe *sfx.ParseError
 			switch {
 			case errors.As(perr, &pe):
 				f.problem = s.sfxProblemText(pe.Problems[0])
-			case perr == nil && len(bank.Effects) > 0:
+				f.bad = true
+			case perr != nil:
+				f.bad = true
+			case len(bank.Effects) > 0:
 				f.bank = bank
 			}
+		case !errors.Is(err, os.ErrNotExist):
+			f.bad = true // there is a file; it could not be read
 		}
+		f.fg.track(path)
 	} else {
 		f.problem = s.tr.T("sfx_no_project")
 	}
@@ -379,12 +402,76 @@ func (s *state) sfxRename() {
 
 // ---- file and export ----
 
+// sfxSubject is the effects bank seen by the shared save pipeline of binguard.go.
+func (s *state) sfxSubject() binSubject {
+	f := &s.mus.sfx
+	path, _ := s.sfxPath()
+	return binSubject{g: &f.fg, path: path, dirty: f.dirty,
+		reload: func() error { s.sfxReloadFile(); return nil },
+		save:   func() bool { s.sfxSave(); return !f.dirty }}
+}
+
+// sfxReloadFile takes the file into the bank again, dropping the edits.
+func (s *state) sfxReloadFile() {
+	f := &s.mus.sfx
+	s.sfxStopAudition()
+	f.loaded, f.undo, f.redo = false, nil, nil
+	s.sfxOpen()
+}
+
+// fileCRLF reports the line ending of the file at path: crlf when its first
+// line ends with CRLF, known when it has a line end at all.
+func fileCRLF(path string) (crlf, known bool) {
+	b, err := readLimited(path, 1<<16)
+	if err != nil && len(b) == 0 {
+		return false, false
+	}
+	i := bytes.IndexByte(b, '\n')
+	if i < 0 {
+		return false, false
+	}
+	return i > 0 && b[i-1] == '\r', true
+}
+
+// sfxCRLF says whether the effects file is written with CRLF: as the file is
+// now, else as the project file (pagezero.toml), else LF. The focused
+// document has no say.
+func (s *state) sfxCRLF(path string) bool {
+	if crlf, known := fileCRLF(path); known {
+		return crlf
+	}
+	if p := s.ws.Project; p != nil {
+		if crlf, known := fileCRLF(filepath.Join(p.Root, project.FileName)); known {
+			return crlf
+		}
+	}
+	return false
+}
+
 func (s *state) sfxSave() {
 	m := &s.mus
 	f := &m.sfx
+	f.asking = false
 	path, ok := s.sfxPath()
 	if !ok {
 		m.note = s.tr.T("sfx_no_project")
+		return
+	}
+	if f.bad && !f.replaceOK {
+		// The file was not read as a bank: never replace it unasked.
+		f.asking = true
+		args := map[string]any{"File": sfxFileRel}
+		msg := s.tr.TF("sfx_replace_msg_off", args)
+		if s.histKeepsPath(path) {
+			msg = s.tr.TF("sfx_replace_msg", args)
+		}
+		s.saveQuestionFn(s.tr.T("sfx_replace_title"), msg, s.tr.T("sfx_replace_yes"),
+			func() bool { f.replaceOK = true; return true }, func() bool { s.sfxSave(); return !f.dirty })
+		return
+	}
+	b := s.sfxSubject()
+	if s.binSaveAsks(b) {
+		f.asking = true // the question saves again by itself
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -392,10 +479,12 @@ func (s *state) sfxSave() {
 		return
 	}
 	text := sfx.Format(f.bank)
-	if s.doc != nil && s.doc.Buf.EOL().String() == "CRLF" {
+	if s.sfxCRLF(path) {
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
+	f.writing = true
 	err := s.guardedWriteFile(path, []byte(text), 0o644)
+	f.writing = false
 	if isWriteRefused(err) {
 		m.note = s.status // the guard says why
 		return
@@ -404,7 +493,8 @@ func (s *state) sfxSave() {
 		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
-	f.dirty = false
+	f.fg.track(path)
+	f.dirty, f.bad, f.problem = false, false, ""
 	s.expRefresh()
 	m.note = s.tr.TF("sfx_saved", map[string]any{"File": sfxFileRel})
 }

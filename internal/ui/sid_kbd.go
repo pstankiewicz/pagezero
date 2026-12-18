@@ -81,6 +81,13 @@ func (s *state) kbdSaveEffect() {
 	s.sfxChanged()
 	s.sfxSave()
 	u.kbdNotes = nil
+	if f.dirty {
+		// Not written (a question is open, or the save failed): no "saved".
+		if !f.asking {
+			s.status = s.mus.note
+		}
+		return
+	}
 	s.status = s.tr.TF("sid_kbd_sfx_saved", map[string]any{"Name": e.Name, "File": sfxFileRel})
 	s.notify(notice{kind: toastSuccess, text: s.status, acts: []toastAct{
 		{label: s.tr.T("sid_kbd_sfx_open"), primary: true, act: func() { s.openMusic(musicTabSFX) }},

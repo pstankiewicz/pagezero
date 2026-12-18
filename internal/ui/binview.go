@@ -70,7 +70,7 @@ func (s *state) openBin(path string, disasm bool) bool {
 	path = filepath.Clean(path)
 	for _, g := range s.groups() {
 		for i, t := range g.tabs {
-			if t.bt != nil && t.bt.doc.Path == path {
+			if t.bt != nil && sameFile(t.bt.doc.Path, path) {
 				t.bt.setMode(disasm && t.bt.doc.IsPRG())
 				s.activate(g, i)
 				return true

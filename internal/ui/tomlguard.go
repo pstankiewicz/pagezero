@@ -74,7 +74,7 @@ func (s *state) reloadFromDisk(od *openDoc) {
 	if err != nil || len(data) > maxReload {
 		return
 	}
-	s.reloadDoc(od, buffer.New(data), now, false)
+	_ = s.reloadDoc(od, buffer.New(data), now, false)
 }
 
 // writeBlocked is the text to show when the file at abs may not be written
@@ -91,7 +91,7 @@ func (s *state) writeBlocked(abs string) string {
 		}
 	}
 	for _, b := range s.binSubjects() {
-		if b.dirty && sameFile(b.path, abs) {
+		if b.dirty && sameFile(b.path, abs) && !(b.g == &s.mus.sfx.fg && s.mus.sfx.writing) {
 			return s.tr.TF("replace_open_dirty", map[string]any{"Name": filepath.Base(abs)})
 		}
 	}

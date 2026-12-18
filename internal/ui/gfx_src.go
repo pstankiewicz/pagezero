@@ -6,6 +6,7 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/source"
+	"pagezero/internal/localhist"
 	"pagezero/internal/ui/gfxed"
 )
 
@@ -291,6 +292,48 @@ func (l *srcLink) apply(edits []source.Edit) {
 type binLink struct {
 	abs string
 	ref source.BinaryRef
+	fg  binFile // the answers of this tab to the read-only and link questions
+	// kept is set once the file was copied to the local history, which happens
+	// before the first write of the tab.
+	kept bool
+}
+
+// binRangeSave writes the range of a !binary tab to its file, through the
+// shared questions (a link that leaves the project, a read-only file) and
+// with the file kept in the local history before the first write. The edits
+// stay in the editor, unsaved, while a question waits. It reports whether
+// the file was written.
+func (s *state) binRangeSave(t *gfxTab) bool {
+	bl, ed := t.bin, t.ed
+	b := binSubject{g: &bl.fg, path: bl.abs, dirty: ed.Modified(),
+		alive: func() bool { return s.hasGfxTab(t) },
+		save:  func() bool { return s.binRangeSave(t) }}
+	if s.binAsksAccess(b) {
+		return false
+	}
+	if !bl.kept {
+		s.histKeepFile(bl.abs, localhist.ActionSave)
+	}
+	if err := bl.sync(ed); err != nil {
+		ed.SetStatus(s.tr.TF("error_save", map[string]any{"Name": bl.ref.Path, "Err": s.osErrText(err)}))
+		return false
+	}
+	if !bl.kept {
+		bl.kept = true
+		ed.SetStatus(s.tr.TF("gfx_saved_binary_at_once", map[string]any{"Name": bl.ref.Path}))
+	}
+	ed.MarkSaved()
+	return true
+}
+
+// hasGfxTab says the graphics tab is still open.
+func (s *state) hasGfxTab(t *gfxTab) bool {
+	for _, x := range s.gfx.tabs {
+		if x == t {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *binLink) sync(ed *gfxed.Editor) error {
@@ -455,13 +498,7 @@ func (s *state) editBinary(od *openDoc, ref source.BinaryRef) {
 		ed.Name = baseName(ref.Path) + " ↔ " + baseName(od.doc.Path)
 		tab := s.addGfx(ed)
 		tab.bin = &binLink{abs: abs, ref: ref}
-		ed.OnCommit = func() {
-			if err := tab.bin.sync(ed); err != nil {
-				ed.SetStatus(s.tr.TF("error_save", map[string]any{"Name": ref.Path, "Err": s.osErrText(err)}))
-				return
-			}
-			ed.MarkSaved()
-		}
+		ed.OnCommit = func() { s.binRangeSave(tab) }
 		s.status = s.tr.TF("gfx_source_opened", map[string]any{"Name": ref.Path})
 	}
 	switch len(choices) {

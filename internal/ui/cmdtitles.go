@@ -57,6 +57,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_file_saveAs")
 	case ide.CmdFileSaveAll:
 		return s.tr.T("cmd_file_saveAll")
+	case ide.CmdFileReload:
+		return s.tr.T("cmd_file_reload")
 	case ide.CmdFileClose:
 		return s.tr.T("cmd_file_close")
 	case ide.CmdFileCloseAll:
