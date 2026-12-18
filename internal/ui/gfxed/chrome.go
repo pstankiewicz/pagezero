@@ -329,6 +329,12 @@ func (e *Editor) drawCtl(gtx layout.Context, th *material.Theme, r image.Rectang
 	}
 	evs, hover := e.hitArea(gtx, c.id, r)
 	e.press(gtx, c, evs, c.arg)
+	if !c.off && c.kind != cText {
+		if e.ring == len(e.ringBuild) {
+			outline(gtx, r, theme.Active().Focus, max(gtx.Dp(2), 1))
+		}
+		e.ringBuild = append(e.ringBuild, *c)
+	}
 	ht := e.fade(gtx, c.id, hover && !c.off)
 	switch c.kind {
 	case cSwatch:

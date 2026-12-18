@@ -537,6 +537,20 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_gfx_convertFLI")
 	case ide.CmdGfxNewFLI:
 		return s.tr.T("cmd_gfx_newFLI")
+	case ide.CmdGfxShiftLeft:
+		return s.tr.T("cmd_gfx_shiftLeft")
+	case ide.CmdGfxShiftRight:
+		return s.tr.T("cmd_gfx_shiftRight")
+	case ide.CmdGfxShiftUp:
+		return s.tr.T("cmd_gfx_shiftUp")
+	case ide.CmdGfxShiftDown:
+		return s.tr.T("cmd_gfx_shiftDown")
+	case ide.CmdGfxColourNext:
+		return s.tr.T("cmd_gfx_colourNext")
+	case ide.CmdGfxColourPrev:
+		return s.tr.T("cmd_gfx_colourPrev")
+	case ide.CmdGfxMulti:
+		return s.tr.T("cmd_gfx_multi")
 	case ide.CmdGfxNextTab:
 		return s.tr.T("cmd_gfx_nextTab")
 	case ide.CmdGfxCloseTab:

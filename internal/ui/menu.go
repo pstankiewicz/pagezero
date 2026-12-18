@@ -263,8 +263,11 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(true, whyGeneric)
 	case ide.CmdGameTestStop, ide.CmdGameTestAddAssert:
 		return gate(s.gt.rec != nil, whyGeneric)
-	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG:
+	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG,
+		ide.CmdGfxShiftLeft, ide.CmdGfxShiftRight, ide.CmdGfxShiftUp, ide.CmdGfxShiftDown, ide.CmdGfxColourNext, ide.CmdGfxColourPrev:
 		return gate(gfxTab, whyGfx)
+	case ide.CmdGfxMulti:
+		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindCharset, whyGfx)
 	case ide.CmdToolAnimTable, ide.CmdGfxExportPointers:
 		return gate(gfxTab && s.curGfx().ed.Kind == gfxed.KindSprites, whyGfx)
 	case ide.CmdGfxD018:
@@ -391,6 +394,7 @@ func c64OnlyCommand(c ide.Command) bool {
 	switch c {
 	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdHWTeensyROM, ide.CmdHWDisk1541, ide.CmdHWTeensyROMTest, ide.CmdHWDriveTest, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject,
 		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxInsertBinary, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI, ide.CmdGfxD018,
+		ide.CmdGfxShiftLeft, ide.CmdGfxShiftRight, ide.CmdGfxShiftUp, ide.CmdGfxShiftDown, ide.CmdGfxColourNext, ide.CmdGfxColourPrev, ide.CmdGfxMulti,
 		ide.CmdBuildComparePackers, ide.CmdToolMux:
 		return true
 	}
