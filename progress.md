@@ -83,3 +83,4 @@ history of this file.
 - 2026-12-18: audit 26 merged (A, C clean; B fixed). Audit 27: A BUG1 P5, B P1, C P2; all fixes merged (f43-fix-a1, f43-fix-a2, f43-fix-b) at b0c76370. Owner: keyboard pixel drawing ships in 1.5.0 (f43-kbd-draw in progress). Next: audit 28.
 - 2026-12-18: audits 28 and 29 fixed and merged at 9c422d30 (incl. Gio router retention fix, modal retention fix, DAP and heat flakes, verify names package failures). Keyboard drawing + map keys shipped. Next: full verify with bench, audit 30.
 - audit 31 fixed and merged at c029ed2b (A: SYS start for PRGs without a BASIC line, newest binary copy kept; B: history note, bars mark, palette ranking, help buttons; C: docs, Polish wording, localised missing-start entry, debug SYS status).
+- audits 32 and 33 fixed and merged at 45e931ed; real VICE reuse bug (watch release, fresh emulator after a machine code fault) fixed at d029a53b.
