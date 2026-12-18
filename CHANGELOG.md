@@ -22,7 +22,6 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Keyboard macros outside the Vim mode: Edit > Macros records, plays, saves and manages macros. Every play is one undo step, and a macro only runs editor steps, never a program or a script. See manual section 9.5.
 - Local history: every save keeps the previous text of the file in PageZero's own cache folder, never in the project. File > Local History lists the versions, shows a diff and restores one as a single undoable edit. The history follows a rename or move of the file. It can be turned off or capped in Settings. See manual section 9.4.
 - Changes made outside the editor: on focus, a changed open file is reloaded (keeping its line endings), or with unsaved edits a toast offers `Keep mine` or `Reload`. A deleted file keeps its tab marked `(deleted)`. Save asks before it overwrites a newer file. Build, Run, Apply changes, Save All, `:wq`, quit and tab close carry on after the answer. In-app writes over unsaved edits are refused.
-
 - File > Reload from Disk takes the file of the shown tab from disk by choice (text, hex, picture and disk image tabs). A tab with unsaved changes asks first, and discarded text goes to the local history. It is off, with the reason, for a tab with no file. See manual section 9.6.
 
 #### Debugging and analysis
