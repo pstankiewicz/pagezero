@@ -561,7 +561,22 @@ func (s *Store) pruneAllLocked(now time.Time) {
 		}
 		return n
 	}
-	for binSize() > limit/binaryShare {
+	// The newest binary copy always stays: the add that triggers this prune
+	// promised it (a copy larger than the share would otherwise be the first
+	// to go). The share is at least its size.
+	share := limit / binaryShare
+	var newest *diskVersion
+	for _, d := range all {
+		for i, v := range d.idx.Versions {
+			if v.B && (newest == nil || v.T >= newest.T) {
+				newest = &d.idx.Versions[i]
+			}
+		}
+	}
+	if newest != nil && int64(newest.N) > share {
+		share = int64(newest.N)
+	}
+	for binSize() > share {
 		var oldest *dirIdx
 		oi := -1
 		for _, d := range all {

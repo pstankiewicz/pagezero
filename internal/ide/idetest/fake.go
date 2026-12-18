@@ -273,6 +273,12 @@ func (s *Session) Autostart(_ context.Context, path string, _ debugger.Autostart
 	}
 	return s.cmd("Autostart", false)
 }
+
+// KeyboardFeed records the text typed into the machine.
+func (s *Session) KeyboardFeed(_ context.Context, text string) error {
+	return s.cmd(fmt.Sprintf("KeyboardFeed %q", text), false)
+}
+
 func (s *Session) Reset(_ context.Context, hard bool) error {
 	return s.cmd(fmt.Sprintf("Reset hard=%v", hard), false)
 }

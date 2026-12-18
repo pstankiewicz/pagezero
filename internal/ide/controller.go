@@ -103,6 +103,10 @@ type Deps struct {
 	// command line and nothing is watched.
 	WatchBasic   func(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error)
 	StartProgram func(ctx context.Context, s Session, path string) error
+	// SysIO gives the memory and keyboard of a launched emulator, to start a
+	// machine code program that has no BASIC SYS line (see sysstart.go). Nil
+	// means such a program is not started for the user.
+	SysIO func(s Session) (SysIO, error)
 	// StartEntry autostarts a disk image through the monitor with the file
 	// number VICE counts from 1 (Job.ProgramEntry).
 	StartEntry func(ctx context.Context, s Session, path string, entry uint16) error
@@ -176,6 +180,7 @@ func DefaultDeps() Deps {
 		WatchBasic:   watchBasic,
 		WatchMachine: watchMachine,
 		StartProgram: startProgram,
+		SysIO:        monitorSysIOOf,
 		StartEntry:   startEntry,
 		TypeGuest:    typeGuest,
 	}
@@ -482,6 +487,12 @@ type Status struct {
 	// RuntimeSeq grows with each.
 	Runtime    []RuntimeEvent
 	RuntimeSeq uint64
+	// SysStart is the address a machine code program without a BASIC SYS line
+	// was started at (by typing SYS), when SysStarted. NoStart is set when
+	// such a program was not started and the user has to do it.
+	SysStart   uint16
+	SysStarted bool
+	NoStart    bool
 
 	// X16 is set when the last run went to x16emu (a Commander X16
 	// project) rather than VICE: KindLaunching, KindRunning, KindExited,
@@ -974,7 +985,13 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		st.X16, st.MEGA65 = false, false
 		st.Runtime = nil
 		st.RuntimeSeq++
+		st.SysStarted, st.NoStart = false, false
 	}, false)
+	sysT := sysTarget{}
+	if c.deps.SysIO != nil && (job.Run || job.Debug) {
+		sysT = sysTargetOf(res, mach)
+	}
+	sysDone := false // the program was started by SYS in this run
 	// A plain run of a BASIC program is watched for its run time errors:
 	// VICE starts without it, the watch sets its checkpoints, and then the
 	// program starts.
@@ -1150,7 +1167,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if watchedMC {
 		c.mon.Lock()
 		mwatch := c.startMachineWatch(ctx, sess, res)
-		err := c.deps.StartProgram(ctx, sess, res.Output)
+		var err error
+		if sysT.Need && c.deps.SysIO != nil {
+			sysDone, err = c.startWithSys(ctx, sess, sysT, func() error { return c.deps.StartProgram(ctx, sess, res.Output) })
+		} else {
+			err = c.deps.StartProgram(ctx, sess, res.Output)
+		}
 		c.mon.Unlock()
 		if err != nil {
 			if mwatch != nil {
@@ -1252,6 +1274,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		if l.dbg != nil {
 			st.Debug = l.dbg.Status()
 		}
+		st.SysStart, st.SysStarted = sysT.Addr, sysDone
+		st.NoStart = sysT.Hint || (sysT.Need && !sysDone && l.dbg == nil)
 	}, false)
 	if reused == nil {
 		go c.watch(l)
@@ -1267,6 +1291,13 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		var err error
 		if res.Language == project.LangCart {
 			err = l.dbg.sess.Reset(actx, true)
+		} else if sysT.Need {
+			// No BASIC SYS line: hold the watchpoints back until the CPU
+			// reaches the load address, then start it there.
+			so.StartAddr, so.HasStartAddr = sysT.Addr, true
+			sysDone, err = sysStart(actx, debugSysIO{l.dbg.sess}, sysT, func() error {
+				return l.dbg.sess.Autostart(actx, res.Output, so)
+			})
 		} else {
 			err = l.dbg.sess.Autostart(actx, res.Output, so)
 		}
@@ -1278,8 +1309,25 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			}
 			return fail(fmt.Errorf("starting the program: %w", err))
 		}
+		if sysT.Need {
+			c.publish(func(st *Status) {
+				st.SysStart, st.SysStarted, st.NoStart = sysT.Addr, sysDone, !sysDone
+			}, false)
+		}
 	}
 	return nil
+}
+
+// startWithSys starts a machine code program that has no BASIC SYS line:
+// launch loads it, then SYS is typed (see sysStart). It reports whether it
+// did; when the emulator cannot be driven, launch alone runs and the user is
+// told to start the program.
+func (c *Controller) startWithSys(ctx context.Context, sess Session, t sysTarget, launch func() error) (bool, error) {
+	x, err := c.deps.SysIO(sess)
+	if err != nil {
+		return false, launch()
+	}
+	return sysStart(ctx, x, t, launch)
 }
 
 // missingDialect says why a program's BASIC extension cannot be loaded.

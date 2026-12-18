@@ -222,7 +222,12 @@ func (c *Controller) restartDebug(d *Debug, res *build.Result, inject bool) erro
 	} else {
 		so := startOptions(res, d.mach)
 		so.Inject = inject
-		err = d.sess.Autostart(ctx, res.Output, so)
+		if t := sysTargetOf(res, d.mach); t.Need && !inject && c.deps.SysIO != nil {
+			so.StartAddr, so.HasStartAddr = t.Addr, true
+			_, err = sysStart(ctx, debugSysIO{d.sess}, t, func() error { return d.sess.Autostart(ctx, res.Output, so) })
+		} else {
+			err = d.sess.Autostart(ctx, res.Output, so)
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("restarting the program: %w", err)
