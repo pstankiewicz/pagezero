@@ -113,3 +113,46 @@ func TestGitSubmodulesRowAsksBeforeUpdating(t *testing.T) {
 		t.Fatal("Enter did not ask")
 	}
 }
+
+// B36-R3: a pattern that names a menu lists the commands of that menu right
+// after the titles that start with it; ">rec" and ">next" keep the File and
+// Edit commands in the first four rows.
+func TestPaletteCategoryBrowsing(t *testing.T) {
+	for _, c := range []struct {
+		pl    bool
+		query string
+		menu  func(palItem) bool
+	}{
+		{false, "git", nil}, {false, "file", nil}, {false, "edit", nil}, {false, "debug", nil}, {true, "plik", nil},
+	} {
+		h := palRig(t, c.pl)
+		rows := palRowsOf(h, c.query)
+		p := &h.s.pal
+		n := 0
+		for _, r := range rows[:min(len(rows), 8)] {
+			i := -1
+			for k, cmd := range p.cmds {
+				if cmd == r.cmd {
+					i = k
+				}
+			}
+			if strings.HasPrefix(strings.ToLower(r.title), c.query) || i >= 0 && strings.HasPrefix(strings.ToLower(p.menus[i]), c.query) {
+				n++
+			}
+		}
+		if n < 8 {
+			t.Errorf("pl=%v >%s: only %d of the first 8 rows are title starts or in the menu: %v", c.pl, c.query, n, rowTitles(rows[:min(len(rows), 8)]))
+		}
+	}
+	for _, c := range []struct{ query, want string }{{"rec", "Open Recent…"}, {"next", "Find Next"}} {
+		h := palRig(t, false)
+		rows := palRowsOf(h, c.query)
+		found := false
+		for _, r := range rows[:min(len(rows), 4)] {
+			found = found || r.title == c.want
+		}
+		if !found {
+			t.Errorf(">%s: %q not in the first four: %v", c.query, c.want, rowTitles(rows[:min(len(rows), 6)]))
+		}
+	}
+}

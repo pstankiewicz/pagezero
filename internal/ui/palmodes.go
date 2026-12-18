@@ -91,6 +91,7 @@ func (s *state) palLoadCommands() {
 	p.cmdsReady = true
 	p.titles, p.cmds, p.cats, p.match, p.alt = p.titles[:0], p.cmds[:0], p.cats[:0], p.match[:0], p.alt[:0]
 	p.altEn, p.altT = p.altEn[:0], p.altT[:0]
+	p.menus, p.core = p.menus[:0], p.core[:0]
 	// English words find a command in any language: its English keywords
 	// and title are searched too. The English messages are read once per
 	// load and dropped.
@@ -100,7 +101,11 @@ func (s *state) palLoadCommands() {
 	}
 	add := func(c ide.Command) {
 		title := s.cmdTitle(c)
-		cat := palCategory(s.cmdCategory(c), title)
+		menu := s.cmdCategory(c)
+		cat := palCategory(menu, title)
+		head, _, _ := strings.Cut(string(c), ".")
+		p.menus = append(p.menus, menu)
+		p.core = append(p.core, !c.IsScript() && (head == "file" || head == "project" || head == "edit"))
 		p.titles = append(p.titles, title)
 		p.cmds = append(p.cmds, c)
 		p.cats = append(p.cats, cat)
@@ -184,7 +189,25 @@ const (
 	palTitleExact  = 160
 	palTitlePrefix = 96
 	palTitleWord   = 16
+	// palCategory is for a command of the menu the pattern names (">git"
+	// lists the Git menu): below a title that starts with the pattern, above
+	// a word in a title. palCoreWord lifts a whole word of the title of a
+	// File or Edit command to just above a title start ("Open Recent" for
+	// ">rec", "Find Next" for ">next").
+	palCategoryBonus = 80
+	palCoreWord      = 104
 )
+
+// menuBonus is the bonus of the pattern naming the menu of a command: the
+// whole name, or three letters or more of its start.
+func menuBonus(pattern, menu string) int {
+	pat := strings.ToLower(strings.TrimSpace(pattern))
+	m := strings.ToLower(menu)
+	if pat == "" || m == "" || !strings.HasPrefix(m, pat) || len(pat) < 3 && pat != m {
+		return 0
+	}
+	return palCategoryBonus
+}
 
 // titleBonus scores how well pattern fits the title alone.
 func titleBonus(pattern, title string) int {
@@ -207,6 +230,17 @@ func titleBonus(pattern, title string) int {
 	return 0
 }
 
+// menuNamed says the pattern names a menu (see menuBonus), so browsing that
+// menu is not disturbed by the lift of File and Edit words.
+func (p *palette) menuNamed(pattern string) bool {
+	for _, m := range p.menus {
+		if menuBonus(pattern, m) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // rankCommands scores the commands for pattern: the best of the title and
 // the (penalised) keywords. It returns at most limit, best first.
 func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
@@ -216,6 +250,7 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 	}
 	var out []ide.Ranked
 	short := utf8.RuneCountInString(pattern) < 3
+	named := p.menuNamed(pattern)
 	for i, t := range p.match {
 		sc, ok := 0, false
 		// try offers one candidate text: its score less pen, plus a bonus
@@ -256,7 +291,12 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 			try(p.altEn[i], pen)
 		}
 		if ok {
-			sc += max(titleBonus(pattern, p.titles[i]), titleBonus(pattern, p.altT[i]))
+			tb := max(titleBonus(pattern, p.titles[i]), titleBonus(pattern, p.altT[i]))
+			mb := menuBonus(pattern, p.menus[i])
+			if tb == palTitleWord && p.core[i] && !named {
+				tb = palCoreWord
+			}
+			sc += max(tb, mb)
 		}
 		// Letters scattered over a long title are noise ("run" finding
 		// "wyrażenie regularne"): a pattern of three letters or more needs
