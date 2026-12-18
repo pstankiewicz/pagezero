@@ -3,6 +3,8 @@ package ui
 import (
 	"image"
 	"testing"
+
+	"gioui.org/io/key"
 )
 
 // B28-P1: at 480 px high a toast with an action, a warning or an error does
@@ -43,5 +45,31 @@ func TestToastKindsClearOfToolDialogsAt480(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The compact toast's action is reachable by the keyboard with the dialog open.
+func TestCompactToastActionByKeyboard(t *testing.T) {
+	h := ringHarness(t)
+	h.size = image.Pt(600, 480)
+	s := h.s
+	ran := 0
+	s.notify(notice{kind: toastError, text: "Ultimate failed: nothing accepted the connection.", acts: []toastAct{{label: "Test connection", primary: true, act: func() { ran++ }}}})
+	s.openTool("table")
+	for range 10 {
+		h.frame()
+	}
+	if !s.toasts.compact {
+		t.Fatal("the toast is not compact")
+	}
+	s.focusToasts()
+	h.frame()
+	h.frame()
+	if !s.toasts.focused {
+		t.Fatal("the stack did not get the keyboard")
+	}
+	h.press(key.NameReturn, 0)
+	if ran != 1 {
+		t.Fatalf("action ran %d times", ran)
 	}
 }

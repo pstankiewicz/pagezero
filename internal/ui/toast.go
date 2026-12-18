@@ -272,8 +272,10 @@ func (s *state) focusToasts() {
 		s.status = s.tr.T("toast_none")
 		return
 	}
-	if s.dialogOpen() {
+	if s.dialogOpen() && !u.compact {
 		// A dialog holds the keyboard; its toast buttons work with the mouse.
+		// The compact toast of a small window is the exception (B28-P1): it
+		// is placed clear of the dialog, so the keyboard may go to it.
 		s.status = s.tr.T("status_close_dialog_first")
 		return
 	}
