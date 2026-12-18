@@ -18,12 +18,14 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 - Sticky scroll and breadcrumbs: the header lines of the enclosing scopes stay pinned at the top of the editor (at most three; a click jumps to one), and a bar above the text shows the file path and the scope chain at the cursor. A click on a segment lists its neighbours. Both are on by default. See manual section 9.
 - Bookmarks: Edit > Toggle Bookmark (Alt+Shift+H, Cmd+Alt+Shift+H on a Mac), Go > Next Bookmark and Previous Bookmark, and View > Panels > Bookmarks. A gutter icon and a minimap bar mark the lines, and bookmarks follow edits, renames and moves of the file and are kept per project. See manual section 9.3.
-- Snippets with tab stops: your own files in PageZero's folder or in `.pagezero/snippets/` of a project, plus a few built in. They appear in the completion list and in Edit > Insert Snippet. Edit > Edit Snippets opens or makes your file, and mistakes in it show in the Problems panel.
-- Keyboard macros outside the Vim mode: Edit > Macros records, plays, saves and manages macros. Every play is one undo step, and a macro only runs editor steps, never a program or a script. See manual section 9.5.
+- Snippets with tab stops: your own files in PageZero's folder or in `.pagezero/snippets/` of a project, plus a few built in. They appear in the completion list and in Edit > Insert Snippet. Edit > Edit Snippets opens or makes your file, and mistakes in it show in the Problems panel. The list scrolls when it holds more entries than fit, and a line under it counts them ("1-8 of 62").
+- Keyboard macros outside the Vim mode: Edit > Macros records, plays, saves and manages macros. Every play is one undo step, and a macro only runs editor steps, never a program or a script. See manual section 9.5. The macro list scrolls and counts its entries the same way.
 - Local history: every save keeps the previous text of the file in PageZero's own cache folder, never in the project. File > Local History lists the versions, shows a diff and restores one as a single undoable edit. The history follows a rename or move of the file. It can be turned off or capped in Settings. See manual section 9.4.
 - Don't Save in the unsaved question keeps the discarded text in the local history, and the question says so only when it will be kept (history on, the file has a path, not too big or binary).
 - Changes made outside the editor: on focus, a changed open file or tab (text, picture, hex, disk image) is reloaded, or with unsaved edits a toast offers `Keep mine` or `Reload`. A deleted file keeps its tab marked `(deleted)`. Save asks before it overwrites a newer file; the outside version stays in the local history. Build, Run, Save All, `:wq`, quit and tab close carry on after the answer.
-- A text tab with unsaved edits whose file turns binary on disk says so. `Keep mine` still asks before a save, which offers Save As and keeps the binary bytes in the local history (marked, never shown as text). A picture tab that cannot read the changed file keeps its picture and says so. `:e!` keeps discarded edits in the history, and `:w` to the tab's own file by a link is a plain save.
+- A text tab with unsaved edits whose file turns binary on disk says so. `Keep mine` still asks before a save, which offers Save As and keeps the binary bytes in the local history (marked, never shown as text). A file that another program replaces with binary content is kept there the same way. A picture tab that cannot read the changed file keeps its picture and says so.
+- `:e!` keeps the edits it discards in the local history.
+- `:w` to the tab's own file through a link or another spelling of its path is a plain save, not a copy.
 - File > Reload from Disk takes the file of the shown tab from disk by choice (text, hex, picture and disk image tabs). A tab with unsaved changes asks first, and discarded text goes to the local history. It is off, with the reason, for a tab with no file. See manual section 9.6.
 - A file that is not text (a zero (NUL) byte anywhere, or a UTF-16 or UTF-32 byte order mark; an empty file is text) opens read-only with a notice and an Open as hex button. Save and Save As are off with the reason, `:w name` refuses, and no save rewrites its bytes. A file that turns binary outside reloads the same way, and one that turns back to text is editable again.
 
@@ -79,14 +81,11 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 - Picture editors (charset, sprites, bitmap, tile map and the rest): Save, Undo and then a new edit now leaves the tab marked as changed, so closing, Save All and Build no longer skip it.
 - A file closed after the Vim mode was on is freed at once. Before, its text and undo history could stay in memory until a later frame (the input router kept the closed editor in arrays it reuses).
-- At a small window height a toast with an action, a warning or an error no longer covers the buttons of a tool dialog: it shrinks to one line below the dialog, and Focus Notifications reaches its action.
-- Settings labels that are too long for their column wrap onto more lines instead of ending with an ellipsis.
-- Saving a picture, hex or disk image tab keeps a symbolic link (the target is written) and asks once before it writes a read-only file or a link that leaves the project, as a text save does.
+- Toasts no longer cover the buttons of a tool dialog: at a small window height a toast with an action, a warning or an error shrinks to one line below the dialog and Focus Notifications reaches its action, a hint toast waits until the dialog closes, and toasts are drawn above an open dialog and wrap in full. The Table dialog keeps its preview.
 - Build and Run save every changed tab that has a file, including pictures, hex, disk images and sound effects. A failed save stops the build and says why.
 - File > Save As works in picture, hex and disk image tabs; the tab follows the new file. For a picture that is part of code it is disabled with the reason.
 - Settings: Space typed in the search box no longer flips the selected setting; while a search is typed, Space is text only.
-- A hint toast no longer covers the buttons of a tool dialog in a short window; it waits until the dialog closes, and the Table dialog keeps its preview.
-- Long labels of the tool dialogs (Gradient colours, Multiplexer new file) wrap instead of ending with an ellipsis, in English and Polish.
+- Labels that are too long for their column wrap onto more lines instead of ending with an ellipsis, in English and Polish: Settings rows and the tool dialogs (Gradient colours, Multiplexer new file).
 - Tab and Shift+Tab reach every button in dialogs: New Project (Create, Cancel), Routines, the REL form, the tool dialogs, the Encyclopedia step buttons, and Examples, Tools and Emulators, where Enter or Space presses the button. Enter in Examples opens the example as a project.
 - Screen readers see the window as one app again and get the size of each text line.
 - Messages use real plurals instead of "(s)": "Replaced 1 match", "Replaced 3 matches in 2 files", rename and import warnings, and the README of an imported program. Polish uses the right forms (1 trafienie, 2 trafienia, 5 trafień), and an editor tab is always "zakładka".
@@ -94,17 +93,20 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Every greyed command now says why, and Polish commands no longer share a title.
 - The info columns (address, cycles, bytes) are no longer drawn over the line numbers in a narrow window. Tooltips wrap inside the window, and Examples and the editors fit a window 600 px wide.
 - A message about a missing tool or setting offers Open Settings or Open Tools, and a second dialog can no longer open on top of one that is showing.
-- The command palette, the snippet list and the macro list scroll when they hold more entries than fit, and a line under them counts the entries ("1-8 of 62").
+- The command palette scrolls when it holds more entries than fit, and a line under it counts the entries ("1-8 of 62").
 - The Git panel fits a narrow window: the tabs, the header operations and the buttons wrap, and the branch line has a tooltip.
 - A breakpoint whose condition, hit count or log message was refused stays unverified with the reason, and a corrected setting is accepted in the same session.
 - MEGA65 (xemu) and Commander X16 emulators no longer outlive a failed session: Stop ends the whole process group.
 - The question box wraps its choices, so the Polish "30 sek." button is no longer cut off. The Tools window wraps the "where to get it" text.
-- Toasts are drawn above an open dialog, keep clear of its buttons and wrap in full; a dialog never starts on a destructive button. Ultimate errors say in plain words what is wrong and what to do (refused, unknown host, not a local address, bad port, status code). A panel that has no room says `Not enough room for X: make the window taller or close another panel.`
+- A dialog never starts on a destructive button.
+- Ultimate errors say in plain words what is wrong and what to do (refused, unknown host, not a local address, bad port, status code).
+- A panel that has no room says `Not enough room for X: make the window taller or close another panel.`
 - Manual: the contents lists every section and subsection, and the debugger subsections are numbered 11.1 to 11.3.
-- Saving through a symbolic link writes the linked file and keeps the link; a link that points outside the project asks first. Binary, SFX and routine exports keep symbolic links and refuse a link that leaves the project. A read-only file asks once before it is written; `:w!` saves it without asking.
-- Save All, Build, Run, Apply and `:wqall` ask the same questions as Save; several at once make one question. `Save all` in the quit dialog asks for a name for new unsaved files.
+- Saving through a symbolic link writes the linked file and keeps the link, in text, picture, hex, disk image, binary, SFX and routine saves. A link that leaves the project asks first (text, picture, hex and disk image tabs) or is refused (binary, SFX and routine exports).
+- A read-only file asks once before it is written, in every save path; `:w!` saves it without asking.
+- Save All, Build, Run, Apply and `:wqall` ask the same questions as Save; several at once make one question.
 - Quit, close project, switch project and Close All ask about unsaved sound effects and hex or binary tab edits, not only documents; `Save all` in that question saves them too.
-- File > Save All asks Save As for each new Untitled tab in turn; Cancel stops, and after the walk the status line lists the saved names, a new tab under the name you gave it.
+- File > Save All, and `Save all` in the quit question, ask Save As for each new Untitled tab in turn. Cancel stops. A question stops the flow it belongs to and the answer carries it on; the status line lists only what was saved, a new tab under the name you gave it.
 - Closing a new Untitled tab with Save, or `:wq` on it, asks for a name and then closes the tab; Cancel keeps it.
 - The unsaved question tells same-named files apart (`main.asm (src)`, `main.asm (lib)`).
 - Save all at quit with a failing Effects save says why in the status line and a toast, and the quit stops.
@@ -113,8 +115,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Buttons that act on a selected item are off when a list is empty. An Encyclopedia search with no result clears the entry.
 - After a question closes, the keyboard returns to the field that had it.
 - The Effects tab never replaces a `music/effects.sfx` it could not read without asking (Save, Save All, Build, quit); the old file goes to the local history. Its save asks about a read-only file and a file changed outside as other saves do, and keeps the file's own line ending.
-- File > Save All and `:wall` carry on after a save question, and the status lists only what was saved.
-- A picture edited in a `!binary` range asks once before it writes a read-only file and keeps a copy of the file in the local history before the first write.
+- A picture edited in a `!binary` range asks once before it writes a read-only file and keeps a copy of the file in the local history before the first write, also a file with a zero byte (marked binary).
 - A hex or picture file opened through a link or another spelling of its path opens in the tab that already shows it.
 
 ## [1.4.0] - 2026-12-15

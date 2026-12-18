@@ -3740,7 +3740,8 @@ the mode is off, nothing of it is loaded.
   - Saving and closing:
     - `:w` saves.
     - `:w name` writes a copy and the tab keeps its own file; a file that
-      exists needs `:w! name`.
+      exists needs `:w! name`. When `name` is the tab's own file (through a
+      link or another spelling of the path), it is a plain save.
     - `:sav name` is Save As. `:up` saves when there are changes.
     - `:wq` and `:x` save and close the tab.
     - `:q` closes the tab, and refuses when there are unsaved changes (E37).
@@ -3748,7 +3749,8 @@ the mode is off, nothing of it is loaded.
     - `:wa`, `:qa` and `:qa!` work on all tabs. `:wqa` saves all, then
       closes all tabs.
   - Files and tabs:
-    - `:e name` opens a file and `:e!` reloads the file from disk.
+    - `:e name` opens a file and `:e!` reloads the file from disk; edits it
+      discards are kept in the local history.
     - `:enew` opens a new file.
     - `:bn`, `:bp`, `:bfirst` and `:blast` move between the tabs of the
       group. `:b N` and `:b name` pick one; `:ls` lists them; `:bd` closes
@@ -4275,12 +4277,23 @@ project.
 changes it: on every save (and Save As over an existing file), and before
 Replace in Files, Rename Symbol, a Git discard (`Discard` in the Changes tab)
 and a Restore from the history itself. A save of text that equals the newest
-version adds nothing. Binary files (a zero byte in the first 8 KB) and files over
-2 MB are skipped. This is not the same test as the read-only one in section
+version adds nothing. A text version is not kept for a file with a zero byte
+in the first 8 KB or a file over 2 MB. This is not the same test as the read-only one in section
 9.6: a file with a zero byte only later than 8 KB is read-only, but its
 versions are kept. The copies are written in the background, so saving never
 waits for them. A save keeps the text that was on disk, so the version you are
 editing now is not in the list until the next change.
+
+**Binary safety copies.** A file that is not text (a zero byte in the first
+8 KB) is still copied, as a version marked binary, in these cases: right
+before a text save replaces a file that turned binary (`Overwrite` in
+[section 9.6](#96-changes-made-outside-the-editor)), before the first write of
+a `!binary` range tab, and when another program changes a file to binary
+content. The same size cap applies (2 MB), and nothing is kept when local
+history is off. Such a version is listed, but it is not shown as text: the
+diff area says that the version is a copy of a file that was not text and
+cannot be shown, compared or restored, and `Restore`, `Compare with Current`
+and `Copy` are off for it, with the reason shown.
 
 **The panel.** Versions are listed newest first with their age, the date, the
 action that made them (Save, Replace in Files, Rename, Git discard, Restore,
@@ -4389,9 +4402,8 @@ recorded, and Cut and Copy in a macro use the real clipboard.
 
 PageZero does not watch the disk all the time. It looks at every open file
 when its window gets the focus again (for example after a `git pull` or a
-change in another editor), and a save looks at its own file first. Only text
-files opened from disk are looked at, not pictures, disk images, diffs or hex
-tabs.
+change in another editor), and a save looks at its own file first. Text,
+picture, hex and disk image tabs opened from disk are looked at, not diffs.
 
 - **Tab without unsaved edits.** The tab follows the disk: the text is
   reloaded, the cursor (with any extra cursors and selections) and the scroll
@@ -4405,15 +4417,14 @@ tabs.
   save asks the question below. `Reload (lose my edits)` takes the disk version, and
   your edits go to the local history first when it is on and the file is not
   too big or binary; otherwise they are lost, and the status line says they were not
-  kept. The toast comes once per change
+  kept. The toast comes once per change and stays until you choose.
 - **The file turned binary.** When the disk file is now binary (not text) and
   the tab has unsaved edits, the toast says so, and `Keep mine` does not make
   the disk version count as seen. Your next save asks `File on disk is now
-  binary`, with `Overwrite`, `Save As` and `Cancel` (the default). Before
-  `Overwrite` the binary bytes go to the local history as a safety copy (when
-  it is on and the file is under 2 MB); that version is only listed, never
-  shown as text, compared or restored.
-  and stays until you choose.
+  binary`, with `Reload (lose my edits)`, `Overwrite`, `Save As` and `Cancel`
+  (the default). Before `Overwrite` the binary bytes go to the local history as
+  a safety copy (when it is on and the file is under 2 MB); that version is only
+  listed, never shown as text, compared or restored.
 - **File deleted or renamed.** The tab keeps your text and its title gets
   `(deleted)`. Save asks `Save as new file here?`; `Save as new file` writes
   the file again (and the folder, if that is gone too), `Cancel` leaves

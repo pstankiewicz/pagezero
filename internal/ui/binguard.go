@@ -359,7 +359,7 @@ func (s *state) binExtApply(r binResult) {
 		}
 	}
 	if data != nil {
-		s.histKeep(b.path, data, localhist.ActionOutside)
+		s.histKeepMode(b.path, data, localhist.ActionOutside, true)
 	}
 	if !b.dirty {
 		if err := b.reload(); err != nil {
