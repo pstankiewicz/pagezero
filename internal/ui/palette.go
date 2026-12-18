@@ -45,6 +45,7 @@ type palItem struct {
 	file     string // a project-relative file the reference or symbol is in; "" for the shown file
 	abs      string // a file outside the project to open (a user script)
 	reason   string // why a disabled row cannot run
+	score    int    // the fuzzy score of the row (0 without a query)
 	arg      string // the address of a go-to-address row
 	folder   string // a recent folder to open
 	run      func() // a row that does its own thing (snippets)
@@ -65,6 +66,7 @@ type palette struct {
 	titles []string      // translated titles of the commands in cmds
 	cats   []string      // their categories shown in front ("" for none)
 	match  []string      // what the fuzzy search reads: category and title
+	alt    []string      // second choice: keywords and the English title, which rank below match
 	cmds   []ide.Command // AllCommands and the commands of scripts
 	query  string        // the whole text
 	body   string        // the text after the prefix

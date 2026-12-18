@@ -346,12 +346,11 @@ func TestPaletteReasonsAndOrder(t *testing.T) {
 	// The same with a query.
 	s.pal.ed.SetText(">close")
 	s.refilter()
-	seenOff = false
-	for _, it := range s.pal.items {
-		if !it.enabled {
-			seenOff = true
-		} else if seenOff {
-			t.Fatalf("query: enabled row %s after a greyed one", it.cmd)
+	// Inside a score band the rows that can run come first (B31-N1).
+	for i := 1; i < len(s.pal.items); i++ {
+		a, b := s.pal.items[i-1], s.pal.items[i]
+		if a.score/palBand == b.score/palBand && !a.enabled && b.enabled {
+			t.Fatalf("query: enabled row %s after a greyed one in its band", b.cmd)
 		}
 	}
 	// Clicking a greyed menu row would say why.

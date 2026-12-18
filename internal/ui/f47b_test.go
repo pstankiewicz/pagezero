@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"pagezero/internal/i18n"
+	"pagezero/internal/ide"
 )
 
 // The note of a binary version wraps instead of ending with an ellipsis, at
@@ -40,6 +41,85 @@ func TestHistoryBinaryNoteWraps(t *testing.T) {
 			}
 			if drawn < len(strings.Fields(note)) {
 				t.Errorf("%s %v: only %d of %d words drawn", lang, sz, drawn, len(strings.Fields(note)))
+			}
+		}
+	}
+}
+
+func palRowsOf(h *harness, q string) []palItem {
+	palFound(h, q)
+	return append([]palItem(nil), h.s.pal.items...)
+}
+
+func rowIndex(rows []palItem, c ide.Command) int {
+	for i, r := range rows {
+		if r.cmd == c {
+			return i
+		}
+	}
+	return -1
+}
+
+// B31-N1: a loose match of an enabled command does not rank above much
+// better matches of disabled ones.
+func TestPaletteLooseEnabledBelowGoodDisabled(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.s.runCommand(ide.CmdViewLanguagePl)
+	h.frame()
+	h.s.pal.cmdsReady = false
+	rows := palRowsOf(h, "pamięć")
+	if len(rows) < 3 {
+		t.Fatalf("%d rows", len(rows))
+	}
+	for i, r := range rows {
+		if i > 0 && r.score/palBand > rows[i-1].score/palBand {
+			t.Errorf("row %d (%d) is in a better band than row %d (%d)", i, r.score, i-1, rows[i-1].score)
+		}
+	}
+	// The first rows are the good matches, enabled or not.
+	if first := rows[0]; first.score < 40 {
+		t.Errorf("first row %q has a loose score %d", first.title, first.score)
+	}
+}
+
+// B31-N1, English: enabled first still holds inside a band.
+func TestPaletteEnabledFirstInsideBand(t *testing.T) {
+	h := newHarness(t, "", nil)
+	rows := palRowsOf(h, "memory")
+	for i := 1; i < len(rows); i++ {
+		a, b := rows[i-1], rows[i]
+		if a.score/palBand == b.score/palBand && !a.enabled && b.enabled {
+			t.Errorf("disabled %q before enabled %q in one band", a.title, b.title)
+		}
+	}
+}
+
+// B31-N3: a keyword ranks below title matches, and English words work in the
+// Polish UI.
+func TestPaletteKeywordsRankBelowTitles(t *testing.T) {
+	for _, lang := range []ide.Command{"", ide.CmdViewLanguagePl} {
+		h := newHarness(t, "", nil)
+		if lang != "" {
+			h.s.runCommand(lang)
+			h.frame()
+			h.s.pal.cmdsReady = false
+		}
+		rows := palRowsOf(h, "close")
+		ex := rowIndex(rows, ide.CmdFileExit)
+		if ex < 0 {
+			t.Fatalf("%q: close does not find Exit", lang)
+		}
+		for i, r := range rows[:ex] {
+			if r.score < rows[ex].score {
+				t.Errorf("%q: row %d %q below Exit", lang, i, r.title)
+			}
+		}
+		if len(rows) > 0 && rows[0].cmd == ide.CmdFileExit {
+			t.Errorf("%q: Exit is the first row for close", lang)
+		}
+		for _, q := range []string{"settings", "leave", "quit", "preferences"} {
+			if len(palRowsOf(h, q)) == 0 {
+				t.Errorf("%q: %q finds nothing", lang, q)
 			}
 		}
 	}
