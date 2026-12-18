@@ -425,6 +425,13 @@ func (s *state) gitErrText(err error) string {
 	if ge.Reason == "behind" {
 		return s.tr.T("git_err_push_behind")
 	}
+	if op, ok := strings.CutPrefix(ge.Reason, "stash_files:"); ok {
+		key := "git_err_stash_files_apply"
+		if op == "pop" {
+			key = "git_err_stash_files_pop"
+		}
+		return s.tr.TF(key, map[string]any{"Files": ge.Msg})
+	}
 	if ge.Reason == "conflicts" {
 		return s.tr.TF("git_err_pull_conflicts", map[string]any{"Count": ge.Msg})
 	}
@@ -595,7 +602,7 @@ func (s *state) gitDiscard(r gitRow) {
 	s.showModal(s.tr.T("git_discard_title"), msg,
 		modalBtn{label: s.tr.T("git_discard_yes"), danger: true, act: func() {
 			s.gitJob("checkout", s.tr.TF("git_ok_discard", map[string]any{"Name": e.Path}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
-				s.histKeepFile(filepath.Join(c.Root, filepath.FromSlash(e.Path)), localhist.ActionDiscard)
+				s.histKeepFileMode(filepath.Join(c.Root, filepath.FromSlash(e.Path)), localhist.ActionDiscard, true)
 				if untracked {
 					return noValue(c.DiscardUntracked(ctx, []string{e.Path}))
 				}

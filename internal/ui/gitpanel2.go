@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"context"
+	"errors"
 	"pagezero/internal/localhist"
 	"strings"
 
@@ -159,12 +160,21 @@ func (s *state) gitTagShow() {
 	})
 }
 
+// stashCheck is what a stash Apply or Pop reads before it decides to ask.
+type stashCheck struct {
+	st        *gitrepo.Status
+	untracked int
+}
+
+// maxStashFilesShown bounds the file names a refused stash puts in a message.
+const maxStashFilesShown = 8
+
 func (s *state) gitStashOp(op string) {
 	gp := &s.gp
 	if gp.ssel >= len(gp.stashes) {
 		return
 	}
-	idx := gp.stashes[gp.ssel].Index
+	idx, name := gp.stashes[gp.ssel].Index, gp.stashes[gp.ssel].Message
 	ok := s.tr.T("git_ok_stash_drop")
 	switch op {
 	case "apply":
@@ -174,28 +184,77 @@ func (s *state) gitStashOp(op string) {
 	}
 	run := func() {
 		s.gitJob("stash", ok, false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+			var err error
 			switch op {
 			case "apply":
-				return noValue(c.StashApply(ctx, idx))
+				err = c.StashApply(ctx, idx)
 			case "pop":
-				return noValue(c.StashPop(ctx, idx))
+				err = c.StashPop(ctx, idx)
+			default:
+				err = c.StashDrop(ctx, idx)
 			}
-			return noValue(c.StashDrop(ctx, idx))
+			return nil, stashRefusal(err, op)
 		}, func(any) { s.gitReloadOpen("") })
 	}
-	if op != "drop" {
-		if gp.st != nil && !gp.st.Clean() {
-			s.showModal(s.tr.T("git_stash_dirty_title"), s.tr.TF("git_stash_dirty_message", map[string]any{"Name": gp.stashes[gp.ssel].Message, "Files": gp.st.Total()}),
-				modalBtn{label: s.tr.T("git_stash_dirty_yes"), act: run},
-				modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
-			return
-		}
-		run()
+	if op == "drop" {
+		s.showModal(s.tr.T("git_stash_drop_title"), s.tr.TF("git_stash_drop_message", map[string]any{"Name": name}),
+			modalBtn{label: s.tr.T("git_delete_yes"), danger: true, act: run},
+			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 		return
 	}
-	s.showModal(s.tr.T("git_stash_drop_title"), s.tr.TF("git_stash_drop_message", map[string]any{"Name": gp.stashes[gp.ssel].Message}),
-		modalBtn{label: s.tr.T("git_delete_yes"), danger: true, act: run},
-		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+	// The status on screen can be old: read it again, and what the stash
+	// holds, before deciding whether to ask.
+	s.gitJob("stashcheck", "", false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		st, err := c.Status(ctx)
+		if err != nil {
+			return nil, err
+		}
+		_, n, err := c.StashUntracked(ctx, idx)
+		if err != nil {
+			return nil, err
+		}
+		return stashCheck{st: st, untracked: n}, nil
+	}, func(v any) {
+		chk, _ := v.(stashCheck)
+		if chk.st == nil {
+			return
+		}
+		gp.st = chk.st
+		if chk.st.Clean() {
+			run()
+			return
+		}
+		title, key, yes := "git_stash_dirty_title", "git_stash_dirty_message", "git_stash_dirty_yes"
+		if op == "pop" {
+			title, key, yes = "git_stash_dirty_pop_title", "git_stash_dirty_pop_message", "git_stash_dirty_pop_yes"
+		}
+		msg := s.tr.TF(key, map[string]any{"Name": name, "Files": chk.st.Total()})
+		if chk.untracked > 0 {
+			msg += s.tr.TF("git_stash_dirty_untracked", map[string]any{"Untracked": chk.untracked})
+		}
+		s.showModal(s.tr.T(title), msg,
+			modalBtn{label: s.tr.T(yes), act: run},
+			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+	})
+}
+
+// stashRefusal turns the refusal of a stash Apply or Pop into an error that
+// names the files in the way (bounded, parsed from what git said); any other
+// error stays as it is.
+func stashRefusal(err error, op string) error {
+	var ge *gitrepo.Error
+	if err == nil || !errors.As(err, &ge) || ge.Kind == gitrepo.KindCanceled || ge.Kind == gitrepo.KindTimeout || ge.Kind == gitrepo.KindUsage {
+		return err
+	}
+	files := gitrepo.StashRefusalFiles(ge.Msg, maxStashFilesShown+1)
+	if len(files) == 0 {
+		return err
+	}
+	list := strings.Join(files[:min(len(files), maxStashFilesShown)], ", ")
+	if len(files) > maxStashFilesShown {
+		list += ", ..."
+	}
+	return &gitrepo.Error{Op: ge.Op, Kind: ge.Kind, Code: ge.Code, Reason: "stash_files:" + op, Msg: list}
 }
 
 // ---- hunks and lines ----
@@ -273,7 +332,7 @@ func (s *state) gitHunkAction(mode gitrepo.PatchMode) {
 	run := func() {
 		s.gitJob("apply", s.tr.T("git_ok_hunk"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 			if mode == gitrepo.PatchDiscard {
-				s.histKeepFile(filepath.Join(c.Root, filepath.FromSlash(path)), localhist.ActionDiscard)
+				s.histKeepFileMode(filepath.Join(c.Root, filepath.FromSlash(path)), localhist.ActionDiscard, true)
 			}
 			for _, p := range patches {
 				if err := c.ApplyPatch(ctx, p, mode); err != nil {
