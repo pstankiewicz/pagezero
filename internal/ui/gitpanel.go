@@ -71,6 +71,10 @@ type gitRow struct {
 
 type gitPanel struct {
 	visible bool
+	// selRow is the selected row drawn in the last frame; clicks tell a
+	// double click on a row.
+	selRow image.Rectangle
+	clicks rowClicks
 	// listRows is how many list rows fit in the height the shell gives the
 	// panel; 0 means gitRows.
 	listRows int

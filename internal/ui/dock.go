@@ -92,6 +92,13 @@ type debugUI struct {
 	again  bool // another is wanted when it ends
 
 	zones []zone
+	// sel is the selected row of each list tab plus one (0 for none); rowN
+	// is the length of the list of the tab drawn; clicks tells a double
+	// click on a row; clickAt is the time of the click being handled.
+	sel     [numTabs]int
+	rowN    int
+	clicks  rowClicks
+	clickAt time.Time
 	// btnRects are the buttons drawn in the last frame (dock coordinates).
 	btnRects []image.Rectangle
 	tag      struct{}
@@ -230,8 +237,9 @@ type dockPainter struct {
 	th   *material.Theme
 	d    *debugUI
 	size unit.Sp
-	org  image.Point // the origin of the area being drawn, in dock coordinates
-	maxW int         // the width of the area being drawn; 0 means no limit
+	org  image.Point     // the origin of the area being drawn, in dock coordinates
+	maxW int             // the width of the area being drawn; 0 means no limit
+	lit  image.Rectangle // the selected list row, in the area's coordinates
 }
 
 // at returns a painter for a sub-area of the dock whose top left is org.
@@ -268,6 +276,9 @@ func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 	}
 	if textSpy != nil {
 		textSpy(s)
+	}
+	if y >= p.lit.Min.Y && y < p.lit.Max.Y {
+		c = tok().OnSelection(c) // text on the selected row keeps its contrast
 	}
 	lb := material.Label(p.th, p.size, s)
 	lb.Color, lb.MaxLines = c, 1
@@ -360,8 +371,13 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 	fs := []event.Filter{
 		pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
-	if d.hjkl || d.tab == tabMemory {
+	if d.hjkl || d.tab == tabMemory || d.listTab() {
 		fs = append(fs, key.FocusFilter{Target: &d.tag})
+	}
+	if d.listTab() {
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
 	}
 	if d.hjkl {
 		for _, n := range []key.Name{"H", "J", "K", "L"} {
@@ -380,6 +396,10 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 		}
 		if ke, ok := ev.(key.Event); ok {
 			if ke.State == key.Press {
+				if d.listTab() && d.listKey(ke.Name) {
+					gtx.Execute(op.InvalidateCmd{})
+					continue
+				}
 				if !(d.tab == tabMemory && d.memNav(ke.Name)) {
 					d.moveHJKL(ke.Name)
 				}
@@ -392,7 +412,7 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			continue
 		}
 		pos := pe.Position.Round()
-		if pe.Kind == pointer.Press && (d.hjkl || d.tab == tabMemory && !pos.In(d.addr.rect)) {
+		if pe.Kind == pointer.Press && (d.hjkl || d.listTab() || d.tab == tabMemory && !pos.In(d.addr.rect)) {
 			gtx.Execute(key.FocusCmd{Tag: &d.tag})
 		}
 		switch pe.Kind {
@@ -418,6 +438,7 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			hit := false
 			for i := len(d.zones) - 1; i >= 0; i-- {
 				if pos.In(d.zones[i].r) {
+					d.clickAt = gtx.Now
 					s.clickZone(d.zones[i])
 					hit = true
 					break

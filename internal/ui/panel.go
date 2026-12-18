@@ -124,8 +124,7 @@ type problemsPanel struct {
 	menuReq  bool // a right click asks for the context menu at menuAt
 	menuAt   image.Point
 	org      image.Point // window position of the panel, set by the shell
-	lastRow  int         // the row of the last click, for a double click
-	lastTime time.Time
+	clicks   rowClicks   // tells a double click on a row
 	// activated is the row the user double clicked or pressed Enter on, or -1.
 	activated int
 
@@ -142,17 +141,14 @@ type problemsPanel struct {
 	headerH     int
 }
 
-func (p *problemsPanel) init() { p.activated, p.lastRow = -1, -1 }
+func (p *problemsPanel) init() { p.activated = -1 }
 
 // reset is called when the list was replaced.
 func (p *problemsPanel) reset() {
 	p.top = 0
-	p.activated, p.lastRow = -1, -1
+	p.activated = -1
+	p.clicks.reset()
 }
-
-// panelDoubleClick is the longest time between two clicks on a row that make
-// a double click.
-const panelDoubleClick = 400 * time.Millisecond
 
 // reveal scrolls so that row i is visible.
 func (p *problemsPanel) reveal(i int) {
@@ -290,11 +286,9 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 				l.Select(row)
 				if ev.Buttons == pointer.ButtonSecondary {
 					p.menuReq, p.menuAt = true, ev.Position.Round()
-					p.lastRow = -1
-				} else if row == p.lastRow && gtx.Now.Sub(p.lastTime) < panelDoubleClick {
-					p.activated, p.lastRow = row, -1
-				} else {
-					p.lastRow, p.lastTime = row, gtx.Now
+					p.clicks.reset()
+				} else if p.clicks.click(row, gtx.Now) {
+					p.activated = row
 				}
 			case pointer.Scroll:
 				switch {
@@ -383,8 +377,15 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 		case toolchain.Warning:
 			sev, c = tx.Warning, st.Kinds[syntax.Label]
 		}
+		if idx == l.Selected() {
+			c = tok().OnSelection(c)
+		}
 		label(pad, y, sevW-pad, sev, c)
-		label(sevW, y, size.X-sevW-pad, rowText(d, tx.Message, tx.Tool), st.Kinds[syntax.Plain])
+		mc := st.Kinds[syntax.Plain]
+		if idx == l.Selected() {
+			mc = tok().OnSelection(mc)
+		}
+		label(sevW, y, size.X-sevW-pad, rowText(d, tx.Message, tx.Tool), mc)
 	}
 	return layout.Dimensions{Size: size}
 }

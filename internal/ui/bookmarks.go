@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -30,10 +29,9 @@ import (
 // is ide.Bookmarks; a bookmark follows its line like a breakpoint does.
 
 const (
-	bmPanelRows   = 8
-	bmPreviewMax  = 200       // characters of the line text shown
-	bmFileMax     = 256 << 10 // largest file read for a preview
-	bmDoubleClick = 400 * time.Millisecond
+	bmPanelRows  = 8
+	bmPreviewMax = 200       // characters of the line text shown
+	bmFileMax    = 256 << 10 // largest file read for a preview
 )
 
 // bookmarksPanel is the bottom panel that lists the bookmarks. It draws and
@@ -61,8 +59,7 @@ type bookmarksPanel struct {
 	loads chan bmLoad
 	gen   int
 
-	lastRow   int
-	lastClick time.Time
+	clicks rowClicks
 
 	rowH, headerH                            int
 	chrome                                   listChrome
@@ -565,10 +562,10 @@ func (p *bookmarksPanel) update(gtx layout.Context) {
 				if row < 0 || row >= len(p.list) {
 					continue
 				}
-				if row == p.lastRow && gtx.Now.Sub(p.lastClick) < bmDoubleClick {
+				p.sel = row
+				if p.clicks.click(row, gtx.Now) {
 					p.activated = row
 				}
-				p.sel, p.lastRow, p.lastClick = row, row, gtx.Now
 			case pointer.Scroll:
 				switch {
 				case ev.Scroll.Y > 0:

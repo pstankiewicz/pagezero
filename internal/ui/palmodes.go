@@ -144,6 +144,10 @@ func (s *state) cmdKeywords(c ide.Command, tr *i18n.Localizer) string {
 		return tr.T("kw_file_exit")
 	case ide.CmdSettingsOpen:
 		return tr.T("kw_settings_open")
+	case ide.CmdFileNewDisk, ide.CmdHWDisk1541:
+		return tr.T("kw_disk")
+	case ide.CmdRunUltimate, ide.CmdHWTeensyROM:
+		return tr.T("kw_cartridge")
 	}
 	return ""
 }
