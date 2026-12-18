@@ -1,6 +1,7 @@
 package gfxed
 
 import (
+	"fmt"
 	"image"
 	"pagezero/internal/i18n"
 	"strings"
@@ -118,6 +119,14 @@ func TestEveryFormerActionIsReachable(t *testing.T) {
 				}
 				for _, id := range strings.Fields(a.now) {
 					r, ok := h.ed.rects[id]
+					if !ok && k == "tiles" && h.ed.tiles.barsNat > 0 {
+						// The bars of a tile/map project scroll when the map needs the room.
+						h.ed.tiles.barsScroll = 1 << 20
+						h.settle()
+						r, ok = h.ed.rects[id]
+						h.ed.tiles.barsScroll = 0
+						h.settle()
+					}
 					if !ok {
 						t.Errorf("%v %s: %s (was %s) is not on the screen", size, k, id, a.old)
 						continue
@@ -507,5 +516,60 @@ func TestTileMapUsableNarrow(t *testing.T) {
 	m := h.ed.tiles.mapR
 	if m.Dx() < 230 || m.Dy() < 200 {
 		t.Errorf("map area is %dx%d px", m.Dx(), m.Dy())
+	}
+}
+
+// B30-P1: at small windows the bars of the tile/map editor scroll and the
+// map keeps a usable height.
+func TestTileMapKeepsHeightSmallWindows(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		for _, size := range []image.Point{{600, 480}, {800, 480}, {420, 600}} {
+			t.Run(fmt.Sprintf("%s %v", lang, size), func(t *testing.T) {
+				h := chromeHarness(t, "tiles", size)
+				if lang == "pl" {
+					tr, err := i18n.New(lang)
+					if err != nil {
+						t.Fatal(err)
+					}
+					h.ed.tr = tr
+					h.settle()
+				}
+				m := h.ed.tiles.mapR
+				want := min(size.Y*40/100, 160)
+				if size.X >= 600 && m.Dy() < want {
+					t.Errorf("map is %dx%d px, want height >= %d", m.Dx(), m.Dy(), want)
+				}
+				if size.X < 600 {
+					t.Logf("map is %dx%d px", m.Dx(), m.Dy())
+				}
+			})
+		}
+	}
+}
+
+// The keyboard reaches the live row under the scrolling bars: the ring
+// scrolls the bars to it (B30-P1).
+func TestTileBarsScrollToTheRing(t *testing.T) {
+	h := chromeHarness(t, "tiles", image.Pt(600, 480))
+	if h.ed.tiles.barsNat <= 0 {
+		t.Fatal("bars not measured")
+	}
+	last := -1
+	for i, c := range h.ed.ringList {
+		if c.grp == grpTileLive {
+			last = i
+		}
+	}
+	if last < 0 {
+		t.Fatal("no live stop")
+	}
+	h.ed.setRing(last)
+	h.settle()
+	h.settle()
+	if h.ed.tiles.barsScroll == 0 {
+		t.Error("bars did not scroll")
+	}
+	if r, v := h.ed.ringAt, h.ed.ringClip; v.Empty() || r.Intersect(v) != r {
+		t.Errorf("stop at %v outside the bars view %v", r, v)
 	}
 }

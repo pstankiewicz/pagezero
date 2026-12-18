@@ -306,7 +306,7 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 	fill(gtx, image.Rect(0, y, size.X, y+1), colBorder())
 	y++
 	if e.Kind == KindTiles {
-		y = e.layoutTileBars(gtx, th, image.Rect(pad, y+pad, size.X-pad, size.Y), h) + pad
+		y = e.layoutTileBars(gtx, th, image.Rect(pad, y+pad, size.X-pad, size.Y), h, size.Y) + pad
 		fill(gtx, image.Rect(0, y, size.X, y+1), colBorder())
 		y++
 	}

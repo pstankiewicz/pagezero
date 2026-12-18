@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -100,6 +101,8 @@ type tileState struct {
 	// Where the three areas were drawn in the last frame, relative to the
 	// editor.
 	sheetR, tileR, mapR image.Rectangle
+	barsHit             struct{} // pointer target of the bars' wheel
+	barsScroll, barsNat int      // scroll of the bars and their full height
 	sheetZ, tileZ       int
 	tsR                 image.Rectangle // the tile sheet
 	tsP                 paint.ImageOp
@@ -1455,14 +1458,66 @@ func actTile(e *Editor, a int) {
 
 // layoutTileBars draws the bars of a tile/map project in r: the controls,
 // the row of the tile's name, tag and material and the sizes, and live
-// editing. It returns the bottom.
-func (e *Editor) layoutTileBars(gtx layout.Context, th *material.Theme, r image.Rectangle, h int) int {
+// editing. The bars take at most the height that leaves the map its room
+// (see tileBarsMax); when they are taller they scroll with the wheel and
+// with the keyboard ring. winH is the height of the editor. It returns the
+// bottom.
+func (e *Editor) layoutTileBars(gtx layout.Context, th *material.Theme, r image.Rectangle, h, winH int) int {
+	t := &e.tiles
+	maxH := tileBarsMax(gtx, r.Min.Y, winH, h)
+	vh := maxH
+	if t.barsNat > 0 {
+		vh = min(t.barsNat, maxH)
+	}
+	view := image.Rect(r.Min.X-gtx.Dp(6), r.Min.Y, r.Max.X+gtx.Dp(6), r.Min.Y+vh)
+	f := pointer.Filter{Target: &t.barsHit, Kinds: pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}}
+	for {
+		ev, ok := gtx.Event(f)
+		if !ok {
+			break
+		}
+		if pe, ok := ev.(pointer.Event); ok && pe.Kind == pointer.Scroll {
+			t.barsScroll += int(pe.Scroll.Y)
+		}
+	}
+	defer clip.Rect(view).Push(gtx.Ops).Pop()
+	event.Op(gtx.Ops, &t.barsHit)
+	oldVis := e.visR
+	e.visR = view
+	defer func() { e.visR = oldVis }()
+	e.grp, e.scrollTo, e.scrollVis = grpTiles, &t.barsScroll, view
+	defer func() { e.scrollTo = nil }()
+
+	t.barsScroll = min(max(t.barsScroll, 0), max(t.barsNat-vh, 0))
+	in := image.Rect(r.Min.X, r.Min.Y-t.barsScroll, r.Max.X, r.Max.Y)
 	e.cTile = e.tileCtls(e.cTile[:0])
-	e.grp = grpTiles
-	y := e.flow(gtx, th, r, h, e.cTile) + gtx.Dp(4)
+	y := e.flow(gtx, th, in, h, e.cTile) + gtx.Dp(4)
 	e.grp = grpMeta
-	y = e.layoutTileMeta(gtx, th, image.Rect(r.Min.X, y, r.Max.X, r.Max.Y), h) + gtx.Dp(4)
-	return e.layoutTileLive(gtx, th, image.Rect(r.Min.X, y, r.Max.X, r.Max.Y), h)
+	y = e.layoutTileMeta(gtx, th, image.Rect(in.Min.X, y, in.Max.X, in.Max.Y), h) + gtx.Dp(4)
+	y = e.layoutTileLive(gtx, th, image.Rect(in.Min.X, y, in.Max.X, in.Max.Y), h)
+	nat := y - in.Min.Y
+	if nat != t.barsNat {
+		t.barsNat = nat
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if nat > vh {
+		// A thin bar at the right edge shows that the bars scroll.
+		th0 := max(vh*vh/nat, gtx.Dp(12))
+		off := (vh - th0) * t.barsScroll / max(nat-vh, 1)
+		fill(gtx, image.Rect(view.Max.X-gtx.Dp(3), view.Min.Y+off, view.Max.X, view.Min.Y+off+th0), colBorder())
+	}
+	return r.Min.Y + min(nat, vh)
+}
+
+// tileBarsMax is the largest height the bars of a tile/map project may take
+// from y: what is left leaves the map at least 40 % of the editor or 160 dp
+// high, whichever is smaller, and the bars always keep two rows of h.
+func tileBarsMax(gtx layout.Context, y, winH, h int) int {
+	mapMin := min(winH*40/100, gtx.Dp(160))
+	// The map has the right column minus the tile list below it, 22 px for
+	// its caption and the margins.
+	bodyMin := (mapMin+gtx.Dp(30))*10/7 + gtx.Dp(8)
+	return max(winH-y-bodyMin-gtx.Dp(14), 2*h)
 }
 
 // layoutTileLive draws the live editing row of a tile/map project: the
