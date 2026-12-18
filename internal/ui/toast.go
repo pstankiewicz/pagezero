@@ -160,6 +160,11 @@ type toastUI struct {
 	// be placed clear of the open dialog (a short window): the clocks stop
 	// and the stack shows again when the dialog closes.
 	hidden bool
+	// compact says the last frame drew only the newest toast as one line,
+	// because the full stack would have covered the open dialog (B28-P1): the
+	// clocks stop, and the keyboard reaches that toast's main action and its
+	// close button.
+	compact bool
 }
 
 // notify shows a toast and returns it.
@@ -267,8 +272,10 @@ func (s *state) focusToasts() {
 		s.status = s.tr.T("toast_none")
 		return
 	}
-	if s.dialogOpen() {
+	if s.dialogOpen() && !u.compact {
 		// A dialog holds the keyboard; its toast buttons work with the mouse.
+		// The compact toast of a small window is the exception (B28-P1): it
+		// is placed clear of the dialog, so the keyboard may go to it.
 		s.status = s.tr.T("status_close_dialog_first")
 		return
 	}
@@ -452,12 +459,37 @@ type toastBtnRef struct {
 func (u *toastUI) buttons() []toastBtnRef {
 	var out []toastBtnRef
 	for _, t := range u.shown() {
+		if u.compact {
+			// One line: the main action and the close button of the newest.
+			if i := t.compactAct(); i >= 0 {
+				out = append(out, toastBtnRef{t, i})
+			}
+			return append(out, toastBtnRef{t, -1})
+		}
 		for i := range t.acts {
 			out = append(out, toastBtnRef{t, i})
 		}
 		out = append(out, toastBtnRef{t, -1})
 	}
 	return out
+}
+
+// compactAct is the action a compact toast keeps: the main one, else the
+// first that does not lose work; -1 for none.
+func (t *toast) compactAct() int {
+	best := -1
+	for i, a := range t.acts {
+		if a.danger {
+			continue
+		}
+		if a.primary {
+			return i
+		}
+		if best < 0 {
+			best = i
+		}
+	}
+	return best
 }
 
 // pressToast runs a button of a toast.
@@ -549,10 +581,10 @@ func (s *state) layoutToasts(gtx layout.Context) {
 		}
 	}
 	if len(u.list) == 0 {
-		u.hover, u.hidden, u.rect = false, false, image.Rectangle{}
+		u.hover, u.hidden, u.compact, u.rect = false, false, false, image.Rectangle{}
 		return
 	}
-	if next := u.tick(gtx.Now, u.hover || u.focused || u.hidden); !next.IsZero() {
+	if next := u.tick(gtx.Now, u.hover || u.focused || u.hidden || u.compact); !next.IsZero() {
 		gtx.Execute(op.InvalidateCmd{At: next})
 	}
 	shown := u.shown()
@@ -582,13 +614,24 @@ func (s *state) layoutToasts(gtx layout.Context) {
 	}
 	top := max(bottom-total, margin)
 	u.rect = toastClearOf(image.Rect(right-w, top, right, bottom), dlg, margin)
-	u.hidden = false
-	if !dlg.Empty() && u.rect.Overlaps(dlg) && quietStack(shown) {
-		// No room beside or above the dialog: a plain note over its buttons
-		// is worse than a note that waits, so the stack waits (B27-N3).
-		// Toasts with a button, errors and warnings stay where they are.
-		u.rect, u.hidden = image.Rectangle{}, true
-		return
+	u.hidden, u.compact = false, false
+	if !dlg.Empty() && u.rect.Overlaps(dlg) {
+		if quietStack(shown) {
+			// No room beside or above the dialog: a plain note over its
+			// buttons is worse than a note that waits, so the stack waits
+			// (B27-N3).
+			u.rect, u.hidden = image.Rectangle{}, true
+			return
+		}
+		// A toast with a button, a warning or an error must not wait, and
+		// must not cover the dialog either: the newest shrinks to one line
+		// in the free strip above the status bar (B28-P1).
+		u.compact = true
+		shown = shown[:1]
+		ch := kit.Height(gtx, kit.Small) + 2*gtx.Dp(3)
+		cb := win.Y - gtx.Dp(statusBarDp) - gtx.Dp(2)
+		hs = []int{ch}
+		u.rect = toastClearOf(image.Rect(right-w, cb-ch, right, cb), dlg, margin)
 	}
 	top, bottom = u.rect.Min.Y, u.rect.Max.Y
 	right = u.rect.Max.X
@@ -701,6 +744,9 @@ func (s *state) toastHeight(gtx layout.Context, t *toast, w int) int {
 // whether a button changed the stack.
 func (s *state) drawToast(gtx layout.Context, t *toast, r image.Rectangle, pad int, bi *int, fsel int) bool {
 	kit.Card(gtx.Ops, gtx, r)
+	if s.toasts.compact && !t.gone {
+		return s.drawToastCompact(gtx, t, r, bi, fsel)
+	}
 	ic, col := toastStyle(t.kind)
 	if t.icon != icons.None {
 		ic = t.icon
@@ -762,6 +808,68 @@ func (s *state) drawToast(gtx layout.Context, t *toast, r image.Rectangle, pad i
 	if t.gone {
 		s.paintBtn(gtx, cr, spec, false, false)
 	} else if s.btn(gtx, &t.cls, cr, spec) && !changed {
+		s.closeToast(t, true)
+		changed = true
+	}
+	*bi++
+	return changed
+}
+
+// drawToastCompact draws a toast as one line: the icon, the text cut with an
+// ellipsis (and how many more toasts wait), its main action and the close
+// button. The card is drawn already.
+func (s *state) drawToastCompact(gtx layout.Context, t *toast, r image.Rectangle, bi *int, fsel int) bool {
+	ic, col := toastStyle(t.kind)
+	if t.icon != icons.None {
+		ic = t.icon
+	}
+	gap := gtx.Dp(toastGap)
+	isz := gtx.Dp(16)
+	x := r.Min.X + gap
+	ibox := image.Rect(x, r.Min.Y+(r.Dy()-isz)/2, x+isz, r.Min.Y+(r.Dy()-isz)/2+isz)
+	if t.task != "" {
+		s.spinIcon(gtx, icons.LoaderCircle, ibox, tok().Accent)
+	} else {
+		icons.Draw(gtx.Ops, ic, ibox, col)
+	}
+	side := gtx.Dp(22)
+	right := r.Max.X - gtx.Dp(3)
+	changed := false
+	cr := image.Rect(right-side, r.Min.Y+(r.Dy()-side)/2, right, r.Min.Y+(r.Dy()-side)/2+side)
+	right = cr.Min.X - gtx.Dp(4)
+	type btnAt struct {
+		i  int
+		r  image.Rectangle
+		sp btnSpec
+	}
+	var act *btnAt
+	if i := t.compactAct(); i >= 0 {
+		a := t.acts[i]
+		spec := btnSpec{label: a.label, size: kit.Small, noTip: true, focused: *bi == fsel}
+		if a.primary {
+			spec.variant = kit.Primary
+		}
+		bw := min(s.btnW(gtx, spec), max(right-ibox.Max.X-gap-gtx.Dp(60), 0))
+		bh := kit.Height(gtx, kit.Small)
+		act = &btnAt{i, image.Rect(right-bw, r.Min.Y+(r.Dy()-bh)/2, right, r.Min.Y+(r.Dy()-bh)/2+bh), spec}
+		right = act.r.Min.X - gtx.Dp(6)
+	}
+	text := t.text
+	if more := len(s.toasts.list) - 1; more > 0 {
+		text += "  +" + itoa(more)
+	}
+	tx := ibox.Max.X + gap
+	ty := r.Min.Y + max((r.Dy()-s.textH(gtx, toastTextSp))/2, 0)
+	s.drawText(gtx, image.Pt(tx, ty), text, toastTextSp, tok().Text, max(right-tx, 0))
+	if act != nil {
+		if s.btn(gtx, &t.btns[act.i], act.r, act.sp) {
+			s.pressToast(toastBtnRef{t, act.i})
+			changed = true
+		}
+		*bi++
+	}
+	spec := btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("btn_close"), focused: *bi == fsel, tipAbove: true}
+	if s.btn(gtx, &t.cls, cr, spec) && !changed {
 		s.closeToast(t, true)
 		changed = true
 	}

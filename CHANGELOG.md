@@ -61,6 +61,9 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Graphics editors: draw from the keyboard. The canvas has a pixel cursor (arrows, Shift+arrows for a cell, Home, End, PageUp, PageDown); Space draws with the current tool, a second Space on the same colour clears it, and holding Space while moving draws a line as one undo step. Delete clears a pixel. See manual section 14.7.
 - Graphics editors: the steppers (animation speed and others) are stops of the Tab ring and the arrows change them, and Tab on the last stop leaves the editor for the next pane, so the keyboard is not trapped.
 - Graphics: Toggle Multicolour in the command palette also switches the shown sprite between hires and multicolour.
+- Graphics editors: Tab moves between groups of controls (top bar, tools, colour slots, swatches, options, a stepper) and the arrows move inside a group, which remembers where it was left; Tab out of the editor takes a few presses, not about fifty. Panels scroll to the control that has the ring.
+- Tile/map projects: the map is a stop of the Tab ring and has a cursor. Arrows move it, Shift+arrows a screen, Space places the tile (hold it and move to paint a stroke, one undo step), Delete clears the cell or the selection, `[` `]` pick the tile. The status bar shows the cell.
+- The Import Picture page can be used from the keyboard: Tab walks the buttons, Enter or Space presses one and Escape closes the page.
 
 ### Changed
 
@@ -70,6 +73,10 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- Escape ends a stroke of a graphics editor, made with the mouse or with Space: a shape is dropped, a pencil stroke is kept as one undo step. It used to commit the shape when Space was released.
+- At a small window height a toast with an action, a warning or an error no longer covers the buttons of a tool dialog: it shrinks to one line below the dialog, and Focus Notifications reaches its action.
+- In a graphics editor the ring stays on the same control when the list of controls changes (the Multicolour toggle), and the tool palette scrolls to a control that is below the fold.
+- Settings labels that are too long for their column wrap onto more lines instead of ending with an ellipsis.
 - Saving a picture, hex or disk image tab keeps a symbolic link (the target is written) and asks once before it writes a read-only file or a link that leaves the project, as a text save does.
 - Picture, hex and disk image tabs notice outside changes: an unchanged tab reloads when the window gets the focus, a tab with unsaved edits asks, and a save over a file that changed outside asks first. The IDE's own writes are refused over a hex or disk tab with unsaved edits.
 - Build and Run save every changed tab that has a file, including pictures, hex, disk images and sound effects. A failed save stops the build and says why.

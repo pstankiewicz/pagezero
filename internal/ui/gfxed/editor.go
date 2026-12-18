@@ -198,6 +198,21 @@ type Editor struct {
 	// last frame (ringList), the one at ring (-1: the canvas) shows its
 	// ring and Enter or Space presses it. ringBuild collects this frame's.
 	ring int
+	// The group the next control joins, the id of the control the ring is
+	// on (it survives a change of the list), the control each group was left
+	// on, and whether the panel must scroll to the ring (ring.go).
+	grp        int
+	ringID     string
+	ringMem    map[int]string
+	ringReveal bool
+	// Where the control the ring is on was drawn, and the part of the window
+	// it can be seen in (empty: all of it); for tests.
+	ringAt, ringClip image.Rectangle
+	// The scroll offset and the visible part of the panel being drawn, and
+	// the offset of the tool palette.
+	scrollTo   *int
+	scrollVis  image.Rectangle
+	toolScroll int
 	// The pixel cursor of the keyboard (kbd.go): where Space draws, whether
 	// it is shown, whether the view must scroll to it, and the state of a
 	// stroke made with Space.

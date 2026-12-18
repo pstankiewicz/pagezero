@@ -5354,3 +5354,4 @@ notext_open_hex = "Otwórz jako hex"
 # Rysowanie z klawiatury
 gfx_cursor_at = "Piksel {{.X}},{{.Y}}  komórka {{.CX}},{{.CY}}"
 gfx_cursor_char = "Znak {{.X}},{{.Y}}"
+gfx_cursor_map = "Komórka mapy {{.X}},{{.Y}}"

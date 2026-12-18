@@ -59,6 +59,9 @@ func (e *Editor) clampCursor() image.Point {
 // CursorStatus is the text of the status bar for the pixel cursor: where it
 // is. It is empty while the cursor is not shown.
 func (e *Editor) CursorStatus() string {
+	if e.Kind == KindTiles && e.mapActive() {
+		return e.mapStatus()
+	}
 	if !e.pcShown {
 		return ""
 	}
@@ -191,6 +194,30 @@ func (e *Editor) kbdCancel() {
 		}
 	}
 	e.spaceDown, e.kbdStroke = false, false
+}
+
+// cancelStroke is Escape in the middle of a stroke, made with the mouse or
+// with Space: a pencil stroke is kept up to where it is (as one undo step), a
+// shape or a selection being dragged is dropped. The release that follows
+// does nothing, and Space held down does not start another stroke.
+func (e *Editor) cancelStroke() {
+	if e.drawing {
+		if e.tool == ToolPencil {
+			e.release(e.clampCursor())
+		} else {
+			e.drawing = false
+		}
+	}
+	e.kbdStroke = false
+	if t := &e.tiles; e.Kind == KindTiles {
+		switch t.painting {
+		case 1, 2:
+			e.strokeStop()
+		case 3:
+			t.painting = 0
+		}
+		t.kbdPaint = false
+	}
 }
 
 // clearPixel gives one pixel the background, as one undo step.

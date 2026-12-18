@@ -32,15 +32,16 @@ import (
 type ctlKind uint8
 
 const (
-	cIcon   ctlKind = iota // a square icon button; a toggle when tog
-	cButton                // a button with a label and an optional icon
-	cSeg                   // one part of a segmented control: parts in a row with the same seg share a frame
-	cStep                  // a stepper: minus, the value, plus (act gets -1 or +1)
-	cText                  // a label
-	cSwatch                // a C64 colour swatch
-	cSlot                  // a colour slot: its swatch, its name and its colour
-	cGap                   // the end of a group
-	cBreak                 // the end of a line
+	cIcon    ctlKind = iota // a square icon button; a toggle when tog
+	cButton                 // a button with a label and an optional icon
+	cSeg                    // one part of a segmented control: parts in a row with the same seg share a frame
+	cStep                   // a stepper: minus, the value, plus (act gets -1 or +1)
+	cText                   // a label
+	cSwatch                 // a C64 colour swatch
+	cSlot                   // a colour slot: its swatch, its name and its colour
+	cGap                    // the end of a group
+	cBreak                  // the end of a line
+	cMapStop                // the map of a tile/map project as a stop of the ring
 )
 
 // actFn is the action of a control; arg is the control's arg (a stepper
@@ -80,6 +81,9 @@ type ctl struct {
 	arg          int
 	right        actFn // the secondary button (a swatch: the paper)
 	ring         int   // a swatch: 2 rings the paper of a bitmap
+	// grp is the group of the keyboard ring the control was drawn in (see
+	// ring.go); set when the control joins the ring.
+	grp int
 }
 
 // ctlNums are the texts of the numbers the chrome shows, made once.
@@ -326,20 +330,14 @@ func (e *Editor) drawCtl(gtx layout.Context, th *material.Theme, r image.Rectang
 	case cStep:
 		e.drawStep(gtx, th, r, c)
 		if !c.off {
-			if e.ring == len(e.ringBuild) {
-				outline(gtx, r, theme.Active().Focus, max(gtx.Dp(theme.FocusRing), 1))
-			}
-			e.ringBuild = append(e.ringBuild, *c)
+			e.ringAdd(gtx, r, c, max(gtx.Dp(theme.FocusRing), 1))
 		}
 		return
 	}
 	evs, hover := e.hitArea(gtx, c.id, r)
 	e.press(gtx, c, evs, c.arg)
 	if !c.off && c.kind != cText {
-		if e.ring == len(e.ringBuild) {
-			outline(gtx, r, theme.Active().Focus, max(gtx.Dp(2), 1))
-		}
-		e.ringBuild = append(e.ringBuild, *c)
+		e.ringAdd(gtx, r, c, max(gtx.Dp(2), 1))
 	}
 	ht := e.fade(gtx, c.id, hover && !c.off)
 	switch c.kind {
@@ -521,6 +519,9 @@ func (e *Editor) drawSegs(gtx layout.Context, th *material.Theme, r image.Rectan
 	for k := i; k < j; k++ {
 		p := e.segParts[k-i]
 		c := &cs[k]
+		if !c.off {
+			e.ringAdd(gtx, p, c, max(gtx.Dp(2), 1))
+		}
 		cw := e.labelW(gtx, th, c)
 		if c.icon != icons.None {
 			ic := gtx.Dp(14)
@@ -567,6 +568,9 @@ func (e *Editor) flowAt(gtx layout.Context, th *material.Theme, r image.Rectangl
 		if cs[i].kind == cGap {
 			if x > r.Min.X {
 				x += ggap - gap
+			}
+			if draw {
+				e.grp++ // a gap ends a group of the keyboard ring
 			}
 			i++
 			continue
@@ -662,6 +666,9 @@ func (e *Editor) gridAt(gtx layout.Context, th *material.Theme, r image.Rectangl
 	x, y, col := r.Min.X, r.Min.Y, 0
 	for i := range cs {
 		if cs[i].kind == cGap {
+			if draw {
+				e.grp++
+			}
 			if col > 0 {
 				y += s + gap
 			}

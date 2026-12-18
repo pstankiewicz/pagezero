@@ -358,6 +358,12 @@ func (s *state) handleKeys(gtx layout.Context) {
 		fs = append(fs[:len(fs):len(fs)], vimShiftFilters...)
 		fs = append(fs, s.keymap.VimAltFilters()...)
 	}
+	if s.gfx.imp != nil {
+		// Escape closes the import page. The window reads the keys before
+		// the page is laid out and the first handler that matches gets
+		// them, so the window asks for Escape itself.
+		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameEscape})
+	}
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -365,6 +371,10 @@ func (s *state) handleKeys(gtx layout.Context) {
 		}
 		ke, ok := ev.(key.Event)
 		if !ok {
+			continue
+		}
+		if ke.Name == key.NameEscape && ke.State == key.Press && s.gfx.imp != nil && ke.Modifiers == 0 {
+			s.cancelImport()
 			continue
 		}
 		if s.altKeys(ke) || s.mruKey(ke) {

@@ -86,6 +86,9 @@ func (e *Editor) plainKey(ke key.Event) bool {
 	if ke.Modifiers.Contain(key.ModShortcut) || ke.Modifiers.Contain(key.ModAlt) {
 		return false
 	}
+	if ke.Name == key.NameEscape {
+		return false // Escape cancels a stroke (handleKeys)
+	}
 	shift := ke.Modifiers.Contain(key.ModShift)
 	n := ke.Name
 	if e.HJKL && (n == "H" || n == "L") {
