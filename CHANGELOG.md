@@ -74,6 +74,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- A file closed after the Vim mode was on is freed at once. Before, its text and undo history could stay in memory until a later frame (the input router kept the closed editor in arrays it reuses).
 - At a small window height a toast with an action, a warning or an error no longer covers the buttons of a tool dialog: it shrinks to one line below the dialog, and Focus Notifications reaches its action.
 - Settings labels that are too long for their column wrap onto more lines instead of ending with an ellipsis.
 - Saving a picture, hex or disk image tab keeps a symbolic link (the target is written) and asks once before it writes a read-only file or a link that leaves the project, as a text save does.

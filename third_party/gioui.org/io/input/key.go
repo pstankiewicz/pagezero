@@ -97,6 +97,10 @@ func (k *keyHandler) Reset() {
 }
 
 func (q *keyQueue) Reset() {
+	// Clear the tags before reusing the arrays: a tag left past the length
+	// would keep a widget of an earlier frame (a closed editor) alive.
+	clear(q.order)
+	clear(q.dirOrder)
 	q.order = q.order[:0]
 	q.dirOrder = q.dirOrder[:0]
 }
