@@ -233,7 +233,7 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 			}
 			gtx.Execute(op.InvalidateCmd{})
 		case key.NameEscape:
-			if e.drawing || (e.Kind == KindTiles && e.tiles.painting != 0) {
+			if e.strokeOn() {
 				e.cancelStroke() // the first Escape ends the stroke only
 				gtx.Execute(op.InvalidateCmd{})
 				continue

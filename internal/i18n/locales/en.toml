@@ -5354,3 +5354,4 @@ notext_open_hex = "Open as hex"
 # Drawing from the keyboard
 gfx_cursor_at = "Pixel {{.X}},{{.Y}}  cell {{.CX}},{{.CY}}"
 gfx_cursor_char = "Character {{.X}},{{.Y}}"
+gfx_cursor_map = "Map cell {{.X}},{{.Y}}"

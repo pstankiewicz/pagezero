@@ -46,6 +46,10 @@ func (e *Editor) ringAdd(gtx layout.Context, r image.Rectangle, c *ctl, width in
 	}
 	if e.ring == len(e.ringBuild) {
 		outline(gtx, r, theme.Active().Focus, width)
+		e.ringAt, e.ringClip = r, image.Rectangle{}
+		if e.scrollTo != nil {
+			e.ringClip = e.scrollVis
+		}
 		e.revealRing(gtx, r)
 	}
 	e.ringBuild = append(e.ringBuild, cc)
@@ -246,7 +250,7 @@ func (e *Editor) ringKey(gtx layout.Context, ke key.Event) bool {
 		}
 		return true
 	case key.NameEscape:
-		if e.ring >= 0 {
+		if e.ring >= 0 && !e.strokeOn() {
 			e.setRing(-1)
 			gtx.Execute(op.InvalidateCmd{})
 			return true
@@ -267,4 +271,9 @@ func (e *Editor) ringKey(gtx layout.Context, ke key.Event) bool {
 		}
 	}
 	return false
+}
+
+// strokeOn says a stroke or a shape is being made (Escape ends it first).
+func (e *Editor) strokeOn() bool {
+	return e.drawing || (e.Kind == KindTiles && (e.tiles.painting != 0 || e.tiles.kbdPaint))
 }

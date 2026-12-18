@@ -205,6 +205,9 @@ type Editor struct {
 	ringID     string
 	ringMem    map[int]string
 	ringReveal bool
+	// Where the control the ring is on was drawn, and the part of the window
+	// it can be seen in (empty: all of it); for tests.
+	ringAt, ringClip image.Rectangle
 	// The scroll offset and the visible part of the panel being drawn, and
 	// the offset of the tool palette.
 	scrollTo   *int
