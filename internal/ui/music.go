@@ -980,6 +980,10 @@ func (s *state) layoutMusic(gtx layout.Context) layout.Dimensions {
 		hint := s.tr.T("music_hint_tunes")
 		if m.tab == musicTabSFX {
 			hint = s.tr.T("music_hint_sfx")
+			if utf8.RuneCountInString(hint)*gtx.Sp(12)*6/10 > W-2*pad {
+				// The keys that are only here (N, D, X, [ ]) stay visible.
+				hint = s.tr.T("music_hint_sfx_short")
+			}
 		} else if utf8.RuneCountInString(hint)*gtx.Sp(12)*6/10 > W-2*pad {
 			// The buttons above show the same keys: a cut row adds nothing.
 			hint = ""
@@ -1219,6 +1223,7 @@ func (s *state) musicEvents(gtx layout.Context) {
 		key.NameReturn, key.NameSpace, key.NameTab, key.NameDeleteForward, key.NameHome, key.NameEnd} {
 		filters = append(filters, key.Filter{Focus: &m.tag, Name: n, Optional: key.ModShift | key.ModCtrl})
 	}
+	filters = append(filters, key.Filter{Focus: &m.tag, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift})
 	for _, n := range musicKeys {
 		filters = append(filters, key.Filter{Focus: &m.tag, Name: key.Name(n), Optional: key.ModShift})
 	}

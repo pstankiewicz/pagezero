@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"gioui.org/io/event"
@@ -961,6 +962,7 @@ func (s *state) resetTabs() {
 	s.closeLinks()
 	s.gfx.tabs, s.gfx.imp = nil, nil
 	s.disk.models, s.disk.cur = nil, nil
+	s.sfxReset()
 	s.cleanRunDir()
 	s.docs, s.execDoc, s.execHostDoc, s.cur = nil, nil, nil, nil
 	s.grid = newGrid()
@@ -1099,7 +1101,18 @@ type cappedPanel struct {
 // saveAllCmd is File > Save All; the answer to a "File changed on disk"
 // question carries on with the remaining files.
 func (s *state) saveAllCmd() {
-	if s.saveAllThen(s.saveAllCmd) {
-		s.status = s.tr.T("status_saved")
-	}
+	// The same walk as the one before quitting: a new file asks for its name
+	// in turn; Cancel stops the walk.
+	names := s.unsavedNames()
+	s.saveAllNamed(func() {
+		if len(names) == 0 {
+			s.status = s.tr.T("status_saved")
+			return
+		}
+		list := strings.Join(names[:min(len(names), 4)], ", ")
+		if len(names) > 4 {
+			list += ", …"
+		}
+		s.status = s.tr.TF("status_saved_list", map[string]any{"Names": list})
+	})
 }

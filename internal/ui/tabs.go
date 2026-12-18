@@ -760,23 +760,9 @@ func (s *state) closeAllTabs() {
 // unsavedDocs lists documents with unsaved changes.
 func (s *state) unsavedNames() []string {
 	var out []string
-	for _, od := range s.docs {
-		if od.doc.Buf.Modified() {
-			n := od.doc.Name()
-			if n == "" {
-				n = s.tr.T("untitled")
-			}
-			out = append(out, n)
-		}
-	}
-	for _, g := range s.gfx.tabs {
-		if g.link == nil && g.bin == nil && (g.ed.Modified() || g.ed.File.Path == "") {
-			out = append(out, g.ed.Name)
-		}
-	}
-	for _, d := range s.disk.models {
-		if d.modified() {
-			out = append(out, filepath.Base(d.path))
+	for _, w := range s.unsavedItems() {
+		if w.Dirty() {
+			out = append(out, w.Name())
 		}
 	}
 	return out
@@ -820,9 +806,9 @@ func (s *state) saveAllNamed(then func()) {
 	if !s.saveAll() {
 		return
 	}
-	for _, od := range s.docs {
-		if od.doc.Path == "" && od.doc.Buf.Modified() {
-			s.saveAsDoc(od, func() { s.extResume(func() { s.saveAllNamed(then) }) })
+	resume := func() { s.extResume(func() { s.saveAllNamed(then) }) }
+	for _, w := range s.unsavedItems() {
+		if w.Dirty() && !w.Save(resume) {
 			return
 		}
 	}
