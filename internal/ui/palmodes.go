@@ -156,6 +156,17 @@ const palAltPenalty = 20
 // be listed (B32-P4).
 const palMinScore = 9
 
+// palQualityBonus is added to the score by the quality of the match (see
+// ide.MatchQuality), so a whole word or a word start always ranks above
+// letters picked from several words, and a disabled exact row is never pushed
+// below a loose enabled one. Each step is wider than a palBand.
+var palQualityBonus = [...]int{
+	ide.QualityScattered:  0,
+	ide.QualityWordStarts: 0,
+	ide.QualityContiguous: 32,
+	ide.QualityWordPrefix: 64,
+}
+
 // palBand is the width of a score band: rows are ordered by band first, and
 // the rows that can run come before the ones that cannot only inside a band.
 // A loose match must not beat a much better disabled one.
@@ -171,25 +182,43 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 	var out []ide.Ranked
 	short := utf8.RuneCountInString(pattern) < 3
 	for i, t := range p.match {
-		sc, _, ok := ide.Fuzzy(pattern, t)
-		if p.alt[i] != "" {
-			if as, _, aok := ide.Fuzzy(pattern, p.alt[i]); aok && (!ok || as-palAltPenalty > sc) {
-				sc, ok = as-palAltPenalty, true
+		sc, ok := 0, false
+		// try offers one candidate text: its score less pen, plus a bonus
+		// for the quality of the match (B33-P1), and for three letters or
+		// more a match with letters scattered inside words is dropped (B33-P2).
+		try := func(text string, pen int) {
+			fs, pos, fok := ide.Fuzzy(pattern, text)
+			if !fok {
+				return
 			}
+			q := ide.MatchQuality(pattern, text, pos)
+			if q == ide.QualityScattered && !short {
+				return
+			}
+			// An acronym spells words of the title, not its category
+			// (">dap" must not find "Debugowanie Anuluj pomiar").
+			if q == ide.QualityWordStarts && text == t && p.cats[i] != "" {
+				if _, tp, tok := ide.Fuzzy(pattern, p.titles[i]); !tok || ide.MatchQuality(pattern, p.titles[i], tp) < ide.QualityWordStarts {
+					return
+				}
+			}
+			if v := fs - pen + palQualityBonus[q]; !ok || v > sc {
+				sc, ok = v, true
+			}
+		}
+		try(t, 0)
+		if p.alt[i] != "" {
+			try(p.alt[i], palAltPenalty)
 		}
 		// English words in another language count only when the text starts
 		// a word there ("build" finds Zbuduj), never as loose letters; a
 		// match at the start of the English title is not penalised.
 		if p.altEn[i] != "" && wordStartMatch(pattern, p.altEn[i]) {
-			if es, _, eok := ide.Fuzzy(pattern, p.altEn[i]); eok {
-				pen := palAltPenalty
-				if wordStartMatch(pattern, p.altT[i]) && strings.HasPrefix(strings.ToLower(p.altT[i]), strings.ToLower(pattern)) {
-					pen = 0
-				}
-				if !ok || es-pen > sc {
-					sc, ok = es-pen, true
-				}
+			pen := palAltPenalty
+			if wordStartMatch(pattern, p.altT[i]) && strings.HasPrefix(strings.ToLower(p.altT[i]), strings.ToLower(pattern)) {
+				pen = 0
 			}
+			try(p.altEn[i], pen)
 		}
 		// Letters scattered over a long title are noise ("run" finding
 		// "wyrażenie regularne"): a pattern of three letters or more needs

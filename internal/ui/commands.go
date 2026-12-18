@@ -718,6 +718,16 @@ func (s *state) afterPanel(gtx layout.Context) {
 		s.panelQuickFix()
 		gtx.Execute(op.InvalidateCmd{})
 	}
+	if s.panel.copyReq {
+		s.panel.copyReq = false
+		s.panelCopy(false)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if s.panel.menuReq {
+		s.panel.menuReq = false
+		s.panelMenu(s.panel.org.Add(s.panel.menuAt))
+		gtx.Execute(op.InvalidateCmd{})
+	}
 	if i := s.panel.activated; i >= 0 {
 		s.panel.activated = -1
 		s.probs.Select(i)

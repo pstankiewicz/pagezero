@@ -620,6 +620,7 @@ func (s *state) openTopMenu(i int, kbd bool) {
 		return
 	}
 	m := &s.menu
+	s.menuRememberFocus()
 	m.open, m.ctx = i, false
 	if kbd {
 		m.hot = i
@@ -646,9 +647,7 @@ func (s *state) openTopMenu(i int, kbd bool) {
 // openContext opens a context menu at a window position.
 func (s *state) openContext(items []menuItem, at image.Point) {
 	m := &s.menu
-	if m.pop == nil && s.focusNow != &m.tag {
-		m.prev = s.focusNow
-	}
+	s.menuRememberFocus()
 	m.open, m.hot, m.ctx = -1, -1, true
 	m.pop = newPopup(items, at)
 	m.focus = true
@@ -660,9 +659,6 @@ func (s *state) closeMenus() {
 		return
 	}
 	prev := m.prev
-	if !m.ctx {
-		prev = nil
-	}
 	m.pop, m.open, m.hot, m.ctx, m.prev = nil, -1, -1, false, nil
 	s.returnFocus(prev)
 }
@@ -677,8 +673,19 @@ func (s *state) focusMenuBar() {
 		s.closeMenus()
 		return
 	}
+	s.menuRememberFocus()
 	m.hot = 0
 	m.focus = true
+}
+
+// menuRememberFocus notes who had the keyboard before a menu bar dropdown or
+// a context menu took it, so closing the menu gives it back (B33-P3). A menu
+// that is already open keeps the owner it noted.
+func (s *state) menuRememberFocus() {
+	m := &s.menu
+	if m.pop == nil && m.hot < 0 && s.focusNow != &m.tag {
+		m.prev = s.focusNow
+	}
 }
 
 func (s *state) enabledItem(it menuItem) bool {

@@ -76,7 +76,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The Import Picture page can be used from the keyboard: Tab moves between the rows of choices (a handful of presses) and the arrows inside a row. Enter applies the import, or presses the button that has the ring; Escape closes the page. In the picture list, Down in the path field moves to the list, the arrows choose and Enter opens.
 - Sprite multiplexer panel: the placement list and the raster graph are stops of the Tab ring. Up, Down, Home and End choose a placement (Enter selects its line), Left, Right, Home and End choose a raster line, and the views scroll to the choice.
 - Tile/map projects: the steppers share groups with their buttons (character, tile, map size, zoom, tile fields). Up and Down move between controls, Left and Right change a stepper. Leaving the editor takes 16 Tab presses at most. Their tooltips name the keys. The bars above the map scroll in a low window, so the map keeps its height.
-- Git panel: the message box and the Amend toggle are stops of the Tab ring (list, message box, Amend; Shift+Tab goes back). Escape in the box returns to the list and keeps the text; Space or Enter toggles Amend.
+- Git panel: the message box and the Amend toggle are stops of the Tab ring (list, message box, Amend; Shift+Tab goes back). Escape in the box returns to the list and keeps the text; Space or Enter toggles Amend. On the other tabs Tab and Shift+Tab leave the list for the editor (History walks its files first).
 - `Toggle Amend Last Commit` is a command (Git menu, palette).
 
 ### Changed
@@ -108,6 +108,8 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - A message about a missing tool or setting offers Open Settings or Open Tools, and a second dialog can no longer open on top of one that is showing.
 - The command palette scrolls when it holds more entries than fit, and a line under it counts the entries ("1-8 of 62").
 - The command palette finds "quit" and "preferences" (Exit, Settings), in English too when the interface is Polish. Keyword and English-title hits rank below title hits, and a loose match never beats a much better greyed one. In Polish, English words match only at a word start ("build" lists Zbuduj first), and scattered letters list nothing.
+- The command palette ranks a whole word or a word start (`vic`, `ram`, `rom`) above letters taken from several words, and lists no row for letters scattered inside words (`lsp`, Polish `dap`). A letters-only query still finds a command by the first letters of its words.
+- Problems panel: a click selects a row, and a double click or Enter jumps to it. A right click opens Go to, Quick Fix (when there is one), Copy Message and Copy All; Ctrl+C or Cmd+C copies the selected message.
 - The command palette ignores Polish diacritics ("przelacz" finds "przełącz").
 - The Git panel fits a narrow window: the tabs, the header operations and the buttons wrap, and the branch line has a tooltip.
 - A breakpoint whose condition, hit count or log message was refused stays unverified with the reason, and a corrected setting is accepted in the same session.
@@ -133,7 +135,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - A picture edited in a `!binary` range asks once before it writes a read-only file and keeps a copy of the file in the local history before the first write, also a file with a zero byte (marked binary).
 - A hex or picture file opened through a link or another spelling of its path opens in the tab that already shows it.
 - Quick Fix (Ctrl+. or Cmd+.) with the keyboard in the Problems panel offers the fixes of the selected row, not of the cursor line.
-- Popup menus (quick fix, context menus) and the notification stack give the keyboard back to the panel, list or editor that had it.
+- Popup menus (quick fix, context menus), the menu bar and the notification stack give the keyboard back to the panel, list or editor that had it.
 - The INC help example shows its counter in the border colour, and its text says what a run leaves (`lo` is 1, the border white).
 - Run time errors are reported on every run when Run reuses the open emulator (the default). Before, the second and later runs of a BASIC or machine code program showed none, because the watch of the previous run kept taking VICE's stop events. A watch that cannot let go starts a fresh emulator.
 - After a machine code run that hit a run time error (a JAM, a stack overflow and the like), Run starts a fresh emulator instead of reusing the broken one, whose program could otherwise trip the next run's checks before it starts.
