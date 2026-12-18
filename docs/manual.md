@@ -777,7 +777,7 @@ the nvim-dap, Zed, Helix and VS Code settings above are not tested.
    `* = $c000`) has no BASIC `SYS` line, so VICE alone would not start it. Run and
    Debug start it for you by typing `SYS 49152` (its load address) once VICE has
    loaded it, and the status says so (it shows that it waits for the load, up to
-   10 seconds). This works for C64 machine code programs built to a `.prg`
+   10 seconds; the wait ends at once if VICE exits or crashes meanwhile). This works for C64 machine code programs built to a `.prg`
    only. A program that loads under ROM or I/O (`$A000-$BFFF`, `$D000-$FFFF`) or
    in the zero page, stack or system area (below `$0334`) cannot be started with
    `SYS`: the status says so at once; move the program to RAM such as `$C000`.
@@ -928,9 +928,9 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
   is also what the next VICE starts with.
 - Build > Restart Program (Ctrl+Shift+F5 in the VS Code keymap, Ctrl+F5 in the
   JetBrains one, Cmd+Alt+Shift+. on a Mac) resets the
-  machine and starts the program again. It builds first (nothing is rebuilt
-  when no source changed), so an edit that Apply Changes refused is in the
-  program that starts; a failed build keeps the running program. Under the
+  machine and starts the program again. It saves the open files and builds
+  first (nothing is rebuilt when no source changed), so an edit that Apply
+  Changes refused is in the program that starts; a failed build keeps the running program. Under the
   debugger the same debug session goes on (breakpoints and watches stay).
   Without a running VICE it does a normal Run.
 - While a program runs the toolbar also shows Restart and Apply Changes next
@@ -2995,8 +2995,8 @@ address = 0xFB                # optional: a fixed address
   groups of your variables, the KERNAL, BASIC, free; shared cells are split),
   with the hover text of the cell (name, size, group, and what the memory
   documentation says), and the list of all variables with their addresses. A
-  click on a variable, or Enter on the selected row, opens its declaration in
-  `vars.toml`. `Allocate Variables` (`project.allocateVars`) writes the include
+  click on a variable selects it; a double click or Enter on the selected row
+  opens its declaration in `vars.toml`. `Allocate Variables` (`project.allocateVars`) writes the include
   files now. An empty panel explains the file and offers `Create vars.toml`.
 
 Not done: the allocator does not look for sources that use an allocated zero
@@ -3106,7 +3106,8 @@ The one exception is the menu bar on a Mac, which is the system's.
   interface; there an English word matches at the start of a word ("build"
   lists Zbuduj first). A whole word or the start of a word ranks above
   letters taken from several words, and letters scattered inside words alone
-  list nothing. A keyword hit ranks below a title hit, and a loose match does
+  list nothing. `d64` finds the disk image commands and `crt` finds Build and
+  Run on Ultimate and Send to TeensyROM. A keyword hit ranks below a title hit, and a loose match does
   not come before a much better match of a greyed command.
 - **Toolbar:** one row under the menu bar (on a Mac, where the menus are in
   the system's menu bar, the top row of the window). `View > Show Toolbar`
@@ -4913,7 +4914,7 @@ It refuses, writes nothing and says why, when:
 A refusal shows a strip above the status bar with Restart Program and Cancel;
 for the data rules it also offers Apply anyway, which writes the new values
 over what the program stored. The program is never restarted without asking;
-Restart Program builds your current sources first, so the edit that was
+Restart Program saves the open files and builds your current sources first, so the edit that was
 refused is what starts. The status line also says what to change: after a
 layout change (a BASIC program, a moved label, a new size) Restart Program runs the
 new build; when the CPU is inside the changed code or the interrupt handler,
@@ -5138,6 +5139,7 @@ also in the next session and after a restart.
 | --- | --- |
 | Registers | the register cards, for a dock too narrow for the registers column (below) |
 | Call stack | JSR return addresses mapped to labels and C functions; a double click or Enter on a row shows its source or bytes, `Measure` measures the routine of a row |
+| History, Profiler, Coverage (lists) | a click selects a row; a double click or Enter goes to its source or bytes |
 | Disassembly | from PC, with source lines and labels |
 | Memory | hex and PETSCII/screen code, editing bytes in place, changes since the last stop |
 | I/O | registers of VIC-II, SID, CIA 1 and 2 and `$01`, broken down into bits |

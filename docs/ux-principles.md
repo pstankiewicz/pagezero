@@ -90,7 +90,11 @@ the owner and record the decision here; do not break the rule silently.
    panel closes.
 3. Clicking a row selects it; double click or Enter acts on it. The file
    explorer and the Find in Files results are exceptions by IDE convention:
-   a single click opens the file or the hit.
+   a single click opens the file or the hit. So are the viewer-like tables of
+   the debug dock, which jump on one click and say so in the manual: the
+   symbols around PC in the Variables tab, the Raster timeline, the Frame
+   X-ray table, the profiler timeline stages, and the cells of the
+   Disassembly and Memory views.
 4. Screen readers get names, roles and states for every new control.
 
 ## 7. Fast and light
