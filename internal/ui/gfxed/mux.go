@@ -246,6 +246,7 @@ func (e *Editor) layoutMux(gtx layout.Context, th *material.Theme, r image.Recta
 	e.muxAnalyse()
 	pad := gtx.Dp(6)
 	e.cMux = e.muxCtls(e.cMux[:0])
+	e.grp = grpMux
 	y := e.flow(gtx, th, image.Rect(r.Min.X+pad, r.Min.Y+pad, r.Max.X-pad, r.Max.Y), ctlH(gtx), e.cMux) + pad
 
 	// The summary.

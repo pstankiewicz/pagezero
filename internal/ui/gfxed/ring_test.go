@@ -30,7 +30,11 @@ func TestChromeRingTabAndEnter(t *testing.T) {
 	// Walk to the first colour swatch and press it: the slot takes the colour.
 	want := -1
 	for i := 0; i < len(h.ed.ringList)+1 && want < 0; i++ {
-		h.key(key.NameTab, 0)
+		if c := h.ed.ringList[max(h.ed.ring, 0)]; h.ed.ring >= 0 && c.kind == cSwatch {
+			h.key(key.NameRightArrow, 0) // inside the group of the swatches
+		} else {
+			h.key(key.NameTab, 0)
+		}
 		if c := h.ed.ringList[h.ed.ring]; c.kind == cSwatch && c.colour == 5 {
 			want = 5
 		}

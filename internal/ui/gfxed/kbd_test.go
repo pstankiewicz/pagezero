@@ -224,19 +224,23 @@ func TestKbdTabLeavesTheEditor(t *testing.T) {
 	if n < 3 {
 		t.Fatalf("only %d stops in the ring", n)
 	}
-	for i := 0; i < n; i++ {
-		if !h.tab(0) {
-			t.Fatalf("Tab %d of %d was not taken", i+1, n)
+	// Tab moves between groups: the editor is left after a few presses, not
+	// after one per control (audit 28 B28-N2).
+	groups := 0
+	for h.tab(0) {
+		groups++
+		if groups > n {
+			t.Fatal("Tab does not leave the editor")
 		}
-		if h.ed.ring != i {
-			t.Fatalf("ring %d after Tab %d", h.ed.ring, i+1)
+		if h.ed.ring < 0 || h.ed.ring >= n {
+			t.Fatalf("ring %d after Tab %d", h.ed.ring, groups)
 		}
 	}
-	if h.tab(0) {
-		t.Fatal("Tab on the last stop was taken: a keyboard trap")
+	if groups < 3 || groups > 16 {
+		t.Fatalf("%d groups for %d stops", groups, n)
 	}
 	// Shift+Tab walks back to the canvas, and then leaves.
-	for i := n - 1; i >= 0; i-- {
+	for i := groups - 1; i >= 0; i-- {
 		if !h.tab(key.ModShift) {
 			t.Fatalf("Shift+Tab at %d was not taken", i)
 		}
@@ -246,6 +250,70 @@ func TestKbdTabLeavesTheEditor(t *testing.T) {
 	}
 	if h.tab(key.ModShift) {
 		t.Fatal("Shift+Tab on the canvas was taken")
+	}
+}
+
+// Every editor kind: a Tab ring over groups is short, every stop is reached
+// by Tab and the arrows, and the editor is left at both ends.
+func TestKbdGroupsReachEveryStop(t *testing.T) {
+	models := map[string]func() any{
+		"sprites": func() any { return gfx.NewSpriteSet(3) },
+		"charset": func() any { return gfx.NewCharset(true) },
+		"bitmap":  func() any { return gfx.NewBitmap(true) },
+	}
+	for name, mk := range models {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, mk())
+			h.focus()
+			n := len(h.ed.ringList)
+			seen := map[int]bool{}
+			tabs := 0
+			for h.tab(0) {
+				tabs++
+				if tabs > 40 {
+					t.Fatal("too many groups")
+				}
+				seen[h.ed.ring] = true
+				// Arrows walk the group to its end.
+				for h.ed.ring+1 < n && h.ed.ringList[h.ed.ring+1].grp == h.ed.ringList[h.ed.ring].grp &&
+					h.ed.ringList[h.ed.ring].kind != cStep {
+					h.key(key.NameRightArrow, 0)
+					seen[h.ed.ring] = true
+				}
+			}
+			if len(seen) != n {
+				t.Errorf("reached %d of %d stops", len(seen), n)
+			}
+			if tabs > 20 {
+				t.Errorf("%d Tab presses to leave", tabs)
+			}
+		})
+	}
+}
+
+// A group remembers where it was left (roving focus).
+func TestKbdGroupRemembersItsStop(t *testing.T) {
+	h := newCharsetHarness(t, false)
+	h.focus()
+	h.tab(0)
+	first := h.ed.ring
+	h.key(key.NameRightArrow, 0)
+	moved := h.ed.ring
+	if moved != first+1 {
+		t.Fatalf("ring %d after an arrow from %d", moved, first)
+	}
+	h.tab(0)
+	h.tab(key.ModShift)
+	if h.ed.ring != moved {
+		t.Fatalf("back in the group the ring is on %d, want %d", h.ed.ring, moved)
+	}
+	h.key(key.NameHome, 0)
+	if h.ed.ring != first {
+		t.Fatalf("Home: ring %d, want %d", h.ed.ring, first)
+	}
+	h.key(key.NameLeftArrow, 0) // stays in the group
+	if h.ed.ring != first {
+		t.Fatalf("Left at the start of the group moved to %d", h.ed.ring)
 	}
 }
 
