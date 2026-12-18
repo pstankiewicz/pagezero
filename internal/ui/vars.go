@@ -30,6 +30,7 @@ type varsState struct {
 	closeReq bool
 	jump     int // the row to jump to, -1 for none
 	tag      hit
+	clicks   rowClicks
 
 	closeBtn, allocBtn, newBtn btnState
 	// Geometry of the last frame, for the pointer and the tests.

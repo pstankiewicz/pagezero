@@ -7,6 +7,7 @@ import (
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"gioui.org/io/event"
@@ -138,6 +139,42 @@ func (gp *gitPanel) scroll(d int) {
 	*top = min(max(*top+d, 0), max(gp.listLen()-gp.visibleRows(), 0))
 }
 
+// The arg of a git zone that is a list row: a double click on it acts as
+// Enter does (gitZoneRow), or opens the diff of the file entry (gitZoneFile).
+const (
+	gitZoneRow = 1 + iota
+	gitZoneFile
+)
+
+// gitPress is a primary click at pos (panel coordinates).
+func (s *state) gitPress(pos image.Point, now time.Time) {
+	gp := &s.gp
+	for i := len(gp.zones) - 1; i >= 0; i-- {
+		if z := gp.zones[i]; pos.In(z.r) {
+			z.act()
+			s.gitRowClick(z, now)
+			return
+		}
+	}
+}
+
+// gitRowClick counts a click on a list row; the second click of a double
+// click acts on the row.
+func (s *state) gitRowClick(z zone, now time.Time) {
+	gp := &s.gp
+	if z.arg != gitZoneRow && z.arg != gitZoneFile {
+		return
+	}
+	if !gp.clicks.click(int(gp.tab)<<20|z.arg<<16|z.r.Min.Y, now) {
+		return
+	}
+	if z.arg == gitZoneFile {
+		s.gitOpenHistFile()
+		return
+	}
+	s.gitActivate()
+}
+
 // handle takes in the input of the last frame.
 func (s *state) gitHandle(gtx layout.Context) {
 	gp := &s.gp
@@ -162,13 +199,7 @@ func (s *state) gitHandle(gtx layout.Context) {
 				if ev.Buttons != pointer.ButtonPrimary {
 					continue
 				}
-				pos := ev.Position.Round()
-				for i := len(gp.zones) - 1; i >= 0; i-- {
-					if pos.In(gp.zones[i].r) {
-						gp.zones[i].act()
-						break
-					}
-				}
+				s.gitPress(ev.Position.Round(), gtx.Now)
 			case pointer.Scroll:
 				if dx := int(ev.Scroll.X); gp.tab == gitTabHistory && (dx != 0 || ev.Modifiers.Contain(key.ModShift) && ev.Scroll.Y != 0) {
 					if dx == 0 {
@@ -467,15 +498,22 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	panelSem(s.tr.T("a11y_panel_git"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &gp.tag)
 
-	// selRow is the selected row once it is drawn; text on it keeps AA
+	// gp.selRow is the selected row once it is drawn; text on it keeps AA
 	// contrast against the selection fill.
-	var selRow image.Rectangle
+	gp.selRow = image.Rectangle{}
 	text := func(x, y, w int, txt string, c color.NRGBA) {
 		gp.spy("text", image.Rect(x, y, x+min(w, s.textW(gtx, txt, sp)), y+rowH))
-		if y >= selRow.Min.Y && y < selRow.Max.Y {
+		if y >= gp.selRow.Min.Y && y < gp.selRow.Max.Y {
 			c = tok().OnSelection(c)
 		}
 		s.drawText(gtx, image.Pt(x, y+s.vcenter(gtx, sp, rowH)), txt, sp, c, w)
+	}
+	// rowZone is a list row: a click selects it, a double click acts on it
+	// as Enter does.
+	rowZone := func(r image.Rectangle, act func()) {
+		z := zoneOf(r, act)
+		z.arg = gitZoneRow
+		gp.zones = append(gp.zones, z)
 	}
 	zone := func(r image.Rectangle, act func()) { gp.zones = append(gp.zones, zoneOf(r, act)) }
 	// button draws a button with its left edge at x and returns its right
@@ -611,17 +649,17 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	} else {
 		switch gp.tab {
 		case gitTabChanges:
-			s.gitLayoutChanges(gtx, top, size.X, text, button, zone)
+			s.gitLayoutChanges(gtx, top, size.X, text, button, rowZone)
 		case gitTabBranches:
-			s.gitLayoutBranches(gtx, top, size.X, text, button, zone)
+			s.gitLayoutBranches(gtx, top, size.X, text, button, rowZone)
 		case gitTabTags:
-			s.gitLayoutTags(gtx, top, size.X, text, button, zone)
+			s.gitLayoutTags(gtx, top, size.X, text, button, rowZone)
 		case gitTabStash:
-			s.gitLayoutStash(gtx, top, size.X, text, button, zone)
+			s.gitLayoutStash(gtx, top, size.X, text, button, rowZone)
 		case gitTabModules:
-			s.gitLayoutModules(gtx, top, size.X, text, button, zone)
+			s.gitLayoutModules(gtx, top, size.X, text, button, rowZone)
 		default:
-			s.gitLayoutHistory(gtx, top, size.X, text, button, zone)
+			s.gitLayoutHistory(gtx, top, size.X, text, button, rowZone)
 		}
 	}
 
@@ -764,7 +802,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		row := image.Rect(0, y, listW, y+rowH)
 		if idx == gp.sel {
 			fill(gtx, row, tok().Selection)
-			selRow = row
+			s.gp.selRow = row
 		}
 		if r.header {
 			var name, act string
@@ -801,7 +839,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		}
 		zone(row, func() { gp.sel = idx })
 		rr := r
-		zone(image.Rect(0, y, pad+boxW+gtx.Dp(4), y+rowH), func() { gp.sel = idx; s.gitToggleStage(rr) })
+		gp.zones = append(gp.zones, zoneOf(image.Rect(0, y, pad+boxW+gtx.Dp(4), y+rowH), func() { gp.sel = idx; s.gitToggleStage(rr) }))
 		cx := pad + boxW + gtx.Dp(8)
 		text(cx, y, gtx.Dp(14), string(rune(r.e.Code)), gitCodeColour(r.e.Code))
 		name := r.e.Path
@@ -884,7 +922,7 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.bsel {
 			fill(gtx, row, tok().Selection)
-			selRow = row
+			s.gp.selRow = row
 		}
 		zone(row, func() { gp.bsel = idx })
 		mark := " "
@@ -960,7 +998,7 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 		row := image.Rect(0, y, listW, y+rowH)
 		if idx == gp.csel {
 			fill(gtx, row, tok().Selection)
-			selRow = row
+			s.gp.selRow = row
 		}
 		zone(row, func() { gp.csel = idx })
 		x := pad
@@ -990,9 +1028,11 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 			row := image.Rect(fx, y, fx+filesW, y+rowH)
 			if idx == hd.sel {
 				fill(gtx, row, tok().Selection)
-				selRow = row
+				s.gp.selRow = row
 			}
-			zone(row, func() { hd.selectEntry(idx, vis) })
+			fz := zoneOf(row, func() { hd.selectEntry(idx, vis) })
+			fz.arg = gitZoneFile
+			gp.zones = append(gp.zones, fz)
 			if idx == 0 {
 				text(fx+pad, y, filesW-2*pad, s.tr.T("git_hist_message"), tok().Text)
 				continue
@@ -1067,7 +1107,7 @@ func (s *state) gitLayoutTags(gtx layout.Context, top, w int, text gitTextFn, bu
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.tsel {
 			fill(gtx, row, tok().Selection)
-			selRow = row
+			s.gp.selRow = row
 		}
 		zone(row, func() { gp.tsel = idx })
 		kind := s.tr.T("git_tag_light")
@@ -1100,7 +1140,7 @@ func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, b
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.ssel {
 			fill(gtx, row, tok().Selection)
-			selRow = row
+			s.gp.selRow = row
 		}
 		zone(row, func() { gp.ssel = idx })
 		text(pad, y, gtx.Dp(80), "stash@{"+itoa(st.Index)+"}", tok().Symbol)
@@ -1127,7 +1167,7 @@ func (s *state) gitLayoutModules(gtx layout.Context, top, w int, text gitTextFn,
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.msel {
 			fill(gtx, row, tok().Selection)
-			selRow = row
+			s.gp.selRow = row
 		}
 		zone(row, func() { gp.msel = idx })
 		state, col := s.tr.T("git_mod_ok"), tok().TextSecondary

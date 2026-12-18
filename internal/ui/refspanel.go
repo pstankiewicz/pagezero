@@ -48,6 +48,7 @@ type refsPanel struct {
 	closeReq bool
 	// activated is the row to jump to, or -1.
 	activated int
+	clicks    rowClicks
 
 	rowH, headerH int
 	closeBtn      btnState
@@ -244,7 +245,11 @@ func (r *refsPanel) update(gtx layout.Context) {
 					continue
 				}
 				if row := (ev.Position.Round().Y-r.headerH)/r.rowH + r.top; row >= 0 && row < len(r.rows) && r.rows[row].item >= 0 {
-					r.sel, r.activated = row, row
+					// A click selects the row; a double click jumps, as Enter does.
+					r.sel = row
+					if r.clicks.click(row, gtx.Now) {
+						r.activated = row
+					}
 				}
 			case pointer.Scroll:
 				switch {

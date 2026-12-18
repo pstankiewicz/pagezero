@@ -24,7 +24,7 @@ import (
 // The Variables Map is a bottom panel: the 256 zero page cells as a 16 by 16
 // grid coloured by owner (a group of the project's variables, the KERNAL,
 // BASIC, free), and the list of the variables with their addresses. Hovering
-// a cell says what lives there; a click on a variable (or Enter) opens its
+// a cell says what lives there; a double click on a variable (or Enter) opens its
 // declaration in vars.toml. While the panel is hidden nothing is drawn.
 
 const (
@@ -276,11 +276,19 @@ func (s *state) varsEvents(gtx layout.Context) {
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: &v.tag})
 				if ev.Buttons == pointer.ButtonPrimary && v.hoverRow >= 0 {
-					v.sel, v.jump = v.hoverRow, v.hoverRow
+					// A click selects the row; a double click opens the
+					// declaration, as Enter does.
+					v.sel = v.hoverRow
+					if v.clicks.click(v.hoverRow, gtx.Now) {
+						v.jump = v.hoverRow
+					}
 				}
 				if ev.Buttons == pointer.ButtonPrimary && v.hover >= 0 && s.vars.res != nil && s.vars.res.Layout != nil {
 					if us := s.vars.res.Layout.ZP[v.hover].Users; len(us) > 0 {
-						v.sel, v.jump = us[0], us[0]
+						v.sel = us[0]
+						if v.clicks.click(us[0], gtx.Now) {
+							v.jump = us[0]
+						}
 					}
 				}
 			case pointer.Scroll:
