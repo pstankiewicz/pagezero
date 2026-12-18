@@ -10,7 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/io/key"
+
 	"pagezero/internal/sfx"
+	"pagezero/internal/theme"
 
 	gioexp "gioui.org/x/explorer"
 )
@@ -191,5 +194,61 @@ func TestSaveAllCmdCancelStops(t *testing.T) {
 	h.waitFor("dialog", func() bool { return asked && !h.s.dlg.busy })
 	if un.doc.Path != "" || !un.doc.Buf.Modified() || strings.HasPrefix(h.s.status, "Saved: ") {
 		t.Fatal("cancel did not stop Save All")
+	}
+}
+
+// N, D, X and value changes of the Effects editor undo and redo with the
+// real keys.
+func TestSFXUndoRedoKeys(t *testing.T) {
+	h, _ := saveRig(t)
+	h.s.openMusic(musicTabSFX)
+	h.frame()
+	h.frame()
+	f := &h.s.mus.sfx
+	n := func() int { return len(f.bank.Effects) }
+	if n() != 1 {
+		t.Fatalf("start with %d effects", n())
+	}
+	h.press("N", key.ModShift)
+	h.press("D", 0)
+	if n() != 3 {
+		t.Fatalf("%d effects after N and D", n())
+	}
+	h.press("X", 0)
+	if n() != 2 {
+		t.Fatalf("%d effects after X", n())
+	}
+	h.press("Z", key.ModShortcut)
+	if n() != 3 {
+		t.Fatalf("X not undone: %d", n())
+	}
+	h.press("Z", key.ModShortcut|key.ModShift)
+	if n() != 2 {
+		t.Fatalf("X not redone: %d", n())
+	}
+	h.press("Z", key.ModShortcut)
+	h.press("Z", key.ModShortcut)
+	h.press("Z", key.ModShortcut)
+	if n() != 1 {
+		t.Fatalf("N and D not undone: %d", n())
+	}
+	// A value change.
+	vol := f.bank.Effects[0].Volume
+	h.s.sfxTrack(func() { f.bank.Effects[0].Volume = (vol + 1) % 16; h.s.sfxChanged() })
+	h.press("Z", key.ModShortcut)
+	if f.bank.Effects[0].Volume != vol {
+		t.Fatalf("value not undone: %d", f.bank.Effects[0].Volume)
+	}
+}
+
+// The graph captions of the Effects editor sit on the panel colour, so they
+// are readable in every theme.
+func TestSFXGraphCaptionContrast(t *testing.T) {
+	defer theme.Use(nil)
+	for _, th := range theme.All() {
+		theme.Use(th)
+		if c := theme.Contrast(tok().Chrome, tok().TextSecondary); c < 4.5 {
+			t.Errorf("%s: caption contrast %.2f", th.ID, c)
+		}
 	}
 }

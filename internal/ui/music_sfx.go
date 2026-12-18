@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -40,8 +41,68 @@ type sfxUI struct {
 	target sfx.Target
 	play   *sfx.Audition
 	rows   []sfxRow
+	// undo and redo hold the bank as text (what Save would write) with the
+	// selected effect, from before each change.
+	undo, redo []sfxSnap
 	// noFile is set when the project has no folder to keep the file in.
 	problem string
+}
+
+// sfxSnap is the bank at one moment.
+type sfxSnap struct {
+	text string
+	sel  int
+}
+
+const sfxUndoMax = 200
+
+func (s *state) sfxSnapshot() sfxSnap {
+	f := &s.mus.sfx
+	return sfxSnap{text: sfx.Format(f.bank), sel: f.sel}
+}
+
+// sfxTrack runs a change of the bank and, when it changed it, makes the
+// state before it an undo step.
+func (s *state) sfxTrack(change func()) {
+	f := &s.mus.sfx
+	if f.bank == nil {
+		change()
+		return
+	}
+	before := s.sfxSnapshot()
+	change()
+	if sfx.Format(f.bank) == before.text {
+		return
+	}
+	f.undo = append(f.undo, before)
+	if len(f.undo) > sfxUndoMax {
+		f.undo = f.undo[len(f.undo)-sfxUndoMax:]
+	}
+	f.redo = nil
+}
+
+// sfxUndo steps back (redo false) or forward through the changes.
+func (s *state) sfxUndo(redo bool) {
+	f := &s.mus.sfx
+	from, to := &f.undo, &f.redo
+	if redo {
+		from, to = to, from
+	}
+	if f.bank == nil || len(*from) == 0 {
+		return
+	}
+	sn := (*from)[len(*from)-1]
+	bank, err := sfx.Parse([]byte(sn.text))
+	if err != nil || len(bank.Effects) == 0 {
+		return
+	}
+	*from = (*from)[:len(*from)-1]
+	*to = append(*to, s.sfxSnapshot())
+	s.sfxStopAudition()
+	f.bank = bank
+	f.dirty = true
+	s.sfxSelect(sn.sel)
+	f.row = min(f.row, max(len(s.sfxBuildRows())-1, 0))
 }
 
 // sfxRow is a parameter of the selected effect.
@@ -310,8 +371,7 @@ func (s *state) sfxRename() {
 				return
 			}
 		}
-		e.Name = name
-		s.sfxChanged()
+		s.sfxTrack(func() { e.Name = name; s.sfxChanged() })
 	}
 	p.ed.SetText(e.Name)
 	p.ed.SetCaret(len(e.Name), len(e.Name))
@@ -466,12 +526,20 @@ func (s *state) sfxFrame() {
 // ---- keys ----
 
 func (s *state) sfxKey(ev key.Event) {
-	m := &s.mus
-	f := &m.sfx
 	s.sfxOpen()
-	if f.bank == nil {
+	if s.mus.sfx.bank == nil {
 		return
 	}
+	if ev.Name == "Z" && ev.Modifiers.Contain(key.ModShortcut) {
+		s.sfxUndo(ev.Modifiers.Contain(key.ModShift))
+		return
+	}
+	s.sfxTrack(func() { s.sfxKeyDo(ev) })
+}
+
+func (s *state) sfxKeyDo(ev key.Event) {
+	m := &s.mus
+	f := &m.sfx
 	rows := s.sfxBuildRows()
 	f.row = min(max(f.row, 0), max(len(rows)-1, 0))
 	step := 1
@@ -606,7 +674,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() {
 			f.row = idx
 			if rows[idx].act != nil {
-				rows[idx].act()
+				s.sfxTrack(rows[idx].act)
 			}
 		}})
 	}
@@ -686,6 +754,10 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 			h := max(g.v(fr)*(gh-2)/hi, 1)
 			m.box(gtx, image.Rect(rx+k*colW, top+gh-2-h, rx+(k+1)*colW-min(colW/4, 1), top+gh-2), g.c)
 		}
+		// The caption sits on a chip of the panel colour, so the bars never
+		// make it unreadable.
+		cw := (utf8.RuneCountInString(g.name) + 2) * m.cw
+		m.box(gtx, image.Rect(rx, top, min(rx+cw, rx+gw), top+rh), tok().Chrome)
 		m.text(gtx, s.th, rx+m.cw, top, gw, g.name, tok().TextSecondary)
 	}
 	if f.play != nil {
