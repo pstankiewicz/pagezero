@@ -324,15 +324,15 @@ func (s *state) extApply(r extResult) {
 		return
 	}
 	od.ext.seen = r.now
-	toast, keep := "ext_dirty_toast", "ext_kept"
 	diskBinary := document.NotText(r.data) != ""
+	toastText := s.tr.TF("ext_dirty_toast", map[string]any{"Name": name})
 	if diskBinary {
 		// The file is not text now. Keep mine must not mark the disk version as
 		// in step: a save still asks (extBlocksSave) and keeps a copy of it.
-		toast, keep = "ext_dirty_binary_toast", "ext_kept_binary"
+		toastText = s.tr.TF("ext_dirty_binary_toast", map[string]any{"Name": name})
 	}
 	s.notify(notice{kind: toastWarning, key: "ext:" + r.path, sticky: true,
-		text: s.tr.TF(toast, map[string]any{"Name": name}),
+		text: toastText,
 		acts: []toastAct{
 			{label: s.tr.T("ext_dirty_reload"), danger: true, act: func() {
 				if s.hasDocument(od) && od.doc.Path == r.path {
@@ -348,7 +348,11 @@ func (s *state) extApply(r extResult) {
 					if !diskBinary {
 						od.ext.sig, od.ext.gone = r.now, false
 					}
-					s.status = s.tr.TF(keep, map[string]any{"Name": name})
+					if diskBinary {
+						s.status = s.tr.TF("ext_kept_binary", map[string]any{"Name": name})
+					} else {
+						s.status = s.tr.TF("ext_kept", map[string]any{"Name": name})
+					}
 				}
 			}},
 		}})

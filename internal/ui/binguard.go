@@ -565,12 +565,13 @@ func (s *state) diskSaveAs(d *diskModel) {
 // read as what the tab holds. The tab keeps what it showed; the raw error is
 // only the detail.
 func (s *state) binReloadFailed(b binSubject, err error) {
-	key := "bin_reload_failed"
-	if b.picture {
-		key = "bin_reload_failed_gfx"
-	}
 	path := b.path
-	s.status = s.tr.TF(key, map[string]any{"Name": b.name(), "Err": s.osErrText(err)})
+	args := map[string]any{"Name": b.name(), "Err": s.osErrText(err)}
+	if b.picture {
+		s.status = s.tr.TF("bin_reload_failed_gfx", args)
+	} else {
+		s.status = s.tr.TF("bin_reload_failed", args)
+	}
 	n := notice{kind: toastWarning, key: "ext:" + path, text: s.status}
 	if b.picture {
 		n.acts = []toastAct{{label: s.tr.T("notext_open_hex"), primary: true, act: func() { s.openBin(path, false) }}}
