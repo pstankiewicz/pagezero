@@ -96,6 +96,9 @@ func (s *state) palLoadCommands() {
 		if cat != "" {
 			title = cat + " " + title
 		}
+		if kw := s.cmdKeywords(c); kw != "" {
+			title += " " + kw
+		}
 		p.match = append(p.match, title)
 	}
 	for _, c := range ide.AllCommands {
@@ -104,6 +107,18 @@ func (s *state) palLoadCommands() {
 	for _, c := range s.scr.order {
 		add(c)
 	}
+}
+
+// cmdKeywords are the words besides its title a command is found by in the
+// palette, in the language of the interface ("quit" finds Exit, "preferences"
+// finds Settings). They are the message kw_ and the command id with dots as
+// underscores; most commands have none.
+func (s *state) cmdKeywords(c ide.Command) string {
+	id := "kw_" + strings.ReplaceAll(string(c), ".", "_")
+	if kw := s.tr.T(id); kw != id {
+		return kw
+	}
+	return ""
 }
 
 // palRemember puts an entry first in the list of recently used ones.

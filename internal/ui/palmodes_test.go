@@ -385,3 +385,69 @@ func TestPalettePrefixDoesNotHijackFileNames(t *testing.T) {
 		t.Fatalf("mode %v items %d note %q", s.pal.mode, len(s.pal.items), s.pal.note)
 	}
 }
+
+// palFound returns the commands the palette lists for ">"+query.
+func palFound(h *harness, query string) []ide.Command {
+	s := h.s
+	s.disp.Do(ide.CmdViewPalette)
+	s.pal.ed.SetText(">" + query)
+	s.refilter()
+	var out []ide.Command
+	for _, it := range s.pal.items {
+		out = append(out, it.cmd)
+	}
+	return out
+}
+
+func hasCmd(cs []ide.Command, c ide.Command) bool {
+	for _, x := range cs {
+		if x == c {
+			return true
+		}
+	}
+	return false
+}
+
+// B30-N1: "quit" and "preferences" find Exit and Settings (keywords, not
+// renamed titles), in both languages.
+func TestPaletteKeywords(t *testing.T) {
+	h := newHarness(t, "", nil)
+	for _, q := range []string{"quit", "exit"} {
+		if !hasCmd(palFound(h, q), ide.CmdFileExit) {
+			t.Errorf("en %q does not find Exit", q)
+		}
+	}
+	for _, q := range []string{"preferences", "options", "settings"} {
+		if !hasCmd(palFound(h, q), ide.CmdSettingsOpen) {
+			t.Errorf("en %q does not find Settings", q)
+		}
+	}
+	h.s.runCommand(ide.CmdViewLanguagePl)
+	h.frame()
+	h.s.pal.cmdsReady = false
+	for _, q := range []string{"quit", "wyjdz", "wyjście", "zakoncz"} {
+		if !hasCmd(palFound(h, q), ide.CmdFileExit) {
+			t.Errorf("pl %q does not find Exit", q)
+		}
+	}
+	for _, q := range []string{"preferencje", "opcje", "ustawienia"} {
+		if !hasCmd(palFound(h, q), ide.CmdSettingsOpen) {
+			t.Errorf("pl %q does not find Settings", q)
+		}
+	}
+}
+
+// B30-N2: the palette ignores Polish diacritics in the query and the titles.
+func TestPaletteIgnoresPolishDiacritics(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.s.runCommand(ide.CmdViewLanguagePl)
+	h.frame()
+	h.s.pal.cmdsReady = false
+	with, without := palFound(h, "przełącz"), palFound(h, "przelacz")
+	if len(with) == 0 || len(with) != len(without) {
+		t.Fatalf("przełącz finds %d rows, przelacz %d", len(with), len(without))
+	}
+	if n := len(palFound(h, "PAMIĘĆ")); n != len(palFound(h, "pamiec")) {
+		t.Errorf("pamięć and pamiec differ: %d", n)
+	}
+}
