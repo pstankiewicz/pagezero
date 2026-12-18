@@ -902,7 +902,9 @@ func originText(d Dialect) string {
 // checkOrigin finds a program whose first instruction or byte comes before
 // any start address, and offers the address line at the top.
 func (u *unit) checkOrigin() {
-	if !u.opt.Complete {
+	// a file of a target of several files may be included after the
+	// address is set by another one: only a lone file is judged
+	if !u.opt.Complete || len(u.opt.External) > 0 || u.opt.IllegalOK {
 		return
 	}
 	text := originText(u.opt.Dialect)
