@@ -3,12 +3,14 @@ package ui
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"gioui.org/io/key"
 
 	"pagezero/internal/debugger"
+	"pagezero/internal/gitrepo"
 	"pagezero/internal/ide"
 	"pagezero/internal/ide/idetest"
 )
@@ -70,5 +72,44 @@ func TestRewindRowsSelectOnClickRestoreOnDoubleClickOrEnter(t *testing.T) {
 	d.listKey(key.NameReturn)
 	if ids := got(); len(ids) != 1 || ids[0] != 7 {
 		t.Fatalf("Enter restored %v, want [7]", ids)
+	}
+}
+
+// B36-R2: Enter and a double click on a Submodules row ask before the update
+// (it may clone over the network); the default is Cancel and the question
+// names the number of submodules.
+func TestGitSubmodulesRowAsksBeforeUpdating(t *testing.T) {
+	gitEnvUI(t)
+	root := gitProject(t)
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+	gp.setTab(gitTabModules)
+	h.gitReady(func() bool { h.frame(); return h.gitIdle() }, "idle")
+	gp.mods = []gitrepo.Submodule{{Path: "lib/a", Hash: "0123456789"}, {Path: "lib/b", Hash: "0123456789"}}
+	h.frame()
+	h.frame()
+	now := time.Now()
+	at := rowZoneAt(t, s, 0)
+	s.gitPress(at, now)
+	if s.modal != nil {
+		t.Fatal("a single click asked")
+	}
+	s.gitPress(at, now.Add(50*time.Millisecond))
+	h.frame()
+	if s.modal == nil || !strings.Contains(s.modal.msg, "2 submodules") {
+		t.Fatalf("a double click: modal %+v", s.modal)
+	}
+	for _, b := range s.modal.btns {
+		if b.def != b.cancel {
+			t.Errorf("button %q: default %v, cancel %v", b.label, b.def, b.cancel)
+		}
+	}
+	s.cancelModal()
+	h.frame()
+	s.gitActivate()
+	if s.modal == nil {
+		t.Fatal("Enter did not ask")
 	}
 }

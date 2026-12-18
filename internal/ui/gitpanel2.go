@@ -340,6 +340,19 @@ func (s *state) gitRebaseSelected() {
 
 // ---- submodules ----
 
+// gitSubmodulesAsk is Enter or a double click on the Submodules tab: it may
+// clone from the network, so it asks first (default Cancel) and names how
+// many submodules it will update.
+func (s *state) gitSubmodulesAsk() {
+	n := len(s.gp.mods)
+	if n == 0 {
+		return
+	}
+	s.showModal(s.tr.T("git_mod_ask_title"), s.tr.TF("git_mod_ask_message", map[string]any{"N": n}),
+		modalBtn{label: s.tr.T("git_mod_ask_yes"), act: func() { s.gitSubmodules(false) }},
+		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+}
+
 // gitSubmodules initialises and updates the submodules (all levels when
 // recursive). It fetches over the network, so it can be cancelled.
 func (s *state) gitSubmodules(recursive bool) {
