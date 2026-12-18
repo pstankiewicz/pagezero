@@ -4491,6 +4491,21 @@ says what went wrong when it cannot save:
 - Build and Run save every changed tab that has a file: text, picture, hex,
   disk image and sound effects. A save that fails or needs an answer stops
   the build and says why. New Untitled tabs are skipped.
+- Save and Save As are off on a not-text tab, with the reason in the menu and
+  the palette. `:w name` and `:saveas name` refuse it with the same notice, and
+  `:wq` and `:x` on an unchanged one just quit. When such a file changes
+  outside (or `:e!`), the tab shows the new bytes; if they are text the tab is
+  editable again, and a text file that turns binary is reloaded read-only.
+- The Effects tab asks before it replaces a `music/effects.sfx` that has an
+  error (the old file goes to the local history), asks about a read-only file
+  or a file changed outside like any save, follows an outside change while it
+  has no edits, and writes the line ending the file already has.
+- A picture edited in a `!binary` range writes at every change; a read-only
+  file asks once, and the file is copied to the local history before the first
+  write.
+- `File > Reload from Disk` takes the file of the shown tab from disk
+  (text, hex, picture and disk image tabs). A tab with unsaved changes asks
+  first; discarded text goes to the local history when it is on.
 - `:w!` saves a read-only file without asking. It still asks about a link that
   leaves the project and about a newer version of the file on disk.
 - `Edit > Undo` and `Edit > Redo` follow the shown tab: a text tab with

@@ -23,6 +23,8 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Local history: every save keeps the previous text of the file in PageZero's own cache folder, never in the project. File > Local History lists the versions, shows a diff and restores one as a single undoable edit. The history follows a rename or move of the file. It can be turned off or capped in Settings. See manual section 9.4.
 - Changes made outside the editor: on focus, a changed open file is reloaded (keeping its line endings), or with unsaved edits a toast offers `Keep mine` or `Reload`. A deleted file keeps its tab marked `(deleted)`. Save asks before it overwrites a newer file. Build, Run, Apply changes, Save All, `:wq`, quit and tab close carry on after the answer. In-app writes over unsaved edits are refused.
 
+- File > Reload from Disk takes the file of the shown tab from disk by choice (text, hex, picture and disk image tabs). A tab with unsaved changes asks first, and discarded text goes to the local history. It is off, with the reason, for a tab with no file. See manual section 9.6.
+
 #### Debugging and analysis
 
 - Frame X-ray: Debug > Frame Capture > Frame X-ray draws one frame of an assembly program cycle by cycle (PAL or NTSC). It shows the CPU, the cycles held by bad lines and sprite DMA, raster interrupts and VIC register writes; a click on a cycle opens the source line. It is a model of the VIC-II, not VICE, and says so. See manual section 12.3.
@@ -107,6 +109,12 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The find bar (replace field, filter, Replace in Files) is reachable by Tab.
 - Buttons that act on a selected item are off when a list is empty. An Encyclopedia search with no result clears the entry.
 - After a question closes, the keyboard returns to the field that had it.
+- A file that turns binary or UTF-16 outside is reloaded read-only with the not-text notice and a later save cannot rewrite its bytes; a not-text tab whose file changes (or `:e!`) shows the new bytes and is editable again when they are text.
+- Save and Save As are off with a reason on a not-text tab; `:w name` and `:saveas name` refuse it with the same notice instead of a raw error; `:wq` and `:x` on an unchanged one quit.
+- The Effects tab never replaces a `music/effects.sfx` it could not read without asking (Save, Save All, Build, quit); the old file goes to the local history. Its save asks about a read-only file and a file changed outside as other saves do, and keeps the file's own line ending.
+- File > Save All and `:wall` carry on after a save question, and the status lists only what was saved.
+- A picture edited in a `!binary` range asks once before it writes a read-only file and keeps a copy of the file in the local history before the first write.
+- A hex or picture file opened through a link or another spelling of its path opens in the tab that already shows it.
 
 ## [1.4.0] - 2026-12-15
 
