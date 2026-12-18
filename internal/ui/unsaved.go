@@ -69,7 +69,8 @@ type docWork struct {
 	od *openDoc
 }
 
-func (w docWork) Dirty() bool { return w.od.doc.Buf.Modified() }
+func (w docWork) Path() string { return w.od.doc.Path }
+func (w docWork) Dirty() bool  { return w.od.doc.Buf.Modified() }
 func (w docWork) Name() string {
 	if n := w.od.doc.Name(); n != "" {
 		return n
@@ -96,6 +97,7 @@ func (w gfxWork) Dirty() bool {
 	return w.t.link == nil && w.t.bin == nil && (w.t.ed.Modified() || w.t.ed.File.Path == "")
 }
 func (w gfxWork) Name() string { return w.t.ed.Name }
+func (w gfxWork) Path() string { return w.t.ed.File.Path }
 func (w gfxWork) Save(resume func()) bool {
 	if w.t.ed.File.Path == "" {
 		if resume != nil {
@@ -115,6 +117,7 @@ type diskWork struct {
 
 func (w diskWork) Dirty() bool      { return w.d.modified() }
 func (w diskWork) Name() string     { return filepath.Base(w.d.path) }
+func (w diskWork) Path() string     { return w.d.path }
 func (w diskWork) Save(func()) bool { return w.s.saveDiskModel(w.d) }
 
 type binWork struct {
@@ -124,6 +127,7 @@ type binWork struct {
 
 func (w binWork) Dirty() bool      { return w.t.doc.Modified() }
 func (w binWork) Name() string     { return filepath.Base(w.t.doc.Path) }
+func (w binWork) Path() string     { return w.t.doc.Path }
 func (w binWork) Save(func()) bool { return w.s.saveBin(w.t) }
 
 // sfxWork is the sound effects bank of the Music panel.
@@ -133,11 +137,24 @@ func (w sfxWork) Dirty() bool  { return w.s.mus.sfx.dirty }
 func (w sfxWork) Name() string { return sfxFileRel }
 func (w sfxWork) Save(func()) bool {
 	if _, ok := w.s.sfxPath(); !ok {
-		w.s.status = w.s.tr.T("sfx_no_project")
+		w.s.saveFailNotice(w.s.tr.T("sfx_no_project"))
 		return false
 	}
 	w.s.sfxSave()
-	return !w.s.mus.sfx.dirty
+	if w.s.mus.sfx.dirty {
+		// The reason is in the Music panel note, which may be hidden: say it
+		// where the user is.
+		w.s.saveFailNotice(w.s.mus.note)
+		return false
+	}
+	return true
+}
+
+// saveFailNotice shows why a save from the unsaved flow failed, in the status
+// line and as a toast.
+func (s *state) saveFailNotice(text string) {
+	s.status = text
+	s.notify(notice{kind: toastError, key: "sfx-save-fail", text: text})
 }
 
 // sfxReset drops the effects bank when the project goes away; the next

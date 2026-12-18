@@ -11,6 +11,7 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
+	"pagezero/internal/localhist"
 	"pagezero/internal/ui/gfxed"
 	"pagezero/internal/ui/motion"
 )
@@ -516,17 +517,34 @@ func (s *state) closeTab(g *group, i int) {
 		return
 	}
 	name := s.tabTitle(t)
-	s.showModal(s.tr.T("modal_unsaved_title"), s.tr.TF("modal_unsaved_close", map[string]any{"Name": name}),
+	closeIt := func() {
+		if j := indexOfTab(g, t); j >= 0 {
+			s.dropTab(g, j)
+		}
+	}
+	key := "modal_unsaved_close_off"
+	if t.od != nil && s.histKeepsDoc(t.od) {
+		key = "modal_unsaved_close"
+	}
+	s.showModal(s.tr.T("modal_unsaved_title"), s.tr.TF(key, map[string]any{"Name": name}),
 		modalBtn{label: s.tr.T("btn_save"), def: true, act: func() {
 			s.extResume(func() {
-				if !s.needsSave(t) || s.saveTab(t) {
-					if j := indexOfTab(g, t); j >= 0 {
-						s.dropTab(g, j)
-					}
+				switch {
+				case !s.needsSave(t):
+					closeIt()
+				case t.od != nil && t.od.doc.Path == "":
+					s.saveAsDoc(t.od, closeIt) // Cancel there keeps the tab
+				case t.gt != nil && t.gt.link == nil && t.gt.bin == nil && t.gt.ed.File.Path == "":
+					s.askSaveGfxAs(t.gt, closeIt)
+				case s.saveTab(t):
+					closeIt()
 				}
 			})
 		}},
 		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: func() {
+			if t.od != nil && s.tabsOf(t.od) == 1 {
+				s.histKeepBuffer(t.od, localhist.ActionDiscard)
+			}
 			if j := indexOfTab(g, t); j >= 0 {
 				s.dropTab(g, j)
 			}
@@ -757,43 +775,137 @@ func (s *state) closeAllTabs() {
 	})
 }
 
-// unsavedDocs lists documents with unsaved changes.
-func (s *state) unsavedNames() []string {
-	var out []string
+// unsavedDirty lists the work with unsaved changes.
+func (s *state) unsavedDirty() []unsavedWork {
+	var out []unsavedWork
 	for _, w := range s.unsavedItems() {
 		if w.Dirty() {
-			out = append(out, w.Name())
+			out = append(out, w)
 		}
 	}
 	return out
 }
 
-// unsavedMessage is the question text for n unsaved files named in list:
-// one file gets its own singular wording, several get the count.
-func unsavedMessage(tr *i18n.Localizer, n int, list string) string {
-	if n == 1 {
-		return tr.TF("modal_unsaved_one", map[string]any{"Names": list})
+// unsavedNames lists the names of the work with unsaved changes.
+func (s *state) unsavedNames() []string { return workNames(s.unsavedDirty()) }
+
+// workNames names the items now. Items with the same name are told apart by
+// the shortest folder suffix that differs: "main.asm (src)", "main.asm (lib)".
+func workNames(items []unsavedWork) []string {
+	names := make([]string, len(items))
+	count := map[string]int{}
+	for i, w := range items {
+		names[i] = w.Name()
+		count[names[i]]++
 	}
-	return tr.TF("modal_unsaved_many", map[string]any{"N": n, "Names": list})
+	for i, w := range items {
+		pw, ok := w.(interface{ Path() string })
+		if count[names[i]] < 2 || !ok || pw.Path() == "" {
+			continue
+		}
+		var others []string
+		for j, x := range items {
+			if px, ok := x.(interface{ Path() string }); ok && j != i && names[j] == names[i] && px.Path() != "" {
+				others = append(others, px.Path())
+			}
+		}
+		if sfx := distinguishingSuffix(pw.Path(), others); sfx != "" {
+			names[i] += " (" + sfx + ")"
+		}
+	}
+	return names
+}
+
+// distinguishingSuffix is the shortest run of the folders of path (nearest
+// first, joined by "/") that no path in others ends with; "" when there is
+// none.
+func distinguishingSuffix(path string, others []string) string {
+	parts := splitDirs(path)
+	for k := 1; k <= len(parts); k++ {
+		mine := strings.Join(parts[len(parts)-k:], "/")
+		clash := false
+		for _, o := range others {
+			op := splitDirs(o)
+			if len(op) >= k && strings.Join(op[len(op)-k:], "/") == mine {
+				clash = true
+				break
+			}
+		}
+		if !clash {
+			return mine
+		}
+	}
+	return ""
+}
+
+// splitDirs is the folder names of a file path, outermost first (either
+// separator, so a Windows path splits on any system).
+func splitDirs(path string) []string {
+	f := strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' })
+	if len(f) == 0 {
+		return nil
+	}
+	return f[:len(f)-1]
+}
+
+// unsavedMessage is the question text for n unsaved files named in list:
+// one file gets its own singular wording, several get the count. kept adds
+// that "Don't Save" leaves the text in local history.
+func unsavedMessage(tr *i18n.Localizer, n int, list string, kept bool) string {
+	suffix := "_off"
+	if kept {
+		suffix = ""
+	}
+	if n == 1 {
+		return tr.TF("modal_unsaved_one"+suffix, map[string]any{"Names": list})
+	}
+	return tr.TF("modal_unsaved_many"+suffix, map[string]any{"N": n, "Names": list})
+}
+
+// histKeepsDoc says whether discarding the unsaved text of od leaves a copy
+// in the local history: the document has a file, and the history is on and
+// the text not over the cap.
+func (s *state) histKeepsDoc(od *openDoc) bool {
+	return od.doc.Path != "" && s.histKeeps(od)
+}
+
+// keepDiscarded puts the unsaved text of the dirty documents among items in
+// the local history, before "Don't Save" drops it.
+func (s *state) keepDiscarded(items []unsavedWork) {
+	for _, w := range items {
+		if dw, ok := w.(docWork); ok {
+			s.histKeepBuffer(dw.od, localhist.ActionDiscard)
+		}
+	}
 }
 
 // askUnsaved runs then at once when nothing is unsaved; otherwise it asks:
 // save all, discard, or cancel.
 func (s *state) askUnsaved(then func()) {
-	names := s.unsavedNames()
+	items := s.unsavedDirty()
+	names := workNames(items)
 	if len(names) == 0 {
 		then()
 		return
+	}
+	kept := true // only a text document with a file is kept: say so when all are
+	for _, w := range items {
+		if dw, ok := w.(docWork); !ok || !s.histKeepsDoc(dw.od) {
+			kept = false
+		}
 	}
 	list := strings.Join(names[:min(len(names), 6)], ", ")
 	if len(names) > 6 {
 		list += ", …"
 	}
-	s.showModal(s.tr.T("modal_unsaved_title"), unsavedMessage(s.tr, len(names), list),
+	s.showModal(s.tr.T("modal_unsaved_title"), unsavedMessage(s.tr, len(names), list, kept),
 		modalBtn{label: s.tr.T("btn_save_all"), def: true, act: func() {
 			s.extResume(func() { s.saveAllNamed(then) })
 		}},
-		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: then},
+		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: func() {
+			s.keepDiscarded(items)
+			then()
+		}},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true},
 	)
 }

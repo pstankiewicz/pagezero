@@ -285,15 +285,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	case ide.CmdEditOpenSnippets:
 		return gate(code && s.userSnippetDir() != "", whyFile)
 	case ide.CmdEditUndo:
-		if t := s.fgroup().cur(); t != nil && t.dt != nil {
-			return gate(t.dt.writable() && len(t.dt.undo) > 0, whyGeneric)
-		}
-		return gate(code, whyGeneric)
+		return gate(s.canStep(false), whyGeneric)
 	case ide.CmdEditRedo:
-		if t := s.fgroup().cur(); t != nil && t.dt != nil {
-			return gate(t.dt.writable() && len(t.dt.redo) > 0, whyGeneric)
-		}
-		return gate(code, whyGeneric)
+		return gate(s.canStep(true), whyGeneric)
 	case ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll,
 		ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove, ide.CmdEditAddCaretBelow,
 		ide.CmdEditCollapseCarets, ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev,
