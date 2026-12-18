@@ -1031,7 +1031,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	sig := launchSig(cfg, res, loader)
 	var reused *live
 	if (set.Emulator.Reuse || job.Restart) && !job.Debug && loader == "" && res.Loader == "" && !isCartRun(res) && res.Guest == nil && c.deps.StartProgram != nil {
-		if l := c.reusable(); l != nil && l.sig == sig {
+		// The watch of the last run lets go of the monitor's events first;
+		// when it cannot, a fresh emulator is started instead.
+		if l := c.reusable(); l != nil && l.sig == sig && c.releaseWatch(ctx, l) == nil {
 			reused = l
 		}
 	}

@@ -91,6 +91,8 @@ type BasicWatch struct {
 	closed bool
 	count  int
 	done   chan struct{}
+	quit   chan struct{} // closed by Release
+	once   sync.Once
 }
 
 // WatchBasic sets the watch's checkpoints. The commands halt a running CPU;
@@ -104,7 +106,7 @@ func WatchBasic(ctx context.Context, c *binmon.Client, opt BasicWatchOptions) (*
 	if opt.CallTimeout <= 0 {
 		opt.CallTimeout = 5 * time.Second
 	}
-	w := &BasicWatch{c: c, opt: opt, done: make(chan struct{})}
+	w := &BasicWatch{c: c, opt: opt, done: make(chan struct{}), quit: make(chan struct{})}
 	cctx, cancel := context.WithTimeout(ctx, 3*opt.CallTimeout)
 	defer cancel()
 	meta, err := c.RegistersAvailable(cctx, binmon.MemMain)
@@ -158,18 +160,49 @@ func (w *BasicWatch) set(ctx context.Context, addr uint16, cond string) (uint32,
 func (w *BasicWatch) Done() <-chan struct{} { return w.done }
 
 // Close stops reporting. The checkpoints stay in VICE (the emulator is
-// usually being stopped); a stop that is being handled finishes first.
+// usually being stopped); a stop that is being handled finishes first. The
+// watch goes on reading the client's events; use Release when the emulator
+// runs on with another watch.
 func (w *BasicWatch) Close() {
 	w.mu.Lock()
 	w.closed = true
 	w.mu.Unlock()
 }
 
+// Release ends the watch so that another one can take over the emulator
+// (a run that reuses it): the watch stops reading the client's events, once
+// a stop it is handling is done, and deletes its checkpoints. A watch that
+// was only closed would go on taking the events the next watch waits for.
+// The deletions halt the CPU; the caller lets it go.
+func (w *BasicWatch) Release(ctx context.Context) error {
+	w.Close()
+	w.once.Do(func() { close(w.quit) })
+	select {
+	case <-w.done:
+	case <-ctx.Done():
+		return fmt.Errorf("debugger: releasing the watch: %w", ctx.Err())
+	}
+	cps := []uint32{w.errC, w.endC}
+	w.errC, w.endC = 0, 0
+	return deleteCheckpoints(ctx, w.c, cps)
+}
+
 func (w *BasicWatch) loop() {
 	defer close(w.done)
 	var hit uint32
 	var regs []binmon.RegisterValue
-	for m := range w.c.Events() {
+	events := w.c.Events()
+	for {
+		var m binmon.Message
+		var ok bool
+		select {
+		case <-w.quit:
+			return
+		case m, ok = <-events:
+		}
+		if !ok {
+			return
+		}
 		ev, err := binmon.DecodeEvent(m)
 		if err != nil {
 			continue

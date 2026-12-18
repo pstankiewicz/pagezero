@@ -34,6 +34,29 @@ func (c *Controller) reusable() *live {
 	return l
 }
 
+// watchReleaser is a run watch that can hand the emulator over to the
+// watch of the next run (*debugger.BasicWatch, *debugger.MachineWatch).
+type watchReleaser interface {
+	Release(ctx context.Context) error
+}
+
+// releaseWatch ends the watch of the run of l before another run reuses its
+// emulator: a watch that is only closed keeps reading the monitor's events,
+// so the next run's watch would miss its stops and report nothing. It is
+// called without c.mon: the watch may need it to finish a stop.
+func (c *Controller) releaseWatch(ctx context.Context, l *live) error {
+	c.mu.Lock()
+	w := l.watch
+	c.mu.Unlock()
+	r, ok := w.(watchReleaser)
+	if !ok {
+		return nil // none, or one that only closes (closeWatch)
+	}
+	rctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	return r.Release(rctx)
+}
+
 // launchSig says how an emulator is started, apart from what may change
 // while it runs (the sound and the window) and the program itself. Two runs
 // with the same signature can share one emulator.

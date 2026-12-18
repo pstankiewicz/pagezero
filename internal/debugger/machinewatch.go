@@ -112,6 +112,8 @@ type MachineWatch struct {
 	ovfCP  uint32
 	undCP  uint32
 	done   chan struct{}
+	quit   chan struct{} // closed by Release
+	once   sync.Once
 }
 
 // WatchMachine sets the watch's checkpoints and reads the memory the
@@ -126,7 +128,7 @@ func WatchMachine(ctx context.Context, c *binmon.Client, opt MachineWatchOptions
 		opt.CallTimeout = 5 * time.Second
 	}
 	w := &MachineWatch{c: c, opt: opt, regs: map[string]uint8{}, seen: map[[2]uint16]bool{},
-		exec: map[uint32]mcpRange{}, done: make(chan struct{})}
+		exec: map[uint32]mcpRange{}, done: make(chan struct{}), quit: make(chan struct{})}
 	cctx, cancel := context.WithTimeout(ctx, 6*opt.CallTimeout)
 	defer cancel()
 	meta, err := c.RegistersAvailable(cctx, binmon.MemMain)
@@ -216,11 +218,52 @@ func unloaded(loaded [][2]uint16) []mcpRange {
 // Done is closed when the watch has stopped reading events.
 func (w *MachineWatch) Done() <-chan struct{} { return w.done }
 
-// Close stops reporting; the checkpoints stay in VICE.
+// Close stops reporting; the checkpoints stay in VICE (the emulator is
+// usually being stopped) and the watch goes on reading the client's events,
+// letting the CPU go at its checkpoints. Use Release when the emulator runs
+// on with another watch.
 func (w *MachineWatch) Close() {
 	w.mu.Lock()
 	w.closed = true
 	w.mu.Unlock()
+}
+
+// Release ends the watch so that another one can take over the emulator
+// (a run that reuses it): the watch stops reading the client's events, once
+// a stop it is handling is done, and deletes its checkpoints. A watch that
+// was only closed would go on taking the events the next watch waits for.
+// The deletions halt the CPU; the caller lets it go.
+func (w *MachineWatch) Release(ctx context.Context) error {
+	w.Close()
+	w.once.Do(func() { close(w.quit) })
+	select {
+	case <-w.done:
+	case <-ctx.Done():
+		return fmt.Errorf("debugger: releasing the watch: %w", ctx.Err())
+	}
+	// The loop has ended: nothing else touches the checkpoint fields.
+	cps := []uint32{w.brkCP, w.ioCP, w.ovfCP, w.undCP}
+	for n := range w.exec {
+		cps = append(cps, n)
+	}
+	w.brkCP, w.ioCP, w.ovfCP, w.undCP = 0, 0, 0, 0
+	w.exec = map[uint32]mcpRange{}
+	return deleteCheckpoints(ctx, w.c, cps)
+}
+
+// deleteCheckpoints deletes the checkpoints (0 is none), all of them even
+// when one fails; it returns the first error.
+func deleteCheckpoints(ctx context.Context, c *binmon.Client, cps []uint32) error {
+	var first error
+	for _, n := range cps {
+		if n == 0 {
+			continue
+		}
+		if err := c.CheckpointDelete(ctx, n); err != nil && first == nil {
+			first = fmt.Errorf("debugger: deleting checkpoint %d: %w", n, err)
+		}
+	}
+	return first
 }
 
 func (w *MachineWatch) loop() {
@@ -228,7 +271,18 @@ func (w *MachineWatch) loop() {
 	hits := map[uint32]bool{}
 	var regs []binmon.RegisterValue
 	jam := -1
-	for m := range w.c.Events() {
+	events := w.c.Events()
+	for {
+		var m binmon.Message
+		var ok bool
+		select {
+		case <-w.quit:
+			return
+		case m, ok = <-events:
+		}
+		if !ok {
+			return
+		}
 		ev, err := binmon.DecodeEvent(m)
 		if err != nil {
 			continue
@@ -362,7 +416,9 @@ func (w *MachineWatch) stopped(hits map[uint32]bool, rs []binmon.RegisterValue, 
 			return
 		}
 		// RAM under the I/O area: the program uses it on purpose
-		_ = w.c.CheckpointDelete(ctx, w.ioCP)
+		if w.c.CheckpointDelete(ctx, w.ioCP) == nil {
+			w.ioCP = 0
+		}
 	default:
 		for n, r := range w.exec {
 			if !hits[n] {
