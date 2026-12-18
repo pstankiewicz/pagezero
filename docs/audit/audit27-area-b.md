@@ -6,7 +6,7 @@ Method: branch f43-audit-b from f27-int (3ee18fa4). Throwaway probes (deleted be
 
 ## Key findings (read first)
 
-Totals: BUG 0, PROBLEM 1, PROPOSAL 4.
+Totals: BUG 0, PROBLEM 1, PROPOSAL 5.
 
 1. Audit 26 B: B26-P1 FIXED, B26-P2 FIXED, B26-P3 FIXED, B26-N1 FIXED. Menu Save All names Untitled: FIXED. Regressed: none.
 2. B27-P1 PROBLEM: a Settings search with a space in it flips the selected setting.
@@ -14,7 +14,8 @@ Totals: BUG 0, PROBLEM 1, PROPOSAL 4.
 4. B27-N2 PROPOSAL: several graphics editor controls have no key and no command (mouse only).
 5. B27-N3 PROPOSAL: in a window under about 560 px high the hint toast covers the buttons of the tool dialogs, and the table preview is gone.
 6. B27-N4 PROPOSAL: the long label of the Gradient dialog is cut at 600 px and loses its hint.
-7. The command sweep, Escape and focus return, the dialog layouts at 600 px, the Effects editor and the themes showed no other failure.
+7. B27-N5 PROPOSAL: the full Effects footer does not mention undo.
+8. The command sweep, Escape and focus return, the dialog layouts at 600 px, the Effects editor and the themes showed no other failure.
 
 ## Re-check of audit 26
 
