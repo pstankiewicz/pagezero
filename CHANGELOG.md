@@ -23,6 +23,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Local history: every save keeps the previous text of the file in PageZero's own cache folder, never in the project. File > Local History lists the versions, shows a diff and restores one as a single undoable edit. The history follows a rename or move of the file. It can be turned off or capped in Settings. See manual section 9.4.
 - Don't Save in the unsaved question keeps the discarded text in the local history, and the question says so only when it will be kept (history on, the file has a path, not too big or binary).
 - Changes made outside the editor: on focus, a changed open file or tab (text, picture, hex, disk image) is reloaded, or with unsaved edits a toast offers `Keep mine` or `Reload`. A deleted file keeps its tab marked `(deleted)`. Save asks before it overwrites a newer file; the outside version stays in the local history. Build, Run, Save All, `:wq`, quit and tab close carry on after the answer.
+- A text tab with unsaved edits whose file turns binary on disk says so. `Keep mine` still asks before a save, which offers Save As and keeps the binary bytes in the local history (marked, never shown as text). A picture tab that cannot read the changed file keeps its picture and says so. `:e!` keeps discarded edits in the history, and `:w` to the tab's own file by a link is a plain save.
 - File > Reload from Disk takes the file of the shown tab from disk by choice (text, hex, picture and disk image tabs). A tab with unsaved changes asks first, and discarded text goes to the local history. It is off, with the reason, for a tab with no file. See manual section 9.6.
 - A file that is not text (a zero (NUL) byte anywhere, or a UTF-16 or UTF-32 byte order mark; an empty file is text) opens read-only with a notice and an Open as hex button. Save and Save As are off with the reason, `:w name` refuses, and no save rewrites its bytes. A file that turns binary outside reloads the same way, and one that turns back to text is editable again.
 
@@ -74,6 +75,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- Picture editors (charset, sprites, bitmap, tile map and the rest): Save, Undo and then a new edit now leaves the tab marked as changed, so closing, Save All and Build no longer skip it.
 - At a small window height a toast with an action, a warning or an error no longer covers the buttons of a tool dialog: it shrinks to one line below the dialog, and Focus Notifications reaches its action.
 - Settings labels that are too long for their column wrap onto more lines instead of ending with an ellipsis.
 - Saving a picture, hex or disk image tab keeps a symbolic link (the target is written) and asks once before it writes a read-only file or a link that leaves the project, as a text save does.

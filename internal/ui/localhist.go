@@ -27,6 +27,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"pagezero/internal/editor/document"
 	"pagezero/internal/ide"
 	"pagezero/internal/localhist"
 	"pagezero/internal/search"
@@ -163,10 +164,20 @@ func (s *state) histName(abs string) string {
 
 // histKeep queues a copy of content for a file.
 func (s *state) histKeep(abs string, data []byte, a localhist.Action) {
+	s.histKeepMode(abs, data, a, false)
+}
+
+// histKeepMode is histKeep; with safety it keeps content that is not text too
+// (a copy of a file a text save is about to replace), marked as binary.
+func (s *state) histKeepMode(abs string, data []byte, a localhist.Action, safety bool) {
 	if s.lh.off || abs == "" {
 		return
 	}
 	if st := s.histStore(); st != nil {
+		if safety && document.NotText(data) != "" {
+			st.AddBinary(s.histKey(abs), s.histName(abs), data, a)
+			return
+		}
 		st.Add(s.histKey(abs), s.histName(abs), data, a)
 	}
 }
@@ -174,6 +185,12 @@ func (s *state) histKeep(abs string, data []byte, a localhist.Action) {
 // histKeepFile keeps the text a file has on disk now. It reads a regular
 // file of at most localhist.MaxFileBytes; the write is in the background.
 func (s *state) histKeepFile(abs string, a localhist.Action) {
+	s.histKeepFileMode(abs, a, false)
+}
+
+// histKeepFileMode is histKeepFile; with safety a file that is not text is
+// kept too (see histKeepMode).
+func (s *state) histKeepFileMode(abs string, a localhist.Action, safety bool) {
 	if s.lh.off || abs == "" {
 		return
 	}
@@ -190,7 +207,7 @@ func (s *state) histKeepFile(abs string, a localhist.Action) {
 	if err != nil {
 		return
 	}
-	s.histKeep(abs, data, a)
+	s.histKeepMode(abs, data, a, safety)
 }
 
 // histKeepFileBG is histKeepFile for the UI thread: it stats and opens the
@@ -198,11 +215,17 @@ func (s *state) histKeepFile(abs string, a localhist.Action) {
 // it in the background. Windows cannot rename over an open file, so there
 // it reads at once.
 func (s *state) histKeepFileBG(abs string, a localhist.Action) {
+	s.histKeepFileBGMode(abs, a, false)
+}
+
+// histKeepFileBGMode is histKeepFileBG; with safety a file that is not text is
+// kept too (see histKeepMode).
+func (s *state) histKeepFileBGMode(abs string, a localhist.Action, safety bool) {
 	if s.lh.off || abs == "" {
 		return
 	}
 	if runtime.GOOS == "windows" {
-		s.histKeepFile(abs, a)
+		s.histKeepFileMode(abs, a, safety)
 		return
 	}
 	fi, err := os.Stat(abs)
@@ -219,7 +242,7 @@ func (s *state) histKeepFileBG(abs string, a localhist.Action) {
 		defer f.Close()
 		data, err := io.ReadAll(io.LimitReader(f, localhist.MaxFileBytes+1))
 		if err == nil {
-			s.histKeep(abs, data, a)
+			s.histKeepMode(abs, data, a, safety)
 		}
 	}()
 }
@@ -263,7 +286,8 @@ func (s *state) histBeforeSave(od *openDoc) {
 		s.histKeep(od.doc.Path, od.hDisk, localhist.ActionSave)
 	}
 	if od.hDisk == nil || !fi.ModTime().Equal(od.hMod) || fi.Size() != od.hSize {
-		s.histKeepFileBG(od.doc.Path, localhist.ActionSave)
+		// A file that turned binary outside is kept too: the save replaces it.
+		s.histKeepFileBGMode(od.doc.Path, localhist.ActionSave, true)
 	}
 }
 
@@ -297,6 +321,16 @@ func (s *state) histKeepsFile(od *openDoc) bool {
 	head := make([]byte, 8192)
 	n, _ := io.ReadFull(f, head)
 	return localhist.Skip(head[:n]) == ""
+}
+
+// histKeepsBinaryFile says whether a save over a file that is not text keeps a
+// copy of it: the history is on and the file is not over the size cap.
+func (s *state) histKeepsBinaryFile(path string) bool {
+	if s.lh.off {
+		return false
+	}
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular() && fi.Size() <= localhist.MaxFileBytes
 }
 
 // histKeepBuffer keeps the text of a buffer (unsaved changes too).
@@ -341,6 +375,8 @@ func (s *state) historyReason() string {
 		return s.tr.T("why_history_open")
 	case !p.loaded || p.sel < 0 || p.sel >= len(p.vers):
 		return s.tr.T("why_history_none")
+	case p.vers[p.sel].Binary:
+		return s.tr.T("why_history_binary")
 	case p.haveHash != p.vers[p.sel].Hash || p.content == nil:
 		return s.tr.T("why_history_loading")
 	}
@@ -476,6 +512,8 @@ func (s *state) histWantDiff() {
 		switch {
 		case err != nil:
 			m.note = "damaged"
+		case v.Binary:
+			m.content, m.note = []byte{}, "binary" // never shown, diffed or restored as text
 		default:
 			m.content = data
 			if len(data) == 0 {
@@ -611,6 +649,8 @@ func (s *state) histNote() string {
 		return s.tr.T("lh_diff_big")
 	case "damaged":
 		return s.tr.T("lh_damaged")
+	case "binary":
+		return s.tr.T("lh_binary")
 	}
 	return s.tr.T("lh_diff_loading")
 }

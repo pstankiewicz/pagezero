@@ -63,6 +63,7 @@ type history interface {
 	Undo() bool
 	Redo() bool
 	UndoDepth() int
+	StepID() uint64
 	UndoSteps() int
 	RedoDepth() int
 	TakeChanges() []gfx.Patch
@@ -150,7 +151,7 @@ type Editor struct {
 	markShown    int            // 1 + the index of the mark StepMark showed last, 0 for none
 	msg          string
 	rev          int
-	savedDepth   int
+	savedID      uint64 // the StepID at the last save (not the depth: see StepID)
 	savedStruct  bool
 	fonts        []Font
 	fontIdx      int
@@ -350,12 +351,12 @@ func (e *Editor) Conflict() *gfx.Conflict { return e.conflict }
 
 // MarkSaved remembers the current state as the saved one.
 func (e *Editor) MarkSaved() {
-	e.savedDepth = e.h.UndoDepth()
+	e.savedID = e.h.StepID()
 	e.savedStruct = false
 }
 
 // Modified reports whether the asset differs from the last save.
-func (e *Editor) Modified() bool { return e.h.UndoDepth() != e.savedDepth }
+func (e *Editor) Modified() bool { return e.h.StepID() != e.savedID }
 
 // Rev changes whenever the asset or what is drawn of it changed.
 func (e *Editor) Rev() int { return e.rev }

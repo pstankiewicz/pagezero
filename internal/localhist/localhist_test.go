@@ -329,3 +329,36 @@ func TestRepeatedSavesBounded(t *testing.T) {
 		t.Fatalf("queue %d %d", q, qb)
 	}
 }
+
+func TestAddBinarySafetyCopy(t *testing.T) {
+	s := newStore(t)
+	k := Key("", "/a/b.asm")
+	bin := []byte{0x41, 0x42, 0, 0x0D, 0x0A, 0xFF}
+	if s.Add(k, "b", bin, ActionReplace) {
+		t.Fatal("Add kept binary")
+	}
+	if s.AddBinary(k, "b", bytes.Repeat([]byte{0}, MaxFileBytes+1), ActionReplace) {
+		t.Fatal("AddBinary kept content over the cap")
+	}
+	if s.AddBinary("bad", "b", bin, ActionReplace) {
+		t.Fatal("bad key accepted")
+	}
+	s.Add(k, "b", []byte("text"), ActionSave)
+	if !s.AddBinary(k, "b", bin, ActionReplace) {
+		t.Fatal("binary safety copy refused")
+	}
+	s.Wait()
+	vs := s.Versions(k)
+	if len(vs) != 2 || !vs[0].Binary || vs[1].Binary {
+		t.Fatalf("versions %+v", vs)
+	}
+	got, err := s.Content(k, vs[0])
+	if err != nil || !bytes.Equal(got, bin) {
+		t.Fatalf("content %v %v", got, err)
+	}
+	// The mark survives a reopen of the folder.
+	s2 := Open(s.Dir())
+	if vs2 := s2.Versions(k); len(vs2) != 2 || !vs2[0].Binary {
+		t.Fatalf("after reopen %+v", vs2)
+	}
+}

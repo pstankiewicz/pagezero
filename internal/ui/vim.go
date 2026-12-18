@@ -493,8 +493,11 @@ func (s *state) vimOpen(od *openDoc, name string) bool {
 // without a name reloads the file from disk.
 func (s *state) vimEdit(od *openDoc, c vim.Command) {
 	if c.Args == "" {
-		if c.Bang && od.doc.Path != "" {
+		switch {
+		case c.Bang && od.doc.Path != "":
 			s.vimReload(od)
+		case c.Bang:
+			s.status = s.tr.T("why_reload_none")
 		}
 		return
 	}
@@ -517,8 +520,19 @@ func (s *state) vimReload(od *openDoc) {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": od.doc.Name(), "Err": s.osErrText(err)})
 		return
 	}
-	if s.reloadDoc(od, buffer.New(data), now, true) {
-		s.status = s.tr.TF("ext_status_reloaded", map[string]any{"Name": s.extName(od)})
+	dirty := od.doc.Buf.Modified()
+	kept := s.histKeeps(od)
+	if dirty {
+		s.histKeepBuffer(od, localhist.ActionDiscard) // the edits this reload drops
+	}
+	if !s.reloadDoc(od, buffer.New(data), now, true) {
+		return // the not-text notice is the status
+	}
+	name := map[string]any{"Name": s.extName(od)}
+	if dirty {
+		s.status = s.reloadedLostMsg(kept, name)
+	} else {
+		s.status = s.tr.TF("ext_status_reloaded", name)
 	}
 }
 
@@ -552,7 +566,7 @@ func (s *state) vimWrite(od *openDoc, name string, bang bool) bool {
 		s.notTextNotice(od.doc) // a text copy would change the bytes
 		return false
 	}
-	if p == od.doc.Path {
+	if sameFile(p, od.doc.Path) {
 		s.forceReadOnly(od, bang)
 		return s.saveDoc(od)
 	}
@@ -597,7 +611,12 @@ func (s *state) vimSaveAs(od *openDoc, name string, bang bool) bool {
 		s.notTextNotice(od.doc)
 		return false
 	}
-	if _, err := os.Stat(p); err == nil && !bang && p != od.doc.Path {
+	if od.doc.Path != "" && sameFile(p, od.doc.Path) {
+		// The tab's own file under another spelling or link: a plain save.
+		s.forceReadOnly(od, bang)
+		return s.saveDoc(od)
+	}
+	if _, err := os.Stat(p); err == nil && !bang {
 		s.status = s.tr.TF("vim_file_exists", map[string]any{"Name": filepath.Base(p)})
 		return false
 	}

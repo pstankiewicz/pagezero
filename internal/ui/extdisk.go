@@ -324,8 +324,15 @@ func (s *state) extApply(r extResult) {
 		return
 	}
 	od.ext.seen = r.now
+	diskBinary := document.NotText(r.data) != ""
+	toastText := s.tr.TF("ext_dirty_toast", map[string]any{"Name": name})
+	if diskBinary {
+		// The file is not text now. Keep mine must not mark the disk version as
+		// in step: a save still asks (extBlocksSave) and keeps a copy of it.
+		toastText = s.tr.TF("ext_dirty_binary_toast", map[string]any{"Name": name})
+	}
 	s.notify(notice{kind: toastWarning, key: "ext:" + r.path, sticky: true,
-		text: s.tr.TF("ext_dirty_toast", map[string]any{"Name": name}),
+		text: toastText,
 		acts: []toastAct{
 			{label: s.tr.T("ext_dirty_reload"), danger: true, act: func() {
 				if s.hasDocument(od) && od.doc.Path == r.path {
@@ -338,8 +345,14 @@ func (s *state) extApply(r extResult) {
 			}},
 			{label: s.tr.T("ext_dirty_keep"), primary: true, act: func() {
 				if s.hasDocument(od) && od.doc.Path == r.path {
-					od.ext.sig, od.ext.gone = r.now, false
-					s.status = s.tr.TF("ext_kept", map[string]any{"Name": name})
+					if !diskBinary {
+						od.ext.sig, od.ext.gone = r.now, false
+					}
+					if diskBinary {
+						s.status = s.tr.TF("ext_kept_binary", map[string]any{"Name": name})
+					} else {
+						s.status = s.tr.TF("ext_kept", map[string]any{"Name": name})
+					}
 				}
 			}},
 		}})
@@ -455,7 +468,18 @@ func (s *state) extBlocksSave(od *openDoc) bool {
 			modalBtn{label: s.tr.T("ext_save_cancel"), cancel: true})
 		return true
 	case now.exists && now != od.ext.sig:
-		s.showModal(s.tr.T("ext_save_newer_title"), s.saveNewerMsg(od, args),
+		title, msg, binary := s.tr.T("ext_save_newer_title"), "", s.diskNotText(od.doc.Path)
+		btns := []modalBtn{}
+		if binary {
+			title = s.tr.T("ext_save_binary_title")
+			msg = s.tr.TF("ext_save_binary_msg_off", args)
+			if s.histKeepsBinaryFile(od.doc.Path) {
+				msg = s.tr.TF("ext_save_binary_msg", args)
+			}
+		} else {
+			msg = s.saveNewerMsg(od, args)
+		}
+		btns = append(btns,
 			modalBtn{label: s.tr.T("ext_save_newer_reload"), danger: true, act: func() {
 				if data, err := os.ReadFile(od.doc.Path); err == nil && s.hasDocument(od) {
 					kept := s.histKeeps(od)
@@ -468,11 +492,30 @@ func (s *state) extBlocksSave(od *openDoc) bool {
 			}},
 			modalBtn{label: s.tr.T("ext_save_newer_yes"), danger: true, act: func() {
 				s.extSaveForce(od, after) // the save keeps the file it replaces in the history
-			}},
-			modalBtn{label: s.tr.T("ext_save_cancel"), cancel: true, def: true})
+			}})
+		if binary {
+			btns = append(btns, modalBtn{label: s.tr.T("save_as_action"), act: func() {
+				if s.hasDocument(od) {
+					s.saveAsDoc(od, after)
+				}
+			}})
+		}
+		s.showModal(title, msg, append(btns, modalBtn{label: s.tr.T("ext_save_cancel"), cancel: true, def: true})...)
 		return true
 	}
 	return false
+}
+
+// diskNotText says whether the file on disk now is not text (the editor would
+// not open it as text). It reads a file of at most document.MaxSize; a bigger
+// or unreadable one counts as text, the usual question then applies.
+func (s *state) diskNotText(path string) bool {
+	fi, err := os.Stat(path)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > document.MaxSize {
+		return false
+	}
+	data, err := os.ReadFile(path)
+	return err == nil && document.NotText(data) != ""
 }
 
 // extSaveForce saves after the question was answered yes.

@@ -389,3 +389,33 @@ func TestUndoMemoryIsDiffs(t *testing.T) {
 		t.Fatalf("%d entries", len(b.undo[0]))
 	}
 }
+
+func TestStepIDIsAStateNotADepth(t *testing.T) {
+	cs := NewCharset(false)
+	start := cs.StepID()
+	_ = cs.SetGlyph(65, [8]byte{1})
+	saved := cs.StepID()
+	if saved == start {
+		t.Fatal("an edit keeps the identity")
+	}
+	cs.Undo()
+	if cs.StepID() != start {
+		t.Fatal("undo does not return to the start identity")
+	}
+	cs.Redo()
+	if cs.StepID() != saved {
+		t.Fatal("redo does not return to the saved identity")
+	}
+	cs.Undo()
+	_ = cs.SetGlyph(65, [8]byte{2})
+	if cs.UndoDepth() != 1 || cs.StepID() == saved {
+		t.Fatalf("depth %d, same identity %v after a branch", cs.UndoDepth(), cs.StepID() == saved)
+	}
+	cs.ClearHistory()
+	now := cs.StepID()
+	_ = cs.SetGlyph(65, [8]byte{3})
+	cs.Undo()
+	if cs.StepID() != now {
+		t.Fatal("identity lost across ClearHistory")
+	}
+}

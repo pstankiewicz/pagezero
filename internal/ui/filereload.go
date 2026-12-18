@@ -59,7 +59,7 @@ func (s *state) reloadCmd() {
 			return
 		}
 		if err := cur.reload(); err != nil {
-			s.status = s.tr.TF("error_open", map[string]any{"Name": cur.name(), "Err": s.osErrText(err)})
+			s.binReloadFailed(cur, err)
 			return
 		}
 		s.status = s.tr.TF("ext_status_reloaded", name)

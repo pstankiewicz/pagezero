@@ -4406,6 +4406,13 @@ tabs.
   your edits go to the local history first when it is on and the file is not
   too big or binary; otherwise they are lost, and the status line says they were not
   kept. The toast comes once per change
+- **The file turned binary.** When the disk file is now binary (not text) and
+  the tab has unsaved edits, the toast says so, and `Keep mine` does not make
+  the disk version count as seen. Your next save asks `File on disk is now
+  binary`, with `Overwrite`, `Save As` and `Cancel` (the default). Before
+  `Overwrite` the binary bytes go to the local history as a safety copy (when
+  it is on and the file is under 2 MB); that version is only listed, never
+  shown as text, compared or restored.
   and stays until you choose.
 - **File deleted or renamed.** The tab keeps your text and its title gets
   `(deleted)`. Save asks `Save as new file here?`; `Save as new file` writes
@@ -4488,7 +4495,9 @@ says what went wrong when it cannot save:
   `File changed on disk`. An unchanged tab follows an outside change by itself
   when the window gets the focus; a tab with unsaved edits asks `Reload (lose
   my edits)` or `Keep mine`. These files are binary, so the replaced version
-  is not kept in the local history, and the question says so. `File > Save
+  is not kept in the local history, and the question says so. A picture tab
+  whose changed file cannot be read as its format keeps showing the previous
+  picture and says so, with `Open as hex`. `File > Save
   As` works in these tabs too: the tab follows the new file (a picture that
   is part of code is saved with the code).
 - Build and Run save every changed tab that has a file: text, picture, hex,
