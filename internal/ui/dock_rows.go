@@ -5,6 +5,9 @@ import (
 	"time"
 
 	"gioui.org/io/key"
+	"gioui.org/op"
+
+	"pagezero/internal/ide"
 )
 
 // The lists of the debug dock (call stack, history, profile, coverage) work
@@ -30,7 +33,20 @@ func (p *dockPainter) listRow(idx, n int, r image.Rectangle, act func()) {
 		p.fill(r, tok().Selection)
 		p.lit = r
 	}
+	if d.enterPend && d.sel[d.tab] == idx+1 {
+		d.enterPend, d.pendAct = false, act
+		p.gtx.Execute(op.InvalidateCmd{})
+	}
 	p.d.zones = append(p.d.zones, zone{r: r.Add(p.org), act: act, kind: zRow, arg: idx})
+}
+
+// freshStop resets the selection and the scroll of a list tab when the
+// snapshot is of a new stop (B35-R2).
+func (d *debugUI) freshStop(tab dockTab, snap *ide.Snapshot) {
+	if snap.Stop != nil && snap.Stop.Seq != d.selSeq[tab] {
+		d.selSeq[tab] = snap.Stop.Seq
+		d.top[tab], d.sel[tab] = 0, 0
+	}
 }
 
 // dockRowClick is a click on a row: it selects it, and the second click of a
@@ -56,8 +72,13 @@ func (d *debugUI) listKey(n key.Name) bool {
 		for _, z := range d.zones {
 			if z.kind == zRow && z.arg == sel && z.act != nil {
 				z.act()
-				break
+				return true
 			}
+		}
+		if sel >= 0 && sel < d.rowN {
+			// The row is scrolled out of view: show it, and act on the next frame.
+			d.top[d.tab] = sel
+			d.enterPend = true
 		}
 		return true
 	case key.NameUpArrow, key.NameDownArrow:

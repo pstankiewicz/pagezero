@@ -265,6 +265,7 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		s.layoutEmpty(pp, r, icons.Layers, s.tr.T("dbg_stack_empty"), emptyBtn{})
 		return
 	}
+	d.freshStop(tabStack, snap)
 	top := min(d.top[tabStack], max(len(snap.Stack)-d.rows(), 0))
 	d.top[tabStack] = top
 	for i := 0; i < d.rows() && top+i < len(snap.Stack); i++ {
