@@ -307,7 +307,13 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 		s.vimSaveAs(od, c.Args, c.Bang)
 	case "wq", "xit":
 		// The answer to a "File changed on disk" question runs this again.
+		s.ext.reloaded = false
 		s.extResume(func() {
+			if s.ext.reloaded {
+				// The answer was Reload: the write is abandoned and the tab
+				// stays open on the disk text; the status says the reload.
+				return
+			}
 			if c.Args == "" {
 				s.forceReadOnly(od, c.Bang)
 			}

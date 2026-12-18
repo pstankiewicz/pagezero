@@ -45,6 +45,9 @@ type extUI struct {
 	// then is the flow a save is part of (close the tab, quit, Save All); a
 	// save question asked meanwhile takes it, and its answer carries on.
 	then func()
+	// reloaded is set when the answer to "File changed on disk" was Reload:
+	// the flow that asked (:wq) drops its write, as vim does.
+	reloaded bool
 }
 
 // extResume runs a flow that saves; when a save in it asks a question, the
@@ -487,7 +490,9 @@ func (s *state) extBlocksSave(od *openDoc) bool {
 					if s.reloadDoc(od, buffer.New(data), statSig(od.doc.Path), true) {
 						s.status = s.reloadedLostMsg(kept, args)
 					}
+					s.ext.reloaded = true
 					after()
+					s.ext.reloaded = false
 				}
 			}},
 			modalBtn{label: s.tr.T("ext_save_newer_yes"), danger: true, act: func() {

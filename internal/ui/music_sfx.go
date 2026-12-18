@@ -475,6 +475,7 @@ func (s *state) sfxSave() {
 	}
 	b := s.sfxSubject()
 	if s.binSaveAsks(b) {
+		m.note = "" // the old "Saved" would sit beside the question
 		f.asking = true // the question saves again by itself
 		return
 	}
