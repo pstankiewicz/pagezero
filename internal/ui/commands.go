@@ -458,7 +458,7 @@ func (s *state) describe(st ide.Status) string {
 		if st.X16 {
 			return s.x16RunText(st)
 		}
-		return s.tr.T("status_running")
+		return s.runningText(st)
 	case ide.KindStopped:
 		return s.tr.T("status_stopped")
 	case ide.KindExited:
@@ -827,4 +827,19 @@ func (s *state) dialectWhy(code string) string {
 		return s.tr.T("status_dialect_why_empty")
 	}
 	return code
+}
+
+// runningText is the status of a plain run: where a program without a BASIC
+// SYS line was started, or what to do when it was not.
+func (s *state) runningText(st ide.Status) string {
+	args := map[string]any{"Hex": fmt.Sprintf("%04X", st.SysStart), "Dec": st.SysStart}
+	switch {
+	case st.SysStarted:
+		return s.tr.TF("status_started_sys", args)
+	case st.NoStart && st.SysStart != 0:
+		return s.tr.TF("status_not_started_sys", args)
+	case st.NoStart:
+		return s.tr.T("status_no_start")
+	}
+	return s.tr.T("status_running")
 }
