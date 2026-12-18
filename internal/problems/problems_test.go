@@ -185,7 +185,7 @@ func TestNoStartAddressListedOnce(t *testing.T) {
 	// no assistant entry yet: the assembler's error is listed
 	l.SetExtra(nil)
 	l.Set([]Problem{asm})
-	if p := l.At(0); l.Len() != 1 || p.Tool != "zpasm" {
+	if p := l.At(0); l.Len() != 1 || p.Tool != "zpasm" || p.Key != "mc_no_origin" {
 		t.Errorf("%d problems, first %+v", l.Len(), p)
 	}
 	// no assembler error (not built yet): the assistant's warning is listed

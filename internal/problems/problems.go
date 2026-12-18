@@ -96,7 +96,8 @@ func (l *List) merge() {
 	// fault is localised and has the quick fix. So when both exist for a file
 	// the assistant's entry stays, with the severity of the error, and the
 	// assembler's line is left out. With no assistant entry (the editor has
-	// not looked yet) the assembler's error is listed.
+	// not looked yet) the assembler's error is listed with the assistant's
+	// key, so the panel words it in the language of the interface.
 	noStart := map[string]bool{}
 	for _, p := range l.base {
 		if p.Tool != noOriginTool && strings.HasPrefix(p.Message, noStartMsg) {
@@ -119,8 +120,11 @@ func (l *List) merge() {
 		return p
 	}
 	for _, p := range l.base {
-		if p.Tool != noOriginTool && strings.HasPrefix(p.Message, noStartMsg) && hasAssist[p.File] {
-			continue
+		if p.Tool != noOriginTool && strings.HasPrefix(p.Message, noStartMsg) {
+			if hasAssist[p.File] {
+				continue
+			}
+			p.Key, p.Arg = noOriginKey, ""
 		}
 		if p.Key == "" || !live[same{p.File, p.Key, p.Arg, p.Line, p.Col}] {
 			l.items = append(l.items, promote(p))
