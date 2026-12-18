@@ -28,5 +28,6 @@ func Asm(src []byte, opt AsmOptions) []Finding {
 		u.checkSegments()
 	}
 	u.checkIllegal()
+	u.checkOrigin()
 	return finish(u.out)
 }

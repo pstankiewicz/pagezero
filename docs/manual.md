@@ -1469,7 +1469,8 @@ no `rts`, stack imbalance, duplicate and undefined labels, unreachable code,
 interrupt handlers that do not save the registers, do not acknowledge the
 interrupt (`$D019`, `$DC0D`) or end with `rts`, self-modifying code that
 writes to a bad address, segments over BASIC, I/O or the KERNAL, and
-undocumented opcodes where the assembler does not take them. A target is checked as a
+undocumented opcodes where the assembler does not take them, and a program with
+no start address (the quick fix adds `* = $c000` at the top). A target is checked as a
 whole: names the other files define (also the files it includes) and a CPU
 directive in any of them count for every file, so an undefined label or an
 undocumented opcode is reported in the file that uses it. If an include
@@ -1515,7 +1516,10 @@ for example `JMP ($xxFF)`. Directives are looked up in the assembler of the
 target (ACME, 64tass, KickAssembler, ca65 or DASM; the one the text looks like
 when the target names none). The header of the panel has **Insert example**
 (also Help > Insert Example at Cursor): it pastes the example at the cursor, with
-the directives written for the assembler of the file. On a memory address F1
+the directives written for the assembler of the file. An opcode example starts with a start
+address line (`* = $c000`, in the syntax of the assembler) so that it builds on its own in an
+empty file; the button leaves that line out when the file has a start address above the cursor.
+On a memory address F1
 still opens the memory cell, as in [section 13](#13-documentation-of-every-memory-cell). F1 on the `*` of `* = address` opens the page of the origin directive, and hovering a directive shows its page. DASM directives are offered in completion. The help panel remembers in the session whether it was open. On a Mac, where F1 needs Fn, Cmd+/ does the same as F1 in both keymaps.
 
 **Hints.** A notification (see Notifications in [section 9](#9-the-window-and-the-editor))

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"unsafe"
 
 	"pagezero/internal/m6502"
@@ -101,6 +102,8 @@ type asm struct {
 
 	pc, phys int
 	pcSet    bool
+	noPCSeen bool            // the missing-address error was reported in this pass
+	noAddr   map[string]bool // labels defined with no program counter
 	pseudo   int
 	mem      []byte
 	used     []bool
@@ -177,6 +180,45 @@ func (a *asm) errTok(t *Token, msg string) {
 		return
 	}
 	a.diag(SevError, a.curFile(), int(t.Line), int(t.Col), msg)
+}
+
+// dropNoAddr removes the "Symbol not defined" errors of the labels that are
+// defined but have no address, for the program has no start address: that
+// one error is the cause. A use of a label before its line is reported
+// before the line is read, so this runs when the last pass is done.
+func (a *asm) dropNoAddr(ds []Diagnostic) []Diagnostic {
+	if len(a.noAddr) == 0 {
+		return ds
+	}
+	out := ds[:0:0]
+	for _, d := range ds {
+		if name, ok := strings.CutPrefix(d.Message, "Symbol not defined: "); ok && a.noAddr[name] {
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// noPCMsg is the one error for a program with no start address. The
+// follow-on errors are not reported.
+const noPCMsg = "No start address: add `*= $0801` (or another address) before the first instruction"
+
+// noPC reports that code or data needs a program counter, once per pass.
+func (a *asm) noPC(t *Token) {
+	if a.noPCSeen {
+		return
+	}
+	a.noPCSeen = true
+	a.errTok(t, noPCMsg)
+}
+
+func (a *asm) noPCStmt(st *Stmt) {
+	if a.noPCSeen {
+		return
+	}
+	a.noPCSeen = true
+	a.errStmt(st, noPCMsg)
 }
 
 func (a *asm) warnTok(t *Token, msg string) {
@@ -274,6 +316,7 @@ func (a *asm) beginPass(n int32) {
 	a.scope = a.root
 	a.cheap = ""
 	a.pc, a.phys, a.pcSet, a.pseudo = 0, 0, false, 0
+	a.noPCSeen = false
 	for i := range a.used {
 		a.used[i] = false
 	}
@@ -329,7 +372,7 @@ func (a *asm) finish(res *Result) {
 	for _, p := range a.order {
 		fd = append(fd, a.files[p].errs...)
 	}
-	res.Diagnostics = append(fd, a.diags...)
+	res.Diagnostics = append(fd, a.dropNoAddr(a.diags)...)
 	if a.hi > a.lo {
 		res.Start, res.End = a.lo, a.hi
 		res.mem = make([]byte, 0x10000)
@@ -454,7 +497,11 @@ func (a *asm) defineHere(st *Stmt) {
 		return
 	}
 	if !a.pcSet {
-		a.errTok(st.Label, "no program counter defined: use *= first")
+		a.noPC(st.Label)
+		if a.noAddr == nil {
+			a.noAddr = map[string]bool{}
+		}
+		a.noAddr[st.Label.Text] = true
 		return
 	}
 	a.defineSymbol(st.Label, intVal(int64(a.pc)), true, false)
@@ -714,7 +761,7 @@ func (a *asm) defineSymbol(t *Token, v Value, isAddr, isVar bool) {
 
 func (a *asm) pcValue(t *Token) Value {
 	if !a.pcSet {
-		a.errTok(t, "no program counter defined: use *= first")
+		a.noPC(t)
 		return Value{unk: true}
 	}
 	return intVal(int64(a.pc))
@@ -749,7 +796,7 @@ func (a *asm) anonRef(t *Token, ch byte, n int) Value {
 
 func (a *asm) defineAnon(key int) {
 	if !a.pcSet {
-		a.errTok(a.cur.Label, "no program counter defined: use *= first")
+		a.noPC(a.cur.Label)
 		return
 	}
 	if a.dialect == Tass64 {
@@ -774,7 +821,7 @@ func (a *asm) defineAnon(key int) {
 // emit writes bytes at the current address and records an item.
 func (a *asm) emit(st *Stmt, kind ItemKind, b []byte, op *m6502.Opcode) bool {
 	if !a.pcSet {
-		a.errStmt(st, "no program counter defined: use *= first")
+		a.noPCStmt(st)
 		return false
 	}
 	n := len(b)
@@ -823,7 +870,7 @@ func (a *asm) emit(st *Stmt, kind ItemKind, b []byte, op *m6502.Opcode) bool {
 // skipBytes advances the address without writing (reserved space).
 func (a *asm) skipBytes(n int) bool {
 	if !a.pcSet {
-		a.errTok(a.cur.OpTok, "no program counter defined: use *= first")
+		a.noPC(a.cur.OpTok)
 		return false
 	}
 	if a.pc+n > 0x10000 {

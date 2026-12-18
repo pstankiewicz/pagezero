@@ -177,7 +177,7 @@ func tassAlign(a *asm, c *dctx) int32 {
 		return c.i + 1
 	}
 	if !a.pcSet {
-		a.errTok(st.OpTok, "no program counter defined: use *= first")
+		a.noPC(st.OpTok)
 		return c.i + 1
 	}
 	n := int((b.i - int64(a.pc)%b.i) % b.i)
@@ -451,7 +451,7 @@ func tassProc(a *asm, c *dctx) int32 {
 	var sc *scope
 	if nameTok != nil {
 		if !a.pcSet {
-			a.errTok(nameTok, "no program counter defined: use *= first")
+			a.noPC(nameTok)
 			return st.End + 1
 		}
 		a.defineSymbol(nameTok, intVal(int64(a.pc)), true, false)
@@ -479,7 +479,7 @@ func tassLogical(a *asm, c *dctx) int32 {
 		return st.End + 1
 	}
 	if !a.pcSet {
-		a.errTok(st.OpTok, "no program counter defined: use *= first")
+		a.noPC(st.OpTok)
 		return st.End + 1
 	}
 	if v.i < 0 || v.i > 0xffff {

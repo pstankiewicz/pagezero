@@ -111,7 +111,9 @@ func TestRealToolsAssemblers(t *testing.T) {
 			}
 			src := ex
 			if pre {
-				src = tl.prelude + ex
+				// an opcode example brings its own start address: the
+				// prelude only switches the CPU mode on
+				src = strings.ReplaceAll(tl.prelude, OriginLines(tl.dialect), "") + ex
 			} else if !hasOrg(ex) && tl.dialect != CA65 && !strings.Contains(ex, "processor") && !strings.Contains(ex, "org ") {
 				src = tl.prelude + ex
 			}
