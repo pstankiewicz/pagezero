@@ -470,6 +470,17 @@ func (e *Editor) drawStep(gtx layout.Context, th *material.Theme, r image.Rectan
 		fg := kit.PaintButton(gtx.Ops, gtx, p.Inset(1), kit.Look{Variant: kit.Ghost, Size: kit.Small, Hover: hover, Disabled: c.off,
 			Eased: true, HoverT: e.fade(gtx, id, hover && !c.off)})
 		e.drawIcon(gtx, &ctl{icon: ic}, p, fg)
+		if !c.off {
+			// The tooltip tells which keys step it (a grouped stepper takes
+			// Left and Right only, so that Up and Down move on).
+			tc := *c
+			tc.id, tc.kind, tc.keyN = id, cButton, ""
+			tc.tip = e.tr.T("gfx_step_tip")
+			if c.join {
+				tc.tip = e.tr.T("gfx_step_tip_group")
+			}
+			e.tipFor(id, p, &tc)
+		}
 	}
 	// The value: the wheel steps it.
 	if !mid.Overlaps(e.visR) {
