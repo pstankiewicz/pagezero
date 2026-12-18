@@ -309,3 +309,102 @@ func trimRanked(r []Ranked, limit int) []Ranked {
 	}
 	return r
 }
+
+// Match qualities returned by MatchQuality, best first.
+const (
+	QualityScattered  = iota // some letters sit in the middle of a word, apart
+	QualityWordStarts        // every run of letters starts a word (an acronym)
+	QualityContiguous        // the pattern is a plain substring in a word
+	QualityWordPrefix        // the pattern is a plain substring that starts a word
+)
+
+// MatchQuality tells how good a match of pattern in text is, for ranking
+// above the score: a plain substring (best at a word start), runs of letters
+// that each start a word, or letters scattered inside words. pos are the
+// offsets Fuzzy returned for the same pair. The cost is linear in the text.
+func MatchQuality(pattern, text string, pos []int) int {
+	pat := make([]rune, 0, 16)
+	for _, r := range pattern {
+		if len(pat) >= maxPattern {
+			return QualityScattered
+		}
+		pat = append(pat, fold(r))
+	}
+	var txt []rune
+	var start []bool
+	var prev rune
+	for _, r := range text {
+		if len(txt) >= maxText {
+			break
+		}
+		start = append(start, len(txt) == 0 || isSep(prev) || unicode.IsLower(prev) && unicode.IsUpper(r))
+		txt = append(txt, fold(r))
+		prev = r
+	}
+	q := QualityScattered
+	for j := 0; j+len(pat) <= len(txt) && len(pat) > 0; j++ {
+		eq := true
+		for k, c := range pat {
+			if txt[j+k] != c {
+				eq = false
+				break
+			}
+		}
+		if eq {
+			if start[j] {
+				return QualityWordPrefix
+			}
+			q = QualityContiguous
+		}
+	}
+	if q != QualityScattered {
+		return q
+	}
+	multi := strings.ContainsAny(pattern, " \t")
+	if !multi {
+		// An acronym: one letter per word start, in order.
+		k := 0
+		for j := 0; j < len(txt) && k < len(pat); j++ {
+			if start[j] && txt[j] == pat[k] {
+				k++
+			}
+		}
+		if k == len(pat) {
+			return QualityWordStarts
+		}
+		return QualityScattered
+	}
+	// With a space in the pattern ("ed fi") each token may be several
+	// letters from a word start. Matched separators are not letters.
+	startAt := make(map[int]bool, len(start))
+	off := 0
+	i := 0
+	for _, r := range text {
+		if i >= len(start) {
+			break
+		}
+		if start[i] {
+			startAt[off] = true
+		}
+		off += utf8.RuneLen(r)
+		i++
+	}
+	for n, p := range pos {
+		r, _ := utf8.DecodeRuneInString(text[p:])
+		if isSep(r) {
+			continue
+		}
+		if n > 0 && p == pos[n-1]+runeLenAt(text, pos[n-1]) {
+			continue
+		}
+		if !startAt[p] {
+			return QualityScattered
+		}
+	}
+	return QualityWordStarts
+}
+
+func runeLenAt(s string, off int) int {
+	_, n := utf8.DecodeRuneInString(s[off:])
+	return n
+}
