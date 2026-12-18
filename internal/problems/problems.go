@@ -68,6 +68,14 @@ func (l *List) SetExtra(ps []Problem) {
 	}
 }
 
+// The assistant's problem for a missing start address, and the start of the
+// assembler's error message for it.
+const (
+	noOriginTool = "assist"
+	noOriginKey  = "mc_no_origin"
+	noStartMsg   = "No start address"
+)
+
 func (l *List) merge() {
 	// A problem that both the build and the editor report (the BASIC
 	// assistant runs in both) is listed once, as the editor has it: the
@@ -83,12 +91,29 @@ func (l *List) merge() {
 		}
 	}
 	l.items = make([]Problem, 0, len(l.base)+len(l.extra))
+	// The assembler's "No start address" error is the one entry for the
+	// missing address; the assistant's warning of the same fault (its quick
+	// fix stays in the editor) is not listed next to it.
+	noStart := map[string]bool{}
 	for _, p := range l.base {
+		if p.Tool != noOriginTool && strings.HasPrefix(p.Message, noStartMsg) {
+			noStart[p.File] = true
+		}
+	}
+	for _, p := range l.base {
+		if p.Tool == noOriginTool && p.Key == noOriginKey && noStart[p.File] {
+			continue
+		}
 		if p.Key == "" || !live[same{p.File, p.Key, p.Arg, p.Line, p.Col}] {
 			l.items = append(l.items, p)
 		}
 	}
-	l.items = append(l.items, l.extra...)
+	for _, p := range l.extra {
+		if p.Tool == noOriginTool && p.Key == noOriginKey && noStart[p.File] {
+			continue
+		}
+		l.items = append(l.items, p)
+	}
 	slices.SortStableFunc(l.items, compare)
 	l.Errors, l.Warnings, l.Infos, l.Dropped = 0, 0, 0, 0
 	for _, p := range l.items {

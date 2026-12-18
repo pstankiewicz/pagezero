@@ -136,3 +136,26 @@ func opcodeBody(e *entry, dialect string) string {
 	}
 	return b.String()
 }
+
+// withOrigin gives an example that has no start address one, as the opcode
+// examples have, so it builds on its own in an empty file. An example that
+// reads other files, or already names a CPU in the DASM way, is left as it is.
+func withOrigin(ex, dialect string) string {
+	if ex == "" || HasOrigin(ex) || !standaloneExample(ex) {
+		return ex
+	}
+	if dialect == DASM && strings.Contains(strings.ToLower(ex), "processor") {
+		return ex
+	}
+	return OriginLines(dialect) + ex
+}
+
+// standaloneExample reports an example that does not read other files.
+func standaloneExample(ex string) bool {
+	for _, w := range []string{"source", "binary", "include", "incbin", "import"} {
+		if strings.Contains(ex, w) {
+			return false
+		}
+	}
+	return true
+}

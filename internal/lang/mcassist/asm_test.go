@@ -458,6 +458,7 @@ func TestAsmNoOrigin(t *testing.T) {
 		{"with origin", "* = $c000\n" + prog, ACME, true, CodeNoOrigin, nil},
 		{"comment first", "; hi\n\n lda #1\n rts\n", ACME, true, CodeNoOrigin, []int{3}},
 		{"only constants", "x = 5\n", ACME, true, CodeNoOrigin, nil},
+		{"label first", "start lda #1\n rts\n", ACME, true, CodeNoOrigin, []int{1}},
 		{"ca65", prog, CA65, true, CodeNoOrigin, nil},
 		{"include", "!source \"a.asm\"\n nop\n", ACME, true, CodeNoOrigin, nil},
 	})

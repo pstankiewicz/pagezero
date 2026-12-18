@@ -402,7 +402,7 @@ func TestNoStartAddressOneError(t *testing.T) {
 			t.Fatalf("dialect %v: %d errors: %v", d, len(errs), errs)
 		}
 		e := errs[0]
-		if e.Line != 1 || !strings.Contains(e.Message, "No start address") || !strings.Contains(e.Message, "*= $0801") {
+		if e.Line != 1 || !strings.Contains(e.Message, "No start address") || !strings.Contains(e.Message, "*= $c000") {
 			t.Errorf("dialect %v: %v", d, e)
 		}
 	}

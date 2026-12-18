@@ -16,6 +16,7 @@ import (
 	"pagezero/internal/build/builtin"
 	"pagezero/internal/encyclopedia"
 	"pagezero/internal/gutter"
+	"pagezero/internal/helpref"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/zpasm"
@@ -380,5 +381,23 @@ en: Two
 `
 	if out != want {
 		t.Fatalf("got\n%s\nwant\n%s", out, want)
+	}
+}
+
+// Every source file of a step that is pasted whole sets its own start
+// address, so Insert works in an empty file. The one exception is the fast
+// loader's drive code, which main.asm includes and places itself.
+func TestStepSourcesHaveStartAddress(t *testing.T) {
+	for _, e := range catalogue(t).All() {
+		for _, s := range e.Steps {
+			for _, f := range s.Files {
+				if !strings.HasSuffix(f.Path, ".asm") || f.Path == "src/drive.asm" {
+					continue
+				}
+				if !helpref.HasOrigin(e.CodeOf(s.ID, f.Path)) {
+					t.Errorf("%s/%s %s: no start address", e.ID, s.ID, f.Path)
+				}
+			}
+		}
 	}
 }

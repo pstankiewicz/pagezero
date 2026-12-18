@@ -191,8 +191,12 @@ func TestExamplesAssemble(t *testing.T) {
 			if !standalone(ex) {
 				continue
 			}
-			if !strings.Contains(ex, "* =") && !strings.Contains(ex, "*=") {
-				ex = "* = $c000\n" + ex
+			// as copied into an empty file: the page brings its own address
+			if d, ok := Directive("en", c.src, e.keys[0]); ok && standalone(ex) {
+				ex = d.Example
+				if !HasOrigin(ex) {
+					t.Errorf("%s/%s: no start address in %q", c.src, e.keys[0], ex)
+				}
 			}
 			assembles(t, c.src+"/"+e.keys[0], ex, c.d)
 		}
