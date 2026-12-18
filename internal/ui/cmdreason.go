@@ -25,7 +25,7 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.varsReason(c)
 	case ide.CmdEditMacroRecord, ide.CmdEditMacroPlay, ide.CmdEditMacroPlayN, ide.CmdEditMacroSave, ide.CmdEditMacroRun, ide.CmdEditMacroManage:
 		return s.macroReason(c)
-	case ide.CmdFileLocalHistory, ide.CmdLocalHistoryRestore, ide.CmdLocalHistoryCompare, ide.CmdLocalHistoryCopy:
+	case ide.CmdFileLocalHistory, ide.CmdLocalHistoryRestore, ide.CmdLocalHistoryCompare, ide.CmdLocalHistoryCopy, ide.CmdLocalHistorySaveAs:
 		return s.historyWhy(c)
 	case ide.CmdEditToggleBookmark, ide.CmdEditNameBookmark:
 		if t := s.fgroup().cur(); t != nil && t.od != nil {

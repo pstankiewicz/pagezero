@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"pagezero/internal/editor/vim"
+	"pagezero/internal/ide"
 	"pagezero/internal/localhist"
 )
 
@@ -239,5 +240,98 @@ func TestVimWriteToOwnFileUnderALinkIsAPlainWrite(t *testing.T) {
 	}
 	if od.doc.Path != path {
 		t.Fatalf("the tab moved to %q", od.doc.Path)
+	}
+}
+
+// ---- B30-P2: a binary version can be saved and restored ----
+
+// binHistRig makes a text file that turns binary outside, is overwritten, and
+// leaves the old bytes as a binary safety copy; the panel shows that version.
+func binHistRig(t *testing.T, bin string) (*harness, *openDoc, string) {
+	t.Helper()
+	h, od, path := extRig(t, "one\n")
+	h.s.lh.store = localhist.Open(filepath.Join(t.TempDir(), "history"))
+	editDoc(t, od, "x")
+	extOutside(t, path, bin)
+	h.s.saveDoc(od)
+	for i, b := range h.s.modal.btns {
+		if b.label == "Overwrite" {
+			answerModal(h, i)
+		}
+	}
+	h.s.histStore().Wait()
+	h.s.showLocalHistory()
+	h.waitFor("history list", func() bool { h.s.historyFrame(); return h.s.lh.p.loaded })
+	p := &h.s.lh.p
+	p.sel = -1
+	for i, v := range p.vers {
+		if v.Binary {
+			p.sel = i
+		}
+	}
+	if p.sel < 0 {
+		t.Fatal("no binary version listed")
+	}
+	return h, od, path
+}
+
+func TestHistorySaveBinaryVersionAs(t *testing.T) {
+	bin := "a\x00b\xff\xfe\r\n\x01"
+	h, od, path := binHistRig(t, bin)
+	if why := h.s.historyReasonFor(ide.CmdLocalHistorySaveAs); why != "" {
+		t.Fatalf("Save As is off: %s", why)
+	}
+	if h.s.historyReasonFor(ide.CmdLocalHistoryCompare) == "" || h.s.historyReasonFor(ide.CmdLocalHistoryCopy) == "" {
+		t.Fatal("Compare and Copy must stay off for a binary version")
+	}
+	out := filepath.Join(t.TempDir(), "copy.bin")
+	h.s.dlg.saveFile = func(string) (string, error) { return out, nil }
+	t.Cleanup(func() { h.s.dlg.saveFile = nil })
+	h.s.runCommand(ide.CmdLocalHistorySaveAs)
+	h.waitFor("saved", func() bool { h.frame(); h.s.pollPack(); d, err := os.ReadFile(out); return err == nil && string(d) == bin })
+	// Never over the file of the panel.
+	h.s.dlg.saveFile = func(string) (string, error) { return path, nil }
+	before, _ := os.ReadFile(path)
+	h.s.runCommand(ide.CmdLocalHistorySaveAs)
+	h.waitFor("refused", func() bool { h.frame(); return strings.Contains(h.s.status, "Use Restore") })
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Fatal("Save As wrote over the file")
+	}
+	_ = od
+}
+
+func TestHistoryRestoreBinaryVersion(t *testing.T) {
+	bin := "a\x00b\xff\xfe"
+	h, od, path := binHistRig(t, bin)
+	now := "now text\n"
+	must(t, os.WriteFile(path, []byte(now), 0o644))
+	h.s.reloadFromDisk(od)
+	h.s.runCommand(ide.CmdLocalHistoryRestore)
+	h.frame()
+	if h.s.modal == nil {
+		t.Fatalf("no question: %q", h.s.status)
+	}
+	if d, _ := os.ReadFile(path); string(d) != now {
+		t.Fatal("the file changed before the answer")
+	}
+	for i, b := range h.s.modal.btns {
+		if b.label == "Restore" {
+			answerModal(h, i)
+		}
+	}
+	h.waitFor("restored", func() bool { h.frame(); h.s.pollPack(); d, _ := os.ReadFile(path); return string(d) == bin })
+	h.s.histStore().Wait()
+	st, key := h.s.histStore(), h.s.histKey(path)
+	found := false
+	for _, v := range st.Versions(key) {
+		if d, err := st.Content(key, v); err == nil && string(d) == now {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the file before the restore was not kept")
+	}
+	if strings.Contains(string(od.doc.Buf.Bytes()), "now text") {
+		t.Fatal("the open tab was not reloaded")
 	}
 }

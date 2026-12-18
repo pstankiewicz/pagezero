@@ -503,6 +503,7 @@ const (
 	CmdLocalHistoryRestore   Command = "file.localHistoryRestore"
 	CmdLocalHistoryCompare   Command = "file.localHistoryCompare"
 	CmdLocalHistoryCopy      Command = "file.localHistoryCopy"
+	CmdLocalHistorySaveAs    Command = "file.localHistorySaveAs"
 	CmdFileClearLocalHistory Command = "file.clearLocalHistory"
 )
 
@@ -515,7 +516,7 @@ var AllCommands = []Command{
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets, CmdEditInsertSnippet, CmdEditOpenSnippets,
 	CmdEditToggleBookmark, CmdEditNameBookmark, CmdEditClearBookmarks, CmdViewBookmarks,
-	CmdFileLocalHistory, CmdLocalHistoryRestore, CmdLocalHistoryCompare, CmdLocalHistoryCopy, CmdFileClearLocalHistory,
+	CmdFileLocalHistory, CmdLocalHistoryRestore, CmdLocalHistoryCompare, CmdLocalHistoryCopy, CmdLocalHistorySaveAs, CmdFileClearLocalHistory,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewFoldComments, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewStickyScroll, CmdViewBreadcrumbs, CmdGoBreadcrumbs, CmdViewLanguageEn, CmdViewLanguagePl,
