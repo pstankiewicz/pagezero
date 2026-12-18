@@ -316,6 +316,8 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 				// Save As, then quit (Cancel keeps the tab).
 				s.saveAsDoc(od, func() { s.vimQuit(g, t, false) })
 				return
+			} else if od.doc.NotText != "" && !od.doc.Buf.Modified() {
+				// Nothing to write: the file is not text and the tab is unchanged.
 			} else if (c.Name == "wq" || od.doc.Buf.Modified()) && !s.saveDoc(od) {
 				return
 			}
@@ -544,6 +546,10 @@ func (s *state) vimWrite(od *openDoc, name string, bang bool) bool {
 	if od.doc.Path == "" {
 		return s.vimSaveAs(od, name, bang)
 	}
+	if od.doc.NotText != "" {
+		s.notTextNotice(od.doc) // a text copy would change the bytes
+		return false
+	}
 	if p == od.doc.Path {
 		s.forceReadOnly(od, bang)
 		return s.saveDoc(od)
@@ -583,6 +589,10 @@ func (s *state) vimSaveAs(od *openDoc, name string, bang bool) bool {
 	p, ok := s.vimPath(od, name)
 	if !ok {
 		s.status = s.tr.TF("vim_bad_name", map[string]any{"Name": clipText(name, 80)})
+		return false
+	}
+	if od.doc.NotText != "" {
+		s.notTextNotice(od.doc)
 		return false
 	}
 	if _, err := os.Stat(p); err == nil && !bang && p != od.doc.Path {

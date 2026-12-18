@@ -93,7 +93,8 @@ func (s *state) diskSubject(d *diskModel) binSubject {
 		save:   func() bool { return s.saveDiskModel(d) }}
 }
 
-// binSubjects lists the open tabs that stand for a file on disk.
+// binSubjects lists the open tabs that stand for a file on disk, and the
+// effects bank of the Music panel once it is loaded.
 func (s *state) binSubjects() []binSubject {
 	var out []binSubject
 	for _, t := range s.gfx.tabs {
@@ -112,6 +113,9 @@ func (s *state) binSubjects() []binSubject {
 	}
 	for _, d := range s.disk.models {
 		out = append(out, s.diskSubject(d))
+	}
+	if _, ok := s.sfxPath(); ok && s.mus.sfx.loaded {
+		out = append(out, s.sfxSubject())
 	}
 	return out
 }

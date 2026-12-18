@@ -791,6 +791,15 @@ func (s *state) notTextNotice(doc *document.Document) {
 	}}})
 }
 
+// curNotText is the document of the shown tab when its file is not text
+// (read-only, never written back), else nil.
+func (s *state) curNotText() *document.Document {
+	if t := s.fgroup().cur(); t != nil && t.od != nil && t.od.doc.NotText != "" {
+		return t.od.doc
+	}
+	return nil
+}
+
 // notTextMsg says why the document is read-only.
 func (s *state) notTextMsg(doc *document.Document) string {
 	args := map[string]any{"Name": doc.Name()}

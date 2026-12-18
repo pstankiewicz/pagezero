@@ -316,8 +316,10 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(len(s.trashStack) > 0, whyGeneric)
 	case ide.CmdFileSaveAs:
 		t := s.fgroup().cur()
-		return gate(t != nil && !(t.gt != nil && (t.gt.link != nil || t.gt.bin != nil)), whyFile)
-	case ide.CmdFileSave, ide.CmdFileClose, ide.CmdFileCloseAll:
+		return gate(t != nil && !(t.gt != nil && (t.gt.link != nil || t.gt.bin != nil)) && s.curNotText() == nil, whyFile)
+	case ide.CmdFileSave:
+		return gate(s.fgroup().cur() != nil && s.curNotText() == nil, whyFile)
+	case ide.CmdFileClose, ide.CmdFileCloseAll:
 		return gate(s.fgroup().cur() != nil, whyFile)
 	case ide.CmdFileCloseFolder:
 		return gate(s.exp.rootPath() != "", whyProject)

@@ -43,7 +43,14 @@ func (s *state) specificReason(c ide.Command) string {
 		}
 	case ide.CmdFileCloseFolder:
 		return s.tr.T("why_no_folder")
+	case ide.CmdFileSave:
+		if s.curNotText() != nil {
+			return s.tr.T("why_notext_save")
+		}
 	case ide.CmdFileSaveAs:
+		if s.curNotText() != nil {
+			return s.tr.T("why_notext_save")
+		}
 		if s.fgroup().cur() != nil {
 			return s.tr.T("why_save_as_asset")
 		}

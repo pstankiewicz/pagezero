@@ -315,8 +315,9 @@ func (s *state) extApply(r extResult) {
 	nt := buffer.New(r.data)
 	s.histKeep(r.path, r.data, localhist.ActionOutside)
 	if !od.doc.Buf.Modified() {
-		s.reloadDoc(od, nt, r.now, true)
-		s.status = s.tr.TF("ext_status_reloaded", map[string]any{"Name": name})
+		if s.reloadDoc(od, nt, r.now, true) {
+			s.status = s.tr.TF("ext_status_reloaded", map[string]any{"Name": name})
+		}
 		return
 	}
 	if od.ext.seen == r.now {
@@ -330,8 +331,9 @@ func (s *state) extApply(r extResult) {
 				if s.hasDocument(od) && od.doc.Path == r.path {
 					kept := s.histKeeps(od)
 					s.histKeepBuffer(od, localhist.ActionDiscard)
-					s.reloadDoc(od, nt, r.now, true)
-					s.status = s.reloadedLostMsg(kept, map[string]any{"Name": name})
+					if s.reloadDoc(od, nt, r.now, true) {
+						s.status = s.reloadedLostMsg(kept, map[string]any{"Name": name})
+					}
 				}
 			}},
 			{label: s.tr.T("ext_dirty_keep"), primary: true, act: func() {
@@ -368,10 +370,19 @@ func (s *state) reloadedLostMsg(kept bool, args map[string]any) string {
 // text (so a Save keeps the file's style), marks the tab saved and in step
 // with the stat at now. With undoable false the undo history is dropped too,
 // so Undo cannot bring the old text back as an unsaved change.
-func (s *state) reloadDoc(od *openDoc, nt *buffer.Buffer, now fileSig, undoable bool) {
+//
+// It decides again whether the new bytes are text (document.NotText): bytes
+// that are not text make the tab read-only with the not-text notice, and
+// text in a tab that was not text makes it editable again. It reports true
+// when the tab holds text after the reload; a caller says "reloaded" only
+// then.
+func (s *state) reloadDoc(od *openDoc, nt *buffer.Buffer, now fileSig, undoable bool) bool {
 	b := od.doc.Buf
+	why := document.NotText(nt.Bytes())
+	wasNot := od.doc.NotText != ""
+	b.SetReadOnly(false) // the new text may be swapped in; read-only is set again below
 	old, text := b.Bytes(), nt.Bytes()
-	if !b.ReadOnly() && !bytes.Equal(old, text) {
+	if !bytes.Equal(old, text) {
 		p := 0
 		for p < len(old) && p < len(text) && old[p] == text[p] {
 			p++
@@ -399,18 +410,25 @@ func (s *state) reloadDoc(od *openDoc, nt *buffer.Buffer, now fileSig, undoable 
 		od.ed.SetCarets(before)
 		od.reloadAt = b.UndoLen() // Undo past this point brings back text the disk no longer has
 	}
-	if !undoable {
+	if !undoable || why != "" || wasNot {
 		b.ClearHistory()
 		od.reloadAt = 0
 	}
 	b.SetLineEndings(nt.EOL(), nt.Mixed())
 	b.MarkSaved()
+	od.doc.NotText = why
+	b.SetReadOnly(why != "")
 	if hl := od.ed.HL; hl != nil {
 		hl.Reset()
 	}
 	s.extStamp(od, now)
 	s.histTrack(od)
 	s.gitSaved(od)
+	if why != "" {
+		s.notTextNotice(od.doc)
+		return false
+	}
+	return true
 }
 
 // extBlocksSave looks at the file before a save. When it is gone or newer
@@ -442,8 +460,9 @@ func (s *state) extBlocksSave(od *openDoc) bool {
 				if data, err := os.ReadFile(od.doc.Path); err == nil && s.hasDocument(od) {
 					kept := s.histKeeps(od)
 					s.histKeepBuffer(od, localhist.ActionDiscard)
-					s.reloadDoc(od, buffer.New(data), statSig(od.doc.Path), true)
-					s.status = s.reloadedLostMsg(kept, args)
+					if s.reloadDoc(od, buffer.New(data), statSig(od.doc.Path), true) {
+						s.status = s.reloadedLostMsg(kept, args)
+					}
 					after()
 				}
 			}},

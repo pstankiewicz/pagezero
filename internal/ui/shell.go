@@ -1176,9 +1176,7 @@ func (s *state) saveAllCmd() {
 	// The same walk as the one before quitting: a new file asks for its name
 	// in turn; Cancel stops the walk.
 	items := s.unsavedDirty()
-	s.saveAllNamed(func() {
-		// Named after the walk: a new tab shows the name it was given.
-		names := workNames(items)
+	say := func(names []string) {
 		if len(names) == 0 {
 			s.status = s.tr.T("status_saved")
 			return
@@ -1188,5 +1186,27 @@ func (s *state) saveAllCmd() {
 			list += ", …"
 		}
 		s.status = s.tr.TF("status_saved_list", map[string]any{"Names": list})
+	}
+	done := false
+	// A save question asked in the walk takes the walk with it; its answer
+	// carries on with the remaining files.
+	s.extResume(func() {
+		s.saveAllNamed(func() {
+			done = true
+			// Named after the walk: a new tab shows the name it was given.
+			say(workNames(items))
+		})
 	})
+	if !done {
+		// The walk stopped at a question or an error: say only what was saved.
+		var saved []unsavedWork
+		for _, w := range items {
+			if !w.Dirty() {
+				saved = append(saved, w)
+			}
+		}
+		if len(saved) > 0 {
+			say(workNames(saved))
+		}
+	}
 }

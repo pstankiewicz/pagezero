@@ -142,6 +142,9 @@ func (w sfxWork) Save(func()) bool {
 		return false
 	}
 	w.s.sfxSave()
+	if w.s.mus.sfx.asking {
+		return false // a question is on the screen; its answer saves and carries on
+	}
 	if w.s.mus.sfx.dirty {
 		// The reason is in the Music panel note, which may be hidden: say it
 		// where the user is.

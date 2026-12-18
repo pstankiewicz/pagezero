@@ -74,7 +74,7 @@ func (s *state) reloadFromDisk(od *openDoc) {
 	if err != nil || len(data) > maxReload {
 		return
 	}
-	s.reloadDoc(od, buffer.New(data), now, false)
+	_ = s.reloadDoc(od, buffer.New(data), now, false)
 }
 
 // writeBlocked is the text to show when the file at abs may not be written
