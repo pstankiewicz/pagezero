@@ -130,12 +130,24 @@ func (s *state) gitWantDetail() {
 	}})
 }
 
-// gitHistTab is Tab on the History tab: the next entry of the files column.
-func (s *state) gitHistTab() {
-	h := &s.gp.hd
-	if n := h.entries(); n > 0 {
-		h.selectEntry((h.sel+1)%n, s.gp.visibleRows())
+// gitTabOutside is Tab (or Shift+Tab when back) in the list of a tab other
+// than Changes. History walks the entries of its files column; at the end of
+// the column, and on every other tab, the keyboard leaves the panel for the
+// editor, so Tab is never swallowed (B33-P4).
+func (s *state) gitTabOutside(back bool) {
+	if s.gp.tab == gitTabHistory {
+		h := &s.gp.hd
+		n := h.entries()
+		if next := h.sel + 1; !back && next < n {
+			h.selectEntry(next, s.gp.visibleRows())
+			return
+		}
+		if next := h.sel - 1; back && next >= 0 {
+			h.selectEntry(next, s.gp.visibleRows())
+			return
+		}
 	}
+	s.focus = true
 }
 
 // gitOpenHistFile opens the diff shown in a tab of its own.

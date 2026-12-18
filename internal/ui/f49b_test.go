@@ -184,3 +184,37 @@ func TestMenuBarEscapeReturnsFocusToPanel(t *testing.T) {
 		}
 	}
 }
+
+// B33-P4: Tab and Shift+Tab are never swallowed by the list of a Git tab
+// other than Changes: they leave the panel (History walks its files first).
+func TestGitTabsLetTabLeave(t *testing.T) {
+	gitEnvUI(t)
+	root := gitProject(t)
+	h, cfg := gitWindow(t, root)
+	h.showGit(cfg, root)
+	gp := &h.s.gp
+	src := h.router.Source()
+	for _, tab := range []gitTab{gitTabBranches, gitTabHistory, gitTabTags, gitTabStash, gitTabModules} {
+		for _, back := range []bool{false, true} {
+			gp.setTab(tab)
+			gp.listFocus = true
+			h.frame()
+			h.frame()
+			if !src.Focused(&gp.tag) {
+				t.Fatalf("tab %d: list not focused", tab)
+			}
+			var mods key.Modifiers
+			if back {
+				mods = key.ModShift
+			}
+			// History first walks its entries; a few presses reach the end.
+			for i := 0; i < 6 && src.Focused(&gp.tag); i++ {
+				h.press(key.NameTab, mods)
+				h.frame()
+			}
+			if src.Focused(&gp.tag) {
+				t.Errorf("tab %d back %v: the list kept the keyboard", tab, back)
+			}
+		}
+	}
+}

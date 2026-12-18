@@ -230,8 +230,8 @@ func (s *state) gitKey(ev key.Event) {
 				gp.commitFocus = true
 			}
 		}
-		if gp.tab == gitTabHistory {
-			s.gitHistTab()
+		if gp.tab != gitTabChanges {
+			s.gitTabOutside(ev.Modifiers.Contain(key.ModShift))
 		}
 	case "R":
 		gp.dirty = true

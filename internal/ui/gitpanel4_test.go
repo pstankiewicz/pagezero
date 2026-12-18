@@ -369,12 +369,11 @@ func TestGitHistorySplitShowsFilesAndDiff(t *testing.T) {
 		t.Errorf("columns %d %d", hd.filesX, hd.diffX)
 	}
 	// Tab walks the entries; entry 0 is the message, a file shows its diff.
-	s.gitHistTab()
-	s.gitHistTab()
+	s.gitTabOutside(true)
 	if hd.sel != 0 || len(hd.lines()) == 0 || !strings.Contains(hd.lines()[0], "commit") {
 		t.Fatalf("sel %d lines %q", hd.sel, hd.lines())
 	}
-	s.gitHistTab()
+	s.gitTabOutside(false)
 	joined := strings.Join(hd.lines(), "\n")
 	if !strings.Contains(joined, "@@") {
 		t.Errorf("file diff %q", joined)
