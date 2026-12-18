@@ -134,6 +134,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Run and Debug of a C64 machine code `.prg` with no BASIC SYS line (for example at `$c000`, like the help examples) start it by typing SYS at its load address; the status says it waits for the load, then where it started. A load under ROM, I/O or the system area is told at once that SYS cannot start it. A load not seen in 10 s keeps the Debug session.
 - The INC help example shows its counter in the border colour, and its text says what a run leaves (`lo` is 1, the border white).
 - A binary safety copy bigger than the history limit is no longer pruned by its own add, and a bigger newer copy of another file no longer removes a file's only binary copy.
+- Run time errors are reported on every run when Run reuses the open emulator (the default). Before, the second and later runs of a BASIC or machine code program showed none, because the watch of the previous run kept taking VICE's stop events. A watch that cannot let go starts a fresh emulator.
 
 ## [1.4.0] - 2026-12-15
 
