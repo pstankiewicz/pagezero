@@ -120,6 +120,45 @@ func (s *state) gitStashNew() {
 	}, nil)
 }
 
+// gitStashShow opens the patch of the selected stash entry in a read-only tab.
+func (s *state) gitStashShow() {
+	gp := &s.gp
+	if gp.ssel >= len(gp.stashes) {
+		return
+	}
+	st := gp.stashes[gp.ssel]
+	title := s.tr.TF("git_stash_title", map[string]any{"Index": st.Index})
+	s.gitJob("show", "", false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		t, trunc, err := c.ShowStash(ctx, st.Index)
+		return gitTrunc(t, trunc), err
+	}, func(v any) {
+		if t, ok := v.(string); ok {
+			s.gitOpenText(title, t)
+		}
+	})
+}
+
+// gitTagShow opens the tagged commit like the History tab does.
+func (s *state) gitTagShow() {
+	gp := &s.gp
+	if gp.tsel >= len(gp.tags) {
+		return
+	}
+	t := gp.tags[gp.tsel]
+	if gitrepo.ValidHash(t.Hash) != nil {
+		return
+	}
+	title := s.tr.TF("git_tag_show_title", map[string]any{"Name": t.Name})
+	s.gitJob("show", "", false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		text, trunc, err := c.Show(ctx, t.Hash)
+		return gitTrunc(text, trunc), err
+	}, func(v any) {
+		if text, ok := v.(string); ok {
+			s.gitOpenText(title, text)
+		}
+	})
+}
+
 func (s *state) gitStashOp(op string) {
 	gp := &s.gp
 	if gp.ssel >= len(gp.stashes) {
@@ -145,6 +184,12 @@ func (s *state) gitStashOp(op string) {
 		}, func(any) { s.gitReloadOpen("") })
 	}
 	if op != "drop" {
+		if gp.st != nil && !gp.st.Clean() {
+			s.showModal(s.tr.T("git_stash_dirty_title"), s.tr.TF("git_stash_dirty_message", map[string]any{"Name": gp.stashes[gp.ssel].Message, "Files": gp.st.Total()}),
+				modalBtn{label: s.tr.T("git_stash_dirty_yes"), act: run},
+				modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+			return
+		}
 		run()
 		return
 	}

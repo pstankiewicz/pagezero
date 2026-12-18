@@ -172,6 +172,9 @@ func (s *state) gitRowClick(z zone, now time.Time) {
 		s.gitOpenHistFile()
 		return
 	}
+	if gp.tab == gitTabChanges && z.arg == gitZoneRow && gp.sel < len(gp.rows) && gp.rows[gp.sel].header {
+		return // a section header stages all only by its button or Enter
+	}
 	s.gitActivate()
 }
 
@@ -360,8 +363,10 @@ func (s *state) gitActivate() {
 		if gp.csel < len(gp.commits) {
 			s.gitShowCommit(gp.commits[gp.csel])
 		}
+	case gitTabTags:
+		s.gitTagShow()
 	case gitTabStash:
-		s.gitStashOp("apply")
+		s.gitStashShow()
 	case gitTabModules:
 		s.gitSubmodules(false)
 	}
