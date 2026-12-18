@@ -57,6 +57,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 - The Effects editor has undo and redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). `N`, `D`, `X`, a changed value, a rename and a click are each one step; 200 steps are kept. See manual section 15.8.
 - New Tile/Map Project has presets 4x2 and 2x4; the buttons wrap onto a second row in a narrow window.
+- Graphics editors: Tab and Shift+Tab walk the buttons, colour slots and swatches, Enter or Space presses one, and the command palette has Graphics: Shift Left, Right, Up and Down, Next and Previous Colour and Toggle Multicolour. See manual section 14.
 
 ### Changed
 
@@ -66,6 +67,9 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- Settings: Space typed in the search box no longer flips the selected setting; while a search is typed, Space is text only.
+- A hint toast no longer covers the buttons of a tool dialog in a short window; it waits until the dialog closes, and the Table dialog keeps its preview.
+- Long labels of the tool dialogs (Gradient colours, Multiplexer new file) wrap instead of ending with an ellipsis, in English and Polish.
 - Tab and Shift+Tab reach every button in dialogs: New Project (Create, Cancel), Routines, the REL form, the tool dialogs, the Encyclopedia step buttons, and Examples, Tools and Emulators, where Enter or Space presses the button. Enter in Examples opens the example as a project.
 - Screen readers see the window as one app again and get the size of each text line.
 - Messages use real plurals instead of "(s)": "Replaced 1 match", "Replaced 3 matches in 2 files", rename and import warnings, and the README of an imported program. Polish uses the right forms (1 trafienie, 2 trafienia, 5 trafień), and an editor tab is always "zakładka".

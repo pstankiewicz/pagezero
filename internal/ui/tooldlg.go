@@ -50,6 +50,7 @@ type toolDlg struct {
 	fields []*tdField
 	focus  int
 	req    bool    // set the focus on the field next frame
+	shown  int     // preview lines the last frame drew
 	ring   dlgRing // Tab walks the fields, then the buttons
 	dirty  bool
 
@@ -713,7 +714,21 @@ func (s *state) layoutTool(gtx layout.Context) {
 	innerW := boxW - 2*pad
 	labelW := gtx.Dp(190)
 	titleH, lineH, btnH := s.textH(gtx, titleSp), s.textH(gtx, monoSp), gtx.Dp(28)
-	fixed := 2*pad + titleH + gap + len(td.fields)*(rowH+gtx.Dp(2)) + gap + lineH + gap + gap + btnH
+	// A label that does not fit the label column wraps (at most 3 lines) and
+	// its row grows, so the part that teaches the input is never cut.
+	bodyH := s.textH(gtx, bodySp)
+	rowHs := make([]int, len(td.fields))
+	labels := make([][]string, len(td.fields))
+	rowsH := 0
+	for i, f := range td.fields {
+		rowHs[i] = rowH
+		if s.textW(gtx, f.key, bodySp) > labelW {
+			labels[i] = s.wrapW(gtx, f.key, bodySp, labelW, 3)
+			rowHs[i] = max(rowH, len(labels[i])*bodyH+gtx.Dp(6))
+		}
+		rowsH += rowHs[i] + gtx.Dp(2)
+	}
+	fixed := 2*pad + titleH + gap + rowsH + gap + lineH + gap + gap + btnH
 	if len(td.swatch) > 0 {
 		fixed += gtx.Dp(24) + gap
 	}
@@ -721,6 +736,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 		fixed += gtx.Dp(36) + gap
 	}
 	nOut := max(min((win.Y-fixed-gtx.Dp(24))/lineH, len(td.out)), 0)
+	td.shown = nOut
 	boxH := fixed + nOut*lineH
 	y0 := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, y0, (win.X+boxW)/2, y0+boxH)
@@ -734,7 +750,8 @@ func (s *state) layoutTool(gtx layout.Context) {
 	s.drawText(gtx, image.Pt(x0, y), title, titleSp, tok().Text, innerW)
 	y += titleH + gap
 	for i, f := range td.fields {
-		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
+		rh := rowHs[i]
+		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rh)
 		for _, pe := range areaS(gtx, &f.row, r, pointer.Press, pointer.CursorPointer, sem{role: roleButton, label: s.tr.T(f.key), selected: i == td.focus}) {
 			if pe.Kind == pointer.Press {
 				td.focus, td.req = i, true
@@ -758,8 +775,16 @@ func (s *state) layoutTool(gtx layout.Context) {
 		if focused {
 			td.focus = i
 		}
-		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rowH)), f.key, bodySp, tok().TextSecondary, labelW)
-		in := image.Rect(x0+labelW, y, box.Max.X-pad, y+rowH)
+		if len(labels[i]) > 1 {
+			ly := y + (rh-len(labels[i])*bodyH)/2
+			for _, l := range labels[i] {
+				s.drawText(gtx, image.Pt(x0, ly), l, bodySp, tok().TextSecondary, labelW)
+				ly += bodyH
+			}
+		} else {
+			s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rh)), f.key, bodySp, tok().TextSecondary, labelW)
+		}
+		in := image.Rect(x0+labelW, y, box.Max.X-pad, y+rh)
 		fill(gtx, in, tok().Base)
 		if focused {
 			outline(gtx, in, tok().Focus)
@@ -780,14 +805,14 @@ func (s *state) layoutTool(gtx layout.Context) {
 			cl.Pop()
 			// A choice: its value, and chevrons at the right end (a
 			// click takes the next value, a right click the one before).
-			ic := min(gtx.Dp(14), rowH)
-			cy := y + (rowH-ic)/2
+			ic := min(gtx.Dp(14), rh)
+			cy := y + (rh-ic)/2
 			rx := in.Max.X - gtx.Dp(6) - 2*ic
 			icons.Draw(gtx.Ops, icons.ChevronLeft, image.Rect(rx, cy, rx+ic, cy+ic), tok().TextSecondary)
 			icons.Draw(gtx.Ops, icons.ChevronRight, image.Rect(rx+ic, cy, rx+2*ic, cy+ic), tok().TextSecondary)
-			s.drawText(gtx, image.Pt(in.Min.X+gtx.Dp(6), y+s.vcenter(gtx, bodySp, rowH)), f.opts[f.idx], bodySp, tok().Text, max(rx-in.Min.X-gtx.Dp(10), 0))
+			s.drawText(gtx, image.Pt(in.Min.X+gtx.Dp(6), y+s.vcenter(gtx, bodySp, rh)), f.opts[f.idx], bodySp, tok().Text, max(rx-in.Min.X-gtx.Dp(10), 0))
 		}
-		y += rowH + gtx.Dp(2)
+		y += rh + gtx.Dp(2)
 	}
 	y += gap
 	// The message.

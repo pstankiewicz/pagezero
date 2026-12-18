@@ -5759,6 +5759,13 @@ drawn while you do not use the editor.
 - **Live edit in VICE:** with a running program, enable `Live in VICE`, give
   an address (or a label of the last build), and each change is written to the
   emulator's memory.
+- **Keyboard and palette**: `Tab` and `Shift+Tab` walk the buttons around the
+  canvas (tools, flip, shift, mode switches, colour slots and the 16 swatches),
+  `Enter` or `Space` presses the one with the ring (`Shift+Enter` on a swatch
+  sets the paper of a bitmap), `Escape` goes back to the canvas. The command
+  palette has `Graphics: Shift Left/Right/Up/Down`, `Graphics: Next Colour`,
+  `Graphics: Previous Colour` (the chosen colour slot) and `Graphics: Toggle
+  Multicolour` (character sets).
 - **Export as PNG** (`Tools > Export Graphics as PNG...`).
 - **Sprite pointers** (`Tools > Export Sprite Pointers...`, for a sprite set): a tool
   dialog with its own fields: the address of the sprite blocks (a multiple of

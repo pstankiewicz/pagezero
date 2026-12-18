@@ -223,6 +223,16 @@ const (
 	CmdGfxNewFLI     Command = "gfx.newFLI"
 	CmdGfxConvertFLI Command = "gfx.convertFLI"
 
+	// The controls of the graphics editors that were mouse only: shift the
+	// picture, step the colour of the chosen slot, toggle multicolour.
+	CmdGfxShiftLeft  Command = "gfx.shiftLeft"
+	CmdGfxShiftRight Command = "gfx.shiftRight"
+	CmdGfxShiftUp    Command = "gfx.shiftUp"
+	CmdGfxShiftDown  Command = "gfx.shiftDown"
+	CmdGfxColourNext Command = "gfx.colourNext"
+	CmdGfxColourPrev Command = "gfx.colourPrev"
+	CmdGfxMulti      Command = "gfx.multicolour"
+
 	// The built-in tools of the Tools menu. The first four open a dialog;
 	// CmdToolHex and CmdToolDisasm open a file in the hex or the disassembly
 	// view; CmdToolLint checks the shown assembler file for slow code and
@@ -523,6 +533,7 @@ var AllCommands = []Command{
 	CmdViewScratchpad, CmdScratchpadRun, CmdScratchpadReset, CmdScratchpadCopy, CmdScratchpadSymbols,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers, CmdGfxD018,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportAsm, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
+	CmdGfxShiftLeft, CmdGfxShiftRight, CmdGfxShiftUp, CmdGfxShiftDown, CmdGfxColourNext, CmdGfxColourPrev, CmdGfxMulti,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolAnimTable, CmdToolMux, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
 	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpRoutines, CmdHelpGuidance, CmdHelpNextStep, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
 	CmdHelpAbout, CmdHelpKeymap,

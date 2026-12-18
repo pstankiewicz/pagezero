@@ -494,6 +494,27 @@ func (e *Editor) kindCtls(cs []ctl) ([]ctl, string) {
 	return cs, ""
 }
 
+// ShiftBy moves the picture (the region) by one step: dir 0 left, 1 right,
+// 2 up, 3 down, as the shift buttons do.
+func (e *Editor) ShiftBy(dir int) { actShift(e, dir&3) }
+
+// StepColour gives the chosen colour slot the next (d > 0) or the previous
+// colour of the 16.
+func (e *Editor) StepColour(d int) {
+	c := e.slotGet(e.currentTarget())
+	e.setSlotColour(((c+d)%16 + 16) % 16)
+}
+
+// ToggleMulti switches a character set between hires and multicolour; it
+// tells whether the kind has the switch.
+func (e *Editor) ToggleMulti() bool {
+	if e.Kind != KindCharset {
+		return false
+	}
+	actCharsetMulti(e, 0)
+	return true
+}
+
 func actCharsetMulti(e *Editor, _ int) {
 	e.assign(func() error { e.cs.SetMulti(!e.cs.Multi()); e.ink = min(e.ink, e.maxPen()); return nil })
 }
