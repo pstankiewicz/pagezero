@@ -36,7 +36,7 @@ func TestOpcodeExampleStartsWithOrigin(t *testing.T) {
 	}
 	// the INC example of the issue: code, rts, then the data
 	ex := opcodeExample(e, ACME)
-	want := "* = $c000\n        inc lo\n        bne skip\n        inc hi\nskip rts\nlo !byte 0\nhi !byte 0\n"
+	want := "* = $c000\n        inc lo\n        bne skip\n        inc hi\nskip lda lo\n        sta $d020\n        rts\nlo !byte 0\nhi !byte 0\n"
 	if ex != want {
 		t.Errorf("INC example %q, want %q", ex, want)
 	}

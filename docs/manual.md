@@ -773,6 +773,12 @@ the nvim-dap, Zed, Helix and VS Code settings above are not tested.
 5. `Debug > Start Debugging / Continue` (F5) starts it under the debugger:
    set breakpoints with F9 or a click in the gutter next to a line first.
 
+   A machine code program that loads somewhere other than $0801 (for example
+   `* = $c000`) has no BASIC `SYS` line, so VICE alone would not start it. Run and
+   Debug start it for you by typing `SYS 49152` (its load address) once VICE has
+   loaded it, and the status says so. If that is not possible, the status says
+   what to type, or to add a `SYS` line with `basicupstart`.
+
 With nothing open, the editor area shows a start screen: New Project, Open
 Folder, Open File, Try an Example, Tutorial, and a list of your recent folders.
 The buttons of New Project, Open Folder and Open File show their keys. Use the
@@ -4343,7 +4349,7 @@ and the versions stay under the old name.
 **Settings and limits.** `File > Settings`, row `Keep local history`, turns it
 on or off; `[history]` in `settings.toml` ([section 6](#6-settings)) sets `max_versions`
 (per file, 50), `max_days` (30) and `max_mb` (all files together, 200); the
-oldest versions go first. `File > Local History Actions > Clear Local History…`
+oldest versions go first (a binary copy larger than its share is still kept, until a newer one replaces it). `File > Local History Actions > Clear Local History…`
 deletes everything after a question that names the size.
 
 **Where it is kept.** In the cache folder of PageZero ([section 21](#21-where-files-live)), under

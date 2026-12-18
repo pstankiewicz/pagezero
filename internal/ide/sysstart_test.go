@@ -70,7 +70,7 @@ func TestSysStartTypesSysAfterTheLoad(t *testing.T) {
 	if err != nil || !ok || !launched {
 		t.Fatalf("ok=%v err=%v launched=%v", ok, err, launched)
 	}
-	if len(x.fed) != 1 || x.fed[0] != "sys 49152\r" {
+	if len(x.fed) != 1 || x.fed[0] != "SYS 49152\r" {
 		t.Fatalf("typed %q", x.fed)
 	}
 	if x.reads < 3 {
@@ -153,7 +153,7 @@ func TestMachineRunAtC000TypesSys(t *testing.T) {
 	if !st.SysStarted || st.SysStart != 0xC000 || st.NoStart {
 		t.Fatalf("status %+v", st)
 	}
-	if len(x.fed) != 1 || x.fed[0] != "sys 49152\r" {
+	if len(x.fed) != 1 || x.fed[0] != "SYS 49152\r" {
 		t.Fatalf("typed %q", x.fed)
 	}
 }
@@ -185,7 +185,7 @@ func TestMachineDebugAtC000TypesSys(t *testing.T) {
 	if st.SysStart != 0xC000 || st.NoStart {
 		t.Fatalf("status %+v", st)
 	}
-	if fake.Count(`KeyboardFeed "sys 49152\r"`) != 1 {
+	if fake.Count(`KeyboardFeed "SYS 49152\r"`) != 1 {
 		t.Fatalf("calls %q", fake.Calls())
 	}
 	r.ctl.Shutdown()

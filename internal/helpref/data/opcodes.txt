@@ -295,15 +295,17 @@ ex:
           rts
 = inc
 syn: INC address
-en: Adds one to a memory byte. It changes N and Z but not carry.
-pl: Dodaje jeden do bajtu w pamięci. Zmienia N i Z, ale nie przeniesienie.
+en: Adds one to a memory byte. It changes N and Z but not carry. In the example the counter is the byte at lo: look at it in the memory view, or at the border colour after each run.
+pl: Dodaje jeden do bajtu w pamięci. Zmienia N i Z, ale nie przeniesienie. W przykładzie licznikiem jest bajt pod lo: zobacz go w podglądzie pamięci albo po kolorze ramki po każdym uruchomieniu.
 err.en: No INC A on the NMOS 6502. It is a read-modify-write instruction. A 16-bit increment is INC lo, BNE skip, INC hi.
 err.pl: Na NMOS 6502 nie ma INC A. To instrukcja odczyt-modyfikacja-zapis. Inkrementacja 16-bitowa to INC lo, BNE skip, INC hi.
 ex:
           inc lo
           bne skip
           inc hi
-  skip rts
+  skip lda lo
+          sta $d020
+          rts
   lo {byte} 0
   hi {byte} 0
 = inx

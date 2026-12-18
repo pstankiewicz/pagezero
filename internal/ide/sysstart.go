@@ -117,7 +117,9 @@ func sysStart(ctx context.Context, x SysIO, t sysTarget, launch func() error) (b
 		return false, ctx.Err()
 	case <-time.After(sysSettle):
 	}
-	if err := x.Feed(ctx, fmt.Sprintf("sys %d\r", t.Addr)); err != nil {
+	// The keyboard feed is PETSCII: capitals are the unshifted letters that
+	// BASIC reads as a keyword (lower case would be shifted graphics).
+	if err := x.Feed(ctx, fmt.Sprintf("SYS %d\r", t.Addr)); err != nil {
 		return false, err
 	}
 	return true, nil
