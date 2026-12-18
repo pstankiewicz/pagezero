@@ -3057,6 +3057,11 @@ The one exception is the menu bar on a Mac, which is the system's.
     restarting the Mac) asks about unsaved files first, as File > Exit does
     on the other systems, and stops VICE. Cancel keeps PageZero open (a
     logout or restart is then cancelled).
+- **Command palette:** it scrolls when it holds more entries than fit (the
+  wheel, Up and Down) and a line under it counts them ("1-8 of 62"). It finds
+  commands by their words and by keywords ("quit" finds Exit,
+  "preferences" finds Settings), and it ignores Polish diacritics ("przelacz"
+  finds "przełącz").
 - **Toolbar:** one row under the menu bar (on a Mac, where the menus are in
   the system's menu bar, the top row of the window). `View > Show Toolbar`
   hides it; the session remembers that. It has:
@@ -3733,7 +3738,13 @@ the mode is off, nothing of it is loaded.
   - Editing: `:d :y :pu :m :t :co :j :> :< :norm :sort :retab :undo :redo
     :!`.
   - Folding: `:fold`.
-  - Information: `:reg :marks :jumps :changes :set :let mapleader`.
+  - Information: `:reg :marks :jumps :changes :set :let mapleader`. `:noh`
+    clears the search highlight. `:print` (`:p`), `:number` (`:nu`) and `:#`
+    show lines, with their numbers for the last two, and `:=` shows the
+    number of lines (or of the line in the range). `:mark a` (also `:k a`)
+    sets a mark and `:delm a` deletes one.
+  - Registers and repeats: `:@ r` and `:* r` run register `r` as keys (`:@`
+    alone uses the last one) and `:&` and `:&&` repeat the last `:s`.
   - Mappings: `:map`, `:noremap` and the `n v x o i c` variants, `:unmap`
     and `:mapclear`.
 - **Ex commands of the IDE:**
@@ -3766,7 +3777,8 @@ the mode is off, nothing of it is loaded.
     - `:dis $c000` (or a label) shows the address in the memory view of a
       debug session.
     - `:help` (and `K`) is the help of the word at the cursor. `gd` goes to
-      the definition.
+      the definition and `gr` lists the references.
+    - `:set vim`, `:set novim` and `:set invvim` switch the Vim mode.
   - Every palette command is also `:name`, with its identifier from section
     19 (for example `:view.minimap`, `:git.compare`).
   - A relative file name is looked up in the project folder, and without a
@@ -4176,6 +4188,8 @@ and take the snippet from the completion list (Tab or Enter), or run
 `Edit > Insert Snippet…` and choose one. The completion list marks snippets
 with `snippet:`, the name and a one-line preview of the body. The snippets of
 the file's language are offered; the list ends with the way to add your own.
+The list scrolls (the wheel, Up and Down) when it holds more entries than fit,
+and a line under it counts them, for example "1-8 of 62".
 
 **Filling it in.** The first tab stop is selected. `Tab` goes to the next stop
 and `Shift+Tab` to the previous one. A number that occurs more than once
@@ -4291,8 +4305,9 @@ editing now is not in the list until the next change.
 before a text save replaces a file that turned binary (`Overwrite` in
 [section 9.6](#96-changes-made-outside-the-editor)), before the first write of
 a `!binary` range tab, and when another program changes a file to binary
-content. The same size cap applies (2 MB), and nothing is kept when local
-history is off. Such a version is listed, but it is not shown as text: the
+content. The same size cap applies (2 MB), nothing is kept when local
+history is off, and the binary copies together use at most a fifth of the
+history store (the oldest go first). Such a version is listed, but it is not shown as text: the
 diff area says that the version is a copy of a file that was not text and
 cannot be shown, compared or copied, and `Compare with Current` and `Copy` are
 off for it, with the reason shown. Two buttons work on the exact bytes of such
@@ -4352,7 +4367,9 @@ sequence of editor actions and plays it back. Everything is under
   "Playing macro" mark in the status bar; click it or press Escape to stop.
 - **Save Macro…** (`edit.macroSave`) keeps the last macro under a name,
   **Play Saved Macro…** (`edit.macroRun`) picks one from a list and
-  **Manage Macros…** (`edit.macroManage`) renames or deletes them.
+  **Manage Macros…** (`edit.macroManage`) renames or deletes them. The list of
+  saved macros scrolls (the wheel, Up and Down) and a line under it counts the
+  entries, for example "1-8 of 62".
 
 Recorded: keys the editor handles (cursor moves, selections, Enter, Tab,
 Backspace, Delete, Ctrl or Cmd+D and the other multiple-cursor keys), typed text
@@ -7655,6 +7672,15 @@ headless tests and fakes; the points below were not tried on a real system.
   with Cmd+Alt+Shift on a Mac were not tried on a real keyboard; Local History
   after a Git discard was not tested against a real repository; mouse-driven
   selections in macros were not tried by hand.
+- **Saving and outside changes** (sections [9.4](#94-local-history) and
+  [9.6](#96-changes-made-outside-the-editor)): tested on macOS with headless
+  tests only. Not run on Windows: saving through a symbolic link (creating a
+  link needs a privilege there). Not run on a FAT or
+  exFAT volume: the check of file times that are only 2 seconds exact. Not run on Linux outside a container.
+  The detection of UTF-16 and UTF-32 files (they open read-only) was tested
+  with generated files only, not with files from real editors. No real `git pull`
+  or other program changed a file while the window was out of focus; the
+  tests change files from the test itself.
 - **Snippets, inline values, sticky scroll, breadcrumbs, the 6502 scratchpad
   and the Compare Packers, Flow, Variables Map and Local History panels** were
   driven by headless tests with synthetic events; no one looked at them by
