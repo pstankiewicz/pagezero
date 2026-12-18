@@ -4398,7 +4398,7 @@ tabs.
   tab has unsaved edits. `Keep mine` keeps your text, and your next save
   overwrites the disk version without a question (the version found on disk
   stays in the local history when it is on; with local history off, or for a
-  file over 2 MB, it is not kept). If the file changes on disk again, the next
+  file that is too big or binary, it is not kept). If the file changes on disk again, the next
   save asks the question below. `Reload (lose my edits)` takes the disk version, and
   your edits go to the local history first when it is on and the file is at
   most 2 MB; otherwise they are lost, and the status line says they were not
@@ -4420,8 +4420,8 @@ tabs.
   saved it, Save asks `File changed on disk` with `Reload (lose my edits)`,
   `Overwrite` and `Cancel` (the default). `Overwrite` replaces the disk
   version with yours. The question says the replaced version stays in the
-  local history only when it will: with local history off, or for a file over
-  2 MB, it says plainly that the version will not be kept. When you answer `File changed on disk` or `File is
+  local history only when it will: with local history off, or for a file that
+  is too big or binary, it says plainly that the version will not be kept. When you answer `File changed on disk` or `File is
   gone` with `Overwrite`, `Save as new file` or `Reload`, whatever started
   the save carries on: a quit, a tab close, Build, Run, Apply Changes, Save All
   and `:wq`.
@@ -4456,6 +4456,12 @@ says what went wrong when it cannot save:
 - `Save all` in the quit dialog also asks for a name for each new file that
   was never saved (Untitled), one `Save As` after the other; when all are
   saved, the quit goes on. Cancel in a `Save As` stops the quit.
+- `File > Save All` does the same: it asks `Save As` for each new Untitled
+  tab in turn, Cancel stops, and the status line lists the saved names (the
+  first four, then `...`).
+- The question about unsaved work (on quit, close project, switch project and
+  Close All) lists documents, picture and disk tabs, hex or binary tabs and the
+  sound effects of the Effects tab; `Save all` saves every one of them.
 - `:w!` saves a read-only file without asking. It still asks about a link that
   leaves the project and about a newer version of the file on disk.
 
@@ -6571,7 +6577,11 @@ effect the voice, note, length, gate, waveform steps, ADSR, a moving pulse
 width, a filter, an arpeggio and a slide. Keys: Up and Down choose a field,
 Left and Right change it (Shift: ten times), Enter acts, Space plays, `S`
 saves, `G` writes the export, `N` new, `D` copy, `X` delete, `[` and `]`
-choose the effect. `Export Sound Effects Player` writes
+choose the effect. Mod+Z undoes and Mod+Shift+Z redoes (Cmd on a Mac, Ctrl
+elsewhere): `N`, `D`, `X`, a changed value, a rename and a click on a field
+are each one step, and the last 200 steps are kept. Quit, close project,
+switch project and Close All ask about unsaved effects, and `Save all` in that
+question saves them. `Export Sound Effects Player` writes
 `music/sfx_player.asm` (ACME, 64tass or KickAssembler syntax), `.s` (ca65),
 `.c` (cc65) or `.bas` (BASIC with `POKE`). Space plays the effect through the
 SID emulation.
