@@ -182,7 +182,8 @@ func (s *state) extCheckAll() {
 			jobs = append(jobs, j)
 		}
 	}
-	if len(jobs) == 0 {
+	bjobs := s.binJobs()
+	if len(jobs) == 0 && len(bjobs) == 0 {
 		return
 	}
 	s.ext.busy = true
@@ -211,10 +212,19 @@ func (s *state) extCheckAll() {
 				}
 			}
 		}
+		var bres []binResult
+		for _, j := range bjobs {
+			if r, ok := binCheck(j); ok {
+				bres = append(bres, r)
+			}
+		}
 		return func() {
 			s.ext.busy = false
 			for _, r := range res {
 				s.extApply(r)
+			}
+			for _, r := range bres {
+				s.binExtApply(r)
 			}
 		}
 	})

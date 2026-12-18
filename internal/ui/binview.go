@@ -52,6 +52,8 @@ type binTab struct {
 	chg   hit // the Change type button
 	note  string
 	lastY int
+
+	fg binFile // what the tab knows of its file on disk (binguard.go)
 }
 
 func (t *binTab) title() string {
@@ -81,6 +83,7 @@ func (s *state) openBin(path string, disasm bool) bool {
 		return false
 	}
 	bt := &binTab{doc: doc, cpu: s.cpuVariant()}
+	bt.fg.track(path)
 	bt.setMode(disasm && doc.IsPRG())
 	s.insertTab(s.fgroup(), &tab{bt: bt})
 	s.recordRecent(path, false)
@@ -232,7 +235,11 @@ func (s *state) saveBin(t *binTab) bool {
 		s.status = s.tr.T("hex_capped")
 		return false
 	}
-	if err := t.doc.Save(gfxed.WriteFileAtomic); err != nil {
+	b := s.hexSubject(t)
+	if s.binSaveAsks(b) {
+		return false
+	}
+	if err := s.binWrite(b, func() error { return t.doc.Save(gfxed.WriteFileAtomic) }); err != nil {
 		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(t.doc.Path), "Err": s.osErrText(err)})
 		return false
 	}

@@ -328,11 +328,19 @@ func (s *state) saveTab(t *tab) bool {
 // saveAs saves the shown document under a new name.
 func (s *state) saveAsCurrent() {
 	t := s.fgroup().cur()
-	if t == nil || t.od == nil {
+	switch {
+	case t == nil:
+	case t.od != nil:
+		s.saveAsDoc(t.od, nil)
+	case t.gt != nil && t.gt.link == nil && t.gt.bin == nil:
+		s.askSaveGfxAs(t.gt, nil)
+	case t.bt != nil:
+		s.binSaveAs(t.bt)
+	case t.dt != nil:
+		s.diskSaveAs(t.dt.diskModel)
+	default:
 		s.status = s.tr.T("status_save_as_code")
-		return
 	}
-	s.saveAsDoc(t.od, nil)
 }
 
 // newUntitled opens an empty document in a tab.

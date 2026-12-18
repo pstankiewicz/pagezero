@@ -35,6 +35,7 @@ var unsavedExempt = map[string]string{
 	"xrayState":   "a redraw flag of the x-ray view",
 	"projectTree": "a redraw flag of the file tree",
 	"tab":         "asks its own document, which is registered",
+	"binSubject":  "a view of a graphics, hex or disk tab, which are registered",
 	"gitPanel":    "a refresh is wanted",
 	"toolDlg":     "a field of the settings dialog was touched; the dialog asks on its own",
 }

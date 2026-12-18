@@ -67,6 +67,10 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- Saving a picture, hex or disk image tab keeps a symbolic link (the target is written) and asks once before it writes a read-only file or a link that leaves the project, as a text save does.
+- Picture, hex and disk image tabs notice outside changes: an unchanged tab reloads when the window gets the focus, a tab with unsaved edits asks, and a save over a file that changed outside asks first. The IDE's own writes are refused over a hex or disk tab with unsaved edits.
+- Build and Run save every changed tab that has a file, including pictures, hex, disk images and sound effects. A failed save stops the build and says why.
+- File > Save As works in picture, hex and disk image tabs; the tab follows the new file. For a picture that is part of code it is disabled with the reason.
 - Settings: Space typed in the search box no longer flips the selected setting; while a search is typed, Space is text only.
 - A hint toast no longer covers the buttons of a tool dialog in a short window; it waits until the dialog closes, and the Table dialog keeps its preview.
 - Long labels of the tool dialogs (Gradient colours, Multiplexer new file) wrap instead of ending with an ellipsis, in English and Polish.

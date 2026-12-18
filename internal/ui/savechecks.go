@@ -85,16 +85,28 @@ func (s *state) saveAsks(od *openDoc) bool {
 // saveQuestion asks a Yes/Cancel question of a save; yes runs ok and saves
 // again, carrying on the flow the save is part of.
 func (s *state) saveQuestion(od *openDoc, title, msg, yes string, ok func()) {
+	s.saveQuestionFn(title, msg, yes,
+		func() bool {
+			if !s.hasDocument(od) {
+				return false
+			}
+			ok()
+			return true
+		}, func() bool { return s.saveDoc(od) })
+}
+
+// saveQuestionFn is saveQuestion for any saver: ok records the answer and
+// reports whether the thing to save is still there; save then saves again.
+func (s *state) saveQuestionFn(title, msg, yes string, ok func() bool, save func() bool) {
 	then := s.ext.then
 	s.ext.then = nil
 	s.showModal(title, msg,
 		modalBtn{label: yes, danger: true, act: func() {
-			if !s.hasDocument(od) {
+			if !ok() {
 				return
 			}
-			ok()
 			s.ext.then = then
-			saved := s.saveDoc(od)
+			saved := save()
 			s.ext.then = nil
 			if saved && then != nil {
 				s.extResume(then)
