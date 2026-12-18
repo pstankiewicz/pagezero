@@ -72,6 +72,8 @@ const (
 	blobExt        = ".v"
 	indexVersion   = 1
 	binarySniffLen = 8192
+	// binaryShare: binary safety copies may use 1/binaryShare of the store.
+	binaryShare = 5
 )
 
 // WithDefaults fills the zero fields.
@@ -241,7 +243,23 @@ func (s *Store) Add(key, name string, data []byte, a Action) bool {
 	if s == nil || s.dir == "" || !validKey(key) || Skip(data) != "" {
 		return false
 	}
-	return s.add(key, name, data, a, false)
+	return s.add(key, name, data, a, false, false)
+}
+
+// AddSafe is Add for a copy made right before a write replaces the file: it
+// takes text and content that is not text (kept as Binary, see AddBinary).
+// When the write queue is full the copy is written at once, so a copy that
+// was promised is never dropped. It reports false only for content that
+// cannot be kept (too large, or an unusable key).
+func (s *Store) AddSafe(key, name string, data []byte, a Action) bool {
+	if s == nil || s.dir == "" || !validKey(key) || len(data) > MaxFileBytes {
+		return false
+	}
+	binary := bytes.IndexByte(data[:min(len(data), binarySniffLen)], 0) >= 0
+	if !binary && Skip(data) != "" {
+		return false
+	}
+	return s.add(key, name, data, a, binary, true)
 }
 
 // AddBinary is Add for a safety copy of a file that is not text, made right
@@ -251,10 +269,12 @@ func (s *Store) AddBinary(key, name string, data []byte, a Action) bool {
 	if s == nil || s.dir == "" || !validKey(key) || len(data) > MaxFileBytes {
 		return false
 	}
-	return s.add(key, name, data, a, true)
+	return s.add(key, name, data, a, true, false)
 }
 
-func (s *Store) add(key, name string, data []byte, a Action, binary bool) bool {
+// add queues a job. With force a full queue does not refuse it: the job is
+// written in the caller's goroutine (its size is capped by the callers).
+func (s *Store) add(key, name string, data []byte, a Action, binary, force bool) bool {
 	if !a.valid() {
 		a = ActionSave
 	}
@@ -262,10 +282,15 @@ func (s *Store) add(key, name string, data []byte, a Action, binary bool) bool {
 		name = name[:maxNameLen]
 	}
 	s.qmu.Lock()
-	defer s.qmu.Unlock()
 	if s.qbytes+len(data) > MaxQueueBytes {
-		return false
+		s.qmu.Unlock()
+		if !force {
+			return false
+		}
+		s.write(job{key: key, name: name, data: data, action: a, now: s.Now(), binary: binary})
+		return true
 	}
+	defer s.qmu.Unlock()
 	s.queue = append(s.queue, job{key: key, name: name, data: data, action: a, now: s.Now(), binary: binary})
 	s.qbytes += len(data)
 	if !s.running {
@@ -346,7 +371,7 @@ func (s *Store) write(j job) {
 	}
 	s.total += added - removed
 	s.since++
-	if s.since >= pruneEvery || s.total > int64(s.limits.MaxMB)<<20 {
+	if s.since >= pruneEvery || j.binary || s.total > int64(s.limits.MaxMB)<<20 {
 		s.pruneAllLocked(j.now)
 	}
 }
@@ -521,6 +546,36 @@ func (s *Store) pruneAllLocked(now time.Time) {
 		return n
 	}
 	limit := int64(s.limits.MaxMB) << 20
+	// Binary safety copies have their own share, so they cannot push the text
+	// history out: the oldest binary copies go first.
+	binSize := func() int64 {
+		var n int64
+		for _, d := range all {
+			seen := map[string]bool{}
+			for _, v := range d.idx.Versions {
+				if v.B && !seen[v.H] {
+					seen[v.H] = true
+					n += int64(v.N)
+				}
+			}
+		}
+		return n
+	}
+	for binSize() > limit/binaryShare {
+		var oldest *dirIdx
+		oi := -1
+		for _, d := range all {
+			for i, v := range d.idx.Versions {
+				if v.B && (oldest == nil || v.T < oldest.idx.Versions[oi].T) {
+					oldest, oi = d, i
+				}
+			}
+		}
+		if oldest == nil {
+			break
+		}
+		oldest.idx.Versions = append(oldest.idx.Versions[:oi:oi], oldest.idx.Versions[oi+1:]...)
+	}
 	for total := size(); total > limit; total = size() {
 		var oldest *dirIdx
 		for _, d := range all {

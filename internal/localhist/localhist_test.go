@@ -362,3 +362,55 @@ func TestAddBinarySafetyCopy(t *testing.T) {
 		t.Fatalf("after reopen %+v", vs2)
 	}
 }
+
+// Binary safety copies have a bounded share: they evict their own oldest
+// copies and leave the text history alone.
+func TestBinaryShareKeepsTextHistory(t *testing.T) {
+	s := newStore(t)
+	s.SetLimits(Limits{MaxMB: 1}) // binary share: about 200 KB
+	text := Key("", "/a/text.asm")
+	s.Add(text, "text.asm", bytes.Repeat([]byte("lda #1\n"), 10000), ActionSave) // 70 KB
+	base := time.Now()
+	for i := 0; i < 6; i++ {
+		now := base.Add(time.Duration(i) * time.Second)
+		s.Now = func() time.Time { return now }
+		blob := bytes.Repeat([]byte{byte(i + 1)}, 100<<10)
+		blob[0] = 0
+		if !s.AddBinary(Key("", "/a/b"+string(rune('0'+i))+".bin"), "b", blob, ActionSave) {
+			t.Fatal("not queued")
+		}
+		s.Wait()
+	}
+	if n := len(s.Versions(text)); n != 1 {
+		t.Fatalf("text versions %d, want 1", n)
+	}
+	kept := 0
+	for i := 0; i < 6; i++ {
+		kept += len(s.Versions(Key("", "/a/b"+string(rune('0'+i))+".bin")))
+	}
+	if kept < 1 || kept > 2 {
+		t.Fatalf("%d binary copies kept, want 1 or 2", kept)
+	}
+	if v := s.Versions(Key("", "/a/b5.bin")); len(v) != 1 {
+		t.Fatalf("newest binary copy lost: %+v", v)
+	}
+}
+
+// With a full write queue a safety copy is written at once, not dropped.
+func TestAddSafeFullQueueWritesNow(t *testing.T) {
+	s := newStore(t)
+	k := Key("", "/a/x.bin")
+	s.qmu.Lock()
+	s.qbytes = MaxQueueBytes
+	s.qmu.Unlock()
+	if s.Add(Key("", "/a/y.asm"), "y", []byte("x"), ActionSave) {
+		t.Fatal("Add queued past the cap")
+	}
+	if !s.AddSafe(k, "x.bin", []byte{0, 1, 2}, ActionReplace) {
+		t.Fatal("AddSafe refused")
+	}
+	vs := s.Versions(k)
+	if len(vs) != 1 || !vs[0].Binary {
+		t.Fatalf("versions %+v", vs)
+	}
+}

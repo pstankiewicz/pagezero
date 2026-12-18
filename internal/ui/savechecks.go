@@ -158,9 +158,14 @@ func (s *state) saveAsToast(od *openDoc) {
 	}}})
 }
 
-// mixedNotice tells once per tab that a save made the line endings uniform.
+// mixedNotice says that a save made the line endings uniform: always in the
+// status, and once per tab as a toast.
 func (s *state) mixedNotice(od *openDoc, mixed bool, eol string) {
-	if !mixed || od.mixedNoted {
+	if !mixed {
+		return
+	}
+	s.status = s.tr.TF("status_saved_mixed_eol", map[string]any{"EOL": eol})
+	if od.mixedNoted {
 		return
 	}
 	od.mixedNoted = true

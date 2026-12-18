@@ -308,6 +308,9 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 	case "wq", "xit":
 		// The answer to a "File changed on disk" question runs this again.
 		s.extResume(func() {
+			if c.Args == "" {
+				s.forceReadOnly(od, c.Bang)
+			}
 			if c.Args != "" {
 				if !s.vimWrite(od, c.Args, c.Bang) {
 					return
@@ -438,8 +441,11 @@ func (s *state) vimQuit(g *group, t *tab, bang bool) {
 
 // vimDropAll is ":qa!": every tab closes and changes are lost.
 func (s *state) vimDropAll() {
+	s.keepDiscarded(s.unsavedDirty())
 	for _, g := range s.groups() {
-		for len(g.tabs) > 0 {
+		// Counted: dropping the last tab adds an Untitled one, which must not
+		// keep the loop alive.
+		for n := len(g.tabs); n > 0 && len(g.tabs) > 0; n-- {
 			s.dropTab(g, len(g.tabs)-1)
 		}
 	}
@@ -532,7 +538,7 @@ func (s *state) vimReload(od *openDoc) {
 	if dirty {
 		s.status = s.reloadedLostMsg(kept, name)
 	} else {
-		s.status = s.tr.TF("ext_status_reloaded", name)
+		s.status = s.tr.TF("status_reloaded_disk", name)
 	}
 }
 

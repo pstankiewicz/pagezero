@@ -62,7 +62,11 @@ func (s *state) reloadCmd() {
 			s.binReloadFailed(cur, err)
 			return
 		}
-		s.status = s.tr.TF("ext_status_reloaded", name)
+		if b.dirty {
+			s.status = s.tr.TF("status_reloaded_dropped", name)
+		} else {
+			s.status = s.tr.TF("status_reloaded_disk", name)
+		}
 	}
 	if !b.dirty {
 		run()
@@ -97,7 +101,7 @@ func (s *state) reloadDocCmd(od *openDoc) {
 		if dirty {
 			s.status = s.reloadedLostMsg(kept, name)
 		} else {
-			s.status = s.tr.TF("ext_status_reloaded", name)
+			s.status = s.tr.TF("status_reloaded_disk", name)
 		}
 	}
 	if !od.doc.Buf.Modified() {
