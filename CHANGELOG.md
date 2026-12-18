@@ -55,6 +55,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 #### Other
 
+- The Effects editor has undo and redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). `N`, `D`, `X`, a changed value, a rename and a click are each one step; 200 steps are kept. See manual section 15.8.
 - New Tile/Map Project has presets 4x2 and 2x4; the buttons wrap onto a second row in a narrow window.
 
 ### Changed
@@ -83,10 +84,15 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Save All, Build, Run, Apply and `:wqall` ask the same questions as Save; several at once make one question. `Save all` in the quit dialog asks for a name for new unsaved files.
 - Save after undoing past an outside reload asks before it overwrites the outside version, which stays in the local history. A failed save names the folder or the file and offers Save As. A file with mixed line endings gives one notice per tab.
 - Extra cursors and selections are kept when an open file is reloaded after an outside change.
-- The Effects editor has undo and redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). `N`, `D`, `X`, a changed value, a rename and a click are each one step; 200 steps are kept. See manual section 15.8.
 - Quit, close project, switch project and Close All ask about unsaved sound effects and hex or binary tab edits, not only documents; `Save all` in that question saves them too.
-- File > Save All asks Save As for each new Untitled tab in turn; Cancel stops, and the status line lists the saved names.
+- File > Save All asks Save As for each new Untitled tab in turn; Cancel stops, and after the walk the status line lists the saved names, a new tab under the name you gave it.
 - The message that a replaced version is not kept in local history now says the file is too big or binary.
+- Closing a new Untitled tab with Save, or `:wq` on it, asks for a name and then closes the tab; Cancel keeps it.
+- The unsaved question tells same-named files apart (`main.asm (src)`, `main.asm (lib)`), and Don't Save keeps the discarded text in local history; the question says so only when it will be kept.
+- A file with zero bytes or a UTF-16 or UTF-32 byte order mark opens read-only with an Open as hex button, and no text save rewrites it.
+- Save all at quit with a failing Effects save says why in the status line and a toast, and the quit stops.
+- Edit > Undo and Redo follow the shown tab: off for a text tab with nothing to undo, on in hex, picture, disk and Effects tabs that can undo.
+- The Effects hint line in a wide window shows Z undo; the Polish names of Sticky scroll are Polish ("Przypięte zakresy").
 - The find bar (replace field, filter, Replace in Files) is reachable by Tab.
 - Buttons that act on a selected item are off when a list is empty. An Encyclopedia search with no result clears the entry.
 - After a question closes, the keyboard returns to the field that had it.

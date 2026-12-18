@@ -290,7 +290,7 @@ func TestEditUndoStateGraphicsTab(t *testing.T) {
 	if ok, _ := h.s.cmdState("edit.undo"); ok {
 		t.Fatal("undo enabled without a change")
 	}
-	h.s.fgroup().cur().view().FlipH()
+	h.s.fgroup().cur().view().AddChar()
 	if ok, _ := h.s.cmdState("edit.undo"); !ok {
 		t.Fatal("undo disabled after a change")
 	}
