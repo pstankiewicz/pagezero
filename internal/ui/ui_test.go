@@ -214,9 +214,12 @@ func TestOpenProjectFolderBuildsAndShowsProblems(t *testing.T) {
 	h.s.ed.SetCaret(0)
 	rows := h.s.panel.headerH + panelRows*h.s.panel.rowH
 	y := h.size.Y - 24 - rows + h.s.panel.headerH + h.s.panel.rowH/2
-	h.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: f32.Pt(float32(h.s.mainOrg.X+100), float32(y))})
-	h.frame()
-	h.frame()
+	// A click selects the row; a double click jumps (ux-principles 6.3).
+	for i := 0; i < 2; i++ {
+		h.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: f32.Pt(float32(h.s.mainOrg.X+100), float32(y))})
+		h.frame()
+		h.frame()
+	}
 	if line, _ := h.s.ed.Caret(); line != 2 {
 		t.Fatalf("click: caret on line %d, want 2", line)
 	}

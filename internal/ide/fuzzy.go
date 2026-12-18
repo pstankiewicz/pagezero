@@ -374,33 +374,8 @@ func MatchQuality(pattern, text string, pos []int) int {
 		}
 		return QualityScattered
 	}
-	// With a space in the pattern ("ed fi") each token may be several
-	// letters from a word start. Matched separators are not letters.
-	startAt := make(map[int]bool, len(start))
-	off := 0
-	i := 0
-	for _, r := range text {
-		if i >= len(start) {
-			break
-		}
-		if start[i] {
-			startAt[off] = true
-		}
-		off += utf8.RuneLen(r)
-		i++
-	}
-	for n, p := range pos {
-		r, _ := utf8.DecodeRuneInString(text[p:])
-		if isSep(r) {
-			continue
-		}
-		if n > 0 && p == pos[n-1]+runeLenAt(text, pos[n-1]) {
-			continue
-		}
-		if !startAt[p] {
-			return QualityScattered
-		}
-	}
+	// With a space in the pattern ("splt rt") each token is its own short
+	// search: Fuzzy already keeps its letters in one word or at word starts.
 	return QualityWordStarts
 }
 
