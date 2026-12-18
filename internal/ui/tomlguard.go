@@ -91,7 +91,7 @@ func (s *state) writeBlocked(abs string) string {
 		}
 	}
 	for _, b := range s.binSubjects() {
-		if b.dirty && sameFile(b.path, abs) {
+		if b.dirty && sameFile(b.path, abs) && !(b.g == &s.mus.sfx.fg && s.mus.sfx.writing) {
 			return s.tr.TF("replace_open_dirty", map[string]any{"Name": filepath.Base(abs)})
 		}
 	}

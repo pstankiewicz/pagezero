@@ -52,6 +52,9 @@ type sfxUI struct {
 	// error, too big, unreadable): the bank shown is the default one, and a
 	// save replaces the file only after the user said so (replaceOK).
 	bad, replaceOK bool
+	// writing is set while the bank writes its own file (the write guard must
+	// not take the bank for another writer).
+	writing bool
 	// asking is set while a save question of this bank is on the screen.
 	asking bool
 	// fg is what the bank knows of its file on disk, for the save questions
@@ -479,7 +482,9 @@ func (s *state) sfxSave() {
 	if s.sfxCRLF(path) {
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
+	f.writing = true
 	err := s.guardedWriteFile(path, []byte(text), 0o644)
+	f.writing = false
 	if isWriteRefused(err) {
 		m.note = s.status // the guard says why
 		return

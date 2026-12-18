@@ -391,7 +391,7 @@ func TestSaveAllCmdContinuesAfterOverwrite(t *testing.T) {
 		t.Fatal("expected the question")
 	}
 	h.s.modal.btns[1].act()
-	if od.doc.Buf.Modified() || h.s.status != h.s.tr.T("status_saved") {
+	if od.doc.Buf.Modified() || h.s.status != "Saved: inc.asm" {
 		t.Fatalf("not saved: status %q", h.s.status)
 	}
 }
