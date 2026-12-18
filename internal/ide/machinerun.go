@@ -90,12 +90,15 @@ func (c *Controller) startMachineWatch(ctx context.Context, sess Session, res *b
 	return w
 }
 
-// lastRunFaulted reports whether the watch of the last run saw a machine
-// code error. Such an emulator is not reused: its CPU may be jammed or its
-// program still running wild (a stack wrapping round), and that program
-// would hit the next run's checkpoints before the autostart resets it.
-func (c *Controller) lastRunFaulted() bool {
+// takeFault reports whether the watch of the last run saw a machine code
+// error, and forgets it. Such an emulator is not reused: its CPU may be
+// jammed or its program still running wild (a stack wrapping round), and
+// that program would hit the next run's checkpoints before the autostart
+// resets it. A later run, watched or not, starts from a clean slate.
+func (c *Controller) takeFault() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.faultGen != 0 && c.faultGen == c.runGen
+	f := c.faultGen != 0 && c.faultGen == c.runGen
+	c.faultGen = 0
+	return f
 }

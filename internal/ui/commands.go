@@ -447,6 +447,9 @@ func (s *state) describe(st ide.Status) string {
 		if st.SysWaiting {
 			return s.tr.T("status_sys_waiting")
 		}
+		if st.ReleaseFailed {
+			return s.tr.T("status_release_failed")
+		}
 		return s.tr.T("status_launching")
 	case ide.KindRunning:
 		if st.MEGA65 && st.MEGA65Onboarding {

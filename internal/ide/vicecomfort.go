@@ -225,7 +225,14 @@ func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Jo
 		return fail(ErrNoReload)
 	}
 	d.reloaded(ctx, res)
-	if err := c.restartDebug(d, res, inject); err != nil {
+	err = c.restartDebug(ctx, d, res, inject)
+	c.mu.Lock()
+	gone = c.sess != l
+	c.mu.Unlock()
+	if ctx.Err() != nil || gone {
+		return func(st *Status) { st.Kind = KindCancelled } // stopped meanwhile
+	}
+	if err != nil {
 		return fail(err)
 	}
 	return func(st *Status) {
@@ -236,8 +243,8 @@ func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Jo
 }
 
 // restartDebug starts the program again inside the running debug session.
-func (c *Controller) restartDebug(d *Debug, res *build.Result, inject bool) error {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.Result, inject bool) error {
+	ctx, cancel := context.WithTimeout(jobCtx, callTimeout)
 	defer cancel()
 	var err error
 	var t sysTarget
@@ -251,7 +258,9 @@ func (c *Controller) restartDebug(d *Debug, res *build.Result, inject bool) erro
 			so.StartAddr, so.HasStartAddr = t.Addr, true
 			// The wait for the load has its own budget (sysLoadWait), not
 			// what is left of the autostart's.
-			sysDone, err = sysStart(context.Background(), debugSysIO{d.sess}, t, func() error { return d.sess.Autostart(ctx, res.Output, so) }, c.sysWaiting)
+			sysDone, err = sysStart(jobCtx, debugSysIO{d.sess}, t, func() error { return d.sess.Autostart(ctx, res.Output, so) }, func() {
+				c.publish(func(st *Status) { st.Kind, st.SysWaiting = KindRunning, true }, false)
+			})
 		} else {
 			err = d.sess.Autostart(ctx, res.Output, so)
 		}
