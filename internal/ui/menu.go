@@ -562,7 +562,8 @@ func (s *state) initMenu() {
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
 				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,
 				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
-				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdToolAnimTable, ide.CmdToolMux, ide.CmdGfxD018, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportAsm, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary))
+				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdToolAnimTable, ide.CmdToolMux, ide.CmdGfxD018, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportAsm, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary), sepItem,
+				cmds(ide.CmdGfxShiftLeft, ide.CmdGfxShiftRight, ide.CmdGfxShiftUp, ide.CmdGfxShiftDown, ide.CmdGfxColourNext, ide.CmdGfxColourPrev, ide.CmdGfxMulti))
 		}},
 		{s.tr.T("menu_music"), func() []menuItem {
 			return join(cmds(ide.CmdMusicToggle, ide.CmdSFXToggle), sepItem,
