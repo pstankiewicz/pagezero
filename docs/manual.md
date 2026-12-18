@@ -1476,7 +1476,9 @@ interrupt handlers that do not save the registers, do not acknowledge the
 interrupt (`$D019`, `$DC0D`) or end with `rts`, self-modifying code that
 writes to a bad address, segments over BASIC, I/O or the KERNAL, and
 undocumented opcodes where the assembler does not take them, and a program with
-no start address (the quick fix adds `* = $c000` at the top). A target is checked as a
+no start address (the quick fix adds `* = $c000` at the top; the Problems
+panel lists it once, as an error, in the language of the interface, in place of
+the built-in assembler's English line). A target is checked as a
 whole: names the other files define (also the files it includes) and a CPU
 directive in any of them count for every file, so an undefined label or an
 undocumented opcode is reported in the file that uses it. If an include
@@ -4315,11 +4317,13 @@ editing now is not in the list until the next change.
 **Binary safety copies.** A file that is not text (a zero byte in the first
 8 KB) is still copied, as a version marked binary, in these cases: right
 before a text save replaces a file that turned binary (`Overwrite` in
-[section 9.6](#96-changes-made-outside-the-editor)), before the first write of
-a `!binary` range tab, and when another program changes a file to binary
-content. The same size cap applies (2 MB), nothing is kept when local
-history is off, and the binary copies together use at most a fifth of the
-history store (the oldest go first). Such a version is listed, but it is not shown as text: the
+[section 9.6](#96-changes-made-outside-the-editor)), before Save As, `:w! name`,
+`:saveas!` and Replace in Files write over a binary file, before the first
+write of a `!binary` range tab, and when another program changes a file to
+binary content. The same size cap applies (2 MB) and nothing is kept when
+local history is off. The binary copies together use at most a fifth of the
+history store, and the oldest go first; the newest binary copy of a file is
+the exception and is always kept. Such a version is listed, but it is not shown as text: the
 diff area says that the version is a copy of a file that was not text and
 cannot be shown, compared or copied, and `Compare with Current` and `Copy` are
 off for it, with the reason shown. Two buttons work on the exact bytes of such
@@ -6372,7 +6376,7 @@ the cursor is a character and the status bar says `Character 12,5`.
   buttons says which scheme the stepper uses.
 - **Small windows**: in a tile/map project the bars above the map scroll
   (wheel, or `Tab` to a control, which scrolls to it) when the window is low,
-  so the map keeps at least 160 px (or 40 % of the editor) of height.
+  so the map keeps at least 160 dp of height, or 40 % of the editor if that is less.
 - **Multiplexer panel**: the list of placements and the graph are two stops of
   the ring. In the list, `Up`, `Down`, `Home` and `End` choose a placement and
   `Enter` selects the raster line it starts on; in the graph, `Left`, `Right`,
