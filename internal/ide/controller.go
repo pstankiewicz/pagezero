@@ -562,11 +562,14 @@ type Controller struct {
 
 	mu     sync.Mutex
 	runGen uint64 // grows with every watched BASIC run (basicrun.go)
-	st     Status
-	busy   bool
-	cancel context.CancelFunc
-	sess   *live
-	shut   bool
+	// faultGen is the runGen of the last machine code run whose watch
+	// reported an error (machinerun.go): its emulator is not reused.
+	faultGen uint64
+	st       Status
+	busy     bool
+	cancel   context.CancelFunc
+	sess     *live
+	shut     bool
 
 	// mon is held by every job that talks to a plain run's emulator through
 	// the binary monitor and then lets the CPU run (Resume): live memory
@@ -1033,7 +1036,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if (set.Emulator.Reuse || job.Restart) && !job.Debug && loader == "" && res.Loader == "" && !isCartRun(res) && res.Guest == nil && c.deps.StartProgram != nil {
 		// The watch of the last run lets go of the monitor's events first;
 		// when it cannot, a fresh emulator is started instead.
-		if l := c.reusable(); l != nil && l.sig == sig && c.releaseWatch(ctx, l) == nil {
+		if l := c.reusable(); l != nil && l.sig == sig && !c.lastRunFaulted() && c.releaseWatch(ctx, l) == nil {
 			reused = l
 		}
 	}

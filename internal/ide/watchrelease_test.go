@@ -118,3 +118,41 @@ func TestRunLaunchesWhenTheOldWatchCannotBeReleased(t *testing.T) {
 		t.Fatalf("order %q", got)
 	}
 }
+
+// After a machine code run whose watch saw an error (a jammed CPU, a stack
+// running wild) the next run starts a fresh emulator; after a clean run it
+// reuses the open one.
+func TestMachineRunAfterAnErrorStartsAFreshEmulator(t *testing.T) {
+	r, opts, starts := machineRig(t, nil)
+	r.start(true)
+	r.wait("first run", func(st Status) bool { return idle(st) && st.Kind == KindRunning })
+	s1 := <-r.sessions
+	<-starts
+	opt := <-opts
+	seq := r.ctl.Status().Seq
+	r.start(true)
+	r.wait("clean rerun", func(st Status) bool { return idle(st) && st.Kind == KindRunning && st.Seq > seq })
+	if len(r.sessions) != 0 {
+		t.Fatal("a clean run did not reuse the emulator")
+	}
+	<-starts
+	opt = <-opts
+	opt.Notify(debugger.MachineEvent{Kind: debugger.MachineJAM, PC: 0x080E, Caller: -1, From: -1})
+	r.wait("the error", func(st Status) bool { return len(st.Runtime) == 1 })
+	seq = r.ctl.Status().Seq
+	r.start(true)
+	select {
+	case s2 := <-r.sessions:
+		if s2 == s1 {
+			t.Fatal("the same emulator")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the emulator of a failed run was reused")
+	}
+	r.wait("run after the error", func(st Status) bool { return idle(st) && st.Kind == KindRunning && st.Seq > seq })
+	select {
+	case <-s1.exited:
+	default:
+		t.Fatal("the failed emulator was not stopped")
+	}
+}
