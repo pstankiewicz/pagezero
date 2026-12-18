@@ -31,11 +31,12 @@ var unsavedRegistered = []string{"openDoc", "gfxTab", "diskModel", "binTab", "sf
 // unsavedExempt names types with a dirty flag that is not unsaved work, and
 // why.
 var unsavedExempt = map[string]string{
-	"flow":     "a redraw flag of the flow view",
-	"xray":     "a redraw flag of the x-ray view",
-	"explorer": "a redraw flag of the file tree",
-	"gitPanel": "a refresh is wanted",
-	"toolDlg":  "a field of the settings dialog was touched; the dialog asks on its own",
+	"flowState":   "a redraw flag of the flow view",
+	"xrayState":   "a redraw flag of the x-ray view",
+	"projectTree": "a redraw flag of the file tree",
+	"tab":         "asks its own document, which is registered",
+	"gitPanel":    "a refresh is wanted",
+	"toolDlg":     "a field of the settings dialog was touched; the dialog asks on its own",
 }
 
 // unsavedItems lists the work of every editor, in the order of saving.
@@ -128,7 +129,7 @@ func (w binWork) Save(func()) bool { return w.s.saveBin(w.t) }
 // sfxWork is the sound effects bank of the Music panel.
 type sfxWork struct{ s *state }
 
-func (w sfxWork) Dirty() bool { return w.s.mus.sfx.dirty }
+func (w sfxWork) Dirty() bool  { return w.s.mus.sfx.dirty }
 func (w sfxWork) Name() string { return sfxFileRel }
 func (w sfxWork) Save(func()) bool {
 	if _, ok := w.s.sfxPath(); !ok {
