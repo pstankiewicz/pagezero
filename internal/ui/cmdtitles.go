@@ -253,6 +253,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_file_localHistoryCompare")
 	case ide.CmdLocalHistoryCopy:
 		return s.tr.T("cmd_file_localHistoryCopy")
+	case ide.CmdLocalHistorySaveAs:
+		return s.tr.T("cmd_file_localHistorySaveAs")
 	case ide.CmdFileClearLocalHistory:
 		return s.tr.T("cmd_file_clearLocalHistory")
 	case ide.CmdEditToggleBookmark:

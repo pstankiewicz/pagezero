@@ -4294,8 +4294,12 @@ a `!binary` range tab, and when another program changes a file to binary
 content. The same size cap applies (2 MB), and nothing is kept when local
 history is off. Such a version is listed, but it is not shown as text: the
 diff area says that the version is a copy of a file that was not text and
-cannot be shown, compared or restored, and `Restore`, `Compare with Current`
-and `Copy` are off for it, with the reason shown.
+cannot be shown, compared or copied, and `Compare with Current` and `Copy` are
+off for it, with the reason shown. Two buttons work on the exact bytes of such
+a version. `Save As…` (command `file.localHistorySaveAs`, for any version)
+writes them to a file you pick, never over the file of the panel. `Restore`
+asks first, keeps the file as it is now as a binary safety copy, and then
+replaces the file's bytes with the version; an open tab of the file reloads.
 
 **The panel.** Versions are listed newest first with their age, the date, the
 action that made them (Save, Replace in Files, Rename, Git discard, Restore,
@@ -6333,6 +6337,13 @@ the cursor is a character and the status bar says `Character 12,5`.
   the same group as the buttons next to them: `Up` and `Down` (and `Home`,
   `End`) move between the controls, `Left` and `Right` change the value of
   a stepper. Leaving a tile/map editor with `Tab` takes at most 16 presses.
+  So there are two schemes: a standalone stepper takes `Up` and `Right` to add
+  and `Down` and `Left` to subtract, a stepper in a group takes `Left` and
+  `Right` only and `Up` and `Down` leave it. The tooltip of the minus and plus
+  buttons says which scheme the stepper uses.
+- **Small windows**: in a tile/map project the bars above the map scroll
+  (wheel, or `Tab` to a control, which scrolls to it) when the window is low,
+  so the map keeps at least 160 px (or 40 % of the editor) of height.
 - **Multiplexer panel**: the list of placements and the graph are two stops of
   the ring. In the list, `Up`, `Down`, `Home` and `End` choose a placement and
   `Enter` selects the raster line it starts on; in the graph, `Left`, `Right`,

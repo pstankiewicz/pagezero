@@ -28,7 +28,7 @@ const (
 // Problem", where it would have to take letters from the middle of words.
 // Among the alignments allowed the best is chosen: word starts and runs of
 // consecutive letters score more, gaps cost a little, and so do matches in the
-// last path element. The empty pattern matches everything with score 0.
+// last path element. Case and the Polish diacritics are ignored. The empty pattern matches everything with score 0.
 //
 // The cost is at most len(pattern)*len(text) steps with both capped (see
 // maxPattern and maxText). pos holds the byte offsets in text of the matched
@@ -81,7 +81,7 @@ func (f *fuzzyScratch) bonus(j, baseOff int) int32 {
 func (f *fuzzyScratch) match(pattern, text string) (int, []int, bool) {
 	f.pat = f.pat[:0]
 	for _, r := range pattern {
-		f.pat = append(f.pat, unicode.ToLower(r))
+		f.pat = append(f.pat, fold(r))
 		if len(f.pat) > maxPattern {
 			return 0, nil, false
 		}
@@ -102,7 +102,7 @@ func (f *fuzzyScratch) match(pattern, text string) (int, []int, bool) {
 		f.start = append(f.start, st)
 		f.word = append(f.word, wid)
 		f.base = append(f.base, off >= baseOff)
-		f.txt = append(f.txt, unicode.ToLower(r))
+		f.txt = append(f.txt, fold(r))
 		f.off = append(f.off, off)
 		prev = r
 	}
@@ -229,6 +229,31 @@ func (f *fuzzyScratch) match(pattern, text string) (int, []int, bool) {
 	// Shorter text is a tighter match.
 	score -= min(utf8.RuneCountInString(text)/8, 10)
 	return score, pos, true
+}
+
+// fold lower-cases a letter and drops the Polish diacritics, so "przelacz"
+// finds "przełącz" and the other way round.
+func fold(r rune) rune {
+	r = unicode.ToLower(r)
+	switch r {
+	case 'ą':
+		return 'a'
+	case 'ć':
+		return 'c'
+	case 'ę':
+		return 'e'
+	case 'ł':
+		return 'l'
+	case 'ń':
+		return 'n'
+	case 'ó':
+		return 'o'
+	case 'ś':
+		return 's'
+	case 'ź', 'ż':
+		return 'z'
+	}
+	return r
 }
 
 func isSep(r rune) bool {

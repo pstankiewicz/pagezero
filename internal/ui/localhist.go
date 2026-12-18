@@ -91,13 +91,13 @@ type histPanel struct {
 	note               string
 	dtop, dleft        int
 	restoreReq, cmpReq bool
-	copyReq            bool
+	copyReq, saveAsReq bool
 
 	lastRow   int
 	lastClick time.Time
 
-	rowH, headerH                         int
-	closeBtn, restoreBtn, cmpBtn, copyBtn btnState
+	rowH, headerH                                    int
+	closeBtn, restoreBtn, cmpBtn, copyBtn, saveAsBtn btnState
 }
 
 // histConfigure applies the [history] settings.
@@ -353,6 +353,7 @@ func (s *state) registerHistoryCommands() {
 	d.On(ide.CmdLocalHistoryRestore, func() { s.lh.p.restoreReq = true })
 	d.On(ide.CmdLocalHistoryCompare, func() { s.lh.p.cmpReq = true })
 	d.On(ide.CmdLocalHistoryCopy, func() { s.lh.p.copyReq = true })
+	d.On(ide.CmdLocalHistorySaveAs, func() { s.lh.p.saveAsReq = true })
 	d.On(ide.CmdFileClearLocalHistory, s.askClearHistory)
 }
 
@@ -365,18 +366,26 @@ func (s *state) historyCmdState(c ide.Command) (bool, string) {
 	case ide.CmdFileClearLocalHistory:
 		return true, ""
 	}
-	return gate(s.historyReason() == "", whyGeneric)
+	return gate(s.historyReasonFor(c) == "", whyGeneric)
 }
 
-// historyReason is why Restore, Compare or Copy cannot run now; "" when they can.
-func (s *state) historyReason() string {
+// historyReason is why Compare or Copy cannot run now; "" when they can.
+func (s *state) historyReason() string { return s.historyReasonFor(ide.CmdLocalHistoryCompare) }
+
+// historyReasonFor is why a local history command cannot run now; "" when
+// it can. A version that is not text can be restored (the file's bytes are
+// replaced) and saved as a file, not shown, compared or copied.
+func (s *state) historyReasonFor(c ide.Command) string {
 	p := &s.lh.p
+	bin := p.loaded && p.sel >= 0 && p.sel < len(p.vers) && p.vers[p.sel].Binary
 	switch {
 	case !p.visible || p.od == nil:
 		return s.tr.T("why_history_open")
 	case !p.loaded || p.sel < 0 || p.sel >= len(p.vers):
 		return s.tr.T("why_history_none")
-	case p.vers[p.sel].Binary:
+	case c == ide.CmdLocalHistorySaveAs || (c == ide.CmdLocalHistoryRestore && bin):
+		return "" // the bytes are read when the command runs
+	case bin:
 		return s.tr.T("why_history_binary")
 	case p.haveHash != p.vers[p.sel].Hash || p.content == nil:
 		return s.tr.T("why_history_loading")
@@ -390,7 +399,7 @@ func (s *state) historyWhy(c ide.Command) string {
 	case ide.CmdFileLocalHistory:
 		return s.tr.T("why_history_nofile")
 	}
-	return s.historyReason()
+	return s.historyReasonFor(c)
 }
 
 func (s *state) showLocalHistory() {
@@ -460,6 +469,10 @@ func (s *state) historyFrame() {
 	if p.copyReq {
 		p.copyReq = false
 		s.histCopy()
+	}
+	if p.saveAsReq {
+		p.saveAsReq = false
+		s.histSaveAs()
 	}
 }
 
@@ -584,8 +597,12 @@ func (s *state) versionWhen(v localhist.Version) string {
 // edit. The text it replaces is kept in the history first.
 func (s *state) histRestore() {
 	p := &s.lh.p
-	if why := s.historyReason(); why != "" {
+	if why := s.historyReasonFor(ide.CmdLocalHistoryRestore); why != "" {
 		s.status = why
+		return
+	}
+	if p.vers[p.sel].Binary {
+		s.histRestoreBinary()
 		return
 	}
 	od, v := p.od, p.vers[p.sel]
@@ -609,6 +626,92 @@ func (s *state) histRestore() {
 				od.ed.UndoStep()
 			}
 		}}}})
+}
+
+// histVersionBytes reads the kept bytes of version v of the panel's file in
+// the background and hands them to then on the UI thread (nil and an error
+// message on failure).
+func (s *state) histVersionBytes(v localhist.Version, then func(data []byte)) {
+	st, key := s.histStore(), s.lh.p.key
+	if st == nil {
+		s.status = s.tr.T("lh_damaged")
+		return
+	}
+	s.bg(func() func() {
+		st.Wait()
+		data, err := st.Content(key, v)
+		if err != nil {
+			data = nil
+		}
+		return func() {
+			if data == nil {
+				s.status = s.tr.T("lh_damaged")
+				return
+			}
+			then(data)
+		}
+	})
+}
+
+// histRestoreBinary replaces the bytes of the file with a version that is not
+// text, after a question. The file as it is now is kept first as a binary
+// safety copy, and an open tab of the file reloads through the guarded write.
+func (s *state) histRestoreBinary() {
+	p := &s.lh.p
+	od, v := p.od, p.vers[p.sel]
+	path := od.doc.Path
+	name := map[string]any{"Name": p.name, "When": s.versionWhen(v)}
+	s.showModal(s.tr.T("lh_restore_bin_title"), s.tr.TF("lh_restore_bin_msg", name),
+		modalBtn{label: s.tr.T("lh_restore"), danger: true, act: func() {
+			s.histVersionBytes(v, func(data []byte) {
+				if !s.hasDocument(od) || od.doc.Path != path {
+					return
+				}
+				s.histKeepFileMode(path, localhist.ActionRestore, true)
+				if err := s.guardedWriteFile(path, data, 0o644); err != nil {
+					if !isWriteRefused(err) {
+						s.status = s.tr.TF("error_save", map[string]any{"Name": p.name, "Err": s.osErrText(err)})
+					}
+					return
+				}
+				s.status = s.tr.TF("status_lh_restored_bin", name)
+			})
+		}},
+		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+}
+
+// histSaveAs writes the exact bytes of the selected version to a file the
+// user picks; never over the file of the panel, which Restore is for.
+func (s *state) histSaveAs() {
+	p := &s.lh.p
+	if why := s.historyReasonFor(ide.CmdLocalHistorySaveAs); why != "" {
+		s.status = why
+		return
+	}
+	v, od := p.vers[p.sel], p.od
+	ext := filepath.Ext(p.name)
+	name := strings.TrimSuffix(p.name, ext) + "-" + v.Time.Format("20060102-150405") + ext
+	s.ask1(func() (string, error) {
+		if s.dlg.saveFile == nil {
+			return "", fmt.Errorf("no dialog")
+		}
+		return s.dlg.saveFile(name)
+	}, func(to string) {
+		to = filepath.Clean(to)
+		if od.doc.Path != "" && sameFile(od.doc.Path, to) {
+			s.status = s.tr.T("status_lh_saveas_same")
+			return
+		}
+		s.histVersionBytes(v, func(data []byte) {
+			if err := s.guardedWriteFile(to, data, 0o644); err != nil {
+				if !isWriteRefused(err) {
+					s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(to), "Err": s.osErrText(err)})
+				}
+				return
+			}
+			s.status = s.tr.TF("status_lh_saved_as", map[string]any{"Name": filepath.Base(to)})
+		})
+	})
 }
 
 // histCompare opens the diff of the selected version against the text in
@@ -932,13 +1035,16 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 		p.closeReq = true
 	}
 	off := s.historyReason() != ""
+	if btn(&p.saveAsBtn, icons.Download, s.tr.T("lh_save_as"), s.historyReasonFor(ide.CmdLocalHistorySaveAs) != "", ide.CmdLocalHistorySaveAs, wide) {
+		p.saveAsReq = true
+	}
 	if btn(&p.copyBtn, icons.Copy, s.tr.T("lh_copy"), off, ide.CmdLocalHistoryCopy, wide) {
 		p.copyReq = true
 	}
 	if btn(&p.cmpBtn, icons.ArrowLeftRight, s.tr.T("lh_compare"), off || len(p.diff) == 0, ide.CmdLocalHistoryCompare, wide) {
 		p.cmpReq = true
 	}
-	if btn(&p.restoreBtn, icons.Undo2, s.tr.T("lh_restore"), off, ide.CmdLocalHistoryRestore, wide) {
+	if btn(&p.restoreBtn, icons.Undo2, s.tr.T("lh_restore"), s.historyReasonFor(ide.CmdLocalHistoryRestore) != "", ide.CmdLocalHistoryRestore, wide) {
 		p.restoreReq = true
 	}
 	label(pad, (p.headerH-p.rowH)/2, max(x+bh-pad, 1), title, st.Kinds[syntax.Plain])
