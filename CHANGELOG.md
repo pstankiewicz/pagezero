@@ -119,6 +119,9 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Ultimate errors say in plain words what is wrong and what to do (refused, unknown host, not a local address, bad port, status code).
 - Run time errors are reported on every run when Run reuses the open emulator (the default). Before, the second and later runs of a BASIC or machine code program showed none, because the watch of the previous run kept taking VICE's stop events. A watch that cannot let go starts a fresh emulator.
 - After a machine code run that hit a run time error (a JAM, a stack overflow and the like), Run starts a fresh emulator instead of reusing the broken one, whose program could otherwise trip the next run's checks before it starts.
+- Restart Program saves the open files first, like Run and Apply Changes, so an unsaved edit is built.
+- When the emulator ends or crashes while a run or a debug Restart waits for a machine code program to load, the wait stops at once and the status shows the exit or the crash, not Cancelled or a long Busy.
+- A slow Stop no longer replaces the status of a run started right after it with Stopped.
 - MEGA65 (xemu) and Commander X16 emulators no longer outlive a failed session: Stop ends the whole process group.
 - After a question closes, the keyboard returns to the field that had it.
 - Popup menus (quick fix, context menus), the menu bar and the notification stack give the keyboard back to the panel, list or editor that had it.

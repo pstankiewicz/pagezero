@@ -77,7 +77,7 @@ func TestSysStartTypesSysAfterTheLoad(t *testing.T) {
 	x := &fakeSysIO{prg: head, at: 0xC000, loadAt: 3}
 	copy(x.mem[0xC000:], head)
 	launched := false
-	ok, err := sysStart(context.Background(), x, sysTarget{Addr: 0xC000, Head: head, Need: true}, func() error { launched = true; return nil }, nil)
+	ok, err := sysStart(context.Background(), x, sysTarget{Addr: 0xC000, Head: head, Need: true}, func() error { launched = true; return nil }, nil, nil)
 	if err != nil || !ok || !launched {
 		t.Fatalf("ok=%v err=%v launched=%v", ok, err, launched)
 	}
@@ -92,7 +92,7 @@ func TestSysStartTypesSysAfterTheLoad(t *testing.T) {
 func TestSysStartGivesUpWhenNothingLoads(t *testing.T) {
 	fastSys(t)
 	x := &fakeSysIO{prg: []byte{1, 2}, at: 0xC000}
-	ok, err := sysStart(context.Background(), x, sysTarget{Addr: 0xC000, Head: []byte{1, 2}, Need: true}, func() error { return nil }, nil)
+	ok, err := sysStart(context.Background(), x, sysTarget{Addr: 0xC000, Head: []byte{1, 2}, Need: true}, func() error { return nil }, nil, nil)
 	if err != nil || ok || len(x.fed) != 0 {
 		t.Fatalf("ok=%v err=%v typed %q", ok, err, x.fed)
 	}
@@ -102,7 +102,7 @@ func TestSysStartLaunchError(t *testing.T) {
 	fastSys(t)
 	x := &fakeSysIO{}
 	boom := errors.New("boom")
-	if ok, err := sysStart(context.Background(), x, sysTarget{Addr: 0xC000, Head: []byte{1}}, func() error { return boom }, nil); ok || !errors.Is(err, boom) {
+	if ok, err := sysStart(context.Background(), x, sysTarget{Addr: 0xC000, Head: []byte{1}}, func() error { return boom }, nil, nil); ok || !errors.Is(err, boom) {
 		t.Fatalf("ok=%v err=%v", ok, err)
 	}
 }
@@ -315,5 +315,65 @@ func TestRestartDebugSysWaitShowsAndStopCancels(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if st = r.ctl.Status(); st.Kind == KindRunning {
 		t.Fatalf("status flipped to Running: %+v", st)
+	}
+}
+
+// When the emulator ends by itself while Restart waits for the SYS load, the
+// wait stops at once and the status keeps the crash, not "Cancelled".
+func TestRestartDebugSysWaitEmulatorCrashIsNotCancelled(t *testing.T) {
+	fastSys(t)
+	r := newRig(t, map[string]string{"a.asm": c000Src}, zpasmProject)
+	fake := &lazyLoad{Session: idetest.New()}
+	r.attachFn = func(debugger.Options) (DebugSession, error) { return fake, nil }
+	r.ctl.deps.SysIO = func(Session) (SysIO, error) { return nil, errors.New("unused") }
+	r.startDebug()
+	r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy && st.SysStarted })
+	sess := <-r.sessions
+	sysLoadWait = 20 * time.Second
+	if err := r.ctl.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	r.wait("waiting", func(st Status) bool { return st.SysWaiting })
+	start := time.Now()
+	sess.end(errors.New("boom"), "vice: crashed")
+	r.wait("idle", func(st Status) bool { return !st.Busy })
+	time.Sleep(50 * time.Millisecond)
+	st := r.ctl.Status()
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("the wait took %v after the crash", d)
+	}
+	if st.Kind != KindCrashed || st.Err == nil || st.Err.Error() != "boom" || st.SysWaiting {
+		t.Fatalf("kind %v err %v waiting %v", st.Kind, st.Err, st.SysWaiting)
+	}
+}
+
+// The same for a plain run and for the first start of a debug session.
+func TestSysWaitEndsWhenEmulatorCrashes(t *testing.T) {
+	for _, debug := range []bool{false, true} {
+		fastSys(t)
+		sysLoadWait = 20 * time.Second
+		r := newRig(t, map[string]string{"a.asm": c000Src}, zpasmProject)
+		x := &fakeSysIO{at: 0xC000} // never loads
+		r.ctl.deps.WatchMachine = func(context.Context, Session, debugger.MachineWatchOptions) (MachineWatcher, error) {
+			return &fakeWatch{}, nil
+		}
+		r.ctl.deps.StartProgram = func(context.Context, Session, string) error { return nil }
+		r.ctl.deps.SysIO = func(Session) (SysIO, error) { return x, nil }
+		r.attachFn = func(debugger.Options) (DebugSession, error) { return &lazyLoad{Session: idetest.New(), n: 1}, nil }
+		if debug {
+			r.startDebug()
+		} else {
+			r.start(true)
+		}
+		r.wait("waiting", func(st Status) bool { return st.SysWaiting })
+		sess := <-r.sessions
+		start := time.Now()
+		sess.end(errors.New("boom"), "vice: crashed")
+		r.wait("idle", func(st Status) bool { return !st.Busy })
+		time.Sleep(50 * time.Millisecond)
+		st := r.ctl.Status()
+		if d := time.Since(start); d > time.Second || st.Kind != KindCrashed || st.SysWaiting {
+			t.Fatalf("debug %v: kind %v waiting %v after %v", debug, st.Kind, st.SysWaiting, d)
+		}
 	}
 }

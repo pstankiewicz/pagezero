@@ -104,15 +104,18 @@ func sysTargetOf(res *build.Result, mach machine.Profile) sysTarget {
 // once the program is in memory. It reports whether the program was started.
 // wait, when set, is called once the program is launched and the wait for the
 // load begins.
-func sysStart(ctx context.Context, x SysIO, t sysTarget, launch func() error, wait func()) (bool, error) {
+func sysStart(ctx context.Context, x SysIO, t sysTarget, launch func() error, wait func(), gone <-chan struct{}) (bool, error) {
 	if err := sysArm(ctx, x, t); err != nil {
 		return false, err
 	}
 	if err := launch(); err != nil {
 		return false, err
 	}
-	return sysWait(ctx, x, t, wait)
+	return sysWait(ctx, x, t, wait, gone)
 }
+
+// errSysGone ends the wait for a program to load when the emulator exited.
+var errSysGone = errors.New("ide: the emulator ended while the program loaded")
 
 // sysArm puts a check byte where the program will load: the load is noticed
 // by the program's first bytes appearing at its address, so something else
@@ -124,8 +127,9 @@ func sysArm(ctx context.Context, x SysIO, t sysTarget) error {
 
 // sysWait waits for the program to appear in memory, within sysLoadWait,
 // then types SYS. It reports false without an error when the program did not
-// appear in time.
-func sysWait(ctx context.Context, x SysIO, t sysTarget, wait func()) (bool, error) {
+// appear in time. gone, when not nil, is closed when the emulator ends; the
+// wait then stops at once with errSysGone.
+func sysWait(ctx context.Context, x SysIO, t sysTarget, wait func(), gone <-chan struct{}) (bool, error) {
 	if wait != nil {
 		wait()
 	}
@@ -144,6 +148,8 @@ func sysWait(ctx context.Context, x SysIO, t sysTarget, wait func()) (bool, erro
 		select {
 		case <-ctx.Done():
 			return false, ctx.Err()
+		case <-gone:
+			return false, errSysGone
 		case <-time.After(sysPoll):
 		}
 	}
