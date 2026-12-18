@@ -5353,7 +5353,7 @@ cli_err_bench_layout = "-bench-layout needs a file"
 cli_err_hint_window = "Run \"pagezero -h\" for the flags and commands."
 
 # Files that are not text (audit 27)
-notext_nul = "{{.Name}} is not a text file (it contains zero bytes). It is open read-only so that its bytes stay as they are."
+notext_nul = "{{.Name}} is not a text file (it contains a zero (NUL) byte). It is open read-only so that its bytes stay as they are."
 notext_utf16 = "{{.Name}} is not a plain text file (it is UTF-16). It is open read-only so that its bytes stay as they are."
 notext_utf32 = "{{.Name}} is not a plain text file (it is UTF-32). It is open read-only so that its bytes stay as they are."
 notext_open_hex = "Open as hex"

@@ -4275,8 +4275,10 @@ project.
 changes it: on every save (and Save As over an existing file), and before
 Replace in Files, Rename Symbol, a Git discard (`Discard` in the Changes tab)
 and a Restore from the history itself. A save of text that equals the newest
-version adds nothing. Binary files (a zero byte near the start) and files over
-2 MB are skipped. The copies are written in the background, so saving never
+version adds nothing. Binary files (a zero byte in the first 8 KB) and files over
+2 MB are skipped. This is not the same test as the read-only one in section
+9.6: a file with a zero byte only later than 8 KB is read-only, but its
+versions are kept. The copies are written in the background, so saving never
 waits for them. A save keeps the text that was on disk, so the version you are
 editing now is not in the list until the next change.
 
@@ -4472,8 +4474,9 @@ says what went wrong when it cannot save:
 - If `Save all` in the quit dialog cannot save the sound effects (the folder
   is not writable, for example), the status line and a toast say why, and the
   quit stops.
-- A file that is not text (it has zero bytes, or starts with a UTF-16 or
-  UTF-32 byte order mark) opens read-only, with a notice and an `Open as hex`
+- A file that is not text (it has a zero (NUL) byte anywhere, or starts with
+  a UTF-16 or UTF-32 byte order mark; an empty file is text and stays
+  editable) opens read-only, with a notice and an `Open as hex`
   button. Save, Save As and `:w` never write it as text, so its bytes stay as
   they are. A text file in Latin-1 or another 8-bit set is still text.
 - The question about unsaved work (on quit, close project, switch project and
@@ -6242,14 +6245,17 @@ pictures, text screens and the character canvas of a tile/map project) can be
 used without the mouse. When the canvas has the keyboard it has a focus ring
 and a pixel cursor: two thin rings outside the pixel, so the colour under it
 stays visible in every theme. The status bar shows the cursor, for example
-`Pixel 12,5  cell 1,0`.
+`Pixel 12,5  cell 1,0`. In a text screen the canvas is made of characters, so
+the cursor is a character and the status bar says `Character 12,5`.
 
 - **Move the cursor**: the arrows move it by one pixel (a multicolour pixel is
-  one step), `Shift` with an arrow by one 8x8 cell, `Home` and `End` to the
-  first and last pixel of the row, `PageUp` and `PageDown` to the first and
-  last pixel of the column. The view scrolls to follow the cursor. A click
-  puts the cursor where you clicked. In the map of a tile project the arrows
-  move the map cursor instead (see below).
+  one step), `Shift` with an arrow by one 8x8 cell (in a text screen: by 8
+  characters), `Home` and `End` to the first and last pixel of the row,
+  `PageUp` and `PageDown` to the first and last pixel of the column. The view
+  scrolls to follow the cursor. A click puts the cursor where you clicked. In
+  the character canvas of a tile project the keys work as in a character set;
+  when the map has the keys the arrows move the map cursor instead (see
+  below).
 - **Draw**: `Space` is the press of the left mouse button at the cursor, with
   the current tool. The pencil puts the colour of the chosen slot; if the
   pixel has that colour already, `Space` clears it to the background instead.
@@ -6283,12 +6289,15 @@ stays visible in every theme. The status bar shows the cursor, for example
 - **The map of a tile/map project**: the map is a stop of the ring (after the
   tools), and a click on it gives it the keys too. A cursor shows the cell:
   the arrows move it by one cell (the view follows), `Shift` with an arrow by
-  a screen, `Home` and `End` to the first and last cell. `Space` presses with
+  a screen, `Home` and `End` to the first and the last cell of the map (the
+  top left and the bottom right). In the Vim mode `H J K L` move it as the
+  arrows do. `Space` presses with
   the map tool (Paint, Rectangle, Flood, Select) at the cursor; with Paint, hold
-  `Space` and move to paint a stroke, which is one undo step. `Delete` puts 0 in
-  the cell, or in the selected cells. `[` and `]` choose the previous and next
+  `Space` and move to paint a stroke, which is one undo step. `Delete` or `Backspace`
+  puts 0 in the cell, or in the selected cells. `[` and `]` choose the previous and next
   tile, `,` and `.` the previous and next character. `Escape` during a stroke
-  ends it (a rectangle is dropped). The status bar shows `Map cell 12,5`.
+  ends it (a paint stroke is kept up to where it is, a rectangle or selection
+  being dragged is dropped). The status bar shows `Map cell 12,5`.
 - **Import Picture**: after a picture is chosen, `Tab` and `Shift+Tab` walk the
   buttons of the page (target, palette, dither, fit, background, Apply, Cancel),
   `Enter` or `Space` presses the one that has the ring, and `Escape` closes

@@ -86,6 +86,8 @@ The full list, with every menu and setting, is in the [user manual](docs/manual.
 - A 6502 scratchpad to try instructions at once ([10.2](docs/manual.md#102-the-6502-scratchpad)) and ten ready routines for games ([7.8c](docs/manual.md#78c-game-routines-help--game-routines)).
 - Builds: a zero page and memory allocator ([8.13](docs/manual.md#813-variables-the-zero-page-and-memory-allocator-varstoml)), more packers and a packer comparison ([8.5](docs/manual.md#85-packing-a-program-exomizer-and-others)), and Spindle trackmo builds ([8.14](docs/manual.md#814-irq-loaders-and-trackmo-builds-spindle)).
 - Send a program to a TeensyROM, copy it to an SD card or write a disk to a real 1541 ([17.1](docs/manual.md#171-teensyrom-sd-cards-and-a-real-1541)).
+- The graphics editors can be used from the keyboard: a pixel cursor and Space to draw, Tab through the buttons, a cursor on the tile map ([14.7](docs/manual.md#147-keyboard)).
+- Saving is safer, and the same in every editor (text, picture, hex, disk image, sound effects): links and read-only files ask first, a file that changed outside is not overwritten silently, a file that is not text opens read-only, and File > Reload from Disk takes the file again ([9.6](docs/manual.md#96-changes-made-outside-the-editor)).
 - The Git diff shows changed sprites, characters and bitmaps as pictures.
 
 The full list is in the [changelog](CHANGELOG.md).

@@ -21,8 +21,10 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Snippets with tab stops: your own files in PageZero's folder or in `.pagezero/snippets/` of a project, plus a few built in. They appear in the completion list and in Edit > Insert Snippet. Edit > Edit Snippets opens or makes your file, and mistakes in it show in the Problems panel.
 - Keyboard macros outside the Vim mode: Edit > Macros records, plays, saves and manages macros. Every play is one undo step, and a macro only runs editor steps, never a program or a script. See manual section 9.5.
 - Local history: every save keeps the previous text of the file in PageZero's own cache folder, never in the project. File > Local History lists the versions, shows a diff and restores one as a single undoable edit. The history follows a rename or move of the file. It can be turned off or capped in Settings. See manual section 9.4.
-- Changes made outside the editor: on focus, a changed open file is reloaded (keeping its line endings), or with unsaved edits a toast offers `Keep mine` or `Reload`. A deleted file keeps its tab marked `(deleted)`. Save asks before it overwrites a newer file. Build, Run, Apply changes, Save All, `:wq`, quit and tab close carry on after the answer. In-app writes over unsaved edits are refused.
+- Don't Save in the unsaved question keeps the discarded text in the local history, and the question says so only when it will be kept (history on, the file has a path, not too big or binary).
+- Changes made outside the editor: on focus, a changed open file or tab (text, picture, hex, disk image) is reloaded, or with unsaved edits a toast offers `Keep mine` or `Reload`. A deleted file keeps its tab marked `(deleted)`. Save asks before it overwrites a newer file; the outside version stays in the local history. Build, Run, Save All, `:wq`, quit and tab close carry on after the answer.
 - File > Reload from Disk takes the file of the shown tab from disk by choice (text, hex, picture and disk image tabs). A tab with unsaved changes asks first, and discarded text goes to the local history. It is off, with the reason, for a tab with no file. See manual section 9.6.
+- A file that is not text (a zero (NUL) byte anywhere, or a UTF-16 or UTF-32 byte order mark; an empty file is text) opens read-only with a notice and an Open as hex button. Save and Save As are off with the reason, `:w name` refuses, and no save rewrites its bytes. A file that turns binary outside reloads the same way, and one that turns back to text is editable again.
 
 #### Debugging and analysis
 
@@ -58,12 +60,10 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 - The Effects editor has undo and redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). `N`, `D`, `X`, a changed value, a rename and a click are each one step; 200 steps are kept. See manual section 15.8.
 - New Tile/Map Project has presets 4x2 and 2x4; the buttons wrap onto a second row in a narrow window.
-- Graphics editors: Tab and Shift+Tab walk the buttons, colour slots and swatches, Enter or Space presses one, and the command palette has Graphics: Shift Left, Right, Up and Down, Next and Previous Colour and Toggle Multicolour. See manual section 14.
-- Graphics editors: draw from the keyboard. The canvas has a pixel cursor (arrows, Shift+arrows for a cell, Home, End, PageUp, PageDown); Space draws with the current tool, a second Space on the same colour clears it, and holding Space while moving draws a line as one undo step. Delete clears a pixel. See manual section 14.7.
-- Graphics editors: the steppers (animation speed and others) are stops of the Tab ring and the arrows change them, and Tab on the last stop leaves the editor for the next pane, so the keyboard is not trapped.
-- Graphics: Toggle Multicolour in the command palette also switches the shown sprite between hires and multicolour.
-- Graphics editors: Tab moves between groups of controls (top bar, tools, colour slots, swatches, options, a stepper) and the arrows move inside a group, which remembers where it was left; Tab out of the editor takes a few presses, not about fifty. Panels scroll to the control that has the ring.
-- Tile/map projects: the map is a stop of the Tab ring and has a cursor. Arrows move it, Shift+arrows a screen, Space places the tile (hold it and move to paint a stroke, one undo step), Delete clears the cell or the selection, `[` `]` pick the tile. The status bar shows the cell.
+- Graphics editors, keyboard drawing: the canvas has a pixel cursor (arrows, Shift+arrows by a cell or 8 characters, Home, End, PageUp, PageDown). Space draws with the tool (a second Space on the same colour clears it); held while moving, it draws a line as one undo step. Delete clears a pixel. Escape ends a stroke (mouse or Space): a shape is dropped, a pencil stroke is kept. See manual 14.7.
+- Graphics editors, Tab ring: Tab moves between groups of controls (top bar, tools, colours, swatches, options, a stepper) and the arrows move inside a group, which remembers its place. Enter or Space presses a control; the arrows change a stepper. Tab on the last group leaves the editor. The ring keeps its control when the list changes.
+- Graphics palette commands: Graphics: Shift Left, Right, Up and Down, Next and Previous Colour, and Toggle Multicolour (a character set, or the shown sprite between hires and multicolour).
+- Tile/map projects: the map is a stop of the Tab ring and has a cursor. Arrows move it, Shift+arrows a screen, Home and End go to the first and last cell. Space places with the map tool (hold it and move to paint a stroke, one undo step), Delete clears the cell or the selection, `[` `]` pick the tile, `,` `.` the character, Escape ends a stroke. The status bar shows the cell.
 - The Import Picture page can be used from the keyboard: Tab walks the buttons, Enter or Space presses one and Escape closes the page.
 
 ### Changed
@@ -74,12 +74,9 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
-- Escape ends a stroke of a graphics editor, made with the mouse or with Space: a shape is dropped, a pencil stroke is kept as one undo step. It used to commit the shape when Space was released.
 - At a small window height a toast with an action, a warning or an error no longer covers the buttons of a tool dialog: it shrinks to one line below the dialog, and Focus Notifications reaches its action.
-- In a graphics editor the ring stays on the same control when the list of controls changes (the Multicolour toggle), and the tool palette scrolls to a control that is below the fold.
 - Settings labels that are too long for their column wrap onto more lines instead of ending with an ellipsis.
 - Saving a picture, hex or disk image tab keeps a symbolic link (the target is written) and asks once before it writes a read-only file or a link that leaves the project, as a text save does.
-- Picture, hex and disk image tabs notice outside changes: an unchanged tab reloads when the window gets the focus, a tab with unsaved edits asks, and a save over a file that changed outside asks first. The IDE's own writes are refused over a hex or disk tab with unsaved edits.
 - Build and Run save every changed tab that has a file, including pictures, hex, disk images and sound effects. A failed save stops the build and says why.
 - File > Save As works in picture, hex and disk image tabs; the tab follows the new file. For a picture that is part of code it is disabled with the reason.
 - Settings: Space typed in the search box no longer flips the selected setting; while a search is typed, Space is text only.
@@ -101,22 +98,15 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Manual: the contents lists every section and subsection, and the debugger subsections are numbered 11.1 to 11.3.
 - Saving through a symbolic link writes the linked file and keeps the link; a link that points outside the project asks first. Binary, SFX and routine exports keep symbolic links and refuse a link that leaves the project. A read-only file asks once before it is written; `:w!` saves it without asking.
 - Save All, Build, Run, Apply and `:wqall` ask the same questions as Save; several at once make one question. `Save all` in the quit dialog asks for a name for new unsaved files.
-- Save after undoing past an outside reload asks before it overwrites the outside version, which stays in the local history. A failed save names the folder or the file and offers Save As. A file with mixed line endings gives one notice per tab.
-- Extra cursors and selections are kept when an open file is reloaded after an outside change.
 - Quit, close project, switch project and Close All ask about unsaved sound effects and hex or binary tab edits, not only documents; `Save all` in that question saves them too.
 - File > Save All asks Save As for each new Untitled tab in turn; Cancel stops, and after the walk the status line lists the saved names, a new tab under the name you gave it.
-- The message that a replaced version is not kept in local history now says the file is too big or binary.
 - Closing a new Untitled tab with Save, or `:wq` on it, asks for a name and then closes the tab; Cancel keeps it.
-- The unsaved question tells same-named files apart (`main.asm (src)`, `main.asm (lib)`), and Don't Save keeps the discarded text in local history; the question says so only when it will be kept.
-- A file with zero bytes or a UTF-16 or UTF-32 byte order mark opens read-only with an Open as hex button, and no text save rewrites it.
+- The unsaved question tells same-named files apart (`main.asm (src)`, `main.asm (lib)`).
 - Save all at quit with a failing Effects save says why in the status line and a toast, and the quit stops.
 - Edit > Undo and Redo follow the shown tab: off for a text tab with nothing to undo, on in hex, picture, disk and Effects tabs that can undo.
-- The Effects hint line in a wide window shows Z undo; the Polish names of Sticky scroll are Polish ("Przypięte zakresy").
 - The find bar (replace field, filter, Replace in Files) is reachable by Tab.
 - Buttons that act on a selected item are off when a list is empty. An Encyclopedia search with no result clears the entry.
 - After a question closes, the keyboard returns to the field that had it.
-- A file that turns binary or UTF-16 outside is reloaded read-only with the not-text notice and a later save cannot rewrite its bytes; a not-text tab whose file changes (or `:e!`) shows the new bytes and is editable again when they are text.
-- Save and Save As are off with a reason on a not-text tab; `:w name` and `:saveas name` refuse it with the same notice instead of a raw error; `:wq` and `:x` on an unchanged one quit.
 - The Effects tab never replaces a `music/effects.sfx` it could not read without asking (Save, Save All, Build, quit); the old file goes to the local history. Its save asks about a read-only file and a file changed outside as other saves do, and keeps the file's own line ending.
 - File > Save All and `:wall` carry on after a save question, and the status lists only what was saved.
 - A picture edited in a `!binary` range asks once before it writes a read-only file and keeps a copy of the file in the local history before the first write.
