@@ -5350,3 +5350,7 @@ notext_nul = "{{.Name}} nie jest plikiem tekstowym (zawiera bajty zerowe). Otwar
 notext_utf16 = "{{.Name}} nie jest zwykłym plikiem tekstowym (to UTF-16). Otwarto go tylko do odczytu, żeby jego bajty się nie zmieniły."
 notext_utf32 = "{{.Name}} nie jest zwykłym plikiem tekstowym (to UTF-32). Otwarto go tylko do odczytu, żeby jego bajty się nie zmieniły."
 notext_open_hex = "Otwórz jako hex"
+
+# Rysowanie z klawiatury
+gfx_cursor_at = "Piksel {{.X}},{{.Y}}  komórka {{.CX}},{{.CY}}"
+gfx_cursor_char = "Znak {{.X}},{{.Y}}"

@@ -197,7 +197,13 @@ type Editor struct {
 	// The keyboard ring of the chrome: Tab walks the controls drawn in the
 	// last frame (ringList), the one at ring (-1: the canvas) shows its
 	// ring and Enter or Space presses it. ringBuild collects this frame's.
-	ring                     int
+	ring int
+	// The pixel cursor of the keyboard (kbd.go): where Space draws, whether
+	// it is shown, whether the view must scroll to it, and the state of a
+	// stroke made with Space.
+	pc                       image.Point
+	pcShown, pcReveal        bool
+	spaceDown, kbdStroke     bool
 	ringList                 []ctl
 	ringBuild                []ctl
 	tipSet, tipSide, sideNow bool

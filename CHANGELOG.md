@@ -58,6 +58,9 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The Effects editor has undo and redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). `N`, `D`, `X`, a changed value, a rename and a click are each one step; 200 steps are kept. See manual section 15.8.
 - New Tile/Map Project has presets 4x2 and 2x4; the buttons wrap onto a second row in a narrow window.
 - Graphics editors: Tab and Shift+Tab walk the buttons, colour slots and swatches, Enter or Space presses one, and the command palette has Graphics: Shift Left, Right, Up and Down, Next and Previous Colour and Toggle Multicolour. See manual section 14.
+- Graphics editors: draw from the keyboard. The canvas has a pixel cursor (arrows, Shift+arrows for a cell, Home, End, PageUp, PageDown); Space draws with the current tool, a second Space on the same colour clears it, and holding Space while moving draws a line as one undo step. Delete clears a pixel. See manual section 14.7.
+- Graphics editors: the steppers (animation speed and others) are stops of the Tab ring and the arrows change them, and Tab on the last stop leaves the editor for the next pane, so the keyboard is not trapped.
+- Graphics: Toggle Multicolour in the command palette also switches the shown sprite between hires and multicolour.
 
 ### Changed
 

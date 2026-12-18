@@ -72,6 +72,9 @@ func (s *state) gfxStatus(t *gfxTab) []string {
 	if t.ed.Live {
 		out = append(out, s.tr.T("gfx_live_active"))
 	}
+	if c := t.ed.CursorStatus(); c != "" {
+		out = append(out, c)
+	}
 	return out
 }
 
