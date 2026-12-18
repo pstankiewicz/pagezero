@@ -5353,7 +5353,7 @@ cli_err_bench_layout = "-bench-layout wymaga pliku"
 cli_err_hint_window = "Flagi i polecenia: \"pagezero -h\"."
 
 # Files that are not text (audit 27)
-notext_nul = "{{.Name}} nie jest plikiem tekstowym (zawiera bajty zerowe). Otwarto go tylko do odczytu, żeby jego bajty się nie zmieniły."
+notext_nul = "{{.Name}} nie jest plikiem tekstowym (zawiera bajt zerowy NUL). Otwarto go tylko do odczytu, żeby jego bajty się nie zmieniły."
 notext_utf16 = "{{.Name}} nie jest zwykłym plikiem tekstowym (to UTF-16). Otwarto go tylko do odczytu, żeby jego bajty się nie zmieniły."
 notext_utf32 = "{{.Name}} nie jest zwykłym plikiem tekstowym (to UTF-32). Otwarto go tylko do odczytu, żeby jego bajty się nie zmieniły."
 notext_open_hex = "Otwórz jako hex"

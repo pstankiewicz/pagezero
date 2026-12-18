@@ -248,13 +248,13 @@ runs `gh release edit vX.Y.Z --notes-file <notes>`. It needs `gh` logged in
 and the `## [X.Y.Z]` section in `CHANGELOG.md`; it cannot be combined with
 `-publish` or `-publish-only`.
 
-The exact sequence for 0.3.0:
+The exact sequence for a release X.Y.Z:
 
-    # baseVersion is already 0.3.0; set the date in CHANGELOG.md
-    go run ./tools/release -changelog        # compare with the 0.3.0 section
+    # baseVersion is already X.Y.Z; set the date in CHANGELOG.md
+    go run ./tools/release -changelog        # compare with the X.Y.Z section
     gofmt -l . && go vet ./... && GOOS=windows go vet ./... && go test ./...
-    git commit -am "Release 0.3.0"
-    go run ./tools/release -version 0.3.0 -publish
+    git commit -am "Release X.Y.Z"
+    go run ./tools/release -version X.Y.Z -publish
 
 ## Checks before a release
 
