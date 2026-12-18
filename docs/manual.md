@@ -1516,7 +1516,7 @@ for example `JMP ($xxFF)`. Directives are looked up in the assembler of the
 target (ACME, 64tass, KickAssembler, ca65 or DASM; the one the text looks like
 when the target names none). The header of the panel has **Insert example**
 (also Help > Insert Example at Cursor): it pastes the example at the cursor, with
-the directives written for the assembler of the file. An opcode example starts with a start
+the directives written for the assembler of the file. An opcode or directive example starts with a start
 address line (`* = $c000`, in the syntax of the assembler) so that it builds on its own in an
 empty file; the button leaves that line out when the file has a start address above the cursor.
 On a memory address F1

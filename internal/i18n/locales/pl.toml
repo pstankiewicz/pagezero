@@ -3310,7 +3310,7 @@ mc_why_irq_rti = "KERNAL odkłada A, X i Y, zanim wywoła procedurę; $EA81 je z
 mc_why_stack = "RTS bierze dwa górne bajty stosu jako adres powrotu, więc to, co procedura odłożyła, musi zostać zdjęte."
 mc_why_smc = "Kod zmieniający własne argumenty łata bajty za kodem instrukcji; zapis w kodzie instrukcji lub za instrukcją zmienia inną instrukcję."
 mc_why_illegal = "Asembler zna nieudokumentowane instrukcje tylko wtedy, gdy dyrektywa procesora zażąda 6502 z nimi."
-mc_why_origin = "Asembler umieszcza kod pod licznikiem programu, a ten nie ma wartości, dopóki program go nie ustawi (na przykład *= $0801 lub *= $c000)."
+mc_why_origin = "Asembler umieszcza kod pod licznikiem programu, a ten nie ma wartości, dopóki program go nie ustawi (na przykład *= $c000, skąd start przez SYS 49152)."
 mc_why_segment = "RAM pod ROM-em lub obszarem I/O jest dostępny dopiero po zmianie $01; kod tam umieszczony nie uruchomi się sam."
 mc_why_c_vol = "volatile mówi kompilatorowi, że odczyt lub zapis ma własny skutek, więc nie wolno go usunąć ani scalić."
 mc_why_c_local = "Stos C w cc65 ma domyślnie 2 KB; llvm-mos i oscar64 też mają małe stosy, a dane lokalne za przesunięciem 255 wymagają wolnego kodu."

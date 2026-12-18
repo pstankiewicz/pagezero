@@ -202,7 +202,7 @@ func (a *asm) dropNoAddr(ds []Diagnostic) []Diagnostic {
 
 // noPCMsg is the one error for a program with no start address. The
 // follow-on errors are not reported.
-const noPCMsg = "No start address: add `*= $0801` (or another address) before the first instruction"
+const noPCMsg = "No start address: add `*= $c000` (or another address) before the first instruction"
 
 // noPC reports that code or data needs a program counter, once per pass.
 func (a *asm) noPC(t *Token) {

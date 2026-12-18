@@ -920,7 +920,8 @@ func (u *unit) checkOrigin() {
 		if w := strings.ToLower(strings.TrimLeft(firstWordAfterLabel(s), ".!#")); strings.HasPrefix(w, "basicupstart") {
 			return
 		}
-		if first < 0 && (s.kind == kInstr || s.kind == kData) && s.cond == 0 {
+		if first < 0 && s.cond == 0 && (s.kind == kInstr || s.kind == kData ||
+			s.kind == kLabel && s.l.Label != nil && s.l.Constant == nil) {
 			first = i
 		}
 	}

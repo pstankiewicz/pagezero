@@ -3310,7 +3310,7 @@ mc_why_irq_rti = "The KERNAL pushes A, X and Y before it calls the hook; $EA81 p
 mc_why_stack = "RTS takes the top two bytes of the stack as the return address, so what the routine pushed must be pulled first."
 mc_why_smc = "Code that changes its own operands patches the bytes after the opcode; a store at the opcode or past the instruction changes another instruction."
 mc_why_illegal = "An assembler knows the undocumented opcodes only when a CPU directive asks for a 6502 with them."
-mc_why_origin = "The assembler places code at the program counter, and it has no value until the program sets it (for example *= $0801 or *= $c000)."
+mc_why_origin = "The assembler places code at the program counter, and it has no value until the program sets it (for example *= $c000, where SYS 49152 starts it)."
 mc_why_segment = "RAM under a ROM or the I/O area is reached only after a change of $01; code placed there does not run by itself."
 mc_why_c_vol = "volatile tells the compiler that a read or a write has an effect of its own, so it may not remove or merge it."
 mc_why_c_local = "The C stack of cc65 holds 2 KB by default; llvm-mos and oscar64 have small stacks too, and local data past offset 255 needs slow code."
