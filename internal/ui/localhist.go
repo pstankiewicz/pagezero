@@ -41,8 +41,7 @@ import (
 // the text in the editor and restores one as a single undoable edit.
 
 const (
-	lhRows        = 8
-	lhDoubleClick = 400 * time.Millisecond
+	lhRows = 8
 )
 
 // historyState is everything of the local history in the shell state.
@@ -93,8 +92,7 @@ type histPanel struct {
 	restoreReq, cmpReq bool
 	copyReq, saveAsReq bool
 
-	lastRow   int
-	lastClick time.Time
+	clicks rowClicks
 
 	rowH, headerH                                    int
 	closeBtn, restoreBtn, cmpBtn, copyBtn, saveAsBtn btnState
@@ -410,7 +408,7 @@ func (s *state) showLocalHistory() {
 	}
 	p := &s.lh.p
 	p.gen++
-	*p = histPanel{visible: true, focusReq: true, od: t.od, gen: p.gen, msgs: make(chan histMsg, 8), lastRow: -1,
+	*p = histPanel{visible: true, focusReq: true, od: t.od, gen: p.gen, msgs: make(chan histMsg, 8),
 		key: s.histKey(t.od.doc.Path), name: filepath.Base(t.od.doc.Path)}
 	s.closeMenus()
 	st, gen, ch, key, wake := s.histStore(), p.gen, p.msgs, p.key, s.wake
@@ -936,10 +934,10 @@ func (p *histPanel) update(gtx layout.Context, listW int) {
 				if row < 0 || row >= len(p.vers) {
 					continue
 				}
-				if row == p.lastRow && gtx.Now.Sub(p.lastClick) < lhDoubleClick {
+				p.sel = row
+				if p.clicks.click(row, gtx.Now) {
 					p.restoreReq = true
 				}
-				p.sel, p.lastRow, p.lastClick = row, row, gtx.Now
 			case pointer.Scroll:
 				inList := ev.Position.X < float32(listW)
 				switch {
