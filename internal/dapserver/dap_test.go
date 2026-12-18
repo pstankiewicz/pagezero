@@ -669,6 +669,7 @@ func TestSessionFlow(t *testing.T) {
 		}
 	}
 	// running: inspection is refused, pause stops it
+	r.waitRunning()
 	r.fails("stackTrace", map[string]any{"threadId": 1})
 	r.fails("readMemory", map[string]any{"memoryReference": "$0801", "count": 1})
 	r.ok("pause", map[string]any{"threadId": 1})
@@ -1042,6 +1043,22 @@ func (r *rig) waitCall(prefix string, n int) {
 			r.t.Fatalf("no %s (%d): %v", prefix, n, r.dbg.Calls())
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// waitRunning waits until the debugger has taken the resume of the last step:
+// it learns of it from the session's event queue, a moment after the call.
+func (r *rig) waitRunning() {
+	r.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if d := r.srv.debugOrNil(); d != nil && !d.Status().Stopped() {
+			return
+		}
+		if time.Now().After(deadline) {
+			r.t.Fatal("the debugger did not resume")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
