@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
@@ -88,6 +90,7 @@ func (s *state) palLoadCommands() {
 	}
 	p.cmdsReady = true
 	p.titles, p.cmds, p.cats, p.match, p.alt = p.titles[:0], p.cmds[:0], p.cats[:0], p.match[:0], p.alt[:0]
+	p.altEn, p.altT = p.altEn[:0], p.altT[:0]
 	// English words find a command in any language: its English keywords
 	// and title are searched too. The English messages are read once per
 	// load and dropped.
@@ -105,11 +108,13 @@ func (s *state) palLoadCommands() {
 			title = cat + " " + title
 		}
 		p.match = append(p.match, title)
-		alt := s.cmdKeywords(c, s.tr)
+		p.alt = append(p.alt, s.cmdKeywords(c, s.tr))
+		var altEn, altT string
 		if en != nil {
-			alt = strings.TrimSpace(alt + " " + s.cmdKeywords(c, en) + " " + s.englishTitle(c, en))
+			altT = s.englishTitle(c, en)
+			altEn = strings.TrimSpace(s.cmdKeywords(c, en) + " " + altT)
 		}
-		p.alt = append(p.alt, alt)
+		p.altEn, p.altT = append(p.altEn, altEn), append(p.altT, altT)
 	}
 	for _, c := range ide.AllCommands {
 		add(c)
@@ -147,6 +152,10 @@ func (s *state) cmdKeywords(c ide.Command, tr *i18n.Localizer) string {
 // English title, so a title match of the same quality ranks above it.
 const palAltPenalty = 20
 
+// palMinScore is the lowest score a match of three letters or more needs to
+// be listed (B32-P4).
+const palMinScore = 9
+
 // palBand is the width of a score band: rows are ordered by band first, and
 // the rows that can run come before the ones that cannot only inside a band.
 // A loose match must not beat a much better disabled one.
@@ -160,6 +169,7 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 		return ide.RankFuzzy(pattern, p.match, limit)
 	}
 	var out []ide.Ranked
+	short := utf8.RuneCountInString(pattern) < 3
 	for i, t := range p.match {
 		sc, _, ok := ide.Fuzzy(pattern, t)
 		if p.alt[i] != "" {
@@ -167,7 +177,24 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 				sc, ok = as-palAltPenalty, true
 			}
 		}
-		if ok {
+		// English words in another language count only when the text starts
+		// a word there ("build" finds Zbuduj), never as loose letters; a
+		// match at the start of the English title is not penalised.
+		if p.altEn[i] != "" && wordStartMatch(pattern, p.altEn[i]) {
+			if es, _, eok := ide.Fuzzy(pattern, p.altEn[i]); eok {
+				pen := palAltPenalty
+				if wordStartMatch(pattern, p.altT[i]) && strings.HasPrefix(strings.ToLower(p.altT[i]), strings.ToLower(pattern)) {
+					pen = 0
+				}
+				if !ok || es-pen > sc {
+					sc, ok = es-pen, true
+				}
+			}
+		}
+		// Letters scattered over a long title are noise ("run" finding
+		// "wyrażenie regularne"): a pattern of three letters or more needs
+		// a score of at least palMinScore.
+		if ok && (sc >= palMinScore || short) {
 			out = append(out, ide.Ranked{Index: i, Score: sc})
 		}
 	}
@@ -389,4 +416,27 @@ func (s *state) disabledText(c ide.Command) string {
 		return s.cmdTitle(c) + ": " + r
 	}
 	return s.cmdTitle(c)
+}
+
+// wordStartMatch reports whether pattern appears in text starting at the
+// beginning of a word, ignoring case. It is linear in the text for a pattern
+// of the capped length.
+func wordStartMatch(pattern, text string) bool {
+	pat := strings.ToLower(strings.TrimSpace(pattern))
+	if pat == "" || len(pat) > 64 {
+		return false
+	}
+	low := strings.ToLower(text)
+	for i := 0; i < len(low); i++ {
+		if i > 0 {
+			prev := rune(low[i-1])
+			if unicode.IsLetter(prev) || unicode.IsDigit(prev) {
+				continue
+			}
+		}
+		if strings.HasPrefix(low[i:], pat) {
+			return true
+		}
+	}
+	return false
 }

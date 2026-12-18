@@ -167,3 +167,32 @@ func TestGitToggleAmendCommand(t *testing.T) {
 		}
 	}
 }
+
+// B32-P4: in the Polish UI an English title counts only as a word-start
+// match, never as loose letters.
+func TestPalettePolishNoLooseEnglishMatches(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.s.runCommand(ide.CmdViewLanguagePl)
+	h.frame()
+	h.s.pal.cmdsReady = false
+	rows := palRowsOf(h, "run")
+	for _, r := range rows {
+		if r.title == "Szukanie: wyrażenie regularne" || strings.HasPrefix(r.title, "Pomoc: procedury") {
+			t.Errorf("loose English match listed: %q (%d)", r.title, r.score)
+		}
+		if r.score < 0 {
+			t.Errorf("negative score row %q (%d)", r.title, r.score)
+		}
+	}
+	if len(rows) == 0 {
+		t.Fatal(`">run" finds nothing`)
+	}
+	rows = palRowsOf(h, "build")
+	if len(rows) == 0 || rows[0].title != "Zbuduj" {
+		var ts []string
+		for _, r := range rows {
+			ts = append(ts, r.title)
+		}
+		t.Fatalf(`">build" first row, rows: %q`, ts)
+	}
+}
