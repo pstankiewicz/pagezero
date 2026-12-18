@@ -605,8 +605,10 @@ type askStrip struct {
 	// enterDefault makes Enter press the first button (a strip without text)
 	enterDefault bool
 	submit       func(string)
-	buttons      []askButton
-	focus        bool
+	// down, when set, takes the Down arrow of the text field.
+	down    func(layout.Context)
+	buttons []askButton
+	focus   bool
 	// promoted is when a queued question became the shown one; Enter is
 	// ignored for a moment after that, so a double tap does not answer it.
 	promoted time.Time
@@ -773,6 +775,17 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 				s.closeAsk()
 				act()
 				return layout.Dimensions{Size: size}
+			}
+		}
+	}
+	if a.hasText && a.down != nil {
+		for {
+			ev, ok := gtx.Event(key.Filter{Focus: &a.ed, Name: key.NameDownArrow})
+			if !ok {
+				break
+			}
+			if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
+				a.down(gtx)
 			}
 		}
 	}
