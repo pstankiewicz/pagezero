@@ -947,13 +947,50 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	}
 	chrome := pad + s.textH(gtx, titleSp) + gap + s.textH(gtx, bodySp) + gap + gap + len(footLines)*s.textH(gtx, bodySp) + gap + btnH + pad
 	room := min(max((win.Y-chrome-gtx.Dp(24))/max(rowH, 1), 4), setVisible)
-	st.visible = room
-	rows := min(len(st.rows), room)
-	st.top = min(max(st.top, 0), max(len(st.rows)-rows, 0))
-	if st.sel >= st.top+rows {
-		st.top = st.sel - rows + 1
+	// The labels' column fits the longest label, up to three fifths of the
+	// box. A label that is longer still wraps (three lines at most) and its
+	// row grows by the lines, so no label is cut (B28-N3).
+	labelW := gtx.Dp(110)
+	for _, r := range st.rows {
+		labelW = max(labelW, s.textW(gtx, s.settingsLabel(r), bodySp)+gtx.Dp(4))
 	}
-	boxH := chrome + rows*rowH
+	labelW = min(labelW, innerW*3/5)
+	lines := make([][]string, len(st.rows))
+	for i, r := range st.rows {
+		if r.kind != setHeader && s.textW(gtx, s.settingsLabel(r), bodySp) > labelW {
+			lines[i] = s.wrapW(gtx, s.settingsLabel(r), bodySp, labelW, 3)
+		}
+	}
+	units := func(i int) int { return max(len(lines[i]), 1) } // the row's height in rows
+	// fit is how many rows from top show in the room, and the height they take.
+	fit := func(top int) (n, used int) {
+		for i := top; i < len(st.rows); i++ {
+			if used+units(i) > room && n > 0 {
+				break
+			}
+			used += units(i)
+			n++
+		}
+		return n, used
+	}
+	st.top = min(max(st.top, 0), max(len(st.rows)-1, 0))
+	st.top = min(st.top, st.sel)
+	rows, used := fit(st.top)
+	for st.sel >= st.top+rows && st.top < st.sel {
+		st.top++
+		rows, used = fit(st.top)
+	}
+	// Do not leave empty room under the last rows.
+	for st.top > 0 {
+		n, u := fit(st.top - 1)
+		if st.top-1+n < len(st.rows) || u > room {
+			break
+		}
+		st.top--
+		rows, used = fit(st.top)
+	}
+	st.visible = max(rows, 1)
+	boxH := chrome + used*rowH
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	// The wheel scrolls the rows, over the box and over a row.
@@ -984,12 +1021,6 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	}
 	y += s.textH(gtx, bodySp) + gap
 
-	// The labels' column fits the longest label, up to two fifths of the box.
-	labelW := gtx.Dp(110)
-	for _, r := range st.rows {
-		labelW = max(labelW, s.textW(gtx, s.settingsLabel(r), bodySp)+gtx.Dp(4))
-	}
-	labelW = min(labelW, innerW*3/5)
 	rowsTop := y
 	for n := 0; n < rows; n++ {
 		i := st.top + n
@@ -997,6 +1028,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			break
 		}
 		r := st.rows[i]
+		rh := units(i) * rowH
 		if r.kind == setHeader {
 			ty := y + s.vcenter(gtx, bodySp, rowH)
 			s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, tok().Accent, innerW)
@@ -1004,12 +1036,12 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			y += rowH
 			continue
 		}
-		rr := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
+		rr := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rh)
 		if i == st.sel {
 			kit.FillRRect(gtx.Ops, rr, gtx.Dp(4), tok().Selection)
 		}
 		right := box.Max.X - pad
-		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press|pointer.Scroll|pointer.Enter|pointer.Leave, pointer.CursorPointer,
+		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rh), pointer.Press|pointer.Scroll|pointer.Enter|pointer.Leave, pointer.CursorPointer,
 			sem{role: roleButton, label: s.settingsLabel(r), desc: s.settingsValue(r), selected: i == st.sel}) {
 			if pe.Kind == pointer.Enter {
 				st.hoverRow, st.hoverAt = i, gtx.Now
@@ -1026,13 +1058,19 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			}
 		}
 		ty := y + s.vcenter(gtx, bodySp, rowH)
-		s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, tok().Text, labelW)
+		if len(lines[i]) > 0 {
+			for k, l := range lines[i] {
+				s.drawText(gtx, image.Pt(x0, y+k*rowH+s.vcenter(gtx, bodySp, rowH)), l, bodySp, tok().Text, labelW)
+			}
+		} else {
+			s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, tok().Text, labelW)
+		}
 		val := s.settingsValue(r)
 		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), val, bodySp, tok().TextSecondary, right-(x0+labelW+gap))
 		lab := s.settingsLabel(r)
 		tip := ""
 		switch {
-		case s.textW(gtx, lab, bodySp) > labelW:
+		case len(lines[i]) == 0 && s.textW(gtx, lab, bodySp) > labelW:
 			tip = lab + ": " + val
 		case s.textW(gtx, val, bodySp) > right-(x0+labelW+gap):
 			tip = val
@@ -1041,10 +1079,10 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			if wait := tipDelay - gtx.Now.Sub(st.hoverAt); wait > 0 {
 				gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
 			} else {
-				s.tooltip(gtx, image.Rect(x0, y, right, y+rowH), tip, "", false)
+				s.tooltip(gtx, image.Rect(x0, y, right, y+rh), tip, "", false)
 			}
 		}
-		y += rowH
+		y += rh
 	}
 	// A scroll bar at the right edge of the rows when there are more rows
 	// than room, so the dialog does not look cut off.
