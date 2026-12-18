@@ -961,6 +961,7 @@ func (s *state) resetTabs() {
 	s.closeLinks()
 	s.gfx.tabs, s.gfx.imp = nil, nil
 	s.disk.models, s.disk.cur = nil, nil
+	s.sfxReset()
 	s.cleanRunDir()
 	s.docs, s.execDoc, s.execHostDoc, s.cur = nil, nil, nil, nil
 	s.grid = newGrid()
