@@ -95,6 +95,10 @@ the owner and record the decision here; do not break the rule silently.
    symbols around PC in the Variables tab, the Raster timeline, the Frame
    X-ray table, the profiler timeline stages, and the cells of the
    Disassembly and Memory views.
+   The command palette, the quick pickers and the cells of the Breakpoints
+   tab also act on one click, by convention, like buttons and fields. The
+   Rewind tab does not: a click selects a point, a double click or Enter
+   restores the machine.
 4. Screen readers get names, roles and states for every new control.
 
 ## 7. Fast and light

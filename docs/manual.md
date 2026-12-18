@@ -3106,7 +3106,10 @@ The one exception is the menu bar on a Mac, which is the system's.
   interface; there an English word matches at the start of a word ("build"
   lists Zbuduj first). A whole word or the start of a word ranks above
   letters taken from several words, and letters scattered inside words alone
-  list nothing. `d64` finds the disk image commands and `crt` finds Build and
+  list nothing. A word that names a menu (`git`, `file`, `edit`, `debug`)
+  lists the commands of that menu right after the titles that start with it,
+  and a whole word of a File or Edit command ranks like a title start (`rec`
+  finds Open Recent, `next` finds Find Next). `d64` finds the disk image commands and `crt` finds Build and
   Run on Ultimate and Send to TeensyROM. A keyword hit ranks below a title hit, and a loose match does
   not come before a much better match of a greyed command.
 - **Toolbar:** one row under the menu bar (on a Mac, where the menus are in
@@ -4130,7 +4133,9 @@ nested ones, each as `ok`, `not checked out`, `other commit` or `conflict`.
 addresses come from `.gitmodules` and git's own protocol rules apply:
 `ext::` addresses are always refused, and `file://` follows git's default
 (`protocol.file.allow`), so PageZero never loosens it. After a fresh clone of
-a project with submodules, run the update once.
+a project with submodules, run the update once. Enter or a double click on a
+row asks first, naming how many submodules it will update, because the
+update can clone over the network; the default answer is Cancel.
 
 `Add...` asks for an address and a folder inside the project, then asks to
 confirm. Allowed addresses are `https://`, `ssh://`, `git@host:path` and
@@ -5350,7 +5355,8 @@ program runs, and can go back:
   has to stop at every hit on the way and is much slower in a busy loop.
 - The **Rewind** tab of the dock (`Debug > Rewind List`) lists the recorded
   points, newest first, with the cycle, PC, why it was recorded and the
-  source line; `>` marks where you are. A click goes there exactly.
+  source line; `>` marks where you are. A click selects a point; a double
+  click or Enter goes there exactly.
 
 After going back, the registers, memory, disassembly and source line show
 the machine as it was; running or stepping from there continues from that
