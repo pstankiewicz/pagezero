@@ -252,7 +252,7 @@ The exact sequence for a release X.Y.Z:
 
     # baseVersion is already X.Y.Z; set the date in CHANGELOG.md
     go run ./tools/release -changelog        # compare with the X.Y.Z section
-    gofmt -l . && go vet ./... && GOOS=windows go vet ./... && go test ./...
+    go run ./tools/verify -all               # gofmt, vet, tests, Gio module tests, race, bench
     git commit -am "Release X.Y.Z"
     go run ./tools/release -version X.Y.Z -publish
 
