@@ -286,7 +286,7 @@ func (s *state) binBlocksSave(b binSubject) bool {
 // it replaces in the local history first (where the history keeps such a
 // file). The tab is in step with the file after a good write.
 func (s *state) binWrite(b binSubject, write func() error) error {
-	s.histKeepFile(b.path, localhist.ActionSave)
+	s.histKeepFileMode(b.path, localhist.ActionSave, true)
 	if err := write(); err != nil {
 		return err
 	}

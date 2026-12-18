@@ -27,7 +27,6 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
-	"pagezero/internal/editor/document"
 	"pagezero/internal/ide"
 	"pagezero/internal/localhist"
 	"pagezero/internal/search"
@@ -174,8 +173,10 @@ func (s *state) histKeepMode(abs string, data []byte, a localhist.Action, safety
 		return
 	}
 	if st := s.histStore(); st != nil {
-		if safety && document.NotText(data) != "" {
-			st.AddBinary(s.histKey(abs), s.histName(abs), data, a)
+		if safety {
+			// A copy the user was told about: written at once when the
+			// queue is full, never dropped.
+			st.AddSafe(s.histKey(abs), s.histName(abs), data, a)
 			return
 		}
 		st.Add(s.histKey(abs), s.histName(abs), data, a)

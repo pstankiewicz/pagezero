@@ -38,6 +38,9 @@ type sfxUI struct {
 	row    int // parameter row
 	top    int
 	dirty  bool
+	// saved is the bank as text at the save point (load or last save), so
+	// Undo back to it leaves the bank clean.
+	saved string
 	// frames is Render of the selected effect, made again after a change.
 	frames []sfx.Frame
 	target sfx.Target
@@ -114,7 +117,7 @@ func (s *state) sfxUndo(redo bool) {
 	*to = append(*to, s.sfxSnapshot())
 	s.sfxStopAudition()
 	f.bank = bank
-	f.dirty = true
+	f.dirty = sfx.Format(bank) != f.saved
 	s.sfxSelect(sn.sel)
 	f.row = min(f.row, max(len(s.sfxBuildRows())-1, 0))
 }
@@ -175,6 +178,7 @@ func (s *state) sfxOpen() {
 		f.problem = s.tr.T("sfx_no_project")
 	}
 	f.sel, f.row, f.dirty = 0, 0, false
+	f.saved = sfx.Format(f.bank)
 	s.sfxRender()
 }
 
@@ -495,6 +499,7 @@ func (s *state) sfxSave() {
 	}
 	f.fg.track(path)
 	f.dirty, f.bad, f.problem = false, false, ""
+	f.saved = sfx.Format(f.bank)
 	s.expRefresh()
 	m.note = s.tr.TF("sfx_saved", map[string]any{"File": sfxFileRel})
 }

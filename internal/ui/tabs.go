@@ -40,7 +40,10 @@ func (t *tab) modified() bool {
 		return t.bt.doc.Modified()
 	}
 	if t.gt != nil {
-		return t.gt.link == nil && t.gt.bin == nil && (t.gt.ed.Modified() || t.gt.ed.File.Path == "")
+		if t.gt.bin != nil {
+			return t.gt.ed.Modified()
+		}
+		return t.gt.link == nil && (t.gt.ed.Modified() || t.gt.ed.File.Path == "")
 	}
 	return t.od.doc.Buf.Modified()
 }

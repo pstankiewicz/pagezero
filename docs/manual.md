@@ -3743,10 +3743,12 @@ the mode is off, nothing of it is loaded.
       exists needs `:w! name`. When `name` is the tab's own file (through a
       link or another spelling of the path), it is a plain save.
     - `:sav name` is Save As. `:up` saves when there are changes.
-    - `:wq` and `:x` save and close the tab.
+    - `:wq` and `:x` save and close the tab; `:wq!` and `:x!` skip the
+      read-only question, as `:w!` does.
     - `:q` closes the tab, and refuses when there are unsaved changes (E37).
       `:q!` closes it and the changes are lost.
-    - `:wa`, `:qa` and `:qa!` work on all tabs. `:wqa` saves all, then
+    - `:wa`, `:qa` and `:qa!` work on all tabs; `:qa!` keeps the dropped
+      text of files in the local history. `:wqa` saves all, then
       closes all tabs.
   - Files and tabs:
     - `:e name` opens a file and `:e!` reloads the file from disk; edits it
@@ -4424,7 +4426,10 @@ picture, hex and disk image tabs opened from disk are looked at, not diffs.
   binary`, with `Reload (lose my edits)`, `Overwrite`, `Save As` and `Cancel`
   (the default). Before `Overwrite` the binary bytes go to the local history as
   a safety copy (when it is on and the file is under 2 MB); that version is only
-  listed, never shown as text, compared or restored.
+  listed, never shown as text, compared or restored. Every other write over a
+  binary file (Save As, `:w! name`, `:saveas!`, Replace in Files) keeps such a
+  copy too. Binary copies use at most a fifth of the history store and are
+  dropped oldest first; when the write queue is full the copy is written at once.
 - **File deleted or renamed.** The tab keeps your text and its title gets
   `(deleted)`. Save asks `Save as new file here?`; `Save as new file` writes
   the file again (and the folder, if that is gone too), `Cancel` leaves
@@ -4467,7 +4472,8 @@ says what went wrong when it cannot save:
 - A save that fails names the folder or the file that is the problem and
   offers `Save As` to write the text somewhere else.
 - A file with mixed line endings (LF and CRLF) gives one notice per tab, the
-  first time you save it.
+  first time you save it, and every such save says in the status that the line
+  endings were unified.
 - Every way of saving asks the same questions: Save, Save All, Build, Run,
   Apply Changes, `:wqall` and `Save all` in the quit dialog. When more than one
   reason applies to a file (a link that leaves the project, a read-only file, an
@@ -4528,7 +4534,9 @@ says what went wrong when it cannot save:
   write.
 - `File > Reload from Disk` takes the file of the shown tab from disk
   (text, hex, picture and disk image tabs). A tab with unsaved changes asks
-  first; discarded text goes to the local history when it is on.
+  first; discarded text goes to the local history when it is on. The status
+  says the file was reloaded from disk; for a picture, hex or disk tab it also
+  says the unsaved edits were dropped.
 - `:w!` saves a read-only file without asking. It still asks about a link that
   leaves the project and about a newer version of the file on disk.
 - `Edit > Undo` and `Edit > Redo` follow the shown tab: a text tab with
