@@ -71,6 +71,9 @@ type binSubject struct {
 	reload func() error
 	// save is the save of the tab again, after a question was answered.
 	save func() bool
+	// alive says the tab is still open; nil looks the subject up in
+	// binSubjects (the range tabs of a !binary line are not in that list).
+	alive func() bool
 }
 
 func (b binSubject) name() string { return filepath.Base(b.path) }
@@ -155,10 +158,20 @@ func (s *state) histKeepsPath(path string) bool {
 // needs an answer it asks and reports true: the save does not go on, and the
 // answer saves again by itself (and carries on the flow the save is part of).
 func (s *state) binSaveAsks(b binSubject) bool {
-	g := b.g
-	if !g.tracked {
-		g.track(b.path)
+	if !b.g.tracked {
+		b.g.track(b.path)
 	}
+	if s.binAsksAccess(b) {
+		return true
+	}
+	return s.binBlocksSave(b)
+}
+
+// binAsksAccess is the first half of binSaveAsks: a link that leaves the
+// project and a read-only file. It asks and reports true when the save must
+// wait for the answer.
+func (s *state) binAsksAccess(b binSubject) bool {
+	g := b.g
 	name := b.name()
 	target, link, err := document.ResolveLink(b.path)
 	if err != nil {
@@ -169,7 +182,10 @@ func (s *state) binSaveAsks(b binSubject) bool {
 	args := map[string]any{"Name": name, "Target": target}
 	askLink := link && s.ws.Project != nil && g.linkOK != target && s.projectFile(b.path) && !s.projectHolds(target)
 	askRO := (&document.Document{Path: b.path}).ReadOnlyFile() && !g.roOK
-	alive := func() bool { _, ok := s.binSubjectOf(g); return ok }
+	alive := b.alive
+	if alive == nil {
+		alive = func() bool { _, ok := s.binSubjectOf(g); return ok }
+	}
 	switch {
 	case askLink && askRO:
 		s.saveQuestionFn(s.tr.TF("save_multi_title", args),
@@ -200,7 +216,7 @@ func (s *state) binSaveAsks(b binSubject) bool {
 			}, b.save)
 		return true
 	}
-	return s.binBlocksSave(b)
+	return false
 }
 
 // binBlocksSave is extBlocksSave for such a tab: the file is gone, or changed

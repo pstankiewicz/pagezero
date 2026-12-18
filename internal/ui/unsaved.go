@@ -95,11 +95,17 @@ type gfxWork struct {
 }
 
 func (w gfxWork) Dirty() bool {
-	return w.t.link == nil && w.t.bin == nil && (w.t.ed.Modified() || w.t.ed.File.Path == "")
+	if w.t.bin != nil {
+		return w.t.ed.Modified() // a write of the range that waits for an answer
+	}
+	return w.t.link == nil && (w.t.ed.Modified() || w.t.ed.File.Path == "")
 }
 func (w gfxWork) Name() string { return w.t.ed.Name }
 func (w gfxWork) Path() string { return w.t.ed.File.Path }
 func (w gfxWork) Save(resume func()) bool {
+	if w.t.bin != nil {
+		return w.s.binRangeSave(w.t)
+	}
 	if w.t.ed.File.Path == "" {
 		if resume != nil {
 			w.s.askSaveGfxAs(w.t, resume)

@@ -52,7 +52,7 @@ func (t *gfxTab) title() string {
 	if n == "" {
 		n = "?"
 	}
-	if t.link == nil && t.bin == nil && (t.ed.Modified() || t.ed.File.Path == "") {
+	if t.bin != nil && t.ed.Modified() || t.link == nil && t.bin == nil && (t.ed.Modified() || t.ed.File.Path == "") {
 		n = "• " + n
 	}
 	return n
@@ -430,7 +430,12 @@ func (s *state) saveGfx(t *gfxTab) {
 		}
 		s.saveDoc(t.link.od)
 	case t.bin != nil:
-		s.status = s.tr.T("gfx_saved_binary")
+		if t.ed.Modified() {
+			s.binRangeSave(t) // a write that waited for an answer
+		}
+		if !t.ed.Modified() {
+			s.status = s.tr.T("gfx_saved_binary")
+		}
 	case t.ed.File.Path == "":
 		s.askSaveGfxAs(t, nil)
 	default:
