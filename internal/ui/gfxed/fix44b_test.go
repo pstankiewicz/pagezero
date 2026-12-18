@@ -279,3 +279,20 @@ func TestMapKeyboardAfterAClick(t *testing.T) {
 		t.Fatal("the map keeps the keys while the ring is elsewhere")
 	}
 }
+
+// B28-N2: leaving a tile/map editor with Tab takes a handful of presses.
+func TestTileEditorTabLeavesInFewPresses(t *testing.T) {
+	h := manyTiles(t, 2, 2, 4, 20, 12)
+	h.focus()
+	n := len(h.ed.ringList)
+	tabs := 0
+	for h.tab(0) {
+		tabs++
+		if tabs > 40 {
+			t.Fatal("Tab does not leave the editor")
+		}
+	}
+	if tabs > 32 || tabs >= n/2 {
+		t.Fatalf("%d Tab presses for %d stops", tabs, n)
+	}
+}

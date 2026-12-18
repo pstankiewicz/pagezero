@@ -6233,14 +6233,17 @@ stays visible in every theme. The status bar shows the cursor, for example
   one step), `Shift` with an arrow by one 8x8 cell, `Home` and `End` to the
   first and last pixel of the row, `PageUp` and `PageDown` to the first and
   last pixel of the column. The view scrolls to follow the cursor. A click
-  puts the cursor where you clicked. In the map of a tile project that was
-  clicked last, the arrows scroll the map as before.
+  puts the cursor where you clicked. In the map of a tile project the arrows
+  move the map cursor instead (see below).
 - **Draw**: `Space` is the press of the left mouse button at the cursor, with
   the current tool. The pencil puts the colour of the chosen slot; if the
   pixel has that colour already, `Space` clears it to the background instead.
   Hold `Space` and use the arrows to draw a line as you move (the shape tools
   stretch their shape the same way); let go of `Space` to end it. One
-  `Space` stroke is one undo step, as one mouse stroke is.
+  `Space` stroke is one undo step, as one mouse stroke is. `Escape` in the
+  middle of a stroke (made with the mouse or with `Space`) ends it: a line,
+  rectangle or ellipse is dropped and draws nothing, a pencil stroke is kept
+  up to where it is, as one undo step.
 - **Clear**: `Delete` or `Backspace` clears the pixel under the cursor to the
   background (one undo step). With a selection they clear the selection.
 - **Colour slots**: `1` to `4` (and `5` to `8` where a kind has more slots)
@@ -6248,14 +6251,33 @@ stays visible in every theme. The status bar shows the cursor, for example
   multicolour 1, multicolour 2 and the foreground; in a hires one `1` is the
   background and `2` the foreground. The tool keys (`B L R O F S`) and the
   other single keys of the editor are as before.
-- **The buttons**: `Tab` goes from the canvas to the buttons, colour slots,
-  swatches and steppers around it, in the order they are drawn, and
-  `Shift+Tab` goes back. `Tab` on the last one, or `Shift+Tab` on the canvas,
-  leaves the editor for the next or the previous part of the window, so the
-  keyboard is never trapped. `Enter` or `Space` presses the control that has
-  the ring (`Shift+Enter` on a swatch sets the paper of a bitmap); on a stepper
-  (animation speed, scroll values) the arrows change the value. `Escape` goes
-  back to the canvas.
+- **The buttons**: the controls around the canvas are in groups: the top bar
+  (history, clipboard, grids, zoom), the tools, the colour slots, the 16
+  swatches, the options of the kind, live editing, and a stepper is a group of
+  its own. `Tab` goes from the canvas to the first group and on from group to
+  group, `Shift+Tab` goes back, and the arrows (and `Home`, `End`) move inside
+  a group. A group remembers the control it was left on. `Tab` on the last
+  group, or `Shift+Tab` on the canvas, leaves the editor for the next or the
+  previous part of the window, so the keyboard is never trapped. `Enter` or
+  `Space` presses the control that has the ring (`Shift+Enter` on a swatch sets
+  the paper of a bitmap); on a stepper (animation speed, scroll values) the
+  arrows change the value. `Escape` goes back to the canvas. A panel that has
+  to scroll (the properties at the right, the tools in a low window) scrolls to
+  the control that has the ring, and the ring stays on its control when the
+  list of controls changes, for example after the Multicolour switch.
+- **The map of a tile/map project**: the map is a stop of the ring (after the
+  tools), and a click on it gives it the keys too. A cursor shows the cell:
+  the arrows move it by one cell (the view follows), `Shift` with an arrow by
+  a screen, `Home` and `End` to the first and last cell. `Space` presses with
+  the map tool (Paint, Rectangle, Flood, Select) at the cursor; with Paint, hold
+  `Space` and move to paint a stroke, which is one undo step. `Delete` puts 0 in
+  the cell, or in the selected cells. `[` and `]` choose the previous and next
+  tile, `,` and `.` the previous and next character. `Escape` during a stroke
+  ends it (a rectangle is dropped). The status bar shows `Map cell 12,5`.
+- **Import Picture**: after a picture is chosen, `Tab` and `Shift+Tab` walk the
+  buttons of the page (target, palette, dither, fit, background, Apply, Cancel),
+  `Enter` or `Space` presses the one that has the ring, and `Escape` closes
+  the page, as it does in the list of pictures.
 - **Vim mode and Mac**: in the Vim mode `H J K L` still move the character,
   sprite or view, the arrows move the cursor. A key with `Cmd` (`Ctrl`) or
   `Alt` is never taken by the editor, so the window's shortcuts stay.
