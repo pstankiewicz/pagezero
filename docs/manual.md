@@ -915,7 +915,9 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
   the same options: the new program is loaded and started through the monitor
   instead of opening a second window. A different video standard, extension,
   SID setup or project, a cartridge, and the debugger always start a fresh
-  VICE. Set `[emulator] reuse = false` to always start a new one.
+  VICE. So does a Run after a machine code run that stopped on a run time
+  error, and a Run when the watch of the last run cannot let go of the
+  emulator. Set `[emulator] reuse = false` to always start a new one.
 - The position and size of the VICE window are remembered per machine in
   `vice-window.json` next to `settings.toml` (never in your own VICE
   configuration) and passed with `-windowxpos`, `-windowypos`, `-windowwidth`
@@ -1461,7 +1463,7 @@ want the help panel to open on every error, turn off "Help on run errors" in
 still opened, underlined and named in the status bar, and the explanation is
 there when you press F1 or open the Quick Fix menu. The program
 goes on to READY as usual; set `basic_error_stop = true` in `[debug]` to
-keep the emulator stopped at the error instead. In structured BASIC the
+keep the emulator stopped at the error instead. When Run reuses the emulator, a fresh one starts if the watch of the last run cannot let go of it. In structured BASIC the
 error is explained on the compiled listing and shown at your source line,
 without fixes.
 
@@ -1510,7 +1512,9 @@ of VICE), the error is
 underlined, and the help panel shows the cause, the registers, the flags and
 the top of the stack. When a fix is known, for example a missing `rts`, the
 Quick Fix menu offers it and the same fix followed by a new run. The mark goes
-away when you edit the file or run again.
+away when you edit the file or run again. After such an error the next Run
+starts a fresh VICE instead of reusing the stopped one, and so does a Run when
+the watch of the last run cannot let go of the emulator.
 
 The watch depends on the default KERNAL vectors: a program that replaces the
 BRK vector, or switches the KERNAL out, is not seen by the BRK check. Debug
@@ -2513,10 +2517,11 @@ A project can be moved to another computer as a single file.
   refuses (`CON`, a trailing dot or space, `: * ? " < > |`), links, a program
   named in `pagezero.toml`, mixed line endings, CRLF in shell scripts and
   makefiles, and a missing `.gitattributes` when files have CRLF. Press
-  **Ctrl+. (Cmd+. on macOS)** on a problem in the panel to apply its quick fix
-  for the selected row, not the cursor line (a path written relative to the file, backslashes turned into slashes, line
-  endings turned into LF); `File > Apply Portability Fixes` applies all of
-  them. A fix is made only when the text is still where the check found it.
+  **Ctrl+. (Cmd+. on macOS)** on the selected row of the panel (not the cursor
+  line): a portability fix (a path written relative to the file, backslashes
+  turned into slashes, line endings turned into LF) is applied at once; for
+  another row the file opens at its line and the fixes are offered there.
+  `File > Apply Portability Fixes` applies all portability fixes. A fix is made only when the text is still where the check found it.
 
 A project in a Git repository needs none of this to travel; the check is for
 finding what would break there too.
@@ -3081,7 +3086,9 @@ The one exception is the menu bar on a Mac, which is the system's.
   commands by their words and by keywords ("quit" finds Exit,
   "preferences" finds Settings), and it ignores Polish diacritics ("przelacz"
   finds "przełącz"). English words and titles also work in the Polish
-  interface. A keyword hit ranks below a title hit, and a loose match does not
+  interface; there an English word matches at the start of a word ("build"
+  lists Zbuduj first), and letters scattered over a title alone list nothing
+  or little. A keyword hit ranks below a title hit, and a loose match does not
   come before a much better match of a greyed command.
 - **Toolbar:** one row under the menu bar (on a Mac, where the menus are in
   the system's menu bar, the top row of the window). `View > Show Toolbar`
@@ -4478,7 +4485,7 @@ picture, hex and disk image tabs opened from disk are looked at, not diffs.
   listed, never shown as text, compared or restored. Every other write over a
   binary file (Save As, `:w! name`, `:saveas!`, Replace in Files) keeps such a
   copy too. Binary copies use at most a fifth of the history store and are
-  dropped oldest first; when the write queue is full the copy is written at once.
+  dropped oldest first (the newest of each file is kept, see section 9.4); when the write queue is full the copy is written at once.
 - **File deleted or renamed.** The tab keeps your text and its title gets
   `(deleted)`. Save asks `Save as new file here?`; `Save as new file` writes
   the file again (and the folder, if that is gone too), `Cancel` leaves

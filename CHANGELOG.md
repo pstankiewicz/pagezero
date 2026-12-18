@@ -24,7 +24,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Don't Save in the unsaved question keeps the discarded text in the local history, and the question says so only when it will be kept (history on, the file has a path, not too big or binary).
 - Changes made outside the editor: on focus, a changed open file or tab (text, picture, hex, disk image) is reloaded, or with unsaved edits a toast offers `Keep mine` or `Reload`. A deleted file keeps its tab marked `(deleted)`. Save asks before it overwrites a newer file; the outside version stays in the local history. Build, Run, Save All, `:wq`, quit and tab close carry on after the answer.
 - A text tab with unsaved edits whose file turns binary on disk says so. `Keep mine` still asks before a save, which offers Save As and keeps the binary bytes in the local history (marked, never shown as text). A file that another program replaces with binary content is kept there the same way. A picture tab that cannot read the changed file keeps its picture and says so.
-- Every write over a file that is binary on disk (Save As, `:w! name`, `:saveas!`, Replace in Files) first keeps a binary copy in the local history. Binary copies use at most a fifth of the store, oldest first; each file's newest stays even over the limit. The newest binary copy of the store stays even when it is bigger than that share, until a newer one replaces it.
+- Every write over a file that is binary on disk (Save As, `:w! name`, `:saveas!`, Replace in Files) first keeps a binary copy in the local history. Binary copies use at most a fifth of the store, oldest first; the newest binary copy of each file stays, even over that share or over the limit, until a newer one of that file replaces it.
 - `:e!` keeps the edits it discards in the local history.
 - `:qa!` quits at once and keeps the dropped text of files in the local history.
 - `:wq!` and `:x!` skip the read-only question like `:w!`.
@@ -50,6 +50,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - More packers: `pack = "tscrunch"` and `pack = "dali"` make self-extracting programs next to exomizer. TSCrunch, dali and ZX0 are listed in the Tools window. See manual section 8.5.
 - Build > Compare Packers builds the target once, packs it with every installed packer and lists size and unpack time; one click uses the best one for the target.
 - IRQ loaders and trackmo builds: a disk target with `loader = "spindle"` and `parts = [...]` builds a multi-part disk with Spindle, which you install in the Tools window. The New Project dialog has a Trackmo template. See manual section 8.14.
+- Run and Debug start a C64 machine code `.prg` that has no BASIC SYS line (for example at `$c000`, like the help examples) by typing SYS at its load address. The status says it waits for the load, then where it started. A load under ROM, I/O or the system area is refused at once with the reason, and a load not seen in 10 s keeps the Debug session.
 
 #### Hardware
 
@@ -75,8 +76,8 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The Import Picture page can be used from the keyboard: Tab moves between the rows of choices (a handful of presses) and the arrows inside a row. Enter applies the import, or presses the button that has the ring; Escape closes the page. In the picture list, Down in the path field moves to the list, the arrows choose and Enter opens.
 - Sprite multiplexer panel: the placement list and the raster graph are stops of the Tab ring. Up, Down, Home and End choose a placement (Enter selects its line), Left, Right, Home and End choose a raster line, and the views scroll to the choice.
 - Tile/map projects: the steppers share groups with their buttons (character, tile, map size, zoom, tile fields). Up and Down move between controls, Left and Right change a stepper. Leaving the editor takes 16 Tab presses at most. Their tooltips name the keys. The bars above the map scroll in a low window, so the map keeps its height.
-- Quick Fix (Ctrl+. or Cmd+.) with the keyboard in the Problems panel offers the fixes of the selected row, not of the cursor line. Popup menus (quick fix, context menus) and the notification stack give the keyboard back to the panel, list or editor that had it.
-- Git panel: the message box and the Amend toggle are stops of the Tab ring (list, message box, Amend; Shift+Tab goes back). Escape in the box returns to the list and keeps the text; Space or Enter toggles Amend. `Toggle Amend Last Commit` is a command (Git menu, palette).
+- Git panel: the message box and the Amend toggle are stops of the Tab ring (list, message box, Amend; Shift+Tab goes back). Escape in the box returns to the list and keeps the text; Space or Enter toggles Amend.
+- `Toggle Amend Last Commit` is a command (Git menu, palette).
 
 ### Changed
 
@@ -131,9 +132,9 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The Effects tab never replaces a `music/effects.sfx` it could not read without asking (Save, Save All, Build, quit); the old file goes to the local history. Its save asks about a read-only file and a file changed outside as other saves do, and keeps the file's own line ending.
 - A picture edited in a `!binary` range asks once before it writes a read-only file and keeps a copy of the file in the local history before the first write, also a file with a zero byte (marked binary).
 - A hex or picture file opened through a link or another spelling of its path opens in the tab that already shows it.
-- Run and Debug of a C64 machine code `.prg` with no BASIC SYS line (for example at `$c000`, like the help examples) start it by typing SYS at its load address; the status says it waits for the load, then where it started. A load under ROM, I/O or the system area is told at once that SYS cannot start it. A load not seen in 10 s keeps the Debug session.
+- Quick Fix (Ctrl+. or Cmd+.) with the keyboard in the Problems panel offers the fixes of the selected row, not of the cursor line.
+- Popup menus (quick fix, context menus) and the notification stack give the keyboard back to the panel, list or editor that had it.
 - The INC help example shows its counter in the border colour, and its text says what a run leaves (`lo` is 1, the border white).
-- A binary safety copy bigger than the history limit is no longer pruned by its own add, and a bigger newer copy of another file no longer removes a file's only binary copy.
 - Run time errors are reported on every run when Run reuses the open emulator (the default). Before, the second and later runs of a BASIC or machine code program showed none, because the watch of the previous run kept taking VICE's stop events. A watch that cannot let go starts a fresh emulator.
 - After a machine code run that hit a run time error (a JAM, a stack overflow and the like), Run starts a fresh emulator instead of reusing the broken one, whose program could otherwise trip the next run's checks before it starts.
 
