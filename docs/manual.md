@@ -1518,7 +1518,7 @@ when the target names none). The header of the panel has **Insert example**
 (also Help > Insert Example at Cursor): it pastes the example at the cursor, with
 the directives written for the assembler of the file. An opcode or directive example starts with a start
 address line (`* = $c000`, in the syntax of the assembler) so that it builds on its own in an
-empty file; the button leaves that line out when the file has a start address above the cursor.
+empty file; the button leaves that line out when the file has a start address above the cursor, and the status says so. After inserting, the panel scrolls to the example. Tab reaches Insert example and Encyclopedia while the panel has the keys; Enter or Space presses one.
 On a memory address F1
 still opens the memory cell, as in [section 13](#13-documentation-of-every-memory-cell). F1 on the `*` of `* = address` opens the page of the origin directive, and hovering a directive shows its page. DASM directives are offered in completion. The help panel remembers in the session whether it was open. On a Mac, where F1 needs Fn, Cmd+/ does the same as F1 in both keymaps.
 
@@ -3065,7 +3065,9 @@ The one exception is the menu bar on a Mac, which is the system's.
   wheel, Up and Down) and a line under it counts them ("1-8 of 62"). It finds
   commands by their words and by keywords ("quit" finds Exit,
   "preferences" finds Settings), and it ignores Polish diacritics ("przelacz"
-  finds "przełącz").
+  finds "przełącz"). English words and titles also work in the Polish
+  interface. A keyword hit ranks below a title hit, and a loose match does not
+  come before a much better match of a greyed command.
 - **Toolbar:** one row under the menu bar (on a Mac, where the menus are in
   the system's menu bar, the top row of the window). `View > Show Toolbar`
   hides it; the session remembers that. It has:

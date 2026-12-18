@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 )
 
@@ -86,7 +87,14 @@ func (s *state) palLoadCommands() {
 		return
 	}
 	p.cmdsReady = true
-	p.titles, p.cmds, p.cats, p.match = p.titles[:0], p.cmds[:0], p.cats[:0], p.match[:0]
+	p.titles, p.cmds, p.cats, p.match, p.alt = p.titles[:0], p.cmds[:0], p.cats[:0], p.match[:0], p.alt[:0]
+	// English words find a command in any language: its English keywords
+	// and title are searched too. The English messages are read once per
+	// load and dropped.
+	var en *i18n.Localizer
+	if !strings.HasPrefix(s.tr.Language().String(), "en") {
+		en, _ = i18n.New("en")
+	}
 	add := func(c ide.Command) {
 		title := s.cmdTitle(c)
 		cat := palCategory(s.cmdCategory(c), title)
@@ -96,10 +104,12 @@ func (s *state) palLoadCommands() {
 		if cat != "" {
 			title = cat + " " + title
 		}
-		if kw := s.cmdKeywords(c); kw != "" {
-			title += " " + kw
-		}
 		p.match = append(p.match, title)
+		alt := s.cmdKeywords(c, s.tr)
+		if en != nil {
+			alt = strings.TrimSpace(alt + " " + s.cmdKeywords(c, en) + " " + s.englishTitle(c, en))
+		}
+		p.alt = append(p.alt, alt)
 	}
 	for _, c := range ide.AllCommands {
 		add(c)
@@ -109,17 +119,63 @@ func (s *state) palLoadCommands() {
 	}
 }
 
+// englishTitle is the title of c in English, read from en.
+func (s *state) englishTitle(c ide.Command, en *i18n.Localizer) string {
+	if c.IsScript() {
+		return ""
+	}
+	cur := s.tr
+	s.tr = en
+	defer func() { s.tr = cur }()
+	return s.cmdTitle(c)
+}
+
 // cmdKeywords are the words besides its title a command is found by in the
-// palette, in the language of the interface ("quit" finds Exit, "preferences"
-// finds Settings). Most commands have none.
-func (s *state) cmdKeywords(c ide.Command) string {
+// palette, in the language of tr ("quit" finds Exit, "preferences" finds
+// Settings). Most commands have none.
+func (s *state) cmdKeywords(c ide.Command, tr *i18n.Localizer) string {
 	switch c {
 	case ide.CmdFileExit:
-		return s.tr.T("kw_file_exit")
+		return tr.T("kw_file_exit")
 	case ide.CmdSettingsOpen:
-		return s.tr.T("kw_settings_open")
+		return tr.T("kw_settings_open")
 	}
 	return ""
+}
+
+// palAltPenalty is taken off the score of a match in a command's keywords or
+// English title, so a title match of the same quality ranks above it.
+const palAltPenalty = 20
+
+// palBand is the width of a score band: rows are ordered by band first, and
+// the rows that can run come before the ones that cannot only inside a band.
+// A loose match must not beat a much better disabled one.
+const palBand = 16
+
+// rankCommands scores the commands for pattern: the best of the title and
+// the (penalised) keywords. It returns at most limit, best first.
+func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
+	p := &s.pal
+	if pattern == "" {
+		return ide.RankFuzzy(pattern, p.match, limit)
+	}
+	var out []ide.Ranked
+	for i, t := range p.match {
+		sc, _, ok := ide.Fuzzy(pattern, t)
+		if p.alt[i] != "" {
+			if as, _, aok := ide.Fuzzy(pattern, p.alt[i]); aok && (!ok || as-palAltPenalty > sc) {
+				sc, ok = as-palAltPenalty, true
+			}
+		}
+		if ok {
+			out = append(out, ide.Ranked{Index: i, Score: sc})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
 }
 
 // palRemember puts an entry first in the list of recently used ones.
@@ -151,21 +207,28 @@ func (s *state) palRecent(pre string) []string {
 func (s *state) refilterCommands() {
 	p := &s.pal
 	s.palLoadCommands()
-	add := func(i int) {
+	add := func(i, score int) {
 		c := p.cmds[i]
-		it := palItem{cmd: c, title: p.titles[i], cat: p.cats[i], shortcut: s.shortcut(c), enabled: true}
+		it := palItem{cmd: c, title: p.titles[i], cat: p.cats[i], shortcut: s.shortcut(c), enabled: true, score: score}
 		if on, _ := s.cmdState(c); !on {
 			it.enabled, it.reason = false, s.cmdDisabledReason(c)
 		}
 		p.items = append(p.items, it)
 	}
-	// Rows that cannot run go below those that can, each group in its order.
+	// Rows that cannot run go below those that can inside a score band, each
+	// group in its order; a better band always comes first.
 	defer func() {
-		sort.SliceStable(p.items, func(i, j int) bool { return p.items[i].enabled && !p.items[j].enabled })
+		sort.SliceStable(p.items, func(i, j int) bool {
+			a, b := p.items[i], p.items[j]
+			if ba, bb := max(a.score, 0)/palBand, max(b.score, 0)/palBand; ba != bb {
+				return ba > bb
+			}
+			return a.enabled && !b.enabled
+		})
 	}()
 	if p.body != "" {
-		for _, r := range ide.RankFuzzy(p.body, p.match, palMax) {
-			add(r.Index)
+		for _, r := range s.rankCommands(p.body, palMax) {
+			add(r.Index, r.Score)
 		}
 		return
 	}
@@ -179,7 +242,7 @@ func (s *state) refilterCommands() {
 		for _, id := range recent {
 			if i, ok := byID[id]; ok && !seen[i] {
 				seen[i] = true
-				add(i)
+				add(i, 0)
 			}
 		}
 	}
@@ -188,7 +251,7 @@ func (s *state) refilterCommands() {
 			break
 		}
 		if !seen[i] {
-			add(i)
+			add(i, 0)
 		}
 	}
 }

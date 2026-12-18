@@ -3353,6 +3353,7 @@ assist_help_regs = "**Registers and stack** when the program stopped:"
 
 help_insert_example = "Insert example"
 help_example_inserted = "Example inserted at the cursor."
+help_example_inserted_noorigin = "Example inserted at the cursor. Its start address line was left out: the file already has one."
 help_no_example = "This help page has no example, or no editor is open."
 cmd_help_encyclopedia = "Help: Encyclopedia…"
 enc_title = "Encyclopedia"
