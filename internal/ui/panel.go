@@ -116,7 +116,7 @@ type problemsPanel struct {
 	auto     bool
 	focusReq bool // take the keyboard focus at the next frame
 	closeReq bool // Escape was pressed
-	fixReq   bool // the quick fix key was pressed
+	fixReq   bool // the quick fix key was pressed in the panel (B32-B1)
 	// activated is the row the user clicked or pressed Enter on, or -1.
 	activated int
 
@@ -239,6 +239,8 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 				}
 			case key.NameEscape:
 				p.closeReq = true
+			case ".":
+				p.fixReq = true
 			}
 			p.reveal(l.Selected())
 		case pointer.Event:

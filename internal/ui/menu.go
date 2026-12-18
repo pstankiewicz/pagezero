@@ -97,6 +97,9 @@ type menuState struct {
 	hot     int    // the highlighted title while the bar has the keyboard, -1
 	pop     *popup // the open dropdown or context menu
 	ctx     bool   // pop is a context menu, not a dropdown of the bar
+	// prev is who held the keyboard when a context menu opened; closing the
+	// menu gives it back there (B32-B2), not always to the editor.
+	prev    event.Tag
 	scrim   hit
 	tag     hit // the keyboard focus tag
 	focus   bool
@@ -375,7 +378,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(ok, whyGeneric)
 	case ide.CmdGitInit:
 		return gate(s.gp.state == gpsNotRepo || s.gp.state == gpsUnknown && s.trustTarget() != "", whyGeneric)
-	case ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:
+	case ide.CmdGitToggleAmend, ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:
 		return gate(s.gp.state == gpsOK || !s.gp.visible, whyGeneric)
 	case ide.CmdSIDPlayPause:
 		return gate(s.sid.sess != nil && s.sid.sess.Tune() != nil, whyGeneric)
@@ -545,7 +548,7 @@ func (s *state) initMenu() {
 		}},
 		{s.tr.T("menu_git"), func() []menuItem {
 			return join(cmds(ide.CmdGitToggle, ide.CmdGitRefresh), sepItem,
-				cmds(ide.CmdGitCommit, ide.CmdGitStageAll, ide.CmdGitUnstageAll), sepItem,
+				cmds(ide.CmdGitCommit, ide.CmdGitToggleAmend, ide.CmdGitStageAll, ide.CmdGitUnstageAll), sepItem,
 				cmds(ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush), sepItem,
 				cmds(ide.CmdGitBranches, ide.CmdGitNewBranch, ide.CmdGitMerge, ide.CmdGitRebase, ide.CmdGitHistory), sepItem,
 				cmds(ide.CmdGitTags, ide.CmdGitNewTag, ide.CmdGitPushTags), sepItem,
@@ -643,6 +646,9 @@ func (s *state) openTopMenu(i int, kbd bool) {
 // openContext opens a context menu at a window position.
 func (s *state) openContext(items []menuItem, at image.Point) {
 	m := &s.menu
+	if m.pop == nil && s.focusNow != &m.tag {
+		m.prev = s.focusNow
+	}
 	m.open, m.hot, m.ctx = -1, -1, true
 	m.pop = newPopup(items, at)
 	m.focus = true
@@ -653,8 +659,12 @@ func (s *state) closeMenus() {
 	if !m.active() {
 		return
 	}
-	m.pop, m.open, m.hot, m.ctx = nil, -1, -1, false
-	s.refocus()
+	prev := m.prev
+	if !m.ctx {
+		prev = nil
+	}
+	m.pop, m.open, m.hot, m.ctx, m.prev = nil, -1, -1, false, nil
+	s.returnFocus(prev)
 }
 
 // focusMenuBar puts the keyboard on the menu bar (Alt, F10).

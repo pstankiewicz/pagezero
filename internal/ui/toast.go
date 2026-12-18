@@ -136,6 +136,7 @@ type toastUI struct {
 	tag      hit
 	focused  bool
 	focusReq bool
+	prev     event.Tag // who held the keyboard before the stack took it
 	fsel     int
 	rect     image.Rectangle // the stack in the last frame
 	// dlg is the box of the open dialog, set by its layout in this frame
@@ -252,7 +253,9 @@ func (s *state) closeToast(t *toast, byUser bool) {
 	}
 	if len(u.list) == 0 && u.focused {
 		u.focused = false
-		s.refocus()
+		prev := u.prev
+		u.prev = nil
+		s.returnFocus(prev)
 	}
 }
 
@@ -278,6 +281,9 @@ func (s *state) focusToasts() {
 		// is placed clear of the dialog, so the keyboard may go to it.
 		s.status = s.tr.T("status_close_dialog_first")
 		return
+	}
+	if !u.focused && s.focusNow != &u.tag {
+		u.prev = s.focusNow
 	}
 	u.focusReq, u.fsel = true, u.defaultFocus()
 }

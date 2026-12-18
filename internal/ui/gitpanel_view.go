@@ -38,6 +38,7 @@ func (gp *gitPanel) filters() []event.Filter {
 	} {
 		fs = append(fs, key.Filter{Focus: &gp.tag, Name: n})
 	}
+	fs = append(fs, key.Filter{Focus: &gp.tag, Name: key.NameTab, Required: key.ModShift})
 	return fs
 }
 
@@ -223,7 +224,11 @@ func (s *state) gitKey(ev key.Event) {
 		s.focus = true
 	case key.NameTab:
 		if gp.tab == gitTabChanges {
-			gp.commitFocus = true
+			if ev.Modifiers.Contain(key.ModShift) {
+				gp.amendFocus = true // the ring runs backwards: list, Amend, message box
+			} else {
+				gp.commitFocus = true
+			}
 		}
 		if gp.tab == gitTabHistory {
 			s.gitHistTab()
@@ -356,7 +361,16 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		gp.commitFocus = false
 		gtx.Execute(key.FocusCmd{Tag: &gp.msg})
 	}
+	if gp.listFocus {
+		gp.listFocus = false
+		gtx.Execute(key.FocusCmd{Tag: &gp.tag})
+	}
+	if gp.amendFocus && gp.state == gpsOK && gp.tab == gitTabChanges {
+		gp.amendFocus = false
+		gtx.Execute(key.FocusCmd{Tag: &gp.amendTag})
+	}
 	s.gitHandle(gtx)
+	s.gitRingKeys(gtx)
 	// Ctrl/Cmd+Enter in the message box commits, with Shift it pushes too.
 	for {
 		ev, ok := gtx.Event(
@@ -464,6 +478,16 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		b := btnSpec{label: label, size: kit.Small, off: !on}
 		w := s.btnW(gtx, b)
 		r := image.Rect(x, y+gtx.Dp(1), x+w, y+rowH-gtx.Dp(1))
+		if gp.drawAmend {
+			// The Amend toggle is a stop of the keyboard ring.
+			b.focused = gtx.Source.Focused(&gp.amendTag)
+			func() {
+				defer op.Offset(r.Min).Push(gtx.Ops).Pop()
+				defer clip.Rect{Max: r.Size()}.Push(gtx.Ops).Pop()
+				sem{label: label}.add(gtx.Ops)
+				event.Op(gtx.Ops, &gp.amendTag)
+			}()
+		}
 		gp.spy("button", r)
 		s.paintBtn(gtx, r, b, gp.mouseIn && gp.mouse.In(r), false)
 		if on {
@@ -800,7 +824,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 	items := []gitFootBtn{
 		{commitLabel, canCommit, s.gitCommit},
 		{s.tr.T("git_btn_commit_push"), canCommit, s.gitCommitPush},
-		{amendLabel, true, func() { gp.amend = !gp.amend }},
+		{amendLabel, true, s.gitToggleAmend},
 	}
 	// The buttons wrap into more rows below the message box when the pane
 	// is narrow.
@@ -827,7 +851,9 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		if i > 0 && brow[i] != brow[i-1] {
 			x = bx
 		}
+		gp.drawAmend = i == len(items)-1
 		x = button(x, top+(gp.nlist()-nrows+min(brow[i], nrows-1))*rowH, it.label, it.on, it.act)
+		gp.drawAmend = false
 	}
 }
 

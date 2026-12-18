@@ -292,6 +292,15 @@ func (s *state) assistBulb(od *openDoc, ed *view.Editor) {
 
 // quickFix is the command: the fixes of the problems on the caret's line.
 func (s *state) quickFix() {
+	if s.panel.visible && s.focusNow == &s.panel {
+		s.panelQuickFix() // the keyboard is in the Problems panel: its selected row
+		return
+	}
+	s.quickFixAtCaret()
+}
+
+// quickFixAtCaret offers the fixes of the caret's line.
+func (s *state) quickFixAtCaret() {
 	g := s.fgroup()
 	t := g.cur()
 	if t == nil || t.od == nil {

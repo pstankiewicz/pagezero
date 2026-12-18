@@ -195,6 +195,20 @@ func (s *state) focusFrame(gtx layout.Context) {
 	if !isModal {
 		s.focusNow = cur
 	}
+	if s.softCheck {
+		s.softCheck = false
+		if cur == nil && s.modal == nil {
+			s.refocus() // the remembered owner is gone
+		}
+	}
+	if t := s.softRestore; t != nil {
+		s.softRestore = nil
+		// Only when nothing else asked for the keyboard in the meantime.
+		if cur == nil || cur == &s.menu.tag || cur == &s.toasts.tag {
+			gtx.Execute(key.FocusCmd{Tag: t})
+			s.softCheck = true
+		}
+	}
 	if s.modal == nil && s.focusRestore != nil {
 		t := s.focusRestore
 		s.focusRestore = nil
@@ -207,6 +221,18 @@ func (s *state) focusFrame(gtx layout.Context) {
 	} else if s.modal == nil && s.focusRestore == nil && isModal {
 		s.refocusUnder() // a question closed without a known owner
 	}
+}
+
+// returnFocus gives the keyboard back to the owner it had before a menu or
+// the toast stack took it (ux-principles 6.2): the Problems panel, a list,
+// an editor. With no known owner it goes to the editor. It is skipped when
+// something else asks for the keyboard in the next frame.
+func (s *state) returnFocus(t event.Tag) {
+	if t == nil {
+		s.refocus()
+		return
+	}
+	s.softRestore = t // if the owner no longer exists, focusFrame falls back to the editor
 }
 
 // refocusUnder gives the keyboard back after a question closed: to the

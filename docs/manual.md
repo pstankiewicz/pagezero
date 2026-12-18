@@ -2511,7 +2511,7 @@ A project can be moved to another computer as a single file.
   named in `pagezero.toml`, mixed line endings, CRLF in shell scripts and
   makefiles, and a missing `.gitattributes` when files have CRLF. Press
   **Ctrl+. (Cmd+. on macOS)** on a problem in the panel to apply its quick fix
-  (a path written relative to the file, backslashes turned into slashes, line
+  for the selected row, not the cursor line (a path written relative to the file, backslashes turned into slashes, line
   endings turned into LF); `File > Apply Portability Fixes` applies all of
   them. A fix is made only when the text is still where the check found it.
 
@@ -4002,7 +4002,10 @@ Changes` everything. Enter shows the diff of the file in a read-only tab, `O`
 opens the file and compares it with HEAD, Delete discards the change of a
 file after a confirmation (an untracked file is deleted; this cannot be
 undone). Type a message at the right and press `Commit`; `Amend` replaces the
-last commit (with an empty message it keeps the old one). When nothing is
+last commit (with an empty message it keeps the old one). Tab goes from the
+list to the message box and on to `Amend` (Space or Enter toggles it, or use
+`Git > Toggle Amend Last Commit`); Shift+Tab goes back, and Escape in the box
+returns to the list and keeps the text. When nothing is
 staged but tracked files are changed, the button reads `Commit All`: it stages
 the changes of the tracked files (not the untracked ones) and commits them.
 Open files of the repository with unsaved changes are saved first, after one

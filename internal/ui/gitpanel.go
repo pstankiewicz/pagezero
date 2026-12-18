@@ -118,6 +118,10 @@ type gitPanel struct {
 	mods         []gitrepo.Submodule
 	msel, mtop   int
 	msg          widget.Editor
+	amendTag     hit  // the keyboard stop of the Amend toggle
+	amendFocus   bool // focus the Amend stop at the next frame
+	drawAmend    bool // the button being drawn is the Amend toggle
+	listFocus    bool // focus the list at the next frame (leaving the message box)
 	amend        bool
 	amendedPush  bool // the push that follows is of an amended commit
 	commitFocus  bool
@@ -1123,4 +1127,21 @@ func (s *state) gitBusy() (string, bool) {
 		return "", false
 	}
 	return j.Name, j.Network
+}
+
+// gitToggleAmend turns "amend the last commit" on or off for the next commit.
+func (s *state) gitToggleAmend() {
+	s.gp.amend = !s.gp.amend
+}
+
+// gitToggleAmendCommand is the command: it shows the Changes tab and puts the
+// keyboard on the Amend toggle, which it flips.
+func (s *state) gitToggleAmendCommand() {
+	s.showGitTab(gitTabChanges)
+	s.gitToggleAmend()
+	if s.gp.amend {
+		s.status = s.tr.T("git_amend_on")
+	} else {
+		s.status = s.tr.T("git_amend_off")
+	}
 }
