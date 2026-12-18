@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pagezero/internal/debugger"
+	"pagezero/internal/vice"
 )
 
 // releaseLog records, in order, what happens to the watches of a rig.
@@ -155,4 +156,48 @@ func TestMachineRunAfterAnErrorStartsAFreshEmulator(t *testing.T) {
 	default:
 		t.Fatal("the failed emulator was not stopped")
 	}
+}
+
+// The status says why the run waits when the old emulator is given up.
+func TestReleaseFallbackIsSaidInTheStatus(t *testing.T) {
+	r, _ := releaseRig(t, errors.New("stuck"))
+	launch := r.ctl.deps.Launch
+	var mu sync.Mutex
+	var said []bool
+	r.ctl.deps.Launch = func(ctx context.Context, cfg vice.Config, p vice.Program) (Session, error) {
+		mu.Lock()
+		said = append(said, r.ctl.Status().ReleaseFailed)
+		mu.Unlock()
+		return launch(ctx, cfg, p)
+	}
+	r.start(true)
+	r.wait("first run", func(st Status) bool { return idle(st) && st.Kind == KindRunning })
+	<-r.sessions
+	seq := r.ctl.Status().Seq
+	r.start(true)
+	<-r.sessions
+	st := r.wait("second run", func(st Status) bool { return idle(st) && st.Kind == KindRunning && st.Seq > seq })
+	mu.Lock()
+	defer mu.Unlock()
+	if len(said) != 2 || said[0] || !said[1] || st.ReleaseFailed {
+		t.Fatalf("said at launch %v, after %v", said, st.ReleaseFailed)
+	}
+}
+
+// Only the run right after a fault starts fresh: a later run that is not
+// watched forgets the fault, and the next watched one reuses the emulator.
+func TestFaultIsForgottenByAnyLaterRun(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
+	r.ctl.mu.Lock()
+	r.ctl.runGen, r.ctl.faultGen = 3, 3
+	r.ctl.mu.Unlock()
+	r.start(true)
+	r.wait("run", func(st Status) bool { return idle(st) && st.Kind == KindRunning })
+	r.ctl.mu.Lock()
+	fg := r.ctl.faultGen
+	r.ctl.mu.Unlock()
+	if fg != 0 || r.ctl.takeFault() {
+		t.Fatalf("fault kept: %d", fg)
+	}
+	r.ctl.Shutdown()
 }

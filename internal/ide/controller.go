@@ -498,6 +498,9 @@ type Status struct {
 	// SysWaiting is set while PageZero waits for the program to load.
 	SysUnder   bool
 	SysWaiting bool
+	// ReleaseFailed is set while a run starts a fresh emulator because the
+	// old one's watch would not let go of it.
+	ReleaseFailed bool
 
 	// X16 is set when the last run went to x16emu (a Commander X16
 	// project) rather than VICE: KindLaunching, KindRunning, KindExited,
@@ -994,6 +997,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		st.Runtime = nil
 		st.RuntimeSeq++
 		st.SysStarted, st.NoStart, st.SysUnder, st.SysWaiting = false, false, false, false
+		st.ReleaseFailed = false
+		st.Debug = DebugStatus{} // the session of an earlier debug run is over
 	}, false)
 	sysT := sysTarget{}
 	if c.deps.SysIO != nil && (job.Run || job.Debug) {
@@ -1033,11 +1038,18 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// through the monitor instead.
 	sig := launchSig(cfg, res, loader)
 	var reused *live
+	// Only the run right after a fault starts fresh; this run, watched or
+	// not, ends that state.
+	faulted := c.takeFault()
 	if (set.Emulator.Reuse || job.Restart) && !job.Debug && loader == "" && res.Loader == "" && !isCartRun(res) && res.Guest == nil && c.deps.StartProgram != nil {
 		// The watch of the last run lets go of the monitor's events first;
 		// when it cannot, a fresh emulator is started instead.
-		if l := c.reusable(); l != nil && l.sig == sig && !c.lastRunFaulted() && c.releaseWatch(ctx, l) == nil {
-			reused = l
+		if l := c.reusable(); l != nil && l.sig == sig && !faulted {
+			if c.releaseWatch(ctx, l) == nil {
+				reused = l
+			} else {
+				c.publish(func(st *Status) { st.ReleaseFailed = true }, false)
+			}
 		}
 	}
 	if reused != nil {
@@ -1283,6 +1295,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	c.mu.Unlock()
 	c.publish(func(st *Status) {
 		st.Kind = KindRunning
+		st.ReleaseFailed = false
+		st.Debug = DebugStatus{}
 		if l.dbg != nil {
 			st.Debug = l.dbg.Status()
 		}

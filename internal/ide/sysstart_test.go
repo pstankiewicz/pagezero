@@ -254,3 +254,66 @@ func TestMachineDebugAtC000TypesSys(t *testing.T) {
 	}
 	r.ctl.Shutdown()
 }
+
+// A plain run after a debug session does not keep the debug status.
+func TestRunAfterDebugClearsTheDebugStatus(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
+	fake := idetest.New()
+	r.attachFn = func(debugger.Options) (DebugSession, error) { return fake, nil }
+	r.startDebug()
+	r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy })
+	r.start(true)
+	st := r.wait("running", func(st Status) bool { return st.Kind == KindRunning && !st.Busy && !st.Debug.Active })
+	if st.Debug.Active {
+		t.Fatal("debug still active")
+	}
+	r.ctl.Shutdown()
+}
+
+// lazyLoad is a debug session whose later autostarts load nothing.
+type lazyLoad struct {
+	*idetest.Session
+	mu sync.Mutex
+	n  int
+}
+
+func (l *lazyLoad) Autostart(ctx context.Context, path string, o debugger.AutostartOptions) error {
+	l.mu.Lock()
+	l.n++
+	n := l.n
+	l.mu.Unlock()
+	if n > 1 {
+		return nil
+	}
+	return l.Session.Autostart(ctx, path, o)
+}
+
+// Restart of a debug session that waits for a SYS start says so, and Stop
+// ends the wait at once without a Running status afterwards.
+func TestRestartDebugSysWaitShowsAndStopCancels(t *testing.T) {
+	fastSys(t)
+	r := newRig(t, map[string]string{"a.asm": c000Src}, zpasmProject)
+	fake := &lazyLoad{Session: idetest.New()}
+	r.attachFn = func(debugger.Options) (DebugSession, error) { return fake, nil }
+	r.ctl.deps.SysIO = func(Session) (SysIO, error) { return nil, errors.New("unused") }
+	r.startDebug()
+	r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy && st.SysStarted })
+	sysLoadWait = 20 * time.Second // the program never loads again
+	if err := r.ctl.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	st := r.wait("waiting", func(st Status) bool { return st.SysWaiting })
+	if st.Kind != KindRunning {
+		t.Fatalf("kind %v while waiting for the load", st.Kind)
+	}
+	r.ctl.Stop()
+	start := time.Now()
+	st = r.wait("idle", func(st Status) bool { return !st.Busy })
+	if time.Since(start) > time.Second || st.Kind == KindRunning {
+		t.Fatalf("after Stop: kind %v after %v", st.Kind, time.Since(start))
+	}
+	time.Sleep(50 * time.Millisecond)
+	if st = r.ctl.Status(); st.Kind == KindRunning {
+		t.Fatalf("status flipped to Running: %+v", st)
+	}
+}
