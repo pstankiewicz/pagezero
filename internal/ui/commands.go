@@ -703,7 +703,7 @@ func (s *state) afterPanel(gtx layout.Context) {
 	}
 	if s.panel.fixReq {
 		s.panel.fixReq = false
-		s.portFixSelected()
+		s.panelQuickFix()
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	if i := s.panel.activated; i >= 0 {
@@ -713,6 +713,25 @@ func (s *state) afterPanel(gtx layout.Context) {
 			s.explainProblem(p)
 		}
 		gtx.Execute(op.InvalidateCmd{})
+	}
+}
+
+// panelQuickFix is Quick Fix with the keyboard in the Problems panel: it
+// acts on the selected row, not on the caret's line. A portability issue is
+// fixed at once; any other row is shown in the editor and its fixes are
+// offered there.
+func (s *state) panelQuickFix() {
+	p, ok := s.probs.Current()
+	if !ok {
+		s.status = s.tr.T("assist_no_fix")
+		return
+	}
+	if it, ok := s.issueOf(p); ok && it.Fix != nil {
+		s.portFixSelected()
+		return
+	}
+	if s.jump(p) {
+		s.quickFixAtCaret()
 	}
 }
 

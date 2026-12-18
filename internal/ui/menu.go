@@ -97,6 +97,9 @@ type menuState struct {
 	hot     int    // the highlighted title while the bar has the keyboard, -1
 	pop     *popup // the open dropdown or context menu
 	ctx     bool   // pop is a context menu, not a dropdown of the bar
+	// prev is who held the keyboard when a context menu opened; closing the
+	// menu gives it back there (B32-B2), not always to the editor.
+	prev event.Tag
 	scrim   hit
 	tag     hit // the keyboard focus tag
 	focus   bool
@@ -643,6 +646,9 @@ func (s *state) openTopMenu(i int, kbd bool) {
 // openContext opens a context menu at a window position.
 func (s *state) openContext(items []menuItem, at image.Point) {
 	m := &s.menu
+	if m.pop == nil && s.focusNow != &m.tag {
+		m.prev = s.focusNow
+	}
 	m.open, m.hot, m.ctx = -1, -1, true
 	m.pop = newPopup(items, at)
 	m.focus = true
@@ -653,8 +659,12 @@ func (s *state) closeMenus() {
 	if !m.active() {
 		return
 	}
-	m.pop, m.open, m.hot, m.ctx = nil, -1, -1, false
-	s.refocus()
+	prev := m.prev
+	if !m.ctx {
+		prev = nil
+	}
+	m.pop, m.open, m.hot, m.ctx, m.prev = nil, -1, -1, false, nil
+	s.returnFocus(prev)
 }
 
 // focusMenuBar puts the keyboard on the menu bar (Alt, F10).

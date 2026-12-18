@@ -147,6 +147,8 @@ const (
 type state struct {
 	focusNow      event.Tag    // who held the keyboard at the last frame (never a question box)
 	focusRestore  event.Tag    // the owner a closed question gives the keyboard back to
+	softRestore   event.Tag    // a closed menu or toast stack gives the keyboard back here, if nothing took it
+	softCheck     bool         // verify next frame that someone holds the keyboard
 	focusCheck    event.Tag    // the owner just asked for focus; verified next frame
 	modalTags     [2]event.Tag // the tags of the last question boxes
 	settingsReads atomic.Int64 // calls of loadSettingsFile; a test guards the UI-thread paths
