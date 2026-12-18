@@ -6,10 +6,14 @@ Method: throwaway tests in the ui headless harness (deleted before the final com
 
 ## Key findings (read first)
 
-Totals: BUG 2, PROBLEM 0, PROPOSAL 0 (draft; updated below as the audit goes).
+Totals: BUG 2, PROBLEM 3, PROPOSAL 0.
 
 1. B32-B1 BUG: Ctrl+. with the keyboard in the Problems panel offers the fixes of the caret line, not of the selected row.
 2. B32-B2 BUG: after the quick fix menu closes (applied or Escape), the keyboard is in the editor, not in the panel. Enter or Down then act on the document (Enter inserts a newline).
+3. B32-P1 PROBLEM: Git panel message box is a keyboard trap (Tab, Shift+Tab, Escape do nothing).
+4. B32-P2 PROBLEM: Git "Amend" toggle is mouse only (no command, no key).
+5. B32-P3 PROBLEM: after the last toast closes, focus goes to the editor, not to the panel that had it.
+6. Checked, fine: git list keys (Space, Delete asks with Cancel default, Esc), focus return after modal to git list and explorer (delete, F2), toast keyboard, Edit undo state follows the document.
 
 ## Items
 
@@ -18,6 +22,15 @@ Repro: `10 poke 1024,300` / `20 print` / `30 poke 1025,400`. Open Problems (two 
 
 ### B32-B2 BUG (S) Focus does not return to the Problems panel after the quick fix menu
 Repro: same rig. Panel focused, Ctrl+. (menu opens), Escape or pick an item. `Source().Focused(&panel)` is false afterwards; focus is in the editor. Press Enter: the document gets a newline (text "10 poke 1024,300\n\n20 print..."), Down moves the editor caret. Evidence: `closeMenus` calls `refocus`, which goes to the editor. ux-principles 6.2 (focus returns where it was). Fix: remember the focused tag when a context menu opens and restore it on close (the same for the popup menus opened from other panels). Test: panel focused, Ctrl+., Escape, panel still focused.
+
+### B32-P1 PROBLEM (S) Git message box traps the keyboard
+Repro: Git panel, Changes tab, Tab (focus moves to the message box). Tab, Shift+Tab, Escape: focus stays in the box (probe: msg focused after each). Only the mouse leaves it. ux-principles 6.1, 6.2. Fix: Escape returns to the list (or editor), Tab goes on to the next stop. Test: Tab twice, then focus is not in the box.
+
+### B32-P2 PROBLEM (S) Amend is mouse only
+gitpanel_view.go builds Commit, Commit and push, Amend as zones; Commit has git.commit and Ctrl+Enter, Amend has no command (no `git.amend` in ide/commands). ux-principles 1.1, 6.1. Fix: add a command `git.toggleAmend` (palette, Git menu).
+
+### B32-P3 PROBLEM (S) Focus after toasts goes to the editor
+Repro: Problems panel focused, Focus Notifications, Escape until the stack is empty: focus is in the editor, Down moves the editor caret. Same pattern as B32-B2: `refocus` knows only the editor. Fix: remember the previous focus tag (shared helper with B32-B2).
 
 ## Not checked
 
