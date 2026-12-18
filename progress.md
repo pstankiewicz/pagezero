@@ -80,3 +80,4 @@ history of this file.
 - Audit 25 started (f41-audit-a/b/c).
 - Audit 25: A (039231e8) P1 S2; B (5027e87f) P1; C (a5be7480) P1 S5. Merged fix A affc641e, fix C d43d7255 (changelog bullet length test), fix B 43bfe29b (find bar wraps). Full verify with bench at 43bfe29b: ALL PASS (6816/111/1546).
 - Audit 26 started (f42-audit-a/b/c) + dapserver breakpoint test flake fix.
+- 2026-12-18: audit 26 merged (A, C clean; B fixed). Audit 27: A BUG1 P5, B P1, C P2; all fixes merged (f43-fix-a1, f43-fix-a2, f43-fix-b) at b0c76370. Owner: keyboard pixel drawing ships in 1.5.0 (f43-kbd-draw in progress). Next: audit 28.
