@@ -282,9 +282,9 @@ const (
 	CmdFileSaveAs       Command = "file.saveAs"
 	CmdFileSaveAll      Command = "file.saveAll"
 	// CmdFileReload takes the file of the shown tab from disk again.
-	CmdFileReload Command = "file.reload"
-	CmdFileClose        Command = "file.close"
-	CmdFileCloseAll     Command = "file.closeAll"
+	CmdFileReload   Command = "file.reload"
+	CmdFileClose    Command = "file.close"
+	CmdFileCloseAll Command = "file.closeAll"
 	// CmdFileCloseFolder closes the open folder (the project) and leaves the
 	// IDE in its no-folder state. Nothing is deleted on disk.
 	CmdFileCloseFolder Command = "file.closeFolder"
