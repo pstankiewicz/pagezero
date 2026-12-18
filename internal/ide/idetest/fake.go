@@ -148,11 +148,9 @@ func (s *Session) SetRegs(r debugger.Registers) {
 	s.mu.Unlock()
 }
 
-func (s *Session) resume() {
-	s.mu.Lock()
+func (s *Session) resumeLocked() {
 	s.state = debugger.Running
 	s.sendLocked(debugger.Event{Kind: debugger.EventResumed, State: debugger.Running})
-	s.mu.Unlock()
 }
 
 // sendLocked queues an event in the order of the state changes. The caller
@@ -197,12 +195,17 @@ func (s *Session) Close() {
 }
 
 func (s *Session) cmd(name string, resume bool) error {
-	s.record("%s", name)
+	// Recording the call and queueing the resume are one step: a test that
+	// waits for the call and then stops the program must not see its stop
+	// queued before the resume of the same command.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, name)
 	if s.Fail != nil {
 		return s.Fail
 	}
 	if resume {
-		s.resume()
+		s.resumeLocked()
 	}
 	return nil
 }
