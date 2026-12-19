@@ -249,3 +249,25 @@ func TestScanStringsBounded(t *testing.T) {
 		t.Errorf("%+v", sp)
 	}
 }
+
+func TestApplyFixKeepsHardLink(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "a.asm", "a\r\nb\r\n")
+	if err := os.Link(filepath.Join(root, "a.asm"), filepath.Join(root, "b.asm")); err != nil {
+		t.Skip("hard links not supported")
+	}
+	err := ApplyFix(root, Issue{File: "a.asm", Fix: &Fix{EOL: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(root, "b.asm"))
+	if string(b) != "a\nb\n" {
+		t.Errorf("hard link broken, other name has %q", b)
+	}
+	ents, _ := os.ReadDir(root)
+	for _, e := range ents {
+		if strings.Contains(e.Name(), "pz-fix") {
+			t.Errorf("odd temp name left: %s", e.Name())
+		}
+	}
+}
