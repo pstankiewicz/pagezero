@@ -4180,7 +4180,9 @@ the files under Conflicts and shows `merge in progress` or `rebase in
 progress` (likewise `cherry-pick in progress` and `revert in progress`). Edit
 the files, stage them (Space), then `Git > Continue Merge or
 Rebase`, or `Abort` (after a confirmation) to go back. The question names how
-many files with resolved or staged changes the abort resets; a copy of each
+many files with resolved or staged changes the abort resets, and, for a rebase,
+how many commits already replayed it drops (their conflict resolutions stay
+only in the reflog); a copy of each
 file that differs from HEAD is kept first in the local history (binary files
 too; the first 500 files; a file over 2 MB is not copied, and nothing is
 copied when the history is off, which the question says).
@@ -5252,14 +5254,19 @@ that have no code do nothing). Backspace takes back a half typed byte or
 moves left. Escape drops a half typed byte, a second Escape leaves the
 editing; Enter writes a half typed byte as `$0n` and leaves. Keys that are
 not hex digits do nothing. `Cmd+Z` (`Ctrl+Z` elsewhere) and `Edit > Undo` and
-`Redo` take back and redo the memory edits (the last 64 of the session, also
-those of `Type bytes` of up to 256 bytes; a longer write, or one outside the
-bytes the panel shows, is written without a step) while the memory cursor has
-the keyboard. The steps go when the program runs or steps, since the program
-may have changed those bytes. The dock says which bytes were put back for a
-few seconds, and the source text is not touched. A memory edit
-replaces the Rewind stop point of the same moment, so Rewind cannot return to
-the state right before the byte was changed; use the memory Undo for that. A
+`Redo` take back and redo the memory edits (the last 64 of the session, of up
+to 4096 bytes each, also those of `Type bytes`; the old bytes outside the view
+are read from the machine first, and a write of more bytes asks first, since it
+cannot be undone) while the memory cursor has the keyboard. A new write drops
+the Redo steps. The steps go when the program runs, steps or is rewound, since
+the program may have changed those bytes. The dock says which bytes were put
+back for a few seconds, and the source text is not touched. In the I/O area
+($D000 to $DFFF) Undo writes back the value that was read, which may differ for
+a register; the message says so. The Memory tab edits the CPU view: a write in a ROM
+area patches the ROM, and the RAM under it is not shown. A memory edit
+replaces the Rewind stop point of the same moment. When Rewind stands at an
+older point, a write asks first, because it discards the later Rewind points
+(writing the past drops the future, as running does); Cancel is the default. A
 write that fails shows the reason in the dock's status line and the byte keeps
 the value it was read with. While the program runs, and for the drive's
 memory, the bytes are read only; a click says so. The `Type bytes`
