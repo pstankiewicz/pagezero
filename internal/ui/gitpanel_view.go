@@ -598,6 +598,24 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	cr := image.Rect(rx+gtx.Dp(2), (tabRowH-gtx.Dp(20))/2, rx+gtx.Dp(22), (tabRowH-gtx.Dp(20))/2+gtx.Dp(20))
 	s.paintBtn(gtx, cr, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small}, gp.mouseIn && gp.mouse.In(cr), false)
 	zone(image.Rect(rx, 0, size.X, tabRowH), func() { gp.visible = false; s.focus = true })
+	// The icon-only close button: a name for screen readers and a tooltip.
+	closeName := s.tr.T("btn_close")
+	semOnly(gtx, cr, sem{role: roleButton, label: closeName})
+	if gp.tips == nil {
+		gp.tips = map[string]*btnState{}
+	}
+	cst := gp.tips["\x00close"]
+	if cst == nil {
+		cst = new(btnState)
+		gp.tips["\x00close"] = cst
+	}
+	if in := gp.mouseIn && gp.mouse.In(cr); in && !cst.hover {
+		cst.since = gtx.Now
+		cst.hover = true
+	} else if !in {
+		cst.hover = false
+	}
+	closeTip := func() { s.hoverTip(gtx, cst, cr, closeName, "", false) }
 	ctlY := 0
 	infoX := x
 	if !single {
@@ -641,6 +659,7 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	for _, tp := range tips { // after every button, so none paints over a tip
 		s.hoverTip(gtx, tp.st, tp.r, tp.name, tp.keys, false)
 	}
+	closeTip()
 	if busy {
 		text(infoX, ctlY+1, max(infoMax, 0), s.tr.TF("git_working", map[string]any{"Op": busyName}), tok().Accent)
 	} else if ok && gp.st != nil {
@@ -1094,6 +1113,7 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 			f := hd.d.Files[idx-1]
 			text(fx+pad/2, y, gtx.Dp(12), string(rune(f.Status)), gitCodeColour(f.Status))
 			text(fx+pad/2+gtx.Dp(14), y, filesW-pad-gtx.Dp(14), f.Path, tok().Text)
+			s.gitCutTip(gtx, "\x00hfile"+itoa(i), fx+pad/2+gtx.Dp(14), y, filesW-pad-gtx.Dp(14), f.Path)
 		}
 		lines := hd.lines()
 		hd.dtop = min(max(hd.dtop, 0), max(len(lines)-vis, 0))
@@ -1121,6 +1141,33 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 }
 
 func zoneOf(r image.Rectangle, act func()) zone { return zone{r: r, act: act} }
+
+// gitCutTip gives a cell of a list that the panel cut with an ellipsis (txt
+// does not fit w) its whole text: for a screen reader and, while the pointer
+// rests on it, in a tooltip. key names the column and row, so each cell keeps
+// its own tooltip state (at most the visible rows of a few columns).
+func (s *state) gitCutTip(gtx layout.Context, key string, x, y, w int, txt string) {
+	gp := &s.gp
+	if w <= 0 || s.textW(gtx, txt, shellTextSp) <= w {
+		return
+	}
+	r := image.Rect(x, y, x+w, y+gp.rowH)
+	semOnly(gtx, r, sem{label: txt})
+	if gp.tips == nil {
+		gp.tips = map[string]*btnState{}
+	}
+	st := gp.tips[key]
+	if st == nil {
+		st = new(btnState)
+		gp.tips[key] = st
+	}
+	in := gp.mouseIn && gp.mouse.In(r)
+	if in && !st.hover {
+		st.since = gtx.Now
+	}
+	st.hover = in
+	s.hoverTip(gtx, st, r, txt, "", false)
+}
 
 // itoa avoids importing strconv for one number.
 func itoa(n int) string {
@@ -1169,9 +1216,11 @@ func (s *state) gitLayoutTags(gtx layout.Context, top, w int, text gitTextFn, bu
 			kind = s.tr.T("git_tag_annotated_short")
 		}
 		text(pad, y, w/4, tg.Name, tok().Text)
+		s.gitCutTip(gtx, "\x00tname"+itoa(i), pad, y, w/4, tg.Name)
 		text(pad+w/4, y, gtx.Dp(90), kind, tok().TextSecondary)
 		text(pad+w/4+gtx.Dp(96), y, gtx.Dp(70), tg.Hash, tok().Symbol)
 		text(pad+w/4+gtx.Dp(172), y, w-w/4-gtx.Dp(180)-pad, tg.Subject, tok().Text)
+		s.gitCutTip(gtx, "\x00tsubj"+itoa(i), pad+w/4+gtx.Dp(172), y, w-w/4-gtx.Dp(180)-pad, tg.Subject)
 	}
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
@@ -1199,6 +1248,7 @@ func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, b
 		zone(row, func() { gp.ssel = idx })
 		text(pad, y, gtx.Dp(80), "stash@{"+itoa(st.Index)+"}", tok().Symbol)
 		text(pad+gtx.Dp(86), y, w-gtx.Dp(94)-pad, st.Message, tok().Text)
+		s.gitCutTip(gtx, "\x00smsg"+itoa(i), pad+gtx.Dp(86), y, w-gtx.Dp(94)-pad, st.Message)
 	}
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
@@ -1234,9 +1284,11 @@ func (s *state) gitLayoutModules(gtx layout.Context, top, w int, text gitTextFn,
 			state, col = s.tr.T("git_mod_conflict"), tok().Symbol
 		}
 		text(pad, y, w/3, m.Path, tok().Text)
+		s.gitCutTip(gtx, "\x00mpath"+itoa(i), pad, y, w/3, m.Path)
 		text(pad+w/3, y, gtx.Dp(120), state, col)
 		text(pad+w/3+gtx.Dp(126), y, gtx.Dp(100), m.Hash[:min(len(m.Hash), 8)], tok().Symbol)
 		text(pad+w/3+gtx.Dp(232), y, w-w/3-gtx.Dp(240)-pad, m.Desc, tok().TextSecondary)
+		s.gitCutTip(gtx, "\x00mdesc"+itoa(i), pad+w/3+gtx.Dp(232), y, w-w/3-gtx.Dp(240)-pad, m.Desc)
 	}
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)

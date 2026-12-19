@@ -429,15 +429,6 @@ func (s *state) segmented(gtx layout.Context, st *segState, r image.Rectangle, l
 	return clicked
 }
 
-// closeMark draws the close button of a header that hit-tests its parts by
-// hand: a Lucide x centred in r, on a ghost button that lights up when
-// hover is set.
-func (s *state) closeMark(gtx layout.Context, r image.Rectangle, hover bool) {
-	side := min(r.Dx(), r.Dy(), gtx.Dp(22))
-	box := image.Rect(r.Min.X+(r.Dx()-side)/2, r.Min.Y+(r.Dy()-side)/2, r.Min.X+(r.Dx()-side)/2+side, r.Min.Y+(r.Dy()-side)/2+side)
-	s.paintBtn(gtx, box, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small}, hover, false)
-}
-
 // btnFor returns the button state kept for a pointer tag, for windows that
 // keep their buttons' tags as hits. The tags are fields that live as long
 // as their window, so the map stays small; it is dropped when it is not.

@@ -13,30 +13,33 @@ import (
 func TestGitUntrustedNoticeWrapsNarrow(t *testing.T) {
 	gitEnvUI(t)
 	for _, lang := range []string{"en", "pl"} {
-		root := gitProject(t)
-		h, _ := gitWindow(t, root)
-		tr, err := i18n.New(lang)
-		if err != nil {
-			t.Fatal(err)
-		}
-		h.s.tr = tr
-		h.size = image.Pt(600, 760)
-		h.s.disp.Do(ide.CmdGitToggle)
-		h.frame()
-		h.frame()
-		if h.s.gp.state != gpsUntrusted {
-			t.Fatalf("%s: state %v", lang, h.s.gp.state)
-		}
-		var clipped []string
-		textClipSpy = func(x string) { clipped = append(clipped, x) }
-		h.frame()
-		h.frame()
-		textClipSpy = nil
-		for _, c := range clipped {
-			if c == h.s.gp.root {
-				continue // a long path may end with an ellipsis
+		for _, bar := range []bool{false, true} {
+			root := gitProject(t)
+			h, _ := gitWindow(t, root)
+			forceViceBar(h, bar)
+			tr, err := i18n.New(lang)
+			if err != nil {
+				t.Fatal(err)
 			}
-			t.Errorf("%s: cut text %q", lang, c)
+			h.s.tr = tr
+			h.size = image.Pt(600, 760)
+			h.s.disp.Do(ide.CmdGitToggle)
+			h.frame()
+			h.frame()
+			if h.s.gp.state != gpsUntrusted {
+				t.Fatalf("%s bar=%v: state %v", lang, bar, h.s.gp.state)
+			}
+			var clipped []string
+			textClipSpy = func(x string) { clipped = append(clipped, x) }
+			h.frame()
+			h.frame()
+			textClipSpy = nil
+			for _, c := range clipped {
+				if c == h.s.gp.root {
+					continue // a long path may end with an ellipsis
+				}
+				t.Errorf("%s bar=%v: cut text %q", lang, bar, c)
+			}
 		}
 	}
 }

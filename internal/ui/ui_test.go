@@ -112,6 +112,12 @@ func (h *harness) waitFor(what string, cond func() bool) {
 		// flow graph) by an order of magnitude.
 		limit = 20 * time.Second
 	}
+	h.waitForWithin(limit, what, cond)
+}
+
+// waitForWithin is waitFor with its own limit.
+func (h *harness) waitForWithin(limit time.Duration, what string, cond func() bool) {
+	h.t.Helper()
 	deadline := time.Now().Add(limit)
 	for time.Now().Before(deadline) {
 		h.frame()

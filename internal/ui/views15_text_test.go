@@ -13,53 +13,64 @@ import (
 func TestViews15NoCutText(t *testing.T) {
 	for _, lang := range []string{"en", "pl"} {
 		for _, w := range []int{600, 1280} {
-			size := image.Pt(w, 760)
-			var drawn []string
-			spy := func() { textSpy = func(x string) { drawn = append(drawn, x) } }
-			var clipped []string
-			textClipSpy = func(x string) { clipped = append(clipped, x) }
-			stop := func() { textSpy = nil }
-			check := func(what string) {
-				for _, c := range clipped {
-					t.Errorf("%s %d %s: text does not fit its width: %q", lang, w, what, c)
+			for _, bar := range []bool{false, true} {
+				size := image.Pt(w, 760)
+				var drawn []string
+				spy := func() { textSpy = func(x string) { drawn = append(drawn, x) } }
+				var clipped []string
+				textClipSpy = func(x string) { clipped = append(clipped, x) }
+				stop := func() { textSpy = nil }
+				check := func(what string) {
+					for _, c := range clipped {
+						t.Errorf("%s %d bar=%v %s: text does not fit its width: %q", lang, w, bar, what, c)
+					}
+					clipped = nil
 				}
-				clipped = nil
-			}
 
-			h := xrayHarness(t, lang)
-			h.size = size
-			xrayOpen(t, h)
-			h.s.xraySelect(100, 6, true)
-			spy()
-			h.frame()
-			stop()
-			check("xray")
-			joined := strings.Join(drawn, " ")
-			if !strings.Contains(joined, strings.Fields(h.s.tr.T("xray_note"))[0]) {
-				t.Errorf("%s %d: xray caption not drawn", lang, w)
-			}
-
-			drawn = nil
-			h = flowHarness(t, lang)
-			h.size = size
-			flowOpen(t, h)
-			spy()
-			h.frame()
-			stop()
-			check("flow")
-
-			drawn = nil
-			h = flowHarness(t, lang)
-			h.size = size
-			spy()
-			for _, id := range []string{"spindle", "tscrunch", "d64copy", "dali", "zx0"} {
-				h.s.openTools(id)
+				h := xrayHarness(t, lang)
+				forceViceBar(h, bar)
+				h.size = size
+				xrayOpen(t, h)
+				h.s.xraySelect(100, 6, true)
+				spy()
 				h.frame()
+				stop()
+				check("xray")
+				joined := strings.Join(drawn, " ")
+				if !strings.Contains(joined, strings.Fields(h.s.tr.T("xray_note"))[0]) {
+					t.Errorf("%s %d: xray caption not drawn", lang, w)
+				}
+
+				drawn = nil
+				h = flowHarness(t, lang)
+				forceViceBar(h, bar)
+				h.size = size
+				flowOpen(t, h)
+				spy()
 				h.frame()
-				check("tools " + id)
+				stop()
+				check("flow")
+
+				drawn = nil
+				h = flowHarness(t, lang)
+				forceViceBar(h, bar)
+				h.size = size
+				spy()
+				for _, id := range []string{"spindle", "tscrunch", "d64copy", "dali", "zx0"} {
+					h.s.openTools(id)
+					// The details are drawn from the result of the background
+					// check: wait for it, or only "checking" is looked at.
+					h.waitFor("the tool checks", func() bool { return h.s.xt.pending == 0 })
+					if _, ok := h.s.xt.states[id]; !ok || len(h.s.xt.states) < len(h.s.xt.tools) {
+						t.Fatalf("%s %d tools %s: %d of %d tool states", lang, w, id, len(h.s.xt.states), len(h.s.xt.tools))
+					}
+					h.frame()
+					h.frame()
+					check("tools " + id)
+				}
+				stop()
+				textClipSpy = nil
 			}
-			stop()
-			textClipSpy = nil
 		}
 	}
 }

@@ -30,7 +30,10 @@ type viceBar struct {
 	started   bool
 	missing   bool // the last check found no usable VICE
 	dismissed bool // the user closed the bar (until the next failed Run)
-	open, x   btnState
+	// pinned (tests only) keeps missing as a test set it: a check does not
+	// change it, so a layout test sees the bar with or without VICE.
+	pinned  bool
+	open, x btnState
 	// direct is the package manager recipe the bar's button runs; set when
 	// a check finds VICE missing and a package manager is there.
 	direct    extools.Recipe
@@ -67,7 +70,9 @@ func (s *state) viceBarFrame() {
 func (s *state) viceChecked(st extools.State) {
 	vb := &s.vb
 	usable := xtUsable(st)
-	vb.missing = !usable
+	if !vb.pinned {
+		vb.missing = !usable
+	}
 	vb.hasDirect = false
 	if !usable {
 		if tl, ok := extools.ByID(viceToolID); ok {
