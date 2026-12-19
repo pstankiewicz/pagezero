@@ -3,6 +3,7 @@ package gitrepo
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -189,7 +190,7 @@ const maxStashUntracked = 200
 // its third parent), at most maxStashUntracked of them; n is the full count
 // when it fits the read. An entry without untracked files gives none.
 func (c *Client) StashUntracked(ctx context.Context, i int) (names []string, n int, err error) {
-	all, err := c.stashThirdNames(ctx, i)
+	all, _, err := c.stashThirdNames(ctx, i)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -202,46 +203,63 @@ func (c *Client) StashUntracked(ctx context.Context, i int) (names []string, n i
 }
 
 // stashThirdNames reads the raw names of the third parent's tree of a stash
-// entry (its untracked files), none when there is no third parent.
-func (c *Client) stashThirdNames(ctx context.Context, i int) ([]string, error) {
+// entry (its untracked files), none when there is no third parent. partial
+// says the list was cut by the read limit (the cut last name is dropped).
+func (c *Client) stashThirdNames(ctx context.Context, i int) (names []string, partial bool, err error) {
 	ref, err := stashRef("show", i)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	third := ref + "^3"
 	if _, err := c.Run(ctx, RunOpts{ReadOnly: true, Limit: 1 << 10}, "rev-parse", "--verify", "--quiet", third); err != nil {
 		if IsKind(err, KindCanceled) || IsKind(err, KindTimeout) {
-			return nil, err
+			return nil, false, err
 		}
-		return nil, nil // no third parent: nothing untracked
+		return nil, false, nil // no third parent: nothing untracked
 	}
-	res, err := c.Run(ctx, RunOpts{ReadOnly: true, Limit: 256 << 10}, "ls-tree", "-r", "--name-only", "-z", third)
+	res, err := c.Run(ctx, RunOpts{ReadOnly: true, Limit: stashNamesLimit}, "ls-tree", "-r", "--name-only", "-z", third)
 	if err != nil {
-		return nil, err
+		return nil, false, err
+	}
+	parts := strings.Split(string(res.Stdout), "\x00")
+	if res.Truncated && len(parts) > 0 {
+		parts = parts[:len(parts)-1] // the last name may be cut in the middle
 	}
 	var out []string
-	for _, f := range strings.Split(string(res.Stdout), "\x00") {
+	for _, f := range parts {
 		if f != "" {
 			out = append(out, f)
 		}
 	}
-	return out, nil
+	return out, res.Truncated, nil
 }
 
 // maxStashClashChecks bounds how many untracked names of a stash are looked
 // up in the working tree.
 const maxStashClashChecks = 5000
 
+// stashNamesLimit bounds the read of the names of a stash's untracked files.
+const stashNamesLimit = 256 << 10
+
 // StashClashes lists, at most limit of them, the untracked files of a stash
-// entry that already exist in the working tree: git refuses to put them back
-// and has by then applied the tracked part. Names that would leave the
-// repository are skipped.
-func (c *Client) StashClashes(ctx context.Context, i, limit int) ([]string, error) {
-	all, err := c.stashThirdNames(ctx, i)
+// entry that cannot be put back because the working tree has a file there
+// already, or a file where the stash needs a folder: git refuses to restore
+// them and has by then applied the tracked part. Names that would leave the
+// repository are skipped. partial says not every name was checked (the list is
+// longer than maxStashClashChecks or than the read limit).
+func (c *Client) StashClashes(ctx context.Context, i, limit int) (out []string, partial bool, err error) {
+	all, cut, err := c.stashThirdNames(ctx, i)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	var out []string
+	partial = cut || len(all) > maxStashClashChecks
+	seen := map[string]bool{}
+	add := func(f string) {
+		if !seen[f] && len(out) < limit {
+			seen[f] = true
+			out = append(out, Printable(f))
+		}
+	}
 	for k, f := range all {
 		if k >= maxStashClashChecks || len(out) >= limit {
 			break
@@ -249,11 +267,31 @@ func (c *Client) StashClashes(ctx context.Context, i, limit int) ([]string, erro
 		if !filepath.IsLocal(filepath.FromSlash(f)) {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(c.Root, filepath.FromSlash(f))); err == nil {
-			out = append(out, Printable(f))
+		if bad := c.stashClash(f); bad != "" {
+			add(bad)
 		}
 	}
-	return out, nil
+	return out, partial, nil
+}
+
+// stashClash returns what stands in the way of the stash file name (slash
+// separated, relative): a parent that is not a folder, or the file itself.
+func (c *Client) stashClash(name string) string {
+	parts := strings.Split(name, "/")
+	for k := 1; k < len(parts); k++ {
+		prefix := strings.Join(parts[:k], "/")
+		fi, err := os.Lstat(filepath.Join(c.Root, filepath.FromSlash(prefix)))
+		if err != nil {
+			return "" // a missing parent: the folder can be made
+		}
+		if !fi.IsDir() {
+			return prefix
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(c.Root, filepath.FromSlash(name))); err == nil {
+		return name
+	}
+	return ""
 }
 
 // ShowStash returns the patch of a stash entry (the stat and the diff),
@@ -322,6 +360,11 @@ func StashRefusalFiles(msg string, limit int) []string {
 			add(line)
 		case strings.HasSuffix(line, " already exists, no checkout"):
 			add(strings.TrimSuffix(line, " already exists, no checkout"))
+		case strings.HasPrefix(line, "fatal: cannot create directory at '"):
+			// a file stands where the stash needs a folder
+			if f, _, ok := strings.Cut(strings.TrimPrefix(line, "fatal: cannot create directory at '"), "'"); ok {
+				add(f)
+			}
 		}
 	}
 	return out
@@ -332,8 +375,27 @@ func (c *Client) stashOp(ctx context.Context, op string, i int) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.Run(ctx, RunOpts{}, "stash", op, ref)
+	res, err := c.Run(ctx, RunOpts{}, "stash", op, ref)
+	var ge *Error
+	if err != nil && (op == "apply" || op == "pop") && errors.As(err, &ge) && ge.Kind == KindOther && hasConflictLine(res.Stdout) {
+		// git merged and left conflict markers: not a refusal.
+		return &Error{Op: ge.Op, Kind: ge.Kind, Code: ge.Code, Reason: StashConflictReason, Msg: ge.Msg}
+	}
 	return err
+}
+
+// StashConflictReason is the Reason of the error of a stash Apply or Pop that
+// was applied with merge conflicts (the stash is kept).
+const StashConflictReason = "stash_conflict"
+
+// hasConflictLine reports whether git's output holds a "CONFLICT (" line.
+func hasConflictLine(out []byte) bool {
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.HasPrefix(line, "CONFLICT (") {
+			return true
+		}
+	}
+	return false
 }
 
 // ---- patches ----

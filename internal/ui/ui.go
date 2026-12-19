@@ -145,6 +145,7 @@ const (
 
 // state is the window's UI state.
 type state struct {
+	undoOwner     int          // what Edit > Undo works on: undoCode, undoMemory or undoEffects (see trackUndoFocus)
 	focusNow      event.Tag    // who held the keyboard at the last frame (never a question box)
 	focusRestore  event.Tag    // the owner a closed question gives the keyboard back to
 	softRestore   event.Tag    // a closed menu or toast stack gives the keyboard back here, if nothing took it

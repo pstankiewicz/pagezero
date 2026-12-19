@@ -2,6 +2,7 @@ package ui
 
 import (
 	"path/filepath"
+	"strconv"
 
 	"context"
 	"errors"
@@ -165,6 +166,7 @@ type stashCheck struct {
 	st        *gitrepo.Status
 	untracked int
 	clashes   []string // untracked files of the stash that exist already
+	partial   bool     // not every untracked name of the stash was checked
 }
 
 // maxStashFilesShown bounds the file names a refused stash puts in a message.
@@ -194,7 +196,7 @@ func (s *state) gitStashOp(op string) {
 			default:
 				err = c.StashDrop(ctx, idx)
 			}
-			return nil, stashRefusal(err, op)
+			return nil, stashConflicts(ctx, c, stashRefusal(err, op), op)
 		}, func(any) { s.gitReloadOpen("") })
 	}
 	if op == "drop" {
@@ -214,11 +216,11 @@ func (s *state) gitStashOp(op string) {
 		if err != nil {
 			return nil, err
 		}
-		clashes, err := c.StashClashes(ctx, idx, maxStashFilesShown+1)
+		clashes, partial, err := c.StashClashes(ctx, idx, maxStashFilesShown+1)
 		if err != nil {
 			return nil, err
 		}
-		return stashCheck{st: st, untracked: n, clashes: clashes}, nil
+		return stashCheck{st: st, untracked: n, clashes: clashes, partial: partial}, nil
 	}, func(v any) {
 		chk, _ := v.(stashCheck)
 		if chk.st == nil {
@@ -235,22 +237,56 @@ func (s *state) gitStashOp(op string) {
 			s.gitNote(msg, true)
 			return
 		}
-		if chk.st.Clean() {
-			run()
+		dirty := func() {
+			if chk.st.Clean() {
+				run()
+				return
+			}
+			d := map[string]any{"Name": name, "Files": chk.st.Total()}
+			title, msg, yes := s.tr.T("git_stash_dirty_title"), s.tr.TF("git_stash_dirty_message", d), s.tr.T("git_stash_dirty_yes")
+			if op == "pop" {
+				title, msg, yes = s.tr.T("git_stash_dirty_pop_title"), s.tr.TF("git_stash_dirty_pop_message", d), s.tr.T("git_stash_dirty_pop_yes")
+			}
+			if chk.untracked > 0 {
+				msg += s.tr.TF("git_stash_dirty_untracked", map[string]any{"Untracked": chk.untracked})
+			}
+			s.showModal(title, msg,
+				modalBtn{label: yes, act: run},
+				modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+		}
+		if chk.partial {
+			// Too many names to look at them all: ask before git half applies.
+			msg, yes := s.tr.T("git_stash_toolarge_apply"), s.tr.T("git_stash_toolarge_apply_yes")
+			if op == "pop" {
+				msg, yes = s.tr.T("git_stash_toolarge_pop"), s.tr.T("git_stash_toolarge_pop_yes")
+			}
+			s.showModal(s.tr.T("git_stash_toolarge_title"), msg,
+				modalBtn{label: yes, act: dirty},
+				modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 			return
 		}
-		d := map[string]any{"Name": name, "Files": chk.st.Total()}
-		title, msg, yes := s.tr.T("git_stash_dirty_title"), s.tr.TF("git_stash_dirty_message", d), s.tr.T("git_stash_dirty_yes")
-		if op == "pop" {
-			title, msg, yes = s.tr.T("git_stash_dirty_pop_title"), s.tr.TF("git_stash_dirty_pop_message", d), s.tr.T("git_stash_dirty_pop_yes")
-		}
-		if chk.untracked > 0 {
-			msg += s.tr.TF("git_stash_dirty_untracked", map[string]any{"Untracked": chk.untracked})
-		}
-		s.showModal(title, msg,
-			modalBtn{label: yes, act: run},
-			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+		dirty()
 	})
+}
+
+// stashConflicts turns the error of a stash Apply or Pop that merged with
+// conflicts into one that names the conflicted files (read from the status,
+// bounded). Any other error stays as it is.
+func stashConflicts(ctx context.Context, c *gitrepo.Client, err error, op string) error {
+	var ge *gitrepo.Error
+	if err == nil || !errors.As(err, &ge) || ge.Reason != gitrepo.StashConflictReason {
+		return err
+	}
+	st, serr := c.Status(ctx)
+	if serr != nil || len(st.Conflicted) == 0 {
+		return err
+	}
+	names := make([]string, len(st.Conflicted))
+	for i, e := range st.Conflicted {
+		names[i] = e.Path
+	}
+	return &gitrepo.Error{Op: ge.Op, Kind: ge.Kind, Code: ge.Code, Reason: "stash_conflict:" + op,
+		Msg: strconv.Itoa(len(names)) + "\n" + joinShown(names)}
 }
 
 // joinShown joins at most maxStashFilesShown names, with ", ..." after them
@@ -268,7 +304,7 @@ func joinShown(files []string) string {
 // error stays as it is.
 func stashRefusal(err error, op string) error {
 	var ge *gitrepo.Error
-	if err == nil || !errors.As(err, &ge) || ge.Kind == gitrepo.KindCanceled || ge.Kind == gitrepo.KindTimeout || ge.Kind == gitrepo.KindUsage {
+	if err == nil || !errors.As(err, &ge) || ge.Kind == gitrepo.KindCanceled || ge.Kind == gitrepo.KindTimeout || ge.Kind == gitrepo.KindUsage || ge.Reason == gitrepo.StashConflictReason {
 		return err
 	}
 	files := gitrepo.StashRefusalFiles(ge.Msg, maxStashFilesShown+1)

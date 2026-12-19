@@ -3107,10 +3107,11 @@ The one exception is the menu bar on a Mac, which is the system's.
   lists Zbuduj first). A whole word or the start of a word ranks above
   letters taken from several words, and letters scattered inside words alone
   list nothing. A command whose title is, or starts with, what you typed ranks
-  first. A word that names a menu (`git`, `file`, `edit`, `debug`), or its first
-  three or more letters, lists the commands of that menu right after the titles that start with it, and a whole
-  word of a File or Edit command ranks like a title start (`rec` finds Open
-  Recent, `next` finds Find Next). `d64` finds the disk image commands and `crt`
+  first. A word that names a menu (`git`, `file`, `edit`, `debug`), or its
+  first three or more letters, lists the commands of that menu right after the
+  titles that start with it, and a whole word of a File or Edit command ranks
+  right behind the first title start (`rec` finds Open Recent, `next` finds
+  Find Next). `d64` finds the disk image commands and `crt`
   finds Build and Run on Ultimate and Send to TeensyROM. A keyword hit ranks
   below a title hit, and a loose match does not come before a much better match
   of a greyed command.
@@ -4134,11 +4135,16 @@ ask first when it has changes, and the default answer is Cancel; the question
 says when the stash holds untracked files). Pop deletes the stash after it
 applied it. When an untracked file of the stash exists in the tree already,
 nothing is started: the panel names the files, and you move or delete them
-first. If git still refuses, the panel names the files in the way and says
+first; a file where the stash needs a folder counts too. When the stash holds
+more untracked files than can be checked (5000 names, or names that do not fit
+the 256 KB read), the panel says so and asks before it applies; the default
+is Cancel. If git still refuses, the panel names the files in the way and says
 that the tracked part of the stash may be applied already; the stash is kept.
-The patch of a stash shows its untracked files
-too. `Stash` puts the changes of the tracked files away at once
-under the message `WIP`.
+When the stash merges with conflicts, the panel says it was applied with
+conflicts and names the files; resolve them in the Conflicts group, the stash
+is kept (also after Pop), and you drop it when you are done.
+The patch of a stash shows its untracked files too. `Stash now` puts the
+changes of the tracked files away at once under the message `WIP`.
 
 **Submodules.** The Submodules tab lists the submodules of the repository, with
 nested ones, each as `ok`, `not checked out`, `other commit` or `conflict`.
@@ -4169,7 +4175,10 @@ repository can be removed, not nested ones.
 the files under Conflicts and shows `merge in progress` or `rebase in
 progress` (likewise `cherry-pick in progress` and `revert in progress`). Edit
 the files, stage them (Space), then `Git > Continue Merge or
-Rebase`, or `Abort` (after a confirmation) to go back.
+Rebase`, or `Abort` (after a confirmation) to go back. The question names how
+many files with resolved or staged changes the abort resets; a copy of each
+file that differs from HEAD is kept first in the local history (binary files
+too; a file over 2 MB is not copied).
 
 **Conflict markers in the editor.** In a file with `<<<<<<<`, `=======` and
 `>>>>>>>` markers (a `|||||||` base part of the diff3 style is dropped) the
@@ -4368,11 +4377,12 @@ project.
 
 **When a version is kept.** PageZero keeps the text a file had before it changes
 it: on every save (and Save As over an existing file), and before Replace in
-Files, Rename Symbol, a Git discard (`Discard` in the Changes tab) and a Restore
-from the history itself. A save of text that equals the newest version adds
-nothing. A text version is not kept for a file with a zero byte in the first 8
-KB (a binary file gets a safety copy, see below) or a file over 2 MB. This is not the same test as the read-only one in
-section 9.6: a file with a zero byte only later than 8 KB is read-only, but its
+Files, Rename Symbol, a Git discard (`Discard` in the Changes tab), the Abort
+of a merge, rebase or cherry-pick, and a Restore from the history itself. A
+save of text that equals the newest version adds nothing. A text version is
+not kept for a file with a zero byte in the first 8 KB (a binary file gets a
+safety copy, see below) or a file over 2 MB. This is not the same test as the
+read-only one in section 9.6: a file with a zero byte only later than 8 KB is read-only, but its
 versions are kept. The copies are written in the background, so saving never
 waits for them. A save keeps the text that was on disk, so the version you are
 editing now is not in the list until the next change.
@@ -4383,9 +4393,10 @@ before a text save replaces a file that turned binary (`Overwrite` in
 [section 9.6](#96-changes-made-outside-the-editor)), before Save As, `:w! name`,
 `:saveas!` and Replace in Files write over a binary file, before the first
 write of a `!binary` range tab, before a Git discard (`Discard` in the Changes
-tab, also of an untracked file, which is deleted) and when another program
-changes a file to binary content. The same size cap applies (2 MB) and nothing is kept when
-local history is off. The binary copies together use at most a fifth of the
+tab, also of an untracked file, which is deleted), before the Abort of a merge,
+rebase or cherry-pick, and when another program changes a file to binary
+content. The same size cap applies (2 MB) and nothing is kept when local
+history is off. The binary copies together use at most a fifth of the
 history store, and the oldest go first. The newest binary copy of each file is
 the exception: it is kept even when it is bigger than that share or than
 `max_mb`, until a newer binary copy of the same file replaces it, so the limit
@@ -4647,8 +4658,11 @@ says what went wrong when it cannot save:
 - `:w!` saves a read-only file without asking. It still asks about a link that
   leaves the project and about a newer version of the file on disk.
 - `Edit > Undo` and `Edit > Redo` follow the shown tab: a text tab with
-  nothing to undo has them off, and hex, picture and disk tabs and the
-  Effects editor have them on when they have a step to take back or repeat.
+  nothing to undo has them off, and hex, picture and disk tabs have them on
+  when they have a step to take back or repeat. They work on what has the
+  keyboard: the code editor, the Effects editor or the memory cursor of the
+  debugger (its own edits); with the Effects panel up and the code editor
+  focused they undo the code.
 
 A file that is touched or rewritten with the same content gives no notice. For
 a tab without unsaved edits the file is compared with the text of the tab. For
@@ -5232,9 +5246,15 @@ written as the PETSCII code that the column shows for it (capitals; characters
 that have no code do nothing). Backspace takes back a half typed byte or
 moves left. Escape drops a half typed byte, a second Escape leaves the
 editing; Enter writes a half typed byte as `$0n` and leaves. Keys that are
-not hex digits do nothing. A write that fails shows the reason in the dock's
-status line and the byte keeps the value it was read with. While the program runs, and for
-the drive's memory, the bytes are read only; a click says so. The `Type bytes`
+not hex digits do nothing. `Cmd+Z` (`Ctrl+Z` elsewhere) and `Edit > Undo` and
+`Redo` take back and redo the memory edits (the last 64 of the session, also
+those of `Type bytes`) while the memory cursor has the keyboard; the dock says
+which bytes were put back, and the source text is not touched. A memory edit
+replaces the Rewind stop point of the same moment, so Rewind cannot return to
+the state right before the byte was changed; use the memory Undo for that. A
+write that fails shows the reason in the dock's status line and the byte keeps
+the value it was read with. While the program runs, and for the drive's
+memory, the bytes are read only; a click says so. The `Type bytes`
 action of the panel keeps the one-line prompt for typing several bytes
 separated by spaces at the cursor (or at the first address of the view).
 

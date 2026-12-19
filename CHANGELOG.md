@@ -79,7 +79,9 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Tile/map projects: the steppers share groups with their buttons (character, tile, map size, zoom, tile fields). Up and Down move between controls, Left and Right change a stepper. Leaving the editor takes 16 Tab presses at most. Their tooltips name the keys.
 - Git panel: the message box and the Amend toggle are stops of the Tab ring (list, message box, Amend; Shift+Tab goes back). Escape in the box returns to the list and keeps the text; Space or Enter toggles Amend. On the other tabs Tab and Shift+Tab leave the list for the editor (History walks its files first).
 - Git panel: a stash shows its patch, untracked files included, and a tag shows the tagged commit, on double click or Enter.
-- Git panel: Apply and Pop of a stash read the status again and ask first on a changed tree, and the question says when the stash holds untracked files. If one of them exists in the tree already, nothing is started and the files are named; a refusal by git names the files in the way and the next step, and says the tracked part may be applied already.
+- Git panel: Apply and Pop of a stash read the status again and ask first on a changed tree, and the question says when the stash holds untracked files. A stash with more untracked files than can be checked (5000 names, or a 256 KB read) asks first too, with Cancel as the default.
+- Git panel: Apply and Pop of a stash start nothing when an untracked file of the stash exists in the tree already, or a file stands where the stash needs a folder, and name the files. A refusal by git names the files in the way and the next step, and says the tracked part may be applied already.
+- Memory editor: Undo and Redo (Cmd+Z or Ctrl+Z, Edit > Undo and Redo) take back and repeat the memory edits of the session, up to 64, while the memory cursor has the keyboard. The dock names the bytes put back; the source text is not touched.
 - Git panel: Discard keeps a copy of the file in the local history also when it is binary (a sprite file, a disk image), also for an untracked file that is deleted. The question says when the file is over 2 MB and no copy can be kept.
 - `Toggle Amend Last Commit` is a command (Git menu, palette).
 - The command palette finds commands by keywords ("quit" and "preferences" find Exit and Settings; `d64` finds New Disk Image and Write Disk to 1541; `crt` finds Build and Run on Ultimate and Send to TeensyROM), in English too when the interface is Polish. A keyword hit ranks below a title hit, and a loose match never beats a much better greyed one.
@@ -102,7 +104,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 - A file closed after the Vim mode was on is freed at once. Before, its text and undo history could stay in memory until a later frame (the input router kept the closed editor in arrays it reuses).
 - Picture editors (charset, sprites, bitmap, tile map and the rest): Save, Undo and then a new edit now leaves the tab marked as changed, so closing, Save All and Build no longer skip it.
-- Edit > Undo and Redo follow the shown tab: off for a text tab with nothing to undo, on in hex, picture, disk and Effects tabs that can undo.
+- Edit > Undo and Redo follow the shown tab and the keyboard: off for a text tab with nothing to undo, on in hex, picture and disk tabs that can undo, and for the Effects editor or the memory editor only while one of them has the keyboard; the code editor undoes the code even with the Effects panel up.
 - The find bar (replace field, filter, Replace in Files) is reachable by Tab.
 - Build and Run save every changed tab that has a file, including pictures, hex, disk images and sound effects. A failed save stops the build and says why.
 - File > Save As works in picture, hex and disk image tabs; the tab follows the new file. For a picture that is part of code it is disabled with the reason.
@@ -132,7 +134,9 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Quick Fix (Ctrl+. or Cmd+.) with the keyboard in the Problems panel offers the fixes of the selected row, not of the cursor line.
 - Coloured text on a selected row or cell (Problems severity, git status letters, menu shortcuts, dock rows, the disassembly PC row, explorer, Find in Files, palette, disk and example lists, 6502 Preview, Settings, Memory editor, Extra tools, SID list, piano keys) had less than AA contrast in some themes; it now keeps it in all themes.
 - Toasts no longer cover the buttons of a tool dialog: at a small window height a toast with an action, a warning or an error shrinks to one line below the dialog and Focus Notifications reaches its action, a hint toast waits until the dialog closes, and toasts are drawn above an open dialog and wrap in full. The Table dialog keeps its preview.
-- The PETSCII column of the Memory editor no longer ends in an ellipsis next to the cursor cell at 100 and 200 percent scale.
+- The PETSCII and screen code columns of the Memory editor draw each glyph in its own cell, so clicks and the cursor hit the glyph at every scale, and no longer end in an ellipsis next to the cursor cell.
+- Abort of a merge, rebase or cherry-pick keeps a local history copy of every file that differs from HEAD (binary files too) and the question says how many files with resolved or staged changes it resets, with the operation named in the interface language.
+- A stash Apply or Pop that merges with conflicts says it was applied with conflicts, names the files and says to resolve them in the Conflicts group (the stash is kept), instead of "Git refused ... move or delete".
 - A key with the Super modifier shows as `Win+` on Windows and `Super+` on Linux (was `Meta+`).
 - Settings: Space typed in the search box no longer flips the selected setting; while a search is typed, Space is text only.
 - Labels that are too long for their column wrap onto more lines instead of ending with an ellipsis, in English and Polish: Settings rows and the tool dialogs (Gradient colours, Multiplexer new file).
