@@ -85,8 +85,11 @@ func TestGitSubmodulesRowAsksBeforeUpdating(t *testing.T) {
 	s := h.s
 	h.showGit(cfg, root)
 	gp := &s.gp
+	n := gp.refreshes
 	gp.setTab(gitTabModules)
-	h.gitReady(func() bool { h.frame(); return h.gitIdle() }, "idle")
+	// Idle is not enough: the refresh result is applied a frame after the
+	// worker finishes, and it would overwrite the list set below.
+	h.gitReady(func() bool { h.frame(); return gp.refreshes > n && h.gitIdle() }, "the refresh of the tab")
 	gp.mods = []gitrepo.Submodule{{Path: "lib/a", Hash: "0123456789"}, {Path: "lib/b", Hash: "0123456789"}}
 	h.frame()
 	h.frame()

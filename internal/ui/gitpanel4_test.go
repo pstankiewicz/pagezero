@@ -323,7 +323,7 @@ func TestGitPanelDeleteGreyForCurrentAndRemote(t *testing.T) {
 	h.showGit(cfg, root)
 	gp := &s.gp
 	s.disp.Do(ide.CmdGitBranches)
-	h.gitReady(func() bool { return len(gp.branches) == 2 }, "the branches")
+	h.gitReady(func() bool { h.frame(); return len(gp.branches) == 2 && !gp.dirty && h.gitIdle() }, "the branches")
 	for i, b := range gp.branches {
 		gp.bsel = i
 		if want := !b.Current && !b.Remote; s.gitCanDeleteBranch() != want {
