@@ -15,6 +15,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"pagezero/internal/editor/document"
 	"pagezero/internal/project"
 	"pagezero/internal/walkguard"
 )
@@ -498,28 +499,13 @@ func replaceFilePick(root string, t *Template, rel string, pick func([]Replaceme
 	return len(rs), nil
 }
 
-// writeAtomic writes data to a temporary file next to p and renames it over p,
-// so a failure never leaves half a file.
+// writeAtomic writes data to p through document.WriteAtomic, so a hard link,
+// the owner and a symlink are kept and a failure never leaves half a file.
 func writeAtomic(p string, data []byte, perm os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(p), ".pagezero-replace-*")
-	if err != nil {
+	return document.WriteAtomic(p, perm, func(w io.Writer) error {
+		_, err := w.Write(data)
 		return err
-	}
-	tmp := f.Name()
-	_, err = f.Write(data)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(tmp, perm)
-	}
-	if err == nil {
-		err = os.Rename(tmp, p)
-	}
-	if err != nil {
-		_ = os.Remove(tmp)
-	}
-	return err
+	})
 }
 
 // ---- undo of a bulk rewrite ----

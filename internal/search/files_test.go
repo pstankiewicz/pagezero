@@ -279,3 +279,71 @@ func TestReplaceHitAndRestoreFile(t *testing.T) {
 		t.Fatal("a path outside the root was accepted")
 	}
 }
+
+func TestReplaceInFilesKeepsHardLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("hard links need privileges on Windows")
+	}
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"a.txt": "foo\n"})
+	if err := os.Link(filepath.Join(root, "a.txt"), filepath.Join(root, "b.txt")); err != nil {
+		t.Skip(err)
+	}
+	m := compile(t, "foo", Options{})
+	tpl, _ := m.Template("bar", false)
+	out := ReplaceInFiles(context.Background(), root, tpl, []string{"a.txt"})
+	if out[0].Replaced != 1 {
+		t.Fatalf("outcomes %+v", out)
+	}
+	for _, n := range []string{"a.txt", "b.txt"} {
+		if b, _ := os.ReadFile(filepath.Join(root, n)); string(b) != "bar\n" {
+			t.Errorf("%s: %q", n, b)
+		}
+	}
+	a, _ := os.Stat(filepath.Join(root, "a.txt"))
+	b, _ := os.Stat(filepath.Join(root, "b.txt"))
+	if !os.SameFile(a, b) {
+		t.Error("the hard link was broken")
+	}
+}
+
+func TestWriteAtomicKeepsSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"real.txt": "old\n"})
+	link := filepath.Join(root, "ln.txt")
+	if err := os.Symlink("real.txt", link); err != nil {
+		t.Skip(err)
+	}
+	if err := writeAtomic(link, []byte("new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the link was replaced: %v %v", st, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "real.txt")); string(b) != "new\n" {
+		t.Errorf("target: %q", b)
+	}
+}
+
+func TestReplaceInFilesReadOnlyKeepsMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("modes differ on Windows")
+	}
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"a.txt": "foo\n"})
+	p := filepath.Join(root, "a.txt")
+	if err := os.Chmod(p, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	m := compile(t, "foo", Options{})
+	tpl, _ := m.Template("bar", false)
+	out := ReplaceInFiles(context.Background(), root, tpl, []string{"a.txt"})
+	st, _ := os.Stat(p)
+	if st.Mode().Perm() != 0o444 {
+		t.Errorf("mode %v", st.Mode().Perm())
+	}
+	t.Logf("outcome %+v", out[0])
+}
