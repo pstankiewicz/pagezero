@@ -118,13 +118,15 @@ func Colors(l Look) (bg, fg, border color.NRGBA) {
 	primary := l.Variant == Primary || l.Variant == Toggle && l.On
 	switch {
 	case l.Disabled && primary:
-		return theme.Mix(t.Raised, t.AccentFill, 0.35), t.TextDisabled, color.NRGBA{}
+		bg = theme.Mix(t.Raised, t.AccentFill, 0.35)
+		return bg, disabledFg(t, bg), color.NRGBA{}
 	case l.Disabled && l.Variant == Danger:
-		return theme.Mix(t.Raised, t.Error, 0.35), t.TextDisabled, color.NRGBA{}
+		bg = theme.Mix(t.Raised, t.Error, 0.35)
+		return bg, disabledFg(t, bg), color.NRGBA{}
 	case l.Disabled && l.Variant == Ghost:
-		return color.NRGBA{}, t.TextDisabled, color.NRGBA{}
+		return color.NRGBA{}, disabledFg(t, t.Base, t.Chrome, t.Raised, t.Overlay), color.NRGBA{}
 	case l.Disabled:
-		return t.Raised, t.TextDisabled, t.Border
+		return t.Raised, disabledFg(t, t.Raised), t.Border
 	case primary:
 		// Hover and press move the fill away from the label's colour, so
 		// the label only gets easier to read.
@@ -161,6 +163,44 @@ func Colors(l Look) (bg, fg, border color.NRGBA) {
 		bg = t.Hover
 	}
 	return bg, t.Text, t.Border
+}
+
+// DisabledMin is the contrast a disabled button's label keeps against its
+// fill: WCAG exempts disabled controls, but a label that cannot be read
+// cannot be told from an empty box (audit 44, R1).
+const DisabledMin = 3.0
+
+// disabledFg is the disabled label colour: TextDisabled, moved towards Text
+// in small steps until it has DisabledMin against every background.
+func disabledFg(t *theme.Theme, bgs ...color.NRGBA) color.NRGBA {
+	ok := func(c color.NRGBA) bool {
+		for _, b := range bgs {
+			if theme.Contrast(c, b) < DisabledMin {
+				return false
+			}
+		}
+		return true
+	}
+	if ok(t.TextDisabled) {
+		return t.TextDisabled
+	}
+	for f := 0.05; f < 1; f += 0.05 {
+		if c := theme.Mix(t.TextDisabled, t.Text, f); ok(c) {
+			return c
+		}
+	}
+	// Text itself is too close to this fill (a light theme's danger tint):
+	// go on to black or white, whichever reads better.
+	end := color.NRGBA{A: 0xff}
+	if theme.Contrast(color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}, bgs[0]) > theme.Contrast(end, bgs[0]) {
+		end = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	}
+	for f := 0.05; f < 1; f += 0.05 {
+		if c := theme.Mix(t.Text, end, f); ok(c) {
+			return c
+		}
+	}
+	return end
 }
 
 // PaintButton draws the box of a button at r (current transform) and
