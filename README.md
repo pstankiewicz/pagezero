@@ -193,12 +193,12 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.4.0** (2026-12-15); see the
-[changelog](CHANGELOG.md). 1.4 is a polish and usability release: Rename Symbol
-(assembly, C and BASIC variables), a command palette with prefixes, a References
-panel, Replace in Files with undo, a split Git History view, editable memory and a
-dock splitter in the debugger, Debug to Here, Frame Capture, a reworked start screen,
-New Project, Settings and Tools window, Undo Delete, and a Ctrl+Tab list of recent tabs.
+Version **1.5.0** (2026-12-19); see the
+[changelog](CHANGELOG.md). 1.5 opens the IDE to other tools and adds new ways to
+look at your code: a command line and an agent interface, bookmarks, snippets,
+macros and local history, Frame X-ray, Flow and Record Animation for debugging,
+more packers, Spindle trackmo builds, a zero page allocator, and sending
+programs to real hardware. See [New in 1.5](#new-in-15).
 Not done yet: Apple notarization and
 Windows code signing. The Windows Recycle Bin undo, the volume trash on a second drive, the Linux Ctrl+Alt keys and the
 Ctrl+Tab switcher on Windows and Linux were not tried on real systems. The manual's last section,
