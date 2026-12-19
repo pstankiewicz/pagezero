@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"image"
 	"image/color"
 	"os"
@@ -585,6 +586,7 @@ func (s *state) replaceFileHits(r ffRow) {
 	fr := f.files[r.file]
 	u := s.beginBulk("matches", f.root, true)
 	n := 0
+	readOnly := false
 	if od := s.docByPath(fr.Path); od != nil {
 		od.ed.ClearFindScope()
 		if n = od.ed.ReplaceAll(tpl); n > 0 {
@@ -593,6 +595,8 @@ func (s *state) replaceFileHits(r ffRow) {
 	} else {
 		before, _ := search.ReadRaw(f.root, fr.Rel)
 		outs := search.ReplaceInFiles(context.Background(), f.root, tpl, []string{fr.Rel})
+		// A read-only file is left alone here too, as in Replace All; say why.
+		readOnly = len(outs) == 1 && errors.Is(outs[0].Skipped, search.ErrReadOnly)
 		if len(outs) == 1 && outs[0].Skipped == nil && outs[0].Replaced > 0 {
 			n = outs[0].Replaced
 			if after, e := search.ReadRaw(f.root, fr.Rel); e == nil && before != nil {
@@ -601,6 +605,11 @@ func (s *state) replaceFileHits(r ffRow) {
 				u.lost++
 			}
 		}
+	}
+	if readOnly {
+		s.status = s.tr.TF("findfiles_file_readonly", map[string]any{"Name": fr.Rel})
+		s.startFiles()
+		return
 	}
 	s.status = s.tr.TF("findfiles_file_done", map[string]any{"Matches": s.plural("findfiles_matches", n), "Name": fr.Rel})
 	s.startFiles()
