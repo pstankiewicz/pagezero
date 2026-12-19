@@ -388,8 +388,11 @@ func TestReplaceInFilesSkipsReadOnly(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(root, "ro.txt")); string(b) != "foo\n" {
 		t.Errorf("read-only file changed: %q", b)
 	}
-	// One match the user picked is still replaced.
-	if _, err := ReplaceHit(root, tpl, "ro.txt", 0, 3); err != nil {
+	// One match the user picked is left alone too.
+	if _, err := ReplaceHit(root, tpl, "ro.txt", 0, 3); !errors.Is(err, ErrReadOnly) {
 		t.Errorf("ReplaceHit on a read-only file: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "ro.txt")); string(b) != "foo\n" {
+		t.Errorf("read-only file changed by ReplaceHit: %q", b)
 	}
 }

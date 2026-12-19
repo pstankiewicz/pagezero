@@ -458,7 +458,7 @@ func ReplaceHit(root string, t *Template, rel string, start, end int) (int, erro
 			}
 		}
 		return nil
-	}, false)
+	}, true)
 	if err == nil && cnt == 0 {
 		return 0, ErrStaleMatch
 	}
@@ -469,9 +469,8 @@ func ReplaceHit(root string, t *Template, rel string, start, end int) (int, erro
 // the replacements are made.
 //
 // skipReadOnly leaves a file without write permission alone and returns
-// ErrReadOnly (Replace All and the per-file replace: the user marked it
-// read-only on purpose). ReplaceHit, one match the user picked, passes false
-// and does write such a file.
+// ErrReadOnly: the user marked it read-only on purpose. Every caller passes
+// true (Replace All, the per-file replace and the single match).
 func replaceFilePick(root string, t *Template, rel string, pick func([]Replacement) []Replacement, skipReadOnly bool) (int, error) {
 	if err := project.CheckRelPath(rel); err != nil {
 		return 0, fmt.Errorf("%w: %v", ErrOutside, err)

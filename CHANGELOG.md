@@ -15,6 +15,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The portability quick fix and Fix All write through the safe writer: a hard link keeps its other name, the file is synced, and no odd temp file is left.
 - Portability Fix and Fix All refuse a file that has unsaved edits in a tab, keep the old text of every rewritten file in the local history, reload clean tabs, and offer Undo in the toast.
 - A damaged local history index no longer makes the next save delete the older versions: the index is rebuilt from the saved versions, the damaged one is kept as `index.json.bad`, and a toast says so once.
+- A single Replace (Mod+Enter on one match) and Rename Symbol leave a read-only file unchanged and say so, like Replace All.
 
 ## [1.5.0] - 2026-12-19
 
