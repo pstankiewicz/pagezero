@@ -147,7 +147,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The command palette scrolls when it holds more entries than fit, and a line under it counts the entries ("1-8 of 62").
 - The command palette ranks a whole word or a word start (`vic`, `ram`, `rom`) above letters taken from several words, and lists nothing for letters scattered inside words (`lsp`, Polish `dap`). A letters-only query still finds a command by the first letters of its words. In Polish, English words match only at a word start ("build" lists Zbuduj first).
 - A palette command whose title is, or starts with, what you typed ranks first (`build`, `stop`, `rebuild`; Polish `zbuduj`).
-- A palette query that names a menu (`git`, `file`, `edit`, `debug`; Polish `plik`) lists the commands of that menu right after the titles that start with it. A whole word of a File or Edit command ranks right behind the first title start, so `rec` finds Open Recent and `next` finds Find Next in the first rows; a title that is or starts with the query is always first (`select`, `sav`, `rep`, `con`).
+- A palette query that names a menu (`git`, `file`, `edit`, `debug`; Polish `plik`) lists the commands of that menu right after the titles that start with it. A whole word of a File or Edit command ranks right behind the first title start, so `rec` finds Open Recent and `next` finds Find Next in the first rows; a title that starts with the query is always first.
 - The command palette ignores Polish diacritics ("przelacz" finds "przełącz").
 - The Git panel fits a narrow window: the tabs, the header operations and the buttons wrap, and the branch line has a tooltip.
 - The question box wraps its choices, so the Polish "30 sek." button is no longer cut off.
