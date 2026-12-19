@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"errors"
 	"path/filepath"
 	"sync/atomic"
@@ -9,6 +10,7 @@ import (
 	"pagezero/internal/portable"
 	"pagezero/internal/problems"
 	"pagezero/internal/pzpack"
+	"pagezero/internal/search"
 	"pagezero/internal/toolchain"
 )
 
@@ -179,20 +181,61 @@ func (s *state) portFixSelected() {
 		s.status = s.tr.T("status_port_no_fix")
 		return
 	}
-	if err := portable.ApplyFix(s.ws.Project.Root, it); err != nil {
-		s.status = s.tr.TF("status_port_fix_failed", map[string]any{"Err": s.osErrText(err)})
-		return
-	}
-	s.afterPortFix(1)
+	s.portApply([]portable.Issue{it})
 }
 
 func (s *state) portFixAll() {
 	if s.ws.Project == nil {
 		return
 	}
-	n, err := portable.FixAll(s.ws.Project.Root, s.pk.issues)
+	s.portApply(s.pk.issues)
+}
+
+// portApply applies the fixes of issues through the write guard: a file with
+// unsaved edits in a tab refuses the whole step, every file about to be
+// rewritten goes to the local history first, a clean tab takes the new text,
+// and the toast offers the bulk undo (as Replace in Files does).
+func (s *state) portApply(issues []portable.Issue) {
+	root := s.ws.Project.Root
+	var rels, paths []string
+	seen := map[string]bool{}
+	for _, it := range issues {
+		if it.Fix == nil || seen[it.File] {
+			continue
+		}
+		seen[it.File] = true
+		rels = append(rels, it.File)
+		paths = append(paths, filepath.Join(root, filepath.FromSlash(it.File)))
+	}
+	before := snapshotRaw(root, rels)
+	n := 0
+	var ferr error
+	err := s.guardedWriteSet(paths, func() error {
+		n, ferr = portable.FixAll(root, issues)
+		return ferr
+	})
+	if isWriteRefused(err) {
+		return // the guard put the reason on the status line
+	}
+	u := s.beginBulk("fix", root, false)
+	for _, rel := range rels {
+		after, e := search.ReadRaw(root, rel)
+		old, kept := before[rel]
+		if e != nil || !kept || bytes.Equal(after, old) {
+			if e == nil && kept {
+				continue
+			}
+			u.lost++
+			continue
+		}
+		u.addFile(rel, old, search.Sum(after))
+	}
 	if err != nil {
 		s.status = s.tr.TF("status_port_fix_failed", map[string]any{"Err": s.osErrText(err)})
+		if !u.empty() {
+			s.bulkToast(s.status)
+		}
+		s.reloadProject()
 		return
 	}
 	s.afterPortFix(n)
@@ -201,7 +244,7 @@ func (s *state) portFixAll() {
 // afterPortFix reloads what the fix changed and checks again.
 func (s *state) afterPortFix(n int) {
 	s.reloadProject()
-	s.portCheck(func([]portable.Issue) { s.status = s.tr.TF("status_port_fixed", map[string]any{"N": n}) })
+	s.portCheck(func([]portable.Issue) { s.bulkToast(s.tr.TF("status_port_fixed", map[string]any{"N": n})) })
 }
 
 // ---- export and import ----

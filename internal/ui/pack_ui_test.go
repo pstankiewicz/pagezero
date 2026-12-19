@@ -11,7 +11,9 @@ import (
 
 	"gioui.org/io/transfer"
 
+	"pagezero/internal/editor/buffer"
 	"pagezero/internal/ide"
+	"pagezero/internal/localhist"
 	"pagezero/internal/portable"
 	"pagezero/internal/pzpack"
 )
@@ -186,3 +188,58 @@ func TestParseURIList(t *testing.T) {
 
 var _ = portable.Error
 var _ = pzpack.Ext
+
+// Fix All on a file with unsaved edits is refused and leaves the disk alone;
+// on a clean file it keeps the old text in the local history and offers the
+// bulk undo.
+func TestPortFixAllIsGuardedAndUndoable(t *testing.T) {
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "* = $0810\r\n rts\n", "src/b.asm": " nop\r\n nop\n"})
+	s := h.s
+	s.lh.store = localhist.Open(filepath.Join(t.TempDir(), "history"))
+	root := s.ws.Project.Root
+	main := filepath.Join(root, "src", "main.asm")
+	b := filepath.Join(root, "src", "b.asm")
+	s.runCommand(ide.CmdProjectPortability)
+	h.waitFor("check", func() bool { return len(s.pk.issues) > 0 && s.pk.jobs.Load() == 0 })
+	od := s.docByPath(main)
+	if od == nil {
+		t.Fatal("main.asm not open")
+	}
+	if _, err := od.doc.Buf.Edit(0, 0, []byte("; mine\n"), buffer.Other); err != nil {
+		t.Fatal(err)
+	}
+	s.portFixAll()
+	if got, _ := os.ReadFile(main); string(got) != "* = $0810\r\n rts\n" {
+		t.Fatalf("dirty file was rewritten: %q", got)
+	}
+	if got, _ := os.ReadFile(b); string(got) != " nop\r\n nop\n" {
+		t.Fatalf("the set was partly written: %q", got)
+	}
+	if !strings.Contains(s.status, "main.asm") {
+		t.Errorf("status %q does not name the file", s.status)
+	}
+	// Clean now: the fix runs, history keeps the CRLF text, undo restores it.
+	od.doc.Buf.MarkSaved()
+	s.portFixAll()
+	if got, _ := os.ReadFile(b); string(got) != " nop\n nop\n" {
+		t.Fatalf("not fixed: %q", got)
+	}
+	s.histStore().Wait()
+	found := false
+	key := s.histKey(b)
+	for _, v := range s.histStore().Versions(key) {
+		if c, _ := s.histStore().Content(key, v); string(c) == " nop\r\n nop\n" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("old text not in the local history")
+	}
+	if !s.bulkUndoAvailable() {
+		t.Fatal("no bulk undo")
+	}
+	s.undoBulk()
+	if got, _ := os.ReadFile(b); string(got) != " nop\r\n nop\n" {
+		t.Errorf("undo: %q", got)
+	}
+}
