@@ -1097,6 +1097,7 @@ func (s *state) openPath(path string) bool {
 	if st.IsDir() {
 		return false
 	}
+	s.noteFileBackups(path)
 	if isDiskPath(path) {
 		return s.openDisk(path)
 	}

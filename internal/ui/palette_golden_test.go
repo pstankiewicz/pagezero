@@ -103,7 +103,7 @@ func TestPaletteMainCommandsGolden(t *testing.T) {
 		{false, true, true, "deb", "Start Debugging / Continue", "Debug to Cursor"},
 		{false, true, false, "search", "Find", "Find in Files"},
 		{false, false, false, "search", "Find", "Find Next"},
-		{false, true, true, "con", "Continue", "Continue Merge, Rebase, Pick or Revert"},
+		{false, true, true, "con", "Continue", "Continue Git Operation"},
 		{true, true, false, "run", "Zbuduj i uruchom", "Uruchom testy"},
 		{true, true, false, "uruchom", "Zbuduj i uruchom", "Uruchom testy"},
 		{true, true, true, "debug", "Uruchom debugowanie / Kontynuuj", "Kontynuuj"},
@@ -172,6 +172,33 @@ func TestPaletteTitleStartsNotBelowLooseRows(t *testing.T) {
 						}
 					}
 					break
+				}
+			}
+		}
+	}
+}
+
+// The two Git commands are titled "Git Operation"; the operations they act on
+// are found by their words in both languages.
+func TestPaletteGitOperationWords(t *testing.T) {
+	for _, pl := range []bool{false, true} {
+		h := palRigProject(t, pl, true, false)
+		for _, q := range []string{"merge", "rebase", "cherry", "pick", "revert", "abort", "continue"} {
+			rows := palRowsOf(h, q)
+			okC, okA := rowIndex(rows, ide.CmdGitContinue) >= 0, rowIndex(rows, ide.CmdGitAbort) >= 0
+			wantC, wantA := q != "abort", q != "continue"
+			if pl && (q == "abort" || q == "continue") {
+				continue // English words find the English title in Polish too; checked below
+			}
+			if (wantC && !okC) || (wantA && !okA) {
+				t.Errorf("pl=%v >%s: continue found %v, abort found %v: %v", pl, q, okC, okA, rowTitles(rows[:min(len(rows), 6)]))
+			}
+		}
+		if pl {
+			for _, q := range []string{"scal", "przerwij", "kontynuuj", "abort", "continue"} {
+				rows := palRowsOf(h, q)
+				if rowIndex(rows, ide.CmdGitContinue) < 0 && rowIndex(rows, ide.CmdGitAbort) < 0 {
+					t.Errorf("pl >%s finds neither Git command: %v", q, rowTitles(rows[:min(len(rows), 6)]))
 				}
 			}
 		}

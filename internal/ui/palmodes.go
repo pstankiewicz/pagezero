@@ -155,6 +155,8 @@ func (s *state) cmdKeywords(c ide.Command, tr *i18n.Localizer) string {
 		return tr.T("kw_cartridge")
 	case ide.CmdEditFind, ide.CmdEditFindNext, ide.CmdEditFindPrev, ide.CmdEditFindInFiles:
 		return tr.T("kw_find") // B38-P3: ">search" finds Find
+	case ide.CmdGitContinue, ide.CmdGitAbort:
+		return tr.T("kw_git_op") // the title says "Git Operation"; the words name the operations
 	}
 	return ""
 }
