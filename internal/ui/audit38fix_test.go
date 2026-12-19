@@ -289,3 +289,21 @@ func TestEditUndoLeavesEffectsForAHexTab(t *testing.T) {
 		t.Fatalf("hex tab shown: target %d, want code", got)
 	}
 }
+
+// The Abort question does not promise copies when the local history is off.
+func TestGitAbortQuestionHistoryOffPromisesNoCopies(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	cli(t, prog, root, "branch", "-M", "main")
+	conflictRepo(t, prog, root, "merge")
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	h.gitReady(func() bool { h.frame(); return s.gp.st != nil && s.gp.st.Operation == "merge" }, "the operation")
+	s.lh.off = true
+	s.gitAbort()
+	h.frame()
+	if s.modal == nil || !strings.Contains(s.modal.msg, "history is off") || strings.Contains(s.modal.msg, "Their copies") {
+		t.Fatalf("question %v", s.modal)
+	}
+}
