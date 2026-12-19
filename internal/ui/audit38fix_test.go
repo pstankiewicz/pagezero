@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"os/exec"
+	"pagezero/internal/editor/buffer"
 	"pagezero/internal/gitrepo"
 	"path/filepath"
 	"strconv"
@@ -213,5 +214,50 @@ func TestStashTooLargeToCheckAsks(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, long+"0")); err == nil {
 		t.Fatal("applied after Cancel")
+	}
+}
+
+// Edit > Undo and Redo follow the keyboard: the code editor undoes the code
+// even with the Effects panel up, and the Effects editor undoes its own.
+func TestEditUndoFollowsFocusWithEffectsUp(t *testing.T) {
+	h, _ := saveRig(t)
+	s := h.s
+	od := s.cur
+	if od == nil {
+		t.Skip("no code tab")
+	}
+	if _, err := od.doc.Buf.Edit(0, 0, []byte("; mine\n"), buffer.Other); err != nil {
+		t.Fatal(err)
+	}
+	s.openMusic(musicTabSFX)
+	h.frame()
+	h.frame()
+	f := &s.mus.sfx
+	if f.bank == nil {
+		t.Skip("no effects bank")
+	}
+	// The Effects editor has the keyboard and no history: Undo is off.
+	if s.undoTarget() != undoEffects || s.canStep(false) {
+		t.Fatalf("effects focus: target %d canStep %v", s.undoTarget(), s.canStep(false))
+	}
+	s.sfxTrack(func() { f.bank.Effects[0].Volume = 3; s.sfxChanged() })
+	if !s.canStep(false) {
+		t.Fatal("effects have history, Undo must be on")
+	}
+	// The code editor takes the keyboard back: Undo is the code's.
+	s.focus = true
+	h.frame()
+	h.frame()
+	if s.undoTarget() != undoCode {
+		t.Fatalf("code focus: target %d", s.undoTarget())
+	}
+	before := od.doc.Buf.UndoLen()
+	s.editStep(false)
+	h.frame()
+	if od.doc.Buf.UndoLen() != before-1 || len(f.undo) != 1 {
+		t.Fatalf("code undo %d -> %d, effects undo %d", before, od.doc.Buf.UndoLen(), len(f.undo))
+	}
+	if s.canStep(false) == (od.doc.Buf.UndoLen() == 0) {
+		t.Fatal("the Undo state is not the code's")
 	}
 }

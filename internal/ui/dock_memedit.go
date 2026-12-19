@@ -27,6 +27,107 @@ type memEdit struct {
 	focus bool   // ask for the keyboard focus in the next frame
 	had   bool   // the cursor has had the focus since it was placed
 	tag   struct{}
+	// undo and redo are the memory edits of this session, newest last.
+	undo, redo []memStep
+	msg        string // what the last Undo or Redo did; a new edit or click clears it
+}
+
+// memStep is one memory write: the bytes before and after it.
+type memStep struct {
+	addr     uint16
+	old, new []byte
+}
+
+// memUndoMax bounds the undo stack of the memory edits; memStepMax bounds
+// the bytes one step keeps.
+const (
+	memUndoMax = 64
+	memStepMax = 256
+)
+
+// memBytes returns the n bytes the memory panel shows from addr, and false
+// when it does not show all of them.
+func (d *debugUI) memBytes(addr uint16, n int) ([]byte, bool) {
+	m := d.snap.Mem
+	i := int(addr) - int(m.Addr)
+	if !d.have || i < 0 || n <= 0 || i+n > len(m.Data) {
+		return nil, false
+	}
+	return append([]byte(nil), m.Data[i:i+n]...), true
+}
+
+// memPut writes bytes to the emulator and, when the old bytes are known,
+// keeps a step for Undo. A new write drops the redo steps.
+func (s *state) memPut(addr uint16, data []byte) {
+	dbg := s.ctl.Debug()
+	if dbg == nil {
+		return
+	}
+	e := &s.dbg.me
+	e.msg = ""
+	if len(data) <= memStepMax {
+		if old, ok := s.dbg.memBytes(addr, len(data)); ok {
+			e.undo = append(e.undo, memStep{addr: addr, old: old, new: append([]byte(nil), data...)})
+			if len(e.undo) > memUndoMax {
+				e.undo = e.undo[len(e.undo)-memUndoMax:]
+			}
+			e.redo = nil
+		}
+	}
+	dbg.WriteMemory(addr, data)
+}
+
+// memCanStep says whether memory Undo (or Redo) has a step to take.
+func (s *state) memCanStep(redo bool) bool {
+	e := &s.dbg.me
+	n := len(e.undo)
+	if redo {
+		n = len(e.redo)
+	}
+	return n > 0 && s.memEditBlock() == "" && s.ctl.Debug() != nil
+}
+
+// memUndo writes the bytes before the last memory edit back (redo: writes
+// the edit again) and says which bytes it did.
+func (s *state) memUndo(redo bool) {
+	d := s.dbg
+	e := &d.me
+	from, to := &e.undo, &e.redo
+	if redo {
+		from, to = to, from
+	}
+	if len(*from) == 0 {
+		return
+	}
+	if why := s.memEditBlock(); why != "" {
+		d.note = why
+		return
+	}
+	dbg := s.ctl.Debug()
+	if dbg == nil {
+		return
+	}
+	st := (*from)[len(*from)-1]
+	*from = (*from)[:len(*from)-1]
+	*to = append(*to, st)
+	data, key := st.old, "dbg_mem_undone"
+	if redo {
+		data, key = st.new, "dbg_mem_redone"
+	}
+	dbg.WriteMemory(st.addr, data)
+	var hex []string
+	for i, b := range data {
+		if i == 8 {
+			hex = append(hex, "...")
+			break
+		}
+		hex = append(hex, fmt.Sprintf("$%02X", b))
+	}
+	e.msg = s.tr.TF(key, map[string]any{"Addr": fmt.Sprintf("$%04X", st.addr), "Val": strings.Join(hex, " ")})
+	e.half = false
+	if e.on {
+		s.memMove(int(st.addr))
+	}
 }
 
 // memEditBlock returns why the memory cannot be edited now, or "" when it
@@ -52,6 +153,7 @@ func (s *state) memClick(addr uint16, ascii bool) {
 	}
 	d.note = ""
 	e := &d.me
+	e.msg = ""
 	e.on, e.addr, e.ascii, e.half, e.focus, e.had = true, addr, ascii, false, true, false
 	s.focus = false // the editor does not take the keyboard back
 }
@@ -72,9 +174,7 @@ func (s *state) memLeave() {
 // debugger's status says what went wrong.
 func (s *state) memWrite(addr uint16, v byte) {
 	e := &s.dbg.me
-	if dbg := s.ctl.Debug(); dbg != nil {
-		dbg.WriteMemory(addr, []byte{v})
-	}
+	s.memPut(addr, []byte{v})
 	e.half = false
 	s.memMove(int(addr) + 1)
 }
@@ -201,6 +301,8 @@ func (s *state) memEditEvents(pp *dockPainter, area image.Rectangle) {
 		key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
 		fs = append(fs, key.Filter{Focus: &e.tag, Name: n, Optional: key.ModShift})
 	}
+	// Undo and Redo of the memory edits (the source text is not touched).
+	fs = append(fs, key.Filter{Focus: &e.tag, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift})
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -220,7 +322,9 @@ func (s *state) memEditEvents(pp *dockPainter, area image.Rectangle) {
 				s.memType(r)
 			}
 		case key.Event:
-			if ev.State == key.Press {
+			if ev.State == key.Press && ev.Name == "Z" && ev.Modifiers.Contain(key.ModShortcut) {
+				s.memUndo(ev.Modifiers.Contain(key.ModShift))
+			} else if ev.State == key.Press {
 				s.memKey(ev.Name, ev.Modifiers.Contain(key.ModShift))
 			}
 		}

@@ -173,13 +173,54 @@ func (s *state) editorDo(name key.Name, mods key.Modifiers) {
 	s.focus = true
 }
 
+// What Edit > Undo and Redo work on.
+const (
+	undoCode    = iota // the shown tab
+	undoMemory         // the memory edits of the debugger
+	undoEffects        // the Effects editor
+)
+
+// trackUndoFocus remembers which of the three has the keyboard, once a frame.
+// The owner stays when none of them has it (a menu or a dialog is up), so
+// Edit > Undo does what the keys would have done a moment ago.
+func (s *state) trackUndoFocus(gtx layout.Context) {
+	switch {
+	case s.dbg != nil && s.dbg.me.on && gtx.Source.Focused(&s.dbg.me.tag):
+		s.undoOwner = undoMemory
+	case s.mus.visible && gtx.Source.Focused(&s.mus.tag):
+		s.undoOwner = undoEffects
+	default:
+		if t := s.fgroup().cur(); t != nil && t.ed != nil && gtx.Source.Focused(t.ed) {
+			s.undoOwner = undoCode
+		}
+	}
+}
+
+// undoTarget is what Edit > Undo and Redo work on now: the memory editor and
+// the Effects editor only while they are up and last had the keyboard.
+func (s *state) undoTarget() int {
+	switch {
+	case s.undoOwner == undoMemory && s.dbg != nil && s.dbg.me.on:
+		return undoMemory
+	case s.undoOwner == undoEffects && s.mus.visible && s.mus.tab == musicTabSFX:
+		return undoEffects
+	}
+	return undoCode
+}
+
 // canStep says whether Edit > Undo (or Redo) has something to do in what the
 // user is working on: the Effects editor when its panel is up, else the
 // shown tab (text, hex, picture or disk image).
 func (s *state) canStep(redo bool) bool {
-	if m := &s.mus; m.visible && m.tab == musicTabSFX {
-		f := &m.sfx
-		return f.bank != nil && len(map[bool][]sfxSnap{false: f.undo, true: f.redo}[redo]) > 0
+	switch s.undoTarget() {
+	case undoMemory:
+		return s.memCanStep(redo)
+	case undoEffects:
+		m := &s.mus
+		if m.visible && m.tab == musicTabSFX {
+			f := &m.sfx
+			return f.bank != nil && len(map[bool][]sfxSnap{false: f.undo, true: f.redo}[redo]) > 0
+		}
 	}
 	t := s.fgroup().cur()
 	switch {
@@ -211,9 +252,15 @@ func (s *state) canStep(redo bool) bool {
 
 // editStep is Edit > Undo or Redo for the tab kind that canStep checks.
 func (s *state) editStep(redo bool) {
-	if m := &s.mus; m.visible && m.tab == musicTabSFX {
-		s.sfxUndo(redo)
+	switch s.undoTarget() {
+	case undoMemory:
+		s.memUndo(redo)
 		return
+	case undoEffects:
+		if m := &s.mus; m.visible && m.tab == musicTabSFX {
+			s.sfxUndo(redo)
+			return
+		}
 	}
 	t := s.fgroup().cur()
 	switch {
@@ -343,6 +390,7 @@ func (s *state) renameKeyLive(gtx layout.Context) bool {
 
 // handleKeys runs the commands bound to keys, whoever has the focus.
 func (s *state) handleKeys(gtx layout.Context) {
+	s.trackUndoFocus(gtx)
 	fs := s.filters
 	if !s.renameKeyLive(gtx) {
 		fs = s.filtersNoRename

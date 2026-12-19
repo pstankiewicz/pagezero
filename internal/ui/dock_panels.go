@@ -54,6 +54,9 @@ func (s *state) dbgMessage() string {
 	if s.dbgStatus.Err != "" {
 		return s.dbgStatus.Err
 	}
+	if s.dbg.me.msg != "" {
+		return s.dbg.me.msg
+	}
 	return s.measureText(s.dbgStatus, true)
 }
 
@@ -430,7 +433,7 @@ func (s *state) askMemByte(addr uint16, m ide.MemSnap) {
 			return
 		}
 		s.dbg.note = ""
-		dbg.WriteMemory(addr, data)
+		s.memPut(addr, data)
 	})
 }
 
