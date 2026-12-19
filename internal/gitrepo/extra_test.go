@@ -2,8 +2,10 @@ package gitrepo
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -325,17 +327,92 @@ func TestStashClashes(t *testing.T) {
 	write(t, c.Root, "sub/ut2.asm", "brk\n")
 	write(t, c.Root, "ut3.asm", "brk\n")
 	must(t, c.StashPush(ctx, "away", true))
-	if got, err := c.StashClashes(ctx, 0, 8); err != nil || len(got) != 0 {
+	if got, _, err := c.StashClashes(ctx, 0, 8); err != nil || len(got) != 0 {
 		t.Fatalf("clean tree: %v %v", got, err)
 	}
 	write(t, c.Root, "ut.asm", "mine\n")
 	write(t, c.Root, "sub/ut2.asm", "mine\n")
-	got, err := c.StashClashes(ctx, 0, 8)
+	got, _, err := c.StashClashes(ctx, 0, 8)
 	must(t, err)
 	if len(got) != 2 || got[0] != "sub/ut2.asm" && got[1] != "sub/ut2.asm" {
 		t.Fatalf("clashes %v", got)
 	}
-	if got, _ = c.StashClashes(ctx, 0, 1); len(got) != 1 {
+	if got, _, _ = c.StashClashes(ctx, 0, 1); len(got) != 1 {
 		t.Fatalf("limit: %v", got)
+	}
+}
+
+// A file where the stash needs a folder is a clash, and git's own refusal for
+// it ("cannot create directory") is read as a file in the way.
+func TestStashClashesFileWhereFolderIsNeeded(t *testing.T) {
+	prog := gitEnv(t)
+	ctx := context.Background()
+	c := newRepo(t, prog)
+	write(t, c.Root, "a/b/c.txt", "x\n")
+	must(t, c.StashPush(ctx, "away", true))
+	write(t, c.Root, "a", "a file\n")
+	got, partial, err := c.StashClashes(ctx, 0, 8)
+	must(t, err)
+	if partial || len(got) != 1 || got[0] != "a" {
+		t.Fatalf("clashes %v partial %v", got, partial)
+	}
+	err = c.StashApply(ctx, 0)
+	if err == nil {
+		t.Fatal("git applied over a file")
+	}
+	var ge *Error
+	if !errors.As(err, &ge) {
+		t.Fatalf("error %v", err)
+	}
+	if files := StashRefusalFiles(ge.Msg, 8); len(files) != 1 || files[0] != "a" {
+		t.Fatalf("refusal files %v from %q", files, ge.Msg)
+	}
+}
+
+// A long list of names is checked in part only, and says so.
+func TestStashClashesPartial(t *testing.T) {
+	prog := gitEnv(t)
+	ctx := context.Background()
+	c := newRepo(t, prog)
+	long := strings.Repeat("n", 100)
+	for i := 0; i < 2800; i++ {
+		write(t, c.Root, "d/"+long+strconv.Itoa(i), "x")
+	}
+	must(t, c.StashPush(ctx, "away", true))
+	_, partial, err := c.StashClashes(ctx, 0, 8)
+	must(t, err)
+	if !partial {
+		t.Fatal("a stash with names past the read limit is not marked partial")
+	}
+}
+
+// A stash that merges with conflicts is neither a refusal nor a success.
+func TestStashApplyPopConflictIsMarked(t *testing.T) {
+	for _, op := range []string{"apply", "pop"} {
+		t.Run(op, func(t *testing.T) {
+			prog := gitEnv(t)
+			ctx := context.Background()
+			c := newRepo(t, prog)
+			write(t, c.Root, "main.asm", "stashed\n")
+			must(t, c.StashPush(ctx, "away", true))
+			write(t, c.Root, "main.asm", "other\n")
+			_, err := c.Run(ctx, RunOpts{}, "commit", "-qam", "other")
+			must(t, err)
+			if op == "apply" {
+				err = c.StashApply(ctx, 0)
+			} else {
+				err = c.StashPop(ctx, 0)
+			}
+			var ge *Error
+			if !errors.As(err, &ge) || ge.Reason != StashConflictReason {
+				t.Fatalf("error %#v", err)
+			}
+			if got, _ := c.Stashes(ctx); len(got) != 1 {
+				t.Fatalf("stash dropped: %v", got)
+			}
+			if st, _ := c.Status(ctx); len(st.Conflicted) != 1 || st.Conflicted[0].Path != "main.asm" {
+				t.Fatalf("status %+v", st)
+			}
+		})
 	}
 }

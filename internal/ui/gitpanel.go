@@ -431,6 +431,15 @@ func (s *state) gitErrText(err error) string {
 		}
 		return s.tr.TF("git_err_stash_files_apply", map[string]any{"Files": ge.Msg})
 	}
+	if op, ok := strings.CutPrefix(ge.Reason, "stash_conflict:"); ok {
+		count, files, _ := strings.Cut(ge.Msg, "\n")
+		n, _ := strconv.Atoi(count)
+		d := map[string]any{"Count": n, "Files": files}
+		if op == "pop" {
+			return s.tr.TF("git_err_stash_conflict_pop", d)
+		}
+		return s.tr.TF("git_err_stash_conflict_apply", d)
+	}
 	if ge.Reason == "conflicts" {
 		return s.tr.TF("git_err_pull_conflicts", map[string]any{"Count": ge.Msg})
 	}
@@ -936,15 +945,66 @@ func (s *state) gitCancel() {
 	}
 }
 
+// maxAbortCopies bounds how many files an Abort keeps a local history copy of.
+const maxAbortCopies = 500
+
+// abortFiles lists the files whose index or working tree differs from HEAD
+// (conflicted, staged and changed ones, each once): what an Abort resets.
+func abortFiles(st *gitrepo.Status) []string {
+	if st == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, g := range [][]gitrepo.Entry{st.Conflicted, st.Staged, st.Unstaged} {
+		for _, e := range g {
+			if !seen[e.Path] {
+				seen[e.Path] = true
+				out = append(out, e.Path)
+			}
+		}
+	}
+	return out
+}
+
+// gitOpName is the operation of a half done merge, rebase, cherry-pick or
+// revert in the words of the window.
+func (s *state) gitOpName(op string) string {
+	switch op {
+	case "merge", "rebase", "revert":
+		return s.tr.T("git_op_" + op)
+	case "cherry-pick":
+		return s.tr.T("git_op_cherry_pick")
+	}
+	return op
+}
+
 func (s *state) gitAbort() {
 	st := s.gp.st
 	if st == nil || st.Operation == "" {
 		return
 	}
 	op := st.Operation
-	s.showModal(s.tr.T("git_abort_title"), s.tr.TF("git_abort_message", map[string]any{"Op": op}),
+	msg := s.tr.TF("git_abort_message", map[string]any{"Op": s.gitOpName(op)})
+	if n := len(abortFiles(st)); n > 0 {
+		msg += s.tr.TF("git_abort_files", map[string]any{"Count": n})
+		if n > maxAbortCopies {
+			msg += s.tr.TF("git_abort_files_cap", map[string]any{"Max": maxAbortCopies})
+		}
+	}
+	s.showModal(s.tr.T("git_abort_title"), msg,
 		modalBtn{label: s.tr.T("git_abort_yes"), danger: true, act: func() {
 			s.gitJob(op, s.tr.T("git_ok_abort"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+				// The abort resets the index and the files: keep what the
+				// user made of them first (hand-resolved text, staged work).
+				if fresh, err := c.Status(ctx); err == nil {
+					for i, p := range abortFiles(fresh) {
+						if i >= maxAbortCopies {
+							break
+						}
+						s.histKeepFileMode(filepath.Join(c.Root, filepath.FromSlash(p)), localhist.ActionDiscard, true)
+					}
+				}
 				return noValue(c.Abort(ctx, op))
 			}, func(any) { s.gitReloadOpen("") })
 		}},
