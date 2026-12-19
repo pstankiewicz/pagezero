@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pagezero/internal/debugger"
+	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/ide/idetest"
 )
@@ -196,7 +197,19 @@ func TestMemMessageWakesWindowAtExpiry(t *testing.T) {
 // The Memory header says the tab edits the CPU view.
 func TestMemHeaderHintIsLocalised(t *testing.T) {
 	r := memRig(t)
-	for _, k := range []string{"dbg_mem_hint", "dbg_mem_rw_ask", "dbg_mem_noundo_ask"} {
+	// B40-R2: the hint fits a 600 px dock (66 characters in the audit) in both
+	// languages; the tooltip carries the whole text.
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		short, full := tr.T("dbg_mem_hint"), tr.T("dbg_mem_hint_tip")
+		if n := len([]rune(short)); n > 60 || n >= len([]rune(full)) {
+			t.Errorf("%s: hint %q (%d characters) against tip %q", lang, short, n, full)
+		}
+	}
+	for _, k := range []string{"dbg_mem_hint", "dbg_mem_hint_tip", "dbg_mem_rw_ask", "dbg_mem_noundo_ask"} {
 		if r.s.tr.T(k) == k {
 			t.Fatalf("%s has no text", k)
 		}
