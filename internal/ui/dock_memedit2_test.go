@@ -249,3 +249,36 @@ func TestMemWritesWaitBehindAPendingRead(t *testing.T) {
 		t.Errorf("order %q", writes)
 	}
 }
+
+// Audit 41 A, proposal 1: Edit > Undo and Redo are off while a write waits
+// for the read of its old bytes, so Undo cannot take the older step.
+func TestMemCanStepFalseWhileWriteWaitsForRead(t *testing.T) {
+	r := memRig(t)
+	m := r.s.dbg.snap.Mem
+	end := m.Addr + uint16(len(m.Data)) - 2
+	gate := make(chan struct{})
+	r.fake.ReadGate = gate
+	r.s.dbg.me.undo = []memStep{{addr: 0x0802, old: []byte{0}, new: []byte{1}}}
+	r.s.dbg.me.redo = []memStep{{addr: 0x0803, old: []byte{0}, new: []byte{1}}}
+	if !r.s.memCanStep(false) || !r.s.memCanStep(true) {
+		t.Fatal("no step before the write")
+	}
+	r.s.memPut(end, []byte{0x91, 0x92, 0x93, 0x94}) // out of view: reads first
+	if !r.s.dbg.me.reading {
+		t.Fatal("the write is not waiting for its read")
+	}
+	r.s.dbg.me.redo = []memStep{{addr: 0x0803, old: []byte{0}, new: []byte{1}}}
+	if r.s.memCanStep(false) || r.s.memCanStep(true) {
+		t.Error("Undo or Redo is on while the write waits")
+	}
+	n := len(r.s.dbg.me.undo)
+	r.s.memUndo(false)
+	if len(r.s.dbg.me.undo) != n {
+		t.Error("memUndo took a step while the write waits")
+	}
+	close(gate)
+	r.waitFor("the step", func() bool { r.s.pollPack(); return !r.s.dbg.me.reading })
+	if !r.s.memCanStep(false) {
+		t.Error("Undo stays off after the read")
+	}
+}
