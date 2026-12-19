@@ -368,7 +368,7 @@ func (s *state) gitActivate() {
 	case gitTabStash:
 		s.gitStashShow()
 	case gitTabModules:
-		s.gitSubmodules(false)
+		s.gitSubmodulesAsk()
 	}
 }
 

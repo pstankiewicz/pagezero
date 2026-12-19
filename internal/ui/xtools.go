@@ -887,6 +887,9 @@ func (s *state) layoutTools(gtx layout.Context) {
 		} else if st, ok := x.states[tl.ID]; ok && (st.Status == extools.Broken || st.Status == extools.Old) {
 			col = tok().Error
 		}
+		if i == x.sel {
+			col = tok().OnSelection(col) // the selected row is filled with Selection
+		}
 		s.drawText(gtx, image.Pt(x0+nameW+gap, ty), txt, bodySp, col, innerW-nameW-gap)
 		y += rowH
 	}

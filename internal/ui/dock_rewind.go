@@ -99,7 +99,7 @@ func (s *state) rewindErrText(err error) string {
 }
 
 // layoutRewind draws the Rewind tab: the recorded points, newest first; a
-// click goes to one.
+// click selects one, a double click or Enter goes to it.
 func (s *state) layoutRewind(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
 	dbg := s.ctl.Debug()
@@ -126,6 +126,17 @@ func (s *state) layoutRewind(pp *dockPainter, r image.Rectangle) {
 	for i := 0; i < visible && top+i < n; i++ {
 		e := info.Entries[n-1-top-i] // newest first
 		row := i + 1
+		id := e.ID
+		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
+		pp.listRow(top+i, n, rr, func() {
+			if why := s.rewindRefusal(); why != "" {
+				s.status = why
+				return
+			}
+			if err := dbg.RewindTo(id); err != nil {
+				s.status = s.rewindErrText(err)
+			}
+		})
 		c := tok().Text
 		mark := " "
 		if info.Current == e.ID {
@@ -138,17 +149,6 @@ func (s *state) layoutRewind(pp *dockPainter, r image.Rectangle) {
 		if e.HasLine {
 			pp.cols(0, row, 45, e.File+":"+strconv.Itoa(e.Line), tok().TextSecondary)
 		}
-		id := e.ID
-		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
-		pp.zoneS(rr, func() {
-			if why := s.rewindRefusal(); why != "" {
-				s.status = why
-				return
-			}
-			if err := dbg.RewindTo(id); err != nil {
-				s.status = s.rewindErrText(err)
-			}
-		}, sem{role: roleButton, label: s.tr.TF("a11y_rewind_point", map[string]any{"PC": hex4(e.PC), "K": e.K})})
 	}
 }
 

@@ -17,7 +17,7 @@ import (
 // listTab says the tab shown is one of those lists.
 func (d *debugUI) listTab() bool {
 	switch d.tab {
-	case tabStack, tabHistory, tabProfile, tabCoverage:
+	case tabStack, tabHistory, tabProfile, tabCoverage, tabRewind:
 		return true
 	}
 	return false

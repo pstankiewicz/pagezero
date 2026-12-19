@@ -528,7 +528,7 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 		c := tok().Text
 		if idx == h.sel {
 			p.fill(row, tok().Selection)
-			c = tok().Accent
+			c = tok().OnSelection(tok().Accent)
 		}
 		who := e.Author
 		if who == "" {

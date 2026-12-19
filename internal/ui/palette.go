@@ -70,6 +70,8 @@ type palette struct {
 	alt    []string      // second choice: the keywords in the window language, which rank below match
 	altEn  []string      // the English keywords and title, used in another language; they count only as a word-start match (B32-P4)
 	altT   []string      // the English title alone ("" in English)
+	menus  []string      // the menu of each command, also when the title starts with it
+	core   []bool        // the command is in the File or Edit menu
 	cmds   []ide.Command // AllCommands and the commands of scripts
 	query  string        // the whole text
 	body   string        // the text after the prefix
