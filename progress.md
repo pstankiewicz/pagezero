@@ -87,3 +87,4 @@ history of this file.
 - audit 34 fixed and merged at d16e37e9 (Restart saves first, SYS wait ends on emulator exit, OnSelection contrast, shared row click helper, CHANGELOG regrouped).
 - audit 35 fixed and merged at b4a01599 (stash/tag rows show patch, dirty apply asks, exact title ranks first, OnSelection everywhere, :wq after Reload abandons the write).
 - audit 36 fixed and merged at 493f77ec (stash untracked patch, binary Discard copy, OnSelection guard test, Rewind double click, submodule question, palette menu browsing).
+- audit 37 fixed and merged at 81e38054 (Rewind by point ID, stash clash pre-check, palette golden test, PETSCII cell, Win+/Super+).
