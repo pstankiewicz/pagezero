@@ -42,7 +42,6 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Flow: View > Panels > Flow draws the call graph of an assembly program, with the interrupt vectors marked and a strip of the raster handlers of the frame. It is built in the background. See manual section 12.2.
 - Inline values while debugging: at a stop, the lines near the stop show the registers and the memory they use at their end, and values that changed are coloured. On by default; Debug > Options > Inline Values at Stop turns it off.
 - Memory editor: Undo and Redo (Cmd+Z or Ctrl+Z, Edit > Undo and Redo) take back and repeat the memory edits of the session, up to 64 steps of up to 4096 bytes (a larger write asks first), while the memory cursor has the keyboard. The steps go when the program runs, steps or is rewound. Undo in the I/O area says a register may not read back. The message of Undo goes after a few seconds.
-- Memory editor: a write while Rewind stands at an older point asks first ("This write discards the N later Rewind points", Cancel is the default); at the newest point it does not ask. Two quick writes to one address keep both Undo steps.
 - The Memory tab says it edits the CPU view: a write in a ROM area patches the ROM, and the RAM under it is not shown.
 - Debug > Record Animation records the running program for 1 to 30 seconds as an animated GIF or a PNG sequence in `build/captures/`. It shows progress and can be cancelled or ended early to keep the frames. The real rate is lower than asked and is reported. See manual section 11.2.
 - 6502 scratchpad: View > Panels > Toggle Scratchpad is a bottom panel where you type 6502 instructions and run them at once on the built-in core, without VICE. Registers and memory stay between entries until Reset, and each run shows what it changed. See manual section 10.2.
@@ -103,6 +102,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - A click on a row selects it and a double click or Enter acts, as in other lists: Problems (a click opened the file in 1.4), References, the Rewind tab (a click restored in 1.4) and the debug dock lists (call stack, history, profile, coverage). The explorer, Find in Files and the code maps of the debug dock (Variables, Raster timeline, stages, Disassembly, Memory) keep single click.
 - Git panel rows act on double click as Enter does (open the diff, switch to the branch, show the commit). A double click on a group header does nothing.
 - Enter or a double click on a Submodules row asks before it updates the submodules (updated at once in 1.4; it may clone over the network). The question names how many, warns that git refuses a dirty submodule and that local commits on a detached HEAD stay only in its reflog, and the default is Cancel.
+- Memory editor: a write while Rewind stands at an older point asks first ("This write discards the N later Rewind points", Cancel is the default); at the newest point it does not ask.
 
 ### Fixed
 
