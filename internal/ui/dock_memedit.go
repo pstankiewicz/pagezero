@@ -320,12 +320,19 @@ func (s *state) layoutMemRow(pp *dockPainter, snap *ide.Snapshot, row int, ro bo
 	if cur < 0 || cur >= len(pr) {
 		pp.text(x, y, 17*d.cw, string(pr), tok().TextSecondary)
 	} else {
-		pp.text(x, y, cur*d.cw, string(pr[:cur]), tok().TextSecondary)
-		pp.text(x+cur*d.cw, y, d.cw, string(pr[cur]), tok().OnSelection(tok().TextSecondary))
-		pp.text(x+(cur+1)*d.cw, y, (17-cur-1)*d.cw, string(pr[cur+1:]), tok().TextSecondary)
+		pp.text(x, y, petPieceW(d.cw, cur), string(pr[:cur]), tok().TextSecondary)
+		pp.text(x+cur*d.cw, y, petPieceW(d.cw, 1), string(pr[cur]), tok().OnSelection(tok().TextSecondary))
+		pp.text(x+(cur+1)*d.cw, y, petPieceW(d.cw, len(pr)-cur-1), string(pr[cur+1:]), tok().TextSecondary)
 	}
 	pp.text(x+17*d.cw, y, 17*d.cw, sc.String(), tok().TextSecondary)
 }
+
+// petPieceW is the width given to a piece of n PETSCII glyphs. d.cw is the
+// advance rounded to a pixel and can be less than the true advance (7 for
+// 7.21 at scale 1.0, 14 for 14.4 at 2.0), so n*cw would truncate the piece to
+// an ellipsis; one cell of slack never does (the pieces hold no ink beyond
+// their glyphs).
+func petPieceW(cw, n int) int { return (n + 1) * cw }
 
 // memByteMenu is the context menu of a byte of the Memory tab: watch it, or
 // stop when the program writes it.

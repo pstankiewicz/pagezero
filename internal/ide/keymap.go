@@ -954,8 +954,17 @@ var macKeyLabels = map[key.Name]string{
 // lack; the font in internal/ui/fontglyph must have all of them.
 const KeyGlyphs = "⌃⌥⇧⌘⏎⇥⎋↑↓←→↖↘⇞⇟⌦⌫"
 
-// FormatKey writes a key the way menus show it: "Ctrl+Shift+P" (Meta+ for the
-// Windows or Super key). On macOS it uses the menu glyphs in Apple's order,
+// superLabel names the Super modifier on a non-Mac system: the Windows key is
+// "Win", elsewhere "Super".
+func superLabel(goos string) string {
+	if goos == "windows" {
+		return "Win+"
+	}
+	return "Super+"
+}
+
+// FormatKey writes a key the way menus show it: "Ctrl+Shift+P" (Win+ or
+// Super+ for the Super key, by OS). On macOS it uses the menu glyphs in Apple's order,
 // with no plus signs: Control, Option, Shift, Command, then the key.
 func FormatKey(name key.Name, mods key.Modifiers, mac bool) string {
 	label, ok := keyLabels[name]
@@ -992,7 +1001,7 @@ func FormatKey(name key.Name, mods key.Modifiers, mac bool) string {
 		b.WriteString("Shift+")
 	}
 	if mods&(key.ModCommand|key.ModSuper) != 0 {
-		b.WriteString("Meta+")
+		b.WriteString(superLabel(runtime.GOOS))
 	}
 	b.WriteString(label)
 	return b.String()

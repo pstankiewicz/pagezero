@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"unicode"
@@ -40,6 +41,15 @@ func TestParseKey(t *testing.T) {
 	}
 }
 
+// B37-R2: the Super key is "Win" on Windows and "Super" elsewhere.
+func TestSuperLabelByOS(t *testing.T) {
+	for goos, want := range map[string]string{"windows": "Win+", "linux": "Super+", "freebsd": "Super+"} {
+		if got := superLabel(goos); got != want {
+			t.Errorf("superLabel(%q) = %q, want %q", goos, got, want)
+		}
+	}
+}
+
 func TestFormatKey(t *testing.T) {
 	cases := []struct {
 		name key.Name
@@ -48,7 +58,7 @@ func TestFormatKey(t *testing.T) {
 		want string
 	}{
 		{"P", key.ModCtrl | key.ModShift, false, "Ctrl+Shift+P"},
-		{"P", key.ModCommand | key.ModShift, false, "Shift+Meta+P"},
+		{"P", key.ModCommand | key.ModShift, false, "Shift+" + superLabel(runtime.GOOS) + "P"},
 		{key.NameReturn, key.ModCtrl, false, "Ctrl+Enter"},
 		{key.NameDeleteBackward, key.ModAlt, false, "Alt+Backspace"},
 		// macOS: glyphs in Apple's order (Control, Option, Shift, Command), no plus signs.
