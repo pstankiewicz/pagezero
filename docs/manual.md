@@ -160,7 +160,7 @@ that lists their checksums:
 | `pagezero-X.Y.Z-windows-amd64-setup.exe`, `pagezero-X.Y.Z-windows-arm64-setup.exe` | Windows installer for the current user: no administrator rights, Start menu shortcut, uninstaller |
 | `pagezero-X.Y.Z-linux-amd64.tar.gz`, `pagezero-X.Y.Z-linux-arm64.tar.gz` | Linux: the binary, a `.desktop` file, icons, README, manual, licenses |
 | `pagezero_X.Y.Z_amd64.deb`, `pagezero_X.Y.Z_arm64.deb` | Debian and Ubuntu package: `/usr/bin/pagezero`, desktop entry, icons, documentation |
-| `PageZero-X.Y.Z-x86_64.AppImage`, `PageZero-X.Y.Z-aarch64.AppImage` | Linux AppImage (present only if the release includes it) |
+| `pagezero-X.Y.Z-linux-x86_64.AppImage`, `pagezero-X.Y.Z-linux-aarch64.AppImage` | Linux AppImage |
 
 Every package has `LICENSE` (GPL-3.0-or-later), `THIRD_PARTY_NOTICES.md` and
 `LICENSES-THIRD-PARTY.txt`. No package holds VICE, a ROM image or any
@@ -320,10 +320,10 @@ and recommends `libvulkan1`, `libgl1-mesa-dri` and `libasound2` or
 `libpulse0`. Start `pagezero` from the application menu or a terminal. The
 documentation is in `/usr/share/doc/pagezero/`.
 
-**AppImage (when the release has one):** make it executable and run it.
+**AppImage:** make it executable and run it.
 
-    chmod +x PageZero-X.Y.Z-x86_64.AppImage
-    ./PageZero-X.Y.Z-x86_64.AppImage
+    chmod +x pagezero-X.Y.Z-linux-x86_64.AppImage
+    ./pagezero-X.Y.Z-linux-x86_64.AppImage
 
 If your system has no FUSE, run it with `--appimage-extract-and-run`.
 

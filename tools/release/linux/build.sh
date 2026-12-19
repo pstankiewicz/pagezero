@@ -70,7 +70,7 @@ on your PATH, pagezero.desktop to ~/.local/share/applications and the
 contents of the icons folder to ~/.local/share/icons/hicolor.
 
 Other ways to install: the .deb ("sudo apt install ./pagezero_*.deb") and
-the AppImage ("chmod +x PageZero-*.AppImage", then run it; with no FUSE use
+the AppImage ("chmod +x pagezero-*.AppImage", then run it; with no FUSE use
 --appimage-extract-and-run).
 
 VICE: PageZero runs programs in the VICE emulator and ships no ROMs. Install
@@ -148,7 +148,7 @@ dpkg-deb --root-owner-group --build "$d" "$deb"
 dpkg-deb --info "$deb"
 dpkg-deb --contents "$deb"
 
-# --- AppDir and, when the tool is there, AppImage ---
+# --- AppDir and AppImage (a missing tool fails the build) ---
 appdir=$out/AppDir
 install_tree "$appdir"
 cp "$tools/pagezero.desktop" "$appdir/pagezero.desktop"
@@ -164,20 +164,17 @@ mkdir -p "$appdir/usr/share/doc/pagezero"
 install -m644 /build/LICENSE /build/THIRD_PARTY_NOTICES.md "$licenses" "$appdir/usr/share/doc/pagezero/"
 install -m644 /build/docs/manual.md "$appdir/usr/share/doc/pagezero/MANUAL.md"
 tool=$tools/appimagetool-$appimage_arch.AppImage
-# appimagetool 1.9.1; the checksums pin the downloads (see docs/release.md).
-case "$appimage_arch" in
-  x86_64) tool_sha=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 ;;
-  aarch64) tool_sha=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158 ;;
-esac
-# The AppImage runtime (type2-runtime, tagged release 20251108), pinned the
-# same way and handed to appimagetool with --runtime-file, so the build does
-# not download it.
+# The pinned appimagetool and type2-runtime checksums come from tools/release
+# (appimage.go) in the environment; the files are fetched and verified there.
+: "${APPIMAGETOOL_SHA256:?not set}" "${RUNTIME_SHA256:?not set}"
+tool_sha=$APPIMAGETOOL_SHA256
+runtime_sha=$RUNTIME_SHA256
 runtime=$tools/runtime-$appimage_arch
-case "$appimage_arch" in
-  x86_64) runtime_sha=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d ;;
-  aarch64) runtime_sha=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444 ;;
-esac
-if [ -f "$tool" ]; then
+{
+  if [ ! -f "$tool" ]; then
+    echo "$tool not found (appimagetool, see docs/release.md)" >&2
+    exit 1
+  fi
   if [ ! -f "$runtime" ]; then
     echo "$runtime not found (type2-runtime 20251108, see docs/release.md)" >&2
     exit 1
@@ -197,7 +194,7 @@ if [ -f "$tool" ]; then
   tcopy=$work/appimagetool
   cp "$tool" "$tcopy"
   chmod +x "$tcopy"
-  image="$out/PageZero-$VERSION-$appimage_arch.AppImage"
+  image="$out/pagezero-$VERSION-linux-$appimage_arch.AppImage"
   export ARCH=$appimage_arch APPIMAGE_EXTRACT_AND_RUN=1
   if ! "$tcopy" --runtime-file "$runtime" "$appdir" "$image"; then
     # Under an emulator the AppImage type-2 magic ("AI\002" at ELF offset
@@ -233,7 +230,5 @@ if [ -f "$tool" ]; then
   for f in pagezero.desktop pagezero.png .DirIcon; do
     [ -e "$smoke/squashfs-root/$f" ] || { echo "AppImage lacks $f" >&2; exit 1; }
   done
-else
-  echo "appimagetool-$appimage_arch.AppImage not found in tools/release/linux: AppDir prepared, no AppImage built" >&2
-fi
+}
 echo "done ($arch)"

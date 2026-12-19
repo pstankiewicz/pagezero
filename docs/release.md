@@ -43,7 +43,7 @@ Install the optional tools with `brew install makensis osslsigncode`.
 | `pagezero-<v>-windows-{amd64,arm64}-setup.exe` | NSIS installer: per user, no admin rights, Start menu shortcut, uninstaller. Needs `makensis`, which runs with `LC_ALL=C.UTF-8` (in the "C" locale it crashes with `std::bad_alloc`) |
 | `pagezero-<v>-linux-{amd64,arm64}.tar.gz` | binary, `.desktop` file, hicolor icons, licenses |
 | `pagezero_<debv>_{amd64,arm64}.deb` | `/usr/bin/pagezero`, desktop entry, hicolor icons, copyright and licenses; `Depends` computed by `dpkg-shlibdeps` |
-| `PageZero-<v>-{x86_64,aarch64}.AppImage` | only when an `appimagetool` is supplied, see below |
+| `pagezero-<v>-linux-{x86_64,aarch64}.AppImage` | always (a missing AppImage fails the Linux step), see below |
 
 Every package contains `LICENSE`, `THIRD_PARTY_NOTICES.md` and
 `LICENSES-THIRD-PARTY.txt`. The last one is generated from
@@ -143,18 +143,39 @@ first (arm64) run executes `go test ./...` under `xvfb-run` first
 (`-linux-tests=false` skips it); the log is in
 `.stage/<v>/linux-arm64/go-test.log`.
 
-AppImage: the tool prepares `.stage/<v>/linux-<arch>/AppDir`. To get the
-`.AppImage`, download `appimagetool-x86_64.AppImage` and
-`appimagetool-aarch64.AppImage` from the appimagetool releases and put them
-in `tools/release/linux/` (git-ignored); the next run uses them
-(extract-and-run, no FUSE needed). `AppRun` is a small shell script that
+AppImage: every release ships both AppImages, and the Linux step fails when
+one is not built (there is no opt-out). The tool prepares
+`.stage/<v>/linux-<arch>/AppDir` and builds the image from it with the pinned
+appimagetool, in the same container as the other Linux packages (x86_64 for
+amd64, aarch64 for arm64; extract-and-run, no FUSE needed). Before the
+containers start, `tools/release/appimage.go` downloads whatever is missing
+into `tools/release/linux/` (git-ignored, never committed) and checks the
+SHA-256 of every file against the pins in that file. A file with another
+checksum is refused (delete it and run again); a failed download stops the
+step with the exact `curl` command to run by hand. The pins:
+
+- appimagetool 1.9.1 (https://github.com/AppImage/appimagetool/releases/tag/1.9.1),
+  `appimagetool-x86_64.AppImage` sha256
+  `ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0`,
+  `appimagetool-aarch64.AppImage` sha256
+  `f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158`.
+- type2-runtime `20251108` (https://github.com/AppImage/type2-runtime/releases/tag/20251108),
+  `runtime-x86_64` sha256
+  `2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d`,
+  `runtime-aarch64` sha256
+  `00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444`.
+
+To change a version, change the constants and checksums in `appimage.go`
+only; `build.sh` gets the checksums through the environment and checks them
+again inside the container. The AppImage names are in `SHA256SUMS` and in the
+assets `-publish` uploads like every other package. `AppRun` is a small shell script that
 starts `usr/bin/pagezero`; the image also has the `.desktop` file, the 256 px
 icon (`pagezero.png`, `.DirIcon`) and the hicolor icons from `assets/icons`.
 After building, `build.sh` extracts the image and runs `AppRun -version`
 (a smoke test: the version must match, the desktop file and icon must be
 there); the build fails otherwise. The smoke test uses a copy of the image
 with the type-2 magic zeroed when the emulator refuses to exec it; the
-shipped image is not changed. `build.sh` checks the tool's sha256 against the pinned appimagetool 1.9.1 values, works on a copy for the container's architecture (x86_64 for amd64, aarch64 for arm64) and, if the emulator refuses to exec it, zeroes the 3 AppImage type-2 magic bytes at ELF offset 8 in that copy. The AppImage runtime is the `runtime-x86_64` and `runtime-aarch64` files of the type2-runtime release `20251108` (https://github.com/AppImage/type2-runtime/releases/tag/20251108), put in `tools/release/linux/` next to the tools (git-ignored). `build.sh` checks their sha256 (x86_64 `2fca8b44...ec260d`, aarch64 `00cbdfcf...d87444`, full values in the script), fails on a mismatch or when a file is missing, and passes the file with `--runtime-file`, so the build makes no network call for it. The image needs `xauth` (for `xvfb-run`) and `file` (for `appimagetool`). Gio loads X11, Wayland and
+shipped image is not changed. `build.sh` works on a copy of the tool and, if the emulator refuses to exec it, zeroes the 3 AppImage type-2 magic bytes at ELF offset 8 in that copy. The runtime file goes to appimagetool with `--runtime-file`, so the build makes no network call for it. The image needs `xauth` (for `xvfb-run`) and `file` (for `appimagetool`). Gio loads X11, Wayland and
 GL libraries from the host, so the AppImage depends on the host's graphics
 stack like the other packages. The oldest supported system is Debian 12
 (glibc 2.36).
@@ -165,7 +186,7 @@ stack like the other packages. The oldest supported system is Debian 12
 | --- | --- | --- |
 | macOS | build of both slices with cgo (C and C++), codesign, lipo, `-version` (both slices), DMG checksum, budget bench from the bundle | launching the GUI after the DMG is mounted from a quarantined download; Developer ID signing and notarization (no identity) |
 | Windows | build of both architectures with cgo in the llvm-mingw container (PE headers, `.rsrc` section present, imports only `KERNEL32` and the UCRT `api-ms-win-crt-*` DLLs), `go vet ./...` with the cross compilers, zip contents and checksums, generated NSIS script text, installers built by `makensis` | running the exe or the installer, the audio output on Windows (no Windows here); signing (`osslsigncode` not installed) |
-| Linux | image builds, `go test ./...` in the arm64 container (the SID and audio tests included, on the null audio backend), tarball and `.deb` for both architectures (`dpkg-shlibdeps` adds `libstdc++6`), checksums; the SID golden hashes are the same on arm64 and amd64 (checked again on `f4-sid-engine2`) | the AppImage (no `appimagetool` supplied); a real sound output on Linux; running on a desktop |
+| Linux | image builds, `go test ./...` in the arm64 container (the SID and audio tests included, on the null audio backend), tarball and `.deb` for both architectures (`dpkg-shlibdeps` adds `libstdc++6`), checksums; the SID golden hashes are the same on arm64 and amd64 (checked again on `f4-sid-engine2`) | a real sound output on Linux; running on a desktop |
 
 Last full run: macOS, Windows and Linux (arm64 and amd64) all built from the
 `f4-sid-core` branch on an Apple-silicon Mac with Docker Desktop.
