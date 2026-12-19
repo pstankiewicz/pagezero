@@ -110,9 +110,9 @@ func (s *state) memUndo(redo bool) {
 	st := (*from)[len(*from)-1]
 	*from = (*from)[:len(*from)-1]
 	*to = append(*to, st)
-	data, key := st.old, "dbg_mem_undone"
+	data := st.old
 	if redo {
-		data, key = st.new, "dbg_mem_redone"
+		data = st.new
 	}
 	dbg.WriteMemory(st.addr, data)
 	var hex []string
@@ -123,7 +123,12 @@ func (s *state) memUndo(redo bool) {
 		}
 		hex = append(hex, fmt.Sprintf("$%02X", b))
 	}
-	e.msg = s.tr.TF(key, map[string]any{"Addr": fmt.Sprintf("$%04X", st.addr), "Val": strings.Join(hex, " ")})
+	args := map[string]any{"Addr": fmt.Sprintf("$%04X", st.addr), "Val": strings.Join(hex, " ")}
+	if redo {
+		e.msg = s.tr.TF("dbg_mem_redone", args)
+	} else {
+		e.msg = s.tr.TF("dbg_mem_undone", args)
+	}
 	e.half = false
 	if e.on {
 		s.memMove(int(st.addr))

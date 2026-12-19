@@ -971,8 +971,12 @@ func abortFiles(st *gitrepo.Status) []string {
 // revert in the words of the window.
 func (s *state) gitOpName(op string) string {
 	switch op {
-	case "merge", "rebase", "revert":
-		return s.tr.T("git_op_" + op)
+	case "merge":
+		return s.tr.T("git_op_merge")
+	case "rebase":
+		return s.tr.T("git_op_rebase")
+	case "revert":
+		return s.tr.T("git_op_revert")
 	case "cherry-pick":
 		return s.tr.T("git_op_cherry_pick")
 	}
