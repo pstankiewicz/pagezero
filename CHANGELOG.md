@@ -10,6 +10,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Importing a C64 Studio or CBM prg Studio project no longer copies files that lie behind a folder link pointing outside the project folder. The file is skipped and the import report names it and the reason.
+- A failed project import now removes the files and folders it made, instead of leaving a half-written project. Foreign file names that are Windows device names (CON, NUL, COM1 and so on) are refused.
+- Renaming or moving a file now updates `vars.toml` and game tests only inside the project: a folder link out of the project is not followed. A read-only or failing side file is named in the status line and left alone, and the old text of each rewritten file goes to the local history.
+
 ## [1.5.0] - 2026-12-19
 
 PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code. It can be driven from a terminal, from other editors and from AI agents. It adds bookmarks, snippets, macros and local history to the editor, Frame X-ray, Flow and Record Animation for debugging, more packers, Spindle trackmo builds and a zero page allocator for builds, and sending programs to real hardware.

@@ -29,6 +29,16 @@ var reservedNames = map[string]bool{
 	"lpt6": true, "lpt7": true, "lpt8": true, "lpt9": true,
 }
 
+// ReservedName reports whether a path element is a Windows device name
+// (CON, NUL, COM1, ...), with or without an extension, in any case.
+func ReservedName(el string) bool {
+	base := el
+	if i := strings.IndexByte(base, '.'); i >= 0 {
+		base = base[:i]
+	}
+	return reservedNames[strings.ToLower(base)]
+}
+
 // CheckRelPath checks the syntax of a project path as written in
 // pagezero.toml: a relative, slash-separated path that stays below the project
 // folder. It rejects absolute paths, "..", backslashes, drive letters (and any
@@ -63,11 +73,7 @@ func CheckRelPath(p string) error {
 		case strings.HasSuffix(el, ".") || strings.HasSuffix(el, " "):
 			return toolchain.NewKeyed("path_trailing", el, "element %q ends with a dot or space", el)
 		}
-		base := el
-		if i := strings.IndexByte(base, '.'); i >= 0 {
-			base = base[:i]
-		}
-		if reservedNames[strings.ToLower(base)] {
+		if ReservedName(el) {
 			return toolchain.NewKeyed("path_reserved", el, "element %q is a reserved device name", el)
 		}
 	}
