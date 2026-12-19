@@ -66,7 +66,7 @@ type helpUI struct {
 	encReq   bool
 	// ring makes the two buttons stops of the keyboard: Tab walks them while
 	// the panel has the keys, Enter and Space press the one that has it.
-	ring           dlgRing
+	ring                     dlgRing
 	insHit, encHit, closeHit hit
 	// cell is the address of the memory cell the panel documents, plus one
 	// (0: the panel shows something else).
