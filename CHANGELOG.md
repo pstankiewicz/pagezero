@@ -129,6 +129,8 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Coloured text on a selected row (Problems severity, git status letters, menu shortcuts, dock rows, the disassembly PC row, explorer, Find in Files, palette, disk and example lists) had less than AA contrast in some themes; it now keeps it in all themes.
 - Toasts no longer cover the buttons of a tool dialog: at a small window height a toast with an action, a warning or an error shrinks to one line below the dialog and Focus Notifications reaches its action, a hint toast waits until the dialog closes, and toasts are drawn above an open dialog and wrap in full. The Table dialog keeps its preview.
 - Text on a selected row or cell also keeps AA contrast in the 6502 Preview, the Settings values, the PETSCII cell of the Memory editor, the Extra tools states, the SID HVSC list and the held piano keys. A test lists every function that fills with the selection colour, so a new one must lift its text.
+- The PETSCII column of the Memory editor no longer ends in an ellipsis next to the cursor cell at 100 and 200 percent scale.
+- A key with the Super modifier shows as `Win+` on Windows and `Super+` on Linux (was `Meta+`).
 - The Rewind tab selects a point on a click and restores the machine on a double click or Enter, like the other lists.
 - Enter or a double click on a Submodules row asks before it updates the submodules (it may clone over the network); the question names how many, and the default is Cancel.
 - Settings: Space typed in the search box no longer flips the selected setting; while a search is typed, Space is text only.
@@ -145,7 +147,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The command palette scrolls when it holds more entries than fit, and a line under it counts the entries ("1-8 of 62").
 - The command palette ranks a whole word or a word start (`vic`, `ram`, `rom`) above letters taken from several words, and lists nothing for letters scattered inside words (`lsp`, Polish `dap`). A letters-only query still finds a command by the first letters of its words. In Polish, English words match only at a word start ("build" lists Zbuduj first).
 - A palette command whose title is, or starts with, what you typed ranks first (`build`, `stop`, `rebuild`; Polish `zbuduj`).
-- A palette query that names a menu (`git`, `file`, `edit`, `debug`; Polish `plik`) lists the commands of that menu right after the titles that start with it. A whole word of a File or Edit command ranks like a title start, so `rec` finds Open Recent and `next` finds Find Next in the first rows.
+- A palette query that names a menu (`git`, `file`, `edit`, `debug`; Polish `plik`) lists the commands of that menu right after the titles that start with it. A whole word of a File or Edit command ranks right behind the first title start, so `rec` finds Open Recent and `next` finds Find Next in the first rows; a title that is or starts with the query is always first (`select`, `sav`, `rep`, `con`).
 - The command palette ignores Polish diacritics ("przelacz" finds "przełącz").
 - The Git panel fits a narrow window: the tabs, the header operations and the buttons wrap, and the branch line has a tooltip.
 - The question box wraps its choices, so the Polish "30 sek." button is no longer cut off.
