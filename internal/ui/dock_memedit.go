@@ -416,20 +416,26 @@ func (s *state) layoutMemRow(pp *dockPainter, snap *ide.Snapshot, row int, ro bo
 		cell(r, d.me.on && d.me.addr == addr && d.me.ascii)
 		pp.zoneMenu(r, func() { s.memClick(addr, true) }, func() []menuItem { return s.memByteMenu(addr) })
 	}
-	pr := []rune(pe.String())
-	cur := -1 // the PETSCII cell under the cursor is filled with Selection
-	if d.me.on && d.me.ascii && d.me.addr >= m.Addr && int(d.me.addr-m.Addr)/16 == row {
-		cur = int(d.me.addr-m.Addr) % 16
+	// Each glyph is drawn in its own cell, at the same x the click zone and
+	// the cursor cell use: the shaper's advance (7.21 at scale 1.0) is not the
+	// rounded cell width, and one string would drift away from its cells.
+	pr, sr := []rune(pe.String()), []rune(sc.String())
+	for k, g := range pr {
+		c := tok().TextSecondary
+		if d.me.on && d.me.ascii && d.me.addr == m.Addr+uint16(row*16+k) {
+			c = tok().OnSelection(c) // the cell under the cursor is filled with Selection
+		}
+		pp.text(petCellX(x, d.cw, k), y, petPieceW(d.cw, 1), string(g), c)
 	}
-	if cur < 0 || cur >= len(pr) {
-		pp.text(x, y, 17*d.cw, string(pr), tok().TextSecondary)
-	} else {
-		pp.text(x, y, petPieceW(d.cw, cur), string(pr[:cur]), tok().TextSecondary)
-		pp.text(x+cur*d.cw, y, petPieceW(d.cw, 1), string(pr[cur]), tok().OnSelection(tok().TextSecondary))
-		pp.text(x+(cur+1)*d.cw, y, petPieceW(d.cw, len(pr)-cur-1), string(pr[cur+1:]), tok().TextSecondary)
+	x2 := x + 17*d.cw
+	for k, g := range sr {
+		pp.text(petCellX(x2, d.cw, k), y, petPieceW(d.cw, 1), string(g), tok().TextSecondary)
 	}
-	pp.text(x+17*d.cw, y, 17*d.cw, sc.String(), tok().TextSecondary)
 }
+
+// petCellX is the left edge of glyph k of a PETSCII or screen code column
+// that starts at x.
+func petCellX(x, cw, k int) int { return x + k*cw }
 
 // petPieceW is the width given to a piece of n PETSCII glyphs. d.cw is the
 // advance rounded to a pixel and can be less than the true advance (7 for
