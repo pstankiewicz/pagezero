@@ -10,6 +10,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-19
+
 PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code. It can be driven from a terminal, from other editors and from AI agents. It adds bookmarks, snippets, macros and local history to the editor, Frame X-ray, Flow and Record Animation for debugging, more packers, Spindle trackmo builds and a zero page allocator for builds, and sending programs to real hardware.
 
 ### Added
@@ -109,6 +111,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- The bar that says VICE was not found wraps its text to more lines (and grows) in a narrow window instead of cutting it.
 - A file with a very long name (over about 200 bytes) can be saved: the temporary and backup names use a shortened name, so they stay within the 255 bytes a file system allows. A name that is still refused says that the file name is too long, not that the folder is the problem.
 - Two quick writes in the Memory editor reach the machine in the order made. In 1.4 they could land reversed and leave the older value in the machine.
 - Tools box: Shift+Tab or Tab onto "Use this path" scrolls it into view, so the focused button is never clipped.
