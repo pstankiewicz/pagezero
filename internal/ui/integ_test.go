@@ -48,6 +48,7 @@ func TestMinimapToggleIsAppliedAndSaved(t *testing.T) {
 			}
 		}
 	}
+	s.flushSettings()
 	got, _, _ := settings.Load(cfg.SettingsPath())
 	if !got.Editor.Minimap {
 		t.Fatal("editor.minimap was not saved")
@@ -61,6 +62,7 @@ func TestMinimapToggleIsAppliedAndSaved(t *testing.T) {
 	if s.ed.Minimap() {
 		t.Fatal("not switched off")
 	}
+	s.flushSettings()
 	got, _, _ = settings.Load(cfg.SettingsPath())
 	if got.Editor.Minimap {
 		t.Fatal("editor.minimap=false was not saved")

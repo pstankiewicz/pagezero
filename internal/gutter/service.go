@@ -55,6 +55,7 @@ type Service struct {
 
 	mu      sync.Mutex
 	running bool
+	waiting bool // the debounce timer is armed and has not fired
 	pending *Job
 	pendGen uint64
 	owner   map[string]string // file -> entry that included it last time
@@ -90,6 +91,7 @@ func (s *Service) Touch() {
 	if s.closed {
 		return
 	}
+	s.waiting = true
 	if s.timer == nil {
 		s.timer = time.AfterFunc(s.debounce, s.fire)
 		return
@@ -98,6 +100,9 @@ func (s *Service) Touch() {
 }
 
 func (s *Service) fire() {
+	s.mu.Lock()
+	s.waiting = false
+	s.mu.Unlock()
 	s.due.Store(true)
 	if s.wake != nil {
 		s.wake()
@@ -309,4 +314,30 @@ func Assemble(job Job) *zpasm.Result {
 		return nil
 	}
 	return r
+}
+
+// Analyze assembles the job's document once, like Assemble, and also returns
+// the gutter Snapshot of the assembly (cycles, bytes and symbols). Both are
+// nil when nothing can be assembled; the Snapshot is empty when the sources
+// are over MaxSourceBytes.
+func Analyze(job Job) (*zpasm.Result, *Snapshot) {
+	if job.Project == nil || job.TooBig {
+		return nil, nil
+	}
+	r, c, over := assembleJob(nil, &job, "")
+	if r == nil {
+		return nil, nil
+	}
+	if over {
+		return nil, &Snapshot{Entry: c.Entry, TooBig: true}
+	}
+	return r, newSnapshot(r, c.Entry, 0)
+}
+
+// Busy reports whether a worker runs, a job waits or the debounce timer is armed. When it is false,
+// every wake-up of finished work has been made (tests settle on it).
+func (s *Service) Busy() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running || s.pending != nil || s.waiting || s.due.Load()
 }

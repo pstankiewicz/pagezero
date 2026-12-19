@@ -17,6 +17,7 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 	"pagezero/internal/search"
+	"pagezero/internal/ui/icons"
 )
 
 // The find bar: a strip under the editors (above the panels) with the pattern,
@@ -66,7 +67,8 @@ type findBar struct {
 	globBad bool // the file filter cannot be used
 	cnt     findCount
 	ff      filesState
-	list    hit // the keyboard focus tag of the results list
+	list    hit     // the keyboard focus tag of the results list
+	ring    dlgRing // Tab walks the fields, the options and the buttons in reading order
 }
 
 // findCount is the count of matches, computed off the UI goroutine.
@@ -154,6 +156,7 @@ func (s *state) openFind(replace, files bool) {
 		s.clearFindEditor()
 	}
 	b.open, b.repl, b.files = true, replace, files
+	b.ring.reset()
 	b.focusFind = true
 	b.note = ""
 	if ed != nil {
@@ -351,7 +354,7 @@ func (s *state) findReplaceAll() {
 	if n == 0 {
 		b.note = s.tr.T("find_none")
 	} else {
-		b.note = s.tr.TF("find_replaced", map[string]any{"N": n})
+		b.note = s.plural("find_replaced", n)
 	}
 	s.status = b.note
 }
@@ -584,6 +587,38 @@ func (s *state) barToggle(gtx layout.Context, st *btnState, r image.Rectangle, l
 	return s.btn(gtx, st, r, btnSpec{label: label, cmd: cmd, tip: acc, variant: kit.Toggle, on: on, size: kit.Small, textSp: findBtnSp})
 }
 
+// barStop draws a button of the bar that is a stop of its focus ring: it
+// shows the ring when it has the keyboard, and Enter or Space press it. A
+// disabled button is no stop.
+func (s *state) barStop(gtx layout.Context, st *btnState, r image.Rectangle, b btnSpec) bool {
+	if findRectSpy != nil {
+		findRectSpy(b.label, r)
+	}
+	pressed := false
+	if !b.off {
+		b.focused, pressed = s.fb.ring.button(gtx)
+	}
+	if pressed && s.probe != nil {
+		s.probe.fired[st]++ // a test only counts the press
+		pressed = false
+	}
+	return s.btn(gtx, st, r, b) || pressed
+}
+
+// findRectSpy (tests only) sees the label and rectangle of every button of
+// the find bar.
+var findRectSpy func(label string, r image.Rectangle)
+
+// barRing is barButton as a stop of the bar's focus ring.
+func (s *state) barRing(gtx layout.Context, st *btnState, r image.Rectangle, label string, cmd ide.Command, enabled bool) bool {
+	return s.barStop(gtx, st, r, btnSpec{label: label, cmd: cmd, tip: label, off: !enabled, size: kit.Small, textSp: findBtnSp})
+}
+
+// barRingToggle is barToggle as a stop of the bar's focus ring.
+func (s *state) barRingToggle(gtx layout.Context, st *btnState, r image.Rectangle, label, acc string, cmd ide.Command, on bool) bool {
+	return s.barStop(gtx, st, r, btnSpec{label: label, cmd: cmd, tip: acc, variant: kit.Toggle, on: on, size: kit.Small, textSp: findBtnSp})
+}
+
 // barInput draws a single-line editor in r.
 func (s *state) barInput(gtx layout.Context, ed *widget.Editor, r image.Rectangle, hint string, bad bool) {
 	fill(gtx, r, tok().Base)
@@ -603,18 +638,158 @@ func (s *state) barInput(gtx layout.Context, ed *widget.Editor, r image.Rectangl
 	m.Layout(g)
 }
 
+// findPlan is where every control of the find bar sits. Whether a control
+// wraps to another row depends on the window width and the labels only,
+// never on whether a search ran, so no label is cut (B25-P1).
+type findPlan struct {
+	rows              int
+	find, glob, rep   image.Rectangle
+	close, msg, inSel image.Rectangle
+	msgRight          bool
+	opts              [3]image.Rectangle
+	nav               []image.Rectangle // Find, or Previous, Next, Select All
+	repl              []image.Rectangle // the buttons of the replace row
+}
+
+// findPlan lays the bar out for the width of gtx.
+func (s *state) findPlan(gtx layout.Context) findPlan {
+	b := &s.fb
+	w := gtx.Constraints.Max.X
+	pad, gap := gtx.Dp(6), gtx.Dp(4)
+	rowH := gtx.Dp(findRowDp)
+	y3 := gtx.Dp(3)
+	btnH := rowH - 2*y3
+	bw := func(label string) int { return max(s.textW(gtx, label, findBtnSp)+2*gtx.Dp(8), gtx.Dp(28)) }
+	rect := func(x, row, wd int) image.Rectangle {
+		return image.Rect(x, row*rowH+y3, x+wd, row*rowH+y3+btnH)
+	}
+	var p findPlan
+	closeW := bw(s.tr.T("find_btn_close"))
+	var navW []int
+	if b.files {
+		navW = []int{bw(s.tr.T("findfiles_btn_find"))}
+	} else {
+		navW = []int{bw(s.tr.T("find_btn_prev")), bw(s.tr.T("find_btn_next")), bw(s.tr.T("find_btn_all"))}
+	}
+	nav := 0
+	for _, n := range navW {
+		nav += n + gap
+	}
+	optW := 3 * (gtx.Dp(32) + gap)
+	inSelW := 0
+	if !b.files {
+		inSelW = bw(s.tr.T("find_opt_selection"))
+		optW += inSelW + gap
+	}
+	rm := min(max(w/4, gtx.Dp(110)), w-2*pad) // room kept for the status
+	minIn := gtx.Dp(120)
+	maxIn := gtx.Dp(420)
+	inW := 0
+	row := 1
+	if pad+minIn+gap+optW+nav+closeW+rm+2*gap+pad <= w {
+		// One row: field, options, status, buttons, close.
+		x := w - pad - closeW
+		p.close = rect(x, 0, closeW)
+		p.nav = make([]image.Rectangle, len(navW))
+		for i := len(navW) - 1; i >= 0; i-- {
+			x -= gap + navW[i]
+			p.nav[i] = rect(x, 0, navW[i])
+		}
+		x -= gap
+		p.msg, p.msgRight = rect(x-rm, 0, rm), true
+		x -= rm + gap
+		inW = min(x-pad-optW, maxIn)
+		p.find = rect(pad, 0, inW)
+		ox := pad + inW + gap
+		for i := range p.opts {
+			p.opts[i] = rect(ox, 0, gtx.Dp(32))
+			ox += gtx.Dp(32) + gap
+		}
+		if !b.files {
+			p.inSel = rect(ox, 0, inSelW)
+		}
+	} else {
+		// Narrow: the field and Close on the first row, the rest wraps.
+		p.close = rect(w-pad-closeW, 0, closeW)
+		inW = max(min(w-2*pad-closeW-gap, maxIn), 1)
+		p.find = rect(pad, 0, inW)
+		x := pad
+		put := func(wd int) image.Rectangle {
+			if x > pad && x+wd > w-pad {
+				x = pad
+				row++
+			}
+			r := rect(x, row, wd)
+			x += wd + gap
+			return r
+		}
+		for i := range p.opts {
+			p.opts[i] = put(gtx.Dp(32))
+		}
+		if !b.files {
+			p.inSel = put(inSelW)
+		}
+		p.nav = make([]image.Rectangle, len(navW))
+		for i, n := range navW {
+			p.nav[i] = put(n)
+		}
+		p.msg = put(min(w-2*pad, max(rm, gtx.Dp(220))))
+		row++
+	}
+	if b.files {
+		p.glob = rect(pad, row, min(inW, w-2*pad))
+		row++
+	}
+	if b.repl {
+		var lw []int
+		if b.files {
+			lw = []int{bw(s.tr.T("findfiles_btn_replace")), bw(s.tr.T("find_opt_preserve"))}
+			if s.bulkUndoAvailable() {
+				lw = append(lw, bw(s.tr.T("findfiles_btn_undo")))
+			}
+		} else {
+			lw = []int{bw(s.tr.T("find_btn_replace")), bw(s.tr.T("find_btn_replace_all")), bw(s.tr.T("find_opt_preserve"))}
+		}
+		sum := 0
+		for _, n := range lw {
+			sum += gap + n
+		}
+		p.repl = make([]image.Rectangle, len(lw))
+		x := pad
+		if pad+minIn+sum+pad <= w {
+			rw := min(inW, w-2*pad-sum)
+			p.rep = rect(pad, row, rw)
+			x = pad + rw
+			for i, n := range lw {
+				p.repl[i] = rect(x+gap, row, n)
+				x += gap + n
+			}
+		} else {
+			p.rep = rect(pad, row, min(inW, w-2*pad))
+			row++
+			for i, n := range lw {
+				if x > pad && x+n > w-pad {
+					x = pad
+					row++
+				}
+				p.repl[i] = rect(x, row, n)
+				x += n + gap
+			}
+		}
+		row++
+	}
+	p.rows = row
+	return p
+}
+
 // layoutFindBar draws the strip and handles its input.
 func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 	b := &s.fb
 	b.init()
+	defer b.ring.end(gtx)
 	rowH := gtx.Dp(findRowDp)
-	rows, replRow := 1, 1
-	if b.files {
-		rows, replRow = 2, 2 // the file filter is the second row
-	}
-	if b.repl {
-		rows++
-	}
+	pl := s.findPlan(gtx)
+	rows := pl.rows
 	h := rows * rowH
 	if b.files {
 		h += s.filesHeight(gtx)
@@ -645,6 +820,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		key.Filter{Focus: &b.rep, Name: key.NameReturn, Required: key.ModShortcut},
 		key.Filter{Focus: &b.rep, Name: key.NameEnter, Required: key.ModShortcut},
 	}
+	fs = append(fs, b.ring.filters(&b.find, &b.rep, &b.glob)...)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -653,6 +829,12 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
 			continue
+		}
+		if b.ring.handle(gtx, ke) {
+			continue
+		}
+		if ke.Name != key.NameEscape && gtx.Focused(&b.ring.park) {
+			continue // a button has the keyboard: the field keys do not apply
 		}
 		switch {
 		case ke.Name == key.NameEscape:
@@ -709,38 +891,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		s.findChanged()
 	}
 
-	pad, gap := gtx.Dp(6), gtx.Dp(4)
-	btnH := rowH - 2*gtx.Dp(3)
-	y := gtx.Dp(3)
-	// Right to left: close, buttons.
-	x := w - pad
-	place := func(label string) image.Rectangle {
-		bw := s.textW(gtx, label, findBtnSp) + 2*gtx.Dp(8)
-		bw = max(bw, gtx.Dp(28))
-		r := image.Rect(x-bw, y, x, y+btnH)
-		x -= bw + gap
-		return r
-	}
-	if s.closeBtn(gtx, b.hits[0], place(s.tr.T("find_btn_close")), s.tr.T("a11y_find_close")) {
-		s.closeFind()
-		return layout.Dimensions{Size: size}
-	}
-	if b.files {
-		if s.barButton(gtx, b.hits[1], place(s.tr.T("findfiles_btn_find")), s.tr.T("findfiles_btn_find"), "", true) {
-			s.startFiles()
-		}
-	} else {
-		if s.barButton(gtx, b.hits[1], place(s.tr.T("find_btn_all")), s.tr.T("find_btn_all"), ide.CmdEditFindSelectAll, b.m != nil) {
-			s.findSelectAll()
-		}
-		if s.barButton(gtx, b.hits[2], place(s.tr.T("find_btn_next")), s.tr.T("find_btn_next"), ide.CmdEditFindNext, b.m != nil) {
-			s.findStep(true)
-		}
-		if s.barButton(gtx, b.hits[3], place(s.tr.T("find_btn_prev")), s.tr.T("find_btn_prev"), ide.CmdEditFindPrev, b.m != nil) {
-			s.findStep(false)
-		}
-	}
-	// The status on the right of the row: count or the error.
+	// The status: the count or the error.
 	msg, mc := s.countText(), tok().TextSecondary
 	if b.files {
 		msg = s.filesSummary()
@@ -751,11 +902,13 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 	if b.errMsg != "" {
 		msg, mc = b.errMsg, tok().Error
 	}
-	mw := min(s.textW(gtx, msg, findBtnSp), w/3)
-	s.drawText(gtx, image.Pt(x-mw, s.vcenter(gtx, findBtnSp, rowH)), msg, findBtnSp, mc, mw)
-	x -= mw + gap*2
+	mw := min(s.textW(gtx, msg, findBtnSp), pl.msg.Dx())
+	mx := pl.msg.Min.X
+	if pl.msgRight {
+		mx = pl.msg.Max.X - mw
+	}
+	s.drawText(gtx, image.Pt(mx, pl.msg.Min.Y+s.vcenter(gtx, findBtnSp, pl.msg.Dy())), msg, findBtnSp, mc, mw)
 
-	// Left to right: the pattern, the options.
 	opts := []struct {
 		label, acc string
 		on         bool
@@ -766,75 +919,76 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		{s.tr.T("find_opt_word"), s.tr.T("a11y_find_word"), b.opts.Word, 1, ide.CmdEditFindWord},
 		{s.tr.T("find_opt_regex"), s.tr.T("a11y_find_regex"), b.opts.Regex, 2, ide.CmdEditFindRegex},
 	}
-	ox := pad
 	hint := s.tr.T("find_hint")
 	if b.files {
 		hint = s.tr.T("findfiles_hint")
 	}
-	inW := min(max(x-pad-3*(gtx.Dp(32)+gap)-gap, gtx.Dp(80)), gtx.Dp(420))
-	s.barInput(gtx, &b.find, image.Rect(ox, y, ox+inW, y+btnH), hint, b.errMsg != "" && b.m == nil)
-	ox += inW + gap
+	b.ring.field(gtx, &b.find)
+	s.barInput(gtx, &b.find, pl.find, hint, b.errMsg != "" && b.m == nil)
 	for i, o := range opts {
-		r := image.Rect(ox, y, ox+gtx.Dp(32), y+btnH)
-		if s.barToggle(gtx, b.hits[4+i], r, o.label, o.acc, o.id, o.on) {
+		if s.barRingToggle(gtx, b.hits[4+i], pl.opts[i], o.label, o.acc, o.id, o.on) {
 			s.toggleOpt(o.cmd)
 		}
-		ox += gtx.Dp(32) + gap
 	}
 	if !b.files {
 		lbl := s.tr.T("find_opt_selection")
-		r := image.Rect(ox, y, ox+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y+btnH)
-		if s.barToggle(gtx, b.hits[7], r, lbl, lbl, ide.CmdEditFindInSelection, b.inSel) {
+		if s.barRingToggle(gtx, b.hits[7], pl.inSel, lbl, lbl, ide.CmdEditFindInSelection, b.inSel) {
 			s.toggleInSelection()
 		}
 	}
 
+	// The buttons of the first row, left to right, then the close button.
 	if b.files {
-		y1 := rowH + gtx.Dp(3)
-		s.barInput(gtx, &b.glob, image.Rect(pad, y1, pad+inW, y1+btnH), s.tr.T("findfiles_glob_hint"), b.globBad)
+		if s.barRing(gtx, b.hits[1], pl.nav[0], s.tr.T("findfiles_btn_find"), "", true) {
+			s.startFiles()
+		}
+	} else {
+		if s.barRing(gtx, b.hits[3], pl.nav[0], s.tr.T("find_btn_prev"), ide.CmdEditFindPrev, b.m != nil) {
+			s.findStep(false)
+		}
+		if s.barRing(gtx, b.hits[2], pl.nav[1], s.tr.T("find_btn_next"), ide.CmdEditFindNext, b.m != nil) {
+			s.findStep(true)
+		}
+		if s.barRing(gtx, b.hits[1], pl.nav[2], s.tr.T("find_btn_all"), ide.CmdEditFindSelectAll, b.m != nil) {
+			s.findSelectAll()
+		}
+	}
+	if s.barStop(gtx, b.hits[0], pl.close, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("a11y_find_close")}) {
+		s.closeFind()
+		return layout.Dimensions{Size: size}
+	}
+
+	if b.files {
+		b.ring.field(gtx, &b.glob)
+		s.barInput(gtx, &b.glob, pl.glob, s.tr.T("findfiles_glob_hint"), b.globBad)
 	}
 	if b.repl {
-		y2 := replRow*rowH + gtx.Dp(3)
-		rx := pad
-		rin := image.Rect(rx, y2, rx+inW, y2+btnH)
-		s.barInput(gtx, &b.rep, rin, s.tr.T("find_replace_hint"), false)
-		rx += inW + gap
+		b.ring.field(gtx, &b.rep)
+		s.barInput(gtx, &b.rep, pl.rep, s.tr.T("find_replace_hint"), false)
+		rb := pl.repl
 		if b.files {
 			lbl := s.tr.T("findfiles_btn_replace")
-			r := image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-			if s.barButton(gtx, b.hits[8], r, lbl, ide.CmdEditReplaceInFiles, s.filesCanReplace()) {
+			if s.barRing(gtx, b.hits[8], rb[0], lbl, ide.CmdEditReplaceInFiles, s.filesCanReplace()) {
 				s.askReplaceInFiles()
 			}
-			rx = r.Max.X + gap
 			lbl = s.tr.T("find_opt_preserve")
-			r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-			if s.barToggle(gtx, b.hits[10], r, lbl, lbl, ide.CmdEditFindPreserveCase, b.preserve) {
+			if s.barRingToggle(gtx, b.hits[10], rb[1], lbl, lbl, ide.CmdEditFindPreserveCase, b.preserve) {
 				s.togglePreserve()
 			}
-			if s.bulkUndoAvailable() {
-				rx = r.Max.X + gap
-				lbl = s.tr.T("findfiles_btn_undo")
-				r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-				if s.barButton(gtx, b.hits[11], r, lbl, ide.CmdEditUndoBulk, true) {
+			if len(rb) > 2 {
+				if s.barRing(gtx, b.hits[11], rb[2], s.tr.T("findfiles_btn_undo"), ide.CmdEditUndoBulk, true) {
 					s.undoBulk()
 				}
 			}
 		} else {
-			lbl := s.tr.T("find_btn_replace")
-			r := image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-			if s.barButton(gtx, b.hits[8], r, lbl, "", b.tpl != nil) {
+			if s.barRing(gtx, b.hits[8], rb[0], s.tr.T("find_btn_replace"), "", b.tpl != nil) {
 				s.findReplaceOne()
 			}
-			rx = r.Max.X + gap
-			lbl = s.tr.T("find_btn_replace_all")
-			r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-			if s.barButton(gtx, b.hits[9], r, lbl, "", b.tpl != nil) {
+			if s.barRing(gtx, b.hits[9], rb[1], s.tr.T("find_btn_replace_all"), "", b.tpl != nil) {
 				s.findReplaceAll()
 			}
-			rx = r.Max.X + gap
-			lbl = s.tr.T("find_opt_preserve")
-			r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-			if s.barToggle(gtx, b.hits[10], r, lbl, lbl, ide.CmdEditFindPreserveCase, b.preserve) {
+			lbl := s.tr.T("find_opt_preserve")
+			if s.barRingToggle(gtx, b.hits[10], rb[2], lbl, lbl, ide.CmdEditFindPreserveCase, b.preserve) {
 				s.togglePreserve()
 			}
 		}

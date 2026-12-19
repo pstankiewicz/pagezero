@@ -21,6 +21,7 @@ import (
 
 	"pagezero/internal/c64/pettext"
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/macro"
 )
 
 // maxPaste bounds text taken from the clipboard.
@@ -46,6 +47,9 @@ type (
 		Line int
 		At   image.Point
 	}
+	// BookmarkClick reports a click in the bookmark column of a line
+	// (0-based).
+	BookmarkClick struct{ Line int }
 	// LensClick reports a click on an action chip (see Editor.Lens) of a line
 	// (0-based); Index is the position of the label in the list.
 	LensClick struct{ Line, Index int }
@@ -170,6 +174,10 @@ func (e *Editor) update(gtx layout.Context) {
 		case key.Event:
 			e.hoverKey(ev)
 			if ev.State == key.Press {
+				if e.snipKey(ev) {
+					e.macroKey(ev)
+					continue
+				}
 				if e.vim.m != nil && e.vimInserting() && e.petsciiKey(ev) {
 					e.dropEdit = true // a PETSCII key typed in insert mode
 					continue
@@ -183,9 +191,12 @@ func (e *Editor) update(gtx layout.Context) {
 				}
 				if e.petsciiKey(ev) {
 					e.dropEdit = true
+					e.macroSkip("petscii")
 					continue
 				}
+				e.recKey = true
 				e.command(gtx, ev)
+				e.recKey = false
 			}
 		case key.EditEvent:
 			if e.dropEdit || !e.dropTextAt.IsZero() && e.dropTextAt.Equal(gtx.Now) {
@@ -199,6 +210,11 @@ func (e *Editor) update(gtx layout.Context) {
 			// selections, whatever range the event names.
 			e.box = nil
 			e.HideHover()
+			if macroTextOK(ev.Text) {
+				e.macroEmit(macro.Step{Kind: macro.KindText, Text: ev.Text})
+			} else if ev.Text != "" {
+				e.macroSkip("long")
+			}
 			kind := buffer.Typing
 			if strings.ContainsRune(ev.Text, '\n') {
 				kind = buffer.Other
@@ -210,6 +226,11 @@ func (e *Editor) update(gtx layout.Context) {
 			data, err := io.ReadAll(io.LimitReader(r, maxPaste))
 			r.Close()
 			if err == nil && !e.vimPaste(gtx, data) {
+				if macroTextOK(string(data)) {
+					e.macroEmit(macro.Step{Kind: macro.KindPaste, Text: string(data)})
+				} else if len(data) > 0 {
+					e.macroSkip("long")
+				}
 				e.pasteText(data)
 			}
 		case pointer.Event:
@@ -218,6 +239,7 @@ func (e *Editor) update(gtx layout.Context) {
 	}
 	e.dropEdit = false
 	e.dropTextAt = time.Time{}
+	e.snipCheck()
 	if e.drag == dragText || e.drag == dragBox {
 		if ox, oy := e.dragOver(); ox != 0 || oy != 0 {
 			e.dragStep(gtx)
@@ -326,6 +348,10 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 	pt := ev.Position.Round()
 	switch ev.Kind {
 	case pointer.Move:
+		if _, ok := e.stickyAt(pt); ok {
+			e.HideHover()
+			return
+		}
 		e.hoverMove(pt, gtx.Now)
 		if e.hov.armed {
 			gtx.Execute(op.InvalidateCmd{At: e.hov.due})
@@ -334,7 +360,20 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 		e.HideHover()
 	case pointer.Press:
 		e.HideHover()
-		if ev.Buttons == pointer.ButtonSecondary && e.Marks != nil && pt.X < e.markW {
+		if e.completionPress(pt, ev) {
+			gtx.Execute(key.FocusCmd{Tag: e})
+			return
+		}
+		if line, ok := e.stickyAt(pt); ok {
+			// A click on a pinned line goes to its scope.
+			if ev.Buttons == pointer.ButtonPrimary {
+				gtx.Execute(key.FocusCmd{Tag: e})
+				e.cmp = nil
+				e.JumpToLine(line)
+			}
+			return
+		}
+		if ev.Buttons == pointer.ButtonSecondary && (e.Marks != nil && pt.X < e.markW || e.inBookmarkCol(pt.X)) {
 			if line := e.lineAtRow(max(pt.Y, 0) / e.lineH); line < e.Buf.Lines() {
 				gtx.Execute(key.FocusCmd{Tag: e})
 				e.events = append(e.events, GutterContext{Line: line, At: pt})
@@ -374,6 +413,13 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 			}
 			return
 		}
+		if e.inBookmarkCol(pt.X) {
+			// A click in the bookmark column does not move the caret.
+			if line := e.lineAtRow(max(pt.Y, 0) / e.lineH); line < e.Buf.Lines() {
+				e.events = append(e.events, BookmarkClick{Line: line})
+			}
+			return
+		}
 		if pt.X < e.gutterW {
 			if pt.X >= e.gutterW-e.foldColW() { // the fold column
 				if line := e.lineAtRow(max(pt.Y, 0) / e.lineH); line < e.Buf.Lines() {
@@ -401,6 +447,9 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 		e.drag = dragNone
 		e.dragAt = time.Time{}
 	case pointer.Scroll:
+		if e.completionScroll(pt, ev.Scroll.Y) || e.hoverScroll(pt, ev.Scroll.Y) {
+			return
+		}
 		e.HideHover()
 		dx, dy := ev.Scroll.X, ev.Scroll.Y
 		if ev.Modifiers.Contain(key.ModShift) && dx == 0 && !e.wrap.on {
@@ -421,6 +470,7 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 
 // pressText handles a primary-button press in the text area.
 func (e *Editor) pressText(mods key.Modifiers, pt image.Point) {
+	e.macroSkip("mouse")
 	alt, shift := mods.Contain(key.ModAlt), mods.Contain(key.ModShift)
 	e.drag = dragText
 	e.dragPt, e.dragAt = pt, time.Time{}
@@ -469,11 +519,17 @@ func (e *Editor) command(gtx layout.Context, ev key.Event) {
 	arrow := ev.Name == key.NameLeftArrow || ev.Name == key.NameRightArrow || ev.Name == key.NameUpArrow || ev.Name == key.NameDownArrow
 
 	if ev.Name == key.NameSpace && ev.Modifiers == key.ModCtrl {
+		if e.recKey {
+			e.macroSkip("completion")
+		}
 		e.events = append(e.events, CompleteEvent{})
 		return
 	}
 	if e.cmp != nil && e.completionKey(ev) {
 		return
+	}
+	if e.recKey {
+		e.macroKey(ev)
 	}
 	if e.chord {
 		e.chord = false
@@ -833,6 +889,7 @@ func (e *Editor) redo() {
 
 // afterHistory puts the carets where the undone or redone step had them.
 func (e *Editor) afterHistory(at int) {
+	e.snip = nil
 	if e.HL != nil {
 		e.HL.Reset()
 	}

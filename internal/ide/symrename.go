@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"pagezero/internal/editor/document"
 	"pagezero/internal/m6502"
 	"pagezero/internal/symidx"
 )
@@ -204,28 +205,13 @@ func (p *RenamePlan) RewriteFile(root, file string) (int, error) {
 	return len(spans), writeKeepMode(abs, out, st.Mode().Perm())
 }
 
-// writeKeepMode writes data to a temporary file next to p and renames it
-// over p, so a failure never leaves half a file.
+// writeKeepMode writes data to p through document.WriteAtomic (hard links,
+// owner and symlinks kept; a failure never leaves half a file).
 func writeKeepMode(p string, data []byte, perm os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(p), ".pagezero-rename-*")
-	if err != nil {
+	return document.WriteAtomic(p, perm, func(w io.Writer) error {
+		_, err := w.Write(data)
 		return err
-	}
-	tmp := f.Name()
-	_, err = io.Copy(f, bytes.NewReader(data))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(tmp, perm)
-	}
-	if err == nil {
-		err = os.Rename(tmp, p)
-	}
-	if err != nil {
-		_ = os.Remove(tmp)
-	}
-	return err
+	})
 }
 
 // checkOldName refuses the names that are local to a scope in the language.

@@ -12,6 +12,7 @@ import (
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/profiler"
+	"pagezero/internal/vice/binmon"
 	"pagezero/internal/vicline"
 )
 
@@ -31,6 +32,8 @@ type Session struct {
 	snaps map[string][0x10000]byte
 	// Mem is the memory every read serves (all banks).
 	Mem [0x10000]byte
+	// ReadGate, when set, makes every ReadMemory block until it is closed.
+	ReadGate chan struct{}
 	// Fail, when set, is returned by the commands that talk to VICE.
 	Fail error
 	// Hist is the execution history History serves, oldest first; HistErr,
@@ -66,6 +69,13 @@ type Session struct {
 	// LineStep makes CanStepLine true: the program is on a line of a language
 	// with a line map.
 	LineStep bool
+	// Display is what Screen returns (a different picture each time when
+	// ScreenFn is set) and ScreenErr what it fails with; Screens counts the
+	// grabs.
+	Display   binmon.Display
+	ScreenFn  func(n int) binmon.Display
+	ScreenErr error
+	Screens   int
 	// HaltPC is the PC WithHalted reports while the program runs (a stopped
 	// program reports the PC of its stop).
 	HaltPC uint16
@@ -126,6 +136,13 @@ func (s *Session) StopCycles(pc uint16, cycles, since uint64) {
 	s.mu.Unlock()
 }
 
+// Log makes the session report a logpoint line, as VICE would.
+func (s *Session) Log(message string) {
+	s.mu.Lock()
+	s.sendLocked(debugger.Event{Kind: debugger.EventLog, Message: message})
+	s.mu.Unlock()
+}
+
 // SetRegs sets the registers served at the next stop.
 func (s *Session) SetRegs(r debugger.Registers) {
 	s.mu.Lock()
@@ -133,11 +150,9 @@ func (s *Session) SetRegs(r debugger.Registers) {
 	s.mu.Unlock()
 }
 
-func (s *Session) resume() {
-	s.mu.Lock()
+func (s *Session) resumeLocked() {
 	s.state = debugger.Running
 	s.sendLocked(debugger.Event{Kind: debugger.EventResumed, State: debugger.Running})
-	s.mu.Unlock()
 }
 
 // sendLocked queues an event in the order of the state changes. The caller
@@ -182,12 +197,17 @@ func (s *Session) Close() {
 }
 
 func (s *Session) cmd(name string, resume bool) error {
-	s.record("%s", name)
+	// Recording the call and queueing the resume are one step: a test that
+	// waits for the call and then stops the program must not see its stop
+	// queued before the resume of the same command.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, name)
 	if s.Fail != nil {
 		return s.Fail
 	}
 	if resume {
-		s.resume()
+		s.resumeLocked()
 	}
 	return nil
 }
@@ -253,6 +273,12 @@ func (s *Session) Autostart(_ context.Context, path string, _ debugger.Autostart
 	}
 	return s.cmd("Autostart", false)
 }
+
+// KeyboardFeed records the text typed into the machine.
+func (s *Session) KeyboardFeed(_ context.Context, text string) error {
+	return s.cmd(fmt.Sprintf("KeyboardFeed %q", text), false)
+}
+
 func (s *Session) Reset(_ context.Context, hard bool) error {
 	return s.cmd(fmt.Sprintf("Reset hard=%v", hard), false)
 }
@@ -279,6 +305,9 @@ func (s *Session) SetRegister(_ context.Context, name string, value uint16) erro
 // ReadMemory implements ide.DebugSession.
 func (s *Session) ReadMemory(_ context.Context, bank string, addr uint16, n int) (debugger.MemoryView, error) {
 	s.record("ReadMemory %s %04x %d", bank, addr, n)
+	if g := s.ReadGate; g != nil {
+		<-g // a slow monitor: ignores the context until released
+	}
 	if s.Fail != nil {
 		return debugger.MemoryView{}, s.Fail
 	}
@@ -545,6 +574,9 @@ func (s *Session) AddBreakpoint(_ context.Context, spec debugger.BreakpointSpec)
 	if s.Fail != nil {
 		return debugger.Point{}, s.Fail
 	}
+	if _, err := binmon.ValidateCondition(spec.Condition); err != nil { // as the real session
+		return debugger.Point{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := debugger.Point{ID: s.nextID, File: spec.File, Line: spec.Line, Condition: spec.Condition, Ignore: spec.Ignore, Log: spec.Log, Enabled: !spec.Disabled}
@@ -616,6 +648,9 @@ func (s *Session) SetPointEnabled(_ context.Context, id int, on bool) error {
 // SetPointCondition implements ide.DebugSession.
 func (s *Session) SetPointCondition(_ context.Context, id int, cond string) error {
 	s.record("SetPointCondition %d %q", id, cond)
+	if _, err := binmon.ValidateCondition(cond); err != nil { // as the real session
+		return err
+	}
 	return s.edit(id, func(p *debugger.Point) { p.Condition = cond })
 }
 
@@ -628,6 +663,11 @@ func (s *Session) SetPointIgnore(id, n int) error {
 // SetPointLog implements ide.DebugSession.
 func (s *Session) SetPointLog(id int, template string) error {
 	s.record("SetPointLog %d %q", id, template)
+	if template != "" {
+		if err := debugger.ValidateLogTemplate(template); err != nil { // as the real session
+			return err
+		}
+	}
 	return s.edit(id, func(p *debugger.Point) { p.Log = template })
 }
 
@@ -636,4 +676,18 @@ func (s *Session) Points() []debugger.Point {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]debugger.Point(nil), s.points...)
+}
+
+// Screen grabs the screen: Display, or what ScreenFn makes for the n-th grab.
+func (s *Session) Screen(ctx context.Context) (binmon.Display, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ScreenErr != nil {
+		return binmon.Display{}, s.ScreenErr
+	}
+	s.Screens++
+	if s.ScreenFn != nil {
+		return s.ScreenFn(s.Screens), nil
+	}
+	return s.Display, nil
 }

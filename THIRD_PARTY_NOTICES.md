@@ -489,7 +489,12 @@ redraw instead of drawing at the start of a full screen transition (new file
 `app/fullscreen_test.go`, `third_party/gioui.org/pagezero-macos-fullscreen.patch`).
 `widget/editor.go`
 gives an editor an accessible name (`Editor.SemanticLabel`,
-`third_party/gioui.org/pagezero-editor-label.patch`). The notices of the
+`third_party/gioui.org/pagezero-editor-label.patch`). `io/input` clears the
+arrays the input router reuses between frames, so that a closed widget is not
+kept alive (new file `io/input/release_test.go`,
+`third_party/gioui.org/pagezero-router-stale-tags.patch`), and `Source.FocusTag`
+(in `io/input/router.go`) returns the tag that holds the keyboard focus
+(`third_party/gioui.org/pagezero-router-focus-tag.patch`). The notices of the
 original files are kept.
 
 The native file and folder dialogs (File > Open File, Open Folder, Save As)

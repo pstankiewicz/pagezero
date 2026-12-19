@@ -49,6 +49,13 @@ dates are those of the notes and will age.
   and a simple debugger. Its C64 support is without the original BASIC (it
   uses MEGA65 open ROMs) (reported).
 
+- **C64 Dev Machine** (Polytricity). A node-based tool for Windows and
+  macOS (Linux builds reported) sold on itch.io, with a free LITE version.
+  Programs are built from nodes and macros that are real 6502 code; it has
+  sprite, bitmap, charset, map and HUD editors, a music maker, PRG and D64
+  export, sending to a C64 Ultimate and an MCP connection for AI agents. It
+  bundles VICE for testing and describes no debugger (all reported).
+
 - **Relaunch64.** A Java editor whose last release was in 2016 (reported).
 
 - **PageZero.** A native IDE written in Go with the Gio toolkit for macOS,
@@ -164,5 +171,6 @@ other tools' notes. All need only VICE and the built-in tools.
 - TRSE: https://github.com/leuat/TRSE ,
   https://docs.retrogamecoders.com/trse/
 - 8bitworkshop: https://8bitworkshop.com/docs/docs/ide.html
+- C64 Dev Machine: https://polytricity.itch.io/the-c64-dev-machine
 - Relaunch64: https://www.c64-wiki.com/wiki/Relaunch64
 - PageZero: `docs/manual.md` and `docs/spec-en.md` in this repository.

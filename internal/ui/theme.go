@@ -26,16 +26,17 @@ func (s *state) applyTheme(id string, save bool) {
 	s.themeCommitted, s.themePreview = t, ""
 	changed := theme.Use(t)
 	s.styleTheme()
-	if changed && s.wake != nil {
+	// Before the first frame the window draws the theme anyway.
+	if changed && s.wake != nil && s.drawn {
 		s.wake()
 	}
 	if !save || s.cfg == nil {
 		return // without a config folder nothing is written (tests)
 	}
-	if err := settings.SetUITheme(s.cfg.SettingsPath(), id); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
-	s.langSig = s.settingsSig()
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.UI.Theme = id },
+		func() error { return settings.SetUITheme(path, id) }, nil,
+		func(error) { s.langSig = s.settingsSig() }) // our own write is not an edit by hand
 }
 
 // systemTheme is the theme for the system's look: PageZero Light for a
@@ -164,10 +165,10 @@ func (s *state) applyMotion(mode string, save bool) {
 	if !save || s.cfg == nil {
 		return
 	}
-	if err := settings.SetUIReduceMotion(s.cfg.SettingsPath(), s.motionMode); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
-	s.langSig = s.settingsSig()
+	path, mode := s.cfg.SettingsPath(), s.motionMode
+	s.saveSetting(func(x *settings.Settings) { x.UI.ReduceMotion = mode },
+		func() error { return settings.SetUIReduceMotion(path, mode) }, nil,
+		func(error) { s.langSig = s.settingsSig() }) // our own write is not an edit by hand
 }
 
 // motionSync turns the transitions off or on for the setting; "system"

@@ -92,13 +92,34 @@ type debugUI struct {
 	again  bool // another is wanted when it ends
 
 	zones []zone
+	// sel is the selected row of each list tab plus one (0 for none); rowN
+	// is the length of the list of the tab drawn; clicks tells a double
+	// click on a row; clickAt is the time of the click being handled.
+	sel     [numTabs]int
+	rowN    int
+	clicks  rowClicks
+	clickAt time.Time
 	// btnRects are the buttons drawn in the last frame (dock coordinates).
 	btnRects []image.Rectangle
 	tag      struct{}
 
 	top     [numTabs]int // first row shown per tab
 	histSeq uint64       // the stop the history tab was scrolled for
-	memAddr uint16
+	// selSeq is the stop each list tab last drew its rows for: a new stop
+	// resets the selection (B35-R2).
+	selSeq [numTabs]uint64
+	// rwSelID is the Rewind point the user selected, by ID (0 for none): the
+	// list grows at the newest end, so a row number would move to another
+	// point. rwRows are the IDs drawn last frame (newest first) and rwSel is
+	// the selection value set from them.
+	rwSelID uint64
+	rwRows  []uint64
+	rwSel   int
+	// enterPend says Enter found its row scrolled out of view: the view
+	// moved to it, and pendAct acts on it when the row is drawn.
+	enterPend bool
+	pendAct   func()
+	memAddr   uint16
 	// disAt: the disassembly shows from disAddr, not from PC.
 	disAt   bool
 	disAddr uint16
@@ -126,6 +147,7 @@ type debugUI struct {
 	profSort    profSort
 	profDesc    bool
 	tlFrame     int
+	tlRows      int // routine rows shown in the Raster timeline
 	tlView      *timelineView
 	tlHoverLine int
 	// The VIC lines tab: only the lines with writes, the line under the
@@ -230,8 +252,9 @@ type dockPainter struct {
 	th   *material.Theme
 	d    *debugUI
 	size unit.Sp
-	org  image.Point // the origin of the area being drawn, in dock coordinates
-	maxW int         // the width of the area being drawn; 0 means no limit
+	org  image.Point     // the origin of the area being drawn, in dock coordinates
+	maxW int             // the width of the area being drawn; 0 means no limit
+	lit  image.Rectangle // the selected list row, in the area's coordinates
 }
 
 // at returns a painter for a sub-area of the dock whose top left is org.
@@ -268,6 +291,9 @@ func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 	}
 	if textSpy != nil {
 		textSpy(s)
+	}
+	if y >= p.lit.Min.Y && y < p.lit.Max.Y {
+		c = tok().OnSelection(c) // text on the selected row keeps its contrast
 	}
 	lb := material.Label(p.th, p.size, s)
 	lb.Color, lb.MaxLines = c, 1
@@ -357,11 +383,25 @@ func (d *debugUI) winOrg(s *state) image.Point {
 // handle processes the pointer input of the last frame, and h, j, k and l
 // of the Vim mode.
 func (d *debugUI) handle(gtx layout.Context, s *state) {
+	if a := d.pendAct; a != nil {
+		d.pendAct = nil
+		a()
+	}
 	fs := []event.Filter{
 		pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
-	if d.hjkl || d.tab == tabMemory {
+	if d.hjkl || d.tab == tabMemory || d.listTab() || d.tab == tabTimeline {
 		fs = append(fs, key.FocusFilter{Target: &d.tag})
+	}
+	if d.listTab() {
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	}
+	if d.tab == tabTimeline {
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
 	}
 	if d.hjkl {
 		for _, n := range []key.Name{"H", "J", "K", "L"} {
@@ -380,6 +420,14 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 		}
 		if ke, ok := ev.(key.Event); ok {
 			if ke.State == key.Press {
+				if d.listTab() && d.listKey(ke.Name) {
+					gtx.Execute(op.InvalidateCmd{})
+					continue
+				}
+				if d.tab == tabTimeline && s.timelineKey(ke.Name) {
+					gtx.Execute(op.InvalidateCmd{})
+					continue
+				}
 				if !(d.tab == tabMemory && d.memNav(ke.Name)) {
 					d.moveHJKL(ke.Name)
 				}
@@ -392,7 +440,7 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			continue
 		}
 		pos := pe.Position.Round()
-		if pe.Kind == pointer.Press && (d.hjkl || d.tab == tabMemory && !pos.In(d.addr.rect)) {
+		if pe.Kind == pointer.Press && (d.hjkl || d.listTab() || d.tab == tabTimeline || d.tab == tabMemory && !pos.In(d.addr.rect)) {
 			gtx.Execute(key.FocusCmd{Tag: &d.tag})
 		}
 		switch pe.Kind {
@@ -418,6 +466,7 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			hit := false
 			for i := len(d.zones) - 1; i >= 0; i-- {
 				if pos.In(d.zones[i].r) {
+					d.clickAt = gtx.Now
 					s.clickZone(d.zones[i])
 					hit = true
 					break

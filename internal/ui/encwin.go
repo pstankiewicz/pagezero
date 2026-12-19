@@ -77,17 +77,19 @@ type encPic struct {
 }
 
 type encWin struct {
-	open  bool
-	cat   *encyclopedia.Catalogue
-	shown []*encyclopedia.Entry
-	sel   int    // index into shown
-	cur   string // the entry shown
-	back  []string
-	tags  []string // "" first: all
-	tag   int
+	paneEmpty bool // the last frame drew the empty state in place of an entry
+	open      bool
+	cat       *encyclopedia.Catalogue
+	shown     []*encyclopedia.Entry
+	sel       int    // index into shown
+	cur       string // the entry shown
+	back      []string
+	tags      []string // "" first: all
+	tag       int
 
 	search widget.Editor
 	focus  bool
+	ring   dlgRing // Tab walks search, the buttons and the visible step buttons
 
 	// The laid out entry.
 	rows    []encRow
@@ -145,6 +147,7 @@ func (s *state) openEncyclopedia(query string) {
 		w.tag = 0
 	}
 	w.open, w.focus = true, true
+	w.ring.reset()
 	w.refilter()
 	if query != "" || w.cur == "" {
 		w.selectShown(0)
@@ -694,7 +697,7 @@ func (s *state) encRunStep(step string) {
 // ---- drawing ----
 
 func (s *state) encButton(gtx layout.Context, h *hit, r image.Rectangle, label string, sp unit.Sp, def bool, act func()) {
-	s.dialogBtn(gtx, h, r, label, sp, def, act)
+	s.ringDialogBtn(gtx, &s.enc.ring, h, r, label, sp, def, act)
 }
 
 // encPanelDp is the height of the encyclopedia panel; it never takes more
@@ -743,6 +746,7 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{}
 	}
 	defer clip.Rect{Max: win}.Push(gtx.Ops).Pop()
+	defer w.ring.end(gtx)
 	fill(gtx, image.Rectangle{Max: win}, tok().Chrome)
 	if w.focus {
 		w.focus = false
@@ -752,6 +756,7 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown} {
 		fs = append(fs, key.Filter{Focus: &w.search, Name: n})
 	}
+	fs = append(fs, w.ring.filters(&w.search)...)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -759,6 +764,9 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 		}
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
+			continue
+		}
+		if w.ring.handle(gtx, ke) {
 			continue
 		}
 		switch ke.Name {
@@ -798,29 +806,37 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("enc_title"), titleSp, tok().Text, boxW/2)
-	// Back and Close on the right of the title.
-	bx := box.Max.X - pad
-	for _, b := range []struct {
+	// Back and Close on the right of the title, Back first in reading order.
+	type tb struct {
 		h     *hit
 		label string
 		on    bool
 		act   func()
-	}{
-		{&w.bClose, s.tr.T("enc_close"), true, s.closeEncyclopedia},
+	}
+	tbs := []tb{
 		{&w.bBack, s.tr.T("enc_back"), len(w.back) > 0, w.goBack},
-	} {
+		{&w.bClose, s.tr.T("enc_close"), true, s.closeEncyclopedia},
+	}
+	bx := box.Max.X - pad + gap
+	for _, b := range tbs {
+		if b.on {
+			bx -= s.textW(gtx, b.label, smallSp) + 2*gtx.Dp(10) + gap
+		}
+	}
+	for _, b := range tbs {
 		if !b.on {
 			continue
 		}
 		bw := s.textW(gtx, b.label, smallSp) + 2*gtx.Dp(10)
-		s.encButton(gtx, b.h, image.Rect(bx-bw, y-gtx.Dp(4), bx, y-gtx.Dp(4)+btnH), b.label, smallSp, false, b.act)
-		bx -= bw + gap
+		s.encButton(gtx, b.h, image.Rect(bx, y-gtx.Dp(4), bx+bw, y-gtx.Dp(4)+btnH), b.label, smallSp, false, b.act)
+		bx += bw + gap
 	}
 	y += s.textH(gtx, titleSp) + gap
 
 	// The list: search, tag, entries.
 	listW := min(boxW*3/10, gtx.Dp(300))
 	sr := image.Rect(x0, y, x0+listW-gap, y+btnH)
+	w.ring.field(gtx, &w.search)
 	s.barInput(gtx, &w.search, sr, s.tr.T("enc_search"), false)
 	y2 := y + btnH + gap
 	all := s.tr.T("enc_all")
@@ -903,6 +919,13 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 				w.top -= 3
 			}
 		}
+	}
+	w.paneEmpty = len(w.shown) == 0
+	if w.paneEmpty {
+		// No result: the pane does not keep the last entry, which would read
+		// as an answer to the query.
+		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(8), r.Min.Y+gtx.Dp(8)), s.tr.T("enc_none"), unit.Sp(13), tok().TextSecondary, r.Dx()-gtx.Dp(16))
+		return
 	}
 	if e == nil {
 		return
@@ -991,21 +1014,25 @@ func (s *state) encBar(gtx layout.Context, r image.Rectangle, step, file string,
 	}
 	label := s.tr.TF("enc_step_label", map[string]any{"Step": step, "File": file})
 	s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(4), r.Min.Y+s.vcenter(gtx, sp, r.Dy())), label, sp, tok().TextSecondary, r.Dx()/3)
-	x := r.Max.X
-	for _, b := range []struct {
+	bs := []struct {
 		label string
 		def   bool
 		act   func()
 	}{
-		{s.tr.T("enc_run"), false, func() { s.encRunStep(step) }},
-		{s.tr.T("enc_open"), false, func() { s.encOpenStep(step) }},
 		{s.tr.T("enc_insert"), true, func() { s.encInsert(step, file) }},
-	} {
+		{s.tr.T("enc_open"), false, func() { s.encOpenStep(step) }},
+		{s.tr.T("enc_run"), false, func() { s.encRunStep(step) }},
+	}
+	x := r.Max.X + gtx.Dp(6)
+	for _, b := range bs {
+		x -= s.textW(gtx, b.label, sp) + 2*gtx.Dp(8) + gtx.Dp(6)
+	}
+	for _, b := range bs {
 		bw := s.textW(gtx, b.label, sp) + 2*gtx.Dp(8)
-		br := image.Rect(x-bw, r.Min.Y+1, x, r.Max.Y-1)
+		br := image.Rect(x, r.Min.Y+1, x+bw, r.Max.Y-1)
 		s.encButton(gtx, w.hit(*nh), br, b.label, sp, b.def, b.act)
 		*nh++
-		x -= bw + gtx.Dp(6)
+		x += bw + gtx.Dp(6)
 	}
 }
 

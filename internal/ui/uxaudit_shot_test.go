@@ -141,10 +141,10 @@ func uxAudit(t *testing.T, dir, th, lang string, width, scale int) {
 	shot("help")
 	s.help.visible = false
 
-	r.fail = true
+	r.setFail(true)
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("failed", func() bool { return s.ctl.Status().Kind == ide.KindBuildFailed && !s.ctl.Status().Busy })
-	r.fail = false
+	r.setFail(false)
 	if !s.panel.visible {
 		s.toggleProblems()
 	}

@@ -39,7 +39,7 @@ func ResolveTrse(s settings.Settings) (toolchain.TrseTools, *toolchain.Diagnosti
 	p, err := settings.Resolve(s.Tools.Trse, "trse")
 	if err != nil {
 		return toolchain.TrseTools{}, &toolchain.Diagnostic{Severity: toolchain.Error, Tool: "trse", Key: KeyTrseNoProgram,
-			Message: "trse (Turbo Rascal SE) was not found: set tools.trse in the settings or put trse in PATH"}
+			Message: "trse (Turbo Rascal SE) was not found: locate it in the Tools window (Tools > Tools and Emulators) or put trse in PATH"}
 	}
 	return toolchain.TrseTools{Trse: p}, nil
 }

@@ -8,6 +8,7 @@ import (
 
 	"gioui.org/io/key"
 
+	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/vim"
 	"pagezero/internal/ide"
 	"pagezero/internal/snapshot"
@@ -512,5 +513,28 @@ func TestBuildMenuHasOneMachineRow(t *testing.T) {
 	}
 	if machine != 1 {
 		t.Fatalf("%d Machine submenu rows", machine)
+	}
+}
+
+// Restart Program saves the open editors first, like Run, Debug and Apply
+// Changes, so the new source is what gets built.
+func TestRestartProgramSavesOpenEditors(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	od := r.curOD()
+	if od == nil {
+		t.Fatal("no open document")
+	}
+	_, err := od.doc.Buf.Edit(0, 0, []byte("5 rem restart\n"), buffer.Other)
+	must(t, err)
+	if !od.doc.Buf.Modified() {
+		t.Fatal("tab not dirty")
+	}
+	r.s.restartProgram()
+	if od.doc.Buf.Modified() {
+		t.Fatal("tab still dirty after Restart Program")
+	}
+	if b, _ := os.ReadFile(od.doc.Path); !strings.HasPrefix(string(b), "5 rem restart\n") {
+		t.Fatalf("disk %q", b)
 	}
 }

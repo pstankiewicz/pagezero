@@ -31,8 +31,11 @@ const (
 	// CmdPrgExportListing and CmdPrgExportSource export the BASIC listing
 	// and the disassembly of the .prg inspector as source files.
 	CmdPrgExportListing Command = "prg.exportListing"
-	CmdPrgExportSource  Command = "prg.exportSource"
-	CmdStop             Command = "stop"
+	// CmdBuildComparePackers builds the target once, packs it with every
+	// installed packer and lists size and unpacking time of each.
+	CmdBuildComparePackers Command = "build.comparePackers"
+	CmdPrgExportSource     Command = "prg.exportSource"
+	CmdStop                Command = "stop"
 	// CmdRunUltimate builds and sends the program to the Ultimate of the
 	// settings; CmdTestUltimate only checks the connection.
 	CmdRunUltimate  Command = "run.ultimate"
@@ -41,6 +44,13 @@ const (
 	// confirms through the API that it ran.
 	CmdCheckUltimate  Command = "ultimate.check"
 	CmdToggleProblems Command = "problems.toggle"
+	// Real hardware (hardware.go): send to a TeensyROM, copy to a card
+	// folder, write a .d64 to a 1541, and test the two connections.
+	CmdHWTeensyROM     Command = "hardware.teensyrom"
+	CmdHWSDCard        Command = "hardware.sdcard"
+	CmdHWDisk1541      Command = "hardware.disk1541"
+	CmdHWTeensyROMTest Command = "hardware.teensyromTest"
+	CmdHWDriveTest     Command = "hardware.driveTest"
 	// CmdProblemsTestsOnly shows only the test results in the Problems panel.
 	CmdProblemsTestsOnly Command = "problems.testsOnly"
 	CmdTogglePreview     Command = "preview.toggle"
@@ -103,6 +113,11 @@ const (
 	CmdLivePreview Command = "debug.livePreview"
 	CmdApplyOnSave Command = "run.applyOnSave"
 
+	// CmdInlineValues shows or hides the values of the registers and
+	// addresses a source line uses, at the end of the line, while the
+	// program is stopped ([debug] inline_values). No default key.
+	CmdInlineValues Command = "debug.inlineValues"
+
 	// The snapshot commands save the state of VICE under a time stamp,
 	// restore the newest one, and show the list (a tab of the debug dock).
 	CmdSnapshotSave    Command = "snapshot.save"
@@ -151,6 +166,13 @@ const (
 	// writes of a frame, one after the other. It has no default key.
 	CmdCaptureFrame Command = "debug.captureFrame"
 
+	// CmdRecordCapture asks how long and how fast, then records the running
+	// program as an animated GIF or a PNG sequence in the background;
+	// CmdStopCapture ends the recording early and keeps what was captured.
+	// They have no default key.
+	CmdRecordCapture Command = "debug.recordCapture"
+	CmdStopCapture   Command = "debug.stopCapture"
+
 	// The VIC-II frame view: record one frame of VIC register writes and
 	// show them per raster line with the code that made them; drop the
 	// result; copy it as text. They have no default key.
@@ -165,6 +187,15 @@ const (
 	CmdCoverageStop  Command = "coverage.stop"
 	CmdCoverageClear Command = "coverage.clear"
 	CmdViewCoverage  Command = "view.coverage"
+
+	// The 6502 scratchpad: show or hide it, run what is typed in it, reset
+	// its machine, copy the entries as source and use the project's labels.
+	// They have no default key.
+	CmdViewScratchpad    Command = "view.scratchpad"
+	CmdScratchpadRun     Command = "scratchpad.run"
+	CmdScratchpadReset   Command = "scratchpad.reset"
+	CmdScratchpadCopy    Command = "scratchpad.copy"
+	CmdScratchpadSymbols Command = "scratchpad.symbols"
 
 	// The graphics editors: edit the data block at the caret, import a
 	// picture, open a graphics file, and switch between the open editors and
@@ -191,6 +222,16 @@ const (
 	CmdGfxNewTiles   Command = "gfx.newTiles"
 	CmdGfxNewFLI     Command = "gfx.newFLI"
 	CmdGfxConvertFLI Command = "gfx.convertFLI"
+
+	// The controls of the graphics editors that were mouse only: shift the
+	// picture, step the colour of the chosen slot, toggle multicolour.
+	CmdGfxShiftLeft  Command = "gfx.shiftLeft"
+	CmdGfxShiftRight Command = "gfx.shiftRight"
+	CmdGfxShiftUp    Command = "gfx.shiftUp"
+	CmdGfxShiftDown  Command = "gfx.shiftDown"
+	CmdGfxColourNext Command = "gfx.colourNext"
+	CmdGfxColourPrev Command = "gfx.colourPrev"
+	CmdGfxMulti      Command = "gfx.multicolour"
 
 	// The built-in tools of the Tools menu. The first four open a dialog;
 	// CmdToolHex and CmdToolDisasm open a file in the hex or the disassembly
@@ -240,8 +281,10 @@ const (
 	CmdFileSave         Command = "file.save"
 	CmdFileSaveAs       Command = "file.saveAs"
 	CmdFileSaveAll      Command = "file.saveAll"
-	CmdFileClose        Command = "file.close"
-	CmdFileCloseAll     Command = "file.closeAll"
+	// CmdFileReload takes the file of the shown tab from disk again.
+	CmdFileReload   Command = "file.reload"
+	CmdFileClose    Command = "file.close"
+	CmdFileCloseAll Command = "file.closeAll"
 	// CmdFileCloseFolder closes the open folder (the project) and leaves the
 	// IDE in its no-folder state. Nothing is deleted on disk.
 	CmdFileCloseFolder Command = "file.closeFolder"
@@ -267,6 +310,24 @@ const (
 	CmdEditAddCaretAbove        Command = "edit.addCaretAbove"
 	CmdEditAddCaretBelow        Command = "edit.addCaretBelow"
 	CmdEditCollapseCarets       Command = "edit.collapseCarets"
+
+	// CmdEditInsertSnippet lists the snippets of the file's language and
+	// inserts the chosen one; CmdEditOpenSnippets opens (and first makes) the
+	// user's snippet file of that language.
+	CmdEditInsertSnippet Command = "edit.insertSnippet"
+	CmdEditOpenSnippets  Command = "edit.openSnippets"
+
+	// Bookmarks: CmdEditToggleBookmark marks the caret's line or takes the
+	// mark away, CmdEditNameBookmark does the same with a name asked for,
+	// CmdEditClearBookmarks removes them all (with an Undo), CmdViewBookmarks
+	// shows the list, and CmdGoNextBookmark and CmdGoPrevBookmark jump through
+	// the bookmarks of all files, round the ends.
+	CmdEditToggleBookmark Command = "edit.toggleBookmark"
+	CmdEditNameBookmark   Command = "edit.nameBookmark"
+	CmdEditClearBookmarks Command = "edit.clearBookmarks"
+	CmdViewBookmarks      Command = "view.bookmarks"
+	CmdGoNextBookmark     Command = "go.nextBookmark"
+	CmdGoPrevBookmark     Command = "go.prevBookmark"
 
 	// Find and replace. The find bar works on the shown editor; the two "in
 	// files" commands search the project folder.
@@ -316,6 +377,13 @@ const (
 	// CmdViewGitMarkers shows or hides the change markers relative to git
 	// HEAD in the gutter.
 	CmdViewGitMarkers Command = "view.gitMarkers"
+	// CmdViewStickyScroll pins the header lines of the enclosing scopes at
+	// the top of the editor; CmdViewBreadcrumbs shows the bar with the file
+	// path and the scope chain above the text; CmdGoBreadcrumbs puts the
+	// keyboard on that bar (no default key).
+	CmdViewStickyScroll Command = "view.stickyScroll"
+	CmdViewBreadcrumbs  Command = "view.breadcrumbs"
+	CmdGoBreadcrumbs    Command = "go.breadcrumbs"
 	// CmdViewLanguageEn and CmdViewLanguagePl switch the interface language
 	// at once and write it to "[ui] language" in the settings file.
 	CmdViewLanguageEn Command = "view.languageEn"
@@ -412,6 +480,8 @@ const (
 	CmdHelpExamples Command = "help.examples"
 	// CmdHelpEncyclopedia opens the Encyclopedia window.
 	CmdHelpEncyclopedia Command = "help.encyclopedia"
+	// CmdHelpRoutines opens the Game Routines window.
+	CmdHelpRoutines Command = "help.routines"
 
 	// CmdNotifyFocus gives the notifications (toasts) the keyboard;
 	// CmdNotifyDismiss closes them all.
@@ -424,36 +494,51 @@ const (
 	// CmdQuickFix opens the quick fixes of the problem at the caret (the
 	// BASIC assistant's), like a click on the lightbulb of the line.
 	CmdQuickFix Command = "edit.quickFix"
+
+	// Local history: CmdFileLocalHistory lists the kept versions of the
+	// shown file (see package localhist). Restore, Compare and Copy act on
+	// the version selected there; CmdFileClearLocalHistory deletes the whole
+	// history after a question.
+	CmdFileLocalHistory      Command = "file.localHistory"
+	CmdLocalHistoryRestore   Command = "file.localHistoryRestore"
+	CmdLocalHistoryCompare   Command = "file.localHistoryCompare"
+	CmdLocalHistoryCopy      Command = "file.localHistoryCopy"
+	CmdLocalHistorySaveAs    Command = "file.localHistorySaveAs"
+	CmdFileClearLocalHistory Command = "file.clearLocalHistory"
 )
 
 // AllCommands lists every command in the order the palette shows them when
 // nothing is typed.
 var AllCommands = []Command{
-	CmdFileNew, CmdFileNewProject, CmdFileNewDisk, CmdFileOpen, CmdFileOpenFolder, CmdFileOpenRecent, CmdFilePrgToProject, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
+	CmdFileNew, CmdFileNewProject, CmdFileNewDisk, CmdFileOpen, CmdFileOpenFolder, CmdFileOpenRecent, CmdFilePrgToProject, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileReload, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,
-	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
+	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets, CmdEditInsertSnippet, CmdEditOpenSnippets,
+	CmdEditToggleBookmark, CmdEditNameBookmark, CmdEditClearBookmarks, CmdViewBookmarks,
+	CmdFileLocalHistory, CmdLocalHistoryRestore, CmdLocalHistoryCompare, CmdLocalHistoryCopy, CmdLocalHistorySaveAs, CmdFileClearLocalHistory,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewFoldComments, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewFoldComments, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewStickyScroll, CmdViewBreadcrumbs, CmdGoBreadcrumbs, CmdViewLanguageEn, CmdViewLanguagePl,
 	CmdThemeSystem, CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
 	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditUndoBulk, CmdEditUndoDelete, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdProblemsTestsOnly, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard, CmdSIDAddToProject,
-	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdGoRefNext, CmdGoRefPrev, CmdTabNext, CmdTabPrev, CmdTabOrderNext, CmdTabOrderPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
+	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdGoRefNext, CmdGoRefPrev, CmdGoNextBookmark, CmdGoPrevBookmark, CmdTabNext, CmdTabPrev, CmdTabOrderNext, CmdTabOrderPrev, CmdNextProblem, CmdPrevProblem,
+	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdHWTeensyROM, CmdHWSDCard, CmdHWDisk1541, CmdHWTeensyROMTest, CmdHWDriveTest, CmdPrgExportListing, CmdPrgExportSource, CmdBuildComparePackers,
 	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdDebugToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
-	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList, CmdUndoLastStep, CmdLivePreview, CmdApplyOnSave,
+	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList, CmdUndoLastStep, CmdLivePreview, CmdApplyOnSave, CmdInlineValues,
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
-	CmdCaptureFrame, CmdDriveCodeToggle, CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
+	CmdCaptureFrame, CmdRecordCapture, CmdStopCapture, CmdDriveCodeToggle, CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
+	CmdViewScratchpad, CmdScratchpadRun, CmdScratchpadReset, CmdScratchpadCopy, CmdScratchpadSymbols,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxNew, CmdGfxInsertBinary, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers, CmdGfxD018,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportAsm, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
+	CmdGfxShiftLeft, CmdGfxShiftRight, CmdGfxShiftUp, CmdGfxShiftDown, CmdGfxColourNext, CmdGfxColourPrev, CmdGfxMulti,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolAnimTable, CmdToolMux, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
-	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpGuidance, CmdHelpNextStep, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
+	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpRoutines, CmdHelpGuidance, CmdHelpNextStep, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
 	CmdHelpAbout, CmdHelpKeymap,
 }
 
@@ -501,6 +586,9 @@ func Canonical(c Command) Command {
 // Dispatcher runs the handler registered for a command.
 type Dispatcher struct {
 	handlers map[Command]func()
+	// Observe, when set, is called with every command before its handler
+	// runs (the keyboard macro recorder).
+	Observe func(Command)
 }
 
 // On registers the handler of a command, replacing an earlier one.
@@ -516,6 +604,9 @@ func (d *Dispatcher) Do(c Command) bool {
 	f, ok := d.handlers[c]
 	if !ok {
 		return false
+	}
+	if d.Observe != nil {
+		d.Observe(c)
 	}
 	f()
 	return true

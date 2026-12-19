@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"io"
+	"pagezero/internal/plural"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -123,7 +124,7 @@ func convertCBMPrg(file string) (*Result, error) {
 	case len(sources) > 0:
 		tgt.Language, tgt.Assembler, tgt.Sources = "asm", "auto", sources
 		res.warn("the source is written for the CBM prg Studio assembler, whose syntax differs from ACME and the others: it needs porting before it builds with PageZero")
-		res.mapped("%d assembler file(s) as sources, in the build order of the project", len(sources))
+		res.mapped("%s as sources, in the build order of the project", plural.Count(len(sources), "assembler file", "assembler files"))
 	case basicMain != "":
 		tgt.Language, tgt.Sources = "basic", []string{basicMain}
 		res.mapped("BASIC file %s as the target source", basicMain)

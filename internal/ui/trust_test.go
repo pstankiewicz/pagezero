@@ -243,6 +243,7 @@ func TestWithoutAReadableListTheCompilerRunsOnlyWhenAsked(t *testing.T) {
 	if err := os.WriteFile(file, []byte("[trust\nbroken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	h.s.lsp.load = func() (settings.Settings, error) { set, _, err := settings.Load(file); return set, err }
 	h.s.reloadTrust() // what showing the panel does
 	if h.s.docTrusted(h.s.cur) {
 		t.Fatal("trusted although the settings cannot be read")
@@ -402,7 +403,8 @@ func TestTrustFollowsAnExternalEditOnFocus(t *testing.T) {
 		t.Fatal("cache changed before the focus")
 	}
 	h.s.onFocus()
-	if loads != 1 {
+	h.s.pumpBg(func() bool { return h.s.trustedBy(root) != "" })
+	if loads != 1 { // the list is read from the snapshot, which was loaded off the UI thread
 		t.Fatalf("focus after an edit read the settings %d times, want 1", loads)
 	}
 	if h.s.trustedBy(root) == "" {

@@ -225,7 +225,7 @@ func TestTurnCharsRefusedAtTheLimit(t *testing.T) {
 	}
 }
 
-func TestMapKeysScrollAndPick(t *testing.T) {
+func TestMapKeysMoveCursorAndPick(t *testing.T) {
 	h := manyTiles(t, 1, 1, 4, 200, 120)
 	ts := &h.ed.tiles
 	_, _, mx, my := h.ed.TileState()
@@ -242,20 +242,23 @@ func TestMapKeysScrollAndPick(t *testing.T) {
 	h.key(key.NameRightArrow, 0)
 	h.key(key.NameDownArrow, 0)
 	h.key(key.NameDownArrow, 0)
-	if _, _, x, y := h.ed.TileState(); x != 1 || y != 2 {
-		t.Fatalf("map at %d,%d, want 1,2", x, y)
+	if c := h.ed.MapCursor(); c != image.Pt(1, 2) {
+		t.Fatalf("map cursor at %v, want 1,2", c)
 	}
 	h.key(key.NameLeftArrow, 0)
 	h.key(key.NameUpArrow, 0)
-	if _, _, x, y := h.ed.TileState(); x != 0 || y != 1 {
-		t.Fatalf("map at %d,%d, want 0,1", x, y)
+	if c := h.ed.MapCursor(); c != image.Pt(0, 1) {
+		t.Fatalf("map cursor at %v, want 0,1", c)
 	}
-	// Shift moves a screen.
+	// Shift moves a screen, and the view follows the cursor.
 	vw, vh := ts.viewW, ts.viewH
 	h.key(key.NameRightArrow, key.ModShift)
 	h.key(key.NameDownArrow, key.ModShift)
-	if _, _, x, y := h.ed.TileState(); x != vw || y != 1+vh {
-		t.Fatalf("map at %d,%d, want %d,%d", x, y, vw, 1+vh)
+	if c := h.ed.MapCursor(); c != image.Pt(vw, 1+vh) {
+		t.Fatalf("map cursor at %v, want %d,%d", c, vw, 1+vh)
+	}
+	if _, _, x, y := h.ed.TileState(); x != 1 || y != 2 {
+		t.Fatalf("view at %d,%d, want 1,2 (the cursor is the last cell in view)", x, y)
 	}
 	// End is the far corner, Home the origin.
 	h.key(key.NameEnd, 0)
@@ -303,12 +306,12 @@ func TestMapVimKeysNeedTheOption(t *testing.T) {
 	h.key("L", 0)
 	h.key("J", 0)
 	h.key("J", 0)
-	if _, _, x, y := h.ed.TileState(); x != 1 || y != 2 {
-		t.Fatalf("map at %d,%d, want 1,2", x, y)
+	if c := h.ed.MapCursor(); c != image.Pt(1, 2) {
+		t.Fatalf("map cursor at %v, want 1,2", c)
 	}
 	h.key("L", key.ModShift)
-	if _, _, x, _ := h.ed.TileState(); x != 1+ts.viewW {
-		t.Fatalf("shift l: map at %d, want %d", x, 1+ts.viewW)
+	if c := h.ed.MapCursor(); c.X != 1+ts.viewW {
+		t.Fatalf("shift l: map cursor at %d, want %d", c.X, 1+ts.viewW)
 	}
 	// With the sheet clicked the keys move the character.
 	h.click(rectPoint(ts.sheetR, 2, 2))

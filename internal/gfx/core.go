@@ -135,6 +135,11 @@ type Core struct {
 	undo, redo [][]entry
 	open       []entry
 	depth      int
+	// undoIDs and redoIDs hold the identity of each step, in step with undo
+	// and redo. baseID is the identity of the state below the oldest kept
+	// step. See StepID.
+	undoIDs, redoIDs []uint64
+	baseID, lastID   uint64
 
 	// gens counts the changes of each part; users that cache what they drew
 	// compare them (see Gen).
@@ -236,12 +241,16 @@ func (c *Core) commit() {
 		c.histBytes += stepBytes(c.open)
 	}
 	c.undo = append(c.undo, c.open)
-	c.redo = nil
+	c.lastID++
+	c.undoIDs = append(c.undoIDs, c.lastID)
+	c.redo, c.redoIDs = nil, nil
 	c.open = nil
 	for c.histCap > 0 && c.histBytes > c.histCap && len(c.undo) > 1 {
 		c.histBytes -= stepBytes(c.undo[0])
 		c.undo[0] = nil
 		c.undo = c.undo[1:]
+		c.baseID = c.undoIDs[0]
+		c.undoIDs = c.undoIDs[1:]
 		c.trimmed++
 	}
 }
@@ -302,6 +311,8 @@ func (c *Core) Undo() bool {
 		c.apply(st[i], true)
 	}
 	c.redo = append(c.redo, st)
+	c.redoIDs = append(c.redoIDs, c.undoIDs[len(c.undoIDs)-1])
+	c.undoIDs = c.undoIDs[:len(c.undoIDs)-1]
 	return true
 }
 
@@ -316,6 +327,8 @@ func (c *Core) Redo() bool {
 		c.apply(e, false)
 	}
 	c.undo = append(c.undo, st)
+	c.undoIDs = append(c.undoIDs, c.redoIDs[len(c.redoIDs)-1])
+	c.redoIDs = c.redoIDs[:len(c.redoIDs)-1]
 	return true
 }
 
@@ -325,6 +338,18 @@ func (c *Core) Redo() bool {
 // number of steps that can be undone.
 func (c *Core) UndoDepth() int { return c.trimmed + len(c.undo) }
 
+// StepID names the state of the data: the identity of the newest step that is
+// not undone (a base value when there is none). Undo and Redo walk back and
+// forth over the same identities, while a new edit after an Undo gets a new
+// one, so a note of StepID tells "the same state as then" even when the
+// history was cut and grew again to the same depth (UndoDepth does not).
+func (c *Core) StepID() uint64 {
+	if n := len(c.undoIDs); n > 0 {
+		return c.undoIDs[n-1]
+	}
+	return c.baseID
+}
+
 // UndoSteps is the number of steps available to Undo.
 func (c *Core) UndoSteps() int { return len(c.undo) }
 
@@ -333,7 +358,9 @@ func (c *Core) RedoDepth() int { return len(c.redo) }
 
 // ClearHistory forgets all undo and redo steps.
 func (c *Core) ClearHistory() {
+	c.baseID = c.StepID() // the data keeps its identity: a saved note stays true
 	c.undo, c.redo, c.open, c.depth = nil, nil, nil, 0
+	c.undoIDs, c.redoIDs = nil, nil
 	c.histBytes, c.trimmed = 0, 0
 }
 

@@ -279,3 +279,117 @@ func TestReplaceHitAndRestoreFile(t *testing.T) {
 		t.Fatal("a path outside the root was accepted")
 	}
 }
+
+func TestReplaceInFilesKeepsHardLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("hard links need privileges on Windows")
+	}
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"a.txt": "foo\n"})
+	if err := os.Link(filepath.Join(root, "a.txt"), filepath.Join(root, "b.txt")); err != nil {
+		t.Skip(err)
+	}
+	m := compile(t, "foo", Options{})
+	tpl, _ := m.Template("bar", false)
+	out := ReplaceInFiles(context.Background(), root, tpl, []string{"a.txt"})
+	if out[0].Replaced != 1 {
+		t.Fatalf("outcomes %+v", out)
+	}
+	for _, n := range []string{"a.txt", "b.txt"} {
+		if b, _ := os.ReadFile(filepath.Join(root, n)); string(b) != "bar\n" {
+			t.Errorf("%s: %q", n, b)
+		}
+	}
+	a, _ := os.Stat(filepath.Join(root, "a.txt"))
+	b, _ := os.Stat(filepath.Join(root, "b.txt"))
+	if !os.SameFile(a, b) {
+		t.Error("the hard link was broken")
+	}
+}
+
+func TestWriteAtomicKeepsSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"real.txt": "old\n"})
+	link := filepath.Join(root, "ln.txt")
+	if err := os.Symlink("real.txt", link); err != nil {
+		t.Skip(err)
+	}
+	if err := writeAtomic(link, []byte("new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the link was replaced: %v %v", st, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "real.txt")); string(b) != "new\n" {
+		t.Errorf("target: %q", b)
+	}
+}
+
+func TestReplaceInFilesReadOnlyKeepsMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("modes differ on Windows")
+	}
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"a.txt": "foo\n"})
+	p := filepath.Join(root, "a.txt")
+	if err := os.Chmod(p, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	m := compile(t, "foo", Options{})
+	tpl, _ := m.Template("bar", false)
+	out := ReplaceInFiles(context.Background(), root, tpl, []string{"a.txt"})
+	st, _ := os.Stat(p)
+	if st.Mode().Perm() != 0o444 {
+		t.Errorf("mode %v", st.Mode().Perm())
+	}
+	t.Logf("outcome %+v", out[0])
+}
+
+func TestFindAndReplaceSkipWriterLeftovers(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"a.asm":                     "foo\n",
+		".a.asm.pagezero-123456":    "foo\n",
+		".a.asm.pagezero-bak-123":   "foo\n",
+		"sub/.b.asm.pagezero-a1b2c": "foo\n",
+		".hidden.asm":               "foo\n",
+	})
+	m := compile(t, "foo", Options{})
+	tpl, _ := m.Template("bar", false)
+	files, _ := runSearch(t, m, FilesOptions{Root: root, Template: tpl})
+	if got, want := rels(files), ".hidden.asm a.asm"; got != want {
+		t.Fatalf("files %q, want %q", got, want)
+	}
+	for _, name := range []string{".a.asm.pagezero-123456", ".a.asm.pagezero-bak-123"} {
+		if b, _ := os.ReadFile(filepath.Join(root, name)); string(b) != "foo\n" {
+			t.Errorf("%s was rewritten: %q", name, b)
+		}
+	}
+}
+
+func TestReplaceInFilesSkipsReadOnly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("permission bits")
+	}
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"ro.txt": "foo\n", "rw.txt": "foo\n", "none.txt": "bar\n"})
+	if err := os.Chmod(filepath.Join(root, "ro.txt"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	m := compile(t, "foo", Options{})
+	tpl, _ := m.Template("X", false)
+	out := ReplaceInFiles(context.Background(), root, tpl, []string{"ro.txt", "rw.txt", "none.txt"})
+	if !errors.Is(out[0].Skipped, ErrReadOnly) || out[0].Replaced != 0 || out[1].Replaced != 1 || out[2].Skipped != nil {
+		t.Fatalf("outcomes %+v", out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "ro.txt")); string(b) != "foo\n" {
+		t.Errorf("read-only file changed: %q", b)
+	}
+	// One match the user picked is still replaced.
+	if _, err := ReplaceHit(root, tpl, "ro.txt", 0, 3); err != nil {
+		t.Errorf("ReplaceHit on a read-only file: %v", err)
+	}
+}

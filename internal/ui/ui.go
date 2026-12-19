@@ -90,8 +90,24 @@ type openDoc struct {
 	cmpBase  *gitdiff.Base // the text of HEAD a comparison view shows
 	gitDiff  *gitDiffInfo  // set on a tab that shows the diff of a file (gitpanel.go)
 	title    string        // tab title instead of the file name
+	avd      *assetView    // the visual diff of an asset this diff tab can show (assetdiff_ui.go)
 	prg      *prgView      // set for the inspector of a .prg file (see prginspect.go)
 	onFree   func()
+	// hDisk is the text the file had when it was opened or last saved by
+	// this window, with the stat (hMod, hSize) it had then: the local
+	// history keeps it before the next save, so a save reads nothing. It is
+	// dropped when the document is freed.
+	hDisk []byte
+	// Answers to the questions of a save, kept for the tab (savechecks.go):
+	// the link target saved to, a read-only file saved over, the undo depth
+	// of the last reload from disk, the mixed-endings notice shown.
+	linkOK     string
+	roOK       bool
+	reloadAt   int
+	mixedNoted bool
+	ext        extState // what the file on disk looked like (extdisk.go)
+	hMod       time.Time
+	hSize      int64
 	// The language features of the document (see langprov.go).
 	lp     langedit.Provider
 	lpLang string // the language the provider is for
@@ -125,12 +141,25 @@ const shellTextSp = unit.Sp(12)
 const (
 	windowWidthDp  = 900
 	windowHeightDp = 630
+	// The window cannot be made smaller than this: every dialog fits at
+	// exactly this size (audit 41 B).
+	windowMinWidthDp  = 640
+	windowMinHeightDp = 480
 )
 
 // state is the window's UI state.
 type state struct {
-	mruWalking bool        // a Ctrl+Tab step is activating a tab: the recent order stays
-	mruSw      mruSwitcher // the Ctrl+Tab overlay of the recent tabs
+	undoOwner     int          // what Edit > Undo works on: undoCode, undoMemory or undoEffects (see trackUndoFocus)
+	undoTab       *tab         // the tab shown when undoOwner was last set; a change resets the owner to code
+	focusNow      event.Tag    // who held the keyboard at the last frame (never a question box)
+	focusRestore  event.Tag    // the owner a closed question gives the keyboard back to
+	softRestore   event.Tag    // a closed menu or toast stack gives the keyboard back here, if nothing took it
+	softCheck     bool         // verify next frame that someone holds the keyboard
+	focusCheck    event.Tag    // the owner just asked for focus; verified next frame
+	modalTags     [2]event.Tag // the tags of the last question boxes
+	settingsReads atomic.Int64 // calls of loadSettingsFile; a test guards the UI-thread paths
+	mruWalking    bool         // a Ctrl+Tab step is activating a tab: the recent order stays
+	mruSw         mruSwitcher  // the Ctrl+Tab overlay of the recent tabs
 	// The VICE snapshots of the project, read again when snapDirty.
 	snaps     []snapshot.Entry
 	snapsErr  error
@@ -209,9 +238,16 @@ type state struct {
 	probs                  *problems.List
 	panel                  problemsPanel
 	refs                   refsPanel // the references panel
+	bm                     bookmarksPanel
+	lh                     historyState
+	lhPending              chan func() // work for the UI thread from the history jobs
+	bmSeq                  uint64      // the bookmark version the session has
+	pad                    scratchUI   // the 6502 scratchpad
 	prev                   previewPanel
 	trust                  trustState
+	ext                    extUI    // outside changes to open files (extdisk.go)
 	mega65Warned           bool     // the Windows network warning of the MEGA65 debugger was accepted in this run
+	hw                     hwUI     // real hardware: the next job's target, cached checks
 	lastJob                jobKind  // the kind of the last build, run or debug asked for
 	mm                     memmapUI // the memory map panel
 	mus                    musicUI  // the music panel (music.go)
@@ -236,6 +272,7 @@ type state struct {
 	gd   guideUI // the hints (shown as a toast)
 	tut  tutUI   // the tutorials panel
 	exw  exWin   // the examples window
+	rw   rtWin   // the game routines window
 	enc  encWin  // the encyclopedia window
 	sid  sidUI   // the SID panel: player, HVSC browser, keyboard
 
@@ -288,11 +325,18 @@ type state struct {
 	nm         nativeMenu // the system's menu bar (macOS)
 	pal        palette
 	scr        scriptState               // user scripts (scripts.go)
+	snip       snipState                 // snippets (snippets.go)
+	mac        macroState                // keyboard macros (macro.go)
+	vars       varsState                 // zero page allocator (vars.go)
+	flow       flowState                 // call graph and IRQ chain (flow.go)
+	xray       xrayState                 // one frame cycle by cycle (xray.go)
 	binReq     bool                      // the hex tab takes the keyboard on the next frame
 	toolMem    map[string][]toolMemField // the last values of the tool dialogs, this session
 	td         *toolDlg                  // the open tool dialog (tables, gradients, text, calculator)
 	lint       []problems.Problem        // findings of the 6502 performance lint
 	asmt       asmTestState              // the 6502 unit tests
+	pcmp       packCmpState              // Compare Packers (packcmp.go)
+	anim       animState                 // Record Animation (animcapture.go)
 	gt         gameTestState             // the recorded-input game tests
 	sym        symState
 	refJob     *refJob
@@ -301,16 +345,21 @@ type state struct {
 	trashStack []*trashEntry // the last deletes to the trash that Undo Delete can bring back
 	// infoOverride replaces the build's address map in tests.
 	infoOverride *debuginfo.Info
-	fresh        map[string]freshEntry
-	fb           findBar
-	modal        *modalState
-	np           newProject
-	dlg          dialogs
-	prgp         prgProjectState
-	version      string
-	wcache       map[textKey]int
-	btnByHit     map[*hit]*btnState // see btnFor
-	mainOrg      image.Point        // window position of the editor area
+	// followWarn is the warning of the last rename that the owner must act on
+	// (a side file with unsaved edits was left alone); the status of the
+	// rename's background steps keeps it (see followStatus).
+	followWarn string
+	fresh      map[string]freshEntry
+	fb         findBar
+	modal      *modalState
+	np         newProject
+	dlg        dialogs
+	prgp       prgProjectState
+	version    string
+	wcache     map[textKey]int
+	btnByHit   map[*hit]*btnState // see btnFor
+	probe      *btnProbe          // tests only: sees every button drawn and every key press on one
+	mainOrg    image.Point        // window position of the editor area
 	// edQueue holds editor commands asked for outside a frame (the editor
 	// needs a layout context); the next frame runs them.
 	edQueue []func()
@@ -334,11 +383,16 @@ type state struct {
 	asmShare *asmshare.Shared
 
 	// Git change markers in the gutter (see gitmarks.go).
-	gitMarks bool // the [editor] git_markers setting
-	inlay    bool // the [editor] inlay_hints setting
-	git      *gitdiff.Service
-	cmpWant  *openDoc // a comparison with HEAD was asked for this document
-	gp       gitPanel // the Git panel (gitpanel.go)
+	gitMarks bool       // the [editor] git_markers setting
+	crumb    crumbState // sticky scroll and breadcrumbs (crumbs.go)
+	inlay    bool       // the [editor] inlay_hints setting
+	// inlineVals is the [debug] inline_values setting; inl holds the values of
+	// the last stop (see inlinevals.go).
+	inlineVals bool
+	inl        inlineState
+	git        *gitdiff.Service
+	cmpWant    *openDoc // a comparison with HEAD was asked for this document
+	gp         gitPanel // the Git panel (gitpanel.go)
 
 	closeWindow func()
 	// raiseWindow brings the window to the front (nil in tests); a window
@@ -350,6 +404,7 @@ type state struct {
 
 	sessTimer *time.Timer
 	sessDue   atomic.Bool
+	drawn     bool // the first frame has been laid out
 	sessDirty bool
 	restore   *ide.WorkspaceState // what to open once the workspace is known
 }
@@ -368,12 +423,13 @@ func newState(opts Options, wake func()) *state {
 	}
 	s := &state{
 		tr: opts.Tr, langPinned: opts.LangPinned, th: th, focus: true, wake: wake,
-		probs:   problems.New(),
-		ctl:     ide.NewController(deps, wake),
-		cfg:     opts.Config,
-		version: opts.Version,
-		grid:    newGrid(),
-		sess:    ide.NewSession(),
+		probs:     problems.New(),
+		ctl:       ide.NewController(deps, wake),
+		cfg:       opts.Config,
+		version:   opts.Version,
+		grid:      newGrid(),
+		sess:      ide.NewSession(),
+		lhPending: make(chan func(), 16),
 	}
 	s.asmInfo = settings.Default().Editor.AsmInfo
 	s.loadLook(settings.Default())
@@ -381,8 +437,10 @@ func newState(opts Options, wake func()) *state {
 	s.asmShare = asmshare.New()
 	s.gut.SetShared(s.asmShare)
 	s.gitMarks = settings.Default().Editor.GitMarkers
+	s.crumb.stickyOn, s.crumb.barOn, s.crumb.hover = settings.Default().Editor.StickyScroll, settings.Default().Editor.Breadcrumbs, -1
 	s.gd.on = settings.Default().Guide.Enabled
 	s.inlay = settings.Default().Editor.InlayHints
+	s.inlineVals = settings.Default().Debug.InlineValues
 	s.git = gitdiff.New(wake, s.gitProgram)
 	themeID, motionMode := "", settings.MotionSystem
 	if deps.LoadSettings != nil {
@@ -390,10 +448,13 @@ func newState(opts Options, wake func()) *state {
 			s.minimap = set.Editor.Minimap
 			s.asmInfo = set.Editor.AsmInfo
 			s.gitMarks = set.Editor.GitMarkers
+			s.crumb.stickyOn, s.crumb.barOn = set.Editor.StickyScroll, set.Editor.Breadcrumbs
 			s.vim.on = set.Editor.Vim
 			s.loadLook(set)
 			s.gd.on = set.Guide.Enabled
+			s.histConfigure(set.History)
 			s.inlay = set.Editor.InlayHints
+			s.inlineVals = set.Debug.InlineValues
 			themeID = set.UI.Theme
 			motionMode = set.UI.Motion()
 		}
@@ -401,6 +462,10 @@ func newState(opts Options, wake func()) *state {
 	s.applyTheme(themeID, false)
 	s.applyMotion(motionMode, false)
 	s.lsp.load = deps.LoadSettings
+	if s.cfg != nil && opts.Deps == nil {
+		// Everything after the first frame reads the snapshot, never the disk.
+		s.lsp.load = func() (settings.Settings, error) { return s.userSettings(), nil }
+	}
 	s.keymap = ide.DefaultKeymap()
 	if s.cfg != nil {
 		km, warn, err := ide.LoadKeymap(s.cfg.KeymapPath())
@@ -444,6 +509,7 @@ func newState(opts Options, wake func()) *state {
 	s.pal.init()
 	s.initMenu()
 	s.langSig = s.settingsSig()
+	s.hwSubscribe()
 	s.panel.init()
 	s.restoreEncyclopedia()
 	s.registerCommands()
@@ -451,6 +517,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerToolCommands()
 	s.registerAsmTestCommands()
 	s.registerMemmapCommands()
+	s.registerScratchpadCommands()
 	s.registerMusicCommands()
 	s.registerProjectCommands()
 	s.registerSIDCommands()
@@ -496,7 +563,8 @@ func Run(w *app.Window, opts Options) error {
 	// window (2048 pt wide on a Retina screen: 85 MB of drawables).
 	title := s.windowTitle()
 	ts := newTitleSync(title)
-	w.Option(app.Title(title), app.Size(unit.Dp(windowWidthDp), unit.Dp(windowHeightDp)))
+	w.Option(app.Title(title), app.Size(unit.Dp(windowWidthDp), unit.Dp(windowHeightDp)),
+		app.MinSize(unit.Dp(windowMinWidthDp), unit.Dp(windowMinHeightDp)))
 
 	s.dlg.attach(w)
 	s.closeWindow = func() { w.Perform(system.ActionClose) }
@@ -514,6 +582,8 @@ func Run(w *app.Window, opts Options) error {
 		s.nativeMenuEvent(ev)
 		switch e := ev.(type) {
 		case app.DestroyEvent:
+			s.settingsFlush(time.Second)
+			s.histFlush(time.Second)
 			s.saveSession()
 			s.cleanRunDir()
 			s.cleanEncRunDir()
@@ -599,8 +669,11 @@ func (s *state) add(d *document.Document) *openDoc {
 	od := &openDoc{doc: d}
 	od.ed = s.newEditor(od)
 	od.ed.Marks = func(line int) view.Mark { return s.markFor(od, line) }
-	od.onFree = func() { s.closeGit(od) }
-	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e) })
+	od.ed.Bookmark = func(line int) bool { return s.bookmarkAt(od, line) }
+	od.onFree = func() { s.closeGit(od); od.hDisk = nil }
+	s.histTrack(od)
+	s.extTrack(od)
+	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e); s.shiftBookmarks(od, e) })
 	s.docs = append(s.docs, od)
 	return od
 }
@@ -611,8 +684,10 @@ func (s *state) newEditor(od *openDoc) *view.Editor {
 	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
 	e.Heat = func(line int) float32 { return s.heatAt(od, line) }
 	e.Coverage = func(line int) view.CoverMark { return s.coverAt(od, line) }
+	e.MacroRec = s.macroRecord
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
+	e.SetSticky(s.crumb.stickyOn)
 	e.SetWrap(s.wrapDefault(od.doc.Lang.ID))
 	s.styleEditor(e, od)
 	s.applyVim(e)
@@ -637,9 +712,9 @@ func (s *state) setMinimap(on, save bool) {
 	if !save || s.cfg == nil {
 		return // without a config folder nothing is written (tests)
 	}
-	if err := settings.SetEditorMinimap(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Editor.Minimap = on }, func() error { return settings.SetEditorMinimap(path, on) },
+		func() { s.setMinimap(!on, false) }, nil)
 }
 
 // setLanguage tells every view of a document its language (after Save As).
@@ -720,9 +795,16 @@ func (s *state) windowTitle() string {
 
 func (s *state) layout(gtx layout.Context) {
 	s.gtx = gtx
+	s.drawn = true
 	defer func() { s.gtx = layout.Context{} }()
+	s.focusFrame(gtx)
 	s.poll()
 	s.scriptsPoll()
+	s.snipPoll()
+	s.macroPoll()
+	s.varsPoll()
+	s.flowPoll()
+	s.xrayPoll()
 	s.lspPoll()
 	s.assistPoll()
 	s.csPoll()
@@ -739,6 +821,7 @@ func (s *state) layout(gtx layout.Context) {
 		s.edQueue = s.edQueue[1:]
 		f()
 	}
+	s.macroTick()
 	startOn := s.startScreenOn()
 	if startOn && !s.start.shown {
 		s.start.focusReq = true
@@ -766,6 +849,9 @@ func (s *state) layout(gtx layout.Context) {
 	s.gutterFrame()
 	s.refsFrame()
 	s.refsPanelFrame()
+	s.bookmarksFrame()
+	s.histPendingFrame()
+	s.historyFrame()
 	s.helpFollowFrame()
 	s.renameFrame()
 	s.themePreviewFrame()
@@ -773,19 +859,22 @@ func (s *state) layout(gtx layout.Context) {
 	// The menu keys go first: the bar, drawn next, shows what they did.
 	s.menuKeys(gtx)
 	s.layoutShell(gtx)
-	// Toasts float over the shell, under the menus, windows and dialogs.
-	s.layoutToasts(gtx)
 	s.layoutMRUSwitcher(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
 	s.layoutPetPicker(gtx)
 	s.layoutNewProject(gtx)
 	s.layoutExamples(gtx)
+	s.layoutRoutines(gtx)
 	s.layoutSettings(gtx)
 	s.layoutTools(gtx)
 	s.layoutRecords(gtx)
 	s.layoutTool(gtx)
 	s.layoutModal(gtx)
+	// Toasts float over everything, the dialogs and their scrim too, so a
+	// toast stays whole and its buttons work (an action closes the dialog
+	// first, or says why it cannot).
+	s.layoutToasts(gtx)
 	if s.ed.Buf.Version() != version && s.status != "" {
 		s.status = ""
 	}

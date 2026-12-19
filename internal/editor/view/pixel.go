@@ -180,7 +180,7 @@ func (e *Editor) pixelUnit(gtx layout.Context) int {
 func (e *Editor) drawFallback(gtx layout.Context, l widget.Label, s string, x float32, y int, mat op.CallOp) {
 	dy := (e.lineH - gtx.Sp(e.TextSize)*13/10) / 2
 	t := op.Affine(f32.AffineId().Offset(f32.Pt(x, float32(y+dy)))).Push(gtx.Ops)
-	l.Layout(gtx, e.Shaper, MonoFont, e.TextSize, s, mat)
+	l.Layout(e.labelBox(gtx, x), e.Shaper, MonoFont, e.TextSize, s, mat)
 	t.Pop()
 }
 

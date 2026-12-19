@@ -53,9 +53,9 @@ func (s *state) viceBarFrame() {
 		return
 	}
 	x := s.xtInit()
-	env := extools.Env{Settings: s.userSettings(), GOOS: x.goos}
-	check := x.check
+	check, goos := x.check, x.goos
 	go func() {
+		env := extools.Env{Settings: s.loadSettingsFile(), GOOS: goos}
 		defer func() { _ = recover() }()
 		st := check(context.Background(), t, env)
 		s.xtPost(func() { s.viceChecked(st) })
@@ -89,37 +89,52 @@ func (s *state) viceRunFailed() {
 }
 
 // layoutViceBar draws the bar at the top of the current transform and
-// returns its height.
+// returns its height. The text wraps to more lines when the window is too
+// narrow for one, and the bar grows to hold them: nothing is cut.
 func (s *state) layoutViceBar(gtx layout.Context) int {
 	vb := &s.vb
 	w := gtx.Constraints.Max.X
-	h := gtx.Dp(toolbarDp)
-	fill(gtx, image.Rect(0, 0, w, h), tok().Chrome)
-	fill(gtx, image.Rect(0, h-1, w, h), tok().Border)
 	pad := gtx.Dp(10)
 	is := kit.IconSize(gtx, kit.Regular)
+	bh := kit.Height(gtx, kit.Small)
+
+	label := s.tr.T("xt_missing_link")
+	if vb.hasDirect {
+		label = s.tr.T("vice_bar_install")
+	}
+	ob := btnSpec{label: label, size: kit.Small, variant: kit.Primary, noTip: true}
+	ow := s.btnW(gtx, ob)
+	tx := pad + is + gtx.Dp(8)
+	// The buttons sit at the right edge: the dismiss button, then the open one.
+	textRight := w - pad - bh - gtx.Dp(8) - ow - gtx.Dp(8)
+	textW := max(textRight-tx, 0)
+	lines := []string{s.tr.T("vice_bar_text")}
+	if s.textW(gtx, lines[0], shellTextSp) > textW {
+		lines = s.wrapWords(gtx, lines[0], textW)
+	}
+	lh := s.textH(gtx, shellTextSp)
+	h := max(gtx.Dp(toolbarDp), len(lines)*lh+2*gtx.Dp(6))
+
+	fill(gtx, image.Rect(0, 0, w, h), tok().Chrome)
+	fill(gtx, image.Rect(0, h-1, w, h), tok().Border)
 	icons.Draw(gtx.Ops, icons.TriangleAlert, image.Rect(pad, (h-is)/2, pad+is, (h-is)/2+is), tok().Warning)
 
-	bh := kit.Height(gtx, kit.Small)
 	by := (h - bh) / 2
 	xb := image.Rect(w-pad-bh, by, w-pad, by+bh)
 	xKey, xFocus := viceBtnKeys(gtx, &vb.x)
 	if s.btn(gtx, &vb.x, xb, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, focused: xFocus, tip: s.tr.T("vice_bar_dismiss")}) || xKey {
 		vb.dismissed = true
 	}
-	label := s.tr.T("xt_missing_link")
-	if vb.hasDirect {
-		label = s.tr.T("vice_bar_install")
-	}
 	oKey, oFocus := viceBtnKeys(gtx, &vb.open)
-	ob := btnSpec{label: label, size: kit.Small, variant: kit.Primary, noTip: true, focused: oFocus}
-	ow := s.btnW(gtx, ob)
+	ob.focused = oFocus
 	or := image.Rect(xb.Min.X-gtx.Dp(8)-ow, by, xb.Min.X-gtx.Dp(8), by+bh)
 	if s.btn(gtx, &vb.open, or, ob) || oKey {
 		s.viceBarAct()
 	}
-	tx := pad + is + gtx.Dp(8)
-	s.drawText(gtx, image.Pt(tx, s.vcenter(gtx, shellTextSp, h)), s.tr.T("vice_bar_text"), shellTextSp, tok().Text, max(or.Min.X-gtx.Dp(8)-tx, 0))
+	top := (h - len(lines)*lh) / 2
+	for i, ln := range lines {
+		s.drawText(gtx, image.Pt(tx, top+i*lh+s.vcenter(gtx, shellTextSp, lh)), ln, shellTextSp, tok().Text, textW)
+	}
 	return h
 }
 

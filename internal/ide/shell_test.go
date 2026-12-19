@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"unicode"
@@ -40,6 +41,15 @@ func TestParseKey(t *testing.T) {
 	}
 }
 
+// B37-R2: the Super key is "Win" on Windows and "Super" elsewhere.
+func TestSuperLabelByOS(t *testing.T) {
+	for goos, want := range map[string]string{"windows": "Win+", "linux": "Super+", "freebsd": "Super+"} {
+		if got := superLabel(goos); got != want {
+			t.Errorf("superLabel(%q) = %q, want %q", goos, got, want)
+		}
+	}
+}
+
 func TestFormatKey(t *testing.T) {
 	cases := []struct {
 		name key.Name
@@ -48,7 +58,7 @@ func TestFormatKey(t *testing.T) {
 		want string
 	}{
 		{"P", key.ModCtrl | key.ModShift, false, "Ctrl+Shift+P"},
-		{"P", key.ModCommand | key.ModShift, false, "Shift+Meta+P"},
+		{"P", key.ModCommand | key.ModShift, false, "Shift+" + superLabel(runtime.GOOS) + "P"},
 		{key.NameReturn, key.ModCtrl, false, "Ctrl+Enter"},
 		{key.NameDeleteBackward, key.ModAlt, false, "Alt+Backspace"},
 		// macOS: glyphs in Apple's order (Control, Option, Shift, Command), no plus signs.
@@ -281,7 +291,7 @@ func TestListDirOrderAndFilter(t *testing.T) {
 	for _, d := range []string{"zeta", "Alpha", ".git", "build"} {
 		os.Mkdir(filepath.Join(root, d), 0o755)
 	}
-	for _, f := range []string{"b.asm", "A.bas", ".hidden", ".DS_Store"} {
+	for _, f := range []string{"b.asm", "A.bas", ".hidden", ".DS_Store", ".b.asm.pagezero-123", ".b.asm.pagezero-bak-9"} {
 		os.WriteFile(filepath.Join(root, f), nil, 0o644)
 	}
 	es, trunc, err := ListDir(root, map[string]bool{filepath.Join(root, "build"): true})
@@ -491,6 +501,29 @@ func TestSessionKeepsEveryTabField(t *testing.T) {
 	for i, want := range tabs {
 		if !reflect.DeepEqual(g.Tabs[i], want) {
 			t.Errorf("tab %d: %+v, want %+v", i, g.Tabs[i], want)
+		}
+	}
+}
+
+// The Default preset (the empty name, which is the VS Code one) has no
+// duplicate key on macOS and on Windows/Linux, built through PresetFor as the
+// app does at start.
+func TestDefaultPresetHasNoDuplicateKeys(t *testing.T) {
+	for _, mac := range []bool{false, true} {
+		km, ok := PresetFor("", mac)
+		if !ok {
+			t.Fatal("no default preset")
+		}
+		seen := map[chord]Command{}
+		for _, b := range km.Bindings() {
+			c := chord{b.Name, b.Modifiers}
+			if prev, dup := seen[c]; dup {
+				t.Errorf("default (mac=%v): %s and %s share %s", mac, prev, b.Command, FormatKey(b.Name, b.Modifiers, mac))
+			}
+			seen[c] = b.Command
+		}
+		if len(seen) == 0 {
+			t.Errorf("default (mac=%v) has no bindings", mac)
 		}
 	}
 }

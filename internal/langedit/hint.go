@@ -177,3 +177,58 @@ func (p *basicProv) hintSBasic(t Text, line int, b []byte) string {
 	}
 	return strings.Join(out, "   ")
 }
+
+// VarLister is a Provider that can list the simple variables a line uses (BASIC
+// V2), for the values the debugger shows after the line.
+type VarLister interface {
+	// LineVars returns the names of the simple variables of a 0-based line as
+	// BASIC V2 tells them apart: upper case, the first two characters and the
+	// type suffix ("SCORE%" is "SC%"). Arrays are left out. Each name is
+	// listed once, in the order of the line.
+	LineVars(t Text, line int) []string
+}
+
+// LineVars implements VarLister.
+func (p *basicProv) LineVars(t Text, line int) []string {
+	if p.sbas || line < 0 || line >= t.Lines() {
+		return nil
+	}
+	b := t.Line(line, nil)
+	if len(b) > MaxLineChars || len(b) == 0 {
+		return nil
+	}
+	if n := len(b); b[n-1] == '\r' {
+		b = b[:n-1]
+	}
+	l := basic.CrunchDialect(b, p.dialectOf(t))
+	var out []string
+	seen := map[string]bool{}
+	for _, pc := range l.Pieces {
+		if pc.Kind != basic.PieceVariable || pc.End > len(b) || pc.Start >= pc.End {
+			continue
+		}
+		if pc.End < len(b) && b[pc.End] == '(' {
+			continue // an array
+		}
+		name := strings.ToUpper(string(b[pc.Start:pc.End]))
+		if strings.HasSuffix(name, "(") {
+			continue
+		}
+		suffix := ""
+		if n := len(name); name[n-1] == '$' || name[n-1] == '%' {
+			name, suffix = name[:n-1], name[n-1:]
+		}
+		if len(name) > 2 {
+			name = name[:2]
+		}
+		name += suffix
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+		if len(out) >= 8 {
+			break
+		}
+	}
+	return out
+}

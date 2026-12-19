@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"pagezero/internal/ide"
 	"pagezero/internal/settings"
@@ -25,6 +26,7 @@ func TestLanguageSwitchAtRuntime(t *testing.T) {
 	if s.menu.titles[0] != "Plik" || !s.langIs("pl") {
 		t.Fatalf("after command: %v", s.menu.titles)
 	}
+	s.flushSettings()
 	set, _, err := settings.Load(cfg.SettingsPath())
 	if err != nil || set.UI.Language != "pl" {
 		t.Fatalf("saved %q, %v", set.UI.Language, err)
@@ -42,6 +44,7 @@ func TestLanguageSwitchAtRuntime(t *testing.T) {
 	}
 	edit("en")
 	s.onFocus()
+	s.pumpBg(func() bool { return s.langIs("en") })
 	if !s.langIs("en") || s.menu.titles[0] != "File" {
 		t.Fatalf("after file edit: %v", s.menu.titles)
 	}
@@ -50,6 +53,7 @@ func TestLanguageSwitchAtRuntime(t *testing.T) {
 	s.langPinned = true
 	edit("pl-PL")
 	s.onFocus()
+	s.pumpFor(100 * time.Millisecond)
 	if !s.langIs("en") {
 		t.Fatal("pinned language changed")
 	}

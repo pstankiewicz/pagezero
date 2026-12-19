@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"gioui.org/io/event"
@@ -34,11 +35,8 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdFilePrgToProject, s.prgProjectStart)
 	d.On(ide.CmdFileSave, s.saveActive)
 	d.On(ide.CmdFileSaveAs, s.saveAsCurrent)
-	d.On(ide.CmdFileSaveAll, func() {
-		if s.saveAll() {
-			s.status = s.tr.T("status_saved")
-		}
-	})
+	d.On(ide.CmdFileSaveAll, s.saveAllCmd)
+	d.On(ide.CmdFileReload, s.reloadCmd)
 	d.On(ide.CmdFileClose, s.closeActive)
 	d.On(ide.CmdFileCloseAll, s.closeAllTabs)
 	d.On(ide.CmdFileCloseFolder, s.closeFolder)
@@ -56,8 +54,8 @@ func (s *state) registerShellCommands() {
 	edit := func(name key.Name, mods key.Modifiers) func() {
 		return func() { s.editorDo(name, mods) }
 	}
-	d.On(ide.CmdEditUndo, edit("Z", key.ModShortcut))
-	d.On(ide.CmdEditRedo, edit("Z", key.ModShortcut|key.ModShift))
+	d.On(ide.CmdEditUndo, func() { s.editStep(false) })
+	d.On(ide.CmdEditRedo, func() { s.editStep(true) })
 	d.On(ide.CmdEditCut, edit("X", key.ModShortcut))
 	d.On(ide.CmdEditCopy, edit("C", key.ModShortcut))
 	d.On(ide.CmdEditPaste, edit("V", key.ModShortcut))
@@ -87,7 +85,11 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdViewWordWrap, s.toggleWrap)
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
 	d.On(ide.CmdViewInlayHints, func() { s.setInlay(!s.inlay, true) })
+	d.On(ide.CmdInlineValues, func() { s.setInlineValues(!s.inlineVals, true) })
 	d.On(ide.CmdViewGitMarkers, func() { s.setGitMarkers(!s.gitMarks, true) })
+	d.On(ide.CmdViewStickyScroll, func() { s.setStickyScroll(!s.crumb.stickyOn, true) })
+	d.On(ide.CmdViewBreadcrumbs, func() { s.setBreadcrumbs(!s.crumb.barOn, true) })
+	d.On(ide.CmdGoBreadcrumbs, s.focusBreadcrumbs)
 	d.On(ide.CmdViewLanguageEn, func() { s.setUILanguage("en", true) })
 	d.On(ide.CmdViewLanguagePl, func() { s.setUILanguage("pl", true) })
 	d.On(ide.CmdGitCompare, s.compareWithHEAD)
@@ -112,7 +114,19 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoReferences, s.langReferences)
 	d.On(ide.CmdGoRefNext, func() { s.stepRef(1) })
 	d.On(ide.CmdGoRefPrev, func() { s.stepRef(-1) })
+	d.On(ide.CmdEditToggleBookmark, s.toggleBookmarkAtCaret)
+	d.On(ide.CmdEditNameBookmark, s.nameBookmarkAtCaret)
+	d.On(ide.CmdEditClearBookmarks, s.clearBookmarks)
+	d.On(ide.CmdViewBookmarks, s.showBookmarks)
+	d.On(ide.CmdGoNextBookmark, func() { s.stepBookmark(1) })
+	d.On(ide.CmdGoPrevBookmark, func() { s.stepBookmark(-1) })
 	d.On(ide.CmdEditRename, s.askRename)
+	s.registerHistoryCommands()
+	s.registerSnippetCommands()
+	s.registerMacroCommands()
+	s.registerVarsCommands()
+	s.registerFlowCommands()
+	s.registerXrayCommands()
 	d.On(ide.CmdEditUndoBulk, s.undoBulk)
 	d.On(ide.CmdEditUndoDelete, s.undoLastDelete)
 	d.On(ide.CmdTabNext, func() { s.stepMRU(1) })
@@ -129,6 +143,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdHelpNextStep, s.nextStep)
 	d.On(ide.CmdHelpTutorials, s.openTutorials)
 	d.On(ide.CmdHelpExamples, s.openExamples)
+	d.On(ide.CmdHelpRoutines, s.openRoutines)
 	d.On(ide.CmdHelpEncyclopedia, func() { s.openEncyclopedia("") })
 	d.On(ide.CmdEditContextMenu, s.editorContextMenu)
 	d.On(ide.CmdQuickFix, s.quickFix)
@@ -156,6 +171,136 @@ func (s *state) editorDo(name key.Name, mods key.Modifiers) {
 	}
 	t.ed.Do(s.gtx, name, mods)
 	s.focus = true
+}
+
+// What Edit > Undo and Redo work on.
+const (
+	undoCode    = iota // the shown tab
+	undoMemory         // the memory edits of the debugger
+	undoEffects        // the Effects editor
+)
+
+// trackUndoFocus remembers which of the three has the keyboard, once a frame.
+// The owner stays when none of them has it (a menu or a dialog is up), so
+// Edit > Undo does what the keys would have done a moment ago.
+//
+// The owner goes back to the code when another tab is shown, or when the
+// keyboard goes to a hex or disk tab: Effects and the memory editor never
+// keep Undo while the user works elsewhere.
+func (s *state) trackUndoFocus(gtx layout.Context) {
+	cur := s.fgroup().cur()
+	if cur != s.undoTab {
+		s.undoTab = cur
+		s.undoOwner = undoCode
+	}
+	switch {
+	case s.dbg != nil && s.dbg.me.on && gtx.Source.Focused(&s.dbg.me.tag):
+		s.undoOwner = undoMemory
+	case s.mus.visible && gtx.Source.Focused(&s.mus.tag):
+		s.undoOwner = undoEffects
+	default:
+		if t := cur; t != nil && (t.ed != nil && gtx.Source.Focused(t.ed) ||
+			t.bt != nil && gtx.Source.Focused(&t.bt.tag) ||
+			t.dt != nil && gtx.Source.Focused(&t.dt.keyTag)) {
+			s.undoOwner = undoCode
+		}
+	}
+}
+
+// undoTarget is what Edit > Undo and Redo work on now: the memory editor and
+// the Effects editor only while they are up and last had the keyboard.
+func (s *state) undoTarget() int {
+	switch {
+	case s.undoOwner == undoMemory && s.dbg != nil && s.dbg.me.on:
+		return undoMemory
+	case s.undoOwner == undoEffects && s.mus.visible && s.mus.tab == musicTabSFX:
+		return undoEffects
+	}
+	return undoCode
+}
+
+// canStep says whether Edit > Undo (or Redo) has something to do in what the
+// user is working on: the Effects editor when its panel is up, else the
+// shown tab (text, hex, picture or disk image).
+func (s *state) canStep(redo bool) bool {
+	switch s.undoTarget() {
+	case undoMemory:
+		return s.memCanStep(redo)
+	case undoEffects:
+		m := &s.mus
+		if m.visible && m.tab == musicTabSFX {
+			f := &m.sfx
+			return f.bank != nil && len(map[bool][]sfxSnap{false: f.undo, true: f.redo}[redo]) > 0
+		}
+	}
+	t := s.fgroup().cur()
+	switch {
+	case t == nil:
+		return false
+	case t.dt != nil:
+		if redo {
+			return t.dt.writable() && len(t.dt.redo) > 0
+		}
+		return t.dt.writable() && len(t.dt.undo) > 0
+	case t.bt != nil:
+		if redo {
+			return t.bt.doc.CanRedo()
+		}
+		return t.bt.doc.CanUndo()
+	case t.gt != nil:
+		if redo {
+			return t.view().CanRedo()
+		}
+		return t.view().CanUndo()
+	case t.od != nil:
+		if redo {
+			return t.od.doc.Buf.RedoLen() > 0
+		}
+		return t.od.doc.Buf.UndoLen() > 0
+	}
+	return false
+}
+
+// editStep is Edit > Undo or Redo for the tab kind that canStep checks.
+func (s *state) editStep(redo bool) {
+	switch s.undoTarget() {
+	case undoMemory:
+		s.memUndo(redo)
+		return
+	case undoEffects:
+		if m := &s.mus; m.visible && m.tab == musicTabSFX {
+			s.sfxUndo(redo)
+			return
+		}
+	}
+	t := s.fgroup().cur()
+	switch {
+	case t == nil:
+	case t.bt != nil:
+		var off int
+		var ok bool
+		if redo {
+			off, ok = t.bt.doc.Redo()
+		} else {
+			off, ok = t.bt.doc.Undo()
+			t.bt.disasm = t.bt.disasm && t.bt.doc.IsPRG()
+		}
+		if ok {
+			t.bt.cur = min(off, t.bt.doc.Len()-1)
+		}
+	case t.gt != nil:
+		if redo {
+			t.view().Redo()
+		} else {
+			t.view().Undo()
+		}
+	default:
+		mods := key.ModShortcut
+		if redo {
+			mods |= key.ModShift
+		}
+		s.editorDo("Z", mods)
+	}
 }
 
 // saveActive saves what the focused group shows.
@@ -256,6 +401,7 @@ func (s *state) renameKeyLive(gtx layout.Context) bool {
 
 // handleKeys runs the commands bound to keys, whoever has the focus.
 func (s *state) handleKeys(gtx layout.Context) {
+	s.trackUndoFocus(gtx)
 	fs := s.filters
 	if !s.renameKeyLive(gtx) {
 		fs = s.filtersNoRename
@@ -272,6 +418,12 @@ func (s *state) handleKeys(gtx layout.Context) {
 		fs = append(fs[:len(fs):len(fs)], vimShiftFilters...)
 		fs = append(fs, s.keymap.VimAltFilters()...)
 	}
+	if s.gfx.imp != nil {
+		// Escape closes the import page. The window reads the keys before
+		// the page is laid out and the first handler that matches gets
+		// them, so the window asks for Escape itself.
+		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameEscape})
+	}
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -281,10 +433,14 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if !ok {
 			continue
 		}
+		if ke.Name == key.NameEscape && ke.State == key.Press && s.gfx.imp != nil && ke.Modifiers == 0 {
+			s.cancelImport()
+			continue
+		}
 		if s.altKeys(ke) || s.mruKey(ke) {
 			continue
 		}
-		if s.modal != nil || s.np.open || s.exw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
+		if s.modal != nil || s.np.open || s.exw.open || s.rw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
 			continue
 		}
 		if s.vimShift(gtx, ke) || s.vimAlt(gtx, ke) || s.vimForward(gtx, ke) || s.petsciiForward(gtx, ke) {
@@ -436,9 +592,16 @@ func (s *state) layoutShell(gtx layout.Context) {
 			// The SID panel takes the whole column; the editor waits.
 			children = []layout.FlexChild{layout.Flexed(1, s.layoutSID)}
 		}
+		// The Problems panel is drawn last, under the capped ones, and has a
+		// fixed height: its room is kept back from them.
+		reserve := 0
+		if s.panel.visible {
+			reserve = gtx.Dp(22) + panelRows*gtx.Dp(20)
+		}
+		rigid, capped, settle := capPanels(size.Y, gtx.Dp(editorFloorDp), reserve)
 		mid := 0 // the height of the strips between the editors and the dock
 		track := func(f func(layout.Context) layout.Dimensions) layout.FlexChild {
-			return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return rigid(func(gtx layout.Context) layout.Dimensions {
 				d := f(gtx)
 				mid += d.Size.Y
 				return d
@@ -451,69 +614,121 @@ func (s *state) layoutShell(gtx layout.Context) {
 			children = append(children, track(s.layoutFindBar))
 		}
 		if s.dbg != nil && !s.dbg.hidden {
-			children = append(children, track(s.layoutDockBar), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, track(s.layoutDockBar), rigid(func(gtx layout.Context) layout.Dimensions {
 				s.dbg.winMid = mid
 				return s.layoutDock(gtx)
 			}))
 		}
 		if s.sid.visible && !s.sid.zoom {
-			children = append(children, layout.Rigid(s.layoutSID))
+			children = append(children, rigid(s.layoutSID))
 		}
 		if s.prev.visible {
-			children = append(children, layout.Rigid(s.layoutPreview))
+			children = append(children, rigid(s.layoutPreview))
 		}
 		below := 0 // the height of what is under the 6502 panel
 		if s.mm.visible {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutMemmap(gtx)
 				below += d.Size.Y
 				return d
 			}))
 		}
 		if s.mus.visible {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutMusic(gtx)
 				below += d.Size.Y
 				return d
 			}))
 		}
 		if s.help.visible {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutHelp(gtx)
 				below += d.Size.Y
 				return d
 			}))
 		}
 		if s.enc.open {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutEncyclopedia(gtx)
 				below += d.Size.Y
 				return d
 			}))
 		}
+		if s.pad.visible {
+			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_scratchpad"), close: func() { s.pad.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutScratchpad(gtx)
+				below += d.Size.Y
+				return d
+			}}))
+		}
+		if s.vars.visible {
+			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutVarsMap(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
+		if s.flow.visible {
+			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutFlow(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
+		if s.xray.visible {
+			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutXray(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
 		if s.refs.visible {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_refs"), close: func() { s.refs.hide() }, draw: func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutRefs(gtx)
 				below += d.Size.Y
 				return d
-			}))
+			}}))
+		}
+		if s.bm.visible {
+			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_bookmarks"), close: func() { s.bm.hide() }, draw: func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutBookmarks(gtx)
+				below += d.Size.Y
+				return d
+			}}))
+		}
+		if s.lh.p.visible {
+			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_history"), close: func() { s.lh.p.hide() }, draw: func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutLocalHistory(gtx)
+				below += d.Size.Y
+				return d
+			}}))
 		}
 		if s.gp.visible {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_git"), close: func() { s.gp.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutGit(gtx)
 				below += d.Size.Y
 				return d
-			}))
+			}}))
 		}
 		if s.panel.visible {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.panel.layout(gtx, s.th, s.panelText(), s.probs)
+				s.panel.org = image.Pt(s.mainOrg.X, s.mainOrg.Y+size.Y-d.Size.Y)
 				s.toggleTip(gtx, d.Size)
 				below += d.Size.Y
 				return d
 			}))
 		}
 		layout.Flex{Axis: layout.Vertical}.Layout(g, children...)
+		if old, starved := settle(); old != nil {
+			old.close()
+			s.status = s.tr.TF("status_panel_squeezed", map[string]any{"Starved": starved.name, "Closed": old.name})
+			gtx.Execute(op.InvalidateCmd{})
+		} else if starved != nil {
+			starved.close()
+			s.status = s.tr.TF("status_panel_no_room", map[string]any{"Starved": starved.name})
+			gtx.Execute(op.InvalidateCmd{})
+		}
 		// Where the 6502 panel is in the window, for the menu of its button.
 		s.prev.winY = menuH + bodyH - below - (s.prev.headerH + previewRows*s.prev.rowH)
 	}()
@@ -529,7 +744,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 // overlayActive says whether a menu, the palette or a question has the
 // keyboard.
 func (s *state) overlayActive() bool {
-	return s.modal != nil || s.np.open || s.exw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
+	return s.modal != nil || s.np.open || s.exw.open || s.rw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
 }
 
 // ---- the session ----
@@ -591,6 +806,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 	}
 	ws.Expanded = s.exp.openDirs()
 	ws.Breakpoints = s.ctl.Breakpoints.Export()
+	ws.Bookmarks = s.ctl.Bookmarks.Export()
 	ws.Watches = s.ctl.Watches.Export()
 	ws.DataMarks = s.ctl.DataMarks.Export()
 	s.captureView()
@@ -830,6 +1046,7 @@ func (s *state) openFolderThen(dir string, then func()) {
 	s.askUnsaved(func() {
 		s.saveSession()
 		s.ctl.Breakpoints.Restore(nil)
+		s.ctl.Bookmarks.Restore(nil)
 		s.ctl.Watches.Restore(nil)
 		s.ctl.DataMarks.Restore(nil)
 		s.view = nil
@@ -856,6 +1073,7 @@ func (s *state) closeFolder() {
 	s.askUnsaved(func() {
 		s.saveSession() // the folder's own state, for when it is opened again
 		s.ctl.Breakpoints.Restore(nil)
+		s.ctl.Bookmarks.Restore(nil)
 		s.ctl.Watches.Restore(nil)
 		s.ctl.DataMarks.Restore(nil)
 		s.view = nil
@@ -887,6 +1105,7 @@ func (s *state) resetTabs() {
 	s.closeLinks()
 	s.gfx.tabs, s.gfx.imp = nil, nil
 	s.disk.models, s.disk.cur = nil, nil
+	s.sfxReset()
 	s.cleanRunDir()
 	s.docs, s.execDoc, s.execHostDoc, s.cur = nil, nil, nil, nil
 	s.grid = newGrid()
@@ -928,6 +1147,7 @@ func (s *state) onFocus() {
 	s.themeSync()  // and so may its light or dark look
 	s.expRefresh()
 	s.gitOnFocus()
+	s.extCheckAll()
 	s.sbar.branchDirty = true // the branch may have changed outside
 	s.musicOnFocus()
 }
@@ -947,4 +1167,117 @@ func dropPath(list []string, drop ...string) []string {
 		}
 	}
 	return out
+}
+
+// editorFloorDp is the least height the editors keep, tab strip included,
+// however many panels are open: about five lines of code.
+const editorFloorDp = 150
+
+// capPanels makes the rigid strips under the editors. Both kinds count in the
+// height used; the capped ones also leave the editors floor pixels of the
+// column's height colH, and reserve pixels for a strip drawn after them: a capped strip that does not fit is cut at the bottom
+// and the ones after it are cut to nothing. The panels the user resizes
+// themselves, and the dock, are not capped.
+func capPanels(colH, floor, reserve int) (plain func(func(layout.Context) layout.Dimensions) layout.FlexChild, capped func(cappedPanel) layout.FlexChild, settle func() (closed, starved *cappedPanel)) {
+	floor = min(floor, colH/2)
+	used := 0
+	var drawn []*cappedPanel
+	var starve *cappedPanel
+	plain = func(w func(layout.Context) layout.Dimensions) layout.FlexChild {
+		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			d := w(gtx)
+			used += d.Size.Y
+			return d
+		})
+	}
+	capped = func(cp cappedPanel) layout.FlexChild {
+		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			avail := max(colH-floor-used-reserve, 0)
+			// A panel with no room is not drawn at all, so it cannot take
+			// the keyboard; settle closes an older panel to make room.
+			if avail < gtx.Dp(minCappedDp) {
+				if starve == nil {
+					starve = &cp
+				}
+				return layout.Dimensions{}
+			}
+			g := gtx
+			g.Constraints.Min.Y = 0
+			g.Constraints.Max.Y = min(gtx.Constraints.Max.Y, avail)
+			rec := op.Record(gtx.Ops)
+			d := cp.draw(g)
+			call := rec.Stop()
+			d.Size.Y = min(d.Size.Y, avail)
+			func() {
+				defer clip.Rect{Max: d.Size}.Push(gtx.Ops).Pop()
+				call.Add(gtx.Ops)
+			}()
+			used += d.Size.Y
+			drawn = append(drawn, &cp)
+			return d
+		})
+	}
+	settle = func() (closed, starved *cappedPanel) {
+		if starve == nil {
+			return nil, nil
+		}
+		if len(drawn) == 0 {
+			return nil, starve // nothing older to close: the starved one goes
+		}
+		return drawn[0], starve
+	}
+	return plain, capped, settle
+}
+
+// minCappedDp is the least height a capped panel is drawn with: a header and
+// a row or two. With less room it is not drawn.
+const minCappedDp = 48
+
+// cappedPanel is a bottom strip that the editor floor can cut: its name for
+// the status line, how to close it and how to draw it.
+type cappedPanel struct {
+	name  string
+	close func()
+	draw  func(layout.Context) layout.Dimensions
+}
+
+// saveAllCmd is File > Save All; the answer to a "File changed on disk"
+// question carries on with the remaining files.
+func (s *state) saveAllCmd() {
+	// The same walk as the one before quitting: a new file asks for its name
+	// in turn; Cancel stops the walk.
+	items := s.unsavedDirty()
+	say := func(names []string) {
+		if len(names) == 0 {
+			s.status = s.tr.T("status_saved")
+			return
+		}
+		list := strings.Join(names[:min(len(names), 4)], ", ")
+		if len(names) > 4 {
+			list += ", …"
+		}
+		s.status = s.tr.TF("status_saved_list", map[string]any{"Names": list})
+	}
+	done := false
+	// A save question asked in the walk takes the walk with it; its answer
+	// carries on with the remaining files.
+	s.extResume(func() {
+		s.saveAllNamed(func() {
+			done = true
+			// Named after the walk: a new tab shows the name it was given.
+			say(workNames(items))
+		})
+	})
+	if !done {
+		// The walk stopped at a question or an error: say only what was saved.
+		var saved []unsavedWork
+		for _, w := range items {
+			if !w.Dirty() {
+				saved = append(saved, w)
+			}
+		}
+		if len(saved) > 0 {
+			say(workNames(saved))
+		}
+	}
 }

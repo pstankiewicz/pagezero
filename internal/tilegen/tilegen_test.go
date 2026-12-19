@@ -313,6 +313,27 @@ func TestWriteAtomic(t *testing.T) {
 	}
 }
 
+func TestWriteFailureLeavesTheOldSet(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, "level")
+	files := []File{{Part: "map", Suffix: "_map.bin", Data: []byte{1}}, {Part: "include", Suffix: ".inc", Data: []byte("x")}}
+	if _, err := Write(base, files); err != nil {
+		t.Fatal(err)
+	}
+	files[0].Data = []byte{2}
+	files[1].Suffix = "/missing/x.inc" // the second file cannot be written
+	if _, err := Write(base, files); err == nil {
+		t.Fatal("the write succeeded")
+	}
+	if b, _ := os.ReadFile(base + "_map.bin"); !bytes.Equal(b, []byte{1}) {
+		t.Errorf("the first file changed: %v", b)
+	}
+	ents, _ := os.ReadDir(dir)
+	if len(ents) != 2 {
+		t.Errorf("%d files, want the 2 old ones", len(ents))
+	}
+}
+
 func TestPrefix(t *testing.T) {
 	for in, want := range map[string]string{
 		"gfx/level":    "level",

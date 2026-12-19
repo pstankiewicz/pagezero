@@ -78,3 +78,11 @@ func ensure(fg color.NRGBA, ratio float64, dark bool, bgs ...color.NRGBA) color.
 	to.A = fg.A
 	return to
 }
+
+// OnSelection returns c moved, when it must be, until it has AA body
+// contrast against the selected-row fill. Semantic colours (error, symbol,
+// accent and the like) are tuned for the plain surfaces; a selected row uses
+// this variant of them.
+func (t *Theme) OnSelection(c color.NRGBA) color.NRGBA {
+	return ensure(c, AABody, t.Dark, t.Selection)
+}

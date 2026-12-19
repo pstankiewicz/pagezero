@@ -96,3 +96,113 @@ func TestRaceList(t *testing.T) {
 		t.Fatal("race lists")
 	}
 }
+
+// parse runs the parser over a synthetic stream.
+func parse(t *testing.T, stream string) testSummary {
+	t.Helper()
+	sum, err := parseTestJSON(strings.NewReader(stream), &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sum
+}
+
+func TestPackageFailWithoutTest(t *testing.T) {
+	// TestMain leak check: every test passes, the package fails.
+	sum := parse(t, `{"Action":"start","Package":"p/leak"}
+{"Action":"run","Package":"p/leak","Test":"TestA"}
+{"Action":"pass","Package":"p/leak","Test":"TestA"}
+{"Action":"output","Package":"p/leak","Output":"PASS\n"}
+{"Action":"output","Package":"p/leak","Output":"leakcheck: 2 goroutines leaked\n"}
+{"Action":"output","Package":"p/leak","Output":"FAIL\tp/leak\t1.2s\n"}
+{"Action":"fail","Package":"p/leak"}
+`)
+	if sum.Failed != 0 || len(sum.FailedPkgs) != 1 || sum.FailedPkgs[0] != "p/leak" {
+		t.Fatalf("summary %+v", sum)
+	}
+	if !strings.Contains(sum.Failures, "goroutines leaked") || !strings.Contains(sum.Failures, "package p/leak") {
+		t.Fatalf("failures %q", sum.Failures)
+	}
+}
+
+func TestPackageFailAfterFailedTestIsNotRepeated(t *testing.T) {
+	sum := parse(t, `{"Action":"run","Package":"p","Test":"TestE"}
+{"Action":"output","Package":"p","Test":"TestE","Output":"boom\n"}
+{"Action":"fail","Package":"p","Test":"TestE"}
+{"Action":"fail","Package":"p"}
+`)
+	if sum.Failed != 1 || len(sum.FailedPkgs) != 0 || !strings.Contains(sum.Failures, "boom") {
+		t.Fatalf("summary %+v failures %q", sum, sum.Failures)
+	}
+}
+
+func TestBuildFailure(t *testing.T) {
+	sum := parse(t, `{"ImportPath":"p/b [p/b.test]","Action":"build-output","Output":"# p/b [p/b.test]\n"}
+{"ImportPath":"p/b [p/b.test]","Action":"build-output","Output":"b_test.go:5:2: undefined: x\n"}
+{"ImportPath":"p/b [p/b.test]","Action":"build-fail"}
+{"Action":"start","Package":"p/b"}
+{"Action":"output","Package":"p/b","Output":"FAIL\tp/b [build failed]\n"}
+{"Action":"fail","Package":"p/b","Elapsed":0}
+`)
+	if len(sum.FailedPkgs) != 1 || !strings.Contains(sum.Failures, "[build failed]") || !strings.Contains(sum.Failures, "undefined: x") {
+		t.Fatalf("summary %+v failures %q", sum, sum.Failures)
+	}
+}
+
+func TestPanicInTestMain(t *testing.T) {
+	sum := parse(t, `{"Action":"start","Package":"p/m"}
+{"Action":"output","Package":"p/m","Output":"panic: setup broke\n"}
+{"Action":"output","Package":"p/m","Output":"goroutine 1 [running]:\n"}
+{"Action":"output","Package":"p/m","Output":"FAIL\tp/m\t0.1s\n"}
+{"Action":"fail","Package":"p/m"}
+`)
+	if len(sum.FailedPkgs) != 1 || !strings.Contains(sum.Failures, "panic: setup broke") {
+		t.Fatalf("summary %+v failures %q", sum, sum.Failures)
+	}
+}
+
+func TestTimeoutKilledStream(t *testing.T) {
+	// The stream ends mid-test: the process was killed, no package result.
+	sum := parse(t, `{"Action":"start","Package":"p/slow"}
+{"Action":"run","Package":"p/slow","Test":"TestSlow"}
+{"Action":"output","Package":"p/slow","Test":"TestSlow","Output":"working\n"}
+{"Action":"start","Package":"p/ok"}
+{"Action":"pass","Package":"p/ok"}
+`)
+	if len(sum.FailedPkgs) != 1 || sum.FailedPkgs[0] != "p/slow" {
+		t.Fatalf("summary %+v", sum)
+	}
+	if !strings.Contains(sum.Failures, "running: TestSlow") || !strings.Contains(sum.Failures, "working") {
+		t.Fatalf("failures %q", sum.Failures)
+	}
+}
+
+func TestChildProcessFailureNamesTheTest(t *testing.T) {
+	// soakIsolate fails the parent test with the tail of the child's output.
+	sum := parse(t, `{"Action":"run","Package":"p/ui","Test":"TestSoakX"}
+{"Action":"output","Package":"p/ui","Test":"TestSoakX","Output":"    soak_isolate_test.go:30: TestSoakX failed in its own process (exit status 2); last output of the child:\n"}
+{"Action":"output","Package":"p/ui","Test":"TestSoakX","Output":"panic: child died\n"}
+{"Action":"fail","Package":"p/ui","Test":"TestSoakX"}
+{"Action":"fail","Package":"p/ui"}
+`)
+	if sum.Failed != 1 || len(sum.FailedPkgs) != 0 || !strings.Contains(sum.Failures, "child died") {
+		t.Fatalf("summary %+v failures %q", sum, sum.Failures)
+	}
+}
+
+func TestNonJSONOutputIsKept(t *testing.T) {
+	sum := parse(t, "go: downloading x\ncannot find package\n{\"Action\":\"pass\",\"Package\":\"p\"}\n")
+	if sum.Failed != 0 || !strings.Contains(sum.Failures, "cannot find package") {
+		t.Fatalf("failures %q", sum.Failures)
+	}
+}
+
+func TestLinkerWarningDoesNotFailAPackage(t *testing.T) {
+	sum := parse(t, `{"ImportPath":"p/ok.test","Action":"build-output","Output":"ld: warning: ignoring duplicate libraries\n"}
+{"Action":"start","Package":"p/ok"}
+{"Action":"pass","Package":"p/ok"}
+`)
+	if len(sum.FailedPkgs) != 0 || sum.Failures != "" {
+		t.Fatalf("summary %+v failures %q", sum, sum.Failures)
+	}
+}

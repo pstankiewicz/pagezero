@@ -227,6 +227,9 @@ func (v *verifier) run(s step) {
 		os.WriteFile(r.Log, plain.Bytes(), 0o644)
 		text = plain.String()
 		r.Detail = fmt.Sprintf("%d passed, %d failed, %d skipped", sum.Passed, sum.Failed, sum.Skipped)
+		if len(sum.FailedPkgs) > 0 {
+			r.Detail += fmt.Sprintf(", %d package(s) failed outside tests: %s", len(sum.FailedPkgs), strings.Join(sum.FailedPkgs, " "))
+		}
 		if perr != nil {
 			err = fmt.Errorf("reading test output: %w", perr)
 		}
@@ -238,6 +241,8 @@ func (v *verifier) run(s step) {
 		}
 		if sum.Failures != "" {
 			text = sum.Failures
+		} else if err != nil && !timedOut {
+			r.Detail += "; go test failed (" + err.Error() + ") with no failure in the stream, last output below"
 		}
 	}
 	switch {

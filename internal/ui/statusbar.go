@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"gioui.org/unit"
 	"image"
 	"image/color"
 	"io"
@@ -68,10 +69,7 @@ type statusUI struct {
 	branch, branchDir string
 	branchDirty       bool
 	gitSt             *gitrepo.Status
-	// autoApply is [run] hot_reload_on_save, read once (autoApplyRead) and
-	// again when a session starts.
-	autoApply, autoApplyRead bool
-	sessSeen                 bool
+	sessSeen          bool
 }
 
 func (u *statusUI) stateFor(id string) *btnState {
@@ -91,7 +89,7 @@ func (s *state) statusPoll(st ide.Status) {
 	s.sbar.ctlMsg = s.status
 	if run := s.ctl.SessionRunning(); run != s.sbar.sessSeen {
 		s.sbar.sessSeen = run
-		s.sbar.autoApplyRead = false // the file may have been edited
+		s.hwInvalidate() // the settings file may have been edited
 	}
 	switch st.Kind {
 	case ide.KindBuilt, ide.KindBuildFailed:
@@ -307,6 +305,9 @@ func (s *state) rightSegs() (segs []sbSeg, vm *vim.Machine, msg string) {
 		segs = append(segs, sbSeg{id: "branch", icon: icons.GitBranch, iconCol: tok().TextSecondary, text: b, keep: 7,
 			tip: s.tr.T("sb_branch_tip"), keys: s.shortcut(ide.CmdGitToggle), act: s.openGitPanel})
 	}
+	if g, ok := s.macroSeg(); ok {
+		segs = append([]sbSeg{g}, segs...)
+	}
 	return segs, vm, msg
 }
 
@@ -460,6 +461,9 @@ func (s *state) statusBar(gtx layout.Context, org image.Point) layout.Dimensions
 			}
 			s.drawText(g, image.Pt(0, s.vcenter(g, shellTextSp, mid.Dy())), msg, shellTextSp, tok().Text, mid.Dx())
 		}()
+		if vm == nil {
+			s.cutTip(gtx, s.sbar.stateFor("msg"), mid, msg, shellTextSp)
+		}
 	}
 	return layout.Dimensions{Size: size}
 }
@@ -650,4 +654,18 @@ func parseHead(b []byte) string {
 		return line[:7]
 	}
 	return ""
+}
+
+// cutTip shows the full text txt in a tooltip while the pointer rests on r,
+// when the text is wider than r and so ends with an ellipsis.
+func (s *state) cutTip(gtx layout.Context, st *btnState, r image.Rectangle, txt string, size unit.Sp) {
+	if txt == "" || s.textW(gtx, txt, size) <= r.Dx() {
+		st.hover = false
+		return
+	}
+	if s.sbar.hover == "msg" && !st.hover {
+		st.hover, st.since = true, gtx.Now.Add(-tipDelay)
+	}
+	s.pressArea(gtx, st, r, true, sem{role: roleButton, label: txt})
+	s.hoverTip(gtx, st, r, txt, "", true)
 }

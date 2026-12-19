@@ -2,7 +2,9 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"image"
+	"image/color"
 	"os"
 	"time"
 
@@ -345,6 +347,13 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 		}
 		ty := y + s.vcenter(gtx, findBtnSp, rowH)
 		fr := f.files[r.file]
+		// Text on the selected row keeps its contrast.
+		on := func(c color.NRGBA) color.NRGBA {
+			if idx == f.sel {
+				return tok().OnSelection(c)
+			}
+			return c
+		}
 		canRepl := b.repl && b.tpl != nil && !f.applying && f.st.Done
 		if r.hit < 0 {
 			w := size.X - 2*pad
@@ -360,7 +369,7 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 				}()
 			}
 			name := s.tr.TF("findfiles_file", map[string]any{"Name": fr.Rel, "N": fr.Total})
-			s.drawText(gtx, image.Pt(pad, ty), name, findBtnSp, tok().Symbol, w)
+			s.drawText(gtx, image.Pt(pad, ty), name, findBtnSp, on(tok().Symbol), w)
 			continue
 		}
 		rightEdge := size.X
@@ -382,13 +391,13 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 		h := fr.Hits[r.hit]
 		x := pad + gtx.Dp(14)
 		pos := itoa(h.Line) + ":" + itoa(h.Col)
-		x += s.drawText(gtx, image.Pt(x, ty), pos, findBtnSp, tok().TextSecondary, 0) + gtx.Dp(10)
-		x += s.drawText(gtx, image.Pt(x, ty), h.Text[:h.Lo], findBtnSp, tok().Text, rightEdge-x-pad)
-		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Lo:h.Hi], findBtnSp, tok().Accent, rightEdge-x-pad)
-		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Hi:], findBtnSp, tok().Text, rightEdge-x-pad)
+		x += s.drawText(gtx, image.Pt(x, ty), pos, findBtnSp, on(tok().TextSecondary), 0) + gtx.Dp(10)
+		x += s.drawText(gtx, image.Pt(x, ty), h.Text[:h.Lo], findBtnSp, on(tok().Text), rightEdge-x-pad)
+		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Lo:h.Hi], findBtnSp, on(tok().Accent), rightEdge-x-pad)
+		x += s.drawText(gtx, image.Pt(x, ty), h.Text[h.Hi:], findBtnSp, on(tok().Text), rightEdge-x-pad)
 		if h.Preview != "" && x < rightEdge-pad {
 			x += gtx.Dp(8)
-			s.drawText(gtx, image.Pt(x, ty), "→ "+h.Preview, findBtnSp, tok().Changed, rightEdge-x-pad)
+			s.drawText(gtx, image.Pt(x, ty), "→ "+h.Preview, findBtnSp, on(tok().Changed), rightEdge-x-pad)
 		}
 	}
 }
@@ -499,9 +508,9 @@ func (s *state) finishReplaceInFiles(d replaceDone) {
 			}
 		}
 	}
-	text := s.tr.TF("findfiles_done", map[string]any{"Matches": n, "Files": files})
+	text := s.tr.TF("findfiles_done", map[string]any{"Matches": s.plural("findfiles_matches", n), "Files": s.plural("findfiles_files", files)})
 	if skipped > 0 {
-		text = s.tr.TF("findfiles_done_skipped", map[string]any{"Matches": n, "Files": files, "Skipped": skipped})
+		text = s.pluralWith("findfiles_done_skipped", skipped, map[string]any{"Matches": s.plural("findfiles_matches", n), "Files": s.plural("findfiles_files", files), "Skipped": skipped})
 	}
 	s.bulkToast(text)
 	s.startFiles() // list what is left
@@ -577,6 +586,7 @@ func (s *state) replaceFileHits(r ffRow) {
 	fr := f.files[r.file]
 	u := s.beginBulk("matches", f.root, true)
 	n := 0
+	readOnly := false
 	if od := s.docByPath(fr.Path); od != nil {
 		od.ed.ClearFindScope()
 		if n = od.ed.ReplaceAll(tpl); n > 0 {
@@ -585,6 +595,8 @@ func (s *state) replaceFileHits(r ffRow) {
 	} else {
 		before, _ := search.ReadRaw(f.root, fr.Rel)
 		outs := search.ReplaceInFiles(context.Background(), f.root, tpl, []string{fr.Rel})
+		// A read-only file is left alone here too, as in Replace All; say why.
+		readOnly = len(outs) == 1 && errors.Is(outs[0].Skipped, search.ErrReadOnly)
 		if len(outs) == 1 && outs[0].Skipped == nil && outs[0].Replaced > 0 {
 			n = outs[0].Replaced
 			if after, e := search.ReadRaw(f.root, fr.Rel); e == nil && before != nil {
@@ -594,7 +606,12 @@ func (s *state) replaceFileHits(r ffRow) {
 			}
 		}
 	}
-	s.status = s.tr.TF("findfiles_file_done", map[string]any{"Matches": n, "Name": fr.Rel})
+	if readOnly {
+		s.status = s.tr.TF("findfiles_file_readonly", map[string]any{"Name": fr.Rel})
+		s.startFiles()
+		return
+	}
+	s.status = s.tr.TF("findfiles_file_done", map[string]any{"Matches": s.plural("findfiles_matches", n), "Name": fr.Rel})
 	s.startFiles()
 }
 

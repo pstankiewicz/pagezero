@@ -121,7 +121,7 @@ func TestBuildCA65(t *testing.T) {
 func TestBuildMissingTool(t *testing.T) {
 	p := newProject(t, "[[targets]]\nassembler = \"acme\"\nsources = [\"a.asm\"]\n", map[string]string{"a.asm": goodSrc})
 	_, err := Build(context.Background(), p, "main", Options{Programs: &toolchain.Programs{}})
-	if !errors.Is(err, ErrToolMissing) || !strings.Contains(err.Error(), "tools.acme") {
+	if !errors.Is(err, ErrToolMissing) || !strings.Contains(err.Error(), "Tools and Emulators") || strings.Contains(err.Error(), "tools.acme") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -245,5 +245,25 @@ func TestResolveProgramsUsesSettingsOnly(t *testing.T) {
 	s.Tools.KickAssJar = "relative/KickAss.jar"
 	if pr := ResolvePrograms(s); pr.KickAssJar != "" {
 		t.Fatal("relative jar accepted")
+	}
+}
+
+// TestNoConfigKeyInMissingToolText: a missing tool names the next step in
+// words, never a settings key such as "set tools.x" (ux-principles 2.5).
+func TestNoConfigKeyInMissingToolText(t *testing.T) {
+	for _, dir := range []string{".", "../toolchain"} {
+		files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		for _, f := range files {
+			if strings.HasSuffix(f, "_test.go") {
+				continue
+			}
+			b, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), "set tools.") || strings.Contains(string(b), " in the settings\"") {
+				t.Errorf("%s names a config key in a user message", f)
+			}
+		}
 	}
 }

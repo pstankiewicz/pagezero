@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"pagezero/internal/asmtest"
@@ -16,7 +15,6 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
 	"pagezero/internal/project"
-	"pagezero/internal/toolchain"
 	"pagezero/internal/zpasm"
 )
 
@@ -338,162 +336,21 @@ func runAsmTestJob(ctx context.Context, load func() (asmtest.Program, []string, 
 		}
 		tests, errs = one, nil
 	}
-	var rs *asmtest.ROMs
-	if len(tests) > 0 && roms != nil {
-		if b, k, c, err := roms(); err == nil {
-			rs = &asmtest.ROMs{Basic: b, Kernal: k, Chargen: c}
-		}
-	}
-	results := asmtest.Run(ctx, prog, rs, tests)
+	results := asmtest.Execute(ctx, prog, tests, roms)
 	probs = asmTestProblems(results, errs, lone)
-	for _, r := range results {
-		switch r.Status {
-		case asmtest.Pass:
-			pass++
-		case asmtest.NeedsROM:
-			rom++
-		default:
-			fail++
-		}
-	}
+	pass, fail, rom = asmtest.Tally(results)
 	return probs, pass, fail, rom, true
 }
 
-// maxMismatches bounds the differences one row lists.
-const maxMismatches = 8
-
-// asmTestProblems makes the rows of the Problems panel. Message is the
-// English text (for logs and tests); the panel shows the translation of Key
-// with the values packed in Arg. A file outside a project has no path.
+// asmTestProblems makes the rows of the Problems panel (see asmtest.Problems).
 func asmTestProblems(results []asmtest.Result, errs []asmtest.ParseError, lone bool) []problems.Problem {
-	out := make([]problems.Problem, 0, len(results)+len(errs))
-	file := func(f string) string {
-		if lone {
-			return ""
-		}
-		return f
-	}
-	for _, e := range errs {
-		out = append(out, problems.Problem{File: file(e.File), Line: e.Line, Col: e.Col, Severity: toolchain.Error,
-			Tool: "6502 test", Key: e.Code, Arg: e.Arg, Message: "6502 test: " + e.Code + " " + e.Arg})
-	}
-	for _, r := range results {
-		t := r.Test
-		cyc := strconv.FormatUint(r.Cycles, 10)
-		p := problems.Problem{File: file(t.File), Line: t.Line, Col: t.Col, Tool: "6502 test"}
-		var args []string
-		switch r.Status {
-		case asmtest.Pass:
-			p.Severity, p.Key = toolchain.Info, "t65_pass"
-			args = []string{t.Name, cyc}
-			p.Message = "Test \"" + t.Name + "\" passed in " + cyc + " cycles."
-		case asmtest.Fail:
-			p.Severity, p.Key = toolchain.Error, "t65_fail"
-			args = []string{t.Name, cyc}
-			var det []string
-			for i, m := range r.Mismatches {
-				if i == maxMismatches {
-					break
-				}
-				args = append(args, m.What, m.Got, m.Want)
-				det = append(det, m.What+" = "+m.Got+", expected "+m.Want)
-			}
-			p.Message = "Test \"" + t.Name + "\" failed after " + cyc + " cycles: " + strings.Join(det, "; ")
-		case asmtest.NeedsROM:
-			p.Severity, p.Key = toolchain.Warning, r.Code
-			args = append([]string{t.Name}, r.Args...)
-			p.Message = "Test \"" + t.Name + "\" needs the " + strings.Join(r.Args[1:], "") + " ROM."
-		default:
-			p.Severity, p.Key = toolchain.Error, r.Code
-			args = append([]string{t.Name}, r.Args...)
-			p.Message = "Test \"" + t.Name + "\": " + r.Code + " " + strings.Join(r.Args, " ")
-		}
-		p.Arg = toolchain.PackArgs(args)
-		out = append(out, p)
-	}
-	return out
+	return asmtest.Problems(results, errs, lone)
 }
 
 // asmTestMessage translates a row of the test runner; ok is false for other
-// rows. Each ID is written out so the locale check can see it is used.
+// rows.
 func (s *state) asmTestMessage(p problems.Problem) (string, bool) {
-	if !strings.HasPrefix(p.Key, "t65_") {
-		return "", false
-	}
-	a := p.ArgList()
-	arg := func(i int) string {
-		if i < len(a) {
-			return a[i]
-		}
-		return ""
-	}
-	d := map[string]any{"Name": arg(0), "Value": p.Arg}
-	switch p.Key {
-	case asmtest.ErrName:
-		return s.tr.T("t65_err_name"), true
-	case asmtest.ErrCall:
-		return s.tr.T("t65_err_call"), true
-	case asmtest.ErrItem:
-		return s.tr.TF("t65_err_item", d), true
-	case asmtest.ErrValue:
-		return s.tr.TF("t65_err_value", d), true
-	case asmtest.ErrLong:
-		return s.tr.TF("t65_err_long", d), true
-	case asmtest.ErrMany:
-		return s.tr.TF("t65_err_many", d), true
-	case asmtest.ErrBytes:
-		return s.tr.TF("t65_err_bytes", d), true
-	case asmtest.ErrTwice:
-		return s.tr.TF("t65_err_twice", d), true
-	case asmtest.ErrPlace:
-		return s.tr.TF("t65_err_place", d), true
-	case asmtest.ErrTooMany:
-		return s.tr.TF("t65_err_items", d), true
-	case asmtest.ErrNoItems:
-		return s.tr.T("t65_err_noitems"), true
-	case "t65_pass":
-		d["Cycles"] = arg(1)
-		return s.tr.TF("t65_pass", d), true
-	case "t65_fail":
-		d["Cycles"] = arg(1)
-		var det []string
-		for i := 2; i+2 < len(a); i += 3 {
-			what := a[i]
-			if what == "cycles" {
-				what = s.tr.T("t65_what_cycles")
-			}
-			det = append(det, s.tr.TF("t65_mismatch", map[string]any{"What": what, "Got": a[i+1], "Want": a[i+2]}))
-		}
-		d["Details"] = strings.Join(det, "; ")
-		return s.tr.TF("t65_fail", d), true
-	case asmtest.CodeLimit:
-		d["Limit"], d["PC"] = arg(1), arg(2)
-		return s.tr.TF("t65_limit", d), true
-	case asmtest.CodeJam:
-		d["Opcode"], d["PC"] = arg(1), arg(2)
-		return s.tr.TF("t65_jam", d), true
-	case asmtest.CodeBRK:
-		d["PC"] = arg(1)
-		return s.tr.TF("t65_brk", d), true
-	case asmtest.CodeEmpty:
-		d["PC"] = arg(1)
-		return s.tr.TF("t65_empty", d), true
-	case asmtest.CodeROM:
-		d["PC"], d["ROM"] = arg(1), arg(2)
-		return s.tr.TF("t65_rom", d), true
-	case asmtest.CodeLabel:
-		d["Label"] = arg(1)
-		return s.tr.TF("t65_label", d), true
-	case asmtest.CodeAmbiguous:
-		d["Label"] = arg(1)
-		return s.tr.TF("t65_ambiguous", d), true
-	case asmtest.CodeRange:
-		d["Text"], d["Num"] = arg(1), arg(2)
-		return s.tr.TF("t65_range", d), true
-	case asmtest.CodeCanceled:
-		return s.tr.TF("t65_canceled", d), true
-	}
-	return "", false
+	return asmtest.Message(s.tr, p)
 }
 
 func (s *state) clearAsmTests() {

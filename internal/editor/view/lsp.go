@@ -3,11 +3,13 @@ package view
 import (
 	"image"
 	"image/color"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -15,6 +17,8 @@ import (
 	"gioui.org/widget"
 
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/macro"
+	"pagezero/internal/snippet"
 )
 
 // Squiggle severities, as the owner reports them.
@@ -101,6 +105,9 @@ type CompletionItem struct {
 	Label  string // shown in the list
 	Detail string // shown after the label, dimmed
 	Insert string // inserted in place of the word before the caret
+	// Snippet, when set, is inserted as a snippet (with tab stops) in place
+	// of the word, and Insert is the prefix that selects it.
+	Snippet *snippet.Template
 }
 
 // popupRows is how many candidates the popup shows at once.
@@ -114,7 +121,8 @@ type completion struct {
 	anchor int // byte offset where the word being completed starts
 	typed  string
 	built  bool
-	keep   string // characters besides identifier ones that may be in the word
+	keep   string          // characters besides identifier ones that may be in the word
+	box    image.Rectangle // where the popup was drawn last (empty when not drawn)
 }
 
 // ShowCompletion opens the popup with items for the word that starts at byte
@@ -130,6 +138,9 @@ func (e *Editor) ShowCompletion(items []CompletionItem, anchor int) {
 func (e *Editor) ShowCompletionKeep(items []CompletionItem, anchor int, keep string) {
 	if len(e.carets) != 1 || anchor < 0 || anchor > e.CaretOffset() {
 		return
+	}
+	if e.Snippets != nil && (anchor == 0 || e.Buf.ByteAt(anchor-1) != '.') {
+		items = append(slices.Clip(items), e.Snippets()...)
 	}
 	e.cmp = &completion{all: items, anchor: anchor, keep: keep}
 	e.refilterCompletion()
@@ -180,7 +191,7 @@ func (e *Editor) refilterCompletion() {
 	c.typed, c.built = typed, true
 	c.items = c.items[:0]
 	for _, it := range c.all {
-		if (hasPrefixFold(it.Insert, typed) || hasPrefixFold(it.Label, typed)) && it.Insert != typed {
+		if (hasPrefixFold(it.Insert, typed) || hasPrefixFold(it.Label, typed)) && (it.Snippet != nil || it.Insert != typed) {
 			c.items = append(c.items, it)
 		}
 	}
@@ -242,27 +253,103 @@ func (e *Editor) completionKey(ev key.Event) bool {
 	case key.NameDownArrow:
 		c.sel = (c.sel + 1) % len(c.items)
 	case key.NamePageUp:
-		c.sel = max(c.sel-popupRows, 0)
+		c.sel = max(c.sel-e.completionRows(), 0)
 	case key.NamePageDown:
-		c.sel = min(c.sel+popupRows, len(c.items)-1)
+		c.sel = min(c.sel+e.completionRows(), len(c.items)-1)
 	case key.NameEscape:
 		e.cmp = nil
 	case key.NameTab, key.NameEnter, key.NameReturn:
-		it := c.items[c.sel]
-		caret := e.CaretOffset()
-		e.cmp = nil
-		e.edit(c.anchor, caret, eolText([]byte(it.Insert)), buffer.Other)
+		e.acceptCompletion()
 	default:
 		return false
 	}
 	if e.cmp != nil {
+		n := e.completionRows()
 		if c.sel < c.top {
 			c.top = c.sel
-		} else if c.sel >= c.top+popupRows {
-			c.top = c.sel - popupRows + 1
+		} else if c.sel >= c.top+n {
+			c.top = c.sel - n + 1
+		}
+		c.top = max(min(c.top, c.sel), 0)
+	}
+	return true
+}
+
+// acceptCompletion inserts the selected item and closes the popup.
+func (e *Editor) acceptCompletion() {
+	c := e.cmp
+	it := c.items[c.sel]
+	caret := e.CaretOffset()
+	e.cmp = nil
+	if it.Snippet != nil && e.insertSnippetAt(it.Snippet, c.anchor, caret) {
+		e.macroCompletion(macro.KindSnippet, it.Snippet.Body, caret-c.anchor)
+	} else {
+		e.edit(c.anchor, caret, eolText([]byte(it.Insert)), buffer.Other)
+		e.macroCompletion(macro.KindInsert, it.Insert, caret-c.anchor)
+	}
+}
+
+// completionPress handles a click at pt while the popup is open. It reports
+// whether the click was on the popup (and so used): a primary click picks
+// the row, any other button only keeps the popup.
+func (e *Editor) completionPress(pt image.Point, ev pointer.Event) bool {
+	c := e.cmp
+	if c == nil || !pt.In(c.box) || e.lineH <= 0 {
+		return false
+	}
+	if ev.Buttons == pointer.ButtonPrimary {
+		if i := c.top + (pt.Y-c.box.Min.Y)/e.lineH; i >= 0 && i < len(c.items) {
+			c.sel = i
+			e.acceptCompletion()
 		}
 	}
 	return true
+}
+
+// completionScroll scrolls the popup list by whole rows when the wheel is
+// over it; it reports whether the wheel was used.
+func (e *Editor) completionScroll(pt image.Point, dy float32) bool {
+	c := e.cmp
+	if c == nil || !pt.In(c.box) || e.lineH <= 0 {
+		return false
+	}
+	e.scrollAcc += int(dy)
+	d := e.scrollAcc / e.lineH
+	e.scrollAcc -= d * e.lineH
+	n := e.completionRows()
+	c.top = max(min(c.top+d, len(c.items)-n), 0)
+	c.sel = max(min(c.sel, c.top+n-1), c.top)
+	return true
+}
+
+// completionRows is how many rows the popup shows now: at most popupRows,
+// and no more than fit on the larger side of the caret line (at least one).
+func (e *Editor) completionRows() int {
+	n, _, _ := e.completionBox()
+	return n
+}
+
+// completionBox returns the row count of the popup and whether it goes
+// below the caret line (otherwise above it). It prefers below when all the
+// rows fit there, else the larger side.
+func (e *Editor) completionBox() (n int, below bool, ok bool) {
+	c := e.cmp
+	if c == nil || e.lineH <= 0 {
+		return popupRows, true, false
+	}
+	want := max(min(len(c.items), popupRows), 1)
+	_, row, found := e.screenPos(e.CaretOffset(), e.prim().end)
+	if !found {
+		return want, true, false
+	}
+	roomBelow := e.size.Y - (row+1)*e.lineH
+	roomAbove := row * e.lineH
+	below = roomBelow >= want*e.lineH || roomBelow >= roomAbove
+	room := roomAbove
+	if below {
+		room = roomBelow
+	}
+	return max(min(want, room/e.lineH), 1), below, true
 }
 
 // drawCompletion paints the popup below the caret line (above it when there
@@ -272,12 +359,22 @@ func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, te
 	if c == nil || e.visLines <= 0 {
 		return
 	}
+	c.box = image.Rectangle{}
 	_, row, ok := e.screenPos(e.CaretOffset(), e.prim().end)
 	if !ok {
+		// The caret scrolled out of view: a popup nobody can see must not
+		// take keys.
+		e.cmp = nil
 		return
 	}
 	ax, _, aok := e.screenPos(c.anchor, false)
-	n := min(len(c.items), popupRows)
+	n, below, _ := e.completionBox()
+	// Keep the selected item in the rows that are drawn.
+	if c.sel < c.top {
+		c.top = c.sel
+	} else if c.sel >= c.top+n {
+		c.top = c.sel - n + 1
+	}
 	cols := 12
 	for _, it := range c.items {
 		w := utf8.RuneCountInString(it.Label)
@@ -296,10 +393,11 @@ func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, te
 	}
 	x = min(max(x, e.gutterW), max(textW-w, e.gutterW))
 	y := (row + 1) * e.lineH
-	if y+h > e.size.Y && row*e.lineH-h >= 0 {
+	if !below {
 		y = row*e.lineH - h
 	}
 	box := clip.Rect{Min: image.Pt(x, y), Max: image.Pt(x+w, y+h)}
+	c.box = image.Rectangle(box)
 	paint.FillShape(gtx.Ops, e.Style.Gutter, box.Op())
 	paint.FillShape(gtx.Ops, e.Style.Selection, clip.Stroke{Path: box.Path(), Width: 1}.Op())
 	defer box.Push(gtx.Ops).Pop()

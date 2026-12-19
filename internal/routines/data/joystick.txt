@@ -1,0 +1,90 @@
+id: joystick
+order: 10
+title.en: Joystick read with fire edge
+title.pl: Odczyt joysticka z wykrywaniem zbocza fire
+summary.en: Reads port 2 or port 1 and tells which directions are held and which buttons were just pressed.
+summary.pl: Czyta port 2 lub 1 i mówi, które kierunki są trzymane, a które przyciski dopiero wciśnięto.
+tags: input, joystick, cia
+zp: size=2 default=$fb
+zpnote.en: +0 joy_state (buttons held now), +1 joy_new (buttons pressed since the last read).
+zpnote.pl: +0 joy_state (przyciski trzymane teraz), +1 joy_new (przyciski wciśnięte od poprzedniego odczytu).
+
+== help.en
+The joystick in port 2 is read at $DC00 and the one in port 1 at $DC01. Bits 0 to 4 are up, down, left, right and fire, and a pressed switch reads 0. The routine turns that around, so a set bit means pressed, and masks the five bits.
+
+Call joy_read2 or joy_read1 once per frame. A holds the buttons held now (use the JOY_ masks). joy_new holds the buttons that were not held at the previous call and are held now, so a shot is fired once per press and not once per frame while the button is down.
+
+Port 1 shares its lines with the keyboard matrix: a key pressed on the keyboard can look like a joystick direction. Port 2 is the usual one for games. Read the joystick after the keyboard routine of the KERNAL has finished, or with the keyboard scan of this library.
+== help.pl
+Joystick w porcie 2 czyta się spod $DC00, a w porcie 1 spod $DC01. Bity 0 do 4 to góra, dół, lewo, prawo i fire, a wciśnięty przełącznik daje 0. Procedura odwraca to, więc ustawiony bit znaczy wciśnięty, i maskuje pięć bitów.
+
+Wywołuj joy_read2 lub joy_read1 raz na ramkę. W A są przyciski trzymane teraz (maski JOY_). joy_new zawiera przyciski, których nie było przy poprzednim wywołaniu, a są teraz, więc strzał pada raz na wciśnięcie, a nie raz na ramkę, gdy przycisk jest trzymany.
+
+Port 1 dzieli linie z matrycą klawiatury: klawisz na klawiaturze może wyglądać jak kierunek joysticka. Do gier zwykle służy port 2. Czytaj joystick po zakończeniu skanowania klawiatury przez KERNAL albo użyj skanowania klawiatury z tej biblioteki.
+
+== routine joy_init
+clobbers: A
+in.en: nothing
+in.pl: nic
+out.en: the state and the new presses are cleared
+out.pl: stan i nowe wciśnięcia wyczyszczone
+cycles: 14 | init clears the state | always | zawsze
+
+== routine joy_read1
+clobbers: A, X
+in.en: nothing
+in.pl: nic
+out.en: A = buttons held (JOY_UP $01, JOY_DOWN $02, JOY_LEFT $04, JOY_RIGHT $08, JOY_FIRE $10); joy_new = buttons pressed since the last call
+out.pl: A = przyciski trzymane (JOY_UP $01, JOY_DOWN $02, JOY_LEFT $04, JOY_RIGHT $08, JOY_FIRE $10); joy_new = przyciski wciśnięte od ostatniego wywołania
+cycles: 33 | port 1 right | port 1 | port 1
+
+== routine joy_read2
+clobbers: A, X
+in.en: nothing
+in.pl: nic
+out.en: as joy_read1, for port 2
+out.pl: jak joy_read1, dla portu 2
+cycles: 30 | port 2 idle | always | zawsze
+
+== code
+JOY_UP = $01
+JOY_DOWN = $02
+JOY_LEFT = $04
+JOY_RIGHT = $08
+JOY_FIRE = $10
+
+joy_zp = @ZP@
+joy_state = joy_zp       ; buttons held at the last read
+joy_new = joy_zp+1       ; buttons that went down at the last read
+
+joy_init
+        lda #0
+        sta joy_state
+        sta joy_new
+        rts
+
+joy_read1                ; port 1 ($dc01), shares lines with the keyboard
+        lda $dc01
+        jmp joy_decode
+
+joy_read2                ; port 2 ($dc00)
+        lda $dc00
+joy_decode
+        eor #$ff         ; 1 = pressed
+        and #$1f         ; up, down, left, right, fire
+        tax
+        eor joy_state    ; the buttons that changed
+        stx joy_state
+        and joy_state    ; ... and are down now
+        sta joy_new
+        txa
+        rts
+
+== test
+; @test "init clears the state" call joy_init mem[joy_state]=$1f,$1f expect mem[joy_state]=0,0 cycles=14
+; @test "port 2 idle" call joy_read2 mem[$dc00]=$ff expect a=$00 mem[joy_new]=$00 cycles=30
+; @test "port 2 up and fire" call joy_read2 mem[$dc00]=$ee expect a=$11 mem[joy_state]=$11,$11
+; @test "fire held is not new" call joy_read2 mem[$dc00]=$ef mem[joy_state]=$10 expect a=$10 mem[joy_new]=$00
+; @test "fire released" call joy_read2 mem[$dc00]=$ff mem[joy_state]=$10 expect a=$00 mem[joy_state]=0,0
+; @test "port 1 right" call joy_read1 mem[$dc01]=$f7 expect a=$08 mem[joy_new]=$08 cycles=33
+; @test "upper bits are ignored" call joy_read2 mem[$dc00]=$e0 expect a=$1f mem[joy_new]=$1f

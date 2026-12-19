@@ -1,0 +1,131 @@
+id: score
+order: 100
+title.en: BCD score: add and print
+title.pl: Wynik w BCD: dodawanie i wypisywanie
+summary.en: Keeps a six digit score in packed BCD, adds points in decimal mode and prints the digits on the screen.
+summary.pl: Trzyma sześciocyfrowy wynik w spakowanym BCD, dodaje punkty w trybie dziesiętnym i wypisuje cyfry na ekranie.
+tags: score, bcd, decimal, text
+zp: size=3 default=$fb
+zpnote.en: +0 score_lo (digits 1 and 2), +1 score_mid (digits 3 and 4), +2 score_hi (digits 5 and 6), packed BCD.
+zpnote.pl: +0 score_lo (cyfry 1 i 2), +1 score_mid (cyfry 3 i 4), +2 score_hi (cyfry 5 i 6), spakowane BCD.
+
+== help.en
+A score kept in binary has to be divided by 10 six times to be printed. In binary coded decimal each nibble is one digit, so the processor adds decimal numbers directly in decimal mode (SED) and printing needs only a shift and a mask per digit. The score is three bytes, 000000 to 999999.
+
+score_add adds a BCD number from $00 to $99 (so A = $25 adds 25) to the two lowest digits and carries on into the higher bytes. score_add100 does the same for hundreds ($05 adds 500). Both turn the decimal mode on only for the addition, and they disable interrupts meanwhile and restore the flags afterwards: an NMOS 6502 does not clear the decimal flag when an interrupt comes, so an interrupt handler that added in the wrong mode would give wrong results. A score above 999999 wraps to 000000.
+
+score_print writes the six digits as screen codes ($30 to $39) to SCORE_SCREEN, which is the top right of the screen; change it to move the score. Leading zeros are printed. To colour the digits, write the colour RAM yourself or print with the HUD routine.
+== help.pl
+Wynik w zapisie binarnym trzeba sześć razy dzielić przez 10, by go wypisać. W BCD każdy półbajt to jedna cyfra, więc procesor dodaje liczby dziesiętne wprost w trybie dziesiętnym (SED), a wypisanie wymaga tylko przesunięcia i maski na cyfrę. Wynik to trzy bajty, 000000 do 999999.
+
+score_add dodaje liczbę BCD od $00 do $99 (więc A = $25 dodaje 25) do dwóch najmłodszych cyfr i przenosi dalej do wyższych bajtów. score_add100 robi to samo dla setek ($05 dodaje 500). Obie włączają tryb dziesiętny tylko na czas dodawania, wyłączają w tym czasie przerwania i przywracają flagi na końcu: NMOS 6502 nie czyści flagi dziesiętnej przy przerwaniu, więc procedura przerwania dodająca w złym trybie dałaby błędne wyniki. Wynik powyżej 999999 zawija się do 000000.
+
+score_print zapisuje sześć cyfr jako kody ekranowe ($30 do $39) pod SCORE_SCREEN, czyli w prawym górnym rogu ekranu; zmień go, by przenieść wynik. Zera wiodące są wypisywane. By pokolorować cyfry, zapisz pamięć kolorów samodzielnie albo wypisz procedurą HUD.
+
+== routine score_clear
+clobbers: A
+in.en: nothing
+in.pl: nic
+out.en: the score is 000000
+out.pl: wynik to 000000
+cycles: 17 | clear | always | zawsze
+
+== routine score_add
+clobbers: A
+in.en: A = BCD points 00 to 99
+in.pl: A = punkty w BCD 00 do 99
+out.en: the score is increased; decimal mode and the flags are as before
+out.pl: wynik zwiększony; tryb dziesiętny i flagi jak przedtem
+cycles: 41 | add 25 | add | dodanie
+
+== routine score_add100
+clobbers: A
+in.en: A = BCD hundreds 00 to 99
+in.pl: A = setki w BCD 00 do 99
+out.en: the score is increased by A * 100
+out.pl: wynik zwiększony o A * 100
+cycles: 33 | add 500 | add hundreds | dodanie setek
+
+== routine score_print
+clobbers: A, X, Y
+in.en: nothing
+in.pl: nic
+out.en: six digits as screen codes at SCORE_SCREEN
+out.pl: sześć cyfr jako kody ekranowe pod SCORE_SCREEN
+cycles: 132 | print | always | zawsze
+
+== code
+SCORE_SCREEN = $0400+34  ; top right of the screen: columns 34 to 39
+
+score_zp = @ZP@
+score_lo = score_zp      ; digits 1 and 2
+score_mid = score_zp+1   ; digits 3 and 4
+score_hi = score_zp+2    ; digits 5 and 6
+
+score_clear
+        lda #0
+        sta score_lo
+        sta score_mid
+        sta score_hi
+        rts
+
+score_add                ; A = BCD 00 to 99
+        php
+        sei              ; an interrupt must not run in decimal mode
+        sed
+        clc
+        adc score_lo
+        sta score_lo
+        lda score_mid
+        adc #0
+        sta score_mid
+        lda score_hi
+        adc #0
+        sta score_hi
+        plp              ; interrupt and decimal flags as they were
+        rts
+
+score_add100             ; A = BCD hundreds 00 to 99
+        php
+        sei
+        sed
+        clc
+        adc score_mid
+        sta score_mid
+        lda score_hi
+        adc #0
+        sta score_hi
+        plp
+        rts
+
+score_print
+        ldx #2
+        ldy #0
+score_pl
+        lda score_zp,x
+        lsr
+        lsr
+        lsr
+        lsr
+        ora #$30         ; screen code of a digit
+        sta SCORE_SCREEN,y
+        iny
+        lda score_zp,x
+        and #$0f
+        ora #$30
+        sta SCORE_SCREEN,y
+        iny
+        dex
+        bpl score_pl
+        rts
+
+== test
+; @test "clear" call score_clear mem[score_lo]=$11,$22,$33 expect mem[score_lo]=0,0,0 cycles=17
+; @test "add 25" call score_add a=$25 mem[score_lo]=$10,$00,$00 expect mem[score_lo]=$35,$00,$00 d=0 cycles=41
+; @test "carry into the next byte" call score_add a=$01 mem[score_lo]=$99,$00,$00 expect mem[score_lo]=$00,$01,$00
+; @test "carry into the top byte" call score_add a=$01 mem[score_lo]=$99,$99,$00 expect mem[score_lo]=$00,$00,$01
+; @test "decimal carry inside a byte" call score_add a=$08 mem[score_lo]=$05,$00,$00 expect mem[score_lo]=$13,$00,$00
+; @test "wraps at 999999" call score_add a=$01 mem[score_lo]=$99,$99,$99 expect mem[score_lo]=0,0,0
+; @test "interrupt flag is kept" call score_add a=$01 p=$24 expect i=1 d=0
+; @test "add 500" call score_add100 a=$05 mem[score_lo]=$50,$98,$00 expect mem[score_lo]=$50,$03,$01 d=0 cycles=33
+; @test "print" call score_print mem[score_lo]=$34,$12,$05 expect mem[SCORE_SCREEN]=$30,$35,$31,$32,$33,$34 cycles=132

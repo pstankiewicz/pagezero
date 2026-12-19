@@ -19,7 +19,7 @@ func TestNewProjectDialogCreatesAndOpens(t *testing.T) {
 	s.np.last = parent
 	s.runCommand(ide.CmdFileNewProject)
 	h.frame()
-	if !s.np.open || s.np.parent != parent || len(s.np.list) != 26 {
+	if !s.np.open || s.np.parent != parent || len(s.np.list) != 27 {
 		t.Fatalf("dialog: open %v parent %q templates %d", s.np.open, s.np.parent, len(s.np.list))
 	}
 	// An empty name is refused and the dialog stays.
@@ -102,16 +102,21 @@ func TestNewProjectTabMovesFocus(t *testing.T) {
 	if opened != 0 || s.np.stage != npBrowse {
 		t.Fatalf("after Tab: chooser %d, stage %d", opened, s.np.stage)
 	}
-	// Tab again goes back to the name; Shift+Tab from the name goes to Browse.
-	h.press(key.NameTab, 0)
-	h.frame()
-	if s.np.stage != npName {
-		t.Fatalf("stage %d, want the name", s.np.stage)
+	// Tab goes on to Create, Cancel and back to the name; Shift+Tab from the
+	// name goes to Cancel, and back to Browse.
+	for _, want := range []int{npCreate, npCancel, npName} {
+		h.press(key.NameTab, 0)
+		h.frame()
+		if s.np.stage != want {
+			t.Fatalf("stage %d, want %d", s.np.stage, want)
+		}
 	}
-	h.press(key.NameTab, key.ModShift)
-	h.frame()
-	if s.np.stage != npBrowse {
-		t.Fatalf("Shift+Tab: stage %d", s.np.stage)
+	for _, want := range []int{npCancel, npCreate, npBrowse} {
+		h.press(key.NameTab, key.ModShift)
+		h.frame()
+		if s.np.stage != want {
+			t.Fatalf("Shift+Tab: stage %d, want %d", s.np.stage, want)
+		}
 	}
 	h.press(key.NameReturn, 0)
 	h.waitFor("the chooser", func() bool { return opened == 1 })
@@ -163,4 +168,16 @@ func TestNewProjectBadgeAndPathLine(t *testing.T) {
 		t.Fatalf("path line %q", want)
 	}
 	h.frame() // draws without trouble
+}
+
+// The Trackmo description does not repeat what the "Building needs" line
+// says (A13-S1).
+func TestTrackmoDescDoesNotRepeatNeeds(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := flowHarness(t, lang)
+		desc := h.s.templateDesc("trackmo")
+		if strings.Contains(strings.ToLower(desc), "needs") || strings.Contains(desc, "Wymaga") || strings.Contains(desc, "malutk") || strings.Count(desc, "spin") > 0 {
+			t.Errorf("%s: %q", lang, desc)
+		}
+	}
 }

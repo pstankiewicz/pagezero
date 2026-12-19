@@ -63,6 +63,9 @@ type history interface {
 	Undo() bool
 	Redo() bool
 	UndoDepth() int
+	StepID() uint64
+	UndoSteps() int
+	RedoDepth() int
 	TakeChanges() []gfx.Patch
 	ClearChanges()
 	Bytes(gfx.Part) []byte
@@ -148,7 +151,7 @@ type Editor struct {
 	markShown    int            // 1 + the index of the mark StepMark showed last, 0 for none
 	msg          string
 	rev          int
-	savedDepth   int
+	savedID      uint64 // the StepID at the last save (not the depth: see StepID)
 	savedStruct  bool
 	fonts        []Font
 	fontIdx      int
@@ -192,11 +195,38 @@ type Editor struct {
 	tipSince                                                      time.Time
 	tipCtl                                                        ctl
 	tipR                                                          image.Rectangle
-	tipSet, tipSide, sideNow                                      bool
-	propScroll                                                    int
-	visR                                                          image.Rectangle // where controls can be seen
-	propHit                                                       hit
-	now                                                           time.Time
+	// The keyboard ring of the chrome: Tab walks the controls drawn in the
+	// last frame (ringList), the one at ring (-1: the canvas) shows its
+	// ring and Enter or Space presses it. ringBuild collects this frame's.
+	ring int
+	// The group the next control joins, the id of the control the ring is
+	// on (it survives a change of the list), the control each group was left
+	// on, and whether the panel must scroll to the ring (ring.go).
+	grp        int
+	ringID     string
+	ringMem    map[int]string
+	ringReveal bool
+	// Where the control the ring is on was drawn, and the part of the window
+	// it can be seen in (empty: all of it); for tests.
+	ringAt, ringClip image.Rectangle
+	// The scroll offset and the visible part of the panel being drawn, and
+	// the offset of the tool palette.
+	scrollTo   *int
+	scrollVis  image.Rectangle
+	toolScroll int
+	// The pixel cursor of the keyboard (kbd.go): where Space draws, whether
+	// it is shown, whether the view must scroll to it, and the state of a
+	// stroke made with Space.
+	pc                       image.Point
+	pcShown, pcReveal        bool
+	spaceDown, kbdStroke     bool
+	ringList                 []ctl
+	ringBuild                []ctl
+	tipSet, tipSide, sideNow bool
+	propScroll               int
+	visR                     image.Rectangle // where controls can be seen
+	propHit                  hit
+	now                      time.Time
 	// KeyText formats a key for the tooltips with the window's keymap;
 	// nil shows none.
 	KeyText func(key.Name, key.Modifiers) string
@@ -224,7 +254,7 @@ func (e *Editor) Fork() *Editor {
 	if e.owner != nil {
 		o = e.owner
 	}
-	v := &Editor{tr: e.tr, Kind: e.Kind, Name: e.Name, File: e.File,
+	v := &Editor{ring: -1, tr: e.tr, Kind: e.Kind, Name: e.Name, File: e.File,
 		cs: e.cs, ts: e.ts, ss: e.ss, bm: e.bm, tm: e.tm, fl: e.fl, nf: e.nf, h: e.h,
 		LiveAddr: -1, ScreenAddr: e.ScreenAddr, pal: e.pal, ink: e.ink, paper: e.paper, chr: e.chr,
 		hits: map[string]*hit{}, owner: o, shared: o.shared,
@@ -242,7 +272,7 @@ func (e *Editor) Fork() *Editor {
 // NewEditor makes an editor for a model: *gfx.Charset, *gfx.TextScreen,
 // *gfx.SpriteSet or *gfx.Bitmap.
 func NewEditor(tr Translator, model any) (*Editor, error) {
-	e := &Editor{tr: tr, LiveAddr: -1, ScreenAddr: live.ScreenRAM, pal: &screen.Pepto, ink: 1, chr: 1,
+	e := &Editor{ring: -1, tr: tr, LiveAddr: -1, ScreenAddr: live.ScreenRAM, pal: &screen.Pepto, ink: 1, chr: 1,
 		hits: map[string]*hit{}}
 	e.mux.sel, e.mux.line = -1, -1
 	e.shared = &sharedGen{}
@@ -321,15 +351,21 @@ func (e *Editor) Conflict() *gfx.Conflict { return e.conflict }
 
 // MarkSaved remembers the current state as the saved one.
 func (e *Editor) MarkSaved() {
-	e.savedDepth = e.h.UndoDepth()
+	e.savedID = e.h.StepID()
 	e.savedStruct = false
 }
 
 // Modified reports whether the asset differs from the last save.
-func (e *Editor) Modified() bool { return e.h.UndoDepth() != e.savedDepth }
+func (e *Editor) Modified() bool { return e.h.StepID() != e.savedID }
 
 // Rev changes whenever the asset or what is drawn of it changed.
 func (e *Editor) Rev() int { return e.rev }
+
+// CanUndo says whether Undo has a change to revert.
+func (e *Editor) CanUndo() bool { return e.h.UndoSteps() > 0 }
+
+// CanRedo says whether Redo has a change to apply again.
+func (e *Editor) CanRedo() bool { return e.h.RedoDepth() > 0 }
 
 // Undo reverts the last change.
 func (e *Editor) Undo() bool {

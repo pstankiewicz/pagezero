@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"os"
+	"pagezero/internal/localhist"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -70,6 +71,19 @@ type gitRow struct {
 
 type gitPanel struct {
 	visible bool
+	// selRow is the selected row drawn in the last frame; clicks tell a
+	// double click on a row.
+	selRow image.Rectangle
+	clicks rowClicks
+	// listRows is how many list rows fit in the height the shell gives the
+	// panel; 0 means gitRows.
+	listRows int
+	// footExtra is how many rows beyond the first the buttons under the
+	// list take in a narrow panel.
+	footExtra int
+	// opExtra is how many rows above its buttons the banner of an operation in
+	// progress needs for its text (0 when the text fits beside them).
+	opExtra int
 	// mouse is where the pointer is over the panel (mouseIn), for the
 	// hover look of its buttons.
 	mouse    image.Point
@@ -93,7 +107,9 @@ type gitPanel struct {
 	// panel offers Merge and Rebase.
 	diverged bool
 
-	branches     []gitrepo.Branch
+	branches []gitrepo.Branch
+	// branchesRead: the Branches tab got its first result since the last reset.
+	branchesRead bool
 	bsel, btop   int
 	commits      []gitrepo.Commit
 	histRef      string // the branch the history shows; "" is the current one
@@ -106,11 +122,17 @@ type gitPanel struct {
 	mods         []gitrepo.Submodule
 	msel, mtop   int
 	msg          widget.Editor
+	amendTag     hit  // the keyboard stop of the Amend toggle
+	amendFocus   bool // focus the Amend stop at the next frame
+	drawAmend    bool // the button being drawn is the Amend toggle
+	listFocus    bool // focus the list at the next frame (leaving the message box)
 	amend        bool
 	amendedPush  bool // the push that follows is of an amended commit
 	commitFocus  bool
 	note         string
 	noteBad      bool
+	noteLines    []string // the note wrapped to the panel width
+	noteRows     int      // rows the note takes now
 	errText      string
 	zones        []zone
 	tag          hit
@@ -193,6 +215,7 @@ func (gp *gitPanel) reset(root string) {
 	gp.gen++
 	gp.root, gp.state, gp.client, gp.st, gp.rows = root, gpsUnknown, nil, nil, nil
 	gp.branches, gp.commits, gp.moreCommits, gp.tags, gp.stashes = nil, nil, false, nil, nil
+	gp.branchesRead = false
 	gp.sel, gp.top, gp.bsel, gp.btop, gp.csel, gp.ctop = 0, 0, 0, 0, 0, 0
 	gp.tsel, gp.ttop, gp.ssel, gp.stop = 0, 0, 0, 0
 	gp.mods, gp.msel, gp.mtop = nil, 0, 0
@@ -323,7 +346,7 @@ func (s *state) gitApplyRefresh(gen uint64, tab gitTab, v any, err error) {
 	gp.st = d.st
 	gp.buildRows()
 	if tab == gitTabBranches {
-		gp.branches = d.branches
+		gp.branches, gp.branchesRead = d.branches, true
 		gp.bsel = min(gp.bsel, max(len(gp.branches)-1, 0))
 	}
 	if tab == gitTabHistory {
@@ -403,6 +426,21 @@ func (s *state) gitErrText(err error) string {
 	}
 	if ge.Reason == "behind" {
 		return s.tr.T("git_err_push_behind")
+	}
+	if op, ok := strings.CutPrefix(ge.Reason, "stash_files:"); ok {
+		if op == "pop" {
+			return s.tr.TF("git_err_stash_files_pop", map[string]any{"Files": ge.Msg})
+		}
+		return s.tr.TF("git_err_stash_files_apply", map[string]any{"Files": ge.Msg})
+	}
+	if op, ok := strings.CutPrefix(ge.Reason, "stash_conflict:"); ok {
+		count, files, _ := strings.Cut(ge.Msg, "\n")
+		n, _ := strconv.Atoi(count)
+		d := map[string]any{"Count": n, "Files": files}
+		if op == "pop" {
+			return s.tr.TF("git_err_stash_conflict_pop", d)
+		}
+		return s.tr.TF("git_err_stash_conflict_apply", d)
 	}
 	if ge.Reason == "conflicts" {
 		return s.tr.TF("git_err_pull_conflicts", map[string]any{"Count": ge.Msg})
@@ -571,9 +609,13 @@ func (s *state) gitDiscard(r gitRow) {
 		msg = s.tr.TF("git_discard_untracked_message", map[string]any{"Name": e.Path})
 	}
 	untracked := r.group == ggUntracked
+	if fi, err := os.Stat(filepath.Join(s.gp.root, filepath.FromSlash(e.Path))); err == nil && fi.Mode().IsRegular() && fi.Size() > localhist.MaxFileBytes {
+		msg += s.tr.TF("git_discard_nocopy", map[string]any{"MB": localhist.MaxFileBytes >> 20})
+	}
 	s.showModal(s.tr.T("git_discard_title"), msg,
 		modalBtn{label: s.tr.T("git_discard_yes"), danger: true, act: func() {
 			s.gitJob("checkout", s.tr.TF("git_ok_discard", map[string]any{"Name": e.Path}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+				s.histKeepFileMode(filepath.Join(c.Root, filepath.FromSlash(e.Path)), localhist.ActionDiscard, true)
 				if untracked {
 					return noValue(c.DiscardUntracked(ctx, []string{e.Path}))
 				}
@@ -620,6 +662,9 @@ func (s *state) gitOpenDiff(r gitRow) {
 			od := s.gitOpenText(title, t)
 			if grp != ggUntracked && grp != ggConflict {
 				od.gitDiff = &gitDiffInfo{path: e.Path, staged: grp == ggStaged}
+			}
+			if src, ok := assetSrcOfEntry(e, grp); ok {
+				s.attachAssetDiff(od, src)
 			}
 		}
 	})
@@ -810,12 +855,9 @@ func (s *state) gitUnsavedDocs() []string {
 // (the status says which).
 func (s *state) gitSaveDocs() bool {
 	for _, d := range s.gitRepoDocs() {
-		if err := d.doc.Save(); err != nil {
-			s.gitNote(s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": s.osErrText(err)}), true)
-			return false
+		if !s.saveDoc(d) {
+			return false // a question or an error; saveDoc says which
 		}
-		s.symSaved(d)
-		s.scriptSaved(d)
 	}
 	return true
 }
@@ -905,15 +947,90 @@ func (s *state) gitCancel() {
 	}
 }
 
+// maxAbortCopies bounds how many files an Abort keeps a local history copy of.
+const maxAbortCopies = 500
+
+// abortFiles lists the files whose index or working tree differs from HEAD
+// (conflicted, staged and changed ones, each once): what an Abort resets.
+func abortFiles(st *gitrepo.Status) []string {
+	if st == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, g := range [][]gitrepo.Entry{st.Conflicted, st.Staged, st.Unstaged} {
+		for _, e := range g {
+			if !seen[e.Path] {
+				seen[e.Path] = true
+				out = append(out, e.Path)
+			}
+		}
+	}
+	return out
+}
+
+// gitOpName is the operation of a half done merge, rebase, cherry-pick or
+// revert in the words of the window.
+func (s *state) gitOpName(op string) string {
+	switch op {
+	case "merge":
+		return s.tr.T("git_op_merge")
+	case "rebase":
+		return s.tr.T("git_op_rebase")
+	case "revert":
+		return s.tr.T("git_op_revert")
+	case "cherry-pick":
+		return s.tr.T("git_op_cherry_pick")
+	}
+	return op
+}
+
 func (s *state) gitAbort() {
 	st := s.gp.st
 	if st == nil || st.Operation == "" {
 		return
 	}
 	op := st.Operation
-	s.showModal(s.tr.T("git_abort_title"), s.tr.TF("git_abort_message", map[string]any{"Op": op}),
+	msg := s.tr.TF("git_abort_message", map[string]any{"Op": s.gitOpName(op)})
+	if n := len(abortFiles(st)); n > 0 {
+		msg += s.tr.TF("git_abort_files", map[string]any{"Count": n})
+		big := 0
+		for i, p := range abortFiles(st) {
+			if i >= maxAbortCopies {
+				break
+			}
+			if fi, err := os.Stat(filepath.Join(s.gp.root, filepath.FromSlash(p))); err == nil && fi.Mode().IsRegular() && fi.Size() > localhist.MaxFileBytes {
+				big++
+			}
+		}
+		switch {
+		case s.lh.off:
+			msg += s.tr.T("git_abort_copies_off")
+		case big > 0:
+			msg += s.tr.TF("git_abort_copies_some", map[string]any{"Count": big, "MB": localhist.MaxFileBytes >> 20})
+		default:
+			msg += s.tr.T("git_abort_copies")
+		}
+		if n > maxAbortCopies && !s.lh.off {
+			msg += s.tr.TF("git_abort_files_cap", map[string]any{"Max": maxAbortCopies})
+		}
+	}
+	if op == "rebase" && st.Replayed > 0 {
+		msg += s.tr.TF("git_abort_replayed", map[string]any{"Count": st.Replayed})
+	}
+	s.showModal(s.tr.T("git_abort_title"), msg,
 		modalBtn{label: s.tr.T("git_abort_yes"), danger: true, act: func() {
 			s.gitJob(op, s.tr.T("git_ok_abort"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+				// The abort resets the index and the files: keep what the
+				// user made of them first (hand-resolved text, staged work).
+				if fresh, err := c.Status(ctx); err == nil {
+					for i, p := range abortFiles(fresh) {
+						if i >= maxAbortCopies {
+							break
+						}
+						s.histKeepFileMode(filepath.Join(c.Root, filepath.FromSlash(p)), localhist.ActionDiscard, true)
+					}
+				}
 				return noValue(c.Abort(ctx, op))
 			}, func(any) { s.gitReloadOpen("") })
 		}},
@@ -1109,4 +1226,21 @@ func (s *state) gitBusy() (string, bool) {
 		return "", false
 	}
 	return j.Name, j.Network
+}
+
+// gitToggleAmend turns "amend the last commit" on or off for the next commit.
+func (s *state) gitToggleAmend() {
+	s.gp.amend = !s.gp.amend
+}
+
+// gitToggleAmendCommand is the command: it shows the Changes tab and puts the
+// keyboard on the Amend toggle, which it flips.
+func (s *state) gitToggleAmendCommand() {
+	s.showGitTab(gitTabChanges)
+	s.gitToggleAmend()
+	if s.gp.amend {
+		s.status = s.tr.T("git_amend_on")
+	} else {
+		s.status = s.tr.T("git_amend_off")
+	}
 }

@@ -12,6 +12,7 @@ func (s *state) registerGitCommands() {
 	d.On(ide.CmdGitToggle, s.toggleGit)
 	d.On(ide.CmdGitRefresh, func() { s.showGitTab(s.gp.tab) })
 	d.On(ide.CmdGitCommit, s.gitCommitCommand)
+	d.On(ide.CmdGitToggleAmend, func() { s.gitNeedPanel(s.gitToggleAmendCommand) })
 	d.On(ide.CmdGitStageAll, func() { s.gitNeedPanel(s.gitStageAll) })
 	d.On(ide.CmdGitUnstageAll, func() { s.gitNeedPanel(s.gitUnstageAll) })
 	d.On(ide.CmdGitFetch, func() { s.gitNeedPanel(s.gitFetch) })
@@ -47,6 +48,9 @@ func (s *state) registerGitCommands() {
 	d.On(ide.CmdGitAbort, func() { s.gitNeedPanel(s.gitAbort) })
 	d.On(ide.CmdGitInit, func() { s.showGitTab(s.gp.tab); s.gitInit() })
 	d.On(ide.CmdGitClone, s.gitClone)
+	d.On(ide.CmdGitToggleVisualDiff, s.assetToggle)
+	d.On(ide.CmdGitNextAssetChange, func() { s.assetStep(1) })
+	d.On(ide.CmdGitPrevAssetChange, func() { s.assetStep(-1) })
 }
 
 // gitNeedPanel runs f once the panel has read the repository: it shows the
@@ -69,6 +73,8 @@ func (s *state) gitCmdTitle(c ide.Command) (string, bool) {
 		return s.tr.T("cmd_git_refresh"), true
 	case ide.CmdGitCommit:
 		return s.tr.T("cmd_git_commit"), true
+	case ide.CmdGitToggleAmend:
+		return s.tr.T("cmd_git_toggleAmend"), true
 	case ide.CmdGitStageAll:
 		return s.tr.T("cmd_git_stageAll"), true
 	case ide.CmdGitUnstageAll:
@@ -127,6 +133,12 @@ func (s *state) gitCmdTitle(c ide.Command) (string, bool) {
 		return s.tr.T("cmd_git_init"), true
 	case ide.CmdGitClone:
 		return s.tr.T("cmd_git_clone"), true
+	case ide.CmdGitToggleVisualDiff:
+		return s.tr.T("cmd_git_toggleVisualDiff"), true
+	case ide.CmdGitNextAssetChange:
+		return s.tr.T("cmd_git_nextAssetChange"), true
+	case ide.CmdGitPrevAssetChange:
+		return s.tr.T("cmd_git_prevAssetChange"), true
 	}
 	return "", false
 }

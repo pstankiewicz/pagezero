@@ -84,6 +84,9 @@ type Deps struct {
 	UltimateVersion func(ctx context.Context, cfg ultimate.Config) (string, error)
 	// UltimateCheck resets the machine and runs a tiny program on it.
 	UltimateCheck func(ctx context.Context, cfg ultimate.Config) (string, error)
+	// Hardware holds the calls to a TeensyROM, a card folder and OpenCBM; nil
+	// fields mean the real ones (see hardware.go).
+	Hardware HardwareDeps
 	// Secrets is the credential store of the Ultimate password. Nil means
 	// none: the password stays where the settings file has it. DefaultDeps
 	// sets the system store.
@@ -100,6 +103,10 @@ type Deps struct {
 	// command line and nothing is watched.
 	WatchBasic   func(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error)
 	StartProgram func(ctx context.Context, s Session, path string) error
+	// SysIO gives the memory and keyboard of a launched emulator, to start a
+	// machine code program that has no BASIC SYS line (see sysstart.go). Nil
+	// means such a program is not started for the user.
+	SysIO func(s Session) (SysIO, error)
 	// StartEntry autostarts a disk image through the monitor with the file
 	// number VICE counts from 1 (Job.ProgramEntry).
 	StartEntry func(ctx context.Context, s Session, path string, entry uint16) error
@@ -173,6 +180,7 @@ func DefaultDeps() Deps {
 		WatchBasic:   watchBasic,
 		WatchMachine: watchMachine,
 		StartProgram: startProgram,
+		SysIO:        monitorSysIOOf,
 		StartEntry:   startEntry,
 		TypeGuest:    typeGuest,
 	}
@@ -321,6 +329,10 @@ type Job struct {
 	// Ultimate sends the built file to the Ultimate set in the user settings
 	// instead of starting VICE. It cannot be combined with Debug.
 	Ultimate bool
+	// Hardware sends the built file to real hardware other than an Ultimate
+	// (see hardware.go); HWFolder is the card folder of HWSDCard.
+	Hardware HWKind
+	HWFolder string
 	// Rebuild builds the target again even when its inputs did not change
 	// (the incremental build cache is ignored, then refreshed).
 	Rebuild bool
@@ -383,6 +395,7 @@ const (
 	KindSnapshotRestored      // a VICE snapshot was restored, Status.Snapshot
 	KindSnapshotFailed        // saving or restoring a snapshot failed, Status.Err
 	KindC64Only               // the project is for another machine and asked for what only a C64 does (Status.C64Only, MachineName)
+	KindHardware              // something with real hardware happened, Status.HW says what
 	KindReloadRefused         // Apply Changes found the change unsafe and wrote nothing (the program runs on), Status.Reload.Reason says why
 )
 
@@ -392,6 +405,7 @@ const (
 	C64OnlyDialect    = "dialect"     // a BASIC extension (Status.DialectName)
 	C64OnlyBasicDebug = "basic-debug" // debugging a BASIC program
 	C64OnlyUltimate   = "ultimate"    // sending to an Ultimate
+	C64OnlyHardware   = "hardware"    // sending to a TeensyROM or writing a 1541 disk
 	C64OnlyNotPRG     = "not-prg"     // running a disk image or cartridge in x16emu or xmega65, which take a PRG
 	C64OnlyMEGA65Net  = "mega65-net"  // debugging in xmega65 on Windows without the user's consent to its network port
 )
@@ -438,6 +452,9 @@ type Status struct {
 	// For KindNoVice: the settings key ("vice.c64") and the settings file.
 	SettingsKey, SettingsPath string
 
+	// For KindHardware: what happened (see hardware.go).
+	HW HWStatus
+
 	// For KindSent: what was sent. For KindTestOK: the API version.
 	Sent    ultimate.Kind
 	Version string
@@ -470,6 +487,20 @@ type Status struct {
 	// RuntimeSeq grows with each.
 	Runtime    []RuntimeEvent
 	RuntimeSeq uint64
+	// SysStart is the address a machine code program without a BASIC SYS line
+	// was started at (by typing SYS), when SysStarted. NoStart is set when
+	// such a program was not started and the user has to do it.
+	SysStart   uint16
+	SysStarted bool
+	NoStart    bool
+	// SysUnder is set with NoStart when the program loads where SYS cannot
+	// start it (zero page, stack, ROM, I/O); SysStart is that address.
+	// SysWaiting is set while PageZero waits for the program to load.
+	SysUnder   bool
+	SysWaiting bool
+	// ReleaseFailed is set while a run starts a fresh emulator because the
+	// old one's watch would not let go of it.
+	ReleaseFailed bool
 
 	// X16 is set when the last run went to x16emu (a Commander X16
 	// project) rather than VICE: KindLaunching, KindRunning, KindExited,
@@ -532,13 +563,17 @@ type Controller struct {
 	deps       Deps
 	wake       func()
 
-	mu     sync.Mutex
-	runGen uint64 // grows with every watched BASIC run (basicrun.go)
-	st     Status
-	busy   bool
-	cancel context.CancelFunc
-	sess   *live
-	shut   bool
+	mu      sync.Mutex
+	stopGen uint64 // grows with every Stop and every launch; a late Stopped checks it
+	runGen  uint64 // grows with every watched BASIC run (basicrun.go)
+	// faultGen is the runGen of the last machine code run whose watch
+	// reported an error (machinerun.go): its emulator is not reused.
+	faultGen uint64
+	st       Status
+	busy     bool
+	cancel   context.CancelFunc
+	sess     *live
+	shut     bool
 
 	// mon is held by every job that talks to a plain run's emulator through
 	// the binary monitor and then lets the CPU run (Resume): live memory
@@ -558,6 +593,9 @@ type Controller struct {
 	// Breakpoints are the breakpoints of the project session. They outlive
 	// debug sessions; the UI edits them and calls SyncBreakpoints.
 	Breakpoints Breakpoints
+	// Bookmarks are the bookmarks of the window; the UI goroutine alone uses
+	// them.
+	Bookmarks Bookmarks
 	// Watches are the watch expressions of the project session; DataMarks
 	// the ranges the user marked as data, code or text in the disassembly.
 	Watches   Watches
@@ -594,6 +632,7 @@ func (c *Controller) Start(job Job) error {
 		return ErrBusy
 	}
 	c.busy = true
+	c.stopGen++ // a Stop still ending its emulator must not publish over this run
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
 	c.mu.Unlock()
@@ -612,6 +651,8 @@ func (c *Controller) Stop() bool {
 	if l != nil {
 		l.byUs.Store(true)
 	}
+	c.stopGen++
+	gen := c.stopGen
 	c.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -625,7 +666,18 @@ func (c *Controller) Stop() bool {
 			c.captureWindow(l)
 			l.closeWatch()
 			_ = l.sess.Stop()
-			c.publish(func(st *Status) { st.Kind = KindStopped; st.Debug = DebugStatus{} }, false)
+			// Only when nothing newer started while the emulator was ending.
+			c.mu.Lock()
+			current := c.stopGen == gen && c.sess == nil
+			c.mu.Unlock()
+			if current {
+				c.publish(func(st *Status) {
+					if c.stopGen == gen {
+						st.Kind = KindStopped
+						st.Debug = DebugStatus{}
+					}
+				}, false)
+			}
 		}()
 	}
 	return cancel != nil || l != nil
@@ -719,6 +771,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			return func(st *Status) { st.Kind = KindC64Only; st.C64Only = C64OnlyUltimate; st.MachineName = name }
 		}
 	}
+	if job.Hardware != "" {
+		job.Run, job.Debug, job.Ultimate = false, false, false
+		if k := c.hardwareRefused(job); k != nil {
+			return k
+		}
+	}
 	set, err := c.deps.LoadSettings()
 	if err != nil {
 		return fail(err)
@@ -805,6 +863,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		st.Diagnostics = res.Diagnostics
 		st.DiagSeq++
 		st.Errors, st.Warnings = errs, warns
+	}
+	if job.Hardware != "" && res.OK {
+		c.publish(built, false)
+		return c.sendHardware(ctx, set, job, res)
 	}
 	if job.Ultimate && res.OK {
 		c.publish(built, false)
@@ -949,7 +1011,15 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		st.X16, st.MEGA65 = false, false
 		st.Runtime = nil
 		st.RuntimeSeq++
+		st.SysStarted, st.NoStart, st.SysUnder, st.SysWaiting = false, false, false, false
+		st.ReleaseFailed = false
+		st.Debug = DebugStatus{} // the session of an earlier debug run is over
 	}, false)
+	sysT := sysTarget{}
+	if c.deps.SysIO != nil && (job.Run || job.Debug) {
+		sysT = sysTargetOf(res, mach)
+	}
+	sysDone := false // the program was started by SYS in this run
 	// A plain run of a BASIC program is watched for its run time errors:
 	// VICE starts without it, the watch sets its checkpoints, and then the
 	// program starts.
@@ -959,6 +1029,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	watchedMC := job.Run && !job.Debug && mach.IsC64() && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
 		strings.EqualFold(filepath.Ext(res.Output), ".prg")
 	cfg.JamMonitor = watchedMC
+	// A disk written by an IRQ loader runs code on the drive: true drive
+	// emulation on, and a fresh emulator (the drive keeps its state).
+	cfg.TrueDrive = res.Loader != ""
 	// A watched run and a debug session start VICE without the program and
 	// autostart it through the monitor once their checkpoints are set; a PRG
 	// is injected then too, as at launch, not loaded from the emulated
@@ -980,9 +1053,18 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// through the monitor instead.
 	sig := launchSig(cfg, res, loader)
 	var reused *live
-	if (set.Emulator.Reuse || job.Restart) && !job.Debug && loader == "" && !isCartRun(res) && res.Guest == nil && c.deps.StartProgram != nil {
-		if l := c.reusable(); l != nil && l.sig == sig {
-			reused = l
+	// Only the run right after a fault starts fresh; this run, watched or
+	// not, ends that state.
+	faulted := c.takeFault()
+	if (set.Emulator.Reuse || job.Restart) && !job.Debug && loader == "" && res.Loader == "" && !isCartRun(res) && res.Guest == nil && c.deps.StartProgram != nil {
+		// The watch of the last run lets go of the monitor's events first;
+		// when it cannot, a fresh emulator is started instead.
+		if l := c.reusable(); l != nil && l.sig == sig && !faulted {
+			if c.releaseWatch(ctx, l) == nil {
+				reused = l
+			} else {
+				c.publish(func(st *Status) { st.ReleaseFailed = true }, false)
+			}
 		}
 	}
 	if reused != nil {
@@ -1122,8 +1204,21 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if watchedMC {
 		c.mon.Lock()
 		mwatch := c.startMachineWatch(ctx, sess, res)
-		err := c.deps.StartProgram(ctx, sess, res.Output)
-		c.mon.Unlock()
+		var err error
+		if sysT.Need && c.deps.SysIO != nil {
+			// The wait for the load runs without c.mon, each monitor call
+			// taking it on its own.
+			sysDone, err = c.startWithSys(ctx, sess, sysT, func() error { return c.deps.StartProgram(ctx, sess, res.Output) })
+			if errors.Is(err, errSysGone) {
+				if mwatch != nil {
+					mwatch.Close()
+				}
+				return c.goneStatus(sess)
+			}
+		} else {
+			err = c.deps.StartProgram(ctx, sess, res.Output)
+			c.mon.Unlock()
+		}
 		if err != nil {
 			if mwatch != nil {
 				mwatch.Close()
@@ -1221,9 +1316,13 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	c.mu.Unlock()
 	c.publish(func(st *Status) {
 		st.Kind = KindRunning
+		st.ReleaseFailed = false
+		st.Debug = DebugStatus{}
 		if l.dbg != nil {
 			st.Debug = l.dbg.Status()
 		}
+		st.SysStart, st.SysStarted, st.SysUnder, st.SysWaiting = sysT.Addr, sysDone, sysT.Under, false
+		st.NoStart = sysT.Hint || (sysT.Need && !sysDone && l.dbg == nil)
 	}, false)
 	if reused == nil {
 		go c.watch(l)
@@ -1233,25 +1332,81 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	if l.dbg != nil {
 		// Now the program starts: the points are in place.
-		actx, acancel := context.WithTimeout(ctx, callTimeout)
 		so := startOptions(res, mach)
 		so.Inject = loader != ""
 		var err error
 		if res.Language == project.LangCart {
+			actx, acancel := context.WithTimeout(ctx, callTimeout)
 			err = l.dbg.sess.Reset(actx, true)
+			acancel()
+		} else if sysT.Need {
+			// No BASIC SYS line: hold the watchpoints back until the CPU
+			// reaches the load address, then start it there.
+			so.StartAddr, so.HasStartAddr = sysT.Addr, true
+			sysDone, err = sysStart(ctx, debugSysIO{l.dbg.sess}, sysT, func() error {
+				actx, acancel := context.WithTimeout(ctx, callTimeout)
+				defer acancel()
+				return l.dbg.sess.Autostart(actx, res.Output, so)
+			}, c.sysWaiting, l.sess.Exited())
 		} else {
+			actx, acancel := context.WithTimeout(ctx, callTimeout)
 			err = l.dbg.sess.Autostart(actx, res.Output, so)
+			acancel()
 		}
-		acancel()
 		if err != nil {
 			c.endSession()
+			if errors.Is(err, errSysGone) {
+				return c.goneStatus(l.sess)
+			}
 			if ctx.Err() != nil {
 				return cancelled
 			}
 			return fail(fmt.Errorf("starting the program: %w", err))
 		}
+		if sysT.Need {
+			c.publish(func(st *Status) {
+				st.SysStart, st.SysStarted, st.NoStart, st.SysWaiting = sysT.Addr, sysDone, !sysDone, false
+			}, false)
+		}
 	}
 	return nil
+}
+
+// startWithSys starts a machine code program that has no BASIC SYS line:
+// launch loads it, then SYS is typed (see sysStart). It reports whether it
+// did; when the emulator cannot be driven, launch alone runs and the user is
+// told to start the program.
+func (c *Controller) startWithSys(ctx context.Context, sess Session, t sysTarget, launch func() error) (bool, error) {
+	defer c.mon.Unlock() // c.mon is held on entry and not on return
+	x, err := c.deps.SysIO(sess)
+	if err != nil {
+		return false, launch()
+	}
+	if err := sysArm(ctx, x, t); err != nil {
+		return false, err
+	}
+	if err := launch(); err != nil {
+		return false, err
+	}
+	c.mon.Unlock()
+	defer c.mon.Lock()
+	return sysWait(ctx, lockedSysIO{x, &c.mon}, t, c.sysWaiting, sess.Exited())
+}
+
+// goneStatus is the status change for an emulator that ended by itself while
+// the program was loading: what the exit watcher publishes for it.
+func (c *Controller) goneStatus(sess Session) func(*Status) {
+	err := sess.ExitErr()
+	if err == nil {
+		return func(st *Status) { st.Kind = KindExited; st.Debug = DebugStatus{}; st.SysWaiting = false }
+	}
+	crashed := c.crashed(err, sess.Output())
+	return func(st *Status) { crashed(st); st.Debug = DebugStatus{}; st.SysWaiting = false }
+}
+
+// sysWaiting tells the status that the program is being waited for.
+func (c *Controller) sysWaiting() {
+	c.publish(func(st *Status) { st.SysWaiting = true }, false)
 }
 
 // missingDialect says why a program's BASIC extension cannot be loaded.

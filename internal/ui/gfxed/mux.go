@@ -27,16 +27,17 @@ const MaxMuxPlacements = 256
 type MuxPlacement struct{ Sprite, X, Y int }
 
 type muxState struct {
-	open    bool
-	system  gfx.MuxSystem
-	yscroll int
-	noBad   bool
-	places  []MuxPlacement
-	sel     int // the selected placement, -1 for none
-	line    int // the clicked raster line, -1 for none
-	first   int // the first raster line drawn
-	listTop int // the first placement listed
-	gen     int // changes with the placements and the options
+	open     bool
+	system   gfx.MuxSystem
+	yscroll  int
+	noBad    bool
+	places   []MuxPlacement
+	sel      int // the selected placement, -1 for none
+	line     int // the clicked raster line, -1 for none
+	first    int // the first raster line drawn
+	listTop  int // the first placement listed
+	selShown int // the selection the list was last scrolled to
+	gen      int // changes with the placements and the options
 
 	res    *gfx.MuxResult
 	resKey muxKey
@@ -246,6 +247,7 @@ func (e *Editor) layoutMux(gtx layout.Context, th *material.Theme, r image.Recta
 	e.muxAnalyse()
 	pad := gtx.Dp(6)
 	e.cMux = e.muxCtls(e.cMux[:0])
+	e.grp = grpMux
 	y := e.flow(gtx, th, image.Rect(r.Min.X+pad, r.Min.Y+pad, r.Max.X-pad, r.Max.Y), ctlH(gtx), e.cMux) + pad
 
 	// The summary.
@@ -296,6 +298,18 @@ func (e *Editor) muxList(gtx layout.Context, th *material.Theme, lr image.Rectan
 			}
 		}
 	}
+	if m.selShown != m.sel {
+		// The selection moved (keys, Add): the list shows it.
+		m.selShown = m.sel
+		if m.sel >= 0 {
+			if m.sel < m.listTop {
+				m.listTop = m.sel
+			} else if m.sel >= m.listTop+rows {
+				m.listTop = m.sel - rows + 1
+			}
+			m.listTop = min(max(m.listTop, 0), max(len(m.places)-rows, 0))
+		}
+	}
 	fill(gtx, lr, colBase())
 	hl := map[int]bool{}
 	for _, i := range m.hl {
@@ -316,6 +330,70 @@ func (e *Editor) muxList(gtx layout.Context, th *material.Theme, lr image.Rectan
 		text(gtx, th, e.tr.TF("gfx_mux_place", map[string]any{"N": i + 1, "Sprite": p.Sprite, "Y": p.Y}),
 			row.Min.Add(image.Pt(4, 2)), colText(), 11)
 	}
+	e.grp = grpMuxList
+	e.scrollTo = nil
+	e.ringAdd(gtx, lr, &ctl{id: "mlist", kind: cMuxList, act: actMuxListEnter}, max(gtx.Dp(2), 1))
+}
+
+// actMuxListEnter (Enter on the list) selects the raster line the selected
+// placement starts on, so the graph shows what is there.
+func actMuxListEnter(e *Editor, _ int) {
+	if i := e.mux.sel; i >= 0 && i < len(e.mux.places) {
+		e.MuxSelectLine(min(e.mux.places[i].Y, e.mux.system.Lines()-1))
+	}
+}
+
+// muxKey takes an arrow, Home or End while the ring is on the list (Up,
+// Down) or on the graph (Left, Right). The other arrows do nothing there.
+func (e *Editor) muxKey(gtx layout.Context, kind ctlKind, name key.Name) {
+	m := &e.mux
+	switch kind {
+	case cMuxList:
+		n := len(m.places)
+		if n == 0 {
+			return
+		}
+		to := m.sel
+		switch name {
+		case key.NameUpArrow:
+			to = max(m.sel-1, 0)
+		case key.NameDownArrow:
+			to = min(m.sel+1, n-1)
+		case key.NameHome:
+			to = 0
+		case key.NameEnd:
+			to = n - 1
+		}
+		if m.sel < 0 && (name == key.NameUpArrow || name == key.NameDownArrow) {
+			to = 0
+		}
+		e.MuxSelect(to)
+	case cMuxGraph:
+		lines := m.system.Lines()
+		to := m.line
+		switch name {
+		case key.NameLeftArrow:
+			to = max(m.line-1, 0)
+		case key.NameRightArrow:
+			to = min(m.line+1, lines-1)
+		case key.NameHome:
+			to = 0
+		case key.NameEnd:
+			to = lines - 1
+		}
+		if m.line < 0 && (name == key.NameLeftArrow || name == key.NameRightArrow) {
+			to = m.first
+		}
+		e.MuxSelectLine(to)
+		if vis := max(m.graph.Dx()/max(m.lineW, 1), 1); to >= 0 {
+			if to < m.first {
+				m.first = to
+			} else if to >= m.first+vis {
+				m.first = to - vis + 1
+			}
+		}
+	}
+	gtx.Execute(op.InvalidateCmd{})
 }
 
 func (e *Editor) muxGraph(gtx layout.Context, th *material.Theme, gr image.Rectangle) {
@@ -361,6 +439,11 @@ func (e *Editor) muxGraph(gtx layout.Context, th *material.Theme, gr image.Recta
 	// The line of 8 sprites.
 	yEight := top.Max.Y - top.Dy()*gfx.HWSprites/scale
 	fill(gtx, image.Rect(top.Min.X, yEight, top.Max.X, yEight+1), colCell)
+	defer func() {
+		e.grp = grpMuxGraph
+		e.scrollTo = nil
+		e.ringAdd(gtx, gr, &ctl{id: "mgraph", kind: cMuxGraph}, max(gtx.Dp(2), 1))
+	}()
 	if res != nil {
 		cyc := m.system.Cycles()
 		for i := 0; i < vis; i++ {
@@ -441,3 +524,6 @@ func colMuxOK() color.NRGBA    { return theme.Active().OK }
 func colMuxOver() color.NRGBA  { return theme.Active().Error }
 func colMuxCycle() color.NRGBA { return theme.Active().Info }
 func colMuxLow() color.NRGBA   { return theme.Active().Warning }
+
+// MuxSelected returns the selected placement, -1 for none.
+func (e *Editor) MuxSelected() int { return e.mux.sel }

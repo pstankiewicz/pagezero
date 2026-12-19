@@ -52,6 +52,8 @@ type binTab struct {
 	chg   hit // the Change type button
 	note  string
 	lastY int
+
+	fg binFile // what the tab knows of its file on disk (binguard.go)
 }
 
 func (t *binTab) title() string {
@@ -68,7 +70,7 @@ func (s *state) openBin(path string, disasm bool) bool {
 	path = filepath.Clean(path)
 	for _, g := range s.groups() {
 		for i, t := range g.tabs {
-			if t.bt != nil && t.bt.doc.Path == path {
+			if t.bt != nil && sameFile(t.bt.doc.Path, path) {
 				t.bt.setMode(disasm && t.bt.doc.IsPRG())
 				s.activate(g, i)
 				return true
@@ -81,6 +83,7 @@ func (s *state) openBin(path string, disasm bool) bool {
 		return false
 	}
 	bt := &binTab{doc: doc, cpu: s.cpuVariant()}
+	bt.fg.track(path)
 	bt.setMode(disasm && doc.IsPRG())
 	s.insertTab(s.fgroup(), &tab{bt: bt})
 	s.recordRecent(path, false)
@@ -232,7 +235,11 @@ func (s *state) saveBin(t *binTab) bool {
 		s.status = s.tr.T("hex_capped")
 		return false
 	}
-	if err := t.doc.Save(gfxed.WriteFileAtomic); err != nil {
+	b := s.hexSubject(t)
+	if s.binSaveAsks(b) {
+		return false
+	}
+	if err := s.binWrite(b, func() error { return t.doc.Save(gfxed.WriteFileAtomic) }); err != nil {
 		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(t.doc.Path), "Err": s.osErrText(err)})
 		return false
 	}
@@ -252,7 +259,11 @@ func (s *state) binExport(t *binTab) {
 			name := strings.TrimSuffix(filepath.Base(t.doc.Path), filepath.Ext(t.doc.Path)) + ".asm"
 			s.ask1(func() (string, error) { return s.dlg.saveFile(name) }, func(p string) {
 				src := l.ExportSource(tools.ExportOpts{Dialect: d, Name: filepath.Base(t.doc.Path)})
-				if err := gfxed.WriteFileAtomic(filepath.Clean(p), []byte(src)); err != nil {
+				cp := filepath.Clean(p)
+				if err := s.guardedWriteFile(cp, []byte(src), 0o644); err != nil {
+					if isWriteRefused(err) {
+						return
+					}
 					s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 					return
 				}
@@ -434,6 +445,9 @@ func (s *state) drawDisasmRow(gtx layout.Context, t *binTab, idx, y, rowH, cw in
 	c := tok().Text
 	if ln.Kind != tools.LineCode {
 		c = tok().TextSecondary
+	}
+	if idx >= lo && idx <= hi {
+		c = tok().OnSelection(c)
 	}
 	txt := fmt.Sprintf("$%04X  %-9s %-6s %s", ln.Addr, bs.String(), label, l.Text(ln))
 	s.monoText(gtx, image.Pt(x0, y), txt, sp, c, w)

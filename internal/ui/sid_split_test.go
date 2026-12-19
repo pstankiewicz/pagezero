@@ -103,3 +103,38 @@ func TestSIDSessionClampsThePanelHeight(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+func TestSIDHVSCClickSelectsTheRowAndDoubleClickPlays(t *testing.T) {
+	r := newSIDRig(t)
+	*r.hvsc = fakeHVSC(t)
+	r.s.sidShow(sidTabHVSC)
+	u := &r.s.sid
+	h := &u.hv
+	r.waitSID("the index", func() bool { return h.state == hvscReady })
+	r.frame()
+	r.frame()
+	c := u.ctlByID("row2")
+	if c == nil {
+		t.Fatal("no row2 control")
+	}
+	click := func() {
+		x := float32(r.s.mainOrg.X + c.r.Min.X + 20)
+		y := float32(r.panelTop() + c.r.Min.Y + c.r.Dy()/2)
+		for _, k := range []pointer.Kind{pointer.Move, pointer.Press, pointer.Release} {
+			r.router.Queue(pointer.Event{Kind: k, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(x, y)})
+			r.frame()
+		}
+	}
+	click()
+	if h.sel != 2 {
+		t.Fatalf("one click selected row %d, want 2", h.sel)
+	}
+	if u.sess != nil {
+		t.Fatal("one click played a tune")
+	}
+	click()
+	r.waitSID("playing", func() bool { return u.sess != nil })
+	if u.focusID != "list" {
+		t.Errorf("focus %q after a click on a row", u.focusID)
+	}
+}

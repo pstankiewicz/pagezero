@@ -82,6 +82,7 @@ type exWin struct {
 	// each filter's button was drawn, ddRows and ddScrim take the pointer.
 	dd, ddSel int
 	ddOn      bool
+	ring      dlgRing
 	ddAnchor  [3]image.Rectangle
 	ddRows    []*hit
 	ddScrim   hit
@@ -112,6 +113,7 @@ func (s *state) openExamples() {
 		}
 	}
 	w.open, w.focus, w.ddOn = true, true, false
+	w.ring.reset()
 	if !w.restored {
 		w.restored = true
 		s.exRestore()
@@ -229,8 +231,7 @@ func (w *exWin) refilter() {
 		}
 		w.shown = append(w.shown, e)
 	}
-	w.sel = min(w.sel, len(w.shown)-1)
-	w.sel = max(w.sel, 0)
+	w.sel = clampSel(w.sel, len(w.shown))
 	w.prevKey = ""
 }
 
@@ -387,8 +388,8 @@ func (s *state) exRun() {
 	s.openFolderThen(dir, func() { s.disp.Do(ide.CmdRun) })
 }
 
-func (s *state) exButton(gtx layout.Context, h *hit, r image.Rectangle, label string, sp unit.Sp, def bool, act func()) {
-	s.dialogBtn(gtx, h, r, label, sp, def, act)
+func (s *state) exButton(gtx layout.Context, h *hit, r image.Rectangle, label string, sp unit.Sp, def, off bool, act func()) {
+	s.ringDialogBtnOff(gtx, &s.exw.ring, h, r, label, sp, def, off, act)
 }
 
 func (s *state) layoutExamples(gtx layout.Context) {
@@ -399,6 +400,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &w.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 	if w.focus {
 		w.focus = false
 		gtx.Execute(key.FocusCmd{Tag: &w.search})
@@ -413,8 +415,9 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	for _, n := range exDDKeys {
 		fs = append(fs, key.Filter{Focus: &w.search, Name: n, Required: exDDMod()})
 	}
-	if w.ddOn {
-		fs = append(fs, key.Filter{Focus: &w.search, Name: key.NameReturn}, key.Filter{Focus: &w.search, Name: key.NameEnter})
+	fs = append(fs, key.Filter{Focus: &w.search, Name: key.NameReturn}, key.Filter{Focus: &w.search, Name: key.NameEnter})
+	if !w.ddOn {
+		fs = append(fs, w.ring.filters(&w.search)...)
 	}
 	for {
 		ev, ok := gtx.Event(fs...)
@@ -423,6 +426,9 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		}
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
+			continue
+		}
+		if !w.ddOn && w.ring.handle(gtx, ke) {
 			continue
 		}
 		if ke.Modifiers.Contain(exDDMod()) {
@@ -439,9 +445,9 @@ func (s *state) layoutExamples(gtx layout.Context) {
 			case key.NameEscape:
 				w.ddOn = false
 			case key.NameUpArrow:
-				w.ddSel = max(w.ddSel-1, 0)
+				w.ddSel = clampSel(w.ddSel-1, len(list))
 			case key.NameDownArrow:
-				w.ddSel = min(w.ddSel+1, len(list)-1)
+				w.ddSel = clampSel(w.ddSel+1, len(list))
 			case key.NameReturn, key.NameEnter:
 				s.exPickDD(w.ddSel)
 			}
@@ -451,10 +457,13 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		case key.NameEscape:
 			s.closeExamples()
 			return
+		case key.NameReturn, key.NameEnter:
+			s.exOpenAsProject() // Enter runs the default button
+			return
 		case key.NameUpArrow:
-			w.sel = max(w.sel-1, 0)
+			w.sel = clampSel(w.sel-1, len(w.shown))
 		case key.NameDownArrow:
-			w.sel = min(w.sel+1, len(w.shown)-1)
+			w.sel = clampSel(w.sel+1, len(w.shown))
 		}
 	}
 	for {
@@ -476,6 +485,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	box := image.Rect((win.X-boxW)/2, (win.Y-boxH)/2, (win.X+boxW)/2, (win.Y+boxH)/2)
 	_ = areaS(gtx, &w.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("examples_title")))
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("examples_title"), titleSp, tok().Text, boxW)
@@ -491,15 +501,20 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	}
 	sr := image.Rect(x0, y, x0+gtx.Dp(240), y+btnH)
 
+	w.ring.field(gtx, &w.search)
 	s.barInput(gtx, &w.search, sr, s.tr.T("examples_search"), false)
-	bx := sr.Max.X + gap
+	bx, fy := sr.Max.X+gap, y
 	for i, lab := range []string{s.tr.T("examples_machine"), s.tr.T("examples_language"), s.tr.T("examples_topic")} {
 		idx, list := w.exFilter(i)
 		label := lab + ": " + name(list, *idx)
 		bw := s.textW(gtx, label, smallSp) + 2*gtx.Dp(10) + gtx.Dp(18)
-		r := image.Rect(bx, y, bx+bw, y+btnH)
+		if bx+bw > box.Max.X-pad && bx > x0 {
+			// Not enough room in the row: the filter goes to the next row.
+			bx, fy = x0, fy+btnH+gap
+		}
+		r := image.Rect(bx, fy, bx+bw, fy+btnH)
 		w.ddAnchor[i] = r
-		if s.btn(gtx, s.btnFor(&w.bFilter[i]), r, btnSpec{label: label, icon: icons.ChevronDown, textSp: smallSp, noTip: true, on: w.ddOn && w.dd == i}) {
+		if s.ringBtn(gtx, &w.ring, &w.bFilter[i], r, btnSpec{label: label, icon: icons.ChevronDown, textSp: smallSp, noTip: true, on: w.ddOn && w.dd == i}) {
 			if w.ddOn && w.dd == i {
 				w.ddOn = false
 			} else {
@@ -508,13 +523,47 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		}
 		bx += bw + gap
 	}
-	y += btnH + gap
+	y = fy + btnH + gap
+
+	// The buttons and the note on what Run does with the files: the note
+	// goes on its own line above the buttons when it does not fit beside
+	// them, and wraps there.
+	vl := s.tr.T("examples_readme")
+	if !w.showSrc {
+		vl = s.tr.T("examples_source")
+	}
+	none := len(w.shown) == 0
+	btns := []struct {
+		h     *hit
+		label string
+		def   bool
+		off   bool // acts on the selected example and nothing is selected
+		act   func()
+	}{
+		{&w.bView, vl, false, none, func() { w.showSrc = !w.showSrc; w.prevKey = "" }},
+		{&w.bOpen, s.tr.T("examples_open"), true, none, s.exOpenAsProject},
+		{&w.bRun, s.tr.T("examples_run"), false, none, s.exRun},
+		{&w.bClose, s.tr.T("examples_close"), false, false, s.closeExamples},
+	}
+	btnsW := 0
+	for _, b := range btns {
+		btnsW += s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(14) + gap
+	}
+	note := s.tr.T("examples_temp_note")
+	noteBeside := s.textW(gtx, note, smallSp) <= box.Max.X-pad-(x0+btnsW)-gap
+	var noteLines []string
+	noteH := 0
+	if !noteBeside {
+		noteLines = s.wrapW(gtx, note, smallSp, boxW-2*pad, 3)
+		noteH = len(noteLines)*s.textH(gtx, smallSp) + gap
+	}
 
 	// The list on the left, the preview on the right.
 	listW := boxW * 2 / 5
-	bottom := box.Max.Y - pad - btnH - gap
+	bottom := box.Max.Y - pad - btnH - gap - noteH
 	lr := image.Rect(x0, y, x0+listW-pad, bottom)
 	outline(gtx, lr, tok().Border)
+	w.sel = clampSel(w.sel, len(w.shown))
 	top := 0
 	if per := lr.Dy() / rowH; w.sel >= per && per > 0 {
 		top = w.sel - per + 1
@@ -559,40 +608,48 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		}
 		py += gap
 		py += s.exShot(gtx, e, image.Pt(px, py), pw, min(gtx.Dp(exShotH), (bottom-py)/2)) + gap
-		lines := s.exPreviewLines()
 		lh := s.textH(gtx, smallSp)
-		for i := 0; i < len(lines) && i < exPreviewLines && py+lh <= bottom; i++ {
-			s.drawText(gtx, image.Pt(px, py), lines[i], smallSp, tok().Text, pw)
-			py += lh
+		// The README is prose: each line wraps by its measured width.
+	preview:
+		for i, l := range s.exPreviewLines() {
+			if i >= exPreviewLines {
+				break
+			}
+			wrapped := []string{l}
+			if !w.showSrc { // source code keeps its lines and indent
+				wrapped = s.wrapW(gtx, l, smallSp, pw, 4)
+				if strings.TrimSpace(l) == "" {
+					wrapped = []string{""}
+				}
+			}
+			for _, wl := range wrapped {
+				if py+lh > bottom {
+					break preview
+				}
+				s.drawText(gtx, image.Pt(px, py), wl, smallSp, tok().Text, pw)
+				py += lh
+			}
 		}
 	}
 
 	// Buttons.
 	by := box.Max.Y - pad - btnH
-	vl := s.tr.T("examples_readme")
-	if !w.showSrc {
-		vl = s.tr.T("examples_source")
-	}
 	bx = x0
-	for _, b := range []struct {
-		h     *hit
-		label string
-		def   bool
-		act   func()
-	}{
-		{&w.bView, vl, false, func() { w.showSrc = !w.showSrc; w.prevKey = "" }},
-		{&w.bOpen, s.tr.T("examples_open"), true, s.exOpenAsProject},
-		{&w.bRun, s.tr.T("examples_run"), false, s.exRun},
-		{&w.bClose, s.tr.T("examples_close"), false, s.closeExamples},
-	} {
+	for _, b := range btns {
 		bw := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(14)
-		s.exButton(gtx, b.h, image.Rect(bx, by, bx+bw, by+btnH), b.label, bodySp, b.def, b.act)
+		s.exButton(gtx, b.h, image.Rect(bx, by, bx+bw, by+btnH), b.label, bodySp, b.def, b.off, b.act)
 		bx += bw + gap
 	}
-	// One line: what Run does with the files.
-	if nw := box.Max.X - pad - bx; nw > gtx.Dp(120) {
-		s.drawText(gtx, image.Pt(bx+gap, by+s.vcenter(gtx, smallSp, btnH)), s.tr.T("examples_temp_note"), smallSp, tok().TextSecondary, nw-gap)
+	if noteBeside {
+		s.drawText(gtx, image.Pt(bx+gap, by+s.vcenter(gtx, smallSp, btnH)), note, smallSp, tok().TextSecondary, box.Max.X-pad-bx-gap)
+	} else {
+		ny := by - noteH + gap/2
+		for _, l := range noteLines {
+			s.drawText(gtx, image.Pt(x0, ny), l, smallSp, tok().TextSecondary, boxW-2*pad)
+			ny += s.textH(gtx, smallSp)
+		}
 	}
+	w.ring.end(gtx)
 	if w.ddOn {
 		s.layoutExamplesDD(gtx, all, bodySp)
 	}

@@ -8,15 +8,14 @@
 package tilegen
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gfx"
 	"pagezero/internal/project"
 )
@@ -156,52 +155,24 @@ func TilesBin(t *gfx.TileMap, planar bool) []byte {
 }
 
 // Write writes the files next to base (the absolute path of the entry's out,
-// with no extension). The folder is made when it is missing. It returns the
-// paths written.
+// with no extension). The folder is made when it is missing. The set is
+// all-or-nothing as far as writing goes: every file is written to a temporary
+// name first, and when one fails the old files stay as they were. It returns
+// the paths written.
 func Write(base string, files []File) ([]string, error) {
 	if err := os.MkdirAll(filepath.Dir(base), 0o755); err != nil {
 		return nil, err
 	}
-	var out []string
-	for _, f := range files {
-		p := base + f.Suffix
-		if err := writeAtomic(p, f.Data); err != nil {
-			return out, err
-		}
-		out = append(out, p)
+	set := make([]fsutil.SetFile, len(files))
+	out := make([]string, len(files))
+	for i, f := range files {
+		out[i] = base + f.Suffix
+		set[i] = fsutil.SetFile{Path: out[i], Data: f.Data}
+	}
+	if err := fsutil.WriteSet(set, 0o644); err != nil {
+		return nil, err
 	}
 	return out, nil
-}
-
-// writeAtomic writes a file through a temporary file in the same folder and a
-// rename.
-func writeAtomic(name string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(name), ".pagezero-*")
-	if err != nil {
-		return err
-	}
-	tn := tmp.Name()
-	ok := false
-	defer func() {
-		if !ok {
-			_ = os.Remove(tn)
-		}
-	}()
-	if _, err := io.Copy(tmp, bytes.NewReader(data)); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tn, 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(tn, name); err != nil {
-		return err
-	}
-	ok = true
-	return nil
 }
 
 func contains(list []string, s string) bool {

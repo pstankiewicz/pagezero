@@ -71,7 +71,10 @@ func (s *state) machineChoice(k machineKind, val string) (on bool, why string, c
 		}
 		return true, "", current
 	case mkVideo:
-		ntsc := s.cfg != nil && s.userSettings().Emulator.NTSC()
+		ntsc := false
+		if s.cfg != nil {
+			ntsc, _ = s.uiFlags()
+		}
 		current = ntsc == (val == "ntsc")
 		switch {
 		case s.ws.Project == nil:

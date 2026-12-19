@@ -181,3 +181,34 @@ func TestRunToCursorNoFileText(t *testing.T) {
 		}
 	}
 }
+
+// A text question with a very long label keeps its field: the label wraps on
+// lines above the field instead of pushing it out.
+func TestAskTextFieldKeepsMinimumWidth(t *testing.T) {
+	r := newDebugRig(t)
+	var ops op.Ops
+	gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(640, 400)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+	r.s.ask("Rename", "x", nil, func(string) {})
+	short := r.s.layoutAsk(gtx).Size.Y
+	if r.s.askTextStacked(gtx, r.s.gfx.ask) || short != gtx.Dp(28) {
+		t.Fatalf("short label: stacked %v, height %d", r.s.askTextStacked(gtx, r.s.gfx.ask), short)
+	}
+	r.s.closeAsk()
+	r.s.ask(strings.Repeat("longname ", 12)[:100], "x", nil, func(string) {})
+	a := r.s.gfx.ask
+	if !r.s.askTextStacked(gtx, a) {
+		t.Fatal("a 100-character label was not wrapped above the field")
+	}
+	if long := r.s.layoutAsk(gtx).Size.Y; long < short+gtx.Dp(12) {
+		t.Fatalf("height %d: the label did not get lines of its own (short %d)", long, short)
+	}
+	// With buttons the row below still holds them inside the strip.
+	r.s.closeAsk()
+	r.s.ask(strings.Repeat("longname ", 12)[:100], "x", []askButton{{label: "Go", act: func() {}}}, func(string) {})
+	a = r.s.gfx.ask
+	stacked, pos, h := r.s.askButtonsLayout(gtx, a, gtx.Dp(28)+60)
+	if stacked || len(pos) != 1 || pos[0].Y < gtx.Dp(28)+60 || pos[0].Y+gtx.Dp(28) > h {
+		t.Fatalf("buttons: stacked %v pos %v h %d", stacked, pos, h)
+	}
+	r.s.closeAsk()
+}

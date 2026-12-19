@@ -106,7 +106,7 @@ func TestEditorMenuDebugItemsAndCondition(t *testing.T) {
 	}
 	// The gutter menu: toggle, then the five about the line.
 	g := r.s.gutterMenu(od, 1)
-	if len(g) != 1+gutterDebugItems {
+	if len(g) != 1+2+gutterDebugItems { // toggle, the two bookmark rows, the line rows
 		t.Fatalf("gutter menu has %d items", len(g))
 	}
 	g[0].act()

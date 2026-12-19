@@ -89,6 +89,16 @@ func SetEditorGitMarkers(path string, on bool) error {
 	return setEditorBool(path, "git_markers", on)
 }
 
+// SetEditorStickyScroll writes "sticky_scroll = on" in the [editor] table.
+func SetEditorStickyScroll(path string, on bool) error {
+	return setEditorBool(path, "sticky_scroll", on)
+}
+
+// SetEditorBreadcrumbs writes "breadcrumbs = on" in the [editor] table.
+func SetEditorBreadcrumbs(path string, on bool) error {
+	return setEditorBool(path, "breadcrumbs", on)
+}
+
 // SetEditorPixelFont writes "pixel_font = on" in the [editor] table.
 func SetEditorPixelFont(path string, on bool) error {
 	return setEditorBool(path, "pixel_font", on)
@@ -153,6 +163,7 @@ func setEditorBool(path, key string, on bool) error {
 // none), lets f change its text and writes the result atomically. Nothing is
 // written when f fails.
 func editSettingsText(path string, f func(text string) (string, error)) error {
+	observeWrite(path)
 	var data []byte
 	fh, err := os.Open(path)
 	switch {
@@ -190,10 +201,11 @@ func editSettingsText(path string, f func(text string) (string, error)) error {
 		os.Remove(name)
 		return fmt.Errorf("settings: %w", err)
 	}
-	if err := os.Rename(name, path); err != nil {
+	if err := renameRetry(name, path); err != nil {
 		os.Remove(name)
 		return fmt.Errorf("settings: %w", err)
 	}
+	notifyWritten(path, out)
 	return nil
 }
 

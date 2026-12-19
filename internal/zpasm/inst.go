@@ -382,7 +382,7 @@ func (a *asm) instr(st *Stmt) {
 		v.wide, v.fwd, v.unk = fl.wide, fl.fwd, fl.unk
 	}
 	if !a.pcSet {
-		a.errTok(st.OpTok, "no program counter defined: use *= first")
+		a.noPC(st.OpTok)
 		return
 	}
 	var mode m6502.Mode

@@ -68,6 +68,14 @@ func (l *List) SetExtra(ps []Problem) {
 	}
 }
 
+// The assistant's problem for a missing start address, and the start of the
+// assembler's error message for it.
+const (
+	noOriginTool = "assist"
+	noOriginKey  = "mc_no_origin"
+	noStartMsg   = "No start address"
+)
+
 func (l *List) merge() {
 	// A problem that both the build and the editor report (the BASIC
 	// assistant runs in both) is listed once, as the editor has it: the
@@ -83,12 +91,48 @@ func (l *List) merge() {
 		}
 	}
 	l.items = make([]Problem, 0, len(l.base)+len(l.extra))
+	// A missing start address is listed once. The assembler's error is
+	// English (it is the tool's own text); the assistant's entry for the same
+	// fault is localised and has the quick fix. So when both exist for a file
+	// the assistant's entry stays, with the severity of the error, and the
+	// assembler's line is left out. With no assistant entry (the editor has
+	// not looked yet) the assembler's error is listed with the assistant's
+	// key, so the panel words it in the language of the interface.
+	noStart := map[string]bool{}
 	for _, p := range l.base {
-		if p.Key == "" || !live[same{p.File, p.Key, p.Arg, p.Line, p.Col}] {
-			l.items = append(l.items, p)
+		if p.Tool != noOriginTool && strings.HasPrefix(p.Message, noStartMsg) {
+			noStart[p.File] = true
 		}
 	}
-	l.items = append(l.items, l.extra...)
+	isOrigin := func(p Problem) bool { return p.Tool == noOriginTool && p.Key == noOriginKey }
+	hasAssist := map[string]bool{}
+	for _, ps := range [][]Problem{l.base, l.extra} {
+		for _, p := range ps {
+			if isOrigin(p) {
+				hasAssist[p.File] = true
+			}
+		}
+	}
+	promote := func(p Problem) Problem {
+		if isOrigin(p) && noStart[p.File] {
+			p.Severity = toolchain.Error
+		}
+		return p
+	}
+	for _, p := range l.base {
+		if p.Tool != noOriginTool && strings.HasPrefix(p.Message, noStartMsg) {
+			if hasAssist[p.File] {
+				continue
+			}
+			p.Key, p.Arg = noOriginKey, ""
+		}
+		if p.Key == "" || !live[same{p.File, p.Key, p.Arg, p.Line, p.Col}] {
+			l.items = append(l.items, promote(p))
+		}
+	}
+	for _, p := range l.extra {
+		l.items = append(l.items, promote(p))
+	}
 	slices.SortStableFunc(l.items, compare)
 	l.Errors, l.Warnings, l.Infos, l.Dropped = 0, 0, 0, 0
 	for _, p := range l.items {
@@ -207,4 +251,16 @@ func (l *List) Current() (Problem, bool) {
 		return Problem{}, false
 	}
 	return l.items[l.sel], true
+}
+
+// MapFiles renames the files of all problems: f gives the new name of a file
+// and whether it changed. The order and the selection stay as they are.
+func (l *List) MapFiles(f func(string) (string, bool)) {
+	for _, ps := range [][]Problem{l.base, l.extra, l.items, l.unfiltered} {
+		for i := range ps {
+			if n, ok := f(ps[i].File); ok {
+				ps[i].File = n
+			}
+		}
+	}
 }

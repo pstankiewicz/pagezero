@@ -412,18 +412,24 @@ func (s *state) layoutDiskList(gtx layout.Context, t *diskTab, r image.Rectangle
 			fill(gtx, row, c)
 		}
 		ty := y + s.vcenter(gtx, shellTextSp, rowH)
-		fg := tok().Text
+		on := func(c color.NRGBA) color.NRGBA {
+			if i == t.sel && focused {
+				return tok().OnSelection(c) // text on the selected row keeps its contrast
+			}
+			return c
+		}
+		fg := on(tok().Text)
 		switch {
 		case e.Note != "":
-			fg = tok().TextSecondary
+			fg = on(tok().TextSecondary)
 		case e.Damaged:
-			fg = tok().Error
+			fg = on(tok().Error)
 		}
 		blocks := fmt.Sprint(e.Blocks)
-		s.drawText(gtx, image.Pt(r.Min.X+pad+blocksW-s.textW(gtx, blocks, shellTextSp), ty), blocks, shellTextSp, tok().TextSecondary, 0)
+		s.drawText(gtx, image.Pt(r.Min.X+pad+blocksW-s.textW(gtx, blocks, shellTextSp), ty), blocks, shellTextSp, on(tok().TextSecondary), 0)
 		name := "\"" + disk.Display(e.Name) + "\""
 		if e.IsSeparator() {
-			fg = tok().TextSecondary
+			fg = on(tok().TextSecondary)
 		}
 		s.drawText(gtx, image.Pt(nameX, ty), name, shellTextSp, fg, nameW)
 		label := diskTypeLabel(e)
@@ -432,7 +438,7 @@ func (s *state) layoutDiskList(gtx layout.Context, t *diskTab, r image.Rectangle
 		} else if e.Damaged {
 			label += " !"
 		}
-		s.drawText(gtx, image.Pt(nameX+nameW+pad, ty), label, shellTextSp, tok().TextSecondary, typeW)
+		s.drawText(gtx, image.Pt(nameX+nameW+pad, ty), label, shellTextSp, on(tok().TextSecondary), typeW)
 	}
 }
 

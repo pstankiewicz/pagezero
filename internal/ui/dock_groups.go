@@ -1029,6 +1029,7 @@ const (
 	zEmpty // the button of an empty state: arg is an actID
 	zReg   // a register of the registers cards: arg is its index
 	zFlag  // a flag cell: arg is its bit mask
+	zRow   // a row of a dock list: arg is its index, act the double click
 )
 
 // zoneK makes the rectangle clickable with a kind instead of a function, so
@@ -1077,5 +1078,7 @@ func (s *state) clickZone(z zone) {
 		s.editRegisterAt(z.arg)
 	case zFlag:
 		s.toggleFlag(uint8(z.arg))
+	case zRow:
+		s.dockRowClick(z)
 	}
 }

@@ -244,6 +244,22 @@ type Target struct {
 	// source (the first of sources); empty runs nothing more. It is typed
 	// into durexForth inside the emulator, never started on the host.
 	Start string `toml:"start"`
+	// Loader names the IRQ loader that links a disk target's parts into a
+	// .d64 ("spindle"). Only the name is here; the program is the user's
+	// tools.<loader> setting. With a loader the disk lists parts instead of
+	// programs and files.
+	Loader string `toml:"loader"`
+	// Parts are the chunks of a loader disk, in loading order.
+	Parts []LoaderPart `toml:"parts"`
+	// Entry is the address the boot program jumps to (0: the load address of
+	// the first part). ResidentPage and BufferPage are the loader's pages
+	// (0: $02 and $03), ZeroPage the start of its five zero page bytes (0:
+	// $F4). Squeeze compresses a little better and loads a little slower.
+	Entry        int  `toml:"entry"`
+	ResidentPage int  `toml:"resident_page"`
+	BufferPage   int  `toml:"buffer_page"`
+	ZeroPage     int  `toml:"zero_page"`
+	Squeeze      bool `toml:"squeeze"`
 }
 
 // CartInput puts a built program or a file of the project in a cartridge.
@@ -655,6 +671,11 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			}
 		}
 
+		if t.Loader != "" && t.Language != LangDisk {
+			add(field+".loader", "prj_loader_lang", "", "loader applies to language \"disk\" only")
+		} else if t.Loader == "" && t.loaderFieldsSet() {
+			add(field, "prj_loader_fields", "", "parts, entry, resident_page, buffer_page, zero_page and squeeze need loader")
+		}
 		if t.Language == LangDisk {
 			if len(t.Sources) > 0 {
 				add(field+".sources", "prj_disk_sources", "", "a disk target has no sources; list targets in programs and data files in files")
@@ -778,6 +799,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			}
 		}
 	}
+	checkLoaderTargets(p, fold, add)
 	checkMusic(p.Music, root, fold, add, addErr)
 	checkTiles(p.Tiles, root, fold, add, addErr)
 	checkSIDChips(p.SIDChips, add)
@@ -884,6 +906,10 @@ func checkCart(t *Target, field, root string, fold bool, add addFunc, addErr fun
 
 // checkDisk validates the disk fields of a target and fills in defaults.
 func checkDisk(t *Target, field, root string, fold bool, add addFunc, addErr func(field string, err error)) {
+	if t.Loader != "" {
+		checkLoader(t, field, root, fold, add, addErr)
+		return
+	}
 	if t.TapeFormat() != "" {
 		checkTape(t, field, root, fold, add, addErr)
 		return

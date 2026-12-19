@@ -52,6 +52,8 @@ func (s *state) mcMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("mc_smc", data), true
 	case "mc_illegal":
 		return s.tr.TF("mc_illegal", data), true
+	case "mc_no_origin":
+		return s.tr.TF("mc_no_origin", data), true
 	case "mc_segment_basic":
 		return s.tr.TF("mc_segment_basic", data), true
 	case "mc_segment_io":
@@ -104,6 +106,8 @@ func (s *state) mcMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("mc_why_smc", data), true
 	case "mc_why_illegal":
 		return s.tr.TF("mc_why_illegal", data), true
+	case "mc_why_origin":
+		return s.tr.TF("mc_why_origin", data), true
 	case "mc_why_segment":
 		return s.tr.TF("mc_why_segment", data), true
 	case "mc_why_c_vol":
@@ -130,6 +134,8 @@ func (s *state) mcMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("mc_fix_ack_vic", data), true
 	case "mc_fix_ea81":
 		return s.tr.TF("mc_fix_ea81", data), true
+	case "mc_fix_origin":
+		return s.tr.TF("mc_fix_origin", data), true
 	case "mc_fix_cpu":
 		return s.tr.TF("mc_fix_cpu", data), true
 	case "mc_fix_volatile":

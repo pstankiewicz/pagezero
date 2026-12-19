@@ -179,6 +179,7 @@ func (e *Editor) layoutTimeline(gtx layout.Context, th *material.Theme, r image.
 	fill(gtx, image.Rect(r.Min.X, r.Min.Y+1, r.Max.X, r.Max.Y), colPanel())
 	pad := gtx.Dp(6)
 	ss := e.ss
+	e.grp = grpAnim
 	y := e.flow(gtx, th, image.Rect(r.Min.X+pad, r.Min.Y+pad, r.Max.X-pad, r.Max.Y), ctlH(gtx), e.cAnim) + pad
 	an, has := ss.AnimationAt(e.anim.cur)
 

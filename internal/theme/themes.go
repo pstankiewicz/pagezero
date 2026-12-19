@@ -151,12 +151,19 @@ func build(s spec) *Theme {
 
 	// The editor.
 	bg, cur := rgb(s.edBg), rgb(s.currentLine)
-	code := []color.NRGBA{bg, cur}
+	// The lines pinned by sticky scroll sit on a faint tint of the accent;
+	// code keeps AA on it too.
+	sticky := Mix(bg, rgb(s.accent), 0.07)
+	code := []color.NRGBA{bg, cur, sticky}
 	kind := func(c uint32) color.NRGBA { return ensure(rgb(c), AABody, s.dark, code...) }
 	tint := 0.22
 	if !s.dark {
 		tint = 0.18
 	}
+	exec, execDrive := Mix(bg, rgb(s.green), tint), Mix(bg, rgb(s.cyan), tint)
+	// Inline debug values sit on the editor background, the current line and
+	// the stop line tints, so they are AA body text on all of them.
+	inlineBgs := []color.NRGBA{bg, cur, exec, execDrive}
 	e := view.Style{
 		Background:     bg,
 		Gutter:         rgb(s.gutter),
@@ -165,9 +172,12 @@ func build(s spec) *Theme {
 		Selection:      t.Selection,
 		Caret:          ensure(rgb(s.caret), AAUI, s.dark, bg, cur),
 		Bulb:           kind(s.yellow),
+		Bookmark:       kind(s.purple),
+		InlineText:     ensure(rgb(s.gutterText), AABody, s.dark, inlineBgs...),
+		ValueChanged:   ensure(kind(s.orange), AABody, s.dark, inlineBgs...),
 		Breakpoint:     kind(s.red),
-		Exec:           Mix(bg, rgb(s.green), tint),
-		ExecDrive:      Mix(bg, rgb(s.cyan), tint),
+		Exec:           exec,
+		ExecDrive:      execDrive,
 		DriveArrow:     kind(s.cyan),
 		ChangeAdded:    kind(s.green),
 		ChangeModified: kind(s.blue),
@@ -183,6 +193,7 @@ func build(s spec) *Theme {
 		fm.A = 0x60
 	}
 	e.FindMatch = fm
+	e.Sticky, e.StickyEdge = sticky, t.Border
 	e.Kinds = [syntax.NumKinds]color.NRGBA{
 		syntax.Plain:       kind(s.text),
 		syntax.Keyword:     kind(s.purple),

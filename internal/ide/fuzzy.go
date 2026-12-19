@@ -28,7 +28,7 @@ const (
 // Problem", where it would have to take letters from the middle of words.
 // Among the alignments allowed the best is chosen: word starts and runs of
 // consecutive letters score more, gaps cost a little, and so do matches in the
-// last path element. The empty pattern matches everything with score 0.
+// last path element. Case and the Polish diacritics are ignored. The empty pattern matches everything with score 0.
 //
 // The cost is at most len(pattern)*len(text) steps with both capped (see
 // maxPattern and maxText). pos holds the byte offsets in text of the matched
@@ -81,7 +81,7 @@ func (f *fuzzyScratch) bonus(j, baseOff int) int32 {
 func (f *fuzzyScratch) match(pattern, text string) (int, []int, bool) {
 	f.pat = f.pat[:0]
 	for _, r := range pattern {
-		f.pat = append(f.pat, unicode.ToLower(r))
+		f.pat = append(f.pat, fold(r))
 		if len(f.pat) > maxPattern {
 			return 0, nil, false
 		}
@@ -102,7 +102,7 @@ func (f *fuzzyScratch) match(pattern, text string) (int, []int, bool) {
 		f.start = append(f.start, st)
 		f.word = append(f.word, wid)
 		f.base = append(f.base, off >= baseOff)
-		f.txt = append(f.txt, unicode.ToLower(r))
+		f.txt = append(f.txt, fold(r))
 		f.off = append(f.off, off)
 		prev = r
 	}
@@ -231,6 +231,31 @@ func (f *fuzzyScratch) match(pattern, text string) (int, []int, bool) {
 	return score, pos, true
 }
 
+// fold lower-cases a letter and drops the Polish diacritics, so "przelacz"
+// finds "przełącz" and the other way round.
+func fold(r rune) rune {
+	r = unicode.ToLower(r)
+	switch r {
+	case 'ą':
+		return 'a'
+	case 'ć':
+		return 'c'
+	case 'ę':
+		return 'e'
+	case 'ł':
+		return 'l'
+	case 'ń':
+		return 'n'
+	case 'ó':
+		return 'o'
+	case 'ś':
+		return 's'
+	case 'ź', 'ż':
+		return 'z'
+	}
+	return r
+}
+
 func isSep(r rune) bool {
 	switch r {
 	case '/', '\\', '.', '_', '-', ' ', ':':
@@ -283,4 +308,78 @@ func trimRanked(r []Ranked, limit int) []Ranked {
 		r = r[:limit]
 	}
 	return r
+}
+
+// Match qualities returned by MatchQuality, best first.
+const (
+	QualityScattered  = iota // some letters sit in the middle of a word, apart
+	QualityWordStarts        // every run of letters starts a word (an acronym)
+	QualityContiguous        // the pattern is a plain substring in a word
+	QualityWordPrefix        // the pattern is a plain substring that starts a word
+)
+
+// MatchQuality tells how good a match of pattern in text is, for ranking
+// above the score: a plain substring (best at a word start), runs of letters
+// that each start a word, or letters scattered inside words. pos are the
+// offsets Fuzzy returned for the same pair. The cost is linear in the text.
+func MatchQuality(pattern, text string, pos []int) int {
+	pat := make([]rune, 0, 16)
+	for _, r := range pattern {
+		if len(pat) >= maxPattern {
+			return QualityScattered
+		}
+		pat = append(pat, fold(r))
+	}
+	var txt []rune
+	var start []bool
+	var prev rune
+	for _, r := range text {
+		if len(txt) >= maxText {
+			break
+		}
+		start = append(start, len(txt) == 0 || isSep(prev) || unicode.IsLower(prev) && unicode.IsUpper(r))
+		txt = append(txt, fold(r))
+		prev = r
+	}
+	q := QualityScattered
+	for j := 0; j+len(pat) <= len(txt) && len(pat) > 0; j++ {
+		eq := true
+		for k, c := range pat {
+			if txt[j+k] != c {
+				eq = false
+				break
+			}
+		}
+		if eq {
+			if start[j] {
+				return QualityWordPrefix
+			}
+			q = QualityContiguous
+		}
+	}
+	if q != QualityScattered {
+		return q
+	}
+	multi := strings.ContainsAny(pattern, " \t")
+	if !multi {
+		// An acronym: one letter per word start, in order.
+		k := 0
+		for j := 0; j < len(txt) && k < len(pat); j++ {
+			if start[j] && txt[j] == pat[k] {
+				k++
+			}
+		}
+		if k == len(pat) {
+			return QualityWordStarts
+		}
+		return QualityScattered
+	}
+	// With a space in the pattern ("splt rt") each token is its own short
+	// search: Fuzzy already keeps its letters in one word or at word starts.
+	return QualityWordStarts
+}
+
+func runeLenAt(s string, off int) int {
+	_, n := utf8.DecodeRuneInString(s[off:])
+	return n
 }

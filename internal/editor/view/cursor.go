@@ -117,6 +117,7 @@ func (e *Editor) Carets() []buffer.Sel { return e.selsSnapshot() }
 // one becomes the primary cursor. Folds that hide a cursor are opened.
 func (e *Editor) SetCarets(sels []buffer.Sel) {
 	e.box = nil
+	e.snip = nil
 	e.setSels(sels)
 	e.revealCarets()
 }
@@ -150,6 +151,7 @@ func (e *Editor) AddCaret(offset int) {
 // CollapseCarets keeps only the primary cursor (Esc).
 func (e *Editor) CollapseCarets() {
 	e.box = nil
+	e.snip = nil
 	if len(e.carets) > 1 {
 		p := e.carets[e.primary]
 		e.carets = append(e.carets[:0], p)

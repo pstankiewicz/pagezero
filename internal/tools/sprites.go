@@ -3,6 +3,7 @@ package tools
 import (
 	"errors"
 	"fmt"
+	"pagezero/internal/plural"
 	"strconv"
 	"strings"
 
@@ -100,7 +101,7 @@ func SpritePointers(s SpritePointerSpec) (string, error) {
 	case PointersImmediate:
 		switch s.Dialect {
 		case source.C:
-			line("// Sprite pointers of %d sprite(s) at %s", n, hex4(s.Screen+0x3F8+s.First))
+			line("// Sprite pointers of %s at %s", plural.Count(n, "sprite", "sprites"), hex4(s.Screen+0x3F8+s.First))
 			line("#define SPRITE_POINTERS ((volatile unsigned char *)0x%04X)", base)
 			for i := 0; i < n; i++ {
 				line("SPRITE_POINTERS[%d] = 0x%02X;", i, s.Pointers[i])
@@ -110,7 +111,7 @@ func SpritePointers(s SpritePointerSpec) (string, error) {
 				line("%d POKE %d,%d", 1000+10*i, base+i, s.Pointers[i])
 			}
 		default:
-			line("; Sprite pointers of %d sprite(s) at %s", n, hex4(base))
+			line("; Sprite pointers of %s at %s", plural.Count(n, "sprite", "sprites"), hex4(base))
 			for i := 0; i < n; i++ {
 				line("        lda #%s", hex2(int(s.Pointers[i])))
 				line("        sta %s", hex4(base+i))

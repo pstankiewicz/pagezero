@@ -6,6 +6,7 @@ import (
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/kit"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -42,6 +43,8 @@ const (
 	setMinimap
 	setAsmInfo
 	setGitMarks
+	setSticky
+	setCrumbs
 	setPixelFont
 	setPetscii
 	setAutoNum
@@ -53,6 +56,19 @@ const (
 	setLivePreview
 	setApplySave
 	setTrashAsk // ask before the explorer moves a file to the trash
+	setInlineVals
+	setHistory // keep local history
+	setHWPort  // the TeensyROM's serial port
+	setHWStorage
+	setHWDrive
+	setHWFolder
+	setHWTestTeensy
+	setHWTestDrive
+	setUltHost     // the Ultimate's address
+	setUltPassword // its password (kept in the keychain)
+	setUltTimeout
+	setUltClear // removes the password from the keychain
+	setUltTest
 )
 
 type setRow struct {
@@ -70,15 +86,26 @@ type settingsUI struct {
 	focus    bool
 	scrim    hit
 	close    hit
+	onClose  bool      // Tab reached the Close button: Enter and Space press it
 	hits     []*hit    // the rows
+	hoverRow int       // the row under the pointer, -1 for none (a cut row shows a tooltip)
+	hoverAt  time.Time // since when
 	visible  int       // rows shown at once (the last frame's room)
 	lastRow  int       // the row of the last click, for a double click
 	lastAt   time.Time // and when it was
 	// armed is false after the dialog opens: Enter, Space, Left and Right
 	// then only arm it, so a stray key cannot flip the selected row (the
 	// language). A selection by arrow key or click arms it.
-	armed bool
-	query string // the search text: only rows whose name has it show
+	armed  bool
+	loaded bool              // the file has been read for this opening
+	disk   settings.Settings // what the file holds: the read, plus the writes that succeeded
+	last   chan struct{}     // closed when the latest background write is done
+	pend   int               // background writes not finished
+	gen    int               // counts the openings; a late read of an older one is dropped
+	query  string            // the search text: only rows whose name has it show
+	edit   settingsEdit      // the value being typed in a row (the Ultimate address and password)
+	// pwSupported is whether the system has a keychain for the Ultimate password.
+	pwSupported bool
 }
 
 const setVisible = 12
@@ -92,9 +119,24 @@ func (s *state) openSettings() {
 		st.hits = append(st.hits, new(hit))
 	}
 	st.open, st.focus, st.note = true, true, ""
-	st.armed, st.query = false, ""
+	st.hoverRow = -1
+	st.armed, st.query, st.onClose = false, "", false
+	st.edit = settingsEdit{}
 	st.sel, st.top = 1, 0 // row 0 is the first category's title
 	s.settingsReload()
+}
+
+// openSettingsAt opens the dialog with the first row of the given kind
+// selected, so a message can point at the setting it is about.
+func (s *state) openSettingsAt(kind int) {
+	s.openSettings()
+	st := &s.setd
+	for i, r := range st.rows {
+		if r.kind == kind {
+			st.sel = i
+			return
+		}
+	}
 }
 
 // settingsRows is the list of the dialog: the categories with their rows.
@@ -103,10 +145,12 @@ func settingsRows() []setRow {
 	r := func(k int) setRow { return setRow{kind: k} }
 	return []setRow{
 		h("settings_cat_appearance"), r(setLang), r(setTheme), r(setMotion),
-		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setPixelFont), r(setPetscii), r(setAutoNum),
+		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
-		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setLivePreview), r(setApplySave),
-		h("settings_cat_more"), r(setTrashAsk), r(setToolsLink), r(setOpenFile),
+		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setLivePreview), r(setApplySave),
+		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
+		r(setUltHost), r(setUltPassword), r(setUltClear), r(setUltTimeout), r(setUltTest),
+		h("settings_cat_more"), r(setTrashAsk), r(setHistory), r(setToolsLink), r(setOpenFile),
 	}
 }
 
@@ -176,9 +220,52 @@ func (s *state) closeSettings() {
 	s.refocus()
 }
 
-// settingsReload reads the file again.
+// settingsReload reads the file once, on a goroutine, when the dialog opens.
+// Until it arrives the dialog shows the defaults and ignores value changes.
+// After that the dialog patches its own copy on every change and never
+// reads the file again (ux-principles 3.2).
 func (s *state) settingsReload() {
-	s.setd.set = s.userSettings()
+	st := &s.setd
+	st.loaded = false
+	st.gen++
+	gen := st.gen
+	s.bg(func() func() {
+		set := s.loadSettingsFile()
+		supported := s.settingsLoadPassword(&set)
+		return func() {
+			if st.gen != gen {
+				return
+			}
+			st.set, st.disk, st.loaded, st.pwSupported = set, set, true, supported
+		}
+	})
+}
+
+// settingsWrite applies a value change at once to the dialog's copy and
+// writes the file on a goroutine. A failed write puts back what the file
+// holds (not a copy taken before the toggle: two failed writes in a row would
+// then leave the dialog showing a value the file does not have) and says why.
+func (s *state) settingsWrite(patch func(*settings.Settings), write func() error) {
+	st := &s.setd
+	patch(&st.set)
+	st.note = s.tr.T("settings_saved")
+	s.histConfigure(st.set.History)
+	gen := st.gen
+	st.pend++
+	s.saveSetting(patch, write, func() {
+		if st.gen == gen {
+			st.set = st.disk
+		}
+	}, func(err error) {
+		st.pend--
+		if err == nil && st.gen == gen {
+			patch(&st.disk)
+		}
+		if err != nil {
+			s.settingsErr(err)
+			s.histConfigure(st.set.History)
+		}
+	})
 }
 
 func (s *state) settingsSelect(i int) {
@@ -187,6 +274,9 @@ func (s *state) settingsSelect(i int) {
 		return
 	}
 	i = min(max(i, 0), len(st.rows)-1)
+	if st.edit.active && i != st.sel {
+		s.settingsEditCancel()
+	}
 	// A category title cannot be selected: go on in the direction of travel.
 	dir := 1
 	if i < st.sel {
@@ -223,7 +313,6 @@ func (s *state) settingsSelect(i int) {
 		st.top = st.sel - room + 1
 	}
 	st.note = ""
-	s.settingsReload()
 }
 
 // settingsOpenTools closes the dialog and opens the Tools window.
@@ -262,13 +351,25 @@ func (s *state) settingsStep(dir int) {
 		case setWrap:
 			// Back is two steps forward: text, on, off.
 			m := wrapModeNext(wrapModeNext(wrapModeOf(st.set.Editor.WordWrap)))
-			if err := settings.SetEditorWordWrap(s.cfg.SettingsPath(), m); err != nil {
-				s.settingsErr(err)
+			if !st.loaded {
 				return
 			}
+			path := s.cfg.SettingsPath()
 			s.look.wordWrap = m
-			st.note = s.tr.T("settings_saved")
-			st.set = s.userSettings()
+			s.settingsWrite(func(x *settings.Settings) { x.Editor.WordWrap = m },
+				func() error { return settings.SetEditorWordWrap(path, m) })
+			return
+		case setHWPort:
+			s.hwPortStep(-1)
+			return
+		case setHWDrive:
+			s.hwDriveStep(-1)
+			return
+		case setHWFolder:
+			s.hwFolderAct(true)
+			return
+		case setUltTimeout:
+			s.ultTimeoutStep(-1)
 			return
 		case setMotion:
 			prev := map[string]string{settings.MotionSystem: settings.MotionFull, settings.MotionFull: settings.MotionReduce, settings.MotionReduce: settings.MotionSystem}[s.motionMode]
@@ -290,6 +391,40 @@ func (s *state) settingsToggle(i int) {
 		s.settingsOpenTools()
 		return
 	}
+	if i < len(st.rows) && s.cfg != nil {
+		switch st.rows[i].kind {
+		case setHWPort:
+			s.hwPortStep(1)
+			return
+		case setHWStorage:
+			s.hwStorageToggle()
+			return
+		case setHWDrive:
+			s.hwDriveStep(1)
+			return
+		case setHWFolder:
+			s.hwFolderAct(false)
+			return
+		case setHWTestTeensy:
+			s.hwTestFromSettings(false)
+			return
+		case setHWTestDrive:
+			s.hwTestFromSettings(true)
+			return
+		case setUltHost, setUltPassword:
+			s.settingsEditStart(st.rows[i].kind)
+			return
+		case setUltTimeout:
+			s.ultTimeoutStep(1)
+			return
+		case setUltClear:
+			s.ultClearPassword()
+			return
+		case setUltTest:
+			s.testUltimate()
+			return
+		}
+	}
 	if i < len(st.rows) && st.rows[i].kind == setOpenFile {
 		s.settingsOpenFile()
 		return
@@ -306,7 +441,14 @@ func (s *state) settingsToggle(i int) {
 		return
 	}
 	path := s.cfg.SettingsPath()
-	var err error
+	var patch func(*settings.Settings)
+	var write func() error
+	if !st.loaded && st.rows[i].kind != setLang && st.rows[i].kind != setTheme && st.rows[i].kind != setMotion {
+		switch st.rows[i].kind {
+		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin:
+			return // the file has not been read yet
+		}
+	}
 	switch st.rows[i].kind {
 	case setLang:
 		tag := "en"
@@ -333,35 +475,49 @@ func (s *state) settingsToggle(i int) {
 		st.note = ""
 		return
 	case setVideo:
-		v := "ntsc"
+		v := "pal"
 		if !st.set.Emulator.NTSC() {
-			err = settings.SetEmulatorVideo(path, v)
-		} else {
-			err = settings.SetEmulatorVideo(path, "pal")
+			v = "ntsc"
 		}
+		patch = func(x *settings.Settings) { x.Emulator.Video = v }
+		write = func() error { return settings.SetEmulatorVideo(path, v) }
 	case setWarp:
-		err = settings.SetEmulatorWarp(path, !st.set.Emulator.WarpUntilStart)
+		v := !st.set.Emulator.WarpUntilStart
+		patch = func(x *settings.Settings) { x.Emulator.WarpUntilStart = v }
+		write = func() error { return settings.SetEmulatorWarp(path, v) }
 	case setFastGuest:
-		err = settings.SetEmulatorFastGuestBoot(path, !st.set.Emulator.FastGuestBoot)
+		v := !st.set.Emulator.FastGuestBoot
+		patch = func(x *settings.Settings) { x.Emulator.FastGuestBoot = v }
+		write = func() error { return settings.SetEmulatorFastGuestBoot(path, v) }
 	case setErrHelp:
-		err = settings.SetDebugErrorHelp(path, !st.set.Debug.ErrorHelp)
+		v := !st.set.Debug.ErrorHelp
+		patch = func(x *settings.Settings) { x.Debug.ErrorHelp = v }
+		write = func() error { return settings.SetDebugErrorHelp(path, v) }
 	case setWrap:
 		mode := wrapModeNext(wrapModeOf(st.set.Editor.WordWrap))
-		if err = settings.SetEditorWordWrap(path, mode); err == nil {
-			s.look.wordWrap = mode // new tabs follow it at once
-		}
+		s.look.wordWrap = mode // new tabs follow it at once
+		patch = func(x *settings.Settings) { x.Editor.WordWrap = mode }
+		write = func() error { return settings.SetEditorWordWrap(path, mode) }
 	case setRaise:
-		err = settings.SetDebugRaiseOnStop(path, !st.set.Debug.RaiseOnStop)
+		v := !st.set.Debug.RaiseOnStop
+		patch = func(x *settings.Settings) { x.Debug.RaiseOnStop = v }
+		write = func() error { return settings.SetDebugRaiseOnStop(path, v) }
 	case setVim:
 		s.setVim(!s.vim.on, true)
 	case setInlay:
 		s.setInlay(!s.inlay, true)
+	case setInlineVals:
+		s.setInlineValues(!s.inlineVals, true)
 	case setMinimap:
 		s.setMinimap(!s.minimap, true)
 	case setAsmInfo:
 		s.setAsmInfo(!s.asmInfo, true)
 	case setGitMarks:
 		s.setGitMarkers(!s.gitMarks, true)
+	case setSticky:
+		s.setStickyScroll(!s.crumb.stickyOn, true)
+	case setCrumbs:
+		s.setBreadcrumbs(!s.crumb.barOn, true)
 	case setPixelFont:
 		s.setPixelFont(!s.look.pixelFont, true)
 	case setPetscii:
@@ -370,28 +526,41 @@ func (s *state) settingsToggle(i int) {
 		s.setAutoNumber(!s.look.autoNumber, true)
 	case setLivePreview:
 		s.toggleLivePreview() // refreshes the live rate
+		_, st.set.Debug.LivePreview = s.uiFlags()
 	case setApplySave:
 		s.toggleApplyOnSave() // refreshes the status bar chip
+		st.set.Run.HotReloadOnSave = s.hotReloadOn()
+	case setHistory:
+		v := !st.set.History.Enabled
+		patch = func(x *settings.Settings) { x.History.Enabled = v }
+		write = func() error { return settings.SetHistoryEnabled(path, v) }
 	case setSound:
-		err = settings.SetEmulatorSound(path, !st.set.Emulator.Sound)
+		v := !st.set.Emulator.Sound
+		patch = func(x *settings.Settings) { x.Emulator.Sound = v }
+		write = func() error { return settings.SetEmulatorSound(path, v) }
 	case setConfirmExit:
-		err = settings.SetEmulatorConfirmOnExit(path, !st.set.Emulator.ConfirmOnExit)
+		v := !st.set.Emulator.ConfirmOnExit
+		patch = func(x *settings.Settings) { x.Emulator.ConfirmOnExit = v }
+		write = func() error { return settings.SetEmulatorConfirmOnExit(path, v) }
 	case setReuse:
-		err = settings.SetEmulatorReuse(path, !st.set.Emulator.Reuse)
+		v := !st.set.Emulator.Reuse
+		patch = func(x *settings.Settings) { x.Emulator.Reuse = v }
+		write = func() error { return settings.SetEmulatorReuse(path, v) }
 	case setRememberWin:
-		err = settings.SetEmulatorRememberWindow(path, !st.set.Emulator.RememberWindow)
+		v := !st.set.Emulator.RememberWindow
+		patch = func(x *settings.Settings) { x.Emulator.RememberWindow = v }
+		write = func() error { return settings.SetEmulatorRememberWindow(path, v) }
 	case setToolsLink:
 		s.settingsOpenTools()
 		return
 	default:
 		return
 	}
-	if err != nil {
-		s.settingsErr(err)
+	if write == nil {
+		st.note = s.tr.T("settings_saved")
 		return
 	}
-	st.note = s.tr.T("settings_saved")
-	st.set = s.userSettings()
+	s.settingsWrite(patch, write)
 }
 
 // settingsOpenFile closes the dialog and opens settings.toml in the editor;
@@ -427,10 +596,36 @@ func (s *state) settingsLabel(r setRow) string {
 			return s.tr.T("settings_cat_emulator")
 		case "settings_cat_debugger":
 			return s.tr.T("settings_cat_debugger")
+		case "settings_cat_hardware":
+			return s.tr.T("settings_cat_hardware")
 		}
 		return s.tr.T("settings_cat_more")
+	case setHWPort:
+		return s.tr.T("settings_hw_port")
+	case setHWStorage:
+		return s.tr.T("settings_hw_storage")
+	case setHWDrive:
+		return s.tr.T("settings_hw_drive")
+	case setHWFolder:
+		return s.tr.T("settings_hw_folder")
+	case setHWTestTeensy:
+		return s.tr.T("settings_hw_test_teensyrom")
+	case setHWTestDrive:
+		return s.tr.T("settings_hw_test_drive")
+	case setUltHost:
+		return s.tr.T("settings_hw_ult_host")
+	case setUltPassword:
+		return s.tr.T("settings_hw_ult_password")
+	case setUltTimeout:
+		return s.tr.T("settings_hw_ult_timeout")
+	case setUltClear:
+		return s.tr.T("settings_hw_ult_clear")
+	case setUltTest:
+		return s.tr.T("settings_hw_test_ultimate")
 	case setTrashAsk:
 		return s.tr.T("settings_trash_ask")
+	case setHistory:
+		return s.tr.T("settings_history")
 	case setLivePreview:
 		return s.tr.T("settings_live_preview")
 	case setApplySave:
@@ -445,6 +640,10 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_asm_info")
 	case setGitMarks:
 		return s.tr.T("settings_git_marks")
+	case setSticky:
+		return s.tr.T("settings_sticky")
+	case setCrumbs:
+		return s.tr.T("settings_crumbs")
 	case setPixelFont:
 		return s.tr.T("settings_pixel_font")
 	case setPetscii:
@@ -479,6 +678,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_wrap")
 	case setRaise:
 		return s.tr.T("settings_raise_on_stop")
+	case setInlineVals:
+		return s.tr.T("settings_inline_values")
 	case setToolsLink:
 		return s.tr.T("settings_tools")
 	}
@@ -496,8 +697,28 @@ func (s *state) settingsValue(r setRow) string {
 	switch r.kind {
 	case setHeader:
 		return ""
+	case setHWPort:
+		return s.hwPortValue()
+	case setHWStorage:
+		return s.hwStorageValue()
+	case setHWDrive:
+		return strconv.Itoa(st.set.Hardware.DriveNumber())
+	case setHWFolder:
+		return s.hwFolderValue()
+	case setHWTestTeensy, setHWTestDrive, setUltTest:
+		return s.tr.T("settings_hw_test_value")
+	case setUltHost:
+		return s.ultHostValue()
+	case setUltPassword:
+		return s.ultPasswordValue()
+	case setUltTimeout:
+		return s.ultTimeoutValue()
+	case setUltClear:
+		return s.ultClearValue()
 	case setTrashAsk:
 		return onOff(s.sess == nil || !s.sess.TrashNoAsk)
+	case setHistory:
+		return onOff(st.set.History.Enabled)
 	case setLivePreview:
 		return onOff(st.set.Debug.LivePreview)
 	case setApplySave:
@@ -506,12 +727,18 @@ func (s *state) settingsValue(r setRow) string {
 		return onOff(s.vim.on)
 	case setInlay:
 		return onOff(s.inlay)
+	case setInlineVals:
+		return onOff(s.inlineVals)
 	case setMinimap:
 		return onOff(s.minimap)
 	case setAsmInfo:
 		return onOff(s.asmInfo)
 	case setGitMarks:
 		return onOff(s.gitMarks)
+	case setSticky:
+		return onOff(s.crumb.stickyOn)
+	case setCrumbs:
+		return onOff(s.crumb.barOn)
 	case setPixelFont:
 		return onOff(s.look.pixelFont)
 	case setPetscii:
@@ -594,6 +821,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &st.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 
 	// The router knows the tag only after the frame that registered its
 	// filters, so the request is repeated until the focus is there.
@@ -608,12 +836,18 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	for _, n := range []key.Name{key.NameDeleteBackward, key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace} {
 		fs = append(fs, key.Filter{Focus: &st.keyTag, Name: n})
 	}
+	fs = append(fs, key.Filter{Focus: &st.keyTag, Name: key.NameTab, Optional: key.ModShift})
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
 			break
 		}
 		if ee, ok := ev.(key.EditEvent); ok {
+			if st.edit.active {
+				s.settingsEditType(ee.Text)
+				continue
+			}
+			st.onClose = false
 			s.settingsType(ee.Text)
 			continue
 		}
@@ -621,7 +855,30 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		if !ok || ke.State != key.Press {
 			continue
 		}
+		if st.edit.active {
+			switch ke.Name {
+			case key.NameDeleteBackward:
+				s.settingsEditBackspace()
+			case key.NameEscape:
+				s.settingsEditCancel()
+			case key.NameReturn, key.NameEnter:
+				s.settingsEditCommit()
+			}
+			continue
+		}
+		if st.onClose {
+			switch ke.Name {
+			case key.NameReturn, key.NameEnter, key.NameSpace:
+				s.closeSettings()
+				return
+			case key.NameTab, key.NameEscape:
+			default:
+				st.onClose = false // any other key leaves the button
+			}
+		}
 		switch ke.Name {
+		case key.NameTab:
+			s.settingsTab(ke.Modifiers&key.ModShift != 0)
 		case key.NameDeleteBackward:
 			if st.query != "" {
 				_, n := utf8.DecodeLastRuneInString(st.query)
@@ -642,6 +899,9 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		case key.NameDownArrow:
 			s.settingsSelect(st.sel + 1)
 		case key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace:
+			if ke.Name == key.NameSpace && st.query != "" {
+				continue // with a search typed, Space is text only (its edit event adds it)
+			}
 			if !st.armed {
 				st.armed = true // the first key only arms the dialog
 				continue
@@ -664,16 +924,87 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	innerW := boxW - 2*pad
 	// The rows get the room the window leaves: 12 at most, 4 at least; the
 	// dialog scrolls (wheel and keys) when there are more.
-	chrome := pad + s.textH(gtx, titleSp) + gap + s.textH(gtx, bodySp) + gap + gap + s.textH(gtx, bodySp) + gap + btnH + pad
-	room := min(max((win.Y-chrome-gtx.Dp(24))/max(rowH, 1), 4), setVisible)
-	st.visible = room
-	rows := min(len(st.rows), room)
-	st.top = min(max(st.top, 0), max(len(st.rows)-rows, 0))
-	if st.sel >= st.top+rows {
-		st.top = st.sel - rows + 1
+	// The line under the rows (a note or the hint) wraps, as other prose does.
+	var foot string
+	switch {
+	case st.note != "":
+		foot = st.note
+	case st.edit.active && st.edit.kind == setUltPassword:
+		foot = s.tr.T("settings_hw_ult_edit_pw_hint")
+		if st.loaded && !st.pwSupported {
+			foot = s.tr.T("settings_hw_ult_edit_pw_hint_file")
+		}
+	case st.edit.active:
+		foot = s.tr.T("settings_hw_ult_edit_hint")
+	case len(st.rows) == 0:
+		foot = s.tr.T("settings_search_none")
+	default:
+		foot = s.tr.T("settings_change_hint")
 	}
-	boxH := chrome + rows*rowH
-	top := max((win.Y-boxH)/4, 0)
+	footLines := s.wrapW(gtx, foot, bodySp, innerW, 4)
+	if len(footLines) == 0 {
+		footLines = []string{""}
+	}
+	chromeOf := func(foot int) int {
+		return pad + s.textH(gtx, titleSp) + gap + s.textH(gtx, bodySp) + gap + gap + foot*s.textH(gtx, bodySp) + gap + btnH + pad
+	}
+	// The box stays inside the window and above the toasts. In a window too
+	// low for that, it keeps the window and the toast may cover its edge:
+	// one row and one line under it are the least it shows.
+	avail := win.Y - gtx.Dp(24)
+	if avail < chromeOf(1)+rowH {
+		avail = gtx.Constraints.Max.Y - gtx.Dp(24)
+	}
+	if n := (avail - chromeOf(1) - rowH) / max(s.textH(gtx, bodySp), 1); len(footLines) > n+1 {
+		footLines = s.wrapW(gtx, foot, bodySp, innerW, max(n+1, 1))
+	}
+	chrome := chromeOf(len(footLines))
+	room := min(max((avail-chrome)/max(rowH, 1), 1), setVisible)
+	// The labels' column fits the longest label, up to three fifths of the
+	// box. A label that is longer still wraps (three lines at most) and its
+	// row grows by the lines, so no label is cut (B28-N3).
+	labelW := gtx.Dp(110)
+	for _, r := range st.rows {
+		labelW = max(labelW, s.textW(gtx, s.settingsLabel(r), bodySp)+gtx.Dp(4))
+	}
+	labelW = min(labelW, innerW*3/5)
+	lines := make([][]string, len(st.rows))
+	for i, r := range st.rows {
+		if r.kind != setHeader && s.textW(gtx, s.settingsLabel(r), bodySp) > labelW {
+			lines[i] = s.wrapW(gtx, s.settingsLabel(r), bodySp, labelW, 3)
+		}
+	}
+	units := func(i int) int { return max(len(lines[i]), 1) } // the row's height in rows
+	// fit is how many rows from top show in the room, and the height they take.
+	fit := func(top int) (n, used int) {
+		for i := top; i < len(st.rows); i++ {
+			if used+units(i) > room && n > 0 {
+				break
+			}
+			used += units(i)
+			n++
+		}
+		return n, used
+	}
+	st.top = min(max(st.top, 0), max(len(st.rows)-1, 0))
+	st.top = min(st.top, st.sel)
+	rows, used := fit(st.top)
+	for st.sel >= st.top+rows && st.top < st.sel {
+		st.top++
+		rows, used = fit(st.top)
+	}
+	// Do not leave empty room under the last rows.
+	for st.top > 0 {
+		n, u := fit(st.top - 1)
+		if st.top-1+n < len(st.rows) || u > room {
+			break
+		}
+		st.top--
+		rows, used = fit(st.top)
+	}
+	st.visible = max(rows, 1)
+	boxH := chrome + used*rowH
+	top := max(min((win.Y-boxH)/4, gtx.Constraints.Max.Y-boxH), 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	// The wheel scrolls the rows, over the box and over a row.
 	wheel := func(pe pointer.Event) {
@@ -689,6 +1020,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 	}
 	kit.Card(gtx.Ops, gtx, box)
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad
@@ -702,12 +1034,6 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	}
 	y += s.textH(gtx, bodySp) + gap
 
-	// The labels' column fits the longest label, up to two fifths of the box.
-	labelW := gtx.Dp(110)
-	for _, r := range st.rows {
-		labelW = max(labelW, s.textW(gtx, s.settingsLabel(r), bodySp)+gtx.Dp(4))
-	}
-	labelW = min(labelW, innerW*3/5)
 	rowsTop := y
 	for n := 0; n < rows; n++ {
 		i := st.top + n
@@ -715,6 +1041,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			break
 		}
 		r := st.rows[i]
+		rh := units(i) * rowH
 		if r.kind == setHeader {
 			ty := y + s.vcenter(gtx, bodySp, rowH)
 			s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, tok().Accent, innerW)
@@ -722,13 +1049,19 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			y += rowH
 			continue
 		}
-		rr := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
+		rr := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rh)
 		if i == st.sel {
 			kit.FillRRect(gtx.Ops, rr, gtx.Dp(4), tok().Selection)
 		}
 		right := box.Max.X - pad
-		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press|pointer.Scroll, pointer.CursorPointer,
+		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rh), pointer.Press|pointer.Scroll|pointer.Enter|pointer.Leave, pointer.CursorPointer,
 			sem{role: roleButton, label: s.settingsLabel(r), desc: s.settingsValue(r), selected: i == st.sel}) {
+			if pe.Kind == pointer.Enter {
+				st.hoverRow, st.hoverAt = i, gtx.Now
+			}
+			if pe.Kind == pointer.Leave && st.hoverRow == i {
+				st.hoverRow = -1
+			}
 			if pe.Kind == pointer.Scroll {
 				wheel(pe)
 			}
@@ -738,9 +1071,35 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			}
 		}
 		ty := y + s.vcenter(gtx, bodySp, rowH)
-		s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, tok().Text, labelW)
-		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), s.settingsValue(r), bodySp, tok().TextSecondary, right-(x0+labelW+gap))
-		y += rowH
+		if len(lines[i]) > 0 {
+			for k, l := range lines[i] {
+				s.drawText(gtx, image.Pt(x0, y+k*rowH+s.vcenter(gtx, bodySp, rowH)), l, bodySp, tok().Text, labelW)
+			}
+		} else {
+			s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, tok().Text, labelW)
+		}
+		val := s.settingsValue(r)
+		valc := tok().TextSecondary
+		if i == st.sel {
+			valc = tok().OnSelection(valc) // the selected row is filled with Selection
+		}
+		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), val, bodySp, valc, right-(x0+labelW+gap))
+		lab := s.settingsLabel(r)
+		tip := ""
+		switch {
+		case len(lines[i]) == 0 && s.textW(gtx, lab, bodySp) > labelW:
+			tip = lab + ": " + val
+		case s.textW(gtx, val, bodySp) > right-(x0+labelW+gap):
+			tip = val
+		}
+		if st.hoverRow == i && tip != "" {
+			if wait := tipDelay - gtx.Now.Sub(st.hoverAt); wait > 0 {
+				gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
+			} else {
+				s.tooltip(gtx, image.Rect(x0, y, right, y+rh), tip, "", false)
+			}
+		}
+		y += rh
 	}
 	// A scroll bar at the right edge of the rows when there are more rows
 	// than room, so the dialog does not look cut off.
@@ -754,22 +1113,45 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	}
 	y += gap
 
-	switch {
-	case st.note != "":
-		s.drawText(gtx, image.Pt(x0, y), st.note, bodySp, tok().TextSecondary, innerW)
-	case len(st.rows) == 0:
-		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_search_none"), bodySp, tok().TextSecondary, innerW)
-	default:
-		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_change_hint"), bodySp, tok().TextSecondary, innerW)
+	for _, l := range footLines {
+		s.drawText(gtx, image.Pt(x0, y), l, bodySp, tok().TextSecondary, innerW)
+		y += s.textH(gtx, bodySp)
 	}
-	y += s.textH(gtx, bodySp) + gap
+	y += gap
 
 	cl := s.tr.T("btn_close")
 	cw := s.textW(gtx, cl, bodySp) + 2*gtx.Dp(14)
 	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
-	if s.btn(gtx, s.btnFor(&st.close), cr, btnSpec{label: cl, textSp: bodySp, noTip: true}) {
+	if s.btn(gtx, s.btnFor(&st.close), cr, btnSpec{label: cl, textSp: bodySp, noTip: true, focused: st.onClose}) {
 		s.closeSettings()
 		return
+	}
+}
+
+// settingsTab moves through the rows and then the Close button, and back
+// round to the first row, in reading order (Shift+Tab the other way).
+func (s *state) settingsTab(back bool) {
+	st := &s.setd
+	if st.edit.active {
+		return
+	}
+	st.armed = true
+	if st.onClose {
+		st.onClose = false
+		if back {
+			return // back to the last row
+		}
+		s.settingsSelect(0)
+		return
+	}
+	was := st.sel
+	if back {
+		s.settingsSelect(st.sel - 1)
+	} else {
+		s.settingsSelect(st.sel + 1)
+	}
+	if st.sel == was || len(st.rows) == 0 { // no further row: the button
+		st.onClose = true
 	}
 }
 

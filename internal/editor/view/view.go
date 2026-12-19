@@ -29,6 +29,7 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/fold"
 	"pagezero/internal/editor/vim"
+	"pagezero/internal/macro"
 	"pagezero/internal/syntax"
 )
 
@@ -51,6 +52,10 @@ type Style struct {
 	// debugger stopped on. ExecDrive is that line's colour when it is a
 	// disk drive's position, and DriveArrow the colour of its arrow.
 	Breakpoint, Exec, ExecDrive, DriveArrow color.NRGBA
+	// InlineText is the colour of the inline debug values and the hints at
+	// the line end; unlike GutterText it keeps body contrast on the stop
+	// line. Unset, GutterText is used.
+	InlineText color.NRGBA
 	// ChangeAdded, ChangeModified and ChangeDeleted are the colours of the
 	// change markers of the gutter.
 	ChangeAdded, ChangeModified, ChangeDeleted color.NRGBA
@@ -64,8 +69,16 @@ type Style struct {
 	// translucent, so the selection and the current line show through.
 	FindMatch color.NRGBA
 	// Bulb is the colour of the lightbulb of a line with quick fixes.
-	Bulb  color.NRGBA
-	Kinds [syntax.NumKinds]color.NRGBA
+	Bulb color.NRGBA
+	// Bookmark is the colour of the bookmark icon of a bookmarked line.
+	Bookmark color.NRGBA
+	// ValueChanged is the colour of an inline value that changed since the
+	// previous stop (see Editor.InlineVals).
+	ValueChanged color.NRGBA
+	// Sticky is the background of the lines pinned by sticky scroll, StickyEdge
+	// the divider under them.
+	Sticky, StickyEdge color.NRGBA
+	Kinds              [syntax.NumKinds]color.NRGBA
 }
 
 // DefaultStyle is a dark theme.
@@ -74,10 +87,13 @@ var DefaultStyle = func() Style {
 		Background:     rgb(0x1d1f26),
 		Gutter:         rgb(0x1a1c22),
 		GutterText:     rgb(0x5c6370),
+		InlineText:     rgb(0x8a93a3),
 		CurrentLine:    rgb(0x252830),
 		Selection:      rgb(0x3a4a6b),
 		Caret:          rgb(0xe5c07b),
 		Bulb:           rgb(0xf2c94c),
+		Bookmark:       rgb(0xc678dd),
+		ValueChanged:   rgb(0xd19a66),
 		Breakpoint:     rgb(0xe06c75),
 		Exec:           rgb(0x3b4a2e),
 		ExecDrive:      rgb(0x1f4249),
@@ -90,6 +106,8 @@ var DefaultStyle = func() Style {
 		CoverHit:       rgb(0x4caf50),
 		CoverMiss:      rgb(0xd9534f),
 		FindMatch:      color.NRGBA{R: 0xe5, G: 0xc0, B: 0x7b, A: 0x55},
+		Sticky:         rgb(0x22262e),
+		StickyEdge:     rgb(0x3a3f4b),
 	}
 	s.Kinds = [syntax.NumKinds]color.NRGBA{
 		syntax.Plain:       rgb(0xc8ccd4),
@@ -186,6 +204,12 @@ type Editor struct {
 	// shows a lightbulb there, and a click on it is reported as a BulbClick.
 	// It runs for the visible lines on every frame, so it must be cheap.
 	Bulb func(line int) bool
+	// Bookmark, when set, adds a column to the gutter, after the lightbulb
+	// column, and says whether a 0-based line has a bookmark: such a line
+	// shows a bookmark icon there (and a tick in the minimap), and a click
+	// on the column is reported as a BookmarkClick. It runs for the visible
+	// lines on every frame, so it must be cheap.
+	Bookmark func(line int) bool
 	// Inlay, when set, gives the inlay hint of a 0-based line: a short text
 	// drawn dimmed after the end of the line ("" for none). It runs for the
 	// visible lines on every frame, so it must be cheap and must not block.
@@ -195,6 +219,13 @@ type Editor struct {
 	// each reported as a LensClick. It runs for the visible lines on every
 	// frame, so it must be cheap and must not block.
 	Lens func(line int) []string
+	// InlineVals, when set, gives the values a 0-based line uses while the
+	// program is stopped: short texts drawn after the end of the line, in
+	// place of its inlay hint, a changed one in Style.ValueChanged. A text
+	// that does not fit in the width is left out with the ones after it. It
+	// runs for the visible lines on every frame, so it must be cheap and must
+	// not block.
+	InlineVals func(line int) []InlineSeg
 	// ExecNote is a short text drawn dimmed after the end of the Exec line
 	// (the registers at a stop), in place of its inlay hint; "" for none.
 	ExecNote string
@@ -220,25 +251,31 @@ type Editor struct {
 	dragPt image.Point
 	dragAt time.Time
 
-	folds    foldState
-	wrap     wrapState
-	find     findState
-	mm       minimap
-	chord    bool // Ctrl+K was pressed: the next key completes a chord
-	drag     dragMode
-	unlisten func()
-	own      int // >0 while this editor changes the buffer itself
+	folds  foldState
+	wrap   wrapState
+	find   findState
+	mm     minimap
+	sticky stickyState
+	chord  bool // Ctrl+K was pressed: the next key completes a chord
+	// MacroRec, when set, is told what the editor handles that a keyboard
+	// macro can repeat (see macro.go). It is not called in the Vim mode.
+	MacroRec  func(macro.Step)
+	recKey    bool // update is handling a key press: command may record it
+	replaying bool // a macro is being played: edits never merge, nothing is recorded
+	drag      dragMode
+	unlisten  func()
+	own       int // >0 while this editor changes the buffer itself
 
 	// Set by the last layout.
-	lineH, gutterW, markW, bulbW, visLines, visCols int
-	advance                                         fixed.Int26_6
-	infoOff                                         bool          // the info columns are hidden: the text area is too narrow
-	gutAdv                                          fixed.Int26_6 // the text font's advance, for the gutter
-	cellCols                                        int           // columns of a PETSCII cell
-	metricsFor                                      unit.Metric
-	size                                            image.Point
-	focused                                         bool
-	reveal                                          bool // scroll to the caret at the next layout
+	lineH, gutterW, markW, bulbW, bmW, visLines, visCols int
+	advance                                              fixed.Int26_6
+	infoOff                                              bool          // the info columns are hidden: the text area is too narrow
+	gutAdv                                               fixed.Int26_6 // the text font's advance, for the gutter
+	cellCols                                             int           // columns of a PETSCII cell
+	metricsFor                                           unit.Metric
+	size                                                 image.Point
+	focused                                              bool
+	reveal                                               bool // scroll to the caret at the next layout
 
 	events []any
 
@@ -254,6 +291,10 @@ type Editor struct {
 
 	sq  []Squiggle  // scratch for Squiggles
 	cmp *completion // the completion popup, nil when closed
+	// Snippets, when set, gives the snippets that the completion popup lists
+	// besides the owner's items (see CompletionItem.Snippet).
+	Snippets func() []CompletionItem
+	snip     *snipSession // the snippet being filled in, nil for none
 
 	// Scratch buffers reused every frame.
 	line   []byte
@@ -317,9 +358,11 @@ func (e *Editor) onChange(ed buffer.Edit) {
 	if e.wrap.on {
 		e.wrap.idx.edited(ed)
 	}
+	e.snipShift(ed)
 	e.shiftFolds(ed)
 	e.shiftFind(ed)
 	e.mmEdited(ed)
+	e.scopesEdited(ed)
 	if e.own == 0 {
 		e.shiftCarets(ed)
 	}
@@ -361,6 +404,7 @@ func (e *Editor) CaretOffset() int { return e.prim().head }
 // SetCaret moves the caret to offset, clears the selection and removes all
 // other carets. A fold that hides the caret is opened.
 func (e *Editor) SetCaret(offset int) {
+	e.snip = nil
 	offset = min(max(offset, 0), e.Buf.Len())
 	e.box = nil
 	e.carets = append(e.carets[:0], cursor{anchor: offset, head: offset, pref: -1, prim: true})
@@ -544,6 +588,7 @@ func (e *Editor) ensureLineVisible() {
 	} else if lv >= tv+e.visLines {
 		e.setTop(e.lineOfVis(lv - e.visLines + 1))
 	}
+	e.stickyClear(line)
 }
 
 // Margins, in columns, kept between the caret and the edge of the text.
@@ -679,10 +724,14 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	if e.Bulb != nil {
 		e.bulbW = e.lineH * 3 / 4
 	}
+	e.bmW = 0
+	if e.Bookmark != nil {
+		e.bmW = e.lineH * 3 / 4
+	}
 	foldW := e.foldColW()
 	e.infoOff = false
 	infoW := e.infoW()
-	e.gutterW = e.markW + e.bulbW + (digits+2)*int(e.gutAdv)/64 + gtx.Dp(8) + foldW + infoW
+	e.gutterW = e.markW + e.bulbW + e.bmW + (digits+2)*int(e.gutAdv)/64 + gtx.Dp(8) + foldW + infoW
 	e.mmSetup(gtx)
 	textW := e.size.X - e.mm.w
 	if infoW > 0 && !infoFits(textW, e.gutterW, int(e.advance)) {
@@ -701,6 +750,10 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	e.update(gtx)
 	e.clampTop()
+	e.stickyUpdate()
+	if e.sticky.pending {
+		gtx.Execute(op.InvalidateCmd{At: e.sticky.editAt.Add(scopeDebounce)})
+	}
 
 	defer clip.Rect{Max: e.size}.Push(gtx.Ops).Pop()
 	paint.FillShape(gtx.Ops, e.Style.Background, clip.Rect{Max: e.size}.Op())
@@ -712,6 +765,11 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		mats[k] = material(gtx, e.Style.Kinds[k])
 	}
 	gutterMat := material(gtx, e.Style.GutterText)
+	changedMat := material(gtx, e.Style.ValueChanged)
+	inlineMat := gutterMat
+	if e.Style.InlineText.A != 0 {
+		inlineMat = material(gtx, e.Style.InlineText)
+	}
 	e.lensHits = e.lensHits[:0]
 	paint.FillShape(gtx.Ops, e.Style.Gutter, clip.Rect{Max: image.Pt(e.gutterW, e.size.Y)}.Op())
 
@@ -825,6 +883,9 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			if k == 0 && e.Bulb != nil && e.Bulb(ln) {
 				e.drawBulb(gtx, y)
 			}
+			if k == 0 && e.Bookmark != nil && e.Bookmark(ln) {
+				e.drawBookmark(gtx, y)
+			}
 			if e.Change != nil {
 				m := change
 				if k > 0 {
@@ -876,7 +937,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 				}
 				nx := e.gutterW - foldW - infoW - gtx.Dp(8) - len(num)*int(e.gutAdv)/64 - int(e.gutAdv)/64
 				e.drawGutterText(tgtx, label, num, float32(nx), y, gutterMat)
-				if e.Info != nil {
+				if e.Info != nil && !e.infoOff {
 					e.drawInfo(tgtx, label, gutterMat, e.Info(ln), y, e.gutterW-foldW)
 				}
 				if folded || fold.Foldable(e.Buf, e.folds.rules, ln) {
@@ -916,7 +977,19 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			if len(e.sq) > 0 {
 				e.drawSquiggles(gtx, lo, hi, g.last, y, textW)
 			}
-			if g.last && (e.Inlay != nil || e.ExecNote != "") && !folded {
+			hintDone := false
+			if g.last && e.InlineVals != nil && !folded {
+				if segs := e.InlineVals(ln); len(segs) > 0 {
+					note := ""
+					if e.ExecNote != "" && ln+1 == e.Exec {
+						note = e.ExecNote
+					}
+					x0 := float32(e.gutterW) + e.colX(e.colOf[len(e.line)]) + 2*float32(e.advance)/64
+					e.drawInline(tgtx, label, segs, note, x0, y, textW, inlineMat, changedMat)
+					hintDone = true
+				}
+			}
+			if g.last && !hintDone && (e.Inlay != nil || e.ExecNote != "") && !folded {
 				hint := ""
 				if e.ExecNote != "" && ln+1 == e.Exec {
 					hint = e.ExecNote
@@ -925,7 +998,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 				}
 				if hint != "" {
 					x := float32(e.gutterW) + e.colX(e.colOf[len(e.line)]) + 2*float32(e.advance)/64
-					e.drawText(tgtx, label, hint, x, y, gutterMat)
+					e.drawText(tgtx, label, hint, x, y, inlineMat)
 				}
 			}
 
@@ -1007,6 +1080,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	} else {
 		e.widest = max(e.widest, seen+1)
 	}
+	e.drawSticky(gtx, tgtx, label, &mats, gutterMat, textW, foldW)
 	if e.cmp != nil {
 		e.refilterCompletion()
 		e.drawCompletion(gtx, tgtx, label, mats[syntax.Plain], gutterMat, textW)
@@ -1029,13 +1103,21 @@ func (e *Editor) drawText(gtx layout.Context, l widget.Label, s string, x float3
 	e.drawGutterText(gtx, l, s, x, y, mat)
 }
 
+// labelBox bounds the box a label at x is laid out in to the rest of the
+// editor: the area of a label is its box, and the semantic tree takes its
+// bounds from it.
+func (e *Editor) labelBox(gtx layout.Context, x float32) layout.Context {
+	gtx.Constraints.Max.X = max(e.size.X-int(x)-1, 1)
+	return gtx
+}
+
 // drawGutterText draws s with the text font, whatever the editor's font: the
 // gutter keeps its normal spacing with the pixel font on.
 func (e *Editor) drawGutterText(gtx layout.Context, l widget.Label, s string, x float32, y int, mat op.CallOp) {
 	// Center the text vertically in the line.
 	dy := (e.lineH - gtx.Sp(e.TextSize)*13/10) / 2
 	t := op.Affine(f32.AffineId().Offset(f32.Pt(x, float32(y+dy)))).Push(gtx.Ops)
-	l.Layout(gtx, e.Shaper, MonoFont, e.TextSize, s, mat)
+	l.Layout(e.labelBox(gtx, x), e.Shaper, MonoFont, e.TextSize, s, mat)
 	t.Pop()
 }
 

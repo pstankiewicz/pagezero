@@ -1,9 +1,13 @@
 package view
 
 import (
+	"image"
+	"strings"
 	"testing"
 
+	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 )
 
 func TestCompletionTypeFilterAccept(t *testing.T) {
@@ -107,4 +111,116 @@ func TestCtrlSpaceAsksAndSquigglesDraw(t *testing.T) {
 	h.scale = 2
 	h.ed.ShowCompletion([]CompletionItem{{Label: "a", Insert: "a"}}, 0)
 	h.frame()
+}
+
+func TestCompletionPopupFitsALowPane(t *testing.T) {
+	var items []CompletionItem
+	for i := 0; i < 15; i++ {
+		s := "item" + string(rune('a'+i))
+		items = append(items, CompletionItem{Label: s, Insert: s})
+	}
+	for _, height := range []int{150, 200} {
+		for _, line := range []int{0, 2, 5} {
+			src := strings.Repeat("\n", line) + "it\n\n\n\n\n\n\n\n"
+			h := newHarness(t, src)
+			h.size = image.Pt(800, height)
+			h.frame()
+			h.ed.SetCaret(line + 2)
+			h.ed.ShowCompletion(items, line)
+			h.frame()
+			n, below, _ := h.ed.completionBox()
+			_, row, _ := h.ed.screenPos(h.ed.CaretOffset(), h.ed.prim().end)
+			room := height - (row+1)*h.ed.lineH
+			if !below {
+				room = row * h.ed.lineH
+			}
+			if n < 1 || n > popupRows || (room >= h.ed.lineH && n*h.ed.lineH > room) {
+				t.Fatalf("h=%d line=%d: rows %d below=%v room %d", height, line, n, below, room)
+			}
+			// Walk to the end and back: the selection is always in the rows drawn.
+			keys := []key.Name{key.NameDownArrow, key.NameDownArrow, key.NamePageDown, key.NameDownArrow, key.NamePageDown, key.NameUpArrow, key.NamePageUp}
+			for i := 0; i < 20; i++ {
+				keys = append(keys, key.NameDownArrow)
+			}
+			for _, k := range keys {
+				h.press(k, 0)
+				c := h.ed.cmp
+				n := h.ed.completionRows()
+				if c.sel < c.top || c.sel >= c.top+n {
+					t.Fatalf("h=%d line=%d after %s: sel %d, top %d, rows %d", height, line, k, c.sel, c.top, n)
+				}
+				h.frame()
+				if c.sel < c.top || c.sel >= c.top+h.ed.completionRows() {
+					t.Fatalf("h=%d line=%d: drawn rows miss the selection", height, line)
+				}
+			}
+		}
+	}
+}
+
+func manyItems(n int) []CompletionItem {
+	var items []CompletionItem
+	for i := 0; i < n; i++ {
+		s := "item" + string(rune('a'+i))
+		items = append(items, CompletionItem{Label: s, Insert: s})
+	}
+	return items
+}
+
+func TestCompletionClosesWhenCaretScrollsAway(t *testing.T) {
+	h := newHarness(t, "it"+strings.Repeat("\n", 80))
+	h.size = image.Pt(800, 200)
+	h.frame()
+	h.ed.SetCaret(2)
+	h.ed.ShowCompletion(manyItems(15), 0)
+	h.frame()
+	if !h.ed.CompletionOpen() {
+		t.Fatal("popup did not open")
+	}
+	h.ed.SetView(30, 0)
+	h.frame()
+	if h.ed.CompletionOpen() {
+		t.Fatal("popup stays open with the caret out of view")
+	}
+	h.press(key.NameDownArrow, 0)
+	h.press(key.NameEnter, 0)
+	if strings.Contains(h.text(), "item") {
+		t.Fatalf("a hidden popup inserted text: %q", h.text())
+	}
+}
+
+func TestCompletionRowsClickAndWheel(t *testing.T) {
+	h := newHarness(t, "it\n"+strings.Repeat("\n", 40))
+	h.size = image.Pt(800, 400)
+	h.frame()
+	h.ed.SetCaret(2)
+	h.ed.ShowCompletion(manyItems(15), 0)
+	h.frame()
+	c := h.ed.cmp
+	if c == nil || c.box.Empty() {
+		t.Fatal("popup not drawn")
+	}
+	lh := h.ed.lineH
+	at := func(row int) f32.Point {
+		return f32.Pt(float32(c.box.Min.X+4), float32(c.box.Min.Y+row*lh+lh/2))
+	}
+	// The wheel over the popup scrolls the list, not the editor.
+	top := h.ed.top
+	h.router.Queue(pointer.Event{Kind: pointer.Scroll, Position: at(1), Scroll: f32.Pt(0, float32(3*lh))})
+	h.frame()
+	if h.ed.top != top || h.ed.cmp == nil || h.ed.cmp.top != 3 {
+		t.Fatalf("wheel: editor top %d (want %d), popup top %v", h.ed.top, top, h.ed.cmp)
+	}
+	if s := h.ed.cmp.sel; s < 3 || s > 3+popupRows-1 {
+		t.Fatalf("selection %d outside the rows shown", s)
+	}
+	// A click on row 2 inserts that item.
+	h.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: at(2)})
+	h.frame()
+	if h.ed.CompletionOpen() {
+		t.Fatal("popup stays open after a click on a row")
+	}
+	if got, want := h.text()[:5], "itemf"; got != want {
+		t.Fatalf("text %q, want it to start with %q", h.text(), want)
+	}
 }

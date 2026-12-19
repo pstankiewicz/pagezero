@@ -197,6 +197,14 @@ func (s Source) Enabled() bool {
 	return s.r != nil && !s.disabled
 }
 
+// FocusTag returns the tag that holds the keyboard focus, or nil.
+func (s Source) FocusTag() event.Tag {
+	if !s.Enabled() {
+		return nil
+	}
+	return s.r.state().keyState.focus
+}
+
 // Focused reports whether tag is focused, according to the most recent
 // [key.FocusEvent] delivered.
 func (s Source) Focused(tag event.Tag) bool {
@@ -369,6 +377,7 @@ func (q *Router) Frame(frame *op.Ops) {
 	}
 	q.key.filter, q.key.nextFilter = q.key.nextFilter, q.key.filter
 	q.key.nextFilter = q.key.nextFilter[:0]
+	q.clearStale()
 	var ops *ops.Ops
 	if frame != nil {
 		ops = &frame.Internal
@@ -782,6 +791,23 @@ func (q *Router) stateFor(tag event.Tag) *handler {
 	}
 	s.active = true
 	return s
+}
+
+// clearStale clears the parts of the reused arrays past their length. A
+// tag left there (a key.Filter's Focus, the focus of an old state change,
+// the target of a scratch filter) would keep the widget of an earlier
+// frame, such as a closed editor, and everything it holds, alive until the
+// slot happened to be reused.
+func (q *Router) clearStale() {
+	clear(q.changes[len(q.changes):cap(q.changes)])
+	clear(q.key.nextFilter[:cap(q.key.nextFilter)])
+	clear(q.key.scratchFilter[:cap(q.key.scratchFilter)])
+	q.key.scratchFilter = q.key.scratchFilter[:0]
+	sf := q.scratchFilters[:cap(q.scratchFilters)]
+	for i := range sf {
+		sf[i].tag = nil // the filters keep their arrays for reuse
+	}
+	q.scratchFilters = q.scratchFilters[:0]
 }
 
 func (q *Router) collect() {

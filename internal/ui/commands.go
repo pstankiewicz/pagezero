@@ -28,6 +28,7 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdBuild, func() { s.startJob(jobBuild) })
 	s.disp.On(ide.CmdRebuild, func() { s.startJob(jobRebuild) })
 	s.disp.On(ide.CmdRebuildAll, func() { s.startJob(jobRebuildAll) })
+	s.disp.On(ide.CmdBuildComparePackers, s.comparePackers)
 	s.disp.On(ide.CmdPrgExportListing, s.prgExportListing)
 	s.disp.On(ide.CmdPrgExportSource, s.prgExportSource)
 	s.disp.On(ide.CmdDriveCodeToggle, s.toggleDriveCode)
@@ -36,6 +37,7 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdRunUltimate, func() { s.startJob(jobUltimate) })
 	s.disp.On(ide.CmdTestUltimate, s.testUltimate)
 	s.disp.On(ide.CmdCheckUltimate, s.checkUltimate)
+	s.hardwareCommands()
 	s.disp.On(ide.CmdToggleProblems, s.toggleProblems)
 	s.disp.On(ide.CmdProblemsTestsOnly, s.toggleTestsOnly)
 	s.disp.On(ide.CmdTogglePreview, s.togglePreview)
@@ -151,6 +153,7 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 	s.sbar.mem, s.sbar.noResult = memRange{}, true
 	s.sbar.branchDirty = true
 	root := s.workspaceRoot(ws, s.arg)
+	s.noteFolderBackups(root)
 	rs := s.sess.Workspace(root)
 	var open []string
 	if rs != nil {
@@ -172,6 +175,7 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 	if rs != nil {
 		s.ctl.Breakpoints.Restore(rs.Breakpoints)
 		s.ctl.Watches.Restore(rs.Watches)
+		s.ctl.Bookmarks.Restore(rs.Bookmarks)
 		s.ctl.DataMarks.Restore(rs.DataMarks)
 		s.view = rs.DebugView
 		s.tbar.pin, s.tbar.ultimate = rs.Target, rs.RunUltimate
@@ -254,6 +258,7 @@ const (
 	jobUltimate
 	jobRebuild    // build the target again even when nothing changed
 	jobRebuildAll // build every target of the project again
+	jobHardware   // build, then send to real hardware (hardware.go)
 )
 
 // startJob saves the open files and starts a build, a build and run, or a
@@ -311,13 +316,14 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 		return
 	}
 	s.xt.retry.on = false // a new start replaces a job that waited for a tool
-	if !s.saveAll() {
+	if !s.saveAllThen(func() { s.startJobNet(kind, netOK) }) {
 		return
 	}
 	if !netOK && s.mega65NetWarning(kind, func() { s.startJobNet(kind, true) }) {
 		return
 	}
 	job := ide.Job{MEGA65Network: netOK, Project: s.ws.Project, Target: s.buildTarget(), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
+		Hardware: s.hwJobKind(kind), HWFolder: s.hw.folder,
 		Rebuild: kind == jobRebuild || kind == jobRebuildAll, RebuildAll: kind == jobRebuildAll,
 		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
 	s.lastJob = kind
@@ -332,24 +338,20 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 	s.poll() // show "building" at once
 }
 
-// saveAll writes every changed document that has a file: a build reads the
-// files from disk, and an include may be open in the background.
+// saveAll writes every changed item of the unsaved-work registry that has a
+// file (documents, graphics, hex and disk tabs, effects): a build reads the
+// files from disk, and an include may be open in the background. Every
+// document goes through saveDoc, so each one asks what a single Save asks;
+// the first question or error stops the walk, and the answer resumes the
+// flow in s.ext.then.
 func (s *state) saveAll() bool {
-	for _, d := range s.disk.models {
-		if !s.saveDiskModel(d) {
-			return false
-		}
-	}
-	for _, d := range s.docs {
-		if d.doc.Path == "" || !d.doc.Buf.Modified() {
+	for _, w := range s.unsavedItems() {
+		if !w.Dirty() {
 			continue
 		}
-		if err := d.doc.Save(); err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": s.osErrText(err)})
-			return false
+		if !w.Save(nil) { // an Untitled item is skipped (reported as done)
+			return false // a question or an error; the answer resumes the flow
 		}
-		s.symSaved(d)
-		s.scriptSaved(d)
 	}
 	return true
 }
@@ -443,12 +445,29 @@ func (s *state) describe(st ide.Status) string {
 		if st.X16 {
 			return s.tr.T("status_x16_launching")
 		}
+		if st.SysWaiting {
+			return s.tr.T("status_sys_waiting")
+		}
+		if st.ReleaseFailed {
+			return s.tr.T("status_release_failed")
+		}
 		return s.tr.T("status_launching")
 	case ide.KindRunning:
 		if st.MEGA65 && st.MEGA65Onboarding {
 			return s.tr.T("status_mega65_onboarding")
 		}
 		if st.Debug.Active {
+			if st.SysWaiting {
+				return s.tr.T("status_sys_waiting")
+			}
+			if st.NoStart {
+				return s.runningText(st) + " " + s.describeDebug(st.Debug)
+			}
+			if st.SysStarted {
+				// Said once, with the first status of the session.
+				args := map[string]any{"Hex": fmt.Sprintf("%04X", st.SysStart), "Dec": st.SysStart}
+				return s.tr.TF("status_debug_started_sys", args) + " " + s.describeDebug(st.Debug)
+			}
 			return s.describeDebug(st.Debug)
 		}
 		if st.MEGA65 {
@@ -457,7 +476,7 @@ func (s *state) describe(st ide.Status) string {
 		if st.X16 {
 			return s.x16RunText(st)
 		}
-		return s.tr.T("status_running")
+		return s.runningText(st)
 	case ide.KindStopped:
 		return s.tr.T("status_stopped")
 	case ide.KindExited:
@@ -497,11 +516,7 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindCheckOK:
 		return s.tr.TF("status_ultimate_check_ok", map[string]any{"Version": st.Version}) + s.passwordNote(st)
 	case ide.KindNoUltimate:
-		path := st.SettingsPath
-		if path == "" {
-			path = "settings.toml"
-		}
-		return s.tr.TF("status_no_ultimate", map[string]any{"Key": st.SettingsKey, "Path": path})
+		return s.tr.T("status_no_ultimate")
 	case ide.KindNoVice:
 		path := st.SettingsPath
 		if path == "" {
@@ -542,14 +557,14 @@ func (s *state) describe(st ide.Status) string {
 			return s.tr.T("status_mega65_openroms")
 		case ide.C64OnlyMEGA65Net:
 			return s.tr.T("status_mega65_net_refused")
+		case ide.C64OnlyHardware:
+			return s.tr.TF("status_c64_only_hardware", data)
 		}
 		return s.tr.TF("status_c64_only_ultimate", data)
+	case ide.KindHardware:
+		return s.hwText(st.HW)
 	case ide.KindNoDialect:
-		path := st.SettingsPath
-		if path == "" {
-			path = "settings.toml"
-		}
-		data := map[string]any{"Name": st.DialectName, "Key": st.SettingsKey, "Path": path, "Why": s.dialectWhy(st.DialectWhy)}
+		data := map[string]any{"Name": st.DialectName, "Why": s.dialectWhy(st.DialectWhy)}
 		if st.MEGA65 && st.DialectWhy == "" {
 			return s.tr.TF("status_no_mega65_rom", data)
 		}
@@ -620,8 +635,24 @@ func (s *state) ultimateErr(err error) string {
 		return s.tr.T("ultimate_err_no_address")
 	case errors.Is(err, ultimate.ErrCheckFailed):
 		return s.tr.T("ultimate_err_check_failed")
+	case errors.Is(err, ultimate.ErrRefused):
+		return s.tr.T("ultimate_err_refused")
+	case errors.Is(err, ultimate.ErrNoHost):
+		return s.tr.T("ultimate_err_no_host")
+	case errors.Is(err, ultimate.ErrNotLocal):
+		return s.tr.T("ultimate_err_not_local")
+	case errors.Is(err, ultimate.ErrBadPort):
+		return s.tr.T("ultimate_err_bad_port")
+	case errors.Is(err, ultimate.ErrBadAddress):
+		return s.tr.T("ultimate_err_bad_address")
+	case errors.Is(err, ultimate.ErrNetwork):
+		return s.tr.T("ultimate_err_network")
 	}
-	return firstLine(err)
+	var se *ultimate.StatusError
+	if errors.As(err, &se) {
+		return s.tr.TF("ultimate_err_status", map[string]any{"Code": se.Code})
+	}
+	return s.tr.T("ultimate_err_other")
 }
 
 // firstLine is the first line of an error, bounded: errors from tools can be
@@ -685,7 +716,17 @@ func (s *state) afterPanel(gtx layout.Context) {
 	}
 	if s.panel.fixReq {
 		s.panel.fixReq = false
-		s.portFixSelected()
+		s.panelQuickFix()
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if s.panel.copyReq {
+		s.panel.copyReq = false
+		s.panelCopy(false)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if s.panel.menuReq {
+		s.panel.menuReq = false
+		s.panelMenu(s.panel.org.Add(s.panel.menuAt))
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	if i := s.panel.activated; i >= 0 {
@@ -698,9 +739,34 @@ func (s *state) afterPanel(gtx layout.Context) {
 	}
 }
 
+// panelQuickFix is Quick Fix with the keyboard in the Problems panel: it
+// acts on the selected row, not on the caret's line. A portability issue is
+// fixed at once; any other row is shown in the editor and its fixes are
+// offered there.
+func (s *state) panelQuickFix() {
+	p, ok := s.probs.Current()
+	if !ok {
+		s.status = s.tr.T("assist_no_fix")
+		return
+	}
+	if it, ok := s.issueOf(p); ok && it.Fix != nil {
+		s.portFixSelected()
+		return
+	}
+	if s.jump(p) {
+		s.quickFixAtCaret()
+	}
+}
+
 // jump shows the place of a problem in the editor, opening its file.
 func (s *state) jump(p problems.Problem) bool {
 	abs, ok := s.scriptProblemPath(p)
+	if !ok {
+		abs, ok = s.snippetProblemPath(p)
+	}
+	if !ok {
+		abs, ok = s.macroProblemPath(p)
+	}
 	if !ok {
 		if p.File == "" || s.ws.Project == nil {
 			return false
@@ -755,7 +821,42 @@ func (s *state) openFile(path string) (*openDoc, error) {
 	if err != nil {
 		return nil, err
 	}
+	if doc.NotText != "" {
+		s.notTextNotice(doc)
+	}
 	return s.add(doc), nil
+}
+
+// notTextNotice tells that a file opened read-only because a text save would
+// change its bytes, and offers the hex tab.
+func (s *state) notTextNotice(doc *document.Document) {
+	path := doc.Path
+	s.status = s.notTextMsg(doc)
+	s.notify(notice{kind: toastWarning, key: "not-text:" + path, text: s.status, acts: []toastAct{{
+		label: s.tr.T("notext_open_hex"), primary: true,
+		act: func() { s.openBin(path, false) },
+	}}})
+}
+
+// curNotText is the document of the shown tab when its file is not text
+// (read-only, never written back), else nil.
+func (s *state) curNotText() *document.Document {
+	if t := s.fgroup().cur(); t != nil && t.od != nil && t.od.doc.NotText != "" {
+		return t.od.doc
+	}
+	return nil
+}
+
+// notTextMsg says why the document is read-only.
+func (s *state) notTextMsg(doc *document.Document) string {
+	args := map[string]any{"Name": doc.Name()}
+	switch doc.NotText {
+	case "utf16":
+		return s.tr.TF("notext_utf16", args)
+	case "utf32":
+		return s.tr.TF("notext_utf32", args)
+	}
+	return s.tr.TF("notext_nul", args)
 }
 
 // dialectWhy says in words why a BASIC extension image is unusable.
@@ -773,4 +874,21 @@ func (s *state) dialectWhy(code string) string {
 		return s.tr.T("status_dialect_why_empty")
 	}
 	return code
+}
+
+// runningText is the status of a plain run: where a program without a BASIC
+// SYS line was started, or what to do when it was not.
+func (s *state) runningText(st ide.Status) string {
+	args := map[string]any{"Hex": fmt.Sprintf("%04X", st.SysStart), "Dec": st.SysStart}
+	switch {
+	case st.SysStarted:
+		return s.tr.TF("status_started_sys", args)
+	case st.NoStart && st.SysUnder:
+		return s.tr.TF("status_sys_under", args)
+	case st.NoStart && st.SysStart != 0:
+		return s.tr.TF("status_sys_not_in_memory", args)
+	case st.NoStart:
+		return s.tr.T("status_no_start")
+	}
+	return s.tr.T("status_running")
 }

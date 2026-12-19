@@ -1,7 +1,6 @@
 package gfxed
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"pagezero/internal/editor/document"
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/gfxfile"
 )
@@ -422,39 +422,13 @@ func (e *Editor) SavePath(path string) error {
 
 // WriteFileAtomic writes a file through a temporary file in the same folder
 // and a rename, so a failed write never leaves a truncated file; the file
-// keeps its permissions.
+// keeps its permissions. A symbolic link at path is followed: the link stays
+// and its target is replaced.
 func WriteFileAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".pagezero-*")
-	if err != nil {
+	return document.WriteAtomic(path, 0o644, func(w io.Writer) error {
+		_, err := w.Write(data)
 		return err
-	}
-	name := tmp.Name()
-	ok := false
-	defer func() {
-		if !ok {
-			_ = os.Remove(name)
-		}
-	}()
-	if _, err := io.Copy(tmp, bytes.NewReader(data)); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	mode := os.FileMode(0o644)
-	if st, err := os.Stat(path); err == nil {
-		mode = st.Mode().Perm()
-	}
-	if err := os.Chmod(name, mode); err != nil {
-		return err
-	}
-	if err := os.Rename(name, path); err != nil {
-		return err
-	}
-	ok = true
-	return nil
+	})
 }
 
 // fliFormatFor picks the FLI file format to save m in: the one it came from

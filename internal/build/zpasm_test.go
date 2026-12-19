@@ -166,3 +166,34 @@ func TestBuildZPAsmRefusesLeavingTheProject(t *testing.T) {
 		t.Fatalf("an include through a symbolic link out of the project was accepted")
 	}
 }
+
+func TestBuildZPAsmNamesTheAssumedDialect(t *testing.T) {
+	build := func(src string) *Result {
+		t.Helper()
+		p := newProject(t, "[[targets]]\nsources = [\"src/main.asm\"]\n", map[string]string{"src/main.asm": src})
+		r, err := Build(context.Background(), p, "main", Options{Settings: settings.Default(), Programs: &toolchain.Programs{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	// no dialect sign: read as ACME, so the message says so
+	r := build("* = $0801\n  .byte 1\n")
+	if r.OK || len(r.Diagnostics) == 0 {
+		t.Fatalf("result: %+v", r)
+	}
+	d := r.Diagnostics[0]
+	if d.Key != "bld_zpasm_assumed_acme" || d.Arg != ".byte" || !strings.Contains(d.Message, "ACME") || !strings.Contains(d.Message, "assembler = \"64tass\"") {
+		t.Fatalf("diagnostic = %+v", d)
+	}
+	// at column 1 ACME reads the directive as a label: same message
+	r = build("* = $0801\n.byte 1,2\n")
+	if r.OK || len(r.Diagnostics) == 0 || r.Diagnostics[0].Key != "bld_zpasm_assumed_acme" || r.Diagnostics[0].Arg != ".byte" {
+		t.Fatalf("column 1: %+v", r.Diagnostics)
+	}
+	// an ACME sign was there: the plain syntax error stays
+	r = build("!to \"x.prg\"\n* = $0801\n  .byte 1\n")
+	if r.OK || len(r.Diagnostics) == 0 || r.Diagnostics[0].Key != "" {
+		t.Fatalf("with a sign: %+v", r.Diagnostics)
+	}
+}

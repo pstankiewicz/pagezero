@@ -104,7 +104,11 @@ func (s *state) coverageDone(rep *coverage.Report) {
 	}
 	data := map[string]any{"Percent": strconv.FormatFloat(rep.Percent(), 'f', 1, 64), "Ran": ran, "Code": code}
 	if p := s.ws.Project; p != nil {
-		if err := writeCoverageFile(p.Root, rep); err != nil {
+		covPath := filepath.Join(p.Root, filepath.FromSlash(coverageFile))
+		if err := s.guardedWrite(covPath, func() error { return writeCoverageFile(p.Root, rep) }); err != nil {
+			if isWriteRefused(err) {
+				return
+			}
 			data["Err"] = err
 			s.status = s.tr.TF("status_cov_write_error", data)
 			return
@@ -231,15 +235,14 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	pp.cols(0, 1, 50, s.tr.T("cov_head_pct"), tok().Accent)
 	pp.cols(0, 1, 59, s.tr.T("cov_head_lines"), tok().Accent)
 	visible := d.rows() - 2
+	if d.have {
+		d.freshStop(tabCoverage, &d.snap)
+	}
 	top := min(d.top[tabCoverage], max(len(rep.Files)-visible, 0))
 	d.top[tabCoverage] = top
 	for i := 0; i < visible && top+i < len(rep.Files); i++ {
 		f := &rep.Files[top+i]
 		row := i + 2
-		pc := strconv.FormatFloat(f.Percent(), 'f', 1, 64) + "%"
-		pp.cols(0, row, 0, clipRunes(f.Path, 48), tok().Text)
-		pp.cols(0, row, 57-len(pc), pc, covColor(f.Percent()))
-		pp.cols(0, row, 59, strconv.Itoa(f.Executed)+"/"+strconv.Itoa(len(f.Lines)), tok().TextSecondary)
 		path := f.Path
 		first := 1
 		for _, l := range f.Lines {
@@ -248,7 +251,11 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 				break
 			}
 		}
-		pp.zone(image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), func() { s.showSource(path, first) })
+		pp.listRow(top+i, len(rep.Files), image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), func() { s.showSource(path, first) })
+		pc := strconv.FormatFloat(f.Percent(), 'f', 1, 64) + "%"
+		pp.cols(0, row, 0, clipRunes(f.Path, 48), tok().Text)
+		pp.cols(0, row, 57-len(pc), pc, covColor(f.Percent()))
+		pp.cols(0, row, 59, strconv.Itoa(f.Executed)+"/"+strconv.Itoa(len(f.Lines)), tok().TextSecondary)
 	}
 }
 

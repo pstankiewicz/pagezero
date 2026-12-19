@@ -103,11 +103,20 @@ func TestContrast(t *testing.T) {
 		for k := syntax.Kind(0); k < syntax.NumKinds; k++ {
 			ps = append(ps,
 				pair{fmt.Sprintf("Kind%d/Background", k), e.Kinds[k], e.Background, AABody},
-				pair{fmt.Sprintf("Kind%d/CurrentLine", k), e.Kinds[k], e.CurrentLine, AABody})
+				pair{fmt.Sprintf("Kind%d/CurrentLine", k), e.Kinds[k], e.CurrentLine, AABody},
+				pair{fmt.Sprintf("Kind%d/Sticky", k), e.Kinds[k], e.Sticky, AABody})
 		}
 		ps = append(ps,
 			pair{"Plain/Selection", e.Kinds[syntax.Plain], e.Selection, AABody},
 			pair{"GutterText/Gutter", e.GutterText, e.Gutter, AAUI},
+			pair{"InlineText/Background", e.InlineText, e.Background, AABody},
+			pair{"InlineText/CurrentLine", e.InlineText, e.CurrentLine, AABody},
+			pair{"InlineText/Exec", e.InlineText, e.Exec, AABody},
+			pair{"InlineText/ExecDrive", e.InlineText, e.ExecDrive, AABody},
+			pair{"ValueChanged/Background", e.ValueChanged, e.Background, AABody},
+			pair{"ValueChanged/CurrentLine", e.ValueChanged, e.CurrentLine, AABody},
+			pair{"ValueChanged/Exec", e.ValueChanged, e.Exec, AABody},
+			pair{"ValueChanged/ExecDrive", e.ValueChanged, e.ExecDrive, AABody},
 			pair{"Caret/Background", e.Caret, e.Background, AAUI})
 		for _, p := range ps {
 			if r := Contrast(p.fg, p.bg); r < p.min {
@@ -180,6 +189,21 @@ func TestUsedPairs(t *testing.T) {
 		for _, p := range UsedPairs(th) {
 			if r := Contrast(p.FG, p.BG); r < p.Min {
 				t.Errorf("%s: %s contrast %.2f < %.1f", th.ID, p.Name, r, p.Min)
+			}
+		}
+	}
+}
+
+// TestXrayColours: every owner's cell is 3:1 on the grid's Base, the neutral
+// one included, and the ink of the marks reads on every owner's cell.
+func TestXrayColours(t *testing.T) {
+	for _, th := range All() {
+		for i, c := range XrayOwners(th) {
+			if r := Contrast(c, th.Base); r < AAUI {
+				t.Errorf("%s: owner %d on Base %.2f", th.ID, i, r)
+			}
+			if r := Contrast(XrayInk(th, c), c); r < AAUI {
+				t.Errorf("%s: ink on owner %d %.2f", th.ID, i, r)
 			}
 		}
 	}

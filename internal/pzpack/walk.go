@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // Limits of a package and of a walk. They apply to export and import alike.
@@ -121,7 +123,7 @@ func (w *walker) dir(rel string, levels []ignoreLevel, depth int) error {
 		if rel != "" {
 			r = rel + "/" + name
 		}
-		if name == ".git" || (!w.opt.KeepBuild && rel == "" && name == BuildDir) || w.skipped(r) {
+		if fsutil.IsLeftoverName(name) || name == ".git" || (!w.opt.KeepBuild && rel == "" && name == BuildDir) || w.skipped(r) {
 			continue
 		}
 		info, err := e.Info()

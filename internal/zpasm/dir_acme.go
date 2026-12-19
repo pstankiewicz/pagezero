@@ -3,6 +3,7 @@ package zpasm
 import (
 	"fmt"
 	"pagezero/internal/m6502"
+	"pagezero/internal/plural"
 )
 
 var acmeDirs map[string]*dirDef
@@ -158,7 +159,7 @@ func acmeAlign(a *asm, c *dctx) int32 {
 		fill = byte(v.i)
 	}
 	if !a.pcSet {
-		a.errTok(st.OpTok, "no program counter defined: use *= first")
+		a.noPC(st.OpTok)
 		return c.i + 1
 	}
 	n := 0
@@ -487,7 +488,7 @@ func acmePseudoPC(a *asm, c *dctx) int32 {
 		return skipBlock(c.stmts, c.i)
 	}
 	if !a.pcSet {
-		a.errTok(st.OpTok, "no program counter defined: use *= first")
+		a.noPC(st.OpTok)
 		return st.End + 1
 	}
 	savedPC, startPhys := a.pc, a.phys
@@ -558,7 +559,7 @@ func (a *asm) callMacro(stmts []Stmt, i int32, st *Stmt) int32 {
 		argParts = splitArgs(st.Args)
 	}
 	if len(argParts) != len(def.params) {
-		a.errTok(st.OpTok, fmt.Sprintf("macro %s takes %d argument(s), %d given", def.name, len(def.params), len(argParts)))
+		a.errTok(st.OpTok, fmt.Sprintf("macro %s takes %s, %d given", def.name, plural.Count(len(def.params), "argument", "arguments"), len(argParts)))
 		return i + 1
 	}
 	vals := make([]Value, len(argParts))

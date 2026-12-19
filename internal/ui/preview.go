@@ -787,6 +787,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 		g.Constraints = layout.Exact(image.Pt(fw, p.rowH))
 		func() {
 			defer op.Offset(image.Pt(x+lw, y2)).Push(gtx.Ops).Pop()
+			p.iter.SemanticLabel = s.tr.T("preview_iter")
 			ed := material.Editor(s.th, &p.iter, "1")
 			ed.TextSize = shellTextSp
 			ed.Font = view.MonoFont
@@ -810,8 +811,11 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 		i := p.top + k
 		r := &l.Rows[i]
 		y := p.headerH + k*p.rowH
+		selected := p.selA >= 0 && i >= lo && i <= hi
+		dim, plain, numc := dim, plain, st.Kinds[syntax.Number]
 		switch {
-		case p.selA >= 0 && i >= lo && i <= hi:
+		case selected:
+			dim, plain, numc = tok().OnSelection(dim), tok().OnSelection(plain), tok().OnSelection(numc)
 			paint.FillShape(gtx.Ops, st.Selection, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+p.rowH)}.Op())
 		case inCaret(i):
 			c := st.Selection
@@ -834,7 +838,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 			if r.Extra != 0 {
 				cy += "+"
 			}
-			text(col(pvCyc), y, 4*p.cw, cy, st.Kinds[syntax.Number], true)
+			text(col(pvCyc), y, 4*p.cw, cy, numc, true)
 		}
 		tc := plain
 		if r.Kind == preview.KindData || r.Kind == preview.KindHeader {

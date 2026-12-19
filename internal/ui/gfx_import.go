@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"gioui.org/f32"
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -138,6 +139,15 @@ type importDlg struct {
 	loaded  *loadedImage
 	scanned []string
 	hits    map[string]*btnState
+	// ring is the Tab ring over the buttons of the picture page (B28-P4).
+	ring     dlgRing
+	ringInit bool
+	// The picture list is a stop of its own (B29-N2): Up, Down, Home and End
+	// choose a picture, Enter opens it.
+	listTag      byte
+	listSel      int
+	listTop      int
+	listSelShown int
 }
 
 type loadedImage struct {
@@ -212,6 +222,15 @@ func (s *state) startImport() {
 		s.wake()
 	}()
 	s.ask(s.tr.T("gfx_import_path"), "", nil, func(text string) { s.loadImage(text) })
+	if a := s.gfx.ask; a != nil && a.hasText {
+		// Down in the path field goes to the picture list (Tab stays with
+		// the field).
+		a.down = func(gtx layout.Context) {
+			if s.gfx.imp == d && d.img == nil && len(d.files) > 0 {
+				gtx.Execute(key.FocusCmd{Tag: &d.listTag})
+			}
+		}
+	}
 }
 
 // scanPictures lists the pictures below root (a few levels, bounded), as
@@ -799,14 +818,14 @@ type uiBtn struct {
 }
 
 // btnRow draws buttons from (x, y); it returns the x after the last.
-func (s *state) btnRow(gtx layout.Context, hits map[string]*btnState, x, y, h int, items []uiBtn) int {
-	x, _ = s.btnFlow(gtx, hits, x, 1<<30, y, h, items)
+func (s *state) btnRow(gtx layout.Context, hits map[string]*btnState, ring *dlgRing, x, y, h int, items []uiBtn) int {
+	x, _ = s.btnFlow(gtx, hits, ring, x, 1<<30, y, h, items)
 	return x
 }
 
 // btnFlow draws buttons from (x, y) and goes on at x0 on the next line when
 // one would end past maxX; it returns the x after the last and its line's y.
-func (s *state) btnFlow(gtx layout.Context, hits map[string]*btnState, x, maxX, y, h int, items []uiBtn) (int, int) {
+func (s *state) btnFlow(gtx layout.Context, hits map[string]*btnState, ring *dlgRing, x, maxX, y, h int, items []uiBtn) (int, int) {
 	x0 := x
 	for _, it := range items {
 		w := s.btnW(gtx, btnSpec{label: it.label, size: kit.Small, textSp: 12}) + gtx.Dp(4)
@@ -827,7 +846,14 @@ func (s *state) btnFlow(gtx layout.Context, hits map[string]*btnState, x, maxX, 
 			lbl = it.id
 		}
 		d := sem{role: roleButton, label: lbl, selected: it.on, disabled: it.disabled}
-		if s.pressArea(gtx, st, r, it.disabled, d) && it.act != nil {
+		pressed, focused := s.pressArea(gtx, st, r, it.disabled, d), false
+		if ring != nil && !it.disabled {
+			// A stop of the Tab ring: Enter or Space presses it.
+			var fired bool
+			focused, fired = ring.button(gtx)
+			pressed = pressed || fired
+		}
+		if pressed && it.act != nil {
 			it.act()
 		}
 		if it.swatch > 0 {
@@ -836,7 +862,7 @@ func (s *state) btnFlow(gtx layout.Context, hits map[string]*btnState, x, maxX, 
 			rad := gtx.Dp(3)
 			kit.FillRRect(gtx.Ops, r, rad, tok().Border)
 			kit.FillRRect(gtx.Ops, r.Inset(1), max(rad-1, 0), s.palette()[it.swatch-1])
-			if it.on {
+			if it.on || focused {
 				kit.Ring(gtx.Ops, r.Inset(-1), rad+1, float32(max(gtx.Dp(2), 2)), tok().Focus)
 			} else if st.hover {
 				kit.Ring(gtx.Ops, r, rad, 1, tok().TextSecondary)
@@ -846,7 +872,7 @@ func (s *state) btnFlow(gtx layout.Context, hits map[string]*btnState, x, maxX, 
 			if it.primary {
 				v = kit.Primary
 			}
-			s.paintBtn(gtx, r, btnSpec{label: it.label, variant: v, size: kit.Small, on: it.on, off: it.disabled, textSp: 12}, st.hover, st.pressed)
+			s.paintBtn(gtx, r, btnSpec{label: it.label, variant: v, size: kit.Small, on: it.on, off: it.disabled, textSp: 12, focused: focused}, st.hover, st.pressed)
 		}
 		x += w + gtx.Dp(3)
 	}
@@ -857,7 +883,8 @@ func (s *state) btnFlow(gtx layout.Context, hits map[string]*btnState, x, maxX, 
 // and its buttons, wrapping. It returns the y of the next row.
 func (s *state) impRow(gtx layout.Context, d *importDlg, y, rowH, labelW, maxX int, name string, items []uiBtn) int {
 	s.label(gtx, name, image.Pt(gtx.Dp(12), y+(rowH-2-gtx.Sp(16))/2), tok().TextSecondary, 12)
-	_, y = s.btnFlow(gtx, d.hits, gtx.Dp(12)+labelW, maxX, y, rowH-2, items)
+	d.ring.newGroup() // a row of options is one group of the Tab ring
+	_, y = s.btnFlow(gtx, d.hits, &d.ring, gtx.Dp(12)+labelW, maxX, y, rowH-2, items)
 	return y + rowH
 }
 
@@ -886,6 +913,8 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 	if d.img == nil {
 		return s.layoutImportList(gtx, d, size)
 	}
+	s.importKeys(gtx, d)
+	defer d.ring.end(gtx)
 	s.label(gtx, filepath.Base(d.path), image.Pt(gtx.Dp(180), y+2), tok().TextSecondary, 12)
 	y += rowH + 2
 	maxX := size.X - gtx.Dp(12)
@@ -962,7 +991,8 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 		{id: "apply", label: tr.T("gfx_import_apply"), primary: true, disabled: d.res == nil || d.busy || d.res.err != nil, act: s.applyImport},
 		{id: "cancel", label: tr.T("gfx_import_cancel"), act: s.cancelImport},
 	}
-	x := s.btnRow(gtx, d.hits, gtx.Dp(12), y, rowH-2, items) + gtx.Dp(8)
+	d.ring.newGroup()
+	x := s.btnRow(gtx, d.hits, &d.ring, gtx.Dp(12), y, rowH-2, items) + gtx.Dp(8)
 	msg := ""
 	switch {
 	case d.note != "":
@@ -1007,6 +1037,46 @@ func (s *state) drawOp(gtx layout.Context, io paint.ImageOp, p image.Point, sc i
 	paint.PaintOp{}.Add(gtx.Ops)
 }
 
+// importKeys is the keyboard of the picture page: Tab and Shift+Tab walk the
+// buttons, Enter or Space press the one that has the ring, Escape closes the
+// page as the list does (B28-P4). The buttons are in groups (a row each): Tab
+// moves between the groups, the arrows inside one, and Enter applies when
+// the ring is on no button (B29-N1).
+func (s *state) importKeys(gtx layout.Context, d *importDlg) {
+	if !d.ringInit {
+		// The ring has the keyboard but no stop when the page opens:
+		// Enter applies, the first Tab goes to the first group.
+		d.ringInit = true
+		d.ring.reset()
+		d.ring.cur = -1
+		gtx.Execute(key.FocusCmd{Tag: &d.ring.park})
+	}
+	fs := d.ring.filters()
+	for {
+		ev, ok := gtx.Event(fs...)
+		if !ok {
+			break
+		}
+		ke, ok := ev.(key.Event)
+		if !ok || ke.State != key.Press {
+			continue
+		}
+		if ke.Name == key.NameEscape {
+			s.cancelImport()
+			return
+		}
+		if (ke.Name == key.NameReturn || ke.Name == key.NameEnter) && d.ring.cur < 0 {
+			// Enter outside a button is the default action: apply.
+			if d.res != nil && !d.busy && d.res.err == nil {
+				s.applyImport()
+				return
+			}
+			continue
+		}
+		d.ring.handle(gtx, ke)
+	}
+}
+
 func (s *state) layoutImportList(gtx layout.Context, d *importDlg, size image.Point) layout.Dimensions {
 	tr := s.tr
 	y := gtx.Dp(36)
@@ -1020,12 +1090,65 @@ func (s *state) layoutImportList(gtx layout.Context, d *importDlg, size image.Po
 	}
 	y += gtx.Dp(26)
 	rowH := gtx.Dp(26)
-	for _, f := range d.files {
-		f := f
+	rows := max((size.Y-y)/rowH, 1)
+	n := len(d.files)
+	for {
+		ev, ok := gtx.Event(
+			key.FocusFilter{Target: &d.listTag},
+			key.Filter{Focus: &d.listTag, Name: key.NameUpArrow},
+			key.Filter{Focus: &d.listTag, Name: key.NameDownArrow},
+			key.Filter{Focus: &d.listTag, Name: key.NameHome},
+			key.Filter{Focus: &d.listTag, Name: key.NameEnd},
+			key.Filter{Focus: &d.listTag, Name: key.NameReturn},
+			key.Filter{Focus: &d.listTag, Name: key.NameEnter},
+		)
+		if !ok {
+			break
+		}
+		ke, ok := ev.(key.Event)
+		if !ok || ke.State != key.Press || n == 0 {
+			continue
+		}
+		switch ke.Name {
+		case key.NameUpArrow:
+			d.listSel = max(d.listSel-1, 0)
+		case key.NameDownArrow:
+			d.listSel = min(d.listSel+1, n-1)
+		case key.NameHome:
+			d.listSel = 0
+		case key.NameEnd:
+			d.listSel = n - 1
+		case key.NameReturn, key.NameEnter:
+			if d.listSel < n {
+				s.loadImage(d.files[d.listSel])
+				return layout.Dimensions{Size: size}
+			}
+		}
+	}
+	d.listSel = min(max(d.listSel, 0), max(n-1, 0))
+	if d.listSelShown != d.listSel {
+		d.listSelShown = d.listSel
+		if d.listSel < d.listTop {
+			d.listTop = d.listSel
+		} else if d.listSel >= d.listTop+rows {
+			d.listTop = d.listSel - rows + 1
+		}
+	}
+	d.listTop = min(max(d.listTop, 0), max(n-rows, 0))
+	focused := gtx.Focused(&d.listTag)
+	cl := clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, size.Y)}.Push(gtx.Ops)
+	event.Op(gtx.Ops, &d.listTag)
+	cl.Pop()
+	for i := d.listTop; i < n; i++ {
+		f := d.files[i]
 		if y+rowH > size.Y {
 			break
 		}
-		s.btnRow(gtx, d.hits, gtx.Dp(8), y, rowH-2, []uiBtn{{id: "f:" + f, label: f, w: len([]rune(f))*7 + 16, act: func() { s.loadImage(f) }}})
+		w := len([]rune(f))*7 + 16
+		s.btnRow(gtx, d.hits, nil, gtx.Dp(8), y, rowH-2, []uiBtn{{id: "f:" + f, label: f, w: w, on: focused && i == d.listSel, act: func() { s.loadImage(f) }}})
+		if focused && i == d.listSel {
+			kit.Ring(gtx.Ops, image.Rect(gtx.Dp(8), y, gtx.Dp(8)+gtx.Dp(unit.Dp(w)), y+rowH-2).Inset(-1), gtx.Dp(4), float32(max(gtx.Dp(2), 2)), tok().Focus)
+		}
 		y += rowH
 	}
 	// Escape closes the dialog.
@@ -1038,7 +1161,7 @@ func (s *state) layoutImportList(gtx layout.Context, d *importDlg, size image.Po
 			s.cancelImport()
 		}
 	}
-	s.btnRow(gtx, d.hits, size.X-gtx.Dp(110), gtx.Dp(4), rowH-2, []uiBtn{{id: "cancel0", label: tr.T("gfx_import_cancel"), act: s.cancelImport}})
+	s.btnRow(gtx, d.hits, nil, size.X-gtx.Dp(110), gtx.Dp(4), rowH-2, []uiBtn{{id: "cancel0", label: tr.T("gfx_import_cancel"), act: s.cancelImport}})
 	return layout.Dimensions{Size: size}
 }
 

@@ -2,7 +2,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -12,6 +11,7 @@ import (
 	"gioui.org/app"
 
 	"pagezero/internal/audio"
+	"pagezero/internal/cli"
 	"pagezero/internal/crashlog"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
@@ -28,23 +28,35 @@ import (
 var version = "dev"
 
 func main() {
+	// The command-line mode (build, test, run, help) needs no window and none
+	// of the setup below.
+	if len(os.Args) > 1 && cli.IsCommand(os.Args[1]) {
+		attachConsole()
+		// A server's standard output is the protocol and nothing else:
+		// anything that prints by accident goes to standard error.
+		out := os.Stdout
+		if isServer(os.Args[1]) {
+			os.Stdout = os.Stderr
+		}
+		os.Exit(runCommand(os.Args[1:], os.Stdin, out, os.Stderr, version))
+	}
 	start := time.Now()
 
-	benchStartup := flag.Bool("bench-startup", false, "exit after the first frame and write a bench report (for the budget harness)")
-	benchIdle := flag.Duration("bench-idle", 0, "stay idle this long after the first frame, then write a bench report and exit")
-	benchKeys := flag.Int("bench-keys", 0, "after the first frame, type this many characters and time each until its frame is drawn")
-	benchLayout := flag.Int("bench-layout", 0, "without a window, type this many characters in the middle of the file and time each until the editor's layout is done")
-	benchProject := flag.Bool("bench-project", false, "with -bench-idle and a project folder: open every file of the project in a tab before measuring")
-	benchReport := flag.String("bench-report", "", "path of the JSON bench report")
-	showVersion := flag.Bool("version", false, "print the version and exit")
-	showLibs := flag.Bool("version-libs", false, "print the versions of the bundled SID emulation and audio libraries and exit")
-	smokeReport := flag.String("smoke-report", "", "write the window's state (tabs, project, open question) to this JSON file as it changes (for tools/smoke)")
-	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: [ui] language in settings.toml, else the system")
-	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: pagezero [flags] [file | project folder]")
-		flag.PrintDefaults()
+	pinLang(os.Args[1:])
+	w := newWindowFlags(os.Stderr)
+	help, err := w.parse(os.Args[1:])
+	if help {
+		w.usage(os.Stdout)
+		return
 	}
-	flag.Parse()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "pagezero:", err)
+		fmt.Fprintln(os.Stderr, cli.T("cli_err_hint_window"))
+		os.Exit(2)
+	}
+	flag := w.fs
+	benchStartup, benchIdle, benchKeys, benchLayout, benchProject := w.benchStartup, w.benchIdle, w.benchKeys, w.benchLayout, w.benchProject
+	benchReport, showVersion, showLibs, smokeReport, lang := w.benchReport, w.showVersion, w.showLibs, w.smokeReport, w.lang
 	if *showVersion {
 		fmt.Println("pagezero", version)
 		return
@@ -56,22 +68,22 @@ func main() {
 		return
 	}
 	if flag.NArg() > 1 {
-		flag.Usage()
+		w.usage(os.Stderr)
 		os.Exit(2)
 	}
 
 	bench := *benchStartup || *benchIdle > 0 || *benchKeys > 0
 	if *benchProject && (*benchIdle <= 0 || flag.NArg() != 1) {
-		fmt.Fprintln(os.Stderr, "pagezero: -bench-project needs -bench-idle and a project folder")
+		fmt.Fprintln(os.Stderr, "pagezero: "+cli.T("cli_err_bench_project"))
 		os.Exit(2)
 	}
 	if (bench || *benchLayout > 0) && *benchReport == "" {
-		fmt.Fprintln(os.Stderr, "pagezero: -bench-report is required with the -bench-* modes")
+		fmt.Fprintln(os.Stderr, "pagezero: "+cli.T("cli_err_bench_report"))
 		os.Exit(2)
 	}
 	if *benchLayout > 0 {
 		if flag.NArg() != 1 {
-			fmt.Fprintln(os.Stderr, "pagezero: -bench-layout needs a file")
+			fmt.Fprintln(os.Stderr, "pagezero: "+cli.T("cli_err_bench_layout"))
 			os.Exit(2)
 		}
 		if err := ui.BenchLayout(flag.Arg(0), *benchLayout, *benchReport); err != nil {
@@ -79,6 +91,12 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+
+	if flag.NArg() == 1 && !bench {
+		if h := cli.TypoHint(flag.Arg(0)); h != "" {
+			fmt.Fprintln(os.Stderr, h)
+		}
 	}
 
 	startCPUProfile()

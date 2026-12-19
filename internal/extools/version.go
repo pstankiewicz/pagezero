@@ -108,6 +108,18 @@ func ParseExomizer(out string) string {
 	return ""
 }
 
+// ParseTSCrunch reads "TSCrunch 1.3.2 - binary cruncher" from the usage text.
+func ParseTSCrunch(out string) string { return versionAfter(out, "TSCrunch ") }
+
+// ParseDali reads "dali v0.3.5 - a zx0-reencoder" from dali's banner.
+func ParseDali(out string) string { return versionAfter(out, "dali ") }
+
+// ParseZX0 reads "ZX0 v2.2: Optimal data compressor" from the banner.
+func ParseZX0(out string) string { return versionAfter(out, "ZX0 ") }
+
+// ParseSpindle reads "Spindle 3.1 by lft, https://..." from spin -V.
+func ParseSpindle(out string) string { return versionAfter(out, "Spindle ") }
+
 // ParseGit reads "git version 2.56.1" and "git version 2.56.1.windows.1".
 func ParseGit(out string) string {
 	v := versionAfter(out, "git version ")
@@ -180,3 +192,9 @@ func versionParts(v string) []int {
 	}
 	return out
 }
+
+// ParseD64Copy reads "d64copy 0.4.99.104" from "d64copy --version".
+func ParseD64Copy(out string) string { return versionAfter(out, "d64copy ") }
+
+// ParseCbmCtrl reads "cbmctrl version 0.4.99.104, built on Jun 19 2025".
+func ParseCbmCtrl(out string) string { return versionAfter(out, "version ") }

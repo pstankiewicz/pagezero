@@ -1,0 +1,38 @@
+name = "@NAME@"
+machine = "c64"
+
+# Build and Run use "demo": it builds the parts "intro" and "part2" and links
+# them into build/demo.d64 with Spindle's IRQ loader (a disk; VICE runs it with
+# true drive emulation). The parts are loaded in the order listed: the first by
+# the boot program, the next ones by the demo itself with "jsr $0200".
+#
+# Spindle (lft, MIT licence) is a separate program. Open Tools > Tools and
+# Emulators, select "Spindle (spin)" and press Install (Windows) or Locate.
+# On Linux and macOS download Spindle 3.1 from
+# https://www.linusakesson.net/software/spindle/ and locate the spin program.
+[[targets]]
+name = "demo"
+language = "disk"
+loader = "spindle"
+disk_name = "my trackmo"
+parts = [
+  { target = "intro" },
+  { target = "part2" },
+  # A data file goes in too, for example music: its address, and the offset
+  # of the data in the file (a SID tune starts after its header):
+  # { file = "data/music.sid", load = 0x1000, offset = 0x7e, with_previous = true },
+]
+
+[[targets]]
+name = "intro"
+language = "asm"
+assembler = "zpasm"
+output = "build/intro.prg"
+sources = ["src/intro.asm"]
+
+[[targets]]
+name = "part2"
+language = "asm"
+assembler = "zpasm"
+output = "build/part2.prg"
+sources = ["src/part2.asm"]

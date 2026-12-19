@@ -1,36 +1,97 @@
-# Progress: audit 3 plan
+# Progress: roadmap after 1.4
 
-See task_plan.md.
+See task_plan.md. Older progress (audits 3-11, release 1.4.0) is in git
+history of this file.
 
-- 2026-12-13: plan written, f15-int cut from main 4ae0c48f. Wave 4 started.
-- 2026-12-13: wave 4 merged (5f5efc85), full verify+bench green (start 367 ms, RAM 58.5/104.7 MB). Open from wave 4: music tracker/exporter and packer messages still say "in the settings"; start screen buttons show no key hints; TestExplorerMultiSelectAndDrag flaky once. Wave 5 started.
-- 2026-12-13: wave 5 tracks B and C merged into f15-int (f417d311), not yet verified with bench. Track A (f15-w5-a, all 13 items done, own verify green) conflicted with B/C on merge; its agent was merging f15-int into f15-w5-a when work was PAUSED by the owner. Resume: check f15-w5-a for the merge commit (or WIP), finish conflicts (settings_dialog.go needs both Wrap long lines and raise-on-stop rows; toast_test, keymap_moved_test, en/pl toml), verify, merge into f15-int, full verify with bench, push, then wave 6.
-- Pause update: f15-w5-a now has merge commit 2095884b (f15-int merged in, conflicts resolved, ide tests pass, ui tests NOT run). Next: verify f15-w5-a, merge into f15-int, full verify with bench.
-- Verify of f15-w5-a (2095884b) after the merge: green (5662 tests, race 1461). Next: merge f15-w5-a into f15-int (should be clean), full verify with bench, push, wave 6.
-- 2026-12-13: wave 5 merged (c84fa65b), full verify+bench green (start 338 ms, RAM 59.6/105 MB). Wave 6 started.
-- Wave 6 A merged. Note for audit 4: Examples window dropdown keys Alt+M/L/T are window-local; on a Mac Alt+letter is a dead-key/char, check they work or use Cmd.
-- Wave 6 B merged. Notes for audit 4: VICE condition/log errors shown in English inside a translated message (rawerr allowlist debug_editor.go); Watch tab live by default even with live_preview off; check dock context menu position by eye; no key for Debug to Cursor.
-- 2026-12-13: wave 6 merged, full verify+bench green (start 184 ms, RAM 52.8/108.4 MB). Wave 7 started.
-- Wave 7 B merged. Notes: Settings rows for live_preview/hot_reload_on_save must refresh s.sbar.autoApplyRead and s.dbg.liveHz (tell track A when it merges); Undo Last Step has no key; snapshot restore-after-rebuild warning not done.
-- Wave 7 C merged (6dd81a34). Notes: multiplexer template only assembled, not run (raster < 256, no X high bit); soak test load-sensitive again.
-- 2026-12-13: wave 7 merged (ba7bc270), full verify+bench green (start 193 ms, RAM 53/104.9 MB). Wave 8 started.
-- Wave 8 merged (abb782ac). Left from wave 8 (for wave 9 / audit 4): next/previous reference commands; F1 panel open state remembered; Cmd+/ alternative for F1 on Mac; explorer drag-and-drop move; cartridge defaults (agent: nothing proposed); History diff has no horizontal scroll. Soak TestSoakProjectOpenEditClose fails under parallel verify load (3rd time): wave 9 should harden it.
-- 2026-12-13: wave 8 full verify+bench green (start 379 ms; A/B rerun w7 vs w8 equal 350-370 ms, noise from xmega65 at 100% CPU of another session). Wave 9 started.
-- Wave 9 merged (f8abdef7). Open after wave 9: conflict and reference commands have no keys; theme preview only in the menu; scoped rename refuses names defined in several scopes; @test icon stale after edits above it; Variables panel not live; C locals hover and multiplexer untested in real tools; explorer reload after undo may lag.
-- 2026-12-13: wave 9 full verify+bench green (5789 tests, start 312 ms, RAM 60.9/104.8 MB). All planned waves done. Audit 4 started.
-- 2026-12-13: audit 4 done (docs/audit/audit4-area-*.md): A 27 done/6 partly, B 29/4, C 33/5, nothing not done or regressed; 7 small bugs. Fix round f15-fix4-a/b/c started.
-- 2026-12-13: audit 4 fix round merged (fc60b884). Open: disk Import start dir (gioui x/explorer has no option), fold tooltip, Ctrl+Tab recent switcher, trash no-ask reset in Settings, registers collapse per panel, Watch tab 5 Hz while running (owner question), BASIC rename (L).
-- 2026-12-14: audit 5 fix round merged into f16-int (tracks A, B, C, BASIC rename, N11 TOML position). Full verify+bench green (start 369 ms; main measured 380 ms on the same machine minutes later, so machine state, not a regression; RAM 60.5/104.9 MB, binary 25.8 MB). Not done: X16/BASIC65 rename, Windows Recycle Bin undo, Fold All Comments key, calculator as a panel (needs a decision on its place). Checked only by tests: VIC narrow icon buttons, disk tab keys, Commit and Push, Import strip. Flaky once under load: TestDebugToHereNoCodeMessageSurvives, TestViceBarAndResume.
-- 2026-12-15: audit 5 leftovers merged in f17-int (X16/BASIC 65 rename, Windows Recycle Bin undo untested on real Windows, Fold All Comments Ctrl+K Ctrl+8). Calculator stays a window (owner). Full verify+bench green (5898 tests, start 272 ms, RAM 54.9/103.0 MB). Audit 6 next.
-- 2026-12-15: audit 6 done (docs/audit/audit6-area-*.md): audit 5 re-check A all fixed, B 25 fixed/2 partly/1 not, C bugs fixed; new: A 5 problems/3 proposals, B 1 bug/12/6, C 1 bug (Windows trash permanent delete)/~16/4. Fix round f18-fix-a/b/c started. PL terms: keep sprite and snapshot (loanwords).
-- 2026-12-15: audit 6 fix round merged in f18-int (all items of A, B, C incl. skipped ones). Full verify+bench green (5924 tests, start 267 ms, RAM 55.0/98.9 MB, binary 25.9 MB). Untested on real OS: Windows Recycle Bin (shell flags, SID bin scan, junction fallback), Linux Alt+Shift keys vs desktops, Ctrl+Tab switcher on Windows/Linux. Polish sprite inflections from plain replacement: owner may read.
-- 2026-12-15: audit 7 done (docs/audit/audit7-area-*.md): 0 bugs; A 4 problems/4 proposals, B 6/4, C 8/4. Owner: audit until clean. PL accusative sprite'a is kept (accepted colloquial form like SMS-a). Fix round f19-fix-a/b/c started.
-- 2026-12-15: audit 7 fixes merged (A, B, C, two load-flaky tests); full verify OK: start 375 ms, RAM 60/104 MB, idle CPU 0.02 %, binary 25.9 MB.
-- 2026-12-15: audit 8 done (docs/audit/audit8-area-*.md): A 0 bugs/3 problems/3 proposals, B 0/4/3, C 1/6/2. Fix round f20-fix-a/b/c started.
-- 2026-12-15: audit 8 fixes merged in f20-int; 1.4.0 prepared on f20-release (not tagged). Full verify green except one noisy cold start (401.7 ms); A/B rerun release vs main 328-348 ms vs 330-336 ms. Owner: audit 9 next, tag 1.4.0 only after a clean audit.
-- 2026-12-15: audit 9 done (docs/audit/audit9-area-*.md): A 0 bugs/1 problem/2 proposals, B 0/1/3, C 0/3/8. Fix round f21-fix-a/b/c started.
-- 2026-12-15: audit 9 fixes merged in f21-int (A, B, C plus review fixes: Polish push = wypchnij, volume trash refuses symlinks and foreign owners). Full verify+bench green (5979 tests, race 1507). Untested on real OS: Windows bin wording, volume trash on a second disk. Audit 10 next.
-- 2026-12-15: audit 10 done (docs/audit/audit10-area-*.md): A 0 bugs/0 problems/4 proposals, B 0/1/2, C 0/3/7. Fix round f22-fix-a/b/c started.
-- 2026-12-15: audit 10 fixes merged in f22-int. Full verify green except cold start 455 ms under load (xmega65.native from an old session at 100% CPU); A/B f22-int vs main 413-419 vs 401-415 ms, equal. 5988 tests, race 1507, RAM 60.6/105.5 MB. Audit 11 next.
-- 2026-12-15: audit 11 done (docs/audit/audit11-area-*.md): 0 bugs, 0 problems; proposals A 2, B 3, C 5. Audit loop clean. Final proposal round f23-fix-a/b/c started.
-- 2026-12-15: audit 11 proposal round merged in f23-int (explorer collapses below 720 dp, dock texts wrap by measured width, Profiler buttons wrap, linear delete targets, failed-delete toasts, Polish Pull/Fetch buttons). Full verify+bench green (5998 tests, race 1507). Owner: release 1.4.0 next.
+- 2026-12-16: docs/ux-principles.md and docs/roadmap-1-5.md written; f27-int cut from main b5b56816. Wave 1 started.
+- f27-cli merged (CLI build/test/run; run waits for the emulator; Windows GUI exe loses exit code without start /wait).
+- f27-inline merged (87dcf831). Open: KickAss lda.z not recognised; values need the debug dock visible; no real-VICE test; C/Prog8 not covered.
+- Snippets: review asked for the $hex rule (bare $ + one digit not followed by hex = stop) and a merge of f27-int. Started early (independent of editor files): f27-repl (item 6), f27-packers (item 7).
+- f27-snippets merged (verify green on c49f4eda). Open: no visual check of popup; unknown language file names give no warning; choices without popup. Wave 1 done; full bench pending (agents running).
+- f27-repl merged (486c1c16): scratchpad is a bottom panel (debug dock exists only in a session). Open: panel not resizable, no Stop button, not persisted. Started f27-sticky (item 5).
+- f27-packers merged (d3cf6efc): tscrunch, dali SFX; zx0 data only (compare only). Real tools never run; timing model has no ROM/IRQ. Possible load-flaky race test TestHeatChangesLayer. Started f27-capture (item 8). Verify -bench=false of f27-int running.
+- Bookmarks review: icon was written from memory with a false lucide-static header (real file differs); UI-thread disk read of preview text. Sent back for fix + merge of f27-int. Agents also told: never write vendored files from memory.
+- 2026-12-16: verify -bench=false of f27-int d3cf6efc (cli, inline, snippets, scratchpad, packers) green. Bench pending (agents running).
+- Sticky review: Scopes() ~5 ms per keystroke on big files (key p99 budget 8 ms) -> debounce/off keystroke path; PL 'Przyklejone przewijanie' -> 'Sticky scroll'; merge f27-int. Sent back.
+- f27-bookmarks merged (708fbce8): real Lucide icon, background preview reads. Open: Cmd+Alt+Shift keys on macOS untried; rename via ask strip. Started f27-history (item 9). Load-flaky seen: TestAsmLinearLocals.
+- f27-capture merged (5a9bcc64): own streaming GIF writer, PNG sequence; Frame Capture was not a screen grab. Follow-up f27-capture-real: real-VICE test + measured fps.
+- Sticky fixes ok (scopes debounced >2000 lines, 104 us/keystroke at 30k lines; PL 'Sticky scroll'). Merge into f27-int conflicted in code (input.go, menu.go) after bookmarks/capture: sent back to agent.
+- f27-capture-real merged (dbda2fe8): TestRealRecordAnimation passes; ~46 fps for 50 requested (21.8 ms/frame). Started f27-macros (item 10).
+- f27-sticky merged (3af6e604). Started f27-mcp (item 11).
+- f27-history merged (8d0dd8f9): pre-save text kept in memory (stat only on UI thread), discardHunk keeps a version (untested). Started f27-routines (item 12).
+- f27-mcp merged (5932f0db). Smoke test with the real binary: works, untrusted refused; bug: stdin EOF drops in-flight responses -> f27-mcp-eof. Macros: remerge + manual renumber (9.4 clash) sent back. Started f27-assetdiff (item 13).
+- f27-mcp-eof merged (7be47cd4): real binary now answers all pending calls after EOF (checked by hand).
+- f27-macros merged (c586984e), manual 9.1-9.5 in order. Started f27-zpalloc (item 14).
+- f27-routines merged (edaf918e): 10 routines, ACME/64tass byte-identical to built-in; not run in VICE -> f27-routines-vice. Started f27-lsp (item 15).
+- f27-assetdiff merged (678ca50b). Follow-up f27-assetdiff-fix: real UI paths, Compare with HEAD pair, renames, Petmate font, screen reader names.
+- f27-assetdiff-fix merged (b0327a72).
+- f27-routines-vice merged (77b7c298): 9 routines pass in real VICE; mouse and real key wiring unverified. OPEN OWNER QUESTION: SID noise test uses -sounddev wav into a temp file (dummy does not clock SID) vs CLAUDE.md rule 'VICE in tests runs with -sounddev dummy'. Started f27-dap (item 16).
+- f27-zpalloc merged (0c78c03c). Follow-up f27-zpalloc-real (real acme/64tass/ca65/cc65). Started f27-flow (item 17).
+- f27-lsp merged (f335aef0): checked by hand in headless nvim 0.12 (hover works). Follow-up f27-lsp-docs (nvim version, VS Code/Zed/Helix snippets checked against docs, nvim test). f27-zpalloc-real merged (fab8a019); follow-up f27-zpalloc-cc65 (zp mode for cc65 via zpsym).
+- f27-zpalloc-cc65 merged: cc65 zp vars via zpsym + generated vars.s, proven 2-byte zp store with real cl65.
+- f27-lsp-docs merged (0d48184d): VS Code snippet fixed to glspc settings from its package.json; nvim test of the manual snippet. Started f27-loaders (item 18).
+- f27-dap merged (affab43d): real VICE DAP session test passes; editor configs untested. Removed stale duplicate allocator CHANGELOG entry.
+- f27-flow merged (fb736207). Started f27-vicxray (item 20, go-architect on sonnet, phased).
+- Owner 2026-12-16: allowed -sounddev wav into a temp folder for the SID noise test; CLAUDE.md updated.
+- f27-loaders merged (62809767): Spindle 3.1 (MIT) integrated; Sparkle (format needs PDF manual) and Krill (library, no disk builder) not. Follow-up f27-loaders-real: build spin in temp dir, real tests + VICE.
+- f27-loaders-real merged: real spin 3.1 (built in temp dir) + VICE boot test pass on macOS.
+- f27-hardware merged: TeensyROM serial (pty test), SD card copy, OpenCBM d64copy; no real hardware tried.
+- f27-vicxray merged (d4c08306): all 20 roadmap items in f27-int.
+- Full verify (with bench) 2026-12-16: all tests pass; bench first run cold start 483 ms (load noise: reruns 272-316 ms, same as v1.4.0). Idle CPU regressed: 0.30-0.76 % vs v1.4.0 0.02-0.10 % (budget 0.5). Agent f27-idle investigating.
+- f27-idle merged (778319e6): no app idle work found (quiet machine: f27-int and v1.4.0 both ~0.02 % idle CPU, 0 fps); spikes are OS window events under load. Added TestNoWakeWhileIdle.
+- Full verify 778319e6: all PASS (test 6519, gioui 111, race 1529); bench SKIPPED (display asleep). Rerun bench with the screen awake.
+- Bench 2026-12-16 (screen awake, 778319e6): all budgets ok except idle CPU, which is intermittent: 2 of 12 runs over (0.81 %, 1.36 % with 0.10 fps = one stray frame); other runs 0.03-0.12 %. v1.4.0 in the same interleaved runs: 0.03 % every time. Suspect: startup wakes (applyTheme, snippetsReload) landing in the idle window when startup is slow. Not fixed.
+- f27-idle2 merged: no wake for unchanged theme before first frame or empty snippet load. Remaining idle spikes are OS window events (both builds).
+- f27-idle3 merged (62dc876a): idle wake tests settle on gutter/gitdiff Busy(), 100/100 and 40/40 race passes.
+- Full verify 62dc876a with bench: ALL PASS (test 6520, gioui 111, race 1529, bench ok).
+
+## Audit loop for 1.5 (owner 2026-12-16: audit until clean, then release 1.5.0 and push to GitHub)
+- Audit 12 started: A editor features (f28-audit-a), B tools/views (f28-audit-b), C CLI/MCP/LSP/DAP + whole app + docs (f28-audit-c). Reports in docs/audit/audit12-area-*.md.
+- Audit 12 results: A (47c4062c) BUG 2 PROBLEM 1 PROPOSAL 3; B partial (e17016f2) PROBLEM 5 PROPOSAL 4; C partial (44375654) PROBLEM 2 PROPOSAL 7. Fix agents f28-fix-a/-b/-c running. Not yet audited (carry to audit 13): menus/palette/Settings/Tools, README table, manual TOC, CHANGELOG, spec sync; keyboard/focus/screen reader of 1.5 dialogs; 4K; idle with Flow/X-ray open; Windows paths in sdcopy/teensyrom; Tools URLs.
+- Audit 12 fixes merged: C 90608fb5, B 99ec2370, A f4dece3e. Full verify f4dece3e: PASS (test 6552, gioui 111, race 1529); bench SKIPPED (display asleep) — rerun before release.
+- Audit 13 started (f29-audit-a/b/c from f27-int f4dece3e): re-check of audit 12 + its unchecked parts.
+- Audit 13: A (a7bcbca1) P3 S1 +side; B (2b9c2df2) P8 S8; C partial (46a11928) P5 S3. All fixed: C 7569ed60, A e194b533, B 3e48996c. Full verify 3e48996c with bench: ALL PASS (test 6580, gioui 111, race 1530, bench ok).
+- Audit 14 started (f30-audit-a/b/c from 3e48996c). Carry: settings dialog reads settings after each write on UI thread (pre-1.5); semantic tree loses non-first top-level nodes (Gio or ours?).
+- Audit 14: A (d1f0b119) P3; B (16173c06) P2 S3; C (64bd38dc) P4 S7. BUG 0 everywhere. Fix agents f30-fix-a/-b/-c running.
+- Audit 14 fixes merged: A 7e8f7f9a, C 834f24ae, B aee2acf5. Full verify aee2acf5: tests PASS (6587/111/1530) but bench idle CPU OVER (1.41 %); interleaved vs 3e48996c confirms regression (2 of 3 runs over, 1.1 fps). Sent back to the B agent (f30-fix-b2).
+- f30-fix-b2 merged (9cbdbedb): settings reload wakes only on visible change; idle 0.02-0.04 % vs prev 0.02-0.03 %. Full verify 9cbdbedb with bench: ALL PASS (6588/111/1530).
+- Audit 15 started (f31-audit-a/b/c). Carry: tracker ProgramFor stat on click (UI thread), startup settings read.
+- Audit 15: A (f4fe7baa) P2 S2; B (6631e77b) P0 S1; C (bc17829e) P2 S3. BUG 0. Merged fixes: A 8815192e, B da5978ac. After merges: flaky TestSettingsClickOnlySelectsDoubleClickActs (writes after TempDir cleanup) and failing TestToolsTypedPathSaved (async save) -> f31-fix-a2 (harness waits for bg work). Fix C running. Then audit 16.
+- Audit 15 fixes all merged (C ebb26b07, harness e62cde8f). Full verify e62cde8f with bench: ALL PASS (6593/111/1530, bench ok).
+- Audit 16 started (f32-audit-a/b/c). Stop condition: no BUG and no PROBLEM in all three.
+- Audit 16: A (303ea749) P2 S1; B (1429fa60) P1; C (038f2084) S1. BUG 0. Merged: fix A 5d765923 (bookmarks+breakpoints follow renames, harness flush in constructors, user names not reworded), fix C 7b917afa (refused DAP condition stays unverified, CLI follows system language), fix B fb0aa1e1 (Git panel wraps at 600 px). Follow-ups running: a2 local history follows renames; b2 branch tooltip + banners narrow; c2 DAP hit condition/logpoint + TestMessagesUsed flake. Then full verify, audit 17.
+- Audit 16 follow-ups merged: c2 9705e4b8, b2 d47526a7, a2 9ef1b5b9 (local history follows renames), fix-t f3656fb1 (history flush on close + test cleanup; leak check median of last 3). First full verify: RAM no project 75.31 OVER; interleaved bench base e62cde8f 69.3-70.4 vs new 68.7-72.0 MB, so load noise. Rerun f3656fb1: ALL PASS with bench (6605/111/1531).
+- Audit 17 started (f33-audit-a/b/c).
+- Audit 17: A (5c234181) P2; B (eea358de) P3 S6; C (1f40311e) BUG1 P2 S5. Merged: fix C 6a7fc891 (repairable breakpoint settings, PL terms: zakładka w kodzie, strona zerowa, instrukcja, stacja; docs), fix A 68f1d000 (pagezero.toml follows renames, Git refresh), fix B 194cc216 (narrow layouts, plain status messages). Full verify 194cc216 with bench: ALL PASS (6628/111/1535).
+- Audit 18 started (f34-audit-a/b/c).
+- Audit 18: A (332a147a) P1 S2; B (15853ae9) P5 S4; C (de1c4750) P2 S5. BUG 0. Merged: fix A cfce6064 (debug info follows renames; vars.toml out, gametest snapshot), a2 9a592158 (status for skipped side files, warn on tests/ or vars.toml rename), fix B dfdb588a (tooltips wrap, Examples/editors at 600, Open Settings actions, one modal), fix C 084c869f (refused edits leave VICE, tabs "zakładka", real plurals incl. inline [[Key:one|other]]). Removed stray verify-c.txt 27445ed5. Full verify 084c869f with bench: ALL PASS (6648/111/1540).
+- Audit 19 started (f35-audit-a/b/c).
+- Audit 19: A (2b64ac69) P3; B (903f89a5) P3 S3; C (5c0d61c7) P3 S5. BUG 0. Merged: fix B 1525a973 (Ultimate rows, keychain password, toast gate, scrollable lists), fix A dde9488c (one rename event, all path holders, copies not shared mutation), fix C 0b937776 (no "(s)", karc stem, plural templates before substitution + cache, docs). Full verify 0b937776 with bench: ALL PASS (6666/111/1540). Known leftover: PL double period after "samodzielnie" in Tools.
+- Audit 20 started (f36-audit-a/b/c).
+- Audit 20: A (4ee2308c) P3; B (3ac2edb9) BUG1 P2 S3; C (9f7c0026) P3 S3. Merged: fix C 3b514b36, fix A 8236f2f1 (outside changes on focus/before save, debug-here holder, deleted-file explanations), fix B 3e1aca23 (toasts above dialogs, plain Ultimate errors, capPanels reserve, hint wrap, password mask). Full verify 3e1aca23 with bench: ALL PASS (6685/111/1541). Open notes for audit 21: Linux has no keyring (Ultimate password can only be hand-edited there); outside rename looks like delete; Save blocked by question stops save-then-close; diff views not watched; TestCappedPanelsScrollAtSmallSize flaked once.
+- Audit 21 started (f37-audit-a/b/c).
+- Audit 21: A (a334faff) BUG1 P1 S3; B (5e067334) P3 S4; C (2a723d9d) P2 S3. Merged: fix C 8788612c, fix A 422d1b7a (one disk stamp helper, content compare, follow outside renames, quit continues), c2 3a727012 (docs), fix B 78e93e6b (password without keychain: consent + 0600; toasts clear of dialogs, safe default, full wrap). Full verify 78e93e6b with bench: ALL PASS (6706/111/1541). Docs c3 running (Linux password flow, toast rules).
+- Audit 22 started (f38-audit-a/b; c after docs c3). Note for 22: docReloaded with CRLF does not call SetEOL.
+- Audit 22: A (eebeb049) BUG1 P1 S3; B (98dddc7b) BUG1 S3; C (d5f9425c) P2 S4. Merged fix A 93894f8d (one reload path keeping EOL, guarded in-app writes, flows continue), a2 4c4ded0a (per-call-site writer allowlist, disk text without history), fix C + fix B 933f2a83 (CLI help in one place, modal refocus to the dialog under it, plain-text consent, Clear asks, Settings Tab), fix D (empty-list clamp, dapserver test). Full verify with bench at 933f2a83: ALL PASS (6739/111/1543).
+- Audit 23 started (f39-audit-a/b/c).
+- Audit 23: A (f138dae0) BUG1 P2 S4; B (8b7bf8ad) P3 S1; C (063b598c) P2 S6. Merged fix C dcbecfb7 (CLI in one language), fix A + c2 9e6585d7 (symlinks, read-only, undo past reload, folder errors, carets kept, window-mode help), fix B 3156b3bc (focus to exact owner, dialog Tab ring), c3 + e 67d40a1c (docs, ring in every dialog + generic test, exporter links), f 5df18d3e (soak tests in own process). Full verify with bench at 5df18d3e: ALL PASS (6789/111/1544).
+- Audit 24 started (f40-audit-a/b/c).
+- Audit 24: A (560ea1d0) BUG1 P1 S1; B (e70f5166) P3; C (ccc87e75) P2 S4. Merged fix C cc5b3e46, fix B 58053157, fix A 6eabe569 (every document save through saveDoc, combined question), docs f5490aca. Full verify with bench at 6eabe569: ALL PASS (6809/111/1545).
+- Audit 25 started (f41-audit-a/b/c).
+- Audit 25: A (039231e8) P1 S2; B (5027e87f) P1; C (a5be7480) P1 S5. Merged fix A affc641e, fix C d43d7255 (changelog bullet length test), fix B 43bfe29b (find bar wraps). Full verify with bench at 43bfe29b: ALL PASS (6816/111/1546).
+- Audit 26 started (f42-audit-a/b/c) + dapserver breakpoint test flake fix.
+- 2026-12-18: audit 26 merged (A, C clean; B fixed). Audit 27: A BUG1 P5, B P1, C P2; all fixes merged (f43-fix-a1, f43-fix-a2, f43-fix-b) at b0c76370. Owner: keyboard pixel drawing ships in 1.5.0 (f43-kbd-draw in progress). Next: audit 28.
+- 2026-12-18: audits 28 and 29 fixed and merged at 9c422d30 (incl. Gio router retention fix, modal retention fix, DAP and heat flakes, verify names package failures). Keyboard drawing + map keys shipped. Next: full verify with bench, audit 30.
+- audit 31 fixed and merged at c029ed2b (A: SYS start for PRGs without a BASIC line, newest binary copy kept; B: history note, bars mark, palette ranking, help buttons; C: docs, Polish wording, localised missing-start entry, debug SYS status).
+- audits 32 and 33 fixed and merged at 45e931ed; real VICE reuse bug (watch release, fresh emulator after a machine code fault) fixed at d029a53b.
+- audit 34 fixed and merged at d16e37e9 (Restart saves first, SYS wait ends on emulator exit, OnSelection contrast, shared row click helper, CHANGELOG regrouped).
+- audit 35 fixed and merged at b4a01599 (stash/tag rows show patch, dirty apply asks, exact title ranks first, OnSelection everywhere, :wq after Reload abandons the write).
+- audit 36 fixed and merged at 493f77ec (stash untracked patch, binary Discard copy, OnSelection guard test, Rewind double click, submodule question, palette menu browsing).
+- audit 37 fixed and merged at 81e38054 (Rewind by point ID, stash clash pre-check, palette golden test, PETSCII cell, Win+/Super+).
+- audit 38 fixed and merged at 670687f6 (Abort keeps copies, stash conflict/clash, memory undo, Edit Undo by focus, palette enabled-first, toast above Tools).
+- audit 39 fixed and merged at 9a45fcfd (HVSC click, timeline keys, Undo owner, memory write questions and undo, rebase Abort replayed commits, honest Abort copies).
+- audit 40 fixed and merged at 2fed2ebf (A green; timeline selection, git note tail, Tools/Settings capped, modal keys, ordered memory writes, in-place save for hard links, Gio focus-tag patch).
+- audit 41 fixed and merged at 1c9d2755 (640x480 minimum window, dialogs fit, Git Operation commands, long names, interrupted-save backup toast).
+- audit 42 fixed and merged at f3b19294 (Replace in Files/Rename keep hard links, completion popup fits, git test races, backup plural, manual minimum window).
+- audit 43 fixed and merged at 410aaced and fc72479c (safe writer in fsutil for all user-file writers, leftovers hidden and gitignored, Replace in Files skips read-only, tile set export as a set; completion popup closes off screen and takes clicks, hover fits the pane, text question field width, X-ray first run no longer restarts every frame). New release gate approved by the owner: one regression-only audit of the audit 43 fixes, then verify -all with bench, then release 1.5.0; broad audits resume after 1.5.0.
+- 2026-12-19: regression-only gate audit (docs/audit/audit43r-*.md) found 2 PROBLEMs, both fixed; race-count test fixes; verify -all OK (7155 test, 1639 race, 7588 real suites); bench OK. Release build found 2 Linux-only issues (missing-VICE bar cut at narrow width; git history rows cut without tooltip, hidden by a test race), both fixed. 1.5.0 published on GitHub (tag v1.5.0 on f27-int 496a3ee7, 9 packages + SHA256SUMS). Broad audits resume after 1.5.0; deferred items listed in docs/HANDOVER.md.

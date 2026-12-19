@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"pagezero/internal/machine"
+	"pagezero/internal/settings"
 	"pagezero/internal/vicerom"
 )
 
@@ -36,6 +37,12 @@ func (c *Controller) C64ROMs() (basic, kernal, chargen []byte, err error) {
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	return C64ROMsOf(set)
+}
+
+// C64ROMsOf is C64ROMs for the given settings (the command line has no
+// controller).
+func C64ROMsOf(set settings.Settings) (basic, kernal, chargen []byte, err error) {
 	mach := machine.C64
 	exe, err := set.ViceProgram(mach.ID, mach.ViceBinary)
 	if err != nil {

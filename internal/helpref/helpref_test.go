@@ -177,8 +177,8 @@ func TestExamplesAssemble(t *testing.T) {
 			d    zpasm.Dialect
 			dial string
 		}{{"acme", zpasm.ACME, ACME}, {"64tass", zpasm.Tass64, Tass}} {
-			src := "* = $c000\n" + exampleOf(e, dl.dial)
-			assembles(t, dl.name+"/"+e.keys[0], src, dl.d)
+			// as copied into an empty file: no other line sets the address
+			assembles(t, dl.name+"/"+e.keys[0], opcodeExample(e, dl.dial), dl.d)
 		}
 	}
 	for _, c := range []struct {
@@ -191,8 +191,12 @@ func TestExamplesAssemble(t *testing.T) {
 			if !standalone(ex) {
 				continue
 			}
-			if !strings.Contains(ex, "* =") && !strings.Contains(ex, "*=") {
-				ex = "* = $c000\n" + ex
+			// as copied into an empty file: the page brings its own address
+			if d, ok := Directive("en", c.src, e.keys[0]); ok && standalone(ex) {
+				ex = d.Example
+				if !HasOrigin(ex) {
+					t.Errorf("%s/%s: no start address in %q", c.src, e.keys[0], ex)
+				}
 			}
 			assembles(t, c.src+"/"+e.keys[0], ex, c.d)
 		}

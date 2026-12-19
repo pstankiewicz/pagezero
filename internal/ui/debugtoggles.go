@@ -26,13 +26,13 @@ func (s *state) toggleLivePreview() {
 	if s.cfg == nil {
 		return
 	}
-	on := !s.userSettings().Debug.LivePreview
-	if err := settings.SetDebugLivePreview(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("settings_failed", map[string]any{"Err": s.errText(err)})
-		return
-	}
+	_, was := s.uiFlags()
+	on := !was
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Debug.LivePreview = on },
+		func() error { return settings.SetDebugLivePreview(path, on) }, nil, nil)
 	if s.dbg != nil {
-		s.dbg.liveHz = s.userSettings().Debug.LiveHz()
+		s.dbg.liveHz = s.liveHz()
 		s.dbg.memMoved = true
 	}
 	if on {
@@ -47,12 +47,10 @@ func (s *state) toggleApplyOnSave() {
 	if s.cfg == nil {
 		return
 	}
-	on := !s.userSettings().Run.HotReloadOnSave
-	if err := settings.SetRunHotReloadOnSave(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("settings_failed", map[string]any{"Err": s.errText(err)})
-		return
-	}
-	s.sbar.autoApply, s.sbar.autoApplyRead = on, true
+	on := !s.hotReloadOn()
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Run.HotReloadOnSave = on },
+		func() error { return settings.SetRunHotReloadOnSave(path, on) }, nil, nil)
 	if on {
 		s.status = s.tr.T("status_apply_on_save_on")
 	} else {
@@ -64,10 +62,7 @@ func (s *state) toggleApplyOnSave() {
 // once and again whenever a session starts or the toggle changes it, not in
 // every frame.
 func (s *state) autoApplyOn() bool {
-	if !s.sbar.autoApplyRead {
-		s.sbar.autoApply, s.sbar.autoApplyRead = s.userSettings().Run.HotReloadOnSave, true
-	}
-	return s.sbar.autoApply
+	return s.hotReloadOn()
 }
 
 // autoApplySeg is the status bar's chip while Apply Changes runs on every

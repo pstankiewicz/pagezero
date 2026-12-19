@@ -11,6 +11,7 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
+	"pagezero/internal/localhist"
 	"pagezero/internal/ui/gfxed"
 	"pagezero/internal/ui/motion"
 )
@@ -39,7 +40,10 @@ func (t *tab) modified() bool {
 		return t.bt.doc.Modified()
 	}
 	if t.gt != nil {
-		return t.gt.link == nil && t.gt.bin == nil && (t.gt.ed.Modified() || t.gt.ed.File.Path == "")
+		if t.gt.bin != nil {
+			return t.gt.ed.Modified()
+		}
+		return t.gt.link == nil && (t.gt.ed.Modified() || t.gt.ed.File.Path == "")
 	}
 	return t.od.doc.Buf.Modified()
 }
@@ -64,6 +68,9 @@ func (s *state) tabTitle(t *tab) string {
 	}
 	if n == "" {
 		n = s.tr.T("untitled")
+	}
+	if t.od.ext.gone {
+		n += s.tr.T("ext_tab_deleted")
 	}
 	return n
 }
@@ -245,6 +252,7 @@ func (s *state) syncCur() {
 func (s *state) newView(od *openDoc) *view.Editor {
 	e := s.newEditor(od)
 	e.Marks = func(line int) view.Mark { return s.markFor(od, line) }
+	e.Bookmark = func(line int) bool { return s.bookmarkAt(od, line) }
 	return e
 }
 
@@ -512,15 +520,34 @@ func (s *state) closeTab(g *group, i int) {
 		return
 	}
 	name := s.tabTitle(t)
-	s.showModal(s.tr.T("modal_unsaved_title"), s.tr.TF("modal_unsaved_close", map[string]any{"Name": name}),
+	closeIt := func() {
+		if j := indexOfTab(g, t); j >= 0 {
+			s.dropTab(g, j)
+		}
+	}
+	msg := s.tr.TF("modal_unsaved_close_off", map[string]any{"Name": name})
+	if t.od != nil && s.histKeepsDoc(t.od) {
+		msg = s.tr.TF("modal_unsaved_close", map[string]any{"Name": name})
+	}
+	s.showModal(s.tr.T("modal_unsaved_title"), msg,
 		modalBtn{label: s.tr.T("btn_save"), def: true, act: func() {
-			if s.saveTab(t) {
-				if j := indexOfTab(g, t); j >= 0 {
-					s.dropTab(g, j)
+			s.extResume(func() {
+				switch {
+				case !s.needsSave(t):
+					closeIt()
+				case t.od != nil && t.od.doc.Path == "":
+					s.saveAsDoc(t.od, closeIt) // Cancel there keeps the tab
+				case t.gt != nil && t.gt.link == nil && t.gt.bin == nil && t.gt.ed.File.Path == "":
+					s.askSaveGfxAs(t.gt, closeIt)
+				case s.saveTab(t):
+					closeIt()
 				}
-			}
+			})
 		}},
 		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: func() {
+			if t.od != nil && s.tabsOf(t.od) == 1 {
+				s.histKeepBuffer(t.od, localhist.ActionDiscard)
+			}
 			if j := indexOfTab(g, t); j >= 0 {
 				s.dropTab(g, j)
 			}
@@ -720,67 +747,13 @@ func (s *state) closePath(p string) {
 	}
 }
 
-// renamePath follows a rename of a file or folder in the open documents and
-// in the tabs that have a file of their own: graphics, disk images and hex.
+// renamePath is the one rename event: every holder of a file path follows a
+// rename or a move of a file or folder from one path to another (see
+// pathHolders). Undo of a move comes here too, with the two paths swapped.
 func (s *state) renamePath(from, to string) {
-	key := ide.PathKey(from)
-	// moved is the new place of p when p is the renamed file or under it.
-	moved := func(p string) (string, bool) {
-		if p == "" {
-			return "", false
-		}
-		k := ide.PathKey(p)
-		switch {
-		case k == key:
-			return to, true
-		case strings.HasPrefix(k, key+string(filepath.Separator)):
-			return filepath.Join(to, p[len(from)+1:]), true
-		}
-		return "", false
-	}
-	for _, od := range s.docs {
-		if np, ok := moved(od.doc.Path); ok {
-			od.doc.Path = np
-			od.relProj = nil // the project-relative name is stale
-		}
-	}
-	for _, t := range s.gfx.tabs {
-		if t.bin != nil {
-			if np, ok := moved(t.bin.abs); ok {
-				t.bin.abs = np
-			}
-		}
-		if t.link != nil || t.bin != nil {
-			continue
-		}
-		if np, ok := moved(t.ed.File.Path); ok {
-			if t.ed.Name == filepath.Base(t.ed.File.Path) {
-				t.ed.Name = filepath.Base(np)
-			}
-			t.ed.File.Path = np
-		}
-	}
-	for _, m := range s.disk.models {
-		if np, ok := moved(m.path); ok {
-			m.path = np
-		}
-	}
-	for _, g := range s.groups() {
-		for _, t := range g.tabs {
-			if t.bt != nil {
-				if np, ok := moved(t.bt.doc.Path); ok {
-					t.bt.doc.Path = np
-				}
-			}
-			if t.gt != nil && t.gv != nil && t.gv != t.gt.ed && t.gt.link == nil && t.gt.bin == nil {
-				if np, ok := moved(t.gv.File.Path); ok { // the view of another group
-					if t.gv.Name == filepath.Base(t.gv.File.Path) {
-						t.gv.Name = filepath.Base(np)
-					}
-					t.gv.File.Path = np
-				}
-			}
-		}
+	s.followWarn = ""
+	for _, h := range s.pathHolders() {
+		h.follow(from, to)
 	}
 }
 
@@ -805,61 +778,160 @@ func (s *state) closeAllTabs() {
 	})
 }
 
-// unsavedDocs lists documents with unsaved changes.
-func (s *state) unsavedNames() []string {
-	var out []string
-	for _, od := range s.docs {
-		if od.doc.Buf.Modified() {
-			n := od.doc.Name()
-			if n == "" {
-				n = s.tr.T("untitled")
-			}
-			out = append(out, n)
-		}
-	}
-	for _, g := range s.gfx.tabs {
-		if g.link == nil && g.bin == nil && (g.ed.Modified() || g.ed.File.Path == "") {
-			out = append(out, g.ed.Name)
-		}
-	}
-	for _, d := range s.disk.models {
-		if d.modified() {
-			out = append(out, filepath.Base(d.path))
+// unsavedDirty lists the work with unsaved changes.
+func (s *state) unsavedDirty() []unsavedWork {
+	var out []unsavedWork
+	for _, w := range s.unsavedItems() {
+		if w.Dirty() {
+			out = append(out, w)
 		}
 	}
 	return out
 }
 
-// unsavedMessage is the question text for n unsaved files named in list:
-// one file gets its own singular wording, several get the count.
-func unsavedMessage(tr *i18n.Localizer, n int, list string) string {
-	if n == 1 {
-		return tr.TF("modal_unsaved_one", map[string]any{"Names": list})
+// unsavedNames lists the names of the work with unsaved changes.
+func (s *state) unsavedNames() []string { return workNames(s.unsavedDirty()) }
+
+// workNames names the items now. Items with the same name are told apart by
+// the shortest folder suffix that differs: "main.asm (src)", "main.asm (lib)".
+func workNames(items []unsavedWork) []string {
+	names := make([]string, len(items))
+	count := map[string]int{}
+	for i, w := range items {
+		names[i] = w.Name()
+		count[names[i]]++
 	}
-	return tr.TF("modal_unsaved_many", map[string]any{"N": n, "Names": list})
+	for i, w := range items {
+		pw, ok := w.(interface{ Path() string })
+		if count[names[i]] < 2 || !ok || pw.Path() == "" {
+			continue
+		}
+		var others []string
+		for j, x := range items {
+			if px, ok := x.(interface{ Path() string }); ok && j != i && names[j] == names[i] && px.Path() != "" {
+				others = append(others, px.Path())
+			}
+		}
+		if sfx := distinguishingSuffix(pw.Path(), others); sfx != "" {
+			names[i] += " (" + sfx + ")"
+		}
+	}
+	return names
+}
+
+// distinguishingSuffix is the shortest run of the folders of path (nearest
+// first, joined by "/") that no path in others ends with; "" when there is
+// none.
+func distinguishingSuffix(path string, others []string) string {
+	parts := splitDirs(path)
+	for k := 1; k <= len(parts); k++ {
+		mine := strings.Join(parts[len(parts)-k:], "/")
+		clash := false
+		for _, o := range others {
+			op := splitDirs(o)
+			if len(op) >= k && strings.Join(op[len(op)-k:], "/") == mine {
+				clash = true
+				break
+			}
+		}
+		if !clash {
+			return mine
+		}
+	}
+	return ""
+}
+
+// splitDirs is the folder names of a file path, outermost first (either
+// separator, so a Windows path splits on any system).
+func splitDirs(path string) []string {
+	f := strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' })
+	if len(f) == 0 {
+		return nil
+	}
+	return f[:len(f)-1]
+}
+
+// unsavedMessage is the question text for n unsaved files named in list:
+// one file gets its own singular wording, several get the count. kept adds
+// that "Don't Save" leaves the text in local history.
+func unsavedMessage(tr *i18n.Localizer, n int, list string, kept bool) string {
+	args := map[string]any{"N": n, "Names": list}
+	switch {
+	case n == 1 && kept:
+		return tr.TF("modal_unsaved_one", args)
+	case n == 1:
+		return tr.TF("modal_unsaved_one_off", args)
+	case kept:
+		return tr.TF("modal_unsaved_many", args)
+	}
+	return tr.TF("modal_unsaved_many_off", args)
+}
+
+// histKeepsDoc says whether discarding the unsaved text of od leaves a copy
+// in the local history: the document has a file, and the history is on and
+// the text not over the cap.
+func (s *state) histKeepsDoc(od *openDoc) bool {
+	return od.doc.Path != "" && s.histKeeps(od)
+}
+
+// keepDiscarded puts the unsaved text of the dirty documents among items in
+// the local history, before "Don't Save" drops it.
+func (s *state) keepDiscarded(items []unsavedWork) {
+	for _, w := range items {
+		if dw, ok := w.(docWork); ok {
+			s.histKeepBuffer(dw.od, localhist.ActionDiscard)
+		}
+	}
 }
 
 // askUnsaved runs then at once when nothing is unsaved; otherwise it asks:
 // save all, discard, or cancel.
 func (s *state) askUnsaved(then func()) {
-	names := s.unsavedNames()
+	items := s.unsavedDirty()
+	names := workNames(items)
 	if len(names) == 0 {
 		then()
 		return
+	}
+	kept := true // only a text document with a file is kept: say so when all are
+	for _, w := range items {
+		if dw, ok := w.(docWork); !ok || !s.histKeepsDoc(dw.od) {
+			kept = false
+		}
 	}
 	list := strings.Join(names[:min(len(names), 6)], ", ")
 	if len(names) > 6 {
 		list += ", …"
 	}
-	s.showModal(s.tr.T("modal_unsaved_title"), unsavedMessage(s.tr, len(names), list),
+	s.showModal(s.tr.T("modal_unsaved_title"), unsavedMessage(s.tr, len(names), list, kept),
 		modalBtn{label: s.tr.T("btn_save_all"), def: true, act: func() {
-			if s.saveAll() && len(s.unsavedNames()) == 0 {
-				then()
-			}
+			s.extResume(func() { s.saveAllNamed(then) })
 		}},
-		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: then},
+		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: func() {
+			s.keepDiscarded(items)
+			then()
+		}},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true},
 	)
+}
+
+// saveAllNamed is Save All for a flow that goes on after it (quit, close all):
+// it saves every file with a path, then opens Save As for each new file
+// without one, in turn; when all are saved, then runs. A question, an error or
+// a cancelled Save As stops the flow and leaves the rest as it is.
+func (s *state) saveAllNamed(then func()) {
+	if !s.saveAll() {
+		return
+	}
+	resume := func() { s.extResume(func() { s.saveAllNamed(then) }) }
+	for _, w := range s.unsavedItems() {
+		if w.Dirty() && !w.Save(resume) {
+			return
+		}
+	}
+	if len(s.unsavedNames()) == 0 {
+		then()
+	}
 }
 
 // ---- splitting ----
@@ -1025,6 +1097,7 @@ func (s *state) openPath(path string) bool {
 	if st.IsDir() {
 		return false
 	}
+	s.noteFileBackups(path)
 	if isDiskPath(path) {
 		return s.openDisk(path)
 	}
@@ -1126,6 +1199,7 @@ func (s *state) tabMenuItems(g *group, i int) []menuItem {
 		{sep: true},
 		{cmd: ide.CmdViewSplitRight}, {cmd: ide.CmdViewSplitDown},
 		{sep: true},
+		{cmd: ide.CmdFileLocalHistory},
 		s.tabDriveCodeItem(g, i),
 		{sep: true},
 		{label: s.tr.T("explorer_copy_path"), disabled: path == "", act: func() { s.copyPath(path) }},
@@ -1133,4 +1207,19 @@ func (s *state) tabMenuItems(g *group, i int) []menuItem {
 			s.revealPath(path)
 		}},
 	}
+}
+
+// moveMarks makes the bookmarks and the line breakpoints follow a rename or a
+// move of a file or folder. Their keys are project-relative; those of files
+// outside the project are absolute paths with slashes.
+func (s *state) moveMarks(from, to string) {
+	if p := s.ws.Project; p != nil {
+		rf, ok1 := p.Rel(from)
+		rt, ok2 := p.Rel(to)
+		if ok1 && ok2 {
+			s.ctl.Bookmarks.MoveFiles(rf, rt)
+			s.ctl.Breakpoints.MoveFiles(rf, rt)
+		}
+	}
+	s.ctl.Bookmarks.MoveFiles(filepath.ToSlash(from), filepath.ToSlash(to))
 }

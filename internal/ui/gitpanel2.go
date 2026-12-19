@@ -1,7 +1,12 @@
 package ui
 
 import (
+	"path/filepath"
+	"strconv"
+
 	"context"
+	"errors"
+	"pagezero/internal/localhist"
 	"strings"
 
 	"pagezero/internal/editor/buffer"
@@ -117,12 +122,62 @@ func (s *state) gitStashNew() {
 	}, nil)
 }
 
+// gitStashShow opens the patch of the selected stash entry in a read-only tab.
+func (s *state) gitStashShow() {
+	gp := &s.gp
+	if gp.ssel >= len(gp.stashes) {
+		return
+	}
+	st := gp.stashes[gp.ssel]
+	title := s.tr.TF("git_stash_title", map[string]any{"Index": st.Index})
+	s.gitJob("show", "", false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		t, trunc, err := c.ShowStash(ctx, st.Index)
+		return gitTrunc(t, trunc), err
+	}, func(v any) {
+		if t, ok := v.(string); ok {
+			s.gitOpenText(title, t)
+		}
+	})
+}
+
+// gitTagShow opens the tagged commit like the History tab does.
+func (s *state) gitTagShow() {
+	gp := &s.gp
+	if gp.tsel >= len(gp.tags) {
+		return
+	}
+	t := gp.tags[gp.tsel]
+	if gitrepo.ValidHash(t.Hash) != nil {
+		return
+	}
+	title := s.tr.TF("git_tag_show_title", map[string]any{"Name": t.Name})
+	s.gitJob("show", "", false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		text, trunc, err := c.Show(ctx, t.Hash)
+		return gitTrunc(text, trunc), err
+	}, func(v any) {
+		if text, ok := v.(string); ok {
+			s.gitOpenText(title, text)
+		}
+	})
+}
+
+// stashCheck is what a stash Apply or Pop reads before it decides to ask.
+type stashCheck struct {
+	st        *gitrepo.Status
+	untracked int
+	clashes   []string // untracked files of the stash that exist already
+	partial   bool     // not every untracked name of the stash was checked
+}
+
+// maxStashFilesShown bounds the file names a refused stash puts in a message.
+const maxStashFilesShown = 8
+
 func (s *state) gitStashOp(op string) {
 	gp := &s.gp
 	if gp.ssel >= len(gp.stashes) {
 		return
 	}
-	idx := gp.stashes[gp.ssel].Index
+	idx, name := gp.stashes[gp.ssel].Index, gp.stashes[gp.ssel].Message
 	ok := s.tr.T("git_ok_stash_drop")
 	switch op {
 	case "apply":
@@ -132,22 +187,154 @@ func (s *state) gitStashOp(op string) {
 	}
 	run := func() {
 		s.gitJob("stash", ok, false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+			var err error
 			switch op {
 			case "apply":
-				return noValue(c.StashApply(ctx, idx))
+				err = c.StashApply(ctx, idx)
 			case "pop":
-				return noValue(c.StashPop(ctx, idx))
+				err = c.StashPop(ctx, idx)
+			default:
+				err = c.StashDrop(ctx, idx)
 			}
-			return noValue(c.StashDrop(ctx, idx))
+			return nil, stashConflicts(ctx, c, stashRefusal(err, op), op)
 		}, func(any) { s.gitReloadOpen("") })
 	}
-	if op != "drop" {
-		run()
+	if op == "drop" {
+		s.showModal(s.tr.T("git_stash_drop_title"), s.tr.TF("git_stash_drop_message", map[string]any{"Name": name}),
+			modalBtn{label: s.tr.T("git_delete_yes"), danger: true, act: run},
+			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 		return
 	}
-	s.showModal(s.tr.T("git_stash_drop_title"), s.tr.TF("git_stash_drop_message", map[string]any{"Name": gp.stashes[gp.ssel].Message}),
-		modalBtn{label: s.tr.T("git_delete_yes"), danger: true, act: run},
-		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+	// The status on screen can be old: read it again, and what the stash
+	// holds, before deciding whether to ask.
+	s.gitJob("stashcheck", "", false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		st, err := c.Status(ctx)
+		if err != nil {
+			return nil, err
+		}
+		_, n, err := c.StashUntracked(ctx, idx)
+		if err != nil {
+			return nil, err
+		}
+		clashes, partial, err := c.StashClashes(ctx, idx, maxStashFilesShown+1)
+		if err != nil {
+			return nil, err
+		}
+		return stashCheck{st: st, untracked: n, clashes: clashes, partial: partial}, nil
+	}, func(v any) {
+		chk, _ := v.(stashCheck)
+		if chk.st == nil {
+			return
+		}
+		gp.st = chk.st
+		if len(chk.clashes) > 0 {
+			// Git would apply the tracked part and then refuse: do not start.
+			d := map[string]any{"Files": joinShown(chk.clashes)}
+			msg := s.tr.TF("git_stash_clash_apply", d)
+			if op == "pop" {
+				msg = s.tr.TF("git_stash_clash_pop", d)
+			}
+			s.gitNote(msg, true)
+			return
+		}
+		dirty := func() {
+			if chk.st.Clean() {
+				run()
+				return
+			}
+			d := map[string]any{"Name": name, "Files": chk.st.Total()}
+			title, msg, yes := s.tr.T("git_stash_dirty_title"), s.tr.TF("git_stash_dirty_message", d), s.tr.T("git_stash_dirty_yes")
+			if op == "pop" {
+				title, msg, yes = s.tr.T("git_stash_dirty_pop_title"), s.tr.TF("git_stash_dirty_pop_message", d), s.tr.T("git_stash_dirty_pop_yes")
+			}
+			if chk.untracked > 0 {
+				msg += s.tr.TF("git_stash_dirty_untracked", map[string]any{"Untracked": chk.untracked})
+			}
+			s.showModal(title, msg,
+				modalBtn{label: yes, act: run},
+				modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+		}
+		if chk.partial {
+			// Too many names to look at them all: ask before git half applies.
+			msg, yes := s.tr.T("git_stash_toolarge_apply"), s.tr.T("git_stash_toolarge_apply_yes")
+			if op == "pop" {
+				msg, yes = s.tr.T("git_stash_toolarge_pop"), s.tr.T("git_stash_toolarge_pop_yes")
+			}
+			s.showModal(s.tr.T("git_stash_toolarge_title"), msg,
+				modalBtn{label: yes, act: dirty},
+				modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+			return
+		}
+		dirty()
+	})
+}
+
+// stashConflicts turns the error of a stash Apply or Pop that merged with
+// conflicts into one that names the conflicted files (read from the status,
+// bounded). Any other error stays as it is.
+func stashConflicts(ctx context.Context, c *gitrepo.Client, err error, op string) error {
+	var ge *gitrepo.Error
+	if err == nil || !errors.As(err, &ge) || ge.Reason != gitrepo.StashConflictReason {
+		return err
+	}
+	st, serr := c.Status(ctx)
+	if serr != nil || len(st.Conflicted) == 0 {
+		return err
+	}
+	names := make([]string, len(st.Conflicted))
+	for i, e := range st.Conflicted {
+		names[i] = e.Path
+	}
+	return &gitrepo.Error{Op: ge.Op, Kind: ge.Kind, Code: ge.Code, Reason: "stash_conflict:" + op,
+		Msg: strconv.Itoa(len(names)) + "\n" + joinShown(names)}
+}
+
+// stashNameMax caps one shown file name (its end stays, the start becomes
+// "..."); stashListMax caps the characters of the whole list, so a note with
+// the list in it still wraps to a few rows.
+const (
+	stashNameMax = 40
+	stashListMax = 180
+)
+
+// joinShown joins the file names: each is capped in length and the list stops
+// at maxStashFilesShown names or stashListMax characters (at least one name),
+// with ", ..." after the last one shown when names were left out.
+func joinShown(files []string) string {
+	var b strings.Builder
+	shown := 0
+	for _, f := range files {
+		if r := []rune(f); len(r) > stashNameMax {
+			f = "..." + string(r[len(r)-stashNameMax+3:])
+		}
+		if shown > 0 && (shown >= maxStashFilesShown || b.Len()+2+len(f) > stashListMax) {
+			break
+		}
+		if shown > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(f)
+		shown++
+	}
+	if shown < len(files) {
+		b.WriteString(", ...")
+	}
+	return b.String()
+}
+
+// stashRefusal turns the refusal of a stash Apply or Pop into an error that
+// names the files in the way (bounded, parsed from what git said); any other
+// error stays as it is.
+func stashRefusal(err error, op string) error {
+	var ge *gitrepo.Error
+	if err == nil || !errors.As(err, &ge) || ge.Kind == gitrepo.KindCanceled || ge.Kind == gitrepo.KindTimeout || ge.Kind == gitrepo.KindUsage || ge.Reason == gitrepo.StashConflictReason {
+		return err
+	}
+	files := gitrepo.StashRefusalFiles(ge.Msg, maxStashFilesShown+1)
+	if len(files) == 0 {
+		return err
+	}
+	return &gitrepo.Error{Op: ge.Op, Kind: ge.Kind, Code: ge.Code, Reason: "stash_files:" + op, Msg: joinShown(files)}
 }
 
 // ---- hunks and lines ----
@@ -224,6 +411,9 @@ func (s *state) gitHunkAction(mode gitrepo.PatchMode) {
 	od := t.od
 	run := func() {
 		s.gitJob("apply", s.tr.T("git_ok_hunk"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+			if mode == gitrepo.PatchDiscard {
+				s.histKeepFileMode(filepath.Join(c.Root, filepath.FromSlash(path)), localhist.ActionDiscard, true)
+			}
 			for _, p := range patches {
 				if err := c.ApplyPatch(ctx, p, mode); err != nil {
 					return nil, err
@@ -288,6 +478,19 @@ func (s *state) gitRebaseSelected() {
 }
 
 // ---- submodules ----
+
+// gitSubmodulesAsk is Enter or a double click on the Submodules tab: it may
+// clone from the network, so it asks first (default Cancel) and names how
+// many submodules it will update.
+func (s *state) gitSubmodulesAsk() {
+	n := len(s.gp.mods)
+	if n == 0 {
+		return
+	}
+	s.showModal(s.tr.T("git_mod_ask_title"), s.tr.TF("git_mod_ask_message", map[string]any{"N": n}),
+		modalBtn{label: s.tr.T("git_mod_ask_yes"), act: func() { s.gitSubmodules(false) }},
+		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+}
 
 // gitSubmodules initialises and updates the submodules (all levels when
 // recursive). It fetches over the network, so it can be cancelled.

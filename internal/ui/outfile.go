@@ -50,12 +50,7 @@ func (s *state) withOutPath(text, own string, do func(abs string)) {
 func (s *state) confirmReplace(abs, own string, do func(abs string)) {
 	// run writes the file and then refreshes a tab that shows it.
 	run := func(p string) {
-		if msg := s.writeBlocked(p); msg != "" {
-			s.status = msg
-			return
-		}
-		do(p)
-		s.docReloaded(p)
+		_ = s.guardedWrite(p, func() error { do(p); return nil })
 	}
 	if own != "" && sameFile(abs, own) {
 		do(abs)
@@ -106,16 +101,11 @@ func freeSetBase(base string, suffixes []string) string {
 func (s *state) confirmReplaceSet(base string, suffixes []string, do func(base string)) {
 	// run writes the set and then refreshes the tabs that show its files.
 	run := func(b string) {
+		var paths []string
 		for _, sf := range suffixes {
-			if msg := s.writeBlocked(b + sf); msg != "" {
-				s.status = msg
-				return
-			}
+			paths = append(paths, b+sf)
 		}
-		do(b)
-		for _, sf := range suffixes {
-			s.docReloaded(b + sf)
-		}
+		_ = s.guardedWriteSet(paths, func() error { do(b); return nil })
 	}
 	hit := setExists(base, suffixes)
 	if hit == "" {

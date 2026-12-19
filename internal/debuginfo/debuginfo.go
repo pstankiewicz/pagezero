@@ -25,6 +25,7 @@ import (
 	"container/heap"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Loc is a place in a source file.
@@ -359,6 +360,12 @@ type Info struct {
 	segs    []Segment
 	basic   map[int32][]Range
 	vias    []string
+
+	// mu guards files, fileIdx, orig and gen, which RenameFile changes after
+	// the build.
+	mu   sync.RWMutex
+	orig []string // the file names as the build had them; nil until a rename
+	gen  uint64
 }
 
 // span is a stretch of addresses that belongs to one entry.
@@ -515,7 +522,10 @@ func (in *Info) flatten() {
 }
 
 func (in *Info) loc(e *entry) Loc {
-	return Loc{File: in.files[e.file], Line: int(e.line), Col: int(e.col), Basic: int(e.basic), Data: e.data, Via: in.vias[e.via]}
+	in.mu.RLock()
+	f := in.files[e.file]
+	in.mu.RUnlock()
+	return Loc{File: f, Line: int(e.line), Col: int(e.col), Basic: int(e.basic), Data: e.data, Via: in.vias[e.via]}
 }
 
 // LineAt returns the source line the byte at addr came from. Where ranges
@@ -534,7 +544,9 @@ func (in *Info) LineAt(addr uint16) (Loc, bool) {
 // C statement). file is a project-relative slash path. A line without code
 // gives nil.
 func (in *Info) AddrsOf(file string, line int) []Range {
+	in.mu.RLock()
 	fi, ok := in.fileIdx[in.key(strings.ReplaceAll(file, `\`, "/"))]
+	in.mu.RUnlock()
 	if !ok || line < 1 || line > 1<<30 {
 		return nil
 	}
@@ -597,7 +609,79 @@ func (in *Info) AddrsOfBasic(number int) []Range {
 
 // Files returns the project-relative paths of the source files that have
 // lines, in the order they were first seen. Do not change the result.
-func (in *Info) Files() []string { return in.files }
+func (in *Info) Files() []string {
+	in.mu.RLock()
+	defer in.mu.RUnlock()
+	return append([]string(nil), in.files...)
+}
+
+// RenameFile follows a rename of a project file or folder (project-relative
+// slash paths) made after the build: the address map names the file by its new
+// path until the next build replaces the map. It is safe to call while others
+// read the map.
+func (in *Info) RenameFile(from, to string) {
+	if in == nil {
+		return
+	}
+	from, to = strings.Trim(strings.ReplaceAll(from, `\`, "/"), "/"), strings.Trim(strings.ReplaceAll(to, `\`, "/"), "/")
+	if from == "" || to == "" {
+		return
+	}
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.orig == nil {
+		in.orig = append([]string(nil), in.files...)
+	}
+	kf := in.key(from)
+	changed := false
+	for i, f := range in.files {
+		k := in.key(f)
+		switch {
+		case k == kf:
+			in.files[i] = to
+		case strings.HasPrefix(k, kf+"/"):
+			in.files[i] = to + f[len(from):]
+		default:
+			continue
+		}
+		changed = true
+	}
+	if !changed {
+		return
+	}
+	in.gen++
+	in.fileIdx = make(map[string]int, len(in.files))
+	for i, f := range in.files {
+		in.fileIdx[in.key(f)] = i
+	}
+}
+
+// Generation changes whenever RenameFile changed a name; caches of answers
+// from the map include it.
+func (in *Info) Generation() uint64 {
+	if in == nil {
+		return 0
+	}
+	in.mu.RLock()
+	defer in.mu.RUnlock()
+	return in.gen
+}
+
+// StampOf returns what the build recorded for a file (by its current name,
+// also after a rename).
+func (in *Info) StampOf(rel string) (Stamp, bool) {
+	in.mu.RLock()
+	defer in.mu.RUnlock()
+	if in.orig != nil {
+		if i, ok := in.fileIdx[in.key(rel)]; ok {
+			if st, ok := in.Stamps[in.orig[i]]; ok {
+				return st, true
+			}
+		}
+	}
+	st, ok := in.Stamps[rel]
+	return st, ok
+}
 
 // Symbol returns the nearest label at or before addr and the distance from
 // it. Among several labels at one address the first one added wins.

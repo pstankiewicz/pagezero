@@ -63,7 +63,7 @@ func TestToolbarStatesBySession(t *testing.T) {
 		t.Errorf("Run: %+v", it)
 	}
 
-	r.hold = make(chan struct{})
+	r.setHold(make(chan struct{}))
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("building", func() bool { return s.ctl.Status().Kind == ide.KindBuilding })
 	if got := strings.Join(tbIDs(s), ","); got != "run,debug,build,stop,restart" {
@@ -74,8 +74,8 @@ func TestToolbarStatesBySession(t *testing.T) {
 			t.Errorf("%s acts while building", id)
 		}
 	}
-	close(r.hold)
-	r.hold = nil
+	close(r.holdCh())
+	r.setHold(nil)
 	r.waitFor("built", func() bool { return !s.ctl.Status().Busy })
 	r.frame()
 	if _, ok := tbItem(s, "stop"); ok {
@@ -266,10 +266,10 @@ func TestStatusSegmentsAndClicks(t *testing.T) {
 		t.Errorf("the middle repeats %q", s.status)
 	}
 
-	r.fail = true
+	r.setFail(true)
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("failed", func() bool { return s.ctl.Status().Kind == ide.KindBuildFailed })
-	r.fail = false
+	r.setFail(false)
 	r.frame()
 	if g := s.stateSeg(); g.text != "Build failed" {
 		t.Fatalf("state %q", g.text)
@@ -412,15 +412,15 @@ func TestBuildSpinnerOnlyWhileBusy(t *testing.T) {
 	if at, ok := r.router.WakeupTime(); ok {
 		t.Fatalf("a frame is due in an idle window in %v", time.Until(at))
 	}
-	r.hold = make(chan struct{})
+	r.setHold(make(chan struct{}))
 	r.s.disp.Do(ide.CmdBuild)
 	r.waitFor("building", func() bool { return r.s.ctl.Status().Kind == ide.KindBuilding })
 	r.frame()
 	if at, ok := r.router.WakeupTime(); !ok || at.IsZero() {
 		t.Fatal("the spinner does not turn while building")
 	}
-	close(r.hold)
-	r.hold = nil
+	close(r.holdCh())
+	r.setHold(nil)
 	r.waitFor("built", func() bool { return !r.s.ctl.Status().Busy })
 	if !idle() {
 		t.Fatal("frames are still due 3 s after the build")

@@ -49,6 +49,18 @@ accessible name (`semantic.LabelOp`) next to the editor's own
 `semantic.Editor` class. The text fields of the find bar and the dialogs use
 it (accessibility, audit X19). The diff is `pagezero-editor-label.patch`.
 
+`io/input/key.go`, `io/input/pointer.go` and `io/input/router.go` (with the
+new `io/input/release_test.go`): the router clears the arrays it reuses from
+frame to frame before truncating them (`keyQueue.Reset`,
+`pointerQueue.reset`, the new `Router.clearStale` called from `Frame`). The
+diff is `pagezero-router-stale-tags.patch`.
+
+`io/input/router.go`: `Source.FocusTag`, the tag that holds the keyboard
+focus (nil when the source is disabled). PageZero uses it to give the keyboard
+back to the same widget after a question closes. The diff is
+`pagezero-router-focus-tag.patch` (apply after
+`pagezero-router-stale-tags.patch`).
+
 ## Why
 
 PageZero takes dropped files with its own `wl_data_device` on a second event
@@ -100,6 +112,19 @@ the same as with three drawables). The old-size frame was the same picture
 again (the window mode is not full screen yet when the notification comes),
 so asking for a redraw gives one frame, at the new size.
 
+The router change: `q.key.filter` and the key focus order
+(`keyQueue.dirOrder`, `order`), the hit tree, the areas, the state changes
+and the scratch filters were cut back with `s = s[:0]` and refilled each
+frame. Entries past the new length kept their `event.Tag`, the widget
+itself. A frame with fewer filters than the one before left the widgets of
+the longer frame there: a file closed with the Vim mode on (its editor
+registers more key filters) stayed in memory, document, undo history and
+all, until a later frame happened to reuse the slot. The editor soak
+(`TestSoakEditorBigFileSplitVimFind`) saw that as a 4 MB step in about one
+run of 21. Found with a heap dump (`debug.WriteHeapDump`): the only path to
+the closed editor went from the window's `input.Router` through the backing
+array of `key.filter`, and after clearing that, through `dirOrder`.
+
 ## Re-applying on a Gio upgrade
 
 1. Copy the new module over this directory (for example
@@ -109,10 +134,12 @@ so asking for a redraw gives one frame, at the new size.
    `patch -p1 < pagezero-macos-scale.patch`,
    `patch -p1 < pagezero-macos-keyrepeat.patch`,
    `patch -p1 < pagezero-macos-screenchange.patch`,
-   `patch -p1 < pagezero-macos-fullscreen.patch` and
-   `patch -p1 < pagezero-editor-label.patch`. If one does not apply, redo the
-   change by hand as described above and regenerate the patch with `diff -ru`
-   against the pristine module.
+   `patch -p1 < pagezero-macos-fullscreen.patch`,
+   `patch -p1 < pagezero-editor-label.patch`,
+   `patch -p1 < pagezero-router-stale-tags.patch` and
+   `patch -p1 < pagezero-router-focus-tag.patch`. If one does not apply,
+   redo the change by hand as described above and regenerate the patch with
+   `diff -ru` against the pristine module.
 3. Change the version in the root `go.mod` and in this file, run
    `go mod tidy` and the Wayland drop test (see `docs/notes/gio-drag-drop.md`).
 4. If a Gio release keeps drag offers itself (finishes them or leaves them to

@@ -15,6 +15,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"pagezero/internal/editor/document"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/walkguard"
 )
@@ -183,6 +185,8 @@ func (r *Run) walk(ctx context.Context, m *Matcher, opts FilesOptions, wake func
 				queue = append(queue, item{p, it.depth + 1})
 			case !de.Type().IsRegular():
 				continue
+			case fsutil.IsLeftoverName(name):
+				continue // a hidden temp or backup of the safe writer
 			default:
 				if !opts.Globs.Empty() {
 					if rel, err := filepath.Rel(root, p); err != nil || !opts.Globs.MatchFile(filepath.ToSlash(rel)) {
@@ -411,14 +415,15 @@ var (
 	ErrNotText    = errors.New("not a text file or too large")
 	ErrOutside    = errors.New("outside the project folder")
 	ErrNotRegular = errors.New("not a regular file")
+	ErrReadOnly   = errors.New("read-only file")
 )
 
 // ReplaceInFiles replaces every match of the template's matcher in the files
 // named by rels (slash paths relative to root), writing each file back in its
 // own line-ending style. The file is read again, so what is replaced is what is
 // on disk now, not what an earlier search saw. A path that leaves the root, a
-// link, a binary or large file, and a file that mixes line endings are left
-// alone and reported. ctx stops it between files.
+// link, a binary or large file, a read-only file and a file that mixes line
+// endings are left alone and reported. ctx stops it between files.
 func ReplaceInFiles(ctx context.Context, root string, t *Template, rels []string) []Outcome {
 	out := make([]Outcome, 0, len(rels))
 	for _, rel := range rels {
@@ -432,7 +437,7 @@ func ReplaceInFiles(ctx context.Context, root string, t *Template, rels []string
 }
 
 func replaceFile(root string, t *Template, rel string) (int, error) {
-	return replaceFilePick(root, t, rel, nil)
+	return replaceFilePick(root, t, rel, nil, true)
 }
 
 // ErrStaleMatch says the match a single replacement was asked for is no longer
@@ -453,7 +458,7 @@ func ReplaceHit(root string, t *Template, rel string, start, end int) (int, erro
 			}
 		}
 		return nil
-	})
+	}, false)
 	if err == nil && cnt == 0 {
 		return 0, ErrStaleMatch
 	}
@@ -462,7 +467,12 @@ func ReplaceHit(root string, t *Template, rel string, start, end int) (int, erro
 
 // replaceFilePick is replaceFile where pick (when not nil) chooses which of
 // the replacements are made.
-func replaceFilePick(root string, t *Template, rel string, pick func([]Replacement) []Replacement) (int, error) {
+//
+// skipReadOnly leaves a file without write permission alone and returns
+// ErrReadOnly (Replace All and the per-file replace: the user marked it
+// read-only on purpose). ReplaceHit, one match the user picked, passes false
+// and does write such a file.
+func replaceFilePick(root string, t *Template, rel string, pick func([]Replacement) []Replacement, skipReadOnly bool) (int, error) {
 	if err := project.CheckRelPath(rel); err != nil {
 		return 0, fmt.Errorf("%w: %v", ErrOutside, err)
 	}
@@ -492,34 +502,22 @@ func replaceFilePick(root string, t *Template, rel string, pick func([]Replaceme
 	if len(rs) == 0 {
 		return 0, nil
 	}
+	if skipReadOnly && st.Mode().Perm()&0o222 == 0 {
+		return 0, ErrReadOnly
+	}
 	if err := writeAtomic(p, Denormalize(Apply(text, rs), eol), st.Mode().Perm()); err != nil {
 		return 0, err
 	}
 	return len(rs), nil
 }
 
-// writeAtomic writes data to a temporary file next to p and renames it over p,
-// so a failure never leaves half a file.
+// writeAtomic writes data to p through document.WriteAtomic, so a hard link,
+// the owner and a symlink are kept and a failure never leaves half a file.
 func writeAtomic(p string, data []byte, perm os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(p), ".pagezero-replace-*")
-	if err != nil {
+	return document.WriteAtomic(p, perm, func(w io.Writer) error {
+		_, err := w.Write(data)
 		return err
-	}
-	tmp := f.Name()
-	_, err = f.Write(data)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(tmp, perm)
-	}
-	if err == nil {
-		err = os.Rename(tmp, p)
-	}
-	if err != nil {
-		_ = os.Remove(tmp)
-	}
-	return err
+	})
 }
 
 // ---- undo of a bulk rewrite ----

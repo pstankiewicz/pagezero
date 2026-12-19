@@ -137,6 +137,12 @@ func (s *state) btnSem(b btnSpec) sem {
 // click. The click acts on the press, as everywhere in the shell.
 func (s *state) btn(gtx layout.Context, st *btnState, r image.Rectangle, b btnSpec) bool {
 	clicked := s.pressArea(gtx, st, r, b.off, s.btnSem(b))
+	if p := s.probe; p != nil && !b.off {
+		p.drawn[st] = b.label
+		if b.focused {
+			p.focused[st] = true
+		}
+	}
 	ht := st.hv.Animate(gtx, st.hover && !b.off)
 	pt := st.pr.Animate(gtx, st.pressed && !b.off)
 	s.paintBtnT(gtx, r, b, st.hover, st.pressed, true, ht, pt)
@@ -250,12 +256,13 @@ func (s *state) drawTextFont(gtx layout.Context, p image.Point, txt string, size
 	lb.Color, lb.MaxLines, lb.Font = c, 1, view.MonoFont
 	g := gtx
 	g.Constraints.Min = image.Point{}
-	g.Constraints.Max = image.Pt(1<<20, 1<<16)
-	defer op.Offset(p).Push(gtx.Ops).Pop()
-	if maxW > 0 {
-		g.Constraints.Max.X = maxW
-		defer clip.Rect{Max: image.Pt(maxW, 1<<16)}.Push(gtx.Ops).Pop()
+	box := image.Pt(maxW, s.lineBox(gtx, size))
+	if maxW <= 0 {
+		box.X = measureLineFont(gtx, s.th, view.MonoFont, txt, size) + 2
 	}
+	g.Constraints.Max = box
+	defer op.Offset(p).Push(gtx.Ops).Pop()
+	defer clip.Rect{Max: box}.Push(gtx.Ops).Pop()
 	return lb.Layout(g).Size.X
 }
 
@@ -271,11 +278,33 @@ func (s *state) tooltip(gtx layout.Context, r image.Rectangle, name, keys string
 	}
 	sp := shellTextSp
 	pad, gap := gtx.Dp(theme.Space2), gtx.Dp(theme.Space3)
-	w := s.textW(gtx, name, sp) + 2*pad
-	if keys != "" {
-		w += gap + s.textW(gtx, keys, sp)
+	// A tooltip is at most tipMaxDp wide and inside its area; a longer name
+	// wraps at spaces instead of running off the window.
+	maxW := gtx.Dp(tipMaxDp)
+	if mx := gtx.Constraints.Max.X; mx > 0 {
+		maxW = min(maxW, mx-2*gtx.Dp(theme.Space2))
 	}
-	h := s.textH(gtx, sp) + gtx.Dp(theme.Space2)
+	kw := 0
+	if keys != "" {
+		kw = gap + s.textW(gtx, keys, sp)
+	}
+	lines := []string{name}
+	if avail := maxW - 2*pad - kw; s.textW(gtx, name, sp) > avail && avail > 0 {
+		lines = s.wrapWords(gtx, name, avail)
+	}
+	tw := 0
+	for _, l := range lines {
+		tw = max(tw, s.textW(gtx, l, sp))
+	}
+	lh := s.textH(gtx, sp)
+	w := tw + 2*pad
+	if keys != "" {
+		w += kw
+	}
+	if maxW > 0 {
+		w = min(w, maxW)
+	}
+	h := lh*len(lines) + gtx.Dp(theme.Space2)
 	y := r.Max.Y + gtx.Dp(theme.Space1)
 	if above {
 		y = r.Min.Y - gtx.Dp(theme.Space1) - h
@@ -287,13 +316,19 @@ func (s *state) tooltip(gtx layout.Context, r image.Rectangle, name, keys string
 	}
 	m := op.Record(gtx.Ops)
 	kit.Card(gtx.Ops, gtx, box)
-	ty := box.Min.Y + s.vcenter(gtx, sp, h)
-	nw := s.drawText(gtx, image.Pt(box.Min.X+pad, ty), name, sp, tok().Text, 0)
+	ty := box.Min.Y + (h-lh*len(lines))/2
+	nw := 0
+	for i, l := range lines {
+		nw = max(nw, s.drawText(gtx, image.Pt(box.Min.X+pad, ty+i*lh), l, sp, tok().Text, 0))
+	}
 	if keys != "" {
 		s.drawText(gtx, image.Pt(box.Min.X+pad+nw+gap, ty), keys, sp, tok().TextSecondary, 0)
 	}
 	op.Defer(gtx.Ops, m.Stop())
 }
+
+// tipMaxDp is the widest a tooltip gets before its text wraps.
+const tipMaxDp unit.Dp = 480
 
 // tipSpy, when set (tests only), sees every tooltip drawn.
 var tipSpy func(name, keys string)
@@ -427,5 +462,67 @@ func (s *state) dialogBtn(gtx layout.Context, h *hit, r image.Rectangle, label s
 	}
 	if s.btn(gtx, s.btnFor(h), r, b) {
 		act()
+	}
+}
+
+// ringBtn draws a button that is a stop of the dialog's focus ring: it shows
+// the ring when it has the keyboard, and Enter or Space press it. It
+// reports a press.
+func (s *state) ringBtn(gtx layout.Context, ring *dlgRing, h *hit, r image.Rectangle, b btnSpec) bool {
+	pressed := false
+	if !b.off {
+		b.focused, pressed = ring.button(gtx)
+	}
+	if pressed && s.probeFire(h) {
+		pressed = false
+	}
+	return s.btn(gtx, s.btnFor(h), r, b) || pressed
+}
+
+// ringDialogBtn is dialogBtn as a stop of the focus ring.
+func (s *state) ringDialogBtn(gtx layout.Context, ring *dlgRing, h *hit, r image.Rectangle, label string, sp unit.Sp, def bool, act func()) {
+	s.ringDialogBtnOff(gtx, ring, h, r, label, sp, def, false, act)
+}
+
+// ringDialogBtnOff is ringDialogBtn that can be disabled: a disabled button
+// is drawn dimmed, is not a stop of the ring and does nothing.
+func (s *state) ringDialogBtnOff(gtx layout.Context, ring *dlgRing, h *hit, r image.Rectangle, label string, sp unit.Sp, def, off bool, act func()) {
+	b := btnSpec{label: label, textSp: sp, noTip: true, off: off}
+	if def {
+		b.variant = kit.Primary
+	}
+	if s.ringBtn(gtx, ring, h, r, b) {
+		act()
+	}
+}
+
+// btnProbe is what a test sees of the buttons: the ones drawn (by their
+// state, with the label), the ones that had the keyboard ring and the keys
+// that pressed one. While a probe is set, a key press is only counted: the
+// button's action does not run.
+type btnProbe struct {
+	drawn   map[*btnState]string
+	focused map[*btnState]bool
+	fired   map[*btnState]int
+}
+
+func newBtnProbe() *btnProbe {
+	return &btnProbe{drawn: map[*btnState]string{}, focused: map[*btnState]bool{}, fired: map[*btnState]int{}}
+}
+
+// probeFire counts a keyboard press of the button h and reports whether a
+// probe took it (the action must not run).
+func (s *state) probeFire(h *hit) bool {
+	if s.probe == nil {
+		return false
+	}
+	s.probe.fired[s.btnFor(h)]++
+	return true
+}
+
+// probeFocus tells the probe that the button h has the keyboard.
+func (s *state) probeFocus(h *hit) {
+	if s.probe != nil {
+		s.probe.focused[s.btnFor(h)] = true
 	}
 }

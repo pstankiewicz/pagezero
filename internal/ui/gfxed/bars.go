@@ -302,6 +302,10 @@ func tip(c ctl, name string, n key.Name, m key.Modifiers) ctl {
 
 func gap() ctl { return ctl{kind: cGap, num: noNum, num2: noNum} }
 
+// softGap spaces the controls like gap but does not end the keyboard group:
+// the controls on both sides are one group of the ring.
+func softGap() ctl { return ctl{kind: cGap, num: noNum, num2: noNum, join: true} }
+
 // label is a dim text.
 func label(s string) ctl { return ctl{kind: cText, label: s, num: noNum, num2: noNum} }
 
@@ -494,6 +498,32 @@ func (e *Editor) kindCtls(cs []ctl) ([]ctl, string) {
 	return cs, ""
 }
 
+// ShiftBy moves the picture (the region) by one step: dir 0 left, 1 right,
+// 2 up, 3 down, as the shift buttons do.
+func (e *Editor) ShiftBy(dir int) { actShift(e, dir&3) }
+
+// StepColour gives the chosen colour slot the next (d > 0) or the previous
+// colour of the 16.
+func (e *Editor) StepColour(d int) {
+	c := e.slotGet(e.currentTarget())
+	e.setSlotColour(((c+d)%16 + 16) % 16)
+}
+
+// ToggleMulti switches a character set, or the shown sprite, between hires
+// and multicolour; it tells whether the kind has the switch (a bitmap's mode
+// is fixed when it is made).
+func (e *Editor) ToggleMulti() bool {
+	switch e.Kind {
+	case KindCharset:
+		actCharsetMulti(e, 0)
+	case KindSprites:
+		actSprite(e, 0)
+	default:
+		return false
+	}
+	return true
+}
+
 func actCharsetMulti(e *Editor, _ int) {
 	e.assign(func() error { e.cs.SetMulti(!e.cs.Multi()); e.ink = min(e.ink, e.maxPen()); return nil })
 }
@@ -542,10 +572,12 @@ func (e *Editor) fliCtls(cs []ctl) []ctl {
 		cs = append(cs, label(tr.T("gfx_fli_grp_preview")), seg("fva", tr.T("gfx_fli_frame_a"), FLIFrameA), seg("fvb", tr.T("gfx_fli_frame_b"), FLIFrameB),
 			seg("fvm", tr.T("gfx_fli_blend"), FLIBlend), seg("fvf", tr.T("gfx_fli_flicker"), FLIFlicker), ctl{kind: cBreak})
 	}
-	// The two switches are one framed group; a part that is on is filled.
+	// The two switches are separate framed buttons (a part that is on is
+	// filled), so a narrow panel wraps the second below the first instead of
+	// squeezing both labels.
 	opt := func(id, l string, a int, on bool) ctl {
 		c := b(id, cSeg, icons.None, l, actFLIOpt, a)
-		c.on, c.seg = on, 4
+		c.on, c.seg = on, 4+a
 		return c
 	}
 	return e.markCtls(append(cs, label(tr.T("gfx_fli_grp_show")),

@@ -63,6 +63,10 @@ type helpUI struct {
 	encQuery string
 	encBox   image.Rectangle
 	encReq   bool
+	// ring makes the two buttons stops of the keyboard: Tab walks them while
+	// the panel has the keys, Enter and Space press the one that has it.
+	ring           dlgRing
+	insHit, encHit hit
 	// cell is the address of the memory cell the panel documents, plus one
 	// (0: the panel shows something else).
 	cell int
@@ -136,7 +140,11 @@ func (h *helpUI) colsIn(w int) int {
 }
 
 func (h *helpUI) filters() []event.Filter {
-	return []event.Filter{
+	var rf []event.Filter
+	if h.ring.n > 0 {
+		rf = h.ring.filters(h)
+	}
+	return append(rf, []event.Filter{
 		key.FocusFilter{Target: h},
 		pointer.Filter{Target: h, Kinds: pointer.Press | pointer.Scroll,
 			ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
@@ -147,7 +155,7 @@ func (h *helpUI) filters() []event.Filter {
 		key.Filter{Focus: h, Name: key.NameHome},
 		key.Filter{Focus: h, Name: key.NameEnd},
 		key.Filter{Focus: h, Name: key.NameEscape},
-	}
+	}...)
 }
 
 func (h *helpUI) update(gtx layout.Context) {
@@ -159,6 +167,17 @@ func (h *helpUI) update(gtx layout.Context) {
 		switch ev := ev.(type) {
 		case key.Event:
 			if ev.State != key.Press {
+				continue
+			}
+			if ev.Name == key.NameTab && gtx.Focused(h) && h.ring.n > 0 {
+				// Coming from the text of the panel, Tab goes to the first
+				// button, Shift+Tab to the last.
+				h.ring.cur = 0
+				if !ev.Modifiers.Contain(key.ModShift) {
+					h.ring.cur = h.ring.n - 1
+				}
+			}
+			if h.ring.n > 0 && h.ring.handle(gtx, ev) {
 				continue
 			}
 			switch ev.Name {
@@ -183,12 +202,6 @@ func (h *helpUI) update(gtx layout.Context) {
 				gtx.Execute(key.FocusCmd{Tag: h})
 				if ev.Buttons == pointer.ButtonPrimary && ev.Position.Round().In(h.closeBox) {
 					h.closeReq = true
-				}
-				if ev.Buttons == pointer.ButtonPrimary && h.example != "" && ev.Position.Round().In(h.insBox) {
-					h.insReq = true
-				}
-				if ev.Buttons == pointer.ButtonPrimary && h.encQuery != "" && ev.Position.Round().In(h.encBox) {
-					h.encReq = true
 				}
 			case pointer.Scroll:
 				switch {
@@ -242,24 +255,29 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 		lb.Layout(g)
 	}
 	closeW := gtx.Dp(28)
-	insW := 0
+	insW, encW := 0, 0
+	h.insBox, h.encBox = image.Rectangle{}, image.Rectangle{}
+	insLbl, encLbl := s.tr.T("help_insert_example"), s.tr.T("help_open_encyclopedia")
 	if h.example != "" {
-		lbl := s.tr.T("help_insert_example")
-		insW = (len([]rune(lbl)) + 2) * h.cw
-		h.insBox = image.Rect(size.X-closeW-insW, 0, size.X-closeW, headH)
-		s.paintBtn(gtx, h.insBox.Inset(gtx.Dp(2)), btnSpec{label: lbl, variant: kit.Primary, size: kit.Small, textSp: shellTextSp}, false, false)
-	} else {
-		h.insBox = image.Rectangle{}
+		insW = (len([]rune(insLbl)) + 2) * h.cw
 	}
-	encW := 0
 	if h.encQuery != "" {
-		lbl := s.tr.T("help_open_encyclopedia")
-		encW = (len([]rune(lbl)) + 2) * h.cw
-		h.encBox = image.Rect(size.X-closeW-insW-encW, 0, size.X-closeW-insW, headH)
-		s.paintBtn(gtx, h.encBox.Inset(gtx.Dp(2)), btnSpec{label: lbl, size: kit.Small, textSp: shellTextSp}, false, false)
-	} else {
-		h.encBox = image.Rectangle{}
+		encW = (len([]rune(encLbl)) + 2) * h.cw
 	}
+	// The stops are drawn left to right, so Tab walks them in reading order.
+	if h.encQuery != "" {
+		h.encBox = image.Rect(size.X-closeW-insW-encW, 0, size.X-closeW-insW, headH)
+		if s.ringBtn(gtx, &h.ring, &h.encHit, h.encBox.Inset(gtx.Dp(2)), btnSpec{label: encLbl, size: kit.Small, textSp: shellTextSp, noTip: true}) {
+			h.encReq = true
+		}
+	}
+	if h.example != "" {
+		h.insBox = image.Rect(size.X-closeW-insW, 0, size.X-closeW, headH)
+		if s.ringBtn(gtx, &h.ring, &h.insHit, h.insBox.Inset(gtx.Dp(2)), btnSpec{label: insLbl, variant: kit.Primary, size: kit.Small, textSp: shellTextSp, noTip: true}) {
+			h.insReq = true
+		}
+	}
+	h.ring.end(gtx)
 	text(pad, 0, size.X-closeW-pad-insW-encW, h.title, true, tok().Text)
 	h.closeBox = image.Rect(size.X-closeW, 0, size.X, headH)
 	s.closeMark(gtx, h.closeBox, false)
@@ -296,6 +314,7 @@ func (s *state) afterHelp(gtx layout.Context) {
 	if s.help.insReq {
 		s.help.insReq = false
 		s.insertHelpExample()
+		s.help.showExample()
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	if s.help.encReq {
@@ -309,5 +328,16 @@ func (s *state) afterHelp(gtx layout.Context) {
 		s.touch()
 		s.focus = true
 		gtx.Execute(op.InvalidateCmd{})
+	}
+}
+
+// showExample scrolls the panel to the example of the page, so what was
+// inserted is in view.
+func (h *helpUI) showExample() {
+	for i, r := range h.lines {
+		if r.kind == encCode {
+			h.top = max(i-1, 0)
+			return
+		}
 	}
 }

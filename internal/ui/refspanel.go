@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"strconv"
+	"time"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -35,6 +36,7 @@ type refRow struct {
 
 type refsPanel struct {
 	visible bool
+	vis     int // list rows that fit now; 0 means panelRows
 	title   string
 	items   []palItem
 	rows    []refRow
@@ -47,9 +49,11 @@ type refsPanel struct {
 	closeReq bool
 	// activated is the row to jump to, or -1.
 	activated int
+	clicks    rowClicks
 
 	rowH, headerH int
 	closeBtn      btnState
+	chrome        listChrome
 }
 
 // maxRefRows bounds the rows the panel keeps.
@@ -140,9 +144,17 @@ func (r *refsPanel) reveal() {
 			r.top--
 		}
 	}
-	if r.sel >= r.top+panelRows {
-		r.top = r.sel - panelRows + 1
+	if r.sel >= r.top+r.nrows() {
+		r.top = r.sel - r.nrows() + 1
 	}
+}
+
+// nrows is how many list rows fit now.
+func (r *refsPanel) nrows() int {
+	if r.vis <= 0 {
+		return panelRows
+	}
+	return r.vis
 }
 
 func (r *refsPanel) hide() {
@@ -193,6 +205,17 @@ func (r *refsPanel) filters() []event.Filter {
 	return fs
 }
 
+// click is a primary click at y (panel coordinates): it selects the row; a
+// double click jumps, as Enter does.
+func (r *refsPanel) click(y int, now time.Time) {
+	if row := (y-r.headerH)/r.rowH + r.top; row >= 0 && row < len(r.rows) && r.rows[row].item >= 0 {
+		r.sel = row
+		if r.clicks.click(row, now) {
+			r.activated = row
+		}
+	}
+}
+
 func (r *refsPanel) update(gtx layout.Context) {
 	for {
 		ev, ok := gtx.Event(r.filters()...)
@@ -210,11 +233,11 @@ func (r *refsPanel) update(gtx layout.Context) {
 			case key.NameDownArrow:
 				r.move(1)
 			case key.NamePageUp:
-				for range panelRows {
+				for range r.nrows() {
 					r.move(-1)
 				}
 			case key.NamePageDown:
-				for range panelRows {
+				for range r.nrows() {
 					r.move(1)
 				}
 			case key.NameHome:
@@ -233,9 +256,7 @@ func (r *refsPanel) update(gtx layout.Context) {
 				if ev.Buttons != pointer.ButtonPrimary || r.rowH == 0 || ev.Position.Y < float32(r.headerH) {
 					continue
 				}
-				if row := (ev.Position.Round().Y-r.headerH)/r.rowH + r.top; row >= 0 && row < len(r.rows) && r.rows[row].item >= 0 {
-					r.sel, r.activated = row, row
-				}
+				r.click(ev.Position.Round().Y, gtx.Now)
 			case pointer.Scroll:
 				switch {
 				case ev.Scroll.Y > 0:
@@ -253,13 +274,15 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 	r := &s.refs
 	r.rowH = gtx.Dp(20)
 	r.headerH = r.rowH + gtx.Dp(2)
-	size := image.Pt(gtx.Constraints.Max.X, r.headerH+panelRows*r.rowH)
+	r.vis = min(max((gtx.Constraints.Max.Y-r.headerH)/r.rowH, 1), panelRows)
+	size := image.Pt(gtx.Constraints.Max.X, r.headerH+r.vis*r.rowH)
 	if r.focusReq {
 		r.focusReq = false
 		gtx.Execute(key.FocusCmd{Tag: r})
 	}
 	r.update(gtx)
-	r.top = min(max(r.top, 0), max(len(r.rows)-panelRows, 0))
+	r.top = min(max(r.top, 0), max(len(r.rows)-r.vis, 0))
+	r.reveal()
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	st := tok().Editor
@@ -267,6 +290,7 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Max: image.Pt(size.X, r.headerH)}.Op())
 	panelSem(r.title, s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, r)
+	selColor := r.chrome.begin(gtx, r, size)
 
 	label := func(x, y, w int, txt string, c color.NRGBA) {
 		if textSpy != nil {
@@ -288,18 +312,21 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 	}
 
 	gutW := gtx.Dp(56)
-	for i := 0; i < panelRows && r.top+i < len(r.rows); i++ {
+	for i := 0; i < r.vis && r.top+i < len(r.rows); i++ {
 		idx := r.top + i
 		rw := r.rows[idx]
 		y := r.headerH + i*r.rowH
 		if rw.item < 0 {
-			label(pad, y, size.X-2*pad, rw.head+"  ("+strconv.Itoa(rw.n)+")", (st.Kinds[syntax.Label]))
+			head := rw.head + "  (" + strconv.Itoa(rw.n) + ")"
+			semOnly(gtx, image.Rect(0, y, size.X, y+r.rowH), sem{label: head})
+			label(pad, y, size.X-2*pad, head, (st.Kinds[syntax.Label]))
 			continue
 		}
 		if idx == r.sel {
-			paint.FillShape(gtx.Ops, st.Selection, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+r.rowH)}.Op())
+			paint.FillShape(gtx.Ops, selColor, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+r.rowH)}.Op())
 		}
 		it := r.items[rw.item]
+		semOnly(gtx, image.Rect(0, y, size.X, y+r.rowH), listRowSem(strconv.Itoa(it.line+1)+", "+it.title, idx == r.sel))
 		label(2*pad, y, gutW, strconv.Itoa(it.line+1), (st.GutterText))
 		label(2*pad+gutW, y, size.X-2*pad-gutW-pad, it.title, (st.Kinds[syntax.Plain]))
 	}

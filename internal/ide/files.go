@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 )
 
@@ -42,7 +43,7 @@ func ListDir(dir string, dimDirs map[string]bool) (entries []Entry, truncated bo
 	}
 	for _, de := range des {
 		name := de.Name()
-		if skipped[name] {
+		if skipped[name] || (!de.IsDir() && fsutil.IsLeftoverName(name)) {
 			continue
 		}
 		if len(entries) >= MaxDirEntries {

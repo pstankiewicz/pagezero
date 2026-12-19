@@ -166,3 +166,32 @@ func TestFilterListsOnlyWhatItAcceptsAndKeepsCounts(t *testing.T) {
 		t.Fatalf("len %d after clearing", l.Len())
 	}
 }
+
+// The assembler's missing start address error and the assistant's entry of
+// the same fault are one entry: the assistant's (it is localised and has the
+// quick fix), with the severity of the error.
+func TestNoStartAddressListedOnce(t *testing.T) {
+	var l List
+	asm := Problem{File: "a.asm", Line: 1, Col: 9, Severity: toolchain.Error, Tool: "zpasm", Message: "No start address: add `*= $c000` (or another address) before the first instruction"}
+	as := Problem{File: "a.asm", Line: 1, Col: 9, Severity: toolchain.Warning, Tool: "assist", Key: "mc_no_origin", Message: "no start address"}
+	l.Set([]Problem{asm, as})
+	l.SetExtra([]Problem{as})
+	if l.Len() != 1 || l.Errors != 1 || l.Warnings != 0 {
+		t.Fatalf("%d problems, %d errors, %d warnings", l.Len(), l.Errors, l.Warnings)
+	}
+	if p := l.At(0); p.Key != "mc_no_origin" || p.Severity != toolchain.Error {
+		t.Errorf("entry %+v", p)
+	}
+	// no assistant entry yet: the assembler's error is listed
+	l.SetExtra(nil)
+	l.Set([]Problem{asm})
+	if p := l.At(0); l.Len() != 1 || p.Tool != "zpasm" || p.Key != "mc_no_origin" {
+		t.Errorf("%d problems, first %+v", l.Len(), p)
+	}
+	// no assembler error (not built yet): the assistant's warning is listed
+	l.Set(nil)
+	l.SetExtra([]Problem{as})
+	if l.Len() != 1 || l.Warnings != 1 {
+		t.Errorf("%d problems", l.Len())
+	}
+}

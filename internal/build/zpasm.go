@@ -1,6 +1,7 @@
 package build
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -107,7 +108,10 @@ func buildZPAsm(ctx context.Context, p *project.Project, kind toolchain.Kind, t 
 	if len(head) > 32*1024 {
 		head = head[:32*1024]
 	}
-	dialect := ZPAsmDialect(kind, string(head), strings.ToLower(filepath.Ext(entry)))
+	ext := strings.ToLower(filepath.Ext(entry))
+	dialect := ZPAsmDialect(kind, string(head), ext)
+	// assumed is set when nothing in the source or the target chose ACME.
+	assumed := dialect == zpasm.ACME && kind != toolchain.ZPAsmACME && toolchain.Detect(string(head), ext) == ""
 
 	b := strings.TrimSuffix(output, filepath.Ext(output))
 	arts := toolchain.Artifacts{PRG: output, Labels: b + ".vs", DebugInfo: b + ".zdbg"}
@@ -129,9 +133,15 @@ func buildZPAsm(ctx context.Context, p *project.Project, kind toolchain.Kind, t 
 		if d.Severity == zpasm.SevWarning {
 			sev = toolchain.Warning
 		}
-		res.Diagnostics = append(res.Diagnostics, toolchain.Diagnostic{
+		td := toolchain.Diagnostic{
 			File: d.File, Line: d.Line, Col: d.Col, Severity: sev, Message: d.Message, Tool: "zpasm",
-		})
+		}
+		if dir := assumedDialectDirective(assumed, d, src); dir != "" {
+			td.Key, td.Arg = "bld_zpasm_assumed_acme", dir
+			td.Message = dir + " is a 64tass directive, but this source has no dialect sign, so it was read as ACME syntax. " +
+				"Add a .cpu line to the source or set assembler = \"64tass\" on the target."
+		}
+		res.Diagnostics = append(res.Diagnostics, td)
 	}
 	if !r.OK() {
 		return nil
@@ -153,6 +163,48 @@ func buildZPAsm(ctx context.Context, p *project.Project, kind toolchain.Kind, t 
 		}
 	}
 	return nil
+}
+
+// assumedDialectDirective returns the 64tass directive (".byte") a syntax
+// error of an assumed ACME source is about, or "" for any other diagnostic.
+// An indented directive is named by the error itself. At column 1 ACME reads
+// it as a label, so the directive comes from the first token of the line.
+func assumedDialectDirective(assumed bool, d zpasm.Diagnostic, src projectSource) string {
+	const prefix = "syntax error: unexpected '"
+	if !assumed || d.Severity != zpasm.SevError || !strings.HasPrefix(d.Message, "syntax error") {
+		return ""
+	}
+	if strings.HasPrefix(d.Message, prefix) && strings.HasSuffix(d.Message, "'") {
+		if name := d.Message[len(prefix) : len(d.Message)-1]; zpasm.IsTass64Directive(name) {
+			return name
+		}
+	}
+	if d.Line < 1 || d.File == "" {
+		return ""
+	}
+	data, err := src.ReadFile(d.File)
+	if err != nil {
+		return ""
+	}
+	// find line d.Line without splitting the whole file
+	line, start := 1, 0
+	for line < d.Line {
+		i := bytes.IndexByte(data[start:], '\n')
+		if i < 0 {
+			return ""
+		}
+		start += i + 1
+		line++
+	}
+	rest := data[start:]
+	end := 0
+	for end < len(rest) && rest[end] != ' ' && rest[end] != '\t' && rest[end] != '\r' && rest[end] != '\n' && rest[end] != ';' {
+		end++
+	}
+	if name := string(rest[:end]); name != "" && name[0] == '.' && zpasm.IsTass64Directive(name) {
+		return name
+	}
+	return ""
 }
 
 // writeFileAtomic writes through a temporary file in the same folder.

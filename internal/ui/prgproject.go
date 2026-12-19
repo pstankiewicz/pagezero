@@ -283,7 +283,7 @@ func (s *state) prgProjectDone(rep *prgimport.Report) {
 	case len(w) == 0:
 		msg = s.tr.TF("prgp_done", map[string]any{"Name": name})
 	default:
-		msg = s.tr.TF("prgp_done_notes", map[string]any{"Name": name, "N": len(w), "First": s.prgWarning(w[0])})
+		msg = s.pluralWith("prgp_done_notes", len(w), map[string]any{"Name": name, "N": len(w), "First": s.prgWarning(w[0])})
 	}
 	main := rep.Main
 	s.openFolderThen(rep.Dir, func() {
@@ -301,13 +301,13 @@ func (s *state) prgWarning(w prgimport.Warning) string {
 	case "wrapped":
 		return s.tr.TF("prgp_warn_wrapped", d)
 	case "overlap":
-		return s.tr.TF("prgp_warn_overlap", d)
+		return s.pluralWith("prgp_warn_overlap", w.N, d)
 	case "bad_opcode":
-		return s.tr.TF("prgp_warn_bad_opcode", d)
+		return s.pluralWith("prgp_warn_bad_opcode", w.N, d)
 	case "cut_off":
 		return s.tr.TF("prgp_warn_cut_off", d)
 	case "unknown_jump":
-		return s.tr.TF("prgp_warn_unknown_jump", d)
+		return s.pluralWith("prgp_warn_unknown_jump", w.N, d)
 	case "entry_outside":
 		return s.tr.TF("prgp_warn_entry_outside", d)
 	case "entry_assumed":
@@ -315,7 +315,7 @@ func (s *state) prgWarning(w prgimport.Warning) string {
 	case "no_entry":
 		return s.tr.TF("prgp_warn_no_entry", d)
 	case "raw_code":
-		return s.tr.TF("prgp_warn_raw_code", d)
+		return s.pluralWith("prgp_warn_raw_code", w.N, d)
 	case "basic_not_exact":
 		return s.tr.TF("prgp_warn_basic_not_exact", d)
 	case "rebuild_differs":

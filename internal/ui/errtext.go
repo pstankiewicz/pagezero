@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"os"
 	"syscall"
+
+	"pagezero/internal/editor/document"
 )
 
 // errEmptyPath and errNoFreeName are the errors of the file helpers that are
@@ -26,6 +28,10 @@ func (s *state) osErrText(err error) string {
 	switch {
 	case err == nil:
 		return ""
+	case errors.Is(err, document.ErrBrokenLink):
+		return s.tr.T("err_link_missing")
+	case errors.Is(err, document.ErrTooLarge):
+		return s.tr.T("err_file_too_large")
 	case errors.Is(err, errEmptyPath):
 		return s.tr.T("err_file_empty_path")
 	case errors.Is(err, errOutsideProject):
@@ -42,6 +48,8 @@ func (s *state) osErrText(err error) string {
 		return s.tr.T("err_file_full")
 	case errors.As(err, &en) && errnoReadOnly(en):
 		return s.tr.T("err_file_readonly")
+	case errors.As(err, &en) && errnoNameTooLong(en):
+		return s.tr.T("err_file_name_long")
 	}
 	var pe *fs.PathError
 	var le *os.LinkError
