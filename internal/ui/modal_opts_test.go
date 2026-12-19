@@ -44,3 +44,22 @@ func TestModalOptsWrapInsideBox(t *testing.T) {
 		}
 	}
 }
+
+// A message taller than the window scrolls inside the box: the box stays in
+// the window and the buttons are reachable.
+func TestModalBoxIsCappedToTheWindow(t *testing.T) {
+	h := flowHarness(t, "en")
+	h.size = image.Pt(700, 320)
+	long := ""
+	for i := 0; i < 60; i++ {
+		long += "a-long-stash-name-number-" + string(rune('a'+i%26)) + " "
+	}
+	h.s.showModal("Question", long, modalBtn{label: "OK", act: func() {}, def: true})
+	for i := 0; i < 3; i++ {
+		h.frame()
+	}
+	box := h.s.toasts.dlgUsed
+	if box.Empty() || box.Min.Y < 0 || box.Max.Y > h.size.Y {
+		t.Fatalf("box %v in a window of %v", box, h.size)
+	}
+}
