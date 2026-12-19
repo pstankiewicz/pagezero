@@ -1017,6 +1017,7 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 	hd := &gp.hd
 	hd.filesX, hd.diffX = listW+1, listW+filesW+2
 	hashW := gtx.Dp(64)
+	tipped := false
 	for i := 0; i < vis && gp.ctop+i < len(gp.commits); i++ {
 		idx := gp.ctop + i
 		cm := gp.commits[idx]
@@ -1035,6 +1036,33 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 			subj = "(" + cm.Refs + ") " + subj
 		}
 		text(x, y, listW-x-pad, subj, tok().Text)
+		if sw := listW - x - pad; sw > 0 && s.textW(gtx, subj, shellTextSp) > sw {
+			// Cut with an ellipsis: the whole line in a tooltip and for a
+			// screen reader.
+			r := image.Rect(x, y, x+sw, y+rowH)
+			semOnly(gtx, r, sem{label: subj})
+			if gp.mouseIn && gp.mouse.In(r) {
+				if gp.tips == nil {
+					gp.tips = map[string]*btnState{}
+				}
+				st := gp.tips["\x00commit"]
+				if st == nil {
+					st = new(btnState)
+					gp.tips["\x00commit"] = st
+				}
+				if !st.hover {
+					st.since = gtx.Now
+				}
+				st.hover = true
+				s.hoverTip(gtx, st, r, subj, "", false)
+				tipped = true
+			}
+		}
+	}
+	if !tipped {
+		if st := gp.tips["\x00commit"]; st != nil {
+			st.hover = false
+		}
 	}
 	for _, x := range []int{listW, listW + filesW + 1} {
 		fill(gtx, image.Rect(x, top, x+1, top+vis*rowH), tok().Border)

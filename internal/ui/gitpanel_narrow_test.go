@@ -58,6 +58,12 @@ func TestGitPanelNarrowNoOverlapNoCut(t *testing.T) {
 				}
 				for tab := gitTabChanges; tab <= gitTabModules; tab++ {
 					h.s.gp.setTab(tab)
+					// The tab reads its data in the background: wait for it, or
+					// the History rows are drawn (or not) by the race.
+					h.refresh()
+					if tab == gitTabHistory && len(h.s.gp.commits) == 0 {
+						t.Fatal("no commits read")
+					}
 					var got []item
 					var clipped []string
 					gitRectSpy = func(k string, r image.Rectangle) { got = append(got, item{k, r}) }
@@ -71,6 +77,9 @@ func TestGitPanelNarrowNoOverlapNoCut(t *testing.T) {
 					for _, c := range clipped {
 						if sc == "longbranch" && strings.Contains(c, "feature/") {
 							continue // the branch line is cut with an ellipsis and has a tooltip
+						}
+						if tab == gitTabHistory && strings.HasSuffix(c, " first") {
+							continue // a commit row ends with an ellipsis and has a tooltip
 						}
 						t.Errorf("%s: text does not fit its width: %q", what, c)
 					}
