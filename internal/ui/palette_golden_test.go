@@ -103,7 +103,7 @@ func TestPaletteMainCommandsGolden(t *testing.T) {
 		{false, true, true, "deb", "Start Debugging / Continue", "Debug to Cursor"},
 		{false, true, false, "search", "Find", "Find in Files"},
 		{false, false, false, "search", "Find", "Find Next"},
-		{false, true, true, "con", "Continue", "Continue Merge or Rebase"},
+		{false, true, true, "con", "Continue", "Continue Merge, Rebase, Pick or Revert"},
 		{true, true, false, "run", "Zbuduj i uruchom", "Uruchom testy"},
 		{true, true, false, "uruchom", "Zbuduj i uruchom", "Uruchom testy"},
 		{true, true, true, "debug", "Uruchom debugowanie / Kontynuuj", "Kontynuuj"},

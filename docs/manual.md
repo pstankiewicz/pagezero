@@ -3100,25 +3100,24 @@ The one exception is the menu bar on a Mac, which is the system's.
     logout or restart is then cancelled).
 - **Command palette:** it scrolls when it holds more entries than fit (the
   wheel, Up and Down) and a line under it counts them ("1-8 of 62"). It finds
-  commands by their words and by keywords ("quit" finds Exit,
-  "preferences" finds Settings), and it ignores Polish diacritics ("przelacz"
-  finds "przełącz"). English words and titles also work in the Polish
-  interface; there an English word matches at the start of a word ("build"
-  lists Zbuduj first); there the Polish title ranks above its English one. A
-  whole word or the start of a word ranks above
-  letters taken from several words, and letters scattered inside words alone
-  list nothing. A command whose title is, or starts with, what you typed ranks
-  first. `run` lists Build and Run first and `debug` lists Start Debugging
-  first; `search` (Polish `szukaj`) finds the Find commands. A word that names
-  another menu (`git`, `file`, `edit`), or its first three or more letters,
-  lists the commands of that menu right after the titles that start with it,
-  and a whole word of a File or Edit command ranks right behind the first
-  title start (`rec` finds Open Recent, `next` finds Find Next). A query of
-  under three letters lifts no File or Edit word (Polish `w` lists Wytnij
-  first). `d64` finds the disk image commands and `crt`
-  finds Build and Run on Ultimate and Send to TeensyROM. A keyword hit ranks
-  below a title hit, and a loose match does not come before a much better match
-  of a greyed command.
+  commands by their words and by keywords ("quit" finds Exit, "preferences"
+  finds Settings), and it ignores Polish diacritics ("przelacz" finds
+  "przełącz"). English words and titles also work in the Polish interface; there
+  an English word matches at the start of a word ("build" lists Zbuduj first);
+  there the Polish title ranks above its English one. A whole word or the start
+  of a word ranks above letters taken from several words, and letters scattered
+  inside words alone list nothing. A command whose title is, or starts with,
+  what you typed ranks first. `run` lists Build and Run first and `debug` lists
+  Start Debugging first; `search` (Polish `szukaj`) finds the Find commands. A
+  word that names another menu (`git`, `file`, `edit`), or its first three or
+  more letters, lists the commands of that menu right after the titles that
+  start with it, and a whole word of a File or Edit command ranks right behind
+  the first title start (`rec` finds Open Recent, `next` finds Find Next). A
+  query of under three letters lifts no File or Edit word (Polish `w` lists
+  Wytnij first). `d64` finds the disk image commands and `crt` finds Build and
+  Run on Ultimate and Send to TeensyROM. A keyword hit ranks below a title hit,
+  and a loose match does not come before a much better match of a greyed
+  command.
 - **Toolbar:** one row under the menu bar (on a Mac, where the menus are in
   the system's menu bar, the top row of the window). `View > Show Toolbar`
   hides it; the session remembers that. It has:
@@ -4178,9 +4177,9 @@ repository can be removed, not nested ones.
 **Merge and rebase in progress.** After a pull with conflicts the panel lists
 the files under Conflicts and shows `merge in progress` or `rebase in
 progress` (likewise `cherry-pick in progress` and `revert in progress`). Edit
-the files, stage them (Space), then `Git > Continue Merge or
-Rebase`, or `Abort` (after a confirmation) to go back. The question names how
-many files with resolved or staged changes the abort resets, and, for a rebase,
+the files, stage them (Space), then `Git > Continue Merge, Rebase,
+Pick or Revert` (Pick is cherry-pick), or `Git > Abort Merge, Rebase, Pick or
+Revert` (after a confirmation) to go back. The question names how many files with resolved or staged changes the abort resets, and, for a rebase,
 how many commits already replayed it drops (their conflict resolutions stay
 only in the reflog); a copy of each
 file that differs from HEAD is kept first in the local history (binary files
@@ -4384,15 +4383,15 @@ project.
 
 **When a version is kept.** PageZero keeps the text a file had before it changes
 it: on every save (and Save As over an existing file), and before Replace in
-Files, Rename Symbol, a Git discard (`Discard` in the Changes tab), the Abort
-of a merge, rebase, cherry-pick or revert, and a Restore from the history itself. A
-save of text that equals the newest version adds nothing. A text version is
-not kept for a file with a zero byte in the first 8 KB (a binary file gets a
-safety copy, see below) or a file over 2 MB. This is not the same test as the
-read-only one in section 9.6: a file with a zero byte only later than 8 KB is
-read-only, but its versions are kept. The copies are written in the background, so saving never
-waits for them. A save keeps the text that was on disk, so the version you are
-editing now is not in the list until the next change.
+Files, Rename Symbol, a Git discard (`Discard` in the Changes tab), the Abort of
+a merge, rebase, cherry-pick or revert, and a Restore from the history itself. A
+save of text that equals the newest version adds nothing. A text version is not
+kept for a file with a zero byte in the first 8 KB (a binary file gets a safety
+copy, see below) or a file over 2 MB. This is not the same test as the read-only
+one in section 9.6: a file with a zero byte only later than 8 KB is read-only,
+but its versions are kept. The copies are written in the background, so saving
+never waits for them. A save keeps the text that was on disk, so the version you
+are editing now is not in the list until the next change.
 
 **Binary safety copies.** A file that is not text (a zero byte in the first
 8 KB) is still copied, as a version marked binary, in these cases: right
@@ -5247,31 +5246,30 @@ and to the end of its row.
 the PETSCII column) while the program is stopped: the byte gets a cursor, and
 hex digits typed now replace it, two digits per byte. The byte is written to the
 emulator when the second digit is typed and the cursor moves to the next byte.
-The arrow keys move the cursor by byte and row and scroll the view; Tab
-switches between the hex and the PETSCII column, where a typed character is
-written as the PETSCII code that the column shows for it (capitals; characters
-that have no code do nothing). Backspace takes back a half typed byte or
-moves left. Escape drops a half typed byte, a second Escape leaves the
-editing; Enter writes a half typed byte as `$0n` and leaves. Keys that are
-not hex digits do nothing. `Cmd+Z` (`Ctrl+Z` elsewhere) and `Edit > Undo` and
-`Redo` take back and redo the memory edits (the last 64 of the session, of up
-to 4096 bytes each, also those of `Type bytes`; the old bytes outside the view
-are read from the machine first, and a write of more bytes asks first, since it
-cannot be undone) while the memory cursor has the keyboard. A new write drops
-the Redo steps. The steps go when the program runs, steps or is rewound, since
-the program may have changed those bytes. The dock says which bytes were put
-back for a few seconds, and the source text is not touched. In the I/O area
-($D000 to $DFFF) Undo writes back the value that was read, which may differ for
-a register; the message says so. The Memory tab edits the CPU view: a write in a ROM
-area patches the ROM, and the RAM under it is not shown. A memory edit
-replaces the Rewind stop point of the same moment. When Rewind stands at an
-older point, a write asks first, because it discards the later Rewind points
-(writing the past drops the future, as running does); Cancel is the default. A
-write that fails shows the reason in the dock's status line and the byte keeps
-the value it was read with. While the program runs, and for the drive's
-memory, the bytes are read only; a click says so. The `Type bytes`
-action of the panel keeps the one-line prompt for typing several bytes
-separated by spaces at the cursor (or at the first address of the view).
+The arrow keys move the cursor by byte and row and scroll the view; Tab switches
+between the hex and the PETSCII column, where a typed character is written as
+the PETSCII code that the column shows for it (capitals; characters that have no
+code do nothing). Backspace takes back a half typed byte or moves left. Escape
+drops a half typed byte, a second Escape leaves the editing; Enter writes a half
+typed byte as `$0n` and leaves. Keys that are not hex digits do nothing. `Cmd+Z`
+(`Ctrl+Z` elsewhere) and `Edit > Undo` and `Redo` take back and redo the memory
+edits (the last 64 of the session, of up to 4096 bytes each, also those of `Type
+bytes`; the old bytes outside the view are read from the machine first, and a
+write of more bytes asks first, since it cannot be undone) while the memory
+cursor has the keyboard. A new write drops the Redo steps. The steps go when the
+program runs, steps or is rewound, since the program may have changed those
+bytes. The dock says which bytes were put back for a few seconds, and the source
+text is not touched. In the I/O area ($D000 to $DFFF) Undo writes back the value
+that was read, which may differ for a register; the message says so. The Memory
+tab edits the CPU view: a write in a ROM area patches the ROM, and the RAM under
+it is not shown. A memory edit replaces the Rewind stop point of the same
+moment. When Rewind stands at an older point, a write asks first, because it
+discards the later Rewind points (writing the past drops the future, as running
+does); Cancel is the default. A write that fails shows the reason in the dock's
+status line and the byte keeps the value it was read with. While the program
+runs, and for the drive's memory, the bytes are read only; a click says so. The
+`Type bytes` action of the panel keeps the one-line prompt for typing several
+bytes separated by spaces at the cursor (or at the first address of the view).
 
 **Watch expressions.** The Watch tab keeps a list saved with the project. An
 expression is underlined and lights up under the pointer: click it to edit it. Click
@@ -5613,11 +5611,10 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
   draws, for one frame, which routine occupies which raster lines (312 PAL, 263
   NTSC), cycle exact (needs VICE 3.10). Hover shows the routine and its lines; a
   click on a stage (a routine's block of lines) opens its source, or its bytes
-  when it has none. With the keyboard in the dock, Up and Down select a
-  routine row, Enter opens it, and Left and Right step the frame. A routine
-  called `play`, or named after music or a
-  player (or lying in a tune's memory), is shown as the music player with its
-  lines per frame.
+  when it has none. With the keyboard in the dock, Up and Down select a routine
+  row, Enter opens it, and Left and Right step the frame. A routine called
+  `play`, or named after music or a player (or lying in a tune's memory), is
+  shown as the music player with its lines per frame.
 - The results stay after the session ends and are cleared with `Clear Profile`
   and `Clear Raster Timeline`, or when the code moves after a rebuild.
 - Tunes of the project are known to the profiler: time in a tune's memory is
