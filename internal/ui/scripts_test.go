@@ -251,6 +251,11 @@ end)
 	h, _ := scriptWindow(t, root, nil)
 	trustNow(t, h)
 	h.waitScripts()
+	// The loop takes over 3 s under the race detector: give it room, so
+	// the script ends normally and only the typed change can drop it.
+	old := scripts.RunLimits
+	scripts.RunLimits.Time = 60 * time.Second
+	defer func() { scripts.RunLimits = old }()
 	h.s.runCommand(ide.ScriptCommand("scripts/doc.lua", "slow"))
 	h.s.ed.InsertText("typed ")
 	h.waitRun()
