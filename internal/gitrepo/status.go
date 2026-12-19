@@ -56,6 +56,9 @@ type Status struct {
 	// Operation is what is half done in the repository: "merge", "rebase",
 	// "cherry-pick" or "revert"; "" for none.
 	Operation string
+	// Replayed is, during a rebase, the number of commits already replayed
+	// before the one that stopped (0 for anything else). Abort drops them.
+	Replayed int
 }
 
 // Clean reports whether nothing is changed.
@@ -311,7 +314,46 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 		return nil, &Error{Op: "status", Code: -1, Msg: "git printed a status PageZero cannot read"}
 	}
 	st.Operation = c.operation()
+	if st.Operation == "rebase" {
+		st.Replayed = c.replayed()
+	}
 	return st, nil
+}
+
+// maxReplayed bounds the commit count read from a rebase's state files.
+const maxReplayed = 1 << 20
+
+// replayed is the number of commits a rebase has finished before the current
+// one: the number of the current commit (rebase-merge/msgnum, or
+// rebase-apply/next) minus one. The files are tiny; anything else is 0.
+func (c *Client) replayed() int {
+	for _, f := range []string{filepath.Join("rebase-merge", "msgnum"), filepath.Join("rebase-apply", "next")} {
+		b, err := readSmall(filepath.Join(c.GitDir, f), 32)
+		if err != nil {
+			continue
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(string(b)))
+		if err != nil || n < 2 || n > maxReplayed {
+			return 0
+		}
+		return n - 1
+	}
+	return 0
+}
+
+// readSmall reads at most max bytes of a file.
+func readSmall(path string, max int) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	buf := make([]byte, max)
+	n, err := f.Read(buf)
+	if err != nil && n == 0 {
+		return nil, err
+	}
+	return buf[:n], nil
 }
 
 // operation tells from the marker files in the git folder what is half done.
