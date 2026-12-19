@@ -1,0 +1,96 @@
+id: keyboard
+order: 30
+title.en: Keyboard matrix scan (many keys, no KERNAL)
+title.pl: Skanowanie matrycy klawiatury (wiele klawiszy, bez KERNAL)
+summary.en: Reads the whole 8x8 key matrix at once, so any number of keys can be held, and asks whether a key is down.
+summary.pl: Czyta całą matrycę klawiszy 8x8 naraz, więc można trzymać dowolnie wiele klawiszy, i pyta, czy klawisz jest wciśnięty.
+tags: input, keyboard, cia, matrix
+zp: size=8 default=$f7
+zpnote.en: One byte per column ($DC00 bit 0 to 7); in each byte bit n is row n, 1 = key down.
+zpnote.pl: Jeden bajt na kolumnę (bity 0 do 7 z $DC00); w każdym bajcie bit n to wiersz n, 1 = klawisz wciśnięty.
+
+== help.en
+The keyboard is a matrix of 8 columns and 8 rows. A program drives one column low through $DC00 and reads the rows from $DC01, where a pressed key reads 0. keys_scan does this for all eight columns and stores the result inverted (1 = down) in eight bytes, so every combination of keys can be seen, which the KERNAL's one-key buffer cannot do. It leaves $DC00 at $FF.
+
+A key has a number, column * 8 + row. KEY_ constants name some: W 9, A 10, S 13, D 18, Q 62, SPACE 60, RETURN 1, RUN/STOP 63. keys_down takes the number in X and gives a non-zero A (Z clear) when the key is down.
+
+Use it with the KERNAL keyboard scan off (an IRQ that does not jump to $EA31), or call it from a raster IRQ that runs the KERNAL scan too: the two both write $DC00, so call keys_scan with interrupts off or in the IRQ itself. Joystick port 1 shares the same lines, so a pressed key can look like a joystick direction and the other way round.
+== help.pl
+Klawiatura to matryca 8 kolumn i 8 wierszy. Program ściąga jedną kolumnę do zera przez $DC00 i czyta wiersze z $DC01, gdzie wciśnięty klawisz daje 0. keys_scan robi to dla wszystkich ośmiu kolumn i zapisuje wynik odwrócony (1 = wciśnięty) w ośmiu bajtach, więc widać każdą kombinację klawiszy, czego nie potrafi jednoklawiszowy bufor KERNAL. Zostawia $DC00 równe $FF.
+
+Klawisz ma numer, kolumna * 8 + wiersz. Stałe KEY_ nazywają niektóre: W 9, A 10, S 13, D 18, Q 62, SPACE 60, RETURN 1, RUN/STOP 63. keys_down bierze numer w X i daje niezerowe A (Z wyczyszczone), gdy klawisz jest wciśnięty.
+
+Używaj przy wyłączonym skanowaniu klawiatury przez KERNAL (IRQ, który nie skacze do $EA31) albo wołaj z IRQ rastra, który też uruchamia skan KERNAL: oba piszą do $DC00, więc wołaj keys_scan przy wyłączonych przerwaniach albo w samym IRQ. Port 1 joysticka dzieli te same linie, więc wciśnięty klawisz może wyglądać jak kierunek joysticka i odwrotnie.
+
+== routine keys_scan
+clobbers: A, X, Y
+in.en: nothing
+in.pl: nic
+out.en: keys_matrix[0..7] = the keys down, one byte per column; $DC00 = $FF
+out.pl: keys_matrix[0..7] = wciśnięte klawisze, bajt na kolumnę; $DC00 = $FF
+cycles: 271 | nothing down | always | zawsze
+
+== routine keys_down
+clobbers: A, X, Y
+in.en: X = key number (column * 8 + row, 0 to 63)
+in.pl: X = numer klawisza (kolumna * 8 + wiersz, 0 do 63)
+out.en: A not 0 and Z clear when the key is down (the table keys_bit must not cross a page, else +1 cycle)
+out.pl: A różne od 0 i Z wyczyszczone, gdy klawisz jest wciśnięty (tablica keys_bit nie może przekraczać granicy strony, inaczej +1 cykl)
+cycles: 30 | key down | key down | klawisz wciśnięty
+cycles: 30 | key up | key up | klawisz puszczony
+
+== code
+KEY_RETURN = 1
+KEY_W = 9
+KEY_A = 10
+KEY_S = 13
+KEY_D = 18
+KEY_SPACE = 60
+KEY_Q = 62
+KEY_STOP = 63
+
+keys_zp = @ZP@
+keys_matrix = keys_zp    ; 8 bytes, one per column, 1 = down
+
+keys_scan
+        ldx #0
+        lda #$fe         ; column 0 low
+keys_col
+        sta $dc00
+        pha              ; (also gives the lines time to settle)
+        lda $dc01
+        eor #$ff         ; 1 = down
+        sta keys_matrix,x
+        pla
+        sec
+        rol              ; next column low
+        inx
+        cpx #8
+        bne keys_col
+        lda #$ff
+        sta $dc00
+        rts
+
+keys_down                ; X = column * 8 + row
+        txa
+        and #7
+        tay              ; row
+        txa
+        lsr
+        lsr
+        lsr
+        tax              ; column
+        lda keys_matrix,x
+        and keys_bit,y
+        rts
+
+keys_bit
+        .byte $01,$02,$04,$08,$10,$20,$40,$80
+
+== test
+; @test "nothing down" call keys_scan mem[$dc01]=$ff mem[keys_matrix]=1,2,3,4,5,6,7,8 expect mem[keys_matrix]=0,0,0,0,0,0,0,0 mem[$dc00]=$ff cycles=271
+; @test "one row down in every column" call keys_scan mem[$dc01]=$fe expect mem[keys_matrix]=1,1,1,1,1,1,1,1
+; @test "key down" call keys_down x=60 mem[keys_matrix]=0,0,0,0,0,0,0,$10 expect a=$10 z=0 cycles=30
+; @test "key up" call keys_down x=61 mem[keys_matrix]=0,0,0,0,0,0,0,$10 expect a=$00 z=1 cycles=30
+; @test "first key" call keys_down x=0 mem[keys_matrix]=1,0,0,0,0,0,0,0 expect z=0
+; @test "last key" call keys_down x=63 mem[keys_matrix]=0,0,0,0,0,0,0,$80 expect z=0

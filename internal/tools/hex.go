@@ -226,6 +226,12 @@ func (d *HexDoc) push(e hexEdit) {
 	}
 }
 
+// CanUndo says whether Undo has a step to take back.
+func (d *HexDoc) CanUndo() bool { return len(d.undo) > 0 }
+
+// CanRedo says whether Redo has a step to repeat.
+func (d *HexDoc) CanRedo() bool { return len(d.redo) > 0 }
+
 // Undo takes back the last step and returns the offset of its first byte.
 func (d *HexDoc) Undo() (off int, ok bool) {
 	n := len(d.undo)

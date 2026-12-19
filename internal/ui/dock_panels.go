@@ -6,6 +6,7 @@ import (
 	"image"
 	"strconv"
 	"strings"
+	"time"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/debuginfo"
@@ -54,6 +55,9 @@ func (s *state) dbgMessage() string {
 	if s.dbgStatus.Err != "" {
 		return s.dbgStatus.Err
 	}
+	if e := &s.dbg.me; e.msg != "" && time.Since(e.msgAt) < memMsgFor {
+		return s.dbg.me.msg
+	}
 	return s.measureText(s.dbgStatus, true)
 }
 
@@ -98,6 +102,7 @@ func (s *state) request() ide.Request {
 			r.HistoryLen = dbg.HistoryLength()
 		}
 	}
+	s.inlinePlan(&r)
 	return r
 }
 
@@ -264,11 +269,21 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		s.layoutEmpty(pp, r, icons.Layers, s.tr.T("dbg_stack_empty"), emptyBtn{})
 		return
 	}
+	d.freshStop(tabStack, snap)
 	top := min(d.top[tabStack], max(len(snap.Stack)-d.rows(), 0))
 	d.top[tabStack] = top
 	for i := 0; i < d.rows() && top+i < len(snap.Stack); i++ {
 		row := snap.Stack[top+i]
 		f := row.Frame
+		var act func()
+		if f.HasLine {
+			file, line := f.File, f.Line
+			act = func() { s.showSource(file, line) }
+		} else {
+			pc := f.PC
+			act = func() { s.gotoDisasm(pc) }
+		}
+		pp.listRow(top+i, len(snap.Stack), image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), act)
 		txt := fmt.Sprintf("#%-2d $%04X", top+i, f.PC)
 		pp.cols(0, i, 0, txt, tok().Text)
 		name := row.Label
@@ -280,13 +295,6 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		pp.cols(0, i, 12+len(name)+2, loc, tok().TextSecondary)
 		measure := s.tr.T("dbg_btn_measure")
 		mw := s.dockBtnW(pp, measure) + d.cw/2
-		if f.HasLine {
-			file, line := f.File, f.Line
-			pp.zone(image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.showSource(file, line) })
-		} else {
-			pc := f.PC
-			pp.zone(image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.gotoDisasm(pc) })
-		}
 		// One click measures the routine of the frame (a later zone wins).
 		addr := f.PC
 		if f.HasEntry {
@@ -335,7 +343,9 @@ func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 		}
 		y := i * d.rowH
 		if in.Current {
-			pp.fill(image.Rect(0, y, r.Dx(), y+d.rowH), tok().Selection)
+			row := image.Rect(0, y, r.Dx(), y+d.rowH)
+			pp.fill(row, tok().Selection)
+			pp.lit = row // the text of the PC row keeps its contrast
 			pp.cols(0, i, 0, ">", tok().Changed)
 		}
 		c := tok().Text
@@ -424,7 +434,7 @@ func (s *state) askMemByte(addr uint16, m ide.MemSnap) {
 			return
 		}
 		s.dbg.note = ""
-		dbg.WriteMemory(addr, data)
+		s.memPut(addr, data)
 	})
 }
 

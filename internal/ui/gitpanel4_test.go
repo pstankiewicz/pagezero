@@ -323,7 +323,7 @@ func TestGitPanelDeleteGreyForCurrentAndRemote(t *testing.T) {
 	h.showGit(cfg, root)
 	gp := &s.gp
 	s.disp.Do(ide.CmdGitBranches)
-	h.gitReady(func() bool { return len(gp.branches) == 2 }, "the branches")
+	h.gitReady(func() bool { h.frame(); return len(gp.branches) == 2 && !gp.dirty && h.gitIdle() }, "the branches")
 	for i, b := range gp.branches {
 		gp.bsel = i
 		if want := !b.Current && !b.Remote; s.gitCanDeleteBranch() != want {
@@ -369,12 +369,11 @@ func TestGitHistorySplitShowsFilesAndDiff(t *testing.T) {
 		t.Errorf("columns %d %d", hd.filesX, hd.diffX)
 	}
 	// Tab walks the entries; entry 0 is the message, a file shows its diff.
-	s.gitHistTab()
-	s.gitHistTab()
+	s.gitTabOutside(true)
 	if hd.sel != 0 || len(hd.lines()) == 0 || !strings.Contains(hd.lines()[0], "commit") {
 		t.Fatalf("sel %d lines %q", hd.sel, hd.lines())
 	}
-	s.gitHistTab()
+	s.gitTabOutside(false)
 	joined := strings.Join(hd.lines(), "\n")
 	if !strings.Contains(joined, "@@") {
 		t.Errorf("file diff %q", joined)

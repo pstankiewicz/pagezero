@@ -78,6 +78,8 @@ type CompileResult struct {
 // Options controls a build.
 type Options struct {
 	Settings settings.Settings
+	// vars is what the variables pre-step made (set by Build).
+	vars *VarsResult
 	// Profile is "debug" or "release"; empty uses the project's default.
 	Profile string
 	// Timeout bounds the external tools (default toolchain.DefaultTimeout).
@@ -130,7 +132,10 @@ type Result struct {
 	// of the earlier build were reused (see Options.Incremental).
 	Skipped bool
 	// Files and BlocksFree describe a disk target's image.
-	Files      int
+	Files int
+	// Loader is the IRQ loader that wrote a disk target ("spindle"); the run
+	// then needs true drive emulation.
+	Loader     string
 	BlocksFree int
 	// Banks and Cart describe a cartridge target's image.
 	Banks int
@@ -197,8 +202,23 @@ func ResolvePrograms(s settings.Settings) toolchain.Programs {
 	return p
 }
 
-// Build builds the named target.
+// Build builds the named target. A project with a vars.toml first allocates
+// its variables and writes the include files (see vars.go); mistakes in the
+// file stop the build, its warnings join the result.
 func Build(ctx context.Context, p *project.Project, targetName string, opts Options) (*Result, error) {
+	stop, vd, vars := varsStep(p, opts.Settings)
+	if stop {
+		return &Result{Target: targetName, Diagnostics: vd}, nil
+	}
+	opts.vars = vars
+	res, err := buildTarget(ctx, p, targetName, opts)
+	if res != nil && len(vd) > 0 {
+		res.Diagnostics = append(vd, res.Diagnostics...)
+	}
+	return res, err
+}
+
+func buildTarget(ctx context.Context, p *project.Project, targetName string, opts Options) (*Result, error) {
 	start := time.Now()
 	t, ok := p.Target(targetName)
 	if !ok {

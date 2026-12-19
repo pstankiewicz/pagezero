@@ -28,6 +28,9 @@ func missingTool(st ide.Status) string {
 		return ""
 	case ide.KindBuildFailed:
 		for _, d := range st.Diagnostics {
+			if d.Key == "bld_pack_no_tool" && d.Arg != "" {
+				return d.Arg // the ID of the packer is the ID of the tool
+			}
 			if id := missingKeyTool[d.Key]; id != "" {
 				return id
 			}
@@ -49,6 +52,7 @@ var missingKeyTool = map[string]string{
 	pzbuild.KeyMoSpeedNoJava:  "java",
 	pzbuild.KeyMoSpeedBadJava: "java",
 	"bld_pack_no_exomizer":    "exomizer",
+	pzbuild.KeySpindleNoTool:  "spindle",
 }
 
 func compilerProblemTool(cp *toolchain.CompilerProblem) string {

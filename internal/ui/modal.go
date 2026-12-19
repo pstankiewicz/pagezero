@@ -11,6 +11,7 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 )
@@ -33,18 +34,25 @@ type modalBtn struct {
 }
 
 type modalState struct {
+	prev       event.Tag // the focus owner before the question opened
 	title, msg string
 	btns       []modalBtn
 	sel        int
 	hover      int // the button under the pointer, -1 for none
 	focus      bool
-	tag, scrim hit
+	tag        *hit // its own allocation: a tag that points into the struct would keep the buttons' closures (and the tabs they name) alive after the box closed
+	scrim      hit
 	hits       []*hit
 	// rows is an optional scrollable list under the message (the uses a
 	// rename changes); top is its first visible row.
 	rows   []modalRow
 	top    int
 	listAr hit
+	msgAr  hit // the wheel over a message taller than the window
+	msgTop int // how far that message is scrolled, px
+	// msgKey is the scroll the keys asked for since the last frame: rows
+	// (Up, Down) and pages (PageUp, PageDown); the layout knows the sizes.
+	msgRows, msgPages int
 	// opts are choice rows under the message (the Open .prg as Project
 	// dialog): each shows its choices side by side. osel is the row the
 	// arrow keys work on; Up and Down move it, Left and Right change its
@@ -99,7 +107,13 @@ func (s *state) showModalOpts(title, msg string, opts []*modalOpt, btns ...modal
 func (s *state) showModalFull(title, msg string, rows []modalRow, opts []*modalOpt, btns ...modalBtn) {
 	s.closeMenus()
 	s.pal.open = false
-	m := &modalState{title: title, msg: msg, rows: rows, opts: opts, btns: btns, focus: true, hover: -1}
+	// The focus owner to give back: the one before the first question of a
+	// chain (a button's action may open the next question at once).
+	prev := s.focusNow
+	if s.focusRestore != nil {
+		prev, s.focusRestore = s.focusRestore, nil
+	}
+	m := &modalState{tag: new(hit), prev: prev, title: title, msg: msg, rows: rows, opts: opts, btns: btns, focus: true, hover: -1}
 	for _, o := range opts {
 		for range o.choices {
 			o.hits = append(o.hits, new(hit))
@@ -109,6 +123,8 @@ func (s *state) showModalFull(title, msg string, rows []modalRow, opts []*modalO
 	for range btns {
 		m.hits = append(m.hits, new(hit))
 	}
+	s.modalTags[1] = s.modalTags[0]
+	s.modalTags[0] = m.tag
 	s.modal = m
 }
 
@@ -152,7 +168,7 @@ func (s *state) answerModal(i int) {
 		return
 	}
 	s.modal = nil
-	s.refocus()
+	s.focusRestore = m.prev
 	if act := m.btns[i].act; act != nil {
 		act()
 	}
@@ -167,7 +183,86 @@ func (s *state) cancelModal() {
 		}
 	}
 	s.modal = nil
-	s.refocus()
+	s.focusRestore = m.prev
+}
+
+// focusFrame runs at the start of a frame. It tracks who owns the keyboard
+// (never the question box itself), gives the focus back to that owner after
+// a question closed, and when that owner is gone falls back to refocusUnder.
+func (s *state) focusFrame(gtx layout.Context) {
+	if t := s.focusCheck; t != nil {
+		s.focusCheck = nil
+		if !gtx.Source.Focused(t) {
+			s.refocusUnder()
+		}
+	}
+	cur := gtx.Source.FocusTag()
+	isModal := cur != nil && (cur == s.modalTags[0] || cur == s.modalTags[1])
+	if !isModal {
+		s.focusNow = cur
+	}
+	if s.softCheck {
+		s.softCheck = false
+		if cur == nil && s.modal == nil {
+			s.refocus() // the remembered owner is gone
+		}
+	}
+	if t := s.softRestore; t != nil {
+		s.softRestore = nil
+		// Only when nothing else asked for the keyboard in the meantime.
+		if cur == nil || cur == &s.menu.tag || cur == &s.toasts.tag {
+			gtx.Execute(key.FocusCmd{Tag: t})
+			s.softCheck = true
+		}
+	}
+	if s.modal == nil && s.focusRestore != nil {
+		t := s.focusRestore
+		s.focusRestore = nil
+		if t == s.modalTags[0] || t == s.modalTags[1] {
+			s.refocusUnder()
+			return
+		}
+		gtx.Execute(key.FocusCmd{Tag: t})
+		s.focusCheck = t
+	} else if s.modal == nil && s.focusRestore == nil && isModal {
+		s.refocusUnder() // a question closed without a known owner
+	}
+}
+
+// returnFocus gives the keyboard back to the owner it had before a menu or
+// the toast stack took it (ux-principles 6.2): the Problems panel, a list,
+// an editor. With no known owner it goes to the editor. It is skipped when
+// something else asks for the keyboard in the next frame.
+func (s *state) returnFocus(t event.Tag) {
+	if t == nil {
+		s.refocus()
+		return
+	}
+	s.softRestore = t // if the owner no longer exists, focusFrame falls back to the editor
+}
+
+// refocusUnder gives the keyboard back after a question closed: to the
+// dialog that was open under it (the topmost, in drawing order), else to
+// the editor. Dialogs keep their own focus requests, so this asks each one.
+func (s *state) refocusUnder() {
+	switch {
+	case s.td != nil:
+		s.td.req = true
+	case s.disk.rel.open:
+		s.disk.rel.focus = true
+	case s.setd.open:
+		s.setd.focus = true
+	case s.xt.open:
+		s.xt.focus = true
+	case s.rw.open:
+		s.rw.focusReq = true
+	case s.exw.open:
+		s.exw.focus = true
+	case s.np.open:
+		s.np.focus = true
+	default:
+		s.refocus()
+	}
 }
 
 // layoutModal draws the box over the window.
@@ -179,16 +274,17 @@ func (s *state) layoutModal(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &m.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 
 	if m.focus {
 		m.focus = false
-		gtx.Execute(key.FocusCmd{Tag: &m.tag})
+		gtx.Execute(key.FocusCmd{Tag: m.tag})
 	}
 	var fs []event.Filter
-	for _, n := range []key.Name{key.NameEscape, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameTab, key.NameSpace} {
-		fs = append(fs, key.Filter{Focus: &m.tag, Name: n, Optional: key.ModShift})
+	for _, n := range []key.Name{key.NameEscape, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameTab, key.NameSpace} {
+		fs = append(fs, key.Filter{Focus: m.tag, Name: n, Optional: key.ModShift})
 	}
-	fs = append(fs, key.FocusFilter{Target: &m.tag})
+	fs = append(fs, key.FocusFilter{Target: m.tag})
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -223,7 +319,15 @@ func (s *state) layoutModal(gtx layout.Context) {
 				} else {
 					m.osel = (m.osel + 1) % k
 				}
+			} else if ke.Name == key.NameUpArrow {
+				m.msgRows--
+			} else {
+				m.msgRows++
 			}
+		case key.NamePageUp:
+			m.msgPages--
+		case key.NamePageDown:
+			m.msgPages++
 		case key.NameTab:
 			if ke.Modifiers&key.ModShift != 0 {
 				m.sel = (m.sel + n - 1) % n
@@ -265,22 +369,54 @@ func (s *state) layoutModal(gtx layout.Context) {
 	chipH := gtx.Dp(26)
 	optsH := 0
 	if len(m.opts) > 0 {
-		optsH = len(m.opts)*(chipH+gtx.Dp(6)) + gap
+		optsH = gap
+		for _, o := range m.opts {
+			optsH += s.modalOptLines(gtx, o, s.modalOptLabelW(gtx, m), innerW).rows * (chipH + gtx.Dp(6))
+		}
 	}
-	boxH := pad + titleH + gap + md.Size.Y + listH + optsH + gap*2 + btnH + pad
+	// A message taller than the window scrolls inside its box.
+	msgH := md.Size.Y
+	if over := pad + titleH + gap + msgH + listH + optsH + gap*2 + btnH + pad - (win.Y - 2*gtx.Dp(12)); over > 0 {
+		msgH = max(msgH-over, 2*rowH)
+	}
+	boxH := pad + titleH + gap + msgH + listH + optsH + gap*2 + btnH + pad
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/3, 0), (win.X+boxW)/2, max((win.Y-boxH)/3, 0)+boxH)
-	_ = areaS(gtx, &m.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(m.title)) // also takes the key focus
+	_ = areaS(gtx, m.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(m.title)) // also takes the key focus
 	kit.Card(gtx.Ops, gtx, box)
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	s.drawRunFont(gtx, image.Pt(box.Min.X+pad, box.Min.Y+pad), m.title, titleSp, tok().Text, innerW, font.Font{Typeface: s.th.Face, Weight: font.Bold})
 	func() {
-		defer op.Offset(image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap)).Push(gtx.Ops).Pop()
+		mr := image.Rect(box.Min.X+pad, box.Min.Y+pad+titleH+gap, box.Max.X-pad, box.Min.Y+pad+titleH+gap+msgH)
+		m.msgTop = min(max(m.msgTop+m.msgRows*rowH+m.msgPages*max(msgH-2*rowH, rowH), 0), md.Size.Y-msgH)
+		m.msgRows, m.msgPages = 0, 0
+		if msgH < md.Size.Y {
+			for _, ev := range area(gtx, &m.msgAr, mr, pointer.Scroll, pointer.CursorDefault) {
+				if ev.Kind == pointer.Scroll {
+					m.msgTop = min(max(m.msgTop+int(ev.Scroll.Y)*rowH, 0), md.Size.Y-msgH)
+				}
+			}
+			defer clip.Rect(mr).Push(gtx.Ops).Pop()
+		}
+		defer op.Offset(image.Pt(mr.Min.X, mr.Min.Y-m.msgTop)).Push(gtx.Ops).Pop()
 		msg.Layout(g)
 	}()
+	// A cue under a message with more text below the box.
+	if m.msgTop < md.Size.Y-msgH {
+		// With choice rows Up and Down move the rows; the wheel, PageUp and PageDown
+		// scroll, and the cue names PageDown.
+		cue := s.tr.T("modal_more")
+		if len(m.opts) > 0 {
+			cue = s.tr.T("modal_more_opts")
+		}
+		cy := box.Min.Y + pad + titleH + gap + msgH - rowH
+		fill(gtx, image.Rect(box.Min.X+pad, cy, box.Max.X-pad, cy+rowH), tok().Overlay)
+		s.drawText(gtx, image.Pt(box.Min.X+pad, cy+s.vcenter(gtx, bodySp, rowH)), cue, bodySp, tok().Accent, innerW)
+	}
 
 	if listN > 0 {
 		m.top = min(max(m.top, 0), len(m.rows)-listN)
-		lr := image.Rect(box.Min.X+pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap, box.Max.X-pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap+listN*rowH)
+		lr := image.Rect(box.Min.X+pad, box.Min.Y+pad+titleH+gap+msgH+gap, box.Max.X-pad, box.Min.Y+pad+titleH+gap+msgH+gap+listN*rowH)
 		fill(gtx, lr, tok().Base)
 		for _, ev := range area(gtx, &m.listAr, lr, pointer.Scroll, pointer.CursorDefault) {
 			if ev.Kind == pointer.Scroll {
@@ -328,7 +464,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 	}
 
 	if len(m.opts) > 0 {
-		s.layoutModalOpts(gtx, m, image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap), chipH)
+		s.layoutModalOpts(gtx, m, image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap+msgH+gap+listH), chipH, innerW)
 	}
 
 	// Buttons, right-aligned.
@@ -366,22 +502,53 @@ func (s *state) layoutModal(gtx layout.Context) {
 // def is the box's default button.
 func (m *modalState) def() int { return modalDefault(m.btns) }
 
-// layoutModalOpts draws the rows of choices of a modal at p: the label at
-// the left and a button for each choice, the picked one in the primary look.
-func (s *state) layoutModalOpts(gtx layout.Context, m *modalState, p image.Point, chipH int) {
-	bodySp := unit.Sp(13)
+// modalOptLabelW is the width of the label column of the choice rows.
+func (s *state) modalOptLabelW(gtx layout.Context, m *modalState) int {
 	labelW := 0
 	for _, o := range m.opts {
-		labelW = max(labelW, s.textW(gtx, o.label, bodySp))
+		labelW = max(labelW, s.textW(gtx, o.label, unit.Sp(13)))
 	}
-	labelW += gtx.Dp(12)
+	return labelW + gtx.Dp(12)
+}
+
+// optPlace is where the choices of a row go: the line of each choice, the
+// x of each (from the left edge of the row) and the number of lines.
+type optPlace struct {
+	line, x []int
+	rows    int
+}
+
+// modalOptLines puts the choices of a row side by side after the label and
+// wraps them to the next line (indented under the first choice) when the
+// next one would pass innerW (ux-principles 5.3: button rows wrap).
+func (s *state) modalOptLines(gtx layout.Context, o *modalOpt, labelW, innerW int) optPlace {
+	p := optPlace{line: make([]int, len(o.choices)), x: make([]int, len(o.choices)), rows: 1}
+	x, line := labelW, 0
+	for i, c := range o.choices {
+		cw := s.textW(gtx, c, unit.Sp(13)) + 2*gtx.Dp(12)
+		if x > labelW && x+cw > innerW {
+			x, line = labelW, line+1
+		}
+		p.line[i], p.x[i] = line, x
+		x += cw + gtx.Dp(6)
+	}
+	p.rows = line + 1
+	return p
+}
+
+// layoutModalOpts draws the rows of choices of a modal at p: the label at
+// the left and a button for each choice, the picked one in the primary look.
+func (s *state) layoutModalOpts(gtx layout.Context, m *modalState, p image.Point, chipH, innerW int) {
+	bodySp := unit.Sp(13)
+	labelW := s.modalOptLabelW(gtx, m)
 	y := p.Y
 	for oi, o := range m.opts {
 		s.drawText(gtx, image.Pt(p.X, y+s.vcenter(gtx, bodySp, chipH)), o.label, bodySp, tok().Text, labelW)
-		x := p.X + labelW
+		pl := s.modalOptLines(gtx, o, labelW, innerW)
 		for ci, c := range o.choices {
 			cw := s.textW(gtx, c, bodySp) + 2*gtx.Dp(12)
-			r := image.Rect(x, y, x+cw, y+chipH)
+			x, cy := p.X+pl.x[ci], y+pl.line[ci]*(chipH+gtx.Dp(6))
+			r := image.Rect(x, cy, x+cw, cy+chipH)
 			for _, pe := range areaS(gtx, o.hits[ci], r, pointer.Press, pointer.CursorPointer, sem{role: roleButton, label: o.label + ": " + c, selected: o.sel == ci}) {
 				if pe.Kind == pointer.Press {
 					o.sel, m.osel = ci, oi
@@ -393,8 +560,7 @@ func (s *state) layoutModalOpts(gtx layout.Context, m *modalState, p image.Point
 				v = kit.Primary
 			}
 			s.paintBtn(gtx, r, btnSpec{label: c, textSp: bodySp, variant: v, focused: m.osel == oi && o.sel == ci, noTip: true}, false, false)
-			x += cw + gtx.Dp(6)
 		}
-		y += chipH + gtx.Dp(6)
+		y += pl.rows * (chipH + gtx.Dp(6))
 	}
 }

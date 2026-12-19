@@ -6,6 +6,35 @@ import "pagezero/internal/ide"
 // literal, so the translation checks can see it is used.
 func (s *state) cmdTitle(c ide.Command) string {
 	switch c {
+	case ide.CmdViewFlow:
+		return s.tr.T("cmd_view_flow")
+	case ide.CmdFlowRefresh:
+		return s.tr.T("cmd_flow_refresh")
+	case ide.CmdDebugFrameXray:
+		return s.tr.T("cmd_debug_frame_xray")
+	case ide.CmdXrayRefresh:
+		return s.tr.T("cmd_xray_refresh")
+	case ide.CmdViewVarsMap:
+		return s.tr.T("cmd_view_varsMap")
+	case ide.CmdProjectAllocateVars:
+		return s.tr.T("cmd_project_allocateVars")
+	case ide.CmdProjectNewVarsFile:
+		return s.tr.T("cmd_project_newVarsFile")
+	case ide.CmdEditMacroRecord:
+		if s.mac.rec {
+			return s.tr.T("cmd_edit_macroStop")
+		}
+		return s.tr.T("cmd_edit_macroRecord")
+	case ide.CmdEditMacroPlay:
+		return s.tr.T("cmd_edit_macroPlay")
+	case ide.CmdEditMacroPlayN:
+		return s.tr.T("cmd_edit_macroPlayN")
+	case ide.CmdEditMacroSave:
+		return s.tr.T("cmd_edit_macroSave")
+	case ide.CmdEditMacroRun:
+		return s.tr.T("cmd_edit_macroRun")
+	case ide.CmdEditMacroManage:
+		return s.tr.T("cmd_edit_macroManage")
 	case ide.CmdFileNew:
 		return s.tr.T("cmd_file_new")
 	case ide.CmdFileNewProject:
@@ -28,6 +57,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_file_saveAs")
 	case ide.CmdFileSaveAll:
 		return s.tr.T("cmd_file_saveAll")
+	case ide.CmdFileReload:
+		return s.tr.T("cmd_file_reload")
 	case ide.CmdFileClose:
 		return s.tr.T("cmd_file_close")
 	case ide.CmdFileCloseAll:
@@ -82,6 +113,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_addCaretAbove")
 	case ide.CmdEditAddCaretBelow:
 		return s.tr.T("cmd_edit_addCaretBelow")
+	case ide.CmdEditInsertSnippet:
+		return s.tr.T("cmd_edit_insertSnippet")
+	case ide.CmdEditOpenSnippets:
+		return s.tr.T("cmd_edit_openSnippets")
 	case ide.CmdEditCollapseCarets:
 		return s.tr.T("cmd_edit_collapseCarets")
 	case ide.CmdViewFold:
@@ -104,6 +139,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_asmInfo")
 	case ide.CmdViewGitMarkers:
 		return s.tr.T("cmd_view_gitMarkers")
+	case ide.CmdViewStickyScroll:
+		return s.tr.T("cmd_view_stickyScroll")
+	case ide.CmdViewBreadcrumbs:
+		return s.tr.T("cmd_view_breadcrumbs")
+	case ide.CmdGoBreadcrumbs:
+		return s.tr.T("cmd_go_breadcrumbs")
 	case ide.CmdThemeSystem:
 		return s.tr.T("cmd_theme_system")
 	case ide.CmdThemePageZeroDark, ide.CmdThemePageZeroLight, ide.CmdThemeSolarizedDark, ide.CmdThemeSolarizedLight,
@@ -204,6 +245,30 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_go_definition")
 	case ide.CmdGoReferences:
 		return s.tr.T("cmd_go_references")
+	case ide.CmdFileLocalHistory:
+		return s.tr.T("cmd_file_localHistory")
+	case ide.CmdLocalHistoryRestore:
+		return s.tr.T("cmd_file_localHistoryRestore")
+	case ide.CmdLocalHistoryCompare:
+		return s.tr.T("cmd_file_localHistoryCompare")
+	case ide.CmdLocalHistoryCopy:
+		return s.tr.T("cmd_file_localHistoryCopy")
+	case ide.CmdLocalHistorySaveAs:
+		return s.tr.T("cmd_file_localHistorySaveAs")
+	case ide.CmdFileClearLocalHistory:
+		return s.tr.T("cmd_file_clearLocalHistory")
+	case ide.CmdEditToggleBookmark:
+		return s.tr.T("cmd_edit_toggleBookmark")
+	case ide.CmdEditNameBookmark:
+		return s.tr.T("cmd_edit_nameBookmark")
+	case ide.CmdEditClearBookmarks:
+		return s.tr.T("cmd_edit_clearBookmarks")
+	case ide.CmdViewBookmarks:
+		return s.tr.T("cmd_view_bookmarks")
+	case ide.CmdGoNextBookmark:
+		return s.tr.T("cmd_go_nextBookmark")
+	case ide.CmdGoPrevBookmark:
+		return s.tr.T("cmd_go_prevBookmark")
 	case ide.CmdGoRefNext:
 		return s.tr.T("cmd_go_refNext")
 	case ide.CmdGoRefPrev:
@@ -222,6 +287,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_rebuild")
 	case ide.CmdRebuildAll:
 		return s.tr.T("cmd_rebuildAll")
+	case ide.CmdBuildComparePackers:
+		return s.tr.T("cmd_build_comparePackers")
 	case ide.CmdPrgExportListing:
 		return s.tr.T("cmd_prg_exportListing")
 	case ide.CmdPrgExportSource:
@@ -230,6 +297,16 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_run")
 	case ide.CmdStop:
 		return s.tr.T("cmd_stop")
+	case ide.CmdHWTeensyROM:
+		return s.tr.T("cmd_hw_teensyrom")
+	case ide.CmdHWSDCard:
+		return s.tr.T("cmd_hw_sdcard")
+	case ide.CmdHWDisk1541:
+		return s.tr.T("cmd_hw_disk1541")
+	case ide.CmdHWTeensyROMTest:
+		return s.tr.T("cmd_hw_teensyrom_test")
+	case ide.CmdHWDriveTest:
+		return s.tr.T("cmd_hw_drive_test")
 	case ide.CmdRunUltimate:
 		return s.tr.T("cmd_run_ultimate")
 	case ide.CmdTestUltimate:
@@ -258,6 +335,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_debug_undoLastStep")
 	case ide.CmdLivePreview:
 		return s.tr.T("cmd_debug_livePreview")
+	case ide.CmdInlineValues:
+		return s.tr.T("cmd_debug_inlineValues")
 	case ide.CmdApplyOnSave:
 		return s.tr.T("cmd_run_applyOnSave")
 	case ide.CmdRewindList:
@@ -370,10 +449,24 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_coverage_clear")
 	case ide.CmdViewCoverage:
 		return s.tr.T("cmd_view_coverage")
+	case ide.CmdViewScratchpad:
+		return s.tr.T("cmd_view_scratchpad")
+	case ide.CmdScratchpadRun:
+		return s.tr.T("cmd_scratchpad_run")
+	case ide.CmdScratchpadReset:
+		return s.tr.T("cmd_scratchpad_reset")
+	case ide.CmdScratchpadCopy:
+		return s.tr.T("cmd_scratchpad_copy")
+	case ide.CmdScratchpadSymbols:
+		return s.tr.T("cmd_scratchpad_symbols")
 	case ide.CmdDriveCodeToggle:
 		return s.driveCodeCmdTitle()
 	case ide.CmdCaptureFrame:
 		return s.tr.T("cmd_capture_frame")
+	case ide.CmdRecordCapture:
+		return s.tr.T("cmd_record_capture")
+	case ide.CmdStopCapture:
+		return s.tr.T("cmd_stop_capture")
 	case ide.CmdTimelineCapture:
 		return s.tr.T("cmd_timeline_capture")
 	case ide.CmdTimelineClear:
@@ -448,6 +541,20 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_gfx_convertFLI")
 	case ide.CmdGfxNewFLI:
 		return s.tr.T("cmd_gfx_newFLI")
+	case ide.CmdGfxShiftLeft:
+		return s.tr.T("cmd_gfx_shiftLeft")
+	case ide.CmdGfxShiftRight:
+		return s.tr.T("cmd_gfx_shiftRight")
+	case ide.CmdGfxShiftUp:
+		return s.tr.T("cmd_gfx_shiftUp")
+	case ide.CmdGfxShiftDown:
+		return s.tr.T("cmd_gfx_shiftDown")
+	case ide.CmdGfxColourNext:
+		return s.tr.T("cmd_gfx_colourNext")
+	case ide.CmdGfxColourPrev:
+		return s.tr.T("cmd_gfx_colourPrev")
+	case ide.CmdGfxMulti:
+		return s.tr.T("cmd_gfx_multi")
 	case ide.CmdGfxNextTab:
 		return s.tr.T("cmd_gfx_nextTab")
 	case ide.CmdGfxCloseTab:
@@ -466,6 +573,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_help_examples")
 	case ide.CmdHelpEncyclopedia:
 		return s.tr.T("cmd_help_encyclopedia")
+	case ide.CmdHelpRoutines:
+		return s.tr.T("cmd_help_routines")
 	case ide.CmdHelpTutorials:
 		return s.tr.T("cmd_help_tutorials")
 	case ide.CmdHelpInsertExample:

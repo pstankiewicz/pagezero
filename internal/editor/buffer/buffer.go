@@ -174,6 +174,13 @@ func (b *Buffer) SetEOL(e EOL) {
 	}
 }
 
+// SetLineEndings takes the line-ending style and the mixed mark of a buffer
+// freshly read from disk, without marking this buffer modified (the caller
+// marks it saved, as the text is the disk's).
+func (b *Buffer) SetLineEndings(e EOL, mixed bool) {
+	b.eol, b.mixed = e, mixed
+}
+
 // Mixed reports whether the loaded file mixed line-ending styles.
 func (b *Buffer) Mixed() bool { return b.mixed }
 

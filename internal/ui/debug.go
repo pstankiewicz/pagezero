@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -240,6 +241,7 @@ func (s *state) pollDebug() {
 	s.keepSync(ds, st.Result)
 	if !ds.Active {
 		s.wasActive = false
+		s.inlineEnd()
 		if s.dbg != nil {
 			s.clearExec()
 			if !s.keep.any() {
@@ -264,7 +266,7 @@ func (s *state) pollDebug() {
 			s.dbg.tab = tabVars
 		}
 		s.dbg.gen = ds.Gen
-		s.dbg.liveHz = s.userSettings().Debug.LiveHz()
+		s.dbg.liveHz = s.liveHz()
 		if s.view != nil {
 			s.dbg.hg.apply(*s.view)
 		}
@@ -277,6 +279,7 @@ func (s *state) pollDebug() {
 			// A read of the running program: the memory and screen tabs only.
 			if ds.State == debugger.Running && !ds.Measure.Running {
 				d.snap, d.have, d.liveSnap = *snap, true, true
+				d.me.pend = nil
 				d.regs.invalidate()
 				if snap.Screen != nil && snap.Screen != d.screenImg {
 					d.screenImg = snap.Screen
@@ -286,7 +289,9 @@ func (s *state) pollDebug() {
 		} else if snap.Gen == ds.Gen && ds.Stopped() {
 			d.liveSnap = false
 			s.setExecNote(snap)
+			s.fillInline(snap)
 			d.snap, d.have = *snap, true
+			d.me.pend = nil // the memory was read after the writes
 			d.regs.invalidate()
 			d.takeHeatGfx(snap)
 			if snap.Screen != nil && snap.Screen != d.screenImg {
@@ -317,13 +322,16 @@ func (s *state) pollDebug() {
 			// keyboard. A refresh of the same stop (a register or memory
 			// edit bumps the generation) leaves both where they are.
 			if ds.Stop != nil && (!wasStopped || ds.Stop.Seq != d.stopSeq) {
+				d.me.stale()
 				s.showStop(ds.Stop)
 				d.stopSeq = ds.Stop.Seq
 			}
 			s.refreshDebug()
 		} else {
 			d.have = d.have && d.liveSnap && s.liveTab()
+			d.me.stale()
 			s.clearExec()
+			s.inlineHide()
 		}
 	}
 	s.liveTick()
@@ -406,6 +414,7 @@ func (s *state) showStop(st *debugger.Stop) {
 		s.setExec(st.File, st.Line, st.HasDrive)
 	} else {
 		s.clearExec()
+		s.inlineHide()
 		s.dbg.tab = tabDisasm
 		s.dbg.hidden = false
 	}
@@ -420,12 +429,46 @@ func (s *state) showSource(file string, line int) bool {
 	if s.ws.Project == nil {
 		return false
 	}
-	return s.jump(problems.Problem{File: file, Line: line})
+	if s.jump(problems.Problem{File: file, Line: line}) {
+		return true
+	}
+	if abs, err := s.ws.Project.Resolve(file); err == nil {
+		if _, err := os.Stat(abs); err != nil {
+			// The map is older than the file system: say what to do.
+			s.status = s.tr.TF("status_stop_file_gone", map[string]any{"Name": file})
+		}
+	}
+	return false
+}
+
+// debugFollow makes the address maps name a renamed file or folder by its new
+// path, so stops, breakpoints and the panels keep working until the next
+// build.
+func (s *state) debugFollow(from, to string) {
+	if s.ws.Project == nil {
+		return
+	}
+	rf, ok1 := s.ws.Project.Rel(from)
+	rt, ok2 := s.ws.Project.Rel(to)
+	if !ok1 || !ok2 || rf == "" || rt == "" {
+		return
+	}
+	s.ctl.RenameDebugFile(rf, rt)
+	if s.infoOverride != nil {
+		s.infoOverride.RenameFile(rf, rt)
+	}
 }
 
 // setExec marks the stop line in the document of file; drive says that it is
 // a disk drive's position.
 func (s *state) setExec(file string, line int, drive bool) {
+	// The values of the previous stop stay until the new ones replace them (no
+	// flicker while stepping), unless the stop is in another file.
+	defer func() {
+		if s.execDoc == nil || s.inl.segsOD != s.execDoc {
+			s.inlineHide()
+		}
+	}()
 	s.clearExec()
 	if s.ws.Project == nil {
 		return

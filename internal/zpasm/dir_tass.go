@@ -3,6 +3,7 @@ package zpasm
 import (
 	"fmt"
 	"pagezero/internal/m6502"
+	"pagezero/internal/plural"
 	"strings"
 )
 
@@ -176,7 +177,7 @@ func tassAlign(a *asm, c *dctx) int32 {
 		return c.i + 1
 	}
 	if !a.pcSet {
-		a.errTok(st.OpTok, "no program counter defined: use *= first")
+		a.noPC(st.OpTok)
 		return c.i + 1
 	}
 	n := int((b.i - int64(a.pc)%b.i) % b.i)
@@ -450,7 +451,7 @@ func tassProc(a *asm, c *dctx) int32 {
 	var sc *scope
 	if nameTok != nil {
 		if !a.pcSet {
-			a.errTok(nameTok, "no program counter defined: use *= first")
+			a.noPC(nameTok)
 			return st.End + 1
 		}
 		a.defineSymbol(nameTok, intVal(int64(a.pc)), true, false)
@@ -478,7 +479,7 @@ func tassLogical(a *asm, c *dctx) int32 {
 		return st.End + 1
 	}
 	if !a.pcSet {
-		a.errTok(st.OpTok, "no program counter defined: use *= first")
+		a.noPC(st.OpTok)
 		return st.End + 1
 	}
 	if v.i < 0 || v.i > 0xffff {
@@ -547,7 +548,7 @@ func (a *asm) callTassMacro(def *macroDef, st *Stmt) {
 		argParts = splitArgs(st.Args)
 	}
 	if len(argParts) > len(def.params) && len(argParts) > 9 {
-		a.errTok(st.OpTok, fmt.Sprintf("macro %s takes at most %d argument(s), %d given", def.name, len(def.params), len(argParts)))
+		a.errTok(st.OpTok, fmt.Sprintf("macro %s takes at most %s, %d given", def.name, plural.Count(len(def.params), "argument", "arguments"), len(argParts)))
 		return
 	}
 	binds := make(map[string][]Token, len(def.params)+len(argParts)+1)

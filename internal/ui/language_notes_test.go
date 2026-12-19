@@ -73,6 +73,7 @@ func TestLanguageSwitchKeepsModalOpenAndRewordsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.onFocus()
+	s.pumpBg(func() bool { return s.langIs("pl") })
 	if !s.langIs("pl") {
 		t.Fatal("language did not follow the file")
 	}

@@ -1,6 +1,7 @@
 package gfxed
 
 import (
+	"fmt"
 	"image"
 	"pagezero/internal/i18n"
 	"strings"
@@ -9,6 +10,8 @@ import (
 
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/unit"
 
 	"pagezero/internal/gfx"
 	"pagezero/internal/ui/motion"
@@ -116,6 +119,14 @@ func TestEveryFormerActionIsReachable(t *testing.T) {
 				}
 				for _, id := range strings.Fields(a.now) {
 					r, ok := h.ed.rects[id]
+					if !ok && k == "tiles" && h.ed.tiles.barsNat > 0 {
+						// The bars of a tile/map project scroll when the map needs the room.
+						h.ed.tiles.barsScroll = 1 << 20
+						h.settle()
+						r, ok = h.ed.rects[id]
+						h.ed.tiles.barsScroll = 0
+						h.settle()
+					}
 					if !ok {
 						t.Errorf("%v %s: %s (was %s) is not on the screen", size, k, id, a.old)
 						continue
@@ -459,5 +470,106 @@ func TestHoverFadesAndEndsIdle(t *testing.T) {
 		if at, ok := h.router.WakeupTime(); ok {
 			t.Errorf("reduced=%v: still a frame due at %v after the fade", reduced, at)
 		}
+	}
+}
+
+// The "Show" switches of the FLI editor keep the full width of their labels
+// in a narrow window, in Polish too: the second wraps below the first
+// instead of both being squeezed and cut (A17-P1).
+func TestFLIShowSwitchesAreNotCut(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		for _, w := range []int{600} {
+			h := chromeHarness(t, "ifli", image.Pt(w, 760))
+			tr, err := i18n.New(lang)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.ed.tr = tr
+			h.settle()
+			gtx := layout.Context{Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+			for id, key := range map[string]string{"fedv": "gfx_fli_editor_view", "fbug": "gfx_fli_bug"} {
+				r := h.ed.rects[id]
+				if need := h.ed.textW(gtx, h.th, tr.T(key), ctlSp); r.Dx() < need {
+					t.Errorf("%s %d: %s is %d px wide, its label needs %d", lang, w, id, r.Dx(), need)
+				}
+			}
+		}
+	}
+}
+
+// At 600 px the FLI, NUFLI and text screen pictures fit the canvas at Fit
+// (A17-N5).
+func TestFitFitsThePictureNarrow(t *testing.T) {
+	for _, k := range []string{"ifli", "screen"} {
+		h := chromeHarness(t, k, image.Pt(600, 760))
+		pw, _ := h.ed.canvasPixels()
+		if c := h.ed.layout.canvas; c.Dx() < pw {
+			t.Errorf("%s: canvas %d px wide, picture %d", k, c.Dx(), pw)
+		}
+	}
+}
+
+// At 600x760 the map of the tile/map editor gets at least half of the body's
+// width, so it stays usable (A17-N1).
+func TestTileMapUsableNarrow(t *testing.T) {
+	h := chromeHarness(t, "tiles", image.Pt(600, 760))
+	m := h.ed.tiles.mapR
+	if m.Dx() < 230 || m.Dy() < 200 {
+		t.Errorf("map area is %dx%d px", m.Dx(), m.Dy())
+	}
+}
+
+// B30-P1: at small windows the bars of the tile/map editor scroll and the
+// map keeps a usable height.
+func TestTileMapKeepsHeightSmallWindows(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		for _, size := range []image.Point{{600, 480}, {800, 480}, {420, 600}} {
+			t.Run(fmt.Sprintf("%s %v", lang, size), func(t *testing.T) {
+				h := chromeHarness(t, "tiles", size)
+				if lang == "pl" {
+					tr, err := i18n.New(lang)
+					if err != nil {
+						t.Fatal(err)
+					}
+					h.ed.tr = tr
+					h.settle()
+				}
+				m := h.ed.tiles.mapR
+				want := min(size.Y*40/100, 160)
+				if size.X >= 600 && m.Dy() < want {
+					t.Errorf("map is %dx%d px, want height >= %d", m.Dx(), m.Dy(), want)
+				}
+				if size.X < 600 {
+					t.Logf("map is %dx%d px", m.Dx(), m.Dy())
+				}
+			})
+		}
+	}
+}
+
+// The keyboard reaches the live row under the scrolling bars: the ring
+// scrolls the bars to it (B30-P1).
+func TestTileBarsScrollToTheRing(t *testing.T) {
+	h := chromeHarness(t, "tiles", image.Pt(600, 480))
+	if h.ed.tiles.barsNat <= 0 {
+		t.Fatal("bars not measured")
+	}
+	last := -1
+	for i, c := range h.ed.ringList {
+		if c.grp == grpTileLive {
+			last = i
+		}
+	}
+	if last < 0 {
+		t.Fatal("no live stop")
+	}
+	h.ed.setRing(last)
+	h.settle()
+	h.settle()
+	if h.ed.tiles.barsScroll == 0 {
+		t.Error("bars did not scroll")
+	}
+	if r, v := h.ed.ringAt, h.ed.ringClip; v.Empty() || r.Intersect(v) != r {
+		t.Errorf("stop at %v outside the bars view %v", r, v)
 	}
 }

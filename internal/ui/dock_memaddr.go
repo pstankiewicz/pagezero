@@ -149,5 +149,13 @@ func (s *state) layoutMemHeader(pp *dockPainter, r image.Rectangle) {
 	}()
 	if d.note != "" {
 		pp.text(lw+fw+d.cw, 0, max(r.Dx()-lw-fw-d.cw, 0), d.note, tok().Error)
+	} else {
+		// What the view is: the CPU's, so a ROM area shows (and patches) the ROM.
+		// The short hint fits a 600 px dock; the tooltip has the whole text.
+		hint := image.Rect(lw+fw+d.cw, 0, r.Dx(), d.rowH)
+		pp.text(hint.Min.X, 0, max(hint.Dx(), 0), s.tr.T("dbg_mem_hint"), tok().TextSecondary)
+		full := s.tr.T("dbg_mem_hint_tip")
+		s.dockTip(pp, hint.Add(pp.org), d.mouse.In(hint.Add(pp.org)), full)
+		semOnly(pp.gtx, hint.Add(pp.org), sem{label: full})
 	}
 }

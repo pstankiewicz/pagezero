@@ -111,6 +111,19 @@ type Tools struct {
 	// pack = "exomizer"); empty means "exomizer" in PATH. Other packers are
 	// set up in Settings.Packers.
 	Exomizer string `toml:"exomizer"`
+	// TSCrunch, Dali and ZX0 are the programs of the packers of those names
+	// (a target with pack = "tscrunch" or "dali"; zx0 only takes part in
+	// "Compare Packers"); empty means the plain name in PATH.
+	TSCrunch string `toml:"tscrunch"`
+	Dali     string `toml:"dali"`
+	ZX0      string `toml:"zx0"`
+	// D64Copy and CbmCtrl are the OpenCBM programs that write a .d64 to a
+	// real 1541 and look for the drive; empty means the plain name in PATH.
+	D64Copy string `toml:"d64copy"`
+	CbmCtrl string `toml:"cbmctrl"`
+	// Spindle is the spin program of Spindle (a disk target with loader =
+	// "spindle"); empty means "spin" in PATH.
+	Spindle string `toml:"spindle"`
 	// DefaultAssembler is "" or "auto", or an assembler ID used when a source
 	// gives no hint (see the toolchain package).
 	DefaultAssembler string `toml:"default_assembler"`
@@ -209,6 +222,9 @@ type Debug struct {
 	// the editor and not in the emulator. On by default. Some window
 	// systems refuse to move a window to the front; nothing happens then.
 	RaiseOnStop bool `toml:"raise_on_stop"`
+	// InlineValues shows the values of the registers and addresses a source
+	// line uses at its end while the program is stopped. On by default.
+	InlineValues bool `toml:"inline_values"`
 	// Rewind records a timeline of VICE snapshots while debugging, for Step
 	// Back, Step Back Over, Run Back and the Rewind tab (see
 	// docs/reverse-debugging.md). On by default. RewindMemoryMB bounds the
@@ -322,6 +338,11 @@ type Editor struct {
 	// GitMarkers shows the change markers relative to git (added, modified,
 	// deleted lines) in the gutter; on by default.
 	GitMarkers bool `toml:"git_markers"`
+	// StickyScroll pins the headers of the enclosing scopes at the top of the
+	// editor; Breadcrumbs shows the path and scope bar above it. Both are on
+	// by default.
+	StickyScroll bool `toml:"sticky_scroll"`
+	Breadcrumbs  bool `toml:"breadcrumbs"`
 	// PixelFont draws the editor text with the built-in C64-style font.
 	PixelFont bool `toml:"pixel_font"`
 	// PetsciiGlyphs shows {clr}-style escapes and the letters of strings as
@@ -429,6 +450,27 @@ type Git struct {
 	Pull string `toml:"pull"`
 }
 
+// History holds the local history: the copies of a file kept before a save
+// or a change PageZero makes (see package localhist). The history is in
+// PageZero's own cache folder, never in a project.
+type History struct {
+	// Enabled turns the history on (the default).
+	Enabled bool `toml:"enabled"`
+	// MaxVersions is how many versions are kept per file; MaxDays how long;
+	// MaxMB how much all files take together. 0 means the default (50, 30
+	// days, 200 MB).
+	MaxVersions int `toml:"max_versions"`
+	MaxDays     int `toml:"max_days"`
+	MaxMB       int `toml:"max_mb"`
+}
+
+// Bounds of the [history] numbers.
+const (
+	MaxHistoryVersions = 1000
+	MaxHistoryDays     = 3650
+	MaxHistoryMB       = 20000
+)
+
 // Run holds how runs in the emulator behave.
 type Run struct {
 	// HotReloadOnSave applies the changes of a saved project file to the
@@ -450,10 +492,13 @@ type Settings struct {
 	Format   Format   `toml:"format"`
 	SID      SID      `toml:"sid"`
 	Git      Git      `toml:"git"`
+	History  History  `toml:"history"`
 	LSP      LSP      `toml:"lsp"`
 	Guide    Guide    `toml:"guide"`
 	// Ultimate is the real hardware to run on (user settings only).
 	Ultimate Ultimate `toml:"ultimate"`
+	// Hardware is the real hardware to copy to (user settings only).
+	Hardware Hardware `toml:"hardware"`
 	// Trust lists the folders the user trusts (see AddTrustedFolder). It is
 	// a user setting only: a project file cannot name it.
 	Trust Trust `toml:"trust"`
@@ -480,7 +525,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true, RaiseOnStop: true, Rewind: true}}
+	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, StickyScroll: true, Breadcrumbs: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, History: History{Enabled: true}, Debug: Debug{ErrorHelp: true, RaiseOnStop: true, InlineValues: true, Rewind: true}}
 }
 
 // Path returns the location of the settings file for this OS.
@@ -505,6 +550,7 @@ func LoadDefault() (Settings, []string, error) {
 // The second result lists unknown keys (dotted names) found in the file; they
 // are not an error so that an older build can read a newer file.
 func Load(path string) (Settings, []string, error) {
+	observeLoad(path)
 	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Default(), nil, nil
@@ -593,6 +639,15 @@ func (s Settings) Validate() error {
 	if n := s.Debug.HistoryLength; n < 0 || n > MaxHistoryLength {
 		return fmt.Errorf("settings: debug.history_length %d must be between 0 and %d", n, MaxHistoryLength)
 	}
+	if n := s.History.MaxVersions; n < 0 || n > MaxHistoryVersions {
+		return fmt.Errorf("settings: history.max_versions %d must be between 0 and %d", n, MaxHistoryVersions)
+	}
+	if n := s.History.MaxDays; n < 0 || n > MaxHistoryDays {
+		return fmt.Errorf("settings: history.max_days %d must be between 0 and %d", n, MaxHistoryDays)
+	}
+	if n := s.History.MaxMB; n < 0 || n > MaxHistoryMB {
+		return fmt.Errorf("settings: history.max_mb %d must be between 0 and %d", n, MaxHistoryMB)
+	}
 	switch strings.ToLower(s.Git.Pull) {
 	case "", "ff-only", "rebase", "merge":
 	default:
@@ -602,6 +657,9 @@ func (s Settings) Validate() error {
 		return fmt.Errorf("settings: sid.hvsc_path: %w", err)
 	}
 	if err := s.Ultimate.validate(); err != nil {
+		return err
+	}
+	if err := s.Hardware.validate(); err != nil {
 		return err
 	}
 	if n := s.Profiler.TimelineCaptures; n < 0 || n > MaxTimelineCaptures {
@@ -633,6 +691,8 @@ func (s Settings) Validate() error {
 		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
 		"tools.default_compiler": s.Tools.DefaultCompiler, "tools.clangd": s.Tools.Clangd, "tools.git": s.Tools.Git,
 		"tools.sidreloc": s.Tools.Sidreloc, "tools.exomizer": s.Tools.Exomizer,
+		"tools.d64copy": s.Tools.D64Copy, "tools.cbmctrl": s.Tools.CbmCtrl,
+		"tools.tscrunch": s.Tools.TSCrunch, "tools.dali": s.Tools.Dali, "tools.zx0": s.Tools.ZX0, "tools.spindle": s.Tools.Spindle,
 	} {
 		if err := checkValue(v); err != nil {
 			return fmt.Errorf("settings: %s: %w", name, err)

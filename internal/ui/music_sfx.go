@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -10,13 +11,14 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 
 	"pagezero/internal/audio"
-	"pagezero/internal/fsutil"
+	"pagezero/internal/project"
 	"pagezero/internal/sfx"
 )
 
@@ -36,13 +38,88 @@ type sfxUI struct {
 	row    int // parameter row
 	top    int
 	dirty  bool
+	// saved is the bank as text at the save point (load or last save), so
+	// Undo back to it leaves the bank clean.
+	saved string
 	// frames is Render of the selected effect, made again after a change.
 	frames []sfx.Frame
 	target sfx.Target
 	play   *sfx.Audition
 	rows   []sfxRow
+	// undo and redo hold the bank as text (what Save would write) with the
+	// selected effect, from before each change.
+	undo, redo []sfxSnap
 	// noFile is set when the project has no folder to keep the file in.
 	problem string
+	// bad is set when the file exists but was not read as a bank (a syntax
+	// error, too big, unreadable): the bank shown is the default one, and a
+	// save replaces the file only after the user said so (replaceOK).
+	bad, replaceOK bool
+	// writing is set while the bank writes its own file (the write guard must
+	// not take the bank for another writer).
+	writing bool
+	// asking is set while a save question of this bank is on the screen.
+	asking bool
+	// fg is what the bank knows of its file on disk, for the save questions
+	// and the outside-change check shared with the graphics and hex tabs.
+	fg binFile
+}
+
+// sfxSnap is the bank at one moment.
+type sfxSnap struct {
+	text string
+	sel  int
+}
+
+const sfxUndoMax = 200
+
+func (s *state) sfxSnapshot() sfxSnap {
+	f := &s.mus.sfx
+	return sfxSnap{text: sfx.Format(f.bank), sel: f.sel}
+}
+
+// sfxTrack runs a change of the bank and, when it changed it, makes the
+// state before it an undo step.
+func (s *state) sfxTrack(change func()) {
+	f := &s.mus.sfx
+	if f.bank == nil {
+		change()
+		return
+	}
+	before := s.sfxSnapshot()
+	change()
+	if sfx.Format(f.bank) == before.text {
+		return
+	}
+	f.undo = append(f.undo, before)
+	if len(f.undo) > sfxUndoMax {
+		f.undo = f.undo[len(f.undo)-sfxUndoMax:]
+	}
+	f.redo = nil
+}
+
+// sfxUndo steps back (redo false) or forward through the changes.
+func (s *state) sfxUndo(redo bool) {
+	f := &s.mus.sfx
+	from, to := &f.undo, &f.redo
+	if redo {
+		from, to = to, from
+	}
+	if f.bank == nil || len(*from) == 0 {
+		return
+	}
+	sn := (*from)[len(*from)-1]
+	bank, err := sfx.Parse([]byte(sn.text))
+	if err != nil || len(bank.Effects) == 0 {
+		return
+	}
+	*from = (*from)[:len(*from)-1]
+	*to = append(*to, s.sfxSnapshot())
+	s.sfxStopAudition()
+	f.bank = bank
+	f.dirty = sfx.Format(bank) != f.saved
+	s.sfxSelect(sn.sel)
+	f.row = min(f.row, max(len(s.sfxBuildRows())-1, 0))
 }
 
 // sfxRow is a parameter of the selected effect.
@@ -77,21 +154,31 @@ func (s *state) sfxOpen() {
 	f.target = sfx.TargetACME
 	f.bank = &sfx.Bank{Effects: []sfx.Effect{sfx.New("effect1")}}
 	f.problem = ""
+	f.bad, f.replaceOK = false, false
 	if path, ok := s.sfxPath(); ok {
-		if b, err := readLimited(path, sfx.MaxFileSize); err == nil {
+		b, err := readLimited(path, sfx.MaxFileSize)
+		switch {
+		case err == nil:
 			bank, perr := sfx.Parse(b)
 			var pe *sfx.ParseError
 			switch {
 			case errors.As(perr, &pe):
 				f.problem = s.sfxProblemText(pe.Problems[0])
-			case perr == nil && len(bank.Effects) > 0:
+				f.bad = true
+			case perr != nil:
+				f.bad = true
+			case len(bank.Effects) > 0:
 				f.bank = bank
 			}
+		case !errors.Is(err, os.ErrNotExist):
+			f.bad = true // there is a file; it could not be read
 		}
+		f.fg.track(path)
 	} else {
 		f.problem = s.tr.T("sfx_no_project")
 	}
 	f.sel, f.row, f.dirty = 0, 0, false
+	f.saved = sfx.Format(f.bank)
 	s.sfxRender()
 }
 
@@ -311,8 +398,7 @@ func (s *state) sfxRename() {
 				return
 			}
 		}
-		e.Name = name
-		s.sfxChanged()
+		s.sfxTrack(func() { e.Name = name; s.sfxChanged() })
 	}
 	p.ed.SetText(e.Name)
 	p.ed.SetCaret(len(e.Name), len(e.Name))
@@ -320,12 +406,77 @@ func (s *state) sfxRename() {
 
 // ---- file and export ----
 
+// sfxSubject is the effects bank seen by the shared save pipeline of binguard.go.
+func (s *state) sfxSubject() binSubject {
+	f := &s.mus.sfx
+	path, _ := s.sfxPath()
+	return binSubject{g: &f.fg, path: path, dirty: f.dirty,
+		reload: func() error { s.sfxReloadFile(); return nil },
+		save:   func() bool { s.sfxSave(); return !f.dirty }}
+}
+
+// sfxReloadFile takes the file into the bank again, dropping the edits.
+func (s *state) sfxReloadFile() {
+	f := &s.mus.sfx
+	s.sfxStopAudition()
+	f.loaded, f.undo, f.redo = false, nil, nil
+	s.sfxOpen()
+}
+
+// fileCRLF reports the line ending of the file at path: crlf when its first
+// line ends with CRLF, known when it has a line end at all.
+func fileCRLF(path string) (crlf, known bool) {
+	b, err := readLimited(path, 1<<16)
+	if err != nil && len(b) == 0 {
+		return false, false
+	}
+	i := bytes.IndexByte(b, '\n')
+	if i < 0 {
+		return false, false
+	}
+	return i > 0 && b[i-1] == '\r', true
+}
+
+// sfxCRLF says whether the effects file is written with CRLF: as the file is
+// now, else as the project file (pagezero.toml), else LF. The focused
+// document has no say.
+func (s *state) sfxCRLF(path string) bool {
+	if crlf, known := fileCRLF(path); known {
+		return crlf
+	}
+	if p := s.ws.Project; p != nil {
+		if crlf, known := fileCRLF(filepath.Join(p.Root, project.FileName)); known {
+			return crlf
+		}
+	}
+	return false
+}
+
 func (s *state) sfxSave() {
 	m := &s.mus
 	f := &m.sfx
+	f.asking = false
 	path, ok := s.sfxPath()
 	if !ok {
 		m.note = s.tr.T("sfx_no_project")
+		return
+	}
+	if f.bad && !f.replaceOK {
+		// The file was not read as a bank: never replace it unasked.
+		f.asking = true
+		args := map[string]any{"File": sfxFileRel}
+		msg := s.tr.TF("sfx_replace_msg_off", args)
+		if s.histKeepsPath(path) {
+			msg = s.tr.TF("sfx_replace_msg", args)
+		}
+		s.saveQuestionFn(s.tr.T("sfx_replace_title"), msg, s.tr.T("sfx_replace_yes"),
+			func() bool { f.replaceOK = true; return true }, func() bool { s.sfxSave(); return !f.dirty })
+		return
+	}
+	b := s.sfxSubject()
+	if s.binSaveAsks(b) {
+		m.note = ""     // the old "Saved" would sit beside the question
+		f.asking = true // the question saves again by itself
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -333,27 +484,23 @@ func (s *state) sfxSave() {
 		return
 	}
 	text := sfx.Format(f.bank)
-	if s.doc != nil && s.doc.Buf.EOL().String() == "CRLF" {
+	if s.sfxCRLF(path) {
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
-	tmp, err := fsutil.CreateTemp(filepath.Dir(path), ".sfx-*.tmp", path)
-	if err == nil {
-		_, err = tmp.WriteString(text)
-		if cerr := tmp.Close(); err == nil {
-			err = cerr
-		}
-		if err == nil {
-			err = os.Rename(tmp.Name(), path)
-		}
-		if err != nil {
-			_ = os.Remove(tmp.Name())
-		}
+	f.writing = true
+	err := s.guardedWriteFile(path, []byte(text), 0o644)
+	f.writing = false
+	if isWriteRefused(err) {
+		m.note = s.status // the guard says why
+		return
 	}
 	if err != nil {
 		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
-	f.dirty = false
+	f.fg.track(path)
+	f.dirty, f.bad, f.problem = false, false, ""
+	f.saved = sfx.Format(f.bank)
 	s.expRefresh()
 	m.note = s.tr.TF("sfx_saved", map[string]any{"File": sfxFileRel})
 }
@@ -405,7 +552,11 @@ func (s *state) sfxExport() {
 		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
-	if err := os.WriteFile(abs, []byte(out), 0o644); err != nil {
+	if err := s.guardedWriteFile(abs, []byte(out), 0o644); err != nil {
+		if isWriteRefused(err) {
+			m.note = s.status // the guard says why
+			return
+		}
 		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
@@ -471,12 +622,20 @@ func (s *state) sfxFrame() {
 // ---- keys ----
 
 func (s *state) sfxKey(ev key.Event) {
-	m := &s.mus
-	f := &m.sfx
 	s.sfxOpen()
-	if f.bank == nil {
+	if s.mus.sfx.bank == nil {
 		return
 	}
+	if ev.Name == "Z" && ev.Modifiers.Contain(key.ModShortcut) {
+		s.sfxUndo(ev.Modifiers.Contain(key.ModShift))
+		return
+	}
+	s.sfxTrack(func() { s.sfxKeyDo(ev) })
+}
+
+func (s *state) sfxKeyDo(ev key.Event) {
+	m := &s.mus
+	f := &m.sfx
 	rows := s.sfxBuildRows()
 	f.row = min(max(f.row, 0), max(len(rows)-1, 0))
 	step := 1
@@ -602,16 +761,18 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		row := rows[i]
 		rr := image.Rect(0, y, leftW, y+rh)
 		c := tok().Text
+		lc := tok().TextSecondary
 		if i == f.row {
 			m.box(gtx, rr, tok().Selection)
+			lc = tok().OnSelection(lc)
 		}
-		m.text(gtx, s.th, pad, y, 22*m.cw, row.label, tok().TextSecondary)
+		m.text(gtx, s.th, pad, y, 22*m.cw, row.label, lc)
 		m.text(gtx, s.th, pad+22*m.cw, y, leftW-22*m.cw-pad, row.value, c)
 		idx := i
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() {
 			f.row = idx
 			if rows[idx].act != nil {
-				rows[idx].act()
+				s.sfxTrack(rows[idx].act)
 			}
 		}})
 	}
@@ -691,6 +852,10 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 			h := max(g.v(fr)*(gh-2)/hi, 1)
 			m.box(gtx, image.Rect(rx+k*colW, top+gh-2-h, rx+(k+1)*colW-min(colW/4, 1), top+gh-2), g.c)
 		}
+		// The caption sits on a chip of the panel colour, so the bars never
+		// make it unreadable.
+		cw := (utf8.RuneCountInString(g.name) + 2) * m.cw
+		m.box(gtx, image.Rect(rx, top, min(rx+cw, rx+gw), top+rh), tok().Chrome)
 		m.text(gtx, s.th, rx+m.cw, top, gw, g.name, tok().TextSecondary)
 	}
 	if f.play != nil {

@@ -91,9 +91,15 @@ func text(gtx layout.Context, th *material.Theme, s string, p image.Point, c col
 	textW(gtx, th, s, p, c, size, 0)
 }
 
+// textSpy, when set (tests only), sees every text drawn.
+var textSpy func(string)
+
 // textW is text that is cut at maxW pixels (0: no limit), so it cannot run
 // under the next panel.
 func textW(gtx layout.Context, th *material.Theme, s string, p image.Point, c color.NRGBA, size float32, maxW int) {
+	if textSpy != nil {
+		textSpy(s)
+	}
 	defer op.Offset(p).Push(gtx.Ops).Pop()
 	l := material.Label(th, unit.Sp(size), s)
 	l.Color = c

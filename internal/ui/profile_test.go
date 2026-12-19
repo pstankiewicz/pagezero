@@ -3,8 +3,13 @@ package ui
 import (
 	"image"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+
+	"gioui.org/f32"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
@@ -377,5 +382,110 @@ func TestJoinNoteNeverStartsASentenceInLowerCase(t *testing.T) {
 		if got := joinNote(in, "from the last debug session"); got != want {
 			t.Errorf("joinNote(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A routine name wider than the Profile table's name column ends with an
+// ellipsis (B18-N3).
+func TestProfileLongNameEndsWithEllipsis(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	addr, _ := basicLineAddr(t, r)
+	r.fake.Prof = &profiler.Profile{Total: 1000, Instrs: []profiler.InstrStat{{Addr: addr, Cycles: 900, Count: 30, Func: addr}}}
+	r.s.disp.Do(ide.CmdProfileStart)
+	r.waitFor("counting", func() bool {
+		return r.s.dbgStatus.Profile.Mode == ide.ProfileCounting && !r.s.dbgStatus.Profile.Busy
+	})
+	r.s.disp.Do(ide.CmdProfileStop)
+	r.waitFor("a result", func() bool { return r.s.dbgStatus.Profile.Analysis != nil })
+	long := "main_loop_with_a_rather_long_routine_name"
+	r.s.dbgStatus.Profile.Analysis.Hot[0].Name = long
+	r.s.dbg.tab = tabProfile
+	r.frame()
+	var drawn []string
+	textSpy = func(x string) { drawn = append(drawn, x) }
+	r.frame()
+	textSpy = nil
+	want := long[:24] + "…"
+	if !slices.Contains(drawn, want) {
+		t.Errorf("no %q among %q", want, drawn)
+	}
+}
+
+// The Raster timeline has keys: Left and Right step the frame, Up and Down
+// move a routine row, Enter opens it (the single click jump stays).
+func TestTimelineKeys(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	addr, _ := basicLineAddr(t, r)
+	var es []profiler.Entry
+	for c := uint64(19656 * 5); c < 19656*7; c += 2 {
+		es = append(es, profiler.Entry{PC: addr, Clock: c, Opcode: 0xEA})
+	}
+	r.fake.Capture = debugger.HistoryCapture{Entries: es}
+	r.s.disp.Do(ide.CmdTimelineCapture)
+	r.waitFor("a timeline", func() bool { return r.s.dbgStatus.Timeline.Timeline != nil && !r.s.dbgStatus.Timeline.Busy })
+	d := r.s.dbg
+	d.tab = tabTimeline
+	r.frame()
+	r.frame()
+	// A real press on the dock (below the chart) gives it the keyboard.
+	org := d.winOrg(r.s)
+	var chart image.Rectangle
+	for _, z := range d.zones {
+		if z.r.Dy() > d.rowH && z.r.Dx() > 300 {
+			chart = z.r
+		}
+	}
+	if chart.Empty() {
+		t.Fatal("no chart")
+	}
+	for _, k := range []pointer.Kind{pointer.Move, pointer.Press, pointer.Release} {
+		r.router.Queue(pointer.Event{Kind: k, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(float32(org.X+chart.Min.X+d.cw), float32(org.Y+chart.Max.Y+3))})
+		r.frame()
+	}
+	r.press(key.NameRightArrow, 0)
+	if d.tlFrame != 0 {
+		t.Fatalf("Right: frame %d", d.tlFrame)
+	}
+	r.press(key.NameLeftArrow, 0)
+	if d.tlFrame != profiler.Merged {
+		t.Fatalf("Left: frame %d", d.tlFrame)
+	}
+	r.press(key.NameDownArrow, 0)
+	if d.sel[tabTimeline] != 1 {
+		t.Fatalf("Down: selected %d", d.sel[tabTimeline])
+	}
+	r.s.dbg.tab = tabTimeline
+	r.press(key.NameReturn, 0)
+	if d.tab == tabTimeline && d.memAddr == 0x0800 {
+		t.Error("Enter opened nothing")
+	}
+	if tip := r.s.tr.T("tl_frame_prev_tip"); !strings.Contains(tip, "Left") {
+		t.Errorf("tip %q", tip)
+	}
+
+	// Any frame change drops the selected row: the chevron buttons too.
+	d.tab = tabTimeline
+	d.sel[tabTimeline] = 1
+	d.tlStep(1, len(r.s.keep.tl.Frames))
+	r.frame()
+	r.frame()
+	if d.sel[tabTimeline] != 0 {
+		t.Errorf("frame step by button kept row %d", d.sel[tabTimeline])
+	}
+	// Enter with nothing selected selects the first row and opens nothing.
+	d.tab = tabTimeline
+	r.press(key.NameReturn, 0)
+	if d.sel[tabTimeline] != 1 {
+		t.Errorf("Enter with no row: selected %d, want 1", d.sel[tabTimeline])
+	}
+	// Clear and a new capture start without a selection as well.
+	r.s.timelineClear()
+	r.frame()
+	if d.sel[tabTimeline] != 0 {
+		t.Errorf("Clear kept row %d", d.sel[tabTimeline])
 	}
 }

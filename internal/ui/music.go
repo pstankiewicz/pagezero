@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -77,17 +78,19 @@ type musicResult struct {
 type musicUI struct {
 	// trkUnset caches whether the tracker trkID has no program set; it is read
 	// again after a second (the settings file is not read every frame).
-	trkID    string
-	trkUnset bool
-	trkAt    time.Time
-	visible  bool
-	tab      int
-	tag      hit
-	focusReq bool
-	rowH, cw int
-	metric   unit.Metric
-	zones    []zone
-	note     string
+	trkID       string
+	trkUnset    bool
+	trkBusy     bool // a check of the program is running
+	trkStarting bool // the tracker start waits for its program lookup
+	trkAt       time.Time
+	visible     bool
+	tab         int
+	tag         hit
+	focusReq    bool
+	rowH, cw    int
+	metric      unit.Metric
+	zones       []zone
+	note        string
 
 	proj  *project.Project // the project the tunes were read for
 	tunes []tuneRow
@@ -242,9 +245,28 @@ func (s *state) reloadProject() {
 	s.musicLoad(true)
 }
 
-// userSettings reads the user's settings file; an unreadable one gives the
-// defaults (nothing is set up).
+// userSettings gives the user's settings from the in-memory snapshot (the
+// defaults until the first load ends). It never touches the disk, so the UI
+// thread may call it anywhere. A write through the settings package replaces
+// the snapshot at once; an edit of the file by hand is seen by the next
+// reload (hwRefresh, languageRecheck).
 func (s *state) userSettings() settings.Settings {
+	if s.cfg == nil {
+		return settings.Default()
+	}
+	s.hwRefresh()
+	s.hw.mu.Lock()
+	defer s.hw.mu.Unlock()
+	if !s.hw.snapOK {
+		return settings.Default()
+	}
+	return s.hw.snap
+}
+
+// loadSettingsFile reads the settings file now. Only a goroutine other than
+// the UI one may call it; the result is current but costs a disk read.
+func (s *state) loadSettingsFile() settings.Settings {
+	s.settingsReads.Add(1)
 	if s.cfg == nil {
 		return settings.Default()
 	}
@@ -608,12 +630,27 @@ func (s *state) offerTrackerTools(id string) {
 	s.notify(notice{kind: toastError, key: "tracker", text: s.mus.note, acts: acts})
 }
 
-// trackerUnset says the tracker has no program that can be found.
+// trackerUnset says the tracker has no program that can be found. The answer
+// comes from a check that runs off the UI thread (a file stat or a PATH
+// search) at most once a second while the song line is drawn; until the first
+// answer the tracker counts as set.
 func (s *state) trackerUnset(id string) bool {
 	m := &s.mus
-	if m.trkID != id || time.Since(m.trkAt) > time.Second {
-		_, err := music.ProgramFor(s.userSettings(), id, "program")
-		m.trkID, m.trkUnset, m.trkAt = id, err != nil, time.Now()
+	if m.trkID != id {
+		m.trkID, m.trkUnset, m.trkAt, m.trkBusy = id, false, time.Time{}, false
+	}
+	if !m.trkBusy && time.Since(m.trkAt) > time.Second {
+		m.trkBusy = true
+		set := s.userSettings()
+		s.bg(func() func() {
+			_, err := music.ProgramFor(set, id, "program")
+			return func() {
+				m.trkBusy = false
+				if m.trkID == id {
+					m.trkUnset, m.trkAt = err != nil, time.Now()
+				}
+			}
+		})
 	}
 	return m.trkUnset
 }
@@ -623,10 +660,12 @@ func (s *state) trackerUnset(id string) bool {
 func (s *state) musicLocateTracker(tool extools.Tool) {
 	s.xtInit()
 	s.ask1(s.dlg.chooseFile, func(p string) {
-		if s.xtSetPath(tool, p) {
-			s.mus.trkAt = time.Time{}
-			s.musicTracker()
-		}
+		s.xtSetPathThen(tool, p, func(ok bool) {
+			if ok {
+				s.mus.trkAt = time.Time{}
+				s.musicTracker()
+			}
+		})
 	})
 }
 
@@ -641,21 +680,37 @@ func (s *state) musicTracker() {
 		m.note = s.tr.TF("music_tracker_running", map[string]any{"Name": trackerName(m.sessID)})
 		return
 	}
-	exe, err := music.ProgramFor(s.userSettings(), t.m.Tracker, "program")
-	if err != nil {
-		m.note = s.musicTrackerProblem(err)
-		s.offerTrackerTools(t.m.Tracker)
+	if m.trkStarting {
 		return
 	}
-	sess, err := music.Start(exe, song, tune)
-	if err != nil {
-		m.note = s.musicTrackerProblem(err)
-		return
-	}
-	m.sess, m.sessTune, m.sessID = sess, t.m.File, t.m.Tracker
-	wake := s.wake
-	go func() { <-sess.Done; wake() }()
-	m.note = s.tr.TF("music_tracker_started", map[string]any{"Name": trackerName(t.m.Tracker)})
+	// The program lookup (a file stat or a PATH search) runs off the UI
+	// thread; the tracker starts when it answers.
+	m.trkStarting = true
+	set, id, file := s.userSettings(), t.m.Tracker, t.m.File
+	s.bg(func() func() {
+		exe, err := music.ProgramFor(set, id, "program")
+		return func() {
+			m.trkStarting = false
+			if err != nil {
+				m.note = s.musicTrackerProblem(err)
+				s.offerTrackerTools(id)
+				return
+			}
+			if m.sess != nil && m.sess.Running() {
+				m.note = s.tr.TF("music_tracker_running", map[string]any{"Name": trackerName(m.sessID)})
+				return
+			}
+			sess, err := music.Start(exe, song, tune)
+			if err != nil {
+				m.note = s.musicTrackerProblem(err)
+				return
+			}
+			m.sess, m.sessTune, m.sessID = sess, file, id
+			wake := s.wake
+			go func() { <-sess.Done; wake() }()
+			m.note = s.tr.TF("music_tracker_started", map[string]any{"Name": trackerName(id)})
+		}
+	})
 }
 
 // musicExport runs the exporter of the selected tune's tracker.
@@ -670,10 +725,6 @@ func (s *state) musicExport() {
 		return
 	}
 	set := s.userSettings()
-	if _, err := music.ProgramFor(set, t.m.Tracker, "exporter"); err != nil {
-		m.note = s.musicTrackerProblem(err)
-		return
-	}
 	job := &musicJob{kind: "export", name: t.m.Name, done: make(chan musicResult, 1), start: time.Now()}
 	m.job = job
 	m.note = s.tr.TF("music_exporting", map[string]any{"Name": trackerName(t.m.Tracker)})
@@ -685,6 +736,7 @@ func (s *state) musicExport() {
 			}
 			wake()
 		}()
+		// Export looks the exporter up itself, here and not on the UI thread.
 		out, err := music.Export(context.Background(), set, id, song, tune)
 		job.done <- musicResult{output: out, err: err, rel: rel}
 	}()
@@ -719,16 +771,23 @@ func (s *state) musicOnFocus() {
 		m.note = s.tr.T("music_song_saved_untrusted")
 		return
 	}
-	if _, err := music.ProgramFor(s.userSettings(), m.sessID, "exporter"); err != nil {
-		m.note = s.tr.T("music_song_saved_no_exporter")
-		return
-	}
-	for i, t := range m.tunes {
-		if t.m.File == m.sessTune {
-			m.sel = i
+	// The exporter lookup (a stat or a PATH search) runs off the UI thread.
+	set, id := s.userSettings(), m.sessID
+	s.bg(func() func() {
+		_, err := music.ProgramFor(set, id, "exporter")
+		return func() {
+			if err != nil {
+				m.note = s.tr.T("music_song_saved_no_exporter")
+				return
+			}
+			for i, t := range m.tunes {
+				if t.m.File == m.sessTune {
+					m.sel = i
+				}
+			}
+			s.musicExport()
 		}
-	}
-	s.musicExport()
+	})
 }
 
 // musicFrame runs once a frame, even while the panel is hidden: it takes in a
@@ -789,6 +848,11 @@ func (s *state) musicJobDone(job *musicJob, r musicResult) {
 		if r.err != nil {
 			var ee *music.ExportError
 			reason := s.osErrText(r.err)
+			var ns *music.NotSetError
+			if errors.As(r.err, &ns) {
+				m.note = s.musicTrackerProblem(r.err)
+				return
+			}
 			if errors.As(r.err, &ee) {
 				reason = ee.Reason + detail
 			} else if errors.Is(r.err, music.ErrNoExportArgs) {
@@ -916,6 +980,13 @@ func (s *state) layoutMusic(gtx layout.Context) layout.Dimensions {
 		hint := s.tr.T("music_hint_tunes")
 		if m.tab == musicTabSFX {
 			hint = s.tr.T("music_hint_sfx")
+			if utf8.RuneCountInString(hint)*gtx.Sp(12)*6/10 > W-2*pad {
+				// The keys that are only here (N, D, X, [ ]) stay visible.
+				hint = s.tr.T("music_hint_sfx_short")
+			}
+		} else if utf8.RuneCountInString(hint)*gtx.Sp(12)*6/10 > W-2*pad {
+			// The buttons above show the same keys: a cut row adds nothing.
+			hint = ""
 		}
 		msg, c := hint, tok().TextSecondary
 		if m.note != "" {
@@ -1006,18 +1077,24 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		if i == m.sel {
 			m.box(gtx, rr, tok().Selection)
 		}
+		onSel := func(c color.NRGBA) color.NRGBA {
+			if i == m.sel {
+				return tok().OnSelection(c)
+			}
+			return c
+		}
 		var line string
 		switch {
 		case t.info == nil:
 			line = s.tr.TF("music_row_bad", map[string]any{"Name": t.m.Name, "Err": s.musicErrShort(t.err)})
-			c = tok().Error
+			c = onSel(tok().Error)
 		case t.info.Play == 0:
 			line = s.tr.TF("music_row_noplay", s.rowArgs(t))
 		default:
 			line = s.tr.TF("music_row", s.rowArgs(t))
 		}
 		if t.info != nil && len(t.conflicts) > 0 {
-			c = tok().Error
+			c = onSel(tok().Error)
 		}
 		m.text(gtx, s.th, pad, ry, W-2*pad, line, c)
 		idx := i
@@ -1109,7 +1186,7 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		w := (len([]rune(a.label)) + 2) * m.cw
 		rr := image.Rect(x, ay, x+w, ay+rh)
 		m.box(gtx, rr, tok().Selection)
-		m.text(gtx, s.th, x+m.cw, ay, w, a.label, tok().Accent)
+		m.text(gtx, s.th, x+m.cw, ay, w, a.label, tok().OnSelection(tok().Accent))
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: act})
 		x += w + m.cw/2
 	}
@@ -1152,6 +1229,7 @@ func (s *state) musicEvents(gtx layout.Context) {
 		key.NameReturn, key.NameSpace, key.NameTab, key.NameDeleteForward, key.NameHome, key.NameEnd} {
 		filters = append(filters, key.Filter{Focus: &m.tag, Name: n, Optional: key.ModShift | key.ModCtrl})
 	}
+	filters = append(filters, key.Filter{Focus: &m.tag, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift})
 	for _, n := range musicKeys {
 		filters = append(filters, key.Filter{Focus: &m.tag, Name: key.Name(n), Optional: key.ModShift})
 	}

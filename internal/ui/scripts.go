@@ -329,6 +329,12 @@ func sameFile(a, b string) bool {
 
 // scriptSaved loads the scripts again after a script was saved.
 func (s *state) scriptSaved(od *openDoc) {
+	s.snippetSaved(od)
+	s.macroSaved(od)
+	s.varsSaved(od)
+	s.flowSaved(od)
+	s.xraySaved(od)
+	s.bmForget(od)
 	if od != nil && s.isScriptFile(od.doc.Path) {
 		s.scriptsReload(true)
 	}

@@ -16,11 +16,11 @@ them. The exit status is 1 when a requested system failed or was skipped.
 
 `-version X` sets it. By default it comes from
 `git describe --tags --always --dirty`. While the repository has no tags the
-result is `1.4.0-dev+<shortsha>` (with `.dirty` appended for a modified
+result is `X.Y.Z-dev+<shortsha>` (with `.dirty` appended for a modified
 tree); with a tag, the tag without its leading `v`. The value is embedded
 with `-ldflags "-X main.version=..."` and printed by `pagezero -version`.
-The `1.4.0` base is `baseVersion` in `tools/release/util.go`; change it when
-the next release number changes. The `.deb` uses `1.4.0~dev+<sha>` so a
+The `X.Y.Z` base is `baseVersion` in `tools/release/util.go`; change it when
+the next release number changes. The `.deb` uses `X.Y.Z~dev+<sha>` so a
 development build sorts before the release.
 
 ## Prerequisites
@@ -86,6 +86,10 @@ project; to check the size of the finished packages run
 about 18.7 MB; the package sizes are checked against 40 MB, and formats that
 were not built are skipped). The bench needs an active display: with the
 screen asleep or locked the app waits for one and the bench times out.
+
+Before the final release run it once with `PZ_RELEASE_ROSETTA=1 go run ./tools/release ...`
+so that the amd64 slice of the universal binary is started too; a release
+built without it has never run that slice.
 
 ### Windows
 
@@ -173,13 +177,25 @@ Actions are involved. The repository is private, so `gh auth login` must have
 been run once on the publishing machine.
 
 1. Set `baseVersion` in `tools/release/util.go` to the new number.
+   Also set the `Version` on the third line of `docs/manual.md`; a test fails
+   when the manual is older than `baseVersion`. Also update the Status
+   section of `README.md` (version, date and the short summary of the release)
+   and the "Current state" list of `docs/HANDOVER.md`; no test checks these
+   two.
 2. `go run ./tools/release -changelog` prints a draft of the commits since the
    last `v*` tag, grouped into Added, Changed, Fixed, Removed and Internal
    (merge commits are skipped; `feat:`/`fix:` and `path:` prefixes and a
    leading verb such as "Add" or "Fix" decide the group). Edit it into a
    `## [X.Y.Z] - YYYY-MM-DD` section of `CHANGELOG.md`, leave an empty
-   `## [Unreleased]` above it, and drop the Internal items.
-3. Run the checks below, then commit `CHANGELOG.md` and `baseVersion`. The
+   `## [Unreleased]` above it, and drop the Internal items. The draft is a
+   list of every commit, so it is long and still holds internal commits that
+   the prefixes did not catch (rule changes, loanword lists, audit fixes of
+   the tests). Do not copy it: start from the `## [Unreleased]` section that
+   was kept up to date during development, and use the draft only to find a
+   user-visible change that has no bullet yet. Each bullet is in user
+   language and at most 400 characters.
+3. Run the checks below, then commit `CHANGELOG.md`, `baseVersion`, the
+   manual version, `README.md` and `docs/HANDOVER.md`. The
    worktree must be clean and HEAD is what gets released. Push the branch
    yourself if you want it on GitHub; the tool never pushes branches.
 4. Build and publish:
@@ -232,13 +248,13 @@ runs `gh release edit vX.Y.Z --notes-file <notes>`. It needs `gh` logged in
 and the `## [X.Y.Z]` section in `CHANGELOG.md`; it cannot be combined with
 `-publish` or `-publish-only`.
 
-The exact sequence for 0.3.0:
+The exact sequence for a release X.Y.Z:
 
-    # baseVersion is already 0.3.0; set the date in CHANGELOG.md
-    go run ./tools/release -changelog        # compare with the 0.3.0 section
-    gofmt -l . && go vet ./... && GOOS=windows go vet ./... && go test ./...
-    git commit -am "Release 0.3.0"
-    go run ./tools/release -version 0.3.0 -publish
+    # baseVersion is already X.Y.Z; set the date in CHANGELOG.md
+    go run ./tools/release -changelog        # compare with the X.Y.Z section
+    go run ./tools/verify -all               # gofmt, vet, tests, Gio module tests, race, bench
+    git commit -am "Release X.Y.Z"
+    go run ./tools/release -version X.Y.Z -publish
 
 ## Checks before a release
 

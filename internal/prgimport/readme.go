@@ -2,6 +2,7 @@ package prgimport
 
 import (
 	"fmt"
+	"pagezero/internal/plural"
 	"strings"
 )
 
@@ -12,13 +13,13 @@ func WarningText(w Warning) string {
 	case "wrapped":
 		return "The program did not fit below $FFFF; the bytes past it were cut off."
 	case "overlap":
-		return fmt.Sprintf("%d jump(s) or branch(es) lead into the middle of an instruction (first at $%04X). Those bytes are written as data; check them by hand.", w.N, w.Addr)
+		return fmt.Sprintf("%s the middle of an instruction (first at $%04X). Those bytes are written as data; check them by hand.", plural.Word(w.N, "1 jump or branch leads into", fmt.Sprintf("%d jumps or branches lead into", w.N)), w.Addr)
 	case "bad_opcode":
-		return fmt.Sprintf("%d place(s) reached by the code do not hold an instruction of the CPU (first at $%04X, an undocumented or invalid opcode). They are written as data.", w.N, w.Addr)
+		return fmt.Sprintf("%s reached by the code %s not hold an instruction of the CPU (first at $%04X, an undocumented or invalid opcode). %s written as data.", plural.Count(w.N, "place", "places"), plural.Word(w.N, "does", "do"), w.Addr, plural.Word(w.N, "It is", "They are"))
 	case "cut_off":
 		return fmt.Sprintf("Code at $%04X runs into the end of the file.", w.Addr)
 	case "unknown_jump":
-		return fmt.Sprintf("%d indirect jump(s) (first at $%04X) have a target that cannot be known from the file; code behind them stays data unless a trace saw it run.", w.N, w.Addr)
+		return fmt.Sprintf("%s (first at $%04X) %s a target that cannot be known from the file; code behind %s stays data unless a trace saw it run.", plural.Count(w.N, "indirect jump", "indirect jumps"), w.Addr, plural.Word(w.N, "has", "have"), plural.Word(w.N, "it", "them"))
 	case "entry_outside":
 		return fmt.Sprintf("The SYS target $%04X is not inside the program (or inside its BASIC lines).", w.Addr)
 	case "entry_assumed":
@@ -26,7 +27,7 @@ func WarningText(w Warning) string {
 	case "no_entry":
 		return "No entry point was found, so every byte is written as data."
 	case "raw_code":
-		return fmt.Sprintf("%d instruction(s) address zero page through the absolute form ($00xx). An assembler would encode them shorter, so they are written as bytes with the instruction in a comment.", w.N)
+		return fmt.Sprintf("%s zero page through the absolute form ($00xx). An assembler would encode %s shorter, so %s written as bytes with the instruction in a comment.", plural.Word(w.N, "1 instruction addresses", fmt.Sprintf("%d instructions address", w.N)), plural.Word(w.N, "it", "them"), plural.Word(w.N, "it is", "they are"))
 	case "basic_not_exact":
 		return "Tokenizing the BASIC listing again does not give the original bytes (spacing, a program that was edited with a monitor, or an unknown token); the .bas file is a close reading of the program, not a copy."
 	case "rebuild_differs":
@@ -56,7 +57,7 @@ func readme(p *Project, o Options) string {
 	b.WriteString("## What was imported\n\n")
 	if p.Kind == KindBasic {
 		fmt.Fprintf(&b, "- `%s`: the BASIC program as text, read as %s.\n", MainBasic, dialectLabel(p))
-		fmt.Fprintf(&b, "- %d line(s). Build it and the result should have the size and CRC-32 above", p.Stats.BasicLines)
+		fmt.Fprintf(&b, "- %s. Build it and the result should have the size and CRC-32 above", plural.Count(p.Stats.BasicLines, "line", "lines"))
 		if p.Exact {
 			b.WriteString(" (the listing was tokenized again and compared while importing).\n")
 		} else {
@@ -70,8 +71,9 @@ func readme(p *Project, o Options) string {
 		if p.HasEntry {
 			fmt.Fprintf(&b, "- Entry point: $%04X (label `start`).\n", p.Entry)
 		}
-		fmt.Fprintf(&b, "- %d instruction(s), %d byte(s) of code, %d byte(s) of data (%d of them text), %d label(s).\n",
-			p.Stats.Instructions, p.Stats.CodeBytes, p.Stats.DataBytes, p.Stats.TextBytes, p.Stats.Labels)
+		fmt.Fprintf(&b, "- %s, %s of code, %s of data (%d of them text), %s.\n",
+			count(p.Stats.Instructions, "instruction", "instructions"), count(p.Stats.CodeBytes, "byte", "bytes"),
+			count(p.Stats.DataBytes, "byte", "bytes"), p.Stats.TextBytes, count(p.Stats.Labels, "label", "labels"))
 		if p.Traced {
 			b.WriteString("- The program was run in VICE for a while and the instructions that ran were taken as code. Paths that depend on keys, the joystick or timing may not have been taken, so code behind them can still be written as data.\n")
 		} else if o.Traced {
@@ -133,4 +135,12 @@ func dialectLabel(p *Project) string {
 		return "TSBneo"
 	}
 	return "BASIC for the " + p.Machine
+}
+
+// count is "N thing" with the singular for 1.
+func count(n int, one, other string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, one)
+	}
+	return fmt.Sprintf("%d %s", n, other)
 }

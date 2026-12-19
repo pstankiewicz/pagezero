@@ -519,6 +519,8 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 	listW := W * 3 / 5
 	list := image.Rect(0, rh+2, listW, rh+2+hvscListRows*rh)
 	p.fill(list, tok().Chrome)
+	// Registered before the rows: ctlAt searches from the end, so a row wins.
+	u.ctls = append(u.ctls, sidCtl{id: "list", r: list})
 	h.top = min(max(h.top, 0), max(len(h.results)-hvscListRows, 0))
 	for r := 0; r < hvscListRows && h.top+r < len(h.results); r++ {
 		idx := h.top + r
@@ -528,7 +530,7 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 		c := tok().Text
 		if idx == h.sel {
 			p.fill(row, tok().Selection)
-			c = tok().Accent
+			c = tok().OnSelection(tok().Accent)
 		}
 		who := e.Author
 		if who == "" {
@@ -542,6 +544,7 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 		id := fmt.Sprintf("row%d", idx)
 		u.ctls = append(u.ctls, sidCtl{id: id, r: row, act: func() {
 			h.sel = idx
+			u.focusID = "list" // keys keep working after a click
 			now := time.Now()
 			if u.lastHit == id && now.Sub(u.lastAt) < 500*time.Millisecond {
 				s.hvscPlay()
@@ -552,7 +555,6 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 	if len(h.results) == 0 {
 		p.text(list.Min.X+cw, list.Min.Y, list.Dx(), s.tr.T("sid_hv_none"), tok().TextSecondary)
 	}
-	u.ctls = append(u.ctls, sidCtl{id: "list", r: list, act: s.hvscPlay})
 	if u.hasFocus && u.focusID == "list" {
 		p.frame(list, tok().Accent)
 	}

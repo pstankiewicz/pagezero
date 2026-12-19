@@ -105,7 +105,7 @@ func (s *state) setMachine(id, expansion string) {
 		s.status = msg
 		return
 	}
-	if !s.saveAll() {
+	if !s.saveAllThen(func() { s.setMachine(id, expansion) }) {
 		return
 	}
 	switch err := project.SetMachine(p.Root, id, expansion); {
@@ -170,9 +170,8 @@ func (s *state) setVideo(v string) {
 	if s.cfg == nil {
 		return
 	}
-	if err := settings.SetEmulatorVideo(s.cfg.SettingsPath(), v); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.fileEditErr(err)})
-		return
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Emulator.Video = v },
+		func() error { return settings.SetEmulatorVideo(path, v) }, nil, nil)
 	s.status = s.tr.TF("tb_video_changed", map[string]any{"Video": videoLabel(v)})
 }

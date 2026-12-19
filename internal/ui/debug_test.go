@@ -91,8 +91,9 @@ func TestF9AndGutterToggleBreakpoints(t *testing.T) {
 		t.Fatalf("second F9 left %v", got)
 	}
 
-	// A click in the breakpoint column of line 3 (the lines are 20 px).
-	r.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: f32.Pt(float32(r.s.mainOrg.X+3), float32(r.s.mainOrg.Y+26+50))})
+	// A click in the breakpoint column of line 3 (the lines are 20 px, the
+	// breadcrumb bar is 24).
+	r.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: f32.Pt(float32(r.s.mainOrg.X+3), float32(r.s.mainOrg.Y+26+crumbBarDp+50))})
 	r.frame()
 	r.frame()
 	if got := r.bpLines(); !sameInts(got, []int{3}) {

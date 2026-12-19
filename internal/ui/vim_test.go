@@ -62,6 +62,7 @@ func TestVimToggleIsAppliedAndSaved(t *testing.T) {
 	if !strings.Contains(s.status, "vim.toml: 1 problem") || !strings.Contains(s.status, "nope") {
 		t.Fatalf("the problem of vim.toml is not shown: %q", s.status)
 	}
+	s.flushSettings()
 	if got, _, _ := settings.Load(cfg.SettingsPath()); !got.Editor.Vim {
 		t.Fatal("editor.vim was not saved")
 	}
@@ -80,6 +81,7 @@ func TestVimToggleIsAppliedAndSaved(t *testing.T) {
 	if s.vim.on || s.ed.Vim() != nil {
 		t.Fatal(":set novim did not turn the mode off")
 	}
+	s.flushSettings()
 	if got, _, _ := settings.Load(cfg.SettingsPath()); got.Editor.Vim {
 		t.Fatal("editor.vim = false was not saved")
 	}

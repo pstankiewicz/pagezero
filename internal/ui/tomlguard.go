@@ -52,10 +52,19 @@ func (s *state) tomlEdited() {
 // Save cannot write the old text over the new file. It is the one helper
 // every export, replace and edit of a file on disk calls afterwards.
 func (s *state) docReloaded(path string) {
-	od := s.docByPath(path)
-	if od == nil || od.doc.Buf.Modified() {
+	if od := s.docByPath(path); od != nil {
+		s.reloadFromDisk(od)
+	}
+	s.binReloaded(path)
+}
+
+// reloadFromDisk is docReloaded for a document that is known: a clean one
+// takes the text of its file (up to maxReload bytes) through reloadDoc.
+func (s *state) reloadFromDisk(od *openDoc) {
+	if od.doc.Buf.Modified() {
 		return
 	}
+	now := statSig(od.doc.Path)
 	f, err := os.Open(od.doc.Path)
 	if err != nil {
 		return
@@ -65,17 +74,7 @@ func (s *state) docReloaded(path string) {
 	if err != nil || len(data) > maxReload {
 		return
 	}
-	buf := od.doc.Buf
-	text := strings.ReplaceAll(string(data), "\r\n", "\n")
-	if _, err := buf.Edit(0, buf.Len(), []byte(text), buffer.Other); err != nil {
-		return
-	}
-	buf.ClearHistory() // Undo must not bring the old text back as an unsaved change
-	buf.MarkSaved()
-	if hl := od.ed.HL; hl != nil {
-		hl.Reset()
-	}
-	od.ed.SetCaret(min(od.ed.CaretOffset(), buf.Len()))
+	_ = s.reloadDoc(od, buffer.New(data), now, false)
 }
 
 // writeBlocked is the text to show when the file at abs may not be written
@@ -89,6 +88,11 @@ func (s *state) writeBlocked(abs string) string {
 	for _, t := range s.gfx.tabs {
 		if t.link == nil && t.bin == nil && t.ed.File.Path != "" && sameFile(t.ed.File.Path, abs) {
 			return s.tr.TF("replace_open_gfx", map[string]any{"Name": filepath.Base(abs)})
+		}
+	}
+	for _, b := range s.binSubjects() {
+		if b.dirty && sameFile(b.path, abs) && !(b.g == &s.mus.sfx.fg && s.mus.sfx.writing) {
+			return s.tr.TF("replace_open_dirty", map[string]any{"Name": filepath.Base(abs)})
 		}
 	}
 	return ""

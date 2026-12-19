@@ -100,5 +100,6 @@ func (s *state) timelineClear() {
 	s.keep.tl = nil
 	if s.dbg != nil {
 		s.dbg.tlView = nil
+		s.dbg.sel[tabTimeline], s.dbg.top[tabTimeline] = 0, 0
 	}
 }

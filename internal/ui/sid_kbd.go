@@ -81,6 +81,13 @@ func (s *state) kbdSaveEffect() {
 	s.sfxChanged()
 	s.sfxSave()
 	u.kbdNotes = nil
+	if f.dirty {
+		// Not written (a question is open, or the save failed): no "saved".
+		if !f.asking {
+			s.status = s.mus.note
+		}
+		return
+	}
 	s.status = s.tr.TF("sid_kbd_sfx_saved", map[string]any{"Name": e.Name, "File": sfxFileRel})
 	s.notify(notice{kind: toastSuccess, text: s.status, acts: []toastAct{
 		{label: s.tr.T("sid_kbd_sfx_open"), primary: true, act: func() { s.openMusic(musicTabSFX) }},
@@ -140,7 +147,8 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 			if black {
 				bg = tok().Base
 			}
-			if ok && held[midi] {
+			lit := ok && held[midi]
+			if lit {
 				bg = tok().Selection
 			}
 			p.fill(r, bg)
@@ -149,8 +157,12 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 			if ok {
 				label = sidregs.MIDIName(midi)
 			}
-			p.text(r.Min.X+cw/2, y, keyW, kn, tok().Accent)
-			p.text(r.Min.X+cw/2, y+rh, keyW, label, tok().TextSecondary)
+			kc, lc := tok().Accent, tok().TextSecondary
+			if lit {
+				kc, lc = tok().OnSelection(kc), tok().OnSelection(lc)
+			}
+			p.text(r.Min.X+cw/2, y, keyW, kn, kc)
+			p.text(r.Min.X+cw/2, y+rh, keyW, label, lc)
 			if ok {
 				kn := kn
 				u.ctls = append(u.ctls, sidCtl{id: "pk:" + kn, r: r, act: func() { s.kbdNoteOn(kn, p.gtx.Now) }})

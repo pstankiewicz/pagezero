@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"strings"
+	"time"
 	"unicode"
 
 	"gioui.org/io/event"
@@ -27,6 +28,284 @@ type memEdit struct {
 	focus bool   // ask for the keyboard focus in the next frame
 	had   bool   // the cursor has had the focus since it was placed
 	tag   struct{}
+	// undo and redo are the memory edits of this session, newest last.
+	undo, redo []memStep
+	// pend are the writes sent since the panel last read the memory.
+	pend []memStep
+	// reading is true while a write waits for a background read of its old
+	// bytes; writes made meanwhile wait in queue and are sent in order.
+	reading bool
+	queue   []func()
+	msg     string // what the last Undo or Redo did; a new edit, click or stop, or a few seconds, clear it
+	msgAt   time.Time
+	timer   *time.Timer // wakes the window once, when the message expires
+}
+
+// memMsgFor is how long the message of an Undo or Redo is shown.
+var memMsgFor = 6 * time.Second
+
+// stale drops the steps and the message: the machine has moved on (the
+// program ran, stepped or was restarted), so the old bytes may no longer be
+// the ones the program left.
+func (e *memEdit) stale() {
+	e.undo, e.redo, e.pend, e.queue, e.msg = nil, nil, nil, nil, ""
+	if e.timer != nil {
+		e.timer.Stop()
+	}
+}
+
+// addPend notes a write the panel has not read back yet. The list is bounded:
+// a panel that never reads (hidden tab) must not grow it without end.
+func (e *memEdit) addPend(addr uint16, data []byte) {
+	if len(e.pend) >= memUndoMax {
+		e.pend = nil
+	}
+	e.pend = append(e.pend, memStep{addr: addr, new: data})
+}
+
+// memSay shows a message of the memory editor for memMsgFor and asks for one
+// redraw when it expires (one timer, no polling), so it disappears without
+// input.
+func (s *state) memSay(msg string) {
+	e := &s.dbg.me
+	e.msg, e.msgAt = msg, time.Now()
+	if e.timer != nil {
+		e.timer.Stop()
+	}
+	if wake := s.wake; wake != nil {
+		e.timer = time.AfterFunc(memMsgFor+50*time.Millisecond, wake)
+	}
+}
+
+// memStep is one memory write: the bytes before and after it.
+type memStep struct {
+	addr     uint16
+	old, new []byte
+}
+
+// memUndoMax bounds the undo stack of the memory edits; memStepMax bounds
+// the bytes one step keeps (and the bytes read back from the machine to make
+// a write undoable).
+const (
+	memUndoMax = 64
+	memStepMax = ide.MaxReadMemory
+)
+
+// memBytes returns the n bytes the memory panel shows from addr, and false
+// when it does not show all of them. Writes made since the panel last read
+// the memory (e.pend) are laid over the snapshot, so two quick writes to one
+// address record the right old byte.
+func (d *debugUI) memBytes(addr uint16, n int) ([]byte, bool) {
+	m := d.snap.Mem
+	i := int(addr) - int(m.Addr)
+	if !d.have || i < 0 || n <= 0 || i+n > len(m.Data) {
+		return nil, false
+	}
+	out := append([]byte(nil), m.Data[i:i+n]...)
+	for _, p := range d.me.pend {
+		for k, b := range p.new {
+			if j := int(p.addr) + k - int(addr); j >= 0 && j < n {
+				out[j] = b
+			}
+		}
+	}
+	return out, true
+}
+
+// memPut writes bytes to the emulator and keeps a step for Undo. A new write
+// drops the redo steps.
+func (s *state) memPut(addr uint16, data []byte) { s.memPutThen(addr, data, nil) }
+
+// memPutThen is memPut with a function that runs once the write is sent
+// (the cursor moves on there). The write may wait for an answer: it asks
+// first when it would delete later Rewind points, or when it cannot be undone.
+func (s *state) memPutThen(addr uint16, data []byte, after func()) {
+	if s.ctl.Debug() == nil {
+		return
+	}
+	if n := s.rewindLater(); n > 0 {
+		s.showModal(s.tr.T("dbg_mem_rw_title"), s.tr.TF("dbg_mem_rw_ask", map[string]any{"Count": n}),
+			modalBtn{label: s.tr.T("dbg_mem_write"), act: func() { s.memCommit(addr, data, after) }},
+			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+		return
+	}
+	s.memCommit(addr, data, after)
+}
+
+// rewindLater is the number of recorded Rewind points after the position the
+// machine stands at; a write there deletes them.
+func (s *state) rewindLater() int {
+	dbg := s.ctl.Debug()
+	if dbg == nil || !dbg.CanRewind() {
+		return 0
+	}
+	info := dbg.RewindInfo()
+	if !info.HasCurrent {
+		return 0
+	}
+	n := 0
+	for _, e := range info.Entries {
+		if e.K > info.CurrentK {
+			n++
+		}
+	}
+	return n
+}
+
+// memCommit sends the write. The old bytes come from the shown memory when
+// it holds them, else they are read from the machine first, so the write can
+// be undone; above memStepMax bytes it asks first.
+func (s *state) memCommit(addr uint16, data []byte, after func()) {
+	dbg := s.ctl.Debug()
+	if dbg == nil {
+		return
+	}
+	e := &s.dbg.me
+	e.msg = ""
+	if len(data) <= memStepMax {
+		e.redo = nil // a new write: a later Redo would write over it, even while it waits
+	}
+	data = append([]byte(nil), data...)
+	if e.reading {
+		// An earlier write still waits for its old bytes: this one lands after it.
+		e.queue = append(e.queue, func() { s.memCommitNow(addr, data, after) })
+		return
+	}
+	s.memCommitNow(addr, data, after)
+}
+
+// memCommitNow is memCommit once no earlier write waits for a read.
+func (s *state) memCommitNow(addr uint16, data []byte, after func()) {
+	dbg := s.ctl.Debug()
+	if dbg == nil {
+		return
+	}
+	d := s.dbg
+	e := &d.me
+	if len(data) > memStepMax {
+		s.showModal(s.tr.T("dbg_mem_noundo_title"),
+			s.tr.TF("dbg_mem_noundo_ask", map[string]any{"Count": len(data), "Max": memStepMax}),
+			modalBtn{label: s.tr.T("dbg_mem_write"), act: func() { s.memSend(addr, data, nil, after) }},
+			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+		return
+	}
+	if old, ok := d.memBytes(addr, len(data)); ok {
+		s.memSend(addr, data, old, after)
+		return
+	}
+	seq := d.stopSeq
+	e.reading = true
+	s.bg(func() func() {
+		old, err := dbg.ReadMemory(addr, len(data))
+		return func() {
+			e.reading = false
+			if why := s.memEditBlock(); why != "" {
+				d.note = why
+				e.queue = nil
+				return
+			}
+			if err != nil || d.stopSeq != seq {
+				old = nil
+			}
+			s.memSend(addr, data, old, after)
+			// The writes that waited go out in the order they were made.
+			for len(e.queue) > 0 && !e.reading {
+				f := e.queue[0]
+				e.queue = e.queue[1:]
+				f()
+			}
+		}
+	})
+}
+
+// memSend writes the bytes and records the step; without old bytes there is
+// no step and the message says the write cannot be undone.
+func (s *state) memSend(addr uint16, data, old []byte, after func()) {
+	dbg := s.ctl.Debug()
+	if dbg == nil {
+		return
+	}
+	e := &s.dbg.me
+	e.redo = nil // a new write: a later Redo would write over it
+	if old != nil {
+		e.undo = append(e.undo, memStep{addr: addr, old: old, new: data})
+		if len(e.undo) > memUndoMax {
+			e.undo = e.undo[len(e.undo)-memUndoMax:]
+		}
+	} else {
+		s.memSay(s.tr.T("dbg_mem_not_undoable"))
+	}
+	e.addPend(addr, data)
+	dbg.WriteMemory(addr, data)
+	if after != nil {
+		after()
+	}
+}
+
+// memCanStep says whether memory Undo (or Redo) has a step to take.
+func (s *state) memCanStep(redo bool) bool {
+	e := &s.dbg.me
+	n := len(e.undo)
+	if redo {
+		n = len(e.redo)
+	}
+	// Not while a write waits for the read of its old bytes: Undo would take
+	// the older step, not the write the user just made.
+	return n > 0 && !e.reading && s.memEditBlock() == "" && s.ctl.Debug() != nil
+}
+
+// memUndo writes the bytes before the last memory edit back (redo: writes
+// the edit again) and says which bytes it did.
+func (s *state) memUndo(redo bool) {
+	d := s.dbg
+	e := &d.me
+	from, to := &e.undo, &e.redo
+	if redo {
+		from, to = to, from
+	}
+	if len(*from) == 0 || e.reading {
+		return
+	}
+	if why := s.memEditBlock(); why != "" {
+		d.note = why
+		return
+	}
+	dbg := s.ctl.Debug()
+	if dbg == nil {
+		return
+	}
+	st := (*from)[len(*from)-1]
+	*from = (*from)[:len(*from)-1]
+	*to = append(*to, st)
+	data := st.old
+	if redo {
+		data = st.new
+	}
+	dbg.WriteMemory(st.addr, data)
+	e.addPend(st.addr, data)
+	var hex []string
+	for i, b := range data {
+		if i == 8 {
+			hex = append(hex, "...")
+			break
+		}
+		hex = append(hex, fmt.Sprintf("$%02X", b))
+	}
+	args := map[string]any{"Addr": fmt.Sprintf("$%04X", st.addr), "Val": strings.Join(hex, " ")}
+	msg := s.tr.TF("dbg_mem_undone", args)
+	if redo {
+		msg = s.tr.TF("dbg_mem_redone", args)
+	}
+	if st.addr <= 0xDFFF && int(st.addr)+len(data) > 0xD000 {
+		// Registers do not always read back what they hold, so the bytes
+		// written back may not restore the register.
+		msg += s.tr.T("dbg_mem_io_note")
+	}
+	s.memSay(msg)
+	e.half = false
+	if e.on {
+		s.memMove(int(st.addr))
+	}
 }
 
 // memEditBlock returns why the memory cannot be edited now, or "" when it
@@ -52,6 +331,7 @@ func (s *state) memClick(addr uint16, ascii bool) {
 	}
 	d.note = ""
 	e := &d.me
+	e.msg = ""
 	e.on, e.addr, e.ascii, e.half, e.focus, e.had = true, addr, ascii, false, true, false
 	s.focus = false // the editor does not take the keyboard back
 }
@@ -72,11 +352,10 @@ func (s *state) memLeave() {
 // debugger's status says what went wrong.
 func (s *state) memWrite(addr uint16, v byte) {
 	e := &s.dbg.me
-	if dbg := s.ctl.Debug(); dbg != nil {
-		dbg.WriteMemory(addr, []byte{v})
-	}
-	e.half = false
-	s.memMove(int(addr) + 1)
+	s.memPutThen(addr, []byte{v}, func() {
+		e.half = false
+		s.memMove(int(addr) + 1)
+	})
 }
 
 // memMove puts the cursor on addr (kept inside the 64 KB) and scrolls the
@@ -201,6 +480,8 @@ func (s *state) memEditEvents(pp *dockPainter, area image.Rectangle) {
 		key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
 		fs = append(fs, key.Filter{Focus: &e.tag, Name: n, Optional: key.ModShift})
 	}
+	// Undo and Redo of the memory edits (the source text is not touched).
+	fs = append(fs, key.Filter{Focus: &e.tag, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift})
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -220,7 +501,9 @@ func (s *state) memEditEvents(pp *dockPainter, area image.Rectangle) {
 				s.memType(r)
 			}
 		case key.Event:
-			if ev.State == key.Press {
+			if ev.State == key.Press && ev.Name == "Z" && ev.Modifiers.Contain(key.ModShortcut) {
+				s.memUndo(ev.Modifiers.Contain(key.ModShift))
+			} else if ev.State == key.Press {
 				s.memKey(ev.Name, ev.Modifiers.Contain(key.ModShift))
 			}
 		}
@@ -292,6 +575,9 @@ func (s *state) layoutMemRow(pp *dockPainter, snap *ide.Snapshot, row int, ro bo
 		if cur && d.me.half && !d.me.ascii {
 			txt = d.me.halfText()
 		}
+		if cur && !d.me.ascii {
+			c = tok().OnSelection(c) // the cell under the cursor is filled with Selection
+		}
 		pp.text(x, y, 3*d.cw, txt, c)
 		pp.zoneMenu(r, func() { s.memClick(addr, false) }, func() []menuItem { return s.memByteMenu(addr) })
 	}
@@ -309,9 +595,33 @@ func (s *state) layoutMemRow(pp *dockPainter, snap *ide.Snapshot, row int, ro bo
 		cell(r, d.me.on && d.me.addr == addr && d.me.ascii)
 		pp.zoneMenu(r, func() { s.memClick(addr, true) }, func() []menuItem { return s.memByteMenu(addr) })
 	}
-	pp.text(x, y, 17*d.cw, pe.String(), tok().TextSecondary)
-	pp.text(x+17*d.cw, y, 17*d.cw, sc.String(), tok().TextSecondary)
+	// Each glyph is drawn in its own cell, at the same x the click zone and
+	// the cursor cell use: the shaper's advance (7.21 at scale 1.0) is not the
+	// rounded cell width, and one string would drift away from its cells.
+	pr, sr := []rune(pe.String()), []rune(sc.String())
+	for k, g := range pr {
+		c := tok().TextSecondary
+		if d.me.on && d.me.ascii && d.me.addr == m.Addr+uint16(row*16+k) {
+			c = tok().OnSelection(c) // the cell under the cursor is filled with Selection
+		}
+		pp.text(petCellX(x, d.cw, k), y, petPieceW(d.cw, 1), string(g), c)
+	}
+	x2 := x + 17*d.cw
+	for k, g := range sr {
+		pp.text(petCellX(x2, d.cw, k), y, petPieceW(d.cw, 1), string(g), tok().TextSecondary)
+	}
 }
+
+// petCellX is the left edge of glyph k of a PETSCII or screen code column
+// that starts at x.
+func petCellX(x, cw, k int) int { return x + k*cw }
+
+// petPieceW is the width given to a piece of n PETSCII glyphs. d.cw is the
+// advance rounded to a pixel and can be less than the true advance (7 for
+// 7.21 at scale 1.0, 14 for 14.4 at 2.0), so n*cw would truncate the piece to
+// an ellipsis; one cell of slack never does (the pieces hold no ink beyond
+// their glyphs).
+func petPieceW(cw, n int) int { return (n + 1) * cw }
 
 // memByteMenu is the context menu of a byte of the Memory tab: watch it, or
 // stop when the program writes it.

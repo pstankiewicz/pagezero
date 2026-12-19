@@ -42,6 +42,26 @@ func (c *Controller) DebugInfo() *debuginfo.Info {
 	return nil
 }
 
+// RenameDebugFile makes the address maps (of the last build and of a debug
+// session) name a renamed project file or folder by its new path, until the
+// next build replaces them. Paths are project-relative.
+func (c *Controller) RenameDebugFile(from, to string) {
+	c.mu.Lock()
+	var infos []*debuginfo.Info
+	if c.sess != nil && c.sess.dbg != nil {
+		infos = append(infos, c.sess.dbg.dinfo())
+	}
+	if c.st.Result != nil {
+		infos = append(infos, c.st.Result.Debug)
+	}
+	c.mu.Unlock()
+	for i, in := range infos {
+		if in != nil && (i == 0 || in != infos[0]) {
+			in.RenameFile(from, to)
+		}
+	}
+}
+
 // WriteMemory writes bytes at addr in the memory of the running emulator,
 // through the binary monitor, without stopping the program for longer than
 // the write. The writes of one controller are done in the order they were

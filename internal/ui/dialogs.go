@@ -221,6 +221,10 @@ func (s *state) dlgOpenFolder() {
 
 // saveAsDoc asks where to save a document and saves it there.
 func (s *state) saveAsDoc(od *openDoc, then func()) {
+	if od.doc.NotText != "" {
+		s.notTextNotice(od.doc)
+		return
+	}
 	name := od.doc.Name()
 	if name == "" {
 		name = s.tr.T("untitled") + ".asm"
@@ -231,11 +235,17 @@ func (s *state) saveAsDoc(od *openDoc, then func()) {
 		}
 		return s.dlg.saveFile(name)
 	}, func(p string) {
+		if !s.guardSaveAsBefore(od, filepath.Clean(p)) { // also keeps the file Save As overwrites
+			return
+		}
 		if err := od.doc.SaveAs(filepath.Clean(p)); err != nil {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 			return
 		}
+		s.guardSaveAsAfter(od, filepath.Clean(p))
 		s.afterSaveAs(od)
+		s.histTrack(od)
+		s.extTrack(od)
 		s.status = s.tr.T("status_saved")
 		s.recordRecent(p, false)
 		s.expReloadFor(p)
@@ -272,11 +282,24 @@ func (s *state) saveDoc(od *openDoc) bool {
 		s.saveAsDoc(od, nil)
 		return false
 	}
-	if err := od.doc.Save(); err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": od.doc.Name(), "Err": s.osErrText(err)})
+	if od.doc.NotText != "" {
+		s.notTextNotice(od.doc) // a text save would change the bytes
 		return false
 	}
+	if s.saveAsks(od) || s.extBlocksSave(od) {
+		return false
+	}
+	s.histBeforeSave(od) // the text the save replaces, known without a read
+	mixed, eol := od.doc.Buf.Mixed(), od.doc.Buf.EOL().String()
+	if err := od.doc.Save(); err != nil {
+		s.saveFailed(od, err)
+		return false
+	}
+	od.reloadAt = 0
 	s.status = s.tr.T("status_saved")
+	s.mixedNotice(od, mixed, eol)
+	s.histTrack(od)
+	s.extTrack(od)
 	s.gitSaved(od)
 	s.csCheckOnSave(od)
 	s.rascalCheckOnSave(od)
@@ -305,11 +328,19 @@ func (s *state) saveTab(t *tab) bool {
 // saveAs saves the shown document under a new name.
 func (s *state) saveAsCurrent() {
 	t := s.fgroup().cur()
-	if t == nil || t.od == nil {
+	switch {
+	case t == nil:
+	case t.od != nil:
+		s.saveAsDoc(t.od, nil)
+	case t.gt != nil && t.gt.link == nil && t.gt.bin == nil:
+		s.askSaveGfxAs(t.gt, nil)
+	case t.bt != nil:
+		s.binSaveAs(t.bt)
+	case t.dt != nil:
+		s.diskSaveAs(t.dt.diskModel)
+	default:
 		s.status = s.tr.T("status_save_as_code")
-		return
 	}
-	s.saveAsDoc(t.od, nil)
 }
 
 // newUntitled opens an empty document in a tab.

@@ -7,6 +7,7 @@ import (
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"gioui.org/io/event"
@@ -25,6 +26,10 @@ const gitRows = 9
 // gitNoteRows is how many rows the message line of the panel has.
 const gitNoteRows = 2
 
+// gitNoteMaxRows is how many rows a long note may take. The note wraps by
+// measured width, so the next step it names stays visible.
+const gitNoteMaxRows = 6
+
 func (gp *gitPanel) filters() []event.Filter {
 	fs := []event.Filter{
 		key.FocusFilter{Target: &gp.tag},
@@ -38,6 +43,7 @@ func (gp *gitPanel) filters() []event.Filter {
 	} {
 		fs = append(fs, key.Filter{Focus: &gp.tag, Name: n})
 	}
+	fs = append(fs, key.Filter{Focus: &gp.tag, Name: key.NameTab, Required: key.ModShift})
 	return fs
 }
 
@@ -86,13 +92,22 @@ func (gp *gitPanel) showDiverged() bool {
 	return gp.diverged || st.Ahead > 0
 }
 
+// nlist is the number of list rows the panel has now.
+func (gp *gitPanel) nlist() int {
+	if gp.listRows <= 0 {
+		return gitRows
+	}
+	return gp.listRows
+}
+
 func (gp *gitPanel) visibleRows() int {
-	n := gitRows
+	n := gp.nlist()
 	if gp.tab != gitTabChanges {
-		n-- // the row of buttons
+		n -= 1 + gp.footExtra // the rows of buttons
+		return max(n, 1)
 	} else {
 		if gp.st != nil && gp.st.Operation != "" {
-			n--
+			n -= 1 + gp.opExtra
 		}
 		if gp.showDiverged() {
 			n--
@@ -128,6 +143,45 @@ func (gp *gitPanel) scroll(d int) {
 	*top = min(max(*top+d, 0), max(gp.listLen()-gp.visibleRows(), 0))
 }
 
+// The arg of a git zone that is a list row: a double click on it acts as
+// Enter does (gitZoneRow), or opens the diff of the file entry (gitZoneFile).
+const (
+	gitZoneRow = 1 + iota
+	gitZoneFile
+)
+
+// gitPress is a primary click at pos (panel coordinates).
+func (s *state) gitPress(pos image.Point, now time.Time) {
+	gp := &s.gp
+	for i := len(gp.zones) - 1; i >= 0; i-- {
+		if z := gp.zones[i]; pos.In(z.r) {
+			z.act()
+			s.gitRowClick(z, now)
+			return
+		}
+	}
+}
+
+// gitRowClick counts a click on a list row; the second click of a double
+// click acts on the row.
+func (s *state) gitRowClick(z zone, now time.Time) {
+	gp := &s.gp
+	if z.arg != gitZoneRow && z.arg != gitZoneFile {
+		return
+	}
+	if !gp.clicks.click(int(gp.tab)<<20|z.arg<<16|z.r.Min.Y, now) {
+		return
+	}
+	if z.arg == gitZoneFile {
+		s.gitOpenHistFile()
+		return
+	}
+	if gp.tab == gitTabChanges && z.arg == gitZoneRow && gp.sel < len(gp.rows) && gp.rows[gp.sel].header {
+		return // a section header stages all only by its button or Enter
+	}
+	s.gitActivate()
+}
+
 // handle takes in the input of the last frame.
 func (s *state) gitHandle(gtx layout.Context) {
 	gp := &s.gp
@@ -152,13 +206,7 @@ func (s *state) gitHandle(gtx layout.Context) {
 				if ev.Buttons != pointer.ButtonPrimary {
 					continue
 				}
-				pos := ev.Position.Round()
-				for i := len(gp.zones) - 1; i >= 0; i-- {
-					if pos.In(gp.zones[i].r) {
-						gp.zones[i].act()
-						break
-					}
-				}
+				s.gitPress(ev.Position.Round(), gtx.Now)
 			case pointer.Scroll:
 				if dx := int(ev.Scroll.X); gp.tab == gitTabHistory && (dx != 0 || ev.Modifiers.Contain(key.ModShift) && ev.Scroll.Y != 0) {
 					if dx == 0 {
@@ -214,10 +262,14 @@ func (s *state) gitKey(ev key.Event) {
 		s.focus = true
 	case key.NameTab:
 		if gp.tab == gitTabChanges {
-			gp.commitFocus = true
+			if ev.Modifiers.Contain(key.ModShift) {
+				gp.amendFocus = true // the ring runs backwards: list, Amend, message box
+			} else {
+				gp.commitFocus = true
+			}
 		}
-		if gp.tab == gitTabHistory {
-			s.gitHistTab()
+		if gp.tab != gitTabChanges {
+			s.gitTabOutside(ev.Modifiers.Contain(key.ModShift))
 		}
 	case "R":
 		gp.dirty = true
@@ -315,10 +367,12 @@ func (s *state) gitActivate() {
 		if gp.csel < len(gp.commits) {
 			s.gitShowCommit(gp.commits[gp.csel])
 		}
+	case gitTabTags:
+		s.gitTagShow()
 	case gitTabStash:
-		s.gitStashOp("apply")
+		s.gitStashShow()
 	case gitTabModules:
-		s.gitSubmodules(false)
+		s.gitSubmodulesAsk()
 	}
 }
 
@@ -347,7 +401,16 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		gp.commitFocus = false
 		gtx.Execute(key.FocusCmd{Tag: &gp.msg})
 	}
+	if gp.listFocus {
+		gp.listFocus = false
+		gtx.Execute(key.FocusCmd{Tag: &gp.tag})
+	}
+	if gp.amendFocus && gp.state == gpsOK && gp.tab == gitTabChanges {
+		gp.amendFocus = false
+		gtx.Execute(key.FocusCmd{Tag: &gp.amendTag})
+	}
 	s.gitHandle(gtx)
+	s.gitRingKeys(gtx)
 	// Ctrl/Cmd+Enter in the message box commits, with Shift it pushes too.
 	for {
 		ev, ok := gtx.Event(
@@ -364,18 +427,119 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	}
 	gp.zones = gp.zones[:0]
 
-	headH := rowH + gtx.Dp(2)
-	size := image.Pt(gtx.Constraints.Max.X, headH+gitRows*rowH+gitNoteRows*rowH)
+	pad := gtx.Dp(8)
+	sp := shellTextSp
+	ok := gp.state == gpsOK
+	busyName, busyNet := s.gitBusy()
+	busy := busyName != ""
+	width := gtx.Constraints.Max.X
+
+	// What the header holds: the tabs, the operations and the branch line.
+	var names []string
+	if ok {
+		names = []string{s.tr.T("git_tab_changes"), s.tr.T("git_tab_branches"), s.tr.T("git_tab_history"), s.tr.T("git_tab_tags"), s.tr.T("git_tab_stash"), s.tr.T("git_tab_modules")}
+		if gp.st != nil && gp.st.Total() > 0 {
+			names[0] = s.tr.TF("git_tab_changes_n", map[string]any{"N": gp.st.Total()})
+		}
+	}
+	var btns []gitHeadBtn
+	switch {
+	case busy:
+		if busyNet {
+			btns = append(btns, gitHeadBtn{label: s.tr.T("btn_cancel"), on: true, act: s.gitCancel})
+		}
+	case ok:
+		btns = append(btns,
+			gitHeadBtn{label: s.tr.T("git_btn_refresh"), on: true, act: func() { gp.dirty = true }},
+			gitHeadBtn{label: s.tr.T("git_btn_push"), on: true, act: s.gitPush, cmd: ide.CmdGitPush},
+			gitHeadBtn{label: s.tr.T("git_btn_pull"), on: true, act: s.gitPull, cmd: ide.CmdGitPull},
+			gitHeadBtn{label: s.tr.T("git_btn_fetch"), on: true, act: s.gitFetch, cmd: ide.CmdGitFetch})
+	}
+	total := 0
+	for _, b := range btns {
+		total += s.btnW(gtx, btnSpec{label: b.label, size: kit.Small}) + gtx.Dp(4)
+	}
+	closeW := gtx.Dp(26)
+	// The tabs wrap into rows when they do not fit; the operations and the
+	// branch line share the row of the tabs only when there is room for
+	// them, else they get a row of their own (never drawn over one another).
+	tabW := make([]int, len(names))
+	tabsW := 0
+	for i, n := range names {
+		tabW[i] = s.textW(gtx, n, sp) + 2*gtx.Dp(8)
+		tabsW += tabW[i] + gtx.Dp(2)
+	}
+	if !ok {
+		tabsW = s.textW(gtx, s.tr.T("git_title"), sp) + pad
+	}
+	tabRowH := rowH + gtx.Dp(2)
+	tabRow, tabRows := wrapRows(tabW, gtx.Dp(2), width-pad-closeW)
+	if !ok {
+		tabRows = 1
+	}
+	single := tabRows == 1 && pad+tabsW+total+closeW+gtx.Dp(120) <= width
+	headH := tabRows * tabRowH
+	if !single {
+		headH += rowH
+	}
+	// A short column shrinks the list, never below four rows (the message
+	// box needs them); the selected row stays in view.
+	gp.footExtra = 0
+	if ok && gp.tab != gitTabChanges {
+		gp.footExtra = wrapExtra(s.gitFootWidths(gtx), gtx.Dp(4), width-pad)
+	}
+	gp.opExtra = 0
+	if ok && gp.tab == gitTabChanges && gp.st != nil && gp.st.Operation != "" {
+		// The banner of an operation in progress: its text takes a row of
+		// its own above the buttons when it does not fit beside them.
+		bw := s.btnW(gtx, btnSpec{label: s.tr.T("git_btn_continue"), size: kit.Small}) + s.btnW(gtx, btnSpec{label: s.tr.T("git_btn_abort"), size: kit.Small}) + gtx.Dp(4)
+		msg := s.tr.TF("git_in_progress", map[string]any{"Op": gp.st.Operation})
+		if s.textW(gtx, msg, sp) > width*58/100-2*pad-bw {
+			gp.opExtra = len(s.wrapWords(gtx, msg, width*58/100-2*pad))
+		}
+	}
+	gp.noteLines = gp.noteLines[:0]
+	for _, para := range strings.Split(gp.note, "\n") {
+		if w := s.wrapWords(gtx, para, width-2*pad); len(w) > 0 {
+			gp.noteLines = append(gp.noteLines, w...)
+		} else if para != "" {
+			gp.noteLines = append(gp.noteLines, para)
+		}
+	}
+	if n := len(gp.noteLines); n > gitNoteMaxRows {
+		// Too long for the rows: keep the start and the end (the next step
+		// is there), and mark the cut in the line between.
+		keep := append([]string{}, gp.noteLines[:2]...)
+		keep = append(keep, "...")
+		gp.noteLines = append(keep, gp.noteLines[n-(gitNoteMaxRows-3):]...)
+	}
+	noteRows := min(max(len(gp.noteLines), gitNoteRows), gitNoteMaxRows)
+	gp.noteRows = noteRows
+	gp.listRows = min(max((gtx.Constraints.Max.Y-headH-noteRows*rowH)/rowH, 4+gp.footExtra+gp.opExtra), gitRows)
+	gp.reveal()
+	size := image.Pt(width, headH+gp.nlist()*rowH+noteRows*rowH)
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	fill(gtx, image.Rectangle{Max: size}, tok().Base)
 	fill(gtx, image.Rect(0, 0, size.X, headH), tok().Chrome)
 	panelSem(s.tr.T("a11y_panel_git"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &gp.tag)
 
-	pad := gtx.Dp(8)
-	sp := shellTextSp
+	// gp.selRow is the selected row once it is drawn; text on it keeps AA
+	// contrast against the selection fill.
+	gp.selRow = image.Rectangle{}
 	text := func(x, y, w int, txt string, c color.NRGBA) {
+		gp.spy("text", image.Rect(x, y, x+min(w, s.textW(gtx, txt, sp)), y+rowH))
+		if y >= gp.selRow.Min.Y && y < gp.selRow.Max.Y {
+			c = tok().OnSelection(c)
+		}
 		s.drawText(gtx, image.Pt(x, y+s.vcenter(gtx, sp, rowH)), txt, sp, c, w)
+	}
+	// rowZone is a list row: a click selects it, a double click acts on it
+	// as Enter does.
+	rowZone := func(r image.Rectangle, act func()) {
+		z := zoneOf(r, act)
+		z.arg = gitZoneRow
+		gp.zones = append(gp.zones, z)
 	}
 	zone := func(r image.Rectangle, act func()) { gp.zones = append(gp.zones, zoneOf(r, act)) }
 	// button draws a button with its left edge at x and returns its right
@@ -384,6 +548,17 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		b := btnSpec{label: label, size: kit.Small, off: !on}
 		w := s.btnW(gtx, b)
 		r := image.Rect(x, y+gtx.Dp(1), x+w, y+rowH-gtx.Dp(1))
+		if gp.drawAmend {
+			// The Amend toggle is a stop of the keyboard ring.
+			b.focused = gtx.Source.Focused(&gp.amendTag)
+			func() {
+				defer op.Offset(r.Min).Push(gtx.Ops).Pop()
+				defer clip.Rect{Max: r.Size()}.Push(gtx.Ops).Pop()
+				sem{label: label}.add(gtx.Ops)
+				event.Op(gtx.Ops, &gp.amendTag)
+			}()
+		}
+		gp.spy("button", r)
 		s.paintBtn(gtx, r, b, gp.mouseIn && gp.mouse.In(r), false)
 		if on {
 			zone(r, act)
@@ -391,21 +566,17 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		return r.Max.X + gtx.Dp(4)
 	}
 
-	ok := gp.state == gpsOK
-	busyName, busyNet := s.gitBusy()
-	busy := busyName != ""
-
-	// The header: tabs at the left, operations at the right.
 	x := pad
 	if ok {
-		names := []string{s.tr.T("git_tab_changes"), s.tr.T("git_tab_branches"), s.tr.T("git_tab_history"), s.tr.T("git_tab_tags"), s.tr.T("git_tab_stash"), s.tr.T("git_tab_modules")}
-		if gp.st != nil && gp.st.Total() > 0 {
-			names[0] = s.tr.TF("git_tab_changes_n", map[string]any{"N": gp.st.Total()})
-		}
 		for i, n := range names {
 			t := gitTab(i)
-			w := s.textW(gtx, n, sp) + 2*gtx.Dp(8)
-			r := image.Rect(x, 0, x+w, headH)
+			w := tabW[i]
+			if i == 0 || tabRow[i] != tabRow[i-1] {
+				x = pad
+			}
+			y := tabRow[i] * tabRowH
+			r := image.Rect(x, y, x+w, y+tabRowH)
+			gp.spy("tab", r)
 			c := tok().TextSecondary
 			switch {
 			case t == gp.tab:
@@ -414,7 +585,7 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 			case gp.mouseIn && gp.mouse.In(r):
 				c = tok().Text
 			}
-			text(x+gtx.Dp(8), 1, w, n, c)
+			text(x+gtx.Dp(8), y+1, w, n, c)
 			zone(r, func() { gp.setTab(t); gp.reveal() })
 			x += w + gtx.Dp(2)
 		}
@@ -423,42 +594,17 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		x += s.textW(gtx, s.tr.T("git_title"), sp) + pad
 	}
 	// Right to left: close, then the operations.
-	rx := size.X - gtx.Dp(26)
-	cr := image.Rect(rx+gtx.Dp(2), (headH-gtx.Dp(20))/2, rx+gtx.Dp(22), (headH-gtx.Dp(20))/2+gtx.Dp(20))
+	rx := size.X - closeW
+	cr := image.Rect(rx+gtx.Dp(2), (tabRowH-gtx.Dp(20))/2, rx+gtx.Dp(22), (tabRowH-gtx.Dp(20))/2+gtx.Dp(20))
 	s.paintBtn(gtx, cr, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small}, gp.mouseIn && gp.mouse.In(cr), false)
-	zone(image.Rect(rx, 0, size.X, headH), func() { gp.visible = false; s.focus = true })
-	var btns []struct {
-		label string
-		on    bool
-		act   func()
-		cmd   ide.Command // the command whose key the tooltip shows, if any
-	}
-	add := func(label string, on bool, act func(), cmd ...ide.Command) {
-		b := struct {
-			label string
-			on    bool
-			act   func()
-			cmd   ide.Command
-		}{label: label, on: on, act: act}
-		if len(cmd) > 0 {
-			b.cmd = cmd[0]
-		}
-		btns = append(btns, b)
-	}
-	switch {
-	case busy:
-		if busyNet {
-			add(s.tr.T("btn_cancel"), true, s.gitCancel)
-		}
-	case ok:
-		add(s.tr.T("git_btn_refresh"), true, func() { gp.dirty = true })
-		add(s.tr.T("git_btn_push"), true, s.gitPush, ide.CmdGitPush)
-		add(s.tr.T("git_btn_pull"), true, s.gitPull, ide.CmdGitPull)
-		add(s.tr.T("git_btn_fetch"), true, s.gitFetch, ide.CmdGitFetch)
-	}
-	total := 0
-	for _, b := range btns {
-		total += s.btnW(gtx, btnSpec{label: b.label, size: kit.Small}) + gtx.Dp(4)
+	zone(image.Rect(rx, 0, size.X, tabRowH), func() { gp.visible = false; s.focus = true })
+	ctlY := 0
+	infoX := x
+	if !single {
+		// The operations and the branch line on a row below the tabs.
+		ctlY = tabRows * tabRowH
+		rx = size.X - pad
+		infoX = 0
 	}
 	bx := rx - total
 	type gitTip struct {
@@ -467,14 +613,14 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		name, keys string
 	}
 	var tips []gitTip
-	infoMax := bx - x - pad
+	infoMax := bx - infoX - pad
 	for i := len(btns) - 1; i >= 0; i-- {
 		b := btns[i]
 		if k := s.shortcut(b.cmd); b.cmd != "" && k != "" {
 			// The key of the command, shown after the pointer rests on the
 			// button (the panel hit-tests by hand, so it keeps its own state).
 			w := s.btnW(gtx, btnSpec{label: b.label, size: kit.Small})
-			r := image.Rect(bx, gtx.Dp(1), bx+w, rowH-gtx.Dp(1))
+			r := image.Rect(bx, ctlY+gtx.Dp(1), bx+w, ctlY+rowH-gtx.Dp(1))
 			if gp.tips == nil {
 				gp.tips = map[string]*btnState{}
 			}
@@ -490,15 +636,37 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 			st.hover = in
 			tips = append(tips, gitTip{st, r, b.label, k})
 		}
-		bx = button(bx, 0, b.label, b.on, b.act)
+		bx = button(bx, ctlY, b.label, b.on, b.act)
 	}
 	for _, tp := range tips { // after every button, so none paints over a tip
 		s.hoverTip(gtx, tp.st, tp.r, tp.name, tp.keys, false)
 	}
 	if busy {
-		text(x, 1, max(infoMax, 0), s.tr.TF("git_working", map[string]any{"Op": busyName}), tok().Accent)
+		text(infoX, ctlY+1, max(infoMax, 0), s.tr.TF("git_working", map[string]any{"Op": busyName}), tok().Accent)
 	} else if ok && gp.st != nil {
-		text(x+pad, 1, max(infoMax-pad, 0), s.gitBranchInfo(), tok().Text)
+		info := s.gitBranchInfo()
+		iw := max(infoMax-pad, 0)
+		text(infoX+pad, ctlY+1, iw, info, tok().Text)
+		if s.textW(gtx, info, sp) > iw {
+			// Cut with an ellipsis: the whole line in a tooltip and for a
+			// screen reader.
+			r := image.Rect(infoX+pad, ctlY, infoX+pad+iw, ctlY+rowH)
+			semOnly(gtx, r, sem{label: info})
+			if gp.tips == nil {
+				gp.tips = map[string]*btnState{}
+			}
+			st := gp.tips["\x00branch"]
+			if st == nil {
+				st = new(btnState)
+				gp.tips["\x00branch"] = st
+			}
+			in := gp.mouseIn && gp.mouse.In(r)
+			if in && !st.hover {
+				st.since = gtx.Now
+			}
+			st.hover = in
+			s.hoverTip(gtx, st, r, info, "", false)
+		}
 	}
 
 	top := headH
@@ -507,29 +675,29 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	} else {
 		switch gp.tab {
 		case gitTabChanges:
-			s.gitLayoutChanges(gtx, top, size.X, text, button, zone)
+			s.gitLayoutChanges(gtx, top, size.X, text, button, rowZone)
 		case gitTabBranches:
-			s.gitLayoutBranches(gtx, top, size.X, text, button, zone)
+			s.gitLayoutBranches(gtx, top, size.X, text, button, rowZone)
 		case gitTabTags:
-			s.gitLayoutTags(gtx, top, size.X, text, button, zone)
+			s.gitLayoutTags(gtx, top, size.X, text, button, rowZone)
 		case gitTabStash:
-			s.gitLayoutStash(gtx, top, size.X, text, button, zone)
+			s.gitLayoutStash(gtx, top, size.X, text, button, rowZone)
 		case gitTabModules:
-			s.gitLayoutModules(gtx, top, size.X, text, button, zone)
+			s.gitLayoutModules(gtx, top, size.X, text, button, rowZone)
 		default:
-			s.gitLayoutHistory(gtx, top, size.X, text, button, zone)
+			s.gitLayoutHistory(gtx, top, size.X, text, button, rowZone)
 		}
 	}
 
 	// The message line.
-	ny := headH + gitRows*rowH
+	ny := headH + gp.nlist()*rowH
 	fill(gtx, image.Rect(0, ny, size.X, ny+1), tok().Border)
 	c := tok().TextSecondary
 	if gp.noteBad {
 		c = tok().Error
 	}
-	for i, l := range strings.SplitN(gp.note, "\n", gitNoteRows+1) {
-		if i >= gitNoteRows {
+	for i, l := range gp.noteLines {
+		if i >= gp.noteRows {
 			break
 		}
 		text(pad, ny+i*rowH, size.X-2*pad, l, c)
@@ -594,9 +762,11 @@ func (s *state) gitLayoutState(gtx layout.Context, top, w int, text gitTextFn, b
 		msg = s.tr.T("git_state_loading")
 	}
 	y := top + rowH/2
-	for _, l := range strings.Split(msg, "\n") {
-		text(pad, y, w-2*pad, l, tok().Text)
-		y += rowH
+	for _, para := range strings.Split(msg, "\n") {
+		for _, l := range s.wrapWords(gtx, para, w-2*pad) {
+			text(pad, y, w-2*pad, l, tok().Text)
+			y += rowH
+		}
 	}
 	y += rowH / 2
 	x := pad
@@ -604,7 +774,11 @@ func (s *state) gitLayoutState(gtx layout.Context, top, w int, text gitTextFn, b
 		x = button(x, y, b[0].(string), true, b[1].(func()))
 	}
 	if gp.state == gpsUntrusted {
-		text(pad, y+rowH+rowH/2, w-2*pad, s.tr.T("git_state_untrusted_hint"), tok().TextSecondary)
+		hy := y + rowH + rowH/2
+		for _, l := range s.wrapWords(gtx, s.tr.T("git_state_untrusted_hint"), w-2*pad) {
+			text(pad, hy, w-2*pad, l, tok().TextSecondary)
+			hy += rowH
+		}
 	}
 }
 
@@ -616,12 +790,21 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 	listW := w * 58 / 100
 	y0 := top
 	if st := gp.st; st != nil && st.Operation != "" {
-		fill(gtx, image.Rect(0, y0, listW, y0+rowH), tok().Hover)
-		x := button(listW-gtx.Dp(8)-s.textW(gtx, s.tr.T("git_btn_abort"), shellTextSp)-2*gtx.Dp(8)-
-			s.textW(gtx, s.tr.T("git_btn_continue"), shellTextSp)-2*gtx.Dp(8), y0, s.tr.T("git_btn_continue"), true, s.gitContinue)
-		button(x, y0, s.tr.T("git_btn_abort"), true, s.gitAbort)
-		text(pad, y0, max(listW-pad-gtx.Dp(200), 0), s.tr.TF("git_in_progress", map[string]any{"Op": st.Operation}), tok().Symbol)
-		y0 += rowH
+		fill(gtx, image.Rect(0, y0, listW, y0+(1+gp.opExtra)*rowH), tok().Hover)
+		msg := s.tr.TF("git_in_progress", map[string]any{"Op": st.Operation})
+		cw := s.textW(gtx, s.tr.T("git_btn_continue"), shellTextSp) + 2*gtx.Dp(8)
+		aw := s.textW(gtx, s.tr.T("git_btn_abort"), shellTextSp) + 2*gtx.Dp(8)
+		by := y0 + gp.opExtra*rowH
+		x := button(listW-gtx.Dp(8)-aw-cw-gtx.Dp(4), by, s.tr.T("git_btn_continue"), true, s.gitContinue)
+		button(x, by, s.tr.T("git_btn_abort"), true, s.gitAbort)
+		if gp.opExtra > 0 {
+			for i, l := range s.wrapWords(gtx, msg, listW-2*pad) {
+				text(pad, y0+i*rowH, max(listW-2*pad, 0), l, tok().Symbol)
+			}
+		} else {
+			text(pad, y0, max(listW-pad-aw-cw-gtx.Dp(16), 0), msg, tok().Symbol)
+		}
+		y0 += (1 + gp.opExtra) * rowH
 	}
 	if gp.showDiverged() {
 		fill(gtx, image.Rect(0, y0, listW, y0+rowH), tok().Hover)
@@ -645,6 +828,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		row := image.Rect(0, y, listW, y+rowH)
 		if idx == gp.sel {
 			fill(gtx, row, tok().Selection)
+			s.gp.selRow = row
 		}
 		if r.header {
 			var name, act string
@@ -681,7 +865,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		}
 		zone(row, func() { gp.sel = idx })
 		rr := r
-		zone(image.Rect(0, y, pad+boxW+gtx.Dp(4), y+rowH), func() { gp.sel = idx; s.gitToggleStage(rr) })
+		gp.zones = append(gp.zones, zoneOf(image.Rect(0, y, pad+boxW+gtx.Dp(4), y+rowH), func() { gp.sel = idx; s.gitToggleStage(rr) }))
 		cx := pad + boxW + gtx.Dp(8)
 		text(cx, y, gtx.Dp(14), string(rune(r.e.Code)), gitCodeColour(r.e.Code))
 		name := r.e.Path
@@ -695,11 +879,33 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 	}
 
 	// The commit box at the right.
-	fill(gtx, image.Rect(listW, top, listW+1, top+gitRows*rowH), tok().Border)
+	fill(gtx, image.Rect(listW, top, listW+1, top+gp.nlist()*rowH), tok().Border)
 	bx := listW + pad
 	bw := w - bx - pad
 	text(bx, top, bw, s.tr.T("git_message_label"), tok().TextSecondary)
-	er := image.Rect(bx, top+rowH, bx+bw, top+(gitRows-1)*rowH-gtx.Dp(2))
+	canCommit := gp.st != nil
+	commitLabel := s.tr.T("git_btn_commit")
+	if s.gitCommitAll() {
+		commitLabel = s.tr.T("git_btn_commit_all")
+	}
+	amendLabel := s.tr.T("git_amend_off")
+	if gp.amend {
+		amendLabel = s.tr.T("git_amend_on")
+	}
+	items := []gitFootBtn{
+		{commitLabel, canCommit, s.gitCommit},
+		{s.tr.T("git_btn_commit_push"), canCommit, s.gitCommitPush},
+		{amendLabel, true, s.gitToggleAmend},
+	}
+	// The buttons wrap into more rows below the message box when the pane
+	// is narrow.
+	widths := make([]int, len(items))
+	for i, it := range items {
+		widths[i] = s.btnW(gtx, btnSpec{label: it.label, size: kit.Small})
+	}
+	brow, nrows := wrapRows(widths, gtx.Dp(4), bw)
+	nrows = min(nrows, max(gp.nlist()-3, 1))
+	er := image.Rect(bx, top+rowH, bx+bw, top+(gp.nlist()-nrows)*rowH-gtx.Dp(2))
 	fill(gtx, er, tok().Raised)
 	func() {
 		defer op.Offset(er.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops).Pop()
@@ -711,19 +917,15 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		m.Color = tok().Text
 		m.Layout(g)
 	}()
-	by := top + (gitRows-1)*rowH
-	canCommit := gp.st != nil
-	commitLabel := s.tr.T("git_btn_commit")
-	if s.gitCommitAll() {
-		commitLabel = s.tr.T("git_btn_commit_all")
+	x := bx
+	for i, it := range items {
+		if i > 0 && brow[i] != brow[i-1] {
+			x = bx
+		}
+		gp.drawAmend = i == len(items)-1
+		x = button(x, top+(gp.nlist()-nrows+min(brow[i], nrows-1))*rowH, it.label, it.on, it.act)
+		gp.drawAmend = false
 	}
-	x := button(bx, by, commitLabel, canCommit, s.gitCommit)
-	x = button(x, by, s.tr.T("git_btn_commit_push"), canCommit, s.gitCommitPush)
-	label := s.tr.T("git_amend_off")
-	if gp.amend {
-		label = s.tr.T("git_amend_on")
-	}
-	button(x, by, label, true, func() { gp.amend = !gp.amend })
 }
 
 // gitLayoutBranches draws the branches.
@@ -733,7 +935,11 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 	vis := gp.visibleRows()
 	gp.btop = min(max(gp.btop, 0), max(len(gp.branches)-vis, 0))
 	if len(gp.branches) == 0 {
-		text(pad, top, w-2*pad, s.tr.T("git_no_branches"), tok().TextSecondary)
+		msg := s.tr.T("git_no_branches")
+		if !gp.branchesRead {
+			msg = s.tr.T("git_branches_loading")
+		}
+		text(pad, top, w-2*pad, msg, tok().TextSecondary)
 	}
 	for i := 0; i < vis && gp.btop+i < len(gp.branches); i++ {
 		idx := gp.btop + i
@@ -742,6 +948,7 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.bsel {
 			fill(gtx, row, tok().Selection)
+			s.gp.selRow = row
 		}
 		zone(row, func() { gp.bsel = idx })
 		mark := " "
@@ -766,18 +973,7 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 	}
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
-	x := pad
-	has := gp.bsel < len(gp.branches)
-	x = button(x, by, s.tr.T("git_btn_switch"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, func() { s.gitActivate() })
-	x = button(x, by, s.tr.T("git_btn_new_branch"), true, s.gitNewBranch)
-	x = button(x, by, s.tr.T("git_btn_merge"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, s.gitMergeSelected)
-	x = button(x, by, s.tr.T("git_btn_rebase"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, s.gitRebaseSelected)
-	x = button(x, by, s.tr.T("git_btn_history_of"), has, s.gitHistoryOf)
-	button(x, by, s.tr.T("git_btn_delete_branch"), s.gitCanDeleteBranch(), func() {
-		if gp.bsel < len(gp.branches) {
-			s.gitDeleteBranch(gp.branches[gp.bsel])
-		}
-	})
+	s.gitFootButtons(gtx, by, w, button)
 }
 
 // gitCanDeleteBranch says the selected branch may be deleted: it is a local
@@ -828,6 +1024,7 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 		row := image.Rect(0, y, listW, y+rowH)
 		if idx == gp.csel {
 			fill(gtx, row, tok().Selection)
+			s.gp.selRow = row
 		}
 		zone(row, func() { gp.csel = idx })
 		x := pad
@@ -857,8 +1054,11 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 			row := image.Rect(fx, y, fx+filesW, y+rowH)
 			if idx == hd.sel {
 				fill(gtx, row, tok().Selection)
+				s.gp.selRow = row
 			}
-			zone(row, func() { hd.selectEntry(idx, vis) })
+			fz := zoneOf(row, func() { hd.selectEntry(idx, vis) })
+			fz.arg = gitZoneFile
+			gp.zones = append(gp.zones, fz)
 			if idx == 0 {
 				text(fx+pad, y, filesW-2*pad, s.tr.T("git_hist_message"), tok().Text)
 				continue
@@ -886,15 +1086,9 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 	}
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
-	x := button(pad, by, s.tr.T("git_btn_show_commit"), len(gp.commits) > 0, s.gitActivate)
-	x = button(x, by, s.tr.T("git_btn_open_file_diff"), len(gp.hd.lines()) > 0, s.gitOpenHistFile)
-	x = button(x, by, s.tr.T("git_btn_more"), gp.moreCommits, s.gitMoreCommits)
-	has := len(gp.commits) > 0
-	x = button(x, by, s.tr.T("git_btn_pick"), has && gp.histRef != "", func() { s.gitPickSelected(false) })
-	x = button(x, by, s.tr.T("git_btn_revert"), has && gp.histRef == "", func() { s.gitPickSelected(true) })
+	x, ly := s.gitFootButtons(gtx, by, w, button)
 	if gp.histRef != "" {
-		x = button(x, by, s.tr.T("git_btn_hist_current"), true, func() { s.gitSetHistoryRef("") })
-		text(x+pad, by, max(w-x-2*pad, 0), s.tr.TF("git_hist_of", map[string]any{"Name": gp.histRef}), tok().Symbol)
+		text(x+pad, ly, max(w-x-2*pad, 0), s.tr.TF("git_hist_of", map[string]any{"Name": gp.histRef}), tok().Symbol)
 	}
 }
 
@@ -939,6 +1133,7 @@ func (s *state) gitLayoutTags(gtx layout.Context, top, w int, text gitTextFn, bu
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.tsel {
 			fill(gtx, row, tok().Selection)
+			s.gp.selRow = row
 		}
 		zone(row, func() { gp.tsel = idx })
 		kind := s.tr.T("git_tag_light")
@@ -952,9 +1147,7 @@ func (s *state) gitLayoutTags(gtx layout.Context, top, w int, text gitTextFn, bu
 	}
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
-	x := button(pad, by, s.tr.T("git_btn_new_tag"), true, s.gitNewTag)
-	x = button(x, by, s.tr.T("git_btn_delete_tag"), len(gp.tags) > 0, s.gitDeleteTag)
-	button(x, by, s.tr.T("git_btn_push_tags"), true, s.gitPushTags)
+	s.gitFootButtons(gtx, by, w, button)
 }
 
 // gitLayoutStash draws the stash.
@@ -973,6 +1166,7 @@ func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, b
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.ssel {
 			fill(gtx, row, tok().Selection)
+			s.gp.selRow = row
 		}
 		zone(row, func() { gp.ssel = idx })
 		text(pad, y, gtx.Dp(80), "stash@{"+itoa(st.Index)+"}", tok().Symbol)
@@ -980,12 +1174,7 @@ func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, b
 	}
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
-	has := len(gp.stashes) > 0
-	x := button(pad, by, s.tr.T("git_btn_stash_quick"), true, s.gitStashQuick)
-	x = button(x, by, s.tr.T("git_btn_stash_new"), true, s.gitStashNew)
-	x = button(x, by, s.tr.T("git_btn_stash_apply"), has, func() { s.gitStashOp("apply") })
-	x = button(x, by, s.tr.T("git_btn_stash_pop"), has, func() { s.gitStashOp("pop") })
-	button(x, by, s.tr.T("git_btn_drop_stash"), has, func() { s.gitStashOp("drop") })
+	s.gitFootButtons(gtx, by, w, button)
 }
 
 // gitLayoutModules draws the submodules.
@@ -1004,6 +1193,7 @@ func (s *state) gitLayoutModules(gtx layout.Context, top, w int, text gitTextFn,
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.msel {
 			fill(gtx, row, tok().Selection)
+			s.gp.selRow = row
 		}
 		zone(row, func() { gp.msel = idx })
 		state, col := s.tr.T("git_mod_ok"), tok().TextSecondary
@@ -1022,8 +1212,163 @@ func (s *state) gitLayoutModules(gtx layout.Context, top, w int, text gitTextFn,
 	}
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
-	x := button(pad, by, s.tr.T("git_btn_mod_update"), true, func() { s.gitSubmodules(false) })
-	x = button(x, by, s.tr.T("git_btn_mod_update_all"), true, func() { s.gitSubmodules(true) })
-	x = button(x, by, s.tr.T("git_btn_mod_add"), true, s.gitSubmoduleAdd)
-	button(x, by, s.tr.T("git_btn_mod_remove"), len(gp.mods) > 0, s.gitSubmoduleRemove)
+	s.gitFootButtons(gtx, by, w, button)
+}
+
+// gitHeadBtn is an operation button of the header.
+type gitHeadBtn struct {
+	label string
+	on    bool
+	act   func()
+	cmd   ide.Command // the command whose key the tooltip shows, if any
+}
+
+// gitFootBtn is a button of the row under a list.
+type gitFootBtn struct {
+	label string
+	on    bool
+	act   func()
+}
+
+// wrapRows puts items of the given widths, gap apart, into rows no wider
+// than avail (an item wider than that gets a row of its own). It returns
+// each item's row and the number of rows (at least 1).
+func wrapRows(widths []int, gap, avail int) ([]int, int) {
+	rows := make([]int, len(widths))
+	row, x := 0, 0
+	for i, w := range widths {
+		if x > 0 && x+w > avail {
+			row++
+			x = 0
+		}
+		rows[i] = row
+		x += w + gap
+	}
+	return rows, row + 1
+}
+
+// wrapExtra is how many rows beyond the first the items need.
+func wrapExtra(widths []int, gap, avail int) int {
+	_, n := wrapRows(widths, gap, avail)
+	return n - 1
+}
+
+// gitFootItems are the buttons under the list of the current tab (every tab
+// but the changes, whose buttons sit under the message box).
+func (s *state) gitFootItems() []gitFootBtn {
+	gp := &s.gp
+	switch gp.tab {
+	case gitTabBranches:
+		has := gp.bsel < len(gp.branches)
+		other := has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current
+		return []gitFootBtn{
+			{s.tr.T("git_btn_switch"), other, func() { s.gitActivate() }},
+			{s.tr.T("git_btn_new_branch"), true, s.gitNewBranch},
+			{s.tr.T("git_btn_merge"), other, s.gitMergeSelected},
+			{s.tr.T("git_btn_rebase"), other, s.gitRebaseSelected},
+			{s.tr.T("git_btn_history_of"), has, s.gitHistoryOf},
+			{s.tr.T("git_btn_delete_branch"), s.gitCanDeleteBranch(), func() {
+				if gp.bsel < len(gp.branches) {
+					s.gitDeleteBranch(gp.branches[gp.bsel])
+				}
+			}},
+		}
+	case gitTabTags:
+		return []gitFootBtn{
+			{s.tr.T("git_btn_new_tag"), true, s.gitNewTag},
+			{s.tr.T("git_btn_delete_tag"), len(gp.tags) > 0, s.gitDeleteTag},
+			{s.tr.T("git_btn_push_tags"), true, s.gitPushTags},
+		}
+	case gitTabStash:
+		has := len(gp.stashes) > 0
+		return []gitFootBtn{
+			{s.tr.T("git_btn_stash_quick"), true, s.gitStashQuick},
+			{s.tr.T("git_btn_stash_new"), true, s.gitStashNew},
+			{s.tr.T("git_btn_stash_apply"), has, func() { s.gitStashOp("apply") }},
+			{s.tr.T("git_btn_stash_pop"), has, func() { s.gitStashOp("pop") }},
+			{s.tr.T("git_btn_drop_stash"), has, func() { s.gitStashOp("drop") }},
+		}
+	case gitTabModules:
+		return []gitFootBtn{
+			{s.tr.T("git_btn_mod_update"), true, func() { s.gitSubmodules(false) }},
+			{s.tr.T("git_btn_mod_update_all"), true, func() { s.gitSubmodules(true) }},
+			{s.tr.T("git_btn_mod_add"), true, s.gitSubmoduleAdd},
+			{s.tr.T("git_btn_mod_remove"), len(gp.mods) > 0, s.gitSubmoduleRemove},
+		}
+	case gitTabHistory:
+		has := len(gp.commits) > 0
+		items := []gitFootBtn{
+			{s.tr.T("git_btn_show_commit"), has, s.gitActivate},
+			{s.tr.T("git_btn_open_file_diff"), len(gp.hd.lines()) > 0, s.gitOpenHistFile},
+			{s.tr.T("git_btn_more"), gp.moreCommits, s.gitMoreCommits},
+			{s.tr.T("git_btn_pick"), has && gp.histRef != "", func() { s.gitPickSelected(false) }},
+			{s.tr.T("git_btn_revert"), has && gp.histRef == "", func() { s.gitPickSelected(true) }},
+		}
+		if gp.histRef != "" {
+			items = append(items, gitFootBtn{s.tr.T("git_btn_hist_current"), true, func() { s.gitSetHistoryRef("") }})
+		}
+		return items
+	}
+	return nil
+}
+
+func (s *state) gitFootWidths(gtx layout.Context) []int {
+	items := s.gitFootItems()
+	w := make([]int, len(items))
+	for i, it := range items {
+		w[i] = s.btnW(gtx, btnSpec{label: it.label, size: kit.Small})
+	}
+	return w
+}
+
+// gitFootButtons draws the buttons under the list, wrapped into rows from
+// by down. It returns the right edge of the last one and the y of its row.
+func (s *state) gitFootButtons(gtx layout.Context, by, w int, button gitButtonFn) (int, int) {
+	pad := gtx.Dp(8)
+	items := s.gitFootItems()
+	widths := s.gitFootWidths(gtx)
+	rows, _ := wrapRows(widths, gtx.Dp(4), w-pad)
+	x, y := pad, by
+	for i, it := range items {
+		if i > 0 && rows[i] != rows[i-1] {
+			x = pad
+		}
+		y = by + rows[i]*s.gp.rowH
+		x = button(x, y, it.label, it.on, it.act)
+	}
+	return x, y
+}
+
+// spy reports a drawn rectangle to a test.
+func (gp *gitPanel) spy(kind string, r image.Rectangle) {
+	if gitRectSpy != nil {
+		gitRectSpy(kind, r)
+	}
+}
+
+// gitRectSpy, when set (tests only), sees the rectangle of every tab,
+// button and text the panel draws.
+var gitRectSpy func(kind string, r image.Rectangle)
+
+// wrapWords breaks txt at spaces into lines no wider than w (a word wider
+// than that stays whole on a line of its own).
+func (s *state) wrapWords(gtx layout.Context, txt string, w int) []string {
+	var lines []string
+	cur := ""
+	for _, word := range strings.Fields(txt) {
+		try := word
+		if cur != "" {
+			try = cur + " " + word
+		}
+		if cur != "" && s.textW(gtx, try, shellTextSp) > w {
+			lines = append(lines, cur)
+			cur = word
+			continue
+		}
+		cur = try
+	}
+	if cur != "" {
+		lines = append(lines, cur)
+	}
+	return lines
 }

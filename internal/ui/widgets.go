@@ -174,6 +174,10 @@ var textSpy func(string)
 // its position (in the transform of the caller).
 var textPosSpy func(string, image.Point)
 
+// textClipSpy (tests) is told of every text drawn into a width it does not
+// fit, so Gio would cut it with an ellipsis.
+var textClipSpy func(string)
+
 // drawText draws one line of text with its top left at p, clipped to maxW
 // pixels wide (the whole text when maxW <= 0). It returns the width drawn.
 func (s *state) drawText(gtx layout.Context, p image.Point, txt string, size unit.Sp, c color.NRGBA, maxW int) int {
@@ -186,20 +190,23 @@ func (s *state) drawText(gtx layout.Context, p image.Point, txt string, size uni
 	if textSpy != nil {
 		textSpy(txt)
 	}
+	if textClipSpy != nil && maxW > 0 && s.textW(gtx, txt, size) > maxW {
+		textClipSpy(txt)
+	}
 	lb := material.Label(s.th, size, txt)
 	lb.Color, lb.MaxLines = c, 1
 	g := gtx
 	g.Constraints.Min = image.Point{}
-	if maxW > 0 {
-		g.Constraints.Max = image.Pt(maxW, 1<<16)
-	} else {
-		g.Constraints.Max = image.Pt(1<<20, 1<<16)
+	// The label's area is the box it is laid out in (the semantic tree takes
+	// its bounds from it): keep that box the size of the line, not 1<<20 wide.
+	box := image.Pt(maxW, s.lineBox(gtx, size))
+	if maxW <= 0 {
+		box.X = s.textW(gtx, txt, size) + 2
 	}
+	g.Constraints.Max = box
 	defer op.Offset(p).Push(gtx.Ops).Pop()
 	var w int
-	if maxW > 0 {
-		defer clip.Rect{Max: image.Pt(maxW, 1<<16)}.Push(gtx.Ops).Pop()
-	}
+	defer clip.Rect{Max: box}.Push(gtx.Ops).Pop()
 	w = lb.Layout(g).Size.X
 	return w
 }
@@ -207,6 +214,12 @@ func (s *state) drawText(gtx layout.Context, p image.Point, txt string, size uni
 // textH is the line height of the shell text in pixels.
 func (s *state) textH(gtx layout.Context, size unit.Sp) int {
 	return gtx.Sp(size) + gtx.Sp(size)/3
+}
+
+// lineBox is the height of the box a line of text is laid out in: room for
+// the line and for glyphs that reach past it.
+func (s *state) lineBox(gtx layout.Context, size unit.Sp) int {
+	return gtx.Sp(size)*3/2 + 2
 }
 
 // vcenter returns the y that centres a line of text in a row of height h.

@@ -339,6 +339,20 @@ func (c *Client) Diff(ctx context.Context, paths []string, staged bool) (string,
 	return Printable2(res.Stdout), res.Truncated, nil
 }
 
+// DiffHead returns the unified diff of a path in the work tree against HEAD.
+func (c *Client) DiffHead(ctx context.Context, path string) (string, bool, error) {
+	if err := ValidPath(path); err != nil {
+		return "", false, err
+	}
+	args := append([]string{"diff"}, diffFlags...)
+	args = append(args, "HEAD", "--", path)
+	res, err := c.Run(ctx, RunOpts{Limit: MaxDiffBytes, ReadOnly: true, Literal: true}, args...)
+	if err != nil {
+		return "", false, err
+	}
+	return Printable2(res.Stdout), res.Truncated, nil
+}
+
 // MaxUntrackedBytes bounds the file a diff of an untracked file reads.
 const MaxUntrackedBytes = 256 << 10
 

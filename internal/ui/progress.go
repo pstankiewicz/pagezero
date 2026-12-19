@@ -66,6 +66,21 @@ func (s *state) tasks() []task {
 		}
 		out = append(out, t)
 	}
+	if c := &s.pcmp; c.running {
+		done, total := c.done.Load(), c.total.Load()
+		t := task{id: "packcmp", label: s.tr.TF("task_packcmp", map[string]any{"Name": c.name()}), frac: -1, cancel: c.stop}
+		if total > 0 {
+			t.frac = float64(done) / float64(total)
+		}
+		out = append(out, t)
+	}
+	if a := &s.anim; a.running {
+		frac := -1.0
+		if a.totalMs > 0 {
+			frac = min(float64(a.elapsedMs.Load())/float64(a.totalMs), 1)
+		}
+		out = append(out, task{id: "capture", label: s.tr.TF("task_capture", map[string]any{"Frames": s.animFrames(int(a.frames.Load()))}), frac: frac, cancel: s.askAnimCancel})
+	}
 	if h := &s.sid.hv; h.state == hvscBuilding {
 		out = append(out, task{id: "hvsc", label: s.tr.TF("sid_hv_indexing", map[string]any{"N": h.progress.Load()}), frac: -1, cancel: s.hvscRelease})
 	}

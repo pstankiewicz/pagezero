@@ -53,9 +53,9 @@ func (s *state) viceBarFrame() {
 		return
 	}
 	x := s.xtInit()
-	env := extools.Env{Settings: s.userSettings(), GOOS: x.goos}
-	check := x.check
+	check, goos := x.check, x.goos
 	go func() {
+		env := extools.Env{Settings: s.loadSettingsFile(), GOOS: goos}
 		defer func() { _ = recover() }()
 		st := check(context.Background(), t, env)
 		s.xtPost(func() { s.viceChecked(st) })

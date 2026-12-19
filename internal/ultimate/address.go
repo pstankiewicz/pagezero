@@ -1,7 +1,6 @@
 package ultimate
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -26,61 +25,61 @@ const maxAddress = 255
 func ParseAddress(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return "", errors.New("ultimate: no address")
+		return "", ErrNoAddress
 	}
 	if len(s) > maxAddress {
-		return "", errors.New("ultimate: the address is too long")
+		return "", fmt.Errorf("%w: %s", ErrBadAddress, "the address is too long")
 	}
 	for _, r := range s {
 		if r < 0x21 || r > 0x7e {
-			return "", errors.New("ultimate: the address has a space, control or non-ASCII character")
+			return "", fmt.Errorf("%w: %s", ErrBadAddress, "the address has a space, control or non-ASCII character")
 		}
 	}
 	if i := strings.Index(s, "://"); i >= 0 {
 		if !strings.EqualFold(s[:i], "http") {
-			return "", errors.New("ultimate: only http addresses are supported")
+			return "", fmt.Errorf("%w: %s", ErrBadAddress, "only http addresses are supported")
 		}
 		s = s[i+3:]
 	}
 	if strings.ContainsAny(s, "/\\?#@%") {
-		return "", errors.New("ultimate: the address must be a host or host:port, without credentials or a path")
+		return "", fmt.Errorf("%w: %s", ErrBadAddress, "the address must be a host or host:port, without credentials or a path")
 	}
 	host, port := s, DefaultPort
 	if strings.HasPrefix(s, "[") {
 		end := strings.IndexByte(s, ']')
 		if end < 0 {
-			return "", errors.New("ultimate: bad IPv6 address")
+			return "", fmt.Errorf("%w: %s", ErrBadAddress, "bad IPv6 address")
 		}
 		host = s[1:end]
 		if rest := s[end+1:]; rest != "" {
 			if rest[0] != ':' {
-				return "", errors.New("ultimate: bad address")
+				return "", fmt.Errorf("%w: %s", ErrBadAddress, "bad address")
 			}
 			port = rest[1:]
 		}
 		if a, err := netip.ParseAddr(host); err != nil || !a.Is6() {
-			return "", errors.New("ultimate: bad IPv6 address")
+			return "", fmt.Errorf("%w: %s", ErrBadAddress, "bad IPv6 address")
 		}
 	} else if i := strings.LastIndexByte(s, ':'); i >= 0 {
 		if strings.Count(s, ":") > 1 {
-			return "", errors.New("ultimate: an IPv6 address needs square brackets")
+			return "", fmt.Errorf("%w: %s", ErrBadAddress, "an IPv6 address needs square brackets")
 		}
 		host, port = s[:i], s[i+1:]
 	}
 	if host == "" {
-		return "", errors.New("ultimate: no host in the address")
+		return "", fmt.Errorf("%w: %s", ErrBadAddress, "no host in the address")
 	}
 	n, err := strconv.Atoi(port)
 	if err != nil || n < 1 || n > 65535 || len(port) > 5 {
-		return "", fmt.Errorf("ultimate: bad port %q", port)
+		return "", fmt.Errorf("%w %q", ErrBadPort, port)
 	}
 	port = strconv.Itoa(n)
 	if a, err := netip.ParseAddr(host); err == nil {
 		if !lanAddr(a) {
-			return "", errors.New("ultimate: the address is not on the local network")
+			return "", ErrNotLocal
 		}
 	} else if !validHostName(host) {
-		return "", errors.New("ultimate: bad host name")
+		return "", fmt.Errorf("%w: %s", ErrBadAddress, "bad host name")
 	}
 	return net.JoinHostPort(host, port), nil
 }

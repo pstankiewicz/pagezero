@@ -1,0 +1,129 @@
+id: collision
+order: 50
+title.en: Sprite collisions: registers and bounding box
+title.pl: Kolizje sprite'ów: rejestry i prostokąt kolizji
+summary.en: Reads and keeps the VIC collision registers, asks per sprite, and checks two boxes for overlap.
+summary.pl: Czyta i zachowuje rejestry kolizji VIC, pyta o pojedynczego sprite'a i sprawdza nakładanie się dwóch prostokątów.
+tags: sprite, collision, vic-ii
+zp: size=10 default=$f0
+zpnote.en: +0 col_ss, +1 col_sb (the registers as read), +2 to +9 the two boxes: ax, aw, bx, bw, ay, ah, by, bh.
+zpnote.pl: +0 col_ss, +1 col_sb (rejestry tak, jak odczytano), +2 do +9 dwa prostokąty: ax, aw, bx, bw, ay, ah, by, bh.
+
+== help.en
+The VIC-II records two kinds of collision. $D01E has bit n set when sprite n touched another sprite, $D01F when sprite n touched a background character (text pixels or bitmap pixels that are not the background colour). Both are latches: reading clears them, so the program must read each register once per frame and keep the value. col_read does that. A hit is recorded when any pixel overlaps, also pixels of the sprite that are drawn behind the background and also sprites outside the visible window.
+
+col_check asks about one sprite: A bit 0 is set for a sprite-sprite hit, bit 1 for a sprite-background hit, and the Z flag is set when there is neither. Because a latch only says that a sprite hit something, use it to find out that a collision happened and a box check to find out which pair.
+
+col_box is the cheap test for the "which pair" question. Put the left edge and width of box A and of box B in the zero page, then the top edge and height; it sets the carry when they overlap (touching edges do not count). It works with 8 bit values, so a position and its size must not pass 255; for X coordinates above 255 halve them first. A size of 0 is not a box.
+== help.pl
+VIC-II zapisuje dwa rodzaje kolizji. W $D01E bit n jest ustawiony, gdy sprite n dotknął innego sprite'a, a w $D01F, gdy sprite n dotknął znaku tła (punktów tekstu lub bitmapy innych niż kolor tła). Oba to zatrzaski: odczyt je zeruje, więc program musi czytać każdy rejestr raz na ramkę i zachować wartość. Robi to col_read. Trafienie jest zapisywane przy nałożeniu się dowolnego punktu, także punktów sprite'a rysowanych za tłem i sprite'ów poza widocznym oknem.
+
+col_check pyta o jednego sprite'a: bit 0 A jest ustawiony przy trafieniu sprite-sprite, bit 1 przy trafieniu sprite-tło, a flaga Z jest ustawiona, gdy nie ma żadnego. Zatrzask mówi tylko, że sprite w coś trafił, więc użyj go, by dowiedzieć się, że kolizja zaszła, a sprawdzenia prostokątów, by dowiedzieć się, która para.
+
+col_box to tani test na pytanie "która para". Wpisz do zero page lewy brzeg i szerokość prostokąta A i B, potem górny brzeg i wysokość; ustawia carry, gdy się nakładają (zetknięcie brzegami się nie liczy). Pracuje na wartościach 8-bitowych, więc położenie i rozmiar nie mogą przekroczyć 255; współrzędne X powyżej 255 najpierw podziel przez dwa. Rozmiar 0 nie jest prostokątem.
+
+== routine col_read
+clobbers: A
+in.en: nothing
+in.pl: nic
+out.en: col_ss = $D01E and col_sb = $D01F as read (both registers are cleared by the read)
+out.pl: col_ss = $D01E i col_sb = $D01F tak, jak odczytano (odczyt zeruje oba rejestry)
+cycles: 20 | read both registers | always | zawsze
+
+== routine col_check
+clobbers: A, Y
+in.en: X = sprite number 0 to 7
+in.pl: X = numer sprite'a 0 do 7
+out.en: A bit 0 = hit another sprite, bit 1 = hit the background; Z set when neither
+out.pl: A bit 0 = trafił w innego sprite'a, bit 1 = trafił w tło; Z ustawione, gdy żadne
+cycles: 34 | both hits | both | oba
+cycles: 30 | no hit | none | żadnego
+
+== routine col_box
+clobbers: A
+in.en: the two boxes in the zero page: ax, aw, bx, bw (X axis), ay, ah, by, bh (Y axis)
+in.pl: dwa prostokąty w zero page: ax, aw, bx, bw (oś X), ay, ah, by, bh (oś Y)
+out.en: carry set when the boxes overlap, clear when they do not
+out.pl: carry ustawione, gdy prostokąty się nakładają, wyczyszczone, gdy nie
+cycles: 36 | overlap | overlap | nakładają się
+cycles: 35 | miss on the X axis | miss in X | pudło w X
+cycles: 49 | miss on the Y axis | miss in Y | pudło w Y
+
+== code
+col_zp = @ZP@
+col_ss = col_zp          ; sprite-sprite latch as read
+col_sb = col_zp+1        ; sprite-background latch as read
+col_ax = col_zp+2        ; box A: left edge, width
+col_aw = col_zp+3
+col_bx = col_zp+4        ; box B: left edge, width
+col_bw = col_zp+5
+col_ay = col_zp+6        ; box A: top edge, height
+col_ah = col_zp+7
+col_by = col_zp+8        ; box B: top edge, height
+col_bh = col_zp+9
+
+col_read
+        lda $d01e        ; reading clears the latches
+        sta col_ss
+        lda $d01f
+        sta col_sb
+        rts
+
+col_check                ; X = sprite
+        ldy #0
+        lda col_ss
+        and col_bit,x
+        beq col_c1
+        iny
+col_c1
+        lda col_sb
+        and col_bit,x
+        beq col_c2
+        iny
+        iny
+col_c2
+        tya              ; sets Z
+        rts
+
+col_box                  ; carry = the boxes overlap
+        lda col_bx       ; B starts inside A?
+        sec
+        sbc col_ax
+        cmp col_aw
+        bcc col_xok
+        lda col_ax       ; A starts inside B?
+        sec
+        sbc col_bx
+        cmp col_bw
+        bcs col_no
+col_xok
+        lda col_by
+        sec
+        sbc col_ay
+        cmp col_ah
+        bcc col_yes
+        lda col_ay
+        sec
+        sbc col_by
+        cmp col_bh
+        bcs col_no
+col_yes
+        sec
+        rts
+col_no
+        clc
+        rts
+
+col_bit
+        .byte $01,$02,$04,$08,$10,$20,$40,$80
+
+== test
+; @test "read both registers" call col_read mem[$d01e]=$0c mem[$d01f]=$30 expect mem[col_ss]=$0c,$30 cycles=20
+; @test "both hits" call col_check x=2 mem[col_ss]=$04,$04 expect a=3 z=0 cycles=34
+; @test "no hit" call col_check x=1 mem[col_ss]=$04,$04 expect a=0 z=1 cycles=30
+; @test "background hit only" call col_check x=7 mem[col_ss]=$00,$80 expect a=2 z=0
+; @test "overlap" call col_box mem[col_ax]=10,8,14,8,20,8,24,8 expect c=1 cycles=36
+; @test "miss on the X axis" call col_box mem[col_ax]=10,8,18,8,20,8,24,8 expect c=0 cycles=35
+; @test "miss on the Y axis" call col_box mem[col_ax]=10,8,14,8,20,8,28,8 expect c=0 cycles=49
+; @test "B inside A" call col_box mem[col_ax]=10,20,14,4,20,20,24,4 expect c=1
+; @test "A right of B" call col_box mem[col_ax]=30,8,26,8,20,8,24,8 expect c=1

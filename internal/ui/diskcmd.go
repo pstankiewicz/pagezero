@@ -169,7 +169,11 @@ func (s *state) saveDiskModel(d *diskModel) bool {
 	if !d.modified() {
 		return true
 	}
-	if err := d.save(); err != nil {
+	b := s.diskSubject(d)
+	if s.binSaveAsks(b) {
+		return false
+	}
+	if err := s.binWrite(b, d.save); err != nil {
 		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(d.path), "Err": s.osErrText(err)})
 		return false
 	}

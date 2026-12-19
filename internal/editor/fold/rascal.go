@@ -89,7 +89,7 @@ func (m *machine) closePas(i int) {
 		e := m.hints[n-1]
 		if e.kind == kPasProc || e.kind == kPasBlock {
 			m.hints = m.hints[:n-1]
-			m.emit(e.start, i-1)
+			m.emit(e.start, i-1, e.kind)
 		}
 	}
 }

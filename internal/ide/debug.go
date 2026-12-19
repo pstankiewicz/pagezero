@@ -147,12 +147,17 @@ type Debug struct {
 	basic  bool
 	notify func() // the controller publishes the new status
 
+	wmu     sync.Mutex // the memory writes wait here, in the order they were asked for
+	wqueue  []func(ctx context.Context) error
+	wactive bool
+
 	mu         sync.Mutex
 	state      debugger.State
 	stop       *debugger.Stop
 	gen        uint64
 	err        string
 	logs       []string
+	logTotal   uint64 // logpoint lines ever written (logs keeps the newest)
 	closed     bool
 	charROM    []byte
 	histN      int          // instructions of history to read; 0: the default
@@ -231,6 +236,23 @@ func (d *Debug) Logs() []string {
 	return append([]string(nil), d.logs...)
 }
 
+// LogsSince returns the logpoint lines written after the first n ever
+// written (those the window of Logs still holds) and the number written so
+// far; pass that number to the next call. A reader that polls often sees
+// every line once.
+func (d *Debug) LogsSince(n uint64) ([]string, uint64) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	first := d.logTotal - uint64(len(d.logs))
+	if n < first {
+		n = first
+	}
+	if n >= d.logTotal {
+		return nil, d.logTotal
+	}
+	return append([]string(nil), d.logs[n-first:]...), d.logTotal
+}
+
 // Info is the debug information of the build being debugged; nil for none.
 func (d *Debug) Info() *debuginfo.Info { return d.dinfo() }
 
@@ -257,6 +279,7 @@ func (d *Debug) events() {
 			d.gen++
 		case debugger.EventLog:
 			d.logs = append(d.logs, clip(ev.Message))
+			d.logTotal++
 			if n := len(d.logs); n > maxLogLines {
 				d.logs = append([]string(nil), d.logs[n-maxLogLines:]...)
 			}
@@ -335,6 +358,42 @@ func (d *Debug) do(f func(ctx context.Context) error) {
 	}()
 }
 
+// doOrdered is do for calls that must reach the machine in the order they
+// were made (memory writes): one goroutine takes them one after the other.
+func (d *Debug) doOrdered(f func(ctx context.Context) error) {
+	d.wmu.Lock()
+	d.wqueue = append(d.wqueue, f)
+	start := !d.wactive
+	d.wactive = true
+	d.wmu.Unlock()
+	if !start {
+		return
+	}
+	go func() {
+		for {
+			d.wmu.Lock()
+			if len(d.wqueue) == 0 {
+				d.wactive = false
+				d.wmu.Unlock()
+				return
+			}
+			next := d.wqueue[0]
+			d.wqueue = d.wqueue[1:]
+			d.wmu.Unlock()
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						d.fail(fmt.Errorf("internal error: %v", r))
+					}
+				}()
+				ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+				defer cancel()
+				d.fail(next(ctx))
+			}()
+		}
+	}()
+}
+
 // ---- running ----
 
 // Continue lets the program run.
@@ -399,6 +458,28 @@ func (d *Debug) StepOut() {
 		d.stepLine(debugger.StepOut)
 	default:
 		d.doRun(d.sess.StepOut)
+	}
+}
+
+// StepInstruction runs exactly one instruction, into a call or over it (a JSR
+// as a whole), even where Step Over and Step Into would go by source line.
+// In a BASIC program it is the same as the line steps. The debug adapter uses
+// it for the instruction granularity of a step.
+func (d *Debug) StepInstruction(over bool) {
+	mode := debugger.StepInto
+	if over {
+		mode = debugger.StepOver
+	}
+	if d.driveStep(mode) {
+		return
+	}
+	switch {
+	case d.basic:
+		d.doRun(d.sess.BasicStep)
+	case over:
+		d.doRun(d.sess.StepOver)
+	default:
+		d.doRun(d.sess.StepInto)
 	}
 }
 
@@ -496,7 +577,7 @@ func (d *Debug) SetRegister(name string, value uint16) {
 // WriteMemory writes bytes at addr in the CPU's view of memory.
 func (d *Debug) WriteMemory(addr uint16, data []byte) {
 	data = append([]byte(nil), data...)
-	d.do(func(ctx context.Context) error {
+	d.doOrdered(func(ctx context.Context) error {
 		err := d.sess.WriteMemory(ctx, debugger.BankCPU, addr, data)
 		d.mu.Lock()
 		d.gen++ // the panels read again, also after a failure: they show what is there
@@ -532,6 +613,17 @@ func (d *Debug) syncLocked(ctx context.Context) error {
 		if first == nil {
 			first = err
 		}
+	}
+	// refuse records a refused edit of a point that works in VICE: the old
+	// setting must not stay live, so the point is taken out and the
+	// breakpoint ends unverified, with the reason.
+	refuse := func(b Breakpoint, a *applied, err error) {
+		msg := clip(err.Error())
+		d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = msg })
+		if rerr := d.sess.RemovePoint(ctx, a.point); rerr != nil && !errors.Is(rerr, debugger.ErrNoSuchPoint) {
+			keep(rerr)
+		}
+		delete(d.applied, b.ID)
 	}
 	list := d.bps.List()
 	seen := map[int]bool{}
@@ -575,12 +667,11 @@ func (d *Debug) syncLocked(ctx context.Context) error {
 		}
 		if b.Condition != a.cond {
 			if err := d.sess.SetPointCondition(ctx, a.point, b.Condition); err != nil {
-				msg := clip(err.Error())
-				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = msg })
-			} else {
-				a.cond = b.Condition
-				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = "" })
+				refuse(b, a, err)
+				continue
 			}
+			a.cond = b.Condition
+			d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = "" })
 		}
 		if b.Ignore != a.ignore {
 			if err := d.sess.SetPointIgnore(a.point, b.Ignore); err != nil {
@@ -591,11 +682,10 @@ func (d *Debug) syncLocked(ctx context.Context) error {
 		}
 		if b.Log != a.log {
 			if err := d.sess.SetPointLog(a.point, b.Log); err != nil {
-				msg := clip(err.Error())
-				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = msg })
-			} else {
-				a.log = b.Log
+				refuse(b, a, err)
+				continue
 			}
+			a.log = b.Log
 		}
 		if b.Disabled != a.disabled {
 			if err := d.sess.SetPointEnabled(ctx, a.point, !b.Disabled); err != nil {

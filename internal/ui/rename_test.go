@@ -42,10 +42,10 @@ func TestRenameSymbolAcrossFilesAndUndo(t *testing.T) {
 	root := h.s.ws.Project.Root
 	h.at("util")
 	h.rename("helper")
-	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "2 use(s) in 2 file(s)") {
+	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "2 uses in 2 files") {
 		t.Fatalf("modal %+v status %q", h.s.modal, h.s.status)
 	}
-	h.s.modal.btns[0].act()
+	h.s.answerModal(0)
 	h.frame()
 	text := string(h.s.doc.Buf.Bytes())
 	if !strings.Contains(text, "jsr helper ; util here") || !strings.Contains(text, "\"util\"") {
@@ -55,7 +55,7 @@ func TestRenameSymbolAcrossFilesAndUndo(t *testing.T) {
 	if string(b) != "helper\tjsr shared\r\n\trts\r\nshared\trts\r\n" {
 		t.Errorf("closed file: %q", b)
 	}
-	if !strings.Contains(h.s.status, "Renamed util to helper: 2 use(s) in 2 file(s)") {
+	if !strings.Contains(h.s.status, "Renamed util to helper: 2 uses in 2 files") {
 		t.Errorf("status %q", h.s.status)
 	}
 	// One undo step brings the buffer back.
@@ -142,7 +142,7 @@ func TestRenameUndoRestoresClosedFiles(t *testing.T) {
 	root := h.s.ws.Project.Root
 	h.at("util")
 	h.rename("helper")
-	h.s.modal.btns[0].act()
+	h.s.answerModal(0)
 	h.frame()
 	if !h.s.bulkUndoAvailable() {
 		t.Fatal("no undo after the rename")
@@ -169,7 +169,7 @@ func TestRenameLocalLabel(t *testing.T) {
 	if h.s.modal == nil {
 		t.Fatalf("no confirmation, status %q", h.s.status)
 	}
-	h.s.modal.btns[0].act()
+	h.s.answerModal(0)
 	got := string(h.s.doc.Buf.Bytes())
 	if !strings.Contains(got, ".again\tdex\n\tbne .again\n\trts\nb") || strings.Count(got, ".loop") != 2 {
 		t.Errorf("text %q", got)
@@ -191,7 +191,7 @@ func TestRenameBasicX16AndBASIC65(t *testing.T) {
 	h.waitSymbols()
 	h.at("count=")
 	h.rename("qq")
-	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "2 use(s) in 1 file(s)") {
+	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "2 uses in 1 file") {
 		t.Fatalf("x16: modal %+v status %q", h.s.modal, h.s.status)
 	}
 	h = memProject(t, "en", map[string]string{"main.bas": "#dialect basic65\n10 let scare=1:sc=2\n"}, "main.bas")
@@ -228,10 +228,10 @@ func TestRenameBasicVariableAcrossFilesAndUndo(t *testing.T) {
 	root := h.s.ws.Project.Root
 	h.at("SC=SC")
 	h.rename("TT")
-	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "4 use(s) in 2 file(s)") || !strings.Contains(h.s.modal.msg, "SCARE") {
+	if h.s.modal == nil || !strings.Contains(h.s.modal.msg, "4 uses in 2 files") || !strings.Contains(h.s.modal.msg, "SCARE") {
 		t.Fatalf("modal %+v status %q", h.s.modal, h.s.status)
 	}
-	h.s.modal.btns[0].act()
+	h.s.answerModal(0)
 	h.frame()
 	want := "10 FORI=1TO3:TT=TT+I:NEXTI\n20 PRINT TT;SC$;\"SC\"\n"
 	if got := string(h.s.doc.Buf.Bytes()); got != want {

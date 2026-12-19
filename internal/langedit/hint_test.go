@@ -61,3 +61,23 @@ func TestBasicHintShowsKeywordInName(t *testing.T) {
 		t.Errorf("total: %q", got)
 	}
 }
+
+func TestBasicLineVars(t *testing.T) {
+	p, ok := For("basic", Env{Suffix: ".bas"}).(VarLister)
+	if !ok {
+		t.Fatal("basic does not list variables")
+	}
+	got := p.LineVars(buf("10 hero=lives+1:a$=name$:x%=a(3):hero=2\n20 print \"zz\":rem qq\n"), 0)
+	want := []string{"HE", "LI", "A$", "NA$", "X%"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("vars %v, want %v", got, want)
+	}
+	if got := p.LineVars(buf("10 hero=1\n20 print \"zz\":rem qq\n"), 1); len(got) != 0 {
+		t.Errorf("string and comment: %v", got)
+	}
+	if _, ok := For("sbasic", Env{Suffix: ".sbas"}).(VarLister); ok {
+		if got := For("sbasic", Env{Suffix: ".sbas"}).(VarLister).LineVars(buf("x=1\n"), 0); len(got) != 0 {
+			t.Errorf("structured BASIC: %v", got)
+		}
+	}
+}

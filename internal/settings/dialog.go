@@ -43,6 +43,12 @@ var ToolKeys = []ToolKey{
 	{"prog8c", "prog8c"},
 	{"trse", "trse"},
 	{"exomizer", "exomizer"},
+	{"tscrunch", "tscrunch"},
+	{"dali", "dali"},
+	{"zx0", "zx0"},
+	{"d64copy", "d64copy"},
+	{"cbmctrl", "cbmctrl"},
+	{"spindle", "spin"},
 	{"sidreloc", "sidreloc"},
 	{"clangd", "clangd"},
 	{"git", "git"},
@@ -95,6 +101,18 @@ func (s Settings) Tool(id string) string {
 		return t.Trse
 	case "exomizer":
 		return t.Exomizer
+	case "tscrunch":
+		return t.TSCrunch
+	case "dali":
+		return t.Dali
+	case "zx0":
+		return t.ZX0
+	case "d64copy":
+		return t.D64Copy
+	case "cbmctrl":
+		return t.CbmCtrl
+	case "spindle":
+		return t.Spindle
 	case "sidreloc":
 		return t.Sidreloc
 	case "clangd":
@@ -178,6 +196,14 @@ func SetDebugRaiseOnStop(path string, on bool) error {
 	})
 }
 
+// SetDebugInlineValues writes "inline_values" in the [debug] table, touching
+// only that line.
+func SetDebugInlineValues(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "debug", "inline_values", fmt.Sprint(on)), nil
+	})
+}
+
 // SetEmulatorConfirmOnExit writes "confirm_on_exit" in [emulator].
 func SetEmulatorConfirmOnExit(path string, on bool) error {
 	return setEmulatorBool(path, "confirm_on_exit", on)
@@ -212,5 +238,13 @@ func SetDebugLivePreview(path string, on bool) error {
 func SetRunHotReloadOnSave(path string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
 		return setTableKey(text, "run", "hot_reload_on_save", fmt.Sprint(on)), nil
+	})
+}
+
+// SetHistoryEnabled writes "enabled" in the [history] table, touching only
+// that line.
+func SetHistoryEnabled(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "history", "enabled", fmt.Sprint(on)), nil
 	})
 }

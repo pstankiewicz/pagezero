@@ -122,6 +122,18 @@ func TestEncyclopediaWindowSynthetic(t *testing.T) {
 	if w.top > len(w.rows) {
 		t.Errorf("scroll not clamped: %d of %d", w.top, len(w.rows))
 	}
+	w.search.SetText("zzzz-no-such-entry")
+	w.refilter()
+	h.frame()
+	if len(w.shown) != 0 || !w.paneEmpty {
+		t.Fatalf("no result: shown %d, empty pane %v", len(w.shown), w.paneEmpty)
+	}
+	w.search.SetText("maths")
+	w.refilter()
+	h.frame()
+	if w.paneEmpty {
+		t.Fatal("the entry pane still shows the empty state")
+	}
 	if encyclopedia.Loads() != loads {
 		t.Error("the embedded encyclopedia was loaded for a synthetic catalogue")
 	}

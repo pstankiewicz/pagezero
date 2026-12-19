@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"gioui.org/io/key"
 
@@ -99,5 +100,31 @@ func TestNextAndPreviousReferenceWrapAndKeepTheEditor(t *testing.T) {
 	r.hide()
 	if on, _ := h.s.cmdState(ide.CmdGoRefNext); on {
 		t.Error("the command is enabled without a panel")
+	}
+}
+
+// A click on a use selects it; a double click (or Enter) jumps to it (B34-R1).
+func TestRefsPanelClickSelectsDoubleClickJumps(t *testing.T) {
+	var r refsPanel
+	r.items = refsItems()
+	r.build()
+	r.rowH, r.headerH, r.activated = 20, 20, -1
+	now := time.Now()
+	rowY := func(row int) int { return r.headerH + row*r.rowH + 2 }
+	r.click(rowY(2), now)
+	if r.sel != 2 || r.activated != -1 {
+		t.Fatalf("a single click: sel %d, activated %d", r.sel, r.activated)
+	}
+	r.click(rowY(2), now.Add(100*time.Millisecond))
+	if r.activated != 2 {
+		t.Fatalf("a double click did not jump: %d", r.activated)
+	}
+	// A heading is not a use; a slow second click is a single click.
+	r.activated = -1
+	r.click(rowY(0), now.Add(time.Second))
+	r.click(rowY(4), now.Add(2*time.Second))
+	r.click(rowY(4), now.Add(3*time.Second))
+	if r.sel != 4 || r.activated != -1 {
+		t.Fatalf("slow clicks: sel %d, activated %d", r.sel, r.activated)
 	}
 }

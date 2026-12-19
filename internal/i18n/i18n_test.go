@@ -191,6 +191,13 @@ func usedIDs(root string) (map[string]bool, error) {
 			if p != root && (strings.HasPrefix(name, ".") || name == "testdata" || name == "dist") {
 				return filepath.SkipDir
 			}
+			if p != root {
+				// Another module or checkout nested in the tree (a git worktree
+				// of a parallel session) is not this code.
+				if _, err := os.Stat(filepath.Join(p, "go.mod")); err == nil {
+					return filepath.SkipDir
+				}
+			}
 			return nil
 		}
 		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
@@ -206,6 +213,17 @@ func usedIDs(root string) (map[string]bool, error) {
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if ok && (sel.Sel.Name == "plural" && len(call.Args) == 2 || sel.Sel.Name == "pluralWith" && len(call.Args) == 3) {
+				// plural("base", n) and pluralWith("base", n, data) use base_one, base_few and base_many.
+				if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+					if base, err := strconv.Unquote(lit.Value); err == nil {
+						for _, suf := range []string{"_one", "_few", "_many"} {
+							used[base+suf] = true
+						}
+					}
+				}
+				return true
+			}
 			if !ok || (sel.Sel.Name != "T" || len(call.Args) != 1) && (sel.Sel.Name != "TF" || len(call.Args) != 2) {
 				return true
 			}

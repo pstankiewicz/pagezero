@@ -89,10 +89,12 @@ func (s *state) setUILanguage(tag string, save bool) {
 	if !save || s.cfg == nil {
 		return // without a config folder nothing is written (tests)
 	}
-	if err := settings.SetUILanguage(s.cfg.SettingsPath(), tag); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
-	s.langSig = s.settingsSig()
+	path := s.cfg.SettingsPath()
+	old := s.tr
+	s.saveSetting(func(x *settings.Settings) { x.UI.Language = tag },
+		func() error { return settings.SetUILanguage(path, tag) },
+		func() { s.applyLanguage(old) },
+		func(error) { s.langSig = s.settingsSig() }) // our own write is not an edit by hand
 }
 
 // languageRecheck follows an edit of "[ui] language" and "[ui] theme" in the
@@ -107,10 +109,24 @@ func (s *state) languageRecheck() {
 		return
 	}
 	s.langSig = sig
-	set, _, err := settings.Load(s.cfg.SettingsPath())
-	if err != nil {
-		return
-	}
+	// The file changed by hand: read it off the UI thread, replace the
+	// settings snapshot, and apply what the UI follows.
+	path := s.cfg.SettingsPath()
+	s.bg(func() func() {
+		set, _, err := settings.Load(path)
+		if err != nil {
+			return func() {}
+		}
+		return func() {
+			s.snapshotSet(set)
+			s.applyFileSettings(set)
+		}
+	})
+}
+
+// applyFileSettings applies the language, theme and motion of settings read
+// from the file after an edit by hand.
+func (s *state) applyFileSettings(set settings.Settings) {
 	s.applyTheme(set.UI.Theme, false) // "[ui] theme" edited by hand
 	s.applyMotion(set.UI.Motion(), false)
 	if s.langPinned {

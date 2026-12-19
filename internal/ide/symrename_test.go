@@ -206,3 +206,53 @@ func TestPlanRenameAtScopedLabel(t *testing.T) {
 		t.Errorf("qualified: %v", err)
 	}
 }
+
+func TestRewriteFileKeepsHardLink(t *testing.T) {
+	root, x := renameProject(t)
+	link := filepath.Join(root, "lib", "util_link.asm")
+	if err := os.Link(filepath.Join(root, "lib", "util.asm"), link); err != nil {
+		t.Skip(err)
+	}
+	p, err := PlanRename(x, allSrcs(x, "main.asm"), "main.asm", "asm", "util", "helper")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range p.Files {
+		if _, err := p.RewriteFile(root, f); err != nil {
+			t.Fatal(f, err)
+		}
+	}
+	b, _ := os.ReadFile(link)
+	if string(b) != "helper\trts\n" {
+		t.Errorf("link: %q", b)
+	}
+	a, _ := os.Stat(filepath.Join(root, "lib", "util.asm"))
+	l, _ := os.Stat(link)
+	if !os.SameFile(a, l) {
+		t.Error("the hard link was broken")
+	}
+}
+
+func TestWriteKeepModeKeepsSymlinkAndMode(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real.txt")
+	if err := os.WriteFile(real, []byte("old"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "ln.txt")
+	if err := os.Symlink("real.txt", link); err != nil {
+		t.Skip(err)
+	}
+	if err := writeKeepMode(link, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Lstat(link); st.Mode()&os.ModeSymlink == 0 {
+		t.Error("the link was replaced")
+	}
+	if b, _ := os.ReadFile(real); string(b) != "new" {
+		t.Errorf("target: %q", b)
+	}
+	if st, _ := os.Stat(real); st.Mode().Perm() != 0o640 {
+		t.Errorf("mode %v", st.Mode().Perm())
+	}
+}

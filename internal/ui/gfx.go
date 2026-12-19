@@ -42,6 +42,8 @@ type gfxTab struct {
 	bin  *binLink // the binary file range the asset is edited in, or nil
 
 	closeAsked bool // a close of unsaved work was refused once
+
+	fg binFile // what the tab knows of its file on disk (binguard.go)
 }
 
 // title is the text of the tab.
@@ -50,7 +52,7 @@ func (t *gfxTab) title() string {
 	if n == "" {
 		n = "?"
 	}
-	if t.link == nil && t.bin == nil && (t.ed.Modified() || t.ed.File.Path == "") {
+	if t.bin != nil && t.ed.Modified() || t.link == nil && t.bin == nil && (t.ed.Modified() || t.ed.File.Path == "") {
 		n = "• " + n
 	}
 	return n
@@ -69,6 +71,9 @@ func (s *state) gfxStatus(t *gfxTab) []string {
 	}
 	if t.ed.Live {
 		out = append(out, s.tr.T("gfx_live_active"))
+	}
+	if c := t.ed.CursorStatus(); c != "" {
+		out = append(out, c)
 	}
 	return out
 }
@@ -112,6 +117,28 @@ func (s *state) registerGfxCommands() {
 	s.disp.On(ide.CmdGfxImport, s.startImport)
 	s.disp.On(ide.CmdGfxOpen, s.askOpen)
 	s.disp.On(ide.CmdGfxNextTab, s.nextTab)
+	for c, d := range map[ide.Command]int{ide.CmdGfxShiftLeft: 0, ide.CmdGfxShiftRight: 1, ide.CmdGfxShiftUp: 2, ide.CmdGfxShiftDown: 3} {
+		s.disp.On(c, func() {
+			if t := s.curGfx(); t != nil {
+				t.ed.ShiftBy(d)
+			}
+		})
+	}
+	s.disp.On(ide.CmdGfxColourNext, func() {
+		if t := s.curGfx(); t != nil {
+			t.ed.StepColour(1)
+		}
+	})
+	s.disp.On(ide.CmdGfxColourPrev, func() {
+		if t := s.curGfx(); t != nil {
+			t.ed.StepColour(-1)
+		}
+	})
+	s.disp.On(ide.CmdGfxMulti, func() {
+		if t := s.curGfx(); t != nil {
+			t.ed.ToggleMulti()
+		}
+	})
 	s.disp.On(ide.CmdGfxExportPNG, s.askExportPNG)
 	s.disp.On(ide.CmdGfxD018, s.askD018)
 	s.disp.On(ide.CmdGfxExportPRG, s.askExportPRG)
@@ -200,6 +227,9 @@ func (s *state) autoLive(ed *gfxed.Editor) {
 // addGfx adds an editor as a tab and shows it.
 func (s *state) addGfx(ed *gfxed.Editor) *gfxTab {
 	t := &gfxTab{ed: ed}
+	if ed.File.Path != "" {
+		t.fg.track(ed.File.Path)
+	}
 	s.wireGfx(t)
 	s.gfx.tabs = append(s.gfx.tabs, t)
 	s.showGfx(t)
@@ -331,7 +361,7 @@ func (s *state) openGfxFileAsk(path string, ask bool) {
 		return
 	}
 	for _, t := range s.gfx.tabs {
-		if t.link == nil && t.bin == nil && t.ed.File.Path == abs {
+		if t.link == nil && t.bin == nil && t.ed.File.Path != "" && sameFile(t.ed.File.Path, abs) {
 			s.showGfx(t)
 			return
 		}
@@ -398,17 +428,22 @@ func (s *state) saveGfx(t *gfxTab) {
 			s.status = s.tr.T("error_no_path")
 			return
 		}
-		if err := t.link.od.doc.Save(); err != nil {
-			s.status = s.tr.TF("error_save", map[string]any{"Name": t.link.od.doc.Name(), "Err": s.osErrText(err)})
-			return
-		}
-		s.status = s.tr.T("status_saved")
+		s.saveDoc(t.link.od)
 	case t.bin != nil:
-		s.status = s.tr.T("gfx_saved_binary")
+		if t.ed.Modified() {
+			s.binRangeSave(t) // a write that waited for an answer
+		}
+		if !t.ed.Modified() {
+			s.status = s.tr.T("gfx_saved_binary")
+		}
 	case t.ed.File.Path == "":
 		s.askSaveGfxAs(t, nil)
 	default:
-		if err := t.ed.SavePath(""); err != nil {
+		b := s.gfxSubject(t)
+		if s.binSaveAsks(b) {
+			return
+		}
+		if err := s.binWrite(b, func() error { return t.ed.SavePath("") }); err != nil {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": t.ed.Name, "Err": s.osErrText(err)})
 			return
 		}
@@ -434,11 +469,19 @@ func (s *state) askSaveGfxAsWith(t *gfxTab, then func(), more func(t *gfxTab, ab
 			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 			return
 		}
+		if t.ed.File.Path != "" && sameFile(abs, t.ed.File.Path) {
+			s.saveGfx(t)
+			if then != nil && !t.ed.Modified() {
+				then()
+			}
+			return
+		}
 		s.confirmReplace(abs, t.ed.File.Path, func(abs string) {
 			if err := t.ed.SavePath(abs); err != nil {
 				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 				return
 			}
+			t.fg.track(abs)
 			s.status = s.tr.T("status_saved")
 			var acts []toastAct
 			if more != nil {
@@ -562,8 +605,10 @@ type askStrip struct {
 	// enterDefault makes Enter press the first button (a strip without text)
 	enterDefault bool
 	submit       func(string)
-	buttons      []askButton
-	focus        bool
+	// down, when set, takes the Down arrow of the text field.
+	down    func(layout.Context)
+	buttons []askButton
+	focus   bool
 	// promoted is when a queued question became the shown one; Enter is
 	// ignored for a moment after that, so a double tap does not answer it.
 	promoted time.Time
@@ -694,6 +739,14 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 	if a.hasText && a.hint != "" {
 		hintH = s.askHintLayout(gtx, a.hint, false).Size.Y + gtx.Dp(6)
 	}
+	// A long question text must not squeeze the field: it wraps on lines of
+	// its own above the field.
+	labelH := 0
+	textStack := a.hasText && s.askTextStacked(gtx, a)
+	if textStack {
+		labelH = s.askHintLayout(gtx, s.askLabel(a), false).Size.Y + gtx.Dp(6)
+	}
+	h += labelH
 	fieldH := h
 	h += hintH
 	stacked, btnPos, h := s.askButtonsLayout(gtx, a, h)
@@ -730,6 +783,17 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 				s.closeAsk()
 				act()
 				return layout.Dimensions{Size: size}
+			}
+		}
+	}
+	if a.hasText && a.down != nil {
+		for {
+			ev, ok := gtx.Event(key.Filter{Focus: &a.ed, Name: key.NameDownArrow})
+			if !ok {
+				break
+			}
+			if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
+				a.down(gtx)
 			}
 		}
 	}
@@ -772,7 +836,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		st.Pop()
 		return x + d.Size.X + gtx.Dp(8)
 	}
-	if stacked {
+	if stacked || textStack {
 		st := op.Offset(image.Pt(gtx.Dp(8), gtx.Dp(6))).Push(gtx.Ops)
 		s.askHintLayout(gtx, s.askLabel(a), true)
 		st.Pop()
@@ -784,7 +848,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		if len(a.buttons) > 0 && !a.wide {
 			width = 150
 		}
-		r := image.Rect(x, gtx.Dp(3), min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), fieldH-gtx.Dp(3))
+		r := image.Rect(x, gtx.Dp(3)+labelH, min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), fieldH-gtx.Dp(3))
 		paint.FillShape(gtx.Ops, tok().Base, clip.Rect(r).Op())
 		st := op.Offset(r.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops)
 		g := gtx
@@ -862,7 +926,7 @@ func (s *state) askButtonsLayout(gtx layout.Context, a *askStrip, h int) (bool, 
 		for _, b := range a.buttons {
 			total += s.askBtnW(gtx, b) + gtx.Dp(4)
 		}
-		if total <= gtx.Constraints.Max.X {
+		if total <= gtx.Constraints.Max.X && !s.askTextStacked(gtx, a) {
 			return false, nil, h
 		}
 		var pos []image.Point
@@ -902,6 +966,16 @@ func (s *state) askButtonsLayout(gtx layout.Context, a *askStrip, h int) (bool, 
 		x += w + gtx.Dp(4)
 	}
 	return true, pos, y + gtx.Dp(28)
+}
+
+// askMinFieldDp is the least width of the text field of a question.
+const askMinFieldDp = 120
+
+// askTextStacked reports whether the label of a text question is too long to
+// leave the field its least width on the same row; the label then wraps above
+// the field.
+func (s *state) askTextStacked(gtx layout.Context, a *askStrip) bool {
+	return gtx.Dp(8)+s.askLabelW(gtx, a)+gtx.Dp(8)+gtx.Dp(askMinFieldDp)+gtx.Dp(8) > gtx.Constraints.Max.X
 }
 
 // askLabelW is the width of the question text on one line.

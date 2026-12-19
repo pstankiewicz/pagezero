@@ -287,3 +287,28 @@ func ResolveInclude(from, name string, has func(rel string) (string, bool)) (str
 	}
 	return "", false
 }
+
+// WordAt reads the name at the byte column col of a source line: letters,
+// digits, underscores and non-ASCII bytes, and in assembly also "." and "@"
+// (local labels). It returns "" when there is no name or it starts with a
+// digit. A line over MaxLine is not read.
+func WordAt(text []byte, col int, asm bool) string {
+	if len(text) > MaxLine {
+		return ""
+	}
+	isCh := func(c byte) bool {
+		return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80 || asm && (c == '.' || c == '@')
+	}
+	col = min(max(col, 0), len(text))
+	i, j := col, col
+	for i > 0 && isCh(text[i-1]) {
+		i--
+	}
+	for j < len(text) && isCh(text[j]) {
+		j++
+	}
+	if i == j || text[i] >= '0' && text[i] <= '9' {
+		return ""
+	}
+	return string(text[i:j])
+}

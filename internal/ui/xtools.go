@@ -19,6 +19,7 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -80,6 +81,7 @@ type xtUI struct {
 	filterSeen             string
 	pathFor                string // the tool the path box shows
 	focusFilter, focusPath bool
+	ring                   dlgRing
 	pathUse                hit
 
 	log    extools.Log
@@ -102,6 +104,17 @@ type xtUI struct {
 	missText string // the status message missing goes with
 	missHit  hit
 	missSeen uint64
+	// bodyTop is how far the part between the title and the buttons is
+	// scrolled (px) when the window is too low for all of it; bodyAr takes
+	// the wheel over it; bodyFocus is the field that last had the keyboard.
+	bodyTop   int
+	bodyAr    hit
+	bodyFocus int
+	// bodyVP is the viewport of that scrolling part at the last draw, and
+	// bodyFull its whole height; semantic bounds of what is scrolled out lie
+	// outside the viewport (a test reads them).
+	bodyVP   image.Rectangle
+	bodyFull int
 }
 
 const xtVisible = 12
@@ -169,6 +182,7 @@ func (s *state) openTools(id string) {
 		x.btnHits = append(x.btnHits, new(hit))
 	}
 	x.open, x.focus, x.note = true, true, ""
+	x.ring.reset()
 	x.filter.SingleLine, x.pathEd.SingleLine = true, true
 	x.filter.SetText("")
 	x.filterSeen, x.pathFor = "", ""
@@ -322,6 +336,9 @@ func (x *xtUI) selected() (extools.Tool, bool) {
 	if x.sel < 0 || x.sel >= len(x.tools) {
 		return extools.Tool{}, false
 	}
+	if len(x.rows) == 0 && strings.TrimSpace(x.filter.Text()) != "" {
+		return extools.Tool{}, false // the filter hides every tool: nothing is selected
+	}
 	return x.tools[x.sel], true
 }
 
@@ -339,10 +356,10 @@ func (s *state) xtRecheck() {
 	}
 	x.pending = len(x.tools)
 	x.scanSince = time.Now()
-	env := extools.Env{Settings: s.userSettings(), GOOS: x.goos}
 	tools := append([]extools.Tool(nil), x.tools...)
-	check := x.check
+	check, goos := x.check, x.goos
 	go func() {
+		env := extools.Env{Settings: s.loadSettingsFile(), GOOS: goos}
 		defer func() { _ = recover() }()
 		for _, t := range tools {
 			st := check(context.Background(), t, env)
@@ -386,7 +403,11 @@ func (s *state) xtStateText(t extools.Tool) (string, bool) {
 // xtDetails are the lines under the list for the selected tool.
 func (s *state) xtDetails(t extools.Tool) []string {
 	lines := []string{s.tr.T("xt_purpose_" + t.ID)}
-	lines = append(lines, s.tr.TF("xt_licence", map[string]any{"Licence": t.Licence, "Key": string(t.Setting)}))
+	lines = append(lines, s.tr.TF("xt_licence", map[string]any{"Licence": t.Licence}))
+	if t.Probe.Kind != extools.ProbeROM {
+		// Said in words: the settings key is not shown (ux-principles 2.5).
+		lines = append(lines, s.tr.T("xt_key"))
+	}
 	st, ok := s.xt.states[t.ID]
 	if ok && st.Path != "" {
 		if st.Unsaved {
@@ -409,10 +430,12 @@ func (s *state) xtDetails(t extools.Tool) []string {
 	}
 	switch {
 	case t.Access == extools.LocateOnly:
-		where := s.tr.T("xt_where_own_copy")
 		if t.WhereKey != "" {
-			where = s.tr.T(t.WhereKey)
+			// A whole paragraph of its own, never pasted into the short sentence.
+			lines = append(lines, s.tr.T(t.WhereKey))
+			break
 		}
+		where := s.tr.T("xt_where_own_copy")
 		lines = append(lines, s.tr.TF("xt_locate_only", map[string]any{"Where": where}))
 	case t.WhereKey != "":
 		lines = append(lines, s.tr.T(t.WhereKey))
@@ -440,7 +463,8 @@ func (s *state) xtButtons() []xtBtn {
 	x := &s.xt
 	t, ok := x.selected()
 	if !ok {
-		return nil
+		// Nothing is selected: only the button that acts on every tool stays.
+		return []xtBtn{{s.tr.T("xt_btn_recheck"), s.xtRecheck}}
 	}
 	var out []xtBtn
 	if x.busy {
@@ -600,9 +624,9 @@ func (s *state) xtInstalled(t extools.Tool, r extools.Recipe, bin, dest string, 
 	}
 	// A package manager: look again; a tool outside PATH (a keg-only
 	// formula, a winget portable package) is saved when found.
-	env := extools.Env{Settings: s.userSettings(), GOOS: x.goos}
-	check := x.check
+	check, goos := x.check, x.goos
 	go func() {
+		env := extools.Env{Settings: s.loadSettingsFile(), GOOS: goos}
 		st := check(context.Background(), t, env)
 		s.xtPost(func() {
 			if st.Unsaved && st.Path != "" {
@@ -638,18 +662,32 @@ func (s *state) xtHasPath(t extools.Tool) bool {
 
 // xtSetPath writes the tool's settings key and checks again; it says whether the path was saved.
 func (s *state) xtSetPath(t extools.Tool, p string) bool {
+	return s.xtSetPathThen(t, p, nil)
+}
+
+// xtSetPathThen is xtSetPath with a step to run once the write has ended; it
+// gets the result. The file is written on a goroutine, so the check that
+// follows (and then) waits for it. The return value says only that a write
+// was started.
+func (s *state) xtSetPathThen(t extools.Tool, p string, then func(ok bool)) bool {
 	x := &s.xt
 	if s.cfg == nil {
 		x.note = s.tr.T("xt_no_settings")
 		return false
 	}
-	if err := settings.SetPath(s.cfg.SettingsPath(), string(t.Setting), p); err != nil {
-		x.note = s.tr.TF("xt_failed", map[string]any{"Err": s.osErrText(err)})
-		return false
-	}
-	x.note = s.tr.TF("xt_saved", map[string]any{"Key": string(t.Setting), "Path": p})
-	s.reloadTrust()
-	s.xtRecheck()
+	path, key := s.cfg.SettingsPath(), string(t.Setting)
+	x.note = s.tr.TF("xt_saved", map[string]any{"Key": key, "Path": p})
+	s.saveSetting(nil, func() error { return settings.SetPath(path, key, p) }, nil, func(err error) {
+		if err != nil {
+			x.note = s.tr.TF("xt_failed", map[string]any{"Err": s.osErrText(err)})
+		} else {
+			s.reloadTrust()
+			s.xtRecheck()
+		}
+		if then != nil {
+			then(err == nil)
+		}
+	})
 	return true
 }
 
@@ -671,6 +709,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &x.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 	if x.focus {
 		x.focus = false
 		gtx.Execute(key.FocusCmd{Tag: &x.tag})
@@ -691,6 +730,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 		key.Filter{Focus: &x.pathEd, Name: key.NameEscape},
 		key.Filter{Focus: &x.pathEd, Name: key.NameReturn},
 		key.Filter{Focus: &x.pathEd, Name: key.NameEnter})
+	fs = append(fs, x.ring.filters(&x.tag, &x.filter, &x.pathEd)...)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -698,6 +738,9 @@ func (s *state) layoutTools(gtx layout.Context) {
 		}
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
+			continue
+		}
+		if x.ring.handle(gtx, ke) {
 			continue
 		}
 		inPath := gtx.Focused(&x.pathEd)
@@ -736,8 +779,16 @@ func (s *state) layoutTools(gtx layout.Context) {
 	rowH, btnH, lineH := gtx.Dp(22), gtx.Dp(26), s.textH(gtx, bodySp)+gtx.Dp(2)
 	boxW := min(gtx.Dp(760), win.X-2*gtx.Dp(20))
 	innerW := boxW - 2*pad
-	t, _ := x.selected()
-	details := s.xtDetails(t)
+	t, haveSel := x.selected()
+	// The detail lines wrap by measured width (up to eight lines each: the
+	// MEGA65 ROM note is long), so the text that says where to get a tool is
+	// never cut.
+	var details []string
+	if haveSel {
+		for _, l := range s.xtDetails(t) {
+			details = append(details, s.wrapW(gtx, l, bodySp, innerW, 8)...)
+		}
+	}
 	btns := s.xtButtons()
 
 	// The buttons, wrapped into rows.
@@ -756,25 +807,62 @@ func (s *state) layoutTools(gtx layout.Context) {
 		bx += w + gap
 	}
 	logLines, _ := x.log.Lines()
-	const logShown = 8
-	logH := 0
-	if len(logLines) > 0 {
-		logH = logShown*lineH + gap
+	logShown := 8
+	if len(logLines) == 0 {
+		logShown = 0
+	}
+	logOf := func(n int) int {
+		if n == 0 {
+			return 0
+		}
+		return n*lineH + gap
 	}
 	// The path box shows for a tool that can be located.
 	pathRow := 0
-	if t.Probe.Kind != extools.ProbeROM {
+	if haveSel && t.Probe.Kind != extools.ProbeROM {
 		pathRow = btnH + gap
 	}
-	chrome := pad + s.textH(gtx, titleSp) + gap + btnH + gap + gap + len(details)*lineH + gap + pathRow + (brow+1)*(btnH+gap) + lineH + gap + logH + pad
-	x.room = min(max((win.Y-chrome-gtx.Dp(24))/max(rowH, 1), 3), xtVisible)
+	// The box has three parts: the title, a body (filter, list, details, path
+	// box) and the foot (buttons, note, log). It stays inside the window and
+	// above the toasts: the log shortens first, then the list, and last the
+	// body scrolls, so the buttons are always on screen. A window too low for
+	// even that keeps the window, and the toast may cover the box edge.
+	headH := pad + s.textH(gtx, titleSp) + gap
+	bodyFixed := btnH + gap + gap + len(details)*lineH + gap + pathRow // all but the list rows
+	footH := (brow+1)*(btnH+gap) + lineH + gap + pad
+	avail := win.Y - gtx.Dp(24)
+	if avail < headH+2*rowH+footH {
+		avail = gtx.Constraints.Max.Y - gtx.Dp(24)
+	}
+	// Three rows at least when there is room (one with a toast on screen).
+	minRows := 3
+	if s.toastReserve(gtx) > 0 {
+		minRows = 1
+	}
+	room := min(max((avail-headH-bodyFixed-footH-logOf(logShown))/max(rowH, 1), minRows), xtVisible)
+	for headH+bodyFixed+room*rowH+footH+logOf(logShown) > avail && logShown > 2 {
+		logShown--
+	}
+	for headH+bodyFixed+room*rowH+footH+logOf(logShown) > avail && room > 1 {
+		room--
+	}
+	x.room = room
 	rows := min(max(len(x.rows), 1), x.room)
 	x.scrollToSel()
-	boxH := chrome + rows*rowH
+	listH := min(max(len(x.rows), 1), room) * rowH
+	bodyH := bodyFixed + listH
+	viewH := bodyH
+	if over := headH + bodyH + footH + logOf(logShown) - avail; over > 0 {
+		viewH = max(bodyH-over, min(2*rowH, bodyH))
+	}
+	boxH := headH + viewH + footH + logOf(logShown)
+	x.bodyTop = min(max(x.bodyTop, 0), bodyH-viewH)
 	top := max((win.Y-boxH)/6, 0)
+	top = max(min(top, gtx.Constraints.Max.Y-boxH), 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &x.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("xt_title")))
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("xt_title"), titleSp, tok().Text, innerW)
 	// The scan note sits at the right end, after a short wait, so the
@@ -789,7 +877,43 @@ func (s *state) layoutTools(gtx layout.Context) {
 	}
 	y += s.textH(gtx, titleSp) + gap
 
+	// The body scrolls when the window is too low for all of it.
+	vp := image.Rect(box.Min.X, y, box.Max.X, y+viewH)
+	x.bodyVP, x.bodyFull = vp, bodyH
+	{
+		// A field that takes the keyboard scrolls into view once.
+		focus, fy0, fy1 := 0, 0, 0
+		switch {
+		case gtx.Focused(&x.filter):
+			focus, fy0, fy1 = 1, 0, btnH
+		case gtx.Focused(&x.pathEd) && pathRow > 0:
+			fy := bodyH - pathRow
+			focus, fy0, fy1 = 2, fy, fy+btnH
+		case pathRow > 0 && x.ring.cur == 2 && gtx.Focused(&x.ring.park):
+			// "Use this path" shares the row of the path box (ring stop 2).
+			fy := bodyH - pathRow
+			focus, fy0, fy1 = 3, fy, fy+btnH
+		}
+		if focus != x.bodyFocus {
+			x.bodyFocus = focus
+			if focus != 0 {
+				if fy1 > x.bodyTop+viewH {
+					x.bodyTop = fy1 - viewH
+				}
+				x.bodyTop = min(max(min(x.bodyTop, fy0), 0), bodyH-viewH)
+			}
+		}
+	}
+	for _, pe := range area(gtx, &x.bodyAr, vp, pointer.Scroll, pointer.CursorDefault) {
+		if pe.Kind == pointer.Scroll {
+			x.bodyTop = min(max(x.bodyTop+int(sign(pe.Scroll.Y))*rowH, 0), bodyH-viewH)
+		}
+	}
+	bodyClip := clip.Rect(vp).Push(gtx.Ops)
+	y -= x.bodyTop
+
 	// The filter box.
+	x.ring.field(gtx, &x.filter)
 	s.barInput(gtx, &x.filter, image.Rect(x0, y, x0+innerW, y+btnH), s.tr.T("xt_filter_hint"), false)
 	y += btnH + gap
 
@@ -846,12 +970,15 @@ func (s *state) layoutTools(gtx layout.Context) {
 		} else if st, ok := x.states[tl.ID]; ok && (st.Status == extools.Broken || st.Status == extools.Old) {
 			col = tok().Error
 		}
+		if i == x.sel {
+			col = tok().OnSelection(col) // the selected row is filled with Selection
+		}
 		s.drawText(gtx, image.Pt(x0+nameW+gap, ty), txt, bodySp, col, innerW-nameW-gap)
 		y += rowH
 	}
 	y += gap
 	for _, l := range details {
-		s.drawText(gtx, image.Pt(x0, y), l, bodySp, tok().Text, innerW)
+		s.drawText(gtx, image.Pt(x0, y), l, bodySp, tok().Text, innerW+gtx.Dp(2))
 		y += lineH
 	}
 	y += gap
@@ -859,19 +986,25 @@ func (s *state) layoutTools(gtx layout.Context) {
 		s.layoutToolPath(gtx, t, image.Rect(x0, y, x0+innerW, y+btnH), bodySp)
 		y += pathRow
 	}
+	bodyClip.Pop()
+	if viewH < bodyH {
+		s.xtBodyBar(gtx, vp, bodyH)
+	}
+	y = vp.Max.Y
 	for i, p := range bp {
 		if i >= len(x.btnHits) {
 			x.btnHits = append(x.btnHits, new(hit))
 		}
 		r := p.r.Add(image.Pt(x0, y))
-		s.dialogBtn(gtx, x.btnHits[i], r, p.b.label, bodySp, i == 0 && len(bp) > 1 && !x.busy, p.b.act)
+		s.ringDialogBtn(gtx, &x.ring, x.btnHits[i], r, p.b.label, bodySp, i == 0 && len(bp) > 1 && !x.busy, p.b.act)
 	}
 	y += (brow + 1) * (btnH + gap)
 	if x.note != "" {
 		s.drawText(gtx, image.Pt(x0, y), x.note, bodySp, tok().TextSecondary, innerW)
 	}
 	y += lineH + gap
-	if len(logLines) > 0 {
+	x.ring.end(gtx)
+	if logShown > 0 {
 		lr := image.Rect(x0, y, box.Max.X-pad, y+logShown*lineH)
 		fill(gtx, lr, tok().Base)
 		semOnly(gtx, lr, sem{label: s.tr.T("xt_log"), desc: strings.Join(logLines[max(len(logLines)-logShown, 0):], "\n")})
@@ -881,6 +1014,18 @@ func (s *state) layoutTools(gtx layout.Context) {
 			ly += lineH
 		}
 	}
+}
+
+// xtBodyBar draws a thin scroll bar at the right edge of the scrolled body,
+// so the box does not look cut off.
+func (s *state) xtBodyBar(gtx layout.Context, vp image.Rectangle, bodyH int) {
+	x := &s.xt
+	track := vp.Dy()
+	thumb := max(track*track/max(bodyH, 1), gtx.Dp(16))
+	ty := vp.Min.Y + (track-thumb)*x.bodyTop/max(bodyH-track, 1)
+	bx := vp.Max.X - gtx.Dp(6)
+	kit.FillRRect(gtx.Ops, image.Rect(bx, vp.Min.Y, bx+gtx.Dp(3), vp.Max.Y), gtx.Dp(2), tok().Border)
+	kit.FillRRect(gtx.Ops, image.Rect(bx, ty, bx+gtx.Dp(3), ty+thumb), gtx.Dp(2), tok().TextSecondary)
 }
 
 // ---- the "not found" link of the status bar ----
@@ -912,8 +1057,9 @@ func (s *state) layoutToolPath(gtx layout.Context, t extools.Tool, r image.Recta
 	label := s.tr.T("xt_btn_use_path")
 	bw := s.textW(gtx, label, bodySp) + 2*gtx.Dp(12)
 	in := image.Rect(r.Min.X, r.Min.Y, r.Max.X-bw-gtx.Dp(8), r.Max.Y)
+	x.ring.field(gtx, &x.pathEd)
 	s.barInput(gtx, &x.pathEd, in, s.tr.T("xt_path_hint"), false)
-	s.dialogBtn(gtx, &x.pathUse, image.Rect(r.Max.X-bw, r.Min.Y, r.Max.X, r.Max.Y), label, bodySp, false, func() { s.xtUsePath(t, x.pathEd.Text()) })
+	s.ringDialogBtn(gtx, &x.ring, &x.pathUse, image.Rect(r.Max.X-bw, r.Min.Y, r.Max.X, r.Max.Y), label, bodySp, false, func() { s.xtUsePath(t, x.pathEd.Text()) })
 }
 
 // statePath is the path last found or saved for t, "" when none.
@@ -926,13 +1072,18 @@ func (x *xtUI) statePath(t extools.Tool) string {
 
 // xtUsePath checks a typed path and saves it as the tool's setting.
 func (s *state) xtUsePath(t extools.Tool, raw string) {
-	p, key, data := xtCheckPath(t, raw)
-	if key != "" {
-		s.xt.note = s.xtPathNote(key, data)
-		return
-	}
-	s.xtSetPath(t, p)
-	s.xt.pathFor = "" // shows what the check finds
+	// The check (a PATH search and a stat) runs off the UI thread.
+	s.bg(func() func() {
+		p, key, data := xtCheckPath(t, raw)
+		return func() {
+			if key != "" {
+				s.xt.note = s.xtPathNote(key, data)
+				return
+			}
+			s.xtSetPath(t, p)
+			s.xt.pathFor = "" // shows what the check finds
+		}
+	})
 }
 
 // xtUsable says a check found the tool and it can be used as it is.

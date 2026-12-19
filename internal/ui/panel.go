@@ -3,10 +3,13 @@ package ui
 import (
 	"image"
 	"image/color"
+	"io"
 	"strconv"
+	"strings"
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/io/clipboard"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -45,6 +48,15 @@ type panelText struct {
 // problemMessage translates the problems PageZero reports about missing
 // tools. Each ID is written out so the locale check can see it is used.
 func (s *state) problemMessage(d problems.Problem) string {
+	if txt, ok := s.snippetMessage(d); ok {
+		return txt
+	}
+	if txt, ok := s.macroMessage(d); ok {
+		return txt
+	}
+	if txt, ok := s.varsMessage(d); ok {
+		return txt
+	}
 	if txt, ok := s.asmTestMessage(d); ok {
 		return txt
 	}
@@ -107,8 +119,13 @@ type problemsPanel struct {
 	auto     bool
 	focusReq bool // take the keyboard focus at the next frame
 	closeReq bool // Escape was pressed
-	fixReq   bool // the quick fix key was pressed
-	// activated is the row the user clicked or pressed Enter on, or -1.
+	fixReq   bool // the quick fix key was pressed in the panel (B32-B1)
+	copyReq  bool // Ctrl/Cmd+C was pressed in the panel (B33-R1)
+	menuReq  bool // a right click asks for the context menu at menuAt
+	menuAt   image.Point
+	org      image.Point // window position of the panel, set by the shell
+	clicks   rowClicks   // tells a double click on a row
+	// activated is the row the user double clicked or pressed Enter on, or -1.
 	activated int
 
 	top int // first visible row
@@ -130,6 +147,7 @@ func (p *problemsPanel) init() { p.activated = -1 }
 func (p *problemsPanel) reset() {
 	p.top = 0
 	p.activated = -1
+	p.clicks.reset()
 }
 
 // reveal scrolls so that row i is visible.
@@ -196,6 +214,7 @@ func (p *problemsPanel) filters() []event.Filter {
 		key.Filter{Focus: p, Name: key.NameEnter},
 		key.Filter{Focus: p, Name: key.NameEscape},
 		key.Filter{Focus: p, Name: ".", Required: key.ModShortcut},
+		key.Filter{Focus: p, Name: "C", Required: key.ModShortcut},
 	}
 }
 
@@ -230,6 +249,10 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 				}
 			case key.NameEscape:
 				p.closeReq = true
+			case ".":
+				p.fixReq = true
+			case "C":
+				p.copyReq = true
 			}
 			p.reveal(l.Selected())
 		case pointer.Event:
@@ -244,18 +267,27 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 				p.hoverToggle = false
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: p})
-				if ev.Buttons != pointer.ButtonPrimary || p.rowH == 0 {
+				if p.rowH == 0 || ev.Buttons != pointer.ButtonPrimary && ev.Buttons != pointer.ButtonSecondary {
 					continue
 				}
 				if ev.Position.Y < float32(p.headerH) {
-					if ev.Position.X >= float32(p.filterX) {
+					if ev.Buttons == pointer.ButtonPrimary && ev.Position.X >= float32(p.filterX) {
 						toggleTestsOnly(l)
 						p.reset()
 					}
 					continue
 				}
-				if row := (ev.Position.Round().Y-p.headerH)/p.rowH + p.top; ev.Position.Y >= float32(p.headerH) && row < l.Len() {
-					l.Select(row)
+				row := (ev.Position.Round().Y-p.headerH)/p.rowH + p.top
+				if row < 0 || row >= l.Len() {
+					continue
+				}
+				// A click selects the row; a double click acts on it, as
+				// Enter does. A right click selects it and asks for a menu.
+				l.Select(row)
+				if ev.Buttons == pointer.ButtonSecondary {
+					p.menuReq, p.menuAt = true, ev.Position.Round()
+					p.clicks.reset()
+				} else if p.clicks.click(row, gtx.Now) {
 					p.activated = row
 				}
 			case pointer.Scroll:
@@ -345,8 +377,15 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 		case toolchain.Warning:
 			sev, c = tx.Warning, st.Kinds[syntax.Label]
 		}
+		if idx == l.Selected() {
+			c = tok().OnSelection(c)
+		}
 		label(pad, y, sevW-pad, sev, c)
-		label(sevW, y, size.X-sevW-pad, rowText(d, tx.Message, tx.Tool), st.Kinds[syntax.Plain])
+		mc := st.Kinds[syntax.Plain]
+		if idx == l.Selected() {
+			mc = tok().OnSelection(mc)
+		}
+		label(sevW, y, size.X-sevW-pad, rowText(d, tx.Message, tx.Tool), mc)
 	}
 	return layout.Dimensions{Size: size}
 }
@@ -438,4 +477,60 @@ func textWidth(gtx layout.Context, th *material.Theme, sp unit.Sp, txt string) i
 	d := lb.Layout(g)
 	m.Stop()
 	return d.Size.X
+}
+
+// panelCopy puts the selected problem on the clipboard: its message, or with
+// all the whole list, one row per line (B33-R1).
+func (s *state) panelCopy(all bool) {
+	if s.gtx.Ops == nil {
+		return
+	}
+	var text string
+	n := 0
+	if all {
+		var b strings.Builder
+		for i := 0; i < s.probs.Len(); i++ {
+			b.WriteString(rowText(s.probs.At(i), s.problemMessage, s.problemTool))
+			b.WriteByte('\n')
+			n++
+		}
+		text = b.String()
+	} else if p, ok := s.probs.Current(); ok {
+		text, n = s.problemMessage(p), 1
+	}
+	if n == 0 {
+		return
+	}
+	s.gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(text))})
+	if all {
+		s.status = s.tr.T("problems_all_copied")
+	} else {
+		s.status = s.tr.T("problems_msg_copied")
+	}
+}
+
+// panelFixAvailable tells whether Quick Fix has something to offer for p: a
+// portability fix, or a finding of the BASIC or MC checks on a line.
+func (s *state) panelFixAvailable(p problems.Problem) bool {
+	if it, ok := s.issueOf(p); ok && it.Fix != nil {
+		return true
+	}
+	return p.Line > 0 && (strings.HasPrefix(p.Key, "bas_") || isMCKey(p.Key))
+}
+
+// panelMenu is the context menu of a row of the Problems panel (B33-R1): the
+// row is already selected.
+func (s *state) panelMenu(at image.Point) {
+	p, ok := s.probs.Current()
+	if !ok {
+		return
+	}
+	items := []menuItem{{label: s.tr.T("problems_goto"), act: func() { s.jump(p) }}}
+	if s.panelFixAvailable(p) {
+		items = append(items, menuItem{label: s.tr.T("problems_quick_fix"), act: func() { s.panelQuickFix() }})
+	}
+	items = append(items, menuItem{sep: true},
+		menuItem{label: s.tr.T("problems_copy_message"), act: func() { s.panelCopy(false) }},
+		menuItem{label: s.tr.T("problems_copy_all"), act: func() { s.panelCopy(true) }})
+	s.openContext(items, at)
 }

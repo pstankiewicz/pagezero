@@ -14,8 +14,10 @@ import (
 )
 
 // TestRealVICERunTwiceAndStop builds a BASIC program, runs it in a real VICE,
-// runs it again (the second run must replace the first) and stops it. It
-// opens an emulator window, so it runs only when asked:
+// runs it again (the second run must replace the first) and stops it. The
+// emulator reuse is off here: with it, the default, a second run takes over
+// the first emulator instead (TestRealComfortReuseAndRestart). It opens an
+// emulator window, so it runs only when asked:
 //
 //	PAGEZERO_VICE_TESTS=1 go test ./internal/ide/ -run Real -v
 //
@@ -38,6 +40,7 @@ func TestRealVICERunTwiceAndStop(t *testing.T) {
 	deps.LoadSettings = func() (settings.Settings, error) {
 		s := settings.Default()
 		s.Vice["c64"] = exe
+		s.Emulator.Reuse = false
 		return s, nil
 	}
 	var launched atomic.Int32

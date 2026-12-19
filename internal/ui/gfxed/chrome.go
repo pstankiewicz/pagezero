@@ -32,15 +32,18 @@ import (
 type ctlKind uint8
 
 const (
-	cIcon   ctlKind = iota // a square icon button; a toggle when tog
-	cButton                // a button with a label and an optional icon
-	cSeg                   // one part of a segmented control: parts in a row with the same seg share a frame
-	cStep                  // a stepper: minus, the value, plus (act gets -1 or +1)
-	cText                  // a label
-	cSwatch                // a C64 colour swatch
-	cSlot                  // a colour slot: its swatch, its name and its colour
-	cGap                   // the end of a group
-	cBreak                 // the end of a line
+	cIcon     ctlKind = iota // a square icon button; a toggle when tog
+	cButton                  // a button with a label and an optional icon
+	cSeg                     // one part of a segmented control: parts in a row with the same seg share a frame
+	cStep                    // a stepper: minus, the value, plus (act gets -1 or +1)
+	cText                    // a label
+	cSwatch                  // a C64 colour swatch
+	cSlot                    // a colour slot: its swatch, its name and its colour
+	cGap                     // the end of a group
+	cBreak                   // the end of a line
+	cMapStop                 // the map of a tile/map project as a stop of the ring
+	cMuxList                 // the placement list of the multiplexer panel as a stop
+	cMuxGraph                // the raster graph of the multiplexer panel as a stop
 )
 
 // actFn is the action of a control; arg is the control's arg (a stepper
@@ -80,6 +83,14 @@ type ctl struct {
 	arg          int
 	right        actFn // the secondary button (a swatch: the paper)
 	ring         int   // a swatch: 2 rings the paper of a bitmap
+	// grp is the group of the keyboard ring the control was drawn in (see
+	// ring.go); set when the control joins the ring.
+	grp int
+	// join: a gap that does not end the group of the ring (softGap), or a
+	// stepper that stays in the group of its neighbours instead of being a
+	// group of its own. In such a group Up and Down move between the
+	// controls, and Left and Right change the value of a stepper.
+	join bool
 }
 
 // ctlNums are the texts of the numbers the chrome shows, made once.
@@ -325,10 +336,16 @@ func (e *Editor) drawCtl(gtx layout.Context, th *material.Theme, r image.Rectang
 		return
 	case cStep:
 		e.drawStep(gtx, th, r, c)
+		if !c.off {
+			e.ringAdd(gtx, r, c, max(gtx.Dp(theme.FocusRing), 1))
+		}
 		return
 	}
 	evs, hover := e.hitArea(gtx, c.id, r)
 	e.press(gtx, c, evs, c.arg)
+	if !c.off && c.kind != cText {
+		e.ringAdd(gtx, r, c, max(gtx.Dp(2), 1))
+	}
 	ht := e.fade(gtx, c.id, hover && !c.off)
 	switch c.kind {
 	case cSwatch:
@@ -453,6 +470,17 @@ func (e *Editor) drawStep(gtx layout.Context, th *material.Theme, r image.Rectan
 		fg := kit.PaintButton(gtx.Ops, gtx, p.Inset(1), kit.Look{Variant: kit.Ghost, Size: kit.Small, Hover: hover, Disabled: c.off,
 			Eased: true, HoverT: e.fade(gtx, id, hover && !c.off)})
 		e.drawIcon(gtx, &ctl{icon: ic}, p, fg)
+		if !c.off {
+			// The tooltip tells which keys step it (a grouped stepper takes
+			// Left and Right only, so that Up and Down move on).
+			tc := *c
+			tc.id, tc.kind, tc.keyN = id, cButton, ""
+			tc.tip = e.tr.T("gfx_step_tip")
+			if c.join {
+				tc.tip = e.tr.T("gfx_step_tip_group")
+			}
+			e.tipFor(id, p, &tc)
+		}
 	}
 	// The value: the wheel steps it.
 	if !mid.Overlaps(e.visR) {
@@ -509,6 +537,9 @@ func (e *Editor) drawSegs(gtx layout.Context, th *material.Theme, r image.Rectan
 	for k := i; k < j; k++ {
 		p := e.segParts[k-i]
 		c := &cs[k]
+		if !c.off {
+			e.ringAdd(gtx, p, c, max(gtx.Dp(2), 1))
+		}
 		cw := e.labelW(gtx, th, c)
 		if c.icon != icons.None {
 			ic := gtx.Dp(14)
@@ -555,6 +586,9 @@ func (e *Editor) flowAt(gtx layout.Context, th *material.Theme, r image.Rectangl
 		if cs[i].kind == cGap {
 			if x > r.Min.X {
 				x += ggap - gap
+			}
+			if draw && !cs[i].join {
+				e.grp++ // a gap ends a group of the keyboard ring
 			}
 			i++
 			continue
@@ -650,6 +684,9 @@ func (e *Editor) gridAt(gtx layout.Context, th *material.Theme, r image.Rectangl
 	x, y, col := r.Min.X, r.Min.Y, 0
 	for i := range cs {
 		if cs[i].kind == cGap {
+			if draw {
+				e.grp++
+			}
 			if col > 0 {
 				y += s + gap
 			}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/walkguard"
 )
 
@@ -126,7 +127,7 @@ func scanFiles(root string, dim map[string]bool) ([]string, bool) {
 			case de.Type()&fs.ModeSymlink != 0, !de.Type().IsRegular():
 				continue
 			default:
-				if skipped[name] {
+				if skipped[name] || fsutil.IsLeftoverName(name) {
 					continue
 				}
 				if len(out) >= MaxIndexFiles {

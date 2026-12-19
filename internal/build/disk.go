@@ -31,6 +31,9 @@ func buildDisk(ctx context.Context, p *project.Project, t *project.Target, outpu
 		return replaceErr(t.Output, err)
 	}
 
+	if t.Loader != "" {
+		return buildTrackmo(ctx, p, t, output, opts, res)
+	}
 	if t.TapeFormat() != "" {
 		return buildTape(ctx, p, t, output, opts, res)
 	}

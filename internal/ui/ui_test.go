@@ -37,6 +37,9 @@ type harness struct {
 	// scale is the pixels per dp (0: 1), for HiDPI screenshots; size is
 	// in pixels.
 	scale float32
+	// flushSet is true once the cleanup that ends the settings writes is
+	// registered.
+	flushSet bool
 }
 
 // metric is the harness's scale as a Gio metric.
@@ -55,13 +58,33 @@ func newHarness(t *testing.T, path string, deps *ide.Deps) *harness {
 	}
 	h := &harness{t: t, size: image.Pt(900, 500)}
 	h.s = newState(Options{Tr: tr, Path: path, Deps: deps}, func() {})
+	h.ensureFlush()
 	h.frame()
 	h.frame()
 	h.waitLoaded()
 	return h
 }
 
+// ensureFlush registers, once, the cleanup that ends every background job and
+// settings write of the window. It runs before the TempDir of the test is
+// removed (t.TempDir is called first, so its cleanup is registered earlier and
+// runs later), whether or not a frame follows the last write.
+func (h *harness) ensureFlush() {
+	if h.flushSet || h.t == nil || h.s == nil {
+		return
+	}
+	h.flushSet = true
+	h.t.TempDir()
+	s := h.s
+	h.t.Cleanup(func() {
+		s.settingsFlush(5 * time.Second)
+		s.settleBg()
+		s.histFlush(5 * time.Second)
+	})
+}
+
 func (h *harness) frame() {
+	h.ensureFlush()
 	h.ops.Reset()
 	gtx := layout.Context{
 		Ops:         &h.ops,
@@ -83,7 +106,13 @@ func (h *harness) press(name key.Name, mods key.Modifiers) {
 // waitFor runs frames until cond holds.
 func (h *harness) waitFor(what string, cond func() bool) {
 	h.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	limit := 5 * time.Second
+	if raceEnabled {
+		// The race detector slows the in-process work (a Frame X-ray run, a
+		// flow graph) by an order of magnitude.
+		limit = 20 * time.Second
+	}
+	deadline := time.Now().Add(limit)
 	for time.Now().Before(deadline) {
 		h.frame()
 		if cond() {
@@ -191,9 +220,12 @@ func TestOpenProjectFolderBuildsAndShowsProblems(t *testing.T) {
 	h.s.ed.SetCaret(0)
 	rows := h.s.panel.headerH + panelRows*h.s.panel.rowH
 	y := h.size.Y - 24 - rows + h.s.panel.headerH + h.s.panel.rowH/2
-	h.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: f32.Pt(float32(h.s.mainOrg.X+100), float32(y))})
-	h.frame()
-	h.frame()
+	// A click selects the row; a double click jumps (ux-principles 6.3).
+	for i := 0; i < 2; i++ {
+		h.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: f32.Pt(float32(h.s.mainOrg.X+100), float32(y))})
+		h.frame()
+		h.frame()
+	}
 	if line, _ := h.s.ed.Caret(); line != 2 {
 		t.Fatalf("click: caret on line %d, want 2", line)
 	}

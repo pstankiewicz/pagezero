@@ -107,6 +107,8 @@ type relUI struct {
 	scrim, box hit
 	prev, next hit
 	write, cls hit
+	ring       dlgRing // Tab ring of the create form
+	recRing    dlgRing // Tab ring of the record editor
 
 	// The create form (disk_rel_form.go): name, record length, records.
 	creating bool
@@ -249,14 +251,17 @@ func (s *state) layoutRecords(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &r.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
+	defer r.recRing.end(gtx)
 	if r.focus {
 		r.focus = false
-		gtx.Execute(key.FocusCmd{Tag: &r.ed})
+		r.recRing.cur, r.recRing.moved = 0, true
 	}
 	var fs []event.Filter
 	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown} {
 		fs = append(fs, key.Filter{Focus: &r.ed, Name: n})
 	}
+	fs = append(fs, r.recRing.filters(&r.ed)...)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -264,6 +269,9 @@ func (s *state) layoutRecords(gtx layout.Context) {
 		}
 		ke, ok := ev.(key.Event)
 		if !ok || ke.State != key.Press {
+			continue
+		}
+		if r.recRing.handle(gtx, ke) {
 			continue
 		}
 		switch ke.Name {
@@ -291,12 +299,20 @@ func (s *state) layoutRecords(gtx layout.Context) {
 	fieldH, btnH := gtx.Dp(26), gtx.Dp(28)
 	boxW := min(gtx.Dp(720), win.X-2*gtx.Dp(20))
 	innerW := boxW - 2*pad
-	lines := 1 + (len(r.rec)+15)/16
-	boxH := pad + s.textH(gtx, titleSp) + gap + s.textH(gtx, bodySp) + gap + lines*s.textH(gtx, bodySp) + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
+	// The dump has a line per 16 bytes (up to 16 lines) and a blank line. A
+	// low window shows fewer lines and ends the dump with "..."; the field
+	// below holds every byte.
+	lineH := s.textH(gtx, bodySp)
+	dump := (len(r.rec) + 15) / 16
+	fixedH := pad + s.textH(gtx, titleSp) + gap + lineH + gap + lineH + gap + fieldH + gap + lineH + gap + btnH + pad
+	dumpShown := min(dump, max((win.Y-gtx.Dp(8)-fixedH)/max(lineH, 1)-1, 2))
+	lines := 1 + dumpShown
+	boxH := fixedH - lineH + lines*lineH
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &r.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("disk_rec_title")))
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("disk_rec_title"), titleSp, tok().Text, innerW)
@@ -307,14 +323,18 @@ func (s *state) layoutRecords(gtx layout.Context) {
 	}
 	s.drawText(gtx, image.Pt(x0, y), pos, bodySp, tok().Text, innerW)
 	y += s.textH(gtx, bodySp) + gap
-	for i := 0; i < len(r.rec); i += 16 {
+	for i := 0; i < dumpShown*16 && i < len(r.rec); i += 16 {
 		end := min(i+16, len(r.rec))
 		line := fmt.Sprintf("%04X  %-47s  %s", i, hexOf(r.rec[i:end]), textOf(r.rec[i:end]))
+		if dumpShown < dump && i+16 >= dumpShown*16 {
+			line = "..."
+		}
 		s.drawText(gtx, image.Pt(x0, y), line, bodySp, tok().TextSecondary, innerW)
 		y += s.textH(gtx, bodySp)
 	}
 	y += s.textH(gtx, bodySp) + gap // the blank line counted in boxH
 	in := image.Rect(x0, y, box.Max.X-pad, y+fieldH)
+	r.recRing.field(gtx, &r.ed)
 	fill(gtx, in, tok().Base)
 	outline(gtx, in, tok().Focus)
 	func() {
@@ -343,13 +363,15 @@ func (s *state) layoutRecords(gtx layout.Context) {
 		{&r.write, s.tr.T("disk_rec_write"), s.relWrite},
 		{&r.cls, s.tr.T("btn_close"), s.closeRecords},
 	}
-	x := box.Max.X - pad
-	for i := len(btns) - 1; i >= 0; i-- {
-		b := btns[i]
+	x := box.Max.X - pad + gap
+	for _, b := range btns {
+		x -= s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(14) + gap
+	}
+	for _, b := range btns {
 		w := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(14)
-		br := image.Rect(x-w, y, x, y+btnH)
-		x -= w + gap
-		s.dialogBtn(gtx, b.hit, br, b.label, bodySp, b.hit == &r.write, b.act)
+		br := image.Rect(x, y, x+w, y+btnH)
+		x += w + gap
+		s.ringDialogBtn(gtx, &r.recRing, b.hit, br, b.label, bodySp, b.hit == &r.write, b.act)
 		if !r.open {
 			return
 		}

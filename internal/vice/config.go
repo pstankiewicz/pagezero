@@ -129,6 +129,11 @@ type Config struct {
 	// Disk9 is a disk image attached to unit 9 at start (-9), read write.
 	Disk9 string
 
+	// TrueDrive turns true drive emulation of unit 8 on (-drive8truedrive):
+	// a disk made by an IRQ loader (Spindle) runs its own code on the
+	// drive's CPU. Options of the user's settings come after and win.
+	TrueDrive bool
+
 	// TextMonitor also starts VICE's text monitor (-remotemonitor) on a
 	// second free loopback port; [Session.TextAddr] is its address. Only the
 	// debugger wants it (for the CPU history, which the binary monitor
@@ -331,6 +336,7 @@ func (p Program) resolve() (Program, error) {
 //	                       the program's memory with a snapshot taken earlier
 //	-autostartprgmode 1    inject PRGs into RAM instead of the host file system
 //	                       (also for a PRG autostarted later, Config.InjectPRG)
+//	-drive8truedrive       only when Config.TrueDrive is set (a disk with an IRQ loader)
 //	-cartcrt FILE          the BASIC dialect extension, when the program needs one
 //	                       (-cartsimon FILE for a raw Simons' BASIC image)
 //	-sounddev NAME         only when asked (tests: dummy)
@@ -394,6 +400,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 			a = append(a, "-attach8ro")
 		}
 		a = append(a, "-8", c.Disk8)
+	}
+	if c.TrueDrive {
+		a = append(a, "-drive8truedrive")
 	}
 	if c.Disk9 != "" {
 		// VICE takes -9 only when the drive exists (measured with VICE 3.10).

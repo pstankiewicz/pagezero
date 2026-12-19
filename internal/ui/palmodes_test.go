@@ -184,7 +184,7 @@ func TestPaletteDisabledCommandsKeepAReason(t *testing.T) {
 	if r := s.cmdDisabledReason(ide.CmdBuild); r != s.tr.T("palette_why_project") {
 		t.Errorf("Build: %q", r)
 	}
-	if r := s.cmdDisabledReason(ide.CmdPanelRegs); r != s.tr.T("palette_why_generic") {
+	if r := s.cmdDisabledReason(ide.CmdPanelRegs); r != s.tr.T("why_panel_nodebug") {
 		t.Errorf("generic: %q", r)
 	}
 	for _, it := range s.pal.items {
@@ -346,12 +346,11 @@ func TestPaletteReasonsAndOrder(t *testing.T) {
 	// The same with a query.
 	s.pal.ed.SetText(">close")
 	s.refilter()
-	seenOff = false
-	for _, it := range s.pal.items {
-		if !it.enabled {
-			seenOff = true
-		} else if seenOff {
-			t.Fatalf("query: enabled row %s after a greyed one", it.cmd)
+	// Inside a score band the rows that can run come first (B31-N1).
+	for i := 1; i < len(s.pal.items); i++ {
+		a, b := s.pal.items[i-1], s.pal.items[i]
+		if a.score/palBand == b.score/palBand && !a.enabled && b.enabled {
+			t.Fatalf("query: enabled row %s after a greyed one in its band", b.cmd)
 		}
 	}
 	// Clicking a greyed menu row would say why.
@@ -384,4 +383,94 @@ func TestPalettePrefixDoesNotHijackFileNames(t *testing.T) {
 	if s.pal.mode != palAddr || len(s.pal.items) != 0 || s.pal.note == "" {
 		t.Fatalf("mode %v items %d note %q", s.pal.mode, len(s.pal.items), s.pal.note)
 	}
+}
+
+// palFound returns the commands the palette lists for ">"+query.
+func palFound(h *harness, query string) []ide.Command {
+	s := h.s
+	s.disp.Do(ide.CmdViewPalette)
+	s.pal.ed.SetText(">" + query)
+	s.refilter()
+	var out []ide.Command
+	for _, it := range s.pal.items {
+		out = append(out, it.cmd)
+	}
+	return out
+}
+
+func hasCmd(cs []ide.Command, c ide.Command) bool {
+	for _, x := range cs {
+		if x == c {
+			return true
+		}
+	}
+	return false
+}
+
+// B30-N1: "quit" and "preferences" find Exit and Settings (keywords, not
+// renamed titles), in both languages.
+func TestPaletteKeywords(t *testing.T) {
+	h := newHarness(t, "", nil)
+	for _, q := range []string{"quit", "exit"} {
+		if !hasCmd(palFound(h, q), ide.CmdFileExit) {
+			t.Errorf("en %q does not find Exit", q)
+		}
+	}
+	for _, q := range []string{"preferences", "options", "settings"} {
+		if !hasCmd(palFound(h, q), ide.CmdSettingsOpen) {
+			t.Errorf("en %q does not find Settings", q)
+		}
+	}
+	h.s.runCommand(ide.CmdViewLanguagePl)
+	h.frame()
+	h.s.pal.cmdsReady = false
+	for _, q := range []string{"quit", "wyjdz", "wyjście", "zakoncz"} {
+		if !hasCmd(palFound(h, q), ide.CmdFileExit) {
+			t.Errorf("pl %q does not find Exit", q)
+		}
+	}
+	for _, q := range []string{"preferencje", "opcje", "ustawienia"} {
+		if !hasCmd(palFound(h, q), ide.CmdSettingsOpen) {
+			t.Errorf("pl %q does not find Settings", q)
+		}
+	}
+}
+
+// B30-N2: the palette ignores Polish diacritics in the query and the titles.
+func TestPaletteIgnoresPolishDiacritics(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.s.runCommand(ide.CmdViewLanguagePl)
+	h.frame()
+	h.s.pal.cmdsReady = false
+	with, without := palFound(h, "przełącz"), palFound(h, "przelacz")
+	if len(with) == 0 || len(with) != len(without) {
+		t.Fatalf("przełącz finds %d rows, przelacz %d", len(with), len(without))
+	}
+	if n := len(palFound(h, "PAMIĘĆ")); n != len(palFound(h, "pamiec")) {
+		t.Errorf("pamięć and pamiec differ: %d", n)
+	}
+}
+
+// B34-R3: "d64" finds the disk image commands and "crt" the cartridge ones,
+// in both languages.
+func TestPaletteDiskAndCartridgeKeywords(t *testing.T) {
+	h := newHarness(t, "", nil)
+	check := func(lang string) {
+		for q, cmds := range map[string][]ide.Command{
+			"d64": {ide.CmdFileNewDisk, ide.CmdHWDisk1541},
+			"crt": {ide.CmdRunUltimate, ide.CmdHWTeensyROM},
+		} {
+			found := palFound(h, q)
+			for _, c := range cmds {
+				if !hasCmd(found, c) {
+					t.Errorf("%s %q does not find %s", lang, q, c)
+				}
+			}
+		}
+	}
+	check("en")
+	h.s.runCommand(ide.CmdViewLanguagePl)
+	h.frame()
+	h.s.pal.cmdsReady = false
+	check("pl")
 }

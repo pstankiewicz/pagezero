@@ -2,6 +2,7 @@ package ide
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -32,6 +33,29 @@ func (c *Controller) reusable() *live {
 	default:
 	}
 	return l
+}
+
+// watchReleaser is a run watch that can hand the emulator over to the
+// watch of the next run (*debugger.BasicWatch, *debugger.MachineWatch).
+type watchReleaser interface {
+	Release(ctx context.Context) error
+}
+
+// releaseWatch ends the watch of the run of l before another run reuses its
+// emulator: a watch that is only closed keeps reading the monitor's events,
+// so the next run's watch would miss its stops and report nothing. It is
+// called without c.mon: the watch may need it to finish a stop.
+func (c *Controller) releaseWatch(ctx context.Context, l *live) error {
+	c.mu.Lock()
+	w := l.watch
+	c.mu.Unlock()
+	r, ok := w.(watchReleaser)
+	if !ok {
+		return nil // none, or one that only closes (closeWatch)
+	}
+	rctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	return r.Release(rctx)
 }
 
 // launchSig says how an emulator is started, apart from what may change
@@ -202,7 +226,22 @@ func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Jo
 		return fail(ErrNoReload)
 	}
 	d.reloaded(ctx, res)
-	if err := c.restartDebug(d, res, inject); err != nil {
+	err = c.restartDebug(ctx, d, res, inject, l.sess.Exited())
+	c.mu.Lock()
+	gone = c.sess != l
+	c.mu.Unlock()
+	if ctx.Err() != nil {
+		return func(st *Status) { st.Kind = KindCancelled } // stopped by the user
+	}
+	if errors.Is(err, errSysGone) {
+		return c.goneStatus(l.sess)
+	}
+	if gone {
+		// The emulator ended by itself (closed or crashed); the exit watcher
+		// has published why, so the status is left as it is.
+		return func(*Status) {}
+	}
+	if err != nil {
 		return fail(err)
 	}
 	return func(st *Status) {
@@ -213,21 +252,39 @@ func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Jo
 }
 
 // restartDebug starts the program again inside the running debug session.
-func (c *Controller) restartDebug(d *Debug, res *build.Result, inject bool) error {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.Result, inject bool, gone <-chan struct{}) error {
+	ctx, cancel := context.WithTimeout(jobCtx, callTimeout)
 	defer cancel()
 	var err error
+	var t sysTarget
+	sysDone := false
 	if res.Language == project.LangCart {
 		err = d.sess.Reset(ctx, true)
 	} else {
 		so := startOptions(res, d.mach)
 		so.Inject = inject
-		err = d.sess.Autostart(ctx, res.Output, so)
+		if t = sysTargetOf(res, d.mach); t.Need && !inject && c.deps.SysIO != nil {
+			so.StartAddr, so.HasStartAddr = t.Addr, true
+			// The wait for the load has its own budget (sysLoadWait), not
+			// what is left of the autostart's.
+			sysDone, err = sysStart(jobCtx, debugSysIO{d.sess}, t, func() error { return d.sess.Autostart(ctx, res.Output, so) }, func() {
+				c.publish(func(st *Status) { st.Kind, st.SysWaiting = KindRunning, true }, false)
+			}, gone)
+		} else {
+			err = d.sess.Autostart(ctx, res.Output, so)
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("restarting the program: %w", err)
 	}
-	c.publish(func(st *Status) { st.Debug = d.Status() }, false)
+	c.publish(func(st *Status) {
+		st.Debug = d.Status()
+		st.SysWaiting = false
+		if t.Need || t.Hint {
+			st.SysStart, st.SysStarted, st.SysUnder = t.Addr, sysDone, t.Under
+			st.NoStart = t.Hint || !sysDone
+		}
+	}, false)
 	return nil
 }
 

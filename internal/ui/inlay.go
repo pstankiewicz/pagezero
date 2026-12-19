@@ -25,6 +25,7 @@ type inlayKey struct {
 	ver  uint64
 	snap *gutter.Snapshot
 	info *debuginfo.Info
+	gen  uint64 // info.Generation(): a rename changes the names in the map
 }
 
 // buildInfo is the address map of the last build (or of the debug session).
@@ -43,9 +44,9 @@ func (s *state) setInlay(on, save bool) {
 	if !save || s.cfg == nil {
 		return
 	}
-	if err := settings.SetEditorInlayHints(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Editor.InlayHints = on }, func() error { return settings.SetEditorInlayHints(path, on) },
+		func() { s.setInlay(!on, false) }, nil)
 }
 
 // inlayEligible says the hints are on for the document's language.
@@ -136,7 +137,7 @@ func (s *state) mapFileFresh(rel string) bool {
 	if info == nil {
 		return true
 	}
-	st, ok := info.Stamps[rel]
+	st, ok := info.StampOf(rel)
 	if !ok || s.ws.Project == nil {
 		return true
 	}
@@ -159,7 +160,7 @@ func (s *state) mapFileFresh(rel string) bool {
 // inlayFor returns the hint function of a document's view.
 func (s *state) inlayFor(od *openDoc) func(line int) string {
 	return func(line int) string {
-		key := inlayKey{ver: od.doc.Buf.Version(), snap: s.gut.Latest(), info: s.buildInfo()}
+		key := inlayKey{ver: od.doc.Buf.Version(), snap: s.gut.Latest(), info: s.buildInfo(), gen: s.buildInfo().Generation()}
 		if od.inlayCache == nil || od.inlayKey != key || len(od.inlayCache) > 4096 {
 			od.inlayKey, od.inlayCache = key, map[int]string{}
 		}

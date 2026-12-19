@@ -141,11 +141,16 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 		s.layoutGfxTab(gtx, t, focused)
 	case t.bt != nil:
 		s.layoutBinTab(gtx, t.bt, focused)
+	case t.od != nil && t.od.avd != nil && t.od.avd.visual:
+		s.layoutAssetDiff(gtx, t.od, focused)
 	default:
 		od := t.od
 		if t.ed != od.ed {
 			t.ed.CopyExec(od.ed)
 			t.ed.Clamp()
+		}
+		if t.ed.Snippets == nil {
+			t.ed.Snippets = func() []view.CompletionItem { return s.snippetItems(od) }
 		}
 		if t.ed.InfoTip == nil {
 			t.ed.InfoTip = s.infoTipFor(od)
@@ -156,7 +161,7 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 		t.ed.FilePath = od.doc.Path
 		t.ed.SemanticLabel = s.tabTitle(t)
 		s.assistBulb(od, t.ed)
-		t.ed.Layout(gtx)
+		s.layoutEditor(gtx, g, t, focused)
 		for _, ev := range t.ed.Events() {
 			switch ev := ev.(type) {
 			case view.VimCommandEvent:
@@ -171,6 +176,7 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 						s.lspComplete(od, t.ed, ev.Auto)
 					}
 				}
+				s.snippetComplete(od, t.ed, ev.Auto)
 			case view.HoverEvent:
 				s.hover(od, t.ed, ev.Offset)
 			case view.DefinitionEvent:
@@ -183,6 +189,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				} else {
 					s.toggleBreakpoint(od, ev.Line+1)
 				}
+			case view.BookmarkClick:
+				s.toggleBookmark(od, ev.Line+1)
 			case view.GutterContext:
 				if items := s.gutterMenu(od, ev.Line); len(items) > 0 {
 					s.openContext(items, g.orgPx.Add(image.Pt(0, g.bodyDy)).Add(ev.At))
@@ -201,6 +209,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 					s.closePalette()
 				case s.menu.active():
 					s.closeMenus()
+				case s.mac.play != nil:
+					s.macroCancel()
 				case s.fb.open:
 					s.closeFind()
 				}

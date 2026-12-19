@@ -532,3 +532,96 @@ func TestProblemsPanelClosesAfterCleanBuildOnlyWhenOpenedByIt(t *testing.T) {
 		t.Fatal("a manually opened panel was closed")
 	}
 }
+
+// The keyboard never starts on a destructive action (B21-P3): Focus
+// Notifications picks the primary one, and a toast with only a danger action
+// starts on its close button.
+func TestToastFocusAvoidsDanger(t *testing.T) {
+	h := quietHarness(t)
+	ran := ""
+	h.s.notify(notice{kind: toastWarning, sticky: true, text: "changed outside", acts: []toastAct{
+		{label: "Reload (lose my edits)", danger: true, act: func() { ran = "reload" }},
+		{label: "Keep mine", primary: true, act: func() { ran = "keep" }},
+	}})
+	h.frame()
+	h.s.disp.Do(ide.CmdNotifyFocus)
+	h.frame()
+	h.frame()
+	h.press(key.NameReturn, 0)
+	if ran != "keep" {
+		t.Fatalf("Enter ran %q, want keep", ran)
+	}
+
+	ran = ""
+	h.s.notify(notice{kind: toastWarning, sticky: true, text: "only danger", acts: []toastAct{
+		{label: "Discard", danger: true, act: func() { ran = "discard" }},
+	}})
+	h.frame()
+	h.s.disp.Do(ide.CmdNotifyFocus)
+	h.frame()
+	h.frame()
+	h.press(key.NameReturn, 0)
+	if ran != "" {
+		t.Fatalf("Enter ran %q on a danger-only toast", ran)
+	}
+}
+
+// Focus Notifications with a dialog open says why it does nothing (B21-N3).
+func TestFocusNotificationsWithDialog(t *testing.T) {
+	h := quietHarness(t)
+	h.s.notify(notice{kind: toastError, text: "Build failed"})
+	h.frame()
+	h.s.openExamples()
+	h.frame()
+	h.s.status = ""
+	h.s.disp.Do(ide.CmdNotifyFocus)
+	if h.s.status != h.s.tr.T("status_close_dialog_first") || h.s.toasts.focusReq {
+		t.Fatalf("status %q focusReq %v", h.s.status, h.s.toasts.focusReq)
+	}
+}
+
+// A long toast text wraps whole and the toast grows; the next step at the
+// end of the sentence is never cut (B21-N2).
+func TestToastTextNeverCut(t *testing.T) {
+	h := quietHarness(t)
+	h.size = image.Pt(600, 760)
+	text := "Ultimate failed: nothing accepted the connection at this address. Check that the device is switched on and that the address and port in Settings, under Real hardware, are right."
+	h.s.notify(notice{kind: toastError, text: text})
+	h.frame()
+	h.frame()
+	got := strings.Join(h.s.toasts.list[0].lines, " ")
+	if !strings.HasSuffix(got, "are right.") || strings.Contains(got, "…") {
+		t.Fatalf("text cut: %q", got)
+	}
+}
+
+// With a dialog open the stack does not cover its box, at 600 px too
+// (B21-P2).
+func TestToastsClearOfDialogs(t *testing.T) {
+	for _, size := range []image.Point{{600, 700}, {600, 760}, {1000, 700}} {
+		for _, name := range []string{"examples", "settings", "modal"} {
+			h := quietHarness(t)
+			h.size = size
+			h.s.notify(notice{kind: toastError, text: "Ultimate failed: nothing accepted the connection at this address. Check the device.",
+				acts: []toastAct{{label: "Test connection", primary: true}}})
+			switch name {
+			case "examples":
+				h.s.openExamples()
+			case "settings":
+				h.s.runCommand(ide.CmdSettingsOpen)
+			case "modal":
+				h.s.showModal("Title", "A question?", modalBtn{label: "Yes", def: true}, modalBtn{label: "No", cancel: true})
+			}
+			for range 4 {
+				h.frame()
+			}
+			u := &h.s.toasts
+			if u.dlgUsed.Empty() {
+				t.Fatalf("%s %v: no dialog box seen", name, size)
+			}
+			if u.rect.Overlaps(u.dlgUsed) {
+				t.Errorf("%s %v: stack %v covers the dialog %v", name, size, u.rect, u.dlgUsed)
+			}
+		}
+	}
+}

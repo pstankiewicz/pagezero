@@ -249,9 +249,20 @@ func (s *Breakpoints) Update(file string, line int, f func(*Breakpoint)) bool {
 	if i < 0 {
 		return false
 	}
-	f(s.items[i])
+	applyEdit(s.items[i], f)
 	s.seq++
 	return true
+}
+
+// applyEdit runs f on b. A refusal the debugger gave belongs to the settings
+// that were refused: when f changes the condition, the ignore count or the
+// log message, the old refusal is dropped so the new settings are tried.
+func applyEdit(b *Breakpoint, f func(*Breakpoint)) {
+	cond, ignore, log := b.Condition, b.Ignore, b.Log
+	f(b)
+	if b.Condition != cond || b.Ignore != ignore || b.Log != log {
+		b.Err = ""
+	}
 }
 
 // UpdateID is Update for a breakpoint known by its ID, wherever it is now.
@@ -260,7 +271,7 @@ func (s *Breakpoints) UpdateID(id int, f func(*Breakpoint)) bool {
 	defer s.mu.Unlock()
 	for _, b := range s.items {
 		if b.ID == id {
-			f(b)
+			applyEdit(b, f)
 			s.seq++
 			return true
 		}
@@ -355,16 +366,34 @@ func (s *Breakpoints) InFile(file string, dst map[int]Breakpoint) map[int]Breakp
 	return dst
 }
 
+// ShiftedLine says where the 1-based line of a file goes when an edit changes
+// its text, and whether it survives: a line the edit deleted is gone; one on
+// the line where the edit began stays there, except when the edit pushed that
+// line down (Enter at the start of it). Breakpoints and bookmarks follow
+// their lines with it.
+func ShiftedLine(line int, e buffer.Edit) (to int, kept bool) {
+	first := e.Line + 1 // 1-based line the edit begins on
+	switch {
+	case e.LineStart && e.Removed == 0:
+		if line >= first {
+			return line + e.Inserted, true
+		}
+		return line, true
+	case line <= first:
+		return line, true
+	case line <= first+e.Removed:
+		return 0, false // joined into the first line: gone
+	}
+	return line + e.Inserted - e.Removed, true
+}
+
 // Shift moves the breakpoints of a file after an edit of its text, so that
 // they stay on the lines they were set on. A breakpoint on a line that the
-// edit deleted is dropped; one on the line where the edit began stays there,
-// except when the edit pushed that line down (Enter at the start of it).
+// edit deleted is dropped (see [ShiftedLine]).
 func (s *Breakpoints) Shift(file string, e buffer.Edit) {
 	file = norm(file)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	first := e.Line + 1 // 1-based line the edit begins on
-	delta := e.Inserted - e.Removed
 	changed := false
 	out := s.items[:0]
 	for _, b := range s.items {
@@ -372,18 +401,13 @@ func (s *Breakpoints) Shift(file string, e buffer.Edit) {
 			out = append(out, b)
 			continue
 		}
-		switch {
-		case e.LineStart && e.Removed == 0:
-			if b.Line >= first {
-				b.Line += e.Inserted
-				changed = true
-			}
-		case b.Line <= first:
-		case b.Line <= first+e.Removed:
+		to, kept := ShiftedLine(b.Line, e)
+		if !kept {
 			changed = true
-			continue // joined into the first line: gone
-		default:
-			b.Line += delta
+			continue
+		}
+		if to != b.Line {
+			b.Line = to
 			changed = true
 		}
 		out = append(out, b)
@@ -559,4 +583,44 @@ func (l basicSource) LineAt(number uint16) (string, int, bool) {
 	}
 	loc, ok := l.in.LineAt(uint16(rs[0].Start))
 	return loc.File, loc.Line, ok
+}
+
+// MoveFiles follows a rename or a move: the line breakpoints of the file
+// from, or of a file under the folder from, go to the same place under to.
+// Both are project-relative, slash separated. It returns how many moved.
+func (s *Breakpoints) MoveFiles(from, to string) int {
+	from, to = strings.TrimSuffix(norm(from), "/"), strings.TrimSuffix(norm(to), "/")
+	if from == "" || to == "" || from == to {
+		return 0
+	}
+	re := func(f string) (string, bool) {
+		switch {
+		case f == from:
+			return to, true
+		case strings.HasPrefix(f, from+"/"):
+			return to + f[len(from):], true
+		}
+		return f, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, b := range s.items {
+		if b.ByAddr {
+			if nf, ok := re(b.SrcFile); ok {
+				b.SrcFile = nf
+				n++
+			}
+			continue
+		}
+		if nf, ok := re(b.File); ok {
+			b.File = nf
+			n++
+		}
+	}
+	if n > 0 {
+		s.restoreOrder()
+		s.seq++
+	}
+	return n
 }

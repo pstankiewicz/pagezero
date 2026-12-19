@@ -3,6 +3,9 @@ package ui
 import (
 	"errors"
 	"testing"
+	"time"
+
+	"gioui.org/io/key"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
@@ -92,4 +95,64 @@ func TestHistoryTabSaysWhyItIsEmpty(t *testing.T) {
 	r.fake.StopAt(0xA7D8, debugger.ReasonStep, "a.bas", 2)
 	r.waitFor("none", func() bool { return r.s.dbg.have && r.s.dbg.snap.HistoryNone })
 	r.frame()
+}
+
+// A click on a history row selects it; a double click or Enter acts on it,
+// as in the other lists (B34-R1).
+func TestDockListRowsSelectOnClickActOnDoubleClickOrEnter(t *testing.T) {
+	r := newDebugRig(t)
+	r.fake.Hist = []debugger.HistoryEntry{
+		{PC: 0x080D, Bytes: []byte{0xA2, 0x00}, Text: "LDX #$00", P: debugger.FlagU},
+		{PC: 0x080F, Bytes: []byte{0x20, 0x1A, 0x08}, Text: "JSR $081A", P: debugger.FlagU},
+	}
+	r.startDebugging()
+	r.stopAt(1)
+	r.s.selectTab(tabHistory)
+	r.waitFor("history", func() bool { return r.s.dbg.have && len(r.s.dbg.snap.History) == 2 })
+	r.frame()
+	d := r.s.dbg
+	acted := 0
+	rows := 0
+	for i := range d.zones {
+		if d.zones[i].kind == zRow {
+			rows++
+			d.zones[i].act = func() { acted++ }
+		}
+	}
+	if rows != 2 {
+		t.Fatalf("%d row zones", rows)
+	}
+	var second zone
+	for _, z := range d.zones {
+		if z.kind == zRow && z.arg == 1 {
+			second = z
+		}
+	}
+	now := time.Now()
+	d.clickAt = now
+	r.s.clickZone(second)
+	if d.sel[tabHistory] != 2 || acted != 0 {
+		t.Fatalf("a click: sel %d, acted %d", d.sel[tabHistory], acted)
+	}
+	d.clickAt = now.Add(100 * time.Millisecond)
+	r.s.clickZone(second)
+	if acted != 1 {
+		t.Fatalf("a double click acted %d times", acted)
+	}
+	d.clickAt = now.Add(time.Second)
+	r.s.clickZone(second)
+	d.clickAt = now.Add(2 * time.Second)
+	r.s.clickZone(second)
+	if acted != 1 {
+		t.Fatalf("two slow clicks acted: %d", acted)
+	}
+	// Up moves the selection, Enter acts on it.
+	d.listKey(key.NameUpArrow)
+	if d.sel[tabHistory] != 1 {
+		t.Fatalf("Up: sel %d", d.sel[tabHistory])
+	}
+	d.listKey(key.NameReturn)
+	if acted != 2 {
+		t.Fatalf("Enter acted %d times in all", acted)
+	}
 }

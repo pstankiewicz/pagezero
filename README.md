@@ -18,9 +18,46 @@ synthetic data.*
 
 ## Contents
 
-[Features](#features) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
+[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [New in 1.5](#new-in-15) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
 [Requirements](#requirements) · [Documentation](#documentation) ·
 [Building from source](#building-from-source) · [Status](#status) · [Licence](#licence)
+
+## PageZero and other C64 tools
+
+✅ yes · ◐ partly · ❌ not found in the tool's documentation
+
+| | **PageZero** | C64 Studio | CBM prg Studio | VS64 (VS Code) | Retro Debugger | TRSE | C64 Dev Machine |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| Native on macOS, Windows and Linux (also arm64) | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Free and open source | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ | ❌ |
+| Six assemblers, three C compilers, Prog8 and BASIC dialects in one IDE | ✅ | ◐ | ◐ | ◐ | ❌ | ❌ | ❌ |
+| Source-level debugger in VICE | ✅ | ✅ | ◐ | ✅ | ◐ | ◐ | ❌ |
+| Step back (reverse debugging) | ✅ | ❌ | ❌ | ❌ | ◐ | ❌ | ❌ |
+| Profiler and raster timeline | ✅ | ❌ | ❌ | ❌ | ◐ | ❌ | ❌ |
+| Live cycles and bytes of every line, without a build | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ◐ |
+| Every one of the 65536 memory cells explained on hover | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 6502 unit tests without an emulator | ✅ | ❌ | ❌ | ◐ | ❌ | ❌ | ❌ |
+| Code coverage in the gutter | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Game tests from recorded joystick and keys | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Debugging 1541 drive code | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
+| Sprite, character, bitmap and map editors | ✅ | ✅ | ✅ | ❌ | ◐ | ✅ | ✅ |
+| FLI and NUFLI editors | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| SID player, HVSC browser and tracker integration | ✅ | ❌ | ◐ | ❌ | ❌ | ◐ | ◐ |
+| D64, D71, D81, tapes and cartridges | ✅ | ✅ | ◐ | ❌ | ◐ | ◐ | ◐ |
+| Ultimate 64 and 1541 Ultimate II+ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Built-in Git panel | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Vim mode, VS Code and JetBrains keymaps | ✅ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| VIC-20, Plus/4, C128, Commander X16 and MEGA65 | ✅ | ◐ | ◐ | ◐ | ❌ | ◐ | ❌ |
+| Encyclopedia of C64 techniques with runnable code | ✅ | ❌ | ❌ | ❌ | ❌ | ◐ | ◐ |
+| Tutorials that check the running machine | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ◐ |
+| Screen reader support | ✅ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| Imports C64 Studio and CBM prg Studio projects | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Built-in emulator (no VICE needed) | ❌ | ❌ | ◐ | ❌ | ✅ | ✅ | ✅ |
+
+The other tools' columns come from their web pages and manuals as of
+December 2026, not from running them; a ❌ means we did not find the feature
+there, not that it is proven missing. Corrections are welcome: open an issue.
+Sources and details: [`docs/competition.md`](docs/competition.md).
 
 ## Features
 
@@ -29,16 +66,31 @@ synthetic data.*
 | **Editor** | Syntax colouring, multiple cursors, folding, minimap, split views, command palette, C64 font and PETSCII input, a 6502 preview with cycle counts, a memory map |
 | **Vim mode** | Optional modal editing: motions, operators, registers, macros, `:` commands |
 | **Scripts and tests** | Lua scripts that add editor commands (sandboxed); 6502 unit tests without VICE |
-| **Languages and assemblers** | VIC-20 projects (`xvic`, RAM expansions); BASIC V2, structured BASIC, Simons' BASIC and TSB; a built-in 6502 assembler (zpasm); ACME, 64tass, KickAssembler and ca65; C with cc65, oscar64 and llvm-mos; Prog8 |
+| **Languages and assemblers** | VIC-20 projects (`xvic`, RAM expansions); BASIC V2, structured BASIC, Simons' BASIC and TSB; a built-in 6502 assembler (zpasm); ACME, 64tass, KickAssembler, ca65 and DASM; C with cc65, oscar64 and llvm-mos; Prog8 |
 | **Debugger and VICE** | Source-level debugging over VICE's binary monitor: breakpoints, stepping, registers, memory, call stack, variables, watches, history; a profiler and a raster timeline |
 | **Graphics** | Sprite, character, bitmap, FLI and NUFLI, tile/map (CharPad) and screen editors; a sprite multiplexer; exports as programs, C or bytes |
 | **Music and SID** | A SID player with a built-in engine, an HVSC browser, a SID keyboard, tracker integration, a sound effects editor, SID register view while debugging |
-| **Disks and cartridges** | `.d64`, `.d71`, `.d81` images, tapes (read), `.crt` cartridges, a `.prg` inspector; Ultimate 64 and 1541 Ultimate II+ support |
-| **Projects and Git** | `pagezero.toml` projects with targets and templates, incremental builds, packers (exomizer), `.pzproj` export, a Git panel (status, stage, commit, branches, history) |
+| **Disks and cartridges** | `.d64`, `.d71`, `.d81` images, tapes, `.crt` cartridges, a `.prg` inspector; Ultimate 64 and 1541 Ultimate II+ support |
+| **Projects and Git** | `pagezero.toml` projects with targets and templates, incremental builds, packers (exomizer, TSCrunch, dali), `.pzproj` export, a Git panel (status, stage, commit, branches, history) |
 | **Assistants and tutorials** | A BASIC assistant, a machine code assistant, built-in help pages and step-by-step tutorials |
 | **Localisation** | English and Polish interface; the language follows the system or `-lang` |
 
 The full list, with every menu and setting, is in the [user manual](docs/manual.md).
+
+## New in 1.5
+
+- Use PageZero from a terminal, a Makefile or CI: `pagezero build`, `test` and `run` ([section 3.4](docs/manual.md#34-command-line)).
+- Let an AI agent work on your project over MCP ([3.5](docs/manual.md#35-ai-agents-mcp)), and get hover, go to definition and diagnostics in VS Code, Neovim, Zed or Helix through a language server ([3.6](docs/manual.md#36-other-editors-language-server)) and a debug adapter ([3.7](docs/manual.md#37-debugging-from-other-editors-dap)).
+- In the editor: bookmarks ([9.3](docs/manual.md#93-bookmarks)), local history of every file ([9.4](docs/manual.md#94-local-history)), keyboard macros ([9.5](docs/manual.md#95-keyboard-macros)), snippets with tab stops, and sticky scroll with breadcrumbs.
+- Frame X-ray shows one frame cycle by cycle ([12.3](docs/manual.md#123-the-frame-x-ray)); the Flow view draws the call graph ([12.2](docs/manual.md#122-the-flow-view)); Record Animation saves a GIF of the running program ([11.2](docs/manual.md#112-record-animation)); inline values appear next to the code at a breakpoint.
+- A 6502 scratchpad to try instructions at once ([10.2](docs/manual.md#102-the-6502-scratchpad)) and ten ready routines for games ([7.8c](docs/manual.md#78c-game-routines-help--game-routines)).
+- Builds: a zero page and memory allocator ([8.13](docs/manual.md#813-variables-the-zero-page-and-memory-allocator-varstoml)), more packers and a packer comparison ([8.5](docs/manual.md#85-packing-a-program-exomizer-and-others)), and Spindle trackmo builds ([8.14](docs/manual.md#814-irq-loaders-and-trackmo-builds-spindle)).
+- Send a program to a TeensyROM, copy it to an SD card or write a disk to a real 1541 ([17.1](docs/manual.md#171-teensyrom-sd-cards-and-a-real-1541)).
+- The graphics editors can be used from the keyboard: a pixel cursor and Space to draw, Tab through the buttons, a cursor on the tile map ([14.7](docs/manual.md#147-keyboard)).
+- Saving is safer, and the same in every editor (text, picture, hex, disk image, sound effects): links and read-only files ask first, a file that changed outside is not overwritten silently, a file that is not text opens read-only, and File > Reload from Disk takes the file again ([9.6](docs/manual.md#96-changes-made-outside-the-editor)).
+- The Git diff shows changed sprites, characters and bitmaps as pictures.
+
+The full list is in the [changelog](CHANGELOG.md).
 
 ## Gallery
 
@@ -89,10 +141,11 @@ manual is also inside every package as `MANUAL.md`.
   debugging. PageZero ships no emulator and no ROMs; it uses the ROMs of your
   VICE installation. See [VICE and the ROMs](docs/manual.md#5-vice-and-the-roms).
 - **Optional tools**, only for the languages that need them: ACME, 64tass,
-  KickAssembler (Java), ca65, cc65, oscar64, llvm-mos, Prog8 (Java). BASIC
+  KickAssembler (Java), ca65, DASM, cc65, oscar64, llvm-mos, Prog8 (Java). BASIC
   V2, structured BASIC, the built-in assembler, disk images and the graphics
   editors need nothing else. See
   [Languages and tools](docs/manual.md#7-languages-and-tools).
+- A screen of at least 640x480; the window cannot be made smaller.
 - Linux needs working X11 or Wayland with OpenGL ES / EGL or Vulkan drivers,
   and ALSA or PulseAudio for sound.
 

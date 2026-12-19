@@ -305,6 +305,13 @@ func dockKeys(mac bool) []Binding {
 	}
 	out = append(out,
 		Binding{CmdToggleDebugDock, "J", toggle, false},
+		// Bookmarks: toggle, next, previous. Cmd+Alt+H is Hide Others on a
+		// Mac and the Cmd+Alt letters are taken, so they use the debug
+		// modifiers; Alt+Shift+[ and ] are free on Windows and Linux, and
+		// Vim takes none of them. Name, Clear and the list have no key.
+		Binding{CmdEditToggleBookmark, "H", dbgMods, false},
+		Binding{CmdGoNextBookmark, "]", dbgMods, false},
+		Binding{CmdGoPrevBookmark, "[", dbgMods, false},
 		Binding{CmdRunUltimate, "Q", gitMods(mac), false},
 		Binding{CmdGameTestRecord, recordKey(mac), recordMods(mac), false},
 		Binding{CmdLivePreview, "V", dbgMods, false},
@@ -947,8 +954,17 @@ var macKeyLabels = map[key.Name]string{
 // lack; the font in internal/ui/fontglyph must have all of them.
 const KeyGlyphs = "⌃⌥⇧⌘⏎⇥⎋↑↓←→↖↘⇞⇟⌦⌫"
 
-// FormatKey writes a key the way menus show it: "Ctrl+Shift+P" (Meta+ for the
-// Windows or Super key). On macOS it uses the menu glyphs in Apple's order,
+// superLabel names the Super modifier on a non-Mac system: the Windows key is
+// "Win", elsewhere "Super".
+func superLabel(goos string) string {
+	if goos == "windows" {
+		return "Win+"
+	}
+	return "Super+"
+}
+
+// FormatKey writes a key the way menus show it: "Ctrl+Shift+P" (Win+ or
+// Super+ for the Super key, by OS). On macOS it uses the menu glyphs in Apple's order,
 // with no plus signs: Control, Option, Shift, Command, then the key.
 func FormatKey(name key.Name, mods key.Modifiers, mac bool) string {
 	label, ok := keyLabels[name]
@@ -985,7 +1001,7 @@ func FormatKey(name key.Name, mods key.Modifiers, mac bool) string {
 		b.WriteString("Shift+")
 	}
 	if mods&(key.ModCommand|key.ModSuper) != 0 {
-		b.WriteString("Meta+")
+		b.WriteString(superLabel(runtime.GOOS))
 	}
 	b.WriteString(label)
 	return b.String()
@@ -1038,7 +1054,8 @@ preset = "vscode"
 # view.pixelFont, view.petsciiGlyphs,
 # edit.petsciiKeys, edit.petsciiPicker, edit.format, edit.vim, git.compare,
 # edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,
-# edit.addCaretBelow, edit.collapseCarets, edit.find, edit.replace,
+# edit.addCaretBelow, edit.collapseCarets, edit.insertSnippet, edit.openSnippets, edit.toggleBookmark, edit.nameBookmark,
+# edit.clearBookmarks, view.bookmarks, go.nextBookmark, go.prevBookmark, edit.find, edit.replace,
 # edit.findNext, edit.findPrev, edit.findSelectAll, edit.findCase,
 # edit.findWord, edit.findRegex, edit.findInSelection, edit.findPreserveCase, edit.findInFiles,
 # edit.replaceInFiles, go.quickOpen, go.symbol, go.line, go.address, go.basicLine, go.definition, go.references, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
@@ -1046,10 +1063,10 @@ preset = "vscode"
 # git.stageAll, git.unstageAll, git.fetch, git.pull, git.push, git.branches,
 # git.newBranch, git.merge, git.history, git.tags, git.newTag, git.pushTags,
 # git.rebase, git.submodules, git.submodulesUpdate, git.stash, git.stashes, git.stageHunk, git.unstageHunk, git.discardHunk,
-# git.continue, git.abort, git.init, git.clone,
+# git.continue, git.abort, git.init, git.clone, git.toggleVisualDiff, git.nextAssetChange, git.prevAssetChange,
 # run.restart, run.applyChanges, run.applyChangesJump, pause, stepFrame,
 # debugToCursor, runToRaster, debug.stepBack, debug.stepBackOver,
-# debug.runBack, debug.undoLastStep, debug.livePreview, debug.panels.toggle,
+# debug.runBack, debug.undoLastStep, debug.livePreview, debug.inlineValues, debug.panels.toggle,
 # vice.toggleSound, snapshot.save, snapshot.restore, snapshot.list,
 # test.run, test.clear, test.recordGame, problems.testsOnly, machine.menu
 `

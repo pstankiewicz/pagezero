@@ -1,0 +1,140 @@
+diff --git a/io/input/key.go b/io/input/key.go
+index 4432d95a..635caf06 100644
+--- a/io/input/key.go
++++ b/io/input/key.go
+@@ -97,6 +97,10 @@ func (k *keyHandler) Reset() {
+ }
+ 
+ func (q *keyQueue) Reset() {
++	// Clear the tags before reusing the arrays: a tag left past the length
++	// would keep a widget of an earlier frame (a closed editor) alive.
++	clear(q.order)
++	clear(q.dirOrder)
+ 	q.order = q.order[:0]
+ 	q.dirOrder = q.dirOrder[:0]
+ }
+diff --git a/io/input/pointer.go b/io/input/pointer.go
+index d22f54b7..64592929 100644
+--- a/io/input/pointer.go
++++ b/io/input/pointer.go
+@@ -599,6 +599,9 @@ func (q *pointerQueue) hit(areaIdx int, p f32.Point) (bool, pointer.Cursor) {
+ }
+ 
+ func (q *pointerQueue) reset() {
++	// Drop the tags of the last frame (see keyQueue.Reset).
++	clear(q.hitTree)
++	clear(q.areas)
+ 	q.hitTree = q.hitTree[:0]
+ 	q.areas = q.areas[:0]
+ 	q.semantic.idsAssigned = false
+diff --git a/io/input/release_test.go b/io/input/release_test.go
+new file mode 100644
+index 00000000..167bb734
+--- /dev/null
++++ b/io/input/release_test.go
+@@ -0,0 +1,69 @@
++// SPDX-License-Identifier: Unlicense OR MIT
++
++package input
++
++import (
++	"image"
++	"runtime"
++	"testing"
++	"weak"
++
++	"gioui.org/io/event"
++	"gioui.org/io/key"
++	"gioui.org/io/pointer"
++	"gioui.org/op"
++	"gioui.org/op/clip"
++)
++
++// A tag that is gone from the frame is not kept by the router's reused
++// arrays (PageZero: a closed editor was held past the length of the key
++// filters and the focus order until a later frame reused the slot).
++func TestRouterReleasesOldTags(t *testing.T) {
++	type widget struct{ payload [1 << 16]byte }
++	r := new(Router)
++	keep := new(widget)
++	frame := func(tags ...*widget) {
++		ops := new(op.Ops)
++		var fs []event.Filter
++		for i, tag := range tags {
++			fs = append(fs,
++				key.FocusFilter{Target: tag},
++				key.Filter{Focus: tag, Name: "A"},
++				key.Filter{Focus: tag, Name: "B", Required: key.ModCtrl},
++				pointer.Filter{Target: tag, Kinds: pointer.Press},
++			)
++			area := clip.Rect(image.Rect(0, i*10, 100, i*10+10)).Push(ops)
++			event.Op(ops, tag)
++			area.Pop()
++		}
++		// One call for all: the scratch arrays grow to their size.
++		for {
++			if _, ok := r.Event(fs...); !ok {
++				break
++			}
++		}
++		r.Frame(ops)
++	}
++	gone := func() []weak.Pointer[widget] {
++		a, b := new(widget), new(widget)
++		frame(keep, a, b)
++		frame(keep, a, b)
++		// Focus and key events: the state changes name the widgets.
++		r.Source().Execute(key.FocusCmd{Tag: a})
++		frame(keep, a, b)
++		r.Queue(key.Event{Name: "A"}, key.Event{Name: "B", Modifiers: key.ModCtrl}, key.Event{Name: "A"})
++		frame(keep, a, b)
++		return []weak.Pointer[widget]{weak.Make(a), weak.Make(b)}
++	}()
++	frame(keep)
++	frame(keep)
++	runtime.GC()
++	runtime.GC()
++	for i, w := range gone {
++		if w.Value() != nil {
++			t.Errorf("widget %d left the frame but the router still holds it", i)
++		}
++	}
++	runtime.KeepAlive(r)
++	runtime.KeepAlive(keep)
++}
+diff --git a/io/input/router.go b/io/input/router.go
+index fbd689c0..490c355b 100644
+--- a/io/input/router.go
++++ b/io/input/router.go
+@@ -377,6 +377,7 @@ func (q *Router) Frame(frame *op.Ops) {
+ 	}
+ 	q.key.filter, q.key.nextFilter = q.key.nextFilter, q.key.filter
+ 	q.key.nextFilter = q.key.nextFilter[:0]
++	q.clearStale()
+ 	var ops *ops.Ops
+ 	if frame != nil {
+ 		ops = &frame.Internal
+@@ -792,6 +793,23 @@ func (q *Router) stateFor(tag event.Tag) *handler {
+ 	return s
+ }
+ 
++// clearStale clears the parts of the reused arrays past their length. A
++// tag left there (a key.Filter's Focus, the focus of an old state change,
++// the target of a scratch filter) would keep the widget of an earlier
++// frame, such as a closed editor, and everything it holds, alive until the
++// slot happened to be reused.
++func (q *Router) clearStale() {
++	clear(q.changes[len(q.changes):cap(q.changes)])
++	clear(q.key.nextFilter[:cap(q.key.nextFilter)])
++	clear(q.key.scratchFilter[:cap(q.key.scratchFilter)])
++	q.key.scratchFilter = q.key.scratchFilter[:0]
++	sf := q.scratchFilters[:cap(q.scratchFilters)]
++	for i := range sf {
++		sf[i].tag = nil // the filters keep their arrays for reuse
++	}
++	q.scratchFilters = q.scratchFilters[:0]
++}
++
+ func (q *Router) collect() {
+ 	q.transStack = q.transStack[:0]
+ 	pc := &q.pointer.collector

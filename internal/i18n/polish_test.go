@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/BurntSushi/toml"
 )
@@ -13,8 +14,12 @@ import (
 // users use as they are, and texts made of placeholders only. Any other
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
-	"gfx_new_sprite": true, "gfx_new_charset": true, "gfx_new_charset_mc": true,
-	"gfx_tm_tag_l": true, "start_title": true,
+	"git_tag_show_title": true, "git_stash_dirty_pop_yes": true,
+	"bm_title": true, "routines_cycles": true, "panel_name_git": true, "panel_name_scratchpad": true, "flow_timing_toggle": true, "flow_summary": true, "flow_lane_title": true,
+	"xray_cell_ba": true, "xray_layer_status": true, "xray_legend_row": true,
+	"vars_owner_basic": true, "vars_legend_kernal": true, "vars_owner_kernal": true,
+	"gfx_new_sprite": true, "av_f_format": true, "av_pane_label": true, "av_item_sprite": true, "gfx_new_charset": true, "gfx_new_charset_mc": true,
+	"gfx_tm_tag_l": true, "start_title": true, "settings_hw_ult_seconds": true,
 	"task_git": true, "settings_cat_debugger": true, "settings_cat_emulator": true, "snap_default_name": true,
 	"prgp_trace_n": true, "fth_group": true, "lgo_group": true, "template_comal_hello_title": true, "template_pascal_hello_title": true, "template_durexforth_title": true,
 	"template_rascal_title": true,
@@ -28,6 +33,7 @@ var sameInPolish = map[string]bool{
 	"a11y_panel":                  true,
 	"a11y_dock":                   true,
 	"a11y_panel_git":              true,
+	"scratch_title":               true,
 	"severity_info":               true,
 	"dbg_tab_io":                  true,
 	"dbg_lbl_log":                 true,
@@ -134,6 +140,9 @@ var sameInPolish = map[string]bool{
 	"git_stash_kind":              true,
 	"git_btn_rebase":              true,
 	"git_btn_pull_rebase":         true,
+	"git_op_cherry_pick":          true,
+	"git_op_rebase":               true,
+	"git_op_revert":               true,
 	"git_mod_ok":                  true,
 	"git_rebase_title":            true,
 	"git_rebase_yes":              true,
@@ -158,6 +167,7 @@ var sameInPolish = map[string]bool{
 	"dbg_badge_label":             true,
 	"dbg_group_cpu":               true,
 	"dbg_raster_label":            true,
+	"snip_detail":                 true,
 	"tool_error":                  true,
 	"tbl_off":                     true,
 	"txt_petscii":                 true,
@@ -258,4 +268,86 @@ func TestPolishGitTermsAreConsistent(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestPolishTermChoices pins the owner's term decisions: "procedura" (never
+// "rutyna"), "badline" as a loanword (never "bad linie"), and "Sticky scroll"
+// with a lower-case s.
+func TestPolishTermChoices(t *testing.T) {
+	m := map[string]string{}
+	if _, err := toml.DecodeFile("locales/pl.toml", &m); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range m {
+		low := strings.ToLower(v)
+		// One word each (the one v1.4.0 used most): "strona zerowa" (never "zero
+		// page"), "instrukcja" (never "rozkaz"), "stacja" (never "napęd"), and
+		// a snippet tab stop is no "punkt zatrzymania" (that is a breakpoint).
+		for _, bad := range []string{"rutyn", "duszk", "bad lin", "zero page", "rozkaz", "napęd", "punkt zatrzymania", "punktu zatrzymania", "punktów zatrzymania"} {
+			if strings.Contains(low, bad) {
+				t.Errorf("%s: %q contains %q", k, v, bad)
+			}
+		}
+		// An editor tab is a "zakładka" (a bookmark is a "zakładka w kodzie");
+		// "karta" stays only for a memory card (karta SD).
+		if hasKartWord(low) && !strings.Contains(k, "hw_") && !strings.HasPrefix(k, "xt_where_") {
+			t.Errorf("%s: %q uses \"karta\" for a tab, write \"zakładka\"", k, v)
+		}
+		// Local history is "historia lokalna" in every case, never "lokalna
+		// historia" (one word order, as the menu has it).
+		for _, bad := range []string{"lokalna histori", "lokalnej histori", "lokalną histori", "lokalne histori", "lokalnych histori"} {
+			if strings.Contains(low, bad) {
+				t.Errorf("%s: %q contains %q, write \"historia lokalna\"", k, v, bad)
+			}
+		}
+		if strings.Contains(v, "Sticky Scroll") {
+			t.Errorf("%s: %q contains \"Sticky Scroll\", write \"Sticky scroll\"", k, v)
+		}
+	}
+}
+
+// A code bookmark is a "zakładka w kodzie"; a bare "zakładka" is an editor tab.
+func TestPolishBookmarksAreNotTabs(t *testing.T) {
+	m := map[string]string{}
+	if _, err := toml.DecodeFile("locales/pl.toml", &m); err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for k, v := range m {
+		if !strings.Contains(k, "bookmark") && !strings.Contains(k, "_bm_") && !strings.HasPrefix(k, "bm_") {
+			continue
+		}
+		seen++
+		low := strings.ToLower(v)
+		for i := 0; ; {
+			j := strings.Index(low[i:], "zakład")
+			if j < 0 {
+				break
+			}
+			rest := low[i+j:]
+			i += j + len("zakład")
+			// zakładka, zakładki, zakładkę, zakładek ...
+			word := rest
+			if n := strings.IndexAny(word, " .,:;…!?\"}"); n >= 0 {
+				word = word[:n]
+			}
+			if !strings.HasPrefix(rest[len(word):], " w kodzie") {
+				t.Errorf("%s: %q has %q without \"w kodzie\"", k, v, word)
+			}
+		}
+	}
+	if seen < 20 {
+		t.Fatalf("only %d bookmark messages found", seen)
+	}
+}
+
+// hasKartWord says whether s has a word "karta" (any form), not "kartridż".
+func hasKartWord(s string) bool {
+	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) }) {
+		// "karta" has the forms karta, karty, karcie, kartę, kart.
+		if (strings.HasPrefix(w, "kart") || strings.HasPrefix(w, "karc")) && !strings.HasPrefix(w, "kartri") {
+			return true
+		}
+	}
+	return false
 }

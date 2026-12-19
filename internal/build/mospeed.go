@@ -39,7 +39,7 @@ func ResolveMoSpeed(s settings.Settings) (toolchain.MoSpeedTools, *toolchain.Dia
 	switch {
 	case jar == "":
 		return tools, mospeedProblem(KeyMoSpeedNoJar,
-			"MOSpeed is not set up: set tools.mospeed_jar in the settings to the path of basicv2.jar", "")
+			"MOSpeed is not set up: locate basicv2.jar in the Tools window (Tools > Tools and Emulators)", "")
 	case !filepath.IsAbs(jar) || !isFile(jar):
 		return tools, mospeedProblem(KeyMoSpeedBadJar,
 			fmt.Sprintf("tools.mospeed_jar %q is not an existing file (use an absolute path)", jar), jar)
@@ -53,7 +53,7 @@ func ResolveMoSpeed(s settings.Settings) (toolchain.MoSpeedTools, *toolchain.Dia
 		return tools, mospeedProblem(KeyMoSpeedBadJava, fmt.Sprintf("tools.java %q is not a working Java runtime", s.Tools.Java), s.Tools.Java)
 	default:
 		return tools, mospeedProblem(KeyMoSpeedNoJava,
-			"MOSpeed needs Java, and no working Java runtime was found: set tools.java in the settings, set JAVA_HOME or put java in PATH", "")
+			"MOSpeed needs Java, and no working Java runtime was found: locate it in the Tools window (Tools > Tools and Emulators), set JAVA_HOME or put java in PATH", "")
 	}
 	return tools, nil
 }

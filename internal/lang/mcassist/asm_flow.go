@@ -884,3 +884,58 @@ func (u *unit) hasDirective(name, arg string) bool {
 	}
 	return false
 }
+
+// originText is the line that sets the start address in the syntax of an
+// assembler; "" for the assemblers whose programs need none or where a
+// line at the top is not the way (ca65 takes the address from its linker
+// configuration, DASM wants PROCESSOR first).
+func originText(d Dialect) string {
+	switch d {
+	case Generic, ACME:
+		return "*= $c000"
+	case Tass64, KickAss:
+		return "* = $c000"
+	}
+	return ""
+}
+
+// checkOrigin finds a program whose first instruction or byte comes before
+// any start address, and offers the address line at the top.
+func (u *unit) checkOrigin() {
+	// a file of a target of several files may be included after the
+	// address is set by another one: only a lone file is judged
+	if !u.opt.Complete || len(u.opt.External) > 0 || u.opt.IllegalOK {
+		return
+	}
+	text := originText(u.opt.Dialect)
+	if text == "" {
+		return
+	}
+	first := -1
+	for i := range u.lines {
+		s := &u.lines[i]
+		if s.kind == kOrigin || s.macro || includeOf(s) != "" {
+			return
+		}
+		if w := strings.ToLower(strings.TrimLeft(firstWordAfterLabel(s), ".!#")); strings.HasPrefix(w, "basicupstart") {
+			return
+		}
+		if first < 0 && s.cond == 0 && (s.kind == kInstr || s.kind == kData ||
+			s.kind == kLabel && s.l.Label != nil && s.l.Constant == nil) {
+			first = i
+		}
+	}
+	if first < 0 || u.hasOpaqueNames() {
+		return
+	}
+	s := &u.lines[first]
+	end := len(s.code)
+	c0 := len(s.code) - len(strings.TrimLeft(s.code, " \t"))
+	f := mk(first, c0, end, Warning, CodeNoOrigin, "mc_no_origin", "mc_why_origin", "")
+	eol := "\n"
+	if u.lines[0].eol != "" {
+		eol = u.lines[0].eol
+	}
+	f.Fixes = []Fix{newFix("mc_fix_origin", []Edit{{Start: 0, End: 0, Text: text + eol}}, text)}
+	u.add(f)
+}

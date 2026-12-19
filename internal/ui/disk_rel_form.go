@@ -34,13 +34,6 @@ func (s *state) closeRelForm() {
 	s.refocus()
 }
 
-// relFormMove puts the keyboard on the next (d=1) or previous (d=-1) field.
-func (s *state) relFormMove(d int) {
-	r := &s.disk.rel
-	r.field = (r.field + d + len(r.form)) % len(r.form)
-	r.focus = true
-}
-
 // relFormCreate checks the three fields and makes the file.
 func (s *state) relFormCreate() {
 	r := &s.disk.rel
@@ -89,25 +82,19 @@ func (s *state) layoutRelForm(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &r.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
-	// A click in a field moves the field marker with it (unless a move is
-	// still waiting to be executed).
-	if !r.focus {
-		for i := range r.form {
-			if gtx.Focused(&r.form[i]) {
-				r.field = i
-			}
-		}
-	}
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
+	defer r.ring.end(gtx)
+	// The ring (Tab, Shift+Tab) walks the three fields and the buttons. A
+	// mistake or a closed question puts the keyboard back on a field.
 	if r.focus {
 		r.focus = false
-		gtx.Execute(key.FocusCmd{Tag: &r.form[r.field]})
+		r.ring.cur, r.ring.moved = r.field, true
 	}
 	var fs []event.Filter
 	for i := range r.form {
-		for _, n := range []key.Name{key.NameEscape, key.NameTab} {
-			fs = append(fs, key.Filter{Focus: &r.form[i], Name: n}, key.Filter{Focus: &r.form[i], Name: n, Required: key.ModShift})
-		}
+		fs = append(fs, key.Filter{Focus: &r.form[i], Name: key.NameEscape})
 	}
+	fs = append(fs, r.ring.filters(&r.form[0], &r.form[1], &r.form[2])...)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -117,16 +104,12 @@ func (s *state) layoutRelForm(gtx layout.Context) {
 		if !ok || ke.State != key.Press {
 			continue
 		}
-		switch ke.Name {
-		case key.NameEscape:
+		if r.ring.handle(gtx, ke) {
+			continue
+		}
+		if ke.Name == key.NameEscape {
 			s.closeRelForm()
 			return
-		case key.NameTab:
-			if ke.Modifiers.Contain(key.ModShift) {
-				s.relFormMove(-1)
-			} else {
-				s.relFormMove(1)
-			}
 		}
 	}
 	for i := range r.form {
@@ -157,6 +140,7 @@ func (s *state) layoutRelForm(gtx layout.Context) {
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &r.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("disk_rel_form_title")))
 	kit.Card(gtx.Ops, gtx, box)
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("disk_rel_form_title"), titleSp, tok().Text, boxW-2*pad)
@@ -164,6 +148,10 @@ func (s *state) layoutRelForm(gtx layout.Context) {
 	for i, l := range labels {
 		s.drawText(gtx, image.Pt(x0, y+(fieldH-s.textH(gtx, bodySp))/2), l, bodySp, tok().TextSecondary, labW)
 		in := image.Rect(x0+labW+gap, y, box.Max.X-pad, y+fieldH)
+		r.ring.field(gtx, &r.form[i])
+		if r.ring.cur == i {
+			r.field = i
+		}
 		fill(gtx, in, tok().Base)
 		outline(gtx, in, tok().Focus)
 		func() {
@@ -181,19 +169,25 @@ func (s *state) layoutRelForm(gtx layout.Context) {
 		s.drawText(gtx, image.Pt(x0, y), r.note, bodySp, tok().TextSecondary, boxW-2*pad)
 	}
 	y += s.textH(gtx, bodySp) + gap
+	// Create and Cancel, right-aligned, Create first in reading order.
 	x := box.Max.X - pad
-	for _, b := range []struct {
+	bs := []struct {
 		hit   *hit
 		label string
 		act   func()
 	}{
-		{&r.no, s.tr.T("btn_cancel"), s.closeRelForm},
 		{&r.ok, s.tr.T("disk_rel_form_create"), s.relFormCreate},
-	} {
+		{&r.no, s.tr.T("btn_cancel"), s.closeRelForm},
+	}
+	for _, b := range bs {
+		x -= s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(14) + gap
+	}
+	x += gap
+	for _, b := range bs {
 		w := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(14)
-		br := image.Rect(x-w, y, x, y+btnH)
-		x -= w + gap
-		s.dialogBtn(gtx, b.hit, br, b.label, bodySp, b.hit == &r.ok, b.act)
+		br := image.Rect(x, y, x+w, y+btnH)
+		x += w + gap
+		s.ringDialogBtn(gtx, &r.ring, b.hit, br, b.label, bodySp, b.hit == &r.ok, b.act)
 		if !r.creating {
 			return
 		}

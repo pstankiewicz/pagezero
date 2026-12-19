@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"gioui.org/io/clipboard"
+	"gioui.org/io/key"
 
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/ide"
@@ -35,6 +36,7 @@ func (s *state) registerProfileCommands() {
 	s.disp.On(ide.CmdTimelineCancel, s.withProfiler(func(d *ide.Debug) { d.CancelTimeline() }))
 	s.disp.On(ide.CmdTimelineClear, s.timelineClear)
 	s.disp.On(ide.CmdCaptureFrame, s.captureFrame)
+	s.registerAnimCapture()
 	s.registerCoverageCommands()
 	s.registerVICCommands()
 }
@@ -222,6 +224,7 @@ func sortedHot(hot []profiler.Hot, by profSort, desc bool) []profiler.Hot {
 // sortBy changes the order of the hottest list: the same column again turns
 // it around. The hot columns start with the biggest first.
 func (d *debugUI) sortBy(c profSort) {
+	d.sel[tabProfile] = 0 // the rows change places
 	if d.profSort == c {
 		d.profDesc = !d.profDesc
 		return
@@ -357,6 +360,14 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	for i := 0; i < visible && top+i < len(rows); i++ {
 		h := rows[top+i]
 		row := i + 2
+		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
+		if h.HasLine {
+			file, line := h.File, h.Line
+			pp.listRow(top+i, len(rows), rr, func() { s.showSource(file, line) })
+		} else {
+			addr := h.Addr
+			pp.listRow(top+i, len(rows), rr, func() { s.gotoDisasm(addr) })
+		}
 		name := h.Name
 		nc := tok().Text
 		switch {
@@ -369,7 +380,7 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		case !h.Project:
 			nc = tok().TextSecondary
 		}
-		pp.cols(0, row, 0, clipRunes(name, 25), nc)
+		s.cutName(pp, row, 0, name, 25, nc)
 		right := func(end int, t string, c color.NRGBA) { pp.cols(0, row, end-len(t), t, c) }
 		right(37, strconv.FormatUint(h.Cycles, 10), tok().Text)
 		right(45, strconv.FormatFloat(h.Percent, 'f', 1, 64)+"%", tok().Text)
@@ -378,14 +389,6 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		}
 		if h.HasLine {
 			pp.cols(0, row, 57, h.File+":"+strconv.Itoa(h.Line), tok().TextSecondary)
-		}
-		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
-		if h.HasLine {
-			file, line := h.File, h.Line
-			pp.zone(rr, func() { s.showSource(file, line) })
-		} else {
-			addr := h.Addr
-			pp.zone(rr, func() { s.gotoDisasm(addr) })
 		}
 	}
 }
@@ -414,6 +417,20 @@ func (s *state) profileLegend(pp *dockPainter, width int) {
 		pp.fill(image.Rect(x0, d.rowH+d.rowH/4, x1, 2*d.rowH-d.rowH/4), c)
 	}
 	pp.cols(0, 1, (bx+barCols*d.cw)/d.cw+1, hot, tok().TextSecondary)
+}
+
+// cutName draws a routine name in n character cells at a column of a row.
+// A longer name ends with an ellipsis and shows in full in a tooltip.
+func (s *state) cutName(pp *dockPainter, row, col int, name string, n int, c color.NRGBA) {
+	r := []rune(name)
+	if len(r) <= n {
+		pp.cols(0, row, col, name, c)
+		return
+	}
+	pp.cols(0, row, col, string(r[:n-1])+"…", c)
+	d := s.dbg
+	cell := image.Rect(col*d.cw, row*d.rowH, (col+n)*d.cw, (row+1)*d.rowH).Add(pp.org)
+	s.dockTip(pp, cell, d.mouse.In(cell), name)
 }
 
 func clipRunes(s string, n int) string {
@@ -465,6 +482,9 @@ func (d *debugUI) timelineFor(tl *profiler.Timeline, gen uint64) *timelineView {
 		return v
 	}
 	v = &timelineView{tl: tl, gen: gen, frame: d.tlFrame, spans: tl.Spans(d.tlFrame), stats: tl.Stats(d.tlFrame)}
+	// A selected row belongs to one list of routines: another frame, a new
+	// capture or a clear starts without a selection.
+	d.sel[tabTimeline], d.top[tabTimeline] = 0, 0
 	d.tlView = v
 	return v
 }
@@ -484,8 +504,8 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	tl := s.keep.tl
 	col = s.offButton(pp, 0, col, s.tr.T("prof_btn_clear"), tl != nil, s.tr.T("tl_off_nodata"), s.timelineClear)
 	if tl != nil {
-		col = s.iconButton(pp, 0, col, icons.ChevronLeft, s.tr.T("gfx_frame_prev"), true, func() { d.tlStep(-1, len(tl.Frames)) })
-		col = s.iconButton(pp, 0, col, icons.ChevronRight, s.tr.T("gfx_frame_next"), true, func() { d.tlStep(1, len(tl.Frames)) })
+		col = s.iconButton(pp, 0, col, icons.ChevronLeft, s.tr.T("tl_frame_prev_tip"), true, func() { d.tlStep(-1, len(tl.Frames)) })
+		col = s.iconButton(pp, 0, col, icons.ChevronRight, s.tr.T("tl_frame_next_tip"), true, func() { d.tlStep(1, len(tl.Frames)) })
 	}
 	switch {
 	case ts.Err != "":
@@ -565,13 +585,19 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 		pp.cols(0, 6, 0, s.tr.T("tl_head"), tok().Accent)
 	}
 	visible := d.rows() - 7
+	d.tlRows = visible
 	top := min(d.top[tabTimeline], max(len(v.stats)-visible, 0))
 	d.top[tabTimeline] = top
 	for i := 0; i < visible && top+i < len(v.stats); i++ {
 		st := v.stats[top+i]
 		row := 7 + i
+		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
+		if d.sel[tabTimeline] == top+i+1 {
+			pp.fill(rr, tok().Selection)
+			pp.lit = rr
+		}
 		pp.fill(image.Rect(x0, row*d.rowH+3, x0+d.cw, (row+1)*d.rowH-3), routineColor(st.Routine, st.Index))
-		pp.cols(0, row, 3, clipRunes(st.Name, 24), tok().Text)
+		s.cutName(pp, row, 3, st.Name, 24, tok().Text)
 		pp.cols(0, row, 29, strconv.FormatFloat(st.Lines, 'f', 1, 64)+" "+s.tr.T("tl_col_lines"), tok().Text)
 		pp.cols(0, row, 44, strconv.Itoa(int(st.Cycles+0.5))+" "+s.tr.T("tl_col_cycles"), tok().TextSecondary)
 		pp.cols(0, row, 62, strconv.Itoa(st.First)+"-"+strconv.Itoa(st.Last), tok().TextSecondary)
@@ -579,8 +605,56 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 			pp.cols(0, row, 72, st.File+":"+strconv.Itoa(st.Line), tok().TextSecondary)
 		}
 		rt := st.Routine
-		pp.zone(image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), func() { s.showRoutine(rt) })
+		pp.zone(rr, func() { d.sel[tabTimeline] = top + i + 1; s.showRoutine(rt) })
 	}
+}
+
+// timelineKey is a key of the Raster timeline: Up and Down move the selected
+// routine, Enter opens its source (or its bytes), Left and Right step the
+// frame. It says whether it took the key.
+func (s *state) timelineKey(n key.Name) bool {
+	d := s.dbg
+	tl := s.keep.tl
+	if tl == nil {
+		return false
+	}
+	switch n {
+	case key.NameLeftArrow:
+		d.tlStep(-1, len(tl.Frames))
+	case key.NameRightArrow:
+		d.tlStep(1, len(tl.Frames))
+	case key.NameUpArrow, key.NameDownArrow:
+		v := d.timelineFor(tl, s.keep.tlGen)
+		if len(v.stats) == 0 {
+			return true
+		}
+		sel := d.sel[tabTimeline] - 1
+		switch {
+		case sel < 0 || sel >= len(v.stats):
+			sel = d.top[tabTimeline]
+		case n == key.NameUpArrow:
+			sel = max(sel-1, 0)
+		default:
+			sel = min(sel+1, len(v.stats)-1)
+		}
+		d.sel[tabTimeline] = sel + 1
+		if sel < d.top[tabTimeline] {
+			d.top[tabTimeline] = sel
+		} else if d.tlRows > 0 && sel >= d.top[tabTimeline]+d.tlRows {
+			d.top[tabTimeline] = sel - d.tlRows + 1
+		}
+	case key.NameReturn, key.NameEnter:
+		v := d.timelineFor(tl, s.keep.tlGen)
+		if sel := d.sel[tabTimeline] - 1; sel >= 0 && sel < len(v.stats) {
+			s.showRoutine(v.stats[sel].Routine)
+		} else if len(v.stats) > 0 {
+			// Nothing selected: Enter selects the first row; the next Enter opens it.
+			d.sel[tabTimeline] = min(d.top[tabTimeline], len(v.stats)-1) + 1
+		}
+	default:
+		return false
+	}
+	return true
 }
 
 func (d *debugUI) tlStep(delta, frames int) {

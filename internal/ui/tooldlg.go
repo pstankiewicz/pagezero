@@ -49,7 +49,9 @@ type toolDlg struct {
 	title  string
 	fields []*tdField
 	focus  int
-	req    bool // set the focus on the field next frame
+	req    bool    // set the focus on the field next frame
+	shown  int     // preview lines the last frame drew
+	ring   dlgRing // Tab walks the fields, then the buttons
 	dirty  bool
 
 	compute func(d *toolDlg)
@@ -599,6 +601,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &td.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 
 	// The editors' events: any change recomputes the result.
 	for _, f := range td.fields {
@@ -621,38 +624,39 @@ func (s *state) layoutTool(gtx layout.Context) {
 			}
 		}
 	}
-	if td.focus >= len(td.fields) {
+	defer td.ring.end(gtx)
+	n := len(td.fields)
+	if td.focus >= n {
 		td.focus = 0
 	}
-	cur := td.fields[td.focus]
-	var ftag event.Tag = &cur.tag
-	if cur.ed != nil {
-		ftag = cur.ed
-	}
 	if td.req {
-		// The tag is known to the router only after it was drawn once: ask
-		// again until the focus is there.
-		if gtx.Focused(ftag) {
-			td.req = false
-		} else {
-			gtx.Execute(key.FocusCmd{Tag: ftag})
-			gtx.Execute(op.InvalidateCmd{})
+		td.req = false
+		td.ring.cur, td.ring.moved = td.focus, true
+	}
+	if td.ring.cur < n {
+		td.focus = td.ring.cur
+	}
+	cur := td.fields[td.focus]
+	var tags []event.Tag
+	fs := []event.Filter{}
+	for _, f := range td.fields {
+		var t event.Tag = &f.tag
+		if f.ed != nil {
+			t = f.ed
+		}
+		tags = append(tags, t)
+		fs = append(fs,
+			key.Filter{Focus: t, Name: key.NameEscape},
+			key.Filter{Focus: t, Name: key.NameUpArrow},
+			key.Filter{Focus: t, Name: key.NameDownArrow})
+		if f.ed == nil {
+			fs = append(fs, key.FocusFilter{Target: t})
+			for _, k := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameSpace, key.NameReturn, key.NameEnter} {
+				fs = append(fs, key.Filter{Focus: t, Name: k})
+			}
 		}
 	}
-	fs := []event.Filter{
-		key.Filter{Focus: ftag, Name: key.NameEscape},
-		key.Filter{Focus: ftag, Name: key.NameTab, Optional: key.ModShift},
-		key.Filter{Focus: ftag, Name: key.NameUpArrow},
-		key.Filter{Focus: ftag, Name: key.NameDownArrow},
-	}
-	if cur.ed == nil {
-		fs = append(fs, key.FocusFilter{Target: ftag})
-	}
-	if cur.ed == nil {
-		for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameSpace, key.NameReturn, key.NameEnter} {
-			fs = append(fs, key.Filter{Focus: ftag, Name: n})
-		}
-	}
+	fs = append(fs, td.ring.filters(tags...)...)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -662,34 +666,38 @@ func (s *state) layoutTool(gtx layout.Context) {
 		if !ok || ke.State != key.Press {
 			continue
 		}
-		n := len(td.fields)
+		if td.ring.handle(gtx, ke) {
+			continue
+		}
+		onField := td.ring.cur < n
 		switch ke.Name {
 		case key.NameEscape:
 			s.closeTool()
 			return
-		case key.NameTab:
-			if ke.Modifiers.Contain(key.ModShift) {
-				td.focus = (td.focus + n - 1) % n
-			} else {
-				td.focus = (td.focus + 1) % n
-			}
-			td.req = true
 		case key.NameUpArrow:
-			td.focus = (td.focus + n - 1) % n
-			td.req = true
+			if onField {
+				td.ring.cur, td.ring.moved = (td.ring.cur+n-1)%n, true
+			}
 		case key.NameDownArrow:
-			td.focus = (td.focus + 1) % n
-			td.req = true
+			if onField {
+				td.ring.cur, td.ring.moved = (td.ring.cur+1)%n, true
+			}
 		case key.NameLeftArrow:
-			cur.idx = (cur.idx + len(cur.opts) - 1) % len(cur.opts)
-			td.dirty = true
+			if onField && cur.ed == nil {
+				cur.idx = (cur.idx + len(cur.opts) - 1) % len(cur.opts)
+				td.dirty = true
+			}
 		case key.NameRightArrow, key.NameSpace:
-			cur.idx = (cur.idx + 1) % len(cur.opts)
-			td.dirty = true
+			if onField && cur.ed == nil {
+				cur.idx = (cur.idx + 1) % len(cur.opts)
+				td.dirty = true
+			}
 		case key.NameReturn, key.NameEnter:
-			s.toolEnter()
-			if s.td == nil {
-				return
+			if onField {
+				s.toolEnter()
+				if s.td == nil {
+					return
+				}
 			}
 		}
 	}
@@ -706,7 +714,58 @@ func (s *state) layoutTool(gtx layout.Context) {
 	innerW := boxW - 2*pad
 	labelW := gtx.Dp(190)
 	titleH, lineH, btnH := s.textH(gtx, titleSp), s.textH(gtx, monoSp), gtx.Dp(28)
-	fixed := 2*pad + titleH + gap + len(td.fields)*(rowH+gtx.Dp(2)) + gap + lineH + gap + gap + btnH
+	// A label that does not fit the label column wraps (at most 3 lines) and
+	// its row grows, so the part that teaches the input is never cut.
+	bodyH := s.textH(gtx, bodySp)
+	rowHs := make([]int, len(td.fields))
+	labels := make([][]string, len(td.fields))
+	rowsH := 0
+	for i, f := range td.fields {
+		rowHs[i] = rowH
+		if s.textW(gtx, f.key, bodySp) > labelW {
+			labels[i] = s.wrapW(gtx, f.key, bodySp, labelW, 3)
+			rowHs[i] = max(rowH, len(labels[i])*bodyH+gtx.Dp(6))
+		}
+		rowsH += rowHs[i] + gtx.Dp(2)
+	}
+	brows := 1
+	type btn struct {
+		label string
+		tag   *hit
+		act   func()
+	}
+	btns := []btn{
+		{s.tr.T("tool_insert"), &td.bIns, s.toolInsert},
+		{s.tr.T("tool_copy"), &td.bCopy, s.toolCopy},
+		{s.tr.T("btn_close"), &td.bClose, s.closeTool},
+	}
+	if td.kind == "calc" {
+		cp := func(i int) func() {
+			return func() { s.toolCopyText(func(d *toolDlg) string { return d.copies[i] }) }
+		}
+		btns = []btn{
+			{s.tr.T("tool_insert_plain"), &td.bIns, s.toolInsert},
+			{s.tr.T("calc_copy_hex"), &td.bCopy, cp(0)},
+			{s.tr.T("calc_copy_dec"), &td.bCopyDec, cp(1)},
+			{s.tr.T("calc_copy_bin"), &td.bCopyBin, cp(2)},
+			{s.tr.T("btn_close"), &td.bClose, s.closeTool},
+		}
+	}
+	type placed struct{ r image.Rectangle }
+	bp := make([]placed, len(btns))
+	{
+		bx, brow := 0, 0
+		for i, b := range btns {
+			w := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(16)
+			if bx > 0 && bx+w > innerW {
+				bx, brow = 0, brow+1
+			}
+			bp[i].r = image.Rect(bx, brow*(btnH+gap), bx+w, brow*(btnH+gap)+btnH)
+			bx += w + gap
+			brows = brow + 1
+		}
+	}
+	fixed := 2*pad + titleH + gap + rowsH + gap + lineH + gap + gap + brows*btnH + (brows-1)*gap
 	if len(td.swatch) > 0 {
 		fixed += gtx.Dp(24) + gap
 	}
@@ -714,11 +773,13 @@ func (s *state) layoutTool(gtx layout.Context) {
 		fixed += gtx.Dp(36) + gap
 	}
 	nOut := max(min((win.Y-fixed-gtx.Dp(24))/lineH, len(td.out)), 0)
+	td.shown = nOut
 	boxH := fixed + nOut*lineH
 	y0 := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, y0, (win.X+boxW)/2, y0+boxH)
 	_ = areaS(gtx, &td.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(td.title))
 	kit.Card(gtx.Ops, gtx, box)
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	// The title is the menu's command without its "…".
@@ -726,7 +787,8 @@ func (s *state) layoutTool(gtx layout.Context) {
 	s.drawText(gtx, image.Pt(x0, y), title, titleSp, tok().Text, innerW)
 	y += titleH + gap
 	for i, f := range td.fields {
-		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
+		rh := rowHs[i]
+		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rh)
 		for _, pe := range areaS(gtx, &f.row, r, pointer.Press, pointer.CursorPointer, sem{role: roleButton, label: s.tr.T(f.key), selected: i == td.focus}) {
 			if pe.Kind == pointer.Press {
 				td.focus, td.req = i, true
@@ -741,13 +803,25 @@ func (s *state) layoutTool(gtx layout.Context) {
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		}
-		focused := i == td.focus
-		if f.ed != nil && gtx.Focused(f.ed) && !focused {
-			td.focus = i
-			focused = true
+		var ftag event.Tag = &f.tag
+		if f.ed != nil {
+			ftag = f.ed
 		}
-		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rowH)), f.key, bodySp, tok().TextSecondary, labelW)
-		in := image.Rect(x0+labelW, y, box.Max.X-pad, y+rowH)
+		td.ring.field(gtx, ftag)
+		focused := td.ring.cur == i
+		if focused {
+			td.focus = i
+		}
+		if len(labels[i]) > 1 {
+			ly := y + (rh-len(labels[i])*bodyH)/2
+			for _, l := range labels[i] {
+				s.drawText(gtx, image.Pt(x0, ly), l, bodySp, tok().TextSecondary, labelW)
+				ly += bodyH
+			}
+		} else {
+			s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rh)), f.key, bodySp, tok().TextSecondary, labelW)
+		}
+		in := image.Rect(x0+labelW, y, box.Max.X-pad, y+rh)
 		fill(gtx, in, tok().Base)
 		if focused {
 			outline(gtx, in, tok().Focus)
@@ -768,14 +842,14 @@ func (s *state) layoutTool(gtx layout.Context) {
 			cl.Pop()
 			// A choice: its value, and chevrons at the right end (a
 			// click takes the next value, a right click the one before).
-			ic := min(gtx.Dp(14), rowH)
-			cy := y + (rowH-ic)/2
+			ic := min(gtx.Dp(14), rh)
+			cy := y + (rh-ic)/2
 			rx := in.Max.X - gtx.Dp(6) - 2*ic
 			icons.Draw(gtx.Ops, icons.ChevronLeft, image.Rect(rx, cy, rx+ic, cy+ic), tok().TextSecondary)
 			icons.Draw(gtx.Ops, icons.ChevronRight, image.Rect(rx+ic, cy, rx+2*ic, cy+ic), tok().TextSecondary)
-			s.drawText(gtx, image.Pt(in.Min.X+gtx.Dp(6), y+s.vcenter(gtx, bodySp, rowH)), f.opts[f.idx], bodySp, tok().Text, max(rx-in.Min.X-gtx.Dp(10), 0))
+			s.drawText(gtx, image.Pt(in.Min.X+gtx.Dp(6), y+s.vcenter(gtx, bodySp, rh)), f.opts[f.idx], bodySp, tok().Text, max(rx-in.Min.X-gtx.Dp(10), 0))
 		}
-		y += rowH + gtx.Dp(2)
+		y += rh + gtx.Dp(2)
 	}
 	y += gap
 	// The message.
@@ -806,35 +880,10 @@ func (s *state) layoutTool(gtx layout.Context) {
 		s.monoText(gtx, image.Pt(x0, y), td.out[i], monoSp, tok().Text, innerW)
 		y += lineH
 	}
-	y = box.Max.Y - pad - btnH
-	bx := x0
-	type btn struct {
-		label string
-		tag   *hit
-		act   func()
-	}
-	btns := []btn{
-		{s.tr.T("tool_insert"), &td.bIns, s.toolInsert},
-		{s.tr.T("tool_copy"), &td.bCopy, s.toolCopy},
-		{s.tr.T("btn_close"), &td.bClose, s.closeTool},
-	}
-	if td.kind == "calc" {
-		cp := func(i int) func() {
-			return func() { s.toolCopyText(func(d *toolDlg) string { return d.copies[i] }) }
-		}
-		btns = []btn{
-			{s.tr.T("tool_insert_plain"), &td.bIns, s.toolInsert},
-			{s.tr.T("calc_copy_hex"), &td.bCopy, cp(0)},
-			{s.tr.T("calc_copy_dec"), &td.bCopyDec, cp(1)},
-			{s.tr.T("calc_copy_bin"), &td.bCopyBin, cp(2)},
-			{s.tr.T("btn_close"), &td.bClose, s.closeTool},
-		}
-	}
-	for _, b := range btns {
-		bw := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(16)
-		r := image.Rect(bx, y, bx+bw, y+btnH)
-		s.dialogBtn(gtx, b.tag, r, b.label, bodySp, b.tag == &td.bIns && td.kind != "calc" || b.tag == &td.bCopy && td.kind == "calc", b.act)
-		bx += bw + gap
+	// The buttons wrap into rows when the box is narrow (ux-principles 5.3).
+	for i, b := range btns {
+		r := bp[i].r.Add(image.Pt(x0, box.Max.Y-pad-brows*btnH-(brows-1)*gap))
+		s.ringDialogBtn(gtx, &td.ring, b.tag, r, b.label, bodySp, b.tag == &td.bIns && td.kind != "calc" || b.tag == &td.bCopy && td.kind == "calc", b.act)
 		if s.td == nil {
 			return
 		}

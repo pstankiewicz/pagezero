@@ -3,6 +3,8 @@ package settings
 import (
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 
 	"pagezero/internal/secret"
 )
@@ -72,4 +74,58 @@ func (s *Settings) ResolveUltimatePassword(path string, st secret.Store) (Passwo
 	}
 	u.Secret = pw
 	return PasswordInStore, nil
+}
+
+// PasswordFileMode is the mode of a settings file that holds the Ultimate
+// password: readable by the user account only.
+const PasswordFileMode os.FileMode = 0o600
+
+// SetUltimatePasswordFile writes ultimate.password into the settings file at
+// path, for a system with no credential store, after the user agreed. Only
+// that line changes. The file gets the mode 0600 (where the system has file
+// modes). The error never contains the password.
+func SetUltimatePasswordFile(path, pw string) error {
+	if pw == "" || len(pw) > secret.MaxLen || strings.ContainsAny(pw, "\x00\r\n") {
+		return secret.ErrInvalid
+	}
+	err := editSettingsText(path, func(text string) (string, error) {
+		out := setTableKey(text, "ultimate", "password", tomlString(pw))
+		if _, _, err := Parse([]byte(out)); err != nil {
+			return "", errors.New("settings: the settings file could not take the password; write it by hand")
+		}
+		return out, nil
+	})
+	if err != nil {
+		return err
+	}
+	return enforcePasswordMode(path)
+}
+
+// RemoveUltimatePasswordFile removes the password line from the settings
+// file at path (the file keeps its other content) and makes sure the mode is
+// 0600.
+func RemoveUltimatePasswordFile(path string) error {
+	removed, err := removeUltimatePassword(path)
+	if err != nil {
+		return err
+	}
+	if !removed {
+		return errors.New("settings: the password line could not be removed from the settings file; remove it by hand")
+	}
+	return enforcePasswordMode(path)
+}
+
+// enforcePasswordMode sets the file mode to 0600 when it is wider.
+func enforcePasswordMode(path string) error {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	if fi.Mode().Perm() == PasswordFileMode {
+		return nil
+	}
+	if err := os.Chmod(path, PasswordFileMode); err != nil && !errors.Is(err, errors.ErrUnsupported) {
+		return fmt.Errorf("settings: %w", err)
+	}
+	return nil
 }

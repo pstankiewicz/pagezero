@@ -15,6 +15,11 @@ const (
 	fedoraPkg = "mdapi.fedoraproject.org (rawhide)"
 	ghDigest  = "downloaded; SHA-256 matches the GitHub release digest"
 
+	spindleURL      = "https://hd0.linusakesson.net/files/spindle-3.1.zip"
+	spindleSHA      = "4abbf757ed550d1da7aac3d9f04cf10566a1f6e9079780e02f84cfd4a164431b"
+	spindleSize     = 977096
+	spindleVerified = "downloaded from the official page; SHA-256 measured on the download (the site gives none)"
+
 	maxImage = 4 << 20   // a cartridge or disk image
 	maxJar   = 256 << 20 // a jar
 )
@@ -272,6 +277,68 @@ var table = func() []Tool {
 			ID: "exomizer", Name: "Exomizer", Group: GroupSupport, Kind: KindProgram, Setting: "tools.exomizer", Program: "exomizer",
 			Probe: execProbe(ParseExomizer), Licence: "Zlib AND GPL-3.0-or-later WITH Bison-exception-2.2", Homepage: "https://bitbucket.org/magli143/exomizer/",
 			Recipes: []Recipe{brew("exomizer")},
+		},
+		{
+			// tscrunch makes self-extracting programs. The release has
+			// binaries per processor (macOS arm64 only, Linux amd64
+			// only) and a recipe has no processor, so only the Windows
+			// x64 zip is pinned; elsewhere the user locates it. The tool
+			// has no version flag: its usage text (no arguments) has the
+			// version.
+			ID: "tscrunch", Name: "TSCrunch", Group: GroupSupport, Kind: KindProgram, Setting: "tools.tscrunch", Program: "tscrunch",
+			Probe: execProbe(ParseTSCrunch), Licence: "Apache-2.0", Homepage: "https://github.com/tonysavon/TSCrunch", WhereKey: "xt_where_tscrunch",
+			Recipes: []Recipe{{
+				Method: Download, OS: "windows", Version: "1.3.2", Format: FormatZip,
+				URL:    "https://github.com/tonysavon/TSCrunch/releases/download/1.3.2/tscrunch-1.3.2-windows-amd64.zip",
+				SHA256: "04b7471911d22b5f011450d8cc02351c385e6b942db3d81fbe625e820755187b", Size: 14453,
+				Dir: "tscrunch-1.3.2", Binary: "tscrunch.exe", Verified: ghDigest + "; the zip holds tscrunch.exe",
+			}},
+		},
+		{
+			// dali (bitfire) is source only (packer/dali in the bitfire
+			// repository, BSD-3-Clause, build with make): locate only.
+			// "dali --version" prints its banner and exits.
+			ID: "dali", Name: "dali (bitfire)", Group: GroupSupport, Kind: KindProgram, Setting: "tools.dali", Program: "dali",
+			Probe: execProbe(ParseDali, "--version"), Licence: "BSD-3-Clause", Homepage: "https://github.com/bboxy/bitfire", WhereKey: "xt_where_dali",
+		},
+		{
+			// The reference ZX0 compressor has no release binaries and
+			// no C64 decruncher: locate only, data only (comparison).
+			ID: "zx0", Name: "ZX0 (data only)", Group: GroupSupport, Kind: KindProgram, Setting: "tools.zx0", Program: "zx0",
+			Probe: execProbe(ParseZX0), Licence: "BSD-3-Clause", Homepage: "https://github.com/einar-saukas/ZX0", WhereKey: "xt_where_zx0",
+		},
+		{
+			// OpenCBM (GPL-2.0-only): d64copy writes a .d64 to a real 1541
+			// through a ZoomFloppy or XUM1541, cbmctrl looks for the drive.
+			// Homebrew and Debian/Ubuntu package it; Windows has an
+			// installer only (locate).
+			ID: "d64copy", Name: "d64copy (OpenCBM)", Group: GroupSupport, Kind: KindProgram, Setting: "tools.d64copy", Program: "d64copy",
+			Probe: execProbe(ParseD64Copy, "--version"), Licence: "GPL-2.0-only", Homepage: "https://opencbm.gitlab.io/opencbm/", WhereKey: "xt_where_opencbm",
+			Recipes: []Recipe{brew("opencbm"), apt(debianPkg+"; "+ubuntuPkg, "opencbm")},
+		},
+		{
+			ID: "cbmctrl", Name: "cbmctrl (OpenCBM)", Group: GroupSupport, Kind: KindProgram, Setting: "tools.cbmctrl", Program: "cbmctrl",
+			Probe: execProbe(ParseCbmCtrl, "--version"), Licence: "GPL-2.0-only", Homepage: "https://opencbm.gitlab.io/opencbm/", WhereKey: "xt_where_opencbm",
+			Recipes: []Recipe{brew("opencbm"), apt(debianPkg+"; "+ubuntuPkg, "opencbm")},
+		},
+		{
+			// Spindle (lft) links a trackmo into a .d64 with an IRQ loader.
+			// The 3.1 archive has prebuilt spin for Windows (32-bit) and
+			// Linux x86_64 and none for macOS (build from source, needs xa),
+			// so only the Windows zip is pinned (a recipe has no processor,
+			// and the Linux binaries are x86_64 and i386 only); on Linux
+			// and macOS the user locates spin.
+			// "spin -V" prints the version on stderr and exits 0.
+			ID: "spindle", Name: "Spindle (spin)", Group: GroupSupport, Kind: KindProgram, Setting: "tools.spindle", Program: "spin",
+			Probe: execProbe(ParseSpindle, "-V"), Licence: "MIT", Homepage: "https://www.linusakesson.net/software/spindle/", WhereKey: "xt_where_spindle",
+			Recipes: []Recipe{
+				{
+					Method: Download, OS: "windows", Version: "3.1", Format: FormatZip,
+					URL:    spindleURL,
+					SHA256: spindleSHA, Size: spindleSize,
+					Dir: "spindle-3.1", Binary: "spindle-3.1/prebuilt-binaries/windows/spin.exe", Verified: spindleVerified,
+				},
+			},
 		},
 		{
 			ID: "clangd", Name: "clangd", Group: GroupSupport, Kind: KindProgram, Setting: "tools.clangd", Program: "clangd",

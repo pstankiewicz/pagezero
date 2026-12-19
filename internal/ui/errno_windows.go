@@ -13,3 +13,7 @@ func errnoDiskFull(en syscall.Errno) bool {
 func errnoReadOnly(en syscall.Errno) bool {
 	return en == 19 || en == syscall.EROFS // ERROR_WRITE_PROTECT
 }
+
+func errnoNameTooLong(en syscall.Errno) bool {
+	return en == 206 || en == syscall.ENAMETOOLONG // ERROR_FILENAME_EXCED_RANGE
+}

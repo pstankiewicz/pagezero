@@ -111,6 +111,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.T("prj_include_lang"), true
 	case "prj_include_many":
 		return s.tr.TF("prj_include_many", args), true
+	case "prj_drive_code_many":
+		return s.tr.TF("prj_drive_code_many", args), true
 	case "prj_disk_sources":
 		return s.tr.T("prj_disk_sources"), true
 	case "prj_disk_fields":
@@ -261,6 +263,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("bld_too_large", args), true
 	case "bld_nothing":
 		return s.tr.T("bld_nothing"), true
+	case "bld_zpasm_assumed_acme":
+		return s.tr.TF("bld_zpasm_assumed_acme", args), true
 	case "bld_not_c_source":
 		return s.tr.TF("bld_not_c_source", args), true
 	case "bld_include_dir":
@@ -315,8 +319,12 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_pack_many", args), true
 	case "prj_pack_option":
 		return s.tr.TF("prj_pack_option", args), true
+	case "prj_pack_data":
+		return s.tr.T("prj_pack_data"), true
 	case "bld_pack_no_exomizer":
 		return s.tr.T("bld_pack_no_exomizer"), true
+	case "bld_pack_no_tool":
+		return s.tr.TF("bld_pack_no_tool", args), true
 	case "bld_pack_unknown":
 		return s.tr.TF("bld_pack_unknown", args), true
 	case "bld_pack_bad_program":
@@ -328,7 +336,7 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 	case "bld_pack_big":
 		return s.tr.TF("bld_pack_big", args), true
 	}
-	return "", false
+	return s.loaderMessage(key, args)
 }
 
 // prjKeys lists the keys prjMessage knows (for tests).
@@ -382,6 +390,7 @@ var prjKeys = []string{
 	"prj_optimize_lang",
 	"prj_include_lang",
 	"prj_include_many",
+	"prj_drive_code_many",
 	"prj_disk_sources",
 	"prj_disk_fields",
 	"prj_no_sources",
@@ -436,7 +445,9 @@ var prjKeys = []string{
 	"prj_pack_fields",
 	"prj_pack_many",
 	"prj_pack_option",
+	"prj_pack_data",
 	"bld_pack_no_exomizer",
+	"bld_pack_no_tool",
 	"bld_pack_unknown",
 	"bld_pack_bad_program",
 	"bld_pack_no_start",
@@ -488,6 +499,7 @@ var prjKeys = []string{
 	"bld_input_big",
 	"bld_too_large",
 	"bld_nothing",
+	"bld_zpasm_assumed_acme",
 	"bld_not_c_source",
 	"bld_include_dir",
 }

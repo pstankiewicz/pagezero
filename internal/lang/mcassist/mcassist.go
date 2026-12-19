@@ -74,6 +74,7 @@ const (
 	CodeSMC           = "mc-smc"            // a store into the middle of an instruction
 	CodeIllegal       = "mc-illegal"        // an undocumented opcode the assembler refuses
 	CodeSegment       = "mc-segment"        // a segment under the BASIC ROM or I/O
+	CodeNoOrigin      = "mc-no-origin"      // code or data before any start address
 )
 
 // Codes of the findings of C sources.
@@ -107,9 +108,10 @@ var english = map[string]string{
 	"mc_irq_ack_vic":    "the interrupt handler %s never writes $D019: the raster interrupt is not acknowledged and fires again at once",
 	"mc_irq_ack_cia":    "the interrupt handler %s never reads $DC0D: the CIA interrupt is not acknowledged and fires again at once",
 	"mc_irq_rti":        "%s is called by the KERNAL's IRQ routine, which has pushed A, X and Y: RTI leaves them on the stack",
-	"mc_stack":          "%s pushes %s more byte(s) than it pulls before it returns: the return address is taken from the wrong place",
+	"mc_stack":          "%s pushes more bytes than it pulls (by %s) before it returns: the return address is taken from the wrong place",
 	"mc_smc":            "%s changes byte %s of the instruction at %s, which is not an operand byte",
 	"mc_illegal":        "%s is an undocumented opcode, and %s does not assemble it in its default mode",
+	"mc_no_origin":      "no start address: the first instruction or byte has no address to go to",
 	"mc_segment_basic":  "code at %s lies under the BASIC ROM ($A000-$BFFF): the CPU sees the ROM there unless it is switched out with $01",
 	"mc_segment_io":     "code at %s lies under the I/O area ($D000-$DFFF): the CPU sees the chips there unless they are switched out with $01",
 	"mc_segment_kernal": "code at %s lies under the KERNAL ROM ($E000-$FFFF): the CPU sees the ROM there unless it is switched out with $01",
@@ -138,6 +140,7 @@ var english = map[string]string{
 	"mc_why_irq_rti":  "The KERNAL pushes A, X and Y before it calls the hook; $EA81 pulls them and ends with RTI.",
 	"mc_why_stack":    "RTS takes the top two bytes of the stack as the return address, so what the routine pushed must be pulled first.",
 	"mc_why_smc":      "Code that changes its own operands patches the bytes after the opcode; a store at the opcode or past the instruction changes another instruction.",
+	"mc_why_origin":   "The assembler places code at the program counter, and it has no value until the program sets it (for example *= $c000, where SYS 49152 starts it).",
 	"mc_why_illegal":  "An assembler knows the undocumented opcodes only when a CPU directive asks for a 6502 with them.",
 	"mc_why_segment":  "RAM under a ROM or the I/O area is reached only after a change of $01; code placed there does not run by itself.",
 	"mc_why_c_vol":    "volatile tells the compiler that a read or a write has an effect of its own, so it may not remove or merge it.",
@@ -154,6 +157,7 @@ var english = map[string]string{
 	"mc_fix_label":      "Change to %s",
 	"mc_fix_ack_vic":    "Add ASL $D019 before the end of the handler",
 	"mc_fix_ea81":       "End with JMP $EA81 instead of RTI",
+	"mc_fix_origin":     "Add %s at the top",
 	"mc_fix_cpu":        "Add %s at the top",
 	"mc_fix_volatile":   "Add volatile",
 	"mc_fix_static":     "Make %s static",

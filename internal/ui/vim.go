@@ -17,11 +17,13 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget/material"
 
+	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/editor/vim"
 	"pagezero/internal/format"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/localhist"
 	"pagezero/internal/settings"
 )
 
@@ -113,9 +115,9 @@ func (s *state) setVim(on, save bool) {
 	if !save || s.cfg == nil {
 		return
 	}
-	if err := settings.SetEditorVim(s.cfg.SettingsPath(), on); err != nil {
-		s.status = s.tr.TF("error_settings", map[string]any{"Err": s.osErrText(err)})
-	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Editor.Vim = on }, func() error { return settings.SetEditorVim(path, on) },
+		func() { s.setVim(!on, false) }, nil)
 }
 
 // vimNotice says once, the first time the Vim mode is turned on, which keys
@@ -294,6 +296,7 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 			return
 		}
 		if c.Name == "write" || od.doc.Buf.Modified() || od.doc.Path == "" {
+			s.forceReadOnly(od, c.Bang)
 			s.saveDoc(od)
 		}
 	case "saveas":
@@ -303,14 +306,32 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 		}
 		s.vimSaveAs(od, c.Args, c.Bang)
 	case "wq", "xit":
-		if c.Args != "" {
-			if !s.vimWrite(od, c.Args, c.Bang) {
+		// The answer to a "File changed on disk" question runs this again.
+		s.ext.reloaded = false
+		s.extResume(func() {
+			if s.ext.reloaded {
+				// The answer was Reload: the write is abandoned and the tab
+				// stays open on the disk text; the status says the reload.
 				return
 			}
-		} else if (c.Name == "wq" || od.doc.Buf.Modified()) && !s.saveDoc(od) {
-			return
-		}
-		s.vimQuit(g, t, false)
+			if c.Args == "" {
+				s.forceReadOnly(od, c.Bang)
+			}
+			if c.Args != "" {
+				if !s.vimWrite(od, c.Args, c.Bang) {
+					return
+				}
+			} else if od.doc.Path == "" && (c.Name == "wq" || od.doc.Buf.Modified()) {
+				// Save As, then quit (Cancel keeps the tab).
+				s.saveAsDoc(od, func() { s.vimQuit(g, t, false) })
+				return
+			} else if od.doc.NotText != "" && !od.doc.Buf.Modified() {
+				// Nothing to write: the file is not text and the tab is unchanged.
+			} else if (c.Name == "wq" || od.doc.Buf.Modified()) && !s.saveDoc(od) {
+				return
+			}
+			s.vimQuit(g, t, false)
+		})
 	case "quit", "bdelete":
 		s.vimQuit(g, t, c.Bang)
 	case "close":
@@ -326,13 +347,15 @@ func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 		}
 		s.closeAllTabs()
 	case "wall":
-		if s.saveAll() {
-			s.status = s.tr.T("status_saved")
-		}
+		s.saveAllCmd()
 	case "wqall":
-		if s.saveAll() {
-			s.closeAllTabs()
+		var again func()
+		again = func() {
+			if s.saveAllThen(again) {
+				s.closeAllTabs()
+			}
 		}
+		again()
 	case "edit":
 		s.vimEdit(od, c)
 	case "enew":
@@ -416,13 +439,19 @@ func (s *state) vimQuit(g *group, t *tab, bang bool) {
 		s.status = s.tr.T("vim_unsaved")
 		return
 	}
+	if bang && t.od != nil && s.needsSave(t) {
+		s.histKeepBuffer(t.od, localhist.ActionDiscard)
+	}
 	s.dropTab(g, i)
 }
 
 // vimDropAll is ":qa!": every tab closes and changes are lost.
 func (s *state) vimDropAll() {
+	s.keepDiscarded(s.unsavedDirty())
 	for _, g := range s.groups() {
-		for len(g.tabs) > 0 {
+		// Counted: dropping the last tab adds an Untitled one, which must not
+		// keep the loop alive.
+		for n := len(g.tabs); n > 0 && len(g.tabs) > 0; n-- {
 			s.dropTab(g, len(g.tabs)-1)
 		}
 	}
@@ -476,8 +505,11 @@ func (s *state) vimOpen(od *openDoc, name string) bool {
 // without a name reloads the file from disk.
 func (s *state) vimEdit(od *openDoc, c vim.Command) {
 	if c.Args == "" {
-		if c.Bang && od.doc.Path != "" {
+		switch {
+		case c.Bang && od.doc.Path != "":
 			s.vimReload(od)
+		case c.Bang:
+			s.status = s.tr.T("why_reload_none")
 		}
 		return
 	}
@@ -494,14 +526,26 @@ func (s *state) vimEdit(od *openDoc, c vim.Command) {
 
 // vimReload replaces the text with the file on disk, as one undo step.
 func (s *state) vimReload(od *openDoc) {
+	now := statSig(od.doc.Path)
 	data, err := readFileCapped(od.doc.Path)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": od.doc.Name(), "Err": s.osErrText(err)})
 		return
 	}
-	data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
-	od.ed.SetText(data)
-	od.doc.Buf.MarkSaved()
+	dirty := od.doc.Buf.Modified()
+	kept := s.histKeeps(od)
+	if dirty {
+		s.histKeepBuffer(od, localhist.ActionDiscard) // the edits this reload drops
+	}
+	if !s.reloadDoc(od, buffer.New(data), now, true) {
+		return // the not-text notice is the status
+	}
+	name := map[string]any{"Name": s.extName(od)}
+	if dirty {
+		s.status = s.reloadedLostMsg(kept, name)
+	} else {
+		s.status = s.tr.TF("status_reloaded_disk", name)
+	}
 }
 
 // maxVimReload bounds what ":e!" reads.
@@ -530,7 +574,12 @@ func (s *state) vimWrite(od *openDoc, name string, bang bool) bool {
 	if od.doc.Path == "" {
 		return s.vimSaveAs(od, name, bang)
 	}
-	if p == od.doc.Path {
+	if od.doc.NotText != "" {
+		s.notTextNotice(od.doc) // a text copy would change the bytes
+		return false
+	}
+	if sameFile(p, od.doc.Path) {
+		s.forceReadOnly(od, bang)
 		return s.saveDoc(od)
 	}
 	if _, err := os.Stat(p); err == nil && !bang {
@@ -539,7 +588,10 @@ func (s *state) vimWrite(od *openDoc, name string, bang bool) bool {
 	}
 	var b bytes.Buffer
 	if err := od.doc.Buf.Encode(&b); err == nil {
-		err = os.WriteFile(p, b.Bytes(), 0o644)
+		err = s.guardedWriteFile(p, b.Bytes(), 0o644)
+		if isWriteRefused(err) {
+			return false // the status line says why
+		}
 		if err == nil {
 			s.status = s.tr.TF("vim_written", map[string]any{"Name": filepath.Base(p)})
 			s.expReloadFor(p)
@@ -550,6 +602,16 @@ func (s *state) vimWrite(od *openDoc, name string, bang bool) bool {
 	return false
 }
 
+// forceReadOnly makes ":w!" skip the read-only question only. The other save
+// questions stay on purpose: a link that leaves the project and an outside
+// change to the file can lose data or touch a file the user did not mean, and
+// the bang of Vim does not speak for them.
+func (s *state) forceReadOnly(od *openDoc, bang bool) {
+	if bang {
+		od.roOK = true
+	}
+}
+
 // vimSaveAs is ":saveas name".
 func (s *state) vimSaveAs(od *openDoc, name string, bang bool) bool {
 	p, ok := s.vimPath(od, name)
@@ -557,15 +619,30 @@ func (s *state) vimSaveAs(od *openDoc, name string, bang bool) bool {
 		s.status = s.tr.TF("vim_bad_name", map[string]any{"Name": clipText(name, 80)})
 		return false
 	}
-	if _, err := os.Stat(p); err == nil && !bang && p != od.doc.Path {
+	if od.doc.NotText != "" {
+		s.notTextNotice(od.doc)
+		return false
+	}
+	if od.doc.Path != "" && sameFile(p, od.doc.Path) {
+		// The tab's own file under another spelling or link: a plain save.
+		s.forceReadOnly(od, bang)
+		return s.saveDoc(od)
+	}
+	if _, err := os.Stat(p); err == nil && !bang {
 		s.status = s.tr.TF("vim_file_exists", map[string]any{"Name": filepath.Base(p)})
+		return false
+	}
+	if !s.guardSaveAsBefore(od, p) {
 		return false
 	}
 	if err := od.doc.SaveAs(p); err != nil {
 		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(p), "Err": s.osErrText(err)})
 		return false
 	}
+	s.guardSaveAsAfter(od, p)
 	s.afterSaveAs(od)
+	s.histTrack(od)
+	s.extTrack(od)
 	s.status = s.tr.T("status_saved")
 	s.recordRecent(p, false)
 	s.expReloadFor(p)

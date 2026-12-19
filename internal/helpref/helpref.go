@@ -542,6 +542,9 @@ func lookup(lang, source, word, what string) (Doc, bool) {
 	name := strings.TrimSpace(word)
 	head := "**" + name + "** · " + what
 	ex := exampleOf(e, source)
+	if source == ACME || source == Tass || source == Kick || source == DASM {
+		ex = withOrigin(ex, source)
+	}
 	return Doc{Title: name, Markdown: markdown(f, lbl, lang, head, e, ex), Example: ex}, true
 }
 

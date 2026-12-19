@@ -70,14 +70,31 @@ func (e *Editor) filters() []event.Filter {
 		key.Filter{Focus: e, Name: key.NameDeleteBackward},
 		key.Filter{Focus: e, Name: key.NameDeleteForward},
 		key.Filter{Focus: e, Name: key.NameEscape},
+		key.Filter{Focus: e, Name: key.NameSpace, Optional: key.ModShift},
 	}
-	// Shift moves a screen at a time in the map of a tile project.
+	// Tab and Shift+Tab are ours between the first and the last stop of the
+	// ring; at the ends they are left out, and the window moves the focus to
+	// the next or the previous pane.
+	if e.ringHasNext() {
+		fs = append(fs, key.Filter{Focus: e, Name: key.NameTab})
+	}
+	if e.ring >= 0 {
+		fs = append(fs, key.Filter{Focus: e, Name: key.NameTab, Required: key.ModShift})
+	}
+	if e.ring >= 0 && e.ring < len(e.ringList) {
+		for _, n := range []key.Name{key.NameReturn, key.NameEnter} {
+			fs = append(fs, key.Filter{Focus: e, Name: n, Optional: key.ModShift})
+		}
+	}
+	// The arrows move the pixel cursor (Shift: a cell), or, in the map of a
+	// tile project, the map cursor (Shift: a screen).
+	for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow,
+		key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown} {
+		fs = append(fs, key.Filter{Focus: e, Name: n, Optional: key.ModShift})
+	}
 	var opt key.Modifiers
 	if e.Kind == KindTiles {
 		opt = key.ModShift
-		for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameHome, key.NameEnd} {
-			fs = append(fs, key.Filter{Focus: e, Name: n, Optional: key.ModShift})
-		}
 		for _, n := range []key.Name{"[", "]", ",", "."} {
 			fs = append(fs, key.Filter{Focus: e, Name: n})
 		}
@@ -135,8 +152,29 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 		if !ok {
 			return
 		}
+		if fe, ok := ev.(key.FocusEvent); ok {
+			e.focusChanged(fe.Focus)
+			continue
+		}
 		ke, ok := ev.(key.Event)
-		if !ok || ke.State != key.Press {
+		if !ok {
+			continue
+		}
+		if ke.State == key.Release {
+			if ke.Name == key.NameSpace {
+				e.kbdRelease()
+				e.mapSpaceUp()
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			continue
+		}
+		if ke.State != key.Press {
+			continue
+		}
+		if e.ringKey(gtx, ke) {
+			continue
+		}
+		if e.canvasKey(gtx, ke) {
 			continue
 		}
 		if e.plainKey(ke) {
@@ -145,8 +183,13 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 		}
 		switch ke.Name {
 		case key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameHome, key.NameEnd:
-			if e.Kind == KindTiles && e.tiles.mapFocus {
-				e.mapKey(ke)
+			if e.mapActive() {
+				e.mapArrow(ke)
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		case key.NameSpace:
+			if e.mapActive() {
+				e.mapSpaceDown()
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		case "[", "]", ",", ".":
@@ -176,7 +219,10 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 		case "V":
 			e.Paste()
 		case key.NameDeleteBackward, key.NameDeleteForward:
-			if e.sel != nil {
+			if e.mapActive() {
+				e.mapDelete()
+				gtx.Execute(op.InvalidateCmd{})
+			} else if e.sel != nil {
 				e.Clear()
 			}
 		case key.NameF8:
@@ -187,6 +233,12 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 			}
 			gtx.Execute(op.InvalidateCmd{})
 		case key.NameEscape:
+			if e.strokeOn() {
+				e.cancelStroke() // the first Escape ends the stroke only
+				gtx.Execute(op.InvalidateCmd{})
+				continue
+			}
+			e.kbdCancel()
 			e.sel = nil
 		}
 	}
@@ -204,6 +256,10 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 	size := gtx.Constraints.Max
 	rowH := gtx.Dp(26)
 	e.layout.rowH = rowH
+	e.ringList = append(e.ringList[:0], e.ringBuild...)
+	e.ringBuild = e.ringBuild[:0]
+	e.fixRing()
+	e.grp, e.scrollTo = 0, nil
 	e.handleKeys(gtx)
 	e.handleAddrEditors(gtx)
 
@@ -245,11 +301,12 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 
 	// The bar on top: history, clipboard, grids, zoom and palette.
 	e.cBar = e.topBar(e.cBar[:0])
+	e.grp = grpTop
 	y := e.flow(gtx, th, image.Rect(pad, pad, size.X-pad, size.Y), h, e.cBar) + pad
 	fill(gtx, image.Rect(0, y, size.X, y+1), colBorder())
 	y++
 	if e.Kind == KindTiles {
-		y = e.layoutTileBars(gtx, th, image.Rect(pad, y+pad, size.X-pad, size.Y), h) + pad
+		y = e.layoutTileBars(gtx, th, image.Rect(pad, y+pad, size.X-pad, size.Y), h, size.Y) + pad
 		fill(gtx, image.Rect(0, y, size.X, y+1), colBorder())
 		y++
 	}
@@ -277,7 +334,12 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 	func() {
 		defer clip.Rect(pr).Push(gtx.Ops).Pop()
 		e.sideNow = true
-		e.toolGrid(gtx, th, pr.Inset(pad), cols, e.cTools)
+		e.grp, e.scrollTo, e.scrollVis = grpTools, &e.toolScroll, pr
+		in := pr.Inset(pad)
+		bottom := e.toolGrid(gtx, th, in.Sub(image.Pt(0, e.toolScroll)), cols, e.cTools)
+		// The palette scrolls to the control the keyboard is on.
+		e.toolScroll = min(max(e.toolScroll, 0), max(bottom+e.toolScroll-in.Max.Y, 0))
+		e.scrollTo = nil
 		e.sideNow = false
 	}()
 	body.Min.X = pr.Max.X + 1
@@ -290,6 +352,11 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 
 	// The canvas, and the properties at the right.
 	side := min(max(body.Dx()*34/100, gtx.Dp(210)), gtx.Dp(290), body.Dx()/2)
+	if pw, _ := e.canvasPixels(); body.Dx()-side < pw {
+		// The picture does not fit at 1x beside the full panel: the panel
+		// gives up width (down to a narrow minimum) so that Fit fits it.
+		side = min(side, max(body.Dx()-pw, gtx.Dp(150)))
+	}
 	e.layout.sideW = side
 	canvas := image.Rect(body.Min.X, body.Min.Y, body.Max.X-side, body.Max.Y)
 	e.layoutCanvas(gtx, th, canvas)
@@ -338,6 +405,7 @@ func (e *Editor) layoutProps(gtx layout.Context, th *material.Theme, r image.Rec
 	// The colours: click a slot, then a colour.
 	y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_sec_colours"))
 	e.cSlots = e.slotCtls(e.cSlots[:0])
+	e.grp, e.scrollTo, e.scrollVis = grpSlots, &e.propScroll, r
 	sh := gtx.Dp(32)
 	for i := range e.cSlots {
 		e.drawCtl(gtx, th, image.Rect(x0-gtx.Dp(4), y, x1, y+sh), &e.cSlots[i])
@@ -346,6 +414,7 @@ func (e *Editor) layoutProps(gtx layout.Context, th *material.Theme, r image.Rec
 	y += gtx.Dp(4)
 	n := len(e.cSlots)
 	e.cSlots = e.swatchCtls(e.cSlots, true)
+	e.grp = grpSwatches
 	g := gtx.Dp(4)
 	sw := max((x1-x0-7*g)/8, gtx.Dp(14))
 	swH := min(sw, gtx.Dp(22))
@@ -363,6 +432,7 @@ func (e *Editor) layoutProps(gtx layout.Context, th *material.Theme, r image.Rec
 	// The kind's own options.
 	var head string
 	e.cKind, head = e.kindCtls(e.cKind[:0])
+	e.grp = grpKind
 	if head != "" {
 		y = e.heading(gtx, th, x0, y, x1-x0, head)
 		y = e.flow(gtx, th, image.Rect(x0, y, x1, y+1<<20), h, e.cKind) + pad
@@ -386,12 +456,14 @@ func (e *Editor) layoutProps(gtx layout.Context, th *material.Theme, r image.Rec
 	}
 
 	// Live editing in a running VICE.
+	e.grp = grpLive
 	if e.canLive() {
 		y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_live"))
 		y = e.layoutLive(gtx, th, image.Rect(x0, y, x1, y+1<<20), h) + pad
 	}
 	content := y + e.propScroll - top
 	e.propScroll = min(max(e.propScroll, 0), max(content-(r.Dy()-pad), 0))
+	e.scrollTo = nil
 }
 
 func (e *Editor) assign(f func() error) {
@@ -547,6 +619,19 @@ func (e *Editor) layoutCanvas(gtx layout.Context, th *material.Theme, r image.Re
 	}
 	e.layout.canvas = r
 	e.layout.origin = image.Pt(ox, oy)
+	if e.pcReveal {
+		e.revealCursor(r, z, uw, uh)
+		e.panX = min(max(e.panX, 0), max(iw-r.Dx(), 0))
+		e.panY = min(max(e.panY, 0), max(ih-r.Dy(), 0))
+		ox, oy = r.Min.X-e.panX, r.Min.Y-e.panY
+		if iw < r.Dx() {
+			ox = r.Min.X + (r.Dx()-iw)/2
+		}
+		if ih < r.Dy() {
+			oy = r.Min.Y + (r.Dy()-ih)/2
+		}
+		e.layout.origin = image.Pt(ox, oy)
+	}
 
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
 	fill(gtx, r, colSunken())
@@ -612,6 +697,17 @@ func (e *Editor) layoutCanvas(gtx layout.Context, th *material.Theme, r image.Re
 	}
 	if h := e.hover; h != nil {
 		fill(gtx, image.Rect(px(h.X), py(h.Y), px(h.X+1), py(h.Y+1)), colPreview)
+	}
+	e.drawCursor(gtx, r, px, py)
+}
+
+// focusChanged is the editor gaining or losing the keyboard: it comes in on
+// the canvas and leaves from it, and a stroke made with Space ends when it
+// goes.
+func (e *Editor) focusChanged(on bool) {
+	e.setRing(-1)
+	if !on {
+		e.kbdCancel()
 	}
 }
 
@@ -698,13 +794,16 @@ func (e *Editor) canvasEvent(gtx layout.Context, ev pointer.Event, r image.Recta
 	case pointer.Press:
 		e.hover = nil
 		gtx.Execute(key.FocusCmd{Tag: e})
+		e.setRing(-1)
 		if ev.Buttons&(pointer.ButtonPrimary|pointer.ButtonSecondary) == 0 || !inside {
 			return
 		}
+		e.pc = pt
 		e.pressAt(pt, ev.Buttons.Contain(pointer.ButtonSecondary))
 	case pointer.Drag:
 		if e.drawing {
 			e.dragTo(clamp)
+			e.pc = clamp
 		}
 	case pointer.Release:
 		if e.drawing {
@@ -856,7 +955,13 @@ func (e *Editor) layoutSheet(gtx layout.Context, th *material.Theme, r image.Rec
 	outline(gtx, cell, colSelect, 1)
 	y := sr.Max.Y + gtx.Dp(4)
 	if e.Kind == KindScreen && e.fontData() == nil {
-		text(gtx, th, e.tr.T("gfx_no_font"), image.Pt(sr.Min.X, y), colDim(), ctlSp)
+		// The hint is an instruction: it wraps in the panel's width.
+		lines := e.wrapLabel(gtx, th, e.tr.T("gfx_no_font"), max(r.Max.X-sr.Min.X, 1))
+		for _, l := range lines {
+			text(gtx, th, l, image.Pt(sr.Min.X, y), colDim(), ctlSp)
+			y += gtx.Dp(16)
+		}
+		return y + gtx.Dp(2)
 	} else {
 		c := label(e.tr.T("gfx_char"))
 		c.num, c.hex = cur, true

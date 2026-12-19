@@ -385,3 +385,37 @@ func TestBuildPanicIsContained(t *testing.T) {
 		t.Fatalf("status %+v", st)
 	}
 }
+
+// slowStop is an emulator that needs a while to end.
+type slowStop struct {
+	*fakeSession
+	d time.Duration
+}
+
+func (s *slowStop) Stop() error {
+	time.Sleep(s.d)
+	return s.fakeSession.Stop()
+}
+
+// A late "Stopped" of an old emulator does not overwrite the status of a
+// run that started meanwhile.
+func TestLateStoppedDoesNotOverwriteNewRun(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
+	first := true
+	r.launchFn = func(context.Context) (Session, error) {
+		if first {
+			first = false
+			return &slowStop{newFakeSession(), 500 * time.Millisecond}, nil
+		}
+		return newFakeSession(), nil
+	}
+	r.start(true)
+	r.wait("running", func(st Status) bool { return st.Kind == KindRunning && !st.Busy })
+	r.ctl.Stop()
+	r.start(true)
+	r.wait("running again", func(st Status) bool { return st.Kind == KindRunning && !st.Busy })
+	time.Sleep(900 * time.Millisecond)
+	if st := r.ctl.Status(); st.Kind != KindRunning {
+		t.Fatalf("kind %v after the old emulator ended", st.Kind)
+	}
+}

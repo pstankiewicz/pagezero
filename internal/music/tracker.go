@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"pagezero/internal/settings"
@@ -85,6 +86,9 @@ func (e *ExportError) Error() string { return "music: export: " + e.Reason }
 // which is "program" (the tracker) or "exporter". A name without a directory
 // is looked up in PATH; nothing else is ever searched.
 func ProgramFor(s settings.Settings, id, which string) (string, error) {
+	if f, _ := lookupObserver.Load().(func()); f != nil {
+		f()
+	}
 	t := s.Trackers[id]
 	explicit := t.Program
 	if which == "exporter" {
@@ -268,4 +272,14 @@ func Export(ctx context.Context, s settings.Settings, id, song, out string) (str
 		return text, err
 	}
 	return text, nil
+}
+
+var lookupObserver atomic.Value
+
+// SetLookupObserver registers f, called at the start of every ProgramFor (a
+// file stat or a PATH search), so a test can see which goroutine does the
+// lookup. It returns a function that removes it.
+func SetLookupObserver(f func()) (restore func()) {
+	lookupObserver.Store(f)
+	return func() { lookupObserver.Store(func() {}) }
 }
