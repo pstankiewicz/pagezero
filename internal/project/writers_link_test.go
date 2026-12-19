@@ -1,6 +1,7 @@
 package project
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -99,5 +100,28 @@ func TestRenamePathsInRefusesSymlink(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(real); string(b) != "out = \"a\"\n" {
 		t.Errorf("target changed: %q", b)
+	}
+}
+
+func TestRenamePathsInRefusesFolderLinkAndReadOnly(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "t.toml"), []byte("snapshot = \"old.sav\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "tests")); err != nil {
+		t.Skip(err)
+	}
+	if n, err := RenamePathsIn(root, "tests/t.toml", []string{"snapshot"}, "old.sav", "new.sav"); n != 0 || !errors.Is(err, ErrRenameOutside) {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(outside, "t.toml")); !strings.Contains(string(b), "old.sav") {
+		t.Fatalf("outside file written: %q", b)
+	}
+	ro := filepath.Join(root, "vars.toml")
+	if err := os.WriteFile(ro, []byte("out = \"old.sav\"\n"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := RenamePathsIn(root, "vars.toml", []string{"out"}, "old.sav", "new.sav"); n != 0 || !errors.Is(err, ErrRenameReadOnly) {
+		t.Fatalf("n=%d err=%v", n, err)
 	}
 }

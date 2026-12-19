@@ -21,6 +21,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - In the Git panel, a tag name or message, a stash message, a submodule path or description and a file path of a commit that the panel cuts with an ellipsis now show the whole text in a tooltip and for screen readers.
 - The label of a disabled button keeps a contrast of at least 3:1 against its fill in every theme, so a disabled Danger or Primary button can still be read.
 - The `keymap.toml` template lists every command id, and a test keeps the list complete.
+- Importing a C64 Studio or CBM prg Studio project no longer copies files that lie behind a folder link pointing outside the project folder. The file is skipped and the import report names it and the reason.
+- A failed project import now removes the files and folders it made, instead of leaving a half-written project. Foreign file names that are Windows device names (CON, NUL, COM1 and so on) are refused.
+- Renaming or moving a file now updates `vars.toml` and game tests only inside the project: a folder link out of the project is not followed. A read-only or failing side file is named in the status line and left alone, and the old text of each rewritten file goes to the local history.
 
 ## [1.5.0] - 2026-12-19
 

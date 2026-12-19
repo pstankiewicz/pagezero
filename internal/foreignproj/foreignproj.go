@@ -18,6 +18,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"pagezero/internal/project"
 )
 
 // Limits of the import.
@@ -34,6 +36,7 @@ var (
 	ErrFormat      = errors.New("foreignproj: not a project file of a known format")
 	ErrTooBig      = errors.New("foreignproj: file too big")
 	ErrUnsafePath  = errors.New("foreignproj: path leaves the project folder")
+	ErrLinkOutside = errors.New("foreignproj: a link leads outside the project folder")
 	ErrNoSources   = errors.New("foreignproj: the project lists no files")
 	ErrTargetInSrc = errors.New("foreignproj: target folder is inside the source folder")
 )
@@ -136,7 +139,11 @@ func SafeRel(p string) (string, error) {
 					return "", ErrUnsafePath
 				}
 			}
-			parts = append(parts, strings.TrimRight(s, " ."))
+			s = strings.TrimRight(s, " .")
+			if project.ReservedName(s) {
+				return "", ErrUnsafePath
+			}
+			parts = append(parts, s)
 		}
 	}
 	if len(parts) == 0 || parts[len(parts)-1] == "" {
@@ -158,7 +165,8 @@ func relUnder(p, home string) (string, error) {
 }
 
 // resolve joins a safe relative path to root and checks that the file is a
-// regular file below root (symlinks are not followed out of it).
+// regular file below root: a link in any element of the path that leads out
+// of root is refused.
 func resolve(root, rel string) (string, error) {
 	abs := filepath.Join(root, filepath.FromSlash(rel))
 	if r, err := filepath.Rel(root, abs); err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
@@ -170,6 +178,9 @@ func resolve(root, rel string) (string, error) {
 	}
 	if !fi.Mode().IsRegular() {
 		return "", fmt.Errorf("%s: not a regular file", rel)
+	}
+	if !project.Inside(root, abs) {
+		return "", ErrLinkOutside
 	}
 	return abs, nil
 }
@@ -326,18 +337,59 @@ func (r *Result) Report() string {
 
 // Write creates the project in dir (made if needed): the files, converted
 // where needed, pagezero.toml and IMPORT.md. Nothing is written outside dir.
-func Write(r *Result, dir string) error {
+// When a step fails, what this call made is removed again.
+func Write(r *Result, dir string) (err error) {
 	if len(r.Files) > MaxFiles {
 		return ErrTooBig
 	}
 	if len(r.Targets) == 0 {
 		return ErrNoSources
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
 	root, err := filepath.Abs(dir)
 	if err != nil {
+		return err
+	}
+	var made []string // files and folders made here, in order
+	defer func() {
+		if err != nil {
+			for i := len(made) - 1; i >= 0; i-- {
+				_ = os.Remove(made[i])
+			}
+		}
+	}()
+	mkdirs := func(d string) error {
+		var missing []string
+		for p := d; ; p = filepath.Dir(p) {
+			if _, e := os.Lstat(p); e == nil || filepath.Dir(p) == p {
+				break
+			}
+			missing = append(missing, p)
+		}
+		for i := len(missing) - 1; i >= 0; i-- {
+			if e := os.Mkdir(missing[i], 0o755); e != nil {
+				return e
+			}
+			made = append(made, missing[i])
+		}
+		return nil
+	}
+	write := func(path string, data []byte) error {
+		if e := mkdirs(filepath.Dir(path)); e != nil {
+			return e
+		}
+		existed := false
+		if _, e := os.Lstat(path); e == nil {
+			existed = true
+		}
+		if e := os.WriteFile(path, data, 0o644); e != nil {
+			return e
+		}
+		if !existed {
+			made = append(made, path)
+		}
+		return nil
+	}
+	if err := mkdirs(root); err != nil {
 		return err
 	}
 	seen := map[string]bool{}
@@ -368,17 +420,14 @@ func Write(r *Result, dir string) error {
 		if rr, err := filepath.Rel(root, dst); err != nil || strings.HasPrefix(rr, "..") {
 			return ErrUnsafePath
 		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(dst, data, 0o644); err != nil {
+		if err := write(dst, data); err != nil {
 			return err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(root, "pagezero.toml"), []byte(r.Toml()), 0o644); err != nil {
+	if err := write(filepath.Join(root, "pagezero.toml"), []byte(r.Toml())); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(root, "IMPORT.md"), []byte(r.Report()), 0o644)
+	return write(filepath.Join(root, "IMPORT.md"), []byte(r.Report()))
 }
 
 // Import converts the foreign project file and writes it below dest (see
@@ -414,7 +463,11 @@ func (r *Result) addFile(root, home, prefix, name string, convertBASIC bool) (st
 	}
 	abs, err := resolve(root, rel)
 	if err != nil {
-		r.warn("%s: file not found or not a regular file", rel)
+		if errors.Is(err, ErrLinkOutside) {
+			r.warn("%s: skipped, a link in its path leads outside the project folder", rel)
+		} else {
+			r.warn("%s: file not found or not a regular file", rel)
+		}
 		return "", false
 	}
 	for _, f := range r.Files {
