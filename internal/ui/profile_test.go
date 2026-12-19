@@ -7,6 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/f32"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
 	"pagezero/internal/profiler"
@@ -406,5 +410,60 @@ func TestProfileLongNameEndsWithEllipsis(t *testing.T) {
 	want := long[:24] + "…"
 	if !slices.Contains(drawn, want) {
 		t.Errorf("no %q among %q", want, drawn)
+	}
+}
+
+// The Raster timeline has keys: Left and Right step the frame, Up and Down
+// move a routine row, Enter opens it (the single click jump stays).
+func TestTimelineKeys(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	addr, _ := basicLineAddr(t, r)
+	var es []profiler.Entry
+	for c := uint64(19656 * 5); c < 19656*7; c += 2 {
+		es = append(es, profiler.Entry{PC: addr, Clock: c, Opcode: 0xEA})
+	}
+	r.fake.Capture = debugger.HistoryCapture{Entries: es}
+	r.s.disp.Do(ide.CmdTimelineCapture)
+	r.waitFor("a timeline", func() bool { return r.s.dbgStatus.Timeline.Timeline != nil && !r.s.dbgStatus.Timeline.Busy })
+	d := r.s.dbg
+	d.tab = tabTimeline
+	r.frame()
+	r.frame()
+	// A real press on the dock (below the chart) gives it the keyboard.
+	org := d.winOrg(r.s)
+	var chart image.Rectangle
+	for _, z := range d.zones {
+		if z.r.Dy() > d.rowH && z.r.Dx() > 300 {
+			chart = z.r
+		}
+	}
+	if chart.Empty() {
+		t.Fatal("no chart")
+	}
+	for _, k := range []pointer.Kind{pointer.Move, pointer.Press, pointer.Release} {
+		r.router.Queue(pointer.Event{Kind: k, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(float32(org.X+chart.Min.X+d.cw), float32(org.Y+chart.Max.Y+3))})
+		r.frame()
+	}
+	r.press(key.NameRightArrow, 0)
+	if d.tlFrame != 0 {
+		t.Fatalf("Right: frame %d", d.tlFrame)
+	}
+	r.press(key.NameLeftArrow, 0)
+	if d.tlFrame != profiler.Merged {
+		t.Fatalf("Left: frame %d", d.tlFrame)
+	}
+	r.press(key.NameDownArrow, 0)
+	if d.sel[tabTimeline] != 1 {
+		t.Fatalf("Down: selected %d", d.sel[tabTimeline])
+	}
+	r.s.dbg.tab = tabTimeline
+	r.press(key.NameReturn, 0)
+	if d.tab == tabTimeline && d.memAddr == 0x0800 {
+		t.Error("Enter opened nothing")
+	}
+	if tip := r.s.tr.T("tl_frame_prev_tip"); !strings.Contains(tip, "Left") {
+		t.Errorf("tip %q", tip)
 	}
 }
