@@ -115,6 +115,7 @@ func (s *state) layoutRewind(pp *dockPainter, r image.Rectangle) {
 	if e := s.dbgStatus.RewindErr; e != nil {
 		pp.cols(0, 0, len([]rune(head))+2, s.rewindErrText(e), tok().Error)
 	}
+	s.rewindKeepSelection(info.Entries)
 	if len(info.Entries) == 0 {
 		s.layoutEmpty(pp, image.Rect(0, d.rowH, r.Dx(), r.Dy()), icons.Rewind, s.tr.T("dbg_rewind_empty"), emptyBtn{})
 		return
@@ -150,6 +151,31 @@ func (s *state) layoutRewind(pp *dockPainter, r image.Rectangle) {
 			pp.cols(0, row, 45, e.File+":"+strconv.Itoa(e.Line), tok().TextSecondary)
 		}
 	}
+}
+
+// rewindKeepSelection keeps the selection on the same Rewind point (by ID)
+// when the list changes: a change the user made since the last frame is read
+// from the rows drawn then; a point that is gone clears the selection.
+func (s *state) rewindKeepSelection(entries []debugger.RewindEntry) {
+	d := s.dbg
+	if sel := d.sel[tabRewind]; sel != d.rwSel {
+		d.rwSelID = 0
+		if sel >= 1 && sel <= len(d.rwRows) {
+			d.rwSelID = d.rwRows[sel-1]
+		}
+	}
+	d.rwRows = d.rwRows[:0]
+	row := 0
+	for i := len(entries) - 1; i >= 0; i-- { // newest first
+		d.rwRows = append(d.rwRows, entries[i].ID)
+		if d.rwSelID != 0 && entries[i].ID == d.rwSelID {
+			row = len(d.rwRows)
+		}
+	}
+	if row == 0 {
+		d.rwSelID = 0
+	}
+	d.sel[tabRewind], d.rwSel = row, row
 }
 
 func (s *state) rewindKindText(e debugger.RewindEntry) string {

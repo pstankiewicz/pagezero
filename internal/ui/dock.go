@@ -108,6 +108,13 @@ type debugUI struct {
 	// selSeq is the stop each list tab last drew its rows for: a new stop
 	// resets the selection (B35-R2).
 	selSeq [numTabs]uint64
+	// rwSelID is the Rewind point the user selected, by ID (0 for none): the
+	// list grows at the newest end, so a row number would move to another
+	// point. rwRows are the IDs drawn last frame (newest first) and rwSel is
+	// the selection value set from them.
+	rwSelID uint64
+	rwRows  []uint64
+	rwSel   int
 	// enterPend says Enter found its row scrolled out of view: the view
 	// moved to it, and pendAct acts on it when the row is drawn.
 	enterPend bool

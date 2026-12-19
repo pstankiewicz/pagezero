@@ -598,6 +598,9 @@ func (s *state) gitDiscard(r gitRow) {
 		msg = s.tr.TF("git_discard_untracked_message", map[string]any{"Name": e.Path})
 	}
 	untracked := r.group == ggUntracked
+	if fi, err := os.Stat(filepath.Join(s.gp.root, filepath.FromSlash(e.Path))); err == nil && fi.Mode().IsRegular() && fi.Size() > localhist.MaxFileBytes {
+		msg += s.tr.TF("git_discard_nocopy", map[string]any{"MB": localhist.MaxFileBytes >> 20})
+	}
 	s.showModal(s.tr.T("git_discard_title"), msg,
 		modalBtn{label: s.tr.T("git_discard_yes"), danger: true, act: func() {
 			s.gitJob("checkout", s.tr.TF("git_ok_discard", map[string]any{"Name": e.Path}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
