@@ -249,7 +249,9 @@ func (s *state) memCanStep(redo bool) bool {
 	if redo {
 		n = len(e.redo)
 	}
-	return n > 0 && s.memEditBlock() == "" && s.ctl.Debug() != nil
+	// Not while a write waits for the read of its old bytes: Undo would take
+	// the older step, not the write the user just made.
+	return n > 0 && !e.reading && s.memEditBlock() == "" && s.ctl.Debug() != nil
 }
 
 // memUndo writes the bytes before the last memory edit back (redo: writes
@@ -261,7 +263,7 @@ func (s *state) memUndo(redo bool) {
 	if redo {
 		from, to = to, from
 	}
-	if len(*from) == 0 {
+	if len(*from) == 0 || e.reading {
 		return
 	}
 	if why := s.memEditBlock(); why != "" {

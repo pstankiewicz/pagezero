@@ -251,6 +251,7 @@ func (s *state) layoutRecords(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &r.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+	win.Y -= s.toastReserve(gtx) // the box leaves the toasts their room
 	defer r.recRing.end(gtx)
 	if r.focus {
 		r.focus = false
@@ -298,12 +299,20 @@ func (s *state) layoutRecords(gtx layout.Context) {
 	fieldH, btnH := gtx.Dp(26), gtx.Dp(28)
 	boxW := min(gtx.Dp(720), win.X-2*gtx.Dp(20))
 	innerW := boxW - 2*pad
-	lines := 1 + (len(r.rec)+15)/16
-	boxH := pad + s.textH(gtx, titleSp) + gap + s.textH(gtx, bodySp) + gap + lines*s.textH(gtx, bodySp) + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
+	// The dump has a line per 16 bytes (up to 16 lines) and a blank line. A
+	// low window shows fewer lines and ends the dump with "..."; the field
+	// below holds every byte.
+	lineH := s.textH(gtx, bodySp)
+	dump := (len(r.rec) + 15) / 16
+	fixedH := pad + s.textH(gtx, titleSp) + gap + lineH + gap + lineH + gap + fieldH + gap + lineH + gap + btnH + pad
+	dumpShown := min(dump, max((win.Y-gtx.Dp(8)-fixedH)/max(lineH, 1)-1, 2))
+	lines := 1 + dumpShown
+	boxH := fixedH - lineH + lines*lineH
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &r.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("disk_rec_title")))
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
+	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("disk_rec_title"), titleSp, tok().Text, innerW)
@@ -314,9 +323,12 @@ func (s *state) layoutRecords(gtx layout.Context) {
 	}
 	s.drawText(gtx, image.Pt(x0, y), pos, bodySp, tok().Text, innerW)
 	y += s.textH(gtx, bodySp) + gap
-	for i := 0; i < len(r.rec); i += 16 {
+	for i := 0; i < dumpShown*16 && i < len(r.rec); i += 16 {
 		end := min(i+16, len(r.rec))
 		line := fmt.Sprintf("%04X  %-47s  %s", i, hexOf(r.rec[i:end]), textOf(r.rec[i:end]))
+		if dumpShown < dump && i+16 >= dumpShown*16 {
+			line = "..."
+		}
 		s.drawText(gtx, image.Pt(x0, y), line, bodySp, tok().TextSecondary, innerW)
 		y += s.textH(gtx, bodySp)
 	}

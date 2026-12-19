@@ -883,6 +883,10 @@ func (s *state) layoutTools(gtx layout.Context) {
 		case gtx.Focused(&x.pathEd) && pathRow > 0:
 			fy := bodyH - pathRow
 			focus, fy0, fy1 = 2, fy, fy+btnH
+		case pathRow > 0 && x.ring.cur == 2 && gtx.Focused(&x.ring.park):
+			// "Use this path" shares the row of the path box (ring stop 2).
+			fy := bodyH - pathRow
+			focus, fy0, fy1 = 3, fy, fy+btnH
 		}
 		if focus != x.bodyFocus {
 			x.bodyFocus = focus

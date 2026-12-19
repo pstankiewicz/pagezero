@@ -105,11 +105,14 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Git panel rows act on double click as Enter does (open the diff, switch to the branch, show the commit). A double click on a group header does nothing.
 - Enter or a double click on a Submodules row asks before it updates the submodules (updated at once in 1.4; it may clone over the network). The question names how many, warns that git refuses a dirty submodule and that local commits on a detached HEAD stay only in its reflog, and the default is Cancel.
 - Memory editor: a write while Rewind stands at an older point asks first ("This write discards the N later Rewind points", Cancel is the default); at the newest point it does not ask.
+- The window has a minimum size of 640x480 dp, and every dialog, question and popup fits inside it in English and Polish, with or without a toast. Larger windows are unchanged.
 
 ### Fixed
 
 - A file with a very long name (over about 200 bytes) can be saved: the temporary and backup names use a shortened name, so they stay within the 255 bytes a file system allows. A name that is still refused says that the file name is too long, not that the folder is the problem.
 - Two quick writes in the Memory editor reach the machine in the order made. In 1.4 they could land reversed and leave the older value in the machine.
+- Tools box: Shift+Tab or Tab onto "Use this path" scrolls it into view, so the focused button is never clipped.
+- Dialogs of 1.4 stay inside the window: the calculator buttons wrap, the disk record editor shortens its hex dump (the field holds every byte) and leaves room for toasts, and the command palette shows fewer rows in a low window.
 - The Tools and Settings windows stay inside a low window, as the question box does: the Tools log shortens, then the list, then the body scrolls (wheel; a focused field scrolls into view) and the buttons stay in the box. The toast stays clear of them.
 - A file closed after the Vim mode was on is freed at once. Before, its text and undo history could stay in memory until a later frame (the input router kept the closed editor in arrays it reuses).
 - Picture editors (charset, sprites, bitmap, tile map and the rest): Save, Undo and then a new edit now leaves the tab marked as changed, so closing, Save All and Build no longer skip it.
