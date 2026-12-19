@@ -55,6 +55,12 @@ frame to frame before truncating them (`keyQueue.Reset`,
 `pointerQueue.reset`, the new `Router.clearStale` called from `Frame`). The
 diff is `pagezero-router-stale-tags.patch`.
 
+`io/input/router.go`: `Source.FocusTag`, the tag that holds the keyboard
+focus (nil when the source is disabled). PageZero uses it to give the keyboard
+back to the same widget after a question closes. The diff is
+`pagezero-router-focus-tag.patch` (apply after
+`pagezero-router-stale-tags.patch`).
+
 ## Why
 
 PageZero takes dropped files with its own `wl_data_device` on a second event
@@ -129,8 +135,9 @@ array of `key.filter`, and after clearing that, through `dirOrder`.
    `patch -p1 < pagezero-macos-keyrepeat.patch`,
    `patch -p1 < pagezero-macos-screenchange.patch`,
    `patch -p1 < pagezero-macos-fullscreen.patch`,
-   `patch -p1 < pagezero-editor-label.patch` and
-   `patch -p1 < pagezero-router-stale-tags.patch`. If one does not apply,
+   `patch -p1 < pagezero-editor-label.patch`,
+   `patch -p1 < pagezero-router-stale-tags.patch` and
+   `patch -p1 < pagezero-router-focus-tag.patch`. If one does not apply,
    redo the change by hand as described above and regenerate the patch with
    `diff -ru` against the pristine module.
 3. Change the version in the root `go.mod` and in this file, run
