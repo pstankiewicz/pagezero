@@ -18,6 +18,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/c64/screen"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gfx"
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/icons"
@@ -360,12 +361,15 @@ func (e *Editor) ExportTileBins(base string) ([]string, error) {
 		files = append(files, f{"_tiles.bin", e.tm.TilesBin()})
 	}
 	files = append(files, f{"_map.bin", e.tm.MapBin()})
-	var out []string
-	for _, x := range files {
-		if err := WriteFileAtomic(base+x.suffix, x.data); err != nil {
-			return out, err
-		}
-		out = append(out, base+x.suffix)
+	set := make([]fsutil.SetFile, len(files))
+	out := make([]string, len(files))
+	for i, x := range files {
+		out[i] = base + x.suffix
+		set[i] = fsutil.SetFile{Path: out[i], Data: x.data}
+	}
+	// All files go to temporary names first, so a failure leaves the old set.
+	if err := fsutil.WriteSet(set, 0o644); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

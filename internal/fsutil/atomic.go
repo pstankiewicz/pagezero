@@ -57,9 +57,31 @@ func ResolveLink(path string) (target string, link bool, err error) {
 // quarantine flag) are not copied by the rename path; they are kept only when
 // the file is written in place.
 func WriteAtomic(path string, perm os.FileMode, fill func(io.Writer) error) error {
-	target, _, err := ResolveLink(path)
+	w, err := PrepareAtomic(path, perm, fill)
 	if err != nil {
 		return err
+	}
+	return w.Commit()
+}
+
+// PendingWrite is a file written to a temporary name and not yet put in place.
+// Commit puts it in place; Discard removes it. Exactly one of them must be
+// called.
+type PendingWrite struct {
+	target, tmp, dir string
+	mode             os.FileMode
+	inPlace          bool
+	done             bool
+}
+
+// PrepareAtomic is the first half of WriteAtomic: it writes the new bytes to a
+// temporary file next to the target and decides how Commit will put them in
+// place. Nothing at path changes yet, so a set of files can be prepared first
+// and committed only when every one of them was written.
+func PrepareAtomic(path string, perm os.FileMode, fill func(io.Writer) error) (*PendingWrite, error) {
+	target, _, err := ResolveLink(path)
+	if err != nil {
+		return nil, err
 	}
 	mode := perm
 	st, statErr := os.Stat(target)
@@ -69,7 +91,7 @@ func WriteAtomic(path string, perm os.FileMode, fill func(io.Writer) error) erro
 	dir := filepath.Dir(target)
 	tmp, err := os.CreateTemp(dir, tempPattern(target))
 	if err != nil {
-		return &TempError{Dir: dir, Err: err}
+		return nil, &TempError{Dir: dir, Err: err}
 	}
 	tmpName := tmp.Name()
 	ok := false
@@ -80,38 +102,96 @@ func WriteAtomic(path string, perm os.FileMode, fill func(io.Writer) error) erro
 		}
 	}()
 	if err := fill(tmp); err != nil {
-		return err
+		return nil, err
 	}
 	if err := tmp.Sync(); err != nil {
-		return err
+		return nil, err
 	}
 	if err := tmp.Close(); err != nil {
-		return err
+		return nil, err
 	}
 	if err := os.Chmod(tmpName, mode); err != nil {
-		return err
+		return nil, err
 	}
 	inPlace := false
 	if statErr == nil && st.Mode().IsRegular() {
 		inPlace = fileLinks(target, st) > 1 || keepOwner(tmpName, st) != nil
 	}
-	if inPlace {
-		if err := rewriteInPlace(target, tmpName, dir, mode); err != nil {
-			return err
-		}
-		return nil
+	ok = true
+	return &PendingWrite{target: target, tmp: tmpName, dir: dir, mode: mode, inPlace: inPlace}, nil
+}
+
+// Discard removes the temporary file; the target is untouched.
+func (w *PendingWrite) Discard() {
+	if w == nil || w.done {
+		return
 	}
-	if runtime.GOOS == "windows" && mode&0o200 == 0 {
+	w.done = true
+	os.Remove(w.tmp)
+}
+
+// Commit puts the prepared bytes in place (a rename, or an in-place write for
+// a hard-linked file or an owner that cannot be kept) and removes the
+// temporary file.
+func (w *PendingWrite) Commit() error {
+	if w.done {
+		return errors.New("fsutil: the write is already done")
+	}
+	w.done = true
+	if w.inPlace {
+		defer os.Remove(w.tmp)
+		return rewriteInPlace(w.target, w.tmp, w.dir, w.mode)
+	}
+	if runtime.GOOS == "windows" && w.mode&0o200 == 0 {
 		// Windows refuses to replace a file with the read-only attribute.
-		if err := os.Chmod(target, mode|0o200); err != nil {
+		if err := os.Chmod(w.target, w.mode|0o200); err != nil {
+			os.Remove(w.tmp)
 			return err
 		}
-		defer os.Chmod(target, mode)
+		defer os.Chmod(w.target, w.mode)
 	}
-	if err := os.Rename(tmpName, target); err != nil {
+	if err := os.Rename(w.tmp, w.target); err != nil {
+		os.Remove(w.tmp)
 		return err
 	}
-	ok = true
+	return nil
+}
+
+// SetFile is one file of WriteSet.
+type SetFile struct {
+	Path string
+	Data []byte
+}
+
+// WriteSet writes several files so that a failure to write any of them leaves
+// every old file as it was: all are written to temporary files first, and only
+// when that worked are they put in place (each as WriteAtomic does). It is not
+// a transaction: a failure while putting the files in place, after every
+// temporary file was written, can leave some of them new.
+func WriteSet(files []SetFile, perm os.FileMode) error {
+	pending := make([]*PendingWrite, 0, len(files))
+	for _, f := range files {
+		data := f.Data
+		w, err := PrepareAtomic(f.Path, perm, func(w io.Writer) error {
+			_, err := w.Write(data)
+			return err
+		})
+		if err != nil {
+			for _, p := range pending {
+				p.Discard()
+			}
+			return err
+		}
+		pending = append(pending, w)
+	}
+	for i, w := range pending {
+		if err := w.Commit(); err != nil {
+			for _, p := range pending[i+1:] {
+				p.Discard()
+			}
+			return err
+		}
+	}
 	return nil
 }
 
