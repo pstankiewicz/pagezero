@@ -42,6 +42,11 @@ func buildLinux(c *config) error {
 		return fmt.Errorf("skipped: %v", err)
 	}
 	dockerfileDir := filepath.Join(c.root, "tools", "release", "linux")
+	// Every release ships AppImages: fetch the pinned tools first and fail
+	// before the long container builds when they cannot be had.
+	if err := ensureAppImageTools(dockerfileDir, []string{"x86_64", "aarch64"}, downloadFile); err != nil {
+		return err
+	}
 	modCache, err := capture(c.root, "go", "env", "GOMODCACHE")
 	if err != nil {
 		return err
@@ -77,6 +82,8 @@ func buildLinuxArch(c *config, arch, dockerfileDir, modCache string, runTests bo
 		"-e", "VERSION=" + c.version,
 		"-e", "DEB_VERSION=" + debVersion(c.version),
 		"-e", "RUN_TESTS=" + tests,
+		"-e", "APPIMAGETOOL_SHA256=" + appimageTools[appimageArchs[arch]].SHA256,
+		"-e", "RUNTIME_SHA256=" + appimageRuntimes[appimageArchs[arch]].SHA256,
 		"-e", fmt.Sprintf("SOURCE_DATE_EPOCH=%d", c.epoch),
 		// Modules come from the host's module cache; no network inside.
 		"-e", "GOPROXY=off",
@@ -93,13 +100,16 @@ func buildLinuxArch(c *config, arch, dockerfileDir, modCache string, runTests bo
 	if runTests {
 		fmt.Println("go test ./... in the", arch, "container: passed (log:", filepath.Join(out, "go-test.log")+")")
 	}
+	if err := checkAppImages(out, c.version, appimageArchs[arch]); err != nil {
+		return err
+	}
 	entries, err := os.ReadDir(out)
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
 		n := e.Name()
-		if e.IsDir() || !(strings.HasSuffix(n, ".tar.gz") || strings.HasSuffix(n, ".deb") || strings.HasSuffix(n, ".AppImage")) {
+		if e.IsDir() || !hasSuffixAny(n, ".tar.gz", ".deb", ".AppImage") {
 			continue
 		}
 		if err := copyFile(filepath.Join(out, n), filepath.Join(c.outDir, n), 0o644); err != nil {

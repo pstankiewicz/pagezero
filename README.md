@@ -111,7 +111,7 @@ Every release has a `SHA256SUMS` file.
 | --- | --- |
 | macOS 13+ (Apple silicon and Intel) | `pagezero-X.Y.Z-macos-universal.dmg` |
 | Windows 10+ (amd64, arm64) | `pagezero-X.Y.Z-windows-<arch>.zip` (unzip and run) or `pagezero-X.Y.Z-windows-<arch>-setup.exe` (per-user installer, no administrator rights) |
-| Linux (amd64, arm64) | `pagezero-X.Y.Z-linux-<arch>.tar.gz`, `pagezero_X.Y.Z_<arch>.deb` (Debian, Ubuntu) or an AppImage |
+| Linux (amd64, arm64) | `pagezero-X.Y.Z-linux-<arch>.tar.gz`, `pagezero_X.Y.Z_<arch>.deb` (Debian, Ubuntu) or `pagezero-X.Y.Z-linux-<x86_64|aarch64>.AppImage` |
 
 ## Install and first run
 
