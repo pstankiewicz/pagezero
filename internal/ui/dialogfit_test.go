@@ -104,10 +104,24 @@ func TestDialogsFitTheMinimumWindow(t *testing.T) {
 					if toast && !u.rect.Empty() && u.rect.Overlaps(box) {
 						t.Errorf("%s: toast %v covers the box %v", name, u.rect, box)
 					}
+					// The Tools body scrolls when the box is low. The semantic
+					// bounds of a row scrolled out of its viewport still lie in
+					// the unclipped layout, below the box ("Use this path" at
+					// 640x480 with a toast, seen under -race where the recheck
+					// has finished by then). It is clipped away and not
+					// drawn, so it is not an overflow.
+					var vp, content image.Rectangle
+					if x := &h.s.xt; d.name == "tools" && !x.bodyVP.Empty() {
+						vp = x.bodyVP
+						content = image.Rect(vp.Min.X, vp.Min.Y-x.bodyTop, vp.Max.X, vp.Min.Y-x.bodyTop+x.bodyFull)
+					}
 					for _, n := range h.semNodes() {
 						b := n.Desc.Bounds
 						if n.Desc.Class != semantic.Button || b.Empty() || !b.Overlaps(box) || b.In(box) {
 							continue
+						}
+						if !vp.Empty() && b.In(content) && b.Min.Y >= vp.Max.Y {
+							continue // scrolled out of the body viewport
 						}
 						if shell[n.Desc.Label+b.String()] || b.Dx() >= box.Dx() || b.Dy() >= box.Dy() {
 							continue // a panel under the box

@@ -58,6 +58,10 @@ type hoverState struct {
 	tip    string // the info columns' tooltip
 	tipPt  image.Point
 	hasTip bool
+	top    int             // first help line shown (the box scrolls by wheel)
+	rows   int             // help lines shown at the last draw
+	total  int             // help lines in all
+	box    image.Rectangle // where the box was drawn last (empty when not drawn)
 }
 
 // ShowHover shows help over the text. Lines beyond 40 and columns beyond 100
@@ -69,11 +73,49 @@ func (e *Editor) ShowHover(h HoverInfo) {
 	if len(h.Lines) > maxHoverRows {
 		h.Lines = h.Lines[:maxHoverRows]
 	}
-	e.hov.info, e.hov.ver = &h, e.Buf.Version()
+	e.hov.info, e.hov.ver, e.hov.top = &h, e.Buf.Version(), 0
 }
 
 // HideHover closes the help and the tooltip.
-func (e *Editor) HideHover() { e.hov.info, e.hov.hasTip, e.hov.armed = nil, false, false }
+func (e *Editor) HideHover() {
+	e.hov.info, e.hov.hasTip, e.hov.armed = nil, false, false
+	e.hov.box, e.hov.top = image.Rectangle{}, 0
+}
+
+// hoverScroll scrolls a help box longer than the pane by whole rows when the
+// wheel is over it; it reports whether the wheel was used.
+func (e *Editor) hoverScroll(pt image.Point, dy float32) bool {
+	h := &e.hov
+	if h.info == nil || h.box.Empty() || !pt.In(h.box) || h.rows >= h.total || e.lineH <= 0 {
+		return false
+	}
+	e.scrollAcc += int(dy)
+	d := e.scrollAcc / e.lineH
+	e.scrollAcc -= d * e.lineH
+	h.top = max(min(h.top+d, h.total-h.rows), 0)
+	return true
+}
+
+// hoverFit places a help box of n rows for a line whose top is at anchorY in
+// a pane paneH high. It goes above the line when it fits there, else below,
+// else on the side with more room with fewer rows (at least one). It returns
+// the box top and the row count.
+func hoverFit(anchorY, lineH, pad, paneH, n int) (y, rows int) {
+	hgt := n*lineH + pad
+	above := anchorY
+	below := paneH - (anchorY + lineH)
+	switch {
+	case hgt <= above:
+		return anchorY - hgt, n
+	case hgt <= below:
+		return anchorY + lineH, n
+	case above > below:
+		rows = max(min((above-pad)/lineH, n), 1)
+		return max(anchorY-rows*lineH-pad, 0), rows
+	}
+	rows = max(min((below-pad)/lineH, n), 1)
+	return anchorY + lineH, rows
+}
 
 // HoverShown reports whether help or a tooltip is showing.
 func (e *Editor) HoverShown() bool { return e.hov.info != nil || e.hov.hasTip }
@@ -81,6 +123,9 @@ func (e *Editor) HoverShown() bool { return e.hov.info != nil || e.hov.hasTip }
 // hoverMove is called for every pointer move; now is the frame's time.
 func (e *Editor) hoverMove(pt image.Point, now time.Time) {
 	h := &e.hov
+	if h.info != nil && !h.box.Empty() && pt.In(h.box) {
+		return // over the box itself: it stays, so the wheel can scroll it
+	}
 	textW := e.size.X - e.mm.w
 	inInfo := e.InfoTip != nil && e.infoW() > 0 && pt.X >= e.gutterW-e.foldColW()-e.infoW() && pt.X < e.gutterW-e.foldColW()
 	inText := pt.X >= e.gutterW && pt.X < textW && pt.Y >= 0 && pt.Y < e.size.Y
@@ -180,13 +225,19 @@ func (e *Editor) drawHover(gtx, tgtx layout.Context, label widget.Label, text, b
 	adv := int(e.advance) / 64
 	pad := gtx.Dp(6)
 	w := min(cols*adv+2*pad, textW)
-	hgt := len(lines)*e.lineH + pad
+	rowsAll := len(lines)
+	y, rows := hoverFit(anchor.Y, e.lineH, pad, e.size.Y, rowsAll)
+	hgt := rows*e.lineH + pad
 	x := min(max(anchor.X, 0), max(textW-w, 0))
-	y := anchor.Y - hgt // above the line when it fits
-	if y < 0 {
-		y = anchor.Y + e.lineH
+	top := 0
+	if h.info != nil {
+		h.top = max(min(h.top, rowsAll-rows), 0)
+		top = h.top
 	}
+	lines = lines[top : top+rows]
+	h.rows, h.total = rows, rowsAll
 	box := clip.Rect{Min: image.Pt(x, y), Max: image.Pt(x+w, y+hgt)}
+	h.box = image.Rectangle(box)
 	paint.FillShape(gtx.Ops, e.Style.Gutter, box.Op())
 	paint.FillShape(gtx.Ops, e.Style.Selection, clip.Stroke{Path: box.Path(), Width: 1}.Op())
 	defer box.Push(gtx.Ops).Pop()

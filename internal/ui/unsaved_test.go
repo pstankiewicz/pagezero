@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"gioui.org/io/key"
@@ -187,11 +188,11 @@ func TestSaveAllCmdCancelStops(t *testing.T) {
 	h.s.newUntitled()
 	un := h.s.cur
 	editDoc(t, un, "; new\n")
-	asked := false
-	h.s.dlg.saveFile = func(string) (string, error) { asked = true; return "", gioexp.ErrUserDecline }
+	var asked atomic.Bool // the dialog goroutine sets it
+	h.s.dlg.saveFile = func(string) (string, error) { asked.Store(true); return "", gioexp.ErrUserDecline }
 	t.Cleanup(func() { h.s.dlg.saveFile = nil })
 	h.s.saveAllCmd()
-	h.waitFor("dialog", func() bool { return asked && !h.s.dlg.busy })
+	h.waitFor("dialog", func() bool { return asked.Load() && !h.s.dlg.busy })
 	if un.doc.Path != "" || !un.doc.Buf.Modified() || strings.HasPrefix(h.s.status, "Saved: ") {
 		t.Fatal("cancel did not stop Save All")
 	}

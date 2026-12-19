@@ -739,6 +739,14 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 	if a.hasText && a.hint != "" {
 		hintH = s.askHintLayout(gtx, a.hint, false).Size.Y + gtx.Dp(6)
 	}
+	// A long question text must not squeeze the field: it wraps on lines of
+	// its own above the field.
+	labelH := 0
+	textStack := a.hasText && s.askTextStacked(gtx, a)
+	if textStack {
+		labelH = s.askHintLayout(gtx, s.askLabel(a), false).Size.Y + gtx.Dp(6)
+	}
+	h += labelH
 	fieldH := h
 	h += hintH
 	stacked, btnPos, h := s.askButtonsLayout(gtx, a, h)
@@ -828,7 +836,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		st.Pop()
 		return x + d.Size.X + gtx.Dp(8)
 	}
-	if stacked {
+	if stacked || textStack {
 		st := op.Offset(image.Pt(gtx.Dp(8), gtx.Dp(6))).Push(gtx.Ops)
 		s.askHintLayout(gtx, s.askLabel(a), true)
 		st.Pop()
@@ -840,7 +848,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		if len(a.buttons) > 0 && !a.wide {
 			width = 150
 		}
-		r := image.Rect(x, gtx.Dp(3), min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), fieldH-gtx.Dp(3))
+		r := image.Rect(x, gtx.Dp(3)+labelH, min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), fieldH-gtx.Dp(3))
 		paint.FillShape(gtx.Ops, tok().Base, clip.Rect(r).Op())
 		st := op.Offset(r.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops)
 		g := gtx
@@ -918,7 +926,7 @@ func (s *state) askButtonsLayout(gtx layout.Context, a *askStrip, h int) (bool, 
 		for _, b := range a.buttons {
 			total += s.askBtnW(gtx, b) + gtx.Dp(4)
 		}
-		if total <= gtx.Constraints.Max.X {
+		if total <= gtx.Constraints.Max.X && !s.askTextStacked(gtx, a) {
 			return false, nil, h
 		}
 		var pos []image.Point
@@ -958,6 +966,16 @@ func (s *state) askButtonsLayout(gtx layout.Context, a *askStrip, h int) (bool, 
 		x += w + gtx.Dp(4)
 	}
 	return true, pos, y + gtx.Dp(28)
+}
+
+// askMinFieldDp is the least width of the text field of a question.
+const askMinFieldDp = 120
+
+// askTextStacked reports whether the label of a text question is too long to
+// leave the field its least width on the same row; the label then wraps above
+// the field.
+func (s *state) askTextStacked(gtx layout.Context, a *askStrip) bool {
+	return gtx.Dp(8)+s.askLabelW(gtx, a)+gtx.Dp(8)+gtx.Dp(askMinFieldDp)+gtx.Dp(8) > gtx.Constraints.Max.X
 }
 
 // askLabelW is the width of the question text on one line.

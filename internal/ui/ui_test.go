@@ -106,7 +106,13 @@ func (h *harness) press(name key.Name, mods key.Modifiers) {
 // waitFor runs frames until cond holds.
 func (h *harness) waitFor(what string, cond func() bool) {
 	h.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	limit := 5 * time.Second
+	if raceEnabled {
+		// The race detector slows the in-process work (a Frame X-ray run, a
+		// flow graph) by an order of magnitude.
+		limit = 20 * time.Second
+	}
+	deadline := time.Now().Add(limit)
 	for time.Now().Before(deadline) {
 		h.frame()
 		if cond() {

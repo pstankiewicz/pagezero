@@ -186,6 +186,10 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The binary range editor, edits of `pagezero.toml` made by dialogs (music, drive code), the path rename after a file move, and the MCP `write_file` tool now write like Save: a hard link stays linked, a symlink is kept, the owner is kept and the file is flushed before it is renamed. In 1.4 they replaced a link by a file and broke hard links.
 - Tile and map set exports write every file to a temporary name first, so a failure leaves the old set whole. `macros.toml.bak` is also written atomically.
 - The completion list in a low editor pane (for example with a bottom panel open) shows only as many rows as fit on the larger side of the cursor line, so no row is cut off. The selection stays in the rows you see, and Enter never takes an item you cannot see.
+- The completion list closes when scrolling takes the cursor out of view, so it no longer takes keys you cannot see. Its rows can be clicked to insert, and the mouse wheel over the list scrolls the list, not the text.
+- The hover help box fits the editor pane: it opens on the side with more room, shows fewer rows when it must, and scrolls by wheel when it is longer than the pane.
+- Frame X-ray no longer restarts its first run on every frame while it is still running.
+- A text question (rename, go to address) keeps room for its field when the question text is long: the text wraps above the field.
 
 ## [1.4.0] - 2026-12-15
 

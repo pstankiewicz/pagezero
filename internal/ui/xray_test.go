@@ -453,3 +453,21 @@ func TestXraySideShowsSelectedCycleFirstWhenNarrow(t *testing.T) {
 		}
 	}
 }
+
+// A run that is going is not restarted by every frame before it ends (B43-P4:
+// under the race detector the first run never finished).
+func TestXrayPollKeepsARunningRun(t *testing.T) {
+	h := xrayHarness(t, "en")
+	h.s.runCommand(ide.CmdDebugFrameXray)
+	x := &h.s.xray
+	if !x.busy {
+		t.Skip("the run ended at once")
+	}
+	gen := x.gen
+	for range 5 {
+		h.s.xrayPoll()
+	}
+	if x.busy && x.gen != gen {
+		t.Fatalf("run restarted %d times while it was going", x.gen-gen)
+	}
+}

@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 )
 
 func hoverEvents(h *harness) (hov []HoverEvent, def []DefinitionEvent) {
@@ -142,5 +144,67 @@ func TestCompletionKeepsAsmWordCharacters(t *testing.T) {
 	}
 	if !asked {
 		t.Fatal("the trigger character did not ask")
+	}
+}
+
+func TestHoverFitStaysInThePane(t *testing.T) {
+	const lh, pad = 20, 6
+	for _, paneH := range []int{100, 150, 250, 400} {
+		for anchor := 0; anchor+lh <= paneH; anchor += lh {
+			for _, n := range []int{1, 3, 8, 20, 40} {
+				y, rows := hoverFit(anchor, lh, pad, paneH, n)
+				if rows < 1 || rows > n {
+					t.Fatalf("pane %d anchor %d n %d: rows %d", paneH, anchor, n, rows)
+				}
+				bottom := y + rows*lh + pad
+				if y < 0 {
+					t.Fatalf("pane %d anchor %d n %d: top %d above the pane", paneH, anchor, n, y)
+				}
+				// A box that has room must end inside the pane and keep the line free.
+				room := max(anchor, paneH-anchor-lh)
+				if room >= lh+pad && bottom > paneH {
+					t.Fatalf("pane %d anchor %d n %d: bottom %d past the pane", paneH, anchor, n, bottom)
+				}
+				if y < anchor+lh && bottom > anchor {
+					t.Fatalf("pane %d anchor %d n %d: box covers its line (%d..%d)", paneH, anchor, n, y, bottom)
+				}
+			}
+		}
+	}
+}
+
+func TestHoverLongHelpScrollsInALowPane(t *testing.T) {
+	h := newHarness(t, "nop\nnop\nnop\nnop\nnop\n")
+	h.size = image.Pt(800, 150)
+	h.frame()
+	var lines []HoverLine
+	for i := 0; i < 20; i++ {
+		lines = append(lines, HoverLine{Text: "row " + string(rune('a'+i))})
+	}
+	h.ed.ShowHover(HoverInfo{Start: 0, End: 3, Lines: lines})
+	h.frame()
+	hv := &h.ed.hov
+	if hv.box.Empty() || hv.box.Min.Y < 0 || hv.box.Max.Y > h.size.Y {
+		t.Fatalf("box %v not inside the pane", hv.box)
+	}
+	if hv.rows >= 20 || hv.rows < 1 {
+		t.Fatalf("rows %d: expected a cut list", hv.rows)
+	}
+	// A move over the box keeps it; the wheel scrolls it, not the editor.
+	in := image.Pt(hv.box.Min.X+4, hv.box.Min.Y+4)
+	h.ed.hoverMove(in, h.clock())
+	if h.ed.hov.info == nil {
+		t.Fatal("help closed by a move over itself")
+	}
+	top := h.ed.top
+	h.router.Queue(pointer.Event{Kind: pointer.Scroll, Position: f32.Pt(float32(in.X), float32(in.Y)), Scroll: f32.Pt(0, float32(3*h.ed.lineH))})
+	h.frame()
+	if h.ed.top != top || h.ed.hov.top != 3 {
+		t.Fatalf("editor top %d (want %d), help top %d (want 3)", h.ed.top, top, h.ed.hov.top)
+	}
+	h.router.Queue(pointer.Event{Kind: pointer.Scroll, Position: f32.Pt(float32(in.X), float32(in.Y)), Scroll: f32.Pt(0, 1e6)})
+	h.frame()
+	if got := h.ed.hov.top; got != 20-h.ed.hov.rows {
+		t.Fatalf("scrolled to %d, want %d", got, 20-h.ed.hov.rows)
 	}
 }
