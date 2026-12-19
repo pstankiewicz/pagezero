@@ -88,3 +88,4 @@ history of this file.
 - audit 35 fixed and merged at b4a01599 (stash/tag rows show patch, dirty apply asks, exact title ranks first, OnSelection everywhere, :wq after Reload abandons the write).
 - audit 36 fixed and merged at 493f77ec (stash untracked patch, binary Discard copy, OnSelection guard test, Rewind double click, submodule question, palette menu browsing).
 - audit 37 fixed and merged at 81e38054 (Rewind by point ID, stash clash pre-check, palette golden test, PETSCII cell, Win+/Super+).
+- audit 38 fixed and merged at 670687f6 (Abort keeps copies, stash conflict/clash, memory undo, Edit Undo by focus, palette enabled-first, toast above Tools).
