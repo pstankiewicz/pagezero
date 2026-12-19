@@ -146,6 +146,7 @@ func (s *state) undoBulk() {
 			continue
 		}
 		restored++
+		s.docReloaded(filepath.Join(u.root, filepath.FromSlash(f.rel))) // a clean tab of the file takes the old text
 		if x != nil {
 			x.UpdateFile(f.rel)
 		}

@@ -170,6 +170,10 @@ func (p *RenamePlan) Spans(file string, data []byte) ([][2]int, bool) {
 	return spans, true
 }
 
+// ErrRenameReadOnly is returned by RewriteFile for a file without write
+// permission: it is left unchanged.
+var ErrRenameReadOnly = errors.New("read-only file")
+
 // RewriteFile applies the plan to a closed file of the project on disk,
 // through a temporary file and a rename, and returns how many uses it
 // changed. A file that is not a plain file of the project, or that changed
@@ -193,6 +197,9 @@ func (p *RenamePlan) RewriteFile(root, file string) (int, error) {
 	spans, ok := p.Spans(file, data)
 	if !ok {
 		return 0, os.ErrInvalid
+	}
+	if len(spans) > 0 && st.Mode().Perm()&0o222 == 0 {
+		return 0, ErrRenameReadOnly // the user marked it read-only on purpose
 	}
 	out := make([]byte, 0, len(data)+len(spans)*(len(p.New)-len(p.Old)+1))
 	pos := 0

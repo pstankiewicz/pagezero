@@ -20,6 +20,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -203,6 +204,9 @@ type Store struct {
 	total  int64 // bytes of all blobs, valid when counted
 	counts bool
 	since  int // jobs since the last full prune
+	// damaged is set when an index was found damaged and rebuilt; warned
+	// keeps it from being set again.
+	damaged, warned bool
 
 	qmu     sync.Mutex // the queue
 	queue   []job
@@ -410,16 +414,19 @@ func (s *Store) loadIndexLocked(dir string) *diskIndex {
 	idx := &diskIndex{V: indexVersion}
 	f, err := os.Open(filepath.Join(dir, indexName))
 	if err != nil {
-		return idx
+		if errors.Is(err, os.ErrNotExist) {
+			return idx
+		}
+		return s.rebuildIndexLocked(dir)
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxIndexBytes+1))
 	if err != nil || len(data) > maxIndexBytes {
-		return idx
+		return s.rebuildIndexLocked(dir)
 	}
 	var in diskIndex
 	if json.Unmarshal(data, &in) != nil || in.V != indexVersion {
-		return idx
+		return s.rebuildIndexLocked(dir)
 	}
 	if len(in.Name) > maxNameLen {
 		in.Name = in.Name[:maxNameLen]
@@ -428,7 +435,9 @@ func (s *Store) loadIndexLocked(dir string) *diskIndex {
 	last := int64(-1 << 62)
 	for _, v := range in.Versions {
 		if !validHash(v.H) || v.N < 0 || v.N > MaxFileBytes || v.T <= 0 || v.T > 1<<40 {
-			continue
+			// A malformed entry is damage, not a version that was pruned:
+			// its blob may still be on disk.
+			return s.rebuildIndexLocked(dir)
 		}
 		if !v.A.valid() {
 			v.A = ActionSave
@@ -446,6 +455,76 @@ func (s *Store) loadIndexLocked(dir string) *diskIndex {
 		}
 	}
 	return idx
+}
+
+// rebuildIndexLocked is the answer to an index that exists but cannot be
+// used (damaged, too big, written by another version). The blobs of the
+// folder are still good, and dropping the ones the empty index does not name
+// would delete the whole history of the file, so the damaged index is kept
+// aside as index.json.bad and a new one is made from the blobs: one version
+// per blob whose content matches its name, oldest first by file time. The
+// first time it happens the user is told (TakeDamaged).
+func (s *Store) rebuildIndexLocked(dir string) *diskIndex {
+	idx := &diskIndex{V: indexVersion}
+	if !s.warned {
+		s.warned, s.damaged = true, true
+	}
+	bad := filepath.Join(dir, indexName)
+	_ = os.Rename(bad, bad+".bad")
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return idx
+	}
+	for _, e := range ents {
+		nm := e.Name()
+		if e.IsDir() || !strings.HasSuffix(nm, blobExt) {
+			continue
+		}
+		h := strings.TrimSuffix(nm, blobExt)
+		fi, err := e.Info()
+		if !validHash(h) || err != nil || !fi.Mode().IsRegular() || fi.Size() > MaxFileBytes {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, nm))
+		if err != nil {
+			continue
+		}
+		if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != h {
+			continue
+		}
+		t := fi.ModTime().Unix()
+		if t <= 0 || t > 1<<40 {
+			t = 1
+		}
+		idx.Versions = append(idx.Versions, diskVersion{T: t, H: h, N: len(data), A: ActionSave, B: bytes.IndexByte(data[:min(len(data), binarySniffLen)], 0) >= 0})
+	}
+	sort.Slice(idx.Versions, func(i, j int) bool {
+		a, b := idx.Versions[i], idx.Versions[j]
+		if a.T != b.T {
+			return a.T < b.T
+		}
+		return a.H < b.H
+	})
+	if len(idx.Versions) > 10*DefaultMaxVersions {
+		idx.Versions = idx.Versions[len(idx.Versions)-10*DefaultMaxVersions:]
+	}
+	if len(idx.Versions) > 0 {
+		_ = writeIndex(dir, idx)
+	}
+	return idx
+}
+
+// TakeDamaged reports, once per store, that a damaged index was found and
+// rebuilt from the saved versions.
+func (s *Store) TakeDamaged() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.damaged
+	s.damaged = false
+	return d
 }
 
 func writeIndex(dir string, idx *diskIndex) error {

@@ -153,22 +153,57 @@ func TestCorruptIndex(t *testing.T) {
 		if err := os.WriteFile(idx, []byte(bad), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if vs := s.Versions(k); len(vs) != 0 {
+		// The blob is intact: the index is rebuilt from it.
+		if vs := s.Versions(k); len(vs) != 1 {
 			t.Fatalf("index %.20q gave %d versions", bad, len(vs))
 		}
-		// A write after damage starts a clean index and removes the orphan.
 		s.Add(k, "b", []byte("two"), ActionSave)
 		s.Wait()
 		vs := s.Versions(k)
-		if len(vs) != 1 {
+		if len(vs) != 2 {
 			t.Fatalf("after %.20q: %d versions", bad, len(vs))
 		}
-		if c, err := s.Content(k, vs[0]); err != nil || string(c) != "two" {
-			t.Fatalf("content %q %v", c, err)
+		got := map[string]bool{}
+		for _, v := range vs {
+			c, err := s.Content(k, v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got[string(c)] = true
+		}
+		if !got["one"] || !got["two"] {
+			t.Fatalf("contents %v", got)
 		}
 		s.Clear()
 		s.Add(k, "b", []byte("one"), ActionSave)
 		s.Wait()
+	}
+}
+
+// A damaged index.json must not make the next save delete the older blobs:
+// three versions stay three (plus the new one), the damaged file is kept
+// aside, and the damage is reported once.
+func TestDamagedIndexKeepsOlderVersions(t *testing.T) {
+	s := newStore(t)
+	k := Key("", "/a/b.asm")
+	for _, txt := range []string{"one", "two", "three"} {
+		s.Add(k, "b", []byte(txt), ActionSave)
+		s.Wait()
+	}
+	idx := filepath.Join(s.dir, k, indexName)
+	if err := os.WriteFile(idx, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.Add(k, "b", []byte("four"), ActionSave)
+	s.Wait()
+	if n := len(s.Versions(k)); n != 4 {
+		t.Fatalf("%d versions, want 4", n)
+	}
+	if b, err := os.ReadFile(idx + ".bad"); err != nil || string(b) != "{" {
+		t.Errorf("damaged index not kept aside: %q %v", b, err)
+	}
+	if !s.TakeDamaged() || s.TakeDamaged() {
+		t.Error("damage must be reported exactly once")
 	}
 }
 

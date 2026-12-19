@@ -150,12 +150,15 @@ func (w *PendingWrite) Commit() error {
 		}
 		defer os.Chmod(w.target, w.mode)
 	}
-	if err := os.Rename(w.tmp, w.target); err != nil {
+	if err := renameFile(w.tmp, w.target); err != nil {
 		os.Remove(w.tmp)
 		return err
 	}
 	return nil
 }
+
+// renameFile is os.Rename; tests replace it to make a rename fail.
+var renameFile = os.Rename
 
 // SetFile is one file of WriteSet.
 type SetFile struct {
@@ -163,13 +166,26 @@ type SetFile struct {
 	Data []byte
 }
 
-// WriteSet writes several files so that a failure to write any of them leaves
-// every old file as it was: all are written to temporary files first, and only
-// when that worked are they put in place (each as WriteAtomic does). It is not
-// a transaction: a failure while putting the files in place, after every
-// temporary file was written, can leave some of them new.
+// WriteSet writes several files so that the set ends whole, either all old or
+// all new: every file is written to a temporary file first, and only when
+// that worked are they put in place (each as WriteAtomic does). The old bytes
+// of every file are read before the first one is put in place; when putting
+// one in place fails, the files already put in place get their old bytes back
+// (a file that did not exist is removed). Only a failure of that restore, which
+// is reported in the error, can leave a mixed set.
 func WriteSet(files []SetFile, perm os.FileMode) error {
 	pending := make([]*PendingWrite, 0, len(files))
+	discard := func() {
+		for _, p := range pending {
+			p.Discard()
+		}
+	}
+	type oldFile struct {
+		path string
+		data []byte
+		had  bool
+	}
+	olds := make([]oldFile, 0, len(files))
 	for _, f := range files {
 		data := f.Data
 		w, err := PrepareAtomic(f.Path, perm, func(w io.Writer) error {
@@ -177,20 +193,43 @@ func WriteSet(files []SetFile, perm os.FileMode) error {
 			return err
 		})
 		if err != nil {
-			for _, p := range pending {
-				p.Discard()
-			}
+			discard()
 			return err
 		}
 		pending = append(pending, w)
+		old, rerr := os.ReadFile(w.target)
+		switch {
+		case rerr == nil:
+			olds = append(olds, oldFile{w.target, old, true})
+		case errors.Is(rerr, os.ErrNotExist):
+			olds = append(olds, oldFile{path: w.target})
+		default:
+			discard()
+			return rerr
+		}
 	}
 	for i, w := range pending {
-		if err := w.Commit(); err != nil {
-			for _, p := range pending[i+1:] {
-				p.Discard()
-			}
-			return err
+		err := w.Commit()
+		if err == nil {
+			continue
 		}
+		for _, p := range pending[i+1:] {
+			p.Discard()
+		}
+		for k := i - 1; k >= 0; k-- {
+			o := olds[k]
+			var rerr error
+			if o.had {
+				old := o.data
+				rerr = WriteAtomic(o.path, perm, func(w io.Writer) error { _, e := w.Write(old); return e })
+			} else {
+				rerr = os.Remove(o.path)
+			}
+			if rerr != nil {
+				err = fmt.Errorf("%w (and %s could not be put back: %v)", err, filepath.Base(o.path), rerr)
+			}
+		}
+		return err
 	}
 	return nil
 }
