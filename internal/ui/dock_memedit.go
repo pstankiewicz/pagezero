@@ -36,9 +36,9 @@ type memEdit struct {
 	// bytes; writes made meanwhile wait in queue and are sent in order.
 	reading bool
 	queue   []func()
-	msg   string // what the last Undo or Redo did; a new edit, click or stop, or a few seconds, clear it
-	msgAt time.Time
-	timer *time.Timer // wakes the window once, when the message expires
+	msg     string // what the last Undo or Redo did; a new edit, click or stop, or a few seconds, clear it
+	msgAt   time.Time
+	timer   *time.Timer // wakes the window once, when the message expires
 }
 
 // memMsgFor is how long the message of an Undo or Redo is shown.
