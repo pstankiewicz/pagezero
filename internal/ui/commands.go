@@ -153,6 +153,7 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 	s.sbar.mem, s.sbar.noResult = memRange{}, true
 	s.sbar.branchDirty = true
 	root := s.workspaceRoot(ws, s.arg)
+	s.noteFolderBackups(root)
 	rs := s.sess.Workspace(root)
 	var open []string
 	if rs != nil {

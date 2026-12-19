@@ -16,6 +16,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 #### Editor
 
+- A hidden `.name.pagezero-bak-*` file left by a save that was interrupted in the middle of an in-place write is named when you open the file or its folder: a toast offers Open Backup and Delete Backup (Delete asks first). Only the file's own backup name is looked for, and a folder scan reads at most 4096 entries.
 - Sticky scroll and breadcrumbs: the header lines of the enclosing scopes stay pinned at the top of the editor (at most three; a click jumps to one), and a bar above the text shows the file path and the scope chain at the cursor. A click on a segment lists its neighbours. Both are on by default. See manual section 9.
 - Bookmarks: Edit > Toggle Bookmark (Alt+Shift+H, Cmd+Alt+Shift+H on a Mac), Go > Next Bookmark and Previous Bookmark, and View > Panels > Bookmarks. A gutter icon and a minimap bar mark the lines, and bookmarks follow edits, renames and moves of the file and are kept per project. See manual section 9.3.
 - Snippets with tab stops: your own files in PageZero's folder or in `.pagezero/snippets/` of a project, plus a few built in. They appear in the completion list and in Edit > Insert Snippet. Edit > Edit Snippets opens or makes your file, and mistakes in it show in the Problems panel. The list scrolls when it holds more entries than fit, and a line under it counts them ("1-8 of 62").
@@ -107,6 +108,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- A file with a very long name (over about 200 bytes) can be saved: the temporary and backup names use a shortened name, so they stay within the 255 bytes a file system allows. A name that is still refused says that the file name is too long, not that the folder is the problem.
 - Two quick writes in the Memory editor reach the machine in the order made. In 1.4 they could land reversed and leave the older value in the machine.
 - The Tools and Settings windows stay inside a low window, as the question box does: the Tools log shortens, then the list, then the body scrolls (wheel; a focused field scrolls into view) and the buttons stay in the box. The toast stays clear of them.
 - A file closed after the Vim mode was on is freed at once. Before, its text and undo history could stay in memory until a later frame (the input router kept the closed editor in arrays it reuses).
