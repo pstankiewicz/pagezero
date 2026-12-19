@@ -287,7 +287,7 @@ func TestBuildFailedToast(t *testing.T) {
 	r := newUXBarRig(t, "en")
 	s := r.s
 	s.setGuide(false, false)
-	r.fail = true
+	r.setFail(true)
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("failed", func() bool { return s.ctl.Status().Kind == ide.KindBuildFailed && !s.ctl.Status().Busy })
 	r.settle(2)
@@ -304,7 +304,7 @@ func TestBuildFailedToast(t *testing.T) {
 	if !s.panel.visible {
 		t.Fatal("Show Problems did not open the panel")
 	}
-	r.fail = false
+	r.setFail(false)
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("built", func() bool { return s.ctl.Status().Kind == ide.KindBuilt && !s.ctl.Status().Busy })
 	r.settle(2)
@@ -322,10 +322,10 @@ func TestProgressToastAndCancel(t *testing.T) {
 	old := taskToastAfter
 	taskToastAfter = 50 * time.Millisecond
 	defer func() { taskToastAfter = old }()
-	r.hold = make(chan struct{})
+	r.setHold(make(chan struct{}))
 	defer func() {
-		if r.hold != nil {
-			close(r.hold)
+		if h := r.holdCh(); h != nil {
+			close(h)
 		}
 	}()
 	s.disp.Do(ide.CmdBuild)
@@ -501,7 +501,7 @@ func TestProblemsPanelClosesAfterCleanBuildOnlyWhenOpenedByIt(t *testing.T) {
 	s := r.s
 	s.setGuide(false, false)
 	build := func(fail bool, want ide.Kind) {
-		r.fail = fail
+		r.setFail(fail)
 		s.disp.Do(ide.CmdBuild)
 		r.waitFor("build", func() bool { return s.ctl.Status().Kind == want && !s.ctl.Status().Busy })
 		r.settle(2)
