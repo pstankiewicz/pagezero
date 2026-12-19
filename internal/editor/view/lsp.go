@@ -9,6 +9,7 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -120,7 +121,8 @@ type completion struct {
 	anchor int // byte offset where the word being completed starts
 	typed  string
 	built  bool
-	keep   string // characters besides identifier ones that may be in the word
+	keep   string          // characters besides identifier ones that may be in the word
+	box    image.Rectangle // where the popup was drawn last (empty when not drawn)
 }
 
 // ShowCompletion opens the popup with items for the word that starts at byte
@@ -257,15 +259,7 @@ func (e *Editor) completionKey(ev key.Event) bool {
 	case key.NameEscape:
 		e.cmp = nil
 	case key.NameTab, key.NameEnter, key.NameReturn:
-		it := c.items[c.sel]
-		caret := e.CaretOffset()
-		e.cmp = nil
-		if it.Snippet != nil && e.insertSnippetAt(it.Snippet, c.anchor, caret) {
-			e.macroCompletion(macro.KindSnippet, it.Snippet.Body, caret-c.anchor)
-		} else {
-			e.edit(c.anchor, caret, eolText([]byte(it.Insert)), buffer.Other)
-			e.macroCompletion(macro.KindInsert, it.Insert, caret-c.anchor)
-		}
+		e.acceptCompletion()
 	default:
 		return false
 	}
@@ -278,6 +272,53 @@ func (e *Editor) completionKey(ev key.Event) bool {
 		}
 		c.top = max(min(c.top, c.sel), 0)
 	}
+	return true
+}
+
+// acceptCompletion inserts the selected item and closes the popup.
+func (e *Editor) acceptCompletion() {
+	c := e.cmp
+	it := c.items[c.sel]
+	caret := e.CaretOffset()
+	e.cmp = nil
+	if it.Snippet != nil && e.insertSnippetAt(it.Snippet, c.anchor, caret) {
+		e.macroCompletion(macro.KindSnippet, it.Snippet.Body, caret-c.anchor)
+	} else {
+		e.edit(c.anchor, caret, eolText([]byte(it.Insert)), buffer.Other)
+		e.macroCompletion(macro.KindInsert, it.Insert, caret-c.anchor)
+	}
+}
+
+// completionPress handles a click at pt while the popup is open. It reports
+// whether the click was on the popup (and so used): a primary click picks
+// the row, any other button only keeps the popup.
+func (e *Editor) completionPress(pt image.Point, ev pointer.Event) bool {
+	c := e.cmp
+	if c == nil || !pt.In(c.box) || e.lineH <= 0 {
+		return false
+	}
+	if ev.Buttons == pointer.ButtonPrimary {
+		if i := c.top + (pt.Y-c.box.Min.Y)/e.lineH; i >= 0 && i < len(c.items) {
+			c.sel = i
+			e.acceptCompletion()
+		}
+	}
+	return true
+}
+
+// completionScroll scrolls the popup list by whole rows when the wheel is
+// over it; it reports whether the wheel was used.
+func (e *Editor) completionScroll(pt image.Point, dy float32) bool {
+	c := e.cmp
+	if c == nil || !pt.In(c.box) || e.lineH <= 0 {
+		return false
+	}
+	e.scrollAcc += int(dy)
+	d := e.scrollAcc / e.lineH
+	e.scrollAcc -= d * e.lineH
+	n := e.completionRows()
+	c.top = max(min(c.top+d, len(c.items)-n), 0)
+	c.sel = max(min(c.sel, c.top+n-1), c.top)
 	return true
 }
 
@@ -318,8 +359,12 @@ func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, te
 	if c == nil || e.visLines <= 0 {
 		return
 	}
+	c.box = image.Rectangle{}
 	_, row, ok := e.screenPos(e.CaretOffset(), e.prim().end)
 	if !ok {
+		// The caret scrolled out of view: a popup nobody can see must not
+		// take keys.
+		e.cmp = nil
 		return
 	}
 	ax, _, aok := e.screenPos(c.anchor, false)
@@ -352,6 +397,7 @@ func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, te
 		y = row*e.lineH - h
 	}
 	box := clip.Rect{Min: image.Pt(x, y), Max: image.Pt(x+w, y+h)}
+	c.box = image.Rectangle(box)
 	paint.FillShape(gtx.Ops, e.Style.Gutter, box.Op())
 	paint.FillShape(gtx.Ops, e.Style.Selection, clip.Stroke{Path: box.Path(), Width: 1}.Op())
 	defer box.Push(gtx.Ops).Pop()

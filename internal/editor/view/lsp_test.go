@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 )
 
 func TestCompletionTypeFilterAccept(t *testing.T) {
@@ -153,5 +155,72 @@ func TestCompletionPopupFitsALowPane(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func manyItems(n int) []CompletionItem {
+	var items []CompletionItem
+	for i := 0; i < n; i++ {
+		s := "item" + string(rune('a'+i))
+		items = append(items, CompletionItem{Label: s, Insert: s})
+	}
+	return items
+}
+
+func TestCompletionClosesWhenCaretScrollsAway(t *testing.T) {
+	h := newHarness(t, "it"+strings.Repeat("\n", 80))
+	h.size = image.Pt(800, 200)
+	h.frame()
+	h.ed.SetCaret(2)
+	h.ed.ShowCompletion(manyItems(15), 0)
+	h.frame()
+	if !h.ed.CompletionOpen() {
+		t.Fatal("popup did not open")
+	}
+	h.ed.SetView(30, 0)
+	h.frame()
+	if h.ed.CompletionOpen() {
+		t.Fatal("popup stays open with the caret out of view")
+	}
+	h.press(key.NameDownArrow, 0)
+	h.press(key.NameEnter, 0)
+	if strings.Contains(h.text(), "item") {
+		t.Fatalf("a hidden popup inserted text: %q", h.text())
+	}
+}
+
+func TestCompletionRowsClickAndWheel(t *testing.T) {
+	h := newHarness(t, "it\n"+strings.Repeat("\n", 40))
+	h.size = image.Pt(800, 400)
+	h.frame()
+	h.ed.SetCaret(2)
+	h.ed.ShowCompletion(manyItems(15), 0)
+	h.frame()
+	c := h.ed.cmp
+	if c == nil || c.box.Empty() {
+		t.Fatal("popup not drawn")
+	}
+	lh := h.ed.lineH
+	at := func(row int) f32.Point {
+		return f32.Pt(float32(c.box.Min.X+4), float32(c.box.Min.Y+row*lh+lh/2))
+	}
+	// The wheel over the popup scrolls the list, not the editor.
+	top := h.ed.top
+	h.router.Queue(pointer.Event{Kind: pointer.Scroll, Position: at(1), Scroll: f32.Pt(0, float32(3*lh))})
+	h.frame()
+	if h.ed.top != top || h.ed.cmp == nil || h.ed.cmp.top != 3 {
+		t.Fatalf("wheel: editor top %d (want %d), popup top %v", h.ed.top, top, h.ed.cmp)
+	}
+	if s := h.ed.cmp.sel; s < 3 || s > 3+popupRows-1 {
+		t.Fatalf("selection %d outside the rows shown", s)
+	}
+	// A click on row 2 inserts that item.
+	h.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: at(2)})
+	h.frame()
+	if h.ed.CompletionOpen() {
+		t.Fatal("popup stays open after a click on a row")
+	}
+	if got, want := h.text()[:5], "itemf"; got != want {
+		t.Fatalf("text %q, want it to start with %q", h.text(), want)
 	}
 }

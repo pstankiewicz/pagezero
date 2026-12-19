@@ -360,6 +360,10 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 		e.HideHover()
 	case pointer.Press:
 		e.HideHover()
+		if e.completionPress(pt, ev) {
+			gtx.Execute(key.FocusCmd{Tag: e})
+			return
+		}
 		if line, ok := e.stickyAt(pt); ok {
 			// A click on a pinned line goes to its scope.
 			if ev.Buttons == pointer.ButtonPrimary {
@@ -444,6 +448,9 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 		e.dragAt = time.Time{}
 	case pointer.Scroll:
 		e.HideHover()
+		if e.completionScroll(pt, ev.Scroll.Y) {
+			return
+		}
 		dx, dy := ev.Scroll.X, ev.Scroll.Y
 		if ev.Modifiers.Contain(key.ModShift) && dx == 0 && !e.wrap.on {
 			dx, dy = dy, 0 // Shift+wheel scrolls sideways
