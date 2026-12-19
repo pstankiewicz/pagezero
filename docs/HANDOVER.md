@@ -26,7 +26,8 @@ first. User-facing facts are in the [manual](manual.md) and the
   <https://github.com/pstankiewicz/pagezero/releases>). `main` is 1.3.0; the
   repository is public.
 - **1.5.0 is released 2026-12-19**, built from `f27-int` (prepared on
-  `f61-release`; tag, push and publish are the owner's step). `baseVersion`
+  `f61-release`). The tag and the GitHub release are made by the main
+  session; the owner merges `main`. `baseVersion`
   in `tools/release/util.go` is `1.5.0` and `CHANGELOG.md` has the
   `[1.5.0] - 2026-12-19` section. It went through audits 37 to 43 and a
   regression-only gate audit (`docs/audit/audit43r-*.md`). Broad audits resume
