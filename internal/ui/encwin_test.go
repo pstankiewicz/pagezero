@@ -81,6 +81,7 @@ func synthCatalogue(t *testing.T) *encyclopedia.Catalogue {
 // The window renders a synthetic entry, searches, follows a link and goes
 // back, and nothing of the real encyclopedia is loaded on the way.
 func TestEncyclopediaWindowSynthetic(t *testing.T) {
+	loads := encyclopedia.Loads()
 	h := newHarness(t, "", nil)
 	s := h.s
 	s.enc.cat = synthCatalogue(t)
@@ -133,7 +134,7 @@ func TestEncyclopediaWindowSynthetic(t *testing.T) {
 	if w.paneEmpty {
 		t.Fatal("the entry pane still shows the empty state")
 	}
-	if encyclopedia.Loaded() {
+	if encyclopedia.Loads() != loads {
 		t.Error("the embedded encyclopedia was loaded for a synthetic catalogue")
 	}
 }

@@ -101,6 +101,10 @@ var (
 // parsed before the window opens.
 func Loaded() bool { return loads.Load() > 0 }
 
+// Loads counts how many times the embedded data was parsed; tests compare it
+// before and after, because another test may already have loaded it.
+func Loads() int { return int(loads.Load()) }
+
 // Load parses the embedded entries and builds the index, once.
 func Load() *Catalogue {
 	loadOnce.Do(func() {

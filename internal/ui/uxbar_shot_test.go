@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -49,8 +50,33 @@ func TestUXBarShots(t *testing.T) {
 // (to show a build under way) or made to fail.
 type uxBarRig struct {
 	*debugRig
+	mu   sync.Mutex    // guards hold and fail: builds run on other goroutines
 	hold chan struct{} // a build waits until it is closed; nil: none waits
 	fail bool          // the next build reports errors
+}
+
+func (r *uxBarRig) holdCh() chan struct{} {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.hold
+}
+
+func (r *uxBarRig) setHold(c chan struct{}) {
+	r.mu.Lock()
+	r.hold = c
+	r.mu.Unlock()
+}
+
+func (r *uxBarRig) failing() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.fail
+}
+
+func (r *uxBarRig) setFail(b bool) {
+	r.mu.Lock()
+	r.fail = b
+	r.mu.Unlock()
 }
 
 func newUXBarRig(t *testing.T, lang string) *uxBarRig {
@@ -80,14 +106,14 @@ func newUXBarRigFiles(t *testing.T, lang string, extra map[string]string) *uxBar
 	r := &uxBarRig{}
 	realBuild := deps.Build
 	deps.Build = func(ctx context.Context, p *project.Project, target string, o pzbuild.Options) (*pzbuild.Result, error) {
-		if r.hold != nil {
+		if hold := r.holdCh(); hold != nil {
 			select {
-			case <-r.hold:
+			case <-hold:
 			case <-ctx.Done():
 				return nil, ctx.Err()
 			}
 		}
-		if r.fail {
+		if r.failing() {
 			return &pzbuild.Result{Target: target, Duration: 180 * time.Millisecond, Diagnostics: []toolchain.Diagnostic{
 				{File: "src/main.asm", Line: 12, Col: 13, Severity: toolchain.Error, Message: "unknown label 'border_colour'"},
 				{File: "src/main.asm", Line: 20, Col: 9, Severity: toolchain.Error, Message: "value out of range"},
@@ -156,13 +182,13 @@ func uxBarShots(t *testing.T, dir, th, lang string) {
 	r.size = image.Pt(1280, 800)
 
 	// A build under way.
-	r.hold = make(chan struct{})
+	r.setHold(make(chan struct{}))
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("building", func() bool { return s.ctl.Status().Kind == ide.KindBuilding })
 	r.settle(3)
 	r.shot(t, dir, name("building"))
-	close(r.hold)
-	r.hold = nil
+	close(r.holdCh())
+	r.setHold(nil)
 	r.waitFor("built", func() bool { return !s.ctl.Status().Busy })
 	r.settle(3)
 	r.shot(t, dir, name("built"))
@@ -184,10 +210,10 @@ func uxBarShots(t *testing.T, dir, th, lang string) {
 	r.settle(2)
 
 	// A build with errors.
-	r.fail = true
+	r.setFail(true)
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("failed", func() bool { k := s.ctl.Status().Kind; return k == ide.KindBuildFailed && !s.ctl.Status().Busy })
-	r.fail = false
+	r.setFail(false)
 	r.settle(3)
 	r.shot(t, dir, name("errors"))
 	if s.panel.visible {

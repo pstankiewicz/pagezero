@@ -74,18 +74,18 @@ func uxMsgShots(t *testing.T, dir, th, lang string) {
 	old := taskToastAfter
 	taskToastAfter = 10 * time.Millisecond
 	defer func() { taskToastAfter = old }()
-	r.hold = make(chan struct{})
+	r.setHold(make(chan struct{}))
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("building", func() bool { return s.ctl.Status().Kind == ide.KindBuilding })
 	r.waitFor("progress toast", func() bool { return s.toastByKey("task:ctl") != nil })
 	both("building")
-	close(r.hold)
-	r.hold = nil
+	close(r.holdCh())
+	r.setHold(nil)
 	r.waitFor("built", func() bool { return !s.ctl.Status().Busy })
-	r.fail = true
+	r.setFail(true)
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("failed", func() bool { return s.ctl.Status().Kind == ide.KindBuildFailed && !s.ctl.Status().Busy })
-	r.fail = false
+	r.setFail(false)
 	both("errors")
 	if s.panel.visible {
 		s.toggleProblems()
