@@ -92,3 +92,4 @@ history of this file.
 - audit 39 fixed and merged at 9a45fcfd (HVSC click, timeline keys, Undo owner, memory write questions and undo, rebase Abort replayed commits, honest Abort copies).
 - audit 40 fixed and merged at 2fed2ebf (A green; timeline selection, git note tail, Tools/Settings capped, modal keys, ordered memory writes, in-place save for hard links, Gio focus-tag patch).
 - audit 41 fixed and merged at 1c9d2755 (640x480 minimum window, dialogs fit, Git Operation commands, long names, interrupted-save backup toast).
+- audit 42 fixed and merged at f3b19294 (Replace in Files/Rename keep hard links, completion popup fits, git test races, backup plural, manual minimum window).
