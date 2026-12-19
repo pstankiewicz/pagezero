@@ -65,6 +65,7 @@ type xrayState struct {
 	cancelled bool
 
 	busy    bool
+	runRoot string // the project root the run that is going belongs to
 	cancel  context.CancelFunc
 	gen     int
 	prog    atomic.Int64 // permille of the run done
@@ -161,11 +162,12 @@ func (s *state) xrayPoll() {
 	if !x.visible || !s.wsLoaded || s.ws.Project == nil {
 		return
 	}
-	if x.root != s.ws.Project.Root {
+	if root := s.ws.Project.Root; x.root != root {
 		// x.root is set when a run ends, so while the first run of a project
 		// is going it still differs: do not cancel and restart it every
 		// frame (a slow run, such as under the race detector, never ended).
-		if !x.busy {
+		// A run of another project is cancelled and its picture cleared.
+		if !x.busy || x.runRoot != root {
 			x.rec, x.fr, x.selOK = nil, nil, false
 			s.xrayReload()
 		}
@@ -204,6 +206,7 @@ func (s *state) xrayReload() {
 	x.gen++
 	gen := x.gen
 	x.busy, x.cancelled = true, false
+	x.runRoot = s.ws.Project.Root
 	x.prog.Store(0)
 	p := s.ws.Project
 	doc := s.flowDoc()

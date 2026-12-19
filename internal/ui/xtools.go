@@ -115,6 +115,9 @@ type xtUI struct {
 	// outside the viewport (a test reads them).
 	bodyVP   image.Rectangle
 	bodyFull int
+	// footBtns are the rectangles of the foot buttons at the last draw, so a
+	// test can tell them from rows scrolled out of the body.
+	footBtns []image.Rectangle
 }
 
 const xtVisible = 12
@@ -991,11 +994,13 @@ func (s *state) layoutTools(gtx layout.Context) {
 		s.xtBodyBar(gtx, vp, bodyH)
 	}
 	y = vp.Max.Y
+	x.footBtns = x.footBtns[:0]
 	for i, p := range bp {
 		if i >= len(x.btnHits) {
 			x.btnHits = append(x.btnHits, new(hit))
 		}
 		r := p.r.Add(image.Pt(x0, y))
+		x.footBtns = append(x.footBtns, r)
 		s.ringDialogBtn(gtx, &x.ring, x.btnHits[i], r, p.b.label, bodySp, i == 0 && len(bp) > 1 && !x.busy, p.b.act)
 	}
 	y += (brow + 1) * (btnH + gap)
