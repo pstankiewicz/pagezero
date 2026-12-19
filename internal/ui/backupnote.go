@@ -19,7 +19,7 @@ func (s *state) noteBackups(found []string, name string) {
 	bak := found[0]
 	text := s.tr.TF("backup_found", map[string]any{"Name": name, "Backup": filepath.Base(bak)})
 	if n := len(found) - 1; n > 0 {
-		text += s.tr.TF("backup_more", map[string]any{"Count": n})
+		text += s.plural("backup_more", n)
 	}
 	s.notify(notice{kind: toastWarning, key: "backup:" + bak, text: text, sticky: true, acts: []toastAct{
 		{label: s.tr.T("backup_open"), primary: true, act: func() { s.openPath(bak) }},

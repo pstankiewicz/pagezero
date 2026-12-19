@@ -190,6 +190,9 @@ The short version:
 Then install VICE ([section 5](#5-vice-and-the-roms)); PageZero ships no
 emulator and no ROMs.
 
+The window cannot be made smaller than 640 by 480 dp. Every dialog fits it,
+and the command palette shows fewer rows in a low window.
+
 ### 3.1 macOS
 
 1. Open the `.dmg` and drag `PageZero.app` to the `Applications` folder.
@@ -1133,9 +1136,10 @@ The rows come in categories, each with a title:
 Use Up and Down to choose a row (they skip the titles), Enter or Space to
 change it, and Left and Right to step through its values. The mouse wheel
 scrolls the rows when there are more than fit; the dialog shrinks to the window
-and still scrolls in a window 640 px high; the buttons stay in the box. A click on a row only selects it; a
-double click, Enter or Space changes it. A thin bar at the right edge shows
-where the visible rows are when there are more. Escape or the Close button closes the dialog.
+and still scrolls in the smallest window (see section 3); the buttons stay in
+the box. A click on a row only selects it; a double click, Enter or Space
+changes it. A thin bar at the right edge shows where the visible rows are when
+there are more. Escape or the Close button closes the dialog.
 Every change writes one line of the user settings file and leaves the rest of
 the file (comments too) as it was. A project never gets any of this.
 
@@ -1841,9 +1845,9 @@ and Linux, take the zip for your processor from the project's release page and
 use Locate. When a run needs x16emu and it is not set, the status bar offers
 **Install or Locate…** as for VICE.
 
-The window stays inside a low window: the log shortens, then the list, then
-the body scrolls (the wheel; a focused field scrolls into view), and the
-buttons stay in the box.
+In a low window the Tools window shrinks to fit: the log shortens first, then
+the list, then the body scrolls (the wheel; a focused field scrolls into
+view), and the buttons stay in the box.
 
 The packers: **TSCrunch** (Apache-2.0) can be installed on Windows (the
 pinned x64 release, checked by its SHA-256); its macOS and Linux releases are
@@ -3242,7 +3246,8 @@ The one exception is the menu bar on a Mac, which is the system's.
   field, a list), so you can keep typing. A question taller than the window
   scrolls inside a box that stays in the window: the wheel, Up, Down, PageUp
   and PageDown scroll it, and a line at the bottom says when more text is
-  below. The buttons stay in view.
+  below. With choice rows only the wheel, PageUp and PageDown scroll it (Up
+  and Down move the choice). The buttons stay in view.
 - **Closing the window** with its close button (the red button on a Mac, the
   X on Windows and Linux, Alt+F4) asks about unsaved files the same way:
   Save, Don't Save or Cancel. Cancel keeps the window open; otherwise the
@@ -4598,8 +4603,10 @@ says what went wrong when it cannot save:
   file, is written in place instead of being replaced: the old text stays on
   disk until the write succeeds, and the other name shows the new text. If
   PageZero stops in the middle of that write, a hidden `.name.pagezero-bak-*`
-  file next to it keeps the old text; opening the file offers to open or
-  delete it.
+  file next to it keeps the old text. Opening the file, or a project with
+  such a file in its folder, shows a toast that names the first backup and
+  counts the further ones; it offers to open or delete it, and Delete asks
+  first.
 - A read-only file asks once before it is written; the answer holds for the
   rest of that tab's life.
 - If you undo past a reload caused by an outside change and then save, Save
@@ -6922,7 +6929,8 @@ Left and Right change it (Shift: ten times), Enter acts, Space plays, `S`
 saves, `G` writes the export, `N` new, `D` copy, `X` delete, `[` and `]`
 choose the effect. Mod+Z undoes and Mod+Shift+Z redoes (Cmd on a Mac, Ctrl
 elsewhere): `N`, `D`, `X`, a changed value, a rename and a click on a field
-are each one step, and the last 200 steps are kept. Quit, close project,
+are each one step, and the last 200 steps are kept. Edit > Undo and Redo
+do the same while the Effects tab has the keyboard. Quit, close project,
 switch project and Close All ask about unsaved effects, and `Save all` in that
 question saves them. `Export Sound Effects Player` writes
 `music/sfx_player.asm` (ACME, 64tass or KickAssembler syntax), `.s` (ca65),

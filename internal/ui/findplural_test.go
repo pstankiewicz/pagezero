@@ -29,3 +29,19 @@ func TestReplaceMessagesPlural(t *testing.T) {
 		}
 	}
 }
+
+// The backup toast counts further backups with the right plural form.
+func TestBackupMorePlural(t *testing.T) {
+	want := map[string]map[int]string{
+		"en": {1: " 1 more backup is in the same folder.", 2: " 2 more backups are in the same folder.", 5: " 5 more backups are in the same folder."},
+		"pl": {1: " Jeszcze 1 kopia jest w tym folderze.", 2: " Jeszcze 2 kopie są w tym folderze.", 5: " Jeszcze 5 kopii jest w tym folderze."},
+	}
+	for lang, cases := range want {
+		h := memProject(t, lang, map[string]string{"main.asm": "rts\n"}, "main.asm")
+		for n, w := range cases {
+			if got := h.s.plural("backup_more", n); got != w {
+				t.Errorf("%s backup_more %d: %q, want %q", lang, n, got, w)
+			}
+		}
+	}
+}
