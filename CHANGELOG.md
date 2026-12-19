@@ -15,6 +15,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The close buttons of the Git panel and the Help panel have a tooltip and a screen reader name, and the Help panel's close button is a stop of the Tab ring.
 - In the Git panel, a tag name or message, a stash message, a submodule path or description and a file path of a commit that the panel cuts with an ellipsis now show the whole text in a tooltip and for screen readers.
 - The label of a disabled button keeps a contrast of at least 3:1 against its fill in every theme, so a disabled Danger or Primary button can still be read.
+- The `keymap.toml` template lists every command id, and a test keeps the list complete.
 
 ## [1.5.0] - 2026-12-19
 
