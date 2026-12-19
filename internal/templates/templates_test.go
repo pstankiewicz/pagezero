@@ -341,7 +341,7 @@ func TestEveryTemplateHasAGitIgnore(t *testing.T) {
 		if out, err := run("init", "-q"); err != nil {
 			t.Fatalf("%s: init: %v %s", tpl.ID, err, out)
 		}
-		for _, p := range []string{"build/main.prg", "build/x/y.d64", ".DS_Store", "src/.DS_Store", "Thumbs.db", "a.asm~", ".a.asm.swp", ".pagezero-x.tmp"} {
+		for _, p := range []string{"build/main.prg", "build/x/y.d64", ".DS_Store", "src/.DS_Store", "Thumbs.db", "a.asm~", ".a.asm.swp", ".pagezero-x.tmp", ".a.asm.pagezero-123456", ".a.asm.pagezero-bak-123", "src/.m.asm.pagezero-a1b2c3d4e5f6"} {
 			if _, err := run("check-ignore", "-q", "--", p); err != nil {
 				t.Errorf("%s: %s is not ignored", tpl.ID, p)
 			}

@@ -291,7 +291,7 @@ func TestListDirOrderAndFilter(t *testing.T) {
 	for _, d := range []string{"zeta", "Alpha", ".git", "build"} {
 		os.Mkdir(filepath.Join(root, d), 0o755)
 	}
-	for _, f := range []string{"b.asm", "A.bas", ".hidden", ".DS_Store"} {
+	for _, f := range []string{"b.asm", "A.bas", ".hidden", ".DS_Store", ".b.asm.pagezero-123", ".b.asm.pagezero-bak-9"} {
 		os.WriteFile(filepath.Join(root, f), nil, 0o644)
 	}
 	es, trunc, err := ListDir(root, map[string]bool{filepath.Join(root, "build"): true})

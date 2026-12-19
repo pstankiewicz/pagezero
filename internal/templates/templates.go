@@ -132,6 +132,7 @@ $RECYCLE.BIN/
 *.swo
 .#*
 .pagezero-*
+.*.pagezero-*
 `
 
 // File is one file of a template, with the placeholders replaced.

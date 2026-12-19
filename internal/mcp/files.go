@@ -130,6 +130,9 @@ var toolListFiles = &tool{
 			if d.IsDir() && skipDir(d.Name()) {
 				return filepath.SkipDir
 			}
+			if !d.IsDir() && fsutil.IsLeftoverName(d.Name()) {
+				return nil
+			}
 			if strings.Count(rel, "/") >= maxListDepth {
 				if d.IsDir() {
 					return filepath.SkipDir

@@ -112,3 +112,23 @@ func TestBackupScanIsBounded(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, ".z.pagezero-bak-1"), nil, 0o644)
 	_ = BackupsIn(dir) // must return; the result may miss the file past the cap
 }
+
+func TestIsLeftoverName(t *testing.T) {
+	for name, want := range map[string]bool{
+		".a.asm.pagezero-123456":  true,
+		".a.asm.pagezero-bak-123": true,
+		".pagezero-abc.tmp":       true,
+		".pagezero-pack-1.prg":    true,
+		"a.asm":                   false,
+		".hidden.asm":             false,
+		".gitignore":              false,
+		"pagezero-notes.txt":      false,
+		".pagezero-sha256":        false,
+		".":                       false,
+		"":                        false,
+	} {
+		if got := IsLeftoverName(name); got != want {
+			t.Errorf("IsLeftoverName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

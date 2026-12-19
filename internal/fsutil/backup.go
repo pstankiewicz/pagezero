@@ -112,3 +112,17 @@ func scanBackups(dir string, match func(string) bool) []string {
 	}
 	return out
 }
+
+// IsLeftoverName reports whether name is a hidden temporary or backup file of
+// a PageZero writer: ".name.pagezero-<random>" (the safe writer and the
+// build tools), ".name.pagezero-bak-NNN" (an interrupted in-place save) or the
+// older ".pagezero-<random>.tmp". A crash can leave one next to the user's
+// file. Project walkers skip these names (Find and Replace in Files, the
+// explorer, the symbol index, the file tools) so no tool lists or rewrites
+// them. The check is on the name only and is linear.
+func IsLeftoverName(name string) bool {
+	if len(name) < 2 || name[0] != '.' || name == ".pagezero-sha256" {
+		return false
+	}
+	return strings.Contains(name, tempMid)
+}
