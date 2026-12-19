@@ -4,7 +4,7 @@ Branch f55-audit-c from f27-int (ea288f5e). Read-only except this file. No GUI r
 
 ## Key findings (read first)
 
-Totals of this audit: BUG 0, PROBLEM 3, PROPOSAL 4.
+Totals of this audit: BUG 0, PROBLEM 3, PROPOSAL 5.
 
 - Audit 38 area C: 1 PROBLEM and 4 PROPOSAL; 4 Fixed, 1 partly Fixed (long line), none Regressed (details below).
 - Locales: parity, placeholders, plural syntax and terms are clean. The new Polish texts read well ("zakładka Zmiany", "grupa Konflikty", "W poczekalni" match the existing group names).
@@ -15,6 +15,7 @@ Totals of this audit: BUG 0, PROBLEM 3, PROPOSAL 4.
 - PROPOSAL-2: manual and CHANGELOG name merge, rebase and cherry-pick for Abort; the code also does it for revert.
 - PROPOSAL-3: the manual says memory Undo covers "those of Type bytes"; steps are kept only up to 256 bytes and only for bytes the panel shows.
 - PROPOSAL-4: the memory Undo bullet (CHANGELOG 84) sits among the Git panel bullets under Other; it belongs under Debugging and analysis.
+- PROPOSAL-5: one 96 character manual line (4385) is left unwrapped from audit 38.
 - README, `docs/release.md`, `PAGEZERO.md`, `THIRD_PARTY_NOTICES.md`: accurate, no change needed.
 
 ## Re-check of audit 38 (area C)
