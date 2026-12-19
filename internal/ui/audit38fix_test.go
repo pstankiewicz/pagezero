@@ -261,3 +261,31 @@ func TestEditUndoFollowsFocusWithEffectsUp(t *testing.T) {
 		t.Fatal("the Undo state is not the code's")
 	}
 }
+
+// Showing a hex tab, or giving it the keyboard, takes Edit > Undo away from
+// the Effects editor.
+func TestEditUndoLeavesEffectsForAHexTab(t *testing.T) {
+	h, root := saveRig(t)
+	s := h.s
+	s.openMusic(musicTabSFX)
+	h.frame()
+	h.frame()
+	if s.mus.sfx.bank == nil {
+		t.Skip("no effects bank")
+	}
+	if s.undoTarget() != undoEffects {
+		t.Fatalf("effects focus: target %d", s.undoTarget())
+	}
+	bin := filepath.Join(root, "blob.bin")
+	if err := os.WriteFile(bin, []byte{1, 2, 3, 4}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !s.openBin(bin, false) {
+		t.Fatal("openBin failed")
+	}
+	h.frame()
+	h.frame()
+	if got := s.undoTarget(); got != undoCode {
+		t.Fatalf("hex tab shown: target %d, want code", got)
+	}
+}

@@ -183,14 +183,25 @@ const (
 // trackUndoFocus remembers which of the three has the keyboard, once a frame.
 // The owner stays when none of them has it (a menu or a dialog is up), so
 // Edit > Undo does what the keys would have done a moment ago.
+//
+// The owner goes back to the code when another tab is shown, or when the
+// keyboard goes to a hex or disk tab: Effects and the memory editor never
+// keep Undo while the user works elsewhere.
 func (s *state) trackUndoFocus(gtx layout.Context) {
+	cur := s.fgroup().cur()
+	if cur != s.undoTab {
+		s.undoTab = cur
+		s.undoOwner = undoCode
+	}
 	switch {
 	case s.dbg != nil && s.dbg.me.on && gtx.Source.Focused(&s.dbg.me.tag):
 		s.undoOwner = undoMemory
 	case s.mus.visible && gtx.Source.Focused(&s.mus.tag):
 		s.undoOwner = undoEffects
 	default:
-		if t := s.fgroup().cur(); t != nil && t.ed != nil && gtx.Source.Focused(t.ed) {
+		if t := cur; t != nil && (t.ed != nil && gtx.Source.Focused(t.ed) ||
+			t.bt != nil && gtx.Source.Focused(&t.bt.tag) ||
+			t.dt != nil && gtx.Source.Focused(&t.dt.keyTag)) {
 			s.undoOwner = undoCode
 		}
 	}
