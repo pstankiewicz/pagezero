@@ -466,4 +466,26 @@ func TestTimelineKeys(t *testing.T) {
 	if tip := r.s.tr.T("tl_frame_prev_tip"); !strings.Contains(tip, "Left") {
 		t.Errorf("tip %q", tip)
 	}
+
+	// Any frame change drops the selected row: the chevron buttons too.
+	d.tab = tabTimeline
+	d.sel[tabTimeline] = 1
+	d.tlStep(1, len(r.s.keep.tl.Frames))
+	r.frame()
+	r.frame()
+	if d.sel[tabTimeline] != 0 {
+		t.Errorf("frame step by button kept row %d", d.sel[tabTimeline])
+	}
+	// Enter with nothing selected selects the first row and opens nothing.
+	d.tab = tabTimeline
+	r.press(key.NameReturn, 0)
+	if d.sel[tabTimeline] != 1 {
+		t.Errorf("Enter with no row: selected %d, want 1", d.sel[tabTimeline])
+	}
+	// Clear and a new capture start without a selection as well.
+	r.s.timelineClear()
+	r.frame()
+	if d.sel[tabTimeline] != 0 {
+		t.Errorf("Clear kept row %d", d.sel[tabTimeline])
+	}
 }

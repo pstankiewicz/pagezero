@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/unit"
 )
@@ -61,5 +62,44 @@ func TestModalBoxIsCappedToTheWindow(t *testing.T) {
 	box := h.s.toasts.dlgUsed
 	if box.Empty() || box.Min.Y < 0 || box.Max.Y > h.size.Y {
 		t.Fatalf("box %v in a window of %v", box, h.size)
+	}
+}
+
+// B40-R1: a message taller than the capped box scrolls by Up, Down, PageUp
+// and PageDown too, and a cue says that more text is below.
+func TestModalMessageScrollsByKeys(t *testing.T) {
+	h := flowHarness(t, "en")
+	h.size = image.Pt(700, 320)
+	long := ""
+	for i := 0; i < 60; i++ {
+		long += "a-long-stash-name-number-" + string(rune('a'+i%26)) + " "
+	}
+	h.s.showModal("Question", long, modalBtn{label: "OK", act: func() {}, def: true})
+	for i := 0; i < 3; i++ {
+		h.frame()
+	}
+	m := h.s.modal
+	if m.msgTop != 0 {
+		t.Fatalf("starts at %d", m.msgTop)
+	}
+	h.press(key.NameDownArrow, 0)
+	h.frame()
+	one := m.msgTop
+	if one <= 0 {
+		t.Fatalf("Down did not scroll: %d", one)
+	}
+	h.press(key.NamePageDown, 0)
+	h.frame()
+	if m.msgTop <= one {
+		t.Errorf("PageDown scrolled %d after %d", m.msgTop, one)
+	}
+	h.press(key.NamePageUp, 0)
+	h.press(key.NameUpArrow, 0)
+	h.frame()
+	if m.msgTop != 0 {
+		t.Errorf("Up and PageUp left %d", m.msgTop)
+	}
+	if h.s.modal == nil {
+		t.Fatal("a scroll key closed the box")
 	}
 }

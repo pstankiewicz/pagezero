@@ -289,14 +289,37 @@ func stashConflicts(ctx context.Context, c *gitrepo.Client, err error, op string
 		Msg: strconv.Itoa(len(names)) + "\n" + joinShown(names)}
 }
 
-// joinShown joins at most maxStashFilesShown names, with ", ..." after them
-// when there are more.
+// stashNameMax caps one shown file name (its end stays, the start becomes
+// "..."); stashListMax caps the characters of the whole list, so a note with
+// the list in it still wraps to a few rows.
+const (
+	stashNameMax = 40
+	stashListMax = 180
+)
+
+// joinShown joins the file names: each is capped in length and the list stops
+// at maxStashFilesShown names or stashListMax characters (at least one name),
+// with ", ..." after the last one shown when names were left out.
 func joinShown(files []string) string {
-	list := strings.Join(files[:min(len(files), maxStashFilesShown)], ", ")
-	if len(files) > maxStashFilesShown {
-		list += ", ..."
+	var b strings.Builder
+	shown := 0
+	for _, f := range files {
+		if r := []rune(f); len(r) > stashNameMax {
+			f = "..." + string(r[len(r)-stashNameMax+3:])
+		}
+		if shown > 0 && (shown >= maxStashFilesShown || b.Len()+2+len(f) > stashListMax) {
+			break
+		}
+		if shown > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(f)
+		shown++
 	}
-	return list
+	if shown < len(files) {
+		b.WriteString(", ...")
+	}
+	return b.String()
 }
 
 // stashRefusal turns the refusal of a stash Apply or Pop into an error that

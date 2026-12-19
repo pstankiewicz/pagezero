@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pagezero/internal/debugger"
+	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/ide/idetest"
 )
@@ -196,10 +197,55 @@ func TestMemMessageWakesWindowAtExpiry(t *testing.T) {
 // The Memory header says the tab edits the CPU view.
 func TestMemHeaderHintIsLocalised(t *testing.T) {
 	r := memRig(t)
-	for _, k := range []string{"dbg_mem_hint", "dbg_mem_rw_ask", "dbg_mem_noundo_ask"} {
+	// B40-R2: the hint fits a 600 px dock (66 characters in the audit) in both
+	// languages; the tooltip carries the whole text.
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		short, full := tr.T("dbg_mem_hint"), tr.T("dbg_mem_hint_tip")
+		if n := len([]rune(short)); n > 60 || n >= len([]rune(full)) {
+			t.Errorf("%s: hint %q (%d characters) against tip %q", lang, short, n, full)
+		}
+	}
+	for _, k := range []string{"dbg_mem_hint", "dbg_mem_hint_tip", "dbg_mem_rw_ask", "dbg_mem_noundo_ask"} {
 		if r.s.tr.T(k) == k {
 			t.Fatalf("%s has no text", k)
 		}
 	}
 	r.frame()
+}
+
+// A write that waits for a background read of its old bytes is not passed by
+// a later write in view: both reach the machine in the order they were made,
+// and Redo is cleared at once (audit 40, proposal 1).
+func TestMemWritesWaitBehindAPendingRead(t *testing.T) {
+	r := memRig(t)
+	m := r.s.dbg.snap.Mem
+	end := m.Addr + uint16(len(m.Data)) - 2
+	gate := make(chan struct{})
+	r.fake.ReadGate = gate
+	r.s.dbg.me.redo = []memStep{{addr: 0x0802, old: []byte{0}, new: []byte{1}}}
+	r.s.memPut(end, []byte{0x91, 0x92, 0x93, 0x94}) // runs out of view: reads first
+	r.s.memPut(end, []byte{0xA1, 0xA2})             // in view
+	if len(r.s.dbg.me.redo) != 0 {
+		t.Error("Redo not cleared while the first write waits")
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := r.fake.Count("WriteMemory"); n != 0 {
+		t.Fatalf("%d writes went out before the read returned", n)
+	}
+	close(gate)
+	r.waitFor("both steps", func() bool { r.s.pollPack(); return len(r.s.dbg.me.undo) == 2 })
+	waitFake(t, "writes", func() bool { return r.fake.Count("WriteMemory") == 2 })
+	var writes []string
+	for _, c := range r.fake.Calls() {
+		if strings.HasPrefix(c, "WriteMemory") {
+			writes = append(writes, c)
+		}
+	}
+	if !strings.Contains(writes[0], "91 92 93 94") || !strings.Contains(writes[1], "a1 a2") {
+		t.Errorf("order %q", writes)
+	}
 }

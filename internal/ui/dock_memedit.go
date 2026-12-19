@@ -31,10 +31,14 @@ type memEdit struct {
 	// undo and redo are the memory edits of this session, newest last.
 	undo, redo []memStep
 	// pend are the writes sent since the panel last read the memory.
-	pend  []memStep
-	msg   string // what the last Undo or Redo did; a new edit, click or stop, or a few seconds, clear it
-	msgAt time.Time
-	timer *time.Timer // wakes the window once, when the message expires
+	pend []memStep
+	// reading is true while a write waits for a background read of its old
+	// bytes; writes made meanwhile wait in queue and are sent in order.
+	reading bool
+	queue   []func()
+	msg     string // what the last Undo or Redo did; a new edit, click or stop, or a few seconds, clear it
+	msgAt   time.Time
+	timer   *time.Timer // wakes the window once, when the message expires
 }
 
 // memMsgFor is how long the message of an Undo or Redo is shown.
@@ -44,7 +48,7 @@ var memMsgFor = 6 * time.Second
 // program ran, stepped or was restarted), so the old bytes may no longer be
 // the ones the program left.
 func (e *memEdit) stale() {
-	e.undo, e.redo, e.pend, e.msg = nil, nil, nil, ""
+	e.undo, e.redo, e.pend, e.queue, e.msg = nil, nil, nil, nil, ""
 	if e.timer != nil {
 		e.timer.Stop()
 	}
@@ -156,10 +160,28 @@ func (s *state) memCommit(addr uint16, data []byte, after func()) {
 	if dbg == nil {
 		return
 	}
+	e := &s.dbg.me
+	e.msg = ""
+	if len(data) <= memStepMax {
+		e.redo = nil // a new write: a later Redo would write over it, even while it waits
+	}
+	data = append([]byte(nil), data...)
+	if e.reading {
+		// An earlier write still waits for its old bytes: this one lands after it.
+		e.queue = append(e.queue, func() { s.memCommitNow(addr, data, after) })
+		return
+	}
+	s.memCommitNow(addr, data, after)
+}
+
+// memCommitNow is memCommit once no earlier write waits for a read.
+func (s *state) memCommitNow(addr uint16, data []byte, after func()) {
+	dbg := s.ctl.Debug()
+	if dbg == nil {
+		return
+	}
 	d := s.dbg
 	e := &d.me
-	e.msg = ""
-	data = append([]byte(nil), data...)
 	if len(data) > memStepMax {
 		s.showModal(s.tr.T("dbg_mem_noundo_title"),
 			s.tr.TF("dbg_mem_noundo_ask", map[string]any{"Count": len(data), "Max": memStepMax}),
@@ -172,17 +194,26 @@ func (s *state) memCommit(addr uint16, data []byte, after func()) {
 		return
 	}
 	seq := d.stopSeq
+	e.reading = true
 	s.bg(func() func() {
 		old, err := dbg.ReadMemory(addr, len(data))
 		return func() {
+			e.reading = false
 			if why := s.memEditBlock(); why != "" {
 				d.note = why
+				e.queue = nil
 				return
 			}
 			if err != nil || d.stopSeq != seq {
 				old = nil
 			}
 			s.memSend(addr, data, old, after)
+			// The writes that waited go out in the order they were made.
+			for len(e.queue) > 0 && !e.reading {
+				f := e.queue[0]
+				e.queue = e.queue[1:]
+				f()
+			}
 		}
 	})
 }

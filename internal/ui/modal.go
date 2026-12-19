@@ -50,6 +50,9 @@ type modalState struct {
 	listAr hit
 	msgAr  hit // the wheel over a message taller than the window
 	msgTop int // how far that message is scrolled, px
+	// msgKey is the scroll the keys asked for since the last frame: rows
+	// (Up, Down) and pages (PageUp, PageDown); the layout knows the sizes.
+	msgRows, msgPages int
 	// opts are choice rows under the message (the Open .prg as Project
 	// dialog): each shows its choices side by side. osel is the row the
 	// arrow keys work on; Up and Down move it, Left and Right change its
@@ -278,7 +281,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 		gtx.Execute(key.FocusCmd{Tag: m.tag})
 	}
 	var fs []event.Filter
-	for _, n := range []key.Name{key.NameEscape, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameTab, key.NameSpace} {
+	for _, n := range []key.Name{key.NameEscape, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameTab, key.NameSpace} {
 		fs = append(fs, key.Filter{Focus: m.tag, Name: n, Optional: key.ModShift})
 	}
 	fs = append(fs, key.FocusFilter{Target: m.tag})
@@ -316,7 +319,15 @@ func (s *state) layoutModal(gtx layout.Context) {
 				} else {
 					m.osel = (m.osel + 1) % k
 				}
+			} else if ke.Name == key.NameUpArrow {
+				m.msgRows--
+			} else {
+				m.msgRows++
 			}
+		case key.NamePageUp:
+			m.msgPages--
+		case key.NamePageDown:
+			m.msgPages++
 		case key.NameTab:
 			if ke.Modifiers&key.ModShift != 0 {
 				m.sel = (m.sel + n - 1) % n
@@ -377,7 +388,8 @@ func (s *state) layoutModal(gtx layout.Context) {
 	s.drawRunFont(gtx, image.Pt(box.Min.X+pad, box.Min.Y+pad), m.title, titleSp, tok().Text, innerW, font.Font{Typeface: s.th.Face, Weight: font.Bold})
 	func() {
 		mr := image.Rect(box.Min.X+pad, box.Min.Y+pad+titleH+gap, box.Max.X-pad, box.Min.Y+pad+titleH+gap+msgH)
-		m.msgTop = min(max(m.msgTop, 0), md.Size.Y-msgH)
+		m.msgTop = min(max(m.msgTop+m.msgRows*rowH+m.msgPages*max(msgH-2*rowH, rowH), 0), md.Size.Y-msgH)
+		m.msgRows, m.msgPages = 0, 0
 		if msgH < md.Size.Y {
 			for _, ev := range area(gtx, &m.msgAr, mr, pointer.Scroll, pointer.CursorDefault) {
 				if ev.Kind == pointer.Scroll {
@@ -389,6 +401,13 @@ func (s *state) layoutModal(gtx layout.Context) {
 		defer op.Offset(image.Pt(mr.Min.X, mr.Min.Y-m.msgTop)).Push(gtx.Ops).Pop()
 		msg.Layout(g)
 	}()
+	// A cue under a message with more text below the box.
+	if m.msgTop < md.Size.Y-msgH {
+		cue := s.tr.T("modal_more")
+		cy := box.Min.Y + pad + titleH + gap + msgH - rowH
+		fill(gtx, image.Rect(box.Min.X+pad, cy, box.Max.X-pad, cy+rowH), tok().Overlay)
+		s.drawText(gtx, image.Pt(box.Min.X+pad, cy+s.vcenter(gtx, bodySp, rowH)), cue, bodySp, tok().Accent, innerW)
+	}
 
 	if listN > 0 {
 		m.top = min(max(m.top, 0), len(m.rows)-listN)

@@ -19,6 +19,7 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -103,6 +104,12 @@ type xtUI struct {
 	missText string // the status message missing goes with
 	missHit  hit
 	missSeen uint64
+	// bodyTop is how far the part between the title and the buttons is
+	// scrolled (px) when the window is too low for all of it; bodyAr takes
+	// the wheel over it; bodyFocus is the field that last had the keyboard.
+	bodyTop   int
+	bodyAr    hit
+	bodyFocus int
 }
 
 const xtVisible = 12
@@ -795,28 +802,58 @@ func (s *state) layoutTools(gtx layout.Context) {
 		bx += w + gap
 	}
 	logLines, _ := x.log.Lines()
-	const logShown = 8
-	logH := 0
-	if len(logLines) > 0 {
-		logH = logShown*lineH + gap
+	logShown := 8
+	if len(logLines) == 0 {
+		logShown = 0
+	}
+	logOf := func(n int) int {
+		if n == 0 {
+			return 0
+		}
+		return n*lineH + gap
 	}
 	// The path box shows for a tool that can be located.
 	pathRow := 0
 	if haveSel && t.Probe.Kind != extools.ProbeROM {
 		pathRow = btnH + gap
 	}
-	chrome := pad + s.textH(gtx, titleSp) + gap + btnH + gap + gap + len(details)*lineH + gap + pathRow + (brow+1)*(btnH+gap) + lineH + gap + logH + pad
-	// Three rows at least; with a toast on screen one, so in a low window
-	// the box stays above the toast and its buttons stay free (B38-R2).
+	// The box has three parts: the title, a body (filter, list, details, path
+	// box) and the foot (buttons, note, log). It stays inside the window and
+	// above the toasts: the log shortens first, then the list, and last the
+	// body scrolls, so the buttons are always on screen. A window too low for
+	// even that keeps the window, and the toast may cover the box edge.
+	headH := pad + s.textH(gtx, titleSp) + gap
+	bodyFixed := btnH + gap + gap + len(details)*lineH + gap + pathRow // all but the list rows
+	footH := (brow+1)*(btnH+gap) + lineH + gap + pad
+	avail := win.Y - gtx.Dp(24)
+	if avail < headH+2*rowH+footH {
+		avail = gtx.Constraints.Max.Y - gtx.Dp(24)
+	}
+	// Three rows at least when there is room (one with a toast on screen).
 	minRows := 3
 	if s.toastReserve(gtx) > 0 {
 		minRows = 1
 	}
-	x.room = min(max((win.Y-chrome-gtx.Dp(24))/max(rowH, 1), minRows), xtVisible)
+	room := min(max((avail-headH-bodyFixed-footH-logOf(logShown))/max(rowH, 1), minRows), xtVisible)
+	for headH+bodyFixed+room*rowH+footH+logOf(logShown) > avail && logShown > 2 {
+		logShown--
+	}
+	for headH+bodyFixed+room*rowH+footH+logOf(logShown) > avail && room > 1 {
+		room--
+	}
+	x.room = room
 	rows := min(max(len(x.rows), 1), x.room)
 	x.scrollToSel()
-	boxH := chrome + rows*rowH
+	listH := min(max(len(x.rows), 1), room) * rowH
+	bodyH := bodyFixed + listH
+	viewH := bodyH
+	if over := headH + bodyH + footH + logOf(logShown) - avail; over > 0 {
+		viewH = max(bodyH-over, min(2*rowH, bodyH))
+	}
+	boxH := headH + viewH + footH + logOf(logShown)
+	x.bodyTop = min(max(x.bodyTop, 0), bodyH-viewH)
 	top := max((win.Y-boxH)/6, 0)
+	top = max(min(top, gtx.Constraints.Max.Y-boxH), 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &x.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("xt_title")))
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
@@ -834,6 +871,36 @@ func (s *state) layoutTools(gtx layout.Context) {
 		}
 	}
 	y += s.textH(gtx, titleSp) + gap
+
+	// The body scrolls when the window is too low for all of it.
+	vp := image.Rect(box.Min.X, y, box.Max.X, y+viewH)
+	{
+		// A field that takes the keyboard scrolls into view once.
+		focus, fy0, fy1 := 0, 0, 0
+		switch {
+		case gtx.Focused(&x.filter):
+			focus, fy0, fy1 = 1, 0, btnH
+		case gtx.Focused(&x.pathEd) && pathRow > 0:
+			fy := bodyH - pathRow
+			focus, fy0, fy1 = 2, fy, fy+btnH
+		}
+		if focus != x.bodyFocus {
+			x.bodyFocus = focus
+			if focus != 0 {
+				if fy1 > x.bodyTop+viewH {
+					x.bodyTop = fy1 - viewH
+				}
+				x.bodyTop = min(max(min(x.bodyTop, fy0), 0), bodyH-viewH)
+			}
+		}
+	}
+	for _, pe := range area(gtx, &x.bodyAr, vp, pointer.Scroll, pointer.CursorDefault) {
+		if pe.Kind == pointer.Scroll {
+			x.bodyTop = min(max(x.bodyTop+int(sign(pe.Scroll.Y))*rowH, 0), bodyH-viewH)
+		}
+	}
+	bodyClip := clip.Rect(vp).Push(gtx.Ops)
+	y -= x.bodyTop
 
 	// The filter box.
 	x.ring.field(gtx, &x.filter)
@@ -909,6 +976,11 @@ func (s *state) layoutTools(gtx layout.Context) {
 		s.layoutToolPath(gtx, t, image.Rect(x0, y, x0+innerW, y+btnH), bodySp)
 		y += pathRow
 	}
+	bodyClip.Pop()
+	if viewH < bodyH {
+		s.xtBodyBar(gtx, vp, bodyH)
+	}
+	y = vp.Max.Y
 	for i, p := range bp {
 		if i >= len(x.btnHits) {
 			x.btnHits = append(x.btnHits, new(hit))
@@ -922,7 +994,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 	}
 	y += lineH + gap
 	x.ring.end(gtx)
-	if len(logLines) > 0 {
+	if logShown > 0 {
 		lr := image.Rect(x0, y, box.Max.X-pad, y+logShown*lineH)
 		fill(gtx, lr, tok().Base)
 		semOnly(gtx, lr, sem{label: s.tr.T("xt_log"), desc: strings.Join(logLines[max(len(logLines)-logShown, 0):], "\n")})
@@ -932,6 +1004,18 @@ func (s *state) layoutTools(gtx layout.Context) {
 			ly += lineH
 		}
 	}
+}
+
+// xtBodyBar draws a thin scroll bar at the right edge of the scrolled body,
+// so the box does not look cut off.
+func (s *state) xtBodyBar(gtx layout.Context, vp image.Rectangle, bodyH int) {
+	x := &s.xt
+	track := vp.Dy()
+	thumb := max(track*track/max(bodyH, 1), gtx.Dp(16))
+	ty := vp.Min.Y + (track-thumb)*x.bodyTop/max(bodyH-track, 1)
+	bx := vp.Max.X - gtx.Dp(6)
+	kit.FillRRect(gtx.Ops, image.Rect(bx, vp.Min.Y, bx+gtx.Dp(3), vp.Max.Y), gtx.Dp(2), tok().Border)
+	kit.FillRRect(gtx.Ops, image.Rect(bx, ty, bx+gtx.Dp(3), ty+thumb), gtx.Dp(2), tok().TextSecondary)
 }
 
 // ---- the "not found" link of the status bar ----

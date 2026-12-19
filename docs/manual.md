@@ -5262,8 +5262,9 @@ bytes. The dock says which bytes were put back for a few seconds, and the source
 text is not touched. In the I/O area ($D000 to $DFFF) Undo writes back the value
 that was read, which may differ for a register; the message says so. The Memory
 tab edits the CPU view: a write in a ROM area patches the ROM, and the RAM under
-it is not shown. A memory edit replaces the Rewind stop point of the same
-moment. When Rewind stands at an older point, a write asks first, because it
+it is not shown. A memory edit at the newest Rewind point replaces that point
+(Rewind to it later shows the state after the edit); memory Undo brings the old
+bytes back. When Rewind stands at an older point, a write asks first, because it
 discards the later Rewind points (writing the past drops the future, as running
 does); Cancel is the default. A write that fails shows the reason in the dock's
 status line and the byte keeps the value it was read with. While the program

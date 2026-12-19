@@ -147,6 +147,10 @@ type Debug struct {
 	basic  bool
 	notify func() // the controller publishes the new status
 
+	wmu     sync.Mutex // the memory writes wait here, in the order they were asked for
+	wqueue  []func(ctx context.Context) error
+	wactive bool
+
 	mu         sync.Mutex
 	state      debugger.State
 	stop       *debugger.Stop
@@ -354,6 +358,42 @@ func (d *Debug) do(f func(ctx context.Context) error) {
 	}()
 }
 
+// doOrdered is do for calls that must reach the machine in the order they
+// were made (memory writes): one goroutine takes them one after the other.
+func (d *Debug) doOrdered(f func(ctx context.Context) error) {
+	d.wmu.Lock()
+	d.wqueue = append(d.wqueue, f)
+	start := !d.wactive
+	d.wactive = true
+	d.wmu.Unlock()
+	if !start {
+		return
+	}
+	go func() {
+		for {
+			d.wmu.Lock()
+			if len(d.wqueue) == 0 {
+				d.wactive = false
+				d.wmu.Unlock()
+				return
+			}
+			next := d.wqueue[0]
+			d.wqueue = d.wqueue[1:]
+			d.wmu.Unlock()
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						d.fail(fmt.Errorf("internal error: %v", r))
+					}
+				}()
+				ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+				defer cancel()
+				d.fail(next(ctx))
+			}()
+		}
+	}()
+}
+
 // ---- running ----
 
 // Continue lets the program run.
@@ -537,7 +577,7 @@ func (d *Debug) SetRegister(name string, value uint16) {
 // WriteMemory writes bytes at addr in the CPU's view of memory.
 func (d *Debug) WriteMemory(addr uint16, data []byte) {
 	data = append([]byte(nil), data...)
-	d.do(func(ctx context.Context) error {
+	d.doOrdered(func(ctx context.Context) error {
 		err := d.sess.WriteMemory(ctx, debugger.BankCPU, addr, data)
 		d.mu.Lock()
 		d.gen++ // the panels read again, also after a failure: they show what is there

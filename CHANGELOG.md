@@ -38,11 +38,11 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 #### Debugging and analysis
 
 - Frame X-ray: Debug > Frame Capture > Frame X-ray draws one frame of an assembly program cycle by cycle (PAL or NTSC). It shows the CPU, the cycles held by bad lines and sprite DMA, raster interrupts and VIC register writes; a click on a cycle opens the source line. It is a model of the VIC-II, not VICE, and says so. See manual section 12.3.
-- Raster timeline keys: Up and Down select a routine, Enter opens its source, Left and Right step the frame (the tooltips of the frame buttons name them). A single click still jumps.
+- Raster timeline keys: Up and Down select a routine, Enter opens its source, Left and Right step the frame (the tooltips of the frame buttons name them). Enter with no row selected selects the first row. Any frame change, a new capture or Clear drops the selected row. A single click still jumps.
 - Flow: View > Panels > Flow draws the call graph of an assembly program, with the interrupt vectors marked and a strip of the raster handlers of the frame. It is built in the background. See manual section 12.2.
 - Inline values while debugging: at a stop, the lines near the stop show the registers and the memory they use at their end, and values that changed are coloured. On by default; Debug > Options > Inline Values at Stop turns it off.
 - Memory editor: Undo and Redo (Cmd+Z or Ctrl+Z, Edit > Undo and Redo) take back and repeat the memory edits of the session, up to 64 steps of up to 4096 bytes (a larger write asks first), while the memory cursor has the keyboard. The steps go when the program runs, steps or is rewound. Undo in the I/O area says a register may not read back. The message of Undo goes after a few seconds.
-- The Memory tab says it edits the CPU view: a write in a ROM area patches the ROM, and the RAM under it is not shown.
+- The Memory tab says it edits the CPU view: a write in a ROM area patches the ROM, and the RAM under it is not shown. A short hint fits a 600 px dock; its tooltip has the whole text.
 - Debug > Record Animation records the running program for 1 to 30 seconds as an animated GIF or a PNG sequence in `build/captures/`. It shows progress and can be cancelled or ended early to keep the frames. The real rate is lower than asked and is reported. See manual section 11.2.
 - 6502 scratchpad: View > Panels > Toggle Scratchpad is a bottom panel where you type 6502 instructions and run them at once on the built-in core, without VICE. Registers and memory stay between entries until Reset, and each run shows what it changed. See manual section 10.2.
 - The rows of the debug dock lists (call stack, history, profile, coverage) keep a selection: a new stop clears it, and Enter scrolls a selected row that is out of view into view before it acts.
@@ -106,6 +106,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- The Tools and Settings windows stay inside a low window, as the question box does: the Tools log shortens, then the list, then the body scrolls (wheel; a focused field scrolls into view) and the buttons stay in the box. The toast stays clear of them.
 - A file closed after the Vim mode was on is freed at once. Before, its text and undo history could stay in memory until a later frame (the input router kept the closed editor in arrays it reuses).
 - Picture editors (charset, sprites, bitmap, tile map and the rest): Save, Undo and then a new edit now leaves the tab marked as changed, so closing, Save All and Build no longer skip it.
 - Edit > Undo and Redo follow the shown tab and the keyboard: off for a text tab with nothing to undo, on in hex, picture and disk tabs that can undo, and for the Effects editor or the memory editor only while one of them has the keyboard; the code editor undoes the code when another tab is shown or a hex or disk tab has the keyboard, not Effects.
@@ -142,8 +143,8 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The PETSCII and screen code columns of the Memory editor draw each glyph in its own cell, so clicks and the cursor hit the glyph at every scale, and no longer end in an ellipsis next to the cursor cell.
 - The question of Abort names the operation (merge, rebase, cherry-pick or revert) in the interface language.
 - The HVSC list of the SID panel selects the row you click (it played the old selection), a double click or Enter plays.
-- A long note of the Git panel (a stash that clashes with many files) wraps instead of ending in an ellipsis.
-- A question taller than the window scrolls inside a box that stays in the window.
+- A long note of the Git panel (a stash that clashes with many files) wraps instead of ending in an ellipsis, lists fewer and shorter file names and keeps its next step visible even at 600 px.
+- A question taller than the window scrolls inside a box that stays in the window (wheel, Up, Down, PageUp, PageDown); a line says when more text is below.
 - A stash Apply or Pop that merges with conflicts says it was applied with conflicts, names the files and says to resolve them in the Conflicts group (the stash is kept), instead of "Git refused ... move or delete".
 - A key with the Super modifier shows as `Win+` on Windows and `Super+` on Linux (was `Meta+`).
 - Settings: Space typed in the search box no longer flips the selected setting; while a search is typed, Space is text only.

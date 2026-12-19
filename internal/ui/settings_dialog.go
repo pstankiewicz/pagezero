@@ -945,8 +945,21 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	if len(footLines) == 0 {
 		footLines = []string{""}
 	}
-	chrome := pad + s.textH(gtx, titleSp) + gap + s.textH(gtx, bodySp) + gap + gap + len(footLines)*s.textH(gtx, bodySp) + gap + btnH + pad
-	room := min(max((win.Y-chrome-gtx.Dp(24))/max(rowH, 1), 4), setVisible)
+	chromeOf := func(foot int) int {
+		return pad + s.textH(gtx, titleSp) + gap + s.textH(gtx, bodySp) + gap + gap + foot*s.textH(gtx, bodySp) + gap + btnH + pad
+	}
+	// The box stays inside the window and above the toasts. In a window too
+	// low for that, it keeps the window and the toast may cover its edge:
+	// one row and one line under it are the least it shows.
+	avail := win.Y - gtx.Dp(24)
+	if avail < chromeOf(1)+rowH {
+		avail = gtx.Constraints.Max.Y - gtx.Dp(24)
+	}
+	if n := (avail - chromeOf(1) - rowH) / max(s.textH(gtx, bodySp), 1); len(footLines) > n+1 {
+		footLines = s.wrapW(gtx, foot, bodySp, innerW, max(n+1, 1))
+	}
+	chrome := chromeOf(len(footLines))
+	room := min(max((avail-chrome)/max(rowH, 1), 1), setVisible)
 	// The labels' column fits the longest label, up to three fifths of the
 	// box. A label that is longer still wraps (three lines at most) and its
 	// row grows by the lines, so no label is cut (B28-N3).
@@ -991,7 +1004,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	}
 	st.visible = max(rows, 1)
 	boxH := chrome + used*rowH
-	top := max((win.Y-boxH)/4, 0)
+	top := max(min((win.Y-boxH)/4, gtx.Constraints.Max.Y-boxH), 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	// The wheel scrolls the rows, over the box and over a row.
 	wheel := func(pe pointer.Event) {
