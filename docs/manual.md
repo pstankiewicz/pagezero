@@ -377,7 +377,14 @@ key in the `[ui]` table of `settings.toml` (for example `[ui]` then
 `language = "pl"`; a `language` line outside `[ui]` is ignored), else the
 system language (`LC_ALL`, `LC_MESSAGES` or `LANG`, and on macOS and Windows
 the operating system's own setting), else English. The MCP tools always speak
-English.
+English. `build`, `test` and `run` word their summaries, errors and next
+steps in that language: Polish settings give Polish text. The same goes for
+the help text of every command (`-h`, `help <command>`) and for the usage
+errors (an unknown command or flag): one language per run, never a mix. The
+messages of the compilers and tools themselves stay as they are, and so do
+the words `error` and `warning` in a problem line (the line format is the
+same in every language) and the JSON field names. See section 20 for the
+settings.
 
 **Output.** Messages of the tools come as one line each:
 
@@ -449,14 +456,6 @@ the text mode prints). `problems` has the same objects as in the build
 document. A project that cannot be loaded gives a document with `ok` false and
 the problems of `pagezero.toml`, and exit code 2.
 
-**Language.** `build`, `test` and `run` word their summaries, errors and
-next steps in the language of the settings (`[ui] language`, section 20):
-Polish settings give Polish text. The same goes for the help text of every
-command (`-h`, `help <command>`) and for the usage errors (an unknown command or
-flag): one language per run, never a mix. The messages of the compilers and
-tools themselves stay as they are, the words
-`error` and `warning` in a problem line (the line format is the same in every
-language) and the JSON field names.
 
 **Trusted folders.** The command line follows the rules of the IDE
 ([section 18](#18-trusted-folders)). A KickAssembler or TRSE build runs

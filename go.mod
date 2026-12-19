@@ -23,5 +23,5 @@ require (
 	golang.org/x/net v0.48.0 // indirect
 )
 
-// Gio with a fix for drag and drop on wlroots compositors, see third_party/gioui.org/PAGEZERO.md.
+// Gio v0.10.3 with PageZero's 8 patches (macOS, router, editor label, Wayland drag and drop), listed in third_party/gioui.org/PAGEZERO.md.
 replace gioui.org => ./third_party/gioui.org
