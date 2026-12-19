@@ -1,6 +1,7 @@
 package project
 
 import (
+	"errors"
 	"bytes"
 	"fmt"
 	"io"
@@ -174,8 +175,22 @@ func renameInTextKeys(text, from, to string, fold bool, keys map[string]bool) (s
 // vars.toml or a game test): rel is its project-relative slash path and keys
 // the names of the keys whose strings are project paths. The file must lie in
 // the project folder (no "..", no absolute path) and must be a regular file.
-// It returns the number of paths changed (0 writes nothing).
+// It returns the number of paths changed (0 writes nothing). A file that
+// is reached through a link out of the project is refused with ErrOutside,
+// one without write permission is left alone with ErrReadOnly.
 func RenamePathsIn(root, rel string, keys []string, from, to string) (int, error) {
+	return RenamePathsInKeep(root, rel, keys, from, to, nil)
+}
+
+// Errors of RenamePathsIn for a file left alone.
+var (
+	ErrRenameOutside  = errors.New("outside the project folder")
+	ErrRenameReadOnly = errors.New("read-only file")
+)
+
+// RenamePathsInKeep is RenamePathsIn; keep (when not nil) gets the old text
+// of the file just before it is rewritten, for the local history.
+func RenamePathsInKeep(root, rel string, keys []string, from, to string, keep func(old []byte)) (int, error) {
 	if rel == "" || filepath.IsAbs(rel) || strings.Contains(rel, `\`) {
 		return 0, fmt.Errorf("project: %q is not a project path", rel)
 	}
@@ -189,6 +204,9 @@ func RenamePathsIn(root, rel string, keys []string, from, to string) (int, error
 		return 0, err
 	}
 	name := filepath.Join(abs, filepath.FromSlash(rel))
+	if !Inside(abs, filepath.Dir(name)) {
+		return 0, ErrRenameOutside
+	}
 	fi, err := os.Lstat(name)
 	if err != nil {
 		return 0, err
@@ -215,6 +233,12 @@ func RenamePathsIn(root, rel string, keys []string, from, to string) (int, error
 	out, n := renameInTextKeys(string(data), from, to, FoldCase(), set)
 	if n == 0 || len(out) > MaxFileSize || bytes.Equal([]byte(out), data) {
 		return 0, nil
+	}
+	if fi.Mode().Perm()&0o222 == 0 {
+		return 0, ErrRenameReadOnly
+	}
+	if keep != nil {
+		keep(data)
 	}
 	werr := fsutil.WriteAtomic(name, fi.Mode().Perm(), func(w io.Writer) error {
 		_, err := io.WriteString(w, out)
