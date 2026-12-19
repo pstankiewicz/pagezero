@@ -145,6 +145,7 @@ manual is also inside every package as `MANUAL.md`.
   V2, structured BASIC, the built-in assembler, disk images and the graphics
   editors need nothing else. See
   [Languages and tools](docs/manual.md#7-languages-and-tools).
+- A screen of at least 640x480; the window cannot be made smaller.
 - Linux needs working X11 or Wayland with OpenGL ES / EGL or Vulkan drivers,
   and ALSA or PulseAudio for sound.
 
