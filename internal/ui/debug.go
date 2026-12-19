@@ -279,6 +279,7 @@ func (s *state) pollDebug() {
 			// A read of the running program: the memory and screen tabs only.
 			if ds.State == debugger.Running && !ds.Measure.Running {
 				d.snap, d.have, d.liveSnap = *snap, true, true
+				d.me.pend = nil
 				d.regs.invalidate()
 				if snap.Screen != nil && snap.Screen != d.screenImg {
 					d.screenImg = snap.Screen
@@ -290,6 +291,7 @@ func (s *state) pollDebug() {
 			s.setExecNote(snap)
 			s.fillInline(snap)
 			d.snap, d.have = *snap, true
+			d.me.pend = nil // the memory was read after the writes
 			d.regs.invalidate()
 			d.takeHeatGfx(snap)
 			if snap.Screen != nil && snap.Screen != d.screenImg {

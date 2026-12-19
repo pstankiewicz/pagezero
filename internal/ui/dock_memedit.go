@@ -30,6 +30,8 @@ type memEdit struct {
 	tag   struct{}
 	// undo and redo are the memory edits of this session, newest last.
 	undo, redo []memStep
+	// pend are the writes sent since the panel last read the memory.
+	pend []memStep
 	msg        string // what the last Undo or Redo did; a new edit, click or stop, or a few seconds, clear it
 	msgAt      time.Time
 }
@@ -41,7 +43,16 @@ const memMsgFor = 6 * time.Second
 // program ran, stepped or was restarted), so the old bytes may no longer be
 // the ones the program left.
 func (e *memEdit) stale() {
-	e.undo, e.redo, e.msg = nil, nil, ""
+	e.undo, e.redo, e.pend, e.msg = nil, nil, nil, ""
+}
+
+// addPend notes a write the panel has not read back yet. The list is bounded:
+// a panel that never reads (hidden tab) must not grow it without end.
+func (e *memEdit) addPend(addr uint16, data []byte) {
+	if len(e.pend) >= memUndoMax {
+		e.pend = nil
+	}
+	e.pend = append(e.pend, memStep{addr: addr, new: data})
 }
 
 // memStep is one memory write: the bytes before and after it.
@@ -51,42 +62,135 @@ type memStep struct {
 }
 
 // memUndoMax bounds the undo stack of the memory edits; memStepMax bounds
-// the bytes one step keeps.
+// the bytes one step keeps (and the bytes read back from the machine to make
+// a write undoable).
 const (
 	memUndoMax = 64
-	memStepMax = 256
+	memStepMax = ide.MaxReadMemory
 )
 
 // memBytes returns the n bytes the memory panel shows from addr, and false
-// when it does not show all of them.
+// when it does not show all of them. Writes made since the panel last read
+// the memory (e.pend) are laid over the snapshot, so two quick writes to one
+// address record the right old byte.
 func (d *debugUI) memBytes(addr uint16, n int) ([]byte, bool) {
 	m := d.snap.Mem
 	i := int(addr) - int(m.Addr)
 	if !d.have || i < 0 || n <= 0 || i+n > len(m.Data) {
 		return nil, false
 	}
-	return append([]byte(nil), m.Data[i:i+n]...), true
+	out := append([]byte(nil), m.Data[i:i+n]...)
+	for _, p := range d.me.pend {
+		for k, b := range p.new {
+			if j := int(p.addr) + k - int(addr); j >= 0 && j < n {
+				out[j] = b
+			}
+		}
+	}
+	return out, true
 }
 
-// memPut writes bytes to the emulator and, when the old bytes are known,
-// keeps a step for Undo. A new write drops the redo steps.
-func (s *state) memPut(addr uint16, data []byte) {
+// memPut writes bytes to the emulator and keeps a step for Undo. A new write
+// drops the redo steps.
+func (s *state) memPut(addr uint16, data []byte) { s.memPutThen(addr, data, nil) }
+
+// memPutThen is memPut with a function that runs once the write is sent
+// (the cursor moves on there). The write may wait for an answer: it asks
+// first when it would delete later Rewind points, or when it cannot be undone.
+func (s *state) memPutThen(addr uint16, data []byte, after func()) {
+	if s.ctl.Debug() == nil {
+		return
+	}
+	if n := s.rewindLater(); n > 0 {
+		s.showModal(s.tr.T("dbg_mem_rw_title"), s.tr.TF("dbg_mem_rw_ask", map[string]any{"Count": n}),
+			modalBtn{label: s.tr.T("dbg_mem_write"), act: func() { s.memCommit(addr, data, after) }},
+			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+		return
+	}
+	s.memCommit(addr, data, after)
+}
+
+// rewindLater is the number of recorded Rewind points after the position the
+// machine stands at; a write there deletes them.
+func (s *state) rewindLater() int {
+	dbg := s.ctl.Debug()
+	if dbg == nil || !dbg.CanRewind() {
+		return 0
+	}
+	info := dbg.RewindInfo()
+	if !info.HasCurrent {
+		return 0
+	}
+	n := 0
+	for _, e := range info.Entries {
+		if e.K > info.CurrentK {
+			n++
+		}
+	}
+	return n
+}
+
+// memCommit sends the write. The old bytes come from the shown memory when
+// it holds them, else they are read from the machine first, so the write can
+// be undone; above memStepMax bytes it asks first.
+func (s *state) memCommit(addr uint16, data []byte, after func()) {
+	dbg := s.ctl.Debug()
+	if dbg == nil {
+		return
+	}
+	d := s.dbg
+	e := &d.me
+	e.msg = ""
+	data = append([]byte(nil), data...)
+	if len(data) > memStepMax {
+		s.showModal(s.tr.T("dbg_mem_noundo_title"),
+			s.tr.TF("dbg_mem_noundo_ask", map[string]any{"Count": len(data), "Max": memStepMax}),
+			modalBtn{label: s.tr.T("dbg_mem_write"), act: func() { s.memSend(addr, data, nil, after) }},
+			modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+		return
+	}
+	if old, ok := d.memBytes(addr, len(data)); ok {
+		s.memSend(addr, data, old, after)
+		return
+	}
+	seq := d.stopSeq
+	s.bg(func() func() {
+		old, err := dbg.ReadMemory(addr, len(data))
+		return func() {
+			if why := s.memEditBlock(); why != "" {
+				d.note = why
+				return
+			}
+			if err != nil || d.stopSeq != seq {
+				old = nil
+			}
+			s.memSend(addr, data, old, after)
+		}
+	})
+}
+
+// memSend writes the bytes and records the step; without old bytes there is
+// no step and the message says the write cannot be undone.
+func (s *state) memSend(addr uint16, data, old []byte, after func()) {
 	dbg := s.ctl.Debug()
 	if dbg == nil {
 		return
 	}
 	e := &s.dbg.me
-	e.msg = ""
-	if len(data) <= memStepMax {
-		if old, ok := s.dbg.memBytes(addr, len(data)); ok {
-			e.undo = append(e.undo, memStep{addr: addr, old: old, new: append([]byte(nil), data...)})
-			if len(e.undo) > memUndoMax {
-				e.undo = e.undo[len(e.undo)-memUndoMax:]
-			}
-			e.redo = nil
+	e.redo = nil // a new write: a later Redo would write over it
+	if old != nil {
+		e.undo = append(e.undo, memStep{addr: addr, old: old, new: data})
+		if len(e.undo) > memUndoMax {
+			e.undo = e.undo[len(e.undo)-memUndoMax:]
 		}
+	} else {
+		e.msg, e.msgAt = s.tr.T("dbg_mem_not_undoable"), time.Now()
 	}
+	e.addPend(addr, data)
 	dbg.WriteMemory(addr, data)
+	if after != nil {
+		after()
+	}
 }
 
 // memCanStep says whether memory Undo (or Redo) has a step to take.
@@ -127,6 +231,7 @@ func (s *state) memUndo(redo bool) {
 		data = st.new
 	}
 	dbg.WriteMemory(st.addr, data)
+	e.addPend(st.addr, data)
 	var hex []string
 	for i, b := range data {
 		if i == 8 {
@@ -192,9 +297,10 @@ func (s *state) memLeave() {
 // debugger's status says what went wrong.
 func (s *state) memWrite(addr uint16, v byte) {
 	e := &s.dbg.me
-	s.memPut(addr, []byte{v})
-	e.half = false
-	s.memMove(int(addr) + 1)
+	s.memPutThen(addr, []byte{v}, func() {
+		e.half = false
+		s.memMove(int(addr) + 1)
+	})
 }
 
 // memMove puts the cursor on addr (kept inside the 64 KB) and scrolls the
