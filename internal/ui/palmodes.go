@@ -153,6 +153,8 @@ func (s *state) cmdKeywords(c ide.Command, tr *i18n.Localizer) string {
 		return tr.T("kw_disk")
 	case ide.CmdRunUltimate, ide.CmdHWTeensyROM:
 		return tr.T("kw_cartridge")
+	case ide.CmdEditFind, ide.CmdEditFindNext, ide.CmdEditFindPrev, ide.CmdEditFindInFiles:
+		return tr.T("kw_find") // B38-P3: ">search" finds Find
 	}
 	return ""
 }
@@ -160,6 +162,39 @@ func (s *state) cmdKeywords(c ide.Command, tr *i18n.Localizer) string {
 // palAltPenalty is taken off the score of a match in a command's keywords or
 // English title, so a title match of the same quality ranks above it.
 const palAltPenalty = 20
+
+// palEnglishTitlePenalty is taken off the title bonus of a match in the
+// English title shown beside a title of another language (B38-R1).
+const palEnglishTitlePenalty = 16
+
+// palCoreMinLen is the shortest pattern that lifts a word of a File or Edit
+// title (B38-P4).
+const palCoreMinLen = 3
+
+// primaryWords are the words (kw_primary_* of the language and of English)
+// that name the main command of the run and debug groups: a pattern of three
+// letters or more that starts one of them lifts Build and Run or Start
+// Debugging (B38-P2). ">con" is no such word, it finds Continue.
+func (s *state) primaryWords(c ide.Command) string {
+	switch c {
+	case ide.CmdRun:
+		return s.tr.T("kw_primary_run")
+	case ide.CmdDebug:
+		return s.tr.T("kw_primary_debug")
+	}
+	return ""
+}
+
+// primaryMatch says pattern starts one of the words.
+func primaryMatch(pattern, words string) bool {
+	pat := strings.ToLower(strings.TrimSpace(pattern))
+	for _, w := range strings.Fields(strings.ToLower(words)) {
+		if strings.HasPrefix(w, pat) {
+			return true
+		}
+	}
+	return false
+}
 
 // palMinScore is the lowest score a match of three letters or more needs to
 // be listed (B32-P4).
@@ -250,9 +285,14 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 		return ide.RankFuzzy(pattern, p.match, limit)
 	}
 	var out []ide.Ranked
+	var starts map[int]bool // commands whose title is or starts with the pattern
 	var lifted map[int]bool // commands with a lifted File or Edit word; true when it is the whole word
 	short := utf8.RuneCountInString(pattern) < 3
 	named := p.menuNamed(pattern)
+	// B38-P4: the lift of File and Edit words needs a pattern of three
+	// letters, so ">w" does not lift every row with the word "w" (Polish
+	// "in") above Wytnij and Wklej.
+	longEnough := utf8.RuneCountInString(pattern) >= palCoreMinLen
 	for i, t := range p.match {
 		sc, ok := 0, false
 		// try offers one candidate text: its score less pen, plus a bonus
@@ -293,9 +333,26 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 			try(p.altEn[i], pen)
 		}
 		if ok {
-			tb := max(titleBonus(pattern, p.titles[i]), titleBonus(pattern, p.altT[i]))
+			tb := titleBonus(pattern, p.titles[i])
+			// B38-R1: a title start in the English title of another
+			// language ranks a little below the same start in the own one.
+			enRaw := 0
+			if p.altT[i] != "" {
+				enRaw = titleBonus(pattern, p.altT[i])
+				tb = max(tb, max(enRaw-palEnglishTitlePenalty, 0))
+			}
 			mb := menuBonus(pattern, p.menus[i])
-			if tb == palTitleWord && p.core[i] && !named {
+			// B38-P2: the main commands rank as a title start for a word
+			// of their title: ">run" lists Build and Run, ">debug" Start
+			// Debugging, before the other "Run ..." and "Debug ..." rows.
+			if longEnough && primaryMatch(pattern, s.primaryWords(p.cmds[i])) {
+				if titleBonus(pattern, p.titles[i]) == palTitleWord {
+					tb = palTitleExact
+				} else if enRaw == palTitleWord {
+					tb = max(tb, palTitleExact-palEnglishTitlePenalty)
+				}
+			}
+			if tb == palTitleWord && p.core[i] && !named && longEnough {
 				tb = palCoreWord
 				if lifted == nil {
 					lifted = map[int]bool{}
@@ -303,6 +360,12 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 				lifted[i] = hasWholeWord(p.titles[i], pattern) || hasWholeWord(p.altT[i], pattern)
 			}
 			sc += max(tb, mb)
+			if tb >= palTitlePrefix {
+				if starts == nil {
+					starts = map[int]bool{}
+				}
+				starts[i] = true
+			}
 		}
 		// Letters scattered over a long title are noise ("run" finding
 		// "wyrażenie regularne"): a pattern of three letters or more needs
@@ -312,10 +375,46 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
+	out = titleStartsTogether(out, starts)
 	out = s.liftCoreRows(out, lifted)
 	if len(out) > limit {
 		out = out[:limit]
 	}
+	return out
+}
+
+// titleStartsTogether puts the rows whose title is or starts with the pattern
+// in the band of the best of them, ahead of the other rows of that band, so a
+// title start with a longer title or a disabled one never ranks below an
+// enabled row that does not start with the pattern, and the list can put the
+// enabled title starts first (B38-P2). out is sorted by score.
+func titleStartsTogether(out []ide.Ranked, starts map[int]bool) []ide.Ranked {
+	if len(starts) == 0 {
+		return out
+	}
+	top := -1
+	for _, r := range out {
+		if starts[r.Index] {
+			top = r.Score
+			break
+		}
+	}
+	floor := top - top%palBand
+	for i, r := range out {
+		if starts[r.Index] && r.Score < floor {
+			out[i].Score = floor
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if ba, bb := a.Score/palBand, b.Score/palBand; ba != bb {
+			return ba > bb
+		}
+		if sa, sb := starts[a.Index], starts[b.Index]; sa != sb {
+			return sa
+		}
+		return a.Score > b.Score
+	})
 	return out
 }
 
