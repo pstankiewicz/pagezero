@@ -156,3 +156,60 @@ func TestPaletteCategoryBrowsing(t *testing.T) {
 		}
 	}
 }
+
+// A new Rewind point never moves the selection to another point: Enter
+// restores the point that was clicked, and a pruned point clears the selection.
+func TestRewindSelectionFollowsThePointID(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "[[targets]]\nsources = [\"a.bas\"]\n",
+		"a.bas":         basicSrc,
+	})
+	deps, _ := fakeDeps(t, true)
+	fake := idetest.New()
+	uf := undoFake{Session: fake, to: make(chan uint64, 8), info: &debugger.RewindInfo{
+		Entries: []debugger.RewindEntry{{ID: 7, K: 100, Kind: debugger.RewindStop}, {ID: 8, K: 900, Kind: debugger.RewindStop}},
+		Current: 8, CurrentK: 900, HasCurrent: true,
+	}}
+	deps.Attach = func(context.Context, ide.Session, debugger.Options) (ide.DebugSession, error) { return uf, nil }
+	h := newHarness(t, filepath.Join(root, "a.bas"), deps)
+	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.ws.Project != nil })
+	h.s.plainBasicDock = true
+	r := &debugRig{harness: h, fake: fake}
+	r.startDebugging()
+	r.stopAt(1)
+	r.s.selectTab(tabRewind)
+	r.frame()
+	d := r.s.dbg
+	var second zone // newest first: row 1 is point 7
+	for _, z := range d.zones {
+		if z.kind == zRow && z.arg == 1 {
+			second = z
+		}
+	}
+	d.clickAt = time.Now()
+	r.s.clickZone(second)
+	if d.sel[tabRewind] != 2 {
+		t.Fatalf("sel %d after the click, want 2", d.sel[tabRewind])
+	}
+	uf.info.Entries = append(uf.info.Entries, debugger.RewindEntry{ID: 9, K: 950, Kind: debugger.RewindPeriodic})
+	r.frame()
+	r.frame()
+	if d.sel[tabRewind] != 3 {
+		t.Fatalf("sel %d after a new point, want 3 (point 7)", d.sel[tabRewind])
+	}
+	d.listKey(key.NameReturn)
+	select {
+	case id := <-uf.to:
+		if id != 7 {
+			t.Fatalf("Enter restored %d, want 7", id)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Enter restored nothing")
+	}
+	uf.info.Entries = uf.info.Entries[1:] // point 7 is pruned
+	r.frame()
+	r.frame()
+	if d.sel[tabRewind] != 0 || d.rwSelID != 0 {
+		t.Fatalf("sel %d, id %d after the point was pruned, want none", d.sel[tabRewind], d.rwSelID)
+	}
+}
