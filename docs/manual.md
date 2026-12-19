@@ -4177,9 +4177,9 @@ repository can be removed, not nested ones.
 **Merge and rebase in progress.** After a pull with conflicts the panel lists
 the files under Conflicts and shows `merge in progress` or `rebase in
 progress` (likewise `cherry-pick in progress` and `revert in progress`). Edit
-the files, stage them (Space), then `Git > Continue Merge or
-Rebase`, or `Abort` (after a confirmation) to go back. The question names how
-many files with resolved or staged changes the abort resets, and, for a rebase,
+the files, stage them (Space), then `Git > Continue Merge, Rebase,
+Pick or Revert` (Pick is cherry-pick), or `Git > Abort Merge, Rebase, Pick or
+Revert` (after a confirmation) to go back. The question names how many files with resolved or staged changes the abort resets, and, for a rebase,
 how many commits already replayed it drops (their conflict resolutions stay
 only in the reflog); a copy of each
 file that differs from HEAD is kept first in the local history (binary files
