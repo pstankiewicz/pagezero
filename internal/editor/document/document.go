@@ -140,13 +140,23 @@ func ResolveLink(path string) (target string, link bool, err error) {
 // target, renamed over it. A symbolic link at path is followed, so the link
 // stays and its target is replaced. The permissions of an existing file are
 // kept, perm is used for a new one.
+//
+// A rename would break two things, so then the target is written in place:
+// a file with more than one hard link (the other names would keep the old
+// text), and a file whose owner or group the new file cannot be given (the
+// process may not chown). The in-place write first keeps a copy of the old
+// bytes and puts them back when the write fails, so a failed save still never
+// leaves a truncated file. Extended attributes (macOS Finder tags, the
+// quarantine flag) are not copied by the rename path; they are kept only when
+// the file is written in place.
 func WriteAtomic(path string, perm os.FileMode, fill func(io.Writer) error) error {
 	target, _, err := ResolveLink(path)
 	if err != nil {
 		return err
 	}
 	mode := perm
-	if st, err := os.Stat(target); err == nil {
+	st, statErr := os.Stat(target)
+	if statErr == nil {
 		mode = st.Mode().Perm()
 	}
 	dir := filepath.Dir(target)
@@ -174,6 +184,16 @@ func WriteAtomic(path string, perm os.FileMode, fill func(io.Writer) error) erro
 	if err := os.Chmod(tmpName, mode); err != nil {
 		return err
 	}
+	inPlace := false
+	if statErr == nil && st.Mode().IsRegular() {
+		inPlace = fileLinks(target, st) > 1 || keepOwner(tmpName, st) != nil
+	}
+	if inPlace {
+		if err := rewriteInPlace(target, tmpName, dir, mode); err != nil {
+			return err
+		}
+		return nil
+	}
 	if runtime.GOOS == "windows" && mode&0o200 == 0 {
 		// Windows refuses to replace a file with the read-only attribute.
 		if err := os.Chmod(target, mode|0o200); err != nil {
@@ -186,6 +206,69 @@ func WriteAtomic(path string, perm os.FileMode, fill func(io.Writer) error) erro
 	}
 	ok = true
 	return nil
+}
+
+// rewriteInPlace replaces the bytes of target with those of the file at src,
+// keeping the inode (hard links, owner, extended attributes). The old bytes
+// are copied to a temporary file first and written back when the write fails;
+// if even that fails, the copy is left next to the target and named in the
+// error.
+func rewriteInPlace(target, src, dir string, mode os.FileMode) error {
+	if mode&0o200 == 0 {
+		if err := os.Chmod(target, mode|0o200); err != nil {
+			return err
+		}
+		defer os.Chmod(target, mode)
+	}
+	old, err := os.ReadFile(target)
+	if err != nil {
+		return err
+	}
+	bak, err := os.CreateTemp(dir, "."+filepath.Base(target)+".pagezero-bak-*")
+	if err != nil {
+		return &TempError{Dir: dir, Err: err}
+	}
+	bakName := bak.Name()
+	_, werr := bak.Write(old)
+	if serr := bak.Sync(); werr == nil {
+		werr = serr
+	}
+	if cerr := bak.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		os.Remove(bakName)
+		return werr
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		os.Remove(bakName)
+		return err
+	}
+	if err := writeTruncate(target, data); err != nil {
+		if rerr := writeTruncate(target, old); rerr != nil {
+			return fmt.Errorf("%w (the old text is kept in %s)", err, bakName)
+		}
+		os.Remove(bakName)
+		return err
+	}
+	os.Remove(bakName)
+	return nil
+}
+
+func writeTruncate(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if serr := f.Sync(); err == nil {
+		err = serr
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // ReadOnlyFile reports whether the file Save would write has no write

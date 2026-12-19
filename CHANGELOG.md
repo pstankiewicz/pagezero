@@ -113,6 +113,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Build and Run save every changed tab that has a file, including pictures, hex, disk images and sound effects. A failed save stops the build and says why.
 - File > Save As works in picture, hex and disk image tabs; the tab follows the new file. For a picture that is part of code it is disabled with the reason.
 - Saving through a symbolic link writes the linked file and keeps the link, in text, picture, hex, disk image, binary, SFX and routine saves. A link that leaves the project asks first (text, picture, hex and disk image tabs) or is refused (binary, SFX and routine exports).
+- Saving a file that has a second hard link, or an owner PageZero cannot set on a new file, writes the file in place (the old text is kept until the write succeeds), so the other names show the new text and the owner stays. Extended attributes stay only in this case.
 - A read-only file asks once before it is written, in every save path; `:w!` saves it without asking.
 - Save All, Build, Run, Apply and `:wqall` ask the same questions as Save; several at once make one question.
 - Quit, close project, switch project and Close All ask about unsaved sound effects and hex or binary tab edits, not only documents; `Save all` in that question saves them too.
