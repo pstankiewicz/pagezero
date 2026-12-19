@@ -506,6 +506,13 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 			gp.noteLines = append(gp.noteLines, para)
 		}
 	}
+	if n := len(gp.noteLines); n > gitNoteMaxRows {
+		// Too long for the rows: keep the start and the end (the next step
+		// is there), and mark the cut in the line between.
+		keep := append([]string{}, gp.noteLines[:2]...)
+		keep = append(keep, "...")
+		gp.noteLines = append(keep, gp.noteLines[n-(gitNoteMaxRows-3):]...)
+	}
 	noteRows := min(max(len(gp.noteLines), gitNoteRows), gitNoteMaxRows)
 	gp.noteRows = noteRows
 	gp.listRows = min(max((gtx.Constraints.Max.Y-headH-noteRows*rowH)/rowH, 4+gp.footExtra+gp.opExtra), gitRows)

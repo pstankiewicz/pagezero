@@ -151,3 +151,53 @@ func TestGitPanelLongNoteWrapsNeverEllipsised(t *testing.T) {
 		}
 	}
 }
+
+// The next step of a stash note never drops out: names are shortened and
+// listed by budget, and any note still over the rows keeps its end.
+func TestGitPanelStashNoteKeepsNextStep(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		for _, nameLen := range []int{20, 45, 90} {
+			h := narrowGitPanel(t, lang, 600)
+			gp := &h.s.gp
+			var files []string
+			for i := 0; i < 8; i++ {
+				files = append(files, fmt.Sprintf("%0*d", nameLen, i))
+			}
+			gp.note = h.s.tr.TF("git_stash_clash_apply", map[string]any{"Files": joinShown(files)})
+			gp.noteBad = true
+			var clipped []string
+			textClipSpy = func(x string) { clipped = append(clipped, x) }
+			h.frame()
+			h.frame()
+			clipped = nil
+			h.frame()
+			textClipSpy = nil
+			for _, c := range clipped {
+				t.Errorf("%s/%d: note text cut: %q", lang, nameLen, c)
+			}
+			all := strings.Join(gp.noteLines, " ")
+			tail := map[string]string{"en": "Apply again. Nothing was changed and the stash is kept.", "pl": "zastosuj ponownie. Nic nie zmieniono, stash został."}[lang]
+			if !strings.HasSuffix(all, tail) {
+				t.Errorf("%s/%d: the next step is not visible: %q", lang, nameLen, all)
+			}
+			if len(gp.noteLines) > gitNoteMaxRows {
+				t.Errorf("%s/%d: %d lines", lang, nameLen, len(gp.noteLines))
+			}
+		}
+	}
+}
+
+// A note that is too long even so keeps its start and its end.
+func TestGitPanelOverlongNoteKeepsEnd(t *testing.T) {
+	h := narrowGitPanel(t, "en", 600)
+	gp := &h.s.gp
+	gp.note = "Start of the note. " + strings.Repeat("filler words go here ", 60) + "Do this next step."
+	h.frame()
+	h.frame()
+	if n := len(gp.noteLines); n != gitNoteMaxRows {
+		t.Fatalf("%d lines", n)
+	}
+	if !strings.HasPrefix(gp.noteLines[0], "Start of") || !strings.HasSuffix(gp.noteLines[len(gp.noteLines)-1], "next step.") || gp.noteLines[2] != "..." {
+		t.Errorf("lines %q", gp.noteLines)
+	}
+}
