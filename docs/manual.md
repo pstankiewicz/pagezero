@@ -1133,7 +1133,7 @@ The rows come in categories, each with a title:
 Use Up and Down to choose a row (they skip the titles), Enter or Space to
 change it, and Left and Right to step through its values. The mouse wheel
 scrolls the rows when there are more than fit; the dialog shrinks to the window
-and still scrolls in a window 640 px high. A click on a row only selects it; a
+and still scrolls in a window 640 px high; the buttons stay in the box. A click on a row only selects it; a
 double click, Enter or Space changes it. A thin bar at the right edge shows
 where the visible rows are when there are more. Escape or the Close button closes the dialog.
 Every change writes one line of the user settings file and leaves the rest of
@@ -1840,6 +1840,10 @@ download (the x64 zip of release r49 with its ROM beside the program); on macOS
 and Linux, take the zip for your processor from the project's release page and
 use Locate. When a run needs x16emu and it is not set, the status bar offers
 **Install or Locate…** as for VICE.
+
+The window stays inside a low window: the log shortens, then the list, then
+the body scrolls (the wheel; a focused field scrolls into view), and the
+buttons stay in the box.
 
 The packers: **TSCrunch** (Apache-2.0) can be installed on Windows (the
 pinned x64 release, checked by its SHA-256); its macOS and Linux releases are
@@ -3235,7 +3239,10 @@ The one exception is the menu bar on a Mac, which is the system's.
   Encyclopedia). The exception is Replace in Files: its Replace button stays red
   but is the default, so Enter replaces and Esc cancels. When a question closes,
   the keyboard goes back to the exact field that had it (the editor, a text
-  field, a list), so you can keep typing.
+  field, a list), so you can keep typing. A question taller than the window
+  scrolls inside a box that stays in the window: the wheel, Up, Down, PageUp
+  and PageDown scroll it, and a line at the bottom says when more text is
+  below. The buttons stay in view.
 - **Closing the window** with its close button (the red button on a Mac, the
   X on Windows and Linux, Alt+F4) asks about unsaved files the same way:
   Save, Don't Save or Cancel. Cancel keeps the window open; otherwise the
@@ -4177,14 +4184,15 @@ repository can be removed, not nested ones.
 **Merge and rebase in progress.** After a pull with conflicts the panel lists
 the files under Conflicts and shows `merge in progress` or `rebase in
 progress` (likewise `cherry-pick in progress` and `revert in progress`). Edit
-the files, stage them (Space), then `Git > Continue Merge, Rebase,
-Pick or Revert` (Pick is cherry-pick), or `Git > Abort Merge, Rebase, Pick or
-Revert` (after a confirmation) to go back. The question names how many files with resolved or staged changes the abort resets, and, for a rebase,
-how many commits already replayed it drops (their conflict resolutions stay
-only in the reflog); a copy of each
-file that differs from HEAD is kept first in the local history (binary files
-too; the first 500 files; a file over 2 MB is not copied, and nothing is
-copied when the history is off, which the question says).
+the files, stage them (Space), then `Git > Continue Git Operation`, or
+`Git > Abort Git Operation` (after a confirmation) to go back. The question
+names how many files with resolved or staged changes the abort resets, and,
+for a rebase, how many commits already replayed it drops (their conflict
+resolutions stay only in the reflog); a copy of each file that differs from
+HEAD is kept first in the local history (binary files too; the first 500
+files; a file over 2 MB is not copied, and nothing is copied when the history
+is off, which the question says). Both commands are found in the palette by
+merge, rebase, cherry-pick or revert.
 
 **Conflict markers in the editor.** In a file with `<<<<<<<`, `=======` and
 `>>>>>>>` markers (a `|||||||` base part of the diff3 style is dropped) the
@@ -4586,6 +4594,12 @@ says what went wrong when it cannot save:
 - A file that is a symbolic link is saved through the link: the linked file is
   written and the link stays a link. When the link points outside the project,
   Save asks first.
+- A file with a second hard link, or an owner PageZero cannot set on a new
+  file, is written in place instead of being replaced: the old text stays on
+  disk until the write succeeds, and the other name shows the new text. If
+  PageZero stops in the middle of that write, a hidden `.name.pagezero-bak-*`
+  file next to it keeps the old text; opening the file offers to open or
+  delete it.
 - A read-only file asks once before it is written; the answer holds for the
   rest of that tab's life.
 - If you undo past a reload caused by an outside change and then save, Save

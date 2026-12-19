@@ -71,7 +71,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 #### Other
 
-- The Effects editor has undo and redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). `N`, `D`, `X`, a changed value, a rename and a click are each one step; 200 steps are kept. See manual section 15.8.
+- The Effects editor has undo and redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). `N`, `D`, `X`, a changed value, a rename and a click are each one step; 200 steps are kept. Edit > Undo and Redo apply while it has the keyboard. See manual section 15.8.
 - New Tile/Map Project has presets 4x2 and 2x4; the buttons wrap onto a second row in a narrow window.
 - Graphics editors, keyboard drawing: the canvas has a pixel cursor (arrows, Shift+arrows by a cell or 8 characters, Home, End, PageUp, PageDown). Space draws with the tool (a second Space on the same colour clears it); held while moving, it draws a line as one undo step. Delete clears a pixel. Escape ends a stroke (mouse or Space): a shape is dropped, a pencil stroke is kept. See manual 14.7.
 - Graphics editors, Tab ring: Tab moves between groups of controls (top bar, tools, colours, swatches, options, a stepper) and the arrows move inside a group, which remembers its place. Enter or Space presses a control; the arrows change a stepper. Tab on the last group leaves the editor. The ring keeps its control when the list changes.
@@ -96,6 +96,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Changed
 
+- The Git commands `Continue Merge or Rebase` and `Abort Merge or Rebase` are now `Continue Git Operation` and `Abort Git Operation`, as they also act on a cherry-pick and a revert. The palette finds them by merge, rebase, cherry-pick, revert, abort and continue.
 - Settings never wait for the disk: the Settings dialog, the menus and the machine selector keep their values in memory and write `settings.toml` in the background. A failed write is undone and shown in the status line, closing the window waits briefly for a write still in progress, and on Windows a file held open by another program is retried.
 - The English UI, manual and tutorials say "cursor" instead of "caret". Command ids and key settings are unchanged.
 - Renaming or moving a file or folder in the explorer updates the paths in `pagezero.toml`, `vars.toml` and the game tests, as well as bookmarks, breakpoints, local history and the debug information. A file that could not be updated is named in the status line with what to do (save or close its tab, fix a path by hand, rename `vars.toml` or `tests/` back). See manual section 9.
@@ -106,10 +107,11 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- Two quick writes in the Memory editor reach the machine in the order made. In 1.4 they could land reversed and leave the older value in the machine.
 - The Tools and Settings windows stay inside a low window, as the question box does: the Tools log shortens, then the list, then the body scrolls (wheel; a focused field scrolls into view) and the buttons stay in the box. The toast stays clear of them.
 - A file closed after the Vim mode was on is freed at once. Before, its text and undo history could stay in memory until a later frame (the input router kept the closed editor in arrays it reuses).
 - Picture editors (charset, sprites, bitmap, tile map and the rest): Save, Undo and then a new edit now leaves the tab marked as changed, so closing, Save All and Build no longer skip it.
-- Edit > Undo and Redo follow the shown tab and the keyboard: off for a text tab with nothing to undo, on in hex, picture and disk tabs that can undo, and for the Effects editor or the memory editor only while one of them has the keyboard; the code editor undoes the code when another tab is shown or a hex or disk tab has the keyboard, not Effects.
+- Edit > Undo and Redo follow the shown tab and the keyboard: off for a text tab with nothing to undo, on in hex, picture and disk tabs that can undo; the code editor undoes the code when another tab is shown or a hex or disk tab has the keyboard.
 - The find bar (replace field, filter, Replace in Files) is reachable by Tab.
 - Build and Run save every changed tab that has a file, including pictures, hex, disk images and sound effects. A failed save stops the build and says why.
 - File > Save As works in picture, hex and disk image tabs; the tab follows the new file. For a picture that is part of code it is disabled with the reason.
