@@ -1,4 +1,4 @@
-package document
+package fsutil
 
 import (
 	"io"
@@ -111,5 +111,40 @@ func TestRewriteInPlaceRestoresOnFailure(t *testing.T) {
 	}
 	if l := leftovers(t, dir); len(l) != 0 {
 		t.Fatalf("backup left: %v", l)
+	}
+}
+
+func TestWriteSetFailureLeavesTheOldSet(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.bin"), filepath.Join(dir, "b.bin")
+	for _, p := range []string{a, b} {
+		if err := os.WriteFile(p, []byte("old"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := WriteSet([]SetFile{
+		{Path: a, Data: []byte("new")},
+		{Path: filepath.Join(dir, "missing", "c.bin"), Data: []byte("new")}, // fails
+		{Path: b, Data: []byte("new")},
+	}, 0o644)
+	if err == nil {
+		t.Fatal("a write below a missing folder succeeded")
+	}
+	for _, p := range []string{a, b} {
+		if got, _ := os.ReadFile(p); string(got) != "old" {
+			t.Errorf("%s = %q, want the old text", filepath.Base(p), got)
+		}
+	}
+	if l := leftovers(t, dir); len(l) != 0 {
+		t.Errorf("leftovers: %v", l)
+	}
+	if err := WriteSet([]SetFile{{Path: a, Data: []byte("new")}, {Path: b, Data: []byte("new2")}}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(b); string(got) != "new2" {
+		t.Errorf("b = %q", got)
+	}
+	if l := leftovers(t, dir); len(l) != 0 {
+		t.Errorf("leftovers after success: %v", l)
 	}
 }

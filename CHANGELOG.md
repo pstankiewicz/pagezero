@@ -16,7 +16,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 #### Editor
 
-- A hidden `.name.pagezero-bak-*` file left by a save written in place (a hard-linked file) that was interrupted is named when you open the file or its folder: a toast offers Open Backup and Delete Backup (Delete asks first). Only the file's own backup name is looked for, and a folder scan reads at most 4096 entries.
+- A hidden `.name.pagezero-bak-*` file left by a save written in place (a file with a second hard link, or an owner PageZero cannot set) that was interrupted is named when you open the file or its folder: a toast offers Open Backup and Delete Backup (Delete asks first). Only the file's own backup name is looked for, and a folder scan reads at most 4096 entries.
 - Sticky scroll and breadcrumbs: the header lines of the enclosing scopes stay pinned at the top of the editor (at most three; a click jumps to one), and a bar above the text shows the file path and the scope chain at the cursor. A click on a segment lists its neighbours. Both are on by default. See manual section 9.
 - Bookmarks: Edit > Toggle Bookmark (Alt+Shift+H, Cmd+Alt+Shift+H on a Mac), Go > Next Bookmark and Previous Bookmark, and View > Panels > Bookmarks. A gutter icon and a minimap bar mark the lines, and bookmarks follow edits, renames and moves of the file and are kept per project. See manual section 9.3.
 - Snippets with tab stops: your own files in PageZero's folder or in `.pagezero/snippets/` of a project, plus a few built in. They appear in the completion list and in Edit > Insert Snippet. Edit > Edit Snippets opens or makes your file, and mistakes in it show in the Problems panel. The list scrolls when it holds more entries than fit, and a line under it counts them ("1-8 of 62").
@@ -150,7 +150,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The question of Abort names the operation (merge, rebase, cherry-pick or revert) in the interface language.
 - The HVSC list of the SID panel selects the row you click (it played the old selection), a double click or Enter plays.
 - A long note of the Git panel (a stash that clashes with many files) wraps instead of ending in an ellipsis, lists fewer and shorter file names and keeps its next step visible even at 600 px.
-- A question taller than the window scrolls inside a box that stays in the window (wheel, Up, Down, PageUp, PageDown); a line says when more text is below.
+- A question taller than the window scrolls inside a box that stays in the window (wheel, PageUp, PageDown, and Up and Down when there are no choice rows); a line says when more text is below.
 - A stash Apply or Pop that merges with conflicts says it was applied with conflicts, names the files and says to resolve them in the Conflicts group (the stash is kept), instead of "Git refused ... move or delete".
 - A key with the Super modifier shows as `Win+` on Windows and `Super+` on Linux (was `Meta+`).
 - Settings: Space typed in the search box no longer flips the selected setting; while a search is typed, Space is text only.
@@ -181,6 +181,10 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The INC help example shows its counter in the border colour, and its text says what a run leaves (`lo` is 1, the border white).
 - Manual: the contents lists every section and subsection, and the debugger subsections are numbered 11.1 to 11.3.
 - Replace in Files and Rename Symbol on files that are not open now write like Save: a file with another hard link stays linked (both names show the new text), the owner is kept, a symlink is followed and kept, and long file names work. A leftover from a crash is a `.name.pagezero-*` temp file, as with Save.
+- The hidden `.name.pagezero-*` temp and backup files that a crashed save can leave are skipped by Find and Replace in Files, the explorer, Quick Open, the symbol index and the MCP file list, so Replace no longer rewrites a backup. New projects ignore them in `.gitignore` (`.*.pagezero-*`; the manual says how to add it to an old project).
+- Replace in Files leaves read-only files alone and counts them in the "left alone" toast; before it overwrote them.
+- The binary range editor, edits of `pagezero.toml` made by dialogs (music, drive code), the path rename after a file move, and the MCP `write_file` tool now write like Save: a hard link stays linked, a symlink is kept, the owner is kept and the file is flushed before it is renamed. In 1.4 they replaced a link by a file and broke hard links.
+- Tile and map set exports write every file to a temporary name first, so a failure leaves the old set whole. `macros.toml.bak` is also written atomically.
 - The completion list in a low editor pane (for example with a bottom panel open) shows only as many rows as fit on the larger side of the cursor line, so no row is cut off. The selection stays in the rows you see, and Enter never takes an item you cannot see.
 
 ## [1.4.0] - 2026-12-15

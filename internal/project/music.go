@@ -258,22 +258,8 @@ func editFile(root string, fn func(text string, p *Project) (string, error)) err
 	if bytes.Equal([]byte(out), data) {
 		return nil
 	}
-	tmp, err := fsutil.CreateTemp(abs, ".pagezero-*.tmp", name)
-	if err != nil {
+	return fsutil.WriteAtomic(name, 0o644, func(w io.Writer) error {
+		_, err := io.WriteString(w, out)
 		return err
-	}
-	tn := tmp.Name()
-	_, werr := tmp.WriteString(out)
-	if cerr := tmp.Close(); werr == nil {
-		werr = cerr
-	}
-	if werr != nil {
-		_ = os.Remove(tn)
-		return werr
-	}
-	if err := os.Rename(tn, name); err != nil {
-		_ = os.Remove(tn)
-		return err
-	}
-	return nil
+	})
 }

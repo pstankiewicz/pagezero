@@ -234,7 +234,6 @@ func TestNoUnguardedWriters(t *testing.T) {
 		"tutorial.go:beginTutorial":           {1, "new tutorial file, O_EXCL"},
 		"settings_dialog.go:settingsOpenFile": {1, "settings.toml in the config folder, created empty when missing"},
 		"shell.go:openKeymapFile":             {1, "keymap template in the config folder, created when missing"},
-		"macro.go:writeMacros":                {3, "runs behind guardWriteBefore/After in macroPersist"},
 		"coverage.go:writeCoverageFile":       {1, "called through guardedWrite in coverageDone"},
 	}
 	ents, err := os.ReadDir(".")
