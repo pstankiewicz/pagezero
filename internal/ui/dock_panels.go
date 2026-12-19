@@ -6,6 +6,7 @@ import (
 	"image"
 	"strconv"
 	"strings"
+	"time"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/debuginfo"
@@ -54,7 +55,7 @@ func (s *state) dbgMessage() string {
 	if s.dbgStatus.Err != "" {
 		return s.dbgStatus.Err
 	}
-	if s.dbg.me.msg != "" {
+	if e := &s.dbg.me; e.msg != "" && time.Since(e.msgAt) < memMsgFor {
 		return s.dbg.me.msg
 	}
 	return s.measureText(s.dbgStatus, true)

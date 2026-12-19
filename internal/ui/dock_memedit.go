@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"strings"
+	"time"
 	"unicode"
 
 	"gioui.org/io/event"
@@ -29,7 +30,18 @@ type memEdit struct {
 	tag   struct{}
 	// undo and redo are the memory edits of this session, newest last.
 	undo, redo []memStep
-	msg        string // what the last Undo or Redo did; a new edit or click clears it
+	msg        string // what the last Undo or Redo did; a new edit, click or stop, or a few seconds, clear it
+	msgAt      time.Time
+}
+
+// memMsgFor is how long the message of an Undo or Redo is shown.
+const memMsgFor = 6 * time.Second
+
+// stale drops the steps and the message: the machine has moved on (the
+// program ran, stepped or was restarted), so the old bytes may no longer be
+// the ones the program left.
+func (e *memEdit) stale() {
+	e.undo, e.redo, e.msg = nil, nil, ""
 }
 
 // memStep is one memory write: the bytes before and after it.
@@ -129,6 +141,7 @@ func (s *state) memUndo(redo bool) {
 	} else {
 		e.msg = s.tr.TF("dbg_mem_undone", args)
 	}
+	e.msgAt = time.Now()
 	e.half = false
 	if e.on {
 		s.memMove(int(st.addr))

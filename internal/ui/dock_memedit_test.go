@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"gioui.org/io/key"
 
@@ -233,5 +234,40 @@ func TestMemEditUndoStackIsBounded(t *testing.T) {
 	}
 	if n := len(r.s.dbg.me.undo); n != memUndoMax {
 		t.Fatalf("stack %d", n)
+	}
+}
+
+// The machine moving on (a new stop) drops the memory steps and the message:
+// Undo would write over what the program has changed since.
+func TestMemEditUndoDroppedWhenTheMachineMovesOn(t *testing.T) {
+	r := memRig(t)
+	r.s.memPut(0x0802, []byte{0xea})
+	r.s.dbg.me.msg, r.s.dbg.me.msgAt = "$0802 is back to $00.", time.Now()
+	r.frame()
+	if !r.s.memCanStep(false) {
+		t.Fatal("Undo must be on after an edit")
+	}
+	r.stopAt(2)
+	r.frame()
+	e := &r.s.dbg.me
+	if len(e.undo) != 0 || len(e.redo) != 0 || e.msg != "" {
+		t.Fatalf("after a new stop: undo %d redo %d msg %q", len(e.undo), len(e.redo), e.msg)
+	}
+	if r.s.memCanStep(false) {
+		t.Fatal("Edit > Undo is still on after the machine moved")
+	}
+}
+
+// The message of an Undo does not hide the measure text for long.
+func TestMemEditUndoMessageExpires(t *testing.T) {
+	r := memRig(t)
+	e := &r.s.dbg.me
+	e.msg, e.msgAt = "$0802 is back to $EA.", time.Now()
+	if r.s.dbgMessage() != e.msg {
+		t.Fatalf("fresh message hidden: %q", r.s.dbgMessage())
+	}
+	e.msgAt = time.Now().Add(-memMsgFor - time.Second)
+	if got := r.s.dbgMessage(); got == e.msg {
+		t.Fatalf("old message still shown: %q", got)
 	}
 }
