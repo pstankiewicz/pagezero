@@ -18,6 +18,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/editor/view"
+	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 )
 
@@ -66,7 +67,7 @@ type helpUI struct {
 	// ring makes the two buttons stops of the keyboard: Tab walks them while
 	// the panel has the keys, Enter and Space press the one that has it.
 	ring           dlgRing
-	insHit, encHit hit
+	insHit, encHit, closeHit hit
 	// cell is the address of the memory cell the panel documents, plus one
 	// (0: the panel shows something else).
 	cell int
@@ -200,9 +201,6 @@ func (h *helpUI) update(gtx layout.Context) {
 			switch ev.Kind {
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: h})
-				if ev.Buttons == pointer.ButtonPrimary && ev.Position.Round().In(h.closeBox) {
-					h.closeReq = true
-				}
 			case pointer.Scroll:
 				switch {
 				case ev.Scroll.Y > 0:
@@ -277,10 +275,13 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 			h.insReq = true
 		}
 	}
+	// The close button is the last stop of the ring, with a tooltip and a name.
+	h.closeBox = image.Rect(size.X-closeW, 0, size.X, headH)
+	if s.ringBtn(gtx, &h.ring, &h.closeHit, h.closeBox.Inset(gtx.Dp(2)), btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("btn_close")}) {
+		h.closeReq = true
+	}
 	h.ring.end(gtx)
 	text(pad, 0, size.X-closeW-pad-insW-encW, h.title, true, tok().Text)
-	h.closeBox = image.Rect(size.X-closeW, 0, size.X, headH)
-	s.closeMark(gtx, h.closeBox, false)
 	for i := 0; i < rows && h.top+i < len(h.lines); i++ {
 		s.drawProseRow(gtx, pad, headH+pad/4+i*lineH, tw, lineH, h.lines[h.top+i], tok().Text)
 	}

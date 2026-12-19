@@ -598,6 +598,24 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	cr := image.Rect(rx+gtx.Dp(2), (tabRowH-gtx.Dp(20))/2, rx+gtx.Dp(22), (tabRowH-gtx.Dp(20))/2+gtx.Dp(20))
 	s.paintBtn(gtx, cr, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small}, gp.mouseIn && gp.mouse.In(cr), false)
 	zone(image.Rect(rx, 0, size.X, tabRowH), func() { gp.visible = false; s.focus = true })
+	// The icon-only close button: a name for screen readers and a tooltip.
+	closeName := s.tr.T("btn_close")
+	semOnly(gtx, cr, sem{role: roleButton, label: closeName})
+	if gp.tips == nil {
+		gp.tips = map[string]*btnState{}
+	}
+	cst := gp.tips["\x00close"]
+	if cst == nil {
+		cst = new(btnState)
+		gp.tips["\x00close"] = cst
+	}
+	if in := gp.mouseIn && gp.mouse.In(cr); in && !cst.hover {
+		cst.since = gtx.Now
+		cst.hover = true
+	} else if !in {
+		cst.hover = false
+	}
+	closeTip := func() { s.hoverTip(gtx, cst, cr, closeName, "", false) }
 	ctlY := 0
 	infoX := x
 	if !single {
@@ -641,6 +659,7 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	for _, tp := range tips { // after every button, so none paints over a tip
 		s.hoverTip(gtx, tp.st, tp.r, tp.name, tp.keys, false)
 	}
+	closeTip()
 	if busy {
 		text(infoX, ctlY+1, max(infoMax, 0), s.tr.TF("git_working", map[string]any{"Op": busyName}), tok().Accent)
 	} else if ok && gp.st != nil {
