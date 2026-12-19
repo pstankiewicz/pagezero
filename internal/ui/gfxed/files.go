@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"pagezero/internal/editor/document"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/gfxfile"
 )
@@ -425,7 +425,7 @@ func (e *Editor) SavePath(path string) error {
 // keeps its permissions. A symbolic link at path is followed: the link stays
 // and its target is replaced.
 func WriteFileAtomic(path string, data []byte) error {
-	return document.WriteAtomic(path, 0o644, func(w io.Writer) error {
+	return fsutil.WriteAtomic(path, 0o644, func(w io.Writer) error {
 		_, err := w.Write(data)
 		return err
 	})
