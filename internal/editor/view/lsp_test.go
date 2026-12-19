@@ -1,6 +1,8 @@
 package view
 
 import (
+	"image"
+	"strings"
 	"testing"
 
 	"gioui.org/io/key"
@@ -107,4 +109,49 @@ func TestCtrlSpaceAsksAndSquigglesDraw(t *testing.T) {
 	h.scale = 2
 	h.ed.ShowCompletion([]CompletionItem{{Label: "a", Insert: "a"}}, 0)
 	h.frame()
+}
+
+func TestCompletionPopupFitsALowPane(t *testing.T) {
+	var items []CompletionItem
+	for i := 0; i < 15; i++ {
+		s := "item" + string(rune('a'+i))
+		items = append(items, CompletionItem{Label: s, Insert: s})
+	}
+	for _, height := range []int{150, 200} {
+		for _, line := range []int{0, 2, 5} {
+			src := strings.Repeat("\n", line) + "it\n\n\n\n\n\n\n\n"
+			h := newHarness(t, src)
+			h.size = image.Pt(800, height)
+			h.frame()
+			h.ed.SetCaret(line + 2)
+			h.ed.ShowCompletion(items, line)
+			h.frame()
+			n, below, _ := h.ed.completionBox()
+			_, row, _ := h.ed.screenPos(h.ed.CaretOffset(), h.ed.prim().end)
+			room := height - (row+1)*h.ed.lineH
+			if !below {
+				room = row * h.ed.lineH
+			}
+			if n < 1 || n > popupRows || (room >= h.ed.lineH && n*h.ed.lineH > room) {
+				t.Fatalf("h=%d line=%d: rows %d below=%v room %d", height, line, n, below, room)
+			}
+			// Walk to the end and back: the selection is always in the rows drawn.
+			keys := []key.Name{key.NameDownArrow, key.NameDownArrow, key.NamePageDown, key.NameDownArrow, key.NamePageDown, key.NameUpArrow, key.NamePageUp}
+			for i := 0; i < 20; i++ {
+				keys = append(keys, key.NameDownArrow)
+			}
+			for _, k := range keys {
+				h.press(k, 0)
+				c := h.ed.cmp
+				n := h.ed.completionRows()
+				if c.sel < c.top || c.sel >= c.top+n {
+					t.Fatalf("h=%d line=%d after %s: sel %d, top %d, rows %d", height, line, k, c.sel, c.top, n)
+				}
+				h.frame()
+				if c.sel < c.top || c.sel >= c.top+h.ed.completionRows() {
+					t.Fatalf("h=%d line=%d: drawn rows miss the selection", height, line)
+				}
+			}
+		}
+	}
 }

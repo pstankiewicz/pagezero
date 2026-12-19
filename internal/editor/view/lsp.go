@@ -251,9 +251,9 @@ func (e *Editor) completionKey(ev key.Event) bool {
 	case key.NameDownArrow:
 		c.sel = (c.sel + 1) % len(c.items)
 	case key.NamePageUp:
-		c.sel = max(c.sel-popupRows, 0)
+		c.sel = max(c.sel-e.completionRows(), 0)
 	case key.NamePageDown:
-		c.sel = min(c.sel+popupRows, len(c.items)-1)
+		c.sel = min(c.sel+e.completionRows(), len(c.items)-1)
 	case key.NameEscape:
 		e.cmp = nil
 	case key.NameTab, key.NameEnter, key.NameReturn:
@@ -270,13 +270,45 @@ func (e *Editor) completionKey(ev key.Event) bool {
 		return false
 	}
 	if e.cmp != nil {
+		n := e.completionRows()
 		if c.sel < c.top {
 			c.top = c.sel
-		} else if c.sel >= c.top+popupRows {
-			c.top = c.sel - popupRows + 1
+		} else if c.sel >= c.top+n {
+			c.top = c.sel - n + 1
 		}
+		c.top = max(min(c.top, c.sel), 0)
 	}
 	return true
+}
+
+// completionRows is how many rows the popup shows now: at most popupRows,
+// and no more than fit on the larger side of the caret line (at least one).
+func (e *Editor) completionRows() int {
+	n, _, _ := e.completionBox()
+	return n
+}
+
+// completionBox returns the row count of the popup and whether it goes
+// below the caret line (otherwise above it). It prefers below when all the
+// rows fit there, else the larger side.
+func (e *Editor) completionBox() (n int, below bool, ok bool) {
+	c := e.cmp
+	if c == nil || e.lineH <= 0 {
+		return popupRows, true, false
+	}
+	want := max(min(len(c.items), popupRows), 1)
+	_, row, found := e.screenPos(e.CaretOffset(), e.prim().end)
+	if !found {
+		return want, true, false
+	}
+	roomBelow := e.size.Y - (row+1)*e.lineH
+	roomAbove := row * e.lineH
+	below = roomBelow >= want*e.lineH || roomBelow >= roomAbove
+	room := roomAbove
+	if below {
+		room = roomBelow
+	}
+	return max(min(want, room/e.lineH), 1), below, true
 }
 
 // drawCompletion paints the popup below the caret line (above it when there
@@ -291,7 +323,13 @@ func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, te
 		return
 	}
 	ax, _, aok := e.screenPos(c.anchor, false)
-	n := min(len(c.items), popupRows)
+	n, below, _ := e.completionBox()
+	// Keep the selected item in the rows that are drawn.
+	if c.sel < c.top {
+		c.top = c.sel
+	} else if c.sel >= c.top+n {
+		c.top = c.sel - n + 1
+	}
 	cols := 12
 	for _, it := range c.items {
 		w := utf8.RuneCountInString(it.Label)
@@ -310,7 +348,7 @@ func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, te
 	}
 	x = min(max(x, e.gutterW), max(textW-w, e.gutterW))
 	y := (row + 1) * e.lineH
-	if y+h > e.size.Y && row*e.lineH-h >= 0 {
+	if !below {
 		y = row*e.lineH - h
 	}
 	box := clip.Rect{Min: image.Pt(x, y), Max: image.Pt(x+w, y+h)}
