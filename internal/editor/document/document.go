@@ -160,7 +160,7 @@ func WriteAtomic(path string, perm os.FileMode, fill func(io.Writer) error) erro
 		mode = st.Mode().Perm()
 	}
 	dir := filepath.Dir(target)
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(target)+".pagezero-*")
+	tmp, err := os.CreateTemp(dir, tempPattern(target))
 	if err != nil {
 		return &TempError{Dir: dir, Err: err}
 	}
@@ -224,7 +224,7 @@ func rewriteInPlace(target, src, dir string, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	bak, err := os.CreateTemp(dir, "."+filepath.Base(target)+".pagezero-bak-*")
+	bak, err := os.CreateTemp(dir, backupPattern(target))
 	if err != nil {
 		return &TempError{Dir: dir, Err: err}
 	}

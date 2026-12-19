@@ -48,6 +48,8 @@ func (s *state) osErrText(err error) string {
 		return s.tr.T("err_file_full")
 	case errors.As(err, &en) && errnoReadOnly(en):
 		return s.tr.T("err_file_readonly")
+	case errors.As(err, &en) && errnoNameTooLong(en):
+		return s.tr.T("err_file_name_long")
 	}
 	var pe *fs.PathError
 	var le *os.LinkError
