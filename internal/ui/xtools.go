@@ -110,6 +110,11 @@ type xtUI struct {
 	bodyTop   int
 	bodyAr    hit
 	bodyFocus int
+	// bodyVP is the viewport of that scrolling part at the last draw, and
+	// bodyFull its whole height; semantic bounds of what is scrolled out lie
+	// outside the viewport (a test reads them).
+	bodyVP   image.Rectangle
+	bodyFull int
 }
 
 const xtVisible = 12
@@ -874,6 +879,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 
 	// The body scrolls when the window is too low for all of it.
 	vp := image.Rect(box.Min.X, y, box.Max.X, y+viewH)
+	x.bodyVP, x.bodyFull = vp, bodyH
 	{
 		// A field that takes the keyboard scrolls into view once.
 		focus, fy0, fy1 := 0, 0, 0

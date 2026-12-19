@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"pagezero/internal/editor/buffer"
@@ -332,13 +333,13 @@ func TestQuitSaveAllCancelledSaveAs(t *testing.T) {
 	un := h.s.cur
 	_, err := un.doc.Buf.Edit(0, 0, []byte("new\n"), buffer.Other)
 	must(t, err)
-	asked := false
-	h.s.dlg.saveFile = func(string) (string, error) { asked = true; return "", gioexp.ErrUserDecline }
+	var asked atomic.Bool // the dialog goroutine sets it
+	h.s.dlg.saveFile = func(string) (string, error) { asked.Store(true); return "", gioexp.ErrUserDecline }
 	t.Cleanup(func() { h.s.dlg.saveFile = nil })
 	quit := false
 	h.s.askUnsaved(func() { quit = true })
 	answerModal(h, 0)
-	h.waitFor("dialog", func() bool { return asked && !h.s.dlg.busy })
+	h.waitFor("dialog", func() bool { return asked.Load() && !h.s.dlg.busy })
 	if quit || un.doc.Path != "" || !un.doc.Buf.Modified() {
 		t.Fatal("cancel did not stop the quit")
 	}

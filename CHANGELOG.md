@@ -182,6 +182,9 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Manual: the contents lists every section and subsection, and the debugger subsections are numbered 11.1 to 11.3.
 - Replace in Files and Rename Symbol on files that are not open now write like Save: a file with another hard link stays linked (both names show the new text), the owner is kept, a symlink is followed and kept, and long file names work. A leftover from a crash is a `.name.pagezero-*` temp file, as with Save.
 - The completion list in a low editor pane (for example with a bottom panel open) shows only as many rows as fit on the larger side of the cursor line, so no row is cut off. The selection stays in the rows you see, and Enter never takes an item you cannot see.
+- The completion list closes when scrolling takes the cursor out of view, so it no longer takes keys you cannot see. Its rows can be clicked to insert, and the mouse wheel over the list scrolls the list, not the text.
+- The hover help box fits the editor pane: it opens on the side with more room, shows fewer rows when it must, and scrolls by wheel when it is longer than the pane.
+- A text question (rename, go to address) keeps room for its field when the question text is long: the text wraps above the field.
 
 ## [1.4.0] - 2026-12-15
 
