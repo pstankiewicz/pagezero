@@ -109,8 +109,8 @@ func (h *harness) waitFor(what string, cond func() bool) {
 	limit := 5 * time.Second
 	if raceEnabled {
 		// The race detector slows the in-process work (a Frame X-ray run, a
-		// flow graph) by an order of magnitude; it is not a wake-up bug.
-		limit = 40 * time.Second
+		// flow graph) by an order of magnitude.
+		limit = 20 * time.Second
 	}
 	deadline := time.Now().Add(limit)
 	for time.Now().Before(deadline) {

@@ -162,8 +162,13 @@ func (s *state) xrayPoll() {
 		return
 	}
 	if x.root != s.ws.Project.Root {
-		x.rec, x.fr, x.selOK = nil, nil, false
-		s.xrayReload()
+		// x.root is set when a run ends, so while the first run of a project
+		// is going it still differs: do not cancel and restart it every
+		// frame (a slow run, such as under the race detector, never ended).
+		if !x.busy {
+			x.rec, x.fr, x.selOK = nil, nil, false
+			s.xrayReload()
+		}
 		return
 	}
 	if r := s.ctl.Status().Result; r != nil && any(r) != x.lastBld {
