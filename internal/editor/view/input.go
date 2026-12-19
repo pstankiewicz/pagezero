@@ -447,10 +447,10 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 		e.drag = dragNone
 		e.dragAt = time.Time{}
 	case pointer.Scroll:
-		e.HideHover()
-		if e.completionScroll(pt, ev.Scroll.Y) {
+		if e.completionScroll(pt, ev.Scroll.Y) || e.hoverScroll(pt, ev.Scroll.Y) {
 			return
 		}
+		e.HideHover()
 		dx, dy := ev.Scroll.X, ev.Scroll.Y
 		if ev.Modifiers.Contain(key.ModShift) && dx == 0 && !e.wrap.on {
 			dx, dy = dy, 0 // Shift+wheel scrolls sideways
