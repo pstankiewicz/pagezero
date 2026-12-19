@@ -148,3 +148,39 @@ func TestWriteSetFailureLeavesTheOldSet(t *testing.T) {
 		t.Errorf("leftovers after success: %v", l)
 	}
 }
+
+func TestWriteSetRollsBackWhenARenameFails(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.txt")
+	b := filepath.Join(dir, "b.txt")
+	c := filepath.Join(dir, "c.txt") // new file
+	d := filepath.Join(dir, "d.txt")
+	for _, p := range []string{a, b, d} {
+		if err := os.WriteFile(p, []byte("old "+filepath.Base(p)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	real := renameFile
+	defer func() { renameFile = real }()
+	renameFile = func(from, to string) error {
+		if to == d {
+			return os.ErrPermission
+		}
+		return real(from, to)
+	}
+	err := WriteSet([]SetFile{{a, []byte("new a")}, {b, []byte("new b")}, {c, []byte("new c")}, {d, []byte("new d")}}, 0o644)
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, p := range []string{a, b, d} {
+		if got, _ := os.ReadFile(p); string(got) != "old "+filepath.Base(p) {
+			t.Errorf("%s = %q, want the old text", filepath.Base(p), got)
+		}
+	}
+	if _, err := os.Stat(c); err == nil {
+		t.Error("new file c was left behind")
+	}
+	if l := leftovers(t, dir); len(l) != 0 {
+		t.Errorf("temporary files left: %v", l)
+	}
+}

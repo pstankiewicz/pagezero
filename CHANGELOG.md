@@ -16,6 +16,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Portability Fix and Fix All refuse a file that has unsaved edits in a tab, keep the old text of every rewritten file in the local history, reload clean tabs, and offer Undo in the toast.
 - A damaged local history index no longer makes the next save delete the older versions: the index is rebuilt from the saved versions, the damaged one is kept as `index.json.bad`, and a toast says so once.
 - A single Replace (Mod+Enter on one match) and Rename Symbol leave a read-only file unchanged and say so, like Replace All.
+- A set of files written together now ends whole, either all old or all new: when putting one file in place fails, the files already replaced get their old text back. This corrects the 1.5.0 wording, which said such a set could end half new.
 
 ## [1.5.0] - 2026-12-19
 
