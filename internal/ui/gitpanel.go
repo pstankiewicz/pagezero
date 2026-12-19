@@ -131,6 +131,8 @@ type gitPanel struct {
 	commitFocus  bool
 	note         string
 	noteBad      bool
+	noteLines    []string // the note wrapped to the panel width
+	noteRows     int      // rows the note takes now
 	errText      string
 	zones        []zone
 	tag          hit

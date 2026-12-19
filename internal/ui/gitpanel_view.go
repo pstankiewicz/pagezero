@@ -26,6 +26,10 @@ const gitRows = 9
 // gitNoteRows is how many rows the message line of the panel has.
 const gitNoteRows = 2
 
+// gitNoteMaxRows is how many rows a long note may take. The note wraps by
+// measured width, so the next step it names stays visible.
+const gitNoteMaxRows = 6
+
 func (gp *gitPanel) filters() []event.Filter {
 	fs := []event.Filter{
 		key.FocusFilter{Target: &gp.tag},
@@ -494,9 +498,19 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 			gp.opExtra = len(s.wrapWords(gtx, msg, width*58/100-2*pad))
 		}
 	}
-	gp.listRows = min(max((gtx.Constraints.Max.Y-headH-gitNoteRows*rowH)/rowH, 4+gp.footExtra+gp.opExtra), gitRows)
+	gp.noteLines = gp.noteLines[:0]
+	for _, para := range strings.Split(gp.note, "\n") {
+		if w := s.wrapWords(gtx, para, width-2*pad); len(w) > 0 {
+			gp.noteLines = append(gp.noteLines, w...)
+		} else if para != "" {
+			gp.noteLines = append(gp.noteLines, para)
+		}
+	}
+	noteRows := min(max(len(gp.noteLines), gitNoteRows), gitNoteMaxRows)
+	gp.noteRows = noteRows
+	gp.listRows = min(max((gtx.Constraints.Max.Y-headH-noteRows*rowH)/rowH, 4+gp.footExtra+gp.opExtra), gitRows)
 	gp.reveal()
-	size := image.Pt(width, headH+gp.nlist()*rowH+gitNoteRows*rowH)
+	size := image.Pt(width, headH+gp.nlist()*rowH+noteRows*rowH)
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	fill(gtx, image.Rectangle{Max: size}, tok().Base)
 	fill(gtx, image.Rect(0, 0, size.X, headH), tok().Chrome)
@@ -675,8 +689,8 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	if gp.noteBad {
 		c = tok().Error
 	}
-	for i, l := range strings.SplitN(gp.note, "\n", gitNoteRows+1) {
-		if i >= gitNoteRows {
+	for i, l := range gp.noteLines {
+		if i >= gp.noteRows {
 			break
 		}
 		text(pad, ny+i*rowH, size.X-2*pad, l, c)
