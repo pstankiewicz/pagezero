@@ -308,8 +308,8 @@ func ReadBinary(abs string, ref BinaryRef) ([]byte, error) {
 // WriteBinary replaces the byte range ref selects in the file at abs with
 // data. With a Size, data must have exactly that many bytes; without one,
 // data replaces everything from Skip to the end (the file may grow or
-// shrink). The file is replaced atomically (temporary file, then rename)
-// and keeps its permissions.
+// shrink). The file is written through fsutil.WriteAtomic, which keeps hard
+// links, symlinks, the owner and the permissions.
 func WriteBinary(abs string, ref BinaryRef, data []byte) error {
 	if err := checkRange(ref); err != nil {
 		return err
