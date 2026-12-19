@@ -108,7 +108,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 - A file closed after the Vim mode was on is freed at once. Before, its text and undo history could stay in memory until a later frame (the input router kept the closed editor in arrays it reuses).
 - Picture editors (charset, sprites, bitmap, tile map and the rest): Save, Undo and then a new edit now leaves the tab marked as changed, so closing, Save All and Build no longer skip it.
-- Edit > Undo and Redo follow the shown tab and the keyboard: off for a text tab with nothing to undo, on in hex, picture and disk tabs that can undo, and for the Effects editor or the memory editor only while one of them has the keyboard; the code editor undoes the code even with the Effects panel up.
+- Edit > Undo and Redo follow the shown tab and the keyboard: off for a text tab with nothing to undo, on in hex, picture and disk tabs that can undo, and for the Effects editor or the memory editor only while one of them has the keyboard; the code editor undoes the code when another tab is shown or a hex or disk tab has the keyboard, not Effects.
 - The find bar (replace field, filter, Replace in Files) is reachable by Tab.
 - Build and Run save every changed tab that has a file, including pictures, hex, disk images and sound effects. A failed save stops the build and says why.
 - File > Save As works in picture, hex and disk image tabs; the tab follows the new file. For a picture that is part of code it is disabled with the reason.
@@ -140,7 +140,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Toasts no longer cover the buttons of a tool dialog or the Tools window: at a small window height a toast with an action, a warning or an error shrinks to one line below the dialog and Focus Notifications reaches its action, a hint toast waits until the dialog closes, and toasts are drawn above an open dialog and wrap in full. The Table dialog keeps its preview.
 - The PETSCII and screen code columns of the Memory editor draw each glyph in its own cell, so clicks and the cursor hit the glyph at every scale, and no longer end in an ellipsis next to the cursor cell.
 - The question of Abort names the operation (merge, rebase, cherry-pick or revert) in the interface language.
-- The HVSC list of the SID panel selects the row you click (it played the old selection), a double click or Enter plays. Edit > Undo goes back to the code when another tab is shown or a hex or disk tab has the keyboard, not to Effects.
+- The HVSC list of the SID panel selects the row you click (it played the old selection), a double click or Enter plays.
 - A long note of the Git panel (a stash that clashes with many files) wraps instead of ending in an ellipsis, and a question taller than the window scrolls inside a box that stays in the window.
 - A stash Apply or Pop that merges with conflicts says it was applied with conflicts, names the files and says to resolve them in the Conflicts group (the stash is kept), instead of "Git refused ... move or delete".
 - A key with the Super modifier shows as `Win+` on Windows and `Super+` on Linux (was `Meta+`).
