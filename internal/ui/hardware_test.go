@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -182,8 +183,26 @@ func TestHardwareCmdStateDoesNoFileIO(t *testing.T) {
 	}
 	s.hwInvalidate()
 	h.waitFor("port cache", func() bool { h.frame(); on, _ := s.cmdState(ide.CmdHWTeensyROM); return on })
+	// Wait until the cache is fresh: a load made stale by the write above
+	// can still be under way, and the next frame would start another.
+	h.waitFor("fresh cache", func() bool {
+		h.frame()
+		s.hw.mu.Lock()
+		defer s.hw.mu.Unlock()
+		return !s.hw.loading && !s.hw.at.IsZero()
+	})
 	// Change the file behind the cache: the answer must not follow at once.
-	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "teensyrom_port", ""); err != nil {
+	// The change bypasses the settings package, whose notice would drop the
+	// cache and let a background reload bring the new value in at any time.
+	scratch := filepath.Join(t.TempDir(), "cleared.toml")
+	if err := settings.SetHardwareString(scratch, "teensyrom_port", ""); err != nil {
+		t.Fatal(err)
+	}
+	cleared, err := os.ReadFile(scratch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.cfg.SettingsPath(), cleared, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 50; i++ {
