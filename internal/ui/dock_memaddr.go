@@ -149,5 +149,8 @@ func (s *state) layoutMemHeader(pp *dockPainter, r image.Rectangle) {
 	}()
 	if d.note != "" {
 		pp.text(lw+fw+d.cw, 0, max(r.Dx()-lw-fw-d.cw, 0), d.note, tok().Error)
+	} else {
+		// What the view is: the CPU's, so a ROM area shows (and patches) the ROM.
+		pp.text(lw+fw+d.cw, 0, max(r.Dx()-lw-fw-d.cw, 0), s.tr.T("dbg_mem_hint"), tok().TextSecondary)
 	}
 }

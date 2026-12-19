@@ -1015,6 +1015,9 @@ func (s *state) gitAbort() {
 			msg += s.tr.TF("git_abort_files_cap", map[string]any{"Max": maxAbortCopies})
 		}
 	}
+	if op == "rebase" && st.Replayed > 0 {
+		msg += s.tr.TF("git_abort_replayed", map[string]any{"Count": st.Replayed})
+	}
 	s.showModal(s.tr.T("git_abort_title"), msg,
 		modalBtn{label: s.tr.T("git_abort_yes"), danger: true, act: func() {
 			s.gitJob(op, s.tr.T("git_ok_abort"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
