@@ -147,6 +147,7 @@ type debugUI struct {
 	profSort    profSort
 	profDesc    bool
 	tlFrame     int
+	tlRows      int // routine rows shown in the Raster timeline
 	tlView      *timelineView
 	tlHoverLine int
 	// The VIC lines tab: only the lines with writes, the line under the
@@ -389,11 +390,16 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 	fs := []event.Filter{
 		pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
-	if d.hjkl || d.tab == tabMemory || d.listTab() {
+	if d.hjkl || d.tab == tabMemory || d.listTab() || d.tab == tabTimeline {
 		fs = append(fs, key.FocusFilter{Target: &d.tag})
 	}
 	if d.listTab() {
 		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	}
+	if d.tab == tabTimeline {
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter} {
 			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
 		}
 	}
@@ -418,6 +424,10 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 					gtx.Execute(op.InvalidateCmd{})
 					continue
 				}
+				if d.tab == tabTimeline && s.timelineKey(ke.Name) {
+					gtx.Execute(op.InvalidateCmd{})
+					continue
+				}
 				if !(d.tab == tabMemory && d.memNav(ke.Name)) {
 					d.moveHJKL(ke.Name)
 				}
@@ -430,7 +440,7 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			continue
 		}
 		pos := pe.Position.Round()
-		if pe.Kind == pointer.Press && (d.hjkl || d.listTab() || d.tab == tabMemory && !pos.In(d.addr.rect)) {
+		if pe.Kind == pointer.Press && (d.hjkl || d.listTab() || d.tab == tabTimeline || d.tab == tabMemory && !pos.In(d.addr.rect)) {
 			gtx.Execute(key.FocusCmd{Tag: &d.tag})
 		}
 		switch pe.Kind {

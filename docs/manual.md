@@ -3104,14 +3104,18 @@ The one exception is the menu bar on a Mac, which is the system's.
   "preferences" finds Settings), and it ignores Polish diacritics ("przelacz"
   finds "przełącz"). English words and titles also work in the Polish
   interface; there an English word matches at the start of a word ("build"
-  lists Zbuduj first). A whole word or the start of a word ranks above
+  lists Zbuduj first); there the Polish title ranks above its English one. A
+  whole word or the start of a word ranks above
   letters taken from several words, and letters scattered inside words alone
   list nothing. A command whose title is, or starts with, what you typed ranks
-  first. A word that names a menu (`git`, `file`, `edit`, `debug`), or its
-  first three or more letters, lists the commands of that menu right after the
-  titles that start with it, and a whole word of a File or Edit command ranks
-  right behind the first title start (`rec` finds Open Recent, `next` finds
-  Find Next). `d64` finds the disk image commands and `crt`
+  first. `run` lists Build and Run first and `debug` lists Start Debugging
+  first; `search` (Polish `szukaj`) finds the Find commands. A word that names
+  another menu (`git`, `file`, `edit`), or its first three or more letters,
+  lists the commands of that menu right after the titles that start with it,
+  and a whole word of a File or Edit command ranks right behind the first
+  title start (`rec` finds Open Recent, `next` finds Find Next). A query of
+  under three letters lifts no File or Edit word (Polish `w` lists Wytnij
+  first). `d64` finds the disk image commands and `crt`
   finds Build and Run on Ultimate and Send to TeensyROM. A keyword hit ranks
   below a title hit, and a loose match does not come before a much better match
   of a greyed command.
@@ -4178,7 +4182,8 @@ the files, stage them (Space), then `Git > Continue Merge or
 Rebase`, or `Abort` (after a confirmation) to go back. The question names how
 many files with resolved or staged changes the abort resets; a copy of each
 file that differs from HEAD is kept first in the local history (binary files
-too; a file over 2 MB is not copied).
+too; the first 500 files; a file over 2 MB is not copied, and nothing is
+copied when the history is off, which the question says).
 
 **Conflict markers in the editor.** In a file with `<<<<<<<`, `=======` and
 `>>>>>>>` markers (a `|||||||` base part of the diff3 style is dropped) the
@@ -4378,12 +4383,12 @@ project.
 **When a version is kept.** PageZero keeps the text a file had before it changes
 it: on every save (and Save As over an existing file), and before Replace in
 Files, Rename Symbol, a Git discard (`Discard` in the Changes tab), the Abort
-of a merge, rebase or cherry-pick, and a Restore from the history itself. A
+of a merge, rebase, cherry-pick or revert, and a Restore from the history itself. A
 save of text that equals the newest version adds nothing. A text version is
 not kept for a file with a zero byte in the first 8 KB (a binary file gets a
 safety copy, see below) or a file over 2 MB. This is not the same test as the
-read-only one in section 9.6: a file with a zero byte only later than 8 KB is read-only, but its
-versions are kept. The copies are written in the background, so saving never
+read-only one in section 9.6: a file with a zero byte only later than 8 KB is
+read-only, but its versions are kept. The copies are written in the background, so saving never
 waits for them. A save keeps the text that was on disk, so the version you are
 editing now is not in the list until the next change.
 
@@ -4394,7 +4399,7 @@ before a text save replaces a file that turned binary (`Overwrite` in
 `:saveas!` and Replace in Files write over a binary file, before the first
 write of a `!binary` range tab, before a Git discard (`Discard` in the Changes
 tab, also of an untracked file, which is deleted), before the Abort of a merge,
-rebase or cherry-pick, and when another program changes a file to binary
+rebase, cherry-pick or revert, and when another program changes a file to binary
 content. The same size cap applies (2 MB) and nothing is kept when local
 history is off. The binary copies together use at most a fifth of the
 history store, and the oldest go first. The newest binary copy of each file is
@@ -5248,8 +5253,11 @@ moves left. Escape drops a half typed byte, a second Escape leaves the
 editing; Enter writes a half typed byte as `$0n` and leaves. Keys that are
 not hex digits do nothing. `Cmd+Z` (`Ctrl+Z` elsewhere) and `Edit > Undo` and
 `Redo` take back and redo the memory edits (the last 64 of the session, also
-those of `Type bytes`) while the memory cursor has the keyboard; the dock says
-which bytes were put back, and the source text is not touched. A memory edit
+those of `Type bytes` of up to 256 bytes; a longer write, or one outside the
+bytes the panel shows, is written without a step) while the memory cursor has
+the keyboard. The steps go when the program runs or steps, since the program
+may have changed those bytes. The dock says which bytes were put back for a
+few seconds, and the source text is not touched. A memory edit
 replaces the Rewind stop point of the same moment, so Rewind cannot return to
 the state right before the byte was changed; use the memory Undo for that. A
 write that fails shows the reason in the dock's status line and the byte keeps
@@ -5598,7 +5606,9 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
   draws, for one frame, which routine occupies which raster lines (312 PAL, 263
   NTSC), cycle exact (needs VICE 3.10). Hover shows the routine and its lines; a
   click on a stage (a routine's block of lines) opens its source, or its bytes
-  when it has none. A routine called `play`, or named after music or a
+  when it has none. With the keyboard in the dock, Up and Down select a
+  routine row, Enter opens it, and Left and Right step the frame. A routine
+  called `play`, or named after music or a
   player (or lying in a tune's memory), is shown as the music player with its
   lines per frame.
 - The results stay after the session ends and are cleared with `Clear Profile`

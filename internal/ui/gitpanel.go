@@ -131,6 +131,8 @@ type gitPanel struct {
 	commitFocus  bool
 	note         string
 	noteBad      bool
+	noteLines    []string // the note wrapped to the panel width
+	noteRows     int      // rows the note takes now
 	errText      string
 	zones        []zone
 	tag          hit
@@ -992,7 +994,24 @@ func (s *state) gitAbort() {
 	msg := s.tr.TF("git_abort_message", map[string]any{"Op": s.gitOpName(op)})
 	if n := len(abortFiles(st)); n > 0 {
 		msg += s.tr.TF("git_abort_files", map[string]any{"Count": n})
-		if n > maxAbortCopies {
+		big := 0
+		for i, p := range abortFiles(st) {
+			if i >= maxAbortCopies {
+				break
+			}
+			if fi, err := os.Stat(filepath.Join(s.gp.root, filepath.FromSlash(p))); err == nil && fi.Mode().IsRegular() && fi.Size() > localhist.MaxFileBytes {
+				big++
+			}
+		}
+		switch {
+		case s.lh.off:
+			msg += s.tr.T("git_abort_copies_off")
+		case big > 0:
+			msg += s.tr.TF("git_abort_copies_some", map[string]any{"Count": big, "MB": localhist.MaxFileBytes >> 20})
+		default:
+			msg += s.tr.T("git_abort_copies")
+		}
+		if n > maxAbortCopies && !s.lh.off {
 			msg += s.tr.TF("git_abort_files_cap", map[string]any{"Max": maxAbortCopies})
 		}
 	}

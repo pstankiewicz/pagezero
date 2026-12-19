@@ -11,6 +11,7 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 )
@@ -47,6 +48,8 @@ type modalState struct {
 	rows   []modalRow
 	top    int
 	listAr hit
+	msgAr  hit // the wheel over a message taller than the window
+	msgTop int // how far that message is scrolled, px
 	// opts are choice rows under the message (the Open .prg as Project
 	// dialog): each shows its choices side by side. osel is the row the
 	// arrow keys work on; Up and Down move it, Left and Right change its
@@ -360,7 +363,12 @@ func (s *state) layoutModal(gtx layout.Context) {
 			optsH += s.modalOptLines(gtx, o, s.modalOptLabelW(gtx, m), innerW).rows * (chipH + gtx.Dp(6))
 		}
 	}
-	boxH := pad + titleH + gap + md.Size.Y + listH + optsH + gap*2 + btnH + pad
+	// A message taller than the window scrolls inside its box.
+	msgH := md.Size.Y
+	if over := pad + titleH + gap + msgH + listH + optsH + gap*2 + btnH + pad - (win.Y - 2*gtx.Dp(12)); over > 0 {
+		msgH = max(msgH-over, 2*rowH)
+	}
+	boxH := pad + titleH + gap + msgH + listH + optsH + gap*2 + btnH + pad
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/3, 0), (win.X+boxW)/2, max((win.Y-boxH)/3, 0)+boxH)
 	_ = areaS(gtx, m.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(m.title)) // also takes the key focus
 	kit.Card(gtx.Ops, gtx, box)
@@ -368,13 +376,23 @@ func (s *state) layoutModal(gtx layout.Context) {
 
 	s.drawRunFont(gtx, image.Pt(box.Min.X+pad, box.Min.Y+pad), m.title, titleSp, tok().Text, innerW, font.Font{Typeface: s.th.Face, Weight: font.Bold})
 	func() {
-		defer op.Offset(image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap)).Push(gtx.Ops).Pop()
+		mr := image.Rect(box.Min.X+pad, box.Min.Y+pad+titleH+gap, box.Max.X-pad, box.Min.Y+pad+titleH+gap+msgH)
+		m.msgTop = min(max(m.msgTop, 0), md.Size.Y-msgH)
+		if msgH < md.Size.Y {
+			for _, ev := range area(gtx, &m.msgAr, mr, pointer.Scroll, pointer.CursorDefault) {
+				if ev.Kind == pointer.Scroll {
+					m.msgTop = min(max(m.msgTop+int(ev.Scroll.Y)*rowH, 0), md.Size.Y-msgH)
+				}
+			}
+			defer clip.Rect(mr).Push(gtx.Ops).Pop()
+		}
+		defer op.Offset(image.Pt(mr.Min.X, mr.Min.Y-m.msgTop)).Push(gtx.Ops).Pop()
 		msg.Layout(g)
 	}()
 
 	if listN > 0 {
 		m.top = min(max(m.top, 0), len(m.rows)-listN)
-		lr := image.Rect(box.Min.X+pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap, box.Max.X-pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap+listN*rowH)
+		lr := image.Rect(box.Min.X+pad, box.Min.Y+pad+titleH+gap+msgH+gap, box.Max.X-pad, box.Min.Y+pad+titleH+gap+msgH+gap+listN*rowH)
 		fill(gtx, lr, tok().Base)
 		for _, ev := range area(gtx, &m.listAr, lr, pointer.Scroll, pointer.CursorDefault) {
 			if ev.Kind == pointer.Scroll {
@@ -422,7 +440,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 	}
 
 	if len(m.opts) > 0 {
-		s.layoutModalOpts(gtx, m, image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap+md.Size.Y+gap+listH), chipH, innerW)
+		s.layoutModalOpts(gtx, m, image.Pt(box.Min.X+pad, box.Min.Y+pad+titleH+gap+msgH+gap+listH), chipH, innerW)
 	}
 
 	// Buttons, right-aligned.

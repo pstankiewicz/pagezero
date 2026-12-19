@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"gioui.org/io/clipboard"
+	"gioui.org/io/key"
 
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/ide"
@@ -500,8 +501,8 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	tl := s.keep.tl
 	col = s.offButton(pp, 0, col, s.tr.T("prof_btn_clear"), tl != nil, s.tr.T("tl_off_nodata"), s.timelineClear)
 	if tl != nil {
-		col = s.iconButton(pp, 0, col, icons.ChevronLeft, s.tr.T("gfx_frame_prev"), true, func() { d.tlStep(-1, len(tl.Frames)) })
-		col = s.iconButton(pp, 0, col, icons.ChevronRight, s.tr.T("gfx_frame_next"), true, func() { d.tlStep(1, len(tl.Frames)) })
+		col = s.iconButton(pp, 0, col, icons.ChevronLeft, s.tr.T("tl_frame_prev_tip"), true, func() { d.tlStep(-1, len(tl.Frames)) })
+		col = s.iconButton(pp, 0, col, icons.ChevronRight, s.tr.T("tl_frame_next_tip"), true, func() { d.tlStep(1, len(tl.Frames)) })
 	}
 	switch {
 	case ts.Err != "":
@@ -581,11 +582,17 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 		pp.cols(0, 6, 0, s.tr.T("tl_head"), tok().Accent)
 	}
 	visible := d.rows() - 7
+	d.tlRows = visible
 	top := min(d.top[tabTimeline], max(len(v.stats)-visible, 0))
 	d.top[tabTimeline] = top
 	for i := 0; i < visible && top+i < len(v.stats); i++ {
 		st := v.stats[top+i]
 		row := 7 + i
+		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
+		if d.sel[tabTimeline] == top+i+1 {
+			pp.fill(rr, tok().Selection)
+			pp.lit = rr
+		}
 		pp.fill(image.Rect(x0, row*d.rowH+3, x0+d.cw, (row+1)*d.rowH-3), routineColor(st.Routine, st.Index))
 		s.cutName(pp, row, 3, st.Name, 24, tok().Text)
 		pp.cols(0, row, 29, strconv.FormatFloat(st.Lines, 'f', 1, 64)+" "+s.tr.T("tl_col_lines"), tok().Text)
@@ -595,8 +602,55 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 			pp.cols(0, row, 72, st.File+":"+strconv.Itoa(st.Line), tok().TextSecondary)
 		}
 		rt := st.Routine
-		pp.zone(image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), func() { s.showRoutine(rt) })
+		pp.zone(rr, func() { d.sel[tabTimeline] = top + i + 1; s.showRoutine(rt) })
 	}
+}
+
+// timelineKey is a key of the Raster timeline: Up and Down move the selected
+// routine, Enter opens its source (or its bytes), Left and Right step the
+// frame. It says whether it took the key.
+func (s *state) timelineKey(n key.Name) bool {
+	d := s.dbg
+	tl := s.keep.tl
+	if tl == nil {
+		return false
+	}
+	switch n {
+	case key.NameLeftArrow:
+		d.tlStep(-1, len(tl.Frames))
+		d.sel[tabTimeline] = 0
+	case key.NameRightArrow:
+		d.tlStep(1, len(tl.Frames))
+		d.sel[tabTimeline] = 0
+	case key.NameUpArrow, key.NameDownArrow:
+		v := d.timelineFor(tl, s.keep.tlGen)
+		if len(v.stats) == 0 {
+			return true
+		}
+		sel := d.sel[tabTimeline] - 1
+		switch {
+		case sel < 0 || sel >= len(v.stats):
+			sel = d.top[tabTimeline]
+		case n == key.NameUpArrow:
+			sel = max(sel-1, 0)
+		default:
+			sel = min(sel+1, len(v.stats)-1)
+		}
+		d.sel[tabTimeline] = sel + 1
+		if sel < d.top[tabTimeline] {
+			d.top[tabTimeline] = sel
+		} else if d.tlRows > 0 && sel >= d.top[tabTimeline]+d.tlRows {
+			d.top[tabTimeline] = sel - d.tlRows + 1
+		}
+	case key.NameReturn, key.NameEnter:
+		v := d.timelineFor(tl, s.keep.tlGen)
+		if sel := d.sel[tabTimeline] - 1; sel >= 0 && sel < len(v.stats) {
+			s.showRoutine(v.stats[sel].Routine)
+		}
+	default:
+		return false
+	}
+	return true
 }
 
 func (d *debugUI) tlStep(delta, frames int) {

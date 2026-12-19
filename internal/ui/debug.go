@@ -320,12 +320,14 @@ func (s *state) pollDebug() {
 			// keyboard. A refresh of the same stop (a register or memory
 			// edit bumps the generation) leaves both where they are.
 			if ds.Stop != nil && (!wasStopped || ds.Stop.Seq != d.stopSeq) {
+				d.me.stale()
 				s.showStop(ds.Stop)
 				d.stopSeq = ds.Stop.Seq
 			}
 			s.refreshDebug()
 		} else {
 			d.have = d.have && d.liveSnap && s.liveTab()
+			d.me.stale()
 			s.clearExec()
 			s.inlineHide()
 		}

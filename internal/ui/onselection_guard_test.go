@@ -19,6 +19,7 @@ var selectionFillAllowed = map[string]string{
 	"dock_panels.go:layoutDisasm":        "reviewed in audit 36",
 	"dock_regs.go:layoutRegsTitle":       "reviewed in audit 36",
 	"dock_rows.go:listRow":               "reviewed in audit 36",
+	"profile.go:layoutTimeline":          "the painter lifts the text (pp.lit)",
 	"encwin.go:layoutEncyclopedia":       "reviewed in audit 36",
 	"exwin.go:layoutExamples":            "reviewed in audit 36",
 	"exwin.go:layoutExamplesDD":          "reviewed in audit 36",

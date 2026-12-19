@@ -123,3 +123,31 @@ func TestGitPanelNarrowScreenshots(t *testing.T) {
 		}
 	}
 }
+
+// A long note (a stash that clashes with many files) wraps by measured
+// width: no line is cut with an ellipsis and its last words stay visible.
+func TestGitPanelLongNoteWrapsNeverEllipsised(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := narrowGitPanel(t, lang, 600)
+		gp := &h.s.gp
+		names := strings.TrimSuffix(strings.Repeat("assets/music/tune-name.asm, ", 8), ", ")
+		gp.note = "The stash clashes with 8 files: " + names + ", ... Resolve them in the Conflicts group, then apply it again."
+		gp.noteBad = true
+		var clipped []string
+		textClipSpy = func(x string) { clipped = append(clipped, x) }
+		h.frame()
+		h.frame()
+		clipped = nil
+		h.frame()
+		textClipSpy = nil
+		for _, c := range clipped {
+			t.Errorf("%s: note text cut: %q", lang, c)
+		}
+		if n := len(gp.noteLines); n < 3 || gp.noteRows != min(n, gitNoteMaxRows) {
+			t.Errorf("%s: %d lines, %d rows", lang, n, gp.noteRows)
+		}
+		if last := gp.noteLines[len(gp.noteLines)-1]; !strings.HasSuffix(last, "again.") {
+			t.Errorf("%s: last line %q", lang, last)
+		}
+	}
+}
