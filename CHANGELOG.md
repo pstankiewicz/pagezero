@@ -10,6 +10,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The portability quick fix and Fix All write through the safe writer: a hard link keeps its other name, the file is synced, and no odd temp file is left.
+- Portability Fix and Fix All refuse a file that has unsaved edits in a tab, keep the old text of every rewritten file in the local history, reload clean tabs, and offer Undo in the toast.
+- A damaged local history index no longer makes the next save delete the older versions: the index is rebuilt from the saved versions, the damaged one is kept as `index.json.bad`, and a toast says so once.
+
 ## [1.5.0] - 2026-12-19
 
 PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code. It can be driven from a terminal, from other editors and from AI agents. It adds bookmarks, snippets, macros and local history to the editor, Frame X-ray, Flow and Record Animation for debugging, more packers, Spindle trackmo builds and a zero page allocator for builds, and sending programs to real hardware.
