@@ -3107,8 +3107,9 @@ The one exception is the menu bar on a Mac, which is the system's.
   lists Zbuduj first). A whole word or the start of a word ranks above
   letters taken from several words, and letters scattered inside words alone
   list nothing. `d64` finds the disk image commands and `crt` finds Build and
-  Run on Ultimate and Send to TeensyROM. A keyword hit ranks below a title hit, and a loose match does
-  not come before a much better match of a greyed command.
+  Run on Ultimate and Send to TeensyROM. A command whose title is, or starts with, what you typed ranks first.
+  A keyword hit ranks below a title hit, and a loose match does not come
+  before a much better match of a greyed command.
 - **Toolbar:** one row under the menu bar (on a Mac, where the menus are in
   the system's menu bar, the top row of the window). `View > Show Toolbar`
   hides it; the session remembers that. It has:
@@ -4013,7 +4014,8 @@ ide_keys = ["ctrl+p"]             # Ctrl keys Vim hands to the IDE (Windows, Lin
 ![The Git panel showing the history](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/git.png)
 
 `Git > Toggle Git Panel` (Ctrl+Shift+G; Cmd+9 on a Mac, where
-Cmd+Shift+G is Find Previous) opens a panel under the editor with three tabs: **Changes**, **Branches** and **History**. It uses the `git`
+Cmd+Shift+G is Find Previous) opens a panel under the editor with six tabs: **Changes**, **Branches**,
+**Tags**, **Stash**, **Submodules** and **History**. It uses the `git`
 program of `tools.git` (or `git` in PATH) and nothing else: there is no git
 library in PageZero.
 
@@ -4024,7 +4026,7 @@ cloning need no trust, since git reads no configuration of the folder for
 them. Git never runs from a path named in a project file.
 
 In every list of the panel a click selects a row and a double click does what
-Enter does (a branch is switched to after its usual question, a commit is
+Enter does (a branch is switched to at once, without a question, a commit is
 shown, a stash shows its patch, a tag shows the tagged commit). A double click
 on the header of a group of changed files does nothing; stage the group with
 its button or Enter.
@@ -4064,7 +4066,9 @@ again. PageZero never forces a push. A running network operation shows a
 `Cancel` button and stops by itself after two minutes.
 
 **Branches.** The list shows local branches, then remote ones. Enter or
-`Switch` checks one out (a remote branch gets a tracking local branch);
+`Switch` (or a double click) checks one out without a question, and git
+refuses by itself when local changes would be overwritten (a remote branch
+gets a tracking local branch);
 `New branch...` asks for a name; `Delete...` asks, and asks again when the
 branch is not merged. Names starting with `-` are refused. `Delete...` is
 greyed out for the current branch and for remote branches.
@@ -4119,8 +4123,12 @@ remote.
 
 **Stash.** The Stash tab lists stashes. `Stash...` puts the changes away with a
 message (untracked files too, if you choose), then apply, pop or drop one
-(drop asks first; apply and pop ask first when the working tree has changes,
-and the default answer is Cancel). `Stash` puts the changes of the tracked files away at once
+(drop asks first; apply and pop read the state of the working tree again and
+ask first when it has changes, and the default answer is Cancel; the question
+says when the stash holds untracked files). Pop deletes the stash after it
+applied it. When git refuses, the panel names the files in the way: move or
+delete them, then apply again. The patch of a stash shows its untracked files
+too. `Stash` puts the changes of the tracked files away at once
 under the message `WIP`.
 
 **Submodules.** The Submodules tab lists the submodules of the repository, with
@@ -4472,7 +4480,8 @@ before the cursor are replaced) and `cmd` (an editor command id from the list
 above, for find with `text` and `opts = "case,word,regex"`). A macro never runs
 a program or a script: a `cmd` step that names anything else is refused. The
 file is capped (1 MB, 200 macros, 5000 steps each); a macro with a mistake is
-left out and listed in the Problems panel (a click opens the file), and the
+left out and listed in the Problems panel (a double click or Enter opens the
+file), and the
 file is kept as `macros.toml.bak` before PageZero writes it again.
 
 There are no default keys for these commands: the usual keys are taken in at
@@ -5142,12 +5151,12 @@ also in the next session and after a restart.
 | --- | --- |
 | Registers | the register cards, for a dock too narrow for the registers column (below) |
 | Call stack | JSR return addresses mapped to labels and C functions; a double click or Enter on a row shows its source or bytes, `Measure` measures the routine of a row |
-| History, Profiler, Coverage (lists) | a click selects a row; a double click or Enter goes to its source or bytes |
+| History, Profiler, Coverage (lists) | a click selects a row; a double click or Enter goes to its source or bytes. A new stop clears the selection of these lists and of the Call stack, and Enter scrolls a selected row that is out of view into view before it acts |
 | Disassembly | from PC, with source lines and labels |
 | Memory | hex and PETSCII/screen code, editing bytes in place, changes since the last stop |
 | I/O | registers of VIC-II, SID, CIA 1 and 2 and `$01`, broken down into bits |
 | Screen | the C64 screen rendered from memory at the stop, with sprites and border |
-| Variables | C globals and static locals, BASIC variables, watch values |
+| Variables | C globals and static locals, BASIC variables, watch values; in machine code the symbols around PC, where one click on a symbol shows its address in the Disassembly tab |
 | Breakpoints | breakpoints and watchpoints, as above |
 | History | the last N instructions before the stop (`debug.history_length`), with source |
 | Profiler, Raster timeline, Coverage | [section 12](#12-profiler-and-raster-timeline) |
@@ -5543,8 +5552,8 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
   (one profiler run per session, read by both; the Heat map's `Reset counts`
   is the same action). VICE's own profiler counts every CPU
   cycle, so the result is exact (VICE 3.8 and later). The editor gutter gets a
-  heat map, and the tab lists the hottest routines (click a heading to sort, a
-  row to open the source). A colour scale (cold to hot) at the right of the
+  heat map, and the tab lists the hottest routines (click a heading to sort; a
+  row selects it, a double click or Enter opens the source). A colour scale (cold to hot) at the right of the
   table's header shows what the editor's heat colours mean. `Copy Profile as CSV` copies the table. On a VICE
   without `prof` the profile is sampled from the CPU history and says
   "Sampled". Cycles that the VIC steals are not in the counts.
@@ -5553,7 +5562,8 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
   program briefly several times (`profiler.timeline_captures`, default 4) and
   draws, for one frame, which routine occupies which raster lines (312 PAL, 263
   NTSC), cycle exact (needs VICE 3.10). Hover shows the routine and its lines; a
-  click opens the source. A routine called `play`, or named after music or a
+  click on a stage (a routine's block of lines) opens its source, or its bytes
+  when it has none. A routine called `play`, or named after music or a
   player (or lying in a tune's memory), is shown as the music player with its
   lines per frame.
 - The results stay after the session ends and are cleared with `Clear Profile`
@@ -5601,8 +5611,8 @@ that ran. The commands are also in the palette; they have no default key.
   `View > Show Code Coverage` hides and shows the bars. They go off when a
   rebuild moved the code.
 - **Summary:** the Coverage tab lists every file with its percentage of code
-  lines that ran and the total; a click opens the file at its first line that
-  never ran. A stop also writes `build/coverage.info` in LCOV format
+  lines that ran and the total; a double click or Enter opens the file at its
+  first line that never ran. A stop also writes `build/coverage.info` in LCOV format
   (project-relative paths, one `DA:line,count` per code line, where the count
   is the highest execution count of an instruction of the line), which genhtml,
   Codecov and similar tools read.
@@ -6605,8 +6615,8 @@ over 16 MB is stopped. The error goes to the Problems panel.
 
 **Errors and output.** Errors (a syntax error, `error(...)`, a call of
 something that is `nil`, a stopped script) and the lines `print` writes go to
-the Problems panel with the script's file and line; Enter or a click opens
-the script there. `print` keeps at most 200 lines of one run.
+the Problems panel with the script's file and line; a double click or Enter
+opens the script there. `print` keeps at most 200 lines of one run.
 
 **The language.** Scripts are Lua 5.1 (gopher-lua). They have the basic
 functions (`assert`, `error`, `pcall`, `xpcall`, `ipairs`, `pairs`, `next`,

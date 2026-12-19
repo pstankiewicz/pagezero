@@ -42,6 +42,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Inline values while debugging: at a stop, the lines near the stop show the registers and the memory they use at their end, and values that changed are coloured. On by default; Debug > Options > Inline Values at Stop turns it off.
 - Debug > Record Animation records the running program for 1 to 30 seconds as an animated GIF or a PNG sequence in `build/captures/`. It shows progress and can be cancelled or ended early to keep the frames. The real rate is lower than asked and is reported. See manual section 11.2.
 - 6502 scratchpad: View > Panels > Toggle Scratchpad is a bottom panel where you type 6502 instructions and run them at once on the built-in core, without VICE. Registers and memory stay between entries until Reset, and each run shows what it changed. See manual section 10.2.
+- The rows of the debug dock lists (call stack, history, profile, coverage) keep a selection: a new stop clears it, and Enter scrolls a selected row that is out of view into view before it acts.
 
 #### Tools and builds
 
@@ -77,6 +78,8 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - Sprite multiplexer panel: the placement list and the raster graph are stops of the Tab ring. Up, Down, Home and End choose a placement (Enter selects its line), Left, Right, Home and End choose a raster line, and the views scroll to the choice.
 - Tile/map projects: the steppers share groups with their buttons (character, tile, map size, zoom, tile fields). Up and Down move between controls, Left and Right change a stepper. Leaving the editor takes 16 Tab presses at most. Their tooltips name the keys.
 - Git panel: the message box and the Amend toggle are stops of the Tab ring (list, message box, Amend; Shift+Tab goes back). Escape in the box returns to the list and keeps the text; Space or Enter toggles Amend. On the other tabs Tab and Shift+Tab leave the list for the editor (History walks its files first).
+- Git panel: a stash shows its patch, untracked files included, and a tag shows the tagged commit, on double click or Enter. Apply and Pop read the status again before they ask, say when the stash holds untracked files, and a refusal names the files in the way and the next step.
+- Git panel: Discard keeps a copy of the file in the local history also when it is binary (a sprite file, a disk image), also for an untracked file that is deleted.
 - `Toggle Amend Last Commit` is a command (Git menu, palette).
 - The command palette finds commands by keywords ("quit" and "preferences" find Exit and Settings; `d64` finds New Disk Image and Write Disk to 1541; `crt` finds Build and Run on Ultimate and Send to TeensyROM), in English too when the interface is Polish. A keyword hit ranks below a title hit, and a loose match never beats a much better greyed one.
 - Tile/map projects: the bars above the map scroll in a low window, so the map keeps its height.
@@ -89,8 +92,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The English UI, manual and tutorials say "cursor" instead of "caret". Command ids and key settings are unchanged.
 - Renaming or moving a file or folder in the explorer updates the paths in `pagezero.toml`, `vars.toml` and the game tests, as well as bookmarks, breakpoints, local history and the debug information. A file that could not be updated is named in the status line with what to do (save or close its tab, fix a path by hand, rename `vars.toml` or `tests/` back). See manual section 9.
 - A click on a row selects it and a double click or Enter acts, as in the other lists: Problems (a click opened the file in 1.4), References and the debug dock lists (call stack, history, profile, coverage). The explorer and Find in Files keep single click, as do the code maps of the debug dock (Variables tab symbols, Raster timeline, Frame X-ray, profiler stages, Disassembly, Memory).
-- Git panel rows act on double click as Enter does (open the diff, switch to the branch, show the commit, show the patch of a stash, show the tagged commit). A double click on a group header does nothing. Apply and Pop ask first on a changed tree.
-- In the debug dock a new stop resets the selection of the call stack and coverage, and Enter scrolls a hidden selected row into view before it acts.
+- Git panel rows act on double click as Enter does (open the diff, switch to the branch, show the commit). A double click on a group header does nothing. Apply and Pop of a stash ask first on a changed tree.
 
 ### Fixed
 

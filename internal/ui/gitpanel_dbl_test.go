@@ -125,10 +125,7 @@ func TestGitPanelStashTagsHeaderRows(t *testing.T) {
 	}
 	// Apply onto the dirty tree asks, the default is Cancel.
 	s.gitStashOp("apply")
-	h.frame()
-	if s.modal == nil {
-		t.Fatal("no question for apply onto a dirty tree")
-	}
+	h.gitReady(func() bool { h.frame(); return s.modal != nil }, "the question for apply onto a dirty tree")
 	s.answerModal(1)
 	h.gitIdle()
 	if b, _ := os.ReadFile(main); string(b) != "dirty\n" {

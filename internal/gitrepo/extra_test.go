@@ -273,3 +273,46 @@ func firstKey(m map[int]bool) int {
 	}
 	return -1
 }
+
+func TestShowStashIncludesUntracked(t *testing.T) {
+	prog := gitEnv(t)
+	ctx := context.Background()
+	c := newRepo(t, prog)
+	write(t, c.Root, "ut.asm", "brk\n")
+	must(t, c.StashPush(ctx, "away", true))
+	text, _, err := c.ShowStash(ctx, 0)
+	must(t, err)
+	if !strings.Contains(text, "ut.asm") || !strings.Contains(text, "+brk") {
+		t.Fatalf("patch misses the untracked file: %q", text)
+	}
+	old, _, err := c.showStashLegacy(ctx, 0, "stash@{0}")
+	must(t, err)
+	if !strings.Contains(old, "+brk") {
+		t.Fatalf("legacy patch misses the untracked file: %q", old)
+	}
+	names, n, err := c.StashUntracked(ctx, 0)
+	must(t, err)
+	if n != 1 || len(names) != 1 || names[0] != "ut.asm" {
+		t.Fatalf("untracked %v %d", names, n)
+	}
+	// A stash without untracked files has none.
+	write(t, c.Root, "main.asm", "lda #1\n")
+	must(t, c.StashPush(ctx, "tracked", false))
+	if names, n, err = c.StashUntracked(ctx, 0); err != nil || n != 0 || len(names) != 0 {
+		t.Fatalf("tracked stash: %v %d %v", names, n, err)
+	}
+}
+
+func TestStashRefusalFiles(t *testing.T) {
+	msg := "error: Your local changes to the following files would be overwritten by merge:\n\tmain.asm\n\tsrc/a b.asm\nPlease commit your changes or stash them before you merge.\nut.asm already exists, no checkout\nut.asm already exists, no checkout"
+	got := StashRefusalFiles(msg, 10)
+	if len(got) != 3 || got[0] != "main.asm" || got[1] != "src/a b.asm" || got[2] != "ut.asm" {
+		t.Fatalf("files %v", got)
+	}
+	if got := StashRefusalFiles(msg, 2); len(got) != 2 {
+		t.Fatalf("not bounded: %v", got)
+	}
+	if got := StashRefusalFiles("\t"+strings.Repeat("x", 400), 5); len(got) != 0 {
+		t.Fatalf("long name taken: %v", got)
+	}
+}

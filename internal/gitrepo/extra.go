@@ -180,19 +180,109 @@ func (c *Client) StashPop(ctx context.Context, i int) error { return c.stashOp(c
 // StashDrop deletes an entry.
 func (c *Client) StashDrop(ctx context.Context, i int) error { return c.stashOp(ctx, "drop", i) }
 
-// ShowStash returns the patch of a stash entry (the stat and the diff).
+// maxStashUntracked bounds the list of untracked files read from a stash.
+const maxStashUntracked = 200
+
+// StashUntracked lists the untracked files a stash entry holds (the tree of
+// its third parent), at most maxStashUntracked of them; n is the full count
+// when it fits the read. An entry without untracked files gives none.
+func (c *Client) StashUntracked(ctx context.Context, i int) (names []string, n int, err error) {
+	ref, err := stashRef("show", i)
+	if err != nil {
+		return nil, 0, err
+	}
+	third := ref + "^3"
+	if _, err := c.Run(ctx, RunOpts{ReadOnly: true, Limit: 1 << 10}, "rev-parse", "--verify", "--quiet", third); err != nil {
+		if IsKind(err, KindCanceled) || IsKind(err, KindTimeout) {
+			return nil, 0, err
+		}
+		return nil, 0, nil // no third parent: nothing untracked
+	}
+	res, err := c.Run(ctx, RunOpts{ReadOnly: true, Limit: 256 << 10}, "ls-tree", "-r", "--name-only", "-z", third)
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, f := range strings.Split(string(res.Stdout), "\x00") {
+		if f == "" {
+			continue
+		}
+		n++
+		if len(names) < maxStashUntracked {
+			names = append(names, Printable(f))
+		}
+	}
+	return names, n, nil
+}
+
+// ShowStash returns the patch of a stash entry (the stat and the diff),
+// untracked files included. Git older than 2.32 has no --include-untracked
+// for stash show; then the untracked part is read from the third parent.
 func (c *Client) ShowStash(ctx context.Context, i int) (string, bool, error) {
 	ref, err := stashRef("show", i)
 	if err != nil {
 		return "", false, err
 	}
+	args := append([]string{"stash", "show", "--stat", "-p", "--include-untracked"}, diffFlags...)
+	args = append(args, ref, "--")
+	res, err := c.Run(ctx, RunOpts{Limit: MaxDiffBytes, ReadOnly: true}, args...)
+	if err == nil {
+		return Printable2(res.Stdout), res.Truncated, nil
+	}
+	if IsKind(err, KindCanceled) || IsKind(err, KindTimeout) {
+		return "", false, err
+	}
+	// The option is unknown to this git: tracked part, then the untracked tree.
+	return c.showStashLegacy(ctx, i, ref)
+}
+
+func (c *Client) showStashLegacy(ctx context.Context, i int, ref string) (string, bool, error) {
 	args := append([]string{"stash", "show", "--stat", "-p"}, diffFlags...)
 	args = append(args, ref, "--")
 	res, err := c.Run(ctx, RunOpts{Limit: MaxDiffBytes, ReadOnly: true}, args...)
 	if err != nil {
 		return "", false, err
 	}
-	return Printable2(res.Stdout), res.Truncated, nil
+	text, trunc := Printable2(res.Stdout), res.Truncated
+	names, _, err := c.StashUntracked(ctx, i)
+	if err != nil || len(names) == 0 || trunc {
+		return text, trunc, nil
+	}
+	sargs := append([]string{"show", "--format=", "--stat", "-p"}, diffFlags...)
+	sargs = append(sargs, ref+"^3", "--")
+	r2, err := c.Run(ctx, RunOpts{Limit: MaxDiffBytes, ReadOnly: true}, sargs...)
+	if err != nil {
+		return text, trunc, nil
+	}
+	return text + Printable2(r2.Stdout), r2.Truncated, nil
+}
+
+// StashRefusalFiles reads the file names out of the text git gives when
+// stash apply or pop refuses ("would be overwritten by merge", "already
+// exists, no checkout"). At most limit names, each capped; the text is taken
+// as untrusted.
+func StashRefusalFiles(msg string, limit int) []string {
+	var out []string
+	add := func(f string) {
+		f = strings.TrimSpace(f)
+		if f == "" || len(f) > 300 || len(out) >= limit {
+			return
+		}
+		for _, o := range out {
+			if o == f {
+				return
+			}
+		}
+		out = append(out, Printable(f))
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(msg, "\r\n", "\n"), "\n") {
+		switch {
+		case strings.HasPrefix(line, "\t") || strings.HasPrefix(line, "    "):
+			add(line)
+		case strings.HasSuffix(line, " already exists, no checkout"):
+			add(strings.TrimSuffix(line, " already exists, no checkout"))
+		}
+	}
+	return out
 }
 
 func (c *Client) stashOp(ctx context.Context, op string, i int) error {
