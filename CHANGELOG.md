@@ -106,6 +106,7 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 
 ### Fixed
 
+- The Tools and Settings windows stay inside a low window, as the question box does: the Tools log shortens, then the list, then the body scrolls (wheel; a focused field scrolls into view) and the buttons stay in the box. The toast stays clear of them.
 - A file closed after the Vim mode was on is freed at once. Before, its text and undo history could stay in memory until a later frame (the input router kept the closed editor in arrays it reuses).
 - Picture editors (charset, sprites, bitmap, tile map and the rest): Save, Undo and then a new edit now leaves the tab marked as changed, so closing, Save All and Build no longer skip it.
 - Edit > Undo and Redo follow the shown tab and the keyboard: off for a text tab with nothing to undo, on in hex, picture and disk tabs that can undo, and for the Effects editor or the memory editor only while one of them has the keyboard; the code editor undoes the code even with the Effects panel up.
