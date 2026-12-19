@@ -92,14 +92,13 @@ the owner and record the decision here; do not break the rule silently.
    explorer and the Find in Files results are exceptions by IDE convention:
    a single click opens the file or the hit. So are the viewer-like tables of
    the debug dock, which jump on one click and say so in the manual: the
-   symbols around PC in the Variables tab, the Raster timeline, the profiler
-   timeline stages, and the cells of the
-   Disassembly and Memory views.
+   symbols around PC in the Variables tab, the Raster timeline (its stages
+   and routine rows), and the cells of the Disassembly and Memory views.
    The command palette, the quick pickers and the cells of the Breakpoints
    tab also act on one click, by convention, like buttons and fields. The
    Rewind tab does not: a click selects a point, a double click or Enter
-   restores the machine. So does the Frame X-ray table: a click selects a
-   cell, Enter or a double click opens its source.
+   restores the machine. The Frame X-ray table does not either: a click
+   selects a cell, Enter or a double click opens its source.
 4. Screen readers get names, roles and states for every new control.
 
 ## 7. Fast and light
