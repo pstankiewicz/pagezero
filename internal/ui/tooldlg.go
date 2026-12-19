@@ -728,7 +728,44 @@ func (s *state) layoutTool(gtx layout.Context) {
 		}
 		rowsH += rowHs[i] + gtx.Dp(2)
 	}
-	fixed := 2*pad + titleH + gap + rowsH + gap + lineH + gap + gap + btnH
+	brows := 1
+	type btn struct {
+		label string
+		tag   *hit
+		act   func()
+	}
+	btns := []btn{
+		{s.tr.T("tool_insert"), &td.bIns, s.toolInsert},
+		{s.tr.T("tool_copy"), &td.bCopy, s.toolCopy},
+		{s.tr.T("btn_close"), &td.bClose, s.closeTool},
+	}
+	if td.kind == "calc" {
+		cp := func(i int) func() {
+			return func() { s.toolCopyText(func(d *toolDlg) string { return d.copies[i] }) }
+		}
+		btns = []btn{
+			{s.tr.T("tool_insert_plain"), &td.bIns, s.toolInsert},
+			{s.tr.T("calc_copy_hex"), &td.bCopy, cp(0)},
+			{s.tr.T("calc_copy_dec"), &td.bCopyDec, cp(1)},
+			{s.tr.T("calc_copy_bin"), &td.bCopyBin, cp(2)},
+			{s.tr.T("btn_close"), &td.bClose, s.closeTool},
+		}
+	}
+	type placed struct{ r image.Rectangle }
+	bp := make([]placed, len(btns))
+	{
+		bx, brow := 0, 0
+		for i, b := range btns {
+			w := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(16)
+			if bx > 0 && bx+w > innerW {
+				bx, brow = 0, brow+1
+			}
+			bp[i].r = image.Rect(bx, brow*(btnH+gap), bx+w, brow*(btnH+gap)+btnH)
+			bx += w + gap
+			brows = brow + 1
+		}
+	}
+	fixed := 2*pad + titleH + gap + rowsH + gap + lineH + gap + gap + brows*btnH + (brows-1)*gap
 	if len(td.swatch) > 0 {
 		fixed += gtx.Dp(24) + gap
 	}
@@ -843,35 +880,10 @@ func (s *state) layoutTool(gtx layout.Context) {
 		s.monoText(gtx, image.Pt(x0, y), td.out[i], monoSp, tok().Text, innerW)
 		y += lineH
 	}
-	y = box.Max.Y - pad - btnH
-	bx := x0
-	type btn struct {
-		label string
-		tag   *hit
-		act   func()
-	}
-	btns := []btn{
-		{s.tr.T("tool_insert"), &td.bIns, s.toolInsert},
-		{s.tr.T("tool_copy"), &td.bCopy, s.toolCopy},
-		{s.tr.T("btn_close"), &td.bClose, s.closeTool},
-	}
-	if td.kind == "calc" {
-		cp := func(i int) func() {
-			return func() { s.toolCopyText(func(d *toolDlg) string { return d.copies[i] }) }
-		}
-		btns = []btn{
-			{s.tr.T("tool_insert_plain"), &td.bIns, s.toolInsert},
-			{s.tr.T("calc_copy_hex"), &td.bCopy, cp(0)},
-			{s.tr.T("calc_copy_dec"), &td.bCopyDec, cp(1)},
-			{s.tr.T("calc_copy_bin"), &td.bCopyBin, cp(2)},
-			{s.tr.T("btn_close"), &td.bClose, s.closeTool},
-		}
-	}
-	for _, b := range btns {
-		bw := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(16)
-		r := image.Rect(bx, y, bx+bw, y+btnH)
+	// The buttons wrap into rows when the box is narrow (ux-principles 5.3).
+	for i, b := range btns {
+		r := bp[i].r.Add(image.Pt(x0, box.Max.Y-pad-brows*btnH-(brows-1)*gap))
 		s.ringDialogBtn(gtx, &td.ring, b.tag, r, b.label, bodySp, b.tag == &td.bIns && td.kind != "calc" || b.tag == &td.bCopy && td.kind == "calc", b.act)
-		bx += bw + gap
 		if s.td == nil {
 			return
 		}

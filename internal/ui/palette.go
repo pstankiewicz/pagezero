@@ -29,10 +29,11 @@ import (
 // so a long query costs nothing.
 
 const (
-	palRows   = 12
-	palRowDp  = 26
-	palTextSp = unit.Sp(13)
-	palMax    = 60 // results kept
+	palRows    = 12
+	palMinRows = 3 // the fewest rows a low window shows
+	palRowDp   = 26
+	palTextSp  = unit.Sp(13)
+	palMax     = 60 // results kept
 )
 
 type palItem struct {
@@ -63,6 +64,8 @@ type palette struct {
 	scrim  hit
 	box    hit
 	hits   [palRows]*hit
+	boxed  image.Rectangle // the box of the last frame
+	vis    int             // the rows the last frame could show at most
 	idx    *ide.FileIndex
 	titles []string      // translated titles of the commands in cmds
 	cats   []string      // their categories shown in front ("" for none)
@@ -292,6 +295,10 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		return
 	}
 	win := gtx.Constraints.Max
+	// The rows that show at once: all of them, fewer in a low window, so the
+	// box (input, rows, count or hint line) stays in the window and the
+	// selection is never off screen (B41-P4).
+	vis := min(max((win.Y-gtx.Dp(40)-gtx.Dp(8)-gtx.Dp(36)-gtx.Dp(4)-2*gtx.Dp(palRowDp))/max(gtx.Dp(palRowDp), 1), palMinRows), palRows)
 	// A click outside closes it.
 	for _, pe := range area(gtx, &p.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault) {
 		if pe.Kind == pointer.Press {
@@ -349,9 +356,9 @@ func (s *state) layoutPalette(gtx layout.Context) {
 			p.preSel = 0
 			p.sel = min(p.sel+1, max(len(p.items)-1, 0))
 		case key.NamePageUp:
-			p.sel = max(p.sel-palRows, 0)
+			p.sel = max(p.sel-vis, 0)
 		case key.NamePageDown:
-			p.sel = min(p.sel+palRows, max(len(p.items)-1, 0))
+			p.sel = min(p.sel+vis, max(len(p.items)-1, 0))
 		}
 	}
 	for {
@@ -388,14 +395,14 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	if p.sel < p.top {
 		p.top = p.sel
 	}
-	if p.sel >= p.top+palRows {
-		p.top = p.sel - palRows + 1
+	if p.sel >= p.top+vis {
+		p.top = p.sel - vis + 1
 	}
 
 	rowH, pad := gtx.Dp(palRowDp), gtx.Dp(10)
 	inputH := gtx.Dp(36)
 	boxW := min(gtx.Dp(580), win.X-2*gtx.Dp(20))
-	nrows := min(len(p.items), palRows)
+	nrows := min(len(p.items), vis)
 	if nrows == 0 {
 		nrows = 1 // the "no results" row
 	}
@@ -416,12 +423,13 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	}
 	// A list with more rows than fit says so: a scroll bar, and for the
 	// lists without a hint line (snippets, references) a count (B19-N3).
-	more := len(p.items) > palRows
+	more := len(p.items) > vis
 	countRow := more && !hintRow
 	if countRow {
 		boxH += rowH
 	}
 	box := image.Rect((win.X-boxW)/2, gtx.Dp(40), (win.X+boxW)/2, gtx.Dp(40)+boxH)
+	p.boxed, p.vis = box, vis
 	wheel := func(pe pointer.Event) {
 		if pe.Kind != pointer.Scroll || len(p.items) == 0 {
 			return
@@ -430,8 +438,8 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		if step == 0 && pe.Scroll.Y != 0 {
 			step = int(sign(pe.Scroll.Y))
 		}
-		p.top = min(max(p.top+step, 0), max(len(p.items)-palRows, 0))
-		p.sel = min(max(p.sel, p.top), p.top+palRows-1)
+		p.top = min(max(p.top+step, 0), max(len(p.items)-vis, 0))
+		p.sel = min(max(p.sel, p.top), p.top+vis-1)
 	}
 	for _, pe := range areaS(gtx, &p.box, box, pointer.Press|pointer.Scroll, pointer.CursorDefault, s.dlgSem(s.tr.T("a11y_palette"))) {
 		wheel(pe)
@@ -552,14 +560,14 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		// The scroll bar at the right edge of the rows.
 		trackTop := box.Min.Y + inputH
 		trackH := y - trackTop
-		thumbH := max(trackH*palRows/len(p.items), gtx.Dp(16))
-		thumbY := trackTop + (trackH-thumbH)*p.top/max(len(p.items)-palRows, 1)
+		thumbH := max(trackH*vis/len(p.items), gtx.Dp(16))
+		thumbY := trackTop + (trackH-thumbH)*p.top/max(len(p.items)-vis, 1)
 		bx := box.Max.X - gtx.Dp(6)
 		kit.FillRRect(gtx.Ops, image.Rect(bx, trackTop, bx+gtx.Dp(3), y), gtx.Dp(2), tok().Selection)
 		kit.FillRRect(gtx.Ops, image.Rect(bx, thumbY, bx+gtx.Dp(3), thumbY+thumbH), gtx.Dp(2), tok().TextSecondary)
 	}
 	if countRow {
-		last := min(p.top+palRows, len(p.items))
+		last := min(p.top+vis, len(p.items))
 		s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, tabTextSp, rowH)), s.tr.TF("palette_count", map[string]any{"From": p.top + 1, "To": last, "Total": len(p.items)}), tabTextSp, tok().TextSecondary, box.Dx()-2*pad)
 		y += rowH
 	}

@@ -403,7 +403,11 @@ func (s *state) layoutModal(gtx layout.Context) {
 	}()
 	// A cue under a message with more text below the box.
 	if m.msgTop < md.Size.Y-msgH {
+		// With choice rows Up and Down move the rows; only PageDown scrolls.
 		cue := s.tr.T("modal_more")
+		if len(m.opts) > 0 {
+			cue = s.tr.T("modal_more_opts")
+		}
 		cy := box.Min.Y + pad + titleH + gap + msgH - rowH
 		fill(gtx, image.Rect(box.Min.X+pad, cy, box.Max.X-pad, cy+rowH), tok().Overlay)
 		s.drawText(gtx, image.Pt(box.Min.X+pad, cy+s.vcenter(gtx, bodySp, rowH)), cue, bodySp, tok().Accent, innerW)
