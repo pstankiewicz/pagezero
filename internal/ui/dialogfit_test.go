@@ -51,13 +51,19 @@ func TestDialogsFitTheMinimumWindow(t *testing.T) {
 			h.s.showModal("Question", long, modalBtn{label: "OK", act: func() {}, def: true}, modalBtn{label: "Cancel", cancel: true})
 		}},
 		{"disk-form", relRigHarness, func(h *harness) { h.s.diskNewREL(h.s.disk.cur) }},
-		{"disk-records", relRigHarness, func(h *harness) {
+		// The REL file is made first, so the disk tab behind the box already
+		// shows its buttons for a selected file when the shell map is taken.
+		{"disk-records", func(t *testing.T) *harness {
+			h := relRigHarness(t)
 			h.s.diskNewREL(h.s.disk.cur)
 			h.frame()
 			h.s.disk.rel.form[0].SetText("REC")
 			h.s.disk.rel.form[1].SetText("254")
 			h.s.relFormCreate()
-		}},
+			h.s.closeRecords()
+			h.frame()
+			return h
+		}, func(h *harness) { h.s.diskRecords(h.s.disk.rel.t) }},
 	}
 	for _, size := range []image.Point{{windowMinWidthDp, windowMinHeightDp}, {windowWidthDp, windowHeightDp}} {
 		for _, lang := range []string{"en", "pl"} {
@@ -99,9 +105,6 @@ func TestDialogsFitTheMinimumWindow(t *testing.T) {
 						t.Errorf("%s: toast %v covers the box %v", name, u.rect, box)
 					}
 					for _, n := range h.semNodes() {
-						if strings.HasPrefix(d.name, "disk") {
-							break // the disk tab under the box changes its own buttons
-						}
 						b := n.Desc.Bounds
 						if n.Desc.Class != semantic.Button || b.Empty() || !b.Overlaps(box) || b.In(box) {
 							continue

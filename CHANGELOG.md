@@ -180,6 +180,8 @@ PageZero 1.5 opens the IDE to other tools and adds new ways to look at your code
 - The Insert example and Encyclopedia buttons of the help are reached with Tab and pressed with Enter or Space.
 - The INC help example shows its counter in the border colour, and its text says what a run leaves (`lo` is 1, the border white).
 - Manual: the contents lists every section and subsection, and the debugger subsections are numbered 11.1 to 11.3.
+- Replace in Files and Rename Symbol on files that are not open now write like Save: a file with another hard link stays linked (both names show the new text), the owner is kept, a symlink is followed and kept, and long file names work. A leftover from a crash is a `.name.pagezero-*` temp file, as with Save.
+- The completion list in a low editor pane (for example with a bottom panel open) shows only as many rows as fit on the larger side of the cursor line, so no row is cut off. The selection stays in the rows you see, and Enter never takes an item you cannot see.
 
 ## [1.4.0] - 2026-12-15
 
