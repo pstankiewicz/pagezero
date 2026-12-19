@@ -90,3 +90,4 @@ history of this file.
 - audit 37 fixed and merged at 81e38054 (Rewind by point ID, stash clash pre-check, palette golden test, PETSCII cell, Win+/Super+).
 - audit 38 fixed and merged at 670687f6 (Abort keeps copies, stash conflict/clash, memory undo, Edit Undo by focus, palette enabled-first, toast above Tools).
 - audit 39 fixed and merged at 9a45fcfd (HVSC click, timeline keys, Undo owner, memory write questions and undo, rebase Abort replayed commits, honest Abort copies).
+- audit 40 fixed and merged at 2fed2ebf (A green; timeline selection, git note tail, Tools/Settings capped, modal keys, ordered memory writes, in-place save for hard links, Gio focus-tag patch).
