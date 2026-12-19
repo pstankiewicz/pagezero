@@ -164,6 +164,7 @@ func (s *state) gitTagShow() {
 type stashCheck struct {
 	st        *gitrepo.Status
 	untracked int
+	clashes   []string // untracked files of the stash that exist already
 }
 
 // maxStashFilesShown bounds the file names a refused stash puts in a message.
@@ -213,13 +214,27 @@ func (s *state) gitStashOp(op string) {
 		if err != nil {
 			return nil, err
 		}
-		return stashCheck{st: st, untracked: n}, nil
+		clashes, err := c.StashClashes(ctx, idx, maxStashFilesShown+1)
+		if err != nil {
+			return nil, err
+		}
+		return stashCheck{st: st, untracked: n, clashes: clashes}, nil
 	}, func(v any) {
 		chk, _ := v.(stashCheck)
 		if chk.st == nil {
 			return
 		}
 		gp.st = chk.st
+		if len(chk.clashes) > 0 {
+			// Git would apply the tracked part and then refuse: do not start.
+			d := map[string]any{"Files": joinShown(chk.clashes)}
+			msg := s.tr.TF("git_stash_clash_apply", d)
+			if op == "pop" {
+				msg = s.tr.TF("git_stash_clash_pop", d)
+			}
+			s.gitNote(msg, true)
+			return
+		}
 		if chk.st.Clean() {
 			run()
 			return
@@ -238,6 +253,16 @@ func (s *state) gitStashOp(op string) {
 	})
 }
 
+// joinShown joins at most maxStashFilesShown names, with ", ..." after them
+// when there are more.
+func joinShown(files []string) string {
+	list := strings.Join(files[:min(len(files), maxStashFilesShown)], ", ")
+	if len(files) > maxStashFilesShown {
+		list += ", ..."
+	}
+	return list
+}
+
 // stashRefusal turns the refusal of a stash Apply or Pop into an error that
 // names the files in the way (bounded, parsed from what git said); any other
 // error stays as it is.
@@ -250,11 +275,7 @@ func stashRefusal(err error, op string) error {
 	if len(files) == 0 {
 		return err
 	}
-	list := strings.Join(files[:min(len(files), maxStashFilesShown)], ", ")
-	if len(files) > maxStashFilesShown {
-		list += ", ..."
-	}
-	return &gitrepo.Error{Op: ge.Op, Kind: ge.Kind, Code: ge.Code, Reason: "stash_files:" + op, Msg: list}
+	return &gitrepo.Error{Op: ge.Op, Kind: ge.Kind, Code: ge.Code, Reason: "stash_files:" + op, Msg: joinShown(files)}
 }
 
 // ---- hunks and lines ----

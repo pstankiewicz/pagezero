@@ -3,6 +3,8 @@ package gitrepo
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -187,31 +189,71 @@ const maxStashUntracked = 200
 // its third parent), at most maxStashUntracked of them; n is the full count
 // when it fits the read. An entry without untracked files gives none.
 func (c *Client) StashUntracked(ctx context.Context, i int) (names []string, n int, err error) {
-	ref, err := stashRef("show", i)
+	all, err := c.stashThirdNames(ctx, i)
 	if err != nil {
 		return nil, 0, err
 	}
-	third := ref + "^3"
-	if _, err := c.Run(ctx, RunOpts{ReadOnly: true, Limit: 1 << 10}, "rev-parse", "--verify", "--quiet", third); err != nil {
-		if IsKind(err, KindCanceled) || IsKind(err, KindTimeout) {
-			return nil, 0, err
-		}
-		return nil, 0, nil // no third parent: nothing untracked
-	}
-	res, err := c.Run(ctx, RunOpts{ReadOnly: true, Limit: 256 << 10}, "ls-tree", "-r", "--name-only", "-z", third)
-	if err != nil {
-		return nil, 0, err
-	}
-	for _, f := range strings.Split(string(res.Stdout), "\x00") {
-		if f == "" {
-			continue
-		}
-		n++
+	for _, f := range all {
 		if len(names) < maxStashUntracked {
 			names = append(names, Printable(f))
 		}
 	}
-	return names, n, nil
+	return names, len(all), nil
+}
+
+// stashThirdNames reads the raw names of the third parent's tree of a stash
+// entry (its untracked files), none when there is no third parent.
+func (c *Client) stashThirdNames(ctx context.Context, i int) ([]string, error) {
+	ref, err := stashRef("show", i)
+	if err != nil {
+		return nil, err
+	}
+	third := ref + "^3"
+	if _, err := c.Run(ctx, RunOpts{ReadOnly: true, Limit: 1 << 10}, "rev-parse", "--verify", "--quiet", third); err != nil {
+		if IsKind(err, KindCanceled) || IsKind(err, KindTimeout) {
+			return nil, err
+		}
+		return nil, nil // no third parent: nothing untracked
+	}
+	res, err := c.Run(ctx, RunOpts{ReadOnly: true, Limit: 256 << 10}, "ls-tree", "-r", "--name-only", "-z", third)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, f := range strings.Split(string(res.Stdout), "\x00") {
+		if f != "" {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+// maxStashClashChecks bounds how many untracked names of a stash are looked
+// up in the working tree.
+const maxStashClashChecks = 5000
+
+// StashClashes lists, at most limit of them, the untracked files of a stash
+// entry that already exist in the working tree: git refuses to put them back
+// and has by then applied the tracked part. Names that would leave the
+// repository are skipped.
+func (c *Client) StashClashes(ctx context.Context, i, limit int) ([]string, error) {
+	all, err := c.stashThirdNames(ctx, i)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for k, f := range all {
+		if k >= maxStashClashChecks || len(out) >= limit {
+			break
+		}
+		if !filepath.IsLocal(filepath.FromSlash(f)) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(c.Root, filepath.FromSlash(f))); err == nil {
+			out = append(out, Printable(f))
+		}
+	}
+	return out, nil
 }
 
 // ShowStash returns the patch of a stash entry (the stat and the diff),

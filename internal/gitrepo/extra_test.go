@@ -316,3 +316,26 @@ func TestStashRefusalFiles(t *testing.T) {
 		t.Fatalf("long name taken: %v", got)
 	}
 }
+
+func TestStashClashes(t *testing.T) {
+	prog := gitEnv(t)
+	ctx := context.Background()
+	c := newRepo(t, prog)
+	write(t, c.Root, "ut.asm", "brk\n")
+	write(t, c.Root, "sub/ut2.asm", "brk\n")
+	write(t, c.Root, "ut3.asm", "brk\n")
+	must(t, c.StashPush(ctx, "away", true))
+	if got, err := c.StashClashes(ctx, 0, 8); err != nil || len(got) != 0 {
+		t.Fatalf("clean tree: %v %v", got, err)
+	}
+	write(t, c.Root, "ut.asm", "mine\n")
+	write(t, c.Root, "sub/ut2.asm", "mine\n")
+	got, err := c.StashClashes(ctx, 0, 8)
+	must(t, err)
+	if len(got) != 2 || got[0] != "sub/ut2.asm" && got[1] != "sub/ut2.asm" {
+		t.Fatalf("clashes %v", got)
+	}
+	if got, _ = c.StashClashes(ctx, 0, 1); len(got) != 1 {
+		t.Fatalf("limit: %v", got)
+	}
+}
