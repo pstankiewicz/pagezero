@@ -482,6 +482,9 @@ func (d *debugUI) timelineFor(tl *profiler.Timeline, gen uint64) *timelineView {
 		return v
 	}
 	v = &timelineView{tl: tl, gen: gen, frame: d.tlFrame, spans: tl.Spans(d.tlFrame), stats: tl.Stats(d.tlFrame)}
+	// A selected row belongs to one list of routines: another frame, a new
+	// capture or a clear starts without a selection.
+	d.sel[tabTimeline], d.top[tabTimeline] = 0, 0
 	d.tlView = v
 	return v
 }
@@ -618,10 +621,8 @@ func (s *state) timelineKey(n key.Name) bool {
 	switch n {
 	case key.NameLeftArrow:
 		d.tlStep(-1, len(tl.Frames))
-		d.sel[tabTimeline] = 0
 	case key.NameRightArrow:
 		d.tlStep(1, len(tl.Frames))
-		d.sel[tabTimeline] = 0
 	case key.NameUpArrow, key.NameDownArrow:
 		v := d.timelineFor(tl, s.keep.tlGen)
 		if len(v.stats) == 0 {
@@ -646,6 +647,9 @@ func (s *state) timelineKey(n key.Name) bool {
 		v := d.timelineFor(tl, s.keep.tlGen)
 		if sel := d.sel[tabTimeline] - 1; sel >= 0 && sel < len(v.stats) {
 			s.showRoutine(v.stats[sel].Routine)
+		} else if len(v.stats) > 0 {
+			// Nothing selected: Enter selects the first row; the next Enter opens it.
+			d.sel[tabTimeline] = min(d.top[tabTimeline], len(v.stats)-1) + 1
 		}
 	default:
 		return false
