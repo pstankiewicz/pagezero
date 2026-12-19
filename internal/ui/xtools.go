@@ -806,7 +806,13 @@ func (s *state) layoutTools(gtx layout.Context) {
 		pathRow = btnH + gap
 	}
 	chrome := pad + s.textH(gtx, titleSp) + gap + btnH + gap + gap + len(details)*lineH + gap + pathRow + (brow+1)*(btnH+gap) + lineH + gap + logH + pad
-	x.room = min(max((win.Y-chrome-gtx.Dp(24))/max(rowH, 1), 3), xtVisible)
+	// Three rows at least; with a toast on screen one, so in a low window
+	// the box stays above the toast and its buttons stay free (B38-R2).
+	minRows := 3
+	if s.toastReserve(gtx) > 0 {
+		minRows = 1
+	}
+	x.room = min(max((win.Y-chrome-gtx.Dp(24))/max(rowH, 1), minRows), xtVisible)
 	rows := min(max(len(x.rows), 1), x.room)
 	x.scrollToSel()
 	boxH := chrome + rows*rowH
