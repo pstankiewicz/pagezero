@@ -147,3 +147,59 @@ func TestMemUndoDroppedOnRewindRestore(t *testing.T) {
 		t.Fatal("Undo is still on after a restore")
 	}
 }
+
+// Undo of a write in the I/O area says the value written back is the one
+// that was read, which may differ for a register.
+func TestMemUndoIONoteForRegisters(t *testing.T) {
+	r := memRig(t)
+	r.s.dbg.memAddr = 0xDC00
+	r.s.dbg.memMoved = true
+	r.waitFor("memory at $DC00", func() bool { return r.s.dbg.have && r.s.dbg.snap.Mem.Addr == 0xDC00 })
+	r.s.memPut(0xDC0D, []byte{0x7F})
+	r.s.memUndo(false)
+	if !strings.Contains(r.s.dbg.me.msg, "$DC0D") || !strings.Contains(r.s.dbg.me.msg, "register") {
+		t.Fatalf("message %q", r.s.dbg.me.msg)
+	}
+	// RAM carries no such note.
+	r.s.memPut(0x0802, []byte{1})
+	r.s.memUndo(false)
+	if strings.Contains(r.s.dbg.me.msg, "register") {
+		t.Fatalf("note on RAM: %q", r.s.dbg.me.msg)
+	}
+}
+
+// The message of an Undo asks for one redraw when it expires, so it goes
+// away without input.
+func TestMemMessageWakesWindowAtExpiry(t *testing.T) {
+	r := memRig(t)
+	old := memMsgFor
+	memMsgFor = 30 * time.Millisecond
+	defer func() { memMsgFor = old }()
+	woke := make(chan struct{}, 4)
+	r.s.wake = func() {
+		select {
+		case woke <- struct{}{}:
+		default:
+		}
+	}
+	r.s.memSay("hello")
+	select {
+	case <-woke:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no redraw at expiry")
+	}
+	if r.s.dbgMessage() == "hello" {
+		t.Fatal("message still shown after expiry")
+	}
+}
+
+// The Memory header says the tab edits the CPU view.
+func TestMemHeaderHintIsLocalised(t *testing.T) {
+	r := memRig(t)
+	for _, k := range []string{"dbg_mem_hint", "dbg_mem_rw_ask", "dbg_mem_noundo_ask"} {
+		if r.s.tr.T(k) == k {
+			t.Fatalf("%s has no text", k)
+		}
+	}
+	r.frame()
+}

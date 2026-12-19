@@ -31,19 +31,23 @@ type memEdit struct {
 	// undo and redo are the memory edits of this session, newest last.
 	undo, redo []memStep
 	// pend are the writes sent since the panel last read the memory.
-	pend []memStep
-	msg        string // what the last Undo or Redo did; a new edit, click or stop, or a few seconds, clear it
-	msgAt      time.Time
+	pend  []memStep
+	msg   string // what the last Undo or Redo did; a new edit, click or stop, or a few seconds, clear it
+	msgAt time.Time
+	timer *time.Timer // wakes the window once, when the message expires
 }
 
 // memMsgFor is how long the message of an Undo or Redo is shown.
-const memMsgFor = 6 * time.Second
+var memMsgFor = 6 * time.Second
 
 // stale drops the steps and the message: the machine has moved on (the
 // program ran, stepped or was restarted), so the old bytes may no longer be
 // the ones the program left.
 func (e *memEdit) stale() {
 	e.undo, e.redo, e.pend, e.msg = nil, nil, nil, ""
+	if e.timer != nil {
+		e.timer.Stop()
+	}
 }
 
 // addPend notes a write the panel has not read back yet. The list is bounded:
@@ -53,6 +57,20 @@ func (e *memEdit) addPend(addr uint16, data []byte) {
 		e.pend = nil
 	}
 	e.pend = append(e.pend, memStep{addr: addr, new: data})
+}
+
+// memSay shows a message of the memory editor for memMsgFor and asks for one
+// redraw when it expires (one timer, no polling), so it disappears without
+// input.
+func (s *state) memSay(msg string) {
+	e := &s.dbg.me
+	e.msg, e.msgAt = msg, time.Now()
+	if e.timer != nil {
+		e.timer.Stop()
+	}
+	if wake := s.wake; wake != nil {
+		e.timer = time.AfterFunc(memMsgFor+50*time.Millisecond, wake)
+	}
 }
 
 // memStep is one memory write: the bytes before and after it.
@@ -184,7 +202,7 @@ func (s *state) memSend(addr uint16, data, old []byte, after func()) {
 			e.undo = e.undo[len(e.undo)-memUndoMax:]
 		}
 	} else {
-		e.msg, e.msgAt = s.tr.T("dbg_mem_not_undoable"), time.Now()
+		s.memSay(s.tr.T("dbg_mem_not_undoable"))
 	}
 	e.addPend(addr, data)
 	dbg.WriteMemory(addr, data)
@@ -241,12 +259,16 @@ func (s *state) memUndo(redo bool) {
 		hex = append(hex, fmt.Sprintf("$%02X", b))
 	}
 	args := map[string]any{"Addr": fmt.Sprintf("$%04X", st.addr), "Val": strings.Join(hex, " ")}
+	msg := s.tr.TF("dbg_mem_undone", args)
 	if redo {
-		e.msg = s.tr.TF("dbg_mem_redone", args)
-	} else {
-		e.msg = s.tr.TF("dbg_mem_undone", args)
+		msg = s.tr.TF("dbg_mem_redone", args)
 	}
-	e.msgAt = time.Now()
+	if st.addr <= 0xDFFF && int(st.addr)+len(data) > 0xD000 {
+		// Registers do not always read back what they hold, so the bytes
+		// written back may not restore the register.
+		msg += s.tr.T("dbg_mem_io_note")
+	}
+	s.memSay(msg)
 	e.half = false
 	if e.on {
 		s.memMove(int(st.addr))
