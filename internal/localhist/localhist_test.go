@@ -207,6 +207,28 @@ func TestDamagedIndexKeepsOlderVersions(t *testing.T) {
 	}
 }
 
+// A missing index.json with blobs left must not make the next save delete
+// the older versions; nothing was damaged, so nothing is reported.
+func TestMissingIndexKeepsOlderVersions(t *testing.T) {
+	s := newStore(t)
+	k := Key("", "/a/b.asm")
+	for _, txt := range []string{"one", "two", "three"} {
+		s.Add(k, "b", []byte(txt), ActionSave)
+		s.Wait()
+	}
+	if err := os.Remove(filepath.Join(s.dir, k, indexName)); err != nil {
+		t.Fatal(err)
+	}
+	s.Add(k, "b", []byte("four"), ActionSave)
+	s.Wait()
+	if n := len(s.Versions(k)); n != 4 {
+		t.Fatalf("%d versions, want 4", n)
+	}
+	if s.TakeDamaged() {
+		t.Error("a missing index is not damage")
+	}
+}
+
 func TestDamagedBlob(t *testing.T) {
 	s := newStore(t)
 	k := Key("", "/a/b.asm")

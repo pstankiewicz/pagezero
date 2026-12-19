@@ -407,15 +407,16 @@ func dropUnreferenced(dir string, idx *diskIndex) int64 {
 	return n
 }
 
-// loadIndexLocked reads the index of dir; a missing or damaged index is an
-// empty one. Entries with a bad hash, size or time are dropped, and so are
+// loadIndexLocked reads the index of dir; a missing index is rebuilt
+// silently from the blobs, a damaged one with a report. Entries with a bad hash, size or time are dropped, and so are
 // those whose blob is gone.
 func (s *Store) loadIndexLocked(dir string) *diskIndex {
 	idx := &diskIndex{V: indexVersion}
 	f, err := os.Open(filepath.Join(dir, indexName))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return idx
+			// Nothing was damaged, but blobs may remain without their index.
+			return s.rebuildFromBlobsLocked(dir, false)
 		}
 		return s.rebuildIndexLocked(dir)
 	}
@@ -465,12 +466,21 @@ func (s *Store) loadIndexLocked(dir string) *diskIndex {
 // per blob whose content matches its name, oldest first by file time. The
 // first time it happens the user is told (TakeDamaged).
 func (s *Store) rebuildIndexLocked(dir string) *diskIndex {
+	return s.rebuildFromBlobsLocked(dir, true)
+}
+
+// rebuildFromBlobsLocked makes the index from the blobs of dir. With damaged
+// set, the old index is kept aside and the user is told; without it (the
+// index is simply missing) the rebuild is silent.
+func (s *Store) rebuildFromBlobsLocked(dir string, damaged bool) *diskIndex {
 	idx := &diskIndex{V: indexVersion}
-	if !s.warned {
-		s.warned, s.damaged = true, true
+	if damaged {
+		if !s.warned {
+			s.warned, s.damaged = true, true
+		}
+		bad := filepath.Join(dir, indexName)
+		_ = os.Rename(bad, bad+".bad")
 	}
-	bad := filepath.Join(dir, indexName)
-	_ = os.Rename(bad, bad+".bad")
 	ents, err := os.ReadDir(dir)
 	if err != nil {
 		return idx

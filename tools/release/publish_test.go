@@ -563,3 +563,21 @@ func TestChangelogListsAreContinuous(t *testing.T) {
 		}
 	}
 }
+
+// The Linux part of the notes names both AppImage files.
+func TestInstallNotesMentionAppImage(t *testing.T) {
+	notes := installNotes("1.2.3")
+	for _, want := range []string{
+		"chmod +x pagezero-1.2.3-linux-x86_64.AppImage",
+		"./pagezero-1.2.3-linux-x86_64.AppImage",
+		"aarch64",
+		"--appimage-extract-and-run",
+	} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("notes lack %q", want)
+		}
+	}
+	if appimageName("1.2.3", "aarch64") == "" || !strings.Contains(appimageName("1.2.3", "x86_64"), "linux-x86_64.AppImage") {
+		t.Error("appimageName changed")
+	}
+}

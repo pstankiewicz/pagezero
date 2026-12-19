@@ -81,6 +81,9 @@ func installNotes(version string) string {
 		code("sudo apt install ./pagezero_"+version+"_amd64.deb"),
 		para("Any distribution:"),
 		code("tar xzf pagezero-"+version+"-linux-amd64.tar.gz", "cd pagezero-"+version+"-linux-amd64", "./pagezero"),
+		para("Or the AppImage (use the aarch64 file on ARM):"),
+		code("chmod +x pagezero-"+version+"-linux-x86_64.AppImage", "./pagezero-"+version+"-linux-x86_64.AppImage"),
+		para("If your system has no FUSE, run the AppImage with `--appimage-extract-and-run`."),
 	), ""))
 	b.WriteString("### Verify the download\n\n")
 	b.WriteString(renderMarkdown(one(
