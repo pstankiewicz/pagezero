@@ -371,3 +371,26 @@ func TestMacroVimModeRecordsNothing(t *testing.T) {
 	}
 	h.s.setVim(false, false)
 }
+
+func TestWriteMacrosBackupAndNoLeftovers(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "macros.toml")
+	first := []macro.Macro{{Name: "one", Steps: []macro.Step{{Kind: macro.KindText, Text: "a"}}}}
+	second := []macro.Macro{{Name: "two", Steps: []macro.Step{{Kind: macro.KindText, Text: "b"}}}}
+	if err := writeMacros(path, first, true); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := os.ReadFile(path)
+	if err := writeMacros(path, second, true); err != nil {
+		t.Fatal(err)
+	}
+	if bak, _ := os.ReadFile(path + ".bak"); string(bak) != string(old) || len(old) == 0 {
+		t.Errorf("backup %q, want %q", bak, old)
+	}
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		if e.Name() != "macros.toml" && e.Name() != "macros.toml.bak" {
+			t.Errorf("leftover %s", e.Name())
+		}
+	}
+}

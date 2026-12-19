@@ -702,7 +702,9 @@ func (s *state) macroPersist() {
 	})
 }
 
-// writeMacros writes the file atomically (a temporary file renamed over it).
+// writeMacros writes the file through the shared safe writer (temp file,
+// fsync, rename; a symlink is followed). The .bak copy of the old text goes
+// the same way, so a failure never leaves a short backup.
 func writeMacros(path string, ms []macro.Macro, backup bool) error {
 	data, err := macro.Encode(ms)
 	if err != nil {
@@ -713,24 +715,16 @@ func writeMacros(path string, ms []macro.Macro, backup bool) error {
 	}
 	if backup {
 		if old, err := os.ReadFile(path); err == nil && len(old) <= 4*macro.MaxFile {
-			_ = os.WriteFile(path+".bak", old, 0o644)
+			_ = fsutil.WriteAtomic(path+".bak", 0o644, func(w io.Writer) error {
+				_, err := w.Write(old)
+				return err
+			})
 		}
 	}
-	tmp, err := fsutil.CreateTemp(filepath.Dir(path), ".macros-*.tmp", path)
-	if err != nil {
+	return fsutil.WriteAtomic(path, 0o644, func(w io.Writer) error {
+		_, err := w.Write(data)
 		return err
-	}
-	_, werr := tmp.Write(data)
-	cerr := tmp.Close()
-	if err := errors.Join(werr, cerr); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	return nil
+	})
 }
 
 // macroProblemPath is the file of a problem of macros.toml.

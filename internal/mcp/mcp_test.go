@@ -821,3 +821,34 @@ func TestRunMissingFolderAndHelp(t *testing.T) {
 		t.Errorf("help: %d %q %q", code, out.String(), errOut.String())
 	}
 }
+
+func TestWriteFileKeepsHardLinkSymlinkAndMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links and permission bits")
+	}
+	r := newRig(t, opts{})
+	r.init()
+	a := filepath.Join(r.root, "a.asm")
+	if err := os.WriteFile(a, []byte("old\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(a, filepath.Join(r.root, "hard.asm")); err != nil {
+		t.Skip("no hard links:", err)
+	}
+	if err := os.Symlink("a.asm", filepath.Join(r.root, "soft.asm")); err != nil {
+		t.Skip("no symlinks:", err)
+	}
+	r.ok("write_file", map[string]any{"path": "a.asm", "content": "new\n"})
+	r.ok("write_file", map[string]any{"path": "soft.asm", "content": "newer\n"})
+	for _, n := range []string{"a.asm", "hard.asm", "soft.asm"} {
+		if b, _ := os.ReadFile(filepath.Join(r.root, n)); string(b) != "newer\n" {
+			t.Errorf("%s = %q", n, b)
+		}
+	}
+	if fi, _ := os.Lstat(filepath.Join(r.root, "soft.asm")); fi.Mode()&os.ModeSymlink == 0 {
+		t.Error("the symlink was replaced")
+	}
+	if fi, _ := os.Stat(a); fi.Mode().Perm() != 0o640 {
+		t.Errorf("mode %v", fi.Mode().Perm())
+	}
+}

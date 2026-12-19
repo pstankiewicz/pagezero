@@ -8,6 +8,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // Limits of binary references.
@@ -349,37 +351,9 @@ func WriteBinary(abs string, ref BinaryRef, data []byte) error {
 	} else {
 		next = append(append([]byte(nil), old[:ref.Skip]...), data...)
 	}
-	return writeAtomic(real, next, fi.Mode().Perm())
-}
-
-func writeAtomic(name string, data []byte, perm os.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(name), ".pagezero-*.tmp")
-	if err != nil {
+	// The shared safe writer keeps a hard link, the owner and a symlink.
+	return fsutil.WriteAtomic(real, fi.Mode().Perm(), func(w io.Writer) error {
+		_, err := w.Write(next)
 		return err
-	}
-	tmpName := tmp.Name()
-	ok := false
-	defer func() {
-		if !ok {
-			tmp.Close()
-			os.Remove(tmpName)
-		}
-	}()
-	if _, err := tmp.Write(data); err != nil {
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmpName, perm); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpName, name); err != nil {
-		return err
-	}
-	ok = true
-	return nil
+	})
 }

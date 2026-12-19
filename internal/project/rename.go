@@ -216,20 +216,11 @@ func RenamePathsIn(root, rel string, keys []string, from, to string) (int, error
 	if n == 0 || len(out) > MaxFileSize || bytes.Equal([]byte(out), data) {
 		return 0, nil
 	}
-	tmp, err := fsutil.CreateTemp(filepath.Dir(name), ".pagezero-*.tmp", name)
-	if err != nil {
-		return 0, err
-	}
-	tn := tmp.Name()
-	_, werr := tmp.WriteString(out)
-	if cerr := tmp.Close(); werr == nil {
-		werr = cerr
-	}
-	if werr == nil {
-		werr = os.Rename(tn, name)
-	}
+	werr := fsutil.WriteAtomic(name, fi.Mode().Perm(), func(w io.Writer) error {
+		_, err := io.WriteString(w, out)
+		return err
+	})
 	if werr != nil {
-		_ = os.Remove(tn)
 		return 0, werr
 	}
 	return n, nil

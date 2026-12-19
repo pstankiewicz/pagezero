@@ -324,35 +324,14 @@ func usesCRLF(b []byte) bool {
 	return i > 0 && b[i-1] == '\r'
 }
 
-// writeAtomic writes data to a temporary file next to path and renames it
-// over path, so a reader sees the old or the new content, never half.
+// writeAtomic writes data through the shared safe writer: a reader sees the
+// old or the new content, never half, and a hard link, the owner, the mode and
+// a symbolic link (one that stays inside the project, see projectPath) are kept.
 func writeAtomic(path string, data []byte) error {
-	f, err := fsutil.CreateTemp(filepath.Dir(path), ".pagezero-*.tmp", path)
-	if err != nil {
+	return fsutil.WriteAtomic(path, 0o644, func(w io.Writer) error {
+		_, err := w.Write(data)
 		return err
-	}
-	name := f.Name()
-	ok := false
-	defer func() {
-		if !ok {
-			_ = f.Close()
-			_ = os.Remove(name)
-		}
-	}()
-	if _, err := f.Write(data); err != nil {
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(name, path); err != nil {
-		return err
-	}
-	ok = true
-	return nil
+	})
 }
 
 // checkProjectFile checks a new pagezero.toml before it is written: it must
