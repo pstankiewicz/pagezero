@@ -3107,8 +3107,8 @@ The one exception is the menu bar on a Mac, which is the system's.
   lists Zbuduj first). A whole word or the start of a word ranks above
   letters taken from several words, and letters scattered inside words alone
   list nothing. A command whose title is, or starts with, what you typed ranks
-  first. A word that names a menu (`git`, `file`, `edit`, `debug`) lists the
-  commands of that menu right after the titles that start with it, and a whole
+  first. A word that names a menu (`git`, `file`, `edit`, `debug`), or its first
+  three or more letters, lists the commands of that menu right after the titles that start with it, and a whole
   word of a File or Edit command ranks like a title start (`rec` finds Open
   Recent, `next` finds Find Next). `d64` finds the disk image commands and `crt`
   finds Build and Run on Ultimate and Send to TeensyROM. A keyword hit ranks
@@ -4040,7 +4040,9 @@ Click the box at the left of a file, or press Space, to stage or unstage it; the
 group button stages or unstages the group, `Git > Stage All Changes` everything.
 Enter or a double click shows the diff of the file in a read-only tab, `O` opens the file and
 compares it with HEAD, Delete discards the change of a file after a confirmation
-(an untracked file is deleted; this cannot be undone). Type a message at the
+(an untracked file is deleted; this cannot be undone, but a copy goes to the
+local history when the file is 2 MB or smaller, and the question says when it
+is not). Type a message at the
 right and press `Commit`; `Amend` replaces the last commit (with an empty
 message it keeps the old one). Tab goes from the list to the message box and on
 to `Amend` (Space or Enter toggles it, or use `Git > Toggle Amend Last Commit`);
@@ -4130,8 +4132,11 @@ message (untracked files too, if you choose), then apply, pop or drop one
 (drop asks first; apply and pop read the state of the working tree again and
 ask first when it has changes, and the default answer is Cancel; the question
 says when the stash holds untracked files). Pop deletes the stash after it
-applied it. When git refuses, the panel names the files in the way: move or
-delete them, then apply again. The patch of a stash shows its untracked files
+applied it. When an untracked file of the stash exists in the tree already,
+nothing is started: the panel names the files, and you move or delete them
+first. If git still refuses, the panel names the files in the way and says
+that the tracked part of the stash may be applied already; the stash is kept.
+The patch of a stash shows its untracked files
 too. `Stash` puts the changes of the tracked files away at once
 under the message `WIP`.
 
@@ -4144,7 +4149,9 @@ addresses come from `.gitmodules` and git's own protocol rules apply:
 (`protocol.file.allow`), so PageZero never loosens it. After a fresh clone of
 a project with submodules, run the update once. Enter or a double click on a
 row asks first, naming how many submodules it will update, because the
-update can clone over the network; the default answer is Cancel.
+update can clone over the network; the default answer is Cancel. Git
+refuses a submodule with uncommitted changes, and a local commit on a detached
+HEAD of a submodule stays only in its reflog after the update.
 
 `Add...` asks for an address and a folder inside the project, then asks to
 confirm. Allowed addresses are `https://`, `ssh://`, `git@host:path` and
@@ -4364,7 +4371,7 @@ it: on every save (and Save As over an existing file), and before Replace in
 Files, Rename Symbol, a Git discard (`Discard` in the Changes tab) and a Restore
 from the history itself. A save of text that equals the newest version adds
 nothing. A text version is not kept for a file with a zero byte in the first 8
-KB or a file over 2 MB. This is not the same test as the read-only one in
+KB (a binary file gets a safety copy, see below) or a file over 2 MB. This is not the same test as the read-only one in
 section 9.6: a file with a zero byte only later than 8 KB is read-only, but its
 versions are kept. The copies are written in the background, so saving never
 waits for them. A save keeps the text that was on disk, so the version you are
@@ -4375,8 +4382,9 @@ editing now is not in the list until the next change.
 before a text save replaces a file that turned binary (`Overwrite` in
 [section 9.6](#96-changes-made-outside-the-editor)), before Save As, `:w! name`,
 `:saveas!` and Replace in Files write over a binary file, before the first
-write of a `!binary` range tab, and when another program changes a file to
-binary content. The same size cap applies (2 MB) and nothing is kept when
+write of a `!binary` range tab, before a Git discard (`Discard` in the Changes
+tab, also of an untracked file, which is deleted) and when another program
+changes a file to binary content. The same size cap applies (2 MB) and nothing is kept when
 local history is off. The binary copies together use at most a fifth of the
 history store, and the oldest go first. The newest binary copy of each file is
 the exception: it is kept even when it is bigger than that share or than
