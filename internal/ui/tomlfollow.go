@@ -125,14 +125,14 @@ func (s *state) sideFilesFollow(from, to string) {
 			n, err := project.RenamePathsInKeep(root, j.rel, j.keys, relFrom, relTo, func(b []byte) { old[j.rel] = b })
 			switch {
 			case err != nil:
-				why := s.osErrText(err)
+				cause := s.osErrText(err)
 				switch {
 				case errors.Is(err, project.ErrRenameOutside):
-					why = s.tr.T("side_follow_why_outside")
+					cause = s.tr.T("side_follow_why_outside")
 				case errors.Is(err, project.ErrRenameReadOnly):
-					why = s.tr.T("side_follow_why_readonly")
+					cause = s.tr.T("side_follow_why_readonly")
 				}
-				failed = append(failed, s.tr.TF("side_follow_failed", map[string]any{"Name": j.rel, "Why": why}))
+				failed = append(failed, s.tr.TF("side_follow_failed", map[string]any{"Name": j.rel, "Cause": cause}))
 			case n > 0:
 				changed = append(changed, j.rel)
 			}
