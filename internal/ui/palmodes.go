@@ -192,10 +192,11 @@ const (
 	// palCategory is for a command of the menu the pattern names (">git"
 	// lists the Git menu): below a title that starts with the pattern, above
 	// a word in a title. palCoreWord lifts a whole word of the title of a
-	// File or Edit command to just above a title start ("Open Recent" for
-	// ">rec", "Find Next" for ">next").
+	// File or Edit command ("Open Recent" for ">rec", "Find Next" for
+	// ">next") above a category row and, in liftCoreRows, right behind the
+	// first row; a title start always ranks first (B37-P1).
 	palCategoryBonus = 80
-	palCoreWord      = 104
+	palCoreWord      = 80
 )
 
 // menuBonus is the bonus of the pattern naming the menu of a command: the
@@ -249,6 +250,7 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 		return ide.RankFuzzy(pattern, p.match, limit)
 	}
 	var out []ide.Ranked
+	var lifted map[int]bool // commands with a lifted File or Edit word; true when it is the whole word
 	short := utf8.RuneCountInString(pattern) < 3
 	named := p.menuNamed(pattern)
 	for i, t := range p.match {
@@ -295,6 +297,10 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 			mb := menuBonus(pattern, p.menus[i])
 			if tb == palTitleWord && p.core[i] && !named {
 				tb = palCoreWord
+				if lifted == nil {
+					lifted = map[int]bool{}
+				}
+				lifted[i] = hasWholeWord(p.titles[i], pattern) || hasWholeWord(p.altT[i], pattern)
 			}
 			sc += max(tb, mb)
 		}
@@ -306,10 +312,55 @@ func (s *state) rankCommands(pattern string, limit int) []ide.Ranked {
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
+	out = s.liftCoreRows(out, lifted)
 	if len(out) > limit {
 		out = out[:limit]
 	}
 	return out
+}
+
+// hasWholeWord says a word of title is the pattern.
+func hasWholeWord(title, pattern string) bool {
+	pat := strings.ToLower(strings.TrimSpace(pattern))
+	for _, w := range strings.FieldsFunc(strings.ToLower(title), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if w == pat {
+			return true
+		}
+	}
+	return false
+}
+
+// liftCoreRows puts the rows with a lifted File or Edit word right behind the
+// best row (a title that is or starts with the pattern always ranks first,
+// B37-P1), so ">rec" and ">next" list Open Recent and Find Next in the first
+// four rows even when four titles start with the pattern. They take the score
+// of the best row, which keeps them in its band; the order inside each group
+// is kept. When the best row cannot run, only a title with the pattern as a
+// whole word is lifted: the list puts rows that can run first in a band, and
+// ">con" must list Continue before Show Context Menu.
+func (s *state) liftCoreRows(out []ide.Ranked, lifted map[int]bool) []ide.Ranked {
+	if len(out) < 3 || len(lifted) == 0 {
+		return out
+	}
+	on, _ := s.cmdState(s.pal.cmds[out[0].Index])
+	up := func(r ide.Ranked) bool {
+		whole, ok := lifted[r.Index]
+		return ok && (on || whole)
+	}
+	res := make([]ide.Ranked, 0, len(out))
+	res = append(res, out[0])
+	for _, r := range out[1:] {
+		if up(r) {
+			r.Score = max(r.Score, out[0].Score)
+			res = append(res, r)
+		}
+	}
+	for _, r := range out[1:] {
+		if !up(r) {
+			res = append(res, r)
+		}
+	}
+	return res
 }
 
 // palRemember puts an entry first in the list of recently used ones.
