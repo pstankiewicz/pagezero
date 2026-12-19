@@ -141,6 +141,10 @@ const shellTextSp = unit.Sp(12)
 const (
 	windowWidthDp  = 900
 	windowHeightDp = 630
+	// The window cannot be made smaller than this: every dialog fits at
+	// exactly this size (audit 41 B).
+	windowMinWidthDp  = 640
+	windowMinHeightDp = 480
 )
 
 // state is the window's UI state.
@@ -559,7 +563,8 @@ func Run(w *app.Window, opts Options) error {
 	// window (2048 pt wide on a Retina screen: 85 MB of drawables).
 	title := s.windowTitle()
 	ts := newTitleSync(title)
-	w.Option(app.Title(title), app.Size(unit.Dp(windowWidthDp), unit.Dp(windowHeightDp)))
+	w.Option(app.Title(title), app.Size(unit.Dp(windowWidthDp), unit.Dp(windowHeightDp)),
+		app.MinSize(unit.Dp(windowMinWidthDp), unit.Dp(windowMinHeightDp)))
 
 	s.dlg.attach(w)
 	s.closeWindow = func() { w.Perform(system.ActionClose) }
