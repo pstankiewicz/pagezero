@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -469,5 +470,40 @@ func TestXrayPollKeepsARunningRun(t *testing.T) {
 	}
 	if x.busy && x.gen != gen {
 		t.Fatalf("run restarted %d times while it was going", x.gen-gen)
+	}
+}
+
+func TestXrayPollSwitchesRootWhileBusy(t *testing.T) {
+	h := xrayHarness(t, "en")
+	h.s.runCommand(ide.CmdDebugFrameXray)
+	x := &h.s.xray
+	if !x.busy {
+		t.Skip("the run ended at once")
+	}
+	old := h.s.ws.Project.Root
+	if x.runRoot != old {
+		t.Fatalf("runRoot %q, want %q", x.runRoot, old)
+	}
+	cancelled := false
+	oldCancel := x.cancel
+	x.cancel = func() { cancelled = true; oldCancel() }
+	x.fr, x.rec = &vicii.Frame{}, &vicii.Recording{}
+	p2 := *h.s.ws.Project
+	p2.Root = filepath.Join(old, "other")
+	h.s.ws.Project = &p2
+	gen := x.gen
+	h.s.xrayPoll()
+	if !cancelled {
+		t.Error("the run of the old project was not cancelled")
+	}
+	if x.fr != nil || x.rec != nil {
+		t.Error("the old frame stays on screen")
+	}
+	if x.gen != gen+1 || !x.busy || x.runRoot != p2.Root {
+		t.Errorf("no run for the new root: gen %d->%d busy %v runRoot %q", gen, x.gen, x.busy, x.runRoot)
+	}
+	h.s.xrayPoll()
+	if x.gen != gen+1 {
+		t.Errorf("run restarted again on the same root: gen %d", x.gen)
 	}
 }

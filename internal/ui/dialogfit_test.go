@@ -120,8 +120,12 @@ func TestDialogsFitTheMinimumWindow(t *testing.T) {
 						if n.Desc.Class != semantic.Button || b.Empty() || !b.Overlaps(box) || b.In(box) {
 							continue
 						}
-						if !vp.Empty() && b.In(content) && b.Min.Y >= vp.Max.Y {
-							continue // scrolled out of the body viewport
+						foot := false
+						for _, fb := range h.s.xt.footBtns {
+							foot = foot || fb == b
+						}
+						if !foot && !vp.Empty() && b.In(content) && b.Min.Y >= vp.Max.Y {
+							continue // scrolled out of the body viewport (not a foot button)
 						}
 						if shell[n.Desc.Label+b.String()] || b.Dx() >= box.Dx() || b.Dy() >= box.Dy() {
 							continue // a panel under the box
