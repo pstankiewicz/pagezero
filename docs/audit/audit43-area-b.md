@@ -1,15 +1,18 @@
 # Audit 43, area B: UI and interaction (f27-int)
 
-Status: in progress (report written early; see the end for what is final). Branch f59-audit-b from f27-int (0d7bab03, audit 42 fixes merged). Read-only audit; probes were temporary headless-rig tests (zz_audit43_test.go in internal/ui and internal/editor/view), deleted before the final commit.
+Status: complete for the listed scope (see Not checked). Branch f59-audit-b from f27-int (0d7bab03, audit 42 fixes merged). Read-only audit; probes were temporary headless-rig tests (zz_audit43_test.go in internal/ui and internal/editor/view), deleted before the final commit.
 
 ## Key findings (read first)
 
-Totals: BUG 0, PROBLEM 2, PROPOSAL 2. All audit 42 B items are Fixed. No flaky test in the first runs (see the flake section).
+Totals: BUG 0, PROBLEM 5 (2 product, 3 test), PROPOSAL 2. All audit 42 B items are Fixed. The ui package is NOT green under -race: three tests fail (P3, P4, P5). tools/verify does not run ui under -race by default (only with -race-pkgs=all), so verify stays green.
 
 1. B43-P1 PROBLEM (S): the completion popup stays open and keeps taking keys when the editor is scrolled (mouse wheel) until the caret is off screen. The popup is then not drawn, but Down/Up/Enter/Tab still act on it: Enter inserts an item nobody can see.
 2. B43-P2 PROBLEM (S): the hover help box (and the info-column tooltip) is not fitted to the pane: it goes above the line only if all its rows fit, else below the line, with no check against the pane bottom and no cap on rows (up to 40). In a low pane, a long hover is cut and there is no way to scroll it. Same shape as B42-P1 (completion) and the palette cap.
-3. B43-R1 PROPOSAL (S): the completion popup rows cannot be clicked, and the wheel over the popup scrolls the editor, not the list. A click on a row closes the popup and moves the caret to the text under the popup.
-4. B43-R2 PROPOSAL (XS): a text question (rename, go to address, go to BASIC line) lays the field after the one-line label with no minimum; a very long symbol name (about 75 characters or more) at 640 px leaves no field. Computed, not seen in a real name length; only noted.
+3. B43-P3 PROBLEM (S, test): TestDialogsFitTheMinimumWindow fails under -race, 10 of 10 runs (passes without -race): "tools pl (640,480) toast: button "Użyj tej ścieżki" (493,213)-(604,239) leaves the box (20,4)-(620,224)".
+4. B43-P4 PROBLEM (S, test): TestNoWakeWhileIdleNewViews fails under -race, 15 of 15 runs plus the full-package runs ("timed out waiting for the frame", the 5 s waitFor); passes without -race (3 of 3).
+5. B43-P5 PROBLEM (XS, test): TestQuitSaveAllCancelledSaveAs has a data race: the test goroutine reads h.s.dlg.busy (saveall_test.go:341, in waitFor) while the dialog goroutine writes it. Rate: 1 of 3 full-package -race runs, 0 of 40 alone.
+6. B43-R1 PROPOSAL (S): the completion popup rows cannot be clicked, and the wheel over the popup scrolls the editor, not the list. A click on a row closes the popup and moves the caret to the text under the popup.
+7. B43-R2 PROPOSAL (XS): a text question (rename, go to address, go to BASIC line) lays the field after the one-line label with no minimum; a very long symbol name (about 75 characters or more) at 640 px leaves no field. Computed, not seen in a real name length; only noted.
 
 ## Audit 42 B re-check
 
@@ -47,7 +50,13 @@ gfx.go layoutAsk: for a text question without buttons the field starts after the
 
 ## Flaky tests (internal/ui, -race -count=3)
 
-Pending; see the end of the file.
+Command: `go test ./internal/ui -race -count=3` (default 10 min timeout). It did not finish: at 10 min it was killed inside TestSoakEditorBigFileSplitVimFind (the package needs about 3.5 min per -race pass on this machine, so use -timeout 30m). Before the kill it reported three failing tests, then each was re-run alone:
+
+- B43-P3 TestDialogsFitTheMinimumWindow: `-race -count=10`: 10 of 10 fail with the same line (tools, pl, 640x480, with an error toast). Without -race `-count=1`: pass (25 s). With the dialogfit_test.go of 69ce9939 (before the f58 disk change) under the same conditions the non-race run also passes, so non-race does not tell. Cause not proved. Likely: the Tools body scrolls (xtools.go bodyTop/viewH), the box is short with the toast (224 px), and under -race the async tool recheck (xtRecheck goroutine) has already put the "Use this path" row in the body when the 10 frames end, so its button lies scrolled out below the viewport; the semantic bounds are not clipped by the scroll area, so the test sees a button crossing the box edge. If so it is a test false positive (clip the node bounds to the Tools viewport, or wait for the recheck), not a user-visible overflow: Shift+Tab scrolls the button into view (audit 41 fix, test passes). Not proved with pixels. Fix: make the test wait for xt recheck done, or skip scrolled-out buttons. Size S.
+- B43-P4 TestNoWakeWhileIdleNewViews: `-race -count=15`: 15 of 15 fail at idlewake_test.go:136 (waitFor 5 s timeout, the flow, X-ray or vars harness opening); `-count=3` without -race: pass. Looks like a timing budget (5 s) too tight for the race build, not a wake-up bug. Fix: longer waitFor deadline under the race detector, or a race-aware constant. Size XS.
+- B43-P5 TestQuitSaveAllCancelledSaveAs: data race (Read in saveall_test.go:341 by the test goroutine, Write by the dialog goroutine of h.s.dlg.busy); 1 of 3 in the full run; 0 of 40 alone, so it needs the load of the full package. Fix: read dlg.busy through the state's own lock/atomic or wait through a channel. Size XS.
+
+The other tests of the package passed in the iterations that ran (no other failure line). Rate for flakes outside these three: none seen. TestSoakEditorBigFileSplitVimFind takes up to about 20 s under -race.
 
 ## Not checked
 
@@ -55,3 +64,4 @@ Pending; see the end of the file.
 - The completion popup next to the minimap and with word wrap on at the pane edge.
 - Memory map, Vars and X-ray panel tooltips at the window edge; the Settings row tooltip.
 - Hover with the real language server and memory documentation content.
+- The third -race pass of the whole ui package (killed by the 10 min default timeout); the failing tests were re-run alone instead.
