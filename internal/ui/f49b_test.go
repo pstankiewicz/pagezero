@@ -197,6 +197,19 @@ func TestGitTabsLetTabLeave(t *testing.T) {
 	for _, tab := range []gitTab{gitTabBranches, gitTabHistory, gitTabTags, gitTabStash, gitTabModules} {
 		for _, back := range []bool{false, true} {
 			gp.setTab(tab)
+			// The tab reads its data in the background: wait for it, so the
+			// list has entries to walk (History walks them before Tab leaves).
+			h.refresh()
+			switch tab {
+			case gitTabBranches:
+				if len(gp.branches) == 0 {
+					t.Fatal("no branches read")
+				}
+			case gitTabHistory:
+				if len(gp.commits) == 0 {
+					t.Fatal("no commits read")
+				}
+			}
 			gp.listFocus = true
 			h.frame()
 			h.frame()

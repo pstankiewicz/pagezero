@@ -15,6 +15,12 @@ import (
 // a window of the given width and language.
 func narrowGitPanel(t *testing.T, lang string, width int) *harness {
 	t.Helper()
+	return narrowGitPanelBar(t, lang, width, false)
+}
+
+// narrowGitPanelBar is narrowGitPanel with the missing-VICE bar shown or not.
+func narrowGitPanelBar(t *testing.T, lang string, width int, bar bool) *harness {
+	t.Helper()
 	prog := gitEnvUI(t)
 	root := gitProject(t)
 	cli(t, prog, root, "branch", "a-longer-branch-name")
@@ -22,6 +28,7 @@ func narrowGitPanel(t *testing.T, lang string, width int) *harness {
 		t.Fatal(err)
 	}
 	h, cfg := gitWindow(t, root)
+	forceViceBar(h, bar)
 	tr, err := i18n.New(lang)
 	if err != nil {
 		t.Fatal(err)
@@ -43,70 +50,72 @@ func TestGitPanelNarrowNoOverlapNoCut(t *testing.T) {
 	}
 	for _, lang := range []string{"en", "pl"} {
 		for _, width := range []int{600, 1280} {
-			h := narrowGitPanel(t, lang, width)
-			for _, sc := range []string{"plain", "operation", "diverged", "longbranch"} {
-				st := h.s.gp.st
-				saved := *st
-				switch sc {
-				case "operation":
-					st.Operation = "rebase"
-				case "diverged":
-					st.Upstream, st.HasAB, st.Ahead, st.Behind = "origin/main", true, 1, 2
-				case "longbranch":
-					st.Branch = strings.Repeat("feature/", 7) + "abcd"
-					st.Upstream = "origin/" + st.Branch
-				}
-				for tab := gitTabChanges; tab <= gitTabModules; tab++ {
-					h.s.gp.setTab(tab)
-					// The tab reads its data in the background: wait for it, or
-					// the History rows are drawn (or not) by the race.
-					h.refresh()
-					if tab == gitTabHistory && len(h.s.gp.commits) == 0 {
-						t.Fatal("no commits read")
+			for _, bar := range []bool{false, true} {
+				h := narrowGitPanelBar(t, lang, width, bar)
+				for _, sc := range []string{"plain", "operation", "diverged", "longbranch"} {
+					st := h.s.gp.st
+					saved := *st
+					switch sc {
+					case "operation":
+						st.Operation = "rebase"
+					case "diverged":
+						st.Upstream, st.HasAB, st.Ahead, st.Behind = "origin/main", true, 1, 2
+					case "longbranch":
+						st.Branch = strings.Repeat("feature/", 7) + "abcd"
+						st.Upstream = "origin/" + st.Branch
 					}
-					var got []item
-					var clipped []string
-					gitRectSpy = func(k string, r image.Rectangle) { got = append(got, item{k, r}) }
-					textClipSpy = func(x string) { clipped = append(clipped, x) }
-					h.frame()
-					h.frame()
-					got = nil
-					h.frame()
-					gitRectSpy, textClipSpy = nil, nil
-					what := fmt.Sprintf("%s %d %s tab %d", lang, width, sc, tab)
-					for _, c := range clipped {
-						if sc == "longbranch" && strings.Contains(c, "feature/") {
-							continue // the branch line is cut with an ellipsis and has a tooltip
+					for tab := gitTabChanges; tab <= gitTabModules; tab++ {
+						h.s.gp.setTab(tab)
+						// The tab reads its data in the background: wait for it, or
+						// the History rows are drawn (or not) by the race.
+						h.refresh()
+						if tab == gitTabHistory && len(h.s.gp.commits) == 0 {
+							t.Fatal("no commits read")
 						}
-						if tab == gitTabHistory && strings.HasSuffix(c, " first") {
-							continue // a commit row ends with an ellipsis and has a tooltip
-						}
-						t.Errorf("%s: text does not fit its width: %q", what, c)
-					}
-					nb := 0
-					for i, a := range got {
-						if a.kind == "button" {
-							nb++
-						}
-						if a.r.Min.X < 0 || a.r.Max.X > width {
-							t.Errorf("%s: %s %v leaves the window", what, a.kind, a.r)
-						}
-						for _, b := range got[i+1:] {
-							// Texts sit inside their tab; the texts of a row
-							// meet only their own columns.
-							if a.kind == "text" && b.kind == "text" || a.kind == "tab" && b.kind == "text" || a.kind == "text" && b.kind == "tab" {
-								continue
+						var got []item
+						var clipped []string
+						gitRectSpy = func(k string, r image.Rectangle) { got = append(got, item{k, r}) }
+						textClipSpy = func(x string) { clipped = append(clipped, x) }
+						h.frame()
+						h.frame()
+						got = nil
+						h.frame()
+						gitRectSpy, textClipSpy = nil, nil
+						what := fmt.Sprintf("%s %d bar=%v %s tab %d", lang, width, bar, sc, tab)
+						for _, c := range clipped {
+							if sc == "longbranch" && strings.Contains(c, "feature/") {
+								continue // the branch line is cut with an ellipsis and has a tooltip
 							}
-							if a.r.Overlaps(b.r) {
-								t.Errorf("%s: %s %v overlaps %s %v", what, a.kind, a.r, b.kind, b.r)
+							if tab == gitTabHistory && strings.HasSuffix(c, " first") {
+								continue // a commit row ends with an ellipsis and has a tooltip
+							}
+							t.Errorf("%s: text does not fit its width: %q", what, c)
+						}
+						nb := 0
+						for i, a := range got {
+							if a.kind == "button" {
+								nb++
+							}
+							if a.r.Min.X < 0 || a.r.Max.X > width {
+								t.Errorf("%s: %s %v leaves the window", what, a.kind, a.r)
+							}
+							for _, b := range got[i+1:] {
+								// Texts sit inside their tab; the texts of a row
+								// meet only their own columns.
+								if a.kind == "text" && b.kind == "text" || a.kind == "tab" && b.kind == "text" || a.kind == "text" && b.kind == "tab" {
+									continue
+								}
+								if a.r.Overlaps(b.r) {
+									t.Errorf("%s: %s %v overlaps %s %v", what, a.kind, a.r, b.kind, b.r)
+								}
 							}
 						}
+						if nb < 4 {
+							t.Errorf("%s: only %d buttons drawn", what, nb)
+						}
 					}
-					if nb < 4 {
-						t.Errorf("%s: only %d buttons drawn", what, nb)
-					}
+					*st = saved
 				}
-				*st = saved
 			}
 		}
 	}
