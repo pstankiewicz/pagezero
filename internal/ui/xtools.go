@@ -1014,7 +1014,7 @@ func (s *state) xtBodyBar(gtx layout.Context, vp image.Rectangle, bodyH int) {
 	thumb := max(track*track/max(bodyH, 1), gtx.Dp(16))
 	ty := vp.Min.Y + (track-thumb)*x.bodyTop/max(bodyH-track, 1)
 	bx := vp.Max.X - gtx.Dp(6)
-	kit.FillRRect(gtx.Ops, image.Rect(bx, vp.Min.Y, bx+gtx.Dp(3), vp.Max.Y), gtx.Dp(2), tok().Selection)
+	kit.FillRRect(gtx.Ops, image.Rect(bx, vp.Min.Y, bx+gtx.Dp(3), vp.Max.Y), gtx.Dp(2), tok().Border)
 	kit.FillRRect(gtx.Ops, image.Rect(bx, ty, bx+gtx.Dp(3), ty+thumb), gtx.Dp(2), tok().TextSecondary)
 }
 
