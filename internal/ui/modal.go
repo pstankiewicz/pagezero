@@ -403,7 +403,8 @@ func (s *state) layoutModal(gtx layout.Context) {
 	}()
 	// A cue under a message with more text below the box.
 	if m.msgTop < md.Size.Y-msgH {
-		// With choice rows Up and Down move the rows; only PageDown scrolls.
+		// With choice rows Up and Down move the rows; the wheel, PageUp and PageDown
+		// scroll, and the cue names PageDown.
 		cue := s.tr.T("modal_more")
 		if len(m.opts) > 0 {
 			cue = s.tr.T("modal_more_opts")

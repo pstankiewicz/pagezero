@@ -3698,13 +3698,18 @@ depth (`*.asm`), one with a slash against the path from the project folder
 compared without regard to case where the file system does. The search
 runs in the background and the list is cut at 5000 matches. It skips `.git`
 and other version-control folders, `node_modules`, the build output folder,
-symbolic links (so nothing outside the project is read), binary files, and
-files over 2 MB; it reads CRLF files as lines. With the replace row
+symbolic links (so nothing outside the project is read), binary files, files
+over 2 MB, and the hidden `.name.pagezero-*` files that a save leaves after a
+crash (the explorer and the file tools of the other panels skip them too); it
+reads CRLF files as lines. With the replace row
 (`Edit > Replace in Files`, Mod+Shift+F then Mod+H, or Mod+Shift+R in the
 JetBrains keymap) each match shows the line as it will be after `->`. `Replace
 All...` asks first. Files open in the editor are changed in the editor (one undo
 step each, not saved); the other files are rewritten on disk with their own
-line endings. The toast after `Replace All...` has an `Undo` button, and the
+line endings. Replace in Files and Rename Symbol write like Save, so a hard
+link, the owner and a symbolic link are kept, and Replace in Files leaves
+read-only files alone and counts them. The toast after `Replace All...` has an
+`Undo` button, and the
 command `Undo Last Replace or Rename in Files` (Edit menu, palette, and an
 `Undo` button next to `Keep case` in the bar) puts back, in one step, the files
 rewritten on disk and the open buffers of that replacement; a file that changed
@@ -4214,7 +4219,10 @@ cursor. They are also in the command palette.
 none) and `Clone...`: type an address (`https://`, `ssh://`, `git@host:path`,
 `file://` or a local path), choose the folder to clone into, and the clone
 opens as the project. Every new project already has a `.gitignore` with the
-`build/` folder, OS junk and editor temporary files.
+`build/` folder, OS junk and editor temporary files, and the line
+`.*.pagezero-*` for the hidden files a crashed save can leave. A project made
+before that can add the line to its own `.gitignore`; PageZero does not edit
+your files.
 
 **Passwords.** PageZero never asks for or stores a password. Git runs without
 a terminal and with `GIT_TERMINAL_PROMPT=0`, so when it needs a login it
