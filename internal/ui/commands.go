@@ -69,7 +69,7 @@ func (s *state) discover(arg string) {
 func (s *state) poll() {
 	s.pollPack()
 	s.pollXT()
-	if s.lh.store.TakeDamaged() {
+	if s.histPeek().TakeDamaged() {
 		s.notify(notice{kind: toastWarning, key: "hist-damaged", text: s.tr.T("hist_damaged_toast")})
 	}
 	if s.wsCh != nil {
