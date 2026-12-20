@@ -54,16 +54,20 @@ type palItem struct {
 }
 
 type palette struct {
-	open   bool
-	mode   palMode
-	ed     widget.Editor
-	items  []palItem
-	sel    int
-	top    int
-	focus  bool
-	scrim  hit
-	box    hit
-	hits   [palRows]*hit
+	open  bool
+	mode  palMode
+	ed    widget.Editor
+	items []palItem
+	sel   int
+	top   int
+	focus bool
+	scrim hit
+	box   hit
+	hits  [palRows]*hit
+	// tip is the tooltip of the hovered row whose text is cut; tipRow is
+	// that row (an index into items), -1 for none.
+	tip    btnState
+	tipRow int
 	boxed  image.Rectangle // the box of the last frame
 	vis    int             // the rows the last frame could show at most
 	idx    *ide.FileIndex
@@ -292,6 +296,7 @@ func (s *state) paletteRun(i int) {
 func (s *state) layoutPalette(gtx layout.Context) {
 	p := &s.pal
 	if !p.open {
+		p.tip.hover = false // the pointer may leave while it is closed
 		return
 	}
 	win := gtx.Constraints.Max
@@ -506,12 +511,20 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		}
 		it := p.items[idx]
 		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
-		for _, pe := range areaS(gtx, p.hits[i], r, pointer.Press|pointer.Enter|pointer.Scroll, pointer.CursorPointer, sem{role: roleButton, label: it.title, desc: cmp.Or(it.reason, it.shortcut), selected: idx == p.sel, disabled: !it.enabled}) {
+		for _, pe := range areaS(gtx, p.hits[i], r, pointer.Press|pointer.Enter|pointer.Leave|pointer.Cancel|pointer.Scroll, pointer.CursorPointer, sem{role: roleButton, label: it.title, desc: cmp.Or(it.reason, it.shortcut), selected: idx == p.sel, disabled: !it.enabled}) {
 			switch pe.Kind {
 			case pointer.Scroll:
 				wheel(pe)
 			case pointer.Enter:
 				p.sel = idx
+				if !p.tip.hover || p.tipRow != idx {
+					p.tip.since = gtx.Now
+				}
+				p.tip.hover, p.tipRow = true, idx
+			case pointer.Leave, pointer.Cancel:
+				if p.tipRow == idx {
+					p.tip.hover = false
+				}
 			case pointer.Press:
 				s.paletteRun(idx)
 				gtx.Execute(op.InvalidateCmd{})
@@ -534,6 +547,7 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		}
 		ty := y + s.vcenter(gtx, palTextSp, rowH)
 		sw := 0
+		cutText := false
 		right := it.shortcut
 		if !it.enabled && it.reason != "" {
 			right = it.reason // a greyed row says why
@@ -545,7 +559,8 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		if p.mode == palFiles {
 			dir, name := filepath.Split(it.title)
 			nw := s.drawText(gtx, image.Pt(r.Min.X+pad, ty), name, palTextSp, c, r.Dx()-2*pad)
-			s.drawText(gtx, image.Pt(r.Min.X+pad+nw+gtx.Dp(8), ty), dir, tabTextSp, on(tok().TextSecondary), r.Dx()-2*pad-nw-gtx.Dp(8))
+			dw := s.drawText(gtx, image.Pt(r.Min.X+pad+nw+gtx.Dp(8), ty), dir, tabTextSp, on(tok().TextSecondary), r.Dx()-2*pad-nw-gtx.Dp(8))
+			cutText = nw+gtx.Dp(8)+dw > r.Dx()-2*pad || s.textW(gtx, name, palTextSp) > r.Dx()-2*pad || s.textW(gtx, dir, tabTextSp) > r.Dx()-2*pad-nw-gtx.Dp(8)
 		} else {
 			tx, room := r.Min.X+pad, r.Dx()-2*pad-sw-gtx.Dp(12)
 			if it.cat != "" {
@@ -553,6 +568,11 @@ func (s *state) layoutPalette(gtx layout.Context) {
 				tx, room = tx+cw, room-cw
 			}
 			s.drawText(gtx, image.Pt(tx, ty), it.title, palTextSp, c, room)
+			cutText = s.textW(gtx, it.title, palTextSp) > room
+		}
+		if cutText && p.tip.hover && p.tipRow == idx {
+			// Cut with an ellipsis: the whole text in a tooltip.
+			s.hoverTip(gtx, &p.tip, r, it.title, "", false)
 		}
 		y += rowH
 	}

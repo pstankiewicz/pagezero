@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- The Tutorials panel works from the keyboard: opening it from the menu or palette moves the keyboard into it, Tab and the arrows reach the tutorials, "Choose folder...", the step buttons and Close, Enter presses, Page Up and Down scroll a step, and Escape closes it and gives the keyboard back to the editor.
+- In the Git panel, a path in Changes and a branch name or its info in Branches that are cut with an ellipsis show the whole text in a tooltip, as commit subjects do.
+- A cut row in the Open Recent list and in the References panel shows its whole path or text in a tooltip.
 - The portability quick fix and Fix All write through the safe writer: a hard link keeps its other name, the file is synced, and no odd temp file is left.
 - Portability Fix and Fix All refuse a file that has unsaved edits in a tab, keep the old text of every rewritten file in the local history, reload clean tabs, and offer Undo in the toast.
 - A damaged local history index no longer makes the next save delete the older versions: the index is rebuilt from the saved versions, the damaged one is kept as `index.json.bad`, and a toast says so once. A missing index with saved versions left is rebuilt the same way, without a toast.
