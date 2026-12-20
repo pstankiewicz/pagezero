@@ -105,6 +105,9 @@ type debugUI struct {
 	// focusReq asks for the keyboard in the dock until it has it (a command
 	// opened the panel); Escape gives it back to the editor.
 	focusReq bool
+	// focusTries counts the frames focusReq has asked, so a request that is
+	// never granted ends.
+	focusTries int
 
 	top     [numTabs]int // first row shown per tab
 	histSeq uint64       // the stop the history tab was scrolled for
@@ -383,6 +386,10 @@ func (d *debugUI) winOrg(s *state) image.Point {
 	return image.Pt(s.mainOrg.X, s.toasts.gridBottom+d.winMid)
 }
 
+// focusTriesMax is how many frames a request for the keyboard asks before it
+// gives up.
+const focusTriesMax = 8
+
 // handle processes the pointer input of the last frame, and h, j, k and l
 // of the Vim mode.
 func (d *debugUI) handle(gtx layout.Context, s *state) {
@@ -393,23 +400,30 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 	fs := []event.Filter{
 		pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
-	if d.hjkl || d.tab == tabMemory || d.listTab() || d.tab == tabTimeline || d.tab == tabSnapshots {
-		fs = append(fs, key.FocusFilter{Target: &d.tag})
-	}
+	// Every tab can hold the keyboard (a panel command moves it here); Escape
+	// and Tab give it back to the editor (ux-principles 6.1, 6.2).
+	fs = append(fs, key.FocusFilter{Target: &d.tag},
+		key.Filter{Focus: &d.tag, Name: key.NameEscape},
+		key.Filter{Focus: &d.tag, Name: key.NameTab, Optional: key.ModShift})
 	if d.tab == tabSnapshots {
-		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameEscape})
+		fs = append(fs,
+			key.Filter{Focus: &d.tag, Name: key.NameF2, Optional: key.ModShift},
+			key.Filter{Focus: &d.tag, Name: key.NameDeleteForward},
+			key.Filter{Focus: &d.tag, Name: key.NameDeleteBackward})
 	}
 	if d.focusReq {
 		// A tag can only be given the focus once it has been seen with a
-		// filter in a frame, so it is asked for until it has it.
-		if gtx.Focused(&d.tag) || d.tab != tabSnapshots {
-			d.focusReq = false
+		// filter in a frame, so it is asked for until it has it, for a few
+		// frames at most.
+		d.focusTries++
+		if gtx.Focused(&d.tag) || d.focusTries > focusTriesMax {
+			d.focusReq, d.focusTries = false, 0
 		} else {
 			gtx.Execute(key.FocusCmd{Tag: &d.tag})
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
-	if d.listTab() {
+	if d.listTab() || d.tab == tabSnapshots {
 		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter} {
 			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
 		}
@@ -435,13 +449,17 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			return
 		}
 		if ke, ok := ev.(key.Event); ok {
-			if ke.State == key.Press && ke.Name == key.NameEscape && d.tab == tabSnapshots {
+			if ke.State == key.Press && (ke.Name == key.NameEscape || ke.Name == key.NameTab) {
 				s.focus = true
 				gtx.Execute(op.InvalidateCmd{})
 				continue
 			}
+			if ke.State == key.Press && d.tab == tabSnapshots && s.snapshotKey(ke) {
+				gtx.Execute(op.InvalidateCmd{})
+				continue
+			}
 			if ke.State == key.Press {
-				if d.listTab() && d.listKey(ke.Name) {
+				if (d.listTab() || d.tab == tabSnapshots) && d.listKey(ke.Name) {
 					gtx.Execute(op.InvalidateCmd{})
 					continue
 				}
