@@ -46,8 +46,8 @@ const (
 
 // historyState is everything of the local history in the shell state.
 type historyState struct {
-	// mu guards store, tried and limits: the Git worker opens the store while
-	// the UI polls it.
+	// mu guards store, tried, off and limits: the Git worker opens the store
+	// and reads off while the UI polls the store and applies the settings.
 	mu     sync.Mutex
 	store  *localhist.Store
 	tried  bool
@@ -101,12 +101,20 @@ type histPanel struct {
 	closeBtn, restoreBtn, cmpBtn, copyBtn, saveAsBtn btnState
 }
 
+// isOff says the history is off in the settings. It is safe to call from
+// any goroutine.
+func (h *historyState) isOff() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.off
+}
+
 // histConfigure applies the [history] settings.
 func (s *state) histConfigure(h settings.History) {
-	s.lh.off = !h.Enabled
-	s.lh.limits = localhist.Limits{MaxVersions: h.MaxVersions, MaxDays: h.MaxDays, MaxMB: h.MaxMB}
 	s.lh.mu.Lock()
 	defer s.lh.mu.Unlock()
+	s.lh.off = !h.Enabled
+	s.lh.limits = localhist.Limits{MaxVersions: h.MaxVersions, MaxDays: h.MaxDays, MaxMB: h.MaxMB}
 	if s.lh.store != nil {
 		s.lh.store.SetLimits(s.lh.limits)
 	}
@@ -181,7 +189,7 @@ func (s *state) histKeep(abs string, data []byte, a localhist.Action) {
 // histKeepMode is histKeep; with safety it keeps content that is not text too
 // (a copy of a file a text save is about to replace), marked as binary.
 func (s *state) histKeepMode(abs string, data []byte, a localhist.Action, safety bool) {
-	if s.lh.off || abs == "" {
+	if s.lh.isOff() || abs == "" {
 		return
 	}
 	if st := s.histStore(); st != nil {
@@ -204,7 +212,7 @@ func (s *state) histKeepFile(abs string, a localhist.Action) {
 // histKeepFileMode is histKeepFile; with safety a file that is not text is
 // kept too (see histKeepMode).
 func (s *state) histKeepFileMode(abs string, a localhist.Action, safety bool) {
-	if s.lh.off || abs == "" {
+	if s.lh.isOff() || abs == "" {
 		return
 	}
 	fi, err := os.Stat(abs)
@@ -234,7 +242,7 @@ func (s *state) histKeepFileBG(abs string, a localhist.Action) {
 // histKeepFileBGMode is histKeepFileBG; with safety a file that is not text is
 // kept too (see histKeepMode).
 func (s *state) histKeepFileBGMode(abs string, a localhist.Action, safety bool) {
-	if s.lh.off || abs == "" {
+	if s.lh.isOff() || abs == "" {
 		return
 	}
 	if runtime.GOOS == "windows" {
@@ -267,7 +275,7 @@ func (s *state) histTrack(od *openDoc) {
 	// The text is also what an equal-content touch of the file is compared
 	// with (extSameText), so it is kept with the history off, up to 1 MB.
 	limit := extHashMax
-	if !s.lh.off {
+	if !s.lh.isOff() {
 		limit = localhist.MaxFileBytes
 	}
 	if od.doc.Path == "" || od.doc.Buf.Len() > limit {
@@ -288,7 +296,7 @@ func (s *state) histTrack(od *openDoc) {
 // (or was never tracked) the file is read too, in the background, and both
 // are kept.
 func (s *state) histBeforeSave(od *openDoc) {
-	if s.lh.off || od.doc.Path == "" {
+	if s.lh.isOff() || od.doc.Path == "" {
 		return
 	}
 	fi, err := os.Stat(od.doc.Path)
@@ -308,7 +316,7 @@ func (s *state) histBeforeSave(od *openDoc) {
 // on and the text is not over the size cap. The reload message that promises
 // the discarded edits are kept is chosen by it.
 func (s *state) histKeeps(od *openDoc) bool {
-	return !s.lh.off && od.doc.Buf.Len() <= localhist.MaxFileBytes
+	return !s.lh.isOff() && od.doc.Buf.Len() <= localhist.MaxFileBytes
 }
 
 // histKeepsFile says whether the local history will keep the version of the
@@ -316,7 +324,7 @@ func (s *state) histKeeps(od *openDoc) bool {
 // passes the store's own size and binary rule. A file that cannot be read
 // falls back to the tab text.
 func (s *state) histKeepsFile(od *openDoc) bool {
-	if s.lh.off {
+	if s.lh.isOff() {
 		return false
 	}
 	fi, err := os.Stat(od.doc.Path)
@@ -339,7 +347,7 @@ func (s *state) histKeepsFile(od *openDoc) bool {
 // histKeepsBinaryFile says whether a save over a file that is not text keeps a
 // copy of it: the history is on and the file is not over the size cap.
 func (s *state) histKeepsBinaryFile(path string) bool {
-	if s.lh.off {
+	if s.lh.isOff() {
 		return false
 	}
 	fi, err := os.Stat(path)
@@ -348,7 +356,7 @@ func (s *state) histKeepsBinaryFile(path string) bool {
 
 // histKeepBuffer keeps the text of a buffer (unsaved changes too).
 func (s *state) histKeepBuffer(od *openDoc, a localhist.Action) {
-	if s.lh.off || od == nil || od.doc.Path == "" || od.doc.Buf.Len() > localhist.MaxFileBytes {
+	if s.lh.isOff() || od == nil || od.doc.Path == "" || od.doc.Buf.Len() > localhist.MaxFileBytes {
 		return
 	}
 	var b bytes.Buffer
@@ -1118,7 +1126,7 @@ func (s *state) layoutLocalHistoryEmpty(gtx layout.Context, r image.Rectangle) {
 	is, pad := gtx.Dp(24), gtx.Dp(12)
 	text := s.tr.T("lh_empty")
 	switch {
-	case s.lh.off:
+	case s.lh.isOff():
 		text = s.tr.T("lh_empty_off")
 	case !p.loaded:
 		text = s.tr.T("lh_loading")
@@ -1145,7 +1153,7 @@ const maxHistMoveFiles = 50000
 // new place already). The work is done off the UI thread. A file whose history
 // cannot be moved keeps its old entries and the status says so.
 func (s *state) histMove(from, to string) {
-	if s.lh.off || from == "" || to == "" {
+	if s.lh.isOff() || from == "" || to == "" {
 		return
 	}
 	st := s.histStore()

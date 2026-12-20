@@ -5,6 +5,8 @@ import (
 	"image"
 	"pagezero/internal/ui/icons"
 
+	"gioui.org/io/key"
+
 	"pagezero/internal/ide"
 )
 
@@ -51,21 +53,25 @@ func (s *state) layoutWatch(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 	}
 	top := min(d.top[tabWatch], max(len(list)-d.rows(), 0))
 	d.top[tabWatch] = top
-	n := 0
-	draw := func(f func(row int)) {
-		if n >= top && n < top+d.rows() {
-			f(n - top)
-		}
-		n++
-	}
-	for i, text := range list {
+	d.clampSel(tabWatch, len(list))
+	for row := 0; row < d.rows() && top+row < len(list); row++ {
+		i := top + row
+		text := list[i]
 		var wr ide.WatchRow
 		if i < len(rows) && rows[i].Expr == text {
 			wr = rows[i]
 		}
-		idx := i
-		draw(func(row int) { s.drawWatchRow(pp, r, row, idx, text, wr) })
+		pp.listRowDel(i, len(list), image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH),
+			func() { s.askWatchExpr(i, text) }, func() { s.removeWatch(i) })
+		s.drawWatchRow(pp, r, row, i, text, wr)
 	}
+}
+
+// removeWatch deletes watch expression idx.
+func (s *state) removeWatch(idx int) {
+	s.ctl.Watches.Remove(idx)
+	s.touch()
+	s.refreshDebug()
 }
 
 // drawWatchRow draws watch expression idx in a row of the dock: the
@@ -93,11 +99,7 @@ func (s *state) drawWatchRow(pp *dockPainter, r image.Rectangle, row, idx int, t
 	}
 	x := r.Dx() - (len([]rune(del))+1)*d.cw
 	pp.cols(0, row, x/d.cw, del, tok().TextSecondary)
-	pp.zone(image.Rect(x, y, r.Dx(), y+d.rowH), func() {
-		s.ctl.Watches.Remove(idx)
-		s.touch()
-		s.refreshDebug()
-	})
+	pp.zone(image.Rect(x, y, r.Dx(), y+d.rowH), func() { s.removeWatch(idx) })
 }
 
 // askWatchExpr opens the prompt to add a watch (index -1) or to edit one.
@@ -172,4 +174,50 @@ func (d *debugUI) scrollDisasm(n int) {
 	}
 	d.disAt, d.disAddr = true, uint16(max(min(addr, 0xFFFF), 0))
 	d.memMoved = true
+}
+
+// disasmKey is a key of the Disassembly tab beside the list keys: at the
+// first or last row Up and Down scroll, Page Up and Page Down scroll a page,
+// Home follows PC again, and M marks the selected row. It says whether it
+// took the key.
+func (s *state) disasmKey(n key.Name) bool {
+	d := s.dbg
+	rows := d.snap.Disasm
+	last := min(len(rows), d.rows()) - 1
+	sel := d.sel[tabDisasm] - 1
+	switch n {
+	case key.NameUpArrow:
+		if sel <= 0 && len(rows) > 0 {
+			d.sel[tabDisasm] = 1
+			d.scrollDisasm(-1)
+			s.refreshDebug()
+			return true
+		}
+	case key.NameDownArrow:
+		if sel >= last && last >= 0 {
+			d.sel[tabDisasm] = last + 1
+			d.scrollDisasm(1)
+			s.refreshDebug()
+			return true
+		}
+	case key.NamePageUp:
+		d.scrollDisasm(-2 * max(last, 1))
+		s.refreshDebug()
+		return true
+	case key.NamePageDown:
+		d.scrollDisasm(max(last, 1))
+		s.refreshDebug()
+		return true
+	case key.NameHome:
+		d.disAt = false
+		d.sel[tabDisasm] = 0
+		s.refreshDebug()
+		return true
+	case "M":
+		if sel >= 0 && sel < len(rows) {
+			s.askMark(rows[sel].Addr)
+		}
+		return true
+	}
+	return false
 }

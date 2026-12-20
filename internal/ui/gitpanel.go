@@ -1004,14 +1004,14 @@ func (s *state) gitAbort() {
 			}
 		}
 		switch {
-		case s.lh.off:
+		case s.lh.isOff():
 			msg += s.tr.T("git_abort_copies_off")
 		case big > 0:
 			msg += s.tr.TF("git_abort_copies_some", map[string]any{"Count": big, "MB": localhist.MaxFileBytes >> 20})
 		default:
 			msg += s.tr.T("git_abort_copies")
 		}
-		if n > maxAbortCopies && !s.lh.off {
+		if n > maxAbortCopies && !s.lh.isOff() {
 			msg += s.tr.TF("git_abort_files_cap", map[string]any{"Max": maxAbortCopies})
 		}
 	}

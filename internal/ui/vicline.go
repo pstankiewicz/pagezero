@@ -289,6 +289,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	visible := max(d.rows()-7-off-extra, 1)
 	top := min(d.top[tabVIC], max(len(rows)-visible, 0))
 	d.top[tabVIC] = top
+	d.clampSel(tabVIC, len(rows))
 	if len(rows) == 0 {
 		pp.cols(0, 7+off, 0, s.tr.T("vic_no_writes"), tok().TextSecondary)
 	}
@@ -296,10 +297,14 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 		vr := rows[top+i]
 		row := 7 + off + i
 		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
+		pp.listRow(top+i, len(rows), rr, func() { s.vicJump(vr.w) })
+		if d.sel[tabVIC] == top+i+1 && d.vicHover < 0 {
+			d.vicHover = vr.line // the line of the selected row, when the pointer is elsewhere
+		}
 		if d.mouse.In(rr.Add(pp.org)) {
 			d.vicHover = vr.line
 		}
-		if d.vicHover == vr.line {
+		if d.vicHover == vr.line && d.sel[tabVIC] != top+i+1 {
 			pp.fill(rr, tok().Chrome)
 		}
 		cr := &c.Rows[vr.line]

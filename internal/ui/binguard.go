@@ -140,7 +140,7 @@ func (s *state) binSubjectOf(g *binFile) (binSubject, bool) {
 // file on disk (it is on, and the file passes the store's size and binary
 // rule). It words the questions that promise a copy.
 func (s *state) histKeepsPath(path string) bool {
-	if s.lh.off {
+	if s.lh.isOff() {
 		return false
 	}
 	fi, err := os.Stat(path)

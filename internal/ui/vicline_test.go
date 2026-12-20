@@ -151,7 +151,7 @@ func TestVICTabCaptureTableHoverAndJump(t *testing.T) {
 	r.frame()
 	var rowZones []zone
 	for _, z := range d.zones {
-		if z.r.Dx() > 300 && z.r.Dy() == d.rowH {
+		if z.kind == zFunc && z.r.Dx() > 300 && z.r.Dy() == d.rowH {
 			rowZones = append(rowZones, z)
 		}
 	}
