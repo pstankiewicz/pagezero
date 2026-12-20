@@ -222,16 +222,28 @@ func stopwatchAt(conn net.Conn) (uint64, error) {
 	// that can hold the start of the answer: VICE writes a line for every
 	// checkpoint hit, and a drive that catches up with the computer while
 	// the monitor is open (see drive.go) can pass one thousands of times.
+	// Each byte is searched for the marker once: scanned is where the last
+	// search ended, less what could hold the start of a marker cut by a read.
+	marker := []byte("Stopwatch:")
+	at, scanned := -1, 0
 	for total := 0; total <= staleMax; {
 		k, err := conn.Read(buf)
 		total += k
 		ans = append(ans, buf[:k]...)
-		if i := bytes.Index(ans, []byte("Stopwatch:")); i < 0 && len(ans) > stopwatchMax {
+		if at < 0 {
+			from := max(scanned-len(marker)+1, 0)
+			if j := bytes.Index(ans[from:], marker); j >= 0 {
+				at = from + j
+			}
+			scanned = len(ans)
+		}
+		if at < 0 && len(ans) > stopwatchMax {
 			ans = append(ans[:0], ans[len(ans)-64:]...)
-		} else if i >= 0 && len(ans)-i > stopwatchMax {
+			scanned = len(ans)
+		} else if at >= 0 && len(ans)-at > stopwatchMax {
 			break
 		}
-		if bytes.Contains(ans, []byte("Stopwatch:")) && textAnswered(ans) {
+		if at >= 0 && textAnswered(ans) {
 			v, ok := parseStopwatch(ans)
 			if !ok {
 				return 0, fmt.Errorf("debugger: no stopwatch in the text monitor's answer %q", truncate(ans, 200))

@@ -237,14 +237,7 @@ func (s *Session) readWriteCount(ctx context.Context, c *binmon.Client, wc *writ
 // CPU is halted.
 func (s *Session) reinstallWriteCount(ctx context.Context, c *binmon.Client) {
 	s.mu.Lock()
-	wc := s.wc
-	if wc != nil {
-		for i := range wc.nums {
-			wc.nums[i] = 0
-			wc.base[i] += wc.last[i]
-			wc.last[i] = 0
-		}
-	}
+	wc := s.wc // its numbers were cleared by forgetInstalledLocked
 	s.mu.Unlock()
 	if wc == nil {
 		return

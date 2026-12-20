@@ -63,7 +63,10 @@ type Server struct {
 
 	// Set by initialize.
 	initialized bool
-	lineBase    int // 1, or 0 when the client counts lines from 0
+	// lineBase is 1, or 0 when the client counts lines from 0. initialize
+	// writes it on the request goroutine and the monitor goroutine reads it
+	// for breakpoint events, so it is atomic; read it through base.
+	lineBase atomic.Int32
 
 	// The emulator session: made by launch, ended with the server.
 	mu      sync.Mutex
@@ -80,8 +83,13 @@ type Server struct {
 
 // NewServer makes a server that writes to out.
 func NewServer(cfg Config, out io.Writer) *Server {
-	return &Server{cfg: cfg.withDefaults(), out: writer{w: out}, lineBase: 1, wake: make(chan struct{}, 1)}
+	s := &Server{cfg: cfg.withDefaults(), out: writer{w: out}, wake: make(chan struct{}, 1)}
+	s.lineBase.Store(1)
+	return s
 }
+
+// base is the first line number of the client (1 or 0).
+func (s *Server) base() int { return int(s.lineBase.Load()) }
 
 // Serve reads requests from in until the input ends, the client disconnects
 // or ctx is cancelled, answers them one at a time, ends the emulator and
@@ -248,10 +256,11 @@ func (s *Server) initialize(ctx context.Context, args json.RawMessage) (result, 
 	if err := json.Unmarshal(args, &a); err != nil {
 		return result{}, errors.New("bad initialize arguments")
 	}
-	s.lineBase = 1
+	base := int32(1)
 	if a.LinesStartAt1 != nil && !*a.LinesStartAt1 {
-		s.lineBase = 0
+		base = 0
 	}
+	s.lineBase.Store(base)
 	s.initialized = true
 	return result{body: map[string]any{
 		"supportsConfigurationDoneRequest":      true,

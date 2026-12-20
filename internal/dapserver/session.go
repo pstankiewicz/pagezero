@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -195,9 +196,30 @@ func (s *Server) configurationDone(ctx context.Context, args json.RawMessage) (r
 	s.mu.Unlock()
 	go func() {
 		defer close(done)
-		s.monitor(mctx, ctl, ses)
+		s.runMonitor(mctx, ctl, ses)
 	}()
 	return result{}, nil
+}
+
+// runMonitor runs monitor and turns a panic in it into an end of the
+// session the client sees, instead of a crash of the whole adapter: the
+// panic goes to the log, the client gets the error on its console and the
+// end of the program, and the emulator is stopped. A disconnect from the
+// client then ends the server as usual.
+func (s *Server) runMonitor(ctx context.Context, ctl *ide.Controller, ses *session) {
+	defer func() {
+		r := recover()
+		if r == nil {
+			return
+		}
+		s.logf("monitor: panic: %v\n%s", r, debug.Stack())
+		s.output("stderr", "Internal error in the debug adapter: the program was ended. Start the debug session again.")
+		if ctl != nil {
+			ctl.Stop()
+		}
+		s.programEnded(1)
+	}()
+	s.monitor(ctx, ctl, ses)
 }
 
 // output sends text to the client's debug console.

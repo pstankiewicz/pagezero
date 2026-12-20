@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -135,7 +136,8 @@ func newTimeline(parent string, capBytes int64) *timeline {
 // session's folder first.
 func (t *timeline) newPath() (uint64, string, error) {
 	if t.dir == "" {
-		dir, err := os.MkdirTemp(t.parent, "pagezero-rewind-")
+		sweepRewindTempsOnce(t.parent)
+		dir, err := os.MkdirTemp(t.parent, rewindTempPrefix)
 		if err != nil {
 			return 0, "", fmt.Errorf("debugger: rewind folder: %w", err)
 		}
@@ -144,6 +146,104 @@ func (t *timeline) newPath() (uint64, string, error) {
 	id := t.nextID
 	t.nextID++
 	return id, filepath.Join(t.dir, fmt.Sprintf("rw%06d.vsf", id)), nil
+}
+
+// rewindTempPrefix starts the name of a session's folder; os.MkdirTemp adds
+// a decimal number.
+const rewindTempPrefix = "pagezero-rewind-"
+
+// rewindTempMaxAge is the age after which a leftover folder (a crash, a kill)
+// is removed.
+const rewindTempMaxAge = 24 * time.Hour
+
+// rewindSwept holds the parent folders swept by this process.
+var rewindSwept sync.Map
+
+// sweepRewindTempsOnce sweeps a parent folder at its first use in the
+// process, before this process has a folder of its own there.
+func sweepRewindTempsOnce(parent string) {
+	dir := parent
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	if _, done := rewindSwept.LoadOrStore(dir, true); done {
+		return
+	}
+	sweepRewindTemps(dir, rewindTempMaxAge, time.Now())
+}
+
+// isRewindTempName reports whether name is what os.MkdirTemp makes from
+// rewindTempPrefix: the prefix and digits only.
+func isRewindTempName(name string) bool {
+	rest, ok := strings.CutPrefix(name, rewindTempPrefix)
+	return ok && allDigits(rest)
+}
+
+// isRewindFileName reports whether name is a snapshot of the timeline
+// (rw000001.vsf).
+func isRewindFileName(name string) bool {
+	rest, ok := strings.CutPrefix(name, "rw")
+	if !ok {
+		return false
+	}
+	num, ok := strings.CutSuffix(rest, ".vsf")
+	return ok && len(num) >= 6 && allDigits(num)
+}
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// sweepRewindTemps removes the timeline folders in dir that a session left
+// behind (a crash, a force quit) and that are older than maxAge: real
+// folders with the exact name pattern that hold nothing but snapshot files.
+// Links are never followed. It returns how many folders it removed.
+func sweepRewindTemps(dir string, maxAge time.Duration, now time.Time) int {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range ents {
+		if !e.IsDir() || e.Type()&os.ModeSymlink != 0 || !isRewindTempName(e.Name()) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || now.Sub(info.ModTime()) < maxAge {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		if !onlyRewindFiles(path) {
+			continue
+		}
+		if os.RemoveAll(path) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// onlyRewindFiles reports whether a folder holds regular snapshot files and
+// nothing else.
+func onlyRewindFiles(path string) bool {
+	ents, err := os.ReadDir(path)
+	if err != nil {
+		return false
+	}
+	for _, e := range ents {
+		if !e.Type().IsRegular() || !isRewindFileName(e.Name()) {
+			return false
+		}
+	}
+	return true
 }
 
 // add puts a written entry in its place; an entry with the same K is

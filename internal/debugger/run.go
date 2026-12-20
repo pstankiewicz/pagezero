@@ -582,14 +582,23 @@ func (s *Session) Rebind(ctx context.Context, c *binmon.Client) error {
 		s.mu.Unlock()
 		return ErrExited
 	}
-	s.b.detach.Store(true)
 	s.mu.Unlock()
+	// The old binding stays in charge until the new one works: if the bind
+	// fails, the end of the old connection is still reported.
 	nb, err := s.bind(ctx, c, false)
 	if err != nil {
 		return err
 	}
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return ErrExited
+	}
+	s.b.detach.Store(true)
 	s.b = nb
+	// The checkpoint numbers belong to the old VICE: forget them now, so a
+	// failed hold below leaves no stale owners and no point marked installed.
+	s.forgetInstalledLocked()
 	s.state, s.cpuHalted, s.wantHold, s.op = Running, false, false, nil
 	s.target, s.vmSpace, s.prevDrive = binmon.MemMain, binmon.MemMain, nil
 	s.driveCPs = map[uint32]bool{}
@@ -605,7 +614,7 @@ func (s *Session) Rebind(ctx context.Context, c *binmon.Client) error {
 	s.emit(Event{Kind: EventResumed, State: Running})
 	release, err := s.hold(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("debugger: attached, but the points are not set in the new VICE: %w", err)
 	}
 	cctx, cancel := context.WithTimeout(ctx, 4*s.opt.CallTimeout)
 	defer cancel()

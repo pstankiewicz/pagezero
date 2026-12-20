@@ -548,9 +548,24 @@ func (s *Session) halted(ctx context.Context) (c *binmon.Client, release func(),
 
 // ---- the event loop ----
 
+// loop handles the events of one binding. It ends when the connection ends
+// or the session is closed (the launcher may keep the connection open long
+// after Close).
 func (s *Session) loop(b *binding) {
 	defer close(b.loopCh)
-	for m := range b.c.Events() {
+	events := b.c.Events()
+	for {
+		var m binmon.Message
+		select {
+		case <-s.done:
+			return
+		case got, ok := <-events:
+			if !ok {
+				s.loopEnded(b)
+				return
+			}
+			m = got
+		}
 		ev, err := binmon.DecodeEvent(m)
 		if err != nil {
 			s.report(err)
@@ -586,6 +601,11 @@ func (s *Session) loop(b *binding) {
 			s.onResumed(b)
 		}
 	}
+}
+
+// loopEnded reports the end of a binding's connection, unless the binding was
+// replaced or the session closed meanwhile.
+func (s *Session) loopEnded(b *binding) {
 	if b.detach.Load() {
 		return
 	}

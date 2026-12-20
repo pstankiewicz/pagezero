@@ -327,7 +327,7 @@ func TestEventOverflowDropsInsteadOfBlocking(t *testing.T) {
 			return
 		}
 		for range n {
-			conn.Write(response(EvStopped, 0, EventID, []byte{0, 0}))
+			conn.Write(response(EvCheckpointInfo, 0, EventID, nil))
 		}
 		conn.Write(response(uint8(req.cmd), 0, req.id, nil))
 		time.Sleep(time.Second)
@@ -338,6 +338,118 @@ func TestEventOverflowDropsInsteadOfBlocking(t *testing.T) {
 	}
 	if c.Dropped() != 50 {
 		t.Fatalf("dropped %d", c.Dropped())
+	}
+}
+
+// floodThenPing makes a fake VICE send frames while nobody reads events,
+// then answer one ping; it returns the client once the ping came back, so
+// every frame sent before it has been queued or dropped.
+func floodThenPing(t *testing.T, frames [][]byte) *Client {
+	t.Helper()
+	addr := fakeServer(t, func(conn net.Conn) {
+		req, err := readRequest(conn)
+		if err != nil {
+			return
+		}
+		for _, f := range frames {
+			conn.Write(f)
+		}
+		conn.Write(response(uint8(req.cmd), 0, req.id, nil))
+		readRequest(conn) // hold the connection until the client closes
+	})
+	c := dial(t, addr)
+	if err := c.Ping(ctxTimeout(t, 5*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// queued takes everything the client has queued, without waiting.
+func queued(c *Client) []Message {
+	var out []Message
+	for {
+		select {
+		case m := <-c.Events():
+			out = append(out, m)
+		default:
+			return out
+		}
+	}
+}
+
+func lastState(msgs []Message) (Message, bool) {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if isStateEvent(msgs[i]) {
+			return msgs[i], true
+		}
+	}
+	return Message{}, false
+}
+
+func TestEventFloodKeepsStateEvents(t *testing.T) {
+	// A drive passing a checkpoint thousands of times while the consumer is
+	// busy, then the CPU stops: the stop must arrive.
+	var frames [][]byte
+	for range 3 * eventBuffer {
+		frames = append(frames, response(EvCheckpointInfo, 0, EventID, nil))
+	}
+	frames = append(frames,
+		response(EvResumed, 0, EventID, []byte{0x00, 0x10}),
+		response(EvRegisters, 0, EventID, []byte{0, 0}),
+		response(EvStopped, 0, EventID, []byte{0x34, 0x12}))
+	c := floodThenPing(t, frames)
+	got := queued(c)
+	if len(got) != eventBuffer+3 {
+		t.Fatalf("queued %d, want %d", len(got), eventBuffer+3)
+	}
+	tail := got[len(got)-3:]
+	if tail[0].Type != EvResumed || tail[1].Type != EvRegisters || tail[2].Type != EvStopped {
+		t.Fatalf("tail %#02x %#02x %#02x", tail[0].Type, tail[1].Type, tail[2].Type)
+	}
+	if d := c.Dropped(); d != 2*eventBuffer {
+		t.Fatalf("dropped %d, want %d", d, 2*eventBuffer)
+	}
+}
+
+func TestEventFloodCoalescesStateEvents(t *testing.T) {
+	// Far more stops and resumes than the queue holds, mixed with checkpoint
+	// reports: memory stays bounded, the order of what is kept holds and the
+	// last state reported arrives last.
+	for _, final := range []uint8{EvStopped, EvResumed} {
+		var frames [][]byte
+		for i := range 2000 {
+			frames = append(frames, response(EvCheckpointInfo, 0, EventID, nil))
+			typ := EvStopped
+			if i%2 == 1 {
+				typ = EvResumed
+			}
+			frames = append(frames, response(typ, 0, EventID, []byte{byte(i), byte(i >> 8)}))
+		}
+		frames = append(frames, response(final, 0, EventID, []byte{0xFF, 0xFF}))
+		c := floodThenPing(t, frames)
+		got := queued(c)
+		if len(got) > eventBuffer+stateReserve {
+			t.Fatalf("final %#02x: queued %d, more than the cap", final, len(got))
+		}
+		last, ok := lastState(got)
+		if !ok || last.Type != final || last.Body[0] != 0xFF || last.Body[1] != 0xFF {
+			t.Fatalf("final %#02x: last state %#02x % x", final, last.Type, last.Body)
+		}
+		prev := -1
+		for _, m := range got {
+			if m.Type == EvCheckpointInfo {
+				continue
+			}
+			n := int(m.Body[0]) | int(m.Body[1])<<8
+			if n <= prev {
+				t.Fatalf("final %#02x: order broken at %d after %d", final, n, prev)
+			}
+			prev = n
+		}
+		if c.Dropped() == 0 {
+			t.Fatalf("final %#02x: nothing counted as dropped", final)
+		}
+		c.Close()
 	}
 }
 
