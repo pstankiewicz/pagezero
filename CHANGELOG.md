@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- The address field of the Memory tab has an accessible name ("Memory address"), so screen readers no longer meet an unnamed editor there.
+- Help (F1 on a word) and Snapshots, opened by a command, take the keyboard into the panel like Tutorials; Escape gives it back to the editor.
 - MCP `write_file` also checks the real place of the file after symbolic links: a link inside the project that leads into `.git` or to a program file (`.sh` and the like) is refused, and so is a dangling link. On Windows the short name `GIT~1` counts as `.git`.
 - Run on an example in the Examples window no longer leaves its temporary project behind: it is removed on the next run, and at start leftovers older than a day with the exact `pagezero-example-<id>-<digits>` name are swept from the temp folder.
 - The TRSE project file and `trse.ini` of a TRSE build are written through the safe writer, like the other build files.

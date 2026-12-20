@@ -3909,6 +3909,7 @@ menu_window_fullscreen = "Toggle Full Screen"
 menu_window_bring_all = "Bring All to Front"
 
 # Accessibility: names and roles read by assistive technology
+a11y_memory_address = "Memory address"
 a11y_menu = "menu"
 a11y_submenu = "submenu"
 a11y_tree = "tree"

@@ -3909,6 +3909,7 @@ menu_window_fullscreen = "Przełącz pełny ekran"
 menu_window_bring_all = "Przenieś wszystko na wierzch"
 
 # Accessibility: names and roles read by assistive technology
+a11y_memory_address = "Adres pamięci"
 a11y_menu = "menu"
 a11y_submenu = "podmenu"
 a11y_tree = "drzewo"

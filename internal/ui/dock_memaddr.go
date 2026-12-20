@@ -145,6 +145,7 @@ func (s *state) layoutMemHeader(pp *dockPainter, r image.Rectangle) {
 		ed.TextSize = 12
 		ed.Font = view.MonoFont
 		ed.Color = tok().Text
+		f.ed.SemanticLabel = s.tr.T("a11y_memory_address")
 		ed.Layout(g)
 	}()
 	if d.note != "" {
