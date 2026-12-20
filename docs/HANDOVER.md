@@ -1,6 +1,6 @@
 # Handover
 
-State of PageZero as of 2026-12-19 (branch `f28-int`, which is `main`, 1.5.0), for whoever continues the work. Read this
+State of PageZero as of 2026-12-20 (branch `f28-int`, which is `main`, 1.5.0), for whoever continues the work. Read this
 file, [`CLAUDE.md`](../CLAUDE.md) (working rules) and
 [`docs/spec-en.md`](spec-en.md) (or the original [`spec-pl.md`](spec-pl.md))
 first. User-facing facts are in the [manual](manual.md) and the
@@ -32,10 +32,13 @@ first. User-facing facts are in the [manual](manual.md) and the
   `[1.5.0] - 2026-12-19` section. It went through audits 37 to 43 and a
   regression-only gate audit (`docs/audit/audit43r-*.md`). Broad audits resume
   after 1.5.0. Plan: `docs/roadmap-1-5.md`.
-- **Deferred to after 1.5.0**: `gfxed.WriteFileAtomic` replaces links with
-  plain files; Rename Symbol and single-hit Replace (Mod+Enter) still write
-  read-only files; `WriteSet` is not transactional if a final rename fails;
-  a double click in the completion list moves the caret under the old popup;
+- **Audits 44 and 45** (`docs/audit/audit44-*.md`, `audit45-*.md`) ran after
+  1.5.0 and their fixes are on `f28-int`: links kept by `gfxed.WriteFileAtomic`,
+  read-only files skipped by Rename Symbol and single Replace, a transactional
+  `WriteSet`, a rebuilt local history index, the foreign import guards and the
+  Portability Fix write guard. Still open: local history keys are
+  case-sensitive; the foreign import report is English only.
+- **Deferred to after 1.5.0**: a double click in the completion list moves the caret under the old popup;
   cancelling a first X-ray run restarts it; the completion and hover wheel
   shares `e.scrollAcc` with the editor; the 3e6-iteration script test sits
   near the 3 s run limit.
@@ -197,8 +200,8 @@ go run ./tools/bench -bin <stripped build of ./cmd/pagezero>
   builds into `dist/release/<version>/` with `SHA256SUMS`;
   `-publish` creates a draft GitHub release through `gh` and pushes only the
   tag after a y/N confirmation. Needs Docker (Windows and Linux builds),
-  `makensis`, `osslsigncode` and `appimagetool` (in `tools/release/linux/`,
-  git-ignored). The changelog section of the version becomes the release
+  `makensis` and `osslsigncode`; the release tool downloads and checks
+  `appimagetool` and the AppImage runtime itself (pinned, needs network). The changelog section of the version becomes the release
   notes. Details: [`release.md`](release.md). Builds are ad-hoc signed; the
   owner signs them himself.
 

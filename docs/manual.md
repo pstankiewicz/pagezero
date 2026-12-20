@@ -2544,7 +2544,9 @@ A project can be moved to another computer as a single file.
   slashes, line endings turned into LF) is applied at once; for another row the
   file opens at its line and the fixes are offered there. `File > Apply
   Portability Fixes` applies all portability fixes. A fix is made only when the
-  text is still where the check found it.
+  text is still where the check found it. A file with unsaved edits in a tab is
+refused (save or close it first), the old text of every rewritten file goes to
+the local history, and the toast offers Undo.
 
 A project in a Git repository needs none of this to travel; the check is for
 finding what would break there too.
@@ -2923,6 +2925,10 @@ What is read:
 Absolute and Windows paths (`C:\dev\x.asm`) are shortened when they lie in
 the folder the project recorded for itself, and refused otherwise; so are
 paths with `..`. Files over 16 MB and project files over 4 MB are refused.
+A file that lies behind a folder link pointing outside the project is skipped,
+and the report names it. File names that are Windows device names (`CON`,
+`NUL`, `COM1` and so on) are refused. If the import fails, the files and
+folders it made are removed again.
 
 ### 8.13 Variables: the zero page and memory allocator (`vars.toml`)
 
@@ -3707,7 +3713,9 @@ All...` asks first. Files open in the editor are changed in the editor (one undo
 step each, not saved); the other files are rewritten on disk with their own
 line endings. Replace in Files and Rename Symbol write like Save, so a hard
 link, the owner and a symbolic link are kept, and Replace in Files leaves
-read-only files alone and counts them. The toast after `Replace All...` has an
+read-only files alone and counts them; a single Replace (Mod+Enter on one
+match) and Rename Symbol also leave a read-only file unchanged and say so on
+the status line. The toast after `Replace All...` has an
 `Undo` button, and the
 command `Undo Last Replace or Rename in Files` (Edit menu, palette, and an
 `Undo` button next to `Keep case` in the bar) puts back, in one step, the files
@@ -4466,8 +4474,10 @@ deletes everything after a question that names the size.
 **Where it is kept.** In the cache folder of PageZero ([section
 21](#21-where-files-live)), under `history`, one folder per file named by a hash
 of the project path and the relative path (a file outside a project: its full
-path). Windows paths and CRLF text are kept as they are. A damaged index or copy
-is ignored, never shown. The operating system may empty a cache folder; the
+path). Windows paths and CRLF text are kept as they are. A damaged copy is
+ignored, never shown. A missing index is rebuilt from the saved versions
+without a word. A damaged index is rebuilt the same way, the damaged one is
+kept next to it as `index.json.bad`, and a toast says so once. The operating system may empty a cache folder; the
 history then starts again.
 
 ### 9.5 Keyboard macros
@@ -7725,8 +7735,9 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   their contents and checksums checked.
 - **Windows and Linux**: built and cross-checked, the tests pass on Linux in a
   container, but the program, the installer and the audio output were not run
-  on a real Windows or Linux desktop by the developers. The AppImage was not
-  built in the last verified run.
+  on a real Windows or Linux desktop by the developers. The AppImages
+  (x86_64 and aarch64) were built and ran in the container smoke test, not on
+  a desktop.
 - Tested against **real tools**: VICE 3.10, KickAssembler 5.25, prog8c 12.3.5,
   64tass 1.60, cc65 2.19, oscar64 1.32.273, llvm-mos SDK 23.4.0, clangd 21,
   MOSpeed 1.0.7.3, sidreloc 1.0, gt2reloc 2.77, ct2util 2.10, the full HVSC

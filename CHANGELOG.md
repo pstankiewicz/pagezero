@@ -12,18 +12,24 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
-- The portability quick fix and Fix All write through the safe writer: a hard link keeps its other name, the file is synced, and no odd temp file is left.
-- Portability Fix and Fix All refuse a file that has unsaved edits in a tab, keep the old text of every rewritten file in the local history, reload clean tabs, and offer Undo in the toast.
+- The portability quick fix and Fix All write through the safe writer, so a hard link keeps its other name.
+- The portability quick fix and Fix All sync the file they write and leave no odd temp file.
+- Portability Fix and Fix All refuse a file that has unsaved edits in a tab.
+- Portability Fix and Fix All keep the old text of every rewritten file in the local history, reload clean tabs, and offer Undo in the toast.
 - A damaged local history index no longer makes the next save delete the older versions: the index is rebuilt from the saved versions, the damaged one is kept as `index.json.bad`, and a toast says so once. A missing index with saved versions left is rebuilt the same way, without a toast.
 - A single Replace (Mod+Enter on one match) and Rename Symbol leave a read-only file unchanged and say so, like Replace All.
-- A set of files written together now ends whole, either all old or all new: when putting one file in place fails, the files already replaced get their old text back. This corrects the 1.5.0 wording, which said such a set could end half new.
+- A set of files written together now ends whole, either all old or all new: when putting one file in place fails, the files already replaced get their old text back.
 - The close buttons of the Git panel and the Help panel have a tooltip and a screen reader name, and the Help panel's close button is a stop of the Tab ring.
 - In the Git panel, a tag name or message, a stash message, a submodule path or description and a file path of a commit that the panel cuts with an ellipsis now show the whole text in a tooltip and for screen readers.
 - The label of a disabled button keeps a contrast of at least 3:1 against its fill in every theme, so a disabled Danger or Primary button can still be read.
 - The `keymap.toml` template lists every command id, and a test keeps the list complete.
 - Importing a C64 Studio or CBM prg Studio project no longer copies files that lie behind a folder link pointing outside the project folder. The file is skipped and the import report names it and the reason.
-- A failed project import now removes the files and folders it made, instead of leaving a half-written project. Foreign file names that are Windows device names (CON, NUL, COM1 and so on) are refused.
-- Renaming or moving a file now updates `vars.toml` and game tests only inside the project: a folder link out of the project is not followed. A read-only or failing side file is named in the status line and left alone, and the old text of each rewritten file goes to the local history.
+- A failed project import now removes the files and folders it made, instead of leaving a half-written project.
+- Importing a foreign project refuses file names that are Windows device names (CON, NUL, COM1 and so on).
+- Renaming or moving a file now updates `vars.toml` and game tests only inside the project: a folder link out of the project is not followed.
+- When a file is renamed or moved, a read-only or failing side file (`vars.toml`, game tests) is named in the status line and left alone, and the old text of each rewritten file goes to the local history.
+- `go run ./tools/release -publish-only` refuses a release folder that lacks a package, AppImages included, and names what is missing.
+- `go run ./tools/verify` on a cross vet that skips the Gio packages for want of cgo now vets the other packages and reports how many.
 
 ## [1.5.0] - 2026-12-19
 

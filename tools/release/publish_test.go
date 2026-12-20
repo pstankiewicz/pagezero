@@ -121,6 +121,54 @@ func TestVersionChecks(t *testing.T) {
 	}
 }
 
+// fullPackageSet lists the file names of a complete release folder.
+func fullPackageSet(v string) []string {
+	return []string{
+		"pagezero-" + v + "-macos-universal.dmg",
+		"pagezero-" + v + "-windows-amd64.zip", "pagezero-" + v + "-windows-arm64.zip",
+		"pagezero-" + v + "-linux-amd64.tar.gz", "pagezero-" + v + "-linux-arm64.tar.gz",
+		"pagezero_" + v + "_amd64.deb", "pagezero_" + v + "_arm64.deb",
+		appimageName(v, "x86_64"), appimageName(v, "aarch64"),
+	}
+}
+
+func TestRequirePackages(t *testing.T) {
+	full := fullPackageSet("1.2.3")
+	if err := requirePackages("1.2.3", full); err != nil {
+		t.Fatalf("full set: %v", err)
+	}
+	var noImage []string
+	for _, n := range full {
+		if !strings.HasSuffix(n, ".AppImage") {
+			noImage = append(noImage, n)
+		}
+	}
+	err := requirePackages("1.2.3", noImage)
+	if err == nil || !strings.Contains(err.Error(), "AppImage") || !strings.Contains(err.Error(), "pagezero-1.2.3-linux-x86_64.AppImage") {
+		t.Errorf("folder without AppImages: %v", err)
+	}
+	if err := requirePackages("1.2.3", full[:1]); err == nil {
+		t.Error("partial folder accepted")
+	}
+	if err := requirePackages("1.2.4", full); err == nil {
+		t.Error("packages of another version accepted")
+	}
+}
+
+func TestPublishRefusesFolderWithoutAppImages(t *testing.T) {
+	installFakeGh(t)
+	f := newReleaseFixture(t)
+	os.Remove(filepath.Join(f.dir, appimageName("0.3.0", "x86_64")))
+	os.Remove(filepath.Join(f.dir, appimageName("0.3.0", "aarch64")))
+	if err := writeChecksums(f.dir); err != nil {
+		t.Fatal(err)
+	}
+	opts, _ := f.opts("y\n")
+	if err := publish(opts); err == nil || !strings.Contains(err.Error(), "AppImage") {
+		t.Errorf("publish without AppImages: %v", err)
+	}
+}
+
 func TestVerifySums(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "a.zip"), []byte("a"), 0o644); err != nil {
@@ -248,8 +296,9 @@ func newReleaseFixture(t *testing.T) *releaseFixture {
 	gitIn(t, f.clone, "commit", "-q", "-m", "init")
 	f.dir = filepath.Join(f.clone, "dist", "release", "0.3.0")
 	os.MkdirAll(f.dir, 0o755)
-	os.WriteFile(filepath.Join(f.dir, "pagezero-0.3.0-linux-amd64.tar.gz"), []byte("tgz"), 0o644)
-	os.WriteFile(filepath.Join(f.dir, "pagezero-0.3.0-macos-universal.dmg"), []byte("dmg"), 0o644)
+	for _, n := range fullPackageSet("0.3.0") {
+		os.WriteFile(filepath.Join(f.dir, n), []byte(n), 0o644)
+	}
 	if err := writeChecksums(f.dir); err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +436,7 @@ func TestPublishRefusals(t *testing.T) {
 	pkg := filepath.Join(f.dir, "pagezero-0.3.0-linux-amd64.tar.gz")
 	os.WriteFile(pkg, []byte("tampered"), 0o644)
 	expect("checksum", "does not match", nil)
-	os.WriteFile(pkg, []byte("tgz"), 0o644)
+	os.WriteFile(pkg, []byte(filepath.Base(pkg)), 0o644)
 
 	// Dirty worktree.
 	os.WriteFile(filepath.Join(f.clone, "extra.txt"), []byte("x"), 0o644)

@@ -250,6 +250,15 @@ func (v *verifier) run(s step) {
 		r.Status, r.Detail, r.tail = statFail, "files need gofmt", text
 	case s.crossCgo && err != nil && strings.Contains(text, "build constraints exclude all Go files"):
 		r.Status, r.Detail = statSkip, "needs a cgo cross toolchain (the Gio packages are excluded without cgo)"
+		// Go aborts the whole vet on a package load error, so vet the
+		// packages that do load and report the rest as skipped.
+		n, rest, verr := v.vetLoadable(s, base)
+		switch {
+		case verr != nil:
+			r.Status, r.Detail, r.tail = statFail, "vet of the loadable packages failed: "+verr.Error(), rest
+		case n > 0:
+			r.Detail = fmt.Sprintf("%d packages vetted; the Gio packages are skipped (they need a cgo cross toolchain)", n)
+		}
 	case timedOut:
 		r.Status, r.Detail, r.tail = statFail, "timed out after "+s.timeout.String(), text
 	case err != nil:
@@ -261,6 +270,35 @@ func (v *verifier) run(s step) {
 		r.Status = statPass
 	}
 	v.out = append(v.out, r)
+}
+
+// vetLoadable runs go vet over the packages of s that load for its GOOS
+// (no package or dependency error). It returns how many it vetted, the vet
+// output on failure, and the error. A package list that cannot be read is
+// not an error: the step then stays a plain SKIP.
+func (v *verifier) vetLoadable(s step, base string) (int, string, error) {
+	list := step{name: s.name + " list", env: s.env, timeout: 5 * time.Minute,
+		args: []string{"go", "list", "-e", "-f", "{{if not .DepsErrors}}{{if not .Error}}{{.ImportPath}}{{end}}{{end}}", "./..."}}
+	listLog := base + "-list.log"
+	if _, _, err := v.exec(list, listLog); err != nil {
+		return 0, "", nil
+	}
+	data, _ := os.ReadFile(listLog)
+	pkgs := strings.Fields(string(data))
+	if len(pkgs) == 0 {
+		return 0, "", nil
+	}
+	vet := step{name: s.name + " loadable", env: s.env, timeout: s.timeout, args: append([]string{"go", "vet"}, pkgs...)}
+	vetLog := base + "-loadable.log"
+	timedOut, _, err := v.exec(vet, vetLog)
+	out, _ := os.ReadFile(vetLog)
+	if timedOut {
+		return 0, string(out), fmt.Errorf("timed out after %s", s.timeout)
+	}
+	if err != nil {
+		return 0, string(out), err
+	}
+	return len(pkgs), "", nil
 }
 
 // runBench builds a stripped binary and runs tools/bench on it. A bench that
