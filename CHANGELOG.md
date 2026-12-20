@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- MCP `write_file` also checks the real place of the file after symbolic links: a link inside the project that leads into `.git` or to a program file (`.sh` and the like) is refused, and so is a dangling link. On Windows the short name `GIT~1` counts as `.git`.
+- Run on an example in the Examples window no longer leaves its temporary project behind: it is removed on the next run, and at start leftovers older than a day with the exact `pagezero-example-<id>-<digits>` name are swept from the temp folder.
+- The TRSE project file and `trse.ini` of a TRSE build are written through the safe writer, like the other build files.
 - The portability quick fix and Fix All write through the safe writer: a hard link keeps its other name, the file is synced, and no odd temp file is left.
 - Portability Fix and Fix All refuse a file that has unsaved edits in a tab, keep the old text of every rewritten file in the local history, reload clean tabs, and offer Undo in the toast.
 - A damaged local history index no longer makes the next save delete the older versions: the index is rebuilt from the saved versions, the damaged one is kept as `index.json.bad`, and a toast says so once. A missing index with saved versions left is rebuilt the same way, without a toast.

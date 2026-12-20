@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode/utf8"
 
@@ -51,6 +52,27 @@ func projectPath(root, p string) (rel, abs string, err error) {
 // skipDir is a folder the file tools do not list or write into.
 func skipDir(name string) bool { return strings.EqualFold(name, ".git") }
 
+// shortNames makes the write check refuse the Windows 8.3 short name of
+// .git (GIT~1 and the like). It is a variable so a test can turn it on.
+var shortNames = runtime.GOOS == "windows"
+
+// isGitName reports whether a path element names the .git folder: any case,
+// and on Windows also its short name GIT~<digits>.
+func isGitName(name string) bool {
+	if skipDir(name) {
+		return true
+	}
+	if !shortNames || len(name) < 5 || !strings.EqualFold(name[:4], "git~") {
+		return false
+	}
+	for i := 4; i < len(name); i++ {
+		if name[i] < '0' || name[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // blockedExt are files that PageZero or the system can run: an agent that
 // writes them could get a program run, and a project must never name one.
 var blockedExt = map[string]bool{
@@ -62,18 +84,58 @@ var blockedExt = map[string]bool{
 // checkWritable says why a project path may not be written, or "".
 func checkWritable(rel string) string {
 	parts := strings.Split(rel, "/")
-	for _, el := range parts[:len(parts)-1] {
-		if skipDir(el) {
+	for _, el := range parts {
+		if isGitName(el) {
 			return "The folder .git is not written through MCP."
 		}
-	}
-	if skipDir(parts[len(parts)-1]) {
-		return "The folder .git is not written through MCP."
 	}
 	if ext := strings.ToLower(filepath.Ext(rel)); blockedExt[ext] {
 		return "Files of type " + ext + " are not written through MCP: they are programs or scripts that could be run. Write them in PageZero."
 	}
 	return ""
+}
+
+// checkWritableReal runs checkWritable on the real place of abs, after
+// symbolic links: a link in the project that leads into .git or to a program
+// file must not open a way round the name check. A file that does not exist
+// yet is judged by its nearest existing parent plus the missing names. A
+// dangling link is refused. The result is "" when the write may go on.
+func checkWritableReal(root, abs string) string {
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "Cannot resolve the project folder."
+	}
+	if fi, err := os.Lstat(abs); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+		if _, err := filepath.EvalSymlinks(abs); err != nil {
+			return "The path is a symbolic link that leads nowhere; it is not written through MCP."
+		}
+	}
+	real, rest := abs, ""
+	for {
+		r, err := filepath.EvalSymlinks(real)
+		if err == nil {
+			real = r
+			break
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "Cannot resolve the path."
+		}
+		parent := filepath.Dir(real)
+		if parent == real {
+			return "Cannot resolve the path."
+		}
+		rest = filepath.Join(filepath.Base(real), rest)
+		real = parent
+	}
+	real = filepath.Join(real, rest)
+	if !project.Inside(realRoot, real) {
+		return "The path leads outside the project through a symbolic link."
+	}
+	rel, err := filepath.Rel(realRoot, real)
+	if err != nil || rel == "." {
+		return "Cannot resolve the path."
+	}
+	return checkWritable(filepath.ToSlash(rel))
 }
 
 var toolListFiles = &tool{
@@ -280,6 +342,9 @@ var toolWriteFile = &tool{
 			return errResult("The content has a NUL byte; only text files are written through MCP.")
 		}
 		if msg := checkWritable(rel); msg != "" {
+			return errResult(msg)
+		}
+		if msg := checkWritableReal(root, abs); msg != "" {
 			return errResult(msg)
 		}
 		if strings.EqualFold(rel, project.FileName) {
