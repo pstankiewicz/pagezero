@@ -164,6 +164,19 @@ func (m *viceMachine) program() []byte {
 	return append(out, mem[:i+2]...)
 }
 
+// programMin is program, polled for up to 10 seconds until it has at least n
+// bytes (the machine may not have taken a typed line yet). It returns what
+// it read last.
+func (m *viceMachine) programMin(n int) []byte {
+	m.t.Helper()
+	p := m.program()
+	for i := 0; len(p) < n && i < 100; i++ {
+		time.Sleep(100 * time.Millisecond)
+		p = m.program()
+	}
+	return p
+}
+
 // TestRealVICEMachineWords types every word and every abbreviation of BASIC
 // 3.5 (xplus4) and 7.0 (x128) into a real VICE and compares the bytes VICE
 // stores with those of Tokenize. The keys are the unshifted letters
@@ -185,7 +198,12 @@ func TestRealVICEMachineWords(t *testing.T) {
 			}
 			check := func(typed []byte, ours string) {
 				v.typeKeys(append(append([]byte("10 "), typed...), '\r'))
-				p := v.program()
+				// "10 " plus the line: load address, link, number, text, 0, end.
+				p := v.programMin(2 + 4 + 1 + 2 + 1)
+				if len(p) < 2+4+1+2+1 {
+					t.Errorf("%s: VICE did not store the line, read % x", ours, p)
+					return
+				}
 				got := p[6 : len(p)-3]
 				prg, _, _ := basic.Tokenize([]byte("10 "+ours+"\n"), basic.Options{Dialect: mc.d})
 				if want := prg[6 : len(prg)-3]; !bytes.Equal(got, want) {
@@ -221,8 +239,11 @@ func TestRealVICEMachineLine(t *testing.T) {
 			v := startVICE(t, mc.m)
 			v.typeKeys([]byte("10 PRINT\"HI\":DOPEN\r"))
 			v.typeKeys([]byte("20 GOTO 10\r"))
-			got := v.program()
+			got := v.programMin(2 + 4 + 1 + 2)
 			want, _, _ := basic.Tokenize([]byte("10 print\"hi\":dopen\n20 goto 10\n"), basic.Options{Dialect: mc.d})
+			if len(got) < 2 {
+				t.Fatalf("VICE stored no program, read % x", got)
+			}
 			if !bytes.Equal(got[:2], want[:2]) {
 				t.Errorf("load address % x, want % x", got[:2], want[:2])
 			}
