@@ -144,7 +144,8 @@ type Server struct {
 
 	initialized atomic.Bool
 	pending     atomic.Int32
-	sem         chan struct{} // one tool at a time
+	sem         chan struct{} // one tool at a time (control tools excepted)
+	intr        atomic.Uint64 // bumped by stop and pause: long waits end early
 	drain       chan struct{} // closed shortly after the input ended
 
 	cmu      sync.Mutex
@@ -412,13 +413,18 @@ func (s *Server) startCall(ctx context.Context, req rpcRequest) {
 }
 
 // runTool runs one tool, one at a time, and turns a panic into an error
-// result.
+// result. The control tools (stop, pause) do not wait for the slot: they must
+// be able to end a wait_stop or a run that holds it.
 func (s *Server) runTool(ctx context.Context, t *tool, args json.RawMessage) (res *toolResult) {
-	select {
-	case s.sem <- struct{}{}:
-		defer func() { <-s.sem }()
-	case <-ctx.Done():
-		return errResult("Cancelled.")
+	if t.control {
+		s.interrupt()
+	} else {
+		select {
+		case s.sem <- struct{}{}:
+			defer func() { <-s.sem }()
+		case <-ctx.Done():
+			return errResult("Cancelled.")
+		}
 	}
 	defer func() {
 		if r := recover(); r != nil {

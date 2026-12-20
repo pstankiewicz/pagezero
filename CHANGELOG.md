@@ -12,6 +12,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- The "directory is full" build message names the real limit of the image: 144 entries on a D64 or D71, 296 on a D81 (it said 144 for every type).
+- A failed disk or tape build keeps the last good image instead of deleting it, and packing one file (packer comparison) keeps the old output when the packer fails; both write a temporary file and rename it on success.
+- MCP `stop` and `pause` no longer wait behind a long `wait_stop` or `run`: they run at once and end that wait early (`wait_stop` then reports `interrupted`). All other tools stay one at a time.
+- MCP `set_breakpoint` refuses more than 1024 breakpoints with a clear message, so an agent loop cannot grow the set without end.
+- The coverage report answers each line range with a range-maximum table instead of walking every address, so a debug info with many large ranges is fast. LCOV `SF:` paths with a control character (a line break) are written with `?` in its place.
 - The address field of the Memory tab has an accessible name ("Memory address"), so screen readers no longer meet an unnamed editor there.
 - The Snapshots panel, opened by a command, takes the keyboard like Tutorials; Escape gives it back to the editor. F1 help keeps the keyboard in the editor because it follows the caret.
 - MCP `write_file` also checks the real place of the file after symbolic links: a link inside the project that leads into `.git` or to a program file (`.sh` and the like) is refused, and so is a dangling link. On Windows the short name `GIT~1` counts as `.git`.
