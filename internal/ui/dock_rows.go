@@ -18,7 +18,7 @@ import (
 func (d *debugUI) listTab() bool {
 	switch d.tab {
 	case tabStack, tabHistory, tabProfile, tabCoverage, tabRewind,
-		tabDisasm, tabIO, tabVars, tabLocals, tabVariables, tabPoints, tabWatch:
+		tabDisasm, tabIO, tabVars, tabLocals, tabVariables, tabPoints, tabWatch, tabVIC:
 		return true
 	}
 	return false
@@ -57,6 +57,51 @@ func (d *debugUI) clampSel(tab dockTab, n int) {
 	if d.sel[tab] > n {
 		d.sel[tab] = n
 	}
+}
+
+// visibleRows is the number of list rows the last frame drew (at least 1).
+func (d *debugUI) visibleRows() int {
+	n := 0
+	for _, z := range d.zones {
+		if z.kind == zRow {
+			n++
+		}
+	}
+	return max(n, 1)
+}
+
+// scrollKey is a key of a tab that only scrolls (SID, Gfx): Up and Down move
+// a row, Page Up and Page Down a page, Home and End the ends. It says whether
+// it took the key.
+func (d *debugUI) scrollKey(n key.Name) bool {
+	page := max(d.rows()-1, 1)
+	step := 0
+	switch n {
+	case key.NameUpArrow:
+		step = -1
+	case key.NameDownArrow:
+		step = 1
+	case key.NamePageUp:
+		step = -page
+	case key.NamePageDown:
+		step = page
+	case key.NameHome, key.NameEnd:
+	default:
+		return false
+	}
+	switch {
+	case d.tab == tabGfx && n == key.NameHome, d.tab == tabGfx && n == key.NameEnd:
+		return false // the address is the picture's own: Home and End do nothing
+	case d.tab == tabGfx:
+		d.scrollGfx(step)
+	case n == key.NameHome:
+		d.top[d.tab] = 0
+	case n == key.NameEnd:
+		d.top[d.tab] = 1 << 20 // the panel clamps it to the last page
+	default:
+		d.top[d.tab] = max(d.top[d.tab]+step, 0)
+	}
+	return true
 }
 
 // freshStop resets the selection and the scroll of a list tab when the
@@ -113,7 +158,8 @@ func (d *debugUI) listKey(n key.Name) bool {
 		}
 		return d.tab == tabPoints || d.tab == tabWatch || d.tab == tabVariables
 	case key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd:
-		page := max(d.rows()-1, 1)
+		vis := d.visibleRows()
+		page := max(vis-1, 1)
 		switch n {
 		case key.NamePageUp:
 			sel = max(sel-page, 0)
@@ -127,8 +173,8 @@ func (d *debugUI) listKey(n key.Name) bool {
 		d.sel[d.tab] = sel + 1
 		if sel < d.top[d.tab] {
 			d.top[d.tab] = sel
-		} else if sel >= d.top[d.tab]+d.rows() {
-			d.top[d.tab] = sel - d.rows() + 1
+		} else if sel >= d.top[d.tab]+vis {
+			d.top[d.tab] = sel - vis + 1
 		}
 		return true
 	case key.NameUpArrow, key.NameDownArrow:

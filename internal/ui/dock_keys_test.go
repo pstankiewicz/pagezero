@@ -226,3 +226,97 @@ func TestVariableTabsKeyboard(t *testing.T) {
 		t.Fatalf("Enter: tab %d addr %04X", r.s.dbg.tab, r.s.dbg.memAddr)
 	}
 }
+
+func TestRegsKeyboard(t *testing.T) {
+	r := keysRig(t, tabRegs)
+	d := r.s.dbg
+	r.press(key.NameDownArrow, 0)
+	if r.selected() != 0 {
+		t.Fatalf("selected %d", r.selected())
+	}
+	r.press(key.NameDownArrow, 0)
+	r.press(key.NameDownArrow, 0) // A
+	if r.selected() != 2 {
+		t.Fatalf("selected %d", r.selected())
+	}
+	r.press(key.NameReturn, 0)
+	if p := d.prompt; !p.active {
+		t.Fatal("Enter did not ask a value for the register")
+	}
+	d.prompt.active = false
+	r.s.focus = false
+	d.focusReq = true
+	r.frame()
+	r.frame()
+	r.press(key.NameEnd, 0)
+	if want := d.regs.n + len(d.regs.flags) - 1; r.selected() != want {
+		t.Fatalf("End: selected %d, want %d", r.selected(), want)
+	}
+	r.press(key.NameHome, 0)
+	if r.selected() != 0 {
+		t.Fatalf("Home: selected %d", r.selected())
+	}
+}
+
+func TestVICTabKeyboard(t *testing.T) {
+	r := keysRig(t, tabVIC)
+	r.fake.VIC = vicSynthetic(0x0802)
+	r.s.disp.Do(ide.CmdCaptureVICFrame)
+	r.waitFor("a capture", func() bool { return r.s.dbgStatus.VIC.Capture != nil && !r.s.dbgStatus.VIC.Busy })
+	r.frame()
+	r.frame()
+	n := len(r.rowZones())
+	if n == 0 {
+		t.Fatal("the VIC table has no rows")
+	}
+	r.press(key.NameDownArrow, 0)
+	r.press(key.NameDownArrow, 0)
+	if r.selected() != 1 {
+		t.Fatalf("selected %d", r.selected())
+	}
+	r.press(key.NameEnd, 0)
+	if r.selected() < 1 {
+		t.Fatalf("End: selected %d", r.selected())
+	}
+	r.press(key.NameHome, 0)
+	if r.selected() != 0 {
+		t.Fatalf("Home: selected %d", r.selected())
+	}
+	r.press(key.NameReturn, 0) // jumps to the write's source or the disassembly
+	if r.s.dbg.tab == tabVIC && r.s.status == "" {
+		t.Fatal("Enter did nothing")
+	}
+}
+
+func TestScrollTabsKeys(t *testing.T) {
+	d := newDebugUI()
+	d.nrows = 11
+	d.tab = tabSID
+	d.top[tabSID] = 5
+	for _, c := range []struct {
+		k    key.Name
+		want int
+	}{{key.NameDownArrow, 6}, {key.NameUpArrow, 5}, {key.NamePageDown, 15}, {key.NamePageUp, 5}, {key.NameHome, 0}} {
+		d.scrollKey(c.k)
+		if d.top[tabSID] != c.want {
+			t.Fatalf("%s: top %d, want %d", c.k, d.top[tabSID], c.want)
+		}
+	}
+	d.scrollKey(key.NameUpArrow)
+	if d.top[tabSID] != 0 {
+		t.Fatalf("Up at the top: %d", d.top[tabSID])
+	}
+	d.scrollKey(key.NameEnd)
+	if d.top[tabSID] < 1000 {
+		t.Fatal("End did not go to the end")
+	}
+	d.tab = tabGfx
+	before := d.hg.gfx.Addr
+	d.scrollKey(key.NameDownArrow)
+	if d.hg.gfx.Addr == before {
+		t.Fatal("Down did not scroll the Gfx view")
+	}
+	if d.scrollKey(key.NameHome) {
+		t.Fatal("Home must not scroll the Gfx view")
+	}
+}

@@ -436,6 +436,15 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 	switch d.tab {
 	case tabPoints, tabIO:
 		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameSpace})
+	case tabSID, tabGfx:
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	case tabRegs:
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow,
+			key.NameHome, key.NameEnd, key.NameReturn, key.NameEnter, key.NameSpace} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
 	}
 	switch d.tab {
 	case tabPoints, tabWatch, tabVariables:
@@ -474,6 +483,14 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 				continue
 			}
 			if ke.State == key.Press {
+				if (d.tab == tabSID || d.tab == tabGfx) && d.scrollKey(ke.Name) {
+					gtx.Execute(op.InvalidateCmd{})
+					continue
+				}
+				if d.tab == tabRegs && s.regsKey(ke.Name) {
+					gtx.Execute(op.InvalidateCmd{})
+					continue
+				}
 				if d.tab == tabDisasm && s.disasmKey(ke.Name) {
 					gtx.Execute(op.InvalidateCmd{})
 					continue
@@ -501,7 +518,7 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			continue
 		}
 		pos := pe.Position.Round()
-		if pe.Kind == pointer.Press && (d.hjkl || d.listTab() || d.tab == tabTimeline || d.tab == tabMemory && !pos.In(d.addr.rect)) {
+		if pe.Kind == pointer.Press && (d.hjkl || d.listTab() || d.tab == tabRegs || d.tab == tabSID || d.tab == tabGfx || d.tab == tabTimeline || d.tab == tabMemory && !pos.In(d.addr.rect)) {
 			gtx.Execute(key.FocusCmd{Tag: &d.tag})
 		}
 		switch pe.Kind {
