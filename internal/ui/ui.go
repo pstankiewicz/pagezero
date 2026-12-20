@@ -546,6 +546,7 @@ func newState(opts Options, wake func()) *state {
 // Run processes window events until the window is closed.
 func Run(w *app.Window, opts Options) error {
 	s := newState(opts, w.Invalidate)
+	go sweepExampleTemps(os.TempDir(), 24*time.Hour, time.Now())
 	// Stop VICE and any build when the process exits, however it exits.
 	AtExit(s.ctl.Shutdown)
 	AtExit(s.lspShutdown)

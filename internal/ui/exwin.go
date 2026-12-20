@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -73,6 +74,7 @@ type exWin struct {
 	preview []string // wrapped lines of the preview
 	prevKey string
 	focus   bool
+	tmps    []string // temp projects made by Run, removed on a later run
 	pics    map[string]*exPic
 
 	machines, langs, topics []string
@@ -368,6 +370,78 @@ func exampleTarget(dir, id string) string {
 	return sub
 }
 
+// exampleTempPrefix starts the name of the temporary project of Run.
+const exampleTempPrefix = "pagezero-example-"
+
+// exDropTemps removes the temporary projects of earlier runs, except the one
+// that is open now (it goes on the next run).
+func (s *state) exDropTemps() {
+	w := &s.exw
+	cur := s.exp.rootPath()
+	keep := w.tmps[:0]
+	for _, d := range w.tmps {
+		if cur != "" && samePathText(d, cur) {
+			keep = append(keep, d)
+			continue
+		}
+		_ = os.RemoveAll(d)
+	}
+	w.tmps = keep
+}
+
+func samePathText(a, b string) bool {
+	if ra, err := filepath.EvalSymlinks(a); err == nil {
+		a = ra
+	}
+	if rb, err := filepath.EvalSymlinks(b); err == nil {
+		b = rb
+	}
+	return filepath.Clean(a) == filepath.Clean(b)
+}
+
+// isExampleTempName reports whether name is what os.MkdirTemp made for Run:
+// the prefix, an example id, a dash and digits.
+func isExampleTempName(name string) bool {
+	rest, ok := strings.CutPrefix(name, exampleTempPrefix)
+	if !ok {
+		return false
+	}
+	i := strings.LastIndexByte(rest, '-')
+	if i < 1 || i == len(rest)-1 {
+		return false
+	}
+	for _, c := range rest[i+1:] {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// sweepExampleTemps removes the temporary example projects in dir that are
+// older than maxAge: real folders with the exact name pattern of Run, nothing
+// else, and links are never followed. It returns how many it removed.
+func sweepExampleTemps(dir string, maxAge time.Duration, now time.Time) int {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range ents {
+		if !e.IsDir() || e.Type()&os.ModeSymlink != 0 || !isExampleTempName(e.Name()) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || now.Sub(info.ModTime()) < maxAge {
+			continue
+		}
+		if os.RemoveAll(filepath.Join(dir, e.Name())) == nil {
+			n++
+		}
+	}
+	return n
+}
+
 // exRun builds the example in a temporary folder and runs it.
 func (s *state) exRun() {
 	w := &s.exw
@@ -375,8 +449,10 @@ func (s *state) exRun() {
 		return
 	}
 	id := w.shown[w.sel].ID
-	dir, err := os.MkdirTemp("", "pagezero-example-"+id+"-")
+	s.exDropTemps()
+	dir, err := os.MkdirTemp("", exampleTempPrefix+id+"-")
 	if err == nil {
+		w.tmps = append(w.tmps, dir)
 		err = examples.Extract(id, dir)
 	}
 	if err != nil {
