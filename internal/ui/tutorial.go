@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
@@ -23,6 +24,7 @@ import (
 	"pagezero/internal/editor/document"
 	"pagezero/internal/ide"
 	"pagezero/internal/tutorial"
+	"pagezero/internal/ui/icons"
 )
 
 // The tutorials: a side panel to the right of the editor with the steps of
@@ -77,14 +79,22 @@ type tutUI struct {
 	btnBack, btnNext hit
 	btnIns, btnList  hit
 	scrollAr         hit
-	btnClose         btnState
+	btnClose         hit
 	msgAfter         string
+
+	// ring makes the rows, the "Choose folder..." links, the buttons and the
+	// close button stops of the keyboard. focusReq asks the next frame to put
+	// the keyboard on the first one (an explicit open).
+	ring     dlgRing
+	focusReq bool
 }
 
-// openTutorials shows the panel: the running tutorial, or the list.
+// openTutorials shows the panel: the running tutorial, or the list. It is
+// called by the menu and the palette, so the keyboard moves into the panel.
 func (s *state) openTutorials() {
 	t := &s.tut
 	t.visible = true
+	t.focusReq = true
 	if t.run == nil {
 		t.list = tutorial.List(s.tr.Language().String())
 		if len(t.rows) < len(t.list) {
@@ -220,6 +230,7 @@ func (s *state) beginTutorial(id, dir string) {
 	t.memOK = false
 	t.fileRel, t.fileData = "", nil
 	s.openFolderPath(abs)
+	s.focus = true // the first step is typed in the editor
 	s.status = s.tr.TF("tut_started", map[string]any{"Dir": abs})
 }
 
@@ -444,8 +455,74 @@ func isCodeLine(l string) bool {
 
 // ---- drawing ----
 
-// layoutTutorial draws the panel in the rectangle of gtx.
+// tutHeadH is the height of the head of the panel.
+func (s *state) tutHeadH(gtx layout.Context) int {
+	s.help.measure(gtx, s.th)
+	return s.help.rowH + gtx.Dp(4)
+}
+
+// tutInput takes the keys of the panel: Tab and Shift+Tab (and the up and
+// down arrows) walk the stops, Enter and Space press the focused one, Page
+// Up and Page Down scroll the text of a step and Escape closes the panel and
+// gives the keyboard back to the editor.
+func (s *state) tutInput(gtx layout.Context) {
+	t := &s.tut
+	for {
+		ev, ok := gtx.Event(t.ring.filters()...)
+		if !ok {
+			return
+		}
+		ke, ok := ev.(key.Event)
+		if !ok || ke.State != key.Press {
+			continue
+		}
+		switch ke.Name {
+		case key.NameUpArrow:
+			ke = key.Event{Name: key.NameTab, Modifiers: key.ModShift, State: key.Press}
+		case key.NameDownArrow:
+			ke = key.Event{Name: key.NameTab, State: key.Press}
+		}
+		if t.ring.handle(gtx, ke) {
+			continue
+		}
+		switch ke.Name {
+		case key.NamePageUp:
+			t.top -= 5
+		case key.NamePageDown:
+			t.top += 5
+		case key.NameEscape:
+			t.visible = false
+			s.focus = true
+		}
+	}
+}
+
+// layoutTutorial draws the panel in the rectangle of gtx. The close button is
+// drawn last, so it is the last stop of the keyboard ring.
 func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
+	t := &s.tut
+	s.tutInput(gtx)
+	if t.focusReq {
+		t.focusReq = false
+		t.ring.reset()
+		t.ring.moved = true
+	}
+	d := s.tutBody(gtx)
+	size := d.Size
+	headH := s.tutHeadH(gtx)
+	cl := image.Rect(size.X-gtx.Dp(28), 0, size.X, headH)
+	side := min(headH, gtx.Dp(22))
+	r := image.Rect(cl.Max.X-side-gtx.Dp(3), (headH-side)/2, cl.Max.X-gtx.Dp(3), (headH-side)/2+side)
+	if s.ringBtn(gtx, &t.ring, &t.btnClose, r, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("btn_close")}) {
+		t.visible = false
+		s.focus = true
+	}
+	t.ring.end(gtx)
+	return d
+}
+
+// tutBody draws the panel except for its close button.
+func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 	t := &s.tut
 	size := gtx.Constraints.Max
 	s.help.measure(gtx, s.th)
@@ -466,12 +543,6 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 	headH := rowH + gtx.Dp(4)
 	fill(gtx, image.Rect(0, 0, size.X, headH), tok().Chrome)
 	text(pad, 0, s.tr.T("tut_title"), true, tok().Text)
-	cl := image.Rect(size.X-gtx.Dp(28), 0, size.X, headH)
-	side := min(headH, gtx.Dp(22))
-	if s.closeBtn(gtx, &t.btnClose, image.Rect(cl.Max.X-side-gtx.Dp(3), (headH-side)/2, cl.Max.X-gtx.Dp(3), (headH-side)/2+side), s.tr.T("btn_close")) {
-		t.visible = false
-		s.focus = true
-	}
 
 	y := headH + pad
 	if t.run == nil {
@@ -485,6 +556,13 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 				if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
 					s.chooseTutorial(in)
 				}
+			}
+			rowFocus, rowPress := t.ring.button(gtx)
+			if rowPress {
+				s.chooseTutorial(in)
+			}
+			if rowFocus {
+				kit.FocusRing(gtx.Ops, gtx, r.Inset(gtx.Dp(3)), gtx.Dp(4))
 			}
 			text(pad, y, in.Title, true, tok().Accent)
 			// A cue under the first tutorial, which suits a first start.
@@ -501,6 +579,13 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 				if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
 					s.chooseTutorialFolder(in)
 				}
+			}
+			pickFocus, pickPress := t.ring.button(gtx)
+			if pickPress {
+				s.chooseTutorialFolder(in)
+			}
+			if pickFocus {
+				kit.FocusRing(gtx.Ops, gtx, pr, gtx.Dp(3))
 			}
 			s.drawProseSeg(gtx, size.X-pad-pw, y, rowH, encSeg{text: pl}, false, false, tok().TextSecondary, pw+gtx.Dp(4))
 			for k, l := range lines {
@@ -570,7 +655,7 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 		by := y + (track-bar)*t.top/max(len(lines)-room, 1)
 		paint.FillShape(gtx.Ops, tok().TextSecondary, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), by), Max: image.Pt(size.X, by+bar)}.Op())
 	}
-	side = gtx.Dp(kit.CheckSize)
+	side := gtx.Dp(kit.CheckSize)
 	by := goalTop + rowH/2 + (lineH-side)/2
 	kit.PaintCheck(gtx.Ops, gtx, image.Rect(pad, by, pad+side, by+side), kit.CheckLook{Checked: met})
 	for i, l := range goalLines {
@@ -588,7 +673,7 @@ func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad i
 	btn := func(tag *hit, label string, primary bool, act func()) {
 		w := s.btnW(gtx, btnSpec{label: label})
 		rect := image.Rect(x, y, x+w, y+rowH+gtx.Dp(2))
-		s.dialogBtn(gtx, tag, rect, label, shellTextSp, primary, act)
+		s.ringDialogBtn(gtx, &t.ring, tag, rect, label, shellTextSp, primary, act)
 		x += w + pad/2
 	}
 	if r.Step > 0 {

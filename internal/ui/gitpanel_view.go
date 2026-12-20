@@ -862,6 +862,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 				name, act = s.tr.T("git_group_untracked"), s.tr.T("git_btn_stage_all")
 			}
 			text(pad, y, listW/2, name+" ("+itoa(r.count)+")", tok().Accent)
+			s.gitCutTip(gtx, "\x00cgroup"+itoa(i), pad, y, listW/2, name+" ("+itoa(r.count)+")")
 			aw := s.textW(gtx, act, shellTextSp) + 2*gtx.Dp(8)
 			grp := r.group
 			ax := listW - aw - gtx.Dp(6)
@@ -892,6 +893,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 			name = r.e.Orig + " -> " + r.e.Path
 		}
 		text(cx+gtx.Dp(18), y, listW-cx-gtx.Dp(22), name, tok().Text)
+		s.gitCutTip(gtx, "\x00cfile"+itoa(i), cx+gtx.Dp(18), y, listW-cx-gtx.Dp(22), name)
 	}
 	if st := gp.st; st != nil && st.Truncated {
 		text(pad, y0+(vis-1)*rowH, listW-pad, s.tr.T("git_truncated"), tok().Error)
@@ -980,6 +982,7 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 		}
 		text(pad, y, gtx.Dp(14), mark, tok().Accent)
 		text(pad+gtx.Dp(16), y, w/4, b.Name, c)
+		s.gitCutTip(gtx, "\x00bname"+itoa(i), pad+gtx.Dp(16), y, w/4, b.Name)
 		info := b.Hash + "  " + b.Subject
 		if b.Upstream != "" {
 			info = b.Upstream
@@ -989,6 +992,7 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 			info += "  " + b.Hash + "  " + b.Subject
 		}
 		text(pad+gtx.Dp(16)+w/4, y, w-w/4-gtx.Dp(24)-pad, info, tok().TextSecondary)
+		s.gitCutTip(gtx, "\x00binfo"+itoa(i), pad+gtx.Dp(16)+w/4, y, w-w/4-gtx.Dp(24)-pad, info)
 	}
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)

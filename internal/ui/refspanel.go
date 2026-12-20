@@ -54,6 +54,14 @@ type refsPanel struct {
 	rowH, headerH int
 	closeBtn      btnState
 	chrome        listChrome
+
+	// mouse is where the pointer rests (panel coordinates), for the tooltip of
+	// a row whose text is cut; tip is that tooltip's state and tipRow the row
+	// it belongs to.
+	mouse   image.Point
+	mouseIn bool
+	tip     btnState
+	tipRow  int
 }
 
 // maxRefRows bounds the rows the panel keeps.
@@ -196,7 +204,7 @@ func (s *state) refsPanelFrame() {
 func (r *refsPanel) filters() []event.Filter {
 	fs := []event.Filter{
 		key.FocusFilter{Target: r},
-		pointer.Filter{Target: r, Kinds: pointer.Press | pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
+		pointer.Filter{Target: r, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Enter | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
 	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd,
 		key.NameReturn, key.NameEnter, key.NameEscape} {
@@ -251,6 +259,10 @@ func (r *refsPanel) update(gtx layout.Context) {
 			}
 		case pointer.Event:
 			switch ev.Kind {
+			case pointer.Move, pointer.Enter:
+				r.mouse, r.mouseIn = ev.Position.Round(), true
+			case pointer.Leave, pointer.Cancel:
+				r.mouseIn = false
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: r})
 				if ev.Buttons != pointer.ButtonPrimary || r.rowH == 0 || ev.Position.Y < float32(r.headerH) {
@@ -312,6 +324,7 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 	}
 
 	gutW := gtx.Dp(56)
+	tipped := false
 	for i := 0; i < r.vis && r.top+i < len(r.rows); i++ {
 		idx := r.top + i
 		rw := r.rows[idx]
@@ -328,7 +341,22 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 		it := r.items[rw.item]
 		semOnly(gtx, image.Rect(0, y, size.X, y+r.rowH), listRowSem(strconv.Itoa(it.line+1)+", "+it.title, idx == r.sel))
 		label(2*pad, y, gutW, strconv.Itoa(it.line+1), (st.GutterText))
-		label(2*pad+gutW, y, size.X-2*pad-gutW-pad, it.title, (st.Kinds[syntax.Plain]))
+		tw := size.X - 2*pad - gutW - pad
+		label(2*pad+gutW, y, tw, it.title, (st.Kinds[syntax.Plain]))
+		if tw > 0 && s.textW(gtx, it.title, unit.Sp(12)) > tw {
+			// Cut with an ellipsis: the whole text in a tooltip.
+			cr := image.Rect(2*pad+gutW, y, 2*pad+gutW+tw, y+r.rowH)
+			if r.mouseIn && r.mouse.In(cr) {
+				if !r.tip.hover || r.tipRow != idx {
+					r.tip.since = gtx.Now
+				}
+				r.tip.hover, r.tipRow, tipped = true, idx, true
+				s.hoverTip(gtx, &r.tip, cr, it.title, "", false)
+			}
+		}
+	}
+	if !tipped {
+		r.tip.hover = false
 	}
 	return layout.Dimensions{Size: size}
 }
