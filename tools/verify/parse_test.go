@@ -206,3 +206,11 @@ func TestLinkerWarningDoesNotFailAPackage(t *testing.T) {
 		t.Fatalf("summary %+v failures %q", sum, sum.Failures)
 	}
 }
+
+func TestLoadablePackages(t *testing.T) {
+	list := "m/a|\nm/a [m/a.test]|\nm/a.test|\nm/b|\nm/b [m/b.test]|bad\nm/c|bad\nm/d_test [m/d.test]|\n"
+	got := strings.Join(loadablePackages(list), " ")
+	if got != "m/a m/d" {
+		t.Errorf("loadablePackages = %q, want %q", got, "m/a m/d")
+	}
+}

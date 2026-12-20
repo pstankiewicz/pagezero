@@ -111,7 +111,7 @@ Every release has a `SHA256SUMS` file.
 | --- | --- |
 | macOS 13+ (Apple silicon and Intel) | `pagezero-X.Y.Z-macos-universal.dmg` |
 | Windows 10+ (amd64, arm64) | `pagezero-X.Y.Z-windows-<arch>.zip` (unzip and run) or `pagezero-X.Y.Z-windows-<arch>-setup.exe` (per-user installer, no administrator rights) |
-| Linux (amd64, arm64) | `pagezero-X.Y.Z-linux-<arch>.tar.gz`, `pagezero_X.Y.Z_<arch>.deb` (Debian, Ubuntu) or `pagezero-X.Y.Z-linux-<x86_64|aarch64>.AppImage` |
+| Linux (amd64, arm64) | `pagezero-X.Y.Z-linux-<arch>.tar.gz`, `pagezero_X.Y.Z_<arch>.deb` (Debian, Ubuntu) or `pagezero-X.Y.Z-linux-x86_64.AppImage` or `pagezero-X.Y.Z-linux-aarch64.AppImage` |
 
 ## Install and first run
 
@@ -127,7 +127,7 @@ Windows warn on the first start. That is expected.
   info**, then **Run anyway**.
 - **Linux**: `tar xzf` and run `./pagezero`, or
   `sudo apt install ./pagezero_X.Y.Z_amd64.deb`, or `chmod +x` the AppImage
-  and run it.
+  and run it (with no FUSE, run it with `--appimage-extract-and-run`).
 
 Then install VICE (below) and follow
 [A first session](docs/manual.md#4-a-first-session) in the manual. Step by

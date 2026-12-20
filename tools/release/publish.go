@@ -137,6 +137,45 @@ func verifySums(dir string) ([]string, error) {
 	return names, nil
 }
 
+// requirePackages fails when names lacks a package every release ships: the
+// macOS dmg, a Windows zip, a Linux tarball, a .deb and an AppImage for each
+// architecture. Releases always ship AppImages, so a folder without them
+// (an old run, or a partial -os build) is never published. The Windows setup
+// is optional because it needs makensis.
+func requirePackages(version string, names []string) error {
+	have := map[string]bool{}
+	for _, n := range names {
+		have[n] = true
+	}
+	var missing []string
+	need := func(name string) {
+		if !have[name] {
+			missing = append(missing, name)
+		}
+	}
+	hasDeb := func(arch string) bool {
+		for _, n := range names {
+			if strings.HasPrefix(n, "pagezero_") && strings.HasSuffix(n, "_"+arch+".deb") {
+				return true
+			}
+		}
+		return false
+	}
+	need("pagezero-" + version + "-macos-universal.dmg")
+	for _, arch := range []string{"amd64", "arm64"} {
+		need("pagezero-" + version + "-windows-" + arch + ".zip")
+		need("pagezero-" + version + "-linux-" + arch + ".tar.gz")
+		need(appimageName(version, appimageArchs[arch]))
+		if !hasDeb(arch) {
+			missing = append(missing, "pagezero_*_"+arch+".deb")
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("the release folder is incomplete, every release ships all packages (AppImages included); missing: %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
 // publish runs the checks, prints the plan, asks for confirmation, then
 // creates the tag, pushes only the tag and creates the GitHub release.
 func publish(o publishOpts) error {
@@ -169,6 +208,9 @@ func publish(o publishOpts) error {
 	}
 	notes, err := releaseNotes(string(cl), o.version)
 	if err != nil {
+		return err
+	}
+	if err := requirePackages(o.version, names); err != nil {
 		return err
 	}
 
