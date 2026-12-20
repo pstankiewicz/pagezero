@@ -13,6 +13,7 @@ package coverage
 import (
 	"fmt"
 	"io"
+	"math/bits"
 	"sort"
 	"strings"
 
@@ -130,6 +131,7 @@ func Compute(info *debuginfo.Info, ran []Ran, o Options) *Report {
 	for _, e := range ran {
 		counts[e.Addr] += e.Count
 	}
+	rmq := newRangeMax(counts)
 	type acc struct {
 		path  string
 		lines map[int]uint64
@@ -179,10 +181,8 @@ func Compute(info *debuginfo.Info, ran []Ran, o Options) *Report {
 			}
 			a.lines[lr.Line] = 0
 		}
-		for ad := lr.Start; ad < lr.End && ad < 1<<16; ad++ {
-			if c := counts[ad]; c > a.lines[lr.Line] {
-				a.lines[lr.Line] = c
-			}
+		if c := rmq.max(int(lr.Start), int(lr.End)); c > a.lines[lr.Line] {
+			a.lines[lr.Line] = c
 		}
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
@@ -202,6 +202,55 @@ func Compute(info *debuginfo.Info, ran []Ran, o Options) *Report {
 		r.Files = append(r.Files, f)
 	}
 	return r
+}
+
+// rangeMax answers "largest count in [start, end)" in O(log n) after a build
+// that is linear in the address space, so a debug info with many large line
+// ranges costs ranges times log, not ranges times span. It keeps only the
+// addresses that ran, in a sparse table.
+type rangeMax struct {
+	addrs []int      // addresses with a count, ascending
+	table [][]uint64 // table[k][i] = max of 2^k counts from i
+}
+
+func newRangeMax(counts []uint64) *rangeMax {
+	m := &rangeMax{}
+	var base []uint64
+	for a, c := range counts {
+		if c > 0 {
+			m.addrs = append(m.addrs, a)
+			base = append(base, c)
+		}
+	}
+	if len(base) == 0 {
+		return m
+	}
+	m.table = append(m.table, base)
+	for k := 1; 1<<k <= len(base); k++ {
+		prev := m.table[k-1]
+		cur := make([]uint64, len(base)-(1<<k)+1)
+		for i := range cur {
+			cur[i] = max(prev[i], prev[i+1<<(k-1)])
+		}
+		m.table = append(m.table, cur)
+	}
+	return m
+}
+
+// max returns the largest count of the addresses start <= a < end.
+func (m *rangeMax) max(start, end int) uint64 {
+	if len(m.addrs) == 0 || end <= start {
+		return 0
+	}
+	lo := sort.SearchInts(m.addrs, start)
+	hi := sort.SearchInts(m.addrs, end) // exclusive
+	n := hi - lo
+	if n <= 0 {
+		return 0
+	}
+	k := bits.Len(uint(n)) - 1
+	t := m.table[k]
+	return max(t[lo], t[hi-(1<<k)])
 }
 
 // dataWords are the directives that make data of a line (lower case).
@@ -251,7 +300,7 @@ func (r *Report) WriteLCOV(w io.Writer) error {
 	b.WriteString("TN:pagezero\n")
 	for i := range r.Files {
 		f := &r.Files[i]
-		fmt.Fprintf(&b, "SF:%s\n", f.Path)
+		fmt.Fprintf(&b, "SF:%s\n", lcovPath(f.Path))
 		for _, l := range f.Lines {
 			fmt.Fprintf(&b, "DA:%d,%d\n", l.Line, l.Hits)
 		}
@@ -259,6 +308,27 @@ func (r *Report) WriteLCOV(w io.Writer) error {
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// lcovPath makes a path safe for an SF line: a control character (a line
+// break would start a forged record) becomes "?".
+func lcovPath(p string) string {
+	clean := true
+	for i := 0; i < len(p); i++ {
+		if p[i] < 0x20 || p[i] == 0x7f {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return p
+	}
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == 0x85 || r == 0x2028 || r == 0x2029 {
+			return '?'
+		}
+		return r
+	}, p)
 }
 
 // WriteText writes a summary: one line per file and the total.

@@ -123,7 +123,10 @@ type tool struct {
 	readOnly, destructive bool
 	// open says the tool works without a trusted folder (project_info).
 	open bool
-	run  func(s *Server, ctx context.Context, args json.RawMessage) *toolResult
+	// control tools (stop, pause) skip the one-at-a-time slot, so they can
+	// end a long wait of another tool. They bump Server.interrupt.
+	control bool
+	run     func(s *Server, ctx context.Context, args json.RawMessage) *toolResult
 }
 
 func toolList() []map[string]any {

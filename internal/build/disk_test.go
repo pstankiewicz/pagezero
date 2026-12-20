@@ -172,7 +172,7 @@ func TestBuildDiskFull(t *testing.T) {
 	files := diskFiles()
 	files["data/level1.bin"] = strings.Repeat("L", 700*254)
 	p := newProject(t, diskProject, files)
-	// A stale image must not survive a failed build.
+	// The last good image must survive a failed build.
 	if err := os.MkdirAll(filepath.Join(p.Root, "build"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -186,8 +186,11 @@ func TestBuildDiskFull(t *testing.T) {
 	if res.OK || !res.HasErrors() || !strings.Contains(res.Diagnostics[0].Message, "disk is full") {
 		t.Fatalf("result: %+v", res)
 	}
-	if _, err := os.Stat(filepath.Join(p.Root, "build", "game.d64")); err == nil {
-		t.Fatal("stale image left")
+	if got, err := os.ReadFile(filepath.Join(p.Root, "build", "game.d64")); err != nil || string(got) != "old" {
+		t.Fatalf("the old image did not survive: %q %v", got, err)
+	}
+	if res.Output != "" {
+		t.Fatalf("output set on a failed build: %q", res.Output)
 	}
 }
 

@@ -238,7 +238,16 @@ func PackFile(ctx context.Context, s settings.Settings, r PackFileRequest) (outp
 		}
 		defer os.Remove(in)
 	}
-	req := toolchain.PackRequest{ID: r.ID, In: in, Out: r.Out, Start: r.Start, HasStart: r.HasStart,
+	// The packer writes a temporary file next to Out; it is renamed over Out
+	// only when the packer succeeded, so a failure keeps the old output.
+	tf, terr := os.CreateTemp(filepath.Dir(r.Out), ".pagezero-pack-*"+filepath.Ext(r.Out))
+	if terr != nil {
+		return "", nil, terr
+	}
+	tmpOut := tf.Name()
+	tf.Close()
+	defer os.Remove(tmpOut)
+	req := toolchain.PackRequest{ID: r.ID, In: in, Out: tmpOut, Start: r.Start, HasStart: r.HasStart,
 		Options: r.Options, Program: prog, Args: args}
 	fillStart(&req, r.In)
 	plan, perr := toolchain.PlanPack(req, prog)
@@ -246,7 +255,7 @@ func PackFile(ctx context.Context, s settings.Settings, r PackFileRequest) (outp
 		d := packProblem(r.ID, "bld_pack_no_start", perr.Error(), r.ID)
 		return "", &d, nil
 	}
-	_ = os.Remove(r.Out)
+	_ = os.Remove(tmpOut)
 	run, runErr := toolchain.Run(ctx, plan, toolchain.RunOptions{Timeout: r.Timeout, MaxOutput: toolchain.PackOutputMax})
 	output = run.Output()
 	if runErr != nil {
@@ -260,10 +269,13 @@ func PackFile(ctx context.Context, s settings.Settings, r PackFileRequest) (outp
 		d := packProblem(r.ID, "", msg, r.ID)
 		return output, &d, nil
 	}
-	st, serr := os.Stat(r.Out)
+	st, serr := os.Stat(tmpOut)
 	if serr != nil || !st.Mode().IsRegular() || st.Size() < 2 {
 		d := packProblem(r.ID, "bld_pack_no_output", fmt.Sprintf("packer %q did not write a program", r.ID), r.ID)
 		return output, &d, nil
+	}
+	if err := os.Rename(tmpOut, r.Out); err != nil {
+		return output, nil, err
 	}
 	return output, nil, nil
 }

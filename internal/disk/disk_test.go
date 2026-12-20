@@ -516,3 +516,19 @@ func TestListingAgainstC1541(t *testing.T) {
 		}
 	}
 }
+
+func TestDirFullMessageNamesTheRealLimit(t *testing.T) {
+	for _, c := range []struct {
+		f    Format
+		want string
+	}{{D64, "(144 entries)"}, {D81, "(296 entries)"}} {
+		w := mustNew(t, Options{Name: "dir", Format: c.f})
+		var err error
+		for i := 0; i <= MaxFiles(c.f) && err == nil; i++ {
+			err = w.Add(fmt.Sprintf("f%03d", i), SEQ, nil)
+		}
+		if !errors.Is(err, ErrDirFull) || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: %v, want a full directory %s", c.f, err, c.want)
+		}
+	}
+}

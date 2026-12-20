@@ -18,7 +18,7 @@ const maxDiskInput = 40 * 768 * 256
 
 // buildDisk builds the programs of a disk target, then writes the .d64, .d71 or .d81 image
 // with the built-in writer. A program that fails to build leaves its
-// diagnostics in res and no image behind. The image is written to a temporary
+// diagnostics in res and the previous image, if any, untouched. The image is written to a temporary
 // file next to the output and renamed over it; an output that is a symbolic
 // link is refused, never written through.
 func buildDisk(ctx context.Context, p *project.Project, t *project.Target, output string, opts Options, res *Result) error {
@@ -26,10 +26,8 @@ func buildDisk(ctx context.Context, p *project.Project, t *project.Target, outpu
 	if err := refuseLink(output, t.Output); err != nil {
 		return err
 	}
-	// Remove a stale output so that its presence proves this build wrote it.
-	if err := os.Remove(output); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return replaceErr(t.Output, err)
-	}
+	// The old image stays until a new one is renamed over it: a failed build
+	// must not delete the last good disk. Success is proved by res.Output.
 
 	if t.Loader != "" {
 		return buildTrackmo(ctx, p, t, output, opts, res)

@@ -60,7 +60,14 @@ func TestPackFileKnownPackers(t *testing.T) {
 		if err != nil || problem != nil {
 			t.Fatalf("%s: %v %+v", c.id, err, problem)
 		}
-		got := strings.Join(readLog(t, logf), "|")
+		// the packer writes a temporary file next to out; show it as out
+		parts := readLog(t, logf)
+		for i, a := range parts {
+			if strings.HasPrefix(filepath.Base(a), ".pagezero-pack-") {
+				parts[i] = out
+			}
+		}
+		got := strings.Join(parts, "|")
 		if got != c.want {
 			t.Errorf("%s: command line %q, want %q", c.id, got, c.want)
 		}
@@ -97,6 +104,21 @@ func TestPackFileProblems(t *testing.T) {
 		t.Errorf("failing tool: %v %+v", err, problem)
 	}
 	t.Setenv("FAKE_PACK_FAIL", "")
+	// a failed run keeps the old output and leaves no temporary file
+	if err := os.WriteFile(out, []byte("old output"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAKE_PACK_FAIL", "1")
+	if _, problem, _ := PackFile(context.Background(), s, PackFileRequest{ID: "dali", In: in, Out: out, Start: 0xC000, HasStart: true}); problem == nil {
+		t.Error("the failing tool gave no problem")
+	}
+	t.Setenv("FAKE_PACK_FAIL", "")
+	if got, err := os.ReadFile(out); err != nil || string(got) != "old output" {
+		t.Errorf("old output after a failed pack: %q %v", got, err)
+	}
+	if ents, _ := filepath.Glob(filepath.Join(dir, ".pagezero-pack-*")); len(ents) != 0 {
+		t.Errorf("temporary files left: %v", ents)
+	}
 	// an option that names a file is refused before anything runs
 	_, problem, err = PackFile(context.Background(), s, PackFileRequest{ID: "dali", In: in, Out: out, Start: 0xC000, HasStart: true, Options: []string{"--prefix-file", "/etc/passwd"}})
 	if err != nil || problem == nil {

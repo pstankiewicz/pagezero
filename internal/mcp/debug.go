@@ -55,6 +55,16 @@ func (s *Server) wait(ctx context.Context, timeout time.Duration, cond func() bo
 	}
 }
 
+// interrupt tells the tools that wait (wait_stop, run) that a control tool
+// came: they return early.
+func (s *Server) interrupt() {
+	s.intr.Add(1)
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
 const noSession = "There is no debug session. Call run first (it starts the program under the debugger unless debug is false)."
 
 // session returns the debug session, or the refusal.
@@ -133,9 +143,14 @@ var toolRun = &tool{
 		if err := ctl.Start(job); err != nil {
 			return errResult("Cannot start: " + cli.OneLine(err.Error(), 300))
 		}
-		if !s.wait(ctx, 5*time.Minute, func() bool { return !ctl.Status().Busy }) {
+		seen := s.intr.Load()
+		if !s.wait(ctx, 5*time.Minute, func() bool { return !ctl.Status().Busy || s.intr.Load() != seen }) {
 			ctl.Stop()
 			return errResult("Cancelled or timed out while building and starting.")
+		}
+		if s.intr.Load() != seen && ctl.Status().Busy {
+			ctl.Stop()
+			return errResult("Stopped by a stop or pause call while building and starting.")
 		}
 		st := ctl.Status()
 		out := map[string]any{"target": ws.Target(), "debug": debug}
@@ -169,7 +184,7 @@ var toolRun = &tool{
 }
 
 var toolStop = &tool{
-	name: "stop", title: "Stop the program and the emulator", destructive: true,
+	name: "stop", title: "Stop the program and the emulator", destructive: true, control: true,
 	description: "End the running program and close the emulator and the debugger. Does nothing when nothing runs.",
 	schema:      obj(map[string]any{}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
@@ -190,7 +205,7 @@ var toolStop = &tool{
 }
 
 var toolPause = &tool{
-	name: "pause", title: "Pause the program", destructive: false,
+	name: "pause", title: "Pause the program", destructive: false, control: true,
 	description: "Stop the running program where it is and report the registers and the source line. Needs a debug session.",
 	schema:      obj(map[string]any{}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
@@ -296,6 +311,10 @@ var toolReadMemory = &tool{
 	},
 }
 
+// maxBreakpoints caps the breakpoints the tools can set: each insert costs
+// O(n) and all are handed to VICE at the next run.
+const maxBreakpoints = 1024
+
 // bpArgs are the arguments of the breakpoint tools: an address, or a file
 // and a line.
 type bpArgs struct {
@@ -345,6 +364,9 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 		where = fmt.Sprintf("%s:%d", file, a.Line)
 	default:
 		return errResult("Give an address, or a file and a line (not both).")
+	}
+	if want && !exists && ctl.Breakpoints.Len() >= maxBreakpoints {
+		return errResult(fmt.Sprintf("Too many breakpoints (the limit is %d). Clear some with clear_breakpoint first.", maxBreakpoints))
 	}
 	if exists != want {
 		toggle()
@@ -408,7 +430,7 @@ var toolStep = &tool{
 var toolWaitStop = &tool{
 	name: "wait_stop", title: "Wait for the program to stop", readOnly: true,
 	description: "Wait until the running program stops (a breakpoint, a run time error) or the timeout passes (at most 30 s). " +
-		"Returns the state; timed_out says the program still runs.",
+		"Returns the state; timed_out says the program still runs. A stop or pause call ends the wait early (interrupted).",
 	schema: obj(map[string]any{"timeout_seconds": intProp("How long to wait, 1 to 30. Default 10.", 1, 30)}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
@@ -427,12 +449,21 @@ var toolWaitStop = &tool{
 		if r != nil {
 			return r
 		}
+		seen := s.intr.Load()
+		interrupted := false
 		got := s.wait(ctx, time.Duration(a.Timeout)*time.Second, func() bool {
 			st := d.Status()
+			if s.intr.Load() != seen { // stop or pause came: give the answer now
+				interrupted = true
+				return true
+			}
 			return st.Stopped() || !st.Active || st.State == debugger.Exited
 		})
 		m := stateJSON(d)
 		m["timed_out"] = !got
+		if interrupted {
+			m["interrupted"] = true
+		}
 		return okResult(m)
 	},
 }
