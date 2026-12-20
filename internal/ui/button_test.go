@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -122,12 +123,25 @@ func TestButtonLooks(t *testing.T) {
 			normal, _, _ := kit.Colors(kit.Look{Variant: v})
 			hover, fg, _ := kit.Colors(kit.Look{Variant: v, Hover: true})
 			pressed, _, _ := kit.Colors(kit.Look{Variant: v, Pressed: true})
-			_, offFg, _ := kit.Colors(kit.Look{Variant: v, Disabled: true})
+			offBg, offFg, _ := kit.Colors(kit.Look{Variant: v, Disabled: true})
+			_, normalFg, _ := kit.Colors(kit.Look{Variant: v})
 			if hover == normal || pressed == hover {
 				t.Errorf("%s variant %d: hover %v, pressed %v, normal %v", th.ID, v, hover, pressed, normal)
 			}
-			if offFg != th.TextDisabled {
-				t.Errorf("%s variant %d: disabled text %v", th.ID, v, offFg)
+			// The disabled label keeps kit.DisabledMin against its fill (a
+			// ghost has none, so against every surface it sits on) and
+			// still differs from the enabled label.
+			offBgs := []color.NRGBA{theme.Over(offBg, th.Base)}
+			if offBg.A == 0 {
+				offBgs = []color.NRGBA{th.Base, th.Chrome, th.Raised, th.Overlay}
+			}
+			for _, b := range offBgs {
+				if r := theme.Contrast(offFg, b); r < kit.DisabledMin {
+					t.Errorf("%s variant %d: disabled label contrast %.2f on %v", th.ID, v, r, b)
+				}
+			}
+			if offFg == normalFg {
+				t.Errorf("%s variant %d: disabled label %v equals the enabled one", th.ID, v, offFg)
 			}
 			bg := hover
 			if bg.A == 0 {
