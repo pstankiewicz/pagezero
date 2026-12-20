@@ -16,7 +16,12 @@ const (
 	// DefaultCallTimeout applies to a [Client.Call] whose context has no deadline.
 	DefaultCallTimeout = 10 * time.Second
 
+	// eventBuffer is how many informational events (checkpoint reports,
+	// unknown types) may wait for the consumer; more are dropped.
 	eventBuffer = 256
+	// stateReserve is extra room kept for state events (stopped, resumed,
+	// jam, registers), so a flood of checkpoint reports never pushes one out.
+	stateReserve = 256
 )
 
 // ErrClosed is returned by calls on a connection that is gone, whether
@@ -48,7 +53,7 @@ func NewClient(conn net.Conn) *Client {
 	c := &Client{
 		conn:    conn,
 		pending: make(map[uint32]*waiter),
-		events:  make(chan Message, eventBuffer),
+		events:  make(chan Message, eventBuffer+stateReserve),
 		done:    make(chan struct{}),
 	}
 	go c.readLoop()
@@ -73,20 +78,94 @@ func (c *Client) readLoop() {
 			// is dropped.
 			continue
 		}
-		select {
-		case c.events <- m:
-		default:
+		c.queueEvent(m)
+	}
+}
+
+// isStateEvent reports whether an event changes or describes the CPU state:
+// losing one would leave the consumer sure of a state VICE is not in.
+func isStateEvent(m Message) bool {
+	switch m.Type {
+	case EvStopped, EvResumed, EvJam, EvRegisters:
+		return true
+	}
+	return false
+}
+
+// queueEvent hands an event to the consumer without ever blocking the reader
+// (a blocked reader would starve the consumer's own calls). Only the reader
+// sends on c.events, so a length check followed by a send cannot block.
+func (c *Client) queueEvent(m Message) {
+	if !isStateEvent(m) {
+		if len(c.events) >= eventBuffer {
 			c.dropped.Add(1) // consumer is not keeping up
+			return
 		}
+		c.events <- m
+		return
+	}
+	if len(c.events) < cap(c.events) {
+		c.events <- m
+		return
+	}
+	c.compactEvents(m)
+}
+
+// compactEvents makes room for the state event m in a full queue. It takes
+// back what is still queued (the consumer may take some meanwhile; it only
+// ever gets the oldest, so the order holds), drops the informational events,
+// and if state events alone still fill the queue it coalesces them: only the
+// last resume and what follows it are kept. A consumer that thinks the CPU
+// stopped sees that resume and then the final stop; one that thinks it runs
+// ignores the resume. Either way it ends in the state VICE is in.
+func (c *Client) compactEvents(m Message) {
+	queued := make([]Message, 0, cap(c.events)+1)
+take:
+	for len(queued) < cap(c.events) {
+		select {
+		case q := <-c.events:
+			queued = append(queued, q)
+		default:
+			break take
+		}
+	}
+	queued = append(queued, m)
+	kept := queued[:0]
+	for _, q := range queued {
+		if isStateEvent(q) {
+			kept = append(kept, q)
+		}
+	}
+	if len(kept) > cap(c.events) {
+		last := -1
+		for i, q := range kept {
+			if q.Type == EvResumed {
+				last = i
+			}
+		}
+		if last > 0 {
+			kept = kept[last:]
+		}
+	}
+	if n := len(kept) - cap(c.events); n > 0 {
+		kept = kept[n:] // no resume to start from: the newest win
+	}
+	c.dropped.Add(uint64(len(queued) - len(kept)))
+	for _, q := range kept {
+		c.events <- q
 	}
 }
 
 // Events delivers unsolicited messages in order. The channel is closed when
-// the connection ends. If the consumer falls more than 256 messages behind,
-// further events are dropped (see [Client.Dropped]) instead of growing memory.
+// the connection ends. Memory stays bounded: when the consumer falls more
+// than 256 messages behind, further checkpoint reports are dropped, while
+// state events (stopped, resumed, jam, registers) still get in. If state
+// events alone fill the queue they are coalesced so that the last state VICE
+// reported always arrives. [Client.Dropped] counts what was discarded.
 func (c *Client) Events() <-chan Message { return c.events }
 
-// Dropped is the number of events discarded because Events was not drained.
+// Dropped is the number of events discarded or coalesced because Events was
+// not drained.
 func (c *Client) Dropped() uint64 { return c.dropped.Load() }
 
 // Done is closed when the connection has ended.
@@ -113,11 +192,19 @@ func (c *Client) Close() error {
 }
 
 // waiter is a call waiting for its response. A single-response call has a
-// channel of capacity one; a multi-response call (checkpoint list) gets every
-// message up to and including the one for which final is true.
+// channel of capacity one. A multi-response call (checkpoint list) collects
+// every message up to and including the one for which final is true in msgs,
+// which grows with the answer (guarded by Client.mu), and is woken through
+// ready.
 type waiter struct {
 	ch    chan Message
 	final func(Message) bool // nil: the first message is the last
+
+	// multi-response calls only
+	msgs     []Message
+	ready    chan struct{} // capacity one: something was added or it ended
+	ended    bool          // the last message came, or the series overflowed
+	overflow bool
 }
 
 // maxMulti bounds the messages a multi-response call collects.
@@ -130,23 +217,29 @@ func (c *Client) deliver(m Message) {
 		c.mu.Unlock()
 		return
 	}
-	last := w.final == nil || w.final(m) || m.Error != ErrCodeOK
-	if last {
-		delete(c.pending, m.RequestID)
+	if w.final != nil {
+		if len(w.msgs) >= maxMulti {
+			// Too many messages for a call that never ends: give up on it.
+			w.overflow = true
+		} else {
+			w.msgs = append(w.msgs, m)
+		}
+		if w.overflow || w.final(m) || m.Error != ErrCodeOK {
+			w.ended = true
+			delete(c.pending, m.RequestID)
+		}
+		c.mu.Unlock()
+		select {
+		case w.ready <- struct{}{}:
+		default: // a wake-up is pending already
+		}
+		return
 	}
+	delete(c.pending, m.RequestID)
 	c.mu.Unlock()
 	select {
 	case w.ch <- m:
-	default:
-		// Too many messages for a call that never ends: give up on it.
-		c.mu.Lock()
-		delete(c.pending, m.RequestID)
-		c.mu.Unlock()
-		close(w.ch)
-		return
-	}
-	if last && w.final != nil {
-		close(w.ch)
+	default: // cannot happen: one response per call
 	}
 }
 
@@ -186,7 +279,7 @@ func (c *Client) CallMulti(ctx context.Context, cmd Command, body []byte, final 
 		ctx, cancel = context.WithTimeout(ctx, DefaultCallTimeout)
 		defer cancel()
 	}
-	w := &waiter{ch: make(chan Message, maxMulti), final: final}
+	w := &waiter{final: final, ready: make(chan struct{}, 1)}
 	id, err := c.allocID(w)
 	if err != nil {
 		return nil, err
@@ -200,30 +293,32 @@ func (c *Client) CallMulti(ctx context.Context, cmd Command, body []byte, final 
 		c.forget(id)
 		return nil, err
 	}
-	var out []Message
+	// result reports whether the series ended, and how.
+	result := func() (bool, []Message, error) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		switch {
+		case !w.ended:
+			return false, nil, nil
+		case w.overflow:
+			return true, nil, fmt.Errorf("binmon: command %#02x: more than %d responses", uint8(cmd), maxMulti)
+		}
+		out, err := finishMulti(cmd, w.msgs)
+		return true, out, err
+	}
 	for {
 		select {
-		case m, ok := <-w.ch:
-			if !ok {
-				if len(out) > 0 && (final(out[len(out)-1]) || out[len(out)-1].Error != ErrCodeOK) {
-					return finishMulti(cmd, out)
-				}
-				return nil, fmt.Errorf("binmon: command %#02x: more than %d responses", uint8(cmd), maxMulti)
+		case <-w.ready:
+			if ok, out, err := result(); ok {
+				return out, err
 			}
-			out = append(out, m)
 		case <-c.done:
-			// Drain what arrived before the hang-up.
-			for {
-				select {
-				case m, ok := <-w.ch:
-					if !ok {
-						return finishMulti(cmd, out)
-					}
-					out = append(out, m)
-				default:
-					return nil, c.Err()
-				}
+			// The end may have arrived just before the hang-up.
+			if ok, out, err := result(); ok {
+				return out, err
 			}
+			c.forget(id)
+			return nil, c.Err()
 		case <-ctx.Done():
 			c.forget(id)
 			return nil, fmt.Errorf("binmon: command %#02x: %w", uint8(cmd), ctx.Err())
