@@ -11,8 +11,9 @@ import (
 
 // An explicit command that opens a panel moves the keyboard into it; Escape
 // closes or leaves it and the editor gets the keyboard back (ux-principles 6.2).
+// A panel that follows the caret (F1 help) keeps the keyboard in the editor.
 
-func TestHelpCommandTakesTheKeyboardAndEscapeGivesItBack(t *testing.T) {
+func TestHelpSymbolKeepsTheKeyboardInTheEditor(t *testing.T) {
 	h := memProject(t, "en", map[string]string{"main.bas": "10 print 1\n"}, "main.bas")
 	h.frame()
 	h.s.runCommand(ide.CmdHelpSymbol)
@@ -21,24 +22,15 @@ func TestHelpCommandTakesTheKeyboardAndEscapeGivesItBack(t *testing.T) {
 	}
 	hp := &h.s.help
 	if !hp.visible {
-		t.Skip("no help for the word at the caret")
+		t.Fatal("no help for the word at the caret")
 	}
-	if !h.router.Source().Focused(hp) {
-		t.Fatal("the Help panel did not take the keyboard")
-	}
-	before := h.text()
-	h.typeText("Z")
-	if h.text() != before {
-		t.Fatal("typing reached the editor while the Help panel has the keyboard")
-	}
-	h.press(key.NameEscape, 0)
-	h.frame()
-	if hp.visible {
-		t.Fatal("Escape did not close the Help panel")
+	// The panel follows the caret, so the keyboard stays in the editor.
+	if h.router.Source().Focused(hp) {
+		t.Fatal("the following Help panel took the keyboard")
 	}
 	h.typeText("Q")
 	if !strings.Contains(h.text(), "Q") {
-		t.Fatalf("the editor did not get the keyboard back: %q", h.text())
+		t.Fatalf("typing did not reach the editor: %q", h.text())
 	}
 }
 

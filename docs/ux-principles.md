@@ -88,7 +88,8 @@ the owner and record the decision here; do not break the rule silently.
    Escape cancels, Tab moves in reading order, arrows move in lists.
 2. Focus is always visible and returns where it was after a dialog or a
    panel closes. Opening a panel by a command (menu, palette or key) moves
-   focus into it; restoring the layout at start does not.
+   focus into it; restoring the layout at start does not. A panel that
+   follows the caret, such as F1 help, keeps the keyboard in the editor.
 3. Clicking a row selects it; double click or Enter acts on it. The file
    explorer and the Find in Files results are exceptions by IDE convention:
    a single click opens the file or the hit. So are the viewer-like tables of

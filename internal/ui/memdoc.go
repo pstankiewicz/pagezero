@@ -337,7 +337,6 @@ func (s *state) helpSymbol() {
 		return
 	}
 	h.follow = true
-	h.focusReq = true // an explicit command takes the keyboard into the panel
 	s.helpMark()
 }
 
