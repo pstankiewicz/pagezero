@@ -25,10 +25,10 @@ func (s tapSink) add(name, prg []byte) error { return s.w.AddFile(name, prg) }
 func (s tapSink) bytes() ([]byte, error)     { return s.w.Bytes() }
 
 // buildTape builds the programs of a tape target, then writes the .t64 or
-// .tap with the built-in writers. Like buildDisk it leaves no output behind
-// when a program fails, and the output is written through a temporary file.
-// Only PRG files go on a tape. The caller has refused a link at the output
-// and removed a stale one.
+// .tap with the built-in writers. Like buildDisk it writes no output when a
+// program fails (an older one stays), and the output is written through a
+// temporary file. Only PRG files go on a tape. The caller has refused a link
+// at the output.
 func buildTape(ctx context.Context, p *project.Project, t *project.Target, output string, opts Options, res *Result) error {
 	res.Tool = "tape"
 	var sink tapeSink
