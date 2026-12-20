@@ -102,6 +102,9 @@ type debugUI struct {
 	// btnRects are the buttons drawn in the last frame (dock coordinates).
 	btnRects []image.Rectangle
 	tag      struct{}
+	// focusReq asks for the keyboard in the dock until it has it (a command
+	// opened the panel); Escape gives it back to the editor.
+	focusReq bool
 
 	top     [numTabs]int // first row shown per tab
 	histSeq uint64       // the stop the history tab was scrolled for
@@ -390,8 +393,21 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 	fs := []event.Filter{
 		pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
-	if d.hjkl || d.tab == tabMemory || d.listTab() || d.tab == tabTimeline {
+	if d.hjkl || d.tab == tabMemory || d.listTab() || d.tab == tabTimeline || d.tab == tabSnapshots {
 		fs = append(fs, key.FocusFilter{Target: &d.tag})
+	}
+	if d.tab == tabSnapshots {
+		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameEscape})
+	}
+	if d.focusReq {
+		// A tag can only be given the focus once it has been seen with a
+		// filter in a frame, so it is asked for until it has it.
+		if gtx.Focused(&d.tag) || d.tab != tabSnapshots {
+			d.focusReq = false
+		} else {
+			gtx.Execute(key.FocusCmd{Tag: &d.tag})
+			gtx.Execute(op.InvalidateCmd{})
+		}
 	}
 	if d.listTab() {
 		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter} {
@@ -419,6 +435,11 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			return
 		}
 		if ke, ok := ev.(key.Event); ok {
+			if ke.State == key.Press && ke.Name == key.NameEscape && d.tab == tabSnapshots {
+				s.focus = true
+				gtx.Execute(op.InvalidateCmd{})
+				continue
+			}
 			if ke.State == key.Press {
 				if d.listTab() && d.listKey(ke.Name) {
 					gtx.Execute(op.InvalidateCmd{})

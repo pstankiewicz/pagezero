@@ -270,6 +270,7 @@ func (s *state) showSnapshots() {
 	s.dbg.hidden = false
 	s.snapDirty = true
 	s.selectTab(tabSnapshots)
+	s.dbg.focusReq = true // an explicit command takes the keyboard into the panel
 }
 
 // snapshotList returns the snapshots of the project, read again after
