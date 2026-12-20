@@ -19,6 +19,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The portability quick fix and Fix All sync the file they write and leave no odd temp file.
 - Portability Fix and Fix All refuse a file that has unsaved edits in a tab.
 - Portability Fix and Fix All keep the old text of every rewritten file in the local history, reload clean tabs, and offer Undo in the toast.
+- The five graphics editors give screen readers names and roles: tool buttons use their tooltip name, colour swatches read "Colour 6, blue" with the selected state, the canvas and sheets have one name each (for example "Sprite canvas, 24 by 21"), and the text fields are labelled.
+- The portability quick fix and Fix All write through the safe writer: a hard link keeps its other name, the file is synced, and no odd temp file is left.
+- Portability Fix and Fix All refuse a file that has unsaved edits in a tab, keep the old text of every rewritten file in the local history, reload clean tabs, and offer Undo in the toast.
 - A damaged local history index no longer makes the next save delete the older versions: the index is rebuilt from the saved versions, the damaged one is kept as `index.json.bad`, and a toast says so once. A missing index with saved versions left is rebuilt the same way, without a toast.
 - A single Replace (Mod+Enter on one match) and Rename Symbol leave a read-only file unchanged and say so, like Replace All.
 - A set of files written together now ends whole, either all old or all new: when putting one file in place fails, the files already replaced get their old text back.
