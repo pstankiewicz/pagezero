@@ -68,7 +68,10 @@ func TestStartScreenKeysAndActions(t *testing.T) {
 	if !h.s.tut.visible {
 		t.Fatal("Enter on Tutorial did not open the tutorials")
 	}
-	h.s.tut.visible = false
+	h.press(key.NameEscape, 0) // the panel has the keyboard; Escape closes it
+	if h.s.tut.visible {
+		t.Fatal("Escape did not close the tutorials")
+	}
 	h.s.start.sel = 3
 	h.press(key.NameReturn, 0)
 	if !h.s.exw.open {
