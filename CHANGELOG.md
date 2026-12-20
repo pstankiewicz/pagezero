@@ -12,6 +12,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- The debugger no longer loses a stop or resume of VICE when a flood of checkpoint reports (a drive catching up) fills the event queue: checkpoint reports are dropped first, state events have reserved room, and if they alone fill it they are coalesced so the last state always arrives.
+- A failed reattach to a restarted VICE no longer hides the end of the old connection: the old one stays in charge until the new bind works, so the session still turns Exited when it ends.
+- A reattach that cannot halt the new VICE forgets the old checkpoint numbers and marks every point not installed, instead of keeping stale owners that new checkpoints could collide with; the error says the points are not set.
+- Rewind snapshot folders (`pagezero-rewind-<digits>`) left by a crash are swept from the temp folder at the first rewind use when older than a day and holding only snapshot files; links are never followed.
+- The DAP adapter's line base is shared safely between the request and monitor goroutines, so a second `initialize` no longer races with breakpoint events.
+- A panic in the DAP adapter's monitor goroutine no longer kills the adapter: it is logged, the client sees the error on its console and the program ends.
+- A closed debug session stops its event loop even while the launcher keeps the VICE connection open.
+- Checkpoint list calls no longer allocate a 4096-message buffer each: the answer grows to the size it needs.
+- The stopwatch read of the text monitor scans each byte once instead of its whole buffer on every read.
 - The address field of the Memory tab has an accessible name ("Memory address"), so screen readers no longer meet an unnamed editor there.
 - The Snapshots panel, opened by a command, takes the keyboard like Tutorials; Escape gives it back to the editor. F1 help keeps the keyboard in the editor because it follows the caret.
 - MCP `write_file` also checks the real place of the file after symbolic links: a link inside the project that leads into `.git` or to a program file (`.sh` and the like) is refused, and so is a dangling link. On Windows the short name `GIT~1` counts as `.git`.
