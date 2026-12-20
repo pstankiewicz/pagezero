@@ -136,6 +136,8 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdHelpSymbol, s.helpSymbol)
 	d.On(ide.CmdToggleHelp, s.toggleHelp)
 	d.On(ide.CmdNotifyFocus, s.focusToasts)
+	d.On(ide.CmdFocusDock, s.focusDock)
+	d.On(ide.CmdFocusEditor, func() { s.focus = true })
 	d.On(ide.CmdNotifyDismiss, s.dismissToasts)
 	d.On(ide.CmdHelpInsertExample, s.insertHelpExample)
 	d.On(ide.CmdHelpGuidance, func() { s.setGuide(!s.guideInit().Enabled, true) })
@@ -612,6 +614,9 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		if s.fb.open {
 			children = append(children, track(s.layoutFindBar))
+		}
+		if s.dbg != nil && s.dbg.hidden {
+			s.dbg.focusReq, s.dbg.focusTries = false, 0 // no request outlives the dock
 		}
 		if s.dbg != nil && !s.dbg.hidden {
 			children = append(children, track(s.layoutDockBar), rigid(func(gtx layout.Context) layout.Dimensions {

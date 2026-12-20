@@ -7,6 +7,8 @@ import (
 	"path"
 	"strconv"
 
+	"gioui.org/io/key"
+
 	"pagezero/internal/ide"
 	"pagezero/internal/snapshot"
 )
@@ -22,6 +24,21 @@ func (s *state) registerViceCommands() {
 	s.disp.On(ide.CmdSnapshotSave, s.askSnapshotSave)
 	s.disp.On(ide.CmdSnapshotRestore, s.restoreLatestSnapshot)
 	s.disp.On(ide.CmdSnapshotList, s.showSnapshots)
+	s.disp.On(ide.CmdSnapshotRename, func() {
+		if e, ok := s.selectedSnapshot(); ok {
+			s.askSnapshotName(e)
+		}
+	})
+	s.disp.On(ide.CmdSnapshotNote, func() {
+		if e, ok := s.selectedSnapshot(); ok {
+			s.askSnapshotNote(e)
+		}
+	})
+	s.disp.On(ide.CmdSnapshotDelete, func() {
+		if e, ok := s.selectedSnapshot(); ok {
+			s.deleteSnapshot(e.ID)
+		}
+	})
 }
 
 // applyChanges saves the open files and writes what changed into the running
@@ -286,6 +303,43 @@ func (s *state) snapshotList() []snapshot.Entry {
 	return s.snaps
 }
 
+// snapshotKey is a key of the Snapshots tab beside the list keys: F2 asks the
+// name, Shift+F2 the note, Delete asks before it deletes. It says whether it
+// took the key.
+func (s *state) snapshotKey(ke key.Event) bool {
+	switch ke.Name {
+	case key.NameF2:
+		if e, ok := s.selectedSnapshot(); ok {
+			if ke.Modifiers.Contain(key.ModShift) {
+				s.askSnapshotNote(e)
+			} else {
+				s.askSnapshotName(e)
+			}
+		}
+		return true
+	case key.NameDeleteForward, key.NameDeleteBackward:
+		if e, ok := s.selectedSnapshot(); ok {
+			s.deleteSnapshot(e.ID)
+		}
+		return true
+	}
+	return false
+}
+
+// selectedSnapshot is the snapshot the row selection of the Snapshots tab
+// points at.
+func (s *state) selectedSnapshot() (snapshot.Entry, bool) {
+	if s.dbg == nil {
+		return snapshot.Entry{}, false
+	}
+	i := s.dbg.sel[tabSnapshots] - 1
+	list := s.snapshotList()
+	if i < 0 || i >= len(list) {
+		return snapshot.Entry{}, false
+	}
+	return list[i], true
+}
+
 // snapshotErrText is a snapshot error in the UI's language.
 func (s *state) snapshotErrText(err error) string {
 	switch {
@@ -423,6 +477,7 @@ func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 	for i := 0; i < visible && top+i < len(list); i++ {
 		e := list[top+i]
 		row := i + 1
+		pp.listRow(top+i, len(list), image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), func() { s.restoreSnapshot(e.ID) })
 		pp.text(cTime*d.cw, row*d.rowH, wTime*d.cw, e.Time().Format(snapTimeLayout), tok().TextSecondary)
 		name := e.Name
 		if name == "" {

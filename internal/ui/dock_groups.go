@@ -248,11 +248,22 @@ func (s *state) showPanel(t dockTab) {
 		return
 	}
 	s.dbg.hidden = false
+	s.dbg.focusReq = true // a command takes the keyboard into the panel (6.2)
 	switch t {
 	case tabSnapshots:
 		s.snapDirty = true
 	}
 	s.selectTab(t)
+}
+
+// focusDock is the Focus Debugger Dock command: it shows the dock if it is
+// hidden and moves the keyboard into the tab that is shown.
+func (s *state) focusDock() {
+	if s.dbg == nil {
+		return
+	}
+	s.dbg.hidden = false
+	s.dbg.focusReq = true
 }
 
 func (s *state) registerPanelCommands() {
@@ -272,6 +283,7 @@ func (s *state) showGroup(g dockGroup) {
 		return
 	}
 	s.dbg.hidden = false
+	s.dbg.focusReq = true
 	s.selectGroup(g)
 }
 

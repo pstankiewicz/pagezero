@@ -26,6 +26,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - A closed debug session stops its event loop even while the launcher keeps the VICE connection open.
 - Checkpoint list calls no longer allocate a 4096-message buffer each: the answer grows to the size it needs.
 - The stopwatch read of the text monitor scans each byte once instead of its whole buffer on every read.
+- The local history store is opened under a lock, so discarding a file or aborting a merge in the Git panel no longer races with the window (found by `go test -race`).
+- Every Debug > Panels command (groups and panels) moves the keyboard into the debug dock. Escape or Tab gives it back to the editor from any dock tab.
+- New commands Focus Debugger Dock and Focus Editor, in the View menu and the palette. They have no default key.
+- The Snapshots tab works from the keyboard: Up and Down select, Enter restores, F2 renames, Shift+F2 edits the note, Delete asks and deletes. Rename, Edit Note and Delete Selected Snapshot are also commands in the palette.
+- The graphics editor messages for a failed live write, a bad address, no graphics data at the cursor and a failed import say what to do next, and show the technical error only after that.
 - The address field of the Memory tab has an accessible name ("Memory address"), so screen readers no longer meet an unnamed editor there.
 - The Snapshots panel, opened by a command, takes the keyboard like Tutorials; Escape gives it back to the editor. F1 help keeps the keyboard in the editor because it follows the caret.
 - MCP `write_file` also checks the real place of the file after symbolic links: a link inside the project that leads into `.git` or to a program file (`.sh` and the like) is refused, and so is a dangling link. On Windows the short name `GIT~1` counts as `.git`.

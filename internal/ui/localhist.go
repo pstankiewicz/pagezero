@@ -46,6 +46,9 @@ const (
 
 // historyState is everything of the local history in the shell state.
 type historyState struct {
+	// mu guards store, tried and limits: the Git worker opens the store while
+	// the UI polls it.
+	mu     sync.Mutex
 	store  *localhist.Store
 	tried  bool
 	off    bool // [history] enabled = false
@@ -102,14 +105,25 @@ type histPanel struct {
 func (s *state) histConfigure(h settings.History) {
 	s.lh.off = !h.Enabled
 	s.lh.limits = localhist.Limits{MaxVersions: h.MaxVersions, MaxDays: h.MaxDays, MaxMB: h.MaxMB}
+	s.lh.mu.Lock()
+	defer s.lh.mu.Unlock()
 	if s.lh.store != nil {
 		s.lh.store.SetLimits(s.lh.limits)
 	}
 }
 
+// histPeek returns the store if it is open already; it never opens it.
+func (s *state) histPeek() *localhist.Store {
+	s.lh.mu.Lock()
+	defer s.lh.mu.Unlock()
+	return s.lh.store
+}
+
 // histStore returns the store, made on first use in the user's cache folder.
 func (s *state) histStore() *localhist.Store {
 	h := &s.lh
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if !h.tried {
 		h.tried = true
 		if h.store == nil {
@@ -129,7 +143,7 @@ func (s *state) histStore() *localhist.Store {
 // a save right before quit reaches the disk.
 func (s *state) histFlush(d time.Duration) {
 	done := make(chan struct{})
-	mv, st := s.lh.mvDone, s.lh.store
+	mv, st := s.lh.mvDone, s.histPeek()
 	go func() {
 		defer close(done)
 		s.lh.reads.Wait()
