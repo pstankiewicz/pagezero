@@ -337,15 +337,29 @@ func (s *state) gotoDisasm(addr uint16) {
 
 func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
 	d := s.dbg
+	n := min(len(snap.Disasm), d.rows())
+	d.freshStop(tabDisasm, snap)
+	d.clampSel(tabDisasm, n)
 	for i, in := range snap.Disasm {
 		if i >= d.rows() {
 			break
 		}
 		y := i * d.rowH
+		line := image.Rect(0, y, r.Dx(), y+d.rowH)
+		var act func()
+		if in.HasLine {
+			file, ln := in.File, in.Line
+			act = func() { s.showSource(file, ln) }
+		} else {
+			addr := in.Addr
+			act = func() { s.gotoDisasm(addr) }
+		}
+		pp.listRow(i, n, line, act)
 		if in.Current {
-			row := image.Rect(0, y, r.Dx(), y+d.rowH)
-			pp.fill(row, tok().Selection)
-			pp.lit = row // the text of the PC row keeps its contrast
+			if d.sel[tabDisasm] != i+1 {
+				pp.fill(line, tok().Selection)
+				pp.lit2 = line // the text of the PC row keeps its contrast
+			}
 			pp.cols(0, i, 0, ">", tok().Changed)
 		}
 		c := tok().Text

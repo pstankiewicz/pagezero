@@ -67,6 +67,7 @@ const dockRowsDefault = 11
 type zone struct {
 	r    image.Rectangle
 	act  func()
+	del  func()            // the Delete key on a list row
 	menu func() []menuItem // the items of a right-click, when it has any
 	kind zoneKind
 	arg  int
@@ -261,6 +262,7 @@ type dockPainter struct {
 	org  image.Point     // the origin of the area being drawn, in dock coordinates
 	maxW int             // the width of the area being drawn; 0 means no limit
 	lit  image.Rectangle // the selected list row, in the area's coordinates
+	lit2 image.Rectangle // a second row with the selection colour (the PC row)
 }
 
 // at returns a painter for a sub-area of the dock whose top left is org.
@@ -298,7 +300,7 @@ func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 	if textSpy != nil {
 		textSpy(s)
 	}
-	if y >= p.lit.Min.Y && y < p.lit.Max.Y {
+	if y >= p.lit.Min.Y && y < p.lit.Max.Y || y >= p.lit2.Min.Y && y < p.lit2.Max.Y {
 		c = tok().OnSelection(c) // text on the selected row keeps its contrast
 	}
 	lb := material.Label(p.th, p.size, s)
@@ -424,9 +426,22 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 		}
 	}
 	if d.listTab() || d.tab == tabSnapshots {
-		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter} {
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter,
+			key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
 			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
 		}
+	}
+	// The keys of single tabs: Space acts like Enter where Enter toggles,
+	// Delete removes a point or a watch, M marks a disassembly row.
+	switch d.tab {
+	case tabPoints, tabIO:
+		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameSpace})
+	}
+	switch d.tab {
+	case tabPoints, tabWatch, tabVariables:
+		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameDeleteForward}, key.Filter{Focus: &d.tag, Name: key.NameDeleteBackward})
+	case tabDisasm:
+		fs = append(fs, key.Filter{Focus: &d.tag, Name: "M"})
 	}
 	if d.tab == tabTimeline {
 		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter} {
@@ -459,6 +474,13 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 				continue
 			}
 			if ke.State == key.Press {
+				if d.tab == tabDisasm && s.disasmKey(ke.Name) {
+					gtx.Execute(op.InvalidateCmd{})
+					continue
+				}
+				if ke.Name == key.NameSpace && (d.tab == tabPoints || d.tab == tabIO) {
+					ke.Name = key.NameReturn
+				}
 				if (d.listTab() || d.tab == tabSnapshots) && d.listKey(ke.Name) {
 					gtx.Execute(op.InvalidateCmd{})
 					continue
