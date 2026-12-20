@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"pagezero/internal/debuginfo"
 )
@@ -143,5 +144,78 @@ func TestLinearOnBigInput(t *testing.T) {
 	r := Compute(b.Info(), ex, Options{})
 	if c, e := r.Total(); c != 20000 || e != 10000 {
 		t.Errorf("%d/%d", e, c)
+	}
+}
+
+func TestRangeMaxMatchesBruteForce(t *testing.T) {
+	counts := make([]uint64, 1<<16)
+	for i := 0; i < 3000; i++ {
+		counts[(i*7919)%65536] = uint64(i%97 + 1)
+	}
+	m := newRangeMax(counts)
+	for i := 0; i < 5000; i++ {
+		s := (i * 104729) % 65536
+		e := s + (i*31)%9000
+		if e > 65536 {
+			e = 65536
+		}
+		var want uint64
+		for a := s; a < e; a++ {
+			want = max(want, counts[a])
+		}
+		if got := m.max(s, e); got != want {
+			t.Fatalf("max(%d,%d) = %d, want %d", s, e, got, want)
+		}
+	}
+	if newRangeMax(make([]uint64, 1<<16)).max(0, 65536) != 0 {
+		t.Fatal("an empty table gave a count")
+	}
+}
+
+// Many ranges that each cover the whole address space must not cost ranges
+// times span.
+func TestComputeManyLargeRanges(t *testing.T) {
+	b := debuginfo.NewBuilder(debuginfo.Resolver{Root: "/proj"})
+	const n = 50000
+	for i := 0; i < n; i++ {
+		b.AddLine(debuginfo.Line{File: "big.asm", Line: i + 1, Start: 0, End: 1 << 16})
+	}
+	ex := []Ran{{Addr: 0x1000, Count: 3}, {Addr: 0xF000, Count: 9}}
+	start := time.Now()
+	r := Compute(b.Info(), ex, Options{})
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("Compute took %v", d)
+	}
+	if r == nil {
+		t.Fatal("no report")
+	}
+}
+
+func BenchmarkComputeLargeRanges(b *testing.B) {
+	bd := debuginfo.NewBuilder(debuginfo.Resolver{Root: "/proj"})
+	for i := 0; i < 20000; i++ {
+		bd.AddLine(debuginfo.Line{File: "big.asm", Line: i + 1, Start: 0, End: 1 << 16})
+	}
+	info := bd.Info()
+	ex := []Ran{{Addr: 0x1000, Count: 3}}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		Compute(info, ex, Options{})
+	}
+}
+
+func TestLCOVPathWithLineBreak(t *testing.T) {
+	r := &Report{Files: []File{{Path: "a.asm\nSF:/etc/passwd\r", Lines: []Line{{Line: 1, Hits: 1}}, Executed: 1}}}
+	var b bytes.Buffer
+	if err := r.WriteLCOV(&b); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(b.String(), "\n") {
+		if strings.HasPrefix(l, "SF:") && l != "SF:a.asm?SF:/etc/passwd?" {
+			t.Errorf("unexpected SF line %q", l)
+		}
+	}
+	if strings.Count(b.String(), "end_of_record") != 1 || strings.Contains(b.String(), "\r") {
+		t.Errorf("forged record: %q", b.String())
 	}
 }
