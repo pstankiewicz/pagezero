@@ -68,6 +68,7 @@ func (e *Editor) area(gtx layout.Context, id string, size image.Point, scroll bo
 		}
 	}
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	e.addSem(gtx.Ops, id)
 	event.Op(gtx.Ops, h)
 	return out
 }

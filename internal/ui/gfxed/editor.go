@@ -172,8 +172,11 @@ type Editor struct {
 	depth0       int
 	refusedAt    string
 
-	cache    imgCache
-	hits     map[string]*hit
+	cache imgCache
+	hits  map[string]*hit
+	// sem is what the next area tells assistive technology (a11y.go).
+	sem      semInfo
+	a11y     a11yCache
 	btnHover map[string]bool          // the buttons under the pointer
 	hoverV   map[string]*motion.Value // how far each button's hover has faded in
 	rects    map[string]image.Rectangle
@@ -341,7 +344,7 @@ func (e *Editor) Status() string { return e.msg }
 
 // SetTranslator switches the language of the editor's texts. The last
 // message stays as it is; the caller words it again with SetStatus.
-func (e *Editor) SetTranslator(tr Translator) { e.tr = tr }
+func (e *Editor) SetTranslator(tr Translator) { e.tr = tr; e.a11y = a11yCache{} }
 
 // SetStatus sets the message shown in the status bar.
 func (e *Editor) SetStatus(s string) { e.msg = s }

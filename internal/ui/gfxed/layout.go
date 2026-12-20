@@ -573,6 +573,7 @@ func (e *Editor) field(gtx layout.Context, th *material.Theme, x0, x1, y, h int,
 	if x1-x < gtx.Dp(48) {
 		x, y = x0, y+h
 	}
+	ed.SemanticLabel = name
 	e.editorBox(gtx, th, image.Rect(x, y, x1, y+h), ed, hint)
 	return y + h
 }

@@ -8,6 +8,7 @@ import (
 
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -298,7 +299,7 @@ func (e *Editor) press(gtx layout.Context, c *ctl, evs []pointer.Event, arg int)
 
 // hitArea registers the pointer area of a control at r and returns its events
 // and whether the pointer is over it. It records where the control is.
-func (e *Editor) hitArea(gtx layout.Context, id string, r image.Rectangle) ([]pointer.Event, bool) {
+func (e *Editor) hitArea(gtx layout.Context, id string, r image.Rectangle, d semInfo) ([]pointer.Event, bool) {
 	// Only the part inside its panel can be reached.
 	r = r.Intersect(e.visR)
 	if r.Empty() {
@@ -309,6 +310,7 @@ func (e *Editor) hitArea(gtx layout.Context, id string, r image.Rectangle) ([]po
 	}
 	e.rects[id] = r
 	st := op.Offset(r.Min).Push(gtx.Ops)
+	e.sem = d
 	evs := e.area(gtx, id, r.Size(), false)
 	st.Pop()
 	return evs, e.hovered(gtx, id, evs)
@@ -341,7 +343,7 @@ func (e *Editor) drawCtl(gtx layout.Context, th *material.Theme, r image.Rectang
 		}
 		return
 	}
-	evs, hover := e.hitArea(gtx, c.id, r)
+	evs, hover := e.hitArea(gtx, c.id, r, e.ctlSem(c))
 	e.press(gtx, c, evs, c.arg)
 	if !c.off && c.kind != cText {
 		e.ringAdd(gtx, r, c, max(gtx.Dp(2), 1))
@@ -465,7 +467,12 @@ func (e *Editor) drawStep(gtx layout.Context, th *material.Theme, r image.Rectan
 		if i == 1 {
 			id, ic, d = c.idInc, icons.Plus, 1
 		}
-		evs, hover := e.hitArea(gtx, id, p)
+		sd := semInfo{role: semantic.Button, label: e.tr.T("gfx_a11y_step_dec"), disabled: c.off}
+		if i == 1 {
+			sd.label = e.tr.T("gfx_a11y_step_inc")
+		}
+		sd.desc = c.label
+		evs, hover := e.hitArea(gtx, id, p, sd)
 		e.press(gtx, c, evs, d)
 		fg := kit.PaintButton(gtx.Ops, gtx, p.Inset(1), kit.Look{Variant: kit.Ghost, Size: kit.Small, Hover: hover, Disabled: c.off,
 			Eased: true, HoverT: e.fade(gtx, id, hover && !c.off)})
@@ -491,6 +498,10 @@ func (e *Editor) drawStep(gtx layout.Context, th *material.Theme, r image.Rectan
 	}
 	e.rects[c.id] = mid
 	st := op.Offset(mid.Min).Push(gtx.Ops)
+	e.sem = semInfo{role: semantic.Button, label: c.label, desc: numText(c.num), disabled: c.off}
+	if c.label == "" {
+		e.sem.label = e.tr.T("gfx_a11y_value")
+	}
 	evs := e.area(gtx, c.id, mid.Size(), true)
 	st.Pop()
 	for _, ev := range evs {
@@ -527,7 +538,7 @@ func (e *Editor) drawSegs(gtx layout.Context, th *material.Theme, r image.Rectan
 	for k := i; k < j; k++ {
 		p := image.Rect(x, r.Min.Y, x+ws[k], r.Max.Y)
 		x = p.Max.X
-		evs, hover := e.hitArea(gtx, cs[k].id, p)
+		evs, hover := e.hitArea(gtx, cs[k].id, p, e.ctlSem(&cs[k]))
 		e.press(gtx, &cs[k], evs, cs[k].arg)
 		e.segParts = append(e.segParts, p)
 		e.segLooks = append(e.segLooks, kit.Segment{Selected: cs[k].on, Hover: hover, Disabled: cs[k].off,
