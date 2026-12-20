@@ -5270,6 +5270,35 @@ Focus the bar with Tab and use Up and Down (Shift for four
 rows at a time). The dock keeps at least six rows and at most 60 % of the
 window column. The height is remembered with the session.
 
+**The dock from the keyboard.** A command that opens a panel puts the keyboard
+in it; Escape, Tab or Shift+Tab give it back to the editor, and Debug > Panels >
+Focus Debugger Dock brings it back. The lists (Call Stack, History, Profile,
+Coverage, Rewind, Snapshots, Disassembly, I/O, Variables, Locals, Watch,
+Breakpoints and the VIC lines table) work the same way: Up and Down select a
+row, Page Up and Page Down move a page, Home and End go to the first and last
+row, and Enter does what a double click does. The selected row has the
+selection colour. Per tab:
+
+- Breakpoints: Enter or Space switches the point on or off, Delete removes it.
+- Watch (also in the All variables panel): Enter edits the expression, Delete
+  removes it.
+- I/O: Enter or Space opens or closes a register's bit fields.
+- Disassembly: Enter shows the source line, or the address in Memory when the
+  row has no line; M marks the row as data, code or text. Down on the last row
+  and Up on the first scroll the listing; Page Up and Page Down scroll a page;
+  Home follows PC again.
+- Variables, Locals and Vars: the rows can be selected; Enter jumps to the
+  address of a symbol row. The values are read-only, so there is nothing else
+  to act on.
+- Registers: Up, Left, Down and Right move over the registers and then the
+  eight flags; Enter edits the register or flips the flag.
+- VIC lines: Enter jumps to the source line or the code of the write; the
+  selected line shows in the information line, as under the pointer.
+- SID and Gfx: Up and Down scroll a row, Page Up and Page Down a page; in SID
+  Home and End go to the ends.
+- Screen and Heat map show a picture only; they have no keys. In the heat map
+  the pointer picks the address.
+
 **Memory address field and paging.** The first row of the Memory tab is its
 header: type an address in the field and press Enter. It takes `$c000`,
 `0xC000`, a decimal number or a label; a text that is no address is reported

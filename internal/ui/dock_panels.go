@@ -358,7 +358,12 @@ func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 		if in.Current {
 			if d.sel[tabDisasm] != i+1 {
 				pp.fill(line, tok().Selection)
-				pp.lit2 = line // the text of the PC row keeps its contrast
+				// the text of the PC row keeps its contrast
+				if pp.lit.Empty() {
+					pp.lit = line
+				} else {
+					pp.lit2 = line
+				}
 			}
 			pp.cols(0, i, 0, ">", tok().Changed)
 		}

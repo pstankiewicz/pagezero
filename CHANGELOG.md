@@ -10,8 +10,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- The debug dock is usable from the keyboard on every tab: Breakpoints, Watch, I/O, Disassembly, Variables, Locals, Vars and the VIC lines table are lists with Up and Down, Page Up and Page Down, Home and End and Enter. Enter or Space toggles a breakpoint or an I/O register, Delete removes a breakpoint or a watch.
+- Disassembly: M marks the selected row, Down and Up at the edge scroll the listing, Home follows PC again. Registers panel: arrow keys move over the registers and flags, Enter edits one or flips a flag. SID and Gfx tabs scroll with Up, Down, Page Up and Page Down.
+
 ### Fixed
 
+- The local history switch is read under the history lock: the Git worker no longer races with applying the settings.
 - The "directory is full" build message names the real limit of the image: 144 entries on a D64 or D71, 296 on a D81 (it said 144 for every type).
 - A failed disk or tape build keeps the last good image instead of deleting it, and packing one file (packer comparison) keeps the old output when the packer fails; both write a temporary file and rename it on success.
 - MCP `stop` and `pause` no longer wait behind a long `wait_stop` or `run`: they run at once and end that wait early (`wait_stop` then reports `interrupted`). All other tools stay one at a time.
