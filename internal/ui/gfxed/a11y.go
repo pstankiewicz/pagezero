@@ -46,18 +46,19 @@ func (e *Editor) canvasLabel() string {
 	w, h := e.canvasPixels()
 	k := int(e.Kind) + 1
 	if e.a11y.canvas == "" || e.a11y.cw != w || e.a11y.ch != h || e.a11y.ck != k {
-		id := "gfx_a11y_canvas_bitmap"
+		d := map[string]any{"W": w, "H": h}
 		switch e.Kind {
 		case KindSprites:
-			id = "gfx_a11y_canvas_sprites"
+			e.a11y.canvas = e.tr.TF("gfx_a11y_canvas_sprites", d)
 		case KindCharset:
-			id = "gfx_a11y_canvas_charset"
+			e.a11y.canvas = e.tr.TF("gfx_a11y_canvas_charset", d)
 		case KindScreen:
-			id = "gfx_a11y_canvas_screen"
+			e.a11y.canvas = e.tr.TF("gfx_a11y_canvas_screen", d)
 		case KindTiles:
-			id = "gfx_a11y_canvas_tiles"
+			e.a11y.canvas = e.tr.TF("gfx_a11y_canvas_tiles", d)
+		default:
+			e.a11y.canvas = e.tr.TF("gfx_a11y_canvas_bitmap", d)
 		}
-		e.a11y.canvas = e.tr.TF(id, map[string]any{"W": w, "H": h})
 		e.a11y.cw, e.a11y.ch, e.a11y.ck = w, h, k
 	}
 	return e.a11y.canvas
