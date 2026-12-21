@@ -230,16 +230,16 @@ func TestPetsciiModeKeysBeatShortcuts(t *testing.T) {
 	}
 }
 
-// C47-P6: macOS says Option, the others say Alt.
+// C47-P6: the macOS message says Option, the other one Alt.
 func TestPetsciiKeysOnMessageNamesTheOSKey(t *testing.T) {
 	tr, err := i18n.New("en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m := tr.T(petsciiKeysOnKey("darwin")); !strings.Contains(m, "Option+") || strings.Contains(m, "Alt+") {
-		t.Errorf("darwin: %q", m)
+	if m := tr.T("petscii_keys_on_mac"); !strings.Contains(m, "Option+") || strings.Contains(m, "Alt+") {
+		t.Errorf("mac: %q", m)
 	}
-	if m := tr.T(petsciiKeysOnKey("windows")); !strings.Contains(m, "Alt+") {
-		t.Errorf("windows: %q", m)
+	if m := tr.T("petscii_keys_on"); !strings.Contains(m, "Alt+") {
+		t.Errorf("other: %q", m)
 	}
 }
