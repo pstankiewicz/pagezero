@@ -126,6 +126,20 @@ func (m *Matcher) SameAs(o *Matcher) bool {
 	return m == o || m != nil && o != nil && m.pattern == o.pattern && m.opts == o.opts
 }
 
+// maxContext is how far before the search start a regular expression search
+// looks on a long line: what an anchor or a word boundary needs is the
+// previous character, so a window of this size is enough, and a line of
+// megabytes does not cost memory proportional to its length on every press.
+const maxContext = 4096
+
+// runeStart moves off back to the start of the rune it is in.
+func runeStart(data []byte, off int) int {
+	for off > 0 && off < len(data) && !utf8.RuneStart(data[off]) {
+		off--
+	}
+	return max(off, 0)
+}
+
 // lineStart returns the offset of the start of the line holding off.
 func lineStart(data []byte, off int) int {
 	for off > 0 && data[off-1] != '\n' {
@@ -308,6 +322,12 @@ func (m *Matcher) findLocRe(re *regexp.Regexp, data []byte, from int, groups boo
 	base := from
 	if m.context {
 		base = lineStart(data, from)
+		if from-base > maxContext {
+			// A very long line: a match that started before the window and
+			// reaches into it is not seen, which only matters when the
+			// cursor is inside a match of such a line.
+			base = runeStart(data, from-maxContext)
+		}
 	}
 	// Matches that start before from are skipped, and there are at most
 	// two per byte of the stretch before it; so n matches always reach the
@@ -339,11 +359,20 @@ func (m *Matcher) FindLast(data []byte, before int) (start, end int, ok bool) {
 
 func (m *Matcher) findLastLoc(data []byte, before int, groups bool) []int {
 	before = min(before, len(data))
-	win := 1 << 16
+	win := 1 << 14
+	// Only matches that start before the offset count, so the text after it
+	// (a very long line, for one) is not scanned beyond what a match needs.
+	end := len(data)
+	if before+maxContext < end {
+		end = runeStart(data, before+maxContext)
+	}
 	for {
 		ws := lineStart(data, max(before-win, 0))
+		if before-ws > win+maxContext {
+			ws = runeStart(data, before-win)
+		}
 		var last []int
-		for _, l := range m.all(data[ws:], -1, groups) {
+		for _, l := range m.all(data[ws:end], -1, groups) {
 			if ws+l[0] >= before {
 				break
 			}
@@ -352,6 +381,13 @@ func (m *Matcher) findLastLoc(data []byte, before int, groups bool) []int {
 			}
 		}
 		if last != nil {
+			// The window was cut at end: ask again from the start of the
+			// match for its true extent.
+			if end < len(data) {
+				if l := m.findLoc(data, ws+last[0], groups); l != nil && l[0] == ws+last[0] {
+					return l
+				}
+			}
 			return shifted(last, ws)
 		}
 		if ws == 0 {
