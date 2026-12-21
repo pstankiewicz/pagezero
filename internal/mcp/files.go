@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -79,6 +80,28 @@ var blockedExt = map[string]bool{
 	".exe": true, ".dll": true, ".so": true, ".dylib": true, ".bat": true, ".cmd": true, ".com": true,
 	".sh": true, ".ps1": true, ".vbs": true, ".msi": true, ".scr": true, ".jar": true, ".lua": true,
 	".app": true, ".command": true,
+	// run by the system on a double click, or by an interpreter
+	".lnk": true, ".url": true, ".reg": true, ".hta": true, ".wsf": true, ".wsh": true, ".vbe": true,
+	".js": true, ".jse": true, ".mjs": true, ".cjs": true, ".pif": true, ".scpt": true,
+	".desktop": true, ".appimage": true, ".psm1": true, ".psd1": true, ".ps1xml": true, ".py": true,
+	".pyw": true, ".pl": true, ".rb": true, ".php": true, ".bash": true, ".zsh": true, ".fish": true,
+	".csh": true, ".ksh": true, ".applescript": true, ".workflow": true, ".action": true, ".gadget": true,
+	".cpl": true, ".msc": true, ".msp": true, ".sys": true, ".mk": true, ".gradle": true,
+}
+
+// blockedName are build and auto-run files of other tools (lower case).
+var blockedName = map[string]bool{
+	"makefile": true, "gnumakefile": true, "justfile": true, "rakefile": true, "dockerfile": true,
+	".envrc": true, ".gitattributes": true, ".gitmodules": true,
+	"package.json": true, "build.gradle": true, "cmakelists.txt": true, "tasks.json": true,
+	"launch.json": true, "autorun.inf": true, ".bashrc": true, ".zshrc": true, ".profile": true,
+}
+
+// blockedDir are folders of editor configs, CI and hooks; nothing below them
+// is written.
+var blockedDir = map[string]bool{
+	".vscode": true, ".idea": true, ".github": true, ".githooks": true, ".husky": true,
+	".devcontainer": true, ".gitlab": true, ".circleci": true,
 }
 
 // checkWritable says why a project path may not be written, or "".
@@ -88,6 +111,14 @@ func checkWritable(rel string) string {
 		if isGitName(el) {
 			return "The folder .git is not written through MCP."
 		}
+	}
+	for _, el := range parts[:len(parts)-1] {
+		if blockedDir[strings.ToLower(el)] {
+			return "Files in the folder " + el + " are not written through MCP: they configure other tools that could run programs. Write them in PageZero."
+		}
+	}
+	if blockedName[strings.ToLower(parts[len(parts)-1])] {
+		return "The file " + parts[len(parts)-1] + " is not written through MCP: other tools run it. Write it in PageZero."
 	}
 	if ext := strings.ToLower(filepath.Ext(rel)); blockedExt[ext] {
 		return "Files of type " + ext + " are not written through MCP: they are programs or scripts that could be run. Write them in PageZero."
@@ -350,8 +381,8 @@ var toolWriteFile = &tool{
 		if msg := checkWritableReal(root, abs); msg != "" {
 			return errResult(msg)
 		}
-		if strings.EqualFold(rel, project.FileName) {
-			if msg := checkProjectFile(root, a.Content); msg != "" {
+		if strings.EqualFold(path.Base(rel), project.FileName) {
+			if msg := checkProjectFile(filepath.Dir(abs), a.Content); msg != "" {
 				return errResult(msg)
 			}
 		}
