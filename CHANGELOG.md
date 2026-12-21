@@ -31,6 +31,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- A FIFO named like a source file, `pagezero.toml`, `settings.toml` or `keymap.toml` no longer hangs the IDE on open: opening a document, loading a project and reading the settings, keymap, disk images, PRG files and reload checks go through `fsutil.OpenRegular`, which refuses it before opening.
 - Undo and Redo of a big paste no longer grow the editor's memory by the paste size each time: the text is compacted when the add store passes twice the document plus 1 MiB.
 - The undo history of a document is capped at 64 MiB of text; the oldest steps are dropped and the status line says so once.
 - Text fields: the text and the caret sat in the top part of a single-line field (Gio draws a line at the top of its box). All single-line fields now centre the line vertically, through one helper, at every scale. The scratchpad and the commit message box have the same padding at the top as at the sides. Field heights did not change.

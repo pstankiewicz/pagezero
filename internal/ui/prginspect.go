@@ -10,6 +10,7 @@ import (
 
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/lang"
 	"pagezero/internal/prginfo"
 )
@@ -38,7 +39,7 @@ func (s *state) openPRG(path string) bool {
 			return true
 		}
 	}
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": s.osErrText(err)})
 		return false

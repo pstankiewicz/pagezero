@@ -9,6 +9,7 @@ import (
 
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/localhist"
 	"pagezero/internal/search"
 )
@@ -114,7 +115,7 @@ func hashBytes(b []byte) uint64 {
 
 // extReadFile reads a file of at most extHashMax bytes.
 func extReadFile(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}
@@ -519,7 +520,7 @@ func (s *state) diskNotText(path string) bool {
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > document.MaxSize {
 		return false
 	}
-	data, err := os.ReadFile(path)
+	data, err := fsutil.ReadRegular(path)
 	return err == nil && document.NotText(data) != ""
 }
 

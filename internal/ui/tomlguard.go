@@ -3,7 +3,6 @@ package ui
 import (
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 )
 
@@ -65,7 +65,7 @@ func (s *state) reloadFromDisk(od *openDoc) {
 		return
 	}
 	now := statSig(od.doc.Path)
-	f, err := os.Open(od.doc.Path)
+	f, err := fsutil.OpenRegular(od.doc.Path)
 	if err != nil {
 		return
 	}
@@ -114,7 +114,7 @@ func (s *state) tomlFailed(text string, err error) {
 
 // readTomlFile is the text of pagezero.toml in dir (at most 1 MiB), or "".
 func (s *state) readTomlFile(dir string) string {
-	f, err := os.Open(filepath.Join(dir, project.FileName))
+	f, err := fsutil.OpenRegular(filepath.Join(dir, project.FileName))
 	if err != nil {
 		return ""
 	}

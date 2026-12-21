@@ -110,7 +110,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -119,6 +118,7 @@ import (
 
 	"pagezero/internal/cart"
 	"pagezero/internal/disk"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/pascal"
 	"pagezero/internal/machine"
@@ -434,7 +434,7 @@ func Load(dir string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(filepath.Join(root, FileName))
+	f, err := fsutil.OpenRegular(filepath.Join(root, FileName))
 	if err != nil {
 		return nil, &toolchain.Keyed{Key: "prj_open", Arg: err.Error(), Msg: "project: " + err.Error(), Cause: err}
 	}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"runtime"
 	"sort"
 	"strings"
@@ -14,6 +13,8 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"github.com/BurntSushi/toml"
+
+	"pagezero/internal/fsutil"
 )
 
 // Binding ties a key to a command.
@@ -1186,7 +1187,7 @@ func isEditorCommand(c Command) bool {
 // LoadKeymap reads keymap.toml from path. A missing file gives the default
 // keymap.
 func LoadKeymap(path string) (*Keymap, []string, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return DefaultKeymap(), nil, nil
 	}

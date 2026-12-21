@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pagezero/internal/disk"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/ui/gfxed"
 )
 
@@ -97,7 +98,7 @@ func newDiskTab(path string) (*diskTab, error) {
 
 // readDiskFile reads the bytes of an image or a tape (at most disk.MaxContainer).
 func readDiskFile(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +377,7 @@ func (d *diskTab) importFile(path string) (int, error) {
 	if !st.Mode().IsRegular() || st.Size() > maxImportSize {
 		return -1, disk.ErrTooBig
 	}
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return -1, err
 	}
@@ -452,7 +453,7 @@ func readImportFile(path string) ([]byte, error) {
 	if !st.Mode().IsRegular() || st.Size() > maxImportSize {
 		return nil, disk.ErrTooBig
 	}
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}
