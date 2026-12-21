@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"os"
 	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"runtime"
@@ -746,7 +747,21 @@ func (s *state) xtLocate(t extools.Tool) {
 	if t.Kind == extools.KindFolder {
 		run = s.dlg.chooseFolder
 	}
-	s.ask1(run, func(p string) { s.xtSetPath(t, p) })
+	s.ask1(run, func(p string) {
+		// A chosen folder is refused, except a macOS .app bundle, which
+		// stands for the program inside it (audit 49, C49-P2).
+		if t.Kind != extools.KindFolder {
+			if st, err := os.Stat(p); err == nil && st.IsDir() {
+				exe, ok := xtAppExecutable(t, p)
+				if !ok {
+					s.xt.note = s.xtPathNote("xt_path_not_file", map[string]any{"Path": p})
+					return
+				}
+				p = exe
+			}
+		}
+		s.xtSetPath(t, p)
+	})
 }
 
 // layoutTools draws the window over everything.
@@ -1192,6 +1207,8 @@ func (s *state) xtPathNote(key string, data map[string]any) string {
 		return s.tr.TF("xt_path_not_dir", data)
 	case "xt_path_not_jar":
 		return s.tr.TF("xt_path_not_jar", data)
+	case "xt_path_vars":
+		return s.tr.TF("xt_path_vars", data)
 	case "xt_path_not_exec":
 		return s.tr.TF("xt_path_not_exec", data)
 	}

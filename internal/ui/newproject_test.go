@@ -181,3 +181,19 @@ func TestTrackmoDescDoesNotRepeatNeeds(t *testing.T) {
 		}
 	}
 }
+
+// A deleted folder is named in the error, with how to go on (audit 49, C49-R1).
+func TestNewProjectMissingFolderNamed(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	gone := filepath.Join(t.TempDir(), "gone")
+	s.np.last = gone
+	s.runCommand(ide.CmdFileNewProject)
+	h.frame()
+	h.typeText("demo")
+	h.press(key.NameReturn, 0)
+	h.frame()
+	if !s.np.open || !strings.Contains(s.np.err, gone) || !strings.Contains(s.np.err, "Browse") {
+		t.Fatalf("error %q", s.np.err)
+	}
+}

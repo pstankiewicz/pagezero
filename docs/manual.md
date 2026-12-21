@@ -1851,6 +1851,13 @@ and Linux, take the zip for your processor from the project's release page and
 use Locate. When a run needs x16emu and it is not set, the status bar offers
 **Install or Locate…** as for VICE.
 
+The path box and Locate take a macOS `.app` bundle for a program: PageZero
+saves the program inside it (the `CFBundleExecutable` of its `Info.plist`,
+else `Contents/MacOS/<name>`). A leading `~` in the path box is the home
+folder; `%NAME%` and `$HOME` are not expanded, and the message says so. When a
+tool is **set, but not working**, the line under the list says why in your
+language and what to do; the program's own text is in the tooltip.
+
 In a low window the Tools window shrinks to fit: the log shortens first, then
 the list, then the body scrolls (the wheel; a focused field scrolls into
 view), and the buttons stay in the box.
