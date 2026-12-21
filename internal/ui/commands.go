@@ -448,6 +448,10 @@ func (s *state) describe(st ide.Status) string {
 			data["Name"] = nd.Name
 			return s.tr.TF("status_no_debug", data)
 		}
+		var se *ide.SettingsError
+		if errors.As(st.Err, &se) {
+			return s.tr.TF("status_settings_error", map[string]any{"Path": se.Path, "Err": firstLine(se.Err)})
+		}
 		var re *ide.RunError
 		if errors.As(st.Err, &re) {
 			return s.tr.TF("status_run_error", map[string]any{"Err": s.viceErrText(re.Err)})
