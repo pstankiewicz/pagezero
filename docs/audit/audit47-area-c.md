@@ -4,7 +4,7 @@ Branch f74-audit-c from f28-int (3ae47d3e). Read-only audit. No product code cha
 
 ## Totals
 
-BUG 0, PROBLEM 5, PROPOSAL 3.
+BUG 0, PROBLEM 6, PROPOSAL 3.
 
 ## Findings
 
