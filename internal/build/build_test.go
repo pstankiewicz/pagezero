@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"pagezero/internal/machine"
 	"pagezero/internal/project"
@@ -265,5 +266,36 @@ func TestNoConfigKeyInMissingToolText(t *testing.T) {
 				t.Errorf("%s names a config key in a user message", f)
 			}
 		}
+	}
+}
+
+// B47-P2: the last line of a failed tool is cut on a character boundary and
+// loses control and escape bytes.
+func TestFailureTextCleansToolLine(t *testing.T) {
+	long := strings.Repeat("a", 292) + "é" + "tail"
+	r := toolchain.Result{Steps: []toolchain.StepResult{{
+		Command:  toolchain.Command{Tool: "x"},
+		ExitCode: 1,
+		Output:   "first\n\x1b[31mred\x07 " + long + "\n",
+	}}}
+	got := failureText(r)
+	if !utf8.ValidString(got) {
+		t.Fatalf("invalid UTF-8: %q", got)
+	}
+	if strings.ContainsAny(got, "\x1b\x07") {
+		t.Fatalf("control bytes kept: %q", got)
+	}
+	if !strings.Contains(got, "[31mred ") || strings.Contains(got, "tail") {
+		t.Fatalf("got %q", got)
+	}
+	if got2 := cleanToolLine("ab\xffcd", 10); got2 != "abcd" {
+		t.Fatalf("invalid byte kept: %q", got2)
+	}
+}
+
+func TestCleanToolLineCutsOnRune(t *testing.T) {
+	s := strings.Repeat("a", 9) + "é" // é occupies bytes 9 and 10
+	if got := cleanToolLine(s, 10); got != strings.Repeat("a", 9) {
+		t.Fatalf("got %q", got)
 	}
 }
