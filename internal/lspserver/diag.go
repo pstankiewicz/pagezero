@@ -2,12 +2,12 @@ package lspserver
 
 import (
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"pagezero/internal/cli"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/sbasic"
 	"pagezero/internal/lsp"
@@ -345,7 +345,7 @@ func (s *Server) textOf(abs string) *text {
 		}
 		return d.t
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		return nil
 	}

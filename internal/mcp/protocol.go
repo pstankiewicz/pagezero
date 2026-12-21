@@ -117,7 +117,11 @@ func readLine(r *bufio.Reader, max int) (line []byte, big bool, err error) {
 	for {
 		chunk, e := r.ReadSlice('\n')
 		if !big {
-			if len(line)+len(chunk) > max+1 { // +1: the line break
+			n := len(line) + len(chunk)
+			if len(chunk) > 0 && chunk[len(chunk)-1] == '\n' {
+				n-- // the line break is not part of the line
+			}
+			if n > max {
 				big, line = true, nil
 			} else {
 				line = append(line, chunk...)
@@ -166,6 +170,9 @@ func NewServer(cfg Config, out io.Writer) *Server {
 // it returns.
 func (s *Server) Close() { s.shutdownRun() }
 
+// cancelWait is how long Serve waits for the calls to end after the cancel.
+var cancelWait = 2 * time.Second
+
 // Serve reads messages from in until it ends or ctx is cancelled, answers
 // them, ends the emulator and returns. The end of the input is the normal way
 // to end a session.
@@ -206,7 +213,14 @@ func (s *Server) Serve(ctx context.Context, in io.Reader) error {
 		}
 		timer.Stop()
 		cancel() // ends the calls still in progress
-		s.wg.Wait()
+		// A call stuck in a system call may not see the cancel; do not
+		// wait for it for good.
+		stuck := make(chan struct{})
+		go func() { s.wg.Wait(); close(stuck) }()
+		select {
+		case <-stuck:
+		case <-time.After(cancelWait):
+		}
 		s.Close()
 	}()
 	for {
