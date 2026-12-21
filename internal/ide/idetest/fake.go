@@ -471,6 +471,14 @@ func (s *Session) SetWriteCounts(c ...uint64) {
 	s.mu.Unlock()
 }
 
+// DropWriteCount forgets the count as the debugger does when a new emulator
+// refuses its watchpoints: WriteCounts then returns nil.
+func (s *Session) DropWriteCount() {
+	s.mu.Lock()
+	s.WCActive = false
+	s.mu.Unlock()
+}
+
 // WriteCountActive reports whether the watchpoints are set.
 func (s *Session) WriteCountActive() bool {
 	s.mu.Lock()

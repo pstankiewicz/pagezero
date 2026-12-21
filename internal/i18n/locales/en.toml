@@ -3295,6 +3295,7 @@ dbg_heat_total_exactw = "Exact writes: {{.N}} stores to {{.Range}} since the cou
 dbg_heat_xw = "Exact writes (watchpoints): {{.State}}"
 dbg_heat_xw_range = "Exact range: {{.Range}}"
 dbg_heat_xw_unset = "not set"
+dbg_heat_xw_lost = "The new emulator refused the exact write count. Turn Exact writes off and on to go on counting."
 dbg_heat_at_xw = "  exact writes {{.N}}"
 dbg_heat_xw_help1 = "Exact writes: one VICE watchpoint per byte, up to 64 bytes; it slows the"
 dbg_heat_xw_help2 = "emulation, and it counts only while this tab is shown."

@@ -53,6 +53,9 @@ type writeCountState struct {
 	active bool
 	aLo    uint16
 	aHi    uint16
+	gen    uint64                // grows at every start, so a read can tell it saw the same count
+	lost   bool                  // the session dropped the count (a new emulator refused it)
+	read   *debugger.WriteCounts // the last counts read of generation gen
 
 	base   []uint64
 	baseLo uint16
@@ -83,9 +86,9 @@ func (d *Debug) WatchWrites(on bool, start, end uint16) error {
 		on = false
 	}
 	if !on {
-		w.err = ""
+		w.err, w.lost = "", false
 	}
-	if on && !w.want && w.err != "" && w.failLo == start && w.failHi == end {
+	if on && !w.want && (w.err != "" || w.lost) && w.failLo == start && w.failHi == end {
 		w.mu.Unlock() // it failed just now: do not try again every frame
 		return nil
 	}
@@ -154,7 +157,8 @@ func (d *Debug) reconcileWrites() {
 			if err != nil {
 				w.err, w.want, w.failLo, w.failHi = clipErr(err), false, lo, hi
 			} else {
-				w.active, w.aLo, w.aHi = true, lo, hi
+				w.active, w.aLo, w.aHi, w.lost, w.read = true, lo, hi, false, nil
+				w.gen++
 				if w.base != nil && (w.baseLo != lo || len(w.base) != int(hi)-int(lo)+1) {
 					w.base = nil
 				}
@@ -226,19 +230,51 @@ func (d *Debug) applyWritesLocked(cur *debugger.WriteCounts) {
 func (d *Debug) fetchExactWrites(ctx context.Context, snap *Snapshot) {
 	w := &d.heat.wr
 	w.mu.Lock()
-	active, errText := w.active, w.err
+	active, gen := w.active, w.gen
 	w.mu.Unlock()
 	var cur *debugger.WriteCounts
 	if active {
 		var err error
 		if cur, err = d.sess.WriteCounts(ctx); err != nil {
 			snap.fail(WantHeat, err)
+		} else if cur == nil {
+			d.writesLost(gen)
+		} else {
+			w.mu.Lock()
+			if w.active && w.gen == gen {
+				w.read = cur
+			}
+			w.mu.Unlock()
 		}
 	}
 	d.heat.mu.Lock()
 	d.applyWritesLocked(cur)
 	d.heat.mu.Unlock()
+	w.mu.Lock()
+	errText, lost := w.err, w.lost
+	w.mu.Unlock()
+	snap.XWLost = lost
 	if errText != "" {
 		snap.fail(WantHeat, errors.New(errText))
 	}
+}
+
+// writesLost notes that the session no longer counts although the count of
+// generation gen was started: a new emulator (Rebind, a restart by Apply
+// Changes) refused the watchpoints. The count is marked off, so the layer
+// does not stand still without a word, and the user is told to turn it off
+// and on; the counts so far stay. Turning the layer off and on again starts it.
+func (d *Debug) writesLost(gen uint64) {
+	w := &d.heat.wr
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.active || w.gen != gen {
+		return // stopped or started again meanwhile
+	}
+	w.active, w.lost, w.want = false, true, false
+	w.failLo, w.failHi = w.aLo, w.aHi
+	if r := w.read; r != nil {
+		w.base, w.baseLo = addCounts(w.base, r.Counts), r.Start
+	}
+	w.read = nil
 }

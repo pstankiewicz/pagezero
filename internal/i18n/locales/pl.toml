@@ -3295,6 +3295,7 @@ dbg_heat_total_exactw = "Zapisy dokładnie: {{.N}} zapisów do {{.Range}} od poc
 dbg_heat_xw = "Zapisy dokładnie (watchpointy): {{.State}}"
 dbg_heat_xw_range = "Zakres dokładny: {{.Range}}"
 dbg_heat_xw_unset = "nie ustawiony"
+dbg_heat_xw_lost = "Nowy emulator odrzucił dokładne liczenie zapisów. Wyłącz i włącz „Zapisy dokładnie”, aby liczyć dalej."
 dbg_heat_at_xw = "  zapisy dokładnie {{.N}}"
 dbg_heat_xw_help1 = "Zapisy dokładnie: jeden watchpoint VICE na bajt, do 64 bajtów; spowalnia"
 dbg_heat_xw_help2 = "emulację i liczy tylko, gdy ta zakładka jest widoczna."

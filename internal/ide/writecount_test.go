@@ -160,3 +160,43 @@ func TestExactWritesFailureIsShownAndNotRetried(t *testing.T) {
 		t.Error("the image is lost")
 	}
 }
+
+// A count the session dropped (a new emulator refused the watchpoints) is
+// marked off with a message instead of standing still; the counts so far
+// stay, and turning the layer off and on starts it again (audit 47, A47-P5).
+func TestExactWritesLostCountIsReported(t *testing.T) {
+	d, fake := heatLayerDebug(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := d.WatchWrites(true, 0xC000, 0xC001); err != nil {
+		t.Fatal(err)
+	}
+	waitCond(t, "marked active", d.ExactWritesActive)
+	fake.SetWriteCounts(4, 1)
+	req := Request{Want: WantHeat, Heat: HeatRequest{Mode: heat.ModeExactWrites}}
+	if snap := d.Fetch(ctx, req); snap.XWLost || snap.HeatTotal != 5 {
+		t.Fatalf("lost %v total %d", snap.XWLost, snap.HeatTotal)
+	}
+	fake.DropWriteCount()
+	snap := d.Fetch(ctx, req)
+	if !snap.XWLost || d.ExactWritesActive() || snap.HeatTotal != 5 {
+		t.Fatalf("lost %v active %v total %d", snap.XWLost, d.ExactWritesActive(), snap.HeatTotal)
+	}
+	// The UI keeps asking for the same range: no retry every frame.
+	_ = d.WatchWrites(true, 0xC000, 0xC001)
+	time.Sleep(20 * time.Millisecond)
+	if n := fake.Count("StartWriteCount"); n != 1 {
+		t.Fatalf("%d starts", n)
+	}
+	if snap := d.Fetch(ctx, req); !snap.XWLost {
+		t.Fatal("the message went away by itself")
+	}
+	// Off and on: the count starts again and goes on from the counts so far.
+	_ = d.WatchWrites(false, 0, 0)
+	_ = d.WatchWrites(true, 0xC000, 0xC001)
+	waitCond(t, "started again", d.ExactWritesActive)
+	fake.SetWriteCounts(1, 0)
+	if snap := d.Fetch(ctx, req); snap.XWLost || snap.HeatTotal != 6 {
+		t.Fatalf("lost %v total %d", snap.XWLost, snap.HeatTotal)
+	}
+}
