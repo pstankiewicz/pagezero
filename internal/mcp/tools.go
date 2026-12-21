@@ -110,7 +110,23 @@ func (r *toolResult) wire() map[string]any {
 	}
 	m := map[string]any{"content": []map[string]any{{"type": "text", "text": text}}, "isError": r.isError}
 	if r.structured != nil && !r.isError {
-		m["structuredContent"] = r.structured
+		// the encoded structured copy is capped like the text: over the cap
+		// it is left out and the text says so
+		if b, err := json.Marshal(r.structured); err == nil && len(b) <= maxResultText {
+			m["structuredContent"] = r.structured
+		} else {
+			if len(text) > maxResultText-64 {
+				text = text[:maxResultText-64]
+				for len(text) > 0 && text[len(text)-1] >= 0x80 && text[len(text)-1] < 0xC0 {
+					text = text[:len(text)-1]
+				}
+			}
+			if !strings.HasSuffix(text, "\n[cut]") {
+				text += "\n[cut]"
+			}
+			text += "\n[the result is too large: structured content left out]"
+			m["content"] = []map[string]any{{"type": "text", "text": text}}
+		}
 	}
 	return m
 }

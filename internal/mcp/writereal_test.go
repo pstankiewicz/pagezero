@@ -1,8 +1,10 @@
 package mcp
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -82,5 +84,27 @@ func TestGitShortName(t *testing.T) {
 	shortNames = false
 	if checkWritable("GIT~1/config") != "" {
 		t.Error("short name refused off Windows")
+	}
+}
+
+func TestWireCapsStructured(t *testing.T) {
+	big := strings.Repeat("\x01", 256<<10)
+	raw, _ := json.Marshal(map[string]any{"content": big})
+	r := textResult(string(raw), map[string]any{"content": big})
+	b, _ := json.Marshal(r.wire())
+	if len(b) > 2*maxResultText+4096 {
+		t.Fatalf("wire result is %d bytes", len(b))
+	}
+	m := r.wire()
+	if _, ok := m["structuredContent"]; ok {
+		t.Error("structured content kept over the cap")
+	}
+	txt := m["content"].([]map[string]any)[0]["text"].(string)
+	if !strings.Contains(txt, "too large") {
+		t.Error("no truncation note")
+	}
+	small := textResult("{}", map[string]any{"a": 1}).wire()
+	if _, ok := small["structuredContent"]; !ok {
+		t.Error("small structured content dropped")
 	}
 }
