@@ -687,3 +687,45 @@ func TestAdoptTwoGoroutinesAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// A version rebuilt from its blob keeps the Binary flag and says it was
+// rebuilt.
+func TestRebuildKeepsBinaryFlagAndMarksRebuilt(t *testing.T) {
+	s := newStore(t)
+	k := Key("", "/a/b.bin")
+	s.AddSafe(k, "b", []byte{0, 1, 2, 3}, ActionOutside)
+	s.AddSafe(k, "b", []byte("text\n"), ActionSave)
+	s.Wait()
+	if err := os.Remove(filepath.Join(s.dir, k, indexName)); err != nil {
+		t.Fatal(err)
+	}
+	vs := s.Versions(k)
+	if len(vs) != 2 {
+		t.Fatalf("versions %+v", vs)
+	}
+	for _, v := range vs {
+		if v.Action != ActionRebuilt || v.Binary != (v.Size == 4) {
+			t.Fatalf("version %+v", v)
+		}
+	}
+}
+
+// An index that cannot be read right now (here: it is a directory) is not
+// damage: it is not set aside, no warning is raised, the blobs are listed.
+func TestUnreadableIndexIsNotReportedAsDamaged(t *testing.T) {
+	s := newStore(t)
+	k := Key("", "/a/b.asm")
+	s.Add(k, "b", []byte("one"), ActionSave)
+	s.Wait()
+	idx := filepath.Join(s.dir, k, indexName)
+	os.Remove(idx)
+	if err := os.Mkdir(idx, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Versions(k)) != 1 || s.TakeDamaged() {
+		t.Fatal("unreadable index treated as damage")
+	}
+	if _, err := os.Stat(idx + ".bad"); err == nil {
+		t.Fatal("index set aside")
+	}
+}

@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Music panel: tune rows, effect parameter rows and effect names have roles, labels and a selected state for screen readers, like the tabs and action buttons.
+- Local history: a version recovered from its file after the index was lost keeps its Binary mark and is labelled "Recovered". An index that is only unreadable for a moment (too many open files) is retried and no longer set aside as damaged.
 - A settings file that cannot be read now says so, with its path, instead of "Cannot build". The heat map Reset button is off during a coverage run and says why.
 - Tests: the SID player null-device test waits on the frame counter and no longer fails on a loaded machine; local history `Adopt` has a race test; idle-detection loops wait 20 s.
 - Explorer: a folder listing asked for while another listing of the same folder runs is no longer dropped; it runs once more afterwards, so a folder never misses a file written meanwhile (for example after dragging several entries out of a disk image).

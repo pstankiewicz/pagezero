@@ -901,6 +901,8 @@ func (s *state) histActionName(a localhist.Action) string {
 		return s.tr.T("lh_action_restore")
 	case localhist.ActionOutside:
 		return s.tr.T("lh_action_outside")
+	case localhist.ActionRebuilt:
+		return s.tr.T("lh_action_rebuilt")
 	}
 	return s.tr.T("lh_action_save")
 }

@@ -1116,6 +1116,7 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 			c = onSel(tok().Error)
 		}
 		m.text(gtx, s.th, pad, ry, W-2*pad, line, c)
+		m.semRect(gtx, rr, sem{role: roleButton, label: line, selected: i == m.sel})
 		idx := i
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() { m.sel = idx }})
 		y++
@@ -1180,6 +1181,7 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 			}
 			m.text(gtx, s.th, pad, row(y), W-2*pad, l.text, l.c)
 			if l.act != nil {
+				m.semRect(gtx, image.Rect(pad, row(y), W-pad, row(y)+rh), sem{role: roleButton, label: l.text})
 				m.zones = append(m.zones, zone{r: image.Rect(pad, row(y), W-pad, row(y)+rh).Add(org), act: l.act})
 			}
 			y++
