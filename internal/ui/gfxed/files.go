@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -144,22 +143,11 @@ func Choices(size int) []Choice {
 
 // readLimited reads a whole file, refusing one larger than the readers take.
 func readLimited(path string) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !st.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", path)
-	}
-	if st.Size() > gfxfile.MaxInput {
+	b, err := fsutil.ReadCapped(path, gfxfile.MaxInput)
+	if errors.Is(err, fsutil.ErrTooBig) {
 		return nil, fmt.Errorf("%s is larger than %d MiB", path, gfxfile.MaxInput>>20)
 	}
-	return io.ReadAll(io.LimitReader(f, gfxfile.MaxInput+1))
+	return b, err
 }
 
 // Open reads a graphics file into an editor. A raw .bin file whose kind is

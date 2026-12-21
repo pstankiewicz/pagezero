@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/m6502"
 	"pagezero/internal/machine"
 	"pagezero/internal/toolchain"
@@ -132,7 +133,7 @@ func readLimited(p string) ([]byte, bool) {
 	if err != nil || !st.Mode().IsRegular() || st.Size() > MaxDebugFile {
 		return nil, false
 	}
-	b, err := os.ReadFile(p)
+	b, err := fsutil.ReadRegular(p)
 	return b, err == nil
 }
 

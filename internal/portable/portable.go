@@ -142,7 +142,7 @@ type checker struct {
 func (c *checker) add(i Issue) { c.out = append(c.out, i) }
 
 func readFile(p string, max int64) ([]byte, error) {
-	f, err := os.Open(p)
+	f, err := fsutil.OpenRegular(p)
 	if err != nil {
 		return nil, err
 	}

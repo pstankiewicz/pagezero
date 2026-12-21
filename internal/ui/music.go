@@ -28,6 +28,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/editor/view"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
 	"pagezero/internal/memmap"
 	"pagezero/internal/music"
@@ -318,7 +319,7 @@ func (s *state) musicAddPath(from string) string {
 		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return ""
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return ""

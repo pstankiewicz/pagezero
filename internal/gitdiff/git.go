@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gitenv"
 )
 
@@ -223,7 +224,7 @@ func StampOf(gitDir string) Stamp {
 // readSmall returns the first line of a small file, "" when it cannot be
 // read.
 func readSmall(path string) string {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return ""
 	}

@@ -272,7 +272,7 @@ func ReadBinary(abs string, ref BinaryRef) ([]byte, error) {
 	if err := checkRange(ref); err != nil {
 		return nil, err
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +331,7 @@ func WriteBinary(abs string, ref BinaryRef, data []byte) error {
 	if fi.Size() > maxBinaryFile {
 		return fmt.Errorf("source: %s is too large to rewrite", filepath.Base(real))
 	}
-	old, err := os.ReadFile(real)
+	old, err := fsutil.ReadRegular(real)
 	if err != nil {
 		return err
 	}

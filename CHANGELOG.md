@@ -38,6 +38,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- A FIFO or other non-regular file named as a music tune, picture, graphics file, effects file, memory map source, preview include or similar no longer hangs the IDE (or leaves the import dialog on loading); the file is refused like any unreadable one. One shared reader, `fsutil.ReadCapped`, replaces several private copies.
+- Editor: after the undo history was trimmed to its size cap, a save no longer asks "undo past a reload?" when nothing was undone past the reload from disk; the mark of the reload now survives the trim.
 - keymap.toml: an unknown top-level key or table (a typo such as `[key]`) is now reported in the warnings, and the warning list is capped at 50 entries followed by "and N more".
 - Project paths: `CONIN$`, `CONOUT$` and the superscript `COM¹ ² ³` and `LPT¹ ² ³` are Windows device names and are refused like `COM1`.
 - Graphics editors take Undo, Redo, Save, Copy and Paste from keymap.toml instead of fixed Ctrl/Cmd+Z, Y, S, C and V, and their tooltips show the real binding (none when the command is unbound).

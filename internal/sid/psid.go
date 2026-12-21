@@ -4,9 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
+
+	"pagezero/internal/fsutil"
 )
 
 // Limits on what is read from a .sid file. A real file is a header of up to
@@ -431,7 +432,7 @@ func latin1String(b []byte) string {
 
 // ParseFile reads and parses a .sid file. It reads at most MaxFileSize bytes.
 func ParseFile(path string) (*Tune, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

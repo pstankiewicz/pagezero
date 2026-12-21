@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // SetEditorMinimap writes "minimap = on" in the [editor] table of the
@@ -165,7 +167,7 @@ func setEditorBool(path, key string, on bool) error {
 func editSettingsText(path string, f func(text string) (string, error)) error {
 	observeWrite(path)
 	var data []byte
-	fh, err := os.Open(path)
+	fh, err := fsutil.OpenRegular(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:

@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // Limits of the hex document.
@@ -70,7 +72,7 @@ func OpenHex(path string) (*HexDoc, error) {
 	if !st.Mode().IsRegular() {
 		return nil, ErrNotRegular
 	}
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

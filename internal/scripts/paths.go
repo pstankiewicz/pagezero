@@ -2,11 +2,11 @@ package scripts
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 )
 
@@ -58,7 +58,7 @@ func ListFiles(root, rel string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		return nil, err
 	}

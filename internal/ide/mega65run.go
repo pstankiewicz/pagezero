@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	"pagezero/internal/build"
 	"pagezero/internal/debugger"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
 	"pagezero/internal/settings"
@@ -256,7 +256,7 @@ const maxMEGA65PRG = 0x10000 + 2
 // attachMEGA65 connects the debugger to xmega65's monitor.
 func (c *Controller) attachMEGA65(ctx context.Context, sess Session, tr xmega65.Transport, res *build.Result, mach machine.Profile, opt debugger.Options) (DebugSession, error) {
 	xo := xmega65.Options{Lines: opt.Lines, Hold: true}
-	if f, err := os.Open(res.Output); err == nil {
+	if f, err := fsutil.OpenRegular(res.Output); err == nil {
 		prg, _ := io.ReadAll(io.LimitReader(f, maxMEGA65PRG+1))
 		f.Close()
 		if len(prg) > 2 && len(prg) <= maxMEGA65PRG {

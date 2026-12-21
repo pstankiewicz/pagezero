@@ -3,7 +3,6 @@ package ui
 import (
 	"image"
 	"io"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/flow"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gutter"
 	"pagezero/internal/ide"
 	"pagezero/internal/m6502"
@@ -288,7 +288,7 @@ func flowCompute(job gutter.Job, res *pzbuild.Result, cpu m6502.Variant) (g *flo
 }
 
 func readCappedFile(path string, n int64) ([]byte, error) {
-	fh, err := os.Open(filepath.Clean(path))
+	fh, err := fsutil.OpenRegular(filepath.Clean(path))
 	if err != nil {
 		return nil, err
 	}

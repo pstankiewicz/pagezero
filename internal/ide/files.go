@@ -374,7 +374,7 @@ func copyTree(src, dst string, st os.FileInfo, count *int, depth int) error {
 	if !st.Mode().IsRegular() {
 		return errors.New("not a regular file")
 	}
-	in, err := os.Open(src)
+	in, err := fsutil.OpenRegular(src)
 	if err != nil {
 		return err
 	}

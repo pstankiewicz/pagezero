@@ -23,3 +23,19 @@ func TestOpenRegularReadsAFile(t *testing.T) {
 		t.Fatalf("folder: %v", err)
 	}
 }
+
+func TestReadCapped(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a")
+	if err := os.WriteFile(p, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := ReadCapped(p, 5); err != nil || string(b) != "hello" {
+		t.Fatalf("at the cap: %q, %v", b, err)
+	}
+	if _, err := ReadCapped(p, 4); !errors.Is(err, ErrTooBig) {
+		t.Fatalf("over the cap: %v", err)
+	}
+	if _, err := ReadCapped(t.TempDir(), 4); !errors.Is(err, ErrNotRegular) {
+		t.Fatalf("folder: %v", err)
+	}
+}

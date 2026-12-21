@@ -9,8 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
+
+	"pagezero/internal/fsutil"
 )
 
 // Kind is a ROM image.
@@ -93,7 +94,7 @@ func Find(exe string, k Kind) ([]byte, error) {
 
 // read reads a file that must be exactly size bytes.
 func read(path string, size int) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

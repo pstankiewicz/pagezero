@@ -2,11 +2,11 @@ package ide
 
 import (
 	"context"
-	"os"
 	"time"
 
 	"pagezero/internal/build"
 	"pagezero/internal/debugger"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 )
 
@@ -26,7 +26,7 @@ func isMachine(res *build.Result) bool {
 
 // loadedRanges reads the address range a .prg puts in memory.
 func loadedRanges(path string) [][2]uint16 {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil
 	}

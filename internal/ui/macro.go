@@ -623,7 +623,7 @@ func (s *state) macroLoad(ch chan macroLoad) {
 				wake()
 			}
 		}()
-		f, err := os.Open(path)
+		f, err := fsutil.OpenRegular(path)
 		if err != nil {
 			if !errors.Is(err, os.ErrNotExist) {
 				r.issues = []macro.Issue{{Line: 1, Key: "macro_read", Msg: "cannot read the file"}}
@@ -714,7 +714,7 @@ func writeMacros(path string, ms []macro.Macro, backup bool) error {
 		return err
 	}
 	if backup {
-		if old, err := os.ReadFile(path); err == nil && len(old) <= 4*macro.MaxFile {
+		if old, err := fsutil.ReadRegular(path); err == nil && len(old) <= 4*macro.MaxFile {
 			_ = fsutil.WriteAtomic(path+".bak", 0o644, func(w io.Writer) error {
 				_, err := w.Write(old)
 				return err

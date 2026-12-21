@@ -27,6 +27,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
 	"pagezero/internal/localhist"
 	"pagezero/internal/search"
@@ -226,7 +227,7 @@ func (s *state) histKeepFileMode(abs string, a localhist.Action, safety bool) {
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > localhist.MaxFileBytes {
 		return
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		return
 	}
@@ -260,7 +261,7 @@ func (s *state) histKeepFileBGMode(abs string, a localhist.Action, safety bool) 
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > localhist.MaxFileBytes {
 		return
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		return
 	}
@@ -341,7 +342,7 @@ func (s *state) histKeepsFile(od *openDoc) bool {
 	if fi.Size() > localhist.MaxFileBytes {
 		return false
 	}
-	f, err := os.Open(od.doc.Path)
+	f, err := fsutil.OpenRegular(od.doc.Path)
 	if err != nil {
 		return s.histKeeps(od)
 	}

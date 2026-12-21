@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // Limits of a parsed status.
@@ -343,7 +345,7 @@ func (c *Client) replayed() int {
 
 // readSmall reads at most max bytes of a file.
 func readSmall(path string, max int) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

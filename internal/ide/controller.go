@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -16,6 +15,7 @@ import (
 	"pagezero/internal/build"
 	"pagezero/internal/build/builtin"
 	"pagezero/internal/debugger"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
 	"pagezero/internal/project"
@@ -274,7 +274,7 @@ func runLoaded(ctx context.Context, s Session, path string) error {
 	if err != nil {
 		return err
 	}
-	prg, err := os.ReadFile(path)
+	prg, err := fsutil.ReadRegular(path)
 	if err != nil {
 		return err
 	}
@@ -1449,7 +1449,7 @@ func startOptions(res *build.Result, mach machine.Profile) debugger.AutostartOpt
 	if res.Language == project.LangBASIC || res.Language == project.LangSBASIC {
 		return debugger.AutostartOptions{}
 	}
-	f, err := os.Open(res.Output)
+	f, err := fsutil.OpenRegular(res.Output)
 	if err != nil {
 		return debugger.AutostartOptions{}
 	}
@@ -1779,19 +1779,11 @@ func realUltimateVersion(ctx context.Context, cfg ultimate.Config) (string, erro
 
 // readCapped reads a file of at most max bytes.
 func readCapped(path string, max int) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > max {
+	data, err := fsutil.ReadCapped(path, int64(max))
+	if errors.Is(err, fsutil.ErrTooBig) {
 		return nil, ultimate.ErrTooLarge
 	}
-	return data, nil
+	return data, err
 }
 
 // TestUltimate checks the connection to the Ultimate of the settings in the

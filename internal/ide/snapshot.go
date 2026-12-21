@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"pagezero/internal/build"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/snapshot"
 	"pagezero/internal/vice/binmon"
 )
@@ -113,7 +114,7 @@ func fileStamp(path string) string {
 	if fi.Size() > stampLimit {
 		return fmt.Sprintf("s%d-%d", fi.Size(), fi.ModTime().UnixNano())
 	}
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return ""
 	}
@@ -222,7 +223,7 @@ func moveFile(src, dst string) error {
 
 // copyFile copies src over dst.
 func copyFile(src, dst string) (err error) {
-	in, err := os.Open(src)
+	in, err := fsutil.OpenRegular(src)
 	if err != nil {
 		return err
 	}

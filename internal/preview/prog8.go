@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"pagezero/internal/debuginfo"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
 )
@@ -117,7 +118,7 @@ func readCapped(b *debuginfo.Builder, p string) []byte {
 		b.Warn(filepath.Base(p) + ": not written, or too big")
 		return nil
 	}
-	data, err := os.ReadFile(p)
+	data, err := fsutil.ReadRegular(p)
 	if err != nil {
 		b.Warn(filepath.Base(p) + ": " + err.Error())
 		return nil

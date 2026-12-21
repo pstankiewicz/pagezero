@@ -5,9 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // Cartridge is an extension image VICE attaches at start, for a program in a
@@ -40,7 +41,7 @@ func (c Cartridge) args() ([]string, error) {
 	if strings.ContainsAny(c.Path, "\x00\r\n") {
 		return nil, errors.New("vice: bad cartridge path")
 	}
-	f, err := os.Open(c.Path)
+	f, err := fsutil.OpenRegular(c.Path)
 	if err != nil {
 		return nil, fmt.Errorf("vice: cartridge: %w", err)
 	}

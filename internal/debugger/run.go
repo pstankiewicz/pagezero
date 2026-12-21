@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/vice/basicload"
 	"pagezero/internal/vice/binmon"
 )
@@ -432,7 +432,7 @@ func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptio
 // into memory and RUN into the keyboard buffer while the CPU is held, then
 // the CPU is let go.
 func (s *Session) startInjected(ctx context.Context, path string) error {
-	prg, err := os.ReadFile(path)
+	prg, err := fsutil.ReadRegular(path)
 	if err != nil {
 		return err
 	}

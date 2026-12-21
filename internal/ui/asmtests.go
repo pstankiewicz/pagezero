@@ -3,13 +3,13 @@ package ui
 import (
 	"bytes"
 	"context"
-	"io"
-	"os"
+	"errors"
 	"path/filepath"
 	"strings"
 
 	"pagezero/internal/asmtest"
 	"pagezero/internal/editor/view"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gfx/source"
 	"pagezero/internal/gutter"
 	"pagezero/internal/ide"
@@ -368,17 +368,9 @@ func (s *state) clearAsmTests() {
 
 // readCapped reads a file of at most max bytes.
 func readCapped(path string, max int64) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, max+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > max {
+	b, err := fsutil.ReadCapped(path, max)
+	if errors.Is(err, fsutil.ErrTooBig) {
 		return nil, asmtest.ErrPRG
 	}
-	return b, nil
+	return b, err
 }

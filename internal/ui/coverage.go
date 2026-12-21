@@ -13,6 +13,7 @@ import (
 	"pagezero/internal/coverage"
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/editor/view"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
 )
 
@@ -146,7 +147,7 @@ func (s *state) coverageSource(rel string) []string {
 	if err != nil {
 		return nil
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		return nil
 	}

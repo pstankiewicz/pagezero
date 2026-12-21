@@ -214,7 +214,7 @@ func RenamePathsInKeep(root, rel string, keys []string, from, to string, keep fu
 	if !fi.Mode().IsRegular() {
 		return 0, fmt.Errorf("project: %s is not a regular file", rel)
 	}
-	f, err := os.Open(name)
+	f, err := fsutil.OpenRegular(name)
 	if err != nil {
 		return 0, err
 	}

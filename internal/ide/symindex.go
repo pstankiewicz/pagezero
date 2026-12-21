@@ -2,12 +2,12 @@ package ide
 
 import (
 	"io"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/symidx"
 	"pagezero/internal/walkguard"
@@ -157,7 +157,7 @@ func (x *SymbolIndex) Start(root string, dim map[string]bool, done func()) {
 
 // readLimited reads a regular file of at most symidx.MaxFileBytes.
 func readLimited(abs string) ([]byte, bool) {
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		return nil, false
 	}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"gioui.org/op"
 
 	"pagezero/internal/audio"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/sfx"
 )
@@ -183,14 +183,9 @@ func (s *state) sfxOpen() {
 }
 
 func readLimited(path string, max int) ([]byte, error) {
-	fh, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer fh.Close()
-	b, err := io.ReadAll(io.LimitReader(fh, int64(max)+1))
-	if err == nil && len(b) > max {
-		err = errors.New("file too big")
+	b, err := fsutil.ReadCapped(path, int64(max))
+	if errors.Is(err, fsutil.ErrTooBig) {
+		return nil, fsutil.ErrTooBig
 	}
 	return b, err
 }

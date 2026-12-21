@@ -13,12 +13,12 @@ package foreignproj
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 )
 
@@ -112,19 +112,11 @@ func Convert(file string) (*Result, error) {
 
 // readCapped reads a whole file of at most max bytes.
 func readCapped(path string, max int64) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, max+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > max {
+	b, err := fsutil.ReadCapped(path, max)
+	if errors.Is(err, fsutil.ErrTooBig) {
 		return nil, ErrTooBig
 	}
-	return b, nil
+	return b, err
 }
 
 // SafeRel cleans a path of a foreign project: backslashes become slashes,
