@@ -25,3 +25,18 @@ func TestUnarySignRunIsLinear(t *testing.T) {
 		t.Fatalf("bytes = %v", b)
 	}
 }
+
+// The column is a byte offset in the line, as the editor expects.
+func TestDiagnosticColumnCountsBytes(t *testing.T) {
+	r := one(t, ACME, "* = $1000\n!text \"żółw\" : lda #$1234\n")
+	if r.OK() {
+		t.Fatal("want an error")
+	}
+	line := "!text \"żółw\" : lda #$1234"
+	want := strings.Index(line, "#") + 1
+	for _, d := range r.Diagnostics {
+		if d.Col < want || d.Col > want+1 {
+			t.Fatalf("col = %d, want about %d (bytes): %v", d.Col, want, d)
+		}
+	}
+}

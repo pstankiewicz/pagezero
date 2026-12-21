@@ -72,7 +72,10 @@ func (s Severity) String() string {
 }
 
 // Diagnostic is an error or a warning with its place. File is the
-// project-relative slash path; Line and Col are 1-based.
+// project-relative slash path; Line and Col are 1-based. Col counts bytes of
+// the line (a letter such as "ż" takes two), like the editor's squiggles and
+// the jump to a problem, which place a caret by byte offset; a tab is one.
+// Very long lines saturate the column at 65535.
 type Diagnostic struct {
 	File     string
 	Line     int
