@@ -1,6 +1,7 @@
 package zpasm
 
 import (
+	"strconv"
 	"strings"
 
 	"pagezero/internal/m6502"
@@ -514,6 +515,9 @@ func (a *asm) instr(st *Stmt) {
 				a.errTok(&op.expr[0], "value does not fit in 16 bits: "+v.String())
 				return
 			}
+		}
+		if mode == m6502.Indirect && a.cpu == m6502.NMOS6502 && !v.unk && v.i&0xff == 0xff {
+			a.warnTok(&op.expr[0], "jmp ($"+strconv.FormatInt(v.i&0xffff, 16)+") on the NMOS 6502 reads the high byte of the vector from the start of the same page, not the next one")
 		}
 		buf[1], buf[2] = byte(v.i), byte(v.i>>8)
 		n = 3

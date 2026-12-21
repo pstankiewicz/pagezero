@@ -300,11 +300,69 @@ func (a *asm) assemble() *Result {
 			break
 		}
 	}
-	if !converged {
+	// With another error the instability is a follow-on of it (an undefined
+	// symbol keeps a size from settling), so it is not reported.
+	if !converged && !a.hasError() {
 		a.diag(SevError, entry, 0, 0, fmt.Sprintf("the assembly did not settle after %d passes: the size of an instruction depends on its own address (zero page or absolute)", a.opt.MaxPasses))
 	}
 	a.finish(res)
 	return res
+}
+
+// hasError reports whether an error was found so far, in the files or while
+// assembling.
+func (a *asm) hasError() bool {
+	for _, d := range a.diags {
+		if d.Severity == SevError {
+			return true
+		}
+	}
+	for _, p := range a.order {
+		for _, d := range a.files[p].errs {
+			if d.Severity == SevError {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// tidyDiags drops an error that only repeats another at the same place (the
+// syntax error that follows an unterminated string) and sorts the list by
+// file (the entry first, then in the order read), line and column.
+func (a *asm) tidyDiags(ds []Diagnostic) []Diagnostic {
+	type pos struct {
+		file      string
+		line, col int
+	}
+	unterminated := map[pos]bool{}
+	for _, d := range ds {
+		if d.Message == "unterminated string" {
+			unterminated[pos{d.File, d.Line, d.Col}] = true
+		}
+	}
+	out := ds[:0:0]
+	for _, d := range ds {
+		if strings.HasPrefix(d.Message, "syntax error: unexpected ") && unterminated[pos{d.File, d.Line, d.Col}] {
+			continue
+		}
+		out = append(out, d)
+	}
+	rank := make(map[string]int, len(a.order))
+	for i, p := range a.order {
+		rank[p] = i + 1
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		x, y := out[i], out[j]
+		if rx, ry := rank[x.File], rank[y.File]; rx != ry {
+			return rx < ry
+		}
+		if x.Line != y.Line {
+			return x.Line < y.Line
+		}
+		return x.Col < y.Col
+	})
+	return out
 }
 
 func (a *asm) beginPass(n int32) {
@@ -372,7 +430,7 @@ func (a *asm) finish(res *Result) {
 	for _, p := range a.order {
 		fd = append(fd, a.files[p].errs...)
 	}
-	res.Diagnostics = append(fd, a.dropNoAddr(a.diags)...)
+	res.Diagnostics = a.tidyDiags(append(fd, a.dropNoAddr(a.diags)...))
 	if a.hi > a.lo {
 		res.Start, res.End = a.lo, a.hi
 		res.mem = make([]byte, 0x10000)

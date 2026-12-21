@@ -12,6 +12,7 @@ package build
 import (
 	"context"
 	"os"
+	"pagezero/internal/testenv"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -29,7 +30,7 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv(fakeEnv); mode != "" {
 		os.Exit(runFakeC(mode, os.Args[1:]))
 	}
-	os.Exit(m.Run())
+	testenv.Exit(m.Run())
 }
 
 func writeFake(path string, data []byte) {
