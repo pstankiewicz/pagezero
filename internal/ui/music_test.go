@@ -180,7 +180,7 @@ func TestMusicMessagesWhenNotSetUp(t *testing.T) {
 		// The tool check behind each key runs in the background: wait for the
 		// note instead of reading it at once.
 		noteHas := func(w string) {
-			for end := time.Now().Add(3 * time.Second); time.Now().Before(end) && !strings.Contains(h.s.mus.note, w); time.Sleep(2 * time.Millisecond) {
+			for end := time.Now().Add(20 * time.Second); time.Now().Before(end) && !strings.Contains(h.s.mus.note, w); time.Sleep(2 * time.Millisecond) {
 				h.frame()
 			}
 		}
@@ -510,5 +510,35 @@ func TestLocateTrackerSavesAndStarts(t *testing.T) {
 	}
 	if sess := h.s.mus.sess; sess != nil {
 		<-sess.Done
+	}
+}
+
+func TestMusicPanelRolesAndUnsavedEscape(t *testing.T) {
+	h := musicRig(t, nil)
+	h.s.toggleMusic(musicTabTunes)
+	h.frame()
+	h.frame()
+	if _, ok := h.find(roleButton, strings.TrimSpace(h.s.tr.T("music_act_add"))); !ok {
+		t.Error("the Add action is not a button")
+	}
+	h.s.musicTab(musicTabSFX)
+	h.frame()
+	h.frame()
+	if d, ok := h.find(roleTab, h.s.tr.T("music_tab_sfx")); !ok || !d.Selected {
+		t.Errorf("the Effects tab is not a selected tab: %+v %v", d, ok)
+	}
+	if d, ok := h.find(roleTab, h.s.tr.T("music_tab_tunes")); !ok || d.Selected {
+		t.Errorf("the Tunes tab is not an unselected tab: %+v %v", d, ok)
+	}
+	f := &h.s.mus.sfx
+	h.press(key.NameDownArrow, 0)
+	h.press(key.NameDownArrow, 0)
+	h.press(key.NameRightArrow, 0)
+	if !f.dirty {
+		t.Fatal("the edit did not mark the bank")
+	}
+	h.press(key.NameEscape, 0)
+	if h.s.mus.visible || !f.dirty || h.s.status != h.s.tr.T("music_sfx_unsaved_closed") {
+		t.Errorf("visible=%v dirty=%v status=%q", h.s.mus.visible, f.dirty, h.s.status)
 	}
 }

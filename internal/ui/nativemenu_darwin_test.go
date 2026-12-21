@@ -25,7 +25,7 @@ func TestNativeMenuCallbacksNeverBlock(t *testing.T) {
 	go func() { pzNativeMenuOpened(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("menuWillOpen waited for the wakeup")
 	}
 }

@@ -5590,3 +5590,4 @@ import_n_cbm_charset = "CBM prg Studio character set: PageZero cannot read it, e
 import_n_cbm_sprites = "CBM prg Studio sprites: PageZero cannot read it, export the sprites from CBM prg Studio"
 import_n_cbm_screen = "CBM prg Studio screen: not converted, export it from CBM prg Studio"
 import_n_cbm_doc = "CBM prg Studio document, kept for reference"
+music_sfx_unsaved_closed = "Effects are not saved yet. Open Music, Effects and press S to save them."

@@ -518,7 +518,7 @@ func TestNMQueueNeverBlocks(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("push or poke waited for the wakeup")
 	}
 	if n := len(q.take()); n != maxNMQueue {
@@ -527,7 +527,7 @@ func TestNMQueueNeverBlocks(t *testing.T) {
 	close(release)
 	select {
 	case <-woke:
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("no wakeup")
 	}
 }

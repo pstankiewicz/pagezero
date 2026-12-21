@@ -5590,3 +5590,4 @@ import_n_cbm_charset = "zestaw znaków CBM prg Studio: PageZero go nie czyta, wy
 import_n_cbm_sprites = "sprite'y CBM prg Studio: PageZero ich nie czyta, wyeksportuj sprite'y z CBM prg Studio"
 import_n_cbm_screen = "ekran CBM prg Studio: nie przekonwertowano, wyeksportuj go z CBM prg Studio"
 import_n_cbm_doc = "dokument CBM prg Studio, zachowany jako odniesienie"
+music_sfx_unsaved_closed = "Efekty nie są jeszcze zapisane. Otwórz Muzykę, Efekty i naciśnij S, aby je zapisać."

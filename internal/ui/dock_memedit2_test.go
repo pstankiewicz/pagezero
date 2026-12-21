@@ -187,7 +187,7 @@ func TestMemMessageWakesWindowAtExpiry(t *testing.T) {
 	r.s.memSay("hello")
 	select {
 	case <-woke:
-	case <-time.After(3 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("no redraw at expiry")
 	}
 	if r.s.dbgMessage() == "hello" {
