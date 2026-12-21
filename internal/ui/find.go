@@ -629,13 +629,10 @@ func (s *state) barInput(gtx layout.Context, ed *widget.Editor, r image.Rectangl
 	} else {
 		outline(gtx, r, tok().Border)
 	}
-	defer op.Offset(r.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
-	g := gtx
-	g.Constraints = layout.Exact(r.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(4))))
 	ed.SemanticLabel = hint
 	m := material.Editor(s.th, ed, hint)
 	m.TextSize, m.Color, m.HintColor = findTextSp, tok().Text, tok().TextSecondary
-	m.Layout(g)
+	kit.LineEditor(gtx, s.th, m, r, gtx.Dp(6))
 }
 
 // findPlan is where every control of the find bar sits. Whether a control

@@ -19,6 +19,7 @@ import (
 	"pagezero/internal/c64/screen"
 	"pagezero/internal/gfx"
 	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 )
 
 // layoutInfo is where things were drawn in the last frame (relative to the
@@ -580,15 +581,11 @@ func (e *Editor) field(gtx layout.Context, th *material.Theme, x0, x1, y, h int,
 
 func (e *Editor) editorBox(gtx layout.Context, th *material.Theme, r image.Rectangle, ed *widget.Editor, hint string) {
 	fill(gtx, r, colBase())
-	st := op.Offset(r.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(3)))).Push(gtx.Ops)
-	g := gtx
-	g.Constraints = layout.Exact(r.Size().Sub(image.Pt(gtx.Dp(8), gtx.Dp(4))))
 	m := material.Editor(th, ed, hint)
 	m.TextSize = unit.Sp(12)
 	m.Color = colText()
 	m.HintColor = colDim()
-	m.Layout(g)
-	st.Pop()
+	kit.LineEditor(gtx, th, m, r, gtx.Dp(4))
 }
 
 // ---- canvas ----

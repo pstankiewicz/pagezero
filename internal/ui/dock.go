@@ -787,12 +787,10 @@ func (s *state) layoutPrompt(pp *dockPainter, gtx layout.Context, y, width int) 
 	}
 	lw := (len([]rune(p.label)) + 1) * d.cw
 	pp.text(gtx.Dp(8), y, lw, p.label, tok().Accent)
-	g := gtx
-	g.Constraints = layout.Exact(image.Pt(max(width-lw-gtx.Dp(16), 10), d.rowH))
 	defer op.Offset(image.Pt(gtx.Dp(8)+lw, y)).Push(gtx.Ops).Pop()
 	ed := material.Editor(s.th, &p.ed, "")
 	ed.TextSize = 12
 	ed.Font = view.MonoFont
 	ed.Color = tok().Text
-	ed.Layout(g)
+	kit.LineEditor(gtx, s.th, ed, image.Rect(0, 0, max(width-lw-gtx.Dp(16), 10), d.rowH), 0)
 }

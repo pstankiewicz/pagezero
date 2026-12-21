@@ -783,8 +783,6 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 		lw := 12 * p.cw
 		x := size.X - fw - lw - pad
 		text(x, y2, lw, s.tr.T("preview_iter"), dim, false)
-		g := gtx
-		g.Constraints = layout.Exact(image.Pt(fw, p.rowH))
 		func() {
 			defer op.Offset(image.Pt(x+lw, y2)).Push(gtx.Ops).Pop()
 			p.iter.SemanticLabel = s.tr.T("preview_iter")
@@ -792,7 +790,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 			ed.TextSize = shellTextSp
 			ed.Font = view.MonoFont
 			ed.Color = plain
-			ed.Layout(g)
+			kit.LineEditor(gtx, s.th, ed, image.Rect(0, 0, fw, p.rowH), 0)
 		}()
 	}
 

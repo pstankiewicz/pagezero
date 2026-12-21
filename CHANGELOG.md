@@ -19,6 +19,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Text fields: the text and the caret sat in the top part of a single-line field (Gio draws a line at the top of its box). All single-line fields now centre the line vertically, through one helper, at every scale. The scratchpad and the commit message box have the same padding at the top as at the sides. Field heights did not change.
 - Security: a `prog8c` jar named by a target in `pagezero.toml` is Java code of the project, so it now runs only in a trusted folder (like KickAssembler); the message says how to trust the folder. A jar set in the Tools window is not gated. No other project field names a program or a jar.
 - A FIFO (named pipe) in a project can no longer hang a build, the include scan, the LSP or a debug-info load: project files are opened through one helper that refuses anything but a regular file before opening and never blocks.
 - A Forth, Logo, COMAL or Pascal target (it writes a `.d64`) is refused as a program of a disk, tape or cartridge target, with a message, instead of failing later with a size error.

@@ -456,9 +456,6 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	fill(gtx, in, tok().Base)
 	outline(gtx, in, tok().Focus)
 	func() {
-		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(8), gtx.Dp(3)))).Push(gtx.Ops).Pop()
-		g := gtx
-		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(16), gtx.Dp(6))))
 		hint := s.tr.T("palette_hint_files")
 		if p.mode == palRefs {
 			hint = p.refTitle
@@ -467,7 +464,7 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		m := material.Editor(s.th, &p.ed, hint)
 		m.TextSize, m.Color = palTextSp, tok().Text
 		m.HintColor = tok().TextSecondary
-		m.Layout(g)
+		kit.LineEditor(gtx, s.th, m, in, gtx.Dp(8))
 	}()
 
 	// The rows.

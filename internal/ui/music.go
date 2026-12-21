@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"pagezero/internal/extools"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"strings"
 	"time"
@@ -1040,14 +1041,12 @@ func (s *state) musicPrompt(gtx layout.Context, y, width int) {
 	}
 	lw := (len([]rune(p.label)) + 1) * m.cw
 	m.text(gtx, s.th, gtx.Dp(8), y, lw, p.label, tok().Accent)
-	g := gtx
-	g.Constraints = layout.Exact(image.Pt(max(width-lw-gtx.Dp(16), 10), m.rowH))
 	defer op.Offset(image.Pt(gtx.Dp(8)+lw, y)).Push(gtx.Ops).Pop()
 	ed := material.Editor(s.th, &p.ed, "")
 	ed.TextSize = 12
 	ed.Font = view.MonoFont
 	ed.Color = tok().Text
-	ed.Layout(g)
+	kit.LineEditor(gtx, s.th, ed, image.Rect(0, 0, max(width-lw-gtx.Dp(16), 10), m.rowH), 0)
 }
 
 // layoutTunes draws the tunes tab in r (the origin is at org in the panel).

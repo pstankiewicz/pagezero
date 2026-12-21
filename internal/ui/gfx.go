@@ -27,6 +27,7 @@ import (
 	"pagezero/internal/tilegen"
 	"pagezero/internal/tools"
 	"pagezero/internal/ui/gfxed"
+	"pagezero/internal/ui/kit"
 )
 
 // The graphics editors are tabs next to the code. Nothing of them exists
@@ -853,14 +854,10 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		}
 		r := image.Rect(x, gtx.Dp(3)+labelH, min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), fieldH-gtx.Dp(3))
 		paint.FillShape(gtx.Ops, tok().Base, clip.Rect(r).Op())
-		st := op.Offset(r.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops)
-		g := gtx
-		g.Constraints = layout.Exact(r.Size().Sub(image.Pt(gtx.Dp(8), gtx.Dp(2))))
 		m := material.Editor(s.th, &a.ed, "")
 		m.TextSize = unit.Sp(13)
 		m.Color = tok().Text
-		m.Layout(g)
-		st.Pop()
+		kit.LineEditor(gtx, s.th, m, r, gtx.Dp(4))
 		if hintH > 0 {
 			st := op.Offset(image.Pt(gtx.Dp(8), fieldH-gtx.Dp(4))).Push(gtx.Ops)
 			s.askHintLayout(gtx, a.hint, true)

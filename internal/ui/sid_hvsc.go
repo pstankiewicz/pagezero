@@ -22,6 +22,7 @@ import (
 	"pagezero/internal/hvsc"
 	"pagezero/internal/ide"
 	"pagezero/internal/sid"
+	"pagezero/internal/ui/kit"
 )
 
 // The HVSC browser works on the user's own copy of the High Voltage SID
@@ -629,14 +630,12 @@ func (s *state) hvscEditor(p *sidPainter, r image.Rectangle) {
 		u.focusID = ""
 	}
 	func() {
-		g := gtx
-		g.Constraints = layout.Exact(image.Pt(max(r.Dx()-u.cw, 10), r.Dy()))
 		defer offsetOp(gtx, image.Pt(r.Min.X+u.cw/2, r.Min.Y))()
 		h.search.SemanticLabel = s.tr.T("sid_hv_search_hint")
 		ed := material.Editor(s.th, &h.search, s.tr.T("sid_hv_search_hint"))
 		ed.TextSize = 12
 		ed.Font = view.MonoFont
 		ed.Color = tok().Text
-		ed.Layout(g)
+		kit.LineEditor(gtx, s.th, ed, image.Rect(0, 0, max(r.Dx()-u.cw, 10), r.Dy()), 0)
 	}()
 }
