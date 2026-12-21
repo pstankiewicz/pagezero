@@ -264,8 +264,11 @@ var toolReadFile = &tool{
 		if a.MaxBytes == 0 {
 			a.MaxBytes = defaultRead
 		}
-		f, err := os.Open(abs)
+		f, err := fsutil.OpenRegular(abs)
 		if err != nil {
+			if errors.Is(err, fsutil.ErrNotRegular) {
+				return errResult(rel + " is not a regular file.")
+			}
 			return errResult(fileError("Cannot read", rel, err))
 		}
 		defer f.Close()
@@ -352,18 +355,16 @@ var toolWriteFile = &tool{
 				return errResult(msg)
 			}
 		}
-		old, err := os.ReadFile(abs)
-		switch {
-		case err == nil:
-		case errors.Is(err, fs.ErrNotExist):
-			old = nil
-		default:
+		old, created, err := readOldHead(abs)
+		if err != nil {
 			if st, e := os.Stat(abs); e == nil && st.IsDir() {
 				return errResult(rel + " is a folder.")
 			}
+			if errors.Is(err, fsutil.ErrNotRegular) {
+				return errResult(rel + " is not a regular file.")
+			}
 			return errResult(fileError("Cannot write", rel, err))
 		}
-		created := old == nil
 		content := a.Content
 		crlf := usesCRLF(old)
 		if crlf {
@@ -381,6 +382,25 @@ var toolWriteFile = &tool{
 		}
 		return okResult(map[string]any{"path": rel, "bytes": len(content), "created": created, "crlf": crlf})
 	},
+}
+
+// oldHeadMax is how much of the old file write_file reads to find its line
+// break style.
+const oldHeadMax = 64 << 10
+
+// readOldHead reads at most oldHeadMax bytes of the file about to be replaced.
+// created is true when the file does not exist. It never blocks on a FIFO.
+func readOldHead(abs string) (head []byte, created bool, err error) {
+	f, err := fsutil.OpenRegular(abs)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, true, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	defer f.Close()
+	head, err = io.ReadAll(io.LimitReader(f, oldHeadMax))
+	return head, false, err
 }
 
 // usesCRLF reports whether the first line break of the file is CRLF.

@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -219,7 +221,7 @@ func TestTransportDial(t *testing.T) {
 	defer ul.Close()
 	go func() {
 		if c, err := ul.Accept(); err == nil {
-			c.Close()
+			answerRegs(c)
 		}
 	}()
 	exited := make(chan struct{})
@@ -230,6 +232,64 @@ func TestTransportDial(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Close()
+}
+
+// answerRegs plays an Xemu that answers the register command once.
+func answerRegs(c net.Conn) {
+	defer c.Close()
+	br := bufio.NewReader(c)
+	if _, err := br.ReadString('\n'); err != nil {
+		return
+	}
+	fmt.Fprint(c, "r\r\n\r\nPC   A  X  Y  Z  B  SP   MAPH MAPL LAST-OP     P  P-FLAGS   RGP uS IO\r\n"+
+		"0801 00 00 00 00 00 01F8 0000 0000 EA       24 00 --E----- \r\n,07770801\r\n.\r\n")
+	_, _ = io.Copy(io.Discard, br)
+}
+
+// A program that took the port and does not speak like Xemu is refused.
+func TestDialMonitorRefusesForeignListener(t *testing.T) {
+	old := verifyTimeout
+	verifyTimeout = 300 * time.Millisecond
+	defer func() { verifyTimeout = old }()
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				br := bufio.NewReader(c)
+				if _, err := br.ReadString('\n'); err == nil {
+					fmt.Fprint(c, "HTTP/1.1 400 Bad Request\r\n\r\n.\r\n")
+				}
+			}()
+		}
+	}()
+	tr := Transport{Port: l.Addr().(*net.TCPAddr).Port}
+	_, err = DialMonitor(context.Background(), tr, make(chan struct{}))
+	if !errors.Is(err, ErrNotXemu) {
+		t.Fatalf("got %v", err)
+	}
+	// silence is refused too
+	l2, _ := net.Listen("tcp4", "127.0.0.1:0")
+	defer l2.Close()
+	go func() {
+		c, err := l2.Accept()
+		if err == nil {
+			defer c.Close()
+			time.Sleep(2 * time.Second)
+		}
+	}()
+	_, err = DialMonitor(context.Background(), Transport{Port: l2.Addr().(*net.TCPAddr).Port}, make(chan struct{}))
+	if !errors.Is(err, ErrNotXemu) {
+		t.Fatalf("silent: %v", err)
+	}
 }
 
 // DialMonitor gives up when the emulator ends.

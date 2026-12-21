@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Limits of the Manager.
@@ -843,10 +845,7 @@ func (m *Manager) onDiagnostics(gen int, params json.RawMessage) {
 		if sev < SevError || sev > SevHint {
 			sev = SevError
 		}
-		code := strings.Trim(string(x.Code), `"`)
-		if len(code) > 64 {
-			code = code[:64]
-		}
+		code := cleanCode(string(x.Code))
 		if code == "array_incomplete_or_sizeless_type" {
 			var headers []string
 			for i, r := range x.Related {
@@ -881,6 +880,24 @@ func (m *Manager) onDiagnostics(gen int, params json.RawMessage) {
 }
 
 // clip bounds a string from the server and makes it valid UTF-8.
+// cleanCode makes a diagnostic code safe to show: no quotes around it, no
+// invalid UTF-8, no control characters, at most 64 bytes cut on a rune
+// boundary.
+func cleanCode(raw string) string {
+	raw = strings.Trim(raw, `"`)
+	var b strings.Builder
+	for _, r := range raw {
+		if r == utf8.RuneError || unicode.IsControl(r) {
+			continue
+		}
+		if b.Len()+utf8.RuneLen(r) > 64 {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 func clip(s string) string {
 	if len(s) > maxText {
 		s = s[:maxText]
