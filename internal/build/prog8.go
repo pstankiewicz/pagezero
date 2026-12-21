@@ -105,7 +105,7 @@ var ErrNeedsTrustProg8 error = needsTrustProg8{}
 type needsTrustProg8 struct{}
 
 func (needsTrustProg8) Error() string {
-	return "this target runs a prog8c jar from the project and this folder is not trusted: choose File > Trust Project Folder, or set tools.prog8c in the settings"
+	return "this target runs a prog8c jar from the project and this folder is not trusted: choose File > Trust Project Folder, or set the prog8c jar in the Tools window (Tools > Tools and Emulators)"
 }
 
 func (needsTrustProg8) Is(t error) bool { return t == ErrNeedsTrust }
