@@ -4,7 +4,7 @@ Branch f80-audit-c from f28-int (fb502a59). Read-only audit. No product code cha
 
 ## Totals
 
-BUG 0, PROBLEM 4, PROPOSAL 4.
+BUG 0, PROBLEM 4, PROPOSAL 3.
 
 ## Findings
 
@@ -21,7 +21,7 @@ internal/ui/settings_dialog.go:437-440, 560-562 (every toggle ends in `settings_
 Fix: for the emulator rows, set `st.note` to a per-row text ("Saved. Applies when VICE starts next."), and when VICE is running say "Saved. Applies after VICE is restarted." with an optional "Restart VICE" action only if that command exists. For the two silent returns, set the note ("Settings are still loading." / "There is no settings folder; nothing was saved.").
 
 ### C49-P4 PROBLEM (S) Settings rows have a label but no description; the tooltip appears only for a cut row
-internal/ui/settings_dialog.go:1087-1100 (tooltip only when the label or the value is cut), the footer at 927-941 (one fixed hint for every row, `settings_change_hint`). The asked check "every option has a label and a tooltip" is half true: 45 rows have translated labels in both locales (TestSettingsRowLabelsTranslated passes), but the meaning of terms such as "Inlay hints", "Sticky scroll", "Fast boot of Logo, COMAL, Forth and Pascal", "Apply Changes on every save", "Live preview of Memory and Screen" or "Help on run errors" is not explained in the dialog. A user reads the label and guesses. Keyboard: Up, Down, Home/End, Enter, Space, Left, Right, typing to search and Esc work (settings_keys_test.go); the stray-key guard (`armed`) is good.
+internal/ui/settings_dialog.go:1087-1100 (tooltip only when the label or the value is cut), the footer at 927-941 (one fixed hint for every row, `settings_change_hint`). The asked check "every option has a label and a tooltip" is half true: every row has a translated label in both locales (TestSettingsRowLabelsTranslated passes), but the meaning of terms such as "Inlay hints", "Sticky scroll", "Fast boot of Logo, COMAL, Forth and Pascal", "Apply Changes on every save", "Live preview of Memory and Screen" or "Help on run errors" is not explained in the dialog. A user reads the label and guesses. Keyboard: Up, Down, Home/End, Enter, Space, Left, Right, typing to search and Esc work (settings_keys_test.go); the stray-key guard (`armed`) is good.
 Fix: add a `settings_desc_<row>` key per row in both locales and show it in the footer for the selected row (the footer already wraps to 4 lines) instead of the fixed hint; show the same text as the tooltip on hover. Keep the change-hint in the first line of the footer when no row is selected. One test: every non-header row kind has a non-empty description in en and pl.
 
 ### C49-R1 PROPOSAL (S) Wizard error "folder does not exist" and the unexpanded `~` / `%VAR%` in the path box give no way out
@@ -32,9 +32,6 @@ Probe (extra pairs, not in `TestContrast` or `UsedPairs`): Error, Warning, OK, I
 
 ### C49-R3 PROPOSAL (S) The first-run start screen does not mention a missing VICE; the bar does, but only with a config folder
 internal/ui/vicebar.go:48-53 (`viceBarFrame` returns when `s.cfg == nil`), startscreen.go:195-205. With no settings file and no VICE, the user sees the start screen with the bar "The VICE emulator was not found. PageZero needs it to run programs." and a primary button "Install VICE" (a package manager is there) or "Install or Locate…" (opens Tools): every message has a next step, and Escape/Tab reach the bar (`viceBtnKeys`). Three small gaps: the bar text is drawn with `drawText` and has no semantic label for a screen reader (only its buttons do; 6.4); a user who hides the bar sees no hint until a Run fails (this is by design, and Run says it); and with no config folder (a read-only home) there is no bar and no setting can be saved, with no message at all. Fix: give the bar a `sem` label with the text; when `s.cfg == nil` show one toast "PageZero cannot save settings here" at start.
-
-### C49-R4 PROPOSAL (S) The import and CLI texts that Polish users see
-Not new: see B48-P7 (IMPORT.md English only). The i18n side of this audit found no other gap (see below).
 
 ## Checked and fine
 
