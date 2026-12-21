@@ -571,37 +571,6 @@ func TestRunnerLimitsAndTimeouts(t *testing.T) {
 	}
 }
 
-func TestEnvironment(t *testing.T) {
-	t.Setenv("GIT_DIR", "/nonexistent")
-	t.Setenv("GIT_TERMINAL_PROMPT", "1")
-	t.Setenv("GIT_EDITOR", "vim")
-	env := environ(true, true)
-	has := map[string]bool{}
-	for _, kv := range env {
-		has[kv] = true
-		if strings.HasPrefix(kv, "GIT_DIR=") {
-			t.Errorf("GIT_DIR passed on: %s", kv)
-		}
-	}
-	for _, want := range []string{"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_EDITOR=true", "GIT_LITERAL_PATHSPECS=1"} {
-		if !has[want] {
-			t.Errorf("%s missing", want)
-		}
-	}
-	// With the later entry winning, the user's value is gone for good.
-	last := map[string]string{}
-	for _, kv := range env {
-		k, v, _ := strings.Cut(kv, "=")
-		last[k] = v
-	}
-	if last["GIT_TERMINAL_PROMPT"] != "0" || last["GIT_EDITOR"] != "true" {
-		t.Errorf("effective: %q %q", last["GIT_TERMINAL_PROMPT"], last["GIT_EDITOR"])
-	}
-	if has["GIT_OPTIONAL_LOCKS=0"] == false || len(environ(false, true)) >= len(env) {
-		t.Error("optional locks only for read-only calls")
-	}
-}
-
 func TestWorker(t *testing.T) {
 	woke := make(chan struct{}, 16)
 	w := NewWorker(func() { woke <- struct{}{} })

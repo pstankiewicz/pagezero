@@ -17,10 +17,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
+
+	"pagezero/internal/gitenv"
 )
 
 // Limits of one git call.
@@ -132,45 +133,6 @@ type Result struct {
 	Stderr    string
 }
 
-// dropEnv are variables that would send git somewhere other than Dir.
-var dropEnv = []string{
-	"GIT_DIR=", "GIT_WORK_TREE=", "GIT_INDEX_FILE=", "GIT_OBJECT_DIRECTORY=", "GIT_NAMESPACE=",
-	"GIT_COMMON_DIR=", "GIT_ALTERNATE_OBJECT_DIRECTORIES=", "GIT_CEILING_DIRECTORIES=",
-	"GIT_PREFIX=", "GIT_EXTERNAL_DIFF=", "GIT_PAGER=", "GIT_EDITOR=", "GIT_SEQUENCE_EDITOR=",
-}
-
-// environ is the environment of git: the user's own (credential helpers, ssh
-// agent, proxies and the config of the user all work through it) with the
-// variables that would redirect git removed, and the ones that make it
-// non-interactive added.
-func environ(readOnly, literal bool) []string {
-	var env []string
-next:
-	for _, kv := range os.Environ() {
-		for _, d := range dropEnv {
-			if len(kv) >= len(d) && strings.EqualFold(kv[:len(d)], d) {
-				continue next
-			}
-		}
-		env = append(env, kv)
-	}
-	env = append(env,
-		"GIT_TERMINAL_PROMPT=0", // never wait for a password on a terminal
-		"GIT_PAGER=cat", "GIT_EDITOR=true", "GIT_SEQUENCE_EDITOR=true", "GIT_MERGE_AUTOEDIT=no",
-		"LC_ALL=C",
-	)
-	if readOnly {
-		env = append(env, "GIT_OPTIONAL_LOCKS=0")
-	}
-	if literal {
-		// A path is a path, never a glob or a magic pathspec. Only for the
-		// commands that are given paths: git runs its own pathspecs (stash,
-		// clean) through the same variable.
-		env = append(env, "GIT_LITERAL_PATHSPECS=1")
-	}
-	return env
-}
-
 // Run runs git with args. A failure is a *Error. The result is valid also
 // when err is not nil (what git printed before it failed).
 func (r Runner) Run(ctx context.Context, o RunOpts, args ...string) (Result, error) {
@@ -192,22 +154,24 @@ func (r Runner) Run(ctx context.Context, o RunOpts, args ...string) (Result, err
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	// core.fsmonitor and the pager would start programs named by the
-	// repository's own configuration; protocol.ext is the transport that
-	// runs a command named by a URL.
-	full := make([]string, 0, len(args)+12)
-	full = append(full, "-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "color.ui=false",
-		"-c", "core.quotepath=off", "-c", "protocol.ext.allow=never", "--no-pager")
+	// The shared settings keep the repository's own configuration from
+	// starting programs (see gitenv).
+	full := make([]string, 0, len(args)+16)
+	full = append(full, gitenv.Config(o.ReadOnly)...)
+	full = append(full, "--no-pager")
 	for _, kv := range o.Config {
 		full = append(full, "-c", kv)
 	}
 	if r.Dir != "" {
 		full = append(full, "-C", r.Dir)
 	}
+	if o.ReadOnly {
+		args = gitenv.ReadOnlyArgs(args)
+	}
 	full = append(full, args...)
 
 	cmd := exec.CommandContext(ctx, r.Prog, full...)
-	cmd.Env = environ(o.ReadOnly, o.Literal)
+	cmd.Env = gitenv.Environ(o.ReadOnly, o.Literal)
 	if o.Stdin != "" {
 		cmd.Stdin = strings.NewReader(o.Stdin)
 	}

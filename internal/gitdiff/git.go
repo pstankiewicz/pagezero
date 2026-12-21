@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"pagezero/internal/gitenv"
 )
 
 // Status says what became of an attempt to read a file at HEAD.
@@ -103,11 +105,13 @@ func Fetch(ctx context.Context, prog, abs string) Base {
 // be run or timed out. Standard error is kept only to the first maxStderr
 // bytes and dropped.
 func run(ctx context.Context, prog, dir string, limit int, args ...string) (out []byte, ok bool, err error) {
-	// core.fsmonitor and the pager must never start anything from a
-	// repository's own configuration.
-	full := append([]string{"-C", dir, "-c", "core.fsmonitor=false", "-c", "core.pager=cat", "--no-pager"}, args...)
+	// The shared settings keep the repository's own configuration from
+	// starting programs (see gitenv).
+	full := append([]string{"-C", dir}, gitenv.Config(true)...)
+	full = append(full, "--no-pager")
+	full = append(full, gitenv.ReadOnlyArgs(args)...)
 	cmd := exec.CommandContext(ctx, prog, full...)
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C", "GIT_PAGER=cat")
+	cmd.Env = gitenv.Environ(true, false)
 	cmd.Stdin = nil
 	var errBuf cappedBuffer
 	errBuf.max = maxStderr
