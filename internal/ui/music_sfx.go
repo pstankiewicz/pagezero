@@ -768,6 +768,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		}
 		m.text(gtx, s.th, pad, y, 22*m.cw, row.label, lc)
 		m.text(gtx, s.th, pad+22*m.cw, y, leftW-22*m.cw-pad, row.value, c)
+		m.semRect(gtx, rr, sem{role: roleButton, label: row.label + ": " + row.value, selected: i == f.row})
 		idx := i
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() {
 			f.row = idx
@@ -801,6 +802,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 			c = tok().Text
 		}
 		m.text(gtx, s.th, cx+m.cw, rh, w, e.Name, c)
+		m.semRect(gtx, rr, sem{role: roleTab, label: e.Name, selected: i == f.sel})
 		idx := i
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() { s.sfxSelect(idx) }})
 		cx += w + m.cw/2

@@ -542,3 +542,49 @@ func TestMusicPanelRolesAndUnsavedEscape(t *testing.T) {
 		t.Errorf("visible=%v dirty=%v status=%q", h.s.mus.visible, f.dirty, h.s.status)
 	}
 }
+
+// Tune rows, effect parameter rows and effect names carry a role, a label
+// and the selected state, like the chips (B48).
+func TestMusicRowsHaveSemantics(t *testing.T) {
+	h := musicRig(t, nil)
+	ext := filepath.Join(t.TempDir(), "Title.sid")
+	if err := os.WriteFile(ext, tunePSID(0x2000, 0x100), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.s.toggleMusic(musicTabTunes)
+	h.s.musicAddPath(ext)
+	h.frame()
+	h.frame()
+	rows := 0
+	for _, n := range h.semNodes() {
+		if n.Desc.Class == roleButton && n.Desc.Selected && strings.Contains(n.Desc.Label, "Title") {
+			rows++
+		}
+	}
+	if rows != 1 {
+		t.Errorf("%d selected tune rows with a label", rows)
+	}
+	h.s.musicTab(musicTabSFX)
+	h.frame()
+	h.frame()
+	name := h.s.tr.T("sfx_f_name")
+	sel, other := 0, 0
+	for _, n := range h.semNodes() {
+		if n.Desc.Class == roleButton && strings.HasPrefix(n.Desc.Label, name+": ") {
+			sel++
+		}
+		if n.Desc.Class == roleButton && strings.Contains(n.Desc.Label, ": ") && !n.Desc.Selected {
+			other++
+		}
+	}
+	if sel != 1 || other == 0 {
+		t.Errorf("name row %d, other unselected rows %d", sel, other)
+	}
+	if len(h.s.mus.sfx.bank.Effects) == 0 {
+		t.Fatal("no effect in the bank")
+	}
+	e := h.s.mus.sfx.bank.Effects[h.s.mus.sfx.sel].Name
+	if d, ok := h.find(roleTab, e); !ok || !d.Selected {
+		t.Errorf("effect %q is not a selected tab: %+v %v", e, d, ok)
+	}
+}
