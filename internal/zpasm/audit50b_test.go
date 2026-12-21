@@ -77,3 +77,22 @@ func TestDiagnosticsSortedByPosition(t *testing.T) {
 		t.Fatalf("diagnostics:\n%s", diagText(r))
 	}
 }
+
+func TestIndirectJmpPageBugWarning(t *testing.T) {
+	r := one(t, ACME, "* = $1000\n jmp ($12ff)\n jmp ($12fe)\n")
+	mustOK(t, r)
+	w := 0
+	for _, d := range r.Diagnostics {
+		if d.Severity == SevWarning && strings.Contains(d.Message, "$12ff") {
+			w++
+		}
+	}
+	if len(r.Diagnostics) != 1 || w != 1 || r.Diagnostics[0].Line != 2 {
+		t.Fatalf("diagnostics:\n%s", diagText(r))
+	}
+	r = one(t, ACME, "!cpu 65c02\n* = $1000\n jmp ($12ff)\n")
+	mustOK(t, r)
+	if len(r.Diagnostics) != 0 {
+		t.Fatalf("65C02 must not warn:\n%s", diagText(r))
+	}
+}

@@ -38,6 +38,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Assembler: a run of a million `-` or `+` signs in an expression no longer takes minutes (it was quadratic); expressions nested deeper than 5000 levels get an error.
+- Assembler: an unterminated string gives one error, not two; no misleading "did not settle" error after an undefined symbol; `stz` and other 65C02 mnemonics on the 6502 say they need the 65C02; diagnostics are sorted by position.
+- Assembler: a warning for `jmp ($xxFF)` on the NMOS 6502, whose indirect jump reads the high byte from the start of the same page.
+- Find next and previous with a regular expression in a very long line (a minified file) no longer allocate hundreds of megabytes per press.
+- Tests: each test binary removes its temporary home folder on exit and shares the Go module cache, so test runs no longer fill the temp folder; stale folders are removed in the background, a few per run.
 - Graphics editor: a raw `.bin` of 63-byte sprites is saved with 63-byte blocks (it grew by one byte per sprite). Saving a `.petmate` project keeps the fields the editor does not model (custom fonts, border width, zoom, version).
 - Graphics editor: the undo history of every picture kind is capped at 32 MB, as in the tile/map editor, and the status line says once when the oldest steps were dropped. Errors of the graphics file readers are translated, without the `gfxfile:` prefix.
 - keymap.toml: an unknown top-level key or table (a typo such as `[key]`) is now reported in the warnings, and the warning list is capped at 50 entries followed by "and N more".
