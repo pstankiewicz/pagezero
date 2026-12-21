@@ -203,10 +203,12 @@ func (s *state) trustFolder() {
 // source of KickAssembler can load Java plugins, which run code of the
 // project, so the build waits for the user to trust the folder. It starts
 // the build again once the folder is trusted.
-func (s *state) askTrustToBuild(trse bool) {
+func (s *state) askTrustToBuild(trse, prog8 bool) {
 	dir := s.trustTarget()
 	if dir == "" || s.cfg == nil {
-		if trse {
+		if prog8 {
+			s.status = s.tr.T("status_trust_prog8_refused")
+		} else if trse {
 			s.status = s.tr.T("status_trust_trse_refused")
 		} else {
 			s.status = s.tr.T("status_trust_kick_refused")
@@ -215,7 +217,10 @@ func (s *state) askTrustToBuild(trse bool) {
 	}
 	job := s.lastJob
 	msg := s.tr.TF("trust_kick_message", map[string]any{"Dir": dir})
-	if trse {
+	if prog8 {
+		msg = s.tr.TF("trust_prog8_message", map[string]any{"Dir": dir})
+		s.status = s.tr.T("status_trust_prog8_refused")
+	} else if trse {
 		msg = s.tr.TF("trust_trse_message", map[string]any{"Dir": dir})
 		s.status = s.tr.T("status_trust_trse_refused")
 	} else {

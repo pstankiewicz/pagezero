@@ -138,3 +138,34 @@ func TestCartLimit(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// B47-P1: Forth, Logo, COMAL and Pascal targets write a .d64, so a disk, a
+// tape or a cartridge cannot take them as programs.
+func TestDiskWritingTargetsAreNotPrograms(t *testing.T) {
+	for _, lang := range []string{"forth", "logo", "comal", "pascal"} {
+		for _, kind := range []string{"disk", "cart"} {
+			t.Run(lang+" in "+kind, func(t *testing.T) {
+				cont := "output = \"build/d.d64\"\nprograms = [{ target = \"x\" }]\n"
+				key := "prj_loader_not_prg"
+				if kind == "cart" {
+					cont = "chips = [{ target = \"x\" }]\n"
+					key = "crt_cfg_target"
+				}
+				src := "[[targets]]\nname = \"x\"\nlanguage = \"" + lang + "\"\nsources = [\"a.src\"]\n" +
+					"[[targets]]\nname = \"c\"\nlanguage = \"" + kind + "\"\n" + cont
+				_, err := parse([]byte(src), t.TempDir(), false)
+				ve, ok := err.(*ValidationError)
+				if !ok {
+					t.Fatalf("err = %v", err)
+				}
+				found := false
+				for _, is := range ve.Issues {
+					found = found || is.Key == key
+				}
+				if !found {
+					t.Fatalf("no %s issue in:\n%v", key, err)
+				}
+			})
+		}
+	}
+}

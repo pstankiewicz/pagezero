@@ -13,10 +13,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/guest"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/machine"
@@ -477,7 +479,7 @@ func finishOutput(res *Result, output string) {
 	if !res.OK {
 		return
 	}
-	f, err := os.Open(output)
+	f, err := fsutil.OpenRegular(output)
 	if err == nil {
 		var hdr [2]byte
 		if _, err = io.ReadFull(f, hdr[:]); err == nil {
@@ -565,7 +567,7 @@ func chooseAssembler(t *project.Target, entry string, s settings.Settings, p too
 		return k, nil
 	}
 	var head []byte
-	if f, err := os.Open(entry); err == nil {
+	if f, err := fsutil.OpenRegular(entry); err == nil {
 		head, _ = io.ReadAll(io.LimitReader(f, 32*1024))
 		f.Close()
 	}
@@ -618,6 +620,27 @@ func confine(p *project.Project, abs string) error {
 	return nil
 }
 
+// cleanToolLine makes a line a tool printed fit a message: invalid UTF-8
+// and control characters (escape sequences too) are dropped, and the text is
+// cut after max bytes on a character boundary.
+func cleanToolLine(s string, max int) string {
+	s = strings.ToValidUTF8(s, "")
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 && r != '\t' || r == 0x7f || r >= 0x80 && r < 0xa0 {
+			return -1
+		}
+		return r
+	}, s)
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
+}
+
 func failureText(r toolchain.Result) string {
 	for _, st := range r.Steps {
 		if st.Skipped || st.ExitCode == 0 {
@@ -629,9 +652,7 @@ func failureText(r toolchain.Result) string {
 				line = strings.TrimSpace(l)
 			}
 		}
-		if len(line) > 300 {
-			line = line[:300]
-		}
+		line = cleanToolLine(line, 300)
 		return fmt.Sprintf("%s exited with status %d: %s", st.Command.Tool, st.ExitCode, line)
 	}
 	return "the build failed"

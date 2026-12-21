@@ -310,3 +310,15 @@ func TestTapWriteTruncatedReads(t *testing.T) {
 		}
 	}
 }
+
+// B47-R2: a PRG of 65536 bytes at $0000 has an end address of 0 in a T64, so
+// it is refused instead of losing a byte on the next rebuild.
+func TestT64FullPRGAtZeroIsRefused(t *testing.T) {
+	tp, _ := NewT64(nil)
+	if _, err := tp.AddFile(nameOf(t, "x"), prgOf(0, make([]byte, 0x10000))); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := tp.AddFile(nameOf(t, "y"), prgOf(1, make([]byte, 0xFFFF))); err != nil {
+		t.Fatalf("a file that ends at $10000 from $0001: %v", err)
+	}
+}

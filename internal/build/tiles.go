@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gfx/gfxfile"
 	"pagezero/internal/project"
 	"pagezero/internal/tilegen"
@@ -66,7 +67,7 @@ func RegenerateTiles(p *project.Project) []toolchain.Diagnostic {
 			fail(e, fmt.Errorf("%s is not a CharPad file the editor reads", e.File))
 			continue
 		}
-		data, err := os.ReadFile(ctm)
+		data, err := fsutil.ReadRegular(ctm)
 		if err != nil {
 			fail(e, err)
 			continue

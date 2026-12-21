@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"pagezero/internal/debuginfo"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
@@ -108,7 +109,7 @@ func buildMoSpeed(ctx context.Context, p *project.Project, t *project.Target, so
 
 	var lines *toolchain.BasicLines
 	if rel, ok := p.Rel(sources[0]); ok {
-		if f, err := os.Open(sources[0]); err == nil {
+		if f, err := fsutil.OpenRegular(sources[0]); err == nil {
 			data, _ := io.ReadAll(io.LimitReader(f, maxBasicSource))
 			f.Close()
 			lines = toolchain.NewBasicLines(rel, data)
@@ -147,7 +148,7 @@ func moSpeedDebugInfo(p *project.Project, source, dbg string, lines *toolchain.B
 		b.Warn("mospeed: no assembly listing was written, or it is too big: no source lines")
 		return b.Info()
 	}
-	data, err := os.ReadFile(dbg)
+	data, err := fsutil.ReadRegular(dbg)
 	if err != nil {
 		b.Warn("mospeed: " + err.Error())
 		return b.Info()

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"pagezero/internal/disk"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
 )
@@ -122,7 +123,10 @@ func refuseLink(abs, rel string) error {
 
 // readLimited reads a regular file of a bounded size.
 func readLimited(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
+	if errors.Is(err, fsutil.ErrNotRegular) {
+		return nil, toolchain.NewKeyed("bld_input_regular", "", "not a regular file")
+	}
 	if err != nil {
 		return nil, err
 	}
