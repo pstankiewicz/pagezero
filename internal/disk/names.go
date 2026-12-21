@@ -41,6 +41,20 @@ func ParseName(s string) ([]byte, error) {
 	return out, nil
 }
 
+// CheckFileName refuses a file name that LOAD and the DOS cannot use: a comma
+// starts a file type, "*" and "?" are patterns and ":" ends the drive part.
+// ParseName allows them (a disk name or a separator may hold them); the
+// dialogs that name a file check it with this.
+func CheckFileName(name []byte) error {
+	for _, c := range name {
+		switch c {
+		case ',', '*', '?', ':':
+			return ErrNameChar
+		}
+	}
+	return nil
+}
+
 func parseHexByte(s string) (byte, bool) {
 	s = strings.TrimPrefix(s, "$")
 	if len(s) == 0 || len(s) > 2 {

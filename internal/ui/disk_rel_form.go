@@ -38,6 +38,9 @@ func (s *state) relFormCreate() {
 	r := &s.disk.rel
 	t := r.t
 	name, err := disk.ParseName(r.form[relFieldName].Text())
+	if err == nil {
+		err = disk.CheckFileName(name)
+	}
 	if err != nil {
 		r.note, r.field, r.focus = s.diskErr(err), relFieldName, true
 		return

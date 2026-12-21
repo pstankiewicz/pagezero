@@ -378,7 +378,7 @@ func hwPercent(h ide.HWStatus) int {
 // hwText is the status line of a hardware status.
 func (s *state) hwText(h ide.HWStatus) string {
 	name := filepath.Base(h.Path)
-	d := map[string]any{"Port": h.Detail, "Version": h.Version, "Path": h.Path, "Name": name, "Drive": h.Drive,
+	d := map[string]any{"Port": h.Detail, "Version": h.Version, "Path": h.Path, "Source": filepath.Base(h.Source), "Name": name, "Drive": h.Drive,
 		"Percent": hwPercent(h), "Blocks": s.plural("blocks", h.Done), "Device": s.hwDevice(h.Kind), "Type": h.Version, "Kind": h.Detail}
 	switch h.Stage {
 	case ide.HWTesting:

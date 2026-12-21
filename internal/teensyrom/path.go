@@ -3,26 +3,32 @@ package teensyrom
 import (
 	"fmt"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // Folder is where PageZero puts what it sends, on the card or the drive.
 const Folder = "/PageZero"
 
 // RemotePath makes the path of a file on the cartridge from the name of a
-// build output: "/PageZero/<safe name>". The name is reduced to letters,
-// digits, "-", "_" and "." so no path from a project can leave the folder.
+// build output: "/PageZero/<safe name>". Latin diacritics become
+// ASCII; the name is reduced to letters, digits, "-", "_" and "." so no path from a project can leave the folder.
 func RemotePath(name string) (string, error) {
 	base := name
 	if i := strings.LastIndexAny(base, `/\`); i >= 0 {
 		base = base[i+1:]
 	}
 	var b strings.Builder
-	for _, r := range base {
+	lossy := false
+	for _, r := range fsutil.FoldASCII(base) {
 		switch {
 		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
 			b.WriteRune(r)
 		default:
 			b.WriteByte('_')
+			if r >= 0x80 {
+				lossy = true // a letter with no ASCII form
+			}
 		}
 	}
 	s := strings.Trim(b.String(), ".")
@@ -30,12 +36,21 @@ func RemotePath(name string) (string, error) {
 		return "", ErrBadPath
 	}
 	if len(s) > 64 {
-		// Keep the extension.
+		lossy = true
+	}
+	if lossy {
+		// Names that were cut or lost characters get a short hash of the
+		// original, so different programs never share one path (Send
+		// deletes what is there).
 		ext := ""
-		if i := strings.LastIndexByte(s, '.'); i >= 0 && len(s)-i <= 8 {
+		if i := strings.LastIndexByte(s, '.'); i > 0 && len(s)-i <= 8 {
 			ext = s[i:]
 		}
-		s = s[:64-len(ext)] + ext
+		stem := s[:len(s)-len(ext)]
+		if len(stem) > 64-len(ext)-4 {
+			stem = stem[:64-len(ext)-4]
+		}
+		s = stem + "~" + fsutil.ShortHash(base) + ext
 	}
 	p := Folder + "/" + s
 	return p, ValidateRemotePath(p)

@@ -1,6 +1,7 @@
 package x16emu
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,5 +116,39 @@ func TestRealX16emu(t *testing.T) {
 	case <-p.Exited():
 		t.Fatalf("x16emu ended at once: %v\n%s", p.ExitErr(), p.Output())
 	case <-time.After(3 * time.Second):
+	}
+}
+
+func TestArgsRefusesComma(t *testing.T) {
+	if _, err := Args(Config{PRG: "/home/u/my,game/out/a.prg", Run: true}); !errors.Is(err, ErrComma) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSafePRG(t *testing.T) {
+	root := filepath.Join(string(filepath.Separator), "home", "u", "my,game")
+	// The comma is only in the project folder: a relative path works.
+	got, err := SafePRG(Config{PRG: filepath.Join(root, "out", "a.prg"), WorkDir: root})
+	if err != nil || got.PRG != filepath.Join("out", "a.prg") {
+		t.Fatalf("got %q, %v", got.PRG, err)
+	}
+	if _, err := Args(got); err != nil {
+		t.Fatal(err)
+	}
+	// A comma below the work dir, or no work dir, or outside it: refused.
+	for _, c := range []Config{
+		{PRG: filepath.Join(root, "o,ut", "a.prg"), WorkDir: root},
+		{PRG: filepath.Join(root, "out", "a.prg")},
+		{PRG: filepath.Join(string(filepath.Separator), "x,y", "a.prg"), WorkDir: root},
+	} {
+		if _, err := SafePRG(c); !errors.Is(err, ErrComma) {
+			t.Errorf("%+v: err = %v", c, err)
+		}
+	}
+	// No comma: untouched.
+	c := Config{PRG: filepath.Join(root, "..", "a.prg")}
+	c.PRG = "/p/a.prg"
+	if got, err := SafePRG(c); err != nil || got.PRG != c.PRG {
+		t.Errorf("got %q, %v", got.PRG, err)
 	}
 }
