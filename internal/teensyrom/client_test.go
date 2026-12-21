@@ -325,9 +325,10 @@ func TestRemotePath(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"/home/u/proj/build/Game.prg", "/PageZero/Game.prg"},
 		{`C:\Users\x\my game (v2).prg`, "/PageZero/my_game__v2_.prg"},
+		{"żółw.prg", "/PageZero/zolw.prg"},
 		{"..", ""},
 		{"/x/.hidden.prg", "/PageZero/hidden.prg"},
-		{"a/b/ünï.prg", "/PageZero/_n_.prg"},
+		{"a/b/ünï.prg", "/PageZero/uni.prg"},
 	} {
 		got, err := RemotePath(c.in)
 		if c.want == "" {
@@ -392,5 +393,22 @@ func TestParseVersionDefensive(t *testing.T) {
 	}
 	if got := cleanText("a\x00b\x1b[31mc\r\n"); got != "ab[31mc" {
 		t.Errorf("clean = %q", got)
+	}
+}
+
+func TestRemotePathKeepsProgramsApart(t *testing.T) {
+	seen := map[string]string{}
+	for _, in := range []string{
+		strings.Repeat("a", 70) + "1.prg", strings.Repeat("a", 70) + "2.prg",
+		"日本.prg", "中文.prg", "x日.prg", "x中.prg",
+	} {
+		got, err := RemotePath(in)
+		if err != nil || len(got) > len(Folder)+1+64 || !strings.HasSuffix(got, ".prg") {
+			t.Fatalf("%q = %q, %v", in, got, err)
+		}
+		if prev, ok := seen[got]; ok {
+			t.Errorf("%q and %q both give %q", prev, in, got)
+		}
+		seen[got] = in
 	}
 }

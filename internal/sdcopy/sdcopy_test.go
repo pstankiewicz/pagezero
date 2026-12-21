@@ -18,12 +18,13 @@ func TestSafeName(t *testing.T) {
 		{"/p/build/game.prg", "game.prg"},
 		{`C:\Users\me\build\Game.PRG`, "Game.prg"},
 		{"/p/my game (v2).d64", "my_game_v2.d64"},
-		{"/p/a-very-long-program-name-indeed.crt", "a-very-long-prog.crt"},
 		{"/p/CON.prg", "_CON.prg"},
 		{"/p/com1.prg", "_com1.prg"},
 		{"/p/lpt9.d64", "_lpt9.d64"},
-		{"/p/ünï.prg", "n.prg"},
-		{"/p/éé.prg", "program.prg"},
+		{"/p/ünï.prg", "uni.prg"},
+		{"/p/żółw.prg", "zolw.prg"},
+		{"/p/Gęś Ąćńź.prg", "Ges_Acnz.prg"},
+		{"/p/straße.prg", "strasse.prg"},
 		{"/p/.prg", "program.prg"},
 		{"/p/a.b.prg", "a_b.prg"},
 	} {
@@ -157,5 +158,30 @@ func TestCopyRefusals(t *testing.T) {
 		if b, _ := os.ReadFile(file); string(b) != "x" {
 			t.Error("the link target was written")
 		}
+	}
+}
+
+func TestSafeNameKeepsProgramsApart(t *testing.T) {
+	seen := map[string]string{}
+	for _, in := range []string{
+		"/p/verylonggamename_part1.prg", "/p/verylonggamename_part2.prg",
+		"/p/a-very-long-program-name-indeed.prg", "/p/日本.prg", "/p/中文.prg", "/p/ab日.prg", "/p/ab中.prg",
+	} {
+		got, err := SafeName(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) > maxBase+len(".prg")+4 {
+			t.Errorf("%q too long: %q", in, got)
+		}
+		if prev, ok := seen[got]; ok {
+			t.Errorf("%q and %q both give %q", prev, in, got)
+		}
+		seen[got] = in
+	}
+	a, _ := SafeName("/p/verylonggamename_part1.prg")
+	b, _ := SafeName("/p/verylonggamename_part1.prg")
+	if a != b {
+		t.Errorf("not stable: %q %q", a, b)
 	}
 }
