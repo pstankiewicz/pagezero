@@ -91,6 +91,66 @@ func WritePetmate(screens []PetmateScreen) ([]byte, error) {
 	return json.MarshalIndent(f, "", "  ")
 }
 
+// WritePetmateInto writes screens into the raw JSON of the project they were
+// read from: only the fields the editor models (size, colours, charset, name
+// and framebuf of each screen) are replaced; every other field of the
+// document and of each screen (custom fonts, border width, zoom, version and
+// the like) is kept as it was. Screens beyond the ones in raw are added. A
+// raw that is not a JSON object with a framebufs array is ignored and the
+// minimal project is written (see WritePetmate).
+func WritePetmateInto(raw []byte, screens []PetmateScreen) ([]byte, error) {
+	fresh, err := WritePetmate(screens)
+	if err != nil {
+		return nil, err
+	}
+	var doc map[string]json.RawMessage
+	var frames []json.RawMessage
+	if json.Unmarshal(raw, &doc) != nil || doc == nil ||
+		json.Unmarshal(doc["framebufs"], &frames) != nil {
+		return fresh, nil
+	}
+	var nf pmFile
+	if err := json.Unmarshal(fresh, &nf); err != nil {
+		return nil, err
+	}
+	out := make([]json.RawMessage, 0, len(nf.Framebufs))
+	for i, fr := range nf.Framebufs {
+		var m map[string]json.RawMessage
+		if i >= len(frames) || json.Unmarshal(frames[i], &m) != nil || m == nil {
+			m = map[string]json.RawMessage{}
+		}
+		for k, v := range map[string]any{
+			"width": fr.Width, "height": fr.Height, "backgroundColor": fr.BackgroundColor,
+			"borderColor": fr.BorderColor, "charset": fr.Charset, "name": fr.Name,
+			"framebuf": fr.Framebuf,
+		} {
+			b, err := json.Marshal(v)
+			if err != nil {
+				return nil, err
+			}
+			m[k] = b
+		}
+		b, err := json.Marshal(m)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	var err2 error
+	if doc["framebufs"], err2 = json.Marshal(out); err2 != nil {
+		return nil, err2
+	}
+	if len(out) != len(frames) || doc["screens"] == nil {
+		if doc["screens"], err2 = json.Marshal(nf.Screens); err2 != nil {
+			return nil, err2
+		}
+	}
+	if doc["version"] == nil {
+		doc["version"] = json.RawMessage("2")
+	}
+	return json.MarshalIndent(doc, "", "  ")
+}
+
 // ReadPetmate reads a Petmate project tolerantly: unknown fields are
 // ignored, width and height are taken from the data when missing, colours and
 // codes may be written as JSON numbers with a fraction. Values that are out of

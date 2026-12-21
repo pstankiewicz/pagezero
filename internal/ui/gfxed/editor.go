@@ -65,6 +65,7 @@ type history interface {
 	UndoDepth() int
 	StepID() uint64
 	UndoSteps() int
+	HistoryTrimmed() int
 	RedoDepth() int
 	TakeChanges() []gfx.Patch
 	ClearChanges()
@@ -87,6 +88,8 @@ type Editor struct {
 	fl *gfx.FLI
 	nf *gfx.NUFLI
 	h  history
+	// trimSeen is the number of dropped undo steps already reported.
+	trimSeen int
 
 	// Per view state of the tile editor, the FLI preview and the
 	// multiplexer panel (see tiles.go, fli.go and mux.go).
@@ -405,6 +408,7 @@ func (e *Editor) afterHistory() {
 // commit is called after a change of the bytes: it pushes the change to the
 // emulator when live editing is on and tells the owner.
 func (e *Editor) commit() {
+	e.noteTrim()
 	e.rev++
 	e.marks, e.markShown = nil, 0
 	e.shared.n++
@@ -662,6 +666,16 @@ func itoa(n int) string {
 		b[i] = '-'
 	}
 	return string(b[i:])
+}
+
+// noteTrim says in the status when the memory cap has just dropped the
+// oldest undo steps (once for a history, like the text editor).
+func (e *Editor) noteTrim() {
+	t := e.h.HistoryTrimmed()
+	if t > 0 && e.trimSeen == 0 && e.tr != nil {
+		e.msg = e.tr.T("gfx_undo_trimmed")
+	}
+	e.trimSeen = t
 }
 
 // run does an action on the canvas as one undo step and commits it.
