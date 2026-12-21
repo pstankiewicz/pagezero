@@ -24,7 +24,19 @@ type writeCount struct {
 	start uint16
 	nums  []uint32 // the checkpoint of byte start+i; 0 when it is not set
 	base  []uint64 // the writes counted before a new VICE took over
-	last  []uint64 // what the checkpoints reported at the last read
+	last  []uint64 // what the checkpoints reported at the last read, carried past 32 bits
+}
+
+// extendHits widens VICE's 32-bit hit count h to 64 bits, given the widened
+// count of the previous read: a count lower than the previous low 32 bits
+// went round once. A byte written every 4 cycles wraps after about 4.7
+// hours; the count is read far more often than that while it is shown.
+func extendHits(prev uint64, h uint32) uint64 {
+	high := prev &^ 0xFFFFFFFF
+	if h < uint32(prev) {
+		high += 1 << 32
+	}
+	return high | uint64(h)
 }
 
 // WriteCounts is the number of stores to each byte of a range since the
@@ -227,7 +239,7 @@ func (s *Session) readWriteCount(ctx context.Context, c *binmon.Client, wc *writ
 		if !ok {
 			return nil, fmt.Errorf("debugger: VICE lost the write checkpoint of %s", hex4(wc.start+uint16(i)))
 		}
-		wc.last[i] = uint64(h)
+		wc.last[i] = extendHits(wc.last[i], h)
 	}
 	return snapshotCounts(wc), nil
 }

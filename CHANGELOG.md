@@ -30,6 +30,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The DAP adapter's line base is shared safely between the request and monitor goroutines, so a second `initialize` no longer races with breakpoint events.
 - A source line step that must set many checkpoints (a long loop, or a step interrupted by a breakpoint edit) gives each checkpoint its own time limit instead of one limit for the whole batch. If a checkpoint still fails, the step ends as a pause where the program is, instead of showing Running with a halted CPU.
 - The debugger session no longer drops a stop or resume when its own event queue is full (a hot logpoint while the window is busy): log lines and errors are dropped first, and state events are coalesced so the last state always arrives.
+- The exact write count of the heat map no longer goes down after a byte is written more than 4,294,967,295 times (about 4.7 hours of a hot loop): VICE's 32-bit hit count is carried on in 64 bits, and the heat map shows and sums the full count.
 - A panic in the DAP adapter's monitor goroutine no longer kills the adapter: it is logged, the client sees the error on its console and the program ends.
 - A closed debug session stops its event loop even while the launcher keeps the VICE connection open.
 - Checkpoint list calls no longer allocate a 4096-message buffer each: the answer grows to the size it needs.

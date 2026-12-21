@@ -25,9 +25,9 @@ func TestExactWritesLayer(t *testing.T) {
 	if hot.R <= zero.R || zero.R == 0 || out.R != 0 {
 		t.Errorf("pixels hot %v zero %v outside %v", hot, zero, out)
 	}
-	// the range is cut at the end of memory; a count above 32 bits saturates
+	// the range is cut at the end of memory; a count above 32 bits is kept (A47-R2)
 	m.SetExactWrites(0xFFFF, []uint64{1 << 40, 7})
-	if c := m.At(0xFFFF); c.ExactWrite != 0xFFFFFFFF || m.At(0).InExactWrites {
+	if c := m.At(0xFFFF); c.ExactWrite != 1<<40 || m.At(0).InExactWrites || m.ExactWritesTotal() != 1<<40 {
 		t.Errorf("%+v", c)
 	}
 	m.SetExactWrites(0xC000, nil)
