@@ -30,7 +30,15 @@ type ev struct {
 	bad  bool
 	// where errors are reported when the slice is exhausted
 	at *Token
+	// nesting depth of unary operators and parentheses
+	depth int
+	// cached end of the run of equal '-'/'+' tokens that contains pos
+	runEnd int
 }
+
+// maxExprDepth caps nested unary operators and parentheses so a hostile
+// line cannot exhaust the stack.
+const maxExprDepth = 5000
 
 func (e *ev) peek() *Token {
 	if e.pos < len(e.toks) {
@@ -149,6 +157,11 @@ func (e *ev) unary() Value {
 	if t == nil {
 		return e.fail(nil, "missing value")
 	}
+	e.depth++
+	defer func() { e.depth-- }()
+	if e.depth > maxExprDepth {
+		return e.fail(t, "expression is nested too deep")
+	}
 	if t.Kind == tOp {
 		switch t.Text {
 		case "-", "+":
@@ -232,10 +245,15 @@ func (e *ev) unary() Value {
 // ends the expression.
 func (e *ev) anonRef() (Value, bool) {
 	t := e.peek()
-	n := 0
-	for e.pos+n < len(e.toks) && e.toks[e.pos+n].Kind == tOp && e.toks[e.pos+n].Text == t.Text {
-		n++
+	if e.runEnd <= e.pos {
+		// the run is counted once; later signs of the same run reuse it
+		end := e.pos
+		for end < len(e.toks) && e.toks[end].Kind == tOp && e.toks[end].Text == t.Text {
+			end++
+		}
+		e.runEnd = end
 	}
+	n := e.runEnd - e.pos
 	if e.pos+n < len(e.toks) {
 		nt := &e.toks[e.pos+n]
 		if !(nt.Kind == tOp && (nt.Text == "," || nt.Text == ")" || nt.Text == "]")) {
