@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"pagezero/internal/c64/basicvars"
 	"pagezero/internal/debugger"
@@ -298,11 +299,18 @@ func (d *Debug) events() {
 	}
 }
 
+// clip caps a message at maxLogLength bytes. A cut one ends with an ellipsis
+// and is cut on a character boundary, so no broken UTF-8 byte is left.
 func clip(s string) string {
-	if len(s) > maxLogLength {
-		s = s[:maxLogLength]
+	if len(s) <= maxLogLength {
+		return s
 	}
-	return s
+	const ellipsis = "…"
+	n := maxLogLength - len(ellipsis)
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + ellipsis
 }
 
 func (d *Debug) dropTemp(id int) {

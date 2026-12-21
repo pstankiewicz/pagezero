@@ -32,6 +32,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The debugger session no longer drops a stop or resume when its own event queue is full (a hot logpoint while the window is busy): log lines and errors are dropped first, and state events are coalesced so the last state always arrives.
 - The exact write count of the heat map no longer goes down after a byte is written more than 4,294,967,295 times (about 4.7 hours of a hot loop): VICE's 32-bit hit count is carried on in 64 bits, and the heat map shows and sums the full count.
 - When a new emulator (a reattach, or a restart by Apply Changes) refuses the exact write count of the heat map, the layer says so and tells you to turn Exact writes off and on, instead of standing still without a word. The counts so far stay.
+- Long debugger messages and logpoint lines are cut on a character boundary and end with an ellipsis, so a cut no longer leaves a broken character (a non-ASCII path in a long error).
 - A panic in the DAP adapter's monitor goroutine no longer kills the adapter: it is logged, the client sees the error on its console and the program ends.
 - A closed debug session stops its event loop even while the launcher keeps the VICE connection open.
 - Checkpoint list calls no longer allocate a 4096-message buffer each: the answer grows to the size it needs.
