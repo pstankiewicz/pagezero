@@ -75,27 +75,35 @@ func (s *state) showRewind() {
 
 // rewindErrText is a rewind error in the UI's language.
 func (s *state) rewindErrText(err error) string {
+	if m, ok := s.rewindSentence(err); ok {
+		return m
+	}
+	return s.tr.TF("status_rewind_failed", map[string]any{"Err": s.viceErrText(err)})
+}
+
+// rewindSentence is the sentence of a rewind error that has one of its own.
+func (s *state) rewindSentence(err error) (string, bool) {
 	switch {
 	case errors.Is(err, ide.ErrNoRewind), errors.Is(err, debugger.ErrRewindOff):
-		return s.tr.T("status_rewind_off")
+		return s.tr.T("status_rewind_off"), true
 	case errors.Is(err, ide.ErrRewindDrive):
-		return s.tr.T("status_rewind_drive")
+		return s.tr.T("status_rewind_drive"), true
 	case errors.Is(err, debugger.ErrRewindDiverged):
-		return s.tr.T("status_rewind_diverged")
+		return s.tr.T("status_rewind_diverged"), true
 	case errors.Is(err, debugger.ErrRewindNoEarlier):
-		return s.tr.T("status_rewind_no_earlier")
+		return s.tr.T("status_rewind_no_earlier"), true
 	case errors.Is(err, debugger.ErrRewindNotFound):
-		return s.tr.T("status_rewind_not_found")
+		return s.tr.T("status_rewind_not_found"), true
 	case errors.Is(err, debugger.ErrRewindTooFar):
-		return s.tr.T("status_rewind_too_far")
+		return s.tr.T("status_rewind_too_far"), true
 	case errors.Is(err, debugger.ErrRewindUnknown):
-		return s.tr.T("status_rewind_unknown")
+		return s.tr.T("status_rewind_unknown"), true
 	case errors.Is(err, ide.ErrNoUndo):
-		return s.tr.T("status_undo_nothing")
+		return s.tr.T("status_undo_nothing"), true
 	case errors.Is(err, debugger.ErrRewindNoEntry):
-		return s.tr.T("status_rewind_no_entry")
+		return s.tr.T("status_rewind_no_entry"), true
 	}
-	return s.tr.TF("status_rewind_failed", map[string]any{"Err": firstLine(err)})
+	return "", false
 }
 
 // layoutRewind draws the Rewind tab: the recorded points, newest first; a
@@ -113,7 +121,11 @@ func (s *state) layoutRewind(pp *dockPainter, r image.Rectangle) {
 	})
 	pp.cols(0, 0, 0, head, tok().Accent)
 	if e := s.dbgStatus.RewindErr; e != nil {
-		pp.cols(0, 0, len([]rune(head))+2, s.rewindErrText(e), tok().Error)
+		tip := ""
+		if _, own := s.rewindSentence(e); !own {
+			tip = s.toolErrTip(ide.ErrKey(e), firstLine(e))
+		}
+		s.errCols(pp, 0, 0, len([]rune(head))+2, s.rewindErrText(e), tok().Error, tip)
 	}
 	s.rewindKeepSelection(info.Entries)
 	if len(info.Entries) == 0 {

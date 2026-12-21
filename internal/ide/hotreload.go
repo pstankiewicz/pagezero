@@ -571,7 +571,8 @@ func (c *Controller) reload(ctx context.Context, l *live, opt ReloadOptions) fun
 	wctx, wcancel := context.WithTimeout(ctx, 4*callTimeout)
 	defer wcancel()
 	var refused ReloadPlan
-	writes := 0
+	writes, planned := 0, 0
+	var written []ReloadChunk
 	if len(plan.Chunks) > 0 {
 		// Everything is known before the CPU is held: the job reads the PC,
 		// the vectors and the memory under the changes, decides, writes and
@@ -601,14 +602,28 @@ func (c *Controller) reload(ctx context.Context, l *live, opt ReloadOptions) fun
 				return nil
 			}
 			info.Forced = info.Forced || forced
+			planned = len(out)
 			for _, ch := range out {
 				if err := h.Write(ch.Bank, ch.Addr, ch.Data); err != nil {
 					return err
 				}
 				writes++
+				written = append(written, ch)
 			}
 			return nil
 		})
+		if err != nil && writes > 0 {
+			// Part of the change is in memory and the program runs with it.
+			// The image of what is loaded gets the written bytes, so the next
+			// Apply Changes sees them as applied and writes the rest instead
+			// of refusing them as changed by the program (audit 48, A48-P6).
+			c.mu.Lock()
+			if c.sess == l && l.img == old {
+				l.img = withWritten(old, cur, written)
+			}
+			c.mu.Unlock()
+			return fail(&ReloadPartialError{Done: writes, Total: planned, Err: err})
+		}
 		if err != nil {
 			return fail(fmt.Errorf("uploading: %w", err))
 		}
@@ -627,7 +642,7 @@ func (c *Controller) reload(ctx context.Context, l *live, opt ReloadOptions) fun
 	}
 	if hasJump {
 		if err := c.jump(wctx, l, jump); err != nil {
-			return fail(fmt.Errorf("jumping to $%04X: %w", jump, err))
+			return fail(&ReloadJumpError{Addr: jump, Err: err})
 		}
 	}
 	info.Bytes, info.Chunks, info.Writes = plan.Bytes(), len(plan.Runs), writes
@@ -638,6 +653,21 @@ func (c *Controller) reload(ctx context.Context, l *live, opt ReloadOptions) fun
 		st.Reload = info
 		st.Diagnostics = append(append([]toolchain.Diagnostic(nil), res.Diagnostics...), reloadDiag(info))
 	}
+}
+
+// withWritten is the image old with the bytes of the written chunks taken
+// from cur (the plan's images have the same load address and size).
+func withWritten(old, cur *prgImage, written []ReloadChunk) *prgImage {
+	img := &prgImage{Load: old.Load, Data: append([]byte(nil), old.Data...), Debug: old.Debug}
+	base := int(old.Load)
+	for _, ch := range written {
+		lo := int(ch.Addr) - base
+		hi := min(lo+len(ch.Data), len(img.Data), len(cur.Data))
+		if lo >= 0 && lo < hi {
+			copy(img.Data[lo:hi], cur.Data[lo:hi])
+		}
+	}
+	return img
 }
 
 // readVectors reads the targets of the interrupt vectors; a vector that
@@ -812,6 +842,12 @@ func (d *Debug) jump(ctx context.Context, addr uint16) error {
 		}
 	}
 	if err := d.sess.SetRegister(ctx, "PC", addr); err != nil {
+		if running {
+			// The program was running: let it run on where it was rather
+			// than leave it stopped by a jump that did not happen (audit 48,
+			// A48-R1).
+			_ = d.sess.Continue(context.WithoutCancel(ctx))
+		}
 		return err
 	}
 	if running {

@@ -1263,3 +1263,41 @@ func TestHaltedAttach(t *testing.T) {
 		t.Fatal("a halted attach resumed the CPU")
 	}
 }
+
+// A Pause whose register read fails lets the CPU go again: the session says
+// Running and the program really runs (audit 48, A48-P5). The next Pause works.
+func TestPauseRegisterFailureLetsTheCPUGo(t *testing.T) {
+	s, f, _ := attach(t, Options{})
+	ctx := ctxT(t, 5*time.Second)
+	f.setReg(rPC, 0x0813)
+	f.mu.Lock()
+	failed := false
+	f.override[binmon.CmdRegistersGet] = func(r fakeReq) [][]byte {
+		if !failed {
+			failed = true
+			return [][]byte{frame(uint8(binmon.CmdRegistersGet), binmon.ErrCodeGeneral, r.id, nil)}
+		}
+		f.handleLocked(r)
+		return nil
+	}
+	f.mu.Unlock()
+	if err := s.Pause(ctx); err == nil {
+		t.Fatal("no error from a failed register read")
+	}
+	if s.State() != Running {
+		t.Fatalf("state %v", s.State())
+	}
+	waitFor(t, "the CPU to run", func() bool { return f.isRunning() })
+	s.mu.Lock()
+	halted := s.cpuHalted
+	s.mu.Unlock()
+	if halted {
+		t.Fatal("the session still holds the CPU")
+	}
+	if err := s.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.LastStop(); s.State() != Stopped || st.PC != 0x0813 {
+		t.Fatalf("%v %+v", s.State(), st)
+	}
+}

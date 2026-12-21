@@ -252,7 +252,12 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	// One toggle: on while the profiler counts (it does from the start of the
 	// session); clicking it stops and shows the result, clicking it again
 	// starts a new count. Reset clears the counts and goes on counting.
-	prof := dockBtn{label: s.tr.T("prof_btn_profile"), on: !idle, enabled: live && !ps.Busy, tip: s.tr.T("prof_toggle_tip")}
+	// A coverage run counts with the same profiler run: stopping or
+	// restarting it would spoil the coverage, so both wait for its end
+	// (audit 48, A48-P3).
+	cs := s.dbgStatus.Coverage
+	covRun := live && (cs.Mode == ide.CoverageRunning || cs.Busy)
+	prof := dockBtn{label: s.tr.T("prof_btn_profile"), on: !idle, enabled: live && !ps.Busy && (idle || !covRun), tip: s.tr.T("prof_toggle_tip")}
 	prof.act = func() {
 		if dbg == nil {
 			return
@@ -265,22 +270,30 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	}
 	if !prof.enabled {
 		prof.tip = s.profOffTip(live, ps.Busy, true)
+		if prof.tip == "" && covRun {
+			prof.tip = s.tr.T("prof_off_coverage")
+		}
 	}
 	// off gives the reason a disabled button is off (its tooltip).
 	off := offBtn
 	countingReason := s.profOffTip(live, ps.Busy, ps.Mode == ide.ProfileCounting)
 	nodata := s.tr.T("prof_off_nodata")
+	resetReason := countingReason
+	if resetReason == "" && covRun {
+		resetReason = s.tr.T("prof_off_coverage")
+	}
 	btns := []dockBtn{
 		prof,
-		off(s.tr.T("prof_btn_reset"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, countingReason, func() { s.profileStart(dbg) }),
+		off(s.tr.T("prof_btn_reset"), live && ps.Mode == ide.ProfileCounting && !ps.Busy && !covRun, resetReason, func() { s.profileStart(dbg) }),
 		off(s.tr.T("prof_btn_snapshot"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, countingReason, call((*ide.Debug).ProfileSnapshot)),
 		off(s.tr.T("prof_btn_clear"), a != nil, nodata, s.profileClear),
 		off(s.tr.T("prof_btn_csv"), a != nil, nodata, s.copyProfileCSV),
 	}
-	status, c := "", tok().TextSecondary
+	status, c, tip := "", tok().TextSecondary, ""
 	switch {
 	case ps.Err != "":
-		status, c = s.tr.TF("prof_error", map[string]any{"Err": ps.Err}), tok().Error
+		status, c = s.tr.TF("prof_error", map[string]any{"Err": s.toolErrSentence(ps.ErrKey, ps.Err)}), tok().Error
+		tip = s.toolErrTip(ps.ErrKey, ps.Err)
 	case ps.Busy:
 		status = s.tr.T("prof_busy")
 	case ps.Mode == ide.ProfileCounting:
@@ -314,9 +327,11 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	nrows := 1
 	if a == nil && s.monoW(pp.gtx, status, pp.size) > r.Dx() {
 		nrows = s.buttonRow(pp, r.Dx(), btns, "", c)
-		nrows += s.hint(pp, nrows, r.Dx(), status, c)
+		n := s.hint(pp, nrows, r.Dx(), status, c)
+		s.errTip(pp, image.Rect(0, nrows*d.rowH, r.Dx(), (nrows+n)*d.rowH), status, tip)
+		nrows += n
 	} else {
-		nrows = s.buttonRow(pp, r.Dx(), btns, status, c)
+		nrows = s.buttonRowTip(pp, r.Dx(), btns, status, c, tip)
 	}
 	extra := nrows - 1
 
@@ -509,7 +524,7 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	}
 	switch {
 	case ts.Err != "":
-		pp.cols(0, 0, col+1, s.tr.TF("tl_error", map[string]any{"Err": ts.Err}), tok().Error)
+		s.errCols(pp, 0, 0, col+1, s.tr.TF("tl_error", map[string]any{"Err": s.toolErrSentence(ts.ErrKey, ts.Err)}), tok().Error, s.toolErrTip(ts.ErrKey, ts.Err))
 	case ts.Busy:
 		pp.cols(0, 0, col+1, s.tr.TF("tl_busy", map[string]any{"Done": ts.Done, "Total": ts.Total}), tok().Changed)
 	case tl != nil:

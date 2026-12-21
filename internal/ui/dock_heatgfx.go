@@ -198,7 +198,8 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	if snap.XWLost {
 		pp.cols(0, 6, x, s.tr.T("dbg_heat_xw_lost"), tok().Error)
 	} else if msg, ok := snap.Errs[ide.WantHeat]; ok {
-		pp.cols(0, 6, x, s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), tok().Error)
+		key := snap.ErrKeys[ide.WantHeat]
+		s.errCols(pp, 0, 6, x, s.tr.TF("dbg_read_error", map[string]any{"Err": s.toolErrSentence(key, msg)}), tok().Error, s.toolErrTip(key, msg))
 	} else if g.xwErr != "" {
 		pp.cols(0, 6, x, g.xwErr, tok().Error)
 	}
