@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -63,8 +64,11 @@ func TestPackFileKnownPackers(t *testing.T) {
 		// the packer writes a temporary file next to out; show it as out
 		parts := readLog(t, logf)
 		for i, a := range parts {
-			if strings.HasPrefix(filepath.Base(a), ".pagezero-pack-") {
+			if strings.HasPrefix(filepath.Base(filepath.Dir(a)), ".pagezero-pack-") {
 				parts[i] = out
+				if filepath.Base(a) == "in.bin" {
+					parts[i] = out + ".in"
+				}
 			}
 		}
 		got := strings.Join(parts, "|")
@@ -73,6 +77,9 @@ func TestPackFileKnownPackers(t *testing.T) {
 		}
 		if _, err := os.Stat(out + ".in"); err == nil {
 			t.Errorf("%s: the data copy was left behind", c.id)
+		}
+		if left, _ := filepath.Glob(filepath.Join(dir, ".pagezero-pack-*")); len(left) > 0 {
+			t.Errorf("%s: the working folder was left behind: %v", c.id, left)
 		}
 	}
 }
@@ -179,5 +186,35 @@ func TestPackStartFromSysInBuild(t *testing.T) {
 	fillStart(&r3, f)
 	if r2.HasStart || r3.HasStart {
 		t.Errorf("unexpected start: %+v %+v", r2, r3)
+	}
+}
+
+// B47-P3: a link planted at the old predictable name <out>.in is not
+// written through.
+func TestPackFileZX0IgnoresPlantedLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symbolic links need privileges on Windows")
+	}
+	s := knownSettings(t)
+	t.Setenv("FAKE_PACK_LOG", filepath.Join(t.TempDir(), "log"))
+	t.Setenv("FAKE_PACK_POSITIONAL", "1")
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in.prg")
+	if err := os.WriteFile(in, sysPRG(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(dir, "victim")
+	if err := os.WriteFile(victim, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "out.prg")
+	if err := os.Symlink(victim, out+".in"); err != nil {
+		t.Fatal(err)
+	}
+	if _, problem, err := PackFile(context.Background(), s, PackFileRequest{ID: "zx0", In: in, Out: out}); err != nil || problem != nil {
+		t.Fatalf("%v %+v", err, problem)
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "keep" {
+		t.Fatalf("the link target was overwritten: %q", b)
 	}
 }
