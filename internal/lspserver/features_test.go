@@ -414,3 +414,20 @@ func TestNoProjectFallsBackToTheFile(t *testing.T) {
 }
 
 var _ = json.Marshal
+
+func TestManyChangesInOneNotificationStayFast(t *testing.T) {
+	big := strings.Repeat("nop\n", 500_000)
+	r := newRig(t, rigOpts{})
+	u := r.open("main.asm", "asm", big)
+	var changes []any
+	for i := 0; i < 400; i++ {
+		changes = append(changes, map[string]any{"range": map[string]any{"start": pos(i, 0), "end": pos(i, 0)}, "text": ";"})
+	}
+	start := time.Now()
+	r.notify("textDocument/didChange", map[string]any{"textDocument": map[string]any{"uri": u, "version": 2}, "contentChanges": changes})
+	var h hoverResult
+	r.ok("textDocument/hover", at(u, 399, 1), &h)
+	if d := time.Since(start); d > speedFactor*1500*time.Millisecond {
+		t.Errorf("400 changes took %v", d)
+	}
+}

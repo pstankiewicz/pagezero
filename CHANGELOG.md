@@ -33,6 +33,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Security
 
+- MCP write_file checks a `pagezero.toml` in any folder (any letter case) like the root one, and also refuses scripts, shortcuts, build files and editor, CI and hook configs (.py, .js, .lnk, .url, .hta, Makefile, .vscode, .github and the like).
+- MCP results are capped as a whole: a structured copy over 512 KiB is left out and the text says so.
+- Command line messages lose C1 and bidirectional control characters; problem file and tool names are cleaned too.
 - The automatic, read-only git calls (status, diff, log, show and the editor gutter) switch off every filter driver the repository's configuration names (`filter.<name>.clean`, `.smudge`, `.process`), so a `.git/config` from a downloaded archive cannot run a program through `.gitattributes`. Commands you start (stage, commit, pull, checkout) keep the filters.
 - A repository naming more than 64 filters, or a filter whose name contains `=`, gets an error from those automatic git calls instead of an unfiltered call.
 
@@ -41,6 +44,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Problems panel: the column of a problem counts characters, not bytes, so a Polish letter before the error is one column (the row, and Copy, show it; jumping to the problem still lands on the right byte).
 - Sound effects export: a `music/sfx_player.*` file of yours larger than 1 MiB is no longer overwritten without asking; a file too big to check is treated as yours, like any file that does not start with the PageZero marker.
 - Debugging: a message in the status bar (for example "There is no snapshot yet." after Alt+F7) is no longer replaced by a late state event that only repeats "Debugging: running.".
+- Tests (pagezero test, MCP, IDE): cancelling now acts within a second, also between tests, and a whole run has a budget of 2 billion cycles; tests after it are reported as not run.
+- Language server: many changes in one didChange no longer re-index the whole document for each change (400 changes on 2 MB took 2.5 s).
+- Game tests: a mem assertion that goes past $FFFF is refused when the file is read.
 - Assembler: a run of a million `-` or `+` signs in an expression no longer takes minutes (it was quadratic); expressions nested deeper than 5000 levels get an error.
 - Assembler: an unterminated string gives one error, not two; no misleading "did not settle" error after an undefined symbol; `stz` and other 65C02 mnemonics on the 6502 say they need the 65C02; diagnostics are sorted by position.
 - Assembler: a warning for `jmp ($xxFF)` on the NMOS 6502, whose indirect jump reads the high byte from the start of the same page.

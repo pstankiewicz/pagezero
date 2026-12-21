@@ -17,6 +17,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
+	"pagezero/internal/toolchain"
 	"pagezero/internal/vice"
 )
 
@@ -433,6 +434,16 @@ func TestOneLine(t *testing.T) {
 	}
 	if got := oneLine(strings.Repeat("é", 50), 11); !strings.HasSuffix(got, "...") || strings.ContainsRune(got, '\ufffd') {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestOneLineStripsC1AndBidi(t *testing.T) {
+	if got := oneLine("bad\u009b31m \u202eevil\u2066x\u2069\u2028", 100); strings.ContainsAny(got, "\u009b\u202e\u2066\u2069\u2028") || got != "bad 31m evil x" {
+		t.Errorf("%q", got)
+	}
+	ps := problemsOf([]toolchain.Diagnostic{{File: "a\x1b]0;pwn\x07.asm", Message: "m", Tool: "acme\x1b[2J"}})
+	if strings.ContainsRune(ps[0].File, 0x1b) || strings.ContainsRune(ps[0].Tool, 0x1b) {
+		t.Errorf("%+v", ps[0])
 	}
 }
 

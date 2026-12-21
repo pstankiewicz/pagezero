@@ -232,7 +232,8 @@ func (a Assert) check() error {
 	n := 0
 	if a.Mem != "" {
 		n++
-		if _, err := ParseNumber(a.Mem, 0xFFFF); err != nil {
+		addr, err := ParseNumber(a.Mem, 0xFFFF)
+		if err != nil {
 			return err
 		}
 		b, err := ParseBytes(a.Eq)
@@ -241,6 +242,9 @@ func (a Assert) check() error {
 		}
 		if len(b) == 0 {
 			return errors.New("mem needs eq")
+		}
+		if int(addr)+len(b) > 0x10000 {
+			return fmt.Errorf("mem $%04X with %d bytes goes past $FFFF", addr, len(b))
 		}
 	}
 	if a.Screen != "" {

@@ -57,6 +57,7 @@ const (
 	CodeAmbiguous = "t65_ambiguous" // Args: label
 	CodeRange     = "t65_range"     // Args: value as written, its value
 	CodeCanceled  = "t65_canceled"  // no Args
+	CodeBudget    = "t65_budget"    // Args: the total budget in cycles
 )
 
 // Result is what one test did.
@@ -74,16 +75,34 @@ type Result struct {
 // routine has returned. Nothing is executed at it.
 const sentinel = 0xFFFF
 
+// MaxTotalCycles is the budget of one Run: the cycles of all its tests
+// together. A test that starts after it is spent is not run and gets
+// CodeBudget.
+const MaxTotalCycles = 2_000_000_000
+
+// totalBudget is MaxTotalCycles; tests lower it.
+var totalBudget uint64 = MaxTotalCycles
+
 // Run runs the tests on the program, each from the same fresh memory. ctx
 // stops a long run between and inside tests.
 func Run(ctx context.Context, p Program, roms *ROMs, tests []Test) []Result {
 	base := newMachine(p, roms)
 	out := make([]Result, len(tests))
 	m := &machine{}
+	var total uint64
 	for i := range tests {
+		if ctx.Err() != nil {
+			out[i] = Result{Test: &tests[i], Status: Error, Code: CodeCanceled}
+			continue
+		}
+		if total >= totalBudget {
+			out[i] = Result{Test: &tests[i], Status: Error, Code: CodeBudget, Args: []string{strconv.FormatUint(totalBudget, 10)}}
+			continue
+		}
 		*m = *base
 		m.cpu.Bus = m
 		out[i] = m.run(ctx, &tests[i], p.Lookup)
+		total += out[i].Cycles
 	}
 	return out
 }
@@ -249,7 +268,7 @@ func (m *machine) call(ctx context.Context, addr uint16, limit uint64) outcome {
 		if used >= limit {
 			return outcome{code: CodeLimit, args: []string{strconv.FormatUint(limit, 10), hex16(pc)}, cycles: used}
 		}
-		if n&0xFFFF == 0xFFFF && ctx.Err() != nil {
+		if n&0x3FF == 0x3FF && ctx.Err() != nil {
 			return outcome{code: CodeCanceled, cycles: used}
 		}
 		if rom := m.romAt(pc); rom == "" || rom == "IO" {

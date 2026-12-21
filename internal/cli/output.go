@@ -33,13 +33,13 @@ type Problem struct {
 func problemsOf(ds []toolchain.Diagnostic) []Problem {
 	out := make([]Problem, 0, len(ds))
 	for _, d := range ds {
-		file := d.File
+		file := oneLine(d.File, 300)
 		msg := oneLine(d.Message, maxMessage)
 		if file == "" && d.Where != "" {
 			// A file outside the project: name it in the message.
 			msg = oneLine(d.Where, 300) + ": " + msg
 		}
-		out = append(out, Problem{File: file, Line: d.Line, Col: d.Col, Severity: d.Severity.String(), Message: msg, Tool: d.Tool})
+		out = append(out, Problem{File: file, Line: d.Line, Col: d.Col, Severity: d.Severity.String(), Message: msg, Tool: oneLine(d.Tool, 100)})
 	}
 	return out
 }

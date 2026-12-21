@@ -265,8 +265,22 @@ func (s *Server) didChange(raw json.RawMessage) {
 		return
 	}
 	str := d.t.s
+	// one line index per notification, updated by each change
+	var x *lsp.LineIndex
 	for _, c := range p.ContentChanges {
-		str = applyChange(str, c.Range, c.Text)
+		if c.Range == nil {
+			str, x = c.Text, nil
+		} else {
+			if x == nil {
+				x = lsp.NewLineIndex(str)
+			}
+			a, b := x.Offset(c.Range.Start), x.Offset(c.Range.End)
+			if b < a {
+				a, b = b, a
+			}
+			x = x.Replace(a, b, c.Text)
+			str = x.Text()
+		}
 		if len(str) > 4*MaxDocBytes {
 			// Far past the limit: stop copying the text on every edit.
 			d.big = true

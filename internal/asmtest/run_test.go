@@ -2,10 +2,12 @@ package asmtest
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/vicerom"
@@ -361,5 +363,42 @@ hello	lda #"H"
 	}
 	if !strings.HasPrefix(res[0].Test.Name, "chrout") {
 		t.Fatal(res[0].Test.Name)
+	}
+}
+
+func TestRunCancelLatencyAndBudget(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("* = $1000\n")
+	for i := 0; i < 300; i++ {
+		fmt.Fprintf(&sb, "; @test \"s%d\" call spin limit=100000000\n", i)
+	}
+	sb.WriteString("spin jmp spin\n")
+	p, tests := build(t, sb.String())
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	res := Run(ctx, p, nil, tests)
+	if d := time.Since(start); d > 1500*time.Millisecond {
+		t.Fatalf("cancel took %v", d)
+	}
+	if res[len(res)-1].Code != CodeCanceled {
+		t.Fatalf("last: %+v", res[len(res)-1])
+	}
+	old := totalBudget
+	defer func() { totalBudget = old }()
+	totalBudget = 250_000
+	sb.Reset()
+	sb.WriteString("* = $1000\n")
+	for i := 0; i < 5; i++ {
+		sb.WriteString("; @test \"b\" call spin limit=100000\n")
+	}
+	sb.WriteString("spin jmp spin\n")
+	p, tests = build(t, sb.String())
+	res = Run(context.Background(), p, nil, tests)
+	if r := res[len(res)-1]; r.Code != CodeBudget {
+		t.Fatalf("last: %+v", r)
+	}
+	if r := res[0]; r.Code != CodeLimit {
+		t.Fatalf("first: %+v", r)
 	}
 }
