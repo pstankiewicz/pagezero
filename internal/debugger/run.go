@@ -94,7 +94,8 @@ func (s *Session) Continue(ctx context.Context) error {
 func (s *Session) Pause(ctx context.Context) error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
-	if _, err := s.hold(ctx); err != nil {
+	release, err := s.hold(ctx)
+	if err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -110,6 +111,9 @@ func (s *Session) Pause(ctx context.Context) error {
 	defer cancel()
 	regs, err := s.stopRegisters(cctx, b, nil)
 	if err != nil {
+		// Without the registers there is no stop to publish: let the CPU go
+		// again, so the state (Running) matches the CPU (audit 48, A48-P5).
+		release()
 		return err
 	}
 	stop := s.buildStop(cctx, b, regs, decision{reason: ReasonPause})
