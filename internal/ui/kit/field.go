@@ -43,20 +43,22 @@ func LineHeight(gtx layout.Context, th *material.Theme, m material.EditorStyle) 
 	if ok {
 		return h
 	}
-	if h = measureLine(gtx, th, m); len(lineCache) < 256 {
-		lineMu.Lock()
+	h = measureLine(gtx, th, m)
+	lineMu.Lock()
+	if len(lineCache) < 256 {
 		lineCache[k] = h
-		lineMu.Unlock()
 	}
+	lineMu.Unlock()
 	return h
 }
 
 func measureLine(gtx layout.Context, th *material.Theme, m material.EditorStyle) int {
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
-	col := op.Record(gtx.Ops)
+	g.Ops = new(op.Ops) // scratch: the frame's own ops do not grow
+	col := op.Record(g.Ops)
 	c := col.Stop()
-	macro := op.Record(gtx.Ops)
+	macro := op.Record(g.Ops)
 	l := widget.Label{MaxLines: 1, LineHeight: m.LineHeight, LineHeightScale: m.LineHeightScale}
 	dims := l.Layout(g, th.Shaper, m.Font, m.TextSize, "Ag", c)
 	macro.Stop()
