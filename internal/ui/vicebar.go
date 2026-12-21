@@ -44,7 +44,7 @@ type viceBar struct {
 func (s *state) viceBarShown() bool { return s.vb.missing && !s.vb.dismissed }
 
 // viceBarFrame starts the one startup check. It needs the user's config
-// folder (the settings the check reads), so a run without one has no bar.
+// folder (the settings the check reads), so a run without one has no bar, only a toast.
 func (s *state) viceBarFrame() {
 	vb := &s.vb
 	if vb.started || s.cfg == nil {
@@ -90,6 +90,11 @@ func (s *state) viceRunFailed() {
 		return
 	}
 	vb.missing, vb.dismissed = true, false
+	if s.cfg == nil {
+		// No settings folder: no check and no bar, so the failed Run says
+		// why (audit 49, C49-R3).
+		s.notify(notice{kind: toastWarning, key: "nocfg", text: s.tr.T("settings_no_folder_start")})
+	}
 	s.xtRunFailed()
 }
 
@@ -122,6 +127,7 @@ func (s *state) layoutViceBar(gtx layout.Context) int {
 
 	fill(gtx, image.Rect(0, 0, w, h), tok().Chrome)
 	fill(gtx, image.Rect(0, h-1, w, h), tok().Border)
+	semOnly(gtx, image.Rect(0, 0, w, h), sem{label: s.tr.T("vice_bar_text")}) // the bar's text for a screen reader
 	icons.Draw(gtx.Ops, icons.TriangleAlert, image.Rect(pad, (h-is)/2, pad+is, (h-is)/2+is), tok().Warning)
 
 	by := (h - bh) / 2

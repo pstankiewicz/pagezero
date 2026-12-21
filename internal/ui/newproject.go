@@ -169,7 +169,7 @@ func (s *state) newProjectError(err error) string {
 	case errors.Is(err, templates.ErrNameReserved):
 		return s.tr.T("newproj_err_reserved")
 	case errors.Is(err, templates.ErrNoParent):
-		return s.tr.T("newproj_err_no_parent")
+		return s.tr.TF("newproj_err_no_parent", map[string]any{"Folder": s.np.parent})
 	case errors.Is(err, templates.ErrExists):
 		return s.tr.T("newproj_err_exists")
 	}

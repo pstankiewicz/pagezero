@@ -66,6 +66,15 @@ func TestContrast(t *testing.T) {
 		var ps []pair
 		surf := map[string]color.NRGBA{"Base": th.Base, "Chrome": th.Chrome, "Raised": th.Raised, "Overlay": th.Overlay}
 		rows := map[string]color.NRGBA{"Hover": th.Hover, "Selection": th.Selection}
+		// Semantic text on a hovered row or a pressed control (audit 49, C49-R2).
+		for rn, bg := range map[string]color.NRGBA{"Hover": th.Hover, "Pressed": th.Pressed} {
+			for fn, fg := range map[string]color.NRGBA{
+				"Accent": th.Accent, "Error": th.Error, "Warning": th.Warning, "OK": th.OK, "Info": th.Info,
+				"Changed": th.Changed, "Symbol": th.Symbol,
+			} {
+				ps = append(ps, pair{fn + "/" + rn, fg, bg, AABody})
+			}
+		}
 		for sn, bg := range surf {
 			rows[sn] = bg
 			for fn, fg := range map[string]color.NRGBA{

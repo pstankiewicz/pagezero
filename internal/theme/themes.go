@@ -133,20 +133,24 @@ func build(s spec) *Theme {
 	// A control held down keeps its label and secondary text at AA: the
 	// fill moves away from the text when it must.
 	t.Pressed = ensure(t.Pressed, AABody, !s.dark, t.Text, t.TextSecondary)
-	t.Accent = text(s.accent, surfaces)
+	// Semantic colours (accent, error, warning, the hues) are drawn as text on
+	// rows under the pointer and on pressed controls too, so they are AA on
+	// those fills as well (audit 49, C49-R2).
+	semantic := append(append([]color.NRGBA{}, surfaces...), t.Hover, t.Pressed)
+	t.Accent = text(s.accent, semantic)
 	t.OnAccent = rgb(s.onAccent)
 	t.AccentFill = ensure(rgb(s.accentFill), AABody, Luminance(t.OnAccent) < 0.5, t.OnAccent)
 	t.Focus = ensure(rgb(s.focus), AAUI, s.dark, append([]color.NRGBA{t.Hover, t.Pressed}, surfaces...)...)
 
 	t.Hue = Hues{
-		Red: text(s.red, surfaces), Orange: text(s.orange, surfaces), Yellow: text(s.yellow, surfaces),
-		Green: text(s.green, surfaces), Cyan: text(s.cyan, surfaces), Blue: text(s.blue, surfaces),
-		Purple: text(s.purple, surfaces), Grey: text(s.grey, surfaces),
+		Red: text(s.red, semantic), Orange: text(s.orange, semantic), Yellow: text(s.yellow, semantic),
+		Green: text(s.green, semantic), Cyan: text(s.cyan, semantic), Blue: text(s.blue, semantic),
+		Purple: text(s.purple, semantic), Grey: text(s.grey, semantic),
 	}
 	t.Error, t.Warning, t.OK, t.Info = t.Hue.Red, t.Hue.Yellow, t.Hue.Green, t.Hue.Blue
 	t.Changed, t.Symbol = t.Hue.Orange, t.Hue.Yellow
 	// Changed values sit on a tint of their own colour (ChangedTint).
-	t.Changed = ensure(t.Changed, AABody, s.dark, Mix(t.Overlay, t.Hue.Orange, 0.12))
+	t.Changed = ensure(t.Changed, AABody, s.dark, Mix(t.Overlay, t.Hue.Orange, 0.12), t.Hover, t.Pressed)
 	// The row of the program counter (the disassembly) sits on a tint of the
 	// orange, so it never looks like a selected row. Text stays AA on it: the
 	// tint is weakened until it does.

@@ -833,6 +833,9 @@ needs a VICE with the binary monitor. The profiler ([section 12](#12-profiler-an
 execution history need the CPU history command of VICE 3.10. Use 3.10 or later
 for everything.
 
+When PageZero has no folder to keep its settings in (a read-only user folder),
+it cannot check for VICE and shows no bar; a Run that finds no VICE says so.
+
 **Installing VICE.** `Tools > Tools and Emulators…` installs it for you
 (Homebrew on macOS, winget or the official zip on Windows) or shows the
 command for your Linux distribution; see [section 7.9](#79-tools-and-emulators). By hand:
@@ -1132,6 +1135,13 @@ The rows come in categories, each with a title:
   found, checked, installed or located. The Settings file row closes the dialog
   and opens `settings.toml` in the editor (an empty file is made when there is
   none), for the options that have no row.
+
+Every row has a one-line description: the line under the rows shows it for
+the chosen row, and a tooltip shows it when the pointer rests on the row. The
+**Emulator** options take effect when VICE starts next (or after you restart
+a VICE that is running); the note after a change says which. When the settings
+cannot be saved (the file is still loading, or there is no settings folder),
+the note says that instead of doing nothing.
 
 Use Up and Down to choose a row (they skip the titles), Enter or Space to
 change it, and Left and Right to step through its values. The mouse wheel
@@ -1850,6 +1860,13 @@ download (the x64 zip of release r49 with its ROM beside the program); on macOS
 and Linux, take the zip for your processor from the project's release page and
 use Locate. When a run needs x16emu and it is not set, the status bar offers
 **Install or Locate…** as for VICE.
+
+The path box and Locate take a macOS `.app` bundle for a program: PageZero
+saves the program inside it (the `CFBundleExecutable` of its `Info.plist`,
+else `Contents/MacOS/<name>`). A leading `~` in the path box is the home
+folder; `%NAME%` and `$HOME` are not expanded, and the message says so. When a
+tool is **set, but not working**, the line under the list says why in your
+language and what to do; the program's own text is in the tooltip.
 
 In a low window the Tools window shrinks to fit: the log shortens first, then
 the list, then the body scrolls (the wheel; a focused field scrolls into

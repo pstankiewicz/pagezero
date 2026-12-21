@@ -68,7 +68,8 @@ var rawErrorSites = map[string]rawSite{
 	"ui.go: s.status = s.tr.TF(\"keymap_warning\", map[string]any{\"Msg\": warn[0], \"N\": len(warn)})":          {1, "the keymap warning, made by the keymap checker"},
 	"vim.go: return s.tr.TF(\"vim_problem_toml\", map[string]any{\"Key\": p.Key, \"Msg\": what})":                {1, "the text of the vimrc parser, translated before"},
 	"vim.go: return s.tr.TF(\"vim_problem_vimrc\", map[string]any{\"Line\": p.Line, \"Msg\": what})":             {1, "the text of the vimrc parser, translated before"},
-	"xtools.go: lines = append(lines, s.tr.TF(\"xt_problem\", map[string]any{\"Detail\": st.Detail}))":           {1, "the text of an external tool"},
+	"xtools.go: d := map[string]any{\"Detail\": st.Detail, \"Marker\": t.Probe.Marker}":                          {1, "the program's own first line, quoted and capped"},
+	"xtools.go: return s.tr.TF(\"dbgerr_detail\", map[string]any{\"Detail\": st.Detail})":                        {1, "the tooltip of the Problem line holds the raw text, capped"},
 }
 
 type rawSite struct {
