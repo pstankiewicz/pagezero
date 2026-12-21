@@ -17,6 +17,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Security: a `prog8c` jar named by a target in `pagezero.toml` is Java code of the project, so it now runs only in a trusted folder (like KickAssembler); the message says how to trust the folder. A jar set in the Tools window is not gated. No other project field names a program or a jar.
+- A FIFO (named pipe) in a project can no longer hang a build, the include scan, the LSP or a debug-info load: project files are opened through one helper that refuses anything but a regular file before opening and never blocks.
+- A Forth, Logo, COMAL or Pascal target (it writes a `.d64`) is refused as a program of a disk, tape or cartridge target, with a message, instead of failing later with a size error.
+- The last line of a failed tool in a build message is cut on a character boundary and loses control and escape characters.
+- Comparing packers no longer writes a predictable `<out>.in` file: the packer works in a private folder, so a link planted at that name is not written through.
+- A failed cartridge build keeps the last good `.crt`, like disk and tape builds.
+- A T64 refuses a 64 KB program at `$0000` (its end address cannot be stored), instead of losing a byte on the next rebuild.
 - The local history switch is read under the history lock: the Git worker no longer races with applying the settings.
 - The "directory is full" build message names the real limit of the image: 144 entries on a D64 or D71, 296 on a D81 (it said 144 for every type).
 - A failed disk or tape build keeps the last good image instead of deleting it, and packing one file (packer comparison) keeps the old output when the packer fails; both write a temporary file and rename it on success.
