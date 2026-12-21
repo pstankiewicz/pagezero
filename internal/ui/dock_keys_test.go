@@ -316,7 +316,16 @@ func TestScrollTabsKeys(t *testing.T) {
 	if d.hg.gfx.Addr == before {
 		t.Fatal("Down did not scroll the Gfx view")
 	}
-	if d.scrollKey(key.NameHome) {
-		t.Fatal("Home must not scroll the Gfx view")
+	if !d.scrollKey(key.NameHome) || d.hg.gfx.Addr != 0 {
+		t.Fatalf("Gfx Home: address $%04X, want $0000", d.hg.gfx.Addr)
+	}
+	d.memMoved = false
+	if !d.scrollKey(key.NameEnd) || !d.memMoved {
+		t.Fatal("Gfx End did not move the view")
+	}
+	g := &d.hg
+	rb := g.gfxRowBytes()
+	if a := int(g.gfx.Addr); a+max(g.gfx.Opts.Rows, 1)*rb > 0x10000 || a+max(g.gfx.Opts.Rows, 1)*rb+rb <= 0x10000 {
+		t.Fatalf("Gfx End: address $%04X is not the last page", a)
 	}
 }

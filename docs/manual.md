@@ -5294,8 +5294,8 @@ selection colour. Per tab:
   eight flags; Enter edits the register or flips the flag.
 - VIC lines: Enter jumps to the source line or the code of the write; the
   selected line shows in the information line, as under the pointer.
-- SID and Gfx: Up and Down scroll a row, Page Up and Page Down a page; in SID
-  Home and End go to the ends.
+- SID and Gfx: Up and Down scroll a row, Page Up and Page Down a page; Home
+  and End go to the ends (in Gfx: address $0000 and the last page).
 - Screen and Heat map show a picture only; they have no keys. In the heat map
   the pointer picks the address.
 

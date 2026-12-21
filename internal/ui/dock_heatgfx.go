@@ -436,6 +436,17 @@ func (d *debugUI) scrollGfx(n int) {
 	d.memMoved = true
 }
 
+// scrollGfxEnd goes to the last page of the address space: $10000 minus the
+// bytes of one picture, in whole picture rows.
+func (d *debugUI) scrollGfxEnd() {
+	g := &d.hg
+	g.initGfx()
+	rb := g.gfxRowBytes()
+	page := max(g.gfx.Opts.Rows, 1) * rb
+	g.gfx.Addr = 0
+	d.scrollGfx(max(0x10000-page, 0) / rb)
+}
+
 // updateChangeWatch runs the poller of the heat map's changes layer only while
 // that layer is on screen and the program runs: nothing is read otherwise.
 func (s *state) updateChangeWatch(ds ide.DebugStatus) {
