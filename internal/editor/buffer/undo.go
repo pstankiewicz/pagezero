@@ -35,6 +35,9 @@ type group struct {
 	before, after []Sel // selections around a BatchSel group
 }
 
+// maxUndoBytes caps the text the undo steps hold; the oldest steps go first.
+var maxUndoBytes = 64 << 20
+
 // maxMergedChanges bounds how many changes typing with many carets merges
 // into one undo step.
 const maxMergedChanges = 1 << 14
@@ -59,6 +62,7 @@ func (b *Buffer) Edit(start, end int, text []byte, kind Kind) (int, error) {
 	ins := append([]byte(nil), text...)
 	b.replace(start, end, ins)
 	b.redo = b.redo[:0]
+	b.undoBytes += len(removed) + len(ins)
 	if b.clean > len(b.undo) {
 		b.clean = -1 // the saved state was in the redo history
 	}
@@ -71,12 +75,14 @@ func (b *Buffer) Edit(start, end int, text []byte, kind Kind) (int, error) {
 		return start + len(ins), nil
 	}
 	if b.merge(start, end, removed, ins, kind, now) {
+		b.trimHistory()
 		return start + len(ins), nil
 	}
 	b.undo = append(b.undo, group{changes: []change{{start, removed, ins}}, kind: kind, last: now})
 	if b.batch > 0 {
 		b.batchOpen = true
 	}
+	b.trimHistory()
 	return start + len(ins), nil
 }
 
@@ -117,6 +123,11 @@ func (b *Buffer) merge(start, end int, removed, ins []byte, kind Kind, now time.
 
 // Batch runs f; all edits made inside f undo as one step.
 func (b *Buffer) Batch(f func()) {
+	b.batchRun(f)
+	b.trimHistory()
+}
+
+func (b *Buffer) batchRun(f func()) {
 	b.batch++
 	defer func() {
 		b.batch--
@@ -137,7 +148,8 @@ func (b *Buffer) Batch(f func()) {
 func (b *Buffer) BatchSel(kind Kind, before []Sel, f func() []Sel) {
 	n := len(b.undo)
 	var after []Sel
-	b.Batch(func() { after = f() })
+	b.batchRun(func() { after = f() })
+	defer b.trimHistory()
 	if len(b.undo) != n+1 { // f changed nothing
 		return
 	}
@@ -196,6 +208,7 @@ func (b *Buffer) Undo() (int, bool) {
 	g := b.undo[len(b.undo)-1]
 	b.undo = b.undo[:len(b.undo)-1]
 	b.restored = g.before
+	b.undoBytes -= g.bytes()
 	caret := 0
 	for i := len(g.changes) - 1; i >= 0; i-- {
 		c := g.changes[i]
@@ -225,6 +238,8 @@ func (b *Buffer) Redo() (int, bool) {
 	}
 	g.kind = Other // a redone step never merges with new typing
 	b.undo = append(b.undo, g)
+	b.undoBytes += g.bytes()
+	b.trimHistory()
 	return caret, true
 }
 
@@ -290,4 +305,48 @@ func (b *Buffer) Seal() {
 func (b *Buffer) ClearHistory() {
 	b.undo, b.redo = nil, nil
 	b.clean = 0
+	b.undoBytes = 0
+	b.trimmed = false
 }
+
+func (g group) bytes() int {
+	n := 0
+	for _, c := range g.changes {
+		n += len(c.removed) + len(c.inserted)
+	}
+	return n
+}
+
+// trimHistory drops the oldest undo steps while the history holds more than
+// maxUndoBytes. The newest step always stays. Inside a batch it waits, since
+// the batch holds indexes into the history.
+func (b *Buffer) trimHistory() {
+	if b.batch > 0 || b.undoBytes <= maxUndoBytes {
+		return
+	}
+	drop := 0
+	for drop < len(b.undo)-1 && b.undoBytes > maxUndoBytes {
+		b.undoBytes -= b.undo[drop].bytes()
+		b.undo[drop] = group{}
+		drop++
+	}
+	if drop == 0 {
+		return
+	}
+	b.undo = append([]group(nil), b.undo[drop:]...)
+	switch {
+	case b.clean >= drop:
+		b.clean -= drop
+	case b.clean >= 0:
+		b.clean = -1 // the saved state was dropped
+	}
+	if b.onTrim != nil && !b.trimmed {
+		b.onTrim()
+	}
+	b.trimmed = true
+}
+
+// SetOnTrim registers f to be called each time undo steps are dropped for
+// size. The first drop after a call to SetOnTrim reports once; later drops
+// stay quiet until the history has been cleared.
+func (b *Buffer) SetOnTrim(f func()) { b.onTrim = f }
