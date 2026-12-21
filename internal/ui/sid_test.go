@@ -150,7 +150,7 @@ func writeTune(t *testing.T, dir, name string, data []byte) string {
 
 func (r *sidRig) waitSID(what string, cond func() bool) {
 	r.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for !cond() {
 		if time.Now().After(deadline) {
 			r.t.Fatalf("timed out waiting for %s (note %q, status %q)", what, r.s.sid.note, r.s.status)

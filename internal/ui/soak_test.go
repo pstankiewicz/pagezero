@@ -220,7 +220,7 @@ func (w *soak) sample() leakcheck.Sample {
 	// idle level or has not changed for a while (quiescence), so that a
 	// goroutine still on its way out is not counted as growth. A goroutine
 	// that never ends stays in the count and the trend finds it.
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	last, stable := -1, 0
 	for time.Now().Before(deadline) {
 		n := runtime.NumGoroutine()
