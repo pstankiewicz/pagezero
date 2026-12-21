@@ -31,6 +31,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- keymap.toml: an unknown top-level key or table (a typo such as `[key]`) is now reported in the warnings, and the warning list is capped at 50 entries followed by "and N more".
+- Project paths: `CONIN$`, `CONOUT$` and the superscript `COM¹ ² ³` and `LPT¹ ² ³` are Windows device names and are refused like `COM1`.
 - Graphics editors take Undo, Redo, Save, Copy and Paste from keymap.toml instead of fixed Ctrl/Cmd+Z, Y, S, C and V, and their tooltips show the real binding (none when the command is unbound).
 - A UTF-8 byte order mark at the start of a file no longer breaks the colours of the first line in any language.
 - Pascal and Forth: a block or parenthesis comment that closes after byte 4000 of its line no longer leaves the following lines coloured as comment.
