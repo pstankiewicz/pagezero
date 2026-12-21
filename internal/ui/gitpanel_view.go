@@ -929,9 +929,9 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 	er := image.Rect(bx, top+rowH, bx+bw, top+(gp.nlist()-nrows)*rowH-gtx.Dp(2))
 	fill(gtx, er, tok().Raised)
 	func() {
-		defer op.Offset(er.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops).Pop()
+		defer op.Offset(er.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(4)))).Push(gtx.Ops).Pop()
 		g := gtx
-		g.Constraints = layout.Exact(er.Size().Sub(image.Pt(gtx.Dp(8), gtx.Dp(4))))
+		g.Constraints = layout.Exact(er.Size().Sub(image.Pt(gtx.Dp(8), gtx.Dp(8))))
 		gp.msg.SemanticLabel = s.tr.T("git_message_hint")
 		m := material.Editor(s.th, &gp.msg, s.tr.T("git_message_hint"))
 		m.TextSize = unit.Sp(13)
