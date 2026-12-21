@@ -69,7 +69,7 @@ func TestToastLinesCached(t *testing.T) {
 	gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(800, 100)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
 	ts := h.s.notify(notice{text: h.s.guideText(guide.NextBuild), sticky: true})
 	first, _ := h.s.toastLines(gtx, ts, 400)
-	allocs := testing.AllocsPerRun(20, func() {
+	allocs := quietAllocs(20, func() {
 		h.s.toastLines(gtx, ts, 400)
 	})
 	if allocs != 0 {
