@@ -72,3 +72,35 @@ func BenchmarkLexAll1MB(b *testing.B) {
 		syntax.NewHighlighter(asm.Lexer{}).LexAll(buf)
 	}
 }
+
+type bomText []string
+
+func (b bomText) Lines() int { return len(b) }
+func (b bomText) Line(i int, dst []byte) []byte {
+	return append(dst, b[i]...)
+}
+
+// TestBOMSkipped checks that a UTF-8 byte order mark at the file start does
+// not change the colours of the first line, and that the tokens keep their
+// offsets in the line with the mark.
+func TestBOMSkipped(t *testing.T) {
+	line := "start: lda #1 ; c"
+	plain := syntax.NewHighlighter(asm.Lexer{}).Line(bomText{line}, 0, nil)
+	got := syntax.NewHighlighter(asm.Lexer{}).Line(bomText{"\xEF\xBB\xBF" + line}, 0, nil)
+	if len(plain) == 0 || len(got) != len(plain) {
+		t.Fatalf("tokens: %v vs %v", got, plain)
+	}
+	for i := range plain {
+		w := plain[i]
+		w.Start += 3
+		w.End += 3
+		if got[i] != w {
+			t.Fatalf("token %d = %v, want %v", i, got[i], w)
+		}
+	}
+	// Only the first line of the file is special.
+	second := syntax.NewHighlighter(asm.Lexer{}).Line(bomText{"nop", "\xEF\xBB\xBF" + line}, 1, nil)
+	if len(second) == len(plain) && second[0].Start == 3 {
+		t.Fatal("BOM skipped on a later line")
+	}
+}
