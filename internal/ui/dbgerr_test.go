@@ -112,7 +112,7 @@ func TestRunAndApplyFailureTexts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := &state{tr: tr}
+		s := &state{tr: tr, keymap: ide.DefaultKeymap()}
 		build := tr.TF("status_build_error", map[string]any{"Err": ""})
 		run := s.describe(ide.Status{Kind: ide.KindError, Err: &ide.RunError{Err: fmt.Errorf("starting the program: %w", context.DeadlineExceeded)}})
 		if strings.HasPrefix(run, build) || !strings.Contains(run, tr.T("dbgerr_no_answer")) {
