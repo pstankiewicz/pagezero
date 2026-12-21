@@ -599,13 +599,21 @@ func (c *cmd) trustMessage(root string) string {
 	return c.TF("cli_trust", map[string]any{"Root": quote(MiddleEllipsis(root, 160))})
 }
 
+// unsafeRune reports C1 controls (U+009B is a one-character CSI of 8-bit
+// terminals), line and paragraph separators and the bidi controls, which can
+// change a terminal or make text look different from what it is.
+func unsafeRune(r rune) bool {
+	return r >= 0x80 && r <= 0x9f || r == 0x061C || r == 0x200E || r == 0x200F ||
+		r == 0x2028 || r == 0x2029 || r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069
+}
+
 // oneLine makes text from outside fit one line: line breaks and control
-// characters become blanks, and the text is cut after max bytes.
+// characters (C1 and bidi ones too) become blanks, and the text is cut after max bytes.
 func oneLine(s string, max int) string {
 	var b strings.Builder
 	space := false
 	for _, r := range s {
-		if r < ' ' || r == 0x7f {
+		if r < ' ' || r == 0x7f || unsafeRune(r) {
 			r = ' '
 		}
 		if r == ' ' {
