@@ -31,7 +31,7 @@ func (s *state) saveAsks(od *openDoc) bool {
 	args := map[string]any{"Name": name, "Target": target}
 	askLink := link && s.ws.Project != nil && od.linkOK != target && s.projectFile(path) && !s.projectHolds(target)
 	askRO := od.doc.ReadOnlyFile() && !od.roOK
-	askUndo := od.reloadAt > 0 && od.doc.Buf.UndoLen() < od.reloadAt
+	askUndo := od.reloadAt > 0 && od.doc.Buf.UndoPos() < od.reloadAt
 	n := 0
 	for _, b := range []bool{askLink, askRO, askUndo} {
 		if b {

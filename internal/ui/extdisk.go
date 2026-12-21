@@ -204,7 +204,7 @@ func (s *state) extCheckAll() {
 				if now.size > document.MaxSize {
 					continue
 				}
-				data, err := os.ReadFile(j.path)
+				data, err := fsutil.ReadRegular(j.path)
 				if err != nil {
 					continue
 				}
@@ -425,7 +425,7 @@ func (s *state) reloadDoc(od *openDoc, nt *buffer.Buffer, now fileSig, undoable 
 			before[i] = buffer.Sel{Anchor: at(before[i].Anchor), Head: at(before[i].Head)}
 		}
 		od.ed.SetCarets(before)
-		od.reloadAt = b.UndoLen() // Undo past this point brings back text the disk no longer has
+		od.reloadAt = b.UndoPos() // Undo past this point brings back text the disk no longer has
 	}
 	if !undoable || why != "" || wasNot {
 		b.ClearHistory()
@@ -485,7 +485,7 @@ func (s *state) extBlocksSave(od *openDoc) bool {
 		}
 		btns = append(btns,
 			modalBtn{label: s.tr.T("ext_save_newer_reload"), danger: true, act: func() {
-				if data, err := os.ReadFile(od.doc.Path); err == nil && s.hasDocument(od) {
+				if data, err := fsutil.ReadRegular(od.doc.Path); err == nil && s.hasDocument(od) {
 					kept := s.histKeeps(od)
 					s.histKeepBuffer(od, localhist.ActionDiscard)
 					if s.reloadDoc(od, buffer.New(data), statSig(od.doc.Path), true) {

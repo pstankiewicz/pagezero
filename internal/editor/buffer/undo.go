@@ -248,6 +248,11 @@ func (b *Buffer) Redo() (int, bool) {
 // of the Vim mode, for example).
 func (b *Buffer) UndoLen() int { return len(b.undo) }
 
+// UndoPos is UndoLen counted from the start of the buffer's life: it does not
+// shift when the oldest steps are dropped for size, so a position saved from
+// it still compares right after a trim.
+func (b *Buffer) UndoPos() int { return b.dropped + len(b.undo) }
+
 // RedoLen returns the number of undone steps that Redo can apply again.
 func (b *Buffer) RedoLen() int { return len(b.redo) }
 
@@ -334,6 +339,7 @@ func (b *Buffer) trimHistory() {
 		return
 	}
 	b.undo = append([]group(nil), b.undo[drop:]...)
+	b.dropped += drop
 	switch {
 	case b.clean >= drop:
 		b.clean -= drop

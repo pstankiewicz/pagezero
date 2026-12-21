@@ -52,6 +52,7 @@ type Buffer struct {
 	clean      int   // len(undo) at the last save; -1 when unreachable
 	undoBytes  int   // bytes of text held by the undo steps
 	trimmed    bool  // history steps were dropped (reported once)
+	dropped    int   // undo steps dropped for size since the buffer was made (never reset)
 	onTrim     func()
 	batch      int // depth of Batch calls
 	batchOpen  bool
