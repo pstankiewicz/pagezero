@@ -106,13 +106,10 @@ func (h *harness) press(name key.Name, mods key.Modifiers) {
 // waitFor runs frames until cond holds.
 func (h *harness) waitFor(what string, cond func() bool) {
 	h.t.Helper()
-	limit := 5 * time.Second
-	if raceEnabled {
-		// The race detector slows the in-process work (a Frame X-ray run, a
-		// flow graph) by an order of magnitude.
-		limit = 20 * time.Second
-	}
-	h.waitForWithin(limit, what, cond)
+	// A wait that succeeds costs nothing; only a failing one waits this long.
+	// The package runs about 1500 tests next to compile jobs, and the race
+	// detector slows in-process work by an order of magnitude.
+	h.waitForWithin(20*time.Second, what, cond)
 }
 
 // waitForWithin is waitFor with its own limit.
@@ -126,7 +123,7 @@ func (h *harness) waitForWithin(limit time.Duration, what string, cond func() bo
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
-	h.t.Fatalf("timed out waiting for %s; status %q busy=%v root=%v", what, h.s.status, h.s.prgp.busy, h.s.exp.root)
+	h.t.Fatalf("timed out after %v waiting for %q; status %q busy=%v root=%v goroutines=%d", limit, what, h.s.status, h.s.prgp.busy, h.s.exp.root, runtime.NumGoroutine())
 }
 
 // waitLoaded runs frames until the project the window was started with has
