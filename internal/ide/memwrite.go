@@ -66,7 +66,9 @@ func (c *Controller) RenameDebugFile(from, to string) {
 // through the binary monitor, without stopping the program for longer than
 // the write. The writes of one controller are done in the order they were
 // asked for, one at a time, in the background; it returns at once. The error
-// of a write that failed is in MemoryError.
+// of a write that failed is in MemoryError. Waiting writes to the same bytes
+// are merged (the last values win); when too many wait, the write is refused
+// with ErrWritesBusy.
 func (c *Controller) WriteMemory(addr uint16, data []byte) error {
 	if len(data) == 0 || int(addr)+len(data) > 0x10000 {
 		return fmt.Errorf("ide: write of %d bytes at $%04X does not fit", len(data), addr)
@@ -78,7 +80,10 @@ func (c *Controller) WriteMemory(addr uint16, data []byte) error {
 		return ErrNoSession
 	}
 	c.wmu.Lock()
-	c.wq = append(c.wq, memJob{addr: addr, data: append([]byte(nil), data...)})
+	if err := c.wq.add(addr, data); err != nil {
+		c.wmu.Unlock()
+		return err
+	}
 	start := !c.wrun
 	c.wrun = true
 	c.wmu.Unlock()
@@ -102,13 +107,12 @@ func (c *Controller) drainWrites() {
 	defer recoverQuietly()
 	for {
 		c.wmu.Lock()
-		if len(c.wq) == 0 {
+		job, ok := c.wq.next()
+		if !ok {
 			c.wrun = false
 			c.wmu.Unlock()
 			return
 		}
-		job := c.wq[0]
-		c.wq = c.wq[1:]
 		c.wmu.Unlock()
 
 		c.mu.Lock()

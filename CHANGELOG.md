@@ -33,6 +33,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The exact write count of the heat map no longer goes down after a byte is written more than 4,294,967,295 times (about 4.7 hours of a hot loop): VICE's 32-bit hit count is carried on in 64 bits, and the heat map shows and sums the full count.
 - When a new emulator (a reattach, or a restart by Apply Changes) refuses the exact write count of the heat map, the layer says so and tells you to turn Exact writes off and on, instead of standing still without a word. The counts so far stay.
 - Long debugger messages and logpoint lines are cut on a character boundary and end with an ellipsis, so a cut no longer leaves a broken character (a non-ASCII path in a long error).
+- Memory writes to the emulator (Memory panel edits, live edit of the graphics editors) are bounded while the emulator is busy: waiting writes to the same bytes are merged so the last value wins, and when 256 writes or 1 MB wait, a new edit is refused with a message that says to wait and try again.
+- Debugger errors at the bottom of the debug dock are sentences in your language that say what to do ("The emulator did not answer. Wait a moment and try again, or restart it with Build and Run.") instead of raw Go text; the debugger's own text is in the tooltip.
 - A panic in the DAP adapter's monitor goroutine no longer kills the adapter: it is logged, the client sees the error on its console and the program ends.
 - A closed debug session stops its event loop even while the launcher keeps the VICE connection open.
 - Checkpoint list calls no longer allocate a 4096-message buffer each: the answer grows to the size it needs.

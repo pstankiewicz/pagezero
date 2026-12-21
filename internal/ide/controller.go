@@ -586,7 +586,7 @@ type Controller struct {
 
 	// The queue of memory writes (see WriteMemory).
 	wmu  sync.Mutex
-	wq   []memJob
+	wq   memQueue
 	wrun bool
 	werr error
 

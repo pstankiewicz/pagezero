@@ -466,7 +466,7 @@ func (s *Session) hold(ctx context.Context) (release func(), err error) {
 		if attempt >= 20 {
 			s.wantHold = false
 			s.mu.Unlock()
-			return noop, errors.New("debugger: VICE does not stop")
+			return noop, ErrNoHalt
 		}
 		s.wantHold = true
 		wake := s.haltWake

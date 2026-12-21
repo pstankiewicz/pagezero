@@ -742,6 +742,13 @@ func (s *state) layoutPrompt(pp *dockPainter, gtx layout.Context, y, width int) 
 	if !p.active {
 		if msg := s.dbgMessage(); msg != "" {
 			pp.text(gtx.Dp(8), y, width-gtx.Dp(16), msg, tok().TextSecondary)
+			if tip := s.dbgErrTip(msg); tip != "" {
+				// The sentence is shown; the debugger's own text is one
+				// hover away (and read out with the row).
+				r := image.Rect(0, y, width, y+d.rowH)
+				s.dockTip(pp, r.Add(pp.org), d.mouse.In(r.Add(pp.org)), tip)
+				semOnly(gtx, r.Add(pp.org), sem{label: msg, desc: tip})
+			}
 		}
 		return
 	}

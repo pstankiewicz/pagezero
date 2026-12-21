@@ -114,8 +114,12 @@ type DebugStatus struct {
 	// and after the user changed a register or memory.
 	Gen   uint64
 	Basic bool   // a BASIC program: stepping goes by BASIC line
-	Err   string // the last problem a command ran into, for the status bar
-	Logs  int    // number of logpoint lines so far
+	Err   string // the last problem a command ran into, raw (clipped), for a tooltip and MCP
+	// ErrKey is the id of the translated sentence for Err (debugErrKey);
+	// ErrCause is the error itself. Both are empty with Err.
+	ErrKey   string
+	ErrCause error
+	Logs     int // number of logpoint lines so far
 	// Stops are the interrupt entries the program stops at.
 	Stops debugger.InterruptStops
 	// Timing is the video timing the cycle counts are converted with.
@@ -149,7 +153,7 @@ type Debug struct {
 	notify func() // the controller publishes the new status
 
 	wmu     sync.Mutex // the memory writes wait here, in the order they were asked for
-	wqueue  []func(ctx context.Context) error
+	wqueue  memQueue
 	wactive bool
 
 	mu         sync.Mutex
@@ -157,6 +161,8 @@ type Debug struct {
 	stop       *debugger.Stop
 	gen        uint64
 	err        string
+	errKey     string
+	errCause   error
 	logs       []string
 	logTotal   uint64 // logpoint lines ever written (logs keeps the newest)
 	closed     bool
@@ -220,7 +226,7 @@ func (d *Debug) Status() DebugStatus {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	ds := DebugStatus{
-		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs), Stops: d.stops,
+		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, ErrKey: d.errKey, ErrCause: d.errCause, Logs: len(d.logs), Stops: d.stops,
 		Timing: d.timing, Measure: d.meas,
 		Profile: d.profileStateLocked(), Timeline: d.timelineStateLocked(), Coverage: d.coverageStateLocked(), VIC: d.vicStateLocked(),
 		RewindErr: d.rwErr,
@@ -273,7 +279,7 @@ func (d *Debug) events() {
 			d.gen++
 		case debugger.EventResumed:
 			d.state = debugger.Running
-			d.err = ""
+			d.setErrLocked(nil)
 			d.rwErr = nil
 		case debugger.EventExited:
 			d.state = debugger.Exited
@@ -286,7 +292,7 @@ func (d *Debug) events() {
 			}
 		case debugger.EventError:
 			if ev.Err != nil {
-				d.err = clip(ev.Err.Error())
+				d.setErrLocked(ev.Err)
 			}
 		}
 		temp := d.temp
@@ -347,9 +353,26 @@ func (d *Debug) fail(err error) {
 		return
 	}
 	d.mu.Lock()
-	d.err = clip(err.Error())
+	d.setErrLocked(err)
 	d.mu.Unlock()
 	d.notify()
+}
+
+// setErrLocked records the problem for the status: the raw text, clipped,
+// and the sentence it maps to; nil clears it. The caller holds d.mu.
+func (d *Debug) setErrLocked(err error) {
+	if err == nil {
+		d.err, d.errKey, d.errCause = "", "", nil
+		return
+	}
+	d.err, d.errKey, d.errCause = clip(err.Error()), debugErrKey(err), err
+}
+
+// lastErr is the error the status shows, or nil.
+func (d *Debug) lastErr() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.errCause
 }
 
 // do runs f in the background with a timeout; a failure goes to the status.
@@ -366,11 +389,17 @@ func (d *Debug) do(f func(ctx context.Context) error) {
 	}()
 }
 
-// doOrdered is do for calls that must reach the machine in the order they
-// were made (memory writes): one goroutine takes them one after the other.
-func (d *Debug) doOrdered(f func(ctx context.Context) error) {
+// writeOrdered queues a memory write; one goroutine takes the writes one
+// after the other, so they reach the machine in the order they were made.
+// Waiting writes to the same bytes are merged (the last values win); a write
+// that does not fit in the queue is refused and the status says so.
+func (d *Debug) writeOrdered(addr uint16, data []byte) {
 	d.wmu.Lock()
-	d.wqueue = append(d.wqueue, f)
+	if err := d.wqueue.add(addr, data); err != nil {
+		d.wmu.Unlock()
+		d.fail(err)
+		return
+	}
 	start := !d.wactive
 	d.wactive = true
 	d.wmu.Unlock()
@@ -380,13 +409,12 @@ func (d *Debug) doOrdered(f func(ctx context.Context) error) {
 	go func() {
 		for {
 			d.wmu.Lock()
-			if len(d.wqueue) == 0 {
+			job, ok := d.wqueue.next()
+			if !ok {
 				d.wactive = false
 				d.wmu.Unlock()
 				return
 			}
-			next := d.wqueue[0]
-			d.wqueue = d.wqueue[1:]
 			d.wmu.Unlock()
 			func() {
 				defer func() {
@@ -396,7 +424,7 @@ func (d *Debug) doOrdered(f func(ctx context.Context) error) {
 				}()
 				ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 				defer cancel()
-				d.fail(next(ctx))
+				d.fail(d.writeJob(ctx, job))
 			}()
 		}
 	}()
@@ -584,18 +612,22 @@ func (d *Debug) SetRegister(name string, value uint16) {
 
 // WriteMemory writes bytes at addr in the CPU's view of memory.
 func (d *Debug) WriteMemory(addr uint16, data []byte) {
-	data = append([]byte(nil), data...)
-	d.doOrdered(func(ctx context.Context) error {
-		err := d.sess.WriteMemory(ctx, debugger.BankCPU, addr, data)
-		d.mu.Lock()
-		d.gen++ // the panels read again, also after a failure: they show what is there
-		d.mu.Unlock()
-		d.notify()
-		if err != nil {
-			return fmt.Errorf("write $%04X: %w", addr, err)
-		}
-		return nil
-	})
+	if len(data) == 0 || int(addr)+len(data) > 0x10000 {
+		return
+	}
+	d.writeOrdered(addr, data)
+}
+
+func (d *Debug) writeJob(ctx context.Context, job memJob) error {
+	err := d.sess.WriteMemory(ctx, debugger.BankCPU, job.addr, job.data)
+	d.mu.Lock()
+	d.gen++ // the panels read again, also after a failure: they show what is there
+	d.mu.Unlock()
+	d.notify()
+	if err != nil {
+		return fmt.Errorf("write $%04X: %w", job.addr, err)
+	}
+	return nil
 }
 
 // ---- breakpoints ----

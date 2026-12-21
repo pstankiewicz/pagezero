@@ -17,6 +17,10 @@ const MaxWriteCountBytes = 64
 // large.
 var ErrWriteCountRange = errors.New("debugger: the range to count writes in is invalid")
 
+// ErrWriteCountDropped wraps the error of a write count that a new VICE
+// refused (see Rebind): the count is gone.
+var ErrWriteCountDropped = errors.New("debugger: the new emulator refused the write count")
+
 // writeCount is the exact write counter: one non-stopping store checkpoint
 // for each byte of the range. VICE counts the hits of a checkpoint whether
 // or not it stops the CPU, so the counts are read back from the checkpoints.
@@ -258,6 +262,6 @@ func (s *Session) reinstallWriteCount(ctx context.Context, c *binmon.Client) {
 		s.mu.Lock()
 		s.wc = nil
 		s.mu.Unlock()
-		s.report(err)
+		s.report(fmt.Errorf("%w: %w", ErrWriteCountDropped, err))
 	}
 }
