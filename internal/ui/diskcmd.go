@@ -38,6 +38,8 @@ func (s *state) diskErr(err error) string {
 	switch {
 	case errors.Is(err, disk.ErrReadOnly), errors.Is(err, disk.ErrPartition):
 		return s.tr.T("disk_err_readonly")
+	case errors.Is(err, disk.ErrNameChar):
+		return s.tr.T("disk_err_name_char")
 	case errors.Is(err, disk.ErrNotExportable):
 		return s.tr.T("disk_err_not_exportable")
 	case errors.Is(err, disk.ErrNoEntry):
@@ -224,6 +226,9 @@ func (s *state) diskRename(t *diskTab) {
 	}
 	s.ask(s.tr.T("disk_prompt_rename"), disk.FormatName(e.Name), nil, func(text string) {
 		name, err := disk.ParseName(text)
+		if err == nil {
+			err = disk.CheckFileName(name)
+		}
 		if err == nil && t.tape != nil {
 			err = t.editTape(func(tp *disk.Tape) error { return tp.Rename(e.Index, name) })
 		} else if err == nil {

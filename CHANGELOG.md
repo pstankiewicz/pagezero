@@ -38,6 +38,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Run in x16emu: a comma in the program path no longer breaks `-prg` (x16emu reads text after a comma as a load address). The path is made relative to the project folder; when that is not enough, the status says what to change.
+- SD card copy and TeensyROM: Polish and other Latin letters in a program name become ASCII (zolw.prg, not w.prg). A name that was cut or lost letters gets a short ~hash, so two programs never share one file. The replace question names the source file.
+- Open .prg as Project: a line break or other control character in the file name can no longer add lines to the imported src/main.asm or README.
+- Disk editor: renaming a file or making a REL file refuses names with , * ? or : (LOAD cannot use them), with a message that says why.
 - Assembler: a run of a million `-` or `+` signs in an expression no longer takes minutes (it was quadratic); expressions nested deeper than 5000 levels get an error.
 - Assembler: an unterminated string gives one error, not two; no misleading "did not settle" error after an undefined symbol; `stz` and other 65C02 mnemonics on the 6502 say they need the 65C02; diagnostics are sorted by position.
 - Assembler: a warning for `jmp ($xxFF)` on the NMOS 6502, whose indirect jump reads the high byte from the start of the same page.

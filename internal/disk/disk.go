@@ -55,6 +55,7 @@ var (
 	ErrBadTracks  = errors.New("tracks must be 35 or 40")
 	ErrDuplicate  = errors.New("duplicate file name")
 	ErrEmptyName  = errors.New("name is empty")
+	ErrNameChar   = errors.New("file name: LOAD cannot use , * ? : in a name")
 	ErrNameLength = errors.New("name is longer than 16 characters")
 	ErrIDLength   = errors.New("disk ID: must be two characters")
 )
