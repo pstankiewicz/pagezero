@@ -118,7 +118,7 @@ func TestAsmTestMessagesInPolish(t *testing.T) {
 		{Test: test, Status: asmtest.Fail, Cycles: 9, Mismatches: []asmtest.Mismatch{{What: "A", Got: "$01", Want: "$02"}, {What: "cycles", Got: "9", Want: "<= 4"}}},
 	}
 	for _, c := range []string{asmtest.CodeLimit, asmtest.CodeJam, asmtest.CodeBRK, asmtest.CodeEmpty, asmtest.CodeLabel,
-		asmtest.CodeAmbiguous, asmtest.CodeRange, asmtest.CodeCanceled} {
+		asmtest.CodeAmbiguous, asmtest.CodeRange, asmtest.CodeCanceled, asmtest.CodeBudget} {
 		results = append(results, asmtest.Result{Test: test, Status: asmtest.Error, Code: c, Args: []string{"$1000", "$02"}})
 	}
 	results = append(results, asmtest.Result{Test: test, Status: asmtest.NeedsROM, Code: asmtest.CodeROM, Args: []string{"$FFD2", "KERNAL"}})

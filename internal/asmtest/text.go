@@ -89,6 +89,9 @@ func Message(tr Translator, p toolchain.Diagnostic) (string, bool) {
 	case CodeRange:
 		d["Text"], d["Num"] = arg(1), arg(2)
 		return tr.TF("t65_range", d), true
+	case CodeBudget:
+		d["Total"] = arg(1)
+		return tr.TF("t65_budget", d), true
 	case CodeCanceled:
 		return tr.TF("t65_canceled", d), true
 	}
