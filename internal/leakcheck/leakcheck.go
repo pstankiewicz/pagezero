@@ -175,8 +175,15 @@ func VerifyTestMain(m *testing.M, allow ...string) {
 			code = 1
 		}
 	}
+	for _, f := range AtExit {
+		f()
+	}
 	os.Exit(code)
 }
+
+// AtExit lists functions VerifyTestMain calls before it exits; the test
+// environment package adds the removal of its temporary folder here.
+var AtExit []func()
 
 // Sample is what a soak test watches between cycles.
 type Sample struct {
