@@ -40,3 +40,40 @@ func TestDiagnosticColumnCountsBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestOneMistakeOneError(t *testing.T) {
+	r := one(t, ACME, "* = $1000\n!text \"abc\n")
+	if n := len(r.Diagnostics); n != 1 || r.Diagnostics[0].Message != "unterminated string" {
+		t.Fatalf("want one unterminated string error:\n%s", diagText(r))
+	}
+}
+
+func TestNoSettleErrorAfterUndefinedSymbol(t *testing.T) {
+	for _, src := range []string{"* = $1000\na = a+1\n", "* = $1000\na = b\nb = a\n"} {
+		r := one(t, ACME, src)
+		if r.OK() || strings.Contains(diagText(r), "did not settle") {
+			t.Fatalf("%q:\n%s", src, diagText(r))
+		}
+	}
+}
+
+func TestStzOnNMOSNamesTheCPU(t *testing.T) {
+	r := one(t, ACME, "* = $1000\n stz $10\n")
+	if r.OK() || !strings.Contains(diagText(r), "needs the 65C02") || strings.Contains(diagText(r), "syntax error") {
+		t.Fatalf("diagnostics:\n%s", diagText(r))
+	}
+}
+
+func TestDiagnosticsSortedByPosition(t *testing.T) {
+	r := one(t, ACME, "* = $1000\n lda #$1234\n sta undefined1\n lda #$5678\n")
+	last := 0
+	for _, d := range r.Diagnostics {
+		if d.Line < last {
+			t.Fatalf("not sorted:\n%s", diagText(r))
+		}
+		last = d.Line
+	}
+	if len(r.Diagnostics) < 2 {
+		t.Fatalf("diagnostics:\n%s", diagText(r))
+	}
+}
