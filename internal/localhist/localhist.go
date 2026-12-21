@@ -39,11 +39,14 @@ const (
 	ActionDiscard Action = "discard"
 	ActionRestore Action = "restore"
 	ActionOutside Action = "outside" // the file as another program wrote it
+	// ActionRebuilt marks a version found again from its blob when the index
+	// was lost: what made it is not known.
+	ActionRebuilt Action = "rebuilt"
 )
 
 func (a Action) valid() bool {
 	switch a {
-	case ActionSave, ActionReplace, ActionRename, ActionDiscard, ActionRestore, ActionOutside:
+	case ActionSave, ActionReplace, ActionRename, ActionDiscard, ActionRestore, ActionOutside, ActionRebuilt:
 		return true
 	}
 	return false
@@ -188,13 +191,19 @@ func validHash(h string) bool {
 	return true
 }
 
+// looksBinary is the one test for "not text": a NUL in the first bytes. The
+// save path and the rebuild from blobs both use it.
+func looksBinary(data []byte) bool {
+	return bytes.IndexByte(data[:min(len(data), binarySniffLen)], 0) >= 0
+}
+
 // Skip says why content is not kept: "" when it is. A binary file (a NUL in
 // the first bytes) and a file over MaxFileBytes are not.
 func Skip(data []byte) string {
 	if len(data) > MaxFileBytes {
 		return "size"
 	}
-	if bytes.IndexByte(data[:min(len(data), binarySniffLen)], 0) >= 0 {
+	if looksBinary(data) {
 		return "binary"
 	}
 	return ""
@@ -272,7 +281,7 @@ func (s *Store) AddSafe(key, name string, data []byte, a Action) bool {
 	if s == nil || s.dir == "" || !validKey(key) || len(data) > MaxFileBytes {
 		return false
 	}
-	binary := bytes.IndexByte(data[:min(len(data), binarySniffLen)], 0) >= 0
+	binary := looksBinary(data)
 	if !binary && Skip(data) != "" {
 		return false
 	}
@@ -425,17 +434,14 @@ func dropUnreferenced(dir string, idx *diskIndex) int64 {
 // those whose blob is gone.
 func (s *Store) loadIndexLocked(dir string) *diskIndex {
 	idx := &diskIndex{V: indexVersion}
-	f, err := os.Open(filepath.Join(dir, indexName))
+	data, err := readIndexFile(filepath.Join(dir, indexName))
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			// Nothing was damaged, but blobs may remain without their index.
-			return s.rebuildFromBlobsLocked(dir, false)
-		}
-		return s.rebuildIndexLocked(dir)
+		// Nothing was damaged: the index is missing, or could not be read
+		// right now (too many open files, a busy disk). A good index must
+		// not be set aside for that, so it is left where it is.
+		return s.rebuildFromBlobsLocked(dir, false)
 	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxIndexBytes+1))
-	if err != nil || len(data) > maxIndexBytes {
+	if len(data) > maxIndexBytes {
 		return s.rebuildIndexLocked(dir)
 	}
 	var in diskIndex
@@ -469,6 +475,29 @@ func (s *Store) loadIndexLocked(dir string) *diskIndex {
 		}
 	}
 	return idx
+}
+
+// readIndexFile reads an index file. A missing file is an error at once; any
+// other error (EMFILE under load, a sharing violation on Windows) is tried
+// three times first.
+func readIndexFile(p string) ([]byte, error) {
+	var err error
+	for i := 0; i < 3; i++ {
+		var f *os.File
+		if f, err = os.Open(p); err == nil {
+			var data []byte
+			data, err = io.ReadAll(io.LimitReader(f, maxIndexBytes+1))
+			f.Close()
+			if err == nil {
+				return data, nil
+			}
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return nil, err
 }
 
 // rebuildIndexLocked is the answer to an index that exists but cannot be
@@ -519,7 +548,7 @@ func (s *Store) rebuildFromBlobsLocked(dir string, damaged bool) *diskIndex {
 		if t <= 0 || t > 1<<40 {
 			t = 1
 		}
-		idx.Versions = append(idx.Versions, diskVersion{T: t, H: h, N: len(data), A: ActionSave, B: bytes.IndexByte(data[:min(len(data), binarySniffLen)], 0) >= 0})
+		idx.Versions = append(idx.Versions, diskVersion{T: t, H: h, N: len(data), A: ActionRebuilt, B: looksBinary(data)})
 	}
 	sort.Slice(idx.Versions, func(i, j int) bool {
 		a, b := idx.Versions[i], idx.Versions[j]
