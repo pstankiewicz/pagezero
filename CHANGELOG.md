@@ -19,6 +19,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- A FIFO in a project no longer hangs the MCP server or the language server: `read_file`, `write_file` and the LSP file reader open only regular files. `write_file` reads at most 64 KiB of the old file, and `pagezero mcp` returns after a cancel even when a call is stuck. A last input line that is one byte over the limit is refused.
+- Diagnostic codes from a language server are cut on a character boundary and lose invalid UTF-8 and control characters.
+- Security: the editor's git gutter uses the same cleaned environment as the git panel (`GIT_DIR` and friends are dropped). Every read-only git call of the IDE runs with `core.fsmonitor=false`, no hooks (`core.hooksPath` points at nothing), `--no-ext-diff` and `--no-textconv`, from one shared package. Commit, pull and the other commands you start keep normal git behaviour.
+- Tool archives: entry names with a colon (NTFS streams), Windows device names (CON, NUL, COM1 and so on, with any extension) and names that end in a dot or a space are refused.
+- MEGA65: right after Xemu starts, the monitor port must answer the register command like Xemu; otherwise the launch fails with a clear message. New fuzz targets for archive unpacking, git tag, stash and commit parsers and the gutter diff.
 - Security: a `prog8c` jar named by a target in `pagezero.toml` is Java code of the project, so it now runs only in a trusted folder (like KickAssembler); the message says how to trust the folder. A jar set in the Tools window is not gated. No other project field names a program or a jar.
 - A FIFO (named pipe) in a project can no longer hang a build, the include scan, the LSP or a debug-info load: project files are opened through one helper that refuses anything but a regular file before opening and never blocks.
 - A Forth, Logo, COMAL or Pascal target (it writes a `.d64`) is refused as a program of a disk, tape or cartridge target, with a message, instead of failing later with a size error.
