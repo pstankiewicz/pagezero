@@ -2,9 +2,13 @@ package kit
 
 import (
 	"image"
+	"sync"
 
+	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/text"
+	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 )
@@ -13,9 +17,41 @@ import (
 // line of text got.
 var LineBoxSpy func(field, line image.Rectangle)
 
+// lineKey is what a line's height depends on.
+type lineKey struct {
+	shaper *text.Shaper
+	font   font.Font
+	size   unit.Sp
+	lh     unit.Sp
+	scale  float32
+	px     float32
+}
+
+var (
+	lineMu    sync.Mutex
+	lineCache = map[lineKey]int{}
+)
+
 // LineHeight is the height of one line of the editor style m, in pixels: the
-// height Gio's editor gives a single line.
+// height Gio's editor gives a single line. It is measured once for each
+// font, size and scale, so a field costs no allocation per frame.
 func LineHeight(gtx layout.Context, th *material.Theme, m material.EditorStyle) int {
+	k := lineKey{th.Shaper, m.Font, m.TextSize, m.LineHeight, m.LineHeightScale, gtx.Metric.PxPerSp}
+	lineMu.Lock()
+	h, ok := lineCache[k]
+	lineMu.Unlock()
+	if ok {
+		return h
+	}
+	if h = measureLine(gtx, th, m); len(lineCache) < 256 {
+		lineMu.Lock()
+		lineCache[k] = h
+		lineMu.Unlock()
+	}
+	return h
+}
+
+func measureLine(gtx layout.Context, th *material.Theme, m material.EditorStyle) int {
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
 	col := op.Record(gtx.Ops)
