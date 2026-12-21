@@ -47,10 +47,7 @@ func WarningText(w Warning) string {
 // readme is the README.md of an imported project.
 func readme(p *Project, o Options) string {
 	var b strings.Builder
-	src := o.Source
-	if src == "" {
-		src = "a program file"
-	}
+	src := cleanSource(o.Source)
 	fmt.Fprintf(&b, "# %s\n\n", p.Name)
 	fmt.Fprintf(&b, "This project was made by PageZero (File > Open .prg as Project) from `%s`: %d bytes, loads at $%04X, CRC-32 %08X.\n", src, p.Size, p.Load, p.CRC)
 	b.WriteString("The program file itself is not part of the project.\n\n")

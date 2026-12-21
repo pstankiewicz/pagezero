@@ -332,10 +332,7 @@ func Convert(prg []byte, o Options) (*Project, error) {
 
 // header writes the comment lines, the include, the CPU and the origin.
 func (r *renderer) header(p *Project, o Options, prof machine.Profile, bl basicLines, isBasic bool) {
-	src := o.Source
-	if src == "" {
-		src = "a program file"
-	}
+	src := cleanSource(o.Source)
 	r.line("; Imported from %s by PageZero: %d bytes, loads at $%04x.", src, p.Size, p.Load)
 	r.line("; Which bytes are code was found by following the program from its")
 	r.line("; entry points; everything else is data. See README.md.")
@@ -363,4 +360,33 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// maxSource is the longest file name written into generated text.
+const maxSource = 100
+
+// cleanSource makes the name of the program file safe to write into a
+// comment line or a Markdown code span: control characters, line separators
+// and backticks become "_", and the length is capped. Unix file names may
+// hold a line break, which would otherwise start a new line of the source.
+func cleanSource(s string) string {
+	if s == "" {
+		return "a program file"
+	}
+	var b strings.Builder
+	n := 0
+	for _, r := range s {
+		if n >= maxSource {
+			b.WriteString("...")
+			break
+		}
+		switch {
+		case r < 0x20, r == 0x7f, r >= 0x80 && r < 0xa0, r == 0x2028, r == 0x2029, r == '`', r == 0xfffd:
+			b.WriteByte('_')
+		default:
+			b.WriteRune(r)
+		}
+		n++
+	}
+	return b.String()
 }
