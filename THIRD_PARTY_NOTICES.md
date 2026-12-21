@@ -466,6 +466,26 @@ The pattern matcher and `string.format` of the sandbox
 Lua.org, PUC-Rio, under the same MIT terms as above (with that copyright
 line). The port adds a depth limit, a deadline check and size limits.
 
+## AppImage runtime (Linux release files)
+
+Each `pagezero-<version>-linux-{x86_64,aarch64}.AppImage` starts with the
+AppImage **type-2 runtime** (https://github.com/AppImage/type2-runtime, release
+`20251108`, `runtime-x86_64` and `runtime-aarch64`), copied unchanged into the
+file at the start of the build; the PageZero files follow it as a SquashFS
+image. The runtime is a small program that mounts the image (through FUSE) or
+unpacks it, then runs `AppRun`. The release tool downloads it at the pinned
+version and checks its SHA-256 before use (`tools/release/appimage.go`,
+`docs/release.md`); it is not stored in this repository. The image is built
+with **appimagetool 1.9.1** (https://github.com/AppImage/appimagetool); that
+program is only a build tool and is not shipped.
+
+Licence: the type-2 runtime project is published under the MIT licence. It is
+a statically linked program, and according to its upstream documentation it
+contains squashfuse (BSD-2-Clause) and libfuse (LGPL-2.1) code, among other
+small libraries; their licences are in the upstream repository and apply to
+that part of each AppImage. PageZero does not modify any of it. The source of
+every part is available from the upstream release page named above.
+
 ## Go modules and embedded fonts
 
 The binary links Go modules (Gio, BurntSushi/toml, go-i18n, golang.org/x/*,
