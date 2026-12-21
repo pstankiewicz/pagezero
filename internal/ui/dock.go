@@ -255,14 +255,15 @@ func (d *debugUI) take() *ide.Snapshot {
 
 // dockPainter draws text on the dock's grid.
 type dockPainter struct {
-	gtx  layout.Context
-	th   *material.Theme
-	d    *debugUI
-	size unit.Sp
-	org  image.Point     // the origin of the area being drawn, in dock coordinates
-	maxW int             // the width of the area being drawn; 0 means no limit
-	lit  image.Rectangle // the selected list row, in the area's coordinates
-	lit2 image.Rectangle // a second row with the selection colour (the PC row)
+	gtx   layout.Context
+	th    *material.Theme
+	d     *debugUI
+	size  unit.Sp
+	org   image.Point     // the origin of the area being drawn, in dock coordinates
+	maxW  int             // the width of the area being drawn; 0 means no limit
+	lit   image.Rectangle // the selected list row, in the area's coordinates
+	lit2  image.Rectangle // a second row with the selection colour
+	litPC image.Rectangle // the row of the program counter (PCRow fill)
 }
 
 // at returns a painter for a sub-area of the dock whose top left is org.
@@ -302,6 +303,8 @@ func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 	}
 	if y >= p.lit.Min.Y && y < p.lit.Max.Y || y >= p.lit2.Min.Y && y < p.lit2.Max.Y {
 		c = tok().OnSelection(c) // text on the selected row keeps its contrast
+	} else if y >= p.litPC.Min.Y && y < p.litPC.Max.Y {
+		c = tok().OnPCRow(c)
 	}
 	lb := material.Label(p.th, p.size, s)
 	lb.Color, lb.MaxLines = c, 1

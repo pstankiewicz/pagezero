@@ -17,6 +17,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Disassembly: the program counter row has its own tint (a new `PCRow` token in every theme, checked for contrast), a bar on its left and a screen reader label, so it no longer looks like the keyboard selection.
 - The local history switch is read under the history lock: the Git worker no longer races with applying the settings.
 - The "directory is full" build message names the real limit of the image: 144 entries on a D64 or D71, 296 on a D81 (it said 144 for every type).
 - A failed disk or tape build keeps the last good image instead of deleting it, and packing one file (packer comparison) keeps the old output when the packer fails; both write a temporary file and rename it on success.

@@ -86,3 +86,8 @@ func ensure(fg color.NRGBA, ratio float64, dark bool, bgs ...color.NRGBA) color.
 func (t *Theme) OnSelection(c color.NRGBA) color.NRGBA {
 	return ensure(c, AABody, t.Dark, t.Selection)
 }
+
+// OnPCRow is OnSelection for the row of the program counter (PCRow).
+func (t *Theme) OnPCRow(c color.NRGBA) color.NRGBA {
+	return ensure(c, AABody, t.Dark, t.PCRow)
+}

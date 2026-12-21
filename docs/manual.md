@@ -5224,7 +5224,7 @@ also in the next session and after a restart.
 | Registers | the register cards, for a dock too narrow for the registers column (below) |
 | Call stack | JSR return addresses mapped to labels and C functions; a double click or Enter on a row shows its source or bytes, `Measure` measures the routine of a row |
 | History, Profiler, Coverage (lists) | a click selects a row; a double click or Enter goes to its source or bytes. A new stop clears the selection of these lists and of the Call stack, and Enter scrolls a selected row that is out of view into view before it acts |
-| Disassembly | from PC, with source lines and labels |
+| Disassembly | from PC, with source lines and labels. The row of the program counter has an orange tint, a bar on its left and the `>` mark; the row the keyboard is on has the usual selection fill, so the two can be told apart (a screen reader says "Program counter" on the PC row) |
 | Memory | hex and PETSCII/screen code, editing bytes in place, changes since the last stop |
 | I/O | registers of VIC-II, SID, CIA 1 and 2 and `$01`, broken down into bits |
 | Screen | the C64 screen rendered from memory at the stop, with sprites and border |

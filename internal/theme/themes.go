@@ -147,6 +147,15 @@ func build(s spec) *Theme {
 	t.Changed, t.Symbol = t.Hue.Orange, t.Hue.Yellow
 	// Changed values sit on a tint of their own colour (ChangedTint).
 	t.Changed = ensure(t.Changed, AABody, s.dark, Mix(t.Overlay, t.Hue.Orange, 0.12))
+	// The row of the program counter (the disassembly) sits on a tint of the
+	// orange, so it never looks like a selected row. Text stays AA on it: the
+	// tint is weakened until it does.
+	for a := 0.2; ; a -= 0.02 {
+		t.PCRow = Mix(t.Base, t.Hue.Orange, a)
+		if a <= 0.04 || Contrast(t.Text, t.PCRow) >= AABody {
+			break
+		}
+	}
 	t.StatusDebug = statusDebug(t, rgb(s.orange))
 
 	// The editor.
