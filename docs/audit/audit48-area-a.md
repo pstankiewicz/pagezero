@@ -2,7 +2,7 @@
 
 Branch f76-audit-a from f28-int (3c0d5615). Read-only audit. Files read: internal/ide/controller.go (run, lines 754-1275), hotreload.go, snapshot.go, mega65run.go, profile.go, coverage.go, vicline.go (CaptureVICFrame), heatgfx.go (HeatReset); internal/debugger/run.go (Pause, Continue, SaveSnapshot, LoadSnapshot), session.go (hold, releaseFunc), profile.go; internal/ui/vice.go, dock_rewind.go, dock_panels.go, dock_heatgfx.go, coverage.go, profile.go (how errors are shown). One temporary probe test (zz_probe48a_pause_test.go in internal/debugger, deleted before this commit). Format: docs/audit/audit47-area-a.md. Items already in audit 47 (A47-P1 `Debug.fail`, clip, queues) are not repeated.
 
-`go test -race -count=1 ./internal/ide/ ./internal/debugger/`: see "Race run" at the end.
+`go test -race -count=1 ./internal/ide/ ./internal/debugger/`: passed (ide 116 s, debugger 105 s): no data race found by the existing tests.
 
 ## Totals
 
