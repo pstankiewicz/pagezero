@@ -5658,7 +5658,7 @@ import_n_cbm_machine = "machine {{.A}} is not supported by PageZero, c64 assumed
 import_n_cbm_syntax = "the source is written for the CBM prg Studio assembler, whose syntax differs from ACME and the others: it needs porting before it builds with PageZero"
 import_n_cbm_sources = "{{.A}} as sources, in the build order of the project"
 import_n_cbm_basic = "BASIC file {{.A}} as the target source"
-import_n_cbm_start = "start address {{.A}} is not mapped (set it with * = in the source)"
+import_n_cbm_start = "start address {{.A}} is not mapped (set it with *= in the source)"
 import_n_cbm_skip = "build events, d64/cartridge/auto-launch settings and breakpoints of the project are not imported"
 import_n_cbm_charset = "CBM prg Studio character set: PageZero cannot read it, export the characters from CBM prg Studio"
 import_n_cbm_sprites = "CBM prg Studio sprites: PageZero cannot read it, export the sprites from CBM prg Studio"

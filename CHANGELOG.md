@@ -12,143 +12,112 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
-- Music panel: tune rows, effect parameter rows and effect names have roles, labels and a selected state for screen readers, like the tabs and action buttons.
+- Music panel: tabs, action buttons, tune rows, effect parameter rows and effect names have roles, labels and a selected state for screen readers. The focused panel has a visible ring. Closing the panel with Escape while the Effects bank is unsaved says so in the status line (the edits are kept).
 - Local history: a version recovered from its file after the index was lost keeps its Binary mark and is labelled "Recovered". An index that is only unreadable for a moment (too many open files) is retried and no longer set aside as damaged.
 - The missing-VICE bar has a screen reader label. When there is no settings folder, a Run that finds no VICE says that settings cannot be saved.
-- Themes: Accent, Error, Warning, OK, Info, Changed and the other semantic colours now keep AA contrast (4.5) on the hover and pressed fills in every theme; TestContrast covers those pairs.
+- Themes: Accent, Error, Warning, OK, Info, Changed and the other semantic colours keep AA contrast (4.5) on the hover and pressed fills in every theme.
 - Settings: every row has a one-line description, shown under the rows for the chosen row and as a tooltip. VICE options say they apply when VICE starts next (or after a restart). A key that cannot save says why (file still loading, no settings folder) instead of doing nothing.
 - Tools path box and Locate accept a macOS .app bundle (the program inside it is saved); a leading ~ is expanded, %NAME% and $HOME get their own message, and every path refusal says what to do next. New Project: a missing folder is named, with how to go on.
-- Tools window: the "Problem:" line is a translated sentence with the next step (for example "Choose the program itself, not its folder"). The raw error or program output is in a tooltip, capped; a Go error is never shown as the sentence.
+- Tools window: the "Problem:" line is a translated sentence with the next step (for example "Choose the program itself, not its folder"). The raw error or program output is in a tooltip, shortened.
 - A settings file that cannot be read now says so, with its path, instead of "Cannot build". The heat map Reset button is off during a coverage run and says why.
-- Tests: the SID player null-device test waits on the frame counter and no longer fails on a loaded machine; local history `Adopt` has a race test; idle-detection loops wait 20 s.
-- Explorer: a folder listing asked for while another listing of the same folder runs is no longer dropped; it runs once more afterwards, so a folder never misses a file written meanwhile (for example after dragging several entries out of a disk image).
 - Local history: the key of a file ignores case on macOS and Windows, so `Foo.asm` and `foo.asm` share one history. Histories kept under the old keys are merged into the new one the first time a file is used (nothing is lost). A rename that changes only the case keeps the history and updates its name.
 - The foreign import report (IMPORT.md) and its notes are translated (English and Polish, with Polish plurals). The warning toast of an import names the first warning, and "1 warning" is no longer "1 warnings".
-- Music panel: the tabs and action buttons have roles and labels for screen readers, the focused panel has a visible ring, and closing the panel with Escape while the Effects bank is unsaved says so in the status line (the edits are kept).
-- Tests: flaky waits fixed (explorer drag test, variable tabs keyboard test); the shared wait is 20 s and names the state it waited for.
-- The bench prints the key frame split into layout, Frame() and after Frame() (not budgeted), and the key-to-frame line says it includes the GPU wait. No existing measurement changed.
 - New command Restart C Language Server (`lsp.restart`, Tools menu and palette). When clangd fails for good, the message and the "clangd: stopped" status bar item offer Restart.
 - The debug dock is usable from the keyboard on every tab: Breakpoints, Watch, I/O, Disassembly, Variables, Locals, Vars and the VIC lines table are lists with Up and Down, Page Up and Page Down, Home and End and Enter. Enter or Space toggles a breakpoint or an I/O register, Delete removes a breakpoint or a watch.
 - Disassembly: M marks the selected row, Down and Up at the edge scroll the listing, Home follows PC again. Registers panel: arrow keys move over the registers and flags, Enter edits one or flips a flag. SID and Gfx tabs scroll with Up, Down, Page Up and Page Down.
+- Every Debug > Panels command (groups and panels) moves the keyboard into the debug dock. Escape or Tab gives it back to the editor from any dock tab.
+- New commands Focus Debugger Dock and Focus Editor, in the View menu and the palette. They have no default key.
+- The Snapshots tab works from the keyboard: Up and Down select, Enter restores, F2 renames, Shift+F2 edits the note, Delete asks and deletes. Rename, Edit Note and Delete Selected Snapshot are also commands in the palette.
+- The Snapshots panel, opened by a command, takes the keyboard like Tutorials; Escape gives it back to the editor. F1 help keeps the keyboard in the editor because it follows the caret.
+- The Tutorials panel works from the keyboard: opening it from the menu or palette moves the keyboard into it, Tab and the arrows reach the tutorials, "Choose folder...", the step buttons and Close, Enter presses, Page Up and Down scroll a step, and Escape closes it and gives the keyboard back to the editor.
+- The five graphics editors give screen readers names and roles: tool buttons use their tooltip name, colour swatches read "Colour 6, blue" with the selected state, the canvas and sheets have one name each (for example "Sprite canvas, 24 by 21"), and the text fields are labelled.
+- The address field of the Memory tab has an accessible name ("Memory address").
+- Problems panel: T turns the Tests only filter on and off (shown in the toggle's tooltip).
+- Gfx tab: Home goes to address $0000 and End to the last page (they did nothing).
+- Disassembly: the program counter row has its own tint in every theme (checked for contrast), a bar on its left and a screen reader label, so it no longer looks like the keyboard selection.
+- Graphics editors take Undo, Redo, Save, Copy and Paste from keymap.toml instead of fixed Ctrl/Cmd+Z, Y, S, C and V, and their tooltips show the real binding (none when the command is unbound).
+- The `keymap.toml` template lists every command id.
+- Assembler: a warning for `jmp ($xxFF)` on the NMOS 6502, whose indirect jump reads the high byte from the start of the same page.
+- The close buttons of the Git panel and the Help panel have a tooltip and a screen reader name, and the Help panel's close button is a stop of the Tab ring.
+- Git panel: a path in Changes, a branch name or its info, a tag name or message, a stash message, a submodule path or description and a commit file path that are cut with an ellipsis show the whole text in a tooltip and for screen readers, as commit subjects do. Open Recent and References rows do the same.
+- The editor undo history of a document is capped at 64 MiB of text; the oldest steps are dropped and the status line says so once.
+- Graphics editors: the undo history of every picture kind is capped at 32 MB, and the status line says once when the oldest steps were dropped. Errors of the graphics file readers are translated, without the `gfxfile:` prefix.
+- Debugger messages: errors at the bottom of the debug dock and of snapshot, rewind, profiler, coverage, raster timeline, VIC lines and panel reads are sentences in your language with a next step ("The emulator did not answer. Wait a moment and try again, or restart it with Build and Run."). The emulator's own text is in the tooltip.
+- Graphics editor messages for a failed live write, a bad address, no graphics data at the cursor and a failed import say what to do next, and show the technical error only after that.
+- The clangd restart and failure messages give a short translated reason; the raw text and the end of its standard error go to the Problems panel as info rows.
+- When a new emulator (after a reattach or an Apply Changes restart) refuses the exact write count of the heat map, the layer says so and tells you to turn Exact writes off and on. The counts so far stay.
+- The bench prints the key frame split into layout, drawing and the rest (not budgeted), and the key-to-frame line says it includes the GPU wait. No existing measurement changed.
 
 ### Security
 
-- MCP write_file checks a `pagezero.toml` in any folder (any letter case) like the root one, and also refuses scripts, shortcuts, build files and editor, CI and hook configs (.py, .js, .lnk, .url, .hta, Makefile, .vscode, .github and the like).
-- MCP results are capped as a whole: a structured copy over 512 KiB is left out and the text says so.
-- Command line messages lose C1 and bidirectional control characters; problem file and tool names are cleaned too.
+- MCP write_file checks a `pagezero.toml` in any folder (any letter case) like the root one, and also refuses scripts, shortcuts, build files and editor, CI and hook configs (.py, .js, .lnk, .url, .hta, Makefile, .vscode, .github and the like). It also follows symbolic links: a link that leads into `.git` or to a program file, or a dangling link, is refused. On Windows `GIT~1` counts as `.git`.
+- MCP results are capped as a whole: a structured copy over 512 KiB is left out and the text says so. `set_breakpoint` refuses more than 1024 breakpoints with a clear message.
+- Command line messages lose C1 and bidirectional control characters; problem file and tool names are cleaned too. Diagnostic codes from a language server and the last line of a failed build tool are cut on a character boundary and lose invalid UTF-8 and control characters.
 - The automatic, read-only git calls (status, diff, log, show and the editor gutter) switch off every filter driver the repository's configuration names (`filter.<name>.clean`, `.smudge`, `.process`), so a `.git/config` from a downloaded archive cannot run a program through `.gitattributes`. Commands you start (stage, commit, pull, checkout) keep the filters.
 - A repository naming more than 64 filters, or a filter whose name contains `=`, gets an error from those automatic git calls instead of an unfiltered call.
+- The editor's git gutter uses the same cleaned environment as the git panel (`GIT_DIR` and friends are dropped). Every read-only git call of the IDE runs with `core.fsmonitor=false`, no hooks, `--no-ext-diff` and `--no-textconv`. Commit, pull and the other commands you start keep normal git behaviour.
+- Tool archives: entry names with a colon (NTFS streams), Windows device names (CON, NUL, COM1 and so on, with any extension) and names that end in a dot or a space are refused. Project paths also refuse `CONIN$`, `CONOUT$` and the superscript `COM¹ ² ³` and `LPT¹ ² ³`.
+- A `prog8c` jar named by a target in `pagezero.toml` is Java code of the project, so it now runs only in a trusted folder (like KickAssembler); the message says how to trust the folder. A jar set in the Tools window is not gated. No other project field names a program or a jar.
+- Comparing packers no longer writes a predictable `<out>.in` file: the packer works in a private folder, so a link planted at that name is not written through.
+- Importing a C64 Studio or CBM prg Studio project no longer copies files behind a folder link that points outside the project folder; the file is skipped and the report names it. Importing also refuses Windows device names (CON, NUL, COM1 and so on) as file names, and Open .prg as Project no longer lets a line break in the file name add lines to the imported src/main.asm or README.
+- Renaming or moving a file updates `vars.toml` and game tests only inside the project: a folder link out of the project is not followed.
+- Special files: a FIFO (named pipe) or other non-regular file in a project is refused, not opened, so it can no longer hang the IDE, a build, the include scan, the MCP server, the language server or a debug-info load. This covers documents, projects, settings, keymap, disk images, PRG files, music, pictures, graphics, effects and memory map files.
+- MCP: `write_file` reads at most 64 KiB of the old file, `pagezero mcp` returns after a cancel even when a call is stuck, and a last input line one byte over the limit is refused.
+- Run on an example no longer leaves its temporary project behind: it is removed on the next run, and leftovers older than a day are swept from the temp folder at start.
 
 ### Fixed
 
-- Problems panel: the column of a problem counts characters, not bytes, so a Polish letter before the error is one column (the row, and Copy, show it; jumping to the problem still lands on the right byte).
-- Sound effects export: a `music/sfx_player.*` file of yours larger than 1 MiB is no longer overwritten without asking; a file too big to check is treated as yours, like any file that does not start with the PageZero marker.
+- Problems panel: the column of a problem counts characters, not bytes, so a Polish letter before the error is one column (jumping to the problem still lands on the right byte). The selection stays on its problem when the language server moves it to another line.
+- Explorer: a folder listing asked for while another listing of the same folder runs is no longer dropped; it runs once more afterwards, so a folder never misses a file written meanwhile.
+- Sound effects export: a `music/sfx_player.*` file of yours larger than 1 MiB is no longer overwritten without asking.
 - Debugging: a message in the status bar (for example "There is no snapshot yet." after Alt+F7) is no longer replaced by a late state event that only repeats "Debugging: running.".
 - Tests (pagezero test, MCP, IDE): cancelling now acts within a second, also between tests, and a whole run has a budget of 2 billion cycles; tests after it are reported as not run.
 - Language server: many changes in one didChange no longer re-index the whole document for each change (400 changes on 2 MB took 2.5 s).
 - Game tests: a mem assertion that goes past $FFFF is refused when the file is read.
 - Run in x16emu: a comma in the program path no longer breaks `-prg` (x16emu reads text after a comma as a load address). The path is made relative to the project folder; when that is not enough, the status says what to change.
 - SD card copy and TeensyROM: Polish and other Latin letters in a program name become ASCII (zolw.prg, not w.prg). A name that was cut or lost letters gets a short ~hash, so two programs never share one file. The replace question names the source file.
-- Open .prg as Project: a line break or other control character in the file name can no longer add lines to the imported src/main.asm or README.
 - Disk editor: renaming a file or making a REL file refuses names with , * ? or : (LOAD cannot use them), with a message that says why.
-- Assembler: a run of a million `-` or `+` signs in an expression no longer takes minutes (it was quadratic); expressions nested deeper than 5000 levels get an error.
+- Assembler: a run of a million `-` or `+` signs in an expression no longer takes minutes; expressions nested deeper than 5000 levels get an error.
 - Assembler: an unterminated string gives one error, not two; no misleading "did not settle" error after an undefined symbol; `stz` and other 65C02 mnemonics on the 6502 say they need the 65C02; diagnostics are sorted by position.
-- Assembler: a warning for `jmp ($xxFF)` on the NMOS 6502, whose indirect jump reads the high byte from the start of the same page.
-- Find next and previous with a regular expression in a very long line (a minified file) no longer allocate hundreds of megabytes per press.
-- Tests: each test binary removes its temporary home folder on exit and shares the Go module cache, so test runs no longer fill the temp folder; stale folders are removed in the background, a few per run.
+- Find next and previous with a regular expression in a very long line (a minified file) no longer use hundreds of megabytes per press.
 - Graphics editor: a raw `.bin` of 63-byte sprites is saved with 63-byte blocks (it grew by one byte per sprite). Saving a `.petmate` project keeps the fields the editor does not model (custom fonts, border width, zoom, version).
-- Graphics editor: the undo history of every picture kind is capped at 32 MB, as in the tile/map editor, and the status line says once when the oldest steps were dropped. Errors of the graphics file readers are translated, without the `gfxfile:` prefix.
-- A FIFO or other non-regular file named as a music tune, picture, graphics file, effects file, memory map source, preview include or similar no longer hangs the IDE (or leaves the import dialog on loading); the file is refused like any unreadable one. One shared reader, `fsutil.ReadCapped`, replaces several private copies.
-- Editor: after the undo history was trimmed to its size cap, a save no longer asks "undo past a reload?" when nothing was undone past the reload from disk; the mark of the reload now survives the trim.
-- keymap.toml: an unknown top-level key or table (a typo such as `[key]`) is now reported in the warnings, and the warning list is capped at 50 entries followed by "and N more".
-- Project paths: `CONIN$`, `CONOUT$` and the superscript `COM¹ ² ³` and `LPT¹ ² ³` are Windows device names and are refused like `COM1`.
-- Graphics editors take Undo, Redo, Save, Copy and Paste from keymap.toml instead of fixed Ctrl/Cmd+Z, Y, S, C and V, and their tooltips show the real binding (none when the command is unbound).
-- A UTF-8 byte order mark at the start of a file no longer breaks the colours of the first line in any language.
-- Pascal and Forth: a block or parenthesis comment that closes after byte 4000 of its line no longer leaves the following lines coloured as comment.
-- A FIFO named like a source file, `pagezero.toml`, `settings.toml` or `keymap.toml` no longer hangs the IDE on open: opening a document, loading a project and reading the settings, keymap, disk images, PRG files and reload checks go through `fsutil.OpenRegular`, which refuses it before opening.
-- Undo and Redo of a big paste no longer grow the editor's memory by the paste size each time: the text is compacted when the add store passes twice the document plus 1 MiB.
-- The undo history of a document is capped at 64 MiB of text; the oldest steps are dropped and the status line says so once.
-- Text fields: the text and the caret sat in the top part of a single-line field (Gio draws a line at the top of its box). All single-line fields now centre the line vertically, through one helper, at every scale. The scratchpad and the commit message box have the same padding at the top as at the sides. Field heights did not change.
-- A FIFO in a project no longer hangs the MCP server or the language server: `read_file`, `write_file` and the LSP file reader open only regular files. `write_file` reads at most 64 KiB of the old file, and `pagezero mcp` returns after a cancel even when a call is stuck. A last input line that is one byte over the limit is refused.
-- Diagnostic codes from a language server are cut on a character boundary and lose invalid UTF-8 and control characters.
-- Security: the editor's git gutter uses the same cleaned environment as the git panel (`GIT_DIR` and friends are dropped). Every read-only git call of the IDE runs with `core.fsmonitor=false`, no hooks (`core.hooksPath` points at nothing), `--no-ext-diff` and `--no-textconv`, from one shared package. Commit, pull and the other commands you start keep normal git behaviour.
-- Tool archives: entry names with a colon (NTFS streams), Windows device names (CON, NUL, COM1 and so on, with any extension) and names that end in a dot or a space are refused.
-- MEGA65: right after Xemu starts, the monitor port must answer the register command like Xemu; otherwise the launch fails with a clear message. New fuzz targets for archive unpacking, git tag, stash and commit parsers and the gutter diff.
+- Editor: after the undo history was trimmed to its size cap, a save no longer asks "undo past a reload?" when nothing was undone past the reload from disk.
+- Undo and Redo of a big paste no longer grow the editor's memory by the paste size each time.
+- keymap.toml: an unknown top-level key or table (a typo such as `[key]`) is reported in the warnings, and the warning list stops at 50 entries followed by "and N more".
+- A UTF-8 byte order mark at the start of a file no longer breaks the colours of the first line in any language. Pascal and Forth: a block or parenthesis comment that closes after byte 4000 of its line no longer leaves the following lines coloured as comment.
+- Text fields: the text and the caret sat in the top part of a single-line field. All single-line fields now centre the line vertically at every scale. The scratchpad and the commit message box have the same padding at the top as at the sides.
+- MEGA65: right after Xemu starts, the monitor port must answer the register command like Xemu; otherwise the launch fails with a clear message.
 - Debugger: a Pause whose register read fails lets the program run again, so the state no longer says Running over a frozen CPU.
-- Profiler: a sampling profiler that failed goes back to idle (keeping what it sampled), so Start works again. While a coverage run is under way, the Profiler tab's Stop and Reset and the heat map's Reset leave the shared profiler alone and say why, instead of spoiling the coverage report.
-- Snapshot, rewind, profiler, coverage, raster timeline, VIC lines and panel read errors are sentences in the UI's language with a next step ("The emulator did not answer..."); VICE's own text is in the tooltip.
-- Snapshots of a project in a deep folder (a path over 255 bytes, common on Windows) work: VICE writes and reads them through a short temporary file.
+- Profiler: a sampling profiler that failed goes back to idle (keeping what it sampled), so Start works again. While a coverage run is under way, the Profiler tab's Stop and Reset and the heat map's Reset leave the shared profiler alone and say why.
+- Snapshots of a project in a deep folder (a path over 255 bytes, common on Windows) work.
 - Apply Changes that stops part way says how many writes are in, and the next Apply Changes writes the rest instead of refusing the bytes it wrote. A failed jump after Apply Changes says the changes were applied, and a running program runs on.
 - A program that cannot be started no longer says "Cannot build"; Debug of a language that runs inside the emulator says to use Run.
-- Security: a `prog8c` jar named by a target in `pagezero.toml` is Java code of the project, so it now runs only in a trusted folder (like KickAssembler); the message says how to trust the folder. A jar set in the Tools window is not gated. No other project field names a program or a jar.
-- A FIFO (named pipe) in a project can no longer hang a build, the include scan, the LSP or a debug-info load: project files are opened through one helper that refuses anything but a regular file before opening and never blocks.
 - A Forth, Logo, COMAL or Pascal target (it writes a `.d64`) is refused as a program of a disk, tape or cartridge target, with a message, instead of failing later with a size error.
-- The last line of a failed tool in a build message is cut on a character boundary and loses control and escape characters.
-- Comparing packers no longer writes a predictable `<out>.in` file: the packer works in a private folder, so a link planted at that name is not written through.
-- A failed cartridge build keeps the last good `.crt`, like disk and tape builds.
+- A failed disk, tape or cartridge build keeps the last good image instead of deleting it, and packing one file (packer comparison) keeps the old output when the packer fails.
 - A T64 refuses a 64 KB program at `$0000` (its end address cannot be stored), instead of losing a byte on the next rebuild.
-- Problems panel: T turns the Tests only filter on and off (shown in the toggle's tooltip). The selection stays on its problem when the language server moves it to another line, instead of jumping to nothing.
 - The C64 keyboard message says Option instead of Alt on macOS.
-- The clangd restart and failure messages give a short translated reason instead of the raw Go error; the raw text and the end of its standard error go to the Problems panel as info rows.
 - The diagnostics of a language server that is restarting, failed or gone are dropped, so old underlines and Problems rows do not stay on wrong lines.
-- Gfx tab: Home goes to address $0000 and End to the last page (they did nothing).
-- Disassembly: the program counter row has its own tint (a new `PCRow` token in every theme, checked for contrast), a bar on its left and a screen reader label, so it no longer looks like the keyboard selection.
-- The local history switch is read under the history lock: the Git worker no longer races with applying the settings.
 - The "directory is full" build message names the real limit of the image: 144 entries on a D64 or D71, 296 on a D81 (it said 144 for every type).
-- A failed disk or tape build keeps the last good image instead of deleting it, and packing one file (packer comparison) keeps the old output when the packer fails; both write a temporary file and rename it on success.
 - MCP `stop` and `pause` no longer wait behind a long `wait_stop` or `run`: they run at once and end that wait early (`wait_stop` then reports `interrupted`). All other tools stay one at a time.
-- MCP `set_breakpoint` refuses more than 1024 breakpoints with a clear message, so an agent loop cannot grow the set without end.
-- The coverage report answers each line range with a range-maximum table instead of walking every address, so a debug info with many large ranges is fast. LCOV `SF:` paths with a control character (a line break) are written with `?` in its place.
-- The debugger no longer loses a stop or resume of VICE when a flood of checkpoint reports (a drive catching up) fills the event queue: checkpoint reports are dropped first, state events have reserved room, and if they alone fill it they are coalesced so the last state always arrives.
-- A failed reattach to a restarted VICE no longer hides the end of the old connection: the old one stays in charge until the new bind works, so the session still turns Exited when it ends.
-- A reattach that cannot halt the new VICE forgets the old checkpoint numbers and marks every point not installed, instead of keeping stale owners that new checkpoints could collide with; the error says the points are not set.
-- Rewind snapshot folders (`pagezero-rewind-<digits>`) left by a crash are swept from the temp folder at the first rewind use when older than a day and holding only snapshot files; links are never followed.
-- The DAP adapter's line base is shared safely between the request and monitor goroutines, so a second `initialize` no longer races with breakpoint events.
-- A source line step that must set many checkpoints (a long loop, or a step interrupted by a breakpoint edit) gives each checkpoint its own time limit instead of one limit for the whole batch. If a checkpoint still fails, the step ends as a pause where the program is, instead of showing Running with a halted CPU.
-- The debugger session no longer drops a stop or resume when its own event queue is full (a hot logpoint while the window is busy): log lines and errors are dropped first, and state events are coalesced so the last state always arrives.
-- The exact write count of the heat map no longer goes down after a byte is written more than 4,294,967,295 times (about 4.7 hours of a hot loop): VICE's 32-bit hit count is carried on in 64 bits, and the heat map shows and sums the full count.
-- When a new emulator (a reattach, or a restart by Apply Changes) refuses the exact write count of the heat map, the layer says so and tells you to turn Exact writes off and on, instead of standing still without a word. The counts so far stay.
-- Long debugger messages and logpoint lines are cut on a character boundary and end with an ellipsis, so a cut no longer leaves a broken character (a non-ASCII path in a long error).
+- Coverage report: a debug info with many large ranges is fast. LCOV `SF:` paths with a control character (a line break) are written with `?` in its place.
+- The debugger no longer loses a stop or resume of VICE when a flood of checkpoint reports (a drive catching up) or a hot logpoint fills the event queue: the last state always arrives.
+- A failed reattach to a restarted VICE no longer hides the end of the old connection, so the session still turns Exited when it ends. A reattach that cannot halt the new VICE marks every point not installed, and the error says the points are not set.
+- Rewind snapshot folders left by a crash are swept from the temp folder at the first rewind use when older than a day; links are never followed.
+- The DAP adapter no longer races on a second `initialize` with breakpoint events, and a panic in its monitor no longer kills it: the client sees the error on its console and the program ends. A closed debug session stops its event loop.
+- A source line step that must set many checkpoints (a long loop, or a step interrupted by a breakpoint edit) gives each checkpoint its own time limit. If a checkpoint still fails, the step ends as a pause where the program is, instead of showing Running with a halted CPU.
+- The exact write count of the heat map no longer goes down after a byte is written more than 4,294,967,295 times (about 4.7 hours of a hot loop).
+- Long debugger messages and logpoint lines are cut on a character boundary and end with an ellipsis, so a non-ASCII path in a long error is not broken.
 - Memory writes to the emulator (Memory panel edits, live edit of the graphics editors) are bounded while the emulator is busy: waiting writes to the same bytes are merged so the last value wins, and when 256 writes or 1 MB wait, a new edit is refused with a message that says to wait and try again.
-- Debugger errors at the bottom of the debug dock are sentences in your language that say what to do ("The emulator did not answer. Wait a moment and try again, or restart it with Build and Run.") instead of raw Go text; the debugger's own text is in the tooltip.
-- A panic in the DAP adapter's monitor goroutine no longer kills the adapter: it is logged, the client sees the error on its console and the program ends.
-- A closed debug session stops its event loop even while the launcher keeps the VICE connection open.
-- Checkpoint list calls no longer allocate a 4096-message buffer each: the answer grows to the size it needs.
-- The stopwatch read of the text monitor scans each byte once instead of its whole buffer on every read.
-- The local history store is opened under a lock, so discarding a file or aborting a merge in the Git panel no longer races with the window (found by `go test -race`).
-- Every Debug > Panels command (groups and panels) moves the keyboard into the debug dock. Escape or Tab gives it back to the editor from any dock tab.
-- New commands Focus Debugger Dock and Focus Editor, in the View menu and the palette. They have no default key.
-- The Snapshots tab works from the keyboard: Up and Down select, Enter restores, F2 renames, Shift+F2 edits the note, Delete asks and deletes. Rename, Edit Note and Delete Selected Snapshot are also commands in the palette.
-- The graphics editor messages for a failed live write, a bad address, no graphics data at the cursor and a failed import say what to do next, and show the technical error only after that.
-- The address field of the Memory tab has an accessible name ("Memory address"), so screen readers no longer meet an unnamed editor there.
-- The Snapshots panel, opened by a command, takes the keyboard like Tutorials; Escape gives it back to the editor. F1 help keeps the keyboard in the editor because it follows the caret.
-- MCP `write_file` also checks the real place of the file after symbolic links: a link inside the project that leads into `.git` or to a program file (`.sh` and the like) is refused, and so is a dangling link. On Windows the short name `GIT~1` counts as `.git`.
-- Run on an example in the Examples window no longer leaves its temporary project behind: it is removed on the next run, and at start leftovers older than a day with the exact `pagezero-example-<id>-<digits>` name are swept from the temp folder.
-- The TRSE project file and `trse.ini` of a TRSE build are written through the safe writer, like the other build files.
-- The portability quick fix and Fix All write through the safe writer, so a hard link keeps its other name.
-- The portability quick fix and Fix All sync the file they write and leave no odd temp file.
-- Portability Fix and Fix All refuse a file that has unsaved edits in a tab.
-- Portability Fix and Fix All keep the old text of every rewritten file in the local history, reload clean tabs, and offer Undo in the toast.
-- The five graphics editors give screen readers names and roles: tool buttons use their tooltip name, colour swatches read "Colour 6, blue" with the selected state, the canvas and sheets have one name each (for example "Sprite canvas, 24 by 21"), and the text fields are labelled.
-- The Tutorials panel works from the keyboard: opening it from the menu or palette moves the keyboard into it, Tab and the arrows reach the tutorials, "Choose folder...", the step buttons and Close, Enter presses, Page Up and Down scroll a step, and Escape closes it and gives the keyboard back to the editor.
-- In the Git panel, a path in Changes and a branch name or its info in Branches that are cut with an ellipsis show the whole text in a tooltip, as commit subjects do.
-- A cut row in the Open Recent list and in the References panel shows its whole path or text in a tooltip.
-- The portability quick fix and Fix All write through the safe writer: a hard link keeps its other name, the file is synced, and no odd temp file is left.
-- Portability Fix and Fix All refuse a file that has unsaved edits in a tab, keep the old text of every rewritten file in the local history, reload clean tabs, and offer Undo in the toast.
-- A damaged local history index no longer makes the next save delete the older versions: the index is rebuilt from the saved versions, the damaged one is kept as `index.json.bad`, and a toast says so once. A missing index with saved versions left is rebuilt the same way, without a toast.
+- Debug, checkpoint and text monitor reads use less memory and time: checkpoint lists no longer allocate a large buffer each, and the stopwatch read scans each byte once.
+- Local history: a damaged index no longer makes the next save delete the older versions: the index is rebuilt from the saved versions, the damaged one is kept as `index.json.bad`, and a toast says so once. A missing index with saved versions left is rebuilt the same way, without a toast. Discarding a file or aborting a merge in the Git panel no longer races with the window.
 - A single Replace (Mod+Enter on one match) and Rename Symbol leave a read-only file unchanged and say so, like Replace All.
-- A set of files written together now ends whole, either all old or all new: when putting one file in place fails, the files already replaced get their old text back.
-- The close buttons of the Git panel and the Help panel have a tooltip and a screen reader name, and the Help panel's close button is a stop of the Tab ring.
-- In the Git panel, a tag name or message, a stash message, a submodule path or description and a file path of a commit that the panel cuts with an ellipsis now show the whole text in a tooltip and for screen readers.
-- The label of a disabled button keeps a contrast of at least 3:1 against its fill in every theme, so a disabled Danger or Primary button can still be read.
-- The `keymap.toml` template lists every command id, and a test keeps the list complete.
-- Importing a C64 Studio or CBM prg Studio project no longer copies files that lie behind a folder link pointing outside the project folder. The file is skipped and the import report names it and the reason.
-- A failed project import now removes the files and folders it made, instead of leaving a half-written project.
-- Importing a foreign project refuses file names that are Windows device names (CON, NUL, COM1 and so on).
-- Renaming or moving a file now updates `vars.toml` and game tests only inside the project: a folder link out of the project is not followed.
+- A set of files written together now ends whole, either all old or all new: when putting one file in place fails, the files already replaced get their old text back. The TRSE project file and `trse.ini` of a TRSE build are written the same safe way.
+- Portability quick fix and Fix All: a hard link keeps its other name, the file is synced, and no odd temp file is left. They refuse a file with unsaved edits in a tab, keep the old text of every rewritten file in the local history, reload clean tabs, and offer Undo in the toast.
 - When a file is renamed or moved, a read-only or failing side file (`vars.toml`, game tests) is named in the status line and left alone, and the old text of each rewritten file goes to the local history.
-- `go run ./tools/release -publish-only` refuses a release folder that lacks a package, AppImages included, and names what is missing.
-- `go run ./tools/verify` on a cross vet that skips the Gio packages for want of cgo now vets the other packages and reports how many.
+- The label of a disabled button keeps a contrast of at least 3:1 against its fill in every theme, so a disabled Danger or Primary button can still be read.
+- A failed project import removes the files and folders it made, instead of leaving a half-written project.
+- Test runs no longer fill the temp folder with leftover home folders.
+- `go run ./tools/release -publish-only` refuses a release folder that lacks a package, AppImages included, and names what is missing. `go run ./tools/verify` on a cross vet that skips the Gio packages for want of cgo now vets the other packages and reports how many.
 
 ## [1.5.0] - 2026-12-19
 
