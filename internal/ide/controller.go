@@ -407,6 +407,7 @@ const (
 	C64OnlyUltimate   = "ultimate"    // sending to an Ultimate
 	C64OnlyHardware   = "hardware"    // sending to a TeensyROM or writing a 1541 disk
 	C64OnlyNotPRG     = "not-prg"     // running a disk image or cartridge in x16emu or xmega65, which take a PRG
+	C64OnlyComma      = "comma"       // running in x16emu a program whose path has a comma, which -prg reads as a load address
 	C64OnlyMEGA65Net  = "mega65-net"  // debugging in xmega65 on Windows without the user's consent to its network port
 )
 
