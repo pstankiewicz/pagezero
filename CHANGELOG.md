@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Tools window: the "Problem:" line is a translated sentence with the next step (for example "Choose the program itself, not its folder"). The raw error or program output is in a tooltip, capped; a Go error is never shown as the sentence.
 - A settings file that cannot be read now says so, with its path, instead of "Cannot build". The heat map Reset button is off during a coverage run and says why.
 - Tests: the SID player null-device test waits on the frame counter and no longer fails on a loaded machine; local history `Adopt` has a race test; idle-detection loops wait 20 s.
 - Explorer: a folder listing asked for while another listing of the same folder runs is no longer dropped; it runs once more afterwards, so a folder never misses a file written meanwhile (for example after dragging several entries out of a disk image).
