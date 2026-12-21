@@ -2377,6 +2377,7 @@ settings_desc_ult_password = "The network password of the Ultimate, if you set o
 settings_desc_ult_timeout = "How many seconds to wait for the Ultimate to answer before giving up."
 settings_desc_ult_clear = "Removes the saved Ultimate password."
 settings_desc_ult_test = "Checks that the Ultimate answers at the chosen address."
+settings_no_folder_start = "PageZero cannot save settings here, so VICE is not checked and nothing you change is kept. Check that your user folder is writable, then restart."
 settings_title = "Settings"
 settings_failed = "Cannot save the setting: {{.Err}}"
 settings_saved = "Saved."

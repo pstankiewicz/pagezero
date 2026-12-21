@@ -2378,6 +2378,7 @@ settings_desc_ult_password = "Hasło sieciowe Ultimate, jeśli je ustawiono. Jes
 settings_desc_ult_timeout = "Ile sekund czekać na odpowiedź Ultimate, zanim się podda."
 settings_desc_ult_clear = "Usuwa zapisane hasło Ultimate."
 settings_desc_ult_test = "Sprawdza, czy Ultimate odpowiada pod wybranym adresem."
+settings_no_folder_start = "PageZero nie może tu zapisać ustawień, więc VICE nie jest sprawdzany i zmiany nie zostaną zachowane. Sprawdź, czy folder użytkownika jest zapisywalny, i uruchom ponownie."
 settings_title = "Ustawienia"
 settings_failed = "Nie można zapisać ustawienia: {{.Err}}"
 settings_saved = "Zapisano."
