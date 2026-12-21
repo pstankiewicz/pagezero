@@ -70,6 +70,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Problems panel: the column of a problem counts characters, not bytes, so a Polish letter before the error is one column (jumping to the problem still lands on the right byte). The selection stays on its problem when the language server moves it to another line.
 - Explorer: a folder listing asked for while another listing of the same folder runs is no longer dropped; it runs once more afterwards, so a folder never misses a file written meanwhile.
 - Sound effects export: a `music/sfx_player.*` file of yours larger than 1 MiB is no longer overwritten without asking.
+- Disk images and tapes: an empty or too long file or disk name is refused in the interface language (it showed the English text from the disk code in some dialogs).
+- Problems panel: the column of a problem counts characters, not bytes, so a Polish letter before the error is one column (the row, and Copy, show it; jumping to the problem still lands on the right byte).
+- Sound effects export: a `music/sfx_player.*` file of yours larger than 1 MiB is no longer overwritten without asking; a file too big to check is treated as yours, like any file that does not start with the PageZero marker.
 - Debugging: a message in the status bar (for example "There is no snapshot yet." after Alt+F7) is no longer replaced by a late state event that only repeats "Debugging: running.".
 - Tests (pagezero test, MCP, IDE): cancelling now acts within a second, also between tests, and a whole run has a budget of 2 billion cycles; tests after it are reported as not run.
 - Language server: many changes in one didChange no longer re-index the whole document for each change (400 changes on 2 MB took 2.5 s).

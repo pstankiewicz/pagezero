@@ -6,6 +6,7 @@ import (
 	"os"
 	"syscall"
 
+	"pagezero/internal/disk"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/gfx/gfxfile"
 	"pagezero/internal/ui/gfxed"
@@ -40,6 +41,12 @@ func (s *state) osErrText(err error) string {
 		return s.tr.T("err_file_outside_project")
 	case errors.Is(err, errNoFreeName):
 		return s.tr.T("err_file_no_free_name")
+	case errors.Is(err, disk.ErrEmptyName):
+		return s.tr.TF("disk_name_empty", map[string]any{"Value": ""})
+	case errors.Is(err, disk.ErrNameLength):
+		return s.tr.TF("disk_name_long", map[string]any{"Value": ""})
+	case errors.Is(err, disk.ErrNameChar):
+		return s.tr.T("disk_err_name_char")
 	case errors.Is(err, fs.ErrNotExist):
 		return s.tr.T("err_edit_missing")
 	case errors.Is(err, fs.ErrPermission):

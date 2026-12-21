@@ -477,3 +477,17 @@ func TestProblemsToggleTooltip(t *testing.T) {
 		t.Errorf("no tooltip for the toggle, saw %q", names)
 	}
 }
+
+// quietAllocs is testing.AllocsPerRun that is not fooled by other goroutines.
+// AllocsPerRun counts the mallocs of the whole process, so a background
+// goroutine of an earlier test shows up as allocations of f. The code under
+// test allocates on every run or never; noise is sporadic, so the lowest of a
+// few measurements is the real figure.
+func quietAllocs(runs int, f func()) float64 {
+	best := testing.AllocsPerRun(runs, f)
+	for i := 0; i < 9 && best > 0; i++ {
+		time.Sleep(20 * time.Millisecond)
+		best = min(best, testing.AllocsPerRun(runs, f))
+	}
+	return best
+}

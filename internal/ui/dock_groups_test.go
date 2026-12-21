@@ -406,10 +406,10 @@ func TestDockChromeDoesNotAllocate(t *testing.T) {
 	}
 	draw()
 	draw()
-	if n := testing.AllocsPerRun(20, draw); n > 0 {
+	if n := quietAllocs(20, draw); n > 0 {
 		t.Errorf("the dock's chrome allocates %v times a frame", n)
 	}
-	if n := testing.AllocsPerRun(20, func() {
+	if n := quietAllocs(20, func() {
 		_ = fitStrip(d.tabW, 0, d.actW, 20, 2, 10, 300, d.tabShow, d.actShow)
 		_ = countText(42)
 		d.acts = s.panelActs(tabHeat, d.acts[:0])

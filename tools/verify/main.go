@@ -75,6 +75,11 @@ type verifier struct {
 	out    []result
 }
 
+// realPkgTimeout is go test's per package timeout of the real suites. The
+// default 10 minutes is too short for internal/sid (about 15 minutes) and
+// internal/ui with a real VICE on a loaded machine.
+const realPkgTimeout = "45m"
+
 func main() {
 	quick := flag.Bool("quick", false, "gofmt, vet and tests only (no race, no bench)")
 	racePkgs := flag.String("race-pkgs", quickRacePkgs, "comma-separated packages for go test -race, or \"all\" for the full list (adds the slow ui, editor/view, preview, build, sid)")
@@ -139,7 +144,7 @@ func main() {
 	}
 	if len(env) > 0 {
 		v.real = &testSummary{}
-		v.run(step{name: "real suites", env: env, args: []string{"go", "test", "-json", "-count=1", "-p", "1", "./..."}, testing: true, timeout: 90 * time.Minute})
+		v.run(step{name: "real suites", env: env, args: []string{"go", "test", "-json", "-count=1", "-p", "1", "-timeout", realPkgTimeout, "./..."}, testing: true, timeout: 90 * time.Minute})
 	}
 
 	ok := v.report(*asJSON, os.Stdout)

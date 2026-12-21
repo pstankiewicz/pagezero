@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 
+	"pagezero/internal/disk"
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
 	"pagezero/internal/ui/gfxed"
@@ -121,6 +122,17 @@ func TestOsErrTextGraphicsReaders(t *testing.T) {
 		}
 		if got := s.osErrText(err); !strings.Contains(got, "odd.bin") || !strings.Contains(got, "77") {
 			t.Errorf("%s: %q", lang, got)
+		}
+	}
+}
+
+func TestOsErrTextTranslatesDiskNameErrors(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := memProject(t, lang, map[string]string{"main.bas": "10 print 1\n"}, "main.bas")
+		for _, err := range []error{disk.ErrEmptyName, disk.ErrNameLength, disk.ErrNameChar, fmt.Errorf("x: %w", disk.ErrNameLength)} {
+			if got := h.s.osErrText(err); got == "" || got == err.Error() || strings.Contains(got, "{{") {
+				t.Errorf("%s: %v gives %q", lang, err, got)
+			}
 		}
 	}
 }
