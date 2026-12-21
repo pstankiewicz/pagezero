@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/mcassist"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
@@ -51,7 +52,7 @@ func (DiskFiles) Read(abs string) ([]byte, bool) {
 	if _, ok := (DiskFiles{}).Stamp(abs); !ok {
 		return nil, false
 	}
-	data, err := os.ReadFile(abs)
+	data, err := fsutil.ReadRegular(abs)
 	return data, err == nil
 }
 

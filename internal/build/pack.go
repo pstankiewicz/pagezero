@@ -182,7 +182,7 @@ func fillStart(req *toolchain.PackRequest, prg string) {
 
 // readHead reads at most n bytes from the start of a file.
 func readHead(path string, n int) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +224,7 @@ func PackFile(ctx context.Context, s settings.Settings, r PackFileRequest) (outp
 	}
 	in := r.In
 	if r.ID == toolchain.PackZX0 {
-		data, err := os.ReadFile(r.In)
+		data, err := fsutil.ReadRegular(r.In)
 		if err != nil {
 			return "", nil, err
 		}

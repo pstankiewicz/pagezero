@@ -3,7 +3,8 @@ package debuginfo
 import (
 	"fmt"
 	"io"
-	"os"
+
+	"pagezero/internal/fsutil"
 )
 
 // Format names a file format a Builder can read.
@@ -83,7 +84,7 @@ func (b *Builder) Parse(f Format, data []byte) error {
 
 // ReadFile reads a file of at most MaxFileSize bytes.
 func ReadFile(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/guest"
 	"path/filepath"
 	"strings"
@@ -477,7 +478,7 @@ func finishOutput(res *Result, output string) {
 	if !res.OK {
 		return
 	}
-	f, err := os.Open(output)
+	f, err := fsutil.OpenRegular(output)
 	if err == nil {
 		var hdr [2]byte
 		if _, err = io.ReadFull(f, hdr[:]); err == nil {
@@ -565,7 +566,7 @@ func chooseAssembler(t *project.Target, entry string, s settings.Settings, p too
 		return k, nil
 	}
 	var head []byte
-	if f, err := os.Open(entry); err == nil {
+	if f, err := fsutil.OpenRegular(entry); err == nil {
 		head, _ = io.ReadAll(io.LimitReader(f, 32*1024))
 		f.Close()
 	}
