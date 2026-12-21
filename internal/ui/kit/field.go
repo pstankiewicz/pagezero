@@ -35,8 +35,8 @@ func LineHeight(gtx layout.Context, th *material.Theme, m material.EditorStyle) 
 // keeps the editor at its top. The fill and the outline are the caller's.
 func LineEditor(gtx layout.Context, th *material.Theme, m material.EditorStyle, r image.Rectangle, padX int) image.Rectangle {
 	lh := min(LineHeight(gtx, th, m), r.Dy())
-	box := image.Rect(r.Min.X+padX, r.Min.Y+(r.Dy()-lh)/2, max(r.Max.X-padX, r.Min.X+padX), 0)
-	box.Max.Y = box.Min.Y + lh
+	y := r.Min.Y + (r.Dy()-lh)/2
+	box := image.Rect(r.Min.X+padX, y, max(r.Max.X-padX, r.Min.X+padX), y+lh)
 	if f := LineBoxSpy; f != nil {
 		f(r, box)
 	}
