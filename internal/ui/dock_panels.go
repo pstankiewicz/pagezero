@@ -53,7 +53,7 @@ func (s *state) dbgMessage() string {
 		return s.dbg.note
 	}
 	if s.dbgStatus.Err != "" {
-		return s.dbgStatus.Err
+		return s.dbgErrSentence(s.dbgStatus)
 	}
 	if e := &s.dbg.me; e.msg != "" && time.Since(e.msgAt) < memMsgFor {
 		return s.dbg.me.msg

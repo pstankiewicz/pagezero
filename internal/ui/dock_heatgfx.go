@@ -195,7 +195,9 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	}
 	line(4, s.tr.TF("dbg_heat_xw", map[string]any{"State": xw}), func() { s.toggleExactWrites() })
 	line(5, s.tr.TF("dbg_heat_xw_range", map[string]any{"Range": g.xwRangeText(s)}), func() { s.askExactRange(false) })
-	if msg, ok := snap.Errs[ide.WantHeat]; ok {
+	if snap.XWLost {
+		pp.cols(0, 6, x, s.tr.T("dbg_heat_xw_lost"), tok().Error)
+	} else if msg, ok := snap.Errs[ide.WantHeat]; ok {
 		pp.cols(0, 6, x, s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), tok().Error)
 	} else if g.xwErr != "" {
 		pp.cols(0, 6, x, g.xwErr, tok().Error)

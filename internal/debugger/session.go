@@ -466,7 +466,7 @@ func (s *Session) hold(ctx context.Context) (release func(), err error) {
 		if attempt >= 20 {
 			s.wantHold = false
 			s.mu.Unlock()
-			return noop, errors.New("debugger: VICE does not stop")
+			return noop, ErrNoHalt
 		}
 		s.wantHold = true
 		wake := s.haltWake
@@ -520,15 +520,21 @@ func (s *Session) releaseFunc() func() {
 		s.cpuHalted = false
 		c, b, op := s.b.c, s.b, s.op
 		s.mu.Unlock()
-		ctx, cancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
-		defer cancel()
 		if op != nil && op.kind == opLine {
 			// A line step was under way: let the program run to the next
-			// line start instead of free, where the step goes on.
-			if err := s.lineArm(ctx, b, op); err != nil {
-				s.report(err)
+			// line start instead of free, where the step goes on. When the
+			// checkpoints cannot be set, the step stops here instead of
+			// running free past them.
+			actx, acancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
+			err := s.lineArm(actx, b, op)
+			acancel()
+			if err != nil {
+				s.abandonLineStep(b, op, nil, err)
+				return
 			}
 		}
+		ctx, cancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
+		defer cancel()
 		if err := c.Resume(ctx); err != nil {
 			s.report(err)
 		}
@@ -663,6 +669,7 @@ type pump struct {
 	out     chan Event
 	stopped chan struct{}
 	once    sync.Once
+	dropped uint64 // events discarded or coalesced, under mu
 }
 
 const maxQueued = 4096
@@ -674,16 +681,82 @@ func newPump() *pump {
 	return p
 }
 
+// push queues an event without ever blocking. Memory stays bounded: when the
+// consumer falls maxQueued events behind, log lines and errors are dropped,
+// while state events (stopped, which includes a JAM, resumed, exited, points
+// changed) still get in; see compactLocked.
 func (p *pump) push(ev Event) {
 	p.mu.Lock()
-	if !p.closed {
-		if len(p.q) >= maxQueued {
-			p.q = p.q[1:]
-		}
-		p.q = append(p.q, ev)
-		p.cond.Signal()
+	defer p.mu.Unlock()
+	if p.closed {
+		return
 	}
-	p.mu.Unlock()
+	if len(p.q) >= maxQueued {
+		if !isStateEvent(ev) {
+			p.dropped++
+			return
+		}
+		p.compactLocked()
+	}
+	p.q = append(p.q, ev)
+	p.cond.Signal()
+}
+
+// isStateEvent reports whether the consumer's picture of the session depends
+// on the event: it must never be dropped, only coalesced.
+func isStateEvent(ev Event) bool {
+	switch ev.Kind {
+	case EventStopped, EventResumed, EventExited, EventPointsChanged:
+		return true
+	}
+	return false
+}
+
+// compactLocked makes room in a full queue for one state event, the way the
+// binmon client does (binmon.Client.compactEvents): the informational events
+// go, a run of "points changed" becomes its last one, and if state events
+// alone still fill the queue only the last resume and what follows it are
+// kept. A consumer that thinks the CPU stopped sees that resume and then the
+// final stop; one that thinks it runs ignores the resume. Either way it ends
+// in the state of the session.
+func (p *pump) compactLocked() {
+	n := len(p.q)
+	lastPoints := -1
+	for i, ev := range p.q {
+		if ev.Kind == EventPointsChanged {
+			lastPoints = i
+		}
+	}
+	kept := p.q[:0]
+	for i, ev := range p.q {
+		if !isStateEvent(ev) || (ev.Kind == EventPointsChanged && i != lastPoints) {
+			continue
+		}
+		kept = append(kept, ev)
+	}
+	if len(kept) >= maxQueued {
+		last, points := -1, false
+		for i, ev := range kept {
+			if ev.Kind == EventResumed {
+				last = i
+			}
+		}
+		if last > 0 {
+			for _, ev := range kept[:last] {
+				points = points || ev.Kind == EventPointsChanged
+			}
+			kept = append(kept[:0], kept[last:]...)
+			if points {
+				kept = append(kept, Event{Kind: EventPointsChanged, State: kept[len(kept)-1].State})
+			}
+		}
+	}
+	if m := len(kept) - (maxQueued - 1); m > 0 {
+		kept = append(kept[:0], kept[m:]...) // no resume to start from: the newest win
+	}
+	clear(p.q[len(kept):n])
+	p.dropped += uint64(n - len(kept))
+	p.q = kept
 }
 
 func (p *pump) close() {

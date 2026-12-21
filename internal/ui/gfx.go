@@ -263,6 +263,9 @@ func (s *state) pushMemory(ws []live.Write) error {
 	}
 	for _, w := range ws {
 		if err := s.ctl.WriteMemory(w.Addr, w.Data); err != nil {
+			if errors.Is(err, ide.ErrWritesBusy) {
+				return errors.New(s.tr.T("dbgerr_busy"))
+			}
 			return err
 		}
 	}

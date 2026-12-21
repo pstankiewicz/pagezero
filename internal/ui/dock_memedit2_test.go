@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"context"
 	"path/filepath"
 	"strings"
@@ -238,15 +239,28 @@ func TestMemWritesWaitBehindAPendingRead(t *testing.T) {
 	}
 	close(gate)
 	r.waitFor("both steps", func() bool { r.s.pollPack(); return len(r.s.dbg.me.undo) == 2 })
-	waitFake(t, "writes", func() bool { return r.fake.Count("WriteMemory") == 2 })
+	// Two writes in order, or one when the second waited behind the first
+	// and was merged into it (audit 47, A47-P4): the bytes end the same.
+	waitFake(t, "writes", func() bool {
+		return bytes.Equal(r.fake.MemBytes(end, 4), []byte{0xA1, 0xA2, 0x93, 0x94})
+	})
 	var writes []string
 	for _, c := range r.fake.Calls() {
 		if strings.HasPrefix(c, "WriteMemory") {
 			writes = append(writes, c)
 		}
 	}
-	if !strings.Contains(writes[0], "91 92 93 94") || !strings.Contains(writes[1], "a1 a2") {
-		t.Errorf("order %q", writes)
+	switch len(writes) {
+	case 1:
+		if !strings.Contains(writes[0], "a1 a2 93 94") {
+			t.Errorf("merged %q", writes)
+		}
+	case 2:
+		if !strings.Contains(writes[0], "91 92 93 94") || !strings.Contains(writes[1], "a1 a2") {
+			t.Errorf("order %q", writes)
+		}
+	default:
+		t.Errorf("writes %q", writes)
 	}
 }
 

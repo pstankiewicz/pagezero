@@ -224,6 +224,8 @@ var (
 	ErrUnsupported = errors.New("debugger: not supported by this machine or VICE version")
 	ErrNoLines     = errors.New("debugger: no line information")
 	ErrNoBasic     = errors.New("debugger: not in the BASIC interpreter")
+	// ErrNoHalt: VICE did not halt the CPU when asked to, again and again.
+	ErrNoHalt = errors.New("debugger: VICE does not stop")
 )
 
 // Lines maps source lines to code addresses and back. The package that reads
