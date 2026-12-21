@@ -220,8 +220,6 @@ type Store struct {
 	// damaged is set when an index was found damaged and rebuilt; warned
 	// keeps it from being set again.
 	damaged, warned bool
-	// adopted holds the keys whose pre-1.6 history was looked for already.
-	adopted map[string]bool
 
 	qmu     sync.Mutex // the queue
 	queue   []job
@@ -891,8 +889,7 @@ func (s *Store) Move(oldKey, newKey, name string) error {
 // folder goes away. Both can exist: the same file was opened once as Foo.asm
 // and once as foo.asm. The versions of both are kept, oldest first, the same
 // content at the same second once, and name is kept as the name of the file.
-// Nothing happens when the two keys are equal or no old history exists. It
-// looks once per key and run.
+// Nothing happens when the two keys are equal or no old history exists.
 func (s *Store) Adopt(root, abs, name string) {
 	if s == nil || s.dir == "" {
 		return
@@ -901,16 +898,8 @@ func (s *Store) Adopt(root, abs, name string) {
 	if newKey == oldKey {
 		return
 	}
-	s.mu.Lock()
-	if s.adopted == nil {
-		s.adopted = map[string]bool{}
-	}
-	done := s.adopted[newKey+oldKey]
-	s.adopted[newKey+oldKey] = true
-	_, err := os.Stat(s.keyDir(oldKey))
-	s.mu.Unlock()
-	if done || err != nil {
-		return
+	if _, err := os.Stat(s.keyDir(oldKey)); err != nil {
+		return // the common case: nothing was kept under the old key
 	}
 	s.Wait()
 	s.mu.Lock()
