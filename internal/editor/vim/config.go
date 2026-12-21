@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"pagezero/internal/fsutil"
 )
 
 // The configuration of the Vim mode: vim.toml next to settings.toml, and
@@ -127,7 +129,7 @@ func FindConfig(paths []string) string {
 
 // readCapped reads a file of at most MaxConfigSize bytes.
 func readCapped(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

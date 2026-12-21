@@ -24,6 +24,7 @@ import (
 
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/editor/view"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
 	"pagezero/internal/machine"
 	"pagezero/internal/preview"
@@ -253,7 +254,7 @@ func (s *state) previewRequest(od *openDoc, entry string) preview.Request {
 			if err != nil {
 				return "", err
 			}
-			f, err := os.Open(abs)
+			f, err := fsutil.OpenRegular(abs)
 			if err != nil {
 				return "", err
 			}

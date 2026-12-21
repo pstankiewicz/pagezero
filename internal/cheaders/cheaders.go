@@ -16,11 +16,12 @@ package cheaders
 
 import (
 	"io"
-	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // Limits.
@@ -1031,7 +1032,7 @@ func Build(include string) *Index {
 }
 
 func readHeader(path string) (string, bool) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return "", false
 	}

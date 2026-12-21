@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // MaxFileSize bounds what is copied (a .d81 is 800 KB, a big .crt 1 MB).
@@ -180,7 +182,7 @@ func Copy(src, folder string, overwrite bool) (Result, error) {
 		}
 		r.Replaced = true
 	}
-	in, err := os.Open(src)
+	in, err := fsutil.OpenRegular(src)
 	if err != nil {
 		return r, err
 	}

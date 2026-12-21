@@ -2,13 +2,12 @@ package cli
 
 import (
 	"errors"
-	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"pagezero/internal/asmtest"
 	"pagezero/internal/build"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gutter"
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
@@ -284,17 +283,9 @@ func (c *cmd) testProgram(l *loaded, target, src string) (prog *asmtest.Program,
 
 // readCapped reads a file of at most max bytes; a longer one is an error.
 func readCapped(path string, max int) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > max {
+	b, err := fsutil.ReadCapped(path, int64(max))
+	if errors.Is(err, fsutil.ErrTooBig) {
 		return nil, errors.New("the file is too big")
 	}
-	return b, nil
+	return b, err
 }

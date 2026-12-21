@@ -14,13 +14,12 @@ package sidplay
 import (
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"pagezero/internal/audio"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/sid"
 )
 
@@ -180,19 +179,11 @@ var (
 
 // readCapped reads a file of at most sid.MaxFileSize bytes.
 func readCapped(path string) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, sid.MaxFileSize+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > sid.MaxFileSize {
+	b, err := fsutil.ReadCapped(path, sid.MaxFileSize)
+	if errors.Is(err, fsutil.ErrTooBig) {
 		return nil, fmt.Errorf("%w: %s is larger than %d bytes", ErrTooLarge, filepath.Base(path), sid.MaxFileSize)
 	}
-	return b, nil
+	return b, err
 }
 
 // setLengths finds the lengths of the songs: the table of the file, else the

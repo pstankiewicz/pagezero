@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"pagezero/internal/fsutil"
 )
 
 // removeUltimatePassword removes the line "password = ..." of the [ultimate]
@@ -21,7 +23,7 @@ func removeUltimatePassword(path string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("settings: %w", err)
 	}
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return false, fmt.Errorf("settings: %w", err)
 	}

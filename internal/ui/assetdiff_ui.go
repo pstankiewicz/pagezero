@@ -20,6 +20,7 @@ import (
 	"gioui.org/op/paint"
 
 	"pagezero/internal/assetdiff"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gitrepo"
 	"pagezero/internal/ide"
 	"pagezero/internal/ui/kit"
@@ -198,7 +199,7 @@ func readAssetDisk(c *gitrepo.Client, path string) ([]byte, bool, error) {
 	if st.Size() > gitrepo.MaxBlobBytes {
 		return nil, true, gitrepo.ErrBlobTooBig
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		return nil, false, err
 	}

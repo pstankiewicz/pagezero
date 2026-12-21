@@ -3,11 +3,11 @@ package basicload
 import (
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"pagezero/internal/disk"
+	"pagezero/internal/fsutil"
 )
 
 // maxLoaderFile bounds the file read for a loader: a .d64 with 40 tracks and
@@ -29,7 +29,7 @@ func IsLoader(path string) bool {
 // autostarts from the image: the file itself for a .prg, the first program of
 // the directory for a .d64 (what the autostart of a disk loads).
 func ReadLoader(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

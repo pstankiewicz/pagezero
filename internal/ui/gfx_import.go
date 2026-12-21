@@ -6,7 +6,6 @@ import (
 	"image"
 	"image/color"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -23,6 +22,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/c64/screen"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/convert"
 	"pagezero/internal/ide"
@@ -281,7 +281,7 @@ func (s *state) loadImage(text string) {
 	go func() {
 		defer func() { _ = recover() }()
 		li := &loadedImage{path: abs}
-		f, err := os.Open(abs)
+		f, err := fsutil.OpenRegular(abs)
 		if err == nil {
 			li.img, _, err = convert.Decode(f, convert.DefaultLimits)
 			f.Close()

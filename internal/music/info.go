@@ -15,10 +15,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path"
 	"strings"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/memmap"
 	"pagezero/internal/sid"
 )
@@ -123,7 +123,7 @@ func Analyze(name string, data []byte) (*Info, error) {
 
 // Read reads and analyses a file from disk (at most MaxFile bytes).
 func Read(file string) (*Info, error) {
-	f, err := os.Open(file)
+	f, err := fsutil.OpenRegular(file)
 	if err != nil {
 		return nil, err
 	}

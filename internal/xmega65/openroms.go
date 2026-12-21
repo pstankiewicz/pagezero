@@ -4,7 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
-	"os"
+
+	"pagezero/internal/fsutil"
 )
 
 // BuiltinROMVersion is the ROM Xemu builds in as its init ROM and runs with
@@ -32,7 +33,7 @@ const ROMSize = 128 << 10
 // IsOpenROMs reports whether the file at path is the pinned Open-ROMs
 // image. Nothing but a regular file of exactly ROMSize bytes is read.
 func IsOpenROMs(path string) bool {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return false
 	}

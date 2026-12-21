@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // Marker is in the first lines of every file this package writes. A file
@@ -178,7 +180,7 @@ const (
 // file and a rename, but only when the text differs, and never over a file
 // that does not carry the marker.
 func WriteFile(path string, data []byte) (WriteResult, error) {
-	if f, err := os.Open(path); err == nil {
+	if f, err := fsutil.OpenRegular(path); err == nil {
 		old, rerr := io.ReadAll(io.LimitReader(f, 1<<20))
 		f.Close()
 		if rerr != nil {

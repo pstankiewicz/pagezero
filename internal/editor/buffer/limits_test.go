@@ -78,3 +78,24 @@ func TestUndoHistoryCapCleanShift(t *testing.T) {
 		t.Fatal("saved state still reachable, must be clean")
 	}
 }
+
+func TestUndoPosSurvivesTrim(t *testing.T) {
+	old := maxUndoBytes
+	maxUndoBytes = 100
+	defer func() { maxUndoBytes = old }()
+	b := New(nil)
+	pos := make([]int, 0, 30)
+	for i := 0; i < 30; i++ {
+		b.Edit(b.Len(), b.Len(), []byte("0123456789"), Other)
+		pos = append(pos, b.UndoPos())
+		if pos[i] != i+1 {
+			t.Fatalf("after edit %d the position is %d", i, pos[i])
+		}
+	}
+	if b.UndoLen() >= 30 {
+		t.Fatal("history was not trimmed")
+	}
+	if _, ok := b.Undo(); !ok || b.UndoPos() != 29 {
+		t.Fatalf("after an undo the position is %d, want 29", b.UndoPos())
+	}
+}

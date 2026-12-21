@@ -19,6 +19,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
 	"pagezero/internal/syntax"
 	"pagezero/internal/ui/icons"
@@ -356,7 +357,7 @@ func readSmallLines(path string) []string {
 	if fi, err := os.Stat(path); err != nil || fi.Size() > bmFileMax || !fi.Mode().IsRegular() {
 		return nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := fsutil.ReadRegular(path)
 	if err != nil {
 		return nil
 	}

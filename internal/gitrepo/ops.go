@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // PullMode says how a pull joins what it fetched.
@@ -370,7 +372,7 @@ func (c *Client) DiffUntracked(path string) (string, error) {
 	if !st.Mode().IsRegular() {
 		return "diff --git a/" + path + " b/" + path + "\nnot a regular file\n", nil
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		return "", &Error{Op: "diff", Code: -1, Msg: err.Error()}
 	}

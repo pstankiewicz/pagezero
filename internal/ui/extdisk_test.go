@@ -230,3 +230,33 @@ func TestFlowOpenAfterDeleteExplainsAndMarksStale(t *testing.T) {
 		t.Fatalf("status %q", s.status)
 	}
 }
+
+// An undo history trimmed for size shifts the indexes of its steps; the mark
+// of the last reload must shift with it, or a save asks about undoing past a
+// reload that nobody undid.
+func TestExtReloadMarkSurvivesUndoTrim(t *testing.T) {
+	h, od, path := extRig(t, "one\ntwo\n")
+	b := od.doc.Buf
+	for i := 0; i < 20; i++ {
+		b.Edit(b.Len(), b.Len(), []byte("x"), buffer.Other)
+	}
+	b.MarkSaved()
+	extOutside(t, path, "one\n2\n")
+	extFocus(h)
+	if od.reloadAt == 0 {
+		t.Fatal("the reload left no mark")
+	}
+	big := []byte(strings.Repeat("y", 8<<20))
+	for i := 0; i < 10; i++ {
+		b.Edit(b.Len(), b.Len(), big, buffer.Other)
+	}
+	if b.UndoPos() == b.UndoLen() {
+		t.Fatal("the history was not trimmed; the test proves nothing")
+	}
+	if b.UndoLen() >= od.reloadAt {
+		t.Fatalf("history %d steps is not below the old mark %d; the test proves nothing", b.UndoLen(), od.reloadAt)
+	}
+	if h.s.saveAsks(od) {
+		t.Fatal("a save asked about undo although nothing was undone past the reload")
+	}
+}

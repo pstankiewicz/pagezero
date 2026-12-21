@@ -30,6 +30,8 @@ import (
 
 	lua "github.com/yuin/gopher-lua"
 	"github.com/yuin/gopher-lua/parse"
+
+	"pagezero/internal/fsutil"
 )
 
 // Limits of the sandbox.
@@ -204,7 +206,7 @@ func readRegular(path string, max int64) ([]byte, error) {
 	if st.Size() > max {
 		return nil, errTooLarge
 	}
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

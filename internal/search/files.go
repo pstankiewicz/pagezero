@@ -322,7 +322,7 @@ const (
 // readText reads a regular file up to MaxFileSize. A file with a NUL byte near
 // the start is binary.
 func readText(p string) ([]byte, readStatus) {
-	f, err := os.Open(p)
+	f, err := fsutil.OpenRegular(p)
 	if err != nil {
 		return nil, readFailed
 	}
@@ -535,7 +535,7 @@ func ReadRaw(root, rel string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(p)
+	f, err := fsutil.OpenRegular(p)
 	if err != nil {
 		return nil, err
 	}

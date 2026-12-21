@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"pagezero/internal/fsutil"
 )
 
 // Limits of the index. A full HVSC has about 60 thousand tunes in about 3
@@ -304,7 +306,7 @@ func readHeader(root string, c candidate, buf []byte) header {
 	if c.mus {
 		return header{title: strings.TrimSuffix(path.Base(c.rel), path.Ext(c.rel)), songs: 1, ok: true}
 	}
-	f, err := os.Open(filepath.Join(root, filepath.FromSlash(c.rel)))
+	f, err := fsutil.OpenRegular(filepath.Join(root, filepath.FromSlash(c.rel)))
 	if err != nil {
 		return header{}
 	}

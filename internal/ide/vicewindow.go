@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/vice"
 	"pagezero/internal/vice/binmon"
 )
@@ -44,7 +45,7 @@ var windowMu sync.Mutex
 
 func readWindows(path string) windowFile {
 	f := windowFile{Version: 1, Windows: map[string]vice.Geometry{}}
-	fh, err := os.Open(path)
+	fh, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return f
 	}

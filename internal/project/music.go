@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -229,7 +228,7 @@ func editFile(root string, fn func(text string, p *Project) (string, error)) err
 		return err
 	}
 	name := filepath.Join(abs, FileName)
-	f, err := os.Open(name)
+	f, err := fsutil.OpenRegular(name)
 	if err != nil {
 		return err
 	}

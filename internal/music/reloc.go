@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
 )
@@ -99,7 +100,7 @@ func Relocate(ctx context.Context, exe, in, out string, page byte) (*RelocResult
 	if err := os.Link(tmpName, out); err != nil {
 		// No hard links here (some file systems): copy is not atomic, but the
 		// target did not exist a moment ago and O_EXCL keeps it that way.
-		b, rerr := os.ReadFile(tmpName)
+		b, rerr := fsutil.ReadRegular(tmpName)
 		if rerr != nil {
 			return nil, rerr
 		}

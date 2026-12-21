@@ -59,6 +59,10 @@ func init() {
 		"XDG_DATA_HOME":   filepath.Join(root, "data"),
 		"XDG_STATE_HOME":  filepath.Join(root, "state"),
 	}
+	// Module caches that the go tool makes in the fake home can be removed.
+	if f := os.Getenv("GOFLAGS"); !strings.Contains(f, "-modcacherw") {
+		_ = os.Setenv("GOFLAGS", strings.TrimSpace(f+" -modcacherw"))
+	}
 	for k, v := range set {
 		// The folders exist for the whole run: code falls back to the home
 		// folder as a working directory.
@@ -83,9 +87,24 @@ func removeStale() {
 			continue
 		}
 		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
-			_ = os.RemoveAll(filepath.Join(os.TempDir(), e.Name()))
+			removeAll(filepath.Join(os.TempDir(), e.Name()))
 		}
 	}
+}
+
+// removeAll deletes a folder of an earlier run. A test that runs the go tool
+// leaves a module cache in its home folder, whose folders are read-only, so a
+// plain RemoveAll fails on it every time and the folders (100 MB each) pile
+// up, and every test binary spends its start-up retrying them. The folders
+// are made writable first.
+func removeAll(dir string) {
+	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if d != nil && d.IsDir() {
+			_ = os.Chmod(p, 0o700)
+		}
+		return nil
+	})
+	_ = os.RemoveAll(dir)
 }
 
 // RequireIsolated fails the test when a user folder resolves outside Root,

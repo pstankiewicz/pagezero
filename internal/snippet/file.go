@@ -28,6 +28,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 )
 
@@ -321,7 +322,7 @@ func readRegular(path string) ([]byte, error) {
 	if st.Size() > MaxFile {
 		return nil, errTooBig
 	}
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"pagezero/internal/fsutil"
 )
 
 // MaxFilters is how many filter drivers a repository may name before the
@@ -216,7 +218,7 @@ func configSignature(dir string) (key, sig string) {
 
 // readGitFile returns the directory a ".git" file ("gitdir: path") points at.
 func readGitFile(path, base string) string {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return ""
 	}

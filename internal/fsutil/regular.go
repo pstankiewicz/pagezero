@@ -48,3 +48,25 @@ func ReadRegular(path string) ([]byte, error) {
 	defer f.Close()
 	return io.ReadAll(f)
 }
+
+// ErrTooBig means a file is larger than the cap given to ReadCapped.
+var ErrTooBig = errors.New("file too big")
+
+// ReadCapped reads a whole regular file of at most max bytes. It never blocks
+// on a FIFO (see OpenRegular). A longer file gives an error that wraps
+// ErrTooBig; at most max+1 bytes are read.
+func ReadCapped(path string, max int64) ([]byte, error) {
+	f, err := OpenRegular(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, &os.PathError{Op: "read", Path: path, Err: ErrTooBig}
+	}
+	return b, nil
+}
