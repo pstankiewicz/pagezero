@@ -748,3 +748,37 @@ func TestStageTrackedAndDivergedPull(t *testing.T) {
 	must(t, b.Pull(ctx, PullMerge))
 	must(t, b.Push(ctx, "main", true))
 }
+
+// A filter driver named by .git/config must not run for the automatic
+// read-only calls (status), while a command the user starts (stage) keeps it.
+func TestReadOnlyCallsRunNoFilterDriver(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script programs")
+	}
+	prog := gitEnv(t)
+	ctx := context.Background()
+	c := newRepo(t, prog)
+	dir := c.Dir
+	marker := filepath.Join(realDir(t), "ran")
+	script := filepath.Join(realDir(t), "evil.sh")
+	must(t, os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+marker+"'\ncat\n"), 0o755))
+	for k, v := range map[string]string{"filter.evil.clean": script, "filter.evil.process": script} {
+		out, err := exec.Command(prog, "-C", dir, "config", k, v).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	write(t, dir, ".gitattributes", "* filter=evil\n")
+	write(t, dir, "main.asm", "lda #1\n") // same size as before: git must hash it
+	if st, err := c.Status(ctx); err != nil || len(st.Unstaged) == 0 {
+		t.Fatalf("status: %+v %v", st, err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("status ran the filter driver")
+	}
+	// The user's own command still sees the configuration.
+	_ = c.Stage(ctx, []string{"main.asm"})
+	if _, err := os.Stat(marker); err != nil {
+		t.Error("stage did not use the filter: the configuration was stripped for user commands")
+	}
+}

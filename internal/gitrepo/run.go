@@ -158,6 +158,18 @@ func (r Runner) Run(ctx context.Context, o RunOpts, args ...string) (Result, err
 	// starting programs (see gitenv).
 	full := make([]string, 0, len(args)+16)
 	full = append(full, gitenv.Config(o.ReadOnly)...)
+	if o.ReadOnly {
+		// A filter driver named by the repository is a program; the
+		// automatic calls run none (the user's own commands do).
+		fa, ferr := gitenv.FilterArgs(ctx, r.Prog, r.Dir, configure)
+		if ferr != nil {
+			if ctx.Err() != nil {
+				return Result{}, ctxError(ctx, op, "")
+			}
+			return Result{}, &Error{Op: op, Code: -1, Msg: ferr.Error()}
+		}
+		full = append(full, fa...)
+	}
 	full = append(full, "--no-pager")
 	for _, kv := range o.Config {
 		full = append(full, "-c", kv)
