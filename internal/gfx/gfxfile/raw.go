@@ -22,6 +22,10 @@ type FormatError struct {
 
 func (e *FormatError) Error() string { return "gfxfile: " + e.Format + ": " + e.Msg }
 
+// Detail is the reason in the tool's own words (English); the interface
+// words the sentence around it in its language.
+func (e *FormatError) Detail() string { return e.Msg }
+
 func bad(format, msg string, args ...any) error {
 	return &FormatError{Format: format, Msg: fmt.Sprintf(msg, args...)}
 }
@@ -98,8 +102,7 @@ func WriteScreenBin(s *gfx.TextScreen, withColour bool) []byte {
 // ReadSpritesBin reads raw sprite data: n blocks of 64 bytes (1..256), or n
 // blocks of 63 bytes, which are padded with a zero byte each.
 func ReadSpritesBin(b []byte) (*gfx.SpriteSet, error) {
-	if len(b) > 0 && len(b)%gfx.SpriteBlock != 0 && len(b)%gfx.SpriteBytes == 0 &&
-		len(b)/gfx.SpriteBytes <= gfx.MaxSprites {
+	if IsSprites63(len(b)) {
 		var padded []byte
 		for i := 0; i < len(b); i += gfx.SpriteBytes {
 			padded = append(padded, b[i:i+gfx.SpriteBytes]...)
@@ -116,6 +119,24 @@ func ReadSpritesBin(b []byte) (*gfx.SpriteSet, error) {
 
 // WriteSpritesBin writes the 64-byte blocks.
 func WriteSpritesBin(s *gfx.SpriteSet) []byte { return s.Bytes(gfx.PartData) }
+
+// IsSprites63 says whether raw sprite data of this length is read as blocks
+// of 63 bytes (ReadSpritesBin pads each with a zero byte).
+func IsSprites63(n int) bool {
+	return n > 0 && n%gfx.SpriteBlock != 0 && n%gfx.SpriteBytes == 0 &&
+		n/gfx.SpriteBytes <= gfx.MaxSprites
+}
+
+// WriteSpritesBin63 writes the sprites as blocks of 63 bytes, the layout
+// ReadSpritesBin pads, so that a file read so is written back byte for byte.
+func WriteSpritesBin63(s *gfx.SpriteSet) []byte {
+	b := s.Bytes(gfx.PartData)
+	out := make([]byte, 0, len(b)/gfx.SpriteBlock*gfx.SpriteBytes)
+	for i := 0; i+gfx.SpriteBlock <= len(b); i += gfx.SpriteBlock {
+		out = append(out, b[i:i+gfx.SpriteBytes]...)
+	}
+	return out
+}
 
 // ReadBitmapBin reads the raw parts of a bitmap concatenated: 8000 bytes of
 // bitmap, 1000 of screen RAM and, for multicolour, 1000 of colour RAM (so
