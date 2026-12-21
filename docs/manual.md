@@ -521,12 +521,23 @@ never trusts a folder by itself, and the agent has no tool for it.
 - `write_file`: creates or replaces a text file (up to 512 KiB) atomically. A
   file that used CRLF keeps it. `pagezero.toml` is checked first and refused when
   it does not load, which includes every key that names a program or a command
-  line, or when it adds a `prog8c` jar. Files that can be run (`.exe`, `.sh`,
-  `.bat`, `.jar`, `.lua` and similar) and the `.git` folder are refused. The
+  line, or when it adds a `prog8c` jar; a `pagezero.toml` in any folder (any
+  letter case) is checked the same way. These are refused, with a message that
+  says to write the file in PageZero: programs and scripts (`.exe`, `.sh`,
+  `.bat`, `.jar`, `.lua`, `.py`, `.js` and similar), shortcuts and launchers
+  (`.lnk`, `.url`, `.hta`, `.desktop`, `.appimage`), build and auto-run files
+  (`Makefile`, `package.json`, `.gitattributes`, `.envrc` and similar), every
+  file in the configuration folders of editors, CI and hooks (`.vscode`,
+  `.idea`, `.github`, `.githooks`, `.husky`, `.devcontainer`, `.gitlab`,
+  `.circleci`), and the `.git` folder. A symbolic link is followed first, so a
+  link that leads to one of these, or leads nowhere, is refused too. The
   replaced text is not kept, so read the file first when it matters.
 - `build` and `test`: the same code as `pagezero build` and `pagezero test`
   ([section 3.4](#34-command-line)); the result has the problems as a list with
   file, line, column, severity and message.
+- Limits: a result over 512 KiB is cut as a whole (the structured copy is left
+  out and the text says so), and `set_breakpoint` refuses more than 1024
+  breakpoints.
 - `memory_doc`: the documentation of an address (as the hover in the editor
   shows it). `asm_info`: assembles up to 16 KiB of 6502 code with the built-in
   assembler and reports bytes and cycles of every instruction.
@@ -2721,7 +2732,10 @@ folders and, on macOS, `/Applications/x16emu*`.
   project folder (`-fsroot`), with `-sound none` when the sound is off.
   Shift+F5 stops it and a second run replaces it. Restart Program builds and
   starts it again. x16emu takes a PRG only: a disk or cartridge
-  target is refused.
+  target is refused. x16emu reads text after a comma in the path as a load
+  address, so PageZero passes the path relative to the project folder, and when
+  a comma is still in it, the run is refused and the status says to move the
+  project or rename the output file.
 - **Debug.** x16emu has no remote interface: no monitor socket and no GDB
   stub (its `-testbench` mode has no breakpoints or stepping). PageZero's
   debugger therefore does not work with the X16. `Debug` starts x16emu with
@@ -4658,6 +4672,12 @@ says what went wrong when it cannot save:
   first.
 - A read-only file asks once before it is written; the answer holds for the
   rest of that tab's life.
+- The undo history of a document holds at most 64 MiB of text; beyond that
+  the oldest steps are forgotten and the status line says so once.
+- Only regular files are opened. A FIFO (named pipe), a device or another
+  special file is refused with a message instead of being opened, so it cannot
+  hang the editor, the Explorer, a build, the MCP server or the language
+  server.
 - If you undo past a reload caused by an outside change and then save, Save
   asks before it overwrites the version that came from outside. That version
   is kept in the local history ([section 9.4](#94-local-history)) when local
@@ -6289,9 +6309,10 @@ it, as one undo step, and the status bar tells "N chars, M tiles removed, X
 bytes saved". Any other change cancels the question. In a project without
 tiles the map holds the characters, so the characters that are not on the map
 count as unused. A C64 screen addresses 256 characters (64 in ECM), so a
-warning follows when more remain. The undo history of a tile project holds at
-most 32 MB; beyond that the oldest steps are forgotten (a huge map cannot
-make memory grow without bound).
+warning follows when more remain. The undo history of every graphics editor
+(every picture kind) holds at most 32 MB; beyond
+that the oldest steps are forgotten and the status line says so once (a huge
+map cannot make memory grow without bound).
 
 Map keys, when the map was clicked last: the arrows scroll by a cell (`h`, `j`,
 `k`, `l` with the Vim-style option), Shift a screen at a time, Home goes to the
@@ -7400,7 +7421,11 @@ None of this was tried on the real hardware ([section
   `.crt`, `.d64`, `.d71`, `.d81`, `.g64`, `.t64`, `.tap`) to a folder you
   choose, normally the root of the mounted card of a Kung Fu Flash, an SD2IEC
   or a Pi1541. The name is made safe (letters, digits, `-` and `_`, at most 16
-  characters, no spaces). A file of that name already on the card is replaced
+  characters, no spaces). Polish and other Latin letters become plain ASCII
+  (`zolw.prg`). A name that was cut or lost letters gets a short `~` and three
+  hex digits (a hash of the whole name) inside the 16 characters, so two
+  programs never share one file. The question before a replace names the
+  source file. A file of that name already on the card is replaced
   only after you say yes. The write goes through a temporary file, so a pulled
   card never holds half a program. When it is done, eject the card in your
   system before you pull it out. With **SD card folder** set in Settings the
@@ -7464,6 +7489,11 @@ Alt+Shift binding here has one (a test checks it). If the language still
 switches on your machine, turn off the hotkey in the Windows language settings
 (Advanced keyboard settings, Input language hot keys) or move the command in
 `keymap.toml`.
+
+A problem in `keymap.toml` (for example an unknown top-level key or table, such
+as a mistyped `[key]`) is a warning, and the rest of the file still
+applies. The list of warnings stops at 50 entries and ends with "and N more".
+The graphics editors take Undo, Redo, Save, Copy and Paste from this file too.
 
 | Key | Command |
 | --- | --- |
