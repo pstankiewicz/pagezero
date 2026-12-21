@@ -127,13 +127,16 @@ func (p *progressWriter) Write(b []byte) (int, error) {
 
 // safeName checks an archive entry name and returns it as a relative
 // slash path. Absolute names, drive letters, ".." anywhere and empty names
-// are refused; a backslash counts as a separator (Windows archives).
+// are refused; a backslash counts as a separator (Windows archives). Names
+// that mean something else on Windows are refused on every system: a colon
+// (an NTFS alternate data stream), a device name (CON, NUL, COM1, ... with
+// any extension) and a part that ends in a dot or a space.
 func safeName(name string) (string, error) {
 	n := strings.ReplaceAll(name, `\`, "/")
 	if n == "" || strings.HasPrefix(n, "/") || strings.ContainsRune(n, 0) || len(n) > 1024 {
 		return "", ErrUnsafePath
 	}
-	if len(n) >= 2 && n[1] == ':' {
+	if strings.ContainsRune(n, ':') {
 		return "", ErrUnsafePath
 	}
 	for _, part := range strings.Split(n, "/") {
@@ -145,7 +148,37 @@ func safeName(name string) (string, error) {
 	if c == "." || c == ".." || strings.HasPrefix(c, "../") {
 		return "", ErrUnsafePath
 	}
+	for _, part := range strings.Split(c, "/") {
+		if winSpecial(part) {
+			return "", ErrUnsafePath
+		}
+	}
 	return c, nil
+}
+
+// winSpecial reports whether one part of a name is a Windows device name or
+// ends in a dot or a space (Windows drops those characters, so the name would
+// land somewhere else).
+func winSpecial(part string) bool {
+	if part == "" || part == "." {
+		return false
+	}
+	if last := part[len(part)-1]; last == '.' || last == ' ' {
+		return true
+	}
+	stem := part
+	if i := strings.IndexByte(stem, '.'); i >= 0 {
+		stem = stem[:i]
+	}
+	stem = strings.ToUpper(strings.TrimRight(stem, " "))
+	switch stem {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+		return true
+	}
+	if len(stem) == 4 && (strings.HasPrefix(stem, "COM") || strings.HasPrefix(stem, "LPT")) {
+		return stem[3] >= '1' && stem[3] <= '9'
+	}
+	return false
 }
 
 // unpackTarget joins a checked name to dir.

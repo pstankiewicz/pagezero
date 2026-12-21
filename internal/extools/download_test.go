@@ -263,3 +263,19 @@ func TestInstallRefusesBadRecipe(t *testing.T) {
 		t.Error("relative tools folder accepted")
 	}
 }
+
+func TestSafeNameWindowsTraps(t *testing.T) {
+	for _, bad := range []string{
+		"file.exe:evil", "a/b:stream", "C:x", "con", "CON.txt", "dir/nul", "Dir/NUL.tar.gz",
+		"com1", "LPT9.log", "aux.", "x.", "dir/x ", "a./b", "conin$", "nul .txt",
+	} {
+		if _, err := safeName(bad); !errors.Is(err, ErrUnsafePath) {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	for _, ok := range []string{"bin/x64sc", "console.txt", "com10", "com0", "a/b.c", "./x", "lpt", "dir/", "..0", "nullable"} {
+		if _, err := safeName(ok); err != nil {
+			t.Errorf("%q refused: %v", ok, err)
+		}
+	}
+}
