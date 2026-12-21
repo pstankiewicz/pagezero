@@ -17,7 +17,9 @@ import (
 // os.Executable() with PAGEZERO_FAKE_VICE set, and the process serves the
 // binary monitor on the address it finds in its arguments.
 //
-// PAGEZERO_FAKE_VICE: ok | ignorequit | die | silent | nobind
+// PAGEZERO_FAKE_VICE: ok | ignorequit | die | silent | nobind | keepalive
+// (keepalive: like ok, but runs on when its monitor client leaves, as
+// real VICE does)
 // PAGEZERO_FAKE_ARGS: file to write the received arguments to (one per line)
 
 func TestMain(m *testing.M) {
@@ -82,6 +84,9 @@ func fakeVICE(mode string, args []string) int {
 	for {
 		var h [11]byte
 		if _, err := io.ReadFull(conn, h[:]); err != nil {
+			if mode == "keepalive" {
+				time.Sleep(time.Hour)
+			}
 			return 0
 		}
 		body := make([]byte, binary.LittleEndian.Uint32(h[2:6]))
