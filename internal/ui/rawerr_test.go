@@ -31,6 +31,8 @@ var rawErrorSites = map[string]rawSite{
 	"coverage.go: status, c = s.tr.TF(\"cov_error\", map[string]any{\"Err\": cs.Err}), tok().Error":                                         {1, "the string was made by a tool or a checker, not by the OS"},
 	"csupport.go: s.status = s.tr.TF(\"c_check_unavailable\", map[string]any{\"Err\": why})":                                                {1, "the string was made by a tool or a checker, not by the OS"},
 	"debug_editor.go: t := strings.TrimPrefix(err.Error(), binmon.ErrCondition.Error()+\": \")":                                             {1, "checkText: the condition and log template checkers name the wrong character or field in English"},
+	"dbgerr.go: return s.tr.TF(\"dbgerr_detail\", map[string]any{\"Detail\": ds.Err})":                                                      {1, "debugger texts, quoted in the tooltip of the translated sentence"},
+	"dbgerr.go: return s.tr.TF(\"dbgerr_other\", map[string]any{\"Detail\": ds.Err})":                                                       {1, "debugger texts, quoted and capped inside a translated sentence"},
 	"diagmsg.go: return err.Error()": {1, "the text of a build tool diagnostic"},
 	"diskcmd.go: return err.Error()": {1, "the last resort of diskErr, after every known disk error has its own message"},
 	"dock_heatgfx.go: pp.cols(0, 6, x, s.tr.TF(\"dbg_read_error\", map[string]any{\"Err\": msg}), tok().Error)":         {1, "debugger texts"},

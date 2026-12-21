@@ -471,6 +471,13 @@ func (s *Session) SetWriteCounts(c ...uint64) {
 	s.mu.Unlock()
 }
 
+// MemBytes returns a copy of n bytes of Mem at addr, read under the lock.
+func (s *Session) MemBytes(addr uint16, n int) []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]byte(nil), s.Mem[int(addr):min(int(addr)+n, len(s.Mem))]...)
+}
+
 // DropWriteCount forgets the count as the debugger does when a new emulator
 // refuses its watchpoints: WriteCounts then returns nil.
 func (s *Session) DropWriteCount() {
