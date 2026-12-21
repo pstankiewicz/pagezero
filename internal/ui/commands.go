@@ -137,7 +137,7 @@ func (s *state) poll() {
 	s.buildToast(st)
 	s.runtimePoll(st)
 	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
-		s.askTrustToBuild(errors.Is(st.Err, pzbuild.ErrNeedsTrustTRSE))
+		s.askTrustToBuild(errors.Is(st.Err, pzbuild.ErrNeedsTrustTRSE), errors.Is(st.Err, pzbuild.ErrNeedsTrustProg8))
 	}
 }
 

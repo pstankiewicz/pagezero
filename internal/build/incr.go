@@ -381,6 +381,9 @@ func (in *incr) restore(opts Options, res *Result, output string) bool {
 	if e.Tool == string(toolchain.KickAss) && !opts.Trusted {
 		return false // the build itself refuses it (ErrNeedsTrust)
 	}
+	if in.t.Prog8c != "" && !opts.Trusted {
+		return false // a project jar: the build refuses it (ErrNeedsTrustProg8)
+	}
 	for _, ts := range e.ToolStamps {
 		if now := stampOf(ts.Path); now != ts {
 			return false
