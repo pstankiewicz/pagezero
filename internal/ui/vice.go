@@ -340,6 +340,26 @@ func (s *state) selectedSnapshot() (snapshot.Entry, bool) {
 	return list[i], true
 }
 
+// applyFailedText is the status of an Apply Changes that failed: one that
+// stopped part way or whose jump failed says what is in memory (audit 48,
+// A48-P6, A48-R1); the error is a sentence with the next step.
+func (s *state) applyFailedText(err error) string {
+	var me *ide.MsgError
+	detail := s.viceErrText(err)
+	if errors.As(err, &me) {
+		detail = s.errText(err)
+	}
+	var part *ide.ReloadPartialError
+	var jump *ide.ReloadJumpError
+	switch {
+	case errors.As(err, &part):
+		return s.tr.TF("status_apply_partial", map[string]any{"Done": part.Done, "Total": part.Total, "Err": s.viceErrText(part.Err)})
+	case errors.As(err, &jump):
+		return s.tr.TF("status_apply_jump_failed", map[string]any{"Addr": fmt.Sprintf("%04X", jump.Addr), "Err": s.viceErrText(jump.Err)})
+	}
+	return s.tr.TF("status_apply_failed", map[string]any{"Err": detail})
+}
+
 // snapshotErrText is a snapshot error in the UI's language.
 func (s *state) snapshotErrText(err error) string {
 	switch {
@@ -427,7 +447,7 @@ func (s *state) describeVice(st ide.Status) string {
 		}
 		return s.tr.TF("status_apply_refused", map[string]any{"Why": s.reloadWhy(st.Reload), "Fix": s.reloadFix(st.Reload)})
 	case ide.KindReloadFailed:
-		return s.tr.TF("status_apply_failed", map[string]any{"Err": s.errText(st.Err)})
+		return s.applyFailedText(st.Err)
 	case ide.KindSnapshotSaved:
 		s.snapDirty = true
 		return s.tr.TF("status_snapshot_saved", map[string]any{"Name": st.Snapshot})

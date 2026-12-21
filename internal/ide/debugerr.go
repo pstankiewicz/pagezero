@@ -3,6 +3,7 @@ package ide
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/vice/binmon"
@@ -79,3 +80,43 @@ func toolErr(err error, unsupported string) (key, raw string) {
 	}
 	return key, clip(err.Error())
 }
+
+// RunError marks a KindError that came after a good build: the program could
+// not be started. The UI says so instead of "Cannot build" (audit 48,
+// A48-P7).
+type RunError struct{ Err error }
+
+func (e *RunError) Error() string { return e.Err.Error() }
+func (e *RunError) Unwrap() error { return e.Err }
+
+// NoDebugError is the KindError of Debug on a program of a language that
+// runs inside the emulator (Name): the debugger cannot run it, Run can.
+type NoDebugError struct{ Name string }
+
+func (e *NoDebugError) Error() string { return "the debugger does not run programs of " + e.Name }
+
+// ReloadPartialError is the KindReloadFailed of an Apply Changes whose
+// writes stopped part way: Done of Total writes are in memory and the
+// program runs with them. The image kept for the next Apply Changes has the
+// written bytes, so it writes the rest (audit 48, A48-P6).
+type ReloadPartialError struct {
+	Done, Total int
+	Err         error
+}
+
+func (e *ReloadPartialError) Error() string {
+	return fmt.Sprintf("uploading stopped after %d of %d writes: %v", e.Done, e.Total, e.Err)
+}
+func (e *ReloadPartialError) Unwrap() error { return e.Err }
+
+// ReloadJumpError is the KindReloadFailed of an Apply Changes whose bytes
+// were all written but whose jump to Addr failed (audit 48, A48-R1).
+type ReloadJumpError struct {
+	Addr uint16
+	Err  error
+}
+
+func (e *ReloadJumpError) Error() string {
+	return fmt.Sprintf("the changes were applied, but jumping to $%04X failed: %v", e.Addr, e.Err)
+}
+func (e *ReloadJumpError) Unwrap() error { return e.Err }

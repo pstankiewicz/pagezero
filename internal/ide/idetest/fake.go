@@ -36,6 +36,12 @@ type Session struct {
 	ReadGate chan struct{}
 	// Fail, when set, is returned by the commands that talk to VICE.
 	Fail error
+	// WriteFailAt, when not 0, makes a memory write at that address fail
+	// with WriteErr; RegFail, when set, is what SetRegister fails with. Set
+	// them only while no job runs.
+	WriteFailAt uint16
+	WriteErr    error
+	RegFail     error
 	// Hist is the execution history History serves, oldest first; HistErr,
 	// when set, is returned instead.
 	Hist    []debugger.HistoryEntry
@@ -299,6 +305,9 @@ func (s *Session) Registers() (debugger.Registers, debugger.RegChanged, error) {
 // SetRegister implements ide.DebugSession.
 func (s *Session) SetRegister(_ context.Context, name string, value uint16) error {
 	s.record("SetRegister %s %d", name, value)
+	if s.RegFail != nil {
+		return s.RegFail
+	}
 	return s.Fail
 }
 
@@ -325,6 +334,9 @@ func (s *Session) WriteMemory(_ context.Context, bank string, addr uint16, data 
 	s.record("WriteMemory %s %04x % x", bank, addr, data)
 	if s.Fail != nil {
 		return s.Fail
+	}
+	if s.WriteFailAt != 0 && s.WriteFailAt == addr {
+		return s.WriteErr
 	}
 	s.mu.Lock()
 	copy(s.Mem[addr:], data)
