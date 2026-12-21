@@ -122,7 +122,9 @@ func (s *state) poll() {
 			s.stepProblem(true) // the caret goes to the first error
 		}
 	}
-	s.status = s.describe(st)
+	if txt := s.describe(st); !s.sameDebugText(st, txt) {
+		s.status = txt
+	}
 	if s.oneShotNote != "" {
 		s.status, s.oneShotNote = s.oneShotNote, ""
 	}
@@ -910,4 +912,19 @@ func (s *state) runningText(st ide.Status) string {
 		return s.tr.T("status_no_start")
 	}
 	return s.tr.T("status_running")
+}
+
+// sameDebugText reports a status event of a running debug session that says
+// what the last one did ("Debugging: running." again, from a late state
+// event). It must not wipe the message a command put in the status bar in
+// between, such as "There is no snapshot yet." (docs/ux-principles.md: a
+// message stays until something new has to be said).
+func (s *state) sameDebugText(st ide.Status, txt string) bool {
+	if !st.Debug.Active || st.Kind != ide.KindRunning {
+		s.lastDescribed = ""
+		return false
+	}
+	same := txt == s.lastDescribed
+	s.lastDescribed = txt
+	return same
 }
