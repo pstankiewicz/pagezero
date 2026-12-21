@@ -12,11 +12,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- New command Restart C Language Server (`lsp.restart`, Tools menu and palette). When clangd fails for good, the message and the "clangd: stopped" status bar item offer Restart.
 - The debug dock is usable from the keyboard on every tab: Breakpoints, Watch, I/O, Disassembly, Variables, Locals, Vars and the VIC lines table are lists with Up and Down, Page Up and Page Down, Home and End and Enter. Enter or Space toggles a breakpoint or an I/O register, Delete removes a breakpoint or a watch.
 - Disassembly: M marks the selected row, Down and Up at the edge scroll the listing, Home follows PC again. Registers panel: arrow keys move over the registers and flags, Enter edits one or flips a flag. SID and Gfx tabs scroll with Up, Down, Page Up and Page Down.
 
 ### Fixed
 
+- The clangd restart and failure messages give a short translated reason instead of the raw Go error; the raw text and the end of its standard error go to the Problems panel as info rows.
+- The diagnostics of a language server that is restarting, failed or gone are dropped, so old underlines and Problems rows do not stay on wrong lines.
 - Gfx tab: Home goes to address $0000 and End to the last page (they did nothing).
 - Disassembly: the program counter row has its own tint (a new `PCRow` token in every theme, checked for contrast), a bar on its left and a screen reader label, so it no longer looks like the keyboard selection.
 - The local history switch is read under the history lock: the Git worker no longer races with applying the settings.

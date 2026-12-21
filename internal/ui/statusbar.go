@@ -24,6 +24,7 @@ import (
 	"pagezero/internal/editor/vim"
 	"pagezero/internal/gitrepo"
 	"pagezero/internal/ide"
+	"pagezero/internal/lsp"
 	"pagezero/internal/ui/icons"
 )
 
@@ -287,7 +288,11 @@ func (s *state) rightSegs() (segs []sbSeg, vm *vim.Machine, msg string) {
 			segs = append(segs, text("modified", s.tr.T("status_modified"), 6))
 		}
 		if t := s.lspStatusText(); t != "" {
-			segs = append(segs, text("lsp", t, 2))
+			g := text("lsp", t, 2)
+			if s.lsp.stat.State == lsp.StateFailed {
+				g.tip, g.keys, g.act = s.tr.T("lsp_restart_tip"), s.shortcut(ide.CmdLSPRestart), func() { s.disp.Do(ide.CmdLSPRestart) }
+			}
+			segs = append(segs, g)
 		}
 		if s.docTrusted(s.cur) {
 			segs = append(segs, text("trust", s.tr.T("status_trust_badge"), 1))

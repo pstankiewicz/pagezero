@@ -1282,6 +1282,12 @@ underlines, and hover. Without clangd, hover and completion for cc65 code come
 from an index of the cc65 headers. With cc65 the saved file is also checked by
 cc65 (`lsp.check_on_save`), in trusted folders only.
 
+When clangd stops, PageZero starts it again a few times. The status line says
+in a few words why; the raw text and the end of clangd's error output are info
+rows in the Problems panel. Its old underlines and problems are removed while
+it is down. If it keeps failing, use **Restart C Language Server** (Tools menu,
+command palette, or a click on "clangd: stopped" in the status bar).
+
 ### 7.3 Prog8 and MOSpeed (Java)
 
 Java is needed only for KickAssembler, Prog8 and MOSpeed. Set `tools.java`

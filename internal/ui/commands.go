@@ -40,6 +40,7 @@ func (s *state) registerCommands() {
 	s.hardwareCommands()
 	s.disp.On(ide.CmdToggleProblems, s.toggleProblems)
 	s.disp.On(ide.CmdProblemsTestsOnly, s.toggleTestsOnly)
+	s.disp.On(ide.CmdLSPRestart, s.lspRestart)
 	s.disp.On(ide.CmdTogglePreview, s.togglePreview)
 	s.disp.On(ide.CmdPreviewOptimize, s.previewOptMenu)
 	s.disp.On(ide.CmdNextProblem, func() { s.stepProblem(true) })

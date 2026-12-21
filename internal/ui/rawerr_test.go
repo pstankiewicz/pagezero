@@ -43,8 +43,6 @@ var rawErrorSites = map[string]rawSite{
 	"gitpanel.go: return gitrepo.Clean(err.Error())":                                                             {1, "the text of git itself, or of the system when git cannot start"},
 	"gitpanel.go: return s.tr.TF(\"git_err_auth\", map[string]any{\"Msg\": ge.Msg})":                             {1, "the text of git itself, or of the system when git cannot start"},
 	"gitpanel.go: return s.tr.TF(\"git_err_hostkey\", map[string]any{\"Msg\": ge.Msg})":                          {1, "the text of git itself, or of the system when git cannot start"},
-	"lsp.go: s.status = s.tr.TF(\"lsp_msg_failed\", map[string]any{\"Detail\": st.Detail})":                      {1, "the text of the language server"},
-	"lsp.go: s.status = s.tr.TF(\"lsp_msg_restarting\", map[string]any{\"Detail\": st.Detail})":                  {1, "the text of the language server"},
 	"measure.go: return s.tr.TF(\"status_measure_failed\", map[string]any{\"Name\": name, \"Err\": m.Err})":      {1, "the string was made by a tool or a checker, not by the OS"},
 	"mega65_debug.go: case xmega65.ErrManyAddrs.Error():":                                                        {1, "keys of the translation table of the MEGA65 breakpoint refusals, never shown"},
 	"mega65_debug.go: case xmega65.ErrNoConditions.Error():":                                                     {1, "keys of the translation table of the MEGA65 breakpoint refusals, never shown"},
