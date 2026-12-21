@@ -108,6 +108,15 @@ func run(ctx context.Context, prog, dir string, limit int, args ...string) (out 
 	// The shared settings keep the repository's own configuration from
 	// starting programs (see gitenv).
 	full := append([]string{"-C", dir}, gitenv.Config(true)...)
+	// A filter driver named by the repository is a program: switch them off.
+	fa, ferr := gitenv.FilterArgs(ctx, prog, dir, hideWindow)
+	if ferr != nil {
+		if ctx.Err() != nil {
+			return nil, false, ctx.Err()
+		}
+		return nil, false, ferr
+	}
+	full = append(full, fa...)
 	full = append(full, "--no-pager")
 	full = append(full, gitenv.ReadOnlyArgs(args)...)
 	cmd := exec.CommandContext(ctx, prog, full...)

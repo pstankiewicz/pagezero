@@ -4064,6 +4064,14 @@ In another folder it says so and offers `Trust folder...`. Initialising and
 cloning need no trust, since git reads no configuration of the folder for
 them. Git never runs from a path named in a project file.
 
+**Filters.** The views the panel and the editor gutter refresh by themselves
+(status, diffs, history) switch off the filter drivers of the repository
+(`filter.<name>.clean` and the like), because a configuration that came in an
+archive could name a program there. Filters such as git-lfs are therefore not
+applied in the status view: a file may show as changed that git itself would
+call clean. Commands you start (stage, commit, pull, checkout, stash) keep the
+filters.
+
 In every list of the panel a click selects a row and a double click does what
 Enter does (a branch is switched to at once, without a question, a commit is
 shown, a stash shows its patch, a tag shows the tagged commit). A double click
