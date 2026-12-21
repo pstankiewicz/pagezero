@@ -352,7 +352,7 @@ func (s *state) snapshotErrText(err error) string {
 	case errors.Is(err, ide.ErrNoSession):
 		return s.tr.TF("status_snapshot_no_session", s.runKeys())
 	}
-	return firstLine(err)
+	return s.viceErrText(err)
 }
 
 // reloadWhy is the reason Apply Changes refused.

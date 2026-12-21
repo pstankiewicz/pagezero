@@ -195,10 +195,11 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	sr := s.drawDockBtn(pp, image.Pt(0, 0), start)
 	col := (sr.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
 	col = s.offButton(pp, 0, col, s.tr.T("cov_btn_clear"), rep != nil || running, s.tr.T("cov_off_nodata"), s.coverageClear)
-	status, c := "", tok().TextSecondary
+	status, c, tip := "", tok().TextSecondary, ""
 	switch {
 	case cs.Err != "":
-		status, c = s.tr.TF("cov_error", map[string]any{"Err": cs.Err}), tok().Error
+		status, c = s.tr.TF("cov_error", map[string]any{"Err": s.toolErrSentence(cs.ErrKey, cs.Err)}), tok().Error
+		tip = s.toolErrTip(cs.ErrKey, cs.Err)
 	case cs.Busy:
 		status = s.tr.T("prof_busy")
 	case running:
@@ -225,7 +226,7 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	if status == "" {
 		status = recReason // no other text: say why Record is off, visibly
 	}
-	pp.cols(0, 0, col+1, status, c)
+	s.errCols(pp, 0, 0, col+1, status, c, tip)
 	if rep == nil {
 		n := s.hint(pp, 1, r.Dx(), s.tr.T("cov_none"), tok().TextSecondary)
 		s.hint(pp, 1+n, r.Dx(), s.tr.T("cov_resets"), tok().Changed)

@@ -46,7 +46,7 @@ var ErrCoverageRunning = errors.New("a coverage run is using the profiler")
 // ErrKey maps an error of a tool of the debug session (snapshots, rewind,
 // the profiler, coverage, the timeline, the VIC capture, panel reads) to the
 // id of a translated sentence that says what happened and what to do. The
-// keys are the dbgerr_* ones and a few toolerr_* ones; "dbgerr_other" means
+// keys are the dbgerr_* ones and a few toolerr_* ones; "toolerr_other" means
 // there is no sentence and the raw text must be quoted. The raw text is for
 // the tooltip (audit 48, A48-P1, A48-P2, A48-R2).
 func ErrKey(err error) string {
@@ -60,10 +60,10 @@ func ErrKey(err error) string {
 	case errors.Is(err, binmon.ErrFileName):
 		return "toolerr_path_long"
 	}
-	if k := debugErrKey(err); k != "" {
+	if k := debugErrKey(err); k != "" && k != "dbgerr_other" {
 		return k
 	}
-	return "dbgerr_other"
+	return "toolerr_other"
 }
 
 // toolErr gives the key and the raw (clipped) text of a tool's error. A

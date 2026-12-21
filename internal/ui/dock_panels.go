@@ -181,7 +181,10 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 	}
 	snap := &d.snap
 	if msg, bad := tabError(snap, d.tab); bad {
-		pp.text(0, 0, r.Dx(), s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), tok().Error)
+		key := tabErrKey(snap, d.tab)
+		line := s.tr.TF("dbg_read_error", map[string]any{"Err": s.toolErrSentence(key, msg)})
+		pp.text(0, 0, r.Dx(), line, tok().Error)
+		s.errTip(pp, image.Rect(0, 0, r.Dx(), d.rowH), line, s.toolErrTip(key, msg))
 		return
 	}
 	switch d.tab {
@@ -219,16 +222,29 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 }
 
 func tabError(snap *ide.Snapshot, t dockTab) (string, bool) {
-	w := map[dockTab]ide.Want{
-		tabStack: ide.WantStack, tabDisasm: ide.WantDisasm, tabMemory: ide.WantMemory,
-		tabIO: ide.WantIO, tabScreen: ide.WantScreen, tabVars: ide.WantVars, tabSID: ide.WantSID,
-		tabGfx: ide.WantMemGfx, tabLocals: ide.WantLocals,
-	}[t]
+	w := tabWant(t)
 	if w == 0 {
 		return "", false
 	}
 	m, ok := snap.Errs[w]
 	return m, ok
+}
+
+// tabErrKey is the key of the sentence of a tab's read error (ide.ErrKey).
+func tabErrKey(snap *ide.Snapshot, t dockTab) string {
+	if w := tabWant(t); w != 0 {
+		return snap.ErrKeys[w]
+	}
+	return ""
+}
+
+// tabWant is what a tab reads that can fail, or 0.
+func tabWant(t dockTab) ide.Want {
+	return map[dockTab]ide.Want{
+		tabStack: ide.WantStack, tabDisasm: ide.WantDisasm, tabMemory: ide.WantMemory,
+		tabIO: ide.WantIO, tabScreen: ide.WantScreen, tabVars: ide.WantVars, tabSID: ide.WantSID,
+		tabGfx: ide.WantMemGfx, tabLocals: ide.WantLocals,
+	}[t]
 }
 
 // ---- registers ----

@@ -375,14 +375,20 @@ func (s *Session) SaveSnapshot(_ context.Context, path string) error {
 	if s.Fail != nil {
 		return s.Fail
 	}
+	if len(path) > binmon.MaxFileName {
+		return binmon.ErrFileName // what the real monitor says
+	}
 	s.mu.Lock()
 	mem := s.Mem
 	if s.snaps == nil {
 		s.snaps = map[string][0x10000]byte{}
 	}
-	s.snaps[path] = mem
+	// The file names the memory it holds, so that a moved or copied file
+	// restores it too.
+	key := fmt.Sprintf("VICE Snapshot File\x1a%d", len(s.snaps))
+	s.snaps[key] = mem
 	s.mu.Unlock()
-	return os.WriteFile(path, []byte("VICE Snapshot File\x1a"), 0o600)
+	return os.WriteFile(path, []byte(key), 0o600)
 }
 
 // LoadSnapshot implements ide.DebugSession: Mem is what it was when the
@@ -392,11 +398,15 @@ func (s *Session) LoadSnapshot(_ context.Context, path string) error {
 	if s.Fail != nil {
 		return s.Fail
 	}
-	if _, err := os.Stat(path); err != nil {
+	if len(path) > binmon.MaxFileName {
+		return binmon.ErrFileName
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
 		return err
 	}
 	s.mu.Lock()
-	if m, ok := s.snaps[path]; ok {
+	if m, ok := s.snaps[string(b)]; ok {
 		s.Mem = m
 	}
 	s.mu.Unlock()
