@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"pagezero/internal/ui/kit"
+	"runtime"
 	"strings"
 
 	"gioui.org/io/key"
@@ -133,7 +134,7 @@ func (s *state) registerLookCommands() {
 		s.look.petsciiKeys = !s.look.petsciiKeys
 		s.restyleEditors()
 		if s.look.petsciiKeys {
-			s.status = s.tr.T("petscii_keys_on")
+			s.status = s.tr.T(petsciiKeysOnKey(runtime.GOOS))
 		} else {
 			s.status = s.tr.T("petscii_keys_off")
 		}
@@ -306,4 +307,13 @@ func (s *state) petsciiForward(gtx layout.Context, ke key.Event) bool {
 		return false
 	}
 	return t.ed.PetsciiKey(ke)
+}
+
+// petsciiKeysOnKey is the message that names the keys of the C64 keyboard: on
+// macOS the Alt key is Option.
+func petsciiKeysOnKey(goos string) string {
+	if goos == "darwin" {
+		return "petscii_keys_on_mac"
+	}
+	return "petscii_keys_on"
 }

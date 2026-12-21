@@ -9,6 +9,7 @@ import (
 
 	"gioui.org/io/key"
 
+	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 )
 
@@ -226,5 +227,19 @@ func TestPetsciiModeKeysBeatShortcuts(t *testing.T) {
 	want := "start   lda     #$01            ; set\n        sta     $d020           ;border\n        jmp     start\n"
 	if got := string(s.fgroup().cur().od.doc.Buf.Bytes()); got != want {
 		t.Fatalf("Alt+Shift+F with the mode off: %q", got)
+	}
+}
+
+// C47-P6: macOS says Option, the others say Alt.
+func TestPetsciiKeysOnMessageNamesTheOSKey(t *testing.T) {
+	tr, err := i18n.New("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := tr.T(petsciiKeysOnKey("darwin")); !strings.Contains(m, "Option+") || strings.Contains(m, "Alt+") {
+		t.Errorf("darwin: %q", m)
+	}
+	if m := tr.T(petsciiKeysOnKey("windows")); !strings.Contains(m, "Alt+") {
+		t.Errorf("windows: %q", m)
 	}
 }
