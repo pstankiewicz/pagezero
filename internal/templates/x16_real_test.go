@@ -43,6 +43,7 @@ func echoRun(t *testing.T, exe string, args ...string) string {
 	cmd := exec.CommandContext(ctx, exe, append(args, "-echo")...)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
+	cmd.WaitDelay = 2 * time.Second
 	_ = cmd.Run() // killed by the timeout: x16emu has no way to quit by itself
 	return out.String()
 }

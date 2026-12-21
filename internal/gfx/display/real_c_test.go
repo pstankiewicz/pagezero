@@ -79,6 +79,7 @@ func compileC(t *testing.T, c cCompiler, scr []byte) []byte {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c.exe, c.args...)
+	cmd.WaitDelay = 5 * time.Second
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%s failed: %v\n%s", c.name, err, out)
