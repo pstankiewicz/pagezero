@@ -24,7 +24,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Security
 
-- The automatic, read-only git calls (status, diff, log, show and the editor gutter) switch off every filter driver the repository's configuration names (`filter.<name>.clean`, `.smudge`, `.process`), so a `.git/config` from a downloaded archive cannot run a program through `.gitattributes`. A repository naming more than 64 filters, or a filter whose name contains `=`, gets an error instead of an unfiltered call. Commands you start (stage, commit, pull, checkout) keep the filters.
+- The automatic, read-only git calls (status, diff, log, show and the editor gutter) switch off every filter driver the repository's configuration names (`filter.<name>.clean`, `.smudge`, `.process`), so a `.git/config` from a downloaded archive cannot run a program through `.gitattributes`. Commands you start (stage, commit, pull, checkout) keep the filters.
+- A repository naming more than 64 filters, or a filter whose name contains `=`, gets an error from those automatic git calls instead of an unfiltered call.
 
 ### Fixed
 
