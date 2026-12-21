@@ -770,7 +770,8 @@ the nvim-dap, Zed, Helix and VS Code settings above are not tested.
 3. `Build > Build` (Ctrl+Shift+B, Cmd+Shift+B on a Mac) assembles the program.
    Messages appear in the Problems panel (Ctrl+Shift+M).
    The `Tests only` toggle in the panel header lists only the 6502 and game
-   test results, so a long build log does not hide them.
+   test results, so a long build log does not hide them. With the keyboard in the
+   panel, T turns the filter on and off (the tooltip of the toggle shows it).
 4. `Build > Build and Run` (Ctrl+F5; Cmd+R on a Mac) starts VICE with the program.
 5. `Debug > Start Debugging / Continue` (F5) starts it under the debugger:
    set breakpoints with F9 or a click in the gutter next to a line first.

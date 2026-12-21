@@ -62,10 +62,32 @@ func (l *List) SetExtra(ps []Problem) {
 	l.merge()
 	l.sel = -1
 	if cur != nil {
-		if i := slices.Index(l.items, *cur); i >= 0 {
-			l.sel = i
+		l.sel = l.find(*cur)
+	}
+}
+
+// find returns the index of the problem c in the list: the same problem when
+// it is there; else the problem with the same file, tool, severity and message
+// that is nearest to its old line (it moved when the user edited above it);
+// else -1.
+func (l *List) find(c Problem) int {
+	if i := slices.Index(l.items, c); i >= 0 {
+		return i
+	}
+	best, bestD := -1, 0
+	for i, p := range l.items {
+		if p.File != c.File || p.Tool != c.Tool || p.Severity != c.Severity || p.Message != c.Message {
+			continue
+		}
+		d := p.Line - c.Line
+		if d < 0 {
+			d = -d
+		}
+		if best < 0 || d < bestD {
+			best, bestD = i, d
 		}
 	}
+	return best
 }
 
 // The assistant's problem for a missing start address, and the start of the

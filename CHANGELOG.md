@@ -18,6 +18,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Problems panel: T turns the Tests only filter on and off (shown in the toggle's tooltip). The selection stays on its problem when the language server moves it to another line, instead of jumping to nothing.
 - The C64 keyboard message says Option instead of Alt on macOS.
 - The clangd restart and failure messages give a short translated reason instead of the raw Go error; the raw text and the end of its standard error go to the Problems panel as info rows.
 - The diagnostics of a language server that is restarting, failed or gone are dropped, so old underlines and Problems rows do not stay on wrong lines.

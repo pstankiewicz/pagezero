@@ -195,3 +195,21 @@ func TestNoStartAddressListedOnce(t *testing.T) {
 		t.Errorf("%d problems", l.Len())
 	}
 }
+
+// C47-R2: the selection follows a problem the language server moved.
+func TestSetExtraKeepsSelectionOfMovedProblem(t *testing.T) {
+	l := New()
+	a := Problem{File: "a.c", Line: 5, Message: "x", Tool: "clangd", Severity: toolchain.Error}
+	b := Problem{File: "a.c", Line: 9, Message: "y", Tool: "clangd", Severity: toolchain.Error}
+	l.SetExtra([]Problem{a, b})
+	l.Select(1)
+	b.Line = 12
+	l.SetExtra([]Problem{a, b})
+	if i := l.Selected(); i != 1 {
+		t.Fatalf("selected %d, want 1", i)
+	}
+	l.SetExtra([]Problem{a})
+	if l.Selected() != -1 {
+		t.Fatalf("selection kept for a problem that is gone")
+	}
+}

@@ -48,6 +48,9 @@ type Bench struct {
 	keyStart   time.Time // when the pending keystroke was applied
 	keyTimes   []float64 // ms from applying a keystroke to the end of its frame
 	layoutMS   []float64 // ms from applying a keystroke to the end of layout
+	handoffMS  []float64 // ms spent in e.Frame of a key frame
+	afterMS    []float64 // ms from the end of e.Frame to the end of the key frame
+	handoffAt  time.Time
 	keyMoved   bool
 
 	projectDone bool // the project's files are open
@@ -57,18 +60,24 @@ type Bench struct {
 
 // Report is the JSON written by the bench modes.
 type Report struct {
-	FirstFrameMS  float64 `json:"first_frame_ms"`
-	OpenMS        float64 `json:"open_ms"`
-	MemoryBytes   int64   `json:"memory_bytes"`
-	IdleMS        float64 `json:"idle_ms"`
-	IdleCPUMS     float64 `json:"idle_cpu_ms"`
-	IdleFrames    int64   `json:"idle_frames"`
-	Keys          int     `json:"keys"`
-	KeyP50MS      float64 `json:"key_p50_ms"`
-	KeyP99MS      float64 `json:"key_p99_ms"`
-	KeyMaxMS      float64 `json:"key_max_ms"`
-	KeyLayoutP50  float64 `json:"key_layout_p50_ms"`
-	KeyLayoutP99  float64 `json:"key_layout_p99_ms"`
+	FirstFrameMS float64 `json:"first_frame_ms"`
+	OpenMS       float64 `json:"open_ms"`
+	MemoryBytes  int64   `json:"memory_bytes"`
+	IdleMS       float64 `json:"idle_ms"`
+	IdleCPUMS    float64 `json:"idle_cpu_ms"`
+	IdleFrames   int64   `json:"idle_frames"`
+	Keys         int     `json:"keys"`
+	KeyP50MS     float64 `json:"key_p50_ms"`
+	KeyP99MS     float64 `json:"key_p99_ms"`
+	KeyMaxMS     float64 `json:"key_max_ms"`
+	KeyLayoutP50 float64 `json:"key_layout_p50_ms"`
+	KeyLayoutP99 float64 `json:"key_layout_p99_ms"`
+	// The split of the key frame (not budgeted): e.Frame alone, which
+	// includes the wait for the GPU and the drawable, and what runs after it.
+	KeyHandoffP50 float64 `json:"key_handoff_p50_ms"`
+	KeyHandoffP99 float64 `json:"key_handoff_p99_ms"`
+	KeyAfterP50   float64 `json:"key_after_p50_ms"`
+	KeyAfterP99   float64 `json:"key_after_p99_ms"`
 	ProcessCPUMS  float64 `json:"process_cpu_ms"`
 	OpenFiles     int     `json:"open_files,omitempty"`
 	GoVersionInfo string  `json:"go_version"`
@@ -139,6 +148,21 @@ func (b *Bench) afterLayout() {
 	}
 }
 
+// beforeHandoff runs just before the frame is handed to the window system.
+func (b *Bench) beforeHandoff() {
+	if b.keyPending.Load() {
+		b.handoffAt = time.Now()
+	}
+}
+
+// afterHandoff runs just after the frame was handed over.
+func (b *Bench) afterHandoff() {
+	if b.keyPending.Load() && !b.handoffAt.IsZero() {
+		b.handoffMS = append(b.handoffMS, msSince(b.handoffAt))
+		b.handoffAt = time.Now()
+	}
+}
+
 // frameDone runs on the UI goroutine after every frame.
 func (b *Bench) frameDone() {
 	b.frames.Add(1)
@@ -149,6 +173,10 @@ func (b *Bench) frameDone() {
 	}
 	if b.keyPending.Load() {
 		b.keyTimes = append(b.keyTimes, msSince(b.keyStart))
+		if !b.handoffAt.IsZero() {
+			b.afterMS = append(b.afterMS, msSince(b.handoffAt))
+			b.handoffAt = time.Time{}
+		}
 		b.keyPending.Store(false)
 		if len(b.keyTimes) == b.Keys {
 			b.finishKeys()
@@ -186,14 +214,19 @@ func (b *Bench) driveKeys() {
 
 func (b *Bench) finishKeys() {
 	t, l := sorted(b.keyTimes), sorted(b.layoutMS)
+	h, a := sorted(b.handoffMS), sorted(b.afterMS)
 	b.finish(Report{
-		FirstFrameMS: b.firstMS,
-		Keys:         len(t),
-		KeyP50MS:     pct(t, 0.50),
-		KeyP99MS:     pct(t, 0.99),
-		KeyMaxMS:     t[len(t)-1],
-		KeyLayoutP50: pct(l, 0.50),
-		KeyLayoutP99: pct(l, 0.99),
+		KeyHandoffP50: pct(h, 0.50),
+		KeyHandoffP99: pct(h, 0.99),
+		KeyAfterP50:   pct(a, 0.50),
+		KeyAfterP99:   pct(a, 0.99),
+		FirstFrameMS:  b.firstMS,
+		Keys:          len(t),
+		KeyP50MS:      pct(t, 0.50),
+		KeyP99MS:      pct(t, 0.99),
+		KeyMaxMS:      t[len(t)-1],
+		KeyLayoutP50:  pct(l, 0.50),
+		KeyLayoutP99:  pct(l, 0.99),
 	})
 }
 
