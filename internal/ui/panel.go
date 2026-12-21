@@ -43,6 +43,15 @@ type panelText struct {
 	Message func(problems.Problem) string
 	// Tool returns the tag of a problem (the tool, or the assistant's group).
 	Tool func(problems.Problem) string
+	// Display returns the problem as shown: its column in characters, not bytes.
+	Display func(problems.Problem) problems.Problem
+}
+
+func (tx panelText) display(d problems.Problem) problems.Problem {
+	if tx.Display == nil {
+		return d
+	}
+	return tx.Display(d)
 }
 
 // problemMessage translates the problems PageZero reports about missing
@@ -193,6 +202,7 @@ func (s *state) panelText() panelText {
 		Info:        s.tr.T("severity_info"),
 		Message:     s.problemMessage,
 		Tool:        s.problemTool,
+		Display:     s.displayProblem,
 	}
 }
 
@@ -389,7 +399,7 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 		if idx == l.Selected() {
 			mc = tok().OnSelection(mc)
 		}
-		label(sevW, y, size.X-sevW-pad, rowText(d, tx.Message, tx.Tool), mc)
+		label(sevW, y, size.X-sevW-pad, rowText(tx.display(d), tx.Message, tx.Tool), mc)
 	}
 	return layout.Dimensions{Size: size}
 }
@@ -503,7 +513,7 @@ func (s *state) panelCopy(all bool) {
 	if all {
 		var b strings.Builder
 		for i := 0; i < s.probs.Len(); i++ {
-			b.WriteString(rowText(s.probs.At(i), s.problemMessage, s.problemTool))
+			b.WriteString(rowText(s.displayProblem(s.probs.At(i)), s.problemMessage, s.problemTool))
 			b.WriteByte('\n')
 			n++
 		}
