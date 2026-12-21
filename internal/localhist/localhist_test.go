@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -651,5 +652,38 @@ func TestMoveCaseOnlyRenameKeepsHistoryAndRenamesIt(t *testing.T) {
 	s.mu.Unlock()
 	if idx.Name != "Foo.asm" || len(idx.Versions) != 1 {
 		t.Fatalf("name %q, %d versions", idx.Name, len(idx.Versions))
+	}
+}
+
+// The Git worker and the UI can adopt the same file at once. Run with -race:
+// the merge happens once, whoever wins, and no version is lost or doubled.
+func TestAdoptTwoGoroutinesAtOnce(t *testing.T) {
+	withFold(t, true)
+	for round := 0; round < 20; round++ {
+		s := newStore(t)
+		t0 := time.Now().Add(-time.Hour)
+		upper, cur := legacyKey("/p", "/p/Foo.asm"), Key("/p", "/p/Foo.asm")
+		s.Now = func() time.Time { return t0 }
+		s.Add(upper, "Foo.asm", []byte("one"), ActionSave)
+		s.Wait()
+		s.Now = func() time.Time { return t0.Add(time.Minute) }
+		s.Add(cur, "foo.asm", []byte("two"), ActionSave)
+		s.Wait()
+		var wg sync.WaitGroup
+		for i := 0; i < 2; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				s.Adopt("/p", "/p/Foo.asm", "Foo.asm")
+			}()
+		}
+		wg.Wait()
+		k := Key("/p", "/p/Foo.asm")
+		if vs := s.Versions(k); len(vs) != 2 {
+			t.Fatalf("round %d: %d versions, want 2", round, len(vs))
+		}
+		if len(s.Versions(upper)) != 0 {
+			t.Fatalf("round %d: the old history is left", round)
+		}
 	}
 }
