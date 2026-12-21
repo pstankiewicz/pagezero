@@ -169,7 +169,14 @@ func (s *state) histFlush(d time.Duration) {
 }
 
 // histKey is the store key of a file; the project root counts.
-func (s *state) histKey(abs string) string { return localhist.Key(s.exp.rootPath(), abs) }
+// The first use of a file also merges a history kept under the key of
+// versions before 1.6, which did not ignore case on macOS (localhist.Adopt).
+func (s *state) histKey(abs string) string {
+	if st := s.histStore(); st != nil {
+		st.Adopt(s.exp.rootPath(), abs, s.histName(abs))
+	}
+	return localhist.Key(s.exp.rootPath(), abs)
+}
 
 // histName is the name kept with a file's versions.
 func (s *state) histName(abs string) string {
@@ -1177,6 +1184,7 @@ func (s *state) histMove(from, to string) {
 					name = filepath.ToSlash(rel)
 				}
 			}
+			st.Adopt(root, oldAbs, name)
 			if st.Move(localhist.Key(root, oldAbs), localhist.Key(root, newAbs), name) != nil {
 				failed++
 			}

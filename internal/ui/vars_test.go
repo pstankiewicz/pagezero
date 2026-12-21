@@ -38,7 +38,7 @@ func varsHarness(t *testing.T, lang, vars string) *harness {
 	}
 	h := memProject(t, lang, files, "main.asm")
 	if vars != "" {
-		h.waitFor("the variables", func() bool { return h.s.vars.res != nil && !h.s.vars.busy })
+		h.waitFor("the variables (vars.res set, vars.busy false)", func() bool { return h.s.vars.res != nil && !h.s.vars.busy })
 	}
 	return h
 }
@@ -74,7 +74,7 @@ func TestVarsCommandsAndReasons(t *testing.T) {
 		t.Fatalf("empty state: %q", drawn)
 	}
 	h.s.runCommand(ide.CmdProjectNewVarsFile)
-	h.waitFor("the new file", func() bool { return h.s.vars.res != nil && h.s.vars.res.Layout != nil })
+	h.waitFor("the new file (vars.res.Layout set)", func() bool { return h.s.vars.res != nil && h.s.vars.res.Layout != nil })
 	root := h.s.ws.Project.Root
 	if b, err := os.ReadFile(filepath.Join(root, "vars.toml")); err != nil || !strings.Contains(string(b), "[[vars]]") {
 		t.Fatalf("%v %s", err, b)

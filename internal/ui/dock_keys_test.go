@@ -20,6 +20,11 @@ func keysRig(t *testing.T, tab dockTab) *debugRig {
 	for range 4 {
 		r.frame()
 	}
+	// The stop and the tab start snapshot fetches on goroutines. A fetch
+	// that ends after a test wrote rows into dbg.snap would replace them, so
+	// wait until the fetches are done (the UI clears busy when it takes one).
+	d := r.s.dbg
+	r.waitFor("the snapshot fetches to end", func() bool { return !d.busy && !d.again })
 	if !r.dockHasKeys() {
 		t.Fatalf("tab %d did not take the keyboard", tab)
 	}
