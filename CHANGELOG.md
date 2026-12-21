@@ -41,6 +41,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Quitting PageZero while VICE is still starting no longer leaves VICE running: the start is cancelled and the emulator closed before PageZero ends.
+- When the connection to VICE's monitor breaks while VICE runs on, PageZero closes VICE and says so, instead of showing "Running" while every debugger action fails. Stop no longer waits seconds for a VICE it cannot reach.
+- Run right after Stop of a VICE that hangs waits for the old VICE to close instead of failing with "an emulator session is already running".
+- VICE start-up failures read as sentences in your language: no answer in time (no longer reported as a crash), VICE quit while starting (with its last line), the program could not be run, no free monitor port, or the previous emulator still closing. The full text stays in Problems.
 - Problems panel: the column of a problem counts characters, not bytes, so a Polish letter before the error is one column (the row, and Copy, show it; jumping to the problem still lands on the right byte).
 - Sound effects export: a `music/sfx_player.*` file of yours larger than 1 MiB is no longer overwritten without asking; a file too big to check is treated as yours, like any file that does not start with the PageZero marker.
 - Debugging: a message in the status bar (for example "There is no snapshot yet." after Alt+F7) is no longer replaced by a late state event that only repeats "Debugging: running.".

@@ -575,6 +575,12 @@ type Controller struct {
 	cancel   context.CancelFunc
 	sess     *live
 	shut     bool
+	// ending is the emulator a Stop is still ending in the background; a
+	// run waits for it before it launches (audit 52, A52-P4).
+	ending Session
+	// idle is closed when the job in progress finishes; Shutdown makes it
+	// to wait for that job (audit 52, A52-P1).
+	idle chan struct{}
 
 	// mon is held by every job that talks to a plain run's emulator through
 	// the binary monitor and then lets the CPU run (Resume): live memory
@@ -654,6 +660,9 @@ func (c *Controller) Stop() bool {
 	}
 	c.stopGen++
 	gen := c.stopGen
+	if l != nil {
+		c.ending = l.sess
+	}
 	c.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -669,6 +678,9 @@ func (c *Controller) Stop() bool {
 			_ = l.sess.Stop()
 			// Only when nothing newer started while the emulator was ending.
 			c.mu.Lock()
+			if c.ending == l.sess {
+				c.ending = nil
+			}
 			current := c.stopGen == gen && c.sess == nil
 			c.mu.Unlock()
 			if current {
@@ -684,8 +696,15 @@ func (c *Controller) Stop() bool {
 	return cancel != nil || l != nil
 }
 
+// shutdownJobWait bounds how long Shutdown waits for the cancelled job in
+// progress to finish: a launch being cancelled kills its half-started
+// emulator and waits for it (up to 5 s in package vice).
+var shutdownJobWait = 8 * time.Second
+
 // Shutdown ends everything before the IDE exits: it cancels the job in
-// progress and stops the emulator, waiting for it. Nothing can start after.
+// progress, waits for it (at most shutdownJobWait, so that an emulator it
+// was starting is gone) and stops the emulator, waiting for it. Nothing can
+// start after.
 func (c *Controller) Shutdown() {
 	c.mu.Lock()
 	c.shut = true
@@ -694,9 +713,24 @@ func (c *Controller) Shutdown() {
 	if l != nil {
 		l.byUs.Store(true)
 	}
+	var idle chan struct{}
+	if c.busy {
+		if c.idle == nil {
+			c.idle = make(chan struct{})
+		}
+		idle = c.idle
+	}
 	c.mu.Unlock()
 	if cancel != nil {
 		cancel()
+	}
+	if idle != nil {
+		t := time.NewTimer(shutdownJobWait)
+		select {
+		case <-idle:
+		case <-t.C:
+		}
+		t.Stop()
 	}
 	if l != nil {
 		if l.dbg != nil {
@@ -724,6 +758,10 @@ func (c *Controller) publish(f func(*Status), done bool) {
 	if done {
 		c.busy = false
 		c.cancel = nil
+		if c.idle != nil {
+			close(c.idle)
+			c.idle = nil
+		}
 	}
 	c.st.Busy = c.busy
 	c.st.Running = c.sess != nil
@@ -1112,6 +1150,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			return c.crashed(err, err.Error())
 		}
 	}
+	var slotDeadline time.Time
 	for attempt := 0; reused == nil; attempt++ {
 		prog := vice.Program{Path: res.Output} // the kind follows the extension: .prg or .d64
 		switch {
@@ -1130,17 +1169,24 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		// the debugger resets the machine once its points are set.
 		if attempt == 0 {
 			c.endSession() // the emulator that could not be reused
+			// A Stop may still be ending the last emulator (a hung VICE
+			// takes its StopTimeout and the kill): wait for it, as long as
+			// that can take, rather than fail (audit 52, A52-P4).
+			slotDeadline = time.Now().Add(cfg.EndWait())
+			c.waitEnding(ctx, slotDeadline)
 		}
 		sess, err = c.deps.Launch(ctx, cfg, prog)
-		// The previous session may still be shutting down (its slot is
-		// freed when its process ends); wait for it instead of failing.
-		if !errors.Is(err, vice.ErrAlreadyRunning) || attempt >= 20 || ctx.Err() != nil {
+		// Another emulator of this process (a game test, a trace) may
+		// still hold the slot; it is freed when its process ends.
+		if !errors.Is(err, vice.ErrAlreadyRunning) || !time.Now().Before(slotDeadline) || ctx.Err() != nil {
 			break
 		}
+		t := time.NewTimer(50 * time.Millisecond)
 		select {
 		case <-ctx.Done():
-		case <-time.After(50 * time.Millisecond):
+		case <-t.C:
 		}
+		t.Stop()
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -1601,10 +1647,46 @@ func (c *Controller) endSession() {
 	}
 }
 
+// waitEnding waits until the emulator a Stop is ending has gone, ctx ends
+// or the deadline passes.
+func (c *Controller) waitEnding(ctx context.Context, deadline time.Time) {
+	c.mu.Lock()
+	e := c.ending
+	c.mu.Unlock()
+	if e == nil {
+		return
+	}
+	t := time.NewTimer(time.Until(deadline))
+	defer t.Stop()
+	select {
+	case <-e.Exited():
+	case <-ctx.Done():
+	case <-t.C:
+	}
+}
+
+// ErrVICEMonitorLost: the monitor connection to VICE ended while VICE still
+// ran; PageZero closed VICE, since nothing could reach it any more.
+var ErrVICEMonitorLost = errors.New("the connection to VICE's monitor was lost; VICE was closed")
+
+// monitorLostGrace is how long watch waits, once the monitor connection has
+// ended, for VICE to end by itself (VICE closing its window closes the
+// monitor first) before it treats the connection as lost.
+var monitorLostGrace = time.Second
+
 // watch reports an emulator that ends by itself (the user closed its window,
-// or it crashed). The IDE is not affected either way.
+// or it crashed). The IDE is not affected either way. A VICE whose monitor
+// connection breaks while it runs on is closed: every debugger and monitor
+// action would fail, and Stop could not ask it to quit (audit 52, A52-P3).
 func (c *Controller) watch(l *live) {
 	defer recoverQuietly()
+	if ln, ok := l.sess.(lostNotifier); ok {
+		select {
+		case <-l.sess.Exited():
+		case <-ln.Lost():
+			c.monitorLost(l)
+		}
+	}
 	<-l.sess.Exited()
 	c.mu.Lock()
 	if c.sess == l {
@@ -1624,6 +1706,38 @@ func (c *Controller) watch(l *live) {
 	}
 	crashed := c.crashed(err, l.sess.Output())
 	c.publish(func(st *Status) { crashed(st); st.Debug = DebugStatus{} }, false)
+}
+
+// monitorLost ends a session whose monitor connection has ended, unless
+// VICE ends by itself within monitorLostGrace or the IDE is already ending
+// it, and says so in the status line.
+func (c *Controller) monitorLost(l *live) {
+	t := time.NewTimer(monitorLostGrace)
+	select {
+	case <-l.sess.Exited():
+		t.Stop()
+		return
+	case <-t.C:
+	}
+	if l.byUs.Swap(true) {
+		return
+	}
+	c.mu.Lock()
+	if c.sess == l {
+		c.sess = nil
+	}
+	c.mu.Unlock()
+	if l.dbg != nil {
+		l.dbg.Close()
+	}
+	l.closeWatch()
+	_ = l.sess.Stop() // kills at once: the quit cannot be sent
+	c.publish(func(st *Status) {
+		st.Kind = KindError
+		st.Err = ErrVICEMonitorLost
+		st.Debug = DebugStatus{}
+		st.SysWaiting = false
+	}, false)
 }
 
 // crashed returns the status change for an emulator that failed: the output

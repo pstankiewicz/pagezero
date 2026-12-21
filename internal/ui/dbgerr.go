@@ -4,8 +4,10 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"time"
 
 	"pagezero/internal/ide"
+	"pagezero/internal/vice"
 )
 
 // dbgErrSentence is the debugger's last problem as a sentence in the UI's
@@ -120,4 +122,34 @@ func (s *state) errCols(pp *dockPainter, x0, row, col int, text string, c color.
 	d := s.dbg
 	x := x0 + col*d.cw
 	s.errTip(pp, image.Rect(x, row*d.rowH, x+(len([]rune(text))+2)*d.cw, (row+1)*d.rowH), text, tip)
+}
+
+// viceStartText is the status line, in the UI's language, of a start of VICE
+// that failed in a known way (audit 52, A52-P2): no answer in time, VICE
+// quit while starting, the program could not be run, no free monitor port,
+// or the previous emulator still closing. ok is false for any other error,
+// which is quoted raw. The full technical text stays in Problems.
+func (s *state) viceStartText(err error) (txt string, ok bool) {
+	if errors.Is(err, vice.ErrAlreadyRunning) {
+		return s.tr.T("status_vice_start_busy"), true
+	}
+	var se *vice.StartError
+	if !errors.As(err, &se) {
+		return "", false
+	}
+	switch se.Kind {
+	case vice.StartTimeout:
+		secs := int((se.Timeout + time.Second - 1) / time.Second)
+		return s.tr.TF("status_vice_start_timeout", map[string]any{"Seconds": secs}), true
+	case vice.StartExited:
+		if se.Detail == "" {
+			return s.tr.T("status_vice_exited"), true
+		}
+		return s.tr.TF("status_vice_start_exited", map[string]any{"Detail": se.Detail}), true
+	case vice.StartNotRun:
+		return s.tr.TF("status_vice_start_not_run", map[string]any{"Detail": se.Detail}), true
+	case vice.StartPortTaken:
+		return s.tr.T("status_vice_start_port"), true
+	}
+	return "", false
 }
