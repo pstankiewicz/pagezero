@@ -1,6 +1,9 @@
 package syntax
 
-import "sort"
+import (
+	"bytes"
+	"sort"
+)
 
 // Highlighter caches lexer states per line and re-lexes lazily.
 //
@@ -99,7 +102,7 @@ func (h *Highlighter) stateAt(t Text, line int) State {
 	var toks [64]Token
 	lex := func(i int) State {
 		h.buf = t.Line(i, h.buf[:0])
-		_, out := h.lx.Lex(h.buf, h.states[i], toks[:0])
+		_, out := h.lexLine(i, h.buf, h.states[i], toks[:0])
 		return out
 	}
 	// Repair the spans above the line.
@@ -150,8 +153,26 @@ func (h *Highlighter) stateAt(t Text, line int) State {
 func (h *Highlighter) Line(t Text, line int, dst []Token) []Token {
 	in := h.stateAt(t, line)
 	h.buf = t.Line(line, h.buf[:0])
-	dst, _ = h.lx.Lex(h.buf, in, dst)
+	dst, _ = h.lexLine(line, h.buf, in, dst)
 	return dst
+}
+
+var bom = []byte{0xEF, 0xBB, 0xBF}
+
+// lexLine gives one line to the lexer. A UTF-8 byte order mark at the start of
+// the file is not code: the lexer sees line 0 without it and the tokens are
+// shifted back over it.
+func (h *Highlighter) lexLine(line int, text []byte, in State, dst []Token) ([]Token, State) {
+	if line != 0 || !bytes.HasPrefix(text, bom) {
+		return h.lx.Lex(text, in, dst)
+	}
+	base := len(dst)
+	dst, out := h.lx.Lex(text[len(bom):], in, dst)
+	for i := base; i < len(dst); i++ {
+		dst[i].Start += len(bom)
+		dst[i].End += len(bom)
+	}
+	return dst, out
 }
 
 // StateAt returns the lexer state at the start of line. It is cheap while

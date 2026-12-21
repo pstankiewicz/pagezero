@@ -1,5 +1,7 @@
 package pascal
 
+import "bytes"
+
 // Kind is the class of a scanned token.
 type Kind uint8
 
@@ -71,11 +73,33 @@ func Lower(line []byte, t Token) string {
 // ScanLine splits one line into tokens, appending to dst. in is the state
 // the line starts in (inside a comment of an earlier line); the result is
 // the state the next line starts in. The scan is linear in the line; a line
-// over maxLine bytes is read up to there.
+// over maxLine bytes is tokenised up to there, and when a comment is open at
+// the cut the rest is only searched for its closer, so the state stays right.
 func ScanLine(line []byte, in uint8, dst []Token) ([]Token, uint8) {
-	if len(line) > maxLine {
-		line = line[:maxLine]
+	if len(line) <= maxLine {
+		return scanLine(line, in, dst)
 	}
+	dst, st := scanLine(line[:maxLine], in, dst)
+	if st == StateCode || len(dst) == 0 {
+		return dst, st
+	}
+	t := &dst[len(dst)-1]
+	if t.Kind != KComment || t.End != maxLine {
+		return dst, st
+	}
+	from, closer := maxLine, "}"
+	if st == StateParen {
+		from, closer = max(maxLine-1, t.Start+2), "*)"
+	}
+	if k := bytes.Index(line[from:], []byte(closer)); k >= 0 {
+		t.End, t.Open = from+k+len(closer), false
+		return dst, StateCode
+	}
+	t.End = len(line)
+	return dst, st
+}
+
+func scanLine(line []byte, in uint8, dst []Token) ([]Token, uint8) {
 	n := len(line)
 	i := 0
 	state := in

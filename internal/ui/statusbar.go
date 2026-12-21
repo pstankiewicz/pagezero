@@ -22,6 +22,7 @@ import (
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/debugger"
 	"pagezero/internal/editor/vim"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gitrepo"
 	"pagezero/internal/ide"
 	"pagezero/internal/lsp"
@@ -615,7 +616,7 @@ func readBranch(dir string) string {
 
 // readSmall reads at most n bytes of a file; nil on an error.
 func readSmall(path string, n int64) []byte {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil
 	}

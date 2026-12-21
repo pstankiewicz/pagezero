@@ -3,13 +3,13 @@ package ui
 import (
 	"image"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 
 	"gioui.org/f32"
 
 	"pagezero/internal/disk"
+	"pagezero/internal/fsutil"
 )
 
 // Disk images in the explorer: an image (or tape) is shown like a folder.
@@ -72,7 +72,7 @@ func resolveVolume(v disk.Volume, part []int) (disk.Volume, error) {
 
 // readContainer reads an image file for the explorer.
 func readContainer(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

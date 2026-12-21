@@ -233,6 +233,10 @@ type Editor struct {
 	// KeyText formats a key for the tooltips with the window's keymap;
 	// nil shows none.
 	KeyText func(key.Name, key.Modifiers) string
+	// Keys gives the keys the window's keymap binds to an editing command
+	// (edit.undo, edit.redo, edit.copy, edit.paste, file.save); nil uses the
+	// built-in keys.
+	Keys func(cmd string) []Chord
 	// Wakeups counts the frames the editor asked for (animation only).
 	Wakeups int
 
@@ -261,7 +265,7 @@ func (e *Editor) Fork() *Editor {
 		cs: e.cs, ts: e.ts, ss: e.ss, bm: e.bm, tm: e.tm, fl: e.fl, nf: e.nf, h: e.h,
 		LiveAddr: -1, ScreenAddr: e.ScreenAddr, pal: e.pal, ink: e.ink, paper: e.paper, chr: e.chr,
 		hits: map[string]*hit{}, owner: o, shared: o.shared,
-		ResolveAddr: e.ResolveAddr, OnLive: e.OnLive, Session: e.Session, FontsFn: e.FontsFn, fonts: e.fonts, KeyText: e.KeyText}
+		ResolveAddr: e.ResolveAddr, OnLive: e.OnLive, Session: e.Session, FontsFn: e.FontsFn, fonts: e.fonts, KeyText: e.KeyText, Keys: e.Keys}
 	v.mux.sel, v.mux.line = -1, -1
 	v.addrEd.SingleLine, v.addrEd.Submit = true, true
 	v.scrEd.SingleLine, v.scrEd.Submit = true, true

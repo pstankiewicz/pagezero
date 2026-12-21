@@ -31,6 +31,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- keymap.toml: an unknown top-level key or table (a typo such as `[key]`) is now reported in the warnings, and the warning list is capped at 50 entries followed by "and N more".
+- Project paths: `CONIN$`, `CONOUT$` and the superscript `COM¹ ² ³` and `LPT¹ ² ³` are Windows device names and are refused like `COM1`.
+- Graphics editors take Undo, Redo, Save, Copy and Paste from keymap.toml instead of fixed Ctrl/Cmd+Z, Y, S, C and V, and their tooltips show the real binding (none when the command is unbound).
+- A UTF-8 byte order mark at the start of a file no longer breaks the colours of the first line in any language.
+- Pascal and Forth: a block or parenthesis comment that closes after byte 4000 of its line no longer leaves the following lines coloured as comment.
+- A FIFO named like a source file, `pagezero.toml`, `settings.toml` or `keymap.toml` no longer hangs the IDE on open: opening a document, loading a project and reading the settings, keymap, disk images, PRG files and reload checks go through `fsutil.OpenRegular`, which refuses it before opening.
+- Undo and Redo of a big paste no longer grow the editor's memory by the paste size each time: the text is compacted when the add store passes twice the document plus 1 MiB.
+- The undo history of a document is capped at 64 MiB of text; the oldest steps are dropped and the status line says so once.
 - Text fields: the text and the caret sat in the top part of a single-line field (Gio draws a line at the top of its box). All single-line fields now centre the line vertically, through one helper, at every scale. The scratchpad and the commit message box have the same padding at the top as at the sides. Field heights did not change.
 - A FIFO in a project no longer hangs the MCP server or the language server: `read_file`, `write_file` and the LSP file reader open only regular files. `write_file` reads at most 64 KiB of the old file, and `pagezero mcp` returns after a cancel even when a call is stuck. A last input line that is one byte over the limit is refused.
 - Diagnostic codes from a language server are cut on a character boundary and lose invalid UTF-8 and control characters.

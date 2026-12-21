@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"runtime"
 	"sort"
 	"strings"
@@ -14,6 +13,8 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"github.com/BurntSushi/toml"
+
+	"pagezero/internal/fsutil"
 )
 
 // Binding ties a key to a command.
@@ -1131,11 +1132,19 @@ preset = "vscode"
 // second result; the rest of the file still applies.
 func ParseKeymap(data []byte) (*Keymap, []string, error) {
 	var f KeymapFile
-	if _, err := toml.NewDecoder(bytes.NewReader(data)).Decode(&f); err != nil {
+	md, err := toml.NewDecoder(bytes.NewReader(data)).Decode(&f)
+	if err != nil {
 		return DefaultKeymap(), nil, fmt.Errorf("keymap: %w", err)
 	}
 	k, ok := Preset(f.Preset)
 	var warn []string
+	seen := map[string]bool{}
+	for _, u := range md.Undecoded() {
+		if top := u[0]; !seen[top] {
+			seen[top] = true
+			warn = append(warn, fmt.Sprintf("unknown key or table %q", top))
+		}
+	}
 	if !ok {
 		warn = append(warn, fmt.Sprintf("unknown preset %q", f.Preset))
 		k = DefaultKeymap()
@@ -1171,8 +1180,16 @@ func ParseKeymap(data []byte) (*Keymap, []string, error) {
 		}
 		k.Set(Binding{cmd, name, mods, isEditorCommand(cmd)})
 	}
+	if len(warn) > maxKeymapWarnings {
+		n := len(warn) - maxKeymapWarnings
+		warn = append(warn[:maxKeymapWarnings:maxKeymapWarnings], fmt.Sprintf("and %d more", n))
+	}
 	return k, warn, nil
 }
+
+// maxKeymapWarnings caps the warnings ParseKeymap lists; a file full of bad
+// entries would otherwise give thousands.
+const maxKeymapWarnings = 50
 
 // isEditorCommand tells the commands the focused editor handles by itself.
 func isEditorCommand(c Command) bool {
@@ -1186,7 +1203,7 @@ func isEditorCommand(c Command) bool {
 // LoadKeymap reads keymap.toml from path. A missing file gives the default
 // keymap.
 func LoadKeymap(path string) (*Keymap, []string, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return DefaultKeymap(), nil, nil
 	}

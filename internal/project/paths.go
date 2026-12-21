@@ -27,10 +27,13 @@ var reservedNames = map[string]bool{
 	"com6": true, "com7": true, "com8": true, "com9": true,
 	"lpt1": true, "lpt2": true, "lpt3": true, "lpt4": true, "lpt5": true,
 	"lpt6": true, "lpt7": true, "lpt8": true, "lpt9": true,
+	"conin$": true, "conout$": true,
+	"com\u00b9": true, "com\u00b2": true, "com\u00b3": true,
+	"lpt\u00b9": true, "lpt\u00b2": true, "lpt\u00b3": true,
 }
 
 // ReservedName reports whether a path element is a Windows device name
-// (CON, NUL, COM1, ...), with or without an extension, in any case.
+// (CON, NUL, COM1, CONIN$, COM¹, ...), with or without an extension, in any case.
 func ReservedName(el string) bool {
 	base := el
 	if i := strings.IndexByte(base, '.'); i >= 0 {

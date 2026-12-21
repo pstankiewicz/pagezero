@@ -6,6 +6,7 @@ import (
 
 	"pagezero/internal/disk"
 	"pagezero/internal/editor/document"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/localhist"
 	"pagezero/internal/tools"
 	"pagezero/internal/ui/gfxed"
@@ -147,7 +148,7 @@ func (s *state) histKeepsPath(path string) bool {
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > localhist.MaxFileBytes {
 		return false
 	}
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return false
 	}
