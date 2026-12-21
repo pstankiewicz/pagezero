@@ -272,6 +272,7 @@ func TestKeyWindowsAndProject(t *testing.T) {
 	if !validKey(a) {
 		t.Fatal("key is not valid")
 	}
+	withFold(t, false)
 	if runtime.GOOS != "windows" && Key("", "/A/b") == Key("", "/a/b") {
 		t.Fatal("a Unix path is case sensitive")
 	}
@@ -550,5 +551,105 @@ func TestPruneKeepsNewestBinaryCopyOfEachFile(t *testing.T) {
 	c, err := s.Content(a, va[0])
 	if err != nil || c[1] != 2 {
 		t.Fatalf("A kept the wrong copy: %v", err)
+	}
+}
+
+func withFold(t *testing.T, on bool) {
+	t.Helper()
+	old := foldCase
+	foldCase = on
+	t.Cleanup(func() { foldCase = old })
+}
+
+func TestKeyFoldsCaseOnCaseInsensitiveVolumes(t *testing.T) {
+	withFold(t, true)
+	if Key("/p", "/p/Foo.asm") != Key("/p", "/p/foo.asm") {
+		t.Error("Foo.asm and foo.asm have two keys")
+	}
+	if Key("/P", "/P/a.asm") != Key("/p", "/p/a.asm") {
+		t.Error("the case of the project folder changes the key")
+	}
+	if Key("", "/A/b.asm") != Key("", "/a/B.asm") {
+		t.Error("a file outside a project keeps the case")
+	}
+	withFold(t, false)
+	if Key("/p", "/p/Foo.asm") == Key("/p", "/p/foo.asm") {
+		t.Error("a case-sensitive volume must keep two files")
+	}
+}
+
+func TestAdoptMergesTwoOldHistories(t *testing.T) {
+	withFold(t, true)
+	s := newStore(t)
+	t0 := time.Now().Add(-time.Hour)
+	at := func(d time.Duration) { s.Now = func() time.Time { return t0.Add(d) } }
+	upper, lower := legacyKey("/p", "/p/Foo.asm"), legacyKey("/p", "/p/foo.asm")
+	if upper == lower {
+		t.Fatal("the legacy keys must differ")
+	}
+	at(0)
+	s.Add(upper, "Foo.asm", []byte("one"), ActionSave)
+	s.Wait()
+	at(time.Minute)
+	s.Add(lower, "foo.asm", []byte("two"), ActionSave)
+	s.Wait()
+	at(2 * time.Minute)
+	s.Add(upper, "Foo.asm", []byte("three"), ActionSave)
+	s.Wait()
+	s.Adopt("/p", "/p/Foo.asm", "Foo.asm")
+	s.Adopt("/p", "/p/foo.asm", "Foo.asm") // nothing to do: the key is the folded one
+	s.Adopt("/p", "/p/Foo.asm", "Foo.asm") // a second call does nothing
+	k := Key("/p", "/p/Foo.asm")
+	vs := s.Versions(k)
+	if len(vs) != 3 {
+		t.Fatalf("merged versions %+v", vs)
+	}
+	for i, want := range []string{"three", "two", "one"} {
+		got, err := s.Content(k, vs[i])
+		if err != nil || string(got) != want {
+			t.Errorf("version %d: %q %v, want %q", i, got, err, want)
+		}
+	}
+	// The all-lower-case legacy key is the folded key itself.
+	if k != lower {
+		t.Error("the folded key should equal the lower-case legacy key")
+	}
+	if _, err := os.Stat(filepath.Join(s.dir, upper)); err == nil {
+		t.Error("the old folder is kept")
+	}
+	// New writes land in the one history.
+	s.Add(k, "Foo.asm", []byte("four"), ActionSave)
+	s.Wait()
+	if n := len(s.Versions(k)); n != 4 {
+		t.Errorf("after a write: %d versions", n)
+	}
+}
+
+func TestAdoptMovesASingleOldHistory(t *testing.T) {
+	withFold(t, true)
+	s := newStore(t)
+	old := legacyKey("", "/A/B.asm")
+	s.Add(old, "/A/B.asm", []byte("x"), ActionSave)
+	s.Wait()
+	s.Adopt("", "/A/B.asm", "/A/B.asm")
+	if len(s.Versions(Key("", "/A/B.asm"))) != 1 || len(s.Versions(old)) != 0 {
+		t.Fatal("the history did not move to the folded key")
+	}
+}
+
+func TestMoveCaseOnlyRenameKeepsHistoryAndRenamesIt(t *testing.T) {
+	withFold(t, true)
+	s := newStore(t)
+	k := Key("/p", "/p/foo.asm")
+	s.Add(k, "foo.asm", []byte("x"), ActionSave)
+	s.Wait()
+	if err := s.Move(k, Key("/p", "/p/Foo.asm"), "Foo.asm"); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	idx := s.loadIndexLocked(s.keyDir(k))
+	s.mu.Unlock()
+	if idx.Name != "Foo.asm" || len(idx.Versions) != 1 {
+		t.Fatalf("name %q, %d versions", idx.Name, len(idx.Versions))
 	}
 }

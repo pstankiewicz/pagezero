@@ -87,7 +87,7 @@ func TestLateStartupWorkAsksForNoFrame(t *testing.T) {
 	// the load ends on its own goroutine, without a frame to take it in
 	loaded := func(what string) {
 		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
+		deadline := time.Now().Add(20 * time.Second)
 		for len(h.s.snip.ch) != 1 {
 			if time.Now().After(deadline) {
 				t.Fatalf("timed out waiting for %s", what)

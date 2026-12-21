@@ -14,6 +14,7 @@ import (
 // users use as they are, and texts made of placeholders only. Any other
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
+	"import_pair":        true,
 	"git_tag_show_title": true, "git_stash_dirty_pop_yes": true,
 	"bm_title": true, "routines_cycles": true, "panel_name_git": true, "panel_name_scratchpad": true, "flow_timing_toggle": true, "flow_summary": true, "flow_lane_title": true,
 	"xray_cell_ba": true, "xray_layer_status": true, "xray_legend_row": true,

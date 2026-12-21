@@ -56,8 +56,9 @@ func suggestForeignDest(file string) string {
 
 func (s *state) doImportForeign(file, dest string) {
 	s.status = s.tr.T("status_import_working")
+	tr := s.tr
 	s.bg(func() func() {
-		dir, res, err := foreignproj.Import(file, dest)
+		dir, res, err := foreignproj.ImportIn(file, dest, tr)
 		return func() {
 			switch {
 			case errors.Is(err, foreignproj.ErrFormat):
@@ -67,7 +68,16 @@ func (s *state) doImportForeign(file, dest string) {
 			case err != nil:
 				s.status = s.tr.TF("status_import_failed", map[string]any{"Err": s.osErrText(err)})
 			default:
-				msg := s.tr.TF("status_import_done", map[string]any{"Name": res.Name, "Warnings": len(res.Warnings)})
+				msg := s.tr.TF("status_import_done", map[string]any{"Name": res.Name})
+				if n := len(res.Warnings); n > 0 {
+					// The first warning goes into the text, so the user can
+					// decide before opening the report.
+					first := res.FirstWarning(tr)
+					if r := []rune(first); len(r) > 120 {
+						first = string(r[:119]) + "…"
+					}
+					msg = s.tr.TF("status_import_warned", map[string]any{"Name": res.Name, "Warnings": n, "First": first})
+				}
 				s.status = msg
 				report := filepath.Join(dir, "IMPORT.md")
 				s.openFolderThen(dir, func() {

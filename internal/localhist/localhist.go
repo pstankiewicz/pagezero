@@ -20,6 +20,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -117,13 +118,25 @@ type diskIndex struct {
 	Versions []diskVersion `json:"versions"` // oldest first
 }
 
+// foldCase is true on the OSes whose file systems ignore case (macOS and
+// Windows), where Foo.asm and foo.asm are one file and so one history. A
+// variable so that tests can try both.
+var foldCase = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+
 // Key is the key of a file. root is the project folder ("" for no project)
 // and abs the file's absolute path. A file inside the project is keyed by
-// root and relative path, any other by its absolute path.
-func Key(root, abs string) string {
-	a := normPath(abs)
+// root and relative path, any other by its absolute path. Where the file
+// system ignores case the key ignores it too.
+func Key(root, abs string) string { return keyFor(root, abs, foldCase) }
+
+// legacyKey is the key that versions before 1.6 gave on a macOS volume: the
+// case was folded for Windows paths only.
+func legacyKey(root, abs string) string { return keyFor(root, abs, false) }
+
+func keyFor(root, abs string, fold bool) string {
+	a := normPath(abs, fold)
 	if root != "" {
-		r := normPath(root)
+		r := normPath(root, fold)
 		if r != "" && strings.HasPrefix(a, strings.TrimSuffix(r, "/")+"/") {
 			rel := a[len(strings.TrimSuffix(r, "/"))+1:]
 			sum := sha256.Sum256([]byte("project\x00" + r + "\x00" + rel))
@@ -135,15 +148,15 @@ func Key(root, abs string) string {
 }
 
 // normPath makes a path comparable: slashes, cleaned, and lower-case when it
-// is a Windows path (a drive letter or a UNC name).
-func normPath(p string) string {
+// is a Windows path (a drive letter or a UNC name) or fold is set.
+func normPath(p string, fold bool) string {
 	p = strings.ReplaceAll(p, `\`, "/")
 	win := len(p) >= 2 && p[1] == ':' && (p[0] >= 'a' && p[0] <= 'z' || p[0] >= 'A' && p[0] <= 'Z') || strings.HasPrefix(p, "//")
 	if p == "" {
 		return ""
 	}
 	p = path.Clean(p)
-	if win {
+	if win || fold {
 		p = strings.ToLower(p)
 	}
 	return p
@@ -828,6 +841,22 @@ func (s *Store) Move(oldKey, newKey, name string) error {
 		return os.ErrInvalid
 	}
 	if oldKey == newKey {
+		// A rename that changes only the case: the history stays, the name
+		// shown with it follows.
+		s.Wait()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		dir := s.keyDir(newKey)
+		if _, err := os.Stat(dir); err != nil {
+			return nil
+		}
+		if len(name) > maxNameLen {
+			name = name[:maxNameLen]
+		}
+		if idx := s.loadIndexLocked(dir); len(idx.Versions) > 0 && idx.Name != name {
+			idx.Name = name
+			_ = writeIndex(dir, idx)
+		}
 		return nil
 	}
 	s.Wait()
@@ -852,4 +881,76 @@ func (s *Store) Move(oldKey, newKey, name string) error {
 		_ = writeIndex(to, idx)
 	}
 	return nil
+}
+
+// Adopt is the one-time migration of a file whose key changed when the key
+// began to ignore case (macOS). When a history exists under the key the file
+// had before, it is merged into the history under the current key and the old
+// folder goes away. Both can exist: the same file was opened once as Foo.asm
+// and once as foo.asm. The versions of both are kept, oldest first, the same
+// content at the same second once, and name is kept as the name of the file.
+// Nothing happens when the two keys are equal or no old history exists.
+func (s *Store) Adopt(root, abs, name string) {
+	if s == nil || s.dir == "" {
+		return
+	}
+	newKey, oldKey := Key(root, abs), legacyKey(root, abs)
+	if newKey == oldKey {
+		return
+	}
+	if _, err := os.Stat(s.keyDir(oldKey)); err != nil {
+		return // the common case: nothing was kept under the old key
+	}
+	s.Wait()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	from, to := s.keyDir(oldKey), s.keyDir(newKey)
+	if _, err := os.Stat(from); err != nil {
+		return
+	}
+	if len(name) > maxNameLen {
+		name = name[:maxNameLen]
+	}
+	if _, err := os.Stat(to); err != nil {
+		if os.Rename(from, to) == nil {
+			if idx := s.loadIndexLocked(to); len(idx.Versions) > 0 {
+				idx.Name = name
+				_ = writeIndex(to, idx)
+			}
+		}
+		return
+	}
+	a, b := s.loadIndexLocked(to), s.loadIndexLocked(from)
+	for _, v := range b.Versions {
+		blob := v.H + blobExt
+		if _, err := os.Stat(filepath.Join(to, blob)); err != nil {
+			if os.Rename(filepath.Join(from, blob), filepath.Join(to, blob)) != nil {
+				return // the old history stays whole
+			}
+		}
+	}
+	all := append(append([]diskVersion{}, a.Versions...), b.Versions...)
+	sort.SliceStable(all, func(i, j int) bool { return all[i].T < all[j].T })
+	merged := all[:0:0]
+	for _, v := range all {
+		dup := false
+		for k := len(merged) - 1; k >= 0 && merged[k].T == v.T; k-- {
+			if merged[k].H == v.H {
+				dup = true
+			}
+		}
+		if !dup {
+			merged = append(merged, v)
+		}
+	}
+	for len(merged) > s.limits.MaxVersions {
+		merged = merged[1:]
+	}
+	a.Name, a.Versions = name, merged
+	dropUnreferenced(to, a)
+	if writeIndex(to, a) != nil {
+		return
+	}
+	_ = os.RemoveAll(from)
+	s.total, s.counts = 0, false
 }

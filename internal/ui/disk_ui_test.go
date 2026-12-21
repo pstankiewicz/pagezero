@@ -533,6 +533,14 @@ func TestExplorerMultiSelectAndDrag(t *testing.T) {
 	h.frame()
 	e := &h.s.exp
 	click := func(node *node, mods key.Modifiers) {
+		// Finished listings move rows when they are applied, so let the
+		// explorer go quiet and aim at the row only then.
+		h.waitFor("a quiet explorer", func() bool { return !data.loading && !n.loading })
+		h.frame()
+		h.s.exp.flatten()
+		if i := h.s.exp.indexOf(node); i < 0 {
+			h.t.Fatalf("row %q is not in the explorer", node.name)
+		}
 		p := h.rowPos(node)
 		h.router.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Modifiers: mods, Position: f32.Pt(float32(p.X), float32(p.Y))})
 		h.frame()
@@ -569,6 +577,8 @@ func TestExplorerMultiSelectAndDrag(t *testing.T) {
 	h.pointerAt(pointer.Move, to)
 	h.pointerAt(pointer.Release, to)
 	for _, name := range []string{"alpha.prg", "beta.prg", "gamma.prg"} {
+		name := name
+		h.waitFor("the folder to list "+name, func() bool { return h.s.expFind(filepath.Join(root, "data", name)) != nil })
 		if _, err := os.Stat(filepath.Join(root, "data", name)); err != nil {
 			t.Errorf("%s was not exported", name)
 		}
@@ -580,7 +590,11 @@ func TestExplorerMultiSelectAndDrag(t *testing.T) {
 	// A plain click collapses the selection.
 	click(b1, 0)
 	if len(e.multi) != 0 || e.sel != b1 {
-		t.Errorf("plain click: %d selected", len(e.multi))
+		sel := "<none>"
+		if e.sel != nil {
+			sel = e.sel.name
+		}
+		t.Errorf("plain click on b1.prg: selection is %q, %d multi-selected", sel, len(e.multi))
 	}
 }
 

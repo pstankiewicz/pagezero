@@ -2,7 +2,6 @@ package foreignproj
 
 import (
 	"encoding/binary"
-	"pagezero/internal/plural"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -320,20 +319,20 @@ func c64sMachine(m int) (string, bool) {
 	return "c64", false
 }
 
-func c64sAssembler(a int) (string, string) {
+func c64sAssembler(a int) (string, Msg) {
 	switch a {
 	case asmACME:
-		return "acme", ""
+		return "acme", Msg{}
 	case asmAuto, asmC64Studio:
-		return "acme", "the C64 Studio assembler is close to ACME but not the same: check the build"
+		return "acme", msg("import_n_asm_close", "the C64 Studio assembler is close to ACME but not the same: check the build")
 	case asmDASM:
-		return "dasm", ""
+		return "dasm", Msg{}
 	case asmKick:
-		return "kickass", ""
+		return "kickass", Msg{}
 	case asmTASM:
-		return "64tass", ""
+		return "64tass", Msg{}
 	}
-	return "auto", "the assembler dialect of the source has no equivalent in PageZero: the source needs porting"
+	return "auto", msg("import_n_asm_none", "the assembler dialect of the source has no equivalent in PageZero: the source needs porting")
 }
 
 var c64sTargetExt = map[int]string{1: ".bin", 2: ".prg", 3: ".t64", 8: ".d64", 11: ".tap"}
@@ -368,12 +367,12 @@ func convertC64Studio(file string, solution bool) (*Result, error) {
 					pr := &reader{b: sd}
 					rel, err := SafeRel(pr.str())
 					if err != nil || len(projects) >= MaxProjects {
-						res.warn("a project path of the solution was refused (absolute, outside the solution folder, or too many projects)")
+						res.warn(msg("import_n_proj_refused", "a project path of the solution was refused (absolute, outside the solution folder, or too many projects)"))
 						continue
 					}
 					abs, err := resolve(base, rel)
 					if err != nil {
-						res.warn("%s: project file not found", rel)
+						res.warn(msg("import_n_proj_missing", "%s: project file not found", rel))
 						continue
 					}
 					projects = append(projects, abs)
@@ -383,7 +382,7 @@ func convertC64Studio(file string, solution bool) (*Result, error) {
 		if !seen {
 			return nil, ErrFormat
 		}
-		res.mapped("solution %s: %s", res.Name, plural.Count(len(projects), "project", "projects"))
+		res.mapped(msg("import_n_solution", "solution %s: %s", res.Name, count("import_projects", len(projects), "project", "projects")))
 	} else {
 		projects = []string{file}
 	}
@@ -394,7 +393,7 @@ func convertC64Studio(file string, solution bool) (*Result, error) {
 	for i, pf := range projects {
 		pd, err := readCapped(pf, MaxProjectFile)
 		if err != nil {
-			res.warn("%s: not read (%v)", filepath.Base(pf), err)
+			res.warn(msg("import_n_not_read", "%s: not read (%v)", filepath.Base(pf), err))
 			continue
 		}
 		p, ok := parseC64SProject(pd)
@@ -402,7 +401,7 @@ func convertC64Studio(file string, solution bool) (*Result, error) {
 			if !solution {
 				return nil, ErrFormat
 			}
-			res.warn("%s: not a C64 Studio project", filepath.Base(pf))
+			res.warn(msg("import_n_not_c64s", "%s: not a C64 Studio project", filepath.Base(pf)))
 			continue
 		}
 		if p.name == "" {
@@ -425,14 +424,14 @@ func convertC64Studio(file string, solution bool) (*Result, error) {
 
 func (res *Result) addC64SProject(p *c64sProject, root, prefix string, first bool) {
 	if m, ok := c64sMachine(p.machine); !ok {
-		res.warn("%s: machine type %d is not supported by PageZero, c64 assumed", p.name, p.machine)
+		res.warn(msg("import_n_machine_type", "%s: machine type %d is not supported by PageZero, c64 assumed", p.name, p.machine))
 		if first {
 			res.Machine = m
 		}
 	} else if first {
 		res.Machine = m
 	} else if res.Machine != m {
-		res.warn("%s: machine %s differs from %s; PageZero has one machine per project", p.name, m, res.Machine)
+		res.warn(msg("import_n_machine_differs", "%s: machine %s differs from %s; PageZero has one machine per project", p.name, m, res.Machine))
 	}
 	home := ""
 	if p.home != "" {
@@ -445,14 +444,14 @@ func (res *Result) addC64SProject(p *c64sProject, root, prefix string, first boo
 	}
 	var sources []string
 	var mainDst, assembler string
-	asmNote := ""
+	var asmNote Msg
 	isBasicMain := false
 	for _, e := range p.elements {
 		switch e.typ {
 		case etFolder, etSolution, etProject:
 			continue
 		case etMedia, etDisasm:
-			res.skip("%s: %s", e.filename, "media manager and disassembler documents are IDE state, not project files")
+			res.skip(msg("import_n_skip_media", "%s: media manager and disassembler documents are IDE state, not project files", e.filename))
 			continue
 		}
 		dst, ok := res.addFile(root, home, prefix, e.filename, true)
@@ -461,7 +460,7 @@ func (res *Result) addC64SProject(p *c64sProject, root, prefix string, first boo
 		}
 		last := &res.Files[len(res.Files)-1]
 		if last.Dst == dst && last.Kind == "editor" {
-			last.Note = c64sEditorNote(e.typ)
+			last.Note = res.say(c64sEditorNote(e.typ))
 		}
 		if last.Dst == dst && last.Data == nil {
 			res.convertEditorFile(len(res.Files)-1, e.typ)
@@ -480,7 +479,7 @@ func (res *Result) addC64SProject(p *c64sProject, root, prefix string, first boo
 		}
 	}
 	if mainDst == "" {
-		res.warn("%s: no main source found: add a target by hand", p.name)
+		res.warn(msg("import_n_no_main", "%s: no main source found: add a target by hand", p.name))
 		return
 	}
 	var tgt Target
@@ -491,8 +490,8 @@ func (res *Result) addC64SProject(p *c64sProject, root, prefix string, first boo
 		tgt.Language = "basic"
 	} else {
 		tgt.Assembler = assembler
-		if asmNote != "" {
-			res.warn("%s: %s", p.name, asmNote)
+		if asmNote.Key != "" {
+			res.warn(msg("import_pair", "%s: %s", p.name, asmNote))
 		}
 	}
 	// the target type and start address of the main element
@@ -505,10 +504,10 @@ func (res *Result) addC64SProject(p *c64sProject, root, prefix string, first boo
 				tgt.Output = "build/" + baseOf(out)
 			}
 			if ext, ok := c64sTargetExt[e.targetType]; ok && ext != ".prg" {
-				res.warn("%s: the target type %q is not mapped: PageZero builds a PRG; add a disk, tape or cartridge target by hand", p.name, ext)
+				res.warn(msg("import_n_target_type", "%s: the target type %s is not mapped: PageZero builds a PRG; add a disk, tape or cartridge target by hand", p.name, q(ext)))
 			}
 			if e.start != "" && e.start != "2049" {
-				res.warn("%s: start address %s is not mapped (set it with *= in the source)", p.name, e.start)
+				res.warn(msg("import_n_start_addr", "%s: start address %s is not mapped (set it with *= in the source)", p.name, e.start))
 			}
 			break
 		}
@@ -517,24 +516,24 @@ func (res *Result) addC64SProject(p *c64sProject, root, prefix string, first boo
 		tgt.Output = "build/" + tgt.Name + ".prg"
 	}
 	res.Targets = append(res.Targets, tgt)
-	res.mapped("%s: target %q from the main file %s (%s)", p.name, tgt.Name, mainDst, tgt.Language)
+	res.mapped(msg("import_n_target", "%s: target %s from the main file %s (%s)", p.name, q(tgt.Name), mainDst, tgt.Language))
 	if len(sources) > 1 {
-		res.mapped("%s: %d more source files copied; the assembler finds them through include", p.name, len(sources)-1)
+		res.mapped(msg("import_n_more_sources", "%s: %d more source files copied; the assembler finds them through include", p.name, len(sources)-1))
 	}
 	for _, c := range p.configs {
 		pr := Profile{Name: profileName(c.Name), Defines: map[string]int64{}}
 		if !strings.EqualFold(pr.Name, c.Name) {
-			res.warn("%s: configuration %q is merged into profile %q (PageZero has the profiles debug and release)", p.name, c.Name, pr.Name)
+			res.warn(msg("import_n_cfg_merged", "%s: configuration %s is merged into profile %s (PageZero has the profiles debug and release)", p.name, q(c.Name), q(pr.Name)))
 		}
 		for k, v := range c.Defines {
 			if strings.HasPrefix(k, "\x00") {
-				res.warn("%s: define %q in configuration %q is not a number: skipped", p.name, k[1:], c.Name)
+				res.warn(msg("import_n_define_nan", "%s: define %s in configuration %s is not a number: skipped", p.name, q(k[1:]), q(c.Name)))
 				continue
 			}
 			pr.Defines[k] = v
 		}
 		res.mergeProfile(pr)
-		res.mapped("%s: configuration %q became profile %q (%d defines)", p.name, c.Name, pr.Name, len(pr.Defines))
+		res.mapped(msg("import_n_cfg_profile", "%s: configuration %s became profile %s (%d defines)", p.name, q(c.Name), q(pr.Name), len(pr.Defines)))
 	}
 	if first && p.current != "" {
 		res.DefaultProfile = profileName(p.current)
@@ -589,18 +588,18 @@ func baseOf(rel string) string {
 	return rel
 }
 
-func c64sEditorNote(t int) string {
+func c64sEditorNote(t int) Msg {
 	switch t {
 	case etSprite:
-		return "C64 Studio sprite project: PageZero cannot read it, export a sprite file from C64 Studio"
+		return msg("import_n_c64s_sprite", "C64 Studio sprite project: PageZero cannot read it, export a sprite file from C64 Studio")
 	case etCharset:
-		return "C64 Studio charset project: PageZero cannot read it, export the charset from C64 Studio"
+		return msg("import_n_c64s_charset", "C64 Studio charset project: PageZero cannot read it, export the charset from C64 Studio")
 	case etMap:
-		return "C64 Studio map project: not converted, export it from C64 Studio"
+		return msg("import_n_c64s_map", "C64 Studio map project: not converted, export it from C64 Studio")
 	case etGraphicScreen, etCharScreen:
-		return "C64 Studio screen project: not converted, export it from C64 Studio"
+		return msg("import_n_c64s_screen", "C64 Studio screen project: not converted, export it from C64 Studio")
 	}
-	return "C64 Studio document, kept for reference"
+	return msg("import_n_c64s_doc", "C64 Studio document, kept for reference")
 }
 
 // profileName maps a configuration name to a PageZero profile.

@@ -79,12 +79,20 @@ type Result struct {
 	Converted      []string
 	Skipped        []string
 	Warnings       []string
+	// msgs finds the translatable form of a note by its English text.
+	msgs map[string]Msg
 }
 
-func (r *Result) warn(f string, a ...any) { r.Warnings = append(r.Warnings, fmt.Sprintf(f, a...)) }
-func (r *Result) skip(f string, a ...any) { r.Skipped = append(r.Skipped, fmt.Sprintf(f, a...)) }
-func (r *Result) mapped(f string, a ...any) {
-	r.Mapped = append(r.Mapped, fmt.Sprintf(f, a...))
+func (r *Result) warn(m Msg)   { r.Warnings = append(r.Warnings, r.say(m)) }
+func (r *Result) skip(m Msg)   { r.Skipped = append(r.Skipped, r.say(m)) }
+func (r *Result) mapped(m Msg) { r.Mapped = append(r.Mapped, r.say(m)) }
+
+// FirstWarning is the first warning in the language of tr, or "".
+func (r *Result) FirstWarning(tr Translator) string {
+	if len(r.Warnings) == 0 {
+		return ""
+	}
+	return r.line(r.Warnings[0], tr)
 }
 
 // Convert reads the foreign project file and returns what it describes. The
@@ -308,37 +316,48 @@ func (r *Result) Toml() string {
 	return b.String()
 }
 
-// Report renders IMPORT.md.
-func (r *Result) Report() string {
+// Report renders IMPORT.md in English.
+func (r *Result) Report() string { return r.ReportIn(nil) }
+
+// ReportIn renders IMPORT.md in the language of tr (English when nil).
+func (r *Result) ReportIn(tr Translator) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Import report\n\nImported from a %s project: **%s**. The original files were not changed.\n", r.Format, r.Name)
+	fmt.Fprintf(&b, "# %s\n\n%s\n", msg("import_title", "Import report").Render(tr),
+		msg("import_intro", "Imported from a %s project: **%s**. The original files were not changed.", r.Format, r.Name).Render(tr))
 	sec := func(title string, l []string) {
 		if len(l) == 0 {
 			return
 		}
 		fmt.Fprintf(&b, "\n## %s\n\n", title)
 		for _, s := range l {
-			fmt.Fprintf(&b, "- %s\n", s)
+			fmt.Fprintf(&b, "- %s\n", r.line(s, tr))
 		}
 	}
-	sec("Mapped", r.Mapped)
-	sec("Converted", r.Converted)
+	sec(msg("import_sec_mapped", "Mapped").Render(tr), r.Mapped)
+	sec(msg("import_sec_converted", "Converted").Render(tr), r.Converted)
 	var copied []string
 	for _, f := range r.Files {
 		if f.Note != "" {
-			copied = append(copied, fmt.Sprintf("%s: %s", f.Dst, f.Note))
+			nm, ok := r.msgs[f.Note]
+			if !ok {
+				nm = Msg{text: f.Note}
+			}
+			copied = append(copied, msg("import_pair", "%s: %s", f.Dst, nm).Render(tr))
 		}
 	}
-	sec("Copied as they are (PageZero has no editor or converter for them)", copied)
-	sec("Skipped", r.Skipped)
-	sec("Warnings", r.Warnings)
+	sec(msg("import_sec_copied", "Copied as they are (PageZero has no editor or converter for them)").Render(tr), copied)
+	sec(msg("import_sec_skipped", "Skipped").Render(tr), r.Skipped)
+	sec(msg("import_sec_warnings", "Warnings").Render(tr), r.Warnings)
 	return b.String()
 }
 
 // Write creates the project in dir (made if needed): the files, converted
 // where needed, pagezero.toml and IMPORT.md. Nothing is written outside dir.
 // When a step fails, what this call made is removed again.
-func Write(r *Result, dir string) (err error) {
+func Write(r *Result, dir string) error { return WriteIn(r, dir, nil) }
+
+// WriteIn is Write with the report in the language of tr.
+func WriteIn(r *Result, dir string, tr Translator) (err error) {
 	if len(r.Files) > MaxFiles {
 		return ErrTooBig
 	}
@@ -396,7 +415,7 @@ func Write(r *Result, dir string) (err error) {
 	for _, f := range r.Files {
 		rel, err := SafeRel(f.Dst)
 		if err != nil || seen[strings.ToLower(rel)] {
-			r.warn("%s: not copied (name refused or used twice)", f.Dst)
+			r.warn(msg("import_n_not_copied_name", "%s: not copied (name refused or used twice)", f.Dst))
 			continue
 		}
 		seen[strings.ToLower(rel)] = true
@@ -404,17 +423,17 @@ func Write(r *Result, dir string) (err error) {
 		if data == nil {
 			var err error
 			if data, err = readCapped(f.Src, MaxSourceFile); err != nil {
-				r.warn("%s: not copied (%v)", rel, err)
+				r.warn(msg("import_n_not_copied_err", "%s: not copied (%v)", rel, err))
 				continue
 			}
 		}
 		if f.Convert {
-			out, warns := ConvertBASIC(data)
+			out, warns := convertBASIC(data)
 			data = out
 			for _, w := range warns {
-				r.warn("%s: %s", rel, w)
+				r.warn(msg("import_pair", "%s: %s", rel, w))
 			}
-			r.Converted = append(r.Converted, rel+": BASIC macros turned into PageZero escapes, capitals lower-cased")
+			r.Converted = append(r.Converted, r.say(msg("import_n_basic_converted", "%s: BASIC macros turned into PageZero escapes, capitals lower-cased", rel)))
 		}
 		dst := filepath.Join(root, filepath.FromSlash(rel))
 		if rr, err := filepath.Rel(root, dst); err != nil || strings.HasPrefix(rr, "..") {
@@ -427,12 +446,15 @@ func Write(r *Result, dir string) (err error) {
 	if err := write(filepath.Join(root, "pagezero.toml"), []byte(r.Toml())); err != nil {
 		return err
 	}
-	return write(filepath.Join(root, "IMPORT.md"), []byte(r.Report()))
+	return write(filepath.Join(root, "IMPORT.md"), []byte(r.ReportIn(tr)))
 }
 
 // Import converts the foreign project file and writes it below dest (see
 // ResolveDest). It returns the folder made and the result.
-func Import(file, dest string) (string, *Result, error) {
+func Import(file, dest string) (string, *Result, error) { return ImportIn(file, dest, nil) }
+
+// ImportIn is Import with IMPORT.md in the language of tr.
+func ImportIn(file, dest string, tr Translator) (string, *Result, error) {
 	r, err := Convert(file)
 	if err != nil {
 		return "", nil, err
@@ -447,7 +469,7 @@ func Import(file, dest string) (string, *Result, error) {
 			return "", nil, ErrTargetInSrc
 		}
 	}
-	if err := Write(r, dir); err != nil {
+	if err := WriteIn(r, dir, tr); err != nil {
 		return "", nil, err
 	}
 	return dir, r, nil
@@ -458,15 +480,15 @@ func Import(file, dest string) (string, *Result, error) {
 func (r *Result) addFile(root, home, prefix, name string, convertBASIC bool) (string, bool) {
 	rel, err := relUnder(name, home)
 	if err != nil {
-		r.warn("%q: path refused (absolute or outside the project folder)", name)
+		r.warn(msg("import_n_path_refused", "%s: path refused (absolute or outside the project folder)", q(name)))
 		return "", false
 	}
 	abs, err := resolve(root, rel)
 	if err != nil {
 		if errors.Is(err, ErrLinkOutside) {
-			r.warn("%s: skipped, a link in its path leads outside the project folder", rel)
+			r.warn(msg("import_n_link_outside", "%s: skipped, a link in its path leads outside the project folder", rel))
 		} else {
-			r.warn("%s: file not found or not a regular file", rel)
+			r.warn(msg("import_n_not_found", "%s: file not found or not a regular file", rel))
 		}
 		return "", false
 	}
@@ -476,7 +498,7 @@ func (r *Result) addFile(root, home, prefix, name string, convertBASIC bool) (st
 		}
 	}
 	if len(r.Files) >= MaxFiles {
-		r.warn("%s: too many files, the rest is skipped", rel)
+		r.warn(msg("import_n_too_many_file", "%s: too many files, the rest is skipped", rel))
 		return "", false
 	}
 	f := File{Src: abs, Dst: prefix + rel, Kind: kindOf(rel)}
@@ -484,7 +506,7 @@ func (r *Result) addFile(root, home, prefix, name string, convertBASIC bool) (st
 		f.Convert = true
 	}
 	if f.Kind == "editor" {
-		f.Note = "editor file of " + r.Format + ", kept for reference"
+		f.Note = r.say(msg("import_n_editor_kept", "editor file of %s, kept for reference", r.Format))
 	}
 	r.Files = append(r.Files, f)
 	return f.Dst, true

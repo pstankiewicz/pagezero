@@ -12,6 +12,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Explorer: a folder listing asked for while another listing of the same folder runs is no longer dropped; it runs once more afterwards, so a folder never misses a file written meanwhile (for example after dragging several entries out of a disk image).
+- Local history: the key of a file ignores case on macOS and Windows, so `Foo.asm` and `foo.asm` share one history. Histories kept under the old keys are merged into the new one the first time a file is used (nothing is lost). A rename that changes only the case keeps the history and updates its name.
+- The foreign import report (IMPORT.md) and its notes are translated (English and Polish, with Polish plurals). The warning toast of an import names the first warning, and "1 warning" is no longer "1 warnings".
+- Music panel: the tabs and action buttons have roles and labels for screen readers, the focused panel has a visible ring, and closing the panel with Escape while the Effects bank is unsaved says so in the status line (the edits are kept).
+- Tests: flaky waits fixed (explorer drag test, variable tabs keyboard test); the shared wait is 20 s and names the state it waited for.
 - The bench prints the key frame split into layout, Frame() and after Frame() (not budgeted), and the key-to-frame line says it includes the GPU wait. No existing measurement changed.
 - New command Restart C Language Server (`lsp.restart`, Tools menu and palette). When clangd fails for good, the message and the "clangd: stopped" status bar item offer Restart.
 - The debug dock is usable from the keyboard on every tab: Breakpoints, Watch, I/O, Disassembly, Variables, Locals, Vars and the VIC lines table are lists with Up and Down, Page Up and Page Down, Home and End and Enter. Enter or Space toggles a breakpoint or an I/O register, Delete removes a breakpoint or a watch.

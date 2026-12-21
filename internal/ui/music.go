@@ -144,6 +144,11 @@ func (s *state) openMusic(tab int) {
 
 func (s *state) closeMusic() {
 	m := &s.mus
+	if m.sfx.dirty {
+		// The edits stay in the bank, so nothing is lost; say that they are
+		// not saved, since the panel (and its " *" marker) is going away.
+		s.status = s.tr.T("music_sfx_unsaved_closed")
+	}
 	m.visible = false
 	m.tunes, m.proj = nil, nil
 	m.prompt.active = false
@@ -922,6 +927,12 @@ func (m *musicUI) box(gtx layout.Context, r image.Rectangle, c color.NRGBA) {
 	}
 }
 
+// semRect describes the area r to a screen reader.
+func (m *musicUI) semRect(gtx layout.Context, r image.Rectangle, d sem) {
+	defer clip.Rect(r).Push(gtx.Ops).Pop()
+	d.add(gtx.Ops)
+}
+
 // chip draws a clickable label and returns its right edge.
 func (m *musicUI) chip(gtx layout.Context, th *material.Theme, x, y int, label string, on bool, act func()) int {
 	w := (len([]rune(label)) + 2) * m.cw
@@ -932,6 +943,7 @@ func (m *musicUI) chip(gtx layout.Context, th *material.Theme, x, y int, label s
 		c = tok().Text
 	}
 	m.text(gtx, th, x+m.cw, y, w, label, c)
+	m.semRect(gtx, r, sem{role: roleTab, label: label, selected: on})
 	m.zones = append(m.zones, zone{r: r, act: act})
 	return x + w + m.cw/2
 }
@@ -994,6 +1006,14 @@ func (s *state) layoutMusic(gtx layout.Context) layout.Dimensions {
 			msg, c = m.note, tok().Text
 		}
 		m.text(gtx, s.th, pad, py, W-2*pad, msg, c)
+	}
+	if gtx.Focused(&m.tag) {
+		// The ring shows that the keys go to this panel.
+		t, c := gtx.Dp(1), tok().Accent
+		m.box(gtx, image.Rect(0, 0, W, t), c)
+		m.box(gtx, image.Rect(0, size.Y-t, W, size.Y), c)
+		m.box(gtx, image.Rect(0, 0, t, size.Y), c)
+		m.box(gtx, image.Rect(W-t, 0, W, size.Y), c)
 	}
 	return layout.Dimensions{Size: size}
 }
@@ -1186,6 +1206,7 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		rr := image.Rect(x, ay, x+w, ay+rh)
 		m.box(gtx, rr, tok().Selection)
 		m.text(gtx, s.th, x+m.cw, ay, w, a.label, tok().OnSelection(tok().Accent))
+		m.semRect(gtx, rr, sem{role: roleButton, label: strings.TrimSpace(a.label)})
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: act})
 		x += w + m.cw/2
 	}

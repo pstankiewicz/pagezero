@@ -212,6 +212,16 @@ func usedIDs(root string) (map[string]bool, error) {
 			if !ok || len(call.Args) == 0 {
 				return true
 			}
+			if id, ok := call.Fun.(*ast.Ident); ok && (id.Name == "msg" || id.Name == "count") && strings.HasSuffix(filepath.ToSlash(p), "internal/foreignproj/"+filepath.Base(p)) {
+				// The import report (internal/foreignproj) names its message
+				// in the first argument of msg and count.
+				if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+					if key, err := strconv.Unquote(lit.Value); err == nil {
+						used[key] = true
+					}
+				}
+				return true
+			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
 			if ok && (sel.Sel.Name == "plural" && len(call.Args) == 2 || sel.Sel.Name == "pluralWith" && len(call.Args) == 3) {
 				// plural("base", n) and pluralWith("base", n, data) use base_one, base_few and base_many.

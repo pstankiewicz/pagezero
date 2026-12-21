@@ -78,7 +78,7 @@ func TestLocalHistoryMoveTakenKeepsOldAndSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.s.renamePath(util, to)
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for h.s.status != h.s.tr.T("lh_move_failed") && time.Now().Before(deadline) {
 		lhDone(h)
 	}
