@@ -110,7 +110,7 @@ func (c *Controller) runMEGA65(ctx context.Context, job Job, set settings.Settin
 		if err != nil {
 			return func(st *Status) {
 				st.Kind = KindError
-				st.Err = fmt.Errorf("the Xemu profile for the Open-ROMs: %w", err)
+				st.Err = &RunError{Err: fmt.Errorf("the Xemu profile for the Open-ROMs: %w", err)}
 			}
 		}
 		cfg.Profile = dir
@@ -123,7 +123,7 @@ func (c *Controller) runMEGA65(ctx context.Context, job Job, set settings.Settin
 	if job.Debug {
 		var err error
 		if tr, err = xmega65.NewTransport(goos, ""); err != nil {
-			return func(st *Status) { st.Kind = KindError; st.Err = err }
+			return func(st *Status) { st.Kind = KindError; st.Err = &RunError{Err: err} }
 		}
 		cfg.Monitor = tr.Arg()
 	}
@@ -204,7 +204,10 @@ func (c *Controller) runMEGA65(ctx context.Context, job Job, set settings.Settin
 		if ctx.Err() != nil {
 			return func(st *Status) { st.Kind = KindCancelled }
 		}
-		return func(st *Status) { st.Kind = KindError; st.Err = fmt.Errorf("starting the program: %w", err) }
+		return func(st *Status) {
+			st.Kind = KindError
+			st.Err = &RunError{Err: fmt.Errorf("starting the program: %w", err)}
+		}
 	}
 	go c.watchOnboarding(l)
 	go c.stopOnLost(l)

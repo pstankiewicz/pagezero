@@ -441,6 +441,17 @@ func (s *state) describe(st ide.Status) string {
 		if errors.Is(st.Err, ide.ErrMEGA65MonitorLost) {
 			return s.tr.T("status_mega65_monitor_lost")
 		}
+		// A failure after the build is not a build error (audit 48, A48-P7).
+		var nd *ide.NoDebugError
+		if errors.As(st.Err, &nd) {
+			data := s.runKeys()
+			data["Name"] = nd.Name
+			return s.tr.TF("status_no_debug", data)
+		}
+		var re *ide.RunError
+		if errors.As(st.Err, &re) {
+			return s.tr.TF("status_run_error", map[string]any{"Err": s.viceErrText(re.Err)})
+		}
 		return s.tr.TF("status_build_error", map[string]any{"Err": s.compilerErrLine(st.Err)})
 	case ide.KindLaunching:
 		if st.MEGA65 {

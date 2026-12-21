@@ -19,6 +19,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Debugger: a Pause whose register read fails lets the program run again, so the state no longer says Running over a frozen CPU.
+- Profiler: a sampling profiler that failed goes back to idle (keeping what it sampled), so Start works again. While a coverage run is under way, the Profiler tab's Stop and Reset and the heat map's Reset leave the shared profiler alone and say why, instead of spoiling the coverage report.
+- Snapshot, rewind, profiler, coverage, raster timeline, VIC lines and panel read errors are sentences in the UI's language with a next step ("The emulator did not answer..."); VICE's own text is in the tooltip.
+- Snapshots of a project in a deep folder (a path over 255 bytes, common on Windows) work: VICE writes and reads them through a short temporary file.
+- Apply Changes that stops part way says how many writes are in, and the next Apply Changes writes the rest instead of refusing the bytes it wrote. A failed jump after Apply Changes says the changes were applied, and a running program runs on.
+- A program that cannot be started no longer says "Cannot build"; Debug of a language that runs inside the emulator says to use Run.
 - Security: a `prog8c` jar named by a target in `pagezero.toml` is Java code of the project, so it now runs only in a trusted folder (like KickAssembler); the message says how to trust the folder. A jar set in the Tools window is not gated. No other project field names a program or a jar.
 - A FIFO (named pipe) in a project can no longer hang a build, the include scan, the LSP or a debug-info load: project files are opened through one helper that refuses anything but a regular file before opening and never blocks.
 - A Forth, Logo, COMAL or Pascal target (it writes a `.d64`) is refused as a program of a disk, tape or cartridge target, with a message, instead of failing later with a size error.

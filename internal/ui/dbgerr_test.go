@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"pagezero/internal/i18n"
 	"pagezero/internal/debugger"
+	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/vice/binmon"
 )
@@ -99,6 +99,36 @@ func TestToolErrSentence(t *testing.T) {
 		}
 		if m := s.rewindErrText(debugger.ErrRewindTooFar); m != tr.T("status_rewind_too_far") {
 			t.Errorf("%s: rewind sentinel %q", lang, m)
+		}
+	}
+}
+
+// A run failure is not "Cannot build"; Debug of a language that runs inside
+// the emulator points to Run; an Apply Changes that stopped part way or whose
+// jump failed says what is in memory (audit 48, A48-P6, A48-P7, A48-R1).
+func TestRunAndApplyFailureTexts(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &state{tr: tr}
+		build := tr.TF("status_build_error", map[string]any{"Err": ""})
+		run := s.describe(ide.Status{Kind: ide.KindError, Err: &ide.RunError{Err: fmt.Errorf("starting the program: %w", context.DeadlineExceeded)}})
+		if strings.HasPrefix(run, build) || !strings.Contains(run, tr.T("dbgerr_no_answer")) {
+			t.Errorf("%s: run %q", lang, run)
+		}
+		nd := s.describe(ide.Status{Kind: ide.KindError, Err: &ide.NoDebugError{Name: "Simon's BASIC"}})
+		if strings.HasPrefix(nd, build) || !strings.Contains(nd, "Simon's BASIC") || strings.Contains(nd, "{{") {
+			t.Errorf("%s: no debug %q", lang, nd)
+		}
+		part := s.applyFailedText(&ide.ReloadPartialError{Done: 3, Total: 20, Err: context.DeadlineExceeded})
+		if !strings.Contains(part, "3") || !strings.Contains(part, "20") || !strings.Contains(part, tr.T("dbgerr_no_answer")) || strings.Contains(part, "deadline") {
+			t.Errorf("%s: partial %q", lang, part)
+		}
+		jump := s.applyFailedText(&ide.ReloadJumpError{Addr: 0xC000, Err: errors.New("odd")})
+		if !strings.Contains(jump, "$C000") || !strings.Contains(jump, "odd") || strings.HasPrefix(jump, tr.TF("status_apply_failed", map[string]any{"Err": ""})[:10]) {
+			t.Errorf("%s: jump %q", lang, jump)
 		}
 	}
 }

@@ -879,7 +879,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 
 	mach, ok := job.Project.MachineProfile()
 	if !ok {
-		return fail(fmt.Errorf("unknown machine %q", job.Project.Machine))
+		return fail(&RunError{Err: fmt.Errorf("unknown machine %q", job.Project.Machine)})
 	}
 	if !mach.IsC64() {
 		// Only the C64 has the BASIC extensions and the BASIC debugger's
@@ -977,7 +977,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		// A language that runs inside the emulator: its interpreter is the
 		// cartridge, the built disk is unit 8, and the keys come once it is up.
 		if job.Debug {
-			return fail(errors.New("the debugger does not run programs of " + g.Name))
+			return fail(&NoDebugError{Name: g.Name})
 		}
 		img, err := set.ImageFile(g.Image)
 		if err != nil {
@@ -1361,7 +1361,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			if ctx.Err() != nil {
 				return cancelled
 			}
-			return fail(fmt.Errorf("starting the program: %w", err))
+			return fail(&RunError{Err: fmt.Errorf("starting the program: %w", err)})
 		}
 		if sysT.Need {
 			c.publish(func(st *Status) {
