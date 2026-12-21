@@ -154,11 +154,30 @@ const (
 
 // ScanLine splits one line into tokens, appending them to dst, and returns
 // the state at the end of the line. Blanks between tokens are not tokens.
-// It is linear in the line and never reads more than maxLine bytes.
+// It is linear in the line and tokenises at most maxLine bytes; when a
+// parenthesis comment is open at the cut the rest is only searched for its
+// closing parenthesis, so the state stays right.
 func ScanLine(line []byte, st State, dst []Token) ([]Token, State) {
-	if len(line) > maxLine {
-		line = line[:maxLine]
+	if len(line) <= maxLine {
+		return scanLine(line, st, dst)
 	}
+	dst, out := scanLine(line[:maxLine], st, dst)
+	if out&stParen == 0 || len(dst) == 0 {
+		return dst, out
+	}
+	t := &dst[len(dst)-1]
+	if t.Kind != KComment || t.End != maxLine {
+		return dst, out
+	}
+	if k := bytes.IndexByte(line[maxLine:], ')'); k >= 0 {
+		t.End, t.Open = maxLine+k+1, false
+		return dst, out &^ stParen
+	}
+	t.End = len(line)
+	return dst, out
+}
+
+func scanLine(line []byte, st State, dst []Token) ([]Token, State) {
 	n := len(line)
 	i := 0
 	expect := expNone

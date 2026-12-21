@@ -31,6 +31,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- A UTF-8 byte order mark at the start of a file no longer breaks the colours of the first line in any language.
+- Pascal and Forth: a block or parenthesis comment that closes after byte 4000 of its line no longer leaves the following lines coloured as comment.
 - A FIFO named like a source file, `pagezero.toml`, `settings.toml` or `keymap.toml` no longer hangs the IDE on open: opening a document, loading a project and reading the settings, keymap, disk images, PRG files and reload checks go through `fsutil.OpenRegular`, which refuses it before opening.
 - Undo and Redo of a big paste no longer grow the editor's memory by the paste size each time: the text is compacted when the add store passes twice the document plus 1 MiB.
 - The undo history of a document is capped at 64 MiB of text; the oldest steps are dropped and the status line says so once.
