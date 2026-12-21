@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- A settings file that cannot be read now says so, with its path, instead of "Cannot build". The heat map Reset button is off during a coverage run and says why.
+- Tests: the SID player null-device test waits on the frame counter and no longer fails on a loaded machine; local history `Adopt` has a race test; idle-detection loops wait 20 s.
 - Explorer: a folder listing asked for while another listing of the same folder runs is no longer dropped; it runs once more afterwards, so a folder never misses a file written meanwhile (for example after dragging several entries out of a disk image).
 - Local history: the key of a file ignores case on macOS and Windows, so `Foo.asm` and `foo.asm` share one history. Histories kept under the old keys are merged into the new one the first time a file is used (nothing is lost). A rename that changes only the case keeps the history and updates its name.
 - The foreign import report (IMPORT.md) and its notes are translated (English and Polish, with Polish plurals). The warning toast of an import names the first warning, and "1 warning" is no longer "1 warnings".

@@ -474,3 +474,30 @@ func TestVariablesPanel(t *testing.T) {
 	}
 	r.frame() // the panel draws
 }
+
+// The heat map's Reset is off during a coverage run, with the reason the
+// Profiler tab gives.
+func TestHeatResetOffDuringCoverageRun(t *testing.T) {
+	r := newDockRig(t, image.Pt(1280, 800))
+	s := r.s
+	find := func() dockAct {
+		for _, a := range s.panelActs(tabHeat, nil) {
+			if a.id == actHeatReset {
+				return a
+			}
+		}
+		t.Fatal("no reset action")
+		return dockAct{}
+	}
+	s.dbg.retained = false
+	s.dbgStatus.Active = true
+	s.dbgStatus.State = debugger.Stopped
+	s.dbgStatus.Coverage = ide.CoverageState{}
+	if a := find(); !a.enabled || a.why != "" {
+		t.Fatalf("idle: %+v", a)
+	}
+	s.dbgStatus.Coverage.Mode = ide.CoverageRunning
+	if a := find(); a.enabled || a.why != "prof_off_coverage" {
+		t.Fatalf("coverage run: %+v", a)
+	}
+}
