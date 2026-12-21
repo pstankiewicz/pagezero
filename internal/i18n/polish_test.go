@@ -301,6 +301,13 @@ func TestPolishTermChoices(t *testing.T) {
 				t.Errorf("%s: %q contains %q, write \"historia lokalna\"", k, v, bad)
 			}
 		}
+		// "debugger" stays as it is; its inflected forms use one stem, "debugera"
+		// and "debugerem" (the form most strings and the spec use).
+		for _, bad := range []string{"debuggera", "debuggerem", "debuggerze", "debuggerowi"} {
+			if strings.Contains(low, bad) {
+				t.Errorf("%s: %q contains %q, write \"debuger...\"", k, v, bad)
+			}
+		}
 		if strings.Contains(v, "Sticky Scroll") {
 			t.Errorf("%s: %q contains \"Sticky Scroll\", write \"Sticky scroll\"", k, v)
 		}
