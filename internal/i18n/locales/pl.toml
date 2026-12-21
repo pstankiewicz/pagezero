@@ -52,6 +52,7 @@ status_build_failed = "Budowanie nie powiodło się, błędów: {{.Errors}} (zob
 status_build_cancelled = "Anulowano"
 status_build_error = "Nie można zbudować: {{.Err}}"
 status_run_error = "Nie można uruchomić programu: {{.Err}}"
+status_settings_error = "Nie można odczytać pliku ustawień {{.Path}}: {{.Err}}"
 status_no_debug = "Debugowanie nie jest dostępne dla programów {{.Name}}, które działają wewnątrz emulatora. Użyj polecenia Uruchom ({{.Run}})."
 status_build_busy = "Budowanie już trwa."
 status_launching = "Uruchamianie VICE…"

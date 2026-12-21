@@ -779,7 +779,11 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	set, err := c.deps.LoadSettings()
 	if err != nil {
-		return fail(err)
+		path := ""
+		if c.deps.SettingsPath != nil {
+			path, _ = c.deps.SettingsPath()
+		}
+		return fail(&SettingsError{Path: path, Err: err})
 	}
 	buildFn := c.deps.Build
 	if job.Restart {

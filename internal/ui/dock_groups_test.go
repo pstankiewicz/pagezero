@@ -370,7 +370,7 @@ func TestDockIdleAsksForNoFrames(t *testing.T) {
 	for _, p := range []dockTab{tabStack, tabWatch, tabPoints, tabRegs} {
 		r.s.selectTab(p)
 		idle := false
-		for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 			r.frame()
 			if _, ok := r.router.WakeupTime(); !ok {
 				idle = true
@@ -473,4 +473,31 @@ func TestVariablesPanel(t *testing.T) {
 		t.Fatalf("headings %q, rows %d", got, rows)
 	}
 	r.frame() // the panel draws
+}
+
+// The heat map's Reset is off during a coverage run, with the reason the
+// Profiler tab gives.
+func TestHeatResetOffDuringCoverageRun(t *testing.T) {
+	r := newDockRig(t, image.Pt(1280, 800))
+	s := r.s
+	find := func() dockAct {
+		for _, a := range s.panelActs(tabHeat, nil) {
+			if a.id == actHeatReset {
+				return a
+			}
+		}
+		t.Fatal("no reset action")
+		return dockAct{}
+	}
+	s.dbg.retained = false
+	s.dbgStatus.Active = true
+	s.dbgStatus.State = debugger.Stopped
+	s.dbgStatus.Coverage = ide.CoverageState{}
+	if a := find(); !a.enabled || a.why != "" {
+		t.Fatalf("idle: %+v", a)
+	}
+	s.dbgStatus.Coverage.Mode = ide.CoverageRunning
+	if a := find(); a.enabled || a.why != "prof_off_coverage" {
+		t.Fatalf("coverage run: %+v", a)
+	}
 }

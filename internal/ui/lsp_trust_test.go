@@ -105,7 +105,11 @@ func TestLSPNoProjectUsesTheExplorerFolder(t *testing.T) {
 		h.frame()
 		h.frame()
 	}
-	time.Sleep(lspTrustDebounce + 200*time.Millisecond)
+	// Wait for the debounced restart (a late timer only makes this longer).
+	for end := time.Now().Add(20 * time.Second); starts.Load() < 2 && time.Now().Before(end); {
+		time.Sleep(20 * time.Millisecond)
+		h.frame()
+	}
 	h.frame()
 	if starts.Load() != 2 || !h.s.lsp.mgr.Trusted() {
 		t.Errorf("starts %d, trusted %v", starts.Load(), h.s.lsp.mgr.Trusted())
@@ -140,6 +144,9 @@ func TestLSPShownFileTrustIsDebounced(t *testing.T) {
 		t.Fatalf("start: trusted %v starts %d", h.s.lsp.mgr.Trusted(), starts.Load())
 	}
 	// Flipping between the files faster than the debounce restarts nothing.
+	// The sleeps only space the flips; a slow machine makes them slower, never
+	// faster than the debounce can fire, so a late timer cannot hide a restart
+	// that happens (the check below also runs after the debounce passed).
 	for range 4 {
 		h.s.show(b)
 		h.frame()

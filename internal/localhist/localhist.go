@@ -890,6 +890,9 @@ func (s *Store) Move(oldKey, newKey, name string) error {
 // and once as foo.asm. The versions of both are kept, oldest first, the same
 // content at the same second once, and name is kept as the name of the file.
 // Nothing happens when the two keys are equal or no old history exists.
+// It is safe to call from several goroutines: the first stat is only a quick
+// exit, and everything that changes the disk runs under the store lock, which
+// looks at the old folder again (the loser of a race finds it gone).
 func (s *Store) Adopt(root, abs, name string) {
 	if s == nil || s.dir == "" {
 		return

@@ -215,7 +215,9 @@ func TestSettingsError(t *testing.T) {
 	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
 	r.setErr = errors.New("bad settings")
 	r.start(false)
-	if st := r.wait("error", idle); st.Kind != KindError || st.Err == nil {
+	st := r.wait("error", idle)
+	var se *SettingsError
+	if st.Kind != KindError || !errors.As(st.Err, &se) || se.Path != "/cfg/settings.toml" {
 		t.Fatalf("status %+v", st)
 	}
 }

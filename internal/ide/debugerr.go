@@ -89,6 +89,18 @@ type RunError struct{ Err error }
 func (e *RunError) Error() string { return e.Err.Error() }
 func (e *RunError) Unwrap() error { return e.Err }
 
+// SettingsError is the KindError of a job that could not read the settings
+// file at Path. The UI says so instead of "Cannot build".
+type SettingsError struct {
+	Path string
+	Err  error
+}
+
+func (e *SettingsError) Error() string {
+	return "the settings file could not be read: " + e.Err.Error()
+}
+func (e *SettingsError) Unwrap() error { return e.Err }
+
 // NoDebugError is the KindError of Debug on a program of a language that
 // runs inside the emulator (Name): the debugger cannot run it, Run can.
 type NoDebugError struct{ Name string }

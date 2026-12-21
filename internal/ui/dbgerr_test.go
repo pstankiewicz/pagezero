@@ -118,6 +118,10 @@ func TestRunAndApplyFailureTexts(t *testing.T) {
 		if strings.HasPrefix(run, build) || !strings.Contains(run, tr.T("dbgerr_no_answer")) {
 			t.Errorf("%s: run %q", lang, run)
 		}
+		se := s.describe(ide.Status{Kind: ide.KindError, Err: &ide.SettingsError{Path: "/cfg/settings.toml", Err: errors.New("bad toml")}})
+		if strings.HasPrefix(se, build) || !strings.Contains(se, "/cfg/settings.toml") || !strings.Contains(se, "bad toml") || strings.Contains(se, "{{") {
+			t.Errorf("%s: settings %q", lang, se)
+		}
 		nd := s.describe(ide.Status{Kind: ide.KindError, Err: &ide.NoDebugError{Name: "Simon's BASIC"}})
 		if strings.HasPrefix(nd, build) || !strings.Contains(nd, "Simon's BASIC") || strings.Contains(nd, "{{") {
 			t.Errorf("%s: no debug %q", lang, nd)
