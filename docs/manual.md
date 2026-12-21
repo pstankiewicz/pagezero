@@ -834,7 +834,7 @@ execution history need the CPU history command of VICE 3.10. Use 3.10 or later
 for everything.
 
 When PageZero has no folder to keep its settings in (a read-only user folder),
-it cannot check for VICE and shows no bar; a message at the start says so.
+it cannot check for VICE and shows no bar; a Run that finds no VICE says so.
 
 **Installing VICE.** `Tools > Tools and Emulators…` installs it for you
 (Homebrew on macOS, winget or the official zip on Windows) or shows the

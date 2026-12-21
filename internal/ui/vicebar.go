@@ -47,15 +47,10 @@ func (s *state) viceBarShown() bool { return s.vb.missing && !s.vb.dismissed }
 // folder (the settings the check reads), so a run without one has no bar, only a toast.
 func (s *state) viceBarFrame() {
 	vb := &s.vb
-	if vb.started {
+	if vb.started || s.cfg == nil {
 		return
 	}
 	vb.started = true
-	if s.cfg == nil {
-		// No settings folder: no check and no bar, so say so once (audit 49, C49-R3).
-		s.notify(notice{kind: toastWarning, key: "nocfg", text: s.tr.T("settings_no_folder_start")})
-		return
-	}
 	t, ok := extools.BySetting("vice.c64")
 	if !ok {
 		return
@@ -95,6 +90,11 @@ func (s *state) viceRunFailed() {
 		return
 	}
 	vb.missing, vb.dismissed = true, false
+	if s.cfg == nil {
+		// No settings folder: no check and no bar, so the failed Run says
+		// why (audit 49, C49-R3).
+		s.notify(notice{kind: toastWarning, key: "nocfg", text: s.tr.T("settings_no_folder_start")})
+	}
 	s.xtRunFailed()
 }
 

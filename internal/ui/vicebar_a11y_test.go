@@ -22,7 +22,7 @@ func TestViceBarHasLabel(t *testing.T) {
 	}
 }
 
-// With no settings folder the start says so once, with a next step.
+// With no settings folder a failed Run says so once, with a next step.
 func TestNoConfigFolderToast(t *testing.T) {
 	var msgs []string
 	for _, lang := range []string{"en", "pl"} {
@@ -32,8 +32,9 @@ func TestNoConfigFolderToast(t *testing.T) {
 		}
 		s := newState(Options{Tr: tr}, func() {})
 		s.cfg = nil
-		s.viceBarFrame()
-		s.viceBarFrame()
+		s.xt.missing = viceToolID
+		s.viceRunFailed()
+		s.viceRunFailed()
 		n := 0
 		for _, tt := range s.toasts.list {
 			if tt.key == "nocfg" {
