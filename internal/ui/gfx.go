@@ -200,6 +200,13 @@ func (s *state) wireGfx(t *gfxTab) {
 	}
 	ed.FontsFn = s.fonts
 	ed.KeyText = func(n key.Name, m key.Modifiers) string { return s.keymap.Format(n, m) }
+	ed.Keys = func(cmd string) []gfxed.Chord {
+		var cs []gfxed.Chord
+		for _, b := range s.keymap.Keys(ide.Command(cmd)) {
+			cs = append(cs, gfxed.Chord{Name: b.Name, Mods: b.Modifiers})
+		}
+		return cs
+	}
 	if ed.Kind == gfxed.KindTiles {
 		// The character set of a project that has a [[tiles]] entry is the
 		// label the generated include file gives it, as the last build knows it.

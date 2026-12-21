@@ -63,16 +63,12 @@ func (e *Editor) OwnsKey(name key.Name, mods key.Modifiers) bool {
 func (e *Editor) filters() []event.Filter {
 	fs := []event.Filter{
 		key.FocusFilter{Target: e},
-		key.Filter{Focus: e, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift},
-		key.Filter{Focus: e, Name: "Y", Required: key.ModShortcut},
-		key.Filter{Focus: e, Name: "S", Required: key.ModShortcut},
-		key.Filter{Focus: e, Name: "C", Required: key.ModShortcut},
-		key.Filter{Focus: e, Name: "V", Required: key.ModShortcut},
 		key.Filter{Focus: e, Name: key.NameDeleteBackward},
 		key.Filter{Focus: e, Name: key.NameDeleteForward},
 		key.Filter{Focus: e, Name: key.NameEscape},
 		key.Filter{Focus: e, Name: key.NameSpace, Optional: key.ModShift},
 	}
+	fs = append(fs, e.editKeyFilters()...)
 	// Tab and Shift+Tab are ours between the first and the last stop of the
 	// ring; at the ends they are left out, and the window moves the focus to
 	// the next or the previous pane.
@@ -182,6 +178,9 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 			gtx.Execute(op.InvalidateCmd{})
 			continue
 		}
+		if e.editKey(ke) {
+			continue
+		}
 		switch ke.Name {
 		case key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameHome, key.NameEnd:
 			if e.mapActive() {
@@ -205,20 +204,6 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 				e.moveHJKL(ke.Name)
 			}
 			gtx.Execute(op.InvalidateCmd{})
-		case "Z":
-			if ke.Modifiers.Contain(key.ModShift) {
-				e.Redo()
-			} else {
-				e.Undo()
-			}
-		case "Y":
-			e.Redo()
-		case "S":
-			e.saveReq = true
-		case "C":
-			e.Copy()
-		case "V":
-			e.Paste()
 		case key.NameDeleteBackward, key.NameDeleteForward:
 			if e.mapActive() {
 				e.mapDelete()
