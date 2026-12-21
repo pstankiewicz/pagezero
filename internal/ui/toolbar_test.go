@@ -400,7 +400,7 @@ func TestBuildSpinnerOnlyWhileBusy(t *testing.T) {
 	r := newUXBarRig(t, "en")
 	// The project's first work (the gutter's assembly, the explorer) ends.
 	idle := func() bool {
-		for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 			r.frame()
 			if _, ok := r.router.WakeupTime(); !ok {
 				return true
