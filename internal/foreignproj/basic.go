@@ -17,7 +17,17 @@ const maxMacroCount = 999
 // case (C64 Studio capitals are the C64's normal letters, which petcat
 // writes as lower case). The scan is one pass over the text.
 func ConvertBASIC(src []byte) ([]byte, []string) {
-	var warns []string
+	out, ms := convertBASIC(src)
+	warns := make([]string, len(ms))
+	for i, m := range ms {
+		warns[i] = m.String()
+	}
+	return out, warns
+}
+
+// convertBASIC is ConvertBASIC with its warnings as translatable notes.
+func convertBASIC(src []byte) ([]byte, []Msg) {
+	var warns []Msg
 	unknown, outside, meta := 0, 0, 0
 	var out strings.Builder
 	text := strings.ReplaceAll(string(src), "\r\n", "\n")
@@ -67,13 +77,13 @@ func ConvertBASIC(src []byte) ([]byte, []string) {
 		}
 	}
 	if unknown > 0 {
-		warns = append(warns, fmt.Sprintf("%d macros are not known to PageZero and were left as they are; the BASIC build will report them", unknown))
+		warns = append(warns, msg("import_n_basic_unknown", "%d macros are not known to PageZero and were left as they are; the BASIC build will report them", unknown))
 	}
 	if outside > 0 {
-		warns = append(warns, fmt.Sprintf("%d {macros} outside of strings were left as they are", outside))
+		warns = append(warns, msg("import_n_basic_outside", "%d {macros} outside of strings were left as they are", outside))
 	}
 	if meta > 0 {
-		warns = append(warns, fmt.Sprintf("%d C64 Studio meta lines (#include, #data ...) became comments and do nothing", meta))
+		warns = append(warns, msg("import_n_basic_meta", "%d C64 Studio meta lines (#include, #data ...) became comments and do nothing", meta))
 	}
 	return []byte(out.String()), warns
 }
