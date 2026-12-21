@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Themes: Accent, Error, Warning, OK, Info, Changed and the other semantic colours now keep AA contrast (4.5) on the hover and pressed fills in every theme; TestContrast covers those pairs.
 - Settings: every row has a one-line description, shown under the rows for the chosen row and as a tooltip. VICE options say they apply when VICE starts next (or after a restart). A key that cannot save says why (file still loading, no settings folder) instead of doing nothing.
 - Tools path box and Locate accept a macOS .app bundle (the program inside it is saved); a leading ~ is expanded, %NAME% and $HOME get their own message, and every path refusal says what to do next. New Project: a missing folder is named, with how to go on.
 - Tools window: the "Problem:" line is a translated sentence with the next step (for example "Choose the program itself, not its folder"). The raw error or program output is in a tooltip, capped; a Go error is never shown as the sentence.
