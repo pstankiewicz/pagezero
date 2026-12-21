@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The bench prints the key frame split into layout, Frame() and after Frame() (not budgeted), and the key-to-frame line says it includes the GPU wait. No existing measurement changed.
 - New command Restart C Language Server (`lsp.restart`, Tools menu and palette). When clangd fails for good, the message and the "clangd: stopped" status bar item offer Restart.
 - The debug dock is usable from the keyboard on every tab: Breakpoints, Watch, I/O, Disassembly, Variables, Locals, Vars and the VIC lines table are lists with Up and Down, Page Up and Page Down, Home and End and Enter. Enter or Space toggles a breakpoint or an I/O register, Delete removes a breakpoint or a watch.
 - Disassembly: M marks the selected row, Down and Up at the edge scroll the listing, Home follows PC again. Registers panel: arrow keys move over the registers and flags, Enter edits one or flips a flag. SID and Gfx tabs scroll with Up, Down, Page Up and Page Down.
