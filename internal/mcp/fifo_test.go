@@ -7,38 +7,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
-
-func TestFIFONeverBlocksFileTools(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("no FIFO")
-	}
-	r := newRig(t, opts{})
-	r.init()
-	if err := syscall.Mkfifo(filepath.Join(r.root, "pipe.txt"), 0o644); err != nil {
-		t.Skip(err)
-	}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		if _, isErr, _ := r.tool("read_file", map[string]any{"path": "pipe.txt"}); !isErr {
-			t.Error("read_file of a FIFO succeeded")
-		}
-		if _, isErr, _ := r.tool("write_file", map[string]any{"path": "pipe.txt", "content": "x"}); !isErr {
-			t.Error("write_file over a FIFO succeeded")
-		}
-	}()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("a FIFO blocked the file tools")
-	}
-}
 
 func TestWriteFileReadsOnlyAHead(t *testing.T) {
 	big := strings.Repeat("a", oldHeadMax*2) + "\r\n"

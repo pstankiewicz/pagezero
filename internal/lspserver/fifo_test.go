@@ -1,18 +1,16 @@
+//go:build !windows
+
 package lspserver
 
 import (
 	"io"
 	"path/filepath"
-	"runtime"
 	"syscall"
 	"testing"
 	"time"
 )
 
 func TestTextOfFIFODoesNotBlock(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("no FIFO")
-	}
 	p := filepath.Join(t.TempDir(), "pipe.asm")
 	if err := syscall.Mkfifo(p, 0o644); err != nil {
 		t.Skip(err)
