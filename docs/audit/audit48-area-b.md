@@ -66,7 +66,7 @@ internal/ui/import_foreign.go:70-80. The warning toast is sticky and says only a
 
 ## Not checked
 
-- `-race` and `-shuffle=on` runs of the three tests and their neighbours: started at the end of the run in the background; see the update note below if it finished. The count runs (-count=20 to 40) were done without `-race`.
+- `-race -shuffle=on -count=2` of the three tests plus the neighbours (`TestDock*`, `TestExplorer*`, `TestVars*`) passed once (123 s). Two repeats with a race build are too few to say the race detector finds nothing; it does not see these flakes, which are ordering races on the scheduler, not data races (the fetch result is handed over under `slotMu`).
 - The vars test did not fail in any run here, so its cause is the deadline reading only (B48-P3).
 - The test run under real load (the full package, `go test ./...` together with other builds) was not repeated: the first two flakes already fail on an idle machine, so they do not need load.
 - A case-only rename on a real case-insensitive volume (B48-P6 is from the code), and a Windows run of anything.
