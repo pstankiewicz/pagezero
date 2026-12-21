@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"pagezero/internal/fsutil"
 )
@@ -106,6 +107,7 @@ func listFilters(ctx context.Context, prog, dir string, prep func(*exec.Cmd)) ([
 	args = append(args, "--no-pager", "config", "-z", "--get-regexp", `^filter\.`)
 	cmd := exec.CommandContext(ctx, prog, args...)
 	cmd.Env = Environ(true, false)
+	cmd.WaitDelay = 2 * time.Second
 	if prep != nil {
 		prep(cmd)
 	}

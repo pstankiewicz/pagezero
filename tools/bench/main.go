@@ -335,6 +335,7 @@ func run(bin, reportPath string, timeout time.Duration, mode string, file ...str
 	defer cancel()
 	args := append([]string{mode, "-bench-report=" + reportPath, "-lang=en"}, file...)
 	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.WaitDelay = 10 * time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &limitedWriter{w: &stderr, n: 64 << 10}
 	t0 := time.Now()

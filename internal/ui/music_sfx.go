@@ -530,7 +530,10 @@ func (s *state) sfxExport() {
 		m.note = s.tr.TF("sfx_export_failed", map[string]any{"Err": s.sfxExportErr(err)})
 		return
 	}
-	if old, err := readLimited(abs, 1<<20); err == nil {
+	// A file too big to be ours is the user's, like any other file that does
+	// not start with a marker (audit 50, A50-B2).
+	old, err := readLimited(abs, 1<<20)
+	if err == nil || errors.Is(err, fsutil.ErrTooBig) {
 		mine := false
 		for _, mk := range sfxMarkers {
 			mine = mine || strings.HasPrefix(strings.ToLower(string(old)), strings.ToLower(mk))

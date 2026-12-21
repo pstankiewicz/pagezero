@@ -37,10 +37,11 @@ func vsidStopAt(t *testing.T, raw []byte, pc uint16) ([]byte, map[byte]uint16) {
 	cmd := exec.CommandContext(ctx, exe, "-console", "-sounddev", "dummy",
 		"-binarymonitor", "-binarymonitoraddress", "ip4://"+addr,
 		"-initbreak", "reset", tune)
+	confine(cmd)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	defer func() { killTree(cmd); _ = cmd.Wait() }()
 	c, err := binmon.Dial(ctx, addr, binmon.DialOptions{})
 	if err != nil {
 		t.Fatal(err)

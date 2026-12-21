@@ -305,6 +305,12 @@ type state struct {
 	// oneShotNote is the "no code on that line" text of Debug to Here until
 	// the poll that shows it; the status of the controller must not erase it.
 	oneShotNote string
+	// lastDescribed is the text the controller's status last gave while a
+	// debug session ran; see sameDebugText.
+	lastDescribed string
+	// probCols caches the character columns of problems in files that are
+	// not open; it is cleared when the problem list is replaced.
+	probCols map[problemColKey]int
 	// execHostDoc shows the computer's line while a drive is the target.
 	execHostDoc *openDoc
 	marks       map[int]ide.Breakpoint

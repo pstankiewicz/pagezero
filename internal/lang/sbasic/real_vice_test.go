@@ -105,6 +105,7 @@ poke 55295, bad
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "-default", "-sounddev", "dummy", "-warp", "-debugcart",
 		"-limitcycles", "100000000", "-autostartprgmode", "1", "-autostart", path)
+	cmd.WaitDelay = 5 * time.Second // the run cannot outlive its context
 	out, err := cmd.CombinedOutput()
 	var ee *exec.ExitError
 	switch {

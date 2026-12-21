@@ -121,7 +121,9 @@ func ReadSpritesBin(b []byte) (*gfx.SpriteSet, error) {
 func WriteSpritesBin(s *gfx.SpriteSet) []byte { return s.Bytes(gfx.PartData) }
 
 // IsSprites63 says whether raw sprite data of this length is read as blocks
-// of 63 bytes (ReadSpritesBin pads each with a zero byte).
+// of 63 bytes (ReadSpritesBin pads each with a zero byte). A length that is
+// a multiple of both 63 and 64 (4032 bytes) is read as 64-byte blocks: neither
+// the file nor the project records the layout, so there is nothing to honour.
 func IsSprites63(n int) bool {
 	return n > 0 && n%gfx.SpriteBlock != 0 && n%gfx.SpriteBytes == 0 &&
 		n/gfx.SpriteBytes <= gfx.MaxSprites

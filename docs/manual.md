@@ -5981,7 +5981,7 @@ hires), `.ocp` (Advanced Art Studio), `.petmate` (PETSCII screens), `.spd`
 (SpritePad sprites), `.ctm` (CharPad tile/map projects) and the FLI and NUFLI files of 14.1. A raw `.bin` that can be read in several ways asks what
 it is, and PageZero remembers the answer for that file in the project's saved state (`Tools > Open Graphics File` asks again, to change it, and so does the `Change type` button of the hex tab of a file you answered "hex" for); a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
 256) and is saved with the same size (a size that is also a whole number of
-sprites, such as 64 or 512 bytes, still opens as sprites).
+sprites, such as 64 or 512 bytes, still opens as sprites). A raw sprite `.bin` is read as blocks of 64 bytes, or as blocks of 63 bytes when only that fits (315 bytes is 5 sprites) and is then saved the same way. A length that fits both, such as 4032 bytes (64 x 63 and 63 x 64), is always read as 64-byte blocks: nothing in the file or the project says which was meant.
 
 Kinds of asset: charsets (hires and multicolour), text screens (standard,
 multicolour and ECM), sprite sets (hires and multicolour, X and Y expansion,

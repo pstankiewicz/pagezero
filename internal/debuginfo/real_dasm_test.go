@@ -62,6 +62,7 @@ func TestRealDASMListing(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, prog, "main.asm", "-f1", "-omain.prg", "-lmain.lst", "-smain.sym")
+	cmd.WaitDelay = 5 * time.Second
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("dasm: %v\n%s", err, out)

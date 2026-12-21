@@ -96,6 +96,13 @@ func TestSnapshotKeysSaveAndRestore(t *testing.T) {
 	if !strings.Contains(r.s.status, "no snapshot") {
 		t.Fatalf("status %q", r.s.status)
 	}
+	// A late state event of the running session that says the same as before
+	// (a new Seq, the same text) must not wipe the message.
+	r.s.seq = 0
+	r.s.poll()
+	if !strings.Contains(r.s.status, "no snapshot") {
+		t.Fatalf("a late state event wiped the status: %q", r.s.status)
+	}
 	r.press(key.NameF6, key.ModAlt)
 	r.submitSnapshotName("")
 	r.waitFor("saved", func() bool { return strings.HasPrefix(r.s.status, "Snapshot saved") })

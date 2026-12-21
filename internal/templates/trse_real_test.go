@@ -66,8 +66,10 @@ func TestRealTrse(t *testing.T) {
 			shot := filepath.Join(t.TempDir(), "shot.png")
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
-			out, _ := exec.CommandContext(ctx, x64sc, "-sounddev", "dummy", "-warp", "-autostart", res.Output,
-				"-limitcycles", "40000000", "-exitscreenshot", shot, "-console").CombinedOutput()
+			cmd := exec.CommandContext(ctx, x64sc, "-sounddev", "dummy", "-warp", "-autostart", res.Output,
+				"-limitcycles", "40000000", "-exitscreenshot", shot, "-console")
+			cmd.WaitDelay = 5 * time.Second // the run cannot outlive its context
+			out, _ := cmd.CombinedOutput()
 			if st, err := os.Stat(shot); err != nil || st.Size() < 500 {
 				t.Errorf("no screenshot: %v\n%s", err, out)
 			}

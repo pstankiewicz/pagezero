@@ -430,6 +430,29 @@ func TestSFXEditorEditsSavesAndExports(t *testing.T) {
 	}
 }
 
+// A player file over the 1 MiB read cap is the user's: it is not
+// overwritten, even though it cannot be checked for the marker.
+func TestSFXExportKeepsBigUserFile(t *testing.T) {
+	h := musicRig(t, nil)
+	h.s.toggleMusic(musicTabSFX)
+	h.frame()
+	f := &h.s.mus.sfx
+	f.target = sfx.TargetACME
+	big := filepath.Join(h.s.ws.Project.Root, "music", "sfx_player.asm")
+	if err := os.MkdirAll(filepath.Dir(big), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data := append([]byte("; mine\n"), make([]byte, 1<<20+10)...)
+	if err := os.WriteFile(big, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.s.sfxExport()
+	got, _ := os.ReadFile(big)
+	if len(got) != len(data) || !strings.Contains(h.s.mus.note, "not overwritten") {
+		t.Errorf("the big user file was touched: %d bytes (%q)", len(got), h.s.mus.note)
+	}
+}
+
 func TestSFXFileProblemsAreWordedInBothLanguages(t *testing.T) {
 	for lang, want := range map[string]string{"en": "unknown key", "pl": "nieznany klucz"} {
 		h := musicRig(t, map[string]string{"music/effects.sfx": "format = \"pagezero-sfx 1\"\nexe = \"x\"\n[[effect]]\nname = \"a\"\n"})

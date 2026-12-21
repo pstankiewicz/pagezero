@@ -38,6 +38,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Problems panel: the column of a problem counts characters, not bytes, so a Polish letter before the error is one column (the row, and Copy, show it; jumping to the problem still lands on the right byte).
+- Sound effects export: a `music/sfx_player.*` file of yours larger than 1 MiB is no longer overwritten without asking; a file too big to check is treated as yours, like any file that does not start with the PageZero marker.
+- Debugging: a message in the status bar (for example "There is no snapshot yet." after Alt+F7) is no longer replaced by a late state event that only repeats "Debugging: running.".
 - Assembler: a run of a million `-` or `+` signs in an expression no longer takes minutes (it was quadratic); expressions nested deeper than 5000 levels get an error.
 - Assembler: an unterminated string gives one error, not two; no misleading "did not settle" error after an undefined symbol; `stz` and other 65C02 mnemonics on the 6502 say they need the 65C02; diagnostics are sorted by position.
 - Assembler: a warning for `jmp ($xxFF)` on the NMOS 6502, whose indirect jump reads the high byte from the start of the same page.
