@@ -520,15 +520,21 @@ func (s *Session) releaseFunc() func() {
 		s.cpuHalted = false
 		c, b, op := s.b.c, s.b, s.op
 		s.mu.Unlock()
-		ctx, cancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
-		defer cancel()
 		if op != nil && op.kind == opLine {
 			// A line step was under way: let the program run to the next
-			// line start instead of free, where the step goes on.
-			if err := s.lineArm(ctx, b, op); err != nil {
-				s.report(err)
+			// line start instead of free, where the step goes on. When the
+			// checkpoints cannot be set, the step stops here instead of
+			// running free past them.
+			actx, acancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
+			err := s.lineArm(actx, b, op)
+			acancel()
+			if err != nil {
+				s.abandonLineStep(b, op, nil, err)
+				return
 			}
 		}
+		ctx, cancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
+		defer cancel()
 		if err := c.Resume(ctx); err != nil {
 			s.report(err)
 		}

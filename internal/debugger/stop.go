@@ -280,7 +280,7 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 	}
 	if d.again && op != nil && op.kind == opLine {
 		if err := s.lineContinue(rctx, c, b, op, regs); err != nil {
-			s.report(err)
+			s.abandonLineStep(b, op, &regs, err)
 		}
 		return
 	}
