@@ -437,7 +437,11 @@ func (s *state) settingsToggle(i int) {
 		}
 		return
 	}
-	if s.cfg == nil || i >= len(st.rows) {
+	if i >= len(st.rows) {
+		return
+	}
+	if s.cfg == nil {
+		st.note = s.tr.T("settings_no_folder") // a key press that says why nothing happens
 		return
 	}
 	path := s.cfg.SettingsPath()
@@ -446,6 +450,7 @@ func (s *state) settingsToggle(i int) {
 	if !st.loaded && st.rows[i].kind != setLang && st.rows[i].kind != setTheme && st.rows[i].kind != setMotion {
 		switch st.rows[i].kind {
 		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin:
+			st.note = s.tr.T("settings_loading")
 			return // the file has not been read yet
 		}
 	}
@@ -561,6 +566,7 @@ func (s *state) settingsToggle(i int) {
 		return
 	}
 	s.settingsWrite(patch, write)
+	st.note = s.settingsSavedNote(st.rows[i].kind)
 }
 
 // settingsOpenFile closes the dialog and opens settings.toml in the editor;
@@ -684,6 +690,120 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_tools")
 	}
 	return ""
+}
+
+// settingsDesc is the one-line description of a row: what the option does
+// and, for the VICE rows, when it applies (audit 49, C49-P4). The footer
+// shows it for the selected row and the tooltip for the hovered one. Each ID
+// is written out so the locale check sees it is used.
+func (s *state) settingsDesc(r setRow) string {
+	switch r.kind {
+	case setLang:
+		return s.tr.T("settings_desc_lang")
+	case setTheme:
+		return s.tr.T("settings_desc_theme")
+	case setMotion:
+		return s.tr.T("settings_desc_motion")
+	case setVideo:
+		return s.tr.T("settings_desc_video")
+	case setWarp:
+		return s.tr.T("settings_desc_warp")
+	case setFastGuest:
+		return s.tr.T("settings_desc_fast_guest")
+	case setErrHelp:
+		return s.tr.T("settings_desc_err_help")
+	case setWrap:
+		return s.tr.T("settings_desc_wrap")
+	case setRaise:
+		return s.tr.T("settings_desc_raise")
+	case setToolsLink:
+		return s.tr.T("settings_desc_tools")
+	case setVim:
+		return s.tr.T("settings_desc_vim")
+	case setInlay:
+		return s.tr.T("settings_desc_inlay")
+	case setMinimap:
+		return s.tr.T("settings_desc_minimap")
+	case setAsmInfo:
+		return s.tr.T("settings_desc_asm_info")
+	case setGitMarks:
+		return s.tr.T("settings_desc_git_marks")
+	case setSticky:
+		return s.tr.T("settings_desc_sticky")
+	case setCrumbs:
+		return s.tr.T("settings_desc_crumbs")
+	case setPixelFont:
+		return s.tr.T("settings_desc_pixel_font")
+	case setPetscii:
+		return s.tr.T("settings_desc_petscii")
+	case setAutoNum:
+		return s.tr.T("settings_desc_auto_number")
+	case setSound:
+		return s.tr.T("settings_desc_sound")
+	case setConfirmExit:
+		return s.tr.T("settings_desc_confirm_exit")
+	case setReuse:
+		return s.tr.T("settings_desc_reuse")
+	case setRememberWin:
+		return s.tr.T("settings_desc_remember_window")
+	case setOpenFile:
+		return s.tr.T("settings_desc_open_file")
+	case setLivePreview:
+		return s.tr.T("settings_desc_live_preview")
+	case setApplySave:
+		return s.tr.T("settings_desc_apply_save")
+	case setTrashAsk:
+		return s.tr.T("settings_desc_trash_ask")
+	case setInlineVals:
+		return s.tr.T("settings_desc_inline_values")
+	case setHistory:
+		return s.tr.T("settings_desc_history")
+	case setHWPort:
+		return s.tr.T("settings_desc_hw_port")
+	case setHWStorage:
+		return s.tr.T("settings_desc_hw_storage")
+	case setHWDrive:
+		return s.tr.T("settings_desc_hw_drive")
+	case setHWFolder:
+		return s.tr.T("settings_desc_hw_folder")
+	case setHWTestTeensy:
+		return s.tr.T("settings_desc_hw_test_teensy")
+	case setHWTestDrive:
+		return s.tr.T("settings_desc_hw_test_drive")
+	case setUltHost:
+		return s.tr.T("settings_desc_ult_host")
+	case setUltPassword:
+		return s.tr.T("settings_desc_ult_password")
+	case setUltTimeout:
+		return s.tr.T("settings_desc_ult_timeout")
+	case setUltClear:
+		return s.tr.T("settings_desc_ult_clear")
+	case setUltTest:
+		return s.tr.T("settings_desc_ult_test")
+	}
+	return ""
+}
+
+// settingsEmulatorRow says a row is a VICE option that takes effect when VICE
+// starts (audit 49, C49-P3).
+func settingsEmulatorRow(kind int) bool {
+	switch kind {
+	case setVideo, setWarp, setFastGuest, setSound, setReuse, setRememberWin, setConfirmExit:
+		return true
+	}
+	return false
+}
+
+// settingsSavedNote is the note after a row is saved: for a VICE option, when
+// it takes effect.
+func (s *state) settingsSavedNote(kind int) string {
+	if !settingsEmulatorRow(kind) {
+		return s.tr.T("settings_saved")
+	}
+	if s.ctl != nil && s.ctl.SessionRunning() {
+		return s.tr.T("settings_saved_restart")
+	}
+	return s.tr.T("settings_saved_next")
 }
 
 func (s *state) settingsValue(r setRow) string {
@@ -940,6 +1060,11 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		foot = s.tr.T("settings_search_none")
 	default:
 		foot = s.tr.T("settings_change_hint")
+		if st.sel >= 0 && st.sel < len(st.rows) {
+			if d := s.settingsDesc(st.rows[st.sel]); d != "" {
+				foot = d + " " + foot
+			}
+		}
 	}
 	footLines := s.wrapW(gtx, foot, bodySp, innerW, 4)
 	if len(footLines) == 0 {
@@ -1085,12 +1210,12 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), val, bodySp, valc, right-(x0+labelW+gap))
 		lab := s.settingsLabel(r)
-		tip := ""
+		tip := s.settingsDesc(r)
 		switch {
 		case len(lines[i]) == 0 && s.textW(gtx, lab, bodySp) > labelW:
-			tip = lab + ": " + val
+			tip = strings.TrimSpace(lab + ": " + val + ". " + tip)
 		case s.textW(gtx, val, bodySp) > right-(x0+labelW+gap):
-			tip = val
+			tip = strings.TrimSpace(val + ". " + tip)
 		}
 		if st.hoverRow == i && tip != "" {
 			if wait := tipDelay - gtx.Now.Sub(st.hoverAt); wait > 0 {

@@ -1133,6 +1133,13 @@ The rows come in categories, each with a title:
   and opens `settings.toml` in the editor (an empty file is made when there is
   none), for the options that have no row.
 
+Every row has a one-line description: the line under the rows shows it for
+the chosen row, and a tooltip shows it when the pointer rests on the row. The
+**Emulator** options take effect when VICE starts next (or after you restart
+a VICE that is running); the note after a change says which. When the settings
+cannot be saved (the file is still loading, or there is no settings folder),
+the note says that instead of doing nothing.
+
 Use Up and Down to choose a row (they skip the titles), Enter or Space to
 change it, and Left and Right to step through its values. The mouse wheel
 scrolls the rows when there are more than fit; the dialog shrinks to the window

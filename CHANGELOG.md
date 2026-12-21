@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Settings: every row has a one-line description, shown under the rows for the chosen row and as a tooltip. VICE options say they apply when VICE starts next (or after a restart). A key that cannot save says why (file still loading, no settings folder) instead of doing nothing.
 - Tools path box and Locate accept a macOS .app bundle (the program inside it is saved); a leading ~ is expanded, %NAME% and $HOME get their own message, and every path refusal says what to do next. New Project: a missing folder is named, with how to go on.
 - Tools window: the "Problem:" line is a translated sentence with the next step (for example "Choose the program itself, not its folder"). The raw error or program output is in a tooltip, capped; a Go error is never shown as the sentence.
 - A settings file that cannot be read now says so, with its path, instead of "Cannot build". The heat map Reset button is off during a coverage run and says why.
