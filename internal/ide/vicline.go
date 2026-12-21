@@ -138,4 +138,3 @@ func (d *Debug) ClearVIC() {
 	d.mu.Unlock()
 	d.notify()
 }
-
