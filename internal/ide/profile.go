@@ -41,7 +41,10 @@ type ProfileState struct {
 	Gen      uint64
 	// Windows is the number of history windows read so far when sampling.
 	Windows int
-	Err     string
+	// Err is the raw text of the last error (for a tooltip and the tools);
+	// ErrKey is the id of its translated sentence (see [ErrKey]).
+	Err    string
+	ErrKey string
 }
 
 // TimelineState is the state of the raster timeline, part of [DebugStatus].
@@ -53,7 +56,9 @@ type TimelineState struct {
 	// published, and Gen grows with every new one.
 	Timeline *profiler.Timeline
 	Gen      uint64
-	Err      string
+	// Err is the raw text of the last error, ErrKey its sentence's id.
+	Err    string
+	ErrKey string
 }
 
 // Settings of the measurements.
@@ -84,6 +89,7 @@ type profState struct {
 	gen      uint64
 	windows  int
 	err      string
+	errKey   string
 	players  []profiler.AddrRange
 	tunes    []profiler.Tune
 }
@@ -95,18 +101,19 @@ type timelineState struct {
 	tl          *profiler.Timeline
 	gen         uint64
 	err         string
+	errKey      string
 	captures    int
 	thenVIC     bool // a Capture frame is under way: the VIC capture follows
 }
 
 func (d *Debug) profileStateLocked() ProfileState {
 	p := &d.prof
-	return ProfileState{Mode: p.mode, Busy: p.busy, Analysis: p.analysis, Gen: p.gen, Windows: p.windows, Err: p.err}
+	return ProfileState{Mode: p.mode, Busy: p.busy, Analysis: p.analysis, Gen: p.gen, Windows: p.windows, Err: p.err, ErrKey: p.errKey}
 }
 
 func (d *Debug) timelineStateLocked() TimelineState {
 	t := &d.tline
-	return TimelineState{Busy: t.busy, Done: t.done, Total: t.total, Timeline: t.tl, Gen: t.gen, Err: t.err}
+	return TimelineState{Busy: t.busy, Done: t.done, Total: t.total, Timeline: t.tl, Gen: t.gen, Err: t.err, ErrKey: t.errKey}
 }
 
 // SetPlayerRanges tells the profiler which addresses hold the music player
@@ -149,14 +156,12 @@ func (d *Debug) source() profiler.Source {
 	return profiler.NewInfoSource(d.dinfo(), players).WithTunes(tunes)
 }
 
-func profileMessage(err error) string {
-	switch {
-	case errors.Is(err, debugger.ErrNoTextMonitor):
-		return "the emulator was started without its text monitor: no profiler"
-	case errors.Is(err, debugger.ErrUnsupported):
-		return "this VICE can not do that (too old)"
-	}
-	return clip(err.Error())
+// profileErr is the key and the raw text of a profiler or timeline error.
+func profileErr(err error) (key, raw string) { return toolErr(err, "toolerr_no_profiler") }
+
+// setProfErrLocked records the profiler's error; nil clears it.
+func (d *Debug) setProfErrLocked(err error) {
+	d.prof.errKey, d.prof.err = profileErr(err)
 }
 
 // autoProfile starts VICE's profiler when the session starts, so that the
@@ -191,15 +196,36 @@ func (d *Debug) autoProfile() {
 // (VICE's "prof on" starts it again). The Profiler tab's restart and the heat
 // map's reset both come here: there is one run per session.
 func (d *Debug) restartProfiler() {
+	_ = d.tryRestartProfiler()
+}
+
+// tryRestartProfiler is restartProfiler that says why it did not restart: a
+// coverage run counts with the same profiler run, so it is left alone and
+// ErrCoverageRunning is returned (audit 48, A48-P3).
+func (d *Debug) tryRestartProfiler() error {
 	d.mu.Lock()
 	counting := d.prof.mode == ProfileCounting && !d.closed
+	coverage := d.cov.mode == CoverageRunning || d.cov.busy
 	d.mu.Unlock()
 	if !counting {
-		return
+		return nil
+	}
+	if coverage {
+		return ErrCoverageRunning
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	_ = d.sess.ProfileStart(ctx)
+	return d.sess.ProfileStart(ctx)
+}
+
+// refuseForCoverageLocked reports, as the profiler's error, that a restart or
+// a stop would ruin the coverage run under way, and returns true then.
+func (d *Debug) refuseForCoverageLocked() bool {
+	if d.cov.mode != CoverageRunning && !d.cov.busy {
+		return false
+	}
+	d.setProfErrLocked(ErrCoverageRunning)
+	return true
 }
 
 // ProfileStart starts the profiler: VICE's own when it has one (every cycle
@@ -213,8 +239,14 @@ func (d *Debug) ProfileStart() {
 		d.mu.Unlock()
 		return
 	}
+	if d.refuseForCoverageLocked() {
+		d.mu.Unlock()
+		d.notify()
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	d.prof.busy, d.prof.cancel, d.prof.err = true, cancel, ""
+	d.prof.busy, d.prof.cancel = true, cancel
+	d.setProfErrLocked(nil)
 	d.wg.Add(1)
 	d.mu.Unlock()
 	d.notify()
@@ -238,7 +270,7 @@ func (d *Debug) ProfileStart() {
 		d.mu.Lock()
 		d.prof.busy = false
 		if err != nil {
-			d.prof.err = profileMessage(err)
+			d.setProfErrLocked(err)
 			d.prof.cancel = nil
 		} else {
 			d.prof.mode = ProfileCounting
@@ -264,9 +296,30 @@ func (d *Debug) startSampling(ctx context.Context, cancel context.CancelFunc) {
 	d.mu.Unlock()
 	d.notify()
 	defer close(done)
+	// fail ends the sampling for good: the profiler goes back to Idle, so
+	// that Start works again, and the windows read so far are kept as the
+	// result, as Stop does (audit 48, A48-P4).
 	fail := func(err error) {
+		cancel()
+		var p *profiler.Profile
 		d.mu.Lock()
-		d.prof.err = profileMessage(err)
+		if smp.Windows() > 0 {
+			p = smp.Profile()
+		}
+		d.mu.Unlock()
+		var a *profiler.Analysis
+		if p != nil {
+			a = profiler.Analyze(p, d.source())
+		}
+		d.mu.Lock()
+		d.setProfErrLocked(err)
+		if d.prof.sampler == smp {
+			d.prof.mode, d.prof.cancel, d.prof.done, d.prof.sampler = ProfileIdle, nil, nil, nil
+			if a != nil {
+				d.prof.analysis = a
+				d.prof.gen++
+			}
+		}
 		d.mu.Unlock()
 		d.notify()
 	}
@@ -275,7 +328,6 @@ func (d *Debug) startSampling(ctx context.Context, cancel context.CancelFunc) {
 	pcancel()
 	if err != nil {
 		fail(err)
-		cancel()
 		return
 	}
 	t := time.NewTimer(sampleEvery)
@@ -301,7 +353,6 @@ func (d *Debug) startSampling(ctx context.Context, cancel context.CancelFunc) {
 		case errors.Is(err, debugger.ErrHistoryEmpty):
 		default:
 			fail(err)
-			cancel()
 			return
 		}
 		t.Reset(sampleEvery)
@@ -322,8 +373,14 @@ func (d *Debug) profileRead(stop bool) {
 		d.mu.Unlock()
 		return
 	}
+	if stop && d.prof.mode == ProfileCounting && d.refuseForCoverageLocked() {
+		d.mu.Unlock()
+		d.notify()
+		return
+	}
 	mode := d.prof.mode
-	d.prof.busy, d.prof.err = true, ""
+	d.prof.busy = true
+	d.setProfErrLocked(nil)
 	cancel, done, smp := d.prof.cancel, d.prof.done, d.prof.sampler
 	d.wg.Add(1)
 	d.mu.Unlock()
@@ -366,7 +423,7 @@ func (d *Debug) profileRead(stop bool) {
 		d.mu.Lock()
 		d.prof.busy = false
 		if err != nil {
-			d.prof.err = profileMessage(err)
+			d.setProfErrLocked(err)
 		}
 		if a != nil {
 			d.prof.analysis = a
@@ -426,7 +483,7 @@ func (d *Debug) timelineCapture(thenVIC bool) {
 	d.tline.thenVIC = thenVIC && HasVICII(d.mach)
 	total := clampCaptures(d.tline.captures)
 	ctx, cancel := context.WithCancel(context.Background())
-	d.tline.busy, d.tline.cancel, d.tline.err, d.tline.done, d.tline.total = true, cancel, "", 0, total
+	d.tline.busy, d.tline.cancel, d.tline.err, d.tline.errKey, d.tline.done, d.tline.total = true, cancel, "", "", 0, total
 	timing := d.timing
 	d.wg.Add(1)
 	d.mu.Unlock()
@@ -451,7 +508,7 @@ func (d *Debug) timelineCapture(thenVIC bool) {
 			d.tline.gen++
 		}
 		if err != nil && ctx.Err() == nil {
-			d.tline.err = profileMessage(err)
+			d.tline.errKey, d.tline.err = toolErr(err, "")
 		}
 		next := d.tline.thenVIC && err == nil && ctx.Err() == nil
 		d.tline.thenVIC = false

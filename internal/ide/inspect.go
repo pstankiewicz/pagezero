@@ -179,14 +179,20 @@ type Snapshot struct {
 	// being asked to (a new emulator refused its watchpoints): the layer
 	// shows the counts so far and says to turn it off and on.
 	XWLost bool
-	Errs   map[Want]string
+	// Errs holds the raw text of what could not be read; ErrKeys the id of
+	// its translated sentence (see [ErrKey]).
+	Errs    map[Want]string
+	ErrKeys map[Want]string
 }
 
 func (s *Snapshot) fail(w Want, err error) {
 	if s.Errs == nil {
 		s.Errs = map[Want]string{}
 	}
-	s.Errs[w] = clip(err.Error())
+	if s.ErrKeys == nil {
+		s.ErrKeys = map[Want]string{}
+	}
+	s.ErrKeys[w], s.Errs[w] = toolErr(err, "")
 }
 
 // Fetch reads what the request asks for from the stopped program. It makes

@@ -585,9 +585,17 @@ func (c *Client) Reset(ctx context.Context, kind ResetKind) error {
 
 // ---- snapshots ----
 
+// MaxFileName is the longest snapshot file name (in bytes) the protocol can
+// carry: its length is sent in one byte.
+const MaxFileName = 255
+
+// ErrFileName is returned for a snapshot file name the protocol cannot carry:
+// empty, longer than [MaxFileName] bytes or with a NUL in it.
+var ErrFileName = errors.New("binmon: snapshot file name is empty, too long or has a NUL")
+
 func fileName(name string) error {
-	if name == "" || len(name) > 255 || strings.ContainsRune(name, 0) {
-		return fmt.Errorf("binmon: snapshot file name of %d bytes, want 1..255 without NUL", len(name))
+	if name == "" || len(name) > MaxFileName || strings.ContainsRune(name, 0) {
+		return fmt.Errorf("%w (%d bytes, want 1..%d without NUL)", ErrFileName, len(name), MaxFileName)
 	}
 	return nil
 }

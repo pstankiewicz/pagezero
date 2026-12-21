@@ -2,10 +2,8 @@ package ide
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
-	"pagezero/internal/debugger"
 	"pagezero/internal/machine"
 	"pagezero/internal/vicline"
 )
@@ -24,7 +22,9 @@ type VICState struct {
 	// published; Gen grows with every new one (or when it is dropped).
 	Capture *vicline.Capture
 	Gen     uint64
-	Err     string
+	// Err is the raw text of the last error, ErrKey its sentence's id.
+	Err    string
+	ErrKey string
 }
 
 type vicDebugState struct {
@@ -33,11 +33,12 @@ type vicDebugState struct {
 	capture *vicline.Capture
 	gen     uint64
 	err     string
+	errKey  string
 }
 
 func (d *Debug) vicStateLocked() VICState {
 	v := &d.vic
-	return VICState{Busy: v.busy, Capture: v.capture, Gen: v.gen, Err: v.err}
+	return VICState{Busy: v.busy, Capture: v.capture, Gen: v.gen, Err: v.err, ErrKey: v.errKey}
 }
 
 // HasVICII reports whether the machine's emulator has a VIC-II (the C64 and
@@ -65,7 +66,7 @@ func (d *Debug) CaptureVICFrame() error {
 		return ErrNoVICII
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	d.vic.busy, d.vic.cancel, d.vic.err = true, cancel, ""
+	d.vic.busy, d.vic.cancel, d.vic.err, d.vic.errKey = true, cancel, "", ""
 	tm := vicline.Timing{Lines: d.timing.Lines, CyclesPerLine: d.timing.CyclesPerLine}
 	d.wg.Add(1)
 	d.mu.Unlock()
@@ -93,7 +94,7 @@ func (d *Debug) CaptureVICFrame() error {
 			d.vic.gen++
 		}
 		if err != nil && ctx.Err() == nil {
-			d.vic.err = vicMessage(err)
+			d.vic.errKey, d.vic.err = toolErr(err, "toolerr_no_raster")
 		}
 		d.mu.Unlock()
 		d.notify()
@@ -138,9 +139,3 @@ func (d *Debug) ClearVIC() {
 	d.notify()
 }
 
-func vicMessage(err error) string {
-	if errors.Is(err, debugger.ErrUnsupported) {
-		return "this machine does not report the raster line"
-	}
-	return profileMessage(err)
-}
