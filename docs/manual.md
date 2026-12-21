@@ -770,7 +770,8 @@ the nvim-dap, Zed, Helix and VS Code settings above are not tested.
 3. `Build > Build` (Ctrl+Shift+B, Cmd+Shift+B on a Mac) assembles the program.
    Messages appear in the Problems panel (Ctrl+Shift+M).
    The `Tests only` toggle in the panel header lists only the 6502 and game
-   test results, so a long build log does not hide them.
+   test results, so a long build log does not hide them. With the keyboard in the
+   panel, T turns the filter on and off (the tooltip of the toggle shows it).
 4. `Build > Build and Run` (Ctrl+F5; Cmd+R on a Mac) starts VICE with the program.
 5. `Debug > Start Debugging / Continue` (F5) starts it under the debugger:
    set breakpoints with F9 or a click in the gutter next to a line first.
@@ -1281,6 +1282,12 @@ Optional **clangd** (`tools.clangd`, or `clangd` in `PATH`) gives C completion
 underlines, and hover. Without clangd, hover and completion for cc65 code come
 from an index of the cc65 headers. With cc65 the saved file is also checked by
 cc65 (`lsp.check_on_save`), in trusted folders only.
+
+When clangd stops, PageZero starts it again a few times. The status line says
+in a few words why; the raw text and the end of clangd's error output are info
+rows in the Problems panel. Its old underlines and problems are removed while
+it is down. If it keeps failing, use **Restart C Language Server** (Tools menu,
+command palette, or a click on "clangd: stopped" in the status bar).
 
 ### 7.3 Prog8 and MOSpeed (Java)
 
@@ -5224,7 +5231,7 @@ also in the next session and after a restart.
 | Registers | the register cards, for a dock too narrow for the registers column (below) |
 | Call stack | JSR return addresses mapped to labels and C functions; a double click or Enter on a row shows its source or bytes, `Measure` measures the routine of a row |
 | History, Profiler, Coverage (lists) | a click selects a row; a double click or Enter goes to its source or bytes. A new stop clears the selection of these lists and of the Call stack, and Enter scrolls a selected row that is out of view into view before it acts |
-| Disassembly | from PC, with source lines and labels |
+| Disassembly | from PC, with source lines and labels. The row of the program counter has an orange tint, a bar on its left and the `>` mark; the row the keyboard is on has the usual selection fill, so the two can be told apart (a screen reader says "Program counter" on the PC row) |
 | Memory | hex and PETSCII/screen code, editing bytes in place, changes since the last stop |
 | I/O | registers of VIC-II, SID, CIA 1 and 2 and `$01`, broken down into bits |
 | Screen | the C64 screen rendered from memory at the stop, with sprites and border |
@@ -5294,8 +5301,8 @@ selection colour. Per tab:
   eight flags; Enter edits the register or flips the flag.
 - VIC lines: Enter jumps to the source line or the code of the write; the
   selected line shows in the information line, as under the pointer.
-- SID and Gfx: Up and Down scroll a row, Page Up and Page Down a page; in SID
-  Home and End go to the ends.
+- SID and Gfx: Up and Down scroll a row, Page Up and Page Down a page; Home
+  and End go to the ends (in Gfx: address $0000 and the last page).
 - Screen and Heat map show a picture only; they have no keys. In the heat map
   the pointer picks the address.
 

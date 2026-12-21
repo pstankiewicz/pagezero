@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"sort"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -45,7 +46,11 @@ type lspState struct {
 	docs    map[*openDoc]*lspDoc
 	diagSeq uint64
 	stat    lsp.Status
-	flags   map[string]bool // project folders whose compile_flags.txt was dealt with
+	// fail is what the server last said about its failure, as info rows of the
+	// Problems panel (the raw text and the tail of its standard error); it is
+	// cleared when the server is ready again.
+	fail  []problems.Problem
+	flags map[string]bool // project folders whose compile_flags.txt was dealt with
 
 	reqID uint64 // the last completion request
 	res   atomic.Pointer[complRes]
@@ -264,6 +269,7 @@ func (s *state) lspRefreshDiags() {
 		}
 		all = append(all, d.probs...)
 	}
+	all = append(all, l.fail...)
 	all = s.csProblems(all)
 	all = s.assistProblems(all)
 	all = append(all, s.lint...)
@@ -297,10 +303,83 @@ func (s *state) lspPollStatus() {
 	l.stat = st
 	switch st.State {
 	case lsp.StateRestarting:
-		s.status = s.tr.TF("lsp_msg_restarting", map[string]any{"Detail": st.Detail})
+		s.status = s.tr.TF("lsp_msg_restarting", map[string]any{"Reason": s.lspReasonText(st.Reason)})
+		s.lspShowFailure(st)
 	case lsp.StateFailed:
-		s.status = s.tr.TF("lsp_msg_failed", map[string]any{"Detail": st.Detail})
+		s.status = s.tr.TF("lsp_msg_failed", map[string]any{"Reason": s.lspReasonText(st.Reason)})
+		s.lspShowFailure(st)
+		s.notify(notice{kind: toastWarning, key: "lsp-failed", text: s.status,
+			acts: []toastAct{{label: s.tr.T("lsp_restart"), primary: true, act: func() { s.runCommand(ide.CmdLSPRestart) }}}})
+	case lsp.StateReady:
+		if len(l.fail) > 0 {
+			l.fail = nil
+			s.lspRefreshDiags()
+		}
 	}
+}
+
+// lspReasonText is the short, translated reason a server stopped.
+func (s *state) lspReasonText(r lsp.Reason) string {
+	switch r {
+	case lsp.ReasonCannotRun:
+		return s.tr.T("lsp_reason_cannot_run")
+	case lsp.ReasonInitFailed:
+		return s.tr.T("lsp_reason_init")
+	case lsp.ReasonNoAnswer:
+		return s.tr.T("lsp_reason_no_answer")
+	case lsp.ReasonInternal:
+		return s.tr.T("lsp_reason_internal")
+	}
+	return s.tr.T("lsp_reason_stopped")
+}
+
+// maxLSPFailLines bounds the lines of a failure shown in the Problems panel.
+const maxLSPFailLines = 8
+
+// lspShowFailure puts the raw reason and the tail of the server's standard
+// error into the Problems panel as info rows (once per failure: the status
+// has a new sequence number), so the status line can stay short.
+func (s *state) lspShowFailure(st lsp.Status) {
+	l := &s.lsp
+	l.fail = nil
+	for i, ln := range strings.Split(st.Detail, "\n") {
+		if i >= maxLSPFailLines {
+			break
+		}
+		if ln = cutText(cleanToolText(ln), 300); ln != "" {
+			l.fail = append(l.fail, problems.Problem{Severity: toolchain.Info, Message: ln, Tool: "clangd"})
+		}
+	}
+	s.lspRefreshDiags()
+}
+
+// lspRestartReason says why Restart C Language Server cannot run now: ""
+// when it can.
+func (s *state) lspRestartReason() string {
+	if !s.lspEnabled() {
+		return s.tr.T("why_lsp_off")
+	}
+	for _, od := range s.docs {
+		if p := od.doc.Path; p != "" && ide.IsCFile(p) {
+			return ""
+		}
+	}
+	return s.tr.T("why_lsp_no_c")
+}
+
+// lspRestart stops the language server and lets the next frame start it
+// again with the open C files; it forgets a failure.
+func (s *state) lspRestart() {
+	if r := s.lspRestartReason(); r != "" {
+		s.status = s.cmdTitle(ide.CmdLSPRestart) + ": " + r
+		return
+	}
+	l := &s.lsp
+	s.lspReset()
+	l.fail, l.stat = nil, lsp.Status{}
+	s.lspRefreshDiags()
+	s.status = s.tr.T("lsp_msg_restart_now")
+	s.touch()
 }
 
 // lspStatusText is the language server's note in the status bar while a C

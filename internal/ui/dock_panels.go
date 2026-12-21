@@ -356,15 +356,15 @@ func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 		}
 		pp.listRow(i, n, line, act)
 		if in.Current {
+			// The PC row has a fill and a bar of its own, so it never looks
+			// like the keyboard row (Selection). When both are the same row
+			// the selection fill stays and the bar tells it is the PC.
 			if d.sel[tabDisasm] != i+1 {
-				pp.fill(line, tok().Selection)
-				// the text of the PC row keeps its contrast
-				if pp.lit.Empty() {
-					pp.lit = line
-				} else {
-					pp.lit2 = line
-				}
+				pp.fill(line, tok().PCRow)
+				pp.litPC = line
 			}
+			pp.fill(image.Rect(0, y, max(pp.gtx.Dp(2), 2), y+d.rowH), tok().Changed)
+			semOnly(pp.gtx, line.Add(pp.org), sem{label: s.tr.T("a11y_disasm_pc")})
 			pp.cols(0, i, 0, ">", tok().Changed)
 		}
 		c := tok().Text

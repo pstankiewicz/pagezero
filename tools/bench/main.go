@@ -60,21 +60,25 @@ type override struct {
 
 // report mirrors internal/ui.Report.
 type report struct {
-	FirstFrameMS float64 `json:"first_frame_ms"`
-	OpenMS       float64 `json:"open_ms"`
-	MemoryBytes  int64   `json:"memory_bytes"`
-	IdleMS       float64 `json:"idle_ms"`
-	IdleCPUMS    float64 `json:"idle_cpu_ms"`
-	IdleFrames   int64   `json:"idle_frames"`
-	Keys         int     `json:"keys"`
-	KeyP50MS     float64 `json:"key_p50_ms"`
-	KeyP99MS     float64 `json:"key_p99_ms"`
-	KeyMaxMS     float64 `json:"key_max_ms"`
-	KeyLayoutP50 float64 `json:"key_layout_p50_ms"`
-	KeyLayoutP99 float64 `json:"key_layout_p99_ms"`
-	ProcessCPUMS float64 `json:"process_cpu_ms"`
-	OpenFiles    int     `json:"open_files"`
-	GoVersion    string  `json:"go_version"`
+	FirstFrameMS  float64 `json:"first_frame_ms"`
+	OpenMS        float64 `json:"open_ms"`
+	MemoryBytes   int64   `json:"memory_bytes"`
+	IdleMS        float64 `json:"idle_ms"`
+	IdleCPUMS     float64 `json:"idle_cpu_ms"`
+	IdleFrames    int64   `json:"idle_frames"`
+	Keys          int     `json:"keys"`
+	KeyP50MS      float64 `json:"key_p50_ms"`
+	KeyP99MS      float64 `json:"key_p99_ms"`
+	KeyMaxMS      float64 `json:"key_max_ms"`
+	KeyLayoutP50  float64 `json:"key_layout_p50_ms"`
+	KeyLayoutP99  float64 `json:"key_layout_p99_ms"`
+	KeyHandoffP50 float64 `json:"key_handoff_p50_ms"`
+	KeyHandoffP99 float64 `json:"key_handoff_p99_ms"`
+	KeyAfterP50   float64 `json:"key_after_p50_ms"`
+	KeyAfterP99   float64 `json:"key_after_p99_ms"`
+	ProcessCPUMS  float64 `json:"process_cpu_ms"`
+	OpenFiles     int     `json:"open_files"`
+	GoVersion     string  `json:"go_version"`
 }
 
 // Result is one measured value against its budget.
@@ -171,7 +175,10 @@ func main() {
 	if *frameKeys > 0 {
 		rep, _, err = run(*bin, filepath.Join(dir, "keys.json"), *timeout+time.Duration(*frameKeys)*time.Second, fmt.Sprintf("-bench-keys=%d", *frameKeys), big)
 		check(err)
-		fmt.Printf("key to frame (window, not budgeted): p50 %.2f ms, p99 %.2f ms, max %.2f ms\n", rep.KeyP50MS, rep.KeyP99MS, rep.KeyMaxMS)
+		fmt.Printf("key to frame (window, includes the GPU wait, not budgeted): p50 %.2f ms, p99 %.2f ms, max %.2f ms\n", rep.KeyP50MS, rep.KeyP99MS, rep.KeyMaxMS)
+		fmt.Printf("  of it, layout (not budgeted): p50 %.2f ms, p99 %.2f ms\n", rep.KeyLayoutP50, rep.KeyLayoutP99)
+		fmt.Printf("  of it, Frame() (not budgeted): p50 %.2f ms, p99 %.2f ms\n", rep.KeyHandoffP50, rep.KeyHandoffP99)
+		fmt.Printf("  of it, after Frame() (not budgeted): p50 %.2f ms, p99 %.2f ms\n", rep.KeyAfterP50, rep.KeyAfterP99)
 	}
 
 	if *projectRuns > 0 {
@@ -364,7 +371,7 @@ func readReport(path string) (report, error) {
 		return rep, fmt.Errorf("%s: %w", path, err)
 	}
 	for _, v := range []float64{rep.FirstFrameMS, rep.OpenMS, rep.IdleMS, rep.IdleCPUMS, rep.ProcessCPUMS,
-		float64(rep.MemoryBytes), float64(rep.IdleFrames), float64(rep.Keys), rep.KeyP50MS, rep.KeyP99MS, rep.KeyMaxMS, rep.KeyLayoutP50, rep.KeyLayoutP99, float64(rep.OpenFiles)} {
+		float64(rep.MemoryBytes), float64(rep.IdleFrames), float64(rep.Keys), rep.KeyP50MS, rep.KeyP99MS, rep.KeyMaxMS, rep.KeyLayoutP50, rep.KeyLayoutP99, rep.KeyHandoffP50, rep.KeyHandoffP99, rep.KeyAfterP50, rep.KeyAfterP99, float64(rep.OpenFiles)} {
 		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
 			return rep, fmt.Errorf("%s: invalid value in report", path)
 		}

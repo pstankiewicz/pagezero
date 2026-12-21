@@ -175,7 +175,7 @@ func (s *state) toggleTip(gtx layout.Context, size image.Point) {
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
 		return
 	}
-	s.tooltip(gtx, image.Rect(p.filterX, 0, size.X, p.headerH), s.cmdTitle(ide.CmdProblemsTestsOnly), s.shortcut(ide.CmdProblemsTestsOnly), true)
+	s.tooltip(gtx, image.Rect(p.filterX, 0, size.X, p.headerH), s.cmdTitle(ide.CmdProblemsTestsOnly), testsOnlyKeys(s.shortcut(ide.CmdProblemsTestsOnly)), true)
 }
 
 func (s *state) panelText() panelText {
@@ -215,6 +215,7 @@ func (p *problemsPanel) filters() []event.Filter {
 		key.Filter{Focus: p, Name: key.NameEscape},
 		key.Filter{Focus: p, Name: ".", Required: key.ModShortcut},
 		key.Filter{Focus: p, Name: "C", Required: key.ModShortcut},
+		key.Filter{Focus: p, Name: "T"},
 	}
 }
 
@@ -253,6 +254,9 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 				p.fixReq = true
 			case "C":
 				p.copyReq = true
+			case "T":
+				toggleTestsOnly(l)
+				p.reset()
 			}
 			p.reveal(l.Selected())
 		case pointer.Event:
@@ -418,6 +422,15 @@ func rowText(d problems.Problem, message, toolOf func(problems.Problem) string) 
 
 // isTestProblem says a problem is the result of a 6502 test or a game test.
 func isTestProblem(d problems.Problem) bool { return d.Tool == "6502 test" || d.Tool == "game test" }
+
+// testsOnlyKeys is the key text of the Tests only tooltip: the command's
+// shortcut, when it has one, and T, the key inside the panel.
+func testsOnlyKeys(shortcut string) string {
+	if shortcut == "" {
+		return "T"
+	}
+	return shortcut + ", T"
+}
 
 // toggleTestsOnly switches the list between all problems and test results.
 func toggleTestsOnly(l *problems.List) {

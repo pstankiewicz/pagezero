@@ -90,8 +90,10 @@ func (d *debugUI) scrollKey(n key.Name) bool {
 		return false
 	}
 	switch {
-	case d.tab == tabGfx && n == key.NameHome, d.tab == tabGfx && n == key.NameEnd:
-		return false // the address is the picture's own: Home and End do nothing
+	case d.tab == tabGfx && n == key.NameHome:
+		d.scrollGfx(-1 << 16) // clamps at $0000
+	case d.tab == tabGfx && n == key.NameEnd:
+		d.scrollGfxEnd()
 	case d.tab == tabGfx:
 		d.scrollGfx(step)
 	case n == key.NameHome:

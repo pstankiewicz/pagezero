@@ -2,11 +2,13 @@ package ui
 
 import (
 	"encoding/json"
+	"errors"
 	"image"
 	"io"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -285,5 +287,56 @@ func TestLSPStaleCompletionAnswerKeepsTheNewer(t *testing.T) {
 	l.storeResult(&complRes{req: &complReq{id: 5}})
 	if r := l.res.Load(); r.req.id != 5 {
 		t.Fatalf("kept %d, want 5", r.req.id)
+	}
+}
+
+// C47-P3, P4 and P5: a failed server says a short translated reason in the
+// status line, the raw text goes to the Problems panel, the restart command
+// starts it again and the old diagnostics are gone.
+func TestLSPFailureReasonAndRestart(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "name = \"demo\"\n[[targets]]\nlanguage = \"c\"\ncompiler = \"cc65\"\nsources = [\"src/main.c\"]\n",
+		"src/main.c":    "int BAD;\n",
+	})
+	srv := newFakeServer()
+	var broken atomic.Bool
+	broken.Store(true)
+	h := lspHarness(t, root, srv)
+	h.s.lsp.mk = func(_ settings.Settings, ws ide.Workspace, wake func()) (*lsp.Manager, error) {
+		return lsp.NewManager(lsp.Config{
+			Root: ws.Root, Debounce: 10 * time.Millisecond, RequestTimeout: time.Second,
+			Backoff: time.Millisecond, MaxBackoff: time.Millisecond, MaxFailures: 2,
+			Toolchain: ide.ClangdToolchain(settings.Default(), toolchain.Programs{}, ws),
+			Wake:      wake,
+			Launch: func() (lsp.Server, error) {
+				if broken.Load() {
+					return nil, errors.New("secret-go-error-text")
+				}
+				return newFakeServer(), nil
+			},
+		}), nil
+	}
+	h.s.lspReset()
+	h.waitFor("failed state", func() bool { return h.s.lsp.stat.State == lsp.StateFailed })
+	if strings.Contains(h.s.status, "secret-go-error-text") || !strings.Contains(h.s.status, "did not start") {
+		t.Fatalf("status %q", h.s.status)
+	}
+	raw := false
+	for i := 0; i < h.s.probs.Len(); i++ {
+		if p := h.s.probs.At(i); strings.Contains(p.Message, "secret-go-error-text") && p.Tool == "clangd" {
+			raw = true
+		}
+	}
+	if !raw {
+		t.Fatal("the raw text is not in the Problems panel")
+	}
+	if on, _ := h.s.cmdState(ide.CmdLSPRestart); !on {
+		t.Fatal("lsp.restart is off with a C file open")
+	}
+	broken.Store(false)
+	h.s.runCommand(ide.CmdLSPRestart)
+	h.waitFor("diagnostics after the restart", func() bool { return h.s.lsp.stat.State == lsp.StateReady && h.s.probs.Len() == 1 })
+	if p := h.s.probs.At(0); p.Message != "bad word" {
+		t.Fatalf("problem %+v", p)
 	}
 }

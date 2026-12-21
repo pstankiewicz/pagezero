@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"pagezero/internal/ui/kit"
+	"runtime"
 	"strings"
 
 	"gioui.org/io/key"
@@ -133,7 +134,11 @@ func (s *state) registerLookCommands() {
 		s.look.petsciiKeys = !s.look.petsciiKeys
 		s.restyleEditors()
 		if s.look.petsciiKeys {
-			s.status = s.tr.T("petscii_keys_on")
+			if runtime.GOOS == "darwin" {
+				s.status = s.tr.T("petscii_keys_on_mac")
+			} else {
+				s.status = s.tr.T("petscii_keys_on")
+			}
 		} else {
 			s.status = s.tr.T("petscii_keys_off")
 		}

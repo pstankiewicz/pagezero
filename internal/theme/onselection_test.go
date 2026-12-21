@@ -26,3 +26,21 @@ func TestOnSelectionContrast(t *testing.T) {
 		}
 	}
 }
+
+// TestPCRowContrast checks the program counter row looks different from a
+// selected row and that its text reaches AA in every theme.
+func TestPCRowContrast(t *testing.T) {
+	for _, th := range All() {
+		if th.PCRow == th.Selection {
+			t.Errorf("%s: PCRow equals Selection", th.ID)
+		}
+		if r := Contrast(th.Text, th.PCRow); r < AABody {
+			t.Errorf("%s: Text on PCRow = %.2f, want >= %.1f", th.ID, r, AABody)
+		}
+		for name, c := range map[string]color.NRGBA{"TextSecondary": th.TextSecondary, "Changed": th.Changed, "Symbol": th.Symbol} {
+			if r := Contrast(th.OnPCRow(c), th.PCRow); r < AABody {
+				t.Errorf("%s: %s on PCRow = %.2f, want >= %.1f", th.ID, name, r, AABody)
+			}
+		}
+	}
+}

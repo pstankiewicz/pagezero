@@ -45,7 +45,7 @@ func TestPaletteTitleRanksFirst(t *testing.T) {
 }
 
 // B35-P3: the text of the disassembly row of the PC is drawn through
-// OnSelection (the painter knows the row), in every theme.
+// OnPCRow (the painter knows the row), in every theme.
 func TestDisasmCurrentRowIsLit(t *testing.T) {
 	r := newDockRig(t, image.Pt(640, 700))
 	s := r.s
@@ -58,8 +58,8 @@ func TestDisasmCurrentRowIsLit(t *testing.T) {
 	pp := &dockPainter{gtx: gtx, th: s.th, d: d, size: unit.Sp(12)}
 	snap := &ide.Snapshot{Disasm: []ide.DisasmRow{{Instr: m6502.Instr{Addr: 0x0801, Text: "NOP", Size: 1}}, {Instr: m6502.Instr{Addr: 0x0802, Text: "INX", Size: 1}, Current: true}}}
 	s.layoutDisasm(pp, image.Rect(0, 0, 640, 300), snap)
-	if want := image.Rect(0, d.rowH, 640, 2*d.rowH); pp.lit != want {
-		t.Errorf("lit %v, want %v", pp.lit, want)
+	if want := image.Rect(0, d.rowH, 640, 2*d.rowH); pp.litPC != want {
+		t.Errorf("litPC %v, want %v", pp.litPC, want)
 	}
 }
 

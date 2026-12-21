@@ -165,6 +165,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	if slices.Contains(ide.MacroCommands, c) {
 		return gate(s.macroReason(c) == "", whyGeneric)
 	}
+	if c == ide.CmdLSPRestart {
+		return gate(s.lspRestartReason() == "", whyFile)
+	}
 	if s.gt.rec != nil && startsJob(c) {
 		return false, whyRecording
 	}
@@ -570,7 +573,7 @@ func (s *state) initMenu() {
 		{s.tr.T("menu_tools"), func() []menuItem {
 			return join(cmds(ide.CmdToolsWindow), sepItem, cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc), sepItem,
 				cmds(ide.CmdToolHex, ide.CmdToolDisasm), sepItem,
-				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
+				cmds(ide.CmdToolLint, ide.CmdToolLintClear, ide.CmdLSPRestart), sepItem,
 				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,
 				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
 				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdToolAnimTable, ide.CmdToolMux, ide.CmdGfxD018, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportAsm, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary), sepItem,

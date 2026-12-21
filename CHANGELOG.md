@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The bench prints the key frame split into layout, Frame() and after Frame() (not budgeted), and the key-to-frame line says it includes the GPU wait. No existing measurement changed.
+- New command Restart C Language Server (`lsp.restart`, Tools menu and palette). When clangd fails for good, the message and the "clangd: stopped" status bar item offer Restart.
 - The debug dock is usable from the keyboard on every tab: Breakpoints, Watch, I/O, Disassembly, Variables, Locals, Vars and the VIC lines table are lists with Up and Down, Page Up and Page Down, Home and End and Enter. Enter or Space toggles a breakpoint or an I/O register, Delete removes a breakpoint or a watch.
 - Disassembly: M marks the selected row, Down and Up at the edge scroll the listing, Home follows PC again. Registers panel: arrow keys move over the registers and flags, Enter edits one or flips a flag. SID and Gfx tabs scroll with Up, Down, Page Up and Page Down.
 
@@ -24,6 +26,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Comparing packers no longer writes a predictable `<out>.in` file: the packer works in a private folder, so a link planted at that name is not written through.
 - A failed cartridge build keeps the last good `.crt`, like disk and tape builds.
 - A T64 refuses a 64 KB program at `$0000` (its end address cannot be stored), instead of losing a byte on the next rebuild.
+- Problems panel: T turns the Tests only filter on and off (shown in the toggle's tooltip). The selection stays on its problem when the language server moves it to another line, instead of jumping to nothing.
+- The C64 keyboard message says Option instead of Alt on macOS.
+- The clangd restart and failure messages give a short translated reason instead of the raw Go error; the raw text and the end of its standard error go to the Problems panel as info rows.
+- The diagnostics of a language server that is restarting, failed or gone are dropped, so old underlines and Problems rows do not stay on wrong lines.
+- Gfx tab: Home goes to address $0000 and End to the last page (they did nothing).
+- Disassembly: the program counter row has its own tint (a new `PCRow` token in every theme, checked for contrast), a bar on its left and a screen reader label, so it no longer looks like the keyboard selection.
 - The local history switch is read under the history lock: the Git worker no longer races with applying the settings.
 - The "directory is full" build message names the real limit of the image: 144 entries on a D64 or D71, 296 on a D81 (it said 144 for every type).
 - A failed disk or tape build keeps the last good image instead of deleting it, and packing one file (packer comparison) keeps the old output when the packer fails; both write a temporary file and rename it on success.

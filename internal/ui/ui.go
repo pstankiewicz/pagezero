@@ -619,7 +619,13 @@ func Run(w *app.Window, opts Options) error {
 			if t, ok := ts.Want(s.windowTitle()); ok {
 				w.Option(app.Title(t))
 			}
+			if opts.Bench != nil {
+				opts.Bench.beforeHandoff()
+			}
 			e.Frame(gtx.Ops)
+			if opts.Bench != nil {
+				opts.Bench.afterHandoff()
+			}
 			if smoke != nil {
 				smoke.write(s.smokeReport())
 			}

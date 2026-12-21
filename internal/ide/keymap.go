@@ -1046,7 +1046,7 @@ preset = "vscode"
 # build, rebuild, rebuildAll, run, prg.exportListing, build.comparePackers,
 # prg.exportSource, stop, run.ultimate, ultimate.test, ultimate.check,
 # problems.toggle, hardware.teensyrom, hardware.sdcard, hardware.disk1541,
-# hardware.teensyromTest, hardware.driveTest, problems.testsOnly,
+# hardware.teensyromTest, hardware.driveTest, problems.testsOnly, lsp.restart,
 # preview.toggle, preview.optimize, problems.next, memmap.toggle, sid.toggle,
 # sid.playPause, sid.stop, sid.hvsc, sid.keyboard, sid.addToProject,
 # problems.prev, debug, continue, pause, stepOver, stepInto, stepOut,
