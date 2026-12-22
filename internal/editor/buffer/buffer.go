@@ -15,6 +15,7 @@ import (
 	"errors"
 	"io"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -50,7 +51,7 @@ type Buffer struct {
 	listeners  []listener
 	restored   []Sel // selections of the group the last Undo or Redo applied
 	clean      int   // len(undo) at the last save; -1 when unreachable
-	undoBytes  int   // bytes of text held by the undo steps
+	undoBytes  int   // bytes held by the undo steps, text and overhead
 	trimmed    bool  // history steps were dropped (reported once)
 	dropped    int   // undo steps dropped for size since the buffer was made (never reset)
 	onTrim     func()
@@ -289,6 +290,18 @@ func (b *Buffer) Slice(start, end int, dst []byte) []byte {
 
 // Bytes returns the whole LF-normalised text.
 func (b *Buffer) Bytes() []byte { return b.Slice(0, b.size, make([]byte, 0, b.size)) }
+
+// Text returns the whole LF-normalised text as a string, copying it once
+// (Bytes followed by string would copy it twice).
+func (b *Buffer) Text() string {
+	var sb strings.Builder
+	sb.Grow(b.size)
+	for _, p := range b.pieces {
+		data, _ := b.backing(p.src)
+		sb.Write(data[p.start : p.start+p.len])
+	}
+	return sb.String()
+}
 
 // ByteAt returns the byte at offset, or 0 outside the text.
 func (b *Buffer) ByteAt(offset int) byte {
