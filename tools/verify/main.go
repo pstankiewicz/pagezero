@@ -80,6 +80,11 @@ type verifier struct {
 // internal/ui with a real VICE on a loaded machine.
 const realPkgTimeout = "45m"
 
+// pkgTimeout is the per package timeout of the default test step. The
+// default 10 minutes is too short for internal/ui on a heavily loaded
+// machine (it took 601 s there).
+const pkgTimeout = "30m"
+
 func main() {
 	quick := flag.Bool("quick", false, "gofmt, vet and tests only (no race, no bench)")
 	racePkgs := flag.String("race-pkgs", quickRacePkgs, "comma-separated packages for go test -race, or \"all\" for the full list (adds the slow ui, editor/view, preview, build, sid)")
@@ -120,7 +125,7 @@ func main() {
 		}
 		v.run(step{name: name, env: env, crossCgo: goos != "", args: []string{"go", "vet", "./..."}, timeout: 15 * time.Minute})
 	}
-	v.run(step{name: "test", args: []string{"go", "test", "-json", "-count=1", "-p", "1", "./..."}, testing: true, timeout: 75 * time.Minute})
+	v.run(step{name: "test", args: []string{"go", "test", "-json", "-count=1", "-p", "1", "-timeout", pkgTimeout, "./..."}, testing: true, timeout: 75 * time.Minute})
 	v.run(step{name: "test gioui", dir: "third_party/gioui.org", args: []string{"go", "test", "-json", "-count=1", "-p", "1", "./app/", "./io/..."}, testing: true, timeout: 20 * time.Minute})
 
 	if !*quick {

@@ -200,7 +200,7 @@ func TestRealDebugAsm(t *testing.T) {
 
 	// A register and a memory edit take effect.
 	d.SetRegister("X", 0x42)
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for {
 		snap = d.Fetch(context.Background(), Request{Want: WantRegs})
 		if snap.Regs.X == 0x42 {
@@ -212,7 +212,7 @@ func TestRealDebugAsm(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	d.WriteMemory(0x0400, []byte{1, 2, 3})
-	deadline = time.Now().Add(10 * time.Second)
+	deadline = time.Now().Add(20 * time.Second)
 	for {
 		snap = d.Fetch(context.Background(), Request{Want: WantMemory, MemAddr: 0x0400, MemLen: 3})
 		if len(snap.Mem.Data) == 3 && snap.Mem.Data[2] == 3 {
