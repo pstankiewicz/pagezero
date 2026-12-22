@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -759,7 +758,8 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 	// The label column, then "- value +", then a delete button for a step.
 	lw := min(22*m.cw, leftW*2/5)
 	sq := rh - 2 // a small square button
-	vw := min(max(leftW-pad-lw-3*sq-m.cw, 8*m.cw), 11*m.cw)
+	vw := min(max(leftW-pad-lw-m.stepW(gtx, 0)-sq-m.cw, 8*m.cw), 11*m.cw)
+	stw := m.stepW(gtx, vw)
 	for i := f.top; i < len(rows) && i < f.top+visible; i++ {
 		y := (i - f.top) * rh
 		row := rows[i]
@@ -780,23 +780,20 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 				s.sfxTrack(rows[idx].act)
 			}
 		}})
-		m.text(gtx, s.th, pad, y, lw-m.cw/2, row.label, lc)
+		s.musicLabel(gtx, pad, y, lw-m.cw/2, row.label, lc)
 		vx := pad + lw
 		if row.step != nil {
 			// Steppers for a value that is changed with Left and Right.
 			stepBy := func(d int) func() {
 				return func() { f.row = idx; s.sfxTrack(func() { rows[idx].step(d) }) }
 			}
-			s.musicIconBtn(gtx, org, fmt.Sprintf("dec%d", i), vx, y, icons.Minus, s.tr.T("sfx_tip_dec"), "←", false, stepBy(-1))
-			vx += sq + m.cw/4
-			m.text(gtx, s.th, vx, y, vw, row.value, c)
-			s.musicIconBtn(gtx, org, fmt.Sprintf("inc%d", i), vx+vw, y, icons.Plus, s.tr.T("sfx_tip_inc"), "→", false, stepBy(1))
+			s.musicStepper(gtx, org, fmt.Sprint(i), vx, y, stw, row.value, c, func(d int) { stepBy(d)() })
 		} else {
 			m.text(gtx, s.th, vx, y, leftW-vx-pad, row.value, c)
 		}
 		if row.del != nil {
 			del := row.del
-			s.musicIconBtn(gtx, org, fmt.Sprintf("del%d", i), vx+vw+sq+m.cw/2, y, icons.Trash2, s.tr.T("sfx_tip_del"), "Del",
+			s.musicIconBtn(gtx, org, fmt.Sprintf("del%d", i), vx+stw+m.cw/2, y, icons.Trash2, s.tr.T("sfx_tip_del"), "Del",
 				false, func() { f.row = idx; s.sfxTrack(del) })
 		}
 	}
@@ -812,7 +809,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		title += " *"
 	}
 	tx := s.sfxToolbar(gtx, org, rx, gw)
-	m.text(gtx, s.th, x, 0, max(tx-x-m.cw, 0), title, tok().TextSecondary)
+	s.musicLabel(gtx, x, 0, max(tx-x-m.cw, 0), title, tok().TextSecondary)
 	cx := rx
 	for i, e := range f.bank.Effects {
 		w := (len(e.Name) + 2) * m.cw
@@ -834,7 +831,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		cx += w + m.cw/2
 	}
 	if f.problem != "" {
-		m.text(gtx, s.th, rx, 2*rh, gw, f.problem, tok().Error)
+		s.musicLabel(gtx, rx, 2*rh, gw, f.problem, tok().Error)
 	}
 	// The graphs: frequency, pulse width and cutoff, one strip each, a column
 	// per frame; the gate is shaded behind them. A line below marks the frame
@@ -873,7 +870,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 			hi = max(hi, 1)
 		}
 		if gi == 2 && (e == nil || !e.Filter.On) {
-			m.text(gtx, s.th, rx+m.cw, top, gw, g.name+": "+s.tr.T("sfx_off"), tok().TextSecondary)
+			s.musicLabel(gtx, rx+m.cw, top, gw, g.name+": "+s.tr.T("sfx_off"), tok().TextSecondary)
 			continue
 		}
 		for k, fr := range f.frames {
@@ -882,9 +879,9 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		}
 		// The caption sits on a chip of the panel colour, so the bars never
 		// make it unreadable.
-		cw := (utf8.RuneCountInString(g.name) + 2) * m.cw
+		cw := s.textW(gtx, g.name, dockChromeSp) + 2*m.cw
 		m.box(gtx, image.Rect(rx, top, min(rx+cw, rx+gw), top+rh), tok().Chrome)
-		m.text(gtx, s.th, rx+m.cw, top, gw, g.name, tok().TextSecondary)
+		s.musicLabel(gtx, rx+m.cw, top, gw, g.name, tok().TextSecondary)
 	}
 	if f.play != nil {
 		k := min(f.play.Frame(), n-1)
@@ -892,7 +889,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		m.box(gtx, image.Rect(rx+k*colW, py, rx+(k+1)*colW, py+3), tok().Accent)
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(30 * time.Millisecond)})
 	}
-	m.text(gtx, s.th, rx, gy+3*(gh+2)+4, gw, s.tr.TF("sfx_frames", map[string]any{"N": n, "Gate": e.Gate}), tok().TextSecondary)
+	s.musicLabel(gtx, rx, gy+3*(gh+2)+4, gw, s.tr.TF("sfx_frames", map[string]any{"N": n, "Gate": e.Gate}), tok().TextSecondary)
 }
 
 // sfxToolbar draws the icon buttons of the effects editor, right-aligned in
