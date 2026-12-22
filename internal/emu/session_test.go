@@ -161,6 +161,48 @@ func TestSessionPacingPauseWarp(t *testing.T) {
 	}
 }
 
+// Warp runs flat out only while the UI takes pictures; with nobody looking
+// (minimised window) it keeps the pace of a real machine (audit 59, R59-R2).
+func TestSessionWarpPacedWhenNobodyLooks(t *testing.T) {
+	s, err := NewSession(Config{ROMs: synthROMs(t)}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.viewTTL.Store(int64(30 * time.Millisecond))
+	s.SetWarp(true)
+	img := image.NewRGBA(image.Rect(0, 0, Width, Height))
+	// Looking: fast.
+	a, seq := s.Frames(), uint64(0)
+	for end := time.Now().Add(300 * time.Millisecond); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		seq = s.FrameRGBA(img, seq)
+	}
+	fast := s.Frames() - a
+	if !raceOn && fast < 30 {
+		t.Fatalf("warp with a viewer ran only %d frames in 300 ms", fast)
+	}
+	// Not looking: the first stale frames may run, then the pace is 50 a second.
+	time.Sleep(100 * time.Millisecond)
+	a = s.Frames()
+	time.Sleep(600 * time.Millisecond)
+	slow := s.Frames() - a
+	want := float64(600*time.Millisecond) / float64(FrameDuration)
+	if float64(slow) > want*1.3+2 {
+		t.Fatalf("warp with nobody looking ran %d frames in 600 ms, want about %.0f", slow, want)
+	}
+	if !s.Warp() {
+		t.Fatal("warp was switched off")
+	}
+	// Looking again: fast again.
+	a = s.Frames()
+	for end := time.Now().Add(300 * time.Millisecond); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		seq = s.FrameRGBA(img, seq)
+	}
+	if again := s.Frames() - a; !raceOn && again < 30 {
+		t.Fatalf("warp did not speed up when looked at again: %d frames", again)
+	}
+}
+
 func TestSessionCommandsAndFrame(t *testing.T) {
 	s, err := NewSession(Config{ROMs: synthROMs(t)}, false)
 	if err != nil {
