@@ -654,7 +654,9 @@ func (s *state) bamLegend(gtx layout.Context, r image.Rectangle, pad int, at ima
 		if x+w > r.Max.X-pad {
 			return
 		}
-		fill(gtx, image.Rect(x, at.Y+(th-sw)/2, x+sw, at.Y+(th-sw)/2+sw), e.c)
+		swr := image.Rect(x, at.Y+(th-sw)/2, x+sw, at.Y+(th-sw)/2+sw)
+		fill(gtx, swr, e.c)
+		outline(gtx, swr, tok().TextSecondary) // the white swatch would vanish on a light panel
 		s.drawText(gtx, image.Pt(x+sw+gtx.Dp(4), at.Y), label, shellTextSp, tok().TextSecondary, w)
 		x += w + gtx.Dp(10)
 	}

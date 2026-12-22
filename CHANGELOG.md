@@ -64,6 +64,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Hovering the address and cycle columns of a line without code now explains the columns.
 - Built-in snippet titles (loop, irq, for) follow the UI language in the completion list and Insert Snippet.
 - The diff in Git history and Local history uses the monospace font, so `--` and `-0,0` read correctly.
+- Disk block map: the legend swatches have an outline, so the white "selected file" swatch shows on a light panel.
+- Problems panel: the title, counts, Tests only check box and X sit on one centre line.
+- Memory map: the empty-state message wraps over two lines instead of ending in an ellipsis in a narrow panel.
+- Tutorial: the buttons wrap onto a second row in a narrow panel (no more clipped "Wszystkie samouczki"); a goal ends with a full stop before "Zakończ wiersz klawiszem Enter".
+- Examples in Polish: the README section captions are Polish ("Czego uczy", "Do wypróbowania") and a line says the README text is in English.
+- Flow view: a node's info reads "Linia 50, Bajty 18, cykle 28" (comma between the line and the size).
+- Raster timeline: the empty hint names the button as it is labelled ("Press Capture frame", "Naciśnij Nagraj ramkę"). The buttons are already the shell's kit buttons.
+- Variables tab, All scope: when empty it explains where locals and globals come from and offers Add expression.
+- Emulator panel: the ROM notes are one short line ("Not a known ROM image: character, BASIC, KERNAL"); the checksums moved to the tooltip of the Settings button.
 
 ## [1.7.0] - 2026-12-22
 

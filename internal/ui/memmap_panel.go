@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"pagezero/internal/theme"
 	"strconv"
+	"strings"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -305,7 +306,10 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 		if s.ctl.Status().Kind == ide.KindBuildFailed {
 			msg = s.tr.T("memmap_build_failed")
 		}
-		mm.text(gtx, s.th, pad, barY, W-2*pad, msg, tok().TextSecondary)
+		// The message wraps over the two rows of the empty bar.
+		for i, line := range wrapWords(msg, max((W-2*pad)/max(mm.cw, 1), 8), 2) {
+			mm.text(gtx, s.th, pad, barY+i*rh, W-2*pad, line, tok().TextSecondary)
+		}
 		mm.text(gtx, s.th, pad, infoY, W-2*pad, mm.note, tok().TextSecondary)
 		return layout.Dimensions{Size: size}
 	}
@@ -666,4 +670,26 @@ func abs(x int) int {
 		return -x
 	}
 	return x
+}
+
+// wrapWords breaks s at spaces into at most n lines of at most cols runes; the
+// last line takes the rest (the caller's clip cuts it if it is still too long).
+func wrapWords(s string, cols, n int) []string {
+	var out []string
+	for len(out) < n-1 {
+		r := []rune(s)
+		if len(r) <= cols {
+			break
+		}
+		cut := cols
+		for cut > 0 && r[cut] != ' ' {
+			cut--
+		}
+		if cut == 0 {
+			cut = cols
+		}
+		out = append(out, strings.TrimRight(string(r[:cut]), " "))
+		s = strings.TrimLeft(string(r[cut:]), " ")
+	}
+	return append(out, s)
 }

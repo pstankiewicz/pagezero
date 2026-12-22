@@ -367,16 +367,20 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	panelSem(tx.Title, tx.Panel).add(gtx.Ops)
 	event.Op(gtx.Ops, p)
 
-	label := func(x, y, w int, txt string, c color.NRGBA) {
+	label := func(x, y, w, h int, txt string, c color.NRGBA) {
 		if textSpy != nil {
 			textSpy(txt)
 		}
 		lb := material.Label(th, unit.Sp(12), txt)
 		lb.Color, lb.MaxLines, lb.Truncator = c, 1, "…"
 		cgtx := gtx
-		cgtx.Constraints = layout.Exact(image.Pt(max(w, 1), p.rowH))
-		defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(y)))).Push(gtx.Ops).Pop()
-		lb.Layout(cgtx)
+		cgtx.Constraints = layout.Constraints{Max: image.Pt(max(w, 1), h)}
+		// The text is centred in its band, like the check box and the X.
+		m := op.Record(gtx.Ops)
+		d := lb.Layout(cgtx)
+		call := m.Stop()
+		defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(y+(h-d.Size.Y)/2)))).Push(gtx.Ops).Pop()
+		call.Add(gtx.Ops)
 	}
 	pad := gtx.Dp(8)
 	// The counts start right after the title, so a narrow panel keeps room
@@ -384,7 +388,7 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	// used, and what still does not fit ends with an ellipsis.
 	titleW := textWidth(gtx, th, unit.Sp(12), tx.Title)
 	countsX := pad + titleW + 2*pad
-	label(pad, 0, titleW+pad, tx.Title, st.Kinds[syntax.Plain])
+	label(pad, 0, titleW+pad, p.headerH, tx.Title, st.Kinds[syntax.Plain])
 	counts, short := tx.Counts, tx.CountsShort
 	if l.Dropped > 0 {
 		counts += "   " + tx.More
@@ -395,19 +399,19 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 		counts = short
 	}
 	p.counts = counts
-	label(countsX, 0, countsW, counts, st.GutterText)
+	label(countsX, 0, countsW, p.headerH, counts, st.GutterText)
 	// A real check box for the Tests only filter, then the close button.
 	box := gtx.Dp(14)
 	by := (p.headerH - box) / 2
 	kit.PaintCheck(gtx.Ops, gtx, image.Rect(p.filterX, by, p.filterX+box, by+box), kit.CheckLook{Checked: l.Filtered(), Hover: p.hoverToggle})
-	label(p.filterX+box+gtx.Dp(6), 0, toggleW-box-gtx.Dp(6)-pad, tx.TestsOnly, st.GutterText)
+	label(p.filterX+box+gtx.Dp(6), 0, toggleW-box-gtx.Dp(6)-pad, p.headerH, tx.TestsOnly, st.GutterText)
 
 	if l.Len() == 0 {
 		empty := tx.Empty
 		if l.Filtered() {
 			empty = tx.EmptyTests
 		}
-		label(pad, p.headerH, size.X-2*pad, empty, st.GutterText)
+		label(pad, p.headerH, size.X-2*pad, p.rowH, empty, st.GutterText)
 		return layout.Dimensions{Size: size}
 	}
 	sevW := gtx.Dp(90)
@@ -432,12 +436,12 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 		}
 		is := gtx.Dp(13)
 		icons.Draw(gtx.Ops, icon, image.Rect(pad, y+(p.rowH-is)/2, pad+is, y+(p.rowH-is)/2+is), c)
-		label(pad+is+gtx.Dp(4), y, sevW-pad-is-gtx.Dp(4), sev, c)
+		label(pad+is+gtx.Dp(4), y, sevW-pad-is-gtx.Dp(4), p.rowH, sev, c)
 		mc := st.Kinds[syntax.Plain]
 		if idx == l.Selected() {
 			mc = tok().OnSelection(mc)
 		}
-		label(sevW, y, size.X-sevW-pad, rowText(tx.display(d), tx.Message, tx.Tool), mc)
+		label(sevW, y, size.X-sevW-pad, p.rowH, rowText(tx.display(d), tx.Message, tx.Tool), mc)
 	}
 	return layout.Dimensions{Size: size}
 }
