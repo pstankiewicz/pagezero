@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- SID player: one transport row instead of two, the cards stack and the Player tab scrolls when the panel is narrow (nothing is clipped), and register lines never break. Music Tunes and Effects panels use real buttons with icons and key tooltips, `-`/`+` steppers on effect fields and hover on rows; the key legend is a short hint.
 - Disk view: the toolbar has icons, collapses to icons with tooltips when narrow, and the block map has a colour key; the type legend says what `<` and `del` mean. Tile/map editor: controls are named unambiguously ("Map width", "Zoom", "CTM version") and have tooltips, including Optimise and "Turn chars too".
 - Variables tab, All scope: the Watch values refresh live while the program runs (with the live preview on), like the Watch tab.
 - Problems panel: a close button (X) at the top right, a real check box for "Tests only", an icon for each severity, and the header counts Info too. The Encyclopedia's Close is an X button like the other panels.

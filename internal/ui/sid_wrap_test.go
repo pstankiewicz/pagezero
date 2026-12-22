@@ -1,45 +1,67 @@
 package ui
 
 import (
-	"strings"
+	"gioui.org/io/key"
+	"image"
 	"testing"
 	"unicode/utf8"
 
 	"pagezero/internal/sid"
 )
 
-// The register view wraps at the card's width: no row is longer than the
-// columns, the rows hold every word, and a wide card does not wrap.
-func TestSIDRegistersWrap(t *testing.T) {
+// A register line is never split over two rows: every line is one text of at
+// most the columns of a full-width card, and a narrow card cuts it with an
+// ellipsis instead.
+func TestSIDRegistersOneRowEachLine(t *testing.T) {
 	h := newHarness(t, "", nil)
 	var regs [32]byte
 	regs[0], regs[1], regs[2], regs[3], regs[4] = 0x00, 0x1F, 0x00, 0x08, 0x41
 	lines := h.s.sidRegLines(nil, regs, 0x55, 0x66, 0xD400, 0, []sid.Model{sid.MOS6581}, true, func(v int) bool { return v == 1 })
-	if sidWrapRows(lines, sidRegCols) != len(lines) {
-		t.Fatalf("a full-width card wraps: %d rows for %d lines", sidWrapRows(lines, sidRegCols), len(lines))
+	for _, l := range lines {
+		if n := utf8.RuneCountInString(l.text); n > sidRegCols {
+			t.Errorf("line %q is %d columns, a card has %d", l.text, n, sidRegCols)
+		}
 	}
-	for _, cols := range []int{20, 28, 36} {
-		rows := 0
-		for _, l := range lines {
-			var words []string
-			for rest := l.text; ; {
-				var head string
-				head, rest = sidWrapCut(rest, cols)
-				if n := utf8.RuneCountInString(head); n > cols {
-					t.Fatalf("%d columns: row %q is %d long", cols, head, n)
-				}
-				words = append(words, strings.Fields(head)...)
-				rows++
-				if rest == "" {
-					break
-				}
-			}
-			if strings.Join(words, " ") != strings.Join(strings.Fields(l.text), " ") {
-				t.Fatalf("%d columns: %q lost words: %q", cols, l.text, words)
-			}
-		}
-		if rows != sidWrapRows(lines, cols) || rows <= len(lines) {
-			t.Fatalf("%d columns: %d rows, counted %d, lines %d", cols, rows, sidWrapRows(lines, cols), len(lines))
-		}
+}
+
+// In a narrow panel the cards stack and the body scrolls: the wheel, Page
+// Down and Tab move it, and a control scrolled out of sight is not hit.
+func TestSIDPlayerScrollsWhenNarrow(t *testing.T) {
+	r := newSIDRig(t)
+	r.size = image.Pt(720, 640)
+	p := writeTune(t, t.TempDir(), "Tune.sid", uiSID("Synthetic Tune", "Test Author", 3))
+	if !r.s.openPath(p) {
+		t.Fatalf("openPath failed: %q", r.s.status)
+	}
+	u := &r.s.sid
+	r.frame()
+	r.frame()
+	if u.contentH <= u.bodyR.Dy() {
+		t.Fatalf("content %d px fits the body %d px: the test needs a narrow panel", u.contentH, u.bodyR.Dy())
+	}
+	if u.ctlByID("view") != nil {
+		t.Error("the Scope toggle of the side-by-side layout is shown in the stacked one")
+	}
+	if c := u.ctlByID("mono"); c == nil || !c.scrolled {
+		t.Fatalf("no scrolled control mono: %v", c)
+	}
+	u.scroll = 0
+	r.key(key.NamePageDown, 0)
+	if u.scroll == 0 {
+		t.Fatal("Page Down did not scroll")
+	}
+	r.key(key.NameEnd, 0)
+	if u.scroll != u.contentH-u.bodyR.Dy() {
+		t.Errorf("End: scroll %d, want %d", u.scroll, u.contentH-u.bodyR.Dy())
+	}
+	r.key(key.NameHome, 0)
+	if u.scroll != 0 {
+		t.Errorf("Home: scroll %d", u.scroll)
+	}
+	// A control under the strip (scrolled out) is not hit by the pointer.
+	r.key(key.NameEnd, 0)
+	c := u.ctlByID("addproj")
+	if c == nil || u.ctlAt(image.Pt(c.r.Min.X+2, c.r.Min.Y+2)) == c {
+		t.Errorf("a scrolled-out control is hit: %v", c)
 	}
 }

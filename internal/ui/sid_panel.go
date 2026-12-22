@@ -51,7 +51,7 @@ const (
 
 const (
 	// sidBodyRows is the number of text rows of the panel's body.
-	sidBodyRows = 19
+	sidBodyRows = 22
 	// sidFrameEvery is the frame interval while the panel shows a playing
 	// song (about 30 frames a second).
 	sidFrameEvery = 33 * time.Millisecond
@@ -75,6 +75,9 @@ type sidCtl struct {
 	drag func(x, w int)
 	// vert: Up and Down call adj (the splitter at the top of the panel).
 	vert bool
+	// scrolled: the control is in the scrolled body; it is hit only where
+	// the body shows it, and the keyboard focus scrolls it into view.
+	scrolled bool
 }
 
 type sidUI struct {
@@ -85,6 +88,13 @@ type sidUI struct {
 	mouseIn bool
 	zoom    bool
 	tab     sidTab
+	// The player tab scrolls when its cards are taller than the panel:
+	// scroll is the offset in px, contentH the height of the cards in the
+	// last frame, bodyR the body's place in the panel and followID the
+	// control the body was last scrolled to.
+	scroll, contentH int
+	bodyR            image.Rectangle
+	followID         string
 
 	sess *sidplay.Session
 	kbd  *sidplay.Keyboard
@@ -593,17 +603,31 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 	zoomLbl := s.tr.T("sid_zoom")
 	rx -= (utf8.RuneCountInString(zoomLbl)+2)*u.cw + u.cw
 	p.button("zoom", rx, top, zoomLbl, u.zoom, func() { u.zoom = !u.zoom })
-	x = s.sidMiniPlayer(p, x+u.cw, top, rx)
+	// The player tab has the transport in its Playback card: one row of it.
+	if u.tab != sidTabPlayer {
+		x = s.sidMiniPlayer(p, x+u.cw, top, rx)
+	}
 	if u.note != "" {
 		nx := x + u.cw
 		p.text(nx, top+1, max(rx-nx-u.cw, 0), u.note, tok().Error)
 	}
 
 	body := image.Rect(gtx.Dp(8), top+stripH+gtx.Dp(2), size.X-gtx.Dp(8), size.Y)
+	u.bodyR = body
+	scrolls := u.tab == sidTabPlayer
+	if scrolls {
+		u.scroll = min(max(u.scroll, 0), max(u.contentH-body.Dy(), 0))
+	} else {
+		u.scroll = 0
+	}
 	func() {
 		defer clip.Rect(body).Push(gtx.Ops).Pop()
-		defer op.Offset(body.Min).Push(gtx.Ops).Pop()
-		p.off, p.maxW = body.Min, body.Dx()
+		off := body.Min
+		if scrolls {
+			off.Y -= u.scroll
+		}
+		defer op.Offset(off).Push(gtx.Ops).Pop()
+		p.off, p.maxW = off, body.Dx()
 		defer func() { p.off, p.maxW = image.Point{}, 0 }()
 		// Controls are collected in body coordinates: shift them to the panel's.
 		n := len(u.ctls)
@@ -617,10 +641,52 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 			s.sidKeysTab(p, area)
 		}
 		for i := n; i < len(u.ctls); i++ {
-			u.ctls[i].r = u.ctls[i].r.Add(body.Min)
+			u.ctls[i].r = u.ctls[i].r.Add(off)
+			u.ctls[i].scrolled = scrolls
 		}
 	}()
+	if scrolls {
+		s.sidScrollBar(gtx, body)
+		s.sidFollowFocus(gtx, body)
+	}
 	return layout.Dimensions{Size: size}
+}
+
+// sidScrollBar draws the thumb of the scrolled body at its right edge when
+// the cards are taller than the body.
+func (s *state) sidScrollBar(gtx layout.Context, body image.Rectangle) {
+	u := &s.sid
+	if u.contentH <= body.Dy() || body.Dy() <= 0 {
+		return
+	}
+	w := gtx.Dp(4)
+	h := max(body.Dy()*body.Dy()/u.contentH, gtx.Dp(16))
+	y := body.Min.Y + (body.Dy()-h)*u.scroll/max(u.contentH-body.Dy(), 1)
+	kit.FillRRect(gtx.Ops, image.Rect(body.Max.X+gtx.Dp(7)-w, y, body.Max.X+gtx.Dp(7), y+h), w/2, tok().Border)
+}
+
+// sidFollowFocus scrolls the body so the control that just got the keyboard
+// focus (Tab) is in view.
+func (s *state) sidFollowFocus(gtx layout.Context, body image.Rectangle) {
+	u := &s.sid
+	if u.focusID == u.followID {
+		return
+	}
+	u.followID = u.focusID
+	c := u.ctlByID(u.focusID)
+	if c == nil || !c.scrolled {
+		return
+	}
+	switch {
+	case c.r.Max.Y > body.Max.Y:
+		u.scroll += c.r.Max.Y - body.Max.Y + gtx.Dp(4)
+	case c.r.Min.Y < body.Min.Y:
+		u.scroll -= body.Min.Y - c.r.Min.Y + gtx.Dp(4)
+	default:
+		return
+	}
+	u.scroll = min(max(u.scroll, 0), max(u.contentH-body.Dy(), 0))
+	gtx.Execute(op.InvalidateCmd{})
 }
 
 // sidMiniPlayer draws play or pause, stop, the song and the time in the strip
@@ -709,7 +775,7 @@ func (s *state) sidHandle(gtx layout.Context) {
 
 func (u *sidUI) ctlAt(pos image.Point) *sidCtl {
 	for i := len(u.ctls) - 1; i >= 0; i-- {
-		if pos.In(u.ctls[i].r) {
+		if pos.In(u.ctls[i].r) && (!u.ctls[i].scrolled || pos.In(u.bodyR)) {
 			return &u.ctls[i]
 		}
 	}
@@ -772,6 +838,14 @@ func (s *state) sidPointer(gtx layout.Context, e pointer.Event) {
 }
 
 func (s *state) sidScroll(dy float32) {
+	if s.sid.tab == sidTabPlayer {
+		d := 3 * s.sid.rowH
+		if dy < 0 {
+			d = -d
+		}
+		s.sid.scroll += d
+		return
+	}
 	if s.sid.tab == sidTabHVSC {
 		n := 3
 		if dy < 0 {
@@ -835,6 +909,23 @@ func (s *state) sidKey(gtx layout.Context, e key.Event) {
 			return
 		case key.NameDownArrow:
 			c.adj(-1, big)
+			return
+		}
+	}
+	if u.tab == sidTabPlayer {
+		page := max(u.bodyR.Dy()-u.rowH, u.rowH)
+		switch e.Name {
+		case key.NamePageUp:
+			u.scroll -= page
+			return
+		case key.NamePageDown:
+			u.scroll += page
+			return
+		case key.NameHome:
+			u.scroll = 0
+			return
+		case key.NameEnd:
+			u.scroll = u.contentH
 			return
 		}
 	}
