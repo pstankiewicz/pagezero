@@ -60,6 +60,7 @@ type palette struct {
 	items []palItem
 	sel   int
 	top   int
+	bar   scrollBar
 	focus bool
 	scrim hit
 	box   hit
@@ -575,13 +576,11 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	}
 	if more {
 		// The scroll bar at the right edge of the rows.
-		trackTop := box.Min.Y + inputH
-		trackH := y - trackTop
-		thumbH := max(trackH*vis/len(p.items), gtx.Dp(16))
-		thumbY := trackTop + (trackH-thumbH)*p.top/max(len(p.items)-vis, 1)
-		bx := box.Max.X - gtx.Dp(6)
-		kit.FillRRect(gtx.Ops, image.Rect(bx, trackTop, bx+gtx.Dp(3), y), gtx.Dp(2), tok().Selection)
-		kit.FillRRect(gtx.Ops, image.Rect(bx, thumbY, bx+gtx.Dp(3), thumbY+thumbH), gtx.Dp(2), tok().TextSecondary)
+		track := image.Rect(box.Max.X-gtx.Dp(6), box.Min.Y+inputH, box.Max.X-gtx.Dp(3), y)
+		if f, ok := p.bar.draw(gtx, track, box.Max.X-gtx.Dp(6), len(p.items), vis, p.top, rowH); ok {
+			p.top = f
+			p.sel = min(max(p.sel, p.top), p.top+vis-1)
+		}
 	}
 	if countRow {
 		last := min(p.top+vis, len(p.items))

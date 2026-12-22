@@ -80,6 +80,7 @@ type tutUI struct {
 	btnBack, btnNext hit
 	btnIns, btnList  hit
 	scrollAr         hit
+	stepBar          scrollBar
 	chooser          listScroll // pixel offset of the chooser list
 	chFocus          int        // stop the chooser last scrolled to, 1-based
 	btnClose         hit
@@ -636,7 +637,7 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 		if focused >= 0 {
 			t.chFocus = 1 + focused
 		}
-		listBar(gtx, lr, total, lr.Dy(), t.chooser.top)
+		t.chooser.drawBar(gtx, lr, total, lr.Dy(), t.chooser.top, 1)
 		text(pad, size.Y-rowH-pad/2, s.tr.T("tut_safe"), false, tok().TextSecondary)
 		return layout.Dimensions{Size: size}
 	}
@@ -693,11 +694,8 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 	for i := 0; i < room && t.top+i < len(lines); i++ {
 		s.drawProseRow(gtx, pad, y+i*lineH, tw, lineH, lines[t.top+i], tok().Text)
 	}
-	if len(lines) > room {
-		track := goalTop - y
-		bar := max(track*room/len(lines), gtx.Dp(8))
-		by := y + (track-bar)*t.top/max(len(lines)-room, 1)
-		paint.FillShape(gtx.Ops, tok().TextSecondary, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), by), Max: image.Pt(size.X, by+bar)}.Op())
+	if f, ok := t.stepBar.draw(gtx, image.Rect(size.X-gtx.Dp(3), y, size.X, goalTop), size.X-gtx.Dp(3), len(lines), room, t.top, lineH); ok {
+		t.top = f
 	}
 	side := gtx.Dp(kit.CheckSize)
 	by := goalTop + rowH/2 + (lineH-side)/2

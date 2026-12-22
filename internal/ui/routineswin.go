@@ -551,7 +551,7 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 		s.drawText(gtx, image.Pt(rr.Min.X+gtx.Dp(6), rr.Min.Y+s.vcenter(gtx, bodySp, rowH)), title, bodySp, tok().Text, rr.Dx()-gtx.Dp(8))
 		ry += rowH
 	}
-	listBar(gtx, lr, len(w.shown), per, top)
+	w.list.drawBar(gtx, lr, len(w.shown), per, top, rowH)
 	if len(w.shown) == 0 {
 		s.drawText(gtx, image.Pt(lr.Min.X+gtx.Dp(6), lr.Min.Y+gtx.Dp(6)), s.tr.T("routines_none"), bodySp, tok().TextSecondary, lr.Dx())
 	}

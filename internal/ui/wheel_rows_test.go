@@ -222,3 +222,51 @@ func TestEncyclopediaLinkPassesTheWheel(t *testing.T) {
 	}
 	t.Fatal("the link is not on screen")
 }
+
+// The thin scroll bar can be dragged by its wider hit area, and the drag
+// does not move the selection.
+func TestListScrollBarDrags(t *testing.T) {
+	win := image.Rect(0, 0, 1000, 330)
+	isTab := func(d input.SemanticDesc) bool { return d.Class == roleTab }
+	for _, name := range []string{"examples", "routines"} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, "", nil)
+			h.size = win.Size()
+			sel, top := &h.s.exw.sel, &h.s.exw.list.top
+			if name == "routines" {
+				h.s.openRoutines()
+				sel, top = &h.s.rw.sel, &h.s.rw.list.top
+			} else {
+				h.s.openExamples()
+			}
+			h.frame()
+			h.frame()
+			var row image.Rectangle
+			for _, n := range h.semNodes() {
+				if isTab(n.Desc) && n.Desc.Bounds.In(win) {
+					row = n.Desc.Bounds
+					break
+				}
+			}
+			if row.Empty() {
+				t.Fatal("no row on screen")
+			}
+			// 8 px left of the row's right edge is inside the 12 dp area
+			// but outside the 3 dp indicator.
+			x, y := row.Max.X-8, row.Min.Y+row.Dy()/2
+			at := func(dy int) f32.Point { return f32.Pt(float32(x), float32(y+dy)) }
+			h.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at(0)})
+			h.frame()
+			h.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: at(0)})
+			h.frame()
+			h.router.Queue(pointer.Event{Kind: pointer.Move, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: at(120)})
+			h.frame()
+			h.router.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: at(120)})
+			h.frame()
+			h.frame()
+			if *top == 0 || *sel != 0 {
+				t.Fatalf("drag: top %d (want >0), sel %d (want 0)", *top, *sel)
+			}
+		})
+	}
+}
