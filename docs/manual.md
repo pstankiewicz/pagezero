@@ -980,7 +980,10 @@ uses, or `x64sc` on the PATH), or from the files you choose in
 `Settings > Emulator` (`KERNAL ROM file`, `BASIC ROM file`, `Character ROM
 file`; Enter chooses a file, Left goes back to the ROM of VICE). Without
 either, the panel says so and offers to open the settings. The ROMs are read
-when the emulator starts, never when PageZero starts.
+when the emulator starts, never when PageZero starts. When you choose or clear
+a ROM file in the settings, the running machine ends: with the panel open it
+starts again at once with the new ROMs, otherwise the next open of the panel
+does. No restart of PageZero is needed.
 
 The panel. The screen is shown at the largest whole-number scale that fits,
 with square pixels and the Pepto palette; it shows the 384 x 272 PAL picture
@@ -989,19 +992,30 @@ it goes, without sound), the joystick on the keys (off, port 2, port 1),
 Mount Disk Image (D64, D71 or D81 as drive 8) and Mount Project Folder.
 Close (or the command again) hides the panel and pauses the machine; nothing
 runs while it is paused or hidden. Sound goes through reSIDfp (a 6581) to the
-system's output when `[emulator] sound` is on.
+system's output when `[emulator] sound` is on. A line under the screen
+tells what to know about the machine: that there is no sound (the audio output
+could not be opened), that the KERNAL has LOAD and SAVE code PageZero does not
+know (drive 8 is off; choose another KERNAL), a ROM image that is not a known
+one, and what drive 8 serves. When you open another project, a folder of the
+old project is taken out of drive 8 (a disk image you chose stays) and the
+status line says so.
 
 The keyboard. The screen takes the keyboard only while it has the focus:
-click it (opening the panel by a command focuses it too). F12, the Back to editor
-button of the panel or a click outside gives the keyboard back; F12 never reaches the C64 (Esc is RUN/STOP and
-Tab is CTRL there). Cmd shortcuts on a Mac and Alt keys always stay with
-the IDE; Ctrl is the C64's C= key while the screen has the focus. The keys
-are mapped by position, as on a US keyboard:
+click it (opening the panel by a command focuses it too). While it has the
+focus every key of the C64 goes to the C64 and no IDE command runs, F1 to F8
+and Esc included (F5 is not Debug there, F1 is not Help). F12, the Back to
+editor button of the panel or a click outside gives the keyboard back; F12
+never reaches the C64 (Esc is RUN/STOP and Tab is CTRL there). The IDE keeps
+its Cmd shortcuts on a Mac and its Ctrl shortcuts on Windows and Linux (Ctrl+S
+saves even then). The C64's C= key is Ctrl on a Mac and Alt on Windows and
+Linux (the left or the right one), because Ctrl is the IDE's shortcut key
+there; Alt+1 to Alt+8 type the colours then, as C=+1 to C=+8 do on a C64. The
+keys are mapped by position, as on a US keyboard:
 
 - Letters, digits, Space, Return (RETURN), Backspace (DEL), Shift (SHIFT).
 - The key right of 0 is +, the next one is -; `[` is @, `]` is *, `;` is :,
   `'` is ;, `\` is =, `` ` `` is the left arrow, `,` `.` `/` as they are.
-- Esc is RUN/STOP, Tab is CTRL, Ctrl is C=, Home is CLR/HOME, End is £,
+- Esc is RUN/STOP, Tab is CTRL, Ctrl (Mac) or Alt (Windows, Linux) is C=, Home is CLR/HOME, End is £,
   Delete is the up arrow, Page Up is RESTORE.
 - The cursor keys are CRSR (Left and Up with SHIFT); F1 to F8 as on the C64
   (F2, F4, F6, F8 are SHIFT with F1, F3, F5, F7).
