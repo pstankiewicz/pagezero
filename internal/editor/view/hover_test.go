@@ -208,3 +208,17 @@ func TestHoverLongHelpScrollsInALowPane(t *testing.T) {
 		t.Fatalf("scrolled to %d, want %d", got, 20-h.ed.hov.rows)
 	}
 }
+
+// The help box is as wide as its longest line at the exact (fractional)
+// advance plus padding on both sides: the last glyph never touches the border.
+func TestHoverBoxFitsTheTextWithPadding(t *testing.T) {
+	h := newHarness(t, "start: lda #1\n  rts\n")
+	h.frame()
+	text := "2 bajty, 2 cykle, 4+1 strona"
+	h.ed.ShowHover(HoverInfo{Start: 0, End: 5, Lines: []HoverLine{{Text: text}}})
+	h.frame()
+	cols := len([]rune(text))
+	if got, need := h.ed.hov.box.Dx(), (cols*int(h.ed.advance)+63)/64+2; got < need+2 {
+		t.Fatalf("box %d px wide, text needs %d plus padding", got, need)
+	}
+}
