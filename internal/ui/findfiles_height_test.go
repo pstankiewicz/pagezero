@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/io/key"
+
 	"pagezero/internal/ide"
 )
 
@@ -44,5 +46,37 @@ func TestFindFilesListShrinksInShortWindow(t *testing.T) {
 	short.s.revealRow(30)
 	if f.top+f.fileRows() <= 30 {
 		t.Fatalf("row 30 not revealed: top %d rows %d", f.top, f.fileRows())
+	}
+}
+
+// With the find bar under the result tabs its own X is not drawn, but the
+// tab's X stays in the Tab ring: Tab reaches it and Enter closes the bar.
+func TestFindBarUnderTabsKeepsCloseInRing(t *testing.T) {
+	h := filesRig(t, image.Pt(1000, 800))
+	s := h.s
+	s.runCommand(ide.CmdViewBookmarks)
+	s.showResult(resFind)
+	for range 4 {
+		h.frame()
+	}
+	b := &s.fb
+	if s.res.tabH == 0 {
+		t.Fatal("no tab row")
+	}
+	if b.tabClose <= 0 {
+		t.Fatalf("no close stop under the tabs (stop %d)", b.tabClose)
+	}
+	b.find.SetText("lda")
+	h.frame()
+	for i := 0; i <= b.ring.n && b.ring.cur != b.tabClose; i++ {
+		h.tab(1, 0)
+	}
+	if b.ring.cur != b.tabClose {
+		t.Fatalf("Tab never reaches the close stop %d (at %d of %d)", b.tabClose, b.ring.cur, b.ring.n)
+	}
+	h.press(key.NameReturn, 0)
+	h.frame()
+	if b.open {
+		t.Fatal("Enter on the close stop did not close the find bar")
 	}
 }
