@@ -1149,6 +1149,8 @@ var (
 	chipGfx   = chip{"G", huePurple}
 	chipBin   = chip{"#", hueRed}
 	chipText  = chip{"T", hueText}
+	chipMD    = chip{"M", hueText}
+	chipCfg   = chip{"=", hueText}
 	chipOther = chip{"·", hueGrey}
 )
 
@@ -1163,13 +1165,29 @@ func fileChip(name string) chip {
 		return chipC
 	case ".prg", ".bin", ".d64", ".d71", ".d81", ".crt", ".t64", ".tap", ".sid", ".p00":
 		return chipBin
-	case ".toml", ".md", ".txt", ".json", ".cfg", ".ini":
+	case ".md":
+		return chipMD
+	case ".toml", ".json", ".cfg", ".ini":
+		return chipCfg
+	case ".txt":
 		return chipText
 	}
 	if gfxed.IsGraphicsFile(name) {
 		return chipGfx
 	}
 	return chipOther
+}
+
+// drawChip draws a file's icon in the box ic (dim: a hidden file).
+func (s *state) drawChip(gtx layout.Context, ic image.Rectangle, c chip, dim bool) {
+	col := c.col()
+	if dim {
+		col.A = 0x80
+	}
+	fill(gtx, ic, theme.Mix(tok().Chrome, c.col(), 0.22))
+	outline(gtx, ic, col)
+	lw := s.textW(gtx, c.letter, unit.Sp(9))
+	s.drawText(gtx, image.Pt(ic.Min.X+(ic.Dx()-lw)/2, ic.Min.Y+s.vcenter(gtx, unit.Sp(9), ic.Dy())-1), c.letter, unit.Sp(9), col, 0)
 }
 
 // layoutSidebar draws the explorer in its own area.
@@ -1328,14 +1346,7 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 			if rw.n.virt {
 				c = diskEntryChip(rw.n.ent)
 			}
-			col := c.col()
-			if rw.n.dim {
-				col.A = 0x80
-			}
-			fill(gtx, ic, theme.Mix(tok().Chrome, c.col(), 0.22))
-			outline(gtx, ic, col)
-			lw := s.textW(gtx, c.letter, unit.Sp(9))
-			s.drawText(gtx, image.Pt(ic.Min.X+(ic.Dx()-lw)/2, ic.Min.Y+s.vcenter(gtx, unit.Sp(9), ic.Dy())-1), c.letter, unit.Sp(9), col, 0)
+			s.drawChip(gtx, ic, c, rw.n.dim)
 		}
 		x += chev + gtx.Dp(6)
 		label := rw.n.name

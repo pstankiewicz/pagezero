@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Editor tabs show the file's type icon like the Explorer; TOML and similar files have an "=" icon and Markdown an "M", apart from plain text.
 - Tools and Emulators: when the check is done the title line shows how many tools were found ("13 of 46 found").
 - New Project: the recommended template is the first row, and a template that needs another program says so on its row ("needs cc65", "wymaga: oscar64") instead of only in the text below.
 - Settings: a row of category buttons under the search field jumps to Appearance, Editor, Run, VICE and the rest (the current one is lit); PageUp and PageDown move between categories from the keyboard. The row hides while a search is typed.
