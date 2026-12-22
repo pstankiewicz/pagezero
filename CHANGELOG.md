@@ -10,36 +10,26 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- Problems panel: a close button (X) at the top right, a real check box for "Tests only", an icon for each severity, and the header counts Info too. The Encyclopedia's Close is an X button like the other panels.
+- Completion popup: a small icon marks symbols and snippets; the word "snippet:" is gone from the detail.
+- Debugger values after a line are set further from the line's comment.
+- Built-in emulator panel: the toolbar has icons with labels like the debug bar (Run/Pause, Reset, Warp, Joystick, Disk image, Project folder), the ROM and drive notes wrap under it with an Open Settings button, and the toolbar shows a short "Keyboard: C64" badge while the long sentence stays in the status bar.
+- Settings has a Rewind switch under Debugger; the Rewind tab and the Step Back tooltip say how to turn rewind on, with an Open Settings button, instead of showing a config key.
+- Graphics editors: the zoom button reads "Zoom 17x", the palette button "Palette: Pepto", and counters read "Sprite 0, 3 in all" and "Frame 1 of 4". The import dialog rates the colour error in words and explains why the Text targets are off. The empty Breakpoints tab offers Add breakpoint at cursor.
+- Settings: the Emulator category is split into Run, VICE and Built-in emulator; the list uses the height of the window, the search is a real field with an icon, and the line on how to change a value appears once at the foot. Polish run labels read naturally ("Cel uruchamiania").
+- Help menu: shorter titles without the "Help:" prefix, "Show Next Step", and "Customize Keyboard Shortcuts…" for the keymap file. Build and File menus have more separators. All dialog titles are bold and in Title Case.
+
 ### Fixed
 
 - Tutorial chooser: a long tutorial title ends with an ellipsis and no longer runs into the "Choose folder..." link, which now sits on the line under the title; the footer note wraps instead of being cut. The button that leaves a tutorial is named "All tutorials".
 - A failed build underlines its errors and warnings in the open files (as the hint promises) until you edit the file or build again.
 - Find in Files says "1 match in 1 file" (and "1 trafienie w 1 pliku" in Polish) instead of "1 files".
 - The hover card no longer cuts the end of its bold first line, such as the binary value of a register.
-
-### Changed
-
-- Problems panel: a close button (X) at the top right, a real check box for "Tests only", an icon for each severity, and the header counts Info too. The Encyclopedia's Close is an X button like the other panels.
-- Completion popup: a small icon marks symbols and snippets; the word "snippet:" is gone from the detail.
-- Debugger values after a line are set further from the line's comment.
-### Changed
-
-- Built-in emulator panel: the toolbar has icons with labels like the debug bar (Run/Pause, Reset, Warp, Joystick, Disk image, Project folder), the ROM and drive notes wrap under it with an Open Settings button, and the toolbar shows a short "Keyboard: C64" badge while the long sentence stays in the status bar.
-- Settings has a Rewind switch under Debugger; the Rewind tab and the Step Back tooltip say how to turn rewind on, with an Open Settings button, instead of showing a config key.
-- Graphics editors: the zoom button reads "Zoom 17x", the palette button "Palette: Pepto", and counters read "Sprite 0, 3 in all" and "Frame 1 of 4". The import dialog rates the colour error in words and explains why the Text targets are off. The empty Breakpoints tab offers Add breakpoint at cursor.
-
-### Fixed
-
 - Sprite multiplexer list: rows over the limit are marked with a stripe and keep readable text in every theme.
 - Debugging: once the program is stopped, the status bar shows the stop reason, not the long "no start address" advice (which is now shorter).
 - Import and conversion messages in the graphics editors go away when you switch to another tab; the Memory map says when the last build failed; "1 song" is no longer "1 songs"; the charset editor names the character once.
-### Changed
-
-- Settings: the Emulator category is split into Run, VICE and Built-in emulator; the list uses the height of the window, the search is a real field with an icon, and the line on how to change a value appears once at the foot. Polish run labels read naturally ("Cel uruchamiania").
-- Help menu: shorter titles without the "Help:" prefix, "Show Next Step", and "Customize Keyboard Shortcuts…" for the keymap file. Build and File menus have more separators. All dialog titles are bold and in Title Case.
-
-### Fixed
-
 - The toolbar chip shows "Built-in" when Run goes to the built-in emulator, and its menu can switch between VICE, Ultimate and the built-in emulator.
 - Examples window: the README is drawn as formatted text (headings, code, lists) and the title appears once.
 - Hovering the address and cycle columns of a line without code now explains the columns.
