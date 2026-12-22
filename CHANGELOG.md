@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Find in Files, References, Bookmarks and Local History share one bottom area with a tab per open panel (each with a close X) instead of stacking and squeezing the editor; opening another adds or shows its tab, the Next/Previous Tab keys switch them while the keyboard is in the area, and Escape closes the shown one.
 - SID player: one transport row instead of two, the cards stack and the Player tab scrolls when the panel is narrow (nothing is clipped), and register lines never break. Music Tunes and Effects panels use real buttons with icons and key tooltips, `-`/`+` steppers on effect fields and hover on rows; the key legend is a short hint.
 - Disk view: the toolbar has icons, collapses to icons with tooltips when narrow, and the block map has a colour key; the type legend says what `<` and `del` mean. Tile/map editor: controls are named unambiguously ("Map width", "Zoom", "CTM version") and have tooltips, including Optimise and "Turn chars too".
 - Variables tab, All scope: the Watch values refresh live while the program runs (with the live preview on), like the Watch tab.

@@ -4538,6 +4538,23 @@ folder and an absolute path are dropped when the file is read. A file outside
 the project, or any file when no folder is open, can be bookmarked too, for the
 session only.
 
+**Result panels share one area.** Find in Files, References, Bookmarks and
+Local History open in one area below the editor instead of stacking. With two
+or more of them open, a row of tabs sits on top: one tab per panel, each with
+its own close button (X, tooltip "Close"); the active tab fills the area.
+Opening another result panel, by its menu entry, key or palette command, adds
+its tab and shows it; running the command of a panel that is already open
+brings its tab to the front. Click a tab to show it. With the keyboard in the
+area, the keys of `Next Tab` and `Previous Tab` (Ctrl+PageDown and Ctrl+PageUp,
+Cmd+Alt+] and Cmd+Alt+[ on a Mac), which step through the editor tabs elsewhere,
+move to the next and previous result tab. Escape closes the
+shown panel and gives the keyboard back to the editor, as before. With only one
+result panel open there is no tab row and the panel keeps its own close button.
+The editors keep their minimum height. The Problems panel keeps its own place
+at the bottom: a build opens and closes it on its own, which would otherwise
+switch away from search results. Which panels were open is not kept across
+restarts.
+
 ### 9.4 Local history
 
 `File > Local History…` (command `file.localHistory`, also in the right-click
