@@ -578,8 +578,8 @@ type Controller struct {
 	// ending is the emulator a Stop is still ending in the background; a
 	// run waits for it before it launches (audit 52, A52-P4).
 	ending Session
-	// idle is closed when the job in progress finishes; Shutdown makes it
-	// to wait for that job (audit 52, A52-P1).
+	// idle is closed when the job in progress finishes. Shutdown creates it
+	// when it has to wait for that job (audit 52, A52-P1).
 	idle chan struct{}
 
 	// mon is held by every job that talks to a plain run's emulator through
