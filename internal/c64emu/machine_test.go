@@ -2,6 +2,7 @@ package c64emu
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -160,6 +161,7 @@ type fakeAudio struct {
 	writes []audioWrite
 	osc    byte
 	synced uint64
+	resets int
 }
 
 func (f *fakeAudio) Write(c uint64, reg, v byte) { f.writes = append(f.writes, audioWrite{c, reg, v}) }
@@ -170,6 +172,7 @@ func (f *fakeAudio) Read(c uint64, reg byte) byte {
 	return 0
 }
 func (f *fakeAudio) Sync(c uint64) { f.synced = c }
+func (f *fakeAudio) Reset()        { f.resets++ }
 
 func TestSIDWriteCycle(t *testing.T) {
 	fa := &fakeAudio{}
@@ -650,5 +653,110 @@ func TestROMLoaderFromFiles(t *testing.T) {
 	info := ROMInfo{Kind: vicerom.Kernal, CRC: 0xDBE3E7C7, Known: knownROMs[0xDBE3E7C7]}
 	if info.Note() != "KERNAL ROM 901227-03" {
 		t.Fatal(info.Note())
+	}
+}
+
+// E56-B4: the high latch byte never starts a timer; only the control
+// register does (a 6526, not a 6522).
+func TestCIAHighLatchByteDoesNotStart(t *testing.T) {
+	var c cia
+	c.reset()
+	c.write(0x0E, 0x08) // one-shot, not started
+	c.write(0x04, 0x10)
+	c.write(0x05, 0x00)
+	c.write(0x0F, 0x08)
+	c.write(0x06, 0x10)
+	c.write(0x07, 0x00)
+	if c.cra&1 != 0 || c.crb&1 != 0 {
+		t.Fatalf("started: cra %02X crb %02X", c.cra, c.crb)
+	}
+	if c.ta != 0x10 || c.tb != 0x10 {
+		t.Fatalf("a stopped timer should load: %04X %04X", c.ta, c.tb)
+	}
+	for i := 0; i < 100; i++ {
+		c.tick()
+	}
+	if c.icr != 0 || c.ta != 0x10 {
+		t.Fatalf("ran: icr %02X ta %04X", c.icr, c.ta)
+	}
+	c.write(0x0E, 0x09) // start
+	n := 0
+	for i := 0; i < 100; i++ {
+		c.tick()
+		if c.icr&icrTA != 0 {
+			n++
+			c.icr = 0
+		}
+	}
+	if n != 1 || c.cra&1 != 0 {
+		t.Fatalf("one-shot: %d underflows, cra %02X", n, c.cra)
+	}
+}
+
+// E56-P5: a machine Reset resets the SID.
+func TestResetResetsAudio(t *testing.T) {
+	fa := &fakeAudio{}
+	m := newSynth(t, Config{Audio: fa})
+	before := fa.resets
+	m.Reset()
+	if fa.resets != before+1 {
+		t.Fatalf("resets %d, want %d", fa.resets, before+1)
+	}
+}
+
+// E56-R5: the collision flag is raised in the cycle the pixels meet, not at
+// the next line start.
+func TestCollisionPolledEveryCycle(t *testing.T) {
+	fv := &fakeVideo{}
+	m := newSynth(t, Config{Video: fv})
+	m.RunFrame()
+	m.RunCycles(10) // somewhere inside a line
+	fv.ss = 0x03
+	m.RunCycles(1)
+	if m.colFlags&4 == 0 {
+		t.Fatal("collision flag not raised within a cycle")
+	}
+}
+
+// E56-P6: a KERNAL file in the BASIC slot and the reverse are refused.
+func TestROMWrongSlotRefused(t *testing.T) {
+	dir := t.TempDir()
+	basic := bytes.Repeat([]byte{0xBA}, BasicSize)
+	copy(basic[0:], []byte{0x94, 0xE3, 0x7B, 0xE3})
+	copy(basic[4:], "CBMBASIC")
+	kernal := bytes.Repeat([]byte{0xEA}, KernalSize)
+	copy(kernal[0x1FFA:], []byte{0x43, 0xFE, 0xE2, 0xFC, 0x48, 0xFF})
+	put := func(name string, b []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	chargen := put("c", make([]byte, ChargenSize))
+	kp, bp := put("k", kernal), put("b", basic)
+	if _, err := LoadROMs(ROMSource{Kernal: kp, Basic: bp, Chargen: chargen}); err != nil {
+		t.Fatalf("right slots: %v", err)
+	}
+	_, err := LoadROMs(ROMSource{Kernal: bp, Basic: bp, Chargen: chargen})
+	if !errors.Is(err, ErrROMWrongKind) || !errors.Is(err, ErrROM) || !strings.Contains(err.Error(), "this is the BASIC ROM, not the KERNAL ROM") {
+		t.Fatalf("BASIC as KERNAL: %v", err)
+	}
+	_, err = LoadROMs(ROMSource{Kernal: kp, Basic: kp, Chargen: chargen})
+	if !errors.Is(err, ErrROMWrongKind) || !strings.Contains(err.Error(), "this is the KERNAL ROM, not the BASIC ROM") {
+		t.Fatalf("KERNAL as BASIC: %v", err)
+	}
+	if _, err := NewROMSet(basic, kernal, make([]byte, ChargenSize)); !errors.Is(err, ErrROMWrongKind) {
+		t.Fatalf("NewROMSet swapped: %v", err)
+	}
+}
+
+func TestRealROMsAreTheRightKind(t *testing.T) {
+	set := realROMs(t)
+	if k, ok := romKindOf(set.Kernal); !ok || k != vicerom.Kernal {
+		t.Fatal("real KERNAL not recognised")
+	}
+	if k, ok := romKindOf(set.Basic); !ok || k != vicerom.Basic {
+		t.Fatal("real BASIC not recognised")
 	}
 }

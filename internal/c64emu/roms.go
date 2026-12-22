@@ -69,6 +69,55 @@ var knownROMs = map[uint32]string{
 	0x1604F6C1: "906143-02 (Japanese)",
 }
 
+// ErrROMWrongKind is the cause (wrapped in ErrROM) when an image is of another
+// kind than the slot it was given for: the BASIC image as the KERNAL or the
+// reverse. The text says which.
+var ErrROMWrongKind = errors.New("wrong kind of ROM image")
+
+// romKindOf says what an 8 KB image is, by its CRC32 when known and else by
+// its content: BASIC starts with its cold and warm start vectors and has the
+// text "CBMBASIC" at offset 4; a KERNAL ends with the NMI, reset and IRQ
+// vectors, which point into $E000-$FFFF. ok is false when it cannot tell.
+func romKindOf(b []byte) (k vicerom.Kind, ok bool) {
+	if len(b) != KernalSize {
+		return 0, false
+	}
+	switch knownKinds[crc32.ChecksumIEEE(b)] {
+	case vicerom.Kernal:
+		return vicerom.Kernal, true
+	case vicerom.Basic:
+		return vicerom.Basic, true
+	}
+	if string(b[4:12]) == "CBMBASIC" {
+		return vicerom.Basic, true
+	}
+	vec := func(o int) int { return int(b[o]) | int(b[o+1])<<8 }
+	if vec(0x1FFA) >= 0xE000 && vec(0x1FFC) >= 0xE000 && vec(0x1FFE) >= 0xE000 {
+		return vicerom.Kernal, true
+	}
+	return 0, false
+}
+
+// knownKinds is the kind of the known 8 KB images (an absent CRC gives the
+// zero Kind, which is not one of the two the lookup above accepts).
+var knownKinds = map[uint32]vicerom.Kind{
+	0xDCE782FA: vicerom.Kernal, 0xA5C687B3: vicerom.Kernal, 0xDBE3E7C7: vicerom.Kernal,
+	0x2C5965D4: vicerom.Kernal, 0x3A9EF6F1: vicerom.Kernal, 0x505365D4: vicerom.Kernal,
+	0x789C8CC5: vicerom.Kernal,
+	0xF833D117: vicerom.Basic, 0x1604F6C1: vicerom.Basic,
+}
+
+// checkKind refuses a KERNAL image in the BASIC slot and the reverse.
+func checkKind(k vicerom.Kind, b []byte) error {
+	if k != vicerom.Kernal && k != vicerom.Basic {
+		return nil
+	}
+	if got, ok := romKindOf(b); ok && got != k {
+		return fmt.Errorf("%w: this is the %s ROM, not the %s ROM", ErrROMWrongKind, got, k)
+	}
+	return nil
+}
+
 // ErrROM is returned (wrapped) when an image is missing or has the wrong
 // size.
 var ErrROM = errors.New("C64 ROM image")
@@ -88,9 +137,19 @@ func LoadROMs(src ROMSource) (*ROMSet, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s: %v", ErrROM, k, err)
 		}
+		if err := checkKind(k, b); err != nil {
+			return nil, fmt.Errorf("%w: %s: %s: %w", ErrROM, k, pathOr(path), err)
+		}
 		set.put(k, b, path)
 	}
 	return set, nil
+}
+
+func pathOr(p string) string {
+	if p == "" {
+		return "the VICE installation"
+	}
+	return p
 }
 
 // NewROMSet makes a set from images in memory (the tests use synthetic
@@ -100,6 +159,9 @@ func NewROMSet(kernal, basic, chargen []byte) (*ROMSet, error) {
 	for k, b := range map[vicerom.Kind][]byte{vicerom.Kernal: kernal, vicerom.Basic: basic, vicerom.Chargen: chargen} {
 		if len(b) != k.Size() {
 			return nil, fmt.Errorf("%w: %s: %d bytes, not %d", ErrROM, k, len(b), k.Size())
+		}
+		if err := checkKind(k, b); err != nil {
+			return nil, fmt.Errorf("%w: %s: %w", ErrROM, k, err)
 		}
 		set.put(k, append([]byte(nil), b...), "")
 	}

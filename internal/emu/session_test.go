@@ -2,8 +2,11 @@ package emu
 
 import (
 	"bytes"
+	"errors"
 	"image"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -11,6 +14,7 @@ import (
 	"time"
 
 	"pagezero/internal/c64emu"
+	"pagezero/internal/disk"
 	"pagezero/internal/sid"
 )
 
@@ -74,14 +78,17 @@ func (f *fakeOut) Close()       { f.mu.Lock(); f.closes++; f.mu.Unlock() }
 type fakeChip struct {
 	sid.Chip // unused methods panic
 	writes   atomic.Int32
+	resets   atomic.Int32
+	clocks   atomic.Int64 // cycles clocked
 	closed   atomic.Bool
 }
 
 func (c *fakeChip) SetSampling(float64, sid.Resample, float64) error { return nil }
-func (c *fakeChip) Reset()                                           {}
+func (c *fakeChip) Reset()                                           { c.resets.Add(1) }
 func (c *fakeChip) Write(reg, v uint8)                               { c.writes.Add(1) }
 func (c *fakeChip) Read(reg uint8) uint8                             { return 0x42 }
 func (c *fakeChip) Clock(n int, dst []int16) ([]int16, error) {
+	c.clocks.Add(int64(n))
 	for i := 0; i < n/20; i++ {
 		dst = append(dst, 1)
 	}
@@ -128,7 +135,19 @@ func TestSessionPacingPauseWarp(t *testing.T) {
 		t.Fatalf("redraws %d, seq %d, frames %d", redraws.Load(), s.FrameSeq(), n)
 	}
 	s.SetPaused(true)
-	time.Sleep(50 * time.Millisecond)
+	// A frame in flight finishes after SetPaused (slowly under the race
+	// detector or load); once the count has not moved for two polls no
+	// frame can start any more.
+	prev, stable := s.Frames(), 0
+	waitFor(t, "the frames to stop", 10*time.Second, func() bool {
+		time.Sleep(50 * time.Millisecond)
+		if n := s.Frames(); n != prev {
+			prev, stable = n, 0
+		} else {
+			stable++
+		}
+		return stable >= 2
+	})
 	a := s.Frames()
 	time.Sleep(100 * time.Millisecond)
 	if b := s.Frames(); b != a {
@@ -287,4 +306,113 @@ func TestSessionJamPausesAndResetResumes(t *testing.T) {
 	waitFor(t, "reset", 2*time.Second, func() bool { return !s.Jammed() && !s.Paused() })
 	n := s.Frames()
 	waitFor(t, "running again", 2*time.Second, func() bool { return s.Frames() > n+2 })
+}
+
+// E56-B3: a JAM is over when the machine runs again by any route (the UI
+// resets through Do and SetPaused, not Session.Reset).
+func TestSessionJamClearedWhenRunning(t *testing.T) {
+	s, err := NewSession(Config{ROMs: synthROMs(t)}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.Do(func(m *c64emu.Machine) {
+		m.Poke(0x1000, 0x02)
+		r := m.Registers()
+		r.PC = 0x1000
+		m.SetRegisters(r)
+	})
+	waitFor(t, "jam", 2*time.Second, s.Jammed)
+	s.Do(func(m *c64emu.Machine) { m.Reset() })
+	s.SetPaused(false)
+	waitFor(t, "jam flag cleared", 2*time.Second, func() bool { return !s.Jammed() && !s.Paused() })
+	n := s.Frames()
+	waitFor(t, "running", 2*time.Second, func() bool { return s.Frames() > n+2 && !s.Jammed() })
+}
+
+// E56-P5: Reset resets the SID chip.
+func TestSessionResetResetsChip(t *testing.T) {
+	chip := &fakeChip{}
+	s, err := NewSession(Config{ROMs: synthROMs(t), Sound: true,
+		NewChip:   func() (sid.Chip, error) { return chip, nil },
+		NewOutput: func() (Output, error) { return &fakeOut{}, nil }}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	before := chip.resets.Load()
+	s.Reset()
+	waitFor(t, "chip reset", 2*time.Second, func() bool { return chip.resets.Load() > before })
+}
+
+// E56-R3: warp does not clock the SID, and writes still reach it.
+func TestSessionWarpDoesNotClockChip(t *testing.T) {
+	chip := &fakeChip{}
+	s, err := NewSession(Config{ROMs: synthROMs(t), Sound: true,
+		NewChip:   func() (sid.Chip, error) { return chip, nil },
+		NewOutput: func() (Output, error) { return &fakeOut{}, nil }}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.SetWarp(true)
+	s.SetPaused(false)
+	s.Do(func(m *c64emu.Machine) { m.Poke(0xD418, 15) })
+	waitFor(t, "warp frames", 5*time.Second, func() bool { return s.Frames() > 20 })
+	if c := chip.clocks.Load(); c != 0 {
+		t.Fatalf("the chip was clocked %d cycles in warp", c)
+	}
+	if chip.writes.Load() == 0 {
+		t.Fatal("a register write did not reach the chip in warp")
+	}
+	s.SetWarp(false)
+	waitFor(t, "clocking after warp", 5*time.Second, func() bool { return chip.clocks.Load() > 0 })
+}
+
+// E56-R6: a Reset while paused shows the reset machine, not the old picture.
+func TestSessionResetWhilePausedPublishesFrame(t *testing.T) {
+	s, err := NewSession(Config{ROMs: synthROMs(t)}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.Reset()
+	waitFor(t, "a frame after Reset", 2*time.Second, func() bool { return s.FrameSeq() >= 1 })
+	if !s.Paused() {
+		t.Fatal("the session should stay paused")
+	}
+	n := s.Frames()
+	time.Sleep(100 * time.Millisecond)
+	if s.Frames() != n || n != 1 {
+		t.Fatalf("frames %d then %d, want exactly one", n, s.Frames())
+	}
+}
+
+// E56-B5: the session reports the write-back of a SAVE to a mounted image.
+func TestSessionImageWriteBack(t *testing.T) {
+	s, err := NewSession(Config{ROMs: synthROMs(t)}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	im, err := disk.Create(disk.D64, disk.Options{Name: "t", ID: "ab"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "t.d64")
+	if err := os.WriteFile(path, im.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	s.Do(func(m *c64emu.Machine) {
+		_ = m.Drive().MountImageFile(path, im.Bytes())
+		m.Drive().OnImageWrite(path, nil) // as the drive calls it
+		close(done)
+	})
+	<-done
+	if s.ImageSaves() != 1 || s.ImageError() != nil {
+		t.Fatalf("saves %d err %v", s.ImageSaves(), s.ImageError())
+	}
+	s.Do(func(m *c64emu.Machine) { m.Drive().OnImageWrite(path, c64emu.ErrImageGone) })
+	waitFor(t, "image error", 2*time.Second, func() bool { return errors.Is(s.ImageError(), ErrImageGone) })
 }

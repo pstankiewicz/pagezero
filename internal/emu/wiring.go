@@ -49,6 +49,7 @@ type sound struct {
 	last uint64 // the cycle the chip has run to
 	buf  []int16
 	err  error // the first error of the chip
+	skip bool  // warp: the chip is not clocked (register writes still reach it)
 }
 
 func newSound(chip sid.Chip, start uint64) *sound {
@@ -62,6 +63,9 @@ func (a *sound) clockTo(cycle uint64) {
 	}
 	n := cycle - a.last
 	a.last = cycle
+	if a.skip {
+		return
+	}
 	for n > 0 {
 		step := min(n, uint64(sid.MaxClockCycles))
 		var err error
@@ -84,6 +88,10 @@ func (a *sound) Read(cycle uint64, reg byte) byte {
 }
 
 func (a *sound) Sync(cycle uint64) { a.clockTo(cycle) }
+
+// Reset puts the chip in its power-on state: no voice keeps a gate, an
+// envelope or the filter from the program that ran before.
+func (a *sound) Reset() { a.chip.Reset() }
 
 // take returns the samples made since the last call; the slice is reused.
 func (a *sound) take() []int16 {

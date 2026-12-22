@@ -28,17 +28,39 @@ import (
 // .seq or .usr are files of the drive (no sub-folders, no links, so nothing
 // outside the folder is ever read or written); the name is the host name
 // without the extension, upper and lower case letters match each other. On a
-// disk image names match exactly, as on the real drive. SAVE to an image
-// changes the image in memory; ImageBytes returns it for the caller to store.
+// disk image names match exactly, as on the real drive. SAVE in a folder
+// replaces the file that LOAD would find (same case-blind match) and never
+// writes through a link. SAVE to an image mounted with MountImageFile is
+// written back to the image file at once (a temporary file renamed over it),
+// and the SAVE fails when that fails; an image mounted from bytes lives in
+// memory and ImageBytes returns it for the caller to store.
 type Drive struct {
 	// Device is the device number (8 by default).
 	Device byte
 
-	folder string
-	img    *disk.Image
-	status string
-	dirty  bool
+	// OnImageWrite, when set, is called after each write-back of the
+	// mounted image file with its path and the result (nil when written).
+	// It runs on the goroutine that runs the machine.
+	OnImageWrite func(path string, err error)
+
+	folder  string
+	root    string // the folder with links resolved at mount time
+	img     *disk.Image
+	imgPath string // the file of the mounted image, empty when mounted from bytes
+	status  string
+	dirty   bool
 }
+
+// Errors of writing a mounted image back to its file (wrapped; test with
+// errors.Is). The status of the SAVE is 26 for the first and 25 for the others.
+var (
+	// ErrImageReadOnly: the image file cannot be written (permissions).
+	ErrImageReadOnly = errors.New("c64emu: the disk image file is read-only")
+	// ErrImageGone: the image file is no longer there (moved or deleted).
+	ErrImageGone = errors.New("c64emu: the disk image file is gone")
+	// ErrImageWrite: any other failure writing the image file.
+	ErrImageWrite = errors.New("c64emu: the disk image file could not be written")
+)
 
 // Limits of a folder drive.
 const (
@@ -60,6 +82,10 @@ func (d *Drive) MountFolder(path string) error {
 	}
 	d.Unmount()
 	d.folder = path
+	d.root = path
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		d.root = real
+	}
 	return nil
 }
 
@@ -74,9 +100,57 @@ func (d *Drive) MountImage(data []byte) error {
 	return nil
 }
 
+// MountImageFile serves a disk image read from path (data is its content);
+// every SAVE is written back to path.
+func (d *Drive) MountImageFile(path string, data []byte) error {
+	if err := d.MountImage(data); err != nil {
+		return err
+	}
+	d.imgPath = path
+	return nil
+}
+
+// writeBack stores the mounted image in its file, atomically. An image
+// mounted from bytes has no file and nothing to do.
+func (d *Drive) writeBack() (err error) {
+	if d.imgPath == "" {
+		return nil
+	}
+	defer func() {
+		if d.OnImageWrite != nil {
+			d.OnImageWrite(d.imgPath, err)
+		}
+	}()
+	if _, err := os.Stat(d.imgPath); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: %v", ErrImageGone, err)
+		}
+		return fmt.Errorf("%w: %v", ErrImageWrite, err)
+	}
+	if f, err := os.OpenFile(d.imgPath, os.O_WRONLY, 0); err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			return fmt.Errorf("%w: %v", ErrImageReadOnly, err)
+		}
+		return fmt.Errorf("%w: %v", ErrImageWrite, err)
+	} else {
+		f.Close()
+	}
+	data := d.img.Bytes()
+	if err := fsutil.WriteAtomic(d.imgPath, 0o644, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	}); err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			return fmt.Errorf("%w: %v", ErrImageReadOnly, err)
+		}
+		return fmt.Errorf("%w: %v", ErrImageWrite, err)
+	}
+	return nil
+}
+
 // Unmount leaves the drive empty (LOAD gives DEVICE NOT PRESENT).
 func (d *Drive) Unmount() {
-	d.folder, d.img, d.dirty = "", nil, false
+	d.folder, d.root, d.img, d.imgPath, d.dirty = "", "", nil, "", false
 	d.status = ""
 }
 
@@ -267,63 +341,147 @@ func (d *Drive) read(f file) ([]byte, error) {
 	return fsutil.ReadCapped(f.path, maxFileSize)
 }
 
-// save stores a program file.
-func (d *Drive) save(raw []byte, prg []byte) {
+// Result codes of a SAVE (the drive's error numbers; 0 is success).
+const (
+	saveOK         = 0
+	saveSyntax     = 33
+	saveExists     = 63
+	saveWriteError = 25
+	saveProtected  = 26
+	saveDiskFull   = 72
+)
+
+// save stores a program file and returns the drive's error number (0 is OK).
+func (d *Drive) save(raw []byte, prg []byte) int {
 	name, replace := splitName(raw)
 	if len(name) == 0 || indexByte(name, '*') >= 0 || indexByte(name, '?') >= 0 || name[0] == '$' {
 		d.setStatus(33, "SYNTAX ERROR")
-		return
+		return saveSyntax
 	}
 	if d.img != nil {
-		d.saveImage(name, replace, prg)
-		return
+		return d.saveImage(name, replace, prg)
 	}
+	return d.saveFolder(name, replace, prg)
+}
+
+// saveFolder writes name.prg into the folder. An existing entry is found by
+// the same case-blind match LOAD uses, and it is the file to replace. An
+// entry that is not a regular file (a link, a folder) is never written nor
+// followed. The write goes through a temporary file renamed into place,
+// which replaces the name and does not resolve it.
+func (d *Drive) saveFolder(name []byte, replace bool, prg []byte) int {
 	host := disk.HostName(name, disk.PRG)
 	if filepath.Base(host) != host || strings.ContainsAny(host, `/\`) {
 		d.setStatus(33, "SYNTAX ERROR")
-		return
+		return saveSyntax
 	}
-	path := filepath.Join(d.folder, host)
-	if _, err := os.Lstat(path); err == nil && !replace {
-		d.setStatus(63, "FILE EXISTS")
-		return
-	}
-	if err := fsutil.WriteAtomic(path, 0o644, func(w io.Writer) error {
-		_, err := w.Write(prg)
-		return err
-	}); err != nil {
+	// The folder must still be the one mounted (not swapped for a link).
+	if real, err := filepath.EvalSymlinks(d.folder); err != nil || real != d.root {
 		d.setStatus(25, "WRITE ERROR")
-		return
+		return saveWriteError
+	}
+	ents, err := os.ReadDir(d.folder)
+	if err != nil {
+		d.setStatus(25, "WRITE ERROR")
+		return saveWriteError
+	}
+	perm := os.FileMode(0o644)
+	for _, e := range ents {
+		h := e.Name()
+		switch strings.ToLower(filepath.Ext(h)) {
+		case ".prg", ".seq", ".usr":
+		default:
+			continue
+		}
+		n, _ := disk.FromHostName(h)
+		if !match(name, n, true) && !strings.EqualFold(h, host) {
+			continue
+		}
+		if !replace || !e.Type().IsRegular() {
+			d.setStatus(63, "FILE EXISTS")
+			return saveExists
+		}
+		host = h
+		if info, err := e.Info(); err == nil {
+			perm = info.Mode().Perm()
+		}
+		break
+	}
+	if err := writeReplace(d.folder, host, perm, prg); err != nil {
+		d.setStatus(25, "WRITE ERROR")
+		return saveWriteError
 	}
 	d.setStatus(0, " OK")
+	return saveOK
 }
 
-func (d *Drive) saveImage(name []byte, replace bool, prg []byte) {
+// writeReplace writes data to dir/name through a temporary file and a
+// rename. The rename replaces the name itself, so a link of that name is
+// never followed.
+func writeReplace(dir, name string, perm os.FileMode, data []byte) (err error) {
+	f, err := os.CreateTemp(dir, ".pz-save-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer func() {
+		if err != nil {
+			os.Remove(tmp)
+		}
+	}()
+	if _, err = f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	if err = os.Chmod(tmp, perm); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, name))
+}
+
+func (d *Drive) saveImage(name []byte, replace bool, prg []byte) int {
+	before := append([]byte(nil), d.img.Bytes()...) // put back when the SAVE fails
+	wasDirty := d.dirty
+	undo := func() { copy(d.img.Bytes(), before); d.dirty = wasDirty }
 	ents, _ := d.img.Entries()
 	for _, e := range ents {
 		if e.Closed && string(e.Name) == string(name) {
 			if !replace {
 				d.setStatus(63, "FILE EXISTS")
-				return
+				return saveExists
 			}
 			if err := d.img.Delete(e.Index); err != nil {
+				undo()
 				d.setStatus(25, "WRITE ERROR")
-				return
+				return saveWriteError
 			}
 			break
 		}
 	}
 	if _, err := d.img.AddFile(append([]byte(nil), name...), disk.PRG, prg); err != nil {
-		switch {
-		case errors.Is(err, disk.ErrDiskFull):
+		undo() // a replace that does not fit keeps the old file
+		if errors.Is(err, disk.ErrDiskFull) {
 			d.setStatus(72, "DISK FULL")
-		default:
-			d.setStatus(25, "WRITE ERROR")
+			return saveDiskFull
 		}
-		return
+		d.setStatus(25, "WRITE ERROR")
+		return saveWriteError
 	}
 	d.dirty = true
+	if err := d.writeBack(); err != nil {
+		undo() // the image on disk and in memory stay the same
+		if errors.Is(err, ErrImageReadOnly) {
+			d.setStatus(26, "WRITE PROTECT ON")
+			return saveProtected
+		}
+		d.setStatus(25, "WRITE ERROR")
+		return saveWriteError
+	}
 	d.setStatus(0, " OK")
+	return saveOK
 }
 
 // directory makes the directory listing as the drive sends it: a BASIC
