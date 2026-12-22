@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Watch tab: the empty state explains what to type (a variable, an address, b($d020) for a byte, w(ptr) for a word). SID debug tab: the player's Measure action is a real button with a tooltip.
 - Import dialog: the two previews have the captions "Original" and "Result", and the path field is called "Image file:" ("Plik obrazu:").
 - Charset and sprite editors: the Multicolour switch shows a check mark while it is on, besides the pressed colour.
 - Profiler, Raster timeline, VIC lines, Coverage and Heat map tabs: the buttons are the shell's buttons with icons, and the tooltips give the command's name and key or the reason a button is off. Exact writes is a real toggle, its range a button, and Help an icon button; the hint names "Show so far".

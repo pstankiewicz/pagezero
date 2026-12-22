@@ -8,6 +8,7 @@ import (
 	"pagezero/internal/c64/io"
 	"pagezero/internal/ide"
 	"pagezero/internal/music"
+	"pagezero/internal/ui/icons"
 )
 
 // The SID tab of the debug dock: the registers of every SID chip of the
@@ -134,15 +135,18 @@ func (s *state) layoutSIDTab(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 		ds := s.dbgStatus
 		m := ds.Measure
 		text := s.tr.TF("sid_player_measure", map[string]any{"Addr": fmt.Sprintf("%04X", play)})
-		w := (len([]rune(text)) + 2) * d.cw
-		pp.text(0, row*d.rowH, w, text, tok().Text)
+		tw := (len([]rune(text)) + 1) * d.cw
+		pp.text(0, row*d.rowH, tw, text, tok().Text)
+		// The measure action is a real button, not text that happens to click.
+		mb := dockBtn{label: s.tr.T("dbg_btn_measure"), icon: icons.Gauge, enabled: true, tip: s.tr.T("sid_player_measure_tip"),
+			act: func() { s.startMeasure(ide.MeasureTarget{Name: "play", Entry: play}) }}
+		br := s.drawDockBtn(pp, image.Pt(tw, row*d.rowH), mb)
+		w := br.Max.X + 2*d.cw
 		if m.Target.Entry == play && m.Done && m.Err == "" && len(m.Result.Samples) > 0 && !m.Cancelled {
 			c := m.Avg(ds.Timing)
 			pp.text(w, row*d.rowH, 60*d.cw, s.tr.TF("sid_player_cost", costData(c)), tok().Accent)
 		} else if m.Running && m.Target.Entry == play {
 			pp.text(w, row*d.rowH, 60*d.cw, s.tr.T("sid_player_running"), tok().TextSecondary)
 		}
-		r := image.Rect(0, row*d.rowH, w, (row+1)*d.rowH)
-		pp.zone(r, func() { s.startMeasure(ide.MeasureTarget{Name: "play", Entry: play}) })
 	})
 }
