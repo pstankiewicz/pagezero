@@ -748,21 +748,36 @@ func (s *state) itemTitle(it menuItem) string {
 		}
 	}
 	if it.cmd != "" {
-		if k, ok := helpMenuTitles[it.cmd]; ok {
-			return s.tr.T(k)
+		if title, ok := s.helpMenuTitle(it.cmd); ok {
+			return title
 		}
 		return s.cmdTitle(it.cmd)
 	}
 	return it.label
 }
 
-// helpMenuTitles are the shorter titles the Help menu shows: inside it the
-// "Help:" prefix of the palette titles says nothing.
-var helpMenuTitles = map[ide.Command]string{
-	ide.CmdHelpEncyclopedia: "menu_help_encyclopedia", ide.CmdHelpInsertExample: "menu_help_insertExample",
-	ide.CmdHelpGuidance: "menu_help_guidance", ide.CmdHelpNextStep: "menu_help_nextStep",
-	ide.CmdHelpResetHints: "menu_help_resetHints", ide.CmdHelpTutorials: "menu_help_tutorials",
-	ide.CmdHelpExamples: "menu_help_examples", ide.CmdHelpRoutines: "menu_help_routines",
+// helpMenuTitle is the shorter title the Help menu shows for a command:
+// inside it the "Help:" prefix of the palette titles says nothing.
+func (s *state) helpMenuTitle(c ide.Command) (string, bool) {
+	switch c {
+	case ide.CmdHelpEncyclopedia:
+		return s.tr.T("menu_help_encyclopedia"), true
+	case ide.CmdHelpInsertExample:
+		return s.tr.T("menu_help_insertExample"), true
+	case ide.CmdHelpGuidance:
+		return s.tr.T("menu_help_guidance"), true
+	case ide.CmdHelpNextStep:
+		return s.tr.T("menu_help_nextStep"), true
+	case ide.CmdHelpResetHints:
+		return s.tr.T("menu_help_resetHints"), true
+	case ide.CmdHelpTutorials:
+		return s.tr.T("menu_help_tutorials"), true
+	case ide.CmdHelpExamples:
+		return s.tr.T("menu_help_examples"), true
+	case ide.CmdHelpRoutines:
+		return s.tr.T("menu_help_routines"), true
+	}
+	return "", false
 }
 
 // activateItem runs a row: it opens a submenu, or closes the menus and runs
