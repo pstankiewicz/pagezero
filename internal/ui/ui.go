@@ -554,11 +554,7 @@ func Run(w *app.Window, opts Options) error {
 	s := newState(opts, w.Invalidate)
 	go sweepExampleTemps(os.TempDir(), 24*time.Hour, time.Now())
 	// Stop VICE and any build when the process exits, however it exits.
-	AtExit(s.ctl.Shutdown)
-	AtExit(s.lspShutdown)
-	AtExit(s.sidShutdown)
-	AtExit(s.gitPanelShutdown)
-	AtExit(s.scriptsShutdown)
+	AtExit(s.shutdown)
 	if opts.Bench != nil {
 		opts.Bench.window = w
 	}

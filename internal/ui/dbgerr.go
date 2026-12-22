@@ -127,8 +127,9 @@ func (s *state) errCols(pp *dockPainter, x0, row, col int, text string, c color.
 // viceStartText is the status line, in the UI's language, of a start of VICE
 // that failed in a known way (audit 52, A52-P2): no answer in time, VICE
 // quit while starting, the program could not be run, no free monitor port,
-// or the previous emulator still closing. ok is false for any other error,
-// which is quoted raw. The full technical text stays in Problems.
+// the previous emulator still closing, or another start error (its first line
+// is quoted inside the sentence). ok is false for an error that is not a start
+// error, which is quoted raw. The full technical text stays in Problems.
 func (s *state) viceStartText(err error) (txt string, ok bool) {
 	if errors.Is(err, vice.ErrAlreadyRunning) {
 		return s.tr.T("status_vice_start_busy"), true
@@ -150,6 +151,8 @@ func (s *state) viceStartText(err error) (txt string, ok bool) {
 		return s.tr.TF("status_vice_start_not_run", map[string]any{"Detail": s.osErrText(se.Err)}), true
 	case vice.StartPortTaken:
 		return s.tr.T("status_vice_start_port"), true
+	case vice.StartOther:
+		return s.tr.TF("status_vice_start_other", map[string]any{"Detail": firstLine(se.Err)}), true
 	}
 	return "", false
 }
