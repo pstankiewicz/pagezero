@@ -70,6 +70,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Tutorial: the buttons wrap onto a second row in a narrow panel (no more clipped "Wszystkie samouczki"); a goal ends with a full stop before "Zakończ wiersz klawiszem Enter".
 - Examples in Polish: the README section captions are Polish ("Czego uczy", "Do wypróbowania") and a line says the README text is in English.
 - Flow view: a node's info reads "Linia 50, Bajty 18, cykle 28" (comma between the line and the size).
+- Raster timeline: the empty hint names the button as it is labelled ("Press Capture frame", "Naciśnij Nagraj ramkę"). The buttons are already the shell's kit buttons.
 
 ## [1.7.0] - 2026-12-22
 
