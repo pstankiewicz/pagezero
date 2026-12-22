@@ -813,7 +813,8 @@ type uiBtn struct {
 	disabled bool
 	primary  bool // the main action of the dialog
 	w        int
-	swatch   int // 1+C64 colour
+	swatch   int    // 1+C64 colour
+	why      string // why the button is off, shown as its tooltip
 	act      func()
 }
 
@@ -873,6 +874,9 @@ func (s *state) btnFlow(gtx layout.Context, hits map[string]*btnState, ring *dlg
 				v = kit.Primary
 			}
 			s.paintBtn(gtx, r, btnSpec{label: it.label, variant: v, size: kit.Small, on: it.on, off: it.disabled, textSp: 12, focused: focused}, st.hover, st.pressed)
+			if it.disabled && it.why != "" {
+				s.hoverTip(gtx, st, r, it.why, "", false)
+			}
 		}
 		x += w + gtx.Dp(3)
 	}
@@ -931,8 +935,8 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 	for i, tg := range impTargets {
 		i, tg := i, tg
 		items = append(items, uiBtn{id: "t" + itoaInt(i), label: impTargetLabel(tr, i), on: d.target == i,
-			disabled: tg.kind == gfxed.KindScreen && !haveROM,
-			act:      func() { d.target = i; s.runImport() }})
+			disabled: tg.kind == gfxed.KindScreen && !haveROM, why: tr.T("gfx_import_text_why"),
+			act: func() { d.target = i; s.runImport() }})
 	}
 	y = s.impRow(gtx, d, y, rowH, labelW, maxX, tr.T("gfx_import_target"), items)
 
@@ -1010,7 +1014,7 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 			msg += " " + s.tr.TF("gfx_tm_imp_warn", map[string]any{"N": r.Chars, "Limit": r.CharLimit})
 		}
 	case d.res != nil:
-		msg = s.tr.TF("gfx_import_error", map[string]any{"Error": formatErr(d.res.errv)})
+		msg = s.tr.TF("gfx_import_error", map[string]any{"Error": formatErr(d.res.errv), "Rating": s.importRating(d.res.errv)})
 	}
 	s.label(gtx, msg, image.Pt(x, y+4), tok().Text, 13)
 	y += rowH + gtx.Dp(6)
@@ -1230,4 +1234,17 @@ func impFitLabel(tr interface{ T(string) string }, i int) string {
 		return tr.T("gfx_fit_cover")
 	}
 	return tr.T("gfx_fit_stretch")
+}
+
+// importRating is the plain word for a mean colour distance:
+// the distance runs from 0 (identical) to about 441 (black against white);
+// under 20 a picture looks the same, over 60 it is far from the original.
+func (s *state) importRating(err float64) string {
+	switch {
+	case err < 20:
+		return s.tr.T("gfx_import_rate_good")
+	case err < 60:
+		return s.tr.T("gfx_import_rate_fair")
+	}
+	return s.tr.T("gfx_import_rate_poor")
 }
