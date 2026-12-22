@@ -8,7 +8,6 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
-	"unicode/utf8"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -1061,10 +1060,14 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 	}
 	// Close and Back to editor are on the right; the controls take the rest.
 	closeLbl := s.tr.T("emu_close")
-	rx := size.X - gtx.Dp(6) - (utf8.RuneCountInString(closeLbl)+2)*pu.cw
+	// They are kit buttons like the rest of the toolbar.
+	closeTool := emuTool{"close", icons.X, closeLbl, closeLbl, "", false, s.emuHide}
 	backLbl := s.tr.T("emu_back")
+	backTool := emuTool{"back", icons.ArrowLeft, backLbl, backLbl, "", false, s.emuLeaveFocus}
+	closeW := s.btnW(gtx, p.toolSpec(closeTool, true))
+	rx := size.X - gtx.Dp(6) - closeW
 	if pu.hasFocus {
-		rx -= (utf8.RuneCountInString(backLbl) + 3) * pu.cw
+		rx -= s.btnW(gtx, p.toolSpec(backTool, true)) + pu.cw/2
 	}
 	runLbl := s.tr.T("emu_run")
 	if running {
@@ -1093,10 +1096,10 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 		labelled = false
 	}
 	x = p.tools(tb, x, top, labelled)
-	p.button("close", size.X-gtx.Dp(6)-(utf8.RuneCountInString(closeLbl)+2)*pu.cw, top, closeLbl, false, s.emuHide)
+	p.tools([]emuTool{closeTool}, size.X-gtx.Dp(6)-closeW, top, true)
 	if pu.hasFocus {
 		// The way back to the editor that needs no key.
-		p.button("back", rx, top, backLbl, false, s.emuLeaveFocus)
+		p.tools([]emuTool{backTool}, rx, top, true)
 	}
 	if msg := s.emuToolbarText(); msg != "" {
 		nx := x + pu.cw
