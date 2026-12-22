@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestURIRoundTrip(t *testing.T) {
@@ -180,6 +181,64 @@ func TestParityCompileFlags(t *testing.T) {
 	} {
 		if got, ok := CC65VersionNumber(c.in); got != c.want || ok != c.ok {
 			t.Errorf("CC65VersionNumber(%q) = %#x, %v", c.in, got, ok)
+		}
+	}
+}
+
+func TestProjectCacheDirPerProject(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("LocalAppData", t.TempDir())
+	a, err := ProjectCacheDir(filepath.Join("x", "one"))
+	if err != nil {
+		t.Skip(err)
+	}
+	b, _ := ProjectCacheDir(filepath.Join("x", "two"))
+	a2, _ := ProjectCacheDir(filepath.Join("x", "one", ".") + string(filepath.Separator))
+	if a == b || a != a2 || filepath.Dir(a) != filepath.Dir(b) {
+		t.Errorf("a=%s b=%s a2=%s", a, b, a2)
+	}
+	if err := WriteCompileCommands(a, []Command{{File: "a.c"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteCompileCommands(b, []Command{{File: "b.c"}}); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(filepath.Join(a, "compile_commands.json"))
+	if !strings.Contains(string(data), "a.c") || strings.Contains(string(data), "b.c") {
+		t.Errorf("shared database: %s", data)
+	}
+	if p, _ := ProjectCacheDir(""); !strings.Contains(filepath.Base(p), "pid-") {
+		t.Errorf("no project: %s", p)
+	}
+}
+
+func TestPruneDirs(t *testing.T) {
+	base := t.TempDir()
+	old := time.Now().Add(-40 * 24 * time.Hour)
+	mk := func(name string, when time.Time) string {
+		p := filepath.Join(base, name)
+		if err := os.MkdirAll(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		os.Chtimes(p, when, when)
+		return p
+	}
+	stale, keep := mk("p-0001", old), mk("p-0002", old)
+	pid := mk("pid-7", old)
+	fresh := mk("p-0003", time.Now())
+	other := mk("unrelated", old)
+	legacy := filepath.Join(base, "compile_commands.json")
+	os.WriteFile(legacy, []byte("[]"), 0o600)
+	pruneDirs(base, keep, 30*24*time.Hour)
+	for _, p := range []string{stale, pid, legacy} {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s not removed", p)
+		}
+	}
+	for _, p := range []string{keep, fresh, other} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("%s removed", p)
 		}
 	}
 }

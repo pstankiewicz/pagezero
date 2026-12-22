@@ -45,7 +45,12 @@ func NewClangd(s settings.Settings, ws Workspace, wake func()) (*lsp.Manager, er
 		return nil, err
 	}
 	programs := build.ResolvePrograms(s)
-	cache, _ := lsp.CacheDir() // "" when there is none: the flags then go only to the server
+	// One folder per project: two windows must not share compile_commands.json.
+	// "" when there is no cache: the flags then go only to the server.
+	cache, _ := lsp.ProjectCacheDir(ws.Root)
+	if cache != "" {
+		lsp.PruneCacheDirs(cache, 30*24*time.Hour)
+	}
 	cfg := lsp.Config{
 		Program:   prog,
 		Dir:       cache,
