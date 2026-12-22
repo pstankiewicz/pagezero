@@ -327,8 +327,8 @@ func TestEmptyStatesNameTheKeys(t *testing.T) {
 	if txt := s.dbg.emptyCache[tabPoints].text; !strings.Contains(txt, k) {
 		t.Errorf("breakpoints empty state %q does not name %q", txt, k)
 	}
-	if !hasZone(s.dbg, zEmpty, int(actPointAdd)) {
-		t.Error("no Add watchpoint button in the empty state")
+	if !hasZone(s.dbg, zEmpty, int(s.pointsEmptyAct())) {
+		t.Error("no Add breakpoint button in the empty state")
 	}
 	s.showPanel(tabSnapshots)
 	r.frame()
