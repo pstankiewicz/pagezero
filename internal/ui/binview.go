@@ -458,7 +458,13 @@ func binKeyFilters(t *binTab) []event.Filter {
 	var fs []event.Filter
 	nav := []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd}
 	for _, n := range nav {
-		fs = append(fs, key.Filter{Focus: &t.tag, Name: n, Optional: key.ModShift | key.ModShortcut})
+		opt := key.ModShift | key.ModShortcut
+		if n == key.NamePageUp || n == key.NamePageDown {
+			// Ctrl+PageUp and Ctrl+PageDown switch tabs on Windows and Linux,
+			// as in the code editor: the hex view does not read them.
+			opt = key.ModShift
+		}
+		fs = append(fs, key.Filter{Focus: &t.tag, Name: n, Optional: opt})
 	}
 	fs = append(fs, key.FocusFilter{Target: &t.tag}, key.Filter{Focus: &t.tag, Name: key.NameTab})
 	for _, n := range []key.Name{"S", "Z", "Y", "G"} {
