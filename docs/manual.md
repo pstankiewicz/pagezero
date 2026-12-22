@@ -6975,9 +6975,10 @@ runs, and no audio device is open, until you open a tune or press a key.
 
 **Mini player.** While a tune is loaded, the strip with the tabs also holds
 play or pause, stop, previous and next song with the song counter, and the
-time (`1:23 / 3:45`), on every tab, so you can search in HVSC or play the
-keyboard and still control the tune. It is left out when the panel is too
-narrow for it.
+time (`1:23 / 3:45`), on the HVSC and Keyboard tabs, so you can search in HVSC
+or play the keyboard and still control the tune. The Player tab has the same
+controls once, in its Playback card. The mini player is left out when the
+panel is too narrow for it.
 
 **Player.** `File > Open`, the explorer and the recent list open a `.sid` or
 `.mus` file here and start it. The player has four cards:
@@ -6998,8 +6999,15 @@ narrow for it.
   segmented control, and Mono.
 - **Registers**: the decoded registers of the shown chip (frequency with the
   note name, pulse width, waveform, ADSR with times, filter) and the
-  per-voice oscilloscope; in a narrow panel one of them, with a button to
-  switch.
+  per-voice oscilloscope. A register line is one row; a card narrower than
+  the line ends it with an ellipsis, it never breaks it.
+
+The cards sit side by side when the panel is wide enough for the registers in
+full (about 100 characters), otherwise they stack in one column, with the
+oscilloscope in a card of its own under the registers. When the cards are
+taller than the panel the Player tab scrolls: mouse wheel, Page Up and Page
+Down, Home and End, and Tab moves the view to the control that has the focus.
+A thin bar at the right edge shows the place.
 
 The song length comes from the tune, or from `Songlengths.md5` of your HVSC
 folder. A tune that needs an FM OPL chip gets a warning (not emulated).
@@ -7035,7 +7043,7 @@ player (15.8) like any other.
 ### 15.4 Music tools and menu
 
 A tune whose tracker (or `sidreloc`) is not set up shows an `Open Tools` button
-in the message; the tune's song line has a `[Locate tracker...]` click that
+in the message; the tune's song line has a `Locate tracker...` button that
 opens the Tools window at that tracker.
 
 `Add to project` (a button on the Player tab's tune card and in the HVSC tab,
@@ -7050,8 +7058,11 @@ for its assembler, with the load address of the tune. Then build.
 Project`, `Insert Tune Include at Cursor`, `Insert Player Code at Cursor`,
 `Relocate Tune with sidreloc`, `Open Song in Tracker`, `Export Tracker Song and
 Rebuild`, `Set SID Chips for VICE`, `Export Sound Effects Player`. The Music
-panel has the tabs Tunes and Effects; keys in the Tunes tab are `A` add, `I`
-include, `P` player, `R` relocate, `T` tracker, `E` export, `V` SID chips.
+panel has the tabs Tunes and Effects. The Tunes tab has buttons with icons (Add,
+Include, Player, Relocate, Tracker, Export, SID chips), wrapping to a second
+row in a narrow panel; the tooltip of each names the key: `A` add, `I`
+include, `P` player, `R` relocate, `T` tracker, `E` export, `V` SID chips. A
+tune row lights up under the pointer, a click selects it, Up and Down move.
 
 ### 15.5 Music in the project
 
@@ -7097,7 +7108,7 @@ tune or song and rebuilds. In a trusted folder it runs the exporter by itself;
 elsewhere use `Export Tracker Song and Rebuild`. SID-Wizard has no command
 line exporter: set `program` to your own script and export to the tune file
 from inside the tracker. When a tracker has no program yet, the Music panel
-shows `[Locate tracker...]` on the song line and the failed start offers
+shows a `Locate tracker...` button after the song line and the failed start offers
 `Locate tracker...`: pick the program in the file dialog, PageZero saves it in
 the settings and starts the tracker with the song. See [`docs/music.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/music.md) for the defaults of each tracker.
 
@@ -7118,7 +7129,11 @@ effect the voice, note, length, gate, waveform steps, ADSR, a moving pulse
 width, a filter, an arpeggio and a slide. Keys: Up and Down choose a field,
 Left and Right change it (Shift: ten times), Enter acts, Space plays, `S`
 saves, `G` writes the export, `N` new, `D` copy, `X` delete, `[` and `]`
-choose the effect. Mod+Z undoes and Mod+Shift+Z redoes (Cmd on a Mac, Ctrl
+choose the effect. Every field also has `-` and `+` buttons (Shift: ten
+times), a step row has a delete button, and the toolbar over the graphs has
+icon buttons for Play, Save, Export, previous and next effect, New, Copy,
+Delete and Undo, each with a tooltip that names its key; rows and effect names
+light up under the pointer. Mod+Z undoes and Mod+Shift+Z redoes (Cmd on a Mac, Ctrl
 elsewhere): `N`, `D`, `X`, a changed value, a rename and a click on a field
 are each one step, and the last 200 steps are kept. Edit > Undo and Redo
 do the same while the Effects tab has the keyboard. Quit, close project,

@@ -18,8 +18,10 @@ import (
 
 	"pagezero/internal/audio"
 	"pagezero/internal/fsutil"
+	"pagezero/internal/ide"
 	"pagezero/internal/project"
 	"pagezero/internal/sfx"
+	"pagezero/internal/ui/icons"
 )
 
 // The sound effects editor, a tab of the Music panel. The effects are in a
@@ -753,7 +755,11 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 	const visible = musicRows
 	f.top = min(max(f.top, f.row-visible+1), f.row)
 	f.top = min(max(f.top, 0), max(len(rows)-visible, 0))
-	leftW := 46 * m.cw
+	leftW := min(52*m.cw, r.Dx())
+	// The label column, then "- value +", then a delete button for a step.
+	lw := min(22*m.cw, leftW*2/5)
+	sq := rh - 2 // a small square button
+	vw := min(max(leftW-pad-lw-3*sq-m.cw, 8*m.cw), 11*m.cw)
 	for i := f.top; i < len(rows) && i < f.top+visible; i++ {
 		y := (i - f.top) * rh
 		row := rows[i]
@@ -763,19 +769,38 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		if i == f.row {
 			m.box(gtx, rr, tok().Selection)
 			lc = tok().OnSelection(lc)
+		} else if m.hoverAt(rr, org) {
+			m.box(gtx, rr, tok().Hover)
 		}
-		m.text(gtx, s.th, pad, y, 22*m.cw, row.label, lc)
-		m.text(gtx, s.th, pad+22*m.cw, y, leftW-22*m.cw-pad, row.value, c)
-		m.semRect(gtx, rr, sem{role: roleButton, label: row.label + ": " + row.value, selected: i == f.row})
 		idx := i
+		m.semRect(gtx, rr, sem{role: roleButton, label: row.label + ": " + row.value, selected: i == f.row})
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() {
 			f.row = idx
 			if rows[idx].act != nil {
 				s.sfxTrack(rows[idx].act)
 			}
 		}})
+		m.text(gtx, s.th, pad, y, lw-m.cw/2, row.label, lc)
+		vx := pad + lw
+		if row.step != nil {
+			// Steppers for a value that is changed with Left and Right.
+			stepBy := func(d int) func() {
+				return func() { f.row = idx; s.sfxTrack(func() { rows[idx].step(d) }) }
+			}
+			s.musicIconBtn(gtx, org, fmt.Sprintf("dec%d", i), vx, y, icons.Minus, s.tr.T("sfx_tip_dec"), "←", false, stepBy(-1))
+			vx += sq + m.cw/4
+			m.text(gtx, s.th, vx, y, vw, row.value, c)
+			s.musicIconBtn(gtx, org, fmt.Sprintf("inc%d", i), vx+vw, y, icons.Plus, s.tr.T("sfx_tip_inc"), "→", false, stepBy(1))
+		} else {
+			m.text(gtx, s.th, vx, y, leftW-vx-pad, row.value, c)
+		}
+		if row.del != nil {
+			del := row.del
+			s.musicIconBtn(gtx, org, fmt.Sprintf("del%d", i), vx+vw+sq+m.cw/2, y, icons.Trash2, s.tr.T("sfx_tip_del"), "Del",
+				false, func() { f.row = idx; s.sfxTrack(del) })
+		}
 	}
-	// The right side: the effects, then the graphs.
+	// The right side: the toolbar, the effects, then the graphs.
 	rx := leftW + pad
 	gw := r.Dx() - rx - pad
 	if gw < 8*m.cw {
@@ -786,7 +811,8 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 	if f.dirty {
 		title += " *"
 	}
-	m.text(gtx, s.th, x, 0, gw, title, tok().TextSecondary)
+	tx := s.sfxToolbar(gtx, org, rx, gw)
+	m.text(gtx, s.th, x, 0, max(tx-x-m.cw, 0), title, tok().TextSecondary)
 	cx := rx
 	for i, e := range f.bank.Effects {
 		w := (len(e.Name) + 2) * m.cw
@@ -798,6 +824,8 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		if i == f.sel {
 			m.box(gtx, rr, tok().Selection)
 			c = tok().Text
+		} else if m.hoverAt(rr, org) {
+			m.box(gtx, rr, tok().Hover)
 		}
 		m.text(gtx, s.th, cx+m.cw, rh, w, e.Name, c)
 		m.semRect(gtx, rr, sem{role: roleTab, label: e.Name, selected: i == f.sel})
@@ -865,4 +893,49 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(30 * time.Millisecond)})
 	}
 	m.text(gtx, s.th, rx, gy+3*(gh+2)+4, gw, s.tr.TF("sfx_frames", map[string]any{"N": n, "Gate": e.Gate}), tok().TextSecondary)
+}
+
+// sfxToolbar draws the icon buttons of the effects editor, right-aligned in
+// the area of width gw at rx, and returns the x of the first of them. Each has
+// a tooltip with its key.
+func (s *state) sfxToolbar(gtx layout.Context, org image.Point, rx, gw int) int {
+	m := &s.mus
+	f := &m.sfx
+	press := func(n key.Name) func() {
+		return func() { s.sfxKey(key.Event{Name: n, State: key.Press}) }
+	}
+	last := len(f.bank.Effects) <= 1
+	delTip := s.tr.T("sfx_tip_delete")
+	if last {
+		delTip = s.tr.T("sfx_tip_delete_last")
+	}
+	type tb struct {
+		ic       icons.Icon
+		tip, key string
+		off      bool
+		act      func()
+	}
+	items := []tb{
+		{icons.Play, s.tr.T("sfx_tip_play"), "Space", false, press(key.NameSpace)},
+		{icons.Save, s.tr.T("sfx_tip_save"), "S", false, press("S")},
+		{icons.Upload, s.tr.T("sfx_tip_export"), "G", false, press("G")},
+		{icons.ChevronLeft, s.tr.T("sfx_tip_prev"), "[", false, press("[")},
+		{icons.ChevronRight, s.tr.T("sfx_tip_next"), "]", false, press("]")},
+		{icons.Plus, s.tr.T("sfx_tip_new"), "N", len(f.bank.Effects) >= sfx.MaxEffects, press("N")},
+		{icons.Copy, s.tr.T("sfx_tip_copy"), "D", len(f.bank.Effects) >= sfx.MaxEffects, press("D")},
+		{icons.Trash2, delTip, "X", last, press("X")},
+		{icons.Undo2, s.tr.T("sfx_tip_undo"), s.shortcut(ide.CmdEditUndo), len(f.undo) == 0, func() { s.sfxUndo(false) }},
+	}
+	sq := m.rowH - 2
+	step := sq + m.cw/2
+	x := rx + gw - len(items)*step + m.cw/2
+	for x < rx && len(items) > 0 {
+		items = items[:len(items)-1]
+		x = rx + gw - len(items)*step + m.cw/2
+	}
+	x0 := x
+	for i, it := range items {
+		x = s.musicIconBtn(gtx, org, fmt.Sprintf("tb%d", i), x, 0, it.ic, it.tip, it.key, it.off, it.act)
+	}
+	return x0
 }

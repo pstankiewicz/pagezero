@@ -34,6 +34,7 @@ import (
 	"pagezero/internal/music"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
+	"pagezero/internal/ui/icons"
 )
 
 // The Music panel is a panel under the editor, like the memory map: the tunes
@@ -93,6 +94,13 @@ type musicUI struct {
 	metric      unit.Metric
 	zones       []zone
 	note        string
+	// mouse is the pointer in the panel (mouseIn: it is over it), for the
+	// hover look of rows and buttons; tipID and tipSince are the tooltip
+	// being waited for.
+	mouse    image.Point
+	mouseIn  bool
+	tipID    string
+	tipSince time.Time
 
 	proj  *project.Project // the project the tunes were read for
 	tunes []tuneRow
@@ -1077,6 +1085,8 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 	rh, pad := m.rowH, gtx.Dp(8)
 	W := r.Dx()
 	row := func(i int) int { return i * rh }
+	acts := s.musicActs(gtx)
+	actRows := musicActRows(acts, W, pad)
 	y := 0
 	if len(m.tunes) == 0 {
 		msg := s.tr.T("music_none")
@@ -1160,9 +1170,6 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		if t.m.Song != "" {
 			txt := s.tr.TF("music_song", map[string]any{"Song": t.m.Song, "Tracker": trackerName(t.m.Tracker)})
 			unset := t.m.Tracker != "" && s.trackerUnset(t.m.Tracker)
-			if unset {
-				txt += "  " + s.tr.T("music_locate_tracker")
-			}
 			add(tok().TextSecondary, txt)
 			if unset {
 				if tool, ok := extools.ByID(t.m.Tracker); ok && s.cfg != nil {
@@ -1177,42 +1184,76 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 			add(tok().TextSecondary, w)
 		}
 		for _, l := range lines {
-			if y >= musicRows-2 {
+			if y >= musicRows-1-actRows {
 				break
 			}
-			m.text(gtx, s.th, pad, row(y), W-2*pad, l.text, l.c)
+			tw := W - 2*pad
 			if l.act != nil {
-				m.semRect(gtx, image.Rect(pad, row(y), W-pad, row(y)+rh), sem{role: roleButton, label: l.text})
-				m.zones = append(m.zones, zone{r: image.Rect(pad, row(y), W-pad, row(y)+rh).Add(org), act: l.act})
+				// The row's action is a button after the text.
+				b := s.musicSpec(s.tr.T("music_act_locate_tracker"), icons.FolderOpen)
+				tw = min(utf8.RuneCountInString(l.text)*m.cw, W-2*pad-s.btnW(gtx, b)-m.cw)
+				s.musicBtn(gtx, org, "locate", pad+tw+m.cw, row(y), b, s.tr.T("music_tip_locate"), "", false, l.act)
 			}
+			m.text(gtx, s.th, pad, row(y), tw, l.text, l.c)
 			y++
 		}
 	}
 	// The SID chips VICE gets, above the actions.
 	if txt, c := s.musicChipsRow(); txt != "" {
-		m.text(gtx, s.th, pad, row(musicRows-2), W-2*pad, txt, c)
+		m.text(gtx, s.th, pad, row(musicRows-1-actRows), W-2*pad, txt, c)
 	}
-	// The actions.
-	x := pad
-	ay := row(musicRows - 1)
+	// The actions: buttons whose tooltips name the keys.
+	x, ay := pad, row(musicRows-actRows)
+	for _, a := range acts {
+		if x+a.w > W-pad && x > pad {
+			x, ay = pad, ay+rh
+		}
+		x = s.musicBtn(gtx, org, "act"+a.key, x, ay, a.b, a.tip, a.key, false, a.act)
+	}
+}
+
+// musicAct is one action button of the Tunes tab: its look, its width, the
+// tooltip text, the key it has and what it does.
+type musicAct struct {
+	b   btnSpec
+	w   int
+	tip string
+	key string
+	act func()
+}
+
+// musicActs lists the action buttons of the Tunes tab.
+func (s *state) musicActs(gtx layout.Context) []musicAct {
+	var out []musicAct
 	for _, a := range []struct {
-		label string
-		act   func()
+		label, tip, key string
+		ic              icons.Icon
+		act             func()
 	}{
-		{s.tr.T("music_act_add"), s.musicAdd}, {s.tr.T("music_act_include"), func() { s.musicInsert(false) }},
-		{s.tr.T("music_act_player"), func() { s.musicInsert(true) }}, {s.tr.T("music_act_reloc"), s.musicReloc},
-		{s.tr.T("music_act_tracker"), s.musicTracker}, {s.tr.T("music_act_export"), s.musicExport},
-		{s.tr.T("music_act_chips"), s.musicSIDChips},
+		{s.tr.T("music_act_add"), s.tr.T("music_tip_add"), "A", icons.Plus, s.musicAdd},
+		{s.tr.T("music_act_include"), s.tr.T("music_tip_include"), "I", icons.ArrowDownToLine, func() { s.musicInsert(false) }},
+		{s.tr.T("music_act_player"), s.tr.T("music_tip_player"), "P", icons.Play, func() { s.musicInsert(true) }},
+		{s.tr.T("music_act_reloc"), s.tr.T("music_tip_reloc"), "R", icons.ArrowLeftRight, s.musicReloc},
+		{s.tr.T("music_act_tracker"), s.tr.T("music_tip_tracker"), "T", icons.ExternalLink, s.musicTracker},
+		{s.tr.T("music_act_export"), s.tr.T("music_tip_export"), "E", icons.Upload, s.musicExport},
+		{s.tr.T("music_act_chips"), s.tr.T("music_tip_chips"), "V", icons.Cpu, s.musicSIDChips},
 	} {
-		act := a.act
-		w := (len([]rune(a.label)) + 2) * m.cw
-		rr := image.Rect(x, ay, x+w, ay+rh)
-		m.box(gtx, rr, tok().Selection)
-		m.text(gtx, s.th, x+m.cw, ay, w, a.label, tok().OnSelection(tok().Accent))
-		m.semRect(gtx, rr, sem{role: roleButton, label: strings.TrimSpace(a.label)})
-		m.zones = append(m.zones, zone{r: rr.Add(org), act: act})
-		x += w + m.cw/2
+		b := s.musicSpec(a.label, a.ic)
+		out = append(out, musicAct{b: b, w: s.btnW(gtx, b) + s.mus.cw/2, tip: a.tip, key: a.key, act: a.act})
 	}
+	return out
+}
+
+// musicActRows is how many rows the action buttons take in a panel W wide.
+func musicActRows(acts []musicAct, W, pad int) int {
+	rows, x := 1, pad
+	for _, a := range acts {
+		if x+a.w > W-pad && x > pad {
+			rows, x = rows+1, pad
+		}
+		x += a.w
+	}
+	return rows
 }
 
 func (s *state) rowArgs(t tuneRow) map[string]any {
@@ -1246,7 +1287,7 @@ func (s *state) musicEvents(gtx layout.Context) {
 	}
 	filters := []event.Filter{
 		key.FocusFilter{Target: &m.tag},
-		pointer.Filter{Target: &m.tag, Kinds: pointer.Press, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
+		pointer.Filter{Target: &m.tag, Kinds: pointer.Press | pointer.Move | pointer.Enter | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
 	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow,
 		key.NameReturn, key.NameSpace, key.NameTab, key.NameDeleteForward, key.NameHome, key.NameEnd} {
@@ -1263,11 +1304,25 @@ func (s *state) musicEvents(gtx layout.Context) {
 		}
 		switch ev := ev.(type) {
 		case pointer.Event:
+			pos := ev.Position.Round()
+			switch ev.Kind {
+			case pointer.Move, pointer.Enter:
+				// Redraw only when the zone under the pointer changes.
+				before, was := m.zoneAt(m.mouse), m.mouseIn
+				m.mouse, m.mouseIn = pos, true
+				if !was || m.zoneAt(pos) != before {
+					gtx.Execute(op.InvalidateCmd{})
+				}
+				continue
+			case pointer.Leave:
+				m.mouseIn = false
+				gtx.Execute(op.InvalidateCmd{})
+				continue
+			}
 			if ev.Kind != pointer.Press || ev.Buttons != pointer.ButtonPrimary {
 				continue
 			}
 			gtx.Execute(key.FocusCmd{Tag: &m.tag})
-			pos := ev.Position.Round()
 			for i := len(m.zones) - 1; i >= 0; i-- {
 				if pos.In(m.zones[i].r) {
 					m.zones[i].act()
