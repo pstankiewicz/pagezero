@@ -180,6 +180,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	if on, why, ok := s.hardwareCmdState(c); ok {
 		return gate(on, why)
 	}
+	if on, why, ok := s.emuCmdState(c); ok {
+		return gate(on, why)
+	}
 	switch c {
 	case ide.CmdMachineMenu:
 		return gate(hasProject, whyProject)
@@ -499,7 +502,7 @@ func (s *state) initMenu() {
 				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
 			}
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar, ide.CmdFocusDock, ide.CmdFocusEditor), sepItem,
-				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdViewBookmarks, ide.CmdViewVarsMap, ide.CmdViewFlow, ide.CmdFlowRefresh, ide.CmdViewScratchpad, ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols, ide.CmdToggleHelp),
+				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdViewBookmarks, ide.CmdViewVarsMap, ide.CmdViewFlow, ide.CmdFlowRefresh, ide.CmdViewScratchpad, ide.CmdEmuToggle, ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols, ide.CmdToggleHelp),
 				subm(s.tr.T("menu_view_split"), ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup),
 				subm(s.tr.T("menu_view_editor"), ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewFoldComments, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewStickyScroll, ide.CmdViewBreadcrumbs),
 				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
@@ -519,6 +522,8 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdBuildComparePackers),
 				[]menuItem{{label: s.tr.T("menu_build_ultimate"), sub: func() []menuItem {
 					return cmds(ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate)
+				}}, {label: s.tr.T("menu_build_builtin"), sub: func() []menuItem {
+					return cmds(ide.EmuCommands...)
 				}}, {label: s.tr.T("menu_build_hardware"), sub: func() []menuItem {
 					return cmds(ide.CmdHWTeensyROM, ide.CmdHWSDCard, ide.CmdHWDisk1541, ide.CmdHWTeensyROMTest, ide.CmdHWDriveTest)
 				}}}, sepItem,
@@ -1055,6 +1060,10 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.guideInit().Enabled
 	case ide.CmdToggleSID:
 		return s.sid.visible
+	case ide.CmdEmuToggle:
+		return s.emu.visible
+	case ide.CmdEmuWarp:
+		return s.emu.sess != nil && s.emu.sess.Warp()
 	case ide.CmdLivePreview:
 		_, live := s.uiFlags()
 		return live

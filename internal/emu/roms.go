@@ -34,6 +34,8 @@ type ROMError struct {
 	Path string
 	// Detail is the underlying error's text, capped.
 	Detail string
+	// Size is the size the image must have, when the file has another.
+	Size int
 	Err    error
 }
 
@@ -88,6 +90,9 @@ func classify(src c64emu.ROMSource, err error) error {
 			re.Detail = msg[i+2:]
 		}
 		re.Detail = capText(re.Detail, maxDetail)
+		if strings.Contains(msg, "the image must be") {
+			re.Size = re.Kind.Size()
+		}
 	}
 	if !errors.Is(err, c64emu.ErrROM) {
 		re.Problem = ROMsBadFile

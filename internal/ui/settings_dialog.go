@@ -69,6 +69,10 @@ const (
 	setUltTimeout
 	setUltClear // removes the password from the keychain
 	setUltTest
+	setRunTarget // VICE or the built-in emulator
+	setKernalROM // the ROM files of the built-in emulator
+	setBasicROM
+	setCharROM
 )
 
 type setRow struct {
@@ -147,6 +151,7 @@ func settingsRows() []setRow {
 		h("settings_cat_appearance"), r(setLang), r(setTheme), r(setMotion),
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
+		r(setRunTarget), r(setKernalROM), r(setBasicROM), r(setCharROM),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setLivePreview), r(setApplySave),
 		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
 		r(setUltHost), r(setUltPassword), r(setUltClear), r(setUltTimeout), r(setUltTest),
@@ -371,6 +376,9 @@ func (s *state) settingsStep(dir int) {
 		case setUltTimeout:
 			s.ultTimeoutStep(-1)
 			return
+		case setKernalROM, setBasicROM, setCharROM:
+			s.emuROMClear(st.rows[st.sel].kind)
+			return
 		case setMotion:
 			prev := map[string]string{settings.MotionSystem: settings.MotionFull, settings.MotionFull: settings.MotionReduce, settings.MotionReduce: settings.MotionSystem}[s.motionMode]
 			if prev == "" {
@@ -423,6 +431,9 @@ func (s *state) settingsToggle(i int) {
 		case setUltTest:
 			s.testUltimate()
 			return
+		case setKernalROM, setBasicROM, setCharROM:
+			s.emuROMPick(st.rows[i].kind)
+			return
 		}
 	}
 	if i < len(st.rows) && st.rows[i].kind == setOpenFile {
@@ -449,7 +460,7 @@ func (s *state) settingsToggle(i int) {
 	var write func() error
 	if !st.loaded && st.rows[i].kind != setLang && st.rows[i].kind != setTheme && st.rows[i].kind != setMotion {
 		switch st.rows[i].kind {
-		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin:
+		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin, setRunTarget:
 			st.note = s.tr.T("settings_loading")
 			return // the file has not been read yet
 		}
@@ -551,6 +562,13 @@ func (s *state) settingsToggle(i int) {
 		v := !st.set.Emulator.Reuse
 		patch = func(x *settings.Settings) { x.Emulator.Reuse = v }
 		write = func() error { return settings.SetEmulatorReuse(path, v) }
+	case setRunTarget:
+		v := settings.RunTargetBuiltin
+		if st.set.Emulator.RunBuiltin() {
+			v = settings.RunTargetVICE
+		}
+		patch = func(x *settings.Settings) { x.Emulator.RunTarget = v }
+		write = func() error { return settings.SetEmulatorRunTarget(path, v) }
 	case setRememberWin:
 		v := !st.set.Emulator.RememberWindow
 		patch = func(x *settings.Settings) { x.Emulator.RememberWindow = v }
@@ -664,6 +682,14 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_reuse")
 	case setRememberWin:
 		return s.tr.T("settings_remember_window")
+	case setRunTarget:
+		return s.tr.T("settings_run_target")
+	case setKernalROM:
+		return s.tr.T("settings_kernal_rom")
+	case setBasicROM:
+		return s.tr.T("settings_basic_rom")
+	case setCharROM:
+		return s.tr.T("settings_char_rom")
 	case setOpenFile:
 		return s.tr.T("settings_open_file")
 	case setLang:
@@ -746,6 +772,10 @@ func (s *state) settingsDesc(r setRow) string {
 		return s.tr.T("settings_desc_reuse")
 	case setRememberWin:
 		return s.tr.T("settings_desc_remember_window")
+	case setRunTarget:
+		return s.tr.T("settings_desc_run_target")
+	case setKernalROM, setBasicROM, setCharROM:
+		return s.tr.T("settings_desc_rom")
 	case setOpenFile:
 		return s.tr.T("settings_desc_open_file")
 	case setLivePreview:
@@ -873,6 +903,17 @@ func (s *state) settingsValue(r setRow) string {
 		return onOff(st.set.Emulator.Reuse)
 	case setRememberWin:
 		return onOff(st.set.Emulator.RememberWindow)
+	case setRunTarget:
+		if st.set.Emulator.RunBuiltin() {
+			return s.tr.T("settings_run_target_builtin")
+		}
+		return s.tr.T("settings_run_target_vice")
+	case setKernalROM:
+		return s.emuROMValue(st.set.Emulator.KernalROM)
+	case setBasicROM:
+		return s.emuROMValue(st.set.Emulator.BasicROM)
+	case setCharROM:
+		return s.emuROMValue(st.set.Emulator.CharROM)
 	case setOpenFile:
 		return s.tr.T("settings_open_file_value")
 	case setLang:

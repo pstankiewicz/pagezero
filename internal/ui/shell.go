@@ -627,6 +627,9 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.sid.visible && !s.sid.zoom {
 			children = append(children, rigid(s.layoutSID))
 		}
+		if s.emu.visible {
+			children = append(children, rigid(s.layoutEmu))
+		}
 		if s.prev.visible {
 			children = append(children, rigid(s.layoutPreview))
 		}

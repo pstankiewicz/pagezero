@@ -1,0 +1,228 @@
+package ui
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gioui.org/io/key"
+
+	"pagezero/internal/c64emu"
+	"pagezero/internal/emu"
+	"pagezero/internal/ide"
+	"pagezero/internal/vicerom"
+)
+
+func TestEmuNothingExistsUntilUsed(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.frame()
+	u := &h.s.emu
+	if u.visible || u.sess != nil || u.ready != nil || u.starting || u.img != nil {
+		t.Fatal("emulator state at startup is not empty")
+	}
+	for _, c := range []ide.Command{ide.CmdEmuPause, ide.CmdEmuReset, ide.CmdEmuWarp} {
+		if on, _ := h.s.cmdState(c); on {
+			t.Errorf("%s is on without a machine", c)
+		}
+		if h.s.specificReason(c) != h.s.tr.T("why_emu_not_started") {
+			t.Errorf("%s: reason %q", c, h.s.specificReason(c))
+		}
+	}
+	if on, _ := h.s.cmdState(ide.CmdEmuToggle); !on {
+		t.Error("the panel cannot be opened")
+	}
+}
+
+func TestEmuStartErrorTexts(t *testing.T) {
+	h := newHarness(t, "", nil)
+	for _, lang := range []string{"en", "pl"} {
+		h.s.setUILanguage(lang, false)
+		none := h.s.emuStartErrText(&emu.ROMError{Problem: emu.ROMsNoSource, Err: vicerom.ErrNotFound})
+		if !strings.Contains(none, "VICE") || strings.Contains(none, "kernal_rom") {
+			t.Errorf("%s: %q", lang, none)
+		}
+		bad := h.s.emuStartErrText(&emu.ROMError{Problem: emu.ROMsBadFile, Path: filepath.Join("C:", "roms", "k.bin"), Detail: "the image must be 8192 bytes", Size: 8192, Err: vicerom.ErrNotFound})
+		if !strings.Contains(bad, "k.bin") || !strings.Contains(bad, "8192") {
+			t.Errorf("%s: %q", lang, bad)
+		}
+	}
+}
+
+func TestEmuKeyMapping(t *testing.T) {
+	h := newHarness(t, "", nil)
+	u := &h.s.emu
+	press := func(n key.Name) bool { return h.s.emuKey(key.Event{Name: n, State: key.Press}) }
+	release := func(n key.Name) bool { return h.s.emuKey(key.Event{Name: n, State: key.Release}) }
+	if !press("A") || u.count[1][2] != 1 {
+		t.Fatal("A is not row 1, column 2")
+	}
+	press("A") // a repeat
+	if u.count[1][2] != 1 {
+		t.Fatal("a repeated press counted twice")
+	}
+	// Left is SHIFT with CRSR right; Shift held as well keeps SHIFT down.
+	press(key.NameShift)
+	press(key.NameLeftArrow)
+	if u.count[1][7] != 2 || u.count[0][2] != 1 {
+		t.Fatalf("shift %d, crsr %d", u.count[1][7], u.count[0][2])
+	}
+	release(key.NameLeftArrow)
+	if u.count[1][7] != 1 || u.count[0][2] != 0 {
+		t.Fatal("Left released SHIFT held by Shift")
+	}
+	release(key.NameShift)
+	release("A")
+	if u.count != [8][8]int8{} {
+		t.Fatalf("keys left down: %v", u.count)
+	}
+	for _, n := range []key.Name{key.NameEscape, key.NameTab, key.NameCtrl, key.NameReturn, key.NameDeleteBackward, key.NameF8, "1", "-", "=", key.NameHome} {
+		if _, ok := emuKeyMap[n]; !ok {
+			t.Errorf("%q is not mapped", n)
+		}
+	}
+	// The joystick takes the cursor keys and Space.
+	h.s.emuJoyCycle()
+	if u.joyPort != 2 || !press(key.NameUpArrow) || !press(key.NameSpace) || u.joy != 0x11 || u.count != [8][8]int8{} {
+		t.Fatalf("joystick: port %d bits %02x", u.joyPort, u.joy)
+	}
+	h.s.emuReleaseAll()
+	if u.joy != 0 {
+		t.Fatal("joystick not released")
+	}
+	// Cmd and Alt are never the C64's: the filters leave them to the IDE.
+	for _, f := range h.s.emuFilters() {
+		if kf, ok := f.(key.Filter); ok && kf.Optional&(key.ModCommand|key.ModAlt|key.ModSuper) != 0 {
+			t.Fatalf("filter %+v takes Cmd or Alt", kf)
+		}
+	}
+}
+
+func TestEmuScaleIsIntegerWhenItFits(t *testing.T) {
+	for _, c := range []struct {
+		w, h int
+		want float32
+	}{{384, 272, 1}, {800, 600, 2}, {1200, 600, 2}, {1200, 900, 3}, {192, 272, 0.5}, {0, 10, 0}} {
+		if got := emuScale(c.w, c.h); got != c.want {
+			t.Errorf("%dx%d: %v, want %v", c.w, c.h, got, c.want)
+		}
+	}
+}
+
+// TestEmuPanelRunsWithVICEROMs opens the panel with the ROMs of the local
+// VICE (skipped without one), types on the C64 through the focused screen
+// and checks that hiding the panel pauses the machine and the exit ends it.
+func TestEmuPanelRunsWithVICEROMs(t *testing.T) {
+	if _, err := exec.LookPath("x64sc"); err != nil {
+		t.Skip("no VICE (x64sc) on the PATH")
+	}
+	h := newHarness(t, "", nil)
+	h.frame()
+	h.s.runCommand(ide.CmdEmuToggle)
+	u := &h.s.emu
+	deadline := time.Now().Add(20 * time.Second)
+	for u.sess == nil || u.sess.Frames() < 160 {
+		if time.Now().After(deadline) {
+			t.Fatalf("no machine (note %q)", u.note)
+		}
+		h.frame()
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Cleanup(h.s.emuShutdown)
+	if !u.pane.hasFocus {
+		t.Fatal("the screen has no keyboard after the command")
+	}
+	if u.seq == 0 || u.img == nil {
+		t.Fatal("no frame drawn")
+	}
+	// Type A and RETURN: BASIC answers ?SYNTAX ERROR.
+	for _, n := range []key.Name{"A", key.NameReturn} {
+		h.router.Queue(key.Event{Name: n, State: key.Press})
+		h.frame()
+		time.Sleep(60 * time.Millisecond)
+		h.router.Queue(key.Event{Name: n, State: key.Release})
+		h.frame()
+		time.Sleep(60 * time.Millisecond)
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		ok := false
+		// The screen RAM has "?SYNTAX" somewhere.
+		done := make(chan bool, 1)
+		u.sess.Do(func(m *c64emu.Machine) {
+			for i := 0x0400; i < 0x07E8-7; i++ {
+				if m.PeekRAM(uint16(i)) == 0x3F && m.PeekRAM(uint16(i+1)) == 19 && m.PeekRAM(uint16(i+2)) == 25 {
+					done <- true
+					return
+				}
+			}
+			done <- false
+		})
+		select {
+		case ok = <-done:
+		case <-time.After(time.Second):
+		}
+		if ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no ?SYNTAX ERROR after typing A and RETURN")
+		}
+		h.frame()
+		time.Sleep(20 * time.Millisecond)
+	}
+	h.s.runCommand(ide.CmdEmuToggle)
+	h.frame()
+	if !u.sess.Paused() || u.visible {
+		t.Fatal("hiding the panel did not pause the machine")
+	}
+	h.s.emuShutdown()
+	if u.sess != nil {
+		t.Fatal("the session survived the exit")
+	}
+}
+
+// TestEmuStartProgram is the end of the built-in run target: a built PRG is
+// autostarted with its folder as drive 8; a cartridge is refused with a
+// message.
+func TestEmuStartProgram(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.frame()
+	dir := t.TempDir()
+	crt := filepath.Join(dir, "game.crt")
+	h.s.emuStartProgram(crt)
+	if h.s.emu.sess != nil || h.s.emu.starting || !strings.Contains(h.s.status, "game.crt") {
+		t.Fatalf("a cartridge started the machine: %q", h.s.status)
+	}
+	if _, err := exec.LookPath("x64sc"); err != nil {
+		t.Skip("no VICE (x64sc) on the PATH")
+	}
+	// LDA #$2A, STA $0400, JMP * at $C000.
+	prg := filepath.Join(dir, "main.prg")
+	if err := os.WriteFile(prg, []byte{0x00, 0xC0, 0xA9, 0x2A, 0x8D, 0x00, 0x04, 0x4C, 0x05, 0xC0}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.s.emuStartProgram(prg)
+	t.Cleanup(h.s.emuShutdown)
+	u := &h.s.emu
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		h.frame()
+		if u.sess != nil {
+			got := make(chan uint16, 1)
+			u.sess.Do(func(m *c64emu.Machine) { got <- m.Registers().PC })
+			if pc := <-got; pc == 0xC005 {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the program did not start (note %q, status %q)", u.note, h.s.status)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !u.visible || !strings.Contains(h.s.status, "main.prg") {
+		t.Fatalf("panel %v, status %q", u.visible, h.s.status)
+	}
+}

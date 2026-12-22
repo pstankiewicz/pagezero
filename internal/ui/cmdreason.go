@@ -16,6 +16,9 @@ func (s *state) specificReason(c ide.Command) string {
 	if r := s.moreReason(c); r != "" {
 		return r
 	}
+	if r := s.emuReason(c); r != "" {
+		return r
+	}
 	switch c {
 	case ide.CmdLSPRestart:
 		return s.lspRestartReason()

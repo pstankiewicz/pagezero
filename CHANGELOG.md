@@ -10,6 +10,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Built-in C64 emulator beside VICE: a panel with the C64 screen (whole-number scale), sound, keyboard mapped by position, joystick on the cursor keys, Run/Pause, Reset, Warp and drive 8 from a disk image or the project folder. Build and Run in Built-in Emulator (Alt+Shift+-, Cmd+Alt+- on a Mac), or set Run to use it in Settings.
+- The built-in emulator uses the ROMs of your VICE installation or ROM files you choose in Settings; PageZero ships no ROMs. It has no true 1541 (no fast loaders), and no cartridges, tapes or REU yet.
+
 ### Fixed
 
 - Git panel: staging, unstaging or discarding only some lines of a new file, and staging some lines of a deleted file, now works instead of failing with "does not fit the file any more". Restoring only part of a deleted file says to restore it as a whole.

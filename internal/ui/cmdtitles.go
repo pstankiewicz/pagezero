@@ -223,6 +223,22 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_memmap_toggle")
 	case ide.CmdToggleSID:
 		return s.tr.T("cmd_sid_toggle")
+	case ide.CmdEmuToggle:
+		return s.tr.T("cmd_emu_toggle")
+	case ide.CmdRunBuiltin:
+		return s.tr.T("cmd_run_builtin")
+	case ide.CmdEmuPause:
+		return s.tr.T("cmd_emu_pause")
+	case ide.CmdEmuReset:
+		return s.tr.T("cmd_emu_reset")
+	case ide.CmdEmuWarp:
+		return s.tr.T("cmd_emu_warp")
+	case ide.CmdEmuJoyPort:
+		return s.tr.T("cmd_emu_joyPort")
+	case ide.CmdEmuMountDisk:
+		return s.tr.T("cmd_emu_mountDisk")
+	case ide.CmdEmuMountFolder:
+		return s.tr.T("cmd_emu_mountFolder")
 	case ide.CmdSIDPlayPause:
 		return s.tr.T("cmd_sid_playPause")
 	case ide.CmdSIDStop:

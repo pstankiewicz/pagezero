@@ -30,7 +30,7 @@ func TestLoadROMsProblems(t *testing.T) {
 	// A file of the wrong size is named.
 	set.Emulator.KernalROM = short
 	_, err = LoadROMs(set)
-	if !errors.As(err, &re) || re.Problem != ROMsBadFile || re.Kind != vicerom.Kernal || re.Path != short || !strings.Contains(re.Detail, "8192") {
+	if !errors.As(err, &re) || re.Problem != ROMsBadFile || re.Kind != vicerom.Kernal || re.Path != short || !strings.Contains(re.Detail, "8192") || re.Size != 8192 {
 		t.Fatalf("bad file: %#v", re)
 	}
 	// Three good files (synthetic) load without VICE.
