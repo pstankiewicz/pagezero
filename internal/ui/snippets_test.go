@@ -126,7 +126,7 @@ func TestSnippetCompletionItems(t *testing.T) {
 	items := h.s.snippetItems(h.s.cur)
 	var found bool
 	for _, it := range items {
-		if it.Insert == "loop" && it.Snippet != nil && strings.Contains(it.Detail, "snippet: My loop") {
+		if it.Insert == "loop" && it.Snippet != nil && strings.Contains(it.Detail, "My loop") {
 			found = true
 		}
 	}

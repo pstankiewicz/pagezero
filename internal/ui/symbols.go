@@ -176,7 +176,7 @@ func (s *state) indexComplete(od *openDoc, ed *view.Editor, auto bool) bool {
 		if h.Detail != "" && h.Detail != "declaration" && h.Kind != symidx.KindFunc && h.Kind != symidx.KindVar {
 			detail = h.Detail + " · " + h.File
 		}
-		items = append(items, view.CompletionItem{Label: h.Name, Detail: detail, Insert: h.Name})
+		items = append(items, view.CompletionItem{Label: h.Name, Detail: detail, Insert: h.Name, Kind: view.KindSymbol})
 	}
 	if lang == symidx.LangProg8 && anchor > 0 && buf.ByteAt(anchor-1) == '.' {
 		line, col := buf.LineOf(anchor - 1)
