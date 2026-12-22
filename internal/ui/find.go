@@ -156,6 +156,9 @@ func (s *state) openFind(replace, files bool) {
 		s.clearFindEditor()
 	}
 	b.open, b.repl, b.files = true, replace, files
+	if files {
+		s.showResult(resFind)
+	}
 	b.ring.reset()
 	b.focusFind = true
 	b.note = ""
@@ -950,7 +953,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 			s.findSelectAll()
 		}
 	}
-	if s.barStop(gtx, b.hits[0], pl.close, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("a11y_find_close")}) {
+	if s.ownClose() && s.barStop(gtx, b.hits[0], pl.close, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("a11y_find_close")}) {
 		s.closeFind()
 		return layout.Dimensions{Size: size}
 	}

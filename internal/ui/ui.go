@@ -249,6 +249,7 @@ type state struct {
 	panel                  problemsPanel
 	refs                   refsPanel // the references panel
 	bm                     bookmarksPanel
+	res                    resultTabs // the tabs of the shared result area
 	lh                     historyState
 	lhPending              chan func() // work for the UI thread from the history jobs
 	bmSeq                  uint64      // the bookmark version the session has

@@ -79,6 +79,7 @@ func (s *state) showRefs(title, own string, items []palItem) {
 		items = items[:maxRefRows]
 	}
 	r.visible, r.title, r.items, r.own = true, title, items, own
+	s.showResult(resRefs)
 	r.build()
 	r.top, r.activated, r.focusReq, r.closeReq = 0, -1, true, false
 	s.closeMenus()
@@ -339,7 +340,7 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 	btnW := r.headerH - gtx.Dp(4)
 	label(pad, 0, size.X-btnW-2*pad, r.title, (st.Kinds[syntax.Plain]))
 	cb := image.Rect(size.X-btnW-gtx.Dp(4), gtx.Dp(2), size.X-gtx.Dp(4), gtx.Dp(2)+btnW)
-	if s.btn(gtx, &r.closeBtn, cb, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("refs_close")}) {
+	if s.ownClose() && s.btn(gtx, &r.closeBtn, cb, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("refs_close")}) {
 		r.closeReq = true
 	}
 
@@ -396,4 +397,5 @@ func (s *state) stepRef(d int) {
 	r.activated = r.sel
 	s.refsPanelFrame()
 	r.focusReq, s.focus = false, true
+	s.showResult(resRefs) // the selected use shows in its tab
 }

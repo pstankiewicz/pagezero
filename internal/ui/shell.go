@@ -585,7 +585,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.gfx.ask != nil {
 			children = append(children, track(s.layoutAsk))
 		}
-		if s.fb.open {
+		if s.fb.open && !s.fb.files {
 			children = append(children, track(s.layoutFindBar))
 		}
 		if s.dbg != nil && s.dbg.hidden {
@@ -663,26 +663,12 @@ func (s *state) layoutShell(gtx layout.Context) {
 				return d
 			}))
 		}
-		if s.refs.visible {
-			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_refs"), close: func() { s.refs.hide() }, draw: func(gtx layout.Context) layout.Dimensions {
-				s.refs.yOff = below
-				d := s.layoutRefs(gtx)
-				below += d.Size.Y
-				return d
-			}}))
-		}
-		if s.bm.visible {
-			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_bookmarks"), close: func() { s.bm.hide() }, draw: func(gtx layout.Context) layout.Dimensions {
-				s.bm.yOff = below
-				d := s.layoutBookmarks(gtx)
-				below += d.Size.Y
-				return d
-			}}))
-		}
-		if s.lh.p.visible {
-			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_history"), close: func() { s.lh.p.hide() }, draw: func(gtx layout.Context) layout.Dimensions {
-				s.lh.p.yOff = below
-				d := s.layoutLocalHistory(gtx)
+		// Find in Files, References, Bookmarks and Local history share one
+		// area with a tab each: they never stack (V60B-P8).
+		if s.syncResults(); len(s.res.order) > 0 {
+			act := s.res.active
+			children = append(children, capped(cappedPanel{name: s.resultName(act), close: func() { s.hideResult(act) }, draw: func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutResults(gtx, below)
 				below += d.Size.Y
 				return d
 			}}))

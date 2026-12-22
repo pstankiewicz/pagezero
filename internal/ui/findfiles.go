@@ -197,6 +197,7 @@ func (s *state) filesStep(next bool) {
 	if len(f.rows) == 0 {
 		return
 	}
+	s.showResult(resFind) // the selected match shows in its tab
 	d := 1
 	if !next {
 		d = -1

@@ -68,11 +68,12 @@ func stackedPanels(t *testing.T) *harness {
 // TestCappedPanelsScrollAtSmallSize checks at 600x600 with three panels open
 // that the cut panels keep the selected row in view whichever way the
 // selection moves, and that the scratchpad input stays inside its panel.
+// Bookmarks and Local history are tabs of the one result area (V60B-P8).
 func TestCappedPanelsScrollAtSmallSize(t *testing.T) {
 	h := stackedPanels(t)
 	bm, lh, pad := &h.s.bm, &h.s.lh.p, &h.s.pad
-	if bm.vis < 1 || lh.vis < 1 || bm.vis >= bmPanelRows && lh.vis >= lhRows {
-		t.Fatalf("rows fit: bookmarks %d (of %d), history %d (of %d): expected a shrunk panel", bm.vis, bmPanelRows, lh.vis, lhRows)
+	if lh.vis < 1 || lh.vis >= lhRows {
+		t.Fatalf("rows fit: history %d (of %d): expected a shrunk panel", lh.vis, lhRows)
 	}
 	if pad.rects.input.Empty() || pad.rects.input.Max.Y > pad.rects.out.Max.Y {
 		t.Fatalf("scratchpad input %v outside the panel (%v)", pad.rects.input, pad.rects.out)
@@ -85,8 +86,13 @@ func TestCappedPanelsScrollAtSmallSize(t *testing.T) {
 		}
 		seen[sel] = true
 	}
+	h.s.showResult(resBookmarks)
 	bm.focusReq = true
 	h.frame()
+	h.frame()
+	if bm.vis < 1 || bm.vis >= bmPanelRows {
+		t.Fatalf("rows fit: bookmarks %d (of %d): expected a shrunk panel", bm.vis, bmPanelRows)
+	}
 	for i := 0; i < 29; i++ {
 		h.press(key.NameDownArrow, 0)
 		h.frame()
@@ -102,7 +108,9 @@ func TestCappedPanelsScrollAtSmallSize(t *testing.T) {
 	h.frame()
 	check("bookmarks page down", bm.sel, bm.top, bm.vis)
 
+	h.s.showResult(resHistory)
 	lh.focusReq = true
+	h.frame()
 	h.frame()
 	for i := 0; i < 29; i++ {
 		h.press(key.NameDownArrow, 0)
@@ -137,12 +145,13 @@ func TestScratchpadInputStaysInShortPanel(t *testing.T) {
 	}
 }
 
-// With three panels in a 600x600 window the last one has no room: it is
-// never drawn at zero height or given the keyboard. The first strip closes,
-// the status line names both, and every open panel then has room.
+// With three panels in a short 600x300 window the result area (Bookmarks
+// and Local history as tabs, V60B-P8) has no room: it is never drawn at zero
+// height or given the keyboard. The first strip closes, the status line names
+// both, and every open panel then has room.
 func TestStarvedPanelNeverTakesFocusAndOneClosesWithAStatus(t *testing.T) {
 	h := bmProject(t, "en")
-	h.size = image.Pt(600, 600)
+	h.size = image.Pt(600, 300)
 	h.s.runCommand(ide.CmdViewScratchpad)
 	h.s.runCommand(ide.CmdViewBookmarks)
 	h.s.runCommand(ide.CmdFileLocalHistory)
@@ -159,8 +168,29 @@ func TestStarvedPanelNeverTakesFocusAndOneClosesWithAStatus(t *testing.T) {
 	if want := "closed Scratchpad"; !strings.Contains(s.status, want) || !strings.Contains(s.status, "Local History") {
 		t.Errorf("status %q", s.status)
 	}
-	if s.bm.chrome.sel == (color.NRGBA{}) || s.lh.p.chrome.sel == (color.NRGBA{}) {
-		t.Error("an open panel was never drawn")
+	if s.lh.p.chrome.sel == (color.NRGBA{}) {
+		t.Error("the shown result panel was never drawn")
+	}
+	// In a short window the floor is half the column.
+	if got := s.toasts.gridBottom - s.mainOrg.Y; got < 100 {
+		t.Errorf("editors %d px", got)
+	}
+}
+
+// With the same three panels in a 600x600 window nothing closes: Bookmarks
+// and Local history share one area instead of stacking (V60B-P8).
+func TestResultTabsLeaveRoomForScratchpad(t *testing.T) {
+	h := bmProject(t, "en")
+	h.size = image.Pt(600, 600)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	h.s.runCommand(ide.CmdFileLocalHistory)
+	for range 4 {
+		h.frame()
+	}
+	s := h.s
+	if !s.pad.visible || !s.bm.visible || !s.lh.p.visible || s.status != "" {
+		t.Fatalf("pad %v bookmarks %v history %v status %q", s.pad.visible, s.bm.visible, s.lh.p.visible, s.status)
 	}
 	if got := s.toasts.gridBottom - s.mainOrg.Y; got < 150 {
 		t.Errorf("editors %d px", got)
