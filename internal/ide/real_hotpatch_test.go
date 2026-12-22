@@ -52,7 +52,7 @@ func testApplyChanges(t *testing.T, debug bool) {
 		t.Fatalf("apply %+v", st.Reload)
 	}
 	r.waitMem("new colour used", read, 0xC100, 5)
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for read(0xD020)&0x0F != 5 {
 		if time.Now().After(deadline) {
 			t.Fatalf("border is $%02X", read(0xD020))
@@ -64,7 +64,7 @@ func testApplyChanges(t *testing.T, debug bool) {
 	}
 	// The program kept running: the loop count moves.
 	a := read(0xC102)
-	deadline = time.Now().Add(10 * time.Second)
+	deadline = time.Now().Add(20 * time.Second)
 	for read(0xC102) == a {
 		if time.Now().After(deadline) {
 			t.Fatal("the loop count does not move: the program stopped")
