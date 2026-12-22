@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Find bar under the result tabs: the tab's X is a stop of the Tab ring, so the keyboard reaches a close action (Enter closes the bar); the focus frame shows on the X.
+- SID player: when the length is unknown and no HVSC folder is set, the Playback card has a "Set HVSC folder" button that opens the HVSC tab (the Songlengths database comes with that folder; nothing is downloaded).
+- SID player, HVSC tab: the search field and the tune list are rounded boxes of the shared look (the field has the accent border while typing), like the cards and buttons of the Player tab.
+- Find in Files: the result list uses the height it has, so in a short window it shows fewer rows (like References and Bookmarks) instead of being cut off at the bottom.
 - Find in Files, References, Bookmarks and Local History share one bottom area with a tab per open panel (each with a close X) instead of stacking and squeezing the editor; opening another adds or shows its tab, the Next/Previous Tab keys switch them while the keyboard is in the area, and Escape closes the shown one.
 - SID player: one transport row instead of two, the cards stack and the Player tab scrolls when the panel is narrow (nothing is clipped), and register lines never break. Music Tunes and Effects panels use real buttons with icons and key tooltips, `-`/`+` steppers on effect fields and hover on rows; the key legend is a short hint.
 - Disk view: the toolbar has icons, collapses to icons with tooltips when narrow, and the block map has a colour key; the type legend says what `<` and `del` mean. Tile/map editor: controls are named unambiguously ("Map width", "Zoom", "CTM version") and have tooltips, including Optimise and "Turn chars too".
@@ -31,6 +35,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- A tab in a source line no longer draws as a missing-glyph box in Find in Files, Bookmarks, Local History, the debugger tables and the hover and completion popups; it shows as spaces.
 - Memory map panel: a close button (X) with a tooltip at the top right, like the other panels. The find match highlight is stronger in the light themes.
 - Tutorial chooser: a long tutorial title ends with an ellipsis and no longer runs into the "Choose folder..." link, which now sits on the line under the title; the footer note wraps instead of being cut. The button that leaves a tutorial is named "All tutorials".
 - A failed build underlines its errors and warnings in the open files (as the hint promises) until you edit the file or build again.

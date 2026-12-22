@@ -23,6 +23,7 @@ import (
 	"pagezero/internal/hvsc"
 	"pagezero/internal/ide"
 	"pagezero/internal/sid"
+	"pagezero/internal/theme"
 	"pagezero/internal/ui/kit"
 )
 
@@ -520,7 +521,9 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 	// The list.
 	listW := W * 3 / 5
 	list := image.Rect(0, rh+2, listW, rh+2+hvscListRows*rh)
-	p.fill(list, tok().Chrome)
+	lrad := p.gtx.Dp(theme.RadiusCard - 2)
+	kit.FillRRect(p.gtx.Ops, list, lrad, tok().Border)
+	kit.FillRRect(p.gtx.Ops, list.Inset(1), max(lrad-1, 0), tok().Chrome)
 	// Registered before the rows: ctlAt searches from the end, so a row wins.
 	u.ctls = append(u.ctls, sidCtl{id: "list", r: list})
 	h.top = min(max(h.top, 0), max(len(h.results)-hvscListRows, 0))
@@ -531,7 +534,7 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 		row := image.Rect(list.Min.X, y, list.Max.X, y+rh)
 		c := tok().Text
 		if idx == h.sel {
-			p.fill(row, tok().Selection)
+			p.fill(row.Inset(1), tok().Selection)
 			c = tok().OnSelection(tok().Accent)
 		}
 		who := e.Author
@@ -622,11 +625,18 @@ func (s *state) hvscEditor(p *sidPainter, r image.Rectangle) {
 		h.focusSearch = false
 		gtx.Execute(key.FocusCmd{Tag: &h.search})
 	}
-	p.fill(r, tok().Chrome)
-	p.frame(r, tok().Selection)
+	// A field of the shared look: a rounded box, the accent border while it
+	// has the keyboard.
+	focused := u.hasFocus && u.focusID == "search" || gtx.Focused(&h.search)
+	edge := tok().Border
+	if focused {
+		edge = tok().Accent
+	}
+	rad := gtx.Dp(theme.RadiusCard - 2)
+	kit.FillRRect(gtx.Ops, r, rad, edge)
+	kit.FillRRect(gtx.Ops, r.Inset(1), max(rad-1, 0), tok().Chrome)
 	u.ctls = append(u.ctls, sidCtl{id: "search", r: r, act: func() { h.focusSearch = true }})
 	if u.hasFocus && u.focusID == "search" {
-		p.frame(r.Inset(-1), tok().Accent)
 		h.focusSearch = true
 		u.focusID = ""
 	}

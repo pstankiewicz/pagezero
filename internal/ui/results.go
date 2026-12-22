@@ -39,8 +39,9 @@ type resultTabs struct {
 	// where the tabs were drawn (area coordinates), for tests.
 	tabs, close [resultKinds]btnState
 	rects       [resultKinds]image.Rectangle
-	tabH        int // the height of the tab row; 0 with fewer than two tabs
-	yOff        int // the area's offset in the stack of bottom panels
+	closeR      [resultKinds]image.Rectangle // the close button of each tab, in tab row coordinates
+	tabH        int                          // the height of the tab row; 0 with fewer than two tabs
+	yOff        int                          // the area's offset in the stack of bottom panels
 	// inTabs is set while the active panel is drawn under the tab row: the
 	// tab's close button stands for the panel's own, which is not drawn.
 	inTabs bool
@@ -286,6 +287,7 @@ func (s *state) layoutResultTabs(gtx layout.Context, width int) {
 		}
 		s.drawText(gtx, image.Pt(rect.Min.X+gtx.Dp(10), cy-s.textH(gtx, dockChromeSp)/2), name, dockChromeSp, fg, max(tw-gtx.Dp(14)-xs, 1))
 		xr := image.Rect(rect.Max.X-xs, rect.Min.Y, rect.Max.X, rect.Max.Y)
+		r.closeR[k] = xr
 		if s.btn(gtx, &r.close[k], xr, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("btn_close"), tipAbove: true}) {
 			s.closeResult(k)
 			gtx.Execute(op.InvalidateCmd{})

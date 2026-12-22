@@ -275,7 +275,13 @@ func (s *state) sidPlaybackCard(p *sidPainter, g sidCardGeo, top int, sess *sidp
 	ix := g.x0 + cw
 	right := g.x0 + g.w
 	st := sess.State()
-	h := p.gtx.Dp(3) + 7*rh + cpad
+	rows := 7
+	_, _, lenKnown := sess.Length()
+	setHVSC := !lenKnown && s.ctl.HVSCPath() == "" // the length line gets a button
+	if setHVSC {
+		rows++
+	}
+	h := p.gtx.Dp(3) + rows*rh + cpad
 	y := p.card(image.Rect(g.x0, top, right, top+h), s.tr.T("sid_sec_playback"))
 	x := ix
 	playIc, playTip := icons.Play, s.tr.T("sid_play")
@@ -339,6 +345,12 @@ func (s *state) sidPlaybackCard(p *sidPainter, g sidCardGeo, top int, sess *sidp
 	}
 	p.text(ix, y, g.w-2*cw, ls, tok().TextSecondary)
 	y += rh
+	// Without a Songlengths database (it comes with the HVSC folder), offer to
+	// set the folder: the HVSC tab has the chooser.
+	if setHVSC {
+		p.button("lenhvsc", ix, y, s.tr.T("sid_len_set_hvsc"), false, func() { s.sidSetTab(sidTabHVSC) })
+		y += rh
+	}
 
 	// The loop of a fragment.
 	from, to, on := sess.LoopPoints()

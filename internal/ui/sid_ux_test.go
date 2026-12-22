@@ -65,3 +65,28 @@ func TestSIDSegmentedControls(t *testing.T) {
 		t.Fatal("stop")
 	}
 }
+
+// A tune with no Songlengths database (no HVSC folder set) gets a button on
+// the playback card that goes to the HVSC tab, where the folder is chosen.
+func TestSIDLengthUnknownOffersHVSCFolder(t *testing.T) {
+	r := newSIDRig(t)
+	u := &r.s.sid
+	*r.hvsc = ""
+	tune := writeTune(t, t.TempDir(), "Synthetic.sid", uiSID("Synthetic Tune", "A. Tester", 1))
+	r.s.openPath(tune)
+	r.waitSID("the tune", func() bool { return u.sess != nil && u.sess.Snapshot().Frame > 5 })
+	r.frame()
+	r.frame()
+	found := false
+	for _, c := range u.ctls {
+		found = found || c.id == "lenhvsc"
+	}
+	if !found {
+		t.Fatal("no button next to the unknown length")
+	}
+	r.clickCtl("lenhvsc")
+	r.frame()
+	if u.tab != sidTabHVSC {
+		t.Fatalf("tab %v, want the HVSC tab", u.tab)
+	}
+}
