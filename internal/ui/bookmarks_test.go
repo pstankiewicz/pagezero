@@ -162,7 +162,7 @@ func TestBookmarkPanelEmptyListAndNarrow(t *testing.T) {
 		if h.s.keymap.Shortcut(ide.CmdEditToggleBookmark) == "" {
 			t.Fatal("no key")
 		}
-		if !strings.Contains(all, h.s.keymap.Shortcut(ide.CmdEditToggleBookmark)) {
+		if !strings.Contains(all, spaceKeyGlyphs(h.s.keymap.Shortcut(ide.CmdEditToggleBookmark))) {
 			t.Errorf("%s: the empty state does not name the key (%s): %q", lang, want, all)
 		}
 		h.atLine(2)
