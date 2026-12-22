@@ -146,10 +146,10 @@ type problemsPanel struct {
 	// tooltip with the command name and its key shows after tipDelay.
 	hoverToggle bool
 	// hoverRow is the row under the pointer plus one, or 0.
-	hoverRow int
-	hoverSince  time.Time
-	rowH        int
-	headerH     int
+	hoverRow   int
+	hoverSince time.Time
+	rowH       int
+	headerH    int
 }
 
 func (p *problemsPanel) init() { p.activated = -1 }

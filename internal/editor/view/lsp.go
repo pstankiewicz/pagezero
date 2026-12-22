@@ -386,6 +386,11 @@ func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, te
 	adv := int(e.advance) / 64
 	pad := gtx.Dp(6)
 	w := min(cols*adv+2*pad, textW-e.gutterW)
+	// The text gets the columns the box really has; a longer row ends with
+	// an ellipsis instead of running under the edge.
+	if adv > 0 {
+		cols = max(min(cols, (w-2*pad)/adv), 1)
+	}
 	h := n * e.lineH
 	x := e.gutterW + int(e.colX(e.displayCol(c.anchor)))
 	if e.wrap.on && aok {
@@ -407,12 +412,11 @@ func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, te
 		if c.top+i == c.sel {
 			paint.FillShape(gtx.Ops, e.Style.Selection, clip.Rect{Min: image.Pt(x, ry), Max: image.Pt(x+w, ry+e.lineH)}.Op())
 		}
-		e.drawText(tgtx, label, clipRunes(it.Label, cols), float32(x+pad), ry, text)
-		if it.Detail != "" {
-			used := utf8.RuneCountInString(clipRunes(it.Label, cols)) + 2
-			if used < cols {
-				e.drawText(tgtx, label, clipRunes(it.Detail, cols-used), float32(x+pad+used*adv), ry, dim)
-			}
+		lbl, det := fitCompletionRow(it.Label, it.Detail, cols)
+		e.drawText(tgtx, label, lbl, float32(x+pad), ry, text)
+		if det != "" {
+			used := utf8.RuneCountInString(lbl) + 2
+			e.drawText(tgtx, label, det, float32(x+pad+used*adv), ry, dim)
 		}
 	}
 }
@@ -427,4 +431,32 @@ func clipRunes(s string, n int) string {
 	}
 	r := []rune(s)
 	return string(r[:max(n-1, 0)]) + "…"
+}
+
+// fitCompletionRow fits a label and its detail into cols columns (two
+// columns apart). What does not fit ends with an ellipsis. The detail keeps
+// a share: when both are too long it gets at most a third of the columns but
+// never less than what the label leaves, so a long label does not push the
+// detail out; a detail that would get fewer than four columns is dropped.
+func fitCompletionRow(label, detail string, cols int) (string, string) {
+	lw := utf8.RuneCountInString(label)
+	if detail == "" {
+		return clipRunes(label, cols), ""
+	}
+	dw := utf8.RuneCountInString(detail)
+	if lw+2+dw <= cols {
+		return label, detail
+	}
+	// The label first, up to what leaves the detail its share.
+	share := min(dw, max(cols/3, 4))
+	lroom := cols - 2 - share
+	if lw <= lroom || lroom < 4 {
+		// The label fits whole (the detail takes the rest), or the room is
+		// too small to share: the label alone.
+		if lw <= lroom {
+			return label, clipRunes(detail, cols-lw-2)
+		}
+		return clipRunes(label, cols), ""
+	}
+	return clipRunes(label, lroom), clipRunes(detail, share)
 }
