@@ -90,13 +90,28 @@ func TestRenameKeyIsOnlyLiveInTheEditor(t *testing.T) {
 		}
 		return false
 	}
-	if !has(h.s.filters) || has(h.s.filtersNoRename) {
-		t.Fatalf("F2 in the filters: with %v, without %v", has(h.s.filters), has(h.s.filtersNoRename))
+	gtx := layout.Context{Source: h.router.Source()}
+	h.s.focus = true
+	h.frame()
+	h.frame()
+	if o := h.s.focusedKeyOwner(gtx); o != nil && !has(h.s.withoutOwnedKeys(h.s.filters, o)) || !has(h.s.filters) {
+		t.Fatal("F2 is not the window's while the editor has the keyboard")
 	}
 	h.s.exp.focusReq = true
 	h.frame()
-	if h.s.renameKeyLive(layout.Context{Source: h.router.Source()}) {
+	o := h.s.focusedKeyOwner(gtx)
+	if o == nil || has(h.s.withoutOwnedKeys(h.s.filters, o)) {
 		t.Error("F2 belongs to the window while the tree has the keyboard")
+	}
+	// Nothing focused: Rename Symbol has no caret to act on.
+	h.s.focus = false
+	gtx.Execute(key.FocusCmd{})
+	h.frame()
+	if gtx.Source.Focused(&h.s.exp.tag) || gtx.Source.Focused(h.s.ed) {
+		t.Fatal("the focus was not cleared")
+	}
+	if o := h.s.focusedKeyOwner(gtx); o == nil || has(h.s.withoutOwnedKeys(h.s.filters, o)) {
+		t.Error("F2 belongs to the window while nothing has the keyboard")
 	}
 }
 

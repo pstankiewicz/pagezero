@@ -921,24 +921,9 @@ func emuTakes(kf key.Filter) bool {
 	return kf.Required&^emuKeyMods == 0
 }
 
-// withoutEmuKeys drops the keys the C64 takes from the window's key filters
-// while the emulator screen has the keyboard. Key events go to the first
-// handler whose filter matches and the window reads before the panel is laid
-// out, so without this the window's F1 (help), F5 (debug), F12 (Go to
-// Definition) and the other keys of the IDE would take the key from the C64.
-// Cmd shortcuts on a Mac and Ctrl shortcuts elsewhere stay with the IDE.
-func (s *state) withoutEmuKeys(gtx layout.Context, fs []event.Filter) []event.Filter {
-	if !s.emu.visible || !gtx.Source.Focused(&s.emu.tag) {
-		return fs
-	}
-	out := make([]event.Filter, 0, len(fs))
-	for _, f := range fs {
-		if kf, ok := f.(key.Filter); ok && emuTakes(kf) {
-			continue
-		}
-		out = append(out, f)
-	}
-	return out
+// emuHasKeys says the C64 screen has the keyboard.
+func (s *state) emuHasKeys(gtx layout.Context) bool {
+	return s.emu.visible && gtx.Source.Focused(&s.emu.tag)
 }
 
 func (s *state) emuFilters() []event.Filter {

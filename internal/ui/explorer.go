@@ -1208,14 +1208,7 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		e.focusReq = false
 		gtx.Execute(key.FocusCmd{Tag: &e.tag})
 	}
-	fs := []event.Filter{}
-	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn,
-		key.NameEnter, key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown, key.NameF2, key.NameEscape, key.NameSpace} {
-		fs = append(fs, key.Filter{Focus: &e.tag, Name: n})
-	}
-	fs = append(fs, key.Filter{Focus: &e.tag, Name: key.NameDeleteForward},
-		key.Filter{Focus: &e.tag, Name: key.NameDeleteBackward, Required: key.ModShortcut},
-		key.FocusFilter{Target: &e.tag})
+	fs := e.keyFilters()
 	focused := gtx.Source.Focused(&e.tag)
 	for {
 		ev, ok := gtx.Event(fs...)
@@ -1399,4 +1392,16 @@ func (s *state) sidebarWidthPx(gtx layout.Context) int {
 	}
 	w := gtx.Dp(unit.Dp(s.exp.width))
 	return min(max(w, gtx.Dp(expMinW)), max(gtx.Constraints.Max.X/2, gtx.Dp(expMinW)))
+}
+
+// keyFilters are the keys the tree reads.
+func (e *projectTree) keyFilters() []event.Filter {
+	fs := []event.Filter{}
+	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn,
+		key.NameEnter, key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown, key.NameF2, key.NameEscape, key.NameSpace} {
+		fs = append(fs, key.Filter{Focus: &e.tag, Name: n})
+	}
+	return append(fs, key.Filter{Focus: &e.tag, Name: key.NameDeleteForward},
+		key.Filter{Focus: &e.tag, Name: key.NameDeleteBackward, Required: key.ModShortcut},
+		key.FocusFilter{Target: &e.tag})
 }

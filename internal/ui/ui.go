@@ -216,9 +216,13 @@ type state struct {
 
 	wake    func() // asks for a new frame; safe from any goroutine
 	filters []event.Filter
-	// filtersNoRename is filters without the keys of Rename Symbol.
-	filtersNoRename []event.Filter
-	disp            ide.Dispatcher
+	// editorOnlyKeys are the keys of editorOnlyCmds (see keyowner.go).
+	editorOnlyKeys []ide.Binding
+	// keyOwn and keyFsBuf back focusedKeyOwner and withoutOwnedKeys, so
+	// a frame allocates nothing for them.
+	keyOwn   notEditorKeys
+	keyFsBuf []event.Filter
+	disp     ide.Dispatcher
 
 	// The project. wsCh delivers the result of ide.Discover, which runs off
 	// the UI goroutine; until then wsLoaded is false.

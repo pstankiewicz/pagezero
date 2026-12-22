@@ -684,6 +684,9 @@ func (s *state) focusMenuBar() {
 	if s.nm.on() {
 		return // the menu bar is the system's
 	}
+	if s.dialogOpen() || s.pal.open {
+		return // the keyboard stays in the dialog
+	}
 	if m.hot >= 0 || m.pop != nil {
 		s.closeMenus()
 		return
@@ -894,10 +897,15 @@ func (s *state) menuKey(name key.Name) {
 	}
 }
 
-// altKeys turns a tap of the Alt key into focusing the menu bar. It is for
-// Windows and Linux; on macOS Option types characters.
-func (s *state) altKeys(ke key.Event) bool {
-	if runtime.GOOS == "darwin" {
+// altTapsMenu is whether a tap of Alt focuses the menu bar: on Windows and
+// Linux; on macOS Option types characters. Tests set it.
+var altTapsMenu = runtime.GOOS != "darwin"
+
+// altKeys turns a tap of the Alt key into focusing the menu bar when focus
+// is true (no dialog, palette or C64 screen has the keyboard). It takes the
+// Alt key either way.
+func (s *state) altKeys(ke key.Event, focus bool) bool {
+	if !altTapsMenu {
 		return false
 	}
 	m := &s.menu
@@ -909,7 +917,7 @@ func (s *state) altKeys(ke key.Event) bool {
 	case ke.Name == key.NameAlt && ke.State == key.Release:
 		was := m.altDown
 		m.altDown = false
-		if was {
+		if was && focus {
 			s.focusMenuBar()
 		}
 		return true

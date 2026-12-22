@@ -405,17 +405,7 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 	fs := []event.Filter{
 		pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
-	// Every tab can hold the keyboard (a panel command moves it here); Escape
-	// and Tab give it back to the editor (ux-principles 6.1, 6.2).
-	fs = append(fs, key.FocusFilter{Target: &d.tag},
-		key.Filter{Focus: &d.tag, Name: key.NameEscape},
-		key.Filter{Focus: &d.tag, Name: key.NameTab, Optional: key.ModShift})
-	if d.tab == tabSnapshots {
-		fs = append(fs,
-			key.Filter{Focus: &d.tag, Name: key.NameF2, Optional: key.ModShift},
-			key.Filter{Focus: &d.tag, Name: key.NameDeleteForward},
-			key.Filter{Focus: &d.tag, Name: key.NameDeleteBackward})
-	}
+	fs = append(fs, d.keyFilters()...)
 	if d.focusReq {
 		// A tag can only be given the focus once it has been seen with a
 		// filter in a frame, so it is asked for until it has it, for a few
@@ -426,48 +416,6 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 		} else {
 			gtx.Execute(key.FocusCmd{Tag: &d.tag})
 			gtx.Execute(op.InvalidateCmd{})
-		}
-	}
-	if d.listTab() || d.tab == tabSnapshots {
-		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter,
-			key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
-			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
-		}
-	}
-	// The keys of single tabs: Space acts like Enter where Enter toggles,
-	// Delete removes a point or a watch, M marks a disassembly row.
-	switch d.tab {
-	case tabPoints, tabIO:
-		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameSpace})
-	case tabSID, tabGfx:
-		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
-			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
-		}
-	case tabRegs:
-		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow,
-			key.NameHome, key.NameEnd, key.NameReturn, key.NameEnter, key.NameSpace} {
-			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
-		}
-	}
-	switch d.tab {
-	case tabPoints, tabWatch, tabVariables:
-		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameDeleteForward}, key.Filter{Focus: &d.tag, Name: key.NameDeleteBackward})
-	case tabDisasm:
-		fs = append(fs, key.Filter{Focus: &d.tag, Name: "M"})
-	}
-	if d.tab == tabTimeline {
-		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter} {
-			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
-		}
-	}
-	if d.hjkl {
-		for _, n := range []key.Name{"H", "J", "K", "L"} {
-			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
-		}
-	}
-	if d.tab == tabMemory {
-		for _, n := range []key.Name{key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
-			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
 		}
 	}
 	for {
@@ -793,4 +741,62 @@ func (s *state) layoutPrompt(pp *dockPainter, gtx layout.Context, y, width int) 
 	ed.Font = view.MonoFont
 	ed.Color = tok().Text
 	kit.LineEditor(gtx, s.th, ed, image.Rect(0, 0, max(width-lw-gtx.Dp(16), 10), d.rowH), 0)
+}
+
+// keyFilters are the keys the dock reads in its current tab.
+func (d *debugUI) keyFilters() []event.Filter {
+	// Every tab can hold the keyboard (a panel command moves it here); Escape
+	// and Tab give it back to the editor (ux-principles 6.1, 6.2).
+	fs := []event.Filter{key.FocusFilter{Target: &d.tag},
+		key.Filter{Focus: &d.tag, Name: key.NameEscape},
+		key.Filter{Focus: &d.tag, Name: key.NameTab, Optional: key.ModShift}}
+	if d.tab == tabSnapshots {
+		fs = append(fs,
+			key.Filter{Focus: &d.tag, Name: key.NameF2, Optional: key.ModShift},
+			key.Filter{Focus: &d.tag, Name: key.NameDeleteForward},
+			key.Filter{Focus: &d.tag, Name: key.NameDeleteBackward})
+	}
+	if d.listTab() || d.tab == tabSnapshots {
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter,
+			key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	}
+	// The keys of single tabs: Space acts like Enter where Enter toggles,
+	// Delete removes a point or a watch, M marks a disassembly row.
+	switch d.tab {
+	case tabPoints, tabIO:
+		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameSpace})
+	case tabSID, tabGfx:
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	case tabRegs:
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow,
+			key.NameHome, key.NameEnd, key.NameReturn, key.NameEnter, key.NameSpace} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	}
+	switch d.tab {
+	case tabPoints, tabWatch, tabVariables:
+		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameDeleteForward}, key.Filter{Focus: &d.tag, Name: key.NameDeleteBackward})
+	case tabDisasm:
+		fs = append(fs, key.Filter{Focus: &d.tag, Name: "M"})
+	}
+	if d.tab == tabTimeline {
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	}
+	if d.hjkl {
+		for _, n := range []key.Name{"H", "J", "K", "L"} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	}
+	if d.tab == tabMemory {
+		for _, n := range []key.Name{key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	}
+	return fs
 }
