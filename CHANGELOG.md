@@ -69,6 +69,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Memory map: the empty-state message wraps over two lines instead of ending in an ellipsis in a narrow panel.
 - Tutorial: the buttons wrap onto a second row in a narrow panel (no more clipped "Wszystkie samouczki"); a goal ends with a full stop before "Zakończ wiersz klawiszem Enter".
 - Examples in Polish: the README section captions are Polish ("Czego uczy", "Do wypróbowania") and a line says the README text is in English.
+- Flow view: a node's info reads "Linia 50, Bajty 18, cykle 28" (comma between the line and the size).
 
 ## [1.7.0] - 2026-12-22
 

@@ -690,7 +690,11 @@ func (s *state) flowNode(gtx layout.Context, id int, r image.Rectangle) {
 		info = s.tr.TF("flow_node_size", map[string]any{"Bytes": n.Bytes, "Cycles": n.Cycles})
 	}
 	if n.HasRaster {
-		info = s.tr.TF("flow_node_line", map[string]any{"Line": n.Raster}) + " " + info
+		ln := s.tr.TF("flow_node_line", map[string]any{"Line": n.Raster})
+		if info != "" {
+			ln += ", "
+		}
+		info = ln + info
 	}
 	s.drawText(gtx, image.Pt(x, yy), info, sp, dim, w)
 	_ = g
