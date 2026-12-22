@@ -314,7 +314,12 @@ func (s *state) layoutBinTab(gtx layout.Context, t *binTab, focused bool) layout
 	sp := unit.Sp(13)
 	rowH := s.textH(gtx, sp)
 	cw := s.monoCharW(gtx, sp)
-	t.rows = max((size.Y-rowH)/rowH-0, 1)
+	// The hex view has a second header row: the byte column numbers.
+	hx := 0
+	if !t.disasm {
+		hx = rowH
+	}
+	t.rows = max((size.Y-rowH-hx)/rowH-0, 1)
 
 	if focused && s.binReq {
 		if gtx.Focused(&t.tag) {
@@ -330,7 +335,7 @@ func (s *state) layoutBinTab(gtx layout.Context, t *binTab, focused bool) layout
 	t.reveal()
 
 	// Pointer: click moves the cursor, the wheel scrolls.
-	bodyR := image.Rect(0, rowH, size.X, size.Y)
+	bodyR := image.Rect(0, rowH+hx, size.X, size.Y)
 	for _, pe := range areaS(gtx, &t.body, bodyR, pointer.Press|pointer.Scroll, pointer.CursorText, sem{role: roleEdit, label: t.title()}) {
 		switch pe.Kind {
 		case pointer.Scroll:
@@ -377,9 +382,13 @@ func (s *state) layoutBinTab(gtx layout.Context, t *binTab, focused bool) layout
 	}
 	s.drawText(gtx, image.Pt(gtx.Dp(8), 0), hdr+"   "+strings.Join(s.binStatus(t), "  |  "), sp, tok().TextSecondary, hdrW)
 
+	if hx > 0 {
+		s.monoText(gtx, image.Pt(gtx.Dp(8), rowH), hexColumnHeader(s.tr.T("hex_col_text")), sp, tok().TextSecondary, size.X)
+		fill(gtx, image.Rect(0, rowH+hx-1, size.X, rowH+hx), tok().Border)
+	}
 	lines := t.lineCount()
 	for r := 0; r < t.rows && t.top+r < lines; r++ {
-		y := rowH + r*rowH
+		y := rowH + hx + r*rowH
 		idx := t.top + r
 		if t.disasm {
 			s.drawDisasmRow(gtx, t, idx, y, rowH, cw, sp, size.X)
@@ -388,9 +397,26 @@ func (s *state) layoutBinTab(gtx layout.Context, t *binTab, focused bool) layout
 		}
 	}
 	if !t.disasm && t.gfx != tools.GfxOff {
-		s.drawGfxPane(gtx, t, image.Rect(gtx.Dp(8)+78*cw+gtx.Dp(12), rowH, size.X, size.Y))
+		s.drawGfxPane(gtx, t, image.Rect(gtx.Dp(8)+78*cw+gtx.Dp(12), rowH+hx, size.X, size.Y))
 	}
 	return layout.Dimensions{Size: size}
+}
+
+// hexColumnHeader is the line over the hex rows: the byte numbers 00 to 0F
+// above their columns (laid out like tools.HexDoc.Row) and the name of the
+// text column.
+func hexColumnHeader(text string) string {
+	var b strings.Builder
+	b.WriteString("        ")
+	for i := 0; i < 16; i++ {
+		b.WriteString(fmt.Sprintf("%02X ", i))
+		if i == 7 {
+			b.WriteByte(' ')
+		}
+	}
+	b.WriteByte(' ')
+	b.WriteString(text)
+	return b.String()
 }
 
 func sign(f float32) float32 {

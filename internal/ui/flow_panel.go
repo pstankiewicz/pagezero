@@ -761,12 +761,12 @@ func (s *state) flowLane(gtx layout.Context) {
 	head := s.tr.TF("flow_lane_title", map[string]any{"Timing": tm.Name, "Lines": s.plural("flow_lane_lines", tm.Lines)})
 	spb := image.Rect(r.Max.X-pad-gtx.Dp(74), r.Min.Y+pad, r.Max.X-pad, r.Min.Y+pad+gtx.Dp(22))
 	if spb.Min.X > r.Min.X+gtx.Dp(70) {
-		if s.btn(gtx, &f.timingBtn, spb, btnSpec{label: s.tr.T("flow_timing_toggle"), variant: kit.Ghost, size: kit.Small, tip: s.tr.T("flow_timing_tip")}) {
+		if s.btn(gtx, &f.timingBtn, spb, btnSpec{label: s.tr.T("flow_timing_toggle"), variant: kit.Toggle, on: f.ntsc, size: kit.Small, tip: s.tr.T("flow_timing_tip")}) {
 			f.ntsc = !f.ntsc
 		}
 	}
 	lh := s.textH(gtx, unit.Sp(11))
-	s.drawText(gtx, image.Pt(r.Min.X+pad, r.Min.Y+pad+s.vcenter(gtx, unit.Sp(11), gtx.Dp(22))), head, unit.Sp(11), t.Text, max(spb.Min.X-r.Min.X-pad, 0))
+	s.drawText(gtx, image.Pt(r.Min.X+pad, r.Min.Y+pad+s.vcenter(gtx, unit.Sp(11), gtx.Dp(22))), head, unit.Sp(11), t.Text, max(spb.Min.X-r.Min.X-2*pad, 0))
 	g.texts = append(g.texts, head)
 	top := r.Min.Y + pad + gtx.Dp(26)
 	bot := r.Max.Y - pad

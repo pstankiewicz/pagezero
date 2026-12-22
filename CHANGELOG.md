@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Hex view: a header line numbers the byte columns 00 to 0F and names the text column.
+- Flow view: the PAL/NTSC button of the line timeline shows a pressed state while NTSC is on and keeps a gap from the timing title.
+- Debugger: the Computer and Drive 8 buttons have tooltips ("Debug the computer's CPU", "Debug the disk drive's own CPU"), and the Memory tab's Type bytes button says "Type hex bytes at the cursor address".
+- Tile/map editor: the "Map size" and "Tile size" fields have tooltips on their names that say what to type (width x height, for example 40x25) and that Enter applies it.
 - Find bar under the result tabs: the tab's X is a stop of the Tab ring, so the keyboard reaches a close action (Enter closes the bar); the focus frame shows on the X.
 - SID player: when the length is unknown and no HVSC folder is set, the Playback card has a "Set HVSC folder" button that opens the HVSC tab (the Songlengths database comes with that folder; nothing is downloaded).
 - SID player, HVSC tab: the search field and the tune list are rounded boxes of the shared look (the field has the accent border while typing), like the cards and buttons of the Player tab.

@@ -46,6 +46,7 @@ type dbgItem struct {
 	sep     bool   // a separator before it
 	keep    bool   // keeps its label in a narrow window
 	why     string // says in the tooltip why a disabled button is disabled
+	tip     string // more for the tooltip, after the name
 	act     func()
 }
 
@@ -132,7 +133,7 @@ func (s *state) debugBarItems() []dbgItem {
 			}
 			out = append(out, dbgItem{
 				id: "target" + string(rune('0'+u/8)) + string(rune('0'+u%8)), icon: icon, cmd: ide.CmdDebugSwitchTarget,
-				label: s.targetName(u), enabled: stopped, on: u == cur, sep: i == 0, keep: true,
+				label: s.targetName(u), tip: s.targetTip(u), enabled: stopped, on: u == cur, sep: i == 0, keep: true,
 				act: func() { s.chooseDebugTarget(u) },
 			})
 		}
@@ -162,6 +163,9 @@ func (s *state) dbgSpec(it dbgItem, labels bool) btnSpec {
 	b := btnSpec{
 		icon: it.icon, variant: kit.Ghost, size: kit.Small, cmd: it.cmd, off: !it.enabled,
 		tip: s.debugBarName(it), tipAbove: false,
+	}
+	if it.tip != "" {
+		b.tip += ": " + it.tip
 	}
 	if !it.enabled && it.why != "" {
 		b.tip += ": " + it.why

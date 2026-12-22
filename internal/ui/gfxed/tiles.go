@@ -1840,7 +1840,7 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, r image.
 	}
 	lw := e.textW(gtx, th, e.tr.T("gfx_tm_map_size"), ctlSp) + gtx.Dp(8)
 	next(lw + gtx.Dp(90))
-	e.field(gtx, th, x, x+lw+gtx.Dp(90), y, h, e.tr.T("gfx_tm_map_size"), &t.sizeEd, e.tr.T("gfx_tm_map_size_hint"))
+	e.fieldTip(gtx, th, x, x+lw+gtx.Dp(90), y, h, e.tr.T("gfx_tm_map_size"), &t.sizeEd, e.tr.T("gfx_tm_map_size_hint"), "tmsize", e.tr.T("gfx_tm_map_size_tip"))
 	x += lw + gtx.Dp(90) + gap
 	if !tm.TileSystem() {
 		return y + h
@@ -1868,7 +1868,7 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, r image.
 	}
 	lw = e.textW(gtx, th, e.tr.T("gfx_tm_tile_size"), ctlSp) + gtx.Dp(8)
 	next(lw + gtx.Dp(70))
-	e.field(gtx, th, x, x+lw+gtx.Dp(70), y, h, e.tr.T("gfx_tm_tile_size"), &t.tsizeEd, e.tr.T("gfx_tm_map_size_hint"))
+	e.fieldTip(gtx, th, x, x+lw+gtx.Dp(70), y, h, e.tr.T("gfx_tm_tile_size"), &t.tsizeEd, e.tr.T("gfx_tm_map_size_hint"), "ttsize", e.tr.T("gfx_tm_tile_size_tip"))
 	return y + h
 }
 
