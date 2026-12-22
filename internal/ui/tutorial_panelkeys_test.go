@@ -93,7 +93,11 @@ func TestTutorialsPanelEnterStartsAndButtonsAreStops(t *testing.T) {
 	if s.tut.run == nil {
 		t.Fatalf("not started: %q", s.status)
 	}
-	h.frame()
+	// beginTutorial opens the folder; that load runs off the UI goroutine and
+	// takes the focus when it lands, so wait for it before the panel is used.
+	h.waitFor("the tutorial folder", func() bool {
+		return s.wsCh == nil && s.wsLoaded && (s.exp.root == nil || s.exp.root.loaded)
+	})
 	s.runCommand(ide.CmdHelpTutorials)
 	for range 4 {
 		h.frame()
