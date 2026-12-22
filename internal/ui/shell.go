@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -370,45 +369,20 @@ func (s *state) reloadKeymap() {
 
 // ---- keys ----
 
-// setFilters builds the key filters of the keymap, with and without the
-// keys of Rename Symbol.
+// setFilters builds the key filters of the keymap and notes the keys of the
+// editor-only commands (see focusedKeyOwner).
 func (s *state) setFilters() {
 	s.filters = s.keymap.Filters()
-	s.filtersNoRename = s.filters
-	keys := s.keymap.Keys(ide.CmdEditRename)
-	if len(keys) == 0 {
-		return
+	s.editorOnlyKeys = nil
+	for _, c := range editorOnlyCmds {
+		s.editorOnlyKeys = append(s.editorOnlyKeys, s.keymap.Keys(c)...)
 	}
-	out := make([]event.Filter, 0, len(s.filters))
-	for _, f := range s.filters {
-		kf, ok := f.(key.Filter)
-		skip := false
-		for _, b := range keys {
-			skip = skip || ok && kf.Name == b.Name && kf.Required == b.Modifiers
-		}
-		if !skip {
-			out = append(out, f)
-		}
-	}
-	s.filtersNoRename = out
-}
-
-// renameKeyLive says the keys of Rename Symbol (F2) are the window's: a code
-// editor has the keyboard. In the file tree, the hex and disk views and the
-// graphics editors the same key is their own (rename the file, the picture).
-func (s *state) renameKeyLive(gtx layout.Context) bool {
-	t := s.fgroup().cur()
-	return t != nil && t.od != nil && t.ed != nil && gtx.Source.Focused(t.ed)
 }
 
 // handleKeys runs the commands bound to keys, whoever has the focus.
 func (s *state) handleKeys(gtx layout.Context) {
 	s.trackUndoFocus(gtx)
 	fs := s.filters
-	if !s.renameKeyLive(gtx) {
-		fs = s.filtersNoRename
-	}
-	fs = s.withoutGfxKeys(gtx, fs)
 	if runtime.GOOS != "darwin" {
 		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})
@@ -426,7 +400,12 @@ func (s *state) handleKeys(gtx layout.Context) {
 		// them, so the window asks for Escape itself.
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameEscape})
 	}
-	fs = s.withoutEmuKeys(gtx, fs)
+	// The focused widget's own keys are left out (see keyowner.go): key
+	// events go to the first handler whose filter matches, and the window
+	// reads before the widgets are laid out.
+	if o := s.focusedKeyOwner(gtx); o != nil {
+		fs = s.withoutOwnedKeys(fs, o)
+	}
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -461,30 +440,6 @@ func (s *state) handleKeys(gtx layout.Context) {
 		// the handler says why it cannot do its work.
 		s.disp.Do(c)
 	}
-}
-
-// withoutGfxKeys drops from the window's key filters the keys a graphics
-// editor that has the focus takes itself (F8 steps through the marked cells
-// there; elsewhere it is Next Problem or Step Over). Key events go to the
-// first handler whose filter matches, and the window reads before the tabs
-// are laid out, so it would take them from the editor.
-func (s *state) withoutGfxKeys(gtx layout.Context, fs []event.Filter) []event.Filter {
-	t := s.fgroup().cur()
-	if t == nil || t.gt == nil {
-		return fs
-	}
-	v := t.view()
-	if !gtx.Source.Focused(v) || !v.OwnsKey(key.NameF8, 0) {
-		return fs
-	}
-	out := make([]event.Filter, 0, len(fs))
-	for _, f := range fs {
-		if kf, ok := f.(key.Filter); ok && v.OwnsKey(kf.Name, kf.Required) {
-			continue
-		}
-		out = append(out, f)
-	}
-	return out
 }
 
 // optionTypesOS is whether Option (Alt) with a key also types a character:

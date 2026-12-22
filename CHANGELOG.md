@@ -24,6 +24,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Git panel: staging, unstaging or discarding only some lines of a new file, and staging some lines of a deleted file, now works instead of failing with "does not fit the file any more". Restoring only part of a deleted file says to restore it as a whole.
 - Built-in emulator keys: while the C64 screen has the keyboard, F1 to F8 reach the C64 and no IDE command runs (F5 no longer starts Debug). C= is Alt on Windows and Linux (Ctrl stays the IDE key) and Ctrl on a Mac.
 - Built-in emulator: a ROM change in Settings applies at the next start without restarting PageZero; the panel shows no sound, unknown ROMs, drive 8 off and what drive 8 serves, no longer says "jammed" after Run, and a closed project's folder is taken out of drive 8.
+- JetBrains keymap: F2 renames again in the file tree, a disk image's directory, the Bookmarks panel and the Snapshots tab, and Shift+F2 edits a snapshot's note; the window's Next Problem took the key before. A list or view that uses a key of its own now always gets it while it has the keyboard.
 
 ## [1.6.0] - 2026-12-22
 
