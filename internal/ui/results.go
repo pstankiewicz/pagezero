@@ -40,8 +40,8 @@ type resultTabs struct {
 	tabs, close [resultKinds]btnState
 	rects       [resultKinds]image.Rectangle
 	closeR      [resultKinds]image.Rectangle // the close button of each tab, in tab row coordinates
-	tabH        int // the height of the tab row; 0 with fewer than two tabs
-	yOff        int // the area's offset in the stack of bottom panels
+	tabH        int                          // the height of the tab row; 0 with fewer than two tabs
+	yOff        int                          // the area's offset in the stack of bottom panels
 	// inTabs is set while the active panel is drawn under the tab row: the
 	// tab's close button stands for the panel's own, which is not drawn.
 	inTabs bool
