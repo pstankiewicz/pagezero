@@ -14,6 +14,7 @@ import (
 // users use as they are, and texts made of placeholders only. Any other
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
+	"emu_btn_reset": true, "emu_btn_warp": true,
 	"import_pair":   true,
 	"emu_joy_port1": true, "emu_joy_port2": true, "settings_run_target_vice": true,
 	"git_tag_show_title": true, "git_stash_dirty_pop_yes": true,

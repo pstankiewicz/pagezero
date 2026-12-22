@@ -316,6 +316,8 @@ type state struct {
 	// lastDescribed is the text the controller's status last gave while a
 	// debug session ran; see sameDebugText.
 	lastDescribed string
+	// tabMsg is the status text set by tabStatus, dropped on a tab switch.
+	tabMsg string
 	// probCols caches the character columns of problems in files that are
 	// not open; it is cleared when the problem list is replaced.
 	probCols map[problemColKey]int

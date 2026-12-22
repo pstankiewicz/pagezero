@@ -269,6 +269,21 @@ func (s *state) viewFor(od *openDoc) *view.Editor {
 	return od.ed
 }
 
+// tabStatus is a status message about the tab that is shown now (what an
+// import or a conversion did): it goes when another tab is shown, so it does
+// not read as a message about that one (audit 60c, B4).
+func (s *state) tabStatus(text string) {
+	s.status, s.tabMsg = text, text
+}
+
+// dropTabStatus clears the message of tabStatus if it is still the status.
+func (s *state) dropTabStatus() {
+	if s.tabMsg != "" && s.status == s.tabMsg {
+		s.status = ""
+	}
+	s.tabMsg = ""
+}
+
 // activate makes tab i the shown tab of g and focuses g.
 func (s *state) activate(g *group, i int) {
 	if i < 0 || i >= len(g.tabs) {
@@ -276,6 +291,9 @@ func (s *state) activate(g *group, i int) {
 	}
 	if g.active != i || s.gfx.imp != nil {
 		s.gfx.imp = nil
+	}
+	if g.active != i {
+		s.dropTabStatus()
 	}
 	g.active = i
 	if !s.mruWalking {

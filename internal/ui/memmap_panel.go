@@ -19,6 +19,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/editor/view"
+	"pagezero/internal/ide"
 	"pagezero/internal/memmap"
 )
 
@@ -290,6 +291,9 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 
 	if m == nil {
 		msg := s.tr.T("memmap_no_build")
+		if s.ctl.Status().Kind == ide.KindBuildFailed {
+			msg = s.tr.T("memmap_build_failed")
+		}
 		mm.text(gtx, s.th, pad, barY, W-2*pad, msg, tok().TextSecondary)
 		mm.text(gtx, s.th, pad, infoY, W-2*pad, mm.note, tok().TextSecondary)
 		return layout.Dimensions{Size: size}

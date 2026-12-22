@@ -26,7 +26,7 @@ func (s *state) askExportPRG() {
 				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 				return
 			}
-			s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+			s.tabStatus(s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)}))
 			if note := v.PRGNote(); note != "" {
 				s.status += " " + note
 			}
@@ -55,7 +55,7 @@ func (s *state) askExportC() {
 				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 				return
 			}
-			s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+			s.tabStatus(s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)}))
 			s.gfxWritten(abs, true)
 		})
 	})
@@ -113,7 +113,7 @@ func (s *state) askExportAsm() {
 				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 				return
 			}
-			s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+			s.tabStatus(s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)}))
 			s.notifyWrittenWith(abs, true, s.includeLineActions(abs, d))
 		})
 	})
@@ -159,7 +159,7 @@ func (s *state) askExportBins() {
 				s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": s.osErrText(err)})
 				return
 			}
-			s.status = s.tr.TF("gfx_bins_exported", map[string]any{"Count": len(files), "Name": filepath.Base(files[0])})
+			s.tabStatus(s.tr.TF("gfx_bins_exported", map[string]any{"Count": len(files), "Name": filepath.Base(files[0])}))
 			s.gfxWritten(files[0], false)
 		})
 	})
@@ -302,7 +302,7 @@ func (s *state) askConvertFLI() {
 			}
 			ed.Name = strings.TrimSuffix(t.ed.Name, filepath.Ext(t.ed.Name)) + " " + o.name
 			s.addGfx(ed)
-			s.status = s.tr.TF("gfx_converted", map[string]any{"Mode": o.name, "N": len(bad)})
+			s.tabStatus(s.tr.TF("gfx_converted", map[string]any{"Mode": o.name, "N": len(bad)}))
 		}})
 	}
 	s.ask(s.tr.T("gfx_convert_ask"), "", btns, nil)

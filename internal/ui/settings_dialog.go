@@ -57,6 +57,7 @@ const (
 	setOpenFile // opens settings.toml in the editor
 	setLivePreview
 	setApplySave
+	setRewind   // record the timeline of a debug session for Step Back
 	setTrashAsk // ask before the explorer moves a file to the trash
 	setInlineVals
 	setHistory // keep local history
@@ -168,7 +169,7 @@ func settingsRows() []setRow {
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
 		r(setRunTarget), r(setKernalROM), r(setBasicROM), r(setCharROM),
-		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setLivePreview), r(setApplySave),
+		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setRewind), r(setLivePreview), r(setApplySave),
 		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
 		r(setUltHost), r(setUltPassword), r(setUltClear), r(setUltTimeout), r(setUltTest),
 		h("settings_cat_more"), r(setTrashAsk), r(setHistory), r(setToolsLink), r(setOpenFile),
@@ -553,6 +554,10 @@ func (s *state) settingsToggle(i int) {
 		v := !st.set.Debug.RaiseOnStop
 		patch = func(x *settings.Settings) { x.Debug.RaiseOnStop = v }
 		write = func() error { return settings.SetDebugRaiseOnStop(path, v) }
+	case setRewind:
+		v := !st.set.Debug.Rewind
+		patch = func(x *settings.Settings) { x.Debug.Rewind = v }
+		write = func() error { return settings.SetDebugRewind(path, v) }
 	case setVim:
 		s.setVim(!s.vim.on, true)
 	case setInlay:
@@ -685,6 +690,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_trash_ask")
 	case setHistory:
 		return s.tr.T("settings_history")
+	case setRewind:
+		return s.tr.T("settings_rewind")
 	case setLivePreview:
 		return s.tr.T("settings_live_preview")
 	case setApplySave:
@@ -813,6 +820,8 @@ func (s *state) settingsDesc(r setRow) string {
 		return s.tr.T("settings_desc_rom")
 	case setOpenFile:
 		return s.tr.T("settings_desc_open_file")
+	case setRewind:
+		return s.tr.T("settings_desc_rewind")
 	case setLivePreview:
 		return s.tr.T("settings_desc_live_preview")
 	case setApplySave:
@@ -904,6 +913,8 @@ func (s *state) settingsValue(r setRow) string {
 		return onOff(s.sess == nil || !s.sess.TrashNoAsk)
 	case setHistory:
 		return onOff(st.set.History.Enabled)
+	case setRewind:
+		return onOff(st.set.Debug.Rewind)
 	case setLivePreview:
 		return onOff(st.set.Debug.LivePreview)
 	case setApplySave:

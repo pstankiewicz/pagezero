@@ -22,6 +22,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Problems panel: a close button (X) at the top right, a real check box for "Tests only", an icon for each severity, and the header counts Info too. The Encyclopedia's Close is an X button like the other panels.
 - Completion popup: a small icon marks symbols and snippets; the word "snippet:" is gone from the detail.
 - Debugger values after a line are set further from the line's comment.
+### Changed
+
+- Built-in emulator panel: the toolbar has icons with labels like the debug bar (Run/Pause, Reset, Warp, Joystick, Disk image, Project folder), the ROM and drive notes wrap under it with an Open Settings button, and the toolbar shows a short "Keyboard: C64" badge while the long sentence stays in the status bar.
+- Settings has a Rewind switch under Debugger; the Rewind tab and the Step Back tooltip say how to turn rewind on, with an Open Settings button, instead of showing a config key.
+- Graphics editors: the zoom button reads "Zoom 17x", the palette button "Palette: Pepto", and counters read "Sprite 0, 3 in all" and "Frame 1 of 4". The import dialog rates the colour error in words and explains why the Text targets are off. The empty Breakpoints tab offers Add breakpoint at cursor.
+
+### Fixed
+
+- Sprite multiplexer list: rows over the limit are marked with a stripe and keep readable text in every theme.
+- Debugging: once the program is stopped, the status bar shows the stop reason, not the long "no start address" advice (which is now shorter).
+- Import and conversion messages in the graphics editors go away when you switch to another tab; the Memory map says when the last build failed; "1 song" is no longer "1 songs"; the charset editor names the character once.
 
 ## [1.7.0] - 2026-12-22
 
