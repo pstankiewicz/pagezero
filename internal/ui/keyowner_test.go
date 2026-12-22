@@ -4,9 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
+	"gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/layout"
 
 	"pagezero/internal/ide"
 )
@@ -232,4 +235,146 @@ func TestAltTapLeavesDialogsAndTheC64Alone(t *testing.T) {
 			t.Fatal("the screen lost the keyboard")
 		}
 	})
+}
+
+// chordMatches is the router's rule (keyFilterMatch in gio's io/input) for a
+// key filter and a press of name with mods.
+func chordMatches(f key.Filter, name key.Name, mods key.Modifiers) bool {
+	return (f.Name == "" || f.Name == name) && mods&f.Required == f.Required && mods&^(f.Required|f.Optional) == 0
+}
+
+// keyWidget is a focusable widget with the keys it reads, its owner and the
+// keys it reads but leaves to the window by design.
+type keyWidget struct {
+	name    string
+	filters []event.Filter
+	owner   keyOwner
+	passOn  func(key.Name, key.Modifiers) bool
+}
+
+// hexPassOn: the hex view reads the hex digits with the shortcut key too
+// but acts only on Cmd/Ctrl+E and F; Cmd+1, Cmd+A and the like stay the
+// window's.
+func hexPassOn(name key.Name, mods key.Modifiers) bool {
+	return mods == key.ModShortcut && len(name) == 1 && strings.Contains("0123456789ABCD", string(name))
+}
+
+// U57-R1: for every focusable widget and every key the window binds in every
+// preset, a key the widget reads is either owned by it (the window leaves it
+// out while the widget has the keyboard) or passed on to the window by
+// design. This is the class of F12 and F1 to F8 on the C64 screen, F3 in the
+// hex view and F2 in the file tree under the JetBrains keymap.
+func TestFocusedWidgetsOwnTheKeysTheyRead(t *testing.T) {
+	h, dir := binRig(t)
+	s := h.s
+	cs := filepath.Join(dir, "font.64c")
+	writeCharset(t, cs)
+	gt := openGfxTab(t, h, cs)
+	widgets := []keyWidget{
+		{name: "C64 screen", filters: s.emuFilters(), owner: emuKeyOwner{}, passOn: func(n key.Name, m key.Modifiers) bool {
+			return n == key.NameTab && m&key.ModCtrl != 0 // Ctrl+Tab switches tabs on a Mac (Ctrl is C= there)
+		}},
+		{name: "hex view", filters: binKeyFilters(&binTab{}), owner: &binTab{}, passOn: hexPassOn},
+		{name: "disk directory", filters: diskKeyFilters(&diskTab{}), owner: &diskTab{}},
+		{name: "file tree", filters: (&projectTree{}).keyFilters(), owner: &projectTree{}},
+		{name: "bookmarks", filters: (&bookmarksPanel{}).filters(), owner: &bookmarksPanel{}},
+		{name: "graphics editor", filters: gt.ed.KeyFilters(), owner: gfxKeyOwner{gt.ed}},
+	}
+	for tab := dockTab(0); tab < numTabs; tab++ {
+		d := &debugUI{tab: tab, hjkl: true}
+		widgets = append(widgets, keyWidget{name: "dock tab " + string(rune('A'+tab)), filters: d.keyFilters(), owner: d})
+	}
+	for _, preset := range []string{ide.PresetVSCode, ide.PresetJetBrains} {
+		usePreset(t, h, preset)
+		for _, w := range widgets {
+			own := &notEditorKeys{own: w.owner, s: s}
+			for _, wf := range s.filters {
+				kf := wf.(key.Filter)
+				for _, f := range w.filters {
+					ff, ok := f.(key.Filter)
+					if !ok || ff.Focus == nil || !chordMatches(ff, kf.Name, kf.Required) {
+						continue
+					}
+					if own.ownsKey(kf.Name, kf.Required) || w.passOn != nil && w.passOn(kf.Name, kf.Required) {
+						continue
+					}
+					c, _ := s.keymap.Match(key.Event{Name: kf.Name, Modifiers: kf.Required, State: key.Press})
+					t.Errorf("%s, %s: the %s reads %s but the window's %s takes it", preset, runtime.GOOS, w.name, s.keymap.Format(kf.Name, kf.Required), c)
+				}
+			}
+		}
+	}
+}
+
+// The owners are found for the real focus: with the file tree, the hex view
+// or the C64 screen holding the keyboard, the window's filters keep none of
+// the keys the widget owns. Under JetBrains F2 in the tree renames the file
+// through the real router and Next Problem does not run.
+func TestFocusedOwnerFollowsTheKeyboard(t *testing.T) {
+	h, dir := binRig(t)
+	s := h.s
+	usePreset(t, h, ide.PresetJetBrains)
+	gtx := layout.Context{Source: h.router.Source()}
+	left := func(what string, name key.Name, mods key.Modifiers) {
+		t.Helper()
+		o := s.focusedKeyOwner(gtx)
+		if o == nil {
+			t.Fatalf("%s: no owner", what)
+		}
+		for _, f := range s.withoutOwnedKeys(s.filters, o) {
+			if kf := f.(key.Filter); chordMatches(kf, name, mods) {
+				t.Fatalf("%s: the window still reads %s", what, s.keymap.Format(name, mods))
+			}
+		}
+	}
+	// The tree: F2 renames, Next Problem does not run.
+	s.exp.focusReq = true
+	h.frame()
+	h.frame()
+	if !gtx.Source.Focused(&s.exp.tag) {
+		t.Fatal("the tree did not get the keyboard")
+	}
+	left("tree", key.NameF2, 0)
+	ran := recordCommands(h)
+	for _, r := range s.exp.rows {
+		if r.n != s.exp.root && !r.n.dir {
+			s.exp.sel = r.n
+			break
+		}
+	}
+	if s.exp.sel == nil {
+		t.Fatal("no file row in the tree")
+	}
+	h.press(key.NameF2, 0)
+	if len(*ran) != 0 {
+		t.Fatalf("F2 in the tree ran %v", *ran)
+	}
+	if s.exp.edit == nil {
+		t.Fatal("F2 in the tree did not start renaming the file")
+	}
+	s.exp.edit = nil
+	s.disp.Observe = nil
+	// The hex view.
+	p := filepath.Join(dir, "data.bin")
+	must(t, os.WriteFile(p, make([]byte, 32), 0o644))
+	bt := openHexTab(t, h, p)
+	for range 4 {
+		h.frame()
+	}
+	if !gtx.Source.Focused(&bt.tag) {
+		t.Fatal("the hex view did not get the keyboard")
+	}
+	left("hex", key.NameF3, 0)
+	left("hex", "F", key.ModShortcut)
+	// The C64 screen.
+	u := &s.emu
+	u.visible, u.pane.focusReq = true, true
+	for range 4 {
+		h.frame()
+	}
+	if !gtx.Source.Focused(&u.tag) {
+		t.Fatal("the screen did not get the keyboard")
+	}
+	left("C64", key.NameF5, 0)
+	left("C64", key.NameF12, 0)
 }
