@@ -453,8 +453,8 @@ func (s *state) drawDisasmRow(gtx layout.Context, t *binTab, idx, y, rowH, cw in
 	s.monoText(gtx, image.Pt(x0, y), txt, sp, c, w)
 }
 
-// binKeys handles the keyboard of the tab.
-func (s *state) binKeys(gtx layout.Context, t *binTab) {
+// binKeyFilters are the keys the tab reads.
+func binKeyFilters(t *binTab) []event.Filter {
 	var fs []event.Filter
 	nav := []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd}
 	for _, n := range nav {
@@ -469,6 +469,12 @@ func (s *state) binKeys(gtx layout.Context, t *binTab) {
 	for _, n := range hexKeyNames {
 		fs = append(fs, key.Filter{Focus: &t.tag, Name: n, Optional: key.ModShortcut})
 	}
+	return fs
+}
+
+// binKeys handles the keyboard of the tab.
+func (s *state) binKeys(gtx layout.Context, t *binTab) {
+	fs := binKeyFilters(t)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {

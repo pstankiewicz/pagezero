@@ -536,8 +536,8 @@ func (s *state) layoutBAM(gtx layout.Context, t *diskTab, r image.Rectangle, pad
 	}
 }
 
-// diskKeys handles the keys of the focused list.
-func (s *state) diskKeys(gtx layout.Context, t *diskTab) {
+// diskKeyFilters are the keys the list reads.
+func diskKeyFilters(t *diskTab) []event.Filter {
 	var fs []event.Filter
 	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown,
 		key.NameReturn, key.NameEnter, "R", "I", "E", key.NameDeleteForward, key.NameF2, key.NameDeleteBackward, key.NameLeftArrow, key.NameEscape} {
@@ -547,6 +547,12 @@ func (s *state) diskKeys(gtx layout.Context, t *diskTab) {
 		key.Filter{Focus: &t.keyTag, Name: key.NameDownArrow, Required: key.ModAlt},
 		key.Filter{Focus: &t.keyTag, Name: "Y", Required: key.ModShortcut},
 		key.FocusFilter{Target: &t.keyTag})
+	return fs
+}
+
+// diskKeys handles the keys of the focused list.
+func (s *state) diskKeys(gtx layout.Context, t *diskTab) {
+	fs := diskKeyFilters(t)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
