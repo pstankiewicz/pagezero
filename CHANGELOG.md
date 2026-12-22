@@ -23,6 +23,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Debugger dock: one "Variables" tab with a Locals / Globals / All switch replaces the three overlapping variable tabs, and the separate Registers tab shows only in a dock too narrow for the registers column. The old commands still work.
 - Variables tab: the All scope lists Locals, Globals and Watch again, with Add and Delete for the watch rows; the Watch tab stays.
 - Open Folder on a Mac is Cmd+Shift+K (it was Cmd+Shift+Alt+D); Windows and Linux keep Alt+Shift+O.
+- Polish wording: an editor, graphics, hex or debugger tab is a "karta" now, and a code bookmark is a "zakładka" (no more "w kodzie"), so the Go menu rows differ.
 
 ### Fixed
 
