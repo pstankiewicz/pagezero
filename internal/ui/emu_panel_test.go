@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -93,10 +94,15 @@ func TestEmuKeyMapping(t *testing.T) {
 	if u.joy != 0 {
 		t.Fatal("joystick not released")
 	}
-	// Cmd and Alt are never the C64's: the filters leave them to the IDE.
+	// The IDE keeps Cmd on a Mac (Ctrl is C= there) and Ctrl on Windows and
+	// Linux (Alt is C= there): no filter takes those.
+	banned := key.ModCommand | key.ModSuper // Cmd (and Super) everywhere
+	if runtime.GOOS != "darwin" {
+		banned |= key.ModCtrl // Alt is C= there and stays allowed
+	}
 	for _, f := range h.s.emuFilters() {
-		if kf, ok := f.(key.Filter); ok && kf.Optional&(key.ModCommand|key.ModAlt|key.ModSuper) != 0 {
-			t.Fatalf("filter %+v takes Cmd or Alt", kf)
+		if kf, ok := f.(key.Filter); ok && kf.Optional&banned != 0 {
+			t.Fatalf("filter %+v takes a key the IDE keeps (%v)", kf, banned)
 		}
 	}
 }

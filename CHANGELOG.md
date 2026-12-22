@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Hex view on Windows and Linux: Ctrl+PageUp and Ctrl+PageDown switch tabs, as in the code editor (the window took them anyway, so the hex view page move never ran).
+
 ## [1.7.0] - 2026-12-22
 
 ### Added
