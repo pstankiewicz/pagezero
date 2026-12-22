@@ -107,6 +107,7 @@ func (s *state) poll() {
 	if st.DiagSeq != s.diagSeq {
 		s.diagSeq = st.DiagSeq
 		s.probs.Set(st.Diagnostics)
+		s.buildSq.set(s, st.Diagnostics)
 		s.probCols = nil
 		if st.Kind == ide.KindBuildFailed && s.probs.Filtered() {
 			s.probs.SetFilter(nil) // a failed build must not hide its errors
