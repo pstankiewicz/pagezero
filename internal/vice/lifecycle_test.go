@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -17,6 +19,8 @@ import (
 func TestShutdownEndsLaunchInFlight(t *testing.T) {
 	argsFile := filepath.Join(t.TempDir(), "args.txt")
 	t.Setenv("PAGEZERO_FAKE_ARGS", argsFile)
+	pidFile := filepath.Join(t.TempDir(), "pid.txt")
+	t.Setenv("PAGEZERO_FAKE_PID", pidFile)
 	cfg := fakeConfig(t, "silent")
 	cfg.StartTimeout = time.Minute
 	type result struct {
@@ -37,6 +41,8 @@ func TestShutdownEndsLaunchInFlight(t *testing.T) {
 	if d := time.Since(start); d > shutdownWait {
 		t.Fatalf("Shutdown took %v", d)
 	}
+	// The flight is released inside Launch, just before it returns its
+	// result, so the result may arrive a moment after Shutdown returns.
 	select {
 	case r := <-done:
 		if r.err == nil {
@@ -46,8 +52,26 @@ func TestShutdownEndsLaunchInFlight(t *testing.T) {
 		if !errors.Is(r.err, context.Canceled) {
 			t.Fatalf("launch: %v", r.err)
 		}
-	default:
-		t.Fatal("Shutdown returned while the launch was still running")
+	case <-time.After(2 * time.Second):
+		t.Fatal("Shutdown returned and the launch never finished")
+	}
+	// The real property: the half-started emulator is gone.
+	if runtime.GOOS != "windows" {
+		raw, err := os.ReadFile(pidFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		proc, err := os.FindProcess(pid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := proc.Signal(syscall.Signal(0)); err == nil {
+			t.Fatalf("fake VICE process %d still alive after Shutdown", pid)
+		}
 	}
 	if Active() != nil {
 		t.Fatal("slot not free")

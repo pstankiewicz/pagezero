@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ import (
 // PAGEZERO_FAKE_VICE: ok | ignorequit | die | silent | nobind | keepalive
 // (keepalive: like ok, but runs on when its monitor client leaves, as
 // real VICE does)
+// PAGEZERO_FAKE_PID: file to write the process id to
 // PAGEZERO_FAKE_ARGS: file to write the received arguments to (one per line)
 
 func TestMain(m *testing.M) {
@@ -32,6 +34,9 @@ func TestMain(m *testing.M) {
 func fakeVICE(mode string, args []string) int {
 	if f := os.Getenv("PAGEZERO_FAKE_ARGS"); f != "" {
 		_ = os.WriteFile(f, []byte(strings.Join(args, "\n")), 0o600)
+	}
+	if f := os.Getenv("PAGEZERO_FAKE_PID"); f != "" {
+		_ = os.WriteFile(f, []byte(strconv.Itoa(os.Getpid())), 0o600)
 	}
 	if f := os.Getenv("PAGEZERO_FAKE_CWD"); f != "" {
 		wd, _ := os.Getwd()
