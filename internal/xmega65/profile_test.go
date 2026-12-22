@@ -108,3 +108,18 @@ func TestDefaultProfile(t *testing.T) {
 		t.Fatal(d)
 	}
 }
+
+func TestArgsPRGWithComma(t *testing.T) {
+	prg := filepath.Join(t.TempDir(), "Mój projekt, wersja 2", "gra żółć, v2.prg")
+	a, err := Args(Config{PRG: prg, ROM: "/r.rom"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.Index(a, "-prg")
+	if i < 0 || i+1 >= len(a) || a[i+1] != prg {
+		t.Fatalf("path not passed unchanged as one argument: %q", a)
+	}
+	if !filepath.IsAbs(a[i+1]) || strings.HasPrefix(a[i+1], "-") {
+		t.Fatalf("not an absolute path: %q", a[i+1])
+	}
+}
