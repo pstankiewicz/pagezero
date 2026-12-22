@@ -454,6 +454,16 @@ func clipRunes(s string, n int) string {
 	if n <= 0 {
 		return ""
 	}
+	// A tab (and any other control character) has no glyph in a popup: show
+	// it as spaces rather than a missing-glyph box.
+	if strings.ContainsAny(s, "\t\r\n\v\f") {
+		s = strings.Map(func(r rune) rune {
+			if r < ' ' {
+				return ' '
+			}
+			return r
+		}, strings.ReplaceAll(s, "\t", "    "))
+	}
 	if utf8.RuneCountInString(s) <= n {
 		return s
 	}

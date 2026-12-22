@@ -297,6 +297,7 @@ func cellW(x, w, maxW int) int {
 // than the cell, or than the area, ends in an ellipsis.
 func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 	w = cellW(x, w, p.maxW)
+	s = printable(s)
 	if w <= 0 || s == "" {
 		return
 	}

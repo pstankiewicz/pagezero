@@ -639,6 +639,7 @@ func (s *state) layoutBookmarks(gtx layout.Context) layout.Dimensions {
 	selColor := p.chrome.begin(gtx, p, size)
 
 	label := func(x, y, w int, txt string, c color.NRGBA) {
+		txt = printable(txt)
 		if txt == "" || w < 1 {
 			return
 		}

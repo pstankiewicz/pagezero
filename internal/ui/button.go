@@ -248,6 +248,7 @@ func (s *state) drawTextFont(gtx layout.Context, p image.Point, txt string, size
 	if !mono {
 		return s.drawText(gtx, p, txt, size, c, maxW)
 	}
+	txt = printable(txt)
 	if txt == "" {
 		return 0
 	}
