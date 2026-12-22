@@ -26,6 +26,22 @@ first. User-facing facts are in the [manual](manual.md) and the
   `v1.5.0` 2026-12-19, `v1.6.0` and `v1.7.0` 2026-12-22,
   <https://github.com/pstankiewicz/pagezero/releases>). `main` is merged by the
   owner (the current work branch is `f28-int`); the repository is public.
+- **After 1.7.0 (unreleased, on `f28-int`, 2026-12-22 evening and night):**
+  visual UX audits 60A/B/C, 61 and 62 (`docs/audit/audit60*-visual.md`,
+  `audit61-visual.md`, `audit62-visual.md`) and their fixes: toolbar run chip
+  and Run-on menu with the built-in emulator, Settings split into Run / VICE /
+  Built-in emulator with a category jump row, one Variables tab with a
+  Locals / Globals / All switch (owner chose this), result panels (Find in
+  Files, References, Bookmarks, Local history) share one tabbed area, Disk,
+  tile/map, SID player, Music, profiler and emulator toolbars on the kit
+  buttons, Polish "karta" for tabs and "zakładka" for bookmarks (owner), Open
+  Folder on Cmd+Shift+K on macOS (owner). Full `go test ./internal/ui/...`
+  passes; the last full `tools/verify` (with bench) passed at 20:41 before the
+  night batches, so run `go run ./tools/verify` before the next release.
+  Open, needing the owner: Problems panel kept outside the result tabs; dock
+  row height (profiler buttons look smaller than the debug bar's); menu
+  reorganisation items 60A R5-R7. Open, larger: 60B R2/R4-R7, 60C P15-P18,
+  New Project filter field.
 - **1.7.0 is released 2026-12-22**, built from `f28-int`. `baseVersion` in
   `tools/release/util.go` is `1.7.0` and `CHANGELOG.md` has the
   `[1.7.0] - 2026-12-22` section. Headline: the built-in C64 emulator
