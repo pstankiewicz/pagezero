@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- SID player: when the length is unknown and no HVSC folder is set, the Playback card has a "Set HVSC folder" button that opens the HVSC tab (the Songlengths database comes with that folder; nothing is downloaded).
 - SID player, HVSC tab: the search field and the tune list are rounded boxes of the shared look (the field has the accent border while typing), like the cards and buttons of the Player tab.
 - Find in Files: the result list uses the height it has, so in a short window it shows fewer rows (like References and Bookmarks) instead of being cut off at the bottom.
 - Find in Files, References, Bookmarks and Local History share one bottom area with a tab per open panel (each with a close X) instead of stacking and squeezing the editor; opening another adds or shows its tab, the Next/Previous Tab keys switch them while the keyboard is in the area, and Escape closes the shown one.
