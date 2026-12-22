@@ -10,6 +10,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-22
+
 ### Added
 
 - Built-in C64 emulator beside VICE: a panel with the C64 screen (whole-number scale), sound, keyboard mapped by position, joystick on the cursor keys, Run/Pause, Reset, Warp and drive 8 from a disk image or the project folder. Build and Run in Built-in Emulator (Alt+Shift+-, Cmd+Alt+- on a Mac), or set Run to use it in Settings.

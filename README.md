@@ -188,8 +188,12 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.6.0** (2026-12-22); see the
-[changelog](CHANGELOG.md). 1.6 is a reliability release after twelve broad
+Version **1.7.0** (2026-12-22); see the
+[changelog](CHANGELOG.md). 1.7 adds a built-in C64 emulator next to VICE: run
+a program in a panel under the editor, with sound, keyboard, joystick and a
+virtual drive 8, without starting VICE. It also sends keys to the focused
+panel, scrolls every list with the wheel, and keeps code colours readable on
+selections. 1.6 is a reliability release after twelve broad
 audits of 1.5: git staging keeps files byte for byte, special files never hang
 the window, undo has memory limits in every editor, VICE and other emulator
 sessions end cleanly, large or unusual source files stay fast, the agent
