@@ -489,6 +489,44 @@ func TestVariablesPanel(t *testing.T) {
 	r.frame() // the panel draws
 }
 
+// The All scope has the Watch section: heading, rows with edit and delete,
+// and the panel's Add action.
+func TestVariablesPanelWatch(t *testing.T) {
+	r := newDockRig(t, image.Pt(1600, 900))
+	s := r.s
+	s.selectTab(tabVariables)
+	if err := s.ctl.Watches.Add("counter"); err != nil {
+		t.Fatal(err)
+	}
+	snap := &ide.Snapshot{CVars: []ide.CVarRow{{Name: "g", Addr: 0x20, Data: []byte{2}}}}
+	lines := s.variableLines(snap)
+	var heads []string
+	var del func()
+	for _, l := range lines {
+		if l.draw == nil {
+			heads = append(heads, l.heading)
+		}
+		if l.del != nil {
+			del = l.del
+		}
+	}
+	if got := strings.Join(heads, "|"); got != "Globals|Watch" || del == nil {
+		t.Fatalf("headings %q, del %v", got, del != nil)
+	}
+	add := false
+	for _, a := range s.panelActs(tabVariables, nil) {
+		add = add || a.id == actWatchAdd
+	}
+	if !add {
+		t.Error("no Add action")
+	}
+	r.frame()
+	del()
+	if n := s.ctl.Watches.Len(); n != 0 {
+		t.Errorf("%d watches left", n)
+	}
+}
+
 // The heat map's Reset is off during a coverage run, with the reason the
 // Profiler tab gives.
 func TestHeatResetOffDuringCoverageRun(t *testing.T) {

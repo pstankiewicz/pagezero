@@ -7,16 +7,19 @@ import (
 	"pagezero/internal/ui/icons"
 )
 
-// The All scope of the Variables panel puts the two answers to "what is the
+// The All scope of the Variables panel puts the answers to "what is the
 // value of X?" in one scrolling list: the Locals of the function the stop is
-// in and the Globals of the program (C globals, BASIC variables). Each
-// section has a heading row; a section with nothing to show has none. The
-// Watch expressions have their own panel.
+// in, the Globals of the program (C globals, BASIC variables) and the Watch
+// expressions. Each section has a heading row; a section with nothing to
+// show has none. The Watch rows edit on a double click and Delete removes
+// them, and the panel's Add button adds one, as on the Watch tab.
 
 // varLine is one row of the list: a heading or a variable.
 type varLine struct {
 	heading string
 	draw    func(pp *dockPainter, r image.Rectangle, row int)
+	act     func() // double click, for a Watch row
+	del     func() // Delete, for a Watch row
 }
 
 // variableLines lists the rows of the All scope for a snapshot.
@@ -65,6 +68,20 @@ func (s *state) variableLines(snap *ide.Snapshot) []varLine {
 	case snap.Errs[ide.WantVars] != "":
 		section(ide.WantVars, vname)
 	}
+	if list := s.ctl.Watches.List(); len(list) > 0 {
+		head(s.tr.T("dbg_tab_watch"))
+		for i, text := range list {
+			var wr ide.WatchRow
+			if i < len(snap.Watches) && snap.Watches[i].Expr == text {
+				wr = snap.Watches[i]
+			}
+			out = append(out, varLine{
+				draw: func(pp *dockPainter, r image.Rectangle, row int) { s.drawWatchRow(pp, r, row, i, text, wr) },
+				act:  func() { s.askWatchExpr(i, text) },
+				del:  func() { s.removeWatch(i) },
+			})
+		}
+	}
 	return out
 }
 
@@ -82,7 +99,7 @@ func (s *state) layoutVariables(pp *dockPainter, r image.Rectangle, snap *ide.Sn
 	d.clampSel(tabVariables, len(lines))
 	for i := 0; i < d.rows() && top+i < len(lines); i++ {
 		l := lines[top+i]
-		pp.listRow(top+i, len(lines), image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), nil)
+		pp.listRowDel(top+i, len(lines), image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), l.act, l.del)
 		if l.draw != nil {
 			l.draw(pp, r, i)
 			continue
