@@ -2577,7 +2577,7 @@ cmd_edit_undoDelete = "Undo Delete"
 cmd_edit_undoDelete_name = "Undo Delete of {{.Name}}"
 menu_undo_delete_list = "Undo Delete of…"
 cmd_edit_findPreserveCase = "Replace: Preserve Case"
-find_opt_preserve = "Keep case"
+find_opt_preserve = "Preserve case"
 findfiles_glob_hint = "Files: *.asm, !build/**"
 findfiles_bad_glob = "The file filter is too long or has too many patterns (limit {{.Max}} bytes)"
 
