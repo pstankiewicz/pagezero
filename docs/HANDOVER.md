@@ -21,11 +21,18 @@ first. User-facing facts are in the [manual](manual.md) and the
 
 ## Current state
 
-- **1.0.0 to 1.5.0 are released** (tags `v1.0.0` 2026-12-07,
+- **1.0.0 to 1.6.0 are released** (tags `v1.0.0` 2026-12-07,
   `v1.1.0` and `v1.2.0` 2026-12-08, `v1.3.0` 2026-12-12, `v1.4.0` 2026-12-15,
-  `v1.5.0` 2026-12-19,
-  <https://github.com/pstankiewicz/pagezero/releases>). `main` is 1.5.0 (the
-  current work branch is `f28-int`); the repository is public.
+  `v1.5.0` 2026-12-19, `v1.6.0` 2026-12-22,
+  <https://github.com/pstankiewicz/pagezero/releases>). `main` is merged by the
+  owner (the current work branch is `f28-int`); the repository is public.
+- **1.6.0 is released 2026-12-22**, built from `f28-int`. `baseVersion` in
+  `tools/release/util.go` is `1.6.0` and `CHANGELOG.md` has the
+  `[1.6.0] - 2026-12-22` section. It went through broad audits 44 to 54
+  (`docs/audit/audit44-*.md` to `audit54-*.md`) and a regression-only gate
+  audit (`docs/audit/audit55-regression.md`). Open after 1.6.0: R55-P1
+  (partial staging of a new or deleted file fails with a misleading message),
+  the R55 proposals, MEGA65 `-prg` with a comma (Xemu syntax unconfirmed).
 - **1.5.0 is released 2026-12-19**, built from `f27-int` (prepared on
   `f61-release`). `baseVersion`
   in `tools/release/util.go` is `1.5.0` and `CHANGELOG.md` has the

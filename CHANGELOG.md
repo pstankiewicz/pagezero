@@ -10,6 +10,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-22
+
 ### Added
 
 - VICE start-up errors that had no sentence of their own now read as a translated message with the first line of the error quoted in it, like the other start-up failures (timeout, quit while starting, port taken).
