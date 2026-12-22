@@ -1010,8 +1010,14 @@ are mapped by position, as on a US keyboard:
 
 What it cannot run (use VICE for these): there is no true 1541. Drive 8 is a
 virtual drive that serves LOAD, SAVE and the directory (`LOAD"$",8`) from a
-folder or a disk image, so fast loaders, custom drive code, OPEN and the
-command channel do not work. No cartridges, tapes, REU, light pen or NTSC
+folder or a disk image, so fast loaders, custom drive code and drive
+commands do not work. `OPEN15,8,15:INPUT#15,A,B$,C,D` reads the drive's
+status; any other device answers `?DEVICE NOT PRESENT ERROR`. A SAVE in a
+folder replaces the file LOAD finds (`@0:NAME`; letter case does not matter)
+and never follows a link. A SAVE to a disk image is written to the image
+file at once; if that fails (the file is read-only or gone) the SAVE ends
+with an error and the image is unchanged. A failed SAVE prints an error in
+BASIC. No cartridges, tapes, REU, light pen or NTSC
 yet, and the debugger does not attach to it yet. The picture follows the
 VIC-II timing model of the debugger; a few rare tricks (mid-cycle colour
 changes, the sprite crunch, "late BA") are simplified.

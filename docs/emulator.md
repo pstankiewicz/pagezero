@@ -85,13 +85,41 @@ caller runs it.
   and `TrapNote` says why. A folder serves its `.prg`, `.seq` and `.usr`
   files (no sub-folders or links, names match in either case); a mounted
   D64/D71/D81 serves its directory with exact names. `*` and `?` work,
-  `LOAD"$",8` gives the directory as a BASIC program, SAVE writes to the
-  folder or into the image in memory (`@0:` replaces). OPEN, the command
-  channel, the "SEARCHING FOR" and "LOADING" messages and fast loaders are
+  `LOAD"$",8` gives the directory as a BASIC program. SAVE in a folder
+  replaces the file LOAD would find (same case-blind match; `@0:` replaces,
+  without it an existing name answers 63) through a temporary file renamed
+  into place; a link, a folder or any non-regular entry of that name is
+  never followed or written (status 63), and a folder that was swapped for a
+  link after mounting is refused (25). SAVE to an image mounted from a file
+  (`Drive.MountImageFile`) is written back to that file at once, atomically;
+  if that fails (read-only file 26, file gone or other error 25) the image in
+  memory is put back and the SAVE fails, so memory and file never differ.
+  `Drive.OnImageWrite` and `Session.ImageSaves`/`Session.ImageError`
+  (`ErrImageReadOnly`, `ErrImageGone`, `ErrImageWrite`) report each
+  write-back. A failed SAVE returns carry set and a KERNAL error to BASIC
+  (63 as FILE OPEN, 33 as MISSING FILE NAME, others as NOT OUTPUT FILE) with
+  ST $80, so BASIC prints it.
+- Serial bus traps ($ED09 TALK, $EDC7 TKSA, $EE13 ACPTR, $EDEF UNTLK, on
+  the same known-code check): without them a TALK waits for a device for
+  ever. TALK to any device but the mounted drive sets ST $80 (BASIC prints
+  `?DEVICE NOT PRESENT ERROR`); TALK to the mounted drive and secondary
+  address 15 reads the command channel, the status as `00, OK,00,00` or the
+  last error (`63,FILE EXISTS,00,00`), cleared by reading it, so
+  `OPEN15,8,15:INPUT#15,A,B$,C,D` works. Writing to the channel (`PRINT#15`,
+  OPEN with a name) still ends in DEVICE NOT PRESENT: there are no drive
+  commands. The "SEARCHING FOR" and "LOADING" messages and fast loaders are
   not there.
+- ROM slots: a KERNAL image in the BASIC slot (or the reverse) is refused
+  with `ErrROMWrongKind` ("this is the BASIC ROM, not the KERNAL ROM"),
+  decided by the CRC32 of known images and else by content ("CBMBASIC" at
+  offset 4; vectors into $E000 at the end).
+- CIA timers start only by bit 0 of the control register (a 6526); the high
+  latch byte loads a stopped timer. Sprite collisions are polled every cycle,
+  so their interrupt comes when the pixels meet. A machine Reset also resets
+  the SID. Warp does not clock the SID (its registers still take writes; OSC3
+  and ENV3 stand still) and asks for a redraw at the display rate.
 
-Not in the core yet: the debugger wiring, the drive status through the
-command channel, sound and pixels (they come through the interfaces), NTSC.
+Not in the core yet: the debugger wiring, drive commands, sound and pixels (they come through the interfaces), NTSC.
 
 ## IDE panel and session (`internal/emu`, `internal/ui/emu_panel.go`)
 

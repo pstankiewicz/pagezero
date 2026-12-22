@@ -419,7 +419,7 @@ func (s *state) emuMountImageFile(p string) {
 	}
 	name := filepath.Base(p)
 	s.emuStart(func(sess *emu.Session) {
-		sess.Do(func(m *c64emu.Machine) { _ = m.Drive().MountImage(data) })
+		sess.Do(func(m *c64emu.Machine) { _ = m.Drive().MountImageFile(p, data) })
 	})
 	s.status = s.tr.TF("emu_mounted", map[string]any{"Name": name})
 	if !s.emu.visible {
