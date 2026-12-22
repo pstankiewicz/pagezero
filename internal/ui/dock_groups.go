@@ -211,6 +211,8 @@ func (s *state) actLabel(id actID) string {
 		return s.tr.T("dbg_act_pause")
 	case actLivePreview:
 		return s.tr.T("dbg_act_live_preview")
+	case actBreakAtCursor:
+		return s.tr.T("dbg_act_break_at_cursor")
 	case actOpenSettings:
 		return s.tr.T("dbg_act_open_settings")
 	}
@@ -952,6 +954,7 @@ const (
 	actDebug
 	actPause
 	actLivePreview
+	actBreakAtCursor // toggles a breakpoint on the caret line of the editor
 	actOpenSettings // Settings, at the row of the panel's option (the Rewind tab: Rewind)
 )
 
@@ -1039,6 +1042,8 @@ func (s *state) runDockAct(id actID) {
 		s.disp.Do(ide.CmdPause)
 	case actLivePreview:
 		s.disp.Do(ide.CmdLivePreview)
+	case actBreakAtCursor:
+		s.disp.Do(ide.CmdToggleBreakpoint)
 	case actOpenSettings:
 		s.openSettingsAt(setRewind)
 	}
