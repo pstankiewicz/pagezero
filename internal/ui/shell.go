@@ -394,6 +394,11 @@ func (s *state) handleKeys(gtx layout.Context) {
 		fs = append(fs[:len(fs):len(fs)], vimShiftFilters...)
 		fs = append(fs, s.keymap.VimAltFilters()...)
 	}
+	dragging := s.activeSplitter()
+	if dragging != nil {
+		// Escape puts the size back while a splitter is dragged.
+		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameEscape})
+	}
 	if s.gfx.imp != nil {
 		// Escape closes the import page. The window reads the keys before
 		// the page is laid out and the first handler that matches gets
@@ -413,6 +418,10 @@ func (s *state) handleKeys(gtx layout.Context) {
 		}
 		ke, ok := ev.(key.Event)
 		if !ok {
+			continue
+		}
+		if ke.Name == key.NameEscape && ke.State == key.Press && ke.Modifiers == 0 && dragging != nil && dragging.active {
+			dragging.cancel = true
 			continue
 		}
 		if ke.Name == key.NameEscape && ke.State == key.Press && s.gfx.imp != nil && ke.Modifiers == 0 {
@@ -511,7 +520,12 @@ func (s *state) layoutShell(gtx layout.Context) {
 		bar := image.Rect(sbw, menuH, sbw+sw, menuH+bodyH)
 		func() {
 			fill(gtx, bar, tok().Border)
-			if d, ended := s.exp.bar.drag(gtx, bar, true, s.tr.T("a11y_splitter")); d != 0 || ended {
+			d, ended := s.exp.bar.drag(gtx, bar, true, s.tr.T("a11y_splitter_explorer"))
+			if s.exp.bar.started {
+				w0 := s.exp.width
+				s.exp.bar.undo = func() { s.exp.width = w0 }
+			}
+			if d != 0 || ended {
 				w := s.exp.width + int(float32(d)/gtx.Metric.PxPerDp)
 				s.exp.width = min(max(w, expMinW), int(float32(win.X/2)/gtx.Metric.PxPerDp))
 				if ended {

@@ -62,6 +62,7 @@ func (s *state) layoutDockBar(gtx layout.Context) layout.Dimensions {
 			d.barHover = false
 		case pointer.Press:
 			d.bar.active, d.bar.press = true, pe.Position.Y
+			d.barStartDp = s.dockHeightDp
 			if !d.barPress.IsZero() && gtx.Now.Sub(d.barPress) < dockDoubleClick {
 				d.bar.active = false
 				d.barPress = time.Time{}
@@ -78,11 +79,25 @@ func (s *state) layoutDockBar(gtx layout.Context) layout.Dimensions {
 					cur = set(start - dy)
 				}
 			}
-		case pointer.Release, pointer.Cancel:
+		case pointer.Release:
 			if d.bar.active {
 				d.bar.active = false
 				s.touch()
 			}
+		case pointer.Cancel:
+			d.bar.cancel = d.bar.cancel || d.bar.active
+		}
+	}
+	if d.bar.cancel {
+		// Escape or a system cancel: the height is what it was at the press.
+		d.bar.cancel = false
+		if d.bar.active {
+			d.bar.active = false
+			if s.dockHeightDp != d.barStartDp {
+				s.dockHeightDp = d.barStartDp
+			}
+			cur = start
+			s.touch()
 		}
 	}
 
