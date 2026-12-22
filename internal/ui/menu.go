@@ -474,7 +474,7 @@ func (s *state) initMenu() {
 				[]menuItem{{label: s.tr.T("menu_import"), sub: func() []menuItem {
 					return cmds(ide.CmdProjectImport, ide.CmdFileImportProject, ide.CmdFilePrgToProject)
 				}}},
-				cmds(ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
+				sepItem, cmds(ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
 				cmds(ide.CmdProjectNewVarsFile, ide.CmdProjectAllocateVars), sepItem,
 				cmds(ide.CmdSettingsOpen), sepItem, cmds(ide.CmdFileExit))
 		}},
@@ -519,7 +519,8 @@ func (s *state) initMenu() {
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
-			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdBuildComparePackers),
+			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll), sepItem,
+				cmds(ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound), sepItem,
 				[]menuItem{{label: s.tr.T("menu_build_ultimate"), sub: func() []menuItem {
 					return cmds(ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate)
 				}}, {label: s.tr.T("menu_build_builtin"), sub: func() []menuItem {
@@ -533,7 +534,7 @@ func (s *state) initMenu() {
 				[]menuItem{{label: s.tr.T("tb_machine_menu"), sub: func() []menuItem {
 					return join(cmds(ide.CmdMachineMenu), sepItem, s.machineSubmenu())
 				}}}, sepItem,
-				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
+				cmds(ide.CmdBuildComparePackers, ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {
 			sub := func(label string, cs ...ide.Command) []menuItem {

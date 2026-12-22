@@ -10,6 +10,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- Settings: the Emulator category is split into Run, VICE and Built-in emulator; the list uses the height of the window, the search is a real field with an icon, and the line on how to change a value appears once at the foot. Polish run labels read naturally ("Cel uruchamiania").
+- Help menu: shorter titles without the "Help:" prefix, "Show Next Step", and "Customize Keyboard Shortcuts…" for the keymap file. Build and File menus have more separators. All dialog titles are bold and in Title Case.
+
+### Fixed
+
+- The toolbar chip shows "Built-in" when Run goes to the built-in emulator, and its menu can switch between VICE, Ultimate and the built-in emulator.
+- Examples window: the README is drawn as formatted text (headings, code, lists) and the title appears once.
+- Hovering the address and cycle columns of a line without code now explains the columns.
+
 ## [1.7.0] - 2026-12-22
 
 ### Added

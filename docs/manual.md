@@ -1203,7 +1203,7 @@ mode ("Vim mode" in [section 9](#9-the-window-and-the-editor)).
 
 On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
-Typing in the dialog searches the rows (Esc or Backspace clears it); the first Enter, Space, Left or Right after it opens only arms it, so a stray key cannot flip the selected row; Enter, Space or a double click changes a value.
+The search field at the top takes typed text and filters the rows (Esc or Backspace clears it); the first Enter, Space, Left or Right after it opens only arms it, so a stray key cannot flip the selected row; Enter, Space or a double click changes a value (the line at the foot of the dialog says so; the line above it says what the selected row does). The list is as tall as the window allows.
 
 Tab and Shift+Tab move through the rows and on to `Close`, so the dialog can be
 used without the mouse.
@@ -1217,9 +1217,12 @@ The rows come in categories, each with a title:
   inlay hints, the minimap, address and cycles in the gutter, Git change
   markers, the C64 pixel font, PETSCII glyphs in strings and automatic BASIC
   line numbers.
-- **Emulator**: the VICE video standard (PAL or NTSC), warp at start, fast boot
-  of the guest languages, sound at start, reuse of the running VICE, remember
-  the VICE window and "VICE asks before it quits".
+- **Run**: "Run target" (VICE or the built-in emulator, also a choice in the
+  menu of the toolbar's machine chip), "Run reuses the running VICE" and fast
+  boot of the guest languages.
+- **VICE**: the VICE video standard (PAL or NTSC), warp at start, sound at
+  start, remember the VICE window and "VICE asks before it quits".
+- **Built-in emulator**: the KERNAL, BASIC and character ROM files.
 - **Debugger**: "Help on run errors" (whether the help panel opens when a
   program stops with a run time error, on by default) and "Bring PageZero to
   the front at a breakpoint".
