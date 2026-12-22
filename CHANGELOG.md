@@ -67,6 +67,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Disk block map: the legend swatches have an outline, so the white "selected file" swatch shows on a light panel.
 - Problems panel: the title, counts, Tests only check box and X sit on one centre line.
 - Memory map: the empty-state message wraps over two lines instead of ending in an ellipsis in a narrow panel.
+- Tutorial: the buttons wrap onto a second row in a narrow panel (no more clipped "Wszystkie samouczki"); a goal ends with a full stop before "Zakończ wiersz klawiszem Enter".
 
 ## [1.7.0] - 2026-12-22
 

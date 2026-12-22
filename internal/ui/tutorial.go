@@ -668,7 +668,8 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 	y += rowH + pad/2
 
 	// Buttons first: they decide the room for the text.
-	btnTop := size.Y - rowH*2 - pad
+	btnRows := s.tutButtonRows(gtx, size, pad, r)
+	btnTop := size.Y - rowH*2 - pad - (btnRows-1)*(rowH+gtx.Dp(4))
 	// The goal's lines start right of its check box.
 	goalX := pad + gtx.Dp(kit.CheckSize) + gtx.Dp(8)
 	met := r.Met(f)
@@ -678,6 +679,10 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 	}
 	goalText := s.tutKeys(st.Goal.Text)
 	if st.Goal.Line {
+		goalText = strings.TrimRight(goalText, " ")
+		if !strings.HasSuffix(goalText, ".") && !strings.HasSuffix(goalText, "!") && !strings.HasSuffix(goalText, "?") {
+			goalText += "." // the sentence ends before the Enter advice
+		}
 		goalText += " " + s.tr.T("tut_enter")
 	}
 	if st.Goal.Kind == tutorial.GoalMem && !f.MemActive {
@@ -717,10 +722,14 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 // tutButtons draws the row of buttons at the bottom of the panel.
 func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad int, r *tutorial.Run, f tutorial.Facts) {
 	t := &s.tut
-	y := size.Y - rowH - pad
+	step := rowH + gtx.Dp(4)
+	y := size.Y - rowH - pad - (s.tutButtonRows(gtx, size, pad, r)-1)*step
 	x := pad
 	btn := func(tag *hit, label string, primary bool, act func()) {
 		w := s.btnW(gtx, btnSpec{label: label})
+		if x > pad && x+w > size.X-pad { // wrap to the next row
+			x, y = pad, y+step
+		}
 		rect := image.Rect(x, y, x+w, y+rowH+gtx.Dp(2))
 		s.ringDialogBtn(gtx, &t.ring, tag, rect, label, shellTextSp, primary, act)
 		x += w + pad/2
@@ -739,6 +748,31 @@ func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad i
 		t.run = nil
 		s.openTutorials()
 	})
+}
+
+// tutButtonRows says over how many rows the buttons of the current step wrap.
+func (s *state) tutButtonRows(gtx layout.Context, size image.Point, pad int, r *tutorial.Run) int {
+	var labels []string
+	if r.Step > 0 {
+		labels = append(labels, s.tr.T("tut_back"))
+	}
+	if !r.Done() {
+		labels = append(labels, s.tr.T("tut_next"))
+		if cur := r.Cur(); cur != nil && cur.Solution != "" {
+			labels = append(labels, s.tr.T("tut_insert"))
+		}
+	}
+	labels = append(labels, s.tr.T("tut_list"))
+	rows, x := 1, pad
+	for _, l := range labels {
+		w := s.btnW(gtx, btnSpec{label: l})
+		if x > pad && x+w > size.X-pad {
+			rows++
+			x = pad
+		}
+		x += w + pad/2
+	}
+	return rows
 }
 
 // tutViews names the views that are shown, for the goals that wait for the
