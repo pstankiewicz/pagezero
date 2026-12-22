@@ -18,6 +18,7 @@ import (
 
 // dlgRig opens one dialog for TestEveryDialogButtonIsInTheRing.
 type dlgRig struct {
+	prime  func(h *harness) // optional: state the screen behind needs before the base is taken
 	open   func(h *harness) // opens the dialog (fakes for what a button does)
 	isOpen func(h *harness) bool
 }
@@ -97,12 +98,16 @@ func dialogRigs() map[string]dlgRig {
 			isOpen: func(h *harness) bool { return h.s.disk.rel.open && h.s.disk.rel.creating },
 		},
 		"layoutRecords": {
-			open: func(h *harness) {
+			// The disk toolbar behind the dialog has more buttons on once a
+			// record file is selected: draw that screen before the base.
+			prime: func(h *harness) {
 				h.s.diskNewREL(h.s.disk.cur)
 				h.frame()
 				h.s.disk.rel.form[0].SetText("REC")
 				h.s.relFormCreate()
+				h.s.disk.rel.open = false
 			},
+			open:   func(h *harness) { h.s.diskRecords(h.s.disk.cur) },
 			isOpen: func(h *harness) bool { return h.s.disk.rel.open && !h.s.disk.rel.creating },
 		},
 		// The Encyclopedia is a panel, not a window, but has the same ring.
@@ -148,6 +153,9 @@ func TestEveryDialogButtonIsInTheRing(t *testing.T) {
 			}
 			h.s.dlg.chooseFolder = func() (string, error) { return t.TempDir(), nil }
 			h.s.xt.openURL = func(string) error { return nil }
+			if rig.prime != nil {
+				rig.prime(h)
+			}
 			p := newBtnProbe()
 			h.s.probe = p
 			for range 3 {
