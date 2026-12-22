@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
@@ -175,6 +176,24 @@ func TestLocalHistoryPanelBothLocalesAndSizes(t *testing.T) {
 		for _, size := range []image.Point{{600, 400}, {1100, 640}, {3000, 1500}} {
 			h.size = size
 			h.frame()
+			var cut []string
+			textClipSpy = func(x string) { cut = append(cut, x) }
+			h.frame()
+			textClipSpy = nil
+			what := fmt.Sprintf("%s %v", lang, size)
+			for _, c := range cut {
+				t.Errorf("%s: text does not fit its width: %q", what, c)
+			}
+			if n := h.checkClickable(what); n == 0 {
+				t.Errorf("%s: no clickable node: the panel is not drawn", what)
+			}
+			// The panel and everything in it stays inside the window.
+			win := image.Rectangle{Max: size}
+			for _, n := range h.semNodes() {
+				if b := n.Desc.Bounds; !b.Empty() && b.Dx() < 1<<16 && !b.In(win) { // the root has no bounds
+					t.Errorf("%s: node %q %v leaves the window", what, n.Desc.Label, b)
+				}
+			}
 		}
 		h.press(key.NameEscape, 0)
 		h.frame()

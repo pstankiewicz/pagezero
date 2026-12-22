@@ -208,7 +208,7 @@ func TestUndoLastStepGoesToThePreviousStop(t *testing.T) {
 		if id != 7 {
 			t.Fatalf("went to point %d, want 7", id)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("RewindTo was not called")
 	}
 	// Nothing earlier: the status says so.

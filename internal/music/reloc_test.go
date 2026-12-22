@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"pagezero/internal/testenv"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -55,7 +56,7 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	testenv.Exit(m.Run())
 }
 
 func relocSetup(t *testing.T) (exe, in, out string) {

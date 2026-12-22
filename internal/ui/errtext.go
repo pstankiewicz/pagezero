@@ -6,7 +6,10 @@ import (
 	"os"
 	"syscall"
 
+	"pagezero/internal/disk"
 	"pagezero/internal/editor/document"
+	"pagezero/internal/gfx/gfxfile"
+	"pagezero/internal/ui/gfxed"
 )
 
 // errEmptyPath and errNoFreeName are the errors of the file helpers that are
@@ -38,6 +41,12 @@ func (s *state) osErrText(err error) string {
 		return s.tr.T("err_file_outside_project")
 	case errors.Is(err, errNoFreeName):
 		return s.tr.T("err_file_no_free_name")
+	case errors.Is(err, disk.ErrEmptyName):
+		return s.tr.TF("disk_name_empty", map[string]any{"Value": ""})
+	case errors.Is(err, disk.ErrNameLength):
+		return s.tr.TF("disk_name_long", map[string]any{"Value": ""})
+	case errors.Is(err, disk.ErrNameChar):
+		return s.tr.T("disk_err_name_char")
 	case errors.Is(err, fs.ErrNotExist):
 		return s.tr.T("err_edit_missing")
 	case errors.Is(err, fs.ErrPermission):
@@ -50,6 +59,20 @@ func (s *state) osErrText(err error) string {
 		return s.tr.T("err_file_readonly")
 	case errors.As(err, &en) && errnoNameTooLong(en):
 		return s.tr.T("err_file_name_long")
+	}
+	var fe *gfxfile.FormatError
+	var ng *gfxed.NotGraphicsError
+	var nf *gfxed.NotFLIError
+	var bs *gfxed.BinSizeError
+	switch {
+	case errors.As(err, &fe):
+		return s.tr.TF("err_gfx_format", map[string]any{"Format": fe.Format, "Detail": fe.Detail()})
+	case errors.As(err, &ng):
+		return s.tr.TF("err_gfx_not_graphics", map[string]any{"Name": ng.Name})
+	case errors.As(err, &nf):
+		return s.tr.TF("err_gfx_not_fli", map[string]any{"Name": nf.Name})
+	case errors.As(err, &bs):
+		return s.tr.TF("err_gfx_bin_size", map[string]any{"Name": bs.Name, "Size": bs.Size})
 	}
 	var pe *fs.PathError
 	var le *os.LinkError

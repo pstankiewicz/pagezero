@@ -7,6 +7,8 @@ import (
 	"path"
 	"strconv"
 
+	"gioui.org/io/key"
+
 	"pagezero/internal/ide"
 	"pagezero/internal/snapshot"
 )
@@ -22,6 +24,21 @@ func (s *state) registerViceCommands() {
 	s.disp.On(ide.CmdSnapshotSave, s.askSnapshotSave)
 	s.disp.On(ide.CmdSnapshotRestore, s.restoreLatestSnapshot)
 	s.disp.On(ide.CmdSnapshotList, s.showSnapshots)
+	s.disp.On(ide.CmdSnapshotRename, func() {
+		if e, ok := s.selectedSnapshot(); ok {
+			s.askSnapshotName(e)
+		}
+	})
+	s.disp.On(ide.CmdSnapshotNote, func() {
+		if e, ok := s.selectedSnapshot(); ok {
+			s.askSnapshotNote(e)
+		}
+	})
+	s.disp.On(ide.CmdSnapshotDelete, func() {
+		if e, ok := s.selectedSnapshot(); ok {
+			s.deleteSnapshot(e.ID)
+		}
+	})
 }
 
 // applyChanges saves the open files and writes what changed into the running
@@ -270,6 +287,7 @@ func (s *state) showSnapshots() {
 	s.dbg.hidden = false
 	s.snapDirty = true
 	s.selectTab(tabSnapshots)
+	s.dbg.focusReq = true // an explicit command takes the keyboard into the panel
 }
 
 // snapshotList returns the snapshots of the project, read again after
@@ -285,6 +303,63 @@ func (s *state) snapshotList() []snapshot.Entry {
 	return s.snaps
 }
 
+// snapshotKey is a key of the Snapshots tab beside the list keys: F2 asks the
+// name, Shift+F2 the note, Delete asks before it deletes. It says whether it
+// took the key.
+func (s *state) snapshotKey(ke key.Event) bool {
+	switch ke.Name {
+	case key.NameF2:
+		if e, ok := s.selectedSnapshot(); ok {
+			if ke.Modifiers.Contain(key.ModShift) {
+				s.askSnapshotNote(e)
+			} else {
+				s.askSnapshotName(e)
+			}
+		}
+		return true
+	case key.NameDeleteForward, key.NameDeleteBackward:
+		if e, ok := s.selectedSnapshot(); ok {
+			s.deleteSnapshot(e.ID)
+		}
+		return true
+	}
+	return false
+}
+
+// selectedSnapshot is the snapshot the row selection of the Snapshots tab
+// points at.
+func (s *state) selectedSnapshot() (snapshot.Entry, bool) {
+	if s.dbg == nil {
+		return snapshot.Entry{}, false
+	}
+	i := s.dbg.sel[tabSnapshots] - 1
+	list := s.snapshotList()
+	if i < 0 || i >= len(list) {
+		return snapshot.Entry{}, false
+	}
+	return list[i], true
+}
+
+// applyFailedText is the status of an Apply Changes that failed: one that
+// stopped part way or whose jump failed says what is in memory (audit 48,
+// A48-P6, A48-R1); the error is a sentence with the next step.
+func (s *state) applyFailedText(err error) string {
+	var me *ide.MsgError
+	detail := s.viceErrText(err)
+	if errors.As(err, &me) {
+		detail = s.errText(err)
+	}
+	var part *ide.ReloadPartialError
+	var jump *ide.ReloadJumpError
+	switch {
+	case errors.As(err, &part):
+		return s.tr.TF("status_apply_partial", map[string]any{"Done": part.Done, "Total": part.Total, "Err": s.viceErrText(part.Err)})
+	case errors.As(err, &jump):
+		return s.tr.TF("status_apply_jump_failed", map[string]any{"Addr": fmt.Sprintf("%04X", jump.Addr), "Err": s.viceErrText(jump.Err)})
+	}
+	return s.tr.TF("status_apply_failed", map[string]any{"Err": detail})
+}
+
 // snapshotErrText is a snapshot error in the UI's language.
 func (s *state) snapshotErrText(err error) string {
 	switch {
@@ -297,7 +372,7 @@ func (s *state) snapshotErrText(err error) string {
 	case errors.Is(err, ide.ErrNoSession):
 		return s.tr.TF("status_snapshot_no_session", s.runKeys())
 	}
-	return firstLine(err)
+	return s.viceErrText(err)
 }
 
 // reloadWhy is the reason Apply Changes refused.
@@ -372,7 +447,7 @@ func (s *state) describeVice(st ide.Status) string {
 		}
 		return s.tr.TF("status_apply_refused", map[string]any{"Why": s.reloadWhy(st.Reload), "Fix": s.reloadFix(st.Reload)})
 	case ide.KindReloadFailed:
-		return s.tr.TF("status_apply_failed", map[string]any{"Err": s.errText(st.Err)})
+		return s.applyFailedText(st.Err)
 	case ide.KindSnapshotSaved:
 		s.snapDirty = true
 		return s.tr.TF("status_snapshot_saved", map[string]any{"Name": st.Snapshot})
@@ -422,6 +497,7 @@ func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 	for i := 0; i < visible && top+i < len(list); i++ {
 		e := list[top+i]
 		row := i + 1
+		pp.listRow(top+i, len(list), image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), func() { s.restoreSnapshot(e.ID) })
 		pp.text(cTime*d.cw, row*d.rowH, wTime*d.cw, e.Time().Format(snapTimeLayout), tok().TextSecondary)
 		name := e.Name
 		if name == "" {

@@ -28,9 +28,19 @@ func scanC(s *scanner, src []byte, header bool) {
 		bol       = true // only blanks since the line start
 		typeKind  string // struct, union, enum or typedef of the statement
 		afterBody bool   // a } closed a type or initializer: wait for the ;
+		ext       int    // open extern "C" { blocks: transparent, no depth
+		conds     []cCond
+		overflow  int // #if groups nested deeper than maxCondDepth
 	)
 	reset := func() {
 		stmt, typeKind, afterBody = stmt[:0], "", false
+	}
+	save := func() cState {
+		return cState{append([]ctok(nil), stmt...), depth, paren, typeKind, afterBody, ext}
+	}
+	restore := func(st cState) {
+		stmt = append(stmt[:0], st.stmt...)
+		depth, paren, typeKind, afterBody, ext = st.depth, st.paren, st.typeKind, st.afterBody, st.ext
 	}
 	n := len(src)
 	for i := 0; i < n; i++ {
@@ -44,8 +54,22 @@ func scanC(s *scanner, src []byte, header bool) {
 		case c == ' ' || c == '\t' || c == '\r':
 			continue
 		case c == '/' && i+1 < n && src[i+1] == '/':
-			for i+1 < n && src[i+1] != '\n' {
-				i++
+			for {
+				for i+1 < n && src[i+1] != '\n' {
+					i++
+				}
+				// a backslash at the end of the line continues the comment
+				k := i
+				if k > 0 && src[k] == '\r' {
+					k--
+				}
+				if i+1 < n && src[k] == '\\' {
+					i++
+					line++
+					lineStart = i + 1
+					continue
+				}
+				break
 			}
 			continue
 		case c == '/' && i+1 < n && src[i+1] == '*':
@@ -58,13 +82,19 @@ func scanC(s *scanner, src []byte, header bool) {
 				i++
 			}
 			i++
-			bol = false
-			continue
+			continue // a comment is a blank: it keeps bol
 		case c == '"' || c == '\'':
 			i++
 			for i < n && src[i] != c && src[i] != '\n' {
 				if src[i] == '\\' {
 					i++
+					if i+1 < n && src[i] == '\r' && src[i+1] == '\n' {
+						i++
+					}
+					if i < n && src[i] == '\n' {
+						line++ // a line continuation inside the literal
+						lineStart = i + 1
+					}
 				}
 				i++
 			}
@@ -83,6 +113,30 @@ func scanC(s *scanner, src []byte, header bool) {
 					lineStart = end + 1
 				}
 				end++
+			}
+			switch cDirWord(src[i:end]) {
+			case "if", "ifdef", "ifndef":
+				if len(conds) >= maxCondDepth {
+					overflow++
+				} else {
+					conds = append(conds, cCond{start: save()})
+				}
+			case "else", "elif":
+				if k := len(conds) - 1; overflow == 0 && k >= 0 {
+					if !conds[k].seenElse {
+						conds[k].seenElse, conds[k].first = true, save()
+					}
+					restore(conds[k].start)
+				}
+			case "endif":
+				if overflow > 0 {
+					overflow--
+				} else if k := len(conds) - 1; k >= 0 {
+					if conds[k].seenElse {
+						restore(conds[k].first)
+					}
+					conds = conds[:k]
+				}
 			}
 			if depth == 0 {
 				cDirective(s, string(src[i:min(end, i+MaxLine)]), line, i-lineStart)
@@ -114,12 +168,23 @@ func scanC(s *scanner, src []byte, header bool) {
 		case (c == '=' || c == '[') && depth == 0 && paren == 0 && !afterBody && len(stmt) < 200:
 			stmt = append(stmt, ctok{string(c), line, i - lineStart})
 		case c == '{':
+			if depth == 0 && paren == 0 && !afterBody && len(stmt) == 1 && stmt[0].text == "extern" {
+				// extern "C" { ... }: the declarations inside are top level
+				ext++
+				reset()
+				continue
+			}
 			if depth == 0 && paren == 0 && !afterBody {
 				typeKind = cBody(s, stmt, typeKind)
 				afterBody = true
 			}
 			depth++
 		case c == '}':
+			if depth == 0 && ext > 0 {
+				ext--
+				reset()
+				continue
+			}
 			depth = max(depth-1, 0)
 			if depth == 0 && typeKind == "" {
 				// a function body ended: the next statement is new
@@ -138,6 +203,40 @@ func scanC(s *scanner, src []byte, header bool) {
 			return
 		}
 	}
+}
+
+// maxCondDepth bounds the #if groups scanC follows.
+const maxCondDepth = 32
+
+// cState is what scanC restores at #else and #endif.
+type cState struct {
+	stmt      []ctok
+	depth     int
+	paren     int
+	typeKind  string
+	afterBody bool
+	ext       int
+}
+
+// cCond is an open #if group: the state at its start (an #else branch starts
+// from it) and the state at the end of its first branch (the code after
+// #endif continues from it).
+type cCond struct {
+	start, first cState
+	seenElse     bool
+}
+
+// cDirWord returns the directive name of a line that starts with '#'.
+func cDirWord(d []byte) string {
+	i := 1
+	for i < len(d) && (d[i] == ' ' || d[i] == '\t') {
+		i++
+	}
+	j := i
+	for j < len(d) && d[j] >= 'a' && d[j] <= 'z' {
+		j++
+	}
+	return string(d[i:j])
 }
 
 func cDirective(s *scanner, d string, line, col int) {

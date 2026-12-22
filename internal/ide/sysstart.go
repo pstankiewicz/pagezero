@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"pagezero/internal/build"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
 	"pagezero/internal/vice/binmon"
@@ -69,7 +69,7 @@ func sysTargetOf(res *build.Result, mach machine.Profile) sysTarget {
 	if res == nil || !mach.IsC64() || !isMachine(res) || !strings.EqualFold(filepath.Ext(res.Output), ".prg") {
 		return sysTarget{}
 	}
-	f, err := os.Open(res.Output)
+	f, err := fsutil.OpenRegular(res.Output)
 	if err != nil {
 		return sysTarget{Hint: true}
 	}

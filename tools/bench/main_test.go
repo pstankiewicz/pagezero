@@ -29,6 +29,10 @@ func TestReadReport(t *testing.T) {
 	if _, err := readReport(good); err != nil {
 		t.Errorf("good report: %v", err)
 	}
+	split := write("split.json", `{"memory_bytes":50000000,"key_handoff_p50_ms":200,"key_handoff_p99_ms":210,"key_after_p50_ms":1,"key_after_p99_ms":2}`)
+	if r, err := readReport(split); err != nil || r.KeyHandoffP50 != 200 || r.KeyAfterP99 != 2 {
+		t.Errorf("split report: %+v, %v", r, err)
+	}
 	bad := map[string]string{
 		"unknown field": `{"memory_bytes":1,"extra":1}`,
 		"negative":      `{"memory_bytes":1,"idle_cpu_ms":-1}`,

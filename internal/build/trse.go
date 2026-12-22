@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"pagezero/internal/debuginfo"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
@@ -71,7 +73,10 @@ func trseProjectFile(p *project.Project, output string) (path string, written bo
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", false, fmt.Errorf("build: %w", err)
 	}
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+	if err := fsutil.WriteAtomic(path, 0o644, func(w io.Writer) error {
+		_, err := io.WriteString(w, text)
+		return err
+	}); err != nil {
 		return "", false, fmt.Errorf("build: %w", err)
 	}
 	return path, true, nil
@@ -108,7 +113,10 @@ func buildTrse(ctx context.Context, p *project.Project, t *project.Target, sourc
 	if err := os.MkdirAll(filepath.Dir(ini), 0o755); err != nil {
 		return fmt.Errorf("build: %w", err)
 	}
-	if err := os.WriteFile(ini, []byte(toolchain.TrseSettingsText()), 0o644); err != nil {
+	if err := fsutil.WriteAtomic(ini, 0o644, func(w io.Writer) error {
+		_, err := io.WriteString(w, toolchain.TrseSettingsText())
+		return err
+	}); err != nil {
 		return fmt.Errorf("build: %w", err)
 	}
 	plan, files, err := toolchain.PlanTrse(toolchain.TrseRequest{

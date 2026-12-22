@@ -12,6 +12,7 @@ import (
 var literalKeyOK = map[string]string{
 	"status_x16_debug":       "F12 is the key of x16emu's own window",
 	"petscii_keys_on":        "the C64 keyboard of the PETSCII mode uses Ctrl and Alt on every OS",
+	"petscii_keys_on_mac":    "the C64 keyboard of the PETSCII mode: Ctrl is the C64 CTRL key, Option is the Alt of the other systems",
 	"basic_ctl_08":           "Shift+C= is a C64 key",
 	"basic_ctl_09":           "Shift+C= is a C64 key",
 	"vim_msg_filter_running": "Ctrl-C is Vim's own key",

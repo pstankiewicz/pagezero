@@ -387,12 +387,13 @@ func (s *Session) lineContinue(ctx context.Context, c *binmon.Client, b *binding
 	}
 	if ls.n >= lineStepLimit {
 		ls.runOn = true
-		for _, a := range ls.t.Checkpoints(ls.mode, regs.PC) {
-			if err := s.tempCheckpoint(ctx, c, op, a, a, "", tagTemp); err != nil {
-				return err
-			}
+		if err := s.setLineCheckpoints(c, op, regs.PC); err != nil {
+			return err
 		}
-		return c.Resume(ctx)
+		// The batch may have taken longer than the caller's deadline.
+		rctx, cancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
+		defer cancel()
+		return c.Resume(rctx)
 	}
 	var code []byte
 	if ls.mode == StepInto {
@@ -415,10 +416,76 @@ func (s *Session) lineArm(ctx context.Context, b *binding, op *operation) error 
 		return err
 	}
 	ls.runOn, ls.moved = true, true
-	for _, a := range ls.t.Checkpoints(ls.mode, regs.PC) {
-		if err := s.tempCheckpoint(ctx, b.c, op, a, a, "", tagTemp); err != nil {
-			return err
+	return s.setLineCheckpoints(b.c, op, regs.PC)
+}
+
+// ErrLineStepHalted wraps the error of a line step that could not go on: the
+// step ended where the CPU was, as a pause.
+var ErrLineStepHalted = errors.New("debugger: the line step could not go on; the program is paused")
+
+// setLineCheckpoints sets the temporary checkpoints on the line starts of a
+// line step that runs on. A table can have thousands of starts, each one a
+// round trip to VICE, so every command gets its own CallTimeout instead of
+// sharing one deadline for the whole batch.
+func (s *Session) setLineCheckpoints(c *binmon.Client, op *operation, pc uint16) error {
+	for _, a := range op.ls.t.Checkpoints(op.ls.mode, pc) {
+		ctx, cancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
+		err := s.tempCheckpoint(ctx, c, op, a, a, "", tagTemp)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("line step: a checkpoint at $%04X: %w", a, err)
 		}
 	}
 	return nil
+}
+
+// abandonLineStep ends a line step whose next command or checkpoints failed.
+// The CPU is halted (VICE holds it while the monitor talks), so the step
+// stops where it is, as a pause: the session must never stay Running with a
+// halted CPU. regs are the registers at the halt, or nil to read them; when
+// they cannot be read either, the program is let go instead.
+func (s *Session) abandonLineStep(b *binding, op *operation, regs *Registers, cause error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*s.opt.CallTimeout)
+	defer cancel()
+	s.mu.Lock()
+	if b != s.b || s.state != Running || s.op != op {
+		s.mu.Unlock()
+		s.report(cause)
+		return
+	}
+	s.cpuHalted = true
+	s.mu.Unlock()
+	if regs == nil {
+		r, err := s.stopRegisters(ctx, b, nil)
+		if err != nil {
+			s.mu.Lock()
+			s.cpuHalted = false
+			s.mu.Unlock()
+			s.report(cause)
+			if err := b.c.Resume(ctx); err != nil {
+				s.report(err)
+			}
+			return
+		}
+		regs = &r
+	}
+	s.cleanupTemps(ctx, b.c, op)
+	stop := s.buildStop(ctx, b, *regs, decision{reason: ReasonPause})
+	s.rwRecord(ctx, b.c, b, RewindStop, stop, *regs, false)
+	s.mu.Lock()
+	if b != s.b || s.state != Running || !s.cpuHalted {
+		s.mu.Unlock()
+		s.report(cause)
+		return
+	}
+	s.seq++
+	stop.Seq = s.seq
+	s.finalizeStopLocked(stop, *regs)
+	s.state, s.op, s.wantHold = Stopped, nil, false
+	s.closeWakeLocked()
+	s.emit(Event{Kind: EventStopped, State: Stopped, Stop: stop})
+	s.mu.Unlock()
+	s.broadcast()
+	// The error comes after the stop, so that the stop does not hide it.
+	s.report(fmt.Errorf("%w: %w", ErrLineStepHalted, cause))
 }

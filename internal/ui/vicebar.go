@@ -30,7 +30,10 @@ type viceBar struct {
 	started   bool
 	missing   bool // the last check found no usable VICE
 	dismissed bool // the user closed the bar (until the next failed Run)
-	open, x   btnState
+	// pinned (tests only) keeps missing as a test set it: a check does not
+	// change it, so a layout test sees the bar with or without VICE.
+	pinned  bool
+	open, x btnState
 	// direct is the package manager recipe the bar's button runs; set when
 	// a check finds VICE missing and a package manager is there.
 	direct    extools.Recipe
@@ -41,7 +44,7 @@ type viceBar struct {
 func (s *state) viceBarShown() bool { return s.vb.missing && !s.vb.dismissed }
 
 // viceBarFrame starts the one startup check. It needs the user's config
-// folder (the settings the check reads), so a run without one has no bar.
+// folder (the settings the check reads), so a run without one has no bar, only a toast.
 func (s *state) viceBarFrame() {
 	vb := &s.vb
 	if vb.started || s.cfg == nil {
@@ -67,7 +70,9 @@ func (s *state) viceBarFrame() {
 func (s *state) viceChecked(st extools.State) {
 	vb := &s.vb
 	usable := xtUsable(st)
-	vb.missing = !usable
+	if !vb.pinned {
+		vb.missing = !usable
+	}
 	vb.hasDirect = false
 	if !usable {
 		if tl, ok := extools.ByID(viceToolID); ok {
@@ -85,6 +90,11 @@ func (s *state) viceRunFailed() {
 		return
 	}
 	vb.missing, vb.dismissed = true, false
+	if s.cfg == nil {
+		// No settings folder: no check and no bar, so the failed Run says
+		// why (audit 49, C49-R3).
+		s.notify(notice{kind: toastWarning, key: "nocfg", text: s.tr.T("settings_no_folder_start")})
+	}
 	s.xtRunFailed()
 }
 
@@ -117,6 +127,7 @@ func (s *state) layoutViceBar(gtx layout.Context) int {
 
 	fill(gtx, image.Rect(0, 0, w, h), tok().Chrome)
 	fill(gtx, image.Rect(0, h-1, w, h), tok().Border)
+	semOnly(gtx, image.Rect(0, 0, w, h), sem{label: s.tr.T("vice_bar_text")}) // the bar's text for a screen reader
 	icons.Draw(gtx.Ops, icons.TriangleAlert, image.Rect(pad, (h-is)/2, pad+is, (h-is)/2+is), tok().Warning)
 
 	by := (h - bh) / 2

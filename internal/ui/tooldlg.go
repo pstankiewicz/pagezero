@@ -828,13 +828,10 @@ func (s *state) layoutTool(gtx layout.Context) {
 		}
 		if f.ed != nil {
 			func() {
-				defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
-				g := gtx
-				g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
 				f.ed.SemanticLabel = s.tr.T(f.key)
 				m := material.Editor(s.th, f.ed, "")
 				m.TextSize, m.Color = bodySp, tok().Text
-				m.Layout(g)
+				kit.LineEditor(gtx, s.th, m, in, gtx.Dp(6))
 			}()
 		} else {
 			cl := clip.Rect(in).Push(gtx.Ops)

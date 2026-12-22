@@ -406,3 +406,32 @@ func TestCRLFSource(t *testing.T) {
 		t.Fatalf("CRLF source does not assemble to the original: %v", r.Diagnostics)
 	}
 }
+
+// A file name with a line break must not start a new line of the source or
+// of the README.
+func TestSourceNameWithLineBreak(t *testing.T) {
+	prg := asmPRG(t, codeSource)
+	p, err := Convert(prg, Options{Name: "demo", Source: "a\r\nbogus_directive !!\n`x`\u2028y.prg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range p.Files {
+		if f.Path != MainAsm && f.Path != "README.md" {
+			continue
+		}
+		text := string(f.Data)
+		if strings.Contains(text, "\nbogus_directive") || strings.Contains(text, "\r") || strings.Contains(text, "\u2028") {
+			t.Errorf("%s has an injected line:\n%s", f.Path, text)
+		}
+		if !strings.Contains(text, "a__bogus_directive !!_") {
+			t.Errorf("%s lacks the cleaned name:\n%s", f.Path, text)
+		}
+	}
+	long, err := Convert(prg, Options{Name: "demo", Source: strings.Repeat("x", 500) + ".prg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if main := string(fileOf(t, long, MainAsm)); len(main) > 0 && strings.Contains(main, strings.Repeat("x", 200)) {
+		t.Error("long name not cut")
+	}
+}

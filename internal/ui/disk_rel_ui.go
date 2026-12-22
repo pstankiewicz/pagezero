@@ -12,7 +12,6 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
-	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -338,13 +337,10 @@ func (s *state) layoutRecords(gtx layout.Context) {
 	fill(gtx, in, tok().Base)
 	outline(gtx, in, tok().Focus)
 	func() {
-		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
-		g := gtx
-		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
 		r.ed.SemanticLabel = s.tr.T("disk_rec_title")
 		m := material.Editor(s.th, &r.ed, "")
 		m.TextSize, m.Color = bodySp, tok().Text
-		m.Layout(g)
+		kit.LineEditor(gtx, s.th, m, in, gtx.Dp(6))
 	}()
 	y += fieldH + gap
 	if r.note != "" {

@@ -14,6 +14,7 @@ import (
 // users use as they are, and texts made of placeholders only. Any other
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
+	"import_pair":        true,
 	"git_tag_show_title": true, "git_stash_dirty_pop_yes": true,
 	"bm_title": true, "routines_cycles": true, "panel_name_git": true, "panel_name_scratchpad": true, "flow_timing_toggle": true, "flow_summary": true, "flow_lane_title": true,
 	"xray_cell_ba": true, "xray_layer_status": true, "xray_legend_row": true,
@@ -298,6 +299,13 @@ func TestPolishTermChoices(t *testing.T) {
 		for _, bad := range []string{"lokalna histori", "lokalnej histori", "lokalną histori", "lokalne histori", "lokalnych histori"} {
 			if strings.Contains(low, bad) {
 				t.Errorf("%s: %q contains %q, write \"historia lokalna\"", k, v, bad)
+			}
+		}
+		// "debugger" stays as it is; its inflected forms use one stem, "debugera"
+		// and "debugerem" (the form most strings and the spec use).
+		for _, bad := range []string{"debuggera", "debuggerem", "debuggerze", "debuggerowi"} {
+			if strings.Contains(low, bad) {
+				t.Errorf("%s: %q contains %q, write \"debuger...\"", k, v, bad)
 			}
 		}
 		if strings.Contains(v, "Sticky Scroll") {

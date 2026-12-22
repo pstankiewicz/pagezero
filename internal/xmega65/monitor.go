@@ -90,7 +90,12 @@ func DialMonitor(ctx context.Context, t Transport, exited <-chan struct{}) (*Mon
 	for {
 		conn, err := t.Dial()
 		if err == nil {
-			return NewMonitor(conn), nil
+			m := NewMonitor(conn)
+			if err := m.verify(ctx); err != nil {
+				m.Close()
+				return nil, err
+			}
+			return m, nil
 		}
 		last = err
 		select {
@@ -101,6 +106,34 @@ func DialMonitor(ctx context.Context, t Transport, exited <-chan struct{}) (*Mon
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
+}
+
+// verifyTimeout bounds the first answer of a monitor that accepted the
+// connection.
+var verifyTimeout = 5 * time.Second
+
+// ErrNotXemu says the program behind the monitor port does not answer like
+// Xemu's monitor: another process may have taken the port between the probe
+// that picked it and the start of the emulator.
+var ErrNotXemu = errors.New("xmega65: the monitor port does not answer like Xemu's monitor (another program may use it)")
+
+// verify sends the read-only register command and checks that the answer is
+// Xemu's register dump, so false memory and registers from a program that
+// took the port are never shown as the emulator's.
+func (m *Monitor) verify(ctx context.Context) error {
+	vctx, cancel := context.WithTimeout(ctx, verifyTimeout)
+	defer cancel()
+	lines, err := m.Command(vctx, "r")
+	if err == nil {
+		_, err = lastRegs(lines)
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("%w: %v", ErrNotXemu, err)
+	}
+	return nil
 }
 
 // Hits delivers the breakpoint hits. It is never closed; watch Done.

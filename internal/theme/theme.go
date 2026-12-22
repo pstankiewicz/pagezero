@@ -73,6 +73,10 @@ type Theme struct {
 	// has the keyboard; Selection the fill of a selected row.
 	Accent, AccentFill, OnAccent, Focus, Selection color.NRGBA
 
+	// PCRow is the fill of the row the program counter is on (the
+	// disassembly); it differs from Selection, which marks the keyboard row.
+	PCRow color.NRGBA
+
 	// StatusDebug is the fill of the status bar while a debug session is
 	// active: Chrome tinted a little towards the theme's orange, with Text,
 	// TextSecondary and the semantic colours still readable on it (see

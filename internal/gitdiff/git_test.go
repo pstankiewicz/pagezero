@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -246,5 +247,43 @@ func TestServiceNoGitAndUntracked(t *testing.T) {
 	}
 	if b := h2.Base(); b == nil || b.Status != StatusUntracked || h2.Result() != nil {
 		t.Errorf("untracked: %+v %v", b, h2.Result())
+	}
+}
+
+// GIT_DIR in the environment of the IDE must not send git to another
+// repository (C48-P3).
+func TestFetchIgnoresGitDirEnv(t *testing.T) {
+	prog := gitProg(t)
+	dir := repo(t, prog, map[string]string{"a.asm": "right\n"})
+	other := repo(t, prog, map[string]string{"a.asm": "wrong\n"})
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+	t.Setenv("GIT_WORK_TREE", other)
+	b := Fetch(context.Background(), prog, filepath.Join(dir, "a.asm"))
+	if b.Status != StatusOK || b.Text != "right\n" {
+		t.Errorf("got %+v", b)
+	}
+}
+
+// A repository's own configuration must not start programs for a read-only
+// call: no fsmonitor, no textconv.
+func TestFetchRunsNoProgramsFromRepoConfig(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script programs")
+	}
+	prog := gitProg(t)
+	marker := filepath.Join(t.TempDir(), "ran")
+	script := filepath.Join(t.TempDir(), "evil.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+marker+"'\ncat \"$1\" 2>/dev/null\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir := repo(t, prog, map[string]string{"a.asm": "x\n", ".gitattributes": "*.asm diff=evil\n"},
+		"core.fsmonitor", script, "diff.evil.textconv", script, "core.hooksPath", filepath.Dir(script))
+	os.Remove(marker) // the setup's own git calls may have run it
+	b := Fetch(context.Background(), prog, filepath.Join(dir, "a.asm"))
+	if b.Status != StatusOK || b.Text != "x\n" {
+		t.Errorf("got %+v", b)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("a program named in .git/config ran")
 	}
 }

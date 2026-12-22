@@ -685,6 +685,38 @@ func TestCancelEndsAWait(t *testing.T) {
 	}
 }
 
+// pause and stop skip the one-at-a-time slot: they answer while wait_stop
+// holds it, and they end that wait.
+func TestPauseAnswersWhileWaitStopWaits(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script emulator")
+	}
+	r := newRig(t, opts{})
+	r.init()
+	r.ok("run", nil)
+	r.sendRaw(`{"jsonrpc":"2.0","id":900,"method":"tools/call","params":{"name":"wait_stop","arguments":{"timeout_seconds":30}}}`)
+	time.Sleep(100 * time.Millisecond)
+	go func() {
+		for r.dbg.Count("Pause") == 0 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		r.dbg.StopAt(0x0805, debugger.ReasonPause, "src/main.asm", 4)
+	}()
+	start := time.Now()
+	r.sendRaw(`{"jsonrpc":"2.0","id":901,"method":"tools/call","params":{"name":"pause","arguments":{}}}`)
+	seen := map[string]bool{}
+	for i := 0; i < 2; i++ {
+		x := r.read()
+		seen[string(x.ID)] = true
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("pause and wait_stop answered after %v", d)
+	}
+	if !seen["900"] || !seen["901"] {
+		t.Fatalf("answers: %v", seen)
+	}
+}
+
 func TestStdoutIsProtocolOnly(t *testing.T) {
 	var buf bytes.Buffer
 	srv := NewServer(Config{Dir: t.TempDir(), Env: cli.Env{LoadSettings: func() (settings.Settings, error) { return settings.Default(), nil }}}, &buf)
@@ -850,5 +882,28 @@ func TestWriteFileKeepsHardLinkSymlinkAndMode(t *testing.T) {
 	}
 	if fi, _ := os.Stat(a); fi.Mode().Perm() != 0o640 {
 		t.Errorf("mode %v", fi.Mode().Perm())
+	}
+}
+
+func TestBreakpointCap(t *testing.T) {
+	r := newRig(t, opts{})
+	r.init()
+	for i := 1; i <= maxBreakpoints; i++ {
+		if _, isErr, text := r.tool("set_breakpoint", map[string]any{"file": "src/main.asm", "line": i}); isErr {
+			t.Fatalf("breakpoint %d refused: %s", i, text)
+		}
+	}
+	if _, isErr, text := r.tool("set_breakpoint", map[string]any{"file": "src/main.asm", "line": maxBreakpoints + 1}); !isErr || !strings.Contains(text, "Too many breakpoints") {
+		t.Fatalf("over the cap: %v %q", isErr, text)
+	}
+	// setting an existing one and clearing still work at the cap
+	if _, isErr, _ := r.tool("set_breakpoint", map[string]any{"file": "src/main.asm", "line": 1}); isErr {
+		t.Fatal("an existing breakpoint was refused")
+	}
+	if _, isErr, _ := r.tool("clear_breakpoint", map[string]any{"file": "src/main.asm", "line": 1}); isErr {
+		t.Fatal("clear refused")
+	}
+	if _, isErr, text := r.tool("set_breakpoint", map[string]any{"file": "src/main.asm", "line": maxBreakpoints + 1}); isErr {
+		t.Fatalf("after a clear: %s", text)
 	}
 }

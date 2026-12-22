@@ -1,6 +1,7 @@
 package basic
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -352,10 +353,10 @@ func (p *program) insertLine(num int, body string) (Edit, bool) {
 		return Edit{}, false
 	}
 	text := strconv.Itoa(num) + " " + body
-	for _, l := range p.lines {
-		if l.num > num {
-			return Edit{l.off, l.off, text + "\n"}, true
-		}
+	// the lines go up (p.ordered): the first one after num by bisection
+	if k := sort.Search(len(p.lines), func(i int) bool { return p.lines[i].num > num }); k < len(p.lines) {
+		l := p.lines[k]
+		return Edit{l.off, l.off, text + "\n"}, true
 	}
 	if len(p.lines) == 0 {
 		return Edit{}, false
@@ -421,11 +422,9 @@ func (p *program) lintFinding(x Diagnostic) Finding {
 	w := whyOf[x.Code]
 	f := finding(x, w[0], w[1])
 	var l *aLine
-	for _, c := range p.lines {
-		if c.idx == x.Line {
-			l = c
-			break
-		}
+	// the lines are in source order: bisection by source line
+	if k := sort.Search(len(p.lines), func(i int) bool { return p.lines[i].idx >= x.Line }); k < len(p.lines) && p.lines[k].idx == x.Line {
+		l = p.lines[k]
 	}
 	if l == nil {
 		return f
@@ -466,12 +465,7 @@ func (p *program) targetFixes(l *aLine, x Diagnostic) []Fix {
 		return nil
 	}
 	var out []Fix
-	best := -1
-	for _, c := range p.lines {
-		if best < 0 || abs(c.num-tg.number) < abs(best-tg.number) {
-			best = c.num
-		}
-	}
+	best := p.nearestNum(tg.number)
 	if best >= 0 {
 		out = append(out, newFix("fix_nearest_line", []Edit{{l.off + tg.start, l.off + tg.end, strconv.Itoa(best)}}, strconv.Itoa(best)))
 	}
@@ -488,6 +482,29 @@ func (p *program) targetFixes(l *aLine, x Diagnostic) []Fix {
 		out = append(out, newFix("fix_create_line", []Edit{e}, strconv.Itoa(tg.number), strings.ToUpper(body)))
 	}
 	return out
+}
+
+// nearestNum returns the number of the line nearest to n (the first of two
+// equally near), or -1 without lines. The lines go up when p.ordered, and
+// then bisection finds it; else every line is looked at.
+func (p *program) nearestNum(n int) int {
+	best := -1
+	if !p.ordered {
+		for _, c := range p.lines {
+			if best < 0 || abs(c.num-n) < abs(best-n) {
+				best = c.num
+			}
+		}
+		return best
+	}
+	k := sort.Search(len(p.lines), func(i int) bool { return p.lines[i].num >= n })
+	if k > 0 {
+		best = p.lines[k-1].num
+	}
+	if k < len(p.lines) && (best < 0 || abs(p.lines[k].num-n) < abs(best-n)) {
+		best = p.lines[k].num
+	}
+	return best
 }
 
 func abs(v int) int {

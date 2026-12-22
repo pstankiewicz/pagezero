@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"pagezero/internal/build"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
 )
@@ -50,7 +51,7 @@ func Verify(ctx context.Context, dir string, p *Project, opts build.Options) Ver
 		}
 		return Verdict{Err: errors.New("the build failed")}
 	}
-	got, err := os.ReadFile(res.Output)
+	got, err := fsutil.ReadRegular(res.Output)
 	if err != nil {
 		return Verdict{Err: err}
 	}

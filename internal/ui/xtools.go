@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"os"
 	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"runtime"
@@ -75,6 +76,9 @@ type xtUI struct {
 	note      string
 
 	tag, scrim, box, list hit
+	probHit               hit // the details: the tooltip of the Problem line
+	probHover             bool
+	probAt                time.Time
 	btnHits               []*hit
 
 	filter, pathEd         widget.Editor // the filter box and the typed path
@@ -89,6 +93,10 @@ type xtUI struct {
 	cancel context.CancelFunc
 	ch     chan func()
 	chOnce sync.Once
+	// done is closed at shutdown, so a check that finishes after the window
+	// is gone does not wait forever for a frame to take its result.
+	done     chan struct{}
+	doneOnce sync.Once
 
 	// The outside world; tests replace these.
 	check    func(context.Context, extools.Tool, extools.Env) extools.State
@@ -126,6 +134,7 @@ func (s *state) xtInit() *xtUI {
 	x := &s.xt
 	x.chOnce.Do(func() {
 		x.ch = make(chan func(), 16)
+		x.done = make(chan struct{})
 		if x.check == nil {
 			x.check = extools.Check
 		}
@@ -153,7 +162,11 @@ func (s *state) xtInit() *xtUI {
 // post runs f on the UI goroutine at the next frame.
 func (s *state) xtPost(f func()) {
 	x := &s.xt
-	x.ch <- f
+	select {
+	case x.ch <- f:
+	case <-x.done:
+		return
+	}
 	if s.wake != nil {
 		s.wake()
 	}
@@ -403,6 +416,47 @@ func (s *state) xtStateText(t extools.Tool) (string, bool) {
 	return s.tr.T("xt_state_missing"), false
 }
 
+// xtProblem is the sentence of why a tool is broken, in the UI's language
+// with the next step (audit 49, C49-P1). The tool's own text is not in it
+// (xtProblemTip has it); "" when the check gave no reason.
+func (s *state) xtProblem(t extools.Tool, st extools.State) string {
+	d := map[string]any{"Detail": st.Detail, "Marker": t.Probe.Marker}
+	switch st.Code {
+	case extools.ProblemNotAbsolute:
+		return s.tr.T("xt_problem_not_absolute")
+	case extools.ProblemUnreadable:
+		return s.tr.T("xt_problem_unreadable")
+	case extools.ProblemNotFile:
+		return s.tr.T("xt_problem_not_file")
+	case extools.ProblemTooLarge:
+		return s.tr.T("xt_problem_too_large")
+	case extools.ProblemEmpty:
+		return s.tr.T("xt_problem_empty")
+	case extools.ProblemNotFolder:
+		return s.tr.T("xt_problem_not_folder")
+	case extools.ProblemNoMarker:
+		return s.tr.TF("xt_problem_no_marker", d)
+	case extools.ProblemNoKernal:
+		return s.tr.T("xt_problem_no_kernal")
+	case extools.ProblemNotRunnable:
+		return s.tr.T("xt_problem_not_runnable")
+	case extools.ProblemOutput:
+		return s.tr.TF("xt_problem_output", d)
+	case extools.ProblemExec:
+		return s.tr.T("xt_problem_exec_failed")
+	}
+	return ""
+}
+
+// xtProblemTip is the tooltip of the Problem line: the raw text of the check
+// (a Go error or the program's output), capped. "" when there is none.
+func (s *state) xtProblemTip(st extools.State) string {
+	if st.Status != extools.Broken || st.Detail == "" || st.Code == extools.ProblemOutput {
+		return ""
+	}
+	return s.tr.TF("dbgerr_detail", map[string]any{"Detail": st.Detail})
+}
+
 // xtDetails are the lines under the list for the selected tool.
 func (s *state) xtDetails(t extools.Tool) []string {
 	lines := []string{s.tr.T("xt_purpose_" + t.ID)}
@@ -419,8 +473,10 @@ func (s *state) xtDetails(t extools.Tool) []string {
 			lines = append(lines, s.tr.TF("xt_path", map[string]any{"Path": st.Path}))
 		}
 	}
-	if ok && st.Status == extools.Broken && st.Detail != "" {
-		lines = append(lines, s.tr.TF("xt_problem", map[string]any{"Detail": st.Detail}))
+	if ok && st.Status == extools.Broken {
+		if m := s.xtProblem(t, st); m != "" {
+			lines = append(lines, m)
+		}
 	}
 	if len(t.Needs) > 0 {
 		var names []string
@@ -700,7 +756,21 @@ func (s *state) xtLocate(t extools.Tool) {
 	if t.Kind == extools.KindFolder {
 		run = s.dlg.chooseFolder
 	}
-	s.ask1(run, func(p string) { s.xtSetPath(t, p) })
+	s.ask1(run, func(p string) {
+		// A chosen folder is refused, except a macOS .app bundle, which
+		// stands for the program inside it (audit 49, C49-P2).
+		if t.Kind != extools.KindFolder {
+			if st, err := os.Stat(p); err == nil && st.IsDir() {
+				exe, ok := xtAppExecutable(t, p)
+				if !ok {
+					s.xt.note = s.xtPathNote("xt_path_not_file", map[string]any{"Path": p})
+					return
+				}
+				p = exe
+			}
+		}
+		s.xtSetPath(t, p)
+	})
 }
 
 // layoutTools draws the window over everything.
@@ -980,9 +1050,15 @@ func (s *state) layoutTools(gtx layout.Context) {
 		y += rowH
 	}
 	y += gap
+	detTop := y
 	for _, l := range details {
 		s.drawText(gtx, image.Pt(x0, y), l, bodySp, tok().Text, innerW+gtx.Dp(2))
 		y += lineH
+	}
+	if haveSel {
+		if tip := s.xtProblemTip(x.states[t.ID]); tip != "" && y > detTop {
+			s.xtProblemHover(gtx, image.Rect(x0, detTop, x0+innerW, y), tip)
+		}
 	}
 	y += gap
 	if pathRow > 0 {
@@ -1140,8 +1216,32 @@ func (s *state) xtPathNote(key string, data map[string]any) string {
 		return s.tr.TF("xt_path_not_dir", data)
 	case "xt_path_not_jar":
 		return s.tr.TF("xt_path_not_jar", data)
+	case "xt_path_vars":
+		return s.tr.TF("xt_path_vars", data)
 	case "xt_path_not_exec":
 		return s.tr.TF("xt_path_not_exec", data)
 	}
 	return key
+}
+
+// xtProblemHover shows tip over r (the detail lines) after the pointer has
+// rested there, and names it for a screen reader.
+func (s *state) xtProblemHover(gtx layout.Context, r image.Rectangle, tip string) {
+	x := &s.xt
+	for _, pe := range areaS(gtx, &x.probHit, r, pointer.Enter|pointer.Leave, pointer.CursorDefault, sem{label: tip}) {
+		switch pe.Kind {
+		case pointer.Enter:
+			x.probHover, x.probAt = true, gtx.Now
+		case pointer.Leave:
+			x.probHover = false
+		}
+	}
+	if !x.probHover {
+		return
+	}
+	if wait := tipDelay - gtx.Now.Sub(x.probAt); wait > 0 {
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
+		return
+	}
+	s.tooltip(gtx, r, tip, "", false)
 }

@@ -406,8 +406,12 @@ func TestHugeStrings(t *testing.T) {
 	if r.Err == nil || (r.Err.Kind != ErrMemory && r.Err.Kind != ErrTime) {
 		t.Errorf("doubling: %+v", r.Err)
 	}
-	// So is a table that grows for ever.
-	r = runCmdLimits(t, "pz.command('c', 'C', function() local t = {} local i = 0 while true do i = i + 1 t[i] = {i} end end)", Limits{Time: 5 * time.Second, Memory: 64 << 20})
+	// So is a table that grows for ever. The garbage of the cases above is
+	// collected first: the watch measures growth from the heap it finds, and
+	// under the race detector that garbage makes the real growth to the limit
+	// so slow that the time limit comes first.
+	runtime.GC()
+	r = runCmdLimits(t, "pz.command('c', 'C', function() local t = {} local i = 0 while true do i = i + 1 t[i] = {i} end end)", Limits{Time: 30 * time.Second, Memory: 64 << 20})
 	if r.Err == nil || r.Err.Kind != ErrMemory {
 		t.Errorf("table: %+v", r.Err)
 	}

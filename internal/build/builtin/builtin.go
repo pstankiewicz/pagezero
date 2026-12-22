@@ -36,7 +36,7 @@ func Compilers() map[project.Language]build.Compiler {
 
 // readSource reads a source file, refusing one over MaxSourceSize.
 func readSource(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

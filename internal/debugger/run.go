@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/vice/basicload"
 	"pagezero/internal/vice/binmon"
 )
@@ -94,7 +94,8 @@ func (s *Session) Continue(ctx context.Context) error {
 func (s *Session) Pause(ctx context.Context) error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
-	if _, err := s.hold(ctx); err != nil {
+	release, err := s.hold(ctx)
+	if err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -110,6 +111,9 @@ func (s *Session) Pause(ctx context.Context) error {
 	defer cancel()
 	regs, err := s.stopRegisters(cctx, b, nil)
 	if err != nil {
+		// Without the registers there is no stop to publish: let the CPU go
+		// again, so the state (Running) matches the CPU (audit 48, A48-P5).
+		release()
 		return err
 	}
 	stop := s.buildStop(cctx, b, regs, decision{reason: ReasonPause})
@@ -428,7 +432,7 @@ func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptio
 // into memory and RUN into the keyboard buffer while the CPU is held, then
 // the CPU is let go.
 func (s *Session) startInjected(ctx context.Context, path string) error {
-	prg, err := os.ReadFile(path)
+	prg, err := fsutil.ReadRegular(path)
 	if err != nil {
 		return err
 	}
@@ -582,14 +586,23 @@ func (s *Session) Rebind(ctx context.Context, c *binmon.Client) error {
 		s.mu.Unlock()
 		return ErrExited
 	}
-	s.b.detach.Store(true)
 	s.mu.Unlock()
+	// The old binding stays in charge until the new one works: if the bind
+	// fails, the end of the old connection is still reported.
 	nb, err := s.bind(ctx, c, false)
 	if err != nil {
 		return err
 	}
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return ErrExited
+	}
+	s.b.detach.Store(true)
 	s.b = nb
+	// The checkpoint numbers belong to the old VICE: forget them now, so a
+	// failed hold below leaves no stale owners and no point marked installed.
+	s.forgetInstalledLocked()
 	s.state, s.cpuHalted, s.wantHold, s.op = Running, false, false, nil
 	s.target, s.vmSpace, s.prevDrive = binmon.MemMain, binmon.MemMain, nil
 	s.driveCPs = map[uint32]bool{}
@@ -605,7 +618,7 @@ func (s *Session) Rebind(ctx context.Context, c *binmon.Client) error {
 	s.emit(Event{Kind: EventResumed, State: Running})
 	release, err := s.hold(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("debugger: attached, but the points are not set in the new VICE: %w", err)
 	}
 	cctx, cancel := context.WithTimeout(ctx, 4*s.opt.CallTimeout)
 	defer cancel()

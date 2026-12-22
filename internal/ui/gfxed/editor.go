@@ -65,6 +65,7 @@ type history interface {
 	UndoDepth() int
 	StepID() uint64
 	UndoSteps() int
+	HistoryTrimmed() int
 	RedoDepth() int
 	TakeChanges() []gfx.Patch
 	ClearChanges()
@@ -87,6 +88,8 @@ type Editor struct {
 	fl *gfx.FLI
 	nf *gfx.NUFLI
 	h  history
+	// trimSeen is the number of dropped undo steps already reported.
+	trimSeen int
 
 	// Per view state of the tile editor, the FLI preview and the
 	// multiplexer panel (see tiles.go, fli.go and mux.go).
@@ -172,8 +175,11 @@ type Editor struct {
 	depth0       int
 	refusedAt    string
 
-	cache    imgCache
-	hits     map[string]*hit
+	cache imgCache
+	hits  map[string]*hit
+	// sem is what the next area tells assistive technology (a11y.go).
+	sem      semInfo
+	a11y     a11yCache
 	btnHover map[string]bool          // the buttons under the pointer
 	hoverV   map[string]*motion.Value // how far each button's hover has faded in
 	rects    map[string]image.Rectangle
@@ -230,6 +236,10 @@ type Editor struct {
 	// KeyText formats a key for the tooltips with the window's keymap;
 	// nil shows none.
 	KeyText func(key.Name, key.Modifiers) string
+	// Keys gives the keys the window's keymap binds to an editing command
+	// (edit.undo, edit.redo, edit.copy, edit.paste, file.save); nil uses the
+	// built-in keys.
+	Keys func(cmd string) []Chord
 	// Wakeups counts the frames the editor asked for (animation only).
 	Wakeups int
 
@@ -258,7 +268,7 @@ func (e *Editor) Fork() *Editor {
 		cs: e.cs, ts: e.ts, ss: e.ss, bm: e.bm, tm: e.tm, fl: e.fl, nf: e.nf, h: e.h,
 		LiveAddr: -1, ScreenAddr: e.ScreenAddr, pal: e.pal, ink: e.ink, paper: e.paper, chr: e.chr,
 		hits: map[string]*hit{}, owner: o, shared: o.shared,
-		ResolveAddr: e.ResolveAddr, OnLive: e.OnLive, Session: e.Session, FontsFn: e.FontsFn, fonts: e.fonts, KeyText: e.KeyText}
+		ResolveAddr: e.ResolveAddr, OnLive: e.OnLive, Session: e.Session, FontsFn: e.FontsFn, fonts: e.fonts, KeyText: e.KeyText, Keys: e.Keys}
 	v.mux.sel, v.mux.line = -1, -1
 	v.addrEd.SingleLine, v.addrEd.Submit = true, true
 	v.scrEd.SingleLine, v.scrEd.Submit = true, true
@@ -341,7 +351,7 @@ func (e *Editor) Status() string { return e.msg }
 
 // SetTranslator switches the language of the editor's texts. The last
 // message stays as it is; the caller words it again with SetStatus.
-func (e *Editor) SetTranslator(tr Translator) { e.tr = tr }
+func (e *Editor) SetTranslator(tr Translator) { e.tr = tr; e.a11y = a11yCache{} }
 
 // SetStatus sets the message shown in the status bar.
 func (e *Editor) SetStatus(s string) { e.msg = s }
@@ -398,6 +408,7 @@ func (e *Editor) afterHistory() {
 // commit is called after a change of the bytes: it pushes the change to the
 // emulator when live editing is on and tells the owner.
 func (e *Editor) commit() {
+	e.noteTrim()
 	e.rev++
 	e.marks, e.markShown = nil, 0
 	e.shared.n++
@@ -655,6 +666,16 @@ func itoa(n int) string {
 		b[i] = '-'
 	}
 	return string(b[i:])
+}
+
+// noteTrim says in the status when the memory cap has just dropped the
+// oldest undo steps (once for a history, like the text editor).
+func (e *Editor) noteTrim() {
+	t := e.h.HistoryTrimmed()
+	if t > 0 && e.trimSeen == 0 && e.tr != nil {
+		e.msg = e.tr.T("gfx_undo_trimmed")
+	}
+	e.trimSeen = t
 }
 
 // run does an action on the canvas as one undo step and commits it.

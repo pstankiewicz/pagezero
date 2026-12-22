@@ -97,6 +97,19 @@ func prog8Problem(key, msg, arg string) *toolchain.Diagnostic {
 	return &toolchain.Diagnostic{Severity: toolchain.Error, Tool: "prog8c", Message: msg, Key: key, Arg: arg}
 }
 
+// ErrNeedsTrustProg8 is ErrNeedsTrust for a prog8c jar the project names
+// (target.prog8c): the jar is Java code of the project, so it runs only in a
+// folder the user trusts.
+var ErrNeedsTrustProg8 error = needsTrustProg8{}
+
+type needsTrustProg8 struct{}
+
+func (needsTrustProg8) Error() string {
+	return "this target runs a prog8c jar from the project and this folder is not trusted: choose File > Trust Project Folder, or set the prog8c jar in the Tools window (Tools > Tools and Emulators)"
+}
+
+func (needsTrustProg8) Is(t error) bool { return t == ErrNeedsTrust }
+
 // ResolveProg8 finds the programs of a Prog8 build. When something is
 // missing it returns a problem to show instead (never an empty answer):
 // Java is looked for only here, so every other language works without it.
@@ -156,6 +169,11 @@ func buildProg8(ctx context.Context, p *project.Project, t *project.Target, sour
 	res.Tool = "prog8c"
 	if len(sources) != 1 {
 		return oneSourceErr("Prog8", t.Name, len(sources))
+	}
+	// A jar the project names is code the project supplies: it runs only in
+	// a trusted folder (a jar from the settings is the user's own).
+	if t.Prog8c != "" && !opts.Trusted {
+		return ErrNeedsTrustProg8
 	}
 	tools := opts.Prog8Tools
 	if tools == nil {

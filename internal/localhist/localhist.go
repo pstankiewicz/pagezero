@@ -20,6 +20,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -37,11 +39,14 @@ const (
 	ActionDiscard Action = "discard"
 	ActionRestore Action = "restore"
 	ActionOutside Action = "outside" // the file as another program wrote it
+	// ActionRebuilt marks a version found again from its blob when the index
+	// was lost: what made it is not known.
+	ActionRebuilt Action = "rebuilt"
 )
 
 func (a Action) valid() bool {
 	switch a {
-	case ActionSave, ActionReplace, ActionRename, ActionDiscard, ActionRestore, ActionOutside:
+	case ActionSave, ActionReplace, ActionRename, ActionDiscard, ActionRestore, ActionOutside, ActionRebuilt:
 		return true
 	}
 	return false
@@ -116,13 +121,25 @@ type diskIndex struct {
 	Versions []diskVersion `json:"versions"` // oldest first
 }
 
+// foldCase is true on the OSes whose file systems ignore case (macOS and
+// Windows), where Foo.asm and foo.asm are one file and so one history. A
+// variable so that tests can try both.
+var foldCase = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+
 // Key is the key of a file. root is the project folder ("" for no project)
 // and abs the file's absolute path. A file inside the project is keyed by
-// root and relative path, any other by its absolute path.
-func Key(root, abs string) string {
-	a := normPath(abs)
+// root and relative path, any other by its absolute path. Where the file
+// system ignores case the key ignores it too.
+func Key(root, abs string) string { return keyFor(root, abs, foldCase) }
+
+// legacyKey is the key that versions before 1.6 gave on a macOS volume: the
+// case was folded for Windows paths only.
+func legacyKey(root, abs string) string { return keyFor(root, abs, false) }
+
+func keyFor(root, abs string, fold bool) string {
+	a := normPath(abs, fold)
 	if root != "" {
-		r := normPath(root)
+		r := normPath(root, fold)
 		if r != "" && strings.HasPrefix(a, strings.TrimSuffix(r, "/")+"/") {
 			rel := a[len(strings.TrimSuffix(r, "/"))+1:]
 			sum := sha256.Sum256([]byte("project\x00" + r + "\x00" + rel))
@@ -134,15 +151,15 @@ func Key(root, abs string) string {
 }
 
 // normPath makes a path comparable: slashes, cleaned, and lower-case when it
-// is a Windows path (a drive letter or a UNC name).
-func normPath(p string) string {
+// is a Windows path (a drive letter or a UNC name) or fold is set.
+func normPath(p string, fold bool) string {
 	p = strings.ReplaceAll(p, `\`, "/")
 	win := len(p) >= 2 && p[1] == ':' && (p[0] >= 'a' && p[0] <= 'z' || p[0] >= 'A' && p[0] <= 'Z') || strings.HasPrefix(p, "//")
 	if p == "" {
 		return ""
 	}
 	p = path.Clean(p)
-	if win {
+	if win || fold {
 		p = strings.ToLower(p)
 	}
 	return p
@@ -174,13 +191,19 @@ func validHash(h string) bool {
 	return true
 }
 
+// looksBinary is the one test for "not text": a NUL in the first bytes. The
+// save path and the rebuild from blobs both use it.
+func looksBinary(data []byte) bool {
+	return bytes.IndexByte(data[:min(len(data), binarySniffLen)], 0) >= 0
+}
+
 // Skip says why content is not kept: "" when it is. A binary file (a NUL in
 // the first bytes) and a file over MaxFileBytes are not.
 func Skip(data []byte) string {
 	if len(data) > MaxFileBytes {
 		return "size"
 	}
-	if bytes.IndexByte(data[:min(len(data), binarySniffLen)], 0) >= 0 {
+	if looksBinary(data) {
 		return "binary"
 	}
 	return ""
@@ -203,6 +226,9 @@ type Store struct {
 	total  int64 // bytes of all blobs, valid when counted
 	counts bool
 	since  int // jobs since the last full prune
+	// damaged is set when an index was found damaged and rebuilt; warned
+	// keeps it from being set again.
+	damaged, warned bool
 
 	qmu     sync.Mutex // the queue
 	queue   []job
@@ -255,7 +281,7 @@ func (s *Store) AddSafe(key, name string, data []byte, a Action) bool {
 	if s == nil || s.dir == "" || !validKey(key) || len(data) > MaxFileBytes {
 		return false
 	}
-	binary := bytes.IndexByte(data[:min(len(data), binarySniffLen)], 0) >= 0
+	binary := looksBinary(data)
 	if !binary && Skip(data) != "" {
 		return false
 	}
@@ -403,23 +429,24 @@ func dropUnreferenced(dir string, idx *diskIndex) int64 {
 	return n
 }
 
-// loadIndexLocked reads the index of dir; a missing or damaged index is an
-// empty one. Entries with a bad hash, size or time are dropped, and so are
+// loadIndexLocked reads the index of dir; a missing index is rebuilt
+// silently from the blobs, a damaged one with a report. Entries with a bad hash, size or time are dropped, and so are
 // those whose blob is gone.
 func (s *Store) loadIndexLocked(dir string) *diskIndex {
 	idx := &diskIndex{V: indexVersion}
-	f, err := os.Open(filepath.Join(dir, indexName))
+	data, err := readIndexFile(filepath.Join(dir, indexName))
 	if err != nil {
-		return idx
+		// Nothing was damaged: the index is missing, or could not be read
+		// right now (too many open files, a busy disk). A good index must
+		// not be set aside for that, so it is left where it is.
+		return s.rebuildFromBlobsLocked(dir, false)
 	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxIndexBytes+1))
-	if err != nil || len(data) > maxIndexBytes {
-		return idx
+	if len(data) > maxIndexBytes {
+		return s.rebuildIndexLocked(dir)
 	}
 	var in diskIndex
 	if json.Unmarshal(data, &in) != nil || in.V != indexVersion {
-		return idx
+		return s.rebuildIndexLocked(dir)
 	}
 	if len(in.Name) > maxNameLen {
 		in.Name = in.Name[:maxNameLen]
@@ -428,7 +455,9 @@ func (s *Store) loadIndexLocked(dir string) *diskIndex {
 	last := int64(-1 << 62)
 	for _, v := range in.Versions {
 		if !validHash(v.H) || v.N < 0 || v.N > MaxFileBytes || v.T <= 0 || v.T > 1<<40 {
-			continue
+			// A malformed entry is damage, not a version that was pruned:
+			// its blob may still be on disk.
+			return s.rebuildIndexLocked(dir)
 		}
 		if !v.A.valid() {
 			v.A = ActionSave
@@ -446,6 +475,108 @@ func (s *Store) loadIndexLocked(dir string) *diskIndex {
 		}
 	}
 	return idx
+}
+
+// readIndexFile reads an index file. A missing file is an error at once; any
+// other error (EMFILE under load, a sharing violation on Windows) is tried
+// three times first.
+func readIndexFile(p string) ([]byte, error) {
+	var err error
+	for i := 0; i < 3; i++ {
+		var f *os.File
+		if f, err = os.Open(p); err == nil {
+			var data []byte
+			data, err = io.ReadAll(io.LimitReader(f, maxIndexBytes+1))
+			f.Close()
+			if err == nil {
+				return data, nil
+			}
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return nil, err
+}
+
+// rebuildIndexLocked is the answer to an index that exists but cannot be
+// used (damaged, too big, written by another version). The blobs of the
+// folder are still good, and dropping the ones the empty index does not name
+// would delete the whole history of the file, so the damaged index is kept
+// aside as index.json.bad and a new one is made from the blobs: one version
+// per blob whose content matches its name, oldest first by file time. The
+// first time it happens the user is told (TakeDamaged).
+func (s *Store) rebuildIndexLocked(dir string) *diskIndex {
+	return s.rebuildFromBlobsLocked(dir, true)
+}
+
+// rebuildFromBlobsLocked makes the index from the blobs of dir. With damaged
+// set, the old index is kept aside and the user is told; without it (the
+// index is simply missing) the rebuild is silent.
+func (s *Store) rebuildFromBlobsLocked(dir string, damaged bool) *diskIndex {
+	idx := &diskIndex{V: indexVersion}
+	if damaged {
+		if !s.warned {
+			s.warned, s.damaged = true, true
+		}
+		bad := filepath.Join(dir, indexName)
+		_ = os.Rename(bad, bad+".bad")
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return idx
+	}
+	for _, e := range ents {
+		nm := e.Name()
+		if e.IsDir() || !strings.HasSuffix(nm, blobExt) {
+			continue
+		}
+		h := strings.TrimSuffix(nm, blobExt)
+		fi, err := e.Info()
+		if !validHash(h) || err != nil || !fi.Mode().IsRegular() || fi.Size() > MaxFileBytes {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, nm))
+		if err != nil {
+			continue
+		}
+		if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != h {
+			continue
+		}
+		t := fi.ModTime().Unix()
+		if t <= 0 || t > 1<<40 {
+			t = 1
+		}
+		idx.Versions = append(idx.Versions, diskVersion{T: t, H: h, N: len(data), A: ActionRebuilt, B: looksBinary(data)})
+	}
+	sort.Slice(idx.Versions, func(i, j int) bool {
+		a, b := idx.Versions[i], idx.Versions[j]
+		if a.T != b.T {
+			return a.T < b.T
+		}
+		return a.H < b.H
+	})
+	if len(idx.Versions) > 10*DefaultMaxVersions {
+		idx.Versions = idx.Versions[len(idx.Versions)-10*DefaultMaxVersions:]
+	}
+	if len(idx.Versions) > 0 {
+		_ = writeIndex(dir, idx)
+	}
+	return idx
+}
+
+// TakeDamaged reports, once per store, that a damaged index was found and
+// rebuilt from the saved versions.
+func (s *Store) TakeDamaged() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.damaged
+	s.damaged = false
+	return d
 }
 
 func writeIndex(dir string, idx *diskIndex) error {
@@ -739,6 +870,22 @@ func (s *Store) Move(oldKey, newKey, name string) error {
 		return os.ErrInvalid
 	}
 	if oldKey == newKey {
+		// A rename that changes only the case: the history stays, the name
+		// shown with it follows.
+		s.Wait()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		dir := s.keyDir(newKey)
+		if _, err := os.Stat(dir); err != nil {
+			return nil
+		}
+		if len(name) > maxNameLen {
+			name = name[:maxNameLen]
+		}
+		if idx := s.loadIndexLocked(dir); len(idx.Versions) > 0 && idx.Name != name {
+			idx.Name = name
+			_ = writeIndex(dir, idx)
+		}
 		return nil
 	}
 	s.Wait()
@@ -763,4 +910,79 @@ func (s *Store) Move(oldKey, newKey, name string) error {
 		_ = writeIndex(to, idx)
 	}
 	return nil
+}
+
+// Adopt is the one-time migration of a file whose key changed when the key
+// began to ignore case (macOS). When a history exists under the key the file
+// had before, it is merged into the history under the current key and the old
+// folder goes away. Both can exist: the same file was opened once as Foo.asm
+// and once as foo.asm. The versions of both are kept, oldest first, the same
+// content at the same second once, and name is kept as the name of the file.
+// Nothing happens when the two keys are equal or no old history exists.
+// It is safe to call from several goroutines: the first stat is only a quick
+// exit, and everything that changes the disk runs under the store lock, which
+// looks at the old folder again (the loser of a race finds it gone).
+func (s *Store) Adopt(root, abs, name string) {
+	if s == nil || s.dir == "" {
+		return
+	}
+	newKey, oldKey := Key(root, abs), legacyKey(root, abs)
+	if newKey == oldKey {
+		return
+	}
+	if _, err := os.Stat(s.keyDir(oldKey)); err != nil {
+		return // the common case: nothing was kept under the old key
+	}
+	s.Wait()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	from, to := s.keyDir(oldKey), s.keyDir(newKey)
+	if _, err := os.Stat(from); err != nil {
+		return
+	}
+	if len(name) > maxNameLen {
+		name = name[:maxNameLen]
+	}
+	if _, err := os.Stat(to); err != nil {
+		if os.Rename(from, to) == nil {
+			if idx := s.loadIndexLocked(to); len(idx.Versions) > 0 {
+				idx.Name = name
+				_ = writeIndex(to, idx)
+			}
+		}
+		return
+	}
+	a, b := s.loadIndexLocked(to), s.loadIndexLocked(from)
+	for _, v := range b.Versions {
+		blob := v.H + blobExt
+		if _, err := os.Stat(filepath.Join(to, blob)); err != nil {
+			if os.Rename(filepath.Join(from, blob), filepath.Join(to, blob)) != nil {
+				return // the old history stays whole
+			}
+		}
+	}
+	all := append(append([]diskVersion{}, a.Versions...), b.Versions...)
+	sort.SliceStable(all, func(i, j int) bool { return all[i].T < all[j].T })
+	merged := all[:0:0]
+	for _, v := range all {
+		dup := false
+		for k := len(merged) - 1; k >= 0 && merged[k].T == v.T; k-- {
+			if merged[k].H == v.H {
+				dup = true
+			}
+		}
+		if !dup {
+			merged = append(merged, v)
+		}
+	}
+	for len(merged) > s.limits.MaxVersions {
+		merged = merged[1:]
+	}
+	a.Name, a.Versions = name, merged
+	dropUnreferenced(to, a)
+	if writeIndex(to, a) != nil {
+		return
+	}
+	_ = os.RemoveAll(from)
+	s.total, s.counts = 0, false
 }

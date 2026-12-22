@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"pagezero/internal/build"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
 )
@@ -107,7 +108,7 @@ func BuildTarget(ctx context.Context, p *project.Project, name string, b Builder
 }
 
 func readHead(name string, n int) ([]byte, error) {
-	f, err := os.Open(name)
+	f, err := fsutil.OpenRegular(name)
 	if err != nil {
 		return nil, err
 	}

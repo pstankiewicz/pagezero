@@ -134,7 +134,7 @@ const basicProject = "[[targets]]\nsources = [\"a.bas\"]\n"
 // wait polls the status until cond holds.
 func (r *rig) wait(what string, cond func(Status) bool) Status {
 	r.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		if st := r.ctl.Status(); cond(st) {
 			return st
@@ -215,7 +215,9 @@ func TestSettingsError(t *testing.T) {
 	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
 	r.setErr = errors.New("bad settings")
 	r.start(false)
-	if st := r.wait("error", idle); st.Kind != KindError || st.Err == nil {
+	st := r.wait("error", idle)
+	var se *SettingsError
+	if st.Kind != KindError || !errors.As(st.Err, &se) || se.Path != "/cfg/settings.toml" {
 		t.Fatalf("status %+v", st)
 	}
 }

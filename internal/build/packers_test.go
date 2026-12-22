@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -60,12 +61,25 @@ func TestPackFileKnownPackers(t *testing.T) {
 		if err != nil || problem != nil {
 			t.Fatalf("%s: %v %+v", c.id, err, problem)
 		}
-		got := strings.Join(readLog(t, logf), "|")
+		// the packer writes a temporary file next to out; show it as out
+		parts := readLog(t, logf)
+		for i, a := range parts {
+			if strings.HasPrefix(filepath.Base(filepath.Dir(a)), ".pagezero-pack-") {
+				parts[i] = out
+				if filepath.Base(a) == "in.bin" {
+					parts[i] = out + ".in"
+				}
+			}
+		}
+		got := strings.Join(parts, "|")
 		if got != c.want {
 			t.Errorf("%s: command line %q, want %q", c.id, got, c.want)
 		}
 		if _, err := os.Stat(out + ".in"); err == nil {
 			t.Errorf("%s: the data copy was left behind", c.id)
+		}
+		if left, _ := filepath.Glob(filepath.Join(dir, ".pagezero-pack-*")); len(left) > 0 {
+			t.Errorf("%s: the working folder was left behind: %v", c.id, left)
 		}
 	}
 }
@@ -97,6 +111,21 @@ func TestPackFileProblems(t *testing.T) {
 		t.Errorf("failing tool: %v %+v", err, problem)
 	}
 	t.Setenv("FAKE_PACK_FAIL", "")
+	// a failed run keeps the old output and leaves no temporary file
+	if err := os.WriteFile(out, []byte("old output"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAKE_PACK_FAIL", "1")
+	if _, problem, _ := PackFile(context.Background(), s, PackFileRequest{ID: "dali", In: in, Out: out, Start: 0xC000, HasStart: true}); problem == nil {
+		t.Error("the failing tool gave no problem")
+	}
+	t.Setenv("FAKE_PACK_FAIL", "")
+	if got, err := os.ReadFile(out); err != nil || string(got) != "old output" {
+		t.Errorf("old output after a failed pack: %q %v", got, err)
+	}
+	if ents, _ := filepath.Glob(filepath.Join(dir, ".pagezero-pack-*")); len(ents) != 0 {
+		t.Errorf("temporary files left: %v", ents)
+	}
 	// an option that names a file is refused before anything runs
 	_, problem, err = PackFile(context.Background(), s, PackFileRequest{ID: "dali", In: in, Out: out, Start: 0xC000, HasStart: true, Options: []string{"--prefix-file", "/etc/passwd"}})
 	if err != nil || problem == nil {
@@ -157,5 +186,35 @@ func TestPackStartFromSysInBuild(t *testing.T) {
 	fillStart(&r3, f)
 	if r2.HasStart || r3.HasStart {
 		t.Errorf("unexpected start: %+v %+v", r2, r3)
+	}
+}
+
+// B47-P3: a link planted at the old predictable name <out>.in is not
+// written through.
+func TestPackFileZX0IgnoresPlantedLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symbolic links need privileges on Windows")
+	}
+	s := knownSettings(t)
+	t.Setenv("FAKE_PACK_LOG", filepath.Join(t.TempDir(), "log"))
+	t.Setenv("FAKE_PACK_POSITIONAL", "1")
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in.prg")
+	if err := os.WriteFile(in, sysPRG(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(dir, "victim")
+	if err := os.WriteFile(victim, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "out.prg")
+	if err := os.Symlink(victim, out+".in"); err != nil {
+		t.Fatal(err)
+	}
+	if _, problem, err := PackFile(context.Background(), s, PackFileRequest{ID: "zx0", In: in, Out: out}); err != nil || problem != nil {
+		t.Fatalf("%v %+v", err, problem)
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "keep" {
+		t.Fatalf("the link target was overwritten: %q", b)
 	}
 }

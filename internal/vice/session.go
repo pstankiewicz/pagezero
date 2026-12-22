@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,12 +27,88 @@ var (
 	ErrKilled = errors.New("vice: emulator did not quit in time and was killed")
 )
 
+// StartFailure says why VICE could not be started (StartError.Kind).
+type StartFailure int
+
+const (
+	StartOther     StartFailure = iota // none of the cases below
+	StartNotRun                        // the program could not be run at all (missing, not executable)
+	StartTimeout                       // VICE did not answer on its monitor within the start timeout and was stopped
+	StartExited                        // VICE ended by itself while starting
+	StartPortTaken                     // every attempt found the monitor port taken by another process
+)
+
+// StartError is a failed start of VICE. Error is the full technical text
+// (for the log); Kind, Detail and Timeout are what the IDE tells the user.
+type StartError struct {
+	Kind StartFailure
+	// Detail is the last line VICE printed or, when it printed nothing, how
+	// it ended ("exit status 3"); for StartNotRun the system's reason.
+	// Cleaned of control characters and capped at maxDetail runes.
+	Detail string
+	// Timeout is the start timeout that ran out (StartTimeout).
+	Timeout time.Duration
+	Err     error
+}
+
+func (e *StartError) Error() string { return e.Err.Error() }
+func (e *StartError) Unwrap() error { return e.Err }
+
+// maxDetail caps StartError.Detail.
+const maxDetail = 160
+
+// detailText cleans one line for StartError.Detail: control characters
+// become spaces, the length is capped.
+func detailText(l string) string {
+	r := []rune(strings.TrimSpace(l))
+	for i, c := range r {
+		if c < 0x20 || c == 0x7f {
+			r[i] = ' '
+		}
+	}
+	if len(r) > maxDetail {
+		return string(r[:maxDetail]) + "…"
+	}
+	return string(r)
+}
+
+// lastLine is the last line of out that has text.
+func lastLine(out string) string {
+	for out != "" {
+		i := strings.LastIndexByte(strings.TrimRight(out, "\r\n"), '\n')
+		l := strings.TrimSpace(out[i+1:])
+		if l != "" {
+			return l
+		}
+		if i < 0 {
+			break
+		}
+		out = out[:i]
+	}
+	return ""
+}
+
 // The one session of the IDE.
 var (
 	slotMu   sync.Mutex
-	slot     *Session // live session, if any
-	reserved bool     // a Launch is starting a session
+	slot     *Session      // live session, if any
+	reserved bool          // a Launch is starting a session
+	flight   *launchFlight // that Launch, so Shutdown can end it
 )
+
+// launchFlight is a Launch in progress: Shutdown cancels it and waits for
+// done, which release closes once the slot is settled.
+type launchFlight struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// killWait bounds the wait for a killed emulator to end.
+const killWait = 5 * time.Second
+
+// shutdownWait bounds how long [Shutdown] waits for a cancelled Launch to
+// end: the launch kills its half-started emulator and waits up to killWait.
+var shutdownWait = killWait + 3*time.Second
 
 // Session is a running emulator with its monitor connection.
 //
@@ -72,7 +149,9 @@ func Launch(ctx context.Context, cfg Config, prog Program) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := reserve(); err != nil {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if err := reserve(cancel); err != nil {
 		return nil, err
 	}
 	s, err := launch(ctx, cfg, prog)
@@ -84,13 +163,14 @@ func Launch(ctx context.Context, cfg Config, prog Program) (*Session, error) {
 	return s, nil
 }
 
-func reserve() error {
+func reserve(cancel context.CancelFunc) error {
 	slotMu.Lock()
 	defer slotMu.Unlock()
 	if reserved || slot != nil {
 		return ErrAlreadyRunning
 	}
 	reserved = true
+	flight = &launchFlight{cancel: cancel, done: make(chan struct{})}
 	return nil
 }
 
@@ -100,6 +180,10 @@ func release(s *Session) {
 	reserved = false
 	if s != nil && !s.gone {
 		slot = s
+	}
+	if flight != nil {
+		close(flight.done)
+		flight = nil
 	}
 }
 
@@ -124,7 +208,21 @@ func Active() *Session {
 }
 
 // Shutdown stops the running session, if any. Call it when the IDE exits.
+// A Launch still starting VICE is cancelled first and waited for (at most
+// shutdownWait), so that no half-started emulator outlives the IDE.
 func Shutdown() error {
+	slotMu.Lock()
+	f := flight
+	slotMu.Unlock()
+	if f != nil {
+		f.cancel()
+		t := time.NewTimer(shutdownWait)
+		select {
+		case <-f.done:
+		case <-t.C:
+		}
+		t.Stop()
+	}
 	if s := Active(); s != nil {
 		return s.Stop()
 	}
@@ -188,7 +286,10 @@ func launch(ctx context.Context, cfg Config, prog Program) (*Session, error) {
 		}
 		last = err
 	}
-	return nil, fmt.Errorf("vice: the monitor port was taken by another process in each of %d attempts: %w", maxLaunchAttempts, last)
+	return nil, &StartError{
+		Kind: StartPortTaken,
+		Err:  fmt.Errorf("vice: the monitor port was taken by another process in each of %d attempts: %w", maxLaunchAttempts, last),
+	}
 }
 
 func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error) {
@@ -249,7 +350,7 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 		s.vacate() // before exited is closed
 	}()
 	if err := <-started; err != nil {
-		return nil, fmt.Errorf("vice: start %s: %w", cfg.Exe, err)
+		return nil, &StartError{Kind: StartNotRun, Detail: detailText(err.Error()), Err: fmt.Errorf("vice: start %s: %w", cfg.Exe, err)}
 	}
 
 	dctx, cancel := context.WithTimeout(ctx, cfg.startTimeout())
@@ -294,13 +395,31 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 		err = errors.New("VICE could not bind its monitor port")
 	}
 	if err != nil {
-		retry := ctx.Err() == nil && (out.SawBindFailure() || errors.Is(err, errForeignMonitor) || dctx.Err() == nil && !s.ended())
+		// Whether VICE ended by itself is read before the kill below, so
+		// PageZero's own kill after a timeout is not reported as a crash.
+		selfEnded := s.ended()
+		timedOut := ctx.Err() == nil && errors.Is(dctx.Err(), context.DeadlineExceeded)
+		retry := ctx.Err() == nil && (out.SawBindFailure() || errors.Is(err, errForeignMonitor) || dctx.Err() == nil && !selfEnded)
 		s.kill()
-		err = s.explain(err)
+		err = s.explain(err, selfEnded, timedOut, cfg.startTimeout())
 		if retry {
-			err = fmt.Errorf("%w: %w", errPortTaken, err)
+			return nil, fmt.Errorf("%w: %w", errPortTaken, err)
 		}
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, err // cancelled: the caller knows why
+		}
+		se := &StartError{Kind: StartOther, Err: err}
+		switch {
+		case selfEnded:
+			se.Kind = StartExited
+			se.Detail = detailText(lastLine(s.out.String()))
+			if se.Detail == "" && s.waitErr != nil {
+				se.Detail = detailText(s.waitErr.Error())
+			}
+		case timedOut:
+			se.Kind, se.Timeout = StartTimeout, cfg.startTimeout()
+		}
+		return nil, se
 	}
 	s.client = client
 	return s, nil
@@ -364,18 +483,25 @@ func connect(ctx context.Context, c *binmon.Client, nonce string) error {
 // VICE this launch started.
 var errForeignMonitor = errors.New("the monitor on the port belongs to another emulator")
 
-// explain adds what VICE printed to a start-up failure.
-func (s *Session) explain(err error) error {
-	select {
-	case <-s.exited:
+// explain adds how VICE ended and what it printed to a start-up failure.
+// selfEnded says VICE ended before PageZero killed it; timedOut that the
+// start timeout ran out, after which PageZero stopped it.
+func (s *Session) explain(err error, selfEnded, timedOut bool, timeout time.Duration) error {
+	switch {
+	case selfEnded:
 		err = fmt.Errorf("%w (emulator exited: %v)", err, s.waitErr)
-	default:
+	case timedOut:
+		err = fmt.Errorf("%w (no answer within %v; PageZero stopped the emulator)", err, timeout)
 	}
 	if o := s.out.String(); o != "" {
 		return fmt.Errorf("vice: starting the emulator: %w\nemulator output:\n%s", err, o)
 	}
 	return fmt.Errorf("vice: starting the emulator: %w", err)
 }
+
+// lostGrace is how long Stop waits, with the monitor gone, for VICE to end
+// by itself before it kills it.
+var lostGrace = 300 * time.Millisecond
 
 // Client is the monitor connection. Events and the debugger commands are
 // reached through it.
@@ -394,6 +520,21 @@ func (s *Session) PID() int { return s.cmd.Process.Pid }
 // Exited is closed when the emulator process has ended.
 func (s *Session) Exited() <-chan struct{} { return s.exited }
 
+// Lost is closed when the monitor connection has ended: VICE quit, Stop
+// closed it, or it broke while VICE runs on (a protocol error, a reset
+// connection). In the last case nothing can reach VICE any more.
+func (s *Session) Lost() <-chan struct{} { return s.client.Done() }
+
+// monitorLost reports whether the monitor connection has ended.
+func (s *Session) monitorLost() bool {
+	select {
+	case <-s.client.Done():
+		return true
+	default:
+		return false
+	}
+}
+
 // ExitErr is how the process ended; valid after [Session.Exited] is closed.
 // Nil means a clean exit.
 func (s *Session) ExitErr() error { return s.waitErr }
@@ -407,21 +548,38 @@ func (s *Session) LifetimeErr() error { return s.lifetimeErr }
 
 func (s *Session) kill() {
 	_ = s.cmd.Process.Kill()
+	t := time.NewTimer(killWait)
+	defer t.Stop()
 	select {
 	case <-s.exited:
-	case <-time.After(5 * time.Second):
+	case <-t.C:
 	}
 }
 
 // Stop ends the session: it asks VICE to quit over the monitor and, if the
 // process is still there after the configured StopTimeout, kills it (and
-// returns [ErrKilled]). It is safe to call more than once and from several
-// goroutines; every call returns the first result.
+// returns [ErrKilled]). When the monitor connection is already gone, the
+// quit cannot be sent: VICE is killed at once (also [ErrKilled]). It is
+// safe to call more than once and from several goroutines; every call
+// returns the first result.
 func (s *Session) Stop() error {
 	s.stopOnce.Do(func() {
 		select {
 		case <-s.exited:
 		default:
+			if s.monitorLost() {
+				// VICE may be quitting by itself (its monitor closes
+				// first); give it a moment before the kill.
+				t := time.NewTimer(lostGrace)
+				select {
+				case <-s.exited:
+				case <-t.C:
+					s.kill()
+					s.stopErr = ErrKilled
+				}
+				t.Stop()
+				break
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), s.stopTimeout)
 			defer cancel()
 			_ = s.client.Quit(ctx) // an error here is caught by the wait below

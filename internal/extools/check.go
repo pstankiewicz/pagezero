@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"pagezero/internal/settings"
 	"pagezero/internal/vicerom"
@@ -41,10 +42,32 @@ type State struct {
 	// Unsaved is true when the path was found in a package manager's
 	// folder outside PATH; saving it makes the builds use it.
 	Unsaved bool
-	// Detail is a short English reason for Broken (not shown translated;
-	// the window shows it after a translated label).
+	// Detail is a short English reason for Broken, or the first line of the
+	// program's own output. The window does not show it as it is: it shows a
+	// sentence of Code and keeps Detail in a tooltip.
 	Detail string
+	// Code names the reason for Broken (the Problem* constants); the window
+	// maps it to a translated sentence with the next step.
+	Code string
 }
+
+// The reasons a tool is Broken (State.Code).
+const (
+	ProblemNotAbsolute = "not_absolute" // the path does not start at a root
+	ProblemUnreadable  = "unreadable"   // the file cannot be read
+	ProblemNotFile     = "not_file"     // it is not a file
+	ProblemTooLarge    = "too_large"    // the file is too large
+	ProblemEmpty       = "empty"        // the file is empty
+	ProblemNotFolder   = "not_folder"   // it is not a folder
+	ProblemNoMarker    = "no_marker"    // the folder lacks the marker (Detail names it)
+	ProblemNoKernal    = "no_kernal"    // VICE has no KERNAL ROM
+	ProblemNotRunnable = "not_runnable" // the program is not there or cannot be started
+	ProblemOutput      = "output"       // the program ran and said something else (Detail)
+	ProblemExec        = "exec_failed"  // the program did not start (Detail is the error)
+)
+
+// MaxDetail caps the program output kept in State.Detail, in bytes.
+const MaxDetail = 200
 
 // MaxProbeOutput caps what a version probe keeps of a program's output.
 const MaxProbeOutput = 8 << 10
@@ -178,7 +201,7 @@ func Check(ctx context.Context, t Tool, env Env) State {
 		if value == "" {
 			return st // Missing
 		}
-		st.Status, st.Path, st.Detail = Broken, value, err.Error()
+		st.Status, st.Path, st.Detail, st.Code = Broken, value, err.Error(), ProblemNotRunnable
 		return st
 	}
 	st.Path = p
@@ -212,9 +235,12 @@ func Check(ctx context.Context, t Tool, env Env) State {
 		return st
 	default:
 		st.Status = Broken
-		st.Detail = firstLine(out)
-		if st.Detail == "" && err != nil {
-			st.Detail = err.Error()
+		st.Detail, st.Code = capDetail(firstLine(out)), ProblemOutput
+		if st.Detail == "" {
+			st.Code = ProblemExec
+			if err != nil {
+				st.Detail = capDetail(err.Error())
+			}
 		}
 		return st
 	}
@@ -231,19 +257,19 @@ func checkFile(st State, value string, max int64) State {
 	}
 	st.Path = value
 	if !filepath.IsAbs(value) {
-		st.Status, st.Detail = Broken, "the path is not absolute"
+		st.Status, st.Detail, st.Code = Broken, "the path is not absolute", ProblemNotAbsolute
 		return st
 	}
 	fi, err := os.Stat(value)
 	switch {
 	case err != nil:
-		st.Status, st.Detail = Broken, "the file cannot be read"
+		st.Status, st.Detail, st.Code = Broken, "the file cannot be read", ProblemUnreadable
 	case !fi.Mode().IsRegular():
-		st.Status, st.Detail = Broken, "not a file"
+		st.Status, st.Detail, st.Code = Broken, "not a file", ProblemNotFile
 	case max > 0 && fi.Size() > max:
-		st.Status, st.Detail = Broken, "the file is too large"
+		st.Status, st.Detail, st.Code = Broken, "the file is too large", ProblemTooLarge
 	case fi.Size() == 0:
-		st.Status, st.Detail = Broken, "the file is empty"
+		st.Status, st.Detail, st.Code = Broken, "the file is empty", ProblemEmpty
 	default:
 		st.Status = Found
 	}
@@ -257,7 +283,7 @@ func checkFolder(st State, value string) State {
 	st.Path = value
 	fi, err := os.Stat(value)
 	if err != nil || !fi.IsDir() || !filepath.IsAbs(value) {
-		st.Status, st.Detail = Broken, "not a folder"
+		st.Status, st.Detail, st.Code = Broken, "not a folder", ProblemNotFolder
 		return st
 	}
 	m := st.Tool.Probe.Marker
@@ -284,7 +310,7 @@ func checkFolder(st State, value string) State {
 			}
 		}
 	}
-	st.Status, st.Detail = Broken, "no "+m+" folder in it"
+	st.Status, st.Detail, st.Code = Broken, "no "+m+" folder in it", ProblemNoMarker
 	return st
 }
 
@@ -295,7 +321,7 @@ func checkROM(st State, s settings.Settings) State {
 	}
 	st.Path = exe
 	if _, err := vicerom.Find(exe, vicerom.Kernal); err != nil {
-		st.Status, st.Detail = Broken, "the KERNAL ROM is not in this VICE installation"
+		st.Status, st.Detail, st.Code = Broken, "the KERNAL ROM is not in this VICE installation", ProblemNoKernal
 		return st
 	}
 	st.Status = Found
@@ -402,4 +428,16 @@ func firstLine(s string) string {
 		}
 	}
 	return ""
+}
+
+// capDetail cuts a program's text to MaxDetail bytes at a rune boundary.
+func capDetail(s string) string {
+	if len(s) <= MaxDetail {
+		return s
+	}
+	s = s[:MaxDetail]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
 }

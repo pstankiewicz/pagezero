@@ -4,7 +4,6 @@ import (
 	"errors"
 	"image"
 	"io"
-	"os"
 	"path"
 	"strings"
 
@@ -12,6 +11,7 @@ import (
 
 	buildres "pagezero/internal/build"
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gfx/source"
 	"pagezero/internal/ide"
 	"pagezero/internal/m6502"
@@ -195,7 +195,7 @@ func (s *state) memmapSourceText(rel string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		return "", false
 	}
@@ -219,7 +219,7 @@ func (s *state) tunesOf(rel, text string) []memmap.Segment {
 		if err != nil {
 			continue
 		}
-		f, err := os.Open(abs)
+		f, err := fsutil.OpenRegular(abs)
 		if err != nil {
 			continue
 		}

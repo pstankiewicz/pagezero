@@ -196,3 +196,21 @@ func TestTypedKeys(t *testing.T) {
 		t.Error("long line accepted")
 	}
 }
+
+func TestLongCommentClosesAfterCut(t *testing.T) {
+	for _, c := range []struct{ open, close string }{{"{", "}"}, {"(*", "*)"}} {
+		line := []byte(c.open + strings.Repeat(" ", 5000) + c.close + " x")
+		toks, st := pascal.ScanLine(line, pascal.StateCode, nil)
+		if st != pascal.StateCode {
+			t.Fatalf("%s: state %d after a comment closed past the cut", c.open, st)
+		}
+		if len(toks) == 0 || toks[0].End != len(line)-2 || toks[0].Open {
+			t.Fatalf("%s: tokens %v", c.open, toks)
+		}
+		open := []byte(c.open + strings.Repeat(" ", 5000))
+		toks, st = pascal.ScanLine(open, pascal.StateCode, nil)
+		if st == pascal.StateCode || toks[0].End != len(open) {
+			t.Fatalf("%s: open comment lost: state %d tokens %v", c.open, st, toks)
+		}
+	}
+}

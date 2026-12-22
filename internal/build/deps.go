@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 )
 
@@ -101,7 +102,7 @@ func (s *depScanner) visit(abs string, depth int, scan bool) {
 	if !ok {
 		return
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		// A listed file that cannot be read: hash its absence, the build
 		// reports the real problem.

@@ -198,3 +198,34 @@ func TestWriteCountHitReportDoesNotHideAPause(t *testing.T) {
 		t.Fatalf("the write checkpoint was taken for a breakpoint: %+v", st)
 	}
 }
+
+// VICE's hit count is 32 bits: a count that goes round is carried on, so the
+// total never falls (audit 47, A47-R2).
+func TestWriteCountCarriesPast32Bits(t *testing.T) {
+	if got := extendHits(0, 5); got != 5 {
+		t.Fatalf("%d", got)
+	}
+	if got := extendHits(0xFFFFFFF0, 3); got != 1<<32+3 {
+		t.Fatalf("%d", got)
+	}
+	if got := extendHits(1<<32+3, 7); got != 1<<32+7 {
+		t.Fatalf("%d", got)
+	}
+	s, f, _ := attach(t, Options{})
+	ctx := ctxT(t, 10*time.Second)
+	if err := s.StartWriteCount(ctx, 0x0400, 0x0400); err != nil {
+		t.Fatal(err)
+	}
+	f.addHits(0x0400, 0xFFFFFFF0)
+	if wc, err := s.WriteCounts(ctx); err != nil || wc.Counts[0] != 0xFFFFFFF0 {
+		t.Fatalf("%+v %v", wc, err)
+	}
+	f.addHits(0x0400, 0x20) // VICE's counter wraps to 0x10
+	if wc, err := s.WriteCounts(ctx); err != nil || wc.Counts[0] != 1<<32+0x10 {
+		t.Fatalf("%+v %v", wc, err)
+	}
+	out, err := s.StopWriteCount(ctx)
+	if err != nil || out.Counts[0] != 1<<32+0x10 {
+		t.Fatalf("%+v %v", out, err)
+	}
+}

@@ -21,7 +21,10 @@ func (s *state) layoutLocals(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	}
 	top := min(d.top[tabLocals], max(len(rows)-d.rows(), 0))
 	d.top[tabLocals] = top
+	d.freshStop(tabLocals, snap)
+	d.clampSel(tabLocals, len(rows))
 	for i := 0; i < d.rows() && top+i < len(rows); i++ {
+		pp.listRow(top+i, len(rows), image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), nil)
 		s.drawCVarRow(pp, i, &rows[top+i], tok().Accent)
 	}
 }

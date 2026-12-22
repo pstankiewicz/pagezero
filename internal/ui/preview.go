@@ -24,6 +24,7 @@ import (
 
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/editor/view"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
 	"pagezero/internal/machine"
 	"pagezero/internal/preview"
@@ -253,7 +254,7 @@ func (s *state) previewRequest(od *openDoc, entry string) preview.Request {
 			if err != nil {
 				return "", err
 			}
-			f, err := os.Open(abs)
+			f, err := fsutil.OpenRegular(abs)
 			if err != nil {
 				return "", err
 			}
@@ -783,8 +784,6 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 		lw := 12 * p.cw
 		x := size.X - fw - lw - pad
 		text(x, y2, lw, s.tr.T("preview_iter"), dim, false)
-		g := gtx
-		g.Constraints = layout.Exact(image.Pt(fw, p.rowH))
 		func() {
 			defer op.Offset(image.Pt(x+lw, y2)).Push(gtx.Ops).Pop()
 			p.iter.SemanticLabel = s.tr.T("preview_iter")
@@ -792,7 +791,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 			ed.TextSize = shellTextSp
 			ed.Font = view.MonoFont
 			ed.Color = plain
-			ed.Layout(g)
+			kit.LineEditor(gtx, s.th, ed, image.Rect(0, 0, fw, p.rowH), 0)
 		}()
 	}
 

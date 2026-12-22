@@ -242,7 +242,7 @@ chips = [{ chip = "romh", path = "a.bin", address = 0x8000 }]`, map[string]strin
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			p := newProject(t, "[[targets]]\nname = \"cart\"\nlanguage = \"cart\"\n"+c.toml+"\n", c.files)
-			// A stale image must not survive.
+			// The last good image must survive a failed build (B47-R1).
 			if err := os.MkdirAll(filepath.Join(p.Root, "build"), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -266,8 +266,8 @@ chips = [{ chip = "romh", path = "a.bin", address = 0x8000 }]`, map[string]strin
 			if !found {
 				t.Fatalf("want key %q arg %q, got %v", c.key, c.arg, diagKeys(res))
 			}
-			if _, err := os.Stat(out); err == nil {
-				t.Fatal("stale image left")
+			if b, err := os.ReadFile(out); err != nil || string(b) != "old" {
+				t.Fatalf("the old image was not kept: %q, %v", b, err)
 			}
 		})
 	}
@@ -374,4 +374,26 @@ func TestBuildCartSymlinks(t *testing.T) {
 			t.Fatalf("wrote outside the project: %v", entries)
 		}
 	})
+}
+
+// B47-R1: a failed cartridge build keeps the last good image.
+func TestBuildCartFailureKeepsOldImage(t *testing.T) {
+	p := newProject(t, `
+[[targets]]
+name = "rom"
+assembler = "zpasm"
+sources = ["rom.asm"]
+[[targets]]
+name = "cart"
+language = "cart"
+chips = [{ target = "rom" }]
+`, map[string]string{"rom.asm": "        * = $8000\n        bogus_opcode #1\n", "build/cart.crt": "OLD"})
+	res := buildCartTarget(t, p, "cart")
+	if res.OK {
+		t.Fatalf("%+v", res)
+	}
+	b, err := os.ReadFile(filepath.Join(p.Root, "build", "cart.crt"))
+	if err != nil || string(b) != "OLD" {
+		t.Fatalf("old image lost: %q, %v", b, err)
+	}
 }

@@ -314,11 +314,11 @@ func label(s string) ctl { return ctl{kind: cText, label: s, num: noNum, num2: n
 func (e *Editor) topBar(cs []ctl) []ctl {
 	tr := e.tr
 	cs = append(cs,
-		tip(b("undo", cIcon, icons.Undo2, "", actUndo, 0), tr.T("gfx_undo"), "Z", key.ModShortcut),
-		tip(b("redo", cIcon, icons.Redo2, "", actRedo, 0), tr.T("gfx_redo"), "Z", key.ModShortcut|key.ModShift),
+		e.tipCmd(b("undo", cIcon, icons.Undo2, "", actUndo, 0), tr.T("gfx_undo"), cmdUndo),
+		e.tipCmd(b("redo", cIcon, icons.Redo2, "", actRedo, 0), tr.T("gfx_redo"), cmdRedo),
 		gap(),
-		tip(b("copy", cIcon, icons.Copy, "", actCopy, 0), tr.T("gfx_copy"), "C", key.ModShortcut),
-		tip(b("paste", cIcon, icons.ClipboardPaste, "", actPaste, 0), tr.T("gfx_paste"), "V", key.ModShortcut),
+		e.tipCmd(b("copy", cIcon, icons.Copy, "", actCopy, 0), tr.T("gfx_copy"), cmdCopy),
+		e.tipCmd(b("paste", cIcon, icons.ClipboardPaste, "", actPaste, 0), tr.T("gfx_paste"), cmdPaste),
 		tip(b("clear", cIcon, icons.Eraser, "", actClear, 0), tr.T("gfx_clear"), "", 0),
 		tip(b("swap", cIcon, icons.ArrowLeftRight, "", actSwap, 0), tr.T("gfx_swap"), "X", 0),
 		gap(),

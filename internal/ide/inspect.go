@@ -175,14 +175,24 @@ type Snapshot struct {
 	// NoCharROM is set when the screen was drawn without glyphs because the
 	// character ROM could not be read from VICE.
 	NoCharROM bool
-	Errs      map[Want]string
+	// XWLost is set when the exact write count of the heat map ended without
+	// being asked to (a new emulator refused its watchpoints): the layer
+	// shows the counts so far and says to turn it off and on.
+	XWLost bool
+	// Errs holds the raw text of what could not be read; ErrKeys the id of
+	// its translated sentence (see [ErrKey]).
+	Errs    map[Want]string
+	ErrKeys map[Want]string
 }
 
 func (s *Snapshot) fail(w Want, err error) {
 	if s.Errs == nil {
 		s.Errs = map[Want]string{}
 	}
-	s.Errs[w] = clip(err.Error())
+	if s.ErrKeys == nil {
+		s.ErrKeys = map[Want]string{}
+	}
+	s.ErrKeys[w], s.Errs[w] = toolErr(err, "")
 }
 
 // Fetch reads what the request asks for from the stopped program. It makes

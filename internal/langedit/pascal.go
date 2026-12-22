@@ -11,7 +11,21 @@ import (
 	"pagezero/internal/lang/pascal"
 )
 
-type pascalProv struct{ env Env }
+type pascalProv struct {
+	env  Env
+	ver  uint64
+	have bool
+	defs []pascal.Def
+}
+
+// definitions returns the definitions of the text, cached per version.
+func (p *pascalProv) definitions(t Text) []pascal.Def {
+	if p.have && p.ver == t.Version() {
+		return p.defs
+	}
+	p.defs, p.ver, p.have = pascal.Definitions(t.Bytes()), t.Version(), true
+	return p.defs
+}
 
 func newPascal(env Env) *pascalProv { return &pascalProv{env: env} }
 
@@ -59,7 +73,7 @@ func (p *pascalProv) Hover(t Text, off int) (Hover, bool) {
 	if t.Len() > MaxLiveChars {
 		return Hover{}, false
 	}
-	for _, d := range pascal.Definitions(t.Bytes()) {
+	for _, d := range p.definitions(t) {
 		if strings.EqualFold(d.Name, word) {
 			md := "**" + d.Name + "** " + d.Kind
 			if d.Detail != "" {
@@ -95,7 +109,7 @@ func (p *pascalProv) Complete(t Text, off int) (Completion, bool) {
 		items = append(items, it)
 	}
 	if t.Len() <= MaxLiveChars {
-		for _, d := range pascal.Definitions(t.Bytes()) {
+		for _, d := range p.definitions(t) {
 			add(Item{Label: d.Name, Detail: strings.TrimSpace(d.Kind + " " + d.Detail), Insert: d.Name})
 		}
 	}
@@ -130,7 +144,7 @@ func (p *pascalProv) Definition(t Text, off int) (Location, Reason) {
 		return Location{}, ReasonNoTarget
 	}
 	word := string(text[s:e])
-	defs := pascal.Definitions(t.Bytes())
+	defs := p.definitions(t)
 	for i := len(defs) - 1; i >= 0; i-- {
 		if strings.EqualFold(defs[i].Name, word) {
 			return Location{Line: defs[i].Line, Col: defs[i].Col}, ReasonNone

@@ -28,7 +28,7 @@ func TestSidTextStopsAtTheAreaEdge(t *testing.T) {
 	}
 	draw := func() { ops.Reset(); p.text(10, 0, 200, "a long text that does not fit", tok().Text) }
 	draw()
-	if n := testing.AllocsPerRun(20, draw); n > 8 {
+	if n := quietAllocs(20, draw); n > 8 {
 		t.Errorf("a text allocates %v times", n)
 	}
 }

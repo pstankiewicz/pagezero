@@ -65,7 +65,7 @@ type Diagnostic struct {
 	// project (the message then carries the original name).
 	File     string
 	Line     int // 1-based; 0 when unknown
-	Col      int // 1-based; 0 when unknown
+	Col      int // 1-based, in bytes of the line like the editor's offsets; 0 when unknown
 	Severity Severity
 	Message  string
 	Tool     string // "acme", "64tass", "kickass", "ca65", "ld65", "dasm", "prog8c"

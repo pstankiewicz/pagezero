@@ -158,7 +158,7 @@ func (w *walker) dir(rel string, levels []ignoreLevel, depth int) error {
 
 // readSmall reads a file of at most max bytes.
 func readSmall(path string, max int64) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

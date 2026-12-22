@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
@@ -67,7 +68,7 @@ func doVars(p *project.Project, set settings.Settings, write bool) *VarsResult {
 		fail(1, varalloc.KeyRead, "cannot read vars.toml: "+err.Error(), err.Error())
 		return r
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	var data []byte
 	if err == nil {
 		data, err = io.ReadAll(io.LimitReader(f, varalloc.MaxFile+1))
@@ -211,7 +212,7 @@ func asmDialect(p *project.Project, t *project.Target) string {
 	if !ok || t.Assembler == "auto" || t.Assembler == "" {
 		k = ""
 		if abs, err := p.Resolve(t.Sources[0]); err == nil {
-			if f, err := os.Open(abs); err == nil {
+			if f, err := fsutil.OpenRegular(abs); err == nil {
 				head, _ := io.ReadAll(io.LimitReader(f, 32*1024))
 				f.Close()
 				k = toolchain.Detect(string(head), strings.ToLower(filepath.Ext(abs)))
@@ -267,7 +268,7 @@ func removeStaleVars(p *project.Project, out string, current map[string]string, 
 		if err != nil {
 			continue
 		}
-		f, err := os.Open(abs)
+		f, err := fsutil.OpenRegular(abs)
 		if err != nil {
 			continue
 		}

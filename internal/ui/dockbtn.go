@@ -174,6 +174,12 @@ func (s *state) cancelOffReason(live bool, other string) string {
 // follows the last button, on a row of its own when it does not fit after
 // it. It returns the number of rows used (at least 1).
 func (s *state) buttonRow(pp *dockPainter, w int, btns []dockBtn, info string, infoC color.NRGBA) int {
+	return s.buttonRowTip(pp, w, btns, info, infoC, "")
+}
+
+// buttonRowTip is buttonRow whose info carries a tooltip, tip (the raw text
+// of an error shown as a sentence); "" for none.
+func (s *state) buttonRowTip(pp *dockPainter, w int, btns []dockBtn, info string, infoC color.NRGBA, tip string) int {
 	d := s.dbg
 	gap := pp.gtx.Dp(dockBtnGapDp)
 	x, row := 0, 0
@@ -196,6 +202,7 @@ func (s *state) buttonRow(pp *dockPainter, w int, btns []dockBtn, info string, i
 			x += gap
 		}
 		pp.text(x, row*d.rowH, max(w-x, 0), info, infoC)
+		s.errTip(pp, image.Rect(x, row*d.rowH, x+min(iw, max(w-x, 0)), (row+1)*d.rowH), info, tip)
 	}
 	return row + 1
 }

@@ -117,7 +117,7 @@ func (w *Writer) Add(name string, typ FileType, data []byte) error {
 		return fmt.Errorf("file type %v cannot be written", typ)
 	}
 	if len(w.files) >= MaxFiles(w.format) {
-		return ErrDirFull
+		return fmt.Errorf("%w (%d entries)", ErrDirFull, MaxFiles(w.format))
 	}
 	for _, f := range w.files {
 		if bytes.Equal(f.name, pn) {

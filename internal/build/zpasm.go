@@ -3,6 +3,7 @@ package build
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -60,7 +61,10 @@ func (s projectSource) ReadFile(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
+	if errors.Is(err, fsutil.ErrNotRegular) {
+		return nil, toolchain.NewKeyed("bld_not_regular", name, "%s is not a regular file", name)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -203,9 +203,9 @@ func (s *state) padInput(gtx layout.Context, r image.Rectangle) {
 	} else {
 		outline(gtx, r, t.Border)
 	}
-	defer op.Offset(r.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
+	defer op.Offset(r.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(6)))).Push(gtx.Ops).Pop()
 	g := gtx
-	g.Constraints = layout.Exact(r.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(4))))
+	g.Constraints = layout.Exact(r.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(12))))
 	defer clip.Rect{Max: g.Constraints.Max}.Push(gtx.Ops).Pop()
 	p.ed.SemanticLabel = s.tr.T("scratch_input")
 	m := material.Editor(s.th, &p.ed, s.tr.T("scratch_hint"))

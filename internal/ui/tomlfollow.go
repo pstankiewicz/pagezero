@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"pagezero/internal/localhist"
 	"pagezero/internal/project"
 	"pagezero/internal/varalloc"
 )
@@ -116,13 +118,35 @@ func (s *state) sideFilesFollow(from, to string) {
 		return
 	}
 	s.bg(func() func() {
-		var changed []string
+		var changed, failed []string
+		old := map[string][]byte{}
 		for _, j := range run {
-			if n, err := project.RenamePathsIn(root, j.rel, j.keys, relFrom, relTo); err == nil && n > 0 {
+			j := j
+			n, err := project.RenamePathsInKeep(root, j.rel, j.keys, relFrom, relTo, func(b []byte) { old[j.rel] = b })
+			switch {
+			case err != nil:
+				cause := s.osErrText(err)
+				switch {
+				case errors.Is(err, project.ErrRenameOutside):
+					cause = s.tr.T("side_follow_why_outside")
+				case errors.Is(err, project.ErrRenameReadOnly):
+					cause = s.tr.T("side_follow_why_readonly")
+				}
+				failed = append(failed, s.tr.TF("side_follow_failed", map[string]any{"Name": j.rel, "Cause": cause}))
+			case n > 0:
 				changed = append(changed, j.rel)
 			}
 		}
 		return func() {
+			for rel, data := range old {
+				s.histKeepMode(filepath.Join(root, filepath.FromSlash(rel)), data, localhist.ActionReplace, true)
+			}
+			if len(failed) > 0 {
+				s.followWarn = strings.TrimSpace(s.followWarn + " " + strings.Join(failed, " "))
+				if len(changed) == 0 {
+					s.followStatus(s.followWarn)
+				}
+			}
 			for _, rel := range changed {
 				s.docReloaded(filepath.Join(root, filepath.FromSlash(rel)))
 			}

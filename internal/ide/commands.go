@@ -51,6 +51,8 @@ const (
 	CmdHWDisk1541      Command = "hardware.disk1541"
 	CmdHWTeensyROMTest Command = "hardware.teensyromTest"
 	CmdHWDriveTest     Command = "hardware.driveTest"
+	// CmdLSPRestart starts the C language server again (after it stopped).
+	CmdLSPRestart Command = "lsp.restart"
 	// CmdProblemsTestsOnly shows only the test results in the Problems panel.
 	CmdProblemsTestsOnly Command = "problems.testsOnly"
 	CmdTogglePreview     Command = "preview.toggle"
@@ -123,6 +125,18 @@ const (
 	CmdSnapshotSave    Command = "snapshot.save"
 	CmdSnapshotRestore Command = "snapshot.restore"
 	CmdSnapshotList    Command = "snapshot.list"
+
+	// The rename, note and delete commands act on the snapshot selected in
+	// the Snapshots tab of the debug dock. No default keys: F2, Shift+F2 and
+	// Delete do the same inside the tab.
+	CmdSnapshotRename Command = "snapshot.rename"
+	CmdSnapshotNote   Command = "snapshot.note"
+	CmdSnapshotDelete Command = "snapshot.delete"
+
+	// CmdFocusDock moves the keyboard into the debug dock (the tab that is
+	// shown); CmdFocusEditor gives it back to the editor. No default keys.
+	CmdFocusDock   Command = "view.focusDock"
+	CmdFocusEditor Command = "view.focusEditor"
 
 	// CmdRestartProgram builds the current sources, resets the emulator and
 	// runs the new build (under the debugger too); CmdToggleViceSound mutes
@@ -521,14 +535,14 @@ var AllCommands = []Command{
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdViewToolbar,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewFoldComments, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewStickyScroll, CmdViewBreadcrumbs, CmdGoBreadcrumbs, CmdViewLanguageEn, CmdViewLanguagePl,
 	CmdThemeSystem, CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
-	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditUndoBulk, CmdEditUndoDelete, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdProblemsTestsOnly, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
+	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditRename, CmdEditUndoBulk, CmdEditUndoDelete, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdProblemsTestsOnly, CmdLSPRestart, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap, CmdNotifyFocus, CmdNotifyDismiss,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard, CmdSIDAddToProject,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdGoRefNext, CmdGoRefPrev, CmdGoNextBookmark, CmdGoPrevBookmark, CmdTabNext, CmdTabPrev, CmdTabOrderNext, CmdTabOrderPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdHWTeensyROM, CmdHWSDCard, CmdHWDisk1541, CmdHWTeensyROMTest, CmdHWDriveTest, CmdPrgExportListing, CmdPrgExportSource, CmdBuildComparePackers,
 	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdDebugToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList, CmdUndoLastStep, CmdLivePreview, CmdApplyOnSave, CmdInlineValues,
-	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
+	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList, CmdSnapshotRename, CmdSnapshotNote, CmdSnapshotDelete, CmdFocusDock, CmdFocusEditor,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdCaptureFrame, CmdRecordCapture, CmdStopCapture, CmdDriveCodeToggle, CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,

@@ -83,14 +83,23 @@ func (c *Controller) runX16(ctx context.Context, job Job, set settings.Settings,
 			st.MachineName = mach.ShortName
 		}
 	}
-	c.endSession()
 	cfg := x16emu.Config{Exe: exe, PRG: res.Output, Run: true, Mute: !set.Emulator.Sound, Debug: job.Debug}
 	if filepath.IsAbs(job.Project.Root) {
 		cfg.WorkDir = job.Project.Root
 	}
+	safe, err := x16emu.SafePRG(cfg)
+	if err != nil {
+		return func(st *Status) {
+			st.Kind = KindC64Only
+			st.C64Only = C64OnlyComma
+			st.MachineName = mach.ShortName
+		}
+	}
+	cfg = safe
 	if job.Debug {
 		cfg.DebugAt, cfg.HasAt = c.firstBreakpoint(res)
 	}
+	c.endSession()
 	c.publish(func(st *Status) {
 		st.Kind = KindLaunching
 		st.X16, st.MEGA65 = true, false

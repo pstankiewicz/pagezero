@@ -105,12 +105,12 @@ func convertSprites(data []byte) ([]byte, bool) {
 func (res *Result) convertEditorFile(i, typ int) {
 	f := &res.Files[i]
 	var conv func([]byte) ([]byte, bool)
-	var what string
+	var what Msg
 	switch typ {
 	case etCharset:
-		conv, what = convertCharset, "characters"
+		conv, what = convertCharset, msg("import_what_chars", "characters")
 	case etSprite:
-		conv, what = convertSprites, "sprites"
+		conv, what = convertSprites, msg("import_what_sprites", "sprites")
 	default:
 		return
 	}
@@ -130,5 +130,5 @@ func (res *Result) convertEditorFile(i, typ int) {
 	f.Data = out
 	f.Kind = "binary"
 	f.Note = ""
-	res.Converted = append(res.Converted, f.Dst+": "+what+" of the C64 Studio project as raw bytes (colours, names and layers are dropped); the built-in editors open it")
+	res.Converted = append(res.Converted, res.say(msg("import_n_editor_converted", "%s: %s of the C64 Studio project as raw bytes (colours, names and layers are dropped); the built-in editors open it", f.Dst, what)))
 }

@@ -53,7 +53,7 @@ func (s *state) dbgMessage() string {
 		return s.dbg.note
 	}
 	if s.dbgStatus.Err != "" {
-		return s.dbgStatus.Err
+		return s.dbgErrSentence(s.dbgStatus)
 	}
 	if e := &s.dbg.me; e.msg != "" && time.Since(e.msgAt) < memMsgFor {
 		return s.dbg.me.msg
@@ -164,6 +164,7 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 		return
 	case tabVIC:
 		s.layoutVIC(pp, r)
+		return
 	case tabRewind:
 		s.layoutRewind(pp, r)
 		return
@@ -181,7 +182,10 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 	}
 	snap := &d.snap
 	if msg, bad := tabError(snap, d.tab); bad {
-		pp.text(0, 0, r.Dx(), s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), tok().Error)
+		key := tabErrKey(snap, d.tab)
+		line := s.tr.TF("dbg_read_error", map[string]any{"Err": s.toolErrSentence(key, msg)})
+		pp.text(0, 0, r.Dx(), line, tok().Error)
+		s.errTip(pp, image.Rect(0, 0, r.Dx(), d.rowH), line, s.toolErrTip(key, msg))
 		return
 	}
 	switch d.tab {
@@ -219,16 +223,29 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 }
 
 func tabError(snap *ide.Snapshot, t dockTab) (string, bool) {
-	w := map[dockTab]ide.Want{
-		tabStack: ide.WantStack, tabDisasm: ide.WantDisasm, tabMemory: ide.WantMemory,
-		tabIO: ide.WantIO, tabScreen: ide.WantScreen, tabVars: ide.WantVars, tabSID: ide.WantSID,
-		tabGfx: ide.WantMemGfx, tabLocals: ide.WantLocals,
-	}[t]
+	w := tabWant(t)
 	if w == 0 {
 		return "", false
 	}
 	m, ok := snap.Errs[w]
 	return m, ok
+}
+
+// tabErrKey is the key of the sentence of a tab's read error (ide.ErrKey).
+func tabErrKey(snap *ide.Snapshot, t dockTab) string {
+	if w := tabWant(t); w != 0 {
+		return snap.ErrKeys[w]
+	}
+	return ""
+}
+
+// tabWant is what a tab reads that can fail, or 0.
+func tabWant(t dockTab) ide.Want {
+	return map[dockTab]ide.Want{
+		tabStack: ide.WantStack, tabDisasm: ide.WantDisasm, tabMemory: ide.WantMemory,
+		tabIO: ide.WantIO, tabScreen: ide.WantScreen, tabVars: ide.WantVars, tabSID: ide.WantSID,
+		tabGfx: ide.WantMemGfx, tabLocals: ide.WantLocals,
+	}[t]
 }
 
 // ---- registers ----
@@ -337,15 +354,34 @@ func (s *state) gotoDisasm(addr uint16) {
 
 func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
 	d := s.dbg
+	n := min(len(snap.Disasm), d.rows())
+	d.freshStop(tabDisasm, snap)
+	d.clampSel(tabDisasm, n)
 	for i, in := range snap.Disasm {
 		if i >= d.rows() {
 			break
 		}
 		y := i * d.rowH
+		line := image.Rect(0, y, r.Dx(), y+d.rowH)
+		var act func()
+		if in.HasLine {
+			file, ln := in.File, in.Line
+			act = func() { s.showSource(file, ln) }
+		} else {
+			addr := in.Addr
+			act = func() { s.gotoDisasm(addr) }
+		}
+		pp.listRow(i, n, line, act)
 		if in.Current {
-			row := image.Rect(0, y, r.Dx(), y+d.rowH)
-			pp.fill(row, tok().Selection)
-			pp.lit = row // the text of the PC row keeps its contrast
+			// The PC row has a fill and a bar of its own, so it never looks
+			// like the keyboard row (Selection). When both are the same row
+			// the selection fill stays and the bar tells it is the PC.
+			if d.sel[tabDisasm] != i+1 {
+				pp.fill(line, tok().PCRow)
+				pp.litPC = line
+			}
+			pp.fill(image.Rect(0, y, max(pp.gtx.Dp(2), 2), y+d.rowH), tok().Changed)
+			semOnly(pp.gtx, line.Add(pp.org), sem{label: s.tr.T("a11y_disasm_pc")})
 			pp.cols(0, i, 0, ">", tok().Changed)
 		}
 		c := tok().Text

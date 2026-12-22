@@ -256,3 +256,28 @@ func TestWriteKeepModeKeepsSymlinkAndMode(t *testing.T) {
 		t.Errorf("mode %v", st.Mode().Perm())
 	}
 }
+
+func TestRewriteFileSkipsReadOnly(t *testing.T) {
+	root, x := renameProject(t)
+	file := filepath.Join(root, "lib", "util.asm")
+	before, _ := os.ReadFile(file)
+	if err := os.Chmod(file, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(file, 0o644) })
+	p, err := PlanRename(x, allSrcs(x, "main.asm"), "main.asm", "asm", "util", "helper")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, err := os.OpenFile(file, os.O_WRONLY, 0); err == nil {
+		f.Close()
+		t.Skip("file is writable despite mode 0444 (running as root?)")
+	}
+	n, err := p.RewriteFile(root, "lib/util.asm")
+	if !errors.Is(err, ErrRenameReadOnly) || n != 0 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	if after, _ := os.ReadFile(file); string(after) != string(before) {
+		t.Errorf("read-only file changed:\n%s", after)
+	}
+}

@@ -53,6 +53,27 @@ type Config struct {
 	Warp bool
 }
 
+// ErrComma is returned when the program path has a comma that cannot be
+// avoided: x16emu reads everything after a comma of -prg as a load address.
+var ErrComma = errors.New("x16emu: the program path has a comma, which -prg reads as a load address")
+
+// SafePRG returns cfg with a PRG path x16emu reads whole. A comma in the
+// path would start a load address, so the path is made relative to WorkDir
+// (x16emu runs there) when the relative part has no comma; else ErrComma.
+func SafePRG(cfg Config) (Config, error) {
+	if !strings.Contains(cfg.PRG, ",") {
+		return cfg, nil
+	}
+	if cfg.WorkDir != "" && filepath.IsAbs(cfg.PRG) {
+		if rel, err := filepath.Rel(cfg.WorkDir, cfg.PRG); err == nil && !strings.Contains(rel, ",") &&
+			rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			cfg.PRG = rel
+			return cfg, nil
+		}
+	}
+	return cfg, ErrComma
+}
+
 // DefaultScale is the window scale when none is set: 640 x 480 doubled.
 const DefaultScale = 2
 
@@ -63,6 +84,9 @@ func Args(cfg Config) ([]string, error) {
 	}
 	if !strings.EqualFold(filepath.Ext(cfg.PRG), ".prg") {
 		return nil, fmt.Errorf("x16emu: %s is no .prg", filepath.Base(cfg.PRG))
+	}
+	if strings.Contains(cfg.PRG, ",") {
+		return nil, ErrComma
 	}
 	scale := cfg.Scale
 	if scale == 0 {
@@ -102,7 +126,14 @@ type Process struct {
 	waitErr error
 	stop    sync.Once
 	stopped atomic.Bool
+	// lifetimeErr is set when the emulator could not be tied to the IDE's
+	// life (Windows job object refused); it runs anyway.
+	lifetimeErr error
 }
+
+// LifetimeErr is non-nil when the emulator could not be tied to the IDE's
+// lifetime (the Windows job object refused it). The emulator still runs.
+func (p *Process) LifetimeErr() error { return p.lifetimeErr }
 
 var (
 	runningMu sync.Mutex
@@ -114,6 +145,10 @@ var (
 func Launch(cfg Config) (*Process, error) {
 	if !filepath.IsAbs(cfg.Exe) {
 		return nil, fmt.Errorf("x16emu: %q is not an absolute path", cfg.Exe)
+	}
+	cfg, err := SafePRG(cfg)
+	if err != nil {
+		return nil, err
 	}
 	args, err := Args(cfg)
 	if err != nil {
@@ -136,6 +171,7 @@ func Launch(cfg Config) (*Process, error) {
 			close(p.exited)
 			return
 		}
+		p.lifetimeErr = bind(cmd)
 		runningMu.Lock()
 		running[p] = true
 		runningMu.Unlock()

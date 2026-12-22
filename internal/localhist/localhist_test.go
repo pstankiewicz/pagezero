@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -153,22 +154,79 @@ func TestCorruptIndex(t *testing.T) {
 		if err := os.WriteFile(idx, []byte(bad), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if vs := s.Versions(k); len(vs) != 0 {
+		// The blob is intact: the index is rebuilt from it.
+		if vs := s.Versions(k); len(vs) != 1 {
 			t.Fatalf("index %.20q gave %d versions", bad, len(vs))
 		}
-		// A write after damage starts a clean index and removes the orphan.
 		s.Add(k, "b", []byte("two"), ActionSave)
 		s.Wait()
 		vs := s.Versions(k)
-		if len(vs) != 1 {
+		if len(vs) != 2 {
 			t.Fatalf("after %.20q: %d versions", bad, len(vs))
 		}
-		if c, err := s.Content(k, vs[0]); err != nil || string(c) != "two" {
-			t.Fatalf("content %q %v", c, err)
+		got := map[string]bool{}
+		for _, v := range vs {
+			c, err := s.Content(k, v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got[string(c)] = true
+		}
+		if !got["one"] || !got["two"] {
+			t.Fatalf("contents %v", got)
 		}
 		s.Clear()
 		s.Add(k, "b", []byte("one"), ActionSave)
 		s.Wait()
+	}
+}
+
+// A damaged index.json must not make the next save delete the older blobs:
+// three versions stay three (plus the new one), the damaged file is kept
+// aside, and the damage is reported once.
+func TestDamagedIndexKeepsOlderVersions(t *testing.T) {
+	s := newStore(t)
+	k := Key("", "/a/b.asm")
+	for _, txt := range []string{"one", "two", "three"} {
+		s.Add(k, "b", []byte(txt), ActionSave)
+		s.Wait()
+	}
+	idx := filepath.Join(s.dir, k, indexName)
+	if err := os.WriteFile(idx, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.Add(k, "b", []byte("four"), ActionSave)
+	s.Wait()
+	if n := len(s.Versions(k)); n != 4 {
+		t.Fatalf("%d versions, want 4", n)
+	}
+	if b, err := os.ReadFile(idx + ".bad"); err != nil || string(b) != "{" {
+		t.Errorf("damaged index not kept aside: %q %v", b, err)
+	}
+	if !s.TakeDamaged() || s.TakeDamaged() {
+		t.Error("damage must be reported exactly once")
+	}
+}
+
+// A missing index.json with blobs left must not make the next save delete
+// the older versions; nothing was damaged, so nothing is reported.
+func TestMissingIndexKeepsOlderVersions(t *testing.T) {
+	s := newStore(t)
+	k := Key("", "/a/b.asm")
+	for _, txt := range []string{"one", "two", "three"} {
+		s.Add(k, "b", []byte(txt), ActionSave)
+		s.Wait()
+	}
+	if err := os.Remove(filepath.Join(s.dir, k, indexName)); err != nil {
+		t.Fatal(err)
+	}
+	s.Add(k, "b", []byte("four"), ActionSave)
+	s.Wait()
+	if n := len(s.Versions(k)); n != 4 {
+		t.Fatalf("%d versions, want 4", n)
+	}
+	if s.TakeDamaged() {
+		t.Error("a missing index is not damage")
 	}
 }
 
@@ -215,6 +273,7 @@ func TestKeyWindowsAndProject(t *testing.T) {
 	if !validKey(a) {
 		t.Fatal("key is not valid")
 	}
+	withFold(t, false)
 	if runtime.GOOS != "windows" && Key("", "/A/b") == Key("", "/a/b") {
 		t.Fatal("a Unix path is case sensitive")
 	}
@@ -493,5 +552,180 @@ func TestPruneKeepsNewestBinaryCopyOfEachFile(t *testing.T) {
 	c, err := s.Content(a, va[0])
 	if err != nil || c[1] != 2 {
 		t.Fatalf("A kept the wrong copy: %v", err)
+	}
+}
+
+func withFold(t *testing.T, on bool) {
+	t.Helper()
+	old := foldCase
+	foldCase = on
+	t.Cleanup(func() { foldCase = old })
+}
+
+func TestKeyFoldsCaseOnCaseInsensitiveVolumes(t *testing.T) {
+	withFold(t, true)
+	if Key("/p", "/p/Foo.asm") != Key("/p", "/p/foo.asm") {
+		t.Error("Foo.asm and foo.asm have two keys")
+	}
+	if Key("/P", "/P/a.asm") != Key("/p", "/p/a.asm") {
+		t.Error("the case of the project folder changes the key")
+	}
+	if Key("", "/A/b.asm") != Key("", "/a/B.asm") {
+		t.Error("a file outside a project keeps the case")
+	}
+	withFold(t, false)
+	if Key("/p", "/p/Foo.asm") == Key("/p", "/p/foo.asm") {
+		t.Error("a case-sensitive volume must keep two files")
+	}
+}
+
+func TestAdoptMergesTwoOldHistories(t *testing.T) {
+	withFold(t, true)
+	s := newStore(t)
+	t0 := time.Now().Add(-time.Hour)
+	at := func(d time.Duration) { s.Now = func() time.Time { return t0.Add(d) } }
+	upper, lower := legacyKey("/p", "/p/Foo.asm"), legacyKey("/p", "/p/foo.asm")
+	if upper == lower {
+		t.Fatal("the legacy keys must differ")
+	}
+	at(0)
+	s.Add(upper, "Foo.asm", []byte("one"), ActionSave)
+	s.Wait()
+	at(time.Minute)
+	s.Add(lower, "foo.asm", []byte("two"), ActionSave)
+	s.Wait()
+	at(2 * time.Minute)
+	s.Add(upper, "Foo.asm", []byte("three"), ActionSave)
+	s.Wait()
+	s.Adopt("/p", "/p/Foo.asm", "Foo.asm")
+	s.Adopt("/p", "/p/foo.asm", "Foo.asm") // nothing to do: the key is the folded one
+	s.Adopt("/p", "/p/Foo.asm", "Foo.asm") // a second call does nothing
+	k := Key("/p", "/p/Foo.asm")
+	vs := s.Versions(k)
+	if len(vs) != 3 {
+		t.Fatalf("merged versions %+v", vs)
+	}
+	for i, want := range []string{"three", "two", "one"} {
+		got, err := s.Content(k, vs[i])
+		if err != nil || string(got) != want {
+			t.Errorf("version %d: %q %v, want %q", i, got, err, want)
+		}
+	}
+	// The all-lower-case legacy key is the folded key itself.
+	if k != lower {
+		t.Error("the folded key should equal the lower-case legacy key")
+	}
+	if _, err := os.Stat(filepath.Join(s.dir, upper)); err == nil {
+		t.Error("the old folder is kept")
+	}
+	// New writes land in the one history.
+	s.Add(k, "Foo.asm", []byte("four"), ActionSave)
+	s.Wait()
+	if n := len(s.Versions(k)); n != 4 {
+		t.Errorf("after a write: %d versions", n)
+	}
+}
+
+func TestAdoptMovesASingleOldHistory(t *testing.T) {
+	withFold(t, true)
+	s := newStore(t)
+	old := legacyKey("", "/A/B.asm")
+	s.Add(old, "/A/B.asm", []byte("x"), ActionSave)
+	s.Wait()
+	s.Adopt("", "/A/B.asm", "/A/B.asm")
+	if len(s.Versions(Key("", "/A/B.asm"))) != 1 || len(s.Versions(old)) != 0 {
+		t.Fatal("the history did not move to the folded key")
+	}
+}
+
+func TestMoveCaseOnlyRenameKeepsHistoryAndRenamesIt(t *testing.T) {
+	withFold(t, true)
+	s := newStore(t)
+	k := Key("/p", "/p/foo.asm")
+	s.Add(k, "foo.asm", []byte("x"), ActionSave)
+	s.Wait()
+	if err := s.Move(k, Key("/p", "/p/Foo.asm"), "Foo.asm"); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	idx := s.loadIndexLocked(s.keyDir(k))
+	s.mu.Unlock()
+	if idx.Name != "Foo.asm" || len(idx.Versions) != 1 {
+		t.Fatalf("name %q, %d versions", idx.Name, len(idx.Versions))
+	}
+}
+
+// The Git worker and the UI can adopt the same file at once. Run with -race:
+// the merge happens once, whoever wins, and no version is lost or doubled.
+func TestAdoptTwoGoroutinesAtOnce(t *testing.T) {
+	withFold(t, true)
+	for round := 0; round < 20; round++ {
+		s := newStore(t)
+		t0 := time.Now().Add(-time.Hour)
+		upper, cur := legacyKey("/p", "/p/Foo.asm"), Key("/p", "/p/Foo.asm")
+		s.Now = func() time.Time { return t0 }
+		s.Add(upper, "Foo.asm", []byte("one"), ActionSave)
+		s.Wait()
+		s.Now = func() time.Time { return t0.Add(time.Minute) }
+		s.Add(cur, "foo.asm", []byte("two"), ActionSave)
+		s.Wait()
+		var wg sync.WaitGroup
+		for i := 0; i < 2; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				s.Adopt("/p", "/p/Foo.asm", "Foo.asm")
+			}()
+		}
+		wg.Wait()
+		k := Key("/p", "/p/Foo.asm")
+		if vs := s.Versions(k); len(vs) != 2 {
+			t.Fatalf("round %d: %d versions, want 2", round, len(vs))
+		}
+		if len(s.Versions(upper)) != 0 {
+			t.Fatalf("round %d: the old history is left", round)
+		}
+	}
+}
+
+// A version rebuilt from its blob keeps the Binary flag and says it was
+// rebuilt.
+func TestRebuildKeepsBinaryFlagAndMarksRebuilt(t *testing.T) {
+	s := newStore(t)
+	k := Key("", "/a/b.bin")
+	s.AddSafe(k, "b", []byte{0, 1, 2, 3}, ActionOutside)
+	s.AddSafe(k, "b", []byte("text\n"), ActionSave)
+	s.Wait()
+	if err := os.Remove(filepath.Join(s.dir, k, indexName)); err != nil {
+		t.Fatal(err)
+	}
+	vs := s.Versions(k)
+	if len(vs) != 2 {
+		t.Fatalf("versions %+v", vs)
+	}
+	for _, v := range vs {
+		if v.Action != ActionRebuilt || v.Binary != (v.Size == 4) {
+			t.Fatalf("version %+v", v)
+		}
+	}
+}
+
+// An index that cannot be read right now (here: it is a directory) is not
+// damage: it is not set aside, no warning is raised, the blobs are listed.
+func TestUnreadableIndexIsNotReportedAsDamaged(t *testing.T) {
+	s := newStore(t)
+	k := Key("", "/a/b.asm")
+	s.Add(k, "b", []byte("one"), ActionSave)
+	s.Wait()
+	idx := filepath.Join(s.dir, k, indexName)
+	os.Remove(idx)
+	if err := os.Mkdir(idx, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Versions(k)) != 1 || s.TakeDamaged() {
+		t.Fatal("unreadable index treated as damage")
+	}
+	if _, err := os.Stat(idx + ".bad"); err == nil {
+		t.Fatal("index set aside")
 	}
 }

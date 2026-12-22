@@ -61,7 +61,7 @@ func New() *Document {
 
 // Open reads a file.
 func Open(path string) (*Document, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}

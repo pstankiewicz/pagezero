@@ -173,3 +173,18 @@ func FuzzScan(f *testing.F) {
 		}
 	})
 }
+
+func TestLongParenCommentClosesAfterCut(t *testing.T) {
+	line := []byte("( " + strings.Repeat("x ", 3000) + ") dup")
+	toks, st := ScanLine(line, 0, nil)
+	if st != 0 {
+		t.Fatalf("state %d after a comment closed past the cut", st)
+	}
+	if len(toks) == 0 || toks[0].Kind != KComment || toks[0].Open || toks[0].End != len(line)-4 {
+		t.Fatalf("tokens %v", toks)
+	}
+	open := []byte("( " + strings.Repeat("x ", 3000))
+	if _, st = ScanLine(open, 0, nil); st == 0 {
+		t.Fatal("an open comment must keep the state")
+	}
+}

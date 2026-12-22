@@ -19,9 +19,11 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/editor/view"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/hvsc"
 	"pagezero/internal/ide"
 	"pagezero/internal/sid"
+	"pagezero/internal/ui/kit"
 )
 
 // The HVSC browser works on the user's own copy of the High Voltage SID
@@ -183,11 +185,11 @@ func (s *state) hvscWantDocs() {
 		res := hvscDocsResult{gen: gen}
 		if root, err := hvsc.ResolveRoot(path); err == nil {
 			docs := filepath.Join(root, "DOCUMENTS")
-			if f, err := os.Open(filepath.Join(docs, "STIL.txt")); err == nil {
+			if f, err := fsutil.OpenRegular(filepath.Join(docs, "STIL.txt")); err == nil {
 				res.stil, _ = hvsc.ParseSTIL(f)
 				f.Close()
 			}
-			if f, err := os.Open(filepath.Join(docs, "Songlengths.md5")); err == nil {
+			if f, err := fsutil.OpenRegular(filepath.Join(docs, "Songlengths.md5")); err == nil {
 				res.lens, _ = hvsc.ParseSonglengths(f)
 				f.Close()
 			}
@@ -433,7 +435,7 @@ func (s *state) hvscDetail(cols int) []string {
 	// The lengths, from the database, by the hash of the file.
 	if h.lens != nil {
 		if p, err := h.ix.FilePath(i); err == nil {
-			if data, err := os.ReadFile(p); err == nil && len(data) <= sid.MaxFileSize {
+			if data, err := fsutil.ReadRegular(p); err == nil && len(data) <= sid.MaxFileSize {
 				if t, err := sid.Parse(data); err == nil {
 					if ls, ok := h.lens.LookupTune(data, t); ok {
 						var parts []string
@@ -629,14 +631,12 @@ func (s *state) hvscEditor(p *sidPainter, r image.Rectangle) {
 		u.focusID = ""
 	}
 	func() {
-		g := gtx
-		g.Constraints = layout.Exact(image.Pt(max(r.Dx()-u.cw, 10), r.Dy()))
 		defer offsetOp(gtx, image.Pt(r.Min.X+u.cw/2, r.Min.Y))()
 		h.search.SemanticLabel = s.tr.T("sid_hv_search_hint")
 		ed := material.Editor(s.th, &h.search, s.tr.T("sid_hv_search_hint"))
 		ed.TextSize = 12
 		ed.Font = view.MonoFont
 		ed.Color = tok().Text
-		ed.Layout(g)
+		kit.LineEditor(gtx, s.th, ed, image.Rect(0, 0, max(r.Dx()-u.cw, 10), r.Dy()), 0)
 	}()
 }

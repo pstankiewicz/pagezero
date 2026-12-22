@@ -9,7 +9,9 @@ import (
 	"os"
 
 	"pagezero/internal/build"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/snapshot"
+	"pagezero/internal/vice/binmon"
 )
 
 // VICE snapshots: the state of the whole machine saved to a file in the
@@ -112,7 +114,7 @@ func fileStamp(path string) string {
 	if fi.Size() > stampLimit {
 		return fmt.Sprintf("s%d-%d", fi.Size(), fi.ModTime().UnixNano())
 	}
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return ""
 	}
@@ -152,7 +154,94 @@ func (c *Controller) snapshotJob(f func(ctx context.Context, l *live) func(*Stat
 	return nil
 }
 
+// shortSnapshotDir is where a snapshot whose path in the project is longer
+// than the monitor protocol carries (binmon.MaxFileName bytes, a deep folder
+// on Windows) is written or read by VICE; a variable for the tests.
+var shortSnapshotDir = os.TempDir
+
+// dump writes a snapshot of the running emulator to path. A path too long
+// for the monitor is written to a short temporary file first and moved into
+// place (audit 48, A48-P1).
 func (c *Controller) dump(ctx context.Context, l *live, path string) error {
+	if len(path) <= binmon.MaxFileName {
+		return c.dumpTo(ctx, l, path)
+	}
+	tmp, err := shortSnapshotFile()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp) }()
+	if err := c.dumpTo(ctx, l, tmp); err != nil {
+		return err
+	}
+	return moveFile(tmp, path)
+}
+
+// undump restores the snapshot at path. A path too long for the monitor is
+// copied to a short temporary file first.
+func (c *Controller) undump(ctx context.Context, l *live, path string) error {
+	if len(path) <= binmon.MaxFileName {
+		return c.undumpFrom(ctx, l, path)
+	}
+	tmp, err := shortSnapshotFile()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp) }()
+	if err := copyFile(path, tmp); err != nil {
+		return err
+	}
+	return c.undumpFrom(ctx, l, tmp)
+}
+
+// shortSnapshotFile makes an empty temporary file for VICE to write or read.
+// A temporary folder whose own path is too long gives binmon.ErrFileName.
+func shortSnapshotFile() (string, error) {
+	f, err := os.CreateTemp(shortSnapshotDir(), "pz-*.vsf")
+	if err != nil {
+		return "", err
+	}
+	name := f.Name()
+	_ = f.Close()
+	if len(name) > binmon.MaxFileName {
+		_ = os.Remove(name)
+		return "", fmt.Errorf("%w (the temporary folder %d bytes)", binmon.ErrFileName, len(name))
+	}
+	return name, nil
+}
+
+// moveFile moves src to dst, copying when they are on different volumes.
+func moveFile(src, dst string) error {
+	if err := os.Rename(src, dst); err == nil {
+		return nil
+	}
+	if err := copyFile(src, dst); err != nil {
+		return err
+	}
+	return os.Remove(src)
+}
+
+// copyFile copies src over dst.
+func copyFile(src, dst string) (err error) {
+	in, err := fsutil.OpenRegular(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := out.Close(); err == nil {
+			err = cerr
+		}
+	}()
+	_, err = io.Copy(out, in)
+	return err
+}
+
+func (c *Controller) dumpTo(ctx context.Context, l *live, path string) error {
 	if l.dbg != nil {
 		return l.dbg.sess.SaveSnapshot(ctx, path)
 	}
@@ -166,7 +255,7 @@ func (c *Controller) dump(ctx context.Context, l *live, path string) error {
 	return cl.Dump(ctx, path, false, true)
 }
 
-func (c *Controller) undump(ctx context.Context, l *live, path string) error {
+func (c *Controller) undumpFrom(ctx context.Context, l *live, path string) error {
 	if l.dbg != nil {
 		err := l.dbg.sess.LoadSnapshot(ctx, path)
 		l.dbg.mu.Lock()

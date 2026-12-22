@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.5.0. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.6.0. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -160,7 +160,7 @@ that lists their checksums:
 | `pagezero-X.Y.Z-windows-amd64-setup.exe`, `pagezero-X.Y.Z-windows-arm64-setup.exe` | Windows installer for the current user: no administrator rights, Start menu shortcut, uninstaller |
 | `pagezero-X.Y.Z-linux-amd64.tar.gz`, `pagezero-X.Y.Z-linux-arm64.tar.gz` | Linux: the binary, a `.desktop` file, icons, README, manual, licenses |
 | `pagezero_X.Y.Z_amd64.deb`, `pagezero_X.Y.Z_arm64.deb` | Debian and Ubuntu package: `/usr/bin/pagezero`, desktop entry, icons, documentation |
-| `PageZero-X.Y.Z-x86_64.AppImage`, `PageZero-X.Y.Z-aarch64.AppImage` | Linux AppImage (present only if the release includes it) |
+| `pagezero-X.Y.Z-linux-x86_64.AppImage`, `pagezero-X.Y.Z-linux-aarch64.AppImage` | Linux AppImage |
 
 Every package has `LICENSE` (GPL-3.0-or-later), `THIRD_PARTY_NOTICES.md` and
 `LICENSES-THIRD-PARTY.txt`. No package holds VICE, a ROM image or any
@@ -320,10 +320,10 @@ and recommends `libvulkan1`, `libgl1-mesa-dri` and `libasound2` or
 `libpulse0`. Start `pagezero` from the application menu or a terminal. The
 documentation is in `/usr/share/doc/pagezero/`.
 
-**AppImage (when the release has one):** make it executable and run it.
+**AppImage:** make it executable and run it.
 
-    chmod +x PageZero-X.Y.Z-x86_64.AppImage
-    ./PageZero-X.Y.Z-x86_64.AppImage
+    chmod +x pagezero-X.Y.Z-linux-x86_64.AppImage
+    ./pagezero-X.Y.Z-linux-x86_64.AppImage
 
 If your system has no FUSE, run it with `--appimage-extract-and-run`.
 
@@ -377,7 +377,14 @@ key in the `[ui]` table of `settings.toml` (for example `[ui]` then
 `language = "pl"`; a `language` line outside `[ui]` is ignored), else the
 system language (`LC_ALL`, `LC_MESSAGES` or `LANG`, and on macOS and Windows
 the operating system's own setting), else English. The MCP tools always speak
-English.
+English. `build`, `test` and `run` word their summaries, errors and next
+steps in that language: Polish settings give Polish text. The same goes for
+the help text of every command (`-h`, `help <command>`) and for the usage
+errors (an unknown command or flag): one language per run, never a mix. The
+messages of the compilers and tools themselves stay as they are, and so do
+the words `error` and `warning` in a problem line (the line format is the
+same in every language) and the JSON field names. See section 20 for the
+settings.
 
 **Output.** Messages of the tools come as one line each:
 
@@ -449,14 +456,6 @@ the text mode prints). `problems` has the same objects as in the build
 document. A project that cannot be loaded gives a document with `ok` false and
 the problems of `pagezero.toml`, and exit code 2.
 
-**Language.** `build`, `test` and `run` word their summaries, errors and
-next steps in the language of the settings (`[ui] language`, section 20):
-Polish settings give Polish text. The same goes for the help text of every
-command (`-h`, `help <command>`) and for the usage errors (an unknown command or
-flag): one language per run, never a mix. The messages of the compilers and
-tools themselves stay as they are, the words
-`error` and `warning` in a problem line (the line format is the same in every
-language) and the JSON field names.
 
 **Trusted folders.** The command line follows the rules of the IDE
 ([section 18](#18-trusted-folders)). A KickAssembler or TRSE build runs
@@ -522,12 +521,23 @@ never trusts a folder by itself, and the agent has no tool for it.
 - `write_file`: creates or replaces a text file (up to 512 KiB) atomically. A
   file that used CRLF keeps it. `pagezero.toml` is checked first and refused when
   it does not load, which includes every key that names a program or a command
-  line, or when it adds a `prog8c` jar. Files that can be run (`.exe`, `.sh`,
-  `.bat`, `.jar`, `.lua` and similar) and the `.git` folder are refused. The
+  line, or when it adds a `prog8c` jar; a `pagezero.toml` in any folder (any
+  letter case) is checked the same way. These are refused, with a message that
+  says to write the file in PageZero: programs and scripts (`.exe`, `.sh`,
+  `.bat`, `.jar`, `.lua`, `.py`, `.js` and similar), shortcuts and launchers
+  (`.lnk`, `.url`, `.hta`, `.desktop`, `.appimage`), build and auto-run files
+  (`Makefile`, `package.json`, `.gitattributes`, `.envrc` and similar), every
+  file in the configuration folders of editors, CI and hooks (`.vscode`,
+  `.idea`, `.github`, `.githooks`, `.husky`, `.devcontainer`, `.gitlab`,
+  `.circleci`), and the `.git` folder. A symbolic link is followed first, so a
+  link that leads to one of these, or leads nowhere, is refused too. The
   replaced text is not kept, so read the file first when it matters.
 - `build` and `test`: the same code as `pagezero build` and `pagezero test`
   ([section 3.4](#34-command-line)); the result has the problems as a list with
   file, line, column, severity and message.
+- Limits: a result over 512 KiB is cut as a whole (the structured copy is left
+  out and the text says so), and `set_breakpoint` refuses more than 1024
+  breakpoints.
 - `memory_doc`: the documentation of an address (as the hover in the editor
   shows it). `asm_info`: assembles up to 16 KiB of 6502 code with the built-in
   assembler and reports bytes and cycles of every instruction.
@@ -771,7 +781,8 @@ the nvim-dap, Zed, Helix and VS Code settings above are not tested.
 3. `Build > Build` (Ctrl+Shift+B, Cmd+Shift+B on a Mac) assembles the program.
    Messages appear in the Problems panel (Ctrl+Shift+M).
    The `Tests only` toggle in the panel header lists only the 6502 and game
-   test results, so a long build log does not hide them.
+   test results, so a long build log does not hide them. With the keyboard in the
+   panel, T turns the filter on and off (the tooltip of the toggle shows it).
 4. `Build > Build and Run` (Ctrl+F5; Cmd+R on a Mac) starts VICE with the program.
 5. `Debug > Start Debugging / Continue` (F5) starts it under the debugger:
    set breakpoints with F9 or a click in the gutter next to a line first.
@@ -832,6 +843,9 @@ needs a VICE with the binary monitor. The profiler ([section 12](#12-profiler-an
 `prof` command of VICE 3.8 and later; the raster timeline and the
 execution history need the CPU history command of VICE 3.10. Use 3.10 or later
 for everything.
+
+When PageZero has no folder to keep its settings in (a read-only user folder),
+it cannot check for VICE and shows no bar; a Run that finds no VICE says so.
 
 **Installing VICE.** `Tools > Tools and Emulators…` installs it for you
 (Homebrew on macOS, winget or the official zip on Windows) or shows the
@@ -1133,6 +1147,13 @@ The rows come in categories, each with a title:
   and opens `settings.toml` in the editor (an empty file is made when there is
   none), for the options that have no row.
 
+Every row has a one-line description: the line under the rows shows it for
+the chosen row, and a tooltip shows it when the pointer rests on the row. The
+**Emulator** options take effect when VICE starts next (or after you restart
+a VICE that is running); the note after a change says which. When the settings
+cannot be saved (the file is still loading, or there is no settings folder),
+the note says that instead of doing nothing.
+
 Use Up and Down to choose a row (they skip the titles), Enter or Space to
 change it, and Left and Right to step through its values. The mouse wheel
 scrolls the rows when there are more than fit; the dialog shrinks to the window
@@ -1282,6 +1303,12 @@ Optional **clangd** (`tools.clangd`, or `clangd` in `PATH`) gives C completion
 underlines, and hover. Without clangd, hover and completion for cc65 code come
 from an index of the cc65 headers. With cc65 the saved file is also checked by
 cc65 (`lsp.check_on_save`), in trusted folders only.
+
+When clangd stops, PageZero starts it again a few times. The status line says
+in a few words why; the raw text and the end of clangd's error output are info
+rows in the Problems panel. Its old underlines and problems are removed while
+it is down. If it keeps failing, use **Restart C Language Server** (Tools menu,
+command palette, or a click on "clangd: stopped" in the status bar).
 
 ### 7.3 Prog8 and MOSpeed (Java)
 
@@ -1844,6 +1871,13 @@ download (the x64 zip of release r49 with its ROM beside the program); on macOS
 and Linux, take the zip for your processor from the project's release page and
 use Locate. When a run needs x16emu and it is not set, the status bar offers
 **Install or Locate…** as for VICE.
+
+The path box and Locate take a macOS `.app` bundle for a program: PageZero
+saves the program inside it (the `CFBundleExecutable` of its `Info.plist`,
+else `Contents/MacOS/<name>`). A leading `~` in the path box is the home
+folder; `%NAME%` and `$HOME` are not expanded, and the message says so. When a
+tool is **set, but not working**, the line under the list says why in your
+language and what to do; the program's own text is in the tooltip.
 
 In a low window the Tools window shrinks to fit: the log shortens first, then
 the list, then the body scrolls (the wheel; a focused field scrolls into
@@ -2545,7 +2579,9 @@ A project can be moved to another computer as a single file.
   slashes, line endings turned into LF) is applied at once; for another row the
   file opens at its line and the fixes are offered there. `File > Apply
   Portability Fixes` applies all portability fixes. A fix is made only when the
-  text is still where the check found it.
+  text is still where the check found it. A file with unsaved edits in a tab is
+refused (save or close it first), the old text of every rewritten file goes to
+the local history, and the toast offers Undo.
 
 A project in a Git repository needs none of this to travel; the check is for
 finding what would break there too.
@@ -2696,7 +2732,10 @@ folders and, on macOS, `/Applications/x16emu*`.
   project folder (`-fsroot`), with `-sound none` when the sound is off.
   Shift+F5 stops it and a second run replaces it. Restart Program builds and
   starts it again. x16emu takes a PRG only: a disk or cartridge
-  target is refused.
+  target is refused. x16emu reads text after a comma in the path as a load
+  address, so PageZero passes the path relative to the project folder, and when
+  a comma is still in it, the run is refused and the status says to move the
+  project or rename the output file.
 - **Debug.** x16emu has no remote interface: no monitor socket and no GDB
   stub (its `-testbench` mode has no breakpoints or stepping). PageZero's
   debugger therefore does not work with the X16. `Debug` starts x16emu with
@@ -2924,6 +2963,10 @@ What is read:
 Absolute and Windows paths (`C:\dev\x.asm`) are shortened when they lie in
 the folder the project recorded for itself, and refused otherwise; so are
 paths with `..`. Files over 16 MB and project files over 4 MB are refused.
+A file that lies behind a folder link pointing outside the project is skipped,
+and the report names it. File names that are Windows device names (`CON`,
+`NUL`, `COM1` and so on) are refused. If the import fails, the files and
+folders it made are removed again.
 
 ### 8.13 Variables: the zero page and memory allocator (`vars.toml`)
 
@@ -3708,7 +3751,9 @@ All...` asks first. Files open in the editor are changed in the editor (one undo
 step each, not saved); the other files are rewritten on disk with their own
 line endings. Replace in Files and Rename Symbol write like Save, so a hard
 link, the owner and a symbolic link are kept, and Replace in Files leaves
-read-only files alone and counts them. The toast after `Replace All...` has an
+read-only files alone and counts them; a single Replace (Mod+Enter on one
+match) and Rename Symbol also leave a read-only file unchanged and say so on
+the status line. The toast after `Replace All...` has an
 `Undo` button, and the
 command `Undo Last Replace or Rename in Files` (Edit menu, palette, and an
 `Undo` button next to `Keep case` in the bar) puts back, in one step, the files
@@ -4049,6 +4094,14 @@ configuration, so the panel runs git only in a folder you trust ([section 18](#1
 In another folder it says so and offers `Trust folder...`. Initialising and
 cloning need no trust, since git reads no configuration of the folder for
 them. Git never runs from a path named in a project file.
+
+**Filters.** The views the panel and the editor gutter refresh by themselves
+(status, diffs, history) switch off the filter drivers of the repository
+(`filter.<name>.clean` and the like), because a configuration that came in an
+archive could name a program there. Filters such as git-lfs are therefore not
+applied in the status view: a file may show as changed that git itself would
+call clean. Commands you start (stage, commit, pull, checkout, stash) keep the
+filters.
 
 In every list of the panel a click selects a row and a double click does what
 Enter does (a branch is switched to at once, without a question, a commit is
@@ -4467,8 +4520,10 @@ deletes everything after a question that names the size.
 **Where it is kept.** In the cache folder of PageZero ([section
 21](#21-where-files-live)), under `history`, one folder per file named by a hash
 of the project path and the relative path (a file outside a project: its full
-path). Windows paths and CRLF text are kept as they are. A damaged index or copy
-is ignored, never shown. The operating system may empty a cache folder; the
+path). Windows paths and CRLF text are kept as they are. A damaged copy is
+ignored, never shown. A missing index is rebuilt from the saved versions
+without a word. A damaged index is rebuilt the same way, the damaged one is
+kept next to it as `index.json.bad`, and a toast says so once. The operating system may empty a cache folder; the
 history then starts again.
 
 ### 9.5 Keyboard macros
@@ -4617,6 +4672,12 @@ says what went wrong when it cannot save:
   first.
 - A read-only file asks once before it is written; the answer holds for the
   rest of that tab's life.
+- The undo history of a document holds at most 64 MiB of text; beyond that
+  the oldest steps are forgotten and the status line says so once.
+- Only regular files are opened. A FIFO (named pipe), a device or another
+  special file is refused with a message instead of being opened, so it cannot
+  hang the editor, the Explorer, a build, the MCP server or the language
+  server.
 - If you undo past a reload caused by an outside change and then save, Save
   asks before it overwrites the version that came from outside. That version
   is kept in the local history ([section 9.4](#94-local-history)) when local
@@ -5215,7 +5276,7 @@ also in the next session and after a restart.
 | Registers | the register cards, for a dock too narrow for the registers column (below) |
 | Call stack | JSR return addresses mapped to labels and C functions; a double click or Enter on a row shows its source or bytes, `Measure` measures the routine of a row |
 | History, Profiler, Coverage (lists) | a click selects a row; a double click or Enter goes to its source or bytes. A new stop clears the selection of these lists and of the Call stack, and Enter scrolls a selected row that is out of view into view before it acts |
-| Disassembly | from PC, with source lines and labels |
+| Disassembly | from PC, with source lines and labels. The row of the program counter has an orange tint, a bar on its left and the `>` mark; the row the keyboard is on has the usual selection fill, so the two can be told apart (a screen reader says "Program counter" on the PC row) |
 | Memory | hex and PETSCII/screen code, editing bytes in place, changes since the last stop |
 | I/O | registers of VIC-II, SID, CIA 1 and 2 and `$01`, broken down into bits |
 | Screen | the C64 screen rendered from memory at the stop, with sprites and border |
@@ -5260,6 +5321,35 @@ to trade editor lines for dock rows; double-click it for the default height.
 Focus the bar with Tab and use Up and Down (Shift for four
 rows at a time). The dock keeps at least six rows and at most 60 % of the
 window column. The height is remembered with the session.
+
+**The dock from the keyboard.** A command that opens a panel puts the keyboard
+in it; Escape, Tab or Shift+Tab give it back to the editor, and Debug > Panels >
+Focus Debugger Dock brings it back. The lists (Call Stack, History, Profile,
+Coverage, Rewind, Snapshots, Disassembly, I/O, Variables, Locals, Watch,
+Breakpoints and the VIC lines table) work the same way: Up and Down select a
+row, Page Up and Page Down move a page, Home and End go to the first and last
+row, and Enter does what a double click does. The selected row has the
+selection colour. Per tab:
+
+- Breakpoints: Enter or Space switches the point on or off, Delete removes it.
+- Watch (also in the All variables panel): Enter edits the expression, Delete
+  removes it.
+- I/O: Enter or Space opens or closes a register's bit fields.
+- Disassembly: Enter shows the source line, or the address in Memory when the
+  row has no line; M marks the row as data, code or text. Down on the last row
+  and Up on the first scroll the listing; Page Up and Page Down scroll a page;
+  Home follows PC again.
+- Variables, Locals and Vars: the rows can be selected; Enter jumps to the
+  address of a symbol row. The values are read-only, so there is nothing else
+  to act on.
+- Registers: Up, Left, Down and Right move over the registers and then the
+  eight flags; Enter edits the register or flips the flag.
+- VIC lines: Enter jumps to the source line or the code of the write; the
+  selected line shows in the information line, as under the pointer.
+- SID and Gfx: Up and Down scroll a row, Page Up and Page Down a page; Home
+  and End go to the ends (in Gfx: address $0000 and the last page).
+- Screen and Heat map show a picture only; they have no keys. In the heat map
+  the pointer picks the address.
 
 **Memory address field and paging.** The first row of the Memory tab is its
 header: type an address in the field and press Enter. It takes `$c000`,
@@ -5911,7 +6001,7 @@ hires), `.ocp` (Advanced Art Studio), `.petmate` (PETSCII screens), `.spd`
 (SpritePad sprites), `.ctm` (CharPad tile/map projects) and the FLI and NUFLI files of 14.1. A raw `.bin` that can be read in several ways asks what
 it is, and PageZero remembers the answer for that file in the project's saved state (`Tools > Open Graphics File` asks again, to change it, and so does the `Change type` button of the hex tab of a file you answered "hex" for); a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
 256) and is saved with the same size (a size that is also a whole number of
-sprites, such as 64 or 512 bytes, still opens as sprites).
+sprites, such as 64 or 512 bytes, still opens as sprites). A raw sprite `.bin` is read as blocks of 64 bytes, or as blocks of 63 bytes when only that fits (315 bytes is 5 sprites) and is then saved the same way. A length that fits both, such as 4032 bytes (64 x 63 and 63 x 64), is always read as 64-byte blocks: nothing in the file or the project says which was meant.
 
 Kinds of asset: charsets (hires and multicolour), text screens (standard,
 multicolour and ECM), sprite sets (hires and multicolour, X and Y expansion,
@@ -6219,9 +6309,10 @@ it, as one undo step, and the status bar tells "N chars, M tiles removed, X
 bytes saved". Any other change cancels the question. In a project without
 tiles the map holds the characters, so the characters that are not on the map
 count as unused. A C64 screen addresses 256 characters (64 in ECM), so a
-warning follows when more remain. The undo history of a tile project holds at
-most 32 MB; beyond that the oldest steps are forgotten (a huge map cannot
-make memory grow without bound).
+warning follows when more remain. The undo history of every graphics editor
+(every picture kind) holds at most 32 MB; beyond
+that the oldest steps are forgotten and the status line says so once (a huge
+map cannot make memory grow without bound).
 
 Map keys, when the map was clicked last: the arrows scroll by a cell (`h`, `j`,
 `k`, `l` with the Vim-style option), Shift a screen at a time, Home goes to the
@@ -7330,7 +7421,11 @@ None of this was tried on the real hardware ([section
   `.crt`, `.d64`, `.d71`, `.d81`, `.g64`, `.t64`, `.tap`) to a folder you
   choose, normally the root of the mounted card of a Kung Fu Flash, an SD2IEC
   or a Pi1541. The name is made safe (letters, digits, `-` and `_`, at most 16
-  characters, no spaces). A file of that name already on the card is replaced
+  characters, no spaces). Polish and other Latin letters become plain ASCII
+  (`zolw.prg`). A name that was cut or lost letters gets a short `~` and three
+  hex digits (a hash of the whole name) inside the 16 characters, so two
+  programs never share one file. The question before a replace names the
+  source file. A file of that name already on the card is replaced
   only after you say yes. The write goes through a temporary file, so a pulled
   card never holds half a program. When it is done, eject the card in your
   system before you pull it out. With **SD card folder** set in Settings the
@@ -7394,6 +7489,11 @@ Alt+Shift binding here has one (a test checks it). If the language still
 switches on your machine, turn off the hotkey in the Windows language settings
 (Advanced keyboard settings, Input language hot keys) or move the command in
 `keymap.toml`.
+
+A problem in `keymap.toml` (for example an unknown top-level key or table, such
+as a mistyped `[key]`) is a warning, and the rest of the file still
+applies. The list of warnings stops at 50 entries and ends with "and N more".
+The graphics editors take Undo, Redo, Save, Copy and Paste from this file too.
 
 | Key | Command |
 | --- | --- |
@@ -7726,8 +7826,9 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   their contents and checksums checked.
 - **Windows and Linux**: built and cross-checked, the tests pass on Linux in a
   container, but the program, the installer and the audio output were not run
-  on a real Windows or Linux desktop by the developers. The AppImage was not
-  built in the last verified run.
+  on a real Windows or Linux desktop by the developers. The AppImages
+  (x86_64 and aarch64) were built and ran in the container smoke test, not on
+  a desktop.
 - Tested against **real tools**: VICE 3.10, KickAssembler 5.25, prog8c 12.3.5,
   64tass 1.60, cc65 2.19, oscar64 1.32.273, llvm-mos SDK 23.4.0, clangd 21,
   MOSpeed 1.0.7.3, sidreloc 1.0, gt2reloc 2.77, ct2util 2.10, the full HVSC

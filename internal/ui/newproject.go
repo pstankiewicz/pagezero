@@ -169,7 +169,7 @@ func (s *state) newProjectError(err error) string {
 	case errors.Is(err, templates.ErrNameReserved):
 		return s.tr.T("newproj_err_reserved")
 	case errors.Is(err, templates.ErrNoParent):
-		return s.tr.T("newproj_err_no_parent")
+		return s.tr.TF("newproj_err_no_parent", map[string]any{"Folder": s.np.parent})
 	case errors.Is(err, templates.ErrExists):
 		return s.tr.T("newproj_err_exists")
 	}
@@ -693,13 +693,10 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	fill(gtx, in, tok().Base)
 	outline(gtx, in, tok().Focus)
 	func() {
-		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
-		g := gtx
-		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
 		np.ed.SemanticLabel = s.tr.T("newproj_name")
 		m := material.Editor(s.th, &np.ed, "")
 		m.TextSize, m.Color = bodySp, tok().Text
-		m.Layout(g)
+		kit.LineEditor(gtx, s.th, m, in, gtx.Dp(6))
 	}()
 	y += fieldH + gap
 

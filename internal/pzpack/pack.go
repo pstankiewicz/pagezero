@@ -165,7 +165,7 @@ func Export(root string, w io.Writer, name string, opt WalkOptions) (Result, err
 }
 
 func addFile(zw *zip.Writer, root string, e Entry) (FileInfo, error) {
-	f, err := os.Open(filepath.Join(root, filepath.FromSlash(e.Rel)))
+	f, err := fsutil.OpenRegular(filepath.Join(root, filepath.FromSlash(e.Rel)))
 	if err != nil {
 		return FileInfo{}, err
 	}

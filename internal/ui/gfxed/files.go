@@ -4,11 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
-	"pagezero/internal/editor/document"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/gfxfile"
 )
@@ -87,6 +86,12 @@ type FileInfo struct {
 	// BinChars is the number of characters of a raw charset file shorter than
 	// 256 (0 for a whole set); only these are written back.
 	BinChars int
+	// BinSprites63: a raw sprite file held blocks of 63 bytes; they are
+	// written back so, not as blocks of 64.
+	BinSprites63 bool
+	// PetmateRaw is the JSON of the project as read; a save changes only the
+	// fields the editor models and keeps the rest.
+	PetmateRaw []byte
 	// Petmate keeps the screens of the project; Screen is the one edited.
 	Petmate []gfxfile.PetmateScreen
 	Screen  int
@@ -112,6 +117,30 @@ type AmbiguousError struct {
 
 func (e *AmbiguousError) Error() string {
 	return fmt.Sprintf("%s: the kind of graphics is not clear", e.Path)
+}
+
+// NotGraphicsError is the refusal of a file whose name is not one of a
+// graphics format.
+type NotGraphicsError struct{ Name string }
+
+func (e *NotGraphicsError) Error() string { return e.Name + ": not a graphics file" }
+
+// NotFLIError is the refusal of a file that is not one of the FLI formats.
+type NotFLIError struct{ Name string }
+
+func (e *NotFLIError) Error() string {
+	return e.Name + ": not a file of an FLI editor this program reads"
+}
+
+// BinSizeError is the refusal of a raw file whose size fits no kind of
+// graphics.
+type BinSizeError struct {
+	Name string
+	Size int
+}
+
+func (e *BinSizeError) Error() string {
+	return fmt.Sprintf("%s: %d bytes are not a charset, screen, sprites or bitmap", e.Name, e.Size)
 }
 
 // Choices lists the ways a raw .bin file of size bytes can be read.
@@ -144,22 +173,11 @@ func Choices(size int) []Choice {
 
 // readLimited reads a whole file, refusing one larger than the readers take.
 func readLimited(path string) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !st.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", path)
-	}
-	if st.Size() > gfxfile.MaxInput {
+	b, err := fsutil.ReadCapped(path, gfxfile.MaxInput)
+	if errors.Is(err, fsutil.ErrTooBig) {
 		return nil, fmt.Errorf("%s is larger than %d MiB", path, gfxfile.MaxInput>>20)
 	}
-	return io.ReadAll(io.LimitReader(f, gfxfile.MaxInput+1))
+	return b, err
 }
 
 // Open reads a graphics file into an editor. A raw .bin file whose kind is
@@ -183,7 +201,7 @@ func FromBytes(tr Translator, path string, data []byte, choice *Choice) (*Editor
 	var err error
 	switch fi.Format {
 	case FormatNone:
-		return nil, fmt.Errorf("%s: not a graphics file", filepath.Base(path))
+		return nil, &NotGraphicsError{Name: filepath.Base(path)}
 	case FormatBin:
 		model, err = readBin(&fi, data, choice)
 	case Format64C:
@@ -211,7 +229,7 @@ func FromBytes(tr Translator, path string, data []byte, choice *Choice) (*Editor
 	case FormatFLI:
 		fl, ok := gfxfile.DetectFLI(path, data)
 		if !ok {
-			return nil, fmt.Errorf("%s: not a file of an FLI editor this program reads", filepath.Base(path))
+			return nil, &NotFLIError{Name: filepath.Base(path)}
 		}
 		fi.FLI = fl
 		model, err = gfxfile.ReadFLIFile(data, fl)
@@ -220,6 +238,7 @@ func FromBytes(tr Translator, path string, data []byte, choice *Choice) (*Editor
 		screens, err = gfxfile.ReadPetmate(data)
 		if err == nil {
 			fi.Petmate = screens
+			fi.PetmateRaw = data
 			model, err = petmateScreen(&fi, 0)
 		}
 	}
@@ -259,7 +278,7 @@ func readBin(fi *FileInfo, data []byte, choice *Choice) (any, error) {
 	if choice == nil {
 		switch len(cs) {
 		case 0:
-			return nil, fmt.Errorf("%s: %d bytes are not a charset, screen, sprites or bitmap", filepath.Base(fi.Path), len(data))
+			return nil, &BinSizeError{Name: filepath.Base(fi.Path), Size: len(data)}
 		case 1:
 			choice = &cs[0]
 		default:
@@ -282,6 +301,7 @@ func BuildBin(fi *FileInfo, data []byte, c Choice) (any, error) {
 		fi.BinColour = len(data) == 2*gfx.Cells
 		return gfxfile.ReadScreenBin(data, c.Mode)
 	case KindSprites:
+		fi.BinSprites63 = gfxfile.IsSprites63(len(data))
 		return gfxfile.ReadSpritesBin(data)
 	case KindBitmap:
 		return gfxfile.ReadBitmapBin(data, c.Multi)
@@ -309,6 +329,9 @@ func (e *Editor) Encode(path string) ([]byte, Format, error) {
 		case *gfx.TextScreen:
 			return gfxfile.WriteScreenBin(m, e.File.BinColour || e.File.Format != FormatBin), f, nil
 		case *gfx.SpriteSet:
+			if e.File.BinSprites63 && e.File.Format == FormatBin {
+				return gfxfile.WriteSpritesBin63(m), f, nil
+			}
 			return gfxfile.WriteSpritesBin(m), f, nil
 		case *gfx.Bitmap:
 			return gfxfile.WriteBitmapBin(m), f, nil
@@ -372,7 +395,13 @@ func (e *Editor) Encode(path string) ([]byte, Format, error) {
 			} else {
 				screens = append(screens, ps)
 			}
-			b, err := gfxfile.WritePetmate(screens)
+			var b []byte
+			var err error
+			if e.File.Format == FormatPetmate && e.File.PetmateRaw != nil {
+				b, err = gfxfile.WritePetmateInto(e.File.PetmateRaw, screens)
+			} else {
+				b, err = gfxfile.WritePetmate(screens)
+			}
 			return b, f, err
 		}
 	}
@@ -425,7 +454,7 @@ func (e *Editor) SavePath(path string) error {
 // keeps its permissions. A symbolic link at path is followed: the link stays
 // and its target is replaced.
 func WriteFileAtomic(path string, data []byte) error {
-	return document.WriteAtomic(path, 0o644, func(w io.Writer) error {
+	return fsutil.WriteAtomic(path, 0o644, func(w io.Writer) error {
 		_, err := w.Write(data)
 		return err
 	})

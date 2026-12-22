@@ -1,6 +1,6 @@
 # Handover
 
-State of PageZero as of 2026-12-19 (branch `f61-release`, from `f27-int`), for whoever continues the work. Read this
+State of PageZero as of 2026-12-20 (branch `f28-int`, which is `main`, 1.5.0), for whoever continues the work. Read this
 file, [`CLAUDE.md`](../CLAUDE.md) (working rules) and
 [`docs/spec-en.md`](spec-en.md) (or the original [`spec-pl.md`](spec-pl.md))
 first. User-facing facts are in the [manual](manual.md) and the
@@ -21,21 +21,31 @@ first. User-facing facts are in the [manual](manual.md) and the
 
 ## Current state
 
-- **1.0.0, 1.1.0, 1.2.0 and 1.3.0 are released** (tags `v1.0.0` 2026-12-07,
-  `v1.1.0` and `v1.2.0` 2026-12-08, `v1.3.0` 2026-12-12,
-  <https://github.com/pstankiewicz/pagezero/releases>). `main` is 1.3.0; the
-  repository is public.
+- **1.0.0 to 1.6.0 are released** (tags `v1.0.0` 2026-12-07,
+  `v1.1.0` and `v1.2.0` 2026-12-08, `v1.3.0` 2026-12-12, `v1.4.0` 2026-12-15,
+  `v1.5.0` 2026-12-19, `v1.6.0` 2026-12-22,
+  <https://github.com/pstankiewicz/pagezero/releases>). `main` is merged by the
+  owner (the current work branch is `f28-int`); the repository is public.
+- **1.6.0 is released 2026-12-22**, built from `f28-int`. `baseVersion` in
+  `tools/release/util.go` is `1.6.0` and `CHANGELOG.md` has the
+  `[1.6.0] - 2026-12-22` section. It went through broad audits 44 to 54
+  (`docs/audit/audit44-*.md` to `audit54-*.md`) and a regression-only gate
+  audit (`docs/audit/audit55-regression.md`). Open after 1.6.0: R55-P1
+  (partial staging of a new or deleted file fails with a misleading message),
+  the R55 proposals, MEGA65 `-prg` with a comma (Xemu syntax unconfirmed).
 - **1.5.0 is released 2026-12-19**, built from `f27-int` (prepared on
-  `f61-release`). The tag and the GitHub release are made by the main
-  session; the owner merges `main`. `baseVersion`
+  `f61-release`). `baseVersion`
   in `tools/release/util.go` is `1.5.0` and `CHANGELOG.md` has the
   `[1.5.0] - 2026-12-19` section. It went through audits 37 to 43 and a
   regression-only gate audit (`docs/audit/audit43r-*.md`). Broad audits resume
   after 1.5.0. Plan: `docs/roadmap-1-5.md`.
-- **Deferred to after 1.5.0**: `gfxed.WriteFileAtomic` replaces links with
-  plain files; Rename Symbol and single-hit Replace (Mod+Enter) still write
-  read-only files; `WriteSet` is not transactional if a final rename fails;
-  a double click in the completion list moves the caret under the old popup;
+- **Audits 44 and 45** (`docs/audit/audit44-*.md`, `audit45-*.md`) ran after
+  1.5.0 and their fixes are on `f28-int`: links kept by `gfxed.WriteFileAtomic`,
+  read-only files skipped by Rename Symbol and single Replace, a transactional
+  `WriteSet`, a rebuilt local history index, the foreign import guards and the
+  Portability Fix write guard. Still open: local history keys are
+  case-sensitive; the foreign import report is English only.
+- **Deferred to after 1.5.0**: a double click in the completion list moves the caret under the old popup;
   cancelling a first X-ray run restarts it; the completion and hover wheel
   shares `e.scrollAcc` with the editor; the 3e6-iteration script test sits
   near the 3 s run limit.
@@ -51,12 +61,9 @@ first. User-facing facts are in the [manual](manual.md) and the
   groups, toasts, `internal/ui/motion` with Reduce motion), new targets
   (Plus/4, C128, X16, MEGA65), reverse debugging, coverage, Apply Changes,
   tape writing, guest languages, the encyclopedia and the example library.
-  See `[1.3.0]` in `CHANGELOG.md`. The text below about `release-1.2` is
-  history.
-- **`release-1.2` is the integration branch of everything after 1.1** (not
-  released; tag, push and publish are the owner's). Its changelog section is
-  `[Unreleased]` in `CHANGELOG.md`. It holds, each merged from a `f12-*`
-  branch: tile/map projects (CharPad: `[[tiles]]` exports through
+  See `[1.3.0]` in `CHANGELOG.md`.
+- **1.2** (released 2026-12-08, built on `release-1.2`; history) held, each
+  merged from a `f12-*` branch: tile/map projects (CharPad: `[[tiles]]` exports through
   `internal/tilegen`, import, optimise, tile size, charset projects), Vim
   keys on Windows and Linux and `ide_keys`, soft word wrap, the exact heat map
   write count (VICE watchpoints), NUFLI and the graphics sample harness
@@ -200,8 +207,8 @@ go run ./tools/bench -bin <stripped build of ./cmd/pagezero>
   builds into `dist/release/<version>/` with `SHA256SUMS`;
   `-publish` creates a draft GitHub release through `gh` and pushes only the
   tag after a y/N confirmation. Needs Docker (Windows and Linux builds),
-  `makensis`, `osslsigncode` and `appimagetool` (in `tools/release/linux/`,
-  git-ignored). The changelog section of the version becomes the release
+  `makensis` and `osslsigncode`; the release tool downloads and checks
+  `appimagetool` and the AppImage runtime itself (pinned, needs network). The changelog section of the version becomes the release
   notes. Details: [`release.md`](release.md). Builds are ad-hoc signed; the
   owner signs them himself.
 
@@ -241,6 +248,8 @@ of the shell for a consistency audit (`PZ_AUDIT_WIDTHS`, default 1280,900;
 | Scripts | `internal/scripts` (gopher-lua sandbox and the `pz` API, no UI), `internal/ui/scripts.go` |
 | Look | `internal/theme` (design tokens: spacing, radii, the seven colour themes, WCAG contrast checks), `internal/ui/kit` (painter of buttons, check boxes, segmented controls, cards), `internal/ui/icons` (Lucide icons as Gio paths, generated by `tools/lucide` from `third_party/lucide`), `internal/ui/button.go` (the shell's button, tooltip, close button), `internal/ui/toolbar.go` (main toolbar, machine selector), `internal/ui/debugbar.go` (its debug group), `internal/ui/statusbar.go` (segmented status bar, Git branch from `.git/HEAD`), `internal/ui/dock_groups.go` (the debug dock's groups, panel row, "more" menu, badges, panel commands from `internal/ide/commands_dock.go`), `internal/ui/dock_regs.go` (register cards), `internal/ui/dock_empty.go` (empty states), `internal/ui/toast.go` (notifications: stack, deadlines, keyboard), `internal/ui/toast_route.go` (which messages become toasts), `internal/ui/progress.go` (running tasks, status bar part, progress toasts, the hint toast), `internal/ui/prose.go` (prose in the UI font with monospaced code), `internal/ui/modal.go` (confirmations, danger buttons), `internal/ui/sid_controls.go` (the SID panel's segmented controls, icon buttons with tooltips and cards), `internal/ui/motion` (transitions: `Value`, `Span`, Reduce motion and the system's preference per OS), `internal/theme/pairs.go` (`UsedPairs`: every text and icon pair the window draws, tested for contrast) |
 | Support | `internal/i18n` (EN and PL TOML), `internal/settings` (including trusted folders), `internal/tools` (programmer's tools logic), `internal/extools` (the Tools and Emulators window's list of external programs: version probes, install recipes, the package manager runner and the checked downloader, which runs the system curl so the binary links no TLS (net/http cost 3.3 MB); `PAGEZERO_EXTOOLS_NET=1` downloads the small pinned releases again), `internal/secret` (system keychain), `internal/zdata` (compressed embedded data), `internal/testenv`, `internal/noregexp`, `internal/leakcheck`, `internal/procstat` |
+| 1.5 features | `internal/cli` (`pagezero build`, `test`, `run`), `internal/mcp` (MCP server), `internal/lspserver` (language server), `internal/dapserver` (debug adapter), `internal/flow` (Flow view call graph), `internal/localhist` (local history), `internal/scratchpad` (6502 scratchpad), `internal/varalloc` (zero page and memory allocator), `internal/snippet` (snippet files), `internal/macro` (keyboard macros), `internal/routines` (Game Routines library), `internal/packcmp` (packer comparison), `internal/animcap` (Record Animation: GIF), `internal/vicii` (VIC-II bus timing model) and `internal/vicline` (VIC-II writes per raster line) for Frame X-ray, `internal/assetdiff` (graphics and music diffs), `internal/teensyrom` (TeensyROM over USB), `internal/sdcopy` (copy to an SD card), `internal/opencbm` (a `.d64` to a real 1541) |
+| Other packages | `internal/conflict` (merge conflict blocks), `internal/coverage` (coverage from VICE's profiler), `internal/crashlog`, `internal/examples` (example library), `internal/foreignproj` (imports other IDEs' projects), `internal/fsutil` (file helpers of the atomic writers), `internal/gametest` (recorded play sessions), `internal/guest` (guest languages), `internal/mega65`, `internal/plural` (English plurals), `internal/prgimport` (a `.prg` to a project), `internal/prgtrace` (a short VICE trace of a program) |
 | Tools | `tools/verify`, `tools/bench`, `tools/release`, `tools/smoke`, `tools/zdata`, `tools/icons` (app icon), `tools/lucide` (UI icons) |
 | Vendored | `third_party/gioui.org` (Gio with patches), `third_party/libresidfp`, `third_party/miniaudio`; sha256 sums and licences in `third_party/README.md` and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) |
 
@@ -298,7 +307,7 @@ Some design points that are easy to miss:
 | Key p99 | 8 ms |
 | Binary size, each release package | 40 MB |
 
-- Binary: `release-1.2` (with the Lua scripts) is 22,834,642 bytes stripped
+- Binary: 1.2 (with the Lua scripts) was 22,834,642 bytes stripped
   (21.78 MiB; macOS arm64, Go 1.27.4,
   `go build -trimpath -ldflags='-s -w'`, 2026-12-08). Earlier notes gave
   23.97 MiB for 1.1.0 and +0.80 MiB for gopher-lua (about 0.65 MiB of it);
@@ -310,8 +319,8 @@ Some design points that are easy to miss:
   raised the no-project budget from 60 to 70 MB (usability beats a tight
   number), and on 2026-12-08 to 75 MB for the native macOS menu bar (about
   5 MB). Memory leaks are not allowed.
-- Last measured before 1.1 (macOS, machine not quiet; measure again on
-  `release-1.2`, which added the VIC-20, tiles, scripts and more): no project 58 MB, 50-file project
+- Last measured before 1.1 (macOS, machine not quiet; the 1.2 to 1.5
+  features were added since; measure again with `tools/bench`): no project 58 MB, 50-file project
   88 to 118 MB (the margin to 120 MB is thin), cold start median about 290 ms.
   The no-project run is bimodal (about 53 MB with one drawable, 62 MB with two).
 - What was done about RAM, so it is not rediscovered:
@@ -341,11 +350,15 @@ Some design points that are easy to miss:
   is built with cgo in a Docker image with llvm-mingw
   ([`release.md`](release.md)).
 - Gio is vendored in `third_party/gioui.org` with a small set of patches
-  (`PAGEZERO.md` there lists them; re-apply them on a Gio upgrade):
-  the macOS scale fix, the macOS key repeat, no redraw on a screen change at
-  the same scale, the editor accessibility label, and a one-file Wayland
-  patch so wlroots does not cancel drags (the `.patch` files are next to
-  `PAGEZERO.md`). Gio 0.10.3 has no file drop; PageZero drops files through the native
+  (`PAGEZERO.md` there lists the eight; re-apply them on a Gio upgrade, in
+  its order): the macOS scale fix (`pagezero-macos-scale.patch`), the macOS
+  key repeat (`-keyrepeat`), no redraw on a screen change at the same scale
+  (`-screenchange`), no synchronous draw when entering or leaving full screen
+  (`-fullscreen`), the editor accessibility label (`pagezero-editor-label`),
+  the router clearing stale tags between frames (`pagezero-router-stale-tags`),
+  `Source.FocusTag` (`pagezero-router-focus-tag`), and a one-file Wayland
+  patch so wlroots does not cancel drags (`pagezero-wayland-dnd`); the
+  `.patch` files are next to `PAGEZERO.md`. Gio 0.10.3 has no file drop; PageZero drops files through the native
   window handle (`internal/ui/nativedrop*.go`, `docs/notes/gio-drag-drop.md`).
 - Vim mode is PageZero's own engine (`internal/editor/vim`); on Windows and
   Linux Vim takes the Ctrl+letter keys and Ctrl+Shift+letter runs the IDE
@@ -448,6 +461,7 @@ are merged into `main` through `release-1.0`.
 | 1.2 | `release-1.2`: `f12-*` branches merged (tiles, Vim keys, word wrap, heat map, gfx formats, Ultimate keychain, shared assembly, 6502 tests, VIC-20, Git, cartridges, accessibility, Lua scripts, verify, docs) |
 | 1.3 | `f13-int` then `release-1.3`: `f13-*` branches (UX modernisation, Plus/4, C128, X16, MEGA65, reverse debugging, coverage, Apply Changes, tapes, guest languages, encyclopedia, examples) |
 | 1.4 | `f20-int` ... `f23-int` then `f24-release`: `f20-*` to `f23-*` branches (usability audits 1 to 11, Rename Symbol, palette, References, Replace in Files undo, Undo Delete, Ctrl+Tab list) |
+| 1.5 | `f27-int` (from `f27-*` branches; roadmap in `docs/roadmap-1-5.md`: command line, MCP, LSP and DAP servers, bookmarks, snippets, macros, local history, reload, scratchpad, Record Animation, Flow, Frame X-ray, allocator, packers, routines, hardware), released from `f61-release`; `f28-int` is the branch after it (audits from 44 on) |
 
 The phase gates and what each branch held in detail are in the Git history
 (`git log --merges`). Old `ci-fix-m*` and `worktree-agent-*` branches are

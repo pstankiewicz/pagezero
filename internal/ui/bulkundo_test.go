@@ -213,3 +213,32 @@ func TestReplaceFileOnReadOnlyFileSaysSo(t *testing.T) {
 		t.Errorf("mode %v", st.Mode().Perm())
 	}
 }
+
+func TestReplaceHitOnReadOnlyFileSaysSo(t *testing.T) {
+	h := findHarness(t, map[string]string{"lib/util.asm": "jmp start\njsr start\n"})
+	root := h.s.exp.rootPath()
+	p := filepath.Join(root, "lib/util.asm")
+	startReplaceInFiles(h, "start", "begin")
+	if err := os.Chmod(p, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(p, 0o644) }()
+	f := &h.s.fb.ff
+	sel := -1
+	for i, r := range f.rows {
+		if r.hit >= 0 && f.files[r.file].Rel == "lib/util.asm" {
+			sel = i
+			break
+		}
+	}
+	if sel < 0 {
+		t.Fatalf("no hit row: %+v", f.rows)
+	}
+	h.s.replaceRow(f.rows[sel])
+	if want := "lib/util.asm is read-only; left unchanged"; h.s.status != want {
+		t.Errorf("status %q, want %q", h.s.status, want)
+	}
+	if got, _ := os.ReadFile(p); string(got) != "jmp start\njsr start\n" {
+		t.Errorf("file changed: %q", got)
+	}
+}

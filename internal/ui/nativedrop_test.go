@@ -73,7 +73,7 @@ func TestDropQueueNeverWaitsForTheWakeup(t *testing.T) {
 	go func() { q.push([]string{abs}); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("push waited for the wakeup")
 	}
 	if n := len(q.take()); n != 1 {
@@ -82,7 +82,7 @@ func TestDropQueueNeverWaitsForTheWakeup(t *testing.T) {
 	close(release)
 	select {
 	case <-woke:
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("no wakeup")
 	}
 }

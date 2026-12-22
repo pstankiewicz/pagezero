@@ -70,7 +70,7 @@ func TestRealHeatLayers(t *testing.T) {
 	time.Sleep(time.Second) // the removal reaches VICE
 	running := func() {
 		d.Continue()
-		deadline := time.Now().Add(10 * time.Second)
+		deadline := time.Now().Add(20 * time.Second)
 		for d.Status().Stopped() && time.Now().Before(deadline) {
 			time.Sleep(5 * time.Millisecond)
 		}

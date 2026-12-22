@@ -91,8 +91,8 @@ func (s *Server) stackTrace(ctx context.Context, args json.RawMessage) (result, 
 		f := map[string]any{"id": id, "name": name, "line": 0, "column": 0, "instructionPointerReference": fmt.Sprintf("0x%04X", pc)}
 		if has {
 			f["source"] = s.sourceOf(ses, file)
-			f["line"] = line + s.lineBase - 1
-			f["column"] = s.lineBase
+			f["line"] = line + s.base() - 1
+			f["column"] = s.base()
 		}
 		return f
 	}
@@ -572,7 +572,7 @@ func (s *Server) disassemble(ctx context.Context, args json.RawMessage) (result,
 		if in != nil {
 			if loc, ok := in.LineAt(x.Addr); ok {
 				m["location"] = s.sourceOf(ses, loc.File)
-				m["line"] = loc.Line + s.lineBase - 1
+				m["line"] = loc.Line + s.base() - 1
 			}
 		}
 		return m

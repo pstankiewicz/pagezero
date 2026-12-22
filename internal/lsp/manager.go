@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Limits of the Manager.
@@ -47,7 +49,23 @@ type Status struct {
 	Seq    uint64
 	State  State
 	Detail string
+	// Reason is a short code of why the server stopped (a Reason constant),
+	// for the UI to put in words; "" in the states that have no failure.
+	Reason Reason
 }
+
+// Reason says in one word why the server stopped or did not start.
+type Reason string
+
+// The reasons.
+const (
+	ReasonNone       Reason = ""
+	ReasonCannotRun  Reason = "cannot-run" // the program did not start
+	ReasonInitFailed Reason = "init"       // it started but initialize failed
+	ReasonNoAnswer   Reason = "no-answer"  // initialize timed out
+	ReasonStopped    Reason = "stopped"    // it ended while running
+	ReasonInternal   Reason = "internal"   // a bug in the manager
+)
 
 // Server is a running server process: Proc, or a stand-in in tests.
 type Server interface {
@@ -280,8 +298,27 @@ func (m *Manager) DiagSeq() uint64 {
 }
 
 func (m *Manager) setStatus(s State, detail string) {
+	m.setStatusWhy(s, ReasonNone, detail)
+}
+
+// setStatusWhy sets the state with the reason of a failure. A server that is
+// restarting, failed or gone has no say about the files any more: its
+// diagnostics are dropped (the server publishes them again after a restart).
+func (m *Manager) setStatusWhy(s State, why Reason, detail string) {
 	m.st.Seq++
-	m.st.State, m.st.Detail = s, detail
+	m.st.State, m.st.Reason, m.st.Detail = s, why, detail
+	if s == StateRestarting || s == StateFailed || s == StateIdle {
+		had := false
+		for _, d := range m.docs {
+			if len(d.diags) > 0 {
+				had = true
+				d.diags = nil
+			}
+		}
+		if had {
+			m.diagSeq++
+		}
+	}
 }
 
 // Open tells the manager that a file is open with this text and starts the
@@ -553,7 +590,7 @@ func (m *Manager) supervise(gen int, stop <-chan struct{}, done chan<- struct{})
 		if r := recover(); r != nil { // a bug here must not take the IDE down
 			m.mu.Lock()
 			if m.gen == gen {
-				m.setStatus(StateFailed, fmt.Sprint("internal error: ", r))
+				m.setStatusWhy(StateFailed, ReasonInternal, fmt.Sprint("internal error: ", r))
 				m.stop, m.done, m.cl = nil, nil, nil
 			}
 			m.mu.Unlock()
@@ -563,7 +600,7 @@ func (m *Manager) supervise(gen int, stop <-chan struct{}, done chan<- struct{})
 	failures := 0
 	for {
 		began := time.Now()
-		reason := m.runOnce(gen, stop)
+		why, reason := m.runOnce(gen, stop)
 		select {
 		case <-stop:
 			return
@@ -579,7 +616,7 @@ func (m *Manager) supervise(gen int, stop <-chan struct{}, done chan<- struct{})
 			return
 		}
 		if failures >= m.cfg.MaxFailures {
-			m.setStatus(StateFailed, reason)
+			m.setStatusWhy(StateFailed, why, reason)
 			m.stop, m.done, m.cl = nil, nil, nil // idle expiry or a new Open starts afresh
 			if len(m.docs) == 0 {
 				m.setStatus(StateIdle, "")
@@ -588,7 +625,7 @@ func (m *Manager) supervise(gen int, stop <-chan struct{}, done chan<- struct{})
 			m.wake()
 			return
 		}
-		m.setStatus(StateRestarting, reason)
+		m.setStatusWhy(StateRestarting, why, reason)
 		m.mu.Unlock()
 		m.wake()
 		delay := min(m.cfg.Backoff<<(failures-1), m.cfg.MaxBackoff)
@@ -624,7 +661,7 @@ func (h handler) Request(method string, params json.RawMessage) (any, error) {
 
 // runOnce starts the server and serves it until it ends. It returns why it
 // ended, for a message.
-func (m *Manager) runOnce(gen int, stop <-chan struct{}) string {
+func (m *Manager) runOnce(gen int, stop <-chan struct{}) (Reason, string) {
 	launch := m.cfg.Launch
 	if launch == nil {
 		launch = func() (Server, error) {
@@ -646,7 +683,7 @@ func (m *Manager) runOnce(gen int, stop <-chan struct{}) string {
 	}
 	srv, err := launch()
 	if err != nil {
-		return "cannot start: " + err.Error()
+		return ReasonCannotRun, "cannot start: " + err.Error()
 	}
 	cl := NewClient(srv, handler{m, gen})
 	why := func(err error) string {
@@ -679,17 +716,21 @@ func (m *Manager) runOnce(gen int, stop <-chan struct{}) string {
 	cancel()
 	if err != nil {
 		cl.Close()
-		return "initialize failed: " + why(err)
+		code := ReasonInitFailed
+		if errors.Is(err, context.DeadlineExceeded) {
+			code = ReasonNoAnswer
+		}
+		return code, "initialize failed: " + why(err)
 	}
 	if cl.Notify("initialized", map[string]any{}) != nil {
 		cl.Close()
-		return why(cl.Err())
+		return ReasonStopped, why(cl.Err())
 	}
 	m.mu.Lock()
 	if m.gen != gen {
 		m.mu.Unlock()
 		m.goodbye(cl, srv)
-		return ""
+		return ReasonNone, ""
 	}
 	m.cl, m.timeouts = cl, 0
 	m.setStatus(StateReady, "")
@@ -707,7 +748,7 @@ func (m *Manager) runOnce(gen int, stop <-chan struct{}) string {
 	select {
 	case <-stop:
 		m.goodbye(cl, srv)
-		return ""
+		return ReasonNone, ""
 	case <-cl.Done():
 	}
 	m.mu.Lock()
@@ -720,7 +761,7 @@ func (m *Manager) runOnce(gen int, stop <-chan struct{}) string {
 	m.mu.Unlock()
 	reason := why(cl.Err())
 	cl.Close()
-	return reason
+	return ReasonStopped, reason
 }
 
 // goodbye ends a server politely, then by force.
@@ -804,10 +845,7 @@ func (m *Manager) onDiagnostics(gen int, params json.RawMessage) {
 		if sev < SevError || sev > SevHint {
 			sev = SevError
 		}
-		code := strings.Trim(string(x.Code), `"`)
-		if len(code) > 64 {
-			code = code[:64]
-		}
+		code := cleanCode(string(x.Code))
 		if code == "array_incomplete_or_sizeless_type" {
 			var headers []string
 			for i, r := range x.Related {
@@ -842,6 +880,24 @@ func (m *Manager) onDiagnostics(gen int, params json.RawMessage) {
 }
 
 // clip bounds a string from the server and makes it valid UTF-8.
+// cleanCode makes a diagnostic code safe to show: no quotes around it, no
+// invalid UTF-8, no control characters, at most 64 bytes cut on a rune
+// boundary.
+func cleanCode(raw string) string {
+	raw = strings.Trim(raw, `"`)
+	var b strings.Builder
+	for _, r := range raw {
+		if r == utf8.RuneError || unicode.IsControl(r) {
+			continue
+		}
+		if b.Len()+utf8.RuneLen(r) > 64 {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 func clip(s string) string {
 	if len(s) > maxText {
 		s = s[:maxText]

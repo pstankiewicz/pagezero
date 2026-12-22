@@ -6,6 +6,7 @@ import (
 
 	"pagezero/internal/disk"
 	"pagezero/internal/editor/document"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/localhist"
 	"pagezero/internal/tools"
 	"pagezero/internal/ui/gfxed"
@@ -140,14 +141,14 @@ func (s *state) binSubjectOf(g *binFile) (binSubject, bool) {
 // file on disk (it is on, and the file passes the store's size and binary
 // rule). It words the questions that promise a copy.
 func (s *state) histKeepsPath(path string) bool {
-	if s.lh.off {
+	if s.lh.isOff() {
 		return false
 	}
 	fi, err := os.Stat(path)
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > localhist.MaxFileBytes {
 		return false
 	}
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return false
 	}

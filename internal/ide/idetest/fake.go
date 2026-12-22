@@ -36,6 +36,12 @@ type Session struct {
 	ReadGate chan struct{}
 	// Fail, when set, is returned by the commands that talk to VICE.
 	Fail error
+	// WriteFailAt, when not 0, makes a memory write at that address fail
+	// with WriteErr; RegFail, when set, is what SetRegister fails with. Set
+	// them only while no job runs.
+	WriteFailAt uint16
+	WriteErr    error
+	RegFail     error
 	// Hist is the execution history History serves, oldest first; HistErr,
 	// when set, is returned instead.
 	Hist    []debugger.HistoryEntry
@@ -299,6 +305,9 @@ func (s *Session) Registers() (debugger.Registers, debugger.RegChanged, error) {
 // SetRegister implements ide.DebugSession.
 func (s *Session) SetRegister(_ context.Context, name string, value uint16) error {
 	s.record("SetRegister %s %d", name, value)
+	if s.RegFail != nil {
+		return s.RegFail
+	}
 	return s.Fail
 }
 
@@ -325,6 +334,9 @@ func (s *Session) WriteMemory(_ context.Context, bank string, addr uint16, data 
 	s.record("WriteMemory %s %04x % x", bank, addr, data)
 	if s.Fail != nil {
 		return s.Fail
+	}
+	if s.WriteFailAt != 0 && s.WriteFailAt == addr {
+		return s.WriteErr
 	}
 	s.mu.Lock()
 	copy(s.Mem[addr:], data)
@@ -375,14 +387,20 @@ func (s *Session) SaveSnapshot(_ context.Context, path string) error {
 	if s.Fail != nil {
 		return s.Fail
 	}
+	if len(path) > binmon.MaxFileName {
+		return binmon.ErrFileName // what the real monitor says
+	}
 	s.mu.Lock()
 	mem := s.Mem
 	if s.snaps == nil {
 		s.snaps = map[string][0x10000]byte{}
 	}
-	s.snaps[path] = mem
+	// The file names the memory it holds, so that a moved or copied file
+	// restores it too.
+	key := fmt.Sprintf("VICE Snapshot File\x1a%d", len(s.snaps))
+	s.snaps[key] = mem
 	s.mu.Unlock()
-	return os.WriteFile(path, []byte("VICE Snapshot File\x1a"), 0o600)
+	return os.WriteFile(path, []byte(key), 0o600)
 }
 
 // LoadSnapshot implements ide.DebugSession: Mem is what it was when the
@@ -392,11 +410,15 @@ func (s *Session) LoadSnapshot(_ context.Context, path string) error {
 	if s.Fail != nil {
 		return s.Fail
 	}
-	if _, err := os.Stat(path); err != nil {
+	if len(path) > binmon.MaxFileName {
+		return binmon.ErrFileName
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
 		return err
 	}
 	s.mu.Lock()
-	if m, ok := s.snaps[path]; ok {
+	if m, ok := s.snaps[string(b)]; ok {
 		s.Mem = m
 	}
 	s.mu.Unlock()
@@ -468,6 +490,21 @@ func (s *Session) StartWriteCount(_ context.Context, start, end uint16) error {
 func (s *Session) SetWriteCounts(c ...uint64) {
 	s.mu.Lock()
 	s.WCCounts = c
+	s.mu.Unlock()
+}
+
+// MemBytes returns a copy of n bytes of Mem at addr, read under the lock.
+func (s *Session) MemBytes(addr uint16, n int) []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]byte(nil), s.Mem[int(addr):min(int(addr)+n, len(s.Mem))]...)
+}
+
+// DropWriteCount forgets the count as the debugger does when a new emulator
+// refuses its watchpoints: WriteCounts then returns nil.
+func (s *Session) DropWriteCount() {
+	s.mu.Lock()
+	s.WCActive = false
 	s.mu.Unlock()
 }
 

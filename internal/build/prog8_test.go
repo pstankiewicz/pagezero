@@ -8,6 +8,7 @@ package build
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -357,5 +358,32 @@ func TestProbeJavaCapsOutput(t *testing.T) {
 	noisy := executable(t, t.TempDir(), "noisy", "#!/bin/sh\necho 'openjdk version \"21\"' >&2\ni=0\nwhile [ $i -lt 2000 ]; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; i=$((i+1)); done\n")
 	if !probeJava(noisy) {
 		t.Fatal("probeJava rejected a program with long output")
+	}
+}
+
+// A prog8c jar named by the project is code of the project: it runs only in
+// a trusted folder. A jar from the settings is not gated.
+func TestBuildProg8ProjectJarNeedsTrust(t *testing.T) {
+	toml := "[[targets]]\nlanguage = \"prog8\"\nsources = [\"src/main.p8\"]\nprog8c = \"tools/prog8c.jar\"\n"
+	files := copyFiles(prog8Files)
+	files["tools/prog8c.jar"] = "x"
+	p := newProject(t, toml, files)
+	tools := toolchain.Prog8Tools{Prog8c: "/x", Tass64: "/y"}
+	_, err := Build(context.Background(), p, "main", Options{Prog8Tools: &tools})
+	if !errors.Is(err, ErrNeedsTrust) || !errors.Is(err, ErrNeedsTrustProg8) {
+		t.Fatalf("untrusted: err = %v", err)
+	}
+	if !strings.Contains(err.Error(), "Trust Project Folder") {
+		t.Fatalf("message does not say how to trust: %v", err)
+	}
+	_, err = Build(context.Background(), p, "main", Options{Prog8Tools: &tools, Trusted: true})
+	if errors.Is(err, ErrNeedsTrust) {
+		t.Fatalf("trusted: %v", err)
+	}
+	// No project jar: not gated.
+	p2 := newProject(t, prog8Toml, copyFiles(prog8Files))
+	_, err = Build(context.Background(), p2, "main", Options{Prog8Tools: &tools})
+	if errors.Is(err, ErrNeedsTrust) {
+		t.Fatalf("settings jar gated: %v", err)
 	}
 }

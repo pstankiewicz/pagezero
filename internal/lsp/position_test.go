@@ -222,3 +222,32 @@ func TestLinearOnBigText(t *testing.T) {
 		t.Fatalf("offset in a long line = %d", got)
 	}
 }
+
+func TestLineIndexReplaceMatchesRebuild(t *testing.T) {
+	pieces := []string{"", "a", "\n", "\r", "\r\n", "bc\n", "\n\r", "x\r", "\u00e9\n", "😀"}
+	rnd := uint32(1)
+	next := func(n int) int { rnd = rnd*1664525 + 1013904223; return int(rnd>>8) % n }
+	for iter := 0; iter < 300; iter++ {
+		var text string
+		for i := 0; i < next(12); i++ {
+			text += pieces[next(len(pieces))]
+		}
+		x := NewLineIndex(text)
+		for step := 0; step < 8; step++ {
+			a := next(len(text) + 1)
+			b := a + next(len(text)-a+1)
+			repl := pieces[next(len(pieces))] + pieces[next(len(pieces))]
+			x = x.Replace(a, b, repl)
+			text = text[:a] + repl + text[b:]
+			want := NewLineIndex(text)
+			if x.Text() != text || len(x.starts) != len(want.starts) {
+				t.Fatalf("text %q: starts %v, want %v", text, x.starts, want.starts)
+			}
+			for i := range x.starts {
+				if x.starts[i] != want.starts[i] {
+					t.Fatalf("text %q: starts %v, want %v", text, x.starts, want.starts)
+				}
+			}
+		}
+	}
+}

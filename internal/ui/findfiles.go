@@ -552,6 +552,12 @@ func (s *state) replaceHit(r ffRow) {
 			}
 		}
 	}
+	if errors.Is(err, search.ErrReadOnly) {
+		// As Replace All and the per-file replace: a read-only file is left alone.
+		s.status = s.tr.TF("findfiles_file_readonly", map[string]any{"Name": fr.Rel})
+		s.startFiles()
+		return
+	}
 	if err != nil {
 		s.status = s.tr.T("findfiles_hit_stale")
 		s.startFiles()

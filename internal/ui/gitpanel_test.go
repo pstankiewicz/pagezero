@@ -87,7 +87,10 @@ func gitWindow(t *testing.T, root string) (*harness, *ide.UserConfig) {
 
 func (h *harness) gitReady(cond func() bool, what string) {
 	h.t.Helper()
-	h.waitFor(what, cond)
+	// Every step runs real git processes (a stash check alone starts several),
+	// so a busy machine needs the long limit also without the race detector
+	// (B44-P5: the note of a stash refusal timed out at 5 s under a build).
+	h.waitForWithin(20*time.Second, what, cond)
 }
 
 // showGit trusts the folder, shows the panel and waits for the repository.

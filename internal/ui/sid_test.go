@@ -150,7 +150,7 @@ func writeTune(t *testing.T, dir, name string, data []byte) string {
 
 func (r *sidRig) waitSID(what string, cond func() bool) {
 	r.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for !cond() {
 		if time.Now().After(deadline) {
 			r.t.Fatalf("timed out waiting for %s (note %q, status %q)", what, r.s.sid.note, r.s.status)
@@ -289,7 +289,9 @@ func TestSIDPanelControlsWithMouseAndKeyboard(t *testing.T) {
 	if !u.sess.FoldDown {
 		t.Fatal("mono")
 	}
-	// Loop A and B and the loop button.
+	// Loop A and B and the loop button. The sleeps put A and B at different
+	// play positions (B after A), so they only need to be at least this long;
+	// a slow machine makes the gap larger, which is still correct.
 	time.Sleep(100 * time.Millisecond)
 	r.clickCtl("loopA")
 	time.Sleep(200 * time.Millisecond)

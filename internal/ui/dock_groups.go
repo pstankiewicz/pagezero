@@ -248,11 +248,22 @@ func (s *state) showPanel(t dockTab) {
 		return
 	}
 	s.dbg.hidden = false
+	s.dbg.focusReq = true // a command takes the keyboard into the panel (6.2)
 	switch t {
 	case tabSnapshots:
 		s.snapDirty = true
 	}
 	s.selectTab(t)
+}
+
+// focusDock is the Focus Debugger Dock command: it shows the dock if it is
+// hidden and moves the keyboard into the tab that is shown.
+func (s *state) focusDock() {
+	if s.dbg == nil {
+		return
+	}
+	s.dbg.hidden = false
+	s.dbg.focusReq = true
 }
 
 func (s *state) registerPanelCommands() {
@@ -272,6 +283,7 @@ func (s *state) showGroup(g dockGroup) {
 		return
 	}
 	s.dbg.hidden = false
+	s.dbg.focusReq = true
 	s.selectGroup(g)
 }
 
@@ -772,6 +784,11 @@ func (s *state) layoutPanelRow(pp *dockPainter, width, y0, h int) {
 		if a.toggle {
 			desc.role = roleCheck
 		}
+		if !a.enabled && a.why != "" {
+			why := s.tr.T(a.why)
+			desc.desc = why
+			s.dockTip(pp, r, d.mouse.In(r), why)
+		}
 		if a.enabled {
 			pp.zoneK(r, zAction, i, desc)
 		} else {
@@ -942,6 +959,9 @@ type dockAct struct {
 	enabled bool
 	toggle  bool // drawn as a toggle, on when on is set
 	on      bool
+	// why is the i18n key of the reason the action is off (shown as its tip
+	// and as its screen reader description); empty for no reason to give.
+	why string
 }
 
 // panelActs appends the actions of a panel to dst.
@@ -968,9 +988,15 @@ func (s *state) panelActs(t dockTab, dst []dockAct) []dockAct {
 	case tabSnapshots:
 		dst = append(dst, dockAct{id: actSnapSave, icon: icons.Camera, enabled: live})
 	case tabHeat:
-		dst = append(dst,
-			dockAct{id: actHeatFade, icon: icons.Eye, enabled: live, toggle: true, on: d.hg.heatFade},
-			dockAct{id: actHeatReset, icon: icons.RotateCcw, enabled: stopped})
+		// A coverage run counts with the same hit counters: a reset would
+		// spoil it (see the Profiler tab).
+		cs := s.dbgStatus.Coverage
+		covRun := live && (cs.Mode == ide.CoverageRunning || cs.Busy)
+		reset := dockAct{id: actHeatReset, icon: icons.RotateCcw, enabled: stopped && !covRun}
+		if covRun {
+			reset.why = "prof_off_coverage"
+		}
+		dst = append(dst, dockAct{id: actHeatFade, icon: icons.Eye, enabled: live, toggle: true, on: d.hg.heatFade}, reset)
 	}
 	return dst
 }

@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/build/builtin"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/machine"
 	"pagezero/internal/prgimport"
 	"pagezero/internal/prginfo"
@@ -211,7 +211,7 @@ func (s *state) prgProjectRun(path, dir string, o prgimport.Options, trace int) 
 
 // runPRGProject reads the program, traces it when asked, and imports it.
 func runPRGProject(ctx context.Context, j *prgProjectJob) (*prgimport.Report, error) {
-	f, err := os.Open(j.path)
+	f, err := fsutil.OpenRegular(j.path)
 	if err != nil {
 		return nil, err
 	}

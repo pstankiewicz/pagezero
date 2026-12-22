@@ -110,7 +110,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -119,6 +118,7 @@ import (
 
 	"pagezero/internal/cart"
 	"pagezero/internal/disk"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/pascal"
 	"pagezero/internal/machine"
@@ -434,7 +434,7 @@ func Load(dir string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(filepath.Join(root, FileName))
+	f, err := fsutil.OpenRegular(filepath.Join(root, FileName))
 	if err != nil {
 		return nil, &toolchain.Keyed{Key: "prj_open", Arg: err.Error(), Msg: "project: " + err.Error(), Cause: err}
 	}
@@ -817,6 +817,8 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				add(f, "prj_disk_no_target", fmt.Sprintf("%q", pr.Target), "no target %q", pr.Target)
 			case ref.Language == LangDisk:
 				add(f, "prj_disk_in_disk", fmt.Sprintf("%q", pr.Target), "target %q is a disk; a disk cannot hold a disk", pr.Target)
+			case writesDisk(ref):
+				add(f, "prj_loader_not_prg", fmt.Sprintf("%q", pr.Target), "target %q does not write a .prg program", pr.Target)
 			}
 		}
 		for j, in := range t.Chips {
@@ -830,6 +832,8 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				add(f, KeyCartTarget, in.Target, "no target %q", in.Target)
 			case ref.Language == LangDisk || ref.Language == LangCart:
 				add(f, KeyCartTarget, in.Target, "target %q is a disk or a cartridge, not a program", in.Target)
+			case writesDisk(ref):
+				add(f, KeyCartTarget, in.Target, "target %q writes a disk, not a program", in.Target)
 			}
 		}
 	}
@@ -1199,4 +1203,15 @@ func MaxTapeFiles(format string) int {
 		return disk.MaxTapeFiles
 	}
 	return disk.MaxT64Files
+}
+
+// writesDisk reports whether a target of the language writes a .d64 (Forth,
+// Logo, COMAL and Pascal do) instead of a .prg: such a target cannot be a
+// part of a disk, a tape or a cartridge.
+func writesDisk(t *Target) bool {
+	switch t.Language {
+	case LangForth, LangLogo, LangComal, LangPascal:
+		return true
+	}
+	return false
 }

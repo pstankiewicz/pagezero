@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // MaxFileSize bounds what is copied (a .d81 is 800 KB, a big .crt 1 MB).
@@ -66,7 +68,8 @@ func reservedWindows(base string) bool {
 
 // SafeName makes the name a file gets on the card from the path of the build
 // output: the base name reduced to letters, digits, "-" and "_" (at most 16
-// characters), with the lower case extension. Names Windows reserves get a
+// characters; Latin diacritics become ASCII, and a name that was cut or lost
+// characters gets "~xyz", a short hash of the original), with the lower case extension. Names Windows reserves get a
 // leading underscore; an empty name becomes "program".
 func SafeName(src string) (string, error) {
 	// Both separators: a path of one system can be handled on another.
@@ -79,19 +82,34 @@ func SafeName(src string) (string, error) {
 		return "", ErrKind
 	}
 	base = base[:len(base)-len(ext)]
+	full := base
 	var b strings.Builder
-	for _, r := range base {
+	lossy := false
+	for _, r := range fsutil.FoldASCII(base) {
 		switch {
 		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
 			b.WriteRune(r)
 		case r == ' ' || r == '.':
 			b.WriteByte('_')
-		}
-		if b.Len() >= maxBase {
-			break
+		case r >= 0x80:
+			lossy = true // a letter with no ASCII form is dropped
 		}
 	}
 	name := b.String()
+	if len(name) > maxBase {
+		name, lossy = name[:maxBase], true
+	}
+	if lossy {
+		// A cut or dropped name could meet another program's: a short
+		// hash of the whole name keeps them apart.
+		if len(name) > maxBase-4 {
+			name = name[:maxBase-4]
+		}
+		if strings.Trim(name, "_") == "" {
+			name = "program"
+		}
+		name += "~" + fsutil.ShortHash(full)
+	}
 	if strings.Trim(name, "_") == "" {
 		name = "program"
 	}
@@ -180,7 +198,7 @@ func Copy(src, folder string, overwrite bool) (Result, error) {
 		}
 		r.Replaced = true
 	}
-	in, err := os.Open(src)
+	in, err := fsutil.OpenRegular(src)
 	if err != nil {
 		return r, err
 	}

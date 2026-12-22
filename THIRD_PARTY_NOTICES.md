@@ -466,6 +466,34 @@ The pattern matcher and `string.format` of the sandbox
 Lua.org, PUC-Rio, under the same MIT terms as above (with that copyright
 line). The port adds a depth limit, a deadline check and size limits.
 
+## AppImage runtime (Linux release files)
+
+Each `pagezero-<version>-linux-{x86_64,aarch64}.AppImage` starts with the
+AppImage **type-2 runtime** (https://github.com/AppImage/type2-runtime, release
+`20251108`, `runtime-x86_64` and `runtime-aarch64`), copied unchanged into the
+file at the start of the build; the PageZero files follow it as a SquashFS
+image. The runtime is a small program that mounts the image (through FUSE) or
+unpacks it, then runs `AppRun`. The release tool downloads it at the pinned
+version and checks its SHA-256 before use (`tools/release/appimage.go`,
+`docs/release.md`); it is not stored in this repository. The image is built
+with **appimagetool 1.9.1** (https://github.com/AppImage/appimagetool); that
+program is only a build tool and is not shipped.
+
+Licence: the type-2 runtime is published under the MIT licence (Copyright (c)
+2004-23 probonopd; https://github.com/AppImage/type2-runtime/blob/main/LICENSE).
+Its upstream LICENSE file states that the runtime executable contains
+statically linked code from these third party libraries, whose licences apply
+to that part of each AppImage:
+
+- musl libc (https://git.musl-libc.org/cgit/musl/tree/COPYRIGHT)
+- libfuse (https://github.com/libfuse/libfuse/blob/master/LGPL2.txt)
+- squashfuse (https://github.com/vasi/squashfuse/blob/master/LICENSE)
+- libzstd (https://github.com/facebook/zstd/blob/dev/LICENSE)
+- zlib (https://zlib.net/zlib_license.html)
+
+PageZero does not modify any of it. The source of every part is available from
+the upstream release page named above and from the projects listed.
+
 ## Go modules and embedded fonts
 
 The binary links Go modules (Gio, BurntSushi/toml, go-i18n, golang.org/x/*,
@@ -494,8 +522,10 @@ arrays the input router reuses between frames, so that a closed widget is not
 kept alive (new file `io/input/release_test.go`,
 `third_party/gioui.org/pagezero-router-stale-tags.patch`), and `Source.FocusTag`
 (in `io/input/router.go`) returns the tag that holds the keyboard focus
-(`third_party/gioui.org/pagezero-router-focus-tag.patch`). The notices of the
-original files are kept.
+(`third_party/gioui.org/pagezero-router-focus-tag.patch`). `text/lru.go` and
+`text/shaper.go` bound the glyph path cache by an estimate of its bytes as well
+as by its entry count (`third_party/gioui.org/pagezero-glyph-cache-bytes.patch`).
+The notices of the original files are kept.
 
 The native file and folder dialogs (File > Open File, Open Folder, Save As)
 use `gioui.org/x/explorer` (Unlicense OR MIT, the same terms as Gio itself).

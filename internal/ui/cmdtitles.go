@@ -207,6 +207,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_preview_toggle")
 	case ide.CmdPreviewOptimize:
 		return s.tr.T("cmd_preview_optimize")
+	case ide.CmdLSPRestart:
+		return s.tr.T("cmd_lsp_restart")
 	case ide.CmdProblemsTestsOnly:
 		return s.tr.T("cmd_problems_tests_only")
 	case ide.CmdToggleProblems:
@@ -417,6 +419,16 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_snapshot_restore")
 	case ide.CmdSnapshotList:
 		return s.tr.T("cmd_snapshot_list")
+	case ide.CmdSnapshotRename:
+		return s.tr.T("cmd_snapshot_rename")
+	case ide.CmdSnapshotNote:
+		return s.tr.T("cmd_snapshot_note")
+	case ide.CmdSnapshotDelete:
+		return s.tr.T("cmd_snapshot_delete")
+	case ide.CmdFocusDock:
+		return s.tr.T("cmd_view_focusDock")
+	case ide.CmdFocusEditor:
+		return s.tr.T("cmd_view_focusEditor")
 	case ide.CmdStopOnBRK:
 		return s.tr.T("cmd_stop_on_brk")
 	case ide.CmdStopOnIRQ:

@@ -51,6 +51,8 @@ func TestNoWakeWhileIdle(t *testing.T) {
 	h.frame()
 	h.router.WakeupTime() // the router keeps a request until it is taken
 	wakes.Store(0)
+	// Safe on a slow machine: this only looks for wake-ups that nothing
+	// should cause; waiting longer lets a stray timer show, never hides it.
 	time.Sleep(700 * time.Millisecond)
 	h.frame()
 	if n := wakes.Load(); n != 0 {
@@ -87,7 +89,7 @@ func TestLateStartupWorkAsksForNoFrame(t *testing.T) {
 	// the load ends on its own goroutine, without a frame to take it in
 	loaded := func(what string) {
 		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
+		deadline := time.Now().Add(20 * time.Second)
 		for len(h.s.snip.ch) != 1 {
 			if time.Now().After(deadline) {
 				t.Fatalf("timed out waiting for %s", what)
@@ -151,6 +153,7 @@ func TestNoWakeWhileIdleNewViews(t *testing.T) {
 		var wakes atomic.Int64
 		h.s.wake = func() { wakes.Add(1) }
 		h.router.WakeupTime()
+		// A "nothing happens" window: a longer wait can only show more wakes.
 		time.Sleep(700 * time.Millisecond)
 		h.frame()
 		if n := wakes.Load(); n != 0 {
@@ -195,6 +198,8 @@ func TestNoWakeWhileIdleWithSettingsFile(t *testing.T) {
 			t.Fatal("the window never went quiet")
 		}
 		wakes.Store(0)
+		// The loop counts quiet windows and has a 100-window cap, so a slow
+		// machine only takes more windows.
 		time.Sleep(500 * time.Millisecond)
 		h.frame()
 		if wakes.Load() == 0 {
@@ -215,6 +220,8 @@ func TestNoWakeWhileIdleWithSettingsFile(t *testing.T) {
 		h.frame() // the shell calls the cache on every frame
 	}
 	h.s.hwRefresh()
+	// "Nothing happens": the refresh is synchronous, the sleep only gives a
+	// stray wake-up time to show; a slow machine cannot make it pass wrongly.
 	time.Sleep(300 * time.Millisecond)
 	if n := wakes.Load(); n != 0 {
 		t.Fatalf("%d wake-ups from the settings cache with an unchanged file", n)
@@ -222,6 +229,7 @@ func TestNoWakeWhileIdleWithSettingsFile(t *testing.T) {
 	// Focus out and in with the file unchanged: the recheck reads nothing new.
 	h.s.hwInvalidate()
 	h.frame()
+	// "Nothing happens" window, as above.
 	time.Sleep(300 * time.Millisecond)
 	if n := wakes.Load(); n != 0 {
 		t.Fatalf("%d wake-ups for a reload that found nothing new", n)

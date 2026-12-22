@@ -6,13 +6,13 @@ import (
 	"strings"
 
 	"gioui.org/io/key"
-	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
+	"pagezero/internal/ui/kit"
 )
 
 // The address field in the header of the Memory panel: type an address
@@ -137,15 +137,14 @@ func (s *state) layoutMemHeader(pp *dockPainter, r image.Rectangle) {
 	field := image.Rect(lw, 0, lw+fw, d.rowH)
 	pp.fill(field, tok().Chrome)
 	f.rect = field.Add(pp.org)
-	g := gtx
-	g.Constraints = layout.Exact(image.Pt(fw, d.rowH))
 	func() {
 		defer op.Offset(pp.org.Add(field.Min)).Push(gtx.Ops).Pop()
 		ed := material.Editor(s.th, &f.ed, "")
 		ed.TextSize = 12
 		ed.Font = view.MonoFont
 		ed.Color = tok().Text
-		ed.Layout(g)
+		f.ed.SemanticLabel = s.tr.T("a11y_memory_address")
+		kit.LineEditor(gtx, s.th, ed, image.Rect(0, 0, fw, d.rowH), 0)
 	}()
 	if d.note != "" {
 		pp.text(lw+fw+d.cw, 0, max(r.Dx()-lw-fw-d.cw, 0), d.note, tok().Error)

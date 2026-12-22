@@ -195,8 +195,11 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	}
 	line(4, s.tr.TF("dbg_heat_xw", map[string]any{"State": xw}), func() { s.toggleExactWrites() })
 	line(5, s.tr.TF("dbg_heat_xw_range", map[string]any{"Range": g.xwRangeText(s)}), func() { s.askExactRange(false) })
-	if msg, ok := snap.Errs[ide.WantHeat]; ok {
-		pp.cols(0, 6, x, s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), tok().Error)
+	if snap.XWLost {
+		pp.cols(0, 6, x, s.tr.T("dbg_heat_xw_lost"), tok().Error)
+	} else if msg, ok := snap.Errs[ide.WantHeat]; ok {
+		key := snap.ErrKeys[ide.WantHeat]
+		s.errCols(pp, 0, 6, x, s.tr.TF("dbg_read_error", map[string]any{"Err": s.toolErrSentence(key, msg)}), tok().Error, s.toolErrTip(key, msg))
 	} else if g.xwErr != "" {
 		pp.cols(0, 6, x, g.xwErr, tok().Error)
 	}
@@ -434,6 +437,17 @@ func (d *debugUI) scrollGfx(n int) {
 	a := int(g.gfx.Addr) + n*g.gfxRowBytes()
 	g.gfx.Addr = uint16(max(min(a, 0xFFFF), 0))
 	d.memMoved = true
+}
+
+// scrollGfxEnd goes to the last page of the address space: $10000 minus the
+// bytes of one picture, in whole picture rows.
+func (d *debugUI) scrollGfxEnd() {
+	g := &d.hg
+	g.initGfx()
+	rb := g.gfxRowBytes()
+	page := max(g.gfx.Opts.Rows, 1) * rb
+	g.gfx.Addr = 0
+	d.scrollGfx(max(0x10000-page, 0) / rb)
 }
 
 // updateChangeWatch runs the poller of the heat map's changes layer only while

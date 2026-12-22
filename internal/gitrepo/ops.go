@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // PullMode says how a pull joins what it fetched.
@@ -318,12 +320,23 @@ var diffFlags = []string{"--no-color", "--no-ext-diff", "--no-textconv", "-U3"}
 // staged, else the work tree against the index. orig names may be given as
 // extra paths so that a rename shows as one.
 func (c *Client) Diff(ctx context.Context, paths []string, staged bool) (string, bool, error) {
+	raw, trunc, err := c.DiffRaw(ctx, paths, staged)
+	if err != nil {
+		return "", false, err
+	}
+	return Printable2(raw), trunc, nil
+}
+
+// DiffRaw is Diff without the cleaning for display: the bytes git wrote,
+// with carriage returns and non-ASCII bytes intact. Patches for hunk and line
+// staging must be made from these (ParseDiff), never from the shown text.
+func (c *Client) DiffRaw(ctx context.Context, paths []string, staged bool) ([]byte, bool, error) {
 	if len(paths) == 0 || len(paths) > 2 {
-		return "", false, usage("path", "one or two paths")
+		return nil, false, usage("path", "one or two paths")
 	}
 	for _, p := range paths {
 		if err := ValidPath(p); err != nil {
-			return "", false, err
+			return nil, false, err
 		}
 	}
 	args := append([]string{"diff"}, diffFlags...)
@@ -334,9 +347,9 @@ func (c *Client) Diff(ctx context.Context, paths []string, staged bool) (string,
 	args = append(args, paths...)
 	res, err := c.Run(ctx, RunOpts{Limit: MaxDiffBytes, ReadOnly: true, Literal: true}, args...)
 	if err != nil {
-		return "", false, err
+		return nil, false, err
 	}
-	return Printable2(res.Stdout), res.Truncated, nil
+	return res.Stdout, res.Truncated, nil
 }
 
 // DiffHead returns the unified diff of a path in the work tree against HEAD.
@@ -370,7 +383,7 @@ func (c *Client) DiffUntracked(path string) (string, error) {
 	if !st.Mode().IsRegular() {
 		return "diff --git a/" + path + " b/" + path + "\nnot a regular file\n", nil
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		return "", &Error{Op: "diff", Code: -1, Msg: err.Error()}
 	}

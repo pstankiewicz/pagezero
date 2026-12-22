@@ -3,6 +3,8 @@ package ui
 import (
 	"image"
 
+	"gioui.org/io/key"
+
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/theme"
@@ -320,6 +322,7 @@ func (s *state) regsCard(pp *dockPainter, c *regCache, x, y, w int) int {
 		} else if edit && rc.max > 0 && d.mouse.In(cell.Add(pp.org)) {
 			kit.FillRRect(gtx.Ops, cell.Add(pp.org), gtx.Dp(theme.RadiusSmall), t.Hover)
 		}
+		s.regFocusRing(pp, cell, i)
 		tx := cx + gtx.Dp(4)
 		pp.text(tx, cy, 3*d.cw, rc.name, t.TextSecondary)
 		tx += 3 * d.cw
@@ -364,6 +367,7 @@ func (s *state) flagsCard(pp *dockPainter, c *regCache, x, y, w int) int {
 		case d.mouse.In(ro) && c.drive == 0:
 			kit.FillRRect(gtx.Ops, ro, rad, t.Hover)
 		}
+		s.regFocusRing(pp, r, c.n+i)
 		if f.changed && !f.unused {
 			kit.Ring(gtx.Ops, ro, rad, float32(max(gtx.Dp(1.5), 1)), t.Changed)
 			if !f.on {
@@ -437,9 +441,57 @@ func (s *state) resetStopwatch() {
 	}
 }
 
+// regFocusRing marks the item of the Registers panel the keyboard is on: the
+// cells in order, then the eight flags.
+func (s *state) regFocusRing(pp *dockPainter, r image.Rectangle, item int) {
+	d := s.dbg
+	if d.tab == tabRegs && d.sel[tabRegs] == item+1 {
+		kit.Ring(pp.gtx.Ops, r.Add(pp.org), pp.gtx.Dp(theme.RadiusSmall), float32(max(pp.gtx.Dp(2), 2)), theme.Active().Focus)
+	}
+}
+
+// regsKey is a key of the Registers panel: Up, Left, Down and Right move over
+// the register cells and then the flags, Home and End jump, Enter edits the
+// register or flips the flag. It says whether it took the key.
+func (s *state) regsKey(n key.Name) bool {
+	d := s.dbg
+	c := &d.regs
+	if !c.valid {
+		return false
+	}
+	total := c.n + len(c.flags)
+	sel := d.sel[tabRegs] - 1
+	switch n {
+	case key.NameUpArrow, key.NameLeftArrow:
+		sel = max(sel-1, 0)
+	case key.NameDownArrow, key.NameRightArrow:
+		sel = min(sel+1, total-1)
+	case key.NameHome:
+		sel = 0
+	case key.NameEnd:
+		sel = total - 1
+	case key.NameReturn, key.NameEnter, key.NameSpace:
+		switch {
+		case sel < 0:
+		case sel < c.n:
+			s.editRegisterAt(sel)
+		case !c.flags[sel-c.n].unused:
+			s.toggleFlag(c.flags[sel-c.n].mask)
+		}
+		return true
+	default:
+		return false
+	}
+	d.sel[tabRegs] = sel + 1
+	return true
+}
+
 // editRegisterAt opens the prompt for the register of a card's cell.
 func (s *state) editRegisterAt(i int) {
 	c := &s.dbg.regs
+	if s.regsRunning() {
+		return
+	}
 	if !c.valid || i < 0 || i >= c.n || c.drive != 0 || c.cells[i].max <= 0 {
 		return
 	}
@@ -450,10 +502,26 @@ func (s *state) editRegisterAt(i int) {
 // toggleFlag flips a flag of the computer's CPU.
 func (s *state) toggleFlag(mask uint8) {
 	c := &s.dbg.regs
+	if s.regsRunning() {
+		return
+	}
 	if !c.valid || c.drive != 0 {
 		return
 	}
 	if dbg := s.ctl.Debug(); dbg != nil {
-		dbg.SetRegister("P", uint16(c.editP^mask))
+		// The next toggle before the new snapshot arrives builds on this
+		// value, so two quick toggles flip the flag twice.
+		c.editP ^= mask
+		dbg.SetRegister("P", uint16(c.editP))
 	}
+}
+
+// regsRunning says whether the program runs, so the registers cannot be
+// changed; it then tells the user why with a toast.
+func (s *state) regsRunning() bool {
+	if s.dbgStatus.Stopped() {
+		return false
+	}
+	s.notify(notice{kind: toastInfo, key: "regs_running", text: s.tr.T("dbg_regs_ro_running")})
+	return true
 }

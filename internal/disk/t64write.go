@@ -182,7 +182,9 @@ func (t *Tape) AddFile(name, prg []byte) (int, error) {
 	}
 	start := int(prg[0]) | int(prg[1])<<8
 	body := prg[2:]
-	if start+len(body) > 0x10000 {
+	// The end address is stored modulo $10000, so a full 64 KB file at $0000
+	// would read back with size 0 and lose a byte on the next rebuild.
+	if start+len(body) > 0x10000 || start == 0 && len(body) == 0x10000 {
 		return -1, ErrTooLarge
 	}
 	items := t.items()

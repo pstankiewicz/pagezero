@@ -27,6 +27,7 @@ import (
 	"pagezero/internal/tilegen"
 	"pagezero/internal/tools"
 	"pagezero/internal/ui/gfxed"
+	"pagezero/internal/ui/kit"
 )
 
 // The graphics editors are tabs next to the code. Nothing of them exists
@@ -199,6 +200,13 @@ func (s *state) wireGfx(t *gfxTab) {
 	}
 	ed.FontsFn = s.fonts
 	ed.KeyText = func(n key.Name, m key.Modifiers) string { return s.keymap.Format(n, m) }
+	ed.Keys = func(cmd string) []gfxed.Chord {
+		var cs []gfxed.Chord
+		for _, b := range s.keymap.Keys(ide.Command(cmd)) {
+			cs = append(cs, gfxed.Chord{Name: b.Name, Mods: b.Modifiers})
+		}
+		return cs
+	}
 	if ed.Kind == gfxed.KindTiles {
 		// The character set of a project that has a [[tiles]] entry is the
 		// label the generated include file gives it, as the last build knows it.
@@ -263,6 +271,9 @@ func (s *state) pushMemory(ws []live.Write) error {
 	}
 	for _, w := range ws {
 		if err := s.ctl.WriteMemory(w.Addr, w.Data); err != nil {
+			if errors.Is(err, ide.ErrWritesBusy) {
+				return errors.New(s.tr.T("dbgerr_busy"))
+			}
 			return err
 		}
 	}
@@ -850,14 +861,10 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		}
 		r := image.Rect(x, gtx.Dp(3)+labelH, min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), fieldH-gtx.Dp(3))
 		paint.FillShape(gtx.Ops, tok().Base, clip.Rect(r).Op())
-		st := op.Offset(r.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops)
-		g := gtx
-		g.Constraints = layout.Exact(r.Size().Sub(image.Pt(gtx.Dp(8), gtx.Dp(2))))
 		m := material.Editor(s.th, &a.ed, "")
 		m.TextSize = unit.Sp(13)
 		m.Color = tok().Text
-		m.Layout(g)
-		st.Pop()
+		kit.LineEditor(gtx, s.th, m, r, gtx.Dp(4))
 		if hintH > 0 {
 			st := op.Offset(image.Pt(gtx.Dp(8), fieldH-gtx.Dp(4))).Push(gtx.Ops)
 			s.askHintLayout(gtx, a.hint, true)

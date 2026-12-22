@@ -44,6 +44,42 @@ func NewLineIndex(text string) *LineIndex {
 	return x
 }
 
+// Text returns the indexed text.
+func (x *LineIndex) Text() string { return x.text }
+
+// Replace returns the index of the text with bytes [a, b) replaced by repl,
+// built from x by rescanning only the lines around the edit (one line
+// before it, for a CR that the edit may join with an LF).
+func (x *LineIndex) Replace(a, b int, repl string) *LineIndex {
+	a = max(0, min(a, len(x.text)))
+	b = max(a, min(b, len(x.text)))
+	text := x.text[:a] + repl + x.text[b:]
+	delta := len(repl) - (b - a)
+	la := sort.Search(len(x.starts), func(i int) bool { return x.starts[i] > a }) - 1
+	first := max(la-1, 0) // lines before it keep their starts
+	end := min(a+len(repl)+1, len(text))
+	starts := make([]int, first+1, len(x.starts)+len(repl)/8+1)
+	copy(starts, x.starts[:first+1])
+	for i := x.starts[first]; i < end; i++ {
+		switch text[i] {
+		case '\n':
+			starts = append(starts, i+1)
+		case '\r':
+			if i+1 < len(text) && text[i+1] == '\n' {
+				i++
+			}
+			starts = append(starts, i+1)
+		}
+	}
+	last := starts[len(starts)-1]
+	for _, p := range x.starts[la+1:] {
+		if p > b && p+delta > last {
+			starts = append(starts, p+delta)
+		}
+	}
+	return &LineIndex{text: text, starts: starts}
+}
+
 // Lines returns the number of lines; an empty text has one.
 func (x *LineIndex) Lines() int { return len(x.starts) }
 

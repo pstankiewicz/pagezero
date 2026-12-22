@@ -75,6 +75,16 @@ type verifier struct {
 	out    []result
 }
 
+// realPkgTimeout is go test's per package timeout of the real suites. The
+// default 10 minutes is too short for internal/sid (about 15 minutes) and
+// internal/ui with a real VICE on a loaded machine.
+const realPkgTimeout = "45m"
+
+// pkgTimeout is the per package timeout of the default test step. The
+// default 10 minutes is too short for internal/ui on a heavily loaded
+// machine (it took 601 s there).
+const pkgTimeout = "30m"
+
 func main() {
 	quick := flag.Bool("quick", false, "gofmt, vet and tests only (no race, no bench)")
 	racePkgs := flag.String("race-pkgs", quickRacePkgs, "comma-separated packages for go test -race, or \"all\" for the full list (adds the slow ui, editor/view, preview, build, sid)")
@@ -115,12 +125,12 @@ func main() {
 		}
 		v.run(step{name: name, env: env, crossCgo: goos != "", args: []string{"go", "vet", "./..."}, timeout: 15 * time.Minute})
 	}
-	v.run(step{name: "test", args: []string{"go", "test", "-json", "-count=1", "-p", "1", "./..."}, testing: true, timeout: 40 * time.Minute})
-	v.run(step{name: "test gioui", dir: "third_party/gioui.org", args: []string{"go", "test", "-json", "-count=1", "-p", "1", "./app/", "./io/..."}, testing: true, timeout: 20 * time.Minute})
+	v.run(step{name: "test", args: []string{"go", "test", "-json", "-count=1", "-p", "1", "-timeout", pkgTimeout, "./..."}, testing: true, timeout: 75 * time.Minute})
+	v.run(step{name: "test gioui", dir: "third_party/gioui.org", args: []string{"go", "test", "-json", "-count=1", "-p", "1", "-timeout", pkgTimeout, "./app/", "./io/..."}, testing: true, timeout: 20 * time.Minute})
 
 	if !*quick {
 		if *race {
-			args := append([]string{"go", "test", "-json", "-race", "-count=1", "-p", "1"}, splitList(raceList(*racePkgs))...)
+			args := append([]string{"go", "test", "-json", "-race", "-count=1", "-p", "1", "-timeout", pkgTimeout}, splitList(raceList(*racePkgs))...)
 			v.run(step{name: "race", args: args, testing: true, timeout: 60 * time.Minute})
 		}
 		if *bench {
@@ -139,7 +149,7 @@ func main() {
 	}
 	if len(env) > 0 {
 		v.real = &testSummary{}
-		v.run(step{name: "real suites", env: env, args: []string{"go", "test", "-json", "-count=1", "-p", "1", "./..."}, testing: true, timeout: 90 * time.Minute})
+		v.run(step{name: "real suites", env: env, args: []string{"go", "test", "-json", "-count=1", "-p", "1", "-timeout", realPkgTimeout, "./..."}, testing: true, timeout: 90 * time.Minute})
 	}
 
 	ok := v.report(*asJSON, os.Stdout)
@@ -250,6 +260,15 @@ func (v *verifier) run(s step) {
 		r.Status, r.Detail, r.tail = statFail, "files need gofmt", text
 	case s.crossCgo && err != nil && strings.Contains(text, "build constraints exclude all Go files"):
 		r.Status, r.Detail = statSkip, "needs a cgo cross toolchain (the Gio packages are excluded without cgo)"
+		// Go aborts the whole vet on a package load error, so vet the
+		// packages that do load and report the rest as skipped.
+		n, rest, verr := v.vetLoadable(s, base)
+		switch {
+		case verr != nil:
+			r.Status, r.Detail, r.tail = statFail, "vet of the loadable packages failed: "+verr.Error(), rest
+		case n > 0:
+			r.Detail = fmt.Sprintf("%d packages vetted; the Gio packages are skipped (they need a cgo cross toolchain)", n)
+		}
 	case timedOut:
 		r.Status, r.Detail, r.tail = statFail, "timed out after "+s.timeout.String(), text
 	case err != nil:
@@ -261,6 +280,72 @@ func (v *verifier) run(s step) {
 		r.Status = statPass
 	}
 	v.out = append(v.out, r)
+}
+
+// vetLoadable runs go vet over the packages of s that load for its GOOS
+// (no package or dependency error). It returns how many it vetted, the vet
+// output on failure, and the error. A package list that cannot be read is
+// not an error: the step then stays a plain SKIP.
+func (v *verifier) vetLoadable(s step, base string) (int, string, error) {
+	list := step{name: s.name + " list", env: s.env, timeout: 5 * time.Minute,
+		args: []string{"go", "list", "-e", "-test", "-f", "{{.ImportPath}}|{{if or .DepsErrors .Error}}bad{{end}}", "./..."}}
+	listLog := base + "-list.log"
+	if _, _, err := v.exec(list, listLog); err != nil {
+		return 0, "", nil
+	}
+	data, _ := os.ReadFile(listLog)
+	pkgs := loadablePackages(string(data))
+	if len(pkgs) == 0 {
+		return 0, "", nil
+	}
+	vet := step{name: s.name + " loadable", env: s.env, timeout: s.timeout, args: append([]string{"go", "vet"}, pkgs...)}
+	vetLog := base + "-loadable.log"
+	timedOut, _, err := v.exec(vet, vetLog)
+	out, _ := os.ReadFile(vetLog)
+	if timedOut {
+		return 0, string(out), fmt.Errorf("timed out after %s", s.timeout)
+	}
+	if err != nil {
+		return 0, string(out), err
+	}
+	return len(pkgs), "", nil
+}
+
+// loadablePackages reads the output of `go list -e -test` with the format
+// "{{.ImportPath}}|bad-or-empty" and returns the packages that load together
+// with their test variants: a package whose test files need an excluded
+// package is left out.
+func loadablePackages(list string) []string {
+	bad := map[string]bool{}
+	var all []string
+	seen := map[string]bool{}
+	for _, line := range strings.Split(strings.ReplaceAll(list, "\r\n", "\n"), "\n") {
+		i := strings.LastIndex(line, "|")
+		if i < 0 {
+			continue
+		}
+		path, isBad := strings.TrimSpace(line[:i]), line[i+1:] == "bad"
+		// "p [p.test]" is p with its tests; "p.test" is the test main.
+		if j := strings.Index(path, " ["); j >= 0 {
+			path = path[:j]
+		}
+		path = strings.TrimSuffix(path, ".test")
+		path = strings.TrimSuffix(path, "_test")
+		if isBad {
+			bad[path] = true
+		}
+		if !seen[path] {
+			seen[path] = true
+			all = append(all, path)
+		}
+	}
+	var out []string
+	for _, p := range all {
+		if !bad[p] {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // runBench builds a stripped binary and runs tools/bench on it. A bench that

@@ -17,6 +17,10 @@ func (s *state) specificReason(c ide.Command) string {
 		return r
 	}
 	switch c {
+	case ide.CmdLSPRestart:
+		return s.lspRestartReason()
+	case ide.CmdSnapshotRename, ide.CmdSnapshotNote, ide.CmdSnapshotDelete:
+		return s.tr.T("why_snap_select")
 	case ide.CmdViewFlow, ide.CmdFlowRefresh:
 		return s.flowReason(c)
 	case ide.CmdDebugFrameXray, ide.CmdXrayRefresh:

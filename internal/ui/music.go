@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"pagezero/internal/extools"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"strings"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/editor/view"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
 	"pagezero/internal/memmap"
 	"pagezero/internal/music"
@@ -143,6 +145,11 @@ func (s *state) openMusic(tab int) {
 
 func (s *state) closeMusic() {
 	m := &s.mus
+	if m.sfx.dirty {
+		// The edits stay in the bank, so nothing is lost; say that they are
+		// not saved, since the panel (and its " *" marker) is going away.
+		s.status = s.tr.T("music_sfx_unsaved_closed")
+	}
 	m.visible = false
 	m.tunes, m.proj = nil, nil
 	m.prompt.active = false
@@ -312,7 +319,7 @@ func (s *state) musicAddPath(from string) string {
 		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return ""
 	}
-	f, err := os.Open(abs)
+	f, err := fsutil.OpenRegular(abs)
 	if err != nil {
 		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return ""
@@ -921,6 +928,12 @@ func (m *musicUI) box(gtx layout.Context, r image.Rectangle, c color.NRGBA) {
 	}
 }
 
+// semRect describes the area r to a screen reader.
+func (m *musicUI) semRect(gtx layout.Context, r image.Rectangle, d sem) {
+	defer clip.Rect(r).Push(gtx.Ops).Pop()
+	d.add(gtx.Ops)
+}
+
 // chip draws a clickable label and returns its right edge.
 func (m *musicUI) chip(gtx layout.Context, th *material.Theme, x, y int, label string, on bool, act func()) int {
 	w := (len([]rune(label)) + 2) * m.cw
@@ -931,6 +944,7 @@ func (m *musicUI) chip(gtx layout.Context, th *material.Theme, x, y int, label s
 		c = tok().Text
 	}
 	m.text(gtx, th, x+m.cw, y, w, label, c)
+	m.semRect(gtx, r, sem{role: roleTab, label: label, selected: on})
 	m.zones = append(m.zones, zone{r: r, act: act})
 	return x + w + m.cw/2
 }
@@ -994,6 +1008,14 @@ func (s *state) layoutMusic(gtx layout.Context) layout.Dimensions {
 		}
 		m.text(gtx, s.th, pad, py, W-2*pad, msg, c)
 	}
+	if gtx.Focused(&m.tag) {
+		// The ring shows that the keys go to this panel.
+		t, c := gtx.Dp(1), tok().Accent
+		m.box(gtx, image.Rect(0, 0, W, t), c)
+		m.box(gtx, image.Rect(0, size.Y-t, W, size.Y), c)
+		m.box(gtx, image.Rect(0, 0, t, size.Y), c)
+		m.box(gtx, image.Rect(W-t, 0, W, size.Y), c)
+	}
 	return layout.Dimensions{Size: size}
 }
 
@@ -1040,14 +1062,12 @@ func (s *state) musicPrompt(gtx layout.Context, y, width int) {
 	}
 	lw := (len([]rune(p.label)) + 1) * m.cw
 	m.text(gtx, s.th, gtx.Dp(8), y, lw, p.label, tok().Accent)
-	g := gtx
-	g.Constraints = layout.Exact(image.Pt(max(width-lw-gtx.Dp(16), 10), m.rowH))
 	defer op.Offset(image.Pt(gtx.Dp(8)+lw, y)).Push(gtx.Ops).Pop()
 	ed := material.Editor(s.th, &p.ed, "")
 	ed.TextSize = 12
 	ed.Font = view.MonoFont
 	ed.Color = tok().Text
-	ed.Layout(g)
+	kit.LineEditor(gtx, s.th, ed, image.Rect(0, 0, max(width-lw-gtx.Dp(16), 10), m.rowH), 0)
 }
 
 // layoutTunes draws the tunes tab in r (the origin is at org in the panel).
@@ -1097,6 +1117,7 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 			c = onSel(tok().Error)
 		}
 		m.text(gtx, s.th, pad, ry, W-2*pad, line, c)
+		m.semRect(gtx, rr, sem{role: roleButton, label: line, selected: i == m.sel})
 		idx := i
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() { m.sel = idx }})
 		y++
@@ -1161,6 +1182,7 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 			}
 			m.text(gtx, s.th, pad, row(y), W-2*pad, l.text, l.c)
 			if l.act != nil {
+				m.semRect(gtx, image.Rect(pad, row(y), W-pad, row(y)+rh), sem{role: roleButton, label: l.text})
 				m.zones = append(m.zones, zone{r: image.Rect(pad, row(y), W-pad, row(y)+rh).Add(org), act: l.act})
 			}
 			y++
@@ -1187,6 +1209,7 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		rr := image.Rect(x, ay, x+w, ay+rh)
 		m.box(gtx, rr, tok().Selection)
 		m.text(gtx, s.th, x+m.cw, ay, w, a.label, tok().OnSelection(tok().Accent))
+		m.semRect(gtx, rr, sem{role: roleButton, label: strings.TrimSpace(a.label)})
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: act})
 		x += w + m.cw/2
 	}

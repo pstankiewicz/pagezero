@@ -107,6 +107,14 @@ func TestRoundTrips(t *testing.T) {
 		t.Fatal("63-byte blocks", err)
 	}
 
+	// A length that fits both layouts is read as 64-byte blocks.
+	if IsSprites63(4032) {
+		t.Error("4032 bytes are read as 63-byte blocks")
+	}
+	if s4, err := ReadSpritesBin(make([]byte, 4032)); err != nil || s4.Len() != 63 {
+		t.Errorf("4032 bytes: %v", err)
+	}
+
 	for _, multi := range []bool{false, true} {
 		m := sampleHires()
 		if multi {

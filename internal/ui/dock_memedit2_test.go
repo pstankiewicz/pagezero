@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"context"
 	"path/filepath"
 	"strings"
@@ -63,6 +64,8 @@ func TestMemWriteAtOlderRewindPointAsks(t *testing.T) {
 	if len(m.btns) != 2 || !m.btns[1].def || !m.btns[1].cancel || m.btns[0].label != "Write" {
 		t.Fatalf("buttons %+v", m.btns)
 	}
+	// "Nothing was written": the answer is handled on the UI thread before
+	// this line; the sleep only lets a stray async write show up.
 	time.Sleep(50 * time.Millisecond)
 	if r.fake.Count("WriteMemory") != 0 || len(r.s.dbg.me.undo) != 0 {
 		t.Fatal("Cancel wrote the byte")
@@ -114,6 +117,8 @@ func TestMemWriteTooLargeToUndoAsks(t *testing.T) {
 	if !m.btns[1].def || !m.btns[1].cancel {
 		t.Fatal("Cancel must be the default")
 	}
+	// "Nothing was written": the answer is handled on the UI thread before
+	// this line; the sleep only lets a stray async write show up.
 	time.Sleep(50 * time.Millisecond)
 	if r.fake.Count("WriteMemory") != 0 || len(r.s.dbg.me.redo) != 1 {
 		t.Fatal("Cancel changed something")
@@ -186,7 +191,7 @@ func TestMemMessageWakesWindowAtExpiry(t *testing.T) {
 	r.s.memSay("hello")
 	select {
 	case <-woke:
-	case <-time.After(3 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("no redraw at expiry")
 	}
 	if r.s.dbgMessage() == "hello" {
@@ -232,21 +237,36 @@ func TestMemWritesWaitBehindAPendingRead(t *testing.T) {
 	if len(r.s.dbg.me.redo) != 0 {
 		t.Error("Redo not cleared while the first write waits")
 	}
+	// The read is gated shut, so no write can go out until close(gate): the
+	// sleep only gives a wrongly eager write time to show up.
 	time.Sleep(50 * time.Millisecond)
 	if n := r.fake.Count("WriteMemory"); n != 0 {
 		t.Fatalf("%d writes went out before the read returned", n)
 	}
 	close(gate)
 	r.waitFor("both steps", func() bool { r.s.pollPack(); return len(r.s.dbg.me.undo) == 2 })
-	waitFake(t, "writes", func() bool { return r.fake.Count("WriteMemory") == 2 })
+	// Two writes in order, or one when the second waited behind the first
+	// and was merged into it (audit 47, A47-P4): the bytes end the same.
+	waitFake(t, "writes", func() bool {
+		return bytes.Equal(r.fake.MemBytes(end, 4), []byte{0xA1, 0xA2, 0x93, 0x94})
+	})
 	var writes []string
 	for _, c := range r.fake.Calls() {
 		if strings.HasPrefix(c, "WriteMemory") {
 			writes = append(writes, c)
 		}
 	}
-	if !strings.Contains(writes[0], "91 92 93 94") || !strings.Contains(writes[1], "a1 a2") {
-		t.Errorf("order %q", writes)
+	switch len(writes) {
+	case 1:
+		if !strings.Contains(writes[0], "a1 a2 93 94") {
+			t.Errorf("merged %q", writes)
+		}
+	case 2:
+		if !strings.Contains(writes[0], "91 92 93 94") || !strings.Contains(writes[1], "a1 a2") {
+			t.Errorf("order %q", writes)
+		}
+	default:
+		t.Errorf("writes %q", writes)
 	}
 }
 

@@ -17,6 +17,8 @@ import (
 type varLine struct {
 	heading string
 	draw    func(pp *dockPainter, r image.Rectangle, row int)
+	act     func() // Enter on the row
+	del     func() // Delete on the row
 }
 
 // variableLines lists the rows of the umbrella for a snapshot.
@@ -79,7 +81,7 @@ func (s *state) variableLines(snap *ide.Snapshot) []varLine {
 		idx, text := i, text
 		out = append(out, varLine{draw: func(pp *dockPainter, r image.Rectangle, row int) {
 			s.drawWatchRow(pp, r, row, idx, text, wr)
-		}})
+		}, act: func() { s.askWatchExpr(idx, text) }, del: func() { s.removeWatch(idx) }})
 	}
 	return out
 }
@@ -90,8 +92,11 @@ func (s *state) layoutVariables(pp *dockPainter, r image.Rectangle, snap *ide.Sn
 	lines := s.variableLines(snap)
 	top := min(d.top[tabVariables], max(len(lines)-d.rows(), 0))
 	d.top[tabVariables] = top
+	d.freshStop(tabVariables, snap)
+	d.clampSel(tabVariables, len(lines))
 	for i := 0; i < d.rows() && top+i < len(lines); i++ {
 		l := lines[top+i]
+		pp.listRowDel(top+i, len(lines), image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), l.act, l.del)
 		if l.draw != nil {
 			l.draw(pp, r, i)
 			continue

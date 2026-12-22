@@ -122,7 +122,7 @@ func (s *Server) setBreakpoints(ctx context.Context, args json.RawMessage) (resu
 	bps := &ctl.Breakpoints
 	want := map[int]bool{}
 	for _, b := range a.Breakpoints {
-		l := b.Line - s.lineBase + 1
+		l := b.Line - s.base() + 1
 		if l < 1 || l > 1<<24 {
 			return result{}, errors.New("a breakpoint has no valid line")
 		}
@@ -135,7 +135,7 @@ func (s *Server) setBreakpoints(ctx context.Context, args json.RawMessage) (resu
 	}
 	out := make([]any, 0, len(a.Breakpoints))
 	for _, b := range a.Breakpoints {
-		line := b.Line - s.lineBase + 1
+		line := b.Line - s.base() + 1
 		ignore, cond, logm, serr := settingsOf(b)
 		if _, ok := bps.Get(file, line); !ok {
 			bps.Toggle(file, line)
@@ -187,7 +187,7 @@ func (s *Server) breakpointBody(ses *session, b ide.Breakpoint, problem error) m
 		verified = problem == nil && b.Err == ""
 		m["instructionReference"] = fmt.Sprintf("0x%04X", b.Line)
 	} else {
-		m["line"] = b.Line + s.lineBase - 1
+		m["line"] = b.Line + s.base() - 1
 		m["source"] = map[string]any{"path": absPath(ses.root, b.File), "name": filepath.Base(b.File)}
 	}
 	m["verified"] = verified

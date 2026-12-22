@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"pagezero/internal/debuginfo"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/m6502"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
@@ -242,7 +243,7 @@ func readPRG(p string) (load int, data []byte, err error) {
 	if !st.Mode().IsRegular() || st.Size() < 3 || st.Size() > MaxPRG {
 		return 0, nil, ErrNoProgram
 	}
-	b, err := os.ReadFile(p)
+	b, err := fsutil.ReadRegular(p)
 	if err != nil {
 		return 0, nil, err
 	}

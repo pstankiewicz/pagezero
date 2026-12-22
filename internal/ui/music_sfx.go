@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"gioui.org/op"
 
 	"pagezero/internal/audio"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/sfx"
 )
@@ -183,14 +183,9 @@ func (s *state) sfxOpen() {
 }
 
 func readLimited(path string, max int) ([]byte, error) {
-	fh, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer fh.Close()
-	b, err := io.ReadAll(io.LimitReader(fh, int64(max)+1))
-	if err == nil && len(b) > max {
-		err = errors.New("file too big")
+	b, err := fsutil.ReadCapped(path, int64(max))
+	if errors.Is(err, fsutil.ErrTooBig) {
+		return nil, fsutil.ErrTooBig
 	}
 	return b, err
 }
@@ -535,7 +530,10 @@ func (s *state) sfxExport() {
 		m.note = s.tr.TF("sfx_export_failed", map[string]any{"Err": s.sfxExportErr(err)})
 		return
 	}
-	if old, err := readLimited(abs, 1<<20); err == nil {
+	// A file too big to be ours is the user's, like any other file that does
+	// not start with a marker (audit 50, A50-B2).
+	old, err := readLimited(abs, 1<<20)
+	if err == nil || errors.Is(err, fsutil.ErrTooBig) {
 		mine := false
 		for _, mk := range sfxMarkers {
 			mine = mine || strings.HasPrefix(strings.ToLower(string(old)), strings.ToLower(mk))
@@ -768,6 +766,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		}
 		m.text(gtx, s.th, pad, y, 22*m.cw, row.label, lc)
 		m.text(gtx, s.th, pad+22*m.cw, y, leftW-22*m.cw-pad, row.value, c)
+		m.semRect(gtx, rr, sem{role: roleButton, label: row.label + ": " + row.value, selected: i == f.row})
 		idx := i
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() {
 			f.row = idx
@@ -801,6 +800,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 			c = tok().Text
 		}
 		m.text(gtx, s.th, cx+m.cw, rh, w, e.Name, c)
+		m.semRect(gtx, rr, sem{role: roleTab, label: e.Name, selected: i == f.sel})
 		idx := i
 		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() { s.sfxSelect(idx) }})
 		cx += w + m.cw/2

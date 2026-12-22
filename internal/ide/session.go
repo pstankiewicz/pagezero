@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"pagezero/internal/fsutil"
 )
 
 // Limits that keep a damaged or hostile session file from costing anything.
@@ -387,7 +389,7 @@ func LoadSession(path string) (*SavedSession, error) {
 	if path == "" {
 		return NewSession(), nil
 	}
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return NewSession(), nil
 	}

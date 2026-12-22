@@ -2,7 +2,6 @@ package ide
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"pagezero/internal/debugger"
@@ -42,7 +41,9 @@ type CoverageState struct {
 	Gen    uint64
 	// Truncated is set when the emulator ran more functions than are read.
 	Truncated bool
-	Err       string
+	// Err is the raw text of the last error, ErrKey its sentence's id.
+	Err    string
+	ErrKey string
 }
 
 type covState struct {
@@ -52,11 +53,12 @@ type covState struct {
 	gen       uint64
 	truncated bool
 	err       string
+	errKey    string
 }
 
 func (d *Debug) coverageStateLocked() CoverageState {
 	c := &d.cov
-	return CoverageState{Mode: c.mode, Busy: c.busy, Instrs: c.instrs, Gen: c.gen, Truncated: c.truncated, Err: c.err}
+	return CoverageState{Mode: c.mode, Busy: c.busy, Instrs: c.instrs, Gen: c.gen, Truncated: c.truncated, Err: c.err, ErrKey: c.errKey}
 }
 
 // CoverageStart starts a coverage run: VICE's profiler is restarted, so that
@@ -68,12 +70,13 @@ func (d *Debug) CoverageStart() {
 		return
 	}
 	if d.prof.mode == ProfileSampling {
-		d.cov.err = "this VICE has no profiler (VICE 3.8 or later is needed)"
+		d.setCovErrLocked(debugger.ErrUnsupported)
 		d.mu.Unlock()
 		d.notify()
 		return
 	}
-	d.cov.busy, d.cov.err = true, ""
+	d.cov.busy = true
+	d.setCovErrLocked(nil)
 	d.wg.Add(1)
 	d.mu.Unlock()
 	d.notify()
@@ -93,7 +96,7 @@ func (d *Debug) CoverageStart() {
 		d.mu.Lock()
 		d.cov.busy = false
 		if err != nil {
-			d.cov.err = coverageMessage(err)
+			d.setCovErrLocked(err)
 		} else {
 			d.cov.mode = CoverageRunning
 			if d.cov.instrs != nil {
@@ -120,7 +123,8 @@ func (d *Debug) CoverageStop() {
 		d.mu.Unlock()
 		return
 	}
-	d.cov.busy, d.cov.err = true, ""
+	d.cov.busy = true
+	d.setCovErrLocked(nil)
 	d.wg.Add(1)
 	d.mu.Unlock()
 	d.notify()
@@ -141,7 +145,7 @@ func (d *Debug) CoverageStop() {
 		d.mu.Lock()
 		d.cov.busy = false
 		if err != nil {
-			d.cov.err = coverageMessage(err)
+			d.setCovErrLocked(err)
 		} else if p != nil {
 			d.cov.instrs = executed(p)
 			d.cov.truncated = p.Truncated
@@ -161,7 +165,8 @@ func (d *Debug) CoverageClear() {
 		d.mu.Unlock()
 		return
 	}
-	d.cov.mode, d.cov.err, d.cov.truncated = CoverageOff, "", false
+	d.cov.mode, d.cov.truncated = CoverageOff, false
+	d.setCovErrLocked(nil)
 	if d.cov.instrs != nil {
 		d.cov.instrs = nil
 		d.cov.gen++
@@ -181,9 +186,8 @@ func executed(p *profiler.Profile) []profiler.InstrStat {
 	return out
 }
 
-func coverageMessage(err error) string {
-	if errors.Is(err, debugger.ErrUnsupported) {
-		return "this VICE has no profiler (VICE 3.8 or later is needed)"
-	}
-	return profileMessage(err)
+// setCovErrLocked records the coverage run's error; nil clears it. A VICE
+// without a profiler (before 3.8) has no coverage.
+func (d *Debug) setCovErrLocked(err error) {
+	d.cov.errKey, d.cov.err = toolErr(err, "toolerr_no_profiler")
 }

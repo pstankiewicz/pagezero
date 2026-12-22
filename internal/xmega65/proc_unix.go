@@ -23,3 +23,7 @@ func killTree(cmd *exec.Cmd) {
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	_ = cmd.Process.Kill()
 }
+
+// bind does nothing here: Linux uses the parent-death signal (proc_linux.go);
+// macOS and the BSDs have no way to tie a child to its parent's death.
+func bind(*exec.Cmd) error { return nil }

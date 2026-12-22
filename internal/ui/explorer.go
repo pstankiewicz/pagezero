@@ -47,10 +47,13 @@ type node struct {
 	open       bool
 	loaded     bool
 	loading    bool
-	err        error
-	trunc      bool
-	kids       []*node
-	parent     *node
+	// again is set when a listing was asked for while one ran; the running
+	// listing may have read the folder before the change.
+	again  bool
+	err    error
+	trunc  bool
+	kids   []*node
+	parent *node
 
 	// A disk image or tape (cont) is a folder whose children are virtual
 	// nodes (virt), the entries of the image; see explorer_disk.go. For both,
@@ -154,6 +157,7 @@ func (s *state) expLoad(n *node) {
 		return
 	}
 	if n.loading {
+		n.again = true
 		return
 	}
 	n.loading = true
@@ -190,6 +194,8 @@ func (s *state) expApply(r listResult) {
 		return
 	}
 	n.loading, n.loaded, n.err, n.trunc = false, true, r.err, r.trunc
+	again := n.again
+	n.again = false
 	old := map[string]*node{}
 	for _, k := range n.kids {
 		old[k.name] = k
@@ -224,6 +230,9 @@ func (s *state) expApply(r listResult) {
 		e.sel = nil
 	}
 	e.dirty = true
+	if again {
+		s.expLoad(n)
+	}
 }
 
 // expContains reports whether n is still in the tree.

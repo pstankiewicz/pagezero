@@ -305,6 +305,12 @@ type state struct {
 	// oneShotNote is the "no code on that line" text of Debug to Here until
 	// the poll that shows it; the status of the controller must not erase it.
 	oneShotNote string
+	// lastDescribed is the text the controller's status last gave while a
+	// debug session ran; see sameDebugText.
+	lastDescribed string
+	// probCols caches the character columns of problems in files that are
+	// not open; it is cleared when the problem list is replaced.
+	probCols map[problemColKey]int
 	// execHostDoc shows the computer's line while a drive is the target.
 	execHostDoc *openDoc
 	marks       map[int]ide.Breakpoint
@@ -546,12 +552,9 @@ func newState(opts Options, wake func()) *state {
 // Run processes window events until the window is closed.
 func Run(w *app.Window, opts Options) error {
 	s := newState(opts, w.Invalidate)
+	go sweepExampleTemps(os.TempDir(), 24*time.Hour, time.Now())
 	// Stop VICE and any build when the process exits, however it exits.
-	AtExit(s.ctl.Shutdown)
-	AtExit(s.lspShutdown)
-	AtExit(s.sidShutdown)
-	AtExit(s.gitPanelShutdown)
-	AtExit(s.scriptsShutdown)
+	AtExit(s.shutdown)
 	if opts.Bench != nil {
 		opts.Bench.window = w
 	}
@@ -618,7 +621,13 @@ func Run(w *app.Window, opts Options) error {
 			if t, ok := ts.Want(s.windowTitle()); ok {
 				w.Option(app.Title(t))
 			}
+			if opts.Bench != nil {
+				opts.Bench.beforeHandoff()
+			}
 			e.Frame(gtx.Ops)
+			if opts.Bench != nil {
+				opts.Bench.afterHandoff()
+			}
 			if smoke != nil {
 				smoke.write(s.smokeReport())
 			}
@@ -673,6 +682,7 @@ func (s *state) add(d *document.Document) *openDoc {
 	od.onFree = func() { s.closeGit(od); od.hDisk = nil }
 	s.histTrack(od)
 	s.extTrack(od)
+	d.Buf.SetOnTrim(func() { s.status = s.tr.T("status_undo_trimmed") })
 	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e); s.shiftBookmarks(od, e) })
 	s.docs = append(s.docs, od)
 	return od

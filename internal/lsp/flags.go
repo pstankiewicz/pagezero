@@ -1,6 +1,8 @@
 package lsp
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,7 +11,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Compiler names understood by Toolchain.Kind; they are the IDs of the C
@@ -162,6 +166,61 @@ func CacheDir() (string, error) {
 		return "", err
 	}
 	return filepath.Join(d, "pagezero", "clangd"), nil
+}
+
+// ProjectCacheDir returns the folder for the compile database of the project
+// at root, inside CacheDir and keyed by a hash of the root: two IDE windows on
+// two projects must not overwrite each other's compile_commands.json. Without
+// a root (no project) the folder is keyed by the process.
+func ProjectCacheDir(root string) (string, error) {
+	base, err := CacheDir()
+	if err != nil {
+		return "", err
+	}
+	key := "pid-" + strconv.Itoa(os.Getpid())
+	if root != "" {
+		sum := sha256.Sum256([]byte(filepath.Clean(root)))
+		key = "p-" + hex.EncodeToString(sum[:8])
+	}
+	return filepath.Join(base, key), nil
+}
+
+// maxPruneEntries bounds how many entries PruneCacheDirs looks at.
+const maxPruneEntries = 500
+
+// PruneCacheDirs removes the project folders of CacheDir (the ones
+// ProjectCacheDir makes) that nothing has written to for maxAge, except keep,
+// and the compile_commands.json an older version left in CacheDir itself. At
+// most maxPruneEntries entries are looked at.
+func PruneCacheDirs(keep string, maxAge time.Duration) {
+	base, err := CacheDir()
+	if err != nil {
+		return
+	}
+	pruneDirs(base, keep, maxAge)
+}
+
+func pruneDirs(base, keep string, maxAge time.Duration) {
+	_ = os.Remove(filepath.Join(base, "compile_commands.json"))
+	f, err := os.Open(base)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	ents, _ := f.ReadDir(maxPruneEntries)
+	for _, e := range ents {
+		name := e.Name()
+		if !e.IsDir() || !(strings.HasPrefix(name, "p-") || strings.HasPrefix(name, "pid-")) {
+			continue
+		}
+		path := filepath.Join(base, name)
+		if path == keep {
+			continue
+		}
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > maxAge {
+			_ = os.RemoveAll(path)
+		}
+	}
 }
 
 // WriteCompileCommands writes compile_commands.json for cmds into dir

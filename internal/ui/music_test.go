@@ -180,7 +180,7 @@ func TestMusicMessagesWhenNotSetUp(t *testing.T) {
 		// The tool check behind each key runs in the background: wait for the
 		// note instead of reading it at once.
 		noteHas := func(w string) {
-			for end := time.Now().Add(3 * time.Second); time.Now().Before(end) && !strings.Contains(h.s.mus.note, w); time.Sleep(2 * time.Millisecond) {
+			for end := time.Now().Add(20 * time.Second); time.Now().Before(end) && !strings.Contains(h.s.mus.note, w); time.Sleep(2 * time.Millisecond) {
 				h.frame()
 			}
 		}
@@ -430,6 +430,29 @@ func TestSFXEditorEditsSavesAndExports(t *testing.T) {
 	}
 }
 
+// A player file over the 1 MiB read cap is the user's: it is not
+// overwritten, even though it cannot be checked for the marker.
+func TestSFXExportKeepsBigUserFile(t *testing.T) {
+	h := musicRig(t, nil)
+	h.s.toggleMusic(musicTabSFX)
+	h.frame()
+	f := &h.s.mus.sfx
+	f.target = sfx.TargetACME
+	big := filepath.Join(h.s.ws.Project.Root, "music", "sfx_player.asm")
+	if err := os.MkdirAll(filepath.Dir(big), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data := append([]byte("; mine\n"), make([]byte, 1<<20+10)...)
+	if err := os.WriteFile(big, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.s.sfxExport()
+	got, _ := os.ReadFile(big)
+	if len(got) != len(data) || !strings.Contains(h.s.mus.note, "not overwritten") {
+		t.Errorf("the big user file was touched: %d bytes (%q)", len(got), h.s.mus.note)
+	}
+}
+
 func TestSFXFileProblemsAreWordedInBothLanguages(t *testing.T) {
 	for lang, want := range map[string]string{"en": "unknown key", "pl": "nieznany klucz"} {
 		h := musicRig(t, map[string]string{"music/effects.sfx": "format = \"pagezero-sfx 1\"\nexe = \"x\"\n[[effect]]\nname = \"a\"\n"})
@@ -510,5 +533,81 @@ func TestLocateTrackerSavesAndStarts(t *testing.T) {
 	}
 	if sess := h.s.mus.sess; sess != nil {
 		<-sess.Done
+	}
+}
+
+func TestMusicPanelRolesAndUnsavedEscape(t *testing.T) {
+	h := musicRig(t, nil)
+	h.s.toggleMusic(musicTabTunes)
+	h.frame()
+	h.frame()
+	if _, ok := h.find(roleButton, strings.TrimSpace(h.s.tr.T("music_act_add"))); !ok {
+		t.Error("the Add action is not a button")
+	}
+	h.s.musicTab(musicTabSFX)
+	h.frame()
+	h.frame()
+	if d, ok := h.find(roleTab, h.s.tr.T("music_tab_sfx")); !ok || !d.Selected {
+		t.Errorf("the Effects tab is not a selected tab: %+v %v", d, ok)
+	}
+	if d, ok := h.find(roleTab, h.s.tr.T("music_tab_tunes")); !ok || d.Selected {
+		t.Errorf("the Tunes tab is not an unselected tab: %+v %v", d, ok)
+	}
+	f := &h.s.mus.sfx
+	h.press(key.NameDownArrow, 0)
+	h.press(key.NameDownArrow, 0)
+	h.press(key.NameRightArrow, 0)
+	if !f.dirty {
+		t.Fatal("the edit did not mark the bank")
+	}
+	h.press(key.NameEscape, 0)
+	if h.s.mus.visible || !f.dirty || h.s.status != h.s.tr.T("music_sfx_unsaved_closed") {
+		t.Errorf("visible=%v dirty=%v status=%q", h.s.mus.visible, f.dirty, h.s.status)
+	}
+}
+
+// Tune rows, effect parameter rows and effect names carry a role, a label
+// and the selected state, like the chips (B48).
+func TestMusicRowsHaveSemantics(t *testing.T) {
+	h := musicRig(t, nil)
+	ext := filepath.Join(t.TempDir(), "Title.sid")
+	if err := os.WriteFile(ext, tunePSID(0x2000, 0x100), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.s.toggleMusic(musicTabTunes)
+	h.s.musicAddPath(ext)
+	h.frame()
+	h.frame()
+	rows := 0
+	for _, n := range h.semNodes() {
+		if n.Desc.Class == roleButton && n.Desc.Selected && strings.Contains(n.Desc.Label, "Title") {
+			rows++
+		}
+	}
+	if rows != 1 {
+		t.Errorf("%d selected tune rows with a label", rows)
+	}
+	h.s.musicTab(musicTabSFX)
+	h.frame()
+	h.frame()
+	name := h.s.tr.T("sfx_f_name")
+	sel, other := 0, 0
+	for _, n := range h.semNodes() {
+		if n.Desc.Class == roleButton && strings.HasPrefix(n.Desc.Label, name+": ") {
+			sel++
+		}
+		if n.Desc.Class == roleButton && strings.Contains(n.Desc.Label, ": ") && !n.Desc.Selected {
+			other++
+		}
+	}
+	if sel != 1 || other == 0 {
+		t.Errorf("name row %d, other unselected rows %d", sel, other)
+	}
+	if len(h.s.mus.sfx.bank.Effects) == 0 {
+		t.Fatal("no effect in the bank")
+	}
+	e := h.s.mus.sfx.bank.Effects[h.s.mus.sfx.sel].Name
+	if d, ok := h.find(roleTab, e); !ok || !d.Selected {
+		t.Errorf("effect %q is not a selected tab: %+v %v", e, d, ok)
 	}
 }

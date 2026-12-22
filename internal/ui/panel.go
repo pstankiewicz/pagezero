@@ -43,6 +43,15 @@ type panelText struct {
 	Message func(problems.Problem) string
 	// Tool returns the tag of a problem (the tool, or the assistant's group).
 	Tool func(problems.Problem) string
+	// Display returns the problem as shown: its column in characters, not bytes.
+	Display func(problems.Problem) problems.Problem
+}
+
+func (tx panelText) display(d problems.Problem) problems.Problem {
+	if tx.Display == nil {
+		return d
+	}
+	return tx.Display(d)
 }
 
 // problemMessage translates the problems PageZero reports about missing
@@ -175,7 +184,7 @@ func (s *state) toggleTip(gtx layout.Context, size image.Point) {
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
 		return
 	}
-	s.tooltip(gtx, image.Rect(p.filterX, 0, size.X, p.headerH), s.cmdTitle(ide.CmdProblemsTestsOnly), s.shortcut(ide.CmdProblemsTestsOnly), true)
+	s.tooltip(gtx, image.Rect(p.filterX, 0, size.X, p.headerH), s.cmdTitle(ide.CmdProblemsTestsOnly), testsOnlyKeys(s.shortcut(ide.CmdProblemsTestsOnly)), true)
 }
 
 func (s *state) panelText() panelText {
@@ -193,6 +202,7 @@ func (s *state) panelText() panelText {
 		Info:        s.tr.T("severity_info"),
 		Message:     s.problemMessage,
 		Tool:        s.problemTool,
+		Display:     s.displayProblem,
 	}
 }
 
@@ -215,6 +225,7 @@ func (p *problemsPanel) filters() []event.Filter {
 		key.Filter{Focus: p, Name: key.NameEscape},
 		key.Filter{Focus: p, Name: ".", Required: key.ModShortcut},
 		key.Filter{Focus: p, Name: "C", Required: key.ModShortcut},
+		key.Filter{Focus: p, Name: "T"},
 	}
 }
 
@@ -253,6 +264,9 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 				p.fixReq = true
 			case "C":
 				p.copyReq = true
+			case "T":
+				toggleTestsOnly(l)
+				p.reset()
 			}
 			p.reveal(l.Selected())
 		case pointer.Event:
@@ -385,7 +399,7 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 		if idx == l.Selected() {
 			mc = tok().OnSelection(mc)
 		}
-		label(sevW, y, size.X-sevW-pad, rowText(d, tx.Message, tx.Tool), mc)
+		label(sevW, y, size.X-sevW-pad, rowText(tx.display(d), tx.Message, tx.Tool), mc)
 	}
 	return layout.Dimensions{Size: size}
 }
@@ -418,6 +432,15 @@ func rowText(d problems.Problem, message, toolOf func(problems.Problem) string) 
 
 // isTestProblem says a problem is the result of a 6502 test or a game test.
 func isTestProblem(d problems.Problem) bool { return d.Tool == "6502 test" || d.Tool == "game test" }
+
+// testsOnlyKeys is the key text of the Tests only tooltip: the command's
+// shortcut, when it has one, and T, the key inside the panel.
+func testsOnlyKeys(shortcut string) string {
+	if shortcut == "" {
+		return "T"
+	}
+	return shortcut + ", T"
+}
 
 // toggleTestsOnly switches the list between all problems and test results.
 func toggleTestsOnly(l *problems.List) {
@@ -490,7 +513,7 @@ func (s *state) panelCopy(all bool) {
 	if all {
 		var b strings.Builder
 		for i := 0; i < s.probs.Len(); i++ {
-			b.WriteString(rowText(s.probs.At(i), s.problemMessage, s.problemTool))
+			b.WriteString(rowText(s.displayProblem(s.probs.At(i)), s.problemMessage, s.problemTool))
 			b.WriteByte('\n')
 			n++
 		}

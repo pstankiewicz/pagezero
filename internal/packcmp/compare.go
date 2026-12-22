@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pagezero/internal/build"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
 )
@@ -88,7 +89,7 @@ const maxDetail = 200
 // the number done, the total and the ID. A cancelled ctx ends it early with
 // ctx's error and the rows made so far.
 func Compare(ctx context.Context, in Input, progress func(done, total int, id string)) ([]Row, error) {
-	orig, err := os.ReadFile(in.Program)
+	orig, err := fsutil.ReadRegular(in.Program)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +149,7 @@ func one(ctx context.Context, in Input, dir, id string, orig []byte) (Row, error
 		}
 		return row, nil
 	}
-	packed, err := os.ReadFile(out)
+	packed, err := fsutil.ReadRegular(out)
 	if err != nil {
 		row.Status, row.Detail = Failed, clip(err.Error())
 		return row, nil

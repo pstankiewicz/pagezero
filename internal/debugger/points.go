@@ -565,23 +565,44 @@ func (s *Session) Points() []Point {
 	return out
 }
 
+// forgetInstalledLocked drops every checkpoint number the session knows
+// (they belong to a VICE that is gone) and marks every point not installed.
+// What is wanted stays: the interrupt stops, the BASIC error stop (with no
+// number) and the write count (with its counts so far), so that reinstallAll
+// can set them again. It is idempotent. The caller holds mu.
+func (s *Session) forgetInstalledLocked() {
+	s.cps = map[uint32]cpOwner{}
+	for _, p := range s.points {
+		p.nums, p.installed = nil, false
+	}
+	s.startCP = 0
+	s.op = nil
+	s.irq = interruptState{want: s.irq.want}
+	if s.basicErr != nil {
+		s.basicErr = &basicErrState{}
+	}
+	if wc := s.wc; wc != nil {
+		for i := range wc.nums {
+			wc.nums[i] = 0
+			wc.base[i] += wc.last[i]
+			wc.last[i] = 0
+		}
+	}
+}
+
 // reinstallAll sets every checkpoint of the session again (after a new VICE
 // has been attached; checkpoint numbers start from scratch there). The caller
 // holds opMu and the CPU is halted.
 func (s *Session) reinstallAll(ctx context.Context, c *binmon.Client) {
 	s.mu.Lock()
-	s.cps = map[uint32]cpOwner{}
+	s.forgetInstalledLocked()
 	pts := make([]*point, 0, len(s.points))
 	for _, p := range s.points {
-		p.nums, p.installed = nil, false
 		pts = append(pts, p)
 	}
 	startWait := s.startWait
-	s.startCP = 0
-	s.op = nil
 	irq := s.irq
 	be := s.basicErr
-	s.irq = interruptState{want: irq.want}
 	s.basicErr = nil
 	s.mu.Unlock()
 	sort.Slice(pts, func(i, j int) bool { return pts[i].ID < pts[j].ID })

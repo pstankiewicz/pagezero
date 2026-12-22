@@ -1,10 +1,10 @@
 package ui
 
 import (
-	"os"
 	"strings"
 
 	pzbuild "pagezero/internal/build"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/gfx/source"
 	"pagezero/internal/gutter"
 	"pagezero/internal/problems"
@@ -61,7 +61,7 @@ func (s *state) runLint() {
 			s.status = s.tr.T("lint_build_first")
 			return
 		}
-		prg, err := os.ReadFile(res.Output)
+		prg, err := fsutil.ReadRegular(res.Output)
 		if err != nil || len(prg) > 0x10002 {
 			s.status = s.tr.T("lint_build_first")
 			return

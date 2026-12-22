@@ -336,3 +336,53 @@ func TestParseCompletionShapes(t *testing.T) {
 		t.Fatalf("%d items", len(got))
 	}
 }
+
+// C47-P5: the diagnostics of a server that is restarting, failed or gone are
+// dropped and DiagSeq grows, so the squiggles and the Problems rows go away.
+func TestManagerDropsDiagnosticsWhenServerIsGone(t *testing.T) {
+	for _, st := range []State{StateRestarting, StateFailed, StateIdle} {
+		tm := newMgr(t, "ok", nil)
+		path := cpath(t, "a.c")
+		tm.Open(path, "int BAD;\n")
+		tm.waitFor("diagnostics", func() bool { return len(tm.Diagnostics(path)) == 1 })
+		seq := tm.DiagSeq()
+		tm.mu.Lock()
+		tm.setStatusWhy(st, ReasonStopped, "x")
+		tm.mu.Unlock()
+		if n := len(tm.Diagnostics(path)); n != 0 {
+			t.Errorf("state %v: %d diagnostics kept", st, n)
+		}
+		if tm.DiagSeq() == seq {
+			t.Errorf("state %v: DiagSeq did not grow", st)
+		}
+	}
+}
+
+// C47-P3: the status carries a short reason code next to the raw detail.
+func TestManagerReasonCodes(t *testing.T) {
+	tm := newMgr(t, "ok,crash", func(c *Config) { c.Backoff = 300 * time.Millisecond; c.MaxBackoff = time.Second })
+	tm.Open(cpath(t, "a.c"), "int x;\n")
+	tm.waitState(StateRestarting)
+	if r := tm.Status().Reason; r != ReasonStopped {
+		t.Fatalf("crash reason %q", r)
+	}
+	tm.waitState(StateReady)
+	if r := tm.Status().Reason; r != ReasonNone {
+		t.Fatalf("ready reason %q", r)
+	}
+	tm2 := newMgr(t, "ok", func(c *Config) {
+		c.MaxFailures = 2
+		c.Launch = func() (Server, error) { return nil, os.ErrNotExist }
+	})
+	tm2.Open(cpath(t, "a.c"), "x")
+	tm2.waitState(StateFailed)
+	if r := tm2.Status().Reason; r != ReasonCannotRun {
+		t.Fatalf("start reason %q", r)
+	}
+	tm3 := newMgr(t, "silent", func(c *Config) { c.RequestTimeout = 100 * time.Millisecond; c.MaxFailures = 2 })
+	tm3.Open(cpath(t, "a.c"), "x")
+	tm3.waitState(StateFailed)
+	if r := tm3.Status().Reason; r != ReasonNoAnswer && r != ReasonInitFailed {
+		t.Fatalf("silent reason %q", r)
+	}
+}

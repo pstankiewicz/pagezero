@@ -155,8 +155,9 @@ func TestMemEditFailedWriteIsReported(t *testing.T) {
 	if got := r.s.dbgStatus.Err; got != "write $0802: monitor gone" {
 		t.Fatalf("status %q", got)
 	}
-	if r.s.dbgMessage() != r.s.dbgStatus.Err {
-		t.Fatal("the dock does not show the error")
+	// The dock shows a translated sentence around the debugger's text (A47-P1).
+	if msg := r.s.dbgMessage(); msg != r.s.tr.TF("dbgerr_other", map[string]any{"Detail": r.s.dbgStatus.Err}) || !strings.Contains(msg, "monitor gone") {
+		t.Fatalf("the dock does not show the error: %q", msg)
 	}
 }
 

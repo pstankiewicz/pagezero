@@ -165,6 +165,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	if slices.Contains(ide.MacroCommands, c) {
 		return gate(s.macroReason(c) == "", whyGeneric)
 	}
+	if c == ide.CmdLSPRestart {
+		return gate(s.lspRestartReason() == "", whyFile)
+	}
 	if s.gt.rec != nil && startsJob(c) {
 		return false, whyRecording
 	}
@@ -220,6 +223,13 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(s.cfg != nil, whyGeneric)
 	case ide.CmdRestartProgram:
 		return gate(hasProject, whyProject)
+	case ide.CmdSnapshotRename, ide.CmdSnapshotNote, ide.CmdSnapshotDelete:
+		_, ok := s.selectedSnapshot()
+		return gate(ok, whyGeneric)
+	case ide.CmdFocusDock:
+		return gate(s.dbg != nil, whySession)
+	case ide.CmdFocusEditor:
+		return true, ""
 	case ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdSnapshotSave, ide.CmdSnapshotRestore:
 		return gate(s.ctl.SessionRunning(), whySession)
 	case ide.CmdProfileClear, ide.CmdProfileCopyCSV:
@@ -488,7 +498,7 @@ func (s *state) initMenu() {
 			subm := func(label string, cs ...ide.Command) []menuItem {
 				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
 			}
-			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar), sepItem,
+			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar, ide.CmdFocusDock, ide.CmdFocusEditor), sepItem,
 				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdViewBookmarks, ide.CmdViewVarsMap, ide.CmdViewFlow, ide.CmdFlowRefresh, ide.CmdViewScratchpad, ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols, ide.CmdToggleHelp),
 				subm(s.tr.T("menu_view_split"), ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup),
 				subm(s.tr.T("menu_view_editor"), ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewFoldComments, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewStickyScroll, ide.CmdViewBreadcrumbs),
@@ -537,7 +547,7 @@ func (s *state) initMenu() {
 				sub(s.tr.T("menu_debug_drive"), ide.CmdDriveCodeToggle, ide.CmdDebugSwitchTarget),
 				sub(s.tr.T("menu_debug_reverse"), ide.CmdUndoLastStep, ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList),
 				sub(s.tr.T("menu_debug_stop_on"), ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI),
-				sub(s.tr.T("menu_debug_snapshots"), ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList),
+				sub(s.tr.T("menu_debug_snapshots"), ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList, ide.CmdSnapshotRename, ide.CmdSnapshotNote, ide.CmdSnapshotDelete),
 				sub(s.tr.T("menu_debug_stopwatch"), ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel),
 				sub(s.tr.T("menu_debug_profiler"), ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV),
 				sub(s.tr.T("menu_debug_frame"), ide.CmdCaptureFrame, ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear, ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear, ide.CmdDebugFrameXray, ide.CmdXrayRefresh),
@@ -563,7 +573,7 @@ func (s *state) initMenu() {
 		{s.tr.T("menu_tools"), func() []menuItem {
 			return join(cmds(ide.CmdToolsWindow), sepItem, cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc), sepItem,
 				cmds(ide.CmdToolHex, ide.CmdToolDisasm), sepItem,
-				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
+				cmds(ide.CmdToolLint, ide.CmdToolLintClear, ide.CmdLSPRestart), sepItem,
 				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,
 				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxNew, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
 				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdToolAnimTable, ide.CmdToolMux, ide.CmdGfxD018, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportAsm, ide.CmdGfxExportBins, ide.CmdGfxInsertBinary), sepItem,

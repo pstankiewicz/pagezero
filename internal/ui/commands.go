@@ -40,6 +40,7 @@ func (s *state) registerCommands() {
 	s.hardwareCommands()
 	s.disp.On(ide.CmdToggleProblems, s.toggleProblems)
 	s.disp.On(ide.CmdProblemsTestsOnly, s.toggleTestsOnly)
+	s.disp.On(ide.CmdLSPRestart, s.lspRestart)
 	s.disp.On(ide.CmdTogglePreview, s.togglePreview)
 	s.disp.On(ide.CmdPreviewOptimize, s.previewOptMenu)
 	s.disp.On(ide.CmdNextProblem, func() { s.stepProblem(true) })
@@ -69,6 +70,9 @@ func (s *state) discover(arg string) {
 func (s *state) poll() {
 	s.pollPack()
 	s.pollXT()
+	if s.histPeek().TakeDamaged() {
+		s.notify(notice{kind: toastWarning, key: "hist-damaged", text: s.tr.T("hist_damaged_toast")})
+	}
 	if s.wsCh != nil {
 		select {
 		case ws := <-s.wsCh:
@@ -102,6 +106,7 @@ func (s *state) poll() {
 	if st.DiagSeq != s.diagSeq {
 		s.diagSeq = st.DiagSeq
 		s.probs.Set(st.Diagnostics)
+		s.probCols = nil
 		if st.Kind == ide.KindBuildFailed && s.probs.Filtered() {
 			s.probs.SetFilter(nil) // a failed build must not hide its errors
 		}
@@ -118,7 +123,9 @@ func (s *state) poll() {
 			s.stepProblem(true) // the caret goes to the first error
 		}
 	}
-	s.status = s.describe(st)
+	if txt := s.describe(st); !s.sameDebugText(st, txt) {
+		s.status = txt
+	}
 	if s.oneShotNote != "" {
 		s.status, s.oneShotNote = s.oneShotNote, ""
 	}
@@ -134,7 +141,7 @@ func (s *state) poll() {
 	s.buildToast(st)
 	s.runtimePoll(st)
 	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
-		s.askTrustToBuild(errors.Is(st.Err, pzbuild.ErrNeedsTrustTRSE))
+		s.askTrustToBuild(errors.Is(st.Err, pzbuild.ErrNeedsTrustTRSE), errors.Is(st.Err, pzbuild.ErrNeedsTrustProg8))
 	}
 }
 
@@ -437,6 +444,24 @@ func (s *state) describe(st ide.Status) string {
 		if errors.Is(st.Err, ide.ErrMEGA65MonitorLost) {
 			return s.tr.T("status_mega65_monitor_lost")
 		}
+		if errors.Is(st.Err, ide.ErrVICEMonitorLost) {
+			return s.tr.T("status_vice_monitor_lost")
+		}
+		// A failure after the build is not a build error (audit 48, A48-P7).
+		var nd *ide.NoDebugError
+		if errors.As(st.Err, &nd) {
+			data := s.runKeys()
+			data["Name"] = nd.Name
+			return s.tr.TF("status_no_debug", data)
+		}
+		var se *ide.SettingsError
+		if errors.As(st.Err, &se) {
+			return s.tr.TF("status_settings_error", map[string]any{"Path": se.Path, "Err": firstLine(se.Err)})
+		}
+		var re *ide.RunError
+		if errors.As(st.Err, &re) {
+			return s.tr.TF("status_run_error", map[string]any{"Err": s.viceErrText(re.Err)})
+		}
 		return s.tr.TF("status_build_error", map[string]any{"Err": s.compilerErrLine(st.Err)})
 	case ide.KindLaunching:
 		if st.MEGA65 {
@@ -493,6 +518,9 @@ func (s *state) describe(st ide.Status) string {
 		}
 		if st.X16 {
 			return s.tr.TF("status_x16_failed", map[string]any{"Err": firstLine(st.Err)})
+		}
+		if txt, ok := s.viceStartText(st.Err); ok {
+			return txt
 		}
 		return s.tr.TF("status_vice_failed", map[string]any{"Err": firstLine(st.Err)})
 	case ide.KindSending:
@@ -553,6 +581,8 @@ func (s *state) describe(st ide.Status) string {
 				return s.tr.TF("status_mega65_not_prg", data)
 			}
 			return s.tr.TF("status_x16_not_prg", data)
+		case ide.C64OnlyComma:
+			return s.tr.T("status_x16_comma")
 		case ide.C64OnlyOpenROMs:
 			return s.tr.T("status_mega65_openroms")
 		case ide.C64OnlyMEGA65Net:
@@ -891,4 +921,19 @@ func (s *state) runningText(st ide.Status) string {
 		return s.tr.T("status_no_start")
 	}
 	return s.tr.T("status_running")
+}
+
+// sameDebugText reports a status event of a running debug session that says
+// what the last one did ("Debugging: running." again, from a late state
+// event). It must not wipe the message a command put in the status bar in
+// between, such as "There is no snapshot yet." (docs/ux-principles.md: a
+// message stays until something new has to be said).
+func (s *state) sameDebugText(st ide.Status, txt string) bool {
+	if !st.Debug.Active || st.Kind != ide.KindRunning {
+		s.lastDescribed = ""
+		return false
+	}
+	same := txt == s.lastDescribed
+	s.lastDescribed = txt
+	return same
 }

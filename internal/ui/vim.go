@@ -21,6 +21,7 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/editor/vim"
 	"pagezero/internal/format"
+	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/localhist"
@@ -559,7 +560,7 @@ func readFileCapped(path string) ([]byte, error) {
 	if st.Size() > maxVimReload {
 		return nil, errors.New("file too large")
 	}
-	return os.ReadFile(path)
+	return fsutil.ReadRegular(path)
 }
 
 // vimWrite is ":w name": the text goes to another file and the document

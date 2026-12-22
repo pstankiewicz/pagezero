@@ -111,7 +111,7 @@ Every release has a `SHA256SUMS` file.
 | --- | --- |
 | macOS 13+ (Apple silicon and Intel) | `pagezero-X.Y.Z-macos-universal.dmg` |
 | Windows 10+ (amd64, arm64) | `pagezero-X.Y.Z-windows-<arch>.zip` (unzip and run) or `pagezero-X.Y.Z-windows-<arch>-setup.exe` (per-user installer, no administrator rights) |
-| Linux (amd64, arm64) | `pagezero-X.Y.Z-linux-<arch>.tar.gz`, `pagezero_X.Y.Z_<arch>.deb` (Debian, Ubuntu) or an AppImage |
+| Linux (amd64, arm64) | `pagezero-X.Y.Z-linux-<arch>.tar.gz`, `pagezero_X.Y.Z_<arch>.deb` (Debian, Ubuntu) or an AppImage (`pagezero-X.Y.Z-linux-x86_64.AppImage`, `pagezero-X.Y.Z-linux-aarch64.AppImage`) |
 
 ## Install and first run
 
@@ -127,7 +127,7 @@ Windows warn on the first start. That is expected.
   info**, then **Run anyway**.
 - **Linux**: `tar xzf` and run `./pagezero`, or
   `sudo apt install ./pagezero_X.Y.Z_amd64.deb`, or `chmod +x` the AppImage
-  and run it.
+  and run it (with no FUSE, run it with `--appimage-extract-and-run`).
 
 Then install VICE (below) and follow
 [A first session](docs/manual.md#4-a-first-session) in the manual. Step by
@@ -193,12 +193,17 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.5.0** (2026-12-19); see the
-[changelog](CHANGELOG.md). 1.5 opens the IDE to other tools and adds new ways to
-look at your code: a command line and an agent interface, bookmarks, snippets,
-macros and local history, Frame X-ray, Flow and Record Animation for debugging,
-more packers, Spindle trackmo builds, a zero page allocator, and sending
-programs to real hardware. See [New in 1.5](#new-in-15).
+Version **1.6.0** (2026-12-22); see the
+[changelog](CHANGELOG.md). 1.6 is a reliability release after twelve broad
+audits of 1.5: git staging keeps files byte for byte, special files never hang
+the window, undo has memory limits in every editor, VICE and other emulator
+sessions end cleanly, large or unusual source files stay fast, the agent
+interface refuses risky writes, and more messages are translated. 1.5 opened
+the IDE to other tools and added new ways to look at your code: a command line
+and an agent interface, bookmarks, snippets, macros and local history, Frame
+X-ray, Flow and Record Animation for debugging, more packers, Spindle trackmo
+builds, a zero page allocator, and sending programs to real hardware. See
+[New in 1.5](#new-in-15).
 Not done yet: Apple notarization and
 Windows code signing. The Windows Recycle Bin undo, the volume trash on a second drive, the Linux Ctrl+Alt keys and the
 Ctrl+Tab switcher on Windows and Linux were not tried on real systems. The manual's last section,

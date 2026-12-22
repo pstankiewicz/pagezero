@@ -67,6 +67,7 @@ const dockRowsDefault = 11
 type zone struct {
 	r    image.Rectangle
 	act  func()
+	del  func()            // the Delete key on a list row
 	menu func() []menuItem // the items of a right-click, when it has any
 	kind zoneKind
 	arg  int
@@ -102,6 +103,12 @@ type debugUI struct {
 	// btnRects are the buttons drawn in the last frame (dock coordinates).
 	btnRects []image.Rectangle
 	tag      struct{}
+	// focusReq asks for the keyboard in the dock until it has it (a command
+	// opened the panel); Escape gives it back to the editor.
+	focusReq bool
+	// focusTries counts the frames focusReq has asked, so a request that is
+	// never granted ends.
+	focusTries int
 
 	top     [numTabs]int // first row shown per tab
 	histSeq uint64       // the stop the history tab was scrolled for
@@ -248,13 +255,15 @@ func (d *debugUI) take() *ide.Snapshot {
 
 // dockPainter draws text on the dock's grid.
 type dockPainter struct {
-	gtx  layout.Context
-	th   *material.Theme
-	d    *debugUI
-	size unit.Sp
-	org  image.Point     // the origin of the area being drawn, in dock coordinates
-	maxW int             // the width of the area being drawn; 0 means no limit
-	lit  image.Rectangle // the selected list row, in the area's coordinates
+	gtx   layout.Context
+	th    *material.Theme
+	d     *debugUI
+	size  unit.Sp
+	org   image.Point     // the origin of the area being drawn, in dock coordinates
+	maxW  int             // the width of the area being drawn; 0 means no limit
+	lit   image.Rectangle // the selected list row, in the area's coordinates
+	lit2  image.Rectangle // a second row with the selection colour
+	litPC image.Rectangle // the row of the program counter (PCRow fill)
 }
 
 // at returns a painter for a sub-area of the dock whose top left is org.
@@ -292,8 +301,10 @@ func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 	if textSpy != nil {
 		textSpy(s)
 	}
-	if y >= p.lit.Min.Y && y < p.lit.Max.Y {
+	if y >= p.lit.Min.Y && y < p.lit.Max.Y || y >= p.lit2.Min.Y && y < p.lit2.Max.Y {
 		c = tok().OnSelection(c) // text on the selected row keeps its contrast
+	} else if y >= p.litPC.Min.Y && y < p.litPC.Max.Y {
+		c = tok().OnPCRow(c)
 	}
 	lb := material.Label(p.th, p.size, s)
 	lb.Color, lb.MaxLines = c, 1
@@ -380,6 +391,10 @@ func (d *debugUI) winOrg(s *state) image.Point {
 	return image.Pt(s.mainOrg.X, s.toasts.gridBottom+d.winMid)
 }
 
+// focusTriesMax is how many frames a request for the keyboard asks before it
+// gives up.
+const focusTriesMax = 8
+
 // handle processes the pointer input of the last frame, and h, j, k and l
 // of the Vim mode.
 func (d *debugUI) handle(gtx layout.Context, s *state) {
@@ -390,13 +405,55 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 	fs := []event.Filter{
 		pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
-	if d.hjkl || d.tab == tabMemory || d.listTab() || d.tab == tabTimeline {
-		fs = append(fs, key.FocusFilter{Target: &d.tag})
+	// Every tab can hold the keyboard (a panel command moves it here); Escape
+	// and Tab give it back to the editor (ux-principles 6.1, 6.2).
+	fs = append(fs, key.FocusFilter{Target: &d.tag},
+		key.Filter{Focus: &d.tag, Name: key.NameEscape},
+		key.Filter{Focus: &d.tag, Name: key.NameTab, Optional: key.ModShift})
+	if d.tab == tabSnapshots {
+		fs = append(fs,
+			key.Filter{Focus: &d.tag, Name: key.NameF2, Optional: key.ModShift},
+			key.Filter{Focus: &d.tag, Name: key.NameDeleteForward},
+			key.Filter{Focus: &d.tag, Name: key.NameDeleteBackward})
 	}
-	if d.listTab() {
-		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter} {
+	if d.focusReq {
+		// A tag can only be given the focus once it has been seen with a
+		// filter in a frame, so it is asked for until it has it, for a few
+		// frames at most.
+		d.focusTries++
+		if gtx.Focused(&d.tag) || d.focusTries > focusTriesMax {
+			d.focusReq, d.focusTries = false, 0
+		} else {
+			gtx.Execute(key.FocusCmd{Tag: &d.tag})
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	if d.listTab() || d.tab == tabSnapshots {
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter,
+			key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
 			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
 		}
+	}
+	// The keys of single tabs: Space acts like Enter where Enter toggles,
+	// Delete removes a point or a watch, M marks a disassembly row.
+	switch d.tab {
+	case tabPoints, tabIO:
+		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameSpace})
+	case tabSID, tabGfx:
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	case tabRegs:
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow,
+			key.NameHome, key.NameEnd, key.NameReturn, key.NameEnter, key.NameSpace} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	}
+	switch d.tab {
+	case tabPoints, tabWatch, tabVariables:
+		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameDeleteForward}, key.Filter{Focus: &d.tag, Name: key.NameDeleteBackward})
+	case tabDisasm:
+		fs = append(fs, key.Filter{Focus: &d.tag, Name: "M"})
 	}
 	if d.tab == tabTimeline {
 		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter} {
@@ -419,8 +476,32 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			return
 		}
 		if ke, ok := ev.(key.Event); ok {
+			if ke.State == key.Press && (ke.Name == key.NameEscape || ke.Name == key.NameTab) {
+				s.focus = true
+				gtx.Execute(op.InvalidateCmd{})
+				continue
+			}
+			if ke.State == key.Press && d.tab == tabSnapshots && s.snapshotKey(ke) {
+				gtx.Execute(op.InvalidateCmd{})
+				continue
+			}
 			if ke.State == key.Press {
-				if d.listTab() && d.listKey(ke.Name) {
+				if (d.tab == tabSID || d.tab == tabGfx) && d.scrollKey(ke.Name) {
+					gtx.Execute(op.InvalidateCmd{})
+					continue
+				}
+				if d.tab == tabRegs && s.regsKey(ke.Name) {
+					gtx.Execute(op.InvalidateCmd{})
+					continue
+				}
+				if d.tab == tabDisasm && s.disasmKey(ke.Name) {
+					gtx.Execute(op.InvalidateCmd{})
+					continue
+				}
+				if ke.Name == key.NameSpace && (d.tab == tabPoints || d.tab == tabIO) {
+					ke.Name = key.NameReturn
+				}
+				if (d.listTab() || d.tab == tabSnapshots) && d.listKey(ke.Name) {
 					gtx.Execute(op.InvalidateCmd{})
 					continue
 				}
@@ -440,7 +521,7 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			continue
 		}
 		pos := pe.Position.Round()
-		if pe.Kind == pointer.Press && (d.hjkl || d.listTab() || d.tab == tabTimeline || d.tab == tabMemory && !pos.In(d.addr.rect)) {
+		if pe.Kind == pointer.Press && (d.hjkl || d.listTab() || d.tab == tabRegs || d.tab == tabSID || d.tab == tabGfx || d.tab == tabTimeline || d.tab == tabMemory && !pos.In(d.addr.rect)) {
 			gtx.Execute(key.FocusCmd{Tag: &d.tag})
 		}
 		switch pe.Kind {
@@ -664,6 +745,13 @@ func (s *state) layoutPrompt(pp *dockPainter, gtx layout.Context, y, width int) 
 	if !p.active {
 		if msg := s.dbgMessage(); msg != "" {
 			pp.text(gtx.Dp(8), y, width-gtx.Dp(16), msg, tok().TextSecondary)
+			if tip := s.dbgErrTip(msg); tip != "" {
+				// The sentence is shown; the debugger's own text is one
+				// hover away (and read out with the row).
+				r := image.Rect(0, y, width, y+d.rowH)
+				s.dockTip(pp, r.Add(pp.org), d.mouse.In(r.Add(pp.org)), tip)
+				semOnly(gtx, r.Add(pp.org), sem{label: msg, desc: tip})
+			}
 		}
 		return
 	}
@@ -699,12 +787,10 @@ func (s *state) layoutPrompt(pp *dockPainter, gtx layout.Context, y, width int) 
 	}
 	lw := (len([]rune(p.label)) + 1) * d.cw
 	pp.text(gtx.Dp(8), y, lw, p.label, tok().Accent)
-	g := gtx
-	g.Constraints = layout.Exact(image.Pt(max(width-lw-gtx.Dp(16), 10), d.rowH))
 	defer op.Offset(image.Pt(gtx.Dp(8)+lw, y)).Push(gtx.Ops).Pop()
 	ed := material.Editor(s.th, &p.ed, "")
 	ed.TextSize = 12
 	ed.Font = view.MonoFont
 	ed.Color = tok().Text
-	ed.Layout(g)
+	kit.LineEditor(gtx, s.th, ed, image.Rect(0, 0, max(width-lw-gtx.Dp(16), 10), d.rowH), 0)
 }

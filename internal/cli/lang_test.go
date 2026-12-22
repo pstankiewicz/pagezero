@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"pagezero/internal/testenv"
 	"strings"
 	"testing"
 )
@@ -9,7 +10,7 @@ import (
 // The texts must not depend on the language of the machine that runs the tests.
 func TestMain(m *testing.M) {
 	os.Setenv("LC_ALL", "en_US.UTF-8")
-	os.Exit(m.Run())
+	testenv.Exit(m.Run())
 }
 
 // With no [ui] language the command line follows the system language, as the

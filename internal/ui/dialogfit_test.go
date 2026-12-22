@@ -68,69 +68,75 @@ func TestDialogsFitTheMinimumWindow(t *testing.T) {
 	for _, size := range []image.Point{{windowMinWidthDp, windowMinHeightDp}, {windowWidthDp, windowHeightDp}} {
 		for _, lang := range []string{"en", "pl"} {
 			for _, toast := range []bool{false, true} {
-				for _, d := range dlgs {
-					h := d.rig(t)
-					tr, err := i18n.New(lang)
-					if err != nil {
-						t.Fatal(err)
-					}
-					h.s.tr = tr
-					h.size = size
-					if toast {
-						h.s.notify(notice{kind: toastError, text: "Ultimate failed: nothing accepted the connection at this address. Check the device.", acts: []toastAct{{label: "Test connection", act: func() {}, primary: true}}})
-					}
-					h.frame()
-					shell := map[string]bool{} // the buttons of the window under the dialog
-					for _, n := range h.semNodes() {
-						shell[n.Desc.Label+n.Desc.Bounds.String()] = true
-					}
-					d.open(h)
-					for range 10 {
+				for _, bar := range []bool{false, true} {
+					for _, d := range dlgs {
+						h := d.rig(t)
+						forceViceBar(h, bar)
+						tr, err := i18n.New(lang)
+						if err != nil {
+							t.Fatal(err)
+						}
+						h.s.tr = tr
+						h.size = size
+						if toast {
+							h.s.notify(notice{kind: toastError, text: "Ultimate failed: nothing accepted the connection at this address. Check the device.", acts: []toastAct{{label: "Test connection", act: func() {}, primary: true}}})
+						}
 						h.frame()
-					}
-					name := d.name + " " + lang + " " + size.String()
-					if toast {
-						name += " toast"
-					}
-					u := &h.s.toasts
-					box := u.dlgUsed
-					if box.Empty() {
-						t.Errorf("%s: no box", name)
-						continue
-					}
-					if !box.In(image.Rectangle{Max: size}) {
-						t.Errorf("%s: box %v leaves the window", name, box)
-					}
-					if toast && !u.rect.Empty() && u.rect.Overlaps(box) {
-						t.Errorf("%s: toast %v covers the box %v", name, u.rect, box)
-					}
-					// The Tools body scrolls when the box is low. The semantic
-					// bounds of a row scrolled out of its viewport still lie in
-					// the unclipped layout, below the box ("Use this path" at
-					// 640x480 with a toast, seen under -race where the recheck
-					// has finished by then). It is clipped away and not
-					// drawn, so it is not an overflow.
-					var vp, content image.Rectangle
-					if x := &h.s.xt; d.name == "tools" && !x.bodyVP.Empty() {
-						vp = x.bodyVP
-						content = image.Rect(vp.Min.X, vp.Min.Y-x.bodyTop, vp.Max.X, vp.Min.Y-x.bodyTop+x.bodyFull)
-					}
-					for _, n := range h.semNodes() {
-						b := n.Desc.Bounds
-						if n.Desc.Class != semantic.Button || b.Empty() || !b.Overlaps(box) || b.In(box) {
+						shell := map[string]bool{} // the buttons of the window under the dialog
+						for _, n := range h.semNodes() {
+							shell[n.Desc.Label+n.Desc.Bounds.String()] = true
+						}
+						d.open(h)
+						for range 10 {
+							h.frame()
+						}
+						name := d.name + " " + lang + " " + size.String()
+						if bar {
+							name += " vicebar"
+						}
+						if toast {
+							name += " toast"
+						}
+						u := &h.s.toasts
+						box := u.dlgUsed
+						if box.Empty() {
+							t.Errorf("%s: no box", name)
 							continue
 						}
-						foot := false
-						for _, fb := range h.s.xt.footBtns {
-							foot = foot || fb == b
+						if !box.In(image.Rectangle{Max: size}) {
+							t.Errorf("%s: box %v leaves the window", name, box)
 						}
-						if !foot && !vp.Empty() && b.In(content) && b.Min.Y >= vp.Max.Y {
-							continue // scrolled out of the body viewport (not a foot button)
+						if toast && !u.rect.Empty() && u.rect.Overlaps(box) {
+							t.Errorf("%s: toast %v covers the box %v", name, u.rect, box)
 						}
-						if shell[n.Desc.Label+b.String()] || b.Dx() >= box.Dx() || b.Dy() >= box.Dy() {
-							continue // a panel under the box
+						// The Tools body scrolls when the box is low. The semantic
+						// bounds of a row scrolled out of its viewport still lie in
+						// the unclipped layout, below the box ("Use this path" at
+						// 640x480 with a toast, seen under -race where the recheck
+						// has finished by then). It is clipped away and not
+						// drawn, so it is not an overflow.
+						var vp, content image.Rectangle
+						if x := &h.s.xt; d.name == "tools" && !x.bodyVP.Empty() {
+							vp = x.bodyVP
+							content = image.Rect(vp.Min.X, vp.Min.Y-x.bodyTop, vp.Max.X, vp.Min.Y-x.bodyTop+x.bodyFull)
 						}
-						t.Errorf("%s: button %q %v leaves the box %v", name, n.Desc.Label, b, box)
+						for _, n := range h.semNodes() {
+							b := n.Desc.Bounds
+							if n.Desc.Class != semantic.Button || b.Empty() || !b.Overlaps(box) || b.In(box) {
+								continue
+							}
+							foot := false
+							for _, fb := range h.s.xt.footBtns {
+								foot = foot || fb == b
+							}
+							if !foot && !vp.Empty() && b.In(content) && b.Min.Y >= vp.Max.Y {
+								continue // scrolled out of the body viewport (not a foot button)
+							}
+							if shell[n.Desc.Label+b.String()] || b.Dx() >= box.Dx() || b.Dy() >= box.Dy() {
+								continue // a panel under the box
+							}
+							t.Errorf("%s: button %q %v leaves the box %v", name, n.Desc.Label, b, box)
+						}
 					}
 				}
 			}

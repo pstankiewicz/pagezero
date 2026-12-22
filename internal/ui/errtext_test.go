@@ -10,8 +10,10 @@ import (
 	"syscall"
 	"testing"
 
+	"pagezero/internal/disk"
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
+	"pagezero/internal/ui/gfxed"
 )
 
 func TestOsErrTextHasNoSystemText(t *testing.T) {
@@ -97,5 +99,40 @@ func TestProjectProblemsKeepLineAndColumn(t *testing.T) {
 	ps := projectProblems(err)
 	if len(ps) != 1 || ps[0].Line != 3 || ps[0].Col != 7 {
 		t.Errorf("problems %+v", ps)
+	}
+}
+
+// Errors of the graphics readers are said in the UI's language, without the
+// internal package prefix (A50-P2).
+func TestOsErrTextGraphicsReaders(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := newUXBarRig(t, lang)
+		s := h.s
+		_, err := gfxed.FromBytes(s.tr, "odd.bin", make([]byte, 77), nil)
+		_, err2 := gfxed.FromBytes(s.tr, "x.ctm", []byte{1, 2}, nil)
+		_, err3 := gfxed.FromBytes(s.tr, "x.zzz", nil, nil)
+		for _, e := range []error{err, err2, err3, &gfxed.NotFLIError{Name: "a.fli"}} {
+			if e == nil {
+				t.Fatal("no error")
+			}
+			got := s.osErrText(e)
+			if strings.Contains(got, "gfxfile:") || got == e.Error() {
+				t.Errorf("%s: raw text %q", lang, got)
+			}
+		}
+		if got := s.osErrText(err); !strings.Contains(got, "odd.bin") || !strings.Contains(got, "77") {
+			t.Errorf("%s: %q", lang, got)
+		}
+	}
+}
+
+func TestOsErrTextTranslatesDiskNameErrors(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := memProject(t, lang, map[string]string{"main.bas": "10 print 1\n"}, "main.bas")
+		for _, err := range []error{disk.ErrEmptyName, disk.ErrNameLength, disk.ErrNameChar, fmt.Errorf("x: %w", disk.ErrNameLength)} {
+			if got := h.s.osErrText(err); got == "" || got == err.Error() || strings.Contains(got, "{{") {
+				t.Errorf("%s: %v gives %q", lang, err, got)
+			}
+		}
 	}
 }

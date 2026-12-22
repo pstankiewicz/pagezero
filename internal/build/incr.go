@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"sync"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
@@ -291,7 +292,7 @@ func toolStamps(res *Result, p *project.Project, t *project.Target, opts Options
 }
 
 func fileHash(path string) (string, bool) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return "", false
 	}
@@ -325,7 +326,7 @@ func loadCache(p *project.Project) cacheDoc {
 	if st, err := os.Lstat(file); err != nil || !st.Mode().IsRegular() || st.Size() > maxCacheSize {
 		return empty
 	}
-	f, err := os.Open(file)
+	f, err := fsutil.OpenRegular(file)
 	if err != nil {
 		return empty
 	}
@@ -380,6 +381,9 @@ func (in *incr) restore(opts Options, res *Result, output string) bool {
 	}
 	if e.Tool == string(toolchain.KickAss) && !opts.Trusted {
 		return false // the build itself refuses it (ErrNeedsTrust)
+	}
+	if in.t.Prog8c != "" && !opts.Trusted {
+		return false // a project jar: the build refuses it (ErrNeedsTrustProg8)
 	}
 	for _, ts := range e.ToolStamps {
 		if now := stampOf(ts.Path); now != ts {

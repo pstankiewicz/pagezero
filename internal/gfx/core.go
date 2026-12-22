@@ -183,6 +183,7 @@ func stepBytes(st []entry) int {
 }
 
 func (c *Core) init(live ...Part) {
+	c.capHistory(HistoryCap)
 	for _, p := range live {
 		c.live[p] = true
 	}
@@ -363,6 +364,10 @@ func (c *Core) ClearHistory() {
 	c.undoIDs, c.redoIDs = nil, nil
 	c.histBytes, c.trimmed = 0, 0
 }
+
+// HistoryTrimmed is the number of undo steps dropped by the memory cap since
+// the history was last cleared.
+func (c *Core) HistoryTrimmed() int { return c.trimmed }
 
 // HistoryBytes is the memory held by the undo and redo steps (only counted
 // when a cap is set).

@@ -55,8 +55,13 @@ func TestToolsTitleHasNoScanSuffix(t *testing.T) {
 	h := startHarness(t, Options{Config: &ide.UserConfig{Dir: t.TempDir()}})
 	s := h.s
 	s.xtInit()
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
 	s.xt.check = func(ctx context.Context, tl extools.Tool, _ extools.Env) extools.State {
-		<-ctx.Done()
+		select {
+		case <-ctx.Done():
+		case <-release:
+		}
 		return extools.State{Tool: tl}
 	}
 	s.openTools("")

@@ -169,7 +169,7 @@ func (s *Session) StopOnBasicError(ctx context.Context, on bool) error {
 		delete(s.cps, be.cp)
 	}
 	s.mu.Unlock()
-	if be != nil {
+	if be != nil && be.cp != 0 { // 0: wanted, not set in this VICE
 		_ = c.CheckpointDelete(cctx, be.cp)
 	}
 	if !on {

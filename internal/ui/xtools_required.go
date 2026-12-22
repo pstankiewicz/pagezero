@@ -136,6 +136,16 @@ func xtCheckPath(t extools.Tool, raw string) (string, string, map[string]any) {
 	case len(p) > maxToolPath || strings.ContainsAny(p, "\x00\r\n"):
 		return "", "xt_path_invalid", data
 	}
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		// A leading ~ is the home folder (audit 49, C49-R1).
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			p = filepath.Join(home, p[1:])
+			data["Path"] = p
+		}
+	}
+	if strings.Count(p, "%") >= 2 || strings.Contains(p, "$HOME") {
+		return "", "xt_path_vars", data // variables are not expanded
+	}
 	if t.Kind == extools.KindProgram && !strings.ContainsAny(p, `/\`) {
 		found, err := exec.LookPath(p)
 		if err != nil {
@@ -159,6 +169,11 @@ func xtCheckPath(t extools.Tool, raw string) (string, string, map[string]any) {
 		}
 		return p, "", nil
 	}
+	if st.IsDir() && t.Kind != extools.KindFolder {
+		if exe, ok := xtAppExecutable(t, p); ok {
+			return exe, "", nil // a macOS .app bundle: the program inside it
+		}
+	}
 	if !st.Mode().IsRegular() {
 		return "", "xt_path_not_file", data
 	}
@@ -173,6 +188,80 @@ func xtCheckPath(t extools.Tool, raw string) (string, string, map[string]any) {
 		}
 	}
 	return p, "", nil
+}
+
+// maxPlist bounds the Info.plist that is read to find a bundle's program.
+const maxPlist = 256 << 10
+
+// xtAppExecutable resolves a macOS .app bundle to the program inside it
+// (audit 49, C49-P2): the Info.plist CFBundleExecutable, else
+// Contents/MacOS/<the tool's program>, else the one program in
+// Contents/MacOS. false when dir is not a bundle or has no such program.
+func xtAppExecutable(t extools.Tool, dir string) (string, bool) {
+	if !strings.EqualFold(filepath.Ext(dir), ".app") {
+		return "", false
+	}
+	macos := filepath.Join(dir, "Contents", "MacOS")
+	var names []string
+	if b, err := os.ReadFile(filepath.Join(dir, "Contents", "Info.plist")); err == nil && len(b) <= maxPlist {
+		if n := plistString(string(b), "CFBundleExecutable"); n != "" {
+			names = append(names, n)
+		}
+	}
+	if t.Program != "" {
+		names = append(names, t.Program)
+	}
+	for _, n := range names {
+		if n == "" || n == "." || n == ".." || strings.ContainsAny(n, `/\`+"\x00") {
+			continue // a name from a file never leaves the bundle
+		}
+		p := filepath.Join(macos, n)
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && executableFile(p, st) {
+			return p, true
+		}
+	}
+	entries, err := os.ReadDir(macos)
+	if err != nil {
+		return "", false
+	}
+	found := ""
+	for i, e := range entries {
+		if i >= 64 {
+			break
+		}
+		p := filepath.Join(macos, e.Name())
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && executableFile(p, st) {
+			if found != "" {
+				return "", false // more than one: not a guess
+			}
+			found = p
+		}
+	}
+	return found, found != ""
+}
+
+// plistString is the <string> that follows <key>name</key> in an XML
+// property list, "" when there is none. A linear scan, no parser.
+func plistString(doc, name string) string {
+	k := "<key>" + name + "</key>"
+	i := strings.Index(doc, k)
+	if i < 0 {
+		return ""
+	}
+	rest := doc[i+len(k):]
+	a := strings.Index(rest, "<string>")
+	if a < 0 {
+		return ""
+	}
+	if strings.Contains(rest[:a], "<key>") {
+		return "" // the next key comes first: this one has another type
+	}
+	rest = rest[a+len("<string>"):]
+	b := strings.Index(rest, "</string>")
+	if b < 0 || b > 255 {
+		return ""
+	}
+	return strings.TrimSpace(rest[:b])
 }
 
 // executableFile says a regular file can be started: the executable bit on

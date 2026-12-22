@@ -108,6 +108,13 @@ notes about the other tools, not that it is proven absent from them.
   macros and charset and sprite projects, and writes an `IMPORT.md` report;
   CBM prg Studio assembler sources still need porting by hand.
 
+- Writing tapes: a disk target with the output `.t64` or `.tap` builds a tape
+  (since 1.3).
+- Frame X-ray (cycle-by-cycle view of one frame, section 12.3), the Flow
+  view, Record Animation, bookmarks, snippets, macros and local history (1.5).
+- A command line (`pagezero build`, `test`, `run`), an MCP server for AI
+  agents, an LSP server and a DAP server (1.5, sections 3.4 to 3.7).
+
 - A built-in, searchable C64 encyclopedia in English and Polish whose every
   code block is a runnable project and whose cycle tables are checked
   against the code by the tests (7.8b).
@@ -116,13 +123,13 @@ notes about the other tools, not that it is proven absent from them.
 
 - A built-in emulator. TRSE, 8bitworkshop and Retro Debugger carry their own
   (reported); PageZero needs VICE installed.
-- Retro Debugger's per-cycle VIC X-ray of a frame (reported); PageZero's raster
-  timeline works on routines and raster lines, not on every cycle.
-- C64 Studio writes tapes (reported); PageZero reads T64 and TAP only. C64
-  Studio also has a longer history and a larger community (reported).
-- More machines. CBM prg Studio and C64 Studio reach PET, C16 and Plus/4,
-  MEGA65 and in one case the 65816 (reported); PageZero runs the C64 and the
-  VIC-20, and understands C128 and Plus/4 syntax only.
+- Retro Debugger shows the VIC cycle by cycle on the running machine
+  (reported). PageZero's Frame X-ray (1.5, section 12.3) shows one frame
+  cycle by cycle, but from a recording of a frame, not live.
+- C64 Studio has a longer history and a larger community (reported).
+- More machines. CBM prg Studio and C64 Studio reach PET and in one case the
+  65816 (reported); PageZero runs the C64, VIC-20, Plus/4, C128, Commander X16
+  and MEGA65 (since 1.3), but not the PET or the 65816.
 - TRSE has a far larger sample library and a high-level language (reported).
   PageZero has 27 examples in a browsable window (`Help > Examples...`), each
   opening as a real project; the library is small, not large.

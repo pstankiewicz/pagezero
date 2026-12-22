@@ -45,6 +45,7 @@ func vsidWrites(t *testing.T, raw []byte, cycles int) []traceWrite {
 	// an error status at the cycle limit.
 	cmd := exec.CommandContext(ctx, exe, "-console", "-sounddev", "dump", "-soundarg", dump,
 		"-limitcycles", strconv.Itoa(cycles), tune)
+	confine(cmd)
 	_ = cmd.Run()
 	if ctx.Err() != nil {
 		t.Fatal("vsid did not stop at the cycle limit")

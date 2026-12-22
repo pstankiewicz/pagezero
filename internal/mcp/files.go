@@ -9,7 +9,9 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode/utf8"
 
@@ -51,29 +53,120 @@ func projectPath(root, p string) (rel, abs string, err error) {
 // skipDir is a folder the file tools do not list or write into.
 func skipDir(name string) bool { return strings.EqualFold(name, ".git") }
 
+// shortNames makes the write check refuse the Windows 8.3 short name of
+// .git (GIT~1 and the like). It is a variable so a test can turn it on.
+var shortNames = runtime.GOOS == "windows"
+
+// isGitName reports whether a path element names the .git folder: any case,
+// and on Windows also its short name GIT~<digits>.
+func isGitName(name string) bool {
+	if skipDir(name) {
+		return true
+	}
+	if !shortNames || len(name) < 5 || !strings.EqualFold(name[:4], "git~") {
+		return false
+	}
+	for i := 4; i < len(name); i++ {
+		if name[i] < '0' || name[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // blockedExt are files that PageZero or the system can run: an agent that
 // writes them could get a program run, and a project must never name one.
 var blockedExt = map[string]bool{
 	".exe": true, ".dll": true, ".so": true, ".dylib": true, ".bat": true, ".cmd": true, ".com": true,
 	".sh": true, ".ps1": true, ".vbs": true, ".msi": true, ".scr": true, ".jar": true, ".lua": true,
 	".app": true, ".command": true,
+	// run by the system on a double click, or by an interpreter
+	".lnk": true, ".url": true, ".reg": true, ".hta": true, ".wsf": true, ".wsh": true, ".vbe": true,
+	".js": true, ".jse": true, ".mjs": true, ".cjs": true, ".pif": true, ".scpt": true,
+	".desktop": true, ".appimage": true, ".psm1": true, ".psd1": true, ".ps1xml": true, ".py": true,
+	".pyw": true, ".pl": true, ".rb": true, ".php": true, ".bash": true, ".zsh": true, ".fish": true,
+	".csh": true, ".ksh": true, ".applescript": true, ".workflow": true, ".action": true, ".gadget": true,
+	".cpl": true, ".msc": true, ".msp": true, ".sys": true, ".mk": true, ".gradle": true,
+}
+
+// blockedName are build and auto-run files of other tools (lower case).
+var blockedName = map[string]bool{
+	"makefile": true, "gnumakefile": true, "justfile": true, "rakefile": true, "dockerfile": true,
+	".envrc": true, ".gitattributes": true, ".gitmodules": true,
+	"package.json": true, "build.gradle": true, "cmakelists.txt": true, "tasks.json": true,
+	"launch.json": true, "autorun.inf": true, ".bashrc": true, ".zshrc": true, ".profile": true,
+}
+
+// blockedDir are folders of editor configs, CI and hooks; nothing below them
+// is written.
+var blockedDir = map[string]bool{
+	".vscode": true, ".idea": true, ".github": true, ".githooks": true, ".husky": true,
+	".devcontainer": true, ".gitlab": true, ".circleci": true,
 }
 
 // checkWritable says why a project path may not be written, or "".
 func checkWritable(rel string) string {
 	parts := strings.Split(rel, "/")
-	for _, el := range parts[:len(parts)-1] {
-		if skipDir(el) {
+	for _, el := range parts {
+		if isGitName(el) {
 			return "The folder .git is not written through MCP."
 		}
 	}
-	if skipDir(parts[len(parts)-1]) {
-		return "The folder .git is not written through MCP."
+	for _, el := range parts[:len(parts)-1] {
+		if blockedDir[strings.ToLower(el)] {
+			return "Files in the folder " + el + " are not written through MCP: they configure other tools that could run programs. Write them in PageZero."
+		}
+	}
+	if blockedName[strings.ToLower(parts[len(parts)-1])] {
+		return "The file " + parts[len(parts)-1] + " is not written through MCP: other tools run it. Write it in PageZero."
 	}
 	if ext := strings.ToLower(filepath.Ext(rel)); blockedExt[ext] {
 		return "Files of type " + ext + " are not written through MCP: they are programs or scripts that could be run. Write them in PageZero."
 	}
 	return ""
+}
+
+// checkWritableReal runs checkWritable on the real place of abs, after
+// symbolic links: a link in the project that leads into .git or to a program
+// file must not open a way round the name check. A file that does not exist
+// yet is judged by its nearest existing parent plus the missing names. A
+// dangling link is refused. The result is "" when the write may go on.
+func checkWritableReal(root, abs string) string {
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "Cannot resolve the project folder."
+	}
+	if fi, err := os.Lstat(abs); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+		if _, err := filepath.EvalSymlinks(abs); err != nil {
+			return "The path is a symbolic link that leads nowhere; it is not written through MCP."
+		}
+	}
+	real, rest := abs, ""
+	for {
+		r, err := filepath.EvalSymlinks(real)
+		if err == nil {
+			real = r
+			break
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "Cannot resolve the path."
+		}
+		parent := filepath.Dir(real)
+		if parent == real {
+			return "Cannot resolve the path."
+		}
+		rest = filepath.Join(filepath.Base(real), rest)
+		real = parent
+	}
+	real = filepath.Join(real, rest)
+	if !project.Inside(realRoot, real) {
+		return "The path leads outside the project through a symbolic link."
+	}
+	rel, err := filepath.Rel(realRoot, real)
+	if err != nil || rel == "." {
+		return "Cannot resolve the path."
+	}
+	return checkWritable(filepath.ToSlash(rel))
 }
 
 var toolListFiles = &tool{
@@ -202,8 +295,11 @@ var toolReadFile = &tool{
 		if a.MaxBytes == 0 {
 			a.MaxBytes = defaultRead
 		}
-		f, err := os.Open(abs)
+		f, err := fsutil.OpenRegular(abs)
 		if err != nil {
+			if errors.Is(err, fsutil.ErrNotRegular) {
+				return errResult(rel + " is not a regular file.")
+			}
 			return errResult(fileError("Cannot read", rel, err))
 		}
 		defer f.Close()
@@ -282,23 +378,24 @@ var toolWriteFile = &tool{
 		if msg := checkWritable(rel); msg != "" {
 			return errResult(msg)
 		}
-		if strings.EqualFold(rel, project.FileName) {
-			if msg := checkProjectFile(root, a.Content); msg != "" {
+		if msg := checkWritableReal(root, abs); msg != "" {
+			return errResult(msg)
+		}
+		if strings.EqualFold(path.Base(rel), project.FileName) {
+			if msg := checkProjectFile(filepath.Dir(abs), a.Content); msg != "" {
 				return errResult(msg)
 			}
 		}
-		old, err := os.ReadFile(abs)
-		switch {
-		case err == nil:
-		case errors.Is(err, fs.ErrNotExist):
-			old = nil
-		default:
+		old, created, err := readOldHead(abs)
+		if err != nil {
 			if st, e := os.Stat(abs); e == nil && st.IsDir() {
 				return errResult(rel + " is a folder.")
 			}
+			if errors.Is(err, fsutil.ErrNotRegular) {
+				return errResult(rel + " is not a regular file.")
+			}
 			return errResult(fileError("Cannot write", rel, err))
 		}
-		created := old == nil
 		content := a.Content
 		crlf := usesCRLF(old)
 		if crlf {
@@ -316,6 +413,25 @@ var toolWriteFile = &tool{
 		}
 		return okResult(map[string]any{"path": rel, "bytes": len(content), "created": created, "crlf": crlf})
 	},
+}
+
+// oldHeadMax is how much of the old file write_file reads to find its line
+// break style.
+const oldHeadMax = 64 << 10
+
+// readOldHead reads at most oldHeadMax bytes of the file about to be replaced.
+// created is true when the file does not exist. It never blocks on a FIFO.
+func readOldHead(abs string) (head []byte, created bool, err error) {
+	f, err := fsutil.OpenRegular(abs)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, true, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	defer f.Close()
+	head, err = io.ReadAll(io.LimitReader(f, oldHeadMax))
+	return head, false, err
 }
 
 // usesCRLF reports whether the first line break of the file is CRLF.

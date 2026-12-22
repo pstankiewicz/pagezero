@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -32,8 +31,8 @@ type CartResult struct {
 
 // buildCart builds the programs a cartridge target names, places them and the
 // data files in the banks and writes the .crt image with the built-in writer.
-// A program that fails to build leaves its diagnostics in res and no image
-// behind. The image is written to a temporary file next to the output and
+// A program that fails to build leaves its diagnostics in res and the previous
+// image, if any, untouched. The image is written to a temporary file next to the output and
 // renamed over it; an output that is a symbolic link is refused.
 //
 // The result carries the merged debug information of the programs (see
@@ -43,9 +42,8 @@ func buildCart(ctx context.Context, p *project.Project, t *project.Target, outpu
 	if err := refuseLink(output, t.Output); err != nil {
 		return err
 	}
-	if err := os.Remove(output); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return replaceErr(t.Output, err)
-	}
+	// The old image stays until a new one is renamed over it: a failed build
+	// must not delete the last good cartridge.
 	kind, ok := cart.ParseKind(t.CartType)
 	if !ok {
 		return toolchain.NewKeyed("crt_cfg_type", t.CartType, "build: unknown cartridge type %q", t.CartType)

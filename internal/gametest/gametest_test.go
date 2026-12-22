@@ -72,12 +72,19 @@ func TestParseErrors(t *testing.T) {
 		"assert none":    "[[assert]]\nframe = 1\n",
 		"bad register":   "[[assert]]\nframe = 1\nreg = \"Q\"\neq = \"1\"\n",
 		"mem without eq": "[[assert]]\nframe = 1\nmem = \"$10\"\n",
+		"mem past end":   "[[assert]]\nframe = 1\nmem = \"$ffff\"\neq = \"1 2 3\"\n",
 		"beyond limit":   "max_frames = 10\nframes = 11\n",
 		"bad entry":      "entry = \"$12345\"\n",
 	} {
 		if _, err := Parse([]byte(src)); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+	if _, err := Parse([]byte("[[assert]]\nframe = 1\nmem = \"$ffff\"\neq = \"1\"\n")); err != nil {
+		t.Errorf("last byte of memory: %v", err)
+	}
+	if _, err := Parse([]byte("[[assert]]\nframe = 1\nmem = \"$ffff\"\neq = \"1 2\"\n")); err == nil || !strings.Contains(err.Error(), "assert 1") {
+		t.Errorf("past $FFFF: %v", err)
 	}
 	if _, err := Parse(make([]byte, MaxFileSize+1)); err != ErrTooBig {
 		t.Errorf("big file: %v", err)

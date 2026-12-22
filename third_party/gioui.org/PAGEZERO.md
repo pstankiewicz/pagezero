@@ -61,6 +61,13 @@ back to the same widget after a question closes. The diff is
 `pagezero-router-focus-tag.patch` (apply after
 `pagezero-router-stale-tags.patch`).
 
+`text/lru.go` and `text/shaper.go` (test in `text/lru_test.go`): the glyph
+path cache is also bounded by estimated bytes (`pathCacheBytes`, 3 MiB, at
+`pathGlyphBytes` per cached glyph), not only by 1000 entries; it held 5.5 MB
+after a project session. `lru.PutSized` keeps the byte count, and replacing a
+key no longer leaves the old node linked. The diff is
+`pagezero-glyph-cache-bytes.patch`.
+
 ## Why
 
 PageZero takes dropped files with its own `wl_data_device` on a second event

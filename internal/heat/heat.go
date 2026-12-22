@@ -40,7 +40,7 @@ type Item struct {
 type Map struct {
 	reads, writes, execs []uint32
 	changed, exact       []uint32
-	exactW               []uint32 // exact writes of a chosen range (SetExactWrites)
+	exactW               []uint64 // exact writes of a chosen range (SetExactWrites), from exactWLo
 	exactWLo, exactWHi   int      // the range, empty when Hi < Lo
 	exactWTotal          uint64
 	exactTotal           uint64
@@ -58,7 +58,7 @@ type Map struct {
 // address is in that range.
 type Counts struct {
 	Read, Write, Exec, Exact, Changed uint32
-	ExactWrite                        uint32
+	ExactWrite                        uint64
 	InExactWrites                     bool
 }
 
@@ -82,7 +82,7 @@ func (m *Map) At(addr uint16) Counts {
 	}
 	c := Counts{Read: m.reads[addr], Write: m.writes[addr], Exec: m.execs[addr], Exact: m.exact[addr], Changed: m.changed[addr]}
 	if a := int(addr); m.exactW != nil && a >= m.exactWLo && a <= m.exactWHi {
-		c.InExactWrites, c.ExactWrite = true, m.exactW[a]
+		c.InExactWrites, c.ExactWrite = true, m.exactW[a-m.exactWLo]
 	}
 	return c
 }
@@ -97,17 +97,14 @@ func (m *Map) SetExactWrites(start uint16, counts []uint64) {
 		return
 	}
 	m.alloc()
-	m.exactW = make([]uint32, 0x10000)
 	m.exactWLo = int(start)
-	for i, v := range counts {
-		a := int(start) + i
-		if a > 0xFFFF {
-			break
-		}
-		m.exactW[a] = uint32(min(v, math.MaxUint32))
+	n := min(len(counts), 0x10000-int(start)) // the range is cut at the end of memory
+	m.exactW = make([]uint64, n)
+	for i, v := range counts[:n] {
+		m.exactW[i] = v
 		m.exactWTotal += v
-		m.exactWHi = a
 	}
+	m.exactWHi = int(start) + n - 1
 }
 
 // ExactWritesTotal is the number of stores the exact write layer counted.
@@ -253,20 +250,18 @@ func (m *Map) Image(mode Mode) *image.NRGBA {
 	if m.reads == nil {
 		return img
 	}
-	var maxv [6]uint32
+	var maxv [6]uint64
 	for i := 0; i < 0x10000; i++ {
-		maxv[0] = max(maxv[0], m.writes[i])
-		maxv[1] = max(maxv[1], m.reads[i])
-		maxv[2] = max(maxv[2], m.execs[i])
-		maxv[3] = max(maxv[3], m.exact[i])
-		maxv[4] = max(maxv[4], m.changed[i])
+		maxv[0] = max(maxv[0], uint64(m.writes[i]))
+		maxv[1] = max(maxv[1], uint64(m.reads[i]))
+		maxv[2] = max(maxv[2], uint64(m.execs[i]))
+		maxv[3] = max(maxv[3], uint64(m.exact[i]))
+		maxv[4] = max(maxv[4], uint64(m.changed[i]))
 	}
-	if m.exactW != nil {
-		for i := m.exactWLo; i <= m.exactWHi; i++ {
-			maxv[5] = max(maxv[5], m.exactW[i])
-		}
+	for _, v := range m.exactW {
+		maxv[5] = max(maxv[5], v)
 	}
-	level := func(v, mx uint32) uint8 {
+	level := func(v, mx uint64) uint8 {
 		if v == 0 || mx == 0 {
 			return 0
 		}
@@ -274,7 +269,7 @@ func (m *Map) Image(mode Mode) *image.NRGBA {
 		return uint8(40 + f*215)
 	}
 	for i := 0; i < 0x10000; i++ {
-		w, r, x := level(m.writes[i], maxv[0]), level(m.reads[i], maxv[1]), level(m.execs[i], maxv[2])
+		w, r, x := level(uint64(m.writes[i]), maxv[0]), level(uint64(m.reads[i]), maxv[1]), level(uint64(m.execs[i]), maxv[2])
 		var c color.NRGBA
 		switch mode {
 		case ModeWrites:
@@ -284,16 +279,16 @@ func (m *Map) Image(mode Mode) *image.NRGBA {
 		case ModeExecs:
 			c = color.NRGBA{x / 3, x / 2, x, 255}
 		case ModeExactExecs:
-			e := level(m.exact[i], maxv[3])
+			e := level(uint64(m.exact[i]), maxv[3])
 			c = color.NRGBA{e / 3, e / 2, e, 255}
 		case ModeChanges:
-			e := level(m.changed[i], maxv[4])
+			e := level(uint64(m.changed[i]), maxv[4])
 			c = color.NRGBA{e, e / 4, e, 255}
 		case ModeExactWrites:
 			// the range is outlined in dark red, so it is found among the zeros
 			c = color.NRGBA{0, 0, 0, 255}
 			if m.exactW != nil && i >= m.exactWLo && i <= m.exactWHi {
-				e := level(m.exactW[i], maxv[5])
+				e := level(m.exactW[i-m.exactWLo], maxv[5])
 				c = color.NRGBA{max(e, 60), e / 3, 0, 255}
 			}
 		default:

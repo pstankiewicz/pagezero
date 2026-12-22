@@ -261,7 +261,11 @@ func (f *srcFile) addStmtOpen(seg []Token, first, open bool, d Dialect) {
 		st.OpTok = &rest[1]
 	default:
 		st.Kind = kBad
-		f.errAt(r0.Line, int32(r0.Col), "syntax error: unexpected "+tokenText(r0))
+		if r0.Kind == tIdent && !f.cmos && m6502.IsCMOSMnemonicFold([]byte(r0.Text)) {
+			f.errAt(r0.Line, int32(r0.Col), r0.Text+" needs the 65C02: set the CPU first (!cpu 65c02 or .cpu \"65c02\")")
+		} else {
+			f.errAt(r0.Line, int32(r0.Col), "syntax error: unexpected "+tokenText(r0))
+		}
 	}
 	f.stmts = append(f.stmts, st)
 }

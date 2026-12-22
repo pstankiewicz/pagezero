@@ -270,13 +270,10 @@ func (s *state) layoutEdit(gtx layout.Context, r image.Rectangle, x int) {
 	fill(gtx, box, tok().Base)
 	outline(gtx, box, tok().Focus)
 	defer clip.Rect(box).Push(gtx.Ops).Pop()
-	defer op.Offset(image.Pt(x, box.Min.Y)).Push(gtx.Ops).Pop()
-	g := gtx
-	g.Constraints = layout.Exact(image.Pt(max(box.Dx()-gtx.Dp(2), 1), box.Dy()))
 	m := material.Editor(s.th, &ed.ed, "")
 	m.TextSize = unit.Sp(expTextSp)
 	m.Color = tok().Text
-	m.Layout(g)
+	kit.LineEditor(gtx, s.th, m, image.Rect(x, box.Min.Y, x+max(box.Dx()-gtx.Dp(2), 1), box.Max.Y), 0)
 }
 
 // drawEditErr draws the reason a name was refused on a line under the field,

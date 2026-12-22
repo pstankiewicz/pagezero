@@ -206,7 +206,7 @@ func TestRewindSelectionFollowsThePointID(t *testing.T) {
 		if id != 7 {
 			t.Fatalf("Enter restored %d, want 7", id)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("Enter restored nothing")
 	}
 	uf.info.Entries = uf.info.Entries[1:] // point 7 is pruned

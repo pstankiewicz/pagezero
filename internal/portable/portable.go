@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strings"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/pzpack"
 )
 
@@ -141,7 +142,7 @@ type checker struct {
 func (c *checker) add(i Issue) { c.out = append(c.out, i) }
 
 func readFile(p string, max int64) ([]byte, error) {
-	f, err := os.Open(p)
+	f, err := fsutil.OpenRegular(p)
 	if err != nil {
 		return nil, err
 	}
@@ -462,29 +463,10 @@ func lineOffset(data []byte, line int) int {
 }
 
 func writeAtomic(abs string, data []byte) error {
-	st, err := os.Stat(abs)
-	if err != nil {
+	return fsutil.WriteAtomic(abs, 0o644, func(w io.Writer) error {
+		_, err := w.Write(data)
 		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(abs), ".pz-fix-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	_, err = tmp.Write(data)
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(name, st.Mode().Perm())
-	}
-	if err == nil {
-		err = os.Rename(name, abs)
-	}
-	if err != nil {
-		_ = os.Remove(name)
-	}
-	return err
+	})
 }
 
 // FixAll applies the fix of every issue that has one and returns how many it

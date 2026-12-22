@@ -276,7 +276,11 @@ func (d *Debug) fetchHeat(ctx context.Context, snap *Snapshot, req HeatRequest) 
 		d.heat.done = false
 		d.heat.prev, d.heat.exactOK, d.heat.changeOK = nil, false, false
 		d.heat.mu.Unlock()
-		d.restartProfiler()
+		if err := d.tryRestartProfiler(); errors.Is(err, ErrCoverageRunning) {
+			// The exact layer keeps counting from the coverage run's start;
+			// say so instead of showing it as reset (audit 48, A48-P3).
+			snap.fail(WantHeat, err)
+		}
 		d.resetWrites()
 	}
 	d.heat.mu.Lock()

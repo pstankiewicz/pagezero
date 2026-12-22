@@ -24,6 +24,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"pagezero/internal/fsutil"
 	"pagezero/internal/ultimate"
 )
 
@@ -551,7 +552,7 @@ func LoadDefault() (Settings, []string, error) {
 // are not an error so that an older build can read a newer file.
 func Load(path string) (Settings, []string, error) {
 	observeLoad(path)
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Default(), nil, nil
 	}

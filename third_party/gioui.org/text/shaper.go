@@ -642,6 +642,7 @@ func (l *Shaper) Shape(gs []Glyph) clip.PathSpec {
 	}
 	pathOps := new(op.Ops)
 	shape = l.shaper.Shape(pathOps, gs)
+	l.pathCache.glyphBytes, l.pathCache.maxBytes = pathGlyphBytes, pathCacheBytes // PageZero
 	l.pathCache.Put(key, gs, shape)
 	return shape
 }

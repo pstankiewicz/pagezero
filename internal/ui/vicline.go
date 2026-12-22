@@ -200,10 +200,11 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 		offBtn(s.tr.T("vic_btn_copy"), c != nil, nodata, s.vicCopy),
 	}
 	vicNarrowButtons(btns, r.Dx() < 90*d.cw)
-	info, ic := "", tok().TextSecondary
+	info, ic, tip := "", tok().TextSecondary, ""
 	switch {
 	case vs.Err != "":
-		info, ic = s.tr.TF("vic_error", map[string]any{"Err": vs.Err}), tok().Error
+		info, ic = s.tr.TF("vic_error", map[string]any{"Err": s.toolErrSentence(vs.ErrKey, vs.Err)}), tok().Error
+		tip = s.toolErrTip(vs.ErrKey, vs.Err)
 	case vs.Busy:
 		info, ic = s.tr.T("vic_busy"), tok().Changed
 	case c != nil:
@@ -216,7 +217,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	}
 	// In a narrow dock the buttons take more than one row: the rest of the
 	// tab moves down and the table shows fewer rows.
-	extra := s.buttonRow(pp, r.Dx(), btns, info, ic) - 1
+	extra := s.buttonRowTip(pp, r.Dx(), btns, info, ic, tip) - 1
 	if c == nil {
 		// The hint wraps on rows of its own, so it is whole in a narrow dock.
 		s.hint(pp, 1+extra, r.Dx(), s.tr.T("vic_none"), tok().TextSecondary)
@@ -289,6 +290,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	visible := max(d.rows()-7-off-extra, 1)
 	top := min(d.top[tabVIC], max(len(rows)-visible, 0))
 	d.top[tabVIC] = top
+	d.clampSel(tabVIC, len(rows))
 	if len(rows) == 0 {
 		pp.cols(0, 7+off, 0, s.tr.T("vic_no_writes"), tok().TextSecondary)
 	}
@@ -296,10 +298,14 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 		vr := rows[top+i]
 		row := 7 + off + i
 		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
+		pp.listRow(top+i, len(rows), rr, func() { s.vicJump(vr.w) })
+		if d.sel[tabVIC] == top+i+1 && d.vicHover < 0 {
+			d.vicHover = vr.line // the line of the selected row, when the pointer is elsewhere
+		}
 		if d.mouse.In(rr.Add(pp.org)) {
 			d.vicHover = vr.line
 		}
-		if d.vicHover == vr.line {
+		if d.vicHover == vr.line && d.sel[tabVIC] != top+i+1 {
 			pp.fill(rr, tok().Chrome)
 		}
 		cr := &c.Rows[vr.line]

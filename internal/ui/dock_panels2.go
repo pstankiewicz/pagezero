@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"strconv"
 	"strings"
 
@@ -32,16 +33,20 @@ func (s *state) layoutIO(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot)
 	}
 	top := min(d.top[tabIO], max(total-d.rows(), 0))
 	d.top[tabIO] = top
+	d.clampSel(tabIO, total)
 	n := 0
-	draw := func(f func(row int)) {
+	// draw calls f for the rows in view; act is Enter or Space on the row.
+	draw := func(act func(), f func(row int)) {
 		if n >= top && n < top+d.rows() {
-			f(n - top)
+			row := n - top
+			pp.listRow(n, total, image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), act)
+			f(row)
 		}
 		n++
 	}
 	for _, c := range snap.IO {
 		chip := c.Chip
-		draw(func(row int) {
+		draw(nil, func(row int) {
 			pp.cols(0, row, 0, fmt.Sprintf("%s  $%04X-$%04X", chip.Name, chip.Base, chip.Last), tok().Accent)
 		})
 		for i := range chip.Regs {
@@ -51,7 +56,8 @@ func (s *state) layoutIO(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot)
 				v = c.Data[i]
 			}
 			open := d.ioOpen[reg.Addr]
-			draw(func(row int) {
+			addr := reg.Addr
+			draw(func() { d.ioOpen[addr] = !d.ioOpen[addr] }, func(row int) {
 				y := row * d.rowH
 				mark := "+"
 				if open {
@@ -71,14 +77,13 @@ func (s *state) layoutIO(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot)
 					}
 					pp.cols(0, row, 22, b.String(), tok().TextSecondary)
 				}
-				addr := reg.Addr
 				pp.zone(image.Rect(0, y, r.Dx(), y+d.rowH), func() { d.ioOpen[addr] = !d.ioOpen[addr] })
 			})
 			if !open {
 				continue
 			}
 			for _, fv := range reg.Decode(v) {
-				draw(func(row int) {
+				draw(nil, func(row int) {
 					pp.cols(0, row, 4, fmt.Sprintf("%-6s %-12s = %s", fv.Field.Bits(), fv.Field.Name, fv.Text), tok().Text)
 				})
 			}
@@ -116,13 +121,16 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 		}
 		top := min(d.top[tabVars], max(len(vars)-d.rows(), 0))
 		d.top[tabVars] = top
+		d.freshStop(tabVars, snap)
+		d.clampSel(tabVars, len(vars))
 		for i := 0; i < d.rows() && top+i < len(vars); i++ {
+			pp.listRow(top+i, len(vars), image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), nil)
 			s.drawBasicVarRow(pp, i, &vars[top+i])
 		}
 		return
 	}
 	if len(snap.CVars) > 0 {
-		s.layoutCVars(pp, snap)
+		s.layoutCVars(pp, r, snap)
 		return
 	}
 	// Machine code: the symbols around PC.
@@ -130,10 +138,14 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 		s.layoutEmpty(pp, r, icons.List, s.tr.T("dbg_vars_none"), emptyBtn{})
 		return
 	}
+	d.freshStop(tabVars, snap)
+	d.clampSel(tabVars, len(snap.Syms))
 	for i, sym := range snap.Syms {
 		if i >= d.rows() {
 			break
 		}
+		addr := sym.Addr
+		pp.listRow(i, min(len(snap.Syms), d.rows()), image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.gotoDisasm(addr) })
 		c := tok().Text
 		off := ""
 		if sym.Offset > 0 {
@@ -142,7 +154,6 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 		}
 		pp.cols(0, i, 0, fmt.Sprintf("$%04X", sym.Addr), tok().TextSecondary)
 		pp.cols(0, i, 7, sym.Name+off, c)
-		addr := sym.Addr
 		pp.zone(image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.gotoDisasm(addr) })
 	}
 }
@@ -161,12 +172,15 @@ func (s *state) drawBasicVarRow(pp *dockPainter, i int, v *basicvars.Var) {
 
 // layoutCVars shows the C variables with their values as the plugin's pane
 // does (numbers for 1 and 2 bytes, bytes and text for more).
-func (s *state) layoutCVars(pp *dockPainter, snap *ide.Snapshot) {
+func (s *state) layoutCVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
 	d := s.dbg
 	rows := snap.CVars
 	top := min(d.top[tabVars], max(len(rows)-d.rows(), 0))
 	d.top[tabVars] = top
+	d.freshStop(tabVars, snap)
+	d.clampSel(tabVars, len(rows))
 	for i := 0; i < d.rows() && top+i < len(rows); i++ {
+		pp.listRow(top+i, len(rows), image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), nil)
 		v := &rows[top+i]
 		c := tok().Text
 		if v.Local {
@@ -197,10 +211,15 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	}
 	top := min(d.top[tabPoints], max(total-d.rows(), 0))
 	d.top[tabPoints] = top
+	d.clampSel(tabPoints, total)
 	n := 0
-	draw := func(f func(row int)) {
+	// draw calls f for the rows in view; the row is the selectable one of the
+	// list (act: Enter, Space; del: Delete).
+	draw := func(act, del func(), f func(row int)) {
 		if n >= top && n < top+d.rows() {
-			f(n - top)
+			row := n - top
+			pp.listRowDel(n, total, image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), act, del)
+			f(row)
 		}
 		n++
 	}
@@ -215,6 +234,17 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 		x := col * d.cw
 		pp.zone(image.Rect(x, row*d.rowH, x+w*d.cw, (row+1)*d.rowH), act)
 	}
+	// fit draws text in the w character cells at col of a row; a text that
+	// does not fit ends in an ellipsis (by measured width) and shows in full
+	// in a tooltip and for a screen reader.
+	fit := func(row, col, w int, text string, c color.NRGBA) {
+		pp.text(col*d.cw, row*d.rowH, w*d.cw, text, c)
+		if len([]rune(text)) > w {
+			cr := image.Rect(col*d.cw, row*d.rowH, (col+w)*d.cw, (row+1)*d.rowH).Add(pp.org)
+			s.dockTip(pp, cr, d.mouse.In(cr), text)
+			semOnly(pp.gtx, cr, sem{label: text})
+		}
+	}
 	opt := func(v string) string {
 		if v == "" {
 			return "-"
@@ -223,9 +253,14 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	}
 
 	for _, bp := range bps {
-		draw(func(row int) {
+		toggle := func() { s.updateBreakpoint(bp, func(b *ide.Breakpoint) { b.Disabled = !b.Disabled }) }
+		remove := func() {
+			s.ctl.Breakpoints.Remove(bp.File, bp.Line)
+			s.ctl.BreakpointsChanged()
+		}
+		draw(toggle, remove, func(row int) {
 			pp.check(row, 0, !bp.Disabled)
-			cell(row, 0, 3, func() { s.updateBreakpoint(bp, func(b *ide.Breakpoint) { b.Disabled = !b.Disabled }) })
+			cell(row, 0, 3, toggle)
 			locC := tok().Text
 			if !bp.Resolved {
 				locC = tok().TextSecondary
@@ -237,8 +272,8 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			if a, ok := bp.Address(); ok {
 				loc = fmt.Sprintf("$%04X", a)
 			}
-			if len(loc) > 22 {
-				loc = "…" + loc[len(loc)-21:]
+			if r := []rune(loc); len(r) > 22 {
+				loc = "…" + string(r[len(r)-21:])
 			}
 			if bp.Unit != 0 {
 				// A breakpoint in a drive's CPU: "[8]" in front.
@@ -247,14 +282,14 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 					loc = string([]rune(loc)[:21]) + "…"
 				}
 			}
-			pp.cols(0, row, cLoc, loc, locC)
+			fit(row, cLoc, cCond-cLoc-1, loc, locC)
 			file, line := bp.File, bp.Line
 			cell(row, cLoc, 22, func() {
 				if file != "" {
 					s.showSource(file, line)
 				}
 			})
-			pp.cols(0, row, cCond, s.tr.T("dbg_lbl_cond")+" "+opt(bp.Condition), tok().Text)
+			fit(row, cCond, cSkip-cCond-1, s.tr.T("dbg_lbl_cond")+" "+opt(bp.Condition), tok().Text)
 			cell(row, cCond, 18, func() {
 				s.askBreakpointText(bp, "dbg_prompt_cond", bp.Condition, func(b *ide.Breakpoint, t string) { b.Condition = t })
 			})
@@ -271,26 +306,29 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			if bp.Err != "" {
 				logText, logC = s.pointErrText(bp.Err), tok().Error
 			}
-			pp.cols(0, row, cLog, logText, logC)
+			fit(row, cLog, cDel-cLog-1, logText, logC)
 			cell(row, cLog, 16, func() {
 				s.askBreakpointText(bp, "dbg_prompt_log", bp.Log, func(b *ide.Breakpoint, t string) { b.Log = t })
 			})
 			pp.cols(0, row, cDel, s.tr.T("dbg_btn_delete"), tok().TextSecondary)
-			cell(row, cDel, 6, func() {
-				s.ctl.Breakpoints.Remove(bp.File, bp.Line)
-				s.ctl.BreakpointsChanged()
-			})
+			cell(row, cDel, 6, remove)
 		})
 	}
 	for _, w := range watches {
-		draw(func(row int) {
+		id, on := w.ID, w.Enabled
+		toggle := func() {
+			if dbg := s.ctl.Debug(); dbg != nil {
+				dbg.SetPointEnabled(id, !on)
+			}
+		}
+		remove := func() {
+			if dbg := s.ctl.Debug(); dbg != nil {
+				dbg.RemovePoint(id)
+			}
+		}
+		draw(toggle, remove, func(row int) {
 			pp.check(row, 0, w.Enabled)
-			id, on := w.ID, w.Enabled
-			cell(row, 0, 3, func() {
-				if dbg := s.ctl.Debug(); dbg != nil {
-					dbg.SetPointEnabled(id, !on)
-				}
-			})
+			cell(row, 0, 3, toggle)
 			rng := fmt.Sprintf("$%04X", w.Start)
 			if w.End != w.Start {
 				rng += fmt.Sprintf("-$%04X", w.End)
@@ -302,8 +340,8 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 					locText += fmt.Sprintf(" $%04X", w.Start)
 				}
 			}
-			pp.cols(0, row, cLoc, locText, tok().Text)
-			pp.cols(0, row, cCond, s.tr.T("dbg_lbl_cond")+" "+opt(w.Condition), tok().Text)
+			fit(row, cLoc, cCond-cLoc-1, locText, tok().Text)
+			fit(row, cCond, cSkip-cCond-1, s.tr.T("dbg_lbl_cond")+" "+opt(w.Condition), tok().Text)
 			cond := w.Condition
 			cell(row, cCond, 18, func() {
 				s.dbg.ask(s.tr.T("dbg_prompt_cond"), cond, func(t string) {
@@ -325,17 +363,13 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			})
 			pp.cols(0, row, cLog, s.tr.TF("dbg_lbl_hits", map[string]any{"N": w.Hits}), tok().TextSecondary)
 			pp.cols(0, row, cDel, s.tr.T("dbg_btn_delete"), tok().TextSecondary)
-			cell(row, cDel, 6, func() {
-				if dbg := s.ctl.Debug(); dbg != nil {
-					dbg.RemovePoint(id)
-				}
-			})
+			cell(row, cDel, 6, remove)
 		})
 	}
 	if len(logs) > 0 {
-		draw(func(row int) { pp.cols(0, row, 0, s.tr.T("dbg_log_title"), tok().Accent) })
+		draw(nil, nil, func(row int) { pp.cols(0, row, 0, s.tr.T("dbg_log_title"), tok().Accent) })
 		for _, l := range logs {
-			draw(func(row int) { pp.cols(0, row, 2, l, tok().Text) })
+			draw(nil, nil, func(row int) { pp.cols(0, row, 2, l, tok().Text) })
 		}
 	}
 }

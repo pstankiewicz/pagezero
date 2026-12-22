@@ -182,7 +182,7 @@ func fillStart(req *toolchain.PackRequest, prg string) {
 
 // readHead reads at most n bytes from the start of a file.
 func readHead(path string, n int) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := fsutil.OpenRegular(path)
 	if err != nil {
 		return nil, err
 	}
@@ -223,8 +223,9 @@ func PackFile(ctx context.Context, s settings.Settings, r PackFileRequest) (outp
 		return "", problem, nil
 	}
 	in := r.In
+	var zxData []byte
 	if r.ID == toolchain.PackZX0 {
-		data, err := os.ReadFile(r.In)
+		data, err := fsutil.ReadRegular(r.In)
 		if err != nil {
 			return "", nil, err
 		}
@@ -232,13 +233,26 @@ func PackFile(ctx context.Context, s settings.Settings, r PackFileRequest) (outp
 			d := packProblem(r.ID, "bld_pack_no_output", fmt.Sprintf("packer %q did not write a program", r.ID), r.ID)
 			return "", &d, nil
 		}
-		in = r.Out + ".in"
-		if err := os.WriteFile(in, data[2:], 0o600); err != nil {
+		zxData = data[2:]
+	}
+	// The packer works in a private folder next to Out (created with a
+	// random name, mode 0700): its input copy and its output have names no
+	// one else can plant, so no link can redirect a write. The output is
+	// renamed over Out only when the packer succeeded, so a failure keeps
+	// the old output.
+	work, terr := os.MkdirTemp(filepath.Dir(r.Out), ".pagezero-pack-*")
+	if terr != nil {
+		return "", nil, terr
+	}
+	defer os.RemoveAll(work)
+	if zxData != nil {
+		in = filepath.Join(work, "in.bin")
+		if err := os.WriteFile(in, zxData, 0o600); err != nil {
 			return "", nil, err
 		}
-		defer os.Remove(in)
 	}
-	req := toolchain.PackRequest{ID: r.ID, In: in, Out: r.Out, Start: r.Start, HasStart: r.HasStart,
+	tmpOut := filepath.Join(work, "out"+filepath.Ext(r.Out))
+	req := toolchain.PackRequest{ID: r.ID, In: in, Out: tmpOut, Start: r.Start, HasStart: r.HasStart,
 		Options: r.Options, Program: prog, Args: args}
 	fillStart(&req, r.In)
 	plan, perr := toolchain.PlanPack(req, prog)
@@ -246,7 +260,6 @@ func PackFile(ctx context.Context, s settings.Settings, r PackFileRequest) (outp
 		d := packProblem(r.ID, "bld_pack_no_start", perr.Error(), r.ID)
 		return "", &d, nil
 	}
-	_ = os.Remove(r.Out)
 	run, runErr := toolchain.Run(ctx, plan, toolchain.RunOptions{Timeout: r.Timeout, MaxOutput: toolchain.PackOutputMax})
 	output = run.Output()
 	if runErr != nil {
@@ -260,10 +273,13 @@ func PackFile(ctx context.Context, s settings.Settings, r PackFileRequest) (outp
 		d := packProblem(r.ID, "", msg, r.ID)
 		return output, &d, nil
 	}
-	st, serr := os.Stat(r.Out)
+	st, serr := os.Stat(tmpOut)
 	if serr != nil || !st.Mode().IsRegular() || st.Size() < 2 {
 		d := packProblem(r.ID, "bld_pack_no_output", fmt.Sprintf("packer %q did not write a program", r.ID), r.ID)
 		return output, &d, nil
+	}
+	if err := os.Rename(tmpOut, r.Out); err != nil {
+		return output, nil, err
 	}
 	return output, nil, nil
 }
