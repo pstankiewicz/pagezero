@@ -42,6 +42,7 @@ func (s *state) shutdown() {
 	s.ctl.Shutdown()
 	s.lspShutdown()
 	s.sidShutdown()
+	s.emuShutdown()
 	s.gitPanelShutdown()
 	s.scriptsShutdown()
 	if x := &s.xt; x.done != nil {

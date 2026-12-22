@@ -1,6 +1,7 @@
 # Built-in C64 emulator
 
-Status: stage 1 in progress (2026-12-22).
+Status: stage 1 in progress (2026-12-22): the machine core, the pixel
+output and the IDE panel are in; the debugger wiring is next.
 
 ## Decisions (owner, 2026-12-22)
 
@@ -91,6 +92,50 @@ caller runs it.
 
 Not in the core yet: the debugger wiring, the drive status through the
 command channel, sound and pixels (they come through the interfaces), NTSC.
+
+## IDE panel and session (`internal/emu`, `internal/ui/emu_panel.go`)
+
+Stage 1 item 3 is in place.
+
+- `emu.Session` owns a `c64emu.Machine` with the `vicii.Renderer` as its
+  Video and reSIDfp (a 6581, `ResampleSinc`, 48 kHz mono) as its Audio. The
+  chip is clocked to the cycle of each register access, OSC3/ENV3 reads
+  included, and to the end of every frame. A goroutine runs the machine
+  paced to the PAL frame rate (19656 cycles at 985248 Hz, 50.125 Hz): it
+  sleeps on one reused timer to the next frame deadline and gives up
+  catching up after 5 frames behind. Warp runs without pacing and drops the
+  sound. A paused session blocks on a channel: no CPU, no timer. A JAM
+  pauses it; Reset runs it again.
+- Frames are double-buffered: the goroutine copies the finished picture
+  into the back buffer and swaps under a mutex; the UI converts the front
+  one to RGBA only when its number changed. No allocation per frame in the
+  session. Input and commands are queued closures run between frames.
+- Sound: the output starts once 40 ms are buffered and samples beyond
+  80 ms are dropped (the wall clock and the sound card drift apart). Pause
+  and warp stop the output (no audio thread is left).
+- ROMs: `emu.LoadROMs(settings)` reads `[emulator] kernal_rom`,
+  `basic_rom`, `char_rom` or the files of the C64 VICE (`vice.c64` or
+  `x64sc` on the PATH) and classifies a failure (`ROMsNoSource`,
+  `ROMsBadFile`) for a message that says how to fix it. It runs on a
+  goroutine when the panel first starts the machine, never at start-up.
+- The panel is under the editor (like the SID panel); it captures keys only
+  while focused and never takes Cmd or Alt. Hiding it pauses the machine;
+  the frame requests come from the session's goroutine only while the panel
+  is visible and the machine runs.
+- Run target: `Build and Run in Built-in Emulator` builds like Run, mounts
+  the output folder as drive 8, resets the machine and autostarts the PRG.
+  A disk image output is mounted; cartridges and tapes are refused.
+  `[emulator] run_target = "builtin"` makes Run do the same for C64
+  projects (Debug stays on VICE).
+
+Measured on an M2 (`PAGEZERO_EMU_CPU=1 go test -run CPU ./internal/emu`):
+the booted BASIC running a POKE loop at 100 % speed with reSIDfp takes about
+16 % of one core (50.0 fps); warp runs about 340 fps (6.7x); paused 0.01 %.
+
+The renderer matches VICE 3.x screenshots of three synthetic programs (text,
+a raster bar, an expanded sprite) to the pixel but for 8 pixels of a raster
+bar edge, one row lower (our first row is raster line 15, VICE's 16)
+(`PAGEZERO_VICE_TESTS=1 go test -run VICECompare ./internal/emu`).
 
 ## Budgets
 

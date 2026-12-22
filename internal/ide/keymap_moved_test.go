@@ -154,3 +154,24 @@ func TestAltShiftChordsHaveAThirdKey(t *testing.T) {
 		}
 	}
 }
+
+func TestRunBuiltinHasAFreeKey(t *testing.T) {
+	for _, pc := range presetCases() {
+		wantMods := alt | shift
+		if pc.mac {
+			wantMods = cmd | alt
+		}
+		n := 0
+		for _, b := range pc.binds {
+			if b.Name == "-" && b.Modifiers == wantMods {
+				if b.Command != CmdRunBuiltin {
+					t.Errorf("%s: %s shares the built-in run key", pc.name, b.Command)
+				}
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: the built-in run key is bound %d times", pc.name, n)
+		}
+	}
+}

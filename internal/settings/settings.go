@@ -170,7 +170,20 @@ type Emulator struct {
 	KernalROM string `toml:"kernal_rom"`
 	BasicROM  string `toml:"basic_rom"`
 	CharROM   string `toml:"char_rom"`
+	// RunTarget is where Run starts a C64 program: "vice" (the default when
+	// empty) or "builtin", the built-in emulator. A user setting only.
+	RunTarget string `toml:"run_target"`
 }
+
+// Run targets.
+const (
+	RunTargetVICE    = "vice"
+	RunTargetBuiltin = "builtin"
+)
+
+// RunBuiltin reports whether Run starts C64 programs in the built-in
+// emulator.
+func (e Emulator) RunBuiltin() bool { return strings.EqualFold(e.RunTarget, RunTargetBuiltin) }
 
 // NTSC reports whether the video standard is NTSC.
 func (e Emulator) NTSC() bool { return strings.EqualFold(e.Video, "ntsc") }
@@ -628,6 +641,11 @@ func (s Settings) Validate() error {
 	case "", "pal", "ntsc":
 	default:
 		return fmt.Errorf("settings: emulator.video %q must be \"pal\" or \"ntsc\"", s.Emulator.Video)
+	}
+	switch strings.ToLower(s.Emulator.RunTarget) {
+	case "", RunTargetVICE, RunTargetBuiltin:
+	default:
+		return fmt.Errorf("settings: emulator.run_target %q must be \"vice\" or \"builtin\"", s.Emulator.RunTarget)
 	}
 	if err := checkValue(s.Emulator.HotReloadJump); err != nil {
 		return fmt.Errorf("settings: emulator.hot_reload_jump: %w", err)

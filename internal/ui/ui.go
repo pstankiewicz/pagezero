@@ -275,6 +275,7 @@ type state struct {
 	rw   rtWin   // the game routines window
 	enc  encWin  // the encyclopedia window
 	sid  sidUI   // the SID panel: player, HVSC browser, keyboard
+	emu  emuUI   // the built-in emulator panel
 
 	// The C language server (clangd), see lsp.go.
 	lsp lspState
@@ -822,6 +823,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.pollDialogs()
 	s.pollPRGProject()
 	s.sidFrame(gtx)
+	s.emuFrame()
 	s.handleKeys(gtx)
 	s.dropFrame()
 	s.nativeDropFrame()

@@ -1,0 +1,290 @@
+package emu
+
+import (
+	"bytes"
+	"image"
+	"os/exec"
+	"runtime"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"pagezero/internal/c64emu"
+	"pagezero/internal/sid"
+)
+
+// synthROMs is a synthetic ROM set (no real ROM data): the KERNAL loops at
+// $E000, its interrupt vectors point at RTI.
+func synthROMs(t testing.TB) *c64emu.ROMSet {
+	t.Helper()
+	k := bytes.Repeat([]byte{0xEA}, c64emu.KernalSize)
+	put := func(addr uint16, code ...byte) { copy(k[addr-0xE000:], code) }
+	put(0xE000, 0x4C, 0x00, 0xE0) // JMP $E000
+	put(0xE100, 0x40)             // RTI
+	put(0xFFFA, 0x00, 0xE1, 0x00, 0xE0, 0x00, 0xE1)
+	set, err := c64emu.NewROMSet(k, bytes.Repeat([]byte{0xBA}, c64emu.BasicSize), bytes.Repeat([]byte{0x00}, c64emu.ChargenSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return set
+}
+
+// realROMs reads the ROMs of the local VICE installation; it skips without
+// one. PageZero never ships ROMs.
+func realROMs(t testing.TB) *c64emu.ROMSet {
+	t.Helper()
+	exe, err := exec.LookPath("x64sc")
+	if err != nil {
+		t.Skip("no VICE installation (x64sc) on the PATH")
+	}
+	set, err := c64emu.LoadROMs(c64emu.ROMSource{ViceExe: exe})
+	if err != nil {
+		t.Skip("the ROMs of the VICE installation were not found:", err)
+	}
+	return set
+}
+
+// fakeOut is a sound output that counts what it gets.
+type fakeOut struct {
+	mu                    sync.Mutex
+	got, buffered         int
+	starts, stops, closes int
+}
+
+func (f *fakeOut) Write(b []int16) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.got += len(b)
+	f.buffered = 2 * len(b) // the card has played the rest
+	return len(b)
+}
+
+func (f *fakeOut) Buffered() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.buffered
+}
+func (f *fakeOut) Clear()       {}
+func (f *fakeOut) Start() error { f.mu.Lock(); f.starts++; f.mu.Unlock(); return nil }
+func (f *fakeOut) Stop()        { f.mu.Lock(); f.stops++; f.mu.Unlock() }
+func (f *fakeOut) Close()       { f.mu.Lock(); f.closes++; f.mu.Unlock() }
+
+// fakeChip is a SID that makes one sample per 20 cycles and records writes.
+type fakeChip struct {
+	sid.Chip // unused methods panic
+	writes   atomic.Int32
+	closed   atomic.Bool
+}
+
+func (c *fakeChip) SetSampling(float64, sid.Resample, float64) error { return nil }
+func (c *fakeChip) Reset()                                           {}
+func (c *fakeChip) Write(reg, v uint8)                               { c.writes.Add(1) }
+func (c *fakeChip) Read(reg uint8) uint8                             { return 0x42 }
+func (c *fakeChip) Clock(n int, dst []int16) ([]int16, error) {
+	for i := 0; i < n/20; i++ {
+		dst = append(dst, 1)
+	}
+	return dst, nil
+}
+func (c *fakeChip) Close() { c.closed.Store(true) }
+
+func waitFor(t *testing.T, what string, d time.Duration, cond func() bool) {
+	t.Helper()
+	end := time.Now().Add(d)
+	for !cond() {
+		if time.Now().After(end) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestSessionPacingPauseWarp(t *testing.T) {
+	var redraws atomic.Int32
+	s, err := NewSession(Config{ROMs: synthROMs(t), OnFrame: func() { redraws.Add(1) }}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	time.Sleep(60 * time.Millisecond)
+	if s.Frames() != 0 {
+		t.Fatalf("a paused session ran %d frames", s.Frames())
+	}
+	s.SetPaused(false)
+	start := time.Now()
+	time.Sleep(500 * time.Millisecond)
+	n := s.Frames()
+	el := time.Since(start)
+	want := float64(el) / float64(FrameDuration)
+	low := want * 0.8
+	if raceOn {
+		low = 1 // the race detector makes a frame slower than real time
+	}
+	if float64(n) < low || float64(n) > want*1.1+2 {
+		t.Fatalf("%d frames in %v, want about %.0f", n, el, want)
+	}
+	if int(redraws.Load()) != int(n) || s.FrameSeq() != n {
+		t.Fatalf("redraws %d, seq %d, frames %d", redraws.Load(), s.FrameSeq(), n)
+	}
+	s.SetPaused(true)
+	time.Sleep(50 * time.Millisecond)
+	a := s.Frames()
+	time.Sleep(100 * time.Millisecond)
+	if b := s.Frames(); b != a {
+		t.Fatalf("paused but %d frames ran", b-a)
+	}
+	s.SetWarp(true)
+	s.SetPaused(false)
+	time.Sleep(200 * time.Millisecond)
+	if w := s.Frames() - a; w < 40 && !raceOn {
+		t.Fatalf("warp ran only %d frames in 200 ms", w)
+	}
+}
+
+func TestSessionCommandsAndFrame(t *testing.T) {
+	s, err := NewSession(Config{ROMs: synthROMs(t)}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	// Border red, background green, display on.
+	s.Do(func(m *c64emu.Machine) {
+		m.Poke(0xD020, 2)
+		m.Poke(0xD021, 5)
+		m.Poke(0xD011, 0x1B)
+		m.Poke(0xD018, 0x14) // the character ROM (all zero here) at $1000
+	})
+	seq := s.FrameSeq()
+	waitFor(t, "two frames", 2*time.Second, func() bool { return s.FrameSeq() >= seq+2 })
+	img := image.NewRGBA(image.Rect(0, 0, Width, Height))
+	if got := s.FrameRGBA(img, 0); got == 0 {
+		t.Fatal("no frame")
+	}
+	if c := img.RGBAAt(0, 0); [4]byte{c.R, c.G, c.B, c.A} != palette[2] {
+		t.Fatalf("border pixel %v", c)
+	}
+	if c := img.RGBAAt(Width/2, Height/2); [4]byte{c.R, c.G, c.B, c.A} != palette[5] {
+		t.Fatalf("background pixel %v", c)
+	}
+	idx := make([]byte, Width*Height)
+	s.Frame(idx)
+	if idx[0] != 2 || idx[Height/2*Width+Width/2] != 5 {
+		t.Fatalf("indices %d %d", idx[0], idx[Height/2*Width+Width/2])
+	}
+	// The same frame is not drawn twice.
+	have := s.FrameSeq()
+	s.SetPaused(true)
+	time.Sleep(50 * time.Millisecond)
+	have = s.FrameSeq()
+	if s.FrameRGBA(img, have) != have {
+		t.Fatal("frame number changed while paused")
+	}
+}
+
+func TestSessionSoundFeeding(t *testing.T) {
+	out := &fakeOut{}
+	chip := &fakeChip{}
+	s, err := NewSession(Config{ROMs: synthROMs(t), Sound: true,
+		NewChip:   func() (sid.Chip, error) { return chip, nil },
+		NewOutput: func() (Output, error) { return out, nil }}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Do(func(m *c64emu.Machine) { m.Poke(0xD418, 15) })
+	waitFor(t, "sound", 2*time.Second, func() bool {
+		out.mu.Lock()
+		defer out.mu.Unlock()
+		return out.starts > 0 && out.got > 5000
+	})
+	if chip.writes.Load() == 0 {
+		t.Fatal("no SID write reached the chip")
+	}
+	s.SetPaused(true)
+	waitFor(t, "stop on pause", time.Second, func() bool {
+		out.mu.Lock()
+		defer out.mu.Unlock()
+		return out.stops > 0
+	})
+	s.Close()
+	s.Close()
+	if out.closes != 1 || !chip.closed.Load() {
+		t.Fatalf("closes %d, chip closed %v", out.closes, chip.closed.Load())
+	}
+	if s.Do(func(*c64emu.Machine) {}) {
+		t.Fatal("a closed session took a command")
+	}
+}
+
+// TestSessionSoak starts and stops sessions and checks that the goroutines
+// and the heap return to where they were.
+func TestSessionSoak(t *testing.T) {
+	roms := synthROMs(t)
+	measure := func() (int, uint64) {
+		runtime.GC()
+		runtime.GC()
+		var ms runtime.MemStats
+		runtime.ReadMemStats(&ms)
+		return runtime.NumGoroutine(), ms.HeapAlloc
+	}
+	// One round first, so that lazily made runtime state is in the baseline.
+	cycle := func(i int) {
+		s, err := NewSession(Config{ROMs: roms, Sound: true,
+			NewChip:   func() (sid.Chip, error) { return &fakeChip{}, nil },
+			NewOutput: func() (Output, error) { return &fakeOut{}, nil }}, i%2 == 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.SetPaused(false)
+		s.Key(1, 2, true)
+		s.SetWarp(i%3 == 0)
+		waitFor(t, "a frame", 2*time.Second, func() bool { return s.Frames() > 0 })
+		s.SetPaused(true)
+		s.Close()
+	}
+	cycle(0)
+	g0, h0 := measure()
+	for i := 0; i < 40; i++ {
+		cycle(i)
+	}
+	g1, h1 := measure()
+	if g1 > g0 {
+		t.Fatalf("goroutines %d after, %d before", g1, g0)
+	}
+	if h1 > h0+512<<10 {
+		t.Fatalf("heap grew from %d to %d bytes", h0, h1)
+	}
+	t.Logf("goroutines %d/%d, heap %d -> %d", g0, g1, h0, h1)
+}
+
+func TestSessionNeedsROMs(t *testing.T) {
+	g := runtime.NumGoroutine()
+	if _, err := NewSession(Config{}, false); err == nil {
+		t.Fatal("no ROMs accepted")
+	}
+	if runtime.NumGoroutine() > g {
+		t.Fatal("a failed session left a goroutine")
+	}
+}
+
+func TestSessionJamPausesAndResetResumes(t *testing.T) {
+	s, err := NewSession(Config{ROMs: synthROMs(t)}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.Do(func(m *c64emu.Machine) {
+		m.Poke(0x1000, 0x02) // JAM
+		r := m.Registers()
+		r.PC = 0x1000
+		m.SetRegisters(r)
+	})
+	waitFor(t, "jam", 2*time.Second, s.Jammed)
+	if !s.Paused() {
+		t.Fatal("a jammed session is not paused")
+	}
+	s.Reset()
+	waitFor(t, "reset", 2*time.Second, func() bool { return !s.Jammed() && !s.Paused() })
+	n := s.Frames()
+	waitFor(t, "running again", 2*time.Second, func() bool { return s.Frames() > n+2 })
+}
