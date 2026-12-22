@@ -414,7 +414,12 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 		label(pad, p.headerH, size.X-2*pad, p.rowH, empty, st.GutterText)
 		return layout.Dimensions{Size: size}
 	}
+	// The severity column fits the widest translated label (icon, gap, text,
+	// gap), never less than 90dp: "ostrzeżenie" must not touch the message.
 	sevW := gtx.Dp(90)
+	for _, s := range []string{tx.Error, tx.Warning, tx.Info} {
+		sevW = max(sevW, gtx.Dp(13)+gtx.Dp(4)+textWidth(gtx, th, unit.Sp(12), s)+2*pad)
+	}
 	for i := 0; i < panelRows && p.top+i < l.Len(); i++ {
 		idx := p.top + i
 		d := l.At(idx)
