@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -250,8 +251,8 @@ func TestEmuImageSaveMessages(t *testing.T) {
 	poll("read-only")
 	write(fmt.Errorf("%w: gone", c64emu.ErrImageGone))
 	poll("moved or deleted")
-	write(fmt.Errorf("%w: disk full", c64emu.ErrImageWrite))
-	poll("disk full")
+	write(fmt.Errorf("%w: %w", c64emu.ErrImageWrite, &os.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC}))
+	poll("the disk is full")
 	if strings.Contains(h.s.status, "c64emu:") {
 		t.Fatalf("status %q", h.s.status)
 	}
