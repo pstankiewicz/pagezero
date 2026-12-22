@@ -23,7 +23,6 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
 	"pagezero/internal/syntax"
-	"pagezero/internal/theme"
 	"pagezero/internal/toolchain"
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
@@ -150,8 +149,9 @@ type problemsPanel struct {
 	hoverToggle bool
 	// closeX is where the close button starts in the header; hoverClose
 	// says the pointer is on it.
-	closeX     int
-	hoverClose bool
+	closeX int
+	// closeHit is the close button, a kit button drawn by panelCloseBtn.
+	closeHit hit
 	// hoverRow is the row under the pointer plus one, or 0.
 	hoverRow   int
 	hoverSince time.Time
@@ -186,18 +186,25 @@ func (p *problemsPanel) reveal(i int) {
 // own coordinates, right after layout.
 func (s *state) toggleTip(gtx layout.Context, size image.Point) {
 	p := &s.panel
-	if !p.hoverToggle && !p.hoverClose {
+	if !p.hoverToggle {
 		return
 	}
 	if wait := tipDelay - gtx.Now.Sub(p.hoverSince); wait > 0 {
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
 		return
 	}
-	if p.hoverClose {
-		s.tooltip(gtx, image.Rect(p.closeX, 0, size.X, p.headerH), s.tr.T("btn_close"), s.shortcut(ide.CmdToggleProblems), true)
-		return
-	}
 	s.tooltip(gtx, image.Rect(p.filterX, 0, p.closeX, p.headerH), s.cmdTitle(ide.CmdProblemsTestsOnly), testsOnlyKeys(s.shortcut(ide.CmdProblemsTestsOnly)), true)
+}
+
+// panelCloseBtn draws the close button at the right of the header, in the panel's
+// own coordinates, right after layout. It is a kit button like the other
+// panels' X, so the probe and screen readers see it.
+func (s *state) panelCloseBtn(gtx layout.Context, size image.Point) {
+	p := &s.panel
+	r := image.Rect(p.closeX, 0, size.X, p.headerH).Inset(gtx.Dp(2))
+	if s.btn(gtx, s.btnFor(&p.closeHit), r, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("btn_close"), cmd: ide.CmdToggleProblems, tipAbove: true}) {
+		p.closeReq = true
+	}
 }
 
 func (s *state) panelText() panelText {
@@ -287,10 +294,6 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 			case pointer.Move, pointer.Enter:
 				inHead := ev.Position.Y < float32(p.headerH)
 				on := inHead && ev.Position.X >= float32(p.filterX) && ev.Position.X < float32(p.closeX)
-				if cl := inHead && ev.Position.X >= float32(p.closeX); cl && !p.hoverClose {
-					p.hoverSince = gtx.Now
-				}
-				p.hoverClose = inHead && ev.Position.X >= float32(p.closeX)
 				if on && !p.hoverToggle {
 					p.hoverSince = gtx.Now
 				}
@@ -302,7 +305,7 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 					}
 				}
 			case pointer.Leave, pointer.Cancel:
-				p.hoverToggle, p.hoverClose = false, false
+				p.hoverToggle = false
 				p.hoverRow = 0
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: p})
@@ -310,9 +313,7 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 					continue
 				}
 				if ev.Position.Y < float32(p.headerH) {
-					if ev.Buttons == pointer.ButtonPrimary && ev.Position.X >= float32(p.closeX) {
-						p.closeReq = true
-					} else if ev.Buttons == pointer.ButtonPrimary && ev.Position.X >= float32(p.filterX) {
+					if ev.Buttons == pointer.ButtonPrimary && ev.Position.X >= float32(p.filterX) && ev.Position.X < float32(p.closeX) {
 						toggleTestsOnly(l)
 						p.reset()
 					}
@@ -396,12 +397,6 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	by := (p.headerH - box) / 2
 	kit.PaintCheck(gtx.Ops, gtx, image.Rect(p.filterX, by, p.filterX+box, by+box), kit.CheckLook{Checked: l.Filtered(), Hover: p.hoverToggle})
 	label(p.filterX+box+gtx.Dp(6), 0, toggleW-box-gtx.Dp(6)-pad, tx.TestsOnly, st.GutterText)
-	cr := image.Rect(p.closeX, 0, size.X, p.headerH)
-	if p.hoverClose {
-		kit.FillRRect(gtx.Ops, cr.Inset(gtx.Dp(2)), gtx.Dp(theme.RadiusSmall), tok().Hover)
-	}
-	ic := gtx.Dp(14)
-	icons.Draw(gtx.Ops, icons.X, image.Rect(cr.Min.X+(closeW-ic)/2, (p.headerH-ic)/2, cr.Min.X+(closeW-ic)/2+ic, (p.headerH-ic)/2+ic), st.GutterText)
 
 	if l.Len() == 0 {
 		empty := tx.Empty

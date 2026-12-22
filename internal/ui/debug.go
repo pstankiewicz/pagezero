@@ -342,9 +342,20 @@ func (s *state) pollDebug() {
 	}
 }
 
-// liveTab reports whether the shown tab has a live view.
+// liveTab reports whether the shown tab has a live view. The All scope of the
+// Variables panel has one for its Watch section, and only while there are
+// watch expressions.
 func (s *state) liveTab() bool {
-	return s.dbg != nil && (s.dbg.tab == tabMemory || s.dbg.tab == tabScreen || s.dbg.tab == tabWatch)
+	if s.dbg == nil {
+		return false
+	}
+	switch s.dbg.tab {
+	case tabMemory, tabScreen, tabWatch:
+		return true
+	case tabVariables:
+		return s.ctl.Watches.Len() > 0
+	}
+	return false
 }
 
 // liveRate is the number of live reads per second: 0 while the live preview
@@ -384,8 +395,8 @@ func (s *state) liveTick() {
 	d.busy = true
 	req := s.request()
 	req.Live = true
-	if d.tab != tabWatch {
-		req.Want &^= ide.WantWatch // the watches are read live on their own tab only
+	if d.tab != tabWatch && d.tab != tabVariables {
+		req.Want &^= ide.WantWatch // the watches are read live on their own tab and in All only
 	}
 	wake := s.wake
 	go func() {

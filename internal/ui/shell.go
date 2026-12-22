@@ -700,6 +700,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 				d := s.panel.layout(gtx, s.th, s.panelText(), s.probs)
 				s.panel.org = image.Pt(s.mainOrg.X, s.mainOrg.Y+size.Y-d.Size.Y)
 				s.toggleTip(gtx, d.Size)
+				s.panelCloseBtn(gtx, d.Size)
 				below += d.Size.Y
 				return d
 			}))

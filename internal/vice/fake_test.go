@@ -32,11 +32,13 @@ func TestMain(m *testing.M) {
 }
 
 func fakeVICE(mode string, args []string) int {
-	if f := os.Getenv("PAGEZERO_FAKE_ARGS"); f != "" {
-		_ = os.WriteFile(f, []byte(strings.Join(args, "\n")), 0o600)
-	}
+	// The pid goes first: tests wait for the arguments file and then read
+	// the pid, so the pid must exist before the arguments do.
 	if f := os.Getenv("PAGEZERO_FAKE_PID"); f != "" {
 		_ = os.WriteFile(f, []byte(strconv.Itoa(os.Getpid())), 0o600)
+	}
+	if f := os.Getenv("PAGEZERO_FAKE_ARGS"); f != "" {
+		_ = os.WriteFile(f, []byte(strings.Join(args, "\n")), 0o600)
 	}
 	if f := os.Getenv("PAGEZERO_FAKE_CWD"); f != "" {
 		wd, _ := os.Getwd()
