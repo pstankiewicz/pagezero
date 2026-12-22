@@ -652,3 +652,40 @@ func TestROMLoaderFromFiles(t *testing.T) {
 		t.Fatal(info.Note())
 	}
 }
+
+// E56-B4: the high latch byte never starts a timer; only the control
+// register does (a 6526, not a 6522).
+func TestCIAHighLatchByteDoesNotStart(t *testing.T) {
+	var c cia
+	c.reset()
+	c.write(0x0E, 0x08) // one-shot, not started
+	c.write(0x04, 0x10)
+	c.write(0x05, 0x00)
+	c.write(0x0F, 0x08)
+	c.write(0x06, 0x10)
+	c.write(0x07, 0x00)
+	if c.cra&1 != 0 || c.crb&1 != 0 {
+		t.Fatalf("started: cra %02X crb %02X", c.cra, c.crb)
+	}
+	if c.ta != 0x10 || c.tb != 0x10 {
+		t.Fatalf("a stopped timer should load: %04X %04X", c.ta, c.tb)
+	}
+	for i := 0; i < 100; i++ {
+		c.tick()
+	}
+	if c.icr != 0 || c.ta != 0x10 {
+		t.Fatalf("ran: icr %02X ta %04X", c.icr, c.ta)
+	}
+	c.write(0x0E, 0x09) // start
+	n := 0
+	for i := 0; i < 100; i++ {
+		c.tick()
+		if c.icr&icrTA != 0 {
+			n++
+			c.icr = 0
+		}
+	}
+	if n != 1 || c.cra&1 != 0 {
+		t.Fatalf("one-shot: %d underflows, cra %02X", n, c.cra)
+	}
+}
