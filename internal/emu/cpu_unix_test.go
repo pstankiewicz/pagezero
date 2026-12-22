@@ -4,6 +4,7 @@ package emu
 
 import (
 	"os"
+	"runtime"
 	"syscall"
 	"testing"
 	"time"
@@ -28,6 +29,13 @@ func TestSessionCPU(t *testing.T) {
 		t.Skip("set PAGEZERO_EMU_CPU=1 to measure")
 	}
 	roms := realROMs(t)
+	heap := func() uint64 {
+		runtime.GC()
+		var ms runtime.MemStats
+		runtime.ReadMemStats(&ms)
+		return ms.HeapAlloc
+	}
+	h0 := heap()
 	s, err := NewSession(Config{ROMs: roms, Sound: true, NewOutput: func() (Output, error) { return &fakeOut{}, nil }}, false)
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +49,7 @@ func TestSessionCPU(t *testing.T) {
 	s.SetWarp(false)
 	s.Do(func(m *c64emu.Machine) { m.Type("10 POKE 53280,PEEK(53266):GOTO 10\nRUN\n") })
 	time.Sleep(time.Second)
+	t.Logf("Go heap of a running session: %d KB", (heap()-h0)>>10)
 	c0, w0, f0 := cpuTime(t), time.Now(), s.Frames()
 	time.Sleep(3 * time.Second)
 	c1, w1, f1 := cpuTime(t), time.Now(), s.Frames()
