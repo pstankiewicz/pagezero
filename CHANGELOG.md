@@ -38,7 +38,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
-- Colours: code colours reach 4.5:1 on the selection and on the stopped-line fill, disabled text and the current line's number 3:1, and borders on hovered rows and the Solarized selections are easier to see, in every theme; the theme test checks these pairs.
+- Colours: code keeps its usual colours in every theme and reads at 3:1 or better on the selection and the stopped-line fill (the fills are weakened where needed, so Nord and Solarized stop lines are paler); disabled text and the current line's number reach 3:1, and borders on hovered rows and the Solarized selections are easier to see; the theme test checks these pairs.
 
 ## [1.6.0] - 2026-12-22
 

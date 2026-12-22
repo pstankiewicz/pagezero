@@ -178,19 +178,50 @@ func build(s spec) *Theme {
 	if !s.dark {
 		tint = 0.18
 	}
-	exec, execDrive := Mix(bg, rgb(s.green), tint), Mix(bg, rgb(s.cyan), tint)
-	// Code is AA on the selection and on the stop line fills too.
-	code := []color.NRGBA{bg, cur, sticky, t.Selection, exec, execDrive}
+	const minStopTint = 0.08
+	// Code keeps its own colours (AA on the plain background, the current
+	// line and the sticky tint); the fills it can land on are changed instead.
+	code := []color.NRGBA{bg, cur, sticky}
 	kind := func(c uint32) color.NRGBA { return ensure(rgb(c), AABody, s.dark, code...) }
+	kinds := []color.NRGBA{kind(s.text), kind(s.purple), kind(s.blue), kind(s.orange), kind(s.yellow),
+		kind(s.green), kind(s.cyan), kind(s.comment), kind(s.operator), kind(s.lineNumber), kind(s.data), kind(s.red)}
+	// The stop line fills are weakened until the code reads on them: 4.5:1
+	// where that is reachable, else 3:1 (WCAG large text and non-text), never
+	// below a tint that still shows the line.
+	stopFill := func(hue uint32) color.NRGBA {
+		for _, want := range []float64{AABody, AAUI} {
+			for a := tint; a >= minStopTint; a -= 0.01 {
+				f := Mix(bg, rgb(hue), a)
+				if minContrast2(kinds, f) >= want {
+					return f
+				}
+			}
+		}
+		return Mix(bg, rgb(hue), minStopTint)
+	}
+	exec, execDrive := stopFill(s.green), stopFill(s.cyan)
+	// The editor's selection is the shared one, eased towards the background
+	// when code would not reach 3:1 on it, while it stays visible (1.3:1).
+	edSel := t.Selection
+	for a := 0.05; minContrast2(kinds, edSel) < AAUI && a <= 1; a += 0.05 {
+		c := Mix(t.Selection, bg, a)
+		if Contrast(c, bg) < 1.3 {
+			break
+		}
+		edSel = c
+	}
 	// Inline debug values sit on the editor background, the current line and
 	// the stop line tints, so they are AA body text on all of them.
 	inlineBgs := []color.NRGBA{bg, cur, exec, execDrive}
+	// Plain text must be AA on the selection, whatever the selection has to
+	// do to stay visible (Solarized: the only themes that move it).
+	plain := ensure(kind(s.text), AABody, s.dark, edSel)
 	e := view.Style{
 		Background:     bg,
 		Gutter:         rgb(s.gutter),
 		GutterText:     ensure(rgb(s.gutterText), AAUI, s.dark, rgb(s.gutter), cur),
 		CurrentLine:    cur,
-		Selection:      t.Selection,
+		Selection:      edSel,
 		Caret:          ensure(rgb(s.caret), AAUI, s.dark, bg, cur),
 		Bulb:           kind(s.yellow),
 		Bookmark:       kind(s.purple),
@@ -216,7 +247,7 @@ func build(s spec) *Theme {
 	e.FindMatch = fm
 	e.Sticky, e.StickyEdge = sticky, t.Border
 	e.Kinds = [syntax.NumKinds]color.NRGBA{
-		syntax.Plain:       kind(s.text),
+		syntax.Plain:       plain,
 		syntax.Keyword:     kind(s.purple),
 		syntax.Opcode:      kind(s.blue),
 		syntax.Directive:   kind(s.orange),
@@ -267,4 +298,15 @@ func StatusDebugReadable(t *Theme, bg color.NRGBA) bool {
 		}
 	}
 	return true
+}
+
+// minContrast2 is the lowest contrast of any of fgs on bg.
+func minContrast2(fgs []color.NRGBA, bg color.NRGBA) float64 {
+	m := 1e9
+	for _, f := range fgs {
+		if c := Contrast(f, bg); c < m {
+			m = c
+		}
+	}
+	return m
 }
