@@ -792,7 +792,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 	rows := pl.rows
 	h := rows * rowH
 	if b.files {
-		h += s.filesHeight(gtx)
+		h += s.filesHeight(gtx, h)
 	}
 	w := gtx.Constraints.Max.X
 	size := image.Pt(w, h)
