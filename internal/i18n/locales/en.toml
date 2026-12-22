@@ -4139,6 +4139,7 @@ script_read_error = "The script cannot be read: {{.Err}}"
 # Tools and Emulators window
 cmd_tools_window = "Tools and Emulators…"
 xt_title = "Tools and Emulators"
+xt_summary = "{{.Ready}} of {{.Total}} found"
 xt_checking = "(checking…)"
 xt_log = "Install log"
 xt_state_found = "found"

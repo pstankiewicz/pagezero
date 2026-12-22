@@ -4139,6 +4139,7 @@ script_read_error = "Nie można odczytać skryptu: {{.Err}}"
 # Okno Narzędzia i emulatory
 cmd_tools_window = "Narzędzia i emulatory…"
 xt_title = "Narzędzia i emulatory"
+xt_summary = "Znaleziono: {{.Ready}} z {{.Total}}"
 xt_checking = "(sprawdzam…)"
 xt_log = "Dziennik instalacji"
 xt_state_found = "jest"
