@@ -117,7 +117,11 @@ func TestSessionPacingPauseWarp(t *testing.T) {
 	n := s.Frames()
 	el := time.Since(start)
 	want := float64(el) / float64(FrameDuration)
-	if float64(n) < want*0.8 || float64(n) > want*1.1+2 {
+	low := want * 0.8
+	if raceOn {
+		low = 1 // the race detector makes a frame slower than real time
+	}
+	if float64(n) < low || float64(n) > want*1.1+2 {
 		t.Fatalf("%d frames in %v, want about %.0f", n, el, want)
 	}
 	if int(redraws.Load()) != int(n) || s.FrameSeq() != n {
@@ -133,7 +137,7 @@ func TestSessionPacingPauseWarp(t *testing.T) {
 	s.SetWarp(true)
 	s.SetPaused(false)
 	time.Sleep(200 * time.Millisecond)
-	if w := s.Frames() - a; w < 40 {
+	if w := s.Frames() - a; w < 40 && !raceOn {
 		t.Fatalf("warp ran only %d frames in 200 ms", w)
 	}
 }
