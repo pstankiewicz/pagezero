@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func TestVICEStartStatusTexts(t *testing.T) {
 		}{
 			{ide.Status{Kind: ide.KindCrashed, Err: &vice.StartError{Kind: vice.StartTimeout, Timeout: 1500 * time.Millisecond, Err: raw}}, "2 s"},
 			{ide.Status{Kind: ide.KindCrashed, Err: &vice.StartError{Kind: vice.StartExited, Detail: "cannot open ROM", Err: raw}}, "cannot open ROM"},
-			{ide.Status{Kind: ide.KindCrashed, Err: &vice.StartError{Kind: vice.StartNotRun, Detail: "permission denied", Err: raw}}, "permission denied"},
+			{ide.Status{Kind: ide.KindCrashed, Err: &vice.StartError{Kind: vice.StartNotRun, Detail: "permission denied", Err: fmt.Errorf("vice: start x: %w", fs.ErrPermission)}}, "VICE"},
 			{ide.Status{Kind: ide.KindCrashed, Err: &vice.StartError{Kind: vice.StartPortTaken, Err: raw}}, "VICE"},
 			{ide.Status{Kind: ide.KindCrashed, Err: fmt.Errorf("x: %w", vice.ErrAlreadyRunning)}, ""},
 			{ide.Status{Kind: ide.KindError, Err: ide.ErrVICEMonitorLost}, "VICE"},

@@ -147,7 +147,7 @@ func (s *state) viceStartText(err error) (txt string, ok bool) {
 		}
 		return s.tr.TF("status_vice_start_exited", map[string]any{"Detail": se.Detail}), true
 	case vice.StartNotRun:
-		return s.tr.TF("status_vice_start_not_run", map[string]any{"Detail": se.Detail}), true
+		return s.tr.TF("status_vice_start_not_run", map[string]any{"Detail": s.osErrText(se.Err)}), true
 	case vice.StartPortTaken:
 		return s.tr.T("status_vice_start_port"), true
 	}
