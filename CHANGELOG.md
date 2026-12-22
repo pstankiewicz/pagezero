@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Variables tab, All scope: the Watch values refresh live while the program runs (with the live preview on), like the Watch tab.
 - Problems panel: a close button (X) at the top right, a real check box for "Tests only", an icon for each severity, and the header counts Info too. The Encyclopedia's Close is an X button like the other panels.
 - Completion popup: a small icon marks symbols and snippets; the word "snippet:" is gone from the detail.
 - Debugger values after a line are set further from the line's comment.
