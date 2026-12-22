@@ -58,6 +58,8 @@ type Audio interface {
 	Write(cycle uint64, reg, v byte)
 	Read(cycle uint64, reg byte) byte
 	Sync(cycle uint64)
+	// Reset puts the chip in its power-on state (a machine Reset).
+	Reset()
 }
 
 // Config of a machine.
@@ -215,6 +217,9 @@ func (m *Machine) Reset() {
 	m.last = vicii.Cycle{}
 	m.todK = 0
 	m.todNext = m.todAt(1)
+	if m.audio != nil {
+		m.audio.Reset()
+	}
 	m.cpu.Reset()
 	m.cpu.Cycles = m.base + resetCycles
 }
@@ -281,10 +286,10 @@ func (m *Machine) tick() {
 		m.cia2.todPulse()
 	}
 	if m.video != nil {
-		if cy.X == 1 {
-			m.pollCollisions()
-		}
 		m.video.Step(cy, &m.vreg, (*videoBus)(m))
+		// Polled every cycle, after the pixels of that cycle, so a collision
+		// interrupt comes when the pixels meet and not a line later.
+		m.pollCollisions()
 	}
 	irq := cy.Flags&vicii.FlagIRQ != 0 || m.cia1.line
 	if m.colFlags != 0 && m.colFlags&m.vic.Reg(vicii.RegIRQMask)&6 != 0 {

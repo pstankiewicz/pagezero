@@ -160,6 +160,7 @@ type fakeAudio struct {
 	writes []audioWrite
 	osc    byte
 	synced uint64
+	resets int
 }
 
 func (f *fakeAudio) Write(c uint64, reg, v byte) { f.writes = append(f.writes, audioWrite{c, reg, v}) }
@@ -170,6 +171,7 @@ func (f *fakeAudio) Read(c uint64, reg byte) byte {
 	return 0
 }
 func (f *fakeAudio) Sync(c uint64) { f.synced = c }
+func (f *fakeAudio) Reset()        { f.resets++ }
 
 func TestSIDWriteCycle(t *testing.T) {
 	fa := &fakeAudio{}
@@ -687,5 +689,30 @@ func TestCIAHighLatchByteDoesNotStart(t *testing.T) {
 	}
 	if n != 1 || c.cra&1 != 0 {
 		t.Fatalf("one-shot: %d underflows, cra %02X", n, c.cra)
+	}
+}
+
+// E56-P5: a machine Reset resets the SID.
+func TestResetResetsAudio(t *testing.T) {
+	fa := &fakeAudio{}
+	m := newSynth(t, Config{Audio: fa})
+	before := fa.resets
+	m.Reset()
+	if fa.resets != before+1 {
+		t.Fatalf("resets %d, want %d", fa.resets, before+1)
+	}
+}
+
+// E56-R5: the collision flag is raised in the cycle the pixels meet, not at
+// the next line start.
+func TestCollisionPolledEveryCycle(t *testing.T) {
+	fv := &fakeVideo{}
+	m := newSynth(t, Config{Video: fv})
+	m.RunFrame()
+	m.RunCycles(10) // somewhere inside a line
+	fv.ss = 0x03
+	m.RunCycles(1)
+	if m.colFlags&4 == 0 {
+		t.Fatal("collision flag not raised within a cycle")
 	}
 }
