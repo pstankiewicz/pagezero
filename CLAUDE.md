@@ -17,8 +17,9 @@ original) for the spec.
   Co-Authored-By and no "Generated with" lines, in commits or PR bodies.
 - Use merges (`--no-ff`), never rebases. Never force-push.
 - Push only when the owner asks. Never merge PRs; that is the owner's call.
-- Never commit ROM data. C64 ROMs come only from the user's VICE install at
-  runtime.
+- Never commit or ship ROM data. C64 ROMs come only from the user's VICE
+  install or from ROM files the user points to, at runtime (owner,
+  2026-12-22, for the built-in emulator).
 
 ## How the work is done
 
