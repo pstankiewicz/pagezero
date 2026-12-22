@@ -49,8 +49,9 @@ type menuItem struct {
 	act      func()            // what such an item does
 	sub      func() []menuItem // a submenu, built when it opens
 	sep      bool
-	disabled bool // for items without a command
-	checked  bool // an item without a command that shows a check mark
+	disabled bool   // for items without a command
+	checked  bool   // an item without a command that shows a check mark
+	value    string // the current value of a submenu row, shown before its arrow
 }
 
 // menuTop is a title in the bar with its items.
@@ -1330,6 +1331,9 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		if it.sub != nil {
 			tw += gap
 		}
+		if it.value != "" {
+			tw += gap + s.textW(gtx, it.value, menuTextSp)
+		}
 		w = max(w, tw)
 	}
 	w += gtx.Dp(menuCheckDp) + pad + gtx.Dp(9)
@@ -1481,6 +1485,14 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 				}
 				s.drawText(gtx, image.Pt(r.Max.X-pad+gtx.Dp(3)-sw, ty), sc, menuTextSp, sc2, 0)
 			}
+		}
+		if it.value != "" {
+			vc := tok().TextSecondary
+			if p.sel == i && enabled {
+				vc = tok().OnSelection(vc)
+			}
+			vw := s.textW(gtx, it.value, menuTextSp)
+			s.drawText(gtx, image.Pt(r.Max.X-gtx.Dp(22)-vw, ty), it.value, menuTextSp, vc, 0)
 		}
 		if it.sub != nil {
 			chevron(gtx, image.Rect(r.Max.X-gtx.Dp(18), r.Min.Y, r.Max.X-gtx.Dp(4), r.Max.Y), false, c)

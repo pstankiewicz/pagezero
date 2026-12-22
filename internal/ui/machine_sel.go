@@ -48,7 +48,7 @@ func (s *state) machineMenuItems() []menuItem {
 		return items
 	}
 	if s.canEditMachine() {
-		out = append(out, menuItem{label: s.tr.T("tb_machine_menu"), sub: func() []menuItem {
+		out = append(out, menuItem{label: s.tr.T("tb_machine_menu"), value: cur.Name, sub: func() []menuItem {
 			var items []menuItem
 			for _, id := range machine.IDs() {
 				p, ok := machine.Target(id)

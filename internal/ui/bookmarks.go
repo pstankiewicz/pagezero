@@ -738,7 +738,7 @@ func (s *state) layoutBookmarksEmpty(gtx layout.Context, r image.Rectangle) {
 	pad := gtx.Dp(12)
 	text := s.tr.T("bm_empty_nokey")
 	if k := s.shortcut(ide.CmdEditToggleBookmark); k != "" {
-		text = s.tr.TF("bm_empty", map[string]any{"Key": k})
+		text = s.tr.TF("bm_empty", map[string]any{"Key": spaceKeyGlyphs(k)})
 	}
 	icons.Draw(gtx.Ops, icons.Bookmark, image.Rect(pad, r.Min.Y+gtx.Dp(6), pad+is, r.Min.Y+gtx.Dp(6)+is), st.Bookmark)
 	if textSpy != nil {
@@ -752,4 +752,28 @@ func (s *state) layoutBookmarksEmpty(gtx layout.Context, r image.Rectangle) {
 	g.Constraints = layout.Constraints{Max: image.Pt(w, p.rowH*4)}
 	defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(r.Min.Y+gtx.Dp(6))))).Push(gtx.Ops).Pop()
 	lb.Layout(g)
+}
+
+// spaceKeyGlyphs puts a thin space between the symbols of a macOS chord
+// ("⌥⇧⌘H"): in running text they are drawn tiny and run together. Other
+// shortcuts ("Ctrl+B") are returned as they are.
+func spaceKeyGlyphs(k string) string {
+	mac := false
+	for _, r := range k {
+		if r >= 0x2300 && r < 0x2400 || r == 0x21E7 {
+			mac = true
+			break
+		}
+	}
+	if !mac {
+		return k
+	}
+	var b strings.Builder
+	for i, r := range []rune(k) {
+		if i > 0 {
+			b.WriteRune('\u2009')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
