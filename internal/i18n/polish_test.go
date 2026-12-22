@@ -22,7 +22,7 @@ var sameInPolish = map[string]bool{
 	"vars_owner_basic": true, "vars_legend_kernal": true, "vars_owner_kernal": true,
 	"gfx_new_sprite": true, "av_f_format": true, "av_pane_label": true, "av_item_sprite": true, "gfx_new_charset": true, "gfx_new_charset_mc": true,
 	"gfx_tm_tag_l": true, "start_title": true, "settings_hw_ult_seconds": true,
-	"task_git": true, "settings_cat_debugger": true, "settings_cat_emulator": true, "snap_default_name": true,
+	"task_git": true, "settings_cat_debugger": true, "settings_cat_vice": true, "snap_default_name": true,
 	"prgp_trace_n": true, "fth_group": true, "lgo_group": true, "template_comal_hello_title": true, "template_pascal_hello_title": true, "template_durexforth_title": true,
 	"template_rascal_title": true,
 	"newproj_group_c64":     true, "newproj_group_vic20": true, "newproj_group_plus4": true, "newproj_group_c128": true, "newproj_group_x16": true, "newproj_group_mega65": true,
