@@ -164,6 +164,7 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 		return
 	case tabVIC:
 		s.layoutVIC(pp, r)
+		return
 	case tabRewind:
 		s.layoutRewind(pp, r)
 		return

@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"strconv"
 	"strings"
 
@@ -233,6 +234,17 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 		x := col * d.cw
 		pp.zone(image.Rect(x, row*d.rowH, x+w*d.cw, (row+1)*d.rowH), act)
 	}
+	// fit draws text in the w character cells at col of a row; a text that
+	// does not fit ends in an ellipsis (by measured width) and shows in full
+	// in a tooltip and for a screen reader.
+	fit := func(row, col, w int, text string, c color.NRGBA) {
+		pp.text(col*d.cw, row*d.rowH, w*d.cw, text, c)
+		if len([]rune(text)) > w {
+			cr := image.Rect(col*d.cw, row*d.rowH, (col+w)*d.cw, (row+1)*d.rowH).Add(pp.org)
+			s.dockTip(pp, cr, d.mouse.In(cr), text)
+			semOnly(pp.gtx, cr, sem{label: text})
+		}
+	}
 	opt := func(v string) string {
 		if v == "" {
 			return "-"
@@ -260,8 +272,8 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			if a, ok := bp.Address(); ok {
 				loc = fmt.Sprintf("$%04X", a)
 			}
-			if len(loc) > 22 {
-				loc = "…" + loc[len(loc)-21:]
+			if r := []rune(loc); len(r) > 22 {
+				loc = "…" + string(r[len(r)-21:])
 			}
 			if bp.Unit != 0 {
 				// A breakpoint in a drive's CPU: "[8]" in front.
@@ -270,14 +282,14 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 					loc = string([]rune(loc)[:21]) + "…"
 				}
 			}
-			pp.cols(0, row, cLoc, loc, locC)
+			fit(row, cLoc, cCond-cLoc-1, loc, locC)
 			file, line := bp.File, bp.Line
 			cell(row, cLoc, 22, func() {
 				if file != "" {
 					s.showSource(file, line)
 				}
 			})
-			pp.cols(0, row, cCond, s.tr.T("dbg_lbl_cond")+" "+opt(bp.Condition), tok().Text)
+			fit(row, cCond, cSkip-cCond-1, s.tr.T("dbg_lbl_cond")+" "+opt(bp.Condition), tok().Text)
 			cell(row, cCond, 18, func() {
 				s.askBreakpointText(bp, "dbg_prompt_cond", bp.Condition, func(b *ide.Breakpoint, t string) { b.Condition = t })
 			})
@@ -294,7 +306,7 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			if bp.Err != "" {
 				logText, logC = s.pointErrText(bp.Err), tok().Error
 			}
-			pp.cols(0, row, cLog, logText, logC)
+			fit(row, cLog, cDel-cLog-1, logText, logC)
 			cell(row, cLog, 16, func() {
 				s.askBreakpointText(bp, "dbg_prompt_log", bp.Log, func(b *ide.Breakpoint, t string) { b.Log = t })
 			})
@@ -328,8 +340,8 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 					locText += fmt.Sprintf(" $%04X", w.Start)
 				}
 			}
-			pp.cols(0, row, cLoc, locText, tok().Text)
-			pp.cols(0, row, cCond, s.tr.T("dbg_lbl_cond")+" "+opt(w.Condition), tok().Text)
+			fit(row, cLoc, cCond-cLoc-1, locText, tok().Text)
+			fit(row, cCond, cSkip-cCond-1, s.tr.T("dbg_lbl_cond")+" "+opt(w.Condition), tok().Text)
 			cond := w.Condition
 			cell(row, cCond, 18, func() {
 				s.dbg.ask(s.tr.T("dbg_prompt_cond"), cond, func(t string) {
