@@ -134,3 +134,22 @@ func TestFourResultPanelsKeepEditor(t *testing.T) {
 }
 
 func (h *harness) focused(tag any) bool { return h.router.Source().Focused(tag) }
+
+// Stepping through the uses of References from the editor brings its tab to
+// the front, so the selected use is in view (ux-principles 3.4).
+func TestStepRefShowsReferencesTab(t *testing.T) {
+	h := resultsRig(t, image.Pt(900, 600))
+	s := h.s
+	s.showRefs("References to start (2)", s.doc.Path, []palItem{{title: "one", line: 0}, {title: "lda #2", line: 1}})
+	h.frame()
+	s.showResult(resBookmarks)
+	h.frame()
+	if s.res.active != resBookmarks {
+		t.Fatalf("active %v", s.res.active)
+	}
+	s.stepRef(1)
+	h.frame()
+	if s.res.active != resRefs {
+		t.Fatalf("after stepping a use: active %v", s.res.active)
+	}
+}

@@ -397,4 +397,5 @@ func (s *state) stepRef(d int) {
 	r.activated = r.sel
 	s.refsPanelFrame()
 	r.focusReq, s.focus = false, true
+	s.showResult(resRefs) // the selected use shows in its tab
 }
