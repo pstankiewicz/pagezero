@@ -22,6 +22,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Help menu: shorter titles without the "Help:" prefix, "Show Next Step", and "Customize Keyboard Shortcuts…" for the keymap file. Build and File menus have more separators. All dialog titles are bold and in Title Case.
 - Debugger dock: one "Variables" tab with a Locals / Globals / All switch replaces the three overlapping variable tabs, and the separate Registers tab shows only in a dock too narrow for the registers column. The old commands still work.
 - Variables tab: the All scope lists Locals, Globals and Watch again, with Add and Delete for the watch rows; the Watch tab stays.
+- Open Folder on a Mac is Cmd+Shift+K (it was Cmd+Shift+Alt+D); Windows and Linux keep Alt+Shift+O.
 
 ### Fixed
 

@@ -771,7 +771,7 @@ the nvim-dap, Zed, Helix and VS Code settings above are not tested.
 2. `File > New Project...` (or the `Open Folder` button of the empty explorer
    for an existing folder; New Project is Ctrl+Shift+N (Cmd+Shift+N on a Mac,
    in the JetBrains keymap Alt+Shift+N and Cmd+Alt+N), and Open Folder is
-   Alt+Shift+O (Cmd+Shift+Alt+D on a Mac) in both keymaps, because
+   Alt+Shift+O (Cmd+Shift+K on a Mac) in both keymaps, because
    Ctrl+Shift+O is Go to Symbol in File in VS Code). The dialog lists templates ([section 8.3](#83-templates)). Choose
    `Assembly demo with a raster interrupt` (the dialog starts on it, marked
    "recommended") or `BASIC game`: both build with
