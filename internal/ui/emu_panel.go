@@ -26,6 +26,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/settings"
 	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 )
 
 // The built-in emulator panel (docs/emulator.md): a panel under the editor,
@@ -1022,9 +1023,17 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 	}
 	pu.ctls = pu.ctls[:0]
 
+	// The notes about this machine, wrapped to the width and put under the
+	// toolbar, with the way to fix a ROM or drive note (audit 60c, P1).
+	var infoLines []string
 	infoH := 0
+	infoAct := u.driveNote || len(u.romNotes) > 0
 	if u.info != "" {
-		infoH = pu.rowH + gtx.Dp(2)
+		infoLines = wrapMono(u.info, max((gtx.Constraints.Max.X-gtx.Dp(16))/max(pu.cw, 1), 8), 4)
+		infoH = len(infoLines)*pu.rowH + gtx.Dp(4)
+		if infoAct {
+			infoH += pu.rowH
+		}
 	}
 	h := min(max(gtx.Constraints.Max.Y*3/5, pu.rowH*8), pu.rowH*2+emu.Height*2+infoH)
 	h = min(h, gtx.Constraints.Max.Y)
@@ -1045,39 +1054,58 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 	if running {
 		playIc, playTip = icons.Pause, s.tr.T("emu_pause")
 	}
-	x = p.iconBtn("run", x, top, playIc, playTip, ide.CmdEmuPause, running, func() {
-		if u.sess == nil {
-			s.emuShow()
-			return
-		}
-		s.emuPauseToggle()
-	})
-	x = p.iconBtn("reset", x, top, icons.RotateCcw, s.tr.T("cmd_emu_reset"), ide.CmdEmuReset, false, s.emuReset)
-	warp := u.sess != nil && u.sess.Warp()
-	x = p.iconBtn("warp", x, top, icons.Gauge, s.tr.T("cmd_emu_warp"), ide.CmdEmuWarp, warp, s.emuWarpToggle)
-	x = p.button("joy", x+pu.cw/2, top, s.emuJoyText(), u.joyPort != 0, s.emuJoyCycle)
-	x = p.iconBtn("disk", x, top, icons.HardDrive, s.tr.T("cmd_emu_mountDisk"), ide.CmdEmuMountDisk, false, s.emuMountDisk)
-	if s.wsLoaded && s.ws.Project != nil {
-		x = p.iconBtn("folder", x, top, icons.FolderOpen, s.tr.T("cmd_emu_mountFolder"), ide.CmdEmuMountFolder, false, s.emuMountProject)
-	}
+	// Close and Back to editor are on the right; the controls take the rest.
 	closeLbl := s.tr.T("emu_close")
 	rx := size.X - gtx.Dp(6) - (utf8.RuneCountInString(closeLbl)+2)*pu.cw
-	p.button("close", rx, top, closeLbl, false, s.emuHide)
+	backLbl := s.tr.T("emu_back")
+	if pu.hasFocus {
+		rx -= (utf8.RuneCountInString(backLbl) + 3) * pu.cw
+	}
+	runLbl := s.tr.T("emu_run")
+	if running {
+		runLbl = s.tr.T("emu_pause")
+	}
+	warp := u.sess != nil && u.sess.Warp()
+	tb := []emuTool{
+		{"run", playIc, runLbl, playTip, ide.CmdEmuPause, running, func() {
+			if u.sess == nil {
+				s.emuShow()
+				return
+			}
+			s.emuPauseToggle()
+		}},
+		{"reset", icons.RotateCcw, s.tr.T("emu_btn_reset"), s.tr.T("cmd_emu_reset"), ide.CmdEmuReset, false, s.emuReset},
+		{"warp", icons.Gauge, s.tr.T("emu_btn_warp"), s.tr.T("cmd_emu_warp"), ide.CmdEmuWarp, warp, s.emuWarpToggle},
+		{"joy", icons.Keyboard, s.emuJoyText(), s.tr.T("cmd_emu_joyPort"), "", u.joyPort != 0, s.emuJoyCycle},
+		{"disk", icons.HardDrive, s.tr.T("emu_btn_disk"), s.tr.T("cmd_emu_mountDisk"), ide.CmdEmuMountDisk, false, s.emuMountDisk},
+	}
+	if s.wsLoaded && s.ws.Project != nil {
+		tb = append(tb, emuTool{"folder", icons.FolderOpen, s.tr.T("emu_btn_folder"), s.tr.T("cmd_emu_mountFolder"), ide.CmdEmuMountFolder, false, s.emuMountProject})
+	}
+	// Icons with labels, like the debug bar; icons alone when they do not fit.
+	labelled := true
+	if need := p.toolsWidth(tb, true) + gtx.Dp(6); need > rx-gtx.Dp(120) {
+		labelled = false
+	}
+	x = p.tools(tb, x, top, labelled)
+	p.button("close", size.X-gtx.Dp(6)-(utf8.RuneCountInString(closeLbl)+2)*pu.cw, top, closeLbl, false, s.emuHide)
 	if pu.hasFocus {
 		// The way back to the editor that needs no key.
-		backLbl := s.tr.T("emu_back")
-		rx -= (utf8.RuneCountInString(backLbl) + 3) * pu.cw
 		p.button("back", rx, top, backLbl, false, s.emuLeaveFocus)
 	}
-	if msg := s.emuStateText(); msg != "" {
+	if msg := s.emuToolbarText(); msg != "" {
 		nx := x + pu.cw
 		p.text(nx, top+1, max(rx-nx-pu.cw, 0), msg, tok().TextSecondary)
 	}
 
-	// The screen, centred, at an integer scale.
-	area := image.Rect(0, stripH+top, size.X, size.Y-infoH)
-	if infoH > 0 {
-		p.text(gtx.Dp(8), size.Y-infoH+gtx.Dp(1), size.X-gtx.Dp(16), u.info, tok().TextSecondary)
+	// The notes, then the screen, centred, at an integer scale.
+	area := image.Rect(0, stripH+top+infoH, size.X, size.Y)
+	for i, l := range infoLines {
+		p.text(gtx.Dp(8), stripH+top+gtx.Dp(2)+i*pu.rowH, size.X-gtx.Dp(16), l, tok().TextSecondary)
+	}
+	if infoAct {
+		y := stripH + top + gtx.Dp(2) + len(infoLines)*pu.rowH
+		p.tools([]emuTool{{"settings", icons.Settings, s.tr.T("dbg_act_open_settings"), s.tr.T("emu_open_settings_tip"), "", false, func() { s.openSettingsAt(setKernalROM) }}}, gtx.Dp(8), y, true)
 	}
 	scale := emuScale(area.Dx()-gtx.Dp(8), area.Dy()-gtx.Dp(4))
 	if u.sess != nil && scale > 0 {
@@ -1131,4 +1159,90 @@ func (s *state) emuStateText() string {
 		return s.tr.T("emu_click_for_keys")
 	}
 	return s.tr.T("emu_has_keys")
+}
+
+// emuToolbarText is the state in the toolbar: the long sentence about the
+// keyboard is only in the status bar, here a short badge (audit 60c, B7).
+func (s *state) emuToolbarText() string {
+	msg := s.emuStateText()
+	if msg == s.tr.T("emu_has_keys") {
+		return s.tr.T("emu_has_keys_short")
+	}
+	return msg
+}
+
+// emuTool is a control of the emulator toolbar.
+type emuTool struct {
+	id    string
+	icon  icons.Icon
+	label string
+	tip   string
+	cmd   ide.Command
+	on    bool
+	act   func()
+}
+
+func (p *sidPainter) toolSpec(t emuTool, labelled bool) btnSpec {
+	b := btnSpec{icon: t.icon, variant: kit.Ghost, size: kit.Small, textSp: 12, noTip: true,
+		focused: p.u.hasFocus && p.u.focusID == t.id, on: t.on}
+	if t.on {
+		b.variant = kit.Toggle
+	}
+	if labelled {
+		b.label = t.label
+	}
+	return b
+}
+
+// toolsWidth is the width of the controls with or without their labels.
+func (p *sidPainter) toolsWidth(ts []emuTool, labelled bool) int {
+	w := 0
+	for _, t := range ts {
+		w += p.s.btnW(p.gtx, p.toolSpec(t, labelled)) + p.u.cw/2
+	}
+	return w
+}
+
+// tools draws the controls from x and returns the right edge.
+func (p *sidPainter) tools(ts []emuTool, x, y int, labelled bool) int {
+	for _, t := range ts {
+		spec := p.toolSpec(t, labelled)
+		w := p.s.btnW(p.gtx, spec)
+		r := image.Rect(x, y+1, x+w, y+p.u.rowH-1)
+		p.s.paintBtn(p.gtx, r, spec, p.hoverAt(r), p.u.grab == t.id)
+		p.u.ctls = append(p.u.ctls, sidCtl{id: t.id, r: r, act: t.act})
+		p.tip(t.id, r, t.tip, t.cmd)
+		x = r.Max.X + p.u.cw/2
+	}
+	return x
+}
+
+// wrapMono breaks text into lines of at most cols runes at spaces (a longer
+// word is cut), at most max lines; the last one ends in an ellipsis when the
+// text goes on.
+func wrapMono(text string, cols, max int) []string {
+	var lines []string
+	rs := []rune(text)
+	for len(rs) > 0 {
+		if len(lines) == max-1 || len(rs) <= cols {
+			if len(rs) > cols {
+				rs = append(rs[:cols-1:cols-1], '…')
+			}
+			lines = append(lines, string(rs))
+			break
+		}
+		cut := cols
+		for i := cols; i > cols/2; i-- {
+			if rs[i] == ' ' {
+				cut = i
+				break
+			}
+		}
+		lines = append(lines, string(rs[:cut]))
+		rs = rs[cut:]
+		for len(rs) > 0 && rs[0] == ' ' {
+			rs = rs[1:]
+		}
+	}
+	return lines
 }
