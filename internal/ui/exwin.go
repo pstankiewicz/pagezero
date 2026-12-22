@@ -302,6 +302,18 @@ func exReadmeMarkdown(lines []string) string {
 	return b.String()
 }
 
+// exReadmeLocal translates what the example READMEs share: the two section
+// captions. In Polish it also says the rest of the README is in English (the
+// bodies are not machine-translated).
+func (s *state) exReadmeLocal(md, lang string) string {
+	if lang != "pl" {
+		return md
+	}
+	md = strings.ReplaceAll(md, "What it teaches:\n", s.tr.T("examples_readme_teaches")+"\n")
+	md = strings.ReplaceAll(md, "Things to try:\n", s.tr.T("examples_readme_try")+"\n")
+	return s.tr.T("examples_readme_en") + "\n\n" + md
+}
+
 // exPicture returns the screenshot of an example, decoded once. ok is false
 // for an example without one (or with a damaged or oversized file).
 func (w *exWin) exPicture(id string) *exPic {
@@ -721,9 +733,10 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		lines := s.exPreviewLines()
 		if !w.showSrc {
 			// The README is markdown, drawn like the help panel's text.
-			if w.mdKey != w.prevKey || w.mdW != pw || w.mdPx != gtx.Metric.PxPerSp {
-				w.mdRows = s.mdRows(gtx, exReadmeMarkdown(lines), pw, 200)
-				w.mdKey, w.mdW, w.mdPx = w.prevKey, pw, gtx.Metric.PxPerSp
+			mdKey := w.prevKey + "|" + lang
+			if w.mdKey != mdKey || w.mdW != pw || w.mdPx != gtx.Metric.PxPerSp {
+				w.mdRows = s.mdRows(gtx, s.exReadmeLocal(exReadmeMarkdown(lines), lang), pw, 200)
+				w.mdKey, w.mdW, w.mdPx = mdKey, pw, gtx.Metric.PxPerSp
 			}
 			lh = gtx.Dp(proseLineDp)
 			for _, row := range w.mdRows {
