@@ -21,6 +21,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Settings: the Emulator category is split into Run, VICE and Built-in emulator; the list uses the height of the window, the search is a real field with an icon, and the line on how to change a value appears once at the foot. Polish run labels read naturally ("Cel uruchamiania").
 - Help menu: shorter titles without the "Help:" prefix, "Show Next Step", and "Customize Keyboard Shortcuts…" for the keymap file. Build and File menus have more separators. All dialog titles are bold and in Title Case.
 - Debugger dock: one "Variables" tab with a Locals / Globals / All switch replaces the three overlapping variable tabs, and the separate Registers tab shows only in a dock too narrow for the registers column. The old commands still work.
+- Variables tab: the All scope lists Locals, Globals and Watch again, with Add and Delete for the watch rows; the Watch tab stays.
 
 ### Fixed
 

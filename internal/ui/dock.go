@@ -55,7 +55,7 @@ const (
 	tabVIC
 	tabRewind
 	tabRegs      // the registers as a panel, for a dock too narrow for their column
-	tabVariables // the Variables panel's All scope (Locals and Globals); tabLocals and tabVars are its other scopes
+	tabVariables // the Variables panel's All scope (Locals, Globals and Watch); tabLocals and tabVars are its other scopes
 	numTabs
 )
 
