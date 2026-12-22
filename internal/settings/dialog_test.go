@@ -129,3 +129,44 @@ func TestSetEmulatorBools(t *testing.T) {
 		t.Errorf("%+v\n%s", s.Emulator, b)
 	}
 }
+
+func TestSetEmulatorRunTargetAndROMs(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.toml")
+	if err := os.WriteFile(p, []byte("# mine\r\n[emulator]\r\nvideo = \"pal\"\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetEmulatorRunTarget(p, RunTargetBuiltin); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetEmulatorROM(p, "kernal_rom", `C:\roms\kernal "901227-03".bin`); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetEmulatorROM(p, "char_rom", "/r/chargen"); err != nil {
+		t.Fatal(err)
+	}
+	if SetEmulatorRunTarget(p, "x64") == nil || SetEmulatorROM(p, "video", "x") == nil || SetEmulatorROM(p, "basic_rom", "a\nb") == nil {
+		t.Fatal("a bad value was written")
+	}
+	s, _, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := s.Emulator
+	if !e.RunBuiltin() || e.KernalROM != `C:\roms\kernal "901227-03".bin` || e.CharROM != "/r/chargen" || e.BasicROM != "" || e.Video != "pal" {
+		t.Fatalf("%+v", e)
+	}
+	if err := SetEmulatorROM(p, "kernal_rom", ""); err != nil {
+		t.Fatal(err)
+	}
+	if s, _, _ = Load(p); s.Emulator.KernalROM != "" {
+		t.Fatalf("not cleared: %+v", s.Emulator)
+	}
+	bad := Default()
+	bad.Emulator.RunTarget = "both"
+	if bad.Validate() == nil {
+		t.Fatal("run_target both accepted")
+	}
+	if Default().Emulator.RunBuiltin() {
+		t.Fatal("the built-in emulator is the default run target")
+	}
+}
