@@ -3,6 +3,7 @@ package ui
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -215,4 +216,46 @@ func TestEmuProjectChangeTakesTheFolderOut(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the machine did not answer")
 	}
+}
+
+func TestEmuImageSaveMessages(t *testing.T) {
+	emuTestHooks(t, nil, &emuTestOut{})
+	h := newHarness(t, "", nil)
+	u := &h.s.emu
+	t.Cleanup(h.s.emuShutdown)
+	h.s.emuShow()
+	h.waitFor("the machine", func() bool { return u.sess != nil })
+	u.mountName = "game.d64"
+	write := func(err error) {
+		done := make(chan struct{})
+		u.sess.Do(func(m *c64emu.Machine) { m.Drive().OnImageWrite("game.d64", err); close(done) })
+		<-done
+	}
+	poll := func(want string) {
+		t.Helper()
+		h.s.status = ""
+		h.s.emuPollNotes()
+		if !strings.Contains(h.s.status, want) {
+			t.Fatalf("status %q, want %q", h.s.status, want)
+		}
+	}
+	write(nil)
+	poll("Saved to game.d64.")
+	h.s.status = ""
+	h.s.emuPollNotes() // no change: no message
+	if h.s.status != "" {
+		t.Fatalf("repeated message %q", h.s.status)
+	}
+	write(fmt.Errorf("%w: denied", c64emu.ErrImageReadOnly))
+	poll("read-only")
+	write(fmt.Errorf("%w: gone", c64emu.ErrImageGone))
+	poll("moved or deleted")
+	write(fmt.Errorf("%w: disk full", c64emu.ErrImageWrite))
+	poll("disk full")
+	if strings.Contains(h.s.status, "c64emu:") {
+		t.Fatalf("status %q", h.s.status)
+	}
+	h.s.setUILanguage("pl", false)
+	write(fmt.Errorf("%w: x", c64emu.ErrImageGone))
+	poll("przeniesiony lub usunięty")
 }
