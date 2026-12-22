@@ -197,3 +197,35 @@ func TestNewProjectMissingFolderNamed(t *testing.T) {
 		t.Fatalf("error %q", s.np.err)
 	}
 }
+
+// The group headers of the template list are section titles, not rows: no
+// node of the semantic tree takes clicks on them, and Up and Down never rest on one.
+func TestNewProjectGroupHeadersAreNotRows(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	s.np.last = t.TempDir()
+	s.runCommand(ide.CmdFileNewProject)
+	h.frame()
+	h.frame()
+	heads := 0
+	for _, r := range s.npVisualRows() {
+		if r.idx >= 0 {
+			continue
+		}
+		heads++
+		for _, n := range h.semNodes() {
+			if n.Desc.Gestures != 0 && n.Desc.Bounds.In(s.np.boxR) && (n.Desc.Label == r.head || n.Desc.Label == strings.ToUpper(r.head)) {
+				t.Errorf("header %q takes gestures: %+v", r.head, n.Desc)
+			}
+		}
+	}
+	if heads == 0 {
+		t.Fatal("no group header")
+	}
+	for range len(s.np.list) + 2 {
+		h.press(key.NameDownArrow, 0)
+		if s.np.sel < 0 || s.np.sel >= len(s.np.list) {
+			t.Fatalf("selection %d is out of the templates", s.np.sel)
+		}
+	}
+}
