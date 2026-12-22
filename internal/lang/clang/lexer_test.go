@@ -106,9 +106,41 @@ func FuzzLexer(f *testing.F) {
 		if strings.ContainsRune(s, '\n') {
 			return
 		}
-		toks, _ := Lexer{}.Lex([]byte(s), syntax.State(st%4), nil)
+		toks, _ := Lexer{}.Lex([]byte(s), syntax.State(st%8), nil)
 		if syntaxtest.Render(s, toks) == syntaxtest.Bad {
 			t.Fatalf("bad tokens for %q", s)
 		}
 	})
+}
+
+// A // comment that ends in a backslash goes on with the next line (audit 53,
+// A53-P2).
+func TestLineCommentContinues(t *testing.T) {
+	lines := []string{`// see c:\dir\`, `int hidden = 1;`, `int shown;`}
+	want := []string{`rem[// see c:\dir\]`, `rem[int hidden = 1;]`, `kw[int] opr[;]`}
+	st := syntax.State(0)
+	for i, l := range lines {
+		var toks []syntax.Token
+		toks, st = Lexer{}.Lex([]byte(l), st, nil)
+		if got := render(l, toks); got != want[i] {
+			t.Errorf("line %d:\n got %s\nwant %s", i, got, want[i])
+		}
+	}
+	if st != stateCode {
+		t.Errorf("final state %d", st)
+	}
+}
+
+// A directive after a block comment on the same line is still a directive.
+func TestDirectiveAfterComment(t *testing.T) {
+	line := `/* c */ #define X 1`
+	toks, _ := Lexer{}.Lex([]byte(line), 0, nil)
+	if got, want := render(line, toks), `rem[/* c */] dir[#define] num[1]`; got != want {
+		t.Errorf("got %s want %s", got, want)
+	}
+	line = `end */ #define X 1`
+	toks, _ = Lexer{}.Lex([]byte(line), stateComment, nil)
+	if got, want := render(line, toks), `rem[end */] dir[#define] num[1]`; got != want {
+		t.Errorf("got %s want %s", got, want)
+	}
 }

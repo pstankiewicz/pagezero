@@ -67,6 +67,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Pascal, BASIC and Structured BASIC files with thousands of unclosed procedure headers or dead GOTO targets no longer take seconds to check, and Pascal completion no longer freezes the window on a huge file.
+- C headers with an `extern "C"` guard, or with a brace split by `#ifdef`/`#else`, keep all their functions and types in project symbols, go to definition and completion. A string or `//` comment that ends in a backslash no longer shifts the line numbers or hides code from colouring, and a `#define` after a comment on the same line is coloured as a directive.
+- clangd: a child process it leaves behind no longer keeps the server marked as running, and stopping clangd also ends the compilers it started. Each project has its own compile database, so two PageZero windows no longer overwrite each other's flags.
 - Problems panel: the column of a problem counts characters, not bytes, so a Polish letter before the error is one column (jumping to the problem still lands on the right byte). The selection stays on its problem when the language server moves it to another line.
 - Explorer: a folder listing asked for while another listing of the same folder runs is no longer dropped; it runs once more afterwards, so a folder never misses a file written meanwhile.
 - Disk images and tapes: an empty or too long file or disk name is refused in the interface language (it showed the English text from the disk code in some dialogs).

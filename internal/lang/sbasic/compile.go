@@ -81,6 +81,7 @@ type compiler struct {
 	counter  int
 	used     map[string]bool // generated and restore labels something jumps to
 	blocks   []*block
+	open     [16]int // open blocks per kind, kept by pushBlock and popBlock
 	labelTok map[string]tok
 	consts   map[string]string
 	subs     map[string]*subDef
@@ -427,7 +428,7 @@ func (c *compiler) line(toks []tok) {
 	case word == "repeat" && head.kind == kWord:
 		b := &block{kind: bRepeat, head: head, top: c.newLabel(), end: c.newLabel()}
 		c.place(b.top)
-		c.blocks = append(c.blocks, b)
+		c.pushBlock(b)
 		return
 	case word == "until" && head.kind == kWord:
 		c.repeatEnd(toks)
@@ -437,7 +438,7 @@ func (c *compiler) line(toks []tok) {
 		return
 	case word == "if" && head.kind == kKw && isKw(toks[len(toks)-1], "then") && len(toks) > 2:
 		b := &block{kind: bIf, head: head, next: c.newLabel(), end: c.newLabel()}
-		c.blocks = append(c.blocks, b)
+		c.pushBlock(b)
 		c.condJump(toks[1:len(toks)-1], b.next, head, true)
 		return
 	case head.kind == kWord && (word == "elseif" || word == "else" || word == "endif"),
@@ -447,7 +448,7 @@ func (c *compiler) line(toks []tok) {
 	case head.kind == kWord && (word == "do" || word == "while"):
 		b := &block{kind: bLoop, head: head, top: c.newLabel(), end: c.newLabel(), wend: word == "while"}
 		c.place(b.top)
-		c.blocks = append(c.blocks, b)
+		c.pushBlock(b)
 		cond := toks[1:]
 		if word == "while" {
 			cond = append([]tok{head}, toks[1:]...)
@@ -465,7 +466,7 @@ func (c *compiler) line(toks []tok) {
 			v := toks[1]
 			b.loopVar = &v
 		}
-		c.blocks = append(c.blocks, b)
+		c.pushBlock(b)
 		c.stmts(toks)
 		return
 	case isKw(head, "next"):
@@ -508,7 +509,7 @@ func (c *compiler) nextStmt(toks []tok) {
 			}
 			break
 		}
-		c.blocks = c.blocks[:len(c.blocks)-1]
+		c.popBlock()
 		ended = append(ended, b)
 	}
 	c.statements(toks)
@@ -527,13 +528,17 @@ func countNames(toks []tok) int {
 	return n
 }
 
-func (c *compiler) hasOpen(k blockKind) bool {
-	for _, b := range c.blocks {
-		if b.kind == k {
-			return true
-		}
-	}
-	return false
+func (c *compiler) hasOpen(k blockKind) bool { return c.open[k] > 0 }
+
+func (c *compiler) pushBlock(b *block) {
+	c.blocks = append(c.blocks, b)
+	c.open[b.kind]++
+}
+
+func (c *compiler) popBlock() {
+	n := len(c.blocks) - 1
+	c.open[c.blocks[n].kind]--
+	c.blocks = c.blocks[:n]
 }
 
 func blockName(b *block) string {
@@ -575,7 +580,7 @@ func (c *compiler) subStart(toks []tok) {
 			b.def = d
 		}
 	}
-	c.blocks = append(c.blocks, b)
+	c.pushBlock(b)
 }
 
 func (c *compiler) endWord(toks []tok, word string) {
@@ -629,7 +634,7 @@ func (c *compiler) endWord(toks []tok, word string) {
 		b.hasElse = true
 		b.next = ""
 	case "end for":
-		c.blocks = c.blocks[:len(c.blocks)-1]
+		c.popBlock()
 		next := []tok{mk(kKw, "next", head)}
 		if b.loopVar != nil {
 			next = append(next, *b.loopVar)
@@ -637,14 +642,14 @@ func (c *compiler) endWord(toks []tok, word string) {
 		c.emit(next, head, false)
 		c.place(b.end)
 	case "end sub":
-		c.blocks = c.blocks[:len(c.blocks)-1]
+		c.popBlock()
 		if !c.fallsOut() {
 			c.emit([]tok{mk(kKw, "return", head)}, head, true)
 		}
 		c.place(b.end)
 		c.scope = nil
 	default: // end if, endif
-		c.blocks = c.blocks[:len(c.blocks)-1]
+		c.popBlock()
 		if b.next != "" {
 			c.place(b.next)
 		}
@@ -659,7 +664,7 @@ func (c *compiler) loopEnd(toks []tok, word string) {
 		c.fail(head, "sb_without_loop", strings.ToUpper(word))
 		return
 	}
-	c.blocks = c.blocks[:len(c.blocks)-1]
+	c.popBlock()
 	if (word == "wend") != b.wend {
 		c.fail(head, "sb_loop_mismatch")
 	}

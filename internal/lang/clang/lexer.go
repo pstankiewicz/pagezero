@@ -12,6 +12,7 @@ const (
 	stateCode    syntax.State = 0
 	stateComment syntax.State = 1 // inside /* … */
 	stateCont    syntax.State = 2 // the preprocessor line goes on (a trailing backslash)
+	stateLineCmt syntax.State = 4 // a // comment goes on (a trailing backslash)
 )
 
 // keywords are the words of C (up to C23) and the extensions of the 6502
@@ -64,6 +65,13 @@ func (Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.Tok
 	text := line[:n]
 	pp := in&stateCont != 0 // the line is part of a preprocessor directive
 	i := 0
+	if in&stateLineCmt != 0 {
+		// the previous line was a // comment ending in a backslash
+		if len(line) > 0 {
+			dst = append(dst, syntax.Token{Start: 0, End: len(line), Kind: syntax.Comment})
+		}
+		return dst, lineCmtState(text)
+	}
 	if in&stateComment != 0 {
 		end := indexCommentEnd(text, 0)
 		if end < 0 {
@@ -72,12 +80,7 @@ func (Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.Tok
 		dst = append(dst, syntax.Token{Start: 0, End: end, Kind: syntax.Comment})
 		i = end
 	}
-	first := true // nothing but blanks so far
-	for k := 0; k < i; k++ {
-		if text[k] != ' ' && text[k] != '\t' {
-			first = false
-		}
-	}
+	first := true // nothing but blanks and comments so far
 	for i < len(text) {
 		c := text[i]
 		switch {
@@ -86,7 +89,7 @@ func (Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.Tok
 			continue
 		case c == '/' && i+1 < len(text) && text[i+1] == '/':
 			dst = append(dst, syntax.Token{Start: i, End: len(line), Kind: syntax.Comment})
-			return dst, contState(text, pp)
+			return dst, lineCmtState(text)
 		case c == '/' && i+1 < len(text) && text[i+1] == '*':
 			end := indexCommentEnd(text, i+2)
 			if end < 0 {
@@ -99,6 +102,7 @@ func (Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.Tok
 			}
 			dst = append(dst, syntax.Token{Start: i, End: end, Kind: syntax.Comment})
 			i = end
+			continue // a comment is a blank: it keeps first
 		case c == '#' && first && !pp:
 			s := i
 			i++
@@ -157,6 +161,15 @@ func (Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.Tok
 func contState(text []byte, pp bool) syntax.State {
 	if pp && len(text) > 0 && text[len(text)-1] == '\\' {
 		return stateCont
+	}
+	return stateCode
+}
+
+// lineCmtState is the state after a line with a // comment: a backslash at
+// its end continues the comment on the next line.
+func lineCmtState(text []byte) syntax.State {
+	if len(text) > 0 && text[len(text)-1] == '\\' {
+		return stateLineCmt
 	}
 	return stateCode
 }
