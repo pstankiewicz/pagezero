@@ -17,6 +17,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- New Project: the mouse wheel and trackpad scroll the template list when the pointer is over a template row, not only over a header band.
 - New Project: the template list is a framed box now, and its machine headers (C64, VIC-20, ...) are bold capitals on a band with a line under them, so they no longer look like rows you can click.
 - macOS: a Cmd key combination the input method did not pass on (such as Cmd+Alt+- for Build and Run in Built-in Emulator) was lost; it is delivered now. `PAGEZERO_KEYLOG=1` prints what the system sends for each key to stderr.
 - Built-in emulator: F12 (and Shift+F12) on the focused C64 screen now gives the keyboard back to the editor; the window's Go to Definition took the key before. The panel also has a Back to editor button.

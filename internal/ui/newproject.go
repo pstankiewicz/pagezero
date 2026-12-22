@@ -49,6 +49,8 @@ type newProject struct {
 	listAr hit
 	// listH and rowH are the list's height and a row's, from the last frame.
 	listH, rowH int
+	// listR is the list's rectangle from the last frame.
+	listR image.Rectangle
 	// boxR, createR and cancelR are where the dialog and its buttons were
 	// drawn (for tests).
 	boxR, createR, cancelR image.Rectangle
@@ -593,17 +595,24 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		np.top = min(max(np.top, 0), max(total-listH, 0))
 	}
 	listR := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+listH)
-	for _, ev := range area(gtx, &np.listAr, listR, pointer.Scroll, pointer.CursorDefault) {
-		if ev.Kind == pointer.Scroll {
-			d := 0
-			if ev.Scroll.Y > 0 {
-				d = 3 * rowH
-			} else if ev.Scroll.Y < 0 {
-				d = -3 * rowH
-			}
-			np.top = min(max(np.top+d, 0), max(total-listH, 0))
-			gtx.Execute(op.InvalidateCmd{})
+	np.listR = listR
+	// The wheel scrolls the list over its header bands and over its rows
+	// alike: a row's own area takes scroll events too, so it passes them on.
+	wheel := func(ev pointer.Event) {
+		if ev.Kind != pointer.Scroll {
+			return
 		}
+		d := 0
+		if ev.Scroll.Y > 0 {
+			d = 3 * rowH
+		} else if ev.Scroll.Y < 0 {
+			d = -3 * rowH
+		}
+		np.top = min(max(np.top+d, 0), max(total-listH, 0))
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	for _, ev := range area(gtx, &np.listAr, listR, pointer.Scroll, pointer.CursorDefault) {
+		wheel(ev)
 	}
 	// The list is a framed box of its own, so its group headers read as
 	// section titles of the box and not as rows that can be clicked.
@@ -626,7 +635,8 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 				continue
 			}
 			t := np.list[vr.idx]
-			for _, pe := range areaS(gtx, np.rows[vr.idx], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: s.templateTitle(t.ID), selected: vr.idx == np.sel}) {
+			for _, pe := range areaS(gtx, np.rows[vr.idx], r, pointer.Press|pointer.Scroll, pointer.CursorPointer, sem{role: roleTab, label: s.templateTitle(t.ID), selected: vr.idx == np.sel}) {
+				wheel(pe)
 				if pe.Kind == pointer.Press {
 					np.sel = vr.idx
 					gtx.Execute(op.InvalidateCmd{})

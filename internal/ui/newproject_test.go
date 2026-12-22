@@ -1,12 +1,15 @@
 package ui
 
 import (
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
@@ -226,6 +229,37 @@ func TestNewProjectGroupHeadersAreNotRows(t *testing.T) {
 		h.press(key.NameDownArrow, 0)
 		if s.np.sel < 0 || s.np.sel >= len(s.np.list) {
 			t.Fatalf("selection %d is out of the templates", s.np.sel)
+		}
+	}
+}
+
+// The wheel scrolls the template list anywhere over it: over a group header
+// and over a template row.
+func TestNewProjectWheelScrollsList(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.size = image.Pt(1000, 400) // small, so the list overflows
+	s := h.s
+	s.np.last = t.TempDir()
+	s.runCommand(ide.CmdFileNewProject)
+	h.frame()
+	h.frame()
+	np := &s.np
+	total := len(s.npVisualRows()) * np.rowH
+	if total <= np.listH {
+		t.Fatalf("list does not overflow: %d in %d", total, np.listH)
+	}
+	// Row 0 is a header, row 1 a template row.
+	for i, name := range []string{"header", "row"} {
+		np.top = 0
+		h.frame()
+		at := f32.Pt(float32(np.listR.Min.X+40), float32(np.listR.Min.Y+i*np.rowH+np.rowH/2))
+		h.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at})
+		h.frame()
+		h.router.Queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, Position: at, Scroll: f32.Pt(0, 40)})
+		h.frame()
+		h.frame()
+		if np.top <= 0 {
+			t.Fatalf("wheel over a %s did not scroll the list", name)
 		}
 	}
 }
