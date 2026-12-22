@@ -57,7 +57,7 @@ const (
 	setOpenFile // opens settings.toml in the editor
 	setLivePreview
 	setApplySave
-	setRewind // record the timeline of a debug session for Step Back
+	setRewind   // record the timeline of a debug session for Step Back
 	setTrashAsk // ask before the explorer moves a file to the trash
 	setInlineVals
 	setHistory // keep local history

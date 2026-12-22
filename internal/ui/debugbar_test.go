@@ -59,7 +59,7 @@ func TestDebugBarShownWithTheSessionAndEnabledByState(t *testing.T) {
 	// Without a timeline Step Back stays, disabled, and the tooltip says why.
 	if it, ok := barItem(r.s, "stepBack"); !ok || it.enabled || it.why == "" {
 		t.Errorf("Step Back without rewind: present %v, enabled %v, why %q", ok, it.enabled, it.why)
-	} else if tip := r.s.debugBarTip(it); !strings.Contains(tip, "rewind = true") {
+	} else if tip := r.s.debugBarTip(it); !strings.Contains(tip, "Settings") || strings.Contains(tip, "rewind = true") {
 		t.Errorf("tooltip %q does not say how to turn rewind on", tip)
 	}
 	if _, ok := barItem(r.s, "undoStep"); ok {
