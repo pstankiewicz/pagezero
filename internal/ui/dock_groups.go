@@ -813,6 +813,10 @@ func (s *state) layoutPanelRow(pp *dockPainter, width, y0, h int) {
 			why := s.tr.T(a.why)
 			desc.desc = why
 			s.dockTip(pp, r, d.mouse.In(r), why)
+		} else if a.enabled && a.id == actMemBytes {
+			tip := s.tr.T("dbg_act_mem_bytes_tip")
+			desc.desc = tip
+			s.dockTip(pp, r, d.mouse.In(r), tip)
 		}
 		if a.enabled {
 			pp.zoneK(r, zAction, i, desc)

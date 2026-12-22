@@ -56,6 +56,10 @@ func TestDebugBarShownWithTheSessionAndEnabledByState(t *testing.T) {
 			t.Errorf("%s: present %v, enabled %v", id, ok, it.enabled)
 		}
 	}
+	// The target buttons say what they debug.
+	if it, ok := barItem(r.s, "target10"); !ok || !strings.Contains(r.s.debugBarTip(it), "disk drive") {
+		t.Errorf("Drive 8 tooltip %q", r.s.debugBarTip(it))
+	}
 	// Without a timeline Step Back stays, disabled, and the tooltip says why.
 	if it, ok := barItem(r.s, "stepBack"); !ok || it.enabled || it.why == "" {
 		t.Errorf("Step Back without rewind: present %v, enabled %v, why %q", ok, it.enabled, it.why)
