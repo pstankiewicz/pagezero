@@ -2,8 +2,10 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"unicode/utf8"
@@ -64,11 +66,32 @@ type emuUI struct {
 	// The run target: a build for the built-in emulator is waited for.
 	runPending bool
 	runSeq     uint64
+
+	// gen counts the changes of the ROM settings: a machine made for an older
+	// count is dropped when it arrives.
+	gen int
+	// What the panel says under the screen (see emuRefreshInfo).
+	noSound      bool
+	romNotes     []emuROMNote // the ROMs that are not known images
+	driveOff     atomic.Int32 // set on the machine's goroutine: 1 drive on, 2 off
+	driveChecked bool
+	driveNote    bool   // the KERNAL's LOAD and SAVE are not known: drive 8 is off
+	mountName    string // what drive 8 serves, for the info line
+	mountDir     string // the folder when drive 8 serves a folder
+	info         string
 }
 
 type emuReady struct {
-	sess *emu.Session
-	err  error
+	sess  *emu.Session
+	err   error
+	gen   int
+	notes []emuROMNote
+}
+
+// emuROMNote is a ROM image that is not a known one.
+type emuROMNote struct {
+	kind string
+	crc  uint32
 }
 
 // emuPos is a key of the C64 matrix: the row (CIA 1 port A bit) and the
@@ -82,8 +105,29 @@ var (
 	emuRestore = key.NamePageUp
 )
 
+// emuCommodore is the host key that is the C64's C= key: Ctrl on a Mac (the
+// IDE's keys use Cmd there), Alt on Windows and Linux (Ctrl is the IDE's
+// shortcut key there: Ctrl+S, Ctrl+F). Gio does not tell the left Alt from
+// the right one.
+var emuCommodore = func() key.Name {
+	if runtime.GOOS == "darwin" {
+		return key.NameCtrl
+	}
+	return key.NameAlt
+}()
+
+// emuKeyMods are the modifiers a C64 key may come with: Shift and the C=
+// key (see emuCommodore). Cmd never goes to the C64, and on Windows and Linux
+// neither does Ctrl, so the IDE keeps them.
+var emuKeyMods = func() key.Modifiers {
+	if runtime.GOOS == "darwin" {
+		return key.ModShift | key.ModCtrl
+	}
+	return key.ModShift | key.ModAlt
+}()
+
 // emuKeyMap is the positional mapping of the host keys to the C64's: the
-// keys are where they are on a US keyboard. Tab is CTRL, Ctrl is C=, Esc is
+// keys are where they are on a US keyboard. Tab is CTRL, C= is emuCommodore, Esc is
 // RUN/STOP, Home is CLR/HOME, End is £, Delete is the up arrow, Page Up is
 // RESTORE (not in the matrix), ` is the left arrow. Left and Up are SHIFT
 // with the cursor keys, F2, F4, F6 and F8 SHIFT with F1, F3, F5 and F7.
@@ -252,8 +296,9 @@ func (s *state) emuStart(then func(*emu.Session)) {
 	sound := set.Emulator.Sound
 	newOut := emuNewOutput
 	ch := u.ready
+	gen := u.gen
 	go func() {
-		var r emuReady
+		r := emuReady{gen: gen}
 		defer func() {
 			if p := recover(); p != nil {
 				r = emuReady{err: errors.New("the emulator failed to start")}
@@ -261,11 +306,12 @@ func (s *state) emuStart(then func(*emu.Session)) {
 			ch <- r
 			wake()
 		}()
-		roms, err := emu.LoadROMs(set)
+		roms, err := emuLoadROMs(set)
 		if err != nil {
 			r.err = err
 			return
 		}
+		r.notes = emuROMNotes(roms)
 		cfg := emu.Config{ROMs: roms, Sound: sound, NewOutput: newOut, OnFrame: func() {
 			if shown.Load() {
 				wake()
@@ -277,6 +323,21 @@ func (s *state) emuStart(then func(*emu.Session)) {
 
 // emuNewOutput replaces the sound output; tests set it (nil: the device).
 var emuNewOutput func() (emu.Output, error)
+
+// emuLoadROMs reads the ROMs; tests replace it.
+var emuLoadROMs = emu.LoadROMs
+
+// emuROMNotes lists the ROMs that are not known images. A known image needs
+// no word. It runs off the UI goroutine, so it makes no text.
+func emuROMNotes(roms *c64emu.ROMSet) []emuROMNote {
+	var out []emuROMNote
+	for _, in := range roms.Info {
+		if in.Known == "" {
+			out = append(out, emuROMNote{kind: in.Kind.String(), crc: in.CRC})
+		}
+	}
+	return out
+}
 
 // emuRunThen runs the queued actions on the session.
 func (s *state) emuRunThen() {
@@ -295,27 +356,95 @@ func (s *state) emuFrame() {
 		select {
 		case r := <-u.ready:
 			u.starting = false
-			if r.err != nil {
+			switch {
+			case r.gen != u.gen:
+				// The ROM settings changed while the machine was made.
+				if r.sess != nil {
+					r.sess.Close()
+				}
+				if u.visible || len(u.then) > 0 {
+					s.emuStart(nil)
+				}
+			case r.err != nil:
 				u.note = s.emuStartErrText(r.err)
 				u.then = nil
 				s.status = u.note
 				s.notify(notice{kind: toastError, key: "emu-roms", text: u.note, acts: []toastAct{
 					{label: s.tr.T("emu_open_settings"), primary: true, act: func() { s.openSettingsAt(setKernalROM) }},
 				}})
-			} else {
+			default:
 				u.sess, u.note = r.sess, ""
-				if err := r.sess.SoundErr(); err != nil {
-					u.note = s.tr.T("emu_no_sound")
-				}
+				u.romNotes = r.notes
+				// The pause state was chosen when the machine was made; the
+				// panel may have been shown or hidden since.
+				r.sess.SetPaused(!u.visible)
+				r.sess.Do(func(m *c64emu.Machine) {
+					if m.DriveTrapsOn() {
+						u.driveOff.Store(1)
+					} else {
+						u.driveOff.Store(2)
+					}
+				})
 				s.emuRunThen()
 			}
+			s.emuRefreshInfo()
 			s.touch()
 		default:
 		}
 	}
+	s.emuPollNotes()
 	if u.runPending {
 		s.emuRunPoll()
 	}
+}
+
+// emuPollNotes takes in what the machine's goroutine found out after it
+// started: whether the sound output opened (the device is opened with the
+// first sound frames, not with the session) and whether the KERNAL's LOAD
+// and SAVE are the usual ones.
+func (s *state) emuPollNotes() {
+	u := &s.emu
+	if u.sess == nil {
+		return
+	}
+	changed := false
+	if !u.noSound && u.sess.SoundErr() != nil {
+		u.noSound, changed = true, true
+	}
+	if !u.driveChecked {
+		if v := u.driveOff.Load(); v != 0 {
+			u.driveChecked = true
+			if v == 2 {
+				u.driveNote = true
+			}
+			changed = true
+		}
+	}
+	if changed {
+		s.emuRefreshInfo()
+		s.touch()
+	}
+}
+
+// emuRefreshInfo rebuilds the line under the screen: what the user should
+// know about this machine (no sound, a KERNAL the virtual drive does not
+// know, ROM images that are not known ones, what drive 8 serves).
+func (s *state) emuRefreshInfo() {
+	u := &s.emu
+	var parts []string
+	if u.noSound {
+		parts = append(parts, s.tr.T("emu_no_sound"))
+	}
+	if u.driveNote {
+		parts = append(parts, s.tr.T("emu_note_drive_off"))
+	}
+	for _, n := range u.romNotes {
+		parts = append(parts, s.tr.TF("emu_note_rom_unknown", map[string]any{"Kind": n.kind, "CRC": fmt.Sprintf("%08X", n.crc)}))
+	}
+	if u.mountName != "" && u.sess != nil {
+		parts = append(parts, s.tr.TF("emu_drive_serves", map[string]any{"Name": u.mountName}))
+	}
+	u.info = strings.Join(parts, "  ·  ")
 }
 
 // emuStartErrText says why the machine could not start and how to fix it.
@@ -421,10 +550,45 @@ func (s *state) emuMountImageFile(p string) {
 	s.emuStart(func(sess *emu.Session) {
 		sess.Do(func(m *c64emu.Machine) { _ = m.Drive().MountImage(data) })
 	})
+	s.emuMounted(name, "")
 	s.status = s.tr.TF("emu_mounted", map[string]any{"Name": name})
 	if !s.emu.visible {
 		s.emuShow()
 	}
+}
+
+// emuMounted records what drive 8 serves (a folder has dir set), for the info
+// line and for the switch of the project.
+func (s *state) emuMounted(name, dir string) {
+	u := &s.emu
+	u.mountName, u.mountDir = name, dir
+	s.emuRefreshInfo()
+}
+
+// emuProjectChanged runs when another project is opened: a folder of the old
+// project is taken out of drive 8, so a running program cannot read or SAVE
+// into a closed project. A disk image the user chose stays.
+func (s *state) emuProjectChanged(root string) {
+	u := &s.emu
+	if u.mountDir == "" {
+		return
+	}
+	if root != "" {
+		if rel, err := filepath.Rel(root, u.mountDir); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return // the folder belongs to the new project
+		}
+	}
+	name := u.mountName
+	u.mountName, u.mountDir = "", ""
+	if u.sess != nil {
+		u.sess.Do(func(m *c64emu.Machine) { m.Drive().Unmount() })
+		s.status = s.tr.TF("emu_unmounted_project", map[string]any{"Name": name})
+	} else if u.starting {
+		u.then = append(u.then, func(sess *emu.Session) {
+			sess.Do(func(m *c64emu.Machine) { m.Drive().Unmount() })
+		})
+	}
+	s.emuRefreshInfo()
 }
 
 // emuMountProject mounts the project folder as drive 8.
@@ -440,6 +604,7 @@ func (s *state) emuMountFolder(dir string) {
 	s.emuStart(func(sess *emu.Session) {
 		sess.Do(func(m *c64emu.Machine) { _ = m.Drive().MountFolder(dir) })
 	})
+	s.emuMounted(name, dir)
 	s.status = s.tr.TF("emu_mounted", map[string]any{"Name": name})
 	if !s.emu.visible {
 		s.emuShow()
@@ -513,13 +678,16 @@ func (s *state) emuStartProgram(path string) {
 	name := filepath.Base(path)
 	s.emuStart(func(sess *emu.Session) {
 		sess.SetWarp(false)
+		// Session.Reset also clears a JAM, so the panel does not go on
+		// saying the CPU stopped.
+		sess.Reset()
 		sess.Do(func(m *c64emu.Machine) {
 			_ = m.Drive().MountFolder(dir)
-			m.Reset()
 			_ = m.Autostart(prg, c64emu.StartAuto, 0)
 		})
 		sess.SetPaused(false)
 	})
+	s.emuMounted(name, dir)
 	s.status = s.tr.TF("emu_running", map[string]any{"Name": name})
 	if !s.emu.visible {
 		s.emuShow()
@@ -559,7 +727,7 @@ func (s *state) emuROMPick(kind int) {
 	path := s.cfg.SettingsPath()
 	s.ask1(s.dlg.chooseFile, func(p string) {
 		s.settingsWrite(emuROMPatch(kind, p), func() error { return settings.SetEmulatorROM(path, emuROMKey(kind), p) })
-		s.setd.note = s.tr.T("settings_saved_emu")
+		s.setd.note = s.emuROMsChanged()
 	})
 }
 
@@ -570,7 +738,32 @@ func (s *state) emuROMClear(kind int) {
 	}
 	path := s.cfg.SettingsPath()
 	s.settingsWrite(emuROMPatch(kind, ""), func() error { return settings.SetEmulatorROM(path, emuROMKey(kind), "") })
-	s.setd.note = s.tr.T("settings_saved_emu")
+	s.setd.note = s.emuROMsChanged()
+}
+
+// emuROMsChanged ends the running machine, if there is one, so the next start
+// reads the ROMs again (a machine keeps the images it was made with). With the
+// panel open the machine starts again at once. It returns the note for the
+// settings dialog, which says what happened.
+func (s *state) emuROMsChanged() string {
+	u := &s.emu
+	u.gen++
+	if u.sess != nil {
+		s.emuReleaseAll()
+		u.sess.Close()
+		u.sess = nil
+		u.noSound, u.romNotes, u.driveNote, u.driveChecked = false, nil, false, false
+		u.driveOff.Store(0)
+		u.mountName, u.mountDir = "", ""
+		s.emuRefreshInfo()
+		if u.visible {
+			s.emuStart(nil)
+			return s.tr.T("settings_saved_emu_restarted")
+		}
+	} else if u.starting && u.visible {
+		return s.tr.T("settings_saved_emu_restarted")
+	}
+	return s.tr.T("settings_saved_emu")
 }
 
 func (s *state) emuROMValue(p string) string {
@@ -673,28 +866,42 @@ func (s *state) emuLeaveFocus() {
 	s.touch()
 }
 
-// withoutEmuLeaveKey drops F12 from the window's key filters while the
-// emulator screen has the keyboard. Key events go to the first handler whose
-// filter matches and the window reads before the panel is laid out, so the
-// window's F12 (Go to Definition, References) would take the key that gives
-// the keyboard back.
-func (s *state) withoutEmuLeaveKey(gtx layout.Context, fs []event.Filter) []event.Filter {
+// emuTakes says the C64 screen reads the key of a window filter itself: a
+// key of the C64 matrix (F1 to F8 too), RESTORE or the key that gives the
+// keyboard back, with no modifier beyond emuKeyMods. Ctrl+Tab stays the IDE's
+// on a Mac.
+func emuTakes(kf key.Filter) bool {
+	if kf.Name == emuLeave {
+		return true
+	}
+	if _, ok := emuKeyMap[kf.Name]; !ok && kf.Name != emuRestore {
+		return false
+	}
+	if kf.Name == key.NameTab && kf.Required&key.ModCtrl != 0 {
+		return false
+	}
+	return kf.Required&^emuKeyMods == 0
+}
+
+// withoutEmuKeys drops the keys the C64 takes from the window's key filters
+// while the emulator screen has the keyboard. Key events go to the first
+// handler whose filter matches and the window reads before the panel is laid
+// out, so without this the window's F1 (help), F5 (debug), F12 (Go to
+// Definition) and the other keys of the IDE would take the key from the C64.
+// Cmd shortcuts on a Mac and Ctrl shortcuts elsewhere stay with the IDE.
+func (s *state) withoutEmuKeys(gtx layout.Context, fs []event.Filter) []event.Filter {
 	if !s.emu.visible || !gtx.Source.Focused(&s.emu.tag) {
 		return fs
 	}
 	out := make([]event.Filter, 0, len(fs))
 	for _, f := range fs {
-		if kf, ok := f.(key.Filter); ok && kf.Name == emuLeave {
+		if kf, ok := f.(key.Filter); ok && emuTakes(kf) {
 			continue
 		}
 		out = append(out, f)
 	}
 	return out
 }
-
-// emuKeyMods are the modifiers a C64 key may come with: Shift and Ctrl
-// (SHIFT and C=). Cmd and Alt never go to the C64, so the IDE keeps them.
-const emuKeyMods = key.ModShift | key.ModCtrl
 
 func (s *state) emuFilters() []event.Filter {
 	u := &s.emu
@@ -792,7 +999,11 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 	}
 	pu.ctls = pu.ctls[:0]
 
-	h := min(max(gtx.Constraints.Max.Y*3/5, pu.rowH*8), pu.rowH*2+emu.Height*2)
+	infoH := 0
+	if u.info != "" {
+		infoH = pu.rowH + gtx.Dp(2)
+	}
+	h := min(max(gtx.Constraints.Max.Y*3/5, pu.rowH*8), pu.rowH*2+emu.Height*2+infoH)
 	h = min(h, gtx.Constraints.Max.Y)
 	size := image.Pt(gtx.Constraints.Max.X, h)
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
@@ -841,7 +1052,10 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 	}
 
 	// The screen, centred, at an integer scale.
-	area := image.Rect(0, stripH+top, size.X, size.Y)
+	area := image.Rect(0, stripH+top, size.X, size.Y-infoH)
+	if infoH > 0 {
+		p.text(gtx.Dp(8), size.Y-infoH+gtx.Dp(1), size.X-gtx.Dp(16), u.info, tok().TextSecondary)
+	}
 	scale := emuScale(area.Dx()-gtx.Dp(8), area.Dy()-gtx.Dp(4))
 	if u.sess != nil && scale > 0 {
 		if u.img == nil {
@@ -861,6 +1075,11 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 		if pu.hasFocus {
 			outline(gtx, image.Rect(org.X-1, org.Y-1, org.X+w+1, org.Y+hh+1), tok().Accent)
 		}
+		// The screen's name and state for a screen reader.
+		func() {
+			defer clip.Rect(image.Rect(org.X, org.Y, org.X+w, org.Y+hh)).Push(gtx.Ops).Pop()
+			sem{label: s.tr.T("a11y_emu_screen"), desc: s.emuStateText()}.add(gtx.Ops)
+		}()
 	} else {
 		hint := u.note
 		if hint == "" {

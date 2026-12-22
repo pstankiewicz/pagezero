@@ -161,6 +161,7 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 	s.sbar.mem, s.sbar.noResult = memRange{}, true
 	s.sbar.branchDirty = true
 	root := s.workspaceRoot(ws, s.arg)
+	s.emuProjectChanged(root)
 	s.noteFolderBackups(root)
 	rs := s.sess.Workspace(root)
 	var open []string

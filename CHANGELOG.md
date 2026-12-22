@@ -22,6 +22,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - macOS: a Cmd key combination the input method did not pass on (such as Cmd+Alt+- for Build and Run in Built-in Emulator) was lost; it is delivered now. `PAGEZERO_KEYLOG=1` prints what the system sends for each key to stderr.
 - Built-in emulator: F12 (and Shift+F12) on the focused C64 screen now gives the keyboard back to the editor; the window's Go to Definition took the key before. The panel also has a Back to editor button.
 - Git panel: staging, unstaging or discarding only some lines of a new file, and staging some lines of a deleted file, now works instead of failing with "does not fit the file any more". Restoring only part of a deleted file says to restore it as a whole.
+- Built-in emulator keys: while the C64 screen has the keyboard, F1 to F8 reach the C64 and no IDE command runs (F5 no longer starts Debug). C= is Alt on Windows and Linux (Ctrl stays the IDE key) and Ctrl on a Mac.
+- Built-in emulator: a ROM change in Settings applies at the next start without restarting PageZero; the panel shows no sound, unknown ROMs, drive 8 off and what drive 8 serves, no longer says "jammed" after Run, and a closed project's folder is taken out of drive 8.
 
 ## [1.6.0] - 2026-12-22
 
