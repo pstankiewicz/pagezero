@@ -43,6 +43,19 @@ func varsHarness(t *testing.T, lang, vars string) *harness {
 	return h
 }
 
+// A reload asked while a read runs is not lost: that read may have started
+// before vars.toml appeared.
+func TestVarsReloadWhileBusyReadsAgain(t *testing.T) {
+	h := varsHarness(t, "en", uiVars)
+	v := &h.s.vars
+	v.busy, v.again = true, false
+	h.s.varsReload(false)
+	if !v.again {
+		t.Fatal("a reload asked during a read was dropped")
+	}
+	v.busy, v.again = false, false
+}
+
 func TestVarsCommandsAndReasons(t *testing.T) {
 	h := newHarness(t, "", nil)
 	for _, c := range ide.VarsCommands {
