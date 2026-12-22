@@ -83,7 +83,13 @@ func (s *state) drawWatchRow(pp *dockPainter, r image.Rectangle, row, idx int, t
 	y := row * d.rowH
 	cell := image.Rect(0, y, colVal*d.cw, y+d.rowH)
 	pp.editable(cell, min(len([]rune(text)), 32)*d.cw)
-	pp.cols(0, row, 0, fmt.Sprintf("%-32.32s", text), tok().Symbol)
+	pp.text(0, y, 32*d.cw, text, tok().Symbol)
+	if len([]rune(text)) > 32 {
+		// Cut by measured width with an ellipsis; the tooltip has it all.
+		tr := image.Rect(0, y, 32*d.cw, y+d.rowH).Add(pp.org)
+		s.dockTip(pp, tr, d.mouse.In(tr), text)
+		semOnly(pp.gtx, tr, sem{label: text})
+	}
 	pp.zone(cell, func() { s.askWatchExpr(idx, text) })
 	switch {
 	case wr.Err != "":

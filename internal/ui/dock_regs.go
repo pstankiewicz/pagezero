@@ -489,6 +489,9 @@ func (s *state) regsKey(n key.Name) bool {
 // editRegisterAt opens the prompt for the register of a card's cell.
 func (s *state) editRegisterAt(i int) {
 	c := &s.dbg.regs
+	if s.regsRunning() {
+		return
+	}
 	if !c.valid || i < 0 || i >= c.n || c.drive != 0 || c.cells[i].max <= 0 {
 		return
 	}
@@ -499,10 +502,26 @@ func (s *state) editRegisterAt(i int) {
 // toggleFlag flips a flag of the computer's CPU.
 func (s *state) toggleFlag(mask uint8) {
 	c := &s.dbg.regs
+	if s.regsRunning() {
+		return
+	}
 	if !c.valid || c.drive != 0 {
 		return
 	}
 	if dbg := s.ctl.Debug(); dbg != nil {
-		dbg.SetRegister("P", uint16(c.editP^mask))
+		// The next toggle before the new snapshot arrives builds on this
+		// value, so two quick toggles flip the flag twice.
+		c.editP ^= mask
+		dbg.SetRegister("P", uint16(c.editP))
 	}
+}
+
+// regsRunning says whether the program runs, so the registers cannot be
+// changed; it then tells the user why with a toast.
+func (s *state) regsRunning() bool {
+	if s.dbgStatus.Stopped() {
+		return false
+	}
+	s.notify(notice{kind: toastInfo, key: "regs_running", text: s.tr.T("dbg_regs_ro_running")})
+	return true
 }

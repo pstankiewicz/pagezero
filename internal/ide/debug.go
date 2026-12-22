@@ -155,6 +155,10 @@ type Debug struct {
 	wmu     sync.Mutex // the memory writes wait here, in the order they were asked for
 	wqueue  memQueue
 	wactive bool
+	// regmu guards regLast: the done channel of the latest register write,
+	// so register writes reach the machine in the order they were made.
+	regmu   sync.Mutex
+	regLast chan struct{}
 
 	mu         sync.Mutex
 	state      debugger.State
@@ -607,7 +611,21 @@ func (d *Debug) RunToAddr(addr uint16) {
 
 // SetRegister changes a register of the stopped CPU (A, X, Y, SP, PC, P).
 func (d *Debug) SetRegister(name string, value uint16) {
-	d.do(func(ctx context.Context) error { return d.sess.SetRegister(ctx, name, value) })
+	done := make(chan struct{})
+	d.regmu.Lock()
+	prev := d.regLast
+	d.regLast = done
+	d.regmu.Unlock()
+	d.do(func(ctx context.Context) error {
+		defer close(done)
+		if prev != nil {
+			select {
+			case <-prev:
+			case <-ctx.Done():
+			}
+		}
+		return d.sess.SetRegister(ctx, name, value)
+	})
 }
 
 // WriteMemory writes bytes at addr in the CPU's view of memory.
