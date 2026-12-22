@@ -2,6 +2,7 @@ package gitrepo
 
 import (
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -20,9 +21,12 @@ type FileDiff struct {
 var errPatch = errors.New("gitrepo: this diff cannot be applied in parts")
 
 // ParseDiff splits a diff of one file. It refuses a diff of several files, a
-// binary file, and a diff without hunks.
+// binary file, and a diff without hunks. The text must be the raw bytes of
+// git's output (Client.DiffRaw), never the cleaned text shown on screen: a
+// patch made from the shown text would lose carriage returns and bytes.
 func ParseDiff(text string) (*FileDiff, error) {
-	text = strings.ReplaceAll(text, "\r\n", "\n")
+	// The text is the raw output of git: carriage returns and any bytes stay
+	// as they are, because the patch is built from these lines.
 	text = strings.TrimSuffix(text, "\n")
 	if text == "" {
 		return nil, errPatch
@@ -53,16 +57,32 @@ func ParseDiff(text string) (*FileDiff, error) {
 // HunkAt returns the index of the hunk that holds line, or -1 for a line of
 // the header.
 func (d *FileDiff) HunkAt(line int) int {
-	h := -1
-	for i, s := range d.Hunks {
-		if line >= s {
-			h = i
-		}
-	}
 	if line < 0 || line >= len(d.Lines) {
 		return -1
 	}
-	return h
+	return sort.SearchInts(d.Hunks, line+1) - 1
+}
+
+// ParseDiffCut is ParseDiff for output that git was cut short at a size
+// limit: the last line may be partial, so the text ends at the last newline
+// and the last hunk, which may be incomplete, is left out.
+func ParseDiffCut(text string) (*FileDiff, error) {
+	if i := strings.LastIndexByte(text, '\n'); i >= 0 {
+		text = text[:i+1]
+	} else {
+		return nil, errPatch
+	}
+	d, err := ParseDiff(text)
+	if err != nil {
+		return nil, err
+	}
+	if len(d.Hunks) < 2 {
+		return nil, errPatch
+	}
+	last := d.Hunks[len(d.Hunks)-1]
+	d.Lines = d.Lines[:last]
+	d.Hunks = d.Hunks[:len(d.Hunks)-1]
+	return d, nil
 }
 
 // hunkRange is the lines of hunk h, the "@@" line first.
@@ -106,79 +126,190 @@ func (d *FileDiff) Patch(h int, sel map[int]bool, reverse bool) (string, error) 
 	if h < 0 || h >= len(d.Hunks) {
 		return "", errPatch
 	}
-	start, end := d.hunkRange(h)
-	a, c, err := parseStarts(d.Lines[start])
-	if err != nil {
-		return "", err
+	return d.build(h, h, func(i int) bool { return sel == nil || sel[i] }, reverse)
+}
+
+// PatchRange makes one patch of all the hunks that hold a changed line with an
+// index in first..last (indexes in Lines). Only those lines are part of the
+// patch. It walks the diff once, so a selection of a whole big diff is cheap.
+func (d *FileDiff) PatchRange(first, last int, reverse bool) (string, error) {
+	if first > last || last < 0 || first >= len(d.Lines) {
+		return "", errPatch
 	}
-	var body []string
-	oldN, newN, changed := 0, 0, 0
-	lastKept := false
-	for i := start + 1; i < end; i++ {
-		l := d.Lines[i]
-		if l == "" {
-			l = " " // an empty context line whose space was lost
-		}
-		pick := sel == nil || sel[i]
-		switch l[0] {
-		case ' ':
-			body = append(body, l)
-			oldN++
-			newN++
-			lastKept = true
-		case '+':
-			switch {
-			case pick:
-				body = append(body, l)
-				newN++
-				changed++
-				lastKept = true
-			case reverse:
-				body = append(body, " "+l[1:])
-				oldN++
-				newN++
-				lastKept = true
-			default:
-				lastKept = false
-			}
-		case '-':
-			switch {
-			case pick:
-				body = append(body, l)
-				oldN++
-				changed++
-				lastKept = true
-			case !reverse:
-				body = append(body, " "+l[1:])
-				oldN++
-				newN++
-				lastKept = true
-			default:
-				lastKept = false
-			}
-		case '\\':
-			if lastKept {
-				body = append(body, l)
-			}
-		default:
-			return "", errPatch
-		}
+	first, last = max(first, 0), min(last, len(d.Lines)-1)
+	h0, h1 := d.HunkAt(first), d.HunkAt(last)
+	if h0 < 0 {
+		h0 = 0
 	}
-	if changed == 0 {
-		return "", errors.New("gitrepo: no changed line is selected")
+	if h1 < h0 {
+		return "", errPatch
 	}
-	_, rest, _ := strings.Cut(d.Lines[start][3:], "@@")
-	head := "@@ -" + strconv.Itoa(a) + "," + strconv.Itoa(oldN) + " +" + strconv.Itoa(c) + "," + strconv.Itoa(newN) + " @@" + rest
+	return d.build(h0, h1, func(i int) bool { return i >= first && i <= last }, reverse)
+}
+
+// entry is one body line of a hunk: its kind (' ', '+', '-'), its text and
+// whether a "\ No newline at end of file" marker follows it.
+type entry struct {
+	kind  byte
+	idx   int
+	text  string
+	noEOL bool
+}
+
+// build makes the patch of the hunks h0..h1 with the changed lines for which
+// pick is true. Hunks without such a line are left out.
+//
+// Terms: "cur" is the side that exists now (the old side of a forward patch,
+// the new side of a reversed one), "res" is what the apply produces. A line
+// that is only in cur and is not picked stays; a line only in res stays out
+// unless picked. A line without a final newline can only be the last line of
+// the result: where a line is followed by another one in the result, it gets
+// its newline, which a lone context line cannot express, so it is written as
+// a pair, the old line with its marker and the new one without.
+func (d *FileDiff) build(h0, h1 int, pick func(int) bool, reverse bool) (string, error) {
+	curKind, resKind := byte('-'), byte('+')
+	if reverse {
+		curKind, resKind = '+', '-'
+	}
 	var b strings.Builder
 	for _, l := range d.Lines[:d.HeaderEnd] {
 		b.WriteString(l)
 		b.WriteByte('\n')
 	}
-	b.WriteString(head)
-	b.WriteByte('\n')
-	for _, l := range body {
-		b.WriteString(l)
-		b.WriteByte('\n')
+	hunks, changed, cum := 0, 0, 0
+	var ents []entry
+	var body []string
+	for h := h0; h <= h1; h++ {
+		start, end := d.hunkRange(h)
+		a, c, err := parseStarts(d.Lines[start])
+		if err != nil {
+			return "", err
+		}
+		ents = ents[:0]
+		for i := start + 1; i < end; i++ {
+			l := d.Lines[i]
+			if l == "" {
+				l = " " // an empty context line whose space was lost
+			}
+			switch l[0] {
+			case ' ', '+', '-':
+				ents = append(ents, entry{kind: l[0], idx: i, text: l[1:]})
+			case '\\':
+				if len(ents) == 0 {
+					return "", errPatch
+				}
+				ents[len(ents)-1].noEOL = true
+			default:
+				return "", errPatch
+			}
+		}
+		// Which lines are in the result, and which one is the last of them.
+		lastRes, ch := -1, 0
+		for k, e := range ents {
+			in := true
+			switch e.kind {
+			case curKind:
+				in = !pick(e.idx)
+				if !in {
+					ch++
+				}
+			case resKind:
+				in = pick(e.idx)
+				if in {
+					ch++
+				}
+			}
+			if in {
+				lastRes = k
+			}
+		}
+		if ch == 0 {
+			continue
+		}
+		body = body[:0]
+		curN, resN := 0, 0
+		for k, e := range ents {
+			mark := func() {
+				if e.noEOL {
+					body = append(body, "\\ No newline at end of file")
+				}
+			}
+			switch e.kind {
+			case ' ':
+				if e.noEOL && k != lastRes {
+					return "", errPatch
+				}
+				body = append(body, " "+e.text)
+				mark()
+				curN++
+				resN++
+			case curKind:
+				switch {
+				case pick(e.idx):
+					body = append(body, string(curKind)+e.text)
+					mark()
+					curN++
+				case !e.noEOL || k == lastRes:
+					body = append(body, " "+e.text)
+					mark()
+					curN++
+					resN++
+				default:
+					// The line stays but gets a newline.
+					cl := string(curKind) + e.text
+					rl := string(resKind) + e.text
+					if reverse {
+						body = append(body, rl)
+						body = append(body, cl)
+					} else {
+						body = append(body, cl)
+					}
+					mark()
+					if !reverse {
+						body = append(body, rl)
+					}
+					curN++
+					resN++
+				}
+			case resKind:
+				if pick(e.idx) {
+					body = append(body, string(resKind)+e.text)
+					if k == lastRes {
+						mark()
+					}
+					resN++
+				}
+			}
+		}
+		cs := a
+		if reverse {
+			cs = c
+		}
+		first := cs
+		if curN == 0 {
+			first++
+		}
+		rs := first + cum
+		if resN == 0 {
+			rs--
+		}
+		cum += resN - curN
+		os, ns := cs, rs
+		on, nn := curN, resN
+		if reverse {
+			os, ns, on, nn = rs, cs, resN, curN
+		}
+		_, rest, _ := strings.Cut(d.Lines[start][3:], "@@")
+		b.WriteString("@@ -" + strconv.Itoa(os) + "," + strconv.Itoa(on) + " +" + strconv.Itoa(ns) + "," + strconv.Itoa(nn) + " @@" + rest + "\n")
+		for _, l := range body {
+			b.WriteString(l)
+			b.WriteByte('\n')
+		}
+		hunks++
+		changed += ch
+	}
+	if hunks == 0 || changed == 0 {
+		return "", errors.New("gitrepo: no changed line is selected")
 	}
 	return b.String(), nil
 }
