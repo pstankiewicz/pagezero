@@ -115,7 +115,9 @@ func (m *Machine) kernalReturn(err byte) {
 
 // KERNAL error numbers.
 const (
+	errFileOpen     = 2
 	errFileNotFound = 4
+	errNotOutput    = 7
 	errMissingName  = 8
 )
 
@@ -183,8 +185,30 @@ func (m *Machine) kernalSave() {
 	for a := start; a != end; a++ {
 		prg = append(prg, m.Peek(a))
 	}
-	m.drive.save(name, prg)
+	if code := m.drive.save(name, prg); code != saveOK {
+		// BASIC prints the error (a real drive would only blink its LED,
+		// but a program that never reads the channel must not think it
+		// saved). The KERNAL has no "file exists" or "disk full", so the
+		// nearest of its own are used.
+		m.ram[0x90] = 0x80
+		m.kernalReturn(saveErrorKernal(code))
+		return
+	}
 	m.kernalReturn(0)
+}
+
+// saveErrorKernal maps a failed SAVE (the drive's error number) to the
+// KERNAL error number BASIC prints: 63 as "FILE OPEN" (the name is taken),
+// 33 as "MISSING FILE NAME", the rest (write error, write protect, disk
+// full) as "NOT OUTPUT FILE".
+func saveErrorKernal(code int) byte {
+	switch code {
+	case saveExists:
+		return errFileOpen
+	case saveSyntax:
+		return errMissingName
+	}
+	return errNotOutput
 }
 
 // StartMode says how Autostart starts a program.

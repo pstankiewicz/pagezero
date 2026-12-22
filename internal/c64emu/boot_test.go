@@ -224,3 +224,21 @@ func TestRealAutostartBASIC(t *testing.T) {
 		t.Fatal("RUN was not typed")
 	}
 }
+
+// E56-P10: a SAVE the drive refuses makes BASIC print an error.
+func TestRealFailedSavePrintsError(t *testing.T) {
+	m := newReal(t)
+	dir := t.TempDir()
+	if err := m.Drive().MountFolder(dir); err != nil {
+		t.Fatal(err)
+	}
+	bootReady(t, m)
+	m.Type("10 REM X\nSAVE\"DUP\",8\n")
+	runUntil(t, m, 200, "SAVE", func() bool { return strings.Count(strings.Join(screenText(m), "\n"), "READY.") >= 2 })
+	if _, err := os.Stat(filepath.Join(dir, "dup.prg")); err != nil {
+		t.Fatal(err)
+	}
+	m.Type("SAVE\"DUP\",8\n")
+	runUntil(t, m, 200, "second SAVE", func() bool { return screenHas(m, "ERROR") })
+	runUntil(t, m, 100, "READY", func() bool { return strings.Count(strings.Join(screenText(m), "\n"), "READY.") >= 3 })
+}
