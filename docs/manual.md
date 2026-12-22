@@ -31,6 +31,7 @@ Contents:
     - 3.7 [Debugging from other editors (DAP)](#37-debugging-from-other-editors-dap)
 4. [A first session](#4-a-first-session)
 5. [VICE and the ROMs](#5-vice-and-the-roms)
+    - 5.1 [The built-in emulator](#51-the-built-in-emulator)
 6. [Settings](#6-settings)
     - 6.1 [The settings dialog (`File > Settings`)](#61-the-settings-dialog-file--settings)
     - 6.2 [Themes](#62-themes)
