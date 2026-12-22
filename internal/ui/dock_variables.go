@@ -4,24 +4,22 @@ import (
 	"image"
 
 	"pagezero/internal/ide"
+	"pagezero/internal/ui/icons"
 )
 
-// The All variables panel puts the three answers to "what is the value of
-// X?" in one scrolling list: the Locals of the function the stop is in, the
-// Variables of the program (C globals, BASIC variables) and the Watch
-// expressions. Each section has a heading row; a section with nothing to show
-// has none, except Watch, which always has one so the way to add an
-// expression is visible. The three tabs of their own stay.
+// The All scope of the Variables panel puts the two answers to "what is the
+// value of X?" in one scrolling list: the Locals of the function the stop is
+// in and the Globals of the program (C globals, BASIC variables). Each
+// section has a heading row; a section with nothing to show has none. The
+// Watch expressions have their own panel.
 
-// varLine is one row of the umbrella: a heading or a variable.
+// varLine is one row of the list: a heading or a variable.
 type varLine struct {
 	heading string
 	draw    func(pp *dockPainter, r image.Rectangle, row int)
-	act     func() // Enter on the row
-	del     func() // Delete on the row
 }
 
-// variableLines lists the rows of the umbrella for a snapshot.
+// variableLines lists the rows of the All scope for a snapshot.
 func (s *state) variableLines(snap *ide.Snapshot) []varLine {
 	var out []varLine
 	head := func(text string) { out = append(out, varLine{heading: text}) }
@@ -67,36 +65,24 @@ func (s *state) variableLines(snap *ide.Snapshot) []varLine {
 	case snap.Errs[ide.WantVars] != "":
 		section(ide.WantVars, vname)
 	}
-	wname := s.tr.T("dbg_tab_watch")
-	head(wname)
-	list := s.ctl.Watches.List()
-	if len(list) == 0 {
-		out = append(out, varLine{heading: s.tr.T("dbg_watch_empty_short")})
-	}
-	for i, text := range list {
-		var wr ide.WatchRow
-		if i < len(snap.Watches) && snap.Watches[i].Expr == text {
-			wr = snap.Watches[i]
-		}
-		idx, text := i, text
-		out = append(out, varLine{draw: func(pp *dockPainter, r image.Rectangle, row int) {
-			s.drawWatchRow(pp, r, row, idx, text, wr)
-		}, act: func() { s.askWatchExpr(idx, text) }, del: func() { s.removeWatch(idx) }})
-	}
 	return out
 }
 
-// layoutVariables draws the umbrella panel.
+// layoutVariables draws the All scope.
 func (s *state) layoutVariables(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
 	d := s.dbg
 	lines := s.variableLines(snap)
+	if len(lines) == 0 {
+		s.layoutEmpty(pp, r, icons.List, s.tr.T("dbg_vars_none"), emptyBtn{})
+		return
+	}
 	top := min(d.top[tabVariables], max(len(lines)-d.rows(), 0))
 	d.top[tabVariables] = top
 	d.freshStop(tabVariables, snap)
 	d.clampSel(tabVariables, len(lines))
 	for i := 0; i < d.rows() && top+i < len(lines); i++ {
 		l := lines[top+i]
-		pp.listRowDel(top+i, len(lines), image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), l.act, l.del)
+		pp.listRow(top+i, len(lines), image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), nil)
 		if l.draw != nil {
 			l.draw(pp, r, i)
 			continue

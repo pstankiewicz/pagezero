@@ -158,7 +158,7 @@ func (d *debugUI) listKey(n key.Name) bool {
 				return true
 			}
 		}
-		return d.tab == tabPoints || d.tab == tabWatch || d.tab == tabVariables
+		return d.tab == tabPoints || d.tab == tabWatch
 	case key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd:
 		vis := d.visibleRows()
 		page := max(vis-1, 1)

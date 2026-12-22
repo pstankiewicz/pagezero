@@ -165,7 +165,7 @@ func (s *state) regsFit(width int) bool {
 		return false // the heat map has no registers column: the map needs the width
 	case d.tab == tabProfile, d.tab == tabTimeline, d.tab == tabSnapshots, d.tab == tabCoverage, d.tab == tabVIC, d.tab == tabRewind:
 		return false // wide panels
-	case width < 88*d.cw:
+	case width < regsMinCols*d.cw:
 		return false
 	case d.tab == tabGfx && width < 110*d.cw:
 		return false // the pictures need the width
