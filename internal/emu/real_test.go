@@ -325,16 +325,18 @@ func TestVICECompareScreens(t *testing.T) {
 			if best*100 > total {
 				t.Errorf("%d of %d pixels differ from VICE", best, total)
 			}
+			// VICE paints a few stray pixels in colours of their own where a
+			// colour register changes mid-line (their count and place vary from
+			// run to run with the raster phase). They count as differing pixels
+			// above but are no colour of the picture, so only colours covering
+			// at least 0.1 % of it take part in the one-to-one check.
+			var count [256]int
+			for _, v := range ref {
+				count[v]++
+			}
 			used := map[int]int{}
 			for id := 0; id < 256; id++ {
-				present := false
-				for _, v := range ref {
-					if int(v) == id {
-						present = true
-						break
-					}
-				}
-				if !present {
+				if count[id]*1000 < w*h {
 					continue
 				}
 				if o, ok := used[bestMap[id]]; ok {
