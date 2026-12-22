@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -604,6 +605,9 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
+	// The list is a framed box of its own, so its group headers read as
+	// section titles of the box and not as rows that can be clicked.
+	fill(gtx, listR, tok().Base)
 	func() {
 		defer clip.Rect(listR).Push(gtx.Ops).Pop()
 		for i, vr := range vrows {
@@ -613,7 +617,12 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			}
 			r := image.Rect(listR.Min.X, ry, listR.Max.X, ry+rowH)
 			if vr.idx < 0 {
-				s.drawText(gtx, image.Pt(x0, ry+s.vcenter(gtx, descSp, rowH)), vr.head, descSp, tok().TextSecondary, innerW)
+				// A section header: a band of the chrome colour, bold
+				// capitals, a line under it. It has no hit area, no hover
+				// and no selection; Up and Down skip it.
+				fill(gtx, r, tok().Chrome)
+				fill(gtx, image.Rect(r.Min.X, r.Max.Y-1, r.Max.X, r.Max.Y), tok().Border)
+				s.drawRunFont(gtx, image.Pt(x0, ry+s.vcenter(gtx, descSp, rowH)), strings.ToUpper(vr.head), descSp, tok().TextSecondary, innerW, font.Font{Typeface: s.th.Face, Weight: font.Bold})
 				continue
 			}
 			t := np.list[vr.idx]
@@ -640,9 +649,12 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 				}
 				s.drawText(gtx, image.Pt(listR.Max.X-bw-gtx.Dp(10), ry+s.vcenter(gtx, descSp, rowH)), badge, descSp, bc, bw)
 			}
-			s.drawText(gtx, image.Pt(x0+gtx.Dp(8), ry+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, tok().Text, innerW-gtx.Dp(8)-bw)
+			s.drawText(gtx, image.Pt(x0+gtx.Dp(14), ry+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, tok().Text, innerW-gtx.Dp(14)-bw)
 		}
 	}()
+	if listH > 0 {
+		outline(gtx, listR, tok().Border)
+	}
 	if total > listH && listH > 0 {
 		th := max(listH*listH/total, gtx.Dp(16))
 		ty := y + (listH-th)*np.top/max(total-listH, 1)

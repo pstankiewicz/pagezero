@@ -409,6 +409,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		fs = s.filtersNoRename
 	}
 	fs = s.withoutGfxKeys(gtx, fs)
+	fs = s.withoutEmuLeaveKey(gtx, fs)
 	if runtime.GOOS != "darwin" {
 		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})
