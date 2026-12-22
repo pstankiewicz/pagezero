@@ -453,3 +453,16 @@ func TestAmendedPushRefusalSaysForcePush(t *testing.T) {
 		t.Fatalf("plain %q", plain)
 	}
 }
+
+func TestGenericGitFailureIsTranslatedWithQuotedDetail(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		s := &state{tr: mustTr(t, lang)}
+		raw := "error: patch failed: f.txt:1"
+		for _, op := range []string{"apply", "commit"} {
+			got := s.gitErrText(&gitrepo.Error{Op: op, Kind: gitrepo.KindOther, Code: 1, Msg: raw})
+			if !strings.Contains(got, raw) || got == raw || strings.HasPrefix(got, "error:") {
+				t.Errorf("%s %s: %q", lang, op, got)
+			}
+		}
+	}
+}

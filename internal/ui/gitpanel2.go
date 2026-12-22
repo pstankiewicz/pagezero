@@ -20,6 +20,11 @@ import (
 type gitDiffInfo struct {
 	path   string
 	staged bool // the diff of the index against HEAD
+	// raw is the diff as git wrote it. The tab shows a cleaned copy of it
+	// (no CR, "?" for odd bytes) with the same lines; patches are built from
+	// raw only, so they keep the bytes of the file.
+	raw string
+	cut bool // raw was cut at the size limit of a diff
 }
 
 // ---- merge ----
@@ -352,16 +357,21 @@ func (s *state) gitHunkAction(mode gitrepo.PatchMode) {
 		s.gitNote(s.tr.T("git_hunk_wrong_diff"), true)
 		return
 	}
-	text := string(t.od.doc.Buf.Bytes())
-	d, err := gitrepo.ParseDiff(text)
+	var d *gitrepo.FileDiff
+	var err error
+	if info.cut {
+		d, err = gitrepo.ParseDiffCut(info.raw)
+	} else {
+		d, err = gitrepo.ParseDiff(info.raw)
+	}
 	if err != nil {
 		s.gitNote(s.tr.T("git_hunk_unsupported"), true)
 		return
 	}
 	buf := t.od.doc.Buf
 	lo, hi := t.ed.Selection()
-	var patches []string
 	reverse := mode != gitrepo.PatchStage
+	var patch string
 	if lo == hi {
 		line, _ := t.ed.Caret()
 		h := d.HunkAt(line)
@@ -369,44 +379,21 @@ func (s *state) gitHunkAction(mode gitrepo.PatchMode) {
 			s.gitNote(s.tr.T("git_hunk_header"), true)
 			return
 		}
-		p, err := d.Patch(h, nil, reverse)
-		if err != nil {
-			s.gitNote(s.tr.T("git_hunk_nothing"), true)
-			return
-		}
-		patches = append(patches, p)
+		patch, err = d.Patch(h, nil, reverse)
 	} else {
 		first, _ := buf.LineOf(lo)
 		last, col := buf.LineOf(hi)
 		if col == 0 && last > first {
 			last-- // a selection that ends at the start of a line does not take it
 		}
-		sel := map[int][]int{}
-		var order []int
-		for i := first; i <= last; i++ {
-			if h := d.HunkAt(i); h >= 0 && i > d.Hunks[h] {
-				if _, ok := sel[h]; !ok {
-					order = append(order, h)
-				}
-				sel[h] = append(sel[h], i)
-			}
-		}
-		for _, h := range order {
-			m := map[int]bool{}
-			for _, i := range sel[h] {
-				m[i] = true
-			}
-			p, err := d.Patch(h, m, reverse)
-			if err != nil {
-				continue // a hunk with only context in the selection
-			}
-			patches = append(patches, p)
-		}
-		if len(patches) == 0 {
-			s.gitNote(s.tr.T("git_hunk_nothing"), true)
-			return
-		}
+		// One patch for all the hunks the selection touches: one git apply.
+		patch, err = d.PatchRange(first, last, reverse)
 	}
+	if err != nil {
+		s.gitNote(s.tr.T("git_hunk_nothing"), true)
+		return
+	}
+	patches := []string{patch}
 	path, staged := info.path, info.staged
 	od := t.od
 	run := func() {
@@ -419,12 +406,15 @@ func (s *state) gitHunkAction(mode gitrepo.PatchMode) {
 					return nil, err
 				}
 			}
-			txt, _, err := c.Diff(ctx, []string{path}, staged)
-			return txt, err
+			return gitFileDiff(ctx, c, []string{path}, staged)
 		}, func(v any) {
-			txt, _ := v.(string)
+			r, _ := v.(gitDiffResult)
+			txt := r.text
 			if strings.TrimSpace(txt) == "" {
 				txt = s.tr.T("git_diff_empty")
+			}
+			if s.hasDocument(od) && od.gitDiff != nil {
+				od.gitDiff.raw, od.gitDiff.cut = r.raw, r.cut
 			}
 			s.gitSetDocText(od, txt)
 			s.gitReloadOpen(path)

@@ -68,6 +68,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Git: staging, unstaging or discarding a hunk or selected lines keeps the file exactly as it is: Windows line endings (CRLF) and non-ASCII bytes are no longer stripped or turned into "?", and lines next to a last line without a final newline are no longer joined.
+- Git: Select All and Stage/Unstage/Discard on a big diff makes one change at once instead of freezing the window for tens of seconds.
+- Git: a failed git command shows a translated sentence (English and Polish) with git's own text quoted in it; a hunk that no longer fits says to refresh the diff.
 - Pascal, BASIC and Structured BASIC files with thousands of unclosed procedure headers or dead GOTO targets no longer take seconds to check, and Pascal completion no longer freezes the window on a huge file.
 - C headers with an `extern "C"` guard, or with a brace split by `#ifdef`/`#else`, keep all their functions and types in project symbols, go to definition and completion. A string or `//` comment that ends in a backslash no longer shifts the line numbers or hides code from colouring, and a `#define` after a comment on the same line is coloured as a directive.
 - clangd: a child process it leaves behind no longer keeps the server marked as running, and stopping clangd also ends the compilers it started. Each project has its own compile database, so two PageZero windows no longer overwrite each other's flags.
