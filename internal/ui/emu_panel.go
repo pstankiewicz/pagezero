@@ -883,6 +883,11 @@ func emuTakes(kf key.Filter) bool {
 	return kf.Required&^emuKeyMods == 0
 }
 
+// emuHasKeys says the C64 screen has the keyboard.
+func (s *state) emuHasKeys(gtx layout.Context) bool {
+	return s.emu.visible && gtx.Source.Focused(&s.emu.tag)
+}
+
 func (s *state) emuFilters() []event.Filter {
 	u := &s.emu
 	fs := make([]event.Filter, 0, len(emuKeyMap)+4)

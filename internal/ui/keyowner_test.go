@@ -78,3 +78,158 @@ func TestHexViewKeepsItsFindAndGoToKeys(t *testing.T) {
 		})
 	}
 }
+
+// windowDialogs are the dialogs over the whole window, each with how to open
+// it and whether it is open.
+func windowDialogs(s *state) []struct {
+	name string
+	open func()
+	is   func() bool
+} {
+	return []struct {
+		name string
+		open func()
+		is   func() bool
+	}{
+		{"question", func() {
+			s.showModal("Question", "Sure?", modalBtn{label: "OK", def: true}, modalBtn{label: "Cancel", cancel: true})
+		}, func() bool { return s.modal != nil }},
+		{"settings", s.openSettings, func() bool { return s.setd.open }},
+		{"new project", s.openNewProject, func() bool { return s.np.open }},
+		{"examples", s.openExamples, func() bool { return s.exw.open }},
+		{"routines", s.openRoutines, func() bool { return s.rw.open }},
+		{"tools", func() { s.openTools("") }, func() bool { return s.xt.open }},
+		{"tool dialog", func() { s.openTool("calc") }, func() bool { return s.td != nil }},
+		{"palette", func() { s.openPalette(palCommands) }, func() bool { return s.pal.open }},
+	}
+}
+
+// U57-B2, U58-R2: behind every dialog over the window the window's keys run
+// no command (Debug, Toggle Breakpoint, Close, New File, Build), and Escape
+// still closes the dialog.
+func TestDialogsKeepTheWindowKeys(t *testing.T) {
+	h := ringHarness(t)
+	s := h.s
+	ran := recordCommands(h)
+	var keys []ide.Binding
+	for _, c := range []ide.Command{ide.CmdDebug, ide.CmdToggleBreakpoint, ide.CmdFileClose, ide.CmdFileNew, ide.CmdBuild} {
+		var b *ide.Binding
+		for _, k := range s.keymap.Keys(c) {
+			if !k.Local {
+				b = &k
+				break
+			}
+		}
+		if b == nil {
+			t.Fatalf("%s has no window key", c)
+		}
+		keys = append(keys, *b)
+	}
+	// Without a dialog the keys run their commands (else the test proves
+	// nothing): F5 is enough to show it, the others would change the window.
+	s.focus = true
+	h.frame()
+	h.press(keys[0].Name, keys[0].Modifiers)
+	if len(*ran) != 1 || (*ran)[0] != ide.CmdDebug {
+		t.Fatalf("with no dialog the Debug key ran %v", *ran)
+	}
+	s.disp.Observe = nil
+	for _, d := range windowDialogs(s) {
+		t.Run(d.name, func(t *testing.T) {
+			d.open()
+			for range 3 {
+				h.frame()
+			}
+			if !d.is() {
+				t.Fatal("did not open")
+			}
+			ran := recordCommands(h)
+			tabs := len(s.fgroup().tabs)
+			for _, b := range keys {
+				h.press(b.Name, b.Modifiers)
+				if !d.is() {
+					t.Fatalf("%s closed the dialog", s.keymap.Format(b.Name, b.Modifiers))
+				}
+			}
+			if len(*ran) != 0 || len(s.fgroup().tabs) != tabs {
+				t.Fatalf("window commands ran behind the dialog: %v (tabs %d, were %d)", *ran, len(s.fgroup().tabs), tabs)
+			}
+			s.disp.Observe = nil
+			h.press(key.NameEscape, 0)
+			for range 2 {
+				h.frame()
+			}
+			if d.is() {
+				t.Fatal("Escape did not close the dialog")
+			}
+		})
+	}
+}
+
+// U58-B1: a tap of Alt (Windows, Linux) focuses the menu bar, but not while a
+// dialog or the palette is open, nor while the C64 screen has the keyboard
+// (Alt is the C= key there).
+func TestAltTapLeavesDialogsAndTheC64Alone(t *testing.T) {
+	old := altTapsMenu
+	altTapsMenu = true
+	t.Cleanup(func() { altTapsMenu = old })
+	h := ringHarness(t)
+	s := h.s
+	tap := func() {
+		h.router.Queue(key.Event{Name: key.NameAlt, State: key.Press})
+		h.frame()
+		h.router.Queue(key.Event{Name: key.NameAlt, State: key.Release})
+		h.frame()
+		h.frame()
+	}
+	s.focus = true
+	h.frame()
+	tap()
+	if s.menu.hot != 0 {
+		t.Fatalf("with no dialog Alt did not focus the menu bar (hot %d)", s.menu.hot)
+	}
+	s.closeMenus()
+	h.frame()
+	for _, d := range windowDialogs(s) {
+		t.Run(d.name, func(t *testing.T) {
+			d.open()
+			for range 3 {
+				h.frame()
+			}
+			tap()
+			if s.menu.hot >= 0 || s.menu.pop != nil {
+				t.Fatalf("Alt focused the menu bar behind the dialog (hot %d)", s.menu.hot)
+			}
+			if !d.is() {
+				t.Fatal("the dialog closed")
+			}
+			h.press(key.NameEscape, 0)
+			h.frame()
+			if d.is() {
+				t.Fatal("Escape did not close the dialog: the keyboard left it")
+			}
+		})
+	}
+	t.Run("C64 screen", func(t *testing.T) {
+		u := &s.emu
+		u.visible = true
+		u.pane.focusReq = true
+		s.focus = false
+		for range 4 {
+			h.frame()
+		}
+		if !h.router.Source().Focused(&u.tag) {
+			t.Fatal("the screen did not get the keyboard")
+		}
+		if s.menu.hot >= 0 || s.menu.pop != nil {
+			t.Fatal("a menu is open before the tap")
+		}
+		tap()
+		if s.menu.hot >= 0 {
+			t.Fatal("Alt focused the menu bar from the C64 screen")
+		}
+		if !h.router.Source().Focused(&u.tag) {
+			t.Fatal("the screen lost the keyboard")
+		}
+	})
+}

@@ -39,7 +39,7 @@ func (s *state) focusedKeyOwner(gtx layout.Context) keyOwner {
 	}
 	var own keyOwner
 	switch {
-	case s.emu.visible && src.Focused(&s.emu.tag):
+	case s.emuHasKeys(gtx):
 		own = emuKeyOwner{}
 	case t != nil && t.gt != nil && src.Focused(t.view()):
 		own = gfxKeyOwner{t.view()}
