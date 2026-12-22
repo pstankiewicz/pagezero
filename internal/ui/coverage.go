@@ -15,6 +15,7 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
+	"pagezero/internal/ui/icons"
 )
 
 // Code coverage in the window: the commands, the gutter markers and the
@@ -170,7 +171,7 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	// One Record toggle: on while the coverage runs; a click starts it, the
 	// next one stops it and reads the result.
 	startOK := live && !cs.Busy && s.dbgStatus.Profile.Mode != ide.ProfileSampling
-	start := dockBtn{label: s.tr.T("cov_btn_record"), on: running, enabled: running && live && !cs.Busy || !running && startOK, tip: s.tr.T("cov_resets")}
+	start := dockBtn{label: s.tr.T("cov_btn_record"), icon: icons.CircleDot, cmd: ide.CmdCoverageStart, on: running, enabled: running && live && !cs.Busy || !running && startOK, tip: s.tr.T("cov_resets")}
 	recReason := ""
 	if !start.enabled {
 		switch {
@@ -195,7 +196,7 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 	}
 	sr := s.drawDockBtn(pp, image.Pt(0, 0), start)
 	col := (sr.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
-	col = s.offButton(pp, 0, col, s.tr.T("cov_btn_clear"), rep != nil || running, s.tr.T("cov_off_nodata"), s.coverageClear)
+	col = s.kitButton(pp, 0, col, s.kitBtn(icons.Eraser, s.tr.T("cov_btn_clear"), ide.CmdCoverageClear, rep != nil || running, s.tr.T("cov_off_nodata"), s.coverageClear))
 	status, c, tip := "", tok().TextSecondary, ""
 	switch {
 	case cs.Err != "":

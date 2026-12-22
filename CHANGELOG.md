@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Profiler, Raster timeline, VIC lines, Coverage and Heat map tabs: the buttons are the shell's buttons with icons, and the tooltips give the command's name and key or the reason a button is off. Exact writes is a real toggle, its range a button, and Help an icon button; the hint names "Show so far".
 - Find bar: the replace option "Keep case" is named "Preserve case", like its command.
 - Hex view: a header line numbers the byte columns 00 to 0F and names the text column.
 - Flow view: the PAL/NTSC button of the line timeline shows a pressed state while NTSC is on and keeps a gap from the timing title.

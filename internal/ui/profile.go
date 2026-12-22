@@ -257,7 +257,7 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	// (audit 48, A48-P3).
 	cs := s.dbgStatus.Coverage
 	covRun := live && (cs.Mode == ide.CoverageRunning || cs.Busy)
-	prof := dockBtn{label: s.tr.T("prof_btn_profile"), on: !idle, enabled: live && !ps.Busy && (idle || !covRun), tip: s.tr.T("prof_toggle_tip")}
+	prof := dockBtn{label: s.tr.T("prof_btn_profile"), icon: icons.Gauge, cmd: ide.CmdProfileStop, on: !idle, enabled: live && !ps.Busy && (idle || !covRun), tip: s.tr.T("prof_toggle_tip")}
 	prof.act = func() {
 		if dbg == nil {
 			return
@@ -275,7 +275,9 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		}
 	}
 	// off gives the reason a disabled button is off (its tooltip).
-	off := offBtn
+	off := func(icon icons.Icon, label string, cmd ide.Command, enabled bool, reason string, act func()) dockBtn {
+		return s.kitBtn(icon, label, cmd, enabled, reason, act)
+	}
 	countingReason := s.profOffTip(live, ps.Busy, ps.Mode == ide.ProfileCounting)
 	nodata := s.tr.T("prof_off_nodata")
 	resetReason := countingReason
@@ -284,10 +286,10 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	}
 	btns := []dockBtn{
 		prof,
-		off(s.tr.T("prof_btn_reset"), live && ps.Mode == ide.ProfileCounting && !ps.Busy && !covRun, resetReason, func() { s.profileStart(dbg) }),
-		off(s.tr.T("prof_btn_snapshot"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, countingReason, call((*ide.Debug).ProfileSnapshot)),
-		off(s.tr.T("prof_btn_clear"), a != nil, nodata, s.profileClear),
-		off(s.tr.T("prof_btn_csv"), a != nil, nodata, s.copyProfileCSV),
+		off(icons.RotateCcw, s.tr.T("prof_btn_reset"), ide.CmdProfileStart, live && ps.Mode == ide.ProfileCounting && !ps.Busy && !covRun, resetReason, func() { s.profileStart(dbg) }),
+		off(icons.Eye, s.tr.T("prof_btn_snapshot"), ide.CmdProfileSnapshot, live && ps.Mode == ide.ProfileCounting && !ps.Busy, countingReason, call((*ide.Debug).ProfileSnapshot)),
+		off(icons.Eraser, s.tr.T("prof_btn_clear"), ide.CmdProfileClear, a != nil, nodata, s.profileClear),
+		off(icons.Copy, s.tr.T("prof_btn_csv"), ide.CmdProfileCopyCSV, a != nil, nodata, s.copyProfileCSV),
 	}
 	status, c, tip := "", tok().TextSecondary, ""
 	switch {
@@ -514,10 +516,10 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	if s.dbgStatus.VIC.Busy {
 		other = s.tr.T("off_other_running_vic")
 	}
-	col := s.offButton(pp, 0, 0, s.tr.T("tl_btn_capture"), capReason == "", capReason, s.captureFrame)
-	col = s.offButton(pp, 0, col, s.tr.T("tl_btn_cancel"), live && ts.Busy, s.cancelOffReason(live, other), func() { dbg.CancelTimeline() })
+	col := s.kitButton(pp, 0, 0, s.kitBtn(icons.Camera, s.tr.T("tl_btn_capture"), ide.CmdTimelineCapture, capReason == "", capReason, s.captureFrame))
+	col = s.kitButton(pp, 0, col, s.kitBtn(icons.Square, s.tr.T("tl_btn_cancel"), ide.CmdTimelineCancel, live && ts.Busy, s.cancelOffReason(live, other), func() { dbg.CancelTimeline() }))
 	tl := s.keep.tl
-	col = s.offButton(pp, 0, col, s.tr.T("prof_btn_clear"), tl != nil, s.tr.T("tl_off_nodata"), s.timelineClear)
+	col = s.kitButton(pp, 0, col, s.kitBtn(icons.Eraser, s.tr.T("prof_btn_clear"), ide.CmdTimelineClear, tl != nil, s.tr.T("tl_off_nodata"), s.timelineClear))
 	if tl != nil {
 		col = s.iconButton(pp, 0, col, icons.ChevronLeft, s.tr.T("tl_frame_prev_tip"), true, func() { d.tlStep(-1, len(tl.Frames)) })
 		col = s.iconButton(pp, 0, col, icons.ChevronRight, s.tr.T("tl_frame_next_tip"), true, func() { d.tlStep(1, len(tl.Frames)) })
