@@ -7702,7 +7702,7 @@ File and Go to Line, whose Ctrl+Shift key is taken) runs the IDE command of
 Ctrl+letter, or `ide_keys` in `vim.toml` hands chosen Ctrl keys to the IDE;
 see "Keys Vim takes from the IDE" in [section 9](#9-the-window-and-the-editor).
 
-**Other keymaps.** `Help > Keyboard Shortcuts File` creates and opens
+**Other keymaps.** `Help > Customize Keyboard Shortcuts` creates and opens
 `keymap.toml` (next to `settings.toml`). Choose the JetBrains preset and/or
 change single keys:
 

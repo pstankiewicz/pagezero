@@ -747,9 +747,21 @@ func (s *state) itemTitle(it menuItem) string {
 		}
 	}
 	if it.cmd != "" {
+		if k, ok := helpMenuTitles[it.cmd]; ok {
+			return s.tr.T(k)
+		}
 		return s.cmdTitle(it.cmd)
 	}
 	return it.label
+}
+
+// helpMenuTitles are the shorter titles the Help menu shows: inside it the
+// "Help:" prefix of the palette titles says nothing.
+var helpMenuTitles = map[ide.Command]string{
+	ide.CmdHelpEncyclopedia: "menu_help_encyclopedia", ide.CmdHelpInsertExample: "menu_help_insertExample",
+	ide.CmdHelpGuidance: "menu_help_guidance", ide.CmdHelpNextStep: "menu_help_nextStep",
+	ide.CmdHelpResetHints: "menu_help_resetHints", ide.CmdHelpTutorials: "menu_help_tutorials",
+	ide.CmdHelpExamples: "menu_help_examples", ide.CmdHelpRoutines: "menu_help_routines",
 }
 
 // activateItem runs a row: it opens a submenu, or closes the menus and runs

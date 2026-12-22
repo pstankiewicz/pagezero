@@ -41,7 +41,7 @@ func TestPaletteTopRowGolden(t *testing.T) {
 		}},
 		{true, map[string]string{
 			"zaznacz": "Zaznacz wszystko", "zaz": "Zaznacz wszystko", "zap": "Zapisz", "zapisz": "Zapisz",
-			"z": "Zapisz", "rep": "Zamień", "kon": "Kontynuuj", "plik": "Plik skrótów klawiszowych",
+			"z": "Zapisz", "rep": "Zamień", "kon": "Kontynuuj", "dost": "Dostosuj skróty klawiszowe…",
 			"otw": "Otwórz plik…", "zam": "Zamień", "nowy": "Nowy plik", "znajd": "Znajdź",
 			"cof": "Cofnij", "wklej": "Wklej", "kopiuj": "Kopiuj", "wytnij": "Wytnij",
 			"uruchom": "Uruchom testy", "ust": "Ustawienia…", "wyjd": "Zakończ", "zakoncz": "Zakończ",
