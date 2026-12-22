@@ -177,6 +177,9 @@ type state struct {
 	// dockLast is the panel each group of the debug dock showed last; it
 	// outlives the docks and is kept in the session.
 	dockLast [numGroups]dockTab
+	// varScope is the scope the Variables panel showed last (one of its
+	// three tabs), for the window's session; 0 until one was chosen.
+	varScope dockTab
 	// dockHeightDp is the height the user gave the debug dock (0: the
 	// default); dockRegsHide says they collapsed its registers column. Both
 	// outlive the docks and are kept in the session.

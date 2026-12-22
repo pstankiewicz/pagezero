@@ -14,7 +14,12 @@ import (
 // keysRig is a stopped dock rig with a tab shown that holds the keyboard.
 func keysRig(t *testing.T, tab dockTab) *debugRig {
 	t.Helper()
-	r := newDockRig(t, image.Pt(1200, 800))
+	size := image.Pt(1200, 800)
+	if tab == tabRegs {
+		size = image.Pt(500, 800) // the Registers tab is for a narrow dock
+	}
+	r := newDockRig(t, size)
+	r.frame()
 	r.s.selectTab(tab)
 	r.s.dbg.focusReq = true
 	for range 4 {

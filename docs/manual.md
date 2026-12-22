@@ -5211,7 +5211,7 @@ the Memory, Screen and Watch tabs stay current while the program runs, at
 `live_preview_hz` reads per second (default 5, at most 25). Each read stops
 VICE for about a frame; measured, 64 KB at 25 reads a second costs under 5 % of
 the emulation speed. Nothing is read while the program is stopped, the dock is
-hidden or another tab is shown, and the other panels (All variables, Locals,
+hidden or another tab is shown, and the other panels (Variables,
 chips) never read while the program runs. `Debug > Options > Live Preview of
 Memory and Screen` (also in the command palette) turns it on and off without
 editing the file; it takes effect at once. While the program runs with the
@@ -5355,7 +5355,7 @@ also in the next session and after a restart.
 
 | Group | Panels |
 | --- | --- |
-| CPU | Registers, Call stack, Disassembly, Locals, Variables, Watch, Breakpoints (with watchpoints and log lines) |
+| CPU | Call stack, Disassembly, Variables, Watch, Breakpoints (with watchpoints and log lines) |
 | Memory | Memory, Screen, Graphics, Heat map |
 | Chips | I/O, SID, VIC lines |
 | Profiling | Profiler, Raster timeline, Coverage |
@@ -5363,23 +5363,23 @@ also in the next session and after a restart.
 
 | Panel | What it shows |
 | --- | --- |
-| Registers | the register cards, for a dock too narrow for the registers column (below) |
+| Registers | the register cards; this tab appears only in a dock too narrow for the registers column, which the other panels show at their left (below) |
 | Call stack | JSR return addresses mapped to labels and C functions; a double click or Enter on a row shows its source or bytes, `Measure` measures the routine of a row |
 | History, Profiler, Coverage (lists) | a click selects a row; a double click or Enter goes to its source or bytes. A new stop clears the selection of these lists and of the Call stack, and Enter scrolls a selected row that is out of view into view before it acts |
 | Disassembly | from PC, with source lines and labels. The row of the program counter has an orange tint, a bar on its left and the `>` mark; the row the keyboard is on has the usual selection fill, so the two can be told apart (a screen reader says "Program counter" on the PC row) |
 | Memory | hex and PETSCII/screen code, editing bytes in place, changes since the last stop |
 | I/O | registers of VIC-II, SID, CIA 1 and 2 and `$01`, broken down into bits |
 | Screen | the C64 screen rendered from memory at the stop, with sprites and border |
-| Variables | C globals and static locals, BASIC variables, watch values; in machine code the symbols around PC, where one click on a symbol shows its address in the Disassembly tab |
+| Variables | one tab with a switch, Locals, Globals or All (Left and Right arrow keys move it; the tab remembers the last choice). Locals: locals and parameters of the C function the program is in (also shown when the pointer rests on the name in the source). Globals: C globals and static locals, BASIC variables; in machine code the symbols around PC, where one click on a symbol shows its address in the Disassembly tab. All: Locals and Globals in one scrolling list with a heading for each |
 | Breakpoints | breakpoints and watchpoints, as above |
 | History | the last N instructions before the stop (`debug.history_length`), with source |
 | Profiler, Raster timeline, Coverage | [section 12](#12-profiler-and-raster-timeline) |
 | SID | decoded registers of the project's SID chips ([section 15](#15-music-and-sid)) |
 | Watch | watch expressions evaluated at every stop (below) |
-| Locals | locals and parameters of the C function the program is in (also shown when the pointer rests on the name in the source) |
-| All variables | Locals, Variables and Watch in one scrolling list, with a heading for each section; the tabs of their own stay |
 | Heat map | reads, writes and executes per address (below) |
 | Graphics | memory drawn as characters, sprites or bitmaps (below) |
+
+The Variables scopes have commands too (`Debug Panel: Variables (Locals)` and `(Globals)`) that open the tab with that scope; `Debug Panel: Variables` opens it with the last scope. `Debug Panel: Registers` shows the registers column, or the Registers tab in a narrow dock.
 
 Every panel has a command, `Debug Panel: <name>` in the command palette (in `Debug > Panels` the rows carry the tab names without the prefix, no default key), that shows the dock, selects the panel's
 group and the panel. The five groups have keys: Alt+Shift+1 to 5 (Cmd+Alt+1 to
@@ -5400,8 +5400,8 @@ cycle. A value that changed since the last stop is drawn in the theme's
 Changed colour on a tint of it; a changed flag has a ring. Click a register to
 edit it, a flag to flip it (the drive's registers are read only). In a wide
 dock the cards stand side by side; in a dock narrower than about 90 columns
-the registers column gives way and the CPU group's Registers panel shows the
-cards. The chevron at the right end of the header collapses the column to a
+the registers column gives way and a Registers tab appears in the CPU group
+and shows the cards. The chevron at the right end of the header collapses the column to a
 thin strip (a click on the strip brings it back); PageZero remembers the
 choice per panel with the session, so the stack can have the column and the
 pictures not.
@@ -5415,14 +5415,14 @@ window column. The height is remembered with the session.
 **The dock from the keyboard.** A command that opens a panel puts the keyboard
 in it; Escape, Tab or Shift+Tab give it back to the editor, and Debug > Panels >
 Focus Debugger Dock brings it back. The lists (Call Stack, History, Profile,
-Coverage, Rewind, Snapshots, Disassembly, I/O, Variables, Locals, Watch,
+Coverage, Rewind, Snapshots, Disassembly, I/O, Variables, Watch,
 Breakpoints and the VIC lines table) work the same way: Up and Down select a
 row, Page Up and Page Down move a page, Home and End go to the first and last
 row, and Enter does what a double click does. The selected row has the
 selection colour. Per tab:
 
 - Breakpoints: Enter or Space switches the point on or off, Delete removes it.
-- Watch (also in the All variables panel): Enter edits the expression, Delete
+- Watch: Enter edits the expression, Delete
   removes it.
 - I/O: Enter or Space opens or closes a register's bit fields.
 - Disassembly: Enter shows the source line, or the address in Memory when the

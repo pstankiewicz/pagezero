@@ -18,7 +18,8 @@ import (
 // The dock's panels are in five groups, each answering one question:
 //
 //   - CPU: where is the program, what do its values hold and where will it
-//     stop (registers, call stack, disassembly, locals, variables, watch
+//     stop (registers on a dock too narrow for their column, call stack,
+//     disassembly, variables with a Locals / Globals / All switch, watch
 //     expressions, breakpoints with watchpoints and logs);
 //   - Memory: what is in RAM (memory, the C64 screen, memory as graphics,
 //     the heat map of accesses);
@@ -53,7 +54,7 @@ type groupDef struct {
 }
 
 var dockGroups = [numGroups]groupDef{
-	grpCPU:       {icons.Cpu, []dockTab{tabRegs, tabStack, tabDisasm, tabVariables, tabLocals, tabVars, tabWatch, tabPoints}},
+	grpCPU:       {icons.Cpu, []dockTab{tabRegs, tabStack, tabDisasm, tabVariables, tabWatch, tabPoints}},
 	grpMemory:    {icons.MemoryStick, []dockTab{tabMemory, tabScreen, tabGfx, tabHeat}},
 	grpChips:     {icons.CircuitBoard, []dockTab{tabIO, tabSID, tabVIC}},
 	grpProfiling: {icons.Gauge, []dockTab{tabProfile, tabTimeline, tabCoverage}},
@@ -99,6 +100,9 @@ var panelGroup = func() (g [numTabs]dockGroup) {
 			g[t] = dockGroup(i)
 		}
 	}
+	// The scopes of the Variables panel are not tabs of their own, but they
+	// belong to the CPU group.
+	g[tabLocals], g[tabVars] = grpCPU, grpCPU
 	return g
 }()
 
@@ -256,6 +260,11 @@ func (s *state) showPanel(t dockTab) {
 	switch t {
 	case tabSnapshots:
 		s.snapDirty = true
+	case tabRegs:
+		s.showRegisters()
+		return
+	case tabVariables:
+		t = s.varScopeTab() // the Variables command keeps the last scope
 	}
 	s.selectTab(t)
 }
@@ -305,6 +314,10 @@ func (s *state) panelMenuItems() []menuItem {
 		}
 		for _, t := range def.panels {
 			out = append(out, menuItem{cmd: panelDefs[t].cmd})
+			if t == tabVariables {
+				// The scopes of the panel keep their entries.
+				out = append(out, menuItem{cmd: panelDefs[tabLocals].cmd}, menuItem{cmd: panelDefs[tabVars].cmd})
+			}
 		}
 	}
 	return out
@@ -316,6 +329,9 @@ func (s *state) panelCmdEnabled(c ide.Command) (enabled, ok bool) {
 	t, ok := panelOfCommand(c)
 	if !ok {
 		return false, false
+	}
+	if t == tabRegs {
+		return s.dbg != nil, true // the registers are always somewhere in the dock
 	}
 	return s.dbg != nil && s.tabAvailable(t), true
 }
@@ -688,7 +704,7 @@ func (s *state) layoutPanelRow(pp *dockPainter, width, y0, h int) {
 		if !s.tabAvailable(p) {
 			continue
 		}
-		if p == d.tab {
+		if s.panelOn(p) {
 			sel = len(d.rowTabs)
 		}
 		d.rowTabs = append(d.rowTabs, p)
@@ -704,6 +720,11 @@ func (s *state) layoutPanelRow(pp *dockPainter, width, y0, h int) {
 	pad, gap := gtx.Dp(6), gtx.Dp(2)
 	moreW := kit.Height(gtx, kit.Small)
 	avail := width - 2*pad
+	segW := 0
+	if isVarTab(d.tab) {
+		segW = s.varScopeW(gtx)
+		avail -= segW + gap
+	}
 	more := fitStrip(d.tabW, sel, d.actW, moreW, gap, gtx.Dp(12), avail, d.tabShow, d.actShow)
 	if !more {
 		d.moreOpen = false
@@ -720,7 +741,7 @@ func (s *state) layoutPanelRow(pp *dockPainter, width, y0, h int) {
 				px += d.tabW[i] + gap
 			}
 		}
-		x0, x1 := d.panelInd.At(gtx, int(d.tab), px, px+d.tabW[sel])
+		x0, x1 := d.panelInd.At(gtx, int(s.panelKey(d.tab)), px, px+d.tabW[sel])
 		kit.FillRRect(gtx.Ops, image.Rect(x0, cy-th/2, x1, cy-th/2+th), gtx.Dp(theme.RadiusButton-2), t.Selection)
 	} else {
 		d.panelInd.Reset()
@@ -734,7 +755,7 @@ func (s *state) layoutPanelRow(pp *dockPainter, width, y0, h int) {
 		w := d.tabW[i]
 		r := image.Rect(x, cy-th/2, x+w, cy-th/2+th)
 		d.panelRects[p] = r
-		on := p == d.tab
+		on := s.panelOn(p)
 		hover := d.mouse.In(r) && !single
 		fg := t.TextSecondary
 		switch {
@@ -756,7 +777,7 @@ func (s *state) layoutPanelRow(pp *dockPainter, width, y0, h int) {
 		if n > 0 {
 			s.drawBadge(gtx, tx+gtx.Dp(5), cy, n, false)
 		}
-		pp.zoneK(r, zPanel, int(p), sem{role: roleTab, label: d.panelLabel(s, p, name, n), selected: on})
+		pp.zoneK(r, zPanel, int(s.panelClick(p)), sem{role: roleTab, label: d.panelLabel(s, p, name, n), selected: on})
 		x += w + gap
 	}
 	d.moreRect = image.Rectangle{}
@@ -799,6 +820,9 @@ func (s *state) layoutPanelRow(pp *dockPainter, width, y0, h int) {
 			semOnly(gtx, r, desc)
 		}
 		ax -= w + gap
+	}
+	if segW > 0 {
+		s.layoutVarScope(pp, image.Rect(ax-segW, cy-th/2, ax, cy-th/2+th))
 	}
 }
 
@@ -984,8 +1008,8 @@ func (s *state) panelActs(t dockTab, dst []dockAct) []dockAct {
 		dst = append(dst,
 			dockAct{id: actMemGoto, icon: icons.Search, enabled: live},
 			dockAct{id: actMemBytes, icon: icons.Keyboard, enabled: stopped && d.snap.DriveUnit == 0})
-	case tabWatch, tabVariables:
-		if t == tabWatch && len(s.ctl.Watches.List()) == 0 {
+	case tabWatch:
+		if len(s.ctl.Watches.List()) == 0 {
 			break // the empty state has the same button in the middle
 		}
 		dst = append(dst, dockAct{id: actWatchAdd, icon: icons.Plus, enabled: live})
@@ -1062,10 +1086,11 @@ const (
 	zMoreItem
 	zMoreBox
 	zAction
-	zEmpty // the button of an empty state: arg is an actID
-	zReg   // a register of the registers cards: arg is its index
-	zFlag  // a flag cell: arg is its bit mask
-	zRow   // a row of a dock list: arg is its index, act the double click
+	zEmpty    // the button of an empty state: arg is an actID
+	zReg      // a register of the registers cards: arg is its index
+	zFlag     // a flag cell: arg is its bit mask
+	zRow      // a row of a dock list: arg is its index, act the double click
+	zVarScope // a part of the Variables switch: arg is the index in varScopes
 )
 
 // zoneK makes the rectangle clickable with a kind instead of a function, so
@@ -1092,6 +1117,8 @@ func (s *state) clickZone(z zone) {
 		s.selectGroup(dockGroup(z.arg))
 	case zPanel:
 		s.selectTab(dockTab(z.arg))
+	case zVarScope:
+		s.selectTab(varScopes[z.arg])
 	case zMore:
 		d.moreOpen = !d.moreOpen
 	case zMoreItem:
@@ -1101,7 +1128,7 @@ func (s *state) clickZone(z zone) {
 			if it.act >= 0 && it.act < len(d.acts) {
 				s.runDockAct(d.acts[it.act].id)
 			} else if it.act < 0 && !it.sep {
-				s.selectTab(it.tab)
+				s.selectTab(s.panelClick(it.tab))
 			}
 		}
 	case zAction:
