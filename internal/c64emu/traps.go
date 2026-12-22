@@ -1,0 +1,300 @@
+package c64emu
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+)
+
+// KERNAL traps. The machine looks at the PC before each instruction in the
+// KERNAL area ($E000-$FFFF with the KERNAL ROM mapped) and takes over at:
+//
+//   - $F4A5, the LOAD routine behind the vector at $0330 (ILOAD; the KERNAL
+//     entry $FFD5 stores X/Y in $C3/$C4 and jumps through it): for the
+//     virtual drive's device it loads (or verifies) from the drive and
+//     returns as the routine does: carry clear, X/Y and $AE/$AF the end
+//     address, ST ($90) $40; or carry set and the KERNAL error number in A.
+//   - $F5ED, the SAVE routine behind $0332 (ISAVE; $FFD8 stores the end in
+//     $AE/$AF and the start in $C1/$C2): the memory from start to end goes to
+//     the drive.
+//   - $E5CD, the KERNAL's wait for a key (LDA $C6 ... BEQ $E5CD), which BASIC
+//     sits in at the READY prompt: a pending autostart loads its program
+//     there.
+//
+// The traps are on only for a KERNAL whose code at these addresses is the
+// known one (all the 901227 revisions and the other images in knownROMs
+// share it); otherwise they are off and TrapNote says why. A program that
+// changes the vectors at $0330/$0332 (a fast loader) bypasses the drive, as
+// it would on a real machine without its drive code.
+const (
+	trapLoadPC  = 0xF4A5
+	trapSavePC  = 0xF5ED
+	trapReadyPC = 0xE5CD
+)
+
+var (
+	// STA $93, LDA #$00, STA $90, LDA $BA.
+	loadCode  = []byte{0x85, 0x93, 0xA9, 0x00, 0x85, 0x90, 0xA5, 0xBA}
+	saveCode  = []byte{0xA5, 0xBA, 0xD0}
+	readyCode = []byte{0xA5, 0xC6, 0x85, 0xCC, 0x8D, 0x92, 0x02, 0xF0, 0xF7}
+	// The default vectors at $FD30 + 2*14: ILOAD $F4A5, ISAVE $F5ED.
+	vectorCode = []byte{0xA5, 0xF4, 0xED, 0xF5}
+)
+
+type trapState struct {
+	drive bool // LOAD and SAVE traps
+	ready bool // the READY trap (autostart)
+	note  string
+}
+
+func (t *trapState) check(kernal []byte, info ROMInfo) {
+	at := func(addr uint16, code []byte) bool {
+		o := int(addr - 0xE000)
+		return o+len(code) <= len(kernal) && bytes.Equal(kernal[o:o+len(code)], code)
+	}
+	t.ready = at(trapReadyPC, readyCode)
+	t.drive = at(trapLoadPC, loadCode) && at(trapSavePC, saveCode) && at(0xFD30+28, vectorCode)
+	switch {
+	case !t.drive:
+		t.note = fmt.Sprintf("the KERNAL (CRC32 %08x) has a LOAD or SAVE routine PageZero does not know, so the virtual drive is off", info.CRC)
+	case info.Known == "":
+		t.note = fmt.Sprintf("the KERNAL (CRC32 %08x) is not a known image, but its LOAD and SAVE routines are the usual ones; the virtual drive is on", info.CRC)
+	}
+}
+
+// TrapNote says why the virtual drive is off (or that the KERNAL is unknown
+// but the drive works); empty when all is well.
+func (m *Machine) TrapNote() string { return m.traps.note }
+
+// DriveTrapsOn reports whether LOAD and SAVE for the virtual drive work.
+func (m *Machine) DriveTrapsOn() bool { return m.traps.drive }
+
+// trap handles the traps at pc; it reports whether it changed the CPU state
+// (the instruction at pc must not run).
+func (m *Machine) trap(pc uint16) bool {
+	switch pc {
+	case trapReadyPC:
+		if m.auto != nil && m.traps.ready {
+			m.autoInject()
+		}
+	case trapLoadPC:
+		if m.traps.drive && m.drive.Mounted() && m.ram[0xBA] == m.drive.Device {
+			m.kernalLoad()
+			return true
+		}
+	case trapSavePC:
+		if m.traps.drive && m.drive.Mounted() && m.ram[0xBA] == m.drive.Device {
+			m.kernalSave()
+			return true
+		}
+	}
+	return false
+}
+
+// rts returns from the trapped routine.
+func (m *Machine) rts() {
+	c := m.cpu
+	lo := m.ram[0x100|uint16(c.SP+1)]
+	hi := m.ram[0x100|uint16(c.SP+2)]
+	c.SP += 2
+	c.PC = (uint16(lo) | uint16(hi)<<8) + 1
+}
+
+// kernalReturn ends a trapped routine: err 0 is success (carry clear),
+// otherwise carry set and the KERNAL error number in A.
+func (m *Machine) kernalReturn(err byte) {
+	c := m.cpu
+	if err != 0 {
+		c.A = err
+		c.P |= 1
+	} else {
+		c.P &^= 1
+	}
+	m.rts()
+}
+
+// KERNAL error numbers.
+const (
+	errFileNotFound = 4
+	errMissingName  = 8
+)
+
+// fileName reads the name LOAD or SAVE was given ($BB/$BC, length $B7).
+func (m *Machine) fileName() []byte {
+	n := int(m.ram[0xB7])
+	p := uint16(m.ram[0xBB]) | uint16(m.ram[0xBC])<<8
+	out := make([]byte, n)
+	for i := range out {
+		out[i] = m.Peek(p + uint16(i))
+	}
+	return out
+}
+
+func (m *Machine) kernalLoad() {
+	c := m.cpu
+	verify := c.A != 0
+	m.ram[0x93] = c.A
+	m.ram[0x90] = 0
+	name := m.fileName()
+	if len(name) == 0 {
+		m.kernalReturn(errMissingName)
+		return
+	}
+	prg, ok := m.drive.load(name)
+	if !ok || len(prg) < 2 {
+		m.ram[0x90] = 0x42
+		m.kernalReturn(errFileNotFound)
+		return
+	}
+	start := uint16(prg[0]) | uint16(prg[1])<<8
+	if m.ram[0xB9] == 0 {
+		start = uint16(m.ram[0xC3]) | uint16(m.ram[0xC4])<<8
+	}
+	addr := start
+	for _, b := range prg[2:] {
+		if verify {
+			if m.Peek(addr) != b {
+				m.ram[0x90] |= 0x10
+			}
+		} else {
+			m.write(addr, b)
+		}
+		addr++
+		if addr == 0 {
+			break
+		}
+	}
+	m.ram[0x90] |= 0x40
+	m.ram[0xAE], m.ram[0xAF] = byte(addr), byte(addr>>8)
+	c.X, c.Y = byte(addr), byte(addr>>8)
+	m.kernalReturn(0)
+}
+
+func (m *Machine) kernalSave() {
+	m.ram[0x90] = 0
+	name := m.fileName()
+	if len(name) == 0 {
+		m.kernalReturn(errMissingName)
+		return
+	}
+	start := uint16(m.ram[0xC1]) | uint16(m.ram[0xC2])<<8
+	end := uint16(m.ram[0xAE]) | uint16(m.ram[0xAF])<<8
+	prg := []byte{byte(start), byte(start >> 8)}
+	for a := start; a != end; a++ {
+		prg = append(prg, m.Peek(a))
+	}
+	m.drive.save(name, prg)
+	m.kernalReturn(0)
+}
+
+// StartMode says how Autostart starts a program.
+type StartMode uint8
+
+const (
+	// StartAuto: RUN for a program loaded at the start of BASIC ($0801),
+	// SYS to the load address otherwise.
+	StartAuto StartMode = iota
+	// StartRUN types RUN.
+	StartRUN
+	// StartSYS types SYS with the given address (the load address when 0).
+	StartSYS
+	// StartNone only loads the program.
+	StartNone
+)
+
+type autostart struct {
+	prg  []byte
+	mode StartMode
+	sys  uint16
+}
+
+// Errors of program loading.
+var (
+	ErrNotPRG   = errors.New("c64emu: not a C64 program file")
+	ErrTooLarge = errors.New("c64emu: the program does not fit in memory")
+)
+
+func checkPRG(prg []byte) (load, end uint16, err error) {
+	if len(prg) < 3 {
+		return 0, 0, ErrNotPRG
+	}
+	l := int(prg[0]) | int(prg[1])<<8
+	e := l + len(prg) - 2
+	if e > 0x10000 {
+		return 0, 0, ErrTooLarge
+	}
+	return uint16(l), uint16(e), nil
+}
+
+// LoadPRG puts a program file in RAM at its load address, as LOAD"...",8,1
+// does (the RAM below ROMs and I/O gets the bytes). When it is loaded at the
+// start of BASIC, the end-of-program pointers are set as LOAD sets them, so
+// RUN and LIST work. It returns the load and end addresses (end is one past
+// the last byte; 0 when the program reaches $FFFF).
+func (m *Machine) LoadPRG(prg []byte) (load, end uint16, err error) {
+	load, end, err = checkPRG(prg)
+	if err != nil {
+		return 0, 0, err
+	}
+	copy(m.ram[load:], prg[2:])
+	txt := uint16(m.ram[0x2B]) | uint16(m.ram[0x2C])<<8
+	if txt == 0 || txt == 0xFFFF {
+		txt = 0x0801
+	}
+	if load == txt {
+		for _, p := range []uint16{0x2D, 0x2F, 0x31, 0xAE} {
+			m.ram[p], m.ram[p+1] = byte(end), byte(end>>8)
+		}
+	}
+	return load, end, nil
+}
+
+// Autostart loads a program and starts it once the KERNAL is at the READY
+// prompt: right away when it already is, else after the boot (about 2.5
+// million cycles after a reset). The start is typed into the keyboard buffer
+// (RUN, or SYS and the address).
+func (m *Machine) Autostart(prg []byte, mode StartMode, sys uint16) error {
+	if _, _, err := checkPRG(prg); err != nil {
+		return err
+	}
+	m.auto = &autostart{prg: append([]byte(nil), prg...), mode: mode, sys: sys}
+	return nil
+}
+
+// autoFallbackCycles is when an autostart happens without the READY trap (an
+// unknown KERNAL): well after the boot of a stock C64.
+const autoFallbackCycles = 3_500_000
+
+func (m *Machine) autoFallback() {
+	if !m.traps.ready && m.cpu.Cycles-m.base >= autoFallbackCycles {
+		m.autoInject()
+	}
+}
+
+func (m *Machine) autoInject() {
+	a := m.auto
+	m.auto = nil
+	load, _, err := m.LoadPRG(a.prg)
+	if err != nil {
+		return
+	}
+	mode := a.mode
+	if mode == StartAuto {
+		if load == 0x0801 {
+			mode = StartRUN
+		} else {
+			mode = StartSYS
+		}
+	}
+	switch mode {
+	case StartRUN:
+		m.Type("RUN\r")
+	case StartSYS:
+		addr := a.sys
+		if addr == 0 {
+			addr = load
+		}
+		m.Type(fmt.Sprintf("SYS%d\r", addr))
+	}
+	m.feedKeyboard()
+}
