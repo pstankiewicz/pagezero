@@ -17,6 +17,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Built-in emulator: SAVE to a disk image is written to the image file (it was lost), SAVE never follows a link out of the folder, a failed SAVE shows a BASIC error and a message (read-only, gone, other); a good one says "Saved to <image>", `OPEN15,8,15:INPUT#15` no longer freezes, Reset also resets the sound chip, and a KERNAL file in the BASIC slot is refused.
 - The mouse wheel and trackpad scroll a list when the pointer is over one of its rows, not only over gaps: the New Project template list, the Encyclopedia entry list, Examples and Routines did not scroll over their rows (Examples and Routines did not scroll at all).
 - New Project: the template list is a framed box now, and its machine headers (C64, VIC-20, ...) are bold capitals on a band with a line under them, so they no longer look like rows you can click.
 - macOS: a Cmd key combination the input method did not pass on (such as Cmd+Alt+- for Build and Run in Built-in Emulator) was lost; it is delivered now. `PAGEZERO_KEYLOG=1` prints what the system sends for each key to stderr.

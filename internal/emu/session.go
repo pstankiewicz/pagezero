@@ -85,6 +85,48 @@ type Session struct {
 	jammed  atomic.Bool
 	frames  atomic.Uint64
 	soundEr atomic.Pointer[error]
+
+	imgErr   atomic.Pointer[error] // the last write-back of the disk image failed with this
+	imgSaves atomic.Uint64         // successful write-backs of the disk image
+
+	resetDone bool      // goroutine only: a Reset ran and no frame was published since
+	lastDraw  time.Time // goroutine only: the last OnFrame call in warp
+}
+
+// Errors of writing a SAVE back to a mounted disk image file (see
+// Session.ImageError); test with errors.Is.
+var (
+	// ErrImageReadOnly: the image file cannot be written.
+	ErrImageReadOnly = c64emu.ErrImageReadOnly
+	// ErrImageGone: the image file was moved or deleted.
+	ErrImageGone = c64emu.ErrImageGone
+	// ErrImageWrite: any other failure writing the image file.
+	ErrImageWrite = c64emu.ErrImageWrite
+)
+
+// ImageSaves is the number of times a SAVE was written back to the mounted
+// disk image file (mounted with Drive.MountImageFile). The UI can show "saved
+// to the disk image" when it grows.
+func (s *Session) ImageSaves() uint64 { return s.imgSaves.Load() }
+
+// ImageError is why the last SAVE to the mounted disk image file was not
+// written (ErrImageReadOnly, ErrImageGone or ErrImageWrite, wrapped), or nil
+// when the last write-back worked or none happened. BASIC got an error for
+// that SAVE; nothing was lost, the image is as it was.
+func (s *Session) ImageError() error {
+	if p := s.imgErr.Load(); p != nil {
+		return *p
+	}
+	return nil
+}
+
+func (s *Session) imageWritten(_ string, err error) {
+	if err != nil {
+		s.imgErr.Store(&err)
+		return
+	}
+	s.imgErr.Store(nil)
+	s.imgSaves.Add(1)
 }
 
 // NewSession makes the machine and starts its goroutine, paused when paused
@@ -113,6 +155,7 @@ func NewSession(cfg Config, paused bool) (*Session, error) {
 		return nil, err
 	}
 	s.m = m
+	m.Drive().OnImageWrite = s.imageWritten
 	if s.snd != nil {
 		s.snd.last = m.Cycles()
 	}
@@ -245,6 +288,7 @@ func (s *Session) Frames() uint64 { return s.frames.Load() }
 func (s *Session) Reset() {
 	s.Do(func(m *c64emu.Machine) {
 		m.Reset()
+		s.resetDone = true
 		if s.jammed.Swap(false) {
 			s.paused.Store(false) // the JAM paused it, not the user
 		}
@@ -333,9 +377,19 @@ func (s *Session) publish() {
 	s.seq++
 	s.mu.Unlock()
 	s.frames.Add(1)
-	if s.onFr != nil {
-		s.onFr()
+	if s.onFr == nil {
+		return
 	}
+	if s.warp.Load() {
+		// Warp makes hundreds of frames a second: ask for a redraw at the
+		// pace of the display only.
+		now := time.Now()
+		if now.Sub(s.lastDraw) < FrameDuration {
+			return
+		}
+		s.lastDraw = now
+	}
+	s.onFr()
 }
 
 // feedSound sends the frame's samples to the output.
@@ -388,6 +442,18 @@ func (s *Session) loop() {
 			return
 		default:
 		}
+		if s.resetDone {
+			s.resetDone = false
+			if s.paused.Load() {
+				// A Reset while paused: run one frame so the picture is the
+				// reset machine's and not the one from before.
+				s.m.RunFrame()
+				if s.snd != nil {
+					s.snd.take()
+				}
+				s.publish()
+			}
+		}
 		if s.paused.Load() {
 			s.stopSound()
 			select {
@@ -398,9 +464,14 @@ func (s *Session) loop() {
 			next = time.Now()
 			continue
 		}
+		if s.snd != nil {
+			s.snd.skip = s.warp.Load() // warp does not clock the chip
+		}
 		if s.m.RunFrame() == c64emu.StopJam {
 			s.jammed.Store(true)
 			s.paused.Store(true)
+		} else {
+			s.jammed.Store(false) // the CPU runs: a JAM seen before is over
 		}
 		s.publish()
 		s.feedSound()

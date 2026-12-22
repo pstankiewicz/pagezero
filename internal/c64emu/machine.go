@@ -58,6 +58,8 @@ type Audio interface {
 	Write(cycle uint64, reg, v byte)
 	Read(cycle uint64, reg byte) byte
 	Sync(cycle uint64)
+	// Reset puts the chip in its power-on state (a machine Reset).
+	Reset()
 }
 
 // Config of a machine.
@@ -123,9 +125,13 @@ type Machine struct {
 	rmap      [16]uint8
 	vreg      [0x40]byte // the VIC registers as written
 	vicBase   uint16     // the VIC bank from CIA 2
-	colFlags  byte       // $D019 bits 1 and 2 (collisions)
-	colSS     byte       // $D01E latch
-	colSB     byte       // $D01F latch
+	talking   talkState  // who TALK addressed (see kernalTalk)
+	talkChan  byte
+	talkBuf   []byte
+	talkPos   int
+	colFlags  byte // $D019 bits 1 and 2 (collisions)
+	colSS     byte // $D01E latch
+	colSB     byte // $D01F latch
 	sidLast   byte
 
 	video Video
@@ -210,11 +216,15 @@ func (m *Machine) Reset() {
 	m.typeBuf = m.typeArr[:0]
 	m.stopReq, m.skipSet = false, false
 	m.auto = nil
+	m.talking, m.talkBuf = talkNone, nil
 	m.base = m.cpu.Cycles
 	m.ticked = m.base
 	m.last = vicii.Cycle{}
 	m.todK = 0
 	m.todNext = m.todAt(1)
+	if m.audio != nil {
+		m.audio.Reset()
+	}
 	m.cpu.Reset()
 	m.cpu.Cycles = m.base + resetCycles
 }
@@ -281,10 +291,10 @@ func (m *Machine) tick() {
 		m.cia2.todPulse()
 	}
 	if m.video != nil {
-		if cy.X == 1 {
-			m.pollCollisions()
-		}
 		m.video.Step(cy, &m.vreg, (*videoBus)(m))
+		// Polled every cycle, after the pixels of that cycle, so a collision
+		// interrupt comes when the pixels meet and not a line later.
+		m.pollCollisions()
 	}
 	irq := cy.Flags&vicii.FlagIRQ != 0 || m.cia1.line
 	if m.colFlags != 0 && m.colFlags&m.vic.Reg(vicii.RegIRQMask)&6 != 0 {

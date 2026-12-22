@@ -219,11 +219,7 @@ func (c *cia) write(r, v byte) {
 	case 0x05:
 		c.latchA = c.latchA&0x00FF | uint16(v)<<8
 		if c.cra&0x01 == 0 {
-			c.ta = c.latchA
-			if c.cra&0x08 != 0 { // one-shot: a write of the high byte starts it
-				c.cra |= 0x01
-				c.delayA = 1
-			}
+			c.ta = c.latchA // a stopped timer loads; only the control register starts it
 		}
 	case 0x06:
 		c.latchB = c.latchB&0xFF00 | uint16(v)
@@ -231,10 +227,6 @@ func (c *cia) write(r, v byte) {
 		c.latchB = c.latchB&0x00FF | uint16(v)<<8
 		if c.crb&0x01 == 0 {
 			c.tb = c.latchB
-			if c.crb&0x08 != 0 {
-				c.crb |= 0x01
-				c.delayB = 1
-			}
 		}
 	case 0x08, 0x09, 0x0A, 0x0B:
 		c.tod.write(r&3, v, c.crb&0x80 != 0)
