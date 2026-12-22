@@ -27,7 +27,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Built-in emulator: a ROM change in Settings applies at the next start without restarting PageZero; the panel shows no sound, unknown ROMs, drive 8 off and what drive 8 serves, no longer says "jammed" after Run, and a closed project's folder is taken out of drive 8.
 - Windows and Linux: tapping Alt no longer moves the keyboard to the menu bar while a dialog, the command palette or the built-in emulator's screen has it (Alt is the C= key there); Enter could run a menu item hidden behind the dialog.
 - Hex editor: F3 finds the next hit, Ctrl+F (Cmd+F on a Mac) asks for the bytes to find and Ctrl+G (Cmd+G) asks for an address while the hex view has the keyboard; the editor's Find, Find Next and Go to Line took these keys before and nothing happened.
-- JetBrains keymap: F2 renames again in the file tree, a disk image's directory, the Bookmarks panel and the Snapshots tab, and Shift+F2 edits a snapshot's note; the window's Next Problem took the key before. A list or view that uses a key of its own now always gets it while it has the keyboard.
+- JetBrains keymap: F2 now renames in the file tree, a disk image's directory, the Bookmarks panel and the Snapshots tab, and Shift+F2 edits a snapshot's note; the window's Next Problem took the key before. A list or view that uses a key of its own now always gets it while it has the keyboard.
 
 ## [1.6.0] - 2026-12-22
 
