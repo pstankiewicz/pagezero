@@ -448,6 +448,7 @@ func (s *state) showLocalHistory() {
 	p.gen++
 	*p = histPanel{visible: true, focusReq: true, od: t.od, gen: p.gen, msgs: make(chan histMsg, 8),
 		key: s.histKey(t.od.doc.Path), name: filepath.Base(t.od.doc.Path)}
+	s.showResult(resHistory)
 	s.closeMenus()
 	st, gen, ch, key, wake := s.histStore(), p.gen, p.msgs, p.key, s.wake
 	if st == nil {

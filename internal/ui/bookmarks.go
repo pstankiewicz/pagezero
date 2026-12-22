@@ -390,6 +390,7 @@ func (p *bookmarksPanel) selected() (ide.Bookmark, bool) {
 func (s *state) showBookmarks() {
 	p := &s.bm
 	p.visible, p.focusReq, p.closeReq, p.activated = true, true, false, -1
+	s.showResult(resBookmarks)
 	s.bmRebuild()
 	p.sel, p.top = 0, 0
 	s.closeMenus()

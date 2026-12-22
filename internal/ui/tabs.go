@@ -383,6 +383,9 @@ func (s *state) stepMRU(dir int) {
 // stepTabOrder shows the next (dir 1) or previous (dir -1) tab of the focused
 // group in the order of the tab strip, wrapping around.
 func (s *state) stepTabOrder(dir int) {
+	if s.stepResultTab(dir) {
+		return // the keyboard is in the result area: its tabs step
+	}
 	g := s.fgroup()
 	n := len(g.tabs)
 	if n < 2 || g.active < 0 || g.active >= n {

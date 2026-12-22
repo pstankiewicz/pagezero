@@ -156,6 +156,9 @@ func (s *state) openFind(replace, files bool) {
 		s.clearFindEditor()
 	}
 	b.open, b.repl, b.files = true, replace, files
+	if files {
+		s.showResult(resFind)
+	}
 	b.ring.reset()
 	b.focusFind = true
 	b.note = ""
