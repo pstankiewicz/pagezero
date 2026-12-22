@@ -193,11 +193,11 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	filterBtn := offBtn(filter, c != nil, nodata, func() { d.vicOnly = !d.vicOnly; d.top[tabVIC] = 0 })
 	filterBtn.on = d.vicOnly
 	btns := []dockBtn{
-		offBtn(s.tr.T("tl_btn_capture"), capReason == "", capReason, s.captureFrame),
-		offBtn(s.tr.T("tl_btn_cancel"), live && vs.Busy, s.cancelOffReason(live, other), func() { dbg.CancelVIC() }),
-		offBtn(s.tr.T("prof_btn_clear"), c != nil, nodata, s.vicClear),
+		s.kitBtn(icons.Camera, s.tr.T("tl_btn_capture"), ide.CmdCaptureVICFrame, capReason == "", capReason, s.captureFrame),
+		s.kitBtn(icons.Square, s.tr.T("tl_btn_cancel"), "", live && vs.Busy, s.cancelOffReason(live, other), func() { dbg.CancelVIC() }),
+		s.kitBtn(icons.Eraser, s.tr.T("prof_btn_clear"), ide.CmdVICClear, c != nil, nodata, s.vicClear),
 		filterBtn,
-		offBtn(s.tr.T("vic_btn_copy"), c != nil, nodata, s.vicCopy),
+		s.kitBtn(icons.Copy, s.tr.T("vic_btn_copy"), ide.CmdVICCopy, c != nil, nodata, s.vicCopy),
 	}
 	vicNarrowButtons(btns, r.Dx() < 90*d.cw)
 	info, ic, tip := "", tok().TextSecondary, ""
@@ -389,12 +389,13 @@ func vicNarrowButtons(btns []dockBtn, narrow bool) {
 	}
 	for i, ic := range [...]icons.Icon{icons.Camera, icons.X, icons.Eraser, icons.List, icons.Copy} {
 		if i < len(btns) {
-			btns[i].icon = ic
+			btns[i].icon, btns[i].iconOnly = ic, true
+			label := btns[i].label
 			// A button that is off keeps the reason, after its name.
 			if !btns[i].enabled && btns[i].tip != "" {
-				btns[i].tip = btns[i].label + ": " + btns[i].tip
+				btns[i].tip = label + ": " + btns[i].tip
 			} else {
-				btns[i].tip = btns[i].label
+				btns[i].tip = label
 			}
 		}
 	}

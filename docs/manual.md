@@ -3785,7 +3785,7 @@ are more than 10000). All matches on screen are highlighted, and the minimap
   the end of the file and says so.
 - **Options:** `Aa` match case, `W` whole word, `.*` regular expression, and
   `In selection` (see below). They are also commands (`Find: Match Case` and so
-  on) in the palette. `Aa`, `W`, `.*` and Keep case are remembered in
+  on) in the palette. `Aa`, `W`, `.*` and Preserve case are remembered in
   `session.json`, and so are the last 20 search texts: Up in the find field
   recalls an older one, Down a newer one and then what you had typed.
 - **Regular expressions** are Go's RE2 syntax, which has no backreferences and
@@ -3804,7 +3804,7 @@ are more than 10000). All matches on screen are highlighted, and the minimap
 - **Replace:** Mod+H (Cmd+Alt+F on a Mac) adds the replace row. Enter in the
   replace field, or `Replace`, replaces the selected match and selects the next
   one (the first press only selects). `Replace All` replaces every match as one
-  undo step. `Keep case` (`Edit > Replace: Preserve Case`) makes the
+  undo step. `Preserve case` (`Edit > Replace: Preserve Case`) makes the
   replacement follow what it replaces: `Color` becomes `Colour`, `COLOR`
   becomes `COLOUR`, `color` becomes `colour`; a mixed form such as `cOLor`
   takes the replacement as typed.
@@ -3846,7 +3846,7 @@ match) and Rename Symbol also leave a read-only file unchanged and say so on
 the status line. The toast after `Replace All...` has an
 `Undo` button, and the
 command `Undo Last Replace or Rename in Files` (Edit menu, palette, and an
-`Undo` button next to `Keep case` in the bar) puts back, in one step, the files
+`Undo` button next to `Preserve case` in the bar) puts back, in one step, the files
 rewritten on disk and the open buffers of that replacement; a file that changed
 after the replacement is left as it is and counted. PageZero keeps up to 16 MB
 of the old text for this; larger files are rewritten without a way back and

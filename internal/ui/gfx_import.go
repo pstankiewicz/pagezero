@@ -1020,6 +1020,14 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 	y += rowH + gtx.Dp(6)
 
 	// Before and after, side by side.
+	// Each picture has a caption, so it is clear which is the source.
+	if d.hasBef {
+		s.label(gtx, tr.T("gfx_import_original"), image.Pt(gtx.Dp(8), y), tok().TextSecondary, 12)
+	}
+	if d.hasAft && !d.busy {
+		s.label(gtx, tr.T("gfx_import_result"), image.Pt(gtx.Dp(16)+(size.X-gtx.Dp(24))/2, y), tok().TextSecondary, 12)
+	}
+	y += gtx.Dp(18)
 	avail := image.Pt((size.X-gtx.Dp(24))/2, size.Y-y-gtx.Dp(8))
 	if d.hasBef {
 		sc := max(1, min(avail.X/320, avail.Y/200))

@@ -13,6 +13,7 @@ import (
 	"pagezero/internal/c64/memgfx"
 	"pagezero/internal/heat"
 	"pagezero/internal/ide"
+	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 )
 
@@ -171,9 +172,6 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	}
 	x := side/d.cw + 2
 	mode := s.heatModeName(g.heatMode)
-	line := func(row int, text string, act func()) {
-		s.drawDockBtn(pp, image.Pt(x*d.cw, row*d.rowH), dockBtn{label: text, enabled: true, act: act})
-	}
 	segR := image.Rect(x*d.cw, 1, r.Dx()-d.cw, d.rowH-1)
 	if segR.Dx() > 0 {
 		s.heatSegments(pp, segR, int(g.heatMode))
@@ -189,12 +187,12 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 		totalText = s.tr.TF("dbg_heat_total_exactw", map[string]any{"N": snap.HeatTotal, "Range": g.xwRangeText(s)})
 	}
 	pp.cols(0, 2, x, totalText, tok().TextSecondary)
-	xw := s.tr.T("dbg_off")
-	if g.xwOn {
-		xw = s.tr.T("dbg_on")
-	}
-	line(4, s.tr.TF("dbg_heat_xw", map[string]any{"State": xw}), func() { s.toggleExactWrites() })
-	line(5, s.tr.TF("dbg_heat_xw_range", map[string]any{"Range": g.xwRangeText(s)}), func() { s.askExactRange(false) })
+	// The exact writes switch is a toggle that shows its state; the range is
+	// a button that asks for it.
+	s.drawDockBtn(pp, image.Pt(x*d.cw, 4*d.rowH), dockBtn{label: s.tr.T("dbg_heat_xw"), icon: icons.CircleDot, enabled: true, on: g.xwOn,
+		tip: s.tr.T("dbg_heat_xw_tip"), act: func() { s.toggleExactWrites() }})
+	s.drawDockBtn(pp, image.Pt(x*d.cw, 5*d.rowH), dockBtn{label: s.tr.TF("dbg_heat_xw_range", map[string]any{"Range": g.xwRangeText(s)}), icon: icons.Pencil, enabled: true,
+		tip: s.tr.T("dbg_heat_xw_range_tip"), act: func() { s.askExactRange(false) }})
 	if snap.XWLost {
 		pp.cols(0, 6, x, s.tr.T("dbg_heat_xw_lost"), tok().Error)
 	} else if msg, ok := snap.Errs[ide.WantHeat]; ok {
@@ -203,7 +201,7 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	} else if g.xwErr != "" {
 		pp.cols(0, 6, x, g.xwErr, tok().Error)
 	}
-	s.drawDockBtn(pp, image.Pt(x*d.cw, 7*d.rowH), dockBtn{label: s.tr.T("dbg_heat_help_btn"), enabled: true, on: g.heatHelp, tip: s.tr.T("dbg_heat_help_tip"),
+	s.drawDockBtn(pp, image.Pt(x*d.cw, 7*d.rowH), dockBtn{label: s.tr.T("dbg_heat_help_btn"), icon: icons.CircleHelp, enabled: true, on: g.heatHelp, tip: s.tr.T("dbg_heat_help_tip"),
 		act: func() { g.heatHelp = !g.heatHelp }})
 	if g.heatHelp {
 		for i, k := range []string{s.tr.T("dbg_heat_help1"), s.tr.T("dbg_heat_help2"), s.tr.T("dbg_heat_help3"), s.tr.T("dbg_heat_help4"), s.tr.T("dbg_heat_xw_help1"), s.tr.T("dbg_heat_xw_help2")} {

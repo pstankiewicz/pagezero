@@ -12,6 +12,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Watch tab: the empty state explains what to type (a variable, an address, b($d020) for a byte, w(ptr) for a word). SID debug tab: the player's Measure action is a real button with a tooltip.
+- Import dialog: the two previews have the captions "Original" and "Result", and the path field is called "Image file:" ("Plik obrazu:").
+- Charset and sprite editors: the Multicolour switch shows a check mark while it is on, besides the pressed colour.
+- Profiler, Raster timeline, VIC lines, Coverage and Heat map tabs: the buttons are the shell's buttons with icons, and the tooltips give the command's name and key or the reason a button is off. Exact writes is a real toggle, its range a button, and Help an icon button; the hint names "Show so far".
+- Find bar: the replace option "Keep case" is named "Preserve case", like its command.
 - Hex view: a header line numbers the byte columns 00 to 0F and names the text column.
 - Flow view: the PAL/NTSC button of the line timeline shows a pressed state while NTSC is on and keeps a gap from the timing title.
 - Debugger: the Computer and Drive 8 buttons have tooltips ("Debug the computer's CPU", "Debug the disk drive's own CPU"), and the Memory tab's Type bytes button says "Type hex bytes at the cursor address".

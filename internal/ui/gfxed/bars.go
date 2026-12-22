@@ -292,6 +292,15 @@ func b(id string, kind ctlKind, ic icons.Icon, label string, act actFn, arg int)
 }
 
 // tog is a toggle.
+// onIcon is the check mark of a switch that is on, so its state shows
+// without comparing colours.
+func onIcon(on bool) icons.Icon {
+	if on {
+		return icons.Check
+	}
+	return icons.None
+}
+
 func tog(c ctl, on bool) ctl { c.tog, c.on = true, on; return c }
 
 // tip gives a control its tooltip and key.
@@ -452,7 +461,7 @@ func (e *Editor) kindCtls(cs []ctl) ([]ctl, string) {
 	switch e.Kind {
 	case KindCharset:
 		// The character is named once, under the sheet (audit 60c, P13).
-		return append(cs, tog(b("cmc", cButton, icons.None, tr.T("gfx_multicolour"), actCharsetMulti, 0), e.cs.Multi())), tr.T("gfx_kind_charset")
+		return append(cs, tog(b("cmc", cButton, onIcon(e.cs.Multi()), tr.T("gfx_multicolour"), actCharsetMulti, 0), e.cs.Multi())), tr.T("gfx_kind_charset")
 	case KindScreen:
 		mode := e.ts.Mode()
 		seg := func(id, l string, m gfx.TextMode) ctl {
@@ -476,7 +485,7 @@ func (e *Editor) kindCtls(cs []ctl) ([]ctl, string) {
 		n.num, n.num2 = e.curSprite, e.ss.Len()
 		n.sepRaw, n.tail = ", ", tr.T("gfx_in_all")
 		return append(cs,
-			tog(b("smc", cButton, icons.None, tr.T("gfx_multicolour"), actSprite, 0), sp.Multi()),
+			tog(b("smc", cButton, onIcon(sp.Multi()), tr.T("gfx_multicolour"), actSprite, 0), sp.Multi()),
 			tip(tog(b("sx", cButton, icons.StretchHorizontal, tr.T("gfx_expand_x"), actSprite, 1), sp.ExpandX()), tr.T("gfx_expand_x_tip"), "", 0),
 			tip(tog(b("sy", cButton, icons.StretchVertical, tr.T("gfx_expand_y"), actSprite, 2), sp.ExpandY()), tr.T("gfx_expand_y_tip"), "", 0),
 			gap(),
