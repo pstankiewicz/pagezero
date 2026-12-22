@@ -72,6 +72,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Flow view: a node's info reads "Linia 50, Bajty 18, cykle 28" (comma between the line and the size).
 - Raster timeline: the empty hint names the button as it is labelled ("Press Capture frame", "Naciśnij Nagraj ramkę"). The buttons are already the shell's kit buttons.
 - Variables tab, All scope: when empty it explains where locals and globals come from and offers Add expression.
+- Emulator panel: the ROM notes are one short line ("Not a known ROM image: character, BASIC, KERNAL"); the checksums moved to the tooltip of the Settings button.
 
 ## [1.7.0] - 2026-12-22
 

@@ -114,7 +114,7 @@ func TestEmuShowsROMAndDriveNotes(t *testing.T) {
 	h.s.emuShow()
 	h.waitFor("the notes", func() bool { return u.driveChecked })
 	// The synthetic KERNAL has none of the known LOAD and SAVE code.
-	if !strings.Contains(u.info, "drive 8 is off") || !strings.Contains(u.info, "not a known image") {
+	if !strings.Contains(u.info, "drive 8 is off") || !strings.Contains(u.info, "Not a known ROM image") {
 		t.Fatalf("info %q", u.info)
 	}
 	h.s.setUILanguage("pl", false)

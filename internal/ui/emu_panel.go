@@ -476,8 +476,13 @@ func (s *state) emuRefreshInfo() {
 	if u.driveNote {
 		parts = append(parts, s.tr.T("emu_note_drive_off"))
 	}
-	for _, n := range u.romNotes {
-		parts = append(parts, s.tr.TF("emu_note_rom_unknown", map[string]any{"Kind": n.kind, "CRC": fmt.Sprintf("%08X", n.crc)}))
+	if len(u.romNotes) > 0 {
+		// One short line; the checksums are in the tooltip of the Settings button.
+		kinds := make([]string, len(u.romNotes))
+		for i, n := range u.romNotes {
+			kinds[i] = n.kind
+		}
+		parts = append(parts, s.tr.TF("emu_note_rom_unknown", map[string]any{"Kinds": strings.Join(kinds, ", ")}))
 	}
 	if u.mountName != "" && u.sess != nil {
 		parts = append(parts, s.tr.TF("emu_drive_serves", map[string]any{"Name": u.mountName}))
@@ -1105,7 +1110,7 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 	}
 	if infoAct {
 		y := stripH + top + gtx.Dp(2) + len(infoLines)*pu.rowH
-		p.tools([]emuTool{{"settings", icons.Settings, s.tr.T("dbg_act_open_settings"), s.tr.T("emu_open_settings_tip"), "", false, func() { s.openSettingsAt(setKernalROM) }}}, gtx.Dp(8), y, true)
+		p.tools([]emuTool{{"settings", icons.Settings, s.tr.T("dbg_act_open_settings"), s.emuSettingsTip(), "", false, func() { s.openSettingsAt(setKernalROM) }}}, gtx.Dp(8), y, true)
 	}
 	scale := emuScale(area.Dx()-gtx.Dp(8), area.Dy()-gtx.Dp(4))
 	if u.sess != nil && scale > 0 {
@@ -1245,4 +1250,18 @@ func wrapMono(text string, cols, max int) []string {
 		}
 	}
 	return lines
+}
+
+// emuSettingsTip is the tooltip of the Settings button under the notes: what
+// the button does and, for ROMs that are not known images, their checksums.
+func (s *state) emuSettingsTip() string {
+	tip := s.tr.T("emu_open_settings_tip")
+	if len(s.emu.romNotes) == 0 {
+		return tip
+	}
+	list := make([]string, len(s.emu.romNotes))
+	for i, n := range s.emu.romNotes {
+		list[i] = fmt.Sprintf("%s CRC32 %08X", n.kind, n.crc)
+	}
+	return tip + ". " + s.tr.TF("emu_note_rom_details", map[string]any{"List": strings.Join(list, ", ")})
 }
