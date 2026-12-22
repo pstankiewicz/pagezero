@@ -113,7 +113,7 @@ func (s *state) diskBtns(t *diskTab) []diskBtn {
 	}
 	for i := range btns {
 		btns[i].icon = diskBtnIcons[btns[i].id]
-		btns[i].tip = s.tr.T("disk_tip_" + btns[i].id)
+		btns[i].tip = s.diskBtnTip(btns[i].id)
 	}
 	mac := runtime.GOOS == "darwin"
 	keys := map[string]string{"run": "Enter", "rundisk": "R", "import": "I", "export": "E",
@@ -127,6 +127,53 @@ func (s *state) diskBtns(t *diskTab) []diskBtn {
 		}
 	}
 	return btns
+}
+
+// diskBtnTip is what a toolbar button does, for its tooltip.
+func (s *state) diskBtnTip(id string) string {
+	switch id {
+	case "run":
+		return s.tr.T("disk_tip_run")
+	case "rundisk":
+		return s.tr.T("disk_tip_rundisk")
+	case "back":
+		return s.tr.T("disk_tip_back")
+	case "records":
+		return s.tr.T("disk_tip_records")
+	case "open":
+		return s.tr.T("disk_tip_open")
+	case "import":
+		return s.tr.T("disk_tip_import")
+	case "export":
+		return s.tr.T("disk_tip_export")
+	case "rename":
+		return s.tr.T("disk_tip_rename")
+	case "delete":
+		return s.tr.T("disk_tip_delete")
+	case "undo":
+		return s.tr.T("disk_tip_undo")
+	case "redo":
+		return s.tr.T("disk_tip_redo")
+	case "save":
+		return s.tr.T("disk_tip_save")
+	case "up":
+		return s.tr.T("disk_tip_up")
+	case "down":
+		return s.tr.T("disk_tip_down")
+	case "sep":
+		return s.tr.T("disk_tip_sep")
+	case "new":
+		return s.tr.T("disk_tip_new")
+	case "name":
+		return s.tr.T("disk_tip_name")
+	case "id":
+		return s.tr.T("disk_tip_id")
+	case "type":
+		return s.tr.T("disk_tip_type")
+	case "lock":
+		return s.tr.T("disk_tip_lock")
+	}
+	return ""
 }
 
 // diskBtnIcons are the Lucide icons of the toolbar buttons by ID.
@@ -594,15 +641,15 @@ func (s *state) bamLegend(gtx layout.Context, r image.Rectangle, pad int, at ima
 	th := s.textH(gtx, shellTextSp)
 	x := at.X
 	for _, e := range []struct {
-		key string
-		c   color.NRGBA
+		label string
+		c     color.NRGBA
 	}{
-		{"disk_bam_key_free", colBamFree()},
-		{"disk_bam_key_file", diskPalette()[0]},
-		{"disk_bam_key_sel", color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}},
-		{"disk_bam_key_system", colBamSystem()},
+		{s.tr.T("disk_bam_key_free"), colBamFree()},
+		{s.tr.T("disk_bam_key_file"), diskPalette()[0]},
+		{s.tr.T("disk_bam_key_sel"), color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}},
+		{s.tr.T("disk_bam_key_system"), colBamSystem()},
 	} {
-		label := s.tr.T(e.key)
+		label := e.label
 		w := sw + gtx.Dp(4) + s.textW(gtx, label, shellTextSp)
 		if x+w > r.Max.X-pad {
 			return
