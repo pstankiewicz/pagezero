@@ -415,7 +415,7 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	inW := boxW - 2*pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("routines_title"), titleSp, tok().Text, boxW)
+	s.drawDialogTitle(gtx, image.Pt(x0, y), s.tr.T("routines_title"), boxW)
 	y += s.textH(gtx, titleSp) + gap
 	sw := min(gtx.Dp(260), inW)
 	w.ring.field(gtx, &w.search)

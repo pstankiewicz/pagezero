@@ -568,7 +568,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_title"), titleSp, tok().Text, innerW)
+	s.drawDialogTitle(gtx, image.Pt(x0, y), s.tr.T("newproj_title"), innerW)
 	y += titleH + gap
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_template"), bodySp, tok().TextSecondary, innerW)
 	y += s.textH(gtx, bodySp) + gap/2

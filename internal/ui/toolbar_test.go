@@ -10,6 +10,7 @@ import (
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
+	"pagezero/internal/settings"
 	"pagezero/internal/theme"
 )
 
@@ -183,7 +184,7 @@ func TestTargetSelectorPerProject(t *testing.T) {
 		}
 		return strings.Join(out, "|")
 	}
-	if got := labels(s.targetMenuItems()); got != "Machine|-|Run on|*VICE|Ultimate (network)|-|tools.window" {
+	if got := labels(s.targetMenuItems()); got != "Machine|-|Run on|*VICE|Ultimate (network)|Built-in emulator|-|tools.window" {
 		t.Fatalf("C64 menu %s", got)
 	}
 	for _, it := range s.targetMenuItems() {
@@ -673,4 +674,38 @@ func TestRecordingBlocksOtherStarts(t *testing.T) {
 			t.Errorf("%s started a job while recording", name)
 		}
 	}
+}
+
+// The Run target chosen in the selector's menu is saved in the settings, and
+// the chip and the menu show it (the built-in emulator beats the Ultimate).
+func TestSelectorRunBuiltin(t *testing.T) {
+	h := projectWindow(t, map[string]string{"pagezero.toml": "[[targets]]\nname = \"main\"\nsources = [\"a.bas\"]\n", "a.bas": "10 print 1\n"}, "a.bas")
+	s := h.s
+	s.cfg = &ide.UserConfig{Dir: t.TempDir()}
+	choose := func(label string) {
+		for _, it := range s.targetMenuItems() {
+			if it.label == label {
+				it.act()
+				return
+			}
+		}
+		t.Fatalf("no menu item %q", label)
+	}
+	choose("Built-in emulator")
+	h.waitFor("built-in saved", func() bool { return s.userSettings().Emulator.RunBuiltin() })
+	if got := s.selectorText(selFull); got != "C64 · Built-in" {
+		t.Fatalf("selector %q", got)
+	}
+	if name, _ := s.selectorTip(); !strings.Contains(name, "built-in emulator") {
+		t.Fatalf("tip %q", name)
+	}
+	choose("VICE")
+	h.waitFor("VICE saved", func() bool { return !s.userSettings().Emulator.RunBuiltin() })
+	if got := s.selectorText(selFull); got != "C64 · VICE" {
+		t.Fatalf("selector %q", got)
+	}
+	h.waitFor("file written", func() bool {
+		got, _, err := settings.Load(s.cfg.SettingsPath())
+		return err == nil && !got.Emulator.RunBuiltin() && got.Emulator.RunTarget == settings.RunTargetVICE
+	})
 }

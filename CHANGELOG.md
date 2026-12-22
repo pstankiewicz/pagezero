@@ -33,6 +33,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Sprite multiplexer list: rows over the limit are marked with a stripe and keep readable text in every theme.
 - Debugging: once the program is stopped, the status bar shows the stop reason, not the long "no start address" advice (which is now shorter).
 - Import and conversion messages in the graphics editors go away when you switch to another tab; the Memory map says when the last build failed; "1 song" is no longer "1 songs"; the charset editor names the character once.
+### Changed
+
+- Settings: the Emulator category is split into Run, VICE and Built-in emulator; the list uses the height of the window, the search is a real field with an icon, and the line on how to change a value appears once at the foot. Polish run labels read naturally ("Cel uruchamiania").
+- Help menu: shorter titles without the "Help:" prefix, "Show Next Step", and "Customize Keyboard Shortcuts…" for the keymap file. Build and File menus have more separators. All dialog titles are bold and in Title Case.
+
+### Fixed
+
+- The toolbar chip shows "Built-in" when Run goes to the built-in emulator, and its menu can switch between VICE, Ultimate and the built-in emulator.
+- Examples window: the README is drawn as formatted text (headings, code, lists) and the title appears once.
+- Hovering the address and cycle columns of a line without code now explains the columns.
 
 ## [1.7.0] - 2026-12-22
 

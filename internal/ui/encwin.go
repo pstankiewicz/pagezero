@@ -807,7 +807,7 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 	_ = areaS(gtx, &w.box, box, pointer.Press, pointer.CursorDefault, panelSem(s.tr.T("enc_title"), s.tr.T("a11y_panel")))
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("enc_title"), titleSp, tok().Text, boxW/2)
+	s.drawDialogTitle(gtx, image.Pt(x0, y), s.tr.T("enc_title"), boxW/2)
 	// Back and Close on the right of the title, Back first in reading order.
 	type tb struct {
 		h     *hit

@@ -474,7 +474,7 @@ func (s *state) initMenu() {
 				[]menuItem{{label: s.tr.T("menu_import"), sub: func() []menuItem {
 					return cmds(ide.CmdProjectImport, ide.CmdFileImportProject, ide.CmdFilePrgToProject)
 				}}},
-				cmds(ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
+				sepItem, cmds(ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
 				cmds(ide.CmdProjectNewVarsFile, ide.CmdProjectAllocateVars), sepItem,
 				cmds(ide.CmdSettingsOpen), sepItem, cmds(ide.CmdFileExit))
 		}},
@@ -519,7 +519,8 @@ func (s *state) initMenu() {
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
-			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdBuildComparePackers),
+			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll), sepItem,
+				cmds(ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound), sepItem,
 				[]menuItem{{label: s.tr.T("menu_build_ultimate"), sub: func() []menuItem {
 					return cmds(ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate)
 				}}, {label: s.tr.T("menu_build_builtin"), sub: func() []menuItem {
@@ -533,7 +534,7 @@ func (s *state) initMenu() {
 				[]menuItem{{label: s.tr.T("tb_machine_menu"), sub: func() []menuItem {
 					return join(cmds(ide.CmdMachineMenu), sepItem, s.machineSubmenu())
 				}}}, sepItem,
-				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
+				cmds(ide.CmdBuildComparePackers, ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {
 			sub := func(label string, cs ...ide.Command) []menuItem {
@@ -747,9 +748,36 @@ func (s *state) itemTitle(it menuItem) string {
 		}
 	}
 	if it.cmd != "" {
+		if title, ok := s.helpMenuTitle(it.cmd); ok {
+			return title
+		}
 		return s.cmdTitle(it.cmd)
 	}
 	return it.label
+}
+
+// helpMenuTitle is the shorter title the Help menu shows for a command:
+// inside it the "Help:" prefix of the palette titles says nothing.
+func (s *state) helpMenuTitle(c ide.Command) (string, bool) {
+	switch c {
+	case ide.CmdHelpEncyclopedia:
+		return s.tr.T("menu_help_encyclopedia"), true
+	case ide.CmdHelpInsertExample:
+		return s.tr.T("menu_help_insertExample"), true
+	case ide.CmdHelpGuidance:
+		return s.tr.T("menu_help_guidance"), true
+	case ide.CmdHelpNextStep:
+		return s.tr.T("menu_help_nextStep"), true
+	case ide.CmdHelpResetHints:
+		return s.tr.T("menu_help_resetHints"), true
+	case ide.CmdHelpTutorials:
+		return s.tr.T("menu_help_tutorials"), true
+	case ide.CmdHelpExamples:
+		return s.tr.T("menu_help_examples"), true
+	case ide.CmdHelpRoutines:
+		return s.tr.T("menu_help_routines"), true
+	}
+	return "", false
 }
 
 // activateItem runs a row: it opens a submenu, or closes the menus and runs
