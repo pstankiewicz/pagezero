@@ -10,10 +10,6 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
-### Fixed
-
-- Hex view on Windows and Linux: Ctrl+PageUp and Ctrl+PageDown switch tabs, as in the code editor (the window took them anyway, so the hex view page move never ran).
-
 ## [1.7.0] - 2026-12-22
 
 ### Added
@@ -22,6 +18,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The built-in emulator uses the ROMs of your VICE installation or ROM files you choose in Settings; PageZero ships no ROMs. It has no true 1541 (no fast loaders), and no cartridges, tapes or REU yet.
 
 ### Fixed
+
+- Hex view on Windows and Linux: Ctrl+PageUp and Ctrl+PageDown switch tabs, as in the code editor (the window took them anyway, so the hex view page move never ran).
 
 - Built-in emulator: SAVE to a disk image is written to the image file (it was lost), SAVE never follows a link out of the folder, a failed SAVE shows a BASIC error and a message (read-only, gone, other); a good one says "Saved to <image>", `OPEN15,8,15:INPUT#15` no longer freezes, Reset also resets the sound chip, and a KERNAL file in the BASIC slot is refused.
 - Tutorials: the chooser scrolls with the wheel, has a scroll bar, and Tab brings the focused tutorial into view; the last tutorials were out of reach in a small window, and the footer line was drawn over them.
