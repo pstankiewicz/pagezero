@@ -163,6 +163,13 @@ type Emulator struct {
 	// RememberWindow reopens the emulator window where and as large as it
 	// was last time (the default).
 	RememberWindow bool `toml:"remember_window"`
+	// KernalROM, BasicROM and CharROM are optional ROM image files for the
+	// built-in emulator (8192, 8192 and 4096 bytes). An empty one is read
+	// from the data folder of the VICE installation. PageZero never ships
+	// ROM data. They are user settings only.
+	KernalROM string `toml:"kernal_rom"`
+	BasicROM  string `toml:"basic_rom"`
+	CharROM   string `toml:"char_rom"`
 }
 
 // NTSC reports whether the video standard is NTSC.
@@ -624,6 +631,13 @@ func (s Settings) Validate() error {
 	}
 	if err := checkValue(s.Emulator.HotReloadJump); err != nil {
 		return fmt.Errorf("settings: emulator.hot_reload_jump: %w", err)
+	}
+	for name, v := range map[string]string{
+		"emulator.kernal_rom": s.Emulator.KernalROM, "emulator.basic_rom": s.Emulator.BasicROM, "emulator.char_rom": s.Emulator.CharROM,
+	} {
+		if err := checkValue(v); err != nil {
+			return fmt.Errorf("settings: %s: %w", name, err)
+		}
 	}
 	if n := s.Editor.AutoNumberStep; n < 0 || n > MaxAutoNumberStep {
 		return fmt.Errorf("settings: editor.auto_number_step %d must be between 1 and %d", n, MaxAutoNumberStep)
