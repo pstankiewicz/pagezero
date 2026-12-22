@@ -1061,8 +1061,11 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		case key.NameDownArrow:
 			s.settingsSelect(st.sel + 1)
 		case key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace:
-			if ke.Name == key.NameSpace && st.query != "" {
-				continue // with a search typed, Space is text only (its edit event adds it)
+			if st.query != "" && (ke.Name == key.NameSpace || ke.Name == key.NameLeftArrow || ke.Name == key.NameRightArrow) {
+				// With a search typed the keys belong to the text: Space is text
+				// (its edit event adds it) and Left and Right never change the
+				// setting that happens to be selected.
+				continue
 			}
 			if !st.armed {
 				st.armed = true // the first key only arms the dialog
