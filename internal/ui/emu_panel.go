@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"unicode/utf8"
@@ -82,8 +83,29 @@ var (
 	emuRestore = key.NamePageUp
 )
 
+// emuCommodore is the host key that is the C64's C= key: Ctrl on a Mac (the
+// IDE's keys use Cmd there), Alt on Windows and Linux (Ctrl is the IDE's
+// shortcut key there: Ctrl+S, Ctrl+F). Gio does not tell the left Alt from
+// the right one.
+var emuCommodore = func() key.Name {
+	if runtime.GOOS == "darwin" {
+		return key.NameCtrl
+	}
+	return key.NameAlt
+}()
+
+// emuKeyMods are the modifiers a C64 key may come with: Shift and the C=
+// key (see emuCommodore). Cmd never goes to the C64, and on Windows and Linux
+// neither does Ctrl, so the IDE keeps them.
+var emuKeyMods = func() key.Modifiers {
+	if runtime.GOOS == "darwin" {
+		return key.ModShift | key.ModCtrl
+	}
+	return key.ModShift | key.ModAlt
+}()
+
 // emuKeyMap is the positional mapping of the host keys to the C64's: the
-// keys are where they are on a US keyboard. Tab is CTRL, Ctrl is C=, Esc is
+// keys are where they are on a US keyboard. Tab is CTRL, C= is emuCommodore, Esc is
 // RUN/STOP, Home is CLR/HOME, End is £, Delete is the up arrow, Page Up is
 // RESTORE (not in the matrix), ` is the left arrow. Left and Up are SHIFT
 // with the cursor keys, F2, F4, F6 and F8 SHIFT with F1, F3, F5 and F7.
@@ -673,28 +695,42 @@ func (s *state) emuLeaveFocus() {
 	s.touch()
 }
 
-// withoutEmuLeaveKey drops F12 from the window's key filters while the
-// emulator screen has the keyboard. Key events go to the first handler whose
-// filter matches and the window reads before the panel is laid out, so the
-// window's F12 (Go to Definition, References) would take the key that gives
-// the keyboard back.
-func (s *state) withoutEmuLeaveKey(gtx layout.Context, fs []event.Filter) []event.Filter {
+// emuTakes says the C64 screen reads the key of a window filter itself: a
+// key of the C64 matrix (F1 to F8 too), RESTORE or the key that gives the
+// keyboard back, with no modifier beyond emuKeyMods. Ctrl+Tab stays the IDE's
+// on a Mac.
+func emuTakes(kf key.Filter) bool {
+	if kf.Name == emuLeave {
+		return true
+	}
+	if _, ok := emuKeyMap[kf.Name]; !ok && kf.Name != emuRestore {
+		return false
+	}
+	if kf.Name == key.NameTab && kf.Required&key.ModCtrl != 0 {
+		return false
+	}
+	return kf.Required&^emuKeyMods == 0
+}
+
+// withoutEmuKeys drops the keys the C64 takes from the window's key filters
+// while the emulator screen has the keyboard. Key events go to the first
+// handler whose filter matches and the window reads before the panel is laid
+// out, so without this the window's F1 (help), F5 (debug), F12 (Go to
+// Definition) and the other keys of the IDE would take the key from the C64.
+// Cmd shortcuts on a Mac and Ctrl shortcuts elsewhere stay with the IDE.
+func (s *state) withoutEmuKeys(gtx layout.Context, fs []event.Filter) []event.Filter {
 	if !s.emu.visible || !gtx.Source.Focused(&s.emu.tag) {
 		return fs
 	}
 	out := make([]event.Filter, 0, len(fs))
 	for _, f := range fs {
-		if kf, ok := f.(key.Filter); ok && kf.Name == emuLeave {
+		if kf, ok := f.(key.Filter); ok && emuTakes(kf) {
 			continue
 		}
 		out = append(out, f)
 	}
 	return out
 }
-
-// emuKeyMods are the modifiers a C64 key may come with: Shift and Ctrl
-// (SHIFT and C=). Cmd and Alt never go to the C64, so the IDE keeps them.
-const emuKeyMods = key.ModShift | key.ModCtrl
 
 func (s *state) emuFilters() []event.Filter {
 	u := &s.emu

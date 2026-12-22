@@ -409,7 +409,6 @@ func (s *state) handleKeys(gtx layout.Context) {
 		fs = s.filtersNoRename
 	}
 	fs = s.withoutGfxKeys(gtx, fs)
-	fs = s.withoutEmuLeaveKey(gtx, fs)
 	if runtime.GOOS != "darwin" {
 		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})
@@ -427,6 +426,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		// them, so the window asks for Escape itself.
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameEscape})
 	}
+	fs = s.withoutEmuKeys(gtx, fs)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {

@@ -315,6 +315,95 @@ func TestEmuF12ReturnsTheKeyboardThroughTheRouter(t *testing.T) {
 	}
 }
 
+// F1 to F8, with and without Shift, reach the C64 through the real router
+// while the screen has the keyboard, and no IDE command runs; with the
+// keyboard in the editor the same keys run their commands.
+func TestEmuFKeysReachTheC64ThroughTheRouter(t *testing.T) {
+	h := ringHarness(t)
+	s, u := h.s, &h.s.emu
+	var ran []ide.Command
+	cmdOf := func(n key.Name, mods key.Modifiers) (ide.Command, bool) {
+		return s.keymap.Match(key.Event{Name: n, Modifiers: mods, State: key.Press})
+	}
+	for _, n := range []key.Name{key.NameF1, key.NameF2, key.NameF3, key.NameF4, key.NameF5, key.NameF6, key.NameF7, key.NameF8} {
+		for _, m := range []key.Modifiers{0, key.ModShift} {
+			if c, ok := cmdOf(n, m); ok {
+				s.disp.On(c, func() { ran = append(ran, c) })
+			}
+		}
+	}
+	s.focus = true
+	for range 3 {
+		h.frame()
+	}
+	// In the editor the keys keep their commands (the test would prove
+	// nothing otherwise).
+	h.press(key.NameF5, 0)
+	if len(ran) == 0 {
+		t.Fatal("F5 runs no IDE command with the keyboard in the editor")
+	}
+	ran = nil
+	u.visible = true
+	u.pane.focusReq = true
+	s.focus = false
+	for range 4 {
+		h.frame()
+	}
+	if !h.router.Source().Focused(&u.tag) {
+		t.Fatal("the screen did not get the keyboard")
+	}
+	// The matrix position of each F key: F1 is (0,4), F3 (0,5), F5 (0,6),
+	// F7 (0,3); F2, F4, F6, F8 are the same with SHIFT (1,7).
+	cols := map[key.Name]int8{key.NameF1: 4, key.NameF2: 4, key.NameF3: 5, key.NameF4: 5, key.NameF5: 6, key.NameF6: 6, key.NameF7: 3, key.NameF8: 3}
+	for n, col := range cols {
+		for _, m := range []key.Modifiers{0, key.ModShift} {
+			h.press(n, m)
+			if u.count[0][col] != 1 {
+				t.Errorf("%s with %v did not reach the C64: %v", n, m, u.count)
+			}
+			h.router.Queue(key.Event{Name: n, Modifiers: m, State: key.Release})
+			h.frame()
+			h.frame()
+			if u.count != [8][8]int8{} {
+				t.Errorf("%s with %v left keys down: %v", n, m, u.count)
+				u.count = [8][8]int8{}
+				u.held = nil
+			}
+		}
+	}
+	if len(ran) != 0 {
+		t.Fatalf("IDE commands ran while the C64 had the keyboard: %v", ran)
+	}
+	if !h.router.Source().Focused(&u.tag) {
+		t.Fatal("the screen lost the keyboard")
+	}
+}
+
+// The window's filters keep what the C64 does not take: Cmd on a Mac, Ctrl
+// on Windows and Linux, and the key that gives the keyboard back is the
+// screen's.
+func TestEmuTakesKeys(t *testing.T) {
+	for _, c := range []struct {
+		f    key.Filter
+		want bool
+	}{
+		{key.Filter{Name: key.NameF1}, true},
+		{key.Filter{Name: key.NameF8, Required: key.ModShift}, true},
+		{key.Filter{Name: key.NameF12, Required: key.ModCommand}, true},
+		{key.Filter{Name: "S", Required: key.ModCommand}, false},
+		{key.Filter{Name: "S", Required: key.ModCommand | key.ModShift}, false},
+		{key.Filter{Name: key.NameF5, Required: key.ModCommand}, false},
+		{key.Filter{Name: key.NameF5, Required: key.ModSuper}, false},
+		{key.Filter{Name: "Z", Required: key.ModShortcut}, false},
+		{key.Filter{Name: key.NameTab, Required: key.ModCtrl}, false},
+		{key.Filter{Name: "NoSuchKey"}, false},
+	} {
+		if got := emuTakes(c.f); got != c.want {
+			t.Errorf("%+v: %v, want %v", c.f, got, c.want)
+		}
+	}
+}
+
 // The run-in-emulator key goes through the real router to its command, with
 // the modifiers a Mac sends.
 func TestEmuRunKeyReachesItsCommand(t *testing.T) {
