@@ -90,7 +90,7 @@ func (s *state) layoutVariables(pp *dockPainter, r image.Rectangle, snap *ide.Sn
 	d := s.dbg
 	lines := s.variableLines(snap)
 	if len(lines) == 0 {
-		s.layoutEmpty(pp, r, icons.List, s.tr.T("dbg_vars_none"), emptyBtn{})
+		s.layoutEmpty(pp, r, icons.List, s.tr.T("dbg_variables_empty"), emptyBtn{act: actWatchAdd, icon: icons.Plus})
 		return
 	}
 	top := min(d.top[tabVariables], max(len(lines)-d.rows(), 0))
