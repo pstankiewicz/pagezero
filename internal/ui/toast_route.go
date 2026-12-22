@@ -108,7 +108,11 @@ func (s *state) openToolsAct(id string) toastAct {
 	}}
 }
 
-// dialogOpen reports whether a dialog or a question is open.
+// dialogOpen reports whether a dialog or a question over the whole window is
+// open: the window's commands do not run behind it (handleKeys) and Alt does
+// not focus the menu bar. The Encyclopedia, the help and the tutorial are
+// panels beside the editor, not dialogs: the editor stays usable while they
+// are open.
 func (s *state) dialogOpen() bool {
 	return s.modal != nil || s.td != nil || s.setd.open || s.xt.open || s.exw.open ||
 		s.np.open || s.rw.open || s.disk.rel.open

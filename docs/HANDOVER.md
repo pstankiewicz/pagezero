@@ -21,18 +21,31 @@ first. User-facing facts are in the [manual](manual.md) and the
 
 ## Current state
 
-- **1.0.0 to 1.6.0 are released** (tags `v1.0.0` 2026-12-07,
+- **1.0.0 to 1.7.0 are released** (tags `v1.0.0` 2026-12-07,
   `v1.1.0` and `v1.2.0` 2026-12-08, `v1.3.0` 2026-12-12, `v1.4.0` 2026-12-15,
-  `v1.5.0` 2026-12-19, `v1.6.0` 2026-12-22,
+  `v1.5.0` 2026-12-19, `v1.6.0` and `v1.7.0` 2026-12-22,
   <https://github.com/pstankiewicz/pagezero/releases>). `main` is merged by the
   owner (the current work branch is `f28-int`); the repository is public.
+- **1.7.0 is released 2026-12-22**, built from `f28-int`. `baseVersion` in
+  `tools/release/util.go` is `1.7.0` and `CHANGELOG.md` has the
+  `[1.7.0] - 2026-12-22` section. Headline: the built-in C64 emulator
+  (`internal/c64emu`, `internal/emu`, `internal/vicii/render.go`, panel in
+  `internal/ui/emu_panel.go`; design in `docs/emulator.md`). It went through
+  the emulator audit 56, UX audits 57 and 58, and the regression gate audit 59
+  (`docs/audit/audit56-*.md` to `audit59-*.md`). Open after 1.7.0: Mac
+  Cmd+Shift+Alt punctuation chords not confirmed on real hardware (AppKit may
+  deliver `}` `{` `>`); stage 1 items left in `docs/emulator.md` (debugger on
+  the built-in machine, autostart from a built disk image, symbolic keyboard
+  mapping, NTSC, SID model choice); right-click menus on the Git branches, tags
+  and stash tabs.
 - **1.6.0 is released 2026-12-22**, built from `f28-int`. `baseVersion` in
   `tools/release/util.go` is `1.6.0` and `CHANGELOG.md` has the
   `[1.6.0] - 2026-12-22` section. It went through broad audits 44 to 54
   (`docs/audit/audit44-*.md` to `audit54-*.md`) and a regression-only gate
   audit (`docs/audit/audit55-regression.md`). Open after 1.6.0: R55-P1
   (partial staging of a new or deleted file fails with a misleading message),
-  the R55 proposals, MEGA65 `-prg` with a comma (Xemu syntax unconfirmed).
+  the R55 proposals. (MEGA65 `-prg` with a comma needs no work: Xemu does not
+  split the value.)
 - **1.5.0 is released 2026-12-19**, built from `f27-int` (prepared on
   `f61-release`). `baseVersion`
   in `tools/release/util.go` is `1.5.0` and `CHANGELOG.md` has the

@@ -102,6 +102,7 @@ type sidUI struct {
 
 	tag      struct{}
 	focusReq bool
+	blurReq  bool // F12: drop the keyboard focus at the next frame
 	hasFocus bool
 	ctls     []sidCtl
 	focusID  string
@@ -550,7 +551,13 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 		top = gtx.Dp(sidSplitDp)
 		bar := image.Rect(0, 0, size.X, top)
 		p.fill(bar, tok().Border)
-		if d, ended := u.bar.drag(gtx, bar, false, s.tr.T("a11y_splitter")); d != 0 || ended {
+		u.bar.noKeys = true // the panel's own keys (the "split" control below)
+		d, ended := u.bar.drag(gtx, bar, false, s.tr.T("a11y_splitter_sid"))
+		if u.bar.started {
+			h0 := u.heightDp
+			u.bar.undo = func() { u.heightDp = h0 }
+		}
+		if d != 0 || ended {
 			if d != 0 {
 				u.heightDp = max(int(float32(h-d)/gtx.Metric.PxPerDp), 1)
 			}

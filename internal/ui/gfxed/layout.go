@@ -60,6 +60,11 @@ func (e *Editor) OwnsKey(name key.Name, mods key.Modifiers) bool {
 	return name == key.NameF8 && len(e.marks) > 0 && mods&^key.ModShift == 0
 }
 
+// KeyFilters returns the input filters the editor reads while it is laid
+// out, for the window's check that a focused widget owns the keys it reads
+// (see OwnsKey).
+func (e *Editor) KeyFilters() []event.Filter { return e.filters() }
+
 func (e *Editor) filters() []event.Filter {
 	fs := []event.Filter{
 		key.FocusFilter{Target: e},

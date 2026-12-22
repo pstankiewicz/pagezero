@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.6.0. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.7.0. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -31,6 +31,7 @@ Contents:
     - 3.7 [Debugging from other editors (DAP)](#37-debugging-from-other-editors-dap)
 4. [A first session](#4-a-first-session)
 5. [VICE and the ROMs](#5-vice-and-the-roms)
+    - 5.1 [The built-in emulator](#51-the-built-in-emulator)
 6. [Settings](#6-settings)
     - 6.1 [The settings dialog (`File > Settings`)](#61-the-settings-dialog-file--settings)
     - 6.2 [Themes](#62-themes)
@@ -960,6 +961,84 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
   writes your edits into the program that runs, without a reset; see
   [Apply Changes to Running Program](#11-debugger) in the debugger section.
 
+### 5.1 The built-in emulator
+
+PageZero has a C64 of its own beside VICE: fast to start and light, for a
+quick Run and for trying things out, but less accurate than VICE. Open it with
+`View > Panels > Built-in Emulator` or run the project in it with
+`Build > Built-in Emulator > Build and Run in Built-in Emulator`
+(Alt+Shift+- ; Cmd+Alt+- on a Mac; also in the command palette). That builds
+the project like Run does, puts the folder of the built program in drive 8
+and starts the program with RUN (a program at $0801) or SYS (any other load
+address). To make Run itself use it, set `Settings > Emulator > Run starts
+programs in` to `Built-in emulator` (`[emulator] run_target = "builtin"`);
+Debug always uses VICE.
+
+The ROMs. PageZero ships no ROM data. The built-in C64 reads the KERNAL,
+BASIC and character ROMs from your VICE installation (the C64 VICE that Run
+uses, or `x64sc` on the PATH), or from the files you choose in
+`Settings > Emulator` (`KERNAL ROM file`, `BASIC ROM file`, `Character ROM
+file`; Enter chooses a file, Left goes back to the ROM of VICE). Without
+either, the panel says so and offers to open the settings. The ROMs are read
+when the emulator starts, never when PageZero starts. When you choose or clear
+a ROM file in the settings, the running machine ends: with the panel open it
+starts again at once with the new ROMs, otherwise the next open of the panel
+does. No restart of PageZero is needed.
+
+The panel. The screen is shown at the largest whole-number scale that fits,
+with square pixels and the Pepto palette; it shows the 384 x 272 PAL picture
+VICE shows by default. The toolbar has Run/Pause, Reset, Warp (as fast as
+it goes, without sound), the joystick on the keys (off, port 2, port 1),
+Mount Disk Image (D64, D71 or D81 as drive 8) and Mount Project Folder.
+Close (or the command again) hides the panel and pauses the machine; nothing
+runs while it is paused or hidden. Sound goes through reSIDfp (a 6581) to the
+system's output when `[emulator] sound` is on. A line under the screen
+tells what to know about the machine: that there is no sound (the audio output
+could not be opened), that the KERNAL has LOAD and SAVE code PageZero does not
+know (drive 8 is off; choose another KERNAL), a ROM image that is not a known
+one, and what drive 8 serves. When you open another project, a folder of the
+old project is taken out of drive 8 (a disk image you chose stays) and the
+status line says so.
+
+The keyboard. The screen takes the keyboard only while it has the focus:
+click it (opening the panel by a command focuses it too). While it has the
+focus every key of the C64 goes to the C64 and no IDE command runs, F1 to F8
+and Esc included (F5 is not Debug there, F1 is not Help). F12, the Back to
+editor button of the panel or a click outside gives the keyboard back; F12
+never reaches the C64 (Esc is RUN/STOP and Tab is CTRL there). The IDE keeps
+its Cmd shortcuts on a Mac and its Ctrl shortcuts on Windows and Linux (Ctrl+S
+saves even then). The C64's C= key is Ctrl on a Mac and Alt on Windows and
+Linux (the left or the right one), because Ctrl is the IDE's shortcut key
+there; Alt+1 to Alt+8 type the colours then, as C=+1 to C=+8 do on a C64. So on
+Windows and Linux every Alt chord goes to the C64 while its screen has the
+keyboard, Alt+Shift+- (Build and Run in Built-in Emulator) included. To use that
+shortcut, press F12 first to leave the screen, or use the Build menu. The
+keys are mapped by position, as on a US keyboard:
+
+- Letters, digits, Space, Return (RETURN), Backspace (DEL), Shift (SHIFT).
+- The key right of 0 is +, the next one is -; `[` is @, `]` is *, `;` is :,
+  `'` is ;, `\` is =, `` ` `` is the left arrow, `,` `.` `/` as they are.
+- Esc is RUN/STOP, Tab is CTRL, Ctrl (Mac) or Alt (Windows, Linux) is C=, Home is CLR/HOME, End is £,
+  Delete is the up arrow, Page Up is RESTORE.
+- The cursor keys are CRSR (Left and Up with SHIFT); F1 to F8 as on the C64
+  (F2, F4, F6, F8 are SHIFT with F1, F3, F5, F7).
+- With the joystick on the keys, the cursor keys are the directions and
+  Space is fire, on the port shown in the toolbar.
+
+What it cannot run (use VICE for these): there is no true 1541. Drive 8 is a
+virtual drive that serves LOAD, SAVE and the directory (`LOAD"$",8`) from a
+folder or a disk image, so fast loaders, custom drive code and drive
+commands do not work. `OPEN15,8,15:INPUT#15,A,B$,C,D` reads the drive's
+status; any other device answers `?DEVICE NOT PRESENT ERROR`. A SAVE in a
+folder replaces the file LOAD finds (`@0:NAME`; letter case does not matter)
+and never follows a link. A SAVE to a disk image is written to the image
+file at once; if that fails (the file is read-only or gone) the SAVE ends
+with an error and the image is unchanged. A failed SAVE prints an error in
+BASIC. No cartridges, tapes, REU, light pen or NTSC
+yet, and the debugger does not attach to it yet. The picture follows the
+VIC-II timing model of the debugger; a few rare tricks (mid-cycle colour
+changes, the sprite crunch, "late BA") are simplified.
+
 ## 6. Settings
 
 Settings are a TOML text file. `File > Settings` (on a Mac `PageZero >
@@ -1011,6 +1090,10 @@ confirm_on_exit = false       # true: VICE asks before its window closes
 sound = true                  # false: VICE starts muted (Toggle VICE Sound)
 reuse = true                  # Run reuses the running VICE when the options match
 remember_window = true        # reopen the VICE window where it was
+run_target = "vice"           # "builtin": Run starts C64 programs in the built-in emulator
+kernal_rom = ""               # ROM files of the built-in emulator; empty: from the VICE installation
+basic_rom = ""
+char_rom = ""
 
 [run]
 hot_reload_on_save = false    # true: saving a project file applies the change to the running program
@@ -3430,6 +3513,10 @@ The one exception is the menu bar on a Mac, which is the system's.
 - **Split view:** up to four groups in a 2 by 2 grid (`View > Split Right`,
   `Split Down`, `Close Editor Group` (Alt+Shift+X, Cmd+Alt+X on a Mac), `Focus Group 1..4`). The same document may
   be in two groups with its own cursor.
+- **Resizing panes:** drag the bar between the Explorer and the editors, between
+  editor groups, or above the SID panel. Each bar also takes the keyboard (Tab
+  to it): the arrows along its axis move it, Shift for a bigger step. Escape
+  during a drag puts the size back.
 - **Session:** open tabs, the split, the sidebar and the panel sizes are
   restored when you start again (missing files are skipped).
 - **Recent files and folders:** `File > Open Recent`, or `File > Open Recent...`

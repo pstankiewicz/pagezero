@@ -219,6 +219,33 @@ func SetEmulatorRememberWindow(path string, on bool) error {
 	return setEmulatorBool(path, "remember_window", on)
 }
 
+// SetEmulatorRunTarget writes "run_target" ("vice" or "builtin") in
+// [emulator].
+func SetEmulatorRunTarget(path, target string) error {
+	if target != RunTargetVICE && target != RunTargetBuiltin {
+		return fmt.Errorf("settings: emulator.run_target %q must be \"vice\" or \"builtin\"", target)
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "emulator", "run_target", tomlString(target)), nil
+	})
+}
+
+// SetEmulatorROM writes one of "kernal_rom", "basic_rom" and "char_rom" in
+// [emulator]; an empty file means the ROM of the VICE installation.
+func SetEmulatorROM(path, key, file string) error {
+	switch key {
+	case "kernal_rom", "basic_rom", "char_rom":
+	default:
+		return fmt.Errorf("settings: emulator.%s is not a ROM setting", key)
+	}
+	if err := checkValue(file); err != nil {
+		return fmt.Errorf("settings: emulator.%s: %w", key, err)
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "emulator", key, tomlString(file)), nil
+	})
+}
+
 func setEmulatorBool(path, key string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
 		return setTableKey(text, "emulator", key, fmt.Sprint(on)), nil

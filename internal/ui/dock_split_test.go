@@ -209,3 +209,26 @@ func TestDockRegistersCollapseIsPerPanel(t *testing.T) {
 		t.Fatal("the stack forgot its choice")
 	}
 }
+
+// U58-R3: Escape during a drag of the dock's bar puts the height back.
+func TestDockSplitterEscapeRestores(t *testing.T) {
+	r := newDockRig(t, image.Pt(1400, 900))
+	s, d := r.s, r.s.dbg
+	h0 := d.dockHeight()
+	x, y := s.mainOrg.X+300, r.barY()
+	r.mouse(pointer.Move, x, y)
+	r.mouse(pointer.Press, x, y)
+	r.mouse(pointer.Move, x, y-60)
+	r.mouse(pointer.Move, x, y-60)
+	if d.dockHeight() <= h0 {
+		t.Fatalf("the drag did not grow the dock: %d", d.dockHeight())
+	}
+	r.press(key.NameEscape, 0)
+	if d.dockHeight() != h0 || s.dockHeightDp != 0 {
+		t.Fatalf("Escape: dock %d px (%d dp), want %d px", d.dockHeight(), s.dockHeightDp, h0)
+	}
+	r.mouse(pointer.Release, x, y)
+	if d.dockHeight() != h0 {
+		t.Fatalf("the release after Escape changed the dock: %d", d.dockHeight())
+	}
+}

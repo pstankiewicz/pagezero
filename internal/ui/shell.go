@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -370,46 +369,21 @@ func (s *state) reloadKeymap() {
 
 // ---- keys ----
 
-// setFilters builds the key filters of the keymap, with and without the
-// keys of Rename Symbol.
+// setFilters builds the key filters of the keymap and notes the keys of the
+// editor-only commands (see focusedKeyOwner).
 func (s *state) setFilters() {
 	s.filters = s.keymap.Filters()
-	s.filtersNoRename = s.filters
-	keys := s.keymap.Keys(ide.CmdEditRename)
-	if len(keys) == 0 {
-		return
+	s.editorOnlyKeys = nil
+	for _, c := range editorOnlyCmds {
+		s.editorOnlyKeys = append(s.editorOnlyKeys, s.keymap.Keys(c)...)
 	}
-	out := make([]event.Filter, 0, len(s.filters))
-	for _, f := range s.filters {
-		kf, ok := f.(key.Filter)
-		skip := false
-		for _, b := range keys {
-			skip = skip || ok && kf.Name == b.Name && kf.Required == b.Modifiers
-		}
-		if !skip {
-			out = append(out, f)
-		}
-	}
-	s.filtersNoRename = out
-}
-
-// renameKeyLive says the keys of Rename Symbol (F2) are the window's: a code
-// editor has the keyboard. In the file tree, the hex and disk views and the
-// graphics editors the same key is their own (rename the file, the picture).
-func (s *state) renameKeyLive(gtx layout.Context) bool {
-	t := s.fgroup().cur()
-	return t != nil && t.od != nil && t.ed != nil && gtx.Source.Focused(t.ed)
 }
 
 // handleKeys runs the commands bound to keys, whoever has the focus.
 func (s *state) handleKeys(gtx layout.Context) {
 	s.trackUndoFocus(gtx)
 	fs := s.filters
-	if !s.renameKeyLive(gtx) {
-		fs = s.filtersNoRename
-	}
-	fs = s.withoutGfxKeys(gtx, fs)
-	if runtime.GOOS != "darwin" {
+	if altTapsMenu {
 		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})
 	}
@@ -420,11 +394,22 @@ func (s *state) handleKeys(gtx layout.Context) {
 		fs = append(fs[:len(fs):len(fs)], vimShiftFilters...)
 		fs = append(fs, s.keymap.VimAltFilters()...)
 	}
+	dragging := s.activeSplitter()
+	if dragging != nil {
+		// Escape puts the size back while a splitter is dragged.
+		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameEscape})
+	}
 	if s.gfx.imp != nil {
 		// Escape closes the import page. The window reads the keys before
 		// the page is laid out and the first handler that matches gets
 		// them, so the window asks for Escape itself.
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameEscape})
+	}
+	// The focused widget's own keys are left out (see keyowner.go): key
+	// events go to the first handler whose filter matches, and the window
+	// reads before the widgets are laid out.
+	if o := s.focusedKeyOwner(gtx); o != nil {
+		fs = s.withoutOwnedKeys(fs, o)
 	}
 	for {
 		ev, ok := gtx.Event(fs...)
@@ -435,14 +420,21 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if !ok {
 			continue
 		}
+		if ke.Name == key.NameEscape && ke.State == key.Press && ke.Modifiers == 0 && dragging != nil && dragging.active {
+			dragging.cancel = true
+			continue
+		}
 		if ke.Name == key.NameEscape && ke.State == key.Press && s.gfx.imp != nil && ke.Modifiers == 0 {
 			s.cancelImport()
 			continue
 		}
-		if s.altKeys(ke) || s.mruKey(ke) {
+		// A tap of Alt gives the menu bar the keyboard, but not from a
+		// dialog, the palette or the C64 screen (Alt is C= there).
+		menuOK := !s.dialogOpen() && !s.pal.open && !s.emuHasKeys(gtx)
+		if s.altKeys(ke, menuOK) || s.mruKey(ke) {
 			continue
 		}
-		if s.modal != nil || s.np.open || s.exw.open || s.rw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
+		if s.dialogOpen() || ke.State != key.Press {
 			continue
 		}
 		if s.vimShift(gtx, ke) || s.vimAlt(gtx, ke) || s.vimForward(gtx, ke) || s.petsciiForward(gtx, ke) {
@@ -460,30 +452,6 @@ func (s *state) handleKeys(gtx layout.Context) {
 		// the handler says why it cannot do its work.
 		s.disp.Do(c)
 	}
-}
-
-// withoutGfxKeys drops from the window's key filters the keys a graphics
-// editor that has the focus takes itself (F8 steps through the marked cells
-// there; elsewhere it is Next Problem or Step Over). Key events go to the
-// first handler whose filter matches, and the window reads before the tabs
-// are laid out, so it would take them from the editor.
-func (s *state) withoutGfxKeys(gtx layout.Context, fs []event.Filter) []event.Filter {
-	t := s.fgroup().cur()
-	if t == nil || t.gt == nil {
-		return fs
-	}
-	v := t.view()
-	if !gtx.Source.Focused(v) || !v.OwnsKey(key.NameF8, 0) {
-		return fs
-	}
-	out := make([]event.Filter, 0, len(fs))
-	for _, f := range fs {
-		if kf, ok := f.(key.Filter); ok && v.OwnsKey(kf.Name, kf.Required) {
-			continue
-		}
-		out = append(out, f)
-	}
-	return out
 }
 
 // optionTypesOS is whether Option (Alt) with a key also types a character:
@@ -552,7 +520,12 @@ func (s *state) layoutShell(gtx layout.Context) {
 		bar := image.Rect(sbw, menuH, sbw+sw, menuH+bodyH)
 		func() {
 			fill(gtx, bar, tok().Border)
-			if d, ended := s.exp.bar.drag(gtx, bar, true, s.tr.T("a11y_splitter")); d != 0 || ended {
+			d, ended := s.exp.bar.drag(gtx, bar, true, s.tr.T("a11y_splitter_explorer"))
+			if s.exp.bar.started {
+				w0 := s.exp.width
+				s.exp.bar.undo = func() { s.exp.width = w0 }
+			}
+			if d != 0 || ended {
 				w := s.exp.width + int(float32(d)/gtx.Metric.PxPerDp)
 				s.exp.width = min(max(w, expMinW), int(float32(win.X/2)/gtx.Metric.PxPerDp))
 				if ended {
@@ -627,6 +600,9 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.sid.visible && !s.sid.zoom {
 			children = append(children, rigid(s.layoutSID))
 		}
+		if s.emu.visible {
+			children = append(children, rigid(s.layoutEmu))
+		}
 		if s.prev.visible {
 			children = append(children, rigid(s.layoutPreview))
 		}
@@ -689,6 +665,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		if s.refs.visible {
 			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_refs"), close: func() { s.refs.hide() }, draw: func(gtx layout.Context) layout.Dimensions {
+				s.refs.yOff = below
 				d := s.layoutRefs(gtx)
 				below += d.Size.Y
 				return d
@@ -696,6 +673,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		if s.bm.visible {
 			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_bookmarks"), close: func() { s.bm.hide() }, draw: func(gtx layout.Context) layout.Dimensions {
+				s.bm.yOff = below
 				d := s.layoutBookmarks(gtx)
 				below += d.Size.Y
 				return d
@@ -703,6 +681,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		if s.lh.p.visible {
 			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_history"), close: func() { s.lh.p.hide() }, draw: func(gtx layout.Context) layout.Dimensions {
+				s.lh.p.yOff = below
 				d := s.layoutLocalHistory(gtx)
 				below += d.Size.Y
 				return d
@@ -710,6 +689,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		if s.gp.visible {
 			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_git"), close: func() { s.gp.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
+				s.gp.yOff = below
 				d := s.layoutGit(gtx)
 				below += d.Size.Y
 				return d
@@ -725,6 +705,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 			}))
 		}
 		layout.Flex{Axis: layout.Vertical}.Layout(g, children...)
+		s.stackTop = s.mainOrg.Y + size.Y - below
 		if old, starved := settle(); old != nil {
 			old.close()
 			s.status = s.tr.TF("status_panel_squeezed", map[string]any{"Starved": starved.name, "Closed": old.name})
@@ -749,7 +730,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 // overlayActive says whether a menu, the palette or a question has the
 // keyboard.
 func (s *state) overlayActive() bool {
-	return s.modal != nil || s.np.open || s.exw.open || s.rw.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
+	return s.dialogOpen() || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
 }
 
 // ---- the session ----

@@ -1,12 +1,15 @@
 package ui
 
 import (
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
@@ -195,5 +198,68 @@ func TestNewProjectMissingFolderNamed(t *testing.T) {
 	h.frame()
 	if !s.np.open || !strings.Contains(s.np.err, gone) || !strings.Contains(s.np.err, "Browse") {
 		t.Fatalf("error %q", s.np.err)
+	}
+}
+
+// The group headers of the template list are section titles, not rows: no
+// node of the semantic tree takes clicks on them, and Up and Down never rest on one.
+func TestNewProjectGroupHeadersAreNotRows(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	s.np.last = t.TempDir()
+	s.runCommand(ide.CmdFileNewProject)
+	h.frame()
+	h.frame()
+	heads := 0
+	for _, r := range s.npVisualRows() {
+		if r.idx >= 0 {
+			continue
+		}
+		heads++
+		for _, n := range h.semNodes() {
+			if n.Desc.Gestures != 0 && n.Desc.Bounds.In(s.np.boxR) && (n.Desc.Label == r.head || n.Desc.Label == strings.ToUpper(r.head)) {
+				t.Errorf("header %q takes gestures: %+v", r.head, n.Desc)
+			}
+		}
+	}
+	if heads == 0 {
+		t.Fatal("no group header")
+	}
+	for range len(s.np.list) + 2 {
+		h.press(key.NameDownArrow, 0)
+		if s.np.sel < 0 || s.np.sel >= len(s.np.list) {
+			t.Fatalf("selection %d is out of the templates", s.np.sel)
+		}
+	}
+}
+
+// The wheel scrolls the template list anywhere over it: over a group header
+// and over a template row.
+func TestNewProjectWheelScrollsList(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.size = image.Pt(1000, 400) // small, so the list overflows
+	s := h.s
+	s.np.last = t.TempDir()
+	s.runCommand(ide.CmdFileNewProject)
+	h.frame()
+	h.frame()
+	np := &s.np
+	total := len(s.npVisualRows()) * np.rowH
+	if total <= np.listH {
+		t.Fatalf("list does not overflow: %d in %d", total, np.listH)
+	}
+	// Row 0 is a header, row 1 a template row.
+	for i, name := range []string{"header", "row"} {
+		np.top = 0
+		h.frame()
+		at := f32.Pt(float32(np.listR.Min.X+40), float32(np.listR.Min.Y+i*np.rowH+np.rowH/2))
+		h.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at})
+		h.frame()
+		h.router.Queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, Position: at, Scroll: f32.Pt(0, 40)})
+		h.frame()
+		h.frame()
+		if np.top <= 0 {
+			t.Fatalf("wheel over a %s did not scroll the list", name)
+		}
 	}
 }

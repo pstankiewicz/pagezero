@@ -18,7 +18,7 @@ synthetic data.*
 
 ## Contents
 
-[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [New in 1.5](#new-in-15) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
+[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [New in 1.7](#new-in-17) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
 [Requirements](#requirements) · [Documentation](#documentation) ·
 [Building from source](#building-from-source) · [Status](#status) · [Licence](#licence)
 
@@ -29,6 +29,7 @@ synthetic data.*
 | | **PageZero** | C64 Studio | CBM prg Studio | VS64 (VS Code) | Retro Debugger | TRSE | C64 Dev Machine |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
 | Native on macOS, Windows and Linux (also arm64) | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Built-in C64 emulator in the editor window (no VICE needed to run) | ✅ | ❌ | ◐ | ❌ | ✅ | ✅ | ✅ |
 | Free and open source | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ | ❌ |
 | Six assemblers, three C compilers, Prog8 and BASIC dialects in one IDE | ✅ | ◐ | ◐ | ◐ | ❌ | ❌ | ❌ |
 | Source-level debugger in VICE | ✅ | ✅ | ◐ | ✅ | ◐ | ◐ | ❌ |
@@ -52,7 +53,6 @@ synthetic data.*
 | Tutorials that check the running machine | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ◐ |
 | Screen reader support | ✅ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
 | Imports C64 Studio and CBM prg Studio projects | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Built-in emulator (no VICE needed) | ❌ | ❌ | ◐ | ❌ | ✅ | ✅ | ✅ |
 
 The other tools' columns come from their web pages and manuals as of
 December 2026, not from running them; a ❌ means we did not find the feature
@@ -77,18 +77,13 @@ Sources and details: [`docs/competition.md`](docs/competition.md).
 
 The full list, with every menu and setting, is in the [user manual](docs/manual.md).
 
-## New in 1.5
+## New in 1.7
 
-- Use PageZero from a terminal, a Makefile or CI: `pagezero build`, `test` and `run` ([section 3.4](docs/manual.md#34-command-line)).
-- Let an AI agent work on your project over MCP ([3.5](docs/manual.md#35-ai-agents-mcp)), and get hover, go to definition and diagnostics in VS Code, Neovim, Zed or Helix through a language server ([3.6](docs/manual.md#36-other-editors-language-server)) and a debug adapter ([3.7](docs/manual.md#37-debugging-from-other-editors-dap)).
-- In the editor: bookmarks ([9.3](docs/manual.md#93-bookmarks)), local history of every file ([9.4](docs/manual.md#94-local-history)), keyboard macros ([9.5](docs/manual.md#95-keyboard-macros)), snippets with tab stops, and sticky scroll with breadcrumbs.
-- Frame X-ray shows one frame cycle by cycle ([12.3](docs/manual.md#123-the-frame-x-ray)); the Flow view draws the call graph ([12.2](docs/manual.md#122-the-flow-view)); Record Animation saves a GIF of the running program ([11.2](docs/manual.md#112-record-animation)); inline values appear next to the code at a breakpoint.
-- A 6502 scratchpad to try instructions at once ([10.2](docs/manual.md#102-the-6502-scratchpad)) and ten ready routines for games ([7.8c](docs/manual.md#78c-game-routines-help--game-routines)).
-- Builds: a zero page and memory allocator ([8.13](docs/manual.md#813-variables-the-zero-page-and-memory-allocator-varstoml)), more packers and a packer comparison ([8.5](docs/manual.md#85-packing-a-program-exomizer-and-others)), and Spindle trackmo builds ([8.14](docs/manual.md#814-irq-loaders-and-trackmo-builds-spindle)).
-- Send a program to a TeensyROM, copy it to an SD card or write a disk to a real 1541 ([17.1](docs/manual.md#171-teensyrom-sd-cards-and-a-real-1541)).
-- The graphics editors can be used from the keyboard: a pixel cursor and Space to draw, Tab through the buttons, a cursor on the tile map ([14.7](docs/manual.md#147-keyboard)).
-- Saving is safer, and the same in every editor (text, picture, hex, disk image, sound effects): links and read-only files ask first, a file that changed outside is not overwritten silently, a file that is not text opens read-only, and File > Reload from Disk takes the file again ([9.6](docs/manual.md#96-changes-made-outside-the-editor)).
-- The Git diff shows changed sprites, characters and bitmaps as pictures.
+- A built-in C64 emulator ([section 5.1](docs/manual.md#51-the-built-in-emulator)): Build and Run in Built-in Emulator runs the program in a panel under the editor, with sound, keyboard and joystick, without starting VICE. The project folder or a D64, D71 or D81 image is drive 8, and SAVE writes back to it. It is fast and less exact than VICE, which stays the choice for debugging, fast loaders and cartridges. The C64 ROMs come from your VICE install or from files you choose.
+- Keys go where you expect: a focused panel (the C64 screen, the hex view, the graphics editors, the file tree) keeps the keys it uses, F12 or Back to editor gives the keyboard back, and dialogs block the editor's shortcuts.
+- Lists scroll with the mouse wheel over their rows, scroll bars can be dragged, panes can be resized from the keyboard, and Git, local history, Bookmarks and References rows have right-click menus.
+- Clearer colours: code stays readable on a selection in every theme, and disabled text is easier to read.
+- Git: stage or unstage only some lines of a new or deleted file.
 
 The full list is in the [changelog](CHANGELOG.md).
 
@@ -193,8 +188,12 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.6.0** (2026-12-22); see the
-[changelog](CHANGELOG.md). 1.6 is a reliability release after twelve broad
+Version **1.7.0** (2026-12-22); see the
+[changelog](CHANGELOG.md). 1.7 adds a built-in C64 emulator next to VICE: run
+a program in a panel under the editor, with sound, keyboard, joystick and a
+virtual drive 8, without starting VICE. It also sends keys to the focused
+panel, scrolls every list with the wheel, and keeps code colours readable on
+selections. 1.6 is a reliability release after twelve broad
 audits of 1.5: git staging keeps files byte for byte, special files never hang
 the window, undo has memory limits in every editor, VICE and other emulator
 sessions end cleanly, large or unusual source files stay fast, the agent
@@ -203,7 +202,7 @@ the IDE to other tools and added new ways to look at your code: a command line
 and an agent interface, bookmarks, snippets, macros and local history, Frame
 X-ray, Flow and Record Animation for debugging, more packers, Spindle trackmo
 builds, a zero page allocator, and sending programs to real hardware. See
-[New in 1.5](#new-in-15).
+[New in 1.7](#new-in-17).
 Not done yet: Apple notarization and
 Windows code signing. The Windows Recycle Bin undo, the volume trash on a second drive, the Linux Ctrl+Alt keys and the
 Ctrl+Tab switcher on Windows and Linux were not tried on real systems. The manual's last section,

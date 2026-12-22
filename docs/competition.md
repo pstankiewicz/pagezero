@@ -121,8 +121,11 @@ notes about the other tools, not that it is proven absent from them.
 
 ## Where others are ahead
 
-- A built-in emulator. TRSE, 8bitworkshop and Retro Debugger carry their own
-  (reported); PageZero needs VICE installed.
+- Emulator accuracy without VICE. Since 1.7 PageZero has its own built-in C64
+  emulator (section 5.1), but it is deliberately fast and less exact: no true
+  1541, no cartridges or tapes yet. Retro Debugger and 8bitworkshop carry
+  cycle-exact emulators of their own (reported); PageZero relies on VICE for
+  that.
 - Retro Debugger shows the VIC cycle by cycle on the running machine
   (reported). PageZero's Frame X-ray (1.5, section 12.3) shows one frame
   cycle by cycle, but from a recording of a frame, not live.

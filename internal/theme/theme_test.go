@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"reflect"
+	"strings"
 	"testing"
 
 	"pagezero/internal/syntax"
@@ -113,11 +114,20 @@ func TestContrast(t *testing.T) {
 			ps = append(ps,
 				pair{fmt.Sprintf("Kind%d/Background", k), e.Kinds[k], e.Background, AABody},
 				pair{fmt.Sprintf("Kind%d/CurrentLine", k), e.Kinds[k], e.CurrentLine, AABody},
-				pair{fmt.Sprintf("Kind%d/Sticky", k), e.Kinds[k], e.Sticky, AABody})
+				pair{fmt.Sprintf("Kind%d/Sticky", k), e.Kinds[k], e.Sticky, AABody},
+				pair{fmt.Sprintf("Kind%d/Selection", k), e.Kinds[k], e.Selection, AAUI},
+				pair{fmt.Sprintf("Kind%d/Exec", k), e.Kinds[k], e.Exec, AAUI},
+				pair{fmt.Sprintf("Kind%d/ExecDrive", k), e.Kinds[k], e.ExecDrive, AAUI})
 		}
 		ps = append(ps,
 			pair{"Plain/Selection", e.Kinds[syntax.Plain], e.Selection, AABody},
 			pair{"GutterText/Gutter", e.GutterText, e.Gutter, AAUI},
+			pair{"GutterText/CurrentLine", e.GutterText, e.CurrentLine, AAUI},
+			pair{"TextDisabled/Raised", th.TextDisabled, th.Raised, AAUI},
+			pair{"TextDisabled/Overlay", th.TextDisabled, th.Overlay, AAUI},
+			pair{"TextDisabled/Hover", th.TextDisabled, th.Hover, AAUI},
+			pair{"Selection/Background", e.Selection, e.Background, 1.3},
+			pair{"Border/Hover", th.Border, th.Hover, 1.3},
 			pair{"InlineText/Background", e.InlineText, e.Background, AABody},
 			pair{"InlineText/CurrentLine", e.InlineText, e.CurrentLine, AABody},
 			pair{"InlineText/Exec", e.InlineText, e.Exec, AABody},
@@ -213,6 +223,41 @@ func TestXrayColours(t *testing.T) {
 			}
 			if r := Contrast(XrayInk(th, c), c); r < AAUI {
 				t.Errorf("%s: ink on owner %d %.2f", th.ID, i, r)
+			}
+		}
+	}
+}
+
+// v160Kinds are the syntax colours of v1.6.0, in syntax.Kind order. Every
+// theme keeps them: the fills they may land on (selection, stop lines) are
+// weakened instead of the code being washed out (R59-P1).
+var v160Kinds = map[string][syntax.NumKinds]uint32{
+	"pagezero-dark":   {0xc8ccd4, 0xc678dd, 0x61afef, 0xd19a66, 0xe5c07b, 0xd19a66, 0x98c379, 0x56b6c2, 0x8b929a, 0xabb2bf, 0x8c9099, 0xb5cea8, 0xe06c75},
+	"pagezero-light":  {0x1f2328, 0x8250df, 0x0a63c9, 0xbc4c00, 0x976500, 0xbc4c00, 0x1a7f37, 0x0a7a89, 0x677079, 0x424a53, 0x677079, 0x116329, 0xcf222e},
+	"solarized-dark":  {0x93a1a1, 0x8f93d2, 0x4da0da, 0xdb815c, 0xbc951a, 0xdb815c, 0x8fa114, 0x3ba9a0, 0x8d9ca1, 0x93a1a1, 0x8a9ba1, 0x3ba9a0, 0xe87876},
+	"solarized-light": {0x586e75, 0x5f63ac, 0x1e6fa8, 0xbb4514, 0x866500, 0xbb4514, 0x627100, 0x1f7770, 0x646d6d, 0x586e75, 0x646d6d, 0x1f7770, 0xca2e2b},
+	"gruvbox-dark":    {0xebdbb2, 0xd3869b, 0x83a598, 0xfe8019, 0xfabd2f, 0xfe8019, 0xb8bb26, 0x8ec07c, 0xa3978a, 0xd5c4a1, 0xa89984, 0x8ec07c, 0xfc6a59},
+	"nord":            {0xd8dee9, 0xc3a5bd, 0x98b2cc, 0xdaa18f, 0xebcb8b, 0xdaa18f, 0xa3be8c, 0x8fbcbb, 0xa7aebc, 0x98b2cc, 0xa5aebf, 0x8fbcbb, 0xd9a0a6},
+	"c64":             {0xd6d2ff, 0xd391e9, 0xa9a1eb, 0xe8a060, 0xd8e48f, 0xe8a060, 0x9ad284, 0x8fd0e0, 0xa8a2e7, 0xc4bfff, 0xa9a1eb, 0x8fd0e0, 0xff8f80},
+}
+
+// TestSyntaxColoursKeepTheirLook: no theme washes out its code colours to
+// serve a fill that shows rarely. The one exception is plain text in the
+// Solarized themes; every other colour is the v1.6.0 one.
+func TestSyntaxColoursKeepTheirLook(t *testing.T) {
+	for _, th := range All() {
+		want, ok := v160Kinds[th.ID]
+		if !ok {
+			continue
+		}
+		for k := syntax.Kind(0); k < syntax.NumKinds; k++ {
+			// Exception: plain text must be AA on a selection that has to
+			// stay visible on the Solarized editors (audit 58).
+			if k == syntax.Plain && strings.HasPrefix(th.ID, "solarized") {
+				continue
+			}
+			if got := pack(th.Editor.Kinds[k]); got != want[k] {
+				t.Errorf("%s: kind %d is %06x, v1.6.0 had %06x", th.ID, k, got, want[k])
 			}
 		}
 	}

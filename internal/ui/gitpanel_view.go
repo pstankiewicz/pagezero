@@ -203,6 +203,10 @@ func (s *state) gitHandle(gtx layout.Context) {
 				gp.mouseIn = false
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: &gp.tag})
+				if ev.Buttons == pointer.ButtonSecondary {
+					s.gitRightClick(ev.Position.Round())
+					continue
+				}
 				if ev.Buttons != pointer.ButtonPrimary {
 					continue
 				}
@@ -410,6 +414,7 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		gtx.Execute(key.FocusCmd{Tag: &gp.amendTag})
 	}
 	s.gitHandle(gtx)
+	s.gitContextMenu(gtx)
 	s.gitRingKeys(gtx)
 	// Ctrl/Cmd+Enter in the message box commits, with Shift it pushes too.
 	for {
@@ -1455,4 +1460,60 @@ func (s *state) wrapWords(gtx layout.Context, txt string, w int) []string {
 		lines = append(lines, cur)
 	}
 	return lines
+}
+
+// gitRightClick selects the Changes row under the pointer and asks for its
+// menu; elsewhere a right click does nothing.
+func (s *state) gitRightClick(pos image.Point) {
+	gp := &s.gp
+	if gp.tab != gitTabChanges {
+		return
+	}
+	for i := len(gp.zones) - 1; i >= 0; i-- {
+		if z := gp.zones[i]; pos.In(z.r) {
+			if z.arg != gitZoneRow {
+				return
+			}
+			z.act()
+			gp.clicks.reset()
+			if gp.sel < len(gp.rows) && !gp.rows[gp.sel].header {
+				gp.menuReq, gp.menuAt = true, pos
+			}
+			return
+		}
+	}
+}
+
+// gitContextMenu opens the menu of a right-clicked Changes row: the actions
+// the row has as keys and buttons.
+func (s *state) gitContextMenu(gtx layout.Context) {
+	gp := &s.gp
+	if !gp.menuReq {
+		return
+	}
+	gp.menuReq = false
+	if gp.sel >= len(gp.rows) || gp.rows[gp.sel].header {
+		return
+	}
+	r := gp.rows[gp.sel]
+	items := s.gitRowMenu(r)
+	s.openContext(items, s.stackAt(gp.yOff, gp.menuAt))
+	gtx.Execute(op.InvalidateCmd{})
+}
+
+// gitRowMenu lists what a Changes row can do.
+func (s *state) gitRowMenu(r gitRow) []menuItem {
+	stage := s.tr.T("git_ctx_stage")
+	if r.group == ggStaged {
+		stage = s.tr.T("git_ctx_unstage")
+	}
+	items := []menuItem{
+		{label: stage, act: func() { s.gitToggleStage(r) }},
+		{label: s.tr.T("git_ctx_diff"), act: func() { s.gitOpenDiff(r) }},
+		{label: s.tr.T("git_ctx_open"), act: func() { s.gitOpenFile(r) }},
+	}
+	if r.group == ggUnstaged || r.group == ggUntracked {
+		items = append(items, menuItem{label: s.tr.T("git_ctx_discard"), act: func() { s.gitDiscard(r) }})
+	}
+	return items
 }

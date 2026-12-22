@@ -1,0 +1,181 @@
+# Built-in C64 emulator
+
+Status: stage 1 in progress (2026-12-22): the machine core, the pixel
+output and the IDE panel are in; the debugger wiring is next.
+
+## Decisions (owner, 2026-12-22)
+
+- The built-in emulator runs beside VICE, not instead of it. It is fast and
+  less accurate: quick Run, debugging and previews. VICE stays the choice for
+  full accuracy (true drive emulation, cartridges, exotic VIC tricks).
+- ROMs (KERNAL, BASIC, character ROM) come from the user's VICE install or
+  from ROM files the user points to in the settings, at runtime. ROM data is
+  never committed or shipped.
+- Work started at once, on `f28-int`; it ships with the next release.
+
+## What is reused
+
+- `internal/m6502`: the cycle-exact 6510 core (undocumented opcodes
+  included).
+- `internal/vicii`: the VIC-II bus timing model (badlines, sprite DMA, BA/AEC,
+  border flip-flops, raster IRQ), checked against VICE (`docs/vicxray.md`).
+- `internal/sid`: reSIDfp through cgo, and `internal/audio` for output.
+- `internal/disk`: D64/D71/D81 images for the virtual drive.
+
+## Stage 1
+
+1. Machine core (`internal/c64emu`): full memory map with the PLA banking
+   (processor port, GAME/EXROM fixed for no cartridge), ROM loading and
+   checks (sizes, known checksums), CIA 1 and CIA 2 (timers A/B, TOD, ICR,
+   serial register as far as the KERNAL needs, keyboard matrix, joysticks,
+   VIC bank), NMI (RESTORE, CIA 2), SID writes forwarded with cycle timing,
+   a frame loop API, PRG injection and autostart (RUN or SYS), and a virtual
+   drive: the KERNAL LOAD, SAVE and directory calls for device 8 are trapped
+   and served from the project folder or a mounted D64/D71/D81 (no 1541
+   emulation, so custom loaders and fastloaders do not work).
+2. VIC-II pixel output (`internal/vicii`): all standard text and bitmap
+   modes, ECM, the invalid modes (black), idle state, sprites (hires,
+   multicolour, expansion, priority, sprite-sprite and sprite-background
+   collisions), the borders with the flip-flops the timing model already
+   has, a PAL frame of the usual visible size, the Pepto palette.
+3. IDE window: the frame shown in a panel or window, host keyboard mapped to
+   the C64 matrix (positional and symbolic), joystick on keys, sound through
+   reSIDfp, Run target "Built-in" next to VICE, warp, pause and reset.
+4. Debugger on the built-in machine: the same debugger UI, driven directly
+   (no monitor protocol): breakpoints, watchpoints, step, memory and
+   registers.
+
+Not in stage 1: true 1541 emulation, tape, cartridges, REU, NTSC output
+polish, light pen, the C128/Plus4/VIC-20 machines.
+
+## Machine core (`internal/c64emu`)
+
+Stage 1 item 1 is in place. The package has no GUI and no goroutine; the
+caller runs it.
+
+- `New(Config{ROMs, Video, Audio})`, `Reset`, `RunFrame` (one PAL frame,
+  312 x 63 cycles) and `RunCycles(n)`; both return a `StopReason` (a hook
+  stopped the run, or the CPU jammed). Warp is the caller running frames as
+  fast as it likes. A frame of the booted BASIC takes about 0.6 ms on an M2
+  without video and audio, with no allocations.
+- ROMs: `LoadROMs(ROMSource{ViceExe, Kernal, Basic, Chargen})` reads each
+  image from the path given (the settings `[emulator] kernal_rom`,
+  `basic_rom`, `char_rom`) or from the VICE installation, checks the size
+  and names known images by CRC32; an unknown image is used, with a note.
+- Video and Audio are interfaces: `Video.Step(cycle, regs, bus)` once per
+  cycle and `Video.Collisions()` once per raster line and on reads of
+  $D01E/$D01F; `Audio.Write(cycle, reg, v)`, `Audio.Read` for $D41B/$D41C
+  and `Audio.Sync(cycle)` at the end of each frame. The machine's
+  `VideoBus` gives the VIC's view of memory (bank from CIA 2, character ROM
+  at $1000-$1FFF in banks 0 and 2) and colour RAM.
+- Input: `SetKey(row, col, down)` (row is the CIA 1 port A bit, column the
+  port B bit), `SetJoystick(port, bits)`, `Restore()`, and `Type(text)`,
+  which feeds the KERNAL keyboard buffer.
+- Programs: `LoadPRG` injects a program at its load address and sets the
+  BASIC pointers for a program at the start of BASIC; `Autostart(prg, mode,
+  sys)` does that at the READY prompt and types RUN or SYS.
+- Debugging: `OnExec(pc)` before every instruction and `OnAccess(addr, v,
+  write)` after every CPU access, both nil-cheap and able to stop the run;
+  `Registers`/`SetRegisters`, `Peek` (no side effects), `Poke`, `RAM`.
+- Virtual drive (device 8): the KERNAL routines behind the vectors at
+  $0330 (LOAD, $F4A5) and $0332 (SAVE, $F5ED) are trapped by PC when the
+  KERNAL is mapped and the device is 8; autostart waits for the key wait
+  loop at $E5CD. The traps are on only when the code at these addresses is
+  the known one (all 901227 revisions share it); otherwise the drive is off
+  and `TrapNote` says why. A folder serves its `.prg`, `.seq` and `.usr`
+  files (no sub-folders or links, names match in either case); a mounted
+  D64/D71/D81 serves its directory with exact names. `*` and `?` work,
+  `LOAD"$",8` gives the directory as a BASIC program. SAVE in a folder
+  replaces the file LOAD would find (same case-blind match; `@0:` replaces,
+  without it an existing name answers 63) through a temporary file renamed
+  into place; a link, a folder or any non-regular entry of that name is
+  never followed or written (status 63), and a folder that was swapped for a
+  link after mounting is refused (25). SAVE to an image mounted from a file
+  (`Drive.MountImageFile`) is written back to that file at once, atomically;
+  if that fails (read-only file 26, file gone or other error 25) the image in
+  memory is put back and the SAVE fails, so memory and file never differ.
+  `Drive.OnImageWrite` and `Session.ImageSaves`/`Session.ImageError`
+  (`ErrImageReadOnly`, `ErrImageGone`, `ErrImageWrite`) report each
+  write-back. A failed SAVE returns carry set and a KERNAL error to BASIC
+  (63 as FILE OPEN, 33 as MISSING FILE NAME, others as NOT OUTPUT FILE) with
+  ST $80, so BASIC prints it.
+- Serial bus traps ($ED09 TALK, $EDC7 TKSA, $EE13 ACPTR, $EDEF UNTLK, on
+  the same known-code check): without them a TALK waits for a device for
+  ever. TALK to any device but the mounted drive sets ST $80 (BASIC prints
+  `?DEVICE NOT PRESENT ERROR`); TALK to the mounted drive and secondary
+  address 15 reads the command channel, the status as `00, OK,00,00` or the
+  last error (`63,FILE EXISTS,00,00`), cleared by reading it, so
+  `OPEN15,8,15:INPUT#15,A,B$,C,D` works. Writing to the channel (`PRINT#15`,
+  OPEN with a name) still ends in DEVICE NOT PRESENT: there are no drive
+  commands. The "SEARCHING FOR" and "LOADING" messages and fast loaders are
+  not there.
+- ROM slots: a KERNAL image in the BASIC slot (or the reverse) is refused
+  with `ErrROMWrongKind` ("this is the BASIC ROM, not the KERNAL ROM"),
+  decided by the CRC32 of known images and else by content ("CBMBASIC" at
+  offset 4; vectors into $E000 at the end).
+- CIA timers start only by bit 0 of the control register (a 6526); the high
+  latch byte loads a stopped timer. Sprite collisions are polled every cycle,
+  so their interrupt comes when the pixels meet. A machine Reset also resets
+  the SID. Warp does not clock the SID (its registers still take writes; OSC3
+  and ENV3 stand still) and asks for a redraw at the display rate.
+
+Not in the core yet: the debugger wiring, drive commands, sound and pixels (they come through the interfaces), NTSC.
+
+## IDE panel and session (`internal/emu`, `internal/ui/emu_panel.go`)
+
+Stage 1 item 3 is in place.
+
+- `emu.Session` owns a `c64emu.Machine` with the `vicii.Renderer` as its
+  Video and reSIDfp (a 6581, `ResampleSinc`, 48 kHz mono) as its Audio. The
+  chip is clocked to the cycle of each register access, OSC3/ENV3 reads
+  included, and to the end of every frame. A goroutine runs the machine
+  paced to the PAL frame rate (19656 cycles at 985248 Hz, 50.125 Hz): it
+  sleeps on one reused timer to the next frame deadline and gives up
+  catching up after 5 frames behind. Warp runs without pacing and drops the
+  sound. A paused session blocks on a channel: no CPU, no timer. A JAM
+  pauses it; Reset runs it again.
+- Frames are double-buffered: the goroutine copies the finished picture
+  into the back buffer and swaps under a mutex; the UI converts the front
+  one to RGBA only when its number changed. No allocation per frame in the
+  session. Input and commands are queued closures run between frames.
+- Sound: the output starts once 40 ms are buffered and samples beyond
+  80 ms are dropped (the wall clock and the sound card drift apart). Pause
+  and warp stop the output (no audio thread is left).
+- ROMs: `emu.LoadROMs(settings)` reads `[emulator] kernal_rom`,
+  `basic_rom`, `char_rom` or the files of the C64 VICE (`vice.c64` or
+  `x64sc` on the PATH) and classifies a failure (`ROMsNoSource`,
+  `ROMsBadFile`) for a message that says how to fix it. It runs on a
+  goroutine when the panel first starts the machine, never at start-up.
+- The panel is under the editor (like the SID panel); it captures keys only
+  while focused and never takes Cmd or Alt. Hiding it pauses the machine;
+  the frame requests come from the session's goroutine only while the panel
+  is visible and the machine runs.
+- Run target: `Build and Run in Built-in Emulator` builds like Run, mounts
+  the output folder as drive 8, resets the machine and autostarts the PRG.
+  A disk image output is mounted; cartridges and tapes are refused.
+  `[emulator] run_target = "builtin"` makes Run do the same for C64
+  projects (Debug stays on VICE).
+
+Measured on an M2 (`PAGEZERO_EMU_CPU=1 go test -run CPU ./internal/emu`):
+the booted BASIC running a POKE loop at 100 % speed with reSIDfp takes about
+16 % of one core (50.0 fps); warp runs about 340 fps (6.7x); paused 0.01 %.
+
+The renderer matches VICE 3.x screenshots of three synthetic programs (text,
+a raster bar, an expanded sprite) to the pixel but for 8 pixels of a raster
+bar edge, one row lower (our first row is raster line 15, VICE's 16)
+(`PAGEZERO_VICE_TESTS=1 go test -run VICECompare ./internal/emu`).
+
+## Budgets
+
+- Idle CPU stays at the budget when the emulator is stopped or paused; no
+  goroutine or timer runs then.
+- Running at 100 % speed should take well under one core on the reference
+  Mac; warp runs as fast as it can.
+- The binary stays under 40 MB.
+
+## Accuracy checks
+
+The existing VICE comparison tests (`internal/vicii/vice_test.go`) stay the
+reference for timing. Stage 1 adds screen comparisons against VICE screenshots
+of small synthetic programs (run only with `PAGEZERO_VICE_TESTS=1`) and
+golden-image tests of the renderer built from synthetic memory.

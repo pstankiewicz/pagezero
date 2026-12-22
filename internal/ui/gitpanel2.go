@@ -389,6 +389,10 @@ func (s *state) gitHunkAction(mode gitrepo.PatchMode) {
 		// One patch for all the hunks the selection touches: one git apply.
 		patch, err = d.PatchRange(first, last, reverse)
 	}
+	if errors.Is(err, gitrepo.ErrWholeFileOnly) {
+		s.gitNote(s.tr.T("git_hunk_whole_file"), true)
+		return
+	}
 	if err != nil {
 		s.gitNote(s.tr.T("git_hunk_nothing"), true)
 		return

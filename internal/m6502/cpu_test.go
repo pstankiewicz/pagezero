@@ -533,3 +533,25 @@ func ExampleCPU_Step() {
 	fmt.Printf("A=%d cycles=%d\n", c.A, c.Cycles)
 	// Output: A=8 cycles=4
 }
+
+func TestInterruptDue(t *testing.T) {
+	c, _ := newTest(0x58, 0xEA, 0xEA) // CLI, NOP, NOP
+	c.P, c.pollI = flagU|FlagI, true
+	c.IRQ = true
+	if c.InterruptDue() {
+		t.Fatal("IRQ due with I set")
+	}
+	c.Step() // CLI: the poll still sees I set
+	if c.InterruptDue() {
+		t.Fatal("IRQ due right after CLI")
+	}
+	c.Step()
+	if !c.InterruptDue() {
+		t.Fatal("IRQ not due after the instruction behind CLI")
+	}
+	c.IRQ = false
+	c.TriggerNMI()
+	if !c.InterruptDue() {
+		t.Fatal("NMI not due")
+	}
+}

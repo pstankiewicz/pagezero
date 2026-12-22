@@ -17,6 +17,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
 
 	"pagezero/internal/settings"
 )
@@ -69,6 +71,10 @@ const (
 	setUltTimeout
 	setUltClear // removes the password from the keychain
 	setUltTest
+	setRunTarget // VICE or the built-in emulator
+	setKernalROM // the ROM files of the built-in emulator
+	setBasicROM
+	setCharROM
 )
 
 type setRow struct {
@@ -81,6 +87,7 @@ type settingsUI struct {
 	rows     []setRow
 	set      settings.Settings
 	sel, top int
+	bar      scrollBar
 	keyTag   hit // the dialog's box: it takes the keys
 	note     string
 	focus    bool
@@ -102,13 +109,23 @@ type settingsUI struct {
 	last   chan struct{}     // closed when the latest background write is done
 	pend   int               // background writes not finished
 	gen    int               // counts the openings; a late read of an older one is dropped
-	query  string            // the search text: only rows whose name has it show
-	edit   settingsEdit      // the value being typed in a row (the Ultimate address and password)
+	query  string            // the search text: only rows whose name has it show (a copy of search.Text())
+	// search is the text field above the rows (caret, selection, paste);
+	// focusSearch asks for the keyboard for it. Without the keyboard it is
+	// the list that has it (keyTag): Left and Right change a setting only
+	// there.
+	search      widget.Editor
+	focusSearch bool
+	caretEnd    bool         // put the caret after the text once it is laid out
+	edit        settingsEdit // the value being typed in a row (the Ultimate address and password)
 	// pwSupported is whether the system has a keychain for the Ultimate password.
 	pwSupported bool
 }
 
 const setVisible = 12
+
+// settingsQueryMax is the longest search text, in runes.
+const settingsQueryMax = 40
 
 func (s *state) openSettings() {
 	st := &s.setd
@@ -121,6 +138,9 @@ func (s *state) openSettings() {
 	st.open, st.focus, st.note = true, true, ""
 	st.hoverRow = -1
 	st.armed, st.query, st.onClose = false, "", false
+	st.search.SetText("")
+	st.search.SingleLine, st.search.MaxLen = true, settingsQueryMax
+	st.focusSearch = false
 	st.edit = settingsEdit{}
 	st.sel, st.top = 1, 0 // row 0 is the first category's title
 	s.settingsReload()
@@ -147,6 +167,7 @@ func settingsRows() []setRow {
 		h("settings_cat_appearance"), r(setLang), r(setTheme), r(setMotion),
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
+		r(setRunTarget), r(setKernalROM), r(setBasicROM), r(setCharROM),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setLivePreview), r(setApplySave),
 		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
 		r(setUltHost), r(setUltPassword), r(setUltClear), r(setUltTimeout), r(setUltTest),
@@ -190,21 +211,40 @@ func (s *state) settingsFilter() {
 	st.note = ""
 }
 
-// settingsType adds typed text to the search; a space opens it only after
-// some text (a lone space is the key that changes a value).
+// settingsType adds typed text to the search and gives the field the
+// keyboard (typing on the list starts a search); a space opens it only after
+// some text (a lone space is the key that changes a value). The field reads
+// its own text while it has the keyboard.
 func (s *state) settingsType(text string) {
 	st := &s.setd
+	q := st.search.Text()
+	n := utf8.RuneCountInString(q)
+	var b strings.Builder
+	b.WriteString(q)
 	for _, r := range text {
-		if r < ' ' || r == 0x7f || (r == ' ' && st.query == "") {
+		if r < ' ' || r == 0x7f || (r == ' ' && b.Len() == 0) {
 			continue
 		}
-		if utf8.RuneCountInString(st.query) >= 40 {
+		if n >= settingsQueryMax {
 			break
 		}
-		st.query += string(r)
+		b.WriteRune(r)
+		n++
 	}
-	s.settingsFilter()
+	st.search.SetText(b.String())
+	st.caretEnd = true
+	st.focusSearch = true
+	s.settingsSyncQuery()
 	st.armed = true
+}
+
+// settingsSyncQuery filters the rows when the field's text changed.
+func (s *state) settingsSyncQuery() {
+	st := &s.setd
+	if q := st.search.Text(); q != st.query {
+		st.query = q
+		s.settingsFilter()
+	}
 }
 
 // settingsRoom is how many rows show at once.
@@ -371,6 +411,9 @@ func (s *state) settingsStep(dir int) {
 		case setUltTimeout:
 			s.ultTimeoutStep(-1)
 			return
+		case setKernalROM, setBasicROM, setCharROM:
+			s.emuROMClear(st.rows[st.sel].kind)
+			return
 		case setMotion:
 			prev := map[string]string{settings.MotionSystem: settings.MotionFull, settings.MotionFull: settings.MotionReduce, settings.MotionReduce: settings.MotionSystem}[s.motionMode]
 			if prev == "" {
@@ -423,6 +466,9 @@ func (s *state) settingsToggle(i int) {
 		case setUltTest:
 			s.testUltimate()
 			return
+		case setKernalROM, setBasicROM, setCharROM:
+			s.emuROMPick(st.rows[i].kind)
+			return
 		}
 	}
 	if i < len(st.rows) && st.rows[i].kind == setOpenFile {
@@ -449,7 +495,7 @@ func (s *state) settingsToggle(i int) {
 	var write func() error
 	if !st.loaded && st.rows[i].kind != setLang && st.rows[i].kind != setTheme && st.rows[i].kind != setMotion {
 		switch st.rows[i].kind {
-		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin:
+		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin, setRunTarget:
 			st.note = s.tr.T("settings_loading")
 			return // the file has not been read yet
 		}
@@ -551,6 +597,13 @@ func (s *state) settingsToggle(i int) {
 		v := !st.set.Emulator.Reuse
 		patch = func(x *settings.Settings) { x.Emulator.Reuse = v }
 		write = func() error { return settings.SetEmulatorReuse(path, v) }
+	case setRunTarget:
+		v := settings.RunTargetBuiltin
+		if st.set.Emulator.RunBuiltin() {
+			v = settings.RunTargetVICE
+		}
+		patch = func(x *settings.Settings) { x.Emulator.RunTarget = v }
+		write = func() error { return settings.SetEmulatorRunTarget(path, v) }
 	case setRememberWin:
 		v := !st.set.Emulator.RememberWindow
 		patch = func(x *settings.Settings) { x.Emulator.RememberWindow = v }
@@ -664,6 +717,14 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_reuse")
 	case setRememberWin:
 		return s.tr.T("settings_remember_window")
+	case setRunTarget:
+		return s.tr.T("settings_run_target")
+	case setKernalROM:
+		return s.tr.T("settings_kernal_rom")
+	case setBasicROM:
+		return s.tr.T("settings_basic_rom")
+	case setCharROM:
+		return s.tr.T("settings_char_rom")
 	case setOpenFile:
 		return s.tr.T("settings_open_file")
 	case setLang:
@@ -746,6 +807,10 @@ func (s *state) settingsDesc(r setRow) string {
 		return s.tr.T("settings_desc_reuse")
 	case setRememberWin:
 		return s.tr.T("settings_desc_remember_window")
+	case setRunTarget:
+		return s.tr.T("settings_desc_run_target")
+	case setKernalROM, setBasicROM, setCharROM:
+		return s.tr.T("settings_desc_rom")
 	case setOpenFile:
 		return s.tr.T("settings_desc_open_file")
 	case setLivePreview:
@@ -873,6 +938,17 @@ func (s *state) settingsValue(r setRow) string {
 		return onOff(st.set.Emulator.Reuse)
 	case setRememberWin:
 		return onOff(st.set.Emulator.RememberWindow)
+	case setRunTarget:
+		if st.set.Emulator.RunBuiltin() {
+			return s.tr.T("settings_run_target_builtin")
+		}
+		return s.tr.T("settings_run_target_vice")
+	case setKernalROM:
+		return s.emuROMValue(st.set.Emulator.KernalROM)
+	case setBasicROM:
+		return s.emuROMValue(st.set.Emulator.BasicROM)
+	case setCharROM:
+		return s.emuROMValue(st.set.Emulator.CharROM)
 	case setOpenFile:
 		return s.tr.T("settings_open_file_value")
 	case setLang:
@@ -957,6 +1033,45 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		fs = append(fs, key.Filter{Focus: &st.keyTag, Name: n})
 	}
 	fs = append(fs, key.Filter{Focus: &st.keyTag, Name: key.NameTab, Optional: key.ModShift})
+	// The search field's own keys come first (the editor would take Up and
+	// Down); everything else it reads itself, so the caret keys, paste and
+	// selection work as in any text field. Down, Up, Tab and Enter hand the
+	// keyboard to the list.
+	var sfs []event.Filter
+	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter} {
+		sfs = append(sfs, key.Filter{Focus: &st.search, Name: n})
+	}
+	sfs = append(sfs, key.Filter{Focus: &st.search, Name: key.NameTab, Optional: key.ModShift})
+	for {
+		ev, ok := gtx.Event(sfs...)
+		if !ok {
+			break
+		}
+		ke, ok := ev.(key.Event)
+		if !ok || ke.State != key.Press {
+			continue
+		}
+		if ke.Name == key.NameEscape {
+			if st.search.Text() != "" {
+				st.search.SetText("")
+				s.settingsSyncQuery()
+				continue
+			}
+			s.closeSettings()
+			return
+		}
+		st.armed = true
+		gtx.Execute(key.FocusCmd{Tag: &st.keyTag})
+		if ke.Name == key.NameTab && ke.Modifiers&key.ModShift != 0 {
+			s.settingsSelect(st.sel - 1)
+		}
+	}
+	for {
+		if _, ok := st.search.Update(gtx); !ok {
+			break
+		}
+	}
+	s.settingsSyncQuery()
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -1001,15 +1116,19 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			s.settingsTab(ke.Modifiers&key.ModShift != 0)
 		case key.NameDeleteBackward:
 			if st.query != "" {
-				_, n := utf8.DecodeLastRuneInString(st.query)
-				st.query = st.query[:len(st.query)-n]
-				s.settingsFilter()
+				q := st.search.Text()
+				_, n := utf8.DecodeLastRuneInString(q)
+				q = q[:len(q)-n]
+				st.search.SetText(q)
+				st.caretEnd = true
+				st.focusSearch = true
+				s.settingsSyncQuery()
 			}
 			continue
 		case key.NameEscape:
 			if st.query != "" {
-				st.query = ""
-				s.settingsFilter()
+				st.search.SetText("")
+				s.settingsSyncQuery()
 				continue
 			}
 			s.closeSettings()
@@ -1019,8 +1138,9 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		case key.NameDownArrow:
 			s.settingsSelect(st.sel + 1)
 		case key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace:
-			if ke.Name == key.NameSpace && st.query != "" {
-				continue // with a search typed, Space is text only (its edit event adds it)
+			if st.query != "" && ke.Name == key.NameSpace {
+				// With a search typed Space is text (its edit event adds it).
+				continue
 			}
 			if !st.armed {
 				st.armed = true // the first key only arms the dialog
@@ -1037,6 +1157,14 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 	}
 
+	if st.focusSearch {
+		if gtx.Source.Focused(&st.search) {
+			st.focusSearch = false
+			st.caretEnd = true // gaining the keyboard put the caret first
+		} else {
+			gtx.Execute(key.FocusCmd{Tag: &st.search})
+		}
+	}
 	titleSp, bodySp := unit.Sp(14), unit.Sp(13)
 	pad, gap := gtx.Dp(16), gtx.Dp(8)
 	rowH, btnH := gtx.Dp(22), gtx.Dp(28)
@@ -1151,11 +1279,21 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	y := box.Min.Y + pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_title"), titleSp, tok().Text, innerW)
 	y += s.textH(gtx, titleSp) + gap
-	// The search line: a prompt until text is typed.
-	if st.query == "" {
-		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_search_hint"), bodySp, tok().TextSecondary, innerW)
-	} else {
-		s.drawText(gtx, image.Pt(x0, y), s.tr.TF("settings_search", map[string]any{"Text": st.query}), bodySp, tok().Text, innerW)
+	// The search line: a text field, a prompt until text is typed.
+	{
+		fr := image.Rect(x0, y, x0+innerW, y+s.textH(gtx, bodySp))
+		st.search.SemanticLabel = s.tr.T("settings_search_hint")
+		m := material.Editor(s.th, &st.search, s.tr.T("settings_search_hint"))
+		m.TextSize, m.Color, m.HintColor = bodySp, tok().Text, tok().TextSecondary
+		kit.LineEditor(gtx, s.th, m, fr, 0)
+		if st.caretEnd {
+			st.caretEnd = false
+			n := utf8.RuneCountInString(st.search.Text())
+			st.search.SetCaret(n, n)
+		}
+		if gtx.Source.Focused(&st.search) {
+			fill(gtx, image.Rect(fr.Min.X, fr.Max.Y, fr.Max.X, fr.Max.Y+gtx.Dp(1)), tok().Focus)
+		}
 	}
 	y += s.textH(gtx, bodySp) + gap
 
@@ -1229,12 +1367,11 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	// A scroll bar at the right edge of the rows when there are more rows
 	// than room, so the dialog does not look cut off.
 	if total := len(st.rows); total > rows && rows > 0 {
-		trackH := y - rowsTop
-		thumbH := max(trackH*rows/total, gtx.Dp(16))
-		thumbY := rowsTop + (trackH-thumbH)*st.top/max(total-rows, 1)
-		bx := box.Max.X - gtx.Dp(6)
-		kit.FillRRect(gtx.Ops, image.Rect(bx, rowsTop, bx+gtx.Dp(3), y), gtx.Dp(2), tok().Selection)
-		kit.FillRRect(gtx.Ops, image.Rect(bx, thumbY, bx+gtx.Dp(3), thumbY+thumbH), gtx.Dp(2), tok().TextSecondary)
+		track := image.Rect(box.Max.X-gtx.Dp(6), rowsTop, box.Max.X-gtx.Dp(3), y)
+		if f, ok := st.bar.draw(gtx, track, box.Max.X-gtx.Dp(6), total, rows, st.top, rowH); ok {
+			st.top = f
+			st.selectInView(rows)
+		}
 	}
 	y += gap
 
@@ -1298,4 +1435,21 @@ func (s *state) settingsClick(i int, now time.Time) {
 func (s *state) isPolish() bool {
 	b, _ := s.tr.Language().Base()
 	return b.String() == "pl"
+}
+
+// selectInView moves the selection to the nearest row that is not a category
+// title inside the rows in view, after the scroll bar moved the list.
+func (st *settingsUI) selectInView(rows int) {
+	switch {
+	case st.sel < st.top:
+		st.sel = st.top
+		for st.sel < len(st.rows)-1 && st.rows[st.sel].kind == setHeader {
+			st.sel++
+		}
+	case st.sel >= st.top+rows:
+		st.sel = min(st.top+rows-1, len(st.rows)-1)
+		for st.sel > 0 && st.rows[st.sel].kind == setHeader {
+			st.sel--
+		}
+	}
 }

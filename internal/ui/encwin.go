@@ -25,7 +25,6 @@ import (
 	"pagezero/internal/helpref"
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
-	"pagezero/internal/ui/kit"
 )
 
 // The Encyclopedia window (Help > Encyclopedia, the palette, and the
@@ -102,6 +101,7 @@ type encWin struct {
 	listTop, listSeen int
 	listAcc           float32
 	listArea          hit
+	listBar, viewBar  scrollBar
 
 	imgs map[string]*encPic
 
@@ -871,7 +871,7 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 		e := w.shown[i]
 		r := image.Rect(lr.Min.X+1, ry, lr.Max.X-1, ry+rowH)
 		t := e.Title.In(lang)
-		for _, pe := range areaS(gtx, w.list[i], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: t, selected: e.ID == w.cur}) {
+		for _, pe := range rowS(gtx, w.list[i], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: t, selected: e.ID == w.cur}) {
 			if pe.Kind == pointer.Press {
 				w.selectShown(i)
 				gtx.Execute(op.InvalidateCmd{})
@@ -884,14 +884,8 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+s.vcenter(gtx, bodySp, rowH)), s.ellipsizeW(gtx, t, bodySp, tw), bodySp, tok().Text, tw)
 		ry += rowH
 	}
-	if n := len(w.shown); n > per {
-		// The thin scroll bar of the other lists.
-		trackH := lr.Dy()
-		thumbH := max(trackH*per/n, gtx.Dp(16))
-		thumbY := lr.Min.Y + (trackH-thumbH)*first/max(n-per, 1)
-		bx := lr.Max.X - gtx.Dp(5)
-		kit.FillRRect(gtx.Ops, image.Rect(bx, lr.Min.Y, bx+gtx.Dp(3), lr.Max.Y), gtx.Dp(2), tok().Selection)
-		kit.FillRRect(gtx.Ops, image.Rect(bx, thumbY, bx+gtx.Dp(3), thumbY+thumbH), gtx.Dp(2), tok().TextSecondary)
+	if f, ok := w.listBar.draw(gtx, lr, lr.Max.X-gtx.Dp(5), len(w.shown), per, first, rowH); ok {
+		w.listTop = f
 	}
 	if len(w.shown) == 0 {
 		s.drawText(gtx, image.Pt(lr.Min.X+gtx.Dp(6), lr.Min.Y+gtx.Dp(6)), s.tr.T("enc_none"), bodySp, tok().TextSecondary, lr.Dx())
@@ -987,7 +981,7 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 				link := sg.link
 				lr := image.Rect(x, y, x+sw, y+rowH)
 				fill(gtx, image.Rect(lr.Min.X, lr.Max.Y-gtx.Dp(2), lr.Max.X, lr.Max.Y-gtx.Dp(1)), tok().Accent)
-				for _, pe := range areaS(gtx, w.hit(nh), lr, pointer.Press, pointer.CursorPointer, btnSem(sg.text)) {
+				for _, pe := range rowS(gtx, w.hit(nh), lr, pointer.Press, pointer.CursorPointer, btnSem(sg.text)) {
 					if pe.Kind == pointer.Press {
 						w.follow(link)
 						gtx.Execute(op.InvalidateCmd{})
@@ -998,11 +992,8 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 		}
 		y += rowH
 	}
-	if len(w.rows) > w.page {
-		track := r.Dy()
-		bar := max(track*w.page/len(w.rows), gtx.Dp(8))
-		by := r.Min.Y + (track-bar)*w.top/max(len(w.rows)-w.page, 1)
-		fill(gtx, image.Rect(r.Max.X-gtx.Dp(3), by, r.Max.X, by+bar), tok().TextSecondary)
+	if f, ok := w.viewBar.draw(gtx, r, r.Max.X-gtx.Dp(3), len(w.rows), w.page, w.top, gtx.Dp(proseLineDp)); ok {
+		w.top = f
 	}
 }
 

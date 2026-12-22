@@ -290,3 +290,17 @@ func TestGitPullSetting(t *testing.T) {
 		t.Error("an unknown pull strategy was accepted")
 	}
 }
+
+func TestEmulatorROMPaths(t *testing.T) {
+	s, unknown, err := Parse([]byte("[emulator]\nkernal_rom = 'C:\\roms\\kernal.bin'\nbasic_rom = '/r/basic'\nchar_rom = 'chargen'\n"))
+	if err != nil || len(unknown) != 0 {
+		t.Fatal(err, unknown)
+	}
+	e := s.Emulator
+	if e.KernalROM != `C:\roms\kernal.bin` || e.BasicROM != "/r/basic" || e.CharROM != "chargen" {
+		t.Fatalf("%+v", e)
+	}
+	if _, _, err := Parse([]byte("[emulator]\nkernal_rom = \"a\\nb\"\n")); err == nil {
+		t.Fatal("control character accepted")
+	}
+}

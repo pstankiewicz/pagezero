@@ -32,7 +32,8 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdPrgExportListing, s.prgExportListing)
 	s.disp.On(ide.CmdPrgExportSource, s.prgExportSource)
 	s.disp.On(ide.CmdDriveCodeToggle, s.toggleDriveCode)
-	s.disp.On(ide.CmdRun, func() { s.startJob(jobRun) })
+	s.disp.On(ide.CmdRun, s.runOrBuiltin)
+	s.registerEmuCommands()
 	s.disp.On(ide.CmdStop, s.stop)
 	s.disp.On(ide.CmdRunUltimate, func() { s.startJob(jobUltimate) })
 	s.disp.On(ide.CmdTestUltimate, s.testUltimate)
@@ -160,6 +161,7 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 	s.sbar.mem, s.sbar.noResult = memRange{}, true
 	s.sbar.branchDirty = true
 	root := s.workspaceRoot(ws, s.arg)
+	s.emuProjectChanged(root)
 	s.noteFolderBackups(root)
 	rs := s.sess.Workspace(root)
 	var open []string

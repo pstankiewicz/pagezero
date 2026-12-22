@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -48,6 +49,8 @@ type newProject struct {
 	listAr hit
 	// listH and rowH are the list's height and a row's, from the last frame.
 	listH, rowH int
+	// listR is the list's rectangle from the last frame.
+	listR image.Rectangle
 	// boxR, createR and cancelR are where the dialog and its buttons were
 	// drawn (for tests).
 	boxR, createR, cancelR image.Rectangle
@@ -592,6 +595,9 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		np.top = min(max(np.top, 0), max(total-listH, 0))
 	}
 	listR := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+listH)
+	np.listR = listR
+	// The wheel scrolls the list over its header bands and over its rows
+	// alike: the rows are rowS areas, which pass the wheel on to this one.
 	for _, ev := range area(gtx, &np.listAr, listR, pointer.Scroll, pointer.CursorDefault) {
 		if ev.Kind == pointer.Scroll {
 			d := 0
@@ -604,6 +610,9 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
+	// The list is a framed box of its own, so its group headers read as
+	// section titles of the box and not as rows that can be clicked.
+	fill(gtx, listR, tok().Base)
 	func() {
 		defer clip.Rect(listR).Push(gtx.Ops).Pop()
 		for i, vr := range vrows {
@@ -613,11 +622,16 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			}
 			r := image.Rect(listR.Min.X, ry, listR.Max.X, ry+rowH)
 			if vr.idx < 0 {
-				s.drawText(gtx, image.Pt(x0, ry+s.vcenter(gtx, descSp, rowH)), vr.head, descSp, tok().TextSecondary, innerW)
+				// A section header: a band of the chrome colour, bold
+				// capitals, a line under it. It has no hit area, no hover
+				// and no selection; Up and Down skip it.
+				fill(gtx, r, tok().Chrome)
+				fill(gtx, image.Rect(r.Min.X, r.Max.Y-1, r.Max.X, r.Max.Y), tok().Border)
+				s.drawRunFont(gtx, image.Pt(x0, ry+s.vcenter(gtx, descSp, rowH)), strings.ToUpper(vr.head), descSp, tok().TextSecondary, innerW, font.Font{Typeface: s.th.Face, Weight: font.Bold})
 				continue
 			}
 			t := np.list[vr.idx]
-			for _, pe := range areaS(gtx, np.rows[vr.idx], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: s.templateTitle(t.ID), selected: vr.idx == np.sel}) {
+			for _, pe := range rowS(gtx, np.rows[vr.idx], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: s.templateTitle(t.ID), selected: vr.idx == np.sel}) {
 				if pe.Kind == pointer.Press {
 					np.sel = vr.idx
 					gtx.Execute(op.InvalidateCmd{})
@@ -640,9 +654,12 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 				}
 				s.drawText(gtx, image.Pt(listR.Max.X-bw-gtx.Dp(10), ry+s.vcenter(gtx, descSp, rowH)), badge, descSp, bc, bw)
 			}
-			s.drawText(gtx, image.Pt(x0+gtx.Dp(8), ry+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, tok().Text, innerW-gtx.Dp(8)-bw)
+			s.drawText(gtx, image.Pt(x0+gtx.Dp(14), ry+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, tok().Text, innerW-gtx.Dp(14)-bw)
 		}
 	}()
+	if listH > 0 {
+		outline(gtx, listR, tok().Border)
+	}
 	if total > listH && listH > 0 {
 		th := max(listH*listH/total, gtx.Dp(16))
 		ty := y + (listH-th)*np.top/max(total-listH, 1)

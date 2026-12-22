@@ -16,6 +16,7 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
@@ -79,6 +80,9 @@ type tutUI struct {
 	btnBack, btnNext hit
 	btnIns, btnList  hit
 	scrollAr         hit
+	stepBar          scrollBar
+	chooser          listScroll // pixel offset of the chooser list
+	chFocus          int        // stop the chooser last scrolled to, 1-based
 	btnClose         hit
 	msgAfter         string
 
@@ -103,6 +107,8 @@ func (s *state) openTutorials() {
 		}
 	}
 	t.top = 0
+	t.chooser.top = 0
+	t.chFocus = 0
 }
 
 // chooseTutorial starts a tutorial. The scratch project goes into the one
@@ -548,11 +554,30 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 	if t.run == nil {
 		text(pad, y, s.tr.T("tut_choose"), true, tok().Text)
 		y += rowH + pad
+		// The list scrolls between the heading and the footer line; the
+		// offset is in pixels because the rows differ in height.
+		footTop := size.Y - rowH - pad/2
+		lr := image.Rect(0, y, size.X, max(footTop-pad/2, y))
+		allLines := make([][]encRow, len(t.list))
+		hs := make([]int, len(t.list))
+		total := 0
 		for i, in := range t.list {
-			lines := rowsOf(in.Summary, tw, 6)
-			h := rowH + lineH*(len(lines)+1)
+			allLines[i] = rowsOf(in.Summary, tw, 6)
+			hs[i] = rowH + lineH*(len(allLines[i])+1) + pad
+			total += hs[i]
+		}
+		t.chooser.wheel(gtx, lr, 1)
+		t.chooser.top = min(max(t.chooser.top, 0), max(total-lr.Dy(), 0))
+		listClip := clip.Rect(lr).Push(gtx.Ops)
+		rowY := lr.Min.Y - t.chooser.top
+		focused := -1
+		for i, in := range t.list {
+			lines := allLines[i]
+			h := hs[i] - pad
+			y := rowY
+			rowY += hs[i]
 			r := image.Rect(0, y, size.X, y+h+pad/2)
-			for _, ev := range areaS(gtx, &t.rows[i], r, pointer.Press, pointer.CursorPointer, btnSem(in.Title)) {
+			for _, ev := range rowS(gtx, &t.rows[i], r, pointer.Press, pointer.CursorPointer, btnSem(in.Title)) {
 				if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
 					s.chooseTutorial(in)
 				}
@@ -562,6 +587,7 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 				s.chooseTutorial(in)
 			}
 			if rowFocus {
+				focused = i
 				kit.FocusRing(gtx.Ops, gtx, r.Inset(gtx.Dp(3)), gtx.Dp(4))
 			}
 			text(pad, y, in.Title, true, tok().Accent)
@@ -575,7 +601,7 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 			pl := s.tr.T("tut_pick_folder")
 			pw := s.textW(gtx, pl, shellTextSp)
 			pr := image.Rect(size.X-pad-pw-gtx.Dp(4), y, size.X-pad+gtx.Dp(4), y+rowH)
-			for _, ev := range areaS(gtx, &t.pickRows[i], pr, pointer.Press, pointer.CursorPointer, btnSem(pl)) {
+			for _, ev := range rowS(gtx, &t.pickRows[i], pr, pointer.Press, pointer.CursorPointer, btnSem(pl)) {
 				if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
 					s.chooseTutorialFolder(in)
 				}
@@ -585,14 +611,33 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 				s.chooseTutorialFolder(in)
 			}
 			if pickFocus {
+				focused = i
 				kit.FocusRing(gtx.Ops, gtx, pr, gtx.Dp(3))
 			}
 			s.drawProseSeg(gtx, size.X-pad-pw, y, rowH, encSeg{text: pl}, false, false, tok().TextSecondary, pw+gtx.Dp(4))
 			for k, l := range lines {
 				s.drawProseRow(gtx, pad, y+rowH+(k+1)*lineH, tw, lineH, l, tok().Text)
 			}
-			y += h + pad
 		}
+		listClip.Pop()
+		// Tab brings the focused row into view (from the next frame).
+		if focused >= 0 && t.chFocus != 1+focused {
+			top := 0
+			for i := 0; i < focused; i++ {
+				top += hs[i]
+			}
+			if top < t.chooser.top {
+				t.chooser.top = top
+				gtx.Execute(op.InvalidateCmd{})
+			} else if bot := top + hs[focused]; bot > t.chooser.top+lr.Dy() {
+				t.chooser.top = bot - lr.Dy()
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		}
+		if focused >= 0 {
+			t.chFocus = 1 + focused
+		}
+		t.chooser.drawBar(gtx, lr, total, lr.Dy(), t.chooser.top, 1)
 		text(pad, size.Y-rowH-pad/2, s.tr.T("tut_safe"), false, tok().TextSecondary)
 		return layout.Dimensions{Size: size}
 	}
@@ -649,11 +694,8 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 	for i := 0; i < room && t.top+i < len(lines); i++ {
 		s.drawProseRow(gtx, pad, y+i*lineH, tw, lineH, lines[t.top+i], tok().Text)
 	}
-	if len(lines) > room {
-		track := goalTop - y
-		bar := max(track*room/len(lines), gtx.Dp(8))
-		by := y + (track-bar)*t.top/max(len(lines)-room, 1)
-		paint.FillShape(gtx.Ops, tok().TextSecondary, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), by), Max: image.Pt(size.X, by+bar)}.Op())
+	if f, ok := t.stepBar.draw(gtx, image.Rect(size.X-gtx.Dp(3), y, size.X, goalTop), size.X-gtx.Dp(3), len(lines), room, t.top, lineH); ok {
+		t.top = f
 	}
 	side := gtx.Dp(kit.CheckSize)
 	by := goalTop + rowH/2 + (lineH-side)/2

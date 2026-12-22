@@ -314,6 +314,9 @@ func dockKeys(mac bool) []Binding {
 		Binding{CmdGoNextBookmark, "]", dbgMods, false},
 		Binding{CmdGoPrevBookmark, "[", dbgMods, false},
 		Binding{CmdRunUltimate, "Q", gitMods(mac), false},
+		// Run in the built-in emulator: Alt+Shift+- (Cmd+Alt+- on a Mac),
+		// free in every preset.
+		Binding{CmdRunBuiltin, "-", gitMods(mac), false},
 		Binding{CmdGameTestRecord, recordKey(mac), recordMods(mac), false},
 		Binding{CmdLivePreview, "V", dbgMods, false},
 		Binding{CmdRunToRaster, "K", dbgMods, false},
@@ -1046,6 +1049,8 @@ preset = "vscode"
 # Commands (all of them; the command palette shows their names):
 # build, rebuild, rebuildAll, run, prg.exportListing, build.comparePackers,
 # prg.exportSource, stop, run.ultimate, ultimate.test, ultimate.check,
+# run.builtin, emu.toggle, emu.pause, emu.reset, emu.warp, emu.joyPort,
+# emu.mountDisk, emu.mountFolder,
 # problems.toggle, hardware.teensyrom, hardware.sdcard, hardware.disk1541,
 # hardware.teensyromTest, hardware.driveTest, problems.testsOnly, lsp.restart,
 # preview.toggle, preview.optimize, problems.next, memmap.toggle, sid.toggle,

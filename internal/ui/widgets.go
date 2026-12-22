@@ -6,6 +6,8 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/font"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -247,21 +249,37 @@ func chevron(gtx layout.Context, r image.Rectangle, open bool, c color.NRGBA) {
 	paint.FillShape(gtx.Ops, c, clip.Outline{Path: p.End()}.Op())
 }
 
-// splitter is a draggable bar between two panes.
+// splitter is a draggable bar between two panes. It is also a keyboard
+// control: with the focus, the arrows along the axis move it (Shift for a
+// bigger step), and Escape during a mouse drag puts the size back.
 type splitter struct {
-	tag    hit
-	press  float32
-	active bool
+	tag     hit
+	press   float32
+	active  bool
+	focus   bool   // the bar has the keyboard
+	noKeys  bool   // the owner has its own keys for the bar (the SID panel)
+	cancel  bool   // Escape was pressed: the drag in progress is cancelled
+	undo    func() // puts the size back to what it was when the drag started
+	started bool   // the drag began this frame: the owner records the size
 }
 
-// drag draws nothing: it registers the bar's pointer area at r and returns
-// the distance in pixels the bar should move along the axis (x when
-// vertical, else y), and whether the drag ended.
+// splitKeyDp and splitKeyBigDp are the steps of the arrow keys.
+const (
+	splitKeyDp    = 8
+	splitKeyBigDp = 32
+)
+
+// drag registers the bar's pointer area at r, draws its focus mark and
+// returns the distance in pixels the bar should move along the axis (x when
+// vertical, else y), and whether the drag ended (a key press is a move that
+// ends at once). A drag Escape cancelled calls undo and ends with no move.
+// The owner sets undo when started is true.
 func (sp *splitter) drag(gtx layout.Context, r image.Rectangle, vertical bool, label string) (delta int, ended bool) {
 	cur := pointer.CursorRowResize
 	if vertical {
 		cur = pointer.CursorColResize
 	}
+	sp.started = false
 	evs := areaS(gtx, &sp.tag, r, pointer.Press|pointer.Drag|pointer.Release|pointer.Cancel, cur, btnSem(label))
 	pos := func(p f32.Point) float32 {
 		if vertical {
@@ -272,17 +290,98 @@ func (sp *splitter) drag(gtx layout.Context, r image.Rectangle, vertical bool, l
 	for _, pe := range evs {
 		switch pe.Kind {
 		case pointer.Press:
-			sp.active, sp.press = true, pos(pe.Position)
+			sp.active, sp.press, sp.started = true, pos(pe.Position), true
 		case pointer.Drag:
 			if sp.active {
 				delta = int(pos(pe.Position) - sp.press)
 			}
-		case pointer.Release, pointer.Cancel:
+		case pointer.Release:
 			if sp.active {
 				sp.active = false
 				ended = true
 			}
+		case pointer.Cancel:
+			// A system cancel (focus loss, a gesture) is not a decision:
+			// the size goes back like after Escape.
+			sp.cancel = sp.cancel || sp.active
+		}
+	}
+	if sp.cancel {
+		sp.cancel = false
+		if sp.active {
+			sp.active = false
+			if sp.undo != nil {
+				sp.undo()
+			}
+			return 0, true
+		}
+	}
+	if !sp.noKeys {
+		next, prev := key.NameDownArrow, key.NameUpArrow
+		if vertical {
+			next, prev = key.NameRightArrow, key.NameLeftArrow
+		}
+		fs := []event.Filter{
+			key.FocusFilter{Target: &sp.tag},
+			key.Filter{Focus: &sp.tag, Name: next, Optional: key.ModShift},
+			key.Filter{Focus: &sp.tag, Name: prev, Optional: key.ModShift},
+		}
+		for {
+			ev, ok := gtx.Event(fs...)
+			if !ok {
+				break
+			}
+			switch e := ev.(type) {
+			case key.FocusEvent:
+				sp.focus = e.Focus
+			case key.Event:
+				if e.State != key.Press || e.Name != next && e.Name != prev {
+					break
+				}
+				step := gtx.Dp(splitKeyDp)
+				if e.Modifiers.Contain(key.ModShift) {
+					step = gtx.Dp(splitKeyBigDp)
+				}
+				if e.Name == prev {
+					step = -step
+				}
+				delta += step
+				ended = true
+			}
+		}
+		if sp.focus {
+			// The ring: a 60 dp stretch of the bar in the accent colour.
+			long := gtx.Dp(60)
+			if vertical {
+				c := (r.Min.Y + r.Max.Y) / 2
+				fill(gtx, image.Rect(r.Min.X, c-long/2, r.Max.X, c+long/2), tok().Focus)
+			} else {
+				c := (r.Min.X + r.Max.X) / 2
+				fill(gtx, image.Rect(c-long/2, r.Min.Y, c+long/2, r.Max.Y), tok().Focus)
+			}
 		}
 	}
 	return delta, ended
+}
+
+// activeSplitter is the bar being dragged with the mouse, or nil.
+func (s *state) activeSplitter() *splitter {
+	if s.exp.bar.active {
+		return &s.exp.bar
+	}
+	if s.dbg != nil && s.dbg.bar.active {
+		return &s.dbg.bar
+	}
+	if s.sid.bar.active {
+		return &s.sid.bar
+	}
+	if s.grid.hbar.active {
+		return &s.grid.hbar
+	}
+	for i := range s.grid.vbar {
+		if s.grid.vbar[i].active {
+			return &s.grid.vbar[i]
+		}
+	}
+	return nil
 }

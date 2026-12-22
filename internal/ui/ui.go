@@ -149,6 +149,9 @@ const (
 
 // state is the window's UI state.
 type state struct {
+	// stackTop is the window Y of the top of the stack of bottom panels, as
+	// last drawn: the origin of the context menus of their rows.
+	stackTop      int
 	undoOwner     int          // what Edit > Undo works on: undoCode, undoMemory or undoEffects (see trackUndoFocus)
 	undoTab       *tab         // the tab shown when undoOwner was last set; a change resets the owner to code
 	focusNow      event.Tag    // who held the keyboard at the last frame (never a question box)
@@ -216,9 +219,13 @@ type state struct {
 
 	wake    func() // asks for a new frame; safe from any goroutine
 	filters []event.Filter
-	// filtersNoRename is filters without the keys of Rename Symbol.
-	filtersNoRename []event.Filter
-	disp            ide.Dispatcher
+	// editorOnlyKeys are the keys of editorOnlyCmds (see keyowner.go).
+	editorOnlyKeys []ide.Binding
+	// keyOwn and keyFsBuf back focusedKeyOwner and withoutOwnedKeys, so
+	// a frame allocates nothing for them.
+	keyOwn   notEditorKeys
+	keyFsBuf []event.Filter
+	disp     ide.Dispatcher
 
 	// The project. wsCh delivers the result of ide.Discover, which runs off
 	// the UI goroutine; until then wsLoaded is false.
@@ -275,6 +282,7 @@ type state struct {
 	rw   rtWin   // the game routines window
 	enc  encWin  // the encyclopedia window
 	sid  sidUI   // the SID panel: player, HVSC browser, keyboard
+	emu  emuUI   // the built-in emulator panel
 
 	// The C language server (clangd), see lsp.go.
 	lsp lspState
@@ -806,6 +814,7 @@ func (s *state) windowTitle() string {
 func (s *state) layout(gtx layout.Context) {
 	s.gtx = gtx
 	s.drawn = true
+	scrollBarLabel = s.tr.T("a11y_scrollbar")
 	defer func() { s.gtx = layout.Context{} }()
 	s.focusFrame(gtx)
 	s.poll()
@@ -822,6 +831,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.pollDialogs()
 	s.pollPRGProject()
 	s.sidFrame(gtx)
+	s.emuFrame()
 	s.handleKeys(gtx)
 	s.dropFrame()
 	s.nativeDropFrame()

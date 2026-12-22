@@ -255,6 +255,11 @@ func (c *CPU) TriggerNMI() { c.nmi = true }
 // NMIPending reports a recorded NMI edge that was not taken yet.
 func (c *CPU) NMIPending() bool { return c.nmi }
 
+// InterruptDue reports whether the next Step runs an interrupt sequence (an
+// NMI edge was recorded, or the IRQ line is active and the interrupt poll
+// sees the I flag clear) instead of the instruction at PC.
+func (c *CPU) InterruptDue() bool { return !c.Jammed && (c.nmi || (c.IRQ && !c.pollI)) }
+
 const flagU Flags = 1 << 5 // the unused bit that always reads as 1
 
 func (c *CPU) rd(addr uint16) byte {

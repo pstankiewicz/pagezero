@@ -453,12 +453,18 @@ func (s *state) drawDisasmRow(gtx layout.Context, t *binTab, idx, y, rowH, cw in
 	s.monoText(gtx, image.Pt(x0, y), txt, sp, c, w)
 }
 
-// binKeys handles the keyboard of the tab.
-func (s *state) binKeys(gtx layout.Context, t *binTab) {
+// binKeyFilters are the keys the tab reads.
+func binKeyFilters(t *binTab) []event.Filter {
 	var fs []event.Filter
 	nav := []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd}
 	for _, n := range nav {
-		fs = append(fs, key.Filter{Focus: &t.tag, Name: n, Optional: key.ModShift | key.ModShortcut})
+		opt := key.ModShift | key.ModShortcut
+		if n == key.NamePageUp || n == key.NamePageDown {
+			// Ctrl+PageUp and Ctrl+PageDown switch tabs on Windows and Linux,
+			// as in the code editor: the hex view does not read them.
+			opt = key.ModShift
+		}
+		fs = append(fs, key.Filter{Focus: &t.tag, Name: n, Optional: opt})
 	}
 	fs = append(fs, key.FocusFilter{Target: &t.tag}, key.Filter{Focus: &t.tag, Name: key.NameTab})
 	for _, n := range []key.Name{"S", "Z", "Y", "G"} {
@@ -469,6 +475,12 @@ func (s *state) binKeys(gtx layout.Context, t *binTab) {
 	for _, n := range hexKeyNames {
 		fs = append(fs, key.Filter{Focus: &t.tag, Name: n, Optional: key.ModShortcut})
 	}
+	return fs
+}
+
+// binKeys handles the keyboard of the tab.
+func (s *state) binKeys(gtx layout.Context, t *binTab) {
+	fs := binKeyFilters(t)
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {

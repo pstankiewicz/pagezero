@@ -47,6 +47,11 @@ type refsPanel struct {
 	top      int
 	focusReq bool
 	closeReq bool
+	// menuReq asks for the context menu at menuAt (panel coordinates); yOff is
+	// the panel's offset in the stack of bottom panels.
+	menuReq bool
+	menuAt  image.Point
+	yOff    int
 	// activated is the row to jump to, or -1.
 	activated int
 	clicks    rowClicks
@@ -265,6 +270,15 @@ func (r *refsPanel) update(gtx layout.Context) {
 				r.mouseIn = false
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: r})
+				if ev.Buttons == pointer.ButtonSecondary && r.rowH > 0 && ev.Position.Y >= float32(r.headerH) {
+					// A right click selects the row under the pointer and asks for a menu.
+					if row := (ev.Position.Round().Y-r.headerH)/r.rowH + r.top; row >= 0 && row < len(r.rows) && r.rows[row].item >= 0 {
+						r.sel = row
+						r.menuReq, r.menuAt = true, ev.Position.Round()
+						r.clicks.reset()
+					}
+					continue
+				}
 				if ev.Buttons != pointer.ButtonPrimary || r.rowH == 0 || ev.Position.Y < float32(r.headerH) {
 					continue
 				}
@@ -293,6 +307,12 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 		gtx.Execute(key.FocusCmd{Tag: r})
 	}
 	r.update(gtx)
+	if r.menuReq {
+		r.menuReq = false
+		sel := r.sel
+		s.openContext([]menuItem{{label: s.tr.T("problems_goto"), act: func() { r.activated = sel }}}, s.stackAt(r.yOff, r.menuAt))
+		gtx.Execute(op.InvalidateCmd{})
+	}
 	r.top = min(max(r.top, 0), max(len(r.rows)-r.vis, 0))
 	r.reveal()
 

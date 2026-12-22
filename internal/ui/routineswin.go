@@ -59,6 +59,7 @@ type rtWin struct {
 
 	scrim, box, bView, bDial, bInsert, bAdd, bClose, scroll hit
 	rows                                                    []*hit
+	list                                                    listScroll
 }
 
 func (s *state) openRoutines() {
@@ -531,15 +532,14 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 		pr = image.Rect(x0+lw, y, x0+inW, bottom)
 	}
 	outline(gtx, lr, tok().Border)
-	top := 0
-	if per := max(lr.Dy()/rowH, 1); w.sel >= per {
-		top = w.sel - per + 1
-	}
+	per := max(lr.Dy()/rowH, 1)
+	w.list.wheel(gtx, lr, rowH)
+	top := w.list.fit(w.sel, len(w.shown), per)
 	ry := lr.Min.Y
 	for i := top; i < len(w.shown) && ry+rowH <= lr.Max.Y; i++ {
 		title := w.shown[i].Title(lang)
 		rr := image.Rect(lr.Min.X+1, ry, lr.Max.X-1, ry+rowH)
-		for _, pe := range areaS(gtx, w.rows[i], rr, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: title, selected: i == w.sel}) {
+		for _, pe := range rowS(gtx, w.rows[i], rr, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: title, selected: i == w.sel}) {
 			if pe.Kind == pointer.Press {
 				w.sel, w.top = i, 0
 				gtx.Execute(op.InvalidateCmd{})
@@ -551,6 +551,7 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 		s.drawText(gtx, image.Pt(rr.Min.X+gtx.Dp(6), rr.Min.Y+s.vcenter(gtx, bodySp, rowH)), title, bodySp, tok().Text, rr.Dx()-gtx.Dp(8))
 		ry += rowH
 	}
+	w.list.drawBar(gtx, lr, len(w.shown), per, top, rowH)
 	if len(w.shown) == 0 {
 		s.drawText(gtx, image.Pt(lr.Min.X+gtx.Dp(6), lr.Min.Y+gtx.Dp(6)), s.tr.T("routines_none"), bodySp, tok().TextSecondary, lr.Dx())
 	}

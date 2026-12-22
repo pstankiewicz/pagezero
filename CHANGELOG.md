@@ -10,6 +10,40 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-22
+
+### Added
+
+- Built-in C64 emulator beside VICE: a panel with the C64 screen (whole-number scale), sound, keyboard mapped by position, joystick on the cursor keys, Run/Pause, Reset, Warp and drive 8 from a disk image or the project folder. Build and Run in Built-in Emulator (Alt+Shift+-, Cmd+Alt+- on a Mac), or set Run to use it in Settings.
+- The built-in emulator uses the ROMs of your VICE installation or ROM files you choose in Settings; PageZero ships no ROMs. It has no true 1541 (no fast loaders), and no cartridges, tapes or REU yet.
+
+### Fixed
+
+- Hex view on Windows and Linux: Ctrl+PageUp and Ctrl+PageDown switch tabs, as in the code editor (the window took them anyway, so the hex view page move never ran).
+
+- Built-in emulator: SAVE to a disk image is written to the image file (it was lost), SAVE never follows a link out of the folder, a failed SAVE shows a BASIC error and a message (read-only, gone, other); a good one says "Saved to <image>", `OPEN15,8,15:INPUT#15` no longer freezes, Reset also resets the sound chip, and a KERNAL file in the BASIC slot is refused.
+- Tutorials: the chooser scrolls with the wheel, has a scroll bar, and Tab brings the focused tutorial into view; the last tutorials were out of reach in a small window, and the footer line was drawn over them.
+- The wheel also scrolls over the links of an Encyclopedia entry. Scroll bars in lists (Examples, Routines, Encyclopedia, command palette, Settings, tutorials, tool windows) can be dragged or clicked in a wider area than the thin bar shows.
+- Settings search is a real text field: Left, Right, Home, End, select all and paste work in it and no longer change the selected setting. Down or Tab moves to the list, where Left and Right change a setting.
+- Right click on a row selects it and opens a menu: Bookmarks (Go to, Rename, Remove), References (Go to), Git changes (Stage or Unstage, Open diff, Open file, Discard) and local history versions (Compare, Restore, Copy, Save As). Problems, Bookmarks and local history rows show hover like the Git panel.
+- The bars between the Explorer, the editor groups and the SID panel can be focused and moved with the arrow keys (Shift for bigger steps) and have names for screen readers; Escape (or a cancelled pointer) during a drag of any bar, the debug dock's too, puts the size back.
+- The completion list ends a long label with an ellipsis instead of cutting it, and keeps the detail column readable in a narrow editor.
+- Polish: inlay hints have one name in the menu and in Settings.
+- The mouse wheel and trackpad scroll a list when the pointer is over one of its rows, not only over gaps: the New Project template list, the Encyclopedia entry list, Examples and Routines did not scroll over their rows (Examples and Routines did not scroll at all).
+- New Project: the template list is a framed box now, and its machine headers (C64, VIC-20, ...) are bold capitals on a band with a line under them, so they no longer look like rows you can click.
+- macOS: a Cmd key combination the input method did not pass on (such as Cmd+Alt+- for Build and Run in Built-in Emulator) was lost; it is delivered now. `PAGEZERO_KEYLOG=1` prints what the system sends for each key to stderr (typed characters are not logged).
+- Built-in emulator: F12 (and Shift+F12) on the focused C64 screen now gives the keyboard back to the editor; the window's Go to Definition took the key before. The panel also has a Back to editor button.
+- Git panel: staging, unstaging or discarding only some lines of a new file, and staging some lines of a deleted file, now works instead of failing with "does not fit the file any more". Restoring only part of a deleted file says to restore it as a whole.
+- Built-in emulator keys: while the C64 screen has the keyboard, F1 to F8 reach the C64 and no IDE command runs (F5 no longer starts Debug). C= is Alt on Windows and Linux (Ctrl stays the IDE key) and Ctrl on a Mac. The status line says F12 gives the keyboard back.
+- Built-in emulator: a ROM change in Settings applies at the next start without restarting PageZero; the panel shows no sound, unknown ROMs, drive 8 off and what drive 8 serves, no longer says "jammed" after Run, and a closed project's folder is taken out of drive 8.
+- Windows and Linux: tapping Alt no longer moves the keyboard to the menu bar while a dialog, the command palette or the built-in emulator's screen has it (Alt is the C= key there); Enter could run a menu item hidden behind the dialog.
+- Hex editor: F3 finds the next hit, Ctrl+F (Cmd+F on a Mac) asks for the bytes to find and Ctrl+G (Cmd+G) asks for an address while the hex view has the keyboard; the editor's Find, Find Next and Go to Line took these keys before and nothing happened.
+- JetBrains keymap: F2 now renames in the file tree, a disk image's directory, the Bookmarks panel and the Snapshots tab, and Shift+F2 edits a snapshot's note; the window's Next Problem took the key before. A list or view that uses a key of its own now always gets it while it has the keyboard.
+
+### Changed
+
+- Colours: code keeps its usual colours in every theme and reads at 3:1 or better on the selection and the stopped-line fill (the fills are weakened where needed, so Nord and Solarized stop lines are paler); disabled text and the current line's number reach 3:1, and borders on hovered rows and the Solarized selections are easier to see; the theme test checks these pairs.
+
 ## [1.6.0] - 2026-12-22
 
 ### Added
