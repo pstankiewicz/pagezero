@@ -483,7 +483,10 @@ func (s *state) gitErrText(err error) string {
 	if ge.Msg == "" {
 		return s.tr.TF("git_err_failed", map[string]any{"Op": ge.Op})
 	}
-	return ge.Msg
+	if ge.Op == "apply" {
+		return s.tr.TF("git_err_apply", map[string]any{"Detail": ge.Msg})
+	}
+	return s.tr.TF("git_err_failed_detail", map[string]any{"Op": ge.Op, "Detail": ge.Msg})
 }
 
 // gitNote shows a message in the panel and the status bar.
@@ -649,25 +652,48 @@ func (s *state) gitOpenDiff(r gitRow) {
 			if e.Orig != "" {
 				paths = []string{e.Orig, e.Path}
 			}
-			t, trunc, err := c.Diff(ctx, paths, true)
-			return gitTrunc(t, trunc), err
+			return gitFileDiff(ctx, c, paths, true)
 		}
-		t, trunc, err := c.Diff(ctx, []string{e.Path}, false)
-		return gitTrunc(t, trunc), err
+		return gitFileDiff(ctx, c, []string{e.Path}, false)
 	}, func(v any) {
-		if t, ok := v.(string); ok {
+		if r, ok := v.(gitDiffResult); ok {
+			t := r.text
 			if strings.TrimSpace(t) == "" {
 				t = s.tr.T("git_diff_empty")
 			}
 			od := s.gitOpenText(title, t)
 			if grp != ggUntracked && grp != ggConflict {
-				od.gitDiff = &gitDiffInfo{path: e.Path, staged: grp == ggStaged}
+				od.gitDiff = &gitDiffInfo{path: e.Path, staged: grp == ggStaged, raw: r.raw, cut: r.cut}
 			}
+			if src, ok := assetSrcOfEntry(e, grp); ok {
+				s.attachAssetDiff(od, src)
+			}
+		} else if t, ok := v.(string); ok {
+			if strings.TrimSpace(t) == "" {
+				t = s.tr.T("git_diff_empty")
+			}
+			od := s.gitOpenText(title, t)
 			if src, ok := assetSrcOfEntry(e, grp); ok {
 				s.attachAssetDiff(od, src)
 			}
 		}
 	})
+}
+
+// gitDiffResult is a diff for a tab: the text shown, and the raw bytes of
+// git's output that hunk and line staging build their patches from.
+type gitDiffResult struct {
+	text, raw string
+	cut       bool // git's output was cut at its size limit
+}
+
+// gitFileDiff reads the diff of a file in both forms.
+func gitFileDiff(ctx context.Context, c *gitrepo.Client, paths []string, staged bool) (any, error) {
+	raw, trunc, err := c.DiffRaw(ctx, paths, staged)
+	if err != nil {
+		return nil, err
+	}
+	return gitDiffResult{text: gitTrunc(gitrepo.Printable2(raw), trunc), raw: string(raw), cut: trunc}, nil
 }
 
 func gitTrunc(t string, trunc bool) string {

@@ -3096,6 +3096,8 @@ git_err_url = "This repository address is not allowed."
 git_err_name = "This folder name cannot be used."
 git_err_exists = "That folder exists already."
 git_err_failed = "git {{.Op}} failed."
+git_err_apply = "The change does not fit the file any more. Refresh the diff and try again. Git said: \"{{.Detail}}\""
+git_err_failed_detail = "git {{.Op}} failed. Git said: \"{{.Detail}}\""
 
 cmd_git_merge = "Merge Branch into Current…"
 cmd_git_tags = "Show Tags"

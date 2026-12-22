@@ -413,7 +413,7 @@ const (
 )
 
 // MaxPatchBytes bounds a patch given to git apply.
-const MaxPatchBytes = 1 << 20
+const MaxPatchBytes = 4 << 20
 
 // ApplyPatch applies a unified diff made by Patch.
 func (c *Client) ApplyPatch(ctx context.Context, patch string, mode PatchMode) error {

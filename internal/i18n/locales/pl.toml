@@ -3096,6 +3096,8 @@ git_err_url = "Ten adres repozytorium jest niedozwolony."
 git_err_name = "Tej nazwy folderu nie można użyć."
 git_err_exists = "Taki folder już istnieje."
 git_err_failed = "git {{.Op}} się nie powiódł."
+git_err_apply = "Zmiana nie pasuje już do pliku. Odśwież diff i spróbuj ponownie. Git napisał: „{{.Detail}}”"
+git_err_failed_detail = "git {{.Op}} się nie powiódł. Git napisał: „{{.Detail}}”"
 
 cmd_git_merge = "Scal gałąź z bieżącą…"
 cmd_git_tags = "Pokaż tagi"

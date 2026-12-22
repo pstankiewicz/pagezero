@@ -45,6 +45,8 @@ var rawErrorSites = map[string]rawSite{
 	"gitpanel.go: gp.state, gp.errText = gpsError, gitrepo.Clean(err.Error())":                                   {1, "the text of git itself, or of the system when git cannot start"},
 	"gitpanel.go: return gitrepo.Clean(err.Error())":                                                             {1, "the text of git itself, or of the system when git cannot start"},
 	"gitpanel.go: return s.tr.TF(\"git_err_auth\", map[string]any{\"Msg\": ge.Msg})":                             {1, "the text of git itself, or of the system when git cannot start"},
+	"gitpanel.go: return s.tr.TF(\"git_err_apply\", map[string]any{\"Detail\": ge.Msg})":                         {1, "git's own text, quoted inside a translated sentence (audit 54)"},
+	"gitpanel.go: return s.tr.TF(\"git_err_failed_detail\", map[string]any{\"Op\": ge.Op, \"Detail\": ge.Msg})":  {1, "git's or a hook's own text, quoted inside a translated sentence (audit 54)"},
 	"gitpanel.go: return s.tr.TF(\"git_err_hostkey\", map[string]any{\"Msg\": ge.Msg})":                          {1, "the text of git itself, or of the system when git cannot start"},
 	"measure.go: return s.tr.TF(\"status_measure_failed\", map[string]any{\"Name\": name, \"Err\": m.Err})":      {1, "the string was made by a tool or a checker, not by the OS"},
 	"mega65_debug.go: case xmega65.ErrManyAddrs.Error():":                                                        {1, "keys of the translation table of the MEGA65 breakpoint refusals, never shown"},
