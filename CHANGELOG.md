@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- SID player, HVSC tab: the search field and the tune list are rounded boxes of the shared look (the field has the accent border while typing), like the cards and buttons of the Player tab.
 - Find in Files: the result list uses the height it has, so in a short window it shows fewer rows (like References and Bookmarks) instead of being cut off at the bottom.
 - Find in Files, References, Bookmarks and Local History share one bottom area with a tab per open panel (each with a close X) instead of stacking and squeezing the editor; opening another adds or shows its tab, the Next/Previous Tab keys switch them while the keyboard is in the area, and Escape closes the shown one.
 - SID player: one transport row instead of two, the cards stack and the Player tab scrolls when the panel is narrow (nothing is clipped), and register lines never break. Music Tunes and Effects panels use real buttons with icons and key tooltips, `-`/`+` steppers on effect fields and hover on rows; the key legend is a short hint.
