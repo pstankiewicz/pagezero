@@ -226,3 +226,37 @@ func TestEmuStartProgram(t *testing.T) {
 		t.Fatalf("panel %v, status %q", u.visible, h.s.status)
 	}
 }
+
+func TestEmuF12LeavesTheScreen(t *testing.T) {
+	h := newHarness(t, "", nil)
+	u := &h.s.emu
+	h.s.focus = false
+	if !h.s.emuKey(key.Event{Name: key.NameF12, State: key.Press}) {
+		t.Fatal("F12 not taken")
+	}
+	h.s.emuKey(key.Event{Name: key.NameF12, State: key.Release})
+	if !u.pane.blurReq || !h.s.focus {
+		t.Fatalf("focus not released: blur %v editor %v", u.pane.blurReq, h.s.focus)
+	}
+	if u.count != [8][8]int8{} || len(u.held) != 0 {
+		t.Fatalf("F12 reached the C64: %v", u.count)
+	}
+	if _, ok := emuKeyMap[key.NameF12]; ok {
+		t.Fatal("F12 is mapped to the C64")
+	}
+	// Esc is still RUN/STOP.
+	h.s.emuKey(key.Event{Name: key.NameEscape, State: key.Press})
+	if u.count[7][7] != 1 {
+		t.Fatal("Esc is not RUN/STOP")
+	}
+	h.s.emuReleaseAll()
+	found := false
+	for _, f := range h.s.emuFilters() {
+		if kf, ok := f.(key.Filter); ok && kf.Name == key.NameF12 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("no F12 filter")
+	}
+}

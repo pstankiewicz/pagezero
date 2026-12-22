@@ -102,6 +102,7 @@ type sidUI struct {
 
 	tag      struct{}
 	focusReq bool
+	blurReq  bool // F12: drop the keyboard focus at the next frame
 	hasFocus bool
 	ctls     []sidCtl
 	focusID  string
