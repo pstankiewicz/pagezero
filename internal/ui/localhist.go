@@ -1100,7 +1100,7 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 		x = r.Min.X - gtx.Dp(2) - bh
 		return s.btn(gtx, bs, r, spec)
 	}
-	if btn(&p.closeBtn, icons.X, s.tr.T("lh_close"), false, "", false) {
+	if s.ownClose() && btn(&p.closeBtn, icons.X, s.tr.T("lh_close"), false, "", false) {
 		p.closeReq = true
 	}
 	off := s.historyReason() != ""

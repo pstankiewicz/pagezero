@@ -953,7 +953,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 			s.findSelectAll()
 		}
 	}
-	if s.barStop(gtx, b.hits[0], pl.close, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("a11y_find_close")}) {
+	if s.ownClose() && s.barStop(gtx, b.hits[0], pl.close, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("a11y_find_close")}) {
 		s.closeFind()
 		return layout.Dimensions{Size: size}
 	}

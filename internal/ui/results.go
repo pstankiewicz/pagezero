@@ -41,6 +41,9 @@ type resultTabs struct {
 	rects       [resultKinds]image.Rectangle
 	tabH        int // the height of the tab row; 0 with fewer than two tabs
 	yOff        int // the area's offset in the stack of bottom panels
+	// inTabs is set while the active panel is drawn under the tab row: the
+	// tab's close button stands for the panel's own, which is not drawn.
+	inTabs bool
 }
 
 // resultTabMin is how many open result panels bring up the tab row. One
@@ -112,6 +115,10 @@ func (s *state) syncResults() {
 		r.active = r.order[len(r.order)-1]
 	}
 }
+
+// ownClose says a result panel draws its own close button: it is not shown
+// as a tab, whose close button would say the same.
+func (s *state) ownClose() bool { return !s.res.inTabs }
 
 // focusResult moves the keyboard into the result panel k.
 func (s *state) focusResult(k resultKind) {
@@ -215,6 +222,8 @@ func (s *state) layoutResults(gtx layout.Context, yOff int) layout.Dimensions {
 	g.Constraints.Max.Y = max(gtx.Constraints.Max.Y-r.tabH, 0)
 	yOff += r.tabH
 	var d layout.Dimensions
+	r.inTabs = r.tabH > 0
+	defer func() { r.inTabs = false }()
 	func() {
 		defer op.Offset(image.Pt(0, r.tabH)).Push(gtx.Ops).Pop()
 		switch r.active {

@@ -340,7 +340,7 @@ func (s *state) layoutRefs(gtx layout.Context) layout.Dimensions {
 	btnW := r.headerH - gtx.Dp(4)
 	label(pad, 0, size.X-btnW-2*pad, r.title, (st.Kinds[syntax.Plain]))
 	cb := image.Rect(size.X-btnW-gtx.Dp(4), gtx.Dp(2), size.X-gtx.Dp(4), gtx.Dp(2)+btnW)
-	if s.btn(gtx, &r.closeBtn, cb, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("refs_close")}) {
+	if s.ownClose() && s.btn(gtx, &r.closeBtn, cb, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("refs_close")}) {
 		r.closeReq = true
 	}
 

@@ -661,7 +661,7 @@ func (s *state) layoutBookmarks(gtx layout.Context) layout.Dimensions {
 		x -= bs + gtx.Dp(2)
 		return s.btn(gtx, st, r, btnSpec{icon: ic, variant: kit.Ghost, size: kit.Small, tip: tip, off: off, cmd: cmd})
 	}
-	if btn(&p.closeBtn, icons.X, s.tr.T("bm_close"), false, "") {
+	if s.ownClose() && btn(&p.closeBtn, icons.X, s.tr.T("bm_close"), false, "") {
 		p.closeReq = true
 	}
 	none := len(p.list) == 0
