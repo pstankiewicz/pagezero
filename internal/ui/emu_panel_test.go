@@ -260,3 +260,57 @@ func TestEmuF12LeavesTheScreen(t *testing.T) {
 		t.Fatal("no F12 filter")
 	}
 }
+
+// F12 on the focused screen goes through the real router: the window's own
+// F12 binding (Go to Definition) must not take it, the editor gets the
+// keyboard, and the next key reaches the editor and not the C64.
+func TestEmuF12ReturnsTheKeyboardThroughTheRouter(t *testing.T) {
+	h := ringHarness(t)
+	s, u := h.s, &h.s.emu
+	s.focus = true
+	h.frame()
+	h.typeText("y")
+	if !strings.Contains(h.text(), "y") {
+		t.Fatal("the harness editor takes no text")
+	}
+	u.visible = true
+	u.pane.focusReq = true
+	s.focus = false
+	for range 4 {
+		h.frame()
+	}
+	if !h.router.Source().Focused(&u.tag) {
+		t.Fatal("the screen did not get the keyboard")
+	}
+	h.press(key.NameF12, 0)
+	for range 3 {
+		h.frame()
+	}
+	if h.router.Source().Focused(&u.tag) {
+		t.Fatal("the screen still has the keyboard after F12")
+	}
+	if s.focus {
+		t.Fatal("the editor's focus request was not served")
+	}
+	// Shift+F12 on the screen leaves it too.
+	u.pane.focusReq = true
+	for range 3 {
+		h.frame()
+	}
+	h.press(key.NameF12, key.ModShift)
+	for range 3 {
+		h.frame()
+	}
+	if h.router.Source().Focused(&u.tag) {
+		t.Fatal("Shift+F12 did not leave the screen")
+	}
+	// A key now goes to the editor, not to the C64.
+	before := s.ed.Buf.Version()
+	h.typeText("x")
+	if s.ed.Buf.Version() == before {
+		t.Fatal("typing after F12 did not reach the editor")
+	}
+	if u.count != [8][8]int8{} {
+		t.Fatalf("a key reached the C64: %v", u.count)
+	}
+}

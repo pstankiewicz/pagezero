@@ -673,6 +673,25 @@ func (s *state) emuLeaveFocus() {
 	s.touch()
 }
 
+// withoutEmuLeaveKey drops F12 from the window's key filters while the
+// emulator screen has the keyboard. Key events go to the first handler whose
+// filter matches and the window reads before the panel is laid out, so the
+// window's F12 (Go to Definition, References) would take the key that gives
+// the keyboard back.
+func (s *state) withoutEmuLeaveKey(gtx layout.Context, fs []event.Filter) []event.Filter {
+	if !s.emu.visible || !gtx.Source.Focused(&s.emu.tag) {
+		return fs
+	}
+	out := make([]event.Filter, 0, len(fs))
+	for _, f := range fs {
+		if kf, ok := f.(key.Filter); ok && kf.Name == emuLeave {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
 // emuKeyMods are the modifiers a C64 key may come with: Shift and Ctrl
 // (SHIFT and C=). Cmd and Alt never go to the C64, so the IDE keeps them.
 const emuKeyMods = key.ModShift | key.ModCtrl
@@ -810,6 +829,12 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 	closeLbl := s.tr.T("emu_close")
 	rx := size.X - gtx.Dp(6) - (utf8.RuneCountInString(closeLbl)+2)*pu.cw
 	p.button("close", rx, top, closeLbl, false, s.emuHide)
+	if pu.hasFocus {
+		// The way back to the editor that needs no key.
+		backLbl := s.tr.T("emu_back")
+		rx -= (utf8.RuneCountInString(backLbl) + 3) * pu.cw
+		p.button("back", rx, top, backLbl, false, s.emuLeaveFocus)
+	}
 	if msg := s.emuStateText(); msg != "" {
 		nx := x + pu.cw
 		p.text(nx, top+1, max(rx-nx-pu.cw, 0), msg, tok().TextSecondary)

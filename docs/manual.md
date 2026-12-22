@@ -992,8 +992,8 @@ runs while it is paused or hidden. Sound goes through reSIDfp (a 6581) to the
 system's output when `[emulator] sound` is on.
 
 The keyboard. The screen takes the keyboard only while it has the focus:
-click it (opening the panel by a command focuses it too). F12 or a click
-outside gives the keyboard back; F12 never reaches the C64 (Esc is RUN/STOP and
+click it (opening the panel by a command focuses it too). F12, the Back to editor
+button of the panel or a click outside gives the keyboard back; F12 never reaches the C64 (Esc is RUN/STOP and
 Tab is CTRL there). Cmd shortcuts on a Mac and Alt keys always stay with
 the IDE; Ctrl is the C64's C= key while the screen has the focus. The keys
 are mapped by position, as on a US keyboard:
