@@ -73,6 +73,10 @@ type exWin struct {
 	showSrc bool
 	preview []string // wrapped lines of the preview
 	prevKey string
+	mdRows  []encRow // the README as markdown rows, for mdKey, mdW and mdPx
+	mdKey   string
+	mdW     int
+	mdPx    float32
 	focus   bool
 	tmps    []string // temp projects made by Run, removed on a later run
 	pics    map[string]*exPic
@@ -268,6 +272,34 @@ func (s *state) exPreviewLines() []string {
 		}
 	}
 	return w.preview
+}
+
+// exReadmeMarkdown turns the lines of an example's README into text for
+// mdRows: the first heading is dropped (the title is above it already), other
+// headings become bold lines, and en-dash and star list marks become dashes.
+func exReadmeMarkdown(lines []string) string {
+	var b strings.Builder
+	first := true
+	for _, l := range lines {
+		l = strings.TrimRight(l, "\r")
+		if h := strings.TrimLeft(l, "#"); h != l && strings.HasPrefix(h, " ") {
+			if first && strings.HasPrefix(l, "# ") {
+				first = false
+				continue
+			}
+			l = "**" + strings.TrimSpace(h)
+		}
+		if strings.TrimSpace(l) != "" {
+			first = false
+		}
+		switch {
+		case strings.HasPrefix(l, "– "), strings.HasPrefix(l, "* "):
+			l = "- " + l[strings.IndexByte(l, ' ')+1:]
+		}
+		b.WriteString(l)
+		b.WriteByte('\n')
+	}
+	return b.String()
 }
 
 // exPicture returns the screenshot of an example, decoded once. ok is false
@@ -686,24 +718,31 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		py += gap
 		py += s.exShot(gtx, e, image.Pt(px, py), pw, min(gtx.Dp(exShotH), (bottom-py)/2)) + gap
 		lh := s.textH(gtx, smallSp)
-		// The README is prose: each line wraps by its measured width.
-	preview:
-		for i, l := range s.exPreviewLines() {
-			if i >= exPreviewLines {
-				break
+		lines := s.exPreviewLines()
+		if !w.showSrc {
+			// The README is markdown, drawn like the help panel's text.
+			if w.mdKey != w.prevKey || w.mdW != pw || w.mdPx != gtx.Metric.PxPerSp {
+				w.mdRows = s.mdRows(gtx, exReadmeMarkdown(lines), pw, 200)
+				w.mdKey, w.mdW, w.mdPx = w.prevKey, pw, gtx.Metric.PxPerSp
 			}
-			wrapped := []string{l}
-			if !w.showSrc { // source code keeps its lines and indent
-				wrapped = s.wrapW(gtx, l, smallSp, pw, 4)
-				if strings.TrimSpace(l) == "" {
-					wrapped = []string{""}
+			lh = gtx.Dp(proseLineDp)
+			for _, row := range w.mdRows {
+				if py+lh > bottom {
+					break
 				}
+				s.drawProseRow(gtx, px, py, pw, lh, row, tok().Text)
+				py += lh
 			}
-			for _, wl := range wrapped {
+		} else {
+		preview:
+			for i, l := range lines {
+				if i >= exPreviewLines {
+					break
+				}
 				if py+lh > bottom {
 					break preview
 				}
-				s.drawText(gtx, image.Pt(px, py), wl, smallSp, tok().Text, pw)
+				s.drawText(gtx, image.Pt(px, py), l, smallSp, tok().Text, pw)
 				py += lh
 			}
 		}
