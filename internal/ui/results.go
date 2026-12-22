@@ -275,7 +275,7 @@ func (s *state) layoutResultTabs(gtx layout.Context, width int) {
 		switch {
 		case on:
 			kit.FillRRect(gtx.Ops, rect, gtx.Dp(theme.RadiusButton-2), t.Selection)
-			fg = t.Text
+			fg = t.OnSelection(t.Text)
 		case st.hover:
 			kit.FillRRect(gtx.Ops, rect, gtx.Dp(theme.RadiusButton-2), t.Hover)
 			fg = t.Text
