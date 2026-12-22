@@ -78,6 +78,8 @@ type emuUI struct {
 	driveNote    bool   // the KERNAL's LOAD and SAVE are not known: drive 8 is off
 	mountName    string // what drive 8 serves, for the info line
 	mountDir     string // the folder when drive 8 serves a folder
+	imgSaves     uint64 // Session.ImageSaves as last shown
+	imgErr       error  // Session.ImageError as last shown
 	info         string
 }
 
@@ -411,6 +413,7 @@ func (s *state) emuPollNotes() {
 	if !u.noSound && u.sess.SoundErr() != nil {
 		u.noSound, changed = true, true
 	}
+	s.emuPollImage()
 	if !u.driveChecked {
 		if v := u.driveOff.Load(); v != 0 {
 			u.driveChecked = true
@@ -424,6 +427,40 @@ func (s *state) emuPollNotes() {
 		s.emuRefreshInfo()
 		s.touch()
 	}
+}
+
+// emuPollImage says when a SAVE reached the mounted disk image file (once per
+// change) or could not be written. BASIC has already printed its error then
+// and the image is as it was.
+func (s *state) emuPollImage() {
+	u := &s.emu
+	if n := u.sess.ImageSaves(); n != u.imgSaves {
+		u.imgSaves = n
+		if n > 0 {
+			s.status = s.tr.TF("emu_image_saved", map[string]any{"Name": u.mountName})
+			s.touch()
+		}
+	}
+	err := u.sess.ImageError()
+	if err == u.imgErr {
+		return
+	}
+	u.imgErr = err
+	if err == nil {
+		return
+	}
+	args := map[string]any{"Name": u.mountName}
+	switch {
+	case errors.Is(err, emu.ErrImageReadOnly):
+		s.status = s.tr.TF("emu_image_read_only", args)
+	case errors.Is(err, emu.ErrImageGone):
+		s.status = s.tr.TF("emu_image_gone", args)
+	default:
+		args["Detail"] = strings.TrimPrefix(err.Error(), emu.ErrImageWrite.Error()+": ")
+		s.status = s.tr.TF("emu_image_write_failed", args)
+	}
+	s.notify(notice{kind: toastError, key: "emu_image", text: s.status})
+	s.touch()
 }
 
 // emuRefreshInfo rebuilds the line under the screen: what the user should
@@ -755,6 +792,7 @@ func (s *state) emuROMsChanged() string {
 		u.noSound, u.romNotes, u.driveNote, u.driveChecked = false, nil, false, false
 		u.driveOff.Store(0)
 		u.mountName, u.mountDir = "", ""
+		u.imgSaves, u.imgErr = 0, nil
 		s.emuRefreshInfo()
 		if u.visible {
 			s.emuStart(nil)
