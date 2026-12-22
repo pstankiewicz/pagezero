@@ -65,6 +65,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Built-in snippet titles (loop, irq, for) follow the UI language in the completion list and Insert Snippet.
 - The diff in Git history and Local history uses the monospace font, so `--` and `-0,0` read correctly.
 - Disk block map: the legend swatches have an outline, so the white "selected file" swatch shows on a light panel.
+- Problems panel: the title, counts, Tests only check box and X sit on one centre line.
 
 ## [1.7.0] - 2026-12-22
 
