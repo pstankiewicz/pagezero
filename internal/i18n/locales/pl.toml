@@ -75,6 +75,7 @@ status_vice_start_exited = "VICE zakończył działanie podczas uruchamiania: �
 status_vice_start_not_run = "Nie udało się uruchomić VICE: „{{.Detail}}”. Sprawdź program VICE w oknie Narzędzia (Narzędzia > Narzędzia i emulatory)."
 status_vice_start_port = "VICE nie dostał wolnego portu monitora: inny program zajmował go przy każdej próbie. Uruchom ponownie."
 status_vice_start_busy = "Poprzedni emulator wciąż się zamyka. Uruchom ponownie za chwilę."
+status_vice_start_other = "Nie udało się uruchomić VICE: „{{.Detail}}” (szczegóły w Problemach)"
 status_no_vice = "Emulator VICE nie jest skonfigurowany. Zainstaluj go lub wskaż w oknie Narzędzia (Narzędzia > Narzędzia i emulatory)."
 status_not_c64 = "{{.Name}} to BASIC maszyny {{.Machine}}; ten projekt jest na {{.Project}}, więc program tu nie ruszy. Żeby go uruchomić, zrób projekt na {{.Machine}} (machine w pagezero.toml)."
 status_c64_only_dialect = "{{.Name}} to rozszerzenie C64; ten projekt jest na {{.Machine}}."

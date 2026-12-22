@@ -80,6 +80,7 @@ func (h *harness) ensureFlush() {
 		s.settingsFlush(5 * time.Second)
 		s.settleBg()
 		s.histFlush(5 * time.Second)
+		s.shutdown()
 	})
 }
 

@@ -126,11 +126,11 @@ func main() {
 		v.run(step{name: name, env: env, crossCgo: goos != "", args: []string{"go", "vet", "./..."}, timeout: 15 * time.Minute})
 	}
 	v.run(step{name: "test", args: []string{"go", "test", "-json", "-count=1", "-p", "1", "-timeout", pkgTimeout, "./..."}, testing: true, timeout: 75 * time.Minute})
-	v.run(step{name: "test gioui", dir: "third_party/gioui.org", args: []string{"go", "test", "-json", "-count=1", "-p", "1", "./app/", "./io/..."}, testing: true, timeout: 20 * time.Minute})
+	v.run(step{name: "test gioui", dir: "third_party/gioui.org", args: []string{"go", "test", "-json", "-count=1", "-p", "1", "-timeout", pkgTimeout, "./app/", "./io/..."}, testing: true, timeout: 20 * time.Minute})
 
 	if !*quick {
 		if *race {
-			args := append([]string{"go", "test", "-json", "-race", "-count=1", "-p", "1"}, splitList(raceList(*racePkgs))...)
+			args := append([]string{"go", "test", "-json", "-race", "-count=1", "-p", "1", "-timeout", pkgTimeout}, splitList(raceList(*racePkgs))...)
 			v.run(step{name: "race", args: args, testing: true, timeout: 60 * time.Minute})
 		}
 		if *bench {

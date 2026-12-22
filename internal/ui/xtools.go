@@ -93,6 +93,10 @@ type xtUI struct {
 	cancel context.CancelFunc
 	ch     chan func()
 	chOnce sync.Once
+	// done is closed at shutdown, so a check that finishes after the window
+	// is gone does not wait forever for a frame to take its result.
+	done     chan struct{}
+	doneOnce sync.Once
 
 	// The outside world; tests replace these.
 	check    func(context.Context, extools.Tool, extools.Env) extools.State
@@ -130,6 +134,7 @@ func (s *state) xtInit() *xtUI {
 	x := &s.xt
 	x.chOnce.Do(func() {
 		x.ch = make(chan func(), 16)
+		x.done = make(chan struct{})
 		if x.check == nil {
 			x.check = extools.Check
 		}
@@ -157,7 +162,11 @@ func (s *state) xtInit() *xtUI {
 // post runs f on the UI goroutine at the next frame.
 func (s *state) xtPost(f func()) {
 	x := &s.xt
-	x.ch <- f
+	select {
+	case x.ch <- f:
+	case <-x.done:
+		return
+	}
 	if s.wake != nil {
 		s.wake()
 	}

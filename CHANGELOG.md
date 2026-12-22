@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- VICE start-up errors that had no sentence of their own now read as a translated message with the first line of the error quoted in it, like the other start-up failures (timeout, quit while starting, port taken).
 - Music panel: tabs, action buttons, tune rows, effect parameter rows and effect names have roles, labels and a selected state for screen readers. The focused panel has a visible ring. Closing the panel with Escape while the Effects bank is unsaved says so in the status line (the edits are kept).
 - Local history: a version recovered from its file after the index was lost keeps its Binary mark and is labelled "Recovered". An index that is only unreadable for a moment (too many open files) is retried and no longer set aside as damaged.
 - The missing-VICE bar has a screen reader label. When there is no settings folder, a Run that finds no VICE says that settings cannot be saved.

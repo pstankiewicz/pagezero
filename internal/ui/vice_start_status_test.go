@@ -32,10 +32,11 @@ func TestVICEStartStatusTexts(t *testing.T) {
 			{ide.Status{Kind: ide.KindCrashed, Err: &vice.StartError{Kind: vice.StartNotRun, Detail: "permission denied", Err: fmt.Errorf("vice: start x: %w", fs.ErrPermission)}}, "VICE"},
 			{ide.Status{Kind: ide.KindCrashed, Err: &vice.StartError{Kind: vice.StartPortTaken, Err: raw}}, "VICE"},
 			{ide.Status{Kind: ide.KindCrashed, Err: fmt.Errorf("x: %w", vice.ErrAlreadyRunning)}, ""},
+			{ide.Status{Kind: ide.KindCrashed, Err: &vice.StartError{Kind: vice.StartOther, Err: errors.New("vice: odd failure")}}, "vice: odd failure"},
 			{ide.Status{Kind: ide.KindError, Err: ide.ErrVICEMonitorLost}, "VICE"},
 		} {
 			got := s.describe(c.st)
-			if !strings.Contains(got, c.want) || strings.Contains(got, "binmon") || strings.Contains(got, "vice:") ||
+			if !strings.Contains(got, c.want) || strings.Contains(got, "binmon") || (c.want != "vice: odd failure" && strings.Contains(got, "vice:")) ||
 				strings.Contains(got, "status_") || strings.Contains(got, "already running") || strings.Contains(got, "was lost; VICE") {
 				t.Errorf("%s %+v: %q", tag, c.st, got)
 			}
