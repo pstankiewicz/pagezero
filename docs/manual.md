@@ -1009,7 +1009,10 @@ never reaches the C64 (Esc is RUN/STOP and Tab is CTRL there). The IDE keeps
 its Cmd shortcuts on a Mac and its Ctrl shortcuts on Windows and Linux (Ctrl+S
 saves even then). The C64's C= key is Ctrl on a Mac and Alt on Windows and
 Linux (the left or the right one), because Ctrl is the IDE's shortcut key
-there; Alt+1 to Alt+8 type the colours then, as C=+1 to C=+8 do on a C64. The
+there; Alt+1 to Alt+8 type the colours then, as C=+1 to C=+8 do on a C64. So on
+Windows and Linux every Alt chord goes to the C64 while its screen has the
+keyboard, Alt+Shift+- (Build and Run in Built-in Emulator) included. To use that
+shortcut, press F12 first to leave the screen, or use the Build menu. The
 keys are mapped by position, as on a US keyboard:
 
 - Letters, digits, Space, Return (RETURN), Backspace (DEL), Shift (SHIFT).
