@@ -165,6 +165,32 @@ debugging, VIC lines, drive debugging.
   onboarding utility: it writes its program through the monitor (`s`) and
   starts it with `g`.
 
+## When the IDE dies
+
+xmega65 and x16emu end with the IDE in these cases (audit 52, A52-R1):
+
+- Normal exit, Cmd+Q, SIGINT, SIGTERM, SIGHUP: the IDE stops every
+  emulator it started (`xmega65.Shutdown`, `x16emu.Shutdown`).
+- Windows, any end of the IDE (a crash or a hard kill too): both join the
+  job object VICE is in (`internal/procjob`, kill on close), so Windows ends
+  them. This also closes Xemu's network monitor port, which is open on all
+  interfaces there, together with the IDE.
+- Linux: the parent-death signal (SIGKILL) ends them.
+- macOS, a hard kill or a crash of the IDE: nothing ties a child to its
+  parent. The next start of PageZero ends a left-over xmega65 of a MEGA65
+  debug run (`vice.ReapOrphans`), only when its parent is process 1 and its
+  command line is PageZero's: the program is named `xmega65` (or
+  `xemu-xmega65`), its options start with `-besure`, and `-uartmon` names
+  the socket `mon` in PageZero's private `pzm65-<digits>` folder. A user's
+  own Xemu never has that socket and is never touched.
+
+Not covered on macOS: a plain MEGA65 run (Run, no debugger) and x16emu. Their
+command lines carry nothing that only PageZero puts there (the program path
+and the usual options), so an orphan cannot be told from an emulator the
+user started; such an emulator stays open until the user closes it. Adding
+a marker would mean a new option on their command lines, which is not done
+here.
+
 ## The Open-ROMs profile
 
 Measured on Xemu `e2a668f` (December 2026). An earlier reading, that the

@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -339,4 +340,25 @@ func FuzzReadLine(f *testing.F) {
 			}
 		}
 	})
+}
+
+// The orphan reaper of package vice (reap.go) recognises a MEGA65 debug run
+// left by a dead IDE by its socket: "mon" in a folder "pzm65-" and digits.
+// Keep the two in step (audit 52, A52-R1).
+func TestTransportSocketMarker(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows uses a port")
+	}
+	tr, err := NewTransport(runtime.GOOS, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.Cleanup()
+	if filepath.Base(tr.Path) != "mon" || !strings.HasPrefix(tr.Path, "/") {
+		t.Fatalf("path %q", tr.Path)
+	}
+	d, ok := strings.CutPrefix(filepath.Base(tr.Dir), "pzm65-")
+	if !ok || d == "" || strings.Trim(d, "0123456789") != "" || len(d) > 20 {
+		t.Fatalf("folder %q", tr.Dir)
+	}
 }

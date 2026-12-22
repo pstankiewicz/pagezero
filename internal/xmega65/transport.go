@@ -20,7 +20,8 @@ import (
 // 127.0.0.1 only (2026-12-10), for Windows only and only with a warning
 // before every debug start (see docs/mega65-debug.md and NetworkExposed).
 // The port is a random free high port picked for each session, PageZero
-// connects to 127.0.0.1 only, and xmega65 is closed when debugging ends.
+// connects to 127.0.0.1 only, and xmega65 is closed when debugging ends; on
+// Windows it is in the IDE's job object, so it also ends when the IDE dies.
 type Transport struct {
 	// Unix is set for the Unix socket form: Path is the socket, Dir the
 	// private folder it is in (removed by Cleanup).

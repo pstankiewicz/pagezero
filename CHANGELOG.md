@@ -41,6 +41,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- xmega65 and x16emu now close with PageZero on Windows even when PageZero crashes or is killed, like VICE. On macOS the next PageZero start closes an xmega65 left by a MEGA65 debug session; a plain MEGA65 run and x16emu cannot be told from your own emulators there and are left alone.
 - Quitting PageZero while VICE is still starting no longer leaves VICE running: the start is cancelled and the emulator closed before PageZero ends.
 - When the connection to VICE's monitor breaks while VICE runs on, PageZero closes VICE and says so, instead of showing "Running" while every debugger action fails. Stop no longer waits seconds for a VICE it cannot reach.
 - Run right after Stop of a VICE that hangs waits for the old VICE to close instead of failing with "an emulator session is already running".
