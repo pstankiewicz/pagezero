@@ -6415,14 +6415,16 @@ visible part with scroll borders). The `Map size` field takes a size such as
 Buttons: Hires, Multicolour or ECM mode; the colouring method (one colour,
 per tile, per character; in versions 1-4 per tile cell), and the colours in
 the palette row for it; `+ Char`, `- Char`, `+ Tile`, `- Tile`; map width and
-height; `Fill map` (with the selected tile); and `CTM vN`, which tries the
+height (`Map width`, `Map height`); `Fill map` (with the selected tile); and
+`CTM version N`, which tries the
 next file version that can hold the project (a version that cannot says why,
 for example "versions 1-4 have 8-bit map cells"). The map has tools: Paint,
 Rect (drag a rectangle to fill), Flood, and Select (drag to select cells;
 `Copy` and `Paste` take the selection, or the whole map, and paste at the
 selection or the top left of the view). Under the tile are its name, its tag
 (a byte for your game code) and the material of the selected character.
-Zoom buttons for the sheet, the tile and the map. Every edit, including adding
+The `Zoom` steppers (Sheet, Tile, Map) set the zoom of the sheet, the tile editor and the map.
+Every control of the bar has a tooltip that says what it does (hover over a stepper's + or -). Every edit, including adding
 and removing characters and tiles and resizing the map, is one undo step.
 
 `Tools > Export Tiles as .bin Files...` writes raw data for your own code:
@@ -7241,10 +7243,16 @@ block used by no file; click a sector to select its file), and a toolbar.
   directory; Separator adds a line made of a closed `DEL` entry without blocks
   (dashes, a graphic line or a name of your own); Delete frees the blocks.
 - Disk name and ID change the header.
-- The buttons are in groups with a line between them: the selected entry
-  (Open, Records, Back), files (Import, Export, Rename, Delete, Undo, Redo,
-  Save), order (Move up and down, Separator), disk (New, Disk name, ID, Type,
-  Lock) and Run. A tape image shows only the buttons that apply to it.
+- The buttons are in groups with a line between them: Run (Run, Run disk),
+  the selected entry (Open, Records, Back), files (Import, Export, Rename,
+  Delete, Undo, Redo, Save), order (Move up and down, Separator) and disk
+  (New, Disk name, Disk ID, File type, Lock file). Each has an icon, and its
+  tooltip says what it does, with its key, or why it is off. When the row is
+  too narrow the labels go and only the icons stay (Run and Run disk keep
+  theirs), then the row wraps. A tape image shows only the buttons that apply
+  to it. Over the block map a key names the colours: free, files, the
+  selected file (white) and the directory with the BAM; the header says that
+  `<` after a type marks a locked file and `del` a separator.
 - Run starts the selected closed PRG in VICE: the whole image is autostarted
   with that file chosen, so the program can load the other files of the disk.
   Run disk (also in the context menu) autostarts the image, which loads its
