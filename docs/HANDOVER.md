@@ -32,7 +32,8 @@ first. User-facing facts are in the [manual](manual.md) and the
   (`docs/audit/audit44-*.md` to `audit54-*.md`) and a regression-only gate
   audit (`docs/audit/audit55-regression.md`). Open after 1.6.0: R55-P1
   (partial staging of a new or deleted file fails with a misleading message),
-  the R55 proposals, MEGA65 `-prg` with a comma (Xemu syntax unconfirmed).
+  the R55 proposals. (MEGA65 `-prg` with a comma needs no work: Xemu does not
+  split the value.)
 - **1.5.0 is released 2026-12-19**, built from `f27-int` (prepared on
   `f61-release`). `baseVersion`
   in `tools/release/util.go` is `1.5.0` and `CHANGELOG.md` has the

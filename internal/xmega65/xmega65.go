@@ -76,6 +76,11 @@ func Args(cfg Config) ([]string, error) {
 	} else {
 		args = append(args, "-rom", cfg.ROM)
 	}
+	// The whole value is one string: Xemu's -prg is not split on ',' (see
+	// configdb.c and inject.c in github.com/lgblgblgb/xemu, where it goes to
+	// inject_register_prg and xemu_load_file as is), unlike x16emu's
+	// "-prg <file>[,<addr>]". A comma in the path needs no workaround; the
+	// load address is the PRG's own two-byte header.
 	args = append(args, "-prg", cfg.PRG)
 	if cfg.Mute {
 		args = append(args, "-nosound")
