@@ -64,6 +64,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Hovering the address and cycle columns of a line without code now explains the columns.
 - Built-in snippet titles (loop, irq, for) follow the UI language in the completion list and Insert Snippet.
 - The diff in Git history and Local history uses the monospace font, so `--` and `-0,0` read correctly.
+- Disk block map: the legend swatches have an outline, so the white "selected file" swatch shows on a light panel.
 
 ## [1.7.0] - 2026-12-22
 
