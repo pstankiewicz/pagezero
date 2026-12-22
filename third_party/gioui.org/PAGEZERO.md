@@ -73,7 +73,7 @@ key no longer leaves the old node linked. The diff is
 to `doCommandBySelector` (which clears `cmdKeys`) used to be dropped, because
 the loop returned for every Command key. It is delivered now. With
 `PAGEZERO_KEYLOG=1` each key down, key up and `doCommandBySelector` call is
-written to stderr (characters, modifiers, path), at most 400 lines. The diff
+written to stderr (modifiers, path and the characters only when Ctrl, Cmd or Alt is held or the key is not printable; plain typing logs `<char>`), at most 400 lines. The diff
 is `pagezero-macos-cmdkeys.patch` (apply after `pagezero-macos-keyrepeat.patch`).
 
 ## Why

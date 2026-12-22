@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -417,5 +418,41 @@ func TestEmuRunKeyReachesItsCommand(t *testing.T) {
 	h.press(bs[0].Name, bs[0].Modifiers)
 	if n != 1 {
 		t.Fatalf("the command ran %d times for %s", n, h.s.keymap.Format(bs[0].Name, bs[0].Modifiers))
+	}
+}
+
+// The status line says how to leave the C64 screen while it has the keyboard,
+// and never hides a real message (audit 59, R59-R4).
+func TestEmuKeysHintInStatusLine(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.frame()
+	k := bytes.Repeat([]byte{0xEA}, c64emu.KernalSize) // not a real ROM: only runs NOPs
+	set, err := c64emu.NewROMSet(k, make([]byte, c64emu.BasicSize), make([]byte, c64emu.ChargenSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := emu.NewSession(emu.Config{ROMs: set}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(sess.Close)
+	u := &h.s.emu
+	u.sess, u.visible = sess, true
+	sess.SetPaused(false)
+	u.pane.hasFocus = false
+	if got := h.s.emuKeysHint(""); got != "" {
+		t.Errorf("hint without the keyboard: %q", got)
+	}
+	u.pane.hasFocus = true
+	want := h.s.tr.T("emu_has_keys")
+	if got := h.s.emuKeysHint(""); got != want {
+		t.Errorf("hint %q, want %q", got, want)
+	}
+	if got := h.s.emuKeysHint("Saved"); got != "Saved" {
+		t.Errorf("a message was replaced: %q", got)
+	}
+	u.visible = false
+	if got := h.s.emuKeysHint(""); got != "" {
+		t.Errorf("hint with the panel hidden: %q", got)
 	}
 }

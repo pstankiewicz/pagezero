@@ -1,94 +1,6 @@
-diff --git a/app/os_macos.go b/app/os_macos.go
-index 4b651c74..140bcc4d 100644
---- a/app/os_macos.go
-+++ b/app/os_macos.go
-@@ -648,6 +648,18 @@ func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double,
- 			C.interpretKeyEvents(w.view, event)
- 		}
- 	}
-+	// PageZero: a Command key that the input method did not hand to
-+	// doCommandBySelector (it clears cmdKeys when it does) was lost: the
-+	// loop below returned for it. Such a key is delivered here.
-+	cmdUnhandled := bool(keyDown) && kmods.Contain(key.ModCommand) && w.cmdKeys.eventStr != ""
-+	if keyDown {
-+		keyLogf("keyDown chars=%q mods=%v viaDoCommand=%v", str, kmods, !cmdUnhandled)
-+		if cmdUnhandled {
-+			w.cmdKeys = cmdKeys{}
-+		}
-+	} else {
-+		keyLogf("keyUp chars=%q mods=%v", str, kmods)
-+	}
- 	for _, k := range str {
- 		if n, ok := convertKey(k); ok {
- 			ke := key.Event{
-@@ -657,7 +669,7 @@ func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double,
- 			}
- 			if keyDown {
- 				w.keysDown[ke.Name] = struct{}{}
--				if _, isCmd := convertCommandKey(k); isCmd || kmods.Contain(key.ModCommand) {
-+				if _, isCmd := convertCommandKey(k); (isCmd || kmods.Contain(key.ModCommand)) && !cmdUnhandled {
- 					// doCommandBySelector already processed the event.
- 					return
- 				}
-@@ -693,6 +705,7 @@ func gio_onCommandBySelector(h C.uintptr_t) C.bool {
- 		}
- 		handled = w.processEvent(ke) || handled
- 	}
-+	keyLogf("doCommandBySelector chars=%q mods=%v handled=%v", ev.eventStr, ev.eventMods, handled)
- 	return C.bool(handled)
- }
- 
-diff --git a/app/keylog.go b/app/keylog.go
-new file mode 100644
-index 00000000..382fba4f
---- /dev/null
-+++ b/app/keylog.go
-@@ -0,0 +1,42 @@
-+// SPDX-License-Identifier: Unlicense OR MIT
-+
-+package app
-+
-+import (
-+	"fmt"
-+	"os"
-+	"sync"
-+)
-+
-+// PageZero: PAGEZERO_KEYLOG=1 writes what the system hands the window for
-+// each key (the characters, the modifiers and the path the key took) to
-+// stderr, so a key that does nothing can be reported with real data. Off by
-+// default; it stops after keyLogMax lines so it cannot fill a log.
-+const keyLogMax = 400
-+
-+var keyLog = struct {
-+	mu   sync.Mutex
-+	on   bool
-+	n    int
-+	w    func(string)
-+	once sync.Once
-+}{w: func(s string) { fmt.Fprint(os.Stderr, s) }}
-+
-+// keyLogf logs one line when PAGEZERO_KEYLOG is set to 1.
-+func keyLogf(format string, args ...any) {
-+	keyLog.once.Do(func() { keyLog.on = os.Getenv("PAGEZERO_KEYLOG") == "1" })
-+	if !keyLog.on {
-+		return
-+	}
-+	keyLog.mu.Lock()
-+	defer keyLog.mu.Unlock()
-+	if keyLog.n >= keyLogMax {
-+		return
-+	}
-+	keyLog.n++
-+	line := fmt.Sprintf("pagezero keylog: "+format+"\n", args...)
-+	if keyLog.n == keyLogMax {
-+		line += "pagezero keylog: limit reached, no more lines\n"
-+	}
-+	keyLog.w(line)
-+}
 diff --git a/app/cmdkeys_macos_test.go b/app/cmdkeys_macos_test.go
 new file mode 100644
-index 00000000..4e591b31
+index 0000000..4e591b3
 --- /dev/null
 +++ b/app/cmdkeys_macos_test.go
 @@ -0,0 +1,31 @@
@@ -123,3 +35,115 @@ index 00000000..4e591b31
 +		}
 +	}
 +}
+diff --git a/app/keylog.go b/app/keylog.go
+new file mode 100644
+index 0000000..48c6dbd
+--- /dev/null
++++ b/app/keylog.go
+@@ -0,0 +1,66 @@
++// SPDX-License-Identifier: Unlicense OR MIT
++
++package app
++
++import (
++	"fmt"
++	"os"
++	"sync"
++	"unicode"
++
++	"gioui.org/io/key"
++)
++
++// PageZero: PAGEZERO_KEYLOG=1 writes what the system hands the window for
++// each key (the characters, the modifiers and the path the key took) to
++// stderr, so a key that does nothing can be reported with real data. Off by
++// default; it stops after keyLogMax lines so it cannot fill a log. Plain
++// printable characters are never written (see keyLogChars), so a log sent
++// after typing a password does not contain it.
++const keyLogMax = 400
++
++var keyLog = struct {
++	mu   sync.Mutex
++	on   bool
++	n    int
++	w    func(string)
++	once sync.Once
++}{w: func(s string) { fmt.Fprint(os.Stderr, s) }}
++
++// keyLogf logs one line when PAGEZERO_KEYLOG is set to 1.
++func keyLogf(format string, args ...any) {
++	keyLog.once.Do(func() { keyLog.on = os.Getenv("PAGEZERO_KEYLOG") == "1" })
++	if !keyLog.on {
++		return
++	}
++	keyLog.mu.Lock()
++	defer keyLog.mu.Unlock()
++	if keyLog.n >= keyLogMax {
++		return
++	}
++	keyLog.n++
++	line := fmt.Sprintf("pagezero keylog: "+format+"\n", args...)
++	if keyLog.n == keyLogMax {
++		line += "pagezero keylog: limit reached, no more lines\n"
++	}
++	keyLog.w(line)
++}
++
++// keyLogChars returns what a key log line may say about the characters of a
++// key: the characters themselves when a shortcut modifier (Ctrl, Cmd, Alt) is
++// held or when any of them is not printable (named and function keys), and
++// "<char>" for plain typing, which may be a password.
++func keyLogChars(s string, mods key.Modifiers) string {
++	if s == "" {
++		return ""
++	}
++	if mods.Contain(key.ModCtrl) || mods.Contain(key.ModCommand) || mods.Contain(key.ModAlt) {
++		return fmt.Sprintf("%q", s)
++	}
++	for _, r := range s {
++		if !unicode.IsPrint(r) {
++			return fmt.Sprintf("%q", s)
++		}
++	}
++	return "<char>"
++}
+diff --git a/app/os_macos.go b/app/os_macos.go
+index 4b651c7..dd365c5 100644
+--- a/app/os_macos.go
++++ b/app/os_macos.go
+@@ -648,6 +648,18 @@ func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double,
+ 			C.interpretKeyEvents(w.view, event)
+ 		}
+ 	}
++	// PageZero: a Command key that the input method did not hand to
++	// doCommandBySelector (it clears cmdKeys when it does) was lost: the
++	// loop below returned for it. Such a key is delivered here.
++	cmdUnhandled := bool(keyDown) && kmods.Contain(key.ModCommand) && w.cmdKeys.eventStr != ""
++	if keyDown {
++		keyLogf("keyDown chars=%s mods=%v viaDoCommand=%v", keyLogChars(str, kmods), kmods, !cmdUnhandled)
++		if cmdUnhandled {
++			w.cmdKeys = cmdKeys{}
++		}
++	} else {
++		keyLogf("keyUp chars=%s mods=%v", keyLogChars(str, kmods), kmods)
++	}
+ 	for _, k := range str {
+ 		if n, ok := convertKey(k); ok {
+ 			ke := key.Event{
+@@ -657,7 +669,7 @@ func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double,
+ 			}
+ 			if keyDown {
+ 				w.keysDown[ke.Name] = struct{}{}
+-				if _, isCmd := convertCommandKey(k); isCmd || kmods.Contain(key.ModCommand) {
++				if _, isCmd := convertCommandKey(k); (isCmd || kmods.Contain(key.ModCommand)) && !cmdUnhandled {
+ 					// doCommandBySelector already processed the event.
+ 					return
+ 				}
+@@ -693,6 +705,7 @@ func gio_onCommandBySelector(h C.uintptr_t) C.bool {
+ 		}
+ 		handled = w.processEvent(ke) || handled
+ 	}
++	keyLogf("doCommandBySelector chars=%s mods=%v handled=%v", keyLogChars(ev.eventStr, ev.eventMods), ev.eventMods, handled)
+ 	return C.bool(handled)
+ }
+ 

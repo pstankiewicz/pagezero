@@ -317,6 +317,19 @@ func (s *state) rightSegs() (segs []sbSeg, vm *vim.Machine, msg string) {
 	return segs, vm, msg
 }
 
+// emuKeysHint is msg, or, when msg is empty and the C64 screen has the
+// keyboard, the line that says how to get out (the panel says it too, but a
+// first-time user may not look there). A real message always wins.
+func (s *state) emuKeysHint(msg string) string {
+	if msg != "" || !s.emu.visible {
+		return msg
+	}
+	if t := s.emuStateText(); t == s.tr.T("emu_has_keys") {
+		return t
+	}
+	return msg
+}
+
 // msgCovered says the left part already shows what a message says: the
 // message the controller's state gave, for a build, a start, a plain run,
 // a running debug session, or a build whose memory the right part shows.
@@ -402,6 +415,7 @@ func (s *state) statusBar(gtx layout.Context, org image.Point) layout.Dimensions
 	if s.msgCovered(msg) || s.toastSays(msg) {
 		msg = ""
 	}
+	msg = s.emuKeysHint(msg)
 	msg = strings.ReplaceAll(msg, "\n", " ")
 
 	width := size.X

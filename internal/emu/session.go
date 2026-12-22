@@ -82,6 +82,8 @@ type Session struct {
 
 	paused  atomic.Bool
 	warp    atomic.Bool
+	viewAt  atomic.Int64 // unix nanoseconds: the UI last took a picture, or warp was switched on
+	viewTTL atomic.Int64 // nanoseconds without a picture taken after which warp is paced
 	jammed  atomic.Bool
 	frames  atomic.Uint64
 	soundEr atomic.Pointer[error]
@@ -268,10 +270,35 @@ func (s *Session) SetPaused(p bool) {
 func (s *Session) Paused() bool { return s.paused.Load() }
 
 // SetWarp runs the machine as fast as it goes (no pacing, no sound).
+//
+// Warp runs without sleeping, so it only does so while the picture is being
+// looked at: when the UI has not taken a frame for viewStale (the window is
+// minimised or hidden), the machine runs at the pace of a real one and the
+// core is free (audit 59, R59-R2). Taking a frame makes it fast again.
 func (s *Session) SetWarp(w bool) {
+	s.touchView()
 	if s.warp.Swap(w) != w {
 		s.poke()
 	}
+}
+
+// viewStale is how long the UI may go without taking a picture before warp
+// stops running flat out.
+const viewStale = 500 * time.Millisecond
+
+func (s *Session) touchView() { s.viewAt.Store(time.Now().UnixNano()) }
+
+// fast reports whether the machine may run without pacing: warp is on and
+// the picture is being taken.
+func (s *Session) fast() bool {
+	if !s.warp.Load() {
+		return false
+	}
+	ttl := s.viewTTL.Load()
+	if ttl == 0 {
+		ttl = int64(viewStale)
+	}
+	return time.Now().UnixNano()-s.viewAt.Load() < ttl
 }
 
 // Warp reports whether warp is on.
@@ -321,6 +348,7 @@ func (s *Session) Restore() { s.Do(func(m *c64emu.Machine) { m.Restore() }) }
 // Frame copies the newest frame as palette indices into dst (Width*Height
 // bytes) and returns its number; 0 means no frame yet.
 func (s *Session) Frame(dst []byte) uint64 {
+	s.touchView()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	copy(dst, s.bufs[s.front])
@@ -330,6 +358,7 @@ func (s *Session) Frame(dst []byte) uint64 {
 // FrameRGBA draws the newest frame into dst (Width x Height) when it is not
 // the one numbered have; it returns the frame's number.
 func (s *Session) FrameRGBA(dst *image.RGBA, have uint64) uint64 {
+	s.touchView()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.seq == have {
@@ -477,8 +506,12 @@ func (s *Session) loop() {
 		s.feedSound()
 		if s.warp.Load() {
 			s.stopSound()
-			next = time.Now()
-			continue
+			if s.fast() {
+				next = time.Now()
+				continue
+			}
+			// Warp with nobody looking: keep the pace of a real machine
+			// but stay silent.
 		}
 		next = next.Add(FrameDuration)
 		now := time.Now()
@@ -510,7 +543,7 @@ func (s *Session) sleepUntil(timer *time.Timer, at time.Time) bool {
 		case <-s.wake:
 			timer.Stop()
 			s.drain()
-			if s.paused.Load() || s.warp.Load() {
+			if s.paused.Load() || s.fast() {
 				return true
 			}
 		}
