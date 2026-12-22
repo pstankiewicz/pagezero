@@ -17,11 +17,20 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Tutorials: the chooser scrolls with the wheel, has a scroll bar, and Tab brings the focused tutorial into view; the last tutorials were out of reach in a small window, and the footer line was drawn over them.
+- The wheel also scrolls over the links of an Encyclopedia entry. Scroll bars in lists (Examples, Routines, Encyclopedia, command palette, Settings, tutorials, tool windows) can be dragged or clicked in a wider area than the thin bar shows.
+- Settings search: Left and Right no longer change the selected setting while you have typed a search.
+- Bookmarks and References: a right click selects the row and opens a menu (Go to, Rename, Remove); the Bookmarks rows show hover.
+- Polish: inlay hints have one name in the menu and in Settings.
 - The mouse wheel and trackpad scroll a list when the pointer is over one of its rows, not only over gaps: the New Project template list, the Encyclopedia entry list, Examples and Routines did not scroll over their rows (Examples and Routines did not scroll at all).
 - New Project: the template list is a framed box now, and its machine headers (C64, VIC-20, ...) are bold capitals on a band with a line under them, so they no longer look like rows you can click.
 - macOS: a Cmd key combination the input method did not pass on (such as Cmd+Alt+- for Build and Run in Built-in Emulator) was lost; it is delivered now. `PAGEZERO_KEYLOG=1` prints what the system sends for each key to stderr.
 - Built-in emulator: F12 (and Shift+F12) on the focused C64 screen now gives the keyboard back to the editor; the window's Go to Definition took the key before. The panel also has a Back to editor button.
 - Git panel: staging, unstaging or discarding only some lines of a new file, and staging some lines of a deleted file, now works instead of failing with "does not fit the file any more". Restoring only part of a deleted file says to restore it as a whole.
+
+### Changed
+
+- Colours: code colours reach 4.5:1 on the selection and on the stopped-line fill, disabled text and the current line's number 3:1, and borders on hovered rows and the Solarized selections are easier to see, in every theme; the theme test checks these pairs.
 
 ## [1.6.0] - 2026-12-22
 

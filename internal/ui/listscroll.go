@@ -75,6 +75,10 @@ type scrollBar struct {
 	trackC color.NRGBA
 }
 
+// scrollBarLabel is the accessible name of every scroll bar, set each frame
+// from the translations.
+var scrollBarLabel = "Scroll bar"
+
 // scrollHitDp is the width of the area that takes the mouse at the right
 // edge of a scrolling list.
 const scrollHitDp = 12
@@ -101,7 +105,7 @@ func (b *scrollBar) draw(gtx layout.Context, track image.Rectangle, bx, n, per, 
 	offsetAt := func(y int) int {
 		return min(max(y*(n-per)/span, 0), n-per)
 	}
-	for _, pe := range areaS(gtx, &b.tag, hit, pointer.Press|pointer.Drag|pointer.Release|pointer.Cancel|pointer.Enter|pointer.Leave|pointer.Scroll, pointer.CursorDefault, sem{}) {
+	for _, pe := range areaS(gtx, &b.tag, hit, pointer.Press|pointer.Drag|pointer.Release|pointer.Cancel|pointer.Enter|pointer.Leave|pointer.Scroll, pointer.CursorDefault, btnSem(scrollBarLabel)) {
 		y := int(pe.Position.Y)
 		switch pe.Kind {
 		case pointer.Enter:

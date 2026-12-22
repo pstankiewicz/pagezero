@@ -693,6 +693,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		if s.refs.visible {
 			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_refs"), close: func() { s.refs.hide() }, draw: func(gtx layout.Context) layout.Dimensions {
+				s.refs.yOff = below
 				d := s.layoutRefs(gtx)
 				below += d.Size.Y
 				return d
@@ -700,6 +701,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		if s.bm.visible {
 			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_bookmarks"), close: func() { s.bm.hide() }, draw: func(gtx layout.Context) layout.Dimensions {
+				s.bm.yOff = below
 				d := s.layoutBookmarks(gtx)
 				below += d.Size.Y
 				return d
@@ -729,6 +731,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 			}))
 		}
 		layout.Flex{Axis: layout.Vertical}.Layout(g, children...)
+		s.stackTop = s.mainOrg.Y + size.Y - below
 		if old, starved := settle(); old != nil {
 			old.close()
 			s.status = s.tr.TF("status_panel_squeezed", map[string]any{"Starved": starved.name, "Closed": old.name})

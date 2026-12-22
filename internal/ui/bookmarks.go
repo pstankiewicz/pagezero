@@ -50,6 +50,13 @@ type bookmarksPanel struct {
 	renameReq bool
 	removeReq bool
 	clearReq  bool
+	// hover is the row under the pointer plus one, or 0; menuReq asks for the context
+	// menu at menuAt (panel coordinates); yOff is the panel's offset in the
+	// stack of bottom panels.
+	hover   int
+	menuReq bool
+	menuAt  image.Point
+	yOff    int
 
 	list    []ide.Bookmark
 	listSeq uint64
@@ -508,7 +515,7 @@ func (p *bookmarksPanel) rows() int {
 func (p *bookmarksPanel) filters() []event.Filter {
 	fs := []event.Filter{
 		key.FocusFilter{Target: p},
-		pointer.Filter{Target: p, Kinds: pointer.Press | pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
+		pointer.Filter{Target: p, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Enter | pointer.Leave | pointer.Cancel, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
 	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd,
 		key.NameReturn, key.NameEnter, key.NameEscape, key.NameDeleteForward, key.NameDeleteBackward, key.NameF2} {
@@ -554,9 +561,19 @@ func (p *bookmarksPanel) update(gtx layout.Context) {
 			}
 		case pointer.Event:
 			switch ev.Kind {
+			case pointer.Move, pointer.Enter:
+				p.hover = 0
+				if p.rowH > 0 && ev.Position.Y >= float32(p.headerH) {
+					if row := (ev.Position.Round().Y-p.headerH)/p.rowH + p.top; row >= 0 && row < len(p.list) {
+						p.hover = row + 1
+					}
+				}
+			case pointer.Leave, pointer.Cancel:
+				p.hover = 0
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: p})
-				if ev.Buttons != pointer.ButtonPrimary || p.rowH == 0 || ev.Position.Y < float32(p.headerH) {
+				secondary := ev.Buttons == pointer.ButtonSecondary
+				if (ev.Buttons != pointer.ButtonPrimary && !secondary) || p.rowH == 0 || ev.Position.Y < float32(p.headerH) {
 					continue
 				}
 				row := (ev.Position.Round().Y-p.headerH)/p.rowH + p.top
@@ -564,6 +581,11 @@ func (p *bookmarksPanel) update(gtx layout.Context) {
 					continue
 				}
 				p.sel = row
+				if secondary {
+					p.menuReq, p.menuAt = true, ev.Position.Round()
+					p.clicks.reset()
+					continue
+				}
 				if p.clicks.click(row, gtx.Now) {
 					p.activated = row
 				}
@@ -591,6 +613,18 @@ func (s *state) layoutBookmarks(gtx layout.Context) layout.Dimensions {
 		gtx.Execute(key.FocusCmd{Tag: p})
 	}
 	p.update(gtx)
+	if p.menuReq {
+		p.menuReq = false
+		if p.sel >= 0 && p.sel < len(p.list) {
+			sel := p.sel
+			s.openContext([]menuItem{
+				{label: s.tr.T("problems_goto"), act: func() { p.activated = sel }},
+				{label: s.tr.T("bm_rename"), act: func() { p.renameReq = true }},
+				{label: s.tr.T("bm_remove"), act: func() { p.removeReq = true }},
+			}, s.stackAt(p.yOff, p.menuAt))
+		}
+		gtx.Execute(op.InvalidateCmd{})
+	}
 	p.top = min(max(p.top, 0), max(len(p.list)-p.vis, 0))
 	p.reveal()
 
@@ -657,6 +691,8 @@ func (s *state) layoutBookmarks(gtx layout.Context) layout.Dimensions {
 		y := p.headerH + i*p.rowH
 		if idx == p.sel {
 			paint.FillShape(gtx.Ops, selColor, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+p.rowH)}.Op())
+		} else if idx+1 == p.hover {
+			paint.FillShape(gtx.Ops, tok().Hover, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+p.rowH)}.Op())
 		}
 		semOnly(gtx, image.Rect(0, y, size.X, y+p.rowH), listRowSem(s.bmRowLabel(b), idx == p.sel))
 		ic := p.rowH - gtx.Dp(6)
