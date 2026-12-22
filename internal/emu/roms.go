@@ -36,7 +36,7 @@ type ROMError struct {
 	Detail string
 	// Size is the size the image must have, when the file has another.
 	Size int
-	Err    error
+	Err  error
 }
 
 func (e *ROMError) Error() string { return e.Err.Error() }

@@ -333,7 +333,6 @@ func (s *state) emuStartErrText(err error) string {
 	return s.tr.TF("emu_err_start", map[string]any{"Detail": s.osErrText(err)})
 }
 
-
 // emuShutdown ends the machine at exit: no goroutine or sound is left.
 func (s *state) emuShutdown() {
 	u := &s.emu
