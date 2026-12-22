@@ -93,7 +93,7 @@ func (s *state) gitRequest(od *openDoc, mode gitdiff.Refetch) {
 		s.git.Request(od.git, "", mode) // refreshes the base; the diff is nil
 		return
 	}
-	s.git.Request(od.git, string(od.doc.Buf.Slice(0, n, make([]byte, 0, n))), mode)
+	s.git.Request(od.git, od.doc.Buf.Text(), mode)
 }
 
 // changeFor is the Change function of a view of a document.

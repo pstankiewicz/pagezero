@@ -35,8 +35,18 @@ type group struct {
 	before, after []Sel // selections around a BatchSel group
 }
 
-// maxUndoBytes caps the text the undo steps hold; the oldest steps go first.
+// maxUndoBytes caps what the undo steps hold, text plus bookkeeping; the
+// oldest steps go first.
 var maxUndoBytes = 64 << 20
+
+// Fixed heap cost of one change (struct plus two small slice allocations) and
+// of one group, measured at about 210 bytes for a one-byte edit. They are
+// counted with the text so that many tiny edits cannot hold gigabytes under
+// a cap that promises 64 MiB.
+const (
+	changeOverhead = 96
+	groupOverhead  = 128
+)
 
 // maxMergedChanges bounds how many changes typing with many carets merges
 // into one undo step.
@@ -71,6 +81,7 @@ func (b *Buffer) Edit(start, end int, text []byte, kind Kind) (int, error) {
 	if b.batch > 0 && b.batchOpen {
 		g := &b.undo[len(b.undo)-1]
 		g.changes = append(g.changes, change{start, removed, ins})
+		b.undoBytes += changeOverhead
 		g.last = now
 		return start + len(ins), nil
 	}
@@ -79,6 +90,7 @@ func (b *Buffer) Edit(start, end int, text []byte, kind Kind) (int, error) {
 		return start + len(ins), nil
 	}
 	b.undo = append(b.undo, group{changes: []change{{start, removed, ins}}, kind: kind, last: now})
+	b.undoBytes += changeOverhead + groupOverhead
 	if b.batch > 0 {
 		b.batchOpen = true
 	}
@@ -159,6 +171,7 @@ func (b *Buffer) BatchSel(kind Kind, before []Sel, f func() []Sel) {
 	g.after = append([]Sel(nil), after...)
 	if n > 0 && b.mergeSel(&b.undo[n-1], g, n) {
 		b.undo = b.undo[:n]
+		b.undoBytes -= groupOverhead
 	}
 }
 
@@ -293,6 +306,7 @@ func (b *Buffer) JoinSince(n int) {
 			b.clean = -1
 		}
 		b.undo = b.undo[:n+1]
+		b.undoBytes -= (last - n) * groupOverhead
 	}
 	b.undo[n].kind = Other
 }
@@ -315,9 +329,9 @@ func (b *Buffer) ClearHistory() {
 }
 
 func (g group) bytes() int {
-	n := 0
+	n := groupOverhead
 	for _, c := range g.changes {
-		n += len(c.removed) + len(c.inserted)
+		n += changeOverhead + len(c.removed) + len(c.inserted)
 	}
 	return n
 }

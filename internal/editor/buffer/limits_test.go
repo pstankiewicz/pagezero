@@ -2,6 +2,7 @@ package buffer
 
 import (
 	"bytes"
+	"runtime"
 	"testing"
 )
 
@@ -28,7 +29,7 @@ func TestUndoRedoBigPasteKeepsAddBounded(t *testing.T) {
 
 func TestUndoHistoryByteCap(t *testing.T) {
 	old := maxUndoBytes
-	maxUndoBytes = 100
+	maxUndoBytes = 10 * (10 + changeOverhead + groupOverhead)
 	defer func() { maxUndoBytes = old }()
 	b := New(nil)
 	calls := 0
@@ -38,7 +39,7 @@ func TestUndoHistoryByteCap(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		b.Edit(b.Len(), b.Len(), []byte("0123456789"), Other)
 	}
-	if b.undoBytes > 100 || b.UndoLen() > 10 {
+	if b.undoBytes > maxUndoBytes || b.UndoLen() > 10 {
 		t.Fatalf("history not capped: %d bytes, %d steps", b.undoBytes, b.UndoLen())
 	}
 	if calls != 1 {
@@ -63,7 +64,7 @@ func TestUndoHistoryByteCap(t *testing.T) {
 
 func TestUndoHistoryCapCleanShift(t *testing.T) {
 	old := maxUndoBytes
-	maxUndoBytes = 40
+	maxUndoBytes = 4 * (10 + changeOverhead + groupOverhead)
 	defer func() { maxUndoBytes = old }()
 	b := New(nil)
 	for i := 0; i < 3; i++ {
@@ -81,7 +82,7 @@ func TestUndoHistoryCapCleanShift(t *testing.T) {
 
 func TestUndoPosSurvivesTrim(t *testing.T) {
 	old := maxUndoBytes
-	maxUndoBytes = 100
+	maxUndoBytes = 10 * (10 + changeOverhead + groupOverhead)
 	defer func() { maxUndoBytes = old }()
 	b := New(nil)
 	pos := make([]int, 0, 30)
@@ -97,5 +98,50 @@ func TestUndoPosSurvivesTrim(t *testing.T) {
 	}
 	if _, ok := b.Undo(); !ok || b.UndoPos() != 29 {
 		t.Fatalf("after an undo the position is %d, want 29", b.UndoPos())
+	}
+}
+
+func TestUndoHistoryCountsOverhead(t *testing.T) {
+	old := maxUndoBytes
+	maxUndoBytes = 1 << 20
+	defer func() { maxUndoBytes = old }()
+	b := New(nil)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for i := 0; i < 30000; i++ {
+		b.Edit(b.Len(), b.Len(), []byte("x"), Other)
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if b.undoBytes > maxUndoBytes {
+		t.Fatalf("history holds %d counted bytes, cap %d", b.undoBytes, maxUndoBytes)
+	}
+	held := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	if held > 3*int64(maxUndoBytes) {
+		t.Fatalf("history holds %d heap bytes for a %d cap", held, maxUndoBytes)
+	}
+	if b.UndoLen() > 5000 {
+		t.Fatalf("%d one-byte steps kept under a 1 MiB cap", b.UndoLen())
+	}
+}
+
+func TestTextMatchesBytesAndCopiesOnce(t *testing.T) {
+	b := New([]byte("hello\nworld\n"))
+	b.Edit(5, 5, []byte(", big"), Other)
+	b.Edit(0, 0, []byte(">> "), Other)
+	if got, want := b.Text(), string(b.Bytes()); got != want {
+		t.Fatalf("Text %q, Bytes %q", got, want)
+	}
+	big := New(bytes.Repeat([]byte("0123456789abcdef\n"), 1<<16))
+	if n := testing.AllocsPerRun(3, func() { _ = big.Text() }); n > 2 {
+		t.Fatalf("Text made %v allocations", n)
+	}
+	var m0, m1 runtime.MemStats
+	runtime.ReadMemStats(&m0)
+	_ = big.Text()
+	runtime.ReadMemStats(&m1)
+	if d := m1.TotalAlloc - m0.TotalAlloc; d > uint64(big.Len())+4096 {
+		t.Fatalf("Text allocated %d bytes for %d bytes of text", d, big.Len())
 	}
 }
