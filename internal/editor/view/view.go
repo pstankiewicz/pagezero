@@ -984,7 +984,9 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 					if e.ExecNote != "" && ln+1 == e.Exec {
 						note = e.ExecNote
 					}
-					x0 := float32(e.gutterW) + e.colX(e.colOf[len(e.line)]) + 2*float32(e.advance)/64
+					// Four columns of air, so a value does not read as the end of a
+					// trailing comment.
+					x0 := float32(e.gutterW) + e.colX(e.colOf[len(e.line)]) + 4*float32(e.advance)/64
 					e.drawInline(tgtx, label, segs, note, x0, y, textW, inlineMat, changedMat)
 					hintDone = true
 				}
