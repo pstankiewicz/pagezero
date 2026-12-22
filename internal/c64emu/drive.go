@@ -125,13 +125,13 @@ func (d *Drive) writeBack() (err error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("%w: %v", ErrImageGone, err)
 		}
-		return fmt.Errorf("%w: %v", ErrImageWrite, err)
+		return fmt.Errorf("%w: %w", ErrImageWrite, err)
 	}
 	if f, err := os.OpenFile(d.imgPath, os.O_WRONLY, 0); err != nil {
 		if errors.Is(err, os.ErrPermission) {
 			return fmt.Errorf("%w: %v", ErrImageReadOnly, err)
 		}
-		return fmt.Errorf("%w: %v", ErrImageWrite, err)
+		return fmt.Errorf("%w: %w", ErrImageWrite, err)
 	} else {
 		f.Close()
 	}
@@ -143,7 +143,7 @@ func (d *Drive) writeBack() (err error) {
 		if errors.Is(err, os.ErrPermission) {
 			return fmt.Errorf("%w: %v", ErrImageReadOnly, err)
 		}
-		return fmt.Errorf("%w: %v", ErrImageWrite, err)
+		return fmt.Errorf("%w: %w", ErrImageWrite, err)
 	}
 	return nil
 }

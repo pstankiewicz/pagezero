@@ -456,7 +456,7 @@ func (s *state) emuPollImage() {
 	case errors.Is(err, emu.ErrImageGone):
 		s.status = s.tr.TF("emu_image_gone", args)
 	default:
-		args["Detail"] = strings.TrimPrefix(err.Error(), emu.ErrImageWrite.Error()+": ")
+		args["Detail"] = s.osErrText(err)
 		s.status = s.tr.TF("emu_image_write_failed", args)
 	}
 	s.notify(notice{kind: toastError, key: "emu_image", text: s.status})
