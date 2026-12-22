@@ -204,3 +204,23 @@ func TestRealAutostart(t *testing.T) {
 	}
 	runUntil(t, m, 400, "autostart SYS", func() bool { return m.ram[0x0400] == 0x2A && m.Registers().PC == 0xC005 })
 }
+
+func TestRealAutostartBASIC(t *testing.T) {
+	m := newReal(t)
+	// 10 PRINT "HI"
+	prg := []byte{0x01, 0x08, 0x0B, 0x08, 0x0A, 0x00, 0x99, 0x22, 0x48, 0x49, 0x22, 0x00, 0x00, 0x00}
+	if err := m.Autostart(prg, StartAuto, 0); err != nil {
+		t.Fatal(err)
+	}
+	runUntil(t, m, 400, "autostart RUN", func() bool {
+		for _, l := range screenText(m) {
+			if l == "HI" {
+				return true
+			}
+		}
+		return false
+	})
+	if !screenHas(m, "RUN") {
+		t.Fatal("RUN was not typed")
+	}
+}
