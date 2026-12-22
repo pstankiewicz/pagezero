@@ -113,11 +113,20 @@ func TestContrast(t *testing.T) {
 			ps = append(ps,
 				pair{fmt.Sprintf("Kind%d/Background", k), e.Kinds[k], e.Background, AABody},
 				pair{fmt.Sprintf("Kind%d/CurrentLine", k), e.Kinds[k], e.CurrentLine, AABody},
-				pair{fmt.Sprintf("Kind%d/Sticky", k), e.Kinds[k], e.Sticky, AABody})
+				pair{fmt.Sprintf("Kind%d/Sticky", k), e.Kinds[k], e.Sticky, AABody},
+				pair{fmt.Sprintf("Kind%d/Selection", k), e.Kinds[k], e.Selection, AABody},
+				pair{fmt.Sprintf("Kind%d/Exec", k), e.Kinds[k], e.Exec, AABody},
+				pair{fmt.Sprintf("Kind%d/ExecDrive", k), e.Kinds[k], e.ExecDrive, AABody})
 		}
 		ps = append(ps,
 			pair{"Plain/Selection", e.Kinds[syntax.Plain], e.Selection, AABody},
 			pair{"GutterText/Gutter", e.GutterText, e.Gutter, AAUI},
+			pair{"GutterText/CurrentLine", e.GutterText, e.CurrentLine, AAUI},
+			pair{"TextDisabled/Raised", th.TextDisabled, th.Raised, AAUI},
+			pair{"TextDisabled/Overlay", th.TextDisabled, th.Overlay, AAUI},
+			pair{"TextDisabled/Hover", th.TextDisabled, th.Hover, AAUI},
+			pair{"Selection/Background", e.Selection, e.Background, 1.3},
+			pair{"Border/Hover", th.Border, th.Hover, 1.3},
 			pair{"InlineText/Background", e.InlineText, e.Background, AABody},
 			pair{"InlineText/CurrentLine", e.InlineText, e.CurrentLine, AABody},
 			pair{"InlineText/Exec", e.InlineText, e.Exec, AABody},
