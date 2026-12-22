@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Git panel: staging, unstaging or discarding only some lines of a new file, and staging some lines of a deleted file, now works instead of failing with "does not fit the file any more". Restoring only part of a deleted file says to restore it as a whole.
+
 ## [1.6.0] - 2026-12-22
 
 ### Added

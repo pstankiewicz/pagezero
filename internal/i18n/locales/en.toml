@@ -3163,6 +3163,7 @@ git_hunk_wrong_diff = "This diff cannot do that: staged diffs unstage, other dif
 git_hunk_unsupported = "This diff cannot be applied in parts."
 git_hunk_header = "Put the cursor on a hunk (below its @@ line)."
 git_hunk_nothing = "No changed line is selected."
+git_hunk_whole_file = "A deleted file can only be restored as a whole. Select every line of it, or use the file's own Unstage or Discard."
 git_hunk_discard_message = "Throw away the hunk or the selected lines from the file? This cannot be undone."
 git_ok_hunk = "Applied."
 cmd_git_rebase = "Rebase Current onto Branch…"

@@ -20,6 +20,12 @@ type FileDiff struct {
 
 var errPatch = errors.New("gitrepo: this diff cannot be applied in parts")
 
+// ErrWholeFileOnly says that a part of a deleted file cannot be unstaged or
+// discarded: the file is missing from the place the patch goes to, and git
+// apply cannot create a file from a partial reversed patch. The whole file
+// can still be unstaged or discarded.
+var ErrWholeFileOnly = errors.New("gitrepo: only the whole deleted file can be restored")
+
 // ParseDiff splits a diff of one file. It refuses a diff of several files, a
 // binary file, and a diff without hunks. The text must be the raw bytes of
 // git's output (Client.DiffRaw), never the cleaned text shown on screen: a
@@ -172,7 +178,11 @@ func (d *FileDiff) build(h0, h1 int, pick func(int) bool, reverse bool) (string,
 		curKind, resKind = '+', '-'
 	}
 	var b strings.Builder
-	for _, l := range d.Lines[:d.HeaderEnd] {
+	header, err := d.partialHeader(pick, reverse)
+	if err != nil {
+		return "", err
+	}
+	for _, l := range header {
 		b.WriteString(l)
 		b.WriteByte('\n')
 	}
@@ -312,4 +322,80 @@ func (d *FileDiff) build(h0, h1 int, pick func(int) bool, reverse bool) (string,
 		return "", errors.New("gitrepo: no changed line is selected")
 	}
 	return b.String(), nil
+}
+
+// partialHeader returns the header lines of the patch. They are the header of
+// the diff, except when the diff makes or deletes the whole file and only some
+// of its lines are picked: git apply refuses a partial patch with "new file
+// mode" or "deleted file mode" ("depends on old contents"), so the header is
+// rewritten as a change of an existing file.
+//
+//   - New file (staged, or intent-to-add), going backwards or forwards onto an
+//     entry that exists (the index entry, the empty intent-to-add entry or the
+//     work file): "--- /dev/null" becomes "--- a/<path>". The result is the
+//     file with only the picked or only the unpicked lines. A partial pick
+//     always leaves at least one line, so the file never ends up empty; to
+//     remove it, pick every line (the header then stays as git wrote it).
+//   - Deleted file going forward (stage a part of a deletion): the index still
+//     has the file, "+++ /dev/null" becomes "+++ b/<path>", and the file stays
+//     in the index with the lines that are not deleted.
+//   - Deleted file going backwards: the file is missing where the patch goes,
+//     so a part cannot be restored; ErrWholeFileOnly.
+func (d *FileDiff) partialHeader(pick func(int) bool, reverse bool) ([]string, error) {
+	head := d.Lines[:d.HeaderEnd]
+	isNew, isDel := false, false
+	for _, l := range head {
+		isNew = isNew || strings.HasPrefix(l, "new file mode ")
+		isDel = isDel || strings.HasPrefix(l, "deleted file mode ")
+	}
+	if !isNew && !isDel {
+		return head, nil
+	}
+	partial := false
+	for i := d.HeaderEnd; i < len(d.Lines) && !partial; i++ {
+		if l := d.Lines[i]; l != "" && (l[0] == '+' || l[0] == '-') && !pick(i) {
+			partial = true
+		}
+	}
+	if !partial {
+		return head, nil
+	}
+	if isDel && reverse {
+		return nil, ErrWholeFileOnly
+	}
+	out := make([]string, 0, len(head))
+	var oldName, newName string
+	for _, l := range head {
+		switch {
+		case strings.HasPrefix(l, "--- "):
+			oldName = l[4:]
+		case strings.HasPrefix(l, "+++ "):
+			newName = l[4:]
+		}
+	}
+	for _, l := range head {
+		switch {
+		case strings.HasPrefix(l, "new file mode "), strings.HasPrefix(l, "deleted file mode "), strings.HasPrefix(l, "index "):
+			// dropped: the file exists on both sides now
+		case l == "--- /dev/null" && isNew:
+			out = append(out, "--- "+swapSide(newName, "b/", "a/"))
+		case l == "+++ /dev/null" && isDel:
+			out = append(out, "+++ "+swapSide(oldName, "a/", "b/"))
+		default:
+			out = append(out, l)
+		}
+	}
+	return out, nil
+}
+
+// swapSide turns a "b/path" (or quoted "\"b/path\"") name of a diff header
+// into the one with the other prefix.
+func swapSide(name, from, to string) string {
+	switch {
+	case strings.HasPrefix(name, from):
+		return to + name[len(from):]
+	case strings.HasPrefix(name, `"`+from):
+		return `"` + to + name[len(from)+1:]
+	}
+	return name
 }

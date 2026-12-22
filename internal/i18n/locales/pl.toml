@@ -3163,6 +3163,7 @@ git_hunk_wrong_diff = "Ten diff tego nie zrobi: diff z poczekalni zdejmuje, pozo
 git_hunk_unsupported = "Tego diffu nie da się stosować we fragmentach."
 git_hunk_header = "Ustaw kursor na fragmencie (pod linią @@)."
 git_hunk_nothing = "Nie zaznaczono żadnej zmienionej linii."
+git_hunk_whole_file = "Usunięty plik można przywrócić tylko w całości. Zaznacz wszystkie jego linie albo użyj zdjęcia z poczekalni lub odrzucenia przy samym pliku."
 git_hunk_discard_message = "Odrzucić fragment lub zaznaczone linie z pliku? Tego nie da się cofnąć."
 git_ok_hunk = "Zastosowano."
 cmd_git_rebase = "Przenieś bieżącą gałąź na gałąź…"
