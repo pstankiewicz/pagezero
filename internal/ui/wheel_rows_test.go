@@ -192,3 +192,33 @@ func TestWheelScrollsListsOverTheirRows(t *testing.T) {
 		})
 	}
 }
+
+// A link inside an Encyclopedia entry is a row over the entry's scroll
+// area: the wheel over it scrolls the entry. No shipped entry shows a link
+// in a short window, so one is put into the laid out rows.
+func TestEncyclopediaLinkPassesTheWheel(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.size = image.Pt(1100, 300)
+	h.s.openEncyclopedia("")
+	w := &h.s.enc
+	h.frame()
+	h.frame()
+	if len(w.rows) <= w.page+2 {
+		t.Fatalf("entry %q does not overflow: %d rows, page %d", w.cur, len(w.rows), w.page)
+	}
+	w.rows[w.top+1] = encRow{kind: encText, segs: []encSeg{{col: 0, text: "LINKTEXT", link: "x", end: 80}}}
+	h.frame()
+	h.frame()
+	for _, n := range h.semNodes() {
+		d := n.Desc
+		if d.Class == roleButton && d.Label == "LINKTEXT" {
+			before := w.top
+			h.wheelAt(d.Bounds.Min.Add(d.Bounds.Max).Div(2), 400)
+			if w.top <= before {
+				t.Fatalf("the wheel over a link did not scroll: %d -> %d", before, w.top)
+			}
+			return
+		}
+	}
+	t.Fatal("the link is not on screen")
+}

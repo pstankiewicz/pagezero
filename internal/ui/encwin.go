@@ -987,7 +987,7 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 				link := sg.link
 				lr := image.Rect(x, y, x+sw, y+rowH)
 				fill(gtx, image.Rect(lr.Min.X, lr.Max.Y-gtx.Dp(2), lr.Max.X, lr.Max.Y-gtx.Dp(1)), tok().Accent)
-				for _, pe := range areaS(gtx, w.hit(nh), lr, pointer.Press, pointer.CursorPointer, btnSem(sg.text)) {
+				for _, pe := range rowS(gtx, w.hit(nh), lr, pointer.Press, pointer.CursorPointer, btnSem(sg.text)) {
 					if pe.Kind == pointer.Press {
 						w.follow(link)
 						gtx.Execute(op.InvalidateCmd{})
