@@ -242,3 +242,43 @@ func TestRealFailedSavePrintsError(t *testing.T) {
 	runUntil(t, m, 200, "second SAVE", func() bool { return screenHas(m, "ERROR") })
 	runUntil(t, m, 100, "READY", func() bool { return strings.Count(strings.Join(screenText(m), "\n"), "READY.") >= 3 })
 }
+
+// E56-P1: OPEN15,8,15:INPUT#15,A$ must not hang. Without a drive BASIC
+// prints ?DEVICE NOT PRESENT ERROR; with the folder mounted it reads the
+// drive's status, and after a failed SAVE the error.
+func TestRealCommandChannelDeviceNotPresent(t *testing.T) {
+	m := newReal(t)
+	bootReady(t, m)
+	m.Type("OPEN15,8,15:INPUT#15,A$:PRINT\"DONE\"\n")
+	runUntil(t, m, 300, "INPUT#15 without a drive", func() bool { return screenHas(m, "DEVICE NOT PRESENT") })
+	runUntil(t, m, 100, "READY", func() bool { return strings.Count(strings.Join(screenText(m), "\n"), "READY.") >= 2 })
+	// The machine still works afterwards.
+	m.Type("PRINT 1+2\n")
+	runUntil(t, m, 100, "BASIC", func() bool { return screenHas(m, " 3") })
+}
+
+func TestRealCommandChannelReadsStatus(t *testing.T) {
+	m := newReal(t)
+	dir := t.TempDir()
+	if err := m.Drive().MountFolder(dir); err != nil {
+		t.Fatal(err)
+	}
+	bootReady(t, m)
+	ready := func(n int) func() bool {
+		return func() bool { return strings.Count(strings.Join(screenText(m), "\n"), "READY.") >= n }
+	}
+	m.Type("20 OPEN15,8,15:INPUT#15,A,B$,C,D:PRINT A;B$;C;D:CLOSE15\n")
+	m.Type("RUN\n")
+	runUntil(t, m, 300, "status", func() bool { return screenHas(m, " 0 OK 0  0") })
+	runUntil(t, m, 100, "READY", ready(2))
+	m.Type("NEW\n10 REM X\nSAVE\"DUP\",8\n")
+	runUntil(t, m, 300, "first SAVE", ready(3))
+	m.Type("SAVE\"DUP\",8\n")
+	runUntil(t, m, 300, "second SAVE", func() bool { return screenHas(m, "ERROR") })
+	m.Type("20 OPEN15,8,15:INPUT#15,A,B$,C,D:PRINT A;B$;C;D:CLOSE15\n")
+	m.Type("RUN\n")
+	runUntil(t, m, 300, "error status", func() bool { return screenHas(m, " 63 FILE EXISTS 0  0") })
+	// Read once: the drive's status is OK again.
+	m.Type("RUN\n")
+	runUntil(t, m, 300, "status cleared", func() bool { return strings.Count(strings.Join(screenText(m), "\n"), " 0 OK 0  0") >= 2 })
+}

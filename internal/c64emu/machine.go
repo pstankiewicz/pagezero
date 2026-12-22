@@ -125,9 +125,13 @@ type Machine struct {
 	rmap      [16]uint8
 	vreg      [0x40]byte // the VIC registers as written
 	vicBase   uint16     // the VIC bank from CIA 2
-	colFlags  byte       // $D019 bits 1 and 2 (collisions)
-	colSS     byte       // $D01E latch
-	colSB     byte       // $D01F latch
+	talking   talkState  // who TALK addressed (see kernalTalk)
+	talkChan  byte
+	talkBuf   []byte
+	talkPos   int
+	colFlags  byte // $D019 bits 1 and 2 (collisions)
+	colSS     byte // $D01E latch
+	colSB     byte // $D01F latch
 	sidLast   byte
 
 	video Video
@@ -212,6 +216,7 @@ func (m *Machine) Reset() {
 	m.typeBuf = m.typeArr[:0]
 	m.stopReq, m.skipSet = false, false
 	m.auto = nil
+	m.talking, m.talkBuf = talkNone, nil
 	m.base = m.cpu.Cycles
 	m.ticked = m.base
 	m.last = vicii.Cycle{}

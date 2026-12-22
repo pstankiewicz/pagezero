@@ -17,6 +17,15 @@ import (
 //   - $F5ED, the SAVE routine behind $0332 (ISAVE; $FFD8 stores the end in
 //     $AE/$AF and the start in $C1/$C2): the memory from start to end goes to
 //     the drive.
+//   - $ED09 (TALK), $EDC7 (TKSA), $EE13 (ACPTR) and $EDEF (UNTLK): the
+//     serial bus. There is no bus, so without the traps a TALK hangs the
+//     KERNAL for good in its wait for a device (OPEN15,8,15 and then
+//     INPUT#15). TALK to any device but the mounted drive sets ST to $80 and
+//     returns, so BASIC prints ?DEVICE NOT PRESENT ERROR; TALK to the mounted
+//     drive reads its command channel (secondary address 15): the status as
+//     "00, OK,00,00" (see Drive.Status), one byte per ACPTR, the last one with
+//     ST $40. Other channels read as an empty file. Writing to the channel
+//     (PRINT#15) still gives DEVICE NOT PRESENT, as OPEN with a name does.
 //   - $E5CD, the KERNAL's wait for a key (LDA $C6 ... BEQ $E5CD), which BASIC
 //     sits in at the READY prompt: a pending autostart loads its program
 //     there.
@@ -30,6 +39,10 @@ const (
 	trapLoadPC  = 0xF4A5
 	trapSavePC  = 0xF5ED
 	trapReadyPC = 0xE5CD
+	trapTalkPC  = 0xED09
+	trapTksaPC  = 0xEDC7
+	trapUntlkPC = 0xEDEF
+	trapAcptrPC = 0xEE13
 )
 
 var (
@@ -37,6 +50,14 @@ var (
 	loadCode  = []byte{0x85, 0x93, 0xA9, 0x00, 0x85, 0x90, 0xA5, 0xBA}
 	saveCode  = []byte{0xA5, 0xBA, 0xD0}
 	readyCode = []byte{0xA5, 0xC6, 0x85, 0xCC, 0x8D, 0x92, 0x02, 0xF0, 0xF7}
+	// ORA #$40, BIT $2009 (TALK shares its code with LISTEN).
+	talkCode = []byte{0x09, 0x40, 0x2C, 0x09, 0x20}
+	// STA $95, JSR $ED36.
+	tksaCode = []byte{0x85, 0x95, 0x20, 0x36, 0xED}
+	// SEI, JSR $EE8E.
+	untlkCode = []byte{0x78, 0x20, 0x8E, 0xEE}
+	// SEI, LDA #$00, STA $A5.
+	acptrCode = []byte{0x78, 0xA9, 0x00, 0x85, 0xA5}
 	// The default vectors at $FD30 + 2*14: ILOAD $F4A5, ISAVE $F5ED.
 	vectorCode = []byte{0xA5, 0xF4, 0xED, 0xF5}
 )
@@ -44,6 +65,7 @@ var (
 type trapState struct {
 	drive bool // LOAD and SAVE traps
 	ready bool // the READY trap (autostart)
+	talk  bool // the serial bus traps (TALK, TKSA, ACPTR, UNTLK)
 	note  string
 }
 
@@ -53,6 +75,7 @@ func (t *trapState) check(kernal []byte, info ROMInfo) {
 		return o+len(code) <= len(kernal) && bytes.Equal(kernal[o:o+len(code)], code)
 	}
 	t.ready = at(trapReadyPC, readyCode)
+	t.talk = at(trapTalkPC, talkCode) && at(trapTksaPC, tksaCode) && at(trapUntlkPC, untlkCode) && at(trapAcptrPC, acptrCode)
 	t.drive = at(trapLoadPC, loadCode) && at(trapSavePC, saveCode) && at(0xFD30+28, vectorCode)
 	switch {
 	case !t.drive:
@@ -76,6 +99,27 @@ func (m *Machine) trap(pc uint16) bool {
 	case trapReadyPC:
 		if m.auto != nil && m.traps.ready {
 			m.autoInject()
+		}
+	case trapTalkPC:
+		if m.traps.talk {
+			m.kernalTalk()
+			return true
+		}
+	case trapTksaPC:
+		if m.traps.talk && m.talking != talkNone {
+			m.kernalTksa()
+			return true
+		}
+	case trapAcptrPC:
+		if m.traps.talk && m.talking != talkNone {
+			m.kernalAcptr()
+			return true
+		}
+	case trapUntlkPC:
+		if m.traps.talk && m.talking != talkNone {
+			m.talking = talkNone
+			m.rts()
+			return true
 		}
 	case trapLoadPC:
 		if m.traps.drive && m.drive.Mounted() && m.ram[0xBA] == m.drive.Device {
@@ -209,6 +253,72 @@ func saveErrorKernal(code int) byte {
 		return errMissingName
 	}
 	return errNotOutput
+}
+
+// talkState says whom the last TALK addressed.
+type talkState uint8
+
+const (
+	talkNone   talkState = iota
+	talkDrive            // the mounted drive
+	talkAbsent           // a device that is not there: ST has $80; the KERNAL still calls TKSA
+)
+
+// kernalTalk is TALK (A is the device number): the mounted drive becomes the
+// talker; any other device is not on the bus.
+func (m *Machine) kernalTalk() {
+	if m.drive.Mounted() && m.cpu.A&0x1F == m.drive.Device {
+		m.talking = talkDrive
+		m.talkChan, m.talkBuf, m.talkPos = 0, nil, 0
+	} else {
+		m.talking = talkAbsent
+		m.ram[0x90] |= 0x80 // device not present
+	}
+	m.rts()
+}
+
+// kernalTksa is TKSA (A is the secondary address): the channel to read.
+func (m *Machine) kernalTksa() {
+	if m.talking == talkAbsent {
+		m.rts()
+		return
+	}
+	m.talkChan = m.cpu.A & 0x0F
+	m.talkBuf, m.talkPos = nil, 0
+	if m.talkChan == 15 {
+		m.talkBuf = append([]byte(m.drive.Status()), 0x0D)
+	}
+	m.rts()
+}
+
+// kernalAcptr is ACPTR: the next byte from the channel. The last byte comes
+// with ST $40 (end of file); a channel without data answers a return and
+// ST $42 (end of file, time out). After the whole status was read, the
+// drive's status is "00, OK,00,00" again, as on a real drive.
+func (m *Machine) kernalAcptr() {
+	c := m.cpu
+	if m.talking == talkAbsent {
+		m.ram[0x90] |= 0x82 // never reached after the KERNAL's own check
+		c.A = 0x0D
+		c.P &^= 0x01 | 0x04
+		m.rts()
+		return
+	}
+	if m.talkPos < len(m.talkBuf) {
+		c.A = m.talkBuf[m.talkPos]
+		m.talkPos++
+		if m.talkPos == len(m.talkBuf) {
+			m.ram[0x90] |= 0x40
+			if m.talkChan == 15 {
+				m.drive.status = ""
+			}
+		}
+	} else {
+		c.A = 0x0D
+		m.ram[0x90] |= 0x42
+	}
+	c.P &^= 0x01 | 0x04 // carry clear; the routine ends with CLI
+	m.rts()
 }
 
 // StartMode says how Autostart starts a program.
