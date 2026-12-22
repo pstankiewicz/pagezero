@@ -653,12 +653,12 @@ func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double,
 	// loop below returned for it. Such a key is delivered here.
 	cmdUnhandled := bool(keyDown) && kmods.Contain(key.ModCommand) && w.cmdKeys.eventStr != ""
 	if keyDown {
-		keyLogf("keyDown chars=%q mods=%v viaDoCommand=%v", str, kmods, !cmdUnhandled)
+		keyLogf("keyDown chars=%s mods=%v viaDoCommand=%v", keyLogChars(str, kmods), kmods, !cmdUnhandled)
 		if cmdUnhandled {
 			w.cmdKeys = cmdKeys{}
 		}
 	} else {
-		keyLogf("keyUp chars=%q mods=%v", str, kmods)
+		keyLogf("keyUp chars=%s mods=%v", keyLogChars(str, kmods), kmods)
 	}
 	for _, k := range str {
 		if n, ok := convertKey(k); ok {
@@ -705,7 +705,7 @@ func gio_onCommandBySelector(h C.uintptr_t) C.bool {
 		}
 		handled = w.processEvent(ke) || handled
 	}
-	keyLogf("doCommandBySelector chars=%q mods=%v handled=%v", ev.eventStr, ev.eventMods, handled)
+	keyLogf("doCommandBySelector chars=%s mods=%v handled=%v", keyLogChars(ev.eventStr, ev.eventMods), ev.eventMods, handled)
 	return C.bool(handled)
 }
 
