@@ -34,6 +34,7 @@ import (
 	"pagezero/internal/music"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
+	"pagezero/internal/theme"
 	"pagezero/internal/ui/icons"
 )
 
@@ -942,19 +943,28 @@ func (m *musicUI) semRect(gtx layout.Context, r image.Rectangle, d sem) {
 	d.add(gtx.Ops)
 }
 
-// chip draws a clickable label and returns its right edge.
-func (m *musicUI) chip(gtx layout.Context, th *material.Theme, x, y int, label string, on bool, act func()) int {
-	w := (len([]rune(label)) + 2) * m.cw
+// musicTabBtn draws a tab of the header like the result tabs: a Selection fill
+// with its text colour for the open one, a hover tint for the others, in the
+// UI font, and returns its right edge.
+func (s *state) musicTabBtn(gtx layout.Context, x, y int, label string, on bool, act func()) int {
+	m := &s.mus
+	pad := gtx.Dp(10)
+	w := s.textW(gtx, label, dockChromeSp) + 2*pad
 	r := image.Rect(x, y, x+w, y+m.rowH)
-	c := tok().TextSecondary
-	if on {
-		m.box(gtx, r, tok().Selection)
-		c = tok().Text
+	t := tok()
+	fg := t.TextSecondary
+	switch {
+	case on:
+		kit.FillRRect(gtx.Ops, r, gtx.Dp(theme.RadiusButton-2), t.Selection)
+		fg = t.OnSelection(t.Text)
+	case m.hoverAt(r, image.Point{}):
+		kit.FillRRect(gtx.Ops, r, gtx.Dp(theme.RadiusButton-2), t.Hover)
+		fg = t.Text
 	}
-	m.text(gtx, th, x+m.cw, y, w, label, c)
+	s.drawText(gtx, image.Pt(x+pad, y+s.vcenter(gtx, dockChromeSp, m.rowH)), label, dockChromeSp, fg, w-pad)
 	m.semRect(gtx, r, sem{role: roleTab, label: label, selected: on})
 	m.zones = append(m.zones, zone{r: r, act: act})
-	return x + w + m.cw/2
+	return x + w + gtx.Dp(2)
 }
 
 // musicHeight is the height of the panel.
@@ -975,8 +985,8 @@ func (s *state) layoutMusic(gtx layout.Context) layout.Dimensions {
 	rh, pad := m.rowH, gtx.Dp(8)
 	m.box(gtx, image.Rect(0, 0, W, rh+gtx.Dp(2)), tok().Chrome)
 	x := pad
-	x = m.chip(gtx, s.th, x, 1, s.tr.T("music_tab_tunes"), m.tab == musicTabTunes, func() { s.musicTab(musicTabTunes) })
-	x = m.chip(gtx, s.th, x, 1, s.tr.T("music_tab_sfx"), m.tab == musicTabSFX, func() { s.musicTab(musicTabSFX) })
+	x = s.musicTabBtn(gtx, x, 1, s.tr.T("music_tab_tunes"), m.tab == musicTabTunes, func() { s.musicTab(musicTabTunes) })
+	x = s.musicTabBtn(gtx, x, 1, s.tr.T("music_tab_sfx"), m.tab == musicTabSFX, func() { s.musicTab(musicTabSFX) })
 	if m.job != nil {
 		m.text(gtx, s.th, x+m.cw, 1, W-x-pad, s.tr.T("music_working"), tok().Accent)
 	}
@@ -1191,16 +1201,16 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 			if l.act != nil {
 				// The row's action is a button after the text.
 				b := s.musicSpec(s.tr.T("music_act_locate_tracker"), icons.FolderOpen)
-				tw = min(utf8.RuneCountInString(l.text)*m.cw, W-2*pad-s.btnW(gtx, b)-m.cw)
+				tw = min(s.textW(gtx, l.text, dockChromeSp)+m.cw/2, W-2*pad-s.btnW(gtx, b)-m.cw)
 				s.musicBtn(gtx, org, "locate", pad+tw+m.cw, row(y), b, s.tr.T("music_tip_locate"), "", false, l.act)
 			}
-			m.text(gtx, s.th, pad, row(y), tw, l.text, l.c)
+			s.musicLabel(gtx, pad, row(y), tw, l.text, l.c)
 			y++
 		}
 	}
 	// The SID chips VICE gets, above the actions.
 	if txt, c := s.musicChipsRow(); txt != "" {
-		m.text(gtx, s.th, pad, row(musicRows-1-actRows), W-2*pad, txt, c)
+		s.musicLabel(gtx, pad, row(musicRows-1-actRows), W-2*pad, txt, c)
 	}
 	// The actions: buttons whose tooltips name the keys.
 	x, ay := pad, row(musicRows-actRows)
