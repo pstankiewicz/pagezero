@@ -112,16 +112,18 @@ func definitions(toks []Tok) []Def {
 						if depth == 0 {
 							break
 						}
+					} else if endsHeader(toks[j]) {
+						break // a header never holds these words; keeps the scan linear
 					}
 				}
-				if j < len(toks) {
+				if j < len(toks) && toks[j].Kind == KOp {
 					d.Detail = signature(toks[i+2 : j+1])
 				}
 			}
 			add(d)
 			// the header ends at the next ";" outside parentheses; "forward"
 			// or "extern" after it means there is no body
-			for ; j < len(toks) && !(toks[j].Kind == KOp && toks[j].Word == ";"); j++ {
+			for ; j < len(toks) && !(toks[j].Kind == KOp && toks[j].Word == ";") && !endsHeader(toks[j]); j++ {
 			}
 			if j+1 < len(toks) && (toks[j+1].Word == "forward" || toks[j+1].Word == "extern" || toks[j+1].Word == "external") {
 				continue
@@ -176,6 +178,20 @@ func definitions(toks []Tok) []Def {
 		}
 	}
 	return defs
+}
+
+// endsHeader says the token is a word that cannot be part of a procedure
+// header: the header scans stop there instead of running to the end of the
+// file.
+func endsHeader(t Tok) bool {
+	if t.Kind != KWord {
+		return false
+	}
+	switch t.Word {
+	case "procedure", "function", "begin", "end":
+		return true
+	}
+	return false
 }
 
 func isSectionWord(w string) bool {

@@ -202,7 +202,7 @@ func (c *compiler) procStart(toks []tok) {
 			c.scope = d
 		}
 	}
-	c.blocks = append(c.blocks, b)
+	c.pushBlock(b)
 }
 
 func (c *compiler) procEnd(toks []tok) {
@@ -213,7 +213,7 @@ func (c *compiler) procEnd(toks []tok) {
 		c.fail(head, "sb_without", "END "+what, what)
 		return
 	}
-	c.blocks = c.blocks[:len(c.blocks)-1]
+	c.popBlock()
 	if !c.fallsOut() {
 		if b.def != nil && b.def.kind == dFunc {
 			c.emit([]tok{mk(kName, resultName(b.def), head), mk(kOp, "=", head), zeroOf(b.def.name.text, head)}, head, false)
@@ -231,7 +231,7 @@ func (c *compiler) repeatEnd(toks []tok) {
 		c.fail(head, "sb_without", "UNTIL", "REPEAT")
 		return
 	}
-	c.blocks = c.blocks[:len(c.blocks)-1]
+	c.popBlock()
 	c.condJump(toks[1:], b.top, head, true)
 	c.place(b.end)
 }
@@ -306,7 +306,7 @@ func (c *compiler) selectStart(toks []tok) {
 		c.emit(append([]tok{t, mk(kOp, "=", head)}, expr...), head, false)
 		b.value = []tok{t}
 	}
-	c.blocks = append(c.blocks, b)
+	c.pushBlock(b)
 }
 
 func (c *compiler) caseStmt(toks []tok) {
@@ -395,7 +395,7 @@ func (c *compiler) selectEnd(toks []tok) {
 		c.fail(head, "sb_without", "END SELECT", "SELECT CASE")
 		return
 	}
-	c.blocks = c.blocks[:len(c.blocks)-1]
+	c.popBlock()
 	if b.next != "" {
 		c.place(b.next)
 	}
