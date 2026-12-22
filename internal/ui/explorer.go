@@ -1373,7 +1373,12 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 
 func folderColor(dim bool) color.NRGBA {
 	if dim {
-		return theme.Mix(tok().Chrome, tok().Hue.Yellow, 0.5)
+		// Half way to the background, but never below 3:1 against it.
+		c := theme.Mix(tok().Chrome, tok().Hue.Yellow, 0.5)
+		for f := 0.6; f <= 1 && theme.Contrast(c, tok().Chrome) < 3; f += 0.1 {
+			c = theme.Mix(tok().Chrome, tok().Hue.Yellow, f)
+		}
+		return c
 	}
 	return tok().Hue.Yellow
 }

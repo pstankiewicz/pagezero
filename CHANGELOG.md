@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Explorer: the folder icon of hidden and build folders keeps enough contrast in the light and Solarized themes.
 - Editor tabs show the file's type icon like the Explorer; TOML and similar files have an "=" icon and Markdown an "M", apart from plain text.
 - Tools and Emulators: when the check is done the title line shows how many tools were found ("13 of 46 found").
 - New Project: the recommended template is the first row, and a template that needs another program says so on its row ("needs cc65", "wymaga: oscar64") instead of only in the text below.
