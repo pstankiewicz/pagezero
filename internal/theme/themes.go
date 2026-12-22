@@ -242,7 +242,9 @@ func build(s spec) *Theme {
 	fm := rgb(s.yellow)
 	fm.A = 0x55
 	if !s.dark {
-		fm.A = 0x60
+		// A warm amber at 63 percent: the theme yellow at 38 percent read as
+		// grey on the cream of Solarized Light (V61-R2).
+		fm = color.NRGBA{R: 0xff, G: 0xc2, B: 0x2e, A: 0xa0}
 	}
 	e.FindMatch = fm
 	e.Sticky, e.StickyEdge = sticky, t.Border

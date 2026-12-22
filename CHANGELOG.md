@@ -24,6 +24,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Memory map panel: a close button (X) with a tooltip at the top right, like the other panels. The find match highlight is stronger in the light themes.
 - Tutorial chooser: a long tutorial title ends with an ellipsis and no longer runs into the "Choose folder..." link, which now sits on the line under the title; the footer note wraps instead of being cut. The button that leaves a tutorial is named "All tutorials".
 - A failed build underlines its errors and warnings in the open files (as the hint promises) until you edit the file or build again.
 - Find in Files says "1 match in 1 file" (and "1 trafienie w 1 pliku" in Polish) instead of "1 files".
