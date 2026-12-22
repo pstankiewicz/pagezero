@@ -192,3 +192,81 @@ func TestWheelScrollsListsOverTheirRows(t *testing.T) {
 		})
 	}
 }
+
+// A link inside an Encyclopedia entry is a row over the entry's scroll
+// area: the wheel over it scrolls the entry. No shipped entry shows a link
+// in a short window, so one is put into the laid out rows.
+func TestEncyclopediaLinkPassesTheWheel(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.size = image.Pt(1100, 300)
+	h.s.openEncyclopedia("")
+	w := &h.s.enc
+	h.frame()
+	h.frame()
+	if len(w.rows) <= w.page+2 {
+		t.Fatalf("entry %q does not overflow: %d rows, page %d", w.cur, len(w.rows), w.page)
+	}
+	w.rows[w.top+1] = encRow{kind: encText, segs: []encSeg{{col: 0, text: "LINKTEXT", link: "x", end: 80}}}
+	h.frame()
+	h.frame()
+	for _, n := range h.semNodes() {
+		d := n.Desc
+		if d.Class == roleButton && d.Label == "LINKTEXT" {
+			before := w.top
+			h.wheelAt(d.Bounds.Min.Add(d.Bounds.Max).Div(2), 400)
+			if w.top <= before {
+				t.Fatalf("the wheel over a link did not scroll: %d -> %d", before, w.top)
+			}
+			return
+		}
+	}
+	t.Fatal("the link is not on screen")
+}
+
+// The thin scroll bar can be dragged by its wider hit area, and the drag
+// does not move the selection.
+func TestListScrollBarDrags(t *testing.T) {
+	win := image.Rect(0, 0, 1000, 330)
+	isTab := func(d input.SemanticDesc) bool { return d.Class == roleTab }
+	for _, name := range []string{"examples", "routines"} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, "", nil)
+			h.size = win.Size()
+			sel, top := &h.s.exw.sel, &h.s.exw.list.top
+			if name == "routines" {
+				h.s.openRoutines()
+				sel, top = &h.s.rw.sel, &h.s.rw.list.top
+			} else {
+				h.s.openExamples()
+			}
+			h.frame()
+			h.frame()
+			var row image.Rectangle
+			for _, n := range h.semNodes() {
+				if isTab(n.Desc) && n.Desc.Bounds.In(win) {
+					row = n.Desc.Bounds
+					break
+				}
+			}
+			if row.Empty() {
+				t.Fatal("no row on screen")
+			}
+			// 8 px left of the row's right edge is inside the 12 dp area
+			// but outside the 3 dp indicator.
+			x, y := row.Max.X-8, row.Min.Y+row.Dy()/2
+			at := func(dy int) f32.Point { return f32.Pt(float32(x), float32(y+dy)) }
+			h.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at(0)})
+			h.frame()
+			h.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: at(0)})
+			h.frame()
+			h.router.Queue(pointer.Event{Kind: pointer.Move, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: at(120)})
+			h.frame()
+			h.router.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: at(120)})
+			h.frame()
+			h.frame()
+			if *top == 0 || *sel != 0 {
+				t.Fatalf("drag: top %d (want >0), sel %d (want 0)", *top, *sel)
+			}
+		})
+	}
+}

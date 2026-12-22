@@ -1,11 +1,13 @@
 package ui
 
 import (
+	"image"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"gioui.org/io/input"
 	"gioui.org/io/key"
 
 	"pagezero/internal/ide"
@@ -150,5 +152,59 @@ func TestTutorialsPanelEnterOnRowStartsTheTutorial(t *testing.T) {
 	h.typeText("Q")
 	if h.text() == before {
 		t.Fatal("after the start the editor does not have the keyboard")
+	}
+}
+
+// The chooser scrolls: at a small window the wheel over a row moves the
+// list, the last tutorial can be reached, Tab brings the focused row into
+// view and the footer line is not painted over a row.
+func TestTutorialChooserScrollsInSmallWindow(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		t.Run(lang, func(t *testing.T) {
+			h := memProject(t, lang, map[string]string{"main.bas": "10 print 1\n"}, "main.bas")
+			h.size = image.Pt(900, 500)
+			h.frame()
+			h.s.runCommand(ide.CmdHelpTutorials)
+			for range 4 {
+				h.frame()
+			}
+			s := h.s
+			list := s.tut.list
+			if len(list) < 6 {
+				t.Fatalf("only %d tutorials", len(list))
+			}
+			last := list[len(list)-1].Title
+			onScreen := func() bool {
+				for _, n := range h.semNodes() {
+					d := n.Desc
+					if d.Label == last && d.Bounds.Min.Y >= 0 && d.Bounds.Max.Y <= h.size.Y {
+						return true
+					}
+				}
+				return false
+			}
+			if onScreen() {
+				t.Skip("all tutorials fit")
+			}
+			p, ok := h.rowNode(image.Rect(h.size.X-400, 0, h.size.X, h.size.Y), func(d input.SemanticDesc) bool { return d.Class == roleButton && d.Label == list[0].Title })
+			if !ok {
+				t.Fatal("no row on screen")
+			}
+			h.wheelAt(p, 400)
+			if s.tut.chooser.top == 0 {
+				t.Fatalf("the wheel over a row did not scroll the chooser (at %v, size %v)", p, h.size)
+			}
+			// Tab to the last row: the list follows the focus.
+			s.tut.chooser.top = 0
+			for range 2*len(list) - 2 {
+				h.press(key.NameTab, 0)
+			}
+			for range 3 {
+				h.frame()
+			}
+			if s.tut.chooser.top == 0 {
+				t.Fatal("Tab to the last row did not scroll it into view")
+			}
+		})
 	}
 }

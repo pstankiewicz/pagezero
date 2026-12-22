@@ -661,7 +661,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+s.vcenter(gtx, bodySp, rowH)), title, bodySp, tok().Text, r.Dx()-gtx.Dp(8))
 		ry += rowH
 	}
-	listBar(gtx, lr, len(w.shown), per, top)
+	w.list.drawBar(gtx, lr, len(w.shown), per, top, rowH)
 	if len(w.shown) == 0 {
 		s.drawText(gtx, image.Pt(lr.Min.X+gtx.Dp(6), lr.Min.Y+gtx.Dp(6)), s.tr.T("examples_none"), bodySp, tok().TextSecondary, lr.Dx())
 	}

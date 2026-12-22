@@ -117,6 +117,7 @@ type xtUI struct {
 	// the wheel over it; bodyFocus is the field that last had the keyboard.
 	bodyTop   int
 	bodyAr    hit
+	bodyBar   scrollBar
 	bodyFocus int
 	// bodyVP is the viewport of that scrolling part at the last draw, and
 	// bodyFull its whole height; semantic bounds of what is scrolled out lie
@@ -1101,12 +1102,10 @@ func (s *state) layoutTools(gtx layout.Context) {
 // so the box does not look cut off.
 func (s *state) xtBodyBar(gtx layout.Context, vp image.Rectangle, bodyH int) {
 	x := &s.xt
-	track := vp.Dy()
-	thumb := max(track*track/max(bodyH, 1), gtx.Dp(16))
-	ty := vp.Min.Y + (track-thumb)*x.bodyTop/max(bodyH-track, 1)
-	bx := vp.Max.X - gtx.Dp(6)
-	kit.FillRRect(gtx.Ops, image.Rect(bx, vp.Min.Y, bx+gtx.Dp(3), vp.Max.Y), gtx.Dp(2), tok().Border)
-	kit.FillRRect(gtx.Ops, image.Rect(bx, ty, bx+gtx.Dp(3), ty+thumb), gtx.Dp(2), tok().TextSecondary)
+	x.bodyBar.trackC = tok().Border
+	if f, ok := x.bodyBar.draw(gtx, vp, vp.Max.X-gtx.Dp(6), bodyH, vp.Dy(), x.bodyTop, 1); ok {
+		x.bodyTop = f
+	}
 }
 
 // ---- the "not found" link of the status bar ----

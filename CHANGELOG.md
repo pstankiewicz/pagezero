@@ -18,6 +18,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 ### Fixed
 
 - Built-in emulator: SAVE to a disk image is written to the image file (it was lost), SAVE never follows a link out of the folder, a failed SAVE shows a BASIC error and a message (read-only, gone, other); a good one says "Saved to <image>", `OPEN15,8,15:INPUT#15` no longer freezes, Reset also resets the sound chip, and a KERNAL file in the BASIC slot is refused.
+- Tutorials: the chooser scrolls with the wheel, has a scroll bar, and Tab brings the focused tutorial into view; the last tutorials were out of reach in a small window, and the footer line was drawn over them.
+- The wheel also scrolls over the links of an Encyclopedia entry. Scroll bars in lists (Examples, Routines, Encyclopedia, command palette, Settings, tutorials, tool windows) can be dragged or clicked in a wider area than the thin bar shows.
+- Settings search: Left and Right no longer change the selected setting while you have typed a search.
+- Bookmarks and References: a right click selects the row and opens a menu (Go to, Rename, Remove); the Bookmarks rows show hover.
+- Polish: inlay hints have one name in the menu and in Settings.
 - The mouse wheel and trackpad scroll a list when the pointer is over one of its rows, not only over gaps: the New Project template list, the Encyclopedia entry list, Examples and Routines did not scroll over their rows (Examples and Routines did not scroll at all).
 - New Project: the template list is a framed box now, and its machine headers (C64, VIC-20, ...) are bold capitals on a band with a line under them, so they no longer look like rows you can click.
 - macOS: a Cmd key combination the input method did not pass on (such as Cmd+Alt+- for Build and Run in Built-in Emulator) was lost; it is delivered now. `PAGEZERO_KEYLOG=1` prints what the system sends for each key to stderr.
@@ -28,6 +33,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Windows and Linux: tapping Alt no longer moves the keyboard to the menu bar while a dialog, the command palette or the built-in emulator's screen has it (Alt is the C= key there); Enter could run a menu item hidden behind the dialog.
 - Hex editor: F3 finds the next hit, Ctrl+F (Cmd+F on a Mac) asks for the bytes to find and Ctrl+G (Cmd+G) asks for an address while the hex view has the keyboard; the editor's Find, Find Next and Go to Line took these keys before and nothing happened.
 - JetBrains keymap: F2 now renames in the file tree, a disk image's directory, the Bookmarks panel and the Snapshots tab, and Shift+F2 edits a snapshot's note; the window's Next Problem took the key before. A list or view that uses a key of its own now always gets it while it has the keyboard.
+
+### Changed
+
+- Colours: code colours reach 4.5:1 on the selection and on the stopped-line fill, disabled text and the current line's number 3:1, and borders on hovered rows and the Solarized selections are easier to see, in every theme; the theme test checks these pairs.
 
 ## [1.6.0] - 2026-12-22
 

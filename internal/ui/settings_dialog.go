@@ -85,6 +85,7 @@ type settingsUI struct {
 	rows     []setRow
 	set      settings.Settings
 	sel, top int
+	bar      scrollBar
 	keyTag   hit // the dialog's box: it takes the keys
 	note     string
 	focus    bool
@@ -1060,8 +1061,11 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		case key.NameDownArrow:
 			s.settingsSelect(st.sel + 1)
 		case key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace:
-			if ke.Name == key.NameSpace && st.query != "" {
-				continue // with a search typed, Space is text only (its edit event adds it)
+			if st.query != "" && (ke.Name == key.NameSpace || ke.Name == key.NameLeftArrow || ke.Name == key.NameRightArrow) {
+				// With a search typed the keys belong to the text: Space is text
+				// (its edit event adds it) and Left and Right never change the
+				// setting that happens to be selected.
+				continue
 			}
 			if !st.armed {
 				st.armed = true // the first key only arms the dialog
@@ -1270,12 +1274,11 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	// A scroll bar at the right edge of the rows when there are more rows
 	// than room, so the dialog does not look cut off.
 	if total := len(st.rows); total > rows && rows > 0 {
-		trackH := y - rowsTop
-		thumbH := max(trackH*rows/total, gtx.Dp(16))
-		thumbY := rowsTop + (trackH-thumbH)*st.top/max(total-rows, 1)
-		bx := box.Max.X - gtx.Dp(6)
-		kit.FillRRect(gtx.Ops, image.Rect(bx, rowsTop, bx+gtx.Dp(3), y), gtx.Dp(2), tok().Selection)
-		kit.FillRRect(gtx.Ops, image.Rect(bx, thumbY, bx+gtx.Dp(3), thumbY+thumbH), gtx.Dp(2), tok().TextSecondary)
+		track := image.Rect(box.Max.X-gtx.Dp(6), rowsTop, box.Max.X-gtx.Dp(3), y)
+		if f, ok := st.bar.draw(gtx, track, box.Max.X-gtx.Dp(6), total, rows, st.top, rowH); ok {
+			st.top = f
+			st.selectInView(rows)
+		}
 	}
 	y += gap
 
@@ -1339,4 +1342,21 @@ func (s *state) settingsClick(i int, now time.Time) {
 func (s *state) isPolish() bool {
 	b, _ := s.tr.Language().Base()
 	return b.String() == "pl"
+}
+
+// selectInView moves the selection to the nearest row that is not a category
+// title inside the rows in view, after the scroll bar moved the list.
+func (st *settingsUI) selectInView(rows int) {
+	switch {
+	case st.sel < st.top:
+		st.sel = st.top
+		for st.sel < len(st.rows)-1 && st.rows[st.sel].kind == setHeader {
+			st.sel++
+		}
+	case st.sel >= st.top+rows:
+		st.sel = min(st.top+rows-1, len(st.rows)-1)
+		for st.sel > 0 && st.rows[st.sel].kind == setHeader {
+			st.sel--
+		}
+	}
 }

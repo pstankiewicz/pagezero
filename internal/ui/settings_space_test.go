@@ -31,3 +31,24 @@ func TestSettingsSearchSpaceIsText(t *testing.T) {
 		t.Errorf("Space in the search flipped inlay hints: %v -> %v", inlay, s.inlay)
 	}
 }
+
+// With a search typed, Left and Right never change the selected setting
+// (audit 58 U58-B2); with no search they still do.
+func TestSettingsSearchArrowsDoNotChangeTheSetting(t *testing.T) {
+	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
+	s := h.s
+	s.openSettings()
+	h.settleSettings()
+	s.setd.set = s.userSettings()
+	h.typeText("inlay")
+	inlay := s.inlay
+	s.setd.armed = true
+	for _, k := range []key.Name{key.NameRightArrow, key.NameLeftArrow, key.NameRightArrow} {
+		h.router.Queue(key.Event{Name: k, State: key.Press})
+		h.frame()
+		h.frame()
+	}
+	if s.inlay != inlay || s.setd.query != "inlay" {
+		t.Fatalf("arrows with a search typed: inlay %v -> %v, query %q", inlay, s.inlay, s.setd.query)
+	}
+}

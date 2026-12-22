@@ -1495,3 +1495,9 @@ func startsJob(c ide.Command) bool {
 	}
 	return false
 }
+
+// stackAt turns a position inside a bottom panel (panel coordinates, the
+// panel's top at yOff in the stack of bottom panels) into a window position.
+func (s *state) stackAt(yOff int, at image.Point) image.Point {
+	return image.Pt(s.mainOrg.X+at.X, s.stackTop+yOff+at.Y)
+}

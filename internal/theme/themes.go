@@ -117,10 +117,15 @@ func build(s spec) *Theme {
 	t := &Theme{ID: s.id, NameKey: s.nameKey, Dark: s.dark}
 	t.Base, t.Chrome, t.Raised, t.Overlay = rgb(s.base), rgb(s.chrome), rgb(s.raised), rgb(s.overlay)
 	t.Hover, t.Pressed, t.Border = rgb(s.hover), rgb(s.pressed), rgb(s.border)
+	// A border stays visible on a row under the pointer.
+	t.Border = ensure(t.Border, 1.3, s.dark, t.Hover)
 	t.Scrim = color.NRGBA{A: s.scrimA}
 	// A selected row keeps its text readable: the fill moves away from the
 	// text colour when it must.
 	t.Selection = ensure(rgb(s.selection), AABody, !s.dark, rgb(s.text))
+	// ...and stays visible against the editor (1.3:1), which the text colour
+	// then follows (it is made AA on the selection below).
+	t.Selection = ensure(t.Selection, 1.3, s.dark, rgb(s.edBg))
 	surfaces := []color.NRGBA{t.Base, t.Chrome, t.Raised, t.Overlay}
 	rows := append([]color.NRGBA{t.Hover, t.Selection}, surfaces...)
 	text := func(c uint32, bgs []color.NRGBA) color.NRGBA { return ensure(rgb(c), AABody, s.dark, bgs...) }
@@ -129,7 +134,9 @@ func build(s spec) *Theme {
 	// Secondary text is AA on every surface and under the pointer; on a
 	// selected row, where the row itself stands out, 3:1 is enough.
 	t.TextSecondary = ensure(text(s.text2, append([]color.NRGBA{t.Hover}, surfaces...)), AAUI, s.dark, t.Selection)
-	t.TextDisabled = ensure(rgb(s.text3), 2.0, s.dark, surfaces...)
+	// Disabled text is still read (it names what exists), so it keeps 3:1 on
+	// every surface and under the pointer.
+	t.TextDisabled = ensure(rgb(s.text3), AAUI, s.dark, append([]color.NRGBA{t.Hover}, surfaces...)...)
 	// A control held down keeps its label and secondary text at AA: the
 	// fill moves away from the text when it must.
 	t.Pressed = ensure(t.Pressed, AABody, !s.dark, t.Text, t.TextSecondary)
@@ -140,7 +147,7 @@ func build(s spec) *Theme {
 	t.Accent = text(s.accent, semantic)
 	t.OnAccent = rgb(s.onAccent)
 	t.AccentFill = ensure(rgb(s.accentFill), AABody, Luminance(t.OnAccent) < 0.5, t.OnAccent)
-	t.Focus = ensure(rgb(s.focus), AAUI, s.dark, append([]color.NRGBA{t.Hover, t.Pressed}, surfaces...)...)
+	t.Focus = ensure(rgb(s.focus), AAUI, s.dark, append([]color.NRGBA{t.Hover, t.Pressed, t.Selection}, surfaces...)...)
 
 	t.Hue = Hues{
 		Red: text(s.red, semantic), Orange: text(s.orange, semantic), Yellow: text(s.yellow, semantic),
@@ -167,20 +174,21 @@ func build(s spec) *Theme {
 	// The lines pinned by sticky scroll sit on a faint tint of the accent;
 	// code keeps AA on it too.
 	sticky := Mix(bg, rgb(s.accent), 0.07)
-	code := []color.NRGBA{bg, cur, sticky}
-	kind := func(c uint32) color.NRGBA { return ensure(rgb(c), AABody, s.dark, code...) }
 	tint := 0.22
 	if !s.dark {
 		tint = 0.18
 	}
 	exec, execDrive := Mix(bg, rgb(s.green), tint), Mix(bg, rgb(s.cyan), tint)
+	// Code is AA on the selection and on the stop line fills too.
+	code := []color.NRGBA{bg, cur, sticky, t.Selection, exec, execDrive}
+	kind := func(c uint32) color.NRGBA { return ensure(rgb(c), AABody, s.dark, code...) }
 	// Inline debug values sit on the editor background, the current line and
 	// the stop line tints, so they are AA body text on all of them.
 	inlineBgs := []color.NRGBA{bg, cur, exec, execDrive}
 	e := view.Style{
 		Background:     bg,
 		Gutter:         rgb(s.gutter),
-		GutterText:     ensure(rgb(s.gutterText), AAUI, s.dark, rgb(s.gutter)),
+		GutterText:     ensure(rgb(s.gutterText), AAUI, s.dark, rgb(s.gutter), cur),
 		CurrentLine:    cur,
 		Selection:      t.Selection,
 		Caret:          ensure(rgb(s.caret), AAUI, s.dark, bg, cur),

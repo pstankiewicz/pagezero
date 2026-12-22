@@ -149,6 +149,9 @@ const (
 
 // state is the window's UI state.
 type state struct {
+	// stackTop is the window Y of the top of the stack of bottom panels, as
+	// last drawn: the origin of the context menus of their rows.
+	stackTop      int
 	undoOwner     int          // what Edit > Undo works on: undoCode, undoMemory or undoEffects (see trackUndoFocus)
 	undoTab       *tab         // the tab shown when undoOwner was last set; a change resets the owner to code
 	focusNow      event.Tag    // who held the keyboard at the last frame (never a question box)
@@ -811,6 +814,7 @@ func (s *state) windowTitle() string {
 func (s *state) layout(gtx layout.Context) {
 	s.gtx = gtx
 	s.drawn = true
+	scrollBarLabel = s.tr.T("a11y_scrollbar")
 	defer func() { s.gtx = layout.Context{} }()
 	s.focusFrame(gtx)
 	s.poll()
