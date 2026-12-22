@@ -698,9 +698,21 @@ func TestSIDMiniPlayerOnEveryTab(t *testing.T) {
 	for _, tab := range []sidTab{sidTabPlayer, sidTabHVSC, sidTabKeys} {
 		r.s.sidSetTab(tab)
 		r.frame()
-		for _, id := range []string{"mini_play", "mini_stop", "mini_prev", "mini_next"} {
+		// The player tab has its transport in the Playback card; the strip
+		// shows a second one only on the other tabs.
+		ids := []string{"mini_play", "mini_stop", "mini_prev", "mini_next"}
+		other := []string{"play", "stop", "prev", "next"}
+		if tab == sidTabPlayer {
+			ids, other = other, ids
+		}
+		for _, id := range ids {
 			if u.ctlByID(id) == nil {
 				t.Fatalf("tab %d: no control %q", tab, id)
+			}
+		}
+		for _, id := range other {
+			if u.ctlByID(id) != nil {
+				t.Fatalf("tab %d: a second transport, control %q", tab, id)
 			}
 		}
 	}
