@@ -204,6 +204,14 @@ func SetDebugInlineValues(path string, on bool) error {
 	})
 }
 
+// SetDebugRewind writes "rewind" in the [debug] table, touching only that
+// line.
+func SetDebugRewind(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "debug", "rewind", fmt.Sprint(on)), nil
+	})
+}
+
 // SetEmulatorConfirmOnExit writes "confirm_on_exit" in [emulator].
 func SetEmulatorConfirmOnExit(path string, on bool) error {
 	return setEmulatorBool(path, "confirm_on_exit", on)

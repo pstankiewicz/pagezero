@@ -211,6 +211,8 @@ func (s *state) actLabel(id actID) string {
 		return s.tr.T("dbg_act_pause")
 	case actLivePreview:
 		return s.tr.T("dbg_act_live_preview")
+	case actOpenSettings:
+		return s.tr.T("dbg_act_open_settings")
 	}
 	return ""
 }
@@ -950,6 +952,7 @@ const (
 	actDebug
 	actPause
 	actLivePreview
+	actOpenSettings // Settings, at the row of the panel's option (the Rewind tab: Rewind)
 )
 
 // dockAct is an action of the panel row.
@@ -1036,6 +1039,8 @@ func (s *state) runDockAct(id actID) {
 		s.disp.Do(ide.CmdPause)
 	case actLivePreview:
 		s.disp.Do(ide.CmdLivePreview)
+	case actOpenSettings:
+		s.openSettingsAt(setRewind)
 	}
 }
 
