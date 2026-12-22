@@ -3510,6 +3510,10 @@ The one exception is the menu bar on a Mac, which is the system's.
 - **Split view:** up to four groups in a 2 by 2 grid (`View > Split Right`,
   `Split Down`, `Close Editor Group` (Alt+Shift+X, Cmd+Alt+X on a Mac), `Focus Group 1..4`). The same document may
   be in two groups with its own cursor.
+- **Resizing panes:** drag the bar between the Explorer and the editors, between
+  editor groups, or above the SID panel. Each bar also takes the keyboard (Tab
+  to it): the arrows along its axis move it, Shift for a bigger step. Escape
+  during a drag puts the size back.
 - **Session:** open tabs, the split, the sidebar and the panel sizes are
   restored when you start again (missing files are skipped).
 - **Recent files and folders:** `File > Open Recent`, or `File > Open Recent...`

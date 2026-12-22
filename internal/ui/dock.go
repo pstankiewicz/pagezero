@@ -205,6 +205,7 @@ type debugUI struct {
 	bar        splitter
 	barKey     hit
 	barFocus   bool
+	barStartDp int  // the height at the press of a drag, for Escape
 	barHover   bool // the pointer is over the splitter (it shows a grip)
 	barPress   time.Time
 	regs       regCache

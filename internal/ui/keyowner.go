@@ -39,6 +39,8 @@ func (s *state) focusedKeyOwner(gtx layout.Context) keyOwner {
 	}
 	var own keyOwner
 	switch {
+	case s.setd.open && src.Focused(&s.setd.search):
+		own = settingsSearchKeys{}
 	case s.emuHasKeys(gtx):
 		own = emuKeyOwner{}
 	case t != nil && t.gt != nil && src.Focused(t.view()):
@@ -149,4 +151,22 @@ func (d *debugUI) ownsKey(name key.Name, mods key.Modifiers) bool {
 // ownsKey of the Bookmarks panel: F2 renames the bookmark.
 func (p *bookmarksPanel) ownsKey(name key.Name, mods key.Modifiers) bool {
 	return name == key.NameF2 && mods == 0
+}
+
+// settingsSearchKeys is the search field of the Settings dialog: the caret
+// and editing keys of any text field (arrows, Home, End, page keys, Delete,
+// Backspace with their modifiers) and the shortcut key with A, C, V, X and Z
+// (Shift for redo).
+type settingsSearchKeys struct{}
+
+func (settingsSearchKeys) ownsKey(name key.Name, mods key.Modifiers) bool {
+	switch name {
+	case key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow,
+		key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown,
+		key.NameDeleteBackward, key.NameDeleteForward:
+		return mods&^(key.ModShift|key.ModAlt|key.ModCtrl|key.ModCommand|key.ModSuper) == 0
+	case "A", "C", "V", "X", "Z":
+		return mods&key.ModShortcut != 0 && mods&^(key.ModShortcut|key.ModShift) == 0
+	}
+	return false
 }

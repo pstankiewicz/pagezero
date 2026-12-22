@@ -17,6 +17,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
 
 	"pagezero/internal/settings"
 )
@@ -107,13 +109,23 @@ type settingsUI struct {
 	last   chan struct{}     // closed when the latest background write is done
 	pend   int               // background writes not finished
 	gen    int               // counts the openings; a late read of an older one is dropped
-	query  string            // the search text: only rows whose name has it show
-	edit   settingsEdit      // the value being typed in a row (the Ultimate address and password)
+	query  string            // the search text: only rows whose name has it show (a copy of search.Text())
+	// search is the text field above the rows (caret, selection, paste);
+	// focusSearch asks for the keyboard for it. Without the keyboard it is
+	// the list that has it (keyTag): Left and Right change a setting only
+	// there.
+	search      widget.Editor
+	focusSearch bool
+	caretEnd    bool         // put the caret after the text once it is laid out
+	edit        settingsEdit // the value being typed in a row (the Ultimate address and password)
 	// pwSupported is whether the system has a keychain for the Ultimate password.
 	pwSupported bool
 }
 
 const setVisible = 12
+
+// settingsQueryMax is the longest search text, in runes.
+const settingsQueryMax = 40
 
 func (s *state) openSettings() {
 	st := &s.setd
@@ -126,6 +138,9 @@ func (s *state) openSettings() {
 	st.open, st.focus, st.note = true, true, ""
 	st.hoverRow = -1
 	st.armed, st.query, st.onClose = false, "", false
+	st.search.SetText("")
+	st.search.SingleLine, st.search.MaxLen = true, settingsQueryMax
+	st.focusSearch = false
 	st.edit = settingsEdit{}
 	st.sel, st.top = 1, 0 // row 0 is the first category's title
 	s.settingsReload()
@@ -196,21 +211,40 @@ func (s *state) settingsFilter() {
 	st.note = ""
 }
 
-// settingsType adds typed text to the search; a space opens it only after
-// some text (a lone space is the key that changes a value).
+// settingsType adds typed text to the search and gives the field the
+// keyboard (typing on the list starts a search); a space opens it only after
+// some text (a lone space is the key that changes a value). The field reads
+// its own text while it has the keyboard.
 func (s *state) settingsType(text string) {
 	st := &s.setd
+	q := st.search.Text()
+	n := utf8.RuneCountInString(q)
+	var b strings.Builder
+	b.WriteString(q)
 	for _, r := range text {
-		if r < ' ' || r == 0x7f || (r == ' ' && st.query == "") {
+		if r < ' ' || r == 0x7f || (r == ' ' && b.Len() == 0) {
 			continue
 		}
-		if utf8.RuneCountInString(st.query) >= 40 {
+		if n >= settingsQueryMax {
 			break
 		}
-		st.query += string(r)
+		b.WriteRune(r)
+		n++
 	}
-	s.settingsFilter()
+	st.search.SetText(b.String())
+	st.caretEnd = true
+	st.focusSearch = true
+	s.settingsSyncQuery()
 	st.armed = true
+}
+
+// settingsSyncQuery filters the rows when the field's text changed.
+func (s *state) settingsSyncQuery() {
+	st := &s.setd
+	if q := st.search.Text(); q != st.query {
+		st.query = q
+		s.settingsFilter()
+	}
 }
 
 // settingsRoom is how many rows show at once.
@@ -999,6 +1033,45 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		fs = append(fs, key.Filter{Focus: &st.keyTag, Name: n})
 	}
 	fs = append(fs, key.Filter{Focus: &st.keyTag, Name: key.NameTab, Optional: key.ModShift})
+	// The search field's own keys come first (the editor would take Up and
+	// Down); everything else it reads itself, so the caret keys, paste and
+	// selection work as in any text field. Down, Up, Tab and Enter hand the
+	// keyboard to the list.
+	var sfs []event.Filter
+	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameReturn, key.NameEnter} {
+		sfs = append(sfs, key.Filter{Focus: &st.search, Name: n})
+	}
+	sfs = append(sfs, key.Filter{Focus: &st.search, Name: key.NameTab, Optional: key.ModShift})
+	for {
+		ev, ok := gtx.Event(sfs...)
+		if !ok {
+			break
+		}
+		ke, ok := ev.(key.Event)
+		if !ok || ke.State != key.Press {
+			continue
+		}
+		if ke.Name == key.NameEscape {
+			if st.search.Text() != "" {
+				st.search.SetText("")
+				s.settingsSyncQuery()
+				continue
+			}
+			s.closeSettings()
+			return
+		}
+		st.armed = true
+		gtx.Execute(key.FocusCmd{Tag: &st.keyTag})
+		if ke.Name == key.NameTab && ke.Modifiers&key.ModShift != 0 {
+			s.settingsSelect(st.sel - 1)
+		}
+	}
+	for {
+		if _, ok := st.search.Update(gtx); !ok {
+			break
+		}
+	}
+	s.settingsSyncQuery()
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -1043,15 +1116,19 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			s.settingsTab(ke.Modifiers&key.ModShift != 0)
 		case key.NameDeleteBackward:
 			if st.query != "" {
-				_, n := utf8.DecodeLastRuneInString(st.query)
-				st.query = st.query[:len(st.query)-n]
-				s.settingsFilter()
+				q := st.search.Text()
+				_, n := utf8.DecodeLastRuneInString(q)
+				q = q[:len(q)-n]
+				st.search.SetText(q)
+				st.caretEnd = true
+				st.focusSearch = true
+				s.settingsSyncQuery()
 			}
 			continue
 		case key.NameEscape:
 			if st.query != "" {
-				st.query = ""
-				s.settingsFilter()
+				st.search.SetText("")
+				s.settingsSyncQuery()
 				continue
 			}
 			s.closeSettings()
@@ -1061,10 +1138,8 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		case key.NameDownArrow:
 			s.settingsSelect(st.sel + 1)
 		case key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace:
-			if st.query != "" && (ke.Name == key.NameSpace || ke.Name == key.NameLeftArrow || ke.Name == key.NameRightArrow) {
-				// With a search typed the keys belong to the text: Space is text
-				// (its edit event adds it) and Left and Right never change the
-				// setting that happens to be selected.
+			if st.query != "" && ke.Name == key.NameSpace {
+				// With a search typed Space is text (its edit event adds it).
 				continue
 			}
 			if !st.armed {
@@ -1082,6 +1157,14 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 	}
 
+	if st.focusSearch {
+		if gtx.Source.Focused(&st.search) {
+			st.focusSearch = false
+			st.caretEnd = true // gaining the keyboard put the caret first
+		} else {
+			gtx.Execute(key.FocusCmd{Tag: &st.search})
+		}
+	}
 	titleSp, bodySp := unit.Sp(14), unit.Sp(13)
 	pad, gap := gtx.Dp(16), gtx.Dp(8)
 	rowH, btnH := gtx.Dp(22), gtx.Dp(28)
@@ -1196,11 +1279,21 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	y := box.Min.Y + pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_title"), titleSp, tok().Text, innerW)
 	y += s.textH(gtx, titleSp) + gap
-	// The search line: a prompt until text is typed.
-	if st.query == "" {
-		s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_search_hint"), bodySp, tok().TextSecondary, innerW)
-	} else {
-		s.drawText(gtx, image.Pt(x0, y), s.tr.TF("settings_search", map[string]any{"Text": st.query}), bodySp, tok().Text, innerW)
+	// The search line: a text field, a prompt until text is typed.
+	{
+		fr := image.Rect(x0, y, x0+innerW, y+s.textH(gtx, bodySp))
+		st.search.SemanticLabel = s.tr.T("settings_search_hint")
+		m := material.Editor(s.th, &st.search, s.tr.T("settings_search_hint"))
+		m.TextSize, m.Color, m.HintColor = bodySp, tok().Text, tok().TextSecondary
+		kit.LineEditor(gtx, s.th, m, fr, 0)
+		if st.caretEnd {
+			st.caretEnd = false
+			n := utf8.RuneCountInString(st.search.Text())
+			st.search.SetCaret(n, n)
+		}
+		if gtx.Source.Focused(&st.search) {
+			fill(gtx, image.Rect(fr.Min.X, fr.Max.Y, fr.Max.X, fr.Max.Y+gtx.Dp(1)), tok().Focus)
+		}
 	}
 	y += s.textH(gtx, bodySp) + gap
 

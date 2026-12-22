@@ -60,7 +60,12 @@ func (s *state) layoutGrid(gtx layout.Context) layout.Dimensions {
 			if c == 0 && len(row) == 2 {
 				bar := image.Rect(x, y, x+sw, y+h)
 				fill(gtx, bar, tok().Border)
-				if d, ended := g.vbar[r].drag(gtx, bar, true, s.tr.T("a11y_splitter")); d != 0 || ended {
+				d, ended := g.vbar[r].drag(gtx, bar, true, s.tr.T("a11y_splitter_cols"))
+				if g.vbar[r].started {
+					r0, ratio0 := r, g.colRatio[r]
+					g.vbar[r].undo = func() { g.colRatio[r0] = ratio0 }
+				}
+				if d != 0 || ended {
 					g.colRatio[r] = clampRatio(g.colRatio[r] + float64(d)/float64(size.X-sw))
 					if ended {
 						s.touch()
@@ -73,7 +78,12 @@ func (s *state) layoutGrid(gtx layout.Context) layout.Dimensions {
 		if r == 0 && nrows == 2 {
 			bar := image.Rect(0, y, size.X, y+sw)
 			fill(gtx, bar, tok().Border)
-			if d, ended := g.hbar.drag(gtx, bar, false, s.tr.T("a11y_splitter")); d != 0 || ended {
+			d, ended := g.hbar.drag(gtx, bar, false, s.tr.T("a11y_splitter_rows"))
+			if g.hbar.started {
+				ratio0 := g.rowRatio
+				g.hbar.undo = func() { g.rowRatio = ratio0 }
+			}
+			if d != 0 || ended {
 				g.rowRatio = clampRatio(g.rowRatio + float64(d)/float64(size.Y-sw))
 				if ended {
 					s.touch()
