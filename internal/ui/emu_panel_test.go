@@ -314,3 +314,19 @@ func TestEmuF12ReturnsTheKeyboardThroughTheRouter(t *testing.T) {
 		t.Fatalf("a key reached the C64: %v", u.count)
 	}
 }
+
+// The run-in-emulator key goes through the real router to its command, with
+// the modifiers a Mac sends.
+func TestEmuRunKeyReachesItsCommand(t *testing.T) {
+	h := newHarness(t, "", nil)
+	var n int
+	h.s.disp.On(ide.CmdRunBuiltin, func() { n++ })
+	bs := h.s.keymap.Keys(ide.CmdRunBuiltin)
+	if len(bs) == 0 {
+		t.Fatal("no key for the command")
+	}
+	h.press(bs[0].Name, bs[0].Modifiers)
+	if n != 1 {
+		t.Fatalf("the command ran %d times for %s", n, h.s.keymap.Format(bs[0].Name, bs[0].Modifiers))
+	}
+}

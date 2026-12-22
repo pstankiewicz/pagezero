@@ -17,6 +17,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- macOS: a Cmd key combination the input method did not pass on (such as Cmd+Alt+- for Build and Run in Built-in Emulator) was lost; it is delivered now. `PAGEZERO_KEYLOG=1` prints what the system sends for each key to stderr.
 - Built-in emulator: F12 (and Shift+F12) on the focused C64 screen now gives the keyboard back to the editor; the window's Go to Definition took the key before. The panel also has a Back to editor button.
 - Git panel: staging, unstaging or discarding only some lines of a new file, and staging some lines of a deleted file, now works instead of failing with "does not fit the file any more". Restoring only part of a deleted file says to restore it as a whole.
 

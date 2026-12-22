@@ -648,6 +648,18 @@ func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double,
 			C.interpretKeyEvents(w.view, event)
 		}
 	}
+	// PageZero: a Command key that the input method did not hand to
+	// doCommandBySelector (it clears cmdKeys when it does) was lost: the
+	// loop below returned for it. Such a key is delivered here.
+	cmdUnhandled := bool(keyDown) && kmods.Contain(key.ModCommand) && w.cmdKeys.eventStr != ""
+	if keyDown {
+		keyLogf("keyDown chars=%q mods=%v viaDoCommand=%v", str, kmods, !cmdUnhandled)
+		if cmdUnhandled {
+			w.cmdKeys = cmdKeys{}
+		}
+	} else {
+		keyLogf("keyUp chars=%q mods=%v", str, kmods)
+	}
 	for _, k := range str {
 		if n, ok := convertKey(k); ok {
 			ke := key.Event{
@@ -657,7 +669,7 @@ func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double,
 			}
 			if keyDown {
 				w.keysDown[ke.Name] = struct{}{}
-				if _, isCmd := convertCommandKey(k); isCmd || kmods.Contain(key.ModCommand) {
+				if _, isCmd := convertCommandKey(k); (isCmd || kmods.Contain(key.ModCommand)) && !cmdUnhandled {
 					// doCommandBySelector already processed the event.
 					return
 				}
@@ -693,6 +705,7 @@ func gio_onCommandBySelector(h C.uintptr_t) C.bool {
 		}
 		handled = w.processEvent(ke) || handled
 	}
+	keyLogf("doCommandBySelector chars=%q mods=%v handled=%v", ev.eventStr, ev.eventMods, handled)
 	return C.bool(handled)
 }
 

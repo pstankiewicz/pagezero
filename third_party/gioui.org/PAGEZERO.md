@@ -68,6 +68,14 @@ after a project session. `lru.PutSized` keeps the byte count, and replacing a
 key no longer leaves the old node linked. The diff is
 `pagezero-glyph-cache-bytes.patch`.
 
+`app/os_macos.go` and the new `app/keylog.go` (with `app/keylog_test.go`): in
+`gio_onKeys`, a key down with Command that `interpretKeyEvents` did not hand
+to `doCommandBySelector` (which clears `cmdKeys`) used to be dropped, because
+the loop returned for every Command key. It is delivered now. With
+`PAGEZERO_KEYLOG=1` each key down, key up and `doCommandBySelector` call is
+written to stderr (characters, modifiers, path), at most 400 lines. The diff
+is `pagezero-macos-cmdkeys.patch` (apply after `pagezero-macos-keyrepeat.patch`).
+
 ## Why
 
 PageZero takes dropped files with its own `wl_data_device` on a second event
@@ -143,6 +151,7 @@ array of `key.filter`, and after clearing that, through `dirOrder`.
    `patch -p1 < pagezero-macos-screenchange.patch`,
    `patch -p1 < pagezero-macos-fullscreen.patch`,
    `patch -p1 < pagezero-editor-label.patch`,
+   `patch -p1 < pagezero-macos-cmdkeys.patch`,
    `patch -p1 < pagezero-router-stale-tags.patch` and
    `patch -p1 < pagezero-router-focus-tag.patch`. If one does not apply,
    redo the change by hand as described above and regenerate the patch with
