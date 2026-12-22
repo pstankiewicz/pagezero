@@ -209,3 +209,14 @@ func TestEmptySnippetListNamesTheLanguage(t *testing.T) {
 		t.Fatalf("empty list says %q", got)
 	}
 }
+
+func TestBuiltinSnippetTitleFollowsLanguage(t *testing.T) {
+	h, _ := snippetWindow(t, nil, nil)
+	h.s.disp.Do(ide.CmdViewLanguagePl)
+	h.frame()
+	for _, it := range h.s.snippetItems(h.s.cur) {
+		if it.Insert == "irq" && !strings.Contains(it.Detail, "przerwania") {
+			t.Fatalf("detail %q", it.Detail)
+		}
+	}
+}

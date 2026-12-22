@@ -1160,7 +1160,10 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 		p.dleft = min(p.dleft, max(longest-1, 0))
 		for i := 0; i < p.vis && p.dtop+i < len(p.diff); i++ {
 			l := p.diff[p.dtop+i]
-			label(dx, p.headerH+i*p.rowH, dw, diffCut(l, p.dleft), gitDiffColour(l))
+			if textSpy != nil {
+				textSpy(diffCut(l, p.dleft))
+			}
+			s.monoText(gtx, image.Pt(dx, p.headerH+i*p.rowH+s.vcenter(gtx, unit.Sp(12), p.rowH)), diffCut(l, p.dleft), unit.Sp(12), gitDiffColour(l), dw)
 		}
 	}
 	return layout.Dimensions{Size: size}

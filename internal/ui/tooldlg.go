@@ -901,10 +901,10 @@ func (s *state) monoText(gtx layout.Context, p image.Point, txt string, size uni
 		wmax = 1 << 20
 	}
 	g := gtx
-	g.Constraints = layout.Constraints{Max: image.Pt(wmax, 1<<16)}
+	g.Constraints = layout.Constraints{Max: image.Pt(wmax, s.lineBox(gtx, size))}
 	defer op.Offset(p).Push(gtx.Ops).Pop()
 	if maxW > 0 {
-		defer clip.Rect{Max: image.Pt(maxW, 1<<16)}.Push(gtx.Ops).Pop()
+		defer clip.Rect{Max: image.Pt(maxW, s.lineBox(gtx, size))}.Push(gtx.Ops).Pop()
 	}
 	lb.Layout(g)
 }
