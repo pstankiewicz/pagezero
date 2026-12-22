@@ -3397,8 +3397,6 @@ mark_syntax = "Oczekiwano: data|word|text|screen|code|clear [koniec | +długoś�
 # Mapa ciepła i pamięć jako grafika.
 dbg_tab_heat = "Mapa ciepła"
 dbg_tab_gfx = "Grafika"
-dbg_on = "wł."
-dbg_off = "wył."
 dbg_heat_all = "dostępy z próbki (zapis czerwony, odczyt zielony, wykonanie niebieski)"
 dbg_heat_writes = "zapisy z próbki"
 dbg_heat_reads = "odczyty z próbki"
@@ -3427,6 +3425,7 @@ dbg_heat_help3 = "Dokładne wykonania i zmiany obejmują cały przebieg; klikni�
 dbg_heat_help4 = "otwiera adres w karcie Pamięć."
 dbg_heat_exactw = "zapisy dokładnie (watchpointy, wybrany zakres)"
 dbg_heat_total_exactw = "Zapisy dokładnie: {{.N}} zapisów do {{.Range}} od początku liczenia (nowy zakres lub Zeruj zaczyna od zera)"
+dbg_off = "wył."
 dbg_heat_xw = "Zapisy dokładnie (watchpointy)"
 dbg_heat_xw_tip = "Liczy każdy zapis do wybranego zakresu watchpointami VICE. Spowalnia emulację. Włączone, gdy podświetlone."
 dbg_heat_xw_range_tip = "Wybierz adresy, których zapisy są liczone (do 64 bajtów)"
