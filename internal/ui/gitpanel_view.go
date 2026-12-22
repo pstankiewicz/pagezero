@@ -1135,7 +1135,10 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 		hd.dleft = min(hd.dleft, max(longest-1, 0))
 		for i := 0; i < vis && hd.dtop+i < len(lines); i++ {
 			l := lines[hd.dtop+i]
-			text(dx+pad/2, top+i*rowH, w-dx-pad, diffCut(l, hd.dleft), gitDiffColour(l))
+			// The monospace font, as in the editor's diff tab: the UI font
+			// draws "--" and "-0,0" like long dashes.
+			gp.spy("text", image.Rect(dx+pad/2, top+i*rowH, w-pad, top+(i+1)*rowH))
+			s.monoText(gtx, image.Pt(dx+pad/2, top+i*rowH+s.vcenter(gtx, shellTextSp, rowH)), diffCut(l, hd.dleft), shellTextSp, gitDiffColour(l), w-dx-pad)
 		}
 		if len(lines) == 0 {
 			text(dx+pad/2, top, w-dx-pad, s.tr.T("git_diff_empty"), tok().TextSecondary)

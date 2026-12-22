@@ -10,6 +10,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Built-in snippet titles (loop, irq, for) follow the UI language in the completion list and Insert Snippet.
+- The diff in Git history and Local history uses the monospace font, so `--` and `-0,0` read correctly.
+
 ## [1.7.0] - 2026-12-22
 
 ### Added
