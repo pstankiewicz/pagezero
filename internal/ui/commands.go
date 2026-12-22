@@ -444,6 +444,9 @@ func (s *state) describe(st ide.Status) string {
 		if errors.Is(st.Err, ide.ErrMEGA65MonitorLost) {
 			return s.tr.T("status_mega65_monitor_lost")
 		}
+		if errors.Is(st.Err, ide.ErrVICEMonitorLost) {
+			return s.tr.T("status_vice_monitor_lost")
+		}
 		// A failure after the build is not a build error (audit 48, A48-P7).
 		var nd *ide.NoDebugError
 		if errors.As(st.Err, &nd) {
@@ -515,6 +518,9 @@ func (s *state) describe(st ide.Status) string {
 		}
 		if st.X16 {
 			return s.tr.TF("status_x16_failed", map[string]any{"Err": firstLine(st.Err)})
+		}
+		if txt, ok := s.viceStartText(st.Err); ok {
+			return txt
 		}
 		return s.tr.TF("status_vice_failed", map[string]any{"Err": firstLine(st.Err)})
 	case ide.KindSending:

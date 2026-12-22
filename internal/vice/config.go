@@ -458,3 +458,10 @@ func (c Config) workDir() (string, error) {
 	}
 	return home, nil
 }
+
+// EndWait is the longest a [Session.Stop] with this configuration can take:
+// the StopTimeout for VICE to quit, then the wait for the killed process,
+// and a margin. A new launch waits this long for the old session's slot.
+func (c Config) EndWait() time.Duration {
+	return c.stopTimeout() + killWait + time.Second
+}

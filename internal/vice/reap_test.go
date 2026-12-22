@@ -111,3 +111,32 @@ func TestReapWith(t *testing.T) {
 		}
 	})
 }
+
+// Audit 52, A52-R1: an xmega65 of a MEGA65 debug run carries PageZero's
+// socket folder in -uartmon and is reaped; a user's own Xemu is not.
+func TestIsOrphanXemu(t *testing.T) {
+	const sock = " -uartmon /var/folders/ab/T/pzm65-1234567/mon"
+	cases := []struct {
+		name string
+		p    reapProc
+		want bool
+	}{
+		{"debug orphan", reapProc{600, 1, "/Applications/Xemu/xmega65 -besure -fastboot -useinitrom -prg /p/a.prg" + sock}, true},
+		{"socket then option", reapProc{600, 1, "/usr/bin/xemu-xmega65 -besure -fastboot -prg /p/a.prg" + sock + " -nosound"}, true},
+		{"space in tmp", reapProc{600, 1, "/opt/xmega65 -besure -prg /p/a.prg -uartmon /tmp/my dir/pzm65-42/mon"}, true},
+		{"live parent", reapProc{600, 4242, "/opt/xmega65 -besure -prg /p/a.prg" + sock}, false},
+		{"plain run", reapProc{600, 1, "/opt/xmega65 -besure -fastboot -prg /p/a.prg"}, false},
+		{"user's uartmon", reapProc{600, 1, "/opt/xmega65 -besure -uartmon :4510"}, false},
+		{"user's socket", reapProc{600, 1, "/opt/xmega65 -besure -uartmon /tmp/xemu/mon"}, false},
+		{"no besure", reapProc{600, 1, "/opt/xmega65 -fastboot" + sock}, false},
+		{"other program", reapProc{600, 1, "/opt/x16emu -besure" + sock}, false},
+		{"letters in folder", reapProc{600, 1, "/opt/xmega65 -besure -uartmon /tmp/pzm65-12a/mon"}, false},
+		{"mon prefix", reapProc{600, 1, "/opt/xmega65 -besure -uartmon /tmp/pzm65-12/monitor"}, false},
+		{"relative", reapProc{600, 1, "/opt/xmega65 -besure -uartmon pzm65-12/mon"}, false},
+	}
+	for _, c := range cases {
+		if got := isOrphan(c.p); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}

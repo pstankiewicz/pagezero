@@ -100,7 +100,14 @@ type Process struct {
 	waitErr error
 	stop    sync.Once
 	stopped atomic.Bool
+	// lifetimeErr is set when the emulator could not be tied to the IDE's
+	// life (Windows job object refused); it runs anyway.
+	lifetimeErr error
 }
+
+// LifetimeErr is non-nil when the emulator could not be tied to the IDE's
+// lifetime (the Windows job object refused it). The emulator still runs.
+func (p *Process) LifetimeErr() error { return p.lifetimeErr }
 
 var (
 	runningMu sync.Mutex
@@ -144,6 +151,7 @@ func Launch(cfg Config) (*Process, error) {
 			close(p.exited)
 			return
 		}
+		p.lifetimeErr = bind(cmd)
 		runningMu.Lock()
 		running[p] = true
 		runningMu.Unlock()
