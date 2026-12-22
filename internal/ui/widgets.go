@@ -180,6 +180,12 @@ var textPosSpy func(string, image.Point)
 // fit, so Gio would cut it with an ellipsis.
 var textClipSpy func(string)
 
+// drawDialogTitle draws the title of a dialog: one size, bold, in the text
+// colour, so every window of the app names itself the same way.
+func (s *state) drawDialogTitle(gtx layout.Context, p image.Point, txt string, maxW int) {
+	s.drawRunFont(gtx, p, txt, unit.Sp(14), tok().Text, maxW, font.Font{Typeface: s.th.Face, Weight: font.Bold})
+}
+
 // drawText draws one line of text with its top left at p, clipped to maxW
 // pixels wide (the whole text when maxW <= 0). It returns the width drawn.
 func (s *state) drawText(gtx layout.Context, p image.Point, txt string, size unit.Sp, c color.NRGBA, maxW int) int {

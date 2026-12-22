@@ -938,7 +938,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 	s.toasts.dlg = s.toasts.dlg.Union(box)
 	x0, y := box.Min.X+pad, box.Min.Y+pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("xt_title"), titleSp, tok().Text, innerW)
+	s.drawDialogTitle(gtx, image.Pt(x0, y), s.tr.T("xt_title"), innerW)
 	// The scan note sits at the right end, after a short wait, so the
 	// title does not move and a quick scan shows nothing.
 	if x.pending > 0 {

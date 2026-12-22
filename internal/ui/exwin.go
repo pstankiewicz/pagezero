@@ -597,7 +597,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("examples_title"), titleSp, tok().Text, boxW)
+	s.drawDialogTitle(gtx, image.Pt(x0, y), s.tr.T("examples_title"), boxW)
 	y += s.textH(gtx, titleSp) + gap
 
 	// Search and filters.

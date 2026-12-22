@@ -1298,7 +1298,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_title"), titleSp, tok().Text, innerW)
+	s.drawDialogTitle(gtx, image.Pt(x0, y), s.tr.T("settings_title"), innerW)
 	y += s.textH(gtx, titleSp) + gap
 	// The search line: the shared bordered text field with a search icon,
 	// a prompt until text is typed.
