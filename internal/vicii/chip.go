@@ -158,6 +158,11 @@ type Cycle struct {
 	VC, VCBase uint16
 	RC         uint8
 	Raster     uint16
+	// MC1 and MC2 are the sprite data counter (MC) values the s-access of
+	// phase 1 and of phase 2 uses (before the counter advances); the sprite is
+	// Ph1.Sprite or Ph2.Sprite. They are only set when that phase is an
+	// s-access (or, for MC2, a sprite access whose AEC came too late).
+	MC1, MC2 uint8
 }
 
 // Has reports whether a flag is set.
@@ -393,6 +398,7 @@ func (c *Chip) Tick() Cycle {
 		cy.Ph1 = Access{AccP, uint8(c.spriteP[x])}
 	case c.spriteSecond[x] >= 0 && c.dma>>uint(c.spriteSecond[x])&1 != 0:
 		cy.Ph1 = Access{AccS, uint8(c.spriteSecond[x])}
+		cy.MC1 = uint8(c.mc[c.spriteSecond[x]])
 		c.mc[c.spriteSecond[x]]++
 	case x >= 11 && x <= 15:
 		cy.Ph1 = Access{Kind: AccRefresh}
@@ -410,6 +416,7 @@ func (c *Chip) Tick() Cycle {
 	switch {
 	case c.spriteP[x] >= 0 && c.dma>>uint(c.spriteP[x])&1 != 0:
 		n := uint8(c.spriteP[x])
+		cy.MC2 = uint8(c.mc[n])
 		if aec {
 			cy.Ph2 = Access{AccS, n}
 		} else {
@@ -418,6 +425,7 @@ func (c *Chip) Tick() Cycle {
 		c.mc[n]++
 	case c.spriteSecond[x] >= 0 && c.dma>>uint(c.spriteSecond[x])&1 != 0:
 		n := uint8(c.spriteSecond[x])
+		cy.MC2 = uint8(c.mc[n])
 		if aec {
 			cy.Ph2 = Access{AccS, n}
 		} else {
@@ -558,6 +566,10 @@ func (c *Chip) IRQ() bool { return c.flags&c.reg[RegIRQMask]&0x0F != 0 }
 
 // Reg returns the register file as written (no read side effects).
 func (c *Chip) Reg(r int) byte { return c.reg[r&0x3F] }
+
+// Regs returns the register file itself (not a copy), the form Renderer.Step
+// takes. The renderer only reads it; write through Write.
+func (c *Chip) Regs() *[0x40]byte { return &c.reg }
 
 // SetPower sets the registers a booted C64 has (the KERNAL's init): screen on,
 // 25 lines, 40 columns, the usual memory pointers and colours.
