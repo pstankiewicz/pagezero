@@ -58,6 +58,12 @@ func TestSettingsEmulatorNotesAndSilentReturns(t *testing.T) {
 	if got := s.settingsSavedNote(setWrap); got != s.tr.T("settings_saved") {
 		t.Errorf("editor note %q", got)
 	}
+	// The reload goroutine reads s.cfg; let it finish before the test
+	// swaps it (audit 59, R59-P2).
+	s.pumpBg(func() bool { return s.setd.loaded && s.setd.pend == 0 })
+	if !s.setd.loaded {
+		t.Fatal("settings reload did not finish")
+	}
 	// No settings folder: the key says so.
 	s.cfg = nil
 	s.setd.note = ""
