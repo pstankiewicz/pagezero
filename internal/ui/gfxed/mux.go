@@ -325,7 +325,9 @@ func (e *Editor) muxList(gtx layout.Context, th *material.Theme, lr image.Rectan
 		case i == m.sel:
 			fill(gtx, row, colOn())
 		case hl[i]:
-			fill(gtx, row, colMuxLow())
+			// A stripe, not a fill: the warning colour is a mark, and the
+			// text on it would not have the contrast of the text on the Base.
+			fill(gtx, image.Rect(row.Min.X, row.Min.Y, row.Min.X+max(gtx.Dp(3), 2), row.Max.Y), colMuxLow())
 		}
 		text(gtx, th, e.tr.TF("gfx_mux_place", map[string]any{"N": i + 1, "Sprite": p.Sprite, "Y": p.Y}),
 			row.Min.Add(image.Pt(4, 2)), colText(), 11)
