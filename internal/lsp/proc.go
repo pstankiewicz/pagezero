@@ -2,12 +2,19 @@ package lsp
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 )
+
+// procWaitDelay is how long Wait still waits for the pipes of a server that
+// has ended: a child that kept standard error open would hold them for ever.
+// A variable so tests can shorten it.
+var procWaitDelay = 2 * time.Second
 
 // stderrKeep is how much of a server's standard error is remembered, to say
 // why it died.
@@ -32,6 +39,8 @@ func StartProc(program string, args []string, dir string) (*Proc, error) {
 	cmd := exec.Command(program, args...)
 	cmd.Dir = dir
 	cmd.Env = os.Environ()
+	cmd.WaitDelay = procWaitDelay
+	setGroup(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -45,10 +54,15 @@ func StartProc(program string, args []string, dir string) (*Proc, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	afterStart(cmd)
 	go func() {
 		// Wait must not run before the output is read to the end, but our
 		// reader may stop early; Close kills the process, so Wait returns.
 		p.err = cmd.Wait()
+		if errors.Is(p.err, exec.ErrWaitDelay) {
+			// a child still holds the pipes: it is a leftover of the server
+			killGroup(cmd)
+		}
 		close(p.exited)
 	}()
 	return p, nil
@@ -77,6 +91,11 @@ func (p *Proc) Write(b []byte) (int, error) { return p.in.Write(b) }
 func (p *Proc) Close() error {
 	p.in.Close()
 	if p.cmd.Process != nil {
+		select {
+		case <-p.exited: // reaped: its process group id may be reused
+		default:
+			killGroup(p.cmd)
+		}
 		_ = p.cmd.Process.Kill()
 	}
 	return nil
