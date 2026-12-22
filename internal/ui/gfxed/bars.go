@@ -451,9 +451,8 @@ func (e *Editor) kindCtls(cs []ctl) ([]ctl, string) {
 	tr := e.tr
 	switch e.Kind {
 	case KindCharset:
-		c := label(tr.T("gfx_char"))
-		c.num, c.hex = e.curChar, true
-		return append(cs, tog(b("cmc", cButton, icons.None, tr.T("gfx_multicolour"), actCharsetMulti, 0), e.cs.Multi()), gap(), c), tr.T("gfx_kind_charset")
+		// The character is named once, under the sheet (audit 60c, P13).
+		return append(cs, tog(b("cmc", cButton, icons.None, tr.T("gfx_multicolour"), actCharsetMulti, 0), e.cs.Multi())), tr.T("gfx_kind_charset")
 	case KindScreen:
 		mode := e.ts.Mode()
 		seg := func(id, l string, m gfx.TextMode) ctl {
