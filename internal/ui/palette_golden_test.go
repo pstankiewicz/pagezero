@@ -108,7 +108,7 @@ func TestPaletteMainCommandsGolden(t *testing.T) {
 		{true, true, false, "uruchom", "Zbuduj i uruchom", "Uruchom testy"},
 		{true, true, true, "debug", "Uruchom debugowanie / Kontynuuj", "Kontynuuj"},
 		{true, false, false, "szukaj", "Znajdź", "Znajdź w plikach"},
-		{true, false, false, "w", "Wytnij", "Wklej"},
+		{true, false, false, "w", "Wbudowany emulator", "Wytnij"},
 		{true, false, false, "spr", "Sprawdź wydajność 6502", "Sprawdź Ultimate (reset i uruchomienie)"},
 		{true, false, false, "pas", "Paski rastra / gradient kolorów…", "Wklej"},
 		{true, false, false, "i", "Idź do pliku…", "Idź do linii…"},

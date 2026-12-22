@@ -613,6 +613,14 @@ func (s *state) emuKey(e key.Event) bool {
 			return true
 		}
 	}
+	if e.Name == emuLeave {
+		// F12 gives the keyboard back to the editor; the C64 has no F12, so
+		// it never reaches the matrix.
+		if e.State == key.Press {
+			s.emuLeaveFocus()
+		}
+		return true
+	}
 	if e.Name == emuRestore {
 		if e.State == key.Press && u.sess != nil {
 			u.sess.Restore()
@@ -652,6 +660,19 @@ func (s *state) emuKey(e key.Event) bool {
 	return true
 }
 
+// emuLeave is the key that releases the keyboard from the screen. Ctrl+Alt
+// alone is not used: Gio reports no events for a modifier-only chord.
+const emuLeave = key.NameF12
+
+// emuLeaveFocus takes the keyboard from the screen and gives it back to the
+// editor.
+func (s *state) emuLeaveFocus() {
+	s.emuReleaseAll()
+	s.emu.pane.blurReq = true
+	s.focus = true
+	s.touch()
+}
+
 // emuKeyMods are the modifiers a C64 key may come with: Shift and Ctrl
 // (SHIFT and C=). Cmd and Alt never go to the C64, so the IDE keeps them.
 const emuKeyMods = key.ModShift | key.ModCtrl
@@ -664,7 +685,8 @@ func (s *state) emuFilters() []event.Filter {
 	for n := range emuKeyMap {
 		fs = append(fs, key.Filter{Focus: &u.tag, Name: n, Optional: emuKeyMods})
 	}
-	fs = append(fs, key.Filter{Focus: &u.tag, Name: emuRestore, Optional: emuKeyMods})
+	fs = append(fs, key.Filter{Focus: &u.tag, Name: emuRestore, Optional: emuKeyMods},
+		key.Filter{Focus: &u.tag, Name: emuLeave, Optional: emuKeyMods})
 	return fs
 }
 
@@ -745,6 +767,10 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 		gtx.Execute(key.FocusCmd{Tag: &u.tag})
 	}
 	s.emuHandle(gtx)
+	if pu.blurReq {
+		pu.blurReq = false
+		gtx.Execute(key.FocusCmd{Tag: nil})
+	}
 	pu.ctls = pu.ctls[:0]
 
 	h := min(max(gtx.Constraints.Max.Y*3/5, pu.rowH*8), pu.rowH*2+emu.Height*2)
