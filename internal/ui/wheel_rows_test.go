@@ -99,6 +99,43 @@ func (h *harness) rowNode(r image.Rectangle, role func(d input.SemanticDesc) boo
 }
 
 // The wheel scrolls the lists with clickable rows when it turns over a row.
+func TestExamplesRoutinesWheelKeepsSelectionAndClickSelects(t *testing.T) {
+	win := image.Rect(0, 0, 1000, 330)
+	isTab := func(d input.SemanticDesc) bool { return d.Class == roleTab }
+	for _, name := range []string{"examples", "routines"} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, "", nil)
+			h.size = win.Size()
+			sel, top := &h.s.exw.sel, &h.s.exw.list.top
+			if name == "routines" {
+				h.s.openRoutines()
+				sel, top = &h.s.rw.sel, &h.s.rw.list.top
+			} else {
+				h.s.openExamples()
+			}
+			h.frame()
+			h.frame()
+			p, ok := h.rowNode(win, isTab)
+			if !ok {
+				t.Fatal("no row on screen")
+			}
+			h.wheelAt(p, 400)
+			if *top == 0 || *sel != 0 {
+				t.Fatalf("wheel: top %d (want >0), sel %d (want 0)", *top, *sel)
+			}
+			p, ok = h.rowNode(win, isTab)
+			if !ok {
+				t.Fatal("no row on screen after the wheel")
+			}
+			h.click(p.X, p.Y)
+			h.frame()
+			if *sel == 0 {
+				t.Fatal("click did not select the row")
+			}
+		})
+	}
+}
+
 func TestWheelScrollsListsOverTheirRows(t *testing.T) {
 	win := image.Rect(0, 0, 1000, 700)
 	isTab := func(d input.SemanticDesc) bool { return d.Class == roleTab }
@@ -116,6 +153,12 @@ func TestWheelScrollsListsOverTheirRows(t *testing.T) {
 		{"palette", func(h *harness) { h.s.runCommand(ide.CmdViewPalette) }, isBtn,
 			func(h *harness) image.Rectangle { return h.s.pal.boxed },
 			func(h *harness) int { return h.s.pal.top }},
+		{"examples", func(h *harness) { h.s.openExamples() }, isTab,
+			func(h *harness) image.Rectangle { return win },
+			func(h *harness) int { return h.s.exw.list.top }},
+		{"routines", func(h *harness) { h.s.openRoutines() }, isTab,
+			func(h *harness) image.Rectangle { return win },
+			func(h *harness) int { return h.s.rw.list.top }},
 		{"settings", func(h *harness) {
 			h.s.openSettings()
 			for i := 0; i < 30; i++ {
@@ -130,6 +173,10 @@ func TestWheelScrollsListsOverTheirRows(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHarness(t, "", nil)
 			h.size = win.Size()
+			if c.name == "routines" {
+				// Ten routines fit a tall window: shorten it so the list overflows.
+				h.size = image.Pt(1000, 330)
+			}
 			c.open(h)
 			h.frame()
 			h.frame()

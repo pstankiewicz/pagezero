@@ -76,6 +76,7 @@ type exWin struct {
 	focus   bool
 	tmps    []string // temp projects made by Run, removed on a later run
 	pics    map[string]*exPic
+	list    listScroll
 
 	machines, langs, topics []string
 
@@ -640,16 +641,15 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	lr := image.Rect(x0, y, x0+listW-pad, bottom)
 	outline(gtx, lr, tok().Border)
 	w.sel = clampSel(w.sel, len(w.shown))
-	top := 0
-	if per := lr.Dy() / rowH; w.sel >= per && per > 0 {
-		top = w.sel - per + 1
-	}
+	per := max(lr.Dy()/rowH, 1)
+	w.list.wheel(gtx, lr, rowH)
+	top := w.list.fit(w.sel, len(w.shown), per)
 	ry := lr.Min.Y
 	for i := top; i < len(w.shown) && ry+rowH <= lr.Max.Y; i++ {
 		e := w.shown[i]
 		r := image.Rect(lr.Min.X+1, ry, lr.Max.X-1, ry+rowH)
 		title := e.Title(lang)
-		for _, pe := range areaS(gtx, w.rows[i], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: title, selected: i == w.sel}) {
+		for _, pe := range rowS(gtx, w.rows[i], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: title, selected: i == w.sel}) {
 			if pe.Kind == pointer.Press {
 				w.sel = i
 				gtx.Execute(op.InvalidateCmd{})
@@ -661,6 +661,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+s.vcenter(gtx, bodySp, rowH)), title, bodySp, tok().Text, r.Dx()-gtx.Dp(8))
 		ry += rowH
 	}
+	listBar(gtx, lr, len(w.shown), per, top)
 	if len(w.shown) == 0 {
 		s.drawText(gtx, image.Pt(lr.Min.X+gtx.Dp(6), lr.Min.Y+gtx.Dp(6)), s.tr.T("examples_none"), bodySp, tok().TextSecondary, lr.Dx())
 	}

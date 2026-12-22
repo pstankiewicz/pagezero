@@ -21,6 +21,7 @@ var selectionFillAllowed = map[string]string{
 	"dock_rows.go:listRowDel":            "listRow's body, reviewed in audit 36; the painter lifts the text (p.lit)",
 	"profile.go:layoutTimeline":          "the painter lifts the text (pp.lit)",
 	"encwin.go:layoutEncyclopedia":       "reviewed in audit 36",
+	"listscroll.go:listBar":              "a scroll bar, not a row fill",
 	"exwin.go:layoutExamples":            "reviewed in audit 36",
 	"exwin.go:layoutExamplesDD":          "reviewed in audit 36",
 	"flow_panel.go:flowLane":             "reviewed in audit 36",
