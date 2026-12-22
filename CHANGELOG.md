@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Problems panel: when it is empty it says how to fill it: "No problems. Build with Shift+Cmd+B to check the code." (the key follows your keymap).
 - Explorer: the folder icon of hidden and build folders keeps enough contrast in the light and Solarized themes.
 - Editor tabs show the file's type icon like the Explorer; TOML and similar files have an "=" icon and Markdown an "M", apart from plain text.
 - Tools and Emulators: when the check is done the title line shows how many tools were found ("13 of 46 found").
