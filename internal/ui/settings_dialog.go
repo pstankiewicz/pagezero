@@ -116,6 +116,7 @@ type settingsUI struct {
 	// the list that has it (keyTag): Left and Right change a setting only
 	// there.
 	search      widget.Editor
+	chips       [12]hit // the category quick-links under the search field
 	focusSearch bool
 	caretEnd    bool         // put the caret after the text once it is laid out
 	edit        settingsEdit // the value being typed in a row (the Ultimate address and password)
@@ -308,6 +309,41 @@ func (s *state) settingsWrite(patch func(*settings.Settings), write func() error
 			s.histConfigure(st.set.History)
 		}
 	})
+}
+
+// settingsCategory is the index of the category title above row i, -1 when
+// there is none.
+func (st *settingsUI) settingsCategory(i int) int {
+	for j := min(i, len(st.rows)-1); j >= 0; j-- {
+		if st.rows[j].kind == setHeader {
+			return j
+		}
+	}
+	return -1
+}
+
+// settingsJump brings the category title at row h to the top of the list and
+// selects its first row (a quick-link, PageUp and PageDown).
+func (s *state) settingsJump(h int) {
+	st := &s.setd
+	if h < 0 || h >= len(st.rows) || st.rows[h].kind != setHeader {
+		return
+	}
+	st.top = h
+	s.settingsSelect(h + 1)
+	st.top = h
+}
+
+// settingsJumpStep moves to the next (dir 1) or previous (dir -1) category.
+func (s *state) settingsJumpStep(dir int) {
+	st := &s.setd
+	cur := st.settingsCategory(st.sel)
+	for j := cur + dir; j >= 0 && j < len(st.rows); j += dir {
+		if st.rows[j].kind == setHeader {
+			s.settingsJump(j)
+			return
+		}
+	}
 }
 
 func (s *state) settingsSelect(i int) {
@@ -1045,7 +1081,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 	}
 	fs := []event.Filter{key.FocusFilter{Target: &st.keyTag}}
-	for _, n := range []key.Name{key.NameDeleteBackward, key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace} {
+	for _, n := range []key.Name{key.NameDeleteBackward, key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace, key.NamePageUp, key.NamePageDown} {
 		fs = append(fs, key.Filter{Focus: &st.keyTag, Name: n})
 	}
 	fs = append(fs, key.Filter{Focus: &st.keyTag, Name: key.NameTab, Optional: key.ModShift})
@@ -1149,6 +1185,10 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			}
 			s.closeSettings()
 			return
+		case key.NamePageUp:
+			s.settingsJumpStep(-1)
+		case key.NamePageDown:
+			s.settingsJumpStep(1)
 		case key.NameUpArrow:
 			s.settingsSelect(st.sel - 1)
 		case key.NameDownArrow:
@@ -1230,13 +1270,41 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	if len(footLines) == 0 {
 		footLines = []string{""}
 	}
+	// The category quick-links wrap into lines under the search field; with a
+	// search typed they are hidden (the list is the matches then).
+	chipH, chipGap := kit.Height(gtx, kit.Small), gtx.Dp(4)
+	type chip struct{ row, w int }
+	var chips []chip
+	if st.query == "" {
+		for i, r := range st.rows {
+			if r.kind == setHeader && len(chips) < len(st.chips) {
+				chips = append(chips, chip{i, s.textW(gtx, s.settingsLabel(r), bodySp) + 2*gtx.Dp(10)})
+			}
+		}
+	}
+	chipsH := 0
+	if len(chips) > 0 {
+		n, cx := 1, 0
+		for _, c := range chips {
+			if cx > 0 && cx+c.w > innerW {
+				n++
+				cx = 0
+			}
+			cx += c.w + chipGap
+		}
+		chipsH = n*(chipH+chipGap) + gap - chipGap
+	}
 	chromeOf := func(foot int) int {
-		return pad + s.textH(gtx, titleSp) + gap + btnH + gap + gap + foot*s.textH(gtx, bodySp) + hintExtra + gap + btnH + pad
+		return pad + s.textH(gtx, titleSp) + gap + btnH + gap + chipsH + gap + foot*s.textH(gtx, bodySp) + hintExtra + gap + btnH + pad
 	}
 	// The box stays inside the window and above the toasts. In a window too
 	// low for that, it keeps the window and the toast may cover its edge:
 	// one row and one line under it are the least it shows.
 	avail := win.Y - gtx.Dp(24)
+	// In a low window the quick-links give way to the rows.
+	if chipsH > 0 && avail < chromeOf(1)+10*rowH {
+		chips, chipsH = nil, 0
+	}
 	if avail < chromeOf(1)+rowH {
 		avail = gtx.Constraints.Max.Y - gtx.Dp(24)
 	}
@@ -1325,6 +1393,24 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 	}
 	y += btnH + gap
+	if len(chips) > 0 {
+		cur := st.settingsCategory(st.sel)
+		cx := 0
+		for k, c := range chips {
+			if cx > 0 && cx+c.w > innerW {
+				cx = 0
+				y += chipH + chipGap
+			}
+			name := s.settingsLabel(st.rows[c.row])
+			spec := btnSpec{label: name, textSp: bodySp, size: kit.Small, variant: kit.Toggle, on: c.row == cur,
+				tip: s.tr.TF("settings_jump_tip", map[string]any{"Name": name})}
+			if s.btn(gtx, s.btnFor(&st.chips[k]), image.Rect(x0+cx, y, x0+cx+c.w, y+chipH), spec) {
+				s.settingsJump(c.row)
+			}
+			cx += c.w + chipGap
+		}
+		y += chipH + gap
+	}
 
 	rowsTop := y
 	for n := 0; n < rows; n++ {

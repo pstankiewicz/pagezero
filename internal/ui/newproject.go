@@ -120,6 +120,14 @@ func (s *state) openNewProject() {
 	s.pal.open = false
 	if np.list == nil {
 		np.list = templates.All()
+		// The recommended template is the first row of the list.
+		for i, t := range np.list {
+			if t.ID == recommendedTemplate && i > 0 {
+				copy(np.list[1:i+1], np.list[:i])
+				np.list[0] = t
+				break
+			}
+		}
 		np.rows = make([]*hit, len(np.list))
 		for i := range np.rows {
 			np.rows[i] = new(hit)
@@ -651,6 +659,16 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 				bc := tok().TextSecondary
 				if vr.idx == np.sel {
 					bc = tok().OnSelection(bc) // the selected row is filled with Selection
+				}
+				s.drawText(gtx, image.Pt(listR.Max.X-bw-gtx.Dp(10), ry+s.vcenter(gtx, descSp, rowH)), badge, descSp, bc, bw)
+			} else {
+				// Needs another program: say which, so the row explains why
+				// it may not build yet.
+				badge := s.tr.TF("newproj_badge_needs", map[string]any{"Tool": strings.TrimPrefix(t.Needs, "the ")})
+				bw = min(s.textW(gtx, badge, descSp)+gtx.Dp(14), innerW*2/5)
+				bc := tok().TextSecondary
+				if vr.idx == np.sel {
+					bc = tok().OnSelection(bc)
 				}
 				s.drawText(gtx, image.Pt(listR.Max.X-bw-gtx.Dp(10), ry+s.vcenter(gtx, descSp, rowH)), badge, descSp, bc, bw)
 			}

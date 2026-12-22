@@ -208,12 +208,16 @@ func (s *state) panelCloseBtn(gtx layout.Context, size image.Point) {
 }
 
 func (s *state) panelText() panelText {
+	empty := s.tr.T("problems_empty")
+	if k := s.shortcut(ide.CmdBuild); k != "" {
+		empty = s.tr.TF("problems_empty_build", map[string]any{"Key": k})
+	}
 	return panelText{
 		Title:       s.tr.T("problems_title"),
 		Panel:       s.tr.T("a11y_panel"),
 		Counts:      s.problemCounts(false),
 		CountsShort: s.problemCounts(true),
-		Empty:       s.tr.T("problems_empty"),
+		Empty:       empty,
 		TestsOnly:   s.tr.T("problems_tests_only"),
 		EmptyTests:  s.tr.T("problems_empty_tests"),
 		More:        s.tr.TF("problems_more", map[string]any{"N": s.probs.Dropped}),
