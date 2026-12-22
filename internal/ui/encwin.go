@@ -871,7 +871,7 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 		e := w.shown[i]
 		r := image.Rect(lr.Min.X+1, ry, lr.Max.X-1, ry+rowH)
 		t := e.Title.In(lang)
-		for _, pe := range areaS(gtx, w.list[i], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: t, selected: e.ID == w.cur}) {
+		for _, pe := range rowS(gtx, w.list[i], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: t, selected: e.ID == w.cur}) {
 			if pe.Kind == pointer.Press {
 				w.selectShown(i)
 				gtx.Execute(op.InvalidateCmd{})

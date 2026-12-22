@@ -597,22 +597,18 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	listR := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+listH)
 	np.listR = listR
 	// The wheel scrolls the list over its header bands and over its rows
-	// alike: a row's own area takes scroll events too, so it passes them on.
-	wheel := func(ev pointer.Event) {
-		if ev.Kind != pointer.Scroll {
-			return
-		}
-		d := 0
-		if ev.Scroll.Y > 0 {
-			d = 3 * rowH
-		} else if ev.Scroll.Y < 0 {
-			d = -3 * rowH
-		}
-		np.top = min(max(np.top+d, 0), max(total-listH, 0))
-		gtx.Execute(op.InvalidateCmd{})
-	}
+	// alike: the rows are rowS areas, which pass the wheel on to this one.
 	for _, ev := range area(gtx, &np.listAr, listR, pointer.Scroll, pointer.CursorDefault) {
-		wheel(ev)
+		if ev.Kind == pointer.Scroll {
+			d := 0
+			if ev.Scroll.Y > 0 {
+				d = 3 * rowH
+			} else if ev.Scroll.Y < 0 {
+				d = -3 * rowH
+			}
+			np.top = min(max(np.top+d, 0), max(total-listH, 0))
+			gtx.Execute(op.InvalidateCmd{})
+		}
 	}
 	// The list is a framed box of its own, so its group headers read as
 	// section titles of the box and not as rows that can be clicked.
@@ -635,8 +631,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 				continue
 			}
 			t := np.list[vr.idx]
-			for _, pe := range areaS(gtx, np.rows[vr.idx], r, pointer.Press|pointer.Scroll, pointer.CursorPointer, sem{role: roleTab, label: s.templateTitle(t.ID), selected: vr.idx == np.sel}) {
-				wheel(pe)
+			for _, pe := range rowS(gtx, np.rows[vr.idx], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: s.templateTitle(t.ID), selected: vr.idx == np.sel}) {
 				if pe.Kind == pointer.Press {
 					np.sel = vr.idx
 					gtx.Execute(op.InvalidateCmd{})

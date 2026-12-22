@@ -102,6 +102,21 @@ func areaS(gtx layout.Context, tag *hit, r image.Rectangle, kinds pointer.Kind, 
 	return evs
 }
 
+// rowS is areaS for a clickable row that sits on top of a scrolling list
+// whose own area is underneath. Gio stops hit-testing at the first area that
+// does not pass events on, so an ordinary row area would swallow the wheel
+// and the list would not scroll over its rows. The row passes events on to
+// the areas below it, which take what the row does not ask for: pass it
+// only kinds the list below does not take (a list area that takes Press
+// would get the row's clicks too).
+func rowS(gtx layout.Context, tag *hit, r image.Rectangle, kinds pointer.Kind, cursor pointer.Cursor, d sem) []pointer.Event {
+	evs := areaEvents(gtx, tag, kinds, false)
+	pass := pointer.PassOp{}.Push(gtx.Ops)
+	areaOpS(gtx, tag, r, cursor, d)
+	pass.Pop()
+	return evs
+}
+
 // areaXS is areaX with semantics.
 func areaXS(gtx layout.Context, tag *hit, r image.Rectangle, kinds pointer.Kind, cursor pointer.Cursor, d sem) []pointer.Event {
 	evs := areaEvents(gtx, tag, kinds, true)

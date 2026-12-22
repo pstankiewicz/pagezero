@@ -1,0 +1,147 @@
+package ui
+
+import (
+	"image"
+	"testing"
+
+	"gioui.org/f32"
+	"gioui.org/io/input"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+
+	"pagezero/internal/ide"
+)
+
+// A clickable row on top of a scrolling list must not stop the wheel: Gio
+// stops hit-testing at the first area that does not pass events on, so an
+// areaS row swallows the wheel whatever its kinds, and a rowS row passes it
+// to the list below. A row that asks for pointer.Scroll gets it itself.
+func TestRowOverListAndTheWheel(t *testing.T) {
+	cases := []struct {
+		name              string
+		row               func(gtx layout.Context, tag *hit) []pointer.Event
+		wantList, wantRow int
+		wantPress         bool
+	}{
+		{"areaS press", func(gtx layout.Context, tag *hit) []pointer.Event {
+			return areaS(gtx, tag, image.Rect(0, 20, 100, 40), pointer.Press, pointer.CursorPointer, sem{role: roleButton, label: "row"})
+		}, 0, 0, true},
+		{"rowS press", func(gtx layout.Context, tag *hit) []pointer.Event {
+			return rowS(gtx, tag, image.Rect(0, 20, 100, 40), pointer.Press, pointer.CursorPointer, sem{role: roleButton, label: "row"})
+		}, 1, 0, true},
+		{"areaS press+scroll", func(gtx layout.Context, tag *hit) []pointer.Event {
+			return areaS(gtx, tag, image.Rect(0, 20, 100, 40), pointer.Press|pointer.Scroll, pointer.CursorPointer, sem{role: roleButton, label: "row"})
+		}, 0, 1, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var r input.Router
+			var ops op.Ops
+			var list, row hit
+			gotList, gotRow, press := 0, 0, false
+			frame := func() {
+				ops.Reset()
+				gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(100, 100)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Source: r.Source()}
+				for _, pe := range area(gtx, &list, image.Rect(0, 0, 100, 100), pointer.Scroll, pointer.CursorDefault) {
+					if pe.Kind == pointer.Scroll {
+						gotList++
+					}
+				}
+				for _, pe := range c.row(gtx, &row) {
+					switch pe.Kind {
+					case pointer.Scroll:
+						gotRow++
+					case pointer.Press:
+						press = true
+					}
+				}
+				r.Frame(&ops)
+			}
+			frame()
+			at := f32.Pt(50, 30)
+			r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at})
+			frame()
+			r.Queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, Position: at, Scroll: f32.Pt(0, 40)})
+			frame()
+			r.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: at})
+			frame()
+			frame()
+			if gotList != c.wantList || gotRow != c.wantRow || press != c.wantPress {
+				t.Errorf("list got %d (want %d), row got %d (want %d), press %v (want %v)", gotList, c.wantList, gotRow, c.wantRow, press, c.wantPress)
+			}
+		})
+	}
+}
+
+// wheelAt moves the mouse to p and turns the wheel there.
+func (h *harness) wheelAt(p image.Point, dy float32) {
+	h.t.Helper()
+	at := f32.Pt(float32(p.X), float32(p.Y))
+	h.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at})
+	h.frame()
+	h.router.Queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, Position: at, Scroll: f32.Pt(0, dy)})
+	h.frame()
+	h.frame()
+}
+
+// rowNode returns the centre of the first clickable node with a role of the
+// class whose bounds lie in r.
+func (h *harness) rowNode(r image.Rectangle, role func(d input.SemanticDesc) bool) (image.Point, bool) {
+	for _, n := range h.semNodes() {
+		d := n.Desc
+		if d.Gestures&input.ClickGesture != 0 && role(d) && d.Bounds.In(r) && d.Bounds.Dy() > 4 {
+			return d.Bounds.Min.Add(d.Bounds.Max).Div(2), true
+		}
+	}
+	return image.Point{}, false
+}
+
+// The wheel scrolls the lists with clickable rows when it turns over a row.
+func TestWheelScrollsListsOverTheirRows(t *testing.T) {
+	win := image.Rect(0, 0, 1000, 700)
+	isTab := func(d input.SemanticDesc) bool { return d.Class == roleTab }
+	isBtn := func(d input.SemanticDesc) bool { return d.Class == roleButton && d.Label != "" }
+	cases := []struct {
+		name   string
+		open   func(h *harness)
+		isRow  func(d input.SemanticDesc) bool
+		region func(h *harness) image.Rectangle
+		offset func(h *harness) int
+	}{
+		{"encyclopedia", func(h *harness) { h.s.openEncyclopedia("") }, isTab,
+			func(h *harness) image.Rectangle { return win },
+			func(h *harness) int { return h.s.enc.listTop }},
+		{"palette", func(h *harness) { h.s.runCommand(ide.CmdViewPalette) }, isBtn,
+			func(h *harness) image.Rectangle { return h.s.pal.boxed },
+			func(h *harness) int { return h.s.pal.top }},
+		{"settings", func(h *harness) {
+			h.s.openSettings()
+			for i := 0; i < 30; i++ {
+				h.s.setd.rows = append(h.s.setd.rows, setRow{kind: setToolsLink})
+				h.s.setd.hits = append(h.s.setd.hits, new(hit))
+			}
+		}, func(d input.SemanticDesc) bool { return true },
+			func(h *harness) image.Rectangle { return win.Inset(100) },
+			func(h *harness) int { return h.s.setd.top }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, "", nil)
+			h.size = win.Size()
+			c.open(h)
+			h.frame()
+			h.frame()
+			p, ok := h.rowNode(c.region(h), c.isRow)
+			if !ok {
+				t.Fatal("no row on screen")
+			}
+			before := c.offset(h)
+			h.wheelAt(p, 400)
+			if c.offset(h) <= before {
+				t.Fatalf("the wheel over a row did not scroll: %d -> %d", before, c.offset(h))
+			}
+		})
+	}
+}
