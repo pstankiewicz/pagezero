@@ -2,6 +2,7 @@ package c64emu
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -714,5 +715,48 @@ func TestCollisionPolledEveryCycle(t *testing.T) {
 	m.RunCycles(1)
 	if m.colFlags&4 == 0 {
 		t.Fatal("collision flag not raised within a cycle")
+	}
+}
+
+// E56-P6: a KERNAL file in the BASIC slot and the reverse are refused.
+func TestROMWrongSlotRefused(t *testing.T) {
+	dir := t.TempDir()
+	basic := bytes.Repeat([]byte{0xBA}, BasicSize)
+	copy(basic[0:], []byte{0x94, 0xE3, 0x7B, 0xE3})
+	copy(basic[4:], "CBMBASIC")
+	kernal := bytes.Repeat([]byte{0xEA}, KernalSize)
+	copy(kernal[0x1FFA:], []byte{0x43, 0xFE, 0xE2, 0xFC, 0x48, 0xFF})
+	put := func(name string, b []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	chargen := put("c", make([]byte, ChargenSize))
+	kp, bp := put("k", kernal), put("b", basic)
+	if _, err := LoadROMs(ROMSource{Kernal: kp, Basic: bp, Chargen: chargen}); err != nil {
+		t.Fatalf("right slots: %v", err)
+	}
+	_, err := LoadROMs(ROMSource{Kernal: bp, Basic: bp, Chargen: chargen})
+	if !errors.Is(err, ErrROMWrongKind) || !errors.Is(err, ErrROM) || !strings.Contains(err.Error(), "this is the BASIC ROM, not the KERNAL ROM") {
+		t.Fatalf("BASIC as KERNAL: %v", err)
+	}
+	_, err = LoadROMs(ROMSource{Kernal: kp, Basic: kp, Chargen: chargen})
+	if !errors.Is(err, ErrROMWrongKind) || !strings.Contains(err.Error(), "this is the KERNAL ROM, not the BASIC ROM") {
+		t.Fatalf("KERNAL as BASIC: %v", err)
+	}
+	if _, err := NewROMSet(basic, kernal, make([]byte, ChargenSize)); !errors.Is(err, ErrROMWrongKind) {
+		t.Fatalf("NewROMSet swapped: %v", err)
+	}
+}
+
+func TestRealROMsAreTheRightKind(t *testing.T) {
+	set := realROMs(t)
+	if k, ok := romKindOf(set.Kernal); !ok || k != vicerom.Kernal {
+		t.Fatal("real KERNAL not recognised")
+	}
+	if k, ok := romKindOf(set.Basic); !ok || k != vicerom.Basic {
+		t.Fatal("real BASIC not recognised")
 	}
 }
