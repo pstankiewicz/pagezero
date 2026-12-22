@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- New Project: the recommended template is the first row, and a template that needs another program says so on its row ("needs cc65", "wymaga: oscar64") instead of only in the text below.
 - Settings: a row of category buttons under the search field jumps to Appearance, Editor, Run, VICE and the rest (the current one is lit); PageUp and PageDown move between categories from the keyboard. The row hides while a search is typed.
 - Watch tab: the empty state explains what to type (a variable, an address, b($d020) for a byte, w(ptr) for a word). SID debug tab: the player's Measure action is a real button with a tooltip.
 - Import dialog: the two previews have the captions "Original" and "Result", and the path field is called "Image file:" ("Plik obrazu:").
