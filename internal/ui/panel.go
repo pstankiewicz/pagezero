@@ -145,6 +145,8 @@ type problemsPanel struct {
 	// hoverToggle says the pointer is on the toggle since hoverSince; the
 	// tooltip with the command name and its key shows after tipDelay.
 	hoverToggle bool
+	// hoverRow is the row under the pointer plus one, or 0.
+	hoverRow int
 	hoverSince  time.Time
 	rowH        int
 	headerH     int
@@ -277,8 +279,15 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 					p.hoverSince = gtx.Now
 				}
 				p.hoverToggle = on
+				p.hoverRow = 0
+				if p.rowH > 0 && ev.Position.Y >= float32(p.headerH) {
+					if row := (ev.Position.Round().Y-p.headerH)/p.rowH + p.top; row >= 0 && row < l.Len() {
+						p.hoverRow = row + 1
+					}
+				}
 			case pointer.Leave, pointer.Cancel:
 				p.hoverToggle = false
+				p.hoverRow = 0
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: p})
 				if p.rowH == 0 || ev.Buttons != pointer.ButtonPrimary && ev.Buttons != pointer.ButtonSecondary {
@@ -383,6 +392,8 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 		y := p.headerH + i*p.rowH
 		if idx == l.Selected() {
 			paint.FillShape(gtx.Ops, st.Selection, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+p.rowH)}.Op())
+		} else if idx+1 == p.hoverRow {
+			paint.FillShape(gtx.Ops, tok().Hover, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+p.rowH)}.Op())
 		}
 		sev, c := tx.Info, st.Kinds[syntax.Keyword]
 		switch d.Severity {

@@ -98,6 +98,14 @@ type histPanel struct {
 
 	clicks rowClicks
 
+	// hover is the version row under the pointer plus one, or 0; menuReq
+	// asks for the context menu at menuAt (panel coordinates); yOff is the
+	// panel's offset in the column, for the menu's window position.
+	hover   int
+	menuReq bool
+	menuAt  image.Point
+	yOff    int
+
 	rowH, headerH                                    int
 	closeBtn, restoreBtn, cmpBtn, copyBtn, saveAsBtn btnState
 }
@@ -913,7 +921,7 @@ func (s *state) histActionName(a localhist.Action) string {
 func (p *histPanel) filters() []event.Filter {
 	fs := []event.Filter{
 		key.FocusFilter{Target: p},
-		pointer.Filter{Target: p, Kinds: pointer.Press | pointer.Scroll, ScrollX: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
+		pointer.Filter{Target: p, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Enter | pointer.Leave | pointer.Cancel, ScrollX: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
 	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd,
 		key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameEscape} {
@@ -957,9 +965,19 @@ func (p *histPanel) update(gtx layout.Context, listW int) {
 			}
 		case pointer.Event:
 			switch ev.Kind {
+			case pointer.Move, pointer.Enter:
+				p.hover = 0
+				if p.rowH > 0 && ev.Position.Y >= float32(p.headerH) && ev.Position.X < float32(listW) {
+					if row := (ev.Position.Round().Y-p.headerH)/p.rowH + p.top; row >= 0 && row < len(p.vers) {
+						p.hover = row + 1
+					}
+				}
+			case pointer.Leave, pointer.Cancel:
+				p.hover = 0
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: p})
-				if ev.Buttons != pointer.ButtonPrimary || p.rowH == 0 || ev.Position.Y < float32(p.headerH) || ev.Position.X >= float32(listW) {
+				secondary := ev.Buttons == pointer.ButtonSecondary
+				if ev.Buttons != pointer.ButtonPrimary && !secondary || p.rowH == 0 || ev.Position.Y < float32(p.headerH) || ev.Position.X >= float32(listW) {
 					continue
 				}
 				row := (ev.Position.Round().Y-p.headerH)/p.rowH + p.top
@@ -967,6 +985,11 @@ func (p *histPanel) update(gtx layout.Context, listW int) {
 					continue
 				}
 				p.sel = row
+				if secondary {
+					p.menuReq, p.menuAt = true, ev.Position.Round()
+					p.clicks.reset()
+					continue
+				}
 				if p.clicks.click(row, gtx.Now) {
 					p.restoreReq = true
 				}
@@ -1012,6 +1035,18 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 		gtx.Execute(key.FocusCmd{Tag: p})
 	}
 	p.update(gtx, listW)
+	if p.menuReq {
+		p.menuReq = false
+		if p.sel >= 0 && p.sel < len(p.vers) {
+			s.openContext([]menuItem{
+				{cmd: ide.CmdLocalHistoryCompare},
+				{cmd: ide.CmdLocalHistoryRestore},
+				{cmd: ide.CmdLocalHistoryCopy},
+				{cmd: ide.CmdLocalHistorySaveAs},
+			}, s.stackAt(p.yOff, p.menuAt))
+		}
+		gtx.Execute(op.InvalidateCmd{})
+	}
 	p.top = min(max(p.top, 0), max(len(p.vers)-p.vis, 0))
 	p.reveal()
 	rows := 0
@@ -1094,6 +1129,8 @@ func (s *state) layoutLocalHistory(gtx layout.Context) layout.Dimensions {
 		y := p.headerH + i*p.rowH
 		if idx == p.sel {
 			paint.FillShape(gtx.Ops, selColor, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(listW, y+p.rowH)}.Op())
+		} else if idx+1 == p.hover {
+			paint.FillShape(gtx.Ops, tok().Hover, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(listW, y+p.rowH)}.Op())
 		}
 		ago := s.histAgo(v.Time, now)
 		act := s.histActionName(v.Action)

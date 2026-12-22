@@ -681,6 +681,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		if s.lh.p.visible {
 			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_history"), close: func() { s.lh.p.hide() }, draw: func(gtx layout.Context) layout.Dimensions {
+				s.lh.p.yOff = below
 				d := s.layoutLocalHistory(gtx)
 				below += d.Size.Y
 				return d
@@ -688,6 +689,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		if s.gp.visible {
 			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_git"), close: func() { s.gp.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
+				s.gp.yOff = below
 				d := s.layoutGit(gtx)
 				below += d.Size.Y
 				return d

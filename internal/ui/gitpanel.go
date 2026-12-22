@@ -71,6 +71,11 @@ type gitRow struct {
 
 type gitPanel struct {
 	visible bool
+	// menuReq asks for the context menu of the selected Changes row at menuAt
+	// (panel coordinates); yOff is the panel's offset in the column.
+	menuReq bool
+	menuAt  image.Point
+	yOff    int
 	// selRow is the selected row drawn in the last frame; clicks tell a
 	// double click on a row.
 	selRow image.Rectangle

@@ -21,8 +21,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Tutorials: the chooser scrolls with the wheel, has a scroll bar, and Tab brings the focused tutorial into view; the last tutorials were out of reach in a small window, and the footer line was drawn over them.
 - The wheel also scrolls over the links of an Encyclopedia entry. Scroll bars in lists (Examples, Routines, Encyclopedia, command palette, Settings, tutorials, tool windows) can be dragged or clicked in a wider area than the thin bar shows.
 - Settings search is a real text field: Left, Right, Home, End, select all and paste work in it and no longer change the selected setting. Down or Tab moves to the list, where Left and Right change a setting.
-- Bookmarks and References: a right click selects the row and opens a menu (Go to, Rename, Remove); the Bookmarks rows show hover.
+- Right click on a row selects it and opens a menu: Bookmarks (Go to, Rename, Remove), References (Go to), Git changes (Stage or Unstage, Open diff, Open file, Discard) and local history versions (Compare, Restore, Copy, Save As). Problems, Bookmarks and local history rows show hover like the Git panel.
 - The bars between the Explorer, the editor groups and the SID panel can be focused and moved with the arrow keys (Shift for bigger steps) and have names for screen readers; Escape (or a cancelled pointer) during a drag of any bar, the debug dock's too, puts the size back.
+- The completion list ends a long label with an ellipsis instead of cutting it, and keeps the detail column readable in a narrow editor.
 - Polish: inlay hints have one name in the menu and in Settings.
 - The mouse wheel and trackpad scroll a list when the pointer is over one of its rows, not only over gaps: the New Project template list, the Encyclopedia entry list, Examples and Routines did not scroll over their rows (Examples and Routines did not scroll at all).
 - New Project: the template list is a framed box now, and its machine headers (C64, VIC-20, ...) are bold capitals on a band with a line under them, so they no longer look like rows you can click.
