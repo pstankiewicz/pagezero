@@ -10,6 +10,7 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"gioui.org/widget"
 
 	"pagezero/internal/ide"
 )
@@ -279,6 +280,7 @@ func TestFocusedWidgetsOwnTheKeysTheyRead(t *testing.T) {
 		{name: "file tree", filters: (&projectTree{}).keyFilters(), owner: &projectTree{}},
 		{name: "bookmarks", filters: (&bookmarksPanel{}).filters(), owner: &bookmarksPanel{}},
 		{name: "graphics editor", filters: gt.ed.KeyFilters(), owner: gfxKeyOwner{gt.ed}},
+		{name: "settings search", filters: settingsSearchFilters(&s.setd.search), owner: settingsSearchKeys{}},
 	}
 	for tab := dockTab(0); tab < numTabs; tab++ {
 		d := &debugUI{tab: tab, hjkl: true}
@@ -377,4 +379,25 @@ func TestFocusedOwnerFollowsTheKeyboard(t *testing.T) {
 	}
 	left("C64", key.NameF5, 0)
 	left("C64", key.NameF12, 0)
+}
+
+// settingsSearchFilters lists the keys a single-line widget.Editor reads
+// (the ones in gioui.org/widget/editor.go), as filters of the editor.
+func settingsSearchFilters(e *widget.Editor) []event.Filter {
+	var fs []event.Filter
+	for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow} {
+		fs = append(fs, key.Filter{Focus: e, Name: n, Optional: key.ModShortcutAlt | key.ModShift | key.ModCtrl})
+	}
+	for _, n := range []key.Name{key.NameHome, key.NameEnd} {
+		fs = append(fs, key.Filter{Focus: e, Name: n, Optional: key.ModShortcut | key.ModShift})
+	}
+	for _, n := range []key.Name{key.NameDeleteBackward, key.NameDeleteForward} {
+		fs = append(fs, key.Filter{Focus: e, Name: n, Optional: key.ModShortcutAlt | key.ModShift})
+	}
+	fs = append(fs, key.Filter{Focus: e, Name: key.NamePageUp, Optional: key.ModShift}, key.Filter{Focus: e, Name: key.NamePageDown, Optional: key.ModShift})
+	for _, n := range []key.Name{"C", "V", "X", "A"} {
+		fs = append(fs, key.Filter{Focus: e, Name: n, Required: key.ModShortcut})
+	}
+	fs = append(fs, key.Filter{Focus: e, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift})
+	return fs
 }
