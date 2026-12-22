@@ -35,7 +35,6 @@ var rawErrorSites = map[string]rawSite{
 	"dbgerr.go: return s.tr.TF(\"dbgerr_detail\", map[string]any{\"Detail\": raw})":                                                         {1, "the tool's own text in the tooltip of a translated sentence (audit 48)"},
 	"dbgerr.go: return s.tr.TF(\"toolerr_other\", map[string]any{\"Detail\": raw})":                                                         {1, "tool texts without a sentence, quoted and capped inside a translated sentence with a next step"},
 	"dbgerr.go: return s.tr.TF(\"status_vice_start_exited\", map[string]any{\"Detail\": se.Detail}), true":                                  {1, "the last line VICE printed, cleaned and capped, inside a translated sentence (audit 52)"},
-	"dbgerr.go: return s.tr.TF(\"status_vice_start_other\", map[string]any{\"Detail\": firstLine(se.Err)}), true":                           {1, "the first line of an unclassified start error, capped, quoted inside a translated sentence"},
 	"vice.go: return s.tr.TF(\"status_apply_failed\", map[string]any{\"Err\": detail})":                                                     {1, "detail is a translated sentence (viceErrText) or a MsgError translation (errText)"},
 	"diagmsg.go: return err.Error()": {1, "the text of a build tool diagnostic"},
 	"diskcmd.go: return err.Error()": {1, "the last resort of diskErr, after every known disk error has its own message"},
