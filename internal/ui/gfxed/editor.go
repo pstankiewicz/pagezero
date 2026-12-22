@@ -133,33 +133,34 @@ type Editor struct {
 	saveReq    bool
 	addrFed    bool
 
-	tool         Tool
-	ink, paper   int
-	target       int
-	curChar      int
-	curSprite    int
-	chr          int // text screen: the character a click puts
-	ecmBg        int
-	zoom         int // 0: fit the window
-	panX, panY   int
-	gridChar     bool
-	gridPixel    bool
-	gridRaster   bool
-	pal          *screen.Palette
-	palIdx       int
-	sel          *gfx.Rect
-	clip         *gfx.Clip
-	conflict     *gfx.Conflict
-	marks        []gfx.Conflict // places a conversion could not keep, until the first edit
-	markShown    int            // 1 + the index of the mark StepMark showed last, 0 for none
-	msg          string
-	rev          int
-	savedID      uint64 // the StepID at the last save (not the depth: see StepID)
-	savedStruct  bool
-	fonts        []Font
-	fontIdx      int
-	anim         animState
-	spriteScroll int
+	tool                      Tool
+	ink, paper                int
+	target                    int
+	curChar                   int
+	curSprite                 int
+	chr                       int // text screen: the character a click puts
+	ecmBg                     int
+	zoom                      int // 0: fit the window
+	panX, panY                int
+	gridChar                  bool
+	gridPixel                 bool
+	gridRaster                bool
+	pal                       *screen.Palette
+	palIdx                    int
+	palLabel, palPre, palName string // the cached label of the palette button
+	sel                       *gfx.Rect
+	clip                      *gfx.Clip
+	conflict                  *gfx.Conflict
+	marks                     []gfx.Conflict // places a conversion could not keep, until the first edit
+	markShown                 int            // 1 + the index of the mark StepMark showed last, 0 for none
+	msg                       string
+	rev                       int
+	savedID                   uint64 // the StepID at the last save (not the depth: see StepID)
+	savedStruct               bool
+	fonts                     []Font
+	fontIdx                   int
+	anim                      animState
+	spriteScroll              int
 
 	// The stroke or shape being drawn.
 	drawing bool

@@ -955,7 +955,7 @@ const (
 	actPause
 	actLivePreview
 	actBreakAtCursor // toggles a breakpoint on the caret line of the editor
-	actOpenSettings // Settings, at the row of the panel's option (the Rewind tab: Rewind)
+	actOpenSettings  // Settings, at the row of the panel's option (the Rewind tab: Rewind)
 )
 
 // dockAct is an action of the panel row.
