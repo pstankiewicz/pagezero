@@ -123,7 +123,6 @@ var sameInPolish = map[string]bool{
 	"sid_kbd_release":             true,
 	"sid_kbd_cutoff":              true,
 	"disk_btn_sep":                true,
-	"disk_btn_id":                 true,
 	"disk_sep_choose":             true,
 	"find_opt_case":               true,
 	"find_opt_word":               true,

@@ -518,6 +518,9 @@ func (e *Editor) drawStep(gtx layout.Context, th *material.Theme, r image.Rectan
 			if c.join {
 				tc.tip = e.tr.T("gfx_step_tip_group")
 			}
+			if c.tip != "" {
+				tc.tip = c.tip + ": " + tc.tip
+			}
 			e.tipFor(id, p, &tc)
 		}
 	}

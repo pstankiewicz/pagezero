@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"pagezero/internal/theme"
 	"runtime"
+	"strings"
 	"time"
 
 	"gioui.org/io/event"
@@ -17,6 +18,8 @@ import (
 
 	"pagezero/internal/disk"
 	"pagezero/internal/ide"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 )
 
 // Drawing of a disk tab: a header with the disk name, a toolbar, the
@@ -47,6 +50,9 @@ type diskBtn struct {
 	act       func()
 	group     int    // the toolbar group; a gap and a line separate the groups
 	keys      string // the key of the button in the disk tab, for its tooltip
+	icon      icons.Icon
+	tip       string // what the button does, for its tooltip
+	w         int    // its width in pixels; 0: fit the label (tests)
 	why       string // why the button is off, for its tooltip
 }
 
@@ -105,6 +111,10 @@ func (s *state) diskBtns(t *diskTab) []diskBtn {
 		add(dgDisk, "type", s.tr.T("disk_btn_type"), wi && file && t.ents[t.sel].Type <= disk.USR, func() { s.diskCycleType(t) })
 		add(dgDisk, "lock", s.tr.T("disk_btn_lock"), wi && has, func() { s.diskToggleLock(t) })
 	}
+	for i := range btns {
+		btns[i].icon = diskBtnIcons[btns[i].id]
+		btns[i].tip = s.diskBtnTip(btns[i].id)
+	}
 	mac := runtime.GOOS == "darwin"
 	keys := map[string]string{"run": "Enter", "rundisk": "R", "import": "I", "export": "E",
 		"redo": ide.FormatKey("Y", key.ModShortcut, mac), "undo": ide.FormatKey("Z", key.ModShortcut, mac),
@@ -117,6 +127,77 @@ func (s *state) diskBtns(t *diskTab) []diskBtn {
 		}
 	}
 	return btns
+}
+
+// diskBtnTip is what a toolbar button does, for its tooltip.
+func (s *state) diskBtnTip(id string) string {
+	switch id {
+	case "run":
+		return s.tr.T("disk_tip_run")
+	case "rundisk":
+		return s.tr.T("disk_tip_rundisk")
+	case "back":
+		return s.tr.T("disk_tip_back")
+	case "records":
+		return s.tr.T("disk_tip_records")
+	case "open":
+		return s.tr.T("disk_tip_open")
+	case "import":
+		return s.tr.T("disk_tip_import")
+	case "export":
+		return s.tr.T("disk_tip_export")
+	case "rename":
+		return s.tr.T("disk_tip_rename")
+	case "delete":
+		return s.tr.T("disk_tip_delete")
+	case "undo":
+		return s.tr.T("disk_tip_undo")
+	case "redo":
+		return s.tr.T("disk_tip_redo")
+	case "save":
+		return s.tr.T("disk_tip_save")
+	case "up":
+		return s.tr.T("disk_tip_up")
+	case "down":
+		return s.tr.T("disk_tip_down")
+	case "sep":
+		return s.tr.T("disk_tip_sep")
+	case "new":
+		return s.tr.T("disk_tip_new")
+	case "name":
+		return s.tr.T("disk_tip_name")
+	case "id":
+		return s.tr.T("disk_tip_id")
+	case "type":
+		return s.tr.T("disk_tip_type")
+	case "lock":
+		return s.tr.T("disk_tip_lock")
+	}
+	return ""
+}
+
+// diskBtnIcons are the Lucide icons of the toolbar buttons by ID.
+var diskBtnIcons = map[string]icons.Icon{
+	"run": icons.Play, "rundisk": icons.HardDrive, "back": icons.ArrowLeft, "records": icons.List,
+	"open": icons.FolderOpen, "import": icons.Download, "export": icons.Upload, "rename": icons.Pencil,
+	"delete": icons.Trash2, "undo": icons.Undo2, "redo": icons.Redo2, "save": icons.Save,
+	"up": icons.ArrowUp, "down": icons.ArrowDown, "sep": icons.Minus, "new": icons.FilePlus,
+	"name": icons.Tag, "id": icons.Info, "type": icons.Repeat, "lock": icons.Slash,
+}
+
+// diskBtnSpec is the kit button of a toolbar button, with its label or as an
+// icon only.
+func diskBtnSpec(b diskBtn, label bool) btnSpec {
+	sp := btnSpec{icon: b.icon, variant: kit.Secondary, size: kit.Small, off: !b.on, noTip: true}
+	if b.id == "run" {
+		sp.variant = kit.Primary
+	}
+	if label {
+		sp.label = b.label
+	} else {
+		sp.tip = b.label // the name a screen reader says
+	}
+	return sp
 }
 
 // diskWhyOff is the reason the button is off, for its tooltip.
@@ -176,7 +257,10 @@ func diskBarPlaces(btns []diskBtn, width, pad, gap int, textW func(string) int) 
 	out := make([]diskPlace, len(btns))
 	row, x := 0, pad
 	for i, b := range btns {
-		bw := textW(b.label) + 2*pad
+		bw := b.w
+		if bw == 0 {
+			bw = textW(b.label) + 2*pad
+		}
 		sep := i > 0 && b.group != btns[i-1].group
 		need := bw
 		if sep {
@@ -268,11 +352,29 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	// Toolbar: buttons that do not fit in a row go to the next one, so none
 	// is ever lost in a narrow pane.
 	btns := s.diskBtns(t)
-	places := diskBarPlaces(btns, size.X, pad, gtx.Dp(4), func(l string) int { return s.textW(gtx, l, shellTextSp) })
-	rows := 1
-	if n := len(places); n > 0 {
-		rows = places[n-1].row + 1
+	// Icons with labels while one row holds them all; else icons only (the
+	// tooltips name them), with Run and Run disk keeping their labels.
+	labels := make([]bool, len(btns))
+	place := func() []diskPlace {
+		for i := range btns {
+			btns[i].w = s.btnW(gtx, diskBtnSpec(btns[i], labels[i]))
+		}
+		return diskBarPlaces(btns, size.X, pad, gtx.Dp(4), nil)
 	}
+	for i := range labels {
+		labels[i] = true
+	}
+	places := place()
+	for _, keep := range []string{"run rundisk import export save", "run rundisk"} {
+		if places[len(places)-1].row == 0 {
+			break
+		}
+		for i, b := range btns {
+			labels[i] = strings.Contains(" "+keep+" ", " "+b.id+" ")
+		}
+		places = place()
+	}
+	rows := places[len(places)-1].row + 1
 	bar := image.Rect(0, headH, size.X, headH+rows*barH)
 	fill(gtx, bar, tok().Raised)
 	fill(gtx, image.Rect(0, bar.Max.Y-1, size.X, bar.Max.Y), tok().Border)
@@ -293,15 +395,9 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 		}
 		r := image.Rect(pl.x, top+gtx.Dp(4), pl.x+pl.w, top+barH-gtx.Dp(4))
 		st := t.hitFor(b.id)
-		if s.pressArea(gtx, st, r, !b.on, sem{role: roleButton, label: b.label, disabled: !b.on}) {
+		if s.btn(gtx, st, r, diskBtnSpec(b, labels[i])) {
 			clicked = b.act
 		}
-		bg, fg := tok().AccentFill, tok().Text
-		if !b.on {
-			bg, fg = tok().Hover, tok().TextSecondary
-		}
-		fill(gtx, r, bg)
-		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Min.Y+s.vcenter(gtx, shellTextSp, r.Dy())), b.label, shellTextSp, fg, pl.w-pad)
 		tips = append(tips, diskTip{st, r, b})
 	}
 	// Tooltips last, so no button paints over them: a button that is off
@@ -310,8 +406,8 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 		switch {
 		case !tp.b.on && tp.b.why != "":
 			s.hoverTip(gtx, tp.st, tp.r, tp.b.label+": "+tp.b.why, "", false)
-		case tp.b.on && tp.b.keys != "":
-			s.hoverTip(gtx, tp.st, tp.r, tp.b.label, tp.b.keys, false)
+		case tp.b.on:
+			s.hoverTip(gtx, tp.st, tp.r, tp.b.tip, tp.b.keys, false)
 		}
 	}
 
@@ -463,11 +559,12 @@ func (s *state) layoutBAM(gtx layout.Context, t *diskTab, r image.Rectangle, pad
 	}
 	labelW := s.textW(gtx, "00", shellTextSp) + gtx.Dp(4)
 	infoH := s.textH(gtx, shellTextSp) + pad
+	legendH := s.textH(gtx, shellTextSp) + pad/2 // the key of the colours, above the grid
 	availW := r.Dx() - 2*pad - labelW
-	availH := r.Dy() - 2*pad - infoH
+	availH := r.Dy() - 2*pad - infoH - legendH
 	cs := min(min(availW/maxSpt, availH/max(len(t.bam), 1)), gtx.Dp(diskCellMax))
 	cs = max(cs, gtx.Dp(diskCellMin))
-	ox, oy := r.Min.X+pad+labelW, r.Min.Y+pad
+	ox, oy := r.Min.X+pad+labelW, r.Min.Y+pad+legendH
 	grid := image.Rect(ox, oy, ox+maxSpt*cs, oy+len(t.bam)*cs)
 	hoverT, hoverS := -1, -1
 	for _, pe := range areaS(gtx, &t.bamTag, grid, pointer.Press|pointer.Move|pointer.Leave, pointer.CursorPointer, sem{label: s.tr.T("a11y_disk_bam"), desc: s.tr.T("a11y_panel")}) {
@@ -533,6 +630,33 @@ func (s *state) layoutBAM(gtx layout.Context, t *diskTab, r image.Rectangle, pad
 		}
 		txt := s.tr.TF("disk_bam_hover", map[string]any{"Track": t.bam[hoverT].Track, "Sector": hoverS, "Owner": what})
 		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Max.Y-infoH+pad/2), txt, shellTextSp, tok().TextSecondary, r.Dx()-2*pad)
+	}
+	s.bamLegend(gtx, r, pad, image.Pt(r.Min.X+pad, r.Min.Y+pad))
+}
+
+// bamLegend draws what the colours of the block map mean, from at, as many
+// entries as fit in r. A file has its own colour; the selected file is white.
+func (s *state) bamLegend(gtx layout.Context, r image.Rectangle, pad int, at image.Point) {
+	sw := gtx.Dp(9)
+	th := s.textH(gtx, shellTextSp)
+	x := at.X
+	for _, e := range []struct {
+		label string
+		c     color.NRGBA
+	}{
+		{s.tr.T("disk_bam_key_free"), colBamFree()},
+		{s.tr.T("disk_bam_key_file"), diskPalette()[0]},
+		{s.tr.T("disk_bam_key_sel"), color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}},
+		{s.tr.T("disk_bam_key_system"), colBamSystem()},
+	} {
+		label := e.label
+		w := sw + gtx.Dp(4) + s.textW(gtx, label, shellTextSp)
+		if x+w > r.Max.X-pad {
+			return
+		}
+		fill(gtx, image.Rect(x, at.Y+(th-sw)/2, x+sw, at.Y+(th-sw)/2+sw), e.c)
+		s.drawText(gtx, image.Pt(x+sw+gtx.Dp(4), at.Y), label, shellTextSp, tok().TextSecondary, w)
+		x += w + gtx.Dp(10)
 	}
 }
 
