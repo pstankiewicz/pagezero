@@ -595,7 +595,7 @@ func (s *state) applyImport() {
 			s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": s.osErrText(err)})
 			return
 		}
-		s.status = s.tr.TF("gfx_import_applied", map[string]any{"Error": formatErr(res.errv)})
+		s.tabStatus(s.tr.TF("gfx_import_applied", map[string]any{"Error": formatErr(res.errv)}))
 		return
 	}
 	ed, err := s.newImported(res, t)
@@ -605,9 +605,9 @@ func (s *state) applyImport() {
 	}
 	ed.Name = strings.TrimSuffix(filepath.Base(d.path), filepath.Ext(d.path))
 	gt := s.addGfx(ed)
-	s.status = s.tr.TF("gfx_import_applied", map[string]any{"Error": formatErr(res.errv)})
+	s.tabStatus(s.tr.TF("gfx_import_applied", map[string]any{"Error": formatErr(res.errv)}))
 	if t.isSheet() {
-		s.status = s.tr.TF("gfx_import_sheet_applied", map[string]any{"N": len(res.sheet), "Error": formatErr(res.errv)})
+		s.tabStatus(s.tr.TF("gfx_import_sheet_applied", map[string]any{"N": len(res.sheet), "Error": formatErr(res.errv)}))
 	}
 	// A new sprite set or bitmap is kept at once: the strip offers
 	// assets/<picture>.<ext>, and the toast after the save inserts the
