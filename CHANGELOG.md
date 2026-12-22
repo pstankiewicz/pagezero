@@ -10,6 +10,19 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Tutorial chooser: a long tutorial title ends with an ellipsis and no longer runs into the "Choose folder..." link, which now sits on the line under the title; the footer note wraps instead of being cut. The button that leaves a tutorial is named "All tutorials".
+- A failed build underlines its errors and warnings in the open files (as the hint promises) until you edit the file or build again.
+- Find in Files says "1 match in 1 file" (and "1 trafienie w 1 pliku" in Polish) instead of "1 files".
+- The hover card no longer cuts the end of its bold first line, such as the binary value of a register.
+
+### Changed
+
+- Problems panel: a close button (X) at the top right, a real check box for "Tests only", an icon for each severity, and the header counts Info too. The Encyclopedia's Close is an X button like the other panels.
+- Completion popup: a small icon marks symbols and snippets; the word "snippet:" is gone from the detail.
+- Debugger values after a line are set further from the line's comment.
+
 ## [1.7.0] - 2026-12-22
 
 ### Added

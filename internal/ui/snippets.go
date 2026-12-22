@@ -211,6 +211,7 @@ func (s *state) snippetItems(od *openDoc) []view.CompletionItem {
 			Detail:  s.snippetDetail(sn),
 			Insert:  sn.Prefix,
 			Snippet: sn.Tpl,
+			Kind:    view.KindSnippet,
 		})
 	}
 	return out

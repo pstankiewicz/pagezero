@@ -23,7 +23,10 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
 	"pagezero/internal/syntax"
+	"pagezero/internal/theme"
 	"pagezero/internal/toolchain"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 )
 
 // panelRows is how many problems the panel shows at once.
@@ -145,6 +148,10 @@ type problemsPanel struct {
 	// hoverToggle says the pointer is on the toggle since hoverSince; the
 	// tooltip with the command name and its key shows after tipDelay.
 	hoverToggle bool
+	// closeX is where the close button starts in the header; hoverClose
+	// says the pointer is on it.
+	closeX     int
+	hoverClose bool
 	// hoverRow is the row under the pointer plus one, or 0.
 	hoverRow   int
 	hoverSince time.Time
@@ -179,14 +186,18 @@ func (p *problemsPanel) reveal(i int) {
 // own coordinates, right after layout.
 func (s *state) toggleTip(gtx layout.Context, size image.Point) {
 	p := &s.panel
-	if !p.hoverToggle {
+	if !p.hoverToggle && !p.hoverClose {
 		return
 	}
 	if wait := tipDelay - gtx.Now.Sub(p.hoverSince); wait > 0 {
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
 		return
 	}
-	s.tooltip(gtx, image.Rect(p.filterX, 0, size.X, p.headerH), s.cmdTitle(ide.CmdProblemsTestsOnly), testsOnlyKeys(s.shortcut(ide.CmdProblemsTestsOnly)), true)
+	if p.hoverClose {
+		s.tooltip(gtx, image.Rect(p.closeX, 0, size.X, p.headerH), s.tr.T("btn_close"), s.shortcut(ide.CmdToggleProblems), true)
+		return
+	}
+	s.tooltip(gtx, image.Rect(p.filterX, 0, p.closeX, p.headerH), s.cmdTitle(ide.CmdProblemsTestsOnly), testsOnlyKeys(s.shortcut(ide.CmdProblemsTestsOnly)), true)
 }
 
 func (s *state) panelText() panelText {
@@ -274,7 +285,12 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 		case pointer.Event:
 			switch ev.Kind {
 			case pointer.Move, pointer.Enter:
-				on := ev.Position.Y < float32(p.headerH) && ev.Position.X >= float32(p.filterX)
+				inHead := ev.Position.Y < float32(p.headerH)
+				on := inHead && ev.Position.X >= float32(p.filterX) && ev.Position.X < float32(p.closeX)
+				if cl := inHead && ev.Position.X >= float32(p.closeX); cl && !p.hoverClose {
+					p.hoverSince = gtx.Now
+				}
+				p.hoverClose = inHead && ev.Position.X >= float32(p.closeX)
 				if on && !p.hoverToggle {
 					p.hoverSince = gtx.Now
 				}
@@ -286,7 +302,7 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 					}
 				}
 			case pointer.Leave, pointer.Cancel:
-				p.hoverToggle = false
+				p.hoverToggle, p.hoverClose = false, false
 				p.hoverRow = 0
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: p})
@@ -294,7 +310,9 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 					continue
 				}
 				if ev.Position.Y < float32(p.headerH) {
-					if ev.Buttons == pointer.ButtonPrimary && ev.Position.X >= float32(p.filterX) {
+					if ev.Buttons == pointer.ButtonPrimary && ev.Position.X >= float32(p.closeX) {
+						p.closeReq = true
+					} else if ev.Buttons == pointer.ButtonPrimary && ev.Position.X >= float32(p.filterX) {
 						toggleTestsOnly(l)
 						p.reset()
 					}
@@ -331,7 +349,9 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	p.headerH = p.rowH + gtx.Dp(2)
 	size := image.Pt(gtx.Constraints.Max.X, p.headerH+panelRows*p.rowH)
 	toggleW := gtx.Dp(130)
-	p.filterX = size.X - toggleW
+	closeW := p.headerH
+	p.closeX = size.X - closeW
+	p.filterX = p.closeX - toggleW
 	p.update(gtx, l)
 	p.top = min(max(p.top, 0), max(l.Len()-panelRows, 0))
 
@@ -371,11 +391,17 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	}
 	p.counts = counts
 	label(countsX, 0, countsW, counts, st.GutterText)
-	mark := "[ ] "
-	if l.Filtered() {
-		mark = "[x] "
+	// A real check box for the Tests only filter, then the close button.
+	box := gtx.Dp(14)
+	by := (p.headerH - box) / 2
+	kit.PaintCheck(gtx.Ops, gtx, image.Rect(p.filterX, by, p.filterX+box, by+box), kit.CheckLook{Checked: l.Filtered(), Hover: p.hoverToggle})
+	label(p.filterX+box+gtx.Dp(6), 0, toggleW-box-gtx.Dp(6)-pad, tx.TestsOnly, st.GutterText)
+	cr := image.Rect(p.closeX, 0, size.X, p.headerH)
+	if p.hoverClose {
+		kit.FillRRect(gtx.Ops, cr.Inset(gtx.Dp(2)), gtx.Dp(theme.RadiusSmall), tok().Hover)
 	}
-	label(p.filterX, 0, toggleW-pad, mark+tx.TestsOnly, st.GutterText)
+	ic := gtx.Dp(14)
+	icons.Draw(gtx.Ops, icons.X, image.Rect(cr.Min.X+(closeW-ic)/2, (p.headerH-ic)/2, cr.Min.X+(closeW-ic)/2+ic, (p.headerH-ic)/2+ic), st.GutterText)
 
 	if l.Len() == 0 {
 		empty := tx.Empty
@@ -395,17 +421,19 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 		} else if idx+1 == p.hoverRow {
 			paint.FillShape(gtx.Ops, tok().Hover, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+p.rowH)}.Op())
 		}
-		sev, c := tx.Info, st.Kinds[syntax.Keyword]
+		sev, c, icon := tx.Info, st.Kinds[syntax.Keyword], icons.Info
 		switch d.Severity {
 		case toolchain.Error:
-			sev, c = tx.Error, st.Kinds[syntax.Error]
+			sev, c, icon = tx.Error, st.Kinds[syntax.Error], icons.CircleX
 		case toolchain.Warning:
-			sev, c = tx.Warning, st.Kinds[syntax.Label]
+			sev, c, icon = tx.Warning, st.Kinds[syntax.Label], icons.TriangleAlert
 		}
 		if idx == l.Selected() {
 			c = tok().OnSelection(c)
 		}
-		label(pad, y, sevW-pad, sev, c)
+		is := gtx.Dp(13)
+		icons.Draw(gtx.Ops, icon, image.Rect(pad, y+(p.rowH-is)/2, pad+is, y+(p.rowH-is)/2+is), c)
+		label(pad+is+gtx.Dp(4), y, sevW-pad-is-gtx.Dp(4), sev, c)
 		mc := st.Kinds[syntax.Plain]
 		if idx == l.Selected() {
 			mc = tok().OnSelection(mc)
@@ -490,6 +518,15 @@ func (s *state) problemCounts(short bool) string {
 			fail++
 		}
 	})
+	// Info rows that are not passed tests count too, so the header adds up
+	// to the rows of the list.
+	if info := s.probs.Infos - pass; info > 0 {
+		if short {
+			out += "  " + s.tr.TF("problems_info_short", map[string]any{"Infos": info})
+		} else {
+			out += "   " + s.tr.TF("problems_info", map[string]any{"Infos": info})
+		}
+	}
 	if pass+fail > 0 {
 		n := map[string]any{"Pass": pass, "Fail": fail, "Total": pass + fail}
 		if short {

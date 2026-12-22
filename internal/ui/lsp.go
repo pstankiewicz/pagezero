@@ -290,6 +290,7 @@ func (s *state) lspSquiggles(od *openDoc, line int, dst []view.Squiggle) []view.
 		dst = append(dst, d.lines[line]...)
 	}
 	dst = s.csSquiggles(od, line, dst)
+	dst = s.buildSq.squiggles(s, od, line, dst)
 	return s.assistSquiggles(od, line, dst)
 }
 

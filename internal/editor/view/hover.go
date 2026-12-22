@@ -220,7 +220,11 @@ func (e *Editor) drawHover(gtx, tgtx layout.Context, label widget.Label, text, b
 	}
 	cols := 1
 	for _, l := range lines {
-		cols = max(cols, min(utf8.RuneCountInString(l.Text), maxHoverCols+1))
+		n := min(utf8.RuneCountInString(l.Text), maxHoverCols+1)
+		if l.Bold {
+			n += n/6 + 1 // the bold face is wider than the regular advance
+		}
+		cols = max(cols, n)
 	}
 	adv := int(e.advance) / 64
 	pad := gtx.Dp(6)

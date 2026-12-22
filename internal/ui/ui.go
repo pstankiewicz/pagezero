@@ -319,6 +319,9 @@ type state struct {
 	// probCols caches the character columns of problems in files that are
 	// not open; it is cleared when the problem list is replaced.
 	probCols map[problemColKey]int
+	// buildSq is the last build's errors and warnings as underlines of the
+	// open files; see buildsq.go.
+	buildSq buildSquiggles
 	// execHostDoc shows the computer's line while a drive is the target.
 	execHostDoc *openDoc
 	marks       map[int]ide.Breakpoint

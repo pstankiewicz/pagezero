@@ -19,6 +19,7 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/macro"
 	"pagezero/internal/snippet"
+	"pagezero/internal/ui/icons"
 )
 
 // Squiggle severities, as the owner reports them.
@@ -108,7 +109,18 @@ type CompletionItem struct {
 	// Snippet, when set, is inserted as a snippet (with tab stops) in place
 	// of the word, and Insert is the prefix that selects it.
 	Snippet *snippet.Template
+	// Kind picks the small icon before the label; zero draws none.
+	Kind CompletionKind
 }
+
+// CompletionKind tells a symbol from a snippet in the popup.
+type CompletionKind uint8
+
+const (
+	KindOther CompletionKind = iota
+	KindSymbol
+	KindSnippet
+)
 
 // popupRows is how many candidates the popup shows at once.
 const popupRows = 8
@@ -376,8 +388,14 @@ func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, te
 		c.top = c.sel - n + 1
 	}
 	cols := 12
+	kinds := 0 // columns for the kind icon, when any item has one
 	for _, it := range c.items {
-		w := utf8.RuneCountInString(it.Label)
+		if it.Kind != KindOther {
+			kinds = 2
+		}
+	}
+	for _, it := range c.items {
+		w := kinds + utf8.RuneCountInString(it.Label)
 		if it.Detail != "" {
 			w += 2 + utf8.RuneCountInString(it.Detail)
 		}
@@ -412,10 +430,20 @@ func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, te
 		if c.top+i == c.sel {
 			paint.FillShape(gtx.Ops, e.Style.Selection, clip.Rect{Min: image.Pt(x, ry), Max: image.Pt(x+w, ry+e.lineH)}.Op())
 		}
-		lbl, det := fitCompletionRow(it.Label, it.Detail, cols)
-		e.drawText(tgtx, label, lbl, float32(x+pad), ry, text)
+		lbl, det := fitCompletionRow(it.Label, it.Detail, cols-kinds)
+		if kinds > 0 {
+			ic := icons.Tag
+			if it.Kind == KindSnippet {
+				ic = icons.FileText
+			}
+			if it.Kind != KindOther {
+				sz := min(e.lineH*3/5, kinds*adv)
+				icons.Draw(gtx.Ops, ic, image.Rect(x+pad, ry+(e.lineH-sz)/2, x+pad+sz, ry+(e.lineH-sz)/2+sz), e.Style.GutterText)
+			}
+		}
+		e.drawText(tgtx, label, lbl, float32(x+pad+kinds*adv), ry, text)
 		if det != "" {
-			used := utf8.RuneCountInString(lbl) + 2
+			used := kinds + utf8.RuneCountInString(lbl) + 2
 			e.drawText(tgtx, label, det, float32(x+pad+used*adv), ry, dim)
 		}
 	}
