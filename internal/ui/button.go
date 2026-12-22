@@ -138,7 +138,9 @@ func (s *state) btnSem(b btnSpec) sem {
 func (s *state) btn(gtx layout.Context, st *btnState, r image.Rectangle, b btnSpec) bool {
 	clicked := s.pressArea(gtx, st, r, b.off, s.btnSem(b))
 	if p := s.probe; p != nil && !b.off {
-		p.drawn[st] = b.label
+		// An icon-only button is known by its tooltip name.
+		name, _ := s.btnTip(b)
+		p.drawn[st] = name
 		if b.focused {
 			p.focused[st] = true
 		}
