@@ -1301,6 +1301,10 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	// low for that, it keeps the window and the toast may cover its edge:
 	// one row and one line under it are the least it shows.
 	avail := win.Y - gtx.Dp(24)
+	// In a low window the quick-links give way to the rows.
+	if chipsH > 0 && avail < chromeOf(1)+10*rowH {
+		chips, chipsH = nil, 0
+	}
 	if avail < chromeOf(1)+rowH {
 		avail = gtx.Constraints.Max.Y - gtx.Dp(24)
 	}
