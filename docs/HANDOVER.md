@@ -38,9 +38,9 @@ first. User-facing facts are in the [manual](manual.md) and the
   Folder on Cmd+Shift+K on macOS (owner). Full `go test ./internal/ui/...`
   passes; the last full `tools/verify` (with bench) passed at 20:41 before the
   night batches, so run `go run ./tools/verify` before the next release.
-  Open, needing the owner: Problems panel kept outside the result tabs; dock
-  row height (profiler buttons look smaller than the debug bar's); menu
-  reorganisation items 60A R5-R7. Open, larger: 60B R2/R4-R7, 60C P15-P18,
+  Owner decisions (2026-12-23): the Problems panel stays outside the result
+  tabs; the debug dock keeps its 18 dp rows (smaller profiler buttons are
+  accepted). Open, needing the owner: menu reorganisation items 60A R5-R7. Open, larger: 60B R2/R4-R7, 60C P15-P18,
   New Project filter field.
 - **1.7.0 is released 2026-12-22**, built from `f28-int`. `baseVersion` in
   `tools/release/util.go` is `1.7.0` and `CHANGELOG.md` has the
