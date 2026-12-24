@@ -3,6 +3,8 @@ package view
 import (
 	"image"
 	"testing"
+
+	"gioui.org/gpu/headless"
 )
 
 func TestFitInlineDropsWhatDoesNotFit(t *testing.T) {
@@ -41,4 +43,43 @@ func TestInlineValsAreAskedForVisibleLinesOnly(t *testing.T) {
 	}
 	h.ed.InlineVals = nil
 	h.frame()
+}
+
+// An annotation after a line never reaches the gutter or the text before it,
+// scrolled or not (V60C-P17).
+func TestInlineValsStayRightOfTheText(t *testing.T) {
+	h := newHarness(t, "10 print 1\n20 goto 10\n")
+	w, err := headless.NewWindow(h.size.X, h.size.Y)
+	if err != nil {
+		t.Skipf("no headless GPU context: %v", err)
+	}
+	defer w.Release()
+	shot := func() *image.RGBA {
+		h.frame()
+		if err := w.Frame(&h.ops); err != nil {
+			t.Fatal(err)
+		}
+		img := image.NewRGBA(image.Rectangle{Max: w.Size()})
+		if err := w.Screenshot(img); err != nil {
+			t.Fatal(err)
+		}
+		return img
+	}
+	for _, left := range []int{0, 3, 8, 40} {
+		h.ed.InlineVals = nil
+		h.ed.left = left
+		base := shot()
+		h.ed.InlineVals = func(line int) []InlineSeg { return []InlineSeg{{Text: "A=$00"}, {Text: "X=$01"}} }
+		with := shot()
+		// Row of line 0, left of where its text ends (and the gutter).
+		end := h.ed.gutterW + int(h.ed.colX(h.ed.colOf[len(h.ed.line)]))
+		end = max(end, h.ed.gutterW)
+		for y := 0; y < h.ed.lineH; y++ {
+			for x := 0; x < min(end+int(h.ed.advance)/64, h.size.X); x++ {
+				if base.RGBAAt(x, y) != with.RGBAAt(x, y) {
+					t.Fatalf("left %d: pixel %d,%d changed by the annotation (text ends at %d, gutter %d)", left, x, y, end, h.ed.gutterW)
+				}
+			}
+		}
+	}
 }
