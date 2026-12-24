@@ -28,6 +28,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- An internal error in a background task (settings, local history, tests, music tools and others) no longer says "The project package job failed.": the message names the task, its stack goes to `crash.log` with an Open crash.log action, and the Settings dialog no longer stays "loading".
 - Settings, Settings file: the file is checked off the UI thread, and an empty file is created only when there is none, never when the check fails for another reason.
 - A `settings.toml` that does not load is now said at start, in a notification that names the line and opens the file. The Settings dialog says so too, instead of showing the defaults and "Saved.", and no change made there is written into the broken file.
 - Go to File and the breadcrumbs file picker list the files of the folder that is open now, not of the first project opened, and see files created, renamed or deleted since the list was built.

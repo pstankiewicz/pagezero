@@ -6,6 +6,7 @@
 package crashlog
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -53,4 +54,34 @@ func Install(dir string) (done func()) {
 			_ = os.Remove(path)
 		}
 	}
+}
+
+// Append adds a record to dir/crash.log: a panic that was recovered (a
+// background job of the window), with its stack. The file is started afresh
+// when the record would take it over MaxSize, and a record is cut to a
+// quarter of that.
+func Append(dir, record string) error {
+	if dir == "" {
+		return errors.New("crashlog: no folder")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if len(record) > MaxSize/4 {
+		record = record[:MaxSize/4] + "\n"
+	}
+	path := filepath.Join(dir, Name)
+	flags := os.O_WRONLY | os.O_CREATE | os.O_APPEND
+	if st, err := os.Stat(path); err == nil && st.Size()+int64(len(record)) > MaxSize {
+		flags |= os.O_TRUNC
+	}
+	f, err := os.OpenFile(path, flags, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(record)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }

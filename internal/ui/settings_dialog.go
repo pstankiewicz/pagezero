@@ -277,7 +277,10 @@ func (s *state) settingsReload() {
 	st.loaded = false
 	st.gen++
 	gen := st.gen
-	s.bg(func() func() {
+	s.bgOnPanic(func() func() {
+		if settingsLoadHook != nil {
+			settingsLoadHook()
+		}
 		set, err := s.loadSettingsFileErr()
 		supported := s.settingsLoadPassword(&set)
 		return func() {
@@ -295,6 +298,15 @@ func (s *state) settingsReload() {
 				s.dropToastKey(settingsBrokenToast)
 			}
 		}
+	}, func() {
+		// The read failed: the dialog does not wait for it forever, and
+		// writes nothing over a file it has not read (R65E-P2).
+		if st.gen != gen {
+			return
+		}
+		st.set, st.disk, st.loaded = settings.Default(), settings.Default(), true
+		st.broken = errSettingsNotRead
+		st.note = s.tr.TF("bg_failed", map[string]any{"Job": s.bgJobLabel("settingsReload")})
 	})
 }
 
@@ -309,6 +321,9 @@ func (s *state) settingsWrite(patch func(*settings.Settings), write func() error
 	st := &s.setd
 	if st.broken != nil {
 		st.note = s.tr.TF("settings_not_saved_broken", map[string]any{"Line": settings.LoadErrorLine(st.broken)})
+		if st.broken == errSettingsNotRead {
+			st.note = s.tr.T("settings_not_saved_unread")
+		}
 		return false
 	}
 	patch(&st.set)
@@ -1681,3 +1696,10 @@ func (s *state) settingsUnreadable(err error) {
 	s.notify(notice{kind: toastError, key: settingsBrokenToast, sticky: true, text: s.settingsBrokenText(err),
 		acts: []toastAct{{label: s.tr.T("settings_open_file_act"), primary: true, act: s.settingsOpenFile}}})
 }
+
+// errSettingsNotRead marks a dialog whose read of the file failed with an
+// internal error; settingsLoadHook lets a test make it fail.
+var (
+	errSettingsNotRead = errors.New("settings: the file was not read")
+	settingsLoadHook   func()
+)
