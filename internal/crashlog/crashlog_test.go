@@ -6,10 +6,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func ownFile(dir string) string {
-	return filepath.Join(dir, fmt.Sprintf("crash-%d.log", os.Getpid()))
+	m, _ := filepath.Glob(filepath.Join(dir, fmt.Sprintf("crash-%d-*.log", os.Getpid())))
+	if len(m) != 1 {
+		return filepath.Join(dir, "none")
+	}
+	return m[0]
 }
 
 // The crash output is a file of this process only; a clean exit removes it
@@ -23,8 +28,9 @@ func TestCleanExitRemovesAnEmptyLog(t *testing.T) {
 	if _, err := os.Stat(ownFile(dir)); err != nil {
 		t.Fatal("not created:", err)
 	}
+	own := ownFile(dir)
 	done()
-	if _, err := os.Stat(ownFile(dir)); !os.IsNotExist(err) {
+	if _, err := os.Stat(own); !os.IsNotExist(err) {
 		t.Errorf("empty log kept: %v", err)
 	}
 }
@@ -94,5 +100,52 @@ func TestInstallWithoutAFolderIsHarmless(t *testing.T) {
 	done()
 	if crashed {
 		t.Error("crash without a folder")
+	}
+}
+
+// R67A-R1: the trace of a crashed run whose process id comes back is merged,
+// not truncated by this run's own file.
+func TestCrashOfARunWithTheSamePidIsMerged(t *testing.T) {
+	dir := t.TempDir()
+	same := filepath.Join(dir, fmt.Sprintf("crash-%d.log", os.Getpid()))
+	if err := os.WriteFile(same, []byte("fatal error: same pid\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done, crashed := Install(dir)
+	defer done()
+	if !crashed {
+		t.Fatal("the trace of the run with the same pid was lost")
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, Name))
+	if !strings.Contains(string(b), "same pid") {
+		t.Errorf("crash.log %q", b)
+	}
+}
+
+// R67A-R1: an empty crash file of a killed run is removed once it is old; a
+// recent one (a running copy) stays.
+func TestOldEmptyCrashFilesAreRemoved(t *testing.T) {
+	dir := t.TempDir()
+	old := filepath.Join(dir, "crash-999999994.log")
+	recent := filepath.Join(dir, "crash-999999995.log")
+	for _, p := range []string{old, recent} {
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past := time.Now().Add(-staleAfter - time.Hour)
+	if err := os.Chtimes(old, past, past); err != nil {
+		t.Fatal(err)
+	}
+	done, crashed := Install(dir)
+	done()
+	if crashed {
+		t.Error("an empty file counted as a crash")
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("old empty file kept: %v", err)
+	}
+	if _, err := os.Stat(recent); err != nil {
+		t.Errorf("recent empty file removed: %v", err)
 	}
 }
