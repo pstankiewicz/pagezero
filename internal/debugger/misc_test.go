@@ -120,6 +120,13 @@ func TestParseStopwatch(t *testing.T) {
 			t.Errorf("drive prompt %q not taken", in)
 		}
 	}
+	// A dump line whose ASCII column ends in a prompt look-alike is not the
+	// prompt (audit 65B, R65B-R1).
+	for _, in := range []string{">8:0300  00 01 02 03 04 05 06 07  08 09 0a 0b 0c 0d 0e 0f   (C:$1234)\n", "x\n>C:0300  41 42  (C:$1234)", ">C:0300  (8:$1234)\r\n"} {
+		if textAnswered([]byte(in)) {
+			t.Errorf("dump line %q taken as a prompt", in)
+		}
+	}
 	if textAnswered([]byte("x\n(7:$0500) ")) {
 		t.Error("prompt of device 7 taken")
 	}
