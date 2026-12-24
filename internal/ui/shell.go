@@ -573,7 +573,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.panel.visible {
 			reserve = gtx.Dp(22) + panelRows*gtx.Dp(20)
 		}
-		rigid, capped, settle := capPanels(size.Y, gtx.Dp(editorFloorDp), reserve)
+		rigid, capped, settle := capPanels(size.Y, gtx.Dp(editorFloorDp), reserve, &s.capst, s.layoutCapStrip)
 		mid := 0 // the height of the strips between the editors and the dock
 		track := func(f func(layout.Context) layout.Dimensions) layout.FlexChild {
 			return rigid(func(gtx layout.Context) layout.Dimensions {
@@ -636,7 +636,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 			}))
 		}
 		if s.pad.visible {
-			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_scratchpad"), close: func() { s.pad.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(cappedPanel{key: "pad", name: s.tr.T("panel_name_scratchpad"), close: func() { s.pad.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutScratchpad(gtx)
 				below += d.Size.Y
 				return d
@@ -667,14 +667,14 @@ func (s *state) layoutShell(gtx layout.Context) {
 		// area with a tab each: they never stack (V60B-P8).
 		if s.syncResults(); len(s.res.order) > 0 {
 			act := s.res.active
-			children = append(children, capped(cappedPanel{name: s.resultName(act), close: func() { s.hideResult(act) }, draw: func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(cappedPanel{key: "results", stamp: s.resultName(act), name: s.resultName(act), close: func() { s.hideResult(act) }, draw: func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutResults(gtx, below)
 				below += d.Size.Y
 				return d
 			}}))
 		}
 		if s.gp.visible {
-			children = append(children, capped(cappedPanel{name: s.tr.T("panel_name_git"), close: func() { s.gp.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(cappedPanel{key: "git", name: s.tr.T("panel_name_git"), close: func() { s.gp.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
 				s.gp.yOff = below
 				d := s.layoutGit(gtx)
 				below += d.Size.Y
@@ -693,7 +693,9 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		layout.Flex{Axis: layout.Vertical}.Layout(g, children...)
 		s.stackTop = s.mainOrg.Y + size.Y - below
-		if old, starved := settle(); old != nil {
+		if old, starved, changed := settle(); changed {
+			gtx.Execute(op.InvalidateCmd{})
+		} else if old != nil {
 			old.close()
 			s.status = s.tr.TF("status_panel_squeezed", map[string]any{"Starved": starved.name, "Closed": old.name})
 			gtx.Execute(op.InvalidateCmd{})
@@ -1143,19 +1145,31 @@ func dropPath(list []string, drop ...string) []string {
 }
 
 // editorFloorDp is the least height the editors keep, tab strip included,
-// however many panels are open: about five lines of code.
-const editorFloorDp = 150
+// however many panels are open: about eight lines of code.
+const editorFloorDp = 190
 
 // capPanels makes the rigid strips under the editors. Both kinds count in the
 // height used; the capped ones also leave the editors floor pixels of the
-// column's height colH, and reserve pixels for a strip drawn after them: a capped strip that does not fit is cut at the bottom
-// and the ones after it are cut to nothing. The panels the user resizes
-// themselves, and the dock, are not capped.
-func capPanels(colH, floor, reserve int) (plain func(func(layout.Context) layout.Dimensions) layout.FlexChild, capped func(cappedPanel) layout.FlexChild, settle func() (closed, starved *cappedPanel)) {
+// column's height colH, and reserve pixels for a strip drawn after them: a
+// capped strip that does not fit is cut at the bottom. A capped panel with no
+// room collapses to its header strip (cs keeps which); only when not even a
+// strip fits does settle name a panel to close, the last resort. The panels
+// the user resizes themselves, and the dock, are not capped.
+func capPanels(colH, floor, reserve int, cs *capState, strip func(layout.Context, cappedPanel) layout.Dimensions) (plain func(func(layout.Context) layout.Dimensions) layout.FlexChild, capped func(cappedPanel) layout.FlexChild, settle func() (closed, starved *cappedPanel, changed bool)) {
 	floor = min(floor, colH/2)
+	if cs == nil {
+		cs = &capState{}
+	}
+	if cs.collapsed == nil {
+		cs.collapsed = map[string]bool{}
+	}
+	if cs.cur == nil {
+		cs.cur = map[string]string{}
+	}
 	used := 0
-	var drawn []*cappedPanel
-	var starve *cappedPanel
+	var drawn, drawnAll []*cappedPanel // the expanded ones, and all
+	var starve, noStrip *cappedPanel
+	needRoom, roomOK := false, false
 	plain = func(w func(layout.Context) layout.Dimensions) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			d := w(gtx)
@@ -1165,14 +1179,37 @@ func capPanels(colH, floor, reserve int) (plain func(func(layout.Context) layout
 	}
 	capped = func(cp cappedPanel) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			cs.cur[cp.key] = cp.stamp
+			if old, seen := cs.prev[cp.key]; !seen || old != cp.stamp {
+				cs.raise(cp.key)
+			}
 			avail := max(colH-floor-used-reserve, 0)
-			// A panel with no room is not drawn at all, so it cannot take
-			// the keyboard; settle closes an older panel to make room.
+			if cs.collapsed[cp.key] {
+				if avail < gtx.Dp(panelRowDp) || strip == nil {
+					if noStrip == nil {
+						noStrip = &cp
+					}
+					return layout.Dimensions{}
+				}
+				d := strip(gtx, cp)
+				used += d.Size.Y
+				drawnAll = append(drawnAll, &cp)
+				return d
+			}
+			// A panel with no room is not drawn, so it cannot take the
+			// keyboard; settle collapses it.
 			if avail < gtx.Dp(minCappedDp) {
 				if starve == nil {
 					starve = &cp
 				}
 				return layout.Dimensions{}
+			}
+			if cs.makeRoom != "" && cs.makeRoom == cp.key {
+				if avail < gtx.Dp(capWantDp) && len(drawn) > 0 {
+					needRoom = true
+				} else {
+					roomOK = true
+				}
 			}
 			g := gtx
 			g.Constraints.Min.Y = 0
@@ -1187,17 +1224,47 @@ func capPanels(colH, floor, reserve int) (plain func(func(layout.Context) layout
 			}()
 			used += d.Size.Y
 			drawn = append(drawn, &cp)
+			drawnAll = append(drawnAll, &cp)
 			return d
 		})
 	}
-	settle = func() (closed, starved *cappedPanel) {
-		if starve == nil {
-			return nil, nil
+	settle = func() (closed, starved *cappedPanel, changed bool) {
+		defer func() {
+			for k := range cs.collapsed {
+				if _, ok := cs.cur[k]; !ok {
+					delete(cs.collapsed, k)
+				}
+			}
+			cs.prev, cs.cur = cs.cur, map[string]string{}
+		}()
+		switch {
+		case needRoom:
+			// The raised panel is short of room: the oldest expanded one
+			// collapses to its strip.
+			cs.collapsed[drawn[0].key] = true
+			return nil, nil, true
+		case starve != nil:
+			if cs.makeRoom == starve.key && len(drawn) > 0 {
+				cs.collapsed[drawn[0].key] = true
+			} else {
+				cs.collapsed[starve.key] = true
+				if cs.makeRoom == starve.key {
+					cs.makeRoom = ""
+				}
+			}
+			return nil, nil, true
+		case noStrip != nil:
+			// Not even a strip fits: close the oldest panel, the last
+			// resort.
+			if len(drawnAll) == 0 {
+				return nil, noStrip, false // nothing older: this one goes
+			}
+			return drawnAll[0], noStrip, false
 		}
-		if len(drawn) == 0 {
-			return nil, starve // nothing older to close: the starved one goes
+		if roomOK {
+			cs.makeRoom = ""
 		}
-		return drawn[0], starve
+		return nil, nil, false
 	}
 	return plain, capped, settle
 }
@@ -1209,6 +1276,8 @@ const minCappedDp = 48
 // cappedPanel is a bottom strip that the editor floor can cut: its name for
 // the status line, how to close it and how to draw it.
 type cappedPanel struct {
+	key   string // names the panel in the collapsed set
+	stamp string // a change raises (expands) the panel: another result tab
 	name  string
 	close func()
 	draw  func(layout.Context) layout.Dimensions

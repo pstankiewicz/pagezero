@@ -36,7 +36,7 @@ func TestGitPanelClearOfProblemsPanel(t *testing.T) {
 func TestCapPanelsReserve(t *testing.T) {
 	h := quietHarness(t)
 	gtx := h.gtxNow()
-	_, capped, settle := capPanels(400, 100, 150)
+	_, capped, settle := capPanels(400, 100, 150, nil, nil)
 	gtx.Constraints.Max = image.Pt(300, 400)
 	var got int
 	layout.Flex{Axis: layout.Vertical}.Layout(gtx, capped(cappedPanel{name: "x", close: func() {}, draw: func(g layout.Context) layout.Dimensions {
@@ -46,7 +46,7 @@ func TestCapPanelsReserve(t *testing.T) {
 	if want := 400 - 100 - 150; got != want {
 		t.Errorf("a capped panel gets %d px, want %d", got, want)
 	}
-	if old, starved := settle(); old != nil || starved != nil {
-		t.Errorf("settle %v %v with the panel drawn", old, starved)
+	if old, starved, changed := settle(); old != nil || starved != nil || changed {
+		t.Errorf("settle %v %v %v with the panel drawn", old, starved, changed)
 	}
 }
