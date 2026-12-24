@@ -65,7 +65,6 @@ func TestScreenGlyphs(t *testing.T) {
 	}
 }
 
-
 // liveRig is a rig with a running debug session.
 func liveRig(t *testing.T) *rig {
 	t.Helper()
@@ -159,7 +158,6 @@ func TestWaitForScreen(t *testing.T) {
 		}
 	}
 }
-
 
 func TestStopAtReady(t *testing.T) {
 	r := liveRigWith(t, map[string]any{"stop_at_ready": true})
