@@ -8,9 +8,11 @@ import (
 	"time"
 
 	"pagezero/internal/editor/view"
+	"pagezero/internal/helpref"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/asm"
 	"pagezero/internal/langedit"
+	"pagezero/internal/m6502"
 	"pagezero/internal/project"
 	"pagezero/internal/symidx"
 )
@@ -124,9 +126,71 @@ func (s *state) hoverDocs(od *openDoc, ed *view.Editor, off int) {
 	if s.memHover(od, ed, off) {
 		return
 	}
+	if s.mnemonicHover(od, ed, off) {
+		return
+	}
 	if !s.langHover(od, ed, off) {
 		s.csHover(od, ed, off)
 	}
+}
+
+// mnemonicHover shows the head, flags and mode table (bytes, cycles) of the
+// opcode under the pointer in an assembly file; the prose stays in F1.
+func (s *state) mnemonicHover(od *openDoc, ed *view.Editor, off int) bool {
+	if od.doc.Lang.ID != "asm" {
+		return false
+	}
+	buf := od.doc.Buf
+	line, col := buf.LineOf(off)
+	text := buf.Line(line, nil)
+	if len(text) > maxWordScan*10 || col >= len(text) {
+		return false
+	}
+	isW := func(c byte) bool {
+		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+	}
+	a, b := col, col
+	for a > 0 && isW(text[a-1]) {
+		a--
+	}
+	for b < len(text) && isW(text[b]) {
+		b++
+	}
+	if b-a != 3 && b-a != 4 || !isW(text[col]) {
+		return false
+	}
+	w := string(text[a:b])
+	cpu := s.cpuVariant()
+	if !(m6502.IsMnemonic(strings.ToLower(w)) || cpu != m6502.NMOS6502 && m6502.IsCMOSMnemonicFold([]byte(w)) ||
+		cpu == m6502.M45GS02 && m6502.Is45GS02MnemonicFold([]byte(w))) {
+		return false
+	}
+	// A mnemonic is the first word of a statement: a label may stand before it.
+	if before := strings.TrimSpace(string(text[:a])); before != "" && !strings.HasSuffix(before, ":") {
+		return false
+	}
+	d, ok := helpref.OpcodeCPU(cpu, s.tr.Language().String(), s.asmDialect(od), w, s.opcodeTitle)
+	if !ok {
+		return false
+	}
+	md := d.Markdown
+	if i := strings.Index(md, "\n|"); i >= 0 {
+		// Up to the end of the table; the prose after it stays in F1.
+		rest := md[i+1:]
+		end := len(rest)
+		if j := strings.Index(rest, "\n\n"); j >= 0 {
+			end = j
+		}
+		md = md[:i+1+end]
+	}
+	lines := langedit.Hover{Markdown: md}.Lines()
+	out := make([]view.HoverLine, len(lines))
+	for i, l := range lines {
+		out[i] = view.HoverLine{Text: l.Text, Bold: l.Bold}
+	}
+	base := buf.LineStart(line)
+	ed.ShowHover(view.HoverInfo{Start: base + a, End: base + b, Lines: out})
+	return true
 }
 
 // langHover answers a HoverEvent from the language provider; it reports

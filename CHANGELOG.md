@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Editor: hovering an instruction (lda, sta, jsr) in an assembly file shows its name, the flags it changes and a table of modes with opcode, bytes and cycles; the prose stays on F1.
 - F1 on nothing: a toast says "No help for what is at the cursor." with a Help button that opens the help panel, besides the status bar line.
 - Git panel: the status of a file (Changes, Untracked, History files) is an icon in the letter's colour instead of a bare letter M or ?, and its tooltip names it ("Modified", "Untracked").
 - Game Routines: the help preview has space between paragraphs, bold headings, entry point names on a code chip and their In/Out/Changes lines indented under them.
