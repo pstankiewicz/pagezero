@@ -349,6 +349,13 @@ static CFTypeRef eventCharacters(CFTypeRef eventRef) {
 	}
 }
 
+static unsigned short eventKeyCode(CFTypeRef eventRef) {
+	@autoreleasepool {
+		NSEvent *event = (__bridge NSEvent *)eventRef;
+		return [event keyCode];
+	}
+}
+
 static int isMiniaturized(CFTypeRef windowRef) {
 	@autoreleasepool {
 		NSWindow *window = (__bridge NSWindow *)windowRef;
@@ -635,6 +642,17 @@ func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double,
 	}
 	str := nsstringToString(cstr)
 	kmods := convertMods(mods)
+	// PageZero: a punctuation key of a shortcut is named by its key code,
+	// not by the Shift character (shortcutkeys.go). A key up names it the
+	// same way when its key down did, even if Command was let go first.
+	code := uint16(C.eventKeyCode(event))
+	if keyDown {
+		str = shortcutKeyChars(code, str, kmods)
+	} else if s := shortcutKeyChars(code, str, kmods|key.ModCommand); s != str {
+		if _, pressed := w.keysDown[key.Name(s)]; pressed {
+			str = s
+		}
+	}
 	ks := key.Release
 	if keyDown {
 		ks = key.Press

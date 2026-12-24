@@ -117,6 +117,11 @@ func TestNSKeyEquivalent(t *testing.T) {
 		{"R", key.ModCommand | key.ModShift, "r", nsCommand | nsShift, true},
 		{".", key.ModCommand | key.ModAlt, ".", nsCommand | nsOption, true},
 		{"\\", key.ModCommand | key.ModShift, "\\", nsCommand | nsShift, true},
+		// The bookmarks and Restart: the unshifted key with Shift in the
+		// mask, the chord the window gets (Gio's shortcutkeys.go).
+		{"]", key.ModCommand | key.ModAlt | key.ModShift, "]", nsCommand | nsOption | nsShift, true},
+		{"[", key.ModCommand | key.ModAlt | key.ModShift, "[", nsCommand | nsOption | nsShift, true},
+		{".", key.ModCommand | key.ModAlt | key.ModShift, ".", nsCommand | nsOption | nsShift, true},
 		{"1", key.ModCommand, "1", nsCommand, true},
 		{key.NameF5, 0, "", 0, true},
 		{key.NameF10, key.ModCommand, "", nsCommand, true},

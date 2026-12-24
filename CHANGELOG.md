@@ -18,6 +18,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 - Debug > Panels without a debug session: the empty dock it opens now closes by itself when the keyboard leaves it or on Escape, and the keyboard goes back to the editor; a session dock and kept profiler results are not closed.
 
+### Fixed
+
+- macOS: shortcuts with Shift on a punctuation key did nothing, because the key arrived as its Shift character (`}` instead of `]`). Cmd+Alt+Shift+] and [ (next and previous bookmark), Cmd+Alt+Shift+. (Restart Program), Cmd+Shift+[ and ] (Fold, Unfold) and Cmd+Shift+\ (Split Down) now work; such keys are named by the physical key while Cmd or Ctrl is held, and typing is unchanged.
+
 ## [1.8.0] - 2026-12-24
 
 ### Changed
