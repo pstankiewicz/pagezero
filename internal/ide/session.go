@@ -261,6 +261,8 @@ type SavedSession struct {
 	Find *FindState `json:"find,omitempty"`
 	// PaletteMRU lists the entries the palette ran last, newest first: "c:"
 	// and a command ID, or "f:" and a project-relative file.
+	// Window is the size and the mode of the IDE window at the last close.
+	Window     *WindowState               `json:"window,omitempty"`
 	PaletteMRU []string                   `json:"palette_mru,omitempty"`
 	Workspaces map[string]*WorkspaceState `json:"workspaces,omitempty"`
 }
@@ -753,4 +755,38 @@ func trimWorkspace(w *WorkspaceState, budget int) (*WorkspaceState, int) {
 		n = size()
 	}
 	return &c, n
+}
+
+// The modes of WindowState.
+const (
+	WindowMaximized  = "maximized"
+	WindowFullscreen = "fullscreen"
+)
+
+// MaxWindowDp bounds a remembered window side. Gio cannot tell the size of
+// the screens, so a size saved on a monitor that is gone is clamped to this
+// and the window system shrinks the window to the screen it opens on.
+const MaxWindowDp = 8192
+
+// WindowState is the IDE window as it was closed: its windowed size in dp
+// (kept while maximised or full screen, for the way back) and its mode.
+type WindowState struct {
+	W    int    `json:"w"`
+	H    int    `json:"h"`
+	Mode string `json:"mode,omitempty"`
+}
+
+// ClampWindow gives the size and mode to open the window with: the defaults
+// when nothing usable was saved, else the saved size between the minimum and
+// MaxWindowDp, and a mode that is known.
+func ClampWindow(w *WindowState, defW, defH, minW, minH int) (width, height int, mode string) {
+	if w == nil || w.W <= 0 || w.H <= 0 {
+		return defW, defH, ""
+	}
+	width, height = min(max(w.W, minW), MaxWindowDp), min(max(w.H, minH), MaxWindowDp)
+	switch w.Mode {
+	case WindowMaximized, WindowFullscreen:
+		mode = w.Mode
+	}
+	return width, height, mode
 }

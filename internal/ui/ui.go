@@ -346,6 +346,7 @@ type state struct {
 	cfg        *ide.UserConfig
 	keymap     *ide.Keymap
 	sess       *ide.SavedSession
+	win        winState // the IDE window size and mode, for the next start
 	grid       grid
 	exp        projectTree
 	menu       menuState
@@ -577,6 +578,7 @@ func newState(opts Options, wake func()) *state {
 			arg = s.sess.Last
 		}
 	}
+	s.win.bench = opts.Bench != nil
 	s.discover(arg)
 	if s.isGfxArg(opts.Path) {
 		s.openGfxFile(opts.Path)
@@ -601,8 +603,10 @@ func Run(w *app.Window, opts Options) error {
 	// window (2048 pt wide on a Retina screen: 85 MB of drawables).
 	title := s.windowTitle()
 	ts := newTitleSync(title)
-	w.Option(app.Title(title), app.Size(unit.Dp(windowWidthDp), unit.Dp(windowHeightDp)),
-		app.MinSize(unit.Dp(windowMinWidthDp), unit.Dp(windowMinHeightDp)))
+	// The size and the mode of the last close come back (R65E-R1).
+	ww, wh, wmode := s.windowRestore()
+	w.Option(app.Title(title), app.Size(unit.Dp(ww), unit.Dp(wh)),
+		app.MinSize(unit.Dp(windowMinWidthDp), unit.Dp(windowMinHeightDp)), wmode.Option())
 
 	s.dlg.attach(w)
 	s.closeWindow = func() { w.Perform(system.ActionClose) }
@@ -636,6 +640,7 @@ func Run(w *app.Window, opts Options) error {
 				e.Abort()
 			}
 		case app.ConfigEvent:
+			s.windowSeen(e.Config, s.win.pxPerDp)
 			if t, ok := ts.Focus(e.Config.Focused); ok {
 				w.Option(app.Title(t))
 			}
@@ -647,6 +652,10 @@ func Run(w *app.Window, opts Options) error {
 			}
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
+			if gtx.Metric.PxPerDp > 0 && gtx.Metric.PxPerDp != s.win.pxPerDp {
+				s.win.pxPerDp = gtx.Metric.PxPerDp
+				s.windowSeen(app.Config{Size: e.Size, Mode: s.win.mode}, s.win.pxPerDp)
+			}
 			if opts.Bench != nil {
 				opts.Bench.beforeFrame(s.ed)
 			}

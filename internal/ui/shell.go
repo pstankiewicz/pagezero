@@ -819,6 +819,7 @@ func (s *state) saveSession() {
 		s.sess.Last = root
 		s.sess.SetWorkspace(root, s.snapshot())
 	}
+	s.windowStore()
 	if err := ide.SaveSession(s.cfg.SessionPath(), s.sess); err != nil {
 		s.status = s.tr.TF("error_session", map[string]any{"Err": s.osErrText(err)})
 	}
