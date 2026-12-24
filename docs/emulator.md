@@ -257,7 +257,10 @@ monitor protocol: the debugger drives the machine's hooks.
   interrupt stops, the wait for the start); none allocates until a point is
   hit, so the frame loop stays allocation-free (tested).
 - Run control: Continue, Pause (between frames), Step Into (`RunCycles(1)`:
-  one instruction, or the interrupt sequence that is due), Step Over (a
+  one instruction, or the interrupt sequence that is due; a trapped KERNAL
+  entry such as LOAD at $F4A5 is one step that ends at the return address,
+  and it costs the 6 cycles of an RTS, so a LOAD of the virtual drive takes
+  no other time; a breakpoint on such an entry stops before the trap runs), Step Over (a
   JSR runs to its return with the stack back), Step Out (an RTS or RTI
   that leaves the stack above where it was), line steps through
   `debugger.Step` with a JSR run capped at 50 frames and then a run to the
