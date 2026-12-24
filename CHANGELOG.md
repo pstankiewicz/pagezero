@@ -10,6 +10,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-24
+
 ### Changed
 
 - Bottom panels: when Scratchpad, Git and the result tabs are stacked and the editor would drop under about eight lines, the lower panel collapses to a strip (name, chevron, close button) instead of the oldest panel being closed; a click, Enter or Space on the strip, or the command that opens the panel, expands it and collapses the other if needed.
