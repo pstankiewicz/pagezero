@@ -12,7 +12,7 @@ import (
 // character a spreadsheet takes for a formula is prefixed with an apostrophe,
 // so a label named "=cmd" cannot run anything when the file is opened.
 func csvField(s string) string {
-	if s != "" && strings.ContainsRune("=+-@", rune(s[0])) {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
 		s = "'" + s
 	}
 	if strings.ContainsAny(s, ",\"\r\n") {
