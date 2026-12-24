@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"pagezero/internal/c64emu"
+	"pagezero/internal/vicii"
 )
 
 // These tests boot the real KERNAL and BASIC of the local VICE installation
@@ -117,7 +118,7 @@ func spriteProgram() []byte {
 // it has run a while.
 func runProgram(t *testing.T, roms *c64emu.ROMSet, prg []byte) []byte {
 	t.Helper()
-	v := newVideo()
+	v := newVideo(vicii.PAL)
 	m, err := c64emu.New(c64emu.Config{ROMs: roms, Video: v})
 	if err != nil {
 		t.Fatal(err)

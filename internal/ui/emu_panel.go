@@ -343,6 +343,7 @@ func (s *state) emuStart(then func(*emu.Session)) {
 		model = sid.CSG8580
 	}
 	newOut := emuNewOutput
+	std := emuStandard(set.Emulator.NTSC())
 	ch := u.ready
 	gen := u.gen
 	go func() {
@@ -360,7 +361,7 @@ func (s *state) emuStart(then func(*emu.Session)) {
 			return
 		}
 		r.notes = emuROMNotes(roms)
-		cfg := emu.Config{ROMs: roms, Sound: sound, SIDModel: model, NewOutput: newOut, OnFrame: func() {
+		cfg := emu.Config{ROMs: roms, Sound: sound, SIDModel: model, Standard: std, NewOutput: newOut, OnFrame: func() {
 			if shown.Load() {
 				wake()
 			}
@@ -422,6 +423,7 @@ func (s *state) emuFrame() {
 				}})
 			default:
 				u.sess, u.note = r.sess, ""
+				s.emuFollowVideo(r.sess)
 				u.romNotes = r.notes
 				// The pause state was chosen when the machine was made; the
 				// panel may have been shown or hidden since.
@@ -1160,17 +1162,20 @@ func (s *state) emuPointer(gtx layout.Context, e pointer.Event) {
 
 // ---- layout ----
 
-// emuScale is the largest integer scale of the screen that fits (w, h), or
-// the fraction that fits when even 1 does not.
-func emuScale(w, h int) float32 {
-	if w <= 0 || h <= 0 {
+// emuScale is the largest integer scale of the PAL screen that fits (w, h),
+// or the fraction that fits when even 1 does not.
+func emuScale(w, h int) float32 { return emuScaleFor(w, h, emu.Width, emu.Height) }
+
+// emuScaleFor is emuScale for a screen of fw by fh pixels (NTSC is shorter).
+func emuScaleFor(w, h, fw, fh int) float32 {
+	if w <= 0 || h <= 0 || fw <= 0 || fh <= 0 {
 		return 0
 	}
-	k := min(w/emu.Width, h/emu.Height)
+	k := min(w/fw, h/fh)
 	if k >= 1 {
 		return float32(k)
 	}
-	return min(float32(w)/emu.Width, float32(h)/emu.Height)
+	return min(float32(w)/float32(fw), float32(h)/float32(fh))
 }
 
 func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
@@ -1276,20 +1281,25 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 		y := stripH + top + gtx.Dp(2) + len(infoLines)*pu.rowH
 		p.tools([]emuTool{{"settings", icons.Settings, s.tr.T("dbg_act_open_settings"), s.emuSettingsTip(), "", false, func() { s.openSettingsAt(setKernalROM) }}}, gtx.Dp(8), y, true)
 	}
-	scale := emuScale(area.Dx()-gtx.Dp(8), area.Dy()-gtx.Dp(4))
+	fw, fh := emu.Width, emu.Height
+	if u.sess != nil {
+		fw, fh = u.sess.Size() // NTSC frames are shorter
+	}
+	scale := emuScaleFor(area.Dx()-gtx.Dp(8), area.Dy()-gtx.Dp(4), fw, fh)
 	if u.sess != nil && scale > 0 {
-		if u.img == nil {
-			u.img = image.NewRGBA(image.Rect(0, 0, emu.Width, emu.Height))
+		if u.img == nil || u.img.Rect.Dx() != fw || u.img.Rect.Dy() != fh {
+			u.img = image.NewRGBA(image.Rect(0, 0, fw, fh))
+			u.seq = 0 // draw the frame into the new picture
 		}
 		u.seq = u.sess.FrameRGBA(u.img, u.seq)
-		w, hh := int(float32(emu.Width)*scale), int(float32(emu.Height)*scale)
+		w, hh := int(float32(fw)*scale), int(float32(fh)*scale)
 		org := image.Pt(area.Min.X+(area.Dx()-w)/2, area.Min.Y+(area.Dy()-hh)/2)
 		func() {
 			defer op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(scale, scale)).Offset(f32.Pt(float32(org.X), float32(org.Y)))).Push(gtx.Ops).Pop()
 			io := paint.NewImageOp(u.img)
 			io.Filter = paint.FilterNearest
 			io.Add(gtx.Ops)
-			defer clip.Rect{Max: image.Pt(emu.Width, emu.Height)}.Push(gtx.Ops).Pop()
+			defer clip.Rect{Max: image.Pt(fw, fh)}.Push(gtx.Ops).Pop()
 			paint.PaintOp{}.Add(gtx.Ops)
 		}()
 		if pu.hasFocus {

@@ -561,10 +561,11 @@ func (d *Debugger) StopOnInterrupts(ctx context.Context, want debugger.Interrupt
 	})
 }
 
-// RunToRaster runs until the raster reaches a line.
+// RunToRaster runs until the raster reaches a line: 0 to 311 on a PAL
+// machine, 0 to 262 on an NTSC one.
 func (d *Debugger) RunToRaster(ctx context.Context, line int) error {
-	if line < 0 || line >= c64emu.LinesPerFrame {
-		return fmt.Errorf("emu: raster line %d is not in 0-%d", line, c64emu.LinesPerFrame-1)
+	if n := d.s.Lines(); line < 0 || line >= n {
+		return fmt.Errorf("emu: raster line %d is not in 0-%d", line, n-1)
 	}
 	return d.run(ctx, goal{kind: goalRaster, line: line, lastLine: -1})
 }

@@ -82,12 +82,16 @@ type fakeChip struct {
 	clocks   atomic.Int64 // cycles clocked
 	closed   atomic.Bool
 	model    atomic.Int32 // the last SetModel plus 1
+	clockHz  atomic.Int64 // the last SetSampling clock
 }
 
-func (c *fakeChip) SetSampling(float64, sid.Resample, float64) error { return nil }
-func (c *fakeChip) Reset()                                           { c.resets.Add(1) }
-func (c *fakeChip) Write(reg, v uint8)                               { c.writes.Add(1) }
-func (c *fakeChip) Read(reg uint8) uint8                             { return 0x42 }
+func (c *fakeChip) SetSampling(hz float64, _ sid.Resample, _ float64) error {
+	c.clockHz.Store(int64(hz))
+	return nil
+}
+func (c *fakeChip) Reset()               { c.resets.Add(1) }
+func (c *fakeChip) Write(reg, v uint8)   { c.writes.Add(1) }
+func (c *fakeChip) Read(reg uint8) uint8 { return 0x42 }
 func (c *fakeChip) Clock(n int, dst []int16) ([]int16, error) {
 	c.clocks.Add(int64(n))
 	for i := 0; i < n/20; i++ {

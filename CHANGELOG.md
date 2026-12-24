@@ -19,6 +19,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - With the run target set to the built-in emulator, Debug uses it too and falls back to VICE (saying why) for BASIC, extensions, tapes and cartridges. Rewind, snapshots, the profiler, coverage, the timeline, the VIC capture, history and drive debugging stay VICE only and say so.
 - Built-in emulator: a project that builds a D64, D71 or D81 now runs and debugs there. The image becomes drive 8 and its first PRG starts as LOAD"name",8,1 and RUN or SYS do; stop at program start and breakpoints work. Disk images no longer send Debug to VICE; cartridges, tapes and loader disks still do.
 - Built-in emulator: choose the SID chip, 6581 (default) or 8580, in `Settings > Emulator > SID chip` (`[emulator] sid_model`). The running machine switches at once and keeps its registers.
+- Built-in emulator: an NTSC C64 (6567R8: 65 cycles, 263 lines, 59.826 Hz, TOD at 60 Hz, SID at 1022727 Hz, 384x232 picture) beside PAL, chosen by the video standard setting VICE uses (`[emulator] video`, now under Settings, Run). A running machine takes a change at its next reset or Run. Run to Raster Line takes lines 0-262 there.
 
 ### Changed
 

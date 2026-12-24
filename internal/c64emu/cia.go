@@ -118,7 +118,8 @@ func (c *cia) underflowB() {
 	}
 }
 
-// todPulse is one pulse of the 50 Hz TOD input.
+// todPulse is one pulse of the TOD input (50 Hz on a PAL machine, 60 Hz on
+// an NTSC one).
 func (c *cia) todPulse() {
 	if c.tod.pulse(c.cra&0x80 != 0) {
 		c.icr |= icrALM

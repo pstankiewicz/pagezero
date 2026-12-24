@@ -12,6 +12,7 @@ import (
 	"pagezero/internal/c64emu"
 	"pagezero/internal/debugger"
 	"pagezero/internal/vice/binmon"
+	"pagezero/internal/vicii"
 )
 
 // The debugger on the built-in machine, with synthetic ROMs (no ROM data):
@@ -71,7 +72,13 @@ func ctxT(t *testing.T) context.Context {
 // memory and PC at $1000.
 func debugSetup(t *testing.T, opt DebugOptions) (*Session, *Debugger) {
 	t.Helper()
-	s, err := NewSession(Config{ROMs: synthROMs(t)}, false)
+	return debugSetupStd(t, vicii.PAL, opt)
+}
+
+// debugSetupStd is debugSetup on a machine of a video standard.
+func debugSetupStd(t *testing.T, std vicii.Variant, opt DebugOptions) (*Session, *Debugger) {
+	t.Helper()
+	s, err := NewSession(Config{ROMs: synthROMs(t), Standard: std}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
