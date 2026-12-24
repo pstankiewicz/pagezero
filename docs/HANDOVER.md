@@ -40,6 +40,23 @@ first. User-facing facts are in the [manual](manual.md) and the
   stays outside the result tabs; the debug dock keeps its 18 dp rows. Open
   after 1.8.0, larger: 60B R2/R4-R7, 60C P15-P18; the 1.7.0 open items below
   still apply.
+- **After 1.8.0, on `f28-int`: the built-in debugger.** The debug dock,
+  breakpoints, stepping, registers and memory work on the built-in machine
+  (`internal/emu/debug.go`, `internal/ide/builtinrun.go`, command
+  `debug.builtin`; see `docs/emulator.md`). What works: breakpoints and
+  watchpoints (conditions, ignore counts, logpoints), step into/over/out and
+  by source line, run to cursor, registers, memory banks, call stack, Apply
+  Changes, reset. VICE only (disabled with "Only VICE has this"): rewind,
+  snapshots, the profiler and coverage, the timeline and VIC capture,
+  function timing, write counts, drive code, BASIC debugging, BASIC
+  extensions, guest languages and disk-image, cartridge and tape outputs.
+  F5 behaviour change: with `run_target = "builtin"` and a C64 project, Debug
+  (F5) debugs on the built-in machine; for what it refuses (BASIC, extension,
+  non-PRG output) it falls back to VICE and the status line says why
+  (`Status.BuiltinWhy`, keys `status_builtin_fb_*`). "Debug in Built-in
+  Emulator" refuses instead of falling back. Tests: a real-ROM end-to-end test
+  (`internal/emu/real_debug_test.go`; skips without a VICE install),
+  `internal/ui/emu_debug_follow_test.go`, `internal/ide/builtinrefusal_test.go`.
 - **1.7.0 is released 2026-12-22**, built from `f28-int`. `baseVersion` in
   `tools/release/util.go` is `1.7.0` and `CHANGELOG.md` has the
   `[1.7.0] - 2026-12-22` section. Headline: the built-in C64 emulator

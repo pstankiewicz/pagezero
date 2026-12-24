@@ -516,6 +516,9 @@ func (s *state) describe(st ide.Status) string {
 				args := map[string]any{"Hex": fmt.Sprintf("%04X", st.SysStart), "Dec": st.SysStart}
 				return s.tr.TF("status_debug_started_sys", args) + " " + s.describeDebug(st.Debug)
 			}
+			if m := s.builtinFallbackText(st.BuiltinWhy); m != "" && st.Debug.State != debugger.Stopped {
+				return m + " " + s.describeDebug(st.Debug)
+			}
 			return s.describeDebug(st.Debug)
 		}
 		if st.MEGA65 {

@@ -5903,4 +5903,7 @@ status_builtin_ended = "Sesja debugowania we wbudowanym emulatorze zakończyła 
 status_builtin_basic = "Programy w BASIC-u debuguje się w VICE: wbudowany emulator nie ma debugera BASIC-a. Użyj Debuguj."
 status_builtin_not_prg = "We wbudowanym emulatorze można debugować tylko program PRG. Obrazy dysków, cartridge i taśmy wymagają VICE: użyj Debuguj."
 status_builtin_extension = "Ten program wymaga rozszerzenia BASIC-a albo cartridge'a z interpreterem: debuguj go w VICE przez Debuguj."
+status_builtin_fb_basic = "Debugowanie w VICE: wbudowany emulator nie ma debugera BASIC-a."
+status_builtin_fb_not_prg = "Debugowanie w VICE: wbudowany emulator debuguje tylko programy PRG, nie obrazy dysków, cartridge ani taśmy."
+status_builtin_fb_extension = "Debugowanie w VICE: program wymaga rozszerzenia BASIC-a albo cartridge'a z interpreterem."
 status_builtin_attached = "Wbudowany emulator jest już debugowany. Najpierw zatrzymaj tamtą sesję."
