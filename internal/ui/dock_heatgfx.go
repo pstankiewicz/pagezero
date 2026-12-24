@@ -363,10 +363,13 @@ func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 	}
 	x := side/d.cw + 2
 	o := &g.gfx.Opts
-	line := func(row int, text string, act func()) {
-		s.drawDockBtn(pp, image.Pt(x*d.cw, row*d.rowH), dockBtn{label: text, enabled: true, act: act})
+	// the settings are buttons: the tooltip says whether a click cycles the
+	// value or asks for one
+	line := func(row int, text, tip string, act func()) {
+		s.drawDockBtn(pp, image.Pt(x*d.cw, row*d.rowH), dockBtn{label: text, enabled: true, act: act, tip: tip})
 	}
-	line(0, s.tr.TF("dbg_gfx_mode", map[string]any{"Mode": s.memGfxModeName(o.Mode)}), func() {
+	next, typed := s.tr.T("dbg_gfx_tip_next"), s.tr.T("dbg_gfx_tip_type")
+	line(0, s.tr.TF("dbg_gfx_mode", map[string]any{"Mode": s.memGfxModeName(o.Mode)}), next, func() {
 		o.Mode = s.machineProfile().NextGfxMode(o.Mode) // the modes of the machine, in order
 		o.Cols, o.Rows = 0, 0
 		if o.Mode == memgfx.Chars || o.Mode == memgfx.CharsMulti {
@@ -376,7 +379,7 @@ func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 		}
 		s.refreshDebug()
 	})
-	line(1, s.tr.TF("dbg_gfx_addr", map[string]any{"Addr": fmt.Sprintf("$%04X", g.gfx.Addr)}), func() {
+	line(1, s.tr.TF("dbg_gfx_addr", map[string]any{"Addr": fmt.Sprintf("$%04X", g.gfx.Addr)}), typed, func() {
 		s.dbg.ask(s.tr.T("dbg_prompt_addr"), fmt.Sprintf("$%04X", g.gfx.Addr), func(t string) {
 			v, err := ide.ParseAddr(s.debugInfo(), t)
 			if err != nil {
@@ -387,7 +390,7 @@ func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 		})
 	})
 	if o.Mode != memgfx.Bitmap && o.Mode != memgfx.BitmapMulti {
-		line(2, s.tr.TF("dbg_gfx_size", map[string]any{"Cols": o.Cols, "Rows": o.Rows}), func() {
+		line(2, s.tr.TF("dbg_gfx_size", map[string]any{"Cols": o.Cols, "Rows": o.Rows}), typed, func() {
 			s.dbg.ask(s.tr.T("dbg_prompt_gfx_size"), fmt.Sprintf("%d %d", o.Cols, o.Rows), func(t string) {
 				var c, rw int
 				if n, _ := fmt.Sscanf(strings.TrimSpace(t), "%d %d", &c, &rw); n != 2 || c < 1 || rw < 1 {
@@ -399,16 +402,16 @@ func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 		})
 	}
 	cycle := func(c *uint8) func() { return func() { *c = (*c + 1) & 15; d.memMoved = true } }
-	line(3, s.tr.TF("dbg_gfx_bg", map[string]any{"N": o.BG}), cycle(&o.BG))
-	line(4, s.tr.TF("dbg_gfx_fg", map[string]any{"N": o.FG}), cycle(&o.FG))
-	line(5, s.tr.TF("dbg_gfx_mc1", map[string]any{"N": o.MC1}), cycle(&o.MC1))
-	line(6, s.tr.TF("dbg_gfx_mc2", map[string]any{"N": o.MC2}), cycle(&o.MC2))
+	line(3, s.tr.TF("dbg_gfx_bg", map[string]any{"N": o.BG}), next, cycle(&o.BG))
+	line(4, s.tr.TF("dbg_gfx_fg", map[string]any{"N": o.FG}), next, cycle(&o.FG))
+	line(5, s.tr.TF("dbg_gfx_mc1", map[string]any{"N": o.MC1}), next, cycle(&o.MC1))
+	line(6, s.tr.TF("dbg_gfx_mc2", map[string]any{"N": o.MC2}), next, cycle(&o.MC2))
 	if o.Mode == memgfx.Bitmap || o.Mode == memgfx.BitmapMulti {
 		state := s.tr.T("dbg_off")
 		if g.screenAt {
 			state = fmt.Sprintf("$%04X", g.screenAdr)
 		}
-		line(7, s.tr.TF("dbg_gfx_screen", map[string]any{"State": state}), func() {
+		line(7, s.tr.TF("dbg_gfx_screen", map[string]any{"State": state}), typed, func() {
 			s.dbg.ask(s.tr.T("dbg_prompt_gfx_screen"), fmt.Sprintf("$%04X", g.screenAdr), func(t string) {
 				t = strings.TrimSpace(t)
 				if t == "" || t == "-" {

@@ -49,6 +49,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Open Folder on a Mac is Cmd+Shift+K (it was Cmd+Shift+Alt+D); Windows and Linux keep Alt+Shift+O.
 - Problems panel: the severity column fits "ostrzeżenie". Emulator panel: Back to editor and Close are icon buttons. Hover card: more room on the right and a visible border in light themes. The Run on menu shows the current machine on its Machine row. Bookmarks empty state: macOS key symbols are spaced.
 - Polish wording: an editor, graphics, hex or debugger tab is a "karta" now, and a code bookmark is a "zakładka" (no more "w kodzie"), so the Go menu rows differ.
+- Graphics editors: a wrapped hint in the side panel (the NUFLI note) keeps normal line spacing instead of a control-high gap.
+- Debugger Graphics tab: the setting buttons (Mode, Address, Cells, colours) have tooltips that say whether a click cycles the value or asks for one.
 
 ### Fixed
 

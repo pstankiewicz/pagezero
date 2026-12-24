@@ -690,13 +690,16 @@ func (e *Editor) flowAt(gtx layout.Context, th *material.Theme, r image.Rectangl
 				x, y = r.Min.X, y+h+gap
 			}
 			lines := e.wrapLabel(gtx, th, cs[i].label, r.Dx())
+			// the lines of a wrapped text sit one text line apart, not one
+			// control height
+			lh := min(h, gtx.Sp(14)+gtx.Dp(3))
 			for k, ln := range lines {
 				lw := e.textW(gtx, th, ln, ctlSp) + gtx.Dp(2)
 				if draw {
-					e.drawLabel(gtx, th, &ctl{kind: cText, label: ln, num: noNum, num2: noNum}, r.Min.X, y, h, r.Max.X, colDim())
+					e.drawLabel(gtx, th, &ctl{kind: cText, label: ln, num: noNum, num2: noNum}, r.Min.X, y, lh, r.Max.X, colDim())
 				}
 				if k < len(lines)-1 {
-					y += h
+					y += lh
 				} else {
 					x = r.Min.X + lw
 				}
