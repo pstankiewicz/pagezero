@@ -28,17 +28,19 @@ func (s *state) gitCopyText(text string) {
 func (s *state) gitBranchMenu(b gitrepo.Branch) []menuItem {
 	gp := &s.gp
 	ready := gp.state == gpsOK && gp.st != nil
-	other := func(why string) (bool, string) {
+	other := func(why, detached string) (bool, string) {
 		switch {
 		case !ready:
 			return true, s.tr.T("git_not_ready")
-		case b.Current || gp.st.Detached:
+		case gp.st.Detached:
+			return true, detached
+		case b.Current:
 			return true, why
 		}
 		return false, ""
 	}
-	merge, mergeWhy := other(s.tr.T("git_merge_what"))
-	rebase, rebaseWhy := other(s.tr.T("git_rebase_what"))
+	merge, mergeWhy := other(s.tr.T("git_merge_what"), s.tr.T("git_merge_detached"))
+	rebase, rebaseWhy := other(s.tr.T("git_rebase_what"), s.tr.T("git_rebase_detached"))
 	del := b.Remote || b.Current
 	kind := gitBranchKind(b)
 	return []menuItem{

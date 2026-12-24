@@ -210,3 +210,33 @@ func TestGitStashDropChecksTheEntry(t *testing.T) {
 		t.Fatalf("selection %d of %+v", gp.ssel, gp.stashes)
 	}
 }
+
+// R64B-P3: with a detached HEAD, Merge and Rebase are greyed and say that no
+// branch is checked out, not "select another branch".
+func TestGitDetachedMergeRebaseReason(t *testing.T) {
+	h, s, prog, root := ctxRig(t)
+	gp := &s.gp
+	cli(t, prog, root, "switch", "-q", "--detach", "v1")
+	h.refresh()
+	if gp.st == nil || !gp.st.Detached {
+		t.Fatalf("status %+v", gp.st)
+	}
+	items := s.gitBranchMenu(gitrepo.Branch{Name: "side"})
+	for label, why := range map[string]string{
+		s.tr.T("git_btn_merge"):  s.tr.T("git_merge_detached"),
+		s.tr.T("git_btn_rebase"): s.tr.T("git_rebase_detached"),
+	} {
+		it := gitMenuItem(t, items, label)
+		if !it.disabled || it.why != why {
+			t.Errorf("%s: disabled %v why %q", label, it.disabled, it.why)
+		}
+	}
+	s.gitMergeBranch(gitrepo.Branch{Name: "side"})
+	if s.status != s.tr.T("git_merge_detached") {
+		t.Fatalf("merge note %q", s.status)
+	}
+	s.gitRebaseBranch(gitrepo.Branch{Name: "side"})
+	if s.status != s.tr.T("git_rebase_detached") {
+		t.Fatalf("rebase note %q", s.status)
+	}
+}

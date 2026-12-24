@@ -58,7 +58,11 @@ func (s *state) gitMergeBranch(b gitrepo.Branch) {
 		s.gitNote(s.tr.T("git_not_ready"), true)
 		return
 	}
-	if b.Current || gp.st.Detached {
+	if gp.st.Detached {
+		s.gitNote(s.tr.T("git_merge_detached"), true)
+		return
+	}
+	if b.Current {
 		s.gitNote(s.tr.T("git_merge_what"), true)
 		return
 	}
@@ -522,7 +526,11 @@ func (s *state) gitRebaseBranch(b gitrepo.Branch) {
 		s.gitNote(s.tr.T("git_not_ready"), true)
 		return
 	}
-	if b.Current || gp.st.Detached {
+	if gp.st.Detached {
+		s.gitNote(s.tr.T("git_rebase_detached"), true)
+		return
+	}
+	if b.Current {
 		s.gitNote(s.tr.T("git_rebase_what"), true)
 		return
 	}
