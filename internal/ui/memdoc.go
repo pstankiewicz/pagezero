@@ -534,6 +534,10 @@ func (s *state) openEditorMenu(g *group, od *openDoc, ed *view.Editor, ev view.C
 
 // editorContextMenu is the command: the context menu at the caret.
 func (s *state) editorContextMenu() {
+	if s.gp.visible && s.focusNow == &s.gp.tag {
+		s.gitKeyMenu() // the keyboard is in the Git list: the menu of its row
+		return
+	}
 	if t := s.fgroup().cur(); t != nil && t.od != nil {
 		t.ed.RequestContextMenu()
 	}

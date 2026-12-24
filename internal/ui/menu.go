@@ -50,6 +50,7 @@ type menuItem struct {
 	sub      func() []menuItem // a submenu, built when it opens
 	sep      bool
 	disabled bool   // for items without a command
+	why      string // why such an item is disabled; a click on it shows this in the status line
 	checked  bool   // an item without a command that shows a check mark
 	value    string // the current value of a submenu row, shown before its arrow
 }
@@ -1453,6 +1454,8 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 	} else if pressed >= 0 && p.items[pressed].cmd != "" {
 		// A greyed command says why in the status line; the menu stays.
 		s.status = s.disabledText(p.items[pressed].cmd)
+	} else if pressed >= 0 && p.items[pressed].why != "" && !s.enabledItem(p.items[pressed]) {
+		s.status = p.items[pressed].why
 	}
 
 	// Drawing.

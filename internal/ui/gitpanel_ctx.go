@@ -1,0 +1,74 @@
+package ui
+
+import (
+	"io"
+	"strings"
+
+	"gioui.org/io/clipboard"
+
+	"pagezero/internal/gitrepo"
+)
+
+// The context menus of the Branches, Tags and Stash tabs. Each item runs the
+// code of the button or key of the same name, on the selected row (a right
+// click selects the row first). A greyed item says why when it is clicked.
+
+// gitCopyText puts text on the clipboard.
+func (s *state) gitCopyText(text string) {
+	if s.gtx.Ops == nil {
+		return
+	}
+	s.gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(text))})
+	s.status = s.tr.TF("git_ctx_copied", map[string]any{"Text": text})
+}
+
+// gitBranchMenu lists what a branch can do.
+func (s *state) gitBranchMenu(b gitrepo.Branch) []menuItem {
+	gp := &s.gp
+	ready := gp.state == gpsOK && gp.st != nil
+	other := func(why string) (bool, string) {
+		switch {
+		case !ready:
+			return true, s.tr.T("git_not_ready")
+		case b.Current || gp.st.Detached:
+			return true, why
+		}
+		return false, ""
+	}
+	merge, mergeWhy := other(s.tr.T("git_merge_what"))
+	rebase, rebaseWhy := other(s.tr.T("git_rebase_what"))
+	del := b.Remote || b.Current
+	return []menuItem{
+		{label: s.tr.T("git_btn_switch"), disabled: b.Current, why: s.tr.T("git_ctx_why_current"), act: func() { s.gitSwitch(b) }},
+		{label: s.tr.T("git_btn_merge"), disabled: merge, why: mergeWhy, act: s.gitMergeSelected},
+		{label: s.tr.T("git_btn_rebase"), disabled: rebase, why: rebaseWhy, act: s.gitRebaseSelected},
+		{label: s.tr.T("git_btn_history_of"), act: s.gitHistoryOf},
+		{sep: true},
+		{label: s.tr.T("git_btn_delete_branch"), disabled: del, why: s.tr.T("git_delete_what"), act: func() { s.gitDeleteBranch(b) }},
+		{sep: true},
+		{label: s.tr.T("git_ctx_copy_name"), act: func() { s.gitCopyText(b.Name) }},
+	}
+}
+
+// gitTagMenu lists what a tag can do.
+func (s *state) gitTagMenu(t gitrepo.Tag) []menuItem {
+	return []menuItem{
+		{label: s.tr.T("git_ctx_show_commit"), disabled: gitrepo.ValidHash(t.Hash) != nil, why: s.tr.T("git_ctx_why_hash"), act: s.gitTagShow},
+		{sep: true},
+		{label: s.tr.T("git_btn_delete_tag"), act: s.gitDeleteTag},
+		{sep: true},
+		{label: s.tr.T("git_ctx_copy_name"), act: func() { s.gitCopyText(t.Name) }},
+	}
+}
+
+// gitStashMenu lists what a stash entry can do.
+func (s *state) gitStashMenu(gitrepo.Stash) []menuItem {
+	return []menuItem{
+		{label: s.tr.T("git_ctx_stash_show"), act: s.gitStashShow},
+		{sep: true},
+		{label: s.tr.T("git_btn_stash_apply"), act: func() { s.gitStashOp("apply") }},
+		{label: s.tr.T("git_btn_stash_pop"), act: func() { s.gitStashOp("pop") }},
+		{sep: true},
+		{label: s.tr.T("git_btn_drop_stash"), act: func() { s.gitStashOp("drop") }},
+	}
+}

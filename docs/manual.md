@@ -4205,6 +4205,16 @@ shown, a stash shows its patch, a tag shows the tagged commit). A double click
 on the header of a group of changed files does nothing; stage the group with
 its button or Enter.
 
+A right click on a row of Changes, Branches, Tags or Stash selects it and opens
+a menu of what the row can do, with the same actions as the buttons and keys of
+the tab; Shift+F10 (Cmd+Shift+F10 on a Mac) opens it under the selected row of
+the focused list. Branches: Switch, Merge, Rebase, History, Delete and Copy
+Name. Tags: Show Commit, Delete Tag and Copy Name. Stash: Show Patch, Apply,
+Pop and Drop. Delete and Drop ask first, as the buttons do. An item that cannot
+run now is greyed, and a click on it says why in the status line (for example,
+you cannot switch to the branch you are on). Escape closes the menu and the
+keyboard returns to the list.
+
 **Changes.** The files are grouped as Conflicts, Staged, Changes and Untracked.
 Click the box at the left of a file, or press Space, to stage or unstage it; the
 group button stages or unstages the group, `Git > Stage All Changes` everything.
