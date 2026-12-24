@@ -132,3 +132,81 @@ func TestGitMergeConflictReloadsAndKeepsEdits(t *testing.T) {
 		t.Fatalf("unsaved edits lost: %q", got)
 	}
 }
+
+// gitMenuItem returns the item of a menu by its label.
+func gitMenuItem(t *testing.T, items []menuItem, label string) menuItem {
+	t.Helper()
+	for _, it := range items {
+		if it.label == label {
+			return it
+		}
+	}
+	t.Fatalf("no item %q", label)
+	return menuItem{}
+}
+
+// R64B-P2: a branch menu item acts on the row it was opened for, even when
+// a refresh moved the selection meanwhile.
+func TestGitBranchMenuKeepsItsRow(t *testing.T) {
+	h, s, _, _ := ctxRig(t)
+	gp := &s.gp
+	h.gitTabReady(gitTabBranches, func() int { return len(gp.branches) })
+	var side gitrepo.Branch
+	cur := 0
+	for i, b := range gp.branches {
+		if b.Name == "side" {
+			side = b
+		}
+		if b.Current {
+			cur = i
+		}
+	}
+	items := s.gitBranchMenu(side)
+	gp.bsel = cur // a refresh moved the selection
+	gitMenuItem(t, items, s.tr.T("git_btn_merge")).act()
+	if s.modal == nil || !strings.Contains(s.modal.msg, "side") {
+		t.Fatalf("merge question %+v", s.modal)
+	}
+	s.modal = nil
+	gitMenuItem(t, items, s.tr.T("git_btn_history_of")).act()
+	if gp.histRef != "side" {
+		t.Fatalf("history of %q", gp.histRef)
+	}
+}
+
+// R64B-P2: a stash entry is named by index and message in the Drop
+// question, and Drop does not act on another entry when the list changed
+// after it was read; the selection follows the entry on refresh.
+func TestGitStashDropChecksTheEntry(t *testing.T) {
+	h, s, prog, root := ctxRig(t)
+	gp := &s.gp
+	gp.setTab(gitTabStash)
+	h.gitReady(func() bool { h.frame(); return len(gp.stashes) == 1 && h.gitIdle() }, "the stash list")
+	away := gp.stashes[0]
+	if away.Hash == "" {
+		t.Fatalf("no hash: %+v", away)
+	}
+	items := s.gitStashMenu(away)
+	// A stash made in a terminal puts a new stash@{0} on top.
+	must(t, os.WriteFile(filepath.Join(root, "main.asm"), []byte("newer\n"), 0o644))
+	cli(t, prog, root, "stash", "push", "-m", "newer")
+	gitMenuItem(t, items, s.tr.T("git_btn_drop_stash")).act()
+	if s.modal == nil || !strings.Contains(s.modal.msg, "stash@{0}: On main: away") {
+		t.Fatalf("drop question %+v", s.modal)
+	}
+	for _, b := range s.modal.btns {
+		if b.danger {
+			b.act()
+		}
+	}
+	s.modal = nil
+	h.gitReady(func() bool { h.frame(); return h.gitIdle() && strings.Contains(s.status, "stash list changed") }, "the refusal")
+	if got := strings.Count(cli(t, prog, root, "stash", "list"), "\n"); got != 2 {
+		t.Fatalf("stash entries %d, want 2", got)
+	}
+	// After the refresh the selection is still on "away", now stash@{1}.
+	h.gitReady(func() bool { h.frame(); return len(gp.stashes) == 2 && h.gitIdle() }, "the new stash list")
+	if gp.stashes[gp.ssel].Hash != away.Hash || gp.stashes[gp.ssel].Index != 1 {
+		t.Fatalf("selection %d of %+v", gp.ssel, gp.stashes)
+	}
+}

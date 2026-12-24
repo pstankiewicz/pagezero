@@ -133,31 +133,39 @@ const MaxStashes = 500
 type Stash struct {
 	Index   int
 	Message string // "WIP on main: abc1234 subject" or the message given
+	// Hash is the commit of the entry. The index moves when an entry is
+	// added or dropped; StashVerify tells whether stash@{Index} still is
+	// this entry.
+	Hash string
 }
 
-// ParseStashes parses `git stash list --format=%gd%x1f%s`.
+// stashFormat is the format of the stash list ParseStashes reads.
+const stashFormat = "--format=%gd%x1f%H%x1f%s"
+
+// ParseStashes parses `git stash list` made with stashFormat.
 func ParseStashes(data []byte) []Stash {
 	var out []Stash
 	for _, line := range strings.Split(string(data), "\n") {
 		if len(out) >= MaxStashes {
 			break
 		}
-		ref, msg, ok := strings.Cut(line, "\x1f")
-		if !ok || !strings.HasPrefix(ref, "stash@{") || !strings.HasSuffix(ref, "}") {
+		ref, rest, ok := strings.Cut(line, "\x1f")
+		hash, msg, ok2 := strings.Cut(rest, "\x1f")
+		if !ok || !ok2 || !strings.HasPrefix(ref, "stash@{") || !strings.HasSuffix(ref, "}") || ValidHash(hash) != nil {
 			continue
 		}
 		n, err := strconv.Atoi(ref[len("stash@{") : len(ref)-1])
 		if err != nil || n < 0 || n >= MaxStashes {
 			continue
 		}
-		out = append(out, Stash{Index: n, Message: Printable(msg)})
+		out = append(out, Stash{Index: n, Message: Printable(msg), Hash: hash})
 	}
 	return out
 }
 
 // Stashes lists the stash, the newest first.
 func (c *Client) Stashes(ctx context.Context) ([]Stash, error) {
-	res, err := c.Run(ctx, RunOpts{Limit: 1 << 20, ReadOnly: true}, "stash", "list", "--format=%gd%x1f%s")
+	res, err := c.Run(ctx, RunOpts{Limit: 1 << 20, ReadOnly: true}, "stash", "list", stashFormat)
 	if err != nil {
 		return nil, err
 	}
@@ -179,6 +187,35 @@ func (c *Client) StashPush(ctx context.Context, message string, untracked bool) 
 	}
 	_, err := c.Run(ctx, RunOpts{}, args...)
 	return err
+}
+
+// StashChangedReason is the Reason of the error of StashVerify: the entry
+// at the index is not the one the list showed.
+const StashChangedReason = "stash_changed"
+
+// StashVerify checks that stash@{s.Index} still is the entry s (by its
+// commit), so an Apply, Pop or Drop does not act on another entry after the
+// stash list changed (a stash made in a terminal moves every index).
+func (c *Client) StashVerify(ctx context.Context, s Stash) error {
+	ref, err := stashRef("stash", s.Index)
+	if err != nil {
+		return err
+	}
+	changed := &Error{Op: "stash", Kind: KindUsage, Code: -1, Reason: StashChangedReason, Msg: "the stash list changed"}
+	if ValidHash(s.Hash) != nil {
+		return changed
+	}
+	res, err := c.Run(ctx, RunOpts{ReadOnly: true, Limit: 1 << 10}, "rev-parse", "--verify", "--quiet", ref)
+	if err != nil {
+		if IsKind(err, KindCanceled) || IsKind(err, KindTimeout) {
+			return err
+		}
+		return changed // no such entry any more
+	}
+	if strings.TrimSpace(string(res.Stdout)) != s.Hash {
+		return changed
+	}
+	return nil
 }
 
 func stashRef(op string, i int) (string, error) {

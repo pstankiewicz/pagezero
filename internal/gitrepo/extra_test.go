@@ -15,8 +15,9 @@ func TestParseTagsAndStashes(t *testing.T) {
 	if len(tags) != 2 || !tags[0].Annotated || tags[0].Name != "v2" || tags[1].Annotated || tags[1].Subject != "First" {
 		t.Fatalf("tags %+v", tags)
 	}
-	st := ParseStashes([]byte("stash@{0}\x1fOn main: wip\nstash@{1}\x1fWIP on main: abc first\nstash@{x}\x1fbad\nstash@{-1}\x1fbad\nnope\n"))
-	if len(st) != 2 || st[0].Index != 0 || st[1].Index != 1 || st[0].Message != "On main: wip" {
+	h0, h1 := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	st := ParseStashes([]byte("stash@{0}\x1f" + h0 + "\x1fOn main: wip\nstash@{1}\x1f" + h1 + "\x1fWIP on main: abc first\nstash@{x}\x1f" + h0 + "\x1fbad\nstash@{-1}\x1f" + h0 + "\x1fbad\nstash@{2}\x1fno hash\nstash@{3}\x1fzz\x1fbad hash\nnope\n"))
+	if len(st) != 2 || st[0].Index != 0 || st[1].Index != 1 || st[0].Message != "On main: wip" || st[0].Hash != h0 || st[1].Hash != h1 {
 		t.Fatalf("stashes %+v", st)
 	}
 }
@@ -414,5 +415,40 @@ func TestStashApplyPopConflictIsMarked(t *testing.T) {
 				t.Fatalf("status %+v", st)
 			}
 		})
+	}
+}
+
+// R64B-P2: StashVerify tells whether stash@{i} still is the entry listed.
+func TestStashVerify(t *testing.T) {
+	prog := gitEnv(t)
+	ctx := context.Background()
+	c := newRepo(t, prog)
+	write(t, c.Root, "main.asm", "one\n")
+	must(t, c.StashPush(ctx, "first", false))
+	list, err := c.Stashes(ctx)
+	must(t, err)
+	if len(list) != 1 || ValidHash(list[0].Hash) != nil {
+		t.Fatalf("stashes %+v", list)
+	}
+	first := list[0]
+	must(t, c.StashVerify(ctx, first))
+	// A new entry moves the first one to stash@{1}.
+	write(t, c.Root, "main.asm", "two\n")
+	must(t, c.StashPush(ctx, "second", false))
+	if err := c.StashVerify(ctx, first); !IsKind(err, KindUsage) {
+		t.Fatalf("a moved entry passed: %v", err)
+	}
+	var ge *Error
+	if err := c.StashVerify(ctx, first); !errors.As(err, &ge) || ge.Reason != StashChangedReason {
+		t.Fatalf("reason: %v", err)
+	}
+	first.Index = 1
+	must(t, c.StashVerify(ctx, first))
+	// An entry that is gone, and one without a hash.
+	if err := c.StashVerify(ctx, Stash{Index: 5, Hash: first.Hash}); !IsKind(err, KindUsage) {
+		t.Fatalf("a missing entry passed: %v", err)
+	}
+	if err := c.StashVerify(ctx, Stash{Index: 0}); !IsKind(err, KindUsage) {
+		t.Fatalf("no hash passed: %v", err)
 	}
 }

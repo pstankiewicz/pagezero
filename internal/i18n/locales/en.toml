@@ -3265,6 +3265,7 @@ git_stash_clash_apply = "Not applied: the stash holds untracked files that alrea
 git_stash_clash_pop = "Not popped: the stash holds untracked files that already exist here: {{.Files}}. Git would apply the tracked changes and then refuse. Move or delete these files, then Pop again. Nothing was changed and the stash is kept."
 git_err_stash_files_apply = "Git refused to apply the stash. These files are in the way: {{.Files}}. Git may already have applied the tracked changes of the stash (the Changes list shows them); the stash is kept. Move or delete the files, undo those changes, then Apply again."
 git_err_stash_files_pop = "Git refused to pop the stash. These files are in the way: {{.Files}}. Git may already have applied the tracked changes of the stash (the Changes list shows them); the stash is kept. Move or delete the files, undo those changes, then Pop again."
+git_err_stash_changed = "The stash list changed since it was read (a stash was added or dropped). Look at the refreshed list and try again."
 git_stash_drop_title = "Drop stash"
 git_stash_drop_message = "Delete the stash entry \"{{.Name}}\"? This cannot be undone."
 git_ok_stash = "Changes stashed."

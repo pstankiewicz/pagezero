@@ -47,7 +47,17 @@ func (s *state) gitMergeSelected() {
 		s.gitNote(s.tr.T("git_not_ready"), true)
 		return
 	}
-	b := gp.branches[gp.bsel]
+	s.gitMergeBranch(gp.branches[gp.bsel])
+}
+
+// gitMergeBranch is gitMergeSelected for the branch b (a context menu item
+// keeps the row it was opened for, whatever a refresh selects meanwhile).
+func (s *state) gitMergeBranch(b gitrepo.Branch) {
+	gp := &s.gp
+	if gp.state != gpsOK || gp.st == nil {
+		s.gitNote(s.tr.T("git_not_ready"), true)
+		return
+	}
 	if b.Current || gp.st.Detached {
 		s.gitNote(s.tr.T("git_merge_what"), true)
 		return
@@ -90,7 +100,12 @@ func (s *state) gitDeleteTag() {
 	if gp.tsel >= len(gp.tags) {
 		return
 	}
-	name := gp.tags[gp.tsel].Name
+	s.gitDeleteTagOf(gp.tags[gp.tsel])
+}
+
+// gitDeleteTagOf asks, then deletes the tag t.
+func (s *state) gitDeleteTagOf(t gitrepo.Tag) {
+	name := t.Name
 	s.showModal(s.tr.T("git_tag_delete_title"), s.tr.TF("git_tag_delete_message", map[string]any{"Name": name}),
 		modalBtn{label: s.tr.T("git_delete_yes"), danger: true, act: func() {
 			s.gitJob("tag", s.tr.TF("git_ok_tag_delete", map[string]any{"Name": name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
@@ -142,9 +157,17 @@ func (s *state) gitStashShow() {
 	if gp.ssel >= len(gp.stashes) {
 		return
 	}
-	st := gp.stashes[gp.ssel]
+	s.gitStashShowOf(gp.stashes[gp.ssel])
+}
+
+// gitStashShowOf opens the patch of the stash entry st, when the stash list
+// still has it at its index.
+func (s *state) gitStashShowOf(st gitrepo.Stash) {
 	title := s.tr.TF("git_stash_title", map[string]any{"Index": st.Index})
 	s.gitJob("show", "", false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		if err := c.StashVerify(ctx, st); err != nil {
+			return nil, err
+		}
 		t, trunc, err := c.ShowStash(ctx, st.Index)
 		return gitTrunc(t, trunc), err
 	}, func(v any) {
@@ -160,7 +183,11 @@ func (s *state) gitTagShow() {
 	if gp.tsel >= len(gp.tags) {
 		return
 	}
-	t := gp.tags[gp.tsel]
+	s.gitTagShowOf(gp.tags[gp.tsel])
+}
+
+// gitTagShowOf opens the commit of the tag t.
+func (s *state) gitTagShowOf(t gitrepo.Tag) {
 	if gitrepo.ValidHash(t.Hash) != nil {
 		return
 	}
@@ -191,7 +218,22 @@ func (s *state) gitStashOp(op string) {
 	if gp.ssel >= len(gp.stashes) {
 		return
 	}
-	idx, name := gp.stashes[gp.ssel].Index, gp.stashes[gp.ssel].Message
+	s.gitStashOpOn(op, gp.stashes[gp.ssel])
+}
+
+// gitStashLabel names a stash entry in a question: its index and its
+// message, since every quick stash has the same message.
+func gitStashLabel(st gitrepo.Stash) string {
+	return "stash@{" + strconv.Itoa(st.Index) + "}: " + st.Message
+}
+
+// gitStashOpOn applies, pops or drops the stash entry st. Every git step
+// first checks that stash@{Index} still is st (by its commit): the list
+// may have changed since it was read, and the index would then name
+// another entry.
+func (s *state) gitStashOpOn(op string, entry gitrepo.Stash) {
+	gp := &s.gp
+	idx, name := entry.Index, gitStashLabel(entry)
 	ok := s.tr.T("git_ok_stash_drop")
 	switch op {
 	case "apply":
@@ -201,6 +243,9 @@ func (s *state) gitStashOp(op string) {
 	}
 	run := func() {
 		s.gitJob("stash", ok, false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+			if err := c.StashVerify(ctx, entry); err != nil {
+				return nil, err
+			}
 			var err error
 			switch op {
 			case "apply":
@@ -222,6 +267,9 @@ func (s *state) gitStashOp(op string) {
 	// The status on screen can be old: read it again, and what the stash
 	// holds, before deciding whether to ask.
 	s.gitJob("stashcheck", "", false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		if err := c.StashVerify(ctx, entry); err != nil {
+			return nil, err
+		}
 		st, err := c.Status(ctx)
 		if err != nil {
 			return nil, err
@@ -464,7 +512,16 @@ func (s *state) gitRebaseSelected() {
 		s.gitNote(s.tr.T("git_not_ready"), true)
 		return
 	}
-	b := gp.branches[gp.bsel]
+	s.gitRebaseBranch(gp.branches[gp.bsel])
+}
+
+// gitRebaseBranch is gitRebaseSelected for the branch b.
+func (s *state) gitRebaseBranch(b gitrepo.Branch) {
+	gp := &s.gp
+	if gp.state != gpsOK || gp.st == nil {
+		s.gitNote(s.tr.T("git_not_ready"), true)
+		return
+	}
 	if b.Current || gp.st.Detached {
 		s.gitNote(s.tr.T("git_rebase_what"), true)
 		return

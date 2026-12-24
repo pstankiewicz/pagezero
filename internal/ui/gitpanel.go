@@ -361,26 +361,53 @@ func (s *state) gitApplyRefresh(gen uint64, tab gitTab, v any, err error) {
 	}
 	gp.st = d.st
 	gp.buildRows()
+	// The selection follows its branch, tag or stash entry (by name or
+	// commit), not its index: a row added above would move it otherwise.
 	if tab == gitTabBranches {
+		old := gitSelected(gp.branches, gp.bsel)
 		gp.branches, gp.branchesRead = d.branches, true
-		gp.bsel = min(gp.bsel, max(len(gp.branches)-1, 0))
+		gp.bsel = gitKeepSel(gp.branches, gp.bsel, func(b gitrepo.Branch) bool {
+			return old != nil && b.Name == old.Name && b.Remote == old.Remote
+		})
 	}
 	if tab == gitTabHistory {
 		gp.commits, gp.moreCommits = d.commits, d.more
 		gp.csel = min(gp.csel, max(len(gp.commits)-1, 0))
 	}
 	if tab == gitTabTags {
+		old := gitSelected(gp.tags, gp.tsel)
 		gp.tags = d.tags
-		gp.tsel = min(gp.tsel, max(len(gp.tags)-1, 0))
+		gp.tsel = gitKeepSel(gp.tags, gp.tsel, func(t gitrepo.Tag) bool { return old != nil && t.Name == old.Name })
 	}
 	if tab == gitTabStash {
+		old := gitSelected(gp.stashes, gp.ssel)
 		gp.stashes = d.stashes
-		gp.ssel = min(gp.ssel, max(len(gp.stashes)-1, 0))
+		gp.ssel = gitKeepSel(gp.stashes, gp.ssel, func(st gitrepo.Stash) bool { return old != nil && st.Hash == old.Hash })
 	}
 	if tab == gitTabModules {
 		gp.mods = d.mods
 		gp.msel = min(gp.msel, max(len(gp.mods)-1, 0))
 	}
+}
+
+// gitSelected returns a copy of the selected element of list, or nil.
+func gitSelected[T any](list []T, sel int) *T {
+	if sel < 0 || sel >= len(list) {
+		return nil
+	}
+	v := list[sel]
+	return &v
+}
+
+// gitKeepSel returns the index of the first element of list that same
+// accepts, or sel clamped to the list when none does.
+func gitKeepSel[T any](list []T, sel int, same func(T) bool) int {
+	for i, v := range list {
+		if same(v) {
+			return i
+		}
+	}
+	return min(sel, max(len(list)-1, 0))
 }
 
 // buildRows flattens the groups, keeping the selection on the same file.
@@ -494,6 +521,8 @@ func (s *state) gitErrText(err error) string {
 			return s.tr.T("git_err_exists")
 		case "submodule":
 			return s.tr.T("git_err_not_submodule")
+		case gitrepo.StashChangedReason:
+			return s.tr.T("git_err_stash_changed")
 		}
 	}
 	if ge.Msg == "" {

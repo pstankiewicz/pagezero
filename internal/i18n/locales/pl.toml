@@ -3265,6 +3265,7 @@ git_stash_clash_apply = "Nie zastosowano: stash zawiera pliki nieśledzone, któ
 git_stash_clash_pop = "Nie wykonano Pop: stash zawiera pliki nieśledzone, które już tu są: {{.Files}}. Git zastosowałby śledzone zmiany i dopiero potem odmówił. Przenieś lub usuń te pliki, potem wykonaj Pop ponownie. Nic nie zmieniono, stash został."
 git_err_stash_files_apply = "Git odmówił zastosowania stasha. Te pliki stoją na przeszkodzie: {{.Files}}. Git mógł już zastosować śledzone zmiany ze stasha (widać je na liście Zmian); stash został. Przenieś lub usuń pliki, cofnij te zmiany, potem zastosuj ponownie."
 git_err_stash_files_pop = "Git odmówił wykonania Pop. Te pliki stoją na przeszkodzie: {{.Files}}. Git mógł już zastosować śledzone zmiany ze stasha (widać je na liście Zmian); stash został. Przenieś lub usuń pliki, cofnij te zmiany, potem wykonaj Pop ponownie."
+git_err_stash_changed = "Lista stasha zmieniła się od odczytu (dodano lub usunięto wpis). Sprawdź odświeżoną listę i spróbuj ponownie."
 git_stash_drop_title = "Usuń stash"
 git_stash_drop_message = "Usunąć wpis stasha \"{{.Name}}\"? Tego nie da się cofnąć."
 git_ok_stash = "Zmiany odłożone."

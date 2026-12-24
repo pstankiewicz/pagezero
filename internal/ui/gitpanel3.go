@@ -16,7 +16,11 @@ func (s *state) gitHistoryOf() {
 		s.gitNote(s.tr.T("git_not_ready"), true)
 		return
 	}
-	b := gp.branches[gp.bsel]
+	s.gitHistoryOfBranch(gp.branches[gp.bsel])
+}
+
+// gitHistoryOfBranch shows the history of the branch b.
+func (s *state) gitHistoryOfBranch(b gitrepo.Branch) {
 	ref, kind := b.Name, gitrepo.StartBranch
 	if b.Remote {
 		kind = gitrepo.StartRemote
