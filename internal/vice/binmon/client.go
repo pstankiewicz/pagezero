@@ -205,10 +205,15 @@ type waiter struct {
 	ready    chan struct{} // capacity one: something was added or it ended
 	ended    bool          // the last message came, or the series overflowed
 	overflow bool
+	bytes    int // summed body bytes of msgs
 }
 
 // maxMulti bounds the messages a multi-response call collects.
 const maxMulti = 4096
+
+// maxMultiBytes bounds the summed body bytes a multi-response call keeps. A
+// real list is a few hundred bytes; this is far above that.
+const maxMultiBytes = 64 << 20
 
 func (c *Client) deliver(m Message) {
 	c.mu.Lock()
@@ -218,11 +223,13 @@ func (c *Client) deliver(m Message) {
 		return
 	}
 	if w.final != nil {
-		if len(w.msgs) >= maxMulti {
-			// Too many messages for a call that never ends: give up on it.
+		if len(w.msgs) >= maxMulti || w.bytes+len(m.Body) > maxMultiBytes {
+			// Too many messages, or too many bytes, for a call that never
+			// ends: give up on it.
 			w.overflow = true
 		} else {
 			w.msgs = append(w.msgs, m)
+			w.bytes += len(m.Body)
 		}
 		if w.overflow || w.final(m) || m.Error != ErrCodeOK {
 			w.ended = true
@@ -301,7 +308,7 @@ func (c *Client) CallMulti(ctx context.Context, cmd Command, body []byte, final 
 		case !w.ended:
 			return false, nil, nil
 		case w.overflow:
-			return true, nil, fmt.Errorf("binmon: command %#02x: more than %d responses", uint8(cmd), maxMulti)
+			return true, nil, fmt.Errorf("binmon: command %#02x: more than %d responses or %d bytes", uint8(cmd), maxMulti, maxMultiBytes)
 		}
 		out, err := finishMulti(cmd, w.msgs)
 		return true, out, err
