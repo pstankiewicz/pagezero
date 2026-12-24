@@ -339,5 +339,6 @@ func init() {
 		toolBuild, toolTest, toolMemoryDoc, toolAsmInfo,
 		toolRun, toolStop, toolPause, toolResume, toolRegisters, toolReadMemory,
 		toolSetBreakpoint, toolClearBreakpoint, toolStep, toolWaitStop,
+		toolScreen, toolWaitForScreen,
 	}
 }

@@ -548,6 +548,30 @@ never trusts a folder by itself, and the agent has no tool for it.
   (1 to 4096 bytes), `set_breakpoint` and `clear_breakpoint` (an address or a
   file and a line; they may be set before `run`), `step` (into, over, out) and
   `wait_stop` (up to 30 seconds). One program runs at a time.
+- Knowing when a BASIC program has finished: `run` with `stop_at_ready`
+  true, or `wait_stop` with `until_ready` true, stops a BASIC V2 program on
+  the C64 or the VIC-20 when it ends (END, STOP, its last line, RUN/STOP, or
+  a run time error) and lets BASIC go on to READY, so the screen shows
+  `READY.` (and the error message). `wait_stop` then reports the reason
+  `BASIC ready`, `ended` (`END`, `BREAK` or `error`), `basic_line` and the
+  error text. It is a breakpoint on BASIC's common end of END and STOP
+  ($A84B, $C84B on the VIC-20) with the condition `@cpu:$3a != $ff`, which
+  holds only while a program runs, so a command typed at READY never
+  stops there. Arm it with `run` when the program may end quickly: one that
+  ended before `until_ready` was called is not seen. It needs the debugger
+  and the BASIC ROM (not a `#dialect` program whose cartridge replaces it).
+- `screen`: the text screen of the running program (it pauses the program
+  for a moment, or reads a stopped one). On the C64 it is 40x25 from the
+  screen the VIC shows now (the VIC bank in $DD00 and the screen base in
+  $D018), not always $0400; on the VIC-20 the size and place come from the
+  VIC. Letters follow the character set (`charset`: `rom upper`, `rom lower`
+  or `ram $xxxx`), a graphics character is `▒`, and `reverse` marks reverse
+  cells with `#`. `colours` adds the colour RAM, `codes` the screen codes,
+  and `png` writes a picture of the display to a `.png` file in the build
+  folder (`build/...`; any other place is refused).
+- `wait_for_screen`: waits (1 to 60 seconds) until a text shows on the
+  screen, in any letter case, also when it wraps to the next row; it reads
+  the screen about five times a second.
 
 Every path is relative to the project with forward slashes. Paths with `..`,
 absolute paths, drive letters and symbolic links that lead out of the project
@@ -557,8 +581,9 @@ capped (1 MB per message; long results are cut).
 
 **What was and was not verified.** The protocol, every tool, the path and trust
 rules and the end of the emulator when the server ends are tested with a fake
-emulator and debugger. Running against a real VICE and a real MCP client was not
-tried on this machine.
+emulator and debugger. The owner used it with Claude Code and a real VICE
+(x64sc) on macOS: `project_info`, `build`, `test`, `write_file`, `run`,
+`pause`, `read_memory` and `stop` work there.
 
 ### 3.6 Other editors (language server)
 

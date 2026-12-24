@@ -1,0 +1,142 @@
+package ide
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"pagezero/internal/debugger"
+	"pagezero/internal/vice/binmon"
+)
+
+// Access to the memory and the picture of the emulator that run or debug
+// started, whether the program runs or is stopped, for the MCP server's
+// screen and keyboard tools. A debug session does it through the debugger
+// (which keeps its own books of the CPU); a plain run through the binary
+// monitor, resuming the CPU afterwards.
+
+// monitorClient is a session with a binary monitor connection
+// (*vice.Session).
+type monitorClient interface{ Client() *binmon.Client }
+
+// WithHalted runs f while the CPU of the running emulator is held, so what f
+// reads and writes is one moment of the program: a running program goes on
+// afterwards, a stopped one stays stopped. f must be quick. It blocks for a
+// few monitor calls: call it from a worker. ErrNoSession: nothing runs.
+func (c *Controller) WithHalted(f func(h debugger.Halted) error) error {
+	c.mu.Lock()
+	l := c.sess
+	c.mu.Unlock()
+	if l == nil {
+		return ErrNoSession
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	if l.dbg != nil {
+		if l.dbg.TargetUnit() != 0 {
+			return ErrNoDriveDebug
+		}
+		return l.dbg.sess.WithHalted(ctx, f)
+	}
+	m, ok := l.sess.(monitorClient)
+	if !ok {
+		return errors.New("ide: the emulator session has no monitor connection")
+	}
+	c.mon.Lock()
+	defer c.mon.Unlock()
+	h := &monHalted{ctx: ctx, c: m.Client()}
+	err := f(h)
+	// The monitor stops the CPU while it answers; a plain run goes on.
+	if rerr := m.Client().Resume(ctx); err == nil && rerr != nil {
+		err = rerr
+	}
+	return err
+}
+
+// ScreenPicture grabs the picture of the running emulator (palette indices),
+// as Debug.GrabScreen does, also for a plain run.
+func (c *Controller) ScreenPicture() (binmon.Display, error) {
+	c.mu.Lock()
+	l := c.sess
+	c.mu.Unlock()
+	if l == nil {
+		return binmon.Display{}, ErrNoSession
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	if l.dbg != nil {
+		return l.dbg.GrabScreen(ctx)
+	}
+	m, ok := l.sess.(monitorClient)
+	if !ok {
+		return binmon.Display{}, ErrNoScreen
+	}
+	c.mon.Lock()
+	defer c.mon.Unlock()
+	d, err := m.Client().DisplayGet(ctx, true)
+	if rerr := m.Client().Resume(ctx); err == nil && rerr != nil {
+		err = rerr
+	}
+	return d, err
+}
+
+// monHalted is debugger.Halted on a bare monitor connection.
+type monHalted struct {
+	ctx   context.Context
+	c     *binmon.Client
+	banks map[string]uint16
+}
+
+func (h *monHalted) bank(name string) (uint16, error) {
+	if name == "" {
+		name = debugger.BankCPU
+	}
+	if h.banks == nil {
+		bs, err := h.c.BanksAvailable(h.ctx)
+		if err != nil {
+			return 0, err
+		}
+		h.banks = make(map[string]uint16, len(bs))
+		for _, b := range bs {
+			h.banks[b.Name] = b.ID
+		}
+	}
+	id, ok := h.banks[name]
+	if !ok && (name == debugger.BankRAM || name == debugger.BankIO) {
+		id, ok = h.banks[debugger.BankCPU] // a machine without banking (xvic)
+	}
+	if !ok {
+		return 0, fmt.Errorf("ide: VICE has no memory bank %q", name)
+	}
+	return id, nil
+}
+
+func (h *monHalted) PC() (uint16, error) {
+	return 0, errors.New("ide: the program counter is not read in a plain run")
+}
+
+func (h *monHalted) Read(bank string, addr uint16, n int) ([]byte, error) {
+	if n < 1 || int(addr)+n > 0x10000 {
+		return nil, errors.New("ide: bad memory range")
+	}
+	id, err := h.bank(bank)
+	if err != nil {
+		return nil, err
+	}
+	b, err := h.c.MemoryGet(h.ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: id, Start: addr, End: addr + uint16(n-1)})
+	if err != nil {
+		return nil, err
+	}
+	if len(b) < n {
+		return nil, errors.New("ide: short memory read")
+	}
+	return b[:n], nil
+}
+
+func (h *monHalted) Write(bank string, addr uint16, data []byte) error {
+	id, err := h.bank(bank)
+	if err != nil {
+		return err
+	}
+	return h.c.MemorySet(h.ctx, binmon.MemMain, id, addr, data, false)
+}

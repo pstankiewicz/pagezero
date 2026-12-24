@@ -325,7 +325,8 @@ func TestUntrustedRefusesEverythingElse(t *testing.T) {
 		"asm_info": map[string]any{"code": "nop"}, "run": nil, "stop": nil, "pause": nil, "resume": nil,
 		"registers": nil, "read_memory": map[string]any{"address": 0, "length": 1},
 		"set_breakpoint": map[string]any{"address": 1}, "clear_breakpoint": map[string]any{"address": 1},
-		"step": nil, "wait_stop": nil,
+		"step": nil, "wait_stop": nil, "screen": nil, "wait_for_screen": map[string]any{"text": "x"},
+		"type": map[string]any{"text": "x"}, "listing": nil, "game_test": nil,
 	}
 	for _, tl := range allTools {
 		if tl.open {

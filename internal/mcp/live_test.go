@@ -1,0 +1,220 @@
+package mcp
+
+import (
+	"context"
+	"image/png"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"pagezero/internal/debugger"
+	"pagezero/internal/vice/binmon"
+)
+
+func TestC64Layout(t *testing.T) {
+	ts := c64Layout(0x97, 0x15) // after a reset: bank 0, $0400, upper case ROM
+	if ts.addr != 0x0400 || ts.cols != 40 || ts.rows != 25 || ts.lower || ts.charset != "rom upper" {
+		t.Errorf("reset %+v", ts)
+	}
+	ts = c64Layout(0x97, 0x17)
+	if !ts.lower || ts.charset != "rom lower" {
+		t.Errorf("lower %+v", ts)
+	}
+	ts = c64Layout(0x95, 0x34) // bank 2 ($8000), screen $8C00, chars $9000 (ROM)
+	if ts.addr != 0x8C00 || ts.charset != "rom upper" {
+		t.Errorf("bank 2 %+v", ts)
+	}
+	ts = c64Layout(0x94, 0x1E) // bank 3 ($C000), screen $C400, chars $F800 (RAM)
+	if ts.addr != 0xC400 || ts.charset != "ram $F800" {
+		t.Errorf("bank 3 %+v", ts)
+	}
+}
+
+func TestVIC20Layout(t *testing.T) {
+	// an unexpanded VIC-20: $9002=$96, $9003=$2E, $9005=$F0: 22x23 at $1E00,
+	// colour at $9600, upper case ROM at $8000
+	ts := vic20Layout(0x96, 0x2E, 0xF0)
+	if ts.cols != 22 || ts.rows != 23 || ts.addr != 0x1E00 || ts.colour != 0x9600 || ts.charset != "rom upper" {
+		t.Errorf("unexpanded %+v", ts)
+	}
+	// 8K expansion: $9002=$16, $9005=$C0: screen $1000, colour $9400
+	ts = vic20Layout(0x16, 0x2E, 0xC2)
+	if ts.addr != 0x1000 || ts.colour != 0x9400 || !ts.lower {
+		t.Errorf("expanded %+v", ts)
+	}
+}
+
+func TestScreenGlyphs(t *testing.T) {
+	codes := []byte{8, 9, 0x20, 0x80 | 1, 28, 0x40, 65}
+	sh := shot{layout: textScreen{cols: 7, rows: 1}, codes: codes}
+	if got := sh.lines()[0]; got != "HI A£▒▒" {
+		t.Errorf("upper %q", got)
+	}
+	sh.layout.lower = true
+	if got := sh.lines()[0]; got != "hi a£▒A" {
+		t.Errorf("lower %q", got)
+	}
+	if rev := sh.reverse(); len(rev) != 1 || rev[0] != "...#..." {
+		t.Errorf("reverse %v", rev)
+	}
+	if !screenHas([]string{"  READY.  ", "x"}, "ready.") || screenHas([]string{"rea", "dy"}, "ready!") || !screenHas([]string{"   rea", "dy   "}, "ready") {
+		t.Error("screenHas")
+	}
+}
+
+
+// liveRig is a rig with a running debug session.
+func liveRig(t *testing.T) *rig {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script emulator")
+	}
+	r := newRig(t, opts{})
+	r.init()
+	r.dbg.Mem[0xDD00], r.dbg.Mem[0xD018] = 0x97, 0x15
+	for i := 0; i < 1000; i++ {
+		r.dbg.Mem[0x0400+i] = 0x20
+	}
+	copy(r.dbg.Mem[0x0400+40:], []byte{18, 5, 1, 4, 25, 46}) // READY.
+	r.dbg.Mem[0x0400+80] = 0xA0                              // a reverse space: the cursor
+	r.dbg.Mem[0xD800] = 0xFE
+	if run := r.ok("run", nil); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	return r
+}
+
+func TestScreenTool(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script emulator")
+	}
+	r := newRig(t, opts{})
+	r.init()
+	if _, isErr, text := r.tool("screen", nil); !isErr || !strings.Contains(text, "run first") {
+		t.Fatalf("no program: %q", text)
+	}
+	r = liveRig(t)
+	sc := r.ok("screen", map[string]any{"colours": true, "codes": true})
+	lines := sc["lines"].([]any)
+	if len(lines) != 25 || lines[1] != "READY."+strings.Repeat(" ", 34) || sc["address"] != "$0400" || sc["charset"] != "rom upper" {
+		t.Fatalf("screen %v", sc)
+	}
+	if rev := sc["reverse"].([]any); rev[2] != "#"+strings.Repeat(".", 39) {
+		t.Errorf("reverse %v", rev[2])
+	}
+	if col := sc["colours"].([]any); !strings.HasPrefix(col[0].(string), "e") {
+		t.Errorf("colours %v", col[0])
+	}
+	if codes := sc["codes"].([]any); !strings.HasPrefix(codes[1].(string), "1205010419") {
+		t.Errorf("codes %v", codes[1])
+	}
+
+	// a screenshot goes into the build folder only
+	r.dbg.Display = binmon.Display{DebugWidth: 4, DebugHeight: 2, InnerWidth: 4, InnerHeight: 2, BitsPerPixel: 8, Pixels: []byte{0, 1, 2, 3, 4, 5, 6, 7}}
+	sc = r.ok("screen", map[string]any{"png": "build/shots/a.png"})
+	if sc["png"] != "build/shots/a.png" {
+		t.Fatalf("png %v", sc)
+	}
+	f, err := os.Open(filepath.Join(r.root, "build", "shots", "a.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(f)
+	f.Close()
+	if err != nil || img.Bounds().Dx() != 4 || img.Bounds().Dy() != 2 {
+		t.Fatalf("png %v %v", err, img)
+	}
+	for _, bad := range []string{"a.png", "build/a.txt", "../build/a.png", "build/../../a.png", "/tmp/a.png", `C:\a.png`, "build/.git/a.png", "build"} {
+		if _, isErr, text := r.tool("screen", map[string]any{"png": bad}); !isErr {
+			t.Errorf("png %q accepted: %s", bad, text)
+		}
+	}
+}
+
+func TestWaitForScreen(t *testing.T) {
+	r := liveRig(t)
+	got := r.ok("wait_for_screen", map[string]any{"text": "ready.", "timeout_seconds": 2})
+	if got["found"] != true {
+		t.Fatalf("%v", got)
+	}
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		r.dbg.WriteMemory(context.Background(), "", 0x0400+120, []byte{7, 1, 13, 5, 32, 15, 22, 5, 18})
+	}()
+	got = r.ok("wait_for_screen", map[string]any{"text": "GAME OVER", "timeout_seconds": 5})
+	if got["found"] != true {
+		t.Fatalf("late text %v", got)
+	}
+	start := time.Now()
+	got = r.ok("wait_for_screen", map[string]any{"text": "never", "timeout_seconds": 1})
+	if got["found"] != false || time.Since(start) > 4*time.Second {
+		t.Fatalf("missing text %v", got)
+	}
+	for _, bad := range []map[string]any{{"text": ""}, {"text": "a\nb"}, {"text": "x", "timeout_seconds": 61}} {
+		if _, isErr, _ := r.tool("wait_for_screen", bad); !isErr {
+			t.Errorf("accepted %v", bad)
+		}
+	}
+}
+
+
+func TestStopAtReady(t *testing.T) {
+	r := liveRigWith(t, map[string]any{"stop_at_ready": true})
+	if n := r.dbg.Count(`AddBreakpoint :0 basic=false cond="@cpu:$3a != $ff" ignore=0 log="" off=false addr=$A84B`); n != 1 {
+		t.Fatalf("end hook not set: %v", r.dbg.Calls())
+	}
+	r.dbg.Mem[0x39], r.dbg.Mem[0x3A] = 30, 0
+	go func() {
+		for r.dbg.Count("RunTo a480") == 0 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		r.dbg.StopAt(0xA480, debugger.ReasonRunTo, "", 0)
+	}()
+	r.dbg.StopAt(0xA84B, debugger.ReasonBreakpoint, "", 0)
+	ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 5})
+	if ws["reason"] != "BASIC ready" || ws["ended"] != "END" || ws["basic_line"].(float64) != 30 || ws["ready"] != true || ws["pc"] != "$A480" {
+		t.Fatalf("wait_stop %v", ws)
+	}
+	// a run time error also goes on to READY
+	r.ok("resume", nil)
+	go func() {
+		for r.dbg.Count("RunTo a480") < 2 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		r.dbg.StopAt(0xA480, debugger.ReasonRunTo, "", 0)
+	}()
+	r.dbg.StopAt(0xA437, debugger.ReasonBasicError, "", 0)
+	ws = r.ok("wait_stop", map[string]any{"timeout_seconds": 5})
+	if ws["reason"] != "BASIC ready" || ws["ended"] != "error" || ws["ready"] != true {
+		t.Fatalf("error %v", ws)
+	}
+	if _, isErr, text := r.tool("run", map[string]any{"stop_at_ready": true, "debug": false}); !isErr || !strings.Contains(text, "debugger") {
+		t.Errorf("plain run with stop_at_ready: %q", text)
+	}
+}
+
+func TestUntilReadyArmsTheHook(t *testing.T) {
+	r := liveRig(t)
+	if ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 1, "until_ready": true}); ws["timed_out"] != true {
+		t.Fatalf("%v", ws)
+	}
+	if r.dbg.Count("AddBreakpoint") != 1 || !strings.Contains(strings.Join(r.dbg.Calls(), "\n"), "addr=$A84B") {
+		t.Fatalf("calls %v", r.dbg.Calls())
+	}
+}
+
+func liveRigWith(t *testing.T, runArgs map[string]any) *rig {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script emulator")
+	}
+	r := newRig(t, opts{})
+	r.init()
+	if run := r.ok("run", runArgs); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	return r
+}
