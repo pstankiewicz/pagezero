@@ -29,6 +29,7 @@ Contents:
     - 3.5 [AI agents (MCP)](#35-ai-agents-mcp)
     - 3.6 [Other editors (language server)](#36-other-editors-language-server)
     - 3.7 [Debugging from other editors (DAP)](#37-debugging-from-other-editors-dap)
+    - 3.8 [Version history](#38-version-history)
 4. [A first session](#4-a-first-session)
 5. [VICE and the ROMs](#5-vice-and-the-roms)
     - 5.1 [The built-in emulator](#51-the-built-in-emulator)
@@ -763,6 +764,26 @@ path and trust rules and the end of VICE on disconnect and on the end of the
 input are tested with a fake debugger. One session was run against a real VICE
 (break on a line, step, read registers, terminate). No real editor was tried:
 the nvim-dap, Zed, Helix and VS Code settings above are not tested.
+
+
+### 3.8 Version history
+
+Which version brought what, for notes and specs written against an older
+PageZero. The full list is in `CHANGELOG.md`.
+
+- 1.0.0 (2026-12-07): the first stable release: the IDE (editor, build,
+  run and debugger in VICE).
+- 1.3.0 (2026-12-12): game tests (recorded input, `tests/*.gametest.toml`)
+  in the IDE.
+- 1.5.0 (2026-12-19): the command line, `pagezero build`, `pagezero test`
+  and `pagezero run` ([section 3.4](#34-command-line)); the MCP server
+  `pagezero mcp` ([section 3.5](#35-ai-agents-mcp)); `pagezero lsp` and
+  `pagezero dap` ([sections 3.6](#36-other-editors-language-server) and
+  [3.7](#37-debugging-from-other-editors-dap)).
+- 1.7.0 (2026-12-22): the built-in emulator ([section 5.1](#51-the-built-in-emulator)).
+- After 1.8.0 (next release): the MCP tools `screen`, `wait_for_screen`,
+  `type`, `game_test` and `listing`, `run` and `wait_stop` that stop when
+  a BASIC program is back at READY, and `#pack off` in structured BASIC.
 
 
 ## 4. A first session

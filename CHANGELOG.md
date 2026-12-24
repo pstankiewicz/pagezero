@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Manual: a short version history (section 3.8) says which version brought the command line (`pagezero build`, `test`, `run`: 1.5.0), the MCP server (1.5.0), game tests and the built-in emulator.
 - Structured BASIC: `#pack off` gives every source line below it a numbered line of its own (one DATA per line for type-in listings), `#pack on` packs again. The manual now describes the packing rules (80 characters, what starts a new line, DATA). See manual section 7.4.
 - Git panel: Rename for a local branch (the current one too), New Branch from Here for a branch or a tag (Enter switches to it, a button only creates it) and Check Out for a tag (detached HEAD, asked first). In the right-click menus.
 - Built-in emulator: a symbolic keyboard mapping (Settings, Keyboard mapping; `[emulator] keyboard = "symbolic"`). The character a key types is the character the C64 gets, so Polish and German layouts work: `"` is SHIFT+2, characters with no C64 key are ignored. Fast typing is queued, nothing is lost. Return, cursor keys, F-keys and Esc stay positional. Positional is still the default.
