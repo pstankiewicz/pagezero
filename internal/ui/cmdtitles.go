@@ -113,6 +113,14 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_addCaretAbove")
 	case ide.CmdEditAddCaretBelow:
 		return s.tr.T("cmd_edit_addCaretBelow")
+	case ide.CmdEditMoveLineUp:
+		return s.tr.T("cmd_edit_moveLineUp")
+	case ide.CmdEditMoveLineDown:
+		return s.tr.T("cmd_edit_moveLineDown")
+	case ide.CmdEditDuplicateLineUp:
+		return s.tr.T("cmd_edit_duplicateLineUp")
+	case ide.CmdEditDuplicateLineDown:
+		return s.tr.T("cmd_edit_duplicateLineDown")
 	case ide.CmdEditInsertSnippet:
 		return s.tr.T("cmd_edit_insertSnippet")
 	case ide.CmdEditOpenSnippets:

@@ -27,6 +27,10 @@ func checkVimShift(t *testing.T, mac bool) {
 	vs, _ := PresetFor(PresetVSCode, mac)
 	jb, _ := PresetFor(PresetJetBrains, mac)
 	jbR := CmdEditReplaceInFiles
+	vsD := CmdEditDuplicateLineDown // Ctrl+Shift+D; Add Next Occurrence goes to Alt+D
+	if mac {
+		vsD = CmdEditAddNextOccurrence // the Mac duplicates with Option+Shift+arrows
+	}
 	if mac {
 		jbR = CmdDebug // Cmd+R runs and Cmd+Shift+R debugs on a Mac
 	}
@@ -41,8 +45,8 @@ func checkVimShift(t *testing.T, mac bool) {
 		{vs, "X", CmdEditCut},
 		{vs, "A", CmdEditSelectAll},
 		{vs, "W", CmdFileClose},
-		{vs, "D", CmdEditAddNextOccurrence},
 		// ... unless the key has its own binding, which keeps priority.
+		{vs, "D", vsD},
 		{vs, "P", CmdViewPalette},
 		{vs, "N", CmdFileNewProject},
 		{vs, "O", CmdFileOpen},
@@ -151,8 +155,9 @@ func checkVimShadowed(t *testing.T, mac bool) {
 			tc.want["L"] = CmdGoLine
 			tc.want["R"] = CmdRun
 		} else if tc.preset == PresetVSCode {
-			tc.want["G"] = CmdGoLine   // Ctrl+Shift+G is the Git panel
-			tc.want["T"] = CmdGoSymbol // Ctrl+Shift+T is Run 6502 Tests
+			tc.want["G"] = CmdGoLine                // Ctrl+Shift+G is the Git panel
+			tc.want["T"] = CmdGoSymbol              // Ctrl+Shift+T is Run 6502 Tests
+			tc.want["D"] = CmdEditAddNextOccurrence // Ctrl+Shift+D duplicates a line
 		}
 		if mac && tc.preset == PresetJetBrains {
 			tc.want["R"] = CmdRun // Cmd+Shift+R is Start Debugging

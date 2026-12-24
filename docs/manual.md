@@ -4121,7 +4121,6 @@ has the keyboard:
 | Ctrl+C, Ctrl+V, Ctrl+X | Ctrl+Shift+C, V, X | Copy, Paste, Cut | Esc, visual block, subtract |
 | Ctrl+A | Ctrl+Shift+A | Select All | add |
 | Ctrl+W | Ctrl+Shift+W | Close Tab | window commands |
-| Ctrl+D | Ctrl+Shift+D | Add Next Occurrence | half a page down |
 | Ctrl+H | Ctrl+Shift+H | Replace | (nothing) |
 
 In Vim mode the menus and the palette show the key that works: Ctrl+Shift+letter,
@@ -4140,6 +4139,7 @@ command's identifier) and the palette. With the VS Code keymap:
 | Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Key in Vim mode | Also |
 | --- | --- | --- | --- | --- |
 | Ctrl+B | Toggle Explorer | Build | Alt+B | `:view.explorer` |
+| Ctrl+D | Add Next Occurrence | Duplicate Line Down | Alt+D | `:edit.addNextOccurrence` |
 | Ctrl+F | Find | Find in Files | Alt+F | `/` (Vim search), `:edit.find` |
 | Ctrl+G | Go to Line | Toggle Git Panel | Alt+G | `:N` or `NG` (Vim), `:go.line` |
 | Ctrl+N | New File | New Project | Alt+N | `:enew`, `File > New File` |
@@ -7784,6 +7784,8 @@ The graphics editors take Undo, Redo, Save, Copy and Paste from this file too.
 | Mod+Shift+F | Find in Files |
 | Esc | Close the find bar |
 | Alt+Up, Alt+Down, Esc | Add Cursor Above, Below, Single Cursor |
+| Ctrl+Shift+Up, Ctrl+Shift+Down (Option+Up, Option+Down on a Mac) | Move Line Up, Move Line Down |
+| Ctrl+Shift+D, Ctrl+Shift+K (Option+Shift+Down, Option+Shift+Up on a Mac) | Duplicate Line Down, Duplicate Line Up |
 | Mod+Shift+[, Mod+Shift+] | Fold, Unfold |
 | Mod+K then Mod+0, Mod+K then Mod+J | Fold All, Unfold All |
 | Mod+K then Mod+8 | Fold All Comments |
@@ -7847,7 +7849,24 @@ from the table above:
 | Cmd+Alt+F | Ctrl+H | Replace |
 | Cmd+U | Ctrl+Shift+T | Run Tests |
 | Cmd+Alt+Up, Cmd+Alt+Down | Alt+Up, Alt+Down | Add Cursor Above, Below |
+| Option+Up, Option+Down | Ctrl+Shift+Up, Ctrl+Shift+Down | Move Line Up, Move Line Down |
+| Option+Shift+Down, Option+Shift+Up | Ctrl+Shift+D, Ctrl+Shift+K | Duplicate Line Down, Duplicate Line Up |
 | Cmd+Alt+Z | Alt+Z | Word Wrap |
+
+**Move and duplicate lines.** The keys are the same in both keymaps and work
+on every line a cursor touches (a selection touches all its lines, but not
+the last one when it ends at the very start of it). Move Line Up and Down
+move the lines by one, the selections go with the text, and at the first or
+last line nothing happens. Their bookmarks, breakpoints and folds go along,
+and Undo puts everything back as one step. Duplicate Line Down copies the
+lines below themselves and the selections move onto the copy; Duplicate Line
+Up puts the copy above and the selections stay on it. Whole lines are copied,
+also when a selection covers only part of a line. The copy gets no bookmarks,
+breakpoints or folds. Ctrl+D stays Add Next Occurrence (and Ctrl+Alt is AltGr
+on Windows), so duplicating is on Ctrl+Shift+D and Ctrl+Shift+K. In Vim mode
+the move and duplicate keys of a Mac and Ctrl+Shift+Up and Down are Vim's;
+use `:m`, `:t` or the menu (Selection). Add Next Occurrence is on Alt+D in Vim
+mode, because Ctrl+Shift+D duplicates.
 
 In the JetBrains keymap on a Mac, Cmd takes the place of Ctrl as in IntelliJ's
 macOS keymap: Cmd+F9 builds, Cmd+F2 stops, Cmd+F8 toggles a breakpoint, Cmd+W

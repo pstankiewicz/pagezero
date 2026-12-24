@@ -325,6 +325,14 @@ const (
 	CmdEditAddCaretBelow        Command = "edit.addCaretBelow"
 	CmdEditCollapseCarets       Command = "edit.collapseCarets"
 
+	// Move and duplicate the lines the carets touch. The move keys and the
+	// Mac duplicate keys are handled by the editor itself (local bindings);
+	// elsewhere the duplicate keys are global.
+	CmdEditMoveLineUp        Command = "edit.moveLineUp"
+	CmdEditMoveLineDown      Command = "edit.moveLineDown"
+	CmdEditDuplicateLineUp   Command = "edit.duplicateLineUp"
+	CmdEditDuplicateLineDown Command = "edit.duplicateLineDown"
+
 	// CmdEditInsertSnippet lists the snippets of the file's language and
 	// inserts the chosen one; CmdEditOpenSnippets opens (and first makes) the
 	// user's snippet file of that language.
@@ -528,7 +536,7 @@ var AllCommands = []Command{
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,
-	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets, CmdEditInsertSnippet, CmdEditOpenSnippets,
+	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets, CmdEditMoveLineUp, CmdEditMoveLineDown, CmdEditDuplicateLineUp, CmdEditDuplicateLineDown, CmdEditInsertSnippet, CmdEditOpenSnippets,
 	CmdEditToggleBookmark, CmdEditNameBookmark, CmdEditClearBookmarks, CmdViewBookmarks,
 	CmdFileLocalHistory, CmdLocalHistoryRestore, CmdLocalHistoryCompare, CmdLocalHistoryCopy, CmdLocalHistorySaveAs, CmdFileClearLocalHistory,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
