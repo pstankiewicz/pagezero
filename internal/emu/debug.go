@@ -11,6 +11,7 @@ import (
 
 	"pagezero/internal/c64emu"
 	"pagezero/internal/debugger"
+	"pagezero/internal/disk"
 	"pagezero/internal/fsutil"
 	"pagezero/internal/profiler"
 	"pagezero/internal/vice/binmon"
@@ -434,17 +435,23 @@ func (d *Debugger) RunToLine(ctx context.Context, file string, line int) error {
 // maxPRG caps the program file Autostart reads.
 const maxPRG = 0x10000 + 2
 
-// Autostart resets the machine, makes the program's folder drive 8, loads
-// the PRG and starts it with RUN or SYS once the KERNAL is ready; the held
+// Autostart resets the machine, makes the program's folder (or the disk
+// image) drive 8, loads the PRG (the first one of an image) and starts it with RUN or SYS once the KERNAL is ready; the held
 // CPU goes on. Watchpoints wait until the program reaches its start.
 func (d *Debugger) Autostart(ctx context.Context, path string, opt debugger.AutostartOptions) error {
 	if opt.Inject {
 		return notBuiltin("BASIC extensions")
 	}
-	if !strings.EqualFold(fileExt(path), ".prg") {
+	var prg, image []byte
+	var err error
+	switch strings.ToLower(fileExt(path)) {
+	case ".prg":
+		prg, err = fsutil.ReadCapped(path, maxPRG)
+	case ".d64", ".d71", ".d81":
+		image, prg, err = disk.ReadProgram(path)
+	default:
 		return notBuiltin("starting " + fileExt(path) + " files under the debugger")
 	}
-	prg, err := fsutil.ReadCapped(path, maxPRG)
 	if err != nil {
 		return err
 	}
@@ -467,7 +474,11 @@ func (d *Debugger) Autostart(ctx context.Context, path string, opt debugger.Auto
 		d.s.warp.Store(false)
 		m.Reset()
 		d.s.jammed.Store(false)
-		_ = m.Drive().MountFolder(dir)
+		if image != nil {
+			_ = m.Drive().MountImageFile(path, image)
+		} else {
+			_ = m.Drive().MountFolder(dir)
+		}
 		if aerr = m.Autostart(prg, c64emu.StartAuto, startSys(load, start, has)); aerr != nil {
 			return
 		}

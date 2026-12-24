@@ -970,7 +970,9 @@ quick Run and for trying things out, but less accurate than VICE. Open it with
 (Alt+Shift+- ; Cmd+Alt+- on a Mac; also in the command palette). That builds
 the project like Run does, puts the folder of the built program in drive 8
 and starts the program with RUN (a program at $0801) or SYS (any other load
-address). To make Run itself use it, set `Settings > Emulator > Run starts
+address). When the project builds a disk image (D64, D71 or D81), the image is
+drive 8 and the first PRG on it is the program that starts (an image with no
+PRG is only mounted). To make Run itself use it, set `Settings > Emulator > Run starts
 programs in` to `Built-in emulator` (`[emulator] run_target = "builtin"`);
 Debug then uses it too, where it can (see "Debugging on the built-in
 machine" below).
@@ -1047,7 +1049,7 @@ debugger to the panel's machine, puts the breakpoints in, resets the machine
 and starts the program (RUN or SYS, as Build and Run in Built-in Emulator
 does). With the run target set to the built-in emulator, Debug (F5) does the
 same for C64 projects, and still uses VICE for a program the built-in machine
-cannot debug (BASIC, a BASIC extension, a disk image or a cartridge), so F5
+cannot debug (BASIC, a BASIC extension, a tape or a cartridge), so F5
 always works. The debug dock, the debug bar, the editor's breakpoints and
 the status line are the same as with VICE, and so are:
 

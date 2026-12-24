@@ -15,6 +15,7 @@ import (
 	"pagezero/internal/build"
 	"pagezero/internal/build/builtin"
 	"pagezero/internal/debugger"
+	"pagezero/internal/disk"
 	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
@@ -1527,8 +1528,19 @@ func startOptions(res *build.Result, mach machine.Profile) debugger.AutostartOpt
 	}
 	defer f.Close()
 	head := make([]byte, 64)
-	n, _ := io.ReadFull(f, head)
-	addr, ok := basic.SysAddressAt(head[:n], mach.BasicStart)
+	if _, isDisk := disk.FormatForPath(res.Output); isDisk {
+		// The program is the first PRG of the image, which is what the
+		// built-in machine starts.
+		_, prg, err := disk.ReadProgram(res.Output)
+		if err != nil {
+			return debugger.AutostartOptions{}
+		}
+		head = prg
+	} else {
+		n, _ := io.ReadFull(f, head)
+		head = head[:n]
+	}
+	addr, ok := basic.SysAddressAt(head, mach.BasicStart)
 	return debugger.AutostartOptions{StartAddr: addr, HasStartAddr: ok}
 }
 

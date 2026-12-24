@@ -13,6 +13,7 @@ import (
 	"gioui.org/io/key"
 
 	"pagezero/internal/c64emu"
+	"pagezero/internal/disk"
 	"pagezero/internal/emu"
 	"pagezero/internal/ide"
 	"pagezero/internal/vicerom"
@@ -231,6 +232,83 @@ func TestEmuStartProgram(t *testing.T) {
 	}
 	if !u.visible || !strings.Contains(h.s.status, "main.prg") {
 		t.Fatalf("panel %v, status %q", u.visible, h.s.status)
+	}
+}
+
+// A built disk image is mounted and its first PRG starts (a real KERNAL is
+// needed to get to READY; skipped without VICE). An image with no PRG is
+// only mounted and says so.
+func TestEmuStartDiskImage(t *testing.T) {
+	if _, err := exec.LookPath("x64sc"); err != nil {
+		t.Skip("no VICE (x64sc) on the PATH")
+	}
+	h := newHarness(t, "", nil)
+	h.frame()
+	dir := t.TempDir()
+	// LDA #$2A, STA $0400, JMP * at $C000, behind another PRG that is second.
+	w, err := disk.New(disk.Options{Name: "T", ID: "01"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add("MAIN", disk.PRG, []byte{0x00, 0xC0, 0xA9, 0x2A, 0x8D, 0x00, 0x04, 0x4C, 0x05, 0xC0}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add("OTHER", disk.PRG, []byte{0x00, 0xC1, 0x60}); err != nil {
+		t.Fatal(err)
+	}
+	img, err := w.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "game.d64")
+	if err := os.WriteFile(p, img, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.s.emuStartProgram(p)
+	t.Cleanup(h.s.emuShutdown)
+	u := &h.s.emu
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		h.frame()
+		if u.sess != nil {
+			got := make(chan uint16, 1)
+			u.sess.Do(func(m *c64emu.Machine) { got <- m.Registers().PC })
+			if pc := <-got; pc == 0xC005 {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the program did not start (note %q, status %q)", u.note, h.s.status)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if u.mountName != "game.d64" || !strings.Contains(h.s.status, "game.d64") {
+		t.Fatalf("mounted %q, status %q", u.mountName, h.s.status)
+	}
+}
+
+func TestEmuStartDiskImageWithoutProgram(t *testing.T) {
+	emuTestHooks(t, nil, &emuTestOut{})
+	h := newHarness(t, "", nil)
+	t.Cleanup(h.s.emuShutdown)
+	w, err := disk.New(disk.Options{Name: "T", ID: "01"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := w.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "empty.d64")
+	if err := os.WriteFile(p, img, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.s.emuStartProgram(p)
+	if want := h.s.tr.TF("emu_disk_built", map[string]any{"Name": "empty.d64"}); h.s.status != want {
+		t.Fatalf("status %q, want %q", h.s.status, want)
+	}
+	if h.s.emu.mountName != "empty.d64" {
+		t.Fatalf("mounted %q", h.s.emu.mountName)
 	}
 }
 

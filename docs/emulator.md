@@ -152,7 +152,11 @@ Stage 1 item 3 is in place.
   is visible and the machine runs.
 - Run target: `Build and Run in Built-in Emulator` builds like Run, mounts
   the output folder as drive 8, resets the machine and autostarts the PRG.
-  A disk image output is mounted; cartridges and tapes are refused.
+  A disk image output (D64, D71, D81) is mounted as drive 8 and its first
+  PRG is loaded as LOAD"name",8,1 loads it and started with RUN or SYS like
+  a PRG output (`disk.Image.FirstProgram`; the project model has no start
+  file, so the first PRG of the directory is the one). An image with no PRG
+  is only mounted. Cartridges and tapes are refused.
   `[emulator] run_target = "builtin"` makes Run do the same for C64
   projects, and Debug too where the built-in debugger can (see below).
 
