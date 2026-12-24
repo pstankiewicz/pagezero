@@ -251,6 +251,9 @@ func (s *state) emuCmdState(c ide.Command) (on bool, why string, ok bool) {
 	case ide.CmdEmuMountFolder:
 		return s.wsLoaded && s.ws.Project != nil, whyProject, true
 	case ide.CmdRunBuiltin:
+		if s.builtinDebugging() {
+			return false, whyGeneric, true
+		}
 		return s.wsLoaded && s.ws.Project != nil, whyProject, true
 	case ide.CmdDebugBuiltin:
 		return s.wsLoaded && s.ws.Project != nil && !s.dbgStatus.Active, whyProject, true
@@ -268,6 +271,10 @@ func (s *state) emuReason(c ide.Command) string {
 	case ide.CmdDebugBuiltin:
 		if s.dbgStatus.Active {
 			return s.tr.T("why_debug_busy")
+		}
+	case ide.CmdRunBuiltin:
+		if s.builtinDebugging() {
+			return s.tr.T("why_emu_debugging")
 		}
 	}
 	return ""
@@ -726,6 +733,12 @@ func (s *state) emuRunBuiltin() {
 		s.status = s.tr.T("emu_c64_only")
 		return
 	}
+	if s.builtinDebugging() {
+		// A reset and an autostart under the held debugger would never
+		// run; the debug session owns the machine.
+		s.status = s.tr.T("emu_run_debugging")
+		return
+	}
 	u.runSeq = s.ctl.Status().Seq
 	u.runPending = true
 	s.startJob(jobBuild)
@@ -750,6 +763,10 @@ func (s *state) emuRunPoll() {
 
 // emuStartProgram starts a built file in the built-in emulator.
 func (s *state) emuStartProgram(path string) {
+	if s.builtinDebugging() {
+		s.status = s.tr.T("emu_run_debugging")
+		return
+	}
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".prg":
 	case ".d64", ".d71", ".d81":
