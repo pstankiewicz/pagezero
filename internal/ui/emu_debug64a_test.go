@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gioui.org/io/key"
@@ -162,4 +163,29 @@ func TestEmuJoystickReleasedWithIDEModifier(t *testing.T) {
 	if u.joy != 0 {
 		t.Fatalf("the joystick stays at %02x", u.joy)
 	}
+}
+
+// R64A-P4: the program and disk image files are read off the UI goroutine:
+// the call returns at once with "Reading ..." in the status line, and the
+// file is used when the read is back.
+func TestEmuFilesReadOffTheUIThread(t *testing.T) {
+	emuTestHooks(t, nil, &emuTestOut{})
+	h := newHarness(t, "", nil)
+	t.Cleanup(h.s.emuShutdown)
+	dir := t.TempDir()
+	prg := filepath.Join(dir, "main.prg")
+	if err := os.WriteFile(prg, []byte{0x00, 0xC0, 0x60}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.s.emuStartProgram(prg)
+	if want := h.s.tr.TF("emu_reading", map[string]any{"Name": "main.prg"}); h.s.status != want {
+		t.Fatalf("status %q, want %q", h.s.status, want)
+	}
+	if h.s.emu.mountName != "" {
+		t.Fatal("the program was used before it was read")
+	}
+	h.waitFor("the program started", func() bool { return h.s.emu.mountName == "main.prg" })
+	// A missing image says so once its read is back.
+	h.s.emuMountImageFile(filepath.Join(dir, "gone.d64"))
+	h.waitFor("the error", func() bool { return strings.Contains(h.s.status, "gone.d64") && h.s.status != h.s.tr.TF("emu_reading", map[string]any{"Name": "gone.d64"}) })
 }

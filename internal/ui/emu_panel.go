@@ -55,6 +55,11 @@ type emuUI struct {
 	ready chan emuReady
 	// then runs once the session exists (an autostart, a mount).
 	then []func(*emu.Session)
+	// reads brings a program or disk image file read on a goroutine back
+	// to the UI goroutine (emuReadFile); readSeq is the newest request,
+	// an older one that ends later is dropped.
+	reads   chan func()
+	readSeq uint64
 
 	img   *image.RGBA
 	seq   uint64
@@ -408,6 +413,14 @@ func (s *state) emuRunThen() {
 // the background and follows a build for the built-in run target.
 func (s *state) emuFrame() {
 	u := &s.emu
+	for done := false; !done && u.reads != nil; {
+		select {
+		case f := <-u.reads:
+			f()
+		default:
+			done = true
+		}
+	}
 	if u.ready != nil {
 		select {
 		case r := <-u.ready:
@@ -646,15 +659,65 @@ func (s *state) emuMountDisk() {
 // with its error table).
 const emuMaxImage = 1 << 20
 
-func (s *state) emuMountImageFile(p string) {
+// emuFileData is a program or disk image file read off the UI goroutine.
+type emuFileData struct {
+	img, name, prg []byte
+	err            error
+}
+
+// emuReadFile reads a file on a goroutine (a slow share or a sleeping disk
+// must not stall the window, UX 3.2) and runs done with it on the UI
+// goroutine; the status line says what is being read meanwhile. A newer
+// request makes an older one that is still reading void.
+func (s *state) emuReadFile(path string, read func() emuFileData, done func(emuFileData)) {
+	u := &s.emu
+	if u.reads == nil {
+		u.reads = make(chan func(), 4)
+	}
+	u.readSeq++
+	seq, ch, wake := u.readSeq, u.reads, s.wake
+	s.status = s.tr.TF("emu_reading", map[string]any{"Name": filepath.Base(path)})
+	go func() {
+		var r emuFileData
+		func() {
+			defer func() {
+				if p := recover(); p != nil {
+					r = emuFileData{err: errors.New("the file could not be read")}
+				}
+			}()
+			r = read()
+		}()
+		ch <- func() {
+			if seq == s.emu.readSeq {
+				done(r)
+			}
+		}
+		wake()
+	}()
+}
+
+// emuReadImage reads and checks a disk image file (off the UI goroutine).
+func emuReadImage(p string) emuFileData {
 	data, err := fsutil.ReadCapped(p, emuMaxImage)
 	if err == nil {
 		_, err = disk.Open(data)
 	}
-	if err != nil {
-		s.status = s.tr.TF("emu_mount_failed", map[string]any{"Name": filepath.Base(p), "Detail": s.osErrText(err)})
+	return emuFileData{img: data, err: err}
+}
+
+func (s *state) emuMountImageFile(p string) {
+	s.emuReadFile(p, func() emuFileData { return emuReadImage(p) }, func(r emuFileData) {
+		s.emuMountImageData(p, r)
+	})
+}
+
+// emuMountImageData mounts a disk image read by emuReadImage.
+func (s *state) emuMountImageData(p string, r emuFileData) {
+	if r.err != nil {
+		s.status = s.tr.TF("emu_mount_failed", map[string]any{"Name": filepath.Base(p), "Detail": s.osErrText(r.err)})
 		return
 	}
+	data := r.img
 	name := filepath.Base(p)
 	s.emuStart(func(sess *emu.Session) {
 		sess.Do(func(m *c64emu.Machine) { _ = m.Drive().MountImageFile(p, data) })
@@ -787,7 +850,19 @@ func (s *state) emuStartProgram(path string) {
 		s.status = s.tr.TF("emu_not_supported", map[string]any{"Name": filepath.Base(path)})
 		return
 	}
-	prg, err := fsutil.ReadCapped(path, 0x10002)
+	s.emuReadFile(path, func() emuFileData {
+		prg, err := fsutil.ReadCapped(path, 0x10002)
+		return emuFileData{prg: prg, err: err}
+	}, func(r emuFileData) { s.emuRunPRG(path, r) })
+}
+
+// emuRunPRG starts a PRG read by emuStartProgram.
+func (s *state) emuRunPRG(path string, r emuFileData) {
+	if s.builtinDebugging() {
+		s.status = s.tr.T("emu_run_debugging")
+		return
+	}
+	prg, err := r.prg, r.err
 	if err != nil {
 		s.status = s.tr.TF("emu_mount_failed", map[string]any{"Name": filepath.Base(path), "Detail": s.osErrText(err)})
 		return
@@ -831,10 +906,29 @@ func (s *state) emuSetSID(v string) {
 // like LOAD"name",8,1 and RUN or SYS do. An image without a PRG is only
 // mounted.
 func (s *state) emuStartDisk(path string) {
+	s.emuReadFile(path, func() emuFileData {
+		img, cbm, prg, err := disk.ReadFirstProgram(path)
+		if errors.Is(err, disk.ErrNoProgram) {
+			r := emuReadImage(path)
+			if r.err == nil {
+				r.err = disk.ErrNoProgram // mounted only
+			}
+			return r
+		}
+		return emuFileData{img: img, name: cbm, prg: prg, err: err}
+	}, func(r emuFileData) { s.emuRunDisk(path, r) })
+}
+
+// emuRunDisk mounts and starts a disk image read by emuStartDisk.
+func (s *state) emuRunDisk(path string, r emuFileData) {
+	if s.builtinDebugging() {
+		s.status = s.tr.T("emu_run_debugging")
+		return
+	}
 	name := filepath.Base(path)
-	img, cbm, prg, err := disk.ReadFirstProgram(path)
-	if errors.Is(err, disk.ErrNoProgram) {
-		s.emuMountImageFile(path)
+	img, cbm, prg, err := r.img, r.name, r.prg, r.err
+	if errors.Is(err, disk.ErrNoProgram) && img != nil {
+		s.emuMountImageData(path, emuFileData{img: img})
 		s.status = s.tr.TF("emu_disk_built", map[string]any{"Name": name})
 		return
 	}
