@@ -250,8 +250,25 @@ func (s *state) groupPanel(g dockGroup) dockTab {
 // selectGroup shows a group with the panel it showed last.
 func (s *state) selectGroup(g dockGroup) { s.selectTab(s.groupPanel(g)) }
 
+// ensureIdleDock makes a dock when none exists (no session, no kept
+// results): the Debug menu's Panels open panels without a session, and each
+// shows its empty state with the button that starts one.
+func (s *state) ensureIdleDock() {
+	if s.dbg != nil {
+		return
+	}
+	d := newDebugUI()
+	d.retained, d.idle = true, true
+	d.tab = s.groupPanel(grpCPU)
+	if s.view != nil {
+		d.hg.apply(*s.view)
+	}
+	s.dbg = d
+}
+
 // showPanel is a panel command: it shows the dock and the panel.
 func (s *state) showPanel(t dockTab) {
+	s.ensureIdleDock()
 	if s.dbg == nil {
 		return
 	}
@@ -292,6 +309,7 @@ func (s *state) registerPanelCommands() {
 
 // showGroup is a group command: it shows the dock and the group's panel.
 func (s *state) showGroup(g dockGroup) {
+	s.ensureIdleDock()
 	if s.dbg == nil || !s.groupOn(g) {
 		return
 	}
@@ -331,9 +349,9 @@ func (s *state) panelCmdEnabled(c ide.Command) (enabled, ok bool) {
 		return false, false
 	}
 	if t == tabRegs {
-		return s.dbg != nil, true // the registers are always somewhere in the dock
+		return true, true // the registers are always somewhere in the dock
 	}
-	return s.dbg != nil && s.tabAvailable(t), true
+	return s.tabAvailable(t), true
 }
 
 // rememberPanel records the panel shown as its group's last one; the

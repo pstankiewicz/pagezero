@@ -80,7 +80,11 @@ type debugUI struct {
 	// retained: the debug session has ended and the dock only keeps the
 	// profiler tabs with the last results.
 	retained bool
-	tab      dockTab
+	// idle: the user opened a panel from the Debug menu with no session; the
+	// dock shows the panel's "needs a debug session" state and stays until a
+	// session starts or the user hides it.
+	idle bool
+	tab  dockTab
 
 	gen   uint64 // Gen of the status last seen
 	state int    // debugger state last seen

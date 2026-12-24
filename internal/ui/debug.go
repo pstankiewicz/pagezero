@@ -244,7 +244,7 @@ func (s *state) pollDebug() {
 		s.inlineEnd()
 		if s.dbg != nil {
 			s.clearExec()
-			if !s.keep.any() {
+			if !s.keep.any() && !s.dbg.idle {
 				s.captureView()
 				s.dbg = nil
 			} else if !s.dbg.retained {
