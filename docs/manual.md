@@ -3673,7 +3673,8 @@ The one exception is the menu bar on a Mac, which is the system's.
 - Syntax colouring for BASIC V2 and dialects, structured BASIC, assembler and
   Prog8. C is coloured too, and its meaning comes from clangd.
 - **Hover** (rest the pointer on a word): for assembler, an opcode with its
-  addressing modes, cycles and flags; a number in hex, decimal and binary with
+  addressing modes, cycles and flags, and the row of the mode the operand on
+  that line uses is marked with `>`; a number in hex, decimal and binary with
   the C64 memory at that address; for BASIC the keyword with its token,
   control codes and variables. **Completion** for assembler, BASIC and
   structured BASIC, and clangd for C; assembler and structured BASIC

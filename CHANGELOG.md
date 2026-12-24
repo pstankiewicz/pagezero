@@ -23,6 +23,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Editor: the hover on an instruction marks the row of the addressing mode its operand uses (zero page or absolute from the gutter's size or the value), with the opcode, bytes and cycles of that row.
 - Debug > Panels without a debug session: the empty dock it opens now closes by itself when the keyboard leaves it or on Escape, and the keyboard goes back to the editor; a session dock and kept profiler results are not closed.
 
 ### Fixed
