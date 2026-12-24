@@ -1140,13 +1140,25 @@ func newWindow(win *callbacks, options []Option) {
 		window := C.gio_createWindow(w.view, C.CGFloat(cnf.Size.X), C.CGFloat(cnf.Size.Y))
 		// Release our reference now that the NSWindow has it.
 		C.CFRelease(w.view)
+		if cnf.positioned {
+			// Before Configure, so a maximised or full screen window
+			// opens on the screen of its position (PageZero patch).
+			setTopLeft(window, cnf.position)
+		}
 		w.Configure(options)
-		if nextTopLeft.x == 0 && nextTopLeft.y == 0 {
-			// cascadeTopLeftFromPoint treats (0, 0) as a no-op,
-			// and just returns the offset we need for the first window.
+		if cnf.positioned {
+			if cnf.Mode == Windowed {
+				// setContentSize keeps the bottom edge in place.
+				setTopLeft(window, cnf.position)
+			}
+		} else {
+			if nextTopLeft.x == 0 && nextTopLeft.y == 0 {
+				// cascadeTopLeftFromPoint treats (0, 0) as a no-op,
+				// and just returns the offset we need for the first window.
+				nextTopLeft = C.cascadeTopLeftFromPoint(window, nextTopLeft)
+			}
 			nextTopLeft = C.cascadeTopLeftFromPoint(window, nextTopLeft)
 		}
-		nextTopLeft = C.cascadeTopLeftFromPoint(window, nextTopLeft)
 		C.makeFirstResponder(window, w.view)
 		// makeKeyAndOrderFront assumes ownership of our window reference.
 		C.makeKeyAndOrderFront(window)

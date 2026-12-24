@@ -1,20 +1,28 @@
 package ui
 
 import (
+	"image"
+
 	"gioui.org/app"
 
 	"pagezero/internal/ide"
 )
 
-// winState follows the size and the mode of the IDE window, so the next
-// start opens it the same way (R65E-R1). Gio has no API for the window's
-// position or the screens, so only the size and the mode are kept.
+// winState follows the size, the mode and the position of the IDE window,
+// so the next start opens it the same way (R65E-R1). The position comes
+// from PageZero's Gio patch (third_party/gioui.org/PAGEZERO.md); Wayland has
+// none, so there only the size and the mode are kept.
 type winState struct {
 	w, h    int // the windowed size in dp; 0 until known
 	mode    app.WindowMode
 	known   bool
 	pxPerDp float32 // the scale of the last frame
-	bench   bool    // a bench run keeps the fixed size
+	bench   bool    // a bench run keeps the fixed size and position
+
+	// frame and area are the outer frame of the windowed window and the
+	// work area of its screen, in screen coordinates; placed once known.
+	frame, area image.Rectangle
+	placed      bool
 }
 
 // windowSeen takes in a configuration of the window. The size is kept only
@@ -33,6 +41,16 @@ func (s *state) windowSeen(c app.Config, pxPerDp float32) {
 	s.win.h = int(float32(c.Size.Y)/pxPerDp + 0.5)
 }
 
+// windowPlaced takes in where the window is (app.Window.Placement). Like the
+// size, the frame is kept only while the window is windowed, so a maximised
+// window remembers the rectangle it goes back to.
+func (s *state) windowPlaced(p app.Placement, ok bool) {
+	if s.win.bench || !ok || s.win.mode != app.Windowed || p.Frame.Empty() {
+		return
+	}
+	s.win.frame, s.win.area, s.win.placed = p.Frame, p.WorkArea, true
+}
+
 // windowStore puts what windowSeen learnt into the session (saveSession
 // calls it before writing).
 func (s *state) windowStore() {
@@ -40,8 +58,15 @@ func (s *state) windowStore() {
 		return
 	}
 	ws := &ide.WindowState{W: s.win.w, H: s.win.h}
-	if old := s.sess.Window; ws.W == 0 && old != nil {
+	old := s.sess.Window
+	if ws.W == 0 && old != nil {
 		ws.W, ws.H = old.W, old.H // opened maximised and never windowed
+	}
+	if s.win.placed {
+		ws.Frame, ws.WorkArea = ide.NewScreenRect(s.win.frame), ide.NewScreenRect(s.win.area)
+	} else if old != nil {
+		// Never windowed, or no positions (Wayland): the last known place.
+		ws.Frame, ws.WorkArea = old.Frame, old.WorkArea
 	}
 	switch s.win.mode {
 	case app.Maximized:
@@ -68,4 +93,24 @@ func (s *state) windowRestore() (w, h int, mode app.WindowMode) {
 		mode = app.Fullscreen
 	}
 	return w, h, mode
+}
+
+// windowPosition is where to open the window: the saved frame's top-left
+// corner moved onto a work area of the screens now, or false to leave it to
+// the system. workAreas is called only when there is a frame to check.
+func (s *state) windowPosition(workAreas func() []image.Rectangle) (image.Point, bool) {
+	if s.win.bench || s.sess == nil || s.sess.Window == nil || s.sess.Window.Frame == nil {
+		return image.Point{}, false
+	}
+	return ide.PlaceWindow(s.sess.Window, workAreas())
+}
+
+// windowRead asks the window where it is. Gio has no event for a move, so
+// it is asked on every configuration change (focus too) and when the window
+// is closing. Not in bench runs.
+func (s *state) windowRead(w *app.Window) {
+	if s.win.bench {
+		return
+	}
+	s.windowPlaced(w.Placement())
 }
