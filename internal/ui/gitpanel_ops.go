@@ -86,36 +86,3 @@ func (s *state) gitCheckoutTag(t gitrepo.Tag) {
 		}},
 		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 }
-
-// The buttons under the lists act on the selected row.
-
-func (s *state) gitRenameSelected() {
-	if gp := &s.gp; gp.bsel < len(gp.branches) {
-		s.gitRenameBranch(gp.branches[gp.bsel])
-	}
-}
-
-func (s *state) gitBranchFromSelected() {
-	gp := &s.gp
-	if gp.bsel >= len(gp.branches) {
-		return
-	}
-	b := gp.branches[gp.bsel]
-	kind := gitrepo.StartBranch
-	if b.Remote {
-		kind = gitrepo.StartRemote
-	}
-	s.gitBranchFrom(kind, b.Name)
-}
-
-func (s *state) gitCheckoutSelectedTag() {
-	if gp := &s.gp; gp.tsel < len(gp.tags) {
-		s.gitCheckoutTag(gp.tags[gp.tsel])
-	}
-}
-
-func (s *state) gitBranchFromSelectedTag() {
-	if gp := &s.gp; gp.tsel < len(gp.tags) {
-		s.gitBranchFrom(gitrepo.StartTag, gp.tags[gp.tsel].Name)
-	}
-}
