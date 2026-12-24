@@ -6,8 +6,10 @@ import (
 	"image"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -62,6 +64,8 @@ type emuUI struct {
 	held    map[key.Name][]emuPos // host keys down and the matrix keys they hold
 	count   [8][8]int8            // how many host keys hold each matrix key
 	note    string
+	// symTest forces the symbolic keyboard mapping in tests.
+	symTest bool
 
 	// The run target: a build for the built-in emulator is waited for.
 	runPending bool
@@ -884,24 +888,58 @@ func (s *state) emuKey(e key.Event) bool {
 	if !ok {
 		return false
 	}
+	if s.emuSymbolic() {
+		if emuTextKey(e.Name) {
+			// The character comes as text (emuText); only C= with a key is
+			// positional, as the text of a chord with C= is not a character.
+			if e.State == key.Press && e.Modifiers&emuKeyMods&^key.ModShift != 0 {
+				if _, down := u.held[e.Name]; !down {
+					u.held[e.Name] = ps
+					s.emuHold(ps)
+				}
+			} else if e.State == key.Release {
+				s.emuLetGo(e.Name)
+			}
+			return true
+		}
+		if e.Name == key.NameShift {
+			return true // the typed character says if the C64 gets SHIFT
+		}
+		if e.State == key.Press && e.Modifiers.Contain(key.ModShift) && !slices.Contains(ps, emuShift) {
+			ps = append([]emuPos{emuShift}, ps...)
+		}
+	}
 	if e.State == key.Press {
 		if _, down := u.held[e.Name]; down {
 			return true // the system repeats a held key
 		}
 		u.held[e.Name] = ps
-		for _, p := range ps {
-			u.count[p.row][p.col]++
-			if u.count[p.row][p.col] == 1 && u.sess != nil {
-				u.sess.Key(int(p.row), int(p.col), true)
-			}
+		s.emuHold(ps)
+		return true
+	}
+	s.emuLetGo(e.Name)
+	return true
+}
+
+// emuHold presses the matrix keys of a host key.
+func (s *state) emuHold(ps []emuPos) {
+	u := &s.emu
+	for _, p := range ps {
+		u.count[p.row][p.col]++
+		if u.count[p.row][p.col] == 1 && u.sess != nil {
+			u.sess.Key(int(p.row), int(p.col), true)
 		}
-		return true
 	}
-	ps, down := u.held[e.Name]
+}
+
+// emuLetGo releases the matrix keys a host key held.
+func (s *state) emuLetGo(n key.Name) {
+	u := &s.emu
+	ps, down := u.held[n]
 	if !down {
-		return true
+		return
 	}
-	delete(u.held, e.Name)
+	delete(u.held, n)
 	for _, p := range ps {
 		if u.count[p.row][p.col] > 0 {
 			u.count[p.row][p.col]--
@@ -910,7 +948,38 @@ func (s *state) emuKey(e key.Event) bool {
 			}
 		}
 	}
-	return true
+}
+
+// emuSymbolic says the keyboard mapping is the symbolic one.
+func (s *state) emuSymbolic() bool {
+	return s.emu.symTest || s.userSettings().Emulator.SymbolicKeys()
+}
+
+// emuTextKey says a host key name is a character key (a letter, a digit or a
+// sign), the keys the symbolic mapping takes from the typed text. Space is
+// held like a key, as it is the joystick's fire button too.
+func emuTextKey(n key.Name) bool {
+	r, size := utf8.DecodeRuneInString(string(n))
+	return size == len(n) && r != utf8.RuneError && r > ' ' && r < 0x7F
+}
+
+// emuText is text typed on the focused screen in the symbolic mapping: each
+// character the C64 has a key for is queued as a tap of that key (with SHIFT
+// when the C64 has the character shifted); the others (a Polish letter, a
+// control character, a space, which is a key) are dropped.
+func (s *state) emuText(text string) {
+	u := &s.emu
+	if u.sess == nil || !s.emuSymbolic() || u.count[7][5] != 0 {
+		return
+	}
+	for _, r := range text {
+		if r == ' ' {
+			continue
+		}
+		if chord, ok := c64emu.SymbolicKeys(r); ok {
+			u.sess.Tap(chord)
+		}
+	}
 }
 
 // emuLeave is the key that releases the keyboard from the screen. Ctrl+Alt
@@ -978,6 +1047,8 @@ func (s *state) emuHandle(gtx layout.Context) {
 			gtx.Execute(op.InvalidateCmd{})
 		case key.Event:
 			s.emuKey(e)
+		case key.EditEvent:
+			s.emuText(e.Text)
 		case pointer.Event:
 			s.emuPointer(gtx, e)
 		}

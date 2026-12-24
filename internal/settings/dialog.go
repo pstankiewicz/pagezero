@@ -238,6 +238,17 @@ func SetEmulatorRunTarget(path, target string) error {
 	})
 }
 
+// SetEmulatorKeyboard writes "keyboard" ("positional" or "symbolic") in
+// [emulator].
+func SetEmulatorKeyboard(path, mode string) error {
+	if mode != KeyboardPositional && mode != KeyboardSymbolic {
+		return fmt.Errorf("settings: emulator.keyboard %q must be \"positional\" or \"symbolic\"", mode)
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "emulator", "keyboard", tomlString(mode)), nil
+	})
+}
+
 // SetEmulatorROM writes one of "kernal_rom", "basic_rom" and "char_rom" in
 // [emulator]; an empty file means the ROM of the VICE installation.
 func SetEmulatorROM(path, key, file string) error {

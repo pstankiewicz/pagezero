@@ -155,6 +155,20 @@ Stage 1 item 3 is in place.
   A disk image output is mounted; cartridges and tapes are refused.
   `[emulator] run_target = "builtin"` makes Run do the same for C64
   projects, and Debug too where the built-in debugger can (see below).
+- Keyboard: `[emulator] keyboard` is `"positional"` (the default: the key in
+  the same place as on a US keyboard) or `"symbolic"` (settings dialog,
+  Built-in emulator: Keyboard mapping). Symbolic types the character the
+  host key produces, taken from Gio's text events, so a Polish or German
+  layout works: `c64emu.SymbolicKeys(r)` gives the matrix keys of a
+  character (`"` is SHIFT+2, `:` `;` `=` `+` `-` `*` `@` have no SHIFT
+  whichever Shift the host needed, the backslash, bar, tilde, braces,
+  backtick and non-ASCII letters have no C64 key and are dropped). The keys are queued in `Session.Tap` and worked off
+  on the session goroutine: each chord is down for 2 frames (the KERNAL
+  scans once a frame) and up for 1, so nothing is lost or doubled, up to 64
+  waiting. The host Shift does not press SHIFT in this mode; the special
+  keys (Return, Backspace, Home, cursor keys, F1 to F8, Esc, Tab, Space,
+  Page Up) stay positional, and a host Shift adds SHIFT to them (Shift+Home
+  is CLR). C= with a character key is positional too (C=+1 swaps the colour).
 
 Measured on an M2 (`PAGEZERO_EMU_CPU=1 go test -run CPU ./internal/emu`):
 the booted BASIC running a POKE loop at 100 % speed with reSIDfp takes about

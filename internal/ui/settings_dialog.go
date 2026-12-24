@@ -73,6 +73,7 @@ const (
 	setUltClear // removes the password from the keychain
 	setUltTest
 	setRunTarget // VICE or the built-in emulator
+	setKeyboard  // positional or symbolic keys of the built-in emulator
 	setKernalROM // the ROM files of the built-in emulator
 	setBasicROM
 	setCharROM
@@ -170,7 +171,7 @@ func settingsRows() []setRow {
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_run"), r(setRunTarget), r(setReuse), r(setFastGuest),
 		h("settings_cat_vice"), r(setVideo), r(setWarp), r(setSound), r(setRememberWin), r(setConfirmExit),
-		h("settings_cat_builtin"), r(setKernalROM), r(setBasicROM), r(setCharROM),
+		h("settings_cat_builtin"), r(setKeyboard), r(setKernalROM), r(setBasicROM), r(setCharROM),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setRewind), r(setLivePreview), r(setApplySave),
 		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
 		r(setUltHost), r(setUltPassword), r(setUltClear), r(setUltTimeout), r(setUltTest),
@@ -533,7 +534,7 @@ func (s *state) settingsToggle(i int) {
 	var write func() error
 	if !st.loaded && st.rows[i].kind != setLang && st.rows[i].kind != setTheme && st.rows[i].kind != setMotion {
 		switch st.rows[i].kind {
-		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin, setRunTarget:
+		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin, setRunTarget, setKeyboard:
 			st.note = s.tr.T("settings_loading")
 			return // the file has not been read yet
 		}
@@ -646,6 +647,13 @@ func (s *state) settingsToggle(i int) {
 		}
 		patch = func(x *settings.Settings) { x.Emulator.RunTarget = v }
 		write = func() error { return settings.SetEmulatorRunTarget(path, v) }
+	case setKeyboard:
+		v := settings.KeyboardSymbolic
+		if st.set.Emulator.SymbolicKeys() {
+			v = settings.KeyboardPositional
+		}
+		patch = func(x *settings.Settings) { x.Emulator.Keyboard = v }
+		write = func() error { return settings.SetEmulatorKeyboard(path, v) }
 	case setRememberWin:
 		v := !st.set.Emulator.RememberWindow
 		patch = func(x *settings.Settings) { x.Emulator.RememberWindow = v }
@@ -765,6 +773,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_reuse")
 	case setRememberWin:
 		return s.tr.T("settings_remember_window")
+	case setKeyboard:
+		return s.tr.T("settings_keyboard")
 	case setRunTarget:
 		return s.tr.T("settings_run_target")
 	case setKernalROM:
@@ -855,6 +865,8 @@ func (s *state) settingsDesc(r setRow) string {
 		return s.tr.T("settings_desc_reuse")
 	case setRememberWin:
 		return s.tr.T("settings_desc_remember_window")
+	case setKeyboard:
+		return s.tr.T("settings_desc_keyboard")
 	case setRunTarget:
 		return s.tr.T("settings_desc_run_target")
 	case setKernalROM, setBasicROM, setCharROM:
@@ -995,6 +1007,11 @@ func (s *state) settingsValue(r setRow) string {
 			return s.tr.T("settings_run_target_builtin")
 		}
 		return s.tr.T("settings_run_target_vice")
+	case setKeyboard:
+		if st.set.Emulator.SymbolicKeys() {
+			return s.tr.T("settings_keyboard_symbolic")
+		}
+		return s.tr.T("settings_keyboard_positional")
 	case setKernalROM:
 		return s.emuROMValue(st.set.Emulator.KernalROM)
 	case setBasicROM:
