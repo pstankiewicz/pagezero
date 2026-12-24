@@ -187,5 +187,7 @@ func TestEmuFilesReadOffTheUIThread(t *testing.T) {
 	h.waitFor("the program started", func() bool { return h.s.emu.mountName == "main.prg" })
 	// A missing image says so once its read is back.
 	h.s.emuMountImageFile(filepath.Join(dir, "gone.d64"))
-	h.waitFor("the error", func() bool { return strings.Contains(h.s.status, "gone.d64") && h.s.status != h.s.tr.TF("emu_reading", map[string]any{"Name": "gone.d64"}) })
+	h.waitFor("the error", func() bool {
+		return strings.Contains(h.s.status, "gone.d64") && h.s.status != h.s.tr.TF("emu_reading", map[string]any{"Name": "gone.d64"})
+	})
 }
