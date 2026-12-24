@@ -20,15 +20,20 @@ func RemotePath(name string) (string, error) {
 	}
 	var b strings.Builder
 	lossy := false
-	for _, r := range fsutil.FoldASCII(base) {
+	folded := fsutil.FoldASCII(base)
+	if folded != base {
+		lossy = true // a diacritic was dropped: "żółw" must not meet "zolw"
+	}
+	for _, r := range folded {
 		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
+		case r >= 'A' && r <= 'Z':
+			b.WriteRune(r)
+			lossy = true // the card folds the case: "Game" must not meet "game"
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
 			b.WriteRune(r)
 		default:
-			b.WriteByte('_')
-			if r >= 0x80 {
-				lossy = true // a letter with no ASCII form
-			}
+			b.WriteByte('_') // "a b" must not meet "a_b"
+			lossy = true
 		}
 	}
 	s := strings.Trim(b.String(), ".")
