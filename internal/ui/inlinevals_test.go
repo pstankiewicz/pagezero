@@ -111,11 +111,20 @@ func TestInlineValuesShowAndMarkChanges(t *testing.T) {
 
 func TestInlineValuesToggleAndDisabledReason(t *testing.T) {
 	r := newInlineRig(t)
-	if on, why := r.s.cmdState(ide.CmdInlineValues); on || why == "" {
+	if on, why := r.s.cmdState(ide.CmdInlineValues); !on {
 		t.Fatalf("without a session: on %v, why %q", on, why)
 	}
 	if !r.s.inlineVals {
 		t.Fatal("not on by default")
+	}
+	// A setting: toggling without a session flips it and the menu check.
+	r.s.disp.Do(ide.CmdInlineValues)
+	if r.s.inlineVals || r.s.itemChecked(menuItem{cmd: ide.CmdInlineValues}) {
+		t.Fatal("not off without a session")
+	}
+	r.s.disp.Do(ide.CmdInlineValues)
+	if !r.s.inlineVals || !r.s.itemChecked(menuItem{cmd: ide.CmdInlineValues}) {
+		t.Fatal("not on again without a session")
 	}
 	r.startDebugging()
 	if on, why := r.s.cmdState(ide.CmdInlineValues); !on {
@@ -140,8 +149,8 @@ func TestInlineValuesToggleAndDisabledReason(t *testing.T) {
 	if r.s.inl.segs != nil || r.s.inl.last != nil || r.s.inl.planOD != nil {
 		t.Fatalf("values after the session: %+v", r.s.inl)
 	}
-	if on, _ := r.s.cmdState(ide.CmdInlineValues); on {
-		t.Error("enabled without a session")
+	if on, _ := r.s.cmdState(ide.CmdInlineValues); !on {
+		t.Error("disabled without a session")
 	}
 }
 
