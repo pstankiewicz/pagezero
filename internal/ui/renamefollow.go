@@ -28,6 +28,10 @@ type pathHolder struct {
 // the new path and whether it moved.
 func (s *state) renameMovers(from, to string) (abs, rel func(string) (string, bool)) {
 	key := ide.PathKey(from)
+	// The keys ignore case where the file system does, and a letter's lower
+	// case may have another byte length (İ, i), so the rest of a matching
+	// path is cut after as many elements as from has, never by its bytes.
+	fromElems := strings.Count(filepath.Clean(from), string(filepath.Separator)) + 1
 	abs = func(p string) (string, bool) {
 		if p == "" {
 			return "", false
@@ -37,7 +41,7 @@ func (s *state) renameMovers(from, to string) (abs, rel func(string) (string, bo
 		case k == key:
 			return to, true
 		case strings.HasPrefix(k, key+string(filepath.Separator)):
-			return filepath.Join(to, p[len(from)+1:]), true
+			return filepath.Join(to, afterSeps(filepath.Clean(p), fromElems, filepath.Separator)), true
 		}
 		return "", false
 	}
@@ -65,13 +69,26 @@ func (s *state) renameMovers(from, to string) (abs, rel func(string) (string, bo
 				case k == kf:
 					return rt, true
 				case strings.HasPrefix(k, kf+"/"):
-					return rt + f[len(rf):], true
+					return rt + "/" + afterSeps(f, strings.Count(rf, "/")+1, '/'), true
 				}
 				return "", false
 			}
 		}
 	}
 	return abs, rel
+}
+
+// afterSeps returns the part of p after its n-th separator sep ("" when it
+// has fewer).
+func afterSeps(p string, n int, sep byte) string {
+	for i := 0; i < len(p); i++ {
+		if p[i] == sep {
+			if n--; n == 0 {
+				return p[i+1:]
+			}
+		}
+	}
+	return ""
 }
 
 // pathHolders lists everything that keeps a file path and must follow a

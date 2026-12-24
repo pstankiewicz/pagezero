@@ -50,6 +50,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Replace in Files no longer looks up every open tab's file on disk for each result file on the window's thread, which could freeze it for seconds with many tabs on a slow or network disk.
 - Renaming or moving an open file to another extension in the explorer (`notes.txt` to `notes.asm`) now switches its tab's language at once: highlighting, completion, hover and diagnostics follow, as after Save As. Before, the tab kept the old language until it was closed and opened again.
 - Explorer: when only some dragged entries could be moved, the error was overwritten at once by "Moved N items". The toast and the status line now say how many failed, the first of them and why.
+- Renaming a folder on macOS or Windows could cut the paths kept for files inside it (tabs, bookmarks, breakpoints) one byte off when a stored path spelled the folder in another case with a letter like İ. The paths are now cut by their elements.
 
 ## [1.8.0] - 2026-12-24
 

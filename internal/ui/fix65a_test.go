@@ -215,3 +215,26 @@ func TestPartialMoveKeepsTheFailure(t *testing.T) {
 		t.Fatalf("toast %+v", h.s.toasts.list)
 	}
 }
+
+// On a file system that ignores case, a stored path may spell the renamed
+// folder with letters whose lower case has another byte length (İ and i):
+// the rest of the path is cut by its elements, not by bytes.
+func TestRenameMoversCutByElements(t *testing.T) {
+	if ide.PathKey("A") == "A" {
+		t.Skip("the file system keeps case")
+	}
+	h := memProject(t, "en", map[string]string{"main.asm": "\tnop\n"}, "main.asm")
+	root := h.s.ws.Project.Root
+	for _, tc := range [][2]string{{"ix", "\u0130x"}, {"\u0130x", "ix"}} {
+		from, to := filepath.Join(root, tc[0]), filepath.Join(root, "new")
+		abs, rel := h.s.renameMovers(from, to)
+		got, ok := abs(filepath.Join(root, tc[1], "file.asm"))
+		if want := filepath.Join(to, "file.asm"); !ok || got != want {
+			t.Errorf("%q: abs %q %v, want %q", tc, got, ok, want)
+		}
+		got, ok = rel(tc[1] + "/sub/file.asm")
+		if !ok || got != "new/sub/file.asm" {
+			t.Errorf("%q: rel %q %v", tc, got, ok)
+		}
+	}
+}
