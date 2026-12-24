@@ -16,6 +16,7 @@ type item struct {
 	line     int
 	labels   []string
 	endsLine bool // nothing may follow it on its numbered line
+	alone    bool // #pack off: nothing comes before or after it on its line
 }
 
 type blockKind uint8
@@ -74,6 +75,8 @@ type compiler struct {
 	diags   []Diagnostic
 	units   []unit
 	total   int
+	noPack  bool // #pack off is in force while loading
+	alone   bool // the unit being compiled is under #pack off
 
 	lines    [][]tok // parallel to units; nil for asm
 	items    []item
@@ -139,7 +142,7 @@ func (c *compiler) newLabel() string {
 func (c *compiler) place(label string) { c.pending = append(c.pending, label) }
 
 func (c *compiler) emit(toks []tok, at tok, ends bool) {
-	c.items = append(c.items, item{toks: toks, file: at.file, line: at.line, labels: c.pending, endsLine: ends})
+	c.items = append(c.items, item{toks: toks, file: at.file, line: at.line, labels: c.pending, endsLine: ends, alone: c.alone})
 	c.pending = nil
 }
 
@@ -179,6 +182,7 @@ func stem(name string) string {
 func (c *compiler) lexUnits() {
 	c.lines = make([][]tok, len(c.units))
 	for ui, u := range c.units {
+		c.alone = u.alone
 		if u.asm != nil {
 			continue
 		}
@@ -347,6 +351,7 @@ func (c *compiler) compile() {
 	c.lexUnits()
 	c.collect()
 	for ui, u := range c.units {
+		c.alone = u.alone
 		if u.asm != nil {
 			c.asmUnit(u.asm)
 		} else {

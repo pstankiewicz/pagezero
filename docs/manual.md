@@ -1590,6 +1590,43 @@ The design, with the name mangling and the stack, is in
 `docs/basic-dialects.md`; the structured BASIC template has an example,
 `src/procs.sbas`, with its own build target.
 
+**How structured BASIC fills its numbered lines.** The compiler packs the
+statements of several source lines onto one numbered line, joined with `:`,
+as long as the line stays within the 80 characters the C64's screen editor
+takes when it is LISTed (a jump target is counted as five digits, whatever
+its number). The rules:
+
+- The statements written on one source line (`x = 1 : y = 2`) always stay
+  together.
+- A new numbered line starts at a label that is used (by `goto`, `gosub`,
+  `then`, `on ... goto`, `run`, `restore` or a `call`), and wherever a block
+  needs a jump target (the top of a loop, the line after an `if` block).
+- Nothing is packed after a line with `if` (the rest of a BASIC line belongs
+  to its THEN), nor after `goto`, `return`, `end`, `run`, `stop` or `rem`.
+- `data` is packed like any other statement: `data 1,2,3,6`, `data 4,5,9`
+  and `x = 1` on three source lines become
+  `20 data 1,2,3,6:data 4,5,9:x=1`. READ takes the items in the same order,
+  so the program does not change, only its listing. A `data` line with a
+  label (for `restore label`) starts a new line. The DATA lines of an `asm`
+  block each have a line of their own.
+- A single statement longer than that gets a line of its own anyway, and an
+  info note says its LIST length (it runs, but cannot be edited on the C64).
+
+`#pack off` on a line of its own stops the packing: from there every source
+line gets a numbered line of its own (several statements written on one
+source line still share it). `#pack on` packs again. The setting holds to the
+end of the file it is in: an `include`d file starts with the setting of the
+file that includes it, and a `#pack` inside it does not change the includer.
+A comment may follow (`#pack off ' one DATA per line`). Use it for type-in
+listings with checksummed DATA, where one DATA statement per line is the norm:
+
+    #pack off
+    data 169,0,141,32,208,96
+    data 162,0,189,0,4,157
+    #pack on
+
+A `#dialect` line must still come before every other line, `#pack` included.
+
 ### 7.5 Other external programs
 
 All of these are listed, with their state, in `Tools > Tools and Emulators…`

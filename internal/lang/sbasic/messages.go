@@ -89,6 +89,7 @@ var english = map[string]string{
 	"sb_case_value":      "CASE value, value TO value or IS < value",
 	"sb_select_value":    "SELECT CASE needs a value",
 	"sb_inc_outside":     "%s is outside the project folder",
+	"sb_pack_arg":        "#pack takes on or off",
 }
 
 // MessageKeys lists the keys of every message the compiler reports itself.
