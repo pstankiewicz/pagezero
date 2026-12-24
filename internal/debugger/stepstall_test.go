@@ -115,3 +115,31 @@ func TestDriveStepFromABreakpointMovesOn(t *testing.T) {
 		t.Fatalf("commands %v", cmds)
 	}
 }
+
+// Run Back is about the computer's timeline: a drive's points are not in the
+// scan and not in the checkpoint fallback (R66A-B3).
+func TestRunBackSkipsDriveBreakpoints(t *testing.T) {
+	drv := &fakeDrive{regs: Registers{PC: 0x0500}}
+	s, f, _ := attach(t, Options{Drive: drv})
+	f.mu.Lock()
+	f.res = map[string]int{"Drive8Type": 1541, "Drive8TrueEmulation": 1}
+	f.mu.Unlock()
+	ctx := ctxT(t, 10e9)
+	if _, err := s.AddBreakpoint(ctx, BreakpointSpec{Addr: 0x0500, Space: binmon.MemDrive8}); err != nil {
+		t.Fatal(err)
+	}
+	cpu, err := s.AddBreakpoint(ctx, BreakpointSpec{Addr: 0x0810})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A drive point is not in the scan.
+	ranges, ok := s.scanRanges(searchSpec{})
+	if !ok || len(ranges) != 1 || ranges[0] != [2]uint16{0x0810, 0x0810} {
+		t.Fatalf("ranges %v %v", ranges, ok)
+	}
+	nums := s.userCheckpointNums()
+	want := f.cpAt(0x0810)
+	if len(nums) != 1 || len(want) != 1 || nums[0] != want[0] || cpu.ID == 0 {
+		t.Fatalf("checkpoints %v, want %v", nums, want)
+	}
+}
