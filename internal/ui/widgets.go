@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"strings"
 
 	"gioui.org/f32"
 	"gioui.org/font"
@@ -101,6 +102,7 @@ type textKey struct {
 // textW measures a text on one line, in pixels. Results are cached: a menu
 // bar and a tree measure the same strings every frame.
 func (s *state) textW(gtx layout.Context, txt string, size unit.Sp) int {
+	txt = printable(txt)
 	k := textKey{txt, size, gtx.Metric.PxPerSp, false}
 	if w, ok := s.wcache[k]; ok {
 		return w
@@ -118,6 +120,7 @@ func (s *state) textW(gtx layout.Context, txt string, size unit.Sp) int {
 // pixels wide, so a long text is wider than its length times the dock's
 // character width.
 func (s *state) monoW(gtx layout.Context, txt string, size unit.Sp) int {
+	txt = printable(txt)
 	k := textKey{txt, size, gtx.Metric.PxPerSp, true}
 	if w, ok := s.wcache[k]; ok {
 		return w
@@ -180,9 +183,16 @@ var textPosSpy func(string, image.Point)
 // fit, so Gio would cut it with an ellipsis.
 var textClipSpy func(string)
 
+// drawDialogTitle draws the title of a dialog: one size, bold, in the text
+// colour, so every window of the app names itself the same way.
+func (s *state) drawDialogTitle(gtx layout.Context, p image.Point, txt string, maxW int) {
+	s.drawRunFont(gtx, p, txt, unit.Sp(14), tok().Text, maxW, font.Font{Typeface: s.th.Face, Weight: font.Bold})
+}
+
 // drawText draws one line of text with its top left at p, clipped to maxW
 // pixels wide (the whole text when maxW <= 0). It returns the width drawn.
 func (s *state) drawText(gtx layout.Context, p image.Point, txt string, size unit.Sp, c color.NRGBA, maxW int) int {
+	txt = printable(txt)
 	if txt == "" {
 		return 0
 	}
@@ -384,4 +394,37 @@ func (s *state) activeSplitter() *splitter {
 		}
 	}
 	return nil
+}
+
+// shownTabWidth is how many spaces a tab in a line of source shown in a list
+// (a result row, a hover) takes.
+const shownTabWidth = 4
+
+// printable makes a line of source fit for drawing in the shell font, which has
+// no glyph for control characters: a tab becomes shownTabWidth spaces and any
+// other control character one space. It is applied by every text draw and
+// measure, so the lists that show source lines share it. A line without them
+// is returned as it is.
+func printable(txt string) string {
+	i := 0
+	for i < len(txt) && txt[i] >= ' ' && txt[i] != 0x7f {
+		i++
+	}
+	if i == len(txt) {
+		return txt
+	}
+	var b strings.Builder
+	b.Grow(len(txt) + 8)
+	b.WriteString(txt[:i])
+	for _, r := range txt[i:] {
+		switch {
+		case r == '\t':
+			b.WriteString(strings.Repeat(" ", shownTabWidth))
+		case r < ' ' || r == 0x7f || r >= 0x80 && r < 0xa0:
+			b.WriteByte(' ')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }

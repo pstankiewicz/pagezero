@@ -31,9 +31,9 @@ func TestNewProjectDialogCreatesAndOpens(t *testing.T) {
 	if !s.np.open || s.np.err == "" {
 		t.Fatalf("empty name: open %v err %q", s.np.open, s.np.err)
 	}
-	// The dialog starts on the third template, the assembly demo; then a
+	// The dialog starts on the first template, the assembly demo (the recommended one is pinned first); then a
 	// reserved name, then a good one.
-	if s.np.sel != 2 || s.np.list[s.np.sel].ID != "asm-irq" {
+	if s.np.sel != 0 || s.np.list[s.np.sel].ID != "asm-irq" {
 		t.Fatalf("selected %d", s.np.sel)
 	}
 	h.typeText("con")
@@ -99,11 +99,18 @@ func TestNewProjectTabMovesFocus(t *testing.T) {
 	s.dlg.chooseFolder = func() (string, error) { opened++; return t.TempDir(), nil }
 	s.runCommand(ide.CmdFileNewProject)
 	h.frame()
+	// Tab goes from the name to the filter, then on to Browse.
+	h.press(key.NameTab, 0)
+	h.frame()
+	h.frame()
+	if opened != 0 || s.np.stage != npFilter || !h.gtxNow().Focused(&s.np.flt) {
+		t.Fatalf("after Tab: chooser %d, stage %d", opened, s.np.stage)
+	}
 	h.press(key.NameTab, 0)
 	h.frame()
 	h.frame()
 	if opened != 0 || s.np.stage != npBrowse {
-		t.Fatalf("after Tab: chooser %d, stage %d", opened, s.np.stage)
+		t.Fatalf("after second Tab: chooser %d, stage %d", opened, s.np.stage)
 	}
 	// Tab goes on to Create, Cancel and back to the name; Shift+Tab from the
 	// name goes to Cancel, and back to Browse.
@@ -114,12 +121,18 @@ func TestNewProjectTabMovesFocus(t *testing.T) {
 			t.Fatalf("stage %d, want %d", s.np.stage, want)
 		}
 	}
-	for _, want := range []int{npCancel, npCreate, npBrowse} {
+	for _, want := range []int{npCancel, npCreate, npBrowse, npFilter, npName} {
 		h.press(key.NameTab, key.ModShift)
 		h.frame()
 		if s.np.stage != want {
 			t.Fatalf("Shift+Tab: stage %d, want %d", s.np.stage, want)
 		}
+	}
+	h.press(key.NameTab, key.ModShift)
+	h.press(key.NameTab, key.ModShift)
+	h.press(key.NameTab, key.ModShift)
+	if s.np.stage != npBrowse {
+		t.Fatalf("stage %d, want Browse", s.np.stage)
 	}
 	h.press(key.NameReturn, 0)
 	h.waitFor("the chooser", func() bool { return opened == 1 })
@@ -130,7 +143,7 @@ func TestNewProjectTabMovesFocus(t *testing.T) {
 			s.np.sel = i
 		}
 	}
-	s.np.stage = npName
+	s.np.stage = npFilter
 	if got := s.np.npNext(1, true); got != npExp {
 		t.Fatalf("next with expansions: %d", got)
 	}

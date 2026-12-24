@@ -292,6 +292,15 @@ func b(id string, kind ctlKind, ic icons.Icon, label string, act actFn, arg int)
 }
 
 // tog is a toggle.
+// onIcon is the check mark of a switch that is on, so its state shows
+// without comparing colours.
+func onIcon(on bool) icons.Icon {
+	if on {
+		return icons.Check
+	}
+	return icons.None
+}
+
 func tog(c ctl, on bool) ctl { c.tog, c.on = true, on; return c }
 
 // tip gives a control its tooltip and key.
@@ -328,8 +337,9 @@ func (e *Editor) topBar(cs []ctl) []ctl {
 	if e.bitmapLike() || e.Kind == KindScreen {
 		cs = append(cs, tip(tog(b("graster", cIcon, icons.ScanLine, "", actGrid, 2), e.gridRaster), tr.T("gfx_grid_raster"), "", 0))
 	}
-	fit := tog(b("zfit", cButton, icons.Maximize, tr.T("gfx_fit"), actFit, 0), e.zoom == 0)
+	fit := tog(b("zfit", cButton, icons.Maximize, tr.T("gfx_zoom"), actFit, 0), e.zoom == 0)
 	fit.num = e.Zoom()
+	fit.tail, fit.glue = "x", true // a constant: no allocation per build
 	fit.tip = tr.T("gfx_fit_tip")
 	fit.keyN = "0"
 	cs = append(cs, gap(),
@@ -337,7 +347,7 @@ func (e *Editor) topBar(cs []ctl) []ctl {
 		fit,
 		tip(b("zin", cIcon, icons.ZoomIn, "", actZoom, 1), tr.T("gfx_zoom_in"), "+", 0),
 		gap(),
-		tip(b("pal", cButton, icons.Palette, palettes[e.palIdx].name, actPalette, 0), tr.T("gfx_palette_tip"), "", 0),
+		tip(b("pal", cButton, icons.Palette, e.paletteLabel(), actPalette, 0), tr.T("gfx_palette_tip"), "", 0),
 	)
 	return cs
 }
@@ -450,9 +460,8 @@ func (e *Editor) kindCtls(cs []ctl) ([]ctl, string) {
 	tr := e.tr
 	switch e.Kind {
 	case KindCharset:
-		c := label(tr.T("gfx_char"))
-		c.num, c.hex = e.curChar, true
-		return append(cs, tog(b("cmc", cButton, icons.None, tr.T("gfx_multicolour"), actCharsetMulti, 0), e.cs.Multi()), gap(), c), tr.T("gfx_kind_charset")
+		// The character is named once, under the sheet (audit 60c, P13).
+		return append(cs, tog(b("cmc", cButton, onIcon(e.cs.Multi()), tr.T("gfx_multicolour"), actCharsetMulti, 0), e.cs.Multi())), tr.T("gfx_kind_charset")
 	case KindScreen:
 		mode := e.ts.Mode()
 		seg := func(id, l string, m gfx.TextMode) ctl {
@@ -474,8 +483,9 @@ func (e *Editor) kindCtls(cs []ctl) ([]ctl, string) {
 		sp := e.ss.Sprite(e.curSprite)
 		n := label(tr.T("gfx_sprite"))
 		n.num, n.num2 = e.curSprite, e.ss.Len()
+		n.sepRaw, n.tail = ", ", tr.T("gfx_in_all")
 		return append(cs,
-			tog(b("smc", cButton, icons.None, tr.T("gfx_multicolour"), actSprite, 0), sp.Multi()),
+			tog(b("smc", cButton, onIcon(sp.Multi()), tr.T("gfx_multicolour"), actSprite, 0), sp.Multi()),
 			tip(tog(b("sx", cButton, icons.StretchHorizontal, tr.T("gfx_expand_x"), actSprite, 1), sp.ExpandX()), tr.T("gfx_expand_x_tip"), "", 0),
 			tip(tog(b("sy", cButton, icons.StretchVertical, tr.T("gfx_expand_y"), actSprite, 2), sp.ExpandY()), tr.T("gfx_expand_y_tip"), "", 0),
 			gap(),
@@ -598,6 +608,7 @@ func (e *Editor) markCtls(cs []ctl) []ctl {
 	n := label(tr.T("gfx_mark_count"))
 	n.num = e.markShown
 	n.num2 = len(e.marks)
+	n.of = tr.T("gfx_of")
 	return append(cs, n)
 }
 
@@ -640,6 +651,7 @@ func (e *Editor) animCtls(cs []ctl) []ctl {
 			name.label = tr.T("gfx_anim")
 		}
 		name.num, name.num2 = e.anim.cur+1, ss.NumAnimations()
+		name.of = tr.T("gfx_of")
 	}
 	off := !has
 	dis := func(c ctl) ctl { c.off = off; return c }
@@ -655,6 +667,7 @@ func (e *Editor) animCtls(cs []ctl) []ctl {
 	frame := label(tr.T("gfx_anim_frame"))
 	if has {
 		frame.num, frame.num2 = e.anim.frame+1, len(an.Frames)
+		frame.of = tr.T("gfx_of")
 	}
 	return append(cs,
 		label(tr.T("gfx_anim")),
@@ -788,3 +801,14 @@ func actMux(e *Editor, a int) {
 }
 func actMuxYScroll(e *Editor, d int) { e.MuxSetYScroll((e.mux.yscroll + d + 8) % 8) }
 func actMuxMove(e *Editor, d int)    { e.MuxMove(d) }
+
+// paletteLabel is "Palette: Pepto" in the UI's language; kept while neither
+// changes, so building the bar makes no strings.
+func (e *Editor) paletteLabel() string {
+	pre := e.tr.T("gfx_palette")
+	if e.palLabel == "" || e.palPre != pre || e.palName != palettes[e.palIdx].name {
+		e.palPre, e.palName = pre, palettes[e.palIdx].name
+		e.palLabel = pre + ": " + e.palName
+	}
+	return e.palLabel
+}

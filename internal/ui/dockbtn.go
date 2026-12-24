@@ -7,6 +7,7 @@ import (
 
 	"gioui.org/op"
 
+	"pagezero/internal/ide"
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 )
@@ -30,10 +31,45 @@ type dockBtn struct {
 	enabled bool
 	on      bool // a toggle that is on: drawn as the primary button
 	act     func()
-	// icon makes a square icon button (no label); tip names it in its
-	// tooltip and for a screen reader.
+	// icon alone makes a square icon button; tip names it in its tooltip
+	// and for a screen reader. An icon with a label is a shell button (icon,
+	// label in the proportional font), like the debug bar's.
 	icon icons.Icon
 	tip  string
+	// cmd is the command the button runs: its key shows in the tooltip.
+	cmd ide.Command
+	// iconOnly draws only the icon of a button that has a label: the label
+	// stays its name.
+	iconOnly bool
+}
+
+// iconLabel reports whether b is a button with both an icon and a label.
+func (b dockBtn) iconLabel() bool { return b.icon != icons.None && b.label != "" && !b.iconOnly }
+
+// spec is the shell button spec of b.
+func (b dockBtn) spec(pp *dockPainter) btnSpec {
+	sp := btnSpec{label: b.label, icon: b.icon, mono: true, textSp: pp.size, size: kit.Small, off: !b.enabled, on: b.on}
+	switch {
+	case b.iconLabel():
+		sp.mono = false
+	case b.icon != icons.None:
+		sp.label, sp.variant = "", kit.Ghost
+	}
+	if b.on {
+		sp.variant = kit.Toggle
+	}
+	return sp
+}
+
+// dockBtnWidth is the width of b in pixels.
+func (s *state) dockBtnWidth(pp *dockPainter, b dockBtn) int {
+	switch {
+	case b.iconLabel():
+		return s.btnW(pp.gtx, b.spec(pp))
+	case b.icon != icons.None:
+		return s.dockBtnW(pp, "")
+	}
+	return s.dockBtnW(pp, b.label)
 }
 
 // dockBtnW is the width of a button with the label, in pixels.
@@ -48,28 +84,22 @@ func (s *state) dockBtnW(pp *dockPainter, label string) int {
 // the painter's coordinates) and returns its rectangle there.
 func (s *state) drawDockBtn(pp *dockPainter, p image.Point, b dockBtn) image.Rectangle {
 	d := s.dbg
-	w := s.dockBtnW(pp, b.label)
-	if b.icon != icons.None {
-		w = s.dockBtnW(pp, "")
-	}
+	w := s.dockBtnWidth(pp, b)
 	r := image.Rect(p.X, p.Y+1, p.X+w, p.Y+d.rowH-1)
 	d.btnRects = append(d.btnRects, r.Add(pp.org))
 	hover := b.enabled && d.mouse.In(r.Add(pp.org))
-	spec := btnSpec{label: b.label, icon: b.icon, mono: true, textSp: pp.size, size: kit.Small, off: !b.enabled, on: b.on}
-	if b.icon != icons.None {
-		spec.label, spec.variant = "", kit.Ghost
-	}
-	if b.on {
-		spec.variant = kit.Toggle
-	}
-	s.paintBtn(pp.gtx, r.Add(pp.org), spec, hover, false)
+	s.paintBtn(pp.gtx, r.Add(pp.org), b.spec(pp), hover, false)
 	name := b.label
+	keys := ""
+	if b.cmd != "" && b.enabled {
+		keys = s.shortcut(b.cmd)
+	}
 	if b.tip != "" {
-		if b.icon != icons.None {
+		if b.icon != icons.None && !b.iconLabel() {
 			name = b.tip // an icon button has no label: the tip names it
 		}
 		// A disabled button still shows its tip: it tells why it is off.
-		s.dockTip(pp, r.Add(pp.org), d.mouse.In(r.Add(pp.org)), b.tip)
+		s.dockTipKeys(pp, r.Add(pp.org), d.mouse.In(r.Add(pp.org)), b.tip, keys)
 	}
 	name = dockBtnA11yName(b, name)
 	desc := sem{role: roleButton, label: name, disabled: !b.enabled, selected: b.on}
@@ -84,7 +114,7 @@ func (s *state) drawDockBtn(pp *dockPainter, p image.Point, b dockBtn) image.Rec
 // dockBtnA11yName is the accessible name of a dock button: a disabled text
 // button carries the reason it is off, so it is not hover only.
 func dockBtnA11yName(b dockBtn, name string) string {
-	if !b.enabled && b.tip != "" && b.icon == icons.None {
+	if !b.enabled && b.tip != "" && (b.icon == icons.None || b.iconLabel()) {
 		return name + ": " + b.tip
 	}
 	return name
@@ -93,6 +123,11 @@ func dockBtnA11yName(b dockBtn, name string) string {
 // dockTip shows the tooltip of a dock button the pointer rests on, after
 // tipDelay (one frame is asked for when the wait ends).
 func (s *state) dockTip(pp *dockPainter, r image.Rectangle, hover bool, tip string) {
+	s.dockTipKeys(pp, r, hover, tip, "")
+}
+
+// dockTipKeys is dockTip with the key of the command in the tooltip.
+func (s *state) dockTipKeys(pp *dockPainter, r image.Rectangle, hover bool, tip, keys string) {
 	d := s.dbg
 	gtx := pp.gtx
 	if !hover {
@@ -108,7 +143,7 @@ func (s *state) dockTip(pp *dockPainter, r image.Rectangle, hover bool, tip stri
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
 		return
 	}
-	s.tooltip(gtx, r, tip, "", false)
+	s.tooltip(gtx, r, tip, keys, false)
 }
 
 // iconButton draws a square icon button with a tooltip at a character
@@ -135,6 +170,24 @@ func offBtn(label string, enabled bool, reason string, act func()) dockBtn {
 		b.tip = reason
 	}
 	return b
+}
+
+// kitBtn is an offBtn with an icon and the command whose title and key the
+// tooltip shows while it is on (a disabled one shows its reason).
+func (s *state) kitBtn(icon icons.Icon, label string, cmd ide.Command, enabled bool, reason string, act func()) dockBtn {
+	b := offBtn(label, enabled, reason, act)
+	b.icon, b.cmd = icon, cmd
+	if enabled {
+		b.tip = s.cmdTitle(cmd)
+	}
+	return b
+}
+
+// kitButton draws b at a row and column and returns the next column.
+func (s *state) kitButton(pp *dockPainter, row, col int, b dockBtn) int {
+	d := s.dbg
+	r := s.drawDockBtn(pp, image.Pt(col*d.cw, row*d.rowH), b)
+	return (r.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
 }
 
 // offButton draws an offBtn at a row and column and returns the next column.
@@ -184,10 +237,7 @@ func (s *state) buttonRowTip(pp *dockPainter, w int, btns []dockBtn, info string
 	gap := pp.gtx.Dp(dockBtnGapDp)
 	x, row := 0, 0
 	for _, b := range btns {
-		bw := s.dockBtnW(pp, b.label)
-		if b.icon != icons.None {
-			bw = s.dockBtnW(pp, "") // an icon button is square, whatever its label
-		}
+		bw := s.dockBtnWidth(pp, b)
 		if x > 0 && x+bw > w {
 			x, row = 0, row+1
 		}

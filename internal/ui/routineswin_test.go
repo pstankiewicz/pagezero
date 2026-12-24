@@ -177,3 +177,28 @@ func TestRoutinesBothLocalesAndNarrow(t *testing.T) {
 		t.Fatal("the narrow layout drew no preview")
 	}
 }
+
+// The help view sets paragraphs and entry points apart (V60B-R2).
+func TestRoutinesHelpHasSpacingAndEntryNames(t *testing.T) {
+	h, _ := rtHarness(t, "")
+	h.s.openRoutines()
+	h.s.rw.view = rtViewHelp
+	h.frame()
+	h.frame()
+	var gaps, heads, fns, inds int
+	for _, b := range h.s.rw.lines {
+		switch {
+		case b.gap:
+			gaps++
+		case b.head:
+			heads++
+		case b.fn:
+			fns++
+		case b.ind:
+			inds++
+		}
+	}
+	if gaps < 3 || heads < 3 || fns == 0 || inds < 3 {
+		t.Errorf("gaps %d heads %d fns %d inds %d", gaps, heads, fns, inds)
+	}
+}

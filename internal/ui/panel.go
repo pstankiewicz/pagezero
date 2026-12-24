@@ -24,6 +24,8 @@ import (
 	"pagezero/internal/problems"
 	"pagezero/internal/syntax"
 	"pagezero/internal/toolchain"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 )
 
 // panelRows is how many problems the panel shows at once.
@@ -145,6 +147,11 @@ type problemsPanel struct {
 	// hoverToggle says the pointer is on the toggle since hoverSince; the
 	// tooltip with the command name and its key shows after tipDelay.
 	hoverToggle bool
+	// closeX is where the close button starts in the header; hoverClose
+	// says the pointer is on it.
+	closeX int
+	// closeHit is the close button, a kit button drawn by panelCloseBtn.
+	closeHit hit
 	// hoverRow is the row under the pointer plus one, or 0.
 	hoverRow   int
 	hoverSince time.Time
@@ -186,16 +193,31 @@ func (s *state) toggleTip(gtx layout.Context, size image.Point) {
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
 		return
 	}
-	s.tooltip(gtx, image.Rect(p.filterX, 0, size.X, p.headerH), s.cmdTitle(ide.CmdProblemsTestsOnly), testsOnlyKeys(s.shortcut(ide.CmdProblemsTestsOnly)), true)
+	s.tooltip(gtx, image.Rect(p.filterX, 0, p.closeX, p.headerH), s.cmdTitle(ide.CmdProblemsTestsOnly), testsOnlyKeys(s.shortcut(ide.CmdProblemsTestsOnly)), true)
+}
+
+// panelCloseBtn draws the close button at the right of the header, in the panel's
+// own coordinates, right after layout. It is a kit button like the other
+// panels' X, so the probe and screen readers see it.
+func (s *state) panelCloseBtn(gtx layout.Context, size image.Point) {
+	p := &s.panel
+	r := image.Rect(p.closeX, 0, size.X, p.headerH).Inset(gtx.Dp(2))
+	if s.btn(gtx, s.btnFor(&p.closeHit), r, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("btn_close"), cmd: ide.CmdToggleProblems, tipAbove: true}) {
+		p.closeReq = true
+	}
 }
 
 func (s *state) panelText() panelText {
+	empty := s.tr.T("problems_empty")
+	if k := s.shortcut(ide.CmdBuild); k != "" {
+		empty = s.tr.TF("problems_empty_build", map[string]any{"Key": k})
+	}
 	return panelText{
 		Title:       s.tr.T("problems_title"),
 		Panel:       s.tr.T("a11y_panel"),
 		Counts:      s.problemCounts(false),
 		CountsShort: s.problemCounts(true),
-		Empty:       s.tr.T("problems_empty"),
+		Empty:       empty,
 		TestsOnly:   s.tr.T("problems_tests_only"),
 		EmptyTests:  s.tr.T("problems_empty_tests"),
 		More:        s.tr.TF("problems_more", map[string]any{"N": s.probs.Dropped}),
@@ -274,7 +296,8 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 		case pointer.Event:
 			switch ev.Kind {
 			case pointer.Move, pointer.Enter:
-				on := ev.Position.Y < float32(p.headerH) && ev.Position.X >= float32(p.filterX)
+				inHead := ev.Position.Y < float32(p.headerH)
+				on := inHead && ev.Position.X >= float32(p.filterX) && ev.Position.X < float32(p.closeX)
 				if on && !p.hoverToggle {
 					p.hoverSince = gtx.Now
 				}
@@ -294,7 +317,7 @@ func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
 					continue
 				}
 				if ev.Position.Y < float32(p.headerH) {
-					if ev.Buttons == pointer.ButtonPrimary && ev.Position.X >= float32(p.filterX) {
+					if ev.Buttons == pointer.ButtonPrimary && ev.Position.X >= float32(p.filterX) && ev.Position.X < float32(p.closeX) {
 						toggleTestsOnly(l)
 						p.reset()
 					}
@@ -331,7 +354,9 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	p.headerH = p.rowH + gtx.Dp(2)
 	size := image.Pt(gtx.Constraints.Max.X, p.headerH+panelRows*p.rowH)
 	toggleW := gtx.Dp(130)
-	p.filterX = size.X - toggleW
+	closeW := p.headerH
+	p.closeX = size.X - closeW
+	p.filterX = p.closeX - toggleW
 	p.update(gtx, l)
 	p.top = min(max(p.top, 0), max(l.Len()-panelRows, 0))
 
@@ -342,16 +367,20 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	panelSem(tx.Title, tx.Panel).add(gtx.Ops)
 	event.Op(gtx.Ops, p)
 
-	label := func(x, y, w int, txt string, c color.NRGBA) {
+	label := func(x, y, w, h int, txt string, c color.NRGBA) {
 		if textSpy != nil {
 			textSpy(txt)
 		}
 		lb := material.Label(th, unit.Sp(12), txt)
 		lb.Color, lb.MaxLines, lb.Truncator = c, 1, "…"
 		cgtx := gtx
-		cgtx.Constraints = layout.Exact(image.Pt(max(w, 1), p.rowH))
-		defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(y)))).Push(gtx.Ops).Pop()
-		lb.Layout(cgtx)
+		cgtx.Constraints = layout.Constraints{Max: image.Pt(max(w, 1), h)}
+		// The text is centred in its band, like the check box and the X.
+		m := op.Record(gtx.Ops)
+		d := lb.Layout(cgtx)
+		call := m.Stop()
+		defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(y+(h-d.Size.Y)/2)))).Push(gtx.Ops).Pop()
+		call.Add(gtx.Ops)
 	}
 	pad := gtx.Dp(8)
 	// The counts start right after the title, so a narrow panel keeps room
@@ -359,7 +388,7 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	// used, and what still does not fit ends with an ellipsis.
 	titleW := textWidth(gtx, th, unit.Sp(12), tx.Title)
 	countsX := pad + titleW + 2*pad
-	label(pad, 0, titleW+pad, tx.Title, st.Kinds[syntax.Plain])
+	label(pad, 0, titleW+pad, p.headerH, tx.Title, st.Kinds[syntax.Plain])
 	counts, short := tx.Counts, tx.CountsShort
 	if l.Dropped > 0 {
 		counts += "   " + tx.More
@@ -370,22 +399,27 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 		counts = short
 	}
 	p.counts = counts
-	label(countsX, 0, countsW, counts, st.GutterText)
-	mark := "[ ] "
-	if l.Filtered() {
-		mark = "[x] "
-	}
-	label(p.filterX, 0, toggleW-pad, mark+tx.TestsOnly, st.GutterText)
+	label(countsX, 0, countsW, p.headerH, counts, st.GutterText)
+	// A real check box for the Tests only filter, then the close button.
+	box := gtx.Dp(14)
+	by := (p.headerH - box) / 2
+	kit.PaintCheck(gtx.Ops, gtx, image.Rect(p.filterX, by, p.filterX+box, by+box), kit.CheckLook{Checked: l.Filtered(), Hover: p.hoverToggle})
+	label(p.filterX+box+gtx.Dp(6), 0, toggleW-box-gtx.Dp(6)-pad, p.headerH, tx.TestsOnly, st.GutterText)
 
 	if l.Len() == 0 {
 		empty := tx.Empty
 		if l.Filtered() {
 			empty = tx.EmptyTests
 		}
-		label(pad, p.headerH, size.X-2*pad, empty, st.GutterText)
+		label(pad, p.headerH, size.X-2*pad, p.rowH, empty, st.GutterText)
 		return layout.Dimensions{Size: size}
 	}
+	// The severity column fits the widest translated label (icon, gap, text,
+	// gap), never less than 90dp: "ostrzeżenie" must not touch the message.
 	sevW := gtx.Dp(90)
+	for _, s := range []string{tx.Error, tx.Warning, tx.Info} {
+		sevW = max(sevW, gtx.Dp(13)+gtx.Dp(4)+textWidth(gtx, th, unit.Sp(12), s)+2*pad)
+	}
 	for i := 0; i < panelRows && p.top+i < l.Len(); i++ {
 		idx := p.top + i
 		d := l.At(idx)
@@ -395,22 +429,24 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 		} else if idx+1 == p.hoverRow {
 			paint.FillShape(gtx.Ops, tok().Hover, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+p.rowH)}.Op())
 		}
-		sev, c := tx.Info, st.Kinds[syntax.Keyword]
+		sev, c, icon := tx.Info, st.Kinds[syntax.Keyword], icons.Info
 		switch d.Severity {
 		case toolchain.Error:
-			sev, c = tx.Error, st.Kinds[syntax.Error]
+			sev, c, icon = tx.Error, st.Kinds[syntax.Error], icons.CircleX
 		case toolchain.Warning:
-			sev, c = tx.Warning, st.Kinds[syntax.Label]
+			sev, c, icon = tx.Warning, st.Kinds[syntax.Label], icons.TriangleAlert
 		}
 		if idx == l.Selected() {
 			c = tok().OnSelection(c)
 		}
-		label(pad, y, sevW-pad, sev, c)
+		is := gtx.Dp(13)
+		icons.Draw(gtx.Ops, icon, image.Rect(pad, y+(p.rowH-is)/2, pad+is, y+(p.rowH-is)/2+is), c)
+		label(pad+is+gtx.Dp(4), y, sevW-pad-is-gtx.Dp(4), p.rowH, sev, c)
 		mc := st.Kinds[syntax.Plain]
 		if idx == l.Selected() {
 			mc = tok().OnSelection(mc)
 		}
-		label(sevW, y, size.X-sevW-pad, rowText(tx.display(d), tx.Message, tx.Tool), mc)
+		label(sevW, y, size.X-sevW-pad, p.rowH, rowText(tx.display(d), tx.Message, tx.Tool), mc)
 	}
 	return layout.Dimensions{Size: size}
 }
@@ -490,6 +526,15 @@ func (s *state) problemCounts(short bool) string {
 			fail++
 		}
 	})
+	// Info rows that are not passed tests count too, so the header adds up
+	// to the rows of the list.
+	if info := s.probs.Infos - pass; info > 0 {
+		if short {
+			out += "  " + s.tr.TF("problems_info_short", map[string]any{"Infos": info})
+		} else {
+			out += "   " + s.tr.TF("problems_info", map[string]any{"Infos": info})
+		}
+	}
 	if pass+fail > 0 {
 		n := map[string]any{"Pass": pass, "Fail": fail, "Total": pass + fail}
 		if short {

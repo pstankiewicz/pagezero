@@ -55,7 +55,7 @@ const (
 	tabVIC
 	tabRewind
 	tabRegs      // the registers as a panel, for a dock too narrow for their column
-	tabVariables // Locals, Variables and Watch in one list
+	tabVariables // the Variables panel's All scope (Locals, Globals and Watch); tabLocals and tabVars are its other scopes
 	numTabs
 )
 
@@ -80,7 +80,11 @@ type debugUI struct {
 	// retained: the debug session has ended and the dock only keeps the
 	// profiler tabs with the last results.
 	retained bool
-	tab      dockTab
+	// idle: the user opened a panel from the Debug menu with no session; the
+	// dock shows the panel's "needs a debug session" state and stays until a
+	// session starts or the user hides it.
+	idle bool
+	tab  dockTab
 
 	gen   uint64 // Gen of the status last seen
 	state int    // debugger state last seen
@@ -196,6 +200,7 @@ type debugUI struct {
 	menuRect   image.Rectangle
 	menu       []moreItem
 	regsShown  bool // the registers column was drawn
+	dockW      int  // the width of the dock in the last frame
 	// curH is the height of the dock in the last frame; nrows the text rows
 	// of its body (0 before the first frame: dockRowsDefault).
 	curH, nrows int
@@ -296,6 +301,7 @@ func cellW(x, w, maxW int) int {
 // than the cell, or than the area, ends in an ellipsis.
 func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 	w = cellW(x, w, p.maxW)
+	s = printable(s)
 	if w <= 0 || s == "" {
 		return
 	}
@@ -436,6 +442,15 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			}
 			if ke.State == key.Press {
 				if (d.tab == tabSID || d.tab == tabGfx) && d.scrollKey(ke.Name) {
+					gtx.Execute(op.InvalidateCmd{})
+					continue
+				}
+				if isVarTab(d.tab) && (ke.Name == key.NameLeftArrow || ke.Name == key.NameRightArrow) {
+					dir := 1
+					if ke.Name == key.NameLeftArrow {
+						dir = -1
+					}
+					s.cycleVarScope(dir)
 					gtx.Execute(op.InvalidateCmd{})
 					continue
 				}
@@ -634,6 +649,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	sem{label: s.tr.T("a11y_dock"), desc: s.tr.T("a11y_panel")}.add(gtx.Ops)
 	event.Op(gtx.Ops, &d.tag)
 
+	d.dockW = dims.X
 	// The groups and the selected group's panels on top.
 	s.layoutGroupRow(pp, dims.X, d.groupH)
 	s.layoutPanelRow(pp, dims.X, d.groupH, d.panelH)
@@ -778,8 +794,11 @@ func (d *debugUI) keyFilters() []event.Filter {
 			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
 		}
 	}
+	if isVarTab(d.tab) {
+		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameLeftArrow}, key.Filter{Focus: &d.tag, Name: key.NameRightArrow})
+	}
 	switch d.tab {
-	case tabPoints, tabWatch, tabVariables:
+	case tabPoints, tabWatch:
 		fs = append(fs, key.Filter{Focus: &d.tag, Name: key.NameDeleteForward}, key.Filter{Focus: &d.tag, Name: key.NameDeleteBackward})
 	case tabDisasm:
 		fs = append(fs, key.Filter{Focus: &d.tag, Name: "M"})

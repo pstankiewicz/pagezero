@@ -66,6 +66,11 @@ type ctl struct {
 	// num (and num2 after a slash) follow the label; hex shows num as $XX.
 	num, num2 int
 	hex       bool
+	// of is the word between num and num2 ("1 of 4"); sepRaw is the text
+	// between them as it is (", "); both empty: a slash. tail is text after
+	// the numbers ("0, 4 in all").
+	of, sepRaw, tail string
+	glue             bool // tail follows with no space ("17x")
 	// tip is the name the tooltip shows; empty: the label. keyN and keyM
 	// are the key of the action, shown next to the name.
 	tip  string
@@ -173,10 +178,32 @@ func (e *Editor) labelW(gtx layout.Context, th *material.Theme, c *ctl) int {
 			w += e.textW(gtx, th, numText(c.num), ctlSp)
 		}
 		if c.num2 != noNum {
-			w += e.textW(gtx, th, "/", ctlSp) + e.textW(gtx, th, numText(c.num2), ctlSp)
+			w += e.textW(gtx, th, c.sep(), ctlSp) + e.textW(gtx, th, numText(c.num2), ctlSp)
+		}
+		if c.tail != "" {
+			w += c.tailGap(sp) + e.textW(gtx, th, c.tail, ctlSp)
 		}
 	}
 	return w
+}
+
+// tailGap is the space before the tail.
+func (c *ctl) tailGap(sp int) int {
+	if c.glue {
+		return 0
+	}
+	return sp
+}
+
+// sep is what stands between num and num2.
+func (c *ctl) sep() string {
+	if c.sepRaw != "" {
+		return c.sepRaw
+	}
+	if c.of != "" {
+		return " " + c.of + " "
+	}
+	return "/"
 }
 
 // drawLabel draws a control's label with its numbers from x, vertically
@@ -197,9 +224,14 @@ func (e *Editor) drawLabel(gtx layout.Context, th *material.Theme, c *ctl, x, y,
 	text(gtx, th, s, image.Pt(x, ty), col, ctlSp)
 	if c.num2 != noNum {
 		x += e.textW(gtx, th, s, ctlSp)
-		text(gtx, th, "/", image.Pt(x, ty), col, ctlSp)
-		x += e.textW(gtx, th, "/", ctlSp)
-		text(gtx, th, numText(c.num2), image.Pt(x, ty), col, ctlSp)
+		text(gtx, th, c.sep(), image.Pt(x, ty), col, ctlSp)
+		x += e.textW(gtx, th, c.sep(), ctlSp)
+		s = numText(c.num2)
+		text(gtx, th, s, image.Pt(x, ty), col, ctlSp)
+	}
+	if c.tail != "" {
+		x += e.textW(gtx, th, s, ctlSp) + c.tailGap(e.textW(gtx, th, " ", ctlSp))
+		text(gtx, th, c.tail, image.Pt(x, ty), col, ctlSp)
 	}
 }
 
@@ -486,6 +518,9 @@ func (e *Editor) drawStep(gtx layout.Context, th *material.Theme, r image.Rectan
 			if c.join {
 				tc.tip = e.tr.T("gfx_step_tip_group")
 			}
+			if c.tip != "" {
+				tc.tip = c.tip + ": " + tc.tip
+			}
 			e.tipFor(id, p, &tc)
 		}
 	}
@@ -655,13 +690,16 @@ func (e *Editor) flowAt(gtx layout.Context, th *material.Theme, r image.Rectangl
 				x, y = r.Min.X, y+h+gap
 			}
 			lines := e.wrapLabel(gtx, th, cs[i].label, r.Dx())
+			// the lines of a wrapped text sit one text line apart, not one
+			// control height
+			lh := min(h, gtx.Sp(14)+gtx.Dp(3))
 			for k, ln := range lines {
 				lw := e.textW(gtx, th, ln, ctlSp) + gtx.Dp(2)
 				if draw {
-					e.drawLabel(gtx, th, &ctl{kind: cText, label: ln, num: noNum, num2: noNum}, r.Min.X, y, h, r.Max.X, colDim())
+					e.drawLabel(gtx, th, &ctl{kind: cText, label: ln, num: noNum, num2: noNum}, r.Min.X, y, lh, r.Max.X, colDim())
 				}
 				if k < len(lines)-1 {
-					y += h
+					y += lh
 				} else {
 					x = r.Min.X + lw
 				}

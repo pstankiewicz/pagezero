@@ -21,11 +21,25 @@ first. User-facing facts are in the [manual](manual.md) and the
 
 ## Current state
 
-- **1.0.0 to 1.7.0 are released** (tags `v1.0.0` 2026-12-07,
+- **1.0.0 to 1.8.0 are released** (tags `v1.0.0` 2026-12-07,
   `v1.1.0` and `v1.2.0` 2026-12-08, `v1.3.0` 2026-12-12, `v1.4.0` 2026-12-15,
   `v1.5.0` 2026-12-19, `v1.6.0` and `v1.7.0` 2026-12-22,
+  `v1.8.0` 2026-12-24,
   <https://github.com/pstankiewicz/pagezero/releases>). `main` is merged by the
   owner (the current work branch is `f28-int`); the repository is public.
+- **1.8.0 is released 2026-12-24**, built from `f28-int`. `baseVersion` in
+  `tools/release/util.go` is `1.8.0` and `CHANGELOG.md` has the
+  `[1.8.0] - 2026-12-24` section. Headline: visual UX audits 60A/B/C, 61 and 62
+  (`docs/audit/audit60*-visual.md`, `audit61-visual.md`, `audit62-visual.md`)
+  and their fixes: one Variables tab with a Locals / Globals / All switch,
+  bottom panels that collapse to a strip, result panels sharing one tabbed
+  area, New Project filter, Settings split with a category row, View Language
+  and Focus submenus, Debug Panels/Options without a session, Polish "karta"
+  and "zakładka", Open Folder on Cmd+Shift+K on macOS, and the closed-document
+  leak fix in the assistants. Owner decisions (2026-12-23): the Problems panel
+  stays outside the result tabs; the debug dock keeps its 18 dp rows. Open
+  after 1.8.0, larger: 60B R2/R4-R7, 60C P15-P18; the 1.7.0 open items below
+  still apply.
 - **1.7.0 is released 2026-12-22**, built from `f28-int`. `baseVersion` in
   `tools/release/util.go` is `1.7.0` and `CHANGELOG.md` has the
   `[1.7.0] - 2026-12-22` section. Headline: the built-in C64 emulator

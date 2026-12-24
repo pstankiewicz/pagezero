@@ -220,11 +220,16 @@ func (e *Editor) drawHover(gtx, tgtx layout.Context, label widget.Label, text, b
 	}
 	cols := 1
 	for _, l := range lines {
-		cols = max(cols, min(utf8.RuneCountInString(l.Text), maxHoverCols+1))
+		n := min(utf8.RuneCountInString(l.Text), maxHoverCols+1)
+		if l.Bold {
+			n += n/6 + 1 // the bold face is wider than the regular advance
+		}
+		cols = max(cols, n)
 	}
-	adv := int(e.advance) / 64
+	// The advance has a fractional part (26.6 fixed point): cutting it short
+	// made the last column touch the border.
 	pad := gtx.Dp(6)
-	w := min(cols*adv+2*pad, textW)
+	w := min((cols*int(e.advance)+63)/64+2*pad, textW)
 	rowsAll := len(lines)
 	y, rows := hoverFit(anchor.Y, e.lineH, pad, e.size.Y, rowsAll)
 	hgt := rows*e.lineH + pad
@@ -239,7 +244,11 @@ func (e *Editor) drawHover(gtx, tgtx layout.Context, label widget.Label, text, b
 	box := clip.Rect{Min: image.Pt(x, y), Max: image.Pt(x+w, y+hgt)}
 	h.box = image.Rectangle(box)
 	paint.FillShape(gtx.Ops, e.Style.Gutter, box.Op())
-	paint.FillShape(gtx.Ops, e.Style.Selection, clip.Stroke{Path: box.Path(), Width: 1}.Op())
+	// The border is the muted text colour: the selection colour is nearly
+	// invisible on a light theme.
+	edge := e.Style.GutterText
+	edge.A = 150
+	paint.FillShape(gtx.Ops, edge, clip.Stroke{Path: box.Path(), Width: float32(max(gtx.Dp(1), 1))}.Op())
 	defer box.Push(gtx.Ops).Pop()
 	for i, l := range lines {
 		mat := text

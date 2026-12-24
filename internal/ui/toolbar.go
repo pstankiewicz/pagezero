@@ -12,6 +12,7 @@ import (
 
 	"pagezero/internal/ide"
 	"pagezero/internal/machine"
+	"pagezero/internal/settings"
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 )
@@ -81,7 +82,7 @@ func (s *state) toolbarItems() []dbgItem {
 		out = append(out, dbgItem{id: "stop", icon: iconStop, cmd: ide.CmdStop, label: s.tr.T("dbgbar_stop"), enabled: true, sep: true, act: do(ide.CmdStop)},
 			dbgItem{id: "restart", icon: icons.RotateCcw, cmd: ide.CmdRestartProgram, label: s.tr.T("dbgbar_restart"), enabled: s.cmdEnabled(ide.CmdRestartProgram), act: do(ide.CmdRestartProgram)})
 		if s.ctl.SessionRunning() {
-			out = append(out, dbgItem{id: "applyChanges", icon: icons.RefreshCw, cmd: ide.CmdApplyChanges, label: s.tr.T("dbgbar_apply_changes"), enabled: s.cmdEnabled(ide.CmdApplyChanges), act: do(ide.CmdApplyChanges)})
+			out = append(out, dbgItem{id: "applyChanges", icon: icons.Zap, cmd: ide.CmdApplyChanges, label: s.tr.T("dbgbar_apply_changes"), enabled: s.cmdEnabled(ide.CmdApplyChanges), act: do(ide.CmdApplyChanges)})
 		}
 	}
 	if s.gt.rec != nil {
@@ -99,9 +100,15 @@ func (s *state) runsOnUltimate() bool {
 	return s.tbar.ultimate && s.ws.Project != nil && s.machineProfile().IsC64()
 }
 
+// runsBuiltin says Run starts the program in the built-in emulator: the
+// settings choose it and the project is a C64 one.
+func (s *state) runsBuiltin() bool {
+	return s.ws.Project != nil && s.machineProfile().IsC64() && s.userSettings().Emulator.RunBuiltin()
+}
+
 // dockItem is the toggle of the debug panels at the right end.
 func (s *state) dockItem() dbgItem {
-	return dbgItem{id: "dock", icon: iconDock, cmd: ide.CmdToggleDebugDock, label: s.tr.T("dbgbar_panels"), enabled: true,
+	return dbgItem{id: "dock", icon: iconDock, cmd: ide.CmdToggleDebugDock, label: s.tr.T("dbgbar_panels"), tip: s.tr.T("dbgbar_panels_tip"), enabled: true,
 		on: s.dbg != nil && !s.dbg.hidden, act: func() { s.disp.Do(ide.CmdToggleDebugDock) }}
 }
 
@@ -250,7 +257,10 @@ func (s *state) targetNames() (mach, emu string) {
 		mach += " +" + strings.ToUpper(e)
 	}
 	emu = emulatorName(p)
-	if s.runsOnUltimate() {
+	switch {
+	case s.runsBuiltin():
+		emu = s.tr.T("tb_target_builtin_short")
+	case s.runsOnUltimate():
 		emu = "Ultimate"
 	}
 	return mach, emu
@@ -334,6 +344,9 @@ func (s *state) selectorTip() (name, keys string) {
 		return s.cmdTitle(ide.CmdToolsWindow), s.shortcut(ide.CmdToolsWindow)
 	}
 	_, emu := s.targetNames()
+	if s.runsBuiltin() {
+		return s.tr.TF("tb_target_tip_builtin", map[string]any{"Machine": s.machineProfile().Name}), ""
+	}
 	args := map[string]any{"Machine": s.machineProfile().Name, "Emulator": emu, "State": s.runStateText(s.runState())}
 	if t := s.buildTarget(); t != "" {
 		args["Target"] = t
@@ -402,9 +415,11 @@ func (s *state) targetMenuItems() []menuItem {
 		if len(out) > 0 {
 			out = append(out, menuItem{sep: true})
 		}
+		builtin := s.runsBuiltin()
 		out = append(out, menuItem{label: s.tr.T("tb_target_run_on"), disabled: true},
-			menuItem{label: "VICE", checked: !s.tbar.ultimate, act: func() { s.setUltimate(false) }},
-			menuItem{label: s.tr.T("tb_target_ultimate"), checked: s.tbar.ultimate, act: func() { s.setUltimate(true) }})
+			menuItem{label: "VICE", checked: !builtin && !s.tbar.ultimate, act: func() { s.setRunBuiltin(false); s.setUltimate(false) }},
+			menuItem{label: s.tr.T("tb_target_ultimate"), checked: !builtin && s.tbar.ultimate, act: func() { s.setRunBuiltin(false); s.setUltimate(true) }},
+			menuItem{label: s.tr.T("tb_target_builtin"), checked: builtin, act: func() { s.setRunBuiltin(true) }})
 	}
 	if len(out) == 0 {
 		return nil
@@ -418,6 +433,22 @@ func (s *state) setPin(n string) { s.tbar.pin, s.sessDirty = n, true }
 
 // setUltimate chooses where Run sends a C64 program and remembers it.
 func (s *state) setUltimate(on bool) { s.tbar.ultimate, s.sessDirty = on, true }
+
+// setRunBuiltin chooses whether Run starts a C64 program in the built-in
+// emulator (true) or in VICE or the Ultimate, and saves it in the settings.
+func (s *state) setRunBuiltin(on bool) {
+	if s.cfg == nil || s.userSettings().Emulator.RunBuiltin() == on {
+		return
+	}
+	v := settings.RunTargetVICE
+	if on {
+		v = settings.RunTargetBuiltin
+	}
+	path := s.cfg.SettingsPath()
+	s.saveSetting(func(x *settings.Settings) { x.Emulator.RunTarget = v },
+		func() error { return settings.SetEmulatorRunTarget(path, v) }, nil,
+		nil)
+}
 
 // openTargetSelector opens the selector's menu at a window position, or
 // the Tools window when there is nothing to choose.

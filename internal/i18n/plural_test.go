@@ -151,3 +151,16 @@ func BenchmarkTFPlural(b *testing.B) {
 		l.TF("rename_done", data)
 	}
 }
+
+// The Find in Files summary says "1 match in 1 file".
+func TestFindFilesSummaryPlural(t *testing.T) {
+	for tag, want := range map[string]string{"en": "1 match in 1 file", "pl": "1 trafienie w 1 pliku"} {
+		l, err := New(tag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := l.TF("findfiles_summary", map[string]any{"Matches": 1, "Files": 1}); got != want {
+			t.Errorf("%s: %q, want %q", tag, got, want)
+		}
+	}
+}

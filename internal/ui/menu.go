@@ -49,8 +49,9 @@ type menuItem struct {
 	act      func()            // what such an item does
 	sub      func() []menuItem // a submenu, built when it opens
 	sep      bool
-	disabled bool // for items without a command
-	checked  bool // an item without a command that shows a check mark
+	disabled bool   // for items without a command
+	checked  bool   // an item without a command that shows a check mark
+	value    string // the current value of a submenu row, shown before its arrow
 }
 
 // menuTop is a title in the bar with its items.
@@ -215,7 +216,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdDebugSwitchTarget, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
 		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdCoverageStart,
 		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame, ide.CmdCaptureFrame,
-		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList, ide.CmdUndoLastStep, ide.CmdInlineValues:
+		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList, ide.CmdUndoLastStep:
 		return gate(session, whySession)
 	case ide.CmdRecordCapture:
 		key, _ := s.animWhy()
@@ -224,6 +225,8 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(s.anim.running, whyGeneric)
 	case ide.CmdLivePreview, ide.CmdApplyOnSave:
 		return gate(s.cfg != nil, whyGeneric)
+	case ide.CmdInlineValues:
+		return true, "" // a setting: it works without a session too
 	case ide.CmdRestartProgram:
 		return gate(hasProject, whyProject)
 	case ide.CmdSnapshotRename, ide.CmdSnapshotNote, ide.CmdSnapshotDelete:
@@ -248,9 +251,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	case ide.CmdToggleBreakpoint, ide.CmdGfxEditAtCaret:
 		return gate(code && s.gfx.imp == nil, whyFile)
 	case ide.CmdToggleDebugDock:
-		return gate(session, whySession)
+		return gate(session || s.dbg != nil, whySession) // an idle dock can be hidden
 	case ide.CmdPanelGroup1, ide.CmdPanelGroup2, ide.CmdPanelGroup3, ide.CmdPanelGroup4, ide.CmdPanelGroup5:
-		return gate(s.dbg != nil, whyGeneric)
+		return gate(true, whyGeneric) // opens the dock, with its empty state when no session runs
 	case ide.CmdPanelVariables, ide.CmdPanelRegs, ide.CmdPanelStack, ide.CmdPanelDisasm, ide.CmdPanelLocals, ide.CmdPanelVars, ide.CmdPanelWatch,
 		ide.CmdPanelMemory, ide.CmdPanelScreen, ide.CmdPanelGfx, ide.CmdPanelHeat, ide.CmdPanelIO, ide.CmdPanelSID, ide.CmdPanelVIC,
 		ide.CmdPanelProfile, ide.CmdPanelTimeline, ide.CmdPanelCoverage, ide.CmdPanelHistory, ide.CmdPanelRewind,
@@ -474,7 +477,7 @@ func (s *state) initMenu() {
 				[]menuItem{{label: s.tr.T("menu_import"), sub: func() []menuItem {
 					return cmds(ide.CmdProjectImport, ide.CmdFileImportProject, ide.CmdFilePrgToProject)
 				}}},
-				cmds(ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
+				sepItem, cmds(ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
 				cmds(ide.CmdProjectNewVarsFile, ide.CmdProjectAllocateVars), sepItem,
 				cmds(ide.CmdSettingsOpen), sepItem, cmds(ide.CmdFileExit))
 		}},
@@ -501,25 +504,31 @@ func (s *state) initMenu() {
 			subm := func(label string, cs ...ide.Command) []menuItem {
 				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
 			}
-			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar, ide.CmdFocusDock, ide.CmdFocusEditor), sepItem,
+			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar), sepItem,
 				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdViewBookmarks, ide.CmdViewVarsMap, ide.CmdViewFlow, ide.CmdFlowRefresh, ide.CmdViewScratchpad, ide.CmdEmuToggle, ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols, ide.CmdToggleHelp),
 				subm(s.tr.T("menu_view_split"), ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup),
 				subm(s.tr.T("menu_view_editor"), ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewFoldComments, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewStickyScroll, ide.CmdViewBreadcrumbs),
-				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
-				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems}}, cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
+				sepItem,
+				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems},
+					{label: s.tr.T("menu_view_language"), sub: func() []menuItem { return cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl) }},
+					{label: s.tr.T("menu_view_focus"), sub: func() []menuItem {
+						return join(cmds(ide.CmdFocusDock, ide.CmdFocusEditor, ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
+							[]menuItem{{label: s.tr.T("menu_focus_group"), sub: func() []menuItem {
+								return cmds(ide.CmdViewGroup1, ide.CmdViewGroup2, ide.CmdViewGroup3, ide.CmdViewGroup4)
+							}}})
+					}}}, sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject)
 				}}}, sepItem,
-				[]menuItem{{label: s.tr.T("menu_focus_group"), sub: func() []menuItem {
-					return cmds(ide.CmdViewGroup1, ide.CmdViewGroup2, ide.CmdViewGroup3, ide.CmdViewGroup4)
-				}}}, sepItem, cmds(ide.CmdViewMenu))
+				cmds(ide.CmdViewMenu))
 		}},
 		{s.tr.T("menu_go"), func() []menuItem {
 			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoSymbol, ide.CmdGoLine, ide.CmdGoAddress, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdGoRefNext, ide.CmdGoRefPrev, ide.CmdGoNextBookmark, ide.CmdGoPrevBookmark, ide.CmdGoBreadcrumbs), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev, ide.CmdTabOrderNext, ide.CmdTabOrderPrev), sepItem,
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
-			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdBuildComparePackers),
+			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll), sepItem,
+				cmds(ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound), sepItem,
 				[]menuItem{{label: s.tr.T("menu_build_ultimate"), sub: func() []menuItem {
 					return cmds(ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate)
 				}}, {label: s.tr.T("menu_build_builtin"), sub: func() []menuItem {
@@ -533,7 +542,7 @@ func (s *state) initMenu() {
 				[]menuItem{{label: s.tr.T("tb_machine_menu"), sub: func() []menuItem {
 					return join(cmds(ide.CmdMachineMenu), sepItem, s.machineSubmenu())
 				}}}, sepItem,
-				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
+				cmds(ide.CmdBuildComparePackers, ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {
 			sub := func(label string, cs ...ide.Command) []menuItem {
@@ -746,10 +755,44 @@ func (s *state) itemTitle(it menuItem) string {
 			return s.tr.TF("menu_panel_group", map[string]any{"Name": s.groupName(dockGroup(i))})
 		}
 	}
+	// The Language submenu names the languages themselves.
+	switch it.cmd {
+	case ide.CmdViewLanguageEn:
+		return s.tr.T("menu_lang_en")
+	case ide.CmdViewLanguagePl:
+		return s.tr.T("menu_lang_pl")
+	}
 	if it.cmd != "" {
+		if title, ok := s.helpMenuTitle(it.cmd); ok {
+			return title
+		}
 		return s.cmdTitle(it.cmd)
 	}
 	return it.label
+}
+
+// helpMenuTitle is the shorter title the Help menu shows for a command:
+// inside it the "Help:" prefix of the palette titles says nothing.
+func (s *state) helpMenuTitle(c ide.Command) (string, bool) {
+	switch c {
+	case ide.CmdHelpEncyclopedia:
+		return s.tr.T("menu_help_encyclopedia"), true
+	case ide.CmdHelpInsertExample:
+		return s.tr.T("menu_help_insertExample"), true
+	case ide.CmdHelpGuidance:
+		return s.tr.T("menu_help_guidance"), true
+	case ide.CmdHelpNextStep:
+		return s.tr.T("menu_help_nextStep"), true
+	case ide.CmdHelpResetHints:
+		return s.tr.T("menu_help_resetHints"), true
+	case ide.CmdHelpTutorials:
+		return s.tr.T("menu_help_tutorials"), true
+	case ide.CmdHelpExamples:
+		return s.tr.T("menu_help_examples"), true
+	case ide.CmdHelpRoutines:
+		return s.tr.T("menu_help_routines"), true
+	}
+	return "", false
 }
 
 // activateItem runs a row: it opens a submenu, or closes the menus and runs
@@ -1302,6 +1345,9 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		if it.sub != nil {
 			tw += gap
 		}
+		if it.value != "" {
+			tw += gap + s.textW(gtx, it.value, menuTextSp)
+		}
 		w = max(w, tw)
 	}
 	w += gtx.Dp(menuCheckDp) + pad + gtx.Dp(9)
@@ -1453,6 +1499,14 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 				}
 				s.drawText(gtx, image.Pt(r.Max.X-pad+gtx.Dp(3)-sw, ty), sc, menuTextSp, sc2, 0)
 			}
+		}
+		if it.value != "" {
+			vc := tok().TextSecondary
+			if p.sel == i && enabled {
+				vc = tok().OnSelection(vc)
+			}
+			vw := s.textW(gtx, it.value, menuTextSp)
+			s.drawText(gtx, image.Pt(r.Max.X-gtx.Dp(22)-vw, ty), it.value, menuTextSp, vc, 0)
 		}
 		if it.sub != nil {
 			chevron(gtx, image.Rect(r.Max.X-gtx.Dp(18), r.Min.Y, r.Max.X-gtx.Dp(4), r.Max.Y), false, c)

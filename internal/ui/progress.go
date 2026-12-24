@@ -187,6 +187,11 @@ func (s *state) hintToast() {
 		// The start screen and a running tutorial give the instructions.
 		ok = false
 	}
+	if ok && (s.dialogOpen() || s.gp.visible) {
+		// A dialog or the Git panel has the user's attention; a hint about
+		// the editor would be noise there. It comes back afterwards.
+		ok = false
+	}
 	if !ok {
 		if cur != nil {
 			s.dropToastKey("hint")

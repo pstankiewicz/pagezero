@@ -25,6 +25,8 @@ func TestEveryPanelHasAGroupAndACommand(t *testing.T) {
 			seen[p] = true
 		}
 	}
+	// The scopes of the Variables panel are its switch, not tabs.
+	seen[tabLocals], seen[tabVars] = true, true
 	for p := range numTabs {
 		if !seen[p] {
 			t.Errorf("panel %v (%s) is in no group", p, panelDefs[p].id)
@@ -57,10 +59,22 @@ func TestEveryPanelIsReachable(t *testing.T) {
 		if panelGroup[d.tab] != g {
 			t.Errorf("group %v: tab %v", g, d.tab)
 		}
-		if d.panelRects[p].Empty() {
+		if d.panelRects[s.panelKey(p)].Empty() {
 			t.Errorf("panel %s has no tab in its group", panelDefs[p].id)
 		}
-		s.clickZone(zone{kind: zPanel, arg: int(p)})
+		if p == tabLocals || p == tabVars {
+			if !d.panelRects[tabVariables].Empty() && !isVarTab(d.tab) {
+				s.clickZone(zone{kind: zPanel, arg: int(tabVariables)})
+				r.frame()
+			}
+			for i, sc := range varScopes {
+				if sc == p {
+					s.clickZone(zone{kind: zVarScope, arg: i})
+				}
+			}
+		} else {
+			s.clickZone(zone{kind: zPanel, arg: int(p)})
+		}
 		r.frame()
 		if d.tab != p {
 			t.Errorf("tab of %s: shows %v", panelDefs[p].id, d.tab)
@@ -327,8 +341,8 @@ func TestEmptyStatesNameTheKeys(t *testing.T) {
 	if txt := s.dbg.emptyCache[tabPoints].text; !strings.Contains(txt, k) {
 		t.Errorf("breakpoints empty state %q does not name %q", txt, k)
 	}
-	if !hasZone(s.dbg, zEmpty, int(actPointAdd)) {
-		t.Error("no Add watchpoint button in the empty state")
+	if !hasZone(s.dbg, zEmpty, int(s.pointsEmptyAct())) {
+		t.Error("no Add breakpoint button in the empty state")
 	}
 	s.showPanel(tabSnapshots)
 	r.frame()
@@ -367,7 +381,7 @@ func hasZone(d *debugUI, k zoneKind, arg int) bool {
 // A stopped dock that nothing changes asks for no frames.
 func TestDockIdleAsksForNoFrames(t *testing.T) {
 	r := newDockRig(t, image.Pt(1280, 800))
-	for _, p := range []dockTab{tabStack, tabWatch, tabPoints, tabRegs} {
+	for _, p := range []dockTab{tabStack, tabWatch, tabPoints} {
 		r.s.selectTab(p)
 		idle := false
 		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
@@ -446,13 +460,13 @@ func TestGroupCommandsSelectGroups(t *testing.T) {
 	}
 }
 
-// The All variables panel lists the sections that have rows, and always the
-// Watch heading; it asks for locals, variables and watches.
+// The All scope of the Variables panel lists the sections that have rows; it
+// asks for locals and globals.
 func TestVariablesPanel(t *testing.T) {
 	r := newDockRig(t, image.Pt(1600, 900))
 	s := r.s
 	s.selectTab(tabVariables)
-	if w := s.request().Want; w&ide.WantLocals == 0 || w&ide.WantVars == 0 || w&ide.WantWatch == 0 {
+	if w := s.request().Want; w&ide.WantLocals == 0 || w&ide.WantVars == 0 {
 		t.Fatalf("want %b", w)
 	}
 	snap := &ide.Snapshot{
@@ -469,10 +483,48 @@ func TestVariablesPanel(t *testing.T) {
 			rows++
 		}
 	}
-	if got := strings.Join(heads, "|"); !strings.HasPrefix(got, "Locals|Variables|Watch") || rows != 2 {
+	if got := strings.Join(heads, "|"); got != "Locals|Globals" || rows != 2 {
 		t.Fatalf("headings %q, rows %d", got, rows)
 	}
 	r.frame() // the panel draws
+}
+
+// The All scope has the Watch section: heading, rows with edit and delete,
+// and the panel's Add action.
+func TestVariablesPanelWatch(t *testing.T) {
+	r := newDockRig(t, image.Pt(1600, 900))
+	s := r.s
+	s.selectTab(tabVariables)
+	if err := s.ctl.Watches.Add("counter"); err != nil {
+		t.Fatal(err)
+	}
+	snap := &ide.Snapshot{CVars: []ide.CVarRow{{Name: "g", Addr: 0x20, Data: []byte{2}}}}
+	lines := s.variableLines(snap)
+	var heads []string
+	var del func()
+	for _, l := range lines {
+		if l.draw == nil {
+			heads = append(heads, l.heading)
+		}
+		if l.del != nil {
+			del = l.del
+		}
+	}
+	if got := strings.Join(heads, "|"); got != "Globals|Watch" || del == nil {
+		t.Fatalf("headings %q, del %v", got, del != nil)
+	}
+	add := false
+	for _, a := range s.panelActs(tabVariables, nil) {
+		add = add || a.id == actWatchAdd
+	}
+	if !add {
+		t.Error("no Add action")
+	}
+	r.frame()
+	del()
+	if n := s.ctl.Watches.Len(); n != 0 {
+		t.Errorf("%d watches left", n)
+	}
 }
 
 // The heat map's Reset is off during a coverage run, with the reason the
@@ -499,5 +551,97 @@ func TestHeatResetOffDuringCoverageRun(t *testing.T) {
 	s.dbgStatus.Coverage.Mode = ide.CoverageRunning
 	if a := find(); a.enabled || a.why != "prof_off_coverage" {
 		t.Fatalf("coverage run: %+v", a)
+	}
+}
+
+// The Variables panel is one tab with a Locals / Globals / All switch: the
+// old commands open it at their scope, the tab remembers the last scope, and
+// Left and Right move the switch.
+func TestVariablesScopeSwitch(t *testing.T) {
+	r := newDockRig(t, image.Pt(1600, 900))
+	s, d := r.s, r.s.dbg
+	r.frame()
+	for _, p := range dockGroups[grpCPU].panels {
+		if p == tabLocals || p == tabVars {
+			t.Errorf("%v is a tab of its own", p)
+		}
+	}
+	for _, c := range []struct {
+		cmd  ide.Command
+		want dockTab
+	}{{ide.CmdPanelVars, tabVars}, {ide.CmdPanelLocals, tabLocals}, {ide.CmdPanelVariables, tabLocals}} { // the last: the last scope
+		cmd, want := c.cmd, c.want
+		s.selectTab(tabStack)
+		d.hidden = true
+		s.disp.Do(cmd)
+		r.frame()
+		if d.tab != want || d.hidden {
+			t.Errorf("%s: tab %v hidden %v, want %v", cmd, d.tab, d.hidden, want)
+		}
+	}
+	// The strip shows one entry, selected for every scope; a click brings
+	// back the last scope.
+	s.selectTab(tabVars)
+	r.frame()
+	if !s.panelOn(tabVariables) || d.panelRects[tabVariables].Empty() {
+		t.Fatal("the Variables entry is not shown as selected")
+	}
+	s.selectTab(tabStack)
+	s.clickZone(zone{kind: zPanel, arg: int(s.panelClick(tabVariables))})
+	if d.tab != tabVars {
+		t.Errorf("the strip entry opens %v, want Globals", d.tab)
+	}
+	// The switch parts and the keys.
+	s.clickZone(zone{kind: zVarScope, arg: 2})
+	if d.tab != tabVariables {
+		t.Errorf("All: tab %v", d.tab)
+	}
+	s.cycleVarScope(-1)
+	s.cycleVarScope(-1)
+	s.cycleVarScope(-1) // stops at the first part
+	if d.tab != tabLocals || s.varScopeTab() != tabLocals {
+		t.Errorf("left: tab %v", d.tab)
+	}
+	r.frame()
+	found := 0
+	for _, z := range d.zones {
+		if z.kind == zVarScope {
+			found++
+		}
+	}
+	if found != 3 {
+		t.Errorf("%d switch parts drawn, want 3", found)
+	}
+	// Other tabs have no switch.
+	s.selectTab(tabWatch)
+	r.frame()
+	for _, z := range d.zones {
+		if z.kind == zVarScope {
+			t.Fatal("the switch is drawn on the Watch tab")
+		}
+	}
+}
+
+// The Registers command shows the column (not a tab) in a wide dock, and the
+// Registers tab appears only where the column does not fit.
+func TestRegistersCommandWideAndNarrow(t *testing.T) {
+	r := newDockRig(t, image.Pt(1600, 900))
+	s, d := r.s, r.s.dbg
+	r.frame()
+	if s.tabAvailable(tabRegs) || !d.panelRects[tabRegs].Empty() {
+		t.Fatal("Registers is a tab in a wide dock")
+	}
+	s.selectTab(tabHeat) // no registers column here
+	s.disp.Do(ide.CmdPanelRegs)
+	r.frame()
+	if panelGroup[d.tab] != grpCPU || d.tab == tabRegs || !d.regsShown {
+		t.Errorf("wide: tab %v, column shown %v", d.tab, d.regsShown)
+	}
+	n := newDockRig(t, image.Pt(500, 800))
+	n.frame()
+	n.s.disp.Do(ide.CmdPanelRegs)
+	n.frame()
+	if n.s.dbg.tab != tabRegs || n.s.dbg.panelRects[tabRegs].Empty() {
+		t.Errorf("narrow: tab %v", n.s.dbg.tab)
 	}
 }

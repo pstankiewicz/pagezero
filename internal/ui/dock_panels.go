@@ -27,6 +27,9 @@ func (s *state) selectTab(t dockTab) {
 	if !s.tabAvailable(t) {
 		t = tabStack
 	}
+	if isVarTab(t) {
+		s.varScope = t
+	}
 	s.dbg.tab = t
 	s.dbg.moreOpen = false
 	s.refreshDebug()
@@ -40,12 +43,17 @@ func (s *state) tabAvailable(t dockTab) bool {
 		return s.machineProfile().IsC64()
 	case tabVIC:
 		return ide.HasVICII(s.machineProfile())
+	case tabRegs:
+		return s.regsNarrow() // else the registers are a column of the other panels
 	}
 	return true
 }
 
 // dbgMessage is the text at the bottom of the dock when no prompt is open.
 func (s *state) dbgMessage() string {
+	if s.dbg.idle {
+		return s.tutKeys(s.tr.T("dbg_idle"))
+	}
 	if s.dbg.retained {
 		return s.tr.T("dbg_retained")
 	}
@@ -68,7 +76,7 @@ func (s *state) request() ide.Request {
 		d.tab = tabStack // the tab of a C64 session, now on another machine
 	}
 	r := ide.Request{Want: ide.WantRegs | ide.WantPoints}
-	if s.ctl.Watches.Len() > 0 || d.tab == tabWatch || d.tab == tabVariables {
+	if s.ctl.Watches.Len() > 0 || d.tab == tabWatch {
 		r.Want |= ide.WantWatch
 	}
 	s.requestHeatGfx(&r)
@@ -91,7 +99,7 @@ func (s *state) request() ide.Request {
 	case tabLocals:
 		r.Want |= ide.WantLocals
 	case tabVariables:
-		r.Want |= ide.WantLocals | ide.WantVars | ide.WantWatch
+		r.Want |= ide.WantLocals | ide.WantVars
 	case tabSID:
 		r.Want |= ide.WantSID
 		r.SIDChips = s.musicChips()

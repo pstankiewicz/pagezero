@@ -126,7 +126,7 @@ func TestSnippetCompletionItems(t *testing.T) {
 	items := h.s.snippetItems(h.s.cur)
 	var found bool
 	for _, it := range items {
-		if it.Insert == "loop" && it.Snippet != nil && strings.Contains(it.Detail, "snippet: My loop") {
+		if it.Insert == "loop" && it.Snippet != nil && strings.Contains(it.Detail, "My loop") {
 			found = true
 		}
 	}
@@ -207,5 +207,16 @@ func TestEmptySnippetListNamesTheLanguage(t *testing.T) {
 	}
 	if got := h.s.pal.items[0].title; !strings.Contains(got, "Zed Language") || strings.Contains(got, "zz-id") {
 		t.Fatalf("empty list says %q", got)
+	}
+}
+
+func TestBuiltinSnippetTitleFollowsLanguage(t *testing.T) {
+	h, _ := snippetWindow(t, nil, nil)
+	h.s.disp.Do(ide.CmdViewLanguagePl)
+	h.frame()
+	for _, it := range h.s.snippetItems(h.s.cur) {
+		if it.Insert == "irq" && !strings.Contains(it.Detail, "przerwania") {
+			t.Fatalf("detail %q", it.Detail)
+		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"gioui.org/op"
 
 	pzbuild "pagezero/internal/build"
+	"pagezero/internal/debugger"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/ide"
 	"pagezero/internal/machine"
@@ -107,6 +108,7 @@ func (s *state) poll() {
 	if st.DiagSeq != s.diagSeq {
 		s.diagSeq = st.DiagSeq
 		s.probs.Set(st.Diagnostics)
+		s.buildSq.set(s, st.Diagnostics)
 		s.probCols = nil
 		if st.Kind == ide.KindBuildFailed && s.probs.Filtered() {
 			s.probs.SetFilter(nil) // a failed build must not hide its errors
@@ -487,7 +489,9 @@ func (s *state) describe(st ide.Status) string {
 			if st.SysWaiting {
 				return s.tr.T("status_sys_waiting")
 			}
-			if st.NoStart {
+			// Advice about the start is for a program that runs; once it is
+			// stopped the stop reason is what matters (audit 60c, B3).
+			if st.NoStart && st.Debug.State != debugger.Stopped {
 				return s.runningText(st) + " " + s.describeDebug(st.Debug)
 			}
 			if st.SysStarted {

@@ -177,6 +177,9 @@ type state struct {
 	// dockLast is the panel each group of the debug dock showed last; it
 	// outlives the docks and is kept in the session.
 	dockLast [numGroups]dockTab
+	// varScope is the scope the Variables panel showed last (one of its
+	// three tabs), for the window's session; 0 until one was chosen.
+	varScope dockTab
 	// dockHeightDp is the height the user gave the debug dock (0: the
 	// default); dockRegsHide says they collapsed its registers column. Both
 	// outlive the docks and are kept in the session.
@@ -246,6 +249,8 @@ type state struct {
 	panel                  problemsPanel
 	refs                   refsPanel // the references panel
 	bm                     bookmarksPanel
+	res                    resultTabs // the tabs of the shared result area
+	capst                  capState   // which stacked bottom panels are collapsed
 	lh                     historyState
 	lhPending              chan func() // work for the UI thread from the history jobs
 	bmSeq                  uint64      // the bookmark version the session has
@@ -316,9 +321,14 @@ type state struct {
 	// lastDescribed is the text the controller's status last gave while a
 	// debug session ran; see sameDebugText.
 	lastDescribed string
+	// tabMsg is the status text set by tabStatus, dropped on a tab switch.
+	tabMsg string
 	// probCols caches the character columns of problems in files that are
 	// not open; it is cleared when the problem list is replaced.
 	probCols map[problemColKey]int
+	// buildSq is the last build's errors and warnings as underlines of the
+	// open files; see buildsq.go.
+	buildSq buildSquiggles
 	// execHostDoc shows the computer's line while a drive is the target.
 	execHostDoc *openDoc
 	marks       map[int]ide.Breakpoint

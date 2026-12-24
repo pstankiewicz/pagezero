@@ -41,6 +41,8 @@ func (s *state) focusedKeyOwner(gtx layout.Context) keyOwner {
 	switch {
 	case s.setd.open && src.Focused(&s.setd.search):
 		own = settingsSearchKeys{}
+	case s.np.open && src.Focused(&s.np.flt):
+		own = settingsSearchKeys{}
 	case s.emuHasKeys(gtx):
 		own = emuKeyOwner{}
 	case t != nil && t.gt != nil && src.Focused(t.view()):

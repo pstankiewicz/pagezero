@@ -184,8 +184,9 @@ func TestPaletteDisabledCommandsKeepAReason(t *testing.T) {
 	if r := s.cmdDisabledReason(ide.CmdBuild); r != s.tr.T("palette_why_project") {
 		t.Errorf("Build: %q", r)
 	}
-	if r := s.cmdDisabledReason(ide.CmdPanelRegs); r != s.tr.T("why_panel_nodebug") {
-		t.Errorf("generic: %q", r)
+	// R7 (audit 60a): the Panels open without a session, so no reason.
+	if en, _ := s.cmdState(ide.CmdPanelRegs); !en {
+		t.Error("Debug Panel: Registers is disabled without a session")
 	}
 	for _, it := range s.pal.items {
 		if !it.enabled && it.reason == "" {

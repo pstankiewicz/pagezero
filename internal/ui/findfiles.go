@@ -44,6 +44,7 @@ type filesState struct {
 	rows  []ffRow
 
 	sel, top  int
+	vis       int // rows of the list that fit the area at the last frame
 	activated int
 
 	applying bool
@@ -89,7 +90,26 @@ func (s *state) filesSchedule() {
 	time.AfterFunc(filesRerunDelay+10*time.Millisecond, s.wake)
 }
 
-func (s *state) filesHeight(gtx layout.Context) int { return findFileRows * gtx.Dp(findFileRowDp) }
+// filesHeight is the height of the results list: findFileRows rows, or fewer
+// when the area under the bar is shorter (the list shrinks like the other
+// result lists, never below one row). It also records the rows that fit.
+func (s *state) filesHeight(gtx layout.Context, barH int) int {
+	f := &s.fb.ff
+	rh := max(gtx.Dp(findFileRowDp), 1)
+	f.vis = findFileRows
+	if mx := gtx.Constraints.Max.Y; mx > 0 && mx < 1<<20 {
+		f.vis = min(max((mx-barH)/rh, 1), findFileRows)
+	}
+	return f.vis * rh
+}
+
+// fileRows is how many result rows are shown (before the first frame, all).
+func (f *filesState) fileRows() int {
+	if f.vis < 1 {
+		return findFileRows
+	}
+	return f.vis
+}
 
 // startFiles runs the search for the pattern in the bar.
 func (s *state) startFiles() {
@@ -197,6 +217,7 @@ func (s *state) filesStep(next bool) {
 	if len(f.rows) == 0 {
 		return
 	}
+	s.showResult(resFind) // the selected match shows in its tab
 	d := 1
 	if !next {
 		d = -1
@@ -217,8 +238,8 @@ func (s *state) revealRow(i int) {
 	if i < f.top {
 		f.top = i
 	}
-	if i >= f.top+findFileRows {
-		f.top = i - findFileRows + 1
+	if i >= f.top+f.fileRows() {
+		f.top = i - f.fileRows() + 1
 	}
 }
 
@@ -289,9 +310,9 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 			case key.NameDownArrow:
 				f.sel = min(f.sel+1, max(n-1, 0))
 			case key.NamePageUp:
-				f.sel = max(f.sel-findFileRows, 0)
+				f.sel = max(f.sel-f.fileRows(), 0)
 			case key.NamePageDown:
-				f.sel = min(f.sel+findFileRows, max(n-1, 0))
+				f.sel = min(f.sel+f.fileRows(), max(n-1, 0))
 			case key.NameHome:
 				f.sel = 0
 			case key.NameEnd:
@@ -322,7 +343,7 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 			}
 		}
 	}
-	f.top = min(max(f.top, 0), max(len(f.rows)-findFileRows, 0))
+	f.top = min(max(f.top, 0), max(len(f.rows)-f.fileRows(), 0))
 	cl := clip.Rect{Max: size}.Push(gtx.Ops)
 	panelSem(s.tr.T("a11y_find_results"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &b.list)
@@ -337,7 +358,7 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 		return
 	}
 	pad := gtx.Dp(8)
-	for i := 0; i < findFileRows && f.top+i < len(f.rows); i++ {
+	for i := 0; i < f.fileRows() && f.top+i < len(f.rows); i++ {
 		idx := f.top + i
 		r := f.rows[idx]
 		y := i * rowH

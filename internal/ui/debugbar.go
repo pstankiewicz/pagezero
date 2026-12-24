@@ -46,6 +46,7 @@ type dbgItem struct {
 	sep     bool   // a separator before it
 	keep    bool   // keeps its label in a narrow window
 	why     string // says in the tooltip why a disabled button is disabled
+	tip     string // more for the tooltip, after the name
 	act     func()
 }
 
@@ -99,7 +100,7 @@ func (s *state) debugBarItems() []dbgItem {
 		dbgItem{id: "stepInto", icon: iconStepInto, cmd: ide.CmdStepInto, label: s.tr.T("dbgbar_step_into"), enabled: stopped, act: do(ide.CmdStepInto)},
 		dbgItem{id: "stepOut", icon: iconStepOut, cmd: ide.CmdStepOut, label: s.tr.T("dbgbar_step_out"), enabled: stopped, act: do(ide.CmdStepOut)},
 		dbgItem{id: "runToCursor", icon: iconRunToCursor, cmd: ide.CmdRunToCursor, label: s.tr.T("dbgbar_run_to_cursor"), enabled: stopped && s.relPath(s.cur) != "", act: do(ide.CmdRunToCursor)},
-		dbgItem{id: "applyChanges", icon: icons.RefreshCw, cmd: ide.CmdApplyChanges, label: s.tr.T("dbgbar_apply_changes"), enabled: s.cmdEnabled(ide.CmdApplyChanges), sep: true, act: do(ide.CmdApplyChanges)},
+		dbgItem{id: "applyChanges", icon: icons.Zap, cmd: ide.CmdApplyChanges, label: s.tr.T("dbgbar_apply_changes"), enabled: s.cmdEnabled(ide.CmdApplyChanges), sep: true, act: do(ide.CmdApplyChanges)},
 		// Build only: the session goes on (B3).
 		dbgItem{id: "build", icon: icons.Hammer, cmd: ide.CmdBuild, label: s.tr.T("tb_build"), enabled: s.cmdEnabled(ide.CmdBuild) && !s.ctl.Status().Busy, act: do(ide.CmdBuild)},
 	)
@@ -132,7 +133,7 @@ func (s *state) debugBarItems() []dbgItem {
 			}
 			out = append(out, dbgItem{
 				id: "target" + string(rune('0'+u/8)) + string(rune('0'+u%8)), icon: icon, cmd: ide.CmdDebugSwitchTarget,
-				label: s.targetName(u), enabled: stopped, on: u == cur, sep: i == 0, keep: true,
+				label: s.targetName(u), tip: s.targetTip(u), enabled: stopped, on: u == cur, sep: i == 0, keep: true,
 				act: func() { s.chooseDebugTarget(u) },
 			})
 		}
@@ -162,6 +163,9 @@ func (s *state) dbgSpec(it dbgItem, labels bool) btnSpec {
 	b := btnSpec{
 		icon: it.icon, variant: kit.Ghost, size: kit.Small, cmd: it.cmd, off: !it.enabled,
 		tip: s.debugBarName(it), tipAbove: false,
+	}
+	if it.tip != "" {
+		b.tip += ": " + it.tip
 	}
 	if !it.enabled && it.why != "" {
 		b.tip += ": " + it.why

@@ -91,6 +91,9 @@ type tutUI struct {
 	// the keyboard on the first one (an explicit open).
 	ring     dlgRing
 	focusReq bool
+	// kbd is set by the first key the panel takes after it opened; until
+	// then the chooser rows hold the keyboard without drawing a focus frame.
+	kbd bool
 }
 
 // openTutorials shows the panel: the running tutorial, or the list. It is
@@ -99,6 +102,7 @@ func (s *state) openTutorials() {
 	t := &s.tut
 	t.visible = true
 	t.focusReq = true
+	t.kbd = false
 	if t.run == nil {
 		t.list = tutorial.List(s.tr.Language().String())
 		if len(t.rows) < len(t.list) {
@@ -482,6 +486,7 @@ func (s *state) tutInput(gtx layout.Context) {
 		if !ok || ke.State != key.Press {
 			continue
 		}
+		t.kbd = true
 		switch ke.Name {
 		case key.NameUpArrow:
 			ke = key.Event{Name: key.NameTab, Modifiers: key.ModShift, State: key.Press}
@@ -556,7 +561,9 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 		y += rowH + pad
 		// The list scrolls between the heading and the footer line; the
 		// offset is in pixels because the rows differ in height.
-		footTop := size.Y - rowH - pad/2
+		// The footer note wraps instead of being cut by the panel edge.
+		foot := rowsOf(s.tr.T("tut_safe"), tw, 3)
+		footTop := size.Y - len(foot)*lineH - pad/2
 		lr := image.Rect(0, y, size.X, max(footTop-pad/2, y))
 		allLines := make([][]encRow, len(t.list))
 		hs := make([]int, len(t.list))
@@ -588,19 +595,24 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 			}
 			if rowFocus {
 				focused = i
-				kit.FocusRing(gtx.Ops, gtx, r.Inset(gtx.Dp(3)), gtx.Dp(4))
+				if t.kbd {
+					kit.FocusRing(gtx.Ops, gtx, r.Inset(gtx.Dp(3)), gtx.Dp(4))
+				}
 			}
-			text(pad, y, in.Title, true, tok().Accent)
+			// Bold is wider than the regular face ellipsizeW measures, so
+			// leave some slack; the full title is on the row's summary.
+			text(pad, y, s.ellipsizeW(gtx, in.Title, shellTextSp, tw-tw/10), true, tok().Accent)
 			// A cue under the first tutorial, which suits a first start.
 			cue := s.tr.TF("tut_minutes", map[string]any{"Min": in.Minutes})
 			if i == 0 {
 				cue = s.tr.TF("tut_start_here", map[string]any{"Min": in.Minutes})
 			}
 			s.drawProseSeg(gtx, pad, y+rowH, lineH, encSeg{text: cue}, false, false, tok().Accent, tw)
-			// A small link at the right of the title: pick another folder.
+			// A small link at the right of the cue line (the title above
+			// may be long): pick another folder.
 			pl := s.tr.T("tut_pick_folder")
-			pw := s.textW(gtx, pl, shellTextSp)
-			pr := image.Rect(size.X-pad-pw-gtx.Dp(4), y, size.X-pad+gtx.Dp(4), y+rowH)
+			pw := s.textW(gtx, pl, proseSp) + gtx.Dp(2)
+			pr := image.Rect(size.X-pad-pw-gtx.Dp(4), y+rowH, size.X-pad+gtx.Dp(4), y+rowH+lineH)
 			for _, ev := range rowS(gtx, &t.pickRows[i], pr, pointer.Press, pointer.CursorPointer, btnSem(pl)) {
 				if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
 					s.chooseTutorialFolder(in)
@@ -612,9 +624,11 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 			}
 			if pickFocus {
 				focused = i
-				kit.FocusRing(gtx.Ops, gtx, pr, gtx.Dp(3))
+				if t.kbd {
+					kit.FocusRing(gtx.Ops, gtx, pr, gtx.Dp(3))
+				}
 			}
-			s.drawProseSeg(gtx, size.X-pad-pw, y, rowH, encSeg{text: pl}, false, false, tok().TextSecondary, pw+gtx.Dp(4))
+			s.drawProseSeg(gtx, size.X-pad-pw, y+rowH, lineH, encSeg{text: pl}, false, false, tok().TextSecondary, pw+gtx.Dp(4))
 			for k, l := range lines {
 				s.drawProseRow(gtx, pad, y+rowH+(k+1)*lineH, tw, lineH, l, tok().Text)
 			}
@@ -638,7 +652,9 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 			t.chFocus = 1 + focused
 		}
 		t.chooser.drawBar(gtx, lr, total, lr.Dy(), t.chooser.top, 1)
-		text(pad, size.Y-rowH-pad/2, s.tr.T("tut_safe"), false, tok().TextSecondary)
+		for k, l := range foot {
+			s.drawProseRow(gtx, pad, footTop+k*lineH, tw, lineH, l, tok().TextSecondary)
+		}
 		return layout.Dimensions{Size: size}
 	}
 
@@ -661,7 +677,8 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 	y += rowH + pad/2
 
 	// Buttons first: they decide the room for the text.
-	btnTop := size.Y - rowH*2 - pad
+	btnRows := s.tutButtonRows(gtx, size, pad, r)
+	btnTop := size.Y - rowH*2 - pad - (btnRows-1)*(rowH+gtx.Dp(4))
 	// The goal's lines start right of its check box.
 	goalX := pad + gtx.Dp(kit.CheckSize) + gtx.Dp(8)
 	met := r.Met(f)
@@ -671,6 +688,10 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 	}
 	goalText := s.tutKeys(st.Goal.Text)
 	if st.Goal.Line {
+		goalText = strings.TrimRight(goalText, " ")
+		if !strings.HasSuffix(goalText, ".") && !strings.HasSuffix(goalText, "!") && !strings.HasSuffix(goalText, "?") {
+			goalText += "." // the sentence ends before the Enter advice
+		}
 		goalText += " " + s.tr.T("tut_enter")
 	}
 	if st.Goal.Kind == tutorial.GoalMem && !f.MemActive {
@@ -710,10 +731,14 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 // tutButtons draws the row of buttons at the bottom of the panel.
 func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad int, r *tutorial.Run, f tutorial.Facts) {
 	t := &s.tut
-	y := size.Y - rowH - pad
+	step := rowH + gtx.Dp(4)
+	y := size.Y - rowH - pad - (s.tutButtonRows(gtx, size, pad, r)-1)*step
 	x := pad
 	btn := func(tag *hit, label string, primary bool, act func()) {
 		w := s.btnW(gtx, btnSpec{label: label})
+		if x > pad && x+w > size.X-pad { // wrap to the next row
+			x, y = pad, y+step
+		}
 		rect := image.Rect(x, y, x+w, y+rowH+gtx.Dp(2))
 		s.ringDialogBtn(gtx, &t.ring, tag, rect, label, shellTextSp, primary, act)
 		x += w + pad/2
@@ -732,6 +757,31 @@ func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad i
 		t.run = nil
 		s.openTutorials()
 	})
+}
+
+// tutButtonRows says over how many rows the buttons of the current step wrap.
+func (s *state) tutButtonRows(gtx layout.Context, size image.Point, pad int, r *tutorial.Run) int {
+	var labels []string
+	if r.Step > 0 {
+		labels = append(labels, s.tr.T("tut_back"))
+	}
+	if !r.Done() {
+		labels = append(labels, s.tr.T("tut_next"))
+		if cur := r.Cur(); cur != nil && cur.Solution != "" {
+			labels = append(labels, s.tr.T("tut_insert"))
+		}
+	}
+	labels = append(labels, s.tr.T("tut_list"))
+	rows, x := 1, pad
+	for _, l := range labels {
+		w := s.btnW(gtx, btnSpec{label: l})
+		if x > pad && x+w > size.X-pad {
+			rows++
+			x = pad
+		}
+		x += w + pad/2
+	}
+	return rows
 }
 
 // tutViews names the views that are shown, for the goals that wait for the

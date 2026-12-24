@@ -162,7 +162,7 @@ func TestBookmarkPanelEmptyListAndNarrow(t *testing.T) {
 		if h.s.keymap.Shortcut(ide.CmdEditToggleBookmark) == "" {
 			t.Fatal("no key")
 		}
-		if !strings.Contains(all, h.s.keymap.Shortcut(ide.CmdEditToggleBookmark)) {
+		if !strings.Contains(all, spaceKeyGlyphs(h.s.keymap.Shortcut(ide.CmdEditToggleBookmark))) {
 			t.Errorf("%s: the empty state does not name the key (%s): %q", lang, want, all)
 		}
 		h.atLine(2)
@@ -203,7 +203,7 @@ func TestBookmarkCommandsAreInMenusAndTitled(t *testing.T) {
 			t.Errorf("%s title %q", c, s)
 		}
 	}
-	if h.s.cmdTitle(ide.CmdViewBookmarks) != "Zakładki w kodzie" {
+	if h.s.cmdTitle(ide.CmdViewBookmarks) != "Zakładki" {
 		t.Fatal(h.s.cmdTitle(ide.CmdViewBookmarks))
 	}
 }
@@ -257,7 +257,7 @@ func TestBookmarkPreviewLoadsInTheBackground(t *testing.T) {
 // TestBookmarkTitleDoesNotRepeat checks that the panel title is the count
 // alone: the panel's own name is not said twice.
 func TestBookmarkTitleDoesNotRepeat(t *testing.T) {
-	for lang, want := range map[string]string{"en": "3 bookmarks", "pl": "3 zakładki w kodzie"} {
+	for lang, want := range map[string]string{"en": "3 bookmarks", "pl": "3 zakładki"} {
 		h := bmProject(t, lang)
 		got := h.s.tr.TF("bm_title", map[string]any{"Count": h.s.bmCount(3)})
 		if got != want {

@@ -54,6 +54,9 @@ func TestDiskTabKeys(t *testing.T) {
 	if started()[0] != 2 {
 		t.Fatalf("entries %v", started())
 	}
+	// The entry is recorded inside the job; a second Start is refused (and R
+	// silently lost) while that job is still finishing.
+	h.waitFor("the first job ends", func() bool { return !h.s.ctl.Status().Busy })
 	h.s.diskKey(d, "R", 0)
 	h.waitFor("R runs the disk", func() bool { return len(started()) == 2 })
 	if started()[1] != 0 {

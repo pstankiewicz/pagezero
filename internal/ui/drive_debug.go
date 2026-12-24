@@ -11,6 +11,14 @@ import (
 // drive: the target selector (Computer / Drive 8 / Drive 9), the offer to
 // turn true drive emulation on, and the drive's registers.
 
+// targetTip says what a debug target button does.
+func (s *state) targetTip(unit int) string {
+	if unit == 0 {
+		return s.tr.T("dbg_target_computer_tip")
+	}
+	return s.tr.T("dbg_target_drive_tip")
+}
+
 // targetName names the debugger's target: "Computer" or "Drive 8".
 func (s *state) targetName(unit int) string {
 	if unit == 0 {

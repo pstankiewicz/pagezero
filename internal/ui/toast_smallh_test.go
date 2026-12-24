@@ -27,7 +27,9 @@ func TestToastClearOfToolDialogsAtSmallHeight(t *testing.T) {
 		if box.Max.Y > 480 {
 			t.Errorf("%s: dialog %v leaves the window", kind, box)
 		}
-		if !s.toasts.hidden {
+		// With no hint toast under the dialog (R7 holds it back), the note may
+		// fit clear of the box instead of waiting.
+		if !s.toasts.hidden && tr.Empty() {
 			t.Errorf("%s: the plain note does not wait", kind)
 		}
 		if kind == "table" && s.td != nil && len(s.td.out) > 0 && s.td.shown < 1 {

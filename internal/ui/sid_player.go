@@ -81,12 +81,19 @@ func (s *state) sidSpeedName(t *sid.Tune) string {
 	return s.tr.T("sid_speed_vbi")
 }
 
-// sidPlayerTab draws the player: the tune and its controls at the left, the
-// registers and the oscilloscope at the right.
+// sidCardGeo is where a card of the player sits: its left edge and width.
+type sidCardGeo struct{ x0, w int }
+
+// sidPlayerTab draws the player. It lays out the cards by the width: beside
+// each other (the tune and its controls at the left, the registers and the
+// oscilloscope at the right) when the registers fit in full, else stacked in
+// one column. The caller scrolls the body when the cards are taller than it;
+// the height they take is kept in u.contentH.
 func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	u := &s.sid
 	sess := u.sess
 	cw, rh := u.cw, u.rowH
+	u.contentH = 0
 	if sess == nil || sess.Tune() == nil {
 		p.at(0, 0, 0, s.tr.T("sid_no_tune"), tok().Text)
 		p.at(0, 2, 0, s.tr.T("sid_no_tune_help"), tok().TextSecondary)
@@ -95,14 +102,92 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 		return
 	}
 	t := sess.Tune()
-	st := sess.State()
-	left := sidLeftCols * cw
+	two := area.Dx() >= (sidLeftCols+sidRegCols+2)*cw
+	g := sidCardGeo{0, (sidLeftCols - 1) * cw}
+	if !two {
+		g.w = max(area.Dx()-cw, 20*cw)
+	}
+	y := s.sidTuneCard(p, g, 0, sess, t)
+	y = s.sidPlaybackCard(p, g, y, sess, t)
+	n := t.SIDCount()
+	u.chip = min(max(u.chip, 0), n-1)
+	chip := u.chip
+	y = s.sidVoicesCard(p, g, y, sess, t)
+	u.contentH = y
 
+	// Registers and scope: at the right, or under the cards.
+	models := sess.Models()
+	snap := sess.Snapshot()
+	var regs [32]byte
+	var osc3, env3 byte
+	if chip < len(snap.SIDs) {
+		regs, osc3, env3 = snap.SIDs[chip].Regs, snap.SIDs[chip].Osc3, snap.SIDs[chip].Env3
+	}
+	base := uint16(0xD400)
+	if chip > 0 && chip-1 < len(t.ExtraSIDs) {
+		base = t.ExtraSIDs[chip-1]
+	}
+	muted := func(v int) bool { return sess.Muted(chip, v) }
 	cpad := p.gtx.Dp(sidCardPad)
-	ix := cw // the inset of a card's rows
-	iw := left - 2*cw
+	u.regLines = s.sidRegLines(u.regLines[:0], regs, osc3, env3, base, chip, models, sess.PAL(), muted)
+	if !two {
+		// Stacked: the registers, then the scope, each in a card of its own.
+		h := p.gtx.Dp(3) + (len(u.regLines)+1)*rh + cpad
+		ry := p.card(image.Rect(0, y, g.w, y+h), s.tr.T("sid_sec_registers"))
+		s.sidDrawRegs(p, cw, ry, (g.w-2*cw)/cw, regs, osc3, env3, base, chip, models, sess.PAL(), muted)
+		y += h + cpad
+		sh := p.gtx.Dp(3) + 11*rh + cpad
+		sy := p.card(image.Rect(0, y, g.w, y+sh), s.tr.T("sid_sec_scope"))
+		s.sidDrawScope(p, image.Rect(cw, sy, g.w-cw, y+sh-cpad), sess, chip)
+		u.contentH = y + sh + cpad
+		return
+	}
+	rx := (sidLeftCols + 1) * cw
+	rw := area.Dx() - rx - cw
+	both := rw >= (sidRegCols+sidScopeMin+1)*cw
+	cardH := max(area.Dy(), 17*rh, y)
+	u.contentH = cardH
+	ry := p.card(image.Rect(rx-cw/2, 0, area.Dx(), cardH), s.tr.T("sid_sec_registers"))
+	showRegs, showScope := true, true
+	if !both {
+		switch u.view {
+		case 2:
+			showRegs = false
+		default:
+			showScope = false
+		}
+		lbl := s.tr.T("sid_view_scope")
+		if showScope {
+			lbl = s.tr.T("sid_view_regs")
+		}
+		vx := area.Dx() - (utf8.RuneCountInString(lbl)+3)*cw
+		p.button("view", vx, p.gtx.Dp(3), lbl, false, func() {
+			if u.view == 2 {
+				u.view = 1
+			} else {
+				u.view = 2
+			}
+		})
+	}
+	if showRegs {
+		s.sidDrawRegs(p, rx, ry, sidRegCols, regs, osc3, env3, base, chip, models, sess.PAL(), muted)
+	}
+	if showScope {
+		sx := rx
+		if both {
+			sx = rx + (sidRegCols+1)*cw
+		}
+		s.sidDrawScope(p, image.Rect(sx, ry, area.Dx()-cw/2, cardH-cpad), sess, chip)
+	}
+}
 
-	// Tune info.
+// sidTuneCard draws the card with the tune's facts at y and returns the y of
+// the next card.
+func (s *state) sidTuneCard(p *sidPainter, g sidCardGeo, top int, sess *sidplay.Session, t *sid.Tune) int {
+	u := &s.sid
+	cw, rh := u.cw, u.rowH
+	cpad := p.gtx.Dp(sidCardPad)
+	ix, iw := g.x0+cw, g.w-2*cw
 	rows := 7
 	warn, warnCol := "", tok().TextSecondary
 	switch {
@@ -120,8 +205,8 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	if t.SIDCount() > 1 {
 		rows++
 	}
-	top := 0
-	y := p.card(image.Rect(0, top, left-cw, top+p.gtx.Dp(3)+(rows+1)*rh+cpad), s.tr.T("sid_sec_tune"))
+	h := p.gtx.Dp(3) + (rows+1)*rh + cpad
+	y := p.card(image.Rect(g.x0, top, g.x0+g.w, top+h), s.tr.T("sid_sec_tune"))
 	title := t.Title
 	if title == "" {
 		title = s.tr.T("sid_unknown")
@@ -134,9 +219,8 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	}
 	p.text(ix, y, iw, by, tok().Text)
 	y += rh
-	models := sess.Models()
 	info := s.tr.TF("sid_info_format", map[string]any{
-		"Format": t.Format.String(), "Version": t.Version, "Models": sidModels(models), "Clock": s.sidClockName(sess.PAL()),
+		"Format": t.Format.String(), "Version": t.Version, "Models": sidModels(sess.Models()), "Clock": s.sidClockName(sess.PAL()),
 	})
 	if t.SIDCount() == 1 {
 		info += "  " + s.tr.T("sid_one_sid")
@@ -175,14 +259,30 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 		p.text(ix, y, iw, "SID: "+strings.Join(addrs, " "), tok().TextSecondary)
 		y += rh
 	}
-	p.text(ix, y, iw, shortPath(sess.Path(), sidLeftCols-2), tok().TextSecondary)
+	p.text(ix, y, iw, shortPath(sess.Path(), iw/cw), tok().TextSecondary)
 	y += rh
 	p.button("addproj", ix, y, s.tr.T("sid_add_to_project"), false, s.sidAddToProject)
-	y += rh + cpad + p.gtx.Dp(sidCardPad)
+	return top + h + cpad
+}
 
-	// Playback.
-	top = y
-	y = p.card(image.Rect(0, top, left-cw, top+p.gtx.Dp(3)+7*rh+cpad), s.tr.T("sid_sec_playback"))
+// sidPlaybackCard draws the transport (the only one on this tab), the seek
+// bar, the loop and the clock and model choices; it returns the y of the next
+// card.
+func (s *state) sidPlaybackCard(p *sidPainter, g sidCardGeo, top int, sess *sidplay.Session, t *sid.Tune) int {
+	u := &s.sid
+	cw, rh := u.cw, u.rowH
+	cpad := p.gtx.Dp(sidCardPad)
+	ix := g.x0 + cw
+	right := g.x0 + g.w
+	st := sess.State()
+	rows := 7
+	_, _, lenKnown := sess.Length()
+	setHVSC := !lenKnown && s.ctl.HVSCPath() == "" // the length line gets a button
+	if setHVSC {
+		rows++
+	}
+	h := p.gtx.Dp(3) + rows*rh + cpad
+	y := p.card(image.Rect(g.x0, top, right, top+h), s.tr.T("sid_sec_playback"))
 	x := ix
 	playIc, playTip := icons.Play, s.tr.T("sid_play")
 	if st == sid.Playing {
@@ -202,7 +302,7 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	// The seek bar and the length.
 	pos := sess.Position()
 	length, src, known := sess.Length()
-	bar := image.Rect(ix, y+2, left-2*cw, y+rh-2)
+	bar := image.Rect(ix, y+2, right-cw, y+rh-2)
 	label := fmtDur(pos) + " / --:--"
 	if known {
 		label = fmtDur(pos) + " / " + fmtDur(length)
@@ -235,7 +335,6 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	})
 	y += rh
 	var ls string
-	lsCol := tok().TextSecondary
 	switch {
 	case !known:
 		ls = s.tr.T("sid_len_none") + ": " + s.tr.T("sid_len_none_hint")
@@ -244,8 +343,14 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	default:
 		ls = s.tr.T("sid_len_db")
 	}
-	p.text(ix, y, iw, ls, lsCol)
+	p.text(ix, y, g.w-2*cw, ls, tok().TextSecondary)
 	y += rh
+	// Without a Songlengths database (it comes with the HVSC folder), offer to
+	// set the folder: the HVSC tab has the chooser.
+	if setHVSC {
+		p.button("lenhvsc", ix, y, s.tr.T("sid_len_set_hvsc"), false, func() { s.sidSetTab(sidTabHVSC) })
+		y += rh
+	}
 
 	// The loop of a fragment.
 	from, to, on := sess.LoopPoints()
@@ -255,7 +360,7 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	x = p.button("loopB", x, y, s.tr.T("sid_loop_b"), false, func() { s.sidLoopMark(false) })
 	x = p.iconBtn("loop", x, y, icons.Repeat, s.tr.T("sid_loop"), "", on, func() { s.sidLoopToggle() })
 	if to > from {
-		p.text(x, y, left-x, fmtDurTenths(from)+" - "+fmtDurTenths(to), tok().Text)
+		p.text(x, y, right-x, fmtDurTenths(from)+" - "+fmtDurTenths(to), tok().Text)
 	}
 	y += rh
 
@@ -275,16 +380,21 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 		{"m6581", "6581", sess.Model == sid.Force6581, setM(sid.Force6581)},
 		{"m8580", "8580", sess.Model == sid.Force8580, setM(sid.Force8580)},
 	})
-	y += rh + cpad + p.gtx.Dp(sidCardPad)
+	return top + h + cpad
+}
 
-	// The voices: which chip the registers and the scope show, the mutes
-	// of its voices and its panning.
-	n := t.SIDCount()
-	u.chip = min(max(u.chip, 0), n-1)
-	chip := u.chip
-	top = y
-	y = p.card(image.Rect(0, top, left-cw, top+p.gtx.Dp(3)+3*rh+cpad), s.tr.T("sid_sec_voices"))
-	x = ix
+// sidVoicesCard draws the card of the voices: which chip the registers and the
+// scope show, the mutes of its voices and its panning. It returns the y under
+// the card.
+func (s *state) sidVoicesCard(p *sidPainter, g sidCardGeo, top int, sess *sidplay.Session, t *sid.Tune) int {
+	u := &s.sid
+	cw, rh := u.cw, u.rowH
+	cpad := p.gtx.Dp(sidCardPad)
+	right := g.x0 + g.w
+	n, chip := t.SIDCount(), u.chip
+	h := p.gtx.Dp(3) + 3*rh + cpad
+	y := p.card(image.Rect(g.x0, top, right, top+h), s.tr.T("sid_sec_voices"))
+	x := g.x0 + cw
 	if n > 1 {
 		x = p.iconBtn("chipprev", x, y, icons.ChevronLeft, s.tr.T("sid_chip_prev"), "", false, func() { u.chip = (u.chip + n - 1) % n })
 		lbl := s.tr.TF("sid_chip_n", map[string]any{"N": chip + 1, "Of": n})
@@ -302,78 +412,19 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 			sess.SetMute(chip, v, !sess.Muted(chip, v))
 		})
 	}
-	p.text(x, y, left-x, s.tr.T("sid_mute_hint"), tok().TextSecondary)
+	p.text(x, y, right-x, s.tr.T("sid_mute_hint"), tok().TextSecondary)
 	y += rh
-	p.text(ix, y, 10*cw, s.tr.T("sid_pan"), tok().TextSecondary)
+	p.text(g.x0+cw, y, 10*cw, s.tr.T("sid_pan"), tok().TextSecondary)
 	setP := func(pv sid.Pan) func() { return func() { sess.SetPan(chip, pv) } }
 	pc := sess.PanChoice(chip)
-	x = p.seg(ix+10*cw, y, []sidSeg{
+	x = p.seg(g.x0+11*cw, y, []sidSeg{
 		{"panl", s.tr.T("sid_pan_l"), pc == sid.PanLeft, setP(sid.PanLeft)},
 		{"panc", s.tr.T("sid_pan_c"), pc == sid.PanCentre, setP(sid.PanCentre)},
 		{"panr", s.tr.T("sid_pan_r"), pc == sid.PanRight, setP(sid.PanRight)},
 		{"pand", s.tr.T("sid_auto"), pc == sid.PanDefault, setP(sid.PanDefault)},
 	})
 	p.button("mono", x, y, s.tr.T("sid_mono"), sess.FoldDown, func() { sess.SetFoldDown(!sess.FoldDown) })
-
-	// The right part: registers and scope.
-	rx := (sidLeftCols + 1) * cw
-	rw := area.Dx() - rx - cw
-	if rw < 20*cw {
-		return
-	}
-	both := rw >= (sidRegCols+sidScopeMin+1)*cw
-	// A card narrower than the registers wraps their lines, and grows.
-	regCols := min(rw/cw, sidRegCols)
-	snap := sess.Snapshot()
-	var regs [32]byte
-	var osc3, env3 byte
-	if chip < len(snap.SIDs) {
-		regs, osc3, env3 = snap.SIDs[chip].Regs, snap.SIDs[chip].Osc3, snap.SIDs[chip].Env3
-	}
-	base := uint16(0xD400)
-	if chip == 0 {
-		base = 0xD400
-	} else if chip-1 < len(t.ExtraSIDs) {
-		base = t.ExtraSIDs[chip-1]
-	}
-	muted := func(v int) bool { return sess.Muted(chip, v) }
-	cardH := max(area.Dy(), 17*rh)
-	if !both && u.view != 2 {
-		u.regLines = s.sidRegLines(u.regLines[:0], regs, osc3, env3, base, chip, models, sess.PAL(), muted)
-		cardH = max(cardH, (sidWrapRows(u.regLines, regCols)+1)*rh+p.gtx.Dp(3+sidCardPad))
-	}
-	ry := p.card(image.Rect(rx-cw/2, 0, area.Dx(), cardH), s.tr.T("sid_sec_registers"))
-	showRegs, showScope := true, true
-	if !both {
-		switch u.view {
-		case 2:
-			showRegs = false
-		default:
-			showScope = false
-		}
-		lbl := s.tr.T("sid_view_scope")
-		if showScope {
-			lbl = s.tr.T("sid_view_regs")
-		}
-		vx := area.Dx() - (utf8.RuneCountInString(lbl)+3)*cw
-		p.button("view", vx, p.gtx.Dp(3), lbl, false, func() {
-			if u.view == 2 {
-				u.view = 1
-			} else {
-				u.view = 2
-			}
-		})
-	}
-	if showRegs {
-		s.sidDrawRegs(p, rx, ry, regCols, regs, osc3, env3, base, chip, models, sess.PAL(), muted)
-	}
-	if showScope {
-		sx := rx
-		if both {
-			sx = rx + (sidRegCols+1)*cw
-		}
-		s.sidDrawScope(p, image.Rect(sx, ry, area.Dx()-cw/2, max(area.Dy(), 17*rh)-p.gtx.Dp(sidCardPad)), sess, chip)
-	}
+	return top + h + cpad
 }
 
 // ctlAdjust sets the arrow-key handler of a control collected in this frame.
@@ -526,71 +577,19 @@ func (s *state) sidRegLines(dst []sidRegLine, regs [32]byte, osc3, env3 byte, ba
 	return dst
 }
 
-// sidWrapRows is how many rows the lines take wrapped at cols columns.
-func sidWrapRows(lines []sidRegLine, cols int) int {
-	n := 0
-	for _, l := range lines {
-		for rest := l.text; ; {
-			n++
-			_, rest = sidWrapCut(rest, cols)
-			if rest == "" {
-				break
-			}
-		}
-	}
-	return n
-}
-
-// sidWrapCut cuts a line of the register view at cols columns: at the last
-// space that fits, else at cols. The rest goes on the next row, indented.
-func sidWrapCut(line string, cols int) (head, rest string) {
-	cols = max(cols, 8)
-	if utf8.RuneCountInString(line) <= cols {
-		return line, ""
-	}
-	cut, n := -1, 0
-	for i, r := range line {
-		if n == cols {
-			if cut <= 0 {
-				cut = i
-			}
-			break
-		}
-		if r == ' ' && n > 4 {
-			cut = i
-		}
-		n++
-	}
-	head = strings.TrimRight(line[:cut], " ")
-	rest = strings.TrimLeft(line[cut:], " ")
-	if rest != "" {
-		rest = "    " + rest
-	}
-	return head, rest
-}
-
-// sidDrawRegs draws the register view of one chip at (x0, y0), wrapped at
-// cols columns (0: its full width), and returns the rows it took.
+// sidDrawRegs draws the register view of one chip at (x0, y0), one row for
+// each line: a line wider than cols characters ends in an ellipsis and never
+// breaks. It returns the rows it took.
 func (s *state) sidDrawRegs(p *sidPainter, x0, y0, cols int, regs [32]byte, osc3, env3 byte, base uint16, chip int, models []sid.Model, pal bool, muted func(v int) bool) int {
 	u := p.u
 	if cols <= 0 || cols > sidRegCols {
 		cols = sidRegCols
 	}
 	u.regLines = s.sidRegLines(u.regLines[:0], regs, osc3, env3, base, chip, models, pal, muted)
-	width := cols * u.cw
-	row := 0
-	for _, l := range u.regLines {
-		for rest := l.text; ; {
-			var head string
-			head, rest = sidWrapCut(rest, cols)
-			p.text(x0, y0+row*u.rowH, width, head, l.col)
-			row++
-			if rest == "" {
-				break
-			}
-		}
+	for row, l := range u.regLines {
+		p.text(x0, y0+row*u.rowH, cols*u.cw, l.text, l.col)
 	}
-	return row
+	return len(u.regLines)
 }
 
 // ---- the oscilloscope ----

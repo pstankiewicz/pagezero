@@ -9,6 +9,7 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -567,6 +568,18 @@ func (e *Editor) field(gtx layout.Context, th *material.Theme, x0, x1, y, h int,
 	ed.SemanticLabel = name
 	e.editorBox(gtx, th, image.Rect(x, y, x1, y+h), ed, hint)
 	return y + h
+}
+
+// fieldTip draws a field like field and gives its name a tooltip (the pointer
+// over the name shows it; the editor keeps its own pointer handling).
+func (e *Editor) fieldTip(gtx layout.Context, th *material.Theme, x0, x1, y, h int, name string, ed *widget.Editor, hint, id, tipText string) int {
+	lw := e.textW(gtx, th, name, ctlSp) + gtx.Dp(8)
+	r := image.Rect(x0, y, x0+lw, y+h)
+	c := &ctl{id: id, tip: tipText, num: noNum, num2: noNum}
+	e.sem = semInfo{role: semantic.Button, label: tipText}
+	e.hitArea(gtx, id, r, e.sem)
+	e.tipFor(id, r, c)
+	return e.field(gtx, th, x0, x1, y, h, name, ed, hint)
 }
 
 func (e *Editor) editorBox(gtx layout.Context, th *material.Theme, r image.Rectangle, ed *widget.Editor, hint string) {

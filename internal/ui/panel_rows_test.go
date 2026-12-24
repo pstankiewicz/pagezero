@@ -185,3 +185,28 @@ func TestGitChangeRowContextMenu(t *testing.T) {
 		t.Fatalf("menu %q", got)
 	}
 }
+
+// The Problems panel's close X is a kit button: the probe sees it by its
+// name, and a click closes the panel.
+func TestProblemsCloseIsKitButton(t *testing.T) {
+	h := panelFocusedRig(t)
+	p := newBtnProbe()
+	h.s.probe = p
+	t.Cleanup(func() { h.s.probe = nil })
+	h.frame()
+	found := false
+	for _, name := range p.drawn {
+		if name == h.s.tr.T("btn_close") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("no close button drawn in the Problems panel")
+	}
+	pn := &h.s.panel
+	h.s.probe = nil
+	h.click(pn.org.X+pn.closeX+pn.headerH/2, pn.org.Y+pn.headerH/2)
+	if pn.visible {
+		t.Fatal("a click on the X did not close the panel")
+	}
+}

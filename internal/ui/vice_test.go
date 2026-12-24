@@ -545,3 +545,20 @@ func TestRestartProgramSavesOpenEditors(t *testing.T) {
 		t.Fatalf("disk %q", b)
 	}
 }
+
+// The selector's Machine row shows the current machine before its arrow.
+func TestSelectorMachineRowShowsCurrentMachine(t *testing.T) {
+	r := newDebugRig(t)
+	if !r.s.canEditMachine() {
+		t.Skip("the rig's project cannot edit its machine")
+	}
+	for _, it := range r.s.machineMenuItems() {
+		if it.sub != nil && it.label == r.s.tr.T("tb_machine_menu") {
+			if it.value == "" || it.value != r.s.machineProfile().Name {
+				t.Fatalf("value %q, want %q", it.value, r.s.machineProfile().Name)
+			}
+			return
+		}
+	}
+	t.Fatal("no Machine row")
+}

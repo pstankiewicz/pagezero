@@ -1341,18 +1341,18 @@ func (e *Editor) tileCtls(cs []ctl) []ctl {
 	step := func(id, dec, inc string, v, of int, act actFn) ctl {
 		return ctl{id: id, kind: cStep, idDec: dec, idInc: inc, num: v, num2: of, act: act, join: true}
 	}
-	ver := b("tver", cButton, icons.None, "CTM v", actTile, 0)
+	ver := b("tver", cButton, icons.None, tr.T("gfx_tm_version_l"), actTile, 0)
 	ver.num = t.Version()
 	ver.tip = tr.T("gfx_tm_version_tip")
 	cs = append(cs,
-		seg("tmh", tr.T("gfx_tm_hires"), 10, int(gfx.TileHires), mode == gfx.TileHires, actTileMode),
-		seg("tmm", tr.T("gfx_tm_multi"), 10, int(gfx.TileMulti), mode == gfx.TileMulti, actTileMode),
-		seg("tme", tr.T("gfx_tm_ecm"), 10, int(gfx.TileECM), mode == gfx.TileECM, actTileMode),
+		tip(seg("tmh", tr.T("gfx_tm_hires"), 10, int(gfx.TileHires), mode == gfx.TileHires, actTileMode), tr.T("gfx_tm_tip_hires"), "", 0),
+		tip(seg("tmm", tr.T("gfx_tm_multi"), 10, int(gfx.TileMulti), mode == gfx.TileMulti, actTileMode), tr.T("gfx_tm_tip_multi"), "", 0),
+		tip(seg("tme", tr.T("gfx_tm_ecm"), 10, int(gfx.TileECM), mode == gfx.TileECM, actTileMode), tr.T("gfx_tm_tip_ecm"), "", 0),
 		gap(),
 		label(tr.T("gfx_tm_colour_method")),
-		seg("tcg", tr.T("gfx_tm_m_one"), 11, gfx.ColourGlobal, method == gfx.ColourGlobal, actTileMethod),
-		seg("tct", tr.T("gfx_tm_m_tile"), 11, gfx.ColourPerTile, method == gfx.ColourPerTile, actTileMethod),
-		seg("tcc", tr.T("gfx_tm_m_char"), 11, gfx.ColourPerChar, method == gfx.ColourPerChar, actTileMethod),
+		tip(seg("tcg", tr.T("gfx_tm_m_one"), 11, gfx.ColourGlobal, method == gfx.ColourGlobal, actTileMethod), tr.T("gfx_tm_tip_m_one"), "", 0),
+		tip(seg("tct", tr.T("gfx_tm_m_tile"), 11, gfx.ColourPerTile, method == gfx.ColourPerTile, actTileMethod), tr.T("gfx_tm_tip_m_tile"), "", 0),
+		tip(seg("tcc", tr.T("gfx_tm_m_char"), 11, gfx.ColourPerChar, method == gfx.ColourPerChar, actTileMethod), tr.T("gfx_tm_tip_m_char"), "", 0),
 		ver,
 		gap(),
 	)
@@ -1360,27 +1360,28 @@ func (e *Editor) tileCtls(cs []ctl) []ctl {
 	cs = e.slotCtls(cs)
 	cs = e.swatchCtls(cs, false)
 	cs = append(cs, gap(), ctl{kind: cBreak},
-		label(tr.T("gfx_char")), step("tcl", "tcp", "tcn", e.tiles.char, t.Chars(), actTileChar),
+		label(tr.T("gfx_tm_chars_l")), tip(step("tcl", "tcp", "tcn", e.tiles.char, t.Chars(), actTileChar), tr.T("gfx_tm_tip_char"), "", 0),
 		tip(b("tca", cIcon, icons.Plus, "", actTile, 1), tr.T("gfx_tm_add_char"), "", 0),
 		tip(b("tcd", cIcon, icons.Trash2, "", actTile, 2), tr.T("gfx_tm_del_char"), "", 0),
 		softGap(),
 	)
 	if t.TileSystem() {
 		cs = append(cs,
-			label(tr.T("gfx_tm_tile_l")), step("ttl", "ttp", "ttn", e.tiles.tile, t.Tiles(), actTileTile),
+			label(tr.T("gfx_tm_tile_l")), tip(step("ttl", "ttp", "ttn", e.tiles.tile, t.Tiles(), actTileTile), tr.T("gfx_tm_tip_tile"), "", 0),
 			tip(b("tta", cIcon, icons.Plus, "", actTile, 3), tr.T("gfx_tm_add_tile"), "", 0),
 			tip(b("ttd", cIcon, icons.Trash2, "", actTile, 4), tr.T("gfx_tm_del_tile"), "", 0),
 			softGap(),
 		)
 	}
 	cs = append(cs,
-		label(tr.T("gfx_tm_width")), step("tmsw", "tmwd", "tmwi", mw, noNum, actTileMapW),
-		label(tr.T("gfx_tm_height")), step("tmsh", "tmhd", "tmhi", mh, noNum, actTileMapH),
+		label(tr.T("gfx_tm_width")), tip(step("tmsw", "tmwd", "tmwi", mw, noNum, actTileMapW), tr.T("gfx_tm_tip_width"), "", 0),
+		label(tr.T("gfx_tm_height")), tip(step("tmsh", "tmhd", "tmhi", mh, noNum, actTileMapH), tr.T("gfx_tm_tip_height"), "", 0),
 		tip(b("tmfill", cIcon, icons.PaintBucket, "", actTile, 5), tr.T("gfx_tm_fill"), "", 0),
 		softGap(),
-		label(tr.T("gfx_tm_sheet_z")), step("tszl", "tszd", "tszi", e.tiles.sheetZ, noNum, actSheetZoom),
-		label(tr.T("gfx_tm_tile_z")), step("ttzl", "ttzd", "ttzi", e.tiles.tileZ, noNum, actTileZoom),
-		label(tr.T("gfx_tm_map_z")), step("tmzl", "tmzd", "tmzi", e.tiles.mapZoom, noNum, actMapZoom),
+		label(tr.T("gfx_tm_zoom_l")),
+		label(tr.T("gfx_tm_sheet_z")), tip(step("tszl", "tszd", "tszi", e.tiles.sheetZ, noNum, actSheetZoom), tr.T("gfx_tm_tip_sheet_z"), "", 0),
+		label(tr.T("gfx_tm_tile_z")), tip(step("ttzl", "ttzd", "ttzi", e.tiles.tileZ, noNum, actTileZoom), tr.T("gfx_tm_tip_tile_z"), "", 0),
+		label(tr.T("gfx_tm_map_z")), tip(step("tmzl", "tmzd", "tmzi", e.tiles.mapZoom, noNum, actMapZoom), tr.T("gfx_tm_tip_map_z"), "", 0),
 		softGap(),
 		tip(b("tmcp", cIcon, icons.Copy, "", actTile, 6), tr.T("gfx_tm_copy_map"), "", 0),
 		tip(b("tmps", cIcon, icons.ClipboardPaste, "", actTile, 7), tr.T("gfx_tm_paste_map"), "", 0),
@@ -1396,10 +1397,10 @@ func (e *Editor) tileCtls(cs []ctl) []ctl {
 			tip(b("ttfv", cIcon, icons.FlipVertical2, "", actTile, 14), tr.T("gfx_tm_tile_flipv"), "", 0),
 			tip(b("ttrot", cIcon, icons.RotateCw, "", actTile, 15), tr.T("gfx_tm_tile_rot"), "", 0),
 			tip(b("ttrotl", cIcon, icons.RotateCcw, "", actTile, 16), tr.T("gfx_tm_tile_rotl"), "", 0),
-			tog(b("ttch", cButton, icons.None, tr.T("gfx_tm_tile_chars"), actTile, 17), e.tiles.turnChars),
+			tip(tog(b("ttch", cButton, icons.None, tr.T("gfx_tm_tile_chars"), actTile, 17), e.tiles.turnChars), tr.T("gfx_tm_tip_turn_chars"), "", 0),
 		)
 	}
-	return append(cs, softGap(), tog(b("topt", cButton, icons.None, tr.T("gfx_tm_optimise"), actTile, 18), e.OptimisePending()))
+	return append(cs, softGap(), tip(tog(b("topt", cButton, icons.None, tr.T("gfx_tm_optimise"), actTile, 18), e.OptimisePending()), tr.T("gfx_tm_tip_optimise"), "", 0))
 }
 
 func actTileMode(e *Editor, m int)   { e.setTileMode(gfx.TileMode(m)) }
@@ -1839,7 +1840,7 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, r image.
 	}
 	lw := e.textW(gtx, th, e.tr.T("gfx_tm_map_size"), ctlSp) + gtx.Dp(8)
 	next(lw + gtx.Dp(90))
-	e.field(gtx, th, x, x+lw+gtx.Dp(90), y, h, e.tr.T("gfx_tm_map_size"), &t.sizeEd, e.tr.T("gfx_tm_map_size_hint"))
+	e.fieldTip(gtx, th, x, x+lw+gtx.Dp(90), y, h, e.tr.T("gfx_tm_map_size"), &t.sizeEd, e.tr.T("gfx_tm_map_size_hint"), "tmsize", e.tr.T("gfx_tm_map_size_tip"))
 	x += lw + gtx.Dp(90) + gap
 	if !tm.TileSystem() {
 		return y + h
@@ -1867,7 +1868,7 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, r image.
 	}
 	lw = e.textW(gtx, th, e.tr.T("gfx_tm_tile_size"), ctlSp) + gtx.Dp(8)
 	next(lw + gtx.Dp(70))
-	e.field(gtx, th, x, x+lw+gtx.Dp(70), y, h, e.tr.T("gfx_tm_tile_size"), &t.tsizeEd, e.tr.T("gfx_tm_map_size_hint"))
+	e.fieldTip(gtx, th, x, x+lw+gtx.Dp(70), y, h, e.tr.T("gfx_tm_tile_size"), &t.tsizeEd, e.tr.T("gfx_tm_map_size_hint"), "ttsize", e.tr.T("gfx_tm_tile_size_tip"))
 	return y + h
 }
 

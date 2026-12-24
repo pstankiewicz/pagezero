@@ -112,7 +112,7 @@ func (s *state) layoutRewind(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
 	dbg := s.ctl.Debug()
 	if dbg == nil || !dbg.CanRewind() {
-		pp.text(0, 0, r.Dx(), s.tr.T("status_rewind_off"), tok().TextSecondary)
+		s.layoutEmpty(pp, r, icons.History, s.tr.T("status_rewind_off"), emptyBtn{act: actOpenSettings, icon: icons.Settings})
 		return
 	}
 	info := dbg.RewindInfo()

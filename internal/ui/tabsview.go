@@ -2,6 +2,8 @@ package ui
 
 import (
 	"image"
+	"path/filepath"
+
 	"pagezero/internal/symidx"
 	"pagezero/internal/ui/icons"
 
@@ -245,7 +247,7 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 	widths := make([]int, n)
 	total := 0
 	for i, t := range g.tabs {
-		widths[i] = s.textW(gtx, s.tabTitle(t), tabTextSp) + 2*pad + closeW
+		widths[i] = s.textW(gtx, s.tabTitle(t), tabTextSp) + 2*pad + closeW + s.tabChipW(gtx, t)
 		total += widths[i]
 	}
 	if total > w {
@@ -393,7 +395,13 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 			fg = tok().Text
 		}
 		ty := s.vcenter(gtx, tabTextSp, h)
-		s.drawText(gtx, image.Pt(r.Min.X+pad, ty), s.tabTitle(t), tabTextSp, fg, r.Dx()-pad-closeW)
+		tx := r.Min.X + pad
+		if cw := s.tabChipW(gtx, t); cw > 0 {
+			ic := gtx.Dp(12)
+			s.drawChip(gtx, image.Rect(tx, (h-ic)/2, tx+ic, (h-ic)/2+ic), fileChip(filepath.Base(t.path())), false)
+			tx += cw
+		}
+		s.drawText(gtx, image.Pt(tx, ty), s.tabTitle(t), tabTextSp, fg, r.Max.X-tx-closeW)
 		cx := r.Max.X - closeW + gtx.Dp(4)
 		switch {
 		case t.modified() && i != hover:
@@ -466,4 +474,13 @@ func (s *state) moveTab(g *group, i, j int) {
 	g.tabs = append(g.tabs[:j:j], append([]*tab{t}, g.tabs[j:]...)...)
 	g.active = j
 	s.touch()
+}
+
+// tabChipW is the room a tab's file icon takes (the icon and a gap), 0 for a
+// tab that is not a file.
+func (s *state) tabChipW(gtx layout.Context, t *tab) int {
+	if t.path() == "" {
+		return 0
+	}
+	return gtx.Dp(12) + gtx.Dp(5)
 }

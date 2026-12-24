@@ -269,6 +269,21 @@ func (s *state) viewFor(od *openDoc) *view.Editor {
 	return od.ed
 }
 
+// tabStatus is a status message about the tab that is shown now (what an
+// import or a conversion did): it goes when another tab is shown, so it does
+// not read as a message about that one (audit 60c, B4).
+func (s *state) tabStatus(text string) {
+	s.status, s.tabMsg = text, text
+}
+
+// dropTabStatus clears the message of tabStatus if it is still the status.
+func (s *state) dropTabStatus() {
+	if s.tabMsg != "" && s.status == s.tabMsg {
+		s.status = ""
+	}
+	s.tabMsg = ""
+}
+
 // activate makes tab i the shown tab of g and focuses g.
 func (s *state) activate(g *group, i int) {
 	if i < 0 || i >= len(g.tabs) {
@@ -276,6 +291,9 @@ func (s *state) activate(g *group, i int) {
 	}
 	if g.active != i || s.gfx.imp != nil {
 		s.gfx.imp = nil
+	}
+	if g.active != i {
+		s.dropTabStatus()
 	}
 	g.active = i
 	if !s.mruWalking {
@@ -365,6 +383,9 @@ func (s *state) stepMRU(dir int) {
 // stepTabOrder shows the next (dir 1) or previous (dir -1) tab of the focused
 // group in the order of the tab strip, wrapping around.
 func (s *state) stepTabOrder(dir int) {
+	if s.stepResultTab(dir) {
+		return // the keyboard is in the result area: its tabs step
+	}
 	g := s.fgroup()
 	n := len(g.tabs)
 	if n < 2 || g.active < 0 || g.active >= n {
@@ -645,6 +666,7 @@ func (s *state) dropDocView(t *tab) {
 		s.execHostDoc = nil
 	}
 	od.free()
+	s.forgetDoc(od)
 	for i, d := range s.docs {
 		if d == od {
 			s.docs = append(s.docs[:i:i], s.docs[i+1:]...)
@@ -741,6 +763,7 @@ func (s *state) closePath(p string) {
 	for i := 0; i < len(s.docs); i++ {
 		if d := s.docs[i]; d.doc.Path != "" && under(d.doc.Path) && s.tabsOf(d) == 0 {
 			d.free()
+			s.forgetDoc(d)
 			s.docs = append(s.docs[:i:i], s.docs[i+1:]...)
 			i--
 		}
@@ -769,6 +792,7 @@ func (s *state) closeAllTabs() {
 		s.disk.models, s.disk.cur = nil, nil
 		s.cleanRunDir()
 		s.docs = nil
+		s.buildSq.docs, s.as.docs, s.as.snaps = nil, nil, nil
 		s.execDoc, s.execHostDoc = nil, nil
 		for len(s.grid.rows) > 1 || len(s.grid.rows[0]) > 1 {
 			s.removeGroup(s.groups()[len(s.groups())-1])

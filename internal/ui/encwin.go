@@ -25,6 +25,8 @@ import (
 	"pagezero/internal/helpref"
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 )
 
 // The Encyclopedia window (Help > Encyclopedia, the palette, and the
@@ -805,7 +807,7 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 	_ = areaS(gtx, &w.box, box, pointer.Press, pointer.CursorDefault, panelSem(s.tr.T("enc_title"), s.tr.T("a11y_panel")))
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("enc_title"), titleSp, tok().Text, boxW/2)
+	s.drawDialogTitle(gtx, image.Pt(x0, y), s.tr.T("enc_title"), boxW/2)
 	// Back and Close on the right of the title, Back first in reading order.
 	type tb struct {
 		h     *hit
@@ -818,16 +820,31 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) layout.Dimensions {
 		{&w.bClose, s.tr.T("enc_close"), true, s.closeEncyclopedia},
 	}
 	bx := box.Max.X - pad + gap
+	// Close is an X like the other panels' close button.
+	xw := gtx.Dp(26)
+	bwOf := func(b tb) int {
+		if b.h == &w.bClose {
+			return xw
+		}
+		return s.textW(gtx, b.label, smallSp) + 2*gtx.Dp(10)
+	}
 	for _, b := range tbs {
 		if b.on {
-			bx -= s.textW(gtx, b.label, smallSp) + 2*gtx.Dp(10) + gap
+			bx -= bwOf(b) + gap
 		}
 	}
 	for _, b := range tbs {
 		if !b.on {
 			continue
 		}
-		bw := s.textW(gtx, b.label, smallSp) + 2*gtx.Dp(10)
+		bw := bwOf(b)
+		if b.h == &w.bClose {
+			if s.ringBtn(gtx, &w.ring, b.h, image.Rect(bx, y-gtx.Dp(4), bx+bw, y-gtx.Dp(4)+btnH), btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: b.label}) {
+				b.act()
+			}
+			bx += bw + gap
+			continue
+		}
 		s.encButton(gtx, b.h, image.Rect(bx, y-gtx.Dp(4), bx+bw, y-gtx.Dp(4)+btnH), b.label, smallSp, false, b.act)
 		bx += bw + gap
 	}

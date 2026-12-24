@@ -73,6 +73,10 @@ type exWin struct {
 	showSrc bool
 	preview []string // wrapped lines of the preview
 	prevKey string
+	mdRows  []encRow // the README as markdown rows, for mdKey, mdW and mdPx
+	mdKey   string
+	mdW     int
+	mdPx    float32
 	focus   bool
 	tmps    []string // temp projects made by Run, removed on a later run
 	pics    map[string]*exPic
@@ -268,6 +272,46 @@ func (s *state) exPreviewLines() []string {
 		}
 	}
 	return w.preview
+}
+
+// exReadmeMarkdown turns the lines of an example's README into text for
+// mdRows: the first heading is dropped (the title is above it already), other
+// headings become bold lines, and en-dash and star list marks become dashes.
+func exReadmeMarkdown(lines []string) string {
+	var b strings.Builder
+	first := true
+	for _, l := range lines {
+		l = strings.TrimRight(l, "\r")
+		if h := strings.TrimLeft(l, "#"); h != l && strings.HasPrefix(h, " ") {
+			if first && strings.HasPrefix(l, "# ") {
+				first = false
+				continue
+			}
+			l = "**" + strings.TrimSpace(h)
+		}
+		if strings.TrimSpace(l) != "" {
+			first = false
+		}
+		switch {
+		case strings.HasPrefix(l, "– "), strings.HasPrefix(l, "* "):
+			l = "- " + l[strings.IndexByte(l, ' ')+1:]
+		}
+		b.WriteString(l)
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// exReadmeLocal translates what the example READMEs share: the two section
+// captions. In Polish it also says the rest of the README is in English (the
+// bodies are not machine-translated).
+func (s *state) exReadmeLocal(md, lang string) string {
+	if lang != "pl" {
+		return md
+	}
+	md = strings.ReplaceAll(md, "What it teaches:\n", s.tr.T("examples_readme_teaches")+"\n")
+	md = strings.ReplaceAll(md, "Things to try:\n", s.tr.T("examples_readme_try")+"\n")
+	return s.tr.T("examples_readme_en") + "\n\n" + md
 }
 
 // exPicture returns the screenshot of an example, decoded once. ok is false
@@ -565,7 +609,7 @@ func (s *state) layoutExamples(gtx layout.Context) {
 	s.toasts.dlg = s.toasts.dlg.Union(box)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("examples_title"), titleSp, tok().Text, boxW)
+	s.drawDialogTitle(gtx, image.Pt(x0, y), s.tr.T("examples_title"), boxW)
 	y += s.textH(gtx, titleSp) + gap
 
 	// Search and filters.
@@ -686,24 +730,32 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		py += gap
 		py += s.exShot(gtx, e, image.Pt(px, py), pw, min(gtx.Dp(exShotH), (bottom-py)/2)) + gap
 		lh := s.textH(gtx, smallSp)
-		// The README is prose: each line wraps by its measured width.
-	preview:
-		for i, l := range s.exPreviewLines() {
-			if i >= exPreviewLines {
-				break
+		lines := s.exPreviewLines()
+		if !w.showSrc {
+			// The README is markdown, drawn like the help panel's text.
+			mdKey := w.prevKey + "|" + lang
+			if w.mdKey != mdKey || w.mdW != pw || w.mdPx != gtx.Metric.PxPerSp {
+				w.mdRows = s.mdRows(gtx, s.exReadmeLocal(exReadmeMarkdown(lines), lang), pw, 200)
+				w.mdKey, w.mdW, w.mdPx = mdKey, pw, gtx.Metric.PxPerSp
 			}
-			wrapped := []string{l}
-			if !w.showSrc { // source code keeps its lines and indent
-				wrapped = s.wrapW(gtx, l, smallSp, pw, 4)
-				if strings.TrimSpace(l) == "" {
-					wrapped = []string{""}
+			lh = gtx.Dp(proseLineDp)
+			for _, row := range w.mdRows {
+				if py+lh > bottom {
+					break
 				}
+				s.drawProseRow(gtx, px, py, pw, lh, row, tok().Text)
+				py += lh
 			}
-			for _, wl := range wrapped {
+		} else {
+		preview:
+			for i, l := range lines {
+				if i >= exPreviewLines {
+					break
+				}
 				if py+lh > bottom {
 					break preview
 				}
-				s.drawText(gtx, image.Pt(px, py), wl, smallSp, tok().Text, pw)
+				s.drawText(gtx, image.Pt(px, py), l, smallSp, tok().Text, pw)
 				py += lh
 			}
 		}

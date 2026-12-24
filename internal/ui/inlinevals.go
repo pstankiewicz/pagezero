@@ -194,12 +194,15 @@ func (s *state) fillInline(snap *ide.Snapshot) {
 	}
 	r := snap.Regs
 	for _, il := range in.plan {
+		// The stop line shows all the registers in its note: they are not
+		// repeated as values.
+		stopLine := snap.Stop != nil && s.execDoc != nil && il.line == s.execDoc.ed.Exec-1 && s.execDoc.ed.ExecNote != ""
 		for _, reg := range []struct {
 			bit  ide.RegSet
 			name string
 			v    byte
 		}{{ide.RegA, "A", r.A}, {ide.RegX, "X", r.X}, {ide.RegY, "Y", r.Y}} {
-			if il.use.Regs&reg.bit != 0 {
+			if il.use.Regs&reg.bit != 0 && !stopLine {
 				add(il.line, "r"+reg.name, fmt.Sprintf("%s=$%02X", reg.name, reg.v))
 			}
 		}

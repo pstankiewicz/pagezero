@@ -938,7 +938,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 	s.toasts.dlg = s.toasts.dlg.Union(box)
 	x0, y := box.Min.X+pad, box.Min.Y+pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("xt_title"), titleSp, tok().Text, innerW)
+	s.drawDialogTitle(gtx, image.Pt(x0, y), s.tr.T("xt_title"), innerW)
 	// The scan note sits at the right end, after a short wait, so the
 	// title does not move and a quick scan shows nothing.
 	if x.pending > 0 {
@@ -948,6 +948,16 @@ func (s *state) layoutTools(gtx layout.Context) {
 			note := s.tr.T("xt_checking")
 			s.drawText(gtx, image.Pt(x0+innerW-s.textW(gtx, note, shellTextSp), y+s.textH(gtx, titleSp)-s.textH(gtx, shellTextSp)), note, shellTextSp, tok().TextSecondary, 0)
 		}
+	} else if n := len(x.tools); n > 0 && len(x.states) >= n {
+		// The scan is done: how many tools are ready, at the same place.
+		ready := 0
+		for _, t := range x.tools {
+			if st, ok := x.states[t.ID]; ok && st.Status == extools.Found {
+				ready++
+			}
+		}
+		note := s.tr.TF("xt_summary", map[string]any{"Ready": ready, "Total": n})
+		s.drawText(gtx, image.Pt(x0+innerW-s.textW(gtx, note, shellTextSp), y+s.textH(gtx, titleSp)-s.textH(gtx, shellTextSp)), note, shellTextSp, tok().TextSecondary, 0)
 	}
 	y += s.textH(gtx, titleSp) + gap
 

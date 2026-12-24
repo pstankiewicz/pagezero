@@ -122,7 +122,9 @@ func (s *state) varsReload(write bool) {
 		return
 	}
 	if v.busy {
-		v.again = v.again || write
+		// A read in flight may have started before the file changed (a new
+		// vars.toml), so any request reads again after it.
+		v.again = true
 		return
 	}
 	v.busy = true

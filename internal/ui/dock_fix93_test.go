@@ -104,7 +104,6 @@ func TestRegisterToggleRunningAndTwice(t *testing.T) {
 	r.fake.SetRegs(debugger.Registers{A: 1, X: 2, Y: 3, SP: 0xF8, P: 0x24})
 	r.startDebugging()
 	r.stopAt(1)
-	r.s.selectTab(tabRegs)
 	r.frame()
 	r.frame()
 	s := r.s

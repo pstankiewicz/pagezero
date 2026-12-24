@@ -14,6 +14,7 @@ import (
 // users use as they are, and texts made of placeholders only. Any other
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
+	"emu_btn_reset": true, "emu_btn_warp": true,
 	"import_pair":   true,
 	"emu_joy_port1": true, "emu_joy_port2": true, "settings_run_target_vice": true,
 	"git_tag_show_title": true, "git_stash_dirty_pop_yes": true,
@@ -22,7 +23,7 @@ var sameInPolish = map[string]bool{
 	"vars_owner_basic": true, "vars_legend_kernal": true, "vars_owner_kernal": true,
 	"gfx_new_sprite": true, "av_f_format": true, "av_pane_label": true, "av_item_sprite": true, "gfx_new_charset": true, "gfx_new_charset_mc": true,
 	"gfx_tm_tag_l": true, "start_title": true, "settings_hw_ult_seconds": true,
-	"task_git": true, "settings_cat_debugger": true, "settings_cat_emulator": true, "snap_default_name": true,
+	"task_git": true, "settings_cat_debugger": true, "settings_cat_vice": true, "snap_default_name": true,
 	"prgp_trace_n": true, "fth_group": true, "lgo_group": true, "template_comal_hello_title": true, "template_pascal_hello_title": true, "template_durexforth_title": true,
 	"template_rascal_title": true,
 	"newproj_group_c64":     true, "newproj_group_vic20": true, "newproj_group_plus4": true, "newproj_group_c128": true, "newproj_group_x16": true, "newproj_group_mega65": true,
@@ -100,6 +101,8 @@ var sameInPolish = map[string]bool{
 	"memdoc_layer_ram":            true,
 	"assist_help_word":            true,
 	"menu_sid":                    true,
+	"menu_lang_en":                true,
+	"menu_lang_pl":                true,
 	"sid_tab_hvsc":                true,
 	"sid_info_format":             true,
 	"sid_one_sid":                 true,
@@ -122,7 +125,6 @@ var sameInPolish = map[string]bool{
 	"sid_kbd_release":             true,
 	"sid_kbd_cutoff":              true,
 	"disk_btn_sep":                true,
-	"disk_btn_id":                 true,
 	"disk_sep_choose":             true,
 	"find_opt_case":               true,
 	"find_opt_word":               true,
@@ -290,10 +292,11 @@ func TestPolishTermChoices(t *testing.T) {
 				t.Errorf("%s: %q contains %q", k, v, bad)
 			}
 		}
-		// An editor tab is a "zakładka" (a bookmark is a "zakładka w kodzie");
-		// "karta" stays only for a memory card (karta SD).
-		if hasKartWord(low) && !strings.Contains(k, "hw_") && !strings.HasPrefix(k, "xt_where_") {
-			t.Errorf("%s: %q uses \"karta\" for a tab, write \"zakładka\"", k, v)
+		// A tab (editor, graphics, hex, debugger dock) is a "karta"; "zakładka"
+		// is a code bookmark only, and "karta" also stays for a memory card
+		// (karta SD).
+		if !isBookmarkKey(k) && hasBookmarkWord(low) {
+			t.Errorf("%s: %q uses \"zakładka\" for a tab, write \"karta\"", k, v)
 		}
 		// Local history is "historia lokalna" in every case, never "lokalna
 		// historia" (one word order, as the menu has it).
@@ -315,7 +318,28 @@ func TestPolishTermChoices(t *testing.T) {
 	}
 }
 
-// A code bookmark is a "zakładka w kodzie"; a bare "zakładka" is an editor tab.
+func isBookmarkKey(k string) bool {
+	k = strings.ToLower(k)
+	return strings.Contains(k, "bookmark") || strings.Contains(k, "_bm_") || strings.HasPrefix(k, "bm_")
+}
+
+// bookmarkWord says w is a form of "zakładka" (zakładki, zakładce, zakładek,
+// ...), not the verb "zakładam".
+func bookmarkWord(w string) bool {
+	return strings.HasPrefix(w, "zakładk") || w == "zakładce" || w == "zakładek"
+}
+
+func hasBookmarkWord(s string) bool {
+	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if bookmarkWord(w) {
+			return true
+		}
+	}
+	return false
+}
+
+// A code bookmark is a "zakładka" and an editor tab is a "karta": the
+// bookmark messages say "zakładka" without "w kodzie" and never "karta".
 func TestPolishBookmarksAreNotTabs(t *testing.T) {
 	m := map[string]string{}
 	if _, err := toml.DecodeFile("locales/pl.toml", &m); err != nil {
@@ -323,30 +347,28 @@ func TestPolishBookmarksAreNotTabs(t *testing.T) {
 	}
 	seen := 0
 	for k, v := range m {
-		if !strings.Contains(k, "bookmark") && !strings.Contains(k, "_bm_") && !strings.HasPrefix(k, "bm_") {
+		if !isBookmarkKey(k) {
 			continue
 		}
 		seen++
 		low := strings.ToLower(v)
-		for i := 0; ; {
-			j := strings.Index(low[i:], "zakład")
-			if j < 0 {
-				break
-			}
-			rest := low[i+j:]
-			i += j + len("zakład")
-			// zakładka, zakładki, zakładkę, zakładek ...
-			word := rest
-			if n := strings.IndexAny(word, " .,:;…!?\"}"); n >= 0 {
-				word = word[:n]
-			}
-			if !strings.HasPrefix(rest[len(word):], " w kodzie") {
-				t.Errorf("%s: %q has %q without \"w kodzie\"", k, v, word)
-			}
+		if hasKartWord(low) {
+			t.Errorf("%s: %q uses \"karta\" for a bookmark, write \"zakładka\"", k, v)
+		}
+		if strings.Contains(low, "zakładk") && strings.Contains(low, " w kodzie") {
+			t.Errorf("%s: %q says \"w kodzie\", a bookmark is just \"zakładka\"", k, v)
 		}
 	}
 	if seen < 20 {
 		t.Fatalf("only %d bookmark messages found", seen)
+	}
+	for k, want := range map[string]string{
+		"cmd_tab_order_next": "Następna karta", "cmd_file_close": "Zamknij kartę",
+		"cmd_go_nextBookmark": "Następna zakładka", "cmd_view_bookmarks": "Zakładki",
+	} {
+		if m[k] != want {
+			t.Errorf("%s = %q, want %q", k, m[k], want)
+		}
 	}
 }
 

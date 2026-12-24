@@ -10,6 +10,90 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-24
+
+### Changed
+
+- Bottom panels: when Scratchpad, Git and the result tabs are stacked and the editor would drop under about eight lines, the lower panel collapses to a strip (name, chevron, close button) instead of the oldest panel being closed; a click, Enter or Space on the strip, or the command that opens the panel, expands it and collapses the other if needed.
+- Editor: hovering an instruction (lda, sta, jsr) in an assembly file shows its name, the flags it changes and a table of modes with opcode, bytes and cycles; the prose stays on F1.
+- F1 on nothing: a toast says "No help for what is at the cursor." with a Help button that opens the help panel, besides the status bar line.
+- Git panel: the status of a file (Changes, Untracked, History files) is an icon in the letter's colour instead of a bare letter M or ?, and its tooltip names it ("Modified", "Untracked").
+- Game Routines: the help preview has space between paragraphs, bold headings, entry point names on a code chip and their In/Out/Changes lines indented under them.
+- Music panel: the Tunes and Effects tabs look like the result tabs, the effect steppers are framed with minus and plus buttons like in the graphics editors, labels use the UI font (data stays monospaced), and the song line is no longer cut before the Locate tracker button.
+- Problems panel: when it is empty it says how to fill it: "No problems. Build with Shift+Cmd+B to check the code." (the key follows your keymap).
+- Explorer: the folder icon of hidden and build folders keeps enough contrast in the light and Solarized themes.
+- Editor tabs show the file's type icon like the Explorer; TOML and similar files have an "=" icon and Markdown an "M", apart from plain text.
+- Tools and Emulators: when the check is done the title line shows how many tools were found ("13 of 46 found").
+- New Project: the recommended template is the first row, and a template that needs another program says so on its row ("needs cc65", "wymaga: oscar64") instead of only in the text below.
+- New Project: a filter field above the template list keeps the templates whose name, machine or language holds the typed words. Escape clears it first; an empty result offers "Clear filter". Enter moves to the name when it is empty, and creates the project from the selected template (same checks as Create) once a name is typed.
+- Settings: a row of category buttons under the search field jumps to Appearance, Editor, Run, VICE and the rest (the current one is lit); PageUp and PageDown move between categories from the keyboard. The row hides while a search is typed.
+- Watch tab: the empty state explains what to type (a variable, an address, b($d020) for a byte, w(ptr) for a word). SID debug tab: the player's Measure action is a real button with a tooltip.
+- Import dialog: the two previews have the captions "Original" and "Result", and the path field is called "Image file:" ("Plik obrazu:").
+- Charset and sprite editors: the Multicolour switch shows a check mark while it is on, besides the pressed colour.
+- Profiler, Raster timeline, VIC lines, Coverage and Heat map tabs: the buttons are the shell's buttons with icons, and the tooltips give the command's name and key or the reason a button is off. Exact writes is a real toggle, its range a button, and Help an icon button; the hint names "Show so far".
+- Find bar: the replace option "Keep case" is named "Preserve case", like its command.
+- Hex view: a header line numbers the byte columns 00 to 0F and names the text column.
+- Flow view: the PAL/NTSC button of the line timeline shows a pressed state while NTSC is on and keeps a gap from the timing title.
+- Debugger: the Computer and Drive 8 buttons have tooltips ("Debug the computer's CPU", "Debug the disk drive's own CPU"), and the Memory tab's Type bytes button says "Type hex bytes at the cursor address".
+- Tile/map editor: the "Map size" and "Tile size" fields have tooltips on their names that say what to type (width x height, for example 40x25) and that Enter applies it.
+- Find bar under the result tabs: the tab's X is a stop of the Tab ring, so the keyboard reaches a close action (Enter closes the bar); the focus frame shows on the X.
+- SID player: when the length is unknown and no HVSC folder is set, the Playback card has a "Set HVSC folder" button that opens the HVSC tab (the Songlengths database comes with that folder; nothing is downloaded).
+- SID player, HVSC tab: the search field and the tune list are rounded boxes of the shared look (the field has the accent border while typing), like the cards and buttons of the Player tab.
+- Find in Files: the result list uses the height it has, so in a short window it shows fewer rows (like References and Bookmarks) instead of being cut off at the bottom.
+- Find in Files, References, Bookmarks and Local History share one bottom area with a tab per open panel (each with a close X) instead of stacking and squeezing the editor; opening another adds or shows its tab, the Next/Previous Tab keys switch them while the keyboard is in the area, and Escape closes the shown one.
+- SID player: one transport row instead of two, the cards stack and the Player tab scrolls when the panel is narrow (nothing is clipped), and register lines never break. Music Tunes and Effects panels use real buttons with icons and key tooltips, `-`/`+` steppers on effect fields and hover on rows; the key legend is a short hint.
+- Disk view: the toolbar has icons, collapses to icons with tooltips when narrow, and the block map has a colour key; the type legend says what `<` and `del` mean. Tile/map editor: controls are named unambiguously ("Map width", "Zoom", "CTM version") and have tooltips, including Optimise and "Turn chars too".
+- Variables tab, All scope: the Watch values refresh live while the program runs (with the live preview on), like the Watch tab.
+- Problems panel: a close button (X) at the top right, a real check box for "Tests only", an icon for each severity, and the header counts Info too. The Encyclopedia's Close is an X button like the other panels.
+- Completion popup: a small icon marks symbols and snippets; the word "snippet:" is gone from the detail.
+- Debugger values after a line are set further from the line's comment.
+- Built-in emulator panel: the toolbar has icons with labels like the debug bar (Run/Pause, Reset, Warp, Joystick, Disk image, Project folder), the ROM and drive notes wrap under it with an Open Settings button, and the toolbar shows a short "Keyboard: C64" badge while the long sentence stays in the status bar.
+- Settings has a Rewind switch under Debugger; the Rewind tab and the Step Back tooltip say how to turn rewind on, with an Open Settings button, instead of showing a config key.
+- Graphics editors: the zoom button reads "Zoom 17x", the palette button "Palette: Pepto", and counters read "Sprite 0, 3 in all" and "Frame 1 of 4". The import dialog rates the colour error in words and explains why the Text targets are off. The empty Breakpoints tab offers Add breakpoint at cursor.
+- Settings: the Emulator category is split into Run, VICE and Built-in emulator; the list uses the height of the window, the search is a real field with an icon, and the line on how to change a value appears once at the foot. Polish run labels read naturally ("Cel uruchamiania").
+- Help menu: shorter titles without the "Help:" prefix, "Show Next Step", and "Customize Keyboard Shortcuts…" for the keymap file. Build and File menus have more separators. All dialog titles are bold and in Title Case.
+- Debugger dock: one "Variables" tab with a Locals / Globals / All switch replaces the three overlapping variable tabs, and the separate Registers tab shows only in a dock too narrow for the registers column. The old commands still work.
+- Variables tab: the All scope lists Locals, Globals and Watch again, with Add and Delete for the watch rows; the Watch tab stays.
+- Open Folder on a Mac is Cmd+Shift+K (it was Cmd+Shift+Alt+D); Windows and Linux keep Alt+Shift+O.
+- Problems panel: the severity column fits "ostrzeżenie". Emulator panel: Back to editor and Close are icon buttons. Hover card: more room on the right and a visible border in light themes. The Run on menu shows the current machine on its Machine row. Bookmarks empty state: macOS key symbols are spaced.
+- Polish wording: an editor, graphics, hex or debugger tab is a "karta" now, and a code bookmark is a "zakładka" (no more "w kodzie"), so the Go menu rows differ.
+- Graphics editors: a wrapped hint in the side panel (the NUFLI note) keeps normal line spacing instead of a control-high gap.
+- Debugger Graphics tab: the setting buttons (Mode, Address, Cells, colours) have tooltips that say whether a click cycles the value or asks for one.
+- View menu: Language is a submenu (English, Polski) and the focus commands (Focus Debugger Dock, Focus Editor, Focus Notifications, Dismiss Notifications, Focus Editor Group) are in a Focus submenu; no key changes and the command palette keeps every command.
+- Debug menu: Panels and Options stay enabled without a debug session; a panel opened then shows its "needs a debug session" state with a button that starts one.
+- Debug toolbar: Apply Changes has a lightning bolt icon so it no longer looks like Restart, and the button at the right end that shows or hides the panels has a tooltip with what it does and its key.
+
+### Fixed
+
+- Closing a document releases what the assistant (BASIC and assembly checks) kept for it, so a long session with many opened and closed files no longer holds their texts.
+- Notifications: a toast waits while the editor shows a hover card or the completion list, so it no longer covers the last rows of the popup; it returns when the popup closes.
+- Hint toasts ("Build it with...") wait while a dialog or the Git panel is open and come back after; they no longer sit over the Routines or Settings dialogs.
+- Tutorial chooser: the first row no longer has a focus frame when the panel opens; the frame appears after the first key (Tab, arrows).
+- F1 on a memory address: the help page no longer repeats the title in its first line; it shows the decimal address and the chip.
+- A tab in a source line no longer draws as a missing-glyph box in Find in Files, Bookmarks, Local History, the debugger tables and the hover and completion popups; it shows as spaces.
+- Memory map panel: a close button (X) with a tooltip at the top right, like the other panels. The find match highlight is stronger in the light themes.
+- Tutorial chooser: a long tutorial title ends with an ellipsis and no longer runs into the "Choose folder..." link, which now sits on the line under the title; the footer note wraps instead of being cut. The button that leaves a tutorial is named "All tutorials".
+- A failed build underlines its errors and warnings in the open files (as the hint promises) until you edit the file or build again.
+- Find in Files says "1 match in 1 file" (and "1 trafienie w 1 pliku" in Polish) instead of "1 files".
+- The hover card no longer cuts the end of its bold first line, such as the binary value of a register.
+- Sprite multiplexer list: rows over the limit are marked with a stripe and keep readable text in every theme.
+- Debugging: once the program is stopped, the status bar shows the stop reason, not the long "no start address" advice (which is now shorter).
+- Import and conversion messages in the graphics editors go away when you switch to another tab; the Memory map says when the last build failed; "1 song" is no longer "1 songs"; the charset editor names the character once.
+- The toolbar chip shows "Built-in" when Run goes to the built-in emulator, and its menu can switch between VICE, Ultimate and the built-in emulator.
+- Examples window: the README is drawn as formatted text (headings, code, lists) and the title appears once.
+- Hovering the address and cycle columns of a line without code now explains the columns.
+- Built-in snippet titles (loop, irq, for) follow the UI language in the completion list and Insert Snippet.
+- The diff in Git history and Local history uses the monospace font, so `--` and `-0,0` read correctly.
+- Disk block map: the legend swatches have an outline, so the white "selected file" swatch shows on a light panel.
+- Problems panel: the title, counts, Tests only check box and X sit on one centre line.
+- Memory map: the empty-state message wraps over two lines instead of ending in an ellipsis in a narrow panel.
+- Tutorial: the buttons wrap onto a second row in a narrow panel (no more clipped "Wszystkie samouczki"); a goal ends with a full stop before "Zakończ wiersz klawiszem Enter".
+- Examples in Polish: the README section captions are Polish ("Czego uczy", "Do wypróbowania") and a line says the README text is in English.
+- Flow view: a node's info reads "Linia 50, Bajty 18, cykle 28" (comma between the line and the size).
+- Raster timeline: the empty hint names the button as it is labelled ("Press Capture frame", "Naciśnij Nagraj ramkę"). The buttons are already the shell's kit buttons.
+- Variables tab, All scope: when empty it explains where locals and globals come from and offers Add expression.
+- Emulator panel: the ROM notes are one short line ("Not a known ROM image: character, BASIC, KERNAL"); the checksums moved to the tooltip of the Settings button.
+
 ## [1.7.0] - 2026-12-22
 
 ### Added

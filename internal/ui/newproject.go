@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"strings"
@@ -67,6 +68,12 @@ type newProject struct {
 	focusNav bool // take the keyboard for nav; repeated until it holds
 	expOpen  bool
 	expRows  []*hit
+	// flt is the filter above the list: it keeps the templates whose name,
+	// machine or language holds its text. fltFocus asks for the keyboard
+	// (repeated until it holds); fltClear is the button of the empty result.
+	flt      widget.Editor
+	fltFocus bool
+	fltClear hit
 	// last remembers the parent folder between uses of the dialog.
 	last string
 }
@@ -74,6 +81,7 @@ type newProject struct {
 // The controls Tab moves through.
 const (
 	npName = iota
+	npFilter
 	npExp
 	npBrowse
 	npCreate
@@ -120,11 +128,20 @@ func (s *state) openNewProject() {
 	s.pal.open = false
 	if np.list == nil {
 		np.list = templates.All()
+		// The recommended template is the first row of the list.
+		for i, t := range np.list {
+			if t.ID == recommendedTemplate && i > 0 {
+				copy(np.list[1:i+1], np.list[:i])
+				np.list[0] = t
+				break
+			}
+		}
 		np.rows = make([]*hit, len(np.list))
 		for i := range np.rows {
 			np.rows[i] = new(hit)
 		}
 		np.ed.SingleLine, np.ed.Submit = true, true
+		np.flt.SingleLine, np.flt.Submit = true, true
 		// The first project starts on the assembly demo, which the manual
 		// recommends; the last template used replaces it.
 		for i, t := range np.list {
@@ -144,6 +161,8 @@ func (s *state) openNewProject() {
 	np.stage, np.expOpen, np.focusNav = npName, false, false
 	np.reveal, np.top = true, 0
 	np.ed.SetText("")
+	np.flt.SetText("")
+	np.fltFocus = false
 	np.parent = np.last
 	if np.parent == "" && s.sess != nil {
 		np.parent = s.sess.NewProjectParent
@@ -184,6 +203,10 @@ func (s *state) newProjectError(err error) string {
 func (s *state) createProject() {
 	np := &s.np
 	if np.sel < 0 || np.sel >= len(np.list) {
+		return
+	}
+	if !s.npShown(np.sel) {
+		np.err = s.tr.T("newproj_filter_none")
 		return
 	}
 	name := np.ed.Text()
@@ -267,8 +290,11 @@ func (s *state) npNavKey(gtx layout.Context, ke key.Event, hasExps bool) {
 		}
 		np.expOpen = false
 		np.stage = np.npNext(dir, hasExps)
-		if np.stage == npName {
+		switch np.stage {
+		case npName:
 			back()
+		case npFilter:
+			np.focusNav, np.fltFocus = false, true
 		}
 	case key.NameUpArrow:
 		if np.expOpen && exps > 0 {
@@ -485,18 +511,19 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			s.closeNewProject()
 			return
 		case key.NameUpArrow:
-			np.sel, np.reveal = clampSel(np.sel-1, len(np.list)), true
+			s.npMove(-1)
 		case key.NameDownArrow:
-			np.sel, np.reveal = clampSel(np.sel+1, len(np.list)), true
+			s.npMove(1)
 		case key.NamePageUp:
-			np.sel, np.reveal = clampSel(np.sel-np.page(), len(np.list)), true
+			s.npMove(-np.page())
 		case key.NamePageDown:
-			np.sel, np.reveal = clampSel(np.sel+np.page(), len(np.list)), true
+			s.npMove(np.page())
 		case key.NameHome:
-			np.sel, np.reveal = 0, true
+			s.npMoveTo(false)
 		case key.NameEnd:
-			np.sel, np.reveal = clampSel(len(np.list)-1, len(np.list)), true
+			s.npMoveTo(true)
 		case key.NameTab:
+			np.stage = npName
 			// Tab leaves the name for the next control; it does not open
 			// the folder chooser (Enter on Browse does).
 			dir := 1
@@ -504,10 +531,41 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 				dir = -1
 			}
 			np.stage = np.npNext(dir, hasExps)
-			np.focusNav = true
+			if np.stage == npFilter {
+				np.fltFocus = true
+			} else {
+				np.focusNav = true
+			}
 		}
 	}
+	if np.fltFocus {
+		if gtx.Focused(&np.flt) {
+			np.fltFocus = false
+		} else {
+			gtx.Execute(key.FocusCmd{Tag: &np.flt})
+		}
+	}
+	if s.npFilterKeys(gtx, hasExps) {
+		return
+	}
 	s.npNavKeys(gtx, hasExps)
+	for {
+		ev, ok := np.flt.Update(gtx)
+		if !ok {
+			break
+		}
+		switch ev.(type) {
+		case widget.ChangeEvent:
+			np.err = ""
+			np.reveal, np.top = true, 0
+			s.npKeepSel()
+		case widget.SubmitEvent:
+			s.npFilterEnter()
+			if !np.open {
+				return
+			}
+		}
+	}
 	for {
 		ev, ok := np.ed.Update(gtx)
 		if !ok {
@@ -542,7 +600,8 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	if len(exps) > 0 {
 		expH = fieldH + gap
 	}
-	topH := pad + titleH + gap + s.textH(gtx, bodySp) + gap/2
+	fltH := btnH
+	topH := pad + titleH + gap + s.textH(gtx, bodySp) + gap/2 + fltH + gap/2
 	// The line with the whole path of the new folder is under the fields.
 	pathH := s.textH(gtx, descSp) + gap/2
 	bottomH := gap + descH + gap + expH + fieldH + gap + fieldH + gap + pathH + s.textH(gtx, bodySp) + gap + btnH + pad
@@ -553,7 +612,9 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	if !s.nm.on() {
 		topM = gtx.Dp(menuBarDp) + gtx.Dp(8)
 	}
-	boxH := min(topH+len(vrows)*rowH+bottomH, max(win.Y-topM-gtx.Dp(16), topH+bottomH))
+	// The box is as high as the whole list would make it, so it does not
+	// change size while a filter is typed.
+	boxH := min(topH+len(s.npRowsOf(false))*rowH+bottomH, max(win.Y-topM-gtx.Dp(16), topH+bottomH))
 	listH := max(boxH-topH-bottomH, 0)
 	np.listH, np.rowH = listH, rowH
 	boxTop := max((win.Y-boxH)/4, topM)
@@ -568,10 +629,18 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_title"), titleSp, tok().Text, innerW)
+	s.drawDialogTitle(gtx, image.Pt(x0, y), s.tr.T("newproj_title"), innerW)
 	y += titleH + gap
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_template"), bodySp, tok().TextSecondary, innerW)
 	y += s.textH(gtx, bodySp) + gap/2
+
+	// The filter: the shared bordered field with a search icon.
+	{
+		ic := gtx.Dp(14)
+		icons.Draw(gtx.Ops, icons.Search, image.Rect(x0, y+(fltH-ic)/2, x0+ic, y+(fltH-ic)/2+ic), tok().TextSecondary)
+		s.barInput(gtx, &np.flt, image.Rect(x0+ic+gap, y, x0+innerW, y+fltH), s.tr.T("newproj_filter_hint"), false)
+		y += fltH + gap/2
+	}
 
 	// The list: grouped by machine, scrolled inside its own area.
 	total := len(vrows) * rowH
@@ -653,10 +722,31 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 					bc = tok().OnSelection(bc) // the selected row is filled with Selection
 				}
 				s.drawText(gtx, image.Pt(listR.Max.X-bw-gtx.Dp(10), ry+s.vcenter(gtx, descSp, rowH)), badge, descSp, bc, bw)
+			} else {
+				// Needs another program: say which, so the row explains why
+				// it may not build yet.
+				badge := s.tr.TF("newproj_badge_needs", map[string]any{"Tool": strings.TrimPrefix(t.Needs, "the ")})
+				bw = min(s.textW(gtx, badge, descSp)+gtx.Dp(14), innerW*2/5)
+				bc := tok().TextSecondary
+				if vr.idx == np.sel {
+					bc = tok().OnSelection(bc)
+				}
+				s.drawText(gtx, image.Pt(listR.Max.X-bw-gtx.Dp(10), ry+s.vcenter(gtx, descSp, rowH)), badge, descSp, bc, bw)
 			}
 			s.drawText(gtx, image.Pt(x0+gtx.Dp(14), ry+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, tok().Text, innerW-gtx.Dp(14)-bw)
 		}
 	}()
+	if len(vrows) == 0 && listH > 0 {
+		// No template matches: say so and give a way back.
+		ty := listR.Min.Y + gtx.Dp(10)
+		s.drawText(gtx, image.Pt(x0+gtx.Dp(14), ty), s.tr.T("newproj_filter_none"), bodySp, tok().TextSecondary, innerW-gtx.Dp(14))
+		cl := s.tr.T("newproj_filter_clear")
+		cw := s.textW(gtx, cl, bodySp) + 2*gtx.Dp(14)
+		cr := image.Rect(x0+gtx.Dp(14), ty+s.textH(gtx, bodySp)+gap, x0+gtx.Dp(14)+cw, ty+s.textH(gtx, bodySp)+gap+fieldH)
+		if cr.Max.Y <= listR.Max.Y {
+			s.dialogBtn(gtx, &np.fltClear, cr, cl, bodySp, false, s.npClearFilter)
+		}
+	}
 	if listH > 0 {
 		outline(gtx, listR, tok().Border)
 	}
@@ -668,7 +758,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	y = box.Max.Y - bottomH + gap
 
 	// What the chosen template is, and what it needs to build.
-	if np.sel >= 0 && np.sel < len(np.list) {
+	if np.sel >= 0 && np.sel < len(np.list) && s.npShown(np.sel) {
 		t := np.list[np.sel]
 		desc := s.templateDesc(t.ID)
 		if t.Needs != "" {
@@ -813,10 +903,16 @@ func (np *newProject) page() int {
 }
 
 // npVisualRows lists the templates with a header at each change of machine.
-func (s *state) npVisualRows() []npRow {
+func (s *state) npVisualRows() []npRow { return s.npRowsOf(true) }
+
+// npRowsOf is npVisualRows with or without the filter applied.
+func (s *state) npRowsOf(filtered bool) []npRow {
 	var out []npRow
 	prev := "\x00"
 	for i, t := range s.np.list {
+		if filtered && !s.npShown(i) {
+			continue
+		}
 		if t.Machine != prev {
 			prev = t.Machine
 			out = append(out, npRow{head: s.machineGroup(t.Machine), idx: -1})
@@ -841,4 +937,159 @@ func (s *state) machineGroup(id string) string {
 		return s.tr.T("newproj_group_mega65")
 	}
 	return s.tr.T("newproj_group_c64")
+}
+
+// npShown reports whether template i passes the filter: every word of the
+// filter (case-insensitive, any order) is a substring of the template's name,
+// machine group, language or tool, or of its id. An empty filter shows all.
+func (s *state) npShown(i int) bool {
+	q := strings.ToLower(strings.TrimSpace(s.np.flt.Text()))
+	if q == "" {
+		return true
+	}
+	if i < 0 || i >= len(s.np.list) {
+		return false
+	}
+	t := s.np.list[i]
+	hay := strings.ToLower(s.templateTitle(t.ID) + "\n" + s.machineGroup(t.Machine) + "\n" + t.Needs + "\n" + t.ID)
+	for _, w := range strings.Fields(q) {
+		if !strings.Contains(hay, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// npShownList is the indexes of the templates the filter lets through.
+func (s *state) npShownList() []int {
+	var out []int
+	for i := range s.np.list {
+		if s.npShown(i) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// npKeepSel keeps the selection on a shown template: when the chosen one is
+// filtered out, the first match is chosen.
+func (s *state) npKeepSel() {
+	np := &s.np
+	if s.npShown(np.sel) {
+		return
+	}
+	if v := s.npShownList(); len(v) > 0 {
+		np.sel = v[0]
+	}
+}
+
+// npMove moves the selection by d shown templates, stopping at the ends.
+func (s *state) npMove(d int) {
+	np := &s.np
+	v := s.npShownList()
+	if len(v) == 0 {
+		return
+	}
+	pos := -1
+	for i, idx := range v {
+		if idx == np.sel {
+			pos = i
+		}
+	}
+	if pos < 0 {
+		pos = 0
+		d = max(d, 0)
+		if d > 0 {
+			d--
+		}
+	}
+	np.sel, np.reveal = v[clampSel(pos+d, len(v))], true
+}
+
+// npMoveTo selects the last (or first) shown template.
+func (s *state) npMoveTo(last bool) {
+	v := s.npShownList()
+	if len(v) == 0 {
+		return
+	}
+	s.np.sel, s.np.reveal = v[0], true
+	if last {
+		s.np.sel = v[len(v)-1]
+	}
+}
+
+// npClearFilter empties the filter and gives the keyboard to it.
+func (s *state) npClearFilter() {
+	np := &s.np
+	np.flt.SetText("")
+	np.reveal, np.top = true, 0
+	np.err = ""
+	s.npKeepSel()
+}
+
+// npFilterEnter is Enter in the filter: with no name yet it hands the keyboard
+// to the name; with a name it creates the project from the selected template,
+// exactly as Create does. With no template matching it does nothing.
+func (s *state) npFilterEnter() {
+	np := &s.np
+	if len(s.npShownList()) == 0 {
+		return
+	}
+	if np.ed.Text() == "" {
+		np.stage, np.focus = npName, true
+		return
+	}
+	s.createProject()
+}
+
+// npFilterKeys handles the keys of the filter: Up, Down and the page keys move
+// the selection in the list, Escape clears the text (and closes the dialog
+// when it is empty), Tab and Shift+Tab move to the next and the previous
+// control. It reports that the dialog closed.
+func (s *state) npFilterKeys(gtx layout.Context, hasExps bool) bool {
+	np := &s.np
+	var fs []event.Filter
+	fs = append(fs, key.Filter{Focus: &np.flt, Name: key.NameTab, Required: key.ModShift})
+	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameTab, key.NamePageUp, key.NamePageDown} {
+		fs = append(fs, key.Filter{Focus: &np.flt, Name: n})
+	}
+	for {
+		ev, ok := gtx.Event(fs...)
+		if !ok {
+			return false
+		}
+		ke, ok := ev.(key.Event)
+		if !ok || ke.State != key.Press {
+			continue
+		}
+		switch ke.Name {
+		case key.NameEscape:
+			if np.flt.Text() != "" {
+				s.npClearFilter()
+				continue
+			}
+			s.closeNewProject()
+			return true
+		case key.NameUpArrow:
+			s.npMove(-1)
+		case key.NameDownArrow:
+			s.npMove(1)
+		case key.NamePageUp:
+			s.npMove(-np.page())
+		case key.NamePageDown:
+			s.npMove(np.page())
+		case key.NameTab:
+			dir := 1
+			if ke.Modifiers.Contain(key.ModShift) {
+				dir = -1
+			}
+			np.stage = npFilter
+			np.stage = np.npNext(dir, hasExps)
+			if np.stage == npName {
+				np.focus = true
+			} else {
+				np.focusNav = true
+			}
+		}
+	}
 }

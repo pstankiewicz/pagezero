@@ -59,6 +59,7 @@ type memmapUI struct {
 	// Geometry of the last frame, in panel coordinates.
 	over, bar image.Rectangle
 	chips     []zone
+	closeBtn  btnState
 	cw, rowH  int
 }
 

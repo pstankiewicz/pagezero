@@ -191,6 +191,12 @@ func TestOpenFolderAndSettingsKeys(t *testing.T) {
 			if b.Name == "W" && b.Modifiers == cmd|alt {
 				t.Errorf("%s mac=%v: Open Folder is on Cmd+Alt+W", p, mac)
 			}
+			if !mac && (b.Name != "O" || b.Modifiers != alt|shift) {
+				t.Errorf("%s: Open Folder is %s, want Alt+Shift+O", p, FormatKey(b.Name, b.Modifiers, mac))
+			}
+			if mac && (b.Name != "K" || b.Modifiers != cmd|shift) {
+				t.Errorf("%s: Open Folder on a Mac is %s, want Cmd+Shift+K", p, FormatKey(b.Name, b.Modifiers, mac))
+			}
 			if len(k.Keys(CmdSettingsOpen)) == 0 {
 				t.Errorf("%s mac=%v: Settings has no key", p, mac)
 			}

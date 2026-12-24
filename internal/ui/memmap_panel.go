@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"pagezero/internal/theme"
 	"strconv"
+	"strings"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -19,7 +20,10 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/editor/view"
+	"pagezero/internal/ide"
 	"pagezero/internal/memmap"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 )
 
 // memmapMinSpan is the narrowest part of the address space the bar zooms to.
@@ -222,7 +226,9 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 	overH, barH, romH, vicH := gtx.Dp(10), gtx.Dp(36), gtx.Dp(10), gtx.Dp(8)
 	gap := gtx.Dp(3)
 
-	y := rh + gtx.Dp(2) // below the header
+	hh := max(rh, kit.Height(gtx, kit.Small)) + gtx.Dp(2) // header height: it holds the close button
+	ty := (hh - rh) / 2                                   // top of a text cell in the header
+	y := hh                                               // below the header
 	overY := y
 	y += overH + gap
 	barY := y
@@ -247,18 +253,25 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 	event.Op(gtx.Ops, &mm.tag)
 
 	// The header: the title, the banking chips and the legend.
-	mmFill(gtx, image.Rect(0, 0, W, rh+gtx.Dp(2)), tok().Chrome)
+	mmFill(gtx, image.Rect(0, 0, W, hh), tok().Chrome)
 	title := s.tr.T("memmap_title")
-	mm.text(gtx, s.th, pad, 1, W/4, title, tok().Text)
+	mm.text(gtx, s.th, pad, ty, W/4, title, tok().Text)
 	mm.chips = mm.chips[:0]
 	x := pad + (len([]rune(title))+2)*mm.cw
 	chip := func(label string, act func()) {
 		w := (len([]rune(label)) + 2) * mm.cw
-		r := image.Rect(x, 1, x+w, rh+1)
+		r := image.Rect(x, ty, x+w, ty+rh)
 		mmFill(gtx, r, tok().Selection)
-		mm.text(gtx, s.th, x+mm.cw, 1, w, label, tok().OnSelection(tok().Accent))
+		mm.text(gtx, s.th, x+mm.cw, ty, w, label, tok().OnSelection(tok().Accent))
 		mm.chips = append(mm.chips, zone{r: r, act: act})
 		x += w + mm.cw/2
+	}
+	// The close button, as in the Flow and Frame X-ray headers.
+	bh := kit.Height(gtx, kit.Small)
+	closeX := W - pad - bh
+	if s.btn(gtx, &mm.closeBtn, image.Rect(closeX, (hh-bh)/2, closeX+bh, (hh-bh)/2+bh), btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("memmap_close")}) {
+		s.toggleMemmap()
+		return layout.Dimensions{Size: size}
 	}
 	m := mm.m
 	if m != nil {
@@ -271,7 +284,7 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 		if mm.res != nil && mm.res.Cart != nil {
 			chip(s.tr.TF("memmap_cart_bank", map[string]any{"Bank": mm.cartBank}), s.memmapStepCartBank)
 		}
-		lx := W - pad
+		lx := closeX - pad
 		kinds := memmap.Kinds()
 		for i := len(kinds) - 1; i >= 0; i-- {
 			k := kinds[i]
@@ -281,16 +294,22 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 			if lx < x+mm.cw {
 				break
 			}
-			mm.text(gtx, s.th, lx, 1, w, name, tok().TextSecondary)
+			mm.text(gtx, s.th, lx, ty, w, name, tok().TextSecondary)
 			sq := gtx.Dp(8)
-			mmFill(gtx, image.Rect(lx-sq-gtx.Dp(2), 1+(rh-sq)/2, lx-gtx.Dp(2), 1+(rh-sq)/2+sq), kindColour(k))
+			mmFill(gtx, image.Rect(lx-sq-gtx.Dp(2), ty+(rh-sq)/2, lx-gtx.Dp(2), ty+(rh-sq)/2+sq), kindColour(k))
 			lx -= sq + gtx.Dp(10)
 		}
 	}
 
 	if m == nil {
 		msg := s.tr.T("memmap_no_build")
-		mm.text(gtx, s.th, pad, barY, W-2*pad, msg, tok().TextSecondary)
+		if s.ctl.Status().Kind == ide.KindBuildFailed {
+			msg = s.tr.T("memmap_build_failed")
+		}
+		// The message wraps over the two rows of the empty bar.
+		for i, line := range wrapWords(msg, max((W-2*pad)/max(mm.cw, 1), 8), 2) {
+			mm.text(gtx, s.th, pad, barY+i*rh, W-2*pad, line, tok().TextSecondary)
+		}
 		mm.text(gtx, s.th, pad, infoY, W-2*pad, mm.note, tok().TextSecondary)
 		return layout.Dimensions{Size: size}
 	}
@@ -651,4 +670,26 @@ func abs(x int) int {
 		return -x
 	}
 	return x
+}
+
+// wrapWords breaks s at spaces into at most n lines of at most cols runes; the
+// last line takes the rest (the caller's clip cuts it if it is still too long).
+func wrapWords(s string, cols, n int) []string {
+	var out []string
+	for len(out) < n-1 {
+		r := []rune(s)
+		if len(r) <= cols {
+			break
+		}
+		cut := cols
+		for cut > 0 && r[cut] != ' ' {
+			cut--
+		}
+		if cut == 0 {
+			cut = cols
+		}
+		out = append(out, strings.TrimRight(string(r[:cut]), " "))
+		s = strings.TrimLeft(string(r[cut:]), " ")
+	}
+	return append(out, s)
 }

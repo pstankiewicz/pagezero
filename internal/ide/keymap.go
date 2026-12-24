@@ -423,21 +423,22 @@ func projectMods(mac bool) key.Modifiers {
 }
 
 // folderKey and folderMods are the Open Folder key in both presets: Alt+Shift+O,
-// and Cmd+Shift+Alt+D on a Mac. Ctrl/Cmd+Shift+O is VS Code's Go to Symbol in
+// and Cmd+Shift+K on a Mac (K as in VS Code's Ctrl+K Ctrl+O; Cmd+Alt+O and
+// Cmd+Shift+O are taken). Ctrl/Cmd+Shift+O is VS Code's Go to Symbol in
 // File, Cmd+Alt+W is AppKit's Close All, Ctrl+Alt is AltGr on Windows, and
 // the key of VS Code itself (Ctrl+K Ctrl+O) is a chord, which the key map
 // has not got: the editor alone handles chords, and Open Folder is needed
 // where no editor has the focus.
 func folderKey(mac bool) key.Name {
 	if mac {
-		return "D"
+		return "K"
 	}
 	return "O"
 }
 
 func folderMods(mac bool) key.Modifiers {
 	if mac {
-		return cmd | alt | shift
+		return cmd | shift
 	}
 	return alt | shift
 }

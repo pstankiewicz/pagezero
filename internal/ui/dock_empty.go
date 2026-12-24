@@ -155,7 +155,7 @@ func (s *state) emptyPoints(pp *dockPainter, r image.Rectangle) {
 		}
 	}
 	text := c.text
-	s.layoutEmpty(pp, r, icons.CircleDot, text, emptyBtn{act: actPointAdd, icon: icons.Plus})
+	s.layoutEmpty(pp, r, icons.CircleDot, text, emptyBtn{act: s.pointsEmptyAct(), icon: icons.CircleDot})
 }
 
 // emptySnapshots is the Snapshots panel without snapshots; it names the
@@ -173,4 +173,13 @@ func (s *state) emptySnapshots(pp *dockPainter, r image.Rectangle) {
 	}
 	text := c.text
 	s.layoutEmpty(pp, r, icons.Camera, text, emptyBtn{act: actSnapSave, icon: icons.Camera})
+}
+
+// pointsEmptyAct is the button of the empty Breakpoints panel: a breakpoint
+// at the caret when a source file is open, else a watchpoint.
+func (s *state) pointsEmptyAct() actID {
+	if s.relPath(s.cur) != "" {
+		return actBreakAtCursor
+	}
+	return actPointAdd
 }

@@ -49,6 +49,9 @@ type btnSpec struct {
 	noTip bool
 	// tipAbove puts the tooltip above the button (a bar at the bottom).
 	tipAbove bool
+	// semName is the name a screen reader says when it must say more than
+	// the tooltip.
+	semName string
 	// left aligns the content to the left instead of centring it.
 	left bool
 }
@@ -123,6 +126,9 @@ func (s *state) btnTip(b btnSpec) (name, keys string) {
 // btnSem is what a screen reader says about a button.
 func (s *state) btnSem(b btnSpec) sem {
 	name, keys := s.btnTip(b)
+	if b.semName != "" {
+		name = b.semName
+	}
 	d := sem{role: roleButton, label: name, disabled: b.off, selected: b.on}
 	if b.variant == kit.Toggle {
 		d.role = roleCheck
@@ -138,7 +144,9 @@ func (s *state) btnSem(b btnSpec) sem {
 func (s *state) btn(gtx layout.Context, st *btnState, r image.Rectangle, b btnSpec) bool {
 	clicked := s.pressArea(gtx, st, r, b.off, s.btnSem(b))
 	if p := s.probe; p != nil && !b.off {
-		p.drawn[st] = b.label
+		// An icon-only button is known by its tooltip name.
+		name, _ := s.btnTip(b)
+		p.drawn[st] = name
 		if b.focused {
 			p.focused[st] = true
 		}
@@ -246,6 +254,7 @@ func (s *state) drawTextFont(gtx layout.Context, p image.Point, txt string, size
 	if !mono {
 		return s.drawText(gtx, p, txt, size, c, maxW)
 	}
+	txt = printable(txt)
 	if txt == "" {
 		return 0
 	}

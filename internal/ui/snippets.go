@@ -211,13 +211,34 @@ func (s *state) snippetItems(od *openDoc) []view.CompletionItem {
 			Detail:  s.snippetDetail(sn),
 			Insert:  sn.Prefix,
 			Snippet: sn.Tpl,
+			Kind:    view.KindSnippet,
 		})
 	}
 	return out
 }
 
+// snippetName is the title of a snippet; the built-in ones have a title per
+// language (builtinSnippetKeys), the others keep the name written in the file.
+func (s *state) snippetName(sn snippet.Snippet) string {
+	if sn.Source != snippet.Builtin {
+		return sn.Name
+	}
+	key, ok := builtinSnippetKeys[sn.Prefix]
+	if !ok {
+		return sn.Name
+	}
+	return s.tr.T(key)
+}
+
+// builtinSnippetKeys are the message ids of the built-in snippet titles.
+var builtinSnippetKeys = map[string]string{
+	"loop": "snip_b_loop",
+	"irq":  "snip_b_irq",
+	"for":  "snip_b_for",
+}
+
 func (s *state) snippetDetail(sn snippet.Snippet) string {
-	return s.tr.TF("snip_detail", map[string]any{"Name": sn.Name, "Preview": sn.Tpl.Preview(60)})
+	return s.tr.TF("snip_detail", map[string]any{"Name": s.snippetName(sn), "Preview": sn.Tpl.Preview(60)})
 }
 
 // snippetComplete opens the popup with the snippets alone when no provider

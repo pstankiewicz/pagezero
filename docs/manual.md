@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.7.0. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.8.0. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -771,7 +771,7 @@ the nvim-dap, Zed, Helix and VS Code settings above are not tested.
 2. `File > New Project...` (or the `Open Folder` button of the empty explorer
    for an existing folder; New Project is Ctrl+Shift+N (Cmd+Shift+N on a Mac,
    in the JetBrains keymap Alt+Shift+N and Cmd+Alt+N), and Open Folder is
-   Alt+Shift+O (Cmd+Shift+Alt+D on a Mac) in both keymaps, because
+   Alt+Shift+O (Cmd+Shift+K on a Mac) in both keymaps, because
    Ctrl+Shift+O is Go to Symbol in File in VS Code). The dialog lists templates ([section 8.3](#83-templates)). Choose
    `Assembly demo with a raster interrupt` (the dialog starts on it, marked
    "recommended") or `BASIC game`: both build with
@@ -1203,7 +1203,7 @@ mode ("Vim mode" in [section 9](#9-the-window-and-the-editor)).
 
 On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
-Typing in the dialog searches the rows (Esc or Backspace clears it); the first Enter, Space, Left or Right after it opens only arms it, so a stray key cannot flip the selected row; Enter, Space or a double click changes a value.
+The search field at the top takes typed text and filters the rows (Esc or Backspace clears it); the first Enter, Space, Left or Right after it opens only arms it, so a stray key cannot flip the selected row; Enter, Space or a double click changes a value (the line at the foot of the dialog says so; the line above it says what the selected row does). The list is as tall as the window allows.
 
 Tab and Shift+Tab move through the rows and on to `Close`, so the dialog can be
 used without the mouse.
@@ -1217,9 +1217,12 @@ The rows come in categories, each with a title:
   inlay hints, the minimap, address and cycles in the gutter, Git change
   markers, the C64 pixel font, PETSCII glyphs in strings and automatic BASIC
   line numbers.
-- **Emulator**: the VICE video standard (PAL or NTSC), warp at start, fast boot
-  of the guest languages, sound at start, reuse of the running VICE, remember
-  the VICE window and "VICE asks before it quits".
+- **Run**: "Run target" (VICE or the built-in emulator, also a choice in the
+  menu of the toolbar's machine chip), "Run reuses the running VICE" and fast
+  boot of the guest languages.
+- **VICE**: the VICE video standard (PAL or NTSC), warp at start, sound at
+  start, remember the VICE window and "VICE asks before it quits".
+- **Built-in emulator**: the KERNAL, BASIC and character ROM files.
 - **Debugger**: "Help on run errors" (whether the help panel opens when a
   program stops with a run time error, on by default) and "Bring PageZero to
   the front at a breakpoint".
@@ -1267,7 +1270,7 @@ views. There are seven:
   palette lightened so it reads on the blue.
 
 Pick one in `View > Appearance` (which also holds the
-C64-style fonts; the language is two items of the View menu itself), in the command palette (type "theme"), or with the Theme
+C64-style fonts; the language is the `View > Language` submenu), in the command palette (type "theme"), or with the Theme
 row of the settings dialog. In `View > Appearance` the window shows the
 theme of the row under the pointer or the arrow keys as a preview; Escape, or
 moving off the theme rows, brings back the one you had, and a click or Enter
@@ -2469,6 +2472,12 @@ will make. Tab leaves the name for the RAM expansion drop-down (VIC-20 only)
 and then for Browse..., Shift+Tab goes back; Enter on Browse... opens the folder
 chooser (Tab no longer opens it by itself).
 
+The filter above the template list keeps the templates whose name, machine or
+language holds the typed words. Enter in the filter moves to the name when the
+name is empty; with a name already typed it creates the project from the
+selected template, as Create does (the same checks and messages). With no
+template matching, Enter does nothing.
+
 | Template | Needs besides PageZero |
 | --- | --- |
 | BASIC game | nothing |
@@ -3340,8 +3349,8 @@ The one exception is the menu bar on a Mac, which is the system's.
   Short messages (saved, refused, the cursor's help) stay in the status bar.
   Information and success notifications close after five seconds, warnings after
   eight; errors and hints stay until closed. While the pointer is over the
-  notifications or they have the keyboard, none closes. `View > Focus
-  Notifications` gives them the keyboard: Tab and the arrow keys move between
+  notifications or they have the keyboard, none closes. `View > Focus >
+  Focus Notifications` gives them the keyboard: Tab and the arrow keys move between
   their buttons, Enter presses one, Esc closes the notification. With a dialog
   open, Focus Notifications says to close the dialog first. Toasts keep clear of
   dialogs: they are drawn above an open dialog and never hide its buttons, and
@@ -3349,7 +3358,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   exception is Replace in Files, whose red `Replace` button is the default
   because the replacement can be undone and a second question for every search
   would only slow you down. The text of a toast wraps in full, however long.
-  `View > Dismiss Notifications` closes them all. The status bar leaves out a
+  `View > Focus > Dismiss Notifications` closes them all. The status bar leaves out a
   message a notification already shows.
 - **Progress.** A build and an emulator start show a turning circle at the
   left of the status bar; a Git fetch, pull, push or clone, a tool install
@@ -3782,7 +3791,7 @@ are more than 10000). All matches on screen are highlighted, and the minimap
   the end of the file and says so.
 - **Options:** `Aa` match case, `W` whole word, `.*` regular expression, and
   `In selection` (see below). They are also commands (`Find: Match Case` and so
-  on) in the palette. `Aa`, `W`, `.*` and Keep case are remembered in
+  on) in the palette. `Aa`, `W`, `.*` and Preserve case are remembered in
   `session.json`, and so are the last 20 search texts: Up in the find field
   recalls an older one, Down a newer one and then what you had typed.
 - **Regular expressions** are Go's RE2 syntax, which has no backreferences and
@@ -3801,7 +3810,7 @@ are more than 10000). All matches on screen are highlighted, and the minimap
 - **Replace:** Mod+H (Cmd+Alt+F on a Mac) adds the replace row. Enter in the
   replace field, or `Replace`, replaces the selected match and selects the next
   one (the first press only selects). `Replace All` replaces every match as one
-  undo step. `Keep case` (`Edit > Replace: Preserve Case`) makes the
+  undo step. `Preserve case` (`Edit > Replace: Preserve Case`) makes the
   replacement follow what it replaces: `Color` becomes `Colour`, `COLOR`
   becomes `COLOUR`, `color` becomes `colour`; a mixed form such as `cOLor`
   takes the replacement as typed.
@@ -3843,7 +3852,7 @@ match) and Rename Symbol also leave a read-only file unchanged and say so on
 the status line. The toast after `Replace All...` has an
 `Undo` button, and the
 command `Undo Last Replace or Rename in Files` (Edit menu, palette, and an
-`Undo` button next to `Keep case` in the bar) puts back, in one step, the files
+`Undo` button next to `Preserve case` in the bar) puts back, in one step, the files
 rewritten on disk and the open buffers of that replacement; a file that changed
 after the replacement is left as it is and counted. PageZero keeps up to 16 MB
 of the old text for this; larger files are rewritten without a way back and
@@ -4535,6 +4544,24 @@ folder and an absolute path are dropped when the file is read. A file outside
 the project, or any file when no folder is open, can be bookmarked too, for the
 session only.
 
+**Result panels share one area.** Find in Files, References, Bookmarks and
+Local History open in one area below the editor instead of stacking. With two
+or more of them open, a row of tabs sits on top: one tab per panel, each with
+its own close button (X, tooltip "Close"); the active tab fills the area.
+Opening another result panel, by its menu entry, key or palette command, adds
+its tab and shows it; running the command of a panel that is already open
+brings its tab to the front, and so does stepping to the next or previous
+reference or match. Click a tab to show it. With the keyboard in the
+area, the keys of `Next Tab` and `Previous Tab` (Ctrl+PageDown and Ctrl+PageUp,
+Cmd+Alt+] and Cmd+Alt+[ on a Mac), which step through the editor tabs elsewhere,
+move to the next and previous result tab. Escape closes the
+shown panel and gives the keyboard back to the editor, as before. With only one
+result panel open there is no tab row and the panel keeps its own close button.
+The editors keep their minimum height. The Problems panel keeps its own place
+at the bottom: a build opens and closes it on its own, which would otherwise
+switch away from search results. Which panels were open is not kept across
+restarts.
+
 ### 9.4 Local history
 
 `File > Local History…` (command `file.localHistory`, also in the right-click
@@ -4612,6 +4639,17 @@ ignored, never shown. A missing index is rebuilt from the saved versions
 without a word. A damaged index is rebuilt the same way, the damaged one is
 kept next to it as `index.json.bad`, and a toast says so once. The operating system may empty a cache folder; the
 history then starts again.
+
+**Panels under the editor.** Scratchpad, Git and the result tabs (Find in
+Files, References, Bookmarks, Local history) can be open together. The editor
+always keeps about eight lines. When the window is too short for all of them,
+the lower panel collapses to a strip with its name, a chevron and a close
+button; nothing is closed for you. Click the strip (tooltip "Expand"), or
+reach it with Tab and press Enter or Space, to expand it: the other panel
+collapses if there is not room for both. Opening a panel, or one of the result
+tabs, from its menu command or key expands it the same way. Only when a window
+is so short that not even the strips fit does PageZero close the oldest panel,
+and it says so in the status bar.
 
 ### 9.5 Keyboard macros
 
@@ -5208,7 +5246,7 @@ the Memory, Screen and Watch tabs stay current while the program runs, at
 `live_preview_hz` reads per second (default 5, at most 25). Each read stops
 VICE for about a frame; measured, 64 KB at 25 reads a second costs under 5 % of
 the emulation speed. Nothing is read while the program is stopped, the dock is
-hidden or another tab is shown, and the other panels (All variables, Locals,
+hidden or another tab is shown, and the other panels (Variables,
 chips) never read while the program runs. `Debug > Options > Live Preview of
 Memory and Screen` (also in the command palette) turns it on and off without
 editing the file; it takes effect at once. While the program runs with the
@@ -5230,9 +5268,9 @@ ends. They are hidden where the line has no room left, and they need the debug
 dock to be shown, like the registers after the stop line. `Debug > Options >
 Inline Values at Stop` (also in the command palette and under Settings >
 Debugger; `inline_values` under `[debug]`, on by default) turns them on and
-off; it is disabled without a debug session. The command has no default key.
+off; it can also be used without a debug session. The command has no default key.
 Only assembly and BASIC are covered; values of a C or Prog8 line are in the
-Locals tab. Drive code shows no values. A debugger of another machine shows
+Variables tab (the Locals scope). Drive code shows no values. A debugger of another machine shows
 them when it reads registers and memory the same way; this was only tried with
 the fake debugger in tests, not with a real VICE.
 
@@ -5307,7 +5345,10 @@ Debugging, Continue, Pause, the steps, Run to Cursor and Toggle Breakpoint)
 and groups the rest in submenus: More Stepping, Reverse, Stop
 On, Snapshots, Stopwatch and Measure, Profiler, Raster Timeline, VIC-II Frame,
 Code Coverage and Panels. Every command keeps its shortcut and its palette
-entry.
+entry. Panels and Options stay available without a debug session: a panel
+you open then says that it needs a debug session and has a button that starts
+one (the Toggle Debug Panels command hides it again). The other rows are
+greyed while no session runs, and their tooltips say why.
 
 **The debug group of the toolbar.** While a debug session is active, the
 toolbar at the top of the window (see chapter 9) shows the debug buttons in
@@ -5317,13 +5358,14 @@ hide the debug panels):
 - Continue (Pause while the program runs), Stop and Restart (Restart Program:
   it builds, then starts the program again in the same session);
 - Step Over, Step Into, Step Out and Run to Cursor;
-- Apply Changes (the same as Alt+F5; on while the program runs);
+- Apply Changes (a lightning bolt, the same as Alt+F5; on while the program runs);
 - Step Back, Step Back Over and Run Back, when the session records a timeline
   for reverse debugging (Step Back is Ctrl+Alt+I on Linux; the other two keep
   their Alt+Shift keys);
 - Computer / Drive 8, when the program can be debugged in the drive (see
   "Debugging drive code");
-- at the right end a button that shows or hides the debug panels.
+- at the right end a button that shows or hides the debug panels (its tooltip
+  gives the key).
 
 The state (running, or where it stopped) is at the left of the status bar,
 which is tinted while the session lasts. Hover a button for its command and
@@ -5352,7 +5394,7 @@ also in the next session and after a restart.
 
 | Group | Panels |
 | --- | --- |
-| CPU | Registers, Call stack, Disassembly, Locals, Variables, Watch, Breakpoints (with watchpoints and log lines) |
+| CPU | Call stack, Disassembly, Variables, Watch, Breakpoints (with watchpoints and log lines) |
 | Memory | Memory, Screen, Graphics, Heat map |
 | Chips | I/O, SID, VIC lines |
 | Profiling | Profiler, Raster timeline, Coverage |
@@ -5360,23 +5402,23 @@ also in the next session and after a restart.
 
 | Panel | What it shows |
 | --- | --- |
-| Registers | the register cards, for a dock too narrow for the registers column (below) |
+| Registers | the register cards; this tab appears only in a dock too narrow for the registers column, which the other panels show at their left (below) |
 | Call stack | JSR return addresses mapped to labels and C functions; a double click or Enter on a row shows its source or bytes, `Measure` measures the routine of a row |
 | History, Profiler, Coverage (lists) | a click selects a row; a double click or Enter goes to its source or bytes. A new stop clears the selection of these lists and of the Call stack, and Enter scrolls a selected row that is out of view into view before it acts |
 | Disassembly | from PC, with source lines and labels. The row of the program counter has an orange tint, a bar on its left and the `>` mark; the row the keyboard is on has the usual selection fill, so the two can be told apart (a screen reader says "Program counter" on the PC row) |
 | Memory | hex and PETSCII/screen code, editing bytes in place, changes since the last stop |
 | I/O | registers of VIC-II, SID, CIA 1 and 2 and `$01`, broken down into bits |
 | Screen | the C64 screen rendered from memory at the stop, with sprites and border |
-| Variables | C globals and static locals, BASIC variables, watch values; in machine code the symbols around PC, where one click on a symbol shows its address in the Disassembly tab |
+| Variables | one tab with a switch, Locals, Globals or All (Left and Right arrow keys move it; the tab remembers the last choice). Locals: locals and parameters of the C function the program is in (also shown when the pointer rests on the name in the source). Globals: C globals and static locals, BASIC variables; in machine code the symbols around PC, where one click on a symbol shows its address in the Disassembly tab. All: Locals and Globals in one scrolling list with a heading for each |
 | Breakpoints | breakpoints and watchpoints, as above |
 | History | the last N instructions before the stop (`debug.history_length`), with source |
 | Profiler, Raster timeline, Coverage | [section 12](#12-profiler-and-raster-timeline) |
 | SID | decoded registers of the project's SID chips ([section 15](#15-music-and-sid)) |
 | Watch | watch expressions evaluated at every stop (below) |
-| Locals | locals and parameters of the C function the program is in (also shown when the pointer rests on the name in the source) |
-| All variables | Locals, Variables and Watch in one scrolling list, with a heading for each section; the tabs of their own stay |
 | Heat map | reads, writes and executes per address (below) |
 | Graphics | memory drawn as characters, sprites or bitmaps (below) |
+
+The Variables scopes have commands too (`Debug Panel: Variables (Locals)` and `(Globals)`) that open the tab with that scope; `Debug Panel: Variables` opens it with the last scope. `Debug Panel: Registers` shows the registers column, or the Registers tab in a narrow dock.
 
 Every panel has a command, `Debug Panel: <name>` in the command palette (in `Debug > Panels` the rows carry the tab names without the prefix, no default key), that shows the dock, selects the panel's
 group and the panel. The five groups have keys: Alt+Shift+1 to 5 (Cmd+Alt+1 to
@@ -5397,8 +5439,8 @@ cycle. A value that changed since the last stop is drawn in the theme's
 Changed colour on a tint of it; a changed flag has a ring. Click a register to
 edit it, a flag to flip it (the drive's registers are read only). In a wide
 dock the cards stand side by side; in a dock narrower than about 90 columns
-the registers column gives way and the CPU group's Registers panel shows the
-cards. The chevron at the right end of the header collapses the column to a
+the registers column gives way and a Registers tab appears in the CPU group
+and shows the cards. The chevron at the right end of the header collapses the column to a
 thin strip (a click on the strip brings it back); PageZero remembers the
 choice per panel with the session, so the stack can have the column and the
 pictures not.
@@ -5410,16 +5452,16 @@ rows at a time). The dock keeps at least six rows and at most 60 % of the
 window column. The height is remembered with the session.
 
 **The dock from the keyboard.** A command that opens a panel puts the keyboard
-in it; Escape, Tab or Shift+Tab give it back to the editor, and Debug > Panels >
+in it; Escape, Tab or Shift+Tab give it back to the editor, and View > Focus >
 Focus Debugger Dock brings it back. The lists (Call Stack, History, Profile,
-Coverage, Rewind, Snapshots, Disassembly, I/O, Variables, Locals, Watch,
+Coverage, Rewind, Snapshots, Disassembly, I/O, Variables, Watch,
 Breakpoints and the VIC lines table) work the same way: Up and Down select a
 row, Page Up and Page Down move a page, Home and End go to the first and last
 row, and Enter does what a double click does. The selected row has the
 selection colour. Per tab:
 
 - Breakpoints: Enter or Space switches the point on or off, Delete removes it.
-- Watch (also in the All variables panel): Enter edits the expression, Delete
+- Watch: Enter edits the expression, Delete
   removes it.
 - I/O: Enter or Space opens or closes a register's bit fields.
 - Disassembly: Enter shows the source line, or the address in Memory when the
@@ -6412,14 +6454,16 @@ visible part with scroll borders). The `Map size` field takes a size such as
 Buttons: Hires, Multicolour or ECM mode; the colouring method (one colour,
 per tile, per character; in versions 1-4 per tile cell), and the colours in
 the palette row for it; `+ Char`, `- Char`, `+ Tile`, `- Tile`; map width and
-height; `Fill map` (with the selected tile); and `CTM vN`, which tries the
+height (`Map width`, `Map height`); `Fill map` (with the selected tile); and
+`CTM version N`, which tries the
 next file version that can hold the project (a version that cannot says why,
 for example "versions 1-4 have 8-bit map cells"). The map has tools: Paint,
 Rect (drag a rectangle to fill), Flood, and Select (drag to select cells;
 `Copy` and `Paste` take the selection, or the whole map, and paste at the
 selection or the top left of the view). Under the tile are its name, its tag
 (a byte for your game code) and the material of the selected character.
-Zoom buttons for the sheet, the tile and the map. Every edit, including adding
+The `Zoom` steppers (Sheet, Tile, Map) set the zoom of the sheet, the tile editor and the map.
+Every control of the bar has a tooltip that says what it does (hover over a stepper's + or -). Every edit, including adding
 and removing characters and tiles and resizing the map, is one undo step.
 
 `Tools > Export Tiles as .bin Files...` writes raw data for your own code:
@@ -6970,9 +7014,10 @@ runs, and no audio device is open, until you open a tune or press a key.
 
 **Mini player.** While a tune is loaded, the strip with the tabs also holds
 play or pause, stop, previous and next song with the song counter, and the
-time (`1:23 / 3:45`), on every tab, so you can search in HVSC or play the
-keyboard and still control the tune. It is left out when the panel is too
-narrow for it.
+time (`1:23 / 3:45`), on the HVSC and Keyboard tabs, so you can search in HVSC
+or play the keyboard and still control the tune. The Player tab has the same
+controls once, in its Playback card. The mini player is left out when the
+panel is too narrow for it.
 
 **Player.** `File > Open`, the explorer and the recent list open a `.sid` or
 `.mus` file here and start it. The player has four cards:
@@ -6993,8 +7038,15 @@ narrow for it.
   segmented control, and Mono.
 - **Registers**: the decoded registers of the shown chip (frequency with the
   note name, pulse width, waveform, ADSR with times, filter) and the
-  per-voice oscilloscope; in a narrow panel one of them, with a button to
-  switch.
+  per-voice oscilloscope. A register line is one row; a card narrower than
+  the line ends it with an ellipsis, it never breaks it.
+
+The cards sit side by side when the panel is wide enough for the registers in
+full (about 100 characters), otherwise they stack in one column, with the
+oscilloscope in a card of its own under the registers. When the cards are
+taller than the panel the Player tab scrolls: mouse wheel, Page Up and Page
+Down, Home and End, and Tab moves the view to the control that has the focus.
+A thin bar at the right edge shows the place.
 
 The song length comes from the tune, or from `Songlengths.md5` of your HVSC
 folder. A tune that needs an FM OPL chip gets a warning (not emulated).
@@ -7030,7 +7082,7 @@ player (15.8) like any other.
 ### 15.4 Music tools and menu
 
 A tune whose tracker (or `sidreloc`) is not set up shows an `Open Tools` button
-in the message; the tune's song line has a `[Locate tracker...]` click that
+in the message; the tune's song line has a `Locate tracker...` button that
 opens the Tools window at that tracker.
 
 `Add to project` (a button on the Player tab's tune card and in the HVSC tab,
@@ -7045,8 +7097,11 @@ for its assembler, with the load address of the tune. Then build.
 Project`, `Insert Tune Include at Cursor`, `Insert Player Code at Cursor`,
 `Relocate Tune with sidreloc`, `Open Song in Tracker`, `Export Tracker Song and
 Rebuild`, `Set SID Chips for VICE`, `Export Sound Effects Player`. The Music
-panel has the tabs Tunes and Effects; keys in the Tunes tab are `A` add, `I`
-include, `P` player, `R` relocate, `T` tracker, `E` export, `V` SID chips.
+panel has the tabs Tunes and Effects. The Tunes tab has buttons with icons (Add,
+Include, Player, Relocate, Tracker, Export, SID chips), wrapping to a second
+row in a narrow panel; the tooltip of each names the key: `A` add, `I`
+include, `P` player, `R` relocate, `T` tracker, `E` export, `V` SID chips. A
+tune row lights up under the pointer, a click selects it, Up and Down move.
 
 ### 15.5 Music in the project
 
@@ -7092,7 +7147,7 @@ tune or song and rebuilds. In a trusted folder it runs the exporter by itself;
 elsewhere use `Export Tracker Song and Rebuild`. SID-Wizard has no command
 line exporter: set `program` to your own script and export to the tune file
 from inside the tracker. When a tracker has no program yet, the Music panel
-shows `[Locate tracker...]` on the song line and the failed start offers
+shows a `Locate tracker...` button after the song line and the failed start offers
 `Locate tracker...`: pick the program in the file dialog, PageZero saves it in
 the settings and starts the tracker with the song. See [`docs/music.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/music.md) for the defaults of each tracker.
 
@@ -7113,7 +7168,11 @@ effect the voice, note, length, gate, waveform steps, ADSR, a moving pulse
 width, a filter, an arpeggio and a slide. Keys: Up and Down choose a field,
 Left and Right change it (Shift: ten times), Enter acts, Space plays, `S`
 saves, `G` writes the export, `N` new, `D` copy, `X` delete, `[` and `]`
-choose the effect. Mod+Z undoes and Mod+Shift+Z redoes (Cmd on a Mac, Ctrl
+choose the effect. Every field also has `-` and `+` buttons (Shift: ten
+times), a step row has a delete button, and the toolbar over the graphs has
+icon buttons for Play, Save, Export, previous and next effect, New, Copy,
+Delete and Undo, each with a tooltip that names its key; rows and effect names
+light up under the pointer. Mod+Z undoes and Mod+Shift+Z redoes (Cmd on a Mac, Ctrl
 elsewhere): `N`, `D`, `X`, a changed value, a rename and a click on a field
 are each one step, and the last 200 steps are kept. Edit > Undo and Redo
 do the same while the Effects tab has the keyboard. Quit, close project,
@@ -7238,10 +7297,16 @@ block used by no file; click a sector to select its file), and a toolbar.
   directory; Separator adds a line made of a closed `DEL` entry without blocks
   (dashes, a graphic line or a name of your own); Delete frees the blocks.
 - Disk name and ID change the header.
-- The buttons are in groups with a line between them: the selected entry
-  (Open, Records, Back), files (Import, Export, Rename, Delete, Undo, Redo,
-  Save), order (Move up and down, Separator), disk (New, Disk name, ID, Type,
-  Lock) and Run. A tape image shows only the buttons that apply to it.
+- The buttons are in groups with a line between them: Run (Run, Run disk),
+  the selected entry (Open, Records, Back), files (Import, Export, Rename,
+  Delete, Undo, Redo, Save), order (Move up and down, Separator) and disk
+  (New, Disk name, Disk ID, File type, Lock file). Each has an icon, and its
+  tooltip says what it does, with its key, or why it is off. When the row is
+  too narrow the labels go and only the icons stay (Run and Run disk keep
+  theirs), then the row wraps. A tape image shows only the buttons that apply
+  to it. Over the block map a key names the colours: free, files, the
+  selected file (white) and the directory with the BAM; the header says that
+  `<` after a type marks a locked file and `del` a separator.
 - Run starts the selected closed PRG in VICE: the whole image is autostarted
   with that file chosen, so the program can load the other files of the disk.
   Run disk (also in the context menu) autostarts the image, which loads its
@@ -7702,7 +7767,7 @@ File and Go to Line, whose Ctrl+Shift key is taken) runs the IDE command of
 Ctrl+letter, or `ide_keys` in `vim.toml` hands chosen Ctrl keys to the IDE;
 see "Keys Vim takes from the IDE" in [section 9](#9-the-window-and-the-editor).
 
-**Other keymaps.** `Help > Keyboard Shortcuts File` creates and opens
+**Other keymaps.** `Help > Customize Keyboard Shortcuts` creates and opens
 `keymap.toml` (next to `settings.toml`). Choose the JetBrains preset and/or
 change single keys:
 
@@ -7745,8 +7810,9 @@ in both.
   An edit made while PageZero runs applies as soon as you come back to the
   window (it gets the focus). Unless you started with `-lang`, which then
   keeps its language for the whole run.
-- To switch at once, use `View > Language: English` or
-  `Language: Polski` (also in the command palette). The menus and texts change
+- To switch at once, use `View > Language > English` or
+  `Language > Polski` (in the command palette they are `Language: English` and
+  `Language: Polski`). The menus and texts change
   immediately and the choice is written to `[ui] language`.
 - To choose it for one run, start the program with `-lang`:
 

@@ -476,3 +476,12 @@ func (s *state) keywordHelp(word string) string {
 	}
 	return ""
 }
+
+// forgetDoc releases a closed document from the maps keyed by it, so they do
+// not keep it alive. A check still running for it is ignored when it
+// finishes (mcApply finds no assistDoc).
+func (s *state) forgetDoc(od *openDoc) {
+	s.buildSq.forget(od)
+	delete(s.as.docs, od)
+	delete(s.as.snaps, od)
+}

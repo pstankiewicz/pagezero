@@ -187,3 +187,36 @@ func TestAssistMessagesInPolish(t *testing.T) {
 		}
 	}
 }
+
+// Closing a document releases it from every map keyed by it, so a closed
+// document is not kept alive.
+func TestClosedDocumentIsReleasedByAssistant(t *testing.T) {
+	h := assistHarness(t, "10 poke 1024,300\n20 print\n")
+	h.waitFor("the check", func() bool { d := h.assistOf(); return d != nil && len(d.finds) > 0 })
+	s := h.s
+	od := h.curOD()
+	s.mcSnapshot(od) // a check in flight shares the text
+	g := s.groups()[0]
+	for i := len(g.tabs) - 1; i >= 0; i-- {
+		s.dropTab(g, i)
+	}
+	h.frame()
+	h.frame()
+	if s.as.docs[od] != nil {
+		t.Error("closed document still held by the assistant")
+	}
+	if _, ok := s.as.snaps[od]; ok {
+		t.Error("closed document still held by the shared snapshots")
+	}
+	if s.buildSq.docs[od] != nil || s.lsp.docs[od] != nil || s.cs.checks[od] != nil {
+		t.Error("closed document still held by another map")
+	}
+	// a finished check for the closed document is ignored
+	s.as.mu.Lock()
+	s.as.done = append(s.as.done, mcResult{job: &mcJob{od: od}})
+	s.as.running++
+	s.as.mu.Unlock()
+	if s.mcApply() {
+		t.Error("a finished check of a closed document changed something")
+	}
+}

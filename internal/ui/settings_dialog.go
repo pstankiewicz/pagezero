@@ -4,6 +4,7 @@ import (
 	"image"
 	"os"
 	"pagezero/internal/theme"
+	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"strconv"
@@ -18,7 +19,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/widget/material"
 
 	"pagezero/internal/settings"
 )
@@ -57,6 +57,7 @@ const (
 	setOpenFile // opens settings.toml in the editor
 	setLivePreview
 	setApplySave
+	setRewind   // record the timeline of a debug session for Step Back
 	setTrashAsk // ask before the explorer moves a file to the trash
 	setInlineVals
 	setHistory // keep local history
@@ -115,6 +116,7 @@ type settingsUI struct {
 	// the list that has it (keyTag): Left and Right change a setting only
 	// there.
 	search      widget.Editor
+	chips       [12]hit // the category quick-links under the search field
 	focusSearch bool
 	caretEnd    bool         // put the caret after the text once it is laid out
 	edit        settingsEdit // the value being typed in a row (the Ultimate address and password)
@@ -166,9 +168,10 @@ func settingsRows() []setRow {
 	return []setRow{
 		h("settings_cat_appearance"), r(setLang), r(setTheme), r(setMotion),
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
-		h("settings_cat_emulator"), r(setVideo), r(setWarp), r(setFastGuest), r(setSound), r(setReuse), r(setRememberWin), r(setConfirmExit),
-		r(setRunTarget), r(setKernalROM), r(setBasicROM), r(setCharROM),
-		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setLivePreview), r(setApplySave),
+		h("settings_cat_run"), r(setRunTarget), r(setReuse), r(setFastGuest),
+		h("settings_cat_vice"), r(setVideo), r(setWarp), r(setSound), r(setRememberWin), r(setConfirmExit),
+		h("settings_cat_builtin"), r(setKernalROM), r(setBasicROM), r(setCharROM),
+		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setRewind), r(setLivePreview), r(setApplySave),
 		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
 		r(setUltHost), r(setUltPassword), r(setUltClear), r(setUltTimeout), r(setUltTest),
 		h("settings_cat_more"), r(setTrashAsk), r(setHistory), r(setToolsLink), r(setOpenFile),
@@ -306,6 +309,41 @@ func (s *state) settingsWrite(patch func(*settings.Settings), write func() error
 			s.histConfigure(st.set.History)
 		}
 	})
+}
+
+// settingsCategory is the index of the category title above row i, -1 when
+// there is none.
+func (st *settingsUI) settingsCategory(i int) int {
+	for j := min(i, len(st.rows)-1); j >= 0; j-- {
+		if st.rows[j].kind == setHeader {
+			return j
+		}
+	}
+	return -1
+}
+
+// settingsJump brings the category title at row h to the top of the list and
+// selects its first row (a quick-link, PageUp and PageDown).
+func (s *state) settingsJump(h int) {
+	st := &s.setd
+	if h < 0 || h >= len(st.rows) || st.rows[h].kind != setHeader {
+		return
+	}
+	st.top = h
+	s.settingsSelect(h + 1)
+	st.top = h
+}
+
+// settingsJumpStep moves to the next (dir 1) or previous (dir -1) category.
+func (s *state) settingsJumpStep(dir int) {
+	st := &s.setd
+	cur := st.settingsCategory(st.sel)
+	for j := cur + dir; j >= 0 && j < len(st.rows); j += dir {
+		if st.rows[j].kind == setHeader {
+			s.settingsJump(j)
+			return
+		}
+	}
 }
 
 func (s *state) settingsSelect(i int) {
@@ -553,6 +591,10 @@ func (s *state) settingsToggle(i int) {
 		v := !st.set.Debug.RaiseOnStop
 		patch = func(x *settings.Settings) { x.Debug.RaiseOnStop = v }
 		write = func() error { return settings.SetDebugRaiseOnStop(path, v) }
+	case setRewind:
+		v := !st.set.Debug.Rewind
+		patch = func(x *settings.Settings) { x.Debug.Rewind = v }
+		write = func() error { return settings.SetDebugRewind(path, v) }
 	case setVim:
 		s.setVim(!s.vim.on, true)
 	case setInlay:
@@ -651,8 +693,12 @@ func (s *state) settingsLabel(r setRow) string {
 			return s.tr.T("settings_cat_appearance")
 		case "settings_cat_editor":
 			return s.tr.T("settings_cat_editor")
-		case "settings_cat_emulator":
-			return s.tr.T("settings_cat_emulator")
+		case "settings_cat_run":
+			return s.tr.T("settings_cat_run")
+		case "settings_cat_vice":
+			return s.tr.T("settings_cat_vice")
+		case "settings_cat_builtin":
+			return s.tr.T("settings_cat_builtin")
 		case "settings_cat_debugger":
 			return s.tr.T("settings_cat_debugger")
 		case "settings_cat_hardware":
@@ -685,6 +731,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_trash_ask")
 	case setHistory:
 		return s.tr.T("settings_history")
+	case setRewind:
+		return s.tr.T("settings_rewind")
 	case setLivePreview:
 		return s.tr.T("settings_live_preview")
 	case setApplySave:
@@ -813,6 +861,8 @@ func (s *state) settingsDesc(r setRow) string {
 		return s.tr.T("settings_desc_rom")
 	case setOpenFile:
 		return s.tr.T("settings_desc_open_file")
+	case setRewind:
+		return s.tr.T("settings_desc_rewind")
 	case setLivePreview:
 		return s.tr.T("settings_desc_live_preview")
 	case setApplySave:
@@ -904,6 +954,8 @@ func (s *state) settingsValue(r setRow) string {
 		return onOff(s.sess == nil || !s.sess.TrashNoAsk)
 	case setHistory:
 		return onOff(st.set.History.Enabled)
+	case setRewind:
+		return onOff(st.set.Debug.Rewind)
 	case setLivePreview:
 		return onOff(st.set.Debug.LivePreview)
 	case setApplySave:
@@ -1029,7 +1081,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		}
 	}
 	fs := []event.Filter{key.FocusFilter{Target: &st.keyTag}}
-	for _, n := range []key.Name{key.NameDeleteBackward, key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace} {
+	for _, n := range []key.Name{key.NameDeleteBackward, key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace, key.NamePageUp, key.NamePageDown} {
 		fs = append(fs, key.Filter{Focus: &st.keyTag, Name: n})
 	}
 	fs = append(fs, key.Filter{Focus: &st.keyTag, Name: key.NameTab, Optional: key.ModShift})
@@ -1133,6 +1185,10 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			}
 			s.closeSettings()
 			return
+		case key.NamePageUp:
+			s.settingsJumpStep(-1)
+		case key.NamePageDown:
+			s.settingsJumpStep(1)
 		case key.NameUpArrow:
 			s.settingsSelect(st.sel - 1)
 		case key.NameDownArrow:
@@ -1170,8 +1226,8 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	rowH, btnH := gtx.Dp(22), gtx.Dp(28)
 	boxW := min(gtx.Dp(680), win.X-2*gtx.Dp(20))
 	innerW := boxW - 2*pad
-	// The rows get the room the window leaves: 12 at most, 4 at least; the
-	// dialog scrolls (wheel and keys) when there are more.
+	// The rows get the room the window leaves; the dialog scrolls (wheel and
+	// keys) when there are more.
 	// The line under the rows (a note or the hint) wraps, as other prose does.
 	var foot string
 	switch {
@@ -1187,24 +1243,68 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	case len(st.rows) == 0:
 		foot = s.tr.T("settings_search_none")
 	default:
-		foot = s.tr.T("settings_change_hint")
 		if st.sel >= 0 && st.sel < len(st.rows) {
-			if d := s.settingsDesc(st.rows[st.sel]); d != "" {
-				foot = d + " " + foot
-			}
+			foot = s.settingsDesc(st.rows[st.sel])
 		}
+	}
+	// The line on how to change a value is said once, at the foot of the
+	// dialog: beside the Close button when it fits there, else in lines of
+	// its own above it. The line under the rows tells what the row does.
+	cl := s.tr.T("btn_close")
+	cw := s.textW(gtx, cl, bodySp) + 2*gtx.Dp(14)
+	var hintLines []string
+	hintBeside := false
+	if !st.edit.active && len(st.rows) > 0 {
+		hint := s.tr.T("settings_change_hint")
+		if s.textW(gtx, hint, bodySp) <= innerW-cw-2*gap {
+			hintBeside, hintLines = true, []string{hint}
+		} else {
+			hintLines = s.wrapW(gtx, hint, bodySp, innerW, 3)
+		}
+	}
+	hintExtra := 0
+	if !hintBeside {
+		hintExtra = len(hintLines) * s.textH(gtx, bodySp)
 	}
 	footLines := s.wrapW(gtx, foot, bodySp, innerW, 4)
 	if len(footLines) == 0 {
 		footLines = []string{""}
 	}
+	// The category quick-links wrap into lines under the search field; with a
+	// search typed they are hidden (the list is the matches then).
+	chipH, chipGap := kit.Height(gtx, kit.Small), gtx.Dp(4)
+	type chip struct{ row, w int }
+	var chips []chip
+	if st.query == "" {
+		for i, r := range st.rows {
+			if r.kind == setHeader && len(chips) < len(st.chips) {
+				chips = append(chips, chip{i, s.textW(gtx, s.settingsLabel(r), bodySp) + 2*gtx.Dp(10)})
+			}
+		}
+	}
+	chipsH := 0
+	if len(chips) > 0 {
+		n, cx := 1, 0
+		for _, c := range chips {
+			if cx > 0 && cx+c.w > innerW {
+				n++
+				cx = 0
+			}
+			cx += c.w + chipGap
+		}
+		chipsH = n*(chipH+chipGap) + gap - chipGap
+	}
 	chromeOf := func(foot int) int {
-		return pad + s.textH(gtx, titleSp) + gap + s.textH(gtx, bodySp) + gap + gap + foot*s.textH(gtx, bodySp) + gap + btnH + pad
+		return pad + s.textH(gtx, titleSp) + gap + btnH + gap + chipsH + gap + foot*s.textH(gtx, bodySp) + hintExtra + gap + btnH + pad
 	}
 	// The box stays inside the window and above the toasts. In a window too
 	// low for that, it keeps the window and the toast may cover its edge:
 	// one row and one line under it are the least it shows.
 	avail := win.Y - gtx.Dp(24)
+	// In a low window the quick-links give way to the rows.
+	if chipsH > 0 && avail < chromeOf(1)+10*rowH {
+		chips, chipsH = nil, 0
+	}
 	if avail < chromeOf(1)+rowH {
 		avail = gtx.Constraints.Max.Y - gtx.Dp(24)
 	}
@@ -1212,7 +1312,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		footLines = s.wrapW(gtx, foot, bodySp, innerW, max(n+1, 1))
 	}
 	chrome := chromeOf(len(footLines))
-	room := min(max((avail-chrome)/max(rowH, 1), 1), setVisible)
+	room := max((avail-chrome)/max(rowH, 1), 1)
 	// The labels' column fits the longest label, up to three fifths of the
 	// box. A label that is longer still wraps (three lines at most) and its
 	// row grows by the lines, so no label is cut (B28-N3).
@@ -1277,25 +1377,40 @@ func (s *state) layoutSettings(gtx layout.Context) {
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_title"), titleSp, tok().Text, innerW)
+	s.drawDialogTitle(gtx, image.Pt(x0, y), s.tr.T("settings_title"), innerW)
 	y += s.textH(gtx, titleSp) + gap
-	// The search line: a text field, a prompt until text is typed.
+	// The search line: the shared bordered text field with a search icon,
+	// a prompt until text is typed.
 	{
-		fr := image.Rect(x0, y, x0+innerW, y+s.textH(gtx, bodySp))
-		st.search.SemanticLabel = s.tr.T("settings_search_hint")
-		m := material.Editor(s.th, &st.search, s.tr.T("settings_search_hint"))
-		m.TextSize, m.Color, m.HintColor = bodySp, tok().Text, tok().TextSecondary
-		kit.LineEditor(gtx, s.th, m, fr, 0)
+		fr := image.Rect(x0, y, x0+innerW, y+btnH)
+		ic := gtx.Dp(14)
+		icons.Draw(gtx.Ops, icons.Search, image.Rect(fr.Min.X, fr.Min.Y+(btnH-ic)/2, fr.Min.X+ic, fr.Min.Y+(btnH-ic)/2+ic), tok().TextSecondary)
+		s.barInput(gtx, &st.search, image.Rect(fr.Min.X+ic+gap, fr.Min.Y, fr.Max.X, fr.Max.Y), s.tr.T("settings_search_hint"), false)
 		if st.caretEnd {
 			st.caretEnd = false
 			n := utf8.RuneCountInString(st.search.Text())
 			st.search.SetCaret(n, n)
 		}
-		if gtx.Source.Focused(&st.search) {
-			fill(gtx, image.Rect(fr.Min.X, fr.Max.Y, fr.Max.X, fr.Max.Y+gtx.Dp(1)), tok().Focus)
-		}
 	}
-	y += s.textH(gtx, bodySp) + gap
+	y += btnH + gap
+	if len(chips) > 0 {
+		cur := st.settingsCategory(st.sel)
+		cx := 0
+		for k, c := range chips {
+			if cx > 0 && cx+c.w > innerW {
+				cx = 0
+				y += chipH + chipGap
+			}
+			name := s.settingsLabel(st.rows[c.row])
+			spec := btnSpec{label: name, textSp: bodySp, size: kit.Small, variant: kit.Toggle, on: c.row == cur,
+				tip: s.tr.TF("settings_jump_tip", map[string]any{"Name": name})}
+			if s.btn(gtx, s.btnFor(&st.chips[k]), image.Rect(x0+cx, y, x0+cx+c.w, y+chipH), spec) {
+				s.settingsJump(c.row)
+			}
+			cx += c.w + chipGap
+		}
+		y += chipH + gap
+	}
 
 	rowsTop := y
 	for n := 0; n < rows; n++ {
@@ -1379,14 +1494,21 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		s.drawText(gtx, image.Pt(x0, y), l, bodySp, tok().TextSecondary, innerW)
 		y += s.textH(gtx, bodySp)
 	}
+	if !hintBeside {
+		for _, l := range hintLines {
+			s.drawText(gtx, image.Pt(x0, y), l, bodySp, tok().TextSecondary, innerW)
+			y += s.textH(gtx, bodySp)
+		}
+	}
 	y += gap
 
-	cl := s.tr.T("btn_close")
-	cw := s.textW(gtx, cl, bodySp) + 2*gtx.Dp(14)
 	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
 	if s.btn(gtx, s.btnFor(&st.close), cr, btnSpec{label: cl, textSp: bodySp, noTip: true, focused: st.onClose}) {
 		s.closeSettings()
 		return
+	}
+	if hintBeside {
+		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, btnH)), hintLines[0], bodySp, tok().TextSecondary, cr.Min.X-x0-gap)
 	}
 }
 

@@ -84,7 +84,7 @@ Procesy: IDE (UI + rdzeń, praca w gorutynach), VICE (osobny proces), opcjonalni
 
 Jeden rdzeń edytora obsługuje każdy język; języki dokładają tylko lekser, analizę i akcje. Bez limitu 8 slotów podświetleń z Untitled 3000: dekoracje są własne i nieograniczone.
 
-- **Podstawy**: wiele kursorów, zaznaczenie kolumnowe, nieograniczone undo z grupowaniem, szukaj/zamień z regex (bezpieczny silnik: `regexp` z Go, RE2, liniowy), zwijanie bloków, minimapa, miękkie zawijanie wierszy (przełącznik na zakładkę, domyślnie włączony dla plików tekstowych; długie wiersze kodu przewijają się w bok), podział widoku 2×2, zakładki, sesja przywracana po restarcie.
+- **Podstawy**: wiele kursorów, zaznaczenie kolumnowe, nieograniczone undo z grupowaniem, szukaj/zamień z regex (bezpieczny silnik: `regexp` z Go, RE2, liniowy), zwijanie bloków, minimapa, miękkie zawijanie wierszy (przełącznik na kartę, domyślnie włączony dla plików tekstowych; długie wiersze kodu przewijają się w bok), podział widoku 2×2, karty, sesja przywracana po restarcie.
 - **Rynna (gutter)** z kolumnami: numer linii, cykle 6502 (`4`, `4+`, `2+`), bajty, adres z listingu, breakpoint (kropka; romb gdy warunek), znacznik zmian względem gita.
 - **Inlay hints**: adres pod etykietą, rozmiar bloku danych, nazwa koloru przy `poke 53280,`, wartość stałej, krótka nazwa zmiennej BASIC (`score` → `SC`).
 - **Hover** jak w C64 Studio: opkod z wszystkimi trybami adresowania i flagami, liczba w hex/dec/bin z mapą pamięci C64, słowo kluczowe BASIC z tokenem, kod sterujący PETSCII.
@@ -117,10 +117,10 @@ Powłoka okna jest rysowana przez Gio, więc wygląda i działa tak samo na trze
 - **Upuszczanie z menedżera plików** (Finder, Eksplorator, menedżer plików Linuksa) na okno: `.sid` trafia do biblioteki muzyki projektu (jak Muzyka > Dodaj utwór); plik tekstowy lub źródłowy otwiera się w karcie według zasad Plik > Otwórz (limit rozmiaru, obraz dysku, `.prg` lub plik grafiki we własnym widoku, pliki spoza projektu dozwolone); folder otwiera się jako projekt, po pytaniu o niezapisane pliki, jak Plik > Otwórz folder; PNG, JPEG lub GIF otwiera import obrazu z tym plikiem; wszystko inne jest wymienione na pasku stanu. Kilka plików otwiera się po kolei; jedno upuszczenie otwiera tylko jeden folder (pierwszy; pasek stanu mówi, że resztę pominięto) i importuje tylko jeden obraz.
 - **Natywne okna wyboru** pliku i folderu (Otwórz plik, Otwórz folder, Zapisz jako); ostatnio otwarte pliki i foldery w podmenu Plik.
 - **Zamknij folder** (`file.closeFolder`; menu Plik, paleta poleceń i menu kontekstowe tylko korzenia eksploratora; bez domyślnego skrótu; wyłączone, gdy nie ma otwartego folderu): zamyka folder tak, jak otwarcie innego go zastępuje (najpierw pytanie o niezapisane pliki, Anuluj przerywa; karty, projekt i usługi projektu zatrzymane) i zostawia stan jak przy pierwszym uruchomieniu bez folderu. Sesja nie przywraca folderu przy następnym starcie; zostaje on w Ostatnich. Nic nie jest usuwane z dysku.
-- **Zakładki**: po jednej na dokument (z zachowaną historią undo), ze znacznikiem zmian, przyciskiem zamknięcia, zamykaniem środkowym przyciskiem myszy, Ctrl+Tab i Ctrl+Shift+Tab, zamykaniem z pytaniem o zapis. Edytory grafiki są zakładkami jak pliki.
-- **Podział 2×2**: do czterech grup, każda z własnymi zakładkami; ten sam dokument może być w dwóch grupach (wspólny bufor, osobny widok i kursor).
+- **Karty**: po jednej na dokument (z zachowaną historią undo), ze znacznikiem zmian, przyciskiem zamknięcia, zamykaniem środkowym przyciskiem myszy, Ctrl+Tab i Ctrl+Shift+Tab, zamykaniem z pytaniem o zapis. Edytory grafiki są kartami jak pliki.
+- **Podział 2×2**: do czterech grup, każda z własnymi kartami; ten sam dokument może być w dwóch grupach (wspólny bufor, osobny widok i kursor).
 - **Paleta komend** (Ctrl+Shift+P): wyszukiwanie rozmyte po wszystkich komendach ze skrótami; Ctrl+P otwiera plik projektu po nazwie (indeks budowany leniwie, poza wątkiem UI).
-- **Sesja** (otwarte zakładki, aktywna, podział, szerokość i widoczność paska, rozwinięte foldery) zapisywana w katalogu konfiguracji użytkownika i przywracana po starcie; brakujące pliki są pomijane.
+- **Sesja** (otwarte karty, aktywna, podział, szerokość i widoczność paska, rozwinięte foldery) zapisywana w katalogu konfiguracji użytkownika i przywracana po starcie; brakujące pliki są pomijane.
 - **Mapy klawiszy**: domyślnie VS Code, preset JetBrains, własne zmiany w pliku `keymap.toml` obok ustawień.
 
 ### Tryb Vim

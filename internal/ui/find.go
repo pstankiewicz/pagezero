@@ -48,14 +48,15 @@ type findBar struct {
 	focusRep  bool
 	hits      [16]*btnState
 
-	m      *search.Matcher
-	tpl    *search.Template
-	errMsg string // why the pattern or the replacement cannot be used
-	text   string // the pattern the matcher was made for
-	rtext  string // the replacement the template was made for
-	origin int    // where the incremental search starts
-	ed     *view.Editor
-	note   string // "search wrapped", "3 replaced"
+	m        *search.Matcher
+	tpl      *search.Template
+	tabClose int    // the ring stop of the close action under the result tabs (-1: none)
+	errMsg   string // why the pattern or the replacement cannot be used
+	text     string // the pattern the matcher was made for
+	rtext    string // the replacement the template was made for
+	origin   int    // where the incremental search starts
+	ed       *view.Editor
+	note     string // "search wrapped", "3 replaced"
 
 	// hist is the place in the history the Up and Down keys are at (-1: not
 	// browsing), draft what was typed before browsing and histSet the text
@@ -156,6 +157,9 @@ func (s *state) openFind(replace, files bool) {
 		s.clearFindEditor()
 	}
 	b.open, b.repl, b.files = true, replace, files
+	if files {
+		s.revealResult(resFind)
+	}
 	b.ring.reset()
 	b.focusFind = true
 	b.note = ""
@@ -789,7 +793,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 	rows := pl.rows
 	h := rows * rowH
 	if b.files {
-		h += s.filesHeight(gtx)
+		h += s.filesHeight(gtx, h)
 	}
 	w := gtx.Constraints.Max.X
 	size := image.Pt(w, h)
@@ -950,7 +954,20 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 			s.findSelectAll()
 		}
 	}
-	if s.barStop(gtx, b.hits[0], pl.close, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("a11y_find_close")}) {
+	if !s.ownClose() {
+		// The bar's own X is not drawn under the result tabs; the tab's X
+		// stays a stop of the ring, so the keyboard still reaches a close.
+		b.tabClose = b.ring.next
+		focused, pressed := b.ring.button(gtx)
+		if xr := s.res.closeR[resFind]; focused && !xr.Empty() {
+			outline(gtx, xr.Sub(image.Pt(0, s.res.tabH)).Inset(-1), tok().Accent)
+		}
+		if pressed {
+			s.closeFind()
+			return layout.Dimensions{Size: size}
+		}
+	}
+	if s.ownClose() && s.barStop(gtx, b.hits[0], pl.close, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("a11y_find_close")}) {
 		s.closeFind()
 		return layout.Dimensions{Size: size}
 	}

@@ -465,6 +465,42 @@ func TestWatchTabObeysLivePreview(t *testing.T) {
 	r.frame()
 }
 
+// The Watch section of the All scope reads live like the Watch tab, and only
+// while it is shown and there are watches.
+func TestVariablesAllScopeWatchIsLive(t *testing.T) {
+	r := newDebugRig(t)
+	r.s.cfg = &ide.UserConfig{Dir: t.TempDir()}
+	r.startDebugging()
+	r.stopAt(1)
+	r.s.selectTab(tabVariables)
+	r.frame()
+	if r.s.liveTab() {
+		t.Fatal("All scope without watches is live")
+	}
+	if err := r.s.ctl.Watches.Add("b($0400)"); err != nil {
+		t.Fatal(err)
+	}
+	if !r.s.liveTab() {
+		t.Fatal("All scope with a watch is not live")
+	}
+	r.s.selectTab(tabLocals)
+	if r.s.liveTab() {
+		t.Fatal("Locals scope is live")
+	}
+	r.s.selectTab(tabVariables)
+	r.press(key.NameF5, 0)
+	r.waitFor("running", func() bool { r.frame(); return r.s.dbgStatus.State == debugger.Running })
+	n0 := r.fake.Count("ReadMemory cpu 0400")
+	r.s.runDockAct(actLivePreview)
+	r.frame()
+	waitFake(t, "live watch read in All", func() bool { r.frame(); return r.fake.Count("ReadMemory cpu 0400") > n0 })
+	r.s.selectTab(tabStack)
+	r.frame()
+	if r.s.liveOn() {
+		t.Fatal("live reads for a tab without a live view")
+	}
+}
+
 // Memory and Screen, the tabs the setting is named for, explain that the live
 // values are off while the program runs and offer the button, like Watch.
 func TestMemoryAndScreenTabsOfferLivePreviewWhenOff(t *testing.T) {

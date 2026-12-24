@@ -392,6 +392,45 @@ func gitCodeColour(code byte) color.NRGBA {
 	return tok().Changed
 }
 
+// gitCodeIcon draws the status of a file as an icon in the colour of its
+// letter, with a tooltip that names it ("Modified", "Untracked").
+func (s *state) gitCodeIcon(gtx layout.Context, key string, x, y, rowH int, code byte) {
+	gp := &s.gp
+	ic, tip := icons.Pencil, s.tr.T("git_code_modified")
+	switch code {
+	case 'A':
+		ic, tip = icons.Plus, s.tr.T("git_code_added")
+	case 'D':
+		ic, tip = icons.Minus, s.tr.T("git_code_deleted")
+	case '?':
+		ic, tip = icons.CircleHelp, s.tr.T("git_code_untracked")
+	case 'U':
+		ic, tip = icons.TriangleAlert, s.tr.T("git_code_conflict")
+	case 'R':
+		ic, tip = icons.ArrowRight, s.tr.T("git_code_renamed")
+	case 'C':
+		ic, tip = icons.Copy, s.tr.T("git_code_copied")
+	}
+	is := gtx.Dp(14)
+	icons.Draw(gtx.Ops, ic, image.Rect(x, y+(rowH-is)/2, x+is, y+(rowH+is)/2), gitCodeColour(code))
+	r := image.Rect(x, y, x+is+gtx.Dp(2), y+rowH)
+	semOnly(gtx, r, sem{label: tip})
+	if gp.tips == nil {
+		gp.tips = map[string]*btnState{}
+	}
+	st := gp.tips[key]
+	if st == nil {
+		st = new(btnState)
+		gp.tips[key] = st
+	}
+	in := gp.mouseIn && gp.mouse.In(r)
+	if in && !st.hover {
+		st.since = gtx.Now
+	}
+	st.hover = in
+	s.hoverTip(gtx, st, r, tip, "", false)
+}
+
 // layoutGit draws the panel.
 func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	gp := &s.gp
@@ -892,7 +931,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		rr := r
 		gp.zones = append(gp.zones, zoneOf(image.Rect(0, y, pad+boxW+gtx.Dp(4), y+rowH), func() { gp.sel = idx; s.gitToggleStage(rr) }))
 		cx := pad + boxW + gtx.Dp(8)
-		text(cx, y, gtx.Dp(14), string(rune(r.e.Code)), gitCodeColour(r.e.Code))
+		s.gitCodeIcon(gtx, "\x00ccode"+itoa(i), cx, y, rowH, r.e.Code)
 		name := r.e.Path
 		if r.e.Orig != "" {
 			name = r.e.Orig + " -> " + r.e.Path
@@ -1120,7 +1159,7 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 				continue
 			}
 			f := hd.d.Files[idx-1]
-			text(fx+pad/2, y, gtx.Dp(12), string(rune(f.Status)), gitCodeColour(f.Status))
+			s.gitCodeIcon(gtx, "\x00hcode"+itoa(i), fx+pad/2, y, rowH, f.Status)
 			text(fx+pad/2+gtx.Dp(14), y, filesW-pad-gtx.Dp(14), f.Path, tok().Text)
 			s.gitCutTip(gtx, "\x00hfile"+itoa(i), fx+pad/2+gtx.Dp(14), y, filesW-pad-gtx.Dp(14), f.Path)
 		}
@@ -1135,7 +1174,10 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 		hd.dleft = min(hd.dleft, max(longest-1, 0))
 		for i := 0; i < vis && hd.dtop+i < len(lines); i++ {
 			l := lines[hd.dtop+i]
-			text(dx+pad/2, top+i*rowH, w-dx-pad, diffCut(l, hd.dleft), gitDiffColour(l))
+			// The monospace font, as in the editor's diff tab: the UI font
+			// draws "--" and "-0,0" like long dashes.
+			gp.spy("text", image.Rect(dx+pad/2, top+i*rowH, w-pad, top+(i+1)*rowH))
+			s.monoText(gtx, image.Pt(dx+pad/2, top+i*rowH+s.vcenter(gtx, shellTextSp, rowH)), diffCut(l, hd.dleft), shellTextSp, gitDiffColour(l), w-dx-pad)
 		}
 		if len(lines) == 0 {
 			text(dx+pad/2, top, w-dx-pad, s.tr.T("git_diff_empty"), tok().TextSecondary)
