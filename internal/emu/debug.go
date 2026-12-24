@@ -46,7 +46,7 @@ type unsupported struct{}
 
 func (*unsupported) Error() string { return "not available on the built-in emulator" }
 func (*unsupported) Is(target error) bool {
-	return target == debugger.ErrUnsupported
+	return target == debugger.ErrUnsupported || target == debugger.ErrNotBuiltin
 }
 
 func notBuiltin(what string) error { return fmt.Errorf("%w: %s (use VICE)", errBuiltin, what) }
@@ -206,6 +206,9 @@ func (d *Debugger) Exited() <-chan struct{} { return d.exited }
 
 // ExitErr is nil: the built-in machine does not crash.
 func (d *Debugger) ExitErr() error { return nil }
+
+// Builtin marks the session as the built-in machine's for the IDE.
+func (d *Debugger) Builtin() bool { return true }
 
 // Output is empty: the built-in machine prints nothing.
 func (d *Debugger) Output() string { return "" }

@@ -92,6 +92,10 @@ func (s *state) debugOrContinue() {
 		}
 		return
 	}
+	if s.userSettings().Emulator.RunBuiltin() && s.wsLoaded && s.ws.Project != nil && s.machineProfile().IsC64() {
+		s.emuDebugBuiltin(true) // Debug follows the run target; VICE takes the rest
+		return
+	}
 	s.startJob(jobDebug)
 }
 

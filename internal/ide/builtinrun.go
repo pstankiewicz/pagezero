@@ -25,6 +25,9 @@ import (
 // both.
 type BuiltinAttach func(ctx context.Context, opt debugger.Options) (DebugSession, Session, error)
 
+// builtinSession is what marks a debug session as the built-in machine's.
+type builtinSession interface{ Builtin() bool }
+
 // builtinSig is the launch signature of a built-in machine session: no VICE
 // run reuses it.
 const builtinSig = "builtin"
@@ -88,7 +91,6 @@ func (c *Controller) runBuiltin(ctx context.Context, job Job, set settings.Setti
 		}
 		return func(st *Status) { st.Kind = KindError; st.Err = &RunError{Err: err} }
 	}
-	dbg.builtin = true
 	job.Restart = false
 	img, why := imageOf(res)
 	l := &live{sess: sess, sig: builtinSig, dbg: dbg}

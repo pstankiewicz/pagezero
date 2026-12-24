@@ -66,6 +66,11 @@ type emuUI struct {
 	// The run target: a build for the built-in emulator is waited for.
 	runPending bool
 	runSeq     uint64
+	// A debug run on the built-in machine (emu_debug.go): VICE takes what
+	// the machine cannot debug (dbgFallback), and the info line is set once
+	// it runs (dbgPending).
+	dbgFallback bool
+	dbgPending  bool
 
 	// gen counts the changes of the ROM settings: a machine made for an older
 	// count is dropped when it arrives.
@@ -200,6 +205,7 @@ func (s *state) registerEmuCommands() {
 	d := &s.disp
 	d.On(ide.CmdEmuToggle, s.emuToggle)
 	d.On(ide.CmdRunBuiltin, s.emuRunBuiltin)
+	d.On(ide.CmdDebugBuiltin, func() { s.emuDebugBuiltin(false) })
 	d.On(ide.CmdEmuPause, s.emuPauseToggle)
 	d.On(ide.CmdEmuReset, s.emuReset)
 	d.On(ide.CmdEmuWarp, s.emuWarpToggle)
@@ -220,6 +226,8 @@ func (s *state) emuCmdState(c ide.Command) (on bool, why string, ok bool) {
 		return s.wsLoaded && s.ws.Project != nil, whyProject, true
 	case ide.CmdRunBuiltin:
 		return s.wsLoaded && s.ws.Project != nil, whyProject, true
+	case ide.CmdDebugBuiltin:
+		return s.wsLoaded && s.ws.Project != nil && !s.dbgStatus.Active, whyProject, true
 	}
 	return false, "", false
 }
@@ -230,6 +238,10 @@ func (s *state) emuReason(c ide.Command) string {
 	case ide.CmdEmuPause, ide.CmdEmuReset, ide.CmdEmuWarp:
 		if s.emu.sess == nil {
 			return s.tr.T("why_emu_not_started")
+		}
+	case ide.CmdDebugBuiltin:
+		if s.dbgStatus.Active {
+			return s.tr.T("why_debug_busy")
 		}
 	}
 	return ""
@@ -268,7 +280,11 @@ func (s *state) emuHide() {
 	s.focus = true
 	if u.sess != nil {
 		s.emuReleaseAll()
-		u.sess.SetPaused(true)
+		if !s.builtinDebugging() {
+			// Under the debugger the machine runs on: the debugger, not
+			// the panel, says when it stops.
+			u.sess.SetPaused(true)
+		}
 	}
 	s.touch()
 }
@@ -398,6 +414,7 @@ func (s *state) emuFrame() {
 	if u.runPending {
 		s.emuRunPoll()
 	}
+	s.emuDebugFrame()
 }
 
 // emuPollNotes takes in what the machine's goroutine found out after it

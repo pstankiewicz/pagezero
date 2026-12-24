@@ -113,8 +113,11 @@ type DebugStatus struct {
 	// Gen grows when what the panels show must be read again: at every stop
 	// and after the user changed a register or memory.
 	Gen   uint64
-	Basic bool   // a BASIC program: stepping goes by BASIC line
-	Err   string // the last problem a command ran into, raw (clipped), for a tooltip and MCP
+	Basic bool // a BASIC program: stepping goes by BASIC line
+	// Builtin: the session debugs the built-in emulator's machine, which
+	// lacks the VICE-only tools (rewind, snapshots, the profiler...).
+	Builtin bool
+	Err     string // the last problem a command ran into, raw (clipped), for a tooltip and MCP
 	// ErrKey is the id of the translated sentence for Err (debugErrKey);
 	// ErrCause is the error itself. Both are empty with Err.
 	ErrKey   string
@@ -216,6 +219,9 @@ func newDebug(sess DebugSession, bps *Breakpoints, info *debuginfo.Info, basic b
 	d := &Debug{sess: sess, bps: bps, basic: basic, notify: notify, state: sess.State(), applied: map[int]*applied{}, timing: machine.Default().PAL, mach: machine.Default()}
 	d.infoP.Store(info)
 	d.stop = sess.LastStop()
+	if b, ok := sess.(builtinSession); ok {
+		d.builtin = b.Builtin()
+	}
 	return d
 }
 
@@ -231,7 +237,7 @@ func (d *Debug) Status() DebugStatus {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	ds := DebugStatus{
-		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, ErrKey: d.errKey, ErrCause: d.errCause, Logs: len(d.logs), Stops: d.stops,
+		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Builtin: d.builtin, Err: d.err, ErrKey: d.errKey, ErrCause: d.errCause, Logs: len(d.logs), Stops: d.stops,
 		Timing: d.timing, Measure: d.meas,
 		Profile: d.profileStateLocked(), Timeline: d.timelineStateLocked(), Coverage: d.coverageStateLocked(), VIC: d.vicStateLocked(),
 		RewindErr: d.rwErr,

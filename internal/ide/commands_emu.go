@@ -5,6 +5,7 @@ package ide
 const (
 	CmdEmuToggle      Command = "emu.toggle"
 	CmdRunBuiltin     Command = "run.builtin"
+	CmdDebugBuiltin   Command = "debug.builtin"
 	CmdEmuPause       Command = "emu.pause"
 	CmdEmuReset       Command = "emu.reset"
 	CmdEmuWarp        Command = "emu.warp"
@@ -15,7 +16,7 @@ const (
 
 // EmuCommands lists them in menu order.
 var EmuCommands = []Command{
-	CmdRunBuiltin, CmdEmuToggle, CmdEmuPause, CmdEmuReset, CmdEmuWarp, CmdEmuJoyPort, CmdEmuMountDisk, CmdEmuMountFolder,
+	CmdRunBuiltin, CmdDebugBuiltin, CmdEmuToggle, CmdEmuPause, CmdEmuReset, CmdEmuWarp, CmdEmuJoyPort, CmdEmuMountDisk, CmdEmuMountFolder,
 }
 
 func init() { AllCommands = append(AllCommands, EmuCommands...) }

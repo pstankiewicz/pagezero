@@ -362,6 +362,10 @@ type Job struct {
 	// Builtin, with Debug, debugs the program on the built-in emulator's
 	// machine instead of VICE (see builtinrun.go); the UI gives the attach.
 	Builtin BuiltinAttach
+	// BuiltinFallback, with Builtin, debugs in VICE what the built-in
+	// machine cannot (BASIC, extensions, disk images) instead of refusing:
+	// Debug follows the run target "builtin" only where it can.
+	BuiltinFallback bool
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -930,7 +934,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if !ok {
 		return fail(&RunError{Err: fmt.Errorf("unknown machine %q", job.Project.Machine)})
 	}
-	if job.Debug && job.Builtin != nil {
+	if job.Debug && job.Builtin != nil && (!job.BuiltinFallback || builtinRefusal(res, mach) == nil) {
 		return c.runBuiltin(ctx, job, set, res, mach)
 	}
 	if !mach.IsC64() {
