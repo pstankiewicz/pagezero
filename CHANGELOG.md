@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Git panel: right-click menus (and Shift+F10) on the rows of the Branches, Tags and Stash tabs: switch, merge, rebase, history, delete and copy name for a branch; show commit, delete and copy name for a tag; show patch, apply, pop and drop for a stash. They run the same actions as the buttons, ask the same questions before deleting, and a greyed item says why when clicked.
+
 ### Changed
 
 - Debug > Panels without a debug session: the empty dock it opens now closes by itself when the keyboard leaves it or on Escape, and the keyboard goes back to the editor; a session dock and kept profiler results are not closed.
