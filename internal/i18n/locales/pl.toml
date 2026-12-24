@@ -650,6 +650,7 @@ settings_jump_tip = "Przejdź do kategorii {{.Name}}. PageUp i PageDown przechod
 refs_close = "Zamknij referencje"
 explorer_duplicated = "Zduplikowano jako {{.Name}}"
 explorer_moved = "Przeniesiono {{.Count}} [[Count:element|elementy|elementów]] do {{.Name}}"
+explorer_moved_partial = "Przeniesiono {{.Count}} [[Count:element|elementy|elementów]] do {{.Name}}; nie udało się: {{.Failed}}, pierwszy: {{.First}} ({{.Err}})"
 explorer_move_undo = "Przenieś z powrotem"
 explorer_move_undone = "Przeniesiono z powrotem {{.Count}} [[Count:element|elementy|elementów]]; nie udało się: {{.Left}}"
 explorer_duplicate = "Duplikuj"

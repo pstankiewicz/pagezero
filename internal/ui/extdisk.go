@@ -10,6 +10,7 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/fsutil"
+	"pagezero/internal/gitdiff"
 	"pagezero/internal/localhist"
 	"pagezero/internal/search"
 )
@@ -401,7 +402,8 @@ func (s *state) reloadedLostMsg(kept bool, args map[string]any) string {
 // reloadDoc is the one way a document takes the text of its file from disk
 // (outside change, ":e!", a reload after the app wrote the file). It touches
 // only the span that differs so the cursors and the scroll position stay
-// where they are, takes the line ending and the mixed mark from the disk
+// where they are and the lines between two changes keep their bookmarks,
+// breakpoints and folds (see lineSpans), takes the line ending and the mixed mark from the disk
 // text (so a Save keeps the file's style), marks the tab saved and in step
 // with the stat at now. With undoable false the undo history is dropped too,
 // so Undo cannot bring the old text back as an unsaved change.
@@ -418,29 +420,12 @@ func (s *state) reloadDoc(od *openDoc, nt *buffer.Buffer, now fileSig, undoable 
 	b.SetReadOnly(false) // the new text may be swapped in; read-only is set again below
 	old, text := b.Bytes(), nt.Bytes()
 	if !bytes.Equal(old, text) {
-		p := 0
-		for p < len(old) && p < len(text) && old[p] == text[p] {
-			p++
-		}
-		q := 0
-		for q < len(old)-p && q < len(text)-p && old[len(old)-1-q] == text[len(text)-1-q] {
-			q++
-		}
 		before := od.ed.Carets()
-		od.ed.ReplaceSpans([]search.Replacement{{Start: p, End: len(old) - q, Text: text[p : len(text)-q]}})
+		rs := lineSpans(old, text)
+		od.ed.ReplaceSpans(rs)
 		// Every cursor and selection stays where it was, moved by the change.
-		oldEnd, newEnd := len(old)-q, len(text)-q
-		at := func(o int) int {
-			switch {
-			case o <= p:
-				return o
-			case o >= oldEnd:
-				return min(o+newEnd-oldEnd, b.Len())
-			}
-			return min(o, newEnd)
-		}
 		for i := range before {
-			before[i] = buffer.Sel{Anchor: at(before[i].Anchor), Head: at(before[i].Head)}
+			before[i] = buffer.Sel{Anchor: min(spanMoved(before[i].Anchor, rs), b.Len()), Head: min(spanMoved(before[i].Head, rs), b.Len())}
 		}
 		od.ed.SetCarets(before)
 		od.reloadAt = b.UndoPos() // Undo past this point brings back text the disk no longer has
@@ -572,4 +557,44 @@ func (s *state) staleAfterDelete() {
 	} else {
 		s.xray.dirty = true
 	}
+}
+
+// lineSpans returns the replacements that turn old into text: one per changed
+// run of lines, so the unchanged lines between them keep their marks. When the
+// texts are not compared (too large, see gitdiff.Spans) it is the one span
+// between their common start and end.
+func lineSpans(old, text []byte) []search.Replacement {
+	if sp, ok := gitdiff.Spans(old, text); ok {
+		rs := make([]search.Replacement, len(sp))
+		for i, x := range sp {
+			rs[i] = search.Replacement{Start: x.Start, End: x.End, Text: x.Text}
+		}
+		return rs
+	}
+	p := 0
+	for p < len(old) && p < len(text) && old[p] == text[p] {
+		p++
+	}
+	q := 0
+	for q < len(old)-p && q < len(text)-p && old[len(old)-1-q] == text[len(text)-1-q] {
+		q++
+	}
+	return []search.Replacement{{Start: p, End: len(old) - q, Text: text[p : len(text)-q]}}
+}
+
+// spanMoved returns where offset o of the old text is after the replacements
+// rs (ascending): moved by the changes before it, and kept inside a changed
+// span as far as the new text of the span reaches.
+func spanMoved(o int, rs []search.Replacement) int {
+	shift := 0
+	for _, r := range rs {
+		switch {
+		case o <= r.Start:
+			return o + shift
+		case o < r.End:
+			return r.Start + shift + min(o-r.Start, len(r.Text))
+		}
+		shift += len(r.Text) - (r.End - r.Start)
+	}
+	return o + shift
 }

@@ -650,6 +650,7 @@ settings_jump_tip = "Go to {{.Name}}. PageUp and PageDown move between categorie
 refs_close = "Close References"
 explorer_duplicated = "Duplicated as {{.Name}}"
 explorer_moved = "Moved {{.Count}} [[Count:item|items]] to {{.Name}}"
+explorer_moved_partial = "Moved {{.Count}} [[Count:item|items]] to {{.Name}}; {{.Failed}} failed, first: {{.First}} ({{.Err}})"
 explorer_move_undo = "Move back"
 explorer_move_undone = "Moved back {{.Count}} [[Count:item|items]]; {{.Left}} could not be moved back"
 explorer_duplicate = "Duplicate"

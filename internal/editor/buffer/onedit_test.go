@@ -57,3 +57,34 @@ func TestEditReportsBytes(t *testing.T) {
 		t.Fatalf("reported %+v", got)
 	}
 }
+
+func TestOnEditReportsWholeLines(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		start, end int
+		text       string
+		want       bool
+	}{
+		{"line deleted", 4, 8, "", true},
+		{"two lines deleted", 0, 8, "", true},
+		{"line rewritten", 4, 8, "x\ny\n", true},
+		{"rewritten without a final newline", 4, 8, "x", false},
+		{"deleted from the middle of a line", 5, 8, "", false},
+		{"line break joined", 3, 4, "", false},
+		{"line pushed down", 4, 4, "x\n", false},
+		{"last line without a newline", 8, 13, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := New([]byte("one\ntwo\nthree"))
+			var got []Edit
+			b.SetOnEdit(func(e Edit) { got = append(got, e) })
+			b.Edit(tc.start, tc.end, []byte(tc.text), Other)
+			if tc.want != (len(got) == 1 && got[0].WholeLines) {
+				t.Fatalf("reported %+v", got)
+			}
+			if len(got) == 1 && got[0].WholeLines && got[0].LineStart {
+				t.Fatal("LineStart and WholeLines both set")
+			}
+		})
+	}
+}

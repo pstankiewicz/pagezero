@@ -334,6 +334,13 @@ type Edit struct {
 	Inserted  int  // newlines in the inserted text
 	LineStart bool // the change starts at the beginning of a line that it does not empty
 
+	// WholeLines says the change removed whole lines: it starts at the
+	// beginning of a line, the removed text ends with a line break and the
+	// inserted text is empty or ends with one too. The Removed lines from
+	// Line on are the ones taken out (or rewritten); the line after them is
+	// untouched and only moves. LineStart and WholeLines never both hold.
+	WholeLines bool
+
 	// Start, Deleted and Added describe the change in bytes: the Deleted
 	// bytes at offset Start were replaced by Added bytes. Other views of
 	// the buffer use them to keep their carets in place.
@@ -385,12 +392,17 @@ func (b *Buffer) replace(start, end int, text []byte) {
 	notify := (b.onEdit != nil || len(b.listeners) > 0) && (end > start || len(text) > 0)
 	if notify {
 		ed.Line, ed.Col = b.LineOf(start)
-		ed.Removed = bytes.Count(b.Slice(start, end, nil), []byte{'\n'})
+		removed := b.Slice(start, end, nil)
+		ed.Removed = bytes.Count(removed, []byte{'\n'})
 		ed.Inserted = bytes.Count(text, []byte{'\n'})
 		ed.Start, ed.Deleted, ed.Added = start, end-start, len(text)
 		// Pushing a line down: text ending in a newline typed at the start of
 		// a line, with the line's own text after it.
 		ed.LineStart = ed.Col == 0 && end == start && ed.Inserted > 0 && text[len(text)-1] == '\n'
+		// Taking whole lines out (Vim dd, a selected full line and Delete):
+		// the line after them keeps its identity.
+		ed.WholeLines = ed.Col == 0 && ed.Removed > 0 && removed[len(removed)-1] == '\n' &&
+			(len(text) == 0 || text[len(text)-1] == '\n')
 	}
 	b.remove(start, end)
 	b.insert(start, text)
