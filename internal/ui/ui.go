@@ -423,6 +423,10 @@ type state struct {
 	gp         gitPanel // the Git panel (gitpanel.go)
 
 	closeWindow func()
+	// readPlacement asks the window where it is (nil in tests); exitDone
+	// says exitCleanup has run (see window_state.go).
+	readPlacement func()
+	exitDone      bool
 	// raiseWindow brings the window to the front (nil in tests); a window
 	// system that refuses it leaves the window where it is.
 	raiseWindow func()
@@ -615,6 +619,7 @@ func Run(w *app.Window, opts Options) error {
 
 	s.dlg.attach(w)
 	s.closeWindow = func() { w.Perform(system.ActionClose) }
+	s.readPlacement = func() { s.windowRead(w) }
 	s.raiseWindow = func() { w.Perform(system.ActionRaise) }
 	var ops op.Ops
 	var smoke *smokeWriter
@@ -629,11 +634,7 @@ func Run(w *app.Window, opts Options) error {
 		s.nativeMenuEvent(ev)
 		switch e := ev.(type) {
 		case app.DestroyEvent:
-			s.settingsFlush(time.Second)
-			s.histFlush(time.Second)
-			s.saveSession()
-			s.cleanRunDir()
-			s.cleanEncRunDir()
+			s.exitCleanup()
 			if smoke != nil {
 				r := s.smokeReport()
 				r.Closing = true
