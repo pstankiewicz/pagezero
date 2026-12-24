@@ -33,6 +33,17 @@ type operation struct {
 	phase int
 	line  int
 	ls    *lineStepper // opLine
+
+	// A one-instruction step (opInto, opDrive "z" and "n") remembers where it
+	// started: VICE reports an exec checkpoint at that PC before any
+	// instruction ran when the previous stop only arrived there. space is the
+	// CPU, cmd the text monitor command of a drive step, restepped that the
+	// step was issued again once.
+	pc0       uint16
+	pcSet     bool
+	space     binmon.MemSpace
+	cmd       string
+	restepped bool
 }
 
 // decision is what the event loop makes of a stop.
@@ -50,6 +61,7 @@ type decision struct {
 	again     bool // keep the operation going (continue to run)
 	logs      []logHit
 	noClock   bool // do not read the stopwatch for this stop
+	restep    bool // with again: the step did not move (see operation.pc0), issue it again
 }
 
 type logHit struct {
@@ -60,6 +72,15 @@ type logHit struct {
 func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 	hits, regsRaw := b.pendingHits, b.pendingRegs
 	b.pendingHits, b.pendingRegs = nil, nil
+
+	// A one-instruction step that stopped where it started (see operation.pc0).
+	stalled := false
+	s.mu.Lock()
+	sop := s.op
+	s.mu.Unlock()
+	if sop != nil && sop.pcSet && !sop.restepped && !jam && len(hits) > 0 {
+		stalled = s.stepStalled(sop, pc)
+	}
 
 	// Phase 1: who owns the checkpoints that fired.
 	s.mu.Lock()
@@ -103,6 +124,13 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		}
 	}
 	op := s.op
+	// Only exec hits at the start PC of that step are no hits: the step moves
+	// on and counts nothing (hit count, ignore count, logpoint).
+	restep := stalled && op == sop && s.onlyStartHitsLocked(op, hits)
+	if restep {
+		op.restepped = true
+		hits = nil
+	}
 	var userStops, logs []*point
 	var bvHits []bvHit
 	var tags [9]bool
@@ -172,6 +200,8 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 	switch {
 	case jam:
 		d = decision{publish: true, reason: ReasonJAM, points: tagPoint}
+	case restep:
+		d = decision{again: true, restep: true}
 	case len(userStops) > 0:
 		d = decision{publish: true, reason: ReasonBreakpoint, points: tagPoint}
 		for _, p := range userStops {
@@ -285,9 +315,55 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		}
 		return
 	}
+	if d.restep && op != nil {
+		var err error
+		if op.kind == opDrive && s.opt.Drive != nil {
+			err = s.opt.Drive.DriveGo(rctx, op.cmd)
+		} else {
+			err = c.Advance(rctx, false, 1)
+		}
+		if err != nil {
+			s.report(err)
+		}
+		return
+	}
 	if err := c.Resume(rctx); err != nil {
 		s.report(err)
 	}
+}
+
+// stepStalled reports whether a one-instruction step stopped at the PC it
+// started at. A drive's PC comes through the text monitor.
+func (s *Session) stepStalled(op *operation, pc uint16) bool {
+	if op.kind == opInto {
+		return pc == op.pc0
+	}
+	if op.kind != opDrive || s.opt.Drive == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
+	defer cancel()
+	regs, err := s.opt.Drive.DriveRegisters(ctx, op.space)
+	return err == nil && regs.PC == op.pc0
+}
+
+// onlyStartHitsLocked reports whether every hit is an exec hit of a user
+// breakpoint of the step's CPU that covers the step's start PC.
+func (s *Session) onlyStartHitsLocked(op *operation, hits []binmon.Checkpoint) bool {
+	if len(hits) == 0 {
+		return false
+	}
+	for _, h := range hits {
+		o, ok := s.cps[h.Number]
+		if !ok || o.tag != tagUser || h.Op != binmon.OpExec || h.MemSpace != op.space ||
+			h.Start > op.pc0 || h.End < op.pc0 {
+			return false
+		}
+		if p := s.points[o.point]; p == nil || p.Kind != PointBreak {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Session) closeWakeLocked() {

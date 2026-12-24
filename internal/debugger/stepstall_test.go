@@ -1,0 +1,117 @@
+package debugger
+
+import (
+	"testing"
+
+	"pagezero/internal/vice/binmon"
+)
+
+// A step that starts on a breakpoint the previous step arrived at must move:
+// VICE reports the checkpoint again before any instruction ran (R66A-B1).
+func TestStepFromABreakpointMovesOn(t *testing.T) {
+	s, f, _ := attach(t, Options{})
+	ctx := ctxT(t, 10e9)
+	p, err := s.AddBreakpoint(ctx, BreakpointSpec{Addr: 0x0810, Ignore: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	num := f.cpAt(0x0810)[0]
+	f.hit(0x0810, num)
+	if _, err := s.WaitStopped(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Points()[0].Hits; got != 1 {
+		t.Fatalf("hits %d", got)
+	}
+	adv := 0
+	f.mu.Lock()
+	f.onAdv = func(*fakeVICE, bool) {
+		adv++
+		n := adv
+		go func() {
+			if n == 1 {
+				f.hit(0x0810, num) // the checkpoint again, nothing ran
+			} else {
+				f.stopPlain(0x0813)
+			}
+		}()
+	}
+	f.mu.Unlock()
+	if err := s.StepInto(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the step", func() bool { st := s.LastStop(); return st != nil && st.PC == 0x0813 && s.State() == Stopped })
+	st := s.LastStop()
+	if st.Reason != ReasonStep || len(st.Points) != 0 {
+		t.Fatalf("stop %+v", st)
+	}
+	if got := s.Points()[0].Hits; got != 1 || p.ID == 0 {
+		t.Fatalf("hits %d", got)
+	}
+	if adv != 2 {
+		t.Fatalf("advances %d", adv)
+	}
+}
+
+// The same on a drive, through the text monitor; an ignore count is not
+// consumed by the hit that never ran.
+func TestDriveStepFromABreakpointMovesOn(t *testing.T) {
+	drv := &fakeDrive{regs: Registers{PC: 0x0500, SP: 0x45}}
+	s, f, _ := attach(t, Options{Drive: drv, DriveLines: driveLinesMap{}})
+	f.mu.Lock()
+	f.res = map[string]int{"Drive8Type": 1541, "Drive8TrueEmulation": 1}
+	f.mu.Unlock()
+	ctx := ctxT(t, 10e9)
+	p, err := s.AddBreakpoint(ctx, BreakpointSpec{Addr: 0x0500, Space: binmon.MemDrive8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	num := f.cpAt(0x0500)[0]
+	f.hit(0xE5CF, num)
+	if _, err := s.WaitStopped(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPointIgnore(p.ID, 1); err != nil { // would swallow the next real hit
+		t.Fatal(err)
+	}
+	gos := 0
+	drv.onGo = func(cmd string) {
+		gos++
+		f.mu.Lock()
+		f.running = true
+		f.sendEventLocked(binmon.EvResumed, pcBody(0xE5CF))
+		f.mu.Unlock()
+		if gos == 1 {
+			f.hit(0xE5CF, num) // the same PC again
+			return
+		}
+		drv.mu.Lock()
+		drv.regs.PC = 0x0503
+		drv.mu.Unlock()
+		f.stopPlain(0xE5CF)
+	}
+	if err := s.DriveStep(ctx, StepInto); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the step", func() bool {
+		st := s.LastStop()
+		return st != nil && st.HasDrive && st.Drive.PC == 0x0503 && s.State() == Stopped
+	})
+	st := s.LastStop()
+	if st.Reason != ReasonStep {
+		t.Fatalf("stop %+v", st)
+	}
+	if pts := s.Points(); pts[0].Hits != 0 {
+		t.Fatalf("hits %d", pts[0].Hits)
+	}
+	cmds := drv.commands()
+	zs := 0
+	for _, c := range cmds {
+		if c == "z" {
+			zs++
+		}
+	}
+	if zs != 2 {
+		t.Fatalf("commands %v", cmds)
+	}
+}

@@ -348,7 +348,13 @@ func (s *Session) DriveStep(ctx context.Context, mode StepMode) error {
 	if cmd == "" {
 		return fmt.Errorf("debugger: unknown step mode %v", mode)
 	}
-	return s.driveRun(ctx, &operation{kind: opDrive}, cmd, 0, false)
+	op := &operation{kind: opDrive, cmd: cmd}
+	s.mu.Lock()
+	if last := s.last; last != nil && last.HasDrive && mode != StepOut {
+		op.pc0, op.pcSet, op.space = last.Drive.PC, true, last.Space
+	}
+	s.mu.Unlock()
+	return s.driveRun(ctx, op, cmd, 0, false)
 }
 
 // DriveContinue lets the program run from a stop while the target is a

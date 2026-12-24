@@ -140,12 +140,21 @@ func (s *Session) Pause(ctx context.Context) error {
 func (s *Session) StepInto(ctx context.Context) error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
-	c, _, err := s.stoppedClient()
+	c, st, err := s.stoppedClient()
 	if err != nil {
 		return err
 	}
 	s.beforeRun(ctx, c)
-	return s.resumeWith(ctx, &operation{kind: opInto}, func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
+	return s.resumeWith(ctx, intoOp(st), func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
+}
+
+// intoOp is the operation of a one-instruction step from the stop st.
+func intoOp(st *Stop) *operation {
+	op := &operation{kind: opInto}
+	if st != nil {
+		op.pc0, op.pcSet = st.Registers.PC, true
+	}
+	return op
 }
 
 // tempCheckpoint sets an internal checkpoint that the operation deletes when
@@ -209,7 +218,7 @@ func (s *Session) StepOver(ctx context.Context) error {
 	}
 	size := s.opt.Decoder.Len(code)
 	if code != 0x20 || size < 2 || size > 3 || int(regs.PC)+size > 0xFFFF {
-		return s.resumeWith(ctx, &operation{kind: opInto}, func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
+		return s.resumeWith(ctx, intoOp(st), func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
 	}
 	op := &operation{kind: opOver, sp0: regs.SP}
 	ret := regs.PC + uint16(size)
