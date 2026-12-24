@@ -37,9 +37,10 @@ first. User-facing facts are in the [manual](manual.md) and the
   and Focus submenus, Debug Panels/Options without a session, Polish "karta"
   and "zakładka", Open Folder on Cmd+Shift+K on macOS, and the closed-document
   leak fix in the assistants. Owner decisions (2026-12-23): the Problems panel
-  stays outside the result tabs; the debug dock keeps its 18 dp rows. Open
-  after 1.8.0, larger: 60B R2/R4-R7, 60C P15-P18; the 1.7.0 open items below
-  still apply.
+  stays outside the result tabs; the debug dock keeps its 18 dp rows. The
+  larger visual items 60B R2/R4-R7 and 60C P15-P18 were checked after 1.8.0:
+  all are fixed on `f28-int` (f152-visrest). The 1.7.0 open items below
+  still apply where not marked done.
 - **After 1.8.0, on `f28-int`: the built-in debugger.** The debug dock,
   breakpoints, stepping, registers and memory work on the built-in machine
   (`internal/emu/debug.go`, `internal/ide/builtinrun.go`, command
