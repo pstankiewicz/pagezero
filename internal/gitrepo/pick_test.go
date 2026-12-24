@@ -27,10 +27,10 @@ func TestCherryPickAndRevert(t *testing.T) {
 	must(t, c.SwitchBranch(ctx, "main", false))
 
 	// The history of another branch gives the commit to pick.
-	if _, err := c.LogRef(ctx, "-x", 0, 10); !IsKind(err, KindUsage) {
+	if _, err := c.LogRef(ctx, StartBranch, "-x", 0, 10); !IsKind(err, KindUsage) {
 		t.Fatalf("option-like ref: %v", err)
 	}
-	log, err := c.LogRef(ctx, "feature", 0, 10)
+	log, err := c.LogRef(ctx, StartBranch, "feature", 0, 10)
 	must(t, err)
 	if len(log) != 3 || log[1].Subject != "feature file" {
 		t.Fatalf("log %+v", log)
@@ -66,7 +66,7 @@ func TestCherryPickConflictContinueAbort(t *testing.T) {
 	commitFile(t, c, "main.asm", "other\r\n", "other edit")
 	must(t, c.SwitchBranch(ctx, "main", false))
 	commitFile(t, c, "main.asm", "main\r\n", "main edit")
-	other, err := c.LogRef(ctx, "other", 0, 1)
+	other, err := c.LogRef(ctx, StartBranch, "other", 0, 1)
 	must(t, err)
 
 	if err := c.CherryPick(ctx, other[0].Hash); err == nil {

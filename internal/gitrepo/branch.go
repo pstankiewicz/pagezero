@@ -24,7 +24,9 @@ type Branch struct {
 	Subject string
 }
 
-const branchFormat = "%(HEAD)%1f%(refname)%1f%(refname:short)%1f%(upstream:short)%1f%(upstream:track,nobracket)%1f%(objectname:short)%1f%(contents:subject)"
+// branchFormat reads the name from the full refname, not %(refname:short):
+// the short form turns "feat" into "heads/feat" when a tag "feat" exists.
+const branchFormat = "%(HEAD)%1f%(refname)%1f%(refname:lstrip=2)%1f%(upstream:lstrip=2)%1f%(upstream:track,nobracket)%1f%(objectname:short)%1f%(contents:subject)"
 
 // ParseBranches parses the output of for-each-ref with branchFormat: one
 // line per ref, fields separated by 0x1f. Lines it cannot read are skipped.
@@ -41,14 +43,17 @@ func ParseBranches(data []byte) []Branch {
 		if len(f) != 7 {
 			continue
 		}
-		full, name := f[1], f[2]
+		full := f[1]
 		var b Branch
+		var name string
 		switch {
 		case strings.HasPrefix(full, "refs/heads/"):
+			name = strings.TrimPrefix(full, "refs/heads/")
 		case strings.HasPrefix(full, "refs/remotes/"):
 			if strings.HasSuffix(full, "/HEAD") {
 				continue
 			}
+			name = strings.TrimPrefix(full, "refs/remotes/")
 			b.Remote = true
 		default:
 			continue
@@ -90,16 +95,19 @@ func (c *Client) Branches(ctx context.Context) ([]Branch, error) {
 }
 
 // SwitchBranch checks a branch out. A remote branch ("origin/x") gets a
-// local branch that tracks it.
+// local branch that tracks it. git switch takes only branch names, so a tag
+// of the same name does not get in the way; a remote branch is named by its
+// full ref, so a local branch called "origin/x" does not either.
 func (c *Client) SwitchBranch(ctx context.Context, name string, remote bool) error {
 	if err := ValidRef(name); err != nil {
 		return err
 	}
 	args := []string{"switch"}
 	if remote {
-		args = append(args, "--track")
+		args = append(args, "--track", "refs/remotes/"+name)
+	} else {
+		args = append(args, name)
 	}
-	args = append(args, name)
 	_, err := c.Run(ctx, RunOpts{}, args...)
 	return err
 }

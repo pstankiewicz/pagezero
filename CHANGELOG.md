@@ -35,6 +35,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - macOS: an Option chord in a text field (Git commit message, find fields, palette, scratchpad, tree name, ask strip, debug prompt) typed its character and also ran the command bound to it (Option+Shift+F typed "Ï" and ran Format). The field now owns Option chords without Cmd or Ctrl: the character is typed and no command runs.
 - The idle debug dock closed when its own splitter got the keyboard (Tab to the splitter to resize it with the arrows); the splitter now counts as part of the dock.
 - A bottom panel that a shrinking window collapsed while it had the keyboard left the keyboard nowhere. It now moves to the panel's strip (Enter expands it), and a panel closed for lack of room gives the keyboard to the editor.
+- Git panel: Switch, Merge, Rebase, Pull, Stash, tag checkout, Discard, Abort, Continue, cherry-pick and revert now reload the open tabs and the explorer when they end, also when they stop on conflicts (the markers show). A clean tab takes the new text; a tab with unsaved edits keeps them and asks, as for any outside change.
+- Git panel: a branch with the same name as a tag is listed as itself (not `heads/x`) and Switch, Rename, Delete, Merge, Rebase and History reach the branch, not the tag. The History tab no longer loses the files of a commit when the selection moves while the previous one is read.
+- Git panel: menu items act on the row they were opened for; Show, Apply, Pop and Drop check that the stash entry is still the one listed (else "The stash list changed"), and the questions name it by index and message. The selection stays on its branch, tag or stash after a refresh.
+- Git panel: with a detached HEAD, Merge and Rebase say that no branch is checked out; New branch and New tag trim the typed name; Delete branch is greyed while the panel is not ready.
 
 ## [1.8.0] - 2026-12-24
 

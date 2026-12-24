@@ -43,6 +43,9 @@ const extRenameScan = 500
 // extUI is the window's part: one check runs at a time.
 type extUI struct {
 	busy bool
+	// again asks for one more quiet check when the one that runs ends: git
+	// changed the files while it was reading them.
+	again bool
 	// then is the flow a save is part of (close the tab, quit, Save All); a
 	// save question asked meanwhile takes it, and its answer carries on.
 	then func()
@@ -172,8 +175,15 @@ type extResult struct {
 }
 
 // extCheckAll looks at every open file off the UI thread.
-func (s *state) extCheckAll() {
+func (s *state) extCheckAll() { s.extCheck(false) }
+
+// extCheck is extCheckAll; a quiet check (after a Git operation) keeps the
+// status line, so the Git note is not replaced by "reloaded".
+func (s *state) extCheck(quiet bool) {
 	if s.ext.busy {
+		if quiet {
+			s.ext.again = true
+		}
 		return
 	}
 	var jobs []extJob
@@ -224,11 +234,19 @@ func (s *state) extCheckAll() {
 		}
 		return func() {
 			s.ext.busy = false
+			status := s.status
 			for _, r := range res {
 				s.extApply(r)
 			}
 			for _, r := range bres {
 				s.binExtApply(r)
+			}
+			if quiet {
+				s.status = status
+			}
+			if s.ext.again {
+				s.ext.again = false
+				s.extCheck(true)
 			}
 		}
 	})

@@ -32,7 +32,7 @@ func (s *state) gitRenameBranch(b gitrepo.Branch) {
 		}
 		s.gitJob("branch", s.tr.TF("git_ok_rename", map[string]any{"Old": b.Name, "New": name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 			return noValue(c.RenameBranch(ctx, b.Name, name))
-		}, func(any) { s.gitReloadOpen("") })
+		}, nil)
 	})
 }
 
@@ -67,7 +67,7 @@ func (s *state) gitBranchFrom(kind gitrepo.StartKind, start string) {
 		}
 		s.gitJob("switch", ok, false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 			return noValue(c.CreateBranchFrom(ctx, name, kind, start, sw))
-		}, func(any) { s.gitReloadOpen("") })
+		}, nil)
 	}
 	var a *askStrip
 	btns := []askButton{{label: s.tr.T("git_branch_from_only"), act: func() { run(a.ed.Text(), false) }}}
@@ -82,7 +82,7 @@ func (s *state) gitCheckoutTag(t gitrepo.Tag) {
 		modalBtn{label: s.tr.T("git_checkout_tag_yes"), act: func() {
 			s.gitJob("switch", s.tr.TF("git_ok_tag_checkout", map[string]any{"Name": t.Name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 				return noValue(c.CheckoutTag(ctx, t.Name))
-			}, func(any) { s.gitReloadOpen("") })
+			}, nil)
 		}},
 		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 }
