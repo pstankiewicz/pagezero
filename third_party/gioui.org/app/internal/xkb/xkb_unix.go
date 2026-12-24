@@ -166,7 +166,7 @@ func (x *Context) DispatchKey(keyCode uint32, state key.State) (symbol uint32, e
 	symbol = uint32(sym)
 	// PageZero: while Ctrl, Alt or Super is held, a shortcut key is named by
 	// its unshifted symbol (shortcut.go). The text path below keeps sym.
-	nameSym := C.xkb_keysym_t(shortcutSym(uint32(sym), x.level0Sym(kc), x.Modifiers()))
+	nameSym := C.xkb_keysym_t(shortcutSym(uint32(sym), x.level0Sym(kc), x.keyLevel(kc), x.Modifiers()))
 	if name, ok := convertKeysym(nameSym); ok {
 		cmd := key.Event{
 			Name:      name,
@@ -214,6 +214,18 @@ func (x *Context) DispatchKey(keyCode uint32, state key.State) (symbol uint32, e
 		events = append(events, key.EditEvent{Text: string(str)})
 	}
 	return
+}
+
+// keyLevel returns the xkb level (0 based) the key is on now, in the layout
+// of the key: 1 is the Shift level, 2 and up are AltGr levels. It returns
+// ^uint32(0) when the level is not known.
+func (x *Context) keyLevel(kc C.xkb_keycode_t) uint32 {
+	layout := C.xkb_state_key_get_layout(x.state, kc)
+	lvl := C.xkb_state_key_get_level(x.state, kc, layout)
+	if lvl == C.XKB_LEVEL_INVALID {
+		return ^uint32(0)
+	}
+	return uint32(lvl)
 }
 
 // level0Sym returns the symbol of the key's first level in the active layout,

@@ -9,7 +9,8 @@ import "gioui.org/io/key"
 // "}", Alt+Shift+1 as "!" and Alt+Shift+, as "<", and no shortcut bound to
 // the unshifted name matched (letters were fine: convertKeysym upper-cases
 // them). shortcutSym names such a key of a shortcut by the symbol of the
-// key's level 1 (the unshifted one) in the active layout instead.
+// key's level 1 (the unshifted one) in the active layout instead. It does so
+// only for a key on the Shift level, never for an AltGr symbol.
 //
 // It applies only while Ctrl, Alt or Super is held, so typed text never
 // changes (the text path uses the state's own string, not this name). The
@@ -22,8 +23,12 @@ import "gioui.org/io/key"
 
 // shortcutSym returns the keysym that names a key of a shortcut: level0 (the
 // unshifted symbol of the key) when it replaces cur, else cur.
-func shortcutSym(cur, level0 uint32, mods key.Modifiers) uint32 {
-	if mods&(key.ModCtrl|key.ModAlt|key.ModSuper) == 0 {
+//
+// level is the xkb level (0 based) the key is on now. Only the Shift level (1)
+// is renamed: a symbol of a higher level (AltGr, level 2 and up) is a key of
+// its own, such as \ on AltGr+8 of a French layout, and keeps its name.
+func shortcutSym(cur, level0 uint32, level uint32, mods key.Modifiers) uint32 {
+	if mods&(key.ModCtrl|key.ModAlt|key.ModSuper) == 0 || level != 1 {
 		return cur
 	}
 	if cur == level0 || !shortcutPunct(cur) || !shortcutPunct(level0) {

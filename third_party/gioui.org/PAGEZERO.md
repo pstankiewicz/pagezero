@@ -97,9 +97,12 @@ such a key by the symbol of the key's level 1 (the unshifted one,
 `xkb_keymap_key_get_syms_by_level`) in the active layout. A level 1 symbol
 that is not printable ASCII punctuation or a digit (dead key, letter,
 non-Latin) leaves the name as it is, and a digit stays a digit on a layout
-with digits on the Shift level (AZERTY). Typed text and the compose path are
-not changed. The cgo part was written without a Linux build (macOS host); the
-mapping is pure Go and tested. The diff is `pagezero-linux-shortcutkeys.patch`
+with digits on the Shift level (AZERTY). Only a key on the Shift level
+(`xkb_state_key_get_level` is 1) is renamed; an AltGr symbol (level 2 and up,
+such as `\` on AltGr+8 of AZERTY, on the Nordic layouts, or `]` on AltGr+9 of
+German) keeps its name, so Ctrl+AltGr chords still work. Typed text and the compose path are
+not changed. The cgo part builds and the tests pass in the Linux arm64 release image;
+the mapping is pure Go and tested. The diff is `pagezero-linux-shortcutkeys.patch`
 (apply after `pagezero-macos-shortcutkeys.patch`).
 
 The new `app/placement.go`, `app/placement_macos.go`,
