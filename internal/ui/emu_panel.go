@@ -24,6 +24,7 @@ import (
 	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
 	"pagezero/internal/settings"
+	"pagezero/internal/sid"
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 )
@@ -312,6 +313,10 @@ func (s *state) emuStart(then func(*emu.Session)) {
 	wake := s.wake
 	shown := &u.shown
 	sound := set.Emulator.Sound
+	model := sid.MOS6581
+	if set.Emulator.SID8580() {
+		model = sid.CSG8580
+	}
 	newOut := emuNewOutput
 	ch := u.ready
 	gen := u.gen
@@ -330,7 +335,7 @@ func (s *state) emuStart(then func(*emu.Session)) {
 			return
 		}
 		r.notes = emuROMNotes(roms)
-		cfg := emu.Config{ROMs: roms, Sound: sound, NewOutput: newOut, OnFrame: func() {
+		cfg := emu.Config{ROMs: roms, Sound: sound, SIDModel: model, NewOutput: newOut, OnFrame: func() {
 			if shown.Load() {
 				wake()
 			}
@@ -750,6 +755,20 @@ func (s *state) emuStartProgram(path string) {
 	if !s.emu.visible {
 		s.emuShow()
 	}
+}
+
+// emuSetSID switches the SID of the running machine to the model of the
+// setting ("6581" or "8580"); a machine that is not there yet reads the
+// setting when it starts.
+func (s *state) emuSetSID(v string) {
+	if s.emu.sess == nil {
+		return
+	}
+	m := sid.MOS6581
+	if v == settings.SID8580 {
+		m = sid.CSG8580
+	}
+	s.emu.sess.SetSIDModel(m)
 }
 
 // emuStartDisk mounts a built disk image as drive 8 and starts its first PRG

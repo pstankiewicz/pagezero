@@ -76,6 +76,7 @@ const (
 	setKernalROM // the ROM files of the built-in emulator
 	setBasicROM
 	setCharROM
+	setSIDModel // 6581 or 8580 in the built-in emulator
 )
 
 type setRow struct {
@@ -170,7 +171,7 @@ func settingsRows() []setRow {
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_run"), r(setRunTarget), r(setReuse), r(setFastGuest),
 		h("settings_cat_vice"), r(setVideo), r(setWarp), r(setSound), r(setRememberWin), r(setConfirmExit),
-		h("settings_cat_builtin"), r(setKernalROM), r(setBasicROM), r(setCharROM),
+		h("settings_cat_builtin"), r(setKernalROM), r(setBasicROM), r(setCharROM), r(setSIDModel),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setRewind), r(setLivePreview), r(setApplySave),
 		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
 		r(setUltHost), r(setUltPassword), r(setUltClear), r(setUltTimeout), r(setUltTest),
@@ -533,7 +534,7 @@ func (s *state) settingsToggle(i int) {
 	var write func() error
 	if !st.loaded && st.rows[i].kind != setLang && st.rows[i].kind != setTheme && st.rows[i].kind != setMotion {
 		switch st.rows[i].kind {
-		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin, setRunTarget:
+		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin, setRunTarget, setSIDModel:
 			st.note = s.tr.T("settings_loading")
 			return // the file has not been read yet
 		}
@@ -646,6 +647,14 @@ func (s *state) settingsToggle(i int) {
 		}
 		patch = func(x *settings.Settings) { x.Emulator.RunTarget = v }
 		write = func() error { return settings.SetEmulatorRunTarget(path, v) }
+	case setSIDModel:
+		v := settings.SID8580
+		if st.set.Emulator.SID8580() {
+			v = settings.SID6581
+		}
+		patch = func(x *settings.Settings) { x.Emulator.SIDModel = v }
+		write = func() error { return settings.SetEmulatorSIDModel(path, v) }
+		s.emuSetSID(v) // the running machine switches chips at once
 	case setRememberWin:
 		v := !st.set.Emulator.RememberWindow
 		patch = func(x *settings.Settings) { x.Emulator.RememberWindow = v }
@@ -767,6 +776,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_remember_window")
 	case setRunTarget:
 		return s.tr.T("settings_run_target")
+	case setSIDModel:
+		return s.tr.T("settings_sid_model")
 	case setKernalROM:
 		return s.tr.T("settings_kernal_rom")
 	case setBasicROM:
@@ -857,6 +868,8 @@ func (s *state) settingsDesc(r setRow) string {
 		return s.tr.T("settings_desc_remember_window")
 	case setRunTarget:
 		return s.tr.T("settings_desc_run_target")
+	case setSIDModel:
+		return s.tr.T("settings_desc_sid_model")
 	case setKernalROM, setBasicROM, setCharROM:
 		return s.tr.T("settings_desc_rom")
 	case setOpenFile:
@@ -995,6 +1008,11 @@ func (s *state) settingsValue(r setRow) string {
 			return s.tr.T("settings_run_target_builtin")
 		}
 		return s.tr.T("settings_run_target_vice")
+	case setSIDModel:
+		if st.set.Emulator.SID8580() {
+			return s.tr.T("settings_sid_8580")
+		}
+		return s.tr.T("settings_sid_6581")
 	case setKernalROM:
 		return s.emuROMValue(st.set.Emulator.KernalROM)
 	case setBasicROM:

@@ -81,6 +81,7 @@ type fakeChip struct {
 	resets   atomic.Int32
 	clocks   atomic.Int64 // cycles clocked
 	closed   atomic.Bool
+	model    atomic.Int32 // the last SetModel plus 1
 }
 
 func (c *fakeChip) SetSampling(float64, sid.Resample, float64) error { return nil }
@@ -95,6 +96,10 @@ func (c *fakeChip) Clock(n int, dst []int16) ([]int16, error) {
 	return dst, nil
 }
 func (c *fakeChip) Close() { c.closed.Store(true) }
+func (c *fakeChip) SetModel(m sid.Model) error {
+	c.model.Store(int32(m) + 1)
+	return nil
+}
 
 func waitFor(t *testing.T, what string, d time.Duration, cond func() bool) {
 	t.Helper()
@@ -457,4 +462,45 @@ func TestSessionImageWriteBack(t *testing.T) {
 	}
 	s.Do(func(m *c64emu.Machine) { m.Drive().OnImageWrite(path, c64emu.ErrImageGone) })
 	waitFor(t, "image error", 2*time.Second, func() bool { return errors.Is(s.ImageError(), ErrImageGone) })
+}
+
+// The model of the settings reaches reSIDfp: when the session makes the chip
+// and when it is switched.
+func TestSessionSIDModel(t *testing.T) {
+	var made atomic.Int32
+	chip := &fakeChip{}
+	old := newReSID
+	newReSID = func(m sid.Model) (sid.Chip, error) {
+		made.Store(int32(m) + 1)
+		return chip, nil
+	}
+	defer func() { newReSID = old }()
+	s, err := NewSession(Config{ROMs: synthROMs(t), Sound: true, SIDModel: sid.CSG8580,
+		NewOutput: func() (Output, error) { return &fakeOut{}, nil }}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := made.Load(); got != int32(sid.CSG8580)+1 {
+		t.Fatalf("chip made as model %d", got-1)
+	}
+	s.SetSIDModel(sid.MOS6581)
+	waitFor(t, "the switch", 2*time.Second, func() bool { return chip.model.Load() == int32(sid.MOS6581)+1 })
+}
+
+// With cgo the real chip takes both models and keeps its registers.
+func TestRealChipModels(t *testing.T) {
+	if !sid.Available() {
+		t.Skip("no cgo: no reSIDfp")
+	}
+	for _, m := range []sid.Model{sid.MOS6581, sid.CSG8580} {
+		c, err := sid.NewChip(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.SetModel(sid.CSG8580 + sid.MOS6581 - m); err != nil {
+			t.Errorf("%v: %v", m, err)
+		}
+		c.Close()
+	}
 }

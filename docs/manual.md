@@ -994,7 +994,8 @@ VICE shows by default. The toolbar has Run/Pause, Reset, Warp (as fast as
 it goes, without sound), the joystick on the keys (off, port 2, port 1),
 Mount Disk Image (D64, D71 or D81 as drive 8) and Mount Project Folder.
 Close (or the command again) hides the panel and pauses the machine; nothing
-runs while it is paused or hidden. Sound goes through reSIDfp (a 6581) to the
+runs while it is paused or hidden. Sound goes through reSIDfp (a 6581, or an 8580 when you choose it in
+`Settings > Emulator > SID chip`) to the
 system's output when `[emulator] sound` is on. A line under the screen
 tells what to know about the machine: that there is no sound (the audio output
 could not be opened), that the KERNAL has LOAD and SAVE code PageZero does not
@@ -1134,6 +1135,7 @@ run_target = "vice"           # "builtin": Run starts C64 programs in the built-
 kernal_rom = ""               # ROM files of the built-in emulator; empty: from the VICE installation
 basic_rom = ""
 char_rom = ""
+sid_model = "6581"            # the built-in emulator's SID: "6581" or "8580"
 
 [run]
 hot_reload_on_save = false    # true: saving a project file applies the change to the running program
@@ -1262,7 +1264,8 @@ The rows come in categories, each with a title:
   boot of the guest languages.
 - **VICE**: the VICE video standard (PAL or NTSC), warp at start, sound at
   start, remember the VICE window and "VICE asks before it quits".
-- **Built-in emulator**: the KERNAL, BASIC and character ROM files.
+- **Built-in emulator**: the KERNAL, BASIC and character ROM files, and the
+  SID chip (6581 or 8580; a running machine switches at once).
 - **Debugger**: "Help on run errors" (whether the help panel opens when a
   program stops with a run time error, on by default) and "Bring PageZero to
   the front at a breakpoint".

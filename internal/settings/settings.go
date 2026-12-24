@@ -173,7 +173,19 @@ type Emulator struct {
 	// RunTarget is where Run starts a C64 program: "vice" (the default when
 	// empty) or "builtin", the built-in emulator. A user setting only.
 	RunTarget string `toml:"run_target"`
+	// SIDModel is the SID chip of the built-in emulator: "6581" (the
+	// default when empty) or "8580". A user setting only.
+	SIDModel string `toml:"sid_model"`
 }
+
+// SID models of the built-in emulator.
+const (
+	SID6581 = "6581"
+	SID8580 = "8580"
+)
+
+// SID8580 reports whether the built-in emulator uses the 8580.
+func (e Emulator) SID8580() bool { return e.SIDModel == SID8580 }
 
 // Run targets.
 const (
@@ -646,6 +658,11 @@ func (s Settings) Validate() error {
 	case "", RunTargetVICE, RunTargetBuiltin:
 	default:
 		return fmt.Errorf("settings: emulator.run_target %q must be \"vice\" or \"builtin\"", s.Emulator.RunTarget)
+	}
+	switch s.Emulator.SIDModel {
+	case "", SID6581, SID8580:
+	default:
+		return fmt.Errorf("settings: emulator.sid_model %q must be \"6581\" or \"8580\"", s.Emulator.SIDModel)
 	}
 	if err := checkValue(s.Emulator.HotReloadJump); err != nil {
 		return fmt.Errorf("settings: emulator.hot_reload_jump: %w", err)
