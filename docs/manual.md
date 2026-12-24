@@ -1947,6 +1947,9 @@ score with its printing.
   with its inputs, outputs, the registers it changes, its cycles and the zero
   page it uses. In a narrow window the list moves above the preview and the
   buttons wrap.
+- On a Mac the hints of the window show Ctrl+F, Ctrl+D and Ctrl+V (Alt+F,
+  Alt+D and Alt+V elsewhere) on purpose: Option types characters there, so
+  these three keys use Ctrl.
 - **Syntax** (Alt+D) is taken from the assembler of the target that builds
   the shown file: ACME and the built-in assembler give ACME, 64tass gives
   64tass, KickAssembler gives KickAssembler. A target with another assembler
