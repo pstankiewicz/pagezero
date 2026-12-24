@@ -369,11 +369,21 @@ func (s *Breakpoints) InFile(file string, dst map[int]Breakpoint) map[int]Breakp
 // ShiftedLine says where the 1-based line of a file goes when an edit changes
 // its text, and whether it survives: a line the edit deleted is gone; one on
 // the line where the edit began stays there, except when the edit pushed that
-// line down (Enter at the start of it). Breakpoints and bookmarks follow
-// their lines with it.
+// line down (Enter at the start of it). When the edit took out whole lines
+// (see [buffer.Edit.WholeLines]) those lines are the deleted ones and the line
+// after them only moves; the first one stays when it was rewritten rather
+// than deleted. Breakpoints and bookmarks follow their lines with it.
 func ShiftedLine(line int, e buffer.Edit) (to int, kept bool) {
 	first := e.Line + 1 // 1-based line the edit begins on
 	switch {
+	case e.WholeLines:
+		switch {
+		case line < first, line == first && e.Inserted > 0:
+			return line, true
+		case line < first+e.Removed:
+			return 0, false
+		}
+		return line + e.Inserted - e.Removed, true
 	case e.LineStart && e.Removed == 0:
 		if line >= first {
 			return line + e.Inserted, true

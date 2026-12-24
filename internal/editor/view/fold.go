@@ -506,11 +506,19 @@ func (e *Editor) shiftFolds(ed buffer.Edit) {
 	}
 	L, R := ed.Line, ed.Removed
 	delta := ed.Inserted - R
+	// below says a line is after the edit and only moves with it. When the
+	// edit took out whole lines, the line after them is untouched.
+	below := func(l int) bool { return l > L+R || l == L && ed.LineStart || l == L+R && ed.WholeLines }
+	// last is the last line the edit touches.
+	last := L + R
+	if ed.WholeLines {
+		last--
+	}
 	keep := e.folds.regions[:0]
 	for _, r := range e.folds.regions {
 		switch {
 		case r.End < L: // above the edit
-		case r.Start > L+R, r.Start == L && ed.LineStart: // below it, or pushed down by it
+		case below(r.Start): // below it, or pushed down by it
 			r.Start += delta
 			r.End += delta
 		default: // the edit is in the header or the hidden lines
@@ -523,10 +531,10 @@ func (e *Editor) shiftFolds(ed buffer.Edit) {
 	for _, r := range e.folds.manual {
 		switch {
 		case r.End < L:
-		case r.Start > L+R, r.Start == L && ed.LineStart:
+		case below(r.Start):
 			r.Start += delta
 			r.End += delta
-		case r.Start < L && L+R <= r.End && r.End+delta > r.Start:
+		case r.Start < L && last <= r.End && r.End+delta > r.Start:
 			r.End += delta // the edit is in the body: the fold grows or shrinks
 		default:
 			continue

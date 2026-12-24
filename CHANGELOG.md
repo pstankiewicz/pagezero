@@ -44,6 +44,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Git panel: a branch with the same name as a tag is listed as itself (not `heads/x`) and Switch, Rename, Delete, Merge, Rebase and History reach the branch, not the tag. The History tab no longer loses the files of a commit when the selection moves while the previous one is read.
 - Git panel: menu items act on the row they were opened for; Show, Apply, Pop and Drop check that the stash entry is still the one listed (else "The stash list changed"), and the questions name it by index and message. The selection stays on its branch, tag or stash after a refresh.
 - Git panel: with a detached HEAD, Merge and Rebase say that no branch is checked out; New branch and New tag trim the typed name; Delete branch is greyed while the panel is not ready.
+- Editor: deleting whole lines (Vim `dd`, a selected full line and Delete) moved their bookmark, breakpoint and fold onto the next line and dropped that line's own (a breakpoint's condition and log too). The marks of the deleted lines now go with them and the next line keeps its own. Undo brings the text back, not the marks.
 
 ## [1.8.0] - 2026-12-24
 

@@ -88,7 +88,7 @@ func (e *Editor) scopesEdited(ed buffer.Edit) {
 			sc := &s.scopes[i]
 			switch {
 			case sc.End < L:
-			case sc.Start > L+R, sc.Start == L && ed.LineStart:
+			case sc.Start > L+R, sc.Start == L && ed.LineStart, sc.Start == L+R && ed.WholeLines:
 				sc.Start += delta
 				sc.End += delta
 			default: // the edit is in the scope
