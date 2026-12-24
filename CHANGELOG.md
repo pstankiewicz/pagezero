@@ -26,6 +26,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Built-in emulator: on Windows and Linux the C64's C= key is Alt, as the manual says (Ctrl was C= on every OS, so Ctrl+S and the other IDE Ctrl shortcuts typed C=+key into the C64). Ctrl is the IDE's there; Tab is CTRL everywhere. AltGr (Ctrl+Alt on Windows) is never C=, so characters typed with it still reach the C64 in the symbolic mapping.
 - macOS: shortcuts with Shift on a punctuation key did nothing, because the key arrived as its Shift character (`}` instead of `]`). Cmd+Alt+Shift+] and [ (next and previous bookmark), Cmd+Alt+Shift+. (Restart Program), Cmd+Shift+[ and ] (Fold, Unfold) and Cmd+Shift+\ (Split Down) now work; such keys are named by the physical key while Cmd or Ctrl is held, and typing is unchanged.
 
 ## [1.8.0] - 2026-12-24
