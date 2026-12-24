@@ -39,6 +39,9 @@ type rtBlock struct {
 	mono bool
 	head bool
 	dim  bool
+	gap  bool // a half line of space, no text
+	ind  bool // indented: belongs to the entry point above
+	fn   bool // an entry point name: code on its chip
 }
 
 type rtWin struct {
@@ -287,24 +290,25 @@ func (s *state) rtBlocks(r routines.Routine, d routines.Dialect, zp int) []rtBlo
 	case rtViewTest:
 		code(routines.TestSource(r, d, zp))
 	default:
+		gap := rtBlock{gap: true}
 		bl = append(bl, rtBlock{text: r.Title(lang), head: true}, rtBlock{text: r.Summary(lang), dim: true})
 		for _, para := range strings.Split(r.Help(lang), "\n\n") {
-			bl = append(bl, rtBlock{text: strings.ReplaceAll(para, "\n", " ")})
+			bl = append(bl, gap, rtBlock{text: strings.ReplaceAll(para, "\n", " ")})
 		}
-		bl = append(bl, rtBlock{text: s.tr.T("routines_h_entries"), head: true})
+		bl = append(bl, gap, rtBlock{text: s.tr.T("routines_h_entries"), head: true})
 		for _, f := range r.Funcs {
-			bl = append(bl, rtBlock{text: f.Label, mono: true},
-				rtBlock{text: s.tr.T("routines_in") + ": " + f.In(lang)},
-				rtBlock{text: s.tr.T("routines_out") + ": " + f.Out(lang)},
-				rtBlock{text: s.tr.T("routines_clobbers") + ": " + f.Clobbers})
+			bl = append(bl, gap, rtBlock{text: f.Label, fn: true},
+				rtBlock{text: s.tr.T("routines_in") + ": " + f.In(lang), ind: true},
+				rtBlock{text: s.tr.T("routines_out") + ": " + f.Out(lang), ind: true},
+				rtBlock{text: s.tr.T("routines_clobbers") + ": " + f.Clobbers, ind: true})
 			for _, c := range f.Cycles {
-				bl = append(bl, rtBlock{text: s.tr.TF("routines_cycles", map[string]any{"Cycles": s.plural("cycles", c.N), "What": c.Label(lang)}), dim: true})
+				bl = append(bl, rtBlock{text: s.tr.TF("routines_cycles", map[string]any{"Cycles": s.plural("cycles", c.N), "What": c.Label(lang)}), dim: true, ind: true})
 			}
 			if f.Template {
-				bl = append(bl, rtBlock{text: s.tr.T("routines_template"), dim: true})
+				bl = append(bl, rtBlock{text: s.tr.T("routines_template"), dim: true, ind: true})
 			}
 		}
-		bl = append(bl, rtBlock{text: s.tr.T("routines_h_zp"), head: true})
+		bl = append(bl, gap, rtBlock{text: s.tr.T("routines_h_zp"), head: true})
 		if r.ZPSize == 0 {
 			bl = append(bl, rtBlock{text: s.tr.T("routines_zp_none")})
 		} else {
@@ -576,11 +580,15 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 		w.linesKey = lk
 		w.lines = w.lines[:0]
 		for _, b := range blocks {
-			if b.mono {
+			if b.mono || b.gap || b.fn {
 				w.lines = append(w.lines, b)
 				continue
 			}
-			for _, ln := range s.wrapW(gtx, b.text, smallSp, pr.Dx(), 1000) {
+			ww := pr.Dx()
+			if b.ind {
+				ww -= gtx.Dp(14)
+			}
+			for _, ln := range s.wrapW(gtx, b.text, smallSp, ww, 1000) {
 				nb := b
 				nb.text = ln
 				w.lines = append(w.lines, nb)
@@ -593,15 +601,26 @@ func (s *state) layoutRoutines(gtx layout.Context) {
 	py := pr.Min.Y
 	for i := w.top; i < len(w.lines) && py+lineH <= pr.Max.Y; i++ {
 		b := w.lines[i]
+		if b.gap {
+			py += lineH / 2
+			continue
+		}
 		c := tok().Text
 		if b.dim {
 			c = tok().TextSecondary
 		}
-		sp := smallSp
-		if b.head {
-			sp = bodySp
+		x := pr.Min.X
+		if b.ind {
+			x += gtx.Dp(14)
 		}
-		s.drawTextFont(gtx, image.Pt(pr.Min.X, py+max((lineH-s.textH(gtx, sp))/2, 0)), b.text, sp, c, pr.Dx(), b.mono)
+		switch {
+		case b.head:
+			s.drawProseSeg(gtx, x, py, lineH, encSeg{text: b.text}, true, false, c, pr.Max.X-x)
+		case b.fn:
+			s.drawProseSeg(gtx, x+gtx.Dp(2), py, lineH, encSeg{text: b.text, code: true}, false, false, c, pr.Max.X-x)
+		default:
+			s.drawTextFont(gtx, image.Pt(x, py+max((lineH-s.textH(gtx, smallSp))/2, 0)), b.text, smallSp, c, pr.Max.X-x, b.mono)
+		}
 		py += lineH
 	}
 }
