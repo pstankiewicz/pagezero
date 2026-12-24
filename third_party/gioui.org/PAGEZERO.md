@@ -102,6 +102,32 @@ not changed. The cgo part was written without a Linux build (macOS host); the
 mapping is pure Go and tested. The diff is `pagezero-linux-shortcutkeys.patch`
 (apply after `pagezero-macos-shortcutkeys.patch`).
 
+The new `app/placement.go`, `app/placement_macos.go`,
+`app/placement_windows.go`, `app/placement_x11.go` and
+`app/internal/windows/monitors.go` (test in `app/placement_test.go`), with
+small hooks in `app/os.go`, `app/os_macos.go`, `app/os_windows.go` and
+`app/os_x11.go`: the window's position can be read and set. `Placement` is
+the outer frame of the window and the work area of its screen
+(`Window.Placement`, run on the window's thread); `WorkAreas` lists the work
+areas of the screens before the window exists; the `Position` option (kept
+in the unexported `Config.position`) puts the frame's top-left corner there
+when the window is created. The coordinates are each platform's own, y down:
+points from the top-left of the first screen on macOS (`NSWindow frame`,
+`NSScreen visibleFrame`, flipped; `setFrameTopLeftPoint:` before `Configure`,
+so a zoomed or full screen window opens on that screen, and again after it
+for a windowed one), physical pixels on Windows (`GetWindowRect`,
+`MonitorFromRect`/`GetMonitorInfo`, `EnumDisplayMonitors` on a per-monitor
+DPI aware thread; `SetWindowPos` of the hidden window before `Configure`,
+with the size in the pixels of the monitor there, so a maximised window goes
+back to it) and root window pixels on X11 (`XTranslateCoordinates` plus
+`_NET_FRAME_EXTENTS`; the work area is `_NET_WORKAREA` or the root window,
+since Xinerama and XRandR are not linked; `XCreateWindow` at the position
+with `USPosition|PPosition` size hints, kept by the later `Configure`
+hints). `x11Init` holds the `XInitThreads` call both paths need. Wayland,
+mobile and browsers have no placement: `WorkAreas` is nil (on Linux also
+when `WAYLAND_DISPLAY` is set, as the Wayland driver comes first) and
+`Position` is ignored. The diff is `pagezero-window-position.patch`.
+
 ## Why
 
 PageZero takes dropped files with its own `wl_data_device` on a second event
@@ -166,6 +192,11 @@ run of 21. Found with a heap dump (`debug.WriteHeapDump`): the only path to
 the closed editor went from the window's `input.Router` through the backing
 array of `key.filter`, and after clearing that, through `dirOrder`.
 
+The window position change: the owner wants the IDE window back where it
+was closed (2026-12-24), and Gio 0.10.3 has no API for a window's position
+or the screens. Wayland cannot have it: only the compositor places
+toplevels, so there PageZero keeps the size and the mode only.
+
 ## Re-applying on a Gio upgrade
 
 1. Copy the new module over this directory (for example
@@ -180,8 +211,9 @@ array of `key.filter`, and after clearing that, through `dirOrder`.
    `patch -p1 < pagezero-macos-cmdkeys.patch`,
    `patch -p1 < pagezero-macos-shortcutkeys.patch`,
    `patch -p1 < pagezero-linux-shortcutkeys.patch`,
-   `patch -p1 < pagezero-router-stale-tags.patch` and
-   `patch -p1 < pagezero-router-focus-tag.patch`. If one does not apply,
+   `patch -p1 < pagezero-router-stale-tags.patch`,
+   `patch -p1 < pagezero-router-focus-tag.patch` and
+   `patch -p1 < pagezero-window-position.patch`. If one does not apply,
    redo the change by hand as described above and regenerate the patch with
    `diff -ru` against the pristine module.
 3. Change the version in the root `go.mod` and in this file, run

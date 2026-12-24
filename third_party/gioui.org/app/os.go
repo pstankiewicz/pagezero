@@ -52,6 +52,10 @@ type Config struct {
 	// decoHeight is the height of the fallback decoration for platforms such
 	// as Wayland that may need fallback client-side decorations.
 	decoHeight unit.Dp
+	// position is the initial outer top-left corner asked for with
+	// Position, when positioned is set (PageZero patch).
+	position   image.Point
+	positioned bool
 }
 
 // ConfigEvent is sent whenever the configuration of a Window changes.

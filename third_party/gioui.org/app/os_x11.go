@@ -236,6 +236,9 @@ func (w *x11Window) Configure(options []Option) {
 			shints.flags = shints.flags | C.PMaxSize
 		}
 		if shints.flags != 0 {
+			// Keep the position hint of a window that is mapped but maybe
+			// not placed yet (PageZero patch).
+			positionHints(&shints, cnf)
 			C.XSetWMNormalHints(w.x, w.xw, &shints)
 		}
 	}
@@ -838,13 +841,7 @@ func newX11Window(gioWin *callbacks, options []Option) error {
 		return fmt.Errorf("NewX11Window: failed to create pipe: %w", err)
 	}
 
-	x11Threads.Do(func() {
-		if C.XInitThreads() == 0 {
-			err = errors.New("x11: threads init failed")
-		}
-		C.XrmInitialize()
-	})
-	if err != nil {
+	if err := x11Init(); err != nil {
 		return err
 	}
 	dpy := C.XOpenDisplay(nil)
@@ -883,8 +880,10 @@ func newX11Window(gioWin *callbacks, options []Option) error {
 		background_pixmap: C.None,
 		override_redirect: C.False,
 	}
+	// At the position of the Position option, (0, 0) without it (PageZero
+	// patch).
 	win := C.XCreateWindow(dpy, C.XDefaultRootWindow(dpy),
-		0, 0, C.uint(cnf.Size.X), C.uint(cnf.Size.Y),
+		C.int(cnf.position.X), C.int(cnf.position.Y), C.uint(cnf.Size.X), C.uint(cnf.Size.Y),
 		0, C.CopyFromParent, C.InputOutput, nil,
 		C.CWEventMask|C.CWBackPixmap|C.CWOverrideRedirect, &swa)
 
@@ -895,7 +894,7 @@ func newX11Window(gioWin *callbacks, options []Option) error {
 		xkbEventBase: xkbEventBase,
 		wakeups:      make(chan struct{}, 1),
 		dispatchFns:  make(chan func(), 20),
-		config:       Config{Size: cnf.Size},
+		config:       Config{Size: cnf.Size, position: cnf.position, positioned: cnf.positioned},
 	}
 	w.handler = x11EventHandler{w: w, xev: new(C.XEvent), text: make([]byte, 4)}
 	w.notify.read = pipe[0]
@@ -939,6 +938,12 @@ func newX11Window(gioWin *callbacks, options []Option) error {
 	// IBus IME
 	if strings.Contains(os.Getenv("XMODIFIERS"), "@im=ibus") {
 		w.ibus, _ = ibus.Start(C.GoString(C.XDisplayString(dpy)), (*ibusEventHandler)(w))
+	}
+
+	if cnf.positioned {
+		var shints C.XSizeHints
+		positionHints(&shints, cnf)
+		C.XSetWMNormalHints(dpy, win, &shints)
 	}
 
 	// make the window visible on the screen
