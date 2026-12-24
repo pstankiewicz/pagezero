@@ -625,6 +625,8 @@ func Run(w *app.Window, opts Options) error {
 			s.menu.altDown = false
 			if e.Config.Focused {
 				s.onFocus()
+			} else {
+				s.emuReleaseAll() // no C64 key stays down while the window is away
 			}
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)

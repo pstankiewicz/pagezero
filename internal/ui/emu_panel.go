@@ -55,6 +55,11 @@ type emuUI struct {
 	ready chan emuReady
 	// then runs once the session exists (an autostart, a mount).
 	then []func(*emu.Session)
+	// reads brings a program or disk image file read on a goroutine back
+	// to the UI goroutine (emuReadFile); readSeq is the newest request,
+	// an older one that ends later is dropped.
+	reads   chan func()
+	readSeq uint64
 
 	img   *image.RGBA
 	seq   uint64
@@ -251,6 +256,9 @@ func (s *state) emuCmdState(c ide.Command) (on bool, why string, ok bool) {
 	case ide.CmdEmuMountFolder:
 		return s.wsLoaded && s.ws.Project != nil, whyProject, true
 	case ide.CmdRunBuiltin:
+		if s.builtinDebugging() {
+			return false, whyGeneric, true
+		}
 		return s.wsLoaded && s.ws.Project != nil, whyProject, true
 	case ide.CmdDebugBuiltin:
 		return s.wsLoaded && s.ws.Project != nil && !s.dbgStatus.Active, whyProject, true
@@ -268,6 +276,10 @@ func (s *state) emuReason(c ide.Command) string {
 	case ide.CmdDebugBuiltin:
 		if s.dbgStatus.Active {
 			return s.tr.T("why_debug_busy")
+		}
+	case ide.CmdRunBuiltin:
+		if s.builtinDebugging() {
+			return s.tr.T("why_emu_debugging")
 		}
 	}
 	return ""
@@ -401,6 +413,14 @@ func (s *state) emuRunThen() {
 // the background and follows a build for the built-in run target.
 func (s *state) emuFrame() {
 	u := &s.emu
+	for done := false; !done && u.reads != nil; {
+		select {
+		case f := <-u.reads:
+			f()
+		default:
+			done = true
+		}
+	}
 	if u.ready != nil {
 		select {
 		case r := <-u.ready:
@@ -567,6 +587,17 @@ func (s *state) emuPauseToggle() {
 	if u.sess == nil {
 		return
 	}
+	if s.builtinDebugging() {
+		// The debugger holds the machine or lets it run: the panel's
+		// Run and Pause are its Continue and Pause, so both agree.
+		if u.sess.Held() {
+			s.disp.Do(ide.CmdContinue)
+		} else {
+			s.disp.Do(ide.CmdPause)
+		}
+		s.touch()
+		return
+	}
 	p := !u.sess.Paused()
 	if !p && !u.visible {
 		s.emuShow()
@@ -628,15 +659,65 @@ func (s *state) emuMountDisk() {
 // with its error table).
 const emuMaxImage = 1 << 20
 
-func (s *state) emuMountImageFile(p string) {
+// emuFileData is a program or disk image file read off the UI goroutine.
+type emuFileData struct {
+	img, name, prg []byte
+	err            error
+}
+
+// emuReadFile reads a file on a goroutine (a slow share or a sleeping disk
+// must not stall the window, UX 3.2) and runs done with it on the UI
+// goroutine; the status line says what is being read meanwhile. A newer
+// request makes an older one that is still reading void.
+func (s *state) emuReadFile(path string, read func() emuFileData, done func(emuFileData)) {
+	u := &s.emu
+	if u.reads == nil {
+		u.reads = make(chan func(), 4)
+	}
+	u.readSeq++
+	seq, ch, wake := u.readSeq, u.reads, s.wake
+	s.status = s.tr.TF("emu_reading", map[string]any{"Name": filepath.Base(path)})
+	go func() {
+		var r emuFileData
+		func() {
+			defer func() {
+				if p := recover(); p != nil {
+					r = emuFileData{err: errors.New("the file could not be read")}
+				}
+			}()
+			r = read()
+		}()
+		ch <- func() {
+			if seq == s.emu.readSeq {
+				done(r)
+			}
+		}
+		wake()
+	}()
+}
+
+// emuReadImage reads and checks a disk image file (off the UI goroutine).
+func emuReadImage(p string) emuFileData {
 	data, err := fsutil.ReadCapped(p, emuMaxImage)
 	if err == nil {
 		_, err = disk.Open(data)
 	}
-	if err != nil {
-		s.status = s.tr.TF("emu_mount_failed", map[string]any{"Name": filepath.Base(p), "Detail": s.osErrText(err)})
+	return emuFileData{img: data, err: err}
+}
+
+func (s *state) emuMountImageFile(p string) {
+	s.emuReadFile(p, func() emuFileData { return emuReadImage(p) }, func(r emuFileData) {
+		s.emuMountImageData(p, r)
+	})
+}
+
+// emuMountImageData mounts a disk image read by emuReadImage.
+func (s *state) emuMountImageData(p string, r emuFileData) {
+	if r.err != nil {
+		s.status = s.tr.TF("emu_mount_failed", map[string]any{"Name": filepath.Base(p), "Detail": s.osErrText(r.err)})
 		return
 	}
+	data := r.img
 	name := filepath.Base(p)
 	s.emuStart(func(sess *emu.Session) {
 		sess.Do(func(m *c64emu.Machine) { _ = m.Drive().MountImageFile(p, data) })
@@ -726,6 +807,12 @@ func (s *state) emuRunBuiltin() {
 		s.status = s.tr.T("emu_c64_only")
 		return
 	}
+	if s.builtinDebugging() {
+		// A reset and an autostart under the held debugger would never
+		// run; the debug session owns the machine.
+		s.status = s.tr.T("emu_run_debugging")
+		return
+	}
 	u.runSeq = s.ctl.Status().Seq
 	u.runPending = true
 	s.startJob(jobBuild)
@@ -750,6 +837,10 @@ func (s *state) emuRunPoll() {
 
 // emuStartProgram starts a built file in the built-in emulator.
 func (s *state) emuStartProgram(path string) {
+	if s.builtinDebugging() {
+		s.status = s.tr.T("emu_run_debugging")
+		return
+	}
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".prg":
 	case ".d64", ".d71", ".d81":
@@ -759,13 +850,26 @@ func (s *state) emuStartProgram(path string) {
 		s.status = s.tr.TF("emu_not_supported", map[string]any{"Name": filepath.Base(path)})
 		return
 	}
-	prg, err := fsutil.ReadCapped(path, 0x10002)
+	s.emuReadFile(path, func() emuFileData {
+		prg, err := fsutil.ReadCapped(path, 0x10002)
+		return emuFileData{prg: prg, err: err}
+	}, func(r emuFileData) { s.emuRunPRG(path, r) })
+}
+
+// emuRunPRG starts a PRG read by emuStartProgram.
+func (s *state) emuRunPRG(path string, r emuFileData) {
+	if s.builtinDebugging() {
+		s.status = s.tr.T("emu_run_debugging")
+		return
+	}
+	prg, err := r.prg, r.err
 	if err != nil {
 		s.status = s.tr.TF("emu_mount_failed", map[string]any{"Name": filepath.Base(path), "Detail": s.osErrText(err)})
 		return
 	}
 	dir := filepath.Dir(path)
 	name := filepath.Base(path)
+	cbm, _ := disk.FromHostName(name)
 	s.emuStart(func(sess *emu.Session) {
 		sess.SetWarp(false)
 		// Session.Reset also clears a JAM, so the panel does not go on
@@ -773,7 +877,7 @@ func (s *state) emuStartProgram(path string) {
 		sess.Reset()
 		sess.Do(func(m *c64emu.Machine) {
 			_ = m.Drive().MountFolder(dir)
-			_ = m.Autostart(prg, c64emu.StartAuto, 0)
+			_ = m.AutostartNamed(cbm, prg, c64emu.StartAuto, 0)
 		})
 		sess.SetPaused(false)
 	})
@@ -802,10 +906,29 @@ func (s *state) emuSetSID(v string) {
 // like LOAD"name",8,1 and RUN or SYS do. An image without a PRG is only
 // mounted.
 func (s *state) emuStartDisk(path string) {
+	s.emuReadFile(path, func() emuFileData {
+		img, cbm, prg, err := disk.ReadFirstProgram(path)
+		if errors.Is(err, disk.ErrNoProgram) {
+			r := emuReadImage(path)
+			if r.err == nil {
+				r.err = disk.ErrNoProgram // mounted only
+			}
+			return r
+		}
+		return emuFileData{img: img, name: cbm, prg: prg, err: err}
+	}, func(r emuFileData) { s.emuRunDisk(path, r) })
+}
+
+// emuRunDisk mounts and starts a disk image read by emuStartDisk.
+func (s *state) emuRunDisk(path string, r emuFileData) {
+	if s.builtinDebugging() {
+		s.status = s.tr.T("emu_run_debugging")
+		return
+	}
 	name := filepath.Base(path)
-	img, prg, err := disk.ReadProgram(path)
-	if errors.Is(err, disk.ErrNoProgram) {
-		s.emuMountImageFile(path)
+	img, cbm, prg, err := r.img, r.name, r.prg, r.err
+	if errors.Is(err, disk.ErrNoProgram) && img != nil {
+		s.emuMountImageData(path, emuFileData{img: img})
 		s.status = s.tr.TF("emu_disk_built", map[string]any{"Name": name})
 		return
 	}
@@ -818,7 +941,7 @@ func (s *state) emuStartDisk(path string) {
 		sess.Reset()
 		sess.Do(func(m *c64emu.Machine) {
 			_ = m.Drive().MountImageFile(path, img)
-			_ = m.Autostart(prg, c64emu.StartAuto, 0)
+			_ = m.AutostartNamed(cbm, prg, c64emu.StartAuto, 0)
 		})
 		sess.SetPaused(false)
 	})
@@ -960,7 +1083,7 @@ func (s *state) emuKey(e key.Event) bool {
 	if !ok {
 		return false
 	}
-	if emuAltGr(e.Modifiers) {
+	if emuAltGr(e.Modifiers) && e.State == key.Press {
 		return true // AltGr is no C= (see emuAltGr); its text is typed
 	}
 	if s.emuSymbolic() {
@@ -1102,8 +1225,25 @@ func (s *state) emuFilters() []event.Filter {
 	}
 	fs = append(fs, key.Filter{Focus: &u.tag, Name: emuRestore, Optional: emuKeyMods},
 		key.Filter{Focus: &u.tag, Name: emuLeave, Optional: emuKeyMods})
+	// A key that is down is released whatever modifiers are down by then
+	// (Cmd or Ctrl pressed for an IDE key before the C64 key is let go);
+	// the window only gets new presses with those modifiers.
+	for n := range u.held {
+		fs = append(fs, key.Filter{Focus: &u.tag, Name: n, Optional: emuAnyMods})
+	}
+	if u.joyPort != 0 && u.joy != 0 {
+		for n, bit := range emuJoyKeys {
+			if u.joy&bit != 0 {
+				fs = append(fs, key.Filter{Focus: &u.tag, Name: n, Optional: emuAnyMods})
+			}
+		}
+	}
 	return fs
 }
+
+// emuAnyMods are all the modifiers: the release of a held key comes with
+// any of them.
+const emuAnyMods = key.ModShift | key.ModCtrl | key.ModAlt | key.ModCommand | key.ModSuper
 
 func (s *state) emuHandle(gtx layout.Context) {
 	u := &s.emu
@@ -1219,7 +1359,7 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 	stripH := pu.rowH + gtx.Dp(2)
 	p.fill(image.Rect(0, 0, size.X, stripH+top), tok().Chrome)
 	x := gtx.Dp(6)
-	running := u.sess != nil && !u.sess.Paused()
+	running := u.sess != nil && !u.sess.Paused() && !u.sess.Held()
 	playIc, playTip := icons.Play, s.tr.T("emu_run")
 	if running {
 		playIc, playTip = icons.Pause, s.tr.T("emu_pause")
@@ -1330,6 +1470,8 @@ func (s *state) emuStateText() string {
 		return ""
 	case u.sess.Jammed():
 		return s.tr.T("emu_jammed")
+	case u.sess.Held():
+		return s.tr.T("emu_held")
 	case u.sess.Paused():
 		return s.tr.T("emu_paused")
 	case u.sess.Warp():

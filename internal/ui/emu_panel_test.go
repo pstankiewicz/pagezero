@@ -304,9 +304,8 @@ func TestEmuStartDiskImageWithoutProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.s.emuStartProgram(p)
-	if want := h.s.tr.TF("emu_disk_built", map[string]any{"Name": "empty.d64"}); h.s.status != want {
-		t.Fatalf("status %q, want %q", h.s.status, want)
-	}
+	want := h.s.tr.TF("emu_disk_built", map[string]any{"Name": "empty.d64"})
+	h.waitFor("the image mounted", func() bool { return h.s.status == want })
 	if h.s.emu.mountName != "empty.d64" {
 		t.Fatalf("mounted %q", h.s.emu.mountName)
 	}

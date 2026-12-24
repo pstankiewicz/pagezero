@@ -236,20 +236,27 @@ const maxProgram = 0x10000 + 2
 // ReadProgram reads a D64, D71 or D81 file and returns its bytes and its
 // first PRG.
 func ReadProgram(path string) (image, prg []byte, err error) {
+	image, _, prg, err = ReadFirstProgram(path)
+	return image, prg, err
+}
+
+// ReadFirstProgram is ReadProgram that also gives the first PRG's name
+// (PETSCII, as in the directory).
+func ReadFirstProgram(path string) (image, name, prg []byte, err error) {
 	image, err = fsutil.ReadCapped(path, MaxImageFile)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	im, err := Open(image)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	_, prg, err = im.FirstProgram()
+	name, prg, err = im.FirstProgram()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(prg) > maxProgram {
-		return nil, nil, fmt.Errorf("disk: the first program is longer than %d bytes", maxProgram)
+		return nil, nil, nil, fmt.Errorf("disk: the first program is longer than %d bytes", maxProgram)
 	}
-	return image, prg, nil
+	return image, name, prg, nil
 }

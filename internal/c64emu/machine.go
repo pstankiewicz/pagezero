@@ -489,6 +489,9 @@ func (m *Machine) endFrame(end uint64) {
 	}
 }
 
+// trapCycles is what a served KERNAL trap costs: the 6 cycles of an RTS.
+const trapCycles = 6
+
 // run executes instructions until the CPU reaches cycle end.
 func (m *Machine) run(end uint64) StopReason {
 	c := m.cpu
@@ -501,9 +504,6 @@ func (m *Machine) run(end uint64) StopReason {
 		m.pollLines()
 		if !c.InterruptDue() {
 			pc := c.PC
-			if pc >= 0xE000 && m.rmap[0xE] == mKernal && m.trap(pc) {
-				continue
-			}
 			if m.OnExec != nil {
 				m.entered, m.enteredFrom = m.intrNext, m.intrFrom
 				m.intrNext = IntNone
@@ -516,6 +516,20 @@ func (m *Machine) run(end uint64) StopReason {
 					return StopExec
 				}
 				m.entered = IntNone
+			}
+			// The hook is asked first, so a breakpoint on a trapped entry
+			// stops there as on a real CPU. A trap that served the call
+			// counts as one instruction that takes the cycles of the RTS
+			// (the work itself takes no time): a single step over it
+			// stops at the return address.
+			if pc >= 0xE000 && m.rmap[0xE] == mKernal && m.trap(pc) {
+				c.Cycles += trapCycles
+				if m.stopReq { // a watchpoint on memory the LOAD wrote
+					m.stopReq = false
+					m.advanceTo(c.Cycles)
+					return StopAccess
+				}
+				continue
 			}
 		} else if m.OnExec != nil {
 			m.intrNext, m.intrFrom = IntIRQ, c.PC

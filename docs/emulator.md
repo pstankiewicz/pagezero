@@ -91,7 +91,12 @@ caller runs it.
   without it an existing name answers 63) through a temporary file renamed
   into place; a link, a folder or any non-regular entry of that name is
   never followed or written (status 63), and a folder that was swapped for a
-  link after mounting is refused (25). SAVE to an image mounted from a file
+  link after mounting is refused (25; LOAD and the directory answer 74,
+  DRIVE NOT READY). A name the host cannot store as it is (`/`, `\`, `:`,
+  a device name like CON, spaces or dots at the ends) is saved under the
+  host name `disk.HostName` makes ("HI/LO" is `hi_lo.prg`), and LOAD of the
+  same name finds that file. A file over 65538 bytes answers 52, FILE TOO
+  LARGE; another read error of a folder file 74. SAVE to an image mounted from a file
   (`Drive.MountImageFile`) is written back to that file at once, atomically;
   if that fails (read-only file 26, file gone or other error 25) the image in
   memory is put back and the SAVE fails, so memory and file never differ.
@@ -154,16 +159,28 @@ Stage 1 item 3 is in place.
   `ROMsBadFile`) for a message that says how to fix it. It runs on a
   goroutine when the panel first starts the machine, never at start-up.
 - The panel is under the editor (like the SID panel); it captures keys only
-  while focused and never takes Cmd or Alt. Hiding it pauses the machine;
-  the frame requests come from the session's goroutine only while the panel
-  is visible and the machine runs.
+  while focused and never takes Cmd; Ctrl on Windows and Linux stays the
+  IDE's (Alt is C= there, Ctrl on macOS). A C64 key or joystick direction
+  that is down is released whatever modifiers are down by then, and the
+  window losing the focus releases them all. Hiding it pauses the machine,
+  except under the built-in debugger, which decides when it stops; there the
+  toolbar's Run/Pause are the debugger's Continue/Pause, the toolbar says
+  "Stopped in the debugger" while it holds the machine, and Reset moves the
+  debugger's stop to the reset vector. The frame requests come from the
+  session's goroutine only while the panel is visible and the machine runs.
 - Run target: `Build and Run in Built-in Emulator` builds like Run, mounts
   the output folder as drive 8, resets the machine and autostarts the PRG.
   A disk image output (D64, D71, D81) is mounted as drive 8 and its first
   PRG is loaded as LOAD"name",8,1 loads it and started with RUN or SYS like
   a PRG output (`disk.Image.FirstProgram`; the project model has no start
   file, so the first PRG of the directory is the one). An image with no PRG
-  is only mounted. Cartridges and tapes are refused.
+  is only mounted. Cartridges and tapes are refused. With a drive
+  mounted the autostart leaves the zero page as that LOAD does
+  (`Machine.AutostartNamed`): 8 in $BA, 1 in $B9, the name at $BB/$BC
+  (length $B7, in BASIC's input buffer at $0202), ST $40 and the end
+  address in $AE/$AF, so a program that loads its next part from "the
+  device it came from" finds drive 8. During a debug session on the
+  built-in machine this command is off ("stop debugging first").
   `[emulator] run_target = "builtin"` makes Run do the same for C64
   projects, and Debug too where the built-in debugger can (see below).
 - Keyboard: `[emulator] keyboard` is `"positional"` (the default: the key in
@@ -229,6 +246,10 @@ vertical compare in cycle 65, the same border comparators.
 
 Not done: NTSC colours (the Pepto PAL palette is used), the NTSC picture was
 not compared with VICE screenshots, the old 6567R56A (64 cycles, 262 lines).
+Sprite X positions on NTSC are a linear map over the 520 pixels of a line
+(`Renderer.sprites`); the 6567R8's real mapping in the right border is not
+linear, so sprites there may be some pixels off until a VICE comparison of
+a sprite moved through the right border is added (audit 64A, R64A-R3).
 
 ## Debugger on the built-in machine (`internal/emu/debug.go`)
 
@@ -251,11 +272,16 @@ monitor protocol: the debugger drives the machine's hooks.
   interrupt stops, the wait for the start); none allocates until a point is
   hit, so the frame loop stays allocation-free (tested).
 - Run control: Continue, Pause (between frames), Step Into (`RunCycles(1)`:
-  one instruction, or the interrupt sequence that is due), Step Over (a
+  one instruction, or the interrupt sequence that is due; a trapped KERNAL
+  entry such as LOAD at $F4A5 is one step that ends at the return address,
+  and it costs the 6 cycles of an RTS, so a LOAD of the virtual drive takes
+  no other time; a breakpoint on such an entry stops before the trap runs), Step Over (a
   JSR runs to its return with the stack back), Step Out (an RTS or RTI
   that leaves the stack above where it was), line steps through
   `debugger.Step` with a JSR run capped at 50 frames and then a run to the
-  next line start, Run to Cursor, Run to Raster Line, Step Frame. The first
+  next line start, Run to Cursor, Run to Raster Line (it stops at the
+  first instruction start on or after the line, so a line with no
+  instruction start on it is not skipped to the next frame), Step Frame. The first
   instruction of a run does not hit its own breakpoint. Any stop ends the
   goal.
 - Points: execution breakpoints by address or line (all addresses of a
@@ -265,7 +291,9 @@ monitor protocol: the debugger drives the machine's hooks.
   stopping after the accessing instruction with `Stop.Access`. An
   instruction's own fetch bytes and the dummy read after them are not
   loads; a read-modify-write is one hit. Watchpoints wait for the start
-  address like in VICE.
+  address like in VICE. A store watchpoint sees the bytes a LOAD of the
+  virtual drive writes; it stops once the trap has served the call, at the
+  return address, with the trap's entry ($F4A5) as `Access.PC`.
 - Stops: breakpoint, watchpoint, step, run to, raster, pause, program
   start, IRQ and NMI (from `Machine.Entered`), BRK (with the BRK's
   address), JAM; each with the registers, the processor port, the raster

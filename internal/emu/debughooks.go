@@ -73,6 +73,7 @@ type hooks struct {
 	singleRan   bool
 
 	curPC, curLen uint16 // the instruction being run (its fetches are no loads)
+	curNext       bool   // it makes a dummy read of the byte after it
 	instr         uint64 // instructions seen while watching
 	hitInstr      uint64 // the instruction of the last watch hit
 	hitStop       bool
@@ -147,7 +148,11 @@ func (h *hooks) exec(pc uint16) bool {
 	m := h.m
 	if h.watching {
 		h.instr++
-		h.curPC, h.curLen = pc, uint16(decoder.Len(m.Peek(pc)))
+		op := m.Peek(pc)
+		h.curPC, h.curLen = pc, uint16(decoder.Len(op))
+		// One-byte instructions and the branches also read the byte after
+		// them (a dummy read); for the others that byte is real data.
+		h.curNext = h.curLen == 1 || op&0x1F == 0x10
 	}
 	if h.startWait && pc == h.startAddr {
 		h.startWait = false
@@ -233,11 +238,26 @@ func (h *hooks) reached(g *goal, pc uint16) bool {
 		line, _ := h.m.Position()
 		prev := g.lastLine
 		g.lastLine = line
-		return prev >= 0 && prev != g.line && line == g.line
+		return prev >= 0 && linePassed(prev, line, g.line)
 	case goalLine:
 		return g.set.has(pc)
 	}
 	return false
+}
+
+// linePassed reports whether the raster went from line prev to line now
+// across or onto target (it may wrap at the end of the frame). The raster is
+// seen at instruction starts only, so a line with no instruction start on it
+// (a badline with all sprites) is caught at the next start after it, not a
+// frame later.
+func linePassed(prev, now, target int) bool {
+	switch {
+	case prev == now:
+		return false
+	case prev < now:
+		return prev < target && target <= now
+	}
+	return target > prev || target <= now
 }
 
 // hitExec handles a breakpoint, logpoint or exec watchpoint at pc.
@@ -319,7 +339,7 @@ func (h *hooks) access(addr uint16, _ byte, write bool) bool {
 		if !h.store.has(addr) {
 			return false
 		}
-	} else if !h.load.has(addr) || addr-h.curPC <= h.curLen {
+	} else if off := addr - h.curPC; !h.load.has(addr) || off < h.curLen || off == h.curLen && h.curNext {
 		// Not watched, or the instruction's own fetch: its bytes and the
 		// dummy read of the byte after them (one-byte instructions and
 		// branches read it).
@@ -415,6 +435,20 @@ func (h *hooks) halted(r c64emu.StopReason) {
 	h.publish(reason)
 }
 
+// reset is the session's onReset: the machine was reset under the debugger.
+// The stopwatch starts again and the wait for the program's start is over;
+// a held machine publishes its stop at the reset vector.
+func (h *hooks) reset() {
+	h.base = h.m.Cycles()
+	h.havePrev = false
+	h.startWait = false
+	if h.d.s.held.Load() {
+		h.publish(debugger.ReasonOther)
+		return
+	}
+	h.refresh()
+}
+
 // release lets the held machine run with a goal.
 func (h *hooks) release(g goal) {
 	h.d.setRunning()
@@ -428,6 +462,10 @@ func (h *hooks) letGo(g goal) {
 	h.lastOp = 0xEA
 	h.pend = pending{ids: h.pend.ids[:0]}
 	h.refresh()
+	// The debugger's Continue runs the machine whoever stopped it: the
+	// panel's Pause is the debugger's under a debug session, so no second
+	// flag keeps it stopped.
+	h.d.s.paused.Store(false)
 	h.d.s.held.Store(false)
 }
 
