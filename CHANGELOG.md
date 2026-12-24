@@ -56,6 +56,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Polish wording: an editor, graphics, hex or debugger tab is a "karta" now, and a code bookmark is a "zakładka" (no more "w kodzie"), so the Go menu rows differ.
 - Graphics editors: a wrapped hint in the side panel (the NUFLI note) keeps normal line spacing instead of a control-high gap.
 - Debugger Graphics tab: the setting buttons (Mode, Address, Cells, colours) have tooltips that say whether a click cycles the value or asks for one.
+- View menu: Language is a submenu (English, Polski) and the focus commands (Focus Debugger Dock, Focus Editor, Focus Notifications, Dismiss Notifications, Focus Editor Group) are in a Focus submenu; no key changes and the command palette keeps every command.
+- Debug menu: Panels and Options stay enabled without a debug session; a panel opened then shows its "needs a debug session" state with a button that starts one.
+- Debug toolbar: Apply Changes has a lightning bolt icon so it no longer looks like Restart, and the button at the right end that shows or hides the panels has a tooltip with what it does and its key.
 
 ### Fixed
 

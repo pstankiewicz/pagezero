@@ -82,7 +82,7 @@ func (s *state) toolbarItems() []dbgItem {
 		out = append(out, dbgItem{id: "stop", icon: iconStop, cmd: ide.CmdStop, label: s.tr.T("dbgbar_stop"), enabled: true, sep: true, act: do(ide.CmdStop)},
 			dbgItem{id: "restart", icon: icons.RotateCcw, cmd: ide.CmdRestartProgram, label: s.tr.T("dbgbar_restart"), enabled: s.cmdEnabled(ide.CmdRestartProgram), act: do(ide.CmdRestartProgram)})
 		if s.ctl.SessionRunning() {
-			out = append(out, dbgItem{id: "applyChanges", icon: icons.RefreshCw, cmd: ide.CmdApplyChanges, label: s.tr.T("dbgbar_apply_changes"), enabled: s.cmdEnabled(ide.CmdApplyChanges), act: do(ide.CmdApplyChanges)})
+			out = append(out, dbgItem{id: "applyChanges", icon: icons.Zap, cmd: ide.CmdApplyChanges, label: s.tr.T("dbgbar_apply_changes"), enabled: s.cmdEnabled(ide.CmdApplyChanges), act: do(ide.CmdApplyChanges)})
 		}
 	}
 	if s.gt.rec != nil {
@@ -108,7 +108,7 @@ func (s *state) runsBuiltin() bool {
 
 // dockItem is the toggle of the debug panels at the right end.
 func (s *state) dockItem() dbgItem {
-	return dbgItem{id: "dock", icon: iconDock, cmd: ide.CmdToggleDebugDock, label: s.tr.T("dbgbar_panels"), enabled: true,
+	return dbgItem{id: "dock", icon: iconDock, cmd: ide.CmdToggleDebugDock, label: s.tr.T("dbgbar_panels"), tip: s.tr.T("dbgbar_panels_tip"), enabled: true,
 		on: s.dbg != nil && !s.dbg.hidden, act: func() { s.disp.Do(ide.CmdToggleDebugDock) }}
 }
 

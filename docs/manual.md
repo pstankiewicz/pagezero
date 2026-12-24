@@ -1270,7 +1270,7 @@ views. There are seven:
   palette lightened so it reads on the blue.
 
 Pick one in `View > Appearance` (which also holds the
-C64-style fonts; the language is two items of the View menu itself), in the command palette (type "theme"), or with the Theme
+C64-style fonts; the language is the `View > Language` submenu), in the command palette (type "theme"), or with the Theme
 row of the settings dialog. In `View > Appearance` the window shows the
 theme of the row under the pointer or the arrow keys as a preview; Escape, or
 moving off the theme rows, brings back the one you had, and a click or Enter
@@ -3349,8 +3349,8 @@ The one exception is the menu bar on a Mac, which is the system's.
   Short messages (saved, refused, the cursor's help) stay in the status bar.
   Information and success notifications close after five seconds, warnings after
   eight; errors and hints stay until closed. While the pointer is over the
-  notifications or they have the keyboard, none closes. `View > Focus
-  Notifications` gives them the keyboard: Tab and the arrow keys move between
+  notifications or they have the keyboard, none closes. `View > Focus >
+  Focus Notifications` gives them the keyboard: Tab and the arrow keys move between
   their buttons, Enter presses one, Esc closes the notification. With a dialog
   open, Focus Notifications says to close the dialog first. Toasts keep clear of
   dialogs: they are drawn above an open dialog and never hide its buttons, and
@@ -3358,7 +3358,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   exception is Replace in Files, whose red `Replace` button is the default
   because the replacement can be undone and a second question for every search
   would only slow you down. The text of a toast wraps in full, however long.
-  `View > Dismiss Notifications` closes them all. The status bar leaves out a
+  `View > Focus > Dismiss Notifications` closes them all. The status bar leaves out a
   message a notification already shows.
 - **Progress.** A build and an emulator start show a turning circle at the
   left of the status bar; a Git fetch, pull, push or clone, a tool install
@@ -5334,7 +5334,10 @@ Debugging, Continue, Pause, the steps, Run to Cursor and Toggle Breakpoint)
 and groups the rest in submenus: More Stepping, Reverse, Stop
 On, Snapshots, Stopwatch and Measure, Profiler, Raster Timeline, VIC-II Frame,
 Code Coverage and Panels. Every command keeps its shortcut and its palette
-entry.
+entry. Panels and Options stay available without a debug session: a panel
+you open then says that it needs a debug session and has a button that starts
+one (the Toggle Debug Panels command hides it again). The other rows are
+greyed while no session runs, and their tooltips say why.
 
 **The debug group of the toolbar.** While a debug session is active, the
 toolbar at the top of the window (see chapter 9) shows the debug buttons in
@@ -5344,13 +5347,14 @@ hide the debug panels):
 - Continue (Pause while the program runs), Stop and Restart (Restart Program:
   it builds, then starts the program again in the same session);
 - Step Over, Step Into, Step Out and Run to Cursor;
-- Apply Changes (the same as Alt+F5; on while the program runs);
+- Apply Changes (a lightning bolt, the same as Alt+F5; on while the program runs);
 - Step Back, Step Back Over and Run Back, when the session records a timeline
   for reverse debugging (Step Back is Ctrl+Alt+I on Linux; the other two keep
   their Alt+Shift keys);
 - Computer / Drive 8, when the program can be debugged in the drive (see
   "Debugging drive code");
-- at the right end a button that shows or hides the debug panels.
+- at the right end a button that shows or hides the debug panels (its tooltip
+  gives the key).
 
 The state (running, or where it stopped) is at the left of the status bar,
 which is tinted while the session lasts. Hover a button for its command and
@@ -5437,7 +5441,7 @@ rows at a time). The dock keeps at least six rows and at most 60 % of the
 window column. The height is remembered with the session.
 
 **The dock from the keyboard.** A command that opens a panel puts the keyboard
-in it; Escape, Tab or Shift+Tab give it back to the editor, and Debug > Panels >
+in it; Escape, Tab or Shift+Tab give it back to the editor, and View > Focus >
 Focus Debugger Dock brings it back. The lists (Call Stack, History, Profile,
 Coverage, Rewind, Snapshots, Disassembly, I/O, Variables, Watch,
 Breakpoints and the VIC lines table) work the same way: Up and Down select a
@@ -7795,8 +7799,9 @@ in both.
   An edit made while PageZero runs applies as soon as you come back to the
   window (it gets the focus). Unless you started with `-lang`, which then
   keeps its language for the whole run.
-- To switch at once, use `View > Language: English` or
-  `Language: Polski` (also in the command palette). The menus and texts change
+- To switch at once, use `View > Language > English` or
+  `Language > Polski` (in the command palette they are `Language: English` and
+  `Language: Polski`). The menus and texts change
   immediately and the choice is written to `[ui] language`.
 - To choose it for one run, start the program with `-lang`:
 

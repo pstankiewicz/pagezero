@@ -15,6 +15,7 @@ arrow-right-to-line
 panel-bottom
 cpu
 hard-drive
+zap
 
 # Common controls
 chevron-right
