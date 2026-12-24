@@ -262,9 +262,12 @@ func (s *state) followTabs(abs, _ func(string) (string, bool)) {
 	moved := abs
 	for _, od := range s.docs {
 		if np, ok := moved(od.doc.Path); ok {
-			od.doc.Path = np
+			relang := od.doc.Moved(np)
 			od.relProj = nil // the project-relative name is stale
 			od.gitStale = true
+			if relang { // another extension: highlighter, language and providers follow
+				s.afterSaveAs(od)
+			}
 		}
 	}
 	for _, t := range s.gfx.tabs {

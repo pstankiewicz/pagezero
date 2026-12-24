@@ -9,6 +9,7 @@ import (
 	"gioui.org/io/key"
 
 	"pagezero/internal/ide"
+	"pagezero/internal/lang"
 	"pagezero/internal/localhist"
 	"pagezero/internal/search"
 )
@@ -165,4 +166,31 @@ func TestReplaceInFilesPairsOpenDocsWithoutTheDisk(t *testing.T) {
 		t.Fatalf("buffer %q", got)
 	}
 	h.s.stopFiles()
+}
+
+// Renaming an open file to another extension switches its language at once:
+// the highlighter, the editor's language and the providers follow.
+func TestRenameOpenFileSwitchesLanguage(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.asm": "\tnop\n", "notes.txt": "start\tlda #1\n"}, "main.asm")
+	root := h.s.ws.Project.Root
+	from, to := filepath.Join(root, "notes.txt"), filepath.Join(root, "notes.asm")
+	h.s.openFileLine("notes.txt", 1, 0)
+	h.frame()
+	od := h.s.docs[len(h.s.docs)-1]
+	if od.doc.Path != from || od.doc.HL != nil {
+		t.Fatalf("opened %q, HL %v", od.doc.Path, od.doc.HL)
+	}
+	must(t, os.Rename(from, to))
+	h.s.renamePath(from, to)
+	h.frame()
+	if od.doc.Lang.Name != lang.ForPath(to).Name || od.doc.HL == nil || od.ed.HL != od.doc.HL {
+		t.Fatalf("language %q, HL %v / %v", od.doc.Lang.Name, od.doc.HL, od.ed.HL)
+	}
+	// And back: plain text again, no highlighter left behind.
+	must(t, os.Rename(to, from))
+	h.s.renamePath(to, from)
+	h.frame()
+	if od.doc.Lang.Name != lang.ForPath(from).Name || od.doc.HL != nil || od.ed.HL != nil {
+		t.Fatalf("back: language %q, HL %v / %v", od.doc.Lang.Name, od.doc.HL, od.ed.HL)
+	}
 }
