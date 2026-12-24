@@ -46,6 +46,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Git panel: with a detached HEAD, Merge and Rebase say that no branch is checked out; New branch and New tag trim the typed name; Delete branch is greyed while the panel is not ready.
 - Graphics editors: a failed live write to VICE shows a sentence in the UI language (no raw `ide:` or `binmon:` text). Tools install errors (hash mismatch, unsafe archive, a folder PageZero did not make, no curl) are translated, and the install question names the tool, not a settings key.
 - Text monitor: a drive memory dump whose ASCII column ends in text like `(C:$1234)` is no longer taken as the prompt. A multi-response call of the VICE monitor is capped at 64 MiB in total. Profiler CSV export also guards a field that starts with a tab or CR.
+- Code coverage: `build/coverage.info` is no longer written through a link that leads out of the project, and a write error is shown in words.
+- Music: a sidreloc or tracker export that ends after another project was opened only shows a note. Both can be cancelled (Cancel button, Escape in the panel) and stop with the project. Their failure reasons are translated.
+- Hardware: a timeout, a wrong device on the TeensyROM port, an unknown storage and a port that is not serial show translated messages. TeensyROM names that differ (case, spaces, accents) no longer share a card path; such names get a short hash.
+- A reused emulator that ends during a Run shows Exited, not Running. The Insert Include toast of a graphics export goes only into its own document. The MEGA65 network warning is documented as once per IDE run.
 
 ## [1.8.0] - 2026-12-24
 
