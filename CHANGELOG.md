@@ -28,6 +28,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- The status text for a disabled command (palette and menus) comes from one translatable template instead of joined pieces.
 - The session (open tabs, layout, bookmarks, breakpoints) is saved as compact JSON and never larger than the program reads back: the oldest projects' entries go first. A session file that cannot be read is kept as `session-damaged.json` and the window says so.
 - Encyclopedia: closing it, or running the next step, no longer deletes the temporary folder of a step that is still building or starting VICE; the folder is removed once that run has ended, and at exit.
 - After a crash, the next start says that PageZero closed unexpectedly, with Open crash.log. Each running copy has its own crash file, merged into `crash.log` at the next start, so a clean exit of one copy no longer deletes the crash output of another.

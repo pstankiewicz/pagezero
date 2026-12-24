@@ -674,7 +674,7 @@ func isHexDigits(t string) bool {
 // text of the status line after a click on its greyed menu row.
 func (s *state) disabledText(c ide.Command) string {
 	if r := s.cmdDisabledReason(c); r != "" {
-		return s.cmdTitle(c) + ": " + r
+		return s.tr.TF("cmd_disabled", map[string]any{"Title": s.cmdTitle(c), "Reason": r})
 	}
 	return s.cmdTitle(c)
 }

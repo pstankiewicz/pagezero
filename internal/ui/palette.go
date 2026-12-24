@@ -249,7 +249,7 @@ func (s *state) paletteRun(i int) {
 	it := p.items[i]
 	if !it.enabled {
 		if it.reason != "" {
-			s.status = it.title + ": " + it.reason
+			s.status = s.tr.TF("cmd_disabled", map[string]any{"Title": it.title, "Reason": it.reason})
 		}
 		return
 	}
