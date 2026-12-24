@@ -703,7 +703,7 @@ func (s *state) add(d *document.Document) *openDoc {
 	s.histTrack(od)
 	s.extTrack(od)
 	d.Buf.SetOnTrim(func() { s.status = s.tr.T("status_undo_trimmed") })
-	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e); s.shiftBookmarks(od, e) })
+	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftMarkers(od, e) })
 	s.docs = append(s.docs, od)
 	return od
 }

@@ -59,6 +59,8 @@ type Buffer struct {
 	batchOpen  bool
 	now        func() time.Time
 	readOnly   bool
+	stashing   bool    // the edit listeners are running: Stash takes stashes
+	stashes    []Stash // what they stashed
 }
 
 // EOL is a line-ending style.
@@ -341,6 +343,14 @@ type Edit struct {
 	// untouched and only moves. LineStart and WholeLines never both hold.
 	WholeLines bool
 
+	// Moved says the change only moved lines (see [Buffer.MoveLines]): the
+	// MoveN lines that began at line MoveFrom now begin at line MoveTo, and
+	// the lines they went past moved the other way. Line, Removed and
+	// Inserted describe the rewritten lines for listeners that do not look at
+	// Moved. [Edit.MovedLine] maps a line.
+	Moved                   bool
+	MoveFrom, MoveN, MoveTo int
+
 	// Start, Deleted and Added describe the change in bytes: the Deleted
 	// bytes at offset Start were replaced by Added bytes. Other views of
 	// the buffer use them to keep their carets in place.
@@ -386,8 +396,9 @@ func (b *Buffer) addListener(f func(Edit), all bool) func() {
 	}
 }
 
-// replace replaces [start, end) with text without touching undo history.
-func (b *Buffer) replace(start, end int, text []byte) {
+// replace replaces [start, end) with text without touching undo history. mv
+// is the line move it makes, if any. It returns what the listeners stashed.
+func (b *Buffer) replace(start, end int, text []byte, mv lineMove) []Stash {
 	var ed Edit
 	notify := (b.onEdit != nil || len(b.listeners) > 0) && (end > start || len(text) > 0)
 	if notify {
@@ -403,6 +414,9 @@ func (b *Buffer) replace(start, end int, text []byte) {
 		// the line after them keeps its identity.
 		ed.WholeLines = ed.Col == 0 && ed.Removed > 0 && removed[len(removed)-1] == '\n' &&
 			(len(text) == 0 || text[len(text)-1] == '\n')
+		if mv.n > 0 {
+			ed.Moved, ed.MoveFrom, ed.MoveN, ed.MoveTo = true, mv.from, mv.n, mv.to
+		}
 	}
 	b.remove(start, end)
 	b.insert(start, text)
@@ -410,17 +424,21 @@ func (b *Buffer) replace(start, end int, text []byte) {
 	if len(b.pieces) > maxPieces || len(b.add) > 2*b.size+addSlack {
 		b.compact()
 	}
-	if notify {
-		lines := ed.Removed > 0 || ed.Inserted > 0
-		if lines && b.onEdit != nil {
-			b.onEdit(ed)
-		}
-		for _, l := range b.listeners {
-			if lines || l.all {
-				l.f(ed)
-			}
+	if !notify {
+		return nil
+	}
+	b.stashing, b.stashes = true, nil
+	lines := ed.Removed > 0 || ed.Inserted > 0
+	if lines && b.onEdit != nil {
+		b.onEdit(ed)
+	}
+	for _, l := range b.listeners {
+		if lines || l.all {
+			l.f(ed)
 		}
 	}
+	b.stashing = false
+	return b.takeStashes()
 }
 
 func (b *Buffer) remove(start, end int) {

@@ -4007,7 +4007,11 @@ the mode is off, nothing of it is loaded.
   - Macros `q` and `@`, marks `m`, `'` and `` ` `` (capital letters across
     files), the jump list (`Ctrl-O`, `Ctrl-I`), the change list (`g;`, `g,`).
   - `u`, `Ctrl-R` and `U` use the editor's undo, so a change made in Vim mode
-    and one made with the mouse are in the same history.
+    and one made with the mouse are in the same history. Undo also brings
+    back the bookmarks, breakpoints and folds of the lines it restores.
+  - `:m` moves the lines as one undo step, and their bookmarks, breakpoints
+    and folds go with them. A fold that the move splits opens; Undo brings
+    it back.
 - **Search and substitute:**
   - `/`, `?`, `n`, `N`, `*` and `#` with search offsets, history,
     incremental search and highlighting.
@@ -4618,8 +4622,12 @@ how to add one and names the key.
 
 **Moving with the text.** A bookmark follows its line when lines are inserted
 or deleted above it, as breakpoints do. When an edit deletes the line, the
-bookmark goes and the status line says so. Undoing the deletion does not bring
-it back. When
+bookmark goes and the status line says so. Undo of that edit (also of a
+multi-place edit, a reload from disk and Vim `dd`) puts it back on its line
+with its name, and Redo takes it away again; breakpoints (with their
+condition, counts, log message and enabled state) and folds come back the
+same way. Lines moved with Vim's `:m` take their bookmarks, breakpoints and
+folds along, and Undo moves them back. When
 the file is renamed or moved in the explorer, its bookmarks go with it.
 
 **Kept per project.** The bookmarks of a project are saved in PageZero's

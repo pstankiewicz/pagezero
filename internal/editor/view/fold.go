@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"sort"
 	"strconv"
+	"weak"
 
 	"gioui.org/f32"
 	"gioui.org/layout"
@@ -499,11 +500,27 @@ func (e *Editor) SetFoldedLines(lines []int) {
 }
 
 // shiftFolds moves the folds with an edit, or drops those the edit reaches.
-// A fold made by hand grows and shrinks with edits in its hidden lines.
+// A fold made by hand grows and shrinks with edits in its hidden lines. The
+// dropped folds go into the edit's undo step (see buffer.Stash), so Undo
+// brings them back.
 func (e *Editor) shiftFolds(ed buffer.Edit) {
 	if len(e.folds.regions) == 0 && len(e.folds.manual) == 0 || ed.Removed == 0 && ed.Inserted == 0 {
 		return
 	}
+	var st foldStash
+	if ed.Moved {
+		e.moveFolds(ed, &st)
+	} else {
+		e.shiftFoldsBy(ed, &st)
+	}
+	e.invalidateFolds()
+	if len(st.regions) > 0 || len(st.manual) > 0 {
+		st.ed, st.buf = weak.Make(e), e.Buf
+		e.Buf.Stash(&st)
+	}
+}
+
+func (e *Editor) shiftFoldsBy(ed buffer.Edit, st *foldStash) {
 	L, R := ed.Line, ed.Removed
 	delta := ed.Inserted - R
 	// below says a line is after the edit and only moves with it. When the
@@ -522,6 +539,7 @@ func (e *Editor) shiftFolds(ed buffer.Edit) {
 			r.Start += delta
 			r.End += delta
 		default: // the edit is in the header or the hidden lines
+			st.regions = append(st.regions, r)
 			continue
 		}
 		keep = append(keep, r)
@@ -537,13 +555,76 @@ func (e *Editor) shiftFolds(ed buffer.Edit) {
 		case r.Start < L && last <= r.End && r.End+delta > r.Start:
 			r.End += delta // the edit is in the body: the fold grows or shrinks
 		default:
+			st.manual = append(st.manual, r)
 			continue
 		}
 		keep = append(keep, r)
 	}
 	e.folds.manual = keep
-	e.invalidateFolds()
 }
+
+// moveFolds takes the folds along with lines that moved (Move Line Up or
+// Down, Vim's :m). A fold whose lines no longer stay together (one part
+// moved, the other did not) is dropped.
+func (e *Editor) moveFolds(ed buffer.Edit, st *foldStash) {
+	keep := e.folds.regions[:0]
+	for _, r := range e.folds.regions {
+		s, t, ok := ed.MovedRange(r.Start, r.End)
+		if !ok {
+			st.regions = append(st.regions, r)
+			continue
+		}
+		r.Start, r.End = s, t
+		keep = append(keep, r)
+	}
+	sort.Slice(keep, func(i, j int) bool { return keep[i].Start < keep[j].Start })
+	e.folds.regions = keep
+	keep = e.folds.manual[:0]
+	for _, r := range e.folds.manual {
+		s, t, ok := ed.MovedRange(r.Start, r.End)
+		if !ok {
+			st.manual = append(st.manual, r)
+			continue
+		}
+		r.Start, r.End = s, t
+		keep = append(keep, r)
+	}
+	e.folds.manual = keep
+}
+
+// foldStash is the folds an edit dropped, with their lines before it: the
+// collapsed ones and those made by hand. The editor is held weakly, so a
+// closed view is not kept alive by the undo history of its buffer.
+type foldStash struct {
+	ed              weak.Pointer[Editor]
+	buf             *buffer.Buffer // the buffer whose history holds the stash
+	regions, manual []fold.Region
+}
+
+// Restore puts the folds back: a fold made by hand where there is none with
+// the same header, and the collapsed state where the line is not collapsed.
+func (st *foldStash) Restore() {
+	e := st.ed.Value()
+	if e == nil || e.unlisten == nil || e.Buf != st.buf {
+		return
+	}
+	last := e.Buf.Lines() - 1
+	for _, r := range st.manual {
+		if _, ok := e.manualAt(r.Start); !ok && r.Start < r.End && r.End <= last && len(e.folds.manual) < maxManualFolds {
+			e.folds.manual = append(e.folds.manual, r)
+		}
+	}
+	for _, r := range st.regions {
+		if _, ok := e.foldIndex(r.Start); !ok && r.Start < r.End && r.End <= last {
+			e.addFold(r)
+		}
+	}
+	e.invalidateFolds()
+	e.mm.dirty = true
+}
+
+// Size is about what the stash holds, for the undo size limit.
+func (st *foldStash) Size() int { return 48 + 24*(len(st.regions)+len(st.manual)) }
 
 // foldW is the width of the fold marker column.
 func (e *Editor) foldColW() int { return e.lineH * 7 / 10 }
