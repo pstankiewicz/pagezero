@@ -138,3 +138,31 @@ func TestFindInFilesSearchesUnsavedText(t *testing.T) {
 	}
 	h.s.stopFiles()
 }
+
+// The results know their open documents from the search: pairing them for a
+// replacement looks at no file (the file of the tab may even be gone).
+func TestReplaceInFilesPairsOpenDocsWithoutTheDisk(t *testing.T) {
+	h := findHarness(t, map[string]string{"lib/u.asm": "\tjsr start\n"})
+	root := h.s.exp.rootPath()
+	h.s.openFind(true, true)
+	h.frame()
+	h.frame()
+	fb := &h.s.fb
+	fb.find.SetText("start")
+	fb.rep.SetText("go")
+	h.press(key.NameReturn, 0)
+	h.waitFor("the search", func() bool { return fb.ff.run != nil && fb.ff.st.Done })
+	docOf := h.s.ffDocs()
+	for _, fr := range fb.ff.files {
+		if got := docOf(fr); (got != nil) != (fr.Rel == "main.asm") || got != nil && got != h.s.docs[0] {
+			t.Fatalf("%s paired with %v", fr.Rel, got)
+		}
+	}
+	must(t, os.Remove(filepath.Join(root, "main.asm")))
+	h.s.replaceInFiles()
+	h.waitFor("the replacement", func() bool { return strings.HasPrefix(h.s.status, "Replaced") })
+	if got := string(h.s.doc.Buf.Bytes()); strings.Contains(got, "start") || !strings.Contains(got, "go") {
+		t.Fatalf("buffer %q", got)
+	}
+	h.s.stopFiles()
+}

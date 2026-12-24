@@ -47,6 +47,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Editor: deleting whole lines (Vim `dd`, a selected full line and Delete) moved their bookmark, breakpoint and fold onto the next line and dropped that line's own (a breakpoint's condition and log too). The marks of the deleted lines now go with them and the next line keeps its own. Undo brings the text back, not the marks.
 - Editor: Rename Symbol, a reload after an outside change (git checkout, a formatter) and a local history restore replaced everything from the first to the last change as one edit, dropping the bookmarks, breakpoints and folds on the unchanged lines between. Each changed run of lines is now its own edit in one undo step.
 - Find and Replace in Files read only the saved files: unsaved text in an open tab was not found or replaced, the counts were the disk's, and a click on a hit in an edited tab landed on the wrong line. Open files with unsaved changes are now searched and replaced in the editor's text.
+- Replace in Files no longer looks up every open tab's file on disk for each result file on the window's thread, which could freeze it for seconds with many tabs on a slow or network disk.
 
 ## [1.8.0] - 2026-12-24
 

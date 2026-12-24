@@ -15,6 +15,7 @@ import (
 	"gioui.org/op/clip"
 
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/ide"
 	"pagezero/internal/search"
 )
 
@@ -141,7 +142,8 @@ func (s *state) startFiles() {
 	f.root, f.m, f.rtext = root, b.m, b.rtext
 	f.files, f.st, f.rows, f.sel, f.top, f.seq = nil, search.Stats{}, nil, 0, 0, -1
 	// The open documents go with the search: those with unsaved edits are
-	// searched in their text, and each result names its document.
+	// searched in their text, and each result names its document, so that
+	// nothing on this thread looks at the disk to pair them later.
 	f.open, f.openPath = f.open[:0], f.openPath[:0]
 	var open []search.OpenDoc
 	for _, od := range s.docs {
@@ -156,6 +158,29 @@ func (s *state) startFiles() {
 		f.open, f.openPath = append(f.open, od), append(f.openPath, od.doc.Path)
 	}
 	f.run = search.Start(b.m, search.FilesOptions{Root: root, Skip: s.exp.dimDirs, Template: tpl, Globs: globs, Open: open}, s.wake)
+}
+
+// ffDocs returns the lookup of the open document of a result file: the one
+// the search paired it with while it is still open at the same path, else one
+// opened since at the same path. It touches no disk; build it once per action.
+func (s *state) ffDocs() func(fr search.FileResult) *openDoc {
+	f := &s.fb.ff
+	live := make(map[*openDoc]bool, len(s.docs))
+	byKey := make(map[string]*openDoc, len(s.docs))
+	for _, od := range s.docs {
+		live[od] = true
+		if od.doc.Path != "" {
+			byKey[ide.PathKey(od.doc.Path)] = od
+		}
+	}
+	return func(fr search.FileResult) *openDoc {
+		if i := fr.Doc - 1; i >= 0 && i < len(f.open) {
+			if od := f.open[i]; live[od] && od.doc.Path == f.openPath[i] {
+				return od
+			}
+		}
+		return byKey[ide.PathKey(fr.Path)]
+	}
 }
 
 func (s *state) stopFiles() {
@@ -462,8 +487,9 @@ func (s *state) askReplaceInFiles() {
 		return
 	}
 	open := 0
+	docOf := s.ffDocs()
 	for _, fr := range f.files {
-		if s.docByPath(fr.Path) != nil {
+		if docOf(fr) != nil {
 			open++
 		}
 	}
@@ -499,8 +525,9 @@ func (s *state) replaceInFiles() {
 	f.pending, f.pendingF = 0, 0
 	u := s.beginBulk("all", f.root, false)
 	var disk []string
+	docOf := s.ffDocs()
 	for _, fr := range f.files {
-		if od := s.docByPath(fr.Path); od != nil {
+		if od := docOf(fr); od != nil {
 			od.ed.ClearFindScope()
 			if n := od.ed.ReplaceAll(tpl); n > 0 {
 				f.pending += n
@@ -579,7 +606,7 @@ func (s *state) replaceHit(r ffRow) {
 	u := s.beginBulk("matches", f.root, true)
 	n := 0 // length of the replacement
 	var err error
-	if od := s.docByPath(fr.Path); od != nil {
+	if od := s.ffDocs()(fr); od != nil {
 		n, err = replaceHitInDoc(od, tpl, h.Start, h.End)
 		if err == nil {
 			u.addDoc(od)
@@ -637,7 +664,7 @@ func (s *state) replaceFileHits(r ffRow) {
 	u := s.beginBulk("matches", f.root, true)
 	n := 0
 	readOnly := false
-	if od := s.docByPath(fr.Path); od != nil {
+	if od := s.ffDocs()(fr); od != nil {
 		od.ed.ClearFindScope()
 		if n = od.ed.ReplaceAll(tpl); n > 0 {
 			u.addDoc(od)
