@@ -1726,6 +1726,7 @@ prof_prior = "z ostatniej sesji debugowania"
 prof_stale = "ze starszej kompilacji: kod się przesunął, mapa ciepła wyłączona"
 tl_prior = "z ostatniej sesji debugowania"
 tl_stale = "ze starszej wersji programu: kod się przesunął, numery linii mogą być błędne"
+dbg_idle = "Brak sesji debugowania. Uruchom ją ({key:debug}), aby wypełnić te panele."
 dbg_retained = "Brak sesji debugowania. Ostatnie wyniki profilera zostają tutaj do wyczyszczenia."
 
 # Karta Linie VIC

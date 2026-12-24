@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image/color"
+	"strings"
 	"time"
 
 	"gioui.org/io/key"
@@ -410,5 +411,22 @@ func TestCommandsExpandCollapsedPanels(t *testing.T) {
 	s.runCommand(ide.CmdViewBookmarks)
 	if s.capst.collapsed["results"] {
 		t.Error("Bookmarks left the result area collapsed")
+	}
+}
+
+// A dock opened by a panel command without a session says so; it does not
+// claim kept profiler results.
+func TestIdleDockFooterHasNoRetainedText(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := bmProject(t, lang)
+		s := h.s
+		s.runCommand(ide.CmdPanelWatch)
+		if s.dbg == nil || !s.dbg.idle {
+			t.Fatalf("%s: no idle dock", lang)
+		}
+		got := s.dbgMessage()
+		if got == s.tr.T("dbg_retained") || got == "" || strings.Contains(got, "{key:") {
+			t.Errorf("%s: footer %q", lang, got)
+		}
 	}
 }
