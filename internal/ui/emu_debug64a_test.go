@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"gioui.org/io/key"
+
 	"pagezero/internal/c64emu"
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
@@ -103,5 +105,61 @@ func TestBuiltinDebugPanelPauseResetAndRun(t *testing.T) {
 	})
 	if pc := s.dbgStatus.Stop.PC; pc >= 0x1000 && pc < 0x1010 {
 		t.Fatalf("the stop is still in the program: $%04x", pc)
+	}
+}
+
+// R64A-B3: a C64 key released while an IDE modifier (Cmd, Ctrl, Alt) is down
+// is released; through the real router with the screen focused. The window
+// losing the focus releases every key too.
+func TestEmuKeyReleasedWithIDEModifier(t *testing.T) {
+	for _, mod := range []key.Modifiers{key.ModCommand, key.ModCtrl, key.ModAlt, key.ModCtrl | key.ModAlt, key.ModSuper} {
+		h := ringHarness(t)
+		s, u := h.s, &h.s.emu
+		u.visible = true
+		u.pane.focusReq = true
+		s.focus = false
+		for range 4 {
+			h.frame()
+		}
+		if !h.router.Source().Focused(&u.tag) {
+			t.Fatal("the screen did not get the keyboard")
+		}
+		h.press("A", 0)
+		if u.count[1][2] != 1 {
+			t.Fatalf("A did not reach the C64: %v", u.count)
+		}
+		h.router.Queue(key.Event{Name: "A", Modifiers: mod, State: key.Release})
+		h.frame()
+		h.frame()
+		if len(u.held) != 0 || u.count[1][2] != 0 {
+			t.Errorf("A released with %v stays down: held %v count %d", mod, u.held, u.count[1][2])
+		}
+	}
+}
+
+func TestEmuJoystickReleasedWithIDEModifier(t *testing.T) {
+	h := ringHarness(t)
+	s, u := h.s, &h.s.emu
+	u.visible = true
+	u.pane.focusReq = true
+	u.joyPort = 2
+	s.focus = false
+	for range 4 {
+		h.frame()
+	}
+	var name key.Name
+	for n := range emuJoyKeys {
+		name = n
+		break
+	}
+	h.press(name, 0)
+	if u.joy == 0 {
+		t.Fatalf("%s did not move the joystick", name)
+	}
+	h.router.Queue(key.Event{Name: name, Modifiers: key.ModCommand | key.ModCtrl, State: key.Release})
+	h.frame()
+	h.frame()
+	if u.joy != 0 {
+		t.Fatalf("the joystick stays at %02x", u.joy)
 	}
 }

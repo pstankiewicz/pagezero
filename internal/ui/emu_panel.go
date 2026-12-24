@@ -988,7 +988,7 @@ func (s *state) emuKey(e key.Event) bool {
 	if !ok {
 		return false
 	}
-	if emuAltGr(e.Modifiers) {
+	if emuAltGr(e.Modifiers) && e.State == key.Press {
 		return true // AltGr is no C= (see emuAltGr); its text is typed
 	}
 	if s.emuSymbolic() {
@@ -1130,8 +1130,25 @@ func (s *state) emuFilters() []event.Filter {
 	}
 	fs = append(fs, key.Filter{Focus: &u.tag, Name: emuRestore, Optional: emuKeyMods},
 		key.Filter{Focus: &u.tag, Name: emuLeave, Optional: emuKeyMods})
+	// A key that is down is released whatever modifiers are down by then
+	// (Cmd or Ctrl pressed for an IDE key before the C64 key is let go);
+	// the window only gets new presses with those modifiers.
+	for n := range u.held {
+		fs = append(fs, key.Filter{Focus: &u.tag, Name: n, Optional: emuAnyMods})
+	}
+	if u.joyPort != 0 && u.joy != 0 {
+		for n, bit := range emuJoyKeys {
+			if u.joy&bit != 0 {
+				fs = append(fs, key.Filter{Focus: &u.tag, Name: n, Optional: emuAnyMods})
+			}
+		}
+	}
 	return fs
 }
+
+// emuAnyMods are all the modifiers: the release of a held key comes with
+// any of them.
+const emuAnyMods = key.ModShift | key.ModCtrl | key.ModAlt | key.ModCommand | key.ModSuper
 
 func (s *state) emuHandle(gtx layout.Context) {
 	u := &s.emu
