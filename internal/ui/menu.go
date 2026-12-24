@@ -216,7 +216,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdDebugSwitchTarget, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
 		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdCoverageStart,
 		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame, ide.CmdCaptureFrame,
-		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList, ide.CmdUndoLastStep, ide.CmdInlineValues:
+		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList, ide.CmdUndoLastStep:
 		return gate(session, whySession)
 	case ide.CmdRecordCapture:
 		key, _ := s.animWhy()
@@ -225,6 +225,8 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(s.anim.running, whyGeneric)
 	case ide.CmdLivePreview, ide.CmdApplyOnSave:
 		return gate(s.cfg != nil, whyGeneric)
+	case ide.CmdInlineValues:
+		return true, "" // a setting: it works without a session too
 	case ide.CmdRestartProgram:
 		return gate(hasProject, whyProject)
 	case ide.CmdSnapshotRename, ide.CmdSnapshotNote, ide.CmdSnapshotDelete:
@@ -249,9 +251,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	case ide.CmdToggleBreakpoint, ide.CmdGfxEditAtCaret:
 		return gate(code && s.gfx.imp == nil, whyFile)
 	case ide.CmdToggleDebugDock:
-		return gate(session, whySession)
+		return gate(session || s.dbg != nil, whySession) // an idle dock can be hidden
 	case ide.CmdPanelGroup1, ide.CmdPanelGroup2, ide.CmdPanelGroup3, ide.CmdPanelGroup4, ide.CmdPanelGroup5:
-		return gate(s.dbg != nil, whyGeneric)
+		return gate(true, whyGeneric) // opens the dock, with its empty state when no session runs
 	case ide.CmdPanelVariables, ide.CmdPanelRegs, ide.CmdPanelStack, ide.CmdPanelDisasm, ide.CmdPanelLocals, ide.CmdPanelVars, ide.CmdPanelWatch,
 		ide.CmdPanelMemory, ide.CmdPanelScreen, ide.CmdPanelGfx, ide.CmdPanelHeat, ide.CmdPanelIO, ide.CmdPanelSID, ide.CmdPanelVIC,
 		ide.CmdPanelProfile, ide.CmdPanelTimeline, ide.CmdPanelCoverage, ide.CmdPanelHistory, ide.CmdPanelRewind,
@@ -502,18 +504,23 @@ func (s *state) initMenu() {
 			subm := func(label string, cs ...ide.Command) []menuItem {
 				return []menuItem{{label: label, sub: func() []menuItem { return cmds(cs...) }}}
 			}
-			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar, ide.CmdFocusDock, ide.CmdFocusEditor), sepItem,
+			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar), sepItem,
 				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdViewBookmarks, ide.CmdViewVarsMap, ide.CmdViewFlow, ide.CmdFlowRefresh, ide.CmdViewScratchpad, ide.CmdEmuToggle, ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols, ide.CmdToggleHelp),
 				subm(s.tr.T("menu_view_split"), ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup),
 				subm(s.tr.T("menu_view_editor"), ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewFoldComments, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewStickyScroll, ide.CmdViewBreadcrumbs),
-				cmds(ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
-				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems}}, cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
+				sepItem,
+				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems},
+					{label: s.tr.T("menu_view_language"), sub: func() []menuItem { return cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl) }},
+					{label: s.tr.T("menu_view_focus"), sub: func() []menuItem {
+						return join(cmds(ide.CmdFocusDock, ide.CmdFocusEditor, ide.CmdNotifyFocus, ide.CmdNotifyDismiss), sepItem,
+							[]menuItem{{label: s.tr.T("menu_focus_group"), sub: func() []menuItem {
+								return cmds(ide.CmdViewGroup1, ide.CmdViewGroup2, ide.CmdViewGroup3, ide.CmdViewGroup4)
+							}}})
+					}}}, sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard, ide.CmdSIDAddToProject)
 				}}}, sepItem,
-				[]menuItem{{label: s.tr.T("menu_focus_group"), sub: func() []menuItem {
-					return cmds(ide.CmdViewGroup1, ide.CmdViewGroup2, ide.CmdViewGroup3, ide.CmdViewGroup4)
-				}}}, sepItem, cmds(ide.CmdViewMenu))
+				cmds(ide.CmdViewMenu))
 		}},
 		{s.tr.T("menu_go"), func() []menuItem {
 			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoSymbol, ide.CmdGoLine, ide.CmdGoAddress, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdGoRefNext, ide.CmdGoRefPrev, ide.CmdGoNextBookmark, ide.CmdGoPrevBookmark, ide.CmdGoBreadcrumbs), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev, ide.CmdTabOrderNext, ide.CmdTabOrderPrev), sepItem,
@@ -747,6 +754,13 @@ func (s *state) itemTitle(it menuItem) string {
 		if it.cmd == c {
 			return s.tr.TF("menu_panel_group", map[string]any{"Name": s.groupName(dockGroup(i))})
 		}
+	}
+	// The Language submenu names the languages themselves.
+	switch it.cmd {
+	case ide.CmdViewLanguageEn:
+		return s.tr.T("menu_lang_en")
+	case ide.CmdViewLanguagePl:
+		return s.tr.T("menu_lang_pl")
 	}
 	if it.cmd != "" {
 		if title, ok := s.helpMenuTitle(it.cmd); ok {
