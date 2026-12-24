@@ -3,9 +3,15 @@ package ui
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"strings"
 	"sync/atomic"
+	"time"
 
+	"pagezero/internal/crashlog"
 	"pagezero/internal/ide"
 	"pagezero/internal/portable"
 	"pagezero/internal/problems"
@@ -25,17 +31,39 @@ type packState struct {
 }
 
 // bg runs work in a goroutine; the function it returns runs on the UI
-// goroutine at the next frame.
-func (s *state) bg(work func() func()) {
+// goroutine at the next frame. A panic in work is logged with its stack in
+// crash.log and said in a message that names the job (R65E-P2); the job is
+// named after the function that called bg.
+func (s *state) bg(work func() func()) { s.bgNamed(bgCallerName(2), work, nil) }
+
+// bgOnPanic is bg with onPanic, which runs on the UI goroutine after a panic
+// in work, so the caller can leave a waiting state.
+func (s *state) bgOnPanic(work func() func(), onPanic func()) {
+	s.bgNamed(bgCallerName(2), work, onPanic)
+}
+
+// bgNamed is bg for the job named job (see bgJobLabel).
+func (s *state) bgNamed(job string, work func() func(), onPanic func()) {
 	if s.pk.ch == nil {
 		s.pk.ch = make(chan func(), 8)
 	}
 	ch, wake := s.pk.ch, s.wake
+	dir := ""
+	if s.cfg != nil {
+		dir = s.cfg.Dir
+	}
 	s.pk.jobs.Add(1)
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
-				ch <- func() { s.status = s.tr.T("status_pack_failed") }
+				rec := fmt.Sprintf("%s: background job %s panicked: %s\n%s\n", time.Now().Format(time.RFC3339), job, capText(fmt.Sprint(r), 300), debug.Stack())
+				logged := crashlog.Append(dir, rec) == nil
+				ch <- func() {
+					s.bgPanicked(job, logged, dir)
+					if onPanic != nil {
+						onPanic()
+					}
+				}
 				if wake != nil {
 					wake()
 				}
@@ -47,6 +75,105 @@ func (s *state) bg(work func() func()) {
 			wake()
 		}
 	}()
+}
+
+// bgFailedToast is the key of the message about a failed background job.
+const bgFailedToast = "bg-failed"
+
+// bgPanicked says that the job failed, with an action that opens crash.log
+// when the stack went there.
+func (s *state) bgPanicked(job string, logged bool, dir string) {
+	n := notice{kind: toastError, key: bgFailedToast, sticky: true}
+	label := s.bgJobLabel(job)
+	if logged {
+		n.text = s.tr.TF("bg_failed", map[string]any{"Job": label})
+		path := filepath.Join(dir, crashlog.Name)
+		n.acts = []toastAct{{label: s.tr.T("crash_open_log"), primary: true, act: func() { s.openPath(path) }}}
+	} else {
+		n.text = s.tr.TF("bg_failed_nolog", map[string]any{"Job": label})
+	}
+	s.notify(n)
+}
+
+// bgCallerName is the name of the function skip frames up (see bgJobName).
+func bgCallerName(skip int) string {
+	pc, _, _, ok := runtime.Caller(skip)
+	if !ok {
+		return ""
+	}
+	f := runtime.FuncForPC(pc)
+	if f == nil {
+		return ""
+	}
+	return bgJobName(f.Name())
+}
+
+// bgJobName takes the method or function name out of a full Go name
+// ("pagezero/internal/ui.(*state).settingsReload.func1" is
+// "settingsReload").
+func bgJobName(full string) string {
+	if i := strings.LastIndexByte(full, '/'); i >= 0 {
+		full = full[i+1:]
+	}
+	if i := strings.Index(full, ")."); i >= 0 {
+		full = full[i+2:]
+	} else if i := strings.IndexByte(full, '.'); i >= 0 {
+		full = full[i+1:]
+	}
+	if i := strings.IndexByte(full, '.'); i >= 0 {
+		full = full[:i]
+	}
+	return full
+}
+
+// bgJobLabel is the translated name of a job, by the function that starts
+// it (see bgJobName).
+func (s *state) bgJobLabel(job string) string {
+	switch job {
+	case "startAnimCapture":
+		return s.tr.T("job_capture")
+	case "runAsmTestsOf", "runGameTests", "startRecording":
+		return s.tr.T("job_tests")
+	case "memCommitNow":
+		return s.tr.T("job_memory")
+	case "setDebugTarget", "offerTrueDrive":
+		return s.tr.T("job_drive")
+	case "extStamp", "extCheck":
+		return s.tr.T("job_disk")
+	case "flowReload":
+		return s.tr.T("job_flow")
+	case "doImportForeign", "doImport":
+		return s.tr.T("job_import")
+	case "doExport":
+		return s.tr.T("job_export")
+	case "languageRecheck":
+		return s.tr.T("job_language")
+	case "histVersionBytes", "histMove":
+		return s.tr.T("job_history")
+	case "macroPersist":
+		return s.tr.T("job_macro")
+	case "trackerUnset", "musicTracker", "musicOnFocus":
+		return s.tr.T("job_music")
+	case "comparePackers":
+		return s.tr.T("job_packers")
+	case "portCheck":
+		return s.tr.T("job_portable")
+	case "scratchRun":
+		return s.tr.T("job_scratch")
+	case "settingsReload", "settingsOpenFile", "saveSetting":
+		return s.tr.T("job_settings")
+	case "tomlFollow", "sideFilesFollow":
+		return s.tr.T("job_follow")
+	case "trustRecheck":
+		return s.tr.T("job_trust")
+	case "varsReload":
+		return s.tr.T("job_vars")
+	case "xrayReload":
+		return s.tr.T("job_xray")
+	case "xtUsePath":
+		return s.tr.T("job_tools")
+	}
+	return s.tr.T("job_other")
 }
 
 // pollPack runs what the background jobs have finished.
@@ -360,4 +487,14 @@ func (s *state) portMessage(key, arg string) (string, bool) {
 		return s.tr.T("port_more"), true
 	}
 	return "", false
+}
+
+// crashReportToast is the key of the message about a crash of the last run.
+const crashReportToast = "crash-last-run"
+
+// crashReport says that the last run closed unexpectedly, with an action that
+// opens crash.log (R65E-P6).
+func (s *state) crashReport(path string) {
+	s.notify(notice{kind: toastWarning, key: crashReportToast, sticky: true, text: s.tr.T("crash_last_run"),
+		acts: []toastAct{{label: s.tr.T("crash_open_log"), primary: true, act: func() { s.openPath(path) }}}})
 }

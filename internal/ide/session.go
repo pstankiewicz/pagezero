@@ -261,6 +261,8 @@ type SavedSession struct {
 	Find *FindState `json:"find,omitempty"`
 	// PaletteMRU lists the entries the palette ran last, newest first: "c:"
 	// and a command ID, or "f:" and a project-relative file.
+	// Window is the size and the mode of the IDE window at the last close.
+	Window     *WindowState               `json:"window,omitempty"`
 	PaletteMRU []string                   `json:"palette_mru,omitempty"`
 	Workspaces map[string]*WorkspaceState `json:"workspaces,omitempty"`
 }
@@ -596,13 +598,14 @@ func cleanTargetName(n string) string {
 }
 
 // SaveSession writes the session atomically: a temporary file in the same
-// folder, then a rename.
+// folder, then a rename. The file is compact JSON and never larger than
+// LoadSession reads (see encodeSession); s itself is not changed.
 func SaveSession(path string, s *SavedSession) error {
 	if path == "" {
 		return nil
 	}
 	s.Version = sessionVersion
-	data, err := json.MarshalIndent(s, "", " ")
+	data, err := encodeSession(s)
 	if err != nil {
 		return fmt.Errorf("session: %w", err)
 	}
@@ -629,4 +632,161 @@ func SaveSession(path string, s *SavedSession) error {
 		return fmt.Errorf("session: %w", err)
 	}
 	return nil
+}
+
+// ErrSessionTooLarge is returned when even a trimmed session does not fit in
+// MaxSessionSize; nothing is written then and the old file stays.
+var ErrSessionTooLarge = errors.New("the session is too large to save")
+
+// encodeSession writes s as compact JSON of at most MaxSessionSize bytes, so
+// LoadSession never refuses what was saved (R65E-P5). When the whole session
+// does not fit, a copy keeps the workspaces that fit, the current one (Last)
+// first and then the most recently used; the current one is trimmed inside
+// (see trimWorkspace) rather than dropped. Each workspace is encoded once,
+// so the cost stays linear.
+func encodeSession(s *SavedSession) ([]byte, error) {
+	data, err := json.Marshal(s)
+	if err != nil || len(data) <= MaxSessionSize {
+		return data, err
+	}
+	c := *s
+	c.Workspaces = map[string]*WorkspaceState{}
+	base, err := json.Marshal(&c)
+	if err != nil {
+		return nil, err
+	}
+	budget := MaxSessionSize - len(base) - 64 // the "workspaces" key and braces
+	type entry struct {
+		key  string
+		w    *WorkspaceState
+		size int
+	}
+	var list []entry
+	for k, w := range s.Workspaces {
+		b, err := json.Marshal(w)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, entry{k, w, len(b) + len(k) + 8})
+	}
+	cur := ""
+	if s.Last != "" {
+		cur = PathKey(s.Last)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		a, b := list[i], list[j]
+		if (a.key == cur) != (b.key == cur) {
+			return a.key == cur
+		}
+		if a.w.Updated != b.w.Updated {
+			return a.w.Updated > b.w.Updated
+		}
+		return a.key < b.key
+	})
+	for _, e := range list {
+		w, size := e.w, e.size
+		if size > budget && e.key == cur {
+			w, size = trimWorkspace(w, budget-len(e.key)-8)
+			size += len(e.key) + 8
+		}
+		if size <= budget {
+			c.Workspaces[e.key] = w
+			budget -= size
+		}
+	}
+	data, err = json.Marshal(&c)
+	if err == nil && len(data) > MaxSessionSize {
+		return nil, ErrSessionTooLarge
+	}
+	return data, err
+}
+
+// trimWorkspace returns a copy of w that encodes in at most budget bytes,
+// dropping the least important data first: the expanded folders, the
+// graphics answers, the data marks, the folds, the watches, then the later
+// half of the breakpoints and bookmarks again and again. The open tabs stay.
+// The size it returns is over budget when even that does not fit.
+func trimWorkspace(w *WorkspaceState, budget int) (*WorkspaceState, int) {
+	c := *w
+	size := func() int {
+		b, err := json.Marshal(&c)
+		if err != nil {
+			return budget + 1
+		}
+		return len(b)
+	}
+	steps := []func() bool{
+		func() bool { c.Expanded = nil; return true },
+		func() bool { c.GfxKinds = nil; return true },
+		func() bool { c.DataMarks = nil; return true },
+		func() bool {
+			rows := make([]RowState, len(c.Rows))
+			for i, r := range c.Rows {
+				rows[i] = r
+				rows[i].Groups = make([]GroupState, len(r.Groups))
+				for j, g := range r.Groups {
+					rows[i].Groups[j] = g
+					rows[i].Groups[j].Tabs = make([]TabState, len(g.Tabs))
+					for k, t := range g.Tabs {
+						t.Folds = nil
+						rows[i].Groups[j].Tabs[k] = t
+					}
+				}
+			}
+			c.Rows = rows
+			return true
+		},
+		func() bool { c.Watches = nil; return true },
+	}
+	n := size()
+	for _, step := range steps {
+		if n <= budget {
+			return &c, n
+		}
+		step()
+		n = size()
+	}
+	for n > budget && (len(c.Breakpoints) > 0 || len(c.Bookmarks) > 0) {
+		if len(c.Breakpoints) > 0 {
+			c.Breakpoints = c.Breakpoints[:len(c.Breakpoints)/2]
+		} else {
+			c.Bookmarks = c.Bookmarks[:len(c.Bookmarks)/2]
+		}
+		n = size()
+	}
+	return &c, n
+}
+
+// The modes of WindowState.
+const (
+	WindowMaximized  = "maximized"
+	WindowFullscreen = "fullscreen"
+)
+
+// MaxWindowDp bounds a remembered window side. Gio cannot tell the size of
+// the screens, so a size saved on a monitor that is gone is clamped to this
+// and the window system shrinks the window to the screen it opens on.
+const MaxWindowDp = 8192
+
+// WindowState is the IDE window as it was closed: its windowed size in dp
+// (kept while maximised or full screen, for the way back) and its mode.
+type WindowState struct {
+	W    int    `json:"w"`
+	H    int    `json:"h"`
+	Mode string `json:"mode,omitempty"`
+}
+
+// ClampWindow gives the size and mode to open the window with: the defaults
+// when nothing usable was saved, else the saved size between the minimum and
+// MaxWindowDp, and a mode that is known.
+func ClampWindow(w *WindowState, defW, defH, minW, minH int) (width, height int, mode string) {
+	if w == nil || w.W <= 0 || w.H <= 0 {
+		return defW, defH, ""
+	}
+	width, height = min(max(w.W, minW), MaxWindowDp), min(max(w.H, minH), MaxWindowDp)
+	switch w.Mode {
+	case WindowMaximized, WindowFullscreen:
+		mode = w.Mode
+	}
+	return width, height, mode
 }

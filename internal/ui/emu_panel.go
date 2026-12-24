@@ -984,8 +984,9 @@ func (s *state) emuROMPick(kind int) {
 	}
 	path := s.cfg.SettingsPath()
 	s.ask1(s.dlg.chooseFile, func(p string) {
-		s.settingsWrite(emuROMPatch(kind, p), func() error { return settings.SetEmulatorROM(path, emuROMKey(kind), p) })
-		s.setd.note = s.emuROMsChanged()
+		if s.settingsWrite(emuROMPatch(kind, p), func() error { return settings.SetEmulatorROM(path, emuROMKey(kind), p) }) {
+			s.setd.note = s.emuROMsChanged()
+		}
 	})
 }
 
@@ -995,8 +996,9 @@ func (s *state) emuROMClear(kind int) {
 		return
 	}
 	path := s.cfg.SettingsPath()
-	s.settingsWrite(emuROMPatch(kind, ""), func() error { return settings.SetEmulatorROM(path, emuROMKey(kind), "") })
-	s.setd.note = s.emuROMsChanged()
+	if s.settingsWrite(emuROMPatch(kind, ""), func() error { return settings.SetEmulatorROM(path, emuROMKey(kind), "") }) {
+		s.setd.note = s.emuROMsChanged()
+	}
 }
 
 // emuROMsChanged ends the running machine, if there is one, so the next start

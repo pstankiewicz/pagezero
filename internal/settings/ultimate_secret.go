@@ -89,7 +89,10 @@ func SetUltimatePasswordFile(path, pw string) error {
 		return secret.ErrInvalid
 	}
 	err := editSettingsText(path, func(text string) (string, error) {
-		out := setTableKey(text, "ultimate", "password", tomlString(pw))
+		out, err := setTableKey(text, "ultimate", "password", tomlString(pw))
+		if err != nil {
+			return "", errors.New("settings: the settings file could not take the password; write it by hand")
+		}
 		if _, _, err := Parse([]byte(out)); err != nil {
 			return "", errors.New("settings: the settings file could not take the password; write it by hand")
 		}

@@ -9,6 +9,7 @@ import (
 	"pagezero/internal/disk"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/gfx/gfxfile"
+	"pagezero/internal/settings"
 	"pagezero/internal/ui/gfxed"
 )
 
@@ -31,6 +32,8 @@ func (s *state) osErrText(err error) string {
 	switch {
 	case err == nil:
 		return ""
+	case isSettingsEditErr(err):
+		return s.settingsEditErrText(err)
 	case errors.Is(err, document.ErrBrokenLink):
 		return s.tr.T("err_link_missing")
 	case errors.Is(err, document.ErrTooLarge):
@@ -80,4 +83,27 @@ func (s *state) osErrText(err error) string {
 		return s.tr.T("err_file_other")
 	}
 	return err.Error()
+}
+
+func isSettingsEditErr(err error) bool {
+	var ee *settings.EditError
+	return errors.As(err, &ee)
+}
+
+// settingsEditErrText says why an edit of the settings file was refused
+// (R65E-B1): the file has an error, the edit would break it, or the key is
+// written in a form that cannot be changed in place. Nothing was written.
+func (s *state) settingsEditErrText(err error) string {
+	var ee *settings.EditError
+	if !errors.As(err, &ee) {
+		return ""
+	}
+	data := map[string]any{"Line": ee.Line, "Key": ee.Key}
+	switch ee.Kind {
+	case settings.EditBroken:
+		return s.tr.TF("err_settings_broken", data)
+	case settings.EditWouldBreak:
+		return s.tr.TF("err_settings_would_break", data)
+	}
+	return s.tr.TF("err_settings_not_simple", data)
 }

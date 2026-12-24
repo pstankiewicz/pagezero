@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"errors"
 	"image"
+	"io/fs"
 	"os"
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/icons"
@@ -108,6 +110,7 @@ type settingsUI struct {
 	// language). A selection by arrow key or click arms it.
 	armed  bool
 	loaded bool              // the file has been read for this opening
+	broken error             // why the file read for this opening did not load
 	disk   settings.Settings // what the file holds: the read, plus the writes that succeeded
 	last   chan struct{}     // closed when the latest background write is done
 	pend   int               // background writes not finished
@@ -274,15 +277,36 @@ func (s *state) settingsReload() {
 	st.loaded = false
 	st.gen++
 	gen := st.gen
-	s.bg(func() func() {
-		set := s.loadSettingsFile()
+	s.bgOnPanic(func() func() {
+		if settingsLoadHook != nil {
+			settingsLoadHook()
+		}
+		set, err := s.loadSettingsFileErr()
 		supported := s.settingsLoadPassword(&set)
 		return func() {
 			if st.gen != gen {
 				return
 			}
 			st.set, st.disk, st.loaded, st.pwSupported = set, set, true, supported
+			// A file that does not load is said in the dialog, which shows
+			// the defaults, and no change is written into it (R65E-P1).
+			st.broken = nil
+			if err != nil {
+				st.broken = err
+				st.note = s.settingsBrokenText(err)
+			} else {
+				s.dropToastKey(settingsBrokenToast)
+			}
 		}
+	}, func() {
+		// The read failed: the dialog does not wait for it forever, and
+		// writes nothing over a file it has not read (R65E-P2).
+		if st.gen != gen {
+			return
+		}
+		st.set, st.disk, st.loaded = settings.Default(), settings.Default(), true
+		st.broken = errSettingsNotRead
+		st.note = s.tr.TF("bg_failed", map[string]any{"Job": s.bgJobLabel("settingsReload")})
 	})
 }
 
@@ -290,8 +314,18 @@ func (s *state) settingsReload() {
 // writes the file on a goroutine. A failed write puts back what the file
 // holds (not a copy taken before the toggle: two failed writes in a row would
 // then leave the dialog showing a value the file does not have) and says why.
-func (s *state) settingsWrite(patch func(*settings.Settings), write func() error) {
+//
+// It returns false, and writes nothing, while the file does not load: the
+// dialog then shows the defaults, not the file (R65E-P1).
+func (s *state) settingsWrite(patch func(*settings.Settings), write func() error) bool {
 	st := &s.setd
+	if st.broken != nil {
+		st.note = s.tr.TF("settings_not_saved_broken", map[string]any{"Line": settings.LoadErrorLine(st.broken)})
+		if st.broken == errSettingsNotRead {
+			st.note = s.tr.T("settings_not_saved_unread")
+		}
+		return false
+	}
 	patch(&st.set)
 	st.note = s.tr.T("settings_saved")
 	s.histConfigure(st.set.History)
@@ -311,6 +345,7 @@ func (s *state) settingsWrite(patch func(*settings.Settings), write func() error
 			s.histConfigure(st.set.History)
 		}
 	})
+	return true
 }
 
 // settingsCategory is the index of the category title above row i, -1 when
@@ -678,29 +713,54 @@ func (s *state) settingsToggle(i int) {
 		st.note = s.tr.T("settings_saved")
 		return
 	}
-	s.settingsWrite(patch, write)
-	st.note = s.settingsSavedNote(st.rows[i].kind)
+	if s.settingsWrite(patch, write) {
+		st.note = s.settingsSavedNote(st.rows[i].kind)
+	}
 }
 
 // settingsOpenFile closes the dialog and opens settings.toml in the editor;
-// a missing file is created empty first.
+// a missing file is created empty first. The disk is checked on a goroutine
+// (ux-principles 3.2).
 func (s *state) settingsOpenFile() {
 	if s.cfg == nil {
 		return
 	}
 	path := s.cfg.SettingsPath()
-	if _, err := os.Stat(path); err != nil {
-		if mkErr := os.MkdirAll(filepath.Dir(path), 0o700); mkErr != nil {
-			s.settingsErr(mkErr)
-			return
+	s.bg(func() func() {
+		err := ensureSettingsFile(path)
+		return func() {
+			if err != nil {
+				s.settingsErr(err)
+				if !s.setd.open {
+					s.status = s.setd.note // from the toast: the dialog is not there to say it
+				}
+				return
+			}
+			s.setd.open = false
+			s.openPath(path)
 		}
-		if wErr := os.WriteFile(path, nil, 0o600); wErr != nil {
-			s.settingsErr(wErr)
-			return
-		}
+	})
+}
+
+// ensureSettingsFile creates an empty settings file when there is none. An
+// existing file is never touched, and an error of the check other than "does
+// not exist" is returned (R65E-R4).
+func ensureSettingsFile(path string) error {
+	_, err := os.Stat(path)
+	if err == nil || !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	s.setd.open = false
-	s.openPath(path)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return nil // made between the check and now: leave it
+	}
+	if err != nil {
+		return err
+	}
+	return f.Close()
 }
 
 func (s *state) settingsLabel(r setRow) string {
@@ -1614,3 +1674,32 @@ func (st *settingsUI) selectInView(rows int) {
 		}
 	}
 }
+
+// settingsBrokenToast is the key of the toast that says the settings file
+// does not load.
+const settingsBrokenToast = "settings-unreadable"
+
+// settingsBrokenText says that settings.toml does not load, with the line
+// and the reader's own text (capped), and the next step.
+func (s *state) settingsBrokenText(err error) string {
+	detail := s.osErrText(err)
+	var pe *fs.PathError
+	if !errors.As(err, &pe) {
+		detail = strings.TrimPrefix(firstLine(err), "settings: ")
+	}
+	return s.tr.TF("settings_unreadable", map[string]any{"Line": settings.LoadErrorLine(err), "Err": capText(detail, 160)})
+}
+
+// settingsUnreadable shows, once, that the settings file does not load, with
+// an action that opens it (R65E-P1).
+func (s *state) settingsUnreadable(err error) {
+	s.notify(notice{kind: toastError, key: settingsBrokenToast, sticky: true, text: s.settingsBrokenText(err),
+		acts: []toastAct{{label: s.tr.T("settings_open_file_act"), primary: true, act: s.settingsOpenFile}}})
+}
+
+// errSettingsNotRead marks a dialog whose read of the file failed with an
+// internal error; settingsLoadHook lets a test make it fail.
+var (
+	errSettingsNotRead = errors.New("settings: the file was not read")
+	settingsLoadHook   func()
+)

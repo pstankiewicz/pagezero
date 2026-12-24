@@ -127,6 +127,8 @@ func (s *state) setMachine(id, expansion string) {
 // settings), in the UI's language and without the text of the system.
 func (s *state) fileEditErr(err error) string {
 	switch {
+	case isSettingsEditErr(err):
+		return s.settingsEditErrText(err)
 	case errors.Is(err, fs.ErrNotExist):
 		return s.tr.T("err_edit_missing")
 	case errors.Is(err, fs.ErrPermission):

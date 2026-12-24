@@ -61,6 +61,9 @@ type Options struct {
 	// SmokeReport is the path of a JSON file that follows the window's state
 	// (see smokereport.go); empty for none. Only the smoke harness sets it.
 	SmokeReport string
+	// CrashLog is crash.log when the last run crashed (the window says so
+	// once, with an action that opens it); empty otherwise.
+	CrashLog string
 }
 
 // openDoc is a document and its editor view. Documents stay open (with their
@@ -343,6 +346,7 @@ type state struct {
 	cfg        *ide.UserConfig
 	keymap     *ide.Keymap
 	sess       *ide.SavedSession
+	win        winState // the IDE window size and mode, for the next start
 	grid       grid
 	exp        projectTree
 	menu       menuState
@@ -467,8 +471,17 @@ func newState(opts Options, wake func()) *state {
 	s.inlineVals = settings.Default().Debug.InlineValues
 	s.git = gitdiff.New(wake, s.gitProgram)
 	themeID, motionMode := "", settings.MotionSystem
-	if deps.LoadSettings != nil {
-		if set, err := deps.LoadSettings(); err == nil {
+	if load := deps.LoadSettings; load != nil {
+		if s.cfg != nil && opts.Deps == nil {
+			// The same file the default loader reads, at the window's path.
+			load = func() (settings.Settings, error) {
+				set, _, err := settings.Load(s.cfg.SettingsPath())
+				return set, err
+			}
+		}
+		if set, err := load(); err != nil {
+			s.settingsUnreadable(err)
+		} else {
 			s.minimap = set.Editor.Minimap
 			s.asmInfo = set.Editor.AsmInfo
 			s.gitMarks = set.Editor.GitMarkers
@@ -482,6 +495,9 @@ func newState(opts Options, wake func()) *state {
 			themeID = set.UI.Theme
 			motionMode = set.UI.Motion()
 		}
+	}
+	if opts.CrashLog != "" {
+		s.crashReport(opts.CrashLog)
 	}
 	s.applyTheme(themeID, false)
 	s.applyMotion(motionMode, false)
@@ -502,6 +518,8 @@ func newState(opts Options, wake func()) *state {
 		}
 		if sess, err := ide.LoadSession(s.cfg.SessionPath()); err == nil {
 			s.sess = sess
+		} else {
+			s.sessionUnreadable(err)
 		}
 	}
 	s.setFilters()
@@ -560,6 +578,7 @@ func newState(opts Options, wake func()) *state {
 			arg = s.sess.Last
 		}
 	}
+	s.win.bench = opts.Bench != nil
 	s.discover(arg)
 	if s.isGfxArg(opts.Path) {
 		s.openGfxFile(opts.Path)
@@ -584,8 +603,10 @@ func Run(w *app.Window, opts Options) error {
 	// window (2048 pt wide on a Retina screen: 85 MB of drawables).
 	title := s.windowTitle()
 	ts := newTitleSync(title)
-	w.Option(app.Title(title), app.Size(unit.Dp(windowWidthDp), unit.Dp(windowHeightDp)),
-		app.MinSize(unit.Dp(windowMinWidthDp), unit.Dp(windowMinHeightDp)))
+	// The size and the mode of the last close come back (R65E-R1).
+	ww, wh, wmode := s.windowRestore()
+	w.Option(app.Title(title), app.Size(unit.Dp(ww), unit.Dp(wh)),
+		app.MinSize(unit.Dp(windowMinWidthDp), unit.Dp(windowMinHeightDp)), wmode.Option())
 
 	s.dlg.attach(w)
 	s.closeWindow = func() { w.Perform(system.ActionClose) }
@@ -619,6 +640,7 @@ func Run(w *app.Window, opts Options) error {
 				e.Abort()
 			}
 		case app.ConfigEvent:
+			s.windowSeen(e.Config, s.win.pxPerDp)
 			if t, ok := ts.Focus(e.Config.Focused); ok {
 				w.Option(app.Title(t))
 			}
@@ -630,6 +652,10 @@ func Run(w *app.Window, opts Options) error {
 			}
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
+			if gtx.Metric.PxPerDp > 0 && gtx.Metric.PxPerDp != s.win.pxPerDp {
+				s.win.pxPerDp = gtx.Metric.PxPerDp
+				s.windowSeen(app.Config{Size: e.Size, Mode: s.win.mode}, s.win.pxPerDp)
+			}
 			if opts.Bench != nil {
 				opts.Bench.beforeFrame(s.ed)
 			}

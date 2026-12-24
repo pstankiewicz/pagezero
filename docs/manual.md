@@ -1194,8 +1194,19 @@ Location of `settings.toml`:
 
 A missing file means the defaults. The file may be at most 1 MB. Unknown keys
 are ignored (an older program can read a newer file); a wrong value (for
-example `emulator.video = "secam"`) makes the whole file invalid and the
-program says which key.
+example `emulator.video = "secam"`) makes the whole file invalid. At start a
+notification then names the file, the line and the problem, with **Open
+Settings File**; until it is fixed the defaults are used, the Settings dialog
+says the file cannot be read, and no change made in the window is written
+into it.
+
+A change made in the window (a toggle, a path, Trust Project Folder) edits
+only its own line and keeps the rest of the file: comments, the order, a
+UTF-8 BOM and CRLF line ends. Tables written as `[ editor ]`, `["editor"]`,
+dotted keys (`editor.minimap = true`) or a one-line inline table
+(`editor = { minimap = true }`) are edited in place. When a change would leave
+a file that does not load, nothing is written and the message says why; edit
+that key by hand.
 
 **Programs come only from this file (or from your `PATH`), never from a
 project.** A path must be absolute or a plain program name; a relative path
@@ -3705,7 +3716,12 @@ The one exception is the menu bar on a Mac, which is the system's.
   to it): the arrows along its axis move it, Shift for a bigger step. Escape
   during a drag puts the size back.
 - **Session:** open tabs, the split, the sidebar and the panel sizes are
-  restored when you start again (missing files are skipped).
+  restored when you start again (missing files are skipped). So are the size
+  of the IDE window and whether it was maximised or full screen (a
+  maximised window keeps the size it goes back to). The size is kept with
+  your other user files in `session.json`, never in a project. The window
+  position is not restored: the toolkit has no way to set it, so the system
+  places the window, always on a screen that is there.
 - **Recent files and folders:** `File > Open Recent`, or `File > Open Recent...`
   (also "Open Recent" in the command palette): a filterable list of the recent
   folders and files in the palette box.
@@ -8149,8 +8165,12 @@ start-up errors there (on Windows there is no console window).
   appended to `crash.log` in the PageZero folder (macOS:
   `~/Library/Application Support/pagezero`, Windows: `%AppData%\pagezero`,
   Linux: `~/.config/pagezero`). The file holds only the stack, not your
-  files; it is removed again at a normal exit when empty and started afresh
-  when it grows over 256 KB. Attach it when you report the crash.
+  files. Each running copy writes its own `crash-<number>.log`, removed at a
+  normal exit; after a crash it is added to `crash.log` at the next start,
+  and the window then says that PageZero closed unexpectedly, with **Open
+  crash.log**. An internal error in a background task is added there too,
+  and its message names the task. `crash.log` is started afresh when it
+  grows over 256 KB. Attach it when you report the crash.
 - **A feature is missing.** See [section 24](#24-not-in-this-version).
 
 When asking for help, give the PageZero version (`pagezero -version`, or

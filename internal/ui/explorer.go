@@ -126,6 +126,10 @@ type projectTree struct {
 	// ended; the next one waits for it.
 	tomlDone    chan struct{}
 	lastRefresh time.Time
+	// treeGen counts the changes of the tree the explorer has seen (a
+	// create, rename, move or delete, a refresh, another root); the Go to
+	// File index is built again when it moved.
+	treeGen uint64
 }
 
 func (e *projectTree) init() {
@@ -264,6 +268,7 @@ func (s *state) expRefresh() {
 		return
 	}
 	e.lastRefresh = time.Now()
+	e.treeGen++
 	var walk func(n *node)
 	walk = func(n *node) {
 		if !n.dir || !n.open || !n.loaded {
@@ -282,6 +287,7 @@ func (s *state) expRefresh() {
 // look again.
 func (s *state) expReload(dir string) {
 	s.gitDirty()
+	s.exp.treeGen++
 	if n := s.expFind(dir); n != nil && n.loaded {
 		s.expLoad(n)
 	}
