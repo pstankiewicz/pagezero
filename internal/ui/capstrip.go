@@ -28,7 +28,11 @@ type capState struct {
 	// this frame; a panel new in cur, or with another stamp, is raised.
 	prev, cur map[string]string
 	makeRoom  string // the panel that was raised and needs room
-	strips    map[string]*capStrip
+	// at is the column height a panel was collapsed at: the app collapses
+	// them all, and one expands by itself when the column has grown by
+	// capWantDp.
+	at     map[string]int
+	strips map[string]*capStrip
 }
 
 // capStrip is the pointer and keyboard state of one collapsed strip.
@@ -40,7 +44,14 @@ type capStrip struct {
 // raise expands a panel and asks for room for it.
 func (c *capState) raise(key string) {
 	delete(c.collapsed, key)
+	delete(c.at, key)
 	c.makeRoom = key
+}
+
+// collapse collapses a panel because the column is colH high.
+func (c *capState) collapse(key string, colH int) {
+	c.collapsed[key] = true
+	c.at[key] = colH
 }
 
 func (c *capState) strip(key string) *capStrip {
@@ -66,6 +77,15 @@ func (s *state) layoutCapStrip(gtx layout.Context, cp cappedPanel) layout.Dimens
 	fill(gtx, image.Rect(0, 0, w, h), t.Base)
 	fill(gtx, image.Rect(0, 0, w, 1), t.Border)
 	closeW := h
+	// Expanding hands the keyboard to the panel, as opening it by command
+	// does.
+	expand := func() {
+		c.raise(cp.key)
+		if cp.focus != nil {
+			cp.focus()
+		}
+		gtx.Execute(op.InvalidateCmd{})
+	}
 	r := image.Rect(0, 1, max(w-closeW, 1), h)
 	for {
 		ev, ok := gtx.Event(
@@ -78,8 +98,7 @@ func (s *state) layoutCapStrip(gtx layout.Context, cp cappedPanel) layout.Dimens
 			break
 		}
 		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
-			c.raise(cp.key)
-			gtx.Execute(op.InvalidateCmd{})
+			expand()
 		}
 	}
 	foc := gtx.Source.Focused(&st.tag)
@@ -88,10 +107,10 @@ func (s *state) layoutCapStrip(gtx layout.Context, cp cappedPanel) layout.Dimens
 		event.Op(gtx.Ops, &st.tag)
 	}()
 	b := btnSpec{label: cp.name, icon: icons.ChevronUp, variant: kit.Ghost, size: kit.Small, left: true,
-		tip: s.tr.T("btn_expand"), tipAbove: true, focused: foc}
+		tip: s.tr.T("btn_expand"), tipAbove: true, focused: foc,
+		semName: s.tr.TF("btn_expand_panel", map[string]any{"Name": cp.name})}
 	if s.btn(gtx, &st.btn, r, b) {
-		c.raise(cp.key)
-		gtx.Execute(op.InvalidateCmd{})
+		expand()
 	}
 	xr := image.Rect(w-closeW, 1, w, h)
 	if s.btn(gtx, &st.closeBtn, xr, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("btn_close"), tipAbove: true}) {

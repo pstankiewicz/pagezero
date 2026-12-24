@@ -636,7 +636,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 			}))
 		}
 		if s.pad.visible {
-			children = append(children, capped(cappedPanel{key: "pad", name: s.tr.T("panel_name_scratchpad"), close: func() { s.pad.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(cappedPanel{key: "pad", focus: func() { s.pad.focusReq = true; s.focus = false }, name: s.tr.T("panel_name_scratchpad"), close: func() { s.pad.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutScratchpad(gtx)
 				below += d.Size.Y
 				return d
@@ -667,14 +667,14 @@ func (s *state) layoutShell(gtx layout.Context) {
 		// area with a tab each: they never stack (V60B-P8).
 		if s.syncResults(); len(s.res.order) > 0 {
 			act := s.res.active
-			children = append(children, capped(cappedPanel{key: "results", stamp: s.resultName(act), name: s.resultName(act), close: func() { s.hideResult(act) }, draw: func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(cappedPanel{key: "results", focus: func() { s.focusResult(act) }, stamp: s.resultName(act), name: s.resultName(act), close: func() { s.hideResult(act) }, draw: func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutResults(gtx, below)
 				below += d.Size.Y
 				return d
 			}}))
 		}
 		if s.gp.visible {
-			children = append(children, capped(cappedPanel{key: "git", name: s.tr.T("panel_name_git"), close: func() { s.gp.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(cappedPanel{key: "git", focus: func() { s.gp.focusReq = true; s.focus = false }, name: s.tr.T("panel_name_git"), close: func() { s.gp.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
 				s.gp.yOff = below
 				d := s.layoutGit(gtx)
 				below += d.Size.Y
@@ -1166,6 +1166,10 @@ func capPanels(colH, floor, reserve int, cs *capState, strip func(layout.Context
 	if cs.cur == nil {
 		cs.cur = map[string]string{}
 	}
+	if cs.at == nil {
+		cs.at = map[string]int{}
+	}
+	wantPx := 0
 	used := 0
 	var drawn, drawnAll []*cappedPanel // the expanded ones, and all
 	var starve, noStrip *cappedPanel
@@ -1183,6 +1187,7 @@ func capPanels(colH, floor, reserve int, cs *capState, strip func(layout.Context
 			if old, seen := cs.prev[cp.key]; !seen || old != cp.stamp {
 				cs.raise(cp.key)
 			}
+			wantPx = gtx.Dp(capWantDp)
 			avail := max(colH-floor-used-reserve, 0)
 			if cs.collapsed[cp.key] {
 				if avail < gtx.Dp(panelRowDp) || strip == nil {
@@ -1241,13 +1246,13 @@ func capPanels(colH, floor, reserve int, cs *capState, strip func(layout.Context
 		case needRoom:
 			// The raised panel is short of room: the oldest expanded one
 			// collapses to its strip.
-			cs.collapsed[drawn[0].key] = true
+			cs.collapse(drawn[0].key, colH)
 			return nil, nil, true
 		case starve != nil:
 			if cs.makeRoom == starve.key && len(drawn) > 0 {
-				cs.collapsed[drawn[0].key] = true
+				cs.collapse(drawn[0].key, colH)
 			} else {
-				cs.collapsed[starve.key] = true
+				cs.collapse(starve.key, colH)
 				if cs.makeRoom == starve.key {
 					cs.makeRoom = ""
 				}
@@ -1264,6 +1269,15 @@ func capPanels(colH, floor, reserve int, cs *capState, strip func(layout.Context
 		if roomOK {
 			cs.makeRoom = ""
 		}
+		// A panel the app collapsed opens again when the column has grown
+		// enough; one per frame, the upper first.
+		for _, p := range drawnAll {
+			if at, ok := cs.at[p.key]; ok && cs.collapsed[p.key] && colH >= at+wantPx {
+				delete(cs.collapsed, p.key)
+				delete(cs.at, p.key)
+				return nil, nil, true
+			}
+		}
 		return nil, nil, false
 	}
 	return plain, capped, settle
@@ -1276,6 +1290,7 @@ const minCappedDp = 48
 // cappedPanel is a bottom strip that the editor floor can cut: its name for
 // the status line, how to close it and how to draw it.
 type cappedPanel struct {
+	focus func() // asks the panel for the keyboard
 	key   string // names the panel in the collapsed set
 	stamp string // a change raises (expands) the panel: another result tab
 	name  string

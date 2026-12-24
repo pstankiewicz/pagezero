@@ -258,7 +258,7 @@ func TestCollapsedStripExpandsOnClick(t *testing.T) {
 	if !s.capst.collapsed["pad"] {
 		t.Fatalf("collapsed %v", s.capst.collapsed)
 	}
-	h.clickSem(semantic.Button, "Expand")
+	h.clickSem(semantic.Button, "Expand Scratchpad")
 	for range 4 {
 		h.frame()
 	}
@@ -299,5 +299,72 @@ func TestResultTabsLeaveRoomForScratchpad(t *testing.T) {
 	}
 	if got := s.toasts.gridBottom - s.mainOrg.Y; got < 150 {
 		t.Errorf("editors %d px", got)
+	}
+}
+
+// The strip's screen-reader name carries the panel's name, in both languages.
+func TestCollapsedStripNamesItsPanel(t *testing.T) {
+	for lang, want := range map[string]string{"en": "Expand Scratchpad", "pl": "Rozwiń Scratchpad"} {
+		h := bmProject(t, lang)
+		h.size = image.Pt(900, 440)
+		h.s.runCommand(ide.CmdViewScratchpad)
+		h.s.runCommand(ide.CmdViewBookmarks)
+		for range 6 {
+			h.frame()
+		}
+		want = h.s.tr.TF("btn_expand_panel", map[string]any{"Name": h.s.tr.T("panel_name_scratchpad")})
+		if _, ok := h.find(semantic.Button, want); !ok {
+			t.Errorf("%s: no button %q", lang, want)
+		}
+	}
+}
+
+// Expanding a strip gives the keyboard to the panel.
+func TestCollapsedStripExpandMovesFocusIntoPanel(t *testing.T) {
+	h := bmProject(t, "en")
+	h.size = image.Pt(900, 440)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	st := h.s.capst.strip("pad")
+	h.router.Source().Execute(key.FocusCmd{Tag: &st.tag})
+	h.frame()
+	h.press(key.NameReturn, 0)
+	for range 4 {
+		h.frame()
+	}
+	if !h.focused(&h.s.pad.ed) {
+		t.Error("the scratchpad input does not have the keyboard after expanding")
+	}
+}
+
+// A panel the app collapsed because the window was short opens again when
+// the window grows enough.
+func TestCollapsedPanelReopensWhenWindowGrows(t *testing.T) {
+	h := bmProject(t, "en")
+	h.size = image.Pt(900, 440)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	if !h.s.capst.collapsed["pad"] {
+		t.Fatalf("collapsed %v", h.s.capst.collapsed)
+	}
+	h.size = image.Pt(900, 470)
+	for range 4 {
+		h.frame()
+	}
+	if !h.s.capst.collapsed["pad"] {
+		t.Error("reopened after a small growth")
+	}
+	h.size = image.Pt(900, 1000)
+	for range 6 {
+		h.frame()
+	}
+	if len(h.s.capst.collapsed) != 0 {
+		t.Errorf("still collapsed in a tall window: %v", h.s.capst.collapsed)
 	}
 }
