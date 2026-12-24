@@ -8030,8 +8030,12 @@ start-up errors there (on Windows there is no console window).
   appended to `crash.log` in the PageZero folder (macOS:
   `~/Library/Application Support/pagezero`, Windows: `%AppData%\pagezero`,
   Linux: `~/.config/pagezero`). The file holds only the stack, not your
-  files; it is removed again at a normal exit when empty and started afresh
-  when it grows over 256 KB. Attach it when you report the crash.
+  files. Each running copy writes its own `crash-<number>.log`, removed at a
+  normal exit; after a crash it is added to `crash.log` at the next start,
+  and the window then says that PageZero closed unexpectedly, with **Open
+  crash.log**. An internal error in a background task is added there too,
+  and its message names the task. `crash.log` is started afresh when it
+  grows over 256 KB. Attach it when you report the crash.
 - **A feature is missing.** See [section 24](#24-not-in-this-version).
 
 When asking for help, give the PageZero version (`pagezero -version`, or

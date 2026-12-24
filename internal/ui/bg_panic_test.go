@@ -82,3 +82,17 @@ func TestCrashBgJobName(t *testing.T) {
 		t.Error("job labels")
 	}
 }
+
+// R65E-P6: a crash of the last run is said once at start, with an action
+// that opens crash.log.
+func TestCrashOfTheLastRunIsShown(t *testing.T) {
+	log := filepath.Join(t.TempDir(), crashlog.Name)
+	h := newHarnessOpts(t, Options{CrashLog: log})
+	to := h.s.toastByKey(crashReportToast)
+	if to == nil || !strings.Contains(to.text, "crash.log") || len(to.acts) == 0 {
+		t.Fatalf("toast %+v", to)
+	}
+	if h2 := newHarnessOpts(t, Options{}); h2.s.toastByKey(crashReportToast) != nil {
+		t.Fatal("a crash toast without a crash")
+	}
+}

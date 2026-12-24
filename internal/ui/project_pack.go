@@ -488,3 +488,13 @@ func (s *state) portMessage(key, arg string) (string, bool) {
 	}
 	return "", false
 }
+
+// crashReportToast is the key of the message about a crash of the last run.
+const crashReportToast = "crash-last-run"
+
+// crashReport says that the last run closed unexpectedly, with an action that
+// opens crash.log (R65E-P6).
+func (s *state) crashReport(path string) {
+	s.notify(notice{kind: toastWarning, key: crashReportToast, sticky: true, text: s.tr.T("crash_last_run"),
+		acts: []toastAct{{label: s.tr.T("crash_open_log"), primary: true, act: func() { s.openPath(path) }}}})
+}

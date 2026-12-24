@@ -28,6 +28,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- After a crash, the next start says that PageZero closed unexpectedly, with Open crash.log. Each running copy has its own crash file, merged into `crash.log` at the next start, so a clean exit of one copy no longer deletes the crash output of another.
 - An internal error in a background task (settings, local history, tests, music tools and others) no longer says "The project package job failed.": the message names the task, its stack goes to `crash.log` with an Open crash.log action, and the Settings dialog no longer stays "loading".
 - Settings, Settings file: the file is checked off the UI thread, and an empty file is created only when there is none, never when the check fails for another reason.
 - A `settings.toml` that does not load is now said at start, in a notification that names the line and opens the file. The Settings dialog says so too, instead of showing the defaults and "Saved.", and no change made there is written into the broken file.

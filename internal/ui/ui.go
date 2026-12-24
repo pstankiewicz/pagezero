@@ -61,6 +61,9 @@ type Options struct {
 	// SmokeReport is the path of a JSON file that follows the window's state
 	// (see smokereport.go); empty for none. Only the smoke harness sets it.
 	SmokeReport string
+	// CrashLog is crash.log when the last run crashed (the window says so
+	// once, with an action that opens it); empty otherwise.
+	CrashLog string
 }
 
 // openDoc is a document and its editor view. Documents stay open (with their
@@ -491,6 +494,9 @@ func newState(opts Options, wake func()) *state {
 			themeID = set.UI.Theme
 			motionMode = set.UI.Motion()
 		}
+	}
+	if opts.CrashLog != "" {
+		s.crashReport(opts.CrashLog)
 	}
 	s.applyTheme(themeID, false)
 	s.applyMotion(motionMode, false)

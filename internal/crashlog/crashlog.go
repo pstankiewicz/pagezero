@@ -1,15 +1,19 @@
 // Package crashlog keeps a trace of a crash. The app is often started from
 // the Finder or the Start menu, where stderr goes nowhere, so a Go panic or
-// fatal error would vanish. Install points the runtime's crash output at
-// crash.log in the user's PageZero folder: the file gets the goroutine stack
-// of a crash and nothing else (no project names, no file contents).
+// fatal error would vanish. Install points the runtime's crash output at a
+// file of the process in the user's PageZero folder, merged into crash.log at
+// the next start: the file gets the goroutine stack of a crash and nothing
+// else (no project names, no file contents).
 package crashlog
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 )
 
 // Name is the file in the PageZero folder.
@@ -19,31 +23,35 @@ const Name = "crash.log"
 // start, so the file cannot grow without bound.
 const MaxSize = 256 << 10
 
-// Install makes the runtime write crashes to dir/crash.log (appended). The
+// Install makes the runtime write crashes to a file of this process,
+// dir/crash-<pid>.log, so two running copies never share one (R65E-P6). The
 // file has to be open to be a crash output, so it is created now; the
 // returned function, to be called on a clean exit, removes it again when
-// nothing was written. Install does nothing (and the function does nothing)
-// when the folder or the file cannot be made.
-func Install(dir string) (done func()) {
+// nothing was written. Before that, the files that crashed runs left (not
+// empty) are appended to dir/crash.log and removed; crashed says whether
+// there was one, so the window can say so once. Empty files of other
+// processes are left alone: they belong to copies that are still running.
+// Install does nothing (and the function does nothing) when the folder or the
+// file cannot be made.
+func Install(dir string) (done func(), crashed bool) {
 	nop := func() {}
 	if dir == "" {
-		return nop
+		return nop, false
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nop
+		return nop, false
 	}
-	path := filepath.Join(dir, Name)
-	flags := os.O_WRONLY | os.O_CREATE | os.O_APPEND
-	if st, err := os.Stat(path); err == nil && st.Size() > MaxSize {
-		flags |= os.O_TRUNC
-	}
-	f, err := os.OpenFile(path, flags, 0o600)
+	own := fmt.Sprintf("crash-%d.log", os.Getpid())
+	crashed = collect(dir, own)
+	path := filepath.Join(dir, own)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
-		return nop
+		return nop, crashed
 	}
 	if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
 		_ = f.Close()
-		return nop
+		_ = os.Remove(path)
+		return nop, crashed
 	}
 	return func() {
 		st, err := f.Stat()
@@ -53,7 +61,53 @@ func Install(dir string) (done func()) {
 		if empty {
 			_ = os.Remove(path)
 		}
+	}, crashed
+}
+
+// maxCollect bounds the crash files read at one start.
+const maxCollect = 16
+
+// collect appends the per-process crash files of earlier runs that are not
+// empty to crash.log and removes them. A file is claimed by renaming it
+// first, so two copies starting at once do not both merge it.
+func collect(dir, own string) bool {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return false
 	}
+	found, n := false, 0
+	for _, e := range ents {
+		name := e.Name()
+		if n >= maxCollect || name == own || !e.Type().IsRegular() || !strings.HasPrefix(name, "crash-") || !strings.HasSuffix(name, ".log") {
+			continue
+		}
+		if info, err := e.Info(); err != nil || info.Size() == 0 {
+			continue // a copy that is running (or was killed): not a crash trace
+		}
+		n++
+		src := filepath.Join(dir, name)
+		claim := src + fmt.Sprintf(".%d.claim", os.Getpid())
+		if os.Rename(src, claim) != nil {
+			continue
+		}
+		data, err := readCapped(claim, MaxSize/2)
+		if err != nil || Append(dir, string(data)) != nil {
+			_ = os.Rename(claim, src) // kept for the next start
+			continue
+		}
+		found = true
+		_ = os.Remove(claim)
+	}
+	return found
+}
+
+func readCapped(path string, n int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, n))
 }
 
 // Append adds a record to dir/crash.log: a panic that was recovered (a
