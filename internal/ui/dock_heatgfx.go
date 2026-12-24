@@ -366,9 +366,9 @@ func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 	// the settings are buttons: the tooltip says whether a click cycles the
 	// value or asks for one
 	line := func(row int, text, tip string, act func()) {
-		s.drawDockBtn(pp, image.Pt(x*d.cw, row*d.rowH), dockBtn{label: text, enabled: true, act: act, tip: s.tr.T(tip)})
+		s.drawDockBtn(pp, image.Pt(x*d.cw, row*d.rowH), dockBtn{label: text, enabled: true, act: act, tip: tip})
 	}
-	next, typed := "dbg_gfx_tip_next", "dbg_gfx_tip_type"
+	next, typed := s.tr.T("dbg_gfx_tip_next"), s.tr.T("dbg_gfx_tip_type")
 	line(0, s.tr.TF("dbg_gfx_mode", map[string]any{"Mode": s.memGfxModeName(o.Mode)}), next, func() {
 		o.Mode = s.machineProfile().NextGfxMode(o.Mode) // the modes of the machine, in order
 		o.Cols, o.Rows = 0, 0
