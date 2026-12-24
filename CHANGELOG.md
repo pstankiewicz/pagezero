@@ -28,6 +28,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Go to File and the breadcrumbs file picker list the files of the folder that is open now, not of the first project opened, and see files created, renamed or deleted since the list was built.
 - Settings: a toggle or a path set in the window can no longer make `settings.toml` unreadable. Edits find tables and keys with a UTF-8 BOM, spaces or quotes, edit dotted and one-line inline tables in place, keep CRLF, and an edit whose result would not load is refused with a message naming the line.
 - Editor: Undo puts back the bookmarks (with names), breakpoints (condition, counts, log, enabled state) and folds of the lines an edit deleted, also after a multi-place edit, a reload from disk and Vim `dd`; Redo takes them away again.
 - Vim `:m` moves the lines as one undo step and their bookmarks, breakpoints and folds go with them; Undo moves them back.

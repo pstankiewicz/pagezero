@@ -72,6 +72,7 @@ type palette struct {
 	boxed  image.Rectangle // the box of the last frame
 	vis    int             // the rows the last frame could show at most
 	idx    *ide.FileIndex
+	idxGen uint64        // s.exp.treeGen when idx was made
 	titles []string      // translated titles of the commands in cmds
 	cats   []string      // their categories shown in front ("" for none)
 	match  []string      // what the fuzzy search reads: category and title
@@ -137,14 +138,18 @@ func (s *state) closePalette() {
 	s.refocus()
 }
 
-// ensureIndex starts building the file list of the project, once.
+// ensureIndex starts building the file list of the project. The list is
+// built again when another folder is open or the explorer has seen the tree
+// change since it was built (R65E-B2); Go to File, the palette modes and the
+// breadcrumbs file picker share it.
 func (s *state) ensureIndex() {
 	root := s.exp.rootPath()
 	if root == "" {
 		return
 	}
-	if s.pal.idx == nil || s.pal.idx.Root != root && !s.pal.idx.Started() {
+	if s.pal.idx == nil || s.pal.idx.Root != root && s.pal.idx.Started() || s.pal.idxGen != s.exp.treeGen {
 		s.pal.idx = &ide.FileIndex{}
+		s.pal.idxGen = s.exp.treeGen
 	}
 	if !s.pal.idx.Started() {
 		s.pal.idx.Start(root, s.exp.dimDirs, s.wake)
