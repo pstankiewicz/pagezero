@@ -76,6 +76,18 @@ the loop returned for every Command key. It is delivered now. With
 written to stderr (modifiers, path and the characters only when Ctrl, Cmd or Alt is held or the key is not printable; plain typing logs `<char>`), at most 400 lines. The diff
 is `pagezero-macos-cmdkeys.patch` (apply after `pagezero-macos-keyrepeat.patch`).
 
+`app/os_macos.go` and the new `app/shortcutkeys.go` (with
+`app/shortcutkeys_test.go` and `app/shortcutkeys_macos_test.go`): `keyDown` and `keyUp` name a key by
+`charactersIgnoringModifiers`, which keeps Shift, so Cmd+Alt+Shift+] arrived
+as `}` and no shortcut with Shift on a punctuation key matched. In
+`gio_onKeys`, while Command or Ctrl is held, `shortcutKeyChars` names the
+punctuation keys by the event's `keyCode` (`kVK_ANSI_*`) as the unshifted US
+character (`= - ] [ ' ; \ , / .` and the grave accent); a printable ASCII character other than
+the key's two US characters (another layout's own key) is kept. A key up
+takes the same name when its key down did. Text input is not changed. The
+diff is `pagezero-macos-shortcutkeys.patch` (apply after
+`pagezero-macos-cmdkeys.patch`).
+
 ## Why
 
 PageZero takes dropped files with its own `wl_data_device` on a second event
@@ -152,6 +164,7 @@ array of `key.filter`, and after clearing that, through `dirOrder`.
    `patch -p1 < pagezero-macos-fullscreen.patch`,
    `patch -p1 < pagezero-editor-label.patch`,
    `patch -p1 < pagezero-macos-cmdkeys.patch`,
+   `patch -p1 < pagezero-macos-shortcutkeys.patch`,
    `patch -p1 < pagezero-router-stale-tags.patch` and
    `patch -p1 < pagezero-router-focus-tag.patch`. If one does not apply,
    redo the change by hand as described above and regenerate the patch with

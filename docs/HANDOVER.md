@@ -47,8 +47,17 @@ first. User-facing facts are in the [manual](manual.md) and the
   `internal/ui/emu_panel.go`; design in `docs/emulator.md`). It went through
   the emulator audit 56, UX audits 57 and 58, and the regression gate audit 59
   (`docs/audit/audit56-*.md` to `audit59-*.md`). Open after 1.7.0: Mac
-  Cmd+Shift+Alt punctuation chords not confirmed on real hardware (AppKit may
-  deliver `}` `{` `>`); stage 1 items left in `docs/emulator.md` (debugger on
+  Cmd+Shift+Alt punctuation chords: closed on `f144-macchords` (needs the
+  owner's retest on a real Mac). The owner confirmed on 1.8.0 that
+  Cmd+Alt+Shift+H worked and Cmd+Alt+Shift+] / [ / . did nothing: Gio named
+  keys by `charactersIgnoringModifiers`, which keeps Shift, so they arrived as
+  `}` `{` `>`. The patched Gio now names a punctuation key of a Command or Ctrl
+  shortcut by its hardware key code as the unshifted US character
+  (`third_party/gioui.org/app/shortcutkeys.go`, the table is in its comment;
+  `pagezero-macos-shortcutkeys.patch`). This also fixes Cmd+Shift+[ / ]
+  (Fold/Unfold) and Cmd+Shift+\ (Split Down). US and Polish Pro behave the
+  same; a layout with another ASCII character on such a key (German `+`)
+  keeps its old name. Stage 1 items left in `docs/emulator.md` (debugger on
   the built-in machine, autostart from a built disk image, symbolic keyboard
   mapping, NTSC, SID model choice); right-click menus on the Git branches, tags
   and stash tabs.
