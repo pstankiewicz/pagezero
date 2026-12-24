@@ -28,6 +28,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Debugger: native Step Out (a routine that pushed something) no longer ends inside the routine after an ignored breakpoint, a logpoint or a skipped IRQ; after a skipped interrupt it waits at the interrupted instruction. Restart inside a debug session drops the memory Undo and Redo history.
+- Debug dock: long C variable names and BASIC array labels end in an ellipsis with a tooltip, symbols around PC scroll and mark the current one also on a label, the memory Undo message in the I/O area is one translated string and knows the machine's I/O chips. The picture import list says it is looking until the scan ends. Manual: Xemu lacks Step Out, not Step Over.
 - Built-in emulator: the virtual drive never follows a symbolic link to a file in the project folder. Links are not listed, LOAD answers FILE NOT FOUND, SAVE (also `@0:`) never writes through one, and a file swapped for a link after the listing is not read.
 - Built-in debugger: the emulator panel's Reset now moves the debugger's stop to the reset vector (registers and views follow), the panel's Run/Pause are the debugger's Continue/Pause, the toolbar says "Stopped in the debugger", and Build and Run in Built-in waits until debugging stops instead of hanging the start.
 - Built-in debugger: a breakpoint on a trapped KERNAL entry (LOAD at $F4A5, SAVE, serial bus) stops before the trap, Step Into over it stops at the return address, a load watchpoint on the byte after a multi-byte instruction stops, store watchpoints see LOAD's bytes, and Run to Raster Line no longer skips a frame.
