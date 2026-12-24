@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,5 +57,28 @@ func TestVariableNamesAreCellsWithAnEllipsis(t *testing.T) {
 	seen = spyTexts(func() { r.s.drawBasicVarRow(pp, 0, &arr) })
 	if !slices.Contains(seen, label) {
 		t.Errorf("BASIC: the label is not drawn in a cell: %q", seen)
+	}
+}
+
+// R65D-P2: the Undo message in the I/O area is one template, not two
+// translated pieces joined.
+func TestMemUndoMessageInTheIOAreaIsOneTemplate(t *testing.T) {
+	r := memRig(t)
+	e := &r.s.dbg.me
+	e.undo = []memStep{{addr: 0xD020, old: []byte{0x00}, new: []byte{0x01}}}
+	r.s.memUndo(false)
+	want := r.s.tr.TF("dbg_mem_undone_io", map[string]any{"Addr": "$D020", "Val": "$00"})
+	if e.msg != want || !strings.Contains(want, "I/O") {
+		t.Fatalf("undo message %q, want %q", e.msg, want)
+	}
+	r.s.memUndo(true)
+	want = r.s.tr.TF("dbg_mem_redone_io", map[string]any{"Addr": "$D020", "Val": "$01"})
+	if e.msg != want {
+		t.Fatalf("redo message %q, want %q", e.msg, want)
+	}
+	e.undo = []memStep{{addr: 0x0802, old: []byte{0x00}, new: []byte{0x01}}}
+	r.s.memUndo(false)
+	if strings.Contains(e.msg, "I/O") {
+		t.Fatalf("RAM undo mentions I/O: %q", e.msg)
 	}
 }
