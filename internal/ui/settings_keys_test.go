@@ -237,9 +237,8 @@ func TestSettingsOpenFileRow(t *testing.T) {
 	s.openSettings()
 	s.settingsSelect(settingsRowOf(t, s, setOpenFile))
 	s.settingsActivate()
-	if s.setd.open {
-		t.Error("the dialog stays open")
-	}
+	// The file is checked on a goroutine (R65E-R4); the dialog closes then.
+	h.waitFor("the dialog to close", func() bool { return !s.setd.open })
 	want := filepath.Clean(s.cfg.SettingsPath())
 	found := false
 	for _, od := range s.docs {

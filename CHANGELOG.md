@@ -28,6 +28,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Settings, Settings file: the file is checked off the UI thread, and an empty file is created only when there is none, never when the check fails for another reason.
 - A `settings.toml` that does not load is now said at start, in a notification that names the line and opens the file. The Settings dialog says so too, instead of showing the defaults and "Saved.", and no change made there is written into the broken file.
 - Go to File and the breadcrumbs file picker list the files of the folder that is open now, not of the first project opened, and see files created, renamed or deleted since the list was built.
 - Settings: a toggle or a path set in the window can no longer make `settings.toml` unreadable. Edits find tables and keys with a UTF-8 BOM, spaces or quotes, edit dotted and one-line inline tables in place, keep CRLF, and an edit whose result would not load is refused with a message naming the line.

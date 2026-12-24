@@ -704,24 +704,48 @@ func (s *state) settingsToggle(i int) {
 }
 
 // settingsOpenFile closes the dialog and opens settings.toml in the editor;
-// a missing file is created empty first.
+// a missing file is created empty first. The disk is checked on a goroutine
+// (ux-principles 3.2).
 func (s *state) settingsOpenFile() {
 	if s.cfg == nil {
 		return
 	}
 	path := s.cfg.SettingsPath()
-	if _, err := os.Stat(path); err != nil {
-		if mkErr := os.MkdirAll(filepath.Dir(path), 0o700); mkErr != nil {
-			s.settingsErr(mkErr)
-			return
+	s.bg(func() func() {
+		err := ensureSettingsFile(path)
+		return func() {
+			if err != nil {
+				s.settingsErr(err)
+				if !s.setd.open {
+					s.status = s.setd.note // from the toast: the dialog is not there to say it
+				}
+				return
+			}
+			s.setd.open = false
+			s.openPath(path)
 		}
-		if wErr := os.WriteFile(path, nil, 0o600); wErr != nil {
-			s.settingsErr(wErr)
-			return
-		}
+	})
+}
+
+// ensureSettingsFile creates an empty settings file when there is none. An
+// existing file is never touched, and an error of the check other than "does
+// not exist" is returned (R65E-R4).
+func ensureSettingsFile(path string) error {
+	_, err := os.Stat(path)
+	if err == nil || !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	s.setd.open = false
-	s.openPath(path)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return nil // made between the check and now: leave it
+	}
+	if err != nil {
+		return err
+	}
+	return f.Close()
 }
 
 func (s *state) settingsLabel(r setRow) string {
