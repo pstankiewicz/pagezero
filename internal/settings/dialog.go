@@ -238,6 +238,16 @@ func SetEmulatorRunTarget(path, target string) error {
 	})
 }
 
+// SetEmulatorSIDModel writes "sid_model" ("6581" or "8580") in [emulator].
+func SetEmulatorSIDModel(path, model string) error {
+	if model != SID6581 && model != SID8580 {
+		return fmt.Errorf("settings: emulator.sid_model %q must be \"6581\" or \"8580\"", model)
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "emulator", "sid_model", tomlString(model)), nil
+	})
+}
+
 // SetEmulatorROM writes one of "kernal_rom", "basic_rom" and "char_rom" in
 // [emulator]; an empty file means the ROM of the VICE installation.
 func SetEmulatorROM(path, key, file string) error {

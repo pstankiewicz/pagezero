@@ -14,7 +14,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 - Git panel: right-click menus (and Shift+F10) on the rows of the Branches, Tags and Stash tabs: switch, merge, rebase, history, delete and copy name for a branch; show commit, delete and copy name for a tag; show patch, apply, pop and drop for a stash. They run the same actions as the buttons, ask the same questions before deleting, and a greyed item says why when clicked.
 - Debug in Built-in Emulator (`Build > Built-in Emulator`, palette `debug.builtin`): the same dock and debug bar as VICE, driving the built-in C64 directly. Breakpoints with VICE-style conditions, ignore counts and logpoints, load/store/exec watchpoints, all steps, Run to Cursor and to a raster line, registers, memory banks, call stack and cycle counts.
-- With the run target set to the built-in emulator, Debug uses it too and falls back to VICE (saying why) for BASIC, extensions, disk images and cartridges. Rewind, snapshots, the profiler, coverage, the timeline, the VIC capture, history and drive debugging stay VICE only and say so.
+- With the run target set to the built-in emulator, Debug uses it too and falls back to VICE (saying why) for BASIC, extensions, tapes and cartridges. Rewind, snapshots, the profiler, coverage, the timeline, the VIC capture, history and drive debugging stay VICE only and say so.
+- Built-in emulator: a project that builds a D64, D71 or D81 now runs and debugs there. The image becomes drive 8 and its first PRG starts as LOAD"name",8,1 and RUN or SYS do; stop at program start and breakpoints work. Disk images no longer send Debug to VICE; cartridges, tapes and loader disks still do.
+- Built-in emulator: choose the SID chip, 6581 (default) or 8580, in `Settings > Emulator > SID chip` (`[emulator] sid_model`). The running machine switches at once and keeps its registers.
 
 ### Changed
 

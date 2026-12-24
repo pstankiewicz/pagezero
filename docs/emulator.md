@@ -126,7 +126,7 @@ Not in the core yet: drive commands, sound and pixels (they come through the int
 Stage 1 item 3 is in place.
 
 - `emu.Session` owns a `c64emu.Machine` with the `vicii.Renderer` as its
-  Video and reSIDfp (a 6581, `ResampleSinc`, 48 kHz mono) as its Audio. The
+  Video and reSIDfp (a 6581 or an 8580 by `[emulator] sid_model`, `ResampleSinc`, 48 kHz mono) as its Audio. The
   chip is clocked to the cycle of each register access, OSC3/ENV3 reads
   included, and to the end of every frame. A goroutine runs the machine
   paced to the PAL frame rate (19656 cycles at 985248 Hz, 50.125 Hz): it
@@ -138,6 +138,11 @@ Stage 1 item 3 is in place.
   into the back buffer and swaps under a mutex; the UI converts the front
   one to RGBA only when its number changed. No allocation per frame in the
   session. Input and commands are queued closures run between frames.
+- SID model: `Config.SIDModel` picks the chip the session makes (6581 by
+  default); `Session.SetSIDModel` switches a running chip between two frames
+  and keeps the registers. The panel passes `[emulator] sid_model` ("6581",
+  "8580") at start, and `Settings > Emulator > SID chip` switches the running
+  machine at once.
 - Sound: the output starts once 40 ms are buffered and samples beyond
   80 ms are dropped (the wall clock and the sound card drift apart). Pause
   and warp stop the output (no audio thread is left).
@@ -152,7 +157,11 @@ Stage 1 item 3 is in place.
   is visible and the machine runs.
 - Run target: `Build and Run in Built-in Emulator` builds like Run, mounts
   the output folder as drive 8, resets the machine and autostarts the PRG.
-  A disk image output is mounted; cartridges and tapes are refused.
+  A disk image output (D64, D71, D81) is mounted as drive 8 and its first
+  PRG is loaded as LOAD"name",8,1 loads it and started with RUN or SYS like
+  a PRG output (`disk.Image.FirstProgram`; the project model has no start
+  file, so the first PRG of the directory is the one). An image with no PRG
+  is only mounted. Cartridges and tapes are refused.
   `[emulator] run_target = "builtin"` makes Run do the same for C64
   projects, and Debug too where the built-in debugger can (see below).
 

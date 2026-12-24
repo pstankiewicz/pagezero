@@ -24,6 +24,7 @@ import (
 	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
 	"pagezero/internal/settings"
+	"pagezero/internal/sid"
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 )
@@ -312,6 +313,10 @@ func (s *state) emuStart(then func(*emu.Session)) {
 	wake := s.wake
 	shown := &u.shown
 	sound := set.Emulator.Sound
+	model := sid.MOS6581
+	if set.Emulator.SID8580() {
+		model = sid.CSG8580
+	}
 	newOut := emuNewOutput
 	ch := u.ready
 	gen := u.gen
@@ -330,7 +335,7 @@ func (s *state) emuStart(then func(*emu.Session)) {
 			return
 		}
 		r.notes = emuROMNotes(roms)
-		cfg := emu.Config{ROMs: roms, Sound: sound, NewOutput: newOut, OnFrame: func() {
+		cfg := emu.Config{ROMs: roms, Sound: sound, SIDModel: model, NewOutput: newOut, OnFrame: func() {
 			if shown.Load() {
 				wake()
 			}
@@ -721,8 +726,7 @@ func (s *state) emuStartProgram(path string) {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".prg":
 	case ".d64", ".d71", ".d81":
-		s.emuMountImageFile(path)
-		s.status = s.tr.TF("emu_disk_built", map[string]any{"Name": filepath.Base(path)})
+		s.emuStartDisk(path)
 		return
 	default:
 		s.status = s.tr.TF("emu_not_supported", map[string]any{"Name": filepath.Base(path)})
@@ -747,6 +751,51 @@ func (s *state) emuStartProgram(path string) {
 		sess.SetPaused(false)
 	})
 	s.emuMounted(name, dir)
+	s.status = s.tr.TF("emu_running", map[string]any{"Name": name})
+	if !s.emu.visible {
+		s.emuShow()
+	}
+}
+
+// emuSetSID switches the SID of the running machine to the model of the
+// setting ("6581" or "8580"); a machine that is not there yet reads the
+// setting when it starts.
+func (s *state) emuSetSID(v string) {
+	if s.emu.sess == nil {
+		return
+	}
+	m := sid.MOS6581
+	if v == settings.SID8580 {
+		m = sid.CSG8580
+	}
+	s.emu.sess.SetSIDModel(m)
+}
+
+// emuStartDisk mounts a built disk image as drive 8 and starts its first PRG
+// like LOAD"name",8,1 and RUN or SYS do. An image without a PRG is only
+// mounted.
+func (s *state) emuStartDisk(path string) {
+	name := filepath.Base(path)
+	img, prg, err := disk.ReadProgram(path)
+	if errors.Is(err, disk.ErrNoProgram) {
+		s.emuMountImageFile(path)
+		s.status = s.tr.TF("emu_disk_built", map[string]any{"Name": name})
+		return
+	}
+	if err != nil {
+		s.status = s.tr.TF("emu_mount_failed", map[string]any{"Name": name, "Detail": s.osErrText(err)})
+		return
+	}
+	s.emuStart(func(sess *emu.Session) {
+		sess.SetWarp(false)
+		sess.Reset()
+		sess.Do(func(m *c64emu.Machine) {
+			_ = m.Drive().MountImageFile(path, img)
+			_ = m.Autostart(prg, c64emu.StartAuto, 0)
+		})
+		sess.SetPaused(false)
+	})
+	s.emuMounted(name, "")
 	s.status = s.tr.TF("emu_running", map[string]any{"Name": name})
 	if !s.emu.visible {
 		s.emuShow()

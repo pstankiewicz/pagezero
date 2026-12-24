@@ -45,7 +45,10 @@ type Config struct {
 	// Sound turns the SID on. Without it, or without cgo, the SID's
 	// registers still work but nothing is heard.
 	Sound bool
-	// NewChip makes the SID; nil means reSIDfp (sid.NewChip, a 6581).
+	// SIDModel is the chip model of the default SID (the zero value is the
+	// 6581). NewChip, when set, makes the chip instead.
+	SIDModel sid.Model
+	// NewChip makes the SID; nil means reSIDfp (sid.NewChip of SIDModel).
 	NewChip func() (sid.Chip, error)
 	// NewOutput makes the sound output; nil means the system's device.
 	NewOutput func() (Output, error)
@@ -175,10 +178,26 @@ func NewSession(cfg Config, paused bool) (*Session, error) {
 	return s, nil
 }
 
+// newReSID makes the default chip; tests replace it to see the model.
+var newReSID = sid.NewChip
+
+// SetSIDModel switches the chip to a 6581 or an 8580 between two frames; the
+// registers and the sound that is playing carry on. It does nothing without
+// a chip.
+func (s *Session) SetSIDModel(m sid.Model) {
+	s.Do(func(*c64emu.Machine) {
+		if s.snd != nil {
+			if err := s.snd.chip.SetModel(m); err != nil && s.SoundErr() == nil {
+				s.setSoundErr(err)
+			}
+		}
+	})
+}
+
 func openSound(cfg Config) (sid.Chip, Output, error) {
 	newChip := cfg.NewChip
 	if newChip == nil {
-		newChip = func() (sid.Chip, error) { return sid.NewChip(sid.MOS6581) }
+		newChip = func() (sid.Chip, error) { return newReSID(cfg.SIDModel) }
 	}
 	chip, err := newChip()
 	if err != nil {

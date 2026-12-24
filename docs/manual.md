@@ -970,7 +970,9 @@ quick Run and for trying things out, but less accurate than VICE. Open it with
 (Alt+Shift+- ; Cmd+Alt+- on a Mac; also in the command palette). That builds
 the project like Run does, puts the folder of the built program in drive 8
 and starts the program with RUN (a program at $0801) or SYS (any other load
-address). To make Run itself use it, set `Settings > Emulator > Run starts
+address). When the project builds a disk image (D64, D71 or D81), the image is
+drive 8 and the first PRG on it is the program that starts (an image with no
+PRG is only mounted). To make Run itself use it, set `Settings > Emulator > Run starts
 programs in` to `Built-in emulator` (`[emulator] run_target = "builtin"`);
 Debug then uses it too, where it can (see "Debugging on the built-in
 machine" below).
@@ -992,7 +994,8 @@ VICE shows by default. The toolbar has Run/Pause, Reset, Warp (as fast as
 it goes, without sound), the joystick on the keys (off, port 2, port 1),
 Mount Disk Image (D64, D71 or D81 as drive 8) and Mount Project Folder.
 Close (or the command again) hides the panel and pauses the machine; nothing
-runs while it is paused or hidden. Sound goes through reSIDfp (a 6581) to the
+runs while it is paused or hidden. Sound goes through reSIDfp (a 6581, or an 8580 when you choose it in
+`Settings > Emulator > SID chip`) to the
 system's output when `[emulator] sound` is on. A line under the screen
 tells what to know about the machine: that there is no sound (the audio output
 could not be opened), that the KERNAL has LOAD and SAVE code PageZero does not
@@ -1047,7 +1050,7 @@ debugger to the panel's machine, puts the breakpoints in, resets the machine
 and starts the program (RUN or SYS, as Build and Run in Built-in Emulator
 does). With the run target set to the built-in emulator, Debug (F5) does the
 same for C64 projects, and still uses VICE for a program the built-in machine
-cannot debug (BASIC, a BASIC extension, a disk image or a cartridge), so F5
+cannot debug (BASIC, a BASIC extension, a tape or a cartridge), so F5
 always works. The debug dock, the debug bar, the editor's breakpoints and
 the status line are the same as with VICE, and so are:
 
@@ -1132,6 +1135,7 @@ run_target = "vice"           # "builtin": Run starts C64 programs in the built-
 kernal_rom = ""               # ROM files of the built-in emulator; empty: from the VICE installation
 basic_rom = ""
 char_rom = ""
+sid_model = "6581"            # the built-in emulator's SID: "6581" or "8580"
 
 [run]
 hot_reload_on_save = false    # true: saving a project file applies the change to the running program
@@ -1260,7 +1264,8 @@ The rows come in categories, each with a title:
   boot of the guest languages.
 - **VICE**: the VICE video standard (PAL or NTSC), warp at start, sound at
   start, remember the VICE window and "VICE asks before it quits".
-- **Built-in emulator**: the KERNAL, BASIC and character ROM files.
+- **Built-in emulator**: the KERNAL, BASIC and character ROM files, and the
+  SID chip (6581 or 8580; a running machine switches at once).
 - **Debugger**: "Help on run errors" (whether the help panel opens when a
   program stops with a run time error, on by default) and "Bring PageZero to
   the front at a breakpoint".

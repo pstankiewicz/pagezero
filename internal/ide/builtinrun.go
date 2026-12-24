@@ -9,6 +9,7 @@ import (
 
 	"pagezero/internal/build"
 	"pagezero/internal/debugger"
+	"pagezero/internal/disk"
 	"pagezero/internal/machine"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
@@ -38,7 +39,7 @@ var (
 	// ErrBuiltinBasic: the built-in machine has no BASIC debugger.
 	ErrBuiltinBasic = errors.New("BASIC programs are debugged in VICE: the built-in emulator has no BASIC debugger")
 	// ErrBuiltinNotPRG: only a PRG starts under the built-in debugger.
-	ErrBuiltinNotPRG = errors.New("only a PRG program can be debugged in the built-in emulator; disk images, cartridges and tapes need VICE")
+	ErrBuiltinNotPRG = errors.New("only a PRG program or a disk image can be debugged in the built-in emulator; cartridges and tapes need VICE")
 	// ErrBuiltinMachine: the built-in emulator is a C64.
 	ErrBuiltinMachine = errors.New("the built-in emulator is a C64")
 	// ErrBuiltinExtension: a BASIC extension or a language that runs inside
@@ -56,10 +57,20 @@ func builtinRefusal(res *build.Result, mach machine.Profile) error {
 		return ErrBuiltinBasic
 	case res.Dialect != "" || res.Guest != nil || res.Loader != "":
 		return ErrBuiltinExtension
-	case res.Language == project.LangCart || res.Language == project.LangDisk || !strings.EqualFold(filepath.Ext(res.Output), ".prg"):
+	case res.Language == project.LangCart || !builtinStartable(res.Output):
 		return ErrBuiltinNotPRG
 	}
 	return nil
+}
+
+// builtinStartable says the built-in machine starts a file: a PRG, or a D64,
+// D71 or D81 image (its first PRG).
+func builtinStartable(out string) bool {
+	if strings.EqualFold(filepath.Ext(out), ".prg") {
+		return true
+	}
+	f, ok := disk.FormatForPath(out)
+	return ok && (f == disk.D64 || f == disk.D71 || f == disk.D81)
 }
 
 // runBuiltin debugs a finished build on the built-in machine.

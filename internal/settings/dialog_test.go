@@ -170,3 +170,37 @@ func TestSetEmulatorRunTargetAndROMs(t *testing.T) {
 		t.Fatal("the built-in emulator is the default run target")
 	}
 }
+
+func TestSetEmulatorSIDModel(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.toml")
+	if err := os.WriteFile(p, []byte("# mine\n[emulator]\nvideo = \"pal\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if Default().Emulator.SID8580() {
+		t.Fatal("the 8580 is not the default")
+	}
+	if err := SetEmulatorSIDModel(p, SID8580); err != nil {
+		t.Fatal(err)
+	}
+	s, _, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Emulator.SID8580() || s.Emulator.Video != "pal" {
+		t.Fatalf("%+v", s.Emulator)
+	}
+	if err := SetEmulatorSIDModel(p, SID6581); err != nil {
+		t.Fatal(err)
+	}
+	if s, _, _ = Load(p); s.Emulator.SID8580() || s.Emulator.SIDModel != SID6581 {
+		t.Fatalf("%+v", s.Emulator)
+	}
+	if SetEmulatorSIDModel(p, "6582") == nil {
+		t.Fatal("a bad model was written")
+	}
+	bad := Default()
+	bad.Emulator.SIDModel = "8581"
+	if bad.Validate() == nil {
+		t.Fatal("sid_model 8581 accepted")
+	}
+}
