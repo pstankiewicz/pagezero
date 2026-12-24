@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- MCP: `type` types keys into the running program through the KERNAL keyboard buffer (C64, VIC-20; petcat key names such as {return}, {up}, {f1}; long texts are fed as the program reads them). `game_test` replays `tests/*.gametest.toml` in VICE with the IDE's results. See manual 3.5.
 - MCP: `screen` returns the text screen (C64: from the VIC bank and screen base, not always $0400; VIC-20 too), reverse cells, optional colour RAM, screen codes and a PNG in the build folder. `wait_for_screen` waits for a text. `run` `stop_at_ready` and `wait_stop` `until_ready` stop a BASIC program at READY. See manual 3.5.
 - Manual: a short version history (section 3.8) says which version brought the command line (`pagezero build`, `test`, `run`: 1.5.0), the MCP server (1.5.0), game tests and the built-in emulator.
 - Structured BASIC: `#pack off` gives every source line below it a numbered line of its own (one DATA per line for type-in listings), `#pack on` packs again. The manual now describes the packing rules (80 characters, what starts a new line, DATA). See manual section 7.4.

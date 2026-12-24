@@ -364,7 +364,8 @@ window as `pagezero ./build`. `pagezero -h` lists the commands too, and
   Tests that call into the BASIC or KERNAL need the ROMs of your VICE
   ([section 5](#5-vice-and-the-roms)); without them such a test is a warning,
   not a failure. A project without tests is not an error: the command says
-  "No tests found". The game tests of the IDE need VICE and are not run here.
+  "No tests found". The game tests of the IDE need VICE and are not run here
+  (the MCP tool `game_test` runs them, [section 3.5](#35-ai-agents-mcp)).
 - `run` builds, starts VICE for the project's machine the way `Build > Build
   and Run` does (a BASIC or machine code program is watched for run time
   errors by the same code) and waits until the emulator ends, because the
@@ -572,6 +573,23 @@ never trusts a folder by itself, and the agent has no tool for it.
 - `wait_for_screen`: waits (1 to 60 seconds) until a text shows on the
   screen, in any letter case, also when it wraps to the next row; it reads
   the screen about five times a second.
+- `type`: types keys into the running program through the KERNAL keyboard
+  buffer (C64 and VIC-20), which is what BASIC, INPUT and GET read. Letters
+  of either case are the plain letter keys (capitals on the default
+  screen), a new line is RETURN, and `{name}` is a key by its petcat name:
+  `{return}`, `{up}`, `{down}`, `{left}`, `{right}` (or `{rght}`), `{home}`,
+  `{clr}`, `{del}`, `{inst}`, `{f1}` to `{f8}`, `{rvon}`, colours; `{$xx}`
+  or `{147}` is any PETSCII code and `{3 down}` repeats one. At most 512
+  keys; the buffer holds ten, so a longer text is fed as the program reads
+  it (up to `timeout_seconds`), and the result says how many keys were
+  typed and how many are left. A program that reads the keyboard matrix
+  itself (most games) does not see these keys; use a game test for those.
+- `game_test`: builds the target and replays the game tests
+  (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
+  in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in
+  the IDE: passed and failed counts, and per file the frames, the
+  assertions and each failed one (frame, what, got, want), or the error.
+  C64 programs only; call `stop` first, as the tests start VICE themselves.
 
 Every path is relative to the project with forward slashes. Paths with `..`,
 absolute paths, drive letters and symbolic links that lead out of the project
