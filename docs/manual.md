@@ -3606,11 +3606,14 @@ The one exception is the menu bar on a Mac, which is the system's.
   during a drag puts the size back.
 - **Session:** open tabs, the split, the sidebar and the panel sizes are
   restored when you start again (missing files are skipped). So are the size
-  of the IDE window and whether it was maximised or full screen (a
-  maximised window keeps the size it goes back to). The size is kept with
-  your other user files in `session.json`, never in a project. The window
-  position is not restored: the toolkit has no way to set it, so the system
-  places the window, always on a screen that is there.
+  and the position of the IDE window and whether it was maximised or full
+  screen (a maximised window keeps the size and the place it goes back to,
+  and opens on the monitor it was on). They are kept with your other user
+  files in `session.json`, never in a project. The window comes back to its
+  place only if that place is still mostly on a screen; when the monitor is
+  gone or its resolution changed, the system places the window. It is
+  always moved so its title bar is on screen. On Wayland only the size and
+  the mode come back: there the system alone places windows.
 - **Recent files and folders:** `File > Open Recent`, or `File > Open Recent...`
   (also "Open Recent" in the command palette): a filterable list of the recent
   folders and files in the palette box.

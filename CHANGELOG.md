@@ -12,7 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
-- The IDE window opens at the size it had when it was closed, maximised or full screen again if it was, on macOS, Windows and Linux. The size is stored in `session.json` and clamped to sane bounds. The position is left to the system (the toolkit cannot set it).
+- The IDE window opens at the size and the place it had when it was closed, maximised or full screen again if it was. Kept in `session.json`. A place no longer mostly on a screen (monitor gone, resolution changed) is left to the system; the title bar always stays on screen. Wayland restores the size and the mode only.
 - Git panel: Rename for a local branch (the current one too), New Branch from Here for a branch or a tag (Enter switches to it, a button only creates it) and Check Out for a tag (detached HEAD, asked first). In the right-click menus.
 - Built-in emulator: a symbolic keyboard mapping (Settings, Keyboard mapping; `[emulator] keyboard = "symbolic"`). The character a key types is the character the C64 gets, so Polish and German layouts work: `"` is SHIFT+2, characters with no C64 key are ignored. Fast typing is queued, nothing is lost. Return, cursor keys, F-keys and Esc stay positional. Positional is still the default.
 - Git panel: right-click menus (and Shift+F10) on the rows of the Branches, Tags and Stash tabs: switch, merge, rebase, history, delete and copy name for a branch; show commit, delete and copy name for a tag; show patch, apply, pop and drop for a stash. They run the same actions as the buttons, ask the same questions before deleting, and a greyed item says why when clicked.
