@@ -372,10 +372,13 @@ func (s *Breakpoints) InFile(file string, dst map[int]Breakpoint) map[int]Breakp
 // line down (Enter at the start of it). When the edit took out whole lines
 // (see [buffer.Edit.WholeLines]) those lines are the deleted ones and the line
 // after them only moves; the first one stays when it was rewritten rather
-// than deleted. Breakpoints and bookmarks follow their lines with it.
+// than deleted. A line that a move took along (see [buffer.Edit.Moved]) goes
+// with it. Breakpoints and bookmarks follow their lines with it.
 func ShiftedLine(line int, e buffer.Edit) (to int, kept bool) {
 	first := e.Line + 1 // 1-based line the edit begins on
 	switch {
+	case e.Moved:
+		return e.MovedLine(line-1) + 1, true
 	case e.WholeLines:
 		switch {
 		case line < first, line == first && e.Inserted > 0:
@@ -400,7 +403,12 @@ func ShiftedLine(line int, e buffer.Edit) (to int, kept bool) {
 // Shift moves the breakpoints of a file after an edit of its text, so that
 // they stay on the lines they were set on. A breakpoint on a line that the
 // edit deleted is dropped (see [ShiftedLine]).
-func (s *Breakpoints) Shift(file string, e buffer.Edit) {
+func (s *Breakpoints) Shift(file string, e buffer.Edit) { s.ShiftDropped(file, e) }
+
+// ShiftDropped is Shift that returns copies of the breakpoints it dropped,
+// with the lines they had before the edit, for an undo to put back (see
+// PutBack).
+func (s *Breakpoints) ShiftDropped(file string, e buffer.Edit) (dropped []Breakpoint) {
 	file = norm(file)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -414,6 +422,7 @@ func (s *Breakpoints) Shift(file string, e buffer.Edit) {
 		to, kept := ShiftedLine(b.Line, e)
 		if !kept {
 			changed = true
+			dropped = append(dropped, *b)
 			continue
 		}
 		if to != b.Line {
@@ -433,6 +442,48 @@ func (s *Breakpoints) Shift(file string, e buffer.Edit) {
 		})
 		s.seq++
 	}
+	return dropped
+}
+
+// PutBack puts breakpoints that an edit dropped back on their lines of file
+// (an undo of the edit): with their condition, ignore count, log message,
+// enabled state and id, so that a debug session that still has them goes on
+// as before. A line that has a breakpoint keeps it. It returns how many were
+// put back.
+func (s *Breakpoints) PutBack(file string, list []Breakpoint) int {
+	file = norm(file)
+	if file == "" {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, b := range list {
+		if b.ByAddr || b.Line < 1 || s.find(file, b.Line) >= 0 {
+			continue
+		}
+		nb := b
+		nb.File = file
+		if nb.ID <= 0 || nb.ID > s.next || s.hasID(nb.ID) {
+			s.next++
+			nb.ID = s.next
+		}
+		s.insert(&nb)
+		n++
+	}
+	if n > 0 {
+		s.seq++
+	}
+	return n
+}
+
+func (s *Breakpoints) hasID(id int) bool {
+	for _, b := range s.items {
+		if b.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // Resolve notes which breakpoints have code in the build that lines
