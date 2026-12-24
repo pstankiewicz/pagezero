@@ -44,6 +44,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Git panel: a branch with the same name as a tag is listed as itself (not `heads/x`) and Switch, Rename, Delete, Merge, Rebase and History reach the branch, not the tag. The History tab no longer loses the files of a commit when the selection moves while the previous one is read.
 - Git panel: menu items act on the row they were opened for; Show, Apply, Pop and Drop check that the stash entry is still the one listed (else "The stash list changed"), and the questions name it by index and message. The selection stays on its branch, tag or stash after a refresh.
 - Git panel: with a detached HEAD, Merge and Rebase say that no branch is checked out; New branch and New tag trim the typed name; Delete branch is greyed while the panel is not ready.
+- Graphics editors: a failed live write to VICE shows a sentence in the UI language (no raw `ide:` or `binmon:` text). Tools install errors (hash mismatch, unsafe archive, a folder PageZero did not make, no curl) are translated, and the install question names the tool, not a settings key.
+- Text monitor: a drive memory dump whose ASCII column ends in text like `(C:$1234)` is no longer taken as the prompt. A multi-response call of the VICE monitor is capped at 64 MiB in total. Profiler CSV export also guards a field that starts with a tab or CR.
 
 ## [1.8.0] - 2026-12-24
 

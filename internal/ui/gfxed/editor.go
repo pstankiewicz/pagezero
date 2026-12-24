@@ -26,6 +26,18 @@ import (
 	"pagezero/internal/ui/motion"
 )
 
+// ErrLiveNoSession is what Push returns when no emulator runs; the editor
+// then shows gfx_live_no_session alone.
+var ErrLiveNoSession = errors.New("gfxed: no live session")
+
+// liveErrMsg is the message for a failed live push.
+func (e *Editor) liveErrMsg(err error) string {
+	if errors.Is(err, ErrLiveNoSession) {
+		return e.tr.T("gfx_live_no_session")
+	}
+	return e.tr.TF("gfx_live_error", map[string]any{"Err": err})
+}
+
 // Translator looks UI texts up; *i18n.Localizer implements it.
 type Translator interface {
 	T(id string) string
@@ -429,7 +441,7 @@ func (e *Editor) commit() {
 		if len(w) > 0 {
 			if err := e.Push(w); err != nil {
 				e.tiles.liveData, e.tiles.liveCol = nil, nil
-				e.msg = e.tr.TF("gfx_live_error", map[string]any{"Err": err})
+				e.msg = e.liveErrMsg(err)
 			}
 		}
 	} else {
@@ -492,7 +504,7 @@ func (e *Editor) SetLive(on bool) {
 		}
 		if err := e.Push(w); err != nil {
 			e.tiles.liveData, e.tiles.liveCol = nil, nil
-			e.msg = e.tr.TF("gfx_live_error", map[string]any{"Err": err})
+			e.msg = e.liveErrMsg(err)
 			return
 		}
 		e.h.ClearChanges()
