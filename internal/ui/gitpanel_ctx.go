@@ -38,10 +38,7 @@ func (s *state) gitBranchMenu(b gitrepo.Branch) []menuItem {
 	merge, mergeWhy := other(s.tr.T("git_merge_what"))
 	rebase, rebaseWhy := other(s.tr.T("git_rebase_what"))
 	del := b.Remote || b.Current
-	kind := gitrepo.StartBranch
-	if b.Remote {
-		kind = gitrepo.StartRemote
-	}
+	kind := gitBranchKind(b)
 	return []menuItem{
 		{label: s.tr.T("git_btn_switch"), disabled: b.Current, why: s.tr.T("git_ctx_why_current"), act: func() { s.gitSwitch(b) }},
 		{label: s.tr.T("git_btn_branch_from"), disabled: !ready, why: s.tr.T("git_not_ready"), act: func() { s.gitBranchFrom(kind, b.Name) }},

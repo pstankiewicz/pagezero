@@ -132,3 +132,75 @@ func TestCheckoutTag(t *testing.T) {
 		t.Fatalf("option-like tag: %v", err)
 	}
 }
+
+// A branch and a tag with the same name (R64B-B2): the branch is listed by
+// its plain name, and every command that takes it reaches the branch, not
+// the tag (git's dwim order puts refs/tags before refs/heads).
+func TestBranchAndTagOfTheSameName(t *testing.T) {
+	prog := gitEnv(t)
+	ctx := context.Background()
+	c := newRepo(t, prog)
+	must(t, c.CreateTag(ctx, "feat", "")) // on "first"
+	must(t, c.CreateBranch(ctx, "feat"))
+	commitFile(t, c, "feat.asm", "f\n", "feat work")
+	must(t, c.SwitchBranch(ctx, "main", false))
+	must(t, c.CreateBranch(ctx, "topic"))
+	commitFile(t, c, "topic.asm", "t\n", "topic work")
+
+	if n := branchNames(t, c); !n["feat"] || n["heads/feat"] {
+		t.Fatalf("branches %v", n)
+	}
+	tags, err := c.Tags(ctx)
+	must(t, err)
+	if len(tags) != 1 || tags[0].Name != "feat" {
+		t.Fatalf("tags %+v", tags)
+	}
+
+	// The history of the branch, not of the tag.
+	log, err := c.LogRef(ctx, StartBranch, "feat", 0, 10)
+	must(t, err)
+	if len(log) == 0 || log[0].Subject != "feat work" {
+		t.Fatalf("history of feat: %+v", log)
+	}
+
+	// Rebase onto the branch brings its commit.
+	must(t, c.Rebase(ctx, StartBranch, "feat"))
+	log, err = c.Log(ctx, 0, 10)
+	must(t, err)
+	if len(log) != 3 || log[1].Subject != "feat work" {
+		t.Fatalf("after rebase: %+v", log)
+	}
+
+	// Merge the branch into main with a merge commit that names it plainly.
+	must(t, c.SwitchBranch(ctx, "main", false))
+	commitFile(t, c, "m.asm", "m\n", "main work")
+	must(t, c.Merge(ctx, StartBranch, "feat"))
+	if got := headSubject(t, c); got != "Merge branch 'feat'" {
+		t.Fatalf("merge commit %q", got)
+	}
+	log, err = c.Log(ctx, 0, 10)
+	must(t, err)
+	found := false
+	for _, cm := range log {
+		found = found || cm.Subject == "feat work"
+	}
+	if !found {
+		t.Fatalf("the merge did not bring the branch: %+v", log)
+	}
+
+	// Switch, Rename and Delete reach the branch.
+	must(t, c.SwitchBranch(ctx, "feat", false))
+	st, err := c.Status(ctx)
+	must(t, err)
+	if st.Branch != "feat" || st.Detached {
+		t.Fatalf("after switch %+v", st)
+	}
+	must(t, c.SwitchBranch(ctx, "main", false))
+	must(t, c.RenameBranch(ctx, "feat", "feat2"))
+	must(t, c.CreateTag(ctx, "feat2", ""))
+	must(t, c.RenameBranch(ctx, "feat2", "feat"))
+	must(t, c.DeleteBranch(ctx, "feat", false))
+	if n := branchNames(t, c); n["feat"] || n["feat2"] {
+		t.Fatalf("after delete %v", n)
+	}
+}

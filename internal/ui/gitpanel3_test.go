@@ -60,7 +60,7 @@ func TestGitPanelCherryPickRevertAndSubmoduleEdit(t *testing.T) {
 	s.answerModal(0)
 	h.gitReady(func() bool { _, err := os.Stat(filepath.Join(root, "f.asm")); return err == nil && h.gitIdle() }, "the cherry-pick")
 
-	s.gitSetHistoryRef("")
+	s.gitHistoryCurrent()
 	h.gitReady(func() bool {
 		return gp.histRef == "" && len(gp.commits) > 0 && gp.commits[0].Subject == "feature file"
 	}, "the history of main")

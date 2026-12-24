@@ -1436,7 +1436,7 @@ func (s *state) gitFootItems() []gitFootBtn {
 			{s.tr.T("git_btn_revert"), has && gp.histRef == "", func() { s.gitPickSelected(true) }},
 		}
 		if gp.histRef != "" {
-			items = append(items, gitFootBtn{s.tr.T("git_btn_hist_current"), true, func() { s.gitSetHistoryRef("") }})
+			items = append(items, gitFootBtn{s.tr.T("git_btn_hist_current"), true, s.gitHistoryCurrent})
 		}
 		return items
 	}

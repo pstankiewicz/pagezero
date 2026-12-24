@@ -17,18 +17,25 @@ func (s *state) gitHistoryOf() {
 		return
 	}
 	b := gp.branches[gp.bsel]
-	ref := b.Name
-	if b.Current {
-		ref = ""
+	ref, kind := b.Name, gitrepo.StartBranch
+	if b.Remote {
+		kind = gitrepo.StartRemote
 	}
-	s.gitSetHistoryRef(ref)
+	if b.Current {
+		ref, kind = "", gitrepo.StartBranch
+	}
+	s.gitSetHistoryRef(kind, ref)
 }
 
-// gitSetHistoryRef points the History tab at a branch ("" for the current).
-func (s *state) gitSetHistoryRef(ref string) {
+// gitHistoryCurrent points the History tab back at the current branch.
+func (s *state) gitHistoryCurrent() { s.gitSetHistoryRef(gitrepo.StartBranch, "") }
+
+// gitSetHistoryRef points the History tab at a branch ("" for the current),
+// local or remote-tracking by kind.
+func (s *state) gitSetHistoryRef(kind gitrepo.StartKind, ref string) {
 	gp := &s.gp
-	if gp.histRef != ref {
-		gp.histRef = ref
+	if gp.histRef != ref || gp.histKind != kind {
+		gp.histRef, gp.histKind = ref, kind
 		gp.commits, gp.moreCommits, gp.csel, gp.ctop = nil, false, 0, 0
 	}
 	s.showGitTab(gitTabHistory)

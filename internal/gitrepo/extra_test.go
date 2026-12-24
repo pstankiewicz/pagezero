@@ -107,11 +107,11 @@ func TestMergeTagsStashAndHunks(t *testing.T) {
 	must(t, c.StageAll(ctx))
 	must(t, c.Commit(ctx, "side work", false))
 	must(t, c.SwitchBranch(ctx, "main", false))
-	must(t, c.Merge(ctx, "side"))
+	must(t, c.Merge(ctx, StartBranch, "side"))
 	if _, err := os.Stat(filepath.Join(c.Root, "side.asm")); err != nil {
 		t.Fatal("the merge did not bring the file")
 	}
-	if err := c.Merge(ctx, "-x"); !IsKind(err, KindUsage) {
+	if err := c.Merge(ctx, StartBranch, "-x"); !IsKind(err, KindUsage) {
 		t.Fatalf("option-like merge: %v", err)
 	}
 	must(t, c.CreateBranch(ctx, "c1"))
@@ -122,7 +122,7 @@ func TestMergeTagsStashAndHunks(t *testing.T) {
 	write(t, c.Root, "main.asm", "two\n")
 	must(t, c.StageAll(ctx))
 	must(t, c.Commit(ctx, "main two", false))
-	if err := c.Merge(ctx, "c1"); err == nil {
+	if err := c.Merge(ctx, StartBranch, "c1"); err == nil {
 		t.Fatal("no conflict")
 	}
 	if st, _ := c.Status(ctx); st.Operation != "merge" || len(st.Conflicted) != 1 {

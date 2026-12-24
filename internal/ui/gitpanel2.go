@@ -29,6 +29,15 @@ type gitDiffInfo struct {
 
 // ---- merge ----
 
+// gitBranchKind says whether b is a local or a remote-tracking branch, for
+// the commands that name it by its full ref.
+func gitBranchKind(b gitrepo.Branch) gitrepo.StartKind {
+	if b.Remote {
+		return gitrepo.StartRemote
+	}
+	return gitrepo.StartBranch
+}
+
 // gitMergeSelected merges the branch selected in the Branches tab into the
 // current one, after a question. A conflict leaves the merge under way, and
 // the panel continues as for a pull with conflicts.
@@ -47,7 +56,7 @@ func (s *state) gitMergeSelected() {
 	s.showModal(s.tr.T("git_merge_title"), s.tr.TF("git_merge_message", map[string]any{"Name": b.Name, "Into": into}),
 		modalBtn{label: s.tr.T("git_merge_yes"), act: func() {
 			s.gitJob("merge", s.tr.TF("git_ok_merge", map[string]any{"Name": b.Name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
-				return noValue(c.Merge(ctx, b.Name))
+				return noValue(c.Merge(ctx, gitBranchKind(b), b.Name))
 			}, func(any) { s.gitReloadOpen("") })
 		}, def: true},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
@@ -465,7 +474,7 @@ func (s *state) gitRebaseSelected() {
 	s.showModal(s.tr.T("git_rebase_title"), s.tr.TF("git_rebase_message", map[string]any{"Name": b.Name, "Into": onto}),
 		modalBtn{label: s.tr.T("git_rebase_yes"), act: func() {
 			s.gitJob("rebase", s.tr.TF("git_ok_rebase", map[string]any{"Name": b.Name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
-				return noValue(c.Rebase(ctx, b.Name))
+				return noValue(c.Rebase(ctx, gitBranchKind(b), b.Name))
 			}, func(any) { s.gitReloadOpen("") })
 		}, def: true},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})

@@ -117,7 +117,8 @@ type gitPanel struct {
 	branchesRead bool
 	bsel, btop   int
 	commits      []gitrepo.Commit
-	histRef      string // the branch the history shows; "" is the current one
+	histRef      string            // the branch the history shows; "" is the current one
+	histKind     gitrepo.StartKind // whether histRef is a local or a remote-tracking branch
 	csel, ctop   int
 	moreCommits  bool
 	tags         []gitrepo.Tag
@@ -224,7 +225,7 @@ func (gp *gitPanel) reset(root string) {
 	gp.sel, gp.top, gp.bsel, gp.btop, gp.csel, gp.ctop = 0, 0, 0, 0, 0, 0
 	gp.tsel, gp.ttop, gp.ssel, gp.stop = 0, 0, 0, 0
 	gp.mods, gp.msel, gp.mtop = nil, 0, 0
-	gp.histRef = ""
+	gp.histRef, gp.histKind = "", gitrepo.StartBranch
 	gp.hd = histDetail{}
 	gp.note, gp.errText = "", ""
 	gp.diverged = false
@@ -277,7 +278,7 @@ func (s *state) gitRefresh() {
 	}
 	gen, tab := gp.gen, gp.tab
 	keep := max(len(gp.commits), gitrepo.PageSize)
-	histRef := gp.histRef
+	histRef, histKind := gp.histRef, gp.histKind
 	s.gitWorker().Submit(&gitrepo.Job{Name: "status", Key: "status", Run: func(ctx context.Context) (any, error) {
 		prog := s.gitProgram()
 		if prog == "" {
@@ -304,7 +305,7 @@ func (s *state) gitRefresh() {
 			}
 		case gitTabHistory:
 			for len(d.commits) < keep {
-				page, err := c.LogRef(ctx, histRef, len(d.commits), gitrepo.PageSize)
+				page, err := c.LogRef(ctx, histKind, histRef, len(d.commits), gitrepo.PageSize)
 				if err != nil {
 					return nil, err
 				}
@@ -1166,16 +1167,16 @@ func (s *state) gitShowCommit(cm gitrepo.Commit) {
 
 func (s *state) gitMoreCommits() {
 	gp := &s.gp
-	skip, ref := len(gp.commits), gp.histRef
+	skip, ref, kind := len(gp.commits), gp.histRef, gp.histKind
 	gen := gp.gen
 	c := gp.client
 	if c == nil {
 		return
 	}
 	s.gitWorker().Submit(&gitrepo.Job{Name: "log", Run: func(ctx context.Context) (any, error) {
-		return c.LogRef(ctx, ref, skip, gitrepo.PageSize)
+		return c.LogRef(ctx, kind, ref, skip, gitrepo.PageSize)
 	}, Done: func(v any, err error) {
-		if gen != gp.gen || ref != gp.histRef || err != nil {
+		if gen != gp.gen || ref != gp.histRef || kind != gp.histKind || err != nil {
 			if err != nil {
 				s.gitNote(s.gitErrText(err), true)
 			}

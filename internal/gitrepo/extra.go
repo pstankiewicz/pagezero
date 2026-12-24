@@ -10,14 +10,26 @@ import (
 	"strings"
 )
 
-// Merge joins the branch name into the current one (a merge commit when it is
-// not a fast-forward). A conflict is an error; the repository is then in the
-// middle of a merge (Status.Operation) and Abort or Continue finish it.
-func (c *Client) Merge(ctx context.Context, name string) error {
-	if err := ValidRef(name); err != nil {
+// Merge joins the branch name (a local or a remote-tracking one, by kind)
+// into the current one (a merge commit when it is not a fast-forward). The
+// branch goes to git as a full ref: with a plain name git would take a tag
+// of the same name first. A conflict is an error; the repository is then in
+// the middle of a merge (Status.Operation) and Abort or Continue finish it.
+func (c *Client) Merge(ctx context.Context, kind StartKind, name string) error {
+	ref, err := startRef(kind, name)
+	if err != nil {
 		return err
 	}
-	_, err := c.Run(ctx, RunOpts{}, "merge", "--no-edit", name)
+	// The message git would write for the plain name; for the full ref it
+	// would say "Merge branch 'refs/heads/x'".
+	msg := "Merge branch '" + name + "'"
+	switch kind {
+	case StartRemote:
+		msg = "Merge remote-tracking branch '" + name + "'"
+	case StartTag:
+		msg = "Merge tag '" + name + "'"
+	}
+	_, err = c.Run(ctx, RunOpts{}, "merge", "--no-edit", "-m", msg, ref)
 	return err
 }
 
@@ -34,7 +46,9 @@ type Tag struct {
 	Subject   string // the message of an annotated tag, the commit subject of a lightweight one
 }
 
-const tagFormat = "%(refname:short)%1f%(objecttype)%1f%(objectname:short)%1f%(contents:subject)"
+// tagFormat reads the name with lstrip=2: %(refname:short) gives
+// "tags/x" when a branch "x" exists.
+const tagFormat = "%(refname:lstrip=2)%1f%(objecttype)%1f%(objectname:short)%1f%(contents:subject)"
 
 // ParseTags parses for-each-ref output made with tagFormat.
 func ParseTags(data []byte) []Tag {
@@ -435,12 +449,14 @@ func (c *Client) ApplyPatch(ctx context.Context, patch string, mode PatchMode) e
 }
 
 // Rebase replays the commits of the current branch on top of the branch
-// onto. A conflict is an error; the repository is then in the middle of a
-// rebase (Status.Operation) and Continue or Abort finish it.
-func (c *Client) Rebase(ctx context.Context, onto string) error {
-	if err := ValidRef(onto); err != nil {
+// onto (local or remote-tracking, by kind; a full ref, so a tag of the same
+// name is not taken). A conflict is an error; the repository is then in the
+// middle of a rebase (Status.Operation) and Continue or Abort finish it.
+func (c *Client) Rebase(ctx context.Context, kind StartKind, onto string) error {
+	ref, err := startRef(kind, onto)
+	if err != nil {
 		return err
 	}
-	_, err := c.Run(ctx, RunOpts{}, "rebase", onto)
+	_, err = c.Run(ctx, RunOpts{}, "rebase", ref)
 	return err
 }
