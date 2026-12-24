@@ -323,12 +323,12 @@ func TestChecksum(t *testing.T) {
 
 func TestRemotePath(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
-		{"/home/u/proj/build/Game.prg", "/PageZero/Game.prg"},
-		{`C:\Users\x\my game (v2).prg`, "/PageZero/my_game__v2_.prg"},
-		{"żółw.prg", "/PageZero/zolw.prg"},
+		{"/home/u/proj/build/Game.prg", "/PageZero/Game~c6a.prg"},
+		{`C:\Users\x\my game (v2).prg`, "/PageZero/my_game__v2_~bcf.prg"},
+		{"żółw.prg", "/PageZero/zolw~4fb.prg"},
 		{"..", ""},
 		{"/x/.hidden.prg", "/PageZero/hidden.prg"},
-		{"a/b/ünï.prg", "/PageZero/uni.prg"},
+		{"a/b/ünï.prg", "/PageZero/uni~68b.prg"},
 	} {
 		got, err := RemotePath(c.in)
 		if c.want == "" {
@@ -399,6 +399,10 @@ func TestParseVersionDefensive(t *testing.T) {
 func TestRemotePathKeepsProgramsApart(t *testing.T) {
 	seen := map[string]string{}
 	for _, in := range []string{
+		// R65C-R4: replaced characters, case (the card folds it) and
+		// diacritics never share a path.
+		"my game.prg", "my_game.prg", "a+b.prg", "a_b.prg", "Game.prg", "game.prg", "GAME.prg",
+		"zolw.prg", "żółw.prg",
 		strings.Repeat("a", 70) + "1.prg", strings.Repeat("a", 70) + "2.prg",
 		"日本.prg", "中文.prg", "x日.prg", "x中.prg",
 	} {
@@ -406,9 +410,10 @@ func TestRemotePathKeepsProgramsApart(t *testing.T) {
 		if err != nil || len(got) > len(Folder)+1+64 || !strings.HasSuffix(got, ".prg") {
 			t.Fatalf("%q = %q, %v", in, got, err)
 		}
-		if prev, ok := seen[got]; ok {
+		key := strings.ToLower(got) // the card's file system folds the case
+		if prev, ok := seen[key]; ok {
 			t.Errorf("%q and %q both give %q", prev, in, got)
 		}
-		seen[got] = in
+		seen[key] = in
 	}
 }

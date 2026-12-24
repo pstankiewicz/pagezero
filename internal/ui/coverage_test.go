@@ -162,3 +162,72 @@ func TestCoverageWarnsWithResult(t *testing.T) {
 		t.Errorf("no tooltip on Start: tip %v, button %v", d.tipRect, start)
 	}
 }
+
+func coverageDS() ide.DebugStatus {
+	return ide.DebugStatus{Active: true, Coverage: ide.CoverageState{
+		Instrs: []profiler.InstrStat{{Addr: 0xC000, Count: 3}}, Gen: 1}}
+}
+
+// R65C-B1: a coverage file that is a link out of the project is refused.
+func TestCoverageFileThroughLinkOutIsRefused(t *testing.T) {
+	for _, dirLink := range []bool{false, true} {
+		r := newDebugRig(t)
+		r.startDebugging()
+		r.stopAt(1)
+		root := r.s.ws.Project.Root
+		outside := t.TempDir()
+		victim := filepath.Join(outside, "victim.txt")
+		must(t, os.WriteFile(victim, []byte("precious"), 0o644))
+		if dirLink {
+			_ = os.RemoveAll(filepath.Join(root, "build"))
+			if err := os.Symlink(outside, filepath.Join(root, "build")); err != nil {
+				t.Skip(err)
+			}
+			victim = filepath.Join(outside, "coverage.info")
+			must(t, os.WriteFile(victim, []byte("precious"), 0o644))
+		} else {
+			must(t, os.MkdirAll(filepath.Join(root, "build"), 0o755))
+			if err := os.Symlink(victim, filepath.Join(root, "build", "coverage.info")); err != nil {
+				t.Skip(err)
+			}
+		}
+		r.s.coverageSync(coverageDS(), coverageInfo())
+		if got := mustRead(t, victim); string(got) != "precious" {
+			t.Fatalf("dirLink=%v: file outside the project changed: %q", dirLink, got)
+		}
+		if r.s.status == "" || strings.Contains(r.s.status, "50.0%") {
+			t.Errorf("dirLink=%v: status %q", dirLink, r.s.status)
+		}
+	}
+}
+
+// R65C-P3: a write error shows a translated reason, not Go text.
+func TestCoverageWriteErrorIsTranslated(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	r.stopAt(1)
+	root := r.s.ws.Project.Root
+	_ = os.RemoveAll(filepath.Join(root, "build"))
+	must(t, os.WriteFile(filepath.Join(root, "build"), []byte("x"), 0o644))
+	r.s.coverageSync(coverageDS(), coverageInfo())
+	if strings.Contains(r.s.status, "open ") || strings.Contains(r.s.status, "mkdir") || strings.Contains(r.s.status, root) {
+		t.Fatalf("raw error in status: %q", r.s.status)
+	}
+	if !strings.Contains(r.s.status, "50.0%") {
+		t.Fatalf("status %q", r.s.status)
+	}
+}
+
+// R65C-B1: a graphics output path under a folder that links out of the
+// project is refused.
+func TestResolveOutPathRefusesFolderLinkOut(t *testing.T) {
+	r := newDebugRig(t)
+	root := r.s.ws.Project.Root
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, "build")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := r.s.resolveOutPath("build/x-view.prg"); err == nil {
+		t.Fatal("path through a link out of the project accepted")
+	}
+}

@@ -18,7 +18,7 @@ import (
 // network interface (INADDR_ANY); it has no option for the address. The
 // owner approved this exception to the rule that monitors listen on
 // 127.0.0.1 only (2026-12-10), for Windows only and only with a warning
-// before every debug start (see docs/mega65-debug.md and NetworkExposed).
+// at the first debug start of each run of the IDE (see docs/mega65-debug.md and NetworkExposed).
 // The port is a random free high port picked for each session, PageZero
 // connects to 127.0.0.1 only, and xmega65 is closed when debugging ends; on
 // Windows it is in the IDE's job object, so it also ends when the IDE dies.

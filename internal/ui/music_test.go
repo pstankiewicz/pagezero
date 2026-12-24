@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,9 +13,11 @@ import (
 
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
+	"pagezero/internal/music"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/sfx"
+	"pagezero/internal/toolchain"
 )
 
 // tunePSID makes a PSID file: n bytes of NOPs at load, init at load, play 3
@@ -610,4 +613,137 @@ func TestMusicRowsHaveSemantics(t *testing.T) {
 	if d, ok := h.find(roleTab, e); !ok || !d.Selected {
 		t.Errorf("effect %q is not a selected tab: %+v %v", e, d, ok)
 	}
+}
+
+// R65C-B2: the result of a job of another project only shows a note.
+func TestMusicJobResultOfAnotherProjectIsOnlyANote(t *testing.T) {
+	h := musicRig(t, map[string]string{
+		"music/a.sid":   string(tunePSID(0x1000, 0x300)),
+		"pagezero.toml": musicToml + "\n[[music]]\nfile = \"music/a.sid\"\n",
+	})
+	other := &project.Project{Root: t.TempDir()}
+	before := mustRead(t, filepath.Join(h.s.ws.Project.Root, "pagezero.toml"))
+	for _, kind := range []string{"reloc", "export"} {
+		job := &musicJob{kind: kind, name: "a", proj: other}
+		r := musicResult{old: "music/a.sid", rel: "music/a-2000.sid", info: &music.Info{Load: 0x2000}}
+		h.s.musicJobDone(job, r)
+		if h.s.modal != nil {
+			t.Fatalf("%s: a question was shown", kind)
+		}
+		if !strings.Contains(h.s.mus.note, "project was changed") {
+			t.Errorf("%s: note %q", kind, h.s.mus.note)
+		}
+	}
+	if string(mustRead(t, filepath.Join(h.s.ws.Project.Root, "pagezero.toml"))) != string(before) {
+		t.Error("the project file was changed")
+	}
+	if k := h.s.ctl.Status().Kind; k != ide.KindNone {
+		t.Errorf("a job was started: %v", k)
+	}
+}
+
+// R65C-P2: the reasons of a failed relocation or export are worded by the UI
+// in the language of the UI, not taken from the English text of the package.
+func TestMusicFailureReasonsAreTranslated(t *testing.T) {
+	h := musicRig(t, nil)
+	runErr := errors.New("start failed")
+	rels := []*music.RelocFailed{
+		{Kind: music.RelocBadPage, Page: 2, Reason: "ENGLISH page"},
+		{Kind: music.RelocExists, File: "a-2000.sid", Reason: "ENGLISH exists"},
+		{Kind: music.RelocRun, Err: runErr, Reason: "ENGLISH run"},
+		{Kind: music.RelocRun, Err: toolchain.ErrTimeout, Reason: "ENGLISH timeout"},
+		{Kind: music.RelocBadResult, Reason: "ENGLISH result"},
+		{Kind: music.RelocWrongPage, Page: 0x20, Load: 0x1000, Reason: "ENGLISH wrong"},
+	}
+	for code := 1; code <= 14; code++ {
+		rels = append(rels, &music.RelocFailed{Kind: music.RelocExit, Code: code, Reason: "ENGLISH exit"})
+	}
+	exps := []*music.ExportError{
+		{Kind: music.ExportNoSong, Reason: "ENGLISH song"},
+		{Kind: music.ExportRun, Err: runErr, Reason: "ENGLISH run"},
+		{Kind: music.ExportRun, Err: toolchain.ErrTimeout, Reason: "ENGLISH timeout"},
+		{Kind: music.ExportFailed, Reason: "ENGLISH failed"},
+		{Kind: music.ExportBadResult, Reason: "ENGLISH result"},
+		{Kind: music.ExportNoFile, Reason: "ENGLISH nofile"},
+	}
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.s.tr = tr
+		var all []string
+		for _, rf := range rels {
+			all = append(all, h.s.relocReason(rf))
+		}
+		for _, ee := range exps {
+			all = append(all, h.s.exportReason(ee))
+		}
+		for _, got := range all {
+			if got == "" || strings.Contains(got, "ENGLISH") || strings.Contains(got, "music_") || strings.Contains(got, "{{") || strings.Contains(got, "<no value>") {
+				t.Errorf("%s: %q", lang, got)
+			}
+		}
+	}
+}
+
+func hangingRelocRig(t *testing.T) *harness {
+	t.Helper()
+	prog := fakeScript(t, "exec sleep 30\n")
+	busy := strings.Replace(musicToml, "start = 0x1000\nsize = 0x200", "start = 0x0400\nsize = 0x1C00", 1)
+	h := musicRig(t, map[string]string{
+		"music/a.sid":   string(tunePSID(0x1000, 0x300)),
+		"pagezero.toml": busy + "\n[[music]]\nfile = \"music/a.sid\"\n",
+	})
+	writeSettings(t, h, "[tools]\nsidreloc = \""+prog+"\"\n")
+	h.s.toggleMusic(musicTabTunes)
+	h.frame()
+	h.press("R", 0)
+	if h.s.mus.job == nil {
+		t.Fatalf("no job: %q", h.s.mus.note)
+	}
+	return h
+}
+
+// R65C-P4: Escape in the panel and the Cancel button stop a running program.
+func TestMusicJobCanBeCancelled(t *testing.T) {
+	h := hangingRelocRig(t)
+	start := time.Now()
+	h.press(key.NameEscape, 0)
+	if h.s.mus.job == nil || !h.s.mus.visible {
+		t.Fatal("Escape closed the panel instead of cancelling the job")
+	}
+	h.waitFor("the cancel", func() bool { return h.s.mus.job == nil })
+	if time.Since(start) > 15*time.Second {
+		t.Error("the program was not stopped")
+	}
+	if h.s.modal != nil || !strings.Contains(strings.ToLower(h.s.mus.note), "cancel") {
+		t.Errorf("modal %v, note %q", h.s.modal != nil, h.s.mus.note)
+	}
+	// The Cancel button exists while the job runs.
+	h = hangingRelocRig(t)
+	h.frame()
+	found := false
+	for _, n := range h.semNodes() {
+		if n.Desc.Class == roleButton && n.Desc.Label == h.s.tr.T("btn_cancel") {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("no Cancel button while the job runs")
+	}
+	h.s.musicCancel()
+	h.waitFor("the cancel", func() bool { return h.s.mus.job == nil })
+}
+
+// R65C-P4: a job of a project that is no longer open is stopped.
+func TestMusicJobStopsWhenTheProjectChanges(t *testing.T) {
+	h := hangingRelocRig(t)
+	job := h.s.mus.job
+	job.proj = &project.Project{Root: t.TempDir()} // as if another project were open
+	h.frame()
+	if job.ctx.Err() == nil {
+		t.Fatal("the job was not cancelled")
+	}
+	h.waitFor("the end", func() bool { return h.s.mus.job == nil })
 }

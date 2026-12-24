@@ -76,11 +76,28 @@ var ErrNoExportArgs = errors.New("music: the exporter has no arguments (trackers
 
 // ExportError is a failed export; Output is what the program printed.
 type ExportError struct {
-	Reason string
+	Reason string // English, for logs; the UI words Kind itself
 	Output string
+	Kind   ExportKind
+	Err    error // the cause (ExportRun), for the UI to word
 }
 
 func (e *ExportError) Error() string { return "music: export: " + e.Reason }
+
+// Unwrap gives the cause of a run that could not be done, so that a timeout
+// or a cancel can be told from the rest.
+func (e *ExportError) Unwrap() error { return e.Err }
+
+// ExportKind says why an export failed.
+type ExportKind int
+
+const (
+	ExportNoSong    ExportKind = iota // the song file does not exist
+	ExportRun                         // the program could not run or was stopped (Err)
+	ExportFailed                      // the program exited with an error
+	ExportBadResult                   // the result is not a usable tune
+	ExportNoFile                      // the program made no file
+)
 
 // ProgramFor resolves the program of a tracker from the user's settings:
 // which is "program" (the tracker) or "exporter". A name without a directory
@@ -235,7 +252,7 @@ func Export(ctx context.Context, s settings.Settings, id, song, out string) (str
 		return "", errors.New("music: the export needs absolute paths")
 	}
 	if _, err := os.Stat(song); err != nil {
-		return "", &ExportError{Reason: "the song file does not exist"}
+		return "", &ExportError{Kind: ExportNoSong, Reason: "the song file does not exist"}
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(out), ".export-*"+filepath.Ext(out))
 	if err != nil {
@@ -256,17 +273,17 @@ func Export(ctx context.Context, s settings.Settings, id, song, out string) (str
 		toolchain.RunOptions{Timeout: ExportTimeout, MaxOutput: 16 << 10})
 	text := strings.TrimSpace(res.Output())
 	if err != nil {
-		return text, &ExportError{Reason: err.Error(), Output: text}
+		return text, &ExportError{Kind: ExportRun, Err: err, Reason: err.Error(), Output: text}
 	}
 	if !res.OK {
-		return text, &ExportError{Reason: "the program failed", Output: text}
+		return text, &ExportError{Kind: ExportFailed, Reason: "the program failed", Output: text}
 	}
 	if strings.EqualFold(filepath.Ext(out), ".sid") {
 		if _, err := Read(tmpName); err != nil {
-			return text, &ExportError{Reason: "the result is not a usable tune: " + err.Error(), Output: text}
+			return text, &ExportError{Kind: ExportBadResult, Reason: "the result is not a usable tune: " + err.Error(), Output: text}
 		}
 	} else if st, err := os.Stat(tmpName); err != nil || st.Size() == 0 {
-		return text, &ExportError{Reason: "the program made no file", Output: text}
+		return text, &ExportError{Kind: ExportNoFile, Reason: "the program made no file", Output: text}
 	}
 	if err := os.Rename(tmpName, out); err != nil {
 		return text, err

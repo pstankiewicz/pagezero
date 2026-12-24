@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -463,8 +464,12 @@ func (s *state) hwErrText(err error) string {
 		return s.tr.T("hw_err_bootwait")
 	case errors.Is(err, teensyrom.ErrTooLarge), errors.Is(err, sdcopy.ErrTooLarge):
 		return s.tr.T("hw_err_toolarge")
-	case errors.Is(err, teensyrom.ErrBadPath), errors.Is(err, teensyrom.ErrBadPort):
+	case errors.Is(err, teensyrom.ErrBadPath), errors.Is(err, teensyrom.ErrBadPort), errors.Is(err, teensyrom.ErrNoStorage):
 		return s.tr.T("hw_err_badpath")
+	case errors.Is(err, teensyrom.ErrProtocol):
+		return s.tr.T("hw_err_protocol")
+	case errors.Is(err, context.DeadlineExceeded):
+		return s.tr.T("hw_err_timeout")
 	case errors.Is(err, sdcopy.ErrBadFolder):
 		return s.tr.T("hw_err_badfolder")
 	case errors.Is(err, sdcopy.ErrNotDir):

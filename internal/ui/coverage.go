@@ -15,6 +15,7 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
+	"pagezero/internal/project"
 	"pagezero/internal/ui/icons"
 )
 
@@ -107,11 +108,11 @@ func (s *state) coverageDone(rep *coverage.Report) {
 	data := map[string]any{"Percent": strconv.FormatFloat(rep.Percent(), 'f', 1, 64), "Ran": ran, "Code": code}
 	if p := s.ws.Project; p != nil {
 		covPath := filepath.Join(p.Root, filepath.FromSlash(coverageFile))
-		if err := s.guardedWrite(covPath, func() error { return writeCoverageFile(p.Root, rep) }); err != nil {
+		if err := s.writeCoverageFile(p.Root, covPath, rep); err != nil {
 			if isWriteRefused(err) {
 				return
 			}
-			data["Err"] = err
+			data["Err"] = s.osErrText(err)
 			s.status = s.tr.TF("status_cov_write_error", data)
 			return
 		}
@@ -124,17 +125,22 @@ func (s *state) coverageDone(rep *coverage.Report) {
 }
 
 // writeCoverageFile writes the report as LCOV to build/coverage.info under
-// the project root.
-func writeCoverageFile(root string, rep *coverage.Report) error {
-	path := filepath.Join(root, filepath.FromSlash(coverageFile))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
+// the project root. A build folder or file that is a link out of the project
+// is refused, as the snapshot store does.
+func (s *state) writeCoverageFile(root, path string, rep *coverage.Report) error {
 	var b bytes.Buffer
 	if err := rep.WriteLCOV(&b); err != nil {
 		return err
 	}
-	return os.WriteFile(path, b.Bytes(), 0o644)
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if !project.Inside(root, dir) {
+		s.status = s.tr.TF("write_link_outside", map[string]any{"Name": filepath.Base(dir), "Target": dir})
+		return &writeRefused{msg: s.status}
+	}
+	return s.guardedWriteFile(path, b.Bytes(), 0o644)
 }
 
 // coverageSource gives the lines of a project file (CRLF or LF) so that data
