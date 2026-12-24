@@ -154,9 +154,15 @@ Stage 1 item 3 is in place.
   `ROMsBadFile`) for a message that says how to fix it. It runs on a
   goroutine when the panel first starts the machine, never at start-up.
 - The panel is under the editor (like the SID panel); it captures keys only
-  while focused and never takes Cmd or Alt. Hiding it pauses the machine;
-  the frame requests come from the session's goroutine only while the panel
-  is visible and the machine runs.
+  while focused and never takes Cmd; Ctrl on Windows and Linux stays the
+  IDE's (Alt is C= there, Ctrl on macOS). A C64 key or joystick direction
+  that is down is released whatever modifiers are down by then, and the
+  window losing the focus releases them all. Hiding it pauses the machine,
+  except under the built-in debugger, which decides when it stops; there the
+  toolbar's Run/Pause are the debugger's Continue/Pause, the toolbar says
+  "Stopped in the debugger" while it holds the machine, and Reset moves the
+  debugger's stop to the reset vector. The frame requests come from the
+  session's goroutine only while the panel is visible and the machine runs.
 - Run target: `Build and Run in Built-in Emulator` builds like Run, mounts
   the output folder as drive 8, resets the machine and autostarts the PRG.
   A disk image output (D64, D71, D81) is mounted as drive 8 and its first
