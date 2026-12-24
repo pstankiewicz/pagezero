@@ -92,9 +92,9 @@ type compiler struct {
 	open     [16]int // open blocks per kind, kept by pushBlock and popBlock
 	labelTok map[string]tok
 	alias    map[string]string // generated and user labels that stand for another label
-	dead     *block          // the constant IF whose dropped branch is being skipped
-	deadIfs  int             // IF blocks opened inside the dropped branch
-	dropped  map[string]bool // labels inside dropped branches
+	dead     *block            // the constant IF whose dropped branch is being skipped
+	deadIfs  int               // IF blocks opened inside the dropped branch
+	dropped  map[string]bool   // labels inside dropped branches
 	consts   map[string]string
 	subs     map[string]*subDef
 	refs     []Ref

@@ -465,3 +465,10 @@ func foldStart(prev *tok, first tok) bool {
 	}
 	return false
 }
+
+// foldValueOf evaluates tokens with the constant folder (for tests).
+func (c *compiler) foldValueOf(toks []tok) (foldValue, bool) {
+	f := &folder{c: c, toks: toks}
+	v := f.or()
+	return v, !f.bad && f.pos == len(toks)
+}

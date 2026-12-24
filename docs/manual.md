@@ -1743,12 +1743,29 @@ to is an error ("label ... is inside an IF block that its constant condition
 removes"), and a `sub`, `proc` or `function` defined there is an error too:
 define those outside the block.
 
+**Constant expressions.** A `const` may be an expression of numbers, strings
+and earlier consts: `const cursor = screen_base + 40 + 6 * 40 + 5`. It can use
+`+ - * /`, parentheses, comparisons, `and`, `or` and `not`, and strings can be
+joined with `+`. Every step must give a whole number (within 2 to the power
+31, and a division must be exact), so the compiler gets exactly what the C64
+would; anything else (a variable, a function, `^`, `1/3`) is an error that
+points at the part that is not constant. Constant arithmetic in normal
+expressions is folded too: `peek(data_line + 1)` becomes `peek(64)` and
+`map_a + 20 + o` becomes `49172+o`. Only a constant start of an expression
+and constant products after `+` or `-` are folded, so the order of evaluation
+(and every result) stays as BASIC V2 would compute it; `y + 1 + 2` is left
+alone.
+
 **Shorter code.** `if c then exit do`, `exit for` and other jumps compile to
 `if c then 120` (no `goto`). A loop that tests a single comparison (`loop until
 key$ <> ""`) gets the opposite comparison (`if key$="" then 70`), strings and
 numbers alike; a condition that is a plain number expression becomes `x=0`.
 A condition with `and`, `or`, `not` or several comparisons keeps the `(...)=0`
-form, because those operators work on the bits of -1 and 0 in BASIC V2.
+form, because those operators work on the bits of -1 and 0 in BASIC V2. No
+jump-over line is written before a `sub`, `proc` or `function` when the code
+before it ends with `end`, `goto`, `return` or `run`; the jump over a routine
+at the very end of the program is an `end`, and a chain of jump-overs
+(`goto 190` to a line that is only `goto 320`) is cut to one jump.
 
 ### 7.5 Other external programs
 
