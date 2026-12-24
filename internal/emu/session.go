@@ -10,14 +10,21 @@ import (
 	"pagezero/internal/audio"
 	"pagezero/internal/c64emu"
 	"pagezero/internal/sid"
+	"pagezero/internal/vicii"
 )
 
 // FrameDuration is one PAL frame: 19656 cycles at 985248 Hz (50.125 Hz).
 const FrameDuration = time.Duration(int64(c64emu.CyclesPerFrame) * int64(time.Second) / c64emu.ClockHz)
 
-// maxLag is how far the pacing may fall behind before it gives up catching
-// up (a slow machine or a stall) and starts again from now.
-const maxLag = 5 * FrameDuration
+// FrameDurationOf is one frame of a standard: FrameDuration for PAL, 17095
+// cycles at 1022727 Hz (59.826 Hz) for NTSC.
+func FrameDurationOf(t vicii.Timing) time.Duration {
+	return time.Duration(int64(t.CyclesPerFrame()) * int64(time.Second) / int64(t.ClockHz))
+}
+
+// maxLagFrames is how many frames the pacing may fall behind before it gives
+// up catching up (a slow machine or a stall) and starts again from now.
+const maxLagFrames = 5
 
 // Output is where the sound goes: mono samples at SampleRate.
 // internal/audio.Device is one; the tests use a fake.
@@ -55,6 +62,9 @@ type Config struct {
 	// OnFrame is called on the session's goroutine after each frame is
 	// published (the UI asks for a redraw there). It must not block.
 	OnFrame func()
+	// Standard is the VIC-II the machine starts with: vicii.PAL (the zero
+	// value) or vicii.NTSC. Session.SetStandard changes it at a reset.
+	Standard vicii.Variant
 }
 
 // ErrClosed is returned by the methods of a closed session.
@@ -75,6 +85,7 @@ type Session struct {
 	queue  []func(*c64emu.Machine)
 	spare  []func(*c64emu.Machine) // the other queue, reused
 	bufs   [2][]byte
+	bufH   [2]int // the rows of the picture in each buffer
 	front  int    // the buffer the UI reads
 	seq    uint64 // frames published
 	closed bool
@@ -90,6 +101,7 @@ type Session struct {
 	viewAt  atomic.Int64 // unix nanoseconds: the UI last took a picture, or warp was switched on
 	viewTTL atomic.Int64 // nanoseconds without a picture taken after which warp is paced
 	jammed  atomic.Bool
+	ntsc    atomic.Bool // the machine has an NTSC VIC-II now
 	frames  atomic.Uint64
 	soundEr atomic.Pointer[error]
 
@@ -147,13 +159,13 @@ func (s *Session) imageWritten(_ string, err error) {
 // is true. The caller must Close it.
 func NewSession(cfg Config, paused bool) (*Session, error) {
 	s := &Session{
-		vid:  newVideo(),
+		vid:  newVideo(cfg.Standard),
 		onFr: cfg.OnFrame,
 		wake: make(chan struct{}, 1),
 		quit: make(chan struct{}),
 		done: make(chan struct{}),
 	}
-	mc := c64emu.Config{ROMs: cfg.ROMs, Video: s.vid}
+	mc := c64emu.Config{ROMs: cfg.ROMs, Video: s.vid, Standard: cfg.Standard}
 	if cfg.Sound {
 		if chip, out, err := openSound(cfg); err == nil {
 			s.out = out
@@ -175,6 +187,9 @@ func NewSession(cfg Config, paused bool) (*Session, error) {
 	}
 	s.bufs[0] = make([]byte, Width*Height)
 	s.bufs[1] = make([]byte, Width*Height)
+	_, h := s.vid.r.Size()
+	s.bufH = [2]int{h, h}
+	s.ntsc.Store(m.Timing().Variant == vicii.NTSC)
 	s.paused.Store(paused)
 	go s.loop()
 	return s, nil
@@ -196,6 +211,27 @@ func (s *Session) SetSIDModel(m sid.Model) {
 	})
 }
 
+// SetStandard chooses the VIC-II (vicii.PAL or vicii.NTSC) of the machine. It
+// takes effect at the next reset (Reset, a Run or a debug start resets the
+// machine), like swapping a real C64 for another: the program that runs now
+// goes on undisturbed. The picture size (Size), the frame rate and the SID's
+// clock follow it.
+func (s *Session) SetStandard(v vicii.Variant) {
+	s.Do(func(m *c64emu.Machine) { m.SetStandard(v) })
+}
+
+// NTSC reports whether the machine has an NTSC VIC-II now.
+func (s *Session) NTSC() bool { return s.ntsc.Load() }
+
+// Lines is the number of raster lines of the machine's frame now: 312 on
+// PAL, 263 on NTSC.
+func (s *Session) Lines() int {
+	if s.NTSC() {
+		return vicii.TimingFor(vicii.NTSC).Lines
+	}
+	return c64emu.LinesPerFrame
+}
+
 func openSound(cfg Config) (sid.Chip, Output, error) {
 	newChip := cfg.NewChip
 	if newChip == nil {
@@ -205,7 +241,7 @@ func openSound(cfg Config) (sid.Chip, Output, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := chip.SetSampling(sid.ClockPAL, sid.ResampleSinc, SampleRate); err != nil {
+	if err := chip.SetSampling(sidClock(cfg.Standard), sid.ResampleSinc, SampleRate); err != nil {
 		chip.Close()
 		return nil, nil, err
 	}
@@ -377,18 +413,28 @@ func (s *Session) Joystick(port int, bits byte) {
 // Restore presses RESTORE.
 func (s *Session) Restore() { s.Do(func(m *c64emu.Machine) { m.Restore() }) }
 
-// Frame copies the newest frame as palette indices into dst (Width*Height
-// bytes) and returns its number; 0 means no frame yet.
+// Size is the size in pixels of the newest frame: Width by Height on PAL,
+// Width by NTSCHeight on NTSC.
+func (s *Session) Size() (w, h int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return Width, s.bufH[s.front]
+}
+
+// Frame copies the newest frame as palette indices into dst (Size: Width
+// times the height, row-major) and returns its number; 0 means no frame yet.
 func (s *Session) Frame(dst []byte) uint64 {
 	s.touchView()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	copy(dst, s.bufs[s.front])
+	copy(dst, s.bufs[s.front][:Width*s.bufH[s.front]])
 	return s.seq
 }
 
-// FrameRGBA draws the newest frame into dst (Width x Height) when it is not
-// the one numbered have; it returns the frame's number.
+// FrameRGBA draws the newest frame into dst when it is not the one numbered
+// have; it returns the frame's number. dst should have the frame's Size; rows
+// beyond either height are left as they are, and a dst narrower than Width
+// gets nothing.
 func (s *Session) FrameRGBA(dst *image.RGBA, have uint64) uint64 {
 	s.touchView()
 	s.mu.Lock()
@@ -397,7 +443,11 @@ func (s *Session) FrameRGBA(dst *image.RGBA, have uint64) uint64 {
 		return have
 	}
 	src := s.bufs[s.front]
-	for y := 0; y < Height; y++ {
+	if dst.Rect.Dx() < Width {
+		return s.seq
+	}
+	rows := min(s.bufH[s.front], dst.Rect.Dy())
+	for y := 0; y < rows; y++ {
 		row := dst.Pix[y*dst.Stride : y*dst.Stride+Width*4]
 		line := src[y*Width : (y+1)*Width]
 		for x, c := range line {
@@ -424,6 +474,9 @@ func (s *Session) drain() {
 		f(s.m)
 		q[i] = nil
 	}
+	if len(q) > 0 {
+		s.ntsc.Store(s.m.Timing().Variant == vicii.NTSC) // a reset may have switched it
+	}
 	s.mu.Lock()
 	s.spare = q[:0]
 	s.mu.Unlock()
@@ -432,8 +485,10 @@ func (s *Session) drain() {
 // publish makes the renderer's picture the front buffer.
 func (s *Session) publish() {
 	back := 1 - s.front // only this goroutine changes front
-	copy(s.bufs[back], s.vid.r.Frame())
+	fr := s.vid.r.Frame()
+	copy(s.bufs[back], fr)
 	s.mu.Lock()
+	s.bufH[back] = len(fr) / Width
 	s.front = back
 	s.seq++
 	s.mu.Unlock()
@@ -564,9 +619,10 @@ func (s *Session) loop() {
 			// Warp with nobody looking: keep the pace of a real machine
 			// but stay silent.
 		}
-		next = next.Add(FrameDuration)
+		d := FrameDurationOf(s.m.Timing())
+		next = next.Add(d)
 		now := time.Now()
-		if now.Sub(next) > maxLag {
+		if now.Sub(next) > maxLagFrames*d {
 			next = now
 		}
 		if !s.sleepUntil(timer, next) {
