@@ -1389,6 +1389,19 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	c.sess = l
 	if reused != nil {
 		l.byUs.Store(false)
+		select {
+		case <-l.sess.Exited():
+			// The emulator ended during the reused run, while the watch of its
+			// first launch stayed quiet because this run owned it: say so
+			// here instead of showing "Running" for a dead session.
+			c.sess = nil
+			c.mu.Unlock()
+			if l.dbg != nil {
+				l.dbg.Close()
+			}
+			return c.goneStatus(l.sess)
+		default:
+		}
 	}
 	c.mu.Unlock()
 	c.publish(func(st *Status) {
