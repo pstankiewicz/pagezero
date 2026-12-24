@@ -91,7 +91,12 @@ caller runs it.
   without it an existing name answers 63) through a temporary file renamed
   into place; a link, a folder or any non-regular entry of that name is
   never followed or written (status 63), and a folder that was swapped for a
-  link after mounting is refused (25). SAVE to an image mounted from a file
+  link after mounting is refused (25; LOAD and the directory answer 74,
+  DRIVE NOT READY). A name the host cannot store as it is (`/`, `\`, `:`,
+  a device name like CON, spaces or dots at the ends) is saved under the
+  host name `disk.HostName` makes ("HI/LO" is `hi_lo.prg`), and LOAD of the
+  same name finds that file. A file over 65538 bytes answers 52, FILE TOO
+  LARGE; another read error of a folder file 74. SAVE to an image mounted from a file
   (`Drive.MountImageFile`) is written back to that file at once, atomically;
   if that fails (read-only file 26, file gone or other error 25) the image in
   memory is put back and the SAVE fails, so memory and file never differ.
