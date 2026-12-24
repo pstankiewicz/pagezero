@@ -553,3 +553,60 @@ func TestIdleDockPartsKeepItOpen(t *testing.T) {
 		}
 	}
 }
+
+// A panel that a shrinking window collapses while it has the keyboard hands
+// the keyboard to its strip, so keys do not vanish (R64B-P1, ux-principles
+// 6.2). Enter on the strip expands it again.
+func TestCollapseMovesTheKeyboardToTheStrip(t *testing.T) {
+	h := bmProject(t, "en")
+	h.size = image.Pt(900, 700)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	s := h.s
+	if !h.focused(&s.bm) {
+		t.Fatal("Bookmarks has no keyboard before the shrink")
+	}
+	h.size = image.Pt(900, 300)
+	for range 8 {
+		h.frame()
+	}
+	if !s.capst.collapsed["results"] {
+		t.Fatalf("the result area did not collapse: %v", s.capst.collapsed)
+	}
+	if !h.focused(&s.capst.strip("results").tag) {
+		t.Fatalf("the keyboard is not on the strip (bm %v editor %v)", h.focused(&s.bm), h.focused(s.ed))
+	}
+	h.press(key.NameReturn, 0)
+	for range 6 {
+		h.frame()
+	}
+	if s.capst.collapsed["results"] && !s.capst.collapsed["pad"] {
+		t.Error("Enter on the strip did not expand the result area")
+	}
+}
+
+// A panel that the window closes for lack of room gives the keyboard to the
+// editor (R64B-P1).
+func TestClosedPanelGivesTheKeyboardToTheEditor(t *testing.T) {
+	h := bmProject(t, "en")
+	s := h.s
+	h.size = image.Pt(900, 700)
+	s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	cp := &cappedPanel{has: func(layout.Context) bool { return true }}
+	s.focus = false
+	s.keyboardToEditorFrom(layout.Context{}, cp)
+	if !s.focus {
+		t.Fatal("the editor did not get the keyboard")
+	}
+	s.focus = false
+	s.keyboardToEditorFrom(layout.Context{}, &cappedPanel{has: func(layout.Context) bool { return false }})
+	if s.focus {
+		t.Fatal("a panel without the keyboard moved it")
+	}
+}
