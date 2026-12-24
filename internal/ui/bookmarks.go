@@ -246,19 +246,21 @@ func (s *state) removeBookmark(b ide.Bookmark) {
 	s.bmUndoToast([]ide.Bookmark{b}, s.tr.TF("toast_bm_removed", map[string]any{"Where": bmWhere(b)}))
 }
 
-// shiftBookmarks moves the bookmarks of a document with its text and says
-// when an edit deleted some.
-func (s *state) shiftBookmarks(od *openDoc, e buffer.Edit) {
+// shiftBookmarks moves the bookmarks of a document with its text, says when
+// an edit dropped some and returns them.
+func (s *state) shiftBookmarks(od *openDoc, e buffer.Edit) []ide.Bookmark {
 	if s.ctl.Bookmarks.Len() == 0 {
-		return
+		return nil
 	}
 	key := s.bmKey(od)
 	if key == "" {
-		return
+		return nil
 	}
-	if n := s.ctl.Bookmarks.Shift(key, e); n > 0 {
+	dropped := s.ctl.Bookmarks.ShiftDropped(key, e)
+	if n := len(dropped); n > 0 {
 		s.status = s.tr.TF("status_bm_dropped", map[string]any{"Count": s.bmCount(n)})
 	}
+	return dropped
 }
 
 // bookmarkAt tells whether a 0-based line of a document has a bookmark.

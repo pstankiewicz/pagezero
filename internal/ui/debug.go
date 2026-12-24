@@ -154,11 +154,13 @@ func (s *state) toggleBreakpoint(od *openDoc, line int) {
 	s.ctl.ToggleBreakpoint(rel, line)
 }
 
-// shiftBreakpoints moves the breakpoints of a document with its text.
-func (s *state) shiftBreakpoints(od *openDoc, e buffer.Edit) {
+// shiftBreakpoints moves the breakpoints of a document with its text and
+// returns those the edit dropped.
+func (s *state) shiftBreakpoints(od *openDoc, e buffer.Edit) []ide.Breakpoint {
 	if rel := s.relPath(od); rel != "" && s.ctl.Breakpoints.Len() > 0 {
-		s.ctl.Breakpoints.Shift(rel, e)
+		return s.ctl.Breakpoints.ShiftDropped(rel, e)
 	}
+	return nil
 }
 
 // refreshMarks reads the breakpoints of the files being shown when they
