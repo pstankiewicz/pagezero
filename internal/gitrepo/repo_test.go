@@ -811,3 +811,27 @@ func TestCloneRemovesItsHalfMadeFolder(t *testing.T) {
 		t.Error("an existing folder was removed")
 	}
 }
+
+// R67A-R2: Clone makes the folder itself (exclusively), so a failed clone
+// removes only a folder it made, and git finds the empty folder ready.
+func TestCloneMakesItsFolderFirst(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stands in for git")
+	}
+	dir := realDir(t)
+	marker := filepath.Join(dir, "seen")
+	fake := filepath.Join(dir, "fakegit")
+	script := "#!/bin/sh\nfor a; do last=$a; done\nif [ -d \"$last\" ] && [ -z \"$(ls -A \"$last\")\" ]; then echo ready > '" + marker + "'; fi\nexit 1\n"
+	must(t, os.WriteFile(fake, []byte(script), 0o755))
+	parent := filepath.Join(dir, "parent")
+	must(t, os.Mkdir(parent, 0o755))
+	if _, err := Clone(context.Background(), fake, "https://example.com/x.git", parent, "x"); err == nil {
+		t.Fatal("clone succeeded")
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Error("git did not find an empty folder made by Clone")
+	}
+	if _, err := os.Lstat(filepath.Join(parent, "x")); err == nil {
+		t.Error("the folder Clone made was not removed after the failure")
+	}
+}
