@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"errors"
 	"image"
+	"io/fs"
 	"os"
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/icons"
@@ -108,6 +110,7 @@ type settingsUI struct {
 	// language). A selection by arrow key or click arms it.
 	armed  bool
 	loaded bool              // the file has been read for this opening
+	broken error             // why the file read for this opening did not load
 	disk   settings.Settings // what the file holds: the read, plus the writes that succeeded
 	last   chan struct{}     // closed when the latest background write is done
 	pend   int               // background writes not finished
@@ -275,13 +278,22 @@ func (s *state) settingsReload() {
 	st.gen++
 	gen := st.gen
 	s.bg(func() func() {
-		set := s.loadSettingsFile()
+		set, err := s.loadSettingsFileErr()
 		supported := s.settingsLoadPassword(&set)
 		return func() {
 			if st.gen != gen {
 				return
 			}
 			st.set, st.disk, st.loaded, st.pwSupported = set, set, true, supported
+			// A file that does not load is said in the dialog, which shows
+			// the defaults, and no change is written into it (R65E-P1).
+			st.broken = nil
+			if err != nil {
+				st.broken = err
+				st.note = s.settingsBrokenText(err)
+			} else {
+				s.dropToastKey(settingsBrokenToast)
+			}
 		}
 	})
 }
@@ -290,8 +302,15 @@ func (s *state) settingsReload() {
 // writes the file on a goroutine. A failed write puts back what the file
 // holds (not a copy taken before the toggle: two failed writes in a row would
 // then leave the dialog showing a value the file does not have) and says why.
-func (s *state) settingsWrite(patch func(*settings.Settings), write func() error) {
+//
+// It returns false, and writes nothing, while the file does not load: the
+// dialog then shows the defaults, not the file (R65E-P1).
+func (s *state) settingsWrite(patch func(*settings.Settings), write func() error) bool {
 	st := &s.setd
+	if st.broken != nil {
+		st.note = s.tr.TF("settings_not_saved_broken", map[string]any{"Line": settings.LoadErrorLine(st.broken)})
+		return false
+	}
 	patch(&st.set)
 	st.note = s.tr.T("settings_saved")
 	s.histConfigure(st.set.History)
@@ -311,6 +330,7 @@ func (s *state) settingsWrite(patch func(*settings.Settings), write func() error
 			s.histConfigure(st.set.History)
 		}
 	})
+	return true
 }
 
 // settingsCategory is the index of the category title above row i, -1 when
@@ -678,8 +698,9 @@ func (s *state) settingsToggle(i int) {
 		st.note = s.tr.T("settings_saved")
 		return
 	}
-	s.settingsWrite(patch, write)
-	st.note = s.settingsSavedNote(st.rows[i].kind)
+	if s.settingsWrite(patch, write) {
+		st.note = s.settingsSavedNote(st.rows[i].kind)
+	}
 }
 
 // settingsOpenFile closes the dialog and opens settings.toml in the editor;
@@ -1613,4 +1634,26 @@ func (st *settingsUI) selectInView(rows int) {
 			st.sel--
 		}
 	}
+}
+
+// settingsBrokenToast is the key of the toast that says the settings file
+// does not load.
+const settingsBrokenToast = "settings-unreadable"
+
+// settingsBrokenText says that settings.toml does not load, with the line
+// and the reader's own text (capped), and the next step.
+func (s *state) settingsBrokenText(err error) string {
+	detail := s.osErrText(err)
+	var pe *fs.PathError
+	if !errors.As(err, &pe) {
+		detail = strings.TrimPrefix(firstLine(err), "settings: ")
+	}
+	return s.tr.TF("settings_unreadable", map[string]any{"Line": settings.LoadErrorLine(err), "Err": capText(detail, 160)})
+}
+
+// settingsUnreadable shows, once, that the settings file does not load, with
+// an action that opens it (R65E-P1).
+func (s *state) settingsUnreadable(err error) {
+	s.notify(notice{kind: toastError, key: settingsBrokenToast, sticky: true, text: s.settingsBrokenText(err),
+		acts: []toastAct{{label: s.tr.T("settings_open_file_act"), primary: true, act: s.settingsOpenFile}}})
 }

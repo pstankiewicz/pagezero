@@ -286,15 +286,22 @@ func (s *state) userSettings() settings.Settings {
 // loadSettingsFile reads the settings file now. Only a goroutine other than
 // the UI one may call it; the result is current but costs a disk read.
 func (s *state) loadSettingsFile() settings.Settings {
+	set, _ := s.loadSettingsFileErr()
+	return set
+}
+
+// loadSettingsFileErr is loadSettingsFile with the reason a file that exists
+// could not be read (the defaults come with it).
+func (s *state) loadSettingsFileErr() (settings.Settings, error) {
 	s.settingsReads.Add(1)
 	if s.cfg == nil {
-		return settings.Default()
+		return settings.Default(), nil
 	}
 	set, _, err := settings.Load(s.cfg.SettingsPath())
 	if err != nil {
-		return settings.Default()
+		return settings.Default(), err
 	}
-	return set
+	return set, nil
 }
 
 // ---- adding a tune ----

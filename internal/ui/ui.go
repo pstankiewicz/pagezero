@@ -467,8 +467,17 @@ func newState(opts Options, wake func()) *state {
 	s.inlineVals = settings.Default().Debug.InlineValues
 	s.git = gitdiff.New(wake, s.gitProgram)
 	themeID, motionMode := "", settings.MotionSystem
-	if deps.LoadSettings != nil {
-		if set, err := deps.LoadSettings(); err == nil {
+	if load := deps.LoadSettings; load != nil {
+		if s.cfg != nil && opts.Deps == nil {
+			// The same file the default loader reads, at the window's path.
+			load = func() (settings.Settings, error) {
+				set, _, err := settings.Load(s.cfg.SettingsPath())
+				return set, err
+			}
+		}
+		if set, err := load(); err != nil {
+			s.settingsUnreadable(err)
+		} else {
 			s.minimap = set.Editor.Minimap
 			s.asmInfo = set.Editor.AsmInfo
 			s.gitMarks = set.Editor.GitMarkers
