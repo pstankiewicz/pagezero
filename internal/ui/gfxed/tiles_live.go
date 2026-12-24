@@ -32,7 +32,7 @@ func (e *Editor) SetLiveColours(on bool) {
 		if w := e.tileLiveWrites(); len(w) > 0 {
 			if err := e.Push(w); err != nil {
 				e.tiles.liveData, e.tiles.liveCol = nil, nil
-				e.msg = e.tr.TF("gfx_live_error", map[string]any{"Err": err})
+				e.msg = e.liveErrMsg(err)
 			}
 		}
 	}

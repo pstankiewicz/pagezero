@@ -87,7 +87,11 @@ func (s *state) poll() {
 	s.pollDebug()
 	s.pollApply()
 	if err := s.ctl.MemoryError(); err != nil {
-		s.status = s.tr.TF("gfx_live_error", map[string]any{"Err": s.liveWriteText(err)})
+		if errors.Is(err, ide.ErrNoSession) {
+			s.status = s.tr.T("gfx_live_no_session")
+		} else {
+			s.status = s.tr.TF("gfx_live_error", map[string]any{"Err": s.liveWriteText(err)})
+		}
 	}
 	st := s.ctl.Status()
 	s.guidePoll(st)

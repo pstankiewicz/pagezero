@@ -267,7 +267,7 @@ func openGfxQuiet(s *state, abs string) (*gfxed.Editor, error) {
 // pushMemory writes live edits to the emulator.
 func (s *state) pushMemory(ws []live.Write) error {
 	if !s.ctl.SessionRunning() {
-		return s.liveWriteErr(ide.ErrNoSession)
+		return gfxed.ErrLiveNoSession
 	}
 	for _, w := range ws {
 		if err := s.ctl.WriteMemory(w.Addr, w.Data); err != nil {
