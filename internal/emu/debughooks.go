@@ -73,6 +73,7 @@ type hooks struct {
 	singleRan   bool
 
 	curPC, curLen uint16 // the instruction being run (its fetches are no loads)
+	curNext       bool   // it makes a dummy read of the byte after it
 	instr         uint64 // instructions seen while watching
 	hitInstr      uint64 // the instruction of the last watch hit
 	hitStop       bool
@@ -147,7 +148,11 @@ func (h *hooks) exec(pc uint16) bool {
 	m := h.m
 	if h.watching {
 		h.instr++
-		h.curPC, h.curLen = pc, uint16(decoder.Len(m.Peek(pc)))
+		op := m.Peek(pc)
+		h.curPC, h.curLen = pc, uint16(decoder.Len(op))
+		// One-byte instructions and the branches also read the byte after
+		// them (a dummy read); for the others that byte is real data.
+		h.curNext = h.curLen == 1 || op&0x1F == 0x10
 	}
 	if h.startWait && pc == h.startAddr {
 		h.startWait = false
@@ -319,7 +324,7 @@ func (h *hooks) access(addr uint16, _ byte, write bool) bool {
 		if !h.store.has(addr) {
 			return false
 		}
-	} else if !h.load.has(addr) || addr-h.curPC <= h.curLen {
+	} else if off := addr - h.curPC; !h.load.has(addr) || off < h.curLen || off == h.curLen && h.curNext {
 		// Not watched, or the instruction's own fetch: its bytes and the
 		// dummy read of the byte after them (one-byte instructions and
 		// branches read it).
