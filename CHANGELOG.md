@@ -10,6 +10,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-24
+
 ### Added
 
 - MCP: `listing` returns the numbered BASIC listing read back from the built PRG with each line's LIST length, and for structured BASIC the map from `.sbas` lines to BASIC lines and the long-name to two-letter variable table. See manual 3.5.
