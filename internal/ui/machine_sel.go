@@ -173,5 +173,6 @@ func (s *state) setVideo(v string) {
 	path := s.cfg.SettingsPath()
 	s.saveSetting(func(x *settings.Settings) { x.Emulator.Video = v },
 		func() error { return settings.SetEmulatorVideo(path, v) }, nil, nil)
+	s.emuSetVideo(v) // the built-in machine takes it at its next reset
 	s.status = s.tr.TF("tb_video_changed", map[string]any{"Video": videoLabel(v)})
 }

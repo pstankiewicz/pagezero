@@ -170,8 +170,8 @@ func settingsRows() []setRow {
 	return []setRow{
 		h("settings_cat_appearance"), r(setLang), r(setTheme), r(setMotion),
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
-		h("settings_cat_run"), r(setRunTarget), r(setReuse), r(setFastGuest),
-		h("settings_cat_vice"), r(setVideo), r(setWarp), r(setSound), r(setRememberWin), r(setConfirmExit),
+		h("settings_cat_run"), r(setRunTarget), r(setVideo), r(setReuse), r(setFastGuest),
+		h("settings_cat_vice"), r(setWarp), r(setSound), r(setRememberWin), r(setConfirmExit),
 		h("settings_cat_builtin"), r(setKeyboard), r(setKernalROM), r(setBasicROM), r(setCharROM), r(setSIDModel),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setRewind), r(setLivePreview), r(setApplySave),
 		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
@@ -572,6 +572,7 @@ func (s *state) settingsToggle(i int) {
 		}
 		patch = func(x *settings.Settings) { x.Emulator.Video = v }
 		write = func() error { return settings.SetEmulatorVideo(path, v) }
+		s.emuSetVideo(v) // the built-in machine takes it at its next reset
 	case setWarp:
 		v := !st.set.Emulator.WarpUntilStart
 		patch = func(x *settings.Settings) { x.Emulator.WarpUntilStart = v }
@@ -939,6 +940,9 @@ func settingsEmulatorRow(kind int) bool {
 func (s *state) settingsSavedNote(kind int) string {
 	if !settingsEmulatorRow(kind) {
 		return s.tr.T("settings_saved")
+	}
+	if kind == setVideo && s.emu.sess != nil {
+		return s.tr.T("settings_saved_video_builtin") // VICE and the running built-in machine
 	}
 	if s.ctl != nil && s.ctl.SessionRunning() {
 		return s.tr.T("settings_saved_restart")
