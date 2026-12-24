@@ -32,6 +32,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - macOS: shortcuts with Shift on a punctuation key did nothing, because the key arrived as its Shift character (`}` instead of `]`). Cmd+Alt+Shift+] and [ (next and previous bookmark), Cmd+Alt+Shift+. (Restart Program), Cmd+Shift+[ and ] (Fold, Unfold) and Cmd+Shift+\ (Split Down) now work; such keys are named by the physical key while Cmd or Ctrl is held, and typing is unchanged.
 - Linux: shortcuts with Shift on a digit or punctuation key (Ctrl+Shift+[ ] \, Alt+Shift+1 to 0, Alt+Shift+, ; - [ ]) never fired, because the key arrived as its Shift character. While Ctrl, Alt or Super is held the key is now named by its unshifted symbol; typed text is unchanged (a patch to the bundled Gio, written without a Linux build).
 - Dead keys on shortcuts: documented that a key with no ASCII character (the German dead acute, the French circumflex) is named by the US table on macOS, so Cmd+acute fires Cmd+=; Linux leaves such a key alone.
+- macOS: an Option chord in a text field (Git commit message, find fields, palette, scratchpad, tree name, ask strip, debug prompt) typed its character and also ran the command bound to it (Option+Shift+F typed "Ï" and ran Format). The field now owns Option chords without Cmd or Ctrl: the character is typed and no command runs.
 
 ## [1.8.0] - 2026-12-24
 
