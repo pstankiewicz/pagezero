@@ -386,9 +386,9 @@ func (s *Session) Jammed() bool { return s.jammed.Load() }
 // Frames is the number of frames run.
 func (s *Session) Frames() uint64 { return s.frames.Load() }
 
-// Reset is a hard reset; a jammed machine runs again. An attached debugger
-// sees the reset: a held machine stays held and its stop is at the reset
-// vector.
+// Reset is a hard reset; a jammed machine runs again. The characters still
+// queued for typing are dropped. An attached debugger sees the reset: a held
+// machine stays held and its stop is at the reset vector.
 func (s *Session) Reset() {
 	s.Do(func(*c64emu.Machine) { s.resetMachine() })
 }
@@ -396,6 +396,7 @@ func (s *Session) Reset() {
 // resetMachine is Reset on the goroutine.
 func (s *Session) resetMachine() {
 	s.m.Reset()
+	s.taps.reset()
 	s.resetDone = true
 	if s.jammed.Swap(false) {
 		s.paused.Store(false) // the JAM paused it, not the user

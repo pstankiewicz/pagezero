@@ -81,3 +81,23 @@ func TestBuiltinSessionResetRepublishesTheStop(t *testing.T) {
 		t.Errorf("the stopwatch was not zeroed: %d cycles", st.Cycles)
 	}
 }
+
+// R64A-R5: Reset drops the typed keys still queued.
+func TestSessionResetDropsTypedKeys(t *testing.T) {
+	s, err := NewSession(Config{ROMs: synthROMs(t)}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for range 10 {
+		s.Tap([]int{KeyCode(1, 2)})
+	}
+	s.Reset()
+	n := -1
+	done := make(chan struct{})
+	s.Do(func(*c64emu.Machine) { n = len(s.taps.queue) + len(s.taps.cur); close(done) })
+	<-done
+	if n != 0 {
+		t.Fatalf("%d typed keys survive the reset", n)
+	}
+}
