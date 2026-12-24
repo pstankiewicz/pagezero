@@ -238,11 +238,26 @@ func (h *hooks) reached(g *goal, pc uint16) bool {
 		line, _ := h.m.Position()
 		prev := g.lastLine
 		g.lastLine = line
-		return prev >= 0 && prev != g.line && line == g.line
+		return prev >= 0 && linePassed(prev, line, g.line)
 	case goalLine:
 		return g.set.has(pc)
 	}
 	return false
+}
+
+// linePassed reports whether the raster went from line prev to line now
+// across or onto target (it may wrap at the end of the frame). The raster is
+// seen at instruction starts only, so a line with no instruction start on it
+// (a badline with all sprites) is caught at the next start after it, not a
+// frame later.
+func linePassed(prev, now, target int) bool {
+	switch {
+	case prev == now:
+		return false
+	case prev < now:
+		return prev < target && target <= now
+	}
+	return target > prev || target <= now
 }
 
 // hitExec handles a breakpoint, logpoint or exec watchpoint at pc.

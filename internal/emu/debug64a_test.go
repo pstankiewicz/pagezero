@@ -120,3 +120,26 @@ func TestSessionResetDropsTypedKeys(t *testing.T) {
 		t.Fatalf("%d typed keys survive the reset", n)
 	}
 }
+
+// R64A-R2: Run to Raster Line stops at the first instruction start on or
+// after the line, also when no instruction starts on the line itself.
+func TestLinePassed(t *testing.T) {
+	for _, c := range []struct {
+		prev, now, target int
+		want              bool
+	}{
+		{99, 100, 100, true},
+		{99, 101, 100, true}, // line 100 had no instruction start
+		{100, 101, 100, false},
+		{100, 100, 100, false},
+		{50, 60, 100, false},
+		{311, 0, 0, true},
+		{310, 1, 0, true},   // wrapped over the target
+		{310, 1, 311, true}, // the last line skipped
+		{1, 2, 0, false},
+	} {
+		if got := linePassed(c.prev, c.now, c.target); got != c.want {
+			t.Errorf("linePassed(%d, %d, %d) = %v", c.prev, c.now, c.target, got)
+		}
+	}
+}

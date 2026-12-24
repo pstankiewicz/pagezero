@@ -270,7 +270,9 @@ monitor protocol: the debugger drives the machine's hooks.
   JSR runs to its return with the stack back), Step Out (an RTS or RTI
   that leaves the stack above where it was), line steps through
   `debugger.Step` with a JSR run capped at 50 frames and then a run to the
-  next line start, Run to Cursor, Run to Raster Line, Step Frame. The first
+  next line start, Run to Cursor, Run to Raster Line (it stops at the
+  first instruction start on or after the line, so a line with no
+  instruction start on it is not skipped to the next frame), Step Frame. The first
   instruction of a run does not hit its own breakpoint. Any stop ends the
   goal.
 - Points: execution breakpoints by address or line (all addresses of a
