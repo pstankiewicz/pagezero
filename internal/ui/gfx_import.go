@@ -214,14 +214,7 @@ func (s *state) startImport() {
 	case s.doc.Path != "":
 		root = filepath.Dir(s.doc.Path)
 	}
-	go func() {
-		defer func() { _ = recover() }()
-		files := scanPictures(root)
-		d.mu.Lock()
-		d.scanned, d.scanDone = files, true
-		d.mu.Unlock()
-		s.wake()
-	}()
+	go d.scan(root, scanPictures, s.wake)
 	s.ask(s.tr.T("gfx_import_path"), "", nil, func(text string) { s.loadImage(text) })
 	if a := s.gfx.ask; a != nil && a.hasText {
 		// Down in the path field goes to the picture list (Tab stays with
@@ -232,6 +225,20 @@ func (s *state) startImport() {
 			}
 		}
 	}
+}
+
+// scan runs the picture scan (walk) and hands its result to the dialog. A
+// walk that panics ends as an empty result, so the dialog stops looking.
+func (d *importDlg) scan(root string, walk func(string) []string, wake func()) {
+	var files []string
+	defer func() {
+		_ = recover()
+		d.mu.Lock()
+		d.scanned, d.scanDone = files, true
+		d.mu.Unlock()
+		wake()
+	}()
+	files = walk(root)
 }
 
 // scanPictures lists the pictures below root (a few levels, bounded), as
