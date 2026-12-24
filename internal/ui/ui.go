@@ -603,10 +603,15 @@ func Run(w *app.Window, opts Options) error {
 	// window (2048 pt wide on a Retina screen: 85 MB of drawables).
 	title := s.windowTitle()
 	ts := newTitleSync(title)
-	// The size and the mode of the last close come back (R65E-R1).
+	// The size, the mode and the position of the last close come back
+	// (R65E-R1); the position only on a screen that is still there.
 	ww, wh, wmode := s.windowRestore()
-	w.Option(app.Title(title), app.Size(unit.Dp(ww), unit.Dp(wh)),
-		app.MinSize(unit.Dp(windowMinWidthDp), unit.Dp(windowMinHeightDp)), wmode.Option())
+	wopts := []app.Option{app.Title(title), app.Size(unit.Dp(ww), unit.Dp(wh)),
+		app.MinSize(unit.Dp(windowMinWidthDp), unit.Dp(windowMinHeightDp)), wmode.Option()}
+	if p, ok := s.windowPosition(app.WorkAreas); ok {
+		wopts = append(wopts, app.Position(p.X, p.Y))
+	}
+	w.Option(wopts...)
 
 	s.dlg.attach(w)
 	s.closeWindow = func() { w.Perform(system.ActionClose) }
@@ -636,11 +641,13 @@ func Run(w *app.Window, opts Options) error {
 			}
 			return e.Err
 		case *app.ClosingEvent:
+			s.windowRead(w)
 			if s.closeRequested() {
 				e.Abort()
 			}
 		case app.ConfigEvent:
 			s.windowSeen(e.Config, s.win.pxPerDp)
+			s.windowRead(w)
 			if t, ok := ts.Focus(e.Config.Focused); ok {
 				w.Option(app.Title(t))
 			}

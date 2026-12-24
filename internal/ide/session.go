@@ -770,10 +770,14 @@ const MaxWindowDp = 8192
 
 // WindowState is the IDE window as it was closed: its windowed size in dp
 // (kept while maximised or full screen, for the way back) and its mode.
+// Frame and WorkArea are where the windowed window was (see PlaceWindow);
+// nil where the platform cannot tell (Wayland).
 type WindowState struct {
-	W    int    `json:"w"`
-	H    int    `json:"h"`
-	Mode string `json:"mode,omitempty"`
+	W        int         `json:"w"`
+	H        int         `json:"h"`
+	Mode     string      `json:"mode,omitempty"`
+	Frame    *ScreenRect `json:"frame,omitempty"`
+	WorkArea *ScreenRect `json:"work_area,omitempty"`
 }
 
 // ClampWindow gives the size and mode to open the window with: the defaults
