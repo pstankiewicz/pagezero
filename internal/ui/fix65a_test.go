@@ -194,3 +194,24 @@ func TestRenameOpenFileSwitchesLanguage(t *testing.T) {
 		t.Fatalf("back: language %q, HL %v / %v", od.doc.Lang.Name, od.doc.HL, od.ed.HL)
 	}
 }
+
+// A move where some entries fail says so in the toast and the status line,
+// not only "Moved N items".
+func TestPartialMoveKeepsTheFailure(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.asm": "\tnop\n", "src/a.asm": "a\n", "src/b.asm": "b\n", "dst/a.asm": "x\n"}, "main.asm")
+	h.waitTree()
+	root := h.s.ws.Project.Root
+	a := &node{path: filepath.Join(root, "src", "a.asm"), name: "a.asm"}
+	b := &node{path: filepath.Join(root, "src", "b.asm"), name: "b.asm"}
+	dst := &node{path: filepath.Join(root, "dst"), name: "dst", dir: true}
+	h.s.expMoveMany([]*node{a, b}, dst)
+	if _, err := os.Stat(filepath.Join(root, "dst", "b.asm")); err != nil {
+		t.Fatal("b.asm was not moved")
+	}
+	if !strings.Contains(h.s.status, "Moved 1 item") || !strings.Contains(h.s.status, "1 failed") || !strings.Contains(h.s.status, "a.asm") {
+		t.Fatalf("status %q", h.s.status)
+	}
+	if n := len(h.s.toasts.list); n == 0 || h.s.toasts.list[n-1].text != h.s.status {
+		t.Fatalf("toast %+v", h.s.toasts.list)
+	}
+}

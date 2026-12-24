@@ -49,6 +49,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Find and Replace in Files read only the saved files: unsaved text in an open tab was not found or replaced, the counts were the disk's, and a click on a hit in an edited tab landed on the wrong line. Open files with unsaved changes are now searched and replaced in the editor's text.
 - Replace in Files no longer looks up every open tab's file on disk for each result file on the window's thread, which could freeze it for seconds with many tabs on a slow or network disk.
 - Renaming or moving an open file to another extension in the explorer (`notes.txt` to `notes.asm`) now switches its tab's language at once: highlighting, completion, hover and diagnostics follow, as after Save As. Before, the tab kept the old language until it was closed and opened again.
+- Explorer: when only some dragged entries could be moved, the error was overwritten at once by "Moved N items". The toast and the status line now say how many failed, the first of them and why.
 
 ## [1.8.0] - 2026-12-24
 

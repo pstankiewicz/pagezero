@@ -23,13 +23,17 @@ func (s *state) expMoveMany(srcs []*node, over *node) {
 	root := e.root.path
 	var done []movedPair
 	var failed error
+	nFailed, first := 0, ""
 	for _, n := range srcs {
 		if n == e.root || n.inImage() || n.virt || n.path == "" {
 			continue
 		}
 		to, err := ide.Move(root, n.path, dir)
 		if err != nil {
-			failed = err
+			if failed == nil {
+				failed, first = err, n.name
+			}
+			nFailed++
 			continue
 		}
 		if to == n.path {
@@ -49,13 +53,23 @@ func (s *state) expMoveMany(srcs []*node, over *node) {
 	}
 	s.expReload(dir)
 	e.pendingSel = done[0].to
-	s.moveToast(done, dir)
+	var note trashNote
+	if failed != nil {
+		note = trashNote{failed: nFailed, first: first, err: s.fileErrText(failed)}
+	}
+	s.moveToast(done, dir, note)
 }
 
-func (s *state) moveToast(done []movedPair, dir string) {
-	text := s.tr.TF("explorer_moved", map[string]any{"Count": len(done), "Name": filepath.Base(dir)})
+// moveToast says what moved, with Undo; note.failed > 0 adds what did not.
+func (s *state) moveToast(done []movedPair, dir string, note trashNote) {
+	args := map[string]any{"Count": len(done), "Name": filepath.Base(dir)}
+	text, kind := s.tr.TF("explorer_moved", args), toastSuccess
+	if note.failed > 0 {
+		args["Failed"], args["First"], args["Err"] = note.failed, note.first, note.err
+		text, kind = s.tr.TF("explorer_moved_partial", args), toastWarning
+	}
 	s.status = text
-	s.notify(notice{kind: toastSuccess, key: "move", text: text,
+	s.notify(notice{kind: kind, key: "move", text: text,
 		acts: []toastAct{{label: s.tr.T("explorer_move_undo"), act: func() { s.undoMove(done) }, primary: true}}})
 }
 
