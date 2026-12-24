@@ -537,7 +537,9 @@ never trusts a folder by itself, and the agent has no tool for it.
   replaced text is not kept, so read the file first when it matters.
 - `build` and `test`: the same code as `pagezero build` and `pagezero test`
   ([section 3.4](#34-command-line)); the result has the problems as a list with
-  file, line, column, severity and message.
+  file, line, column, severity and message. A build deletes the previous
+  output file first, so a build with errors leaves no output (no PRG in
+  `build/`) for other tools to pick up.
 - Limits: a result over 512 KiB is cut as a whole (the structured copy is left
   out and the text says so), and `set_breakpoint` refuses more than 1024
   breakpoints.
@@ -561,7 +563,12 @@ never trusts a folder by itself, and the agent has no tool for it.
   program runs, so a command typed at READY never stops there. The stop is
   per run: `stop`, or a `run` without `stop_at_ready`, removes it. A
   breakpoint of your own at $A84B is never changed (the call is refused). Arm it with `run` when the program may end quickly: one that
-  ended before `until_ready` was called is not seen. It needs the debugger
+  ended before `until_ready` was called is not seen as a stop, but `wait_stop`
+  with `until_ready` checks whether BASIC is at READY already (program loaded,
+  RUN taken, direct mode) and then returns at once with `already_ready`
+  true and nothing armed. When it times out it removes the stop at READY
+  (`ready_stop_disarmed` true), so the END of a later RUN does not stop
+  early; call it again to arm it. It needs the debugger
   and the BASIC ROM (not a `#dialect` program whose cartridge replaces it).
 - `screen`: the text screen of the running program (it pauses the program
   for a moment, or reads a stopped one). On the C64 it is 40x25 from the

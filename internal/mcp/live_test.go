@@ -381,3 +381,36 @@ func TestScreenPNGStopped(t *testing.T) {
 		t.Fatalf("png %v %v", err, img)
 	}
 }
+
+// wait_stop until_ready: a program that ended before the stop was armed is
+// seen at once, and nothing stays armed.
+func TestUntilReadyAlreadyEnded(t *testing.T) {
+	r := liveRig(t)
+	r.dbg.Mem[0x3A], r.dbg.Mem[0xC6] = 0xFF, 0 // direct mode: the program ended
+	start := time.Now()
+	ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 10, "until_ready": true})
+	if ws["reason"] != "BASIC ready" || ws["already_ready"] != true || ws["timed_out"] != false || time.Since(start) > 3*time.Second {
+		t.Fatalf("%v after %v", ws, time.Since(start))
+	}
+	if _, ok := r.srv.controller().Breakpoints.GetAddr(0xA84B); ok {
+		t.Error("the stop at READY stayed armed")
+	}
+}
+
+// On timeout the stop at READY is removed, so the END of the next RUN does
+// not stop early; a new call arms it again.
+func TestUntilReadyTimeoutDisarms(t *testing.T) {
+	r := liveRig(t)
+	r.dbg.Mem[0x3A] = 0 // a program is running
+	ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 1, "until_ready": true})
+	if ws["timed_out"] != true || ws["ready_stop_disarmed"] != true || ws["message"] == nil {
+		t.Fatalf("%v", ws)
+	}
+	if _, ok := r.srv.controller().Breakpoints.GetAddr(0xA84B); ok {
+		t.Fatal("the stop at READY stayed armed after the timeout")
+	}
+	ws = r.ok("wait_stop", map[string]any{"timeout_seconds": 1, "until_ready": true})
+	if ws["timed_out"] != true {
+		t.Fatalf("second wait %v", ws)
+	}
+}

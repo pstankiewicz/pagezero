@@ -459,7 +459,8 @@ var toolWaitStop = &tool{
 	description: "Wait until the running program stops (a breakpoint, a run time error) or the timeout passes (at most 30 s). " +
 		"Returns the state; timed_out says the program still runs. A stop or pause call ends the wait early (interrupted). " +
 		"With until_ready (or after run with stop_at_ready) a BASIC program that ends is let on to READY: the result has " +
-		"reason \"BASIC ready\", ended (END, BREAK or error), basic_line and error.",
+		"reason \"BASIC ready\", ended (END, BREAK or error), basic_line and error. If BASIC is at READY already, it returns at " +
+		"once (already_ready true). On timeout the stop at READY is removed (ready_stop_disarmed true).",
 	schema: obj(map[string]any{
 		"timeout_seconds": intProp("How long to wait, 1 to 30. Default 10.", 1, 30),
 		"until_ready": boolProp("BASIC V2 programs on the C64 only: also stop when the program ends and BASIC is back " +
@@ -491,6 +492,15 @@ var toolWaitStop = &tool{
 			if r := s.armReady(ws); r != nil {
 				return r
 			}
+			// A program that ended before the stop was armed is at READY
+			// already: answer at once, and leave nothing armed.
+			if !d.Status().Stopped() && s.atReadyNow() {
+				s.disarmReady()
+				m := stateJSON(d)
+				m["reason"], m["ready"], m["already_ready"], m["timed_out"] = "BASIC ready", true, true, false
+				m["message"] = "BASIC was at READY already (the program had ended before the stop was armed), so there was nothing to wait for."
+				return okResult(m)
+			}
 		}
 		seen := s.intr.Load()
 		interrupted := false
@@ -514,6 +524,13 @@ var toolWaitStop = &tool{
 			m["reason"] = "BASIC ready"
 		}
 		m["timed_out"] = !got
+		if a.UntilReady && !got {
+			// The stop at READY belongs to this wait: left armed it would
+			// fire on the END of a later RUN.
+			s.disarmReady()
+			m["ready_stop_disarmed"] = true
+			m["message"] = "The program did not end in time. The stop at READY was removed; call wait_stop with until_ready again, or run with stop_at_ready, to arm it."
+		}
 		if interrupted {
 			m["interrupted"] = true
 		}
