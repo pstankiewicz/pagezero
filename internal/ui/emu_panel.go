@@ -794,6 +794,7 @@ func (s *state) emuStartProgram(path string) {
 	}
 	dir := filepath.Dir(path)
 	name := filepath.Base(path)
+	cbm, _ := disk.FromHostName(name)
 	s.emuStart(func(sess *emu.Session) {
 		sess.SetWarp(false)
 		// Session.Reset also clears a JAM, so the panel does not go on
@@ -801,7 +802,7 @@ func (s *state) emuStartProgram(path string) {
 		sess.Reset()
 		sess.Do(func(m *c64emu.Machine) {
 			_ = m.Drive().MountFolder(dir)
-			_ = m.Autostart(prg, c64emu.StartAuto, 0)
+			_ = m.AutostartNamed(cbm, prg, c64emu.StartAuto, 0)
 		})
 		sess.SetPaused(false)
 	})
@@ -831,7 +832,7 @@ func (s *state) emuSetSID(v string) {
 // mounted.
 func (s *state) emuStartDisk(path string) {
 	name := filepath.Base(path)
-	img, prg, err := disk.ReadProgram(path)
+	img, cbm, prg, err := disk.ReadFirstProgram(path)
 	if errors.Is(err, disk.ErrNoProgram) {
 		s.emuMountImageFile(path)
 		s.status = s.tr.TF("emu_disk_built", map[string]any{"Name": name})
@@ -846,7 +847,7 @@ func (s *state) emuStartDisk(path string) {
 		sess.Reset()
 		sess.Do(func(m *c64emu.Machine) {
 			_ = m.Drive().MountImageFile(path, img)
-			_ = m.Autostart(prg, c64emu.StartAuto, 0)
+			_ = m.AutostartNamed(cbm, prg, c64emu.StartAuto, 0)
 		})
 		sess.SetPaused(false)
 	})

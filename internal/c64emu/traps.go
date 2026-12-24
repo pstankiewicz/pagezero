@@ -340,6 +340,7 @@ type autostart struct {
 	prg  []byte
 	mode StartMode
 	sys  uint16
+	name []byte // the file name LOAD would have been given (PETSCII)
 }
 
 // Errors of program loading.
@@ -388,11 +389,45 @@ func (m *Machine) LoadPRG(prg []byte) (load, end uint16, err error) {
 // million cycles after a reset). The start is typed into the keyboard buffer
 // (RUN, or SYS and the address).
 func (m *Machine) Autostart(prg []byte, mode StartMode, sys uint16) error {
+	return m.AutostartNamed(nil, prg, mode, sys)
+}
+
+// AutostartNamed is Autostart of the drive's file name (PETSCII, at most 16
+// bytes are kept): when a drive is mounted, the KERNAL's zero page is left
+// as LOAD"name",8,1 leaves it (see loadState), so a program that loads its
+// next part from the device it came from finds drive 8.
+func (m *Machine) AutostartNamed(name, prg []byte, mode StartMode, sys uint16) error {
 	if _, _, err := checkPRG(prg); err != nil {
 		return err
 	}
-	m.auto = &autostart{prg: append([]byte(nil), prg...), mode: mode, sys: sys}
+	if len(name) > 16 {
+		name = name[:16]
+	}
+	m.auto = &autostart{prg: append([]byte(nil), prg...), mode: mode, sys: sys, name: append([]byte(nil), name...)}
 	return nil
+}
+
+// autoNameAt is where the autostart leaves the file name: BASIC's input
+// buffer after the LOAD token and the quote, where the name of a typed
+// LOAD"name",8,1 is when the KERNAL gets it.
+const autoNameAt = 0x0202
+
+// loadState sets what a LOAD"name",8,1 from the mounted drive leaves in the
+// zero page: the device ($BA), the secondary address ($B9), the logical file
+// ($B8, 0 from BASIC), the name ($B7 its length, $BB/$BC its address), the
+// load/verify flag ($93), ST ($90, end of file), the end address ($AE/$AF)
+// and BASIC's load address ($C3/$C4, the start of BASIC it passes).
+func (m *Machine) loadState(name []byte, end uint16) {
+	m.ram[0xBA] = m.drive.Device
+	m.ram[0xB9] = 1
+	m.ram[0xB8] = 0
+	copy(m.ram[autoNameAt:autoNameAt+16], name)
+	m.ram[0xB7] = byte(len(name))
+	m.ram[0xBB], m.ram[0xBC] = autoNameAt&0xFF, autoNameAt>>8
+	m.ram[0x93] = 0
+	m.ram[0x90] = 0x40
+	m.ram[0xAE], m.ram[0xAF] = byte(end), byte(end>>8)
+	m.ram[0xC3], m.ram[0xC4] = m.ram[0x2B], m.ram[0x2C]
 }
 
 // autoFallbackCycles is when an autostart happens without the READY trap (an
@@ -408,9 +443,12 @@ func (m *Machine) autoFallback() {
 func (m *Machine) autoInject() {
 	a := m.auto
 	m.auto = nil
-	load, _, err := m.LoadPRG(a.prg)
+	load, end, err := m.LoadPRG(a.prg)
 	if err != nil {
 		return
+	}
+	if m.drive.Mounted() {
+		m.loadState(a.name, end)
 	}
 	mode := a.mode
 	if mode == StartAuto {

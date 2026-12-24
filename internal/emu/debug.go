@@ -444,13 +444,14 @@ func (d *Debugger) Autostart(ctx context.Context, path string, opt debugger.Auto
 	if opt.Inject {
 		return notBuiltin("BASIC extensions")
 	}
-	var prg, image []byte
+	var prg, image, name []byte
 	var err error
 	switch strings.ToLower(fileExt(path)) {
 	case ".prg":
 		prg, err = fsutil.ReadCapped(path, maxPRG)
+		name, _ = disk.FromHostName(fileBase(path))
 	case ".d64", ".d71", ".d81":
-		image, prg, err = disk.ReadProgram(path)
+		image, name, prg, err = disk.ReadFirstProgram(path)
 	default:
 		return notBuiltin("starting " + fileExt(path) + " files under the debugger")
 	}
@@ -481,7 +482,7 @@ func (d *Debugger) Autostart(ctx context.Context, path string, opt debugger.Auto
 		} else {
 			_ = m.Drive().MountFolder(dir)
 		}
-		if aerr = m.Autostart(prg, c64emu.StartAuto, startSys(load, start, has)); aerr != nil {
+		if aerr = m.AutostartNamed(name, prg, c64emu.StartAuto, startSys(load, start, has)); aerr != nil {
 			return
 		}
 		d.h.base = m.Cycles()
@@ -514,6 +515,15 @@ func fileExt(p string) string {
 		}
 	}
 	return ""
+}
+
+func fileBase(p string) string {
+	for i := len(p) - 1; i >= 0; i-- {
+		if p[i] == '/' || p[i] == '\\' {
+			return p[i+1:]
+		}
+	}
+	return p
 }
 
 func fileDir(p string) string {

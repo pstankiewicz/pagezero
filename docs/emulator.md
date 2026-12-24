@@ -163,7 +163,13 @@ Stage 1 item 3 is in place.
   PRG is loaded as LOAD"name",8,1 loads it and started with RUN or SYS like
   a PRG output (`disk.Image.FirstProgram`; the project model has no start
   file, so the first PRG of the directory is the one). An image with no PRG
-  is only mounted. Cartridges and tapes are refused.
+  is only mounted. Cartridges and tapes are refused. With a drive
+  mounted the autostart leaves the zero page as that LOAD does
+  (`Machine.AutostartNamed`): 8 in $BA, 1 in $B9, the name at $BB/$BC
+  (length $B7, in BASIC's input buffer at $0202), ST $40 and the end
+  address in $AE/$AF, so a program that loads its next part from "the
+  device it came from" finds drive 8. During a debug session on the
+  built-in machine this command is off ("stop debugging first").
   `[emulator] run_target = "builtin"` makes Run do the same for C64
   projects, and Debug too where the built-in debugger can (see below).
 - Keyboard: `[emulator] keyboard` is `"positional"` (the default: the key in
