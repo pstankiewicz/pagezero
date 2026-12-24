@@ -38,7 +38,21 @@ var (
 	ErrHashMismatch = errors.New("the download does not match its SHA-256; it was not unpacked")
 	ErrUnsafePath   = errors.New("the archive has a path outside its folder")
 	ErrLink         = errors.New("the archive has a link; links are not unpacked")
+	// ErrNoBinary: the download holds no file of the recipe's binary name.
+	ErrNoBinary = errors.New("the download has no such program")
+	// ErrForeignFolder: the target folder exists and PageZero did not make it.
+	ErrForeignFolder = errors.New("the folder exists and was not made by PageZero; it was left alone")
 )
+
+// NamedError is a sentinel with the name (a file or a folder) it is about,
+// so the UI can say it in its own words. errors.Is finds the sentinel.
+type NamedError struct {
+	Err  error
+	Name string
+}
+
+func (e *NamedError) Error() string { return e.Err.Error() + ": " + e.Name }
+func (e *NamedError) Unwrap() error { return e.Err }
 
 // Getter opens the body of an https address for reading. Close must stop
 // the transfer. PageZero's own is Curl (the system's curl program, so the
@@ -410,7 +424,7 @@ func Install(ctx context.Context, get Getter, r Recipe, toolsDir string, log *Lo
 	got := filepath.Join(out, filepath.FromSlash(bin))
 	fi, err := os.Lstat(got)
 	if err != nil || !fi.Mode().IsRegular() {
-		return "", fmt.Errorf("the download has no %s", r.Binary)
+		return "", &NamedError{Err: ErrNoBinary, Name: r.Binary}
 	}
 	if runtime.GOOS != "windows" && r.Format != FormatFile {
 		if err := os.Chmod(got, 0o755); err != nil {
@@ -423,7 +437,7 @@ func Install(ctx context.Context, get Getter, r Recipe, toolsDir string, log *Lo
 	// Replace an older copy only if PageZero made it (it has the marker).
 	if _, err := os.Lstat(dest); err == nil {
 		if _, err := os.Lstat(marker); err != nil {
-			return "", fmt.Errorf("%s exists and was not made by PageZero; it was left alone", dest)
+			return "", &NamedError{Err: ErrForeignFolder, Name: dest}
 		}
 		if err := os.RemoveAll(dest); err != nil {
 			return "", err

@@ -657,13 +657,42 @@ func (s *state) xtInstall(t extools.Tool, r extools.Recipe) {
 	}()
 }
 
+// xtErrText says an install error in the UI's language: PageZero's own
+// errors get a sentence, a tool's or curl's text is quoted (first line).
+func (s *state) xtErrText(err error) string {
+	var ne *extools.NamedError
+	if errors.As(err, &ne) {
+		switch {
+		case errors.Is(err, extools.ErrNoBinary):
+			return s.tr.TF("xt_err_no_binary", map[string]any{"Name": ne.Name})
+		case errors.Is(err, extools.ErrForeignFolder):
+			return s.tr.TF("xt_err_foreign_folder", map[string]any{"Name": ne.Name})
+		}
+	}
+	switch {
+	case errors.Is(err, extools.ErrNotHTTPS):
+		return s.tr.T("xt_err_not_https")
+	case errors.Is(err, extools.ErrTooLarge):
+		return s.tr.T("xt_err_too_large")
+	case errors.Is(err, extools.ErrHashMismatch):
+		return s.tr.T("xt_err_hash")
+	case errors.Is(err, extools.ErrUnsafePath):
+		return s.tr.T("xt_err_unsafe_path")
+	case errors.Is(err, extools.ErrLink):
+		return s.tr.T("xt_err_link")
+	case errors.Is(err, extools.ErrNoCurl):
+		return s.tr.T("xt_err_no_curl")
+	}
+	return firstLine(err)
+}
+
 // xtInstalled runs on the UI goroutine after an install.
 func (s *state) xtInstalled(t extools.Tool, r extools.Recipe, bin, dest string, err error) {
 	x := &s.xt
 	x.busy, x.cancel = false, nil
 	if err != nil {
 		x.log.Printf("%v", err)
-		x.note = s.tr.TF("xt_install_failed", map[string]any{"Err": firstLine(err)})
+		x.note = s.tr.TF("xt_install_failed", map[string]any{"Err": s.xtErrText(err)})
 		if errors.Is(err, context.Canceled) {
 			x.note = s.tr.T("xt_install_cancelled")
 			return
