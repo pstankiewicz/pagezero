@@ -57,7 +57,7 @@ func (s *state) gitMergeSelected() {
 		modalBtn{label: s.tr.T("git_merge_yes"), act: func() {
 			s.gitJob("merge", s.tr.TF("git_ok_merge", map[string]any{"Name": b.Name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 				return noValue(c.Merge(ctx, gitBranchKind(b), b.Name))
-			}, func(any) { s.gitReloadOpen("") })
+			}, nil)
 		}, def: true},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
 }
@@ -117,7 +117,7 @@ func (s *state) gitStashQuick() {
 	s.showGitTab(gitTabStash)
 	s.gitJob("stash", s.tr.T("git_ok_stash"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 		return noValue(c.StashPush(ctx, gitStashDefaultMessage, false))
-	}, func(any) { s.gitReloadOpen("") })
+	}, nil)
 }
 
 // gitStashNew asks what to put away and under which name.
@@ -127,7 +127,7 @@ func (s *state) gitStashNew() {
 		s.ask(s.tr.T("git_stash_prompt"), "WIP", nil, func(msg string) {
 			s.gitJob("stash", s.tr.T("git_ok_stash"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 				return noValue(c.StashPush(ctx, msg, untracked))
-			}, func(any) { s.gitReloadOpen("") })
+			}, nil)
 		})
 	}
 	s.ask(s.tr.T("git_stash_kind"), "", []askButton{
@@ -211,7 +211,7 @@ func (s *state) gitStashOp(op string) {
 				err = c.StashDrop(ctx, idx)
 			}
 			return nil, stashConflicts(ctx, c, stashRefusal(err, op), op)
-		}, func(any) { s.gitReloadOpen("") })
+		}, nil)
 	}
 	if op == "drop" {
 		s.showModal(s.tr.T("git_stash_drop_title"), s.tr.TF("git_stash_drop_message", map[string]any{"Name": name}),
@@ -430,7 +430,6 @@ func (s *state) gitHunkAction(mode gitrepo.PatchMode) {
 				od.gitDiff.raw, od.gitDiff.cut = r.raw, r.cut
 			}
 			s.gitSetDocText(od, txt)
-			s.gitReloadOpen(path)
 		})
 	}
 	if mode != gitrepo.PatchDiscard {
@@ -475,7 +474,7 @@ func (s *state) gitRebaseSelected() {
 		modalBtn{label: s.tr.T("git_rebase_yes"), act: func() {
 			s.gitJob("rebase", s.tr.TF("git_ok_rebase", map[string]any{"Name": b.Name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 				return noValue(c.Rebase(ctx, gitBranchKind(b), b.Name))
-			}, func(any) { s.gitReloadOpen("") })
+			}, nil)
 		}, def: true},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
 }
@@ -500,5 +499,5 @@ func (s *state) gitSubmodulesAsk() {
 func (s *state) gitSubmodules(recursive bool) {
 	s.gitJob("submodule", s.tr.T("git_ok_submodules"), true, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 		return noValue(c.SubmoduleUpdate(ctx, recursive))
-	}, func(any) { s.gitReloadOpen("") })
+	}, nil)
 }

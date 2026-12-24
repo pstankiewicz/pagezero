@@ -79,7 +79,7 @@ func (s *state) gitPickSelected(revert bool) {
 					return noValue(c.Revert(ctx, hash))
 				}
 				return noValue(c.CherryPick(ctx, hash))
-			}, func(any) { s.gitReloadOpen("") })
+			}, nil)
 		}, def: true},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
 }
@@ -104,7 +104,7 @@ func (s *state) gitSubmoduleAdd() {
 				modalBtn{label: s.tr.T("git_mod_add_yes"), act: func() {
 					s.gitJob("submodule", s.tr.TF("git_ok_mod_add", args), true, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 						return noValue(c.SubmoduleAdd(ctx, url, path))
-					}, func(any) { s.gitReloadOpen("") })
+					}, nil)
 				}, def: true},
 				modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
 		})
@@ -125,7 +125,7 @@ func (s *state) gitSubmoduleRemove() {
 		modalBtn{label: s.tr.T("git_mod_remove_yes"), danger: true, act: func() {
 			s.gitJob("submodule", s.tr.TF("git_ok_mod_remove", args), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 				return noValue(c.SubmoduleRemove(ctx, path))
-			}, func(any) { s.gitReloadOpen("") })
+			}, nil)
 		}},
 		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 }

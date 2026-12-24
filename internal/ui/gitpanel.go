@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/widget"
 
@@ -511,9 +512,19 @@ func (s *state) gitNote(msg string, bad bool) {
 	s.status = line
 }
 
+// gitTreeJobs are the jobs that can change the files of the work tree. After
+// one of them, on success and on error (a conflict is an error and still
+// writes files), the open tabs and the explorer look at the disk again.
+var gitTreeJobs = map[string]bool{
+	"switch": true, "branch": true, "checkout": true, "merge": true, "rebase": true,
+	"pull": true, "stash": true, "apply": true, "cherry-pick": true, "revert": true,
+	"submodule": true,
+}
+
 // gitJob runs fn on the repository in the worker. ok is the message of
 // success; after runs on the UI goroutine when it worked. The panel
-// refreshes in both cases.
+// refreshes in both cases, and so do the open files after a job in
+// gitTreeJobs.
 func (s *state) gitJob(name, ok string, net bool, fn func(ctx context.Context, c *gitrepo.Client) (any, error), after func(v any)) {
 	gp := &s.gp
 	c := gp.client
@@ -527,6 +538,9 @@ func (s *state) gitJob(name, ok string, net bool, fn func(ctx context.Context, c
 	}, Done: func(v any, err error) {
 		if gen == gp.gen {
 			gp.dirty = true
+			if gitTreeJobs[name] {
+				s.gitReloadOpen()
+			}
 		}
 		switch name {
 		case "pull":
@@ -638,17 +652,24 @@ func (s *state) gitDiscard(r gitRow) {
 					return noValue(c.DiscardUntracked(ctx, []string{e.Path}))
 				}
 				return noValue(c.Discard(ctx, []string{e.Path}))
-			}, func(any) { s.gitReloadOpen(e.Path) })
+			}, nil)
 		}},
 		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 }
 
-// gitReloadOpen is called after a file changed under the editor: open
-// documents notice on the next focus; nothing to do but the markers.
-func (s *state) gitReloadOpen(string) {
+// gitReloadOpen is called after git changed files under the editor (gitJob
+// calls it for every job in gitTreeJobs): the change markers are read again,
+// the open tabs take the new text through the outside-change check (a tab
+// with unsaved edits keeps them and asks), and the explorer lists the
+// folders again. The window keeping the focus would otherwise leave all of
+// them on the old text.
+func (s *state) gitReloadOpen() {
 	for _, od := range s.docs {
 		od.gitStale = true
 	}
+	s.extCheck(true)
+	s.exp.lastRefresh = time.Time{}
+	s.expRefresh()
 }
 
 // gitOpenDiff shows the diff of a file in a read-only tab.
@@ -943,7 +964,7 @@ func (s *state) gitPullWith(mode gitrepo.PullMode) {
 			}
 		}
 		return noValue(err)
-	}, func(any) { s.gitReloadOpen("") })
+	}, nil)
 }
 
 // gitReason is the Reason of a git error, "" for any other error.
@@ -1073,7 +1094,7 @@ func (s *state) gitAbort() {
 					}
 				}
 				return noValue(c.Abort(ctx, op))
-			}, func(any) { s.gitReloadOpen("") })
+			}, nil)
 		}},
 		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 }
@@ -1102,7 +1123,7 @@ func (s *state) gitNewBranch() {
 		}
 		s.gitJob("switch", s.tr.TF("git_ok_switch", map[string]any{"Name": name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 			return noValue(c.CreateBranch(ctx, name))
-		}, func(any) { s.gitReloadOpen("") })
+		}, nil)
 	})
 }
 
@@ -1112,7 +1133,7 @@ func (s *state) gitSwitch(b gitrepo.Branch) {
 	}
 	s.gitJob("switch", s.tr.TF("git_ok_switch", map[string]any{"Name": b.Name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 		return noValue(c.SwitchBranch(ctx, b.Name, b.Remote))
-	}, func(any) { s.gitReloadOpen("") })
+	}, nil)
 }
 
 func (s *state) gitDeleteBranch(b gitrepo.Branch) {
