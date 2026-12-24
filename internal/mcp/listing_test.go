@@ -97,3 +97,53 @@ func TestListingTool(t *testing.T) {
 		t.Errorf("asm target: %q", text)
 	}
 }
+
+// unpad drops the blanks petcat puts in front of the line numbers.
+func unpad(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimLeft(l, " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// A $0D byte inside a program line never splits it.
+func TestListingReturnInLine(t *testing.T) {
+	prg, _, ds := basic.Tokenize([]byte("10 print \"ab{return}20 cd\"\n"), basic.Options{LoadAddress: 0x0801})
+	if basic.HasErrors(ds) {
+		t.Fatal(ds)
+	}
+	// Line 20 holds a $0D outside quotes: "1", $0D, "x".
+	prg = append(prg[:len(prg)-2], 0x20, 0x08, 20, 0, '1', 0x0d, 'X', 0, 0, 0)
+	text, _, err := basic.DetokenizeListing(prg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := parseListing(string(text), 80)
+	if len(got) != 2 || got[0].Number != 10 || got[0].Text != `print "ab{return}20 cd"` || got[1].Number != 20 || got[1].Text != "1{$0d}x" {
+		t.Fatalf("%+v", got)
+	}
+	if want := listedLength("10 " + got[0].Text); got[0].ListLength != want {
+		t.Errorf("length %d, want %d", got[0].ListLength, want)
+	}
+}
+
+// Sources that spell bytes differently from the detokeniser are not stale.
+func TestListingNotStale(t *testing.T) {
+	for _, src := range []string{
+		`print "{white}hi{clr}"`, `print "{CLR}"`, "a=1:rem {rvon}", "print \"a{return}b\"",
+	} {
+		res, ds := sbasic.Compile([]byte(src+"\n"), sbasic.Options{Path: "main.sbas"})
+		if sbasic.HasErrors(ds) {
+			t.Fatalf("%q: %v", src, ds)
+		}
+		prg, _, _ := basic.Tokenize([]byte(res.Text), basic.Options{LoadAddress: 0x0801, Dialect: res.Dialect})
+		if listingStale(res, 0x0801, prg) {
+			t.Errorf("%q is stale", src)
+		}
+		prg[len(prg)-4]++
+		if !listingStale(res, 0x0801, prg) {
+			t.Errorf("%q: a changed PRG is not stale", src)
+		}
+	}
+}

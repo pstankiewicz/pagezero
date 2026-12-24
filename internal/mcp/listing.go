@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -139,7 +140,7 @@ var toolListing = &tool{
 		if d, ok := basic.DialectByID(t.Dialect); ok && t.Dialect != "" {
 			def = d
 		}
-		text, dialect, err := basic.DetokenizeAuto(prg, def)
+		text, dialect, err := basic.DetokenizeListing(prg, def)
 		if err != nil && len(text) == 0 {
 			return errResult("The program cannot be listed: " + cli.OneLine(err.Error(), 200))
 		}
@@ -149,7 +150,7 @@ var toolListing = &tool{
 			out["warning"] = "The listing ends early: " + cli.OneLine(err.Error(), 200)
 		}
 		if doc.Language == string(project.LangSBASIC) && len(t.Sources) > 0 {
-			s.addSourceMap(out, p, t, mach.BasicStart, string(text))
+			s.addSourceMap(out, p, t, mach.BasicStart, prg)
 		}
 		var sb strings.Builder
 		for _, l := range lines {
@@ -162,7 +163,7 @@ var toolListing = &tool{
 
 // addSourceMap compiles the structured BASIC source again (as the build
 // did) for the line map and the names.
-func (s *Server) addSourceMap(out map[string]any, p *project.Project, t *project.Target, load uint16, listed string) {
+func (s *Server) addSourceMap(out map[string]any, p *project.Project, t *project.Target, load uint16, prg []byte) {
 	src, err := p.Resolve(strings.ReplaceAll(t.Sources[0], `\`, "/"))
 	if err != nil {
 		return
@@ -215,16 +216,15 @@ func (s *Server) addSourceMap(out map[string]any, p *project.Project, t *project
 	sort.Slice(names, func(i, j int) bool { return names[i].Name < names[j].Name })
 	out["source_lines"] = sl
 	out["variables"] = names
-	if unpad(res.Text) != unpad(listed) {
+	if listingStale(res, load, prg) {
 		out["stale"] = "The sources changed since the build, or the PRG is not the compiled listing: the map may not match."
 	}
 }
 
-// unpad drops the blanks petcat puts in front of the line numbers.
-func unpad(text string) string {
-	lines := strings.Split(text, "\n")
-	for i, l := range lines {
-		lines[i] = strings.TrimLeft(l, " ")
-	}
-	return strings.Join(lines, "\n")
+// listingStale reports whether the compiled source does not tokenize to the
+// built PRG. The bytes are compared, not the text: the compiler and the
+// detokeniser spell the same bytes differently ({white} and {wht}).
+func listingStale(res sbasic.Result, load uint16, prg []byte) bool {
+	want, _, _ := basic.Tokenize([]byte(res.Text), basic.Options{LoadAddress: load, Dialect: res.Dialect})
+	return !bytes.Equal(want, prg)
 }
