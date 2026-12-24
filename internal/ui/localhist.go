@@ -30,7 +30,6 @@ import (
 	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
 	"pagezero/internal/localhist"
-	"pagezero/internal/search"
 	"pagezero/internal/settings"
 	"pagezero/internal/syntax"
 	"pagezero/internal/ui/icons"
@@ -654,7 +653,8 @@ func (s *state) histRestore() {
 		return
 	}
 	s.histKeepBuffer(od, localhist.ActionRestore)
-	od.ed.ReplaceSpans([]search.Replacement{{Start: 0, End: buf.Len(), Text: text}})
+	// Only the changed lines are replaced: the others keep their marks.
+	od.ed.ReplaceSpans(lineSpans(buf.Bytes(), text))
 	when := s.versionWhen(v)
 	s.status = s.tr.TF("status_lh_restored", map[string]any{"When": when})
 	s.notify(notice{kind: toastSuccess, key: "localhist", text: s.tr.TF("toast_lh_restored", map[string]any{"When": when, "Name": p.name}),
