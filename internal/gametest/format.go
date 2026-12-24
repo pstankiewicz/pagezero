@@ -121,8 +121,9 @@ type Test struct {
 	Name string `toml:"name,omitempty"`
 	// Target is the build target; empty is the current one.
 	Target string `toml:"target,omitempty"`
-	// Entry overrides the program's entry point ("$080d"); empty reads the
-	// BASIC SYS of the program.
+	// Entry overrides the program's entry point ("$080d"); "basic" loads the
+	// program as LOAD does and types RUN; empty reads the BASIC SYS of the
+	// program (a BASIC program without a SYS line starts with RUN).
 	Entry string `toml:"entry,omitempty"`
 	// Snapshot is a VICE snapshot (relative to the project) to start from
 	// instead of the program entry. Optional; binary, so not diff friendly.
@@ -182,7 +183,7 @@ func (t *Test) Validate() error {
 	default:
 		return bad("video %q", t.Video)
 	}
-	if t.Entry != "" {
+	if t.Entry != "" && !strings.EqualFold(t.Entry, EntryBasic) {
 		if _, err := ParseNumber(t.Entry, 0xFFFF); err != nil {
 			return bad("entry: %v", err)
 		}

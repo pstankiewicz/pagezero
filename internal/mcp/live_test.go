@@ -51,13 +51,23 @@ func TestVIC20Layout(t *testing.T) {
 func TestScreenGlyphs(t *testing.T) {
 	codes := []byte{8, 9, 0x20, 0x80 | 1, 28, 0x40, 65}
 	sh := shot{layout: textScreen{cols: 7, rows: 1}, codes: codes}
-	if got := sh.lines()[0]; got != "HI A£▒▒" {
+	if got := sh.lines()[0]; got != "HI A£─♠" {
 		t.Errorf("upper %q", got)
 	}
 	sh.layout.lower = true
-	if got := sh.lines()[0]; got != "hi a£▒A" {
+	if got := sh.lines()[0]; got != "hi a£─A" {
 		t.Errorf("lower %q", got)
 	}
+	sh.shade = true
+	if got := sh.lines()[0]; got != "hi a£▒A" {
+		t.Errorf("lower shade %q", got)
+	}
+	sh.layout.lower = false
+	if got := sh.lines()[0]; got != "HI A£▒▒" {
+		t.Errorf("upper shade %q", got)
+	}
+	sh.shade = false
+	sh.layout.lower = true
 	if rev := sh.reverse(); len(rev) != 1 || rev[0] != "...#..." {
 		t.Errorf("reverse %v", rev)
 	}
@@ -81,6 +91,7 @@ func liveRig(t *testing.T) *rig {
 	copy(r.dbg.Mem[0x0400+40:], []byte{18, 5, 1, 4, 25, 46}) // READY.
 	r.dbg.Mem[0x0400+80] = 0xA0                              // a reverse space: the cursor
 	r.dbg.Mem[0xD800] = 0xFE
+	r.dbg.Mem[0x2D], r.dbg.Mem[0x2E] = 0x20, 0x08 // a program is loaded
 	if run := r.ok("run", nil); run["started"] != true {
 		t.Fatalf("run %v", run)
 	}
@@ -281,5 +292,92 @@ func TestReadyHooksCurrentMachines(t *testing.T) {
 	}
 	if _, err := readyHooksFor("vic20"); err == nil || !strings.Contains(err.Error(), "C64 only") {
 		t.Errorf("vic20: %v", err)
+	}
+}
+
+// The graphics characters of the frame glyphs the owner listed, and the
+// table: every code has a glyph, only the dither patterns stay "▒".
+func TestGraphicsGlyphs(t *testing.T) {
+	for code, want := range map[byte]rune{64: '─', 93: '│', 107: '├', 91: '┼', 113: '┴', 110: '┐', 112: '┌', 109: '└', 125: '┘', 114: '┬', 115: '┤',
+		65: '♠', 83: '♥', 88: '♣', 90: '♦', 81: '●', 87: '○', 77: '╲', 78: '╱', 86: '╳', 94: 'π', 97: '▌', 98: '▄', 99: '▔', 100: '▁',
+		118: '▐', 120: '▀', 123: '▖', 108: '▗', 126: '▘', 124: '▝', 127: '▚', 96: ' ', 102: '▒', 85: '╭'} {
+		if got := screenGlyph(code, false, true); got != want {
+			t.Errorf("upper %d: %c, want %c", code, got, want)
+		}
+		if got := screenGlyph(code|0x80, false, true); got != want {
+			t.Errorf("upper reverse %d: %c", code, got)
+		}
+		if code < 65 || code > 90 { // the lower case set has letters at 65-90
+			if got := screenGlyph(code, true, true); code != 94 && got != want {
+				t.Errorf("lower %d: %c, want %c", code, got, want)
+			}
+		}
+		if got := screenGlyph(code, false, false); got != '▒' && code != 96 {
+			t.Errorf("shade %d: %c", code, got)
+		}
+	}
+	// the lower case set differs at $5E, $5F, $69 and $7A
+	for code, want := range map[byte]rune{94: '▒', 95: '▒', 105: '▒', 122: '✓'} {
+		if got := screenGlyph(code, true, true); got != want {
+			t.Errorf("lower %d: %c, want %c", code, got, want)
+		}
+	}
+	shades := 0
+	for c := 64; c < 128; c++ {
+		if screenGlyph(byte(c), false, true) == '▒' {
+			shades++
+		}
+	}
+	if shades != 3 { // $5C, $66 and $68
+		t.Errorf("%d codes stay ▒ in the upper set", shades)
+	}
+}
+
+// wait_for_screen does not match before the program of the run has started.
+func TestWaitForScreenGate(t *testing.T) {
+	r := liveRig(t)
+	r.dbg.Mem[0x2D], r.dbg.Mem[0x2E] = 0x03, 0x08 // nothing loaded yet: the boot screen
+	got := r.ok("wait_for_screen", map[string]any{"text": "ready.", "timeout_seconds": 1})
+	if got["found"] != false || got["started"] != false || got["message"] == nil {
+		t.Fatalf("before the start %v", got)
+	}
+	r.dbg.Mem[0x2D], r.dbg.Mem[0x2E] = 0x20, 0x08 // loaded, RUN waits in the keyboard buffer
+	r.dbg.Mem[0xC6], r.dbg.Mem[0x3A] = 4, 0xFF    // direct mode
+	if got = r.ok("wait_for_screen", map[string]any{"text": "ready.", "timeout_seconds": 1}); got["found"] != false {
+		t.Fatalf("RUN not consumed %v", got)
+	}
+	r.dbg.Mem[0xC6] = 0
+	if got = r.ok("wait_for_screen", map[string]any{"text": "ready.", "timeout_seconds": 1}); got["found"] != true {
+		t.Fatalf("after the start %v", got)
+	}
+	// once started it stays so, even if the memory changes
+	r.dbg.Mem[0x2D], r.dbg.Mem[0x2E] = 0, 0
+	if got = r.ok("wait_for_screen", map[string]any{"text": "ready.", "timeout_seconds": 1}); got["found"] != true {
+		t.Fatalf("latched %v", got)
+	}
+	if _, isErr, _ := r.tool("wait_for_screen", map[string]any{"text": "x", "graphics": "bogus"}); !isErr {
+		t.Error("bad graphics accepted")
+	}
+}
+
+// A stopped program's screenshot is drawn from memory (the picture of the
+// last VICE frame can be older than the text), a running one's is VICE's.
+func TestScreenPNGStopped(t *testing.T) {
+	r := liveRig(t)
+	r.dbg.Display = binmon.Display{DebugWidth: 4, DebugHeight: 2, InnerWidth: 4, InnerHeight: 2, BitsPerPixel: 8, Pixels: []byte{0, 1, 2, 3, 4, 5, 6, 7}}
+	r.dbg.StopAt(0x0900, debugger.ReasonRunTo, "", 0)
+	r.ok("wait_stop", map[string]any{"timeout_seconds": 5})
+	sc := r.ok("screen", map[string]any{"png": "build/stopped.png"})
+	if sc["png"] != "build/stopped.png" {
+		t.Fatalf("png %v", sc)
+	}
+	f, err := os.Open(filepath.Join(r.root, "build", "stopped.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(f)
+	f.Close()
+	if err != nil || img.Bounds().Dx() != 384 || img.Bounds().Dy() != 272 {
+		t.Fatalf("png %v %v", err, img)
 	}
 }

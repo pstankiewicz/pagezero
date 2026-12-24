@@ -23,6 +23,10 @@ type runState struct {
 	// readyAdded says that the breakpoint at the end hook is the server's
 	// own (the agent's breakpoints are never removed).
 	readyAdded bool
+	// gate says that wait_for_screen must not match before the BASIC
+	// program of this run has started (see startGate); gateOpen is set
+	// once it has.
+	gate, gateOpen bool
 }
 
 // shutdownRun ends the emulator and the debugger. It runs when the server
@@ -192,6 +196,7 @@ var toolRun = &tool{
 			return &toolResult{text: string(b), isError: true}
 		}
 		out["started"] = true
+		s.setStartGate(ws, st.Result)
 		if debug {
 			if d := ctl.Debug(); d != nil {
 				out["session"] = stateJSON(d)
@@ -214,6 +219,9 @@ var toolStop = &tool{
 			return r
 		}
 		s.disarmReady()
+		s.cmu.Lock()
+		s.gate, s.gateOpen = false, false
+		s.cmu.Unlock()
 		ctl := s.controller()
 		if !ctl.Stop() {
 			return okResult(map[string]any{"stopped": false, "message": "Nothing was running."})
