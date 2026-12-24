@@ -867,6 +867,7 @@ func (s *state) layout(gtx layout.Context) {
 		s.focus = false
 		s.panel.focusReq = false
 	}
+	s.idleDockFrame(gtx)
 	if s.panel.focusReq {
 		s.panel.focusReq = false
 		gtx.Execute(key.FocusCmd{Tag: &s.panel})

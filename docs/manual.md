@@ -5347,7 +5347,10 @@ On, Snapshots, Stopwatch and Measure, Profiler, Raster Timeline, VIC-II Frame,
 Code Coverage and Panels. Every command keeps its shortcut and its palette
 entry. Panels and Options stay available without a debug session: a panel
 you open then says that it needs a debug session and has a button that starts
-one (the Toggle Debug Panels command hides it again). The other rows are
+one. That dock closes by itself when the keyboard leaves it (a click or
+Tab into the editor or another area) and on Escape; it stays while you use
+it, and a debug session replaces it with the normal dock. The Toggle Debug
+Panels command hides it as well. The other rows are
 greyed while no session runs, and their tooltips say why.
 
 **The debug group of the toolbar.** While a debug session is active, the
