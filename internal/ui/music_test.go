@@ -710,7 +710,10 @@ func TestMusicJobCanBeCancelled(t *testing.T) {
 	h := hangingRelocRig(t)
 	start := time.Now()
 	h.press(key.NameEscape, 0)
-	if h.s.mus.job == nil || !h.s.mus.visible {
+	// The cancelled program can end and be taken in by the frames of the
+	// same press, so the job may already be gone: the panel must stay open
+	// and the note must tell that the job was cancelled.
+	if !h.s.mus.visible {
 		t.Fatal("Escape closed the panel instead of cancelling the job")
 	}
 	h.waitFor("the cancel", func() bool { return h.s.mus.job == nil })
