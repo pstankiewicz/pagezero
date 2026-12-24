@@ -340,12 +340,20 @@ func (s *state) includeLineActions(abs string, d source.Dialect) []toastAct {
 	if !inside {
 		return nil
 	}
-	line := includeLine(d, music.RelPath(s.relPath(s.cur), filepath.ToSlash(rel)))
+	doc := s.cur
+	line := includeLine(d, music.RelPath(s.relPath(doc), filepath.ToSlash(rel)))
 	if line == "" {
 		return nil
 	}
 	return []toastAct{{label: s.tr.T("gfx_act_include"), act: func() {
-		if s.insertAtCaret(line) {
+		// The path in the line is relative to the document it was made for.
+		if !s.hasDoc(doc) {
+			return
+		}
+		if s.cur != doc {
+			s.show(doc)
+		}
+		if s.cur == doc && s.insertAtCaret(line) {
 			s.show(s.cur)
 			s.focus = true
 			s.status = s.tr.TF("gfx_bin_inserted", map[string]any{"Line": strings.TrimSpace(line)})
