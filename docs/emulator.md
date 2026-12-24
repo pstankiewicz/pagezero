@@ -241,6 +241,10 @@ vertical compare in cycle 65, the same border comparators.
 
 Not done: NTSC colours (the Pepto PAL palette is used), the NTSC picture was
 not compared with VICE screenshots, the old 6567R56A (64 cycles, 262 lines).
+Sprite X positions on NTSC are a linear map over the 520 pixels of a line
+(`Renderer.sprites`); the 6567R8's real mapping in the right border is not
+linear, so sprites there may be some pixels off until a VICE comparison of
+a sprite moved through the right border is added (audit 64A, R64A-R3).
 
 ## Debugger on the built-in machine (`internal/emu/debug.go`)
 
