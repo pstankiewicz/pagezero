@@ -80,6 +80,9 @@ type debugUI struct {
 	// retained: the debug session has ended and the dock only keeps the
 	// profiler tabs with the last results.
 	retained bool
+	// restarts is the count of program restarts the dock has seen (see
+	// ide.DebugStatus.Restarts).
+	restarts uint64
 	// idle: the user opened a panel from the Debug menu with no session; the
 	// dock shows the panel's "needs a debug session" state and stays until a
 	// session starts, the user hides it, or the keyboard leaves it.

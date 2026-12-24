@@ -158,3 +158,22 @@ func TestSymbolsAroundPCScrollAndShowTheCurrentOne(t *testing.T) {
 		t.Fatalf("the last symbol is not reachable: %q", got)
 	}
 }
+
+// R65D-R5: a Restart inside the debug session drops the memory Undo and Redo
+// steps: they hold the bytes of the old run.
+func TestRestartDropsTheMemoryUndoHistory(t *testing.T) {
+	r := memRig(t)
+	r.s.memPut(0x0802, []byte{0xea})
+	if !r.s.memCanStep(false) {
+		t.Fatal("Undo must be on after an edit")
+	}
+	if err := r.s.ctl.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	r.waitFor("restarted", func() bool { r.frame(); return r.s.dbgStatus.Restarts == 1 })
+	r.frame()
+	e := &r.s.dbg.me
+	if len(e.undo) != 0 || len(e.redo) != 0 || len(e.pend) != 0 || r.s.memCanStep(false) {
+		t.Fatalf("after the restart: undo %d redo %d pend %d", len(e.undo), len(e.redo), len(e.pend))
+	}
+}
