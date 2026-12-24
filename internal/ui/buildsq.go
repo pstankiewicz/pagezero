@@ -61,6 +61,10 @@ func (b *buildSquiggles) set(s *state, diags []toolchain.Diagnostic) {
 	}
 }
 
+// forget drops the underlines of a document that was closed, so the map does
+// not keep its buffer and view alive.
+func (b *buildSquiggles) forget(od *openDoc) { delete(b.docs, od) }
+
 // squiggles adds the build's underlines of a line of a document.
 func (b *buildSquiggles) squiggles(s *state, od *openDoc, line int, dst []view.Squiggle) []view.Squiggle {
 	d := b.docs[od]

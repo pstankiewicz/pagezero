@@ -666,6 +666,7 @@ func (s *state) dropDocView(t *tab) {
 		s.execHostDoc = nil
 	}
 	od.free()
+	s.buildSq.forget(od)
 	for i, d := range s.docs {
 		if d == od {
 			s.docs = append(s.docs[:i:i], s.docs[i+1:]...)
@@ -762,6 +763,7 @@ func (s *state) closePath(p string) {
 	for i := 0; i < len(s.docs); i++ {
 		if d := s.docs[i]; d.doc.Path != "" && under(d.doc.Path) && s.tabsOf(d) == 0 {
 			d.free()
+			s.buildSq.forget(d)
 			s.docs = append(s.docs[:i:i], s.docs[i+1:]...)
 			i--
 		}
@@ -790,6 +792,7 @@ func (s *state) closeAllTabs() {
 		s.disk.models, s.disk.cur = nil, nil
 		s.cleanRunDir()
 		s.docs = nil
+		s.buildSq.docs = nil
 		s.execDoc, s.execHostDoc = nil, nil
 		for len(s.grid.rows) > 1 || len(s.grid.rows[0]) > 1 {
 			s.removeGroup(s.groups()[len(s.groups())-1])
