@@ -91,6 +91,9 @@ type tutUI struct {
 	// the keyboard on the first one (an explicit open).
 	ring     dlgRing
 	focusReq bool
+	// kbd is set by the first key the panel takes after it opened; until
+	// then the chooser rows hold the keyboard without drawing a focus frame.
+	kbd bool
 }
 
 // openTutorials shows the panel: the running tutorial, or the list. It is
@@ -99,6 +102,7 @@ func (s *state) openTutorials() {
 	t := &s.tut
 	t.visible = true
 	t.focusReq = true
+	t.kbd = false
 	if t.run == nil {
 		t.list = tutorial.List(s.tr.Language().String())
 		if len(t.rows) < len(t.list) {
@@ -482,6 +486,7 @@ func (s *state) tutInput(gtx layout.Context) {
 		if !ok || ke.State != key.Press {
 			continue
 		}
+		t.kbd = true
 		switch ke.Name {
 		case key.NameUpArrow:
 			ke = key.Event{Name: key.NameTab, Modifiers: key.ModShift, State: key.Press}
@@ -590,7 +595,9 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 			}
 			if rowFocus {
 				focused = i
-				kit.FocusRing(gtx.Ops, gtx, r.Inset(gtx.Dp(3)), gtx.Dp(4))
+				if t.kbd {
+					kit.FocusRing(gtx.Ops, gtx, r.Inset(gtx.Dp(3)), gtx.Dp(4))
+				}
 			}
 			// Bold is wider than the regular face ellipsizeW measures, so
 			// leave some slack; the full title is on the row's summary.
@@ -617,7 +624,9 @@ func (s *state) tutBody(gtx layout.Context) layout.Dimensions {
 			}
 			if pickFocus {
 				focused = i
-				kit.FocusRing(gtx.Ops, gtx, pr, gtx.Dp(3))
+				if t.kbd {
+					kit.FocusRing(gtx.Ops, gtx, pr, gtx.Dp(3))
+				}
 			}
 			s.drawProseSeg(gtx, size.X-pad-pw, y+rowH, lineH, encSeg{text: pl}, false, false, tok().TextSecondary, pw+gtx.Dp(4))
 			for k, l := range lines {

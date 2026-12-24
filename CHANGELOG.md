@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Editor: hovering an instruction (lda, sta, jsr) in an assembly file shows its name, the flags it changes and a table of modes with opcode, bytes and cycles; the prose stays on F1.
+- F1 on nothing: a toast says "No help for what is at the cursor." with a Help button that opens the help panel, besides the status bar line.
+- Git panel: the status of a file (Changes, Untracked, History files) is an icon in the letter's colour instead of a bare letter M or ?, and its tooltip names it ("Modified", "Untracked").
+- Game Routines: the help preview has space between paragraphs, bold headings, entry point names on a code chip and their In/Out/Changes lines indented under them.
 - Music panel: the Tunes and Effects tabs look like the result tabs, the effect steppers are framed with minus and plus buttons like in the graphics editors, labels use the UI font (data stays monospaced), and the song line is no longer cut before the Locate tracker button.
 - Problems panel: when it is empty it says how to fill it: "No problems. Build with Shift+Cmd+B to check the code." (the key follows your keymap).
 - Explorer: the folder icon of hidden and build folders keeps enough contrast in the light and Solarized themes.
@@ -55,6 +59,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Hint toasts ("Build it with...") wait while a dialog or the Git panel is open and come back after; they no longer sit over the Routines or Settings dialogs.
+- Tutorial chooser: the first row no longer has a focus frame when the panel opens; the frame appears after the first key (Tab, arrows).
+- F1 on a memory address: the help page no longer repeats the title in its first line; it shows the decimal address and the chip.
 - A tab in a source line no longer draws as a missing-glyph box in Find in Files, Bookmarks, Local History, the debugger tables and the hover and completion popups; it shows as spaces.
 - Memory map panel: a close button (X) with a tooltip at the top right, like the other panels. The find match highlight is stronger in the light themes.
 - Tutorial chooser: a long tutorial title ends with an ellipsis and no longer runs into the "Choose folder..." link, which now sits on the line under the title; the footer note wraps instead of being cut. The button that leaves a tutorial is named "All tutorials".
