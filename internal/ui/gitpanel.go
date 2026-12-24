@@ -1146,6 +1146,7 @@ func (s *state) gitContinue() {
 func (s *state) gitNewBranch() {
 	s.showGitTab(gitTabBranches)
 	s.ask(s.tr.T("git_new_branch_prompt"), "", nil, func(name string) {
+		name = strings.TrimSpace(name)
 		if err := gitrepo.ValidRef(name); err != nil {
 			s.gitNote(s.gitErrText(err), true)
 			return

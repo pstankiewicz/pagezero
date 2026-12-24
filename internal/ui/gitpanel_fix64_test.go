@@ -240,3 +240,22 @@ func TestGitDetachedMergeRebaseReason(t *testing.T) {
 		t.Fatalf("rebase note %q", s.status)
 	}
 }
+
+// R64B-R1: New branch and New tag trim the typed name (a pasted name often
+// ends in a space).
+func TestGitNewBranchAndTagTrimTheName(t *testing.T) {
+	h, s, prog, root := ctxRig(t)
+	gp := &s.gp
+	s.gitNewBranch()
+	s.gfx.ask.submit(" pasted \n")
+	h.gitSettled("the new branch", func() bool { return gp.st != nil && gp.st.Branch == "pasted" })
+	s.gitNewTag()
+	s.gfx.ask.submit("\tv9 ")
+	if s.gfx.ask == nil || len(s.gfx.ask.buttons) == 0 {
+		t.Fatalf("no tag kind question; status %q", s.status)
+	}
+	s.gfx.ask.buttons[0].act() // lightweight
+	h.gitSettled("the new tag", func() bool {
+		return strings.Contains(cli(t, prog, root, "tag", "--list"), "v9\n")
+	})
+}
