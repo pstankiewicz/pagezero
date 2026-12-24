@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"strconv"
 	"strings"
 
 	"pagezero/internal/addrref"
@@ -316,11 +317,31 @@ func (s *state) showMemRef(od *openDoc, r addrref.Ref) {
 	if r.Known {
 		title = s.tr.TF("mem_menu_cell", map[string]any{"What": s.memWhat(r)})
 	}
-	s.showHelp(title, s.memMarkdown(od, r, false))
+	md := s.memMarkdown(od, r, false)
+	if r.Known {
+		md = stripMemHeader(md, r.Addr)
+	}
+	s.showHelp(title, md)
 	if r.Known {
 		s.help.cell = r.Addr + 1
 		s.encRelated(encyclopedia.RelatedToAddress(r.Addr), fmt.Sprintf("$%04x", r.Addr))
 	}
+}
+
+// stripMemHeader drops the bold "$D020 · 53280 · EXTCOL" lead of a cell page,
+// which the panel title already says, and keeps the decimal address and the
+// chip: "53280 · VIC-II".
+func stripMemHeader(md string, addr int) string {
+	i := strings.Index(md, "**$")
+	if i < 0 || (i > 0 && md[i-1] != '\n') {
+		return md
+	}
+	j := strings.Index(md[i+3:], "**")
+	if j < 0 {
+		return md
+	}
+	rest := md[i+3+j+2:]
+	return md[:i] + strconv.Itoa(addr) + rest
 }
 
 // helpSymbol is F1: the memory cell at the caret in the help panel; failing
